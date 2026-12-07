@@ -4,7 +4,7 @@
 // 서버도 방어선으로 sync 본문의 모든 문자열과 열쇠에서 이메일(@) · API 키 접두어 · 로컬 절대 경로를 찾아 400 SYNK_COCKPIT_SECRET_BLOCKED로 거절한다.
 // 저장은 documents 표의 두 종류(opsCockpitSnapshot, opsCockpitCommands)뿐이라 스키마가 바뀌지 않는다.
 //
-// 명령 수명: queued → (sync가 dispatchedAt 기록) → running → done | failed. 관리자 취소는 queued이고 dispatchedAt이 없을 때만(cancelled).
+// 명령 수명: queued → (sync가 처음 내려보낼 때 dispatchedAt 기록, 회신 전까지 재전달) → running → done | failed. 관리자 취소는 queued이고 dispatchedAt이 없을 때만(cancelled).
 //   running이거나 dispatchedAt 이후 10분 → timed_out, 받아 가지 않은 queued 2시간 → expired(교착 방지).
 //   GET은 만료를 계산만 해서 보여 주고, 쓰기 경로(requestCommand · cancelCommand · sync)가 DB에 확정한다.
 //
@@ -74,6 +74,8 @@ const SECRET_PATTERNS=Object.freeze([
 ]);
 export const opsCockpitSecretLike=value=>typeof value==='string'&&SECRET_PATTERNS.some(pattern=>pattern.test(value));
 // 본문 전체를 재귀로 훑는다(열쇠 이름까지). 걸리면 값은 돌려주지 않고 위치만 알린다(위치의 열쇠 이름도 안전한 꼴만 싣는다).
+// 비밀값으로 판정한 열쇠 이름은 안전한 꼴(영숫자 · 밑줄)이어도 오류 글에 싣지 않고 고정 자리표시자만 쓴다(ghp_… 같은 열쇠 원문 노출 차단, GA1).
+const REDACTED_KEY='[가림]';
 export function assertNoSecrets(value,path='body'){
   let seen=0;
   const walk=(node,at,depth)=>{
@@ -86,8 +88,8 @@ export function assertNoSecrets(value,path='body'){
     if(Array.isArray(node)){node.forEach((item,i)=>walk(item,`${at}[${i}]`,depth+1));return;}
     if(node&&typeof node==='object'){
       for(const key of Object.keys(node)){
+        if(opsCockpitSecretLike(key))throw opsCockpitError(`서버 조종석 자료의 ${at}.${REDACTED_KEY} 열쇠에 비밀값이나 개인정보, 로컬 경로로 보이는 글이 있어 받지 않았어요.`,400,'SYNK_COCKPIT_SECRET_BLOCKED');
         const safeKey=/^[A-Za-z0-9_]{1,40}$/.test(key)?key:'?';
-        if(opsCockpitSecretLike(key))throw opsCockpitError(`서버 조종석 자료의 ${at}.${safeKey} 열쇠에 비밀값이나 개인정보, 로컬 경로로 보이는 글이 있어 받지 않았어요.`,400,'SYNK_COCKPIT_SECRET_BLOCKED');
         walk(node[key],`${at}.${safeKey}`,depth+1);
       }
     }
@@ -260,10 +262,12 @@ export function createOpsCockpitService({store,clock=()=>Date.now()}){
       dispatchedAt:doc.dispatchedAt||null,startedAt:doc.startedAt||null,finishedAt:doc.finishedAt||null,resultSummary:doc.resultSummary||'',errorSummary:doc.errorSummary||'',
       canCancel:status==='queued'&&!doc.dispatchedAt};
   };
-  // 크레딧 남은 날: daysLeft가 있으면 그 값, 없으면 expiresAt에서 계산한다.
+  // 크레딧 남은 날(GA8): 유효한 expiresAt이 있으면 늘 지금 시각 기준으로 다시 계산한다(PC가 적은 daysLeft는 올린 때 기준이라 낡는다.
+  // 이미 지난 크레딧은 음수가 되어 임박 경보에서 빠진다). expiresAt이 없을 때만 daysLeft를 쓴다.
   const daysLeftOf=(credit,now)=>{
-    if(Number.isSafeInteger(credit?.daysLeft))return credit.daysLeft;
-    const at=Date.parse(credit?.expiresAt||'');return Number.isFinite(at)?Math.floor((at-now)/86400000):null;
+    const at=instantOf(credit?.expiresAt||'');
+    if(at!==null)return Math.floor((at-now)/86400000);
+    return Number.isSafeInteger(credit?.daysLeft)?credit.daysLeft:null;
   };
   function alertsOf(snap,now){
     if(!snap)return {servers:0,credits:0,total:0};
@@ -358,10 +362,12 @@ export function createOpsCockpitService({store,clock=()=>Date.now()}){
       }
       let pendingCommands=[];
       if(snap.pullCommands){
-        // 받아 가지 않은 queued 명령에만 dispatchedAt을 찍어 한 번 내려보낸다(같은 명령을 두 번 실행하지 않게).
-        pendingCommands=commands().filter(doc=>doc.status==='queued'&&!doc.dispatchedAt).sort((a,b)=>String(a.requestedAt).localeCompare(String(b.requestedAt))).map(doc=>{
-          store.put(OPS_COCKPIT_KINDS.commands,doc.id,{...doc,dispatchedAt:at});
-          return {id:doc.id,action:doc.action,label:OPS_COCKPIT_ACTIONS[doc.action]||doc.action,requestedAt:doc.requestedAt,dispatchedAt:at};
+        // queued 명령을 내려보낸다(GA11). 처음 내려갈 때만 dispatchedAt을 찍고(그때부터 관리자 취소는 409), PC가 running · done · failed를
+        // 회신하기 전까지(10분 timed_out 전) 같은 명령을 다시 싣는다. 응답이 사라져도 다음 sync에서 받아 가고, PC는 done[id]로 멱등 실행한다.
+        pendingCommands=commands().filter(doc=>doc.status==='queued'&&opsCockpitEffectiveStatus(doc,now)==='queued').sort((a,b)=>String(a.requestedAt).localeCompare(String(b.requestedAt))).map(doc=>{
+          const dispatchedAt=doc.dispatchedAt||at;
+          if(!doc.dispatchedAt)store.put(OPS_COCKPIT_KINDS.commands,doc.id,{...doc,dispatchedAt});
+          return {id:doc.id,action:doc.action,label:OPS_COCKPIT_ACTIONS[doc.action]||doc.action,requestedAt:doc.requestedAt,dispatchedAt};
         });
       }
       prune();

@@ -26,7 +26,7 @@ export const HIT_FOLLOWUP_SLOTS=Object.freeze([
 ]);
 const ID_RE=/^[A-Za-z0-9._:/-]{1,80}$/;
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
+const CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
 const DECISIONS=['approve','reject'];
 const DONE=['done','done_rejected'];
 
@@ -60,9 +60,24 @@ function topMetricsOf(card){
       deltaPercent:fact.comparison.deltaPercent??null,sampleCount:fact.comparison.standing.sampleCount??fact.comparison.sampleCount??0,
       ...(fact.window?{window:true}:{})}));
 }
-export function hitFollowupFingerprint(entryId,observedAt,topMetrics){
-  const metrics=(topMetrics||[]).map(metric=>`${metric.id}=${metric.value}`).sort().join(',');
-  return sha16(`${entryId}\n${observedAt||''}\n${metrics}`);
+// 승인 지문(GA6): 관리자가 본 내용과 PC에 내려갈 내용이 하나라도 바뀌면 지문이 바뀐다.
+// entryId · 관측 시각 · 제목 · 형식 · 게시 링크 · 비교 지표(지표, 실측, 기준 중앙값, 변화율) · 후속 3편 기획안 전체를 담는다.
+export function hitFollowupFingerprint(entryId,observedAt,topMetrics,{title='',format=null,postUrl='',followup=null}={}){
+  const metrics=(topMetrics||[]).map(metric=>JSON.stringify([String(metric.id),metric.value??null,metric.unit??null,metric.median??null,metric.deltaPercent??null])).sort();
+  return sha16(JSON.stringify({entryId:String(entryId),observedAt:observedAt||'',title:String(title||''),format:format||null,postUrl:String(postUrl||''),metrics,followup:followup??null}));
+}
+
+// 게시물 링크. 운영 승인함 링크 규칙(쿼리 · 조각 금지)을 따른다. 성과 기록은 YouTube 주소를 watch?v=<id>로 맞춰 두므로
+// v 하나뿐인 YouTube 주소는 쿼리 없는 https://youtu.be/<id>로 바꿔 링크를 잃지 않는다(GB5에서 드러남).
+function postLinkOf(value){
+  if(typeof value!=='string'||!value)return '';
+  try{
+    const parsed=new URL(value);
+    const keys=[...parsed.searchParams.keys()],id=parsed.searchParams.get('v');
+    if(parsed.protocol==='https:'&&['youtube.com','www.youtube.com','m.youtube.com'].includes(parsed.hostname)&&parsed.pathname==='/watch'
+      &&!parsed.hash&&keys.length===1&&keys[0]==='v'&&/^[A-Za-z0-9_-]{11}$/.test(id||''))return `https://youtu.be/${id}`;
+  }catch{return '';}
+  try{return opsApprovalLink(value);}catch{return '';}
 }
 
 // 카드 하나를 운영 승인함 표준 항목 꼴로 만든다(문서에 저장할 원본도 함께).
@@ -99,21 +114,23 @@ function buildFromCard(card,nowIso){
   ];
   const first=topMetrics[0];
   const resultSummary=first?clip(`상위 25% 지표 ${topMetrics.length}개. ${first.label} ${valueText(first.value,first.unit)} (이전 ${first.sampleCount}편 중앙값 ${valueText(first.median,first.unit)})`,HIT_FOLLOWUP_LIMITS.resultSummary):'상위 25% 지표 기록 없음';
-  let url='';try{url=opsApprovalLink(typeof card.url==='string'?card.url:'');}catch{url='';}
+  const url=postLinkOf(card.url);
+  const format=card.format?{id:String(card.format.id||''),label:formatLabel}:null;
+  // PC가 후속3편대기.jsonl에 옮길 구조 자료(화면 항목에는 싣지 않는다).
+  const followup={entryId,channelName,platform:calm(card.platform||'',40),title:calm(card.title||'',200),url,format,
+    observedAt,topMetrics,slots:HIT_FOLLOWUP_SLOTS.map(slot=>({...slot}))};
   return {
     id,entryId,kind:HIT_FOLLOWUP_ITEM_KIND,
     title:clip(`상위 25% 후속 3편 제안 (${channelName}, ${shortTitle})`,HIT_FOLLOWUP_LIMITS.title),
     summary:SUMMARY,
     detail:clip(lines.join('\n'),HIT_FOLLOWUP_LIMITS.detail),
     status:'pending',
-    fingerprint:hitFollowupFingerprint(entryId,observedAt,topMetrics),
+    fingerprint:hitFollowupFingerprint(entryId,observedAt,topMetrics,{title:followup.title,format,postUrl:url,followup}),
     createdAt:observedAt&&instant(observedAt)!==null?new Date(instant(observedAt)).toISOString():nowIso,
     updatedAt:nowIso,
     okLabel:HIT_FOLLOWUP_LABELS.ok,noLabel:HIT_FOLLOWUP_LABELS.no,url,
     meta:{account:channelName,episode:shortTitle,stage:formatLabel,resultSummary},
-    // PC가 후속3편대기.jsonl에 옮길 구조 자료(화면 항목에는 싣지 않는다).
-    followup:{entryId,channelName,platform:calm(card.platform||'',40),title:calm(card.title||'',200),url,format:card.format?{id:String(card.format.id||''),label:formatLabel}:null,
-      observedAt,topMetrics,slots:HIT_FOLLOWUP_SLOTS.map(slot=>({...slot}))},
+    followup,
   };
 }
 
@@ -186,21 +203,27 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
   }
 
   // 운영 승인함 화면에 합칠 항목: 지금 후보 + 판에서 빠졌지만 저장된 최근 30일 문서(결정 대기 · 끝난 기록). 순수 읽기 전용.
-  function workspaceItems(user){
+  // 결정도 없고 끝나지도 않은 저장 문서는 지금 후보(repeat-format)에서 빠졌으면 결재 대기로 싣지 않는다(GA7, 새 승인 불가).
+  // 성과 학습 계산이 실패하면 저장본으로만 보여 주고 error:true로 알린다(401 · 403은 그대로 던진다, GA12 · A2).
+  function workspaceResult(user){
     admin(user);
     const now=nowMs();
-    let live=new Map(),stored;
+    let live=new Map(),stored,error=false;
     try{({live,stored}=liveDocs(user));}
-    catch(error){if(error?.status===401)throw error;stored=new Map(docs().map(doc=>[doc.id,doc]));}
+    catch(failure){if(failure?.status===401||failure?.status===403)throw failure;error=true;stored=new Map(docs().map(doc=>[doc.id,doc]));}
     const out=new Map(live);
     for(const doc of stored.values()){
       if(out.has(doc.id))continue;
+      const decided=plain(doc.decision)&&doc.status==='pending';
+      if(doc.status==='pending'&&!decided)continue;
       const at=instant(doc.settledAt||doc.decision?.decidedAt||doc.updatedAt||doc.createdAt);
       // 결정이 걸린 문서는 기간과 관계없이 보인다(PC 반영 전까지 숨기지 않는다).
-      if(plain(doc.decision)&&doc.status==='pending'||at!==null&&at>=now-HIT_FOLLOWUP_LIMITS.windowMs)out.set(doc.id,doc);
+      if(decided||at!==null&&at>=now-HIT_FOLLOWUP_LIMITS.windowMs)out.set(doc.id,doc);
     }
-    return [...out.values()].sort(byCreated).map(viewOf);
+    return {items:[...out.values()].sort(byCreated).map(viewOf),error};
   }
+  // 예전 호출자 호환: 항목 목록만 돌려준다.
+  const workspaceItems=user=>workspaceResult(user).items;
 
   // 지금 후보를 문서로 굳힌다(쓰기 경로: POST /api/ops-approvals/scan-hits). 이미 있는 문서는 건드리지 않는다.
   function scan(user){
@@ -230,7 +253,10 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
     // 후보 계산은 거래 밖에서 한다(성과 학습은 무겁고 쓰지 않는다). 거래 안에서는 저장 문서만 다시 본다.
     const {live}=liveDocs(user);
     return tx(()=>{
-      const stored=docOf(item.id),current=live.get(item.id)?merge(live.get(item.id),stored):stored;
+      // 새 결정은 지금 후보로 살아 있고 지문이 같을 때만 받는다(GA7). 판정에서 빠졌거나 내용이 바뀌었으면 409.
+      const stored=docOf(item.id),candidate=live.get(item.id);
+      if(!candidate||candidate.fingerprint!==item.fingerprint)throw hitFollowupError('그 사이 후보 판정이나 내용이 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.',409,'SYNK_OPS_CHANGED');
+      const current=merge(candidate,stored);
       if(!current||current.fingerprint!==item.fingerprint)throw hitFollowupError('그 사이 내용이 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.',409,'SYNK_OPS_ITEM_CHANGED');
       if(current.status!=='pending')throw hitFollowupError('이미 처리 중이거나 끝난 항목이에요.',409,'SYNK_OPS_NOT_PENDING');
       if(plain(stored?.decision))throw hitFollowupError('이미 결정한 항목이에요. 되돌린 뒤 다시 골라 주세요.',409,'SYNK_OPS_ALREADY_DECIDED');
@@ -312,5 +338,5 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
   const owns=id=>typeof id==='string'&&id.startsWith('hit:');
   const clearCache=()=>cache.clear();
 
-  return {candidates,workspaceItems,scan,recordDecision,cancelDecision,pendingDecisions,applyAck,owns,clearCache};
+  return {candidates,workspaceItems,workspaceResult,scan,recordDecision,cancelDecision,pendingDecisions,applyAck,owns,clearCache};
 }

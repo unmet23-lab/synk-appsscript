@@ -199,6 +199,7 @@
 .ops-cockpit .oc-bar.is-low .oc-bar-fill { fill: var(--oc-low); }
 .ops-cockpit .oc-bar.is-empty .oc-bar-fill { fill: var(--oc-danger); }
 .ops-cockpit .oc-bar.is-unknown .oc-bar-fill { fill: var(--ws-ink-muted); }
+.ops-cockpit .oc-bar.is-error .oc-bar-fill { fill: var(--oc-danger); }
 
 /* 크레딧 */
 .ops-cockpit .oc-credits {
@@ -479,6 +480,26 @@
 
   .ops-cockpit .oc-head-side {
     justify-content: flex-start;
+  }
+}
+
+/* 휴대폰에서는 손가락으로 누르기 쉽게 단추를 44px 이상으로 두고, 유휴 서버 끄기는 옆 단추와 넉넉히 떨어뜨린다. */
+@media (max-width: 640px) {
+  .ops-cockpit .oc-btn,
+  .ops-cockpit .oc-btn-small {
+    min-height: 44px;
+  }
+
+  .ops-cockpit .oc-btn-small {
+    padding: 0 14px;
+    font-size: 13px;
+  }
+
+  .ops-cockpit .oc-action:has(.oc-btn-caution) {
+    flex-basis: 100%;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--ws-line);
   }
 }
 

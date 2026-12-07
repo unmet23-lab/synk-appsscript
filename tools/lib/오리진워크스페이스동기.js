@@ -36,14 +36,16 @@ const 부서들 = Object.freeze(['전체', 'LAB', 'SHIFT', 'PULSE', 'PATH', 'ART
 const 요청절부서 = Object.freeze(['LAB', 'SHIFT', 'PULSE', 'PATH']);
 const 우선순위들 = Object.freeze(['보통', '높음', '긴급']);
 const 결정들 = Object.freeze(['approve', 'hold', 'revise']);
-const 결과상태들 = Object.freeze(['applied', 'stale_fingerprint', 'failed']);
+const 서버결과상태들 = Object.freeze(['applied', 'stale_fingerprint', 'failed']);
+// 로컬 결정 로그 · 반환값 상태. stale은 카드가 이미 다음 단계로 넘어가 설계 단계 결정이 낡았다는 뜻이다(GC5)
+const 결과상태들 = Object.freeze([...서버결과상태들, 'stale']);
 const 상태바꿈 = Object.freeze({ 설계중: 'planned', 유호님께: 'planned', 기획됨: 'planned', 만드는중: 'building', 검수중: 'reviewing', 반영됨: 'done', 닫음: 'done' });
 const 진행차례 = Object.freeze({ planned: 1, building: 2, reviewing: 3, done: 4 });
 const 누가 = '유호님 · 워크스페이스';
 const UUID꼴 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const 지문꼴 = /^[0-9a-f]{12}$/;
 const 액션id꼴 = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,79}$/;
-const 제어 = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
+const 제어 = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
 const 한줄 = (s, 최대) => 마스킹글(s).replace(제어, ' ').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 최대).trim();
 const 여러줄 = (s, 최대) => 마스킹글(s).replace(/\r\n?/g, '\n').replace(제어, '').slice(0, 최대);
@@ -62,7 +64,7 @@ function 상태폴더(env = process.env) {
   return path.join(os.homedir(), 'AppData', 'Local', 'synk', 'ops');
 }
 
-function 자리들({ env = process.env, repoRoot, boardDir, directivesFile, requestFile, actionLogFile, stateFile } = {}) {
+function 자리들({ env = process.env, repoRoot, boardDir, directivesFile, requestFile, actionLogFile, stateFile, 운영상태폴더 } = {}) {
   const 시험 = 시험자리인가(env);
   const 판명시 = Boolean(boardDir || repoRoot);
   const 수집명시 = Boolean((directivesFile && requestFile) || repoRoot);
@@ -75,7 +77,8 @@ function 자리들({ env = process.env, repoRoot, boardDir, directivesFile, requ
     지시: path.resolve(directivesFile || path.join(저장소, 'docs', '오리진', '수집함', '대표지시.jsonl')),
     요청: path.resolve(requestFile || path.join(저장소, 'docs', '오리진', '수집함', '요청.md')),
     액션로그: () => path.resolve(actionLogFile || path.join(상태(), 'origin-card-actions.jsonl')),
-    상태파일: () => path.resolve(stateFile || path.join(상태(), 'origin-ws-sync.json')),
+    // 운영사본.js가 운영상태폴더를 넘기면(stateFile 미지정) 그 폴더의 ws-origin-sync.json을 쓴다(카본 D4 · GC6)
+    상태파일: () => path.resolve(stateFile || (운영상태폴더 ? path.join(path.resolve(운영상태폴더), 'ws-origin-sync.json') : path.join(상태(), 'origin-ws-sync.json'))),
   };
 }
 
@@ -103,8 +106,10 @@ function 상태읽기(파일) {
   try {
     const v = JSON.parse(fs.readFileSync(파일, 'utf8'));
     return {
-      ackDirectiveIds: Array.isArray(v?.ackDirectiveIds) ? v.ackDirectiveIds.filter((x) => typeof x === 'string' && UUID꼴.test(x)) : [],
-      actionResults: Array.isArray(v?.actionResults) ? v.actionResults.filter((x) => x && typeof x.actionId === 'string') : [],
+      // 서버가 받는 UUID 소문자로만 남긴다 — 보낼 수 없는 항목이 상태 파일에 영구히 남아 두 번째 sync를 되풀이하지 않게(카본 C3)
+      ackDirectiveIds: [...new Set(Array.isArray(v?.ackDirectiveIds) ? v.ackDirectiveIds.filter((x) => typeof x === 'string' && UUID꼴.test(x)).map((x) => x.toLowerCase()) : [])],
+      actionResults: Array.isArray(v?.actionResults) ? v.actionResults.filter((x) => x && typeof x.actionId === 'string' && UUID꼴.test(x.actionId))
+        .map((x) => ({ ...x, actionId: x.actionId.toLowerCase() })) : [],
       // 서버가 이미 내준(dispatchedAt) 지시를 기록하지 못했을 때 다음 회차가 다시 기록하려고 남긴 마스킹된 지시
       retryDirectives: Array.isArray(v?.retryDirectives) ? v.retryDirectives.map(지시정리).filter(Boolean) : [],
       lastGeneratedAt: typeof v?.lastGeneratedAt === 'string' ? v.lastGeneratedAt : null,
@@ -130,9 +135,12 @@ function 장시각(장, 파일) {
   return 최근 === null ? null : new Date(최근).toISOString();
 }
 
+/** 판 폴더의 장들. 폴더가 없거나(폴더가 아님) 한 장이라도 읽지 못하면 던진다 — 빈 판으로 보지 않는다(GC7) */
 function 장읽기(판폴더) {
   const 판 = 판도구();
-  if (!fs.existsSync(판폴더)) return [];
+  let st;
+  try { st = fs.statSync(판폴더); } catch (e) { throw new Error(e?.code === 'ENOENT' ? '오리진 판 폴더가 없어요.' : `오리진 판 폴더를 보지 못했어요: ${e?.code || e?.message || e}`); }
+  if (!st.isDirectory()) throw new Error('오리진 판 자리가 폴더가 아니에요.');
   return 판.판읽기({ 폴더: 판폴더 });
 }
 
@@ -191,9 +199,17 @@ function 지시진행찾기(지시줄들, 장들) {
 }
 
 function 결과정리(x) {
-  // 서버 actionResults[].actionId는 UUID만 받는다
+  // 서버 actionResults[].actionId는 UUID만 받는다. 낡은 설계 단계 결정(stale)은 서버 꼴 stale_fingerprint로 회신한다(GC5)
   if (!x || typeof x.actionId !== 'string' || !UUID꼴.test(x.actionId)) return null;
-  return { actionId: x.actionId, status: 결과상태들.includes(x.status) ? x.status : 'failed', resultNote: 한줄(x.resultNote || '', 한도.resultNote) };
+  const status = x.status === 'stale' ? 'stale_fingerprint' : 서버결과상태들.includes(x.status) ? x.status : 'failed';
+  return { actionId: x.actionId.toLowerCase(), status, resultNote: 한줄(x.resultNote || '', 한도.resultNote) };
+}
+
+/** directiveUpdates를 상한까지 고른다 — 진행 중(planned · building · reviewing)을 먼저 넣고 남은 자리에 done을 넣는다(GC12) */
+function 지시갱신고르기(목록, 상한 = 한도.ids) {
+  const 진행 = 목록.filter((x) => x.status !== 'done');
+  const 끝 = 목록.filter((x) => x.status === 'done');
+  return [...진행, ...끝].slice(0, 상한);
 }
 
 /**
@@ -203,7 +219,9 @@ function 스냅샷짓기({ env = process.env, repoRoot, boardDir, directivesFile
   const 자리 = 자리들({ env, repoRoot, boardDir, directivesFile, requestFile: directivesFile ? '-' : undefined });
   const warnings = [];
   let 장들 = [];
-  try { 장들 = 장읽기(자리.판); } catch (e) { warnings.push({ source: 'board', error: 한줄(e?.message || e, 200) }); }
+  // 판 폴더가 없거나 읽기에 실패하면 boardReadable: false — 동기화실행은 이 판을 올리지 않는다(빈 cards로 현황판을 지우지 않게, GC7)
+  let boardReadable = true;
+  try { 장들 = 장읽기(자리.판); } catch (e) { boardReadable = false; 장들 = []; warnings.push({ source: 'board', error: 한줄(e?.message || e, 200) }); }
   const cards = [];
   for (const 장 of 장들) {
     if (cards.length >= 한도.cards) break;
@@ -227,14 +245,14 @@ function 스냅샷짓기({ env = process.env, repoRoot, boardDir, directivesFile
     version: 1,
     generatedAt: new Date(ms).toISOString(),
     cards,
-    directiveUpdates: [...합침.values()].slice(0, 한도.ids),
+    directiveUpdates: 지시갱신고르기([...합침.values()]),
     ackDirectiveIds: [...new Set((ackDirectiveIds || []).filter((x) => typeof x === 'string' && UUID꼴.test(x)).map((x) => x.toLowerCase()))].slice(0, 한도.ids),
     actionResults: (actionResults || []).map(결과정리).filter(Boolean).slice(0, 한도.ids),
   };
   const bytes = Buffer.byteLength(JSON.stringify(snapshot));
   const 셈 = {};
   for (const c of cards) 셈[c.status || '모름'] = (셈[c.status || '모름'] || 0) + 1;
-  return { snapshot, bytes, tooLarge: bytes > 한도.bytes, warnings, counts: { cards: cards.length, byStatus: 셈, directiveUpdates: snapshot.directiveUpdates.length } };
+  return { snapshot, bytes, tooLarge: bytes > 한도.bytes, boardReadable, warnings, counts: { cards: cards.length, byStatus: 셈, directiveUpdates: snapshot.directiveUpdates.length } };
 }
 
 // ── 대표 지시 2파일 독립 멱등 기록(GA8) ─────────────────────────────────────
@@ -284,7 +302,7 @@ function 요청덧붙이기(글, 부서, 줄들) {
  * 받은 대표 지시를 두 파일에 서로 독립적으로 멱등 기록한다. 한쪽만 쓰고 끊겨도 다음 회차가 빠진 쪽만 채운다.
  *   → { recorded: [id…](두 파일 모두 확인된 지시 — ack 대상), jsonlAdded, requestAdded, invalid, errors }
  */
-function 지시로컬기록(directives, { env = process.env, repoRoot, directivesFile, requestFile, clock = () => new Date() } = {}) {
+function 지시로컬기록(directives, { env = process.env, repoRoot, directivesFile, requestFile, clock = () => new Date(), 요청잠금 } = {}) {
   const 자리 = 자리들({ env, repoRoot, boardDir: repoRoot || '-', directivesFile, requestFile });
   const 지시들 = []; const invalid = []; const 본 = new Set();
   for (const d of Array.isArray(directives) ? directives : []) {
@@ -309,20 +327,24 @@ function 지시로컬기록(directives, { env = process.env, repoRoot, directive
     if (새줄.length) 원자쓰기(자리.지시, `${글 && !/\n$/.test(글) ? `${글}\n` : 글}${새줄.join('\n')}\n`);
     jsonl됨 = new Set(지시들.map((x) => x.directiveId));
   } catch (e) { 결과.errors.push({ file: 'directives', error: 한줄(e?.message || e, 200) }); 결과.jsonlAdded = []; }
-  // ② 요청.md — jsonl 결과와 상관없이 독립적으로 태그를 본다
+  // ② 요청.md — jsonl 결과와 상관없이 독립적으로 태그를 본다. 오리진판.js 점검 --요청발행(오리진RSI.js)과 같은 파일 잠금(요청.md.lock)
+  //    안에서 읽기 → 고치기 → 원자 쓰기를 해 두 쪽이 서로의 줄을 덮어쓰지 않게 한다(GC2)
   try {
-    let 글 = '';
-    try { 글 = fs.readFileSync(자리.요청, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-    const 원래 = 글;
-    const 새것 = [];
-    for (const x of 지시들) {
-      if (글.includes(지시태그(x.directiveId))) continue;
-      const 절 = 요청절부서.includes(x.dept) ? x.dept : '전체';
-      글 = 요청덧붙이기(글, 절, [요청줄(x)]);
-      새것.push(x.directiveId);
-    }
-    if (글 !== 원래) 원자쓰기(자리.요청, 글);
-    결과.requestAdded = 새것;
+    const 잠그고 = 요청잠금 || require('./오리진RSI.js').잠그고;
+    결과.requestAdded = 잠그고(자리.요청, 5000, () => {
+      let 글 = '';
+      try { 글 = fs.readFileSync(자리.요청, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+      const 원래 = 글;
+      const 새것 = [];
+      for (const x of 지시들) {
+        if (글.includes(지시태그(x.directiveId))) continue;
+        const 절 = 요청절부서.includes(x.dept) ? x.dept : '전체';
+        글 = 요청덧붙이기(글, 절, [요청줄(x)]);
+        새것.push(x.directiveId);
+      }
+      if (글 !== 원래) 원자쓰기(자리.요청, 글);
+      return 새것;
+    });
     요청됨 = new Set(지시들.map((x) => x.directiveId));
   } catch (e) { 결과.errors.push({ file: 'request', error: 한줄(e?.message || e, 200) }); }
   결과.recorded = 지시들.map((x) => x.directiveId).filter((id) => jsonl됨.has(id) && 요청됨.has(id));
@@ -346,10 +368,11 @@ function 기본보드실행({ 저장소, 판, env }) {
 
 function 결정정리(a) {
   if (!a || typeof a !== 'object') return null;
+  // 서버 actionResults[].actionId는 UUID만 받는다 — 회신할 수 없는 결정은 받지 않고, 대소문자는 소문자로 맞춘다(카본 C3)
   const actionId = String(a.actionId || a.id || '');
-  if (!액션id꼴.test(actionId)) return null;
+  if (!UUID꼴.test(actionId)) return null;
   return {
-    actionId,
+    actionId: actionId.toLowerCase(),
     cardId: String(a.cardId || ''),
     decision: String(a.decision || ''),
     designFingerprint: String(a.designFingerprint || '').toLowerCase(),
@@ -362,20 +385,39 @@ function 실행요약(r) {
   return 한줄(글.replace(/^거절:\s*/, ''), 200);
 }
 
+// 결정마다 받는 카드 단계(GC5). 설계 승인은 유호님께에서만, 보류 · 수정 의견은 설계 단계(유호님께 · 설계중)에서만 받는다.
+// 카드가 기획됨 · 만드는중 · 검수중 · 반영됨 등으로 넘어갔으면 설계 단계 결정이 낡은 것이라 카드를 건드리지 않는다(stale)
+const 결정받는상태 = Object.freeze({ approve: Object.freeze(['유호님께']), hold: Object.freeze(['유호님께', '설계중']), revise: Object.freeze(['유호님께', '설계중']) });
+/** 수정 의견 기록 줄에 붙이는 결정 표식 — 로그 교체가 실패한 뒤 같은 결정이 다시 와도 판에 두 줄 남기지 않게 판 기록에서 찾는다(GC11) */
+const 결정표식 = (actionId) => `[결정 #${String(actionId).toLowerCase().slice(0, 8)}]`;
+
+/** 결정 로그에 줄들을 덧붙인다(읽기 → 원자 쓰기) */
+function 로그덧붙이기(로그, 줄들) {
+  if (!줄들.length) return;
+  const { 글 } = jsonl읽기(로그);
+  원자쓰기(로그, `${글 && !/\n$/.test(글) ? `${글}\n` : 글}${줄들.map((x) => JSON.stringify(x)).join('\n')}\n`);
+}
+
 /**
  * 카드 결정들을 반영하고 [{ actionId, status, resultNote }]를 돌려준다. 같은 actionId는 로컬 로그의 결과를 다시 쓴다(두 번 반영하지 않는다).
+ *   오리진판.js를 부르기 직전에 로그에 in_progress 줄을 먼저 남기고, 결과는 결정마다 곧바로 적는다(GC11).
+ *   in_progress만 남은 결정이 다시 오면(앞 회차가 반영 뒤 로그를 못 바꾸고 끊김) 판에서 반영 흔적(결정 표식 · 옮겨진 상태)을 찾아 applied로 닫는다.
  */
 function 카드결정반영(actions, { env = process.env, repoRoot, boardDir, actionLogFile, runBoardCli } = {}) {
   const 시험 = 시험자리인가(env);
   const 자리 = 자리들({ env, repoRoot, boardDir, directivesFile: '-', requestFile: '-', actionLogFile });
   const 로그 = 자리.액션로그();
-  const 이미 = new Map();
-  for (const v of jsonl읽기(로그).줄들) if (typeof v.actionId === 'string' && 결과상태들.includes(v.status)) 이미.set(v.actionId, v);
+  const 이미 = new Map(); const 진행중 = new Map();
+  for (const v of jsonl읽기(로그).줄들) {
+    if (typeof v.actionId !== 'string') continue;
+    const id = v.actionId.toLowerCase();
+    if (결과상태들.includes(v.status)) { 이미.set(id, v); 진행중.delete(id); } else if (v.status === 'in_progress' && !이미.has(id)) 진행중.set(id, v);
+  }
+  // 시험 자리에서는 판 폴더나 저장소를 명시했을 때만 실제 오리진판.js를 부른다(자리들과 같은 격리 기준, 카본 C4)
   const 실행 = typeof runBoardCli === 'function' ? runBoardCli
-    : (시험 && !boardDir ? null : 기본보드실행({ 저장소: 자리.저장소, 판: 자리.판, env }));
+    : (시험 && !boardDir && !repoRoot ? null : 기본보드실행({ 저장소: 자리.저장소, 판: 자리.판, env }));
   const 판 = 판도구();
   const 결과 = [];
-  const 새로그 = [];
   for (const 원 of Array.isArray(actions) ? actions : []) {
     const a = 결정정리(원);
     if (!a) continue;
@@ -383,8 +425,8 @@ function 카드결정반영(actions, { env = process.env, repoRoot, boardDir, ac
     const 끝 = (status, resultNote) => {
       const x = { actionId: a.actionId, status, resultNote: 한줄(resultNote, 한도.resultNote) };
       결과.push(x);
-      새로그.push({ ...x, cardId: 한줄(a.cardId, 120), decision: 결정들.includes(a.decision) ? a.decision : 'unknown', at: new Date().toISOString() });
-      이미.set(a.actionId, x);
+      이미.set(a.actionId, x); 진행중.delete(a.actionId);
+      try { 로그덧붙이기(로그, [{ ...x, cardId: 한줄(a.cardId, 120), decision: 결정들.includes(a.decision) ? a.decision : 'unknown', at: new Date().toISOString() }]); } catch { /* 다음 회차에 판 흔적으로 다시 맞춘다 */ }
     };
     if (!결정들.includes(a.decision)) { 끝('failed', '알 수 없는 카드 결정이에요.'); continue; }
     if (!판.id풀기(a.cardId)) { 끝('failed', '카드 이름 꼴이 맞지 않아요.'); continue; }
@@ -393,8 +435,22 @@ function 카드결정반영(actions, { env = process.env, repoRoot, boardDir, ac
     let 장;
     try { 장 = 판.장불러오기(파일); } catch (e) { 끝('failed', `카드를 읽지 못했어요: ${한줄(e?.message || e, 120)}`); continue; }
     const 상태 = 장.머리?.상태 || '';
+    // 앞 회차가 오리진판.js를 부른 뒤 결과를 적기 전에 끊겼다 — 판에 반영 흔적이 있으면 다시 부르지 않고 applied로 닫는다(GC11)
+    if (진행중.has(a.actionId)) {
+      const 글 = 장.줄들.map((l) => l.글).join('\n');
+      const 됨 = a.decision === 'revise' ? 글.includes(결정표식(a.actionId))
+        : a.decision === 'hold' ? 상태 === '보류' : 상태 === '기획됨';
+      if (됨) { 끝('applied', '앞 회차에 반영한 결정이에요(판 기록으로 확인).'); continue; }
+    }
+    if (a.decision === 'revise' && 장.줄들.some((l) => String(l.글).includes(결정표식(a.actionId)))) { 끝('applied', '수정 의견이 이미 카드 기록에 있어요.'); continue; }
+    const 받는 = 결정받는상태[a.decision];
+    if (!받는.includes(상태)) {
+      // 설계 승인은 설계중 카드(아직 유호님께 올라오지 않음)에는 내릴 수 없다 — 그 밖에 이미 다음 단계로 넘어간 카드는 낡은 결정이다
+      if (a.decision === 'approve' && 상태 === '설계중') { 끝('failed', `유호님께 단계의 카드만 설계 승인할 수 있어요(지금 상태: ${상태}).`); continue; }
+      끝('stale', `카드가 이미 ${상태 || '다른'} 단계로 넘어가 설계 단계 결정은 반영하지 않았어요.`);
+      continue;
+    }
     const 지금지문 = 판.설계지문(장);
-    if (a.decision === 'approve' && 상태 !== '유호님께') { 끝('failed', `유호님께 단계의 카드만 설계 승인할 수 있어요(지금 상태: ${상태 || '모름'}).`); continue; }
     if (!지문꼴.test(a.designFingerprint) || a.designFingerprint !== 지금지문) {
       끝('stale_fingerprint', `결정한 뒤 설계가 바뀌었어요(결정한 설계 ${a.designFingerprint || '없음'}, 지금 설계 ${지금지문}). 새 설계를 보고 다시 결정해 주세요.`);
       continue;
@@ -407,17 +463,16 @@ function 카드결정반영(actions, { env = process.env, repoRoot, boardDir, ac
     } else {
       if (!(판.적기받는상태.적음 || []).includes(상태)) { 끝('failed', `지금 상태(${상태 || '모름'})에는 의견을 적을 수 없어요.`); continue; }
       if (!a.note) { 끝('failed', '수정 의견이 비어 있어요.'); continue; }
-      args = ['적기', a.cardId, '--누가', 누가, '--글', `워크스페이스 수정 의견: ${a.note}`];
+      args = ['적기', a.cardId, '--누가', 누가, '--글', `워크스페이스 수정 의견: ${a.note} ${결정표식(a.actionId)}`];
     }
     if (!실행) { 끝('failed', '시험 자리에서는 실제 오리진 판을 고치지 않아요.'); continue; }
+    // 판을 고치기 직전에 in_progress를 남긴다 — 이 줄을 못 쓰면 부르지 않는다(다음 회차가 다시 받는다)
+    try { 로그덧붙이기(로그, [{ actionId: a.actionId, status: 'in_progress', cardId: 한줄(a.cardId, 120), decision: a.decision, at: new Date().toISOString() }]); 진행중.set(a.actionId, true); }
+    catch (e) { 결과.push({ actionId: a.actionId, status: 'failed', resultNote: 한줄(`결정 로그를 쓰지 못해 반영하지 않았어요: ${e?.message || e}`, 한도.resultNote) }); continue; }
     let r;
     try { r = 실행(args); } catch (e) { r = { status: 1, stderr: String(e?.message || e) }; }
     if (r && r.status === 0) 끝('applied', a.decision === 'approve' ? '설계를 승인해 기획됨으로 옮겼어요.' : a.decision === 'hold' ? '카드를 보류로 옮겼어요.' : '수정 의견을 카드 기록에 남겼어요.');
     else 끝('failed', `오리진 판이 거절했어요: ${실행요약(r) || '까닭 모름'}`);
-  }
-  if (새로그.length) {
-    const { 글 } = jsonl읽기(로그);
-    원자쓰기(로그, `${글 && !/\n$/.test(글) ? `${글}\n` : 글}${새로그.map((x) => JSON.stringify(x)).join('\n')}\n`);
   }
   return 결과;
 }
@@ -431,7 +486,7 @@ const 응답요약 = (r) => (r && typeof r === 'object' ? { ok: r.ok === true, s
  *   실행: 잠금 → 로그인 → sync(밀린 ackDirectiveIds · actionResults 포함) → pendingDirectives 기록 · pendingCardActions 반영 →
  *   새 ack · 결과를 상태 파일에 원자 저장 → 두 번째 sync(바뀐 판 + ack + 결과) → finally 로그아웃.
  */
-async function 동기화실행({ env = process.env, repoRoot, boardDir, directivesFile, requestFile, actionLogFile, stateFile, connect, dryRun = true,
+async function 동기화실행({ env = process.env, repoRoot, boardDir, directivesFile, requestFile, actionLogFile, stateFile, 운영상태폴더, connect, dryRun = true,
   runBoardCli, clock = () => new Date(), signal, 시간제한ms, logout = !(env || process.env).SYNK_WORKSPACE_SESSION, 받기 = true } = {}) {
   // 받기: false — 판 스냅샷과 밀린 ack · 결과만 올리고 새 지시 · 카드 결정은 받지 않는다(pullPending:false).
   //   운영 사본처럼 docs/오리진을 고치면 안 되는 저장소에서 부를 때 쓴다(받는 일은 작업본의 tools/오리진워크스페이스동기.js가 한다)
@@ -441,12 +496,12 @@ async function 동기화실행({ env = process.env, repoRoot, boardDir, directiv
   const 시험 = 시험자리인가(env);
   if (dryRun) {
     const 판 = 스냅샷짓기({ ...위치, clock });
-    return { ok: true, sent: false, bytes: 판.bytes, counts: 판.counts, warnings: 판.warnings, snapshot: 판.snapshot };
+    return { ok: true, sent: false, bytes: 판.bytes, counts: 판.counts, warnings: 판.warnings, boardReadable: 판.boardReadable, snapshot: 판.snapshot };
   }
   if (시험 && typeof connect !== 'function' && String(env?.SYNK_ORIGIN_WS_SYNC_ALLOW_TEST || '') !== '1') {
     return { ok: false, skipped: true, reason: 'TEST_NO_CONNECT' };
   }
-  const 자리 = 자리들({ env, repoRoot, boardDir, directivesFile, requestFile, actionLogFile, stateFile });
+  const 자리 = 자리들({ env, repoRoot, boardDir, directivesFile, requestFile, actionLogFile, stateFile, 운영상태폴더 });
   const 상태파일 = 자리.상태파일();
   const { OS잠금 } = require('./OS잠금.js');
   fs.mkdirSync(path.dirname(상태파일), { recursive: true });
@@ -456,10 +511,15 @@ async function 동기화실행({ env = process.env, repoRoot, boardDir, directiv
   let 직전ms = 0;
   const 다음ms = () => { const 지금 = new Date(clock()).getTime(); const ms = 직전ms && 직전ms - 지금 < 4 * 60_000 ? Math.max(지금, 직전ms + 1) : 지금; 직전ms = ms; return ms; };
   const 시간끝 = (단계) => ({ ok: false, timeout: true, sent: Boolean(ws), 단계, error: '오리진 현황판 동기화 시간제한에 걸려 멈췄어요(다음 동기화에 이어서).' });
-  const 보내기 = async (판상태) => {
+  // 판을 읽지 못한(폴더 없음 · 읽기 실패) 스냅샷은 cards: []로 현황판을 지울 수 있어 절대 보내지 않는다(GC7)
+  const 판못읽음 = (판) => Object.assign(new Error(`오리진 판을 읽지 못해 현황판을 올리지 않았어요: ${판.warnings.find((w) => w.source === 'board')?.error || '까닭 모름'}`), { 판못읽음: true });
+  // 끌기: false — 회신(ACK · actionResults) 전용 두 번째 sync는 pullPending:false로 보내 두 요청 사이에 새로 등록된 지시 · 결정이
+  //   PC가 처리하지 않은 채 dispatchedAt으로 잠기지 않게 한다(GC8)
+  const 보내기 = async (판상태, { 끌기 = 받기 } = {}) => {
     const 판 = 스냅샷짓기({ ...위치, clock, 생성ms: 다음ms(), ackDirectiveIds: 판상태.ackDirectiveIds, actionResults: 판상태.actionResults });
+    if (판.boardReadable === false) throw 판못읽음(판);
     if (판.tooLarge) throw new Error('오리진 판 스냅샷이 너무 커서 올리지 않았어요.');
-    if (!받기) 판.snapshot.pullPending = false;
+    if (!끌기) 판.snapshot.pullPending = false;
     상태쓰기(상태파일, { ...상태읽기(상태파일), lastGeneratedAt: 판.snapshot.generatedAt });
     const r = await ws.post(경로들.sync, 판.snapshot, ...(signal ? [{ signal }] : []));
     return { 판, r };
@@ -472,6 +532,11 @@ async function 동기화실행({ env = process.env, repoRoot, boardDir, directiv
   try {
     const 처음 = 상태읽기(상태파일);
     직전ms = Date.parse(처음.lastGeneratedAt) || 0;
+    // 로그인 전에 판을 한 번 읽어 본다 — 판을 못 읽으면 로그인 · 네트워크 없이 멈춘다(GC7)
+    const 미리판 = 스냅샷짓기({ ...위치, clock });
+    if (미리판.boardReadable === false) {
+      return { ok: false, sent: false, boardReadable: false, warnings: 미리판.warnings, error: 판못읽음(미리판).message };
+    }
     if (중단됨()) return 시간끝('로그인 전');
     const open = connect || ((o) => require('../작업실예약.js').connect({ ...(signal ? { fetchImpl: (u, i = {}) => fetch(u, { ...i, signal }) } : {}), ...o }));
     ws = await open(signal ? { signal } : {});
@@ -479,13 +544,14 @@ async function 동기화실행({ env = process.env, repoRoot, boardDir, directiv
     const 첫 = await 보내기(처음);
     if (!첫.r || 첫.r.ok !== true) throw new Error('오리진 현황판 동기화 응답을 확인하지 못했어요.');
     덜기(첫.판);
-    if (중단됨()) return 시간끝('첫 응답 뒤');
-    // 지난 회차에 기록하지 못한 지시를 먼저 받고, 이번에 받은 지시는 기록 전에 상태 파일에 남긴다(기록 중 끊겨도 잃지 않게)
+    // 지난 회차에 기록하지 못한 지시를 먼저 받고, 이번에 받은 지시는 기록 전에 상태 파일에 남긴다(기록 중 끊겨도 잃지 않게).
+    // 서버는 이번 응답으로 지시에 dispatchedAt을 찍었으므로 마감 검사보다 먼저 저장한다 — 마감을 넘겨도 다음 회차가 이어서 기록한다(카본 C2)
     const 받은지시 = (받기 && Array.isArray(첫.r.pendingDirectives) ? 첫.r.pendingDirectives : []).map(지시정리).filter(Boolean);
     const 지시맵 = new Map((받기 ? 상태읽기(상태파일).retryDirectives : []).map((x) => [x.directiveId, x]));
     for (const x of 받은지시) 지시맵.set(x.directiveId, x);
     const 지시들 = [...지시맵.values()];
     if (받은지시.length) 상태쓰기(상태파일, { ...상태읽기(상태파일), retryDirectives: 지시들 });
+    if (중단됨()) return 시간끝('첫 응답 뒤');
     const 결정들목록 = 받기 && Array.isArray(첫.r.pendingCardActions) ? 첫.r.pendingCardActions : [];
     const 기록 = 지시들.length ? 지시로컬기록(지시들, { env, repoRoot: 자리.저장소, directivesFile: 자리.지시, requestFile: 자리.요청, clock }) : null;
     if (중단됨()) {
@@ -507,7 +573,7 @@ async function 동기화실행({ env = process.env, repoRoot, boardDir, directiv
     if (둘째상태.ackDirectiveIds.length || 둘째상태.actionResults.length) {
       if (중단됨()) return 시간끝('두 번째 동기화 전');
       try {
-        const 둘 = await 보내기(둘째상태);
+        const 둘 = await 보내기(둘째상태, { 끌기: false });
         r2 = 둘.r;
         if (r2?.ok === true) 덜기(둘.판);
       } catch (e) { r2 = { ok: false, error: 한줄(e?.message || e, 200) }; }
@@ -516,6 +582,7 @@ async function 동기화실행({ env = process.env, repoRoot, boardDir, directiv
       directives: 기록 ? { recorded: 기록.recorded, jsonlAdded: 기록.jsonlAdded, requestAdded: 기록.requestAdded, errors: 기록.errors } : null,
       actionResults: 반영 };
   } catch (e) {
+    if (e?.판못읽음) return { ok: false, sent: false, boardReadable: false, error: 한줄(e.message, 300) };
     if (중단됨()) return 시간끝('응답 대기');
     return { ok: false, sent: Boolean(ws), error: 한줄(e?.message || e, 300) };
   } finally {
@@ -542,6 +609,7 @@ async function 비차단동기화({ env = process.env, 시간제한ms = 10_000, 
 }
 
 module.exports = {
-  스냅샷짓기, 지시로컬기록, 카드결정반영, 동기화실행, 비차단동기화, 지시진행찾기, 요청덧붙이기, 요청줄, 지시태그, 상태폴더, 상태읽기,
+  스냅샷짓기, 지시로컬기록, 카드결정반영, 동기화실행, 비차단동기화, 지시진행찾기, 요청덧붙이기, 요청줄, 지시태그, 상태폴더, 상태읽기, 자리들,
+  지시갱신고르기, 결과정리, 결정정리, 결정표식, 결정받는상태, 제어, 한줄,
   경로들, 한도, 부서들, 우선순위들, 상태바꿈, 누가, 서버카드키, 지시진행상태들,
 };

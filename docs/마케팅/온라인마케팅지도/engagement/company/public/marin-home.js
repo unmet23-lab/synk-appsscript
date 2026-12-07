@@ -747,7 +747,7 @@ function wsOfficeHtml(){
   // 더 볼 것은 왼쪽 칸 끝(끝낸 카드 줄 밑)에, 선반은 아래에 선다. 휴대폰은 같은 차례로 한 줄에 선다.
   return `<section class="next-home wj-office" id="ws-office" aria-labelledby="ws-office-hello" data-room="${room}">
     <svg class="wj-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><filter id="wj-goo-f" x="-10%" y="-60%" width="120%" height="220%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b"/><feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 11 -4.25" result="g"/><feComposite in="SourceGraphic" in2="g" operator="atop"/></filter></defs></svg>
-    <div class="wj-stage">${typeof quickDecisionsHomeHtml==='function'?quickDecisionsHomeHtml():''}
+    <div class="wj-stage">${room?'':`${typeof quickDecisionsHomeHtml==='function'?quickDecisionsHomeHtml():''}`}
       <div class="wj-left">
         <p class="ws-office-date"><span class="ws-day" data-ws-day>${escape(wsDayNow())}</span><span class="ws-clock" data-ws-clock>${escape(wsClockNow())}</span></p>
         <h1 id="ws-office-hello" class="ws-hello wj-hello">${wsHelloHtml(model)}</h1>

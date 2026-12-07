@@ -332,51 +332,80 @@ function 시안첨부들(it) {
   return 목록.filter((p) => typeof p === 'string' && p.trim()).slice(0, 미디어.최대개수);
 }
 
+// 워크스페이스에 직접 올릴 수 없는 시안 파일의 안내(시안승인 --파일이 workspace 채널에서 그대로 보여 준다, GD11)
+const 미디어검사이유 = Object.freeze({
+  NO_PATH: '시안 파일 경로가 없어요.',
+  MISSING: '시안 파일을 찾지 못해 워크스페이스에 올릴 수 없어요. 경로를 확인해 주세요.',
+  SYMLINK: '심볼릭 링크라 워크스페이스에 직접 올릴 수 없어요. 원본 파일 경로로 보내 주세요.',
+  NOT_FILE: '일반 파일이 아니라 워크스페이스에 직접 올릴 수 없어요.',
+  UNSUPPORTED_TYPE: 'png · jpg · jpeg · mp4 · webm만 워크스페이스에 직접 올릴 수 있어요. 형식을 바꾸거나 SYNK_OPS_APPROVAL_CHANNEL=both/telegram으로 보내 주세요.',
+  EMPTY: '빈 파일이라 워크스페이스에 올릴 수 없어요.',
+  TOO_LARGE: '25 MiB를 넘어 워크스페이스에 직접 올릴 수 없어요. 파일 크기를 줄이거나 SYNK_OPS_APPROVAL_CHANNEL=both/telegram으로 보내 주세요.',
+});
+
 /**
  * 올릴 수 있는 시안 파일인가 — 심볼릭 링크가 아닌 일반 파일, 0 < 크기 <= 25 MiB, png · jpg · jpeg · mp4 · webm.
- *   → { ok: true, 경로, size, mimeType, kind, ext } | { ok: false, reason: 'NO_PATH'|'MISSING'|'SYMLINK'|'NOT_FILE'|'UNSUPPORTED_TYPE'|'EMPTY'|'TOO_LARGE' }
+ *   → { ok: true, 경로, size, mimeType, kind, ext } | { ok: false, reason: 'NO_PATH'|'MISSING'|'SYMLINK'|'NOT_FILE'|'UNSUPPORTED_TYPE'|'EMPTY'|'TOO_LARGE', 이유 }
  */
 function 미디어파일검사(filePath) {
-  if (typeof filePath !== 'string' || !filePath.trim()) return { ok: false, reason: 'NO_PATH' };
+  const 거절 = (reason) => ({ ok: false, reason, 이유: 미디어검사이유[reason] });
+  if (typeof filePath !== 'string' || !filePath.trim()) return 거절('NO_PATH');
   const 경로 = path.resolve(filePath);
   const ext = path.extname(경로).toLowerCase();
   const 형식 = Object.hasOwn(미디어.형식, ext) ? 미디어.형식[ext] : null;
   let st;
-  try { st = fs.lstatSync(경로); } catch { return { ok: false, reason: 'MISSING' }; }
-  if (st.isSymbolicLink()) return { ok: false, reason: 'SYMLINK' };
-  if (!st.isFile()) return { ok: false, reason: 'NOT_FILE' };
-  if (!형식) return { ok: false, reason: 'UNSUPPORTED_TYPE' };
-  if (!(st.size > 0)) return { ok: false, reason: 'EMPTY' };
-  if (st.size > 미디어.최대바이트) return { ok: false, reason: 'TOO_LARGE' };
+  try { st = fs.lstatSync(경로); } catch { return 거절('MISSING'); }
+  if (st.isSymbolicLink()) return 거절('SYMLINK');
+  if (!st.isFile()) return 거절('NOT_FILE');
+  if (!형식) return 거절('UNSUPPORTED_TYPE');
+  if (!(st.size > 0)) return 거절('EMPTY');
+  if (st.size > 미디어.최대바이트) return 거절('TOO_LARGE');
   return { ok: true, 경로, size: st.size, ext, ...형식 };
 }
 
+/** 워크스페이스(또는 both)로 보낸 시안인가 — 텔레그램 단독 · 채널 칸이 없는 전환 전 시안 · 텔레그램으로 실물을 보낸 시안(hasFile · 첨부이름)은 아니다 */
+const 워크스페이스채널시안 = (it) => ['workspace', 'both'].includes(it?.channel) && it.hasFile !== true && !it.첨부이름;
+
+/** 미디어표에 그 시안의 첨부 수만큼 올린 미디어가 있는가 */
+function 미디어준비됨(it, 미디어표) {
+  const 첨부 = 시안첨부들(it);
+  const 표 = 미디어표 instanceof Map ? 미디어표.get(it?.token) : 미디어표?.[it?.token];
+  return 첨부.length > 0 && Array.isArray(표) && 표.filter((m) => m && UUID꼴.test(String(m.id || ''))).length >= 첨부.length;
+}
+
 /** 워크스페이스에서 실물을 볼 수 있는 시안인가 — 워크스페이스(또는 both)로 보낸 시안 중
- *  ① 첨부가 없는 시안, 또는 ② 로컬 첨부(첨부경로 · 첨부목록)가 모두 올릴 수 있는 파일(25 MiB 이하 png · jpg · jpeg · mp4 · webm)인 시안.
+ *  ① 첨부가 없는 시안, ② 로컬 첨부(첨부경로 · 첨부목록)가 모두 올릴 수 있는 파일(25 MiB 이하 png · jpg · jpeg · mp4 · webm)인 시안,
+ *  ③ 이미 올린 시안 — 로컬 원본이 지워지거나 옮겨졌어도 미디어표(올린 media) 또는 경로 기준 업로드 기록(캐시판.paths)이 남아 있으면
+ *     카드를 판에서 빼지 않는다(서버가 missingMediaIds로 지웠다고 알리기 전까지, GC9).
  *  텔레그램 단독 · 채널 칸이 없는 전환 전 시안 · 텔레그램으로 실물을 보낸 시안(hasFile · 첨부이름)은 판에 올리지 않는다 */
-const 워크스페이스시안인가 = (it) => {
-  if (!['workspace', 'both'].includes(it?.channel) || it.hasFile === true || it.첨부이름) return false;
+const 워크스페이스시안인가 = (it, { 미디어표, 캐시판 } = {}) => {
+  if (!워크스페이스채널시안(it)) return false;
   const 첨부 = 시안첨부들(it);
   const 적힘 = it.첨부경로 !== undefined || it.첨부목록 !== undefined;
   if (!적힘) return true;
-  return 첨부.length > 0 && 첨부.every((p) => 미디어파일검사(p).ok);
+  if (!첨부.length) return false;
+  if (미디어표 && 미디어준비됨(it, 미디어표)) return true;
+  return 첨부.every((p) => { const 검사 = 미디어파일검사(p); return 검사.ok || (검사.reason === 'MISSING' && Boolean(경로기록(캐시판, p))); });
 };
 
-/** 미디어표(토큰 → 올린 media 목록)에서 그 시안의 meta.media를 만든다. 라벨은 중립 「시안 N」뿐이다(CA8) */
+/** 미디어표(토큰 → 올린 media 목록)에서 그 시안의 meta.media를 만든다. 라벨은 중립 「시안 N」뿐이다(CA8).
+ *  같은 내용(SHA-256)의 첨부 두 개는 같은 media id라 한 번만 싣는다 — 서버 검증기가 중복 id로 판 전체를 거절하지 않게(GC13) */
 function 시안미디어칸(it, 미디어표) {
   const 첨부 = 시안첨부들(it);
   if (!첨부.length) return { 필요: false, media: [] };
   const 표 = 미디어표 instanceof Map ? 미디어표.get(it.token) : 미디어표?.[it.token];
   const 목록 = (Array.isArray(표) ? 표 : []).filter((m) => m && UUID꼴.test(String(m.id || '')) && ['image', 'video'].includes(m.kind));
   if (목록.length < 첨부.length) return { 필요: true, 준비됨: false, media: [] };
-  return { 필요: true, 준비됨: true, media: 목록.slice(0, 미디어.최대개수).map((m, i) => 빈칸뺌({ id: String(m.id).toLowerCase(), kind: m.kind,
+  const 본 = new Set();
+  const 고유 = 목록.filter((m) => { const id = String(m.id).toLowerCase(); if (본.has(id)) return false; 본.add(id); return true; });
+  return { 필요: true, 준비됨: true, media: 고유.slice(0, 미디어.최대개수).map((m, i) => 빈칸뺌({ id: String(m.id).toLowerCase(), kind: m.kind,
     mimeType: String(m.mimeType || ''), byteSize: Number.isSafeInteger(m.byteSize) && m.byteSize > 0 ? m.byteSize : undefined, label: `시안 ${i + 1}` })) };
 }
 
-function 시안항목(it, { 미디어표 } = {}) {
+function 시안항목(it, { 미디어표, 캐시판, 지문 } = {}) {
   const status = 시안상태(it || {});
   if (!status || !/^[0-9a-f]{10}$/.test(String(it.token || ''))) return null;
-  if (!워크스페이스시안인가(it)) return null;
+  if (!워크스페이스시안인가(it, { 미디어표, 캐시판 })) return null;
   // 로컬 첨부가 있는 시안은 실물(meta.media)을 올린 뒤에만 판에 싣는다 — 보지 못한 시안을 승인하지 않게
   const 미디어칸 = 시안미디어칸(it, 미디어표);
   if (미디어칸.필요 && !미디어칸.준비됨) return null;
@@ -395,7 +424,9 @@ function 시안항목(it, { 미디어표 } = {}) {
   return 빈칸뺌({
     id: `pv:${it.token}`, kind: 'preview-approval', title: 한줄(`시안 고르기 (${편 || it.묶음 || '시안'})`, 한도.title),
     summary: 한줄(여럿 ? `후보 ${choices.length}개 중 마음에 드는 시안을 골라 주세요. 모두 아니면 다시를 눌러 주세요.` : '좋으면 좋아, 고칠 게 있으면 다시를 눌러 주세요.', 한도.summary),
-    detail: 시안본문(it), status, fingerprint: 시안().시안지문(it),
+    // 첨부가 있는 시안은 첨부 내용(SHA-256)까지 섞은 지문 — 같은 경로의 파일을 바꾸면 옛 승인이 새 카드에 적용되지 않는다(GC1)
+    //   지문 · 캐시판을 주지 않고 직접 부르면 캐시 파일을 찾아 읽지 않는다(빈 캐시 — 운영 AppData를 건드리지 않게)
+    detail: 시안본문(it), status, fingerprint: typeof 지문 === 'function' ? 지문(it) : 시안카드지문(it, { 캐시판: 캐시판 || { entries: {}, paths: {} } }),
     createdAt: 시각(it.sentAt), updatedAt: 시각(it.closedAt, it.decidedAt, it.sentAt),
     okLabel: 여럿 ? '' : '좋아', noLabel: 여럿 ? '모두 다시' : '다시', meta,
   });
@@ -412,30 +443,99 @@ function 운영상태경로(env = process.env) {
 }
 const 미디어캐시경로 = (env = process.env) => path.join(운영상태경로(env), 'ws-media-cache.json');
 
+/** 경로 기록의 열쇠 — 절대 경로(Windows는 대소문자 무시). 로컬 전용 캐시 칸이라 서버에 올리지 않는다 */
+const 경로키 = (p) => { const q = path.resolve(String(p)).normalize('NFC'); return process.platform === 'win32' ? q.toLowerCase() : q; };
+
+/**
+ * 미디어 캐시 — entries: SHA-256 → 올린 media, paths: 로컬 경로 → 그 경로에서 마지막으로 올린 내용(sha256 · 크기 · 수정 시각 · media).
+ * paths는 ① 같은 파일을 다시 해시하지 않고(크기 · 수정 시각이 같을 때) ② 원본이 지워지거나 옮겨져도 그 시안의 카드와 지문을 지키는 데 쓴다(GC1 · GC9)
+ */
 function 미디어캐시읽기(파일) {
   try {
     const v = JSON.parse(fs.readFileSync(파일, 'utf8'));
+    const 미디어칸 = (x) => ({ id: String(x.id).toLowerCase(), kind: x.kind, mimeType: String(x.mimeType || ''), byteSize: Number(x.byteSize) || 0 });
+    const 맞음 = (x) => x && UUID꼴.test(String(x.id || '')) && ['image', 'video'].includes(x.kind);
     const entries = {};
     for (const [sha, x] of Object.entries(v?.entries || {})) {
-      if (!/^[0-9a-f]{64}$/.test(sha) || !x || !UUID꼴.test(String(x.id || '')) || !['image', 'video'].includes(x.kind)) continue;
-      entries[sha] = { id: String(x.id).toLowerCase(), kind: x.kind, mimeType: String(x.mimeType || ''), byteSize: Number(x.byteSize) || 0,
-        uploadedAt: String(x.uploadedAt || ''), checkedAt: String(x.checkedAt || x.uploadedAt || '') };
+      if (!/^[0-9a-f]{64}$/.test(sha) || !맞음(x)) continue;
+      entries[sha] = { ...미디어칸(x), uploadedAt: String(x.uploadedAt || ''), checkedAt: String(x.checkedAt || x.uploadedAt || '') };
     }
-    return { version: 1, entries };
-  } catch { return { version: 1, entries: {} }; }
+    const paths = {};
+    for (const [p, x] of Object.entries(v?.paths || {})) {
+      if (!p || !x || !/^[0-9a-f]{64}$/.test(String(x.sha256 || '')) || !맞음(x.media)) continue;
+      paths[p] = { sha256: x.sha256, size: Number(x.size) || 0, mtimeMs: Number(x.mtimeMs) || 0, media: 미디어칸(x.media), at: String(x.at || '') };
+    }
+    return { version: 1, entries, paths };
+  } catch { return { version: 1, entries: {}, paths: {} }; }
 }
 function 미디어캐시쓰기(파일, 판) {
-  원자쓰기(파일, `${JSON.stringify({ version: 1, entries: 판.entries || {}, updatedAt: new Date().toISOString() }, null, 2)}\n`);
+  // 경로 기록은 최근 500개만 남긴다
+  const paths = Object.fromEntries(Object.entries(판.paths || {}).sort((a, b) => String(b[1]?.at || '').localeCompare(String(a[1]?.at || ''))).slice(0, 500));
+  원자쓰기(파일, `${JSON.stringify({ version: 1, entries: 판.entries || {}, paths, updatedAt: new Date().toISOString() }, null, 2)}\n`);
 }
-/** 서버가 없다고 알린(missingMediaIds) 미디어를 캐시에서 지운다 → 지운 수 */
+/** 서버가 없다고 알린(missingMediaIds) 미디어를 캐시(내용 · 경로 기록 모두)에서 지운다 → 지운 수 */
 function 미디어캐시빼기(파일, ids) {
   const 뺄 = new Set(uuid목록(ids));
   if (!뺄.size || !파일) return 0;
   const 판 = 미디어캐시읽기(파일);
   let 수 = 0;
   for (const [sha, x] of Object.entries(판.entries)) if (뺄.has(x.id)) { delete 판.entries[sha]; 수++; }
+  for (const [p, x] of Object.entries(판.paths)) if (뺄.has(x.media.id)) { delete 판.paths[p]; 수++; }
   if (수) 미디어캐시쓰기(파일, 판);
   return 수;
+}
+/** 캐시판의 경로 기록(없으면 null) */
+const 경로기록 = (캐시판, p) => (캐시판?.paths && typeof p === 'string' && p ? 캐시판.paths[경로키(p)] || null : null);
+/** 경로 기록을 남긴다(올렸거나 캐시로 확인한 직후) */
+function 경로기록쓰기(캐시파일, 경로, { sha256, size, mtimeMs, media }) {
+  if (!캐시파일) return;
+  try {
+    const 판 = 미디어캐시읽기(캐시파일);
+    const 앞 = 판.paths[경로키(경로)];
+    if (앞 && 앞.sha256 === sha256 && 앞.size === size && 앞.mtimeMs === mtimeMs && 앞.media.id === media.id) return;
+    판.paths[경로키(경로)] = { sha256, size, mtimeMs, media: 미디어꼴(media), at: new Date().toISOString() };
+    미디어캐시쓰기(캐시파일, 판);
+  } catch { /* 경로 기록은 보조 칸이다 */ }
+}
+function 캐시파일찾기({ env = process.env, cacheFile } = {}) {
+  try { return path.resolve(cacheFile || 미디어캐시경로(env)); } catch { return null; }
+}
+
+// 같은 프로세스 안의 해시 기억(경로 · 크기 · 수정 시각이 같으면 다시 읽지 않는다)
+const 해시기억 = new Map();
+/** 로컬 첨부 파일의 SHA-256(심볼릭 링크는 따라가지 않는다). 못 읽으면 null */
+function 파일해시(경로, 캐시판) {
+  let st;
+  try { st = fs.lstatSync(경로); } catch { return null; }
+  if (!st.isFile()) return null;
+  const 기록 = 경로기록(캐시판, 경로);
+  if (기록 && 기록.size === st.size && 기록.mtimeMs === st.mtimeMs) return 기록.sha256;
+  const 열쇠 = `${경로키(경로)}\u0001${st.size}\u0001${st.mtimeMs}`;
+  if (해시기억.has(열쇠)) return 해시기억.get(열쇠);
+  let sha = null;
+  try { sha = crypto.createHash('sha256').update(미디어읽기(경로)).digest('hex'); } catch { sha = null; }
+  if (sha) { if (해시기억.size > 500) 해시기억.clear(); 해시기억.set(열쇠, sha); }
+  return sha;
+}
+
+/**
+ * 시안 첨부들의 내용 해시(정렬). 로컬 원본이 지워졌거나 못 읽으면 그 경로에서 마지막으로 올린 내용의 해시를 쓰고,
+ * 그것도 없으면 경로만 섞은 「missing:」 값을 쓴다. 첨부가 없으면 빈 배열(GC1 · GC9)
+ *   캐시판: 미리 읽은 미디어 캐시(없으면 env · cacheFile로 찾아 읽는다)
+ */
+function 시안첨부해시들(it, { env = process.env, cacheFile, 캐시판 } = {}) {
+  const 첨부 = 시안첨부들(it);
+  if (!첨부.length) return [];
+  let 판 = 캐시판 || null;
+  if (!판) { const 파일 = 캐시파일찾기({ env, cacheFile }); 판 = 파일 ? 미디어캐시읽기(파일) : { entries: {}, paths: {} }; }
+  return 첨부.map((p) => 파일해시(path.resolve(p), 판) || 경로기록(판, p)?.sha256
+    || `missing:${crypto.createHash('sha256').update(경로키(p)).digest('hex').slice(0, 32)}`).sort();
+}
+
+/** 워크스페이스에 올리는 시안 카드 지문 — 첨부가 없으면 기존 시안지문 그대로, 있으면 첨부 내용 해시까지 섞는다(GC1) */
+function 시안카드지문(it, 옵션 = {}) {
+  const 해시들 = 시안첨부해시들(it, 옵션);
+  return 해시들.length ? 시안().시안지문(it, 해시들) : 시안().시안지문(it);
 }
 
 /** 연결에 미디어 요청을 보낸다. 시험 연결은 request(method, 경로, { headers, body })로, 실제 작업실 연결은 fetch · headers로 보낸다 → { status, data } */
@@ -533,22 +633,25 @@ const 미디어거절글 = Object.freeze({
 });
 
 /**
- * 판에 실을 시안들의 로컬 첨부를 올려 미디어표(토큰 → media 목록)를 만든다. 연결이 없으면(미리보기) 캐시만 본다.
+ * 판에 실을 시안들의 로컬 첨부를 올려 미디어표(토큰 → media 목록)를 만든다. 연결이 없으면(캐시만) 캐시에 있는 것만 쓴다.
  *   진행 중이거나 최근 14일 안의 워크스페이스 시안만 본다. 실패한 시안은 표에 넣지 않는다(그 시안은 이번 판에서 빠진다).
+ *   로컬 원본이 지워졌거나 옮겨졌으면(MISSING) 그 경로에서 마지막으로 올린 media를 그대로 쓴다 — 이미 내린 승인이 판 밖으로 밀리지 않게(GC9)
+ *   → { 표, 실패, 올림: 이번에 새로 올린 파일 수 }
  */
 async function 시안미디어준비({ env = process.env, 시안상태파일, connect, cacheFile, now = () => Date.now(), 중단됨 = () => false, signal } = {}) {
-  const 표 = new Map(); const 실패 = [];
+  const 표 = new Map(); const 실패 = []; let 올림 = 0;
   let 상태;
   try {
     const 파일 = 시안상태파일 ? path.resolve(시안상태파일) : 시안().상태경로(env);
     const 읽음 = 시안().상태엄격읽기(파일);
-    if (!읽음.ok) return { 표, 실패 };
+    if (!읽음.ok) return { 표, 실패, 올림 };
     상태 = 읽음.state;
-  } catch { return { 표, 실패 }; }
+  } catch { return { 표, 실패, 올림 }; }
+  const 캐시파일 = 캐시파일찾기({ env, cacheFile });
   const 지금 = Number(typeof now === 'function' ? now() : now) || Date.now();
   for (const it of Object.values(상태?.items || {})) {
     if (중단됨()) break;
-    if (!it || !/^[0-9a-f]{10}$/.test(String(it.token || '')) || !시안첨부들(it).length || !워크스페이스시안인가(it)) continue;
+    if (!it || !/^[0-9a-f]{10}$/.test(String(it.token || '')) || !시안첨부들(it).length || !워크스페이스채널시안(it)) continue;
     const st = 시안상태(it);
     if (!st) continue;
     const 때 = Date.parse(it.closedAt || it.decidedAt || it.sentAt || '') || 0;
@@ -556,14 +659,25 @@ async function 시안미디어준비({ env = process.env, 시안상태파일, co
     const 목록 = [];
     for (const 파일 of 시안첨부들(it)) {
       if (중단됨()) break;
+      const 검사 = 미디어파일검사(파일);
+      if (!검사.ok && 검사.reason === 'MISSING') {
+        // 원본이 사라졌다 — 그 경로에서 올린 기록이 있으면 서버 media를 그대로 쓴다
+        const 기록 = 경로기록(캐시파일 ? 미디어캐시읽기(캐시파일) : null, 파일);
+        if (기록) { 목록.push(기록.media); continue; }
+      }
       let r;
       try { r = await 시안미디어올리기(파일, { connect, cacheFile, env, now, signal }); } catch (e) { r = { ok: false, reason: 'UPLOAD_FAILED', error: 한줄(e?.message || e, 200) }; }
       if (!r.ok) { 실패.push({ token: it.token, reason: r.reason, error: r.error }); break; }
+      if (r.uploaded) 올림++;
       목록.push(r.media);
+      if (r.sha256 && 검사.ok) {
+        let mtimeMs = 0; try { mtimeMs = fs.lstatSync(검사.경로).mtimeMs; } catch { mtimeMs = 0; }
+        경로기록쓰기(캐시파일, 검사.경로, { sha256: r.sha256, size: 검사.size, mtimeMs, media: r.media });
+      }
     }
     if (목록.length === 시안첨부들(it).length) 표.set(it.token, 목록);
   }
-  return { 표, 실패 };
+  return { 표, 실패, 올림 };
 }
 
 /** 정규화한 실경로(없거나 못 풀면 null) */
@@ -628,7 +742,7 @@ const uuid목록 = (목록) => [...new Set((Array.isArray(목록) ? 목록 : [])
  *   850KB를 넘으면 끝난 항목부터 덜고, 그래도 넘으면 상세 글을 줄인다.
  */
 function 스냅샷짓기({ env = process.env, repoRoot, 액션상태파일, 시안상태파일, 전환점검포함 = true, 전환점검, 점검저장소, clock = () => new Date(), ackIds = [], invalidAckIds = [], 생성ms, 본적있음 = {},
-  미디어표 } = {}) {
+  미디어표, 미디어캐시파일 } = {}) {
   const 지금 = new Date(clock()).getTime();
   // generatedAt은 직전에 보낸 판보다 언제나 늦어야 한다(서버는 같거나 이른 판을 받지 않는다) — 동기화실행이 생성ms로 맞춰 준다
   const 생성 = Number.isFinite(생성ms) ? Math.max(지금, 생성ms) : 지금;
@@ -670,7 +784,11 @@ function 스냅샷짓기({ env = process.env, repoRoot, 액션상태파일, 시�
     if (s) {
       const 줄 = Object.values(s.items || {});
       if (줄.length) 본.preview = true;
-      for (const it of 줄) { const x = it && 시안항목(it, { 미디어표 }); if (x) 모음.push(x); }
+      // 첨부 시안의 지문(첨부 내용 해시)과 원본이 사라진 시안의 카드 유지(경로 기록)는 같은 미디어 캐시를 본다
+      const 캐시파일 = 줄.some((it) => it && 시안첨부들(it).length) ? 캐시파일찾기({ env, cacheFile: 미디어캐시파일 }) : null;
+      const 캐시판 = 캐시파일 ? 미디어캐시읽기(캐시파일) : { entries: {}, paths: {} };
+      const 지문 = (it) => 시안카드지문(it, { 캐시판 });
+      for (const it of 줄) { const x = it && 시안항목(it, { 미디어표, 캐시판, 지문 }); if (x) 모음.push(x); }
     }
   } catch (e) { 읽기실패('preview-approval', e); }
   const 진행 = (x) => 진행상태들.includes(x.status);
@@ -785,7 +903,7 @@ function 결정상태파일(id, { env, 액션상태파일, 시안상태파일 })
  *   정상으로 읽었어도 항목이 단순히 없으면(일시 누락일 수 있다) false로 보존한다 — 서버도 복원된 줄의 결정을 지키는 규칙과 같다.
  *   항목이 실제로 있고 pending이 아니거나 지문이 달라졌을 때(명시적 종결 · 무효화 확정)만 true다
  */
-function 고아무효인가(d, { env, 액션상태파일, 시안상태파일 }) {
+function 고아무효인가(d, { env, 액션상태파일, 시안상태파일, 미디어캐시파일 }) {
   const id = String(d?.id || '');
   const 파일 = 결정상태파일(id, { env, 액션상태파일, 시안상태파일 });
   if (!파일) return false;
@@ -804,7 +922,7 @@ function 고아무효인가(d, { env, 액션상태파일, 시안상태파일 }) 
       const it = 읽음.state.items?.[id.slice(3)];
       if (!it || typeof it !== 'object') return false;
       if (it.status !== 'pending') return true;
-      return 시안().시안지문(it) !== d.fingerprint;
+      return 시안카드지문(it, { env, cacheFile: 미디어캐시파일 }) !== d.fingerprint;
     }
   } catch { return false; }
   return false;
@@ -833,46 +951,88 @@ function 후속장부줄들(파일) {
   return { 글, 줄들 };
 }
 
+/** 서버 followup(원본 게시물 · 비교 지표 · 3편 기획안)을 마스킹한 구조로 옮긴다. 모르는 칸은 버린다(GC3) */
+function 후속구조(f) {
+  const o = f && typeof f === 'object' && !Array.isArray(f) ? f : {};
+  const 수 = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const 지표 = (Array.isArray(o.topMetrics) ? o.topMetrics : []).slice(0, 20).filter((m) => m && typeof m === 'object').map((m) => 빈칸뺌({
+    id: 한줄(m.id, 80), label: 한줄(m.label, 한도.metaText), value: 수(m.value), unit: 한줄(m.unit, 20), median: 수(m.median),
+    deltaPercent: 수(m.deltaPercent), sampleCount: Number.isSafeInteger(m.sampleCount) && m.sampleCount >= 0 ? m.sampleCount : null, ...(m.window === true ? { window: true } : {}),
+  }));
+  const slots = (Array.isArray(o.slots) ? o.slots : []).slice(0, 10).filter((x) => x && typeof x === 'object').map((x, i) => 빈칸뺌({
+    slot: Number.isSafeInteger(x.slot) && x.slot > 0 ? x.slot : i + 1, label: 한줄(x.label, 한도.metaText), guide: 한줄(x.guide, 한도.summary),
+  }));
+  const 형식 = o.format && typeof o.format === 'object' ? 빈칸뺌({ id: 한줄(o.format.id, 80), label: 한줄(o.format.label, 한도.metaText) }) : null;
+  return {
+    source: 빈칸뺌({ title: 한줄(o.title, 한도.title), url: 안전링크(o.url), format: 형식 && Object.keys(형식).length ? 형식 : null,
+      platform: 한줄(o.platform, 40), channelName: 한줄(o.channelName, 80), observedAt: 시각(o.observedAt) || null, topMetrics: 지표 }),
+    slots,
+  };
+}
+const 후속장부상대글 = 'docs/마케팅/기획장부/후속3편대기.jsonl';
+
 /**
  * 워크스페이스에서 내린 상위 25% 후속 3편 결정을 로컬에 멱등 반영한다.
- *   approve → 후속3편대기.jsonl에 { entryId, decisionId, approvedAt, feedback, status: 'queued' } 한 줄(같은 entryId가 있으면 쓰지 않는다)
- *   reject  → 파일을 건드리지 않고 확정만 한다
+ *   approve → 후속3편대기.jsonl에 { entryId, hitId, decisionId, approvedAt, feedback, status: 'queued', source, slots } 한 줄
+ *     entryId는 서버가 준 원본 entryId(d.entryId)를 먼저 쓴다 — 긴 entryId는 hit:h-<해시>로 줄어 id에서 되살릴 수 없다(GC3).
+ *     source(원본 제목 · 링크 · 형식 · 비교 지표)와 slots(3편 기획안)는 서버 followup을 마스킹해 옮긴다. 같은 entryId(또는 hitId)가 있으면 쓰지 않는다
+ *   reject  → 파일을 건드리지 않고 확정한다
+ *   운영상태폴더를 주면(운영 사본) 쓰기 전 · 후에 운영사본.남은장부적기에 그 장부를 적어 같은 갱신 회차가 origin/master로 올리게 한다(GC4)
  *   OS 잠금 안에서 읽고 원자 쓰기로 바꿔 끼우므로 두 동기화가 겹쳐도 같은 entryId가 두 줄이 되지 않는다
  */
-function 후속결정반영(d, { env = process.env, 후속장부, repoRoot } = {}) {
-  const entryId = String(d?.id || '').slice(4);
-  if (!후속id꼴.test(entryId)) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
+function 후속결정반영(d, { env = process.env, 후속장부, repoRoot, 운영상태폴더, _남은장부적기 } = {}) {
+  const hitId = String(d?.id || '');
+  const 꼬리 = hitId.slice(4);
+  if (!hitId.startsWith('hit:') || !후속id꼴.test(꼬리)) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
+  const entryId = typeof d.entryId === 'string' && d.entryId.trim() ? 한줄(d.entryId, 300) : 꼬리;
+  if (!entryId) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
   if (d.decision === 'reject') return { ok: true, applied: true, status: 'rejected' };
   if (d.decision !== 'approve') return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
   const 파일 = 후속장부경로({ env, 후속장부, repoRoot });
+  const 적기 = 운영상태폴더 ? (typeof _남은장부적기 === 'function' ? _남은장부적기
+    : (경로들, 결과) => require('../운영사본.js').남은장부적기(경로들, 결과, 운영상태폴더)) : null;
+  const 남은장부 = () => 적기([후속장부상대글], { 결과: '미게시', 이유: '워크스페이스 후속 3편 승인' });
   const { OS잠금 } = require('./OS잠금.js');
   fs.mkdirSync(path.dirname(파일), { recursive: true });
   const 잠금 = OS잠금(`${파일}.lock.sqlite`, { 기다림ms: 2000 });
   if (잠금.busy) return { ok: false, busy: true, error: '후속 3편 대기열 잠금을 잡지 못했어요.' };
   try {
     const { 글, 줄들 } = 후속장부줄들(파일);
-    if (줄들.some((x) => x.entryId === entryId)) return { ok: true, applied: true, alreadyApplied: true, status: 'queued' };
+    if (줄들.some((x) => x.entryId === entryId || (x.hitId && x.hitId === hitId))) {
+      // 이미 적힌 줄도 남은장부에 다시 적는다 — 앞 회차가 쓰고 올리기 전에 끊겼어도 이번 갱신이 올린다(이미 올라갔으면 갱신이 지운다)
+      if (적기) { try { 남은장부(); } catch { /* 줄은 이미 있다 */ } }
+      return { ok: true, applied: true, alreadyApplied: true, status: 'queued' };
+    }
     const 때 = Date.parse(d.decidedAt || '');
+    const 구조 = 후속구조(d.followup);
     const 줄 = {
       entryId,
+      hitId,
       decisionId: UUID꼴.test(String(d.decisionId || '')) ? String(d.decisionId).toLowerCase() : '',
       approvedAt: Number.isFinite(때) ? new Date(때).toISOString() : new Date().toISOString(),
       feedback: 한줄(d.feedback || '', 600),
       status: 'queued',
+      source: 구조.source,
+      slots: 구조.slots,
     };
+    // 쓰기 전에 남은장부에 먼저 적는다 — 적지 못하면 쓰지 않고(ack하지 않고) 다음 동기화에 다시 받는다
+    if (적기) { try { 남은장부(); } catch (e) { return { ok: false, error: 한줄(`남은장부에 적지 못해 후속 3편을 기록하지 않았어요: ${e?.message || e}`, 200) }; } }
     원자쓰기(파일, `${글}${글 && !글.endsWith('\n') ? '\n' : ''}${JSON.stringify(줄)}\n`);
+    if (적기) { try { 남은장부(); } catch { /* 앞에서 이미 적었다 */ } }
     return { ok: true, applied: true, status: 'queued' };
   } finally { 잠금.풀기(); }
 }
 
-async function 결정반영(d, { env, 액션상태파일, 시안상태파일, 시안장부, 시안저장소, 운영상태폴더, 후속장부, repoRoot }) {
+async function 결정반영(d, { env, 액션상태파일, 시안상태파일, 시안장부, 시안저장소, 운영상태폴더, 후속장부, repoRoot, 미디어캐시파일 }) {
   const id = String(d?.id || '');
-  if (id.startsWith('hit:')) return 후속결정반영(d, { env, 후속장부, repoRoot });
+  if (id.startsWith('hit:')) return 후속결정반영(d, { env, 후속장부, repoRoot, 운영상태폴더 });
   const 공통 = { decision: d.decision, fingerprint: d.fingerprint, decidedAt: d.decidedAt, decidedBy: d.decidedBy, decisionId: d.decisionId, source: 'workspace' };
   if (id.startsWith('act:')) return 액션().외부결정적용({ ...공통, token: id.slice(4) }, { env, ...(액션상태파일 ? { 상태파일: 액션상태파일 } : {}) });
   if (id.startsWith('pv:')) {
     return 시안().외부결정적용({ ...공통, token: id.slice(3), choiceIndex: d.choiceIndex, feedback: d.feedback },
-      { env, ...(시안상태파일 ? { 상태파일: 시안상태파일 } : {}), ...(시안장부 ? { 장부: 시안장부 } : {}), ...(시안저장소 ? { 저장소: 시안저장소 } : {}), ...(운영상태폴더 ? { 운영상태폴더 } : {}) });
+      { env, ...(시안상태파일 ? { 상태파일: 시안상태파일 } : {}), ...(시안장부 ? { 장부: 시안장부 } : {}), ...(시안저장소 ? { 저장소: 시안저장소 } : {}), ...(운영상태폴더 ? { 운영상태폴더 } : {}),
+        // 첨부 시안은 판에 올린 지문과 같은 규칙(첨부 내용 해시)으로 대조한다(GC1)
+        _첨부해시들: (it) => 시안첨부해시들(it, { env, cacheFile: 미디어캐시파일 }) });
   }
   return { ok: false, skipped: true, reason: 'UNKNOWN_KIND' };
 }
@@ -978,7 +1138,7 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
   let 미디어표 = new Map(); let 미디어실패 = [];
   const 미디어옵션 = { env, 시안상태파일, cacheFile: 미디어캐시파일, now: () => new Date(clock()).getTime() };
   const 짓기 = (ackIds, 생성ms, invalidAckIds = []) => 스냅샷짓기({ env, repoRoot, 액션상태파일, 시안상태파일, 전환점검포함, 전환점검, 점검저장소, clock, ackIds, invalidAckIds, 생성ms,
-    본적있음: ack판읽기(ack경로).seenSources, 미디어표 });
+    본적있음: ack판읽기(ack경로).seenSources, 미디어표, 미디어캐시파일 });
   const 무효읽기 = () => ack판읽기(ack경로).invalidAckIds;
   if (dryRun) { try { 미디어표 = (await 시안미디어준비(미디어옵션)).표; } catch { /* 미리보기는 미디어 없이 */ } }
   const 첫판 = 짓기(ack읽기(ack경로));
@@ -1035,12 +1195,18 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
     const open = connect || ((o) => require('../작업실예약.js').connect({ ...(signal ? { fetchImpl: (u, i = {}) => fetch(u, { ...i, signal }) } : {}), ...o }));
     ws = await open(signal ? { signal } : {});
     if (중단됨()) return 시간끝('로그인 뒤');
-    // 워크스페이스 시안의 로컬 첨부를 올린다(SHA-256 캐시로 같은 파일은 다시 올리지 않는다). 실패한 시안은 이번 판에서 빠진다
-    const 미디어올림 = async () => {
-      try { ({ 표: 미디어표, 실패: 미디어실패 } = await 시안미디어준비({ ...미디어옵션, connect: ws, 중단됨, signal })); } catch (e) { 미디어실패 = [{ error: 한줄(e?.message || e, 200) }]; }
+    // 시안 미디어표를 짓는다. 올리기: false면 캐시(이미 올린 미디어 · 경로 기록)만 보고, true면 새 첨부를 올린다(SHA-256 캐시로 같은 내용은 한 번만)
+    const 미디어준비 = async (올리기) => {
+      try {
+        const r = await 시안미디어준비({ ...미디어옵션, ...(올리기 ? { connect: ws } : {}), 중단됨, signal });
+        미디어표 = r.표; 미디어실패 = r.실패;
+        return r;
+      } catch (e) { 미디어실패 = [{ error: 한줄(e?.message || e, 200) }]; return { 올림: 0 }; }
     };
-    await 미디어올림();
-    if (중단됨()) return 시간끝('시안 미디어 올린 뒤');
+    // 첫 /sync는 캐시에 있는 미디어로만 짓고 곧바로 보낸다 — 25 MiB 신규 업로드가 10초를 넘겨도 다른 결재(릴스 DM · 서버 패치 · 영업 팔로업 ·
+    // 기존 시안 결정)를 주고받는 일이 밀리지 않게 한다. 새 첨부는 결정을 반영한 뒤 남은 시간에 올리고 두 번째 sync로 붙인다(GC10)
+    await 미디어준비(false);
+    if (중단됨()) return 시간끝('시안 미디어 캐시 본 뒤');
     const 첫 = await 보내기(보낸ack, { 무효: 보낸무효 });
     if (첫.막힘) return { ok: false, sent: false, reason: 'PARTIAL_READ', ...기본, warnings: 첫.판.warnings, error: '승인 상태 파일을 읽지 못해 이번 동기화는 올리지 않았다' };
     const 판1 = 첫.판; const r1 = 첫.r;
@@ -1051,17 +1217,13 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
       const 보냄 = new Set(보낸ack); const 무효보냄 = new Set(보낸무효);
       ack쓰기(ack경로, ack읽기(ack경로).filter((x) => !보냄.has(x)), clock(), undefined, { invalidAckIds: 무효읽기().filter((x) => !무효보냄.has(x)) });
     }
-    // 서버가 판의 meta.media 중 없거나 지운 미디어를 알려 주면(missingMediaIds) 캐시에서 곧바로 빼고 다시 올려 두 번째 sync로 바로잡는다(GA4 · CA6)
+    // 서버가 판의 meta.media 중 없거나 지운 미디어를 알려 주면(missingMediaIds) 캐시(내용 · 경로 기록)에서 곧바로 빼고,
+    // 아래 업로드 단계에서 다시 올려 두 번째 sync로 바로잡는다(GA4 · CA6)
     const 빠진미디어 = uuid목록(r1.missingMediaIds);
-    let 미디어다시 = false;
+    let 미디어다시 = false; let 빠진뺌 = false;
     if (빠진미디어.length) {
-      let 캐시파일 = null;
-      try { 캐시파일 = path.resolve(미디어캐시파일 || 미디어캐시경로(env)); } catch { 캐시파일 = null; }
-      if (캐시파일 && 미디어캐시빼기(캐시파일, 빠진미디어)) {
-        await 미디어올림();
-        미디어다시 = true;
-      }
-      if (중단됨()) return 시간끝('시안 미디어 다시 올린 뒤');
+      const 캐시파일 = 캐시파일찾기({ env, cacheFile: 미디어캐시파일 });
+      if (캐시파일 && 미디어캐시빼기(캐시파일, 빠진미디어)) { 빠진뺌 = true; await 미디어준비(false); }
     }
     const 결정들 = Array.isArray(r1.pendingDecisions) ? r1.pendingDecisions : [];
     const 반영 = []; const 건너뜀 = []; const 보류 = []; const 새ack = []; const 새무효ack = []; const 고아정리 = [];
@@ -1075,7 +1237,7 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
       }
       if (!d || typeof d.decisionId !== 'string' || !UUID꼴.test(d.decisionId)) continue;
       let r;
-      try { r = await 결정반영(d, { env, 액션상태파일, 시안상태파일, 시안장부, 시안저장소, 운영상태폴더, 후속장부, repoRoot }); } catch (e) { r = { ok: false, error: 한줄(e?.message || e, 200) }; }
+      try { r = await 결정반영(d, { env, 액션상태파일, 시안상태파일, 시안장부, 시안저장소, 운영상태폴더, 후속장부, repoRoot, 미디어캐시파일 }); } catch (e) { r = { ok: false, error: 한줄(e?.message || e, 200) }; }
       const 줄 = { id: String(d.id), kind: String(d.kind || ''), decision: d.decision, decisionId: d.decisionId.toLowerCase() };
       // 실제 적용(또는 이미 적용)만 ackIds다. 무효가 확인된 영구 건너뜀(NOT_PENDING · FINGERPRINT_MISMATCH 등)만 invalidAckIds로 돌려준다.
       // 항목 없음(NOT_FOUND, 한 회차 빠졌을 수 있다) · 상태 파일 없음(STATE_MISSING) · 읽기 오류 · 잠금 바쁨은 아무것도 돌려주지 않고
@@ -1092,12 +1254,18 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
       if (!d || typeof d.decisionId !== 'string' || !UUID꼴.test(d.decisionId)) continue;
       const decisionId = d.decisionId.toLowerCase();
       if (이미.has(decisionId)) continue;
-      if (고아무효인가(d, { env, 액션상태파일, 시안상태파일 })) { 새무효ack.push(decisionId); 이미.add(decisionId); 고아정리.push({ id: String(d.id || ''), kind: String(d.kind || ''), decisionId }); }
+      if (고아무효인가(d, { env, 액션상태파일, 시안상태파일, 미디어캐시파일 })) { 새무효ack.push(decisionId); 이미.add(decisionId); 고아정리.push({ id: String(d.id || ''), kind: String(d.kind || ''), decisionId }); }
     }
     // 새로 반영한 결정이 띄울 실행기는 ack와 함께 기동 대기(pendingTriggers)에 원자 저장한다 — 마감 초과 · 기동 실패로 이번에 못 띄워도
     // 다음 트리거 동기화가 이어서 띄운다
     const 새작업 = 작업만들기();
     if (새ack.length || 새무효ack.length || 새작업.length) 반영저장();
+    // 결정을 모두 주고받은 뒤, 마감까지 2초 이상 남았을 때만 새 첨부(와 서버가 지운 미디어)를 올린다.
+    // 새로 올린 미디어가 있으면 두 번째 sync(pullDecisions:false)로 meta.media를 붙인다(GC10)
+    const 남은시간 = 마감 === null ? Infinity : 마감 - Date.now();
+    let 새로올림 = 0;
+    if (!중단됨() && 남은시간 >= 2000) 새로올림 = Number((await 미디어준비(true))?.올림) || 0;
+    미디어다시 = 새로올림 > 0;
     let r2 = null;
     if (새ack.length || 새무효ack.length || 미디어다시) {
       if (중단됨()) return 시간끝('두 번째 동기화 전');
@@ -1126,7 +1294,8 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
     }
     return { ok: true, sent: true, ...기본, bytes: 판1.bytes, counts: 판1.counts, first: 응답요약(r1), second: r2?.error ? r2 : 응답요약(r2),
       applied: 반영, skippedDecisions: 건너뜀, deferred: 보류, acked: 새ack, invalidAcked: 새무효ack, orphansCleared: 고아정리, triggered: 기동,
-      media: { ready: 미디어표.size, failed: 미디어실패.map((x) => ({ token: x.token || '', reason: x.reason || '', error: x.error || '' })), missing: 빠진미디어, reuploaded: 미디어다시 } };
+      media: { ready: 미디어표.size, uploaded: 새로올림, failed: 미디어실패.map((x) => ({ token: x.token || '', reason: x.reason || '', error: x.error || '' })), missing: 빠진미디어,
+        reuploaded: 빠진뺌 && 미디어다시 } };
   } catch (e) {
     if (중단됨()) return 시간끝('응답 대기');
     return { ok: false, sent: Boolean(ws), ...기본, error: 한줄(e?.message || e, 300) };
@@ -1205,5 +1374,6 @@ function 동기화경고(이름, r) {
 module.exports = {
   마스킹글, 안전링크, 상대경로, 액션항목, 시안항목, 넘김점검, 점검저장소들, 스냅샷짓기, 기본ack경로, ack읽기, ack판읽기, ack쓰기, 결정반영, 트랙명령, 트랙기동,
   트랙작업들, 허용저장소, 계획본문, 계획본문복원, 시안본문, 결정상태파일, 기동합치기, 기동판정, 고아무효인가, 워크스페이스시안인가, 동기화실행, 비차단동기화, 동기화경고, 시험자리인가, 한도, 영구건너뜀, 종류바꿈,
-  미디어, 시안첨부들, 미디어파일검사, 시안미디어올리기, 시안미디어준비, 미디어캐시경로, 미디어캐시읽기, 미디어캐시빼기, 후속결정반영, 후속장부경로, 운영상태경로,
+  미디어, 미디어검사이유, 시안첨부들, 미디어파일검사, 시안미디어올리기, 시안미디어준비, 미디어캐시경로, 미디어캐시읽기, 미디어캐시빼기, 후속결정반영, 후속장부경로, 운영상태경로,
+  시안첨부해시들, 시안카드지문, 시안미디어칸, 워크스페이스채널시안, 후속구조, 후속장부상대글,
 };

@@ -829,6 +829,34 @@
   min-height: 36px;
 }
 
+/* 결정 칸 묶음: 영상을 살린 채 결정 칸만 바꾸려고 둔 상자라 배치에는 끼어들지 않는다 */
+.ops-approvals .oa-card-actions {
+  display: contents;
+}
+
+/* 시안 파일을 못 불러왔을 때: 깨진 그림 대신 어두운 판 위에 밝은 안내를 보이고 크게 보기를 감춘다 */
+.ops-approvals .oa-preview-item.is-media-error .oa-preview-img,
+.ops-approvals .oa-preview-item.is-media-error .oa-preview-video,
+.ops-approvals .oa-preview-item.is-media-error .oa-preview-zoom {
+  display: none;
+}
+
+.ops-approvals .oa-preview-item.is-media-error .oa-preview-frame {
+  --oa-on-dark: #F3F1EC;
+  min-height: 120px;
+  padding: 16px;
+}
+
+.ops-approvals .oa-preview-error {
+  margin: 0;
+  color: var(--oa-on-dark, #F3F1EC);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.55;
+  text-align: center;
+  word-break: keep-all;
+}
+
 /* 후보 단추 안의 작은 미리보기 */
 .ops-approvals .oa-choice-thumb {
   display: flex;

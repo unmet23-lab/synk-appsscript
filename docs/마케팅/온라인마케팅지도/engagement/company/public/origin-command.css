@@ -344,6 +344,31 @@
   overflow: hidden;
 }
 
+.origin-board .ob-card-body.is-expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.origin-board .ob-more {
+  justify-self: start;
+  min-height: 32px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ws-ink-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.origin-board .ob-more:hover {
+  color: var(--ws-ink);
+}
+
 .origin-board .ob-card-note {
   padding: 8px 10px;
   border-radius: var(--ws-radius-sm, 10px);
@@ -533,6 +558,21 @@
 
   .origin-board h1 {
     font-size: 24px;
+  }
+}
+
+/* 휴대폰에서는 손가락으로 누르기 쉽게 조작 요소를 44px 이상으로 둔다. */
+@media (max-width: 640px) {
+  .ob-btn,
+  .ob-select,
+  .ob-input,
+  .origin-board .ob-lane,
+  .origin-board .ob-more {
+    min-height: 44px;
+  }
+
+  .ob-chip span {
+    min-height: 44px;
   }
 }
 

@@ -4,13 +4,17 @@
 // PC가 결정을 로컬에 멱등 기록하면 그 decisionId를 다음 sync의 ackIds로 돌려주고, 서버는 그때서야 대기 결정을 지운다(2단계 확정).
 // 저장은 documents 표의 세 종류(opsApprovals, opsApprovalDecisions, opsApprovalMeta)뿐이라 스키마가 바뀌지 않는다.
 // 5대 생산성(2026-12-07, docs/설계_워크스페이스_5대생산성_20261207.md 기능 1 · 4) 확장:
-//   - 시안 미리보기 파일 문서(opsApprovalMedia): { id, diskName, mimeType, byteSize, sha256, uploadedAt, uploadedBy, referencedAt?, deletedAt? }.
+//   - 시안 미리보기 파일 문서(opsApprovalMedia): { id, diskName, mimeType, byteSize, sha256, uploadedAt, uploadedBy, referencedAt, orphanedAt, deletedAt? }.
 //     원본 로컬 파일 이름은 저장하지 않는다. 판의 meta.media[](최대 4건)와 choices[].mediaId가 이 id를 가리킨다.
-//     sync가 판을 저장할 때 14일 넘게 가리키지 않은 파일은 deletedAt만 찍고(백업 목록에서 빠짐), 표식 24시간 뒤 문서를 지운다(GA5).
-//     sync 응답의 missingMediaIds[]는 이번 판이 가리키지만 서버에 없거나 표식이 찍힌 id다. PC는 캐시를 버리고 다시 올린다(GA4 · CA6).
+//     파일은 백업 · 복원과 mediaCloud가 다루는 studio-media가 아니라 전용 캐시 폴더 <dataDir>/ops-approval-cache/studio-media에 둔다(GB2).
+//     PC가 원본을 갖고 있어 언제든 다시 올릴 수 있는 캐시이므로 백업 목록(workspace-media.mjs)에 넣지 않는다.
+//     판이 가리키지 않게 된 때 orphanedAt을 한 번 찍고, 그로부터 14일이 지나면 deletedAt을 찍고, 표식 24시간 뒤 문서와 파일을 지운다(GA5 · GB3).
+//     sync 응답의 missingMediaIds[]는 이번 판이 가리키지만 서버에 없거나 표식이 찍혔거나 캐시 파일이 사라진 id다. PC는 캐시를 버리고 다시 올린다(GA4 · CA6).
 //   - 상위 25% 후속 제안(hit-followup.mjs)을 주입하면 workspace는 그 후보를 순수 읽기로 합쳐 보여 주고(CA7),
 //     decide · cancel은 hit:* 항목을 그 서비스로 넘기며, sync는 같은 ackIds로 확정하고 pendingDecisions에 함께 싣는다.
 import {randomUUID} from 'node:crypto';
+import {existsSync} from 'node:fs';
+import {join} from 'node:path';
 
 export const OPS_APPROVAL_KINDS=Object.freeze({snapshot:'opsApprovals',decisions:'opsApprovalDecisions',meta:'opsApprovalMeta',media:'opsApprovalMedia'});
 export const OPS_APPROVAL_LIMITS=Object.freeze({bytes:900*1024,items:200,ackIds:200,handoff:20,id:80,title:200,summary:500,detail:4500,
@@ -39,6 +43,11 @@ const DECIDE_KEYS=['id','fingerprint','decision','choiceIndex','feedback'];
 // 줄바꿈과 탭만 허용하고 다른 제어 문자와 글 방향 뒤집기 문자는 받지 않는다.
 const CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
 const ID_RE=/^[A-Za-z0-9._:/-]{1,80}$/;
+// 전용 캐시 폴더(GB2). server.mjs가 opsApprovalRoutes에 넘기는 storeDirectory도 이 폴더다.
+export const OPS_APPROVAL_MEDIA_ROOT='ops-approval-cache';
+export const opsApprovalMediaRoot=dataDirectory=>join(dataDirectory,OPS_APPROVAL_MEDIA_ROOT);
+export const opsApprovalMediaDirectory=dataDirectory=>join(opsApprovalMediaRoot(dataDirectory),'studio-media');
+const DISK_NAME_RE=/^[a-f0-9-]{36}\.(?:mp4|webm|png|jpg)$/;
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const OPS_APPROVAL_MEDIA_ID_RE=UUID_RE;
 const ISO_RE=/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,9})?)?(?:Z|[+-]\d\d:\d\d)$/;
@@ -195,7 +204,14 @@ export function normalizeOpsApprovalSnapshot(input,{now=Date.now()}={}){
   }
   if(!Array.isArray(input.items)||input.items.length>OPS_APPROVAL_LIMITS.items)invalid('items');
   const ids=new Set();
-  const items=input.items.map((raw,i)=>{const item=opsApprovalItem(raw,i);if(ids.has(item.id))invalid(`items[${i}].id`);ids.add(item.id);return item;});
+  const items=input.items.map((raw,i)=>{
+    const item=opsApprovalItem(raw,i);
+    if(ids.has(item.id))invalid(`items[${i}].id`);
+    // 상위 25% 후속 제안(hit:*)은 회사 서버(hit-followup.mjs)가 가진다. PC 판에는 싣지 않는다(소유권 충돌 차단, A3).
+    if(item.kind==='hit-followup')invalid(`items[${i}].kind`);
+    if(item.id.startsWith('hit:'))invalid(`items[${i}].id`);
+    ids.add(item.id);return item;
+  });
   return {generatedAt:new Date(generatedMs).toISOString(),generatedMs,channel:input.channel,pullDecisions,ackIds,invalidAckIds,serverHandoff,items};
 }
 
@@ -210,7 +226,15 @@ function decideInput(input){
   return {id,fingerprint,decision:input.decision,choiceIndex,feedback};
 }
 
-export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowup=null}){
+// mediaDirectory: 시안 캐시 파일 폴더(<dataDir>/ops-approval-cache/studio-media). 주면 sync가 파일이 실제로 있는지 보고(없으면 missingMediaIds),
+// 정리한 문서의 파일을 지운다(purgeMediaFiles). 주지 않으면 store.directory 기준 같은 자리를 쓰되, 그 폴더가 있을 때만 파일을 본다
+// (파일 없이 saveMedia만 부르는 단위 시험이 깨지지 않게).
+export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowup=null,mediaDirectory=null}){
+  const explicitMediaDir=typeof mediaDirectory==='string'&&mediaDirectory?mediaDirectory:null;
+  const fallbackMediaDir=typeof store?.directory==='string'&&store.directory?opsApprovalMediaDirectory(store.directory):null;
+  // 파일 존재를 볼 폴더. 명시했거나 기본 폴더가 실제로 있을 때만 본다.
+  const mediaDirForCheck=()=>explicitMediaDir||(fallbackMediaDir&&existsSync(fallbackMediaDir)?fallbackMediaDir:null);
+  const mediaDir=explicitMediaDir||fallbackMediaDir;
   const nowMs=()=>{const value=clock();const ms=typeof value==='number'?value:Date.parse(value);if(!Number.isFinite(ms))throw opsApprovalError('서버 시각을 읽지 못했어요.',500,'SYNK_OPS_CLOCK');return ms;};
   function admin(user){
     if(!user)throw opsApprovalError('먼저 로그인해 주세요.',401,'SYNK_OPS_LOGIN');
@@ -259,11 +283,14 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
 
   // 상위 25% 후속 제안 항목(순수 읽기, CA7). 판에 같은 id가 있으면 판을 따른다. 성과 학습이 실패해도 운영 승인함은 열린다.
   const ownsHit=id=>!!hitFollowup&&typeof hitFollowup.owns==='function'&&hitFollowup.owns(id);
+  // 성과 계산이 실패해 저장본으로만 보여 준 경우도 error:true로 알린다(GA12 · A2, workspaceResult).
   function hitItems(user,doc){
     if(!hitFollowup)return {items:[],error:false};
     const taken=new Set((doc?.items||[]).filter(plain).map(item=>item.id));
-    try{return {items:hitFollowup.workspaceItems(user).filter(item=>plain(item)&&!taken.has(item.id)),error:false};}
-    catch(error){if(error?.status===401||error?.status===403)throw error;return {items:[],error:true};}
+    try{
+      const result=typeof hitFollowup.workspaceResult==='function'?hitFollowup.workspaceResult(user):{items:hitFollowup.workspaceItems(user),error:false};
+      return {items:(Array.isArray(result?.items)?result.items:[]).filter(item=>plain(item)&&!taken.has(item.id)),error:result?.error===true};
+    }catch(error){if(error?.status===401||error?.status===403)throw error;return {items:[],error:true};}
   }
 
   function workspace(user){
@@ -294,7 +321,7 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
         throw opsApprovalError('보관 중인 시안 파일이 너무 많아요. 오래된 승인 항목을 정리한 뒤 다시 올려 주세요.',409,'SYNK_OPS_MEDIA_FULL');
       const id=metadata.id.toLowerCase(),at=new Date(nowMs()).toISOString();
       const doc={id,diskName:metadata.diskName,mimeType:metadata.mimeType,byteSize:metadata.byteSize,...(metadata.sha256?{sha256:metadata.sha256}:{}),
-        uploadedAt:at,uploadedBy:user.id,referencedAt:null};
+        uploadedAt:at,uploadedBy:user.id,referencedAt:null,orphanedAt:null};
       store.put(OPS_APPROVAL_KINDS.media,id,doc);
       return {ok:true,media:mediaOut(doc)};
     });
@@ -314,26 +341,44 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
     }
     return ids;
   };
-  // 2단계 고아 정리(GA5). 거래 안에서만 부른다. 지금 판이 가리키는 파일은 referencedAt을 하루에 한 번만 새로 찍는다.
-  // 가리키지 않은 지 14일(참조 기록이 없으면 올린 때부터)이 지나면 deletedAt만 찍고, 표식 24시간 뒤 문서를 지운다.
-  // 표식 뒤 판이 다시 가리켜도 되살리지 않는다(missingMediaIds로 PC가 새로 올린다).
+  // 3단계 고아 정리(GA5). 거래 안에서만 부른다.
+  //   1) 지금 판이 가리키는 파일은 referencedAt을 하루에 한 번만 새로 찍고 orphanedAt을 비운다.
+  //   2) 가리키지 않는 파일은 orphanedAt이 비어 있으면 그때(at)를 찍기만 한다(아직 deletedAt을 찍지 않는다).
+  //   3) orphanedAt에서 14일이 지나면 deletedAt을 찍는다. 표식 24시간 뒤 문서를 지우고 그 diskName을 purgedDiskNames로 돌려준다(GB3).
+  // 표식 뒤 판이 다시 가리켜도 되살리지 않는다(missingMediaIds로 PC가 새로 올린다). 파일 삭제는 거래가 끝난 뒤 purgeMediaFiles가 한다.
   function pruneOrphanMedia(referenced,now=nowMs()){
-    const at=new Date(now).toISOString(),marked=[],purged=[];
+    const at=new Date(now).toISOString(),orphaned=[],marked=[],purged=[],purgedDiskNames=[];
     for(const doc of mediaDocs()){
       if(doc.deletedAt){
         const gone=Date.parse(doc.deletedAt);
-        if(Number.isFinite(gone)&&now-gone>=OPS_APPROVAL_LIMITS.mediaPurgeMs){store.remove(OPS_APPROVAL_KINDS.media,doc.id);purged.push(doc.id);}
+        if(Number.isFinite(gone)&&now-gone>=OPS_APPROVAL_LIMITS.mediaPurgeMs){
+          store.remove(OPS_APPROVAL_KINDS.media,doc.id);purged.push(doc.id);
+          if(typeof doc.diskName==='string'&&DISK_NAME_RE.test(doc.diskName))purgedDiskNames.push(doc.diskName);
+        }
         continue;
       }
       if(referenced.has(doc.id)){
         const seen=Date.parse(doc.referencedAt||'');
-        if(!Number.isFinite(seen)||now-seen>=OPS_APPROVAL_LIMITS.mediaTouchMs)store.put(OPS_APPROVAL_KINDS.media,doc.id,{...doc,referencedAt:at});
+        if(!Number.isFinite(seen)||now-seen>=OPS_APPROVAL_LIMITS.mediaTouchMs||doc.orphanedAt)store.put(OPS_APPROVAL_KINDS.media,doc.id,{...doc,referencedAt:at,orphanedAt:null});
         continue;
       }
-      const last=Math.max(Date.parse(doc.referencedAt||'')||0,Date.parse(doc.uploadedAt||'')||0);
-      if(now-last>=OPS_APPROVAL_LIMITS.mediaOrphanMs){store.put(OPS_APPROVAL_KINDS.media,doc.id,{...doc,deletedAt:at});marked.push(doc.id);}
+      const since=Date.parse(doc.orphanedAt||'');
+      if(!Number.isFinite(since)){store.put(OPS_APPROVAL_KINDS.media,doc.id,{...doc,orphanedAt:at});orphaned.push(doc.id);continue;}
+      if(now-since>=OPS_APPROVAL_LIMITS.mediaOrphanMs){store.put(OPS_APPROVAL_KINDS.media,doc.id,{...doc,deletedAt:at});marked.push(doc.id);}
     }
-    return {marked,purged};
+    return {orphaned,marked,purged,purgedDiskNames};
+  }
+  // 거래가 커밋된 뒤 정리한 문서의 캐시 파일을 지운다(GB3). 없는 파일(ENOENT)은 넘긴다. 다른 오류도 응답을 막지 않고 개수만 센다.
+  async function purgeMediaFiles(diskNames){
+    const {unlink}=await import('node:fs/promises');
+    let removed=0,failed=0;
+    if(!mediaDir)return {removed,failed};
+    for(const name of Array.isArray(diskNames)?diskNames:[]){
+      if(typeof name!=='string'||!DISK_NAME_RE.test(name))continue;
+      try{await unlink(join(mediaDir,name));removed++;}
+      catch(error){if(error?.code!=='ENOENT')failed++;}
+    }
+    return {removed,failed};
   }
 
   // 지금 성과에서 상위 25% 후보를 찾아 문서로 굳힌다(쓰기 경로: POST /api/ops-approvals/scan-hits).
@@ -351,7 +396,8 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
   function sync(user,input){
     admin(user);
     const now=nowMs(),snap=normalizeOpsApprovalSnapshot(input,{now}),syncedAt=new Date(now).toISOString();
-    return store.transaction(()=>{
+    let purgedDiskNames=[];
+    const result=store.transaction(()=>{
       const open=decisions(),meta=metaDoc();
       // 상위 25% 후속 제안 결정도 같은 ackIds · invalidAckIds로 확정한다(모르는 id는 그 서비스가 넘긴다).
       if(hitFollowup&&(snap.ackIds.length||snap.invalidAckIds.length))hitFollowup.applyAck(user,snap.ackIds,snap.invalidAckIds);
@@ -389,10 +435,16 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
           const item=byId.get(entry.id);
           if(item&&(item.status!=='pending'||item.fingerprint!==entry.fingerprint))store.remove(OPS_APPROVAL_KINDS.decisions,entry.id);
         }
-        pruneOrphanMedia(mediaIdsOf(snap.items),now);
+        purgedDiskNames=pruneOrphanMedia(mediaIdsOf(snap.items),now).purgedDiskNames;
       }
       // 이번 요청 판이 가리키지만 서버에 없거나 표식이 찍힌 파일(older 판이어도 알려 준다, GA4 · CA6).
-      const missingMediaIds=[...mediaIdsOf(snap.items)].filter(id=>{const doc=store.get(OPS_APPROVAL_KINDS.media,id);return !plain(doc)||!!doc.deletedAt;}).sort();
+      // 문서가 있어도 캐시 파일이 사라졌으면(복원 · 캐시 유실) 함께 알려 PC가 다시 올리게 한다(GB2).
+      const checkDir=mediaDirForCheck();
+      const missingMediaIds=[...mediaIdsOf(snap.items)].filter(id=>{
+        const doc=store.get(OPS_APPROVAL_KINDS.media,id);
+        if(!plain(doc)||!!doc.deletedAt)return true;
+        return !!checkDir&&(typeof doc.diskName!=='string'||!DISK_NAME_RE.test(doc.diskName)||!existsSync(join(checkDir,doc.diskName)));
+      }).sort();
       // 내려보낼 결정은 지금 저장된 판과 이번 요청 판 양쪽에 같은 지문의 pending 줄로 있는 것뿐이다(older 요청도 같다).
       // 어느 한쪽에서라도 빠졌거나 다르면 보존만 하고 보내지 않는다(PC가 NOT_FOUND로 잘못 처리하거나 실행 안 된 결정이 잠기지 않게).
       // ACK 확인 전용 요청(pullDecisions:false)에는 아무 결정도 내려보내지 않고 dispatchedAt도 찍지 않는다(그 사이 새 결정은 되돌릴 수 있게 둔다).
@@ -422,6 +474,9 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
       return {ok:true,stored,reason,revision,syncedAt:at,counts:countsOf(items),
         pendingDecisions:[...outgoing.map(decisionOut),...hitOutgoing].sort((a,b)=>String(a.decidedAt).localeCompare(String(b.decidedAt))),orphanedDecisions,missingMediaIds};
     });
+    // 지울 파일 이름은 응답에 싣지 않는다. 부른 쪽(라우트)이 커밋 뒤 purgeMediaFiles로 지우도록 열거 불가 속성으로만 붙인다.
+    Object.defineProperty(result,'purgedDiskNames',{value:purgedDiskNames,enumerable:false});
+    return result;
   }
 
   function decide(user,input){
@@ -478,5 +533,5 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
     return {pending:countsOf(items).pending};
   }
 
-  return {workspace,badgeCount,sync,decide,cancel,saveMedia,getMedia,pruneOrphanMedia,scanHits};
+  return {workspace,badgeCount,sync,decide,cancel,saveMedia,getMedia,pruneOrphanMedia,purgeMediaFiles,scanHits,mediaDirectory:mediaDir};
 }

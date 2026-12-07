@@ -344,14 +344,38 @@
   object-fit: contain;
 }
 
+/* 세로형(9:16) 릴스 시안도 위아래가 잘리지 않게 전체를 담아 보여 준다. */
 .wj-stage .qd-media-tile.is-image .qd-media-el {
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
+  height: auto;
+  max-height: 280px;
+  object-fit: contain;
+  background: var(--ws-surface-muted, rgba(15, 16, 18, 0.06));
+}
+
+/* 시안이 한 장이면 카드 폭을 넉넉히 쓴다. */
+.wj-stage .qd-media-tile.is-image:only-child {
+  grid-column: 1 / -1;
 }
 
 .wj-stage .qd-media-tile figcaption {
   color: var(--qd-ink-3);
   font-size: 12px;
+}
+
+/* 판이 있는 상태에서 다시 읽기가 실패했을 때 덱 위에 붙는 알림 */
+.wj-stage .qd-inline-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(185, 28, 28, 0.28);
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #8A1C1C;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 /* 단추 */
@@ -578,4 +602,10 @@ html[data-lobby-theme="night"] .wj-stage .qd-root .qd-media-el {
 
 html[data-lobby-theme="night"] .wj-stage .qd-root .qd-badge.is-soft {
   border-color: rgba(255, 255, 255, 0.16);
+}
+
+html[data-lobby-theme="night"] .wj-stage .qd-root .qd-inline-error {
+  border-color: rgba(252, 165, 165, 0.32);
+  background: rgba(239, 68, 68, 0.16);
+  color: #FCA5A5;
 }

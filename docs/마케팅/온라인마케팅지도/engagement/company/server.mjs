@@ -620,9 +620,12 @@ export function createCompanyApp(options={}) {
   const workflowBoardRoutes=workflowBoardService?createWorkflowBoardRoutes({service:workflowBoardService,body,send,session,origin,isStopped:()=>stopRequested}):null;
   // 상위 25% 후속 제안(기능 4): 성과 학습(publicationLearning)은 아래에서 만들어지므로 부를 때 찾는다(만들기 전에는 부르지 않는다).
   const hitFollowup=opsApprovalModules&&hitFollowupModules?createHitFollowupService({store,publicationLearning:{workspace:user=>publicationLearning.workspace(user)},clock}):null;
-  const opsApprovalsService=opsApprovalModules?createOpsApprovalsService({store,clock,hitFollowup}):null;
+  // 운영 승인함 시안 캐시(GB2): 백업 · 복원과 mediaCloud가 다루는 studio-media와 섞지 않게 전용 루트에 둔다.
+  // 파일은 <dataDir>/ops-approval-cache/studio-media/<uuid>.<ext>. PC가 원본을 갖고 있어 사라지면 missingMediaIds로 다시 올린다.
+  const opsMediaRoot=join(store.directory,'ops-approval-cache');
+  const opsApprovalsService=opsApprovalModules?createOpsApprovalsService({store,clock,hitFollowup,mediaDirectory:join(opsMediaRoot,'studio-media')}):null;
   const opsApprovalRoutes=opsApprovalsService?createOpsApprovalRoutes({service:opsApprovalsService,body,send,session,origin,isStopped:()=>stopRequested,
-    storeDirectory:store.directory,receiveStudioMedia,commitStudioMedia,discardStudioMedia,serveStudioMedia}):null;
+    storeDirectory:opsMediaRoot,receiveStudioMedia,commitStudioMedia,discardStudioMedia,serveStudioMedia}):null;
   const rsiHealthService=rsiHealthModules?createRsiHealthService({store,clock}):null;
   const rsiHealthRoutes=rsiHealthService?createRsiHealthRoutes({service:rsiHealthService,body,send,session,origin,isStopped:()=>stopRequested}):null;
   const originBoardService=originBoardModules?createOriginBoardService({store,clock}):null;
@@ -1604,9 +1607,16 @@ export function createCompanyApp(options={}) {
       if(!qdUser)throw Object.assign(httpError('먼저 로그인해 주세요.',401),{code:'SYNK_QD_LOGIN'});
       if(qdUser.role!=='admin')throw Object.assign(httpError('관리자만 볼 수 있어요.',403),{code:'SYNK_QD_ADMIN'});
       if(demoRequest||req.headers['x-synk-demo']==='1')throw Object.assign(httpError('체험 화면에서는 쓸 수 없어요.',403),{code:'SYNK_QD_DEMO'});
-      if(url.search)throw Object.assign(httpError('오늘 1분 결재판 주소를 확인해 주세요.',400),{code:'SYNK_QD_INVALID'});
+      // 쿼리는 없거나 ?source=<출처 4종 가운데 하나> 하나뿐이다(GA10 · B2). 모르는 열쇠, 겹친 열쇠, 틀린 값은 400.
+      let qdSource='';
+      if(url.search){
+        const keys=[...url.searchParams.keys()],value=url.searchParams.get('source');
+        if(keys.length!==1||keys[0]!=='source'||!['ops-approvals','tip-shares','collected','rsi-health'].includes(value))
+          throw Object.assign(httpError('오늘 1분 결재판 주소를 확인해 주세요.',400),{code:'SYNK_QUICK_INVALID'});
+        qdSource=value;
+      }
       if(req.headers['transfer-encoding']||Number(req.headers['content-length']||0)>0)throw Object.assign(httpError('오늘 1분 결재판 조회 요청을 확인해 주세요.',400),{code:'SYNK_QD_INVALID'});
-      return send(res,200,store.readScope(()=>quickDecisionsService.workspace(qdUser,{session:qdAuth.hash,expiresAt:qdAuth.expiresAt})));
+      return send(res,200,store.readScope(()=>quickDecisionsService.workspace(qdUser,{session:qdAuth.hash,expiresAt:qdAuth.expiresAt},{source:qdSource})));
     }
     if(staffStoryRoutes&&(path==='/api/my-stories'||path.startsWith('/api/my-stories/'))&&await staffStoryRoutes.staffRoutes(req,res,{url,demoRequest}))return;
     if(pulseMarketingRoutes&&(path==='/api/pulse/results'||path.startsWith('/api/client-projects/')&&/\/marketing(?:\/|$)/.test(path))&&await pulseMarketingRoutes(req,res,{url,demoRequest}))return;

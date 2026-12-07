@@ -68,6 +68,9 @@ const obState = {
   reviseOpen: '',
   reviseText: '',
   focus: '',
+  queuedForce: false,
+  expanded: new Set(),
+  bar: { dept: '전체', priority: '보통', title: '' },
 };
 
 /* ── 작은 도우미 ── */
@@ -126,6 +129,9 @@ function originBoardReset() {
     reviseOpen: '',
     reviseText: '',
     focus: '',
+    queuedForce: false,
+    expanded: new Set(),
+    bar: { dept: '전체', priority: '보통', title: '' },
   });
 }
 function obSyncIdentity() {
@@ -164,6 +170,20 @@ function obActions() {
 function obActionOpen(action) {
   return Boolean(action) && !action.appliedStatus;
 }
+// 수정 의견이 반영된 뒤 오리진이 새 설계를 올리면 지문이 바뀐다. 그때 지난 결정은 새 설계의 결재를 막지 않는다.
+function obActionSuperseded(card, action) {
+  if (!action || action.appliedStatus !== 'applied') return false;
+  const done = String(action.designFingerprint || '');
+  const now = String(card?.fingerprint || '');
+  return Boolean(done && now && done !== now);
+}
+// 결재 단추를 보일 수 있는지. 배지(originBoardPendingCount)와 화면이 같은 판단을 쓴다.
+function obCardDecidable(card, action) {
+  if (!action) return true;
+  if (obActionSuperseded(card, action)) return true;
+  if (!action.appliedStatus) return false;
+  return action.appliedStatus !== 'applied';
+}
 function obLaneItems(lane) {
   if (lane === 'mine') return obDirectives();
   const statuses = OB_LANE_STATUSES[lane] || [];
@@ -173,7 +193,7 @@ function originBoardPendingCount() {
   obSyncIdentity();
   if (!obAllowed() || !obState.data) return 0;
   const actions = obActions();
-  return obCards().filter(card => card.status === '유호님께' && !obActionOpen(actions.get(card.id))).length;
+  return obCards().filter(card => card.status === '유호님께' && obCardDecidable(card, actions.get(card.id))).length;
 }
 function obDefaultLane() {
   return originBoardPendingCount() > 0 ? 'review' : 'mine';
@@ -205,14 +225,25 @@ async function obLoad() {
     if (request === obState.request) {
       obState.loading = false;
       obState.inflight = null;
-      obPaint();
+      if (obState.queuedForce && identity === obIdentity()) {
+        // 읽는 사이 쓰기가 있었다. 옛 응답이 방금 남긴 지시나 결정을 덮지 않게 바로 한 번 더 읽는다.
+        obState.queuedForce = false;
+        void ensureOriginBoard({ force: true });
+      } else {
+        obState.queuedForce = false;
+        obPaint();
+      }
     }
   }
 }
 function ensureOriginBoard({ force = false } = {}) {
   obSyncIdentity();
   if (!obAllowed()) return Promise.resolve();
-  if (obState.inflight) return obState.inflight;
+  if (obState.inflight) {
+    if (!force) return obState.inflight;
+    obState.queuedForce = true;
+    return obState.inflight.then(() => obState.inflight || undefined);
+  }
   const now = Date.now();
   if (!force) {
     if (obState.data && now - obState.loadedAt < OB_REFRESH_MS) return Promise.resolve();
@@ -281,6 +312,18 @@ function openOriginDirectiveModal() {
 }
 
 /* ── 현황판 그리기 ── */
+function obIsLong(text) {
+  return text.length > 180 || text.split('\n').length >= 4;
+}
+// 긴 지시 메모와 카드 요약은 다섯 줄로 접어 두고, 전문 펼치기로 끝까지 읽게 한다.
+function obLongText(text, key) {
+  if (!text) return '';
+  if (!obIsLong(text)) return `<p class="ob-card-body">${escape(text)}</p>`;
+  const open = obState.expanded.has(key);
+  const id = `ob-text-${key.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+  return `<p class="ob-card-body${open ? ' is-expanded' : ''}" id="${escape(id)}">${escape(text)}</p>
+      <button type="button" class="ob-more" data-ob-action="expand" data-ob-expand="${escape(key)}" data-ob-focus="expand:${escape(key)}" aria-expanded="${open}" aria-controls="${escape(id)}">${open ? '접기' : '전문 펼치기'}</button>`;
+}
 function obStatusBadge([label, tone]) {
   return `<span class="ob-badge ${tone}">${escape(label)}</span>`;
 }
@@ -305,7 +348,7 @@ function obDirectiveCard(row) {
         ${row.priority && row.priority !== '보통' ? `<span class="ob-badge ${row.priority === '긴급' ? 'is-danger' : 'is-warn'}">${obEsc(row.priority)}</span>` : ''}
       </div>
       <h3 class="ob-card-title">${obEsc(row.title) || '제목 없는 지시'}</h3>
-      ${body ? `<p class="ob-card-body">${escape(body)}</p>` : ''}
+      ${obLongText(body, `directive:${row.id}`)}
       ${note ? `<p class="ob-card-note">${escape(note)}</p>` : ''}
       <div class="ob-card-foot">
         ${meta.length ? `<span class="ob-meta">${escape(meta.join(', '))}</span>` : '<span></span>'}
@@ -326,7 +369,7 @@ function obDecisionButtons(card) {
         <textarea id="ob-revise-${id}" class="ob-textarea" rows="3" maxlength="${OB_NOTE_MAX}" data-ob-revise-input data-ob-focus="revise-input:${id}">${escape(obState.reviseText)}</textarea>
         <div class="ob-row">
           <button type="button" class="ob-btn ob-btn-primary" data-ob-action="revise-send" data-ob-card="${id}" data-ob-focus="revise-send:${id}"${disabled}>의견 보내기</button>
-          <button type="button" class="ob-btn ob-btn-ghost" data-ob-action="revise-cancel" data-ob-card="${id}" data-ob-focus="revise-cancel:${id}">그만두기</button>
+          <button type="button" class="ob-btn ob-btn-ghost" data-ob-action="revise-cancel" data-ob-card="${id}" data-ob-focus="revise-cancel:${id}"${disabled}>그만두기</button>
         </div>
       </div>`
     : '';
@@ -338,7 +381,7 @@ function obDecisionButtons(card) {
 }
 function obActionBlock(card, action) {
   const decidable = card.status === '유호님께' || card.status === '설계중';
-  if (!action) return decidable ? obDecisionButtons(card) : '';
+  if (!action || obActionSuperseded(card, action)) return decidable ? obDecisionButtons(card) : '';
   const label = OB_DECISION_LABELS[action.decision] || '결정';
   const note = obText(action.note);
   if (action.appliedStatus) {
@@ -375,7 +418,7 @@ function obBoardCard(card, actions) {
         ${card.order !== '' && card.order != null ? `<span class="ob-badge is-soft">차례 ${obEsc(card.order)}</span>` : ''}
       </div>
       <h3 class="ob-card-title">${obEsc(card.title) || obEsc(card.id)}</h3>
-      ${summary ? `<p class="ob-card-body">${escape(summary)}</p>` : ''}
+      ${obLongText(summary, `card:${card.id}`)}
       ${result ? `<p class="ob-card-kv"><span>결과</span>${escape(result)}</p>` : ''}
       ${feedback ? `<p class="ob-card-kv"><span>피드백</span>${escape(feedback)}</p>` : ''}
       ${obActionBlock(card, actions.get(card.id))}
@@ -418,11 +461,11 @@ function originBoardPage() {
       </header>
       <form class="ob-bar" data-ob-form="bar" novalidate>
         <label class="ob-sr" for="ob-bar-dept">부서</label>
-        <select id="ob-bar-dept" class="ob-select" name="dept">${obDeptOptions()}</select>
+        <select id="ob-bar-dept" class="ob-select" name="dept">${obDeptOptions(obState.bar.dept)}</select>
         <label class="ob-sr" for="ob-bar-priority">우선순위</label>
-        <select id="ob-bar-priority" class="ob-select" name="priority">${obPriorityOptions()}</select>
+        <select id="ob-bar-priority" class="ob-select" name="priority">${obPriorityOptions(obState.bar.priority)}</select>
         <label class="ob-sr" for="ob-bar-title">제목</label>
-        <input id="ob-bar-title" class="ob-input ob-bar-title" name="title" type="text" required maxlength="${OB_TITLE_MAX}" autocomplete="off" placeholder="${escape(OB_TITLE_PLACEHOLDER)}">
+        <input id="ob-bar-title" class="ob-input ob-bar-title" name="title" type="text" required maxlength="${OB_TITLE_MAX}" autocomplete="off" placeholder="${escape(OB_TITLE_PLACEHOLDER)}" value="${escape(obState.bar.title)}">
         <button type="submit" class="ob-btn ob-btn-primary" data-ob-submit>오리진에 등록</button>
       </form>
       <div class="ob-body" data-ob-body>${obBody()}</div>
@@ -444,10 +487,13 @@ function obPaint() {
   const active = document.activeElement;
   const activeKey = body.contains?.(active) ? active?.dataset?.obFocus || '' : '';
   body.innerHTML = obBody();
-  const want = obState.focus || activeKey;
+  const asked = obState.focus;
+  const want = asked || activeKey;
   obState.focus = '';
   if (!want) return;
-  const target = root.querySelector(`[data-ob-focus="${obCssEscape(want)}"]`);
+  let target = root.querySelector(`[data-ob-focus="${obCssEscape(want)}"]`);
+  // 맡긴 자리가 사라졌으면(장이 다른 단계로 옮겨 감) 지금 단계 탭으로 초점을 옮겨 키보드 위치를 잃지 않게 한다.
+  if ((!target || target.disabled) && asked && obState.lane) target = root.querySelector(`[data-ob-focus="lane:${obCssEscape(obState.lane)}"]`);
   if (target && !target.disabled) {
     target.focus?.({ preventScroll: true });
     if (target.matches?.('textarea') && typeof target.setSelectionRange === 'function') target.setSelectionRange(target.value.length, target.value.length);
@@ -483,6 +529,7 @@ async function obSubmitDirective(form) {
     } else {
       const field = form.querySelector('[name="title"]');
       if (field) field.value = '';
+      obState.bar.title = '';
     }
     obState.lane = 'mine';
     void ensureOriginBoard({ force: true });
@@ -499,26 +546,48 @@ async function obSubmitDirective(form) {
     }
   }
 }
-async function obWrite(busyKey, path, body, success, focus) {
+// 다시 읽기가 끝난 뒤 초점을 맡긴 자리로 돌린다. 그 사이 사용자가 다른 곳으로 옮겼으면 건드리지 않는다.
+function obFocusAfter(key) {
+  if (!key || typeof document === 'undefined') return;
+  const active = document.activeElement;
+  const root = document.querySelector?.('[data-ob-root]');
+  if (active && active !== document.body && !root?.contains?.(active)) return;
+  obState.focus = key;
+  obPaint();
+}
+async function obWrite(busyKey, path, body, success, pendingFocus) {
   if (obState.busy || !obAllowed()) return;
   const identity = obState.identity;
+  const origin = typeof document !== 'undefined' ? document.activeElement?.dataset?.obFocus || '' : '';
   obState.busy = busyKey;
   obPaint();
+  let ok;
   try {
     await api(path, body);
     if (identity !== obIdentity()) return;
     if (success && typeof notify === 'function') notify(success);
+    ok = true;
     return true;
   } catch (error) {
     if (identity !== obIdentity()) return;
     if (typeof notify === 'function') notify(error?.message || '처리하지 못했어요. 새로고침한 뒤 다시 해 주세요.');
+    ok = false;
     return false;
   } finally {
     if (identity === obIdentity()) {
       obState.busy = '';
-      if (focus) obState.focus = focus;
-      obPaint();
-      void ensureOriginBoard({ force: true });
+      if (ok) {
+        // 성공하면 새 판을 읽은 뒤에 다음 조작 자리로 초점을 옮긴다(먼저 그리면 그 자리가 아직 없다).
+        obPaint();
+        void ensureOriginBoard({ force: true }).then(() => {
+          if (identity === obIdentity()) obFocusAfter(pendingFocus || origin);
+        });
+      } else {
+        // 실패하면 누른 단추로 바로 돌려보낸다.
+        if (origin) obState.focus = origin;
+        obPaint();
+        void ensureOriginBoard({ force: true });
+      }
     }
   }
 }
@@ -577,6 +646,15 @@ document.addEventListener('click', event => {
     obPaint();
     return;
   }
+  if (action === 'expand') {
+    const key = String(target.dataset.obExpand || '');
+    if (!key) return;
+    if (obState.expanded.has(key)) obState.expanded.delete(key);
+    else obState.expanded.add(key);
+    obState.focus = `expand:${key}`;
+    obPaint();
+    return;
+  }
   if (action === 'cancel-directive') {
     const row = obDirectives().find(item => item.id === target.dataset.obId);
     if (!row || row.status !== 'queued' || row.dispatchedAt) return;
@@ -629,8 +707,23 @@ document.addEventListener('click', event => {
 // 수정 의견은 화면을 다시 그리지 않고 글만 적어 둔다(커서를 잃지 않게).
 document.addEventListener('input', event => {
   const field = event.target;
+  if (obRememberBar(field)) return;
   if (!field?.matches?.('[data-ob-revise-input]')) return;
   obState.reviseText = String(field.value || '').slice(0, OB_NOTE_MAX);
+});
+// 지시 바의 부서, 우선순위, 제목을 적어 두어 다른 갱신으로 화면을 다시 그려도 작성 중인 값이 남게 한다.
+function obRememberBar(field) {
+  if (!field?.closest?.('[data-ob-form="bar"]')) return false;
+  const name = field.name;
+  const value = String(field.value || '');
+  if (name === 'dept') obState.bar.dept = OB_DEPTS.includes(value) ? value : '전체';
+  else if (name === 'priority') obState.bar.priority = OB_PRIORITIES.includes(value) ? value : '보통';
+  else if (name === 'title') obState.bar.title = value.slice(0, OB_TITLE_MAX);
+  else return false;
+  return true;
+}
+document.addEventListener('change', event => {
+  obRememberBar(event.target);
 });
 // 창이 다시 보이면 현황판 탭에서 1분보다 오래된 판을 조용히 다시 읽는다.
 document.addEventListener('visibilitychange', () => {

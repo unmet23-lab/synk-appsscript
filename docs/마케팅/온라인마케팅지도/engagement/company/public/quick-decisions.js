@@ -40,6 +40,7 @@ const qdState = {
   feedbackText: '',
   focus: '',
   live: '',
+  sourceTried: new Set(),
 };
 
 /* ── 작은 도우미 ── */
@@ -112,6 +113,7 @@ function quickDecisionsReset() {
     feedbackText: '',
     focus: '',
     live: '',
+    sourceTried: new Set(),
   });
 }
 // 계정이나 권한이 바뀌면 이전 계정의 카드, 입력 중 피드백, 진행 중 요청 결과를 모두 버린다.
@@ -151,8 +153,9 @@ function qdSnoozeRemove(key) {
 }
 
 /* ── 덱 ── */
+// 서버 원본 줄(opsApprovals)과 화면에서 고친 줄(ops-approvals)이 같은 열쇠가 되도록 출처 이름을 맞춰서 만든다.
 function qdItemKey(item) {
-  return String(item?.key || `${item?.source || ''}:${item?.id || ''}`);
+  return String(item?.key || `${qdSourceOf(item?.source)}:${item?.id || ''}`);
 }
 function qdItems() {
   return qdList(qdState.data?.items).map(qdObj).map(item => (QD_SOURCE_FROM_SERVER[item.source] ? { ...item, source: qdSourceOf(item.source) } : item))
@@ -176,8 +179,9 @@ function qdRemaining() {
   const total = Number(qdState.data?.totalRemaining);
   return Number.isFinite(total) && total > 0 ? Math.floor(total) : 0;
 }
+// 전체 알약은 머리글의 남은 건수와 같은 서버 합계를 쓴다(받아 둔 묶음이 일부여도 숫자가 어긋나지 않게).
 function qdSourceCount(source) {
-  if (source === 'all') return qdItems().length;
+  if (source === 'all') return qdRemaining();
   const n = Number(qdObj(qdState.data?.bySource)[QD_BY_SOURCE_KEYS[source]]);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : qdItems().filter(item => item.source === source).length;
 }
@@ -209,7 +213,14 @@ async function qdLoad() {
     if (request === qdState.request) {
       qdState.loading = false;
       qdState.inflight = null;
-      qdPaint();
+      if (qdState.queued && identity === qdIdentity()) {
+        // 읽는 사이 다시 읽어 달라는 요청이 있었다. 옛 응답 대신 최신 판을 한 번 더 읽는다.
+        qdState.queued = false;
+        void ensureQuickDecisions({ force: true });
+      } else {
+        qdState.queued = false;
+        qdPaint();
+      }
     }
   }
 }
@@ -217,7 +228,11 @@ async function qdLoad() {
 function ensureQuickDecisions({ force = false } = {}) {
   qdSyncIdentity();
   if (!qdAllowed()) return Promise.resolve();
-  if (qdState.inflight) return qdState.inflight;
+  if (qdState.inflight) {
+    if (!force) return qdState.inflight;
+    qdState.queued = true;
+    return qdState.inflight.then(() => qdState.inflight || undefined);
+  }
   const now = Date.now();
   if (!force) {
     if (qdState.data && now - qdState.loadedAt < QD_REFRESH_MS) return Promise.resolve();
@@ -335,14 +350,18 @@ function qdCard(item, deck) {
 function qdInner() {
   if (!qdState.data) {
     if (qdState.error) {
-      return `<div class="qd-line is-error"><span class="qd-line-text">${escape(qdText(qdState.error))}</span><button type="button" class="qd-btn qd-btn-ghost" data-qd-action="retry" data-qd-focus="retry">다시 시도</button></div>`;
+      return `<div class="qd-line is-error"><span class="qd-sr" id="qd-title">오늘 1분 결재판</span><span class="qd-line-text">${escape(qdText(qdState.error))}</span><button type="button" class="qd-btn qd-btn-ghost" data-qd-action="retry" data-qd-focus="retry">다시 시도</button></div>`;
     }
-    return `<div class="qd-line is-loading" aria-busy="true"><span class="qd-line-title">오늘 1분 결재판</span><span class="qd-skeleton" aria-hidden="true"></span></div>`;
+    return `<div class="qd-line is-loading" aria-busy="true"><span class="qd-line-title" id="qd-title">오늘 1분 결재판</span><span class="qd-skeleton" aria-hidden="true"></span></div>`;
   }
   const remaining = qdRemaining();
   const deck = qdDeck();
-  if (remaining === 0 || (!qdItems().length && !qdState.data?.hasMore)) {
-    return `<div class="qd-line is-done" role="status"><span class="qd-done-mark" aria-hidden="true">&#10003;</span><span class="qd-line-text">오늘 결재할 안건을 모두 마쳤어요.</span></div>`;
+  const partial = Boolean(qdState.data?.partial);
+  if (!partial && (remaining === 0 || (!qdItems().length && !qdState.data?.hasMore))) {
+    return `<div class="qd-line is-done" role="status"><span class="qd-sr" id="qd-title">오늘 1분 결재판</span><span class="qd-done-mark" aria-hidden="true">&#10003;</span><span class="qd-line-text">오늘 결재할 안건을 모두 마쳤어요.</span></div>`;
+  }
+  if (partial && !qdItems().length && remaining === 0) {
+    return `<div class="qd-line is-error" role="alert"><span class="qd-sr" id="qd-title">오늘 1분 결재판</span><span class="qd-line-text">일부 출처를 읽지 못했어요.</span><button type="button" class="qd-btn qd-btn-ghost" data-qd-action="retry" data-qd-focus="retry">다시 시도</button></div>`;
   }
   const current = qdCurrent(deck);
   const head = `<header class="qd-head">
@@ -351,26 +370,39 @@ function qdInner() {
         <span class="qd-remaining">남은 ${qdCount(remaining)}건</span>
       </div>
       <div class="qd-head-gauge">${qdGauge(qdState.doneCount, remaining)}</div>
-      <button type="button" class="qd-btn qd-btn-ghost qd-toggle" data-qd-action="toggle" data-qd-focus="toggle" aria-expanded="${!qdState.collapsed}" aria-controls="qd-body">${qdState.collapsed ? '펼치기' : '접기'}</button>
+      <button type="button" class="qd-btn qd-btn-ghost qd-toggle" data-qd-action="toggle" data-qd-focus="toggle" aria-expanded="${!qdState.collapsed}"${qdState.collapsed ? '' : ' aria-controls="qd-body"'}>${qdState.collapsed ? '펼치기' : '접기'}</button>
     </header>`;
   if (qdState.collapsed) return head;
   let body;
   if (current) body = qdCard(current, deck);
   else if (qdState.loading) body = `<p class="qd-empty" aria-busy="true">다음 안건을 불러오고 있어요.</p>`;
+  else if (qdState.filter !== 'all' && qdSourceCount(qdState.filter) > 0) body = `<p class="qd-empty">이 출처 안건은 앞에 받은 안건을 끝내면 이어서 보여요. 원본 화면에서 바로 처리할 수도 있어요.</p>`;
   else body = `<p class="qd-empty">이 출처에는 남은 안건이 없어요.</p>`;
+  // 판이 있는데 다음 묶음이나 충돌 뒤 다시 읽기가 실패했거나, 일부 출처가 빠졌으면 덱 위에 알리고 새로고침 없이 다시 시도하게 한다.
+  const failed = qdState.error && !qdState.loading
+    ? `<div class="qd-inline-error" role="alert"><span class="qd-line-text">${escape(qdText(qdState.error))}</span><button type="button" class="qd-btn qd-btn-ghost" data-qd-action="retry" data-qd-focus="retry">다시 시도</button></div>`
+    : partial && !qdState.loading
+      ? `<div class="qd-inline-error" role="alert"><span class="qd-line-text">일부 출처를 읽지 못했어요. 빠진 안건이 있을 수 있어요.</span><button type="button" class="qd-btn qd-btn-ghost" data-qd-action="retry" data-qd-focus="retry">다시 시도</button></div>`
+      : '';
   return `${head}
     <div class="qd-body" id="qd-body">
-      <p class="qd-sub">결재가 필요한 안건만 모았어요. 키보드 Y 실행, N 반려 또는 버림, S 나중에로 빠르게 넘겨 보세요.</p>
+      <p class="qd-sub">결재가 필요한 안건만 모았어요. 키보드 Y로 승인하거나 실행하고, N으로 반려하거나 다시 요청하며, S로 나중에 볼 수 있어요.</p>
+      ${failed}
       ${qdFilters()}
       ${body}
-    </div>
-    <p class="qd-sr" role="status" aria-live="polite">${escape(qdState.live)}</p>`;
+    </div>`;
 }
+// 알림 영역은 그리기와 따로 둔 고정 노드라서 화면을 다시 그려도 스크린리더가 끝까지 읽는다.
 function quickDecisionsHomeHtml() {
   qdSyncIdentity();
   if (!qdAllowed() || !qdRoomFree()) return '';
   void ensureQuickDecisions();
-  return `<section id="ws-quick-decisions" class="qd-root" aria-labelledby="qd-title" data-qd-root>${qdInner()}</section>`;
+  return `<section id="ws-quick-decisions" class="qd-root" aria-labelledby="qd-title" data-qd-root><div class="qd-inner" data-qd-inner>${qdInner()}</div><p class="qd-sr" role="status" aria-live="polite" data-qd-live></p></section>`;
+}
+function qdAnnounce(text) {
+  qdState.live = String(text || '');
+  const node = typeof document !== 'undefined' ? document.querySelector?.('[data-qd-root] [data-qd-live]') : null;
+  if (node && node.textContent !== qdState.live) node.textContent = qdState.live;
 }
 function qdPaint() {
   const root = typeof document !== 'undefined' ? document.querySelector?.('[data-qd-root]') : null;
@@ -381,7 +413,9 @@ function qdPaint() {
   }
   const active = document.activeElement;
   const activeKey = root.contains?.(active) ? active?.dataset?.qdFocus || '' : '';
-  root.innerHTML = qdInner();
+  const host = root.querySelector?.('[data-qd-inner]');
+  if (host) host.innerHTML = qdInner();
+  else root.innerHTML = qdInner();
   const want = qdState.focus || activeKey;
   qdState.focus = '';
   if (!want) return;
@@ -405,7 +439,8 @@ function qdRequest(item, decision, { choiceIndex, feedback } = {}) {
   if (!url || (decide.method && decide.method !== 'POST')) return null;
   let body;
   if (decision === 'choose') {
-    const choice = qdList(item.choices).map(qdObj).find(row => row.index === choiceIndex);
+    // 화면(qdChoices)과 같은 규칙으로 찾는다: index가 없거나 잘못된 후보는 배열 순번을 쓴다.
+    const choice = qdList(item.choices).map(qdObj).find((row, at) => (Number.isSafeInteger(row.index) ? row.index : at) === choiceIndex);
     body = choice ? choice.body : null;
   } else body = decision === 'approve' ? decide.ok : decision === 'reject' ? decide.no : null;
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
@@ -432,17 +467,26 @@ function qdDropItem(item) {
 async function qdDecide(item, decision, options = {}) {
   if (qdState.busy || !qdAllowed()) return;
   const request = qdRequest(item, decision, options);
-  if (!request) return;
+  if (!request) {
+    if (typeof notify === 'function') notify('이 안건은 원본 화면에서 처리해 주세요.');
+    return;
+  }
   const identity = qdState.identity;
+  // 결정 전에 출발한 읽기 응답이 결정 결과를 덮지 않게 무효로 하고, 결정이 끝난 뒤 다시 읽는다.
+  const staleLoad = Boolean(qdState.inflight);
+  qdState.request += 1;
+  qdState.inflight = null;
+  qdState.loading = false;
+  qdState.queued = false;
   qdState.busy = true;
   qdPaint();
-  let reload = false;
+  let reload = staleLoad;
   try {
     await api(request[0], request[1]);
     if (identity !== qdIdentity()) return;
     qdDropItem(item);
     qdState.doneCount += 1;
-    qdState.live = '결정을 남겼어요.';
+    qdAnnounce('결정을 남겼어요.');
     qdState.focus = 'approve';
     if (typeof refreshWorkspaceSummary === 'function') void refreshWorkspaceSummary({ force: true, coalesce: true });
   } catch (error) {
@@ -455,20 +499,29 @@ async function qdDecide(item, decision, options = {}) {
       const deck = qdDeck();
       if (qdState.index >= deck.length) qdState.index = 0;
       qdPaint();
-      // 지금 묶음을 다 끝냈는데 남은 묶음이 있으면 바로 다음 묶음을 읽는다(GA7).
-      if (reload || (!qdItems().length && qdState.data?.hasMore === true)) void ensureQuickDecisions({ force: true });
+      // 지금 묶음이나 고른 출처 묶음을 다 끝냈는데 남은 안건이 있으면 바로 다음 묶음을 읽는다(GA7, F2).
+      const filterEmptyMore = qdState.filter !== 'all' && !deck.length && qdSourceCount(qdState.filter) > 0;
+      if (reload || filterEmptyMore || (!qdItems().length && qdState.data?.hasMore === true)) {
+        qdState.sourceTried.clear();
+        const activeFilter = qdState.filter;
+        void ensureQuickDecisions({ force: true }).then(() => {
+          if (filterEmptyMore && activeFilter === qdState.filter) void qdFetchSource(activeFilter);
+        });
+      }
     }
   }
 }
 function qdSnooze(item) {
-  qdSnoozeAdd(qdItemKey(item));
   if (qdState.feedbackOpen === qdItemKey(item)) {
     qdState.feedbackOpen = '';
     qdState.feedbackText = '';
   }
+  // 미룬 카드는 덱 맨 뒤로 간다. 마지막 카드를 미뤘으면 같은 카드에 멈추지 않게 맨 앞으로 돌아간다.
+  const wasLast = qdState.index >= qdDeck().length - 1;
+  qdSnoozeAdd(qdItemKey(item));
   const deck = qdDeck();
-  if (qdState.index >= deck.length) qdState.index = 0;
-  qdState.live = '나중에 다시 볼게요.';
+  if (wasLast || qdState.index >= deck.length) qdState.index = 0;
+  qdAnnounce('나중에 다시 볼게요.');
   qdState.focus = 'snooze';
   qdPaint();
 }
@@ -496,7 +549,13 @@ function qdReject(item) {
 }
 function qdSendFeedback(item) {
   const text = qdText(qdState.feedbackText).slice(0, QD_FEEDBACK_MAX);
-  void qdDecide(item, 'reject', text ? { feedback: text } : {});
+  if (!text) {
+    if (typeof notify === 'function') notify('고칠 점을 한 줄이라도 적어 주세요.');
+    qdState.focus = 'feedback';
+    qdPaint();
+    return;
+  }
+  void qdDecide(item, 'reject', { feedback: text });
 }
 function qdGoTab(href) {
   if (typeof selectWorkspaceView !== 'function' || typeof render !== 'function') return false;
@@ -518,18 +577,71 @@ function qdGoTab(href) {
   return true;
 }
 
+// 고른 출처의 카드가 받아 둔 묶음에 없거나 덜 들어왔는데(서버의 출처별 남은 수가 더 많고) 서버에 남은 묶음이 있으면
+// 그 출처 카드만 GET /api/ops-quick-decisions?source= 로 받아 지금 묶음에 합친다. 출처마다 한 번만 부른다(무한 요청 방지).
+async function qdFetchSource(source) {
+  if (source === 'all' || !qdState.data || qdState.sourceTried.has(source)) return;
+  if (!QD_BY_SOURCE_KEYS[source]) return;
+  const loaded = qdItems().filter(item => item.source === source).length;
+  if (!(qdSourceCount(source) > loaded && qdState.data.hasMore === true)) return;
+  qdState.sourceTried.add(source);
+  const identity = qdState.identity;
+  const request = qdState.request;
+  try {
+    const data = qdObj(await api(`/api/ops-quick-decisions?source=${encodeURIComponent(source)}`));
+    if (identity !== qdIdentity() || request !== qdState.request || !qdState.data) return;
+    const have = new Set(qdList(qdState.data.items).map(qdItemKey));
+    const extra = qdList(data.items).map(qdObj).filter(row => (row.key || row.id) && !have.has(qdItemKey(row)));
+    qdState.data.items = [...qdList(qdState.data.items), ...extra];
+    if (data.bySource && typeof data.bySource === 'object') qdState.data.bySource = data.bySource;
+    if (Number.isFinite(Number(data.totalRemaining))) qdState.data.totalRemaining = Number(data.totalRemaining);
+    qdState.data.hasMore = Number(qdState.data.totalRemaining) > qdList(qdState.data.items).length;
+    qdPaint();
+  } catch (error) {
+    if (identity !== qdIdentity()) return;
+    if (typeof notify === 'function') notify(error?.message || '이 출처 안건을 불러오지 못했어요.');
+  }
+}
+// 문서 안에 열린 모달이나 대화상자가 있으면 뒤에 가려진 결재 카드를 단축키로 건드리지 않는다.
+function qdModalOpen() {
+  if (typeof document === 'undefined') return false;
+  if (document.getElementById?.('overlay')?.children?.length) return true;
+  if (typeof workspaceInbox !== 'undefined' && workspaceInbox.open) return true;
+  const drawer = document.getElementById?.('ws-tools-drawer');
+  if (drawer && !drawer.hidden) return true;
+  return Boolean(document.querySelector?.('dialog[open], [role="dialog"]:not([hidden]), [role="alertdialog"]:not([hidden]), [aria-modal="true"]:not([hidden])'));
+}
+
 /* ── 손 입력 ── */
+// 화면에 그려진 카드(data-qd-key)와 지금 계산한 카드가 다르면(예: 자정이 지나 미룬 목록이 비었으나 화면이 안 다시 그려진 상태)
+// 보지 않은 다른 안건에 결정을 보내지 않고 화면만 최신 순서로 다시 그린다(F1).
+function qdRenderedCurrent(cardEl = null) {
+  const root = document.querySelector?.('[data-qd-root]');
+  const card = cardEl || root?.querySelector?.('.qd-card');
+  if (!card) return null;
+  const current = qdCurrent();
+  if (!current) return null;
+  const renderedKey = card.dataset?.qdKey || '';
+  if (renderedKey && qdItemKey(current) !== renderedKey) {
+    qdState.index = 0;
+    qdState.feedbackOpen = '';
+    qdState.feedbackText = '';
+    qdPaint();
+    if (typeof notify === 'function') notify('카드 순서가 바뀌어 화면을 새로 맞췄어요. 안건을 확인한 뒤 다시 눌러 주세요.');
+    return null;
+  }
+  return current;
+}
 function qdVisibleCurrent() {
   if (!qdAllowed() || !qdRoomFree() || !qdState.data || qdState.collapsed) return null;
-  const root = document.querySelector?.('[data-qd-root]');
-  if (!root || !root.querySelector('.qd-card')) return null;
-  return qdCurrent();
+  return qdRenderedCurrent();
 }
 document.addEventListener('click', event => {
   const target = event.target?.closest?.('[data-qd-action],[data-qd-filter],[data-qd-choice]');
   if (!target || target.disabled || !target.closest('[data-qd-root]')) return;
   qdSyncIdentity();
   if (!qdAllowed()) return;
+  qdAnnounce('');
   if (target.dataset.qdFilter) {
     const next = QD_SOURCES.some(([id]) => id === target.dataset.qdFilter) ? target.dataset.qdFilter : 'all';
     qdState.filter = next;
@@ -538,11 +650,13 @@ document.addEventListener('click', event => {
     qdState.feedbackText = '';
     qdState.focus = `filter:${next}`;
     qdPaint();
+    void qdFetchSource(next);
     return;
   }
   const action = target.dataset.qdAction || '';
   if (action === 'retry') {
     qdState.error = '';
+    qdState.sourceTried.clear();
     qdState.focus = 'retry';
     void ensureQuickDecisions({ force: true });
     return;
@@ -553,7 +667,7 @@ document.addEventListener('click', event => {
     qdPaint();
     return;
   }
-  const current = qdCurrent();
+  const current = qdRenderedCurrent(target.closest('.qd-card'));
   if (!current) return;
   if (target.dataset.qdChoice !== undefined) {
     const index = Number(target.dataset.qdChoice);
@@ -609,33 +723,47 @@ document.addEventListener('keydown', event => {
     }
     return;
   }
-  // 단축키 가드(GA3, CA1)
+  // 단축키 가드(GA3, CA1, F6)
+  if (event.defaultPrevented) return;
   if (typeof state === 'undefined' || state.tab !== 'home') return;
-  if (typeof workspaceInbox !== 'undefined' && workspaceInbox.open) return;
-  if (document.getElementById('overlay')?.children?.length) return;
+  if (qdModalOpen()) return;
   if (qdState.busy || event.repeat) return;
   if (event.isComposing || event.keyCode === 229) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const active = document.activeElement;
-  if (active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable)) return;
+  // 동영상과 소리 시안을 조작하는 중에는 방향키와 글쇠가 재생기 몫이다.
+  if (active && (['INPUT', 'TEXTAREA', 'SELECT', 'VIDEO', 'AUDIO'].includes(active.tagName) || active.isContentEditable)) return;
   const current = qdVisibleCurrent();
   if (!current) return;
+  // 한글 두벌식 상태에서도 같은 자리의 글쇠(KeyY, KeyN, KeyS)를 알아듣는다.
   const key = event.key;
-  if (key === 'y' || key === 'Y') {
+  const code = event.code;
+  const is = (letter, keyCode) => key === letter || key === letter.toUpperCase() || code === keyCode;
+  if (is('y', 'KeyY')) {
     if (current.multiChoice) return;
     event.preventDefault();
+    qdAnnounce('');
     void qdDecide(current, 'approve');
-  } else if (key === 'n' || key === 'N') {
+  } else if (is('n', 'KeyN')) {
     event.preventDefault();
+    qdAnnounce('');
     qdReject(current);
-  } else if (key === 's' || key === 'S') {
+  } else if (is('s', 'KeyS')) {
     event.preventDefault();
     qdSnooze(current);
-  } else if (key === 'ArrowLeft') {
+  } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    // 라디오, 탭, 슬라이더, 바탕 고르기 등 화살표를 스스로 쓰는 위젯 안에서는 카드를 넘기지 않는다(F6).
+    if (active && active !== document.body && !active.closest?.('[data-qd-root]') && active.closest?.('[role="radiogroup"], [role="tablist"], [role="slider"], .ws-side-foot')) return;
+    if (qdDeck().length < 2) return;
     event.preventDefault();
-    qdMove(-1);
-  } else if (key === 'ArrowRight') {
-    event.preventDefault();
-    qdMove(1);
+    qdAnnounce('');
+    qdMove(key === 'ArrowLeft' ? -1 : 1);
   }
+});
+// 창이 다시 보이면 자정이 지나 바뀐 미룬 목록이나 1분 지난 안건을 조용히 다시 맞춘다(F1).
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || typeof state === 'undefined' || state.tab !== 'home' || !qdAllowed() || !qdRoomFree()) return;
+  if (!document.querySelector?.('[data-qd-root]')) return;
+  qdPaint();
+  void ensureQuickDecisions();
 });

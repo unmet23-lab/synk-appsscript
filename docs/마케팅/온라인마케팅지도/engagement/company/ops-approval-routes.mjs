@@ -4,6 +4,10 @@
 // 시안 미리보기(2026-12-07 설계 기능 1): POST /media는 본문을 JSON으로 읽지 않고 studio-media.mjs의 receiveStudioMedia로 받아
 // 25MiB 상한 · 매직 바이트 · 확장자를 본 뒤, 받기가 끝나면 세션 · 관리자 · CSRF를 다시 보고서야 commit한다(실패하면 discard).
 // GET|HEAD /media/:id는 serveStudioMedia(Range · nosniff · sandbox CSP · private, no-store · mediaCloud 복원)를 그대로 쓴다.
+// storeDirectory는 전용 캐시 루트(<dataDir>/ops-approval-cache)다. 파일은 그 아래 studio-media/<uuid>.<ext>에 놓인다(GB2).
+// 올리기는 commit과 해시 계산(비동기 파일 작업)이 끝난 뒤 saveMedia 바로 전에 권한을 한 번 더 보고, 틀리면 커밋한 파일을 지운다(GA2).
+// 조회는 serveStudioMedia가 받아 놓기(ensureLocalMedia) 전에 한 번, 응답 머리를 쓰기 바로 전에 한 번 더 권한을 본다(GB1).
+// sync가 정리한 시안 문서의 캐시 파일은 거래가 커밋된 뒤 지운다(GB3).
 import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {resolve} from 'node:path';
@@ -29,6 +33,26 @@ export function createOpsApprovalRoutes({service,body,send,session,origin,isStop
   }
   // 출처와 CSRF는 비어 있지 않은 글자일 때만 맞다고 본다(둘 다 없어서 같아지는 일이 없게).
   const csrfOk=(req,token)=>typeof origin==='string'&&Boolean(origin)&&req.headers.origin===origin&&typeof token==='string'&&Boolean(token)&&req.headers['x-csrf-token']===token;
+  // 쓰기 요청의 재검증: 멈춤, 같은 세션, 관리자, 비데모, CSRF.
+  function recheckWriter(req,auth,demoRequest){
+    running();
+    const latest=session(req);
+    if(!latest||latest.hash!==auth.hash||latest.user?.id!==auth.user.id)throw opsApprovalError('로그인 상태를 다시 확인해 주세요.',401,'SYNK_OPS_LOGIN');
+    const user=adminOf(latest);
+    if(demoRequest||req.headers['x-synk-demo']==='1')throw opsApprovalError('체험 화면에서는 쓸 수 없어요.',403,'SYNK_OPS_DEMO');
+    if(!csrfOk(req,latest.body?.csrfToken))throw opsApprovalError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_OPS_CSRF');
+    return user;
+  }
+  // 응답 머리를 쓰기 바로 전에 한 번 더 권한을 본다(GB1). 실패하면 원래 writeHead를 되돌린 뒤 던져 오류 응답이 정상으로 나가게 한다.
+  function guardHeaders(res,authorize){
+    const original=res.writeHead;
+    res.writeHead=function(...args){
+      res.writeHead=original;
+      authorize();
+      return original.apply(this,args);
+    };
+    return ()=>{if(res.writeHead!==original)res.writeHead=original;};
+  }
   return async function opsApprovalRoutes(req,res,{url,demoRequest=false}){
     const path=url.pathname;
     if(path!==ROOT&&!path.startsWith(ROOT+'/'))return false;
@@ -52,7 +76,9 @@ export function createOpsApprovalRoutes({service,body,send,session,origin,isStop
       if(!doc)throw opsApprovalError('시안 파일을 찾지 못했어요. PC가 다시 올리면 보여요.',404,'SYNK_OPS_MEDIA_NOT_FOUND');
       // 내보내기 직전에 세션과 관리자 권한을 한 번 더 본다(버킷에서 받아 놓기 전에).
       const authorize=()=>{const latest=session(req);if(!latest||latest.hash!==auth.hash)throw opsApprovalError('로그인 상태를 다시 확인해 주세요.',401,'SYNK_OPS_LOGIN');adminOf(latest);if(!service.getMedia(latest.user,id))throw opsApprovalError('시안 파일을 찾지 못했어요.',404,'SYNK_OPS_MEDIA_NOT_FOUND');};
-      await serveStudioMedia(req,res,storeDirectory,doc,authorize);
+      const release=guardHeaders(res,authorize);
+      try{await serveStudioMedia(req,res,storeDirectory,doc,authorize);}
+      finally{release();}
       return true;
     }
     if(path===MEDIA){
@@ -69,15 +95,14 @@ export function createOpsApprovalRoutes({service,body,send,session,origin,isStop
       let upload=null;
       try{
         upload=await receiveStudioMedia(req,storeDirectory);
-        running();
-        const latest=session(req);
-        if(!latest||latest.hash!==auth.hash||latest.user?.id!==auth.user.id)throw opsApprovalError('로그인 상태를 다시 확인해 주세요.',401,'SYNK_OPS_LOGIN');
-        const user=adminOf(latest);
-        if(!csrfOk(req,latest.body?.csrfToken))throw opsApprovalError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_OPS_CSRF');
+        recheckWriter(req,auth,demoRequest);
         if(upload.metadata.byteSize>OPS_APPROVAL_LIMITS.mediaBytes)throw opsApprovalError('시안 파일은 25MB 이하만 올릴 수 있어요.',413,'SYNK_OPS_MEDIA_TOO_LARGE');
         if(!Object.hasOwn(OPS_APPROVAL_MEDIA_TYPES,upload.metadata.mimeType))throw opsApprovalError('MP4, WebM 영상과 PNG, JPEG 이미지만 올릴 수 있어요.',415,'SYNK_OPS_MEDIA_TYPE');
         await commitStudioMedia(upload,storeDirectory);
         const sha256=await fileSha256(resolve(storeDirectory,'studio-media',upload.metadata.diskName));
+        // commit과 해시 계산을 기다리는 사이 로그아웃 · 권한 회수 · 데모 전환 · CSRF 교체가 있었으면 저장하지 않는다(GA2).
+        // 실패하면 아래 catch가 커밋한 파일을 지우고 401 · 403을 돌려준다.
+        const user=recheckWriter(req,auth,demoRequest);
         // 원본 파일 이름(upload.metadata.fileName · label)은 저장하지 않는다.
         const result=service.saveMedia(user,{id:upload.metadata.id,diskName:upload.metadata.diskName,mimeType:upload.metadata.mimeType,byteSize:upload.metadata.byteSize,sha256});
         send(res,200,result);
@@ -92,12 +117,12 @@ export function createOpsApprovalRoutes({service,body,send,session,origin,isStop
     if(req.method!=='POST')throw opsApprovalError('운영 승인함 요청을 확인해 주세요.',405,'SYNK_OPS_METHOD');
     if(!csrfOk(req,auth.body?.csrfToken))throw opsApprovalError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_OPS_CSRF');
     const input=await body(req,action==='sync'?SYNC_BODY:SMALL_BODY);
-    running();
-    const latest=session(req);
-    if(!latest||latest.hash!==auth.hash||latest.user?.id!==auth.user.id)throw opsApprovalError('로그인 상태를 다시 확인해 주세요.',401,'SYNK_OPS_LOGIN');
-    const user=adminOf(latest);
-    if(!csrfOk(req,latest.body?.csrfToken))throw opsApprovalError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_OPS_CSRF');
-    send(res,200,service[action](user,input));
+    const user=recheckWriter(req,auth,demoRequest);
+    const result=service[action](user,input);
+    // sync가 정리한 시안 문서의 캐시 파일은 거래가 커밋된 뒤 지운다(GB3, mediaCloud가 꺼져 있어도 디스크가 새지 않게).
+    if(action==='sync'&&Array.isArray(result?.purgedDiskNames)&&result.purgedDiskNames.length&&typeof service.purgeMediaFiles==='function')
+      await service.purgeMediaFiles(result.purgedDiskNames).catch(()=>{});
+    send(res,200,result);
     return true;
   };
 }

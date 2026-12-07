@@ -45,7 +45,7 @@ function wscmdQuickActions() {
     list.push({ id: 'origin-directive', title: '오리진에 바로 지시하기', subtitle: '대표 지시를 오리진 요청함에 바로 등록해요', badge: '실행', keywords: '오리진 지시 요청 대표 지시 origin directive' });
   }
   if (canOrigin && typeof originBoardPage === 'function') {
-    list.push({ id: 'origin-board', title: '오리진 현황판 열기', subtitle: '모바일과 웹에서 보낸 지시와 오리진 기획, 구현, 검수 진행 상황을 한눈에 봐요.', badge: '이동', keywords: '오리진 현황판 판 기획 설계 구현 검수 origin board' });
+    list.push({ id: 'origin-board', title: '오리진 현황판 열기', subtitle: '모바일과 웹에서 보낸 지시와 오리진 기획, 구현, 검수 진행 상황을 한눈에 봐요', badge: '이동', keywords: '오리진 현황판 판 기획 설계 구현 검수 origin board' });
   }
   if (canOps) {
     list.push({ id: 'ops-health', title: '운영 현황 열기', subtitle: '자동화, 워크플로우, 시스템 건강 이상 항목을 한눈에 봐요', badge: '이동' });

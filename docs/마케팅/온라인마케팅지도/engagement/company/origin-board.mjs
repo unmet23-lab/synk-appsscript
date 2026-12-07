@@ -110,11 +110,16 @@ export function normalizeOriginBoardSync(input,{now=Date.now()}={}){
     if(raw.resultNote!==undefined&&raw.resultNote!==null)out.resultNote=text(raw.resultNote,ORIGIN_BOARD_LIMITS.resultNote,field+'.resultNote');
     return out;
   });
+  // 한 요청 안에 같은 actionId가 두 번 오면 어느 결과가 맞는지 알 수 없어 전체를 거절한다(GA4).
+  const actionIds=new Set();
   const actionResults=listOf('actionResults',ORIGIN_BOARD_LIMITS.results).map((raw,i)=>{
     const field=`actionResults[${i}]`;
     exactKeys(raw,['actionId','status','resultNote'],['actionId','status'],field);
     if(!ORIGIN_ACTION_RESULTS.includes(raw.status))invalid(field+'.status');
-    return {actionId:uuid(raw.actionId,field+'.actionId'),status:raw.status,resultNote:optionalText(raw.resultNote,ORIGIN_BOARD_LIMITS.resultNote,field+'.resultNote')};
+    const actionId=uuid(raw.actionId,field+'.actionId');
+    if(actionIds.has(actionId))invalid(field+'.actionId');
+    actionIds.add(actionId);
+    return {actionId,status:raw.status,resultNote:optionalText(raw.resultNote,ORIGIN_BOARD_LIMITS.resultNote,field+'.resultNote')};
   });
   return {generatedAt:new Date(generatedMs).toISOString(),generatedMs,cards,ackDirectiveIds,directiveUpdates,actionResults,pullPending:input.pullPending!==false};
 }
@@ -132,6 +137,17 @@ export function createOriginBoardService({store,clock=()=>Date.now()}){
   const actions=()=>store.all(ORIGIN_BOARD_KINDS.cardActions).filter(doc=>plain(doc)&&typeof doc.cardId==='string'&&typeof doc.actionId==='string');
   const revisionOf=doc=>Number.isSafeInteger(doc?.revision)&&doc.revision>0?doc.revision:null;
   const pendingAction=doc=>!!doc&&!doc.appliedStatus;
+  // 카드에서 결정을 받을 수 있는 단계(approve는 「유호님께」만, 「설계중」은 hold · revise만).
+  const allowedDecisions=card=>card?.status==='유호님께'?[...ORIGIN_CARD_DECISIONS]:card?.status==='설계중'?['hold','revise']:[];
+  // 지금 카드에 유효한 대기 결정(A4): 아직 결과가 없고, 결정 당시 설계 지문이 지금 카드 지문과 같을 때만 그 카드의 결정으로 본다.
+  // 새 설계가 올라오면 낡은 결정이 결재 단추를 잠그지 않는다.
+  const liveFor=(card,doc)=>!!card&&pendingAction(doc)&&doc.designFingerprint===card.designFingerprint;
+  const liveCardIds=(cards,acts)=>{const byCard=new Map(cards.map(card=>[card.id,card]));return new Set(acts.filter(doc=>liveFor(byCard.get(doc.cardId),doc)).map(doc=>doc.cardId));};
+  // 진행 중 지시를 먼저 모두(최신순) 싣고, 남은 자리를 최신 종료 기록으로 채운다(GA9).
+  const shownDirectives=dirs=>{
+    const open=dirs.filter(doc=>OPEN_DIRECTIVE(doc.status)),closed=dirs.filter(doc=>!OPEN_DIRECTIVE(doc.status));
+    return [...open,...closed.slice(0,Math.max(0,ORIGIN_BOARD_LIMITS.directivesShown-open.length))];
+  };
   const newestFirst=(a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''));
 
   const directiveView=doc=>({id:doc.id,dept:doc.dept,title:doc.title,body:doc.body||'',priority:doc.priority,status:doc.status,
@@ -145,7 +161,7 @@ export function createOriginBoardService({store,clock=()=>Date.now()}){
     const byStatus=Object.fromEntries(ORIGIN_CARD_STATUSES.map(status=>[status,0]));
     for(const card of cards)byStatus[card.status]=(byStatus[card.status]||0)+1;
     const sum=list=>list.reduce((total,status)=>total+(byStatus[status]||0),0);
-    const decided=new Set(acts.filter(pendingAction).map(doc=>doc.cardId));
+    const decided=liveCardIds(cards,acts);
     return {mine:dirs.filter(doc=>OPEN_DIRECTIVE(doc.status)).length,waiting:sum(ORIGIN_STAGES.waiting),
       waitingUndecided:cards.filter(card=>card.status==='유호님께'&&!decided.has(card.id)).length,
       planning:sum(ORIGIN_STAGES.planning),building:sum(ORIGIN_STAGES.building),done:sum(ORIGIN_STAGES.done),
@@ -164,10 +180,11 @@ export function createOriginBoardService({store,clock=()=>Date.now()}){
       stale:!snap||!Number.isFinite(syncedMs)||now-syncedMs>ORIGIN_BOARD_LIMITS.staleMs,
       cards:cards.map(card=>{
         const action=byCard.get(card.id);
-        const allowed=card.status==='유호님께'?[...ORIGIN_CARD_DECISIONS]:card.status==='설계중'?['hold','revise']:[];
-        return {...card,action:action?actionView(action):null,decisions:action&&pendingAction(action)?[]:allowed};
+        // 지문이 다른(낡은) 대기 결정은 이 카드의 결정으로 보지 않는다(A4). 지난 결과(appliedStatus)는 그대로 보여 준다.
+        const shown=action&&(!pendingAction(action)||liveFor(card,action))?action:null;
+        return {...card,action:shown?actionView(shown):null,decisions:shown&&pendingAction(shown)?[]:allowedDecisions(card)};
       }),
-      directives:dirs.slice(0,ORIGIN_BOARD_LIMITS.directivesShown).map(directiveView),
+      directives:shownDirectives(dirs).map(directiveView),
       cardActions:acts.sort((a,b)=>String(b.decidedAt||'').localeCompare(String(a.decidedAt||''))).map(actionView),
       counts:countsOf(cards,dirs,acts),
       departments:ORIGIN_DEPARTMENTS,priorities:ORIGIN_PRIORITIES};
@@ -225,7 +242,9 @@ export function createOriginBoardService({store,clock=()=>Date.now()}){
       if(input.decision==='approve'&&card.status!=='유호님께')throw originBoardError('설계 승인은 「유호님께」 단계 카드에서만 할 수 있어요.',409,'SYNK_ORIGIN_STAGE');
       if(!['유호님께','설계중'].includes(card.status))throw originBoardError('지금 단계에서는 결정할 수 없는 카드예요.',409,'SYNK_ORIGIN_STAGE');
       const prev=store.get(ORIGIN_BOARD_KINDS.cardActions,id);
-      if(plain(prev)&&pendingAction(prev))throw originBoardError('이미 결정을 남긴 카드예요. 되돌린 뒤 다시 골라 주세요.',409,'SYNK_ORIGIN_ALREADY_DECIDED');
+      // 같은 설계에 남긴 대기 결정이 있으면 409. 지문이 다른 낡은 결정은 새 결정이 덮는다(A4). PC가 이미 받아 간 낡은 결정은
+      // PC가 지문을 대조해 stale_fingerprint로 끝내고, 그 결과는 새 actionId와 달라 받아 적지 않는다.
+      if(plain(prev)&&pendingAction(prev)&&liveFor(card,prev))throw originBoardError('이미 결정을 남긴 카드예요. 되돌린 뒤 다시 골라 주세요.',409,'SYNK_ORIGIN_ALREADY_DECIDED');
       const doc={actionId:randomUUID(),cardId:id,cardTitle:card.title,cardStatus:card.status,designFingerprint:fingerprint,decision:input.decision,note,
         decidedAt:iso(nowMs()),decidedBy:user.id,dispatchedAt:null,appliedStatus:null,appliedAt:null,resultNote:''};
       store.put(ORIGIN_BOARD_KINDS.cardActions,id,doc);
@@ -268,34 +287,52 @@ export function createOriginBoardService({store,clock=()=>Date.now()}){
           store.put(ORIGIN_BOARD_KINDS.directives,id,{...doc,status:'synced',syncedAt:at,dispatchedAt:doc.dispatchedAt||at,updatedAt:at});acked.push(id);
         }else if(doc.status!=='cancelled'&&!doc.syncedAt){store.put(ORIGIN_BOARD_KINDS.directives,id,{...doc,syncedAt:at,updatedAt:at});acked.push(id);}
       }
-      for(const update of snap.directiveUpdates){
+      const prev=snapshotDoc(),prevMs=instantOf(prev?.generatedAt||'');
+      // 같은 시각의 스냅샷도 덮어쓰지 않는다(엄격 단조 증가).
+      const older=!!prev&&prevMs!==null&&prevMs>=snap.generatedMs;
+      // 늦게 도착한 판(older)의 진행 갱신은 반영하지 않는다(done 지시가 building으로 되돌아가지 않게, GA3).
+      // 지시마다 마지막으로 반영한 판 시각(statusUpdatedMs)보다 이른 판도 건너뛴다. 바뀐 값이 하나도 없으면 쓰지 않는다(A5).
+      if(!older)for(const update of snap.directiveUpdates){
         const doc=store.get(ORIGIN_BOARD_KINDS.directives,update.id);
         if(!plain(doc)||doc.status==='cancelled')continue;
         // PC가 아직 받지 않은 지시(dispatchedAt 없음)는 PC가 갱신할 수 없다.
         if(!doc.dispatchedAt)continue;
-        const next={...doc,updatedAt:at};
+        if(Number.isFinite(doc.statusUpdatedMs)&&doc.statusUpdatedMs>=snap.generatedMs)continue;
+        const next={...doc};
         if(update.status)next.status=update.status;
         if(next.status!=='queued'&&!next.syncedAt)next.syncedAt=at;
         if(update.linkedCardId!==undefined)next.linkedCardId=update.linkedCardId;
         if(update.resultNote!==undefined)next.resultNote=update.resultNote;
-        store.put(ORIGIN_BOARD_KINDS.directives,update.id,next);updated.push(update.id);
+        const changed=['status','linkedCardId','resultNote','syncedAt'].some(key=>(next[key]??'')!==(doc[key]??''));
+        if(!changed)continue;
+        store.put(ORIGIN_BOARD_KINDS.directives,update.id,{...next,updatedAt:at,statusUpdatedAt:snap.generatedAt,statusUpdatedMs:snap.generatedMs});updated.push(update.id);
       }
       if(snap.actionResults.length){
         const byAction=new Map(actions().map(doc=>[doc.actionId.toLowerCase(),doc]));
         for(const result of snap.actionResults){
           const doc=byAction.get(result.actionId);
           if(!doc||doc.appliedStatus){results.push({actionId:result.actionId,accepted:false});continue;}
-          store.put(ORIGIN_BOARD_KINDS.cardActions,doc.cardId,{...doc,dispatchedAt:doc.dispatchedAt||at,appliedStatus:result.status,appliedAt:at,resultNote:result.resultNote});
+          const next={...doc,dispatchedAt:doc.dispatchedAt||at,appliedStatus:result.status,appliedAt:at,resultNote:result.resultNote};
+          store.put(ORIGIN_BOARD_KINDS.cardActions,doc.cardId,next);
+          // 같은 거래 안에서 다시 확정하지 않게 맵을 바로 갱신한다(GA4).
+          byAction.set(result.actionId,next);
           results.push({actionId:result.actionId,accepted:true});
         }
       }
-      const prev=snapshotDoc(),prevMs=instantOf(prev?.generatedAt||'');
       let stored=false,reason='',revision=revisionOf(prev),syncedAt=prev?.syncedAt||null;
-      // 같은 시각의 스냅샷도 덮어쓰지 않는다(엄격 단조 증가).
-      if(prev&&prevMs!==null&&prevMs>=snap.generatedMs)reason='older';
+      if(older)reason='older';
       else{
         revision=(revision||0)+1;syncedAt=at;stored=true;
         store.put(ORIGIN_BOARD_KINDS.snapshot,SNAPSHOT_ID,{version:1,revision,generatedAt:snap.generatedAt,syncedAt:at,syncedBy:user.id,cards:snap.cards});
+        // 새 판에서 카드가 사라졌거나, 결정할 수 있는 단계를 벗어났거나, 설계 지문이 바뀐 미전달 결정은 정리한다(A4).
+        // PC가 이미 받아 간 결정(dispatchedAt)은 결과(actionResults)가 올 때까지 둔다.
+        const byCard=new Map(snap.cards.map(card=>[card.id,card]));
+        for(const doc of actions()){
+          if(!pendingAction(doc)||doc.dispatchedAt)continue;
+          const card=byCard.get(doc.cardId);
+          const stale=!card||!allowedDecisions(card).includes(doc.decision)||doc.designFingerprint!==card.designFingerprint;
+          if(stale)store.remove(ORIGIN_BOARD_KINDS.cardActions,doc.cardId);
+        }
       }
       let pendingDirectives=[],pendingCardActions=[];
       if(snap.pullPending){
@@ -320,7 +357,7 @@ export function createOriginBoardService({store,clock=()=>Date.now()}){
 
   function badgeCount(user){
     admin(user);
-    const snap=snapshotDoc(),decided=new Set(actions().filter(pendingAction).map(doc=>doc.cardId));
+    const snap=snapshotDoc(),decided=liveCardIds(snap?.cards||[],actions());
     return {pending:(snap?.cards||[]).filter(card=>card.status==='유호님께'&&!decided.has(card.id)).length,
       activeDirectives:directives().filter(doc=>OPEN_DIRECTIVE(doc.status)).length};
   }

@@ -631,25 +631,23 @@ async function 갱신(옵션 = {}) {
     let 워크스페이스 = null;
     const 워크스페이스허용 = 옵션.실행 && !옵션.부른곳
       && (!(Boolean(process.env.NODE_TEST_CONTEXT) || 임시폴더안(f.운영사본)) || process.env.SYNK_OPS_APPROVAL_SYNC_ALLOW_TEST === '1');
+    // 워크스페이스 덧붙임 동기화(오리진 · 조종석) — 각각 10초 비차단, 운영 상태 폴더 아래 자기 상태 파일(ws-origin-sync.json · ws-cockpit-sync.json)을 쓴다
+    const 덧동기 = async (모듈, 더 = {}) => {
+      try {
+        return await require(모듈).비차단동기화({ 시간제한ms: 10_000, dryRun: false, repoRoot: f.운영사본, 운영상태폴더: 상태폴더, ...더 });
+      } catch (e) { return { ok: false, error: String(e?.message || e).slice(0, 200) }; }
+    };
     if (워크스페이스허용) {
       try {
         워크스페이스 = await require('./lib/워크스페이스승인동기.js').비차단동기화({
           시간제한ms: 10_000, dryRun: false, 트리거: true, repoRoot: f.운영사본, 시안저장소: f.운영사본, 운영상태폴더: 상태폴더,
         });
       } catch (e) { 워크스페이스 = { ok: false, error: String(e?.message || e).slice(0, 200) }; }
-      // 오리진 직통 지시창 · 현황판(기능 3)과 AI 연료통 · 서버 조종석(기능 5) 동기화도 같은 회차에 붙인다 — 각각 10초 비차단,
-      // 무슨 일이 나도(모듈 없음 · 예외 · 시간 초과) 갱신을 막지 않고 결과만 워크스페이스 결과 객체에 남긴다.
-      // 오리진은 판 스냅샷만 올린다(받기: false) — docs/오리진은 기록자리가 아니라, 여기서 지시 · 카드 결정을 받아 적으면
-      // 바로 아래 「고친 파일」 검사에 걸려 운영 사본 갱신이 멈춘다. 지시 · 결정 받기는 작업본의 tools/오리진워크스페이스동기.js가 한다
-      const 덧동기 = async (모듈, 더 = {}) => {
-        try {
-          return await require(모듈).비차단동기화({ 시간제한ms: 10_000, dryRun: false, repoRoot: f.운영사본, 운영상태폴더: 상태폴더, ...더 });
-        } catch (e) { return { ok: false, error: String(e?.message || e).slice(0, 200) }; }
-      };
-      const 오리진 = await 덧동기('./lib/오리진워크스페이스동기.js', { 받기: false });
+      // AI 연료통 · 서버 조종석(기능 5) 동기화도 같은 회차에 붙인다 — 10초 비차단, 무슨 일이 나도(모듈 없음 · 예외 · 시간 초과) 갱신을 막지 않고
+      // 결과만 워크스페이스 결과 객체에 남긴다. 비차단동기화가 만든 마감 signal과 남은 시간이 명령 실행 · 사전 주소 조회(주소얻기 · currentAddress)까지
+      // 그대로 전달돼 원격 명령이 길어져도 10초 안에 돌아온다(GD2). 오리진 현황판(기능 3)은 아래 origin/master 따라가기가 끝난 뒤에 올린다(GC6)
       const 조종석 = await 덧동기('./lib/워크스페이스조종석동기.js');
       if (!워크스페이스 || typeof 워크스페이스 !== 'object') 워크스페이스 = { ok: false, error: String(워크스페이스 ?? '결과 없음').slice(0, 200) };
-      워크스페이스.오리진 = 오리진;
       워크스페이스.조종석 = 조종석;
     }
     // 목록을 git 상태보다 먼저 읽는다 — 도구는 기록을 쓴 다음 목록에 적으므로, 이 목록에 있는 항목의 변화는 아래 기록에 보인다
@@ -748,6 +746,15 @@ async function 갱신(옵션 = {}) {
       합친기록맞추기(git, f.운영사본, 상태폴더);
     }
     const 머리 = git.글(['rev-parse', '--verify', 'HEAD^{commit}']);
+    // 오리진 직통 지시창 · 현황판(기능 3) — 판 스냅샷만 올린다(받기: false). docs/오리진은 기록자리가 아니라, 여기서 지시 · 카드 결정을 받아 적으면
+    // 「고친 파일」 검사에 걸려 운영 사본 갱신이 멈춘다(지시 · 결정 받기는 작업본의 tools/오리진워크스페이스동기.js가 한다).
+    // 운영 사본이 origin/master를 따라간 뒤(따라감 · 같음, HEAD === origin/master)에만 올린다 — 뒤처진 사본의 옛 판이 최신 현황판을 덮지 않게(GC6).
+    // 따라가기가 멈추거나 실패한 회차는 위에서 이미 돌아갔으므로 여기 오지 않는다
+    if (워크스페이스허용) {
+      if (!워크스페이스 || typeof 워크스페이스 !== 'object') 워크스페이스 = { ok: false, error: String(워크스페이스 ?? '결과 없음').slice(0, 200) };
+      워크스페이스.오리진 = 머리 === O ? await 덧동기('./lib/오리진워크스페이스동기.js', { 받기: false })
+        : { ok: true, skipped: true, reason: 'BEHIND_ORIGIN', error: '운영 사본이 origin/master와 같지 않아 오리진 현황판을 올리지 않았어요.' };
+    }
     const 헤르메스 = 헤르메스맞추기(f.운영사본, { 실행: 옵션.실행, 헤르메스: 옵션.헤르메스, 직전: 이전?.hermes });
     const 값 = { 결과: 머리 === 처음 ? '같음' : '따라감', 머리, origin: O, 뒤짐: Number(git.글(['rev-list', '--count', `${머리}..${O}`])), 헤르메스, 안올림: 기록바뀜(git), 마무리, ...(장부 ? { 장부 } : {}), ...(시안승인 ? { 시안승인 } : {}), ...(워크스페이스 ? { 워크스페이스 } : {}) };
     if (따라 && 따라.주의) 값.주의 = 따라.주의;

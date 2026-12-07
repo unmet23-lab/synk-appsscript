@@ -3,7 +3,10 @@
 // 이 서비스는 아무것도 쓰지 않는다(순수 읽기 전용, 서버가 store.readScope로 감싸도 안전). 실제 결정은 카드에 실린 decide 정보대로
 // 기존 정본 POST API를 그대로 부른다(쓰기 로직 중복 0건). 한 출처가 실패해도 나머지 출처는 보이고 partial:true로 알린다.
 //
-// workspace(user, ctx) — ctx는 { session, expiresAt }(세션 해시와 끝나는 때). 공유한 게시물과 수집 자료는 「올리는 자동화 세션」이 아닌
+// workspace(user, ctx, { source }) — source를 주지 않으면 40장 안에서 네 출처를 차례로 한 장씩 돌려 뽑는다(라운드 로빈, GA10).
+// 운영 승인 40건이 쌓여도 수집 자료 · 공유 팁 · 시스템 제안이 함께 보인다. source(ops-approvals · tip-shares · collected · rsi-health)를 주면
+// 그 출처 카드만 40장까지 돌려준다. totalRemaining · bySource는 어느 경우든 네 출처 전체 기준이다.
+// ctx는 { session, expiresAt }(세션 해시와 끝나는 때). 공유한 게시물과 수집 자료는 「올리는 자동화 세션」이 아닌
 // 사람 세션에서만 결정을 받으므로(canDecide), ctx가 없으면 두 출처의 줄은 싣지 않는다.
 //
 // 카드: { key, source, kind, id, title, summary, detail?, badge, href, okLabel, noLabel, multiChoice, choices?, payload, media?, decide }
@@ -12,6 +15,8 @@
 
 export const QUICK_DECISION_SOURCES=Object.freeze(['opsApprovals','tipShares','collected','rsiHealth']);
 export const QUICK_DECISION_LIMITS=Object.freeze({items:40,collected:8,rsiHealth:8,title:200,summary:500,detail:1500});
+// 화면 · 주소(?source=)의 짧은 이름과 서버 출처 이름.
+export const QUICK_DECISION_SOURCE_PARAMS=Object.freeze({'ops-approvals':'opsApprovals','tip-shares':'tipShares',collected:'collected','rsi-health':'rsiHealth'});
 const SOURCE_HREF=Object.freeze({opsApprovals:'/?tab=ops-approvals',tipShares:'/?tab=tips',collected:'/?tab=collected',rsiHealth:'/?tab=rsi'});
 const OPS_KIND_BADGE=Object.freeze({'reels-dm':'릴스 DM','auto-patch':'서버 패치','sales-followup':'영업 팔로업','preview-approval':'시안 승인','hit-followup':'상위 25% 후속'});
 const COLLECTED_SECTIONS=['contest','content','info','benchmark','design','opensource'];
@@ -132,8 +137,27 @@ export function createQuickDecisionsService({opsApprovals,tipShares,collected,rs
   }
   const nowMs=()=>{const value=clock();const ms=typeof value==='number'?value:Date.parse(value);return Number.isFinite(ms)?ms:Date.now();};
 
-  function workspace(user,ctx={}){
+  // 출처 이름을 읽는다. 짧은 이름(ops-approvals)과 서버 이름(opsApprovals) 모두 받는다. 비면 전체.
+  function sourceOf(value){
+    if(value===undefined||value===null||value==='')return '';
+    if(typeof value==='string'&&Object.hasOwn(QUICK_DECISION_SOURCE_PARAMS,value))return QUICK_DECISION_SOURCE_PARAMS[value];
+    if(typeof value==='string'&&QUICK_DECISION_SOURCES.includes(value))return value;
+    throw quickDecisionError('오늘 1분 결재판 출처를 확인해 주세요.',400,'SYNK_QUICK_INVALID');
+  }
+  // 네 출처를 차례로 한 장씩 뽑는다(각 출처 안의 순서는 그대로).
+  function roundRobin(lists,limit){
+    const out=[],at=lists.map(()=>0);
+    while(out.length<limit){
+      let moved=false;
+      for(let i=0;i<lists.length&&out.length<limit;i++){if(at[i]<lists[i].length){out.push(lists[i][at[i]++]);moved=true;}}
+      if(!moved)break;
+    }
+    return out;
+  }
+
+  function workspace(user,ctx={},options={}){
     admin(user);
+    const only=sourceOf(options?.source);
     const errors=[];
     // 출처마다 따로 감싼다. 서비스가 없으면(선택 기능이 꺼짐) 빈 출처로 두고 partial로 치지 않는다.
     const read=(name,service,fn)=>{
@@ -141,7 +165,12 @@ export function createQuickDecisionsService({opsApprovals,tipShares,collected,rs
       try{return fn();}catch(error){errors.push({source:name,status:Number(error?.status)||500,code:typeof error?.code==='string'?error.code:'SYNK_QD_SOURCE'});return {total:0,cards:[]};}
     };
     const sources={
-      opsApprovals:read('opsApprovals',opsApprovals,()=>fromOpsApprovals(opsApprovals.workspace(user))),
+      opsApprovals:read('opsApprovals',opsApprovals,()=>{
+        const data=opsApprovals.workspace(user);
+        // 상위 25% 후속 제안 계산이 실패해 저장본으로만 보였으면 부분 결과로 알린다(GA12 · A2).
+        if(data?.hitFollowup?.error===true)errors.push({source:'opsApprovals',section:'hitFollowup',status:500,code:'SYNK_QD_HIT_PARTIAL'});
+        return fromOpsApprovals(data);
+      }),
       tipShares:read('tipShares',tipShares,()=>fromTipShares(tipShares.workspace(user,ctx))),
       collected:read('collected',collected,()=>{
         const views=[];
@@ -155,9 +184,10 @@ export function createQuickDecisionsService({opsApprovals,tipShares,collected,rs
     };
     const bySource=Object.fromEntries(QUICK_DECISION_SOURCES.map(name=>[name,sources[name].total]));
     const totalRemaining=QUICK_DECISION_SOURCES.reduce((sum,name)=>sum+sources[name].total,0);
-    const items=QUICK_DECISION_SOURCES.flatMap(name=>sources[name].cards).slice(0,QUICK_DECISION_LIMITS.items);
+    const items=only?sources[only].cards.slice(0,QUICK_DECISION_LIMITS.items)
+      :roundRobin(QUICK_DECISION_SOURCES.map(name=>sources[name].cards),QUICK_DECISION_LIMITS.items);
     return {totalRemaining,hasMore:totalRemaining>items.length,partial:errors.length>0,
-      ...(errors.length?{errors}:{}),bySource,items};
+      ...(errors.length?{errors}:{}),...(only?{source:only}:{}),bySource,items};
   }
 
   return {workspace};

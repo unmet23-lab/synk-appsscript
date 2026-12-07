@@ -30,8 +30,10 @@ function 사람글(r, o) {
   for (const p of s?.fuel?.providers || []) 줄.push(`  ${p.alias || p.label || p.provider}: ${p.status}${p.remainingPct == null ? '' : ` · 남은 한도 ${p.remainingPct}%`}${p.note ? ` · ${p.note}` : ''}`);
   for (const c of s?.fuel?.expiringCredits || []) 줄.push(`  ${c.alias}: D-${c.daysLeft}${c.status ? ` (${c.status})` : ''}`);
   for (const v of s?.servers || []) 줄.push(`  ${v.label || v.id}: ${v.state || v.status}${v.message || v.summary ? ` · ${v.message || v.summary}` : ''}`);
-  if (!r.ok) 줄.push(`  실패: ${r.error || '알 수 없음'}`);
+  if (!r.ok && !r.secondFailed) 줄.push(`  실패: ${r.error || '알 수 없음'}`);
   for (const x of r.executed || []) 줄.push(`  명령 ${x.action}: ${x.status}${x.resultSummary ? ` · ${x.resultSummary}` : ''}${x.errorSummary ? ` · ${x.errorSummary}` : ''}`);
+  // 두 번째(결과 회신) 동기화가 실패하면 결과가 워크스페이스에 아직 안 갔다는 것을 숨기지 않는다(GD8 · 카본 D7)
+  if (r.secondFailed) 줄.push(`  2차 회신 실패: ${r.second?.error || r.second?.reason || '응답을 확인하지 못했어요'} — 명령 결과는 다음 동기화에 다시 보내요.`);
   return 줄.join('\n');
 }
 
@@ -40,7 +42,7 @@ async function main(argv = process.argv.slice(2), { out = console.log, err = con
   try { o = 인자(argv); } catch (e) { err(e.message); return 2; }
   const r = await 동기화({ dryRun: !o.실행 });
   out(o.json ? JSON.stringify(r, null, 2) : 사람글(r, o));
-  return r.ok || r.skipped ? 0 : 1;
+  return (r.ok && !r.secondFailed) || r.skipped ? 0 : 1;
 }
 
 if (require.main === module) {

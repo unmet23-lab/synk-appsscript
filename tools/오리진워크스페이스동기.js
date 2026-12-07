@@ -38,6 +38,9 @@ function 사람글(r, o) {
   if (단계) 줄.push(`  단계: ${단계}`);
   for (const w of r.warnings || []) 줄.push(`  주의: ${w.source}를 읽지 못했어요(${w.error})`);
   if (!r.ok) 줄.push(`  실패: ${r.error || '알 수 없음'}`);
+  // 판을 읽지 못한 회차는 빈 현황판을 올리지 않고 멈춘다(GC7)
+  if (r.boardReadable === false) 줄.push('  판을 읽지 못해 현황판을 올리지 않았어요(기존 카드는 그대로예요).');
+  if (r.second && r.second.ok === false) 줄.push(`  2차 회신 실패: ${r.second.error || r.second.reason || '응답을 확인하지 못했어요'} — 다음 동기화에 다시 보내요.`);
   if (r.directives) {
     줄.push(`  대표 지시: 기록 ${r.directives.recorded.length}건(원문 새로 ${r.directives.jsonlAdded.length} · 요청 새로 ${r.directives.requestAdded.length})`);
     for (const e of r.directives.errors || []) 줄.push(`  지시 기록 실패(${e.file}): ${e.error}`);

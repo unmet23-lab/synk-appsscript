@@ -75,6 +75,7 @@ const ocState = {
   busy: '',
   focus: '',
   pollTimer: null,
+  queuedForce: false,
 };
 
 /* ── 작은 도우미 ── */
@@ -109,9 +110,10 @@ function ocTime(value) {
 function ocBadge([label, tone]) {
   return `<span class="oc-badge ${tone}">${escape(label)}</span>`;
 }
-function ocBar(pct, tone, label) {
+// 막대 옆에 같은 수치와 상태 글자가 있으므로 막대는 보조 그림으로만 둔다(확인 전 값을 0%로 잘못 읽히지 않게).
+function ocBar(pct, tone) {
   const width = Math.max(0, Math.min(100, Math.round(pct)));
-  return `<svg class="oc-bar ${tone}" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="${escape(label)}" focusable="false"><rect class="oc-bar-track" width="100" height="8" rx="4"/><rect class="oc-bar-fill" width="${width}" height="8" rx="4"/></svg>`;
+  return `<svg class="oc-bar ${tone}" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="oc-bar-track" width="100" height="8" rx="4"/><rect class="oc-bar-fill" width="${width}" height="8" rx="4"/></svg>`;
 }
 
 /* ── 권한과 계정 ── */
@@ -141,6 +143,7 @@ function opsCockpitReset() {
     busy: '',
     focus: '',
     pollTimer: null,
+    queuedForce: false,
   });
 }
 function ocSyncIdentity() {
@@ -199,15 +202,26 @@ async function ocLoad() {
     if (request === ocState.request) {
       ocState.loading = false;
       ocState.inflight = null;
-      ocPaint();
-      ocSchedulePoll();
+      if (ocState.queuedForce && identity === ocIdentity()) {
+        // 읽는 사이 명령을 보내거나 취소했다. 옛 응답 대신 최신 상태를 한 번 더 읽는다.
+        ocState.queuedForce = false;
+        void ensureOpsCockpit({ force: true });
+      } else {
+        ocState.queuedForce = false;
+        ocPaint();
+        ocSchedulePoll();
+      }
     }
   }
 }
 function ensureOpsCockpit({ force = false } = {}) {
   ocSyncIdentity();
   if (!ocAllowed()) return Promise.resolve();
-  if (ocState.inflight) return ocState.inflight;
+  if (ocState.inflight) {
+    if (!force) return ocState.inflight;
+    ocState.queuedForce = true;
+    return ocState.inflight.then(() => ocState.inflight || undefined);
+  }
   const now = Date.now();
   if (!force) {
     if (ocState.data && now - ocState.loadedAt < OC_REFRESH_MS) return Promise.resolve();
@@ -237,6 +251,11 @@ function ocSchedulePoll() {
     if (!document.querySelector?.('[data-oc-root]')) return;
     void ensureOpsCockpit({ force: true });
   }, OC_POLL_MS);
+}
+// 1분 캐시 때문에 다시 읽지 않고 돌아온 경우에도, 대기나 실행 중인 명령이 있으면 15초 확인을 다시 건다.
+function ocResumePoll() {
+  if (ocState.inflight || ocState.pollTimer || !ocState.data) return;
+  ocSchedulePoll();
 }
 
 /* ── 그리기 ── */
@@ -272,7 +291,7 @@ function ocFuelCard([key, name]) {
       <div class="oc-card-head"><h4>${escape(name)}</h4>${ocBadge(badge)}</div>
       <p class="oc-fuel-meta">${escape(meta)}</p>
       <div class="oc-fuel-gauge">
-        ${ocBar(pct ?? 0, `is-${status || 'unknown'}`, `${name} 활성 계정 잔여 ${pct !== null ? Math.round(pct) : 0}%`)}
+        ${ocBar(pct ?? 0, `is-${status || 'unknown'}`)}
         <span class="oc-fuel-pct">${pct !== null ? `${Math.max(0, Math.min(100, Math.round(pct)))}%` : '확인 전'}</span>
       </div>
       ${label ? `<p class="oc-muted">${escape(label)}</p>` : ''}
@@ -327,7 +346,7 @@ function ocWorkerCard() {
       <div class="oc-card-head"><h4>32코어 작업 서버 (synk-worker-1)</h4>${ocBadge(ocServerStatus(row))}</div>
       <div class="oc-slot-line">
         <span class="oc-slot-text">${slots !== null ? `${Math.floor(slots)} / ${Math.floor(total)} 슬롯 사용 중` : '슬롯 확인 전'}</span>
-        ${ocBar(pct, 'is-slots', `슬롯 사용 ${Math.round(pct)}%`)}
+        ${ocBar(pct, 'is-slots')}
       </div>
       <dl class="oc-facts">
         <div><dt>상시 유지 기한</dt><dd>${keep ? escape(keep) : '없음'}</dd></div>
@@ -399,6 +418,7 @@ function opsCockpitPanelHtml() {
   ocSyncIdentity();
   if (!ocAllowed()) return '';
   void ensureOpsCockpit();
+  ocResumePoll();
   return `<section class="ops-cockpit" aria-labelledby="oc-title" data-oc-root>${ocInner()}</section>`;
 }
 function ocPaint() {
@@ -414,19 +434,42 @@ function ocPaint() {
   const want = ocState.focus || activeKey;
   ocState.focus = '';
   if (!want) return;
-  const safe = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(want) : want.replace(/["\\]/g, '');
-  const target = root.querySelector(`[data-oc-focus="${safe}"]`);
-  if (target) {
-    // 방금 누른 단추가 진행 중이라 잠겼으면 패널 제목 대신 같은 자리의 첫 단추로 손을 둔다.
-    const focusable = target.disabled ? root.querySelector('.oc-btn:not(:disabled)') : target;
-    focusable?.focus?.({ preventScroll: true });
-  }
+  ocFocusKey(root, want);
+}
+function ocFocusSelector(key) {
+  const safe = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(key) : key.replace(/["\\]/g, '');
+  return `[data-oc-focus="${safe}"]`;
+}
+// 초점 자리를 찾는다. 「cancelled:<명령>」은 취소를 마친 뒤의 자리로, 기록에 남은 다른 취소 단추나 그 명령 단추로 돌아간다.
+function ocFocusKey(root, want) {
+  let target = null;
+  if (want.startsWith('cancelled:')) {
+    target = root.querySelector('.oc-history-panel [data-oc-action="cancel"]:not(:disabled)')
+      || root.querySelector(ocFocusSelector(`command:${want.slice('cancelled:'.length)}`));
+  } else target = root.querySelector(ocFocusSelector(want));
+  if (!target) return;
+  // 방금 누른 단추가 진행 중이라 잠겼으면 같은 패널의 첫 단추로 손을 둔다.
+  const focusable = target.disabled
+    ? target.closest?.('.oc-server, .oc-panel, .oc-head')?.querySelector?.('.oc-btn:not(:disabled)') || root.querySelector('.oc-btn:not(:disabled)')
+    : target;
+  focusable?.focus?.({ preventScroll: true });
 }
 
 /* ── 쓰기 ── */
-async function ocWrite(busyKey, path, body, success) {
+// 초점은 잠금이 풀리고 새 상태를 읽은 뒤에 돌린다. 그 사이 사용자가 다른 곳으로 옮겼으면 건드리지 않는다.
+function ocFocusAfter(key) {
+  if (!key || typeof document === 'undefined') return;
+  const root = document.querySelector?.('[data-oc-root]');
+  if (!root) return;
+  const active = document.activeElement;
+  if (active && active !== document.body && !root.contains?.(active)) return;
+  ocFocusKey(root, key);
+}
+async function ocWrite(busyKey, path, body, success, pendingFocus) {
   if (ocState.busy || !ocAllowed()) return;
   const identity = ocState.identity;
+  const origin = typeof document !== 'undefined' ? document.activeElement?.dataset?.ocFocus || '' : '';
+  const focusKey = pendingFocus || origin;
   ocState.busy = busyKey;
   ocPaint();
   try {
@@ -440,7 +483,9 @@ async function ocWrite(busyKey, path, body, success) {
     if (identity === ocIdentity()) {
       ocState.busy = '';
       ocPaint();
-      void ensureOpsCockpit({ force: true });
+      void ensureOpsCockpit({ force: true }).then(() => {
+        if (identity === ocIdentity()) ocFocusAfter(focusKey);
+      });
     }
   }
 }
@@ -461,14 +506,13 @@ document.addEventListener('click', event => {
   if (action === 'command') {
     const command = target.dataset.ocCommand;
     if (!Object.hasOwn(OC_ACTIONS, command) || ocActiveCommand(command)) return;
-    ocState.focus = `command:${command}`;
-    void ocWrite(command, '/api/ops-cockpit/command', { action: command }, `${OC_ACTION_TARGET[command]}에 「${OC_ACTIONS[command]}」 명령을 보냈어요. 다음 PC 동기화에서 실행돼요.`);
+    void ocWrite(command, '/api/ops-cockpit/command', { action: command }, `${OC_ACTION_TARGET[command]}에 「${OC_ACTIONS[command]}」 명령을 보냈어요. 다음 PC 동기화에서 실행돼요.`, `command:${command}`);
     return;
   }
   if (action === 'cancel') {
     const row = ocCommands().find(item => item.id === target.dataset.ocId);
     if (!row || row.status !== 'queued' || row.dispatchedAt) return;
-    void ocWrite(`cancel:${row.id}`, '/api/ops-cockpit/command/cancel', { id: row.id }, '명령을 취소했어요.');
+    void ocWrite(`cancel:${row.id}`, '/api/ops-cockpit/command/cancel', { id: row.id }, '명령을 취소했어요.', `cancelled:${row.action}`);
   }
 });
 // 창이 다시 보이면 운영 현황 탭에서 1분보다 오래된 상태를 조용히 다시 읽는다.
@@ -476,4 +520,5 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden || typeof state === 'undefined' || state.tab !== 'ops-health' || !ocAllowed()) return;
   if (!document.querySelector?.('[data-oc-root]')) return;
   void ensureOpsCockpit();
+  ocResumePoll();
 });

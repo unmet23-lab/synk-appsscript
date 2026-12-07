@@ -329,7 +329,10 @@ function oaButtonLabels(item){
 }
 function oaDecisionLabel(item,pending){
   if(pending.decision==='choose'){const name=oaChoiceName(item,pending.choiceIndex);return name?`${name} 후보를 골랐어요`:'후보를 골랐어요';}
+  // 단추에 쓴 말과 같은 말로 결정을 돌려준다(실물 시안은 좋아, 그대로 진행과 수정 요청, 후속 제안은 대기열과 제외)
+  if(item.kind==='preview-approval'&&oaMedia(item).length)return pending.decision==='approve'?'좋아, 그대로 진행으로 정했어요':'수정 요청을 보냈어요';
   if(item.kind==='preview-approval')return pending.decision==='approve'?'좋아를 골랐어요':'다시 요청했어요';
+  if(item.kind==='hit-followup')return pending.decision==='approve'?'3편 기획 대기열에 올리기로 정했어요':'이번엔 제외하기로 정했어요';
   return pending.decision==='approve'?'승인됨':'건너뛰기로 정함';
 }
 function oaActions(item){
@@ -351,10 +354,10 @@ function oaActions(item){
       const thumb=oaChoiceThumb(item,choice);
       return `<button type="button" class="oa-choice${thumb?' has-thumb':''}" data-oa-action="choose" ${idAttr} data-oa-choice="${choice.index}" data-oa-key="choose:${escape(item.id)}:${choice.index}"${dis}><span class="oa-choice-name">${oaEsc(choice.name)}${recommended}</span>${choice.description?`<span class="oa-choice-desc">${oaEsc(choice.description)}</span>`:''}${thumb}</button>`;
     }).join('')}</div>`:'';
-    const open=opsApprovals.feedbackOpen===item.id,fieldId=`oa-feedback-${oaDomId(item.id)}`;
-    const form=open?`<div class="oa-feedback"><label for="${fieldId}">다시 요청할 까닭을 적어 주세요</label><textarea id="${fieldId}" rows="3" maxlength="${OPS_APPROVALS_FEEDBACK_MAX}" data-oa-feedback="${escape(item.id)}" data-oa-key="feedback:${escape(item.id)}" placeholder="${escape(OPS_APPROVALS_FEEDBACK_HINT)}">${escape(opsApprovals.feedback[item.id]||'')}</textarea><div class="oa-feedback-actions"><button type="button" class="btn small quiet" data-oa-action="feedback-cancel" ${idAttr}${dis}>그만두기</button><button type="button" class="btn small primary" data-oa-action="feedback-send" ${idAttr} data-oa-key="feedback-send:${escape(item.id)}"${dis}>다시 요청 보내기</button></div></div>`:'';
     // 실물 시안(미디어)이 붙은 카드는 판이 단추 글을 주지 않았을 때 「좋아, 그대로 진행」과 「수정 요청」을 쓴다
     const media=oaMedia(item).length>0;
+    const open=opsApprovals.feedbackOpen===item.id,fieldId=`oa-feedback-${oaDomId(item.id)}`;
+    const form=open?`<div class="oa-feedback"><label for="${fieldId}">${media?'수정할 내용을 적어 주세요':'다시 요청할 까닭을 적어 주세요'}</label><textarea id="${fieldId}" rows="3" maxlength="${OPS_APPROVALS_FEEDBACK_MAX}" data-oa-feedback="${escape(item.id)}" data-oa-key="feedback:${escape(item.id)}" placeholder="${escape(OPS_APPROVALS_FEEDBACK_HINT)}">${escape(opsApprovals.feedback[item.id]||'')}</textarea><div class="oa-feedback-actions"><button type="button" class="btn small quiet" data-oa-action="feedback-cancel" ${idAttr}${dis}>그만두기</button><button type="button" class="btn small primary" data-oa-action="feedback-send" ${idAttr} data-oa-key="feedback-send:${escape(item.id)}"${dis}>${media?'수정 요청 보내기':'다시 요청 보내기'}</button></div></div>`:'';
     const again=`<button type="button" class="btn" aria-expanded="${open}" data-oa-action="feedback-open" ${idAttr} data-oa-key="feedback-open:${escape(item.id)}"${dis}>${oaEsc(item.noLabel||(media?'수정 요청':choices.length>1?'모두 다시 요청':'다시 요청'))}</button>`;
     if(choices.length>1)return `${picks}<div class="oa-actions">${again}</div>${form}`;
     return `<div class="oa-actions"><button type="button" class="btn primary" data-oa-action="approve" ${idAttr} data-oa-key="approve:${escape(item.id)}"${dis}>${oaEsc(item.okLabel||(media?'좋아, 그대로 진행':'좋아'))}</button>${again}</div>${form}`;
@@ -372,7 +375,7 @@ function opsApprovalsCard(item){
     ${oaLink(item)?`<div class="oa-links">${oaLink(item)}</div>`:''}
     ${oaResults(item)}
     ${oaPreview(item)}
-    ${oaActions(item)}
+    <div class="oa-card-actions" data-oa-actions>${oaActions(item)}</div>
   </article>`;
 }
 function opsApprovalsEmpty(){
@@ -437,7 +440,7 @@ function opsApprovalsPage(){
       <div class="oa-head-copy">
         <p class="oa-eyebrow">관리자 전용</p>
         <h1 id="oa-title">운영 승인함</h1>
-        <p class="oa-desc">릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인을 이곳에서 한 번에 확인하고 결정합니다.</p>
+        <p class="oa-desc">릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인을 이곳에서 한 번에 확인하고 결정합니다. 상위 25% 후속 제안도 이곳에 함께 모여요.</p>
       </div>
       <div class="oa-head-actions"><span data-oa-status>${opsApprovalsStatus(now)}</span><button type="button" class="btn small" data-oa-action="scan-hits" data-oa-key="scan-hits"${oaScanDisabled()?' disabled':''}>상위 25% 지금 찾기</button><button type="button" class="btn small" data-oa-action="refresh" data-oa-key="refresh"${opsApprovals.loading?' disabled':''}>${icon('refresh')}새로고침</button></div>
     </header>
@@ -469,6 +472,34 @@ function opsApprovalsPaint(){
   }
 }
 
+// 카드 안 영상을 보던 중이면(재생 중이거나 앞으로 감은 영상) 카드 전체를 다시 그리지 않고 펼침 칸이나 결정 칸만 바꿔 영상을 살린다.
+// 영상이 없거나 문서에서 카드를 못 찾으면 false를 돌려주고, 부르는 쪽이 평소처럼 전체를 다시 그린다.
+function oaCardHasLiveVideo(card){
+  return [...(card.querySelectorAll?.('video')||[])].some(video=>!video.paused||Number(video.currentTime)>0);
+}
+function oaPatchCard(item,part){
+  const root=document.querySelector?.('[data-oa-root]');
+  if(!root||state.tab!=='ops-approvals')return false;
+  const safe=value=>typeof CSS!=='undefined'&&CSS.escape?CSS.escape(value):String(value).replace(/["\\]/g,'');
+  const card=root.querySelector?.(`[data-oa-card="${safe(item.id)}"]`);
+  if(!card||!oaCardHasLiveVideo(card))return false;
+  if(part==='detail'){
+    const host=card.querySelector('.oa-detail');
+    if(!host)return false;
+    host.outerHTML=oaDetail(item);
+  }else{
+    const host=card.querySelector('[data-oa-actions]');
+    if(!host)return false;
+    host.innerHTML=oaActions(item);
+  }
+  const want=opsApprovals.focus;opsApprovals.focus='';
+  if(want){
+    const target=card.querySelector(`[data-oa-key="${safe(want)}"]`);
+    if(target&&!target.disabled)target.focus?.({preventScroll:true});
+  }
+  return true;
+}
+
 // 상위 25% 지금 찾기: 서버가 72시간 성과에서 후속 제안을 새로 만들게 한 뒤 목록을 다시 읽는다.
 function oaScanDisabled(){return opsApprovals.scanning||Boolean(opsApprovals.busy)||opsApprovals.loading&&!opsApprovals.data;}
 async function opsApprovalsScanHits(){
@@ -477,12 +508,12 @@ async function opsApprovalsScanHits(){
   try{
     const result=oaObj(await api('/api/ops-approvals/scan-hits',{}));
     const created=Math.max(0,Number(result.created)||0);
-    opsApprovals.focus='scan-hits';
     notify(created>0?`상위 25% 후속 제안 ${oaCount(created)}건을 찾았어요.`:'새로 찾은 상위 25% 후속 제안이 없어요.');
   }catch(error){
     notify(error?.message||'상위 25% 후속 제안을 찾지 못했어요. 잠시 뒤에 다시 해 주세요.');
   }finally{
-    opsApprovals.scanning=false;opsApprovalsPaint();
+    // 성공과 실패 모두 누른 단추로 초점을 돌려준다
+    opsApprovals.scanning=false;opsApprovals.focus='scan-hits';opsApprovalsPaint();
     void opsApprovalsLoad({quiet:Boolean(opsApprovals.data)});
   }
 }
@@ -500,7 +531,7 @@ async function opsApprovalsDecide(item,decision,{choiceIndex,feedback}={}){
     if(decided.decisionId){item.pendingDecision={decisionId:decided.decisionId,decision:decided.decision,choiceIndex:decided.choiceIndex??null,feedback:decided.feedback||'',decidedAt:decided.decidedAt,decidedBy:decided.decidedBy,canCancel:true};}
     delete opsApprovals.feedback[item.id];if(opsApprovals.feedbackOpen===item.id)opsApprovals.feedbackOpen='';
     opsApprovals.focus=`cancel:${item.id}`;
-    notify(decision==='reject'&&item.kind==='preview-approval'?'다시 요청을 남겼어요. 다음 PC 동기화에서 전해져요.':'결정을 남겼어요. 다음 PC 동기화에서 실행돼요.');
+    notify(decision==='reject'&&item.kind==='preview-approval'?`${oaMedia(item).length?'수정 요청':'다시 요청'}을 남겼어요. 다음 PC 동기화에서 전해져요.`:'결정을 남겼어요. 다음 PC 동기화에서 실행돼요.');
   }catch(error){
     notify(error?.message||'결정을 남기지 못했어요. 새로고침한 뒤 다시 해 주세요.');
   }finally{
@@ -541,7 +572,7 @@ document.addEventListener('click',event=>{
   if(!item)return;
   if(action==='toggle'){
     if(opsApprovals.expanded.has(item.id))opsApprovals.expanded.delete(item.id);else opsApprovals.expanded.add(item.id);
-    opsApprovals.focus=`toggle:${item.id}`;opsApprovalsPaint();return;
+    opsApprovals.focus=`toggle:${item.id}`;if(!oaPatchCard(item,'detail'))opsApprovalsPaint();return;
   }
   if(action==='cancel'){void opsApprovalsCancel(item);return;}
   if(action==='zoom'){oaZoom(item,button.dataset.oaMedia);return;}
@@ -555,12 +586,12 @@ document.addEventListener('click',event=>{
   }
   if(action==='feedback-open'&&item.kind==='preview-approval'){
     opsApprovals.feedbackOpen=opsApprovals.feedbackOpen===item.id?'':item.id;
-    opsApprovals.focus=opsApprovals.feedbackOpen?`feedback:${item.id}`:`feedback-open:${item.id}`;opsApprovalsPaint();return;
+    opsApprovals.focus=opsApprovals.feedbackOpen?`feedback:${item.id}`:`feedback-open:${item.id}`;if(!oaPatchCard(item,'actions'))opsApprovalsPaint();return;
   }
-  if(action==='feedback-cancel'){opsApprovals.feedbackOpen='';opsApprovals.focus=`feedback-open:${item.id}`;opsApprovalsPaint();return;}
+  if(action==='feedback-cancel'){opsApprovals.feedbackOpen='';opsApprovals.focus=`feedback-open:${item.id}`;if(!oaPatchCard(item,'actions'))opsApprovalsPaint();return;}
   if(action==='feedback-send'&&item.kind==='preview-approval'){
     const text=String(opsApprovals.feedback[item.id]||'').trim().slice(0,OPS_APPROVALS_FEEDBACK_MAX);
-    if(!text){notify('다시 요청할 까닭을 한 줄이라도 적어 주세요.');opsApprovals.focus=`feedback:${item.id}`;opsApprovalsPaint();return;}
+    if(!text){notify(oaMedia(item).length?'수정할 내용을 한 줄이라도 적어 주세요.':'다시 요청할 까닭을 한 줄이라도 적어 주세요.');opsApprovals.focus=`feedback:${item.id}`;if(!oaPatchCard(item,'actions'))opsApprovalsPaint();return;}
     void opsApprovalsDecide(item,'reject',{feedback:text});
   }
 });
@@ -577,3 +608,18 @@ document.addEventListener('visibilitychange',()=>{
   opsApprovalsRefreshStaleSlots(now);
   if(now-opsApprovals.loadedAt>OPS_APPROVALS_REFRESH_MS&&!opsApprovals.loading)void opsApprovalsLoad({quiet:Boolean(opsApprovals.data)});
 });
+// 시안 파일을 못 불러오면(지워졌거나 아직 올라오지 않음) 깨진 그림 대신 안내를 보이고 크게 보기를 감춘다.
+// 미디어의 error는 거품이 일지 않아 잡기 단계에서 듣는다(CSP 때문에 인라인 onerror는 쓰지 않는다).
+document.addEventListener('error',event=>{
+  const media=event.target;
+  if(!media?.matches?.('.oa-preview-img, .oa-preview-video'))return;
+  const figure=media.closest?.('.oa-preview-item');
+  if(!figure||figure.classList.contains('is-media-error'))return;
+  figure.classList.add('is-media-error');
+  const frame=figure.querySelector('.oa-preview-frame')||figure;
+  const note=document.createElement('p');
+  note.className='oa-preview-error';
+  note.setAttribute('role','status');
+  note.textContent='시안 파일을 불러오지 못했어요. 다음 PC 동기화에서 다시 올라와요.';
+  frame.appendChild(note);
+},true);
