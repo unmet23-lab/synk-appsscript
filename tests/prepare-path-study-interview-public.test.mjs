@@ -42,7 +42,7 @@ test('CSP: 계정 서버와 면접실 저장소만 연다. 인라인 스크립�
   assert.match(csp, /default-src 'none'/);
   assert.match(csp, /script-src 'self' 'wasm-unsafe-eval'/);
   assert.ok(!/script-src[^;]*'unsafe-inline'|'unsafe-eval'|\*/.test(csp));
-  assert.match(csp, /connect-src[^;]*https:\/\/synthetic-auth\.example[^;]*https:\/\/synthetic-account\.example/);
+  assert.match(csp, /connect-src[^;]*https:\/\/cdn\.synk\.im\/site\/v1\/path-models\/[^;]*https:\/\/synthetic-auth\.example[^;]*https:\/\/synthetic-account\.example/);
   assert.ok(!/google-analytics|anthropic|generativelanguage/.test(csp));
 });
 

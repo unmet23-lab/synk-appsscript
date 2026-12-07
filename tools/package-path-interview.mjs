@@ -50,8 +50,9 @@ export function isPackageRuntime(file) {
       : /^[a-zA-Z0-9_.-]+\.(?:png|jpe?g|webp|hdr|exr)$/.test(name);
 }
 
-// The PATH media bucket path (films, speech model) is the only other source; the page probes it with HEAD.
-const PAGE_CSP = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: ${PUBLIC_PREFIX}; font-src 'self'; connect-src 'self' blob: ${PUBLIC_PREFIX}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'`;
+// The PATH media bucket path (films, speech model) and CDN speech model path are the only external sources; the page probes them with HEAD/GET.
+export const CDN_PATH_MODELS_PREFIX = 'https://cdn.synk.im/site/v1/path-models/';
+const PAGE_CSP = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: ${PUBLIC_PREFIX}; font-src 'self'; connect-src 'self' blob: ${PUBLIC_PREFIX} ${CDN_PATH_MODELS_PREFIX}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'`;
 // Pages does not interpret _headers. Meta CSP cannot enforce frame-ancestors;
 // omit that directive rather than reporting a protection the browser ignores.
 export const PAGES_CSP = PAGE_CSP.replace("; frame-ancestors 'none'", '');

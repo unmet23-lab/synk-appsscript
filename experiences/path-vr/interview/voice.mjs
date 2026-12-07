@@ -1,5 +1,10 @@
 /** Local Korean ASR. No Web Speech API, server recognizer, or audio upload. */
-export const SPEECH_MODEL_URL = new URL('../models/vosk-model-small-ko-0.22.tar.gz', import.meta.url).href;
+export const LOCAL_SPEECH_MODEL_URL = new URL('../models/vosk-model-small-ko-0.22.tar.gz', import.meta.url).href;
+export const SPEECH_MODEL_CDN_URL = 'https://cdn.synk.im/site/v1/path-models/e04a249a82e2da06/vosk-model-small-ko-0.22.tar.gz';
+export function resolveSpeechModelUrl(hostname = typeof location !== 'undefined' ? location.hostname : '') {
+  return /^(?:www\.)?synk\.im$/i.test(String(hostname || '')) ? SPEECH_MODEL_CDN_URL : LOCAL_SPEECH_MODEL_URL;
+}
+export const SPEECH_MODEL_URL = resolveSpeechModelUrl();
 export const SPEECH_MODEL_BYTES = 89_103_045; // Local USTAR gzip; actual progress total comes from HTTP.
 const WORKLET_URL = new URL('./audio-worklet.js', import.meta.url).href;
 const noop = () => {};
