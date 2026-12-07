@@ -24,15 +24,15 @@ const VALID_STATUS=new Set(['pending','applied','dismissed']);
 const SUMMARY_RE=/^(전체|합계|총계|소계|total|all|summary)$/i;
 const NT_SUMMARY_RE=/^(전체|합계|총계|소계|total|summary)$/i;
 const SUMMARY_LIKE=/(전체|합계|총계|소계|total|summary)/i;
-const PARSER_VERSION='v6';
+const PARSER_VERSION='v7';
 // 모든 '...당'(방문당·클릭당·구매자당·상담당·1인당 등), '1개 기준'/'1명 기준' 단가·비율·취소·비교·부분집단(신규·재구매·기존·회원·모바일·기기 등) 열 배제(이중 안전망)
 const DENY_COL=/(?:[가-힣a-z0-9]당|\d+[가-힣a-z]*기준|평균|비율|율|전환|취소|환불|반품|단가|\+\d+일|이전|비교|증감|전일|전월|대비|신규|재구매|기존|첫구매|첫결제|재방문|이탈|비회원|회원|모바일|기기|pc전용|앱전용|웹전용|per|avg|rate|ratio|cancel|refund|return|new|returning|repeat|first|member|mobile|device)/;
 const SAFE_DANG_PREFIX=/(?:^|[\s()[\]_-])(?:해당(?=기간|분기|반기|연도|년도|연|년|월|주|일|[\s()[\]_-]|$)|담당자?(?=[\s()[\]_-]|$))/gi;
-// 비실적 차원 열(일자·집계기간·해당기간/분기/월/연도·월·기기·nt_detail 등) 전면 차단(설계 검토 2026-12-07)
-const DIMENSION_COL=/(일자|날짜|기간|^월$|월별|월간|년월|기준월|집계월|기준일|집계일|주차|주간|연월|연도|년도|분기|해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)|date|period|month|week|year|quarter|기기|device|^pc$|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|시간대|요일)/;
-// 실적 열 화이트리스트 허용 수식어(접두·접미 한 겹씩 제거 후 정확 일치만 채택 — 설계 검토 2026-12-07)
+// 비실적 차원 열(일자·일별·집계기간·해당기간/분기/반기/월/연도·월·반기·기기·nt_detail 등) 전면 차단(설계 검토 + r4 GA6/GA8)
+const DIMENSION_COL=/(일자|일별|일간|날짜|기간|^월$|월별|월간|년월|기준월|집계월|기준일|집계일|주차|주간|주별|연월|연도|년도|연별|년간|분기|반기|상반기|하반기|해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)|date|period|daily|weekly|monthly|month|week|year|quarter|halfyear|기기|device|^pc$|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|시간대|요일)/;
+// 실적 열 화이트리스트 허용 수식어(접두·접미 한 겹씩 제거 후 정확 일치만 채택 — 설계 검토 + r4 GA2)
 const METRIC_PREFIX=/^(?:총|전체|합계|해당(?:기간|분기|반기|연도|년도|연|년|월|주|일))/;
-const METRIC_SUFFIX=/(?:해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)|합계|원|krw|명|건|개)$/;
+const METRIC_SUFFIX=/(?:해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)|합계|원|₩|krw|명|건|개)$/;
 const BUYER_EXACT=new Set(['결제고객수','결제자수','구매고객수','구매자수','buyers']);
 const ITEM_EXACT=new Set(['상품결제건수','결제상품수','결제건수','구매건수','주문건수','items']);
 const AMOUNT_EXACT=new Set(['판매금액','결제금액','매출액','주문금액','amount']);
@@ -190,9 +190,23 @@ function findColumns(rows){
       return {error:'같은 의미의 실적 열(예: 기간 비교 리포트)이 여러 개라 자동 채우기를 멈췄어요. 단일 기간 리포트로 내보내거나 원본 파일을 확인해 주세요.'};
     }
     if(buyers<0||items<0||amount<0)continue;
-    // 차원 열 검사(설계 검토 필수 #2): 선택된 실적 3열(화이트리스트 검증 통과)만 건너뛰고 모든 비실적 열을 원형 그대로 검사한다.
+    // 선택된 실적 3열의 기간 수식어(예: 해당일 구매고객수 vs 해당월 판매금액)가 서로 다르면 혼합 기간 초안 생성을 막는다(r4 GA5).
+    const metricPeriods=new Set([buyers,items,amount].map(idx=>{
+      const m=norm[idx].match(/해당(기간|분기|반기|연도|년도|연|년|월|주|일)/);
+      return m?m[1]:'';
+    }).filter(Boolean));
+    if(metricPeriods.size>1){
+      return {error:'결제고객수·상품결제건수·판매금액의 집계 기간 표기가 서로 달라 자동 채우기를 멈췄어요. 같은 기간 리포트로 내보내거나 원본 파일을 확인해 주세요.'};
+    }
+    // 차원 열 검사(설계 검토 필수 #2 + r4 GA3): 선택된 실적 3열은 건너뛰고, 보조 지표 열('해당기간 취소금액' 등 배제된 지표 열)만
+    // '해당기간/분기/...' 접두어를 벗긴 뒤 검사해 독립 차원 열('해당기간'·'일별'·'반기')과 기기 열('모바일 판매금액')은 빠짐없이 차단한다.
     const metricSet=new Set([buyers,items,amount]);
-    if(norm.some((h,i)=>!metricSet.has(i)&&DIMENSION_COL.test(h))){
+    const isAuxMetric=h=>METRIC_STEMS.some(w=>h.includes(w))||/(?:금액|매출|건수|고객수|구매자수|결제자수)$/.test(h);
+    if(norm.some((h,i)=>{
+      if(metricSet.has(i))return false;
+      const target=isAuxMetric(h)&&isDeniedHeader(rawRow[i])?h.replace(/해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)/g,''):h;
+      return DIMENSION_COL.test(target);
+    })){
       return {error:'일자·기간·기기·세부(nt_detail) 등으로 나뉜 리포트는 중복 계산을 막기 위해 자동으로 채우지 않아요. 기간 합계 리포트로 내보내거나 원본 파일을 확인해 입력해 주세요.'};
     }
     // 친척 실적 열('채널별 판매금액' 등)은 소스·매체 열로 오인되지 않게 used에 먼저 등록한다(설계 검토 필수 #2).
@@ -249,24 +263,65 @@ function chooseDelimiterAndGrid(cleaned){
 function parseSourceMedium(raw,{hasSeparateMedium=false,knownFilmSources=null,hasFilms=false}={}){
   const text=String(raw||'').trim();
   if(!text)return {ok:true,source:'',medium:'',explicitParam:false};
-  const paramPairs=[...text.matchAll(/(?:^|[?&#\s/])([^?&#\s/=]+)=([^?&#\s]*)/g)];
-  const sVals=[],mVals=[];
-  let sawParamError=false;
-  for(const match of paramPairs){
-    const rawKey=match[1],rawVal=match[2];
-    const nextCh=text[match.index+match[0].length]||'';
-    let decodedKey='',decodedVal='';
-    try{
-      decodedKey=decodeURIComponent(rawKey).trim().toLowerCase();
-      if(decodedKey!=='nt_source'&&decodedKey!=='nt_medium')continue;
-      if(nextCh==='?'){sawParamError=true;continue;}
-      decodedVal=decodeURIComponent(rawVal).trim().toLowerCase();
-    }catch{
-      if(/^nt(?:_|%5f)(?:source|medium)$/i.test(rawKey))sawParamError=true;
-      continue;
+  // 최상위 쿼리·해시 파라미터를 '&' 단위로 엄격 분리해 경로 등호(/item=123?nt_source=...)와
+  // 복귀 주소 파라미터(?return_to=/list?nt_source=...)를 정확히 구분하고,
+  // 최상위 nt_source가 없을 때만 브릿지 리다이렉트(?u=https://...)의 full URL을 1단계 풀어 읽는다(r3 A2 · r4 GA4).
+  const extractTopParams=str=>{
+    const pairs=[];
+    let sawErr=false;
+    for(const tok of str.split(/\s+/).filter(Boolean)){
+      let query='';
+      if(/^https?:\/\//i.test(tok)||tok.startsWith('/')){
+        const qPos=tok.search(/[?#]/);
+        if(qPos<0)continue;
+        query=tok.slice(qPos+1);
+      }else if(tok.startsWith('?')||tok.startsWith('#')){
+        query=tok.slice(1);
+      }else{
+        query=tok;
+      }
+      for(const part of query.split(/[&#]/)){
+        if(!part)continue;
+        const eq=part.indexOf('=');
+        if(eq<=0)continue;
+        const rawKey=part.slice(0,eq),rawVal=part.slice(eq+1);
+        let dk='';
+        try{dk=decodeURIComponent(rawKey).trim().toLowerCase();}
+        catch{if(/^nt(?:_|%5f)(?:source|medium)$/i.test(rawKey))sawErr=true;continue;}
+        if(dk==='nt_source'||dk==='nt_medium'){
+          if(rawVal.includes('?')){sawErr=true;continue;}
+          try{pairs.push([dk,decodeURIComponent(rawVal).trim().toLowerCase()]);}
+          catch{sawErr=true;}
+        }else{
+          pairs.push([dk,rawVal]);
+        }
+      }
     }
-    if(decodedKey==='nt_source')sVals.push(decodedVal);
-    else if(decodedKey==='nt_medium')mVals.push(decodedVal);
+    return {pairs,sawErr};
+  };
+  const top=extractTopParams(text);
+  const sVals=[],mVals=[];
+  let sawParamError=top.sawErr;
+  for(const [k,v] of top.pairs){
+    if(k==='nt_source')sVals.push(v);
+    else if(k==='nt_medium')mVals.push(v);
+  }
+  if(!sVals.length){
+    for(const [k,v] of top.pairs){
+      if(k==='nt_source'||k==='nt_medium')continue;
+      let candidate=v;
+      if(!/^https?:\/\//i.test(candidate)){
+        try{const dec=decodeURIComponent(candidate);if(/^https?:\/\//i.test(dec))candidate=dec;}catch{}
+      }
+      if(/^https?:\/\//i.test(candidate)){
+        const inner=extractTopParams(candidate);
+        if(inner.sawErr)sawParamError=true;
+        for(const [ik,iv] of inner.pairs){
+          if(ik==='nt_source')sVals.push(iv);
+          else if(ik==='nt_medium')mVals.push(iv);
+        }
+      }
+    }
   }
   if(sawParamError){
     return {ok:false,reason:'전용 주소 파라미터(nt_source·nt_medium) 형식을 읽지 못했어요.'};
