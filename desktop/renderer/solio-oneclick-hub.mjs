@@ -269,7 +269,7 @@ export function buildCommandPalette({ query = '', hub = null, seg = null, checku
    이 함수는 DOM 없이 지금 판(PC 진단 · PC 사양 · 백업 · 구독 · 업데이트)과 한 번에 점검(sweep)의 상태로 장면 하나를 짓는다.
    읽지 못한 판은 「점검 전」으로 두고 양호로 세지 않는다. 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
 import { startupGroup } from './pc-audit-model.mjs';
-import { ORDER as SUB_ORDER, DAY_MS, accountState, balance, apiCredits, flowCredits, costOf, nextMonthlyBill } from './subscriptions-model.mjs';
+import { ORDER as SUB_ORDER, DAY_MS, accountState, balance, apiCredits, flowCredits, costOf, nextMonthlyBill, serviceGroups as groupServices, poolRunout } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa } from './solio-today.mjs';
 import { wfWarnings } from './solio-workflow-map-model.mjs';
 import { contestItems } from './office-contests-model.mjs';
@@ -306,6 +306,7 @@ export const SPACE_REPORT_MAX_AGE = 24 * 3600000;
 const SPACE_REPORT_SKEW = 5 * 60000;
 /* 구독 한도가 적다고 보는 남은 %. 구독 모델(subscriptions-model.mjs gaugeLevel low)과 오른쪽 팀 카드(solio-side-rail.mjs LOW_LEFT)와 같다(GPT 2차 검수 GB10) */
 export const SUB_LOW_LEFT = 10;
+const DEPLETE_SOON_MS = 48 * 3600000;
 /* 2판 비우기가 실제로 비우는 묶음(solio-backup-model.mjs FREE2_GROUPS, solio-oneclick.cjs FREE_KINDS). 캐시 · 프로젝트 임시 폴더는 가 등급이어도 비우지 않는다(GPT 2차 검수 GB5) */
 export const FREE2_GROUPS = Object.freeze(['temp', 'temp-profile', 'build']);
 /* 비우기 요청 한 번에 담는 후보 수의 상한. 본체(solio-oneclick.cjs FREE_ITEMS_MAX)가 앞의 100곳만 보낸다(GPT 3차 검수 GB3) */
@@ -402,6 +403,18 @@ export function cockpitSubs(snapshot, now = Date.now()) {
   const rows = Array.isArray(snapshot?.rows) ? snapshot.rows.filter(isObj) : [];
   const checkAt = num0(snapshot?.check?.at);
   const out = [];
+  // 사용 속도 이력(usage)이 있으면 구독과 정산 방과 같은 예측(poolRunout)으로 48시간 안에 바닥나는 서비스를 가린다(F4). 이력이 없으면 남은 %만 본다
+  const depleting = new Set();
+  if (snapshot?.usage) {
+    let groups = [];
+    try { groups = groupServices(rows, now, checkAt); } catch { groups = []; }
+    for (const g of groups) {
+      if (!g?.service) continue;
+      let runout = null;
+      try { runout = poolRunout(snapshot, g, now); } catch { runout = null; }
+      if (runout && !runout.beyond && runout.at > now && runout.at - now <= DEPLETE_SOON_MS) depleting.add(g.service);
+    }
+  }
   for (const svc of SUB_ORDER) {
     const mine = rows.filter(r => r.service === svc);
     if (!mine.length) continue;
@@ -439,7 +452,7 @@ export function cockpitSubs(snapshot, now = Date.now()) {
     const multiLow = lowPct !== null && pctAccounts > 1 && best !== null && lowPct < best;
     out.push({ key: svc, name: SOLIO_TODAY_NAMES[svc] || svc, pct: best, relogin: relogin && (!usable || spent), error: error && !usable,
       low: lowPct !== null || lowCredit, lowPct, credit: credit && best === null, credits: credit ? credits : null, lowCredit,
-      barPct: lowPct !== null ? lowPct : best, accounts: pctAccounts, multiLow });
+      barPct: lowPct !== null ? lowPct : best, accounts: pctAccounts, multiLow, ...(depleting.has(svc) ? { depleting: true } : {}) });
   }
   return out;
 }
@@ -449,7 +462,7 @@ function subWords(s) {
   if (s.credit) return s.lowCredit ? `${s.name} 크레딧 ${Math.round(s.credits ?? 0)} 남음, 부족` : `${s.name} 크레딧 ${Math.round(s.credits ?? 0)} 남음`;
   if (s.pct === null) return s.error ? `${s.name} 확인 필요` : `${s.name} 확인 전`;
   if (s.multiLow) return `${s.name} ${Math.round(s.lowPct)}%, 계정 ${s.accounts}개 중 최저, 가장 넉넉한 계정 ${Math.round(s.pct)}%`;
-  return `${s.name} ${Math.round(s.barPct ?? s.pct)}%`;
+  return `${s.name} ${Math.round(s.barPct ?? s.pct)}%${s.depleting ? ', 곧 바닥남' : ''}`;
 }
 
 /* 한 번에 점검의 진행. sweep: { phase: idle · running · done, step, stepKey(지금 도는 칸의 열쇠), steps(누른 순간 화면에 보인 줄의 열쇠), results({ pc: done · warn · skip … }), lastRunAt }.
@@ -735,8 +748,11 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     const EMPTY_WORD = { none: '연결 전', error: '확인 필요', loading: '불러오는 중', unread: '확인 전' };
     let tone = empty ? (empty === 'error' ? 'warn' : 'idle') : relogin.length || low.length || err.length ? 'warn' : unchecked.length ? 'idle' : 'ok';
     let word = empty ? EMPTY_WORD[empty] : relogin.length ? '재로그인' : low.length ? '한도 적음' : err.length ? '확인 필요' : unchecked.length ? '확인 전' : '양호';
+    // 남은 %가 넉넉해 보여도 지금 속도면 48시간 안에 바닥나는 서비스가 있으면 곧 소진으로 올린다(F4)
+    const depleting = list.filter(s => s.depleting);
+    if (!empty && depleting.length && !relogin.length && !low.length && !err.length) { tone = 'warn'; word = '곧 소진'; }
     // 막대는 셋만 보이되 문제 있는 서비스를 앞에 세워 넷째 서비스의 문제도 눈에 띄게 한다(GPT 2차 검수 GB3)
-    const sore = s => s.relogin || s.error || s.low;
+    const sore = s => s.relogin || s.error || s.low || s.depleting;
     const shown = [...list.filter(sore), ...list.filter(s => !sore(s))].slice(0, 3);
     let value = '', unit = '';
     if (lowPctItem) { value = String(Math.round(lowPctItem.lowPct)); unit = `% ${lowPctItem.name} 남음`; }
@@ -752,7 +768,8 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
         : empty === 'error' ? '구독 자료를 읽지 못했습니다. 눌러서 다시 확인합니다'
           : empty ? '구독 자료를 아직 읽지 못했습니다'
             : [`${list.map(s => s.name).join(', ')} 연결`, relogin.length ? `${relogin.map(s => s.name).join(', ')} 다시 로그인 필요` : '',
-              ...multi.map(s => `${s.name} 계정 ${s.accounts}개 중 최저 ${Math.round(s.lowPct)}%`)].filter(Boolean).join(', ');
+              ...multi.map(s => `${s.name} 계정 ${s.accounts}개 중 최저 ${Math.round(s.lowPct)}%`),
+              depleting.length ? `${depleting.map(s => s.name).join(', ')} 곧 바닥남` : ''].filter(Boolean).join(', ');
     const line = [head, ...money.parts, checked && !empty ? `확인 ${checked}` : ''].filter(Boolean).join(', ');
     // 결제 실패, 끝났거나 7일 안에 끝나는 체험, 읽지 못한 영수증 줄은 한도가 넉넉해도 확인 필요다
     if (money.warn && tone !== 'warn') { tone = 'warn'; word = money.word; }
@@ -970,16 +987,22 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], healthOn = fal
     const res = items.map(i => (isObj(i.result) ? i.result : null));
     const err = res.filter(r => r?.status === 'error'), soon = res.filter(r => r?.status === 'warn'), unk = res.filter(r => r?.status === 'unknown'), good = res.filter(r => r?.status === 'ok');
     const unchecked = res.filter(r => !r).length;
-    const tls = [...err, ...soon].filter(r => typeof r.reason === 'string' && r.reason.startsWith('SSL_')).length;
+    // SSL 오류 주소를 접속 오류와 인증서 문제에 함께 세지 않는다. 오류를 일반 접속, 비밀 포함 주소, 인증서 셋으로 가른다
+    const isSsl = r => typeof r.reason === 'string' && r.reason.startsWith('SSL_');
+    const sslErr = err.filter(isSsl), secretErr = err.filter(r => r.reason === 'SECRET_IN_URL');
+    const connErr = err.filter(r => !isSsl(r) && r.reason !== 'SECRET_IN_URL');
+    const tls = sslErr.length + soon.filter(isSsl).length;
+    const otherSoon = soon.filter(r => !isSsl(r)).length;
     const times = good.map(r => r.ms).filter(ms => Number.isFinite(ms) && ms >= 0);
     const avg = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null;
     const v = visitsOn === true && isObj(visits) && visits.visible ? visits : null;
     const vBad = !!v && (!!v.problem || !!v.stale);
     const parts = [];
     if (items.length) parts.push(`등록 주소 ${items.length}곳`);
-    if (err.length) parts.push(`접속 오류 ${err.length}곳`);
+    if (connErr.length) parts.push(`접속 오류 ${connErr.length}곳`);
+    if (secretErr.length) parts.push(`비밀 포함 주소 ${secretErr.length}곳`);
     if (tls) parts.push(`인증서 문제 ${tls}곳`);
-    else if (soon.length) parts.push(`확인할 곳 ${soon.length}곳`);
+    if (otherSoon) parts.push(`확인할 곳 ${otherSoon}곳`);
     if (unk.length) parts.push(`확인 못함 ${unk.length}곳`);
     if (avg !== null) parts.push(`평균 응답 ${avg.toLocaleString('ko-KR')}ms`);
     if (v) parts.push(v.problem ? '방문자 숫자를 읽지 못했습니다' : v.stale ? '방문자 숫자를 새로 모으지 못했습니다' : '방문자 숫자 최신');
@@ -989,7 +1012,7 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], healthOn = fal
     if (siteBroken) { tone = 'warn'; word = '목록 손상'; }
     else if (p?.running) { tone = 'run'; word = '확인 중'; }
     else if (!items.length && !v) { tone = 'idle'; word = '등록 전'; }
-    else if (err.length || soon.length || vBad) { tone = 'warn'; word = err.length ? '접속 오류' : tls || soon.length ? '인증서 확인' : '확인 필요'; }
+    else if (err.length || soon.length || vBad) { tone = 'warn'; word = connErr.length ? '접속 오류' : secretErr.length ? '비밀 주소 확인' : sslErr.length ? (sslErr.some(r => r.reason === 'SSL_EXPIRED') ? '인증서 만료' : '인증서 오류') : tls ? '인증서 확인' : '확인 필요'; }
     else if (unk.length) { tone = 'idle'; word = '일부 확인 못함'; }
     else if (unchecked || !items.length) { tone = 'idle'; word = items.length ? '확인 전' : '사이트 등록 전'; }
     else { tone = 'ok'; word = '정상'; }
