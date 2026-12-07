@@ -1,28 +1,61 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {canReadChannel,canWriteChannel,canManageOwners} from './organization.mjs';
 import {instagramIdentity,hasVerifiedMetaComments,metaDataAccessExpired} from './meta-connection.mjs';
-import {inboxProgressBinding,loadInboxProgress,newInboxTraversal,nextInboxPage,inboxProgressView} from './social-inbox-progress.mjs';
+import {inboxProgressBinding,loadInboxProgress,newInboxTraversal,nextInboxPage,inboxProgressView,youtubeCommentId,youtubeVideoId,youtubeChannelId,youtubeProgressBinding,loadYouTubeProgress,youtubeProgressView,YOUTUBE_REPLY_CURSORS,YOUTUBE_RECENT_CATCHUP} from './social-inbox-progress.mjs';
 
 // Read-only Graph API contract checked 2026-10-13. No reply, DM, hide or delete call.
 // https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/comment-moderation
 // https://developers.facebook.com/docs/graph-api/reference/object/comments/
 // https://developers.facebook.com/docs/graph-api/reference/page/feed/
-const SETTINGS='socialInboxConnections',ROWS='socialInbox',BUDGET='socialInboxRequests';
+// YouTube Data API v3 (this file only reads): channels.list(mine) + commentThreads.list(allThreadsRelatedToChannelId) +
+// comments.list(parentId). https://developers.google.com/youtube/v3/docs/commentThreads/list — with an OAuth Bearer token
+// Google answers 403 insufficientPermissions to youtube.readonly alone. Reading comments and replying to them
+// (social-replies.mjs, comments.insert) both need youtube.force-ssl; there is deliberately no API-key read path.
+const SETTINGS='socialInboxConnections',ROWS='socialInbox',BUDGET='socialInboxRequests',SUPPORTED=['instagram','facebook','youtube'];
+const YOUTUBE_FORCE_SSL='https://www.googleapis.com/auth/youtube.force-ssl',YOUTUBE_SCAN_REQUESTS=20;
 const clean=(value,max=1000)=>typeof value==='string'?value.trim().slice(0,max):'';
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const id=value=>typeof value==='string'&&/^\d{1,50}(?:_\d{1,50})?$/.test(value)?value:null;
 const instant=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():null;
 const scopes=credentials=>new Set(typeof credentials?.scope==='string'?credentials.scope.split(/[ ,]+/).filter(Boolean):[]);
+const validNextToken=value=>value.length>0&&value.length<=2000&&!/[\s\x00-\x1f\x7f]/.test(value);
 const fail=(code,message,status=409,extra={})=>Object.assign(new Error(message),{code,status,inboxSafe:true,...extra});
-function sourceUrl(value,platform){try{if(typeof value!=='string'||value.length>4096)return '';const url=new URL(value),host=url.hostname.toLowerCase();if(url.protocol!=='https:'||url.username||url.password||url.port||!(platform==='instagram'?['instagram.com','www.instagram.com']:['facebook.com','www.facebook.com','m.facebook.com']).includes(host))return '';url.hash='';for(const key of [...url.searchParams.keys()])if(!['id','story_fbid','fbid'].includes(key))url.searchParams.delete(key);return url.href;}catch{return '';}}
+// The YouTube Data API daily quota resets at 00:00 Pacific Time. A daily quota error waits for that reset plus 5 minutes,
+// at most 6 hours and at least 1 minute. The Pacific offset is read at the target instant itself (two passes), so the
+// 23- and 25-hour daylight-saving days still land on local midnight.
+const pacificClock=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const pacificParts=ms=>Object.fromEntries(pacificClock.formatToParts(new Date(ms)).filter(part=>part.type!=='literal').map(part=>[part.type,Number(part.value)]));
+function youtubeDailyRetryAt(nowMs){
+  const today=pacificParts(nowMs),wall=Date.UTC(today.year,today.month-1,today.day+1);let guess=wall;
+  for(let i=0;i<2;i++){const seen=pacificParts(guess);guess=wall-(Date.UTC(seen.year,seen.month-1,seen.day,seen.hour,seen.minute,seen.second)-guess);}
+  return Math.max(nowMs+60000,Math.min(nowMs+6*3600000,guess+5*60000));
+}
+function sourceUrl(value,platform){try{if(typeof value!=='string'||value.length>4096)return '';const url=new URL(value),host=url.hostname.toLowerCase();if(url.protocol!=='https:'||url.username||url.password||url.port||!(platform==='instagram'?['instagram.com','www.instagram.com']:platform==='youtube'?['youtube.com','www.youtube.com','m.youtube.com']:['facebook.com','www.facebook.com','m.facebook.com']).includes(host))return '';if(platform==='youtube'&&(url.pathname!=='/watch'||!youtubeVideoId(url.searchParams.get('v'))||url.searchParams.has('lc')&&!youtubeCommentId(url.searchParams.get('lc'))))return '';url.hash='';const keep=platform==='youtube'?['v','lc']:['id','story_fbid','fbid'];for(const key of [...url.searchParams.keys()])if(!keep.includes(key))url.searchParams.delete(key);return url.href;}catch{return '';}}
+function youtubeVideoFromUrl(value){try{const url=new URL(value),host=url.hostname.replace(/^(www|m)\./,'').toLowerCase();const candidate=host==='youtu.be'?url.pathname.slice(1):host==='youtube.com'?(url.pathname==='/watch'?url.searchParams.get('v'):url.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)?.[1]):null;return youtubeVideoId(candidate)?candidate:null;}catch{return null;}}
+// Upload-only grants (youtube.readonly + youtube.upload) cannot list comment threads; only force-ssl reads (and replies).
+const youtubeCommentsGranted=credentials=>scopes(credentials).has(YOUTUBE_FORCE_SSL);
 const comparableUrl=value=>{try{const url=new URL(value),identity=new URLSearchParams();for(const key of ['fbid','id','story_fbid'])if(url.searchParams.has(key))identity.set(key,url.searchParams.get(key));return url.hostname.replace(/^www\./,'').toLowerCase()+url.pathname.replace(/\/$/,'')+(identity.size?'?'+identity:'');}catch{return null;}};
 function requiredScopes(channel,credentials){
+  if(channel.platform==='youtube')return [YOUTUBE_FORCE_SSL];
   if(!['instagram','facebook'].includes(channel.platform))return [];
   if(channel.platform==='instagram')return credentials?.authType==='instagram-login'?['instagram_business_basic','instagram_business_manage_comments']:['instagram_basic','instagram_manage_comments','pages_read_engagement'];
   return ['pages_read_engagement','pages_read_user_content',...(credentials?.authType==='facebook-user'?['pages_show_list']:[])];
 }
-function credentialIssue(channel,credentials,at){
-  if(!['instagram','facebook'].includes(channel.platform))return ['UNSUPPORTED_PLATFORM','Instagram·Facebook 페이지의 댓글만 자동으로 수집해요.'];
+// Stored YouTube access tokens live one hour; the server renews them before every read, so only a token that cannot be
+// renewed counts as expired here. The renewed token is checked again with fresh=true before any request.
+function youtubeIssue(channel,credentials,at,fresh=false){
+  if(!credentials?.accessToken)return ['NOT_CONNECTED','댓글 조회 권한이 있는 YouTube 계정을 연결해 주세요.'];
+  if(channel.collectionDisabled)return ['NOT_CONNECTED','SNS 조회 연결이 해제돼 있어요.'];
+  const expired=credentials.expiresAt&&(!instant(credentials.expiresAt)||Date.parse(credentials.expiresAt)<=Date.parse(at));
+  if(expired&&(fresh||!credentials.refreshToken)||credentials.refreshExpiresAt&&(!instant(credentials.refreshExpiresAt)||Date.parse(credentials.refreshExpiresAt)<=Date.parse(at)))return ['AUTH_REQUIRED','YouTube 연결이 만료됐어요. 다시 연결해 주세요.'];
+  if(credentials.authType!=='google-oauth')return ['AUTH_TYPE_REQUIRED','YouTube 댓글은 Google 로그인으로 연결한 채널에서만 읽어요.'];
+  if(!youtubeChannelId(channel.externalId))return ['ACCOUNT_ID_REQUIRED','YouTube 채널 ID(UC…)를 먼저 확인해 주세요.'];
+  if(!youtubeCommentsGranted(credentials))return ['SCOPES_REQUIRED','지금 연결에서 YouTube 댓글 조회 권한이 확인되지 않아요. 댓글 권한을 허용해 다시 연결해 주세요.',[YOUTUBE_FORCE_SSL]];
+  return null;
+}
+function credentialIssue(channel,credentials,at,fresh=false){
+  if(channel.platform==='youtube')return youtubeIssue(channel,credentials,at,fresh);
+  if(!['instagram','facebook'].includes(channel.platform))return ['UNSUPPORTED_PLATFORM','Instagram·Facebook 페이지와 YouTube 채널의 댓글만 자동으로 수집해요.'];
   if(!credentials?.accessToken)return ['NOT_CONNECTED','댓글 조회 권한이 있는 SNS 계정을 연결해 주세요.'];
   if(channel.collectionDisabled)return ['NOT_CONNECTED','SNS 조회 연결이 해제돼 있어요.'];
   if(credentials.expiresAt&&(!instant(credentials.expiresAt)||Date.parse(credentials.expiresAt)<=Date.parse(at)))return ['AUTH_REQUIRED','SNS 연결이 만료됐어요. 댓글 조회 권한을 허용해 다시 연결해 주세요.'];
@@ -53,14 +86,20 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
   }
   function capability(channel){
     const state=store.get(SETTINGS,channel.id),credentials=store.secret('channel:'+channel.id),issue=credentialIssue(channel,credentials,now());
-    const reason=channel.active===false?'보관한 채널이에요.':issue?.[0]==='UNSUPPORTED_PLATFORM'?issue[1]:!state?.enabled?'이 계정의 댓글 자동 수집을 켜 주세요.':state.connectionVersion!==(channel.connectionVersion||0)?'계정 연결이나 담당이 바뀌었어요. 댓글 수집을 다시 설정해 주세요.':issue?.[1]||(['AUTH_REQUIRED','ACCOUNT_MISMATCH','PAGE_ACCESS_REQUIRED'].includes(state.lastErrorCode)?state.lastError:null);
-    return {provider:'meta',mode:reason?'unavailable':'read-only',available:!reason,canSync:!reason,enabled:state?.enabled===true,kinds:['comment'],canReply:false,canReadMessages:false,reason:reason||'권한이 허용하는 최근 게시물의 댓글·답글을 읽어 와요. 지난 기록을 빠짐없이 가져오지는 못할 수 있어요.',requiredScopes:requiredScopes(channel,credentials),missingScopes:issue?.[2]||[],errorCode:reason?(issue?.[0]||state?.lastErrorCode||'NOT_ENABLED'):null,lastSyncedAt:state?.lastSyncedAt||null,lastAttemptAt:state?.lastAttemptAt||null,intervalMinutes:15,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,coverage:state?.coverage||null};
+    const reason=channel.active===false?'보관한 채널이에요.':issue?.[0]==='UNSUPPORTED_PLATFORM'?issue[1]:!state?.enabled?'이 계정의 댓글 자동 수집을 켜 주세요.':state.connectionVersion!==(channel.connectionVersion||0)?'계정 연결이나 담당이 바뀌었어요. 댓글 수집을 다시 설정해 주세요.':issue?.[1]||(['AUTH_REQUIRED','SCOPES_REQUIRED','ACCOUNT_MISMATCH','PAGE_ACCESS_REQUIRED'].includes(state.lastErrorCode)?state.lastError:null);
+    // YouTube reads and replies with the same youtube.force-ssl grant (commentThreads.list needs it with OAuth), so a
+    // readable channel can always reply and a channel without it is unavailable (SCOPES_REQUIRED) for both.
+    const youtube=channel.platform==='youtube',replyReady=youtube&&!reason;
+    return {provider:youtube?'youtube':'meta',mode:reason?'unavailable':'read-only',available:!reason,canSync:!reason,enabled:state?.enabled===true,kinds:['comment'],canReply:replyReady,...(youtube?{replyMode:reason?'unavailable':'reply',replyScope:YOUTUBE_FORCE_SSL}:{}),canReadMessages:false,reason:reason||'권한이 허용하는 최근 게시물의 댓글·답글을 읽어 와요. 지난 기록을 빠짐없이 가져오지는 못할 수 있어요.',requiredScopes:requiredScopes(channel,credentials),missingScopes:issue?.[2]||[],errorCode:reason?(issue?.[0]||state?.lastErrorCode||'NOT_ENABLED'):null,lastSyncedAt:state?.lastSyncedAt||null,lastAttemptAt:state?.lastAttemptAt||null,intervalMinutes:15,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,coverage:state?.coverage||null};
   }
-  function settings(user){const live=store.get('users',user?.id);return {supports:{comments:true,directMessages:false,replies:false},channels:live?.active?store.all('channels').filter(c=>c.active!==false&&c.hidden!==true&&canReadChannel(live,c)).map(c=>{const cap=capability(c);return {channelId:c.id,...cap,canConfigure:['instagram','facebook'].includes(c.platform)&&canManageOwners(live,c),canSync:canWriteChannel(live,c)&&cap.canSync};}):[]};}
+  function settings(user){const live=store.get('users',user?.id);return {supports:{comments:true,directMessages:false,replies:false},channels:live?.active?store.all('channels').filter(c=>c.active!==false&&c.hidden!==true&&canReadChannel(live,c)).map(c=>{const cap=capability(c);return {channelId:c.id,...cap,canConfigure:SUPPORTED.includes(c.platform)&&canManageOwners(live,c),canSync:canWriteChannel(live,c)&&cap.canSync};}):[]};}
   function configure(user,input={},context={}){
     const {channel}=authorized(user,input.channelId,context,true);if(input.enabled!==true&&input.enabled!==false)throw fail('INVALID_SETTINGS','댓글 수집 사용 여부를 선택해 주세요.',400);
-    if(!['instagram','facebook'].includes(channel.platform))throw fail('UNSUPPORTED_PLATFORM','Instagram·Facebook 페이지만 연결할 수 있어요.',400);
-    const previous=store.get(SETTINGS,channel.id)||{};store.put(SETTINGS,channel.id,{...previous,id:channel.id,enabled:input.enabled,version:randomUUID(),connectionVersion:channel.connectionVersion||0,updatedBy:user.id,updatedAt:now(),lastError:null,lastErrorCode:null,progress:null});return {channelId:channel.id,...capability(channel)};
+    if(!SUPPORTED.includes(channel.platform))throw fail('UNSUPPORTED_PLATFORM','Instagram·Facebook 페이지와 YouTube 채널만 연결할 수 있어요.',400);
+    // The progress revision never goes back: rows keep the revision they were first saved under (firstSyncRevision) and a gap
+    // closes only on a row first saved before it opened, so a reset cursor keeps counting from the saved revision.
+    const previous=store.get(SETTINGS,channel.id)||{},prevRev=Number.isSafeInteger(previous.progress?.revision)&&previous.progress.revision>0?previous.progress.revision:0;
+    store.put(SETTINGS,channel.id,{...previous,id:channel.id,enabled:input.enabled,version:randomUUID(),connectionVersion:channel.connectionVersion||0,updatedBy:user.id,updatedAt:now(),lastError:null,lastErrorCode:null,progress:prevRev?{revision:prevRev}:null});return {channelId:channel.id,...capability(channel)};
   }
   // Collection and replies share the 120 requests an hour in BUDGET; collection stops at 100 so replies always keep 20.
   function reserveRequest(channelId){transaction(()=>{const at=Date.parse(now()),row=store.get(BUDGET,channelId)||{},times=(row.times||[]).filter(t=>t>at-3600000);if(times.length>=COLLECTION_LIMIT||row.retryAt>at)throw fail('RATE_LIMIT','댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(Math.max(row.retryAt||0,(times[0]||at)+3600000)).toISOString()});store.put(BUDGET,channelId,{times:[...times,at],retryAt:row.retryAt||null});});}
@@ -85,10 +124,431 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       if(hash(JSON.stringify([live.ownerIds,live.teamId,actor?.role,actor?.teamId]))!==initialAuthority)throw fail('CONNECTION_CHANGED','댓글 수집 권한이 바뀌었어요. 마지막으로 저장한 위치에서 다시 확인해 주세요.');
       if(context.signal?.aborted)throw fail('CANCELLED','댓글 수집이 취소됐어요.');
     }
+    // YouTube: bounded recent + history passes over commentThreads(allThreadsRelatedToChannelId, order=time), like Meta.
+    // Each run first reads the newest pages (until it meets a thread saved by an earlier run or uses its recent share),
+    // then continues the history page cursor saved in state.progress (bound to connectionVersion and settings.version)
+    // until the oldest page. maxPosts caps the distinct videos and maxComments the saved comments (top-level + replies)
+    // of a run. A page cut by a limit stays as the cursor with the ids already handled, so no thread is ever skipped.
+    async function syncYouTube(credentials){
+      const channelId=channel.externalId,origin='https://www.googleapis.com';
+      async function api(path,params){
+        check();if(++requests>YOUTUBE_SCAN_REQUESTS)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true});reserveRequest(channel.id);
+        const url=new URL('/youtube/v3/'+path,origin);for(const [key,value] of Object.entries(params))if(value!==undefined&&value!==null)url.searchParams.set(key,String(value));
+        let response;try{response=await fetchImpl(url.href,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+credentials.accessToken,Accept:'application/json'},signal:context.signal?AbortSignal.any([context.signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});}catch{throw fail('PROVIDER_NETWORK','YouTube에서 댓글 조회 응답을 받지 못했어요.',502,{retryable:true});}check();
+        let data;try{if(Number(response.headers?.get?.('content-length')||0)>2*1024*1024)throw Error();const body=await response.text();if(Buffer.byteLength(body)>2*1024*1024)throw Error();data=JSON.parse(body);}catch{throw fail('INVALID_RESPONSE','YouTube 댓글 응답을 읽을 수 없어요.',502);}check();
+        const reasons=Array.isArray(data?.error?.errors)?data.error.errors.map(e=>e?.reason):[];
+        if(response.status===429||reasons.some(reason=>['quotaExceeded','rateLimitExceeded','userRateLimitExceeded','dailyLimitExceeded'].includes(reason))){
+          const retryAt=reasons.includes('quotaExceeded')||reasons.includes('dailyLimitExceeded')?youtubeDailyRetryAt(Date.parse(now())):Date.parse(now())+3600000;const budget=store.get(BUDGET,channel.id)||{};store.put(BUDGET,channel.id,{...budget,retryAt});
+          throw fail('RATE_LIMIT','YouTube 댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(retryAt).toISOString()});
+        }
+        if(response.status===403&&reasons.includes('commentsDisabled'))return {commentsDisabled:true};
+        // comments.list(parentId) of a top-level comment deleted on YouTube: the caller decides whether that is fatal.
+        if(response.status===404&&reasons.includes('commentNotFound')&&path==='comments')throw fail('COMMENT_GONE','YouTube에서 원댓글이 삭제돼 답글을 읽을 수 없어요.',502);
+        // An expired or foreign pageToken: the caller drops its saved cursor and the next run starts that list again.
+        if(response.status===400&&reasons.includes('invalidPageToken')&&params.pageToken)throw fail('CURSOR_REJECTED','YouTube의 이어 읽기 위치가 만료됐어요. 다음 확인에서 처음부터 다시 읽어요.',502);
+        // A token without youtube.force-ssl gets 403 insufficientPermissions; the channel stays unavailable until reconnected.
+        if(response.status===403&&reasons.includes('insufficientPermissions'))throw fail('SCOPES_REQUIRED','지금 연결에서 YouTube 댓글 조회 권한이 확인되지 않아요. 댓글 권한을 허용해 다시 연결해 주세요.',409,{missingScopes:[YOUTUBE_FORCE_SSL]});
+        if([401,403].includes(response.status))throw fail('AUTH_REQUIRED','YouTube 댓글 조회 토큰이나 권한이 만료됐어요. 다시 연결해 주세요.',409);
+        if(response.status<200||response.status>=300||data?.error)throw fail('PROVIDER_REJECTED','YouTube가 댓글 조회 요청을 거절했어요. 채널·권한 상태를 확인해 주세요.',502);
+        return data;
+      }
+      const mine=await api('channels',{part:'id',mine:'true',maxResults:50});
+      if(!Array.isArray(mine?.items)||!mine.items.some(item=>item?.id===channelId)||credentials.accountId&&credentials.accountId!==channelId)throw fail('ACCOUNT_MISMATCH','연결한 YouTube 계정이 SYNK 채널과 달라요.');
+      progress=loadYouTubeProgress(state.progress,youtubeProgressBinding(channel,state));
+      const rowKey=externalId=>'youtube:'+hash('youtube:'+channelId+':'+externalId);
+      const commentText=snippet=>typeof snippet?.textDisplay==='string'?snippet.textDisplay:typeof snippet?.textOriginal==='string'?snippet.textOriginal:'';
+      function normalize(comment,videoId,parentId=null){
+        const snippet=comment?.snippet;if(!youtubeCommentId(comment?.id)||!snippet||parentId&&snippet.parentId!==undefined&&snippet.parentId!==parentId)throw fail('INVALID_RESPONSE','YouTube 댓글 응답의 ID가 올바르지 않아요.',502);
+        if(snippet.videoId!==undefined&&snippet.videoId!==videoId)throw fail('INVALID_RESPONSE','YouTube 댓글이 다른 영상에 연결돼 있어요.',502);
+        const body=commentText(snippet),author=youtubeChannelId(snippet.authorChannelId?.value)?snippet.authorChannelId.value:null,own=author===channelId;
+        const url=sourceUrl('https://www.youtube.com/watch?v='+videoId+'&lc='+encodeURIComponent(comment.id),'youtube');
+        return {externalId:comment.id,authorExternalId:author,isOwnComment:own,nativePostId:videoId,parentExternalId:parentId,author:clean(snippet.authorDisplayName,120),text:clean(body,10000),remoteCreatedAt:instant(snippet.publishedAt),url,contentTruncated:body.length>10000,
+          hidden:typeof snippet.moderationStatus==='string'&&snippet.moderationStatus!=='published'};
+      }
+      const collectors=new Map(),published=new Map(),childIndex=new Map();
+      for(const p of store.all('posts'))if(p.channelId===channel.id&&p.source==='api:youtube'&&!collectors.has(p.externalId))collectors.set(p.externalId,p);
+      for(const j of store.all('socialPublishJobs'))if(j.channelId===channel.id&&j.status==='published'){const video=youtubeVideoFromUrl(j.publicationUrl);if(video){if(!published.has(video))published.set(video,[]);published.get(video).push(j);}}
+      const addChild=row=>{let keys=childIndex.get(row.parentExternalId);if(!keys)childIndex.set(row.parentExternalId,keys=new Set());keys.add(row.id);};
+      for(const row of store.all(ROWS))if(row.parentExternalId&&row.channelId===channel.id&&row.source==='api:youtube')addChild(row);
+      // firstSyncRevision: the progress revision when the row was first saved (never changed later; rows saved before it
+      // existed read as 0). A gap in the newest pages closes only on a comment first saved before the gap opened.
+      function save(raw,at,proof=null){
+        const {hidden,...item}=raw,key=rowKey(item.externalId),old=store.get(ROWS,key);
+        if(old&&old.channelId!==channel.id)throw fail('DUPLICATE_ACCOUNT','같은 SNS 댓글이 다른 채널에 연결돼 있어요.');
+        const matches=published.get(item.nativePostId)||[],collector=collectors.get(item.nativePostId);
+        const postId=old?.postId||(matches.length===1?matches[0].postId:''),same=old&&Object.entries(item).every(([k,v])=>old[k]===v)&&old.postId===postId&&old.collectorPostId===(collector?.id||null);
+        const metaAccountReply=proof?{...(old?.metaAccountReply||{}),source:'youtube-read',connectionVersion:channel.connectionVersion||0,confirmed:!hidden,hidden,deleted:false}:old?.metaAccountReply||null;
+        const proofChanged=Boolean(proof&&old&&['source','connectionVersion','confirmed','hidden','deleted'].some(k=>old.metaAccountReply?.[k]!==metaAccountReply[k]&&!(k==='deleted'&&old.metaAccountReply?.deleted===undefined)));
+        const fresh=same&&!proofChanged;
+        const row={...old,...item,id:key,channelId:channel.id,postId,collectorPostId:collector?.id||null,kind:'comment',source:'api:youtube',sourceAccountId:channelId,revision:(old?.revision||0)+(fresh?0:1),status:old?.status||'open',assigneeId:old?.assigneeId||initial.user.id,replyDraft:old?.replyDraft||'',outboundSent:old?.outboundSent===true,createdBy:old?.createdBy||user.id,createdAt:old?.createdAt||at,updatedAt:fresh?old.updatedAt:at,importedAt:old?.importedAt||at,lastCollectedAt:at,metaAccountReply,...(old?{}:{firstSyncRevision:expectedRevision})};
+        store.put(ROWS,key,row);if(!old&&row.parentExternalId)addChild(row);if(!old)imported++;else if(!fresh)updated++;else unchanged++;return row;
+      }
+      // Own replies seen on the thread prove an answer (author channel id match). A thread whose replies are all listed is
+      // complete: own reply rows missing from that full list were deleted on YouTube and stop counting as answers.
+      // observedAt is when the request started, so a slow response cannot replace newer evidence (e.g. a reply preview).
+      // listedComplete: every reply id was listed to the last page, but some author ids were unreadable, so the read is not
+      // complete. Own reply rows missing from that full list were still deleted on YouTube (dropped from proof and marked
+      // deleted), while earlier proof still listed (its author id unreadable now) is kept.
+      // hiddenIds: own replies this read saw as not public (heldForReview, likelySpam, ...), whether or not their rows were
+      // saved under the comment limit. They never prove an answer and their reply rows stop counting at once.
+      // Returns {row, applied}: applied is false when newer evidence turned this read away, so the caller must not mark the
+      // thread as scanned (replyScannedAt).
+      function evidence(parent,ownReplies,complete,observedAt,listedIds,{listedComplete=false,hiddenIds=new Set()}={}){
+        const live=store.get(ROWS,parent.id)||parent,prior=live.externalReplyEvidence,priorBound=prior?.source==='youtube-read'&&prior.sourceAccountId===channelId&&prior.connectionVersion===(channel.connectionVersion||0);
+        if(priorBound&&Date.parse(prior.observedAt)>Date.parse(observedAt))return {row:live,applied:false};
+        // A partial read adds to the earlier proof: the full metaReplyProofIds list, not the 20 ids shown in replyIds.
+        const priorIds=Array.isArray(live.metaReplyProofIds)?live.metaReplyProofIds:prior?.replyIds||[],proven=new Set(priorIds);
+        const visible=ownReplies.filter(reply=>!reply.hidden&&!hiddenIds.has(reply.externalId));
+        // A partial read that only sees replies already proven, and hides none of them, adds nothing: observedAt stays, so a
+        // run's own full read that began earlier (a newest pass that only saw a known embedded own reply) cannot turn it away.
+        const hidesProof=[...hiddenIds].some(id=>proven.has(id)||store.get(ROWS,rowKey(id))?.metaAccountReply?.confirmed===true);
+        if(!complete&&!listedComplete&&priorBound&&!hidesProof&&visible.every(reply=>proven.has(reply.externalId)))return {row:live,applied:true};
+        // Every write that changes the proof records this read's start (observedAt), adding writes too: an own reply saved now
+        // is never removed by an older read that began before it was seen. A full listing is always read inside one run and
+        // writes its evidence once at its end (see resumeReplyCursor), so no earlier listing waits on an older observedAt.
+        const listed=complete||listedComplete;
+        for(const key of childIndex.get(live.externalId)||[]){
+          const child=store.get(ROWS,key);
+          if(!child||child.channelId!==channel.id||child.source!=='api:youtube'||child.parentExternalId!==live.externalId||child.metaAccountReply?.confirmed!==true)continue;
+          const hiddenNow=hiddenIds.has(child.externalId);
+          if(!hiddenNow&&(!listed||listedIds.has(child.externalId)))continue;
+          store.put(ROWS,child.id,{...child,metaAccountReply:{...child.metaAccountReply,confirmed:false,...(hiddenNow?{hidden:true}:{deleted:true})},revision:(child.revision||0)+1,updatedAt:observedAt});updated++;
+        }
+        const keep=id=>youtubeCommentId(id)&&!hiddenIds.has(id)&&(!listedComplete||listedIds.has(id)&&store.get(ROWS,rowKey(id))?.metaAccountReply?.hidden!==true);
+        const ids=[...new Set([...visible.map(reply=>reply.externalId),...(!complete&&priorBound?priorIds.filter(keep):[])])].sort();
+        if(!ids.length&&!priorBound)return {row:live,applied:true};
+        // The newest of every reply still proven: those seen now, the earlier proof's latest reply, and the other kept ids
+        // (dated from their saved rows). A tail read that finds an older own reply (21:55) never replaces a newer one already
+        // proven (22:00), and a kept proof never loses its latest reply when the newest one was deleted.
+        const candidates=new Map();
+        for(const reply of visible)candidates.set(reply.externalId,reply.remoteCreatedAt||null);
+        if(priorBound&&prior?.latestReplyExternalId&&ids.includes(prior.latestReplyExternalId)&&!candidates.has(prior.latestReplyExternalId))candidates.set(prior.latestReplyExternalId,prior.latestReplyAt||null);
+        for(const id of ids)if(!candidates.has(id))candidates.set(id,store.get(ROWS,rowKey(id))?.remoteCreatedAt||null);
+        const latest=[...candidates].map(([externalId,remoteCreatedAt])=>({externalId,remoteCreatedAt})).filter(reply=>ids.includes(reply.externalId)).sort((a,b)=>(b.remoteCreatedAt||'').localeCompare(a.remoteCreatedAt||'')||b.externalId.localeCompare(a.externalId))[0]||null;
+        const next={source:'youtube-read',method:'author-id-match',connectionVersion:channel.connectionVersion||0,sourceAccountId:channelId,replyIds:ids.slice(0,20),replyCount:ids.length,replySetHash:hash(JSON.stringify(ids)),latestReplyExternalId:latest?.externalId||null,latestReplyAt:latest?.remoteCreatedAt||null,observedAt,complete};
+        const changed=!prior||['replySetHash','complete','connectionVersion','sourceAccountId','latestReplyAt'].some(key=>prior[key]!==next[key]);
+        const row={...live,externalReplyEvidence:next,metaReplyProofIds:ids,metaReplyCompleteAt:complete?observedAt:live.metaReplyCompleteAt||null,revision:live.revision+(changed?1:0),updatedAt:changed?observedAt:live.updatedAt};
+        store.put(ROWS,live.id,row);if(changed)updated++;return {row,applied:true};
+      }
+      // commentThreads.list embeds at most 5 replies; longer threads are read with comments.list(parentId) inside the
+      // scan's request budget. A thread not read to the end stays incomplete instead of claiming "no own reply".
+      // Once comments.list answered, only its items form the reply list: the thread's older embedded copy is dropped, so a
+      // reply deleted between the two requests cannot stay behind as ghost evidence. pageOf keeps the page token each
+      // reply came from, so a thread cut by maxComments can resume exactly where its saved rows stop.
+      let requestLimit=YOUTUBE_SCAN_REQUESTS;
+      async function allReplies(parent,embedded){
+        const listed=new Map(),pageOf=new Map(),tokens=new Set();let pageToken,read=false;
+        const replies=()=>read?[...listed.values()]:embedded;
+        while(true){
+          // nextPageToken is the page to read next (null: from the first page), so a reply cursor resumes exactly there.
+          if(requests>=requestLimit){limited('reply-budget-limit');return {replies:replies(),complete:false,pageOf,nextPageToken:read?(pageToken||null):null,gone:false};}
+          let result;
+          try{result=await api('comments',{part:'snippet',parentId:parent.externalId,maxResults:100,textFormat:'plainText',pageToken});}
+          catch(error){
+            // A parent deleted on YouTube ends only its own thread; the other threads on the page are still saved.
+            if(error.code==='COMMENT_GONE'){warnings.push('답글을 읽던 원댓글이 YouTube에서 삭제돼 그 답글은 더 읽지 않아요.');return {replies:replies(),complete:false,pageOf,nextPageToken:null,gone:true};}
+            if(error.code!=='CURSOR_REJECTED')throw error;limited('cursor-unavailable');warnings.push('답글 목록의 이어 읽기 위치가 만료돼 다음 확인에서 다시 읽어요.');return {replies:replies(),complete:false,pageOf,nextPageToken:null,gone:false};
+          }
+          if(result?.commentsDisabled){warnings.push('답글을 읽던 댓글의 영상에서 댓글이 꺼져 그 답글은 더 읽지 않아요.');return {replies:replies(),complete:false,pageOf,nextPageToken:null,gone:true};}
+          if(!Array.isArray(result?.items)||result.items.length>100)throw fail('INVALID_RESPONSE','YouTube 답글 목록을 확인하지 못했어요.',502);
+          read=true;
+          for(const reply of result.items){const item=normalize(reply,parent.nativePostId,parent.externalId);if(!listed.has(item.externalId))pageOf.set(item.externalId,pageToken||null);listed.set(item.externalId,item);}
+          const next=result.nextPageToken;if(!next)return {replies:replies(),complete:true,pageOf,nextPageToken:null,gone:false};
+          if(typeof next!=='string'||!validNextToken(next)||tokens.has(next)){limited('cursor-unavailable');return {replies:replies(),complete:false,pageOf,nextPageToken:pageToken||null,gone:false};}
+          tokens.add(next);pageToken=next;
+        }
+      }
+      // A thread whose replies exceed a run's comment limit leaves a cursor (parent, video, page token, ids saved on that
+      // page) in replyCursors, a FIFO queue of at most YOUTUBE_REPLY_CURSORS threads. The next run first saves the
+      // remaining replies from there, oldest cursor first, inside its comment, post and request limits. A cursor whose
+      // parent comment was deleted (404 commentNotFound) or whose comments were turned off (403 commentsDisabled) is
+      // dropped with a warning and the rest of the run goes on.
+      function addReplyCursor(cursor){
+        const queue=progress.replyCursors||[];
+        // A cursor already waiting for this thread usually stands further along than a fresh one, so it is kept.
+        if(queue.some(other=>other.parentId===cursor.parentId))return;
+        // A full queue keeps its waiting cursors (some already part-way through a long thread) and skips the new one, so
+        // threads cut by the request limit never push out a tail that is still being read. The skipped thread is offered
+        // again whenever a later run reads it and finds it unfinished.
+        if(queue.length>=YOUTUBE_REPLY_CURSORS){warnings.push('남은 답글을 이어 읽을 댓글이 이미 많아 새 댓글의 남은 답글은 앞선 댓글을 다 읽은 뒤 이어 읽어요.');return;}
+        progress.replyCursors=[...queue,cursor];
+      }
+      const setReplyCursor=(parentId,cursor)=>{progress.replyCursors=cursor?(progress.replyCursors||[]).map(other=>other.parentId===parentId?cursor:other):(progress.replyCursors||[]).filter(other=>other.parentId!==parentId);};
+      async function resumeReplies(limit){
+        let saved=0;
+        for(const cursor of [...(progress.replyCursors||[])]){
+          if(saved>=limit){limited('reply-tail-limit');break;}
+          if(requests>=requestLimit){limited('reply-budget-limit');break;}
+          const parentRow=store.get(ROWS,rowKey(cursor.parentId));
+          if(!parentRow||parentRow.channelId!==channel.id||parentRow.source!=='api:youtube'||parentRow.nativePostId!==cursor.videoId){checkpoint(()=>setReplyCursor(cursor.parentId,null));continue;}
+          // The thread's video counts toward maxPosts like any other video read in this run (once per run, whichever lane).
+          if(!visitedVideos.has(cursor.videoId)&&visitedVideos.size>=maxPosts){limited('reply-tail-post-limit');continue;}
+          saved+=await resumeReplyCursor(cursor,parentRow,limit-saved);
+        }
+        return saved;
+      }
+      // A reply cursor is only the place to resume saving rows. Reply evidence comes from what one call read: a call that
+      // starts on the first page (pageToken null) and reads every page to the last one, each handled to its last item, lists
+      // every reply in one atomic read, so own reply rows missing from it were deleted on YouTube. With every author id
+      // readable it is complete proof; otherwise a complete listing only (see evidence listedComplete). The pages of that
+      // read are collected here and the evidence is written once, at the checkpoint of the page where the call stops, with
+      // the start time of its first page: a middle page that finds a new or hidden own reply never writes on its own, so it
+      // cannot turn away the read it belongs to. A first page cut by the limit is read again whole on the next run, and only
+      // the run that saves its last row writes the full listing, from the response it just read: a reply listed by an
+      // earlier run but deleted before it was saved never becomes proof. A thread continued from a later page (a tail over
+      // several runs) never claims a full listing: it only adds the own replies it saved and the hidden ones it saw.
+      async function resumeReplyCursor(cursor,parentRow,limit){
+        let token=cursor.pageToken,seen=new Set(cursor.seenIds),saved=0,firstStartedAt=null,runUnverified=false;
+        const tokens=new Set(),fromFirst=cursor.pageToken===null,runOwn=new Map(),runSavedOwn=new Map(),runHidden=new Set(),runListed=new Set();
+        // Partial evidence: own replies saved by this call that are not proven yet, and own replies seen as not public.
+        function addPartial(){
+          const live=store.get(ROWS,parentRow.id);if(!live)return;
+          const known=new Set(Array.isArray(live.metaReplyProofIds)?live.metaReplyProofIds:live.externalReplyEvidence?.replyIds||[]),own=[...runSavedOwn.values()].filter(item=>!known.has(item.externalId));
+          if(own.length||runHidden.size)evidence(live,own,false,firstStartedAt||now(),new Set(),{hiddenIds:runHidden});
+        }
+        function addComplete(at){
+          const live=store.get(ROWS,parentRow.id);if(!live)return;
+          const {applied}=evidence(live,[...runOwn.values()],!runUnverified,firstStartedAt,runListed,{listedComplete:runUnverified,hiddenIds:runHidden});
+          if(applied){const scanned=store.get(ROWS,parentRow.id);store.put(ROWS,scanned.id,{...scanned,replyScannedAt:at});}
+        }
+        while(true){
+          if(saved>=limit){limited('reply-tail-limit');return saved;}
+          if(requests>=requestLimit){limited('reply-budget-limit');return saved;}
+          const startedAt=now();let result;
+          try{result=await api('comments',{part:'snippet',parentId:cursor.parentId,maxResults:100,textFormat:'plainText',pageToken:token||undefined});}
+          catch(error){
+            if(error.code==='COMMENT_GONE'){warnings.push('남은 답글을 이어 읽던 원댓글이 YouTube에서 삭제돼 그 답글은 더 읽지 않아요.');checkpoint(()=>setReplyCursor(cursor.parentId,null));return saved;}
+            if(error.code!=='CURSOR_REJECTED')throw error;
+            limited('cursor-unavailable');warnings.push('긴 답글 목록의 이어 읽기 위치가 만료돼 다음 확인에서 처음부터 다시 읽어요.');checkpoint(()=>{addPartial();setReplyCursor(cursor.parentId,{parentId:cursor.parentId,videoId:cursor.videoId,pageToken:null,seenIds:[]});});return saved;
+          }
+          if(result?.commentsDisabled){warnings.push('남은 답글을 이어 읽던 댓글의 영상에서 댓글이 꺼져 그 답글은 더 읽지 않아요.');checkpoint(()=>setReplyCursor(cursor.parentId,null));return saved;}
+          if(!Array.isArray(result?.items)||result.items.length>100)throw fail('INVALID_RESPONSE','YouTube 답글 목록을 확인하지 못했어요.',502);
+          const items=result.items.map(reply=>normalize(reply,cursor.videoId,cursor.parentId));firstStartedAt??=startedAt;
+          for(const item of items){
+            runListed.add(item.externalId);if(!item.authorExternalId)runUnverified=true;
+            if(!item.isOwnComment)continue;
+            if(item.hidden){runHidden.add(item.externalId);runOwn.delete(item.externalId);}else{runOwn.set(item.externalId,item);runHidden.delete(item.externalId);}
+          }
+          const fresh=items.filter(item=>!seen.has(item.externalId)),take=fresh.slice(0,limit-saved),next=result.nextPageToken,whole=take.length===fresh.length;let after;
+          for(const item of take)if(item.isOwnComment&&!item.hidden)runSavedOwn.set(item.externalId,item);
+          if(!whole)after={parentId:cursor.parentId,videoId:cursor.videoId,pageToken:token||null,seenIds:[...seen,...take.map(item=>item.externalId)].slice(-100)};
+          else if(!next)after=null;
+          else if(typeof next!=='string'||!validNextToken(next)||tokens.has(next)){limited('cursor-unavailable');warnings.push('긴 답글 목록을 끝까지 이어 읽지 못했어요.');after=null;}
+          else after={parentId:cursor.parentId,videoId:cursor.videoId,pageToken:next,seenIds:[]};
+          // The call stops on this page when the page is cut, the thread ends, or the next page cannot be read inside the
+          // limits (the same checks the loop makes before its next request): the evidence is written with this checkpoint.
+          const finished=fromFirst&&!next&&whole,stops=!after||!whole||saved+take.length>=limit||requests>=requestLimit;
+          checkpoint(at=>{
+            if(take.length){visitedVideos.add(cursor.videoId);if(!laneVideos.history.has(cursor.videoId)){laneVideos.history.add(cursor.videoId);counts.historyPosts++;}}
+            for(const item of take){save(item,at,item.isOwnComment);counts.historyComments++;}
+            if(finished)addComplete(at);else if(stops)addPartial();
+            setReplyCursor(cursor.parentId,after);
+          });
+          saved+=take.length;
+          if(!after||!whole)return saved;
+          tokens.add(next);token=next;seen=new Set();
+        }
+      }
+      function checkpoint(fn){
+        const at=now();
+        transaction(()=>{
+          check();const current=store.get(SETTINGS,channel.id);
+          if((current.progress?.revision||0)!==expectedRevision)throw fail('PROGRESS_CHANGED','다른 수집이 먼저 진행 위치를 갱신했어요. 저장된 위치에서 다시 이어가요.');
+          fn?.(at);progress={...progress,revision:expectedRevision+1,lastCheckpointAt:at};
+          store.put(SETTINGS,channel.id,{...store.get(SETTINGS,channel.id),progress});
+        });expectedRevision=progress.revision;
+      }
+      // laneVideos only feed the per-lane progress counts; maxPosts and postsChecked use visitedVideos, the distinct videos
+      // of the whole run, so a video read by a reply tail and again by the newest pages costs one post, not two.
+      // savedParentIds: top-level comments the newest pages (head or gaps) saved in this run; history passes over them.
+      let disabled=false;const laneVideos={recent:new Set(),history:new Set()},visitedVideos=new Set(),savedParentIds=new Set();
+      // One lane over the thread pages. Returns the cursor to resume from (null once the oldest page was read).
+      async function pass(lane,start,{postLimit,commentLimit,stopAtKnown=false,persist=false,requestBudget=YOUTUBE_SCAN_REQUESTS,gap=false}){
+        let token=start.token,skip=new Set(start.skip),comments=0;const videos=new Set(),tokens=new Set();
+        // Inside a gap only a comment first saved before the gap opened (firstSyncRevision below beforeRevision) closes it.
+        // Every gap carries beforeRevision (a gap loaded without one is dropped as lost, see loadYouTubeProgress); should one
+        // still lack it, no saved comment closes it (0), so it is read on to its end or limit rather than closed too early.
+        const gapBefore=!gap?Infinity:Number.isSafeInteger(start.beforeRevision)&&start.beforeRevision>=0?start.beforeRevision:0;
+        // postLimit is the number of videos this pass may add to the run; a video already read in this run is free.
+        const isNew=videoId=>!visitedVideos.has(videoId)&&!videos.has(videoId);let added=0;requestLimit=Math.min(YOUTUBE_SCAN_REQUESTS,requestBudget);
+        while(true){
+          if(comments>=commentLimit){limited(lane+'-comment-limit');return {cursor:{token,skip:[...skip]},stopped:'limit'};}
+          if(requests>=requestLimit){limited(lane+'-request-limit');return {cursor:{token,skip:[...skip]},stopped:'limit'};}
+          const startedAt=now();let result;
+          try{result=await api('commentThreads',{part:'snippet,replies',allThreadsRelatedToChannelId:channelId,order:'time',textFormat:'plainText',maxResults:Math.min(50,commentLimit-comments+skip.size),pageToken:token||undefined});}
+          catch(error){
+            if(error.code!=='CURSOR_REJECTED')throw error;
+            // The saved history page token expired: forget it (history restarts from the newest page next run) and warn.
+            limited('cursor-unavailable');warnings.push(gap?'최근 댓글 사이에 남은 틈의 이어 읽기 위치가 만료돼 그 틈은 더 읽지 않아요.':'저장된 댓글 이어 읽기 위치가 만료돼 다음 확인에서 처음부터 다시 읽어요.');
+            if(persist)checkpoint(()=>{progress.historyPending=true;progress.historyPageToken=null;progress.historySkipIds=[];progress.historyFullSweep=true;progress.gapResweepNeeded=false;});
+            return {cursor:null,stopped:'cursor-rejected'};
+          }
+          if(result.commentsDisabled){disabled=true;limited('comments-disabled');warnings.push('댓글이 꺼진 채널이나 영상이 있어 그 댓글은 건너뛰었어요.');return {cursor:{token,skip:[...skip]},stopped:'disabled'};}
+          if(!Array.isArray(result.items)||result.items.length>50)throw fail('INVALID_RESPONSE','YouTube 댓글 목록 응답이 올바르지 않아요.',502);
+          const chosen=[],passed=[];let cut=false,metKnown=false;
+          for(const thread of result.items){
+            const top=thread?.snippet?.topLevelComment,videoId=thread?.snippet?.videoId??top?.snippet?.videoId;
+            if(!youtubeVideoId(videoId)||thread.snippet.channelId!==undefined&&thread.snippet.channelId!==channelId)throw fail('ACCOUNT_MISMATCH','연결한 채널의 영상 댓글인지 확인할 수 없어요.');
+            const parent=normalize(top,videoId),embedded=Array.isArray(thread.replies?.comments)?thread.replies.comments:[];
+            if(embedded.length>100)throw fail('INVALID_RESPONSE','YouTube 답글 목록을 확인하지 못했어요.',502);
+            const replies=embedded.map(reply=>normalize(reply,videoId,parent.externalId));
+            if(skip.has(parent.externalId))continue;
+            // A thread the newest pages saved earlier in this run is already current: history passes over it at no cost (it
+            // still joins the handled ids of the page), so a history read restarted from the newest page reaches older threads.
+            if(lane==='history'&&savedParentIds.has(parent.externalId)){passed.push(parent.externalId);continue;}
+            // While a gap waits (or inside a gap) the first known thread ends the pass: re-reading known threads would spend
+            // the recent share the gap needs, so the pass returns caught-up and leaves the rest of the share to the gap.
+            // Inside a gap, a comment saved since the gap opened (newer than the gap, saved by a later newest pass) is not the
+            // gap's lower edge: it is passed over at no cost and the gap goes on until an older saved comment.
+            const existing=stopAtKnown&&(gap||progress.recentCatchup?.length>0)?store.get(ROWS,rowKey(parent.externalId)):null;
+            if(existing){if(gap&&(existing.firstSyncRevision??0)>=gapBefore)continue;metKnown=true;break;}
+            const total=Number.isSafeInteger(thread.snippet.totalReplyCount)&&thread.snippet.totalReplyCount>=0?thread.snippet.totalReplyCount:null;
+            if(isNew(videoId)&&added>=postLimit){cut=true;limited(lane+'-post-limit');continue;}
+            const cost=1+Math.max(total??0,replies.length),room=commentLimit-comments;
+            if(cost>room&&(comments>0||chosen.length)){cut=true;limited(lane+'-comment-limit');continue;}
+            // A single thread larger than the whole limit is saved up to the limit and stays incomplete.
+            if(cost>room)limited(lane+'-comment-limit');
+            if(isNew(videoId))added++;videos.add(videoId);comments+=Math.min(cost,room);chosen.push({parent,replies,total,cap:Math.min(cost,room)-1});
+          }
+          // Full reply reads go first to threads never read to the end (no replyScannedAt), then to the longest-unchecked,
+          // so a thread left out of a full cursor queue is never starved by the same threads every run.
+          const readOrder=chosen.map((thread,index)=>({thread,index,scannedAt:store.get(ROWS,rowKey(thread.parent.externalId))?.replyScannedAt||''})).sort((a,b)=>a.scannedAt.localeCompare(b.scannedAt)||a.index-b.index).map(entry=>entry.thread);
+          for(const thread of readOrder){
+            let complete=thread.total!==null&&thread.total<=thread.replies.length,pageOf=null,full=null;
+            if(thread.total!==null&&thread.total>thread.replies.length&&thread.cap>thread.replies.length){full=await allReplies(thread.parent,thread.replies);thread.replies=full.replies;complete=full.complete;pageOf=full.pageOf;}
+            // Own-reply evidence comes from every reply read, before the saved rows are cut to the comment limit: hidden own
+            // replies too, so one held for review stops proving the answer even when its row is not saved again now.
+            thread.own=thread.replies.filter(reply=>reply.isOwnComment);thread.listedIds=new Set(thread.replies.map(reply=>reply.externalId));
+            thread.hiddenOwnIds=new Set(thread.own.filter(reply=>reply.hidden===true).map(reply=>reply.externalId));
+            // A fully listed thread with a reply whose author id is missing is not complete proof, only a complete listing.
+            const unverified=thread.replies.some(reply=>!reply.authorExternalId);thread.listedComplete=complete&&unverified;if(unverified)complete=false;thread.complete=complete;
+            if(thread.replies.length>thread.cap){
+              const rest=thread.replies.slice(thread.cap);thread.replies=thread.replies.slice(0,thread.cap);limited(lane+'-comment-limit');
+              // Rows not saved yet are read on the next run from the page where this run stopped.
+              if(rest.some(reply=>!store.get(ROWS,rowKey(reply.externalId)))){
+                const pageToken=pageOf?.get(rest[0].externalId)??null,seenIds=thread.replies.filter(reply=>(pageOf?.get(reply.externalId)??null)===pageToken).map(reply=>reply.externalId).slice(-100);
+                thread.replyCursor={parentId:thread.parent.externalId,videoId:thread.parent.nativePostId,pageToken,seenIds};
+              }
+            }
+            // Replies not read to the end (request budget, an unusable next page, or only the 5 embedded replies while the
+            // thread has more) also wait in the reply cursor queue, from the page where the read stopped. The saved row count
+            // is not compared with YouTube's total: one deleted and one new reply keep the total, yet the new one is unread.
+            // A deleted parent or disabled comments end there.
+            if(!thread.replyCursor&&!complete&&!thread.listedComplete&&!full?.gone&&thread.total!==null&&thread.total>thread.replies.length)
+              thread.replyCursor={parentId:thread.parent.externalId,videoId:thread.parent.nativePostId,pageToken:full?.nextPageToken??null,seenIds:[]};
+          }
+          const handled=[...new Set([...skip,...passed,...chosen.map(thread=>thread.parent.externalId)])],next=result.nextPageToken;let after,stopped=null,known=metKnown;
+          // A thread skipped by a limit on this page (cut) wins over a known thread met after it: the page stays a gap
+          // ('limit') so the skipped thread is read later, instead of the pass reporting itself caught up.
+          if(cut){after={token,skip:handled.slice(-50)};stopped='limit';}
+          else if(metKnown)after={token,skip:handled.slice(-50)};
+          else if(!next){after=null;stopped='end';}
+          else if(typeof next!=='string'||!validNextToken(next)||tokens.has(next)){limited('cursor-unavailable');warnings.push('다음 댓글 목록을 이어서 불러오지 못했어요.');after={token,skip:handled.slice(-50)};stopped='cursor';}
+          else after={token:next,skip:[]};
+          checkpoint(at=>{
+            for(const {parent,replies,complete,listedComplete,own,listedIds,hiddenOwnIds,replyCursor} of chosen){
+              if(store.get(ROWS,rowKey(parent.externalId)))known=true;
+              visitedVideos.add(parent.nativePostId);if(!laneVideos[lane].has(parent.nativePostId)){laneVideos[lane].add(parent.nativePostId);counts[lane+'Posts']++;}
+              let saved=save(parent,at);counts[lane+'Comments']++;if(lane==='recent')savedParentIds.add(parent.externalId);
+              for(const reply of replies){save(reply,at,reply.isOwnComment);counts[lane+'Comments']++;}
+              let applied=true;if(own.length||complete||listedComplete||hiddenOwnIds.size)({row:saved,applied}=evidence(saved,own,complete,startedAt,listedIds,{listedComplete,hiddenIds:hiddenOwnIds}));
+              if((complete||listedComplete)&&applied){const scanned=store.get(ROWS,saved.id);store.put(ROWS,scanned.id,{...scanned,replyScannedAt:at});}
+              if(replyCursor)addReplyCursor(replyCursor);
+            }
+            if(persist){progress.historyPending=Boolean(after);progress.historyPageToken=after?.token||null;progress.historySkipIds=after?.skip||[];if(!after)progress.historyCompletedAt=at;
+              // A lost gap restarts history from the newest page (historyFullSweep, see recentCatchup below), so history read
+              // from there to the oldest page has covered the lost gap: it clears even while other gaps wait (those keep the
+              // newest comments limited on their own until they are filled). A gap lost while this sweep was already part-way
+              // (gapResweepNeeded) may lie above where it started reading: one more sweep from the newest page follows.
+              if(!after&&lane==='history'){
+                if(progress.gapResweepNeeded===true){progress.gapResweepNeeded=false;progress.historyPending=true;progress.historyPageToken=null;progress.historySkipIds=[];progress.historyFullSweep=true;}
+                else if(progress.historyFullSweep){progress.recentGapLost=false;progress.historyFullSweep=false;}
+              }}
+          });
+          if(stopped)return {cursor:after,stopped};
+          if(stopAtKnown&&known)return {cursor:after,stopped:'caught-up'};
+          tokens.add(next);token=next;skip=new Set();
+        }
+      }
+      // Bounded work is shared three ways. Reply tails left by earlier runs (replyCursors) come first, then the newest
+      // pages, then the saved history cursor. While history is pending, tails and newest pages together use at most half
+      // of maxComments (tails at most half of that half) and half of the scan requests, so history always keeps the other
+      // half and a 650-reply thread can never starve it. Without pending history the tails take at most half of
+      // maxComments and the newest pages the rest. One-item limits alternate history with tails and newest pages.
+      // A lost gap clears only when history read from the newest page reaches the oldest one (historyFullSweep). Progress
+      // carried over without that mark may hold a history cursor older than the lost gap, so history restarts from the newest page.
+      // A gap that can no longer be filled (expired cursor, or pushed out of a full recentCatchup) is lost: history restarts
+      // from the newest page and the newest comments stay limited until that read reaches the oldest page. A sweep already
+      // part-way past the newest page is not sent back to it (a gap lost every run would restart it every run and it would
+      // never reach older pages): it goes on, and gapResweepNeeded starts one more sweep from the newest page when it ends.
+      function loseGap(){
+        progress.recentGapLost=true;
+        if(progress.historyFullSweep===true&&progress.historyPending===true&&(progress.historyPageToken!==null||(progress.historySkipIds?.length||0)>0)){progress.gapResweepNeeded=true;return;}
+        progress.historyPending=true;progress.historyPageToken=null;progress.historySkipIds=[];progress.historyFullSweep=true;progress.gapResweepNeeded=false;
+      }
+      if(progress.recentGapLost&&progress.historyFullSweep!==true)checkpoint(loseGap);
+      const hadHistory=progress.historyPending===true,historyStart=()=>({token:progress.historyPageToken,skip:progress.historySkipIds});
+      const front=hadHistory?Math.max(1,Math.floor(maxComments/2)):maxComments,tailCap=hadHistory?Math.max(1,Math.floor(front/2)):Math.max(1,Math.floor(maxComments/2));
+      const recentPosts=Math.max(1,Math.floor(maxPosts/2));let tailSaved=0;
+      if(hadHistory&&(maxPosts===1||maxComments===1)&&progress.smallTurn!=='recent'){
+        progress.smallTurn='recent';await pass('history',historyStart(),{postLimit:maxPosts,commentLimit:maxComments,persist:true});
+      }else{
+        progress.smallTurn='history';
+        requestLimit=Math.floor(YOUTUBE_SCAN_REQUESTS/2);if(progress.replyCursors?.length)tailSaved=await resumeReplies(tailCap);
+        const recentComments=front-tailSaved,postsLeft=maxPosts-visitedVideos.size;let headDone=false;
+        if(recentComments<1||postsLeft<1)limited(recentComments<1?'recent-comment-limit':'recent-post-limit');
+        else{
+          // With history pending the newest pages get at most half the scan requests, so the history cursor never starves.
+          const recentRequests=hadHistory?Math.floor(YOUTUBE_SCAN_REQUESTS/2):YOUTUBE_SCAN_REQUESTS,postBudget=hadHistory?Math.min(recentPosts,postsLeft):postsLeft;
+          const videosBefore=visitedVideos.size,commentsBefore=counts.recentComments,recentStartRevision=expectedRevision;
+          const recent=await pass('recent',{token:null,skip:[]},{postLimit:postBudget,commentLimit:recentComments,stopAtKnown:hadHistory,persist:!hadHistory,requestBudget:recentRequests});
+          headDone=['end','caught-up'].includes(recent.stopped);
+          // A newest pass that read to the oldest page leaves no gap anywhere, including one whose cursor expired.
+          if(recent.stopped==='end'&&(progress.recentCatchup?.length||progress.recentGapLost))checkpoint(()=>{progress.recentCatchup=[];progress.recentGapLost=false;progress.historyFullSweep=false;progress.gapResweepNeeded=false;});
+          // While history is pending the newest pass stops at the first known thread, so a burst larger than its share
+          // (101 new comments over a 100 share) would leave a gap the next run never reaches: it meets the newest saved
+          // comment and stops. The place where this pass stopped is kept in recentCatchup (newest gap first, at most 5).
+          if(hadHistory&&['limit','cursor'].includes(recent.stopped)&&recent.cursor){
+            // beforeRevision: rows first saved from here on (this pass included) are newer than the gap and never close it.
+            const gapCursor={token:recent.cursor.token??null,skip:(recent.cursor.skip||[]).slice(-50),beforeRevision:recentStartRevision};
+            // A full queue pushes out its oldest gap unfilled: that gap is lost like an expired one (loseGap).
+            checkpoint(()=>{if((progress.recentCatchup?.length||0)>=YOUTUBE_RECENT_CATCHUP){warnings.push('최근 댓글 사이에 남은 틈이 많아 가장 오래된 틈은 처음부터 다시 읽는 이력 확인에서 채워요.');loseGap();}progress.recentCatchup=[gapCursor,...(progress.recentCatchup||[])].slice(0,YOUTUBE_RECENT_CATCHUP);});
+          }
+          // Once the head is caught up, earlier gaps are filled from where they stopped, newest first, until each meets
+          // a known thread, inside what is left of the recent comment, post and request shares.
+          // With no new video left, a gap is still read for comments on videos this run already visited (they are free).
+          while(headDone&&progress.recentCatchup?.length&&!disabled){
+            const commentsLeft=recentComments-(counts.recentComments-commentsBefore),postsFree=Math.max(0,Math.min(postBudget-(visitedVideos.size-videosBefore),maxPosts-visitedVideos.size));
+            if(commentsLeft<1||postsFree<1&&visitedVideos.size<1||requests>=Math.min(YOUTUBE_SCAN_REQUESTS,recentRequests))break;
+            const waiting=progress.recentCatchup[0],filled=await pass('recent',waiting,{postLimit:postsFree,commentLimit:commentsLeft,stopAtKnown:true,requestBudget:recentRequests,gap:true});
+            // An expired gap cursor is dropped but its gap was never filled: recentGapLost is saved and history restarts from
+            // the newest page, so the lost gap is read again inside the history share. The newest comments stay limited until
+            // that history read reaches the oldest page (or a newest pass reads to the oldest page, stopped 'end').
+            if(filled.stopped==='cursor-rejected')checkpoint(()=>{loseGap();progress.recentCatchup=(progress.recentCatchup||[]).slice(1);});
+            else if(['end','caught-up'].includes(filled.stopped))checkpoint(()=>{progress.recentCatchup=(progress.recentCatchup||[]).slice(1);});
+            else{if(filled.cursor)checkpoint(()=>{progress.recentCatchup=[{token:filled.cursor.token??null,skip:(filled.cursor.skip||[]).slice(-50),beforeRevision:waiting.beforeRevision},...(progress.recentCatchup||[]).slice(1)];});break;}
+          }
+        }
+        const historyPosts=maxPosts-visitedVideos.size,historyComments=maxComments-tailSaved-counts.recentComments;
+        if(hadHistory&&!disabled&&historyPosts>=1&&historyComments>=1&&requests<YOUTUBE_SCAN_REQUESTS)
+          await pass('history',historyStart(),{postLimit:historyPosts,commentLimit:historyComments,persist:true});
+        // Judged after history: a history read that reached the oldest page may have cleared a lost gap in this run.
+        if(progress.recentCatchup?.length)limited('recent-catchup-pending');
+        if(progress.recentGapLost)limited('recent-gap-lost');
+        recentStatus=headDone&&!progress.recentGapLost&&!progress.recentCatchup?.length?'complete':'limited';
+      }
+      if(progress.replyCursors?.length)limited('reply-tail-pending');
+      const pending=progress.historyPending===true;
+      const coverage={scope:'recent-and-history',postLimit:maxPosts,commentLimit:maxComments,postsChecked:visitedVideos.size,commentsReceived:counts.recentComments+counts.historyComments,status:partial||pending?'partial':'scanned',partialReasons:[...new Set([...partialReasons,...(pending?['history-pending']:[])])],recentStatus,requestsUsed:requests,requestsLimit:YOUTUBE_SCAN_REQUESTS,includesReplies:true,includesMessages:false,completeHistory:false,commentsDisabled:disabled,progress:youtubeProgressView(progress,counts)};
+      check();checkpoint(at=>{const current=store.get(SETTINGS,channel.id);store.put(SETTINGS,channel.id,{...current,lastSyncedAt:at,lastStatus:coverage.status,lastError:null,lastErrorCode:null,coverage});});
+      return {channelId:channel.id,status:coverage.status,imported,updated,unchanged,coverage,warnings:[...new Set(warnings)],outboundSent:false};
+    }
     try{
       check();store.put(SETTINGS,channel.id,{...store.get(SETTINGS,channel.id),lastAttemptAt:now()});
       const credentials=await (getCredentials?getCredentials(channel):store.secret('channel:'+channel.id));check();const issue=credentialIssue(channel,credentials,now());if(issue)throw fail(issue[0],issue[1]);
-      tokenFingerprint=hash(credentials.accessToken);check();const version=credentials.apiVersion||'v26.0';if(!/^v\d{1,2}\.\d{1,2}$/.test(version))throw fail('INVALID_CONFIG','Meta API 버전 설정을 확인해 주세요.');
+      tokenFingerprint=hash(credentials.accessToken);check();
+      if(channel.platform==='youtube'){const freshIssue=credentialIssue(channel,credentials,now(),true);if(freshIssue)throw fail(freshIssue[0],freshIssue[1]);return await syncYouTube(credentials);}
+      const version=credentials.apiVersion||'v26.0';if(!/^v\d{1,2}\.\d{1,2}$/.test(version))throw fail('INVALID_CONFIG','Meta API 버전 설정을 확인해 주세요.');
       const direct=channel.platform==='instagram'&&credentials.authType==='instagram-login',origin=direct?'https://graph.instagram.com':'https://graph.facebook.com';let token=credentials.accessToken;
       async function api(path,params={}){
         check();if(++requests>SCAN_REQUESTS)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true});reserveRequest(channel.id);
@@ -216,9 +676,10 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
           if(task.kind==='posts'&&posts.size>=postLimit){limited(lane+'-post-limit');break;}
           const path=task.kind==='posts'?accountId+(channel.platform==='instagram'?'/media':'/posts'):task.kind==='comments'?task.post.id+'/comments':task.parentId+'/replies';
           const params=task.kind==='posts'?{fields:channel.platform==='instagram'?'id,permalink,timestamp':'id,permalink_url,created_time',limit:Math.min(25,postLimit-posts.size)}:{fields:task.kind==='replies'?replyFields:fields,limit:Math.min(50,commentLimit-comments),...(channel.platform==='facebook'&&task.kind==='comments'?{filter:'stream',order:'reverse_chronological'}:{})};
-          let result;try{result=await api(path,{...params,after:task.after??undefined});}catch(error){if(error.code==='CURSOR_REJECTED'){tasks[0]={...task,after:null,cursors:[]};progress.resetReason='expired-cursor';limited('cursor-expired');checkpoint(tasks,lane);break;}throw error;}
+          // observedAt is the request start: a slow response must not look newer than a reply preview read meanwhile.
+          const requestStartedAt=now();let result;try{result=await api(path,{...params,after:task.after??undefined});}catch(error){if(error.code==='CURSOR_REJECTED'){tasks[0]={...task,after:null,cursors:[]};progress.resetReason='expired-cursor';limited('cursor-expired');checkpoint(tasks,lane);break;}throw error;}
           if(!Array.isArray(result.data)||result.data.length>50)throw fail('INVALID_RESPONSE','Meta 목록 응답이 올바르지 않아요.',502);
-          const next=nextInboxPage(result,task),expanded=[],observedAt=now();let identityComplete=task.identityComplete!==false;
+          const next=nextInboxPage(result,task),expanded=[],observedAt=requestStartedAt;let identityComplete=task.identityComplete!==false;
           if(result.paging?.next&&!next.after){limited('cursor-unavailable');warnings.push('다음 목록 커서를 확인하지 못해 마지막 위치부터 다시 확인해요.');}
           if(task.kind==='posts'){
             for(const post of result.data){if(!id(post.id)||channel.platform==='facebook'&&!post.id.startsWith(accountId+'_'))throw fail('ACCOUNT_MISMATCH','연결한 계정의 게시물인지 확인할 수 없어요.');expanded.push({kind:'comments',post:{id:post.id,url:sourceUrl(post.permalink||post.permalink_url,channel.platform)},after:null,cursors:[]});}

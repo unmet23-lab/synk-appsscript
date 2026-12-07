@@ -4,6 +4,16 @@
 // facebook-login/guides/access-tokens/get-long-lived. No credentials are logged.
 const GRAPH_VERSION = 'v26.0';
 const DAY = 86_400_000;
+// YouTube comments need force-ssl with OAuth: commentThreads.list / comments.list answer 403 insufficientPermissions
+// to youtube.readonly alone, and comments.insert needs it too.
+// Upload connections keep readonly+upload unchanged; force-ssl is only asked for when comments are requested.
+export const YOUTUBE_COMMENT_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl';
+export const YOUTUBE_UPLOAD_SCOPE = 'https://www.googleapis.com/auth/youtube.upload';
+export const YOUTUBE_ANALYTICS_SCOPE = 'https://www.googleapis.com/auth/yt-analytics.readonly';
+export const YOUTUBE_READONLY_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+const YOUTUBE_PUBLISH_SCOPES = [YOUTUBE_READONLY_SCOPE, YOUTUBE_UPLOAD_SCOPE];
+// YouTube Analytics reports.query needs yt-analytics.readonly together with youtube.readonly.
+const YOUTUBE_ANALYTICS_REQUIRED = [YOUTUBE_ANALYTICS_SCOPE, YOUTUBE_READONLY_SCOPE];
 const DEFINITIONS = Object.freeze({
   youtube: {
     name: 'YouTube', requiresHttps: false, refreshMode: 'refresh-token',
@@ -81,12 +91,13 @@ function checkedRedirect(platform, value) {
 
 export function createAuthorization(platform, { clientId, redirectUri, state, challenge, apiVersion, comments = false, publishing = false, existingGrantedScopes = [] } = {}) {
   const provider = definition(platform);
-  const commentScopes=platform==='instagram'?['instagram_business_basic','instagram_business_manage_comments']:['pages_show_list','pages_read_engagement','pages_read_user_content','pages_manage_engagement'];
-  const publishScopes=platform==='youtube'?['https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.upload']:platform==='instagram'?['instagram_business_basic','instagram_business_content_publish']:['pages_show_list','pages_read_engagement','pages_manage_posts'];
-  const meta=['instagram','facebook'].includes(platform),allowed=new Set([...provider.scopes,...(meta?commentScopes:[]),...((meta||platform==='youtube')?publishScopes:[])]);
+  const commentScopes=platform==='youtube'?[YOUTUBE_COMMENT_SCOPE]:platform==='instagram'?['instagram_business_basic','instagram_business_manage_comments']:['pages_show_list','pages_read_engagement','pages_read_user_content','pages_manage_engagement'];
+  const publishScopes=platform==='youtube'?YOUTUBE_PUBLISH_SCOPES:platform==='instagram'?['instagram_business_basic','instagram_business_content_publish']:['pages_show_list','pages_read_engagement','pages_manage_posts'];
+  const meta=['instagram','facebook'].includes(platform),allowed=new Set([...provider.scopes,...((meta||platform==='youtube')?[...commentScopes,...publishScopes]:[])]);
   // Preserve already verified grants when a user adds a second capability.
   // Requested scopes are still checked against the token response after OAuth.
-  const requested=meta&&(comments||publishing)?[...(comments?commentScopes:[]),...(publishing?publishScopes:[])]:platform==='youtube'&&publishing?publishScopes:provider.scopes;
+  // YouTube comments without publishing keep the statistics scopes, so a comment reconnect never drops collection.
+  const requested=meta&&(comments||publishing)?[...(comments?commentScopes:[]),...(publishing?publishScopes:[])]:platform==='youtube'&&(comments||publishing)?[...(publishing?publishScopes:provider.scopes),...(comments?commentScopes:[])]:provider.scopes;
   const scopes=[...new Set([...requested,...(Array.isArray(existingGrantedScopes)?existingGrantedScopes.filter(scope=>allowed.has(scope)):[])])];
   required(clientId, 'provider_not_configured', '관리자가 플랫폼 연결을 먼저 준비해야 해요.');
   required(state, 'invalid_state', '계정 연결 요청을 다시 시작해 주세요.');
@@ -209,9 +220,16 @@ function credentials(platform, data, previous = {}, extra = {}, now = Date.now()
 }
 
 // Only call with the server's OAuth exchange result, never browser-supplied grants.
-export async function verifyYouTubePublishingConnection({channel,credentials={},fetchImpl=fetch,clock=()=>new Date().toISOString(),signal,authorize}={}) {
-  const scopes=String(credentials.scope||'').split(/[ ,]+/),needed=['https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.upload'];
-  if(!credentials.accessToken||needed.some(scope=>!scopes.includes(scope)))throw new OAuthError('YOUTUBE_SCOPES_REQUIRED','Google 로그인에서 YouTube 조회·업로드 권한을 모두 허용해 주세요.',409);
+// requirePublishing needs readonly+upload, requireComments needs force-ssl; both prove channel ownership with channels.list(mine=true).
+// requireAnalytics keeps an already granted yt-analytics.readonly and the youtube.readonly that reports.query needs with it:
+// a partial Google consent that drops either never replaces the stored token, so a reconnect cannot stop channel statistics.
+export async function verifyYouTubePublishingConnection({channel,credentials={},fetchImpl=fetch,clock=()=>new Date().toISOString(),signal,authorize,requireComments=false,requirePublishing=true,requireAnalytics=false,requireReadonly=false}={}) {
+  // requireReadonly keeps an already granted youtube.readonly (channel statistics reads): a comment reconnect whose consent
+  // returns only force-ssl is refused, so the stored token never loses it.
+  const scopes=String(credentials.scope||'').split(/[ ,]+/),needed=[...new Set([...(requirePublishing?YOUTUBE_PUBLISH_SCOPES:[]),...(requireComments?[YOUTUBE_COMMENT_SCOPE]:[]),...(requireReadonly?[YOUTUBE_READONLY_SCOPE]:[])])];
+  if(!needed.length&&!requireAnalytics)throw new OAuthError('YOUTUBE_SCOPES_REQUIRED','확인할 YouTube 권한을 고르지 않았어요.',409);
+  if(requireAnalytics&&credentials.accessToken&&YOUTUBE_ANALYTICS_REQUIRED.some(scope=>!scopes.includes(scope)))throw new OAuthError('YOUTUBE_SCOPES_REQUIRED','기존 YouTube 통계(Analytics) 조회 권한도 함께 허용해 주세요. 통계 권한이 빠진 연결로는 바꾸지 않았어요.',409);
+  if(!credentials.accessToken||needed.some(scope=>!scopes.includes(scope)))throw new OAuthError('YOUTUBE_SCOPES_REQUIRED',requirePublishing&&requireComments?'Google 로그인에서 YouTube 조회·업로드·댓글 관리 권한을 모두 허용해 주세요.':requireComments&&requireReadonly?'Google 로그인에서 YouTube 조회·댓글 관리 권한을 모두 허용해 주세요. 조회 권한이 빠진 연결로는 바꾸지 않았어요.':requireComments?'Google 로그인에서 YouTube 댓글 관리 권한을 허용해 주세요.':requireReadonly&&!requirePublishing?'Google 로그인에서 YouTube 조회 권한을 허용해 주세요.':'Google 로그인에서 YouTube 조회·업로드 권한을 모두 허용해 주세요.',409);
   if(!Number.isFinite(Date.parse(credentials.expiresAt))||Date.parse(credentials.expiresAt)<=Date.parse(clock()))throw new OAuthError('YOUTUBE_TOKEN_EXPIRED','YouTube 로그인 유효 기간을 확인하지 못했어요. 다시 연결해 주세요.',409);
   const combined=signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000);
   const read=async query=>{
@@ -229,6 +247,8 @@ export async function verifyYouTubePublishingConnection({channel,credentials={},
   const mine=await read({mine:'true'});if(!mine.items.some(item=>item.id===id)||credentials.accountId&&credentials.accountId!==id)throw new OAuthError('YOUTUBE_ACCOUNT_MISMATCH','등록한 YouTube 채널의 소유자 계정으로 로그인해 주세요.',409);
   authorize?.();return {identity:{id},credentials:{...credentials,accountId:id,authType:'google-oauth',permissionsVerifiedAt:new Date(clock()).toISOString()}};
 }
+
+export const verifyYouTubeCommentConnection=(options={})=>verifyYouTubePublishingConnection({...options,requireComments:true,requirePublishing:options.requirePublishing===true});
 
 export async function exchangeCode(platform, { clientId, clientSecret, redirectUri, code, verifier, apiVersion } = {}, { fetchImpl = fetch } = {}) {
   definition(platform);

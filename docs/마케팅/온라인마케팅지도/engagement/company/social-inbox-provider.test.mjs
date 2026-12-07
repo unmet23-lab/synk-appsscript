@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {Store} from './store.mjs';
 import {createSocialInboxProvider} from './social-inbox-provider.mjs';
 import {createHash} from 'node:crypto';
-import {loadInboxProgress,validInboxCursor} from './social-inbox-progress.mjs';
+import {loadInboxProgress,validInboxCursor,youtubeProgressBinding,loadYouTubeProgress} from './social-inbox-progress.mjs';
 
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
 function fixture(t,{platform='instagram',authType=platform==='instagram'?'instagram-login':'facebook-page',scope}={}){
@@ -382,6 +382,7 @@ test('the recent lane reads the first page of every new post before a busy post 
   assert.ok(f.store.all('socialInbox').filter(row=>row.nativePostId==='200').length>=50,'the busy post still gets its pages');
 });
 
+// ───────── 2026-12-07: own-comment author ids (Meta) and YouTube collection ─────────
 test('Meta top-level comments keep the author id and mark the account’s own comments without a revision bump for old rows',async t=>{
   const f=fixture(t);f.enable();
   f.setHandler(path=>path==='200/comments'?json({data:[{id:'300',text:'고정 안내',timestamp:'2026-10-13T00:00:00Z',username:'synk',from:{id:'100'}},{id:'302',text:'질문',timestamp:'2026-10-13T00:00:00Z',username:'reader',from:{id:'777'}}]}):null);
@@ -391,12 +392,12 @@ test('Meta top-level comments keep the author id and mark the account’s own co
   // A row saved before these fields existed gains them on the next scan without changing its revision.
   const {authorExternalId,isOwnComment,...legacy}=other;f.store.put('socialInbox',other.id,{...legacy,revision:4});f.advance(1000);
   const again=await f.sync();const upgraded=f.store.get('socialInbox',other.id);assert.equal(upgraded.revision,4);assert.equal(upgraded.authorExternalId,'777');assert.equal(again.updated,0);
-  // GA1: if a later rescan omits from.id, keep the already-verified authorExternalId and isOwnComment without bumping revision.
+  // GA1 (c0f61eb848): if a later rescan omits from.id, keep the already-verified authorExternalId and isOwnComment without bumping revision.
   f.setHandler(path=>path==='200/comments'?json({data:[{id:'300',text:'고정 안내',timestamp:'2026-10-13T00:00:00Z',username:'synk'},{id:'302',text:'질문',timestamp:'2026-10-13T00:00:00Z',username:'reader'}]}):null);
-  f.advance(1000);const ownRev=own.revision,rescan=await f.sync();
+  f.advance(1000);const ownRev=f.store.get('socialInbox',own.id).revision,rescan=await f.sync();
   const keptOwn=f.store.get('socialInbox',own.id),keptOther=f.store.get('socialInbox',other.id);
   assert.equal(keptOwn.isOwnComment,true);assert.equal(keptOwn.authorExternalId,'100');assert.equal(keptOwn.revision,ownRev);
-  assert.equal(keptOther.isOwnComment,false);assert.equal(keptOther.authorExternalId,'777');assert.equal(rescan.updated,0);
+  assert.equal(keptOther.isOwnComment,false);assert.equal(keptOther.authorExternalId,'777');assert.equal(keptOther.revision,4);assert.equal(rescan.updated,0);
 });
 
 test('Meta progress item validation accepts optional numeric authorExternalId and boolean isOwnComment and rejects invalid values',()=>{
@@ -406,4 +407,1095 @@ test('Meta progress item validation accepts optional numeric authorExternalId an
   assert.equal(loadInboxProgress(wrap({...base,authorExternalId:null,isOwnComment:true}),'b',at).resetReason,undefined);
   assert.equal(loadInboxProgress(wrap({...base,authorExternalId:'not-numeric',isOwnComment:false}),'b',at).resetReason,'invalid-progress');
   assert.equal(loadInboxProgress(wrap({...base,authorExternalId:'777',isOwnComment:'yes'}),'b',at).resetReason,'invalid-progress');
+});
+
+test('Meta progress tasks keep strict numeric ids and YouTube tasks must say they are YouTube',()=>{
+  const at='2026-12-07T00:00:00.000Z',item={externalId:'Ugz1234567890abc',nativePostId:'dQw4w9WgXcQ',parentExternalId:null,text:'hi',accountReply:false,hiddenAccountReply:false,authorKnown:true,authorExternalId:'UC'+'a'.repeat(22),isOwnComment:false};
+  const task={kind:'item',item,scanId:'s',scanLane:'recent',startedAt:at,observedAt:at};
+  assert.equal(loadInboxProgress({schema:1,binding:'b',history:[task]},'b',at).resetReason,'invalid-progress');
+  assert.equal(loadInboxProgress({schema:1,binding:'b',history:[{...task,platform:'youtube'}]},'b',at).resetReason,undefined);
+  assert.equal(loadInboxProgress({schema:1,binding:'b',history:[{...task,platform:'tiktok'}]},'b',at).resetReason,'invalid-progress');
+});
+
+const YT_CHANNEL='UC'+'A1b2C3d4E5f6G7h8I9j0K1'.slice(0,22),YT_VIDEO='dQw4w9WgXcQ',YT_READ='https://www.googleapis.com/auth/youtube.readonly',YT_FORCE='https://www.googleapis.com/auth/youtube.force-ssl';
+const YT_UPLOAD='https://www.googleapis.com/auth/youtube.upload';
+function youtubeFixture(t,{scope=YT_READ+' '+YT_UPLOAD+' '+YT_FORCE,threads}={}){
+  const directory=mkdtempSync(join(tmpdir(),'synk-inbox-youtube-')),store=new Store(directory);t.after(()=>{store.close();rmSync(directory,{recursive:true,force:true});});
+  const admin={id:'admin',role:'admin',active:true},member={id:'member',role:'member',active:true,teamId:'a'};for(const user of [admin,member])store.put('users',user.id,user);
+  const channel={id:'yt',platform:'youtube',externalId:YT_CHANNEL,handle:'@synk',ownerIds:[member.id],teamId:'a',active:true,connectionVersion:2};store.put('channels',channel.id,channel);
+  let at='2026-12-07T00:00:00.000Z';
+  const credentials={accessToken:'synthetic-google-secret',refreshToken:'synthetic-refresh',authType:'google-oauth',scope,expiresAt:'2026-12-07T01:00:00.000Z',accountId:YT_CHANNEL};store.setSecret('channel:yt',credentials);
+  const comment=(id,author,text,extra={})=>({id,snippet:{videoId:YT_VIDEO,textDisplay:text,textOriginal:text,authorDisplayName:author===YT_CHANNEL?'SYNK':'Viewer',authorChannelId:{value:author},publishedAt:at,...extra}});
+  const viewer='UC'+'v'.repeat(22);
+  const defaultThreads=[
+    {id:'UgxTHREADid000001',snippet:{channelId:YT_CHANNEL,videoId:YT_VIDEO,totalReplyCount:1,topLevelComment:comment('UgxTOPLEVELid0001',viewer,'영상 잘 봤어요')},replies:{comments:[comment('UgxTOPLEVELid0001.AAAAreply01',YT_CHANNEL,'고마워요!',{parentId:'UgxTOPLEVELid0001'})]}},
+    {id:'UgxTHREADid000002',snippet:{channelId:YT_CHANNEL,videoId:YT_VIDEO,totalReplyCount:0,topLevelComment:comment('UgxTOPLEVELid0002',YT_CHANNEL,'고정 댓글입니다')}},
+  ];
+  const calls=[];let custom;
+  const fetchImpl=async(url,init)=>{calls.push({url,init});const parsed=new URL(url),special=await custom?.(parsed,init);if(special)return special;
+    if(parsed.pathname==='/youtube/v3/channels')return json({items:[{id:YT_CHANNEL}]});
+    if(parsed.pathname==='/youtube/v3/commentThreads')return json({items:threads??defaultThreads});
+    throw Error('Unexpected synthetic endpoint '+parsed.pathname);};
+  const provider=createSocialInboxProvider({store,fetchImpl,clock:()=>at});
+  return {store,admin,member,channel,credentials,calls,provider,viewer,comment,setHandler:value=>{custom=value;},now:()=>at,advance:ms=>{at=new Date(Date.parse(at)+ms).toISOString();},enable:()=>provider.configure(admin,{channelId:channel.id,enabled:true}),sync:(options={})=>provider.sync(member,{channelId:channel.id,...options})};
+}
+
+test('YouTube upload-only grants (readonly + upload) are SCOPES_REQUIRED and never call commentThreads',async t=>{
+  const f=youtubeFixture(t,{scope:YT_READ+' '+YT_UPLOAD});f.enable();const cap=f.provider.capability(f.channel);
+  assert.equal(cap.available,false);assert.equal(cap.canSync,false);assert.equal(cap.canReply,false);assert.equal(cap.replyMode,'unavailable');
+  assert.equal(cap.errorCode,'SCOPES_REQUIRED');assert.deepEqual(cap.missingScopes,[YT_FORCE]);assert.deepEqual(cap.requiredScopes,[YT_FORCE]);
+  await assert.rejects(f.sync(),{code:'SCOPES_REQUIRED'});assert.equal(f.calls.length,0);
+});
+
+test('YouTube collects with force-ssl and stores top-level comment ids, not thread ids',async t=>{
+  const f=youtubeFixture(t);const before=f.provider.capability(f.channel);assert.equal(before.provider,'youtube');
+  f.enable();const cap=f.provider.capability(f.channel);assert.equal(cap.canSync,true);assert.equal(cap.canReply,true);assert.equal(cap.replyMode,'reply');assert.deepEqual(cap.requiredScopes,[YT_FORCE]);
+  assert.equal(f.provider.settings(f.admin).channels[0].canConfigure,true);
+  const result=await f.sync();assert.equal(result.imported,3);assert.equal(result.outboundSent,false);assert.equal(result.status,'scanned');
+  const rows=f.store.all('socialInbox'),top=rows.find(r=>r.externalId==='UgxTOPLEVELid0001'),reply=rows.find(r=>r.parentExternalId==='UgxTOPLEVELid0001'),pinned=rows.find(r=>r.externalId==='UgxTOPLEVELid0002');
+  assert.ok(!rows.some(r=>r.externalId.startsWith('UgxTHREAD')),'thread ids are never stored');
+  assert.equal(top.source,'api:youtube');assert.equal(top.nativePostId,YT_VIDEO);assert.equal(top.sourceAccountId,YT_CHANNEL);assert.equal(top.url,'https://www.youtube.com/watch?v='+YT_VIDEO+'&lc=UgxTOPLEVELid0001');
+  assert.equal(top.authorExternalId,f.viewer);assert.equal(top.isOwnComment,false);assert.equal(top.author,'Viewer');
+  assert.equal(pinned.isOwnComment,true);assert.equal(reply.isOwnComment,true);
+  assert.equal(top.externalReplyEvidence.source,'youtube-read');assert.equal(top.externalReplyEvidence.method,'author-id-match');assert.deepEqual(top.externalReplyEvidence.replyIds,['UgxTOPLEVELid0001.AAAAreply01']);assert.equal(top.externalReplyEvidence.complete,true);
+  const list=f.calls.find(c=>new URL(c.url).pathname==='/youtube/v3/commentThreads'),params=new URL(list.url).searchParams;
+  assert.equal(params.get('allThreadsRelatedToChannelId'),YT_CHANNEL);assert.equal(params.get('order'),'time');assert.equal(params.get('part'),'snippet,replies');
+  assert.ok(f.calls.every(c=>c.init.method==='GET'&&c.init.redirect==='error'&&!c.init.body&&new URL(c.url).origin==='https://www.googleapis.com'));
+  assert.equal(new URL(f.calls[0].url).searchParams.get('mine'),'true');
+  // Rescan is idempotent.
+  f.advance(1000);const again=await f.sync();assert.equal(again.imported,0);assert.equal(again.updated,0);
+});
+
+test('YouTube 403 insufficientPermissions becomes SCOPES_REQUIRED and keeps the channel unavailable until reconnect',async t=>{
+  const f=youtubeFixture(t);f.enable();
+  f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({error:{code:403,errors:[{reason:'insufficientPermissions'}]}},403):null);
+  await assert.rejects(f.sync(),{code:'SCOPES_REQUIRED'});assert.equal(f.store.all('socialInbox').length,0);
+  const cap=f.provider.capability(f.channel);assert.equal(cap.canSync,false);assert.equal(cap.errorCode,'SCOPES_REQUIRED');
+});
+
+test('YouTube reply capability needs force-ssl and the inbox marks a thread with an own reply as answered',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t,{scope:YT_FORCE});f.enable();const cap=f.provider.capability(f.channel);assert.equal(cap.canReply,true);assert.equal(cap.replyMode,'reply');
+  await f.sync();const top=f.store.all('socialInbox').find(r=>r.externalId==='UgxTOPLEVELid0001'),reply=f.store.all('socialInbox').find(r=>r.parentExternalId==='UgxTOPLEVELid0001');
+  const state=inboxReplyState(top,f.store.get('channels','yt'));assert.equal(state.alreadyAnswered,true);assert.equal(state.observedReply.replyCount,1);
+  assert.equal(inboxReplyState(reply,f.store.get('channels','yt')).isAccountReply,true);
+  // A Meta channel never accepts YouTube evidence.
+  assert.equal(inboxReplyState(top,{...f.store.get('channels','yt'),platform:'instagram'}).observedReply,null);
+});
+
+test('YouTube rejects another signed-in channel, treats disabled comments as a warning and backs off on quota',async t=>{
+  const f=youtubeFixture(t);f.enable();
+  f.setHandler(url=>url.pathname==='/youtube/v3/channels'?json({items:[{id:'UC'+'z'.repeat(22)}]}):null);
+  await assert.rejects(f.sync(),{code:'ACCOUNT_MISMATCH'});assert.equal(f.store.all('socialInbox').length,0);
+  assert.equal(f.provider.capability(f.channel).canSync,false,'a mismatch stays visible until the channel is set up again');f.enable();
+  f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({error:{code:403,errors:[{reason:'commentsDisabled'}]}},403):null);f.advance(1000);
+  const disabled=await f.sync();assert.equal(disabled.imported,0);assert.equal(disabled.coverage.commentsDisabled,true);assert.ok(disabled.warnings.length);
+  assert.equal(disabled.status,'partial');assert.equal(disabled.coverage.status,'partial');assert.ok(disabled.coverage.partialReasons.includes('comments-disabled'));
+  f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({error:{code:403,errors:[{reason:'quotaExceeded'}]}},403):null);f.advance(1000);
+  await assert.rejects(f.sync(),{code:'RATE_LIMIT'});assert.ok(f.store.get('socialInboxRequests','yt').retryAt>Date.parse('2026-12-07T05:00:00.000Z'));
+});
+
+test('YouTube collection waits for a renewed token instead of failing on an hourly expiry, and stops a scan at 20 requests',async t=>{
+  const f=youtubeFixture(t);f.enable();f.advance(2*3600000);
+  assert.equal(f.provider.capability(f.channel).canSync,true,'a refresh token keeps the channel collectable');
+  await assert.rejects(f.sync(),{code:'AUTH_REQUIRED'},'an expired token that was not renewed is never used');
+  f.store.setSecret('channel:yt',{...f.credentials,expiresAt:'2026-12-08T00:00:00.000Z'});f.enable();
+  let page=0;f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({items:[{id:'UgxTHREADpage'+String(page).padStart(4,'0'),snippet:{channelId:YT_CHANNEL,videoId:YT_VIDEO,totalReplyCount:0,topLevelComment:{id:'UgxTOPpage'+String(page).padStart(5,'0'),snippet:{videoId:YT_VIDEO,textDisplay:'댓글 '+page,authorChannelId:{value:f.viewer},publishedAt:'2026-12-07T00:00:00Z'}}}}],nextPageToken:'token-'+(++page)}):null);
+  const result=await f.sync({maxComments:1000});assert.equal(result.status,'partial');assert.equal(result.coverage.requestsUsed,20);assert.ok(result.coverage.partialReasons.includes('recent-request-limit'));
+});
+
+// ───────── 2026-12-07 cross review: YouTube limits, history cursor, long threads, races and deletions ─────────
+const YT_VIDEO2='abcdefghijk';
+// Honours maxResults and returns nextPageToken like the Data API (offset tokens are synthetic).
+const pagedItems=(all,url,prefix)=>{const size=Number(url.searchParams.get('maxResults'))||20,token=url.searchParams.get('pageToken'),start=token?Number(token.slice(prefix.length)):0;return {items:all.slice(start,start+size),...(start+size<all.length?{nextPageToken:prefix+(start+size)}:{})};};
+const ytThread=(f,topId,{video=YT_VIDEO,total=0,replies=[],author=f.viewer}={})=>({id:'Ugx'+topId,snippet:{channelId:YT_CHANNEL,videoId:video,totalReplyCount:total,topLevelComment:f.comment(topId,author,'댓글 '+topId,{videoId:video})},...(replies.length?{replies:{comments:replies}}:{})});
+
+test('YouTube maxComments keeps the next page as a history cursor and the next run reads page 2 instead of starting over',async t=>{
+  const f=youtubeFixture(t);f.enable();const tokens=[];
+  f.setHandler(url=>{if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');tokens.push(token);
+    return token==='page-2'?json({items:[ytThread(f,'UgxPAGE2top0001')]}):json({items:[ytThread(f,'UgxPAGE1top0001')],nextPageToken:'page-2'});});
+  const first=await f.sync({maxComments:1});assert.equal(first.imported,1);assert.equal(first.status,'partial');assert.equal(first.coverage.progress.historyPending,true);
+  assert.deepEqual(f.store.all('socialInbox').map(r=>r.externalId),['UgxPAGE1top0001']);
+  const saved=f.store.get('socialInboxConnections','yt').progress;assert.equal(saved.historyPageToken,'page-2');assert.equal(saved.platform,'youtube');
+  f.advance(1000);const second=await f.sync({maxComments:1});assert.equal(second.imported,1);assert.equal(tokens.at(-1),'page-2');
+  assert.deepEqual(f.store.all('socialInbox').map(r=>r.externalId).sort(),['UgxPAGE1top0001','UgxPAGE2top0001']);
+  assert.equal(second.coverage.progress.historyPending,false);assert.ok(second.coverage.progress.historyCompletedAt);
+  // A new configuration version drops the old cursor but keeps the revision (it never goes back, see Fable P1-2).
+  const kept=f.store.get('socialInboxConnections','yt').progress.revision;assert.ok(kept>0);
+  f.enable();assert.deepEqual(f.store.get('socialInboxConnections','yt').progress,{revision:kept});
+});
+
+test('YouTube maxPosts and maxComments are strict upper bounds and skipped threads are read on the next run',async t=>{
+  const f=youtubeFixture(t);f.enable();
+  const page=[ytThread(f,'UgxLIMITtop0001'),ytThread(f,'UgxLIMITtop0002',{video:YT_VIDEO2}),ytThread(f,'UgxLIMITtop0003')];const sizes=[];
+  // Like YouTube, the synthetic list answers at most maxResults threads and says where the next page starts.
+  f.setHandler(url=>{if(url.pathname!=='/youtube/v3/commentThreads')return null;sizes.push(Number(url.searchParams.get('maxResults')));return json(pagedItems(page,url,'tp-'));});
+  const result=await f.sync({maxPosts:1,maxComments:2});assert.deepEqual(sizes,[2]);
+  // Only 2 threads were asked for; the second belongs to another video and waits for the next run.
+  const rows=f.store.all('socialInbox');assert.ok(rows.length<=2);assert.equal(rows.length,1);assert.equal(new Set(rows.map(r=>r.nativePostId)).size,1);
+  assert.equal(result.status,'partial');assert.ok(result.coverage.partialReasons.includes('recent-post-limit'));assert.ok(result.coverage.postsChecked<=1);assert.ok(result.coverage.commentsReceived<=2);
+  f.advance(1000);const next=await f.sync({maxPosts:1,maxComments:2});assert.equal(next.imported,1);
+  assert.ok(f.store.all('socialInbox').some(r=>r.externalId==='UgxLIMITtop0002'),'the thread over the post limit is not lost');
+});
+
+test('YouTube threads with more than 5 replies are read through comments.list and an own 6th reply counts as answered',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxBIGthread0001';
+  const reply=(n,author)=>f.comment(top+'.r'+String(n).padStart(8,'0'),author,'답글 '+n,{parentId:top});
+  const viewers=[1,2,3,4,5].map(n=>reply(n,f.viewer)),all=[...viewers,reply(6,YT_CHANNEL)];const listed=[];
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,top,{total:6,replies:viewers})]});
+    if(url.pathname==='/youtube/v3/comments'){listed.push(url.searchParams);return json({items:all});}
+    return null;});
+  const result=await f.sync();assert.equal(result.status,'scanned');
+  assert.equal(listed.length,1);assert.equal(listed[0].get('parentId'),top);assert.equal(listed[0].get('maxResults'),'100');assert.equal(listed[0].get('part'),'snippet');
+  const row=f.store.all('socialInbox').find(r=>r.externalId===top);assert.equal(row.externalReplyEvidence.complete,true);assert.deepEqual(row.externalReplyEvidence.replyIds,[top+'.r00000006']);
+  assert.equal(inboxReplyState(row,f.store.get('channels','yt')).alreadyAnswered,true);
+});
+
+test('YouTube long threads that cannot be read to the end inside the request budget stay incomplete and partial',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxBUDGETthr0001';let page=0;
+  const viewers=[1,2,3,4,5].map(n=>f.comment(top+'.r'+String(n).padStart(8,'0'),f.viewer,'답글',{parentId:top}));
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,top,{total:500,replies:viewers})]});
+    if(url.pathname==='/youtube/v3/comments')return json({items:[f.comment(top+'.p'+String(++page).padStart(8,'0'),f.viewer,'답글',{parentId:top})],nextPageToken:'reply-page-'+page});
+    return null;});
+  const result=await f.sync({maxComments:1000});assert.equal(result.status,'partial');assert.ok(result.coverage.partialReasons.includes('reply-budget-limit'));assert.equal(result.coverage.requestsUsed,20);
+  const row=f.store.all('socialInbox').find(r=>r.externalId===top);assert.notEqual(row.externalReplyEvidence?.complete,true);
+});
+
+test('a delayed YouTube scan response cannot replace newer reply evidence recorded by a preview meanwhile',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxRACEtop00001',replyId=top+'.PREVIEWreply';
+  f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({items:[ytThread(f,top)]}):null);
+  await f.sync();const key=f.store.all('socialInbox').find(r=>r.externalId===top).id;
+  f.advance(60000);
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;
+    f.advance(1000);const row=f.store.get('socialInbox',key),observedAt=f.now();
+    f.store.put('socialInbox',key,{...row,externalReplyEvidence:{source:'youtube-read',method:'author-id-match',connectionVersion:2,sourceAccountId:YT_CHANNEL,replyIds:[replyId],replyCount:1,replySetHash:createHash('sha256').update(JSON.stringify([replyId])).digest('hex'),latestReplyExternalId:replyId,latestReplyAt:observedAt,observedAt,complete:true},metaReplyProofIds:[replyId],metaReplyCompleteAt:observedAt,revision:row.revision+1});
+    return json({items:[ytThread(f,top)]});});
+  await f.sync();const row=f.store.get('socialInbox',key);
+  assert.equal(row.externalReplyEvidence.replyCount,1);assert.deepEqual(row.externalReplyEvidence.replyIds,[replyId]);
+  assert.equal(inboxReplyState(row,f.store.get('channels','yt')).alreadyAnswered,true);
+});
+
+test('a YouTube own reply deleted on the platform clears the answer and the reply row after a complete rescan',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();await f.sync();const channel=f.store.get('channels','yt');
+  const before=f.store.all('socialInbox').find(r=>r.externalId==='UgxTOPLEVELid0001');assert.equal(inboxReplyState(before,channel).alreadyAnswered,true);
+  f.advance(60000);
+  f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({items:[
+    {id:'UgxTHREADid000001',snippet:{channelId:YT_CHANNEL,videoId:YT_VIDEO,totalReplyCount:0,topLevelComment:f.comment('UgxTOPLEVELid0001',f.viewer,'영상 잘 봤어요')}},
+    {id:'UgxTHREADid000002',snippet:{channelId:YT_CHANNEL,videoId:YT_VIDEO,totalReplyCount:0,topLevelComment:f.comment('UgxTOPLEVELid0002',YT_CHANNEL,'고정 댓글입니다')}}]}):null);
+  const result=await f.sync();assert.ok(result.updated>0);
+  const top=f.store.all('socialInbox').find(r=>r.externalId==='UgxTOPLEVELid0001'),reply=f.store.all('socialInbox').find(r=>r.parentExternalId==='UgxTOPLEVELid0001');
+  assert.equal(top.externalReplyEvidence.replyCount,0);assert.equal(inboxReplyState(top,channel).alreadyAnswered,false);assert.equal(inboxReplyState(top,channel).observedReply,null);
+  assert.equal(reply.metaAccountReply.confirmed,false);assert.equal(reply.metaAccountReply.deleted,true);assert.equal(inboxReplyState(reply,channel).isAccountReply,false);
+});
+
+// ───────── 2026-12-07 second review: long reply tails, ghost replies, history starvation, expired page tokens ─────────
+const ytReplies=(f,top,count,{own=[]}={})=>Array.from({length:count},(_,i)=>f.comment(top+'.r'+String(i+1).padStart(8,'0'),own.includes(i+1)?YT_CHANNEL:f.viewer,'답글 '+(i+1),{parentId:top}));
+function pendingHistory(f,token){
+  const settings=f.store.get('socialInboxConnections','yt');
+  f.store.put('socialInboxConnections','yt',{...settings,progress:{schema:1,platform:'youtube',binding:youtubeProgressBinding(f.store.get('channels','yt'),settings),revision:0,historyPending:true,historyPageToken:token,historySkipIds:[],historyCompletedAt:null,lastCheckpointAt:null,smallTurn:null}});
+}
+
+test('a YouTube thread with 205 replies over maxComments 200 keeps own-reply proof from the full list and saves the tail next run',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxTAILthread001',all=ytReplies(f,top,205,{own:[205]}),pages=[];
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,top,{total:205,replies:all.slice(0,5)})]});
+    if(url.pathname==='/youtube/v3/comments'){pages.push([url.searchParams.get('pageToken'),url.searchParams.get('maxResults')]);return json(pagedItems(all,url,'rp-'));}
+    return null;});
+  const first=await f.sync({maxComments:200});assert.equal(first.status,'partial');assert.ok(first.coverage.partialReasons.includes('recent-comment-limit'));
+  assert.deepEqual(pages,[[null,'100'],['rp-100','100'],['rp-200','100']]);
+  const replyRows=()=>f.store.all('socialInbox').filter(r=>r.parentExternalId===top);
+  assert.equal(replyRows().length,199,'parent + 199 replies stay inside maxComments');
+  const parent=f.store.all('socialInbox').find(r=>r.externalId===top);
+  assert.deepEqual(parent.externalReplyEvidence.replyIds,[top+'.r00000205'],'the own 205th reply proves the answer although its row was not saved');
+  assert.equal(inboxReplyState(parent,f.store.get('channels','yt')).alreadyAnswered,true);
+  const cursors=f.store.get('socialInboxConnections','yt').progress.replyCursors;assert.equal(cursors.length,1);const cursor=cursors[0];
+  assert.equal(cursor.parentId,top);assert.equal(cursor.videoId,YT_VIDEO);assert.equal(cursor.pageToken,'rp-100');assert.equal(cursor.seenIds.length,99);
+  f.advance(60000);pages.length=0;const second=await f.sync({maxComments:200});
+  assert.deepEqual(pages.slice(0,2),[['rp-100','100'],['rp-200','100']],'the tail resumes from the saved page');
+  assert.equal(replyRows().length,205,'every reply row is saved after the second run');
+  assert.ok(replyRows().find(r=>r.externalId===top+'.r00000205').isOwnComment);
+  assert.deepEqual(f.store.get('socialInboxConnections','yt').progress.replyCursors,[],'the tail cursor is finished and not set again for rows that exist');
+  assert.ok(second.coverage.commentsReceived<=200);
+});
+
+test('a YouTube full reply read uses only comments.list, so a reply deleted after the thread page leaves no ghost proof',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxGHOSTthread01',replies=ytReplies(f,top,7,{own:[3]});
+  const embedded=replies.slice(0,5),listed=replies.filter((_,i)=>i!==2);// own reply 3 deleted between the two requests
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,top,{total:7,replies:embedded})]});
+    if(url.pathname==='/youtube/v3/comments')return json({items:listed});
+    return null;});
+  const result=await f.sync();assert.equal(result.status,'scanned');
+  const parent=f.store.all('socialInbox').find(r=>r.externalId===top);
+  assert.equal(parent.externalReplyEvidence?.complete??true,true);assert.deepEqual(parent.externalReplyEvidence?.replyIds??[],[]);
+  assert.ok(!f.store.all('socialInbox').some(r=>r.externalId===top+'.r00000003'),'the deleted embedded reply is not saved');
+  assert.equal(f.store.all('socialInbox').filter(r=>r.parentExternalId===top).length,6);
+});
+
+test('pending YouTube history still gets requests when the newest pages never end: the recent pass uses at most half',async t=>{
+  const f=youtubeFixture(t);f.enable();pendingHistory(f,'old-page-0001');const seen=[];let n=0;
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');seen.push(token);
+    if(token==='old-page-0001')return json({items:[ytThread(f,'UgxOLDhistory001')]});
+    n++;return json({items:[ytThread(f,'UgxNEWrecent'+String(n).padStart(4,'0'))],nextPageToken:'new-page-'+String(n).padStart(4,'0')});});
+  const result=await f.sync({maxComments:1000});
+  assert.ok(seen.includes('old-page-0001'),'the history cursor is read in the same run');
+  assert.ok(result.coverage.partialReasons.includes('recent-request-limit'));assert.ok(f.store.all('socialInbox').some(r=>r.externalId==='UgxOLDhistory001'));
+  assert.equal(seen.filter(token=>token!=='old-page-0001').length,9,'channels.list + 9 recent pages = 10 requests');
+  assert.equal(f.store.get('socialInboxConnections','yt').progress.historyPending,false);
+});
+
+test('an expired YouTube page token (400 invalidPageToken) resets the saved cursor with a warning and the next run recovers',async t=>{
+  const f=youtubeFixture(t);f.enable();pendingHistory(f,'expired-token-01');const seen=[];
+  const invalid=()=>json({error:{code:400,errors:[{reason:'invalidPageToken'}]}},400);
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');seen.push(token);
+    return token==='expired-token-01'?invalid():json({items:[ytThread(f,'UgxRECOVERtop001')]});});
+  const first=await f.sync();assert.equal(first.status,'partial');assert.ok(first.warnings.some(w=>w.includes('만료')));assert.ok(first.coverage.partialReasons.includes('cursor-unavailable'));
+  let progress=f.store.get('socialInboxConnections','yt').progress;assert.equal(progress.historyPageToken,null);assert.equal(progress.historyPending,true);
+  f.advance(60000);seen.length=0;const second=await f.sync();assert.ok(!seen.includes('expired-token-01'));
+  progress=f.store.get('socialInboxConnections','yt').progress;assert.equal(progress.historyPending,false);assert.ok(progress.historyCompletedAt);assert.equal(second.status,'scanned');
+  // comments.list: an expired reply page token ends that thread's read as incomplete instead of failing the scan.
+  const top='UgxLONGexpired01',replies=ytReplies(f,top,150);
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,top,{total:150,replies:replies.slice(0,5)})]});
+    if(url.pathname==='/youtube/v3/comments')return url.searchParams.get('pageToken')?invalid():json(pagedItems(replies,url,'rp-'));
+    return null;});
+  f.advance(60000);const third=await f.sync();assert.equal(third.status,'partial');assert.ok(third.warnings.some(w=>w.includes('만료')));
+  assert.notEqual(f.store.all('socialInbox').find(r=>r.externalId===top).externalReplyEvidence?.complete,true);
+});
+
+// ───────── 2026-12-07 third review (GA1~GA3, GA9, GA10): reply cursor queue, deleted parents, proof merge, fair shares ─────────
+const replyKey=(f,id)=>f.store.all('socialInbox').find(r=>r.externalId===id);
+const replyCount=(f,top)=>f.store.all('socialInbox').filter(r=>r.parentExternalId===top).length;
+const cursorsOf=f=>f.store.get('socialInboxConnections','yt').progress.replyCursors;
+// First run: one long thread on the newest page, cut by maxComments 200, leaves a reply cursor.
+async function longThreadFirstRun(f,top,all,{video=YT_VIDEO}={}){
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,top,{video,total:all.length,replies:all.slice(0,5)})]});
+    if(url.pathname==='/youtube/v3/comments')return json(pagedItems(all,url,'rp-'));
+    return null;});
+  const first=await f.sync({maxComments:200});assert.equal(first.status,'partial');
+  assert.deepEqual(cursorsOf(f).map(c=>c.parentId),[top]);f.advance(60000);return first;
+}
+function keepHistoryPending(f,token){
+  const settings=f.store.get('socialInboxConnections','yt');
+  f.store.put('socialInboxConnections','yt',{...settings,progress:{...settings.progress,historyPending:true,historyPageToken:token,historySkipIds:[],historyCompletedAt:null}});
+}
+
+test('a YouTube reply cursor whose parent was deleted (404) or whose comments were turned off (403) is dropped and the run goes on',async t=>{
+  for(const [status,reason] of [[404,'commentNotFound'],[403,'commentsDisabled']]){
+    const f=youtubeFixture(t);f.enable();const top='UgxGONEparent001';await longThreadFirstRun(f,top,ytReplies(f,top,205));
+    f.setHandler(url=>{
+      if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,'UgxAFTERgone0001',{video:YT_VIDEO2})]});
+      if(url.pathname==='/youtube/v3/comments')return json({error:{code:status,errors:[{reason}]}},status);
+      return null;});
+    const second=await f.sync({maxComments:200});
+    assert.ok(second.warnings.some(w=>w.includes('더 읽지 않아요')),reason+' leaves a warning');
+    assert.deepEqual(cursorsOf(f),[],reason+' drops only that cursor');
+    assert.ok(replyKey(f,'UgxAFTERgone0001'),reason+': the rest of the run still collects');
+    assert.equal(second.coverage.recentStatus,'complete');
+  }
+});
+
+test('a YouTube reply tail merges own replies with the full proof list: 31 own replies stay 31 and complete',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxPROOF31thread',own=[...Array.from({length:30},(_,i)=>i+1),205],all=ytReplies(f,top,205,{own});
+  await longThreadFirstRun(f,top,all);
+  let parent=replyKey(f,top);assert.equal(parent.externalReplyEvidence.replyCount,31);assert.equal(parent.externalReplyEvidence.replyIds.length,20);assert.equal(parent.metaReplyProofIds.length,31);assert.equal(parent.externalReplyEvidence.complete,true);
+  // The newest page no longer shows the long thread, so only the tail touches its evidence.
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,'UgxNEWERthread01',{video:YT_VIDEO2})]});
+    if(url.pathname==='/youtube/v3/comments')return json(pagedItems(all,url,'rp-'));
+    return null;});
+  await f.sync({maxComments:200});assert.equal(replyCount(f,top),205);assert.deepEqual(cursorsOf(f),[]);
+  parent=replyKey(f,top);assert.equal(parent.externalReplyEvidence.replyCount,31,'no proof is lost to the 20-id preview');assert.equal(parent.metaReplyProofIds.length,31);assert.equal(parent.externalReplyEvidence.complete,true,'complete does not regress');
+});
+
+test('a YouTube reply tail counts its video toward maxPosts and the history post count',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxPOSTStail0001',all=ytReplies(f,top,205);await longThreadFirstRun(f,top,all);
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,'UgxOTHERvideo001',{video:YT_VIDEO2})]});
+    if(url.pathname==='/youtube/v3/comments')return json(pagedItems(all,url,'rp-'));
+    return null;});
+  const second=await f.sync({maxPosts:1,maxComments:200});
+  assert.equal(replyCount(f,top),205,'the tail is saved');assert.equal(second.coverage.postsChecked,1);assert.equal(second.coverage.progress.historyPostsChecked,1);
+  assert.ok(!replyKey(f,'UgxOTHERvideo001'),'a second video would break maxPosts 1');assert.ok(second.coverage.partialReasons.includes('recent-post-limit'));
+  f.advance(60000);const third=await f.sync({maxPosts:1,maxComments:200});assert.ok(replyKey(f,'UgxOTHERvideo001'),'the other video is read on the next run');assert.equal(third.coverage.postsChecked,1);
+});
+
+test('two YouTube threads with 205 replies, one newest and one in history, both keep a reply cursor and are both finished',async t=>{
+  const f=youtubeFixture(t);f.enable();pendingHistory(f,'old-page-0001');
+  const a='UgxNEWlong00001',b='UgxOLDlong00001',repliesA=ytReplies(f,a,205,{own:[205]}),repliesB=ytReplies(f,b,205,{own:[205]});
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return url.searchParams.get('pageToken')==='old-page-0001'?json({items:[ytThread(f,b,{total:205,replies:repliesB.slice(0,5)})]}):json({items:[ytThread(f,a,{total:205,replies:repliesA.slice(0,5)})]});
+    if(url.pathname==='/youtube/v3/comments'){const parent=url.searchParams.get('parentId');return json(pagedItems(parent===a?repliesA:repliesB,url,'rp-'));}
+    return null;});
+  await f.sync({maxComments:200});
+  assert.deepEqual(cursorsOf(f).map(c=>c.parentId),[a,b],'neither long thread overwrites the other');
+  for(const top of [a,b])assert.equal(replyKey(f,top).externalReplyEvidence.replyCount,1);
+  for(let run=0;run<8&&cursorsOf(f).length;run++){f.advance(60000);const result=await f.sync({maxComments:200});assert.ok(result.coverage.commentsReceived<=200);}
+  assert.deepEqual(cursorsOf(f),[]);assert.equal(replyCount(f,a),205);assert.equal(replyCount(f,b),205);
+});
+
+test('pending YouTube history is still read when a 650-reply thread tail is waiting: tails and newest pages take at most half',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxHUGEthread001',all=ytReplies(f,top,650);await longThreadFirstRun(f,top,all);
+  keepHistoryPending(f,'old-page-0001');const seen=[];
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads'){const token=url.searchParams.get('pageToken');seen.push(token);return token==='old-page-0001'?json({items:[ytThread(f,'UgxOLDhistory650',{video:YT_VIDEO2})]}):json({items:[ytThread(f,'UgxNEWEST650run1')]});}
+    if(url.pathname==='/youtube/v3/comments')return json(pagedItems(all,url,'rp-'));
+    return null;});
+  const before=replyCount(f,top),result=await f.sync({maxComments:200});
+  assert.ok(seen.includes('old-page-0001'),'the history cursor gets its share');assert.ok(replyKey(f,'UgxOLDhistory650'),'history is not starved');
+  assert.ok(replyKey(f,'UgxNEWEST650run1'),'the newest page is read too');
+  const tail=replyCount(f,top)-before;assert.ok(tail>=1&&tail<=50,'the tail uses at most half of the half: '+tail);
+  assert.ok(result.coverage.commentsReceived<=200);assert.equal(f.store.get('socialInboxConnections','yt').progress.historyPending,false);
+  assert.deepEqual(cursorsOf(f).map(c=>c.parentId),[top],'the long tail keeps its place for the next run');
+});
+
+test('YouTube reply cursors load as a bounded FIFO queue and a saved single replyCursor is kept',()=>{
+  const cursor=n=>({parentId:'UgxQUEUEparent'+n,videoId:YT_VIDEO,pageToken:null,seenIds:[]}),base={schema:1,platform:'youtube',binding:'b',revision:3,historyPending:false,historyPageToken:null,historySkipIds:[],historyCompletedAt:null,lastCheckpointAt:null};
+  const legacy=loadYouTubeProgress({...base,replyCursor:cursor(1)},'b');assert.deepEqual(legacy.replyCursors,[cursor(1)]);assert.equal('replyCursor' in legacy,false);
+  const many=loadYouTubeProgress({...base,replyCursors:[1,2,3,4,5,6,7].map(cursor)},'b');assert.deepEqual(many.replyCursors.map(c=>c.parentId),[3,4,5,6,7].map(n=>'UgxQUEUEparent'+n));
+  const mixed=loadYouTubeProgress({...base,replyCursors:[cursor(1),{parentId:'bad id!',videoId:YT_VIDEO,pageToken:null,seenIds:[]},cursor(1),cursor(2)]},'b');assert.deepEqual(mixed.replyCursors.map(c=>c.parentId),['UgxQUEUEparent1','UgxQUEUEparent2']);
+  assert.equal(mixed.resetReason,null,'a bad cursor never resets the history cursor');
+});
+
+// ───────── 2026-12-07 v3 review (GA2~GA6): unread reply tails, gaps in the newest pages, deleted parents, distinct videos ─────────
+const ytNews=(f,count,{video=YT_VIDEO,prefix='UgxNEWburst'}={})=>Array.from({length:count},(_,i)=>ytThread(f,prefix+String(i+1).padStart(5,'0'),{video}));
+
+test('GA2: replies a run could not read inside its request budget wait as reply cursors and are all saved on the next run',async t=>{
+  const f=youtubeFixture(t);f.enable();
+  const threads=Array.from({length:20},(_,i)=>{const top='UgxSIXreply'+String(i+1).padStart(5,'0'),replies=ytReplies(f,top,6);return {top,replies,thread:ytThread(f,top,{total:6,replies:replies.slice(0,5)})};});
+  const listed=new Set();let paged=false;
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads'){paged=true;return json({items:threads.map(x=>x.thread)});}
+    if(url.pathname==='/youtube/v3/comments'){if(paged)listed.add(url.searchParams.get('parentId'));return json({items:threads.find(x=>x.top===url.searchParams.get('parentId')).replies});}
+    return null;});
+  const first=await f.sync();assert.equal(first.coverage.requestsUsed,20);assert.ok(first.coverage.partialReasons.includes('reply-budget-limit'));
+  const unread=threads.filter(x=>replyCount(f,x.top)<6).map(x=>x.top);
+  assert.deepEqual(unread,[threads[18].top,threads[19].top],'the last two threads got no comments.list request');
+  assert.deepEqual(cursorsOf(f).map(c=>[c.parentId,c.pageToken,c.seenIds.length]),unread.map(top=>[top,null,0]),'their 6th replies wait as cursors from the first page');
+  f.advance(60000);listed.clear();paged=false;const second=await f.sync();
+  for(const x of threads)assert.equal(replyCount(f,x.top),6,x.top+': every 6th reply is saved');
+  // GA6 (v3-r1): a thread this run could not read to the end queues again even when its saved row count equals YouTube's
+  // total (one deleted and one new reply keep the total). Only those unread threads queue, inside the 5-cursor cap.
+  // listed holds only threads read by the newest pass (tails run first, before commentThreads).
+  const unreadNow=threads.filter(x=>!listed.has(x.top)).map(x=>x.top);
+  assert.ok(unreadNow.length>0&&unreadNow.length<=5);
+  assert.deepEqual(cursorsOf(f).map(c=>[c.parentId,c.pageToken]),unreadNow.map(top=>[top,null]),'only threads left unread in this run wait again');assert.ok(second.coverage.commentsReceived<=200);
+});
+
+test('GA4: a parent deleted (404) or with comments turned off (403) during its reply read ends only that thread',async t=>{
+  const f=youtubeFixture(t);f.enable();const ok='UgxREPLYokay0001',gone='UgxREPLYgone0001',off='UgxREPLYoff00001';
+  const replies=Object.fromEntries([ok,gone,off].map(top=>[top,ytReplies(f,top,7)]));
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[gone,off,ok].map(top=>ytThread(f,top,{total:7,replies:replies[top].slice(0,5)}))});
+    if(url.pathname==='/youtube/v3/comments'){const parent=url.searchParams.get('parentId');
+      if(parent===gone)return json({error:{code:404,errors:[{reason:'commentNotFound'}]}},404);
+      if(parent===off)return json({error:{code:403,errors:[{reason:'commentsDisabled'}]}},403);
+      return json({items:replies[parent]});}
+    return null;});
+  const result=await f.sync();
+  assert.equal(replyCount(f,ok),7,'the healthy thread on the same page is read to the end');
+  assert.equal(replyCount(f,gone),5);assert.equal(replyCount(f,off),5);assert.ok(replyKey(f,gone)&&replyKey(f,off),'the parents seen on the page are still saved');
+  assert.ok(result.warnings.some(w=>w.includes('삭제')));assert.ok(result.warnings.some(w=>w.includes('꺼져')));
+  assert.deepEqual(cursorsOf(f),[],'a deleted or closed thread never waits as a reply cursor');
+  assert.notEqual(replyKey(f,gone).externalReplyEvidence?.complete,true);
+});
+
+test('GA3: a burst of 101 new comments while history is pending leaves a gap cursor and the next run saves the 101st',async t=>{
+  const f=youtubeFixture(t);f.enable();pendingHistory(f,'old-page-0001');const news=ytNews(f,101);let oldPages=0;
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');
+    if(token?.startsWith('old-page-')){const n=Number(token.slice(9));oldPages++;return json({items:[ytThread(f,'UgxOLDpage'+String(n).padStart(6,'0'),{video:YT_VIDEO2})],nextPageToken:'old-page-'+String(n+1).padStart(4,'0')});}
+    return json(pagedItems(news,url,'p-'));});
+  const first=await f.sync();
+  const last=news[100].snippet.topLevelComment.id;
+  assert.ok(replyKey(f,news[99].snippet.topLevelComment.id),'the first 100 are saved');assert.ok(!replyKey(f,last),'the 101st did not fit the recent share');
+  assert.equal(first.coverage.recentStatus,'limited');assert.ok(first.coverage.partialReasons.includes('recent-catchup-pending'));
+  assert.deepEqual(f.store.get('socialInboxConnections','yt').progress.recentCatchup.map(({token,skip})=>({token,skip})),[{token:'p-100',skip:[]}]);assert.ok(oldPages>0,'history still gets its share');
+  f.advance(60000);const second=await f.sync();
+  assert.ok(replyKey(f,last),'the 101st comment is saved on the next run');
+  assert.deepEqual(f.store.get('socialInboxConnections','yt').progress.recentCatchup,[]);
+  assert.equal(second.coverage.recentStatus,'complete');assert.ok(!second.coverage.partialReasons.includes('recent-catchup-pending'));
+});
+
+test('GA3: an expired gap cursor is dropped alone with a warning and malformed gaps are dropped on load',async t=>{
+  const f=youtubeFixture(t);f.enable();pendingHistory(f,'old-page-0001');
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');
+    if(token==='gap-expired')return json({error:{code:400,errors:[{reason:'invalidPageToken'}]}},400);
+    if(token==='gap-later')return json({items:[ytThread(f,'UgxGAPfilled0001')]});
+    if(token?.startsWith('old-page-'))return json({items:[ytThread(f,'UgxOLDgapcase01',{video:YT_VIDEO2})],nextPageToken:'old-page-0002'});
+    if(token==='head-next')return json({items:[]});
+    return json({items:[ytThread(f,'UgxHEADknown0001')],nextPageToken:'head-next'});});
+  // The first run saves the head thread, so the next head pass is caught up at once and turns to the saved gaps.
+  await f.sync();f.advance(60000);
+  const settings=f.store.get('socialInboxConnections','yt');assert.equal(settings.progress.historyPending,true);
+  f.store.put('socialInboxConnections','yt',{...settings,progress:{...settings.progress,recentCatchup:[{token:'gap-expired',skip:[],beforeRevision:settings.progress.revision},{token:'gap-later',skip:[],beforeRevision:settings.progress.revision}]}});
+  const result=await f.sync();assert.ok(result.warnings.some(w=>w.includes('틈')));
+  assert.ok(replyKey(f,'UgxGAPfilled0001'),'the next gap is still filled');assert.deepEqual(f.store.get('socialInboxConnections','yt').progress.recentCatchup,[]);
+  const base={schema:1,platform:'youtube',binding:'b',revision:1,historyPending:true,historyPageToken:null,historySkipIds:[],historyCompletedAt:null,lastCheckpointAt:null};
+  const loaded=loadYouTubeProgress({...base,recentCatchup:[{token:'ok-token',skip:[],beforeRevision:1},{token:'bad token',skip:[],beforeRevision:1},{token:null,skip:['bad id!'],beforeRevision:1},{token:null,skip:['UgxSKIPokay0001'],beforeRevision:1},...Array.from({length:6},(_,i)=>({token:'more-'+i,skip:[],beforeRevision:1}))]},'b');
+  assert.deepEqual(loaded.recentCatchup.map(g=>g.token),['ok-token',null,'more-0','more-1','more-2']);assert.equal(loaded.resetReason,null);
+  assert.deepEqual(loadYouTubeProgress({...base},'b').recentCatchup,[]);
+});
+
+test('GA5: a video read by a reply tail and again by the newest pages costs one post, so history still gets the second',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxPOSTonce00001',replies=ytReplies(f,top,7),old='UgxPOSTold000001';
+  const list=[ytThread(f,top,{total:7,replies:replies.slice(0,5)}),ytThread(f,old,{video:YT_VIDEO2})];
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json(pagedItems(list,url,'t-'));
+    if(url.pathname==='/youtube/v3/comments')return json({items:replies});
+    return null;});
+  await f.sync({maxPosts:2,maxComments:5});
+  assert.ok(!replyKey(f,old),'the older video waits for history');assert.equal(f.store.get('socialInboxConnections','yt').progress.historyPending,true);assert.deepEqual(cursorsOf(f).map(c=>c.parentId),[top]);
+  f.advance(60000);const second=await f.sync({maxPosts:2,maxComments:5});
+  assert.ok(replyKey(f,old),'history reads the older video in the same run');assert.equal(second.coverage.postsChecked,2,'two distinct videos');
+  assert.ok(!second.coverage.partialReasons.includes('recent-post-limit'));
+});
+
+test('GA6: a reply tail that finds an older own reply keeps the newer proven reply as the latest',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxLATESTkeep001';
+  const base=ytReplies(f,top,205);base[204]=f.comment(top+'.r00000205',YT_CHANNEL,'답글 205',{parentId:top,publishedAt:'2026-12-06T22:00:00.000Z'});
+  await longThreadFirstRun(f,top,base);
+  let parent=replyKey(f,top);assert.equal(parent.externalReplyEvidence.latestReplyExternalId,top+'.r00000205');
+  const older=f.comment(top+'.r00000150x',YT_CHANNEL,'늦게 보인 답글',{parentId:top,publishedAt:'2026-12-06T21:55:00.000Z'}),all=[...base.slice(0,150),older,...base.slice(150)];
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,'UgxLATESTother01',{video:YT_VIDEO2})]});
+    if(url.pathname==='/youtube/v3/comments')return json(pagedItems(all,url,'rp-'));
+    return null;});
+  await f.sync({maxComments:200});
+  parent=replyKey(f,top);assert.ok(replyKey(f,older.id),'the older own reply is saved');assert.equal(parent.externalReplyEvidence.replyCount,2);
+  assert.equal(parent.externalReplyEvidence.latestReplyExternalId,top+'.r00000205','22:00 stays the latest');assert.equal(parent.externalReplyEvidence.latestReplyAt,'2026-12-06T22:00:00.000Z');
+});
+
+// ───────── 2026-12-07 v3-r1 review (GA2, GA6, GA7): a full cursor queue, same-total reply swaps, gaps on visited videos, expired gaps ─────────
+test('GA2 (v3-r1): a part-read 320-reply tail keeps its place when request-limited history threads meet a full cursor queue, and is read to the end',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxQUEUEkeep0001',all=ytReplies(f,top,320);
+  const history=Array.from({length:25},(_,i)=>{const id='UgxHISTqueue'+String(i+1).padStart(4,'0'),replies=ytReplies(f,id,6);return {id,replies,thread:ytThread(f,id,{total:6,replies:replies.slice(0,5)})};});
+  const replyFor=url=>{const parent=url.searchParams.get('parentId');return parent===top?json(pagedItems(all,url,'rp-')):json({items:history.find(x=>x.id===parent).replies});};
+  await longThreadFirstRun(f,top,all);assert.equal(replyCount(f,top),199);
+  keepHistoryPending(f,'old-page-0001');
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json(url.searchParams.get('pageToken')==='old-page-0001'?{items:history.map(x=>x.thread)}:{items:[]});
+    if(url.pathname==='/youtube/v3/comments')return replyFor(url);
+    return null;});
+  const second=await f.sync({maxComments:200});
+  assert.equal(replyCount(f,top),249,'the tail read 50 more inside its share');
+  assert.ok(history.some(x=>replyCount(f,x.id)<6),'some history threads hit the request limit');
+  const queue=cursorsOf(f);assert.equal(queue.length,5);
+  assert.equal(queue[0].parentId,top,'the part-read tail is never pushed out by newer cursors');assert.ok(queue[0].pageToken,'it keeps its page position');
+  assert.ok(second.warnings.some(w=>w.includes('남은 답글을 이어 읽을 댓글이 이미 많아')));
+  for(let run=0;run<8&&replyCount(f,top)<320;run++){f.advance(60000);await f.sync({maxComments:200});assert.equal(cursorsOf(f)[0]?.parentId===top||replyCount(f,top)===320,true);}
+  assert.equal(replyCount(f,top),320,'the remaining 71 replies are all saved');assert.ok(!cursorsOf(f).some(c=>c.parentId===top));
+});
+
+test('GA6 (v3-r1): a request-limited thread whose saved row count equals the total still queues, so a reply swapped in (1 deleted, 1 added) is read next run',async t=>{
+  const f=youtubeFixture(t);f.enable();
+  const threads=Array.from({length:20},(_,i)=>{const top='UgxSWAPreply'+String(i+1).padStart(4,'0'),replies=ytReplies(f,top,6);return {top,replies,thread:ytThread(f,top,{total:6,replies:replies.slice(0,5)})};});
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:threads.map(x=>x.thread)});
+    if(url.pathname==='/youtube/v3/comments')return json({items:threads.find(x=>x.top===url.searchParams.get('parentId')).replies});
+    return null;});
+  await f.sync();
+  const swapped=threads[17];assert.equal(replyCount(f,swapped.top),6,'thread 18 was read to the end in the first run');assert.ok(!cursorsOf(f).some(c=>c.parentId===swapped.top));
+  // On YouTube reply 1 is deleted and a new reply 7 arrives: the total stays 6 and the channel still holds 6 rows.
+  const added=f.comment(swapped.top+'.r00000007',f.viewer,'새 답글',{parentId:swapped.top});
+  swapped.replies=[...swapped.replies.slice(1),added];swapped.thread=ytThread(f,swapped.top,{total:6,replies:swapped.replies.slice(0,5)});
+  f.advance(60000);await f.sync();
+  assert.ok(!replyKey(f,added.id),'the newest pass ran out of requests before thread 18');
+  assert.ok(cursorsOf(f).some(c=>c.parentId===swapped.top),'thread 18 waits as a cursor although its row count equals the total');
+  f.advance(60000);await f.sync();
+  assert.ok(replyKey(f,added.id),'the swapped-in reply is collected on the next run');
+});
+
+test('GA7a (v3-r1): with maxPosts 2 the 101st comment of a burst on an already visited video is filled from the gap cursor',async t=>{
+  const f=youtubeFixture(t);f.enable();pendingHistory(f,'old-page-0001');const news=ytNews(f,101);
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');
+    if(token?.startsWith('old-page-')){const n=Number(token.slice(9));return json({items:[ytThread(f,'UgxOLDvisit'+String(n).padStart(5,'0'),{video:YT_VIDEO2})],nextPageToken:'old-page-'+String(n+1).padStart(4,'0')});}
+    return json(pagedItems(news,url,'p-'));});
+  await f.sync({maxPosts:2});const last=news[100].snippet.topLevelComment.id;
+  assert.ok(!replyKey(f,last));assert.deepEqual(f.store.get('socialInboxConnections','yt').progress.recentCatchup.map(({token,skip})=>({token,skip})),[{token:'p-100',skip:[]}]);
+  f.advance(60000);const second=await f.sync({maxPosts:2});
+  assert.ok(replyKey(f,last),'the 101st comment on the visited video is saved without a new post slot');
+  assert.deepEqual(f.store.get('socialInboxConnections','yt').progress.recentCatchup,[]);assert.equal(second.coverage.recentStatus,'complete');
+  assert.ok(second.coverage.postsChecked<=2);
+});
+
+test('GA7b (v3-r1) + GPT-GA5/GB8 + GA8 (r2): a gap cursor refused with 400 invalidPageToken restarts history from the newest page, which recovers the gap and stays limited until history reaches the oldest page',async t=>{
+  const f=youtubeFixture(t);f.enable();pendingHistory(f,'old-page-0001');let hidden=false,historyEnds=false;const missed='UgxGAPmissed0001';
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');
+    if(token==='gap-expired')return json({error:{code:400,errors:[{reason:'invalidPageToken'}]}},400);
+    if(token?.startsWith('old-page-')){const n=Number(token.slice(9));return json({items:[ytThread(f,'UgxOLDexpired'+String(n).padStart(4,'0'),{video:YT_VIDEO2})],...(historyEnds?{}:{nextPageToken:'old-page-'+String(n+1).padStart(4,'0')})});}
+    if(token==='head-next')return json({items:hidden?[ytThread(f,missed)]:[],nextPageToken:'old-page-0001'});
+    return json({items:[ytThread(f,'UgxHEADexpired1')],nextPageToken:'head-next'});});
+  await f.sync();f.advance(60000);
+  // The gap the expired cursor covered really holds a comment.
+  hidden=true;const settings=f.store.get('socialInboxConnections','yt');
+  f.store.put('socialInboxConnections','yt',{...settings,progress:{...settings.progress,recentCatchup:[{token:'gap-expired',skip:[],beforeRevision:settings.progress.revision}]}});
+  const result=await f.sync();let progress=f.store.get('socialInboxConnections','yt').progress;
+  assert.ok(result.warnings.some(w=>w.includes('틈')));assert.deepEqual(progress.recentCatchup,[]);
+  assert.ok(replyKey(f,missed),'history restarted from the newest page reads the lost gap again');
+  assert.equal(progress.historyPending,true);assert.ok(progress.historyPageToken?.startsWith('old-page-'),'history is part-way, past the lost gap');
+  assert.equal(result.coverage.recentStatus,'limited','limited until history reaches the oldest page');assert.ok(result.coverage.partialReasons.includes('cursor-unavailable'));
+  assert.ok(result.coverage.partialReasons.includes('recent-gap-lost'));assert.equal(progress.recentGapLost,true,'the lost gap is saved');
+  assert.equal(result.coverage.progress.recentGapLost,true);
+  // GA5: a run that only reaches the first known thread and a history read still part-way stay limited.
+  f.advance(60000);const next=await f.sync();
+  assert.equal(next.coverage.recentStatus,'limited');assert.ok(next.coverage.partialReasons.includes('recent-gap-lost'));assert.equal(f.store.get('socialInboxConnections','yt').progress.historyPending,true);
+  // History reaches the oldest page: everything from the newest page down was read, so the lost gap is cleared in that run.
+  historyEnds=true;f.advance(60000);const full=await f.sync();progress=f.store.get('socialInboxConnections','yt').progress;
+  assert.equal(progress.historyPending,false);assert.equal(progress.recentGapLost,false);
+  assert.equal(full.coverage.recentStatus,'complete');assert.ok(!full.coverage.partialReasons.includes('recent-gap-lost'));
+});
+
+// ───────── 2026-12-07 GPT 6.2 cross review (GA2~GA5, GB5, GB8) ─────────
+test('GPT-GA2: 24 threads of 6 replies with maxComments 200 and maxPosts 2 never starve the 24th thread behind a full cursor queue',async t=>{
+  const f=youtubeFixture(t);f.enable();
+  const threads=Array.from({length:24},(_,i)=>{const top='UgxSTARVEthr'+String(i+1).padStart(4,'0'),replies=ytReplies(f,top,6);return {top,replies,thread:ytThread(f,top,{total:6,replies:replies.slice(0,5)})};});
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:threads.map(x=>x.thread)});
+    if(url.pathname==='/youtube/v3/comments')return json({items:threads.find(x=>x.top===url.searchParams.get('parentId')).replies});
+    return null;});
+  await f.sync({maxComments:200,maxPosts:2});
+  assert.equal(replyCount(f,threads[23].top),5,'run 1: the 24th thread has only its embedded replies');
+  assert.deepEqual(cursorsOf(f).map(c=>c.parentId),threads.slice(18,23).map(x=>x.top),'run 1: threads 19~23 fill the 5-cursor queue and the 24th is skipped');
+  for(let run=0;run<2;run++){f.advance(60000);await f.sync({maxComments:200,maxPosts:2});}
+  assert.equal(replyCount(f,threads[23].top),6,'the 6th reply of the 24th thread is saved');
+  assert.ok(replyKey(f,threads[23].replies[5].id));assert.equal(replyKey(f,threads[23].top).externalReplyEvidence?.complete??true,true);
+  for(const x of threads)assert.equal(replyCount(f,x.top),6,x.top+': every reply is kept');
+  assert.ok(replyKey(f,threads[23].top).replyScannedAt,'a full reply read is recorded on the parent');
+});
+
+test('GPT-GA3: a reply tail read from the first page to the end drops a deleted own reply and its proof',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxTAILdelete001';
+  let replies=ytReplies(f,top,6,{own:[1]});const own=replies[0].id;
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,top,{total:6,replies:replies.slice(0,5)})]});
+    if(url.pathname==='/youtube/v3/comments')return json({items:replies});
+    return null;});
+  await f.sync({maxComments:6});
+  assert.equal(replyKey(f,own).metaAccountReply.confirmed,true);assert.equal(replyKey(f,top).externalReplyEvidence.replyCount,1);
+  assert.deepEqual(cursorsOf(f).map(c=>[c.parentId,c.pageToken,c.seenIds.length]),[[top,null,0]],'the unread 6th reply waits from the first page');
+  // On YouTube the own reply is deleted and another viewer replies: the total stays 6.
+  replies=[...replies.slice(1),f.comment(top+'.r00000007',f.viewer,'새 답글',{parentId:top})];f.advance(60000);
+  await f.sync({maxPosts:1});
+  assert.ok(replyKey(f,top+'.r00000007'),'the tail saves the new reply');assert.deepEqual(cursorsOf(f),[]);
+  const deleted=replyKey(f,own),parent=replyKey(f,top);
+  assert.equal(deleted.metaAccountReply.confirmed,false);assert.equal(deleted.metaAccountReply.deleted,true);
+  assert.equal(parent.externalReplyEvidence.replyCount,0);assert.equal(parent.externalReplyEvidence.complete,true);assert.deepEqual(parent.metaReplyProofIds,[]);
+});
+
+test('GPT-GA4: a 51-comment burst with one reply each fills its gap on the next run instead of re-reading 50 known threads',async t=>{
+  const f=youtubeFixture(t);f.enable();pendingHistory(f,'old-page-0001');
+  const news=Array.from({length:51},(_,i)=>{const top='UgxBURSTone'+String(i+1).padStart(5,'0');return ytThread(f,top,{total:1,replies:ytReplies(f,top,1)});});
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');
+    if(token?.startsWith('old-page-')){const n=Number(token.slice(9));return json({items:[ytThread(f,'UgxOLDburst'+String(n).padStart(5,'0'),{video:YT_VIDEO2})],nextPageToken:'old-page-'+String(n+1).padStart(4,'0')});}
+    return json(pagedItems(news,url,'p-'));});
+  const first=await f.sync({maxComments:200});const last=news[50].snippet.topLevelComment.id;
+  assert.ok(replyKey(f,news[49].snippet.topLevelComment.id));assert.ok(!replyKey(f,last),'the 51st does not fit the 100 recent share');
+  assert.equal(first.coverage.recentStatus,'limited');assert.equal(f.store.get('socialInboxConnections','yt').progress.recentCatchup.length,1);
+  f.advance(60000);const second=await f.sync({maxComments:200});
+  assert.ok(replyKey(f,last),'the 51st comment is saved');assert.equal(replyCount(f,last),1,'with its reply');
+  assert.deepEqual(f.store.get('socialInboxConnections','yt').progress.recentCatchup,[]);assert.equal(second.coverage.recentStatus,'complete');
+});
+
+test('GPT-GB5: a YouTube daily quota error at 23:30 PST blocks collection only until 00:05 PT',async t=>{
+  const f=youtubeFixture(t);f.enable();f.store.setSecret('channel:yt',{...f.credentials,expiresAt:'2027-12-31T00:00:00.000Z'});
+  f.advance(Date.parse('2026-12-08T07:30:00.000Z')-Date.parse('2026-12-07T00:00:00.000Z'));
+  f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({error:{code:403,errors:[{reason:'dailyLimitExceeded'}]}},403):null);
+  await assert.rejects(f.sync(),error=>error.code==='RATE_LIMIT'&&error.nextRetryAt==='2026-12-08T08:05:00.000Z');
+  assert.equal(f.store.get('socialInboxRequests','yt').retryAt,Date.parse('2026-12-08T08:05:00.000Z'),'not 05:30 PT the next morning');
+  f.advance(36*60000);f.setHandler(null);const again=await f.sync();assert.equal(again.status,'scanned','collection runs again right after the Pacific reset');
+});
+
+// ───────── 2026-12-07 r2 review (GA1, GA2, GA3, GA7, GA8) ─────────
+test('GA1 (r2): a video skipped by maxPosts before a known thread keeps the page as a gap, so the skipped video is read next run',async t=>{
+  const f=youtubeFixture(t);f.enable();pendingHistory(f,'old-page-0001');let burst=false;
+  const known='UgxKNOWNhead0001',a='UgxNEWvideoA0001',b='UgxNEWvideoB0001',VIDEO3='zyxwvutsrqp';
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');
+    if(token==='gap-waiting')return json({items:[]});
+    if(token?.startsWith('old-page-')){const n=Number(token.slice(9));return json({items:[ytThread(f,'UgxOLDga1page'+String(n).padStart(4,'0'),{video:VIDEO3})],nextPageToken:'old-page-'+String(n+1).padStart(4,'0')});}
+    return json({items:burst?[ytThread(f,a,{video:YT_VIDEO}),ytThread(f,b,{video:YT_VIDEO2}),ytThread(f,known,{video:YT_VIDEO})]:[ytThread(f,known)]});});
+  await f.sync({maxPosts:2,maxComments:200});assert.ok(replyKey(f,known));f.advance(60000);
+  const settings=f.store.get('socialInboxConnections','yt');assert.equal(settings.progress.historyPending,true);
+  f.store.put('socialInboxConnections','yt',{...settings,progress:{...settings.progress,recentCatchup:[{token:'gap-waiting',skip:[],beforeRevision:settings.progress.revision}]}});
+  // Page 1: [video A new, video B new, known]; the recent share has one new video, so B is skipped before the known thread.
+  burst=true;const first=await f.sync({maxPosts:2,maxComments:200});
+  assert.ok(replyKey(f,a));assert.ok(!replyKey(f,b),'video B is over the recent post share');
+  assert.equal(first.coverage.recentStatus,'limited','B is missing, so the newest comments are not complete');
+  assert.deepEqual(f.store.get('socialInboxConnections','yt').progress.recentCatchup.map(({token,skip})=>({token,skip}))[0],{token:null,skip:[a]},'the page where B was skipped waits as a gap');
+  f.advance(60000);const second=await f.sync({maxPosts:2,maxComments:200});
+  assert.ok(replyKey(f,b),'video B is collected on the next run');
+  assert.deepEqual(f.store.get('socialInboxConnections','yt').progress.recentCatchup,[]);assert.equal(second.coverage.recentStatus,'complete');
+});
+
+function tailThread(f,top,initial){
+  const state={replies:initial};
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,top,{total:6,replies:state.replies.slice(0,5)})]});
+    if(url.pathname==='/youtube/v3/comments')return json({items:state.replies});
+    return null;});
+  return state;
+}
+test('GA2 (r2): a reply tail that lists every reply again with the channel reply’s author id missing keeps that reply as proof',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxNOAUTHtail001',state=tailThread(f,top,ytReplies(f,top,6,{own:[1]})),own=state.replies[0].id;
+  await f.sync({maxComments:6});
+  assert.equal(replyKey(f,own).metaAccountReply.confirmed,true);assert.equal(replyKey(f,top).externalReplyEvidence.replyCount,1);assert.equal(cursorsOf(f).length,1);
+  // The channel reply keeps its id, but YouTube now omits its authorChannelId.
+  const anonymous=structuredClone(state.replies[0]);delete anonymous.snippet.authorChannelId;state.replies=[anonymous,...state.replies.slice(1)];f.advance(60000);
+  await f.sync({maxPosts:1});
+  assert.deepEqual(cursorsOf(f),[],'the tail listed the thread to the end');assert.equal(replyCount(f,top),6);
+  const child=replyKey(f,own),parent=replyKey(f,top),channel=f.store.get('channels','yt');
+  assert.equal(child.metaAccountReply.confirmed,true);assert.notEqual(child.metaAccountReply.deleted,true);
+  assert.equal(parent.externalReplyEvidence.replyCount,1);assert.deepEqual(parent.metaReplyProofIds,[own]);
+  assert.equal(parent.externalReplyEvidence.complete,false,'an unreadable author id is not complete proof');
+  assert.equal(inboxReplyState(parent,channel).alreadyAnswered,true);assert.ok(parent.replyScannedAt);
+});
+
+test('GA2 (r2): the newest pass reading a full reply list with a missing author id keeps the still-listed proof and drops a deleted one',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxNOAUTHpass001';
+  let replies=ytReplies(f,top,7,{own:[1,2]});const [kept,gone]=replies.map(r=>r.id);
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,top,{total:replies.length,replies:replies.slice(0,5)})]});
+    if(url.pathname==='/youtube/v3/comments')return json({items:replies});
+    return null;});
+  await f.sync();assert.equal(replyKey(f,top).externalReplyEvidence.replyCount,2);assert.equal(replyKey(f,top).externalReplyEvidence.complete,true);
+  // Own reply 2 is deleted; own reply 1 is still listed without its author id.
+  const anonymous=structuredClone(replies[0]);delete anonymous.snippet.authorChannelId;replies=[anonymous,...replies.slice(2)];f.advance(60000);
+  await f.sync();
+  const parent=replyKey(f,top);assert.deepEqual(parent.metaReplyProofIds,[kept]);assert.equal(parent.externalReplyEvidence.replyCount,1);assert.equal(parent.externalReplyEvidence.complete,false);
+  assert.equal(replyKey(f,kept).metaAccountReply.confirmed,true);
+  assert.equal(replyKey(f,gone).metaAccountReply.confirmed,false);assert.equal(replyKey(f,gone).metaAccountReply.deleted,true);
+  assert.deepEqual(cursorsOf(f),[],'a fully listed thread does not wait as a reply cursor');
+});
+
+test('GA7 (r2): with maxComments 6 kept, a reply tail listed over several runs from the first page drops a deleted own reply',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxMULTIrun00001',state=tailThread(f,top,ytReplies(f,top,6,{own:[1]})),own=state.replies[0].id;
+  await f.sync({maxComments:6});
+  assert.equal(replyKey(f,own).metaAccountReply.confirmed,true);assert.equal(replyKey(f,top).externalReplyEvidence.replyCount,1);
+  // On YouTube the own reply is deleted and another viewer replies: the total stays 6.
+  const added=f.comment(top+'.r00000007',f.viewer,'새 답글',{parentId:top});state.replies=[...state.replies.slice(1),added];
+  f.advance(60000);await f.sync({maxComments:6});
+  const part=cursorsOf(f).find(c=>c.parentId===top);assert.ok(part&&part.seenIds.length>0,'run 2 stops part-way through the first page');
+  assert.deepEqual(Object.keys(part).sort(),['pageToken','parentId','seenIds','videoId'],'a cursor only keeps where to resume');
+  for(let run=0;run<2;run++){f.advance(60000);await f.sync({maxComments:6});}
+  assert.ok(replyKey(f,added.id),'the new reply is saved');
+  const deleted=replyKey(f,own),parent=replyKey(f,top),channel=f.store.get('channels','yt');
+  assert.equal(deleted.metaAccountReply.confirmed,false);assert.equal(deleted.metaAccountReply.deleted,true);
+  assert.equal(parent.externalReplyEvidence.replyCount,0);assert.deepEqual(parent.metaReplyProofIds,[]);
+  assert.equal(inboxReplyState(parent,channel).alreadyAnswered,false);
+});
+
+test('GA2/GA7 (r2) + GA4/GA6 (r4): a reply cursor loads as a plain resume place, dropping any full listing an older release kept',()=>{
+  const base={schema:1,platform:'youtube',binding:'b',revision:3,historyPending:false,historyPageToken:null,historySkipIds:[],historyCompletedAt:null,lastCheckpointAt:null};
+  const plain={parentId:'UgxCYCLEparent01',videoId:YT_VIDEO,pageToken:'rp-100',seenIds:[]};
+  const cursor={...plain,fromStart:true,fullOwnIds:['UgxCYCLEparent01.r1'],fullListedIds:['UgxCYCLEparent01.r1','UgxCYCLEparent01.r2'],fullUnverified:true,fullOverflow:false,fullStartedAt:'2026-12-07T00:00:00.000Z'};
+  assert.deepEqual(loadYouTubeProgress({...base,replyCursors:[cursor]},'b').replyCursors,[plain]);
+  assert.deepEqual(loadYouTubeProgress({...base,replyCursors:[{...cursor,fullListedIds:['bad id!']}]},'b').replyCursors,[plain],'a malformed listing is dropped with the rest and the cursor itself is kept');
+});
+
+test('GA8 + GA3 (r2): an expired gap cursor over 402 saved and 101 new comments restarts history, which saves all 503 and clears the lost gap',async t=>{
+  const f=youtubeFixture(t);f.enable();
+  const olds=ytNews(f,402,{prefix:'UgxOLDcmt'}),news=ytNews(f,101,{prefix:'UgxNEWcmt'});
+  let list=olds,prefix='a';const expired=new Set();
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');
+    if(token&&expired.has(token))return json({error:{code:400,errors:[{reason:'invalidPageToken'}]}},400);
+    const size=Number(url.searchParams.get('maxResults'))||20,start=token?Number(token.slice(2)):0;
+    return json({items:list.slice(start,start+size),...(start+size<list.length?{nextPageToken:prefix+'-'+(start+size)}:{})});});
+  const progressOf=()=>f.store.get('socialInboxConnections','yt').progress,tops=()=>f.store.all('socialInbox').filter(r=>!r.parentExternalId).length;
+  await f.sync({maxComments:200});assert.equal(progressOf().historyPending,true);
+  // 101 new comments arrive while history is pending: the newest pass fills its 100 share and leaves a gap.
+  list=[...news,...olds];f.advance(60000);
+  const burst=await f.sync({maxComments:200});const last=news[100].snippet.topLevelComment.id;
+  assert.ok(!replyKey(f,last));assert.deepEqual(progressOf().recentCatchup.map(({token,skip})=>({token,skip})),[{token:'a-100',skip:[]}]);assert.equal(burst.coverage.recentStatus,'limited');
+  // The gap cursor expires (400 invalidPageToken) before it is read.
+  expired.add('a-100');prefix='b';f.advance(60000);
+  const lost=await f.sync({maxComments:200});
+  assert.ok(lost.warnings.some(w=>w.includes('틈')));assert.equal(progressOf().recentGapLost,true);assert.deepEqual(progressOf().recentCatchup,[]);
+  assert.ok(replyKey(f,last),'history restarted from the newest page saves the comment in the lost gap');
+  assert.equal(lost.coverage.recentStatus,'limited');assert.ok(lost.coverage.partialReasons.includes('recent-gap-lost'));
+  let final=lost;
+  for(let run=0;run<8&&progressOf().historyPending;run++){
+    f.advance(60000);final=await f.sync({maxComments:200});assert.ok(final.coverage.commentsReceived<=200);
+    if(progressOf().historyPending)assert.equal(final.coverage.recentStatus,'limited','limited while history is still part-way');
+  }
+  assert.equal(progressOf().historyPending,false);assert.equal(tops(),503,'all 503 comments are saved');
+  assert.equal(progressOf().recentGapLost,false);assert.equal(final.coverage.recentStatus,'complete');assert.ok(!final.coverage.partialReasons.includes('recent-gap-lost'));
+});
+
+// ───────── 2026-12-08 r3 review (GA1~GA7): hidden capped replies, part-read pages, latest proof, gap anchors, full sweeps ─────────
+const ytLongThread=(f,top,state)=>f.setHandler(url=>{
+  if(url.pathname==='/youtube/v3/commentThreads')return json({items:[ytThread(f,top,{total:state.replies.length,replies:state.replies.slice(0,5)})]});
+  if(url.pathname==='/youtube/v3/comments')return json({items:state.replies});
+  return null;});
+const gapsOf=f=>f.store.get('socialInboxConnections','yt').progress.recentCatchup;
+
+
+test('GA1 (r3): an own reply cut by maxComments but listed as heldForReview stops proving the answer',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxHELDreview001',state={replies:ytReplies(f,top,7,{own:[7]})},own=state.replies[6].id;ytLongThread(f,top,state);
+  await f.sync();const channel=f.store.get('channels','yt');
+  assert.equal(replyKey(f,own).metaAccountReply.confirmed,true);assert.equal(inboxReplyState(replyKey(f,top),channel).alreadyAnswered,true);
+  // The first reply loses its author id and the public 7th channel reply is now held for review.
+  const anonymous=structuredClone(state.replies[0]);delete anonymous.snippet.authorChannelId;
+  const held=structuredClone(state.replies[6]);held.snippet.moderationStatus='heldForReview';
+  state.replies=[anonymous,...state.replies.slice(1,6),held];f.advance(60000);
+  await f.sync({maxComments:7});
+  const child=replyKey(f,own),parent=replyKey(f,top);
+  assert.equal(child.metaAccountReply.confirmed,false);assert.equal(child.metaAccountReply.hidden,true,'the held reply row is marked hidden although maxComments cut it');
+  assert.ok(!(parent.metaReplyProofIds||[]).includes(own));
+  assert.equal(inboxReplyState(parent,channel).alreadyAnswered,false);
+});
+
+test('GA2 (r3): an own reply seen only on a page a tail cut part-way is never kept as proof after it is deleted',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxCUTpage000001',state=tailThread(f,top,ytReplies(f,top,6,{own:[6]})),own=state.replies[5].id;
+  await f.sync({maxComments:6});
+  assert.ok(!replyKey(f,own),'run 1 saves only the 5 embedded replies');assert.deepEqual(cursorsOf(f).map(c=>[c.parentId,c.pageToken]),[[top,null]]);
+  f.advance(60000);await f.sync({maxComments:6});
+  const part=cursorsOf(f).find(c=>c.parentId===top);assert.ok(part.seenIds.length>0&&part.seenIds.length<6,'run 2 stops part-way through the first page');
+  assert.ok(!replyKey(f,own),'the own 6th reply is still unsaved');
+  // Before the next run the unsaved own reply is deleted and a viewer replies.
+  const added=f.comment(top+'.r00000007',f.viewer,'새 답글',{parentId:top});state.replies=[...state.replies.slice(0,5),added];
+  f.advance(60000);await f.sync({maxComments:6});
+  assert.ok(replyKey(f,added.id));assert.ok(!replyKey(f,own));
+  const parent=replyKey(f,top);
+  assert.ok(!(parent.externalReplyEvidence?.replyIds||[]).includes(own));assert.ok(!(parent.metaReplyProofIds||[]).includes(own));
+  assert.equal(parent.externalReplyEvidence?.replyCount??0,0);
+  assert.equal(inboxReplyState(parent,f.store.get('channels','yt')).alreadyAnswered,false);
+});
+
+test('GA3 (r3): a lost gap carried over without a full-sweep mark restarts history from the newest page instead of ending on an older cursor',async t=>{
+  const f=youtubeFixture(t);f.enable();let stage='first';const head='UgxGA3head000001',missed='UgxGA3missed0001',old='UgxGA3oldest0001',VIDEO3='zyxwvutsrqp',tokens=[];
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');if(stage!=='first')tokens.push(token);
+    if(stage==='first')return json({items:[ytThread(f,head)]});
+    if(token==='gap-empty')return json({items:[]});
+    if(token==='mid-1')return json({items:[ytThread(f,missed,{video:YT_VIDEO2})],nextPageToken:'older-token'});
+    if(token==='older-token')return json({items:[ytThread(f,old,{video:VIDEO3})]});
+    return json({items:[ytThread(f,head)],nextPageToken:'mid-1'});});
+  await f.sync();assert.ok(replyKey(f,head));
+  // Progress saved by the previous release: a lost gap and a history cursor older than the lost gap, no full-sweep mark.
+  const settings=f.store.get('socialInboxConnections','yt'),{historyFullSweep:_mark,...older}=settings.progress;
+  f.store.put('socialInboxConnections','yt',{...settings,progress:{...older,recentGapLost:true,historyPending:true,historyPageToken:'older-token',historySkipIds:[],historyCompletedAt:null,recentCatchup:[{token:'gap-empty',skip:[]}]}});
+  stage='lost';let result,progress;
+  for(let run=0;run<6;run++){
+    f.advance(60000);result=await f.sync({maxPosts:2});progress=f.store.get('socialInboxConnections','yt').progress;
+    if(!replyKey(f,missed)||progress.historyPending)assert.equal(result.coverage.recentStatus,'limited','limited until the lost gap is read again and history reaches the oldest page');
+    if(result.coverage.recentStatus==='complete')break;
+  }
+  assert.ok(tokens.includes('mid-1'),'history restarted from the newest page');assert.ok(replyKey(f,missed),'the comment in the lost gap is collected');assert.ok(replyKey(f,old));
+  assert.equal(progress.recentGapLost,false);assert.equal(progress.historyPending,false);assert.equal(result.coverage.recentStatus,'complete');
+});
+
+test('GA4 (r3): a comment newer than a waiting gap, saved by the newest pass, does not close that gap before the skipped video is read',async t=>{
+  const f=youtubeFixture(t);f.enable();pendingHistory(f,'old-page-0001');let page='known';
+  const known='UgxGA4known00001',a='UgxGA4videoA0001',b='UgxGA4videoB0001',c='UgxGA4videoC0001',VIDEO3='zyxwvutsrqp',VIDEO4='Cvideo12345';
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');
+    if(token==='gap-waiting')return json({items:[]});
+    if(token?.startsWith('old-page-')){const n=Number(token.slice(9));return json({items:[ytThread(f,'UgxOLDga4page'+String(n).padStart(4,'0'),{video:VIDEO3})],nextPageToken:'old-page-'+String(n+1).padStart(4,'0')});}
+    const threads={known:[ytThread(f,known)],burst:[ytThread(f,a),ytThread(f,b,{video:YT_VIDEO2}),ytThread(f,known)],newer:[ytThread(f,c,{video:VIDEO4}),ytThread(f,a),ytThread(f,b,{video:YT_VIDEO2}),ytThread(f,known)]};
+    return json({items:threads[page]});});
+  await f.sync({maxPosts:2,maxComments:200});assert.ok(replyKey(f,known));f.advance(60000);
+  const settings=f.store.get('socialInboxConnections','yt');
+  f.store.put('socialInboxConnections','yt',{...settings,progress:{...settings.progress,recentCatchup:[{token:'gap-waiting',skip:[],beforeRevision:settings.progress.revision}]}});
+  page='burst';const burst=await f.sync({maxPosts:2,maxComments:200});
+  assert.ok(replyKey(f,a));assert.ok(!replyKey(f,b));assert.equal(burst.coverage.recentStatus,'limited');
+  const gap=gapsOf(f)[0];assert.deepEqual([gap.token,gap.skip],[null,[a]]);
+  // C, newer than A, arrives: the newest pass saves C and stops at A; C must not count as the known thread that closes the gap.
+  page='newer';let result;
+  for(let run=0;run<4;run++){
+    f.advance(60000);result=await f.sync({maxPosts:2,maxComments:200});
+    if(!replyKey(f,b))assert.equal(result.coverage.recentStatus,'limited','limited while video B is still missing');
+    if(result.coverage.recentStatus==='complete')break;
+  }
+  assert.ok(replyKey(f,c));assert.ok(replyKey(f,b),'video B is collected before the gap closes');
+  assert.deepEqual(gapsOf(f),[]);assert.equal(result.coverage.recentStatus,'complete');
+  assert.ok(Number.isSafeInteger(gap.beforeRevision),'the gap kept the progress revision from before it opened');
+});
+
+test('GA5 (r3): with the newest own reply deleted and the older one listed without an author id, the older one stays the latest proof',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxLATESTkeep001',state={replies:ytReplies(f,top,7,{own:[1,2]})};ytLongThread(f,top,state);
+  state.replies[0].snippet.publishedAt='2026-12-06T10:00:00.000Z';state.replies[1].snippet.publishedAt='2026-12-06T11:00:00.000Z';
+  const [older,newer]=state.replies.map(r=>r.id);
+  await f.sync();assert.equal(replyKey(f,top).externalReplyEvidence.latestReplyExternalId,newer);
+  const anonymous=structuredClone(state.replies[0]);delete anonymous.snippet.authorChannelId;state.replies=[anonymous,...state.replies.slice(2)];f.advance(60000);
+  await f.sync();
+  const parent=replyKey(f,top),channel=f.store.get('channels','yt');
+  assert.equal(parent.externalReplyEvidence.replyCount,1);assert.equal(parent.externalReplyEvidence.latestReplyExternalId,older);
+  assert.equal(parent.externalReplyEvidence.latestReplyAt,'2026-12-06T10:00:00.000Z');
+  assert.equal(inboxReplyState(parent,channel).alreadyAnswered,true);
+});
+
+test('GA6 (r3): a history sweep from the newest to the oldest page clears a lost gap while another gap waits, so filling that gap completes at once',async t=>{
+  const f=youtubeFixture(t);f.enable();const all=ytNews(f,505,{prefix:'UgxGA6cmt'}),w1='UgxGA6wait00001',w2='UgxGA6wait00002',VIDEO3='zyxwvutsrqp';
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');
+    if(token==='gap-expired')return json({error:{code:400,errors:[{reason:'invalidPageToken'}]}},400);
+    if(token==='gap-wait')return json({items:[ytThread(f,w1,{video:YT_VIDEO2}),ytThread(f,w2,{video:VIDEO3})]});
+    return json(pagedItems(all,url,'p-'));});
+  const progressOf=()=>f.store.get('socialInboxConnections','yt').progress;
+  await f.sync({maxComments:200});assert.equal(progressOf().historyPending,true);
+  const settings=f.store.get('socialInboxConnections','yt');
+  f.store.put('socialInboxConnections','yt',{...settings,progress:{...settings.progress,recentCatchup:[{token:'gap-expired',skip:[],beforeRevision:settings.progress.revision},{token:'gap-wait',skip:[],beforeRevision:settings.progress.revision}]}});
+  // One gap expires (history restarts from the newest page) and the other waits on the post limit.
+  f.advance(60000);const swept=await f.sync({maxComments:1000,maxPosts:2});
+  assert.ok(swept.warnings.some(w=>w.includes('틈')));assert.ok(replyKey(f,w1));assert.ok(!replyKey(f,w2),'w2 waits on the post limit');
+  assert.ok(all.every(x=>replyKey(f,x.snippet.topLevelComment.id)),'history saved all 505');
+  assert.equal(progressOf().historyPending,false);assert.equal(progressOf().recentGapLost,false,'the full sweep covered the lost gap');
+  assert.equal(gapsOf(f).length,1);assert.equal(swept.coverage.recentStatus,'limited','the waiting gap still keeps the newest comments limited');
+  let final;
+  for(let run=0;run<4&&gapsOf(f).length;run++){f.advance(60000);final=await f.sync({maxComments:200,maxPosts:2});}
+  assert.ok(replyKey(f,w2));assert.deepEqual(gapsOf(f),[]);
+  assert.equal(final.coverage.recentStatus,'complete','complete as soon as the waiting gap is filled');
+  assert.ok(!final.coverage.partialReasons.includes('recent-gap-lost'));assert.equal(progressOf().historyPending,true,'no second full history sweep was needed');
+});
+
+test('GA7 (r3): newest passes that only see a known embedded own reply do not block a multi-run tail from dropping a deleted one',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxTENreplies001',initial=ytReplies(f,top,10,{own:[1,2]}),[gone,kept]=initial.map(r=>r.id),state={replies:initial};ytLongThread(f,top,state);
+  await f.sync({maxComments:6});
+  assert.equal(replyKey(f,top).externalReplyEvidence.replyCount,2);assert.equal(replyKey(f,gone).metaAccountReply.confirmed,true);
+  // One own reply is deleted and a viewer replies: the total stays 10.
+  const added=f.comment(top+'.r00000011',f.viewer,'새 답글',{parentId:top});state.replies=[...initial.slice(1),added];
+  for(let run=0;run<8;run++){f.advance(60000);await f.sync({maxComments:6});}
+  assert.ok(replyKey(f,added.id));
+  const deleted=replyKey(f,gone),parent=replyKey(f,top);
+  assert.equal(deleted.metaAccountReply.confirmed,false);assert.equal(deleted.metaAccountReply.deleted,true);
+  assert.equal(parent.externalReplyEvidence.replyCount,1);assert.deepEqual(parent.metaReplyProofIds,[kept]);
+});
+
+// ───────── 2026-12-08 Fable 5.2 design review (P1-1, P1-2, P1-3) ─────────
+test('Fable P1-1 (r4): a reply tail read in one run over 3 pages whose middle page adds a new own reply finishes as complete and drops the deleted own reply',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxFABLEp11tail1',old=f.comment(top+'.OWNold00001',YT_CHANNEL,'예전 답글',{parentId:top});
+  f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({items:[ytThread(f,top,{total:1,replies:[old]})]}):null);
+  await f.sync();const proven=replyKey(f,top).externalReplyEvidence;assert.equal(proven.complete,true);assert.deepEqual(replyKey(f,top).metaReplyProofIds,[old.id]);
+  // On YouTube the old own reply is deleted and the thread grows to 300 replies; a new own reply sits on page 2 of 3.
+  f.advance(60000);const all=ytReplies(f,top,300,{own:[151]}),fresh=all[150].id;
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:[]});
+    // Every page read takes a second, so each page starts later than the one before.
+    if(url.pathname==='/youtube/v3/comments'){f.advance(1000);return json(pagedItems(all,url,'rp-'));}
+    return null;});
+  const settings=f.store.get('socialInboxConnections','yt');
+  f.store.put('socialInboxConnections','yt',{...settings,progress:{...settings.progress,replyCursors:[{parentId:top,videoId:YT_VIDEO,pageToken:null,seenIds:[]}]}});
+  const listingStart=f.now();await f.sync({maxComments:1000});assert.deepEqual(cursorsOf(f),[]);
+  const parent=replyKey(f,top),deleted=replyKey(f,old.id);
+  assert.equal(parent.externalReplyEvidence.complete,true,'page 2 writes nothing on its own, so it cannot turn away its own read');
+  assert.equal(parent.externalReplyEvidence.observedAt,listingStart);assert.equal(parent.metaReplyCompleteAt,listingStart);
+  assert.deepEqual(parent.metaReplyProofIds,[fresh]);assert.ok(parent.replyScannedAt);
+  assert.equal(deleted.metaAccountReply.confirmed,false);assert.equal(deleted.metaAccountReply.deleted,true);
+  assert.equal(replyKey(f,fresh).metaAccountReply.confirmed,true);
+});
+
+test('Fable P1-2: configure() again keeps the progress revision, so a later gap still closes on a comment saved before it',async t=>{
+  const f=youtubeFixture(t);f.enable();const olds=['UgxREVold000001','UgxREVold000002','UgxREVold000003'],beyond='UgxREVbeyond001';let list=[];
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');
+    if(token?.startsWith('old-page-')){const n=Number(token.slice(9));return json({items:[ytThread(f,'UgxREVhist'+String(n).padStart(6,'0'),{video:YT_VIDEO2})],nextPageToken:'old-page-'+String(n+1).padStart(4,'0')});}
+    return json(pagedItems(list,url,'p-'));});
+  for(const id of olds){list=[ytThread(f,id),...list];await f.sync();f.advance(60000);}
+  const revision=f.store.get('socialInboxConnections','yt').progress.revision;assert.ok(revision>0);
+  f.enable();assert.deepEqual(f.store.get('socialInboxConnections','yt').progress,{revision},'only the revision survives a new configuration');
+  // History is pending again under the new setting version; the saved progress revision carries over.
+  const settings=f.store.get('socialInboxConnections','yt');
+  f.store.put('socialInboxConnections','yt',{...settings,progress:{schema:1,platform:'youtube',binding:youtubeProgressBinding(f.store.get('channels','yt'),settings),revision:settings.progress?.revision??0,historyPending:true,historyPageToken:'old-page-0001',historySkipIds:[],historyCompletedAt:null,lastCheckpointAt:null,smallTurn:null}});
+  const news=ytNews(f,101,{prefix:'UgxREVburst'});list=[...news,...list,ytThread(f,beyond)];
+  await f.sync();const gap=f.store.get('socialInboxConnections','yt').progress.recentCatchup;
+  assert.equal(gap.length,1);assert.ok(gap[0].beforeRevision>=revision,'the gap opens above the revision kept across configure()');
+  const before=Math.max(...olds.map(id=>replyKey(f,id).firstSyncRevision));assert.ok(gap[0].beforeRevision>before,'rows saved before configure() lie below the gap');
+  f.advance(60000);await f.sync();
+  assert.ok(replyKey(f,news[100].snippet.topLevelComment.id),'the 101st comment fills the gap');assert.deepEqual(f.store.get('socialInboxConnections','yt').progress.recentCatchup,[]);
+  assert.ok(!replyKey(f,beyond),'the gap closes on the first comment saved before configure() and reads nothing below it');
+});
+
+test('Fable P1-3: a sixth gap pushing out the oldest one marks it lost and a history sweep from the newest page recovers it',async t=>{
+  const f=youtubeFixture(t);f.enable();const idOf=thread=>thread.snippet.topLevelComment.id;
+  const olds=Array.from({length:30},(_,i)=>ytThread(f,'UgxP13old'+String(i+1).padStart(6,'0'))),heads=[];
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const all=[...heads,...olds];
+    const size=Number(url.searchParams.get('maxResults'))||20,token=url.searchParams.get('pageToken'),start=token?all.findIndex(x=>idOf(x)===token.slice(3)):0;
+    if(start<0)return json({error:{code:400,errors:[{reason:'invalidPageToken'}]}},400);
+    return json({items:all.slice(start,start+size),...(all[start+size]?{nextPageToken:'at-'+idOf(all[start+size])}:{})});});
+  pendingHistory(f,'at-'+idOf(olds[0]));const progressOf=()=>f.store.get('socialInboxConnections','yt').progress;
+  // Every run 3 new comments arrive over a recent share of 2: each run leaves one more gap (its 3rd comment).
+  let result;
+  for(let run=1;run<=6;run++){
+    heads.unshift(...[1,2,3].map(k=>ytThread(f,'UgxP13r'+run+'n'+k+'0000')));
+    if(run===6)f.calls.length=0;result=await f.sync({maxComments:4});f.advance(60000);
+    if(run<6){assert.equal(progressOf().recentCatchup.length,run);assert.equal(progressOf().recentGapLost,false);}
+  }
+  const lost='UgxP13r1n30000',progress=progressOf();assert.ok(!replyKey(f,lost),'the oldest gap was never filled');
+  assert.equal(progress.recentCatchup.length,5);assert.ok(!progress.recentCatchup.some(gap=>gap.token==='at-'+lost),'the oldest gap was pushed out');
+  assert.equal(progress.recentGapLost,true);assert.equal(progress.historyFullSweep,true);assert.equal(progress.historyPending,true);
+  // loseGap() set historyPageToken to null, so this run's history read started again from the newest page (after the
+  // newest pass's own request there). It passes over the 2 comments that pass saved and saves the 3rd (GA3 r4).
+  const threadCalls=f.calls.map(c=>new URL(c.url)).filter(u=>u.pathname==='/youtube/v3/commentThreads');
+  assert.equal(threadCalls.filter(u=>u.searchParams.get('pageToken')===null).length,2,'history restarted from the newest page');
+  assert.ok(replyKey(f,'UgxP13r6n30000'),'history saved the 3rd comment the newest pass left');
+  assert.ok(progress.historyPageToken!==null,'history moved on past the newest page');
+  assert.equal(result.coverage.recentStatus,'limited');assert.ok(result.coverage.partialReasons.includes('recent-gap-lost'));assert.equal(result.coverage.progress.recentGapLost,true);
+  assert.ok(result.warnings.some(w=>w.includes('가장 오래된 틈')));
+  // The next run fills the 5 waiting gaps and the history sweep from the newest page reaches the oldest page.
+  const full=await f.sync({maxComments:1000});
+  assert.ok(replyKey(f,lost),'the pushed-out gap is recovered by the history sweep');
+  assert.ok([...heads,...olds].every(thread=>replyKey(f,idOf(thread))),'every comment is saved');
+  assert.deepEqual(progressOf().recentCatchup,[]);assert.equal(progressOf().recentGapLost,false);assert.equal(progressOf().historyFullSweep,false);
+  assert.equal(full.coverage.recentStatus,'complete');assert.ok(!full.coverage.partialReasons.includes('recent-gap-lost'));
+});
+// ───────── 2026-12-08 GPT r4 review (GA1~GA6): one-run reply evidence, gaps without a lower edge, history starvation ─────────
+const legacyListing=at=>({fromStart:true,fullOwnIds:[],fullListedIds:[],fullUnverified:false,fullOverflow:false,fullStartedAt:at});
+const putReplyCursors=(f,replyCursors)=>{const settings=f.store.get('socialInboxConnections','yt');f.store.put('socialInboxConnections','yt',{...settings,progress:{...settings.progress,replyCursors}});};
+
+test('GA1 (r4): an own reply a newest pass saves while a long tail is part-way records a new observedAt and is never removed by that tail',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxGA1r4tail0001',old=f.comment(top+'.OWNold00001',YT_CHANNEL,'예전 답글',{parentId:top});
+  let threads=[ytThread(f,top,{total:1,replies:[old]})];
+  const all=Array.from({length:300},(_,i)=>f.comment(top+'.r'+String(i+1).padStart(8,'0'),f.viewer,'답글 '+(i+1),{parentId:top}));
+  f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({items:threads}):url.pathname==='/youtube/v3/comments'?json(pagedItems(all,url,'rp-')):null);
+  await f.sync();const first=replyKey(f,top).externalReplyEvidence;assert.equal(first.complete,true);
+  // Run A: the tail reads page 1 of 3 and stops on the comment limit; the newest pages show nothing new.
+  threads=[];putReplyCursors(f,[{parentId:top,videoId:YT_VIDEO,pageToken:null,seenIds:[]}]);
+  f.advance(60000);await f.sync({maxComments:200});assert.equal(cursorsOf(f)[0].pageToken,'rp-100');
+  // Run B: the tail reads page 2 while a newest pass saves the channel's new public reply R (no total: a partial read).
+  const reply=f.comment(top+'.OWNnewR0001',YT_CHANNEL,'새 답글',{parentId:top});threads=[ytThread(f,top,{total:null,replies:[reply]})];
+  f.advance(60000);const runB=f.now();await f.sync({maxComments:200});
+  const middle=replyKey(f,top);assert.deepEqual(middle.metaReplyProofIds,[old.id,reply.id].sort());
+  assert.equal(middle.externalReplyEvidence.observedAt,runB,'the adding write records its own read time, not the earlier proof time');
+  // Run C: the tail reads the last page. Begun two runs earlier, it never claims a full listing over R.
+  threads=[];f.advance(60000);await f.sync({maxComments:200});assert.deepEqual(cursorsOf(f),[]);
+  const parent=replyKey(f,top),saved=replyKey(f,reply.id);
+  assert.equal(saved.metaAccountReply.confirmed,true);assert.notEqual(saved.metaAccountReply.deleted,true);
+  assert.ok(parent.metaReplyProofIds.includes(reply.id));assert.equal(inboxReplyState(parent,f.store.get('channels','yt')).alreadyAnswered,true);
+});
+
+test('GA2 (r4): one tail read of 3 pages drops a deleted own reply even when page 2 finds another own reply held for review',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxGA2r4three001',a=f.comment(top+'.OWNaaaa0001',YT_CHANNEL,'A',{parentId:top}),b=f.comment(top+'.OWNbbbb0001',YT_CHANNEL,'B',{parentId:top});
+  let threads=[ytThread(f,top,{total:2,replies:[a,b]})];
+  f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({items:threads}):null);
+  await f.sync();assert.deepEqual(replyKey(f,top).metaReplyProofIds,[a.id,b.id].sort());assert.equal(replyKey(f,b.id).metaAccountReply.confirmed,true);
+  // On YouTube A is deleted, B is now held for review on page 2 of 3, and every page read takes a second.
+  const held=structuredClone(b);held.snippet.moderationStatus='heldForReview';
+  const all=Array.from({length:299},(_,i)=>f.comment(top+'.r'+String(i+1).padStart(8,'0'),f.viewer,'답글 '+(i+1),{parentId:top}));all.splice(150,0,held);
+  threads=[];f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads')return json({items:threads});
+    if(url.pathname==='/youtube/v3/comments'){f.advance(1000);return json(pagedItems(all,url,'rp-'));}
+    return null;});
+  putReplyCursors(f,[{parentId:top,videoId:YT_VIDEO,pageToken:null,seenIds:[]}]);
+  f.advance(60000);const start=f.now();await f.sync({maxComments:1000});assert.deepEqual(cursorsOf(f),[]);
+  const parent=replyKey(f,top),gone=replyKey(f,a.id),hidden=replyKey(f,b.id);
+  assert.equal(hidden.metaAccountReply.confirmed,false);assert.equal(hidden.metaAccountReply.hidden,true);
+  assert.equal(gone.metaAccountReply.confirmed,false);assert.equal(gone.metaAccountReply.deleted,true,'page 2 never turned away the read it belongs to');
+  assert.deepEqual(parent.metaReplyProofIds,[]);assert.equal(parent.externalReplyEvidence.complete,true);assert.equal(parent.externalReplyEvidence.observedAt,start);
+  assert.equal(inboxReplyState(parent,f.store.get('channels','yt')).alreadyAnswered,false);
+});
+
+test('GA3 (r4): with 3 new comments every run over maxComments 4, history passes over what the newest pass saved and keeps moving past the 6th lost gap',async t=>{
+  const f=youtubeFixture(t);f.enable();const idOf=thread=>thread.snippet.topLevelComment.id;
+  const olds=Array.from({length:30},(_,i)=>ytThread(f,'UgxGA3r4old'+String(i+1).padStart(5,'0'))),heads=[];
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const all=[...heads,...olds];
+    const size=Number(url.searchParams.get('maxResults'))||20,token=url.searchParams.get('pageToken'),start=token?all.findIndex(x=>idOf(x)===token.slice(3)):0;
+    if(start<0)return json({error:{code:400,errors:[{reason:'invalidPageToken'}]}},400);
+    return json({items:all.slice(start,start+size),...(all[start+size]?{nextPageToken:'at-'+idOf(all[start+size])}:{})});});
+  pendingHistory(f,'at-'+idOf(olds[0]));const progressOf=()=>f.store.get('socialInboxConnections','yt').progress;
+  const third=run=>'UgxGA3r4r'+String(run).padStart(2,'0')+'n3000';let before;
+  for(let run=1;run<=10;run++){
+    heads.unshift(...[1,2,3].map(k=>ytThread(f,'UgxGA3r4r'+String(run).padStart(2,'0')+'n'+k+'000')));
+    await f.sync({maxComments:4});f.advance(60000);const progress=progressOf();
+    if(run===6){
+      assert.equal(progress.recentGapLost,true);assert.equal(progress.historyFullSweep,true);
+      assert.ok(replyKey(f,third(6)),'history passed over the 2 comments the newest pass saved and saved the 3rd');
+    }
+    if(run>6){
+      assert.equal(progress.recentGapLost,true);assert.equal(progress.gapResweepNeeded,true,'a sweep is already part-way: one more follows it');
+      assert.ok(progress.historyPageToken!==null||progress.historySkipIds.length>0,'run '+run+': history is not sent back to the newest page');
+      assert.notDeepEqual([progress.historyPageToken,progress.historySkipIds],before,'run '+run+': history moves on');
+    }
+    before=[progress.historyPageToken,progress.historySkipIds];
+  }
+  // The burst ends: the gaps fill, the sweep reaches the oldest page and the follow-up sweep covers the lost gaps.
+  let result;
+  // Many small runs: a long-lived token and a fresh hourly request budget each run keep the scan itself the only limit.
+  f.store.setSecret('channel:yt',{...f.credentials,expiresAt:'2027-01-01T00:00:00.000Z'});
+  for(let run=0;run<80;run++){f.store.put('socialInboxRequests','yt',{});result=await f.sync({maxComments:4});f.advance(60000);if(result.coverage.recentStatus==='complete'&&!progressOf().historyPending)break;}
+  assert.ok([...heads,...olds].every(thread=>replyKey(f,idOf(thread))),'every comment is saved');
+  assert.equal(result.coverage.recentStatus,'complete');const progress=progressOf();
+  assert.equal(progress.recentGapLost,false);assert.equal(progress.gapResweepNeeded,false);assert.deepEqual(progress.recentCatchup,[]);
+});
+
+test('GA4 (r4): a reply cursor saved with an older full listing loads as a plain place, so an own reply deleted before it was saved never becomes proof',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxGA4r4ghost001',replies=ytReplies(f,top,6,{own:[6]}),own=replies[5].id;let threads=[ytThread(f,top,{total:6,replies:replies.slice(0,5)})],listed=replies;
+  f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({items:threads}):url.pathname==='/youtube/v3/comments'?json({items:listed}):null);
+  await f.sync({maxComments:6});assert.ok(!replyKey(f,own),'run 1 saves only the 5 embedded replies');
+  // An older release saved this cursor with the unsaved own 6th reply in its listing; then that reply is deleted.
+  f.advance(60000);const legacy={parentId:top,videoId:YT_VIDEO,pageToken:null,seenIds:replies.slice(0,3).map(r=>r.id),...legacyListing(f.now()),fullOwnIds:[own],fullListedIds:replies.map(r=>r.id)};
+  putReplyCursors(f,[legacy]);
+  const settings=f.store.get('socialInboxConnections','yt');
+  assert.deepEqual(loadYouTubeProgress(settings.progress,settings.progress.binding).replyCursors,[{parentId:top,videoId:YT_VIDEO,pageToken:null,seenIds:legacy.seenIds}]);
+  threads=[];listed=replies.slice(0,5);await f.sync({maxComments:6});
+  assert.deepEqual(cursorsOf(f),[]);assert.ok(!replyKey(f,own));
+  const parent=replyKey(f,top);
+  assert.ok(!(parent.metaReplyProofIds||[]).includes(own));assert.ok(!(parent.externalReplyEvidence?.replyIds||[]).includes(own));
+  assert.equal(inboxReplyState(parent,f.store.get('channels','yt')).alreadyAnswered,false);
+});
+
+test('GA5 (r4): a gap saved without beforeRevision is dropped as lost, so a newer comment never closes it and history recovers the skipped one',async t=>{
+  const f=youtubeFixture(t);f.enable();pendingHistory(f,'old-page-0001');let page='known';
+  const known='UgxGA5r4known001',a='UgxGA5r4videoA01',b='UgxGA5r4videoB01',c='UgxGA5r4videoC01',VIDEO3='zyxwvutsrqp',VIDEO4='Cvideo12345';
+  f.setHandler(url=>{
+    if(url.pathname!=='/youtube/v3/commentThreads')return null;const token=url.searchParams.get('pageToken');
+    // Older history never ends inside this test, so history stays pending and the gap rules decide.
+    if(token?.startsWith('old-page-')){const n=Number(token.slice(9));return json({items:[ytThread(f,'UgxGA5r4old'+String(n).padStart(5,'0'),{video:VIDEO3})],nextPageToken:'old-page-'+String(n+1).padStart(4,'0')});}
+    const threads={known:[ytThread(f,known)],burst:[ytThread(f,a),ytThread(f,b,{video:YT_VIDEO2}),ytThread(f,known)],newer:[ytThread(f,c,{video:VIDEO4}),ytThread(f,a),ytThread(f,b,{video:YT_VIDEO2}),ytThread(f,known)]};
+    return json({items:threads[page]});});
+  await f.sync({maxPosts:2,maxComments:200});f.advance(60000);
+  page='burst';await f.sync({maxPosts:2,maxComments:200});assert.ok(replyKey(f,a));assert.ok(!replyKey(f,b));
+  // The previous release saved this gap without its lower edge.
+  const settings=f.store.get('socialInboxConnections','yt'),[gap]=settings.progress.recentCatchup;assert.equal(gap.token,null);assert.ok(gap.skip.includes(a));
+  const legacy={...settings.progress,recentCatchup:[{token:gap.token,skip:gap.skip}]};f.store.put('socialInboxConnections','yt',{...settings,progress:legacy});
+  const loaded=loadYouTubeProgress(legacy,legacy.binding);
+  assert.deepEqual(loaded.recentCatchup,[]);assert.equal(loaded.recentGapLost,true);assert.equal(loaded.historyFullSweep,false);
+  // C, newer than A, arrives: it must not close the gap while B is still missing.
+  page='newer';let result;
+  for(let run=0;run<6;run++){
+    f.advance(60000);result=await f.sync({maxPosts:2,maxComments:200});
+    if(!replyKey(f,b))assert.equal(result.coverage.recentStatus,'limited','limited while video B is still missing');
+    if(result.coverage.recentStatus==='complete')break;
+  }
+  assert.ok(replyKey(f,c));assert.ok(replyKey(f,b),'B is recovered by history read from the newest page');
+  assert.equal(result.coverage.recentStatus,'complete');assert.equal(f.store.get('socialInboxConnections','yt').progress.recentGapLost,false);
+});
+
+test('GA6 (r4): a reply cursor carrying an older listing start time loads without it, so the tail read drops a deleted own reply',async t=>{
+  const {inboxReplyState}=await import('./social-reply-observations.mjs');
+  const f=youtubeFixture(t);f.enable();const top='UgxGA6r4stale001',state={replies:ytReplies(f,top,7,{own:[1]})},own=state.replies[0].id;ytLongThread(f,top,state);
+  await f.sync();assert.equal(replyKey(f,own).metaAccountReply.confirmed,true);assert.deepEqual(replyKey(f,top).metaReplyProofIds,[own]);
+  // The own reply is deleted. A cursor an older release saved says its listing began a day before that proof.
+  const rest=state.replies.slice(1);f.setHandler(url=>url.pathname==='/youtube/v3/commentThreads'?json({items:[]}):url.pathname==='/youtube/v3/comments'?json({items:rest}):null);
+  putReplyCursors(f,[{parentId:top,videoId:YT_VIDEO,pageToken:null,seenIds:[],...legacyListing('2026-12-06T00:00:00.000Z')}]);
+  f.advance(60000);await f.sync();assert.deepEqual(cursorsOf(f),[]);
+  const deleted=replyKey(f,own),parent=replyKey(f,top);
+  assert.equal(deleted.metaAccountReply.confirmed,false);assert.equal(deleted.metaAccountReply.deleted,true);
+  assert.deepEqual(parent.metaReplyProofIds,[]);assert.equal(parent.externalReplyEvidence.complete,true);
+  assert.equal(inboxReplyState(parent,f.store.get('channels','yt')).alreadyAnswered,false);
 });

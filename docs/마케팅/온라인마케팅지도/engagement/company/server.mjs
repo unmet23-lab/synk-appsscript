@@ -13,7 +13,7 @@ import {createJsonCompressor,acceptsGzip} from './json-compression.mjs';
 import { createClientAddress, createAttemptLimiter, reserveAttempts, createConcurrencyGuard, publicRequestError } from './request-security.mjs';
 import { normalizeChannelUrl, collectChannel, PLATFORM_CAPABILITIES } from './collectors.mjs';
 import { analyze, companyOverview, analyticsCsv, shiftDate, dateRange, METRICS, metricPoint, compareMetric, metricIndex } from '../analytics.mjs';
-import { providers, createAuthorization, exchangeCode, refreshCredentials, verifyYouTubePublishingConnection } from './oauth.mjs';
+import { providers, createAuthorization, exchangeCode, refreshCredentials, verifyYouTubePublishingConnection, YOUTUBE_COMMENT_SCOPE, YOUTUBE_UPLOAD_SCOPE, YOUTUBE_ANALYTICS_SCOPE, YOUTUBE_READONLY_SCOPE } from './oauth.mjs';
 import {createMetaConnectionService,verifyMetaConnection,hasVerifiedMetaComments,metaCommentScopes} from './meta-connection.mjs';
 import { canReadChannel,canWriteChannel,canManageOwners,visibleMembers,seedOwnership,recordOwnershipChange,ownerAt } from './organization.mjs';
 import { planFailure,shouldCollect,collectionHealth,collectionHours,recentPolicyChannel,recentNextCheckAt,shouldCollectRecent,RECENT_INTERVAL_MINUTES } from './collection-policy.mjs';
@@ -2508,11 +2508,27 @@ export function createCompanyApp(options={}) {
         const c=channelFor(user,url.searchParams.get('channelId'),'connect');if(c.platform!==platform)throw httpError('채널과 다른 플랫폼이에요.');const cfg=providerConfig(platform);if(!cfg.clientId||!cfg.clientSecret)throw httpError('관리자가 플랫폼 연결을 먼저 준비해야 해요.');
         const meta=['instagram','facebook'].includes(platform),publishing=['instagram','facebook','youtube'].includes(platform)&&url.searchParams.get('publishing')==='1';
         const previous=connection(c),existingGrantedScopes=previous?.permissionsVerifiedAt&&typeof previous.scope==='string'?previous.scope.split(/[ ,]+/):[],inbox=store.get('socialInboxConnections',c.id);
-        const preserveComments=publishing&&meta&&(inbox?.enabled===true||hasVerifiedMetaComments(c,previous)||Boolean(previous?.permissionsVerifiedAt)&&metaCommentScopes(platform,previous.authType).every(scope=>existingGrantedScopes.includes(scope)));
-        const comments=meta&&(url.searchParams.get('comments')==='1'||preserveComments);
-        const inboxBinding=publishing&&meta?{enabled:inbox?.enabled===true,version:inbox?.version||null,connectionVersion:inbox?.connectionVersion??null}:null;
-        const state=store.mint('oauth',user.id,{channelId:c.id,sessionHash:hash(auth.raw),platform,comments,publishing,preserveComments,inboxBinding,connectionVersion:c.connectionVersion||0},10);
-        const dest=createAuthorization(platform,{...cfg,state,comments,publishing,existingGrantedScopes});res.writeHead(302,{Location:dest,'Referrer-Policy':'no-referrer'});return res.end();
+        // YouTube reads and answers comments with youtube.force-ssl. An upload reconnect keeps force-ssl only when it was
+        // already granted (it never adds it on its own), and a comment reconnect keeps an existing youtube.upload grant:
+        // the callback then requires both, so a partial Google consent can never replace a working upload token.
+        const youtube=platform==='youtube',youtubeCapability=youtube&&(publishing||url.searchParams.get('comments')==='1');
+        // A statistics or upload reconnect of a YouTube channel whose stored Google token already holds force-ssl keeps the
+        // inbox binding too, with or without permissionsVerifiedAt (older comment tokens were saved without it): the
+        // callback asks for force-ssl again, proves it with channels.list(mine) and moves collection to the new version.
+        const previousScopes=typeof previous?.scope==='string'?previous.scope.split(/[ ,]+/):[],previousGoogle=youtube&&previous?.authType==='google-oauth';
+        // An existing youtube.upload grant is kept by every reconnect, statistics included: the callback then requires it,
+        // so a partial Google consent that drops upload can never replace a working upload token.
+        const preservePublishing=previousGoogle&&(previousScopes.includes(YOUTUBE_UPLOAD_SCOPE)||existingGrantedScopes.includes(YOUTUBE_UPLOAD_SCOPE));
+        const preserveComments=meta?publishing&&(inbox?.enabled===true||hasVerifiedMetaComments(c,previous)||Boolean(previous?.permissionsVerifiedAt)&&metaCommentScopes(platform,previous.authType).every(scope=>existingGrantedScopes.includes(scope))):previousGoogle&&previousScopes.includes(YOUTUBE_COMMENT_SCOPE);
+        // A stored token that already reads YouTube Analytics must keep it (reports.query also needs youtube.readonly);
+        // the callback refuses a partial consent without either.
+        const preserveAnalytics=previousGoogle&&previousScopes.includes(YOUTUBE_ANALYTICS_SCOPE);
+        // A stored youtube.readonly grant (statistics reads) is asked again and required back, like upload and Analytics.
+        const preserveReadonly=previousGoogle&&(previousScopes.includes(YOUTUBE_READONLY_SCOPE)||existingGrantedScopes.includes(YOUTUBE_READONLY_SCOPE));
+        const comments=(meta||youtubeCapability)&&(url.searchParams.get('comments')==='1'||preserveComments);
+        const inboxBinding=publishing&&meta||youtube?{enabled:inbox?.enabled===true,version:inbox?.version||null,connectionVersion:inbox?.connectionVersion??null}:null;
+        const state=store.mint('oauth',user.id,{channelId:c.id,sessionHash:hash(auth.raw),platform,comments,publishing,preserveComments,preservePublishing,preserveAnalytics,preserveReadonly,inboxBinding,connectionVersion:c.connectionVersion||0},10);
+        const dest=createAuthorization(platform,{...cfg,state,comments,publishing,existingGrantedScopes:[...new Set([...existingGrantedScopes,...(youtube&&preserveComments?[YOUTUBE_COMMENT_SCOPE]:[]),...(preservePublishing?[YOUTUBE_UPLOAD_SCOPE]:[]),...(preserveAnalytics?[YOUTUBE_ANALYTICS_SCOPE,YOUTUBE_READONLY_SCOPE]:[]),...(preserveReadonly?[YOUTUBE_READONLY_SCOPE]:[])])]});res.writeHead(302,{Location:dest,'Referrer-Policy':'no-referrer'});return res.end();
       }
       const state=store.consume(url.searchParams.get('state'),'oauth');if(!state||state.userId!==user.id||state.body.platform!==platform||state.body.sessionHash!==hash(auth.raw))throw httpError('연결 확인 시간이 지났어요. 「계정 연결」을 다시 눌러 주세요.',403);
       try{
@@ -2524,7 +2540,11 @@ export function createCompanyApp(options={}) {
         let creds=await exchangeCode(platform,{...cfg,code:url.searchParams.get('code')},{fetchImpl:options.oauthFetch});assertCurrent();
         let verified;
         if(['instagram','facebook'].includes(platform)){verified=await verifyMetaConnection({channel:c,credentials:creds,provider:cfg,purpose:publishing?'publishing':comments?'comments':'statistics',requireComments:publishing&&comments,fetchImpl:options.metaConnectionFetch,clock,signal:socialAbort.signal,authorize:assertCurrent,trustedExpiry:true,trustedGrant:true});creds=verified.credentials;}
-        if(platform==='youtube'&&publishing){verified=await verifyYouTubePublishingConnection({channel:c,credentials:creds,fetchImpl:options.youtubeConnectionFetch,clock,signal:socialAbort.signal,authorize:assertCurrent});creds=verified.credentials;}
+        // Every YouTube reconnect that asked again for an existing grant (force-ssl, upload, yt-analytics + readonly) must
+        // get all of them back: a partial Google consent is refused here, before the stored token, channel generation or
+        // inbox binding are touched, so a statistics reconnect can never silently break comment collection or uploads.
+        const verifyYouTube=platform==='youtube'&&(publishing||comments||state.body.preserveComments===true||state.body.preservePublishing===true||state.body.preserveAnalytics===true||state.body.preserveReadonly===true);
+        if(verifyYouTube){verified=await verifyYouTubePublishingConnection({channel:c,credentials:creds,requirePublishing:publishing||state.body.preservePublishing===true,requireComments:comments||state.body.preserveComments===true,requireAnalytics:state.body.preserveAnalytics===true,requireReadonly:state.body.preserveReadonly===true,fetchImpl:options.youtubeConnectionFetch,clock,signal:socialAbort.signal,authorize:assertCurrent});creds=verified.credentials;}
         const result=comments||publishing?null:await collector(c,{...cfg,...creds});assertCurrent();
         const externalId=verified?.identity.id||result.channel.externalId;
         const currentAuth=session(req),currentUser=currentAuth?.user;
@@ -2544,8 +2564,8 @@ export function createCompanyApp(options={}) {
           if(result)saveCollection(live,result,runId,true);
           store.setSecret('channel:'+c.id,{...creds,connectedBy:user.id,connectedAt:clock()});
           store.put('channels',c.id,{...store.get('channels',c.id),externalId,collectionDisabled:false,...((comments||publishing)?COLLECTION_RESET:{}),connectionVersion:(live.connectionVersion||0)+1});
-          if(publishing&&state.body.preserveComments&&state.body.inboxBinding?.enabled&&state.body.inboxBinding.connectionVersion===(c.connectionVersion||0)){
-            const inbox=store.get('socialInboxConnections',c.id);store.put('socialInboxConnections',c.id,{...inbox,version:randomUUID(),connectionVersion:(live.connectionVersion||0)+1,updatedAt:clock(),progress:null,lastError:null,lastErrorCode:null});
+          if(((platform==='youtube'?verifyYouTube&&String(creds.scope||'').split(/[ ,]+/).includes(YOUTUBE_COMMENT_SCOPE):(publishing&&state.body.preserveComments))&&state.body.inboxBinding?.enabled)&&state.body.inboxBinding.connectionVersion===(c.connectionVersion||0)){
+            const inbox=store.get('socialInboxConnections',c.id),keepRevision=platform==='youtube'&&Number.isSafeInteger(inbox?.progress?.revision)&&inbox.progress.revision>0?{revision:inbox.progress.revision}:null;store.put('socialInboxConnections',c.id,{...inbox,version:randomUUID(),connectionVersion:(live.connectionVersion||0)+1,updatedAt:clock(),progress:keepRevision,lastError:null,lastErrorCode:null});
           }
           audit(user,'oauth-connected',c.id);
         });res.writeHead(302,{Location:'/?connected='+encodeURIComponent(c.id)+(publishing?'&connectionPurpose=publishing':comments?'&connectionPurpose=comments':'')});return res.end();

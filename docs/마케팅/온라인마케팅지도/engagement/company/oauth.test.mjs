@@ -330,3 +330,73 @@ test('invalid grant, invalid client and permission failures keep the nonretrying
     });
   }
 });
+
+// ───────── 2026-12-07: YouTube comment scope (force-ssl) is an explicit addition ─────────
+const YT_FORCE='https://www.googleapis.com/auth/youtube.force-ssl',YT_READ='https://www.googleapis.com/auth/youtube.readonly',YT_UPLOAD='https://www.googleapis.com/auth/youtube.upload',YT_ANALYTICS='https://www.googleapis.com/auth/yt-analytics.readonly';
+const ytScopes=options=>new URL(createAuthorization('youtube',{...flow,...options})).searchParams.get('scope').split(' ');
+test('YouTube upload consent is unchanged; force-ssl is asked only for comments and kept once granted',()=>{
+  assert.deepEqual(ytScopes({publishing:true}),[YT_READ,YT_UPLOAD],'the default upload scopes of the nine connected channels stay exactly the same');
+  assert.deepEqual(ytScopes({}),[YT_READ,YT_ANALYTICS]);
+  const comments=ytScopes({comments:true});assert.ok(comments.includes(YT_FORCE));assert.ok(comments.includes(YT_READ),'a comment reconnect keeps statistics reads');assert.ok(!comments.includes(YT_UPLOAD));
+  const both=ytScopes({comments:true,publishing:true,existingGrantedScopes:[YT_READ,YT_UPLOAD,'https://www.googleapis.com/auth/drive.file']});
+  assert.deepEqual([...both].sort(),[YT_FORCE,YT_READ,YT_UPLOAD].sort());
+  assert.ok(ytScopes({publishing:true,existingGrantedScopes:[YT_FORCE]}).includes(YT_FORCE),'an upload reconnect keeps an already granted reply scope');
+  assert.ok(ytScopes({comments:true,existingGrantedScopes:[YT_UPLOAD]}).includes(YT_UPLOAD),'a comment reconnect keeps an already granted upload scope');
+  assert.ok(!ytScopes({comments:true}).some(scope=>scope.includes('drive')));
+});
+
+test('YouTube comment proof requires force-ssl and channel ownership; publishing proof alone never needs it',async()=>{
+  const fetchImpl=async()=>({ok:true,json:async()=>({items:[{id:ytId}]})});
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:ytCredentials,clock:ytClock,fetchImpl:failNetwork,requireComments:true}),{code:'YOUTUBE_SCOPES_REQUIRED'});
+  const commentsOnly={...ytCredentials,scope:YT_READ+' '+YT_FORCE};
+  const verified=await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:commentsOnly,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false});assert.equal(verified.identity.id,ytId);
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:commentsOnly,clock:ytClock,fetchImpl:failNetwork,requireComments:true}),{code:'YOUTUBE_SCOPES_REQUIRED'},'publishing is still required by default');
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:ytCredentials,clock:ytClock,fetchImpl})).identity.id,ytId);
+  const other=async raw=>({ok:true,json:async()=>({items:[{id:new URL(raw).searchParams.get('mine')?ytOther:ytId}]})});
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:commentsOnly,clock:ytClock,fetchImpl:other,requireComments:true,requirePublishing:false}),{code:'YOUTUBE_ACCOUNT_MISMATCH'});
+});
+
+test('a YouTube reconnect that already had Analytics keeps it: a partial consent without yt-analytics is refused',async()=>{
+  const fetchImpl=async()=>({ok:true,json:async()=>({items:[{id:ytId}]})});
+  assert.ok(ytScopes({comments:true,existingGrantedScopes:[YT_READ,YT_ANALYTICS]}).includes(YT_ANALYTICS),'the existing statistics grant is asked again');
+  assert.ok(ytScopes({publishing:true,existingGrantedScopes:[YT_ANALYTICS]}).includes(YT_ANALYTICS));
+  const partial={...ytCredentials,scope:YT_READ+' '+YT_FORCE};
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:partial,clock:ytClock,fetchImpl:failNetwork,requireComments:true,requirePublishing:false,requireAnalytics:true}),{code:'YOUTUBE_SCOPES_REQUIRED'});
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:ytCredentials,clock:ytClock,fetchImpl:failNetwork,requireAnalytics:true}),{code:'YOUTUBE_SCOPES_REQUIRED'},'an upload reconnect cannot drop statistics either');
+  const full={...partial,scope:partial.scope+' '+YT_ANALYTICS};
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:full,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false,requireAnalytics:true})).identity.id,ytId);
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:partial,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false})).identity.id,ytId,'without a prior Analytics grant nothing extra is required');
+});
+
+test('a YouTube reconnect that keeps Analytics also needs youtube.readonly, which reports.query reads with it',async()=>{
+  const fetchImpl=async()=>({ok:true,json:async()=>({items:[{id:ytId}]})});
+  const noReadonly={...ytCredentials,scope:YT_ANALYTICS+' '+YT_FORCE};
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:noReadonly,clock:ytClock,fetchImpl:failNetwork,requireComments:true,requirePublishing:false,requireAnalytics:true}),{code:'YOUTUBE_SCOPES_REQUIRED'},'a consent that drops youtube.readonly never replaces the token');
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:noReadonly,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false})).identity.id,ytId,'comments alone still only need force-ssl');
+  const full={...noReadonly,scope:noReadonly.scope+' '+YT_READ};
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:full,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false,requireAnalytics:true})).identity.id,ytId);
+});
+
+test('GA1: a YouTube statistics reconnect can prove only the kept Analytics grant and refuses a consent without it',async()=>{
+  const fetchImpl=async()=>({ok:true,json:async()=>({items:[{id:ytId}]})}),analytics='https://www.googleapis.com/auth/yt-analytics.readonly';
+  const stats={...ytCredentials,scope:'https://www.googleapis.com/auth/youtube.readonly '+analytics};
+  const verified=await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:stats,clock:ytClock,fetchImpl,requirePublishing:false,requireAnalytics:true});assert.equal(verified.identity.id,ytId);
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:{...stats,scope:'https://www.googleapis.com/auth/youtube.readonly'},clock:ytClock,fetchImpl:failNetwork,requirePublishing:false,requireAnalytics:true}),{code:'YOUTUBE_SCOPES_REQUIRED'});
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:stats,clock:ytClock,fetchImpl:failNetwork,requirePublishing:false}),{code:'YOUTUBE_SCOPES_REQUIRED'},'nothing to prove is still refused');
+});
+
+test('GPT-GA1: a comment reconnect that must keep youtube.readonly refuses a consent that returns only force-ssl',async()=>{
+  const fetchImpl=async()=>({ok:true,json:async()=>({items:[{id:ytId}]})});
+  const forceOnly={...ytCredentials,scope:YT_FORCE};
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:forceOnly,clock:ytClock,fetchImpl:failNetwork,requireComments:true,requirePublishing:false,requireReadonly:true}),{code:'YOUTUBE_SCOPES_REQUIRED',status:409},'a consent that drops youtube.readonly never replaces the token');
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:forceOnly,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false})).identity.id,ytId,'without a kept readonly grant force-ssl alone is enough');
+  const kept={...forceOnly,scope:YT_READ+' '+YT_FORCE};
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:kept,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false,requireReadonly:true})).identity.id,ytId);
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:{...ytCredentials,scope:YT_READ},clock:ytClock,fetchImpl,requirePublishing:false,requireReadonly:true})).identity.id,ytId,'readonly alone is a provable grant');
+});
+
+test('GA5 (r2): a statistics reconnect that loses only youtube.readonly asks for the read grant, never for upload',async()=>{
+  const analytics='https://www.googleapis.com/auth/yt-analytics.readonly';
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:{...ytCredentials,scope:analytics},clock:ytClock,fetchImpl:failNetwork,requireReadonly:true,requirePublishing:false,requireComments:false}),
+    error=>error.code==='YOUTUBE_SCOPES_REQUIRED'&&error.message.includes('조회')&&!error.message.includes('업로드'));
+});

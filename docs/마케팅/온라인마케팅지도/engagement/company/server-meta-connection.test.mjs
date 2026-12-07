@@ -9,7 +9,7 @@ async function fixture(t,options={}){
   const directory=mkdtempSync(join(tmpdir(),'synk-meta-http-'));let hook,statistics=0,permissions=['instagram_business_basic','instagram_business_manage_comments'],identity={id:'900',user_id:'100',username:'synk'},commentRows=[];const calls=[],oauthCalls=[];
   const metaConnectionFetch=async(raw,init)=>{const url=new URL(raw),path=url.pathname.replace(/^\/v[\d.]+\//,'');calls.push({path,init});await hook?.(path);if(path==='me')return json(identity);if(path==='100/media')return json({data:[{id:'600',permalink:'https://www.instagram.com/p/SYNK/'}]});if(path==='600')return json({id:'600',owner:{id:'900'}});if(path==='600/comments')return json({data:commentRows});if(path==='700/replies')return json({data:[]});throw Error('unexpected fake read');};
   const oauthFetch=async(raw,init)=>{oauthCalls.push(String(raw));if(options.oauthFetch)return options.oauthFetch(raw,init);return String(raw).includes('api.instagram.com')?json({access_token:'short-synthetic',user_id:'100',permissions}):json({access_token:'long-synthetic',expires_in:5184000});};
-  const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,origin:'https://workspace.example.test',schedule:false,metaConnectionFetch,oauthFetch,socialInboxOptions:{fetchImpl:metaConnectionFetch},collector:async()=>{statistics++;throw Error('statistics must not be required for comments or publishing');},synkIdentityConfig:null,teachingConfig:null,synkCustomerIdentityConfig:null,workNotificationsEnabled:false,webPushEnabled:false,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})},...(options.youtubeConnectionFetch?{youtubeConnectionFetch:options.youtubeConnectionFetch}:{})});
+  const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,origin:'https://workspace.example.test',schedule:false,metaConnectionFetch,oauthFetch,socialInboxOptions:{fetchImpl:metaConnectionFetch},collector:async(...args)=>{statistics++;if(options.collector)return options.collector(...args);throw Error('statistics must not be required for comments or publishing');},synkIdentityConfig:null,teachingConfig:null,synkCustomerIdentityConfig:null,workNotificationsEnabled:false,webPushEnabled:false,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})},...(options.youtubeConnectionFetch?{youtubeConnectionFetch:options.youtubeConnectionFetch}:{})});
   t.after(async()=>{await app.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
   const admin=app.store.createUser({email:'admin@meta.test',name:'합성 관리자',role:'admin'}),member=app.store.createUser({email:'member@meta.test',name:'합성 담당자',role:'member'});
   app.store.put('channels','ig',{id:'ig',platform:'instagram',handle:'synk',canonicalUrl:'https://www.instagram.com/synk/',ownerIds:[member.id],active:true,connectionVersion:2});
@@ -149,4 +149,130 @@ test('YouTube callback cannot accept forged upload scope or an unrelated owned c
     let reads=0;const f=await fixture(t,{oauthFetch:async()=>json({access_token:'synthetic-google-token',expires_in:3600,scope:kind==='scope'?'https://www.googleapis.com/auth/youtube.readonly':youtubeScopes}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:reads===1?youtubeId:youtubeOther}]});}});setupYouTube(f);
     const result=await oauthFinish(f,await oauthStart(f,'youtube','yt'),'youtube','&scope='+encodeURIComponent(youtubeScopes)+'&accountId='+youtubeId+'&permissionsVerifiedAt=2099-01-01');assert.match(result.location,/connectionError=/);assert.equal(f.app.store.secret('channel:yt'),null);assert.equal(f.app.store.get('channels','yt').connectionVersion,2);assert.equal(f.statistics,0);assert.equal(reads,kind==='scope'?0:2);
   }
+});
+
+const youtubeForce='https://www.googleapis.com/auth/youtube.force-ssl';
+function existingYouTubeUpload(f,{inbox=false}={}){
+  setupYouTube(f);
+  f.app.store.setSecret('channel:yt',{accessToken:'existing-upload-token',refreshToken:'existing-upload-refresh',authType:'google-oauth',accountId:youtubeId,scope:youtubeScopes,expiresAt:'2099-01-01T00:00:00.000Z',permissionsVerifiedAt:'2026-12-01T00:00:00.000Z'});
+  if(inbox)f.app.store.put('socialInboxConnections','yt',{id:'yt',enabled:true,version:'inbox-v1',connectionVersion:2,updatedBy:f.admin.id,progress:null});
+}
+test('YouTube comment reconnect refuses a partial Google consent and keeps the existing upload token',async t=>{
+  let reads=0;const f=await fixture(t,{oauthFetch:async()=>json({access_token:'partial-google-token',refresh_token:'partial-refresh',expires_in:3600,scope:'https://www.googleapis.com/auth/youtube.readonly '+youtubeForce}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  existingYouTubeUpload(f,{inbox:true});
+  const url=await oauthStart(f,'youtube','yt','comments'),scope=url.searchParams.get('scope').split(' ');assert.ok(scope.includes(youtubeForce));assert.ok(scope.includes('https://www.googleapis.com/auth/youtube.upload'),'the existing upload grant is asked again');
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/);assert.equal(reads,0);
+  const credential=f.app.store.secret('channel:yt');assert.equal(credential.accessToken,'existing-upload-token');assert.equal(credential.scope,youtubeScopes);assert.equal(credential.refreshToken,'existing-upload-refresh');
+  assert.equal(f.app.store.get('channels','yt').connectionVersion,2);assert.equal(f.app.store.get('socialInboxConnections','yt').version,'inbox-v1');
+});
+test('YouTube comment reconnect with full consent stores upload and force-ssl and keeps the enabled inbox bound',async t=>{
+  const full=youtubeScopes+' '+youtubeForce;const f=await fixture(t,{oauthFetch:async()=>json({access_token:'full-google-token',refresh_token:'full-refresh',expires_in:3600,scope:full}),youtubeConnectionFetch:async()=>json({items:[{id:youtubeId}]})});
+  existingYouTubeUpload(f,{inbox:true});
+  const result=await oauthFinish(f,await oauthStart(f,'youtube','yt','comments'),'youtube');assert.match(result.location,/connectionPurpose=comments/);
+  const credential=f.app.store.secret('channel:yt');assert.equal(credential.accessToken,'full-google-token');assert.ok(credential.scope.split(' ').includes('https://www.googleapis.com/auth/youtube.upload'));assert.ok(credential.scope.split(' ').includes(youtubeForce));
+  assert.equal(f.app.store.get('channels','yt').connectionVersion,3);
+  const inbox=f.app.store.get('socialInboxConnections','yt');assert.equal(inbox.enabled,true);assert.equal(inbox.connectionVersion,3);assert.notEqual(inbox.version,'inbox-v1');
+  assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','yt')).canSync,true);
+});
+
+const youtubeAnalytics='https://www.googleapis.com/auth/yt-analytics.readonly',youtubeStats='https://www.googleapis.com/auth/youtube.readonly '+youtubeAnalytics;
+const youtubeStatistics=async()=>({channel:{externalId:youtubeId,displayName:'SYNK'},posts:[],snapshots:[],coverage:{status:'complete'},warnings:[]});
+function existingYouTubeComments(f,scope){
+  setupYouTube(f);
+  f.app.store.setSecret('channel:yt',{accessToken:'existing-comment-token',refreshToken:'existing-comment-refresh',authType:'google-oauth',accountId:youtubeId,scope,expiresAt:'2099-01-01T00:00:00.000Z',permissionsVerifiedAt:'2026-12-01T00:00:00.000Z'});
+  f.app.store.put('socialInboxConnections','yt',{id:'yt',enabled:true,version:'inbox-v1',connectionVersion:2,updatedBy:f.admin.id,progress:null});
+}
+test('a YouTube statistics reconnect keeps comment collection bound when Google returns force-ssl again',async t=>{
+  let reads=0;const scope=youtubeStats+' '+youtubeForce;
+  const f=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'stats-google-token',refresh_token:'stats-refresh',expires_in:3600,scope}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  existingYouTubeComments(f,scope);
+  const url=await oauthStart(f,'youtube','yt','statistics'),requested=url.searchParams.get('scope').split(' ');assert.ok(requested.includes(youtubeForce),'the verified comment grant is asked again');assert.ok(requested.includes(youtubeAnalytics));
+  const result=await oauthFinish(f,url,'youtube');assert.doesNotMatch(result.location,/connectionError=/);assert.equal(f.statistics,1);assert.equal(reads,2,'the kept comment grant proves channel ownership again');
+  const credential=f.app.store.secret('channel:yt');assert.equal(credential.accessToken,'stats-google-token');assert.ok(credential.permissionsVerifiedAt);
+  assert.equal(f.app.store.get('channels','yt').connectionVersion,3);
+  const inbox=f.app.store.get('socialInboxConnections','yt');assert.equal(inbox.enabled,true);assert.equal(inbox.connectionVersion,3);assert.notEqual(inbox.version,'inbox-v1');
+  assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','yt')).canSync,true,'collection continues after the statistics reconnect');
+});
+// GA1: a statistics reconnect asks again for every grant the stored token holds and refuses a consent that drops one.
+function assertYouTubeKept(f,token,scope,{inbox=true}={}){
+  const credential=f.app.store.secret('channel:yt');assert.equal(credential.accessToken,token,'the existing token is kept');assert.equal(credential.scope,scope);
+  assert.equal(f.app.store.get('channels','yt').connectionVersion,2,'the channel generation is untouched');
+  if(inbox){const binding=f.app.store.get('socialInboxConnections','yt');assert.equal(binding.version,'inbox-v1');assert.equal(binding.connectionVersion,2);assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','yt')).canSync,true,'collection keeps running on the old token');}
+}
+test('a YouTube statistics reconnect of a force-ssl channel refuses a consent without force-ssl and keeps the token and inbox binding',async t=>{
+  let reads=0;const existing=youtubeStats+' '+youtubeForce;
+  const f=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'stats-google-token',refresh_token:'stats-refresh',expires_in:3600,scope:youtubeStats}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  existingYouTubeComments(f,existing);
+  const url=await oauthStart(f,'youtube','yt','statistics');assert.ok(url.searchParams.get('scope').split(' ').includes(youtubeForce),'force-ssl is asked again');
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/,'the partial consent is refused');assert.equal(reads,0);assert.equal(f.statistics,0);
+  assertYouTubeKept(f,'existing-comment-token',existing);
+});
+test('a YouTube statistics reconnect of an upload channel refuses a consent without youtube.upload',async t=>{
+  let reads=0;const existing=youtubeScopes+' '+youtubeAnalytics;
+  const f=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'stats-google-token',refresh_token:'stats-refresh',expires_in:3600,scope:youtubeStats}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  setupYouTube(f);f.app.store.setSecret('channel:yt',{accessToken:'existing-upload-token',refreshToken:'existing-upload-refresh',authType:'google-oauth',accountId:youtubeId,scope:existing,expiresAt:'2099-01-01T00:00:00.000Z',permissionsVerifiedAt:'2026-12-01T00:00:00.000Z'});
+  const url=await oauthStart(f,'youtube','yt','statistics');assert.ok(url.searchParams.get('scope').split(' ').includes('https://www.googleapis.com/auth/youtube.upload'),'upload is asked again');
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/);assert.equal(reads,0);assert.equal(f.statistics,0);
+  assertYouTubeKept(f,'existing-upload-token',existing,{inbox:false});
+  // Without permissionsVerifiedAt the stored scope still counts as an existing upload grant.
+  f.app.store.setSecret('channel:yt',{accessToken:'existing-upload-token',refreshToken:'existing-upload-refresh',authType:'google-oauth',accountId:youtubeId,scope:existing,expiresAt:'2099-01-01T00:00:00.000Z'});
+  const again=await oauthFinish(f,await oauthStart(f,'youtube','yt','statistics'),'youtube');assert.match(again.location,/connectionError=/);assertYouTubeKept(f,'existing-upload-token',existing,{inbox:false});
+});
+test('a YouTube statistics reconnect of a channel that never had force-ssl or upload works as before',async t=>{
+  let reads=0;
+  const f=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'stats-google-token',refresh_token:'stats-refresh',expires_in:3600,scope:youtubeStats}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  setupYouTube(f);f.app.store.setSecret('channel:yt',{accessToken:'existing-stats-token',refreshToken:'existing-stats-refresh',authType:'google-oauth',accountId:youtubeId,scope:youtubeStats,expiresAt:'2099-01-01T00:00:00.000Z'});
+  const url=await oauthStart(f,'youtube','yt','statistics'),requested=url.searchParams.get('scope').split(' ');assert.ok(!requested.includes(youtubeForce));assert.ok(!requested.includes('https://www.googleapis.com/auth/youtube.upload'));
+  const result=await oauthFinish(f,url,'youtube');assert.doesNotMatch(result.location,/connectionError=/);assert.equal(f.statistics,1);
+  assert.equal(f.app.store.secret('channel:yt').accessToken,'stats-google-token');assert.equal(f.app.store.get('channels','yt').connectionVersion,3);
+  assert.equal(f.app.store.get('socialInboxConnections','yt'),null,'no comment binding is claimed');
+  // A channel that had no Google token at all is not verified again either.
+  const fresh=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'first-google-token',refresh_token:'first-refresh',expires_in:3600,scope:youtubeStats}),youtubeConnectionFetch:async()=>{throw Error('no verification for a first statistics connection');}});
+  setupYouTube(fresh);const first=await oauthFinish(fresh,await oauthStart(fresh,'youtube','yt','statistics'),'youtube');assert.doesNotMatch(first.location,/connectionError=/);assert.equal(fresh.app.store.secret('channel:yt').accessToken,'first-google-token');
+  assert.equal(reads,2,'the kept Analytics grant is proven again with channels.list');
+});
+test('a YouTube comment reconnect of a channel that reads Analytics refuses a consent that drops yt-analytics',async t=>{
+  let reads=0;const f=await fixture(t,{oauthFetch:async()=>json({access_token:'partial-google-token',refresh_token:'partial-refresh',expires_in:3600,scope:'https://www.googleapis.com/auth/youtube.readonly '+youtubeForce}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  setupYouTube(f);f.app.store.setSecret('channel:yt',{accessToken:'existing-stats-token',refreshToken:'existing-stats-refresh',authType:'google-oauth',scope:youtubeStats,expiresAt:'2099-01-01T00:00:00.000Z'});
+  const url=await oauthStart(f,'youtube','yt','comments');assert.ok(url.searchParams.get('scope').split(' ').includes(youtubeAnalytics));
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/);assert.equal(reads,0);
+  assert.equal(f.app.store.secret('channel:yt').accessToken,'existing-stats-token');assert.equal(f.app.store.get('channels','yt').connectionVersion,2);
+  const upload=await oauthStart(f,'youtube','yt','publishing');assert.ok(upload.searchParams.get('scope').split(' ').includes(youtubeAnalytics),'an upload reconnect asks for the kept Analytics grant too');
+});
+
+function existingYouTubeWithoutVerifiedAt(f,scope){
+  setupYouTube(f);
+  f.app.store.setSecret('channel:yt',{accessToken:'existing-unverified-token',refreshToken:'existing-unverified-refresh',authType:'google-oauth',accountId:youtubeId,scope,expiresAt:'2099-01-01T00:00:00.000Z'});
+  f.app.store.put('socialInboxConnections','yt',{id:'yt',enabled:true,version:'inbox-v1',connectionVersion:2,updatedBy:f.admin.id,progress:null});
+}
+test('a YouTube statistics or upload reconnect keeps comment collection for a force-ssl token saved without permissionsVerifiedAt',async t=>{
+  for(const purpose of ['statistics','publishing']){
+    const granted=purpose==='statistics'?youtubeStats+' '+youtubeForce:youtubeScopes+' '+youtubeForce;let reads=0;
+    const f=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'reconnect-google-token',refresh_token:'reconnect-refresh',expires_in:3600,scope:granted}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+    existingYouTubeWithoutVerifiedAt(f,purpose==='statistics'?youtubeStats+' '+youtubeForce:youtubeScopes+' '+youtubeForce);
+    assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','yt')).canSync,true,'the old token was collecting');
+    const url=await oauthStart(f,'youtube','yt',purpose);assert.ok(url.searchParams.get('scope').split(' ').includes(youtubeForce),purpose+': force-ssl is asked again');
+    const result=await oauthFinish(f,url,'youtube');assert.doesNotMatch(result.location,/connectionError=/);assert.equal(reads,2,purpose+': the kept grant proves ownership again');
+    assert.equal(f.app.store.get('channels','yt').connectionVersion,3);
+    const inbox=f.app.store.get('socialInboxConnections','yt');assert.equal(inbox.enabled,true);assert.equal(inbox.connectionVersion,3,purpose+': the inbox moves to the new connection');assert.notEqual(inbox.version,'inbox-v1');
+    assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','yt')).canSync,true,purpose+': collection continues');
+  }
+});
+test('a YouTube comment reconnect of a channel that reads Analytics refuses a consent that drops youtube.readonly',async t=>{
+  let reads=0;const f=await fixture(t,{oauthFetch:async()=>json({access_token:'partial-google-token',refresh_token:'partial-refresh',expires_in:3600,scope:youtubeAnalytics+' '+youtubeForce}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  setupYouTube(f);f.app.store.setSecret('channel:yt',{accessToken:'existing-stats-token',refreshToken:'existing-stats-refresh',authType:'google-oauth',scope:youtubeStats,expiresAt:'2099-01-01T00:00:00.000Z'});
+  const url=await oauthStart(f,'youtube','yt','comments'),requested=url.searchParams.get('scope').split(' ');assert.ok(requested.includes(youtubeAnalytics));assert.ok(requested.includes('https://www.googleapis.com/auth/youtube.readonly'));
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/);assert.equal(reads,0);
+  assert.equal(f.app.store.secret('channel:yt').accessToken,'existing-stats-token');assert.equal(f.app.store.get('channels','yt').connectionVersion,2);
+});
+test('GPT-GA1: a comment reconnect of a readonly + force-ssl channel refuses a consent that returns only force-ssl and keeps the token',async t=>{
+  let reads=0;const existing='https://www.googleapis.com/auth/youtube.readonly '+youtubeForce;
+  const f=await fixture(t,{oauthFetch:async()=>json({access_token:'partial-google-token',refresh_token:'partial-refresh',expires_in:3600,scope:youtubeForce}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  existingYouTubeComments(f,existing);
+  const url=await oauthStart(f,'youtube','yt','comments');assert.ok(url.searchParams.get('scope').split(' ').includes('https://www.googleapis.com/auth/youtube.readonly'),'readonly is asked again');
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/,'the partial consent is refused');assert.equal(reads,0);
+  assertYouTubeKept(f,'existing-comment-token',existing);
+  // Saved without permissionsVerifiedAt the stored readonly grant is kept all the same.
+  f.app.store.setSecret('channel:yt',{accessToken:'existing-comment-token',refreshToken:'existing-comment-refresh',authType:'google-oauth',accountId:youtubeId,scope:existing,expiresAt:'2099-01-01T00:00:00.000Z'});
+  const again=await oauthFinish(f,await oauthStart(f,'youtube','yt','comments'),'youtube');assert.match(again.location,/connectionError=/);assertYouTubeKept(f,'existing-comment-token',existing);
 });
