@@ -1041,17 +1041,17 @@ test('응답 completeness: 빈 객체·누락·추가 seen은 실패, 정상 0�
   assert.throws(() => 페이블지적넣기({ 지적: [] }, {}), /응답 검증 실패/);
 });
 
-test('카본 작성 화면도 독립 아르곤·Fable과 최종 바이트 대조를 모두 요구한다', async t => {
+test('카본 작성 화면(판 6~9 봉인 사슬 재생)도 독립 아르곤·Fable과 최종 바이트 대조를 모두 요구한다', async t => {
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
-  const 정책 = 증명.정책만들기({ 종류: '화면', 작성자: '카본' }, []);
+  const 정책 = 증명.정책만들기({ 종류: '화면', 작성자: '카본' }, [], { 판: 9 });
   assert.deepEqual(정책.필수, ['아르곤', 'Fable']);
   assert.equal(증명.대체순서(정책), null);
-  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 작성자: '카본' }, []), /화면 구현에만/);
-  assert.throws(() => 증명.정책만들기({ 종류: '화면', 작성자: '카본' }, [], { 판: 5 }), /현재 판/);
-  assert.throws(() => 증명.정책만들기({ 종류: '화면', 작성자: '카본', GPT구독: '종료', 사유: '시험' }, []), /Claude 작업/);
+  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 작성자: '카본' }, [], { 판: 9 }), /화면 구현에만/);
+  assert.throws(() => 증명.정책만들기({ 종류: '화면', 작성자: '카본' }, [], { 판: 5 }), /판 6~9/);
+  assert.throws(() => 증명.정책만들기({ 종류: '화면', 작성자: '카본', GPT구독: '종료', 사유: '시험' }, [], { 판: 9 }), /Claude 작업/);
   assert.deepEqual(증명.정책만들기({ 종류: '백엔드', 작성자: 'GPT' }, []).필수, ['GPT', 'Claude']);
   const r = 임시저장소(t, { 'view.html': '<p>옛</p>\n' }); r.쓰기('view.html', '<p>새</p>\n');
-  const { 폴더, 목록 } = await api.준비하기({ 이름: 'carbon-screen', 폴더: r.출력, 저장소: r.저장소, 종류: '화면', 작성자: '카본', 바탕: r.바탕 });
+  const { 폴더, 목록 } = await api.준비하기({ 이름: 'carbon-screen', 폴더: r.출력, 저장소: r.저장소, 종류: '화면', 작성자: '카본', 바탕: r.바탕, 정책판: 9 });
   assert.equal(목록.정책.작성자, '카본');
   assert.equal(api.검수확인(폴더).통과, false, '구현만으로 검수 통과가 아니다');
   await api.아르곤보내기(폴더, 목록, { call: 답하기(), 몫: 몫충분 });
@@ -2098,7 +2098,7 @@ test('판 6 · 7로 봉인한 Claude 백엔드: 그록 없이 GPT → 아르곤 
   const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 7, ...덧 });
   // ① 판 7 — 필수는 GPT 하나, 차례는 GPT → 아르곤 → Fable
   const a = await 준비('p7-sub');
-  assert.equal(증명.정책판, 9); assert.equal(a.목록.정책.판, 7); assert.deepEqual(a.목록.정책.필수, ['GPT']); assert.deepEqual(증명.실제필수(a.목록.정책), ['GPT']);
+  assert.equal(증명.정책판, 10); assert.equal(a.목록.정책.판, 7); assert.deepEqual(a.목록.정책.필수, ['GPT']); assert.deepEqual(증명.실제필수(a.목록.정책), ['GPT']);
   assert.deepEqual(증명.대체순서(a.목록.정책), ['GPT', '아르곤', 'Fable']);
   assert.equal(증명.필수글(a.목록.정책), 'GPT(한도가 없으면 생략 · 로그인으로 막히면 아르곤 → Fable)');
   assert.deepEqual(증명.대신할검수자(a.목록.정책, 'GPT'), ['GPT', '아르곤', 'Fable']);
@@ -2138,17 +2138,17 @@ test('판 6 · 7로 봉인한 Claude 백엔드: 그록 없이 GPT → 아르곤 
   assert.deepEqual(증명.대신할검수자(증명.정책만들기({ 종류: '백엔드' }, [], { 판: 5 }), '아르곤'), ['아르곤', 'Fable']);
   // 옛 지적표의 그록 출처 지적도 다시 검수자는 정책의 첫 검수자다
   assert.deepEqual(증명.다시검수자들(a.목록.정책, [{ 출처: '그록' }]), ['GPT']);
-  // ⑤ 끝난 작업 한정 판(3 · 4)과 사용자지정 · 담당예외는 받지 않는다
-  for (const 판 of [3, 4, 10]) assert.throws(() => 증명.정책만들기({ 종류: '백엔드' }, [], { 판 }), /모르는 검수 정책 판/);
+  // ⑤ 끝난 작업 한정 판(3 · 4)과 미래 판(11), 사용자지정 · 담당예외는 받지 않는다
+  for (const 판 of [3, 4, 11]) assert.throws(() => 증명.정책만들기({ 종류: '백엔드' }, [], { 판 }), /모르는 검수 정책 판/);
   assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 담당예외: 'topik-writing-semantic-20261028' }, []), /담당예외는 그 작업이 끝나 받지 않는다/);
   assert.throws(() => 증명.정책만들기({ 종류: '화면', 사용자지정: 'x.json' }, [], { 판: 8 }), /사용자지정 · 담당예외는 그 작업이 끝나 받지 않는다/);
 });
 
-test('정책 판 8 · 9: 새 Claude 백엔드 묶음은 GPT → 아르곤 → Fable — 아르곤이 낸 지적을 다시 볼 때 아르곤이 막히면 바로 Fable', async t => {
+test('정책 판 8 · 9 · 10: 새 Claude 백엔드 묶음은 GPT → 아르곤 → Fable — 아르곤이 낸 지적을 다시 볼 때 아르곤이 막히면 바로 Fable', async t => {
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
   const a = await api.준비하기({ 이름: 'p8', 폴더: path.join(r.뿌리, 'p8'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
-  assert.equal(a.목록.정책.판, 9); assert.deepEqual(a.목록.정책.필수, ['GPT']);
+  assert.equal(a.목록.정책.판, 10); assert.deepEqual(a.목록.정책.필수, ['GPT']);
   assert.deepEqual(증명.대체순서(a.목록.정책), ['GPT', '아르곤', 'Fable']);
   assert.equal(증명.필수글(a.목록.정책), 'GPT(한도가 없으면 생략 · 로그인으로 막히면 아르곤 → Fable)');
   assert.deepEqual(증명.대신할검수자(a.목록.정책, 'GPT'), ['GPT', '아르곤', 'Fable']);
@@ -2433,11 +2433,11 @@ test('판 9 Gemini 작성 정책: 필수 GPT+Claude · 카본 금지 · 화면/�
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
   const r = 임시저장소(t, { 'a.js': 'a=1\n', 'ui.html': '<p>hi</p>\n' });
   r.쓰기('a.js', 'a=2\n'); r.쓰기('ui.html', '<p>hello</p>\n');
-  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, ...덧 });
+  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, 정책판: 9, ...덧 });
 
-  // 1) 정책 계약
-  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 작성자: 'Gemini' }, [], { 판: 8 }), /현재 판\(9\)/);
-  const gBe = 증명.정책만들기({ 종류: '백엔드', 작성자: 'Gemini' }, []);
+  // 1) 정책 계약(판 9 봉인 재생)
+  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 작성자: 'Gemini' }, [], { 판: 8 }), /판 9부터/);
+  const gBe = 증명.정책만들기({ 종류: '백엔드', 작성자: 'Gemini' }, [], { 판: 9 });
   assert.equal(gBe.판, 9); assert.deepEqual(gBe.필수, ['GPT', 'Claude']); assert.equal(증명.대체순서(gBe), null); assert.equal(증명.GPT자리대체정책(gBe), false);
   assert.deepEqual(증명.대신할검수자(gBe, 'GPT'), ['GPT']); assert.deepEqual(증명.대신할검수자(gBe, 'Claude'), ['Claude']);
   assert.deepEqual(증명.다시검수자들(gBe, [{ 출처: 'GPT' }]), ['GPT']);
@@ -2445,10 +2445,10 @@ test('판 9 Gemini 작성 정책: 필수 GPT+Claude · 카본 금지 · 화면/�
   assert.deepEqual(증명.다시검수자들(gBe, []), ['GPT', 'Claude']);
   assert.match(증명.필수글(gBe), /카본 불가/);
 
-  const gUi = 증명.정책만들기({ 종류: '화면', 작성자: 'Gemini' }, []);
+  const gUi = 증명.정책만들기({ 종류: '화면', 작성자: 'Gemini' }, [], { 판: 9 });
   assert.deepEqual(gUi.필수, ['GPT', 'Fable']);
   assert.deepEqual(증명.대신할검수자(gUi, 'GPT'), ['GPT', 'Fable']);
-  const gUiSkip = 증명.정책만들기({ 종류: '화면', 작성자: 'Gemini', 페이블생략: '글자색만 바꿈' }, []);
+  const gUiSkip = 증명.정책만들기({ 종류: '화면', 작성자: 'Gemini', 페이블생략: '글자색만 바꿈' }, [], { 판: 9 });
   assert.deepEqual(gUiSkip.필수, ['Claude']);
   assert.deepEqual(증명.대신할검수자(gUiSkip, 'Claude'), ['Claude', 'Fable']);
   assert.deepEqual(증명.다시검수자들(gUiSkip, []), ['Claude']);
@@ -3094,7 +3094,7 @@ test('Claude 검수 순환이 검수 기록 · 판정 · 집계에 남는 꼴: A
   t.after(() => { if (saved !== undefined) process.env.SYNK_CLAUDE_REVIEW_MODEL = saved; });
   const r = 임시저장소(t, { 'a.js': 'a=1\n' });
   r.쓰기('a.js', 'a=2\n');
-  const 준비 = 이름 => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+  const 준비 = 이름 => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, 정책판: 9 });
   const 다한도 = { acc1: '한도', acc2: '한도' };
   const 보내기 = (x, 표, API길, A) => {
     const c = 가짜Claude(표);
@@ -3241,7 +3241,7 @@ test('GA1 · GA3 · GB2 · GA4 · CA4 CLAUDE부르기: 생략 문장은 모두�
 test('CA4 무료 API로 받은 Claude 묶음은 결과 수준 칸에 실제 적용값 API 기본을 적는다', async t => {
   const api = await tool();
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const x = await api.준비하기({ 이름: 'claude-api-level', 폴더: path.join(r.뿌리, 'claude-api-level'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+  const x = await api.준비하기({ 이름: 'claude-api-level', 폴더: path.join(r.뿌리, 'claude-api-level'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, 정책판: 9 });
   await api.Claude보내기(x.폴더, x.목록, { call: async a => ({ ...(await 답하기()(a)), selectedModel: 'claude-opus-5-5 (무료 API 크레딧 · 무료1)', invocationStarted: true, 수준: 'API 기본',
     API크레딧: { 조직: '무료1', 어림USD: 0.1, 정산: true, 추론미지정: true, 요청추론: 'high' } }) });
   const rs = api.결과들읽기(x.폴더, x.목록, 'Claude');
@@ -3255,7 +3255,7 @@ test('CA4 무료 API로 받은 Claude 묶음은 결과 수준 칸에 실제 적�
 test('CA1 필수 GPT · Claude가 모두 한도 생략이면 실제로 읽은 검수자가 없어 검수확인 · 집계 모두 통과가 아니다', async t => {
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const x = await api.준비하기({ 이름: 'both-skip', 폴더: path.join(r.뿌리, 'both-skip'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+  const x = await api.준비하기({ 이름: 'both-skip', 폴더: path.join(r.뿌리, 'both-skip'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, 정책판: 9 });
   await api.GPT보내기(x.폴더, x.목록, { 몫: async () => null, call: async () => { throw Object.assign(new Error(증명.GPT한도생략문장), { invocationStarted: false, 몫: { 앞: null, 뒤: null } }); } });
   await api.Claude보내기(x.폴더, x.목록, { call: async () => { throw Object.assign(new Error(`${api.CLAUDE한도생략문장} — 구독 2개 한도 · 무료 API: 무료1:크레딧소진`), { invocationStarted: false }); } });
   const G = api.결과들읽기(x.폴더, x.목록, 'GPT'), C = api.결과들읽기(x.폴더, x.목록, 'Claude');
@@ -3321,7 +3321,7 @@ test('GA1(r2) 묶음마다 누군가 끝까지 읽었으면 GPT · Claude가 서
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
   const r = 임시저장소(t, { 'a.js': 'a=1\n', 'b.js': 'b=1\n' });
   r.쓰기('a.js', `a=${JSON.stringify('가'.repeat(6000))}\n`); r.쓰기('b.js', `b=${JSON.stringify('나'.repeat(6000))}\n`);
-  const 준비 = 이름 => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, 크기: 30000 });
+  const 준비 = 이름 => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, 정책판: 9, 크기: 30000 });
   const 집계 = x => api.집계하기(x.목록, [], api.지적표읽기(x.폴더), api.결과들읽기(x.폴더, x.목록, 'GPT'), api.결과들읽기(x.폴더, x.목록, 'Claude'), []);
 
   // GPT는 A를 읽고 B는 한도 생략, Claude는 A가 한도 생략이고 B를 읽음 → 모든 묶음이 실제로 읽혔다
@@ -3362,7 +3362,7 @@ test('GA4(r2) 단건 실행기가 우연히 생략 문장으로 시작하는 오
     ['api-401', { API길: { 실패: false, 까닭: null }, API부르기: API401 }],
   ];
   for (const [이름, 덧] of 경우들) {
-    const x = await api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+    const x = await api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, 정책판: 9 });
     await api.GPT보내기(x.폴더, x.목록, { call: 답하기(), 몫: 몫충분 });
     await api.Claude보내기(x.폴더, x.목록, { call: a => api.CLAUDE부르기({ ...a, 실행, 계정들: 두계정, ...덧 }) });
     const C = api.결과들읽기(x.폴더, x.목록, 'Claude');
@@ -3381,7 +3381,7 @@ test('GA4(r2) 단건 실행기가 우연히 생략 문장으로 시작하는 오
 test('CA1(r2) 다시 검수 고리에서 GPT · Claude가 모두 한도 생략이면 검수확인 · 집계가 읽은 검수자 없음으로 막는다', async t => {
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const x = await api.준비하기({ 이름: 'again-both', 폴더: path.join(r.뿌리, 'again-both'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+  const x = await api.준비하기({ 이름: 'again-both', 폴더: path.join(r.뿌리, 'again-both'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, 정책판: 9 });
   await api.GPT보내기(x.폴더, x.목록, { call: 답하기(), 몫: 몫충분 });
   await api.Claude보내기(x.폴더, x.목록, { call: 답하기() });
   r.쓰기('a.js', 'a=2 // 이름 고침\n');
@@ -3404,7 +3404,7 @@ test('CA2(r2) Claude 단독 자리(Gemini 화면 페이블생략 · Claude 단�
   const 집계 = x => api.집계하기(x.목록, [], api.지적표읽기(x.폴더), api.결과들읽기(x.폴더, x.목록, 'GPT'), api.결과들읽기(x.폴더, x.목록, 'Claude'), []);
 
   // 1) Gemini 화면 --페이블생략: 필수는 Claude 하나
-  const u = await api.준비하기({ 이름: 'gem-ui-skip-out', 폴더: path.join(r.뿌리, 'gem-ui-skip-out'), 저장소: r.저장소, 종류: '화면', 작성자: 'Gemini', 바탕: r.바탕, 페이블생략: '문구 오타' });
+  const u = await api.준비하기({ 이름: 'gem-ui-skip-out', 폴더: path.join(r.뿌리, 'gem-ui-skip-out'), 저장소: r.저장소, 종류: '화면', 작성자: 'Gemini', 바탕: r.바탕, 정책판: 9, 페이블생략: '문구 오타' });
   assert.deepEqual(u.목록.정책.필수, ['Claude']);
   await api.Claude보내기(u.폴더, u.목록, { call: Claude생략call(api) });
   const 확인u = api.검수확인(u.폴더);
@@ -3415,7 +3415,7 @@ test('CA2(r2) Claude 단독 자리(Gemini 화면 페이블생략 · Claude 단�
   assert.ok(집계u.조건.includes(api.검수자없음사유), 집계u.조건.join(' / '));
 
   // 2) Claude 단독 다시 고리: Claude가 낸 지적만 다시 보는데 Claude가 한도 생략
-  const x = await api.준비하기({ 이름: 'claude-only-again', 폴더: path.join(r.뿌리, 'claude-only-again'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕 });
+  const x = await api.준비하기({ 이름: 'claude-only-again', 폴더: path.join(r.뿌리, 'claude-only-again'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, 정책판: 9 });
   await api.GPT보내기(x.폴더, x.목록, { call: 답하기(), 몫: 몫충분 });
   await api.Claude보내기(x.폴더, x.목록, { call: 답하기([지적하나('a.js:1')]) });
   const 번호 = api.지적표읽기(x.폴더).지적.find(y => y.출처 === 'Claude').번호;

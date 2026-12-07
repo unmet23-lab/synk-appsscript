@@ -83,12 +83,15 @@ function assemble({ corners, outDir, jinglePath = path.join(outDir, 'jingle.wav'
   const enriched = corners.map((c, i) => ({ ...c, samples: infos[i].totalSamples, wavSha256: sha256File(c.wavPath) }));
   const plan = planChapters(enriched);
   const verdict = judgeDuration(plan.totalSamples, corners.length, limits);
+  // 실제 적용한 하한. 기본(35분)과 다를 때만 chapters · assembly_verdict에 봉인해 패키지 단계가 같은 기준으로 검사하게 한다.
+  const appliedMinSec = limits?.minSec ?? DURATION_LIMITS.minSec;
+  const minSecSeal = appliedMinSec !== DURATION_LIMITS.minSec ? { minSec: appliedMinSec } : {};
   const chaptersPath = path.join(outDir, 'chapters.json');
   const verdictPath = path.join(outDir, 'assembly_verdict.json');
   if (verdict.status !== 'ok') {
     // 옛 챕터를 먼저 치운다: 여기서 멈춰도 지난 통과 기록으로 발행되지 않는다.
     if (fs.existsSync(chaptersPath)) renameWithRetry(chaptersPath, path.join(outDir, '이전_chapters.json'));
-    writeJsonAtomic(verdictPath, { status: verdict.status, totalSec: verdict.totalSec, checkedAt: new Date().toISOString() });
+    writeJsonAtomic(verdictPath, { status: verdict.status, totalSec: verdict.totalSec, ...minSecSeal, checkedAt: new Date().toISOString() });
     return { ...verdict, plan };
   }
 
@@ -121,9 +124,9 @@ function assemble({ corners, outDir, jinglePath = path.join(outDir, 'jingle.wav'
     const chapters = {
       schema: 'synkbrief-radio-chapters/v1', sampleRate: SAMPLE_RATE, channels: CHANNELS, jingleSamples: JINGLE_SAMPLES,
       totalSamples: plan.totalSamples, totalSec: plan.totalSec, wavSha256: episodeWavSha256, episodeWavSha256,
-      ...(fs.existsSync(briefFile) ? { briefSha256: sha256File(briefFile) } : {}), verdict: { status: 'ok', totalSec: plan.totalSec }, corners: plan.corners,
+      ...(fs.existsSync(briefFile) ? { briefSha256: sha256File(briefFile) } : {}), verdict: { status: 'ok', totalSec: plan.totalSec, ...minSecSeal }, corners: plan.corners,
     };
-    fs.writeFileSync(verdictTmp, `${JSON.stringify({ status: 'ok', totalSec: plan.totalSec, episodeWavSha256, checkedAt: new Date().toISOString() }, null, 2)}\n`);
+    fs.writeFileSync(verdictTmp, `${JSON.stringify({ status: 'ok', totalSec: plan.totalSec, ...minSecSeal, episodeWavSha256, checkedAt: new Date().toISOString() }, null, 2)}\n`);
     fs.writeFileSync(chaptersTmp, `${JSON.stringify(chapters, null, 2)}\n`);
     // WAV · AAC · 챕터가 모두 준비된 뒤에만 한 묶음으로 바꾼다. AAC를 굽지 않으면 옛 m4a도 남기지 않는다.
     commitTogether([[wavTmp, wavPath], [encodeAac ? m4aTmp : null, m4aFinal], [chaptersTmp, chaptersPath], [verdictTmp, verdictPath]]);

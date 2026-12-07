@@ -2,7 +2,12 @@
 // 마감 레일 — 고단가 PULSE 수주의 표준 마감을 한 번에 돌린다.
 //
 //   node tools/vfx/마감레일.mjs <vfx_계획.json> --밖 <출력폴더> [--패스 <블렌더_출력폴더>] [--원판 <영상|패스폴더>]
-//                              [--건너뛰기-AE] [--프로필 delivery|review] [--json]
+//                              [--건너뛰기-AE] [--프로필 delivery|review|master|alpha|youtube4k] [--모드 ai직결] [--오디오 <최종.wav>] [--mfr 80] [--json]
+//
+// 프로필: delivery(H.264 SNS 납품) · review(빠른 검토) · master(ProRes 422 HQ .mov) · alpha(ProRes 4444 알파 .mov) · youtube4k(10비트 HEVC 4K).
+//         모든 출력은 BT.709 색 행렬 · 원색 · 전달 특성 · tv 범위로 고정한다(BT.601 오변환 방지, ffprobe로 확인).
+// AI 직결: 계획이 mode: 'ai-direct'(또는 clips · cutSheet)면 --패스 없이 컷 영상 → AE 32bpc 룩 → 납품 → A/B(첫 AI 컷 대 마감) → 매니페스트.
+//         최종 오디오는 AE가 아니라 여기 FFmpeg에서 합친다(계획 finalAudio 또는 --오디오).
 //
 // 흐름: 블렌더 멀티패스 → 에펙_조립.mjs(AfterFX -noui · aerender ProRes 마스터) → ffmpeg H.264 납품 MP4
 //       → 원판 대 마감 A/B 비교 시트 → SHA-256 납품 매니페스트와 C드라이브 Adobe 임시 캐시 점검
@@ -17,7 +22,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { loadContext, readJson, assemble, VfxError } from './에펙_조립.mjs';
+import { loadContext, readJson, assemble, VfxError, normalizeMode, isAiDirectPlanFile, parseMfrPercent } from './에펙_조립.mjs';
 
 export const MANIFEST_NAME = '납품_매니페스트.json';
 export const AB_SHEET_NAME = '마감_AB비교.jpg';
@@ -28,11 +33,40 @@ export const FRAMEIO_CHECKLIST = [
   '브랜드 벡터 로고(.svg/.ai) 선명도 확인',
   'SHA-256 해시 봉인 완료',
   'C드라이브 Adobe 임시 캐시 0GB 수준 확인',
+  'BT.709 색 태그(ffprobe color_space · primaries · transfer · range) 확인',
 ];
+/**
+ * 목적별 납품 프로파일. 모두 BT.709(tv 범위)로 색 행렬 · 태그를 고정한다.
+ *   delivery  SNS · 일반 납품 H.264 MP4      review    빠른 검토 H.264 MP4
+ *   master    ProRes 422 HQ 보관 마스터 MOV   alpha     ProRes 4444 투명 알파 마스터 MOV
+ *   youtube4k 10비트 HEVC 4K(단변 2160) MP4
+ */
 export const PROFILES = {
-  delivery: { crf: 18, preset: 'medium', maxrate: '20M', bufsize: '40M' },
-  review: { crf: 21, preset: 'veryfast', maxrate: '10M', bufsize: '20M' },
+  delivery: { codec: 'libx264', pixFmt: 'yuv420p', crf: 18, preset: 'medium', maxrate: '20M', bufsize: '40M', ext: '.mp4', suffix: '납품', audio: 'aac' },
+  review: { codec: 'libx264', pixFmt: 'yuv420p', crf: 21, preset: 'veryfast', maxrate: '10M', bufsize: '20M', ext: '.mp4', suffix: '검토', audio: 'aac' },
+  master: { codec: 'prores_ks', proresProfile: 3, pixFmt: 'yuv422p10le', ext: '.mov', suffix: '마스터422HQ', audio: 'pcm' },
+  alpha: { codec: 'prores_ks', proresProfile: 4, pixFmt: 'yuva444p10le', ext: '.mov', suffix: '알파4444', audio: 'pcm' },
+  youtube4k: { codec: 'libx265', pixFmt: 'yuv420p10le', crf: 16, preset: 'medium', tag: 'hvc1', upscale4k: true, ext: '.mp4', suffix: '유튜브4K', audio: 'aac' },
 };
+export const PROFILE_NAMES = Object.keys(PROFILES);
+
+/** 프로필이 실제로 쓰는 코덱 · 픽셀 형식으로 첫 인코딩 확인 항목을 만든다(12-07 GA15). */
+export function encodeChecklistItem(profile = 'delivery') {
+  const P = PROFILES[profile] || PROFILES.delivery;
+  if (P.codec === 'libx264') return `H.264 ${P.pixFmt} faststart 인코딩 확인`;
+  if (P.codec === 'libx265') return `HEVC 10비트 ${P.pixFmt}(${P.tag}) faststart 인코딩 확인`;
+  return P.proresProfile === 4 ? `ProRes 4444 ${P.pixFmt}(알파) .mov 인코딩 확인` : `ProRes 422 HQ ${P.pixFmt} .mov 인코딩 확인`;
+}
+/** 프로필별 Frame.io 검토 확인 목록. delivery는 FRAMEIO_CHECKLIST와 같다. */
+export function frameIoChecklistFor(profile = 'delivery') {
+  return [encodeChecklistItem(profile), ...FRAMEIO_CHECKLIST.slice(1)];
+}
+const PROFILE_HINT = `delivery 또는 review · master · alpha · youtube4k`;
+/** 납품 색 규격: BT.709 원색 · 전달 특성 · 행렬, 방송(tv) 범위. */
+export const COLOR_SPEC = Object.freeze({ space: 'bt709', primaries: 'bt709', transfer: 'bt709', range: 'tv' });
+export const BT709_TAG_ARGS = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
+export const BT709_SETPARAMS = 'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709';
+export const H264_BT709_BSF ='h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1';
 export const LABEL_FONT_CANDIDATES = [
   'C:/Windows/Fonts/arial.ttf',
   '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
@@ -40,8 +74,8 @@ export const LABEL_FONT_CANDIDATES = [
   '/usr/share/fonts/TTF/DejaVuSans.ttf',
 ];
 
-const ffmpegBin = () => process.env.SYNK_FFMPEG_EXE || 'ffmpeg';
-const ffprobeBin = () => process.env.SYNK_FFPROBE_EXE || 'ffprobe';
+const ffmpegBin = (env = process.env) => (env && env.SYNK_FFMPEG_EXE) || 'ffmpeg';
+const ffprobeBin = (env = process.env) => (env && env.SYNK_FFPROBE_EXE) || 'ffprobe';
 const secSince = (t0) => Math.round((Date.now() - t0) / 100) / 10;
 const round3 = (x) => Math.round(x * 1000) / 1000;
 
@@ -276,11 +310,38 @@ function parseRate(r) {
   return a / b;
 }
 
-/** ffprobe로 해상도 · 길이 · fps · 코덱 · 오디오 유무 · 바이트를 읽는다. */
-export function probeMedia(filePath, { spawnImpl = spawnSync } = {}) {
+/** "4:3" · "4/3" 꼴 SAR → 수. 없거나 0 · 잘못된 값이면 1. */
+export function parseSar(s) {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)\s*$/.exec(String(s ?? ''));
+  if (!m) return 1;
+  const a = Number(m[1]), b = Number(m[2]);
+  return a > 0 && b > 0 ? a / b : 1;
+}
+
+/** 스트림 회전(도): tags.rotate 또는 side_data_list의 Display Matrix rotation. 없으면 0. */
+export function streamRotation(v) {
+  if (!v) return 0;
+  let rot = v.tags && v.tags.rotate !== undefined ? Number(v.tags.rotate) : NaN;
+  if (!Number.isFinite(rot)) {
+    const sd = (Array.isArray(v.side_data_list) ? v.side_data_list : []).find((d) => d && d.rotation !== undefined && Number.isFinite(Number(d.rotation)));
+    rot = sd ? Number(sd.rotation) : 0;
+  }
+  return Number.isFinite(rot) ? rot : 0;
+}
+
+/** 저장 픽셀 · SAR · 회전으로 실제 표시 크기를 낸다(12-07 GA8). */
+export function displaySize(width, height, sar = 1, rotation = 0) {
+  if (!(width > 0 && height > 0)) return { displayWidth: 0, displayHeight: 0 };
+  let w = Math.max(1, Math.round(width * (sar > 0 ? sar : 1))), h = height;
+  if (Math.abs(Math.round(rotation)) % 180 === 90) [w, h] = [h, w];
+  return { displayWidth: w, displayHeight: h };
+}
+
+/** ffprobe로 해상도 · 표시 크기(SAR · 회전) · 길이 · fps · 코덱 · 색 태그 · 오디오 유무 · 바이트를 읽는다. */
+export function probeMedia(filePath, { spawnImpl = spawnSync, env = process.env } = {}) {
   // 절대 경로로 넘겨야 '-master.mov'처럼 하이픈으로 시작하는 이름이 옵션으로 읽히지 않는다
   filePath = path.resolve(filePath);
-  const r = run(spawnImpl, ffprobeBin(), ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,duration:format=duration,size', '-of', 'json', filePath]);
+  const r = run(spawnImpl, ffprobeBin(env), ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,profile,width,height,avg_frame_rate,r_frame_rate,duration,pix_fmt,color_space,color_primaries,color_transfer,color_range,sample_aspect_ratio:stream_tags=rotate:stream_side_data=rotation:format=duration,size', '-of', 'json', filePath]);
   let j;
   try { j = JSON.parse(r.stdout); } catch (e) { throw new VfxError(`ffprobe 결과를 읽지 못했습니다(${path.basename(filePath)}): ${e.message}`, 1); }
   const streams = Array.isArray(j.streams) ? j.streams : [];
@@ -292,49 +353,128 @@ export function probeMedia(filePath, { spawnImpl = spawnSync } = {}) {
   const vDur = v ? Number(v.duration) : NaN;
   const containerDur = Number.isFinite(durationSec) ? durationSec : 0;
   const videoDurationSec = Number.isFinite(vDur) && vDur > 0 ? (containerDur > 0 ? Math.min(vDur, containerDur) : vDur) : containerDur;
+  const width = v ? Number(v.width) || 0 : 0, height = v ? Number(v.height) || 0 : 0;
+  const sar = v ? parseSar(v.sample_aspect_ratio) : 1;
+  const rotation = streamRotation(v);
   return {
-    width: v ? Number(v.width) || 0 : 0,
-    height: v ? Number(v.height) || 0 : 0,
+    width,
+    height,
+    sar: Math.round(sar * 1e6) / 1e6,
+    rotation,
+    ...displaySize(width, height, sar, rotation),
     durationSec: containerDur,
     videoDurationSec,
     fps: round3(fps),
     videoCodec: v ? v.codec_name || null : null,
+    videoProfile: v ? v.profile || null : null,
+    pixFmt: v ? v.pix_fmt || null : null,
+    colorSpace: v ? v.color_space || null : null,
+    colorPrimaries: v ? v.color_primaries || null : null,
+    colorTransfer: v ? v.color_transfer || null : null,
+    colorRange: v ? v.color_range || null : null,
     hasAudio: streams.some((s) => s.codec_type === 'audio'),
     bytes,
   };
 }
 
-// ─────────────────────────────── 납품 MP4 ───────────────────────────────
-/** 마스터(ProRes 등)를 H.264 yuv420p faststart 납품 MP4로 인코딩한다. 메타데이터를 지우고 원자적으로 바꿔 끼운다. */
-export function encodeDeliveryMp4(masterPath, outMp4, { profile = 'delivery', spawnImpl = spawnSync } = {}) {
+/** ffprobe 결과가 납품 색 규격(BT.709 · tv)과 모두 맞는가. */
+export function isBt709Probe(p) {
+  return !!(p && p.colorSpace === COLOR_SPEC.space && p.colorPrimaries === COLOR_SPEC.primaries && p.colorTransfer === COLOR_SPEC.transfer && p.colorRange === COLOR_SPEC.range);
+}
+
+/** SDR BT.709로 태그만 덮어쓰면 색이 틀어지는 HDR(PQ · HLG) · 광색역(BT.2020) 표식. */
+export const HDR_WIDE_GAMUT_TAGS = Object.freeze(['smpte2084', 'arib-std-b67', 'bt2020', 'bt2020nc', 'bt2020c', 'bt2020-10', 'bt2020-12']);
+/** 입력 색 태그(원색 · 전달 특성 · 행렬) 가운데 HDR · 광색역 표식 목록. SDR · 미태깅이면 빈 배열(12-07 GA6). */
+export function hdrWideGamutTags(p) {
+  if (!p) return [];
+  const hits = [];
+  for (const [k, v] of [['color_primaries', p.colorPrimaries], ['color_transfer', p.colorTransfer], ['color_space', p.colorSpace]]) {
+    const x = String(v || '').toLowerCase();
+    if (HDR_WIDE_GAMUT_TAGS.includes(x)) hits.push(`${k}=${x}`);
+  }
+  return hits;
+}
+
+/** youtube4k: 단변을 2160으로 맞춘다(16:9 가로 3840x2160, 9:16 세로 2160x3840, 그 밖은 비율 유지 · 짝수). 다른 프로필은 null. */
+export function targetSizeFor(profile, width, height) {
   const P = PROFILES[profile];
-  if (!P) throw new VfxError(`모르는 프로필: ${profile}(delivery 또는 review)`);
+  if (!P || !P.upscale4k || !(width > 0 && height > 0)) return null;
+  const even = (x) => Math.max(2, Math.round(x / 2) * 2);
+  const long = even((2160 * Math.max(width, height)) / Math.min(width, height));
+  return width >= height ? [long, 2160] : [2160, long];
+}
+
+/**
+ * 프로필별 ffmpeg 인자. 색 행렬을 BT.709 · tv 범위로 고정하고(색 태그가 없는 YUV 원본은 BT.709로 읽어 BT.601 오변환을 막는다)
+ * 출력에 -colorspace · -color_primaries · -color_trc · -color_range 태그를, H.264에는 h264_metadata VUI까지 박는다.
+ * audioFile을 주면 AE 마스터 오디오 대신 그 파일을 최종 오디오로 합친다(영상 길이에 맞춰 apad · shortest).
+ */
+export function buildEncodeArgs({ input, output, src, profile = 'delivery', audioFile = null, presetOverride = null }) {
+  const P = PROFILES[profile];
+  if (!P) throw new VfxError(`모르는 프로필: ${profile}(${PROFILE_HINT})`);
+  // 저장 픽셀이 아니라 표시 크기(SAR · 회전 반영)로 출력 크기를 정한다(12-07 GA8). ffmpeg는 회전을 디코딩 때 먼저 적용한다.
+  const dw = src.displayWidth > 0 ? src.displayWidth : src.width, dh = src.displayHeight > 0 ? src.displayHeight : src.height;
+  const size = targetSizeFor(profile, dw, dh);
+  const even = (x) => Math.max(2, Math.round(x / 2) * 2);
+  const anamorphic = Number.isFinite(src.sar) && src.sar > 0 && Math.abs(src.sar - 1) > 1e-3 && dw > 0 && dh > 0;
+  // SAR이 1이 아니면 표시 크기로 펴서 정사각 화소(setsar=1)로 낸다(그냥 setsar=1만 하면 화면이 찌그러진다)
+  const scaleSize = size ? `${size[0]}:${size[1]}` : anamorphic ? `${even(dw)}:${even(dh)}` : 'trunc(iw/2)*2:trunc(ih/2)*2';
+  const untaggedYuv = !src.colorSpace || src.colorSpace === 'unknown' ? /^yuv(?!j)/.test(src.pixFmt || '') : false;
+  // setparams로 프레임 자체에 BT.709 원색 · 전달 특성을 박는다(FFmpeg 7+는 프레임 속성이 -color_* 인자보다 앞서 ProRes · HEVC 태그가 unknown이 된다)
+  const vf = `scale=${scaleSize}:flags=lanczos${untaggedYuv ? ':in_color_matrix=bt709' : ''}:out_color_matrix=bt709:out_range=tv,${BT709_SETPARAMS},setsar=1`;
+  const hasAudio = !!audioFile || !!src.hasAudio;
+  const args = ['-hide_banner', '-y', '-nostdin', '-loglevel', 'error', '-i', path.resolve(input)];
+  if (audioFile) args.push('-i', path.resolve(audioFile));
+  args.push('-map', '0:v:0', ...(audioFile ? ['-map', '1:a:0'] : src.hasAudio ? ['-map', '0:a:0'] : []), '-vf', vf);
+  if (P.codec === 'libx264') {
+    args.push('-c:v', 'libx264', '-pix_fmt', P.pixFmt, '-crf', String(P.crf), '-preset', presetOverride || P.preset, '-maxrate', P.maxrate, '-bufsize', P.bufsize, ...BT709_TAG_ARGS, '-bsf:v', H264_BT709_BSF);
+  } else if (P.codec === 'libx265') {
+    args.push('-c:v', 'libx265', '-pix_fmt', P.pixFmt, '-crf', String(P.crf), '-preset', presetOverride || P.preset, '-tag:v', P.tag, '-x265-params', 'log-level=error', ...BT709_TAG_ARGS);
+  } else {
+    args.push('-c:v', 'prores_ks', '-profile:v', String(P.proresProfile), '-pix_fmt', P.pixFmt, '-vendor', 'apl0', ...BT709_TAG_ARGS);
+  }
+  if (hasAudio) args.push(...(P.audio === 'pcm' ? ['-c:a', 'pcm_s24le'] : ['-c:a', 'aac', '-b:a', '192k']), ...(audioFile ? ['-af', 'apad', '-shortest'] : []));
+  else args.push('-an');
+  args.push('-map_metadata', '-1', '-map_metadata:s:v', '-1', ...(hasAudio ? ['-map_metadata:s:a', '-1'] : []),
+    '-metadata:s:v:0', 'handler_name=VideoHandler', ...(hasAudio ? ['-metadata:s:a:0', 'handler_name=SoundHandler'] : []),
+    '-map_chapters', '-1', '-movflags', '+faststart', output);
+  return args;
+}
+
+// ─────────────────────────────── 납품 MP4 ───────────────────────────────
+/**
+ * 마스터(ProRes 등)를 프로필에 맞춰 인코딩한다(기본 delivery: H.264 yuv420p faststart MP4). 모든 프로필이 BT.709 · tv로 고정된다.
+ * 메타데이터를 지우고 원자적으로 바꿔 끼운다. audioFile을 주면 그 파일이 최종 오디오다(AE에서는 오디오를 섞지 않는다).
+ */
+export function encodeDeliveryMp4(masterPath, outMp4, { profile = 'delivery', spawnImpl = spawnSync, audioFile = null, presetOverride = null, env = process.env } = {}) {
+  const P = PROFILES[profile];
+  if (!P) throw new VfxError(`모르는 프로필: ${profile}(${PROFILE_HINT})`);
   if (!fs.existsSync(masterPath)) throw new VfxError(`마스터 파일이 없습니다: ${path.basename(masterPath)}`);
-  const src = probeMedia(masterPath, { spawnImpl });
+  if (audioFile && !fs.existsSync(audioFile)) throw new VfxError(`최종 오디오 파일이 없습니다: ${path.basename(audioFile)}`);
+  const ext = path.extname(outMp4).toLowerCase();
+  if (ext !== P.ext) throw new VfxError(`${profile} 프로필은 ${P.ext}로 받아야 합니다: ${path.basename(outMp4)}`);
+  const src = probeMedia(masterPath, { spawnImpl, env });
   if (!src.videoCodec) throw new VfxError(`마스터에 영상 스트림이 없습니다: ${path.basename(masterPath)}`);
+  // HDR · 광색역 입력은 BT.709 태그만 덮어쓰면 색이 틀어진다(톤 매핑 · 색역 변환 없이 납품하지 않는다)
+  const hdr = hdrWideGamutTags(src);
+  if (hdr.length) throw new VfxError(`HDR · 광색역 입력은 BT.709 SDR 납품으로 바로 바꿀 수 없습니다(${hdr.join(', ')}): ${path.basename(masterPath)} — AE에서 BT.709 SDR 마스터로 톤 매핑해 다시 렌더해 주세요.`);
   outMp4 = path.resolve(outMp4);
   fs.mkdirSync(path.dirname(outMp4), { recursive: true });
-  const tmp = `${outMp4}.${process.pid}.tmp.mp4`;
+  const tmp = `${outMp4}.${process.pid}.tmp${P.ext}`;
   // 전역 · 스트림 메타데이터와 트랙 handler_name(원본 MOV가 경로나 표식을 담을 수 있다)을 모두 지우고 중립 이름으로 바꾼다
-  const args = ['-hide_banner', '-y', '-nostdin', '-loglevel', 'error', '-i', path.resolve(masterPath),
-    '-map', '0:v:0', ...(src.hasAudio ? ['-map', '0:a:0'] : []),
-    '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1',
-    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(P.crf), '-preset', P.preset, '-maxrate', P.maxrate, '-bufsize', P.bufsize,
-    ...(src.hasAudio ? ['-c:a', 'aac', '-b:a', '192k'] : ['-an']),
-    '-map_metadata', '-1', '-map_metadata:s:v', '-1', ...(src.hasAudio ? ['-map_metadata:s:a', '-1'] : []),
-    '-metadata:s:v:0', 'handler_name=VideoHandler', ...(src.hasAudio ? ['-metadata:s:a:0', 'handler_name=SoundHandler'] : []),
-    '-map_chapters', '-1', '-movflags', '+faststart', tmp];
+  const args = buildEncodeArgs({ input: masterPath, output: tmp, src, profile, audioFile, presetOverride });
   const t0 = Date.now();
   try {
-    run(spawnImpl, ffmpegBin(), args);
-    if (!fs.existsSync(tmp) || fs.statSync(tmp).size === 0) throw new VfxError('ffmpeg가 끝났지만 납품 MP4가 비어 있습니다.', 1);
+    run(spawnImpl, ffmpegBin(env), args);
+    if (!fs.existsSync(tmp) || fs.statSync(tmp).size === 0) throw new VfxError(`ffmpeg가 끝났지만 납품 ${P.ext === '.mov' ? 'MOV' : 'MP4'}가 비어 있습니다.`, 1);
     renameWithRetry(tmp, outMp4);
   } catch (e) {
     fs.rmSync(tmp, { force: true });
     throw e;
   }
   const encodeSec = secSince(t0);
-  return { outPath: outMp4, bytes: fs.statSync(outMp4).size, sha256: sha256File(outMp4), profile, encodeSec, probe: probeMedia(outMp4, { spawnImpl }) };
+  const probe = probeMedia(outMp4, { spawnImpl, env });
+  return { outPath: outMp4, bytes: fs.statSync(outMp4).size, sha256: sha256File(outMp4), profile, encodeSec, probe, colorVerified: isBt709Probe(probe), audioSource: audioFile ? 'final-audio' : src.hasAudio ? 'master' : 'none' };
 }
 
 // ─────────────────────────────── A/B 비교 시트 ───────────────────────────────
@@ -449,21 +589,28 @@ export function buildAbCompareSheet(rawSource, finishedMp4, outJpg, { frameCount
 }
 
 // ─────────────────────────────── 매니페스트 ───────────────────────────────
-export function buildDeliveryManifest({ plan, comp, masterPath, delivery, abSheet, aeResult, cacheReport, profile, timings, deliveryFile = null, abSheetFile = null }) {
+export function buildDeliveryManifest({ plan, comp, masterPath, delivery, abSheet, aeResult, cacheReport, profile, timings, deliveryFile = null, abSheetFile = null, mode = 'blender', opticalFlowCuts = [] }) {
   const warnings = (aeResult && Array.isArray(aeResult.warnings) ? aeResult.warnings : []).map(scrubPaths);
   const t = timings || {};
   const num = (x) => (Number.isFinite(x) ? x : 0);
   const assembleSec = num(t.assembleSec), renderSec = num(t.renderSec), encodeSec = num(t.encodeSec), abSheetSec = num(t.abSheetSec);
   const masterExists = masterPath && fs.existsSync(masterPath);
+  const flowCuts = (Array.isArray(opticalFlowCuts) ? opticalFlowCuts : []).map((c) => scrubPaths(String(c)));
+  const pr = delivery && delivery.probe ? delivery.probe : null;
+  const colorVerified = !!(pr && isBt709Probe(pr));
   return {
     schema: MANIFEST_SCHEMA,
     generatedAt: new Date().toISOString(),
     profile,
+    mode: mode === 'ai-direct' ? 'ai-direct' : 'blender',
+    colorSpec: { ...COLOR_SPEC },
+    colorVerified,
+    ...(flowCuts.length ? { opticalFlowCuts: flowCuts } : {}),
     title: (plan && plan.title) || (comp && comp.name) ? scrubPaths((plan && plan.title) || comp.name) : null,
     comp: comp ? { name: scrubPaths(comp.name), width: comp.width, height: comp.height, fps: comp.fps, frameCount: comp.frameCount, duration: comp.duration } : null,
     files: {
       master: masterPath ? { file: path.basename(masterPath), bytes: masterExists ? fs.statSync(masterPath).size : 0, sha256: masterExists ? sha256File(masterPath) : null } : null,
-      deliveryMp4: delivery ? { file: deliveryFile || path.basename(delivery.outPath), bytes: delivery.bytes, sha256: delivery.sha256, width: delivery.probe ? delivery.probe.width : 0, height: delivery.probe ? delivery.probe.height : 0, durationSec: delivery.probe ? delivery.probe.durationSec : 0, videoCodec: delivery.probe ? delivery.probe.videoCodec : null } : null,
+      deliveryMp4: delivery ? { file: deliveryFile || path.basename(delivery.outPath), bytes: delivery.bytes, sha256: delivery.sha256, width: delivery.probe ? delivery.probe.width : 0, height: delivery.probe ? delivery.probe.height : 0, durationSec: delivery.probe ? delivery.probe.durationSec : 0, videoCodec: delivery.probe ? delivery.probe.videoCodec : null, pixFmt: pr ? pr.pixFmt : null, color: pr ? { space: pr.colorSpace, primaries: pr.colorPrimaries, transfer: pr.colorTransfer, range: pr.colorRange } : null, audioSource: delivery.audioSource || null } : null,
       abSheet: abSheet ? { file: abSheetFile || path.basename(abSheet.outPath), bytes: abSheet.bytes, sha256: abSheet.sha256, frameCount: abSheet.frameCount } : null,
     },
     ae: {
@@ -475,8 +622,9 @@ export function buildDeliveryManifest({ plan, comp, masterPath, delivery, abShee
     },
     cacheGuard: cacheReport || null,
     timings: { assembleSec, renderSec, encodeSec, abSheetSec, totalSec: num(t.totalSec) || Math.round((assembleSec + renderSec + encodeSec + abSheetSec) * 10) / 10 },
-    frameIoChecklist: [...FRAMEIO_CHECKLIST],
-    readyForReview: !!(delivery && delivery.bytes > 0 && warnings.length === 0 && cacheReport && cacheReport.status === 'ok'),
+    frameIoChecklist: [...frameIoChecklistFor(profile), ...flowCuts.map((c) => `Optical Flow 컷(${c}) AI 경계 왜곡 육안 확인`)],
+    // 색 규격(BT.709 · tv)이 ffprobe로 확인되지 않으면 검토 준비가 아니다(12-07 GA7)
+    readyForReview: !!(delivery && delivery.bytes > 0 && colorVerified === true && warnings.length === 0 && cacheReport && cacheReport.status === 'ok'),
   };
 }
 
@@ -490,13 +638,18 @@ export function resolvePassDir(planPath, passDir) {
   return path.join(base, 'pass');
 }
 
-export async function runFinishingRail({ planPath, outDir, passDir = null, rawSource = null, skipAe = false, profile = 'delivery', aeBin = null, assembleImpl = assemble, spawnImpl = spawnSync, cacheGuardOpts = {}, renameImpl = fs.renameSync, log = () => {} } = {}) {
+export async function runFinishingRail({ planPath, outDir, passDir = null, rawSource = null, skipAe = false, profile = 'delivery', mode = null, audioFile = null, mfrPercent = null, presetOverride = null, aeBin = null, assembleImpl = assemble, spawnImpl = spawnSync, cacheGuardOpts = {}, renameImpl = fs.renameSync, log = () => {} } = {}) {
   if (!planPath) throw new VfxError('<vfx_계획.json>이 필요합니다.');
   if (!outDir) throw new VfxError('--밖 <출력 폴더>가 필요합니다.');
-  if (!PROFILES[profile]) throw new VfxError(`모르는 프로필: ${profile}(delivery 또는 review)`);
+  if (!PROFILES[profile]) throw new VfxError(`모르는 프로필: ${profile}(${PROFILE_HINT})`);
   const tAll = Date.now();
-  const resolvedPass = resolvePassDir(planPath, passDir);
-  const ctx = loadContext({ planPath, passDir: resolvedPass, outDir });
+  // AI 직결(--모드 ai직결 또는 계획의 mode · clips · cutSheet)이면 블렌더 패스 폴더를 찾지 않는다
+  const wanted = normalizeMode(mode);
+  const aiDirect = wanted === 'ai-direct' || (wanted !== 'blender' && isAiDirectPlanFile(planPath));
+  const resolvedPass = aiDirect ? null : resolvePassDir(planPath, passDir);
+  const ctx = loadContext({ planPath, passDir: resolvedPass, outDir, mode: aiDirect ? 'ai-direct' : wanted || undefined });
+  const finalAudio = audioFile ? path.resolve(audioFile) : (ctx.files && ctx.files.finalAudio) || null;
+  const P = PROFILES[profile];
   fs.mkdirSync(ctx.outDir, { recursive: true });
   const timings = { assembleSec: 0, renderSec: 0, encodeSec: 0, abSheetSec: 0, totalSec: 0 };
 
@@ -511,18 +664,19 @@ export async function runFinishingRail({ planPath, outDir, passDir = null, rawSo
   };
 
   const stem = path.basename(ctx.output.file, path.extname(ctx.output.file));
-  const deliveryPath = path.join(ctx.outDir, `${stem}_${profile === 'review' ? '검토' : '납품'}.mp4`);
+  const deliveryPath = path.join(ctx.outDir, `${stem}_${P.suffix}${P.ext}`);
+  if (path.resolve(deliveryPath) === path.resolve(defaultMaster)) throw new VfxError(`납품 파일 이름이 AE 마스터와 같습니다: ${path.basename(deliveryPath)}(output.file 이름을 바꿔 주세요).`);
   const abPath = path.join(ctx.outDir, AB_SHEET_NAME);
   const manifestPath = path.join(ctx.outDir, MANIFEST_NAME);
-  // 납품 MP4 · A/B 시트 · 매니페스트를 모두 스테이징에 만든 뒤 마지막에 한꺼번에 바꿔 끼운다.
+  // 납품 파일 · A/B 시트 · 매니페스트를 모두 스테이징에 만든 뒤 마지막에 한꺼번에 바꿔 끼운다.
   // 도중에 실패하면 스테이징만 지우므로, 이미 있던 납품본과 매니페스트가 서로 어긋나지 않는다.
-  const deliveryStage = path.join(ctx.outDir, `.${path.basename(deliveryPath)}.${process.pid}.stage.mp4`);
+  const deliveryStage = path.join(ctx.outDir, `.${path.basename(deliveryPath)}.${process.pid}.stage${P.ext}`);
   const abStage = path.join(ctx.outDir, `.${AB_SHEET_NAME}.${process.pid}.stage.jpg`);
   const manifestTmp = `${manifestPath}.tmp-${process.pid}`;
   // 이번 실행이 직접 만드는 스테이징 · 임시 경로만 정확히 추적해 지운다.
   // 출력 폴더를 훑어 이름으로 고르면 cut123.tmp.mov 같은 기존 마스터를 지울 수 있으므로 폴더 나열은 하지 않는다.
   const ownedTemps = [deliveryStage, abStage, manifestTmp,
-    `${deliveryStage}.${process.pid}.tmp.mp4`, `${abStage}.${process.pid}.tmp.jpg`];
+    `${deliveryStage}.${process.pid}.tmp${P.ext}`, `${abStage}.${process.pid}.tmp.jpg`];
   const cleanup = () => {
     // 되돌리지 못한 마스터 백업은 유일한 원본이라 지우지 않는다
     for (const f of ownedTemps) { if (f === masterBackup) continue; try { fs.rmSync(f, { force: true }); } catch {} }
@@ -538,7 +692,7 @@ export async function runFinishingRail({ planPath, outDir, passDir = null, rawSo
         ownedTemps.push(bak);
       }
       const t0 = Date.now();
-      const rep = await assembleImpl({ planPath: ctx.planPath, passDir: ctx.passDir, outDir: ctx.outDir, run: true, render: true, useQueued: true, aeBin });
+      const rep = await assembleImpl({ planPath: ctx.planPath, passDir: ctx.passDir, outDir: ctx.outDir, run: true, render: true, useQueued: true, aeBin, ...(aiDirect ? { mode: 'ai-direct' } : {}), ...(mfrPercent ? { mfrPercent } : {}) });
       const ae = rep && rep.ae;
       if (!ae) throw new VfxError('After Effects가 준비되지 않아 마스터를 만들지 못했습니다(에펙_조립.mjs --점검 확인, 이미 마스터가 있으면 --건너뛰기-AE).', 1);
       aeResult = { skipped: false, warnings: [...new Set([...(rep.warnings || ctx.warnings || []), ...(ae.warnings || [])])], rsTemplate: ae.rsTemplate || null, omTemplate: ae.omTemplate || null, output: ae.output || null };
@@ -549,12 +703,18 @@ export async function runFinishingRail({ planPath, outDir, passDir = null, rawSo
     const masterPath = [aeResult.output, defaultMaster].find((p) => p && fs.existsSync(p));
     if (!masterPath) throw new VfxError(`마스터 파일이 없습니다: ${ctx.output.file}(출력 폴더에 두거나 AE 렌더를 먼저 돌려 주세요).`);
 
-    log(`납품 MP4 인코딩(${profile}): ${path.basename(deliveryPath)}`);
-    const delivery = encodeDeliveryMp4(masterPath, deliveryStage, { profile, spawnImpl });
+    log(`납품 인코딩(${profile} · BT.709): ${path.basename(deliveryPath)}${finalAudio ? ` + 최종 오디오 ${path.basename(finalAudio)}` : ''}`);
+    const delivery = encodeDeliveryMp4(masterPath, deliveryStage, { profile, spawnImpl, audioFile: finalAudio, presetOverride });
     timings.encodeSec = delivery.encodeSec;
+    // 납품 파일이 BT.709 · tv 색 규격과 다르면 최종 경로로 바꿔 끼우지 않는다(스테이징은 catch의 cleanup이 지운다, 12-07 GA7)
+    if (delivery.colorVerified !== true) {
+      const p = delivery.probe || {};
+      throw new VfxError(`납품 파일 색 규격 검증 실패(BT.709 · tv가 아님: ${[p.colorSpace, p.colorPrimaries, p.colorTransfer, p.colorRange].map((x) => x || '없음').join('/')}): ${path.basename(deliveryPath)} — 최종 경로에 쓰지 않았습니다.`, 1);
+    }
 
-    // 원판을 따로 안 주면 manifest로 검증한 이번 beauty 프레임 목록만 쓴다(폴더에 남은 예전 렌더 잔재를 섞지 않는다)
-    const raw = rawSource ? path.resolve(rawSource) : ctx.passFiles.beauty.files;
+    // 원판을 따로 안 주면 블렌더는 manifest로 검증한 이번 beauty 프레임 목록만(폴더에 남은 예전 렌더 잔재를 섞지 않는다),
+    // AI 직결은 첫 AI 컷 원본 파일을 쓴다.
+    const raw = rawSource ? path.resolve(rawSource) : aiDirect ? ctx.clips[0].file : ctx.passFiles.beauty.files;
     const tAb = Date.now();
     log(`A/B 비교 시트: 원판 ${Array.isArray(raw) ? `beauty ${raw.length}프레임` : path.basename(raw)} 대 ${path.basename(deliveryPath)}`);
     const abSheet = buildAbCompareSheet(raw, deliveryStage, abStage, { spawnImpl });
@@ -562,7 +722,7 @@ export async function runFinishingRail({ planPath, outDir, passDir = null, rawSo
 
     const cacheReport = checkAdobeCacheGuard(cacheGuardOpts);
     timings.totalSec = secSince(tAll);
-    const manifest = buildDeliveryManifest({ plan: ctx.plan, comp: ctx.comp, masterPath, delivery, abSheet, aeResult, cacheReport, profile, timings, deliveryFile: path.basename(deliveryPath), abSheetFile: AB_SHEET_NAME });
+    const manifest = buildDeliveryManifest({ plan: ctx.plan, comp: ctx.comp, masterPath, delivery, abSheet, aeResult, cacheReport, profile, timings, deliveryFile: path.basename(deliveryPath), abSheetFile: AB_SHEET_NAME, mode: ctx.mode, opticalFlowCuts: ctx.opticalFlowCuts || [] });
     fs.writeFileSync(manifestTmp, JSON.stringify(manifest, null, 1) + '\n', 'utf8');
 
     // 셋을 한 묶음으로 바꿔 끼운다. 중간에 하나라도 실패하면 이미 바꾼 것까지 원래 파일로 되돌린다.
@@ -586,7 +746,7 @@ export async function runFinishingRail({ planPath, outDir, passDir = null, rawSo
 // ─────────────────────────────── CLI ───────────────────────────────
 export function parseRailArgs(argv) {
   const flags = new Set(['--건너뛰기-AE', '--json', '--도움말', '-h', '--help']);
-  const valued = new Set(['--밖', '--원판', '--프로필', '--패스']);
+  const valued = new Set(['--밖', '--원판', '--프로필', '--패스', '--모드', '--오디오', '--mfr']);
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -597,13 +757,16 @@ export function parseRailArgs(argv) {
     } else if (a.startsWith('--')) throw new VfxError(`모르는 옵션: ${a}`);
     else o._.push(a);
   }
-  if (o['--프로필'] && !PROFILES[o['--프로필']]) throw new VfxError(`--프로필은 delivery 또는 review입니다: ${o['--프로필']}`);
+  if (o['--프로필'] && !PROFILES[o['--프로필']]) throw new VfxError(`--프로필은 ${PROFILE_HINT}입니다: ${o['--프로필']}`);
+  if (o['--모드'] !== undefined) normalizeMode(o['--모드']);
+  if (o['--mfr'] !== undefined) parseMfrPercent(o['--mfr']);
   return o;
 }
 
-const HELP = `마감 레일 — AE 마스터 → H.264 납품 MP4 → A/B 비교 시트 → SHA-256 납품 매니페스트
+const HELP = `마감 레일 — AE 마스터 → BT.709 납품(H.264 · ProRes · HEVC 4K) → A/B 비교 시트 → SHA-256 납품 매니페스트
   node tools/vfx/마감레일.mjs <vfx_계획.json> --밖 <출력폴더> [--패스 <블렌더_출력폴더>] [--원판 <영상|패스폴더>]
-                             [--건너뛰기-AE] [--프로필 delivery|review] [--json]`;
+                             [--건너뛰기-AE] [--프로필 delivery|review|master|alpha|youtube4k] [--모드 ai직결]
+                             [--오디오 <최종오디오.wav>] [--mfr 1~100] [--json]`;
 
 export async function main(argv = process.argv.slice(2)) {
   let o;
@@ -614,7 +777,8 @@ export async function main(argv = process.argv.slice(2)) {
     if (o._.length !== 1) throw new VfxError('계획 파일 <vfx_계획.json> 하나가 필요합니다.');
     const r = await runFinishingRail({
       planPath: o._[0], outDir: o['--밖'], passDir: o['--패스'] || null, rawSource: o['--원판'] || null,
-      skipAe: !!o['--건너뛰기-AE'], profile: o['--프로필'] || 'delivery', log: json ? () => {} : console.log,
+      skipAe: !!o['--건너뛰기-AE'], profile: o['--프로필'] || 'delivery', mode: o['--모드'] || null, audioFile: o['--오디오'] || null,
+      mfrPercent: parseMfrPercent(o['--mfr']), log: json ? () => {} : console.log,
     });
     if (json) console.log(JSON.stringify({ ok: true, manifest: r.manifest }, null, 1));
     else console.log(`완료: ${path.basename(r.delivery.outPath)} · ${AB_SHEET_NAME} · ${MANIFEST_NAME}`);
