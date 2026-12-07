@@ -112,10 +112,6 @@ test('목록은 결함 종류와 미사용으로 거르고, 사용표시가 미�
   assert.match(s.cli('목록').stdout, /사용함 → ep02_런웨이/);
 });
 
-// CI syntax-check의 sparse-checkout 환경은 바이너리 시안 이미지(.webp)를 체크아웃하지 않으므로
-// 실물 파일 존재 검사는 풀 작업본(또는 해당 경로가 체크아웃된 환경)에서만 강제한다.
-const hasLocalAssets = fs.existsSync(path.join(ROOT, 'docs', '마케팅', 'PULSE_시안')) || !process.env.CI;
-
 test('저장소의 소재 은행은 형식이 맞고 자체작 2쌍 이상이며(로컬에서는 실물 파일도 있음)', () => {
   const bank = lib.readBank(lib.DEFAULT_BANK);
   assert.ok(bank.항목.length >= 2);
@@ -125,7 +121,7 @@ test('저장소의 소재 은행은 형식이 맞고 자체작 2쌍 이상이며
     assert.ok(x.출처 === '자체작' || String(x.공개동의 || '').trim(), `${x.id} 동의 근거`);
     for (const k of ['이전', '이후']) {
       assert.ok(typeof x[k] === 'string' && !path.isAbsolute(x[k]) && !x[k].startsWith('..'), `${x.id} ${k} 상대 경로`);
-      if (hasLocalAssets) assert.ok(fs.existsSync(path.join(ROOT, x[k])), `${x.id} ${k}: ${x[k]}`);
+      assert.ok(fs.existsSync(path.join(ROOT, x[k])), `${x.id} ${k}: ${x[k]}`);
     }
   }
 });
@@ -133,14 +129,14 @@ test('저장소의 소재 은행은 형식이 맞고 자체작 2쌍 이상이며
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const ASSEMBLE = path.join(SERIES, '조립.mjs');
 
-test('조립.mjs --점검 — 두 편의 실물 경로 · 행동 하나 규칙 · ffmpeg 필터 그래프가 통과한다', { skip: (!hasFfmpeg && 'ffmpeg 없음') || (!hasLocalAssets && 'CI 희소 체크아웃') }, () => {
+test('조립.mjs --점검 — 두 편의 실물 경로 · 행동 하나 규칙 · ffmpeg 필터 그래프가 통과한다', { skip: !hasFfmpeg && 'ffmpeg 없음' }, () => {
   const r = spawnSync(process.execPath, [ASSEMBLE, '--점검'], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /ep01_하린커피_시선과손 .*synk\.im\/studio\/fit\/.*필터 그래프 통과/);
   assert.match(r.stdout, /ep02_런웨이비율_인물연출 .*synk\.im\/ai\/manual\/.*필터 그래프 통과/);
 });
 
-test('조립.mjs --점검 — 행동이 둘이거나 편 번호와 주소가 어긋나거나 도구 이름이 있으면 실패한다', { skip: (!hasFfmpeg && 'ffmpeg 없음') || (!hasLocalAssets && 'CI 희소 체크아웃') }, () => {
+test('조립.mjs --점검 — 행동이 둘이거나 편 번호와 주소가 어긋나거나 도구 이름이 있으면 실패한다', { skip: !hasFfmpeg && 'ffmpeg 없음' }, () => {
   const base = JSON.parse(fs.readFileSync(path.join(SERIES, 'ep01_하린커피_시선과손', '조립.json'), 'utf8'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), '조립-'));
   const check = (name, cfg) => {

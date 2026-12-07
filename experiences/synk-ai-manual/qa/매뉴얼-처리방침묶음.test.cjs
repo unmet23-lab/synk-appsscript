@@ -1,6 +1,6 @@
 'use strict';
-// 매뉴얼-처리방침묶음.cjs의 patchPrivacyHtml · patchVisitScopeJson · createAtomicBundle 단위 시험. 공개본 사본이 없는 곳에서도 돌도록 공개본의 해당 절을 그대로 옮긴 픽스처를 쓰고,
-// 사본(synk-policy-publish.git)이 있으면 실제 공개본에도 한 번 걸어 본다.
+// 매뉴얼-처리방침묶음.cjs의 patchPrivacyHtml · patchVisitScopeJson · createAtomicBundle 단위 시험.
+// 공개본의 해당 절과 적용 목록 형식을 옮긴 픽스처와 임시 bare git 저장소로 환경 의존 없이 결정적으로 검증한다.
 //   node --test experiences/synk-ai-manual/qa/매뉴얼-처리방침묶음.test.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -364,33 +364,4 @@ test('이미 얹은 판에 다시 걸면 멈춘다(두 번 얹지 않는다)', (
   assert.throws(() => patchPrivacyHtml(once, '2026-12-07'), /이미/);
   assert.throws(() => patchPrivacyHtml(once, '2026-12-08'), /이미/);
   assert.throws(() => patchPrivacyHtml(fixture.replace(방문통계, '<p id="ai-manual-webbook-en">x</p>'), '2026-12-07'), /이미/, '영문 문단만 있어도 멈춘다');
-});
-
-const 사본 = path.join(os.homedir(), 'Documents', 'synk-vendor', 'synk-policy-publish.git');
-let live = null;
-try {
-  if (fs.existsSync(사본)) live = execFileSync('git', ['-C', 사본, '-c', 'core.autocrlf=false', 'show', 'origin/main:privacy/index.html'], { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
-} catch { live = null; }
-
-test('실제 공개본(사본이 있을 때): 앵커가 맞고 website-contact 절 밖은 바뀌지 않는다', { skip: live == null ? '공개본 사본 없음' : (/id="ai-manual-preorder"/.test(live) ? '공개본에 이미 반영됨' : false) }, () => {
-  const out = patchPrivacyHtml(live, '2026-12-07');
-  const s = live.indexOf('id="website-contact"'), e = live.indexOf('</section>', s);
-  const so = out.indexOf('id="website-contact"'), eo = out.indexOf('</section>', so);
-  assert.equal(out.slice(0, s), live.slice(0, s));
-  assert.equal(out.slice(eo), live.slice(e), '절 뒤(website-questions 포함)는 그대로');
-  assert.equal(out.split('id="website-contact"').length - 1, 1);
-  for (const id of ['ai-manual-preorder', 'ai-manual-webbook', 'ai-manual-preorder-en', 'ai-manual-webbook-en']) assert.equal(out.split(`id="${id}"`).length - 1, 1, id);
-});
-
-let liveScope = null;
-try {
-  if (fs.existsSync(사본)) liveScope = execFileSync('git', ['-C', 사본, '-c', 'core.autocrlf=false', 'show', 'origin/main:site-visit-scope.json'], { maxBuffer: 1 << 24, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
-} catch { liveScope = null; }
-
-test('실제 공개본 site-visit-scope.json(사본이 있을 때): /ai/manual/만 measured 끝에 더해진다', { skip: liveScope == null ? '공개본 사본 없음' : (liveScope.includes('"/ai/manual/"') ? '공개본에 이미 반영됨' : false) }, () => {
-  const out = patchVisitScopeJson(liveScope);
-  const a = JSON.parse(liveScope), b = JSON.parse(out);
-  assert.deepEqual(b.measured, [...a.measured, '/ai/manual/']);
-  assert.deepEqual({ ...b, measured: a.measured }, a);
-  assert.equal(out, liveScope.replace(/"\n  \],\n  "excluded"/, '",\n    "/ai/manual/"\n  ],\n  "excluded"'), '공개본 글꼴(두 칸 · LF)과 바이트로 같고 한 줄만 늘었다');
 });

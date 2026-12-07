@@ -891,7 +891,10 @@ export function buildPreviewArgs(ctx, { fontFile, workDir }) {
     const [r, g, b] = comp.bgColor.map((c) => Math.round(c * 255));
     const hex = (x) => x.toString(16).padStart(2, '0');
     const c0 = `0x${hex(Math.min(255, r + 26))}${hex(Math.min(255, g + 22))}${hex(Math.min(255, b + 46))}`;
-    args.push('-f', 'lavfi', '-i', `gradients=s=${W}x${H}:r=${fps}:d=${dur}:c0=${c0}:c1=0x${hex(r)}${hex(g)}${hex(b)}:x0=${W / 2}:y0=${Math.round(H * 0.35)}:x1=${W / 2}:y1=${H}:speed=0.00001`);
+    const gx = Math.max(0, Math.min(W - 1, Math.floor(W / 2)));
+    const gy0 = Math.max(0, Math.min(Math.max(0, H - 2), Math.round(H * 0.35)));
+    const gy1 = Math.max(0, H - 1);
+    args.push('-f', 'lavfi', '-i', `gradients=s=${W}x${H}:r=${fps}:d=${dur}:c0=${c0}:c1=0x${hex(r)}${hex(g)}${hex(b)}:x0=${gx}:y0=${gy0}:x1=${gx}:y1=${gy1}:speed=0.00001`);
   }
   args.push('-framerate', String(fps), '-start_number', String(manifest.frameStart), '-i', passFiles.beauty.pattern);
   const useDepth = !!(effects.depthBlur && passFiles.depth);
