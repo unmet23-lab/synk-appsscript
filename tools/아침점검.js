@@ -15,6 +15,8 @@
  *   10분마다 보던 감시 예약이 12-02에 꺼진 뒤로 아무도 보지 않았다(유호님 12-04 「웅」).
  * - 12-06: docs/_ops/만료감시.json과 OpenAI 검수조직 결제수단없음 확인(40일)의 만료 D-7과, 지금 Claude 앱 계정의
  *   주간 사용률 85% 이상(전환 추천 두 계정)을 한 줄씩 싣는다(tools/lib/만료계정점검.js).
+ * - 12-07: 레이더 후속 처리(tools/레이더후속처리.js)를 돌려 새 PULSE 수주 브리프(영문 제안 초안 준비)와 새 AI 영상 엔진 공식 속보가
+ *   있을 때만 한 줄씩 싣는다(0건이면 싣지 않는다). 마른실행이면 초안 · 큐 · 상태를 쓰지 않는다.
  *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
  *   node tools/아침점검.js --마른실행     되살리기·텔레그램 발송·상태 저장 없이 결과만 출력
@@ -35,6 +37,7 @@ const { 공용작업본 } = require('./lib/공용작업본.js');
 const 만료계정점검 = require('./lib/만료계정점검.js');
 const { 야간QA점검 } = require('./lib/야간QA점검.js');
 const { GCS백업점검 } = require('./lib/GCS백업점검.js');
+const 레이더후속 = require('./레이더후속처리.js');
 
 const 대상 = 'telegram:6017495834';
 const 핵심문서상한 = [
@@ -521,6 +524,44 @@ function 티스토리세션건강점검({ 상태파일, 지금 = new Date() } = 
   return [];
 }
 
+const 자르기 = (v, n) => {
+  const 글 = String(v ?? '').replace(/\s+/g, ' ').trim();
+  return 글.length > n ? `${글.slice(0, n - 1)}…` : 글;
+};
+
+/**
+ * 레이더 알림 세부(GA13): 항목 { title, extra, url }을 앞에서부터 상한(240자) 안에 담고 맨 뒤 꼬리(초안 폴더)를 지킨다.
+ * 주소는 가운데를 자르지 않는다: 남은 폭에 주소 전체를 먼저 잡고 남는 폭만큼 제목을 줄인다. 주소 전체가 안 들어가면 주소 없이
+ * 제목(+ extra)만 싣는다. → { 글, 실린수 } (실린수: 본문에 실린 앞쪽 항목 수, 알림 완료 표시에 쓴다).
+ */
+function 레이더묶음(항목들, 꼬리, 상한 = 240) {
+  let 뒤 = 꼬리 ? ` · ${꼬리}` : '';
+  if (뒤.length > 상한 - 20) 뒤 = '';
+  const 한도 = 상한 - 뒤.length;
+  const 최소제목 = 8;
+  const 조각들 = [];
+  let 길이 = 0;
+  for (const 항목 of 항목들) {
+    const 이음 = 조각들.length ? ' · ' : '';
+    const 남음 = 한도 - 길이 - 이음.length;
+    if (남음 < 최소제목) break;
+    const 제목 = String(항목?.title ?? '').replace(/\s+/g, ' ').trim();
+    const 덧 = 항목?.extra ? ` (${String(항목.extra).replace(/\s+/g, ' ').trim()})` : '';
+    const 주소 = String(항목?.url ?? '').trim();
+    let 조각 = '';
+    if (주소 && !/\s/.test(주소)) {
+      const 제목폭 = 남음 - 주소.length - 1 - 덧.length;
+      if (제목폭 >= Math.min(최소제목, 제목.length || 최소제목)) 조각 = `${자르기(제목, 제목폭)}${덧} ${주소}`.trim();
+    }
+    if (!조각) 조각 = 자르기(`${제목}${덧}`, 남음);
+    if (!조각 || 조각.length > 남음) break;
+    조각들.push(이음 + 조각);
+    길이 += 이음.length + 조각.length;
+  }
+  return { 글: 조각들.join('') + 뒤, 실린수: 조각들.length };
+}
+const 레이더요약 = (항목들, 꼬리, 상한 = 240) => 레이더묶음(항목들, 꼬리, 상한).글;
+
 async function 실행(옵션 = {}) {
   const now = 옵션.now ? new Date(옵션.now) : new Date();
   const dryRun = Boolean(옵션.dryRun);
@@ -819,6 +860,50 @@ async function 실행(옵션 = {}) {
     } catch { /* 이 점검 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
+  // 레이더 후속 처리: 새 PULSE 수주 브리프 · 새 엔진 공식 속보 (없으면 0건, 12-07). 시험에서는 함수나 폴더를 넘겼을 때만 본다.
+  let radarRes = null;
+  const 레이더알림 = new Map(); // 이벤트 id → { 종류, 키들 }: 본문에 실려 발송된 것만 알림 완료로 표시한다(GA1).
+  if (옵션.skipRadarCheck !== true && (옵션.radarCheck || 옵션.radarDir || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      radarRes = 옵션.radarCheck
+        ? await 옵션.radarCheck({ 뿌리: 옵션.radarDir, dryRun, 지금: now })
+        : 레이더후속.실행({ 뿌리: 옵션.radarDir, dryRun, 지금: now });
+      // 알림 대기(pending*)를 싣는다: 지난번에 못 보냈거나 본문에서 잘린 항목도 다시 실린다(GA1). 주입 함수가 new*만 주면 그것을 쓴다.
+      const 브리프들 = (radarRes?.pendingBriefs ?? radarRes?.newBriefs) || [];
+      const 속보들 = (radarRes?.pendingEngineNews ?? radarRes?.newEngineNews) || [];
+      if (브리프들.length > 0) {
+        // 초안 폴더 안내는 본문에 첫째로 실리는 브리프의 날짜 폴더(GA9).
+        const 첫째 = 브리프들[0];
+        const 폴더 = 첫째?.draft ? `초안: 레이더/제안초안/${path.basename(path.dirname(첫째.draft))}` : '';
+        const 보일것 = 브리프들.slice(0, 3);
+        const 묶음 = 레이더묶음(보일것.map((b) => ({ title: 자르기(b.title, 50), extra: 자르기(b.budget || 'TBD', 24), url: b.url || '' })), 폴더);
+        // 요약 알림이 실려 발송되면 그 회차의 대기 브리프 전체를 알림 완료로 본다(A1).
+        레이더알림.set('pulse-brief-radar', { 종류: 'brief', 키들: 브리프들.map((b) => b?.key) });
+        수집이벤트.push({
+          id: 'pulse-brief-radar',
+          kind: 'pulse_brief_radar',
+          needs_attention: true,
+          notify: true,
+          title: `PULSE 해외 수주 브리프 ${브리프들.length}건 (영문 초안 준비)`,
+          detail: 묶음.글,
+        });
+      }
+      if (속보들.length > 0) {
+        const 보일것 = 속보들.slice(0, 3);
+        const 묶음 = 레이더묶음(보일것.map((n) => ({ title: 자르기(n.title, 60), url: n.officialUrl || n.url || '' })), '');
+        레이더알림.set('engine-news-radar', { 종류: 'engine', 키들: 속보들.map((n) => n?.key) });
+        수집이벤트.push({
+          id: 'engine-news-radar',
+          kind: 'engine_news_radar',
+          needs_attention: true,
+          notify: true,
+          title: `AI 영상 엔진 공식 속보 ${속보들.length}건`,
+          detail: 묶음.글,
+        });
+      }
+    } catch { /* 레이더 후속 처리 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+
   // 만료 D-7과 Claude 85% 경보는 본문만들기의 8건 자르기 뒤로 밀리지 않게 맨 앞에 싣는다(2차 교차 검수 GB4).
   const 최우선이벤트 = [];
 
@@ -890,6 +975,12 @@ async function 실행(옵션 = {}) {
     },
     attentionIds: 알림항목.map((x) => x.id),
     docBloatAudit: 문서비대 ? { title: 문서비대.title, detail: 문서비대.detail } : null,
+    radar: radarRes ? {
+      newBriefs: radarRes.newBriefs?.length || 0,
+      newEngineNews: radarRes.newEngineNews?.length || 0,
+      ignoredRumors: radarRes.ignoredRumors || 0,
+    } : null,
+    radarNotified: null,
   };
 
   if (!알림항목.length && !되살림?.예약) {
@@ -933,15 +1024,32 @@ async function 실행(옵션 = {}) {
     attentionIds: 요약.attentionIds,
   });
 
+  // 레이더 알림 완료 표시(GA1 · A1): 발송에 성공했고 본문(앞 8건)에 실린 레이더 이벤트면 그 회차의 대기 항목 전체를 표시한다.
+  // 발송 실패 · already_claimed · 8건 밖으로 잘림이면 표시하지 않아 다음 점검에 다시 실린다. 주입 함수 시험은 radarMarkNotified가 있을 때만 표시한다.
+  let radarNotified = null;
+  if (sendResult?.ok === true && 레이더알림.size && (옵션.radarMarkNotified || !옵션.radarCheck)) {
+    const 실린id = new Set(알림항목.slice(0, 8).map((x) => x.id));
+    const 키 = (종류) => [...레이더알림].filter(([id, v]) => v.종류 === 종류 && 실린id.has(id)).flatMap(([, v]) => v.키들).filter((k) => typeof k === 'string' && k);
+    const briefKeys = 키('brief'), engineKeys = 키('engine');
+    if (briefKeys.length || engineKeys.length) {
+      try {
+        const 표시 = 옵션.radarMarkNotified || ((a) => 레이더후속.알림완료표시(a));
+        const r = await 표시({ 뿌리: 옵션.radarDir, briefKeys, engineKeys, 지금: now });
+        // 실제로 표시된 것만 기록한다(GA10): 잠금에 막혔거나 0건이면 남기지 않는다.
+        if (!r?.locked && (r?.briefKeys || 0) + (r?.engineKeys || 0) > 0) radarNotified = { briefKeys, engineKeys };
+      } catch { /* 표시 실패면 다음 점검에 한 번 더 실린다 */ }
+    }
+  }
+
   if (sendResult?.ok && 잠금안내.length) {
     const merged = [...new Set([...본알림, ...잠금안내.map((x) => x.id)])].slice(-100);
     JSON쓰기(본알림파일, merged);
   }
 
-  return { ...요약, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
+  return { ...요약, radarNotified, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 본문만들기, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 앱예약읽기, 클로드예약목록읽기 };
+module.exports = { 실행, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 앱예약읽기, 클로드예약목록읽기 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

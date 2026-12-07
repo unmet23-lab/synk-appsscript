@@ -4,6 +4,8 @@
 //  - 라디오 소재(radio-md, 12-04): exports/radio/<날짜>/서버_<일 id>-<HHmm>.md(수요 · 초보 판단 자료와 섞지 않게 칸이 아니라 radio/에)와
 //    같은 이름의 .json(synk-collect-radio/v1. answer가 카드스키마.json 꼴 그대로라 PC 라디오 제작이 같은 스키마로 검사해 읽는다).
 //    두 파일은 늘 같은 원문의 짝이다(짝으로쓰기). 토론 칸 · 화면 자료는 이 내보내기에만 싣는다.
+//  - 레이더(radar-json, 12-07): exports/radar/<날짜>/서버_<일 id>-<HHmm>.md와 같은 이름의 .json(synk-collect-radar/v1). PULSE 수주 브리프와
+//    AI 영상 엔진 속보를 PC 레이더 후속 처리(tools/레이더후속처리.js, .tmp/레이더/)가 받아 영문 제안 초안과 공식 속보 큐를 만든다. 토론 칸 · 화면 자료는 비운다.
 // 내보내기는 90일 보관한다. 남의 재료는 담지 않는다: 보고서 글, 원본 링크, 300자 안의 근거 인용만.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -163,6 +165,41 @@ export function 라디오json(raw) {
   };
 }
 
+export const 레이더꼴 = 'synk-collect-radar/v1';
+
+/**
+ * 레이더 원문 하나(PULSE 수주 브리프 · 엔진 속보) → PC 레이더 후속 처리가 읽는 JSON. 토론 칸은 null, 화면 자료는 빈 배열로 비운 카드다.
+ */
+export function 레이더json(raw) {
+  const slot = Date.parse(raw.slot);
+  const 글또는 = (v) => (typeof v === 'string' ? v : null);
+  const 빈칸 = 라디오칸빼기(raw);
+  return {
+    schema: 레이더꼴,
+    job: raw.job,
+    section: raw.section || null,
+    finder: 찾은이[raw.who] || null,
+    model: 글또는(raw.model),
+    slot: 글또는(raw.slot),
+    slotKst: Number.isFinite(slot) ? `${서울날(slot)} ${서울때(slot)}` : null,
+    finishedAt: 글또는(raw.finishedAt),
+    answer: {
+      report: 글또는(raw.text) || '',
+      unavailable: [],
+      cards: 빈칸.cards.map((c) => ({
+        section: c.section, title: c.title, url: 글또는(c.url), officialUrl: 글또는(c.officialUrl),
+        organizer: 글또는(c.organizer), round: 글또는(c.round), summary: 글또는(c.summary),
+        facts: (Array.isArray(c.facts) ? c.facts : []).map((f) => ({
+          name: f.name, value: 글또는(f.value), sourceUrl: 글또는(f.sourceUrl), quote: 글또는(f.quote),
+        })),
+        deadline: 글또는(c.deadline), eligibility: 글또는(c.eligibility),
+        aiClause: 글또는(c.aiClause), whyUs: 글또는(c.whyUs),
+        debate: c.debate, mediaRefs: c.mediaRefs,
+      })),
+    },
+  };
+}
+
 /**
  * 같은 이름(끝 확장자 앞에 -2, -3을 붙여 가며)의 파일 묶음에 글들([[끝, 글], …])을 쓴다 → 묶음의 첫 파일 경로.
  * 한 자리는 묶음의 파일마다 없거나 쓸 글과 바이트까지 같을 때만 쓰고, 한 파일이라도 다른 글이 있으면 다음 자리로 간다.
@@ -217,6 +254,11 @@ export function 내보내기(뿌리, raw, job) {
     // md와 같은 이름의 카드 JSON은 한 짝이라 자리를 함께 고른다. PC가 이미 받아 간 JSON을 다른 원문의 것으로 덮지 않는다.
     const dir = 폴더(path.join(뿌리, 'exports', 'radio', 서울날(slot)));
     return 짝으로쓰기(dir, name, [['.md', 보고서md(raw)], ['.json', JSON.stringify(라디오json(raw), null, 2) + '\n']]);
+  }
+  if (job.export === 'radar-json') {
+    // 레이더 md와 카드 JSON도 한 짝이다. 두 파일 모두 토론 칸 · 화면 자료를 비운 원문으로 쓴다.
+    const dir = 폴더(path.join(뿌리, 'exports', 'radar', 서울날(slot)));
+    return 짝으로쓰기(dir, name, [['.md', 보고서md(라디오칸빼기(raw))], ['.json', JSON.stringify(레이더json(raw), null, 2) + '\n']]);
   }
   // PATH · 콘텐츠 md에는 토론 칸 · 화면 자료를 싣지 않는다. 라디오 일이 아닌 원문 카드에 두 칸이 남아 있어도
   // 수요 · 초보 판단이 읽는 글에 라디오 전용 줄이 섞이지 않게 여기서 비운다(GPT I4).

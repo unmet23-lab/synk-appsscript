@@ -1039,11 +1039,11 @@ test('--확인은 받을 것만 보이고 받지도, 받은 목록을 쓰지도 
   }
 });
 
-test('원격 원문은 서버에 쓰지 않고, 정해진 다섯 칸(공모 · 정보 · 콘텐츠 · 라디오 · 벤치마킹)만 읽으며, 링크 · 위로 가는 경로 · 상한을 넘는 본문은 돌려주지 않는다. 목록과 본문은 수정 시각을 함께 낸다', () => {
+test('원격 원문은 서버에 쓰지 않고, 정해진 여섯 칸(공모 · 정보 · 콘텐츠 · 라디오 · 레이더 · 벤치마킹)만 읽으며, 링크 · 위로 가는 경로 · 상한을 넘는 본문은 돌려주지 않는다. 목록과 본문은 수정 시각을 함께 낸다', () => {
   const 원문 = 원격원문({ mode: 'list', root: '/srv/synk-collect/exports' });
   assert.match(원문, /^FLAGS = os\.O_RDONLY \| getattr\(os, 'O_NOFOLLOW', 0\)/m);
   assert.doesNotMatch(원문, /O_WRONLY|O_RDWR|O_CREAT|O_TRUNC|O_APPEND|open\([^)]*['"][wax+]|os\.(remove|unlink|rename|replace|mkdir|makedirs|rmdir|chmod|chown|symlink|link|truncate|utime|write)\b|shutil|subprocess|sudo/);
-  assert.match(원문, /^KINDS = \{'benchmark': 2, 'contest': 1, 'content': 2, 'info': 2, 'radio': 2\}$/m);
+  assert.match(원문, /^KINDS = \{'benchmark': 2, 'contest': 1, 'content': 2, 'info': 2, 'radar': 2, 'radio': 2\}$/m);
   assert.equal((원문.match(/__PAYLOAD__/g) || []).length, 0);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-remote-'));
