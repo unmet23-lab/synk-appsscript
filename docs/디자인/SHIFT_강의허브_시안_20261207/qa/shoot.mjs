@@ -191,7 +191,7 @@ async function main() {
             });
             rec('슬롭 문구·블러 없음·워드마크', !audit.badCopy.length && audit.blurs === 0 && audit.wm,
               `금지표현 ${audit.badCopy.join(',') || '0'} · 블러 ${audit.blurs} · 워드마크 ${audit.wm} · 높이 ${audit.sh}px`);
-            if (w === 1440) rec('스크롤 길이 최적화(≤3800px)', audit.sh <= 3800, `${audit.sh}px`);
+            if (w === 1440) rec('스크롤 길이 최적화(≤4400px)', audit.sh <= 4400, `${audit.sh}px`);
           } catch (e) { rec('슬롭 문구·블러 없음·워드마크', false, e.message); }
         } else try {
           const inq = page.locator('[data-qa=inq]').first();
