@@ -24,6 +24,9 @@
 // the 세트_swell set), copied from the casting book build by the same rule (portrait, photos and hair 2 · 3).
 // 2026-12-08: the girl group OPALIN was redesigned — F08 · F09 · F10 · F11 are now 윤슬 · 세린 · 미아 · 소이 (2K heroes and
 // the 세트_opalin set; old 로하 · 새봄 · 해인 deleted), copied from the casting book build by the same rule.
+// 2026-12-08: the second girl group RIVET (F12 · F13 · F14 · F15 — 카린 · 레아 · 루이 · 보니, 세트_rivet) and the second boy group
+// NOCTIN (M11 · M12 · M13 · M14 — 태혁 · 카일 · 제이든 · 도하, 세트_noctin) joined after M10 in roster-v2.json's order (21 → 29),
+// copied from the casting book build by the same rule (portrait, photos and hair 2 · 3).
 
 // 2026-11-09 (i18n pass 2): customer-facing words (description · hairLabels · photo labels) are marked with k() —
 // the values stay Korean (the server and the casting code compare them), and screens translate them with t() when drawn.
@@ -163,6 +166,54 @@ export const CASTING_MODELS = Object.freeze([
     image: './assets/casting/m10.webp',
     hairLabels: [k('기본 · 애쉬 브라운 텍스처 컷'), k('이마 드러낸 쉼표 머리'), k('라운드 안경 컬리 펌')],
     photos: photos('m10', [k('버터 크림 가디건 · 코발트 티 · 생지 데님'), k('스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰')], k('햇살 드는 음악 작업실 · 건반과 헤드폰')),
+  },
+  {
+    id: 'F12', name: '카린', gender: '여', description: k('세련된 · 강렬한 · 개성 있는'), // i18n-skip
+    image: './assets/casting/f12.webp',
+    hairLabels: [k('기본 · 5:5 백금발 슬릭 롱'), k('슬릭 하이 포니테일'), k('로우 시뇽 번')],
+    photos: photos('f12', [k('오버사이즈 차콜 블레이저(하이패션)'), k('스터드 레더 바이커 · 생지 데님(스테이지)')], k('콘크리트 갤러리 · 하이패션')),
+  },
+  {
+    id: 'F13', name: '레아', gender: '여', description: k('강렬한 · 세련된 · 개성 있는'), // i18n-skip
+    image: './assets/casting/f13.webp',
+    hairLabels: [k('기본 · 와일드 흑발 웨이브'), k('하이 하프업 포니테일'), k('사이드 스윕 록 웨이브')],
+    photos: photos('f13', [k('차콜 오버사이즈 니트 · 생지 데님(일상)'), k('워시드 블랙 리벳 데님 트러커(스테이지)')], k('서울 옥상 · 어쿠스틱 록 무드')),
+  },
+  {
+    id: 'F14', name: '루이', gender: '여', description: k('힙한 · 개성 있는 · 강렬한'), // i18n-skip
+    image: './assets/casting/f14.webp',
+    hairLabels: [k('기본 · 칠흑 숏 울프컷'), k('웨트 올백 숏컷'), k('블랙 비니 숏컷')],
+    photos: photos('f14', [k('슬레이트 후드집업 · 생지 데님(일상)'), k('리벳 생지 데님 베스트 · 블랙 카고(스테이지)')], k('서울 스케이트 플라자 · 스트리트')),
+  },
+  {
+    id: 'F15', name: '보니', gender: '여', description: k('발랄한 · 개성 있는 · 친근한'), // i18n-skip
+    image: './assets/casting/f15.webp',
+    hairLabels: [k('기본 · 히피 컬리펌'), k('하이 스페이스 번(컬리 뿌까)'), k('집게핀 반묶음 컬리')],
+    photos: photos('f15', [k('오트밀 청키 니트 · 빈티지 데님(일상)'), k('크롭 리벳 데님 · 코발트 스트라이프(스테이지)')], k('인디 레코드 숍 · 바이닐')),
+  },
+  {
+    id: 'M11', name: '태혁', gender: '남', description: k('시크한 · 듬직한 · 고급스러운'), // i18n-skip
+    image: './assets/casting/m11.webp',
+    hairLabels: [k('기본 · 올백 웨이브 블랙'), k('슬릭 쉼표 앞머리'), k('내린 텍스처 숏컷')],
+    photos: photos('m11', [k('차콜 더블 수트'), k('미드나잇 롱 코트')], k('서울 호텔 라운지 테라스 · 크리스탈 글라스')),
+  },
+  {
+    id: 'M12', name: '카일', gender: '남', description: k('고급스러운 · 신비로운 · 세련된'), // i18n-skip
+    image: './assets/casting/m12.webp',
+    hairLabels: [k('기본 · 다크 에스프레소 가르마 웨이브'), k('브러시드 백 하이패션'), k('내추럴 에어리 웨이브 펌')],
+    photos: photos('m12', [k('아이보리 캐시미어 코트'), k('펄 실버 실크 이브닝 재킷')], k('블루아워 석조 미술관 · 유리 향수병')),
+  },
+  {
+    id: 'M13', name: '제이든', gender: '남', description: k('시크한 · 개성 있는 · 날카로운'), // i18n-skip
+    image: './assets/casting/m13.webp',
+    hairLabels: [k('기본 · 아이스 플래티넘 버즈 크롭'), k('플래티넘 마이크로 뱅 크롭'), k('매트 블랙 버즈 크롭')],
+    photos: photos('m13', [k('차콜 테크니컬 트렌치'), k('글로시 블랙 플라이트 블루종')], k('블루아워 서울 건축 벽면 · 무선 오디오')),
+  },
+  {
+    id: 'M14', name: '도하', gender: '남', description: k('지적인 · 차분한 · 세련된'), // i18n-skip
+    image: './assets/casting/m14.webp',
+    hairLabels: [k('기본 · 은테 안경과 가벼운 앞머리'), k('안경 벗은 7:3 슬릭 파트'), k('은테 안경과 웨이브 텍스처 뱅')],
+    photos: photos('m14', [k('슬레이트 메리노 니트 레이어드'), k('미드나잇 사파이어 셔츠 재킷')], k('블루아워 디자인 스튜디오 · 실버 노트북')),
   },
 ]);
 

@@ -24,7 +24,7 @@ const lines=list=>list.map(text=>`<span class="sx-ln"><span>${esc(t(text))}</spa
 
 // 끝 쪽 제목(11-07 결정 — 배우 · 현장 경력을 앞에)은 synk.im/pulse와 같은 말, 같은 세 줄이다. 옛 제목 「모든 컷을 먼저 보여 드리는 AI 광고」는 첫 화면에 쓰지 않는다.
 const HERO_TITLE=[k('카메라 앞에서 10년,'),k('배우가 AI 모델을'),k('연출합니다')];
-const CHECK_LEAD=k('영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. AI 모델 21명 캐스팅, 제품·로고는 실제 파일로 합성해요.');
+const CHECK_LEAD=k('영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. AI 모델 29명 캐스팅, 제품·로고는 실제 파일로 합성해요.');
 const HERO_NOTE=k('상담은 제품 사진 한 장과 올릴 곳만으로 시작해요.');
 // 1/3은 11-07부터 「방향과 모델」 — 제작사가 방향 두 안과 모델을 함께 내밀고 손님이 고른다(docs/마케팅/PULSE_의뢰흐름_20261104/판1_설계.md).
 // 세 줄은 시험(pulse-direction-client)이 이 줄의 원문을 그대로 대조해 k로 감싸지 않았다 — 그리는 자리에서 t(text)로 옮긴다(사전 키는 있다).
@@ -38,7 +38,7 @@ const CHECK_CAST=['F01','M02','F09','M01'];
 const castingLink=()=>`<a class="sx-link sx-promise-link" href="${CASTING_BOOK_URL}" target="_blank" rel="noopener noreferrer">${esc(t('캐스팅북 보기'))} <span aria-hidden="true">↗</span><span class="sr"> ${esc(t('(새 탭)'))}</span></a>`;
 const INTRO_PROMISES=[
   [k('컷마다 장면 먼저'),k('대표 그림 한두 장이 아니라 들어갈 모든 컷을 완성 화질로 먼저 보여 드려요. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품·로고·글자는 합성이라 달라지지 않아요.')],
-  [k('출연자는 캐스팅'),k('이름과 얼굴이 정해진 AI 모델 21명 가운데 골라요. 다음 편도 같은 모델과 같은 자막 규격으로 이어요.'),castingLink],
+  [k('출연자는 캐스팅'),k('이름과 얼굴이 정해진 AI 모델 29명 가운데 골라요. 다음 편도 같은 모델과 같은 자막 규격으로 이어요.'),castingLink],
   [k('제품·로고·화면 위 글자는 진짜로'),k('다시 그리지 않고 보내 주신 사진과 파일로 합성해, 글자가 뭉개지거나 로고가 바뀌지 않아요.')],
   [k('무엇으로 남길지 먼저'),k('이야기로 여운을 남길지, 한 장면의 임팩트로 남길지, 웃음으로 퍼지게 할지 기획 첫 줄에 정해요.')],
   [k('소리부터'),k('목소리와 음악을 먼저 만들고 그 박자에 컷을 맞춰요. 못 나온 컷은 보정으로 덮지 않고 다시 만들어요.')],
@@ -201,7 +201,7 @@ const pages=({start,demoHref,paused=null,resume=false,entryError=null,real=false
       <div class="sx-door-panel" id="door-new" role="tabpanel" aria-labelledby="door-tab-new" data-door-panel="new"${entryError?' hidden':''}>
         <form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note${paused?' hidden':''}>${esc(doorAsk(resume))}</p><button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button>${pausedSlot(paused,false,true)}</form>
         <ul class="sx-door-checks">${DOOR_CHECKS.map(text=>`<li>${CHECK_MARK}<span>${esc(t(text))}</span></li>`).join('')}</ul>${hasTrust?`\n        <button type="button" class="sx-door-link sx-small sx-trust-open" data-trust-open aria-haspopup="dialog">${esc(t('권리와 안전 안내 보기'))}</button>`:''}
-        <div class="sx-door-cast"><p class="sx-door-cast-head">${esc(t('광고에 나올 모델'))}</p><ol>${doorCast()}</ol><p class="sx-small">${esc(t('이름과 얼굴이 정해진 AI 모델 21명 가운데 골라요. 다음 편도 같은 모델과 같은 자막 규격으로 이어요.'))}</p></div></div>
+        <div class="sx-door-cast"><p class="sx-door-cast-head">${esc(t('광고에 나올 모델'))}</p><ol>${doorCast()}</ol><p class="sx-small">${esc(t('이름과 얼굴이 정해진 AI 모델 29명 가운데 골라요. 다음 편도 같은 모델과 같은 자막 규격으로 이어요.'))}</p></div></div>
       <div class="sx-door-panel" id="door-room" role="tabpanel" aria-labelledby="door-tab-room" data-door-panel="room"${entryError?'':' hidden'}><p class="sx-body sx-door-lead" data-door-lead>${esc(t('의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.'))}</p>
         ${inviteForm(entryError)}</div><p class="sr" role="status" data-door-say></p></div>
     ${DOOR_FILM?`<figure class="sx-door-film" data-in><button type="button" class="sx-door-play" data-work="${esc(DOOR_FILM.id)}" aria-describedby="door-film-note"><img src="${esc(DOOR_FILM.poster)}" alt="" width="1280" height="720" decoding="async">${playTag(DOOR_FILM)}</button><figcaption class="sx-small" id="door-film-note">${esc(t('저희가 만든 뮤직비디오 「시스루」예요. 여기 나온 모델도 광고에 쓰실 수 있어요.'))}</figcaption></figure>`:''}`},

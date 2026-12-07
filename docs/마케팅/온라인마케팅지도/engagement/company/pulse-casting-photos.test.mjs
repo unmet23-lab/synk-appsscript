@@ -69,7 +69,7 @@ test('switching models refreshes the matching photos while keeping unsaved style
   assert.equal(castingFromForm(draft.form).jacket,'blazer');
 });
 
-// 11-10 옷 · 머리 고르기: 머리 2 · 3(스물한 명)과 F04 머리 1은 캐스팅북 빌드 site/img/<코드>/hair-2-s · hair-3-s · hero-s.webp의 바이트 복사다
+// 11-10 옷 · 머리 고르기: 머리 2 · 3(스물아홉 명)과 F04 머리 1은 캐스팅북 빌드 site/img/<코드>/hair-2-s · hair-3-s · hero-s.webp의 바이트 복사다
 // (그 빌드와의 대조는 저장소 시험 tests/pulse-casting-hair-photos.test.mjs — 빌드는 git 밖이라 회사 판에는 없다). 여기서는 회사 판이 가진 바이트를 고정한다.
 const HAIR_SHA256={
   "f01-hair-2.webp": "c049cfdc3ef512195656e67867629380974204e4669ea2039f762b10454eafdb",
@@ -114,7 +114,23 @@ const HAIR_SHA256={
   "m09-hair-2.webp": "941b29b79e44a858377e5e2a13b85d245e94f92d92d406caaf6a6ff9c8b4dd75",
   "m09-hair-3.webp": "b6eed424a1f791de400e68393cc679b9297ca6274b1101224fadbbebfd27d6c5",
   "m10-hair-2.webp": "4dd5b6b329b43d3b64dc7f2cff406cd6acbc8731416dfbf329e23e2241b761e0",
-  "m10-hair-3.webp": "e9323c9304d8e9ab5f761cabd3c138dd5a0d34d1c79b7dddd7a8a9d934b495a0"
+  "m10-hair-3.webp": "e9323c9304d8e9ab5f761cabd3c138dd5a0d34d1c79b7dddd7a8a9d934b495a0",
+  "f12-hair-2.webp": "bb5c808465b27c75a227dee4cec71bc2a95b7d95a16168a302d8f29625382234",
+  "f12-hair-3.webp": "1d6430b2503752ddf70272d68816df7a75e55c8d35f32f2a83adddfc34ca35b9",
+  "f13-hair-2.webp": "00e91aa285e24560a2161b2f2d6df94f20ee0003d38c8b3a081673a09b8f7ac7",
+  "f13-hair-3.webp": "57de781883eec01e5f7d1e36f8b39448b5349e28db3bb2cc44c75f5b67ced5ce",
+  "f14-hair-2.webp": "0bad8bd457e54facbf20d780051b14d96257fb3bea4706813406d958acd7bd7e",
+  "f14-hair-3.webp": "b24b6d2f00907dbcea1499737efc925a6f3d1c42151cbf588831e9c329aa0b98",
+  "f15-hair-2.webp": "4a43ee2d1b424f836ef150ffdc44a3a3e38ab82ed02ca3d62043c4b2573d1b78",
+  "f15-hair-3.webp": "4e03589f7a6fbf36f8ab0ac798f1cd099cb59ef214245555edb42d5f26cfe089",
+  "m11-hair-2.webp": "5bf75517405aee8427657503aecabf24b50d68e65cbad70b4f66c8dd997a4037",
+  "m11-hair-3.webp": "eabc28e3eb5197c825b0af5014ec2fe6cea1da9eff26e5514e0873af35bba2a6",
+  "m12-hair-2.webp": "a2f7cc3c4595fb0a29185b5585358762a33b05b57c676c2c7dc673f4164eac69",
+  "m12-hair-3.webp": "6e08667b8d57a03ecd7444fcaa1f13696e56406d158832bf04c20c7429491c86",
+  "m13-hair-2.webp": "ccf9129a8c8f997019644c5c5a8eae062341e42c441a985c2fdce8c7b0f71a3a",
+  "m13-hair-3.webp": "e708e096e909310bcb2f5d08213aeb9e5702fc4935ef8af8f4b8b6264e6b68d0",
+  "m14-hair-2.webp": "9390d938c4c93167eb844141179dc2efd6f124b416e9b2c80dbc3d16cb932c6b",
+  "m14-hair-3.webp": "081aa1c000a1f8ccbff95cfd12fd790b221a8b54cbfdff866d76536024c67428"
 };
 test('every model shows three hair photos from this app, byte for byte the approved copies',async()=>{
   const seen=new Set();

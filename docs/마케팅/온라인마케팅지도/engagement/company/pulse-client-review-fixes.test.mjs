@@ -37,7 +37,7 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
     // 1쪽에만 있던 공개 이력 소개 줄은 내렸다 — 같은 이력은 「만드는 사람」 쪽의 이력 줄에 있다.
     '카메라 앞에서 10년, 배우가 AI 모델을 연출합니다',
     '내 광고 방','의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.',
-    '영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. AI 모델 21명 캐스팅, 제품·로고는 실제 파일로 합성해요.',
+    '영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. AI 모델 29명 캐스팅, 제품·로고는 실제 파일로 합성해요.',
     // 장면 이미지 단서 — 장면 이미지를 말할 때는 함께 둔다.
     '장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품·로고·글자는 합성이라 달라지지 않아요.',
     // 「영상 전에 세 번 확인해요」의 세 가지: 원고의 한 문장을 시사실 판에서는 그 말 그대로 세 줄로 놓는다(유호님이 A를 고르실 때 보신 짜임).
@@ -58,7 +58,7 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
   ])assert.ok(text.includes(line),line);
   // 이력 차례도 synk.im/pulse와 같다 — 서울로 당선이 맨 앞 줄.
   assert.match(html,/<ul class="sx-maker-credits"><li class="sx-small" data-in>2026 서울로미디어캔버스 단편 애니메이션 공모 당선/);
-  assert.equal(CASTING_MODELS.length,21,'모델 수가 바뀌면 소개글의 「21명」(첫 화면 · index.html · 원고)도 함께 고친다');
+  assert.equal(CASTING_MODELS.length,29,'모델 수가 바뀌면 소개글의 「29명」(첫 화면 · index.html · 원고)도 함께 고친다');
   // 쓰지 않기로 한 말(원고 1절): 도구 이름, 최상급, 납기 · 부가세 · 세금계산서 약속, 실제 촬영을 고른다는 말, 같은 얼굴 보증, 옛 머리말.
   assert.doesNotMatch(text,/실제 촬영|실사 촬영|납기|부가세|세금계산서|같은 얼굴|무제한|최고|최초|유일|1위|솔서리|Seedance|Sora|Veo|Omni|Gemini|GPT|Suno|Higgsfield|힉스필드|시댄스|CLIENT ROOM|함께 완성해요/i);
   // 11-05: 옛 제목은 첫 화면에서 내렸고(목록 자리의 설명 줄로만 남는다), 경력은 「배우」만이 아니라 엔터테인먼트·광고 업계 10년이다. 「실사」 · 「자연스러운 ○○ 제작」 꼴은 쓰지 않는다.
@@ -85,7 +85,7 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
   assert.equal(JSON.parse(readFileSync(new URL('./public/pulse-app/manifest.webmanifest',import.meta.url),'utf8')).description,'카메라 앞에서 10년, 배우가 AI 모델을 연출합니다');
   // 옛 제목(11-05 판)은 손님이 보는 어느 자리에도 남지 않는다.
   assert.doesNotMatch(text+index+app,/연기를 가르칩니다/);
-  assert.ok(index.includes('content="영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. AI 모델 21명 캐스팅, 제품·로고는 실제 파일로 합성해요."'));
+  assert.ok(index.includes('content="영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. AI 모델 29명 캐스팅, 제품·로고는 실제 파일로 합성해요."'));
   assert.ok(index.includes('<span class="header-caption">AI 광고 제작</span>'));
   assert.doesNotMatch(index,/CLIENT ROOM|함께 만드는 광고/);
 });
@@ -173,8 +173,8 @@ test('the saved notice lets clicks through and sits under the header on wide scr
 });
 
 test('clothing choices follow each model gender from the catalog, so the six later models get the same rule as the first seven',()=>{
-  assert.deepEqual(CASTING_MODELS.filter(model=>model.gender==='남').map(model=>model.id),['M01','M02','M03','M04','M05','M06','M07','M08','M09','M10']);
-  assert.deepEqual(CASTING_MODELS.filter(model=>model.gender==='여').map(model=>model.id),['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11']);
+  assert.deepEqual(CASTING_MODELS.filter(model=>model.gender==='남').map(model=>model.id),['M01','M02','M03','M04','M05','M06','M07','M08','M09','M10','M11','M12','M13','M14']);
+  assert.deepEqual(CASTING_MODELS.filter(model=>model.gender==='여').map(model=>model.id),['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14','F15']);
   for(const model of CASTING_MODELS){
     const html=castingView({modelId:model.id}),male=model.gender==='남';
     assert.equal(html.includes('name="cast_top" value="blouse"'),!male,model.id+' blouse');

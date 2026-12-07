@@ -224,7 +224,7 @@ test('12-04 하늘: the first draft is one list — each row carries its picture
   for(const hook of ['data-head','data-tc','data-cut-no','data-cut-line','data-draft-do="shut"'])assert.ok(pictures.includes(hook),hook);
   assert.match(pictures,/<section class="sx-room-a" data-stage="cuts">/);
 });
-// 맹검 6차: 21명 얼굴 격자는 「판매 목록」으로 읽혔다. 첫 판은 제작사가 고른 넷이고 21명은 손님이 열 때만 펼친다.
+// 맹검 6차: 21명 얼굴 격자는 「판매 목록」으로 읽혔다. 첫 판은 제작사가 고른 넷이고 전체(12-08부터 29명)는 손님이 열 때만 펼친다.
 test('every kind offers four hand-picked models who fit that kind, and the whole cast stays one press away',async()=>{
   const {MODEL_PICKS,MODEL_LINES,KINDS}=await import('./public/pulse-app/request-data.mjs');
   const {CASTING_MODELS}=await import('./public/pulse-app/casting-catalog.mjs');
@@ -234,11 +234,14 @@ test('every kind offers four hand-picked models who fit that kind, and the whole
     for(const id of picks){assert.ok(CASTING_MODELS.some(model=>model.id===id),id);assert.ok(MODEL_LINES[id].fits.includes(kind.id),`${id} fits ${kind.id}`);}
   }
   const flow=read('request-flow.mjs');
-  // 다국어 판 1(11-09): 단추 글은 번역 틀을 지나고 인원수는 카탈로그에서 센다. 한국어 화면의 글자는 그대로 「21명 모두 보기」다.
+  // 다국어 판 1(11-09): 단추 글은 번역 틀을 지나고 인원수는 카탈로그에서 센다. 한국어 화면의 글자는 그대로 「29명 모두 보기」다.
   assert.ok(flow.includes("data-do=\"allmodels\">${esc(t('{count}명 모두 보기',{count:CASTING_MODELS.length}))}"));assert.ok(flow.includes("data-do=\"allmodels\">${esc(t('넷만 보기'))}"));
-  const {t}=await import('./public/pulse-app/i18n.mjs');assert.equal(t('{count}명 모두 보기',{count:CASTING_MODELS.length}),'21명 모두 보기');
+  const {t}=await import('./public/pulse-app/i18n.mjs');assert.equal(t('{count}명 모두 보기',{count:CASTING_MODELS.length}),'29명 모두 보기');
   assert.ok(flow.includes('monSwap(allModels?allWall(a):wall(a))'));
-  assert.ok(flow.includes(`CASTING_MODELS.filter(fit),...CASTING_MODELS.filter(item=>!fit(item))`),'the full wall still holds all 21');
+  assert.ok(flow.includes(`CASTING_MODELS.filter(fit),...CASTING_MODELS.filter(item=>!fit(item))`),'the full wall still holds all 29');
+  // 12-08 29명: 넓은 창의 벽은 6 × 5다 — 칸이 모자라면 남는 사람이 고정 행 밖으로 밀려 벽이 넘친다(7 × 3은 21명 판). 마지막 빈칸에 「넷만 보기」가 앉는다.
+  const wallGrid=read('film.css').match(/\n\.sx-wall\{[^}]*grid-template-columns:repeat\((\d+),minmax\(0,1fr\)\);grid-template-rows:repeat\((\d+),minmax\(0,1fr\)\)/);
+  assert.ok(wallGrid,'the wide wall is a fixed grid');assert.ok(Number(wallGrid[1])*Number(wallGrid[2])>CASTING_MODELS.length,`the wide wall ${wallGrid[1]} × ${wallGrid[2]} has a cell for each of the ${CASTING_MODELS.length} and one left for the close button`);
 });
 test('a customer is not shown empty scene fields, staff still are',()=>{
   const scene={id:'s1',title:'한 장면',description:'설명',duration:3,visibility:'customer',narration:'없음',screenText:''};
