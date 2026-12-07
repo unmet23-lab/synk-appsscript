@@ -32,6 +32,19 @@ const params = new URLSearchParams(location.search);
 const FAST = params.get('fast') === '1';
 const NO_VIDEO = FAST || params.get('novideo') === '1';
 const PATIENCE_TICK_MS = 400;
+const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
+
+function recordCompletionStamp(jobId, meta = {}) {
+  try {
+    const raw = localStorage.getItem(STAMP_STORAGE_KEY);
+    const prev = raw ? JSON.parse(raw) : {};
+    const next = prev && typeof prev === 'object' && !Array.isArray(prev) ? { ...prev } : {};
+    const d = new Date();
+    const doneAt = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    next[jobId] = { doneAt, ...meta };
+    localStorage.setItem(STAMP_STORAGE_KEY, JSON.stringify(next));
+  } catch {}
+}
 
 function readStoredLang() {
   try { return localStorage.getItem(LANG_STORAGE_KEY) || ''; } catch { return ''; }
@@ -207,6 +220,7 @@ async function boot() {
     if (done && phaseChanged) {
       clearTimeout(ui.toastTimer);
       $('badge-toast').classList.remove('show');
+      recordCompletionStamp('medical', { mode: snap.mode });
       renderDebrief();
       $('done-title')?.focus();
     }

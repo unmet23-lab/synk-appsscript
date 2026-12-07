@@ -1639,8 +1639,9 @@ test('기록 카드 저장: 글꼴을 기다린 뒤 PNG를 synk-path-hotel-YYYYM
   assert.match(src, /await doc\.fonts\?\.ready/);
 });
 
-test('화면 틀: 언어 선택기, 직무 탭 4종, 2단 자막, 말하기 도우미, 체험 기록 저장 단추', () => {
+test('화면 틀: 언어 선택기, 직무 탭 5종, OG 메타, 2단 자막, 말하기 도우미, 체험 기록 저장 단추', () => {
   const html = read('index.html');
+  assert.match(html, /property="og:image" content="https:\/\/synk\.im\/path\/vr\/assets\/og\/og-hotel\.png"/);
   const top = html.slice(html.indexOf('<div class="top-controls">'), html.indexOf('role="toolbar"'));
   assert.match(top, /<div id="lang-switch" class="lang-switch" role="group" aria-label="언어 선택">/);
   for (const [code, label] of [['ko', 'KO'], ['mn', 'MN'], ['en', 'EN'], ['vi', 'VI']]) {
@@ -1649,7 +1650,8 @@ test('화면 틀: 언어 선택기, 직무 탭 4종, 2단 자막, 말하기 도�
   const nav = /<nav class="job-switch" aria-label="직무 선택">([\s\S]*?)<\/nav>/.exec(html)[1];
   assert.match(nav, /<a class="job-tab" href="\/path\/vr\/" data-job="hub">일터 로비<\/a>/);
   assert.match(nav, /<a class="job-tab" href="\/path\/medical\/" data-job="medical">의료 코디네이터<\/a>/);
-  assert.equal((nav.match(/class="job-tab/g) || []).length, 4);
+  assert.match(nav, /<a class="job-tab" href="\/path\/kbeauty\/" data-job="kbeauty">K-뷰티 어드바이저<\/a>/);
+  assert.equal((nav.match(/class="job-tab/g) || []).length, 5);
   assert.ok(html.indexOf('id="voice-hint-box"') > html.indexOf('id="voice-prompt"'), '도우미는 프롬프트 바로 아래');
   assert.match(html, /<div id="voice-hint-box" class="voice-hint-box hidden"/);
   const actions = html.slice(html.indexOf('class="done-actions"'), html.indexOf('</div>', html.indexOf('class="done-actions"')));

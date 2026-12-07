@@ -41,6 +41,19 @@ const NO_VIDEO = FAST || params.get('novideo') === '1';
 const PATIENCE_TICK_MS = 400;
 const PHONE_FIRST_MS = 4000;
 const PHONE_EVERY_MS = 11000;
+const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
+
+function recordCompletionStamp(jobId, meta = {}) {
+  try {
+    const raw = localStorage.getItem(STAMP_STORAGE_KEY);
+    const prev = raw ? JSON.parse(raw) : {};
+    const next = prev && typeof prev === 'object' && !Array.isArray(prev) ? { ...prev } : {};
+    const d = new Date();
+    const doneAt = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    next[jobId] = { doneAt, ...meta };
+    localStorage.setItem(STAMP_STORAGE_KEY, JSON.stringify(next));
+  } catch {}
+}
 
 async function boot() {
   const pilot = await (await fetch('data/cinema_pilot.json', { cache: 'no-cache' })).json();
@@ -211,7 +224,10 @@ async function boot() {
 
     const done = snap.phase === 'complete';
     $('complete-card').classList.toggle('hidden', !done);
-    if (done && phaseChanged) renderDebrief();
+    if (done && phaseChanged) {
+      recordCompletionStamp('hotel', { mode: snap.mode });
+      renderDebrief();
+    }
 
     if (phaseChanged) {
       if (snap.step === 'end' && !snap.phase.endsWith('_cold')) sfx.playSuccess();
@@ -674,7 +690,7 @@ async function boot() {
   // ---------- language hint mode ----------
   const LINKS = [...document.querySelectorAll('nav.job-switch a.job-tab'), $('btn-switch-trade'), $('btn-other-jobs')];
   LINKS.forEach((a) => { a.dataset.href = a.getAttribute('href'); });
-  const JOB_TAB_KEY = { hub: 'hubTab', hotel: 'hotelTab', trade: 'tradeTab', medical: 'medicalTab' };
+  const JOB_TAB_KEY = { hub: 'hubTab', hotel: 'hotelTab', trade: 'tradeTab', medical: 'medicalTab', kbeauty: 'kbeautyTab' };
 
   function applyLang(lang, { push = false } = {}) {
     ui.lang = normalizeLang(lang);

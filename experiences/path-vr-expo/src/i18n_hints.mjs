@@ -40,7 +40,7 @@ export function withLang(href, lang) {
 /** Shared words for every SYNK PATH live VR workplace. */
 export const COMMON_I18N = Object.freeze({
   ko: {
-    hubTab: '일터 로비', hotelTab: '호텔 프런트', tradeTab: '해외영업과 무역', medicalTab: '의료 코디네이터',
+    hubTab: '일터 로비', hotelTab: '호텔 프런트', tradeTab: '해외영업과 무역', medicalTab: '의료 코디네이터', kbeautyTab: 'K-뷰티 어드바이저',
     cc: '자막', sound: '소리', mute: '음소거',
     speakHintLabel: '한국어로 말해 보세요',
     micStart: '말하기 시작', micStop: '말하기 마침', micOpening: '마이크 여는 중', micBusy: '인식하는 중',
@@ -51,7 +51,7 @@ export const COMMON_I18N = Object.freeze({
     otherJobsLink: '다른 일터 체험 보러 가기'
   },
   mn: {
-    hubTab: 'Ажлын лобби', hotelTab: 'Зочид буудал', tradeTab: 'Гадаад худалдаа', medicalTab: 'Эмнэлгийн зохицуулагч',
+    hubTab: 'Ажлын лобби', hotelTab: 'Зочид буудал', tradeTab: 'Гадаад худалдаа', medicalTab: 'Эмнэлгийн зохицуулагч', kbeautyTab: 'K-Beauty зөвлөх',
     cc: 'Хадмал', sound: 'Дуу', mute: 'Дуугүй',
     speakHintLabel: 'Солонгосоор хэлж үзээрэй',
     micStart: 'Ярьж эхлэх', micStop: 'Яриа дуусгах', micOpening: 'Микрофон нээж байна', micBusy: 'Таниж байна',
@@ -62,7 +62,7 @@ export const COMMON_I18N = Object.freeze({
     otherJobsLink: 'Өөр ажлын байр сонгох'
   },
   en: {
-    hubTab: 'VR Lobby', hotelTab: 'Hotel Front Desk', tradeTab: 'Export Trade', medicalTab: 'Medical Coordinator',
+    hubTab: 'VR Lobby', hotelTab: 'Hotel Front Desk', tradeTab: 'Export Trade', medicalTab: 'Medical Coordinator', kbeautyTab: 'K-Beauty Advisor',
     cc: 'Captions', sound: 'Sound', mute: 'Muted',
     speakHintLabel: 'Try saying in Korean',
     micStart: 'Start speaking', micStop: 'Finish speaking', micOpening: 'Opening mic', micBusy: 'Recognizing',
@@ -73,7 +73,7 @@ export const COMMON_I18N = Object.freeze({
     otherJobsLink: 'Explore other workplaces'
   },
   vi: {
-    hubTab: 'Sảnh trải nghiệm', hotelTab: 'Lễ tân khách sạn', tradeTab: 'Xuất nhập khẩu', medicalTab: 'Điều phối y tế',
+    hubTab: 'Sảnh trải nghiệm', hotelTab: 'Lễ tân khách sạn', tradeTab: 'Xuất nhập khẩu', medicalTab: 'Điều phối y tế', kbeautyTab: 'Cố vấn K-Beauty',
     cc: 'Phụ đề', sound: 'Âm thanh', mute: 'Tắt tiếng',
     speakHintLabel: 'Thử nói bằng tiếng Hàn',
     micStart: 'Bắt đầu nói', micStop: 'Dừng nói', micOpening: 'Đang mở micro', micBusy: 'Đang nhận diện',

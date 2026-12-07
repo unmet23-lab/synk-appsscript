@@ -42,6 +42,19 @@ const params = new URLSearchParams(location.search);
 const FAST = params.get('fast') === '1';
 const NO_VIDEO = FAST || params.get('novideo') === '1';
 const PATIENCE_TICK_MS = 400;
+const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
+
+function recordCompletionStamp(jobId, meta = {}) {
+  try {
+    const raw = localStorage.getItem(STAMP_STORAGE_KEY);
+    const prev = raw ? JSON.parse(raw) : {};
+    const next = prev && typeof prev === 'object' && !Array.isArray(prev) ? { ...prev } : {};
+    const d = new Date();
+    const doneAt = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    next[jobId] = { doneAt, ...meta };
+    localStorage.setItem(STAMP_STORAGE_KEY, JSON.stringify(next));
+  } catch {}
+}
 
 async function boot() {
   const pilot = await (await fetch('data/trade_pilot.json', { cache: 'no-cache' })).json();
@@ -218,6 +231,7 @@ async function boot() {
     if (done && phaseChanged) {
       clearTimeout(ui.toastTimer);
       $('badge-toast').classList.remove('show');
+      recordCompletionStamp('trade', { mode: snap.mode });
       renderDebrief();
       $('done-title')?.focus();
     }
@@ -683,7 +697,7 @@ async function boot() {
   // ---------- language hint mode ----------
   const LINKS = [...document.querySelectorAll('nav.job-switch a.job-tab'), $('btn-switch-hotel'), $('btn-other-jobs')];
   LINKS.forEach((a) => { a.dataset.href = a.getAttribute('href'); });
-  const JOB_TAB_KEY = { hub: 'hubTab', hotel: 'hotelTab', trade: 'tradeTab', medical: 'medicalTab' };
+  const JOB_TAB_KEY = { hub: 'hubTab', hotel: 'hotelTab', trade: 'tradeTab', medical: 'medicalTab', kbeauty: 'kbeautyTab' };
   const CHIP_NAMES = [...document.querySelectorAll('#progress-chips .chip-name')].map((el) => el.textContent);
 
   function applyLang(lang, { push = false } = {}) {

@@ -36,7 +36,27 @@ button{-webkit-tap-highlight-color:transparent}
 .bar-in{display:flex;align-items:center;gap:16px;width:min(1200px,calc(100% - 48px));height:68px;margin:0 auto}
 .brand{display:flex;align-items:center;flex:none;border-radius:8px}
 .brand img{height:28px;width:auto}
-.bar-title{margin-left:auto;font-size:15px;font-weight:600;color:var(--ink-2)}
+.bar-title{font-size:15px;font-weight:600;color:var(--ink-2)}
+.bar-lobby{margin-left:auto;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line-2);background:var(--soft);color:var(--ink);font-size:13.5px;font-weight:700;text-decoration:none;white-space:nowrap}
+.bar-lobby:hover{background:var(--desk)}
+.lang-switch{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;border:1.5px solid var(--line-2);background:var(--soft)}
+.lang-btn{min-width:36px;height:30px;padding:0 8px;border:0;border-radius:999px;background:transparent;color:var(--ink-2);font:700 12px/1 var(--sans);letter-spacing:.04em;cursor:pointer}
+.lang-btn:hover{color:var(--ink)}
+.lang-btn[aria-pressed=true]{background:var(--ink);color:#fff}
+.caption-native{grid-area:3/1;z-index:3;padding:0 28px 20px;text-align:center;font-size:15px;line-height:1.5;font-weight:600;color:#e8c680;background:var(--stage)}
+.answer-hint{display:grid;gap:4px;padding:12px 14px;border-radius:14px;background:var(--butter-wash);border:1px solid #e8d294}
+.answer-hint-label{font-size:12.5px;font-weight:700;color:var(--lapis-deep)}
+.answer-hint-ko{font-size:15px;font-weight:700;color:var(--ink)}
+.answer-hint-native{font-size:13.5px;color:var(--ink-2)}
+.result-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.result-save,.result-reserve,.result-lobby{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 18px;border-radius:999px;font-size:15px;font-weight:700;text-decoration:none;cursor:pointer;text-align:center}
+.result-save{border:0;background:var(--ink);color:#fff}
+.result-save:hover{background:#2a303a}
+.result-reserve{border:1.5px solid var(--ink);background:var(--butter);color:var(--ink)}
+.result-reserve:hover{background:var(--butter-hover)}
+.result-lobby{border:1.5px solid var(--line-2);background:#fff;color:var(--ink)}
+.result-lobby:hover{background:var(--desk)}
+.save-record-toast{margin:4px 0 0;font-size:14px;font-weight:700;color:var(--meadow-deep)}
 .room{width:min(1200px,calc(100% - 48px));margin:0 auto;padding:48px 0 0}
 
 /* 단추 — 결정 단추는 버터 알약 하나 */
@@ -202,7 +222,10 @@ footer a{color:var(--ink-2);font-weight:600;text-decoration:none}
 @media (max-width:760px){
   body{font-size:16px}
   .bar-in,.room,footer{width:calc(100% - 40px)}
-  .bar-in{height:60px}
+  .bar-in{height:auto;min-height:60px;padding:8px 0;flex-wrap:wrap;gap:8px}
+  .bar-title{display:none}
+  .result-actions{flex-direction:column}
+  .result-save,.result-reserve,.result-lobby{width:100%}
   .brand img{height:24px}
   .room{padding-top:28px}
   body.in-session .room{width:100%;padding-top:0}

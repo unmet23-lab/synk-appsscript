@@ -12,10 +12,11 @@ export const LANG_BUTTONS = Object.freeze([
 ]);
 
 export const CARDS = Object.freeze([
-  { id: 'hotel', href: '/path/workday/', img: 'assets/cards/hotel.webp' },
-  { id: 'trade', href: '/path/trade/', img: 'assets/cards/trade.webp' },
-  { id: 'medical', href: '/path/medical/', img: 'assets/cards/medical.webp' },
-  { id: 'care', href: '/path/interview/film/rehearsal.html', img: 'assets/cards/care.webp' }
+  { id: 'hotel', href: '/path/workday/', img: 'assets/cards/hotel.webp', wide: false },
+  { id: 'trade', href: '/path/trade/', img: 'assets/cards/trade.webp', wide: false },
+  { id: 'medical', href: '/path/medical/', img: 'assets/cards/medical.webp', wide: false },
+  { id: 'kbeauty', href: '/path/kbeauty/', img: 'assets/cards/kbeauty.webp', wide: false },
+  { id: 'care', href: '/path/interview/film/rehearsal.html', img: 'assets/cards/care.webp', wide: true }
 ]);
 
 export const RESERVE_BASE = '/reserve/path/';
@@ -30,6 +31,21 @@ export const COPY = Object.freeze({
     tag: 'SYNK PATH 실전 일터 체험',
     h1: '한국 일터의 첫 출근을 미리 겪어 보세요',
     lead: '읽고 고르는 설문이 아니라 실제 사람이 연기한 손님, 바이어, 환자를 마주 보고 한국어로 직접 말하며 응대하는 실사 VR 체험입니다. 상단에서 모국어를 고르면 힌트 자막과 함께 체험할 수 있습니다.',
+    passport: {
+      title: '내 한국 일터 체험 여권',
+      subEmpty: '실사 일터를 마칠 때마다 이 기기에 완료 도장이 자동으로 찍힙니다.',
+      subCareOnly: '요양보호사 지원 면접 도장을 받았습니다. 실사 일터 네 곳도 이어서 채워 보세요.',
+      subProgress: '{n}개 일터를 마쳤습니다. 네 일터를 모두 돌면 완주 여권이 완성됩니다.',
+      subFull: '한국 일터 실사 체험 네 곳을 모두 완주했습니다!',
+      chipsLabel: '일터 완주 도장',
+      careTag: '면접',
+      doneBadge: '체험 완료',
+      pendingBadge: '체험 전',
+      saveBtn: '내 일터 여권 카드 저장',
+      savedToast: '일터 여권 카드를 저장했습니다',
+      cardTitle: '한국 일터 체험 여권',
+      cardFullTitle: '한국 일터 4종 완주 여권'
+    },
     cards: {
       hotel: {
         badge: '관광 서비스',
@@ -52,6 +68,13 @@ export const COPY = Object.freeze({
         desc: '시술 전 알레르기 차트 대조, 대기 지연 환자 진정과 우선 진료 연결, 재방문 처방 안내까지 직접 응대합니다.',
         cta: '의료 코디네이터 체험하기'
       },
+      kbeauty: {
+        badge: '뷰티 플래그십',
+        title: 'K-뷰티 어드바이저',
+        place: '서울 성수 플래그십 스토어',
+        desc: '민감성 피부 성분 대조, 면세 영수증과 사은품 누락 항의 수습, 단골 선물 세트 주문까지 직접 응대합니다.',
+        cta: 'K-뷰티 어드바이저 체험하기'
+      },
       care: {
         badge: '돌봄 면접',
         title: '요양보호사 지원 면접',
@@ -73,6 +96,21 @@ export const COPY = Object.freeze({
     tag: 'SYNK PATH бодит ажлын туршлага',
     h1: 'Солонгос дахь анхны ажлын өдрөө урьдчилан мэдэрч үзээрэй',
     lead: 'Уншаад сонгодог асуулга биш, жинхэнэ жүжигчдийн тоглосон зочин, худалдан авагч, өвчтөнтэй нүүр тулан солонгосоор өөрөө ярьж үйлчилдэг бодит VR туршлага юм. Дээд хэсгээс эх хэлээ сонговол туслах хадмалтай хамт туршиж болно.',
+    passport: {
+      title: 'Миний Солонгос ажлын туршлагын паспорт',
+      subEmpty: 'Бодит ажлын байр бүрийг дуусгахад энэ төхөөрөмжид тамга автоматаар дарагдана.',
+      subCareOnly: 'Асрагчийн ярилцлагын тамга авлаа. Дөрвөн бодит ажлын байраа үргэлжлүүлэн дүүргээрэй.',
+      subProgress: '{n} ажлын байр дуусгалаа. Дөрвүүлэнг нь дуусгавал бүрэн паспорт нээгдэнэ.',
+      subFull: 'Солонгосын дөрвөн бодит ажлын байрыг бүгдийг нь амжилттай дуусгалаа!',
+      chipsLabel: 'Ажлын байрны тамга',
+      careTag: 'ярилцлага',
+      doneBadge: 'Дуусгасан',
+      pendingBadge: 'Хүлээгдэж буй',
+      saveBtn: 'Ажлын паспортын карт хадгалах',
+      savedToast: 'Ажлын паспортын картыг хадгаллаа',
+      cardTitle: 'Солонгос ажлын туршлагын паспорт',
+      cardFullTitle: 'Солонгос 4 ажлын байрны бүрэн паспорт'
+    },
     cards: {
       hotel: {
         badge: 'Аялал жуулчлалын үйлчилгээ',
@@ -95,6 +133,13 @@ export const COPY = Object.freeze({
         desc: 'Эмчилгээний өмнө харшлын картыг тулгаж, удаан хүлээсэн өвчтөнийг тайвшруулж түрүүлж үзүүлэх, давтан ирэлтийн жорын зааварчилгааг өөрөө хийнэ.',
         cta: 'Эмнэлгийн зохицуулагчийг турших'
       },
+      kbeauty: {
+        badge: 'Гоо сайхны салбар',
+        title: 'K-Beauty зөвлөх',
+        place: 'Сөүлийн Сонсү дахь салбар дэлгүүр',
+        desc: 'Эмзэг арьсны найрлага шалгах, татварын баримт болон бэлгийн гомдлыг шийдэх, байнгын зочны захиалгыг өөрөө хийнэ.',
+        cta: 'K-Beauty зөвлөхийг турших'
+      },
       care: {
         badge: 'Асаргааны ярилцлага',
         title: 'Асрагчийн ажлын ярилцлага',
@@ -116,6 +161,21 @@ export const COPY = Object.freeze({
     tag: 'SYNK PATH live workplace shifts',
     h1: 'Live your first day at a Korean workplace before it begins',
     lead: 'Skip multiple-choice quizzes. Face guests, buyers and patients played by real actors, and respond in your own Korean voice in live-action VR. Pick your language at the top to play with hint captions.',
+    passport: {
+      title: 'My Korean Workplace Passport',
+      subEmpty: 'Each live shift you finish automatically stamps your passport on this device.',
+      subCareOnly: 'You earned the Care Worker Interview stamp. Try the four live workplaces next to fill your passport.',
+      subProgress: 'You completed {n} of 4 workplaces. Finish all four to complete your passport.',
+      subFull: 'You completed all four live Korean workplace shifts!',
+      chipsLabel: 'Workplace completion stamps',
+      careTag: 'Interview',
+      doneBadge: 'Completed',
+      pendingBadge: 'Not yet',
+      saveBtn: 'Save passport card',
+      savedToast: 'Saved your workplace passport card',
+      cardTitle: 'Korean Workplace Passport',
+      cardFullTitle: 'All 4 Korean Workplaces Completed'
+    },
     cards: {
       hotel: {
         badge: 'Hospitality',
@@ -138,6 +198,13 @@ export const COPY = Object.freeze({
         desc: 'Match an allergy chart before a procedure, calm a patient kept waiting and arrange priority care, and explain a return visit prescription yourself.',
         cta: 'Try medical coordination'
       },
+      kbeauty: {
+        badge: 'K-Beauty Flagship',
+        title: 'K-Beauty Advisor',
+        place: 'Flagship beauty store in Seongsu, Seoul',
+        desc: 'Check skincare ingredients for sensitive skin, calm a missing tax-refund claim, and handle a regular gift order in your own Korean voice.',
+        cta: 'Try K-Beauty advisor'
+      },
       care: {
         badge: 'Care Interview',
         title: 'Care Worker Job Interview',
@@ -159,6 +226,21 @@ export const COPY = Object.freeze({
     tag: 'SYNK PATH trải nghiệm nơi làm việc thực tế',
     h1: 'Trải nghiệm trước ngày đi làm đầu tiên tại Hàn Quốc',
     lead: 'Không phải bài khảo sát đọc rồi chọn, mà là trải nghiệm VR thực cảnh nơi bạn đối diện khách hàng, người mua và bệnh nhân do diễn viên thật thể hiện, rồi tự nói tiếng Hàn để phục vụ. Chọn tiếng mẹ đẻ ở phía trên để trải nghiệm cùng phụ đề gợi ý.',
+    passport: {
+      title: 'Hộ chiếu trải nghiệm nơi làm việc Hàn Quốc',
+      subEmpty: 'Mỗi ca thực cảnh hoàn thành sẽ tự động đóng dấu trên thiết bị này.',
+      subCareOnly: 'Bạn đã nhận dấu phỏng vấn điều dưỡng. Hãy tiếp tục trải nghiệm bốn nơi làm việc thực cảnh nhé.',
+      subProgress: 'Bạn đã hoàn thành {n} trên 4 nơi làm việc. Hoàn thành cả bốn để đủ dấu hộ chiếu.',
+      subFull: 'Bạn đã hoàn thành trọn vẹn cả bốn nơi làm việc thực cảnh tại Hàn Quốc!',
+      chipsLabel: 'Dấu hoàn thành nơi làm việc',
+      careTag: 'Phỏng vấn',
+      doneBadge: 'Đã hoàn thành',
+      pendingBadge: 'Chưa thử',
+      saveBtn: 'Lưu thẻ hộ chiếu',
+      savedToast: 'Đã lưu ảnh thẻ hộ chiếu trải nghiệm',
+      cardTitle: 'Hộ chiếu trải nghiệm nơi làm việc',
+      cardFullTitle: 'Hoàn thành trọn vẹn 4 nơi làm việc'
+    },
     cards: {
       hotel: {
         badge: 'Dịch vụ du lịch',
@@ -181,6 +263,13 @@ export const COPY = Object.freeze({
         desc: 'Tự mình đối chiếu hồ sơ dị ứng trước thủ thuật, trấn an bệnh nhân chờ lâu và sắp xếp khám ưu tiên, rồi hướng dẫn đơn thuốc khi tái khám.',
         cta: 'Trải nghiệm điều phối y tế'
       },
+      kbeauty: {
+        badge: 'Cửa hàng K-Beauty',
+        title: 'Cố vấn K-Beauty',
+        place: 'Cửa hàng chính hãng tại Seongsu, Seoul',
+        desc: 'Tự mình đối chiếu thành phần cho da nhạy cảm, xử lý khiếu nại thiếu hoàn thuế và quà tặng, chốt đơn quà tặng cho khách quen.',
+        cta: 'Trải nghiệm cố vấn K-Beauty'
+      },
       care: {
         badge: 'Phỏng vấn chăm sóc',
         title: 'Phỏng vấn điều dưỡng chăm sóc',
@@ -196,25 +285,21 @@ export const COPY = Object.freeze({
   }
 });
 
-/** A supported language code, or the default when the value is missing or unknown. */
 export function pickLang(value) {
   const v = String(value || '').trim().toLowerCase();
   return LANGS.includes(v) ? v : DEFAULT_LANG;
 }
 
-/** Link to a workplace with ?lang= kept; Korean stays a clean address. */
 export function withLang(href, lang) {
   const l = pickLang(lang);
   if (l === DEFAULT_LANG) return href;
   return `${href}${href.includes('?') ? '&' : '?'}lang=${l}`;
 }
 
-/** Pre-registration link that always names where the visitor came from and the language. */
 export function reserveHref(lang) {
   return `${RESERVE_BASE}?from=${RESERVE_FROM}&lang=${pickLang(lang)}`;
 }
 
-/** Address of this lobby itself after a language change (search part only). */
 export function lobbySearch(search, lang) {
   const params = new URLSearchParams(search || '');
   const l = pickLang(lang);
