@@ -1404,3 +1404,207 @@ test('3차 회귀 GA20: 에스컬레이션 카드는 갔는데 needs_human 저�
   assert.equal(쓰기수() - 처음, 3, '복구 저장은 3번까지만');
   assert.equal(n2.length, 1, '실패가 이어져도 카드는 한 번');
 });
+
+// ───────── 몽골어 이름 무LLM 자동 답글 · 익명 후보 내보내기(2026-12-08) ─────────
+
+const 몽골채널 = { id: 'ch-mn', name: 'SYNK LAB Mongolia | Хөгжилтэй солонгос хэл', platform: 'instagram', handle: '@synk.mn', url: 'https://www.instagram.com/synk.mn/' };
+const 일본채널 = { id: 'ch-jp', name: 'SYNK LAB Japan', platform: 'instagram', handle: '@synk.jp', url: 'https://www.instagram.com/synk.jp/' };
+const 몽골댓글행 = (i, text, o = {}) => 댓글행(i, { channelId: 'ch-mn', sourceAccountId: 'ig-mn', author: `mn_user_${i}`, text, ...o });
+
+test('몽골 이름 자동 답글: lab-mn 이름 요청은 Claude 0회로 즉시 답글 · 문구 순환 · 익명 5키 requests.json만 내보낸다', async (t) => {
+  const d = 임시(t);
+  const expDir = path.join(임시(t), 'name-queue');
+  const rows = [
+    몽골댓글행(1, 'Батбаяр', { externalId: 'ext-mn-comment-1', remoteCreatedAt: 시간전(1) }),
+    몽골댓글행(2, 'Миний нэр Анужин, солонгосоор бичээд өгөөч', { externalId: 'ext-mn-comment-2', remoteCreatedAt: 시간전(2) }),
+    몽골댓글행(3, 'Bat-Erdene ner', { externalId: 'ext-mn-comment-3', remoteCreatedAt: 시간전(3) }),
+    몽골댓글행(4, 'Наран', { externalId: 'ext-mn-comment-4', remoteCreatedAt: 시간전(4) }),
+  ];
+  const 서버 = 목서버({ rows, channels: [몽골채널] });
+  const claude = 모의클로드(() => { throw new Error('몽골 이름 요청에는 Claude를 부르면 안 된다'); });
+  // perRunPerChannel=10으로 4건 모두 한 회차에 처리
+  const { code, report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+    stateDir: d, client: 서버.client(), notifyImpl: async () => ({ ok: true }), callClaudeImpl: claude,
+    now: NOW, personasDoc: doc, dmIndex: 빈DM, config: { perRunPerChannel: 10, perChannelPerHour: 20 },
+    nameExportDir: expDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  assert.equal(code, 0, JSON.stringify(report));
+  assert.equal(claude.calls.length, 0, 'Claude 호출 0회');
+  assert.equal(서버.보낸수(), 4);
+  assert.equal(report.counts.name_auto_replied, 4);
+  assert.deepEqual(report.nameExport, { ok: true, count: 4 });
+  const 보낸글 = [...서버.attempts.values()].map((a) => a.text);
+  assert.ok(보낸글.some((x) => x.includes('Батбаяр → 바트바야르')));
+  assert.ok(보낸글.some((x) => x.includes('Анужин → 아누진')));
+  assert.ok(보낸글.some((x) => x.includes('Bat-Erdene → 바트에르데네')));
+  assert.ok(보낸글.some((x) => x.includes('Наран → 나란 / 나랑')));
+  assert.equal(new Set(보낸글).size, 4, '답글 문구가 서로 다르다');
+  const st = 원장(d);
+  assert.equal(st.items['instagram:ig-mn:ext-mn-comment-1'].source, 'mongolian_name_auto');
+  assert.equal(st.items['instagram:ig-mn:ext-mn-comment-1'].model, 'deterministic:mongolian_name_auto');
+  // 익명 내보내기 검증 — 허용 키 5개 외 PII 0건
+  const raw = fs.readFileSync(path.join(expDir, 'requests.json'), 'utf8');
+  const exported = JSON.parse(raw);
+  assert.equal(exported.schema, 'synk-handwriting-export/v1');
+  assert.equal(exported.items.length, 4);
+  for (const it of exported.items) {
+    assert.deepEqual(Object.keys(it).sort(), ['date', 'keyHash', '음절', '이름', '한글']);
+    assert.match(it.keyHash, /^[0-9a-f]{16}$/);
+    assert.match(it.date, /^\d{4}-\d{2}-\d{2}$/);
+  }
+  assert.deepEqual(exported.items.map((x) => x.이름).sort(), ['Анужин', 'Бат-Эрдэнэ', 'Батбаяр', 'Наран'].sort());
+  for (const pii of ['mn_user_1', 'mn_user_2', 'Миний нэр', 'meta:1', 'ig-mn', 'ext-mn-comment-1']) assert.ok(!raw.includes(pii), `PII 노출 금지: ${pii}`);
+  // 10건 연속 이름 댓글도 too_similar 없이 10건 모두 결정적 통과
+  const 이름10 = ['Хулан', 'Энхжин', 'Номин', 'Солонго', 'Болормаа', 'Төгөлдөр', 'Мишээл', 'Гантулга', 'Билгүүн', 'Уянга'];
+  const 최근 = [];
+  for (let i = 0; i < 이름10.length; i += 1) {
+    const r = 실행.몽골이름답글시도({ persona: P('lab-mn'), row: 몽골댓글행(10 + i, 이름10[i]), recentReplies: 최근, dmKeywords: [], config: doc.defaults, keyHash: 실행.keyHashOf(`k:${i}`) });
+    assert.ok(r && r.action === 'reply', `10연속 ${i}번째(${이름10[i]}) 통과`);
+    최근.unshift(r.replyText);
+  }
+});
+
+test('몽골 이름 자동 답글 안전 경계: 강제 에스컬레이션 · DM 소유 · 72시간 밖 · 비이름 · 타 채널은 기존 흐름을 유지한다', async (t) => {
+  const d = 임시(t);
+  const expDir = path.join(임시(t), 'name-queue');
+  const dm = DM색인();
+  const rows = [
+    몽골댓글행(1, 'Батбаяр pisda'),                                      // 강제 에스컬레이션(욕설) 우선
+    몽골댓글행(2, 'Анужин 010-1234-5678'),                                // 강제 에스컬레이션(PII) 우선
+    몽골댓글행(3, 'Анужин', { remoteCreatedAt: 시간전(100) }),             // 72시간 밖 hold_stale → 무LLM 초안만, 내보내기 0
+    몽골댓글행(4, 'Баярлалаа'),                                           // 일반 감상 → Claude 흐름
+    몽골댓글행(5, 'Чингис хаан'),                                         // 유명인 → Claude 흐름
+    몽골댓글행(6, 'Батбаяр Дорж'),                                        // 2어절 부칭 → Claude 흐름
+    댓글행(7, { channelId: 'ch-jp', sourceAccountId: 'ig-jp', text: 'Батбаяр' }), // 타 채널(lab-jp) → 이름 자동 답글 금지
+  ];
+  const 서버 = 목서버({ rows, channels: [몽골채널, 일본채널] });
+  const notices = [];
+  const claude = 모의클로드(({ 용도, data }) => {
+    const txt = String(data?.comment?.text || data?.text || '');
+    if (용도 === 'sns-comment-translate') {
+      if (/pisda|개인정보/.test(txt)) return { commentKo: '욕설 또는 개인정보', detectedLanguage: 'mn' };
+      return { commentKo: `번역: ${txt}`, detectedLanguage: 'mn' };
+    }
+    if (/pisda|개인정보/.test(txt)) return { ...답글(''), decision: 'escalate', escalationCategory: 'abuse_hate', suggestedReply: '' };
+    if (data?.persona?.id === 'lab-jp') return 답글('ありがとうございます、また見てくださいね。', { replyLanguage: 'ja', detectedLanguage: 'mn' });
+    return 답글('Баярлалаа, дараагийн бичлэг дээр уулзъя.', { replyLanguage: 'mn', detectedLanguage: 'mn' });
+  });
+  await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+    stateDir: d, client: 서버.client(), notifyImpl: async (text, opts) => { notices.push({ text, opts }); return { ok: true }; },
+    callClaudeImpl: claude, now: NOW, personasDoc: doc, dmIndex: dm,
+    config: { perRunPerChannel: 10, perChannelPerHour: 20 }, nameExportDir: expDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  const st = 원장(d);
+  assert.equal(st.items['instagram:ig-mn:c1'].status, 'escalated', '욕설은 에스컬레이션 우선');
+  assert.equal(st.items['instagram:ig-mn:c2'].status, 'escalated', '전화번호 PII는 에스컬레이션 우선');
+  assert.deepEqual([st.items['instagram:ig-mn:c3'].status, st.items['instagram:ig-mn:c3'].reason, st.items['instagram:ig-mn:c3'].source], ['hold', 'older_than_window', 'mongolian_name_auto']);
+  assert.ok(서버.rows.find((r) => r.id === 'meta:3').replyDraft.includes('Анужин → 아누진'), '72시간 밖도 무LLM 초안 저장');
+  assert.equal(fs.existsSync(path.join(expDir, 'requests.json')), false, '에스컬레이션 · 72시간 밖 · 비이름 · 타 채널은 내보내지 않는다');
+  assert.ok(claude.calls.some((c) => c.data?.comment?.text === 'Баярлалаа'), '일반 감상은 Claude 흐름');
+  assert.ok(claude.calls.some((c) => c.data?.comment?.text === 'Чингис хаан'), '유명인은 Claude 흐름');
+  assert.ok(claude.calls.some((c) => c.data?.comment?.text === 'Батбаяр Дорж'), '부칭은 Claude 흐름');
+  assert.ok(!claude.calls.some((c) => c.data?.comment?.text === 'Анужин' && c.data?.persona?.id === 'lab-mn'), '72시간 밖 이름 초안은 Claude 0회');
+  assert.equal(실행.몽골이름답글시도({ persona: P('yuhobuilds'), row: 댓글행(9, { text: 'Батбаяр' }) }), null, 'lab-mn 밖 채널은 null');
+});
+
+test('몽골 이름 자동 답글 모드와 비차단 내보내기: --드라이런 0쓰기, --초안만은 초안+후보 수집, 내보내기 경로 오류는 답글 전송을 막지 않는다', async (t) => {
+  // 1) --드라이런: state · requests.json 모두 0쓰기
+  const dDry = 임시(t), expDry = path.join(임시(t), 'exp-dry');
+  const sDry = 목서버({ rows: [몽골댓글행(1, 'Батбаяр')], channels: [몽골채널] });
+  const rDry = await 실행.run({ mode: 'dry', hours: 72, channel: null, json: true }, {
+    stateDir: dDry, client: sDry.client(), notifyImpl: async () => ({ ok: true }),
+    callClaudeImpl: 모의클로드(() => { throw new Error('dry 금지'); }), now: NOW, personasDoc: doc, dmIndex: 빈DM,
+    nameExportDir: expDry, env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  assert.equal(rDry.code, 0);
+  assert.equal(fs.existsSync(path.join(dDry, 'state.json')), false);
+  assert.equal(fs.existsSync(path.join(expDry, 'requests.json')), false);
+
+  // 2) --초안만(섀도 모드): SNS POST 없이 초안 저장 + 익명 후보 내보내기
+  const dDraft = 임시(t), expDraft = path.join(임시(t), 'exp-draft');
+  const sDraft = 목서버({ rows: [몽골댓글행(1, 'Хулан')], channels: [몽골채널] });
+  const rDraft = await 실행.run({ mode: 'draft', hours: 72, channel: null, json: true }, {
+    stateDir: dDraft, client: sDraft.client(), notifyImpl: async () => ({ ok: true }),
+    callClaudeImpl: 모의클로드(() => { throw new Error('무LLM'); }), now: NOW, personasDoc: doc, dmIndex: 빈DM,
+    nameExportDir: expDraft, env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  assert.equal(rDraft.code, 0);
+  assert.equal(sDraft.보낸수(), 0);
+  assert.equal(rDraft.report.counts.name_auto_drafted, 1);
+  assert.ok(sDraft.rows[0].replyDraft.includes('Хулан → 훌란'));
+  const expJson = JSON.parse(fs.readFileSync(path.join(expDraft, 'requests.json'), 'utf8'));
+  assert.deepEqual(expJson.items.map((x) => x.이름), ['Хулан']);
+
+  // 3) 내보내기 경로가 쓰기 불가(파일이 자리 차지)여도 답글 전송은 성공(비차단)
+  const dErr = 임시(t), badDir = path.join(임시(t), 'blocked-file');
+  fs.writeFileSync(badDir, 'not-a-dir');
+  const sErr = 목서버({ rows: [몽골댓글행(1, 'Солонго')], channels: [몽골채널] });
+  const rErr = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+    stateDir: dErr, client: sErr.client(), notifyImpl: async () => ({ ok: true }),
+    callClaudeImpl: 모의클로드(() => { throw new Error('무LLM'); }), now: NOW, personasDoc: doc, dmIndex: 빈DM,
+    nameExportDir: badDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  assert.equal(rErr.code, 0);
+  assert.equal(sErr.보낸수(), 1, '내보내기 실패가 답글 전송을 막지 않는다');
+  assert.equal(rErr.report.nameExport.ok, false);
+  assert.ok(rErr.report.notes.some((n) => n.includes('비차단')));
+});
+
+test('몽골 이름 교차 검수 회귀(12-08): 무작위 불투명 ID · 이전 파일 존재 시 내보내기 재시도 · unknown→recheck 확정 · 묵은 초안 한도', async (t) => {
+  // 1) 무작위 불투명 keyHash(원댓글 key의 SHA-256과 달라 대조 불가) + 내보내기 실패 후 기존 requests.json이 있어도 다음 회차 자동 재시도
+  const d = 임시(t), expDir = path.join(임시(t), 'exp-retry');
+  const s = 목서버({ rows: [몽골댓글행(1, 'Батбаяр')], channels: [몽골채널] });
+  const runOnce = (o = {}) => 실행.run({ mode: o.mode || 'run', hours: 72, channel: null, json: true }, {
+    stateDir: d, client: s.client(), notifyImpl: async () => ({ ok: true }),
+    callClaudeImpl: 모의클로드(() => { throw new Error('무LLM'); }), now: o.now ?? NOW, personasDoc: doc, dmIndex: 빈DM,
+    config: { perRunPerChannel: 10, perChannelPerHour: 20, ...(o.config || {}) },
+    nameExportDir: o.expDir ?? expDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  await runOnce();
+  const exp1 = JSON.parse(fs.readFileSync(path.join(expDir, 'requests.json'), 'utf8'));
+  assert.equal(exp1.items.length, 1);
+  assert.notEqual(exp1.items[0].keyHash, 실행.keyHashOf('instagram:ig-mn:c1'), '원댓글 ID SHA-256과 같지 않은 무작위 불투명 ID');
+  // 새 댓글 1건 추가 → rename 일시 실패(기존 requests.json 유지) → 다음 회차 새 댓글 0건이어도 지문 불일치로 재시도해 2건 반영
+  s.rows.push({ ...몽골댓글행(2, 'Анужин'), revision: 1, status: 'open', kind: 'comment', source: 'api:instagram', replyDraft: '', outboundSent: false });
+  const 원래rename = fs.renameSync;
+  let 실패1회 = true;
+  fs.renameSync = (a, b) => { if (실패1회 && String(b).endsWith('requests.json')) { 실패1회 = false; throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }); } return 원래rename(a, b); };
+  try {
+    const rFailExp = await runOnce({ now: NOW + 60_000 });
+    assert.equal(rFailExp.report.nameExport.ok, false);
+  } finally { fs.renameSync = 원래rename; }
+  assert.equal(JSON.parse(fs.readFileSync(path.join(expDir, 'requests.json'), 'utf8')).items.length, 1, '실패 시 이전 파일 보존');
+  const rRetryExp = await runOnce({ now: NOW + 120_000 });
+  assert.equal(rRetryExp.report.nameExport.ok, true);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(expDir, 'requests.json'), 'utf8')).items.length, 2, '새 댓글 없어도 미반영 내보내기 자동 재시도');
+
+  // 2) unknown 전송은 name_auto_unknown으로 분리 집계하고, 15분 뒤 recheck에서 sent 확정 시 큐·내보내기에 반영
+  const dU = 임시(t), expU = path.join(임시(t), 'exp-unk');
+  const sU = 목서버({ rows: [몽골댓글행(1, 'Номин')], channels: [몽골채널], sendOutcome: () => 'unknown', recheckOutcome: () => 'sent' });
+  const rU1 = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+    stateDir: dU, client: sU.client(), notifyImpl: async () => ({ ok: true }),
+    callClaudeImpl: 모의클로드(() => { throw new Error('무LLM'); }), now: NOW, personasDoc: doc, dmIndex: 빈DM,
+    nameExportDir: expU, env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  assert.equal(rU1.report.counts.name_auto_replied || 0, 0);
+  assert.equal(rU1.report.counts.name_auto_unknown, 1);
+  assert.equal(fs.existsSync(path.join(expU, 'requests.json')), false, '미확정 전송은 아직 내보내지 않음');
+  const rU2 = await 실행.run({ mode: 'recheck', hours: 72, channel: null, json: true }, {
+    stateDir: dU, client: sU.client(), notifyImpl: async () => ({ ok: true }),
+    callClaudeImpl: 모의클로드(() => { throw new Error('무LLM'); }), now: NOW + 15 * 60_000, personasDoc: doc, dmIndex: 빈DM,
+    nameExportDir: expU, env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  assert.equal(rU2.report.counts.recheck_sent, 1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(expU, 'requests.json'), 'utf8')).items.map((x) => x.이름), ['Номин']);
+
+  // 3) 72시간 밖 hold_stale 무LLM 이름 초안도 maxStaleDraftsPerRun 한도를 지킨다
+  const dStale = 임시(t);
+  const sStale = 목서버({ rows: [몽골댓글행(1, 'Хулан', { remoteCreatedAt: 시간전(100) }), 몽골댓글행(2, 'Анужин', { remoteCreatedAt: 시간전(101) })], channels: [몽골채널] });
+  const rStale = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+    stateDir: dStale, client: sStale.client(), notifyImpl: async () => ({ ok: true }),
+    callClaudeImpl: 모의클로드(() => { throw new Error('무LLM'); }), now: NOW, personasDoc: doc, dmIndex: 빈DM,
+    config: { maxStaleDraftsPerRun: 1 }, env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  assert.equal(rStale.report.counts.hold, 1);
+  assert.equal(rStale.report.counts.defer, 1);
+});

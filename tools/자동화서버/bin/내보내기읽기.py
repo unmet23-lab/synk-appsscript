@@ -12,7 +12,7 @@ import stat
 import sys
 
 ROOT = os.environ.get('SYNK_AUTO_EXPORTS_DIR') or '/srv/synk-auto/exports'
-DIRS = {'patches': 2, 'design': 2, 'mail-sweep': 1, 'rsi': 1, 'qa': 1}
+DIRS = {'patches': 2, 'design': 2, 'mail-sweep': 1, 'rsi': 1, 'qa': 1, 'name-queue': 1}
 DIRFLAGS = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0) | getattr(os, 'O_NOFOLLOW', 0)
 FLAGS = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
 DIR_FD = os.open in os.supports_dir_fd and os.listdir in os.supports_fd
@@ -39,8 +39,13 @@ def qa_name(n):
     return len(d) == 10 and d[4] == '-' and d[7] == '-' and all(c in '0123456789' for c in d[:4] + d[5:7] + d[8:])
 
 
+def name_queue_name(n):
+    """손글씨이름 익명 후보 내보내기 칸은 requests.json 하나만 허용한다."""
+    return n == 'requests.json'
+
+
 # 이름까지 엄격히 정한 칸.
-NAMES = {'qa': qa_name}
+NAMES = {'qa': qa_name, 'name-queue': name_queue_name}
 
 
 def name_ok(parts):

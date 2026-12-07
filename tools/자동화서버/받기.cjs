@@ -50,7 +50,8 @@ const 디자인칸 = /^design\/(\d{4}-\d{2}-\d{2})\/(모음\.json|실측\.json|�
 const 메일칸 = /^mail-sweep\/(\d{4}-\d{2}-\d{2}\.md)$/;
 const RSI칸 = /^rsi\/(\d{4}-\d{2}-\d{2}\.json|workspace-decisions\.json)$/;
 const QA칸 = /^qa\/(latest\.json|\d{4}-\d{2}-\d{2}\.json)$/;
-const 받을칸인가 = (rel) => typeof rel === 'string' && [패치칸, 디자인칸, 메일칸, RSI칸, QA칸].some((r) => r.test(rel));
+const 이름칸 = /^name-queue\/(requests\.json)$/;
+const 받을칸인가 = (rel) => typeof rel === 'string' && [패치칸, 디자인칸, 메일칸, RSI칸, QA칸, 이름칸].some((r) => r.test(rel));
 
 /**
  * 서버의 강제 명령(bin/내보내기읽기.py)에 보낼 JSON 글(순수). 코드도 뿌리 경로도 보내지 않는다(GC2 · GE1).
@@ -72,12 +73,14 @@ function 설정(옵션 = {}) {
     자리: {
       디자인: path.join(집, 'Documents', 'SYNK-보관함', '디자인수집'), 메일: path.join(로컬, 'synk', 'mail-sweep'), RSI: path.join(로컬, 'synk', 'rsi'), QA: path.join(로컬, 'synk', 'nightly-qa'),
       재시도: path.join(방, '재시도'), 로그: path.join(방, '로그'), 적용: path.join(방, '적용'), 충돌: path.join(방, '충돌'), 대기: path.join(방, '대기패치'), 거절: path.join(방, '거절'), 사본: path.join(방, '사본'), 판단지문: path.join(방, 'rsi-판단.json'),
+      이름지문: path.join(방, 'name-queue-지문.json'), 이름이력: path.join(로컬, 'synk', 'sns-comment-auto', 'name-import-seen.json'),
     },
     읽기: 옵션.읽기 || null, // 시험: (짐) => 응답
     올리기: 옵션.올리기 || 바로올리기,
     // 주입한 알림이 없으면 무음 경보 판정(대기패치처리.무음경보판정)을 지나야만 보낸다 — 시험 자리 · 격리 액션 state에서 운영 봇으로 새지 않게(t2-r2 GA12)
     알림: 옵션.알림 || ((글) => 텔레그램(글, { env: 옵션.env || process.env, 상태파일: 옵션.액션상태파일, fetchImpl: 옵션.fetchImpl, 대상: 옵션.대상 })),
     판단합치기: 옵션.판단합치기 || ((방, 판단) => require('../크레딧작업/자기개선동기.js').판단쓰기(방, 판단)),
+    이름합치기: 옵션.이름합치기 || 기본이름합치기,
     노드: 옵션.노드 || null,
     실행: 옵션.실행 || spawnSync,
     패치검사: 옵션.패치검사 || null,
@@ -163,9 +166,9 @@ function PC자리(rel, c) {
   return null;
 }
 
-/** 받을 순서(패치 → 메일 → 건강 → 야간 QA → 디자인, 새 날짜부터)와 상한. 패치 두 파일은 함께만 고른다. */
+/** 받을 순서(패치 → 메일 → 건강 → 야간 QA → 이름 후보 → 디자인, 새 날짜부터)와 상한. 패치 두 파일은 함께만 고른다. */
 function 받을목록(entries, c, { 파일상한 = 기본.파일상한, 예산 = 기본.상한바이트, 파일수상한 = 기본.파일수상한 } = {}) {
-  const 순위 = (r) => ['patches/', 'mail-sweep/', 'rsi/', 'qa/', 'design/'].findIndex((x) => r.startsWith(x));
+  const 순위 = (r) => ['patches/', 'mail-sweep/', 'rsi/', 'qa/', 'name-queue/', 'design/'].findIndex((x) => r.startsWith(x));
   const list = entries.filter((e) => e && 받을칸인가(e.rel) && Number.isSafeInteger(e.size) && e.size >= 0)
     .sort((a, b) => 순위(a.rel) - 순위(b.rel) || (a.rel.startsWith('patches/') ? (a.rel < b.rel ? -1 : 1) : (a.rel < b.rel ? 1 : -1)));
   const 짝수 = new Map();
@@ -407,7 +410,170 @@ function 디자인잠금에서(c, fn) {
   try { return fn(); } finally { 풀기(); }
 }
 
-function 자료하나(c, rel, buf, 때, 요약) {
+/** 이름 후보 병합과 로컬 이력 파일 접근을 잠금 안에서 직렬화한다(동시 받기 경쟁 · lost update 방지). */
+function 이름잠금에서(c, fn) {
+  const dir = path.dirname(c.자리.이름이력);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, '.name-import.lock');
+  let 풀기 = null;
+  for (let i = 0; i < 20 && !(풀기 = acquireLock(file)); i += 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  if (!풀기) return { 결과: '미룸', 까닭: 'NAME_LOCK_BUSY' };
+  try { return fn(); } finally { 풀기(); }
+}
+
+const 이름내보내기스키마 = 'synk-handwriting-export/v1';
+const 이름이력스키마 = 'synk-name-import-seen/v1';
+const 이름항목해시꼴 = /^[0-9a-f]{16}$/;
+const 이름상위허용키 = new Set(['schema', 'updatedAt', 'items']);
+const 이름허용키 = new Set(['keyHash', 'date', '이름', '한글', '음절']);
+const 이름달력확인 = (s) => {
+  if (typeof s !== 'string') return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+};
+function 이름내보내기검증(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  for (const k of Object.keys(v)) if (!이름상위허용키.has(k)) return false;
+  if (v.schema !== 이름내보내기스키마 || !Array.isArray(v.items) || v.items.length > 500) return false;
+  if (v.updatedAt !== undefined && typeof v.updatedAt !== 'string') return false;
+  for (const x of v.items) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
+    const keys = Object.keys(x);
+    // 허용된 익명 키 5개가 모두 있고 그 외 칸(작성자 · 댓글 원문 등)이 섞이지 않아야 한다
+    if (keys.length !== 이름허용키.size) return false;
+    for (const k of keys) if (!이름허용키.has(k)) return false;
+    if (typeof x.keyHash !== 'string' || !이름항목해시꼴.test(x.keyHash)) return false;
+    if (!이름달력확인(x.date)) return false;
+    if (typeof x.이름 !== 'string' || !x.이름.trim() || [...x.이름].length > 40) return false;
+    if (typeof x.한글 !== 'string' || !x.한글.trim() || [...x.한글].length > 40) return false;
+    if (!Array.isArray(x.음절) || x.음절.length < 1 || x.음절.length > 40) return false;
+    if (!x.음절.every((s) => typeof s === 'string' && [...s].length === 1)) return false;
+    if (x.음절.join('') !== x.한글) return false;
+  }
+  return true;
+}
+
+/** 로컬 이력 파일 검증 — 없거나 정상 스키마+16-hex 배열일 때만 통과, 깨졌으면 fail-closed(SEEN_UNREADABLE) */
+function 이름이력읽기(이력파일) {
+  if (!fs.existsSync(이력파일)) return { ok: true, seen: [] };
+  const 읽은 = JSON파일(이력파일);
+  if (!읽은 || typeof 읽은 !== 'object' || Array.isArray(읽은)) return { ok: false, 까닭: 'SEEN_UNREADABLE' };
+  if (읽은.schema !== 이름이력스키마 || !Array.isArray(읽은.seen)) return { ok: false, 까닭: 'SEEN_UNREADABLE' };
+  if (!읽은.seen.every((x) => typeof x === 'string' && 이름항목해시꼴.test(x))) return { ok: false, 까닭: 'SEEN_UNREADABLE' };
+  return { ok: true, seen: 읽은.seen };
+}
+
+const 이름장부상대 = 'docs/마케팅/기획장부/손글씨이름_후보.json';
+const 이름이력상한 = 5000;
+
+/**
+ * 서버가 내보낸 익명 몽골어 이름 후보를 깨끗한 임시 작업본의 손글씨이름_후보.json에 합쳐 올린다.
+ * 멱등성 정본은 커밋되는 손글씨이름_후보.json의 반영이력이며, 로컬 이력은 빠른 캐시다(로컬 이력 삭제 · 푸시 직후 중단에도 중복 가산 0).
+ */
+function 기본이름합치기(c, v) {
+  return 이름잠금에서(c, () => {
+    const 이력파일 = c.자리.이름이력;
+    const 이력 = 이름이력읽기(이력파일);
+    if (!이력.ok) return { 결과: '미룸', 까닭: 이력.까닭 };
+    const 기존목록 = 이력.seen;
+    const 본것 = new Set(기존목록);
+    const 후보배치 = [];
+    for (const x of v.items) {
+      if (본것.has(x.keyHash)) continue;
+      본것.add(x.keyHash);
+      후보배치.push(x);
+    }
+    if (!후보배치.length) return { 결과: '그대로', 추가수: 0 };
+
+    const id = `name-queue-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const ref = `refs/synk-auto-pull/${id}`;
+    const ref지우기 = () => git(c.작업본, ['update-ref', '-d', ref]);
+    const f = git(c.작업본, ['fetch', '-q', '--no-write-fetch-head', 'origin', `+refs/heads/master:${ref}`], { timeout: 180000 });
+    if (f.code !== 0) { ref지우기(); return { 결과: '미룸', 까닭: 'FETCH_FAILED' }; }
+    const 머리 = git(c.작업본, ['rev-parse', '--verify', '-q', ref]).out.trim();
+    if (!/^[0-9a-f]{40}$/.test(머리)) { ref지우기(); return { 결과: '미룸', 까닭: 'FETCH_REF' }; }
+    const 사본 = path.join(c.자리.사본, id);
+    const 치우기 = () => {
+      if (git(c.작업본, ['worktree', 'remove', '--force', 사본]).code !== 0) { fs.rmSync(사본, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); git(c.작업본, ['worktree', 'prune']); }
+    };
+    if (fs.existsSync(사본)) 치우기();
+    fs.mkdirSync(c.자리.사본, { recursive: true });
+    try {
+      if (git(c.작업본, ['worktree', 'add', '-q', '--no-checkout', '--detach', 사본, 머리]).code !== 0) return { 결과: '미룸', 까닭: 'WORKTREE_FAILED' };
+      if (git(사본, ['sparse-checkout', 'set', '--no-cone', '--stdin'], { input: 사본무늬.join('\n') + '\n' }).code !== 0) return { 결과: '미룸', 까닭: 'SPARSE_FAILED' };
+      if (git(사본, ['checkout', '-q', '-f', '--detach', 머리], { timeout: 900000 }).code !== 0) return { 결과: '미룸', 까닭: 'CHECKOUT_FAILED' };
+
+      const 수집 = require('../손글씨이름수집.js');
+      const 후보파일 = path.join(사본, ...이름장부상대.split('/'));
+      const 마케팅폴더 = path.join(사본, 'docs', '마케팅');
+      // 희소 체크아웃 누락이나 손상 시 빈 장부로 덮어쓰지 않도록 fail-closed 차단(카본 · Claude 2차 검수)
+      if (!fs.existsSync(후보파일)) return { 결과: '미룸', 까닭: 'QUEUE_FILE_MISSING' };
+      const 원격장부 = JSON파일(후보파일);
+      if (!원격장부 || 원격장부.schema !== 'synk-handwriting-name-queue/v1' || !Array.isArray(원격장부.후보)) return { 결과: '미룸', 까닭: 'QUEUE_FILE_INVALID' };
+      // 커밋된 원격 장부의 반영이력을 정본으로 대조한다(로컬 이력이 지워졌거나 푸시 직후 끊겨도 중복 가산 방지)
+      const 원격이력 = Array.isArray(원격장부.반영이력) ? 원격장부.반영이력.filter((h) => typeof h === 'string' && 이름항목해시꼴.test(h)) : [];
+      const 원격본것 = new Set(원격이력);
+      const 새것 = 후보배치.filter((x) => !원격본것.has(x.keyHash));
+      let 추가수 = 0;
+      let 바뀜 = false;
+      if (새것.length) {
+        const 날짜묶음 = new Map();
+        for (const x of 새것) {
+          if (!날짜묶음.has(x.date)) 날짜묶음.set(x.date, []);
+          날짜묶음.get(x.date).push({ text: x.이름, commentId: x.keyHash });
+        }
+        const 날짜목록 = [...날짜묶음.keys()].sort();
+        for (let i = 0; i < 날짜목록.length; i += 1) {
+          const date = 날짜목록[i];
+          // 마지막 날짜 반영 때 이번 배치의 불투명 요청 키를 같은 원자 쓰기로 함께 기록한다
+          const r = 수집.수집하기({
+            입력: 날짜묶음.get(date), 후보파일, 마케팅폴더, 날짜: date,
+            ...(i === 날짜목록.length - 1 ? { 반영이력추가: 새것.map((x) => x.keyHash) } : {}),
+          });
+          추가수 += Number(r?.답글수 || 0);
+        }
+        const st = git(사본, ['status', '--porcelain=v1', '--', 이름장부상대]);
+        if (st.code !== 0) return { 결과: '미룸', 까닭: 'GIT_STATUS_FAILED' };
+        바뀜 = Boolean(st.out.trim());
+        if (바뀜) {
+          const u = c.올리기(사본, [이름장부상대], 'chore(lab): 댓글 몽골어 이름 요청 자동 누적');
+          if (!u.ok) {
+            const fail = 올리기실패(u.error);
+            return fail.결과 === '막힘' ? { 결과: '실패', 까닭: fail.까닭 } : { 결과: '미룸', 까닭: fail.까닭 };
+          }
+        }
+      }
+      const 합이력 = [];
+      const 중복 = new Set();
+      for (const h of [...기존목록, ...원격이력, ...후보배치.map((x) => x.keyHash)]) {
+        if (!중복.has(h)) { 중복.add(h); 합이력.push(h); }
+      }
+      원자쓰기(이력파일, JSON글({ schema: 이름이력스키마, updatedAt: new Date().toISOString(), seen: 합이력.slice(-이름이력상한) }));
+      return { 결과: 바뀜 ? '합침' : '그대로', 추가수 };
+    } finally { 치우기(); ref지우기(); }
+  });
+}
+
+async function 자료하나(c, rel, buf, 때, 요약) {
+  if (이름칸.test(rel)) {
+    let v = null; try { v = JSON.parse(buf.toString('utf8')); } catch { /* 아래 */ }
+    if (!이름내보내기검증(v)) { 요약.꼴틀림.push(`${rel}(SHAPE)`); return; }
+    // 지문 생략 전에 로컬 이력 손상 여부를 먼저 확인한다(깨진 이력이 지문 일치에 가려지지 않게)
+    const 이력확인 = 이름이력읽기(c.자리.이름이력);
+    if (!이력확인.ok) { 요약.미룸.push(`${rel}(${이력확인.까닭})`); return; }
+    const 지문 = sha256(buf);
+    if (JSON파일(c.자리.이름지문)?.지문 === 지문) { 요약.그대로 += 1; return; }
+    if (c.미리보기) { 요약.바꿈.push({ rel, 할일: '합침' }); return; }
+    const r = await c.이름합치기(c, v);
+    if (r?.결과 === '미룸') { 요약.미룸.push(`${rel}(${r.까닭 || 'RETRY'})`); return; }
+    if (r?.결과 === '실패') { 요약.실패.push(`${rel}(${r.까닭 || 'FAILED'})`); return; }
+    원자쓰기(c.자리.이름지문, JSON글({ 지문 }));
+    if (r?.결과 === '합침') 요약.바꿈.push({ rel, 할일: '합침', 추가수: r.추가수 || 0 });
+    else 요약.그대로 += 1;
+    return;
+  }
   if (rel === 'rsi/workspace-decisions.json') {
     let v = null; try { v = JSON.parse(buf.toString('utf8')); } catch { /* 아래 */ }
     if (!v || !Array.isArray(v.판단)) { 요약.꼴틀림.push(`${rel}(SHAPE)`); return; }
@@ -565,7 +731,7 @@ async function 본체(c, 요약, 알림) {
     if (!v) continue;
     const m = 패치칸.exec(e.rel);
     try {
-      if (!m) { 자료하나(c, e.rel, v.buf, v.때, 요약); continue; }
+      if (!m) { await 자료하나(c, e.rel, v.buf, v.때, 요약); continue; }
       if (m[2] !== 'manifest.json') continue;
       const diff = 본.get(`patches/${m[1]}/patch.diff`);
       if (diff) await 패치하나(c, m[1], v.buf, diff.buf, 요약);
@@ -663,7 +829,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, QA칸, 받을목록, PC자리, 설정, 기본, 올리기실패, 잠깐실패, 늘실패, 대기패치후크켜짐, 대기패치기동, 대기패치자식환경, 대기패치환경, 임시아래, 막힘코드, 검증결과줄 };
+module.exports = { 받기, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, QA칸, 이름칸, 이름내보내기검증, 기본이름합치기, 받을목록, PC자리, 설정, 기본, 올리기실패, 잠깐실패, 늘실패, 대기패치후크켜짐, 대기패치기동, 대기패치자식환경, 대기패치환경, 임시아래, 막힘코드, 검증결과줄 };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }
