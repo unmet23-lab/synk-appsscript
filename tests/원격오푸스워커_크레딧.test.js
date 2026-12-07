@@ -14,14 +14,14 @@ const 키값 = 끝 => `sk-ant-api03-test-${끝}`;
 // 실제 키 꼴(sk-ant- 뒤에 글자) — 서버 조각의 키 형식 검사 정규식(sk-ant-[…])은 키가 아니다.
 const 키꼴 = /sk-ant-[A-Za-z0-9]/;
 
-function 키판(t, 키들) {
+function 키판(t, 키들, { 위 = {} } = {}) {
   const d = 방(t, 'credit-keys');
   const 항목 = 키들.map(({ 이름, 만료더할일 }) => {
     fs.writeFileSync(path.join(d, `${이름}.txt`), 키값(이름));
     return { 이름, 키파일: `${이름}.txt`, 갱신일: null, 만료일: 지역날(만료더할일), 결제수단없음확인: kst오늘(), 키지문: 크레딧.키지문계산(키값(이름)) };
   });
   fs.writeFileSync(path.join(d, 'card.txt'), 키값('card'));
-  fs.writeFileSync(path.join(d, '목록.json'), JSON.stringify({ 키: 항목, 한도키: [{ 이름: 'card', 키파일: 'card.txt', 갱신일: null, 한도USD: 50, 결제수단없음확인: kst오늘(), 키지문: 크레딧.키지문계산(키값('card')) }] }));
+  fs.writeFileSync(path.join(d, '목록.json'), JSON.stringify({ ...위, 키: 항목, 한도키: [{ 이름: 'card', 키파일: 'card.txt', 갱신일: null, 한도USD: 50, 결제수단없음확인: kst오늘(), 키지문: 크레딧.키지문계산(키값('card')) }] }));
   const 경로 = { 목록경로: path.join(d, '목록.json'), 상태경로: path.join(d, '상태.json'), 기록경로: path.join(d, '기록.jsonl') };
   return { 경로, env: { SYNK_CLAUDE_KEYS: 경로.목록경로, SYNK_CLAUDE_KEY_STATE: 경로.상태경로, SYNK_CLAUDE_KEY_LEDGER: 경로.기록경로 },
     상태: () => (fs.existsSync(경로.상태경로) ? JSON.parse(fs.readFileSync(경로.상태경로, 'utf8')) : {}),
@@ -138,6 +138,17 @@ test('점검 --json · 무료API크레딧 요약(이름 · 남은 날 · 건너�
   // 키 경로를 받지 못한 시험 환경은 사용 안 함으로 낸다(실제 ~/SYNK_보안을 읽지 않는다).
   const 없음 = JSON.parse((await 조용히(() => 원격.실행(['--점검', '--json'], { SYNK_OPUS_WORKER_STATE: 상태파일 }, { 열쇠있음: () => true, 일꾼서버: { 주소얻기: async () => null } }))).stdout);
   assert.equal(없음.무료API크레딧.사용, false);
+  // 목록의 워커임박일수(31)를 지정하면 25일 남은 키도 임박으로 올라가고, --크레딧임박일 플래그가 덮어쓴다.
+  const 전체판 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }], { 위: { 워커임박일수: 31 } });
+  const 전체돌기 = 인자 => 조용히(() => 원격.실행(인자, { SYNK_OPUS_WORKER_STATE: 상태파일, ...전체판.env }, { 열쇠있음: () => true, 일꾼서버: { 주소얻기: async () => null } }));
+  const 전체제이 = JSON.parse((await 전체돌기(['--점검', '--json'])).stdout);
+  assert.equal(전체제이.무료API크레딧.임박일수, 31);
+  assert.deepEqual(전체제이.무료API크레딧.임박.map(x => x.이름), ['soon', 'later']);
+  assert.deepEqual(전체제이.무료API크레딧.나머지, []);
+  const 덮은제이 = JSON.parse((await 전체돌기(['--점검', '--json', '--크레딧임박일', '10'])).stdout);
+  assert.equal(덮은제이.무료API크레딧.임박일수, 10);
+  assert.deepEqual(덮은제이.무료API크레딧.임박.map(x => x.이름), ['soon']);
+  assert.deepEqual(덮은제이.무료API크레딧.나머지.map(x => x.이름), ['later']);
 });
 
 // ── 처음부터 끝까지(가짜 서버) ────────────────────────────────────────

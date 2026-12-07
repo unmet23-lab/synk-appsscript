@@ -109,14 +109,53 @@ test('크레딧모드 · 임박일수 · 계획 — 플래그 > 환경, Fable과
   for (const m of ['auto', 'only', 'fallback', 'off']) assert.equal(크레딧.크레딧모드({}, { SYNK_OPUS_CREDIT_MODE: m.toUpperCase() }), m);
   assert.equal(크레딧.크레딧모드({}, { SYNK_OPUS_CREDIT_MODE: 'weird' }), 'auto');
   assert.equal(크레딧.임박일수읽기({}, {}), 10);
-  assert.equal(크레딧.임박일수읽기({}, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '5' }), 5);
+  assert.equal(크레딧.임박일수읽기({}, {}, { 워커임박일수: 31 }), 31);
+  assert.equal(크레딧.임박일수읽기({}, {}, { 워커임박일수: 0 }), 0);
+  assert.equal(크레딧.임박일수읽기({}, {}, { 워커임박일수: 99 }), 10);
+  assert.equal(크레딧.임박일수읽기({}, {}, { 워커임박일수: -1 }), 10);
+  assert.equal(크레딧.임박일수읽기({}, {}, { 워커임박일수: '31' }), 10);
+  assert.equal(크레딧.임박일수읽기({}, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '5' }, { 워커임박일수: 31 }), 5);
   assert.equal(크레딧.임박일수읽기({}, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '99' }), 10);
-  assert.equal(크레딧.임박일수읽기({ 크레딧임박일: 0 }, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '5' }), 0);
+  assert.equal(크레딧.임박일수읽기({}, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '99' }, { 워커임박일수: 31 }), 31);
+  assert.equal(크레딧.임박일수읽기({ 크레딧임박일: 0 }, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '5' }, { 워커임박일수: 31 }), 0);
   assert.throws(() => 크레딧.임박일값('32'), /0~31/);
   assert.throws(() => 크레딧.크레딧모드검사({ model: 'claude-fable-5-2' }, { SYNK_OPUS_CREDIT_MODE: 'only' }), e => e.종료 === 2);
   assert.throws(() => 크레딧.크레딧모드검사({ model: 'm', 세션: 'abc' }, { SYNK_OPUS_CREDIT_MODE: 'only' }), e => e.종료 === 2);
   assert.equal(크레딧.크레딧계획({ model: 'claude-fable-5-2' }, {}).모드, 'off');
   assert.equal(크레딧.크레딧계획({ model: 'm', 세션: 'abc' }, {}).모드, 'off');
+});
+
+test('목록의 워커임박일수(0~31)가 기본 10일 대신 쓰이고, 플래그 · 환경변수가 우선한다', t => {
+  const 지금 = new Date();
+  const 판 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }], { 위: { 워커임박일수: 31 } });
+  const 계획 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, 판.env, { 지금 });
+  assert.equal(계획.임박일수, 31);
+  assert.deepEqual(계획.임박.map(k => k.이름), ['soon', 'later']);
+  assert.deepEqual(계획.나머지, []);
+  const 요약 = 크레딧.크레딧점검요약(판.env, { 지금 });
+  assert.equal(요약.임박일수, 31);
+  assert.deepEqual(요약.임박.map(k => k.이름), ['soon', 'later']);
+  // 환경변수 · 플래그는 목록의 워커임박일수보다 우선한다.
+  const 환경 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, { ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '10' }, { 지금 });
+  assert.equal(환경.임박일수, 10);
+  assert.deepEqual(환경.임박.map(k => k.이름), ['soon']);
+  assert.deepEqual(환경.나머지.map(k => k.이름), ['later']);
+  const 플래그 = 크레딧.크레딧계획({ model: 'claude-opus-5-5', 크레딧임박일: 0 }, { ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '10' }, { 지금 });
+  assert.equal(플래그.임박일수, 0);
+  assert.deepEqual(플래그.임박, []);
+  assert.deepEqual(플래그.나머지.map(k => k.이름), ['soon', 'later']);
+  // 목록의 워커임박일수 0도 실제 실행 계획에 반영되어 3일 뒤 키가 1단계에 들어가지 않는다(GA1).
+  const 영판 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }], { 위: { 워커임박일수: 0 } });
+  const 영계획 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, 영판.env, { 지금 });
+  assert.equal(영계획.임박일수, 0);
+  assert.deepEqual(영계획.임박, []);
+  assert.deepEqual(영계획.나머지.map(k => k.이름), ['soon', 'later']);
+  // 틀린 워커임박일수는 기본 10일로 돌아간다.
+  const 틀림판 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }], { 위: { 워커임박일수: 99 } });
+  const 틀림계획 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, 틀림판.env, { 지금 });
+  assert.equal(틀림계획.임박일수, 10);
+  assert.deepEqual(틀림계획.임박.map(k => k.이름), ['soon']);
+  assert.deepEqual(틀림계획.나머지.map(k => k.이름), ['later']);
 });
 
 test('크레딧초기화점검 · 크레딧막힘종류', () => {
