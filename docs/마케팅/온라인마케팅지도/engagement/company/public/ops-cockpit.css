@@ -1,0 +1,512 @@
+/* AI 연료통과 서버 조종석(2026-12-07). ?tab=ops-health 개요 맨 위 패널. 워크스페이스 토큰(--ws-*)을 쓰고 .ops-cockpit 아래에 가둔다.
+   안쪽 판은 밤에 워크스페이스 흑요석 토큰을 받는다. 아래 검정 규칙은 막대와 상태 색만 보탠다.
+   인라인 style을 쓰지 않는다(CSP style-src 'self'). 잔여율과 슬롯 막대는 SVG rect의 width 속성으로 길이를 준다. */
+
+.ops-cockpit {
+  --oc-ok: var(--ws-ok, #12805C);
+  --oc-ok-bg: var(--ws-ok-bg, rgba(18, 128, 92, 0.12));
+  --oc-warn: var(--ws-warn, #8A5A00);
+  --oc-warn-bg: var(--ws-warn-bg, rgba(251, 191, 36, 0.16));
+  --oc-low: #B54708;
+  --oc-low-bg: rgba(247, 144, 9, 0.14);
+  --oc-danger: var(--ws-danger, #C2352B);
+  --oc-danger-bg: var(--ws-danger-bg, rgba(194, 53, 43, 0.1));
+  --oc-info-bg: var(--ws-accent-soft, rgba(11, 11, 12, 0.06));
+  --oc-track: rgba(11, 11, 12, 0.08);
+  --oc-fill: var(--ws-ink, #0B0B0C);
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 20px;
+  padding: 18px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-lg, 18px);
+  background: var(--ws-canvas);
+  color: var(--ws-ink);
+  font-family: var(--ws-sans);
+}
+
+.ops-cockpit *,
+.ops-cockpit *::before,
+.ops-cockpit *::after {
+  box-sizing: border-box;
+}
+
+/* 머리 */
+.ops-cockpit .oc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ws-line);
+}
+
+.ops-cockpit .oc-head-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.ops-cockpit h2 {
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.ops-cockpit .oc-desc {
+  margin: 6px 0 0;
+  color: var(--ws-ink-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.ops-cockpit .oc-head-side {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ops-cockpit .oc-sync {
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 판 */
+.ops-cockpit .oc-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.ops-cockpit .oc-panel {
+  min-width: 0;
+}
+
+.ops-cockpit .oc-history-panel {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ws-line);
+}
+
+.ops-cockpit .oc-panel-title {
+  margin: 0 0 10px;
+  color: var(--ws-ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ops-cockpit .oc-sub-title {
+  margin: 0 0 8px;
+  color: var(--ws-ink-secondary);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.ops-cockpit .oc-fuel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ops-cockpit .oc-server-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.ops-cockpit .oc-fuel-card,
+.ops-cockpit .oc-server {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-md, 14px);
+  background: var(--ws-surface);
+}
+
+.ops-cockpit .oc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ops-cockpit .oc-card-head h4 {
+  margin: 0;
+  min-width: 0;
+  color: var(--ws-ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ops-cockpit .oc-fuel-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+}
+
+.ops-cockpit .oc-dot-sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ws-ink-muted);
+}
+
+.ops-cockpit .oc-fuel-gauge,
+.ops-cockpit .oc-slot-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.ops-cockpit .oc-slot-line {
+  grid-template-columns: auto minmax(80px, 1fr);
+}
+
+.ops-cockpit .oc-fuel-pct,
+.ops-cockpit .oc-slot-text {
+  color: var(--ws-ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* SVG 막대 */
+.ops-cockpit .oc-bar {
+  display: block;
+  width: 100%;
+  height: 8px;
+}
+
+.ops-cockpit .oc-bar-track {
+  fill: var(--oc-track);
+}
+
+.ops-cockpit .oc-bar-fill {
+  fill: var(--oc-fill);
+}
+
+.ops-cockpit .oc-bar.is-ok .oc-bar-fill { fill: var(--oc-ok); }
+.ops-cockpit .oc-bar.is-warn .oc-bar-fill { fill: var(--oc-warn); }
+.ops-cockpit .oc-bar.is-low .oc-bar-fill { fill: var(--oc-low); }
+.ops-cockpit .oc-bar.is-empty .oc-bar-fill { fill: var(--oc-danger); }
+.ops-cockpit .oc-bar.is-unknown .oc-bar-fill { fill: var(--ws-ink-muted); }
+
+/* 크레딧 */
+.ops-cockpit .oc-credits {
+  margin-top: 12px;
+}
+
+.ops-cockpit .oc-credit-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ops-cockpit .oc-credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 4px 0 11px;
+  border: 1px solid var(--ws-line);
+  border-radius: 999px;
+  background: var(--ws-surface);
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+}
+
+.ops-cockpit .oc-credit-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-cockpit .oc-dday {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--oc-info-bg);
+  color: var(--ws-ink);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-cockpit .oc-credit:not(:has(.oc-dday)) {
+  padding-right: 11px;
+}
+
+.ops-cockpit .oc-credit.is-soon .oc-dday {
+  background: var(--oc-warn-bg);
+  color: var(--oc-warn);
+}
+
+.ops-cockpit .oc-credit.is-urgent .oc-dday {
+  background: var(--oc-danger-bg);
+  color: var(--oc-danger);
+}
+
+/* 사실 줄 */
+.ops-cockpit .oc-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 0;
+}
+
+.ops-cockpit .oc-facts div {
+  min-width: 0;
+}
+
+.ops-cockpit .oc-facts dt {
+  color: var(--ws-ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ops-cockpit .oc-facts dd {
+  margin: 2px 0 0;
+  color: var(--ws-ink);
+  font-size: 13.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-cockpit .oc-muted {
+  margin: 0;
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* 배지 */
+.ops-cockpit .oc-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--oc-info-bg);
+  color: var(--ws-ink-secondary);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ops-cockpit .oc-badge.is-ok { background: var(--oc-ok-bg); color: var(--oc-ok); }
+.ops-cockpit .oc-badge.is-warn,
+.ops-cockpit .oc-badge.is-wait { background: var(--oc-warn-bg); color: var(--oc-warn); }
+.ops-cockpit .oc-badge.is-low { background: var(--oc-low-bg); color: var(--oc-low); }
+.ops-cockpit .oc-badge.is-danger { background: var(--oc-danger-bg); color: var(--oc-danger); }
+.ops-cockpit .oc-badge.is-info { background: var(--oc-info-bg); color: var(--ws-ink); }
+.ops-cockpit .oc-badge.is-muted { background: transparent; border: 1px solid var(--ws-line); color: var(--ws-ink-muted); }
+
+/* 단추 */
+.ops-cockpit .oc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.ops-cockpit .oc-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ops-cockpit .oc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--ws-control-line);
+  border-radius: 999px;
+  background: var(--ws-canvas);
+  color: var(--ws-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ops-cockpit .oc-btn:hover:not(:disabled) {
+  border-color: var(--ws-control-hover);
+}
+
+.ops-cockpit .oc-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ops-cockpit .oc-btn-caution {
+  border-color: var(--ws-danger-line, rgba(194, 53, 43, 0.4));
+  color: var(--oc-danger);
+}
+
+.ops-cockpit .oc-btn-ghost {
+  border-color: var(--ws-line);
+  background: transparent;
+  color: var(--ws-ink-secondary);
+}
+
+.ops-cockpit .oc-btn-small {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+/* 이력 */
+.ops-cockpit .oc-history {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ops-cockpit .oc-history-row {
+  display: grid;
+  gap: 4px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--ws-line);
+}
+
+.ops-cockpit .oc-history-row:last-child {
+  border-bottom: 0;
+}
+
+.ops-cockpit .oc-history-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.ops-cockpit .oc-history-title {
+  color: var(--ws-ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.ops-cockpit .oc-history-time {
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-cockpit .oc-history-main .oc-btn {
+  margin-left: auto;
+}
+
+.ops-cockpit .oc-history-note {
+  margin: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ops-cockpit .oc-history-note.is-error {
+  color: var(--oc-danger);
+}
+
+.ops-cockpit .oc-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 28px 16px;
+  border: 1px dashed var(--ws-line);
+  border-radius: var(--ws-radius-md, 14px);
+  color: var(--ws-ink-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.ops-cockpit .oc-empty p {
+  margin: 0;
+}
+
+.ops-cockpit .oc-empty.is-error,
+.ops-cockpit .oc-inline-error {
+  color: var(--oc-danger);
+}
+
+.ops-cockpit .oc-inline-error {
+  margin: 12px 0 0;
+  font-size: 13.5px;
+}
+
+.ops-cockpit :focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+  .ops-cockpit .oc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .ops-cockpit {
+    padding: 14px;
+  }
+
+  .ops-cockpit .oc-fuel-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ops-cockpit .oc-head-side {
+    justify-content: flex-start;
+  }
+}
+
+/* ── 검정(html[data-lobby-theme="night"]) ── */
+html[data-lobby-theme="night"] .ops-cockpit {
+  --oc-ok: #8CE6AE;
+  --oc-ok-bg: rgba(52, 211, 153, 0.14);
+  --oc-warn: #FCD34D;
+  --oc-warn-bg: rgba(251, 191, 36, 0.14);
+  --oc-low: #FDBA74;
+  --oc-low-bg: rgba(251, 146, 60, 0.16);
+  --oc-danger: #FCA5A5;
+  --oc-danger-bg: rgba(239, 68, 68, 0.18);
+  --oc-info-bg: rgba(255, 255, 255, 0.09);
+  --oc-track: rgba(255, 255, 255, 0.1);
+  --oc-fill: #F3F1EC;
+}
+
+html[data-lobby-theme="night"] .ops-cockpit .oc-btn-caution {
+  border-color: rgba(252, 165, 165, 0.38);
+}
