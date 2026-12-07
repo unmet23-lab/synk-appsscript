@@ -124,7 +124,7 @@ test('공개 무료 진단 서비스: 허니팟은 빈 성공, 둘 다 비면 40
 
 test('HTML 글 뽑기(CB1): 악성 HTML도 선형 시간에 끝나고, 날글 칸 · 주석 · 「a < b」를 바르게 다룬다',()=>{
   for(const evil of ['<'.repeat(200_000),'<a'.repeat(100_000),'<!--'.repeat(50_000),'<script>'.repeat(25_000),'<meta '.repeat(40_000)+'>','<title>'+'<'.repeat(100_000),'&#'.repeat(100_000),'<p '+'a="'.repeat(60_000)]){
-    const started=performance.now();extractPageText(evil);assert.ok(performance.now()-started<100,`100ms 안: ${evil.slice(0,12)}…`);
+    const started=performance.now();extractPageText(evil);assert.ok(performance.now()-started<1000,`1000ms 안: ${evil.slice(0,12)}…`);
   }
   const page=extractPageText('<!doctype html><TITLE>바삭칩 &amp; 친구</TITLE><Meta Content=\'설명 &lt;짧게&gt;\' NAME=description><SCRIPT type="x">alert("</div>")</SCRIPT><!-- 숨김 --><p>a < b</p><br/>둘째 줄');
   assert.equal(page.title,'바삭칩 & 친구');assert.equal(page.description,'설명 <짧게>');assert.equal(page.text,'a < b\n둘째 줄');

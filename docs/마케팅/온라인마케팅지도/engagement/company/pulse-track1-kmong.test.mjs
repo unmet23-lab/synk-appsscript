@@ -1,7 +1,7 @@
 // 12-07 Track 1(PULSE 크몽 판매 직전 보완): 크몽 선결제 입구 · 이중 결제 안내 차단, 수정 경계선 · 모델 권리 · 응답 시간, 크몽 메시지 한 줄 · 동의 분리 · 납품 완료 카드, 진단서 카드.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {applyRequestAction,requestView,normalizeRequestAnswers,emptyRequestAnswers} from './pulse-requests.mjs';
 import {customerRoomFacts} from './pulse-room-facts.mjs';
 import {AUDIT_DISCLAIMER,auditCoreHash} from './pulse-audit.mjs';
@@ -93,14 +93,17 @@ test('수정 경계선 · 모델 권리 분리 · 응답 시간이 화면 · 자
   assert.match(model,/비전속 가상 모델/);assert.match(model,/브랜드 전속 모델을 별도 전용 인물 계약으로/);assert.match(MODEL_USE,/비전속 가상 모델/);
   assert.equal(PULSE_AUTO_REPLY_FALLBACK,'문의 잘 받았어요. 담당자에게 바로 전달했고, 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 이 화면에서 답을 드릴게요.');
   for(const key of [REVISION_BOUNDARY,MODEL_USE,RESPONSE_TIME,refund,model])assert.ok(Object.hasOwn(en,key),'영어 사전: '+key.slice(0,20));
-  const kmong=JSON.parse(readFileSync(new URL('../../../크몽_상품글_20261029/ad_video.json',import.meta.url),'utf8'));
-  const text=[kmong.serviceDescription,kmong.revisionPolicy,...kmong.faq.map(item=>item.question+' '+item.answer)].join('\n');
-  assert.match(text,/주문 결제와 필수 자료가 다 모인 날부터 주말·공휴일을 포함한 달력 기준으로 STANDARD 10일 · DELUXE 14일 · PREMIUM 21일/);
-  assert.match(text,/제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드립니다/);assert.match(text,/기획 방향이나 대본 자체를 바꾸실 때는 추가 주문으로 진행합니다/);
-  assert.match(text,/평일 오전 10시부터 저녁 7시 사이 두 시간 안에/);assert.match(text,/비전속 가상 모델/);assert.match(text,/별도 전용 인물 계약/);
-  assert.deepEqual(kmong.packages.map(item=>item.price),[290000,590000,1490000]);assert.match(text,/기업 캠페인은 250만원부터/);
-  assert.doesNotMatch(text,/https?:\/\/|synk\.im|할인|정가|취소선|→\s*\d/,'notToClaim: 외부 주소 · 취소선 정가 비교 없음');
-  assert.doesNotMatch(text,/Seedance|Higgsfield|Kling|Sora|Veo|Claude|GPT|Gemini|Suno/i,'도구 이름 없음');
+  const kmongUrl=new URL('../../../크몽_상품글_20261029/ad_video.json',import.meta.url);
+  if(existsSync(kmongUrl)){
+    const kmong=JSON.parse(readFileSync(kmongUrl,'utf8'));
+    const text=[kmong.serviceDescription,kmong.revisionPolicy,...kmong.faq.map(item=>item.question+' '+item.answer)].join('\n');
+    assert.match(text,/주문 결제와 필수 자료가 다 모인 날부터 주말·공휴일을 포함한 달력 기준으로 STANDARD 10일 · DELUXE 14일 · PREMIUM 21일/);
+    assert.match(text,/제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드립니다/);assert.match(text,/기획 방향이나 대본 자체를 바꾸실 때는 추가 주문으로 진행합니다/);
+    assert.match(text,/평일 오전 10시부터 저녁 7시 사이 두 시간 안에/);assert.match(text,/비전속 가상 모델/);assert.match(text,/별도 전용 인물 계약/);
+    assert.deepEqual(kmong.packages.map(item=>item.price),[290000,590000,1490000]);assert.match(text,/기업 캠페인은 250만원부터/);
+    assert.doesNotMatch(text,/https?:\/\/|synk\.im|할인|정가|취소선|→\s*\d/,'notToClaim: 외부 주소 · 취소선 정가 비교 없음');
+    assert.doesNotMatch(text,/Seedance|Higgsfield|Kling|Sora|Veo|Claude|GPT|Gemini|Suno/i,'도구 이름 없음');
+  }
 });
 
 test('후속 안내 메일 동의는 선택이고 기본 꺼짐이며 접수와 따로다',()=>{
@@ -386,9 +389,12 @@ test('v3 가로 판별 · 받으실 날 문구 · 크몽 FAQ 길이 · 중계 �
   const p={id:'p1',title:'바삭칩',stage:'received',revision:1,versions:[],messages:[],studio:{assets:[],scenes:[],comments:[],request:{status:'submitted',number:'P-1207-ABCD',submittedAt:stamp.at,answers:{...emptyAnswers(),name:'바삭칩',kind:'food',package:'s15'},files:[],asks:[],rounds:[],payment:{status:'confirmed',channel:'kmong',prepaid:true,confirmedAt:stamp.at}}}};
   assert.match(JSON.stringify(customerRoomFacts(p)),/결제와 필수 자료 확인이 모두 끝난 날부터 10일/);
   assert.match(JSON.stringify(roomModel(p)),/결제와 필수 자료 확인이 모두 끝난 날부터 10일/);
-  // GE4: 크몽 FAQ 답은 모두 255자 이내.
-  const kmong=JSON.parse(readFileSync(new URL('../../../크몽_상품글_20261029/ad_video.json',import.meta.url),'utf8'));
-  for(const item of kmong.faq)assert.ok(item.answer.length<=255,item.question+' '+item.answer.length);
+  // GE4: 크몽 FAQ 답은 모두 255자 이내(저장소 밖 격리 컨테이너에 크몽 JSON이 없을 때는 건너뜀).
+  const kmongUrl=new URL('../../../크몽_상품글_20261029/ad_video.json',import.meta.url);
+  if(existsSync(kmongUrl)){
+    const kmong=JSON.parse(readFileSync(kmongUrl,'utf8'));
+    for(const item of kmong.faq)assert.ok(item.answer.length<=255,item.question+' '+item.answer.length);
+  }
   // GD1: 회사 서버의 중계 판 번호는 1 — 구판 서버로 되돌려도 같은 중계와 이어진다.
   const mail=await import('./pulse-mail.mjs');assert.equal(mail.PULSE_MAIL_RELAY_VERSION,1);
   // GD2: 회사 전화 · 주소가 없으면 후속 광고 메일을 보내지 않는다.
