@@ -981,6 +981,39 @@ func hotel_at(day_no: int, guest_id: String) -> Object:
 	return gs
 
 
+func trade_at(day_no: int, guest_id: String) -> Object:
+	var gs = fresh_trade()
+	gs.day_index = day_no - 1
+	gs.start_day()
+	for i in gs.guest_count():
+		if str(gs.day().guests[i].id) == guest_id:
+			gs.guest_index = i
+	gs.begin_guest(false)
+	return gs
+
+
+func _claim_leftovers(base: String) -> Array:
+	var out: Array = []
+	var d := DirAccess.open("user://")
+	if d == null:
+		return out
+	for fn in d.get_files():
+		if fn.begins_with(base.get_file() + ".claim."):
+			out.append(fn)
+	return out
+
+
+func _write(pth: String, txt: String) -> void:
+	var f := FileAccess.open(pth, FileAccess.WRITE)
+	f.store_string(txt)
+	f.close()
+
+
+func _rm(pth: String) -> void:
+	if FileAccess.file_exists(pth):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(pth))
+
+
 func t_gpt_review_fixes() -> void:
 	sec("GPT 교차 검수 P1 12건과 P2 3건")
 	# GA1: Sarah's VD line fits both unmade rooms
@@ -1076,30 +1109,57 @@ func t_gpt_review_fixes() -> void:
 	ok(not st.lounge_fx.visible, "GB8 라운지 조명은 Day 4~5 근무에서만")
 	var tu = fresh_trade()
 	ok(str(tu.upgrade("erp_macro_sheet").pitch).find("자동 대조 배지") >= 0 and str(tu.upgrade("world_clock_dashboard").pitch).find("시각 보드") >= 0 and str(tu.upgrade("vip_sample_showroom").pitch).find("샘플 선반") >= 0, "GB6 무역 상점 문구가 화면 변화와 같음")
+	# r2 GA2: the board follows the HUD work clock to the minute, and falls back to the lighting hour
+	st.set_job_theme("trade")
+	st.set_lighting("trade_afternoon")
+	st.apply_upgrades(["world_clock_dashboard"])
+	st._colon_on = true
+	st.set_clock_time("14:10")
+	ok(st.has_clock_time and (st.clock_labels[0] as Label).text == "14:10" and (st.clock_labels[1] as Label).text == "12:10" and (st.clock_labels[2] as Label).text == "06:10" and (st.clock_labels[3] as Label).text == "21:10", "r2 GA2 시차 보드가 HUD 14:10을 분까지 따라감(호치민 12:10, 함부르크 06:10, LA 21:10)")
+	st._colon_on = false
+	st._update_clock_board()
+	ok((st.clock_labels[0] as Label).text == "14 10", "r2 GA2 콜론 깜빡임 중에도 분은 그대로")
+	st._colon_on = true
+	st.set_clock_time("")
+	ok(not st.has_clock_time and (st.clock_labels[0] as Label).text == "13:00", "r2 GA2 빈 시각이면 오후 조명 기본 13:00")
+	st.set_clock_time("ab:cd")
+	ok(not st.has_clock_time and (st.clock_labels[0] as Label).text == "13:00", "r2 GA2 잘못된 시각도 조명 기본 시각")
+	st.set_clock_time("09:75")
+	ok(not st.has_clock_time and (st.clock_labels[0] as Label).text == "13:00", "r2 GA2 분이 60 이상이면 받지 않음")
 	st.queue_free()
-	# GC1: the fallback copy never writes an empty or broken old save over progress
+	# r2 GA7: the legacy save is claimed under a unique name first and the hotel slot is never renamed onto
 	var MainScript = load("res://scripts/main.gd")
 	var src := "user://test_legacy_src.json"
 	var dst := "user://test_legacy_dst.json"
-	for pth in [src, dst, dst + ".migrating"]:
-		if FileAccess.file_exists(pth):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(pth))
-	ok(not MainScript._copy_legacy_save(src, dst) and not FileAccess.file_exists(dst), "GC1 옛 저장이 이미 옮겨져 없으면 아무것도 안 씀")
-	var f := FileAccess.open(src, FileAccess.WRITE)
-	f.store_string("")
-	f.close()
-	ok(not MainScript._copy_legacy_save(src, dst) and not FileAccess.file_exists(dst), "GC1 빈 옛 저장으로 호텔 칸을 만들지 않음")
-	f = FileAccess.open(dst, FileAccess.WRITE)
-	f.store_string("{\"day_index\": 3}")
-	f.close()
-	f = FileAccess.open(src, FileAccess.WRITE)
-	f.store_string("{\"day_index\": 1}")
-	f.close()
-	ok(not MainScript._copy_legacy_save(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 3}", "GC1 이미 있는 호텔 칸은 덮어쓰지 않음")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(dst))
-	ok(MainScript._copy_legacy_save(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 1}" and not FileAccess.file_exists(dst + ".migrating"), "GC1 정상 옛 저장은 임시 파일을 거쳐 옮김")
 	for pth in [src, dst]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(pth))
+		_rm(pth)
+	for fn in _claim_leftovers(src):
+		_rm("user://" + fn)
+	ok(not MainScript._migrate_legacy_to(src, dst) and not FileAccess.file_exists(dst), "r2 GA7 옛 저장이 없으면 아무것도 안 씀")
+	_write(src, "")
+	ok(not MainScript._migrate_legacy_to(src, dst) and not FileAccess.file_exists(dst) and FileAccess.file_exists(src) and _claim_leftovers(src).is_empty(), "r2 GA7 빈 옛 저장은 호텔 칸을 만들지 않고 제자리로 돌려 둠")
+	_write(dst, "{\"day_index\": 3}")
+	_write(src, "{\"day_index\": 1}")
+	ok(not MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 3}" and FileAccess.file_exists(src), "r2 GA7 이미 있는 호텔 칸은 건드리지 않음")
+	_rm(dst)
+	ok(MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 1}" and not FileAccess.file_exists(src) and _claim_leftovers(src).is_empty(), "r2 GA7 정상 옛 저장은 선점 뒤 호텔 칸에 쓰고 선점 파일을 지움")
+	ok(not MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 1}", "r2 GA7 두 번째 실행도 호텔 칸을 그대로 둠")
+	# race: window A already claimed the old save (renamed away) and is writing; window B arrives with the old check passed
+	_rm(dst)
+	_write(src, "{\"day_index\": 2}")
+	var claim_a := src + ".claim.1.1"
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(src), ProjectSettings.globalize_path(claim_a))
+	ok(not MainScript._migrate_legacy_to(src, dst) and not FileAccess.file_exists(dst) and FileAccess.file_exists(claim_a), "r2 GA7 경합: 선점을 놓친 창은 호텔 칸도 A의 선점 파일도 건드리지 않음")
+	_write(dst, FileAccess.get_file_as_string(claim_a))
+	_rm(claim_a)
+	ok(not MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 2}", "r2 GA7 경합: A가 옮겨 둔 호텔 칸은 뒤늦은 창이 지우지 않음")
+	# race: the hotel slot appears after the old file passed the first check -> old save is claimed, slot kept
+	_write(src, "{\"day_index\": 9}")
+	ok(not MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 2}", "r2 GA7 호텔 칸이 있으면 옛 저장으로 덮지 않음")
+	for pth in [src, dst]:
+		_rm(pth)
+	for fn in _claim_leftovers(src):
+		_rm("user://" + fn)
 	# GA2 GB4 GC2 GC3 GC4 through the real client
 	var main = load("res://scenes/main.tscn").instantiate()
 	main.save_paths = {"hotel": "user://test_rt_hotel.json", "trade": "user://test_rt_trade.json"}
@@ -1119,6 +1179,13 @@ func t_gpt_review_fixes() -> void:
 	main.new_game()
 	main.continue_game()
 	ok(main.mode == "title" and main.job == "hotel", "GC2 페이드 중 출근하기와 이어하기는 기다림")
+	# r2 GA1: a keyboard confirm of 처음부터 다시 during the fade must not wipe the save
+	_write(main.save_path, "{\"day_index\": 2, \"phase\": \"brief\"}")
+	main._ask_restart()
+	ok(not main.screen.has_node("ConfirmRestart"), "r2 GA1 전환 페이드 중에는 다시 시작 확인창이 열리지 않음")
+	main._restart()
+	ok(FileAccess.file_exists(main.save_path) and FileAccess.get_file_as_string(main.save_path) == "{\"day_index\": 2, \"phase\": \"brief\"}" and main.mode == "title", "r2 GA1 전환 잠금 중 _restart()는 저장 파일을 지우지 않고 타이틀에 남음")
+	_rm(main.save_path)
 	main.set_job("trade")
 	main._end_job_switch()
 	ok(not main._switching_job and main.fade.mouse_filter == Control.MOUSE_FILTER_IGNORE, "GC2 페이드가 끝나면 입력 원복")
@@ -1133,6 +1200,41 @@ func t_gpt_review_fixes() -> void:
 	main.lang = "ko"
 	main._on_patience("at80")
 	ok(main.pat_line.text == "위층에 사진작가가 기다리고 있어요. 조금만 서둘러 주실래요?" and main.pat_line.text.find("{") < 0, "GA2 GB4 한글 모드 인내 대사도 사전 원문이 아님")
+	# r2 GA5 GA6: the waiting notice follows the language buttons like the bubble does
+	for who in [["사라", hotel_at(4, "d4_vip_sarah"), "hotel"], ["루카스", trade_at(2, "t2_lukas_incoterms"), "trade"]]:
+		main.set_job(who[2])
+		main.gs = who[1]
+		main.mode = "play"
+		main.close_modal()
+		for ev in ["at50", "at80"]:
+			var src_ln = main.gs.patience_line(ev)
+			var ko_t := GameState.line(src_ln, "ko")
+			var en_t := GameState.line(src_ln, "en")
+			main._set_lang("ko")
+			main._on_patience(ev)
+			ok(main.pat_line.visible and main.pat_line.text == ko_t and main.bubble_text.text == ko_t, "r2 GA5 %s %s 경고가 한국어로 뜸" % [who[0], ev])
+			main._set_lang("en")
+			ok(ko_t != en_t and main.pat_line.text == en_t and main.bubble_text.text == en_t, "r2 GA5 %s %s 경고 뒤 EN을 누르면 대기 안내와 말풍선 모두 영어" % [who[0], ev])
+			main._set_lang("ko")
+			ok(main.pat_line.text == ko_t and main.bubble_text.text == ko_t, "r2 GA5 %s %s 다시 한을 누르면 둘 다 한국어" % [who[0], ev])
+	main._reset_guest_ui(main.gs.guest())
+	ok(not main.pat_line.visible and main.pat_line_src == null, "r2 GA6 손님이 바뀌면 대기 안내 원문도 비움")
+	main._set_lang("en")
+	ok(not main.pat_line.visible, "r2 GA6 숨긴 대기 안내는 언어를 바꿔도 다시 뜨지 않음")
+	main._set_lang("ko")
+	# r2 GA2: Day 2 Lukas at 14:10, the HUD clock and the Seoul cell show the same minute, also as the clock ticks
+	main.set_job("trade")
+	main.gs = trade_at(2, "t2_lukas_incoterms")
+	main.stage.apply_upgrades(["world_clock_dashboard"])
+	main._set_clock(str(main.gs.guest().arrivalTime))
+	main.stage._colon_on = true
+	main.stage._update_clock_board()
+	ok(main.clock_lbl.text == "14:10" and (main.stage.clock_labels[0] as Label).text == main.clock_lbl.text, "r2 GA2 루카스 방문 HUD 14:10과 시차 보드 서울 14:10이 같음")
+	main.clock_min += 7
+	main._draw_clock()
+	ok(main.clock_lbl.text == "14:17" and (main.stage.clock_labels[0] as Label).text == "14:17", "r2 GA2 근무 시계가 흘러도 서울 시각이 분 단위로 같이 감")
+	main._set_clock("09:05")
+	ok((main.stage.clock_labels[0] as Label).text == "09:05" and (main.stage.clock_labels[3] as Label).text == "16:05", "r2 GA2 Day 1 아침 09:05, LA 전날 16:05")
 	main.set_job("trade")
 	var gk = fresh_trade()
 	checkin(gk, "EX-1205"); gk.finish_guest()

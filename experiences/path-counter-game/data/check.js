@@ -144,7 +144,9 @@ for (const job of JOBS) {
         const rev = audit.choices.find((c) => c.id === clue.revealedBy);
         if (!rev || !rev.ledgerResolved) bad(`${tag} ${audit.id} 단서를 여는 선택지가 정산을 맞추지 않음`);
         // 호텔은 사비로 숫자만 덮는 선택지가 있고, 무역은 맞추지 않은 선택지가 모두 차이를 남겨야 함
-        const gapAfter = (c) => (c.ledgerResolved ? 0 : c.auditGap !== undefined ? c.auditGap : cl.diff + (c.effect.cashDelta || 0));
+        // auditGap은 Godot에서 int()로 읽으므로 문자열 "0" 같은 값은 차액을 0원으로 지워 버림: 유한한 숫자만 받음
+        for (const c of audit.choices) if (c.auditGap !== undefined && (typeof c.auditGap !== 'number' || !Number.isFinite(c.auditGap))) bad(`${tag} ${audit.id}.${c.id} auditGap ${JSON.stringify(c.auditGap)}이 유한한 숫자가 아님`);
+        const gapAfter = (c) => (c.ledgerResolved ? 0 : c.auditGap !== undefined ? Number(c.auditGap) : cl.diff + (c.effect.cashDelta || 0));
         if (job.auditCover && !audit.choices.some((c) => !c.ledgerResolved && gapAfter(c) === 0)) bad(`${tag} ${audit.id} 숫자만 덮는 선택지의 cashDelta가 차이를 메우지 않음`);
         if (!job.auditCover) for (const c of audit.choices) if (!c.ledgerResolved && gapAfter(c) === 0) bad(`${tag} ${audit.id}.${c.id} 대조 없이 정산 차이가 0원으로 사라짐`);
         const resolvedGap = audit.choices.filter((c) => c.ledgerResolved).map(gapAfter);

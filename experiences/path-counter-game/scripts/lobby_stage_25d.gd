@@ -114,6 +114,10 @@ var lounge_rim: Node2D
 var _show_data: Array = []
 var _lounge_data: Array = []
 var _colon_on := true
+## Seoul time on the world clock board, kept in step with the HUD work clock (main.gd _draw_clock).
+var clock_hour := 9
+var clock_min := 0
+var has_clock_time := false
 
 var characters: Array = []
 var jihoon: Node = null
@@ -728,14 +732,38 @@ func _update_clock_board() -> void:
 	if clock_labels.is_empty():
 		return
 	var base := 9
-	match lighting_mode:
-		"trade_afternoon":
-			base = 13
-		"trade_evening":
-			base = 18
+	var mins := 0
+	if has_clock_time:
+		base = clock_hour
+		mins = clock_min
+	else:
+		match lighting_mode:
+			"trade_afternoon":
+				base = 13
+			"trade_evening":
+				base = 18
 	for i in clock_labels.size():
 		var h := posmod(base + int(CLOCK_OFFSETS[i]), 24)
-		(clock_labels[i] as Label).text = "%02d%s00" % [h, ":" if _colon_on else " "]
+		(clock_labels[i] as Label).text = "%02d%s%02d" % [h, ":" if _colon_on else " ", mins]
+
+
+## Follows the HUD work clock ("14:10"). An empty or malformed time falls back to the
+## lighting mode's fixed hour, so the board never shows a made up time.
+func set_clock_time(t: String) -> void:
+	var p := t.strip_edges().split(":")
+	var ok := p.size() == 2 and p[0].is_valid_int() and p[1].is_valid_int()
+	if ok:
+		var hh := int(p[0])
+		var mm := int(p[1])
+		ok = hh >= 0 and mm >= 0 and mm < 60
+		if ok:
+			clock_hour = posmod(hh, 24)
+			clock_min = mm
+	has_clock_time = ok
+	if not ok:
+		clock_hour = 9
+		clock_min = 0
+	_update_clock_board()
 
 
 # ------------------------------------------------------------------ props API

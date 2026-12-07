@@ -84,6 +84,8 @@ var pat_role: Label
 var pat_fill: ColorRect
 var pat_track: Control
 var pat_line: Label
+## Source line (dict or string) behind pat_line, so a language switch can redraw it.
+var pat_line_src = null
 var step_lbl: Label
 var streak := 0
 var streak_pill: PanelContainer
@@ -193,43 +195,47 @@ func _ready() -> void:
 
 
 ## Runs from before the job split kept one save.json; it becomes the hotel slot.
+## Never renames onto the hotel slot: on Windows that rename deletes the target first, so two
+## windows racing here could lose both files. Instead one window claims the old save by renaming
+## it to a unique name nobody else uses, and only that window writes the hotel slot.
 func _migrate_legacy_save() -> void:
 	if not save_paths.has("hotel"):
 		return
-	var hotel_slot: String = save_paths.hotel
-	if not FileAccess.file_exists(legacy_save_path) or FileAccess.file_exists(hotel_slot):
-		return
-	var d := DirAccess.rename_absolute(ProjectSettings.globalize_path(legacy_save_path), ProjectSettings.globalize_path(hotel_slot))
-	if d == OK:
-		return
-	# a second window may have moved it a moment ago: then the hotel slot is already the real save
-	if FileAccess.file_exists(hotel_slot):
-		return
-	_copy_legacy_save(legacy_save_path, hotel_slot)
+	_migrate_legacy_to(legacy_save_path, str(save_paths.hotel))
 
 
-## Fallback copy when the rename fails. Writes a temp file and renames it into place, and only
-## when the old save still reads as a save, so an empty or half read file never replaces progress.
-static func _copy_legacy_save(src: String, dst: String) -> bool:
-	if not FileAccess.file_exists(src) or FileAccess.file_exists(dst):
+static func _migrate_legacy_to(legacy: String, hotel_slot: String) -> bool:
+	if not FileAccess.file_exists(legacy) or FileAccess.file_exists(hotel_slot):
 		return false
-	var txt := FileAccess.get_file_as_string(src)
+	var claimed := legacy + ".claim." + str(OS.get_process_id()) + "." + str(Time.get_ticks_usec())
+	var legacy_abs := ProjectSettings.globalize_path(legacy)
+	var claimed_abs := ProjectSettings.globalize_path(claimed)
+	if FileAccess.file_exists(claimed):
+		return false
+	# a racing window finds the old save gone here and leaves without touching the hotel slot
+	if DirAccess.rename_absolute(legacy_abs, claimed_abs) != OK or not FileAccess.file_exists(claimed):
+		return false
+	var txt := FileAccess.get_file_as_string(claimed)
 	if txt.strip_edges() == "" or typeof(JSON.parse_string(txt)) != TYPE_DICTIONARY:
+		# not a readable save: put it back where it was and leave the hotel slot alone
+		if not FileAccess.file_exists(legacy):
+			DirAccess.rename_absolute(claimed_abs, legacy_abs)
 		return false
-	var tmp := dst + ".migrating"
-	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f == null:
+	if FileAccess.file_exists(hotel_slot):
+		DirAccess.remove_absolute(claimed_abs)
 		return false
-	f.store_string(txt)
-	f.close()
-	var tmp_abs := ProjectSettings.globalize_path(tmp)
-	if FileAccess.file_exists(dst):
-		DirAccess.remove_absolute(tmp_abs)
-		return false
-	if DirAccess.rename_absolute(tmp_abs, ProjectSettings.globalize_path(dst)) != OK:
-		DirAccess.remove_absolute(tmp_abs)
-		return false
-	return true
+	var f := FileAccess.open(hotel_slot, FileAccess.WRITE)
+	var wrote := false
+	if f != null:
+		wrote = f.store_string(txt)
+		f.close()
+	if wrote and FileAccess.file_exists(hotel_slot) and FileAccess.get_file_as_string(hotel_slot) == txt:
+		DirAccess.remove_absolute(claimed_abs)
+		return true
+	# the write failed: give the old save back so the next launch can try again
+	if not FileAccess.file_exists(legacy):
+		DirAccess.rename_absolute(claimed_abs, legacy_abs)
+	return false
 
 
 ## Switches the whole client to a job: its campaign, save slot, desk props, dock and labels.
@@ -703,6 +709,7 @@ func _build_hud() -> void:
 	pat_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	pat_line.custom_minimum_size.x = W - 260
 	pat_line.visible = false
+	pat_line_src = null
 	pv.add_child(pat_line)
 
 
@@ -893,6 +900,9 @@ func _set_clock(hhmm: String) -> void:
 
 func _draw_clock() -> void:
 	clock_lbl.text = "%02d:%02d" % [int(clock_min / 60) % 24, clock_min % 60]
+	# the trade world clock board shows the same Seoul minute as the HUD
+	if is_instance_valid(stage):
+		stage.set_clock_time(clock_lbl.text)
 
 
 func _toggle_mute() -> void:
@@ -1062,6 +1072,8 @@ func _set_lang(code: String) -> void:
 	lang = code
 	_paint_lang()
 	_render_bubble(true)
+	if is_instance_valid(pat_line) and pat_line.visible and pat_line_src != null:
+		pat_line.text = tx(pat_line_src)
 
 
 func _paint_lang() -> void:
@@ -1390,6 +1402,9 @@ func _save(phase: String) -> void:
 
 ## One confirmation before a stored run is thrown away.
 func _ask_restart() -> void:
+	# during the job switch fade the save slot is about to change under the player
+	if _switching_job:
+		return
 	if not FileAccess.file_exists(save_path):
 		_restart()
 		return
@@ -1663,6 +1678,7 @@ func _reset_guest_ui(gd: Dictionary) -> void:
 	pat_name.text = str(gd.get("name", ""))
 	pat_role.text = str(gd.get("roleTag", ""))
 	pat_line.visible = false
+	pat_line_src = null
 	pat_box.visible = true
 	act_next.visible = false
 	act_talk.visible = false
@@ -2883,6 +2899,7 @@ func _on_resolved() -> void:
 		_bump_streak()
 	act_talk.visible = false
 	pat_line.visible = false
+	pat_line_src = null
 	var last: bool = gs.guest_index >= gs.guest_count() - 1
 	act_next_lbl.text = _u("lastGuest", "마감 정산") if last else _u("nextGuest", "다음 손님")
 	_name_control(act_next, act_next_lbl.text)
@@ -3133,6 +3150,9 @@ func show_promotion() -> void:
 
 
 func _restart() -> void:
+	# a keyboard confirm during the job switch fade must not delete a save new_game() then refuses to replace
+	if _switching_job:
+		return
 	if FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	new_game()
@@ -3367,6 +3387,7 @@ func _on_patience(e: String) -> void:
 			if tx(ln) == "":
 				return
 			var warm: bool = gs.patience_warm()
+			pat_line_src = ln
 			pat_line.text = tx(ln)
 			pat_line.visible = true
 			if not modal.visible:
