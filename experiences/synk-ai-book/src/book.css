@@ -5,6 +5,8 @@
 @font-face{font-family:'Inter Tight';src:url('../../../docs/브랜드_폰트/플랫폼_웹/InterTight-Regular.woff2') format('woff2');font-weight:400 500;font-display:swap}
 @font-face{font-family:'Inter Tight';src:url('../../../docs/브랜드_폰트/플랫폼_웹/InterTight-SemiBold.woff2') format('woff2');font-weight:600 700;font-display:swap}
 @font-face{font-family:'DM Mono';src:url('../../../docs/브랜드_폰트/플랫폼_웹/DMMono-Medium.woff2') format('woff2');font-weight:400 500;font-display:swap}
+/* 영문판 · 몽골어판: 라틴 + 키릴(Ө ө Ү ү)과 ₮까지 한 벌로 그리는 가변 서체 */
+@font-face{font-family:'Inter Tight Variable';src:url('../../../docs/브랜드_폰트/InterTight/InterTight-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
 
 :root{
   --void:#000000;--step:#0A0A0B;--paper:#F3F1EC;--coral:#F96859;
@@ -17,10 +19,15 @@
   --pad:clamp(20px,4vw,64px);
   color-scheme:dark;
 }
+html[lang="en"],html[lang="mn"]{
+  --sans:'Inter Tight Variable','Inter Tight',system-ui,sans-serif;
+  --num:'Inter Tight Variable','Inter Tight',system-ui,sans-serif;
+}
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;background:var(--void)}
 html[data-sheet="1"]{overflow:hidden}
 body{margin:0;background:var(--void);color:var(--paper);font-family:var(--sans);-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word;overflow-x:hidden}
+html[lang="en"] body,html[lang="mn"] body{word-break:normal}
 img{display:block;max-width:100%;height:auto}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -40,8 +47,16 @@ a{color:inherit}
 /* ===== 머리 ===== */
 .b-nav{position:absolute;left:0;right:0;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;height:64px;padding:0 var(--pad)}
 .b-logo{font:600 14px/1 var(--num);letter-spacing:.16em}
-.b-nav-buy{background:none;border:0;padding:10px 0;color:rgba(243,241,236,.84);font:500 14px/1 var(--sans);transition:color .2s ease}
+.b-nav-right{display:flex;align-items:center;gap:clamp(14px,2.6vw,36px);min-width:0}
+.b-nav-buy{background:none;border:0;padding:10px 0;color:rgba(243,241,236,.84);font:500 14px/1 var(--sans);white-space:nowrap;transition:color .2s ease}
 .b-nav-buy:hover{color:#fff}
+/* 언어 전환: 작은 대문자 셋, 사이에 가는 세로 결. 지금 언어만 밝은 종이색 + 산호색 1px 밑줄 */
+.b-lang{display:flex;align-items:center}
+.b-lang a{position:relative;padding:10px 9px;font:500 11.5px/1 var(--num);letter-spacing:.14em;color:var(--soft);text-decoration:none;transition:color .2s ease}
+.b-lang a+a::before{content:"";position:absolute;left:0;top:50%;width:1px;height:10px;margin-top:-5px;background:var(--hair2)}
+.b-lang a:hover{color:var(--paper)}
+.b-lang a[aria-current="page"]{color:var(--paper)}
+.b-lang a[aria-current="page"]::after{content:"";position:absolute;left:9px;right:calc(9px + .14em);bottom:3px;height:1px;background:var(--coral)}
 
 /* ===== 히어로 ===== */
 .b-hero{position:relative;min-height:min(100svh,940px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:center;gap:clamp(16px,3vw,48px);padding:80px var(--pad) 48px;overflow:hidden}
@@ -157,6 +172,9 @@ html[data-sheet="1"] .sheet{transform:none;visibility:visible;transition:transfo
 .ck-opt-price{grid-row:1/3;grid-column:2;align-self:center;font-size:19px;font-weight:500;color:var(--paper)}
 .ck-methods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .ck-m{height:38px;padding:0 4px;font:500 13px/1 var(--sans);white-space:nowrap}
+/* 결제 수단이 2개(영문판) · 4개(몽골어판)면 2열로 고르게. 이름이 길어 좁은 화면에선 두 줄까지 허용한다 */
+.ck-methods[data-n="2"],.ck-methods[data-n="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ck-methods[data-n="2"] .ck-m,.ck-methods[data-n="4"] .ck-m{height:auto;min-height:38px;padding:7px 8px;line-height:1.25;white-space:normal;text-wrap:balance}
 .ck-note,.ck-hint,.ck-fine{margin:6px 0 0;font:400 12px/1.6 var(--sans);color:var(--soft)}
 .ck-input{display:block;width:100%;height:38px;padding:0 2px;border:0;border-bottom:1px solid var(--hair2);border-radius:0;background:none;font:400 16px/1 var(--sans);color:var(--paper)}
 .ck-input::placeholder{color:rgba(243,241,236,.38)}
@@ -247,6 +265,14 @@ html[data-sheet="1"] .sheet{transform:none;visibility:visible;transition:transfo
   .sheet-head{padding:0 20px}
   .sheet-body{padding:20px 20px 28px}
 }
+/* 375px 한 줄: 로고 · KR EN MN · 구매 단추가 겹치거나 줄바꿈되지 않게 간격과 글자를 줄인다 */
+@media (max-width:480px){
+  .b-nav-right{gap:10px}
+  .b-lang a{padding:10px 6px;font-size:11px;letter-spacing:.1em}
+  .b-lang a[aria-current="page"]::after{left:6px;right:calc(6px + .1em)}
+  .b-nav-buy{font-size:13px}
+}
+@media (max-width:360px){.b-logo{letter-spacing:.1em}.b-lang a{padding:10px 5px}.b-lang a[aria-current="page"]::after{left:5px;right:calc(5px + .1em)}}
 @media (max-width:380px){
   .ck-proof{grid-template-columns:1fr}
   .ck-proof .ck-lab{margin:0 0 8px}

@@ -101,7 +101,7 @@ const FORBIDDEN = ['체험', '데모', 'DEMO', '시안', '원클릭', '웹북 �
 /* =================== 빌드 =================== */
 test('빌드: dist/ai/book/에 페이지 · 스크립트 · 그림 · 서체 · 사용권이 모두 나온다', () => {
   const { log } = build();
-  for (const f of ['index.html', 'book.css', 'book.mjs', 'copy.mjs', 'assets/book_obsidian.webp', 'fonts/SUIT-Variable.woff2', 'fonts/InterTight-Regular.woff2', 'fonts/InterTight-SemiBold.woff2', 'fonts/DMMono-Medium.woff2', 'fonts/SUIT-OFL.txt', 'fonts/InterTight-OFL.txt', 'fonts/DMMono-OFL.txt']) {
+  for (const f of ['index.html', 'en/index.html', 'mn/index.html', 'book.css', 'book.mjs', 'copy.mjs', 'copy_en.mjs', 'copy_mn.mjs', 'assets/book_obsidian.webp', 'assets/book_obsidian_en.webp', 'assets/book_obsidian_mn.webp', 'fonts/InterTight-Variable.woff2', 'fonts/SUIT-Variable.woff2', 'fonts/InterTight-Regular.woff2', 'fonts/InterTight-SemiBold.woff2', 'fonts/DMMono-Medium.woff2', 'fonts/SUIT-OFL.txt', 'fonts/InterTight-OFL.txt', 'fonts/DMMono-OFL.txt']) {
     assert.ok(fs.existsSync(path.join(OUT, f)), `${f}가 없다`);
   }
   assert.match(log, /지음: experiences\/synk-ai-book\/dist\/ai\/book\//);
@@ -111,7 +111,7 @@ test('빌드: dist/ai/book/에 페이지 · 스크립트 · 그림 · 서체 · 
 test('빌드: 모든 자산 주소의 ?v= 지문이 그 파일 내용과 맞는다', () => {
   const { html, css, js } = build();
   const refs = [
-    ...[...html.matchAll(/\b(?:href|src)="(?!https?:|mailto:|data:|#|\/)([^"]+)"/g)].map((m) => m[1]),
+    ...[...html.matchAll(/\b(?:href|src)="(?!https?:|mailto:|data:|#|\/)([^"]+)"/g)].map((m) => m[1]).filter((r) => !r.endsWith('/')), // 언어 전환 링크(./ · en/ · mn/)는 페이지 주소
     ...[...css.matchAll(/url\('([^']+)'\)/g)].map((m) => m[1]),
     ...[...js.matchAll(/from '\.\/([^']+)'/g)].map((m) => m[1]),
   ];
@@ -602,4 +602,396 @@ test('GB11: 로컬 ?api= 시험 서버 쿼리는 PG 복귀 주소에도 이어 �
   await B.runCheckout(baseState(), { client: B.createClient({ fetchImpl: f2 }), storage: memStorage(), pageUrl: local, loadPortOne: async () => ({ requestPayment: async (r) => { po.push(r); return { code: 'X' }; } }) });
   assert.equal(new URL(po[0].redirectUrl).searchParams.get('api'), 'http://127.0.0.1:8787');
   assert.match(srcBook(), /const pageUrl = returnUrl\(location\.origin \+ location\.pathname, loc\);/, '화면도 같은 복귀 주소를 쓴다');
+});
+
+/* =================== 다국어(KR · EN · MN) =================== */
+const LANGS = [
+  { lang: 'ko', dir: '', copy: 'src/copy.mjs', cover: 'assets/book_obsidian.webp', currency: 'KRW', bookId: 'ai-manual-v1', methods: 5 },
+  { lang: 'en', dir: 'en', copy: 'src/copy_en.mjs', cover: 'assets/book_obsidian_en.webp', currency: 'USD', bookId: 'ai-manual-en-v1', methods: 2 },
+  { lang: 'mn', dir: 'mn', copy: 'src/copy_mn.mjs', cover: 'assets/book_obsidian_mn.webp', currency: 'MNT', bookId: 'ai-manual-mn-v1', methods: 4 },
+];
+const pageOf = (L) => { build(); return fs.readFileSync(path.join(OUT, L.dir, 'index.html'), 'utf8'); };
+/** 언어판마다 따로 띄운 book.mjs(같은 모듈을 공유하면 앞의 한국어 시험이 흔들리므로 ?locale=로 다른 인스턴스) */
+async function loadLocale(lang) {
+  const L = LANGS.find((x) => x.lang === lang);
+  const B = await import(pathToFileURL(path.join(HERE, 'src/book.mjs')).href + `?locale=${lang}`);
+  const pack = await load(L.copy);
+  B.useLocale(pack);
+  return { B, ...pack };
+}
+const enOrder = (over = {}) => ({ orderId: ORDER_ID, status: 'RESERVED', bookId: 'ai-manual-en-v1', productId: 'ai-manual-en-24w', planName: '24 Weeks of Live Updates', amount: 49, mode: 'preorder_ready', payment: { provider: 'none', mode: 'preorder_ready' }, ...over });
+
+test('다국어 빌드: ko · en · mn 세 페이지, en · mn은 ../로 공용 자산 한 벌을 지문까지 맞춰 쓴다', () => {
+  build();
+  for (const L of LANGS) {
+    const html = pageOf(L);
+    const up = L.dir ? '../' : '';
+    assert.ok(html.includes(`<html lang="${L.lang}">`), `${L.lang}: html lang`);
+    assert.ok(html.includes(`<body data-locale="${L.lang}">`), `${L.lang}: body data-locale`);
+    const canon = `https://synk.im/ai/book/${L.dir ? `${L.dir}/` : ''}`;
+    assert.ok(html.includes(`<link rel="canonical" href="${canon}">`) && html.includes(`<meta property="og:url" content="${canon}">`), `${L.lang}: canonical · og:url`);
+    for (const [hl, u] of [['ko', ''], ['en', 'en/'], ['mn', 'mn/'], ['x-default', '']]) assert.ok(html.includes(`<link rel="alternate" hreflang="${hl}" href="https://synk.im/ai/book/${u}">`), `${L.lang}: hreflang ${hl}`);
+    assert.ok(!/\{\{|\}\}/.test(html), `${L.lang}: 빈 자리`);
+    assert.doesNotMatch(html, /docs\/브랜드_폰트|fonts\.googleapis|fonts\.gstatic|cdn\.jsdelivr|unpkg|cdnjs|sun-typeface/i, `${L.lang}: 원본 서체 경로 · 바깥 CDN`);
+    for (const want of [`href="${up}book.css?v=`, `src="${up}book.mjs?v=`, `src="${up}${L.cover}?v=`]) assert.ok(html.includes(want), `${L.lang}: ${want}`);
+    const refs = [...html.matchAll(/\b(?:href|src)="(?!https?:|mailto:|data:|#|\/)([^"]+)"/g)].map((m) => m[1]).filter((r) => !r.endsWith('/'));
+    assert.ok(refs.length >= 5, `${L.lang}: 자산 주소 ${refs.length}곳`);
+    for (const r of refs) {
+      const [file, q] = r.split('?');
+      if (L.dir) assert.ok(file.startsWith('../'), `${L.lang}: 공용 자산은 ../로 — ${r}`); else assert.ok(!file.startsWith('../'), `ko: ../ 없음 — ${r}`);
+      const abs = path.resolve(OUT, L.dir, file);
+      assert.ok(!path.relative(OUT, abs).startsWith('..'), `${r}가 dist/ai/book/ 밖`);
+      assert.equal(q, `v=${sha10(fs.readFileSync(abs))}`, `${L.lang}: ${r} 지문`);
+    }
+  }
+  for (const d of ['en', 'mn']) assert.deepEqual(fs.readdirSync(path.join(OUT, d)), ['index.html'], `${d}/에는 페이지만`);
+  // book.mjs가 부르는 세 문구 파일 모두 지문이 맞고, 문구 파일은 원본과 바이트까지 같다(빌드가 글자를 손대지 않음)
+  const js = fs.readFileSync(path.join(OUT, 'book.mjs'), 'utf8');
+  for (const f of ['copy.mjs', 'copy_en.mjs', 'copy_mn.mjs']) {
+    assert.ok(js.includes(`'./${f}?v=${sha10(fs.readFileSync(path.join(OUT, f)))}'`), `book.mjs → ${f} 지문`);
+    assert.ok(fs.readFileSync(path.join(OUT, f)).equals(fs.readFileSync(path.join(HERE, 'src', f))), `${f}가 원본과 다르다`);
+  }
+  for (const f of ['book_obsidian_en.webp', 'book_obsidian_mn.webp']) assert.ok(fs.readFileSync(path.join(OUT, 'assets', f)).equals(fs.readFileSync(path.join(HERE, 'src/assets', f))), f);
+});
+
+test('다국어 서체: Inter Tight 가변(정본)을 fonts/로 싣고 en · mn은 그 서체로, 키릴 Ө · Ү · ₮까지 담는다', () => {
+  const { css } = build();
+  assert.ok(fs.readFileSync(path.join(OUT, 'fonts/InterTight-Variable.woff2')).equals(fs.readFileSync(path.join(REPO, 'docs/브랜드_폰트/InterTight/InterTight-Variable.woff2'))));
+  const face = [...css.matchAll(/@font-face\s*\{[^}]*\}/g)].map((m) => m[0]).find((f) => /font-family:'Inter Tight Variable'/.test(f));
+  assert.ok(face && /url\('fonts\/InterTight-Variable\.woff2\?v=[0-9a-f]{10}'\)/.test(face) && /font-weight:100 900/.test(face), 'Inter Tight Variable @font-face');
+  assert.match(css, /html\[lang="en"\],html\[lang="mn"\]\{\s*--sans:'Inter Tight Variable','Inter Tight',system-ui,sans-serif;\s*--num:'Inter Tight Variable','Inter Tight',system-ui,sans-serif;?\s*\}/);
+  assert.match(css, /html\[lang="en"\] body,html\[lang="mn"\] body\{word-break:normal\}/);
+  for (const L of LANGS.filter((x) => x.dir)) assert.ok(pageOf(L).includes('href="../fonts/InterTight-Variable.woff2?v='), `${L.lang}: 본문 서체 미리 받기`);
+  // 서체 파일에 Ө(U+04E8) · ө · Ү(U+04AE) · ү · ₮(U+20AE) 글리프가 있는지는 cmap 대신 실브라우저(qa/check.mjs)에서 적재 · 폭으로 본다
+});
+
+test('언어 전환: KR · EN · MN 상대 주소가 로컬 · synk.im 모두에서 제 페이지로 간다', () => {
+  const want = { ko: { ko: './', en: 'en/', mn: 'mn/' }, en: { ko: '../', en: './', mn: '../mn/' }, mn: { ko: '../', en: '../en/', mn: './' } };
+  for (const L of LANGS) {
+    const html = pageOf(L);
+    const nav = html.match(/<nav class="b-lang" aria-label="Language"[^>]*>([\s\S]*?)<\/nav>/);
+    assert.ok(nav, `${L.lang}: <nav class="b-lang" aria-label="Language">`);
+    const links = [...nav[1].matchAll(/<a href="([^"]+)" lang="(\w+)"[^>]*>(\w+)<\/a>/g)].map((m) => ({ href: m[1], lang: m[2], label: m[3], current: m[0].includes('aria-current="page"') }));
+    assert.deepEqual(links.map((a) => a.label), ['KR', 'EN', 'MN']);
+    for (const a of links) {
+      assert.equal(a.href, want[L.lang][a.lang], `${L.lang} → ${a.lang}`);
+      assert.equal(a.current, a.lang === L.lang, `${L.lang}: aria-current`);
+      for (const origin of ['https://synk.im', 'http://127.0.0.1:5173']) {
+        const here = `${origin}/ai/book/${L.dir ? `${L.dir}/` : ''}`;
+        assert.equal(new URL(a.href, here).pathname, `/ai/book/${a.lang === 'ko' ? '' : `${a.lang}/`}`, `${here} → ${a.label}`);
+      }
+    }
+    assert.match(html, /<div class="b-nav-right">\s*<nav class="b-lang"[\s\S]*?<\/nav>\s*<button type="button" class="b-nav-buy"/, `${L.lang}: 언어 전환 · 구매 단추를 오른쪽에 나란히`);
+  }
+});
+
+test('다국어 문구: en · mn 페이지가 네온 확정 문구(copy_en · copy_mn)를 한 글자도 바꾸지 않고 그린다', async () => {
+  for (const L of LANGS.filter((x) => x.dir)) {
+    const { COPY, UI } = await load(L.copy);
+    const html = pageOf(L);
+    const text = textOf(html);
+    const want = [COPY.logo, COPY.navBuy, COPY.eyebrow, COPY.titleA, COPY.titleB, COPY.promise, COPY.setLabel, COPY.setBody, COPY.cta, COPY.ctaNote, COPY.ctaSub,
+      ...COPY.inc.flatMap((x) => [x.big, x.unit, x.name, x.body]), COPY.planTitle, COPY.common, ...COPY.plans.flatMap((p) => [p.name, p.sub, p.priceText]), COPY.noAuto,
+      COPY.methodTitle, ...COPY.methods.map((m) => m.name), COPY.emailLabel, COPY.emailHint, COPY.agreeA, COPY.agreeB, COPY.refund, ...COPY.faq.flatMap((f) => [f.q, f.a]),
+      UI.cmpTitle, UI.cmpLead, ...UI.cmpHead, ...UI.cmpRows.flat(), UI.cmpFoot, UI.partsTitle, UI.partsLead, ...UI.parts.flat(), UI.infoTitle, ...UI.info.flat(), UI.faqTitle, UI.buyAgainTitle, UI.readerNote, UI.readerLink, UI.total, UI.totalSub,
+      `${COPY.footBrand} | ${COPY.footSupportLabel} ${COPY.footEmail} | ${COPY.footPrivacy}`];
+    for (const w of want) assert.ok(text.includes(w), `${L.lang} 페이지에 없다: ${w}`);
+    assert.equal(`${COPY.footSupportLabel} ${COPY.footEmail}`, COPY.footContact, `${L.lang}: 푸터 문의 = footContact`);
+    assert.ok(html.includes(`<title>${html.match(/<title>([^<]*)<\/title>/)[1]}</title>`) && decode(html.match(/<title>([^<]*)<\/title>/)[1]) === UI.title, `${L.lang}: title`);
+    assert.ok(decode(html).includes(`<em>${L.lang === 'en' ? 'Vibe Coding' : 'Вайб Кодинг'}</em>`), `${L.lang}: 제목 강조`);
+    assert.ok(!/[가-힣]/.test(text), `${L.lang} 화면에 한국어가 섞였다: ${(text.match(/.{0,20}[가-힣]+.{0,20}/) || [''])[0]}`);
+    assert.ok(!/원\b|\d원/.test(text), `${L.lang}: 원화 표기`);
+    assert.equal((html.match(/data-open-checkout/g) || []).length, 3);
+  }
+  const ko = pageOf(LANGS[0]);
+  assert.ok(textOf(ko).includes('SYNK | 문의 hello@synk.im | 개인정보 처리방침'), 'ko 푸터 그대로');
+});
+
+test('결제 시트: 결제 수단 개수(5 · 2 · 4) · 증빙 · 공급가액/부가세는 언어판 설정대로', async () => {
+  for (const L of LANGS) {
+    const { COPY, LOCALE } = await load(L.copy);
+    const html = pageOf(L);
+    const methods = [...html.matchAll(/<button type="button" class="ck-m" data-qa="method" data-v="([^"]+)" aria-pressed="(true|false)">([^<]*)<\/button>/g)];
+    assert.equal(methods.length, L.methods, `${L.lang}: 결제 수단 단추`);
+    assert.deepEqual(methods.map((m) => m[1]), COPY.methods.map((m) => m.v));
+    assert.deepEqual(methods.map((m) => m[2]), COPY.methods.map((_, i) => String(i === 0)));
+    assert.ok(html.includes(`<div class="ck-methods" data-n="${L.methods}"`), `${L.lang}: data-n`);
+    const proof = html.match(/<section class="ck-sec ck-proof"( hidden)?>/);
+    assert.ok(proof, `${L.lang}: 증빙 칸(시험 · 스크립트용 자리)`);
+    assert.equal(Boolean(proof[1]), !LOCALE.showProof, `${L.lang}: 증빙 숨김`);
+    assert.equal((html.match(/class="ck-sum-tax"/g) || []).length, LOCALE.showTaxSplit ? 2 : 0, `${L.lang}: 공급가액 · 부가세 줄`);
+    assert.equal(html.includes('data-qa="supply"'), LOCALE.showTaxSplit);
+  }
+  const { css } = build();
+  assert.match(css, /\.ck-methods\[data-n="2"\],\.ck-methods\[data-n="4"\]\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}/);
+});
+
+test('통화: formatPrice — KRW 39,000원 · USD $29 · MNT ₮49,000, 결제 단추도 언어판 통화', async () => {
+  const B = await load('src/book.mjs');
+  assert.equal(B.formatPrice(39000, 'KRW'), '39,000원');
+  assert.equal(B.formatPrice(39000, 'KRW'), B.won(39000), 'KRW는 won() 그대로');
+  assert.equal(B.formatPrice(29, 'USD'), '$29');
+  assert.equal(B.formatPrice(1049, 'USD'), '$1,049');
+  assert.equal(B.formatPrice(49000, 'MNT'), '₮49,000');
+  assert.equal(B.formatPrice(59000), '59,000원', '한국어판 기본 통화');
+  const en = await loadLocale('en');
+  assert.equal(en.B.formatPrice(29), '$29');
+  assert.equal(en.B.payLabel(29, 'preorder_ready'), en.COPY.payPreorder.replace('{금액}', '$29'));
+  assert.equal(en.B.payLabel(49, 'pg_live'), 'Pay $49');
+  const mn = await loadLocale('mn');
+  assert.equal(mn.B.payLabel(49000, 'preorder_ready'), '₮49,000 захиалга өгөх');
+  assert.ok(pageOf(LANGS[1]).includes(`<span data-qa="pay-label">${en.B.esc(en.COPY.payPreorder.replace('{금액}', '$29'))}</span>`));
+  assert.ok(pageOf(LANGS[2]).includes('<span data-qa="pay-label">₮49,000 захиалга өгөх</span>'));
+  assert.equal(B.payLabel(39000, 'pg_live'), '39,000원 결제하기', '언어판 인스턴스를 바꿔도 한국어판은 그대로');
+});
+
+test('카탈로그(en · mn): 그 언어판 bookId만 보고, 원화가 아니면 서버가 pg_live여도 preorder_ready', async () => {
+  for (const lang of ['en', 'mn']) {
+    const { B, COPY, LOCALE } = await loadLocale(lang);
+    assert.equal(B.BOOK_ID, LOCALE.bookId);
+    const plans = COPY.plans.map((p) => ({ productId: p.productId, price: p.price }));
+    const live = { mode: 'pg_live', pg: { mode: 'pg_live', provider: 'portone-v2' }, books: [
+      { bookId: 'ai-manual-v1', currency: 'KRW', plans: [{ productId: 'ai-manual-12w', price: 39000 }] },
+      { bookId: LOCALE.bookId, currency: LOCALE.currency, plans: [...plans, { productId: 'ai-manual-12w', price: 39000 }] }] };
+    const c = B.parseCatalog(live);
+    assert.equal(c.mode, 'preorder_ready', `${lang}: 국내 PG가 pg_live여도 비원화는 예약 접수`);
+    assert.deepEqual(Object.keys(c.prices), COPY.plans.map((p) => p.productId), `${lang}: 그 언어판 상품만`);
+    assert.equal(c.prices[COPY.plans[0].productId].price, COPY.plans[0].price);
+    const krw = B.parseCatalog({ mode: 'pg_live', books: [{ bookId: LOCALE.bookId, currency: 'KRW', plans }] });
+    assert.deepEqual([krw.mode, krw.prices], ['preorder_ready', {}], `${lang}: 통화가 언어판과 다르면 가격을 받지 않는다`);
+    assert.deepEqual(B.parseCatalog({ mode: 'pg_live', books: [{ bookId: 'ai-manual-v1', plans: [{ productId: 'ai-manual-12w', price: 39000 }] }] }), { mode: 'preorder_ready', pg: null, prices: {} }, `${lang}: 한국어판 책만 있으면 정가 · 예약`);
+  }
+  const B = await load('src/book.mjs');
+  assert.equal(B.parseCatalog({ mode: 'pg_live', books: [{ bookId: 'ai-manual-v1', currency: 'KRW', plans: [] }] }).mode, 'pg_live', '한국어판 원화는 그대로 pg_live');
+  assert.equal(B.parseCatalog({ mode: 'pg_live', books: [{ bookId: 'ai-manual-v1', currency: 'USD', plans: [] }] }).mode, 'preorder_ready');
+});
+
+test('검사 · 주문 본문(en · mn): 증빙은 보지 않고 receiptType none으로 보낸다, 오류 문구는 그 언어', async () => {
+  for (const lang of ['en', 'mn']) {
+    const { B, UI, COPY } = await loadLocale(lang);
+    const st = baseState({ productId: COPY.plans[1].productId, method: COPY.methods.at(-1).v, proof: 'cash', proofNo: 'abc-not-a-number' });
+    assert.deepEqual(B.validate(st), {}, `${lang}: 증빙 번호 검사 없음`);
+    assert.equal(B.validate(baseState({ email: 'x', agree: false })).email, UI.errEmail);
+    assert.equal(B.validate(baseState({ agree: false })).agree, UI.errAgree);
+    const body = B.orderBody(st, 'rid');
+    assert.deepEqual(body, { productId: COPY.plans[1].productId, paymentMethod: COPY.methods.at(-1).v, email: 'reader@example.com', receiptType: 'none', receiptNumber: '', consentAccepted: true, consentVersion: '2026-12-v1', source: 'web', requestId: 'rid' });
+    assert.ok(!('amount' in body) && !('price' in body) && !('currency' in body));
+    assert.equal(B.orderBody(baseState({ productId: 'ai-manual-12w' }), 'r').productId, COPY.plans[0].productId, `${lang}: 모르는 상품은 그 언어판 첫 구성`);
+    assert.equal(B.errorText(new B.StoreError('server', { message: '요청이 많아요.' })), UI.errServer, `${lang}: 서버의 한국어 문구를 그대로 띄우지 않는다`);
+    assert.equal(B.errorText(new B.StoreError('network')), UI.errNetwork);
+  }
+});
+
+test('흐름(en): 예약 접수 → $ 영수증, 서버가 pg_live를 돌려줘도 국내 PG 결제창을 열지 않는다', async () => {
+  const { B, COPY, UI } = await loadLocale('en');
+  const fetchImpl = mockFetch({ 'POST /api/store/orders': () => [201, { version: 1, order: enOrder(), receiptToken: 'rt' }] });
+  const deps = { client: B.createClient({ fetchImpl }), storage: memStorage(), pageUrl: 'https://synk.im/ai/book/en/', loadPortOne: () => assert.fail('PG 금지'), loadToss: () => assert.fail('PG 금지') };
+  const out = await B.runCheckout(baseState({ productId: 'ai-manual-en-24w', method: 'polar', proof: 'none', expect: { amount: 49, mode: 'preorder_ready' } }), deps);
+  assert.equal(out.kind, 'reserved');
+  assert.deepEqual(fetchImpl.calls[0].body.receiptType, 'none');
+  const screen = textOf(B.reservedHTML(out));
+  for (const w of [COPY.reservedTitle, COPY.reservedBody, ORDER_ID, '24 Weeks of Live Updates', '$49', UI.copy, UI.back]) assert.ok(screen.includes(w), w);
+  assert.ok(!/원|[가-힣]/.test(screen), `영문 영수증에 한국어: ${screen}`);
+  const liveOrder = { ...enOrder({ status: 'PENDING_PAYMENT', mode: 'pg_live' }), payment: { mode: 'pg_live', provider: 'portone-v2', storeId: 's', channelKey: 'c', amount: 49 } };
+  const live = mockFetch({ 'POST /api/store/orders': () => [201, { order: liveOrder, receiptToken: 'rt' }] });
+  await assert.rejects(() => B.runCheckout(baseState({ productId: 'ai-manual-en-24w', method: 'card', expect: { amount: 49, mode: 'preorder_ready' } }), { ...deps, client: B.createClient({ fetchImpl: live }) }), (err) => err instanceof B.StoreError && err.kind === 'server' && !err.retryable);
+  const paid = textOf(B.paidHTML({ orderId: ORDER_ID, order: { ...enOrder({ status: 'PAID', productId: 'ai-manual-en-12w', planName: '12 Weeks of Live Updates', amount: 29 }), downloads: { pdf: 'p', kit: 'k' } }, accessCode: 'C', email: 'a@b.co', method: 'polar' }));
+  for (const w of [COPY.paidTitle, '$29', UI.paidAmount, 'Apple / Google Pay (Global)', UI.dlPdf, UI.dlKit]) assert.ok(paid.includes(w), w);
+  assert.ok(!paid.includes(UI.supply) && !paid.includes(UI.vat + ' '), '영문 영수증엔 공급가액 · 부가세 줄이 없다');
+});
+
+test('흐름(mn): 예약 접수 → ₮ 영수증, 구성 · 수단 이름은 copy_mn 그대로', async () => {
+  const { B, COPY } = await loadLocale('mn');
+  const order = enOrder({ bookId: 'ai-manual-mn-v1', productId: 'ai-manual-mn-12w', planName: COPY.plans[0].name, amount: 49000 });
+  const fetchImpl = mockFetch({ 'POST /api/store/orders': () => [201, { order, receiptToken: 'rt' }] });
+  const out = await B.runCheckout(baseState({ productId: 'ai-manual-mn-12w', method: 'transfer', proof: 'none' }), { client: B.createClient({ fetchImpl }), storage: memStorage(), pageUrl: 'https://synk.im/ai/book/mn/' });
+  assert.equal(out.kind, 'reserved');
+  assert.equal(fetchImpl.calls[0].body.paymentMethod, 'transfer');
+  const screen = textOf(B.reservedHTML(out));
+  for (const w of [COPY.reservedTitle, COPY.plans[0].name, '₮49,000']) assert.ok(screen.includes(w), w);
+  assert.equal(B.methodName('transfer'), 'QPay / Шилжүүлгийн захиалга');
+});
+
+/* =================== GPT · 카본 교차 검수 후속(A1 · GA1 · GA2 · GA5) =================== */
+/** 아주 작은 가짜 DOM: 선택자 → 요소 목록을 직접 매어 둔다(lockLocaleLoadFailure · preserveLocalApiOnLangLinks가 쓰는 만큼만). */
+function fakeEl(props = {}) {
+  const { attrs: initAttrs = {}, children = {}, ...rest } = props;
+  const attrs = new Map(Object.entries(initAttrs));
+  const listeners = {};
+  const el = {
+    dataset: {}, hidden: false, disabled: false, inert: true, textContent: '', focused: 0, ...rest,
+    getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+    setAttribute: (k, v) => attrs.set(k, String(v)),
+    removeAttribute: (k) => attrs.delete(k),
+    hasAttribute: (k) => attrs.has(k),
+    addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
+    fire: (type, ev = {}) => { const e = { prevented: false, preventDefault() { e.prevented = true; }, ...ev }; for (const fn of listeners[type] || []) fn(e); return e; },
+    focus: () => { el.focused++; },
+    querySelectorAll: (sel) => children[sel] || [],
+  };
+  return el;
+}
+function fakeCheckoutDoc(priceText) {
+  const docEl = fakeEl();
+  const opt = fakeEl(), method = fakeEl(), email = fakeEl(), agree = fakeEl();
+  const retry = fakeEl({ hidden: true, textContent: 'Try again' });
+  const pay = fakeEl();
+  const price = fakeEl({ textContent: priceText });
+  const payLabel = fakeEl({ textContent: `Reserve · ${priceText}` });
+  const alertText = fakeEl();
+  const alertBox = fakeEl({ hidden: true });
+  const form = fakeEl({ children: { 'input,button,select,textarea': [opt, method, email, agree, retry, pay] } });
+  const sheet = fakeEl({ attrs: { inert: '' } });
+  const openBtn = fakeEl(), closeBtn = fakeEl();
+  const map = { '#checkout': [sheet], '.ck': [form], '.ck-alert': [alertBox], '[data-qa=alert-text]': [alertText], '[data-qa=retry]': [retry], '.ck-pay': [pay], '[data-open-checkout]': [openBtn], '[data-close-checkout]': [closeBtn], '[data-qa=price]': [price], '[data-qa=pay-label]': [payLabel] };
+  const doc = fakeEl({ documentElement: docEl });
+  doc.querySelector = (sel) => (map[sel] || [])[0] || null;
+  doc.querySelectorAll = (sel) => map[sel] || [];
+  return { doc, docEl, form, sheet, alertBox, alertText, retry, pay, price, payLabel, inputs: [opt, method, email, agree], openBtn, closeBtn };
+}
+const freshBook = (tag) => import(pathToFileURL(path.join(HERE, 'src/book.mjs')).href + `?t=${tag}`);
+
+test('A1 / GA1: en · mn 문구 묶음을 못 불러오면 boot()를 부르지 않고 잠근다(한국어 KRW로 떨어지지 않음)', async () => {
+  for (const lang of ['en', 'mn']) {
+    const B = await freshBook(`a1-${lang}`);
+    let booted = 0; const failed = [];
+    const r = await B.startPage({ lang, importPack: async () => { throw new TypeError('Failed to fetch dynamically imported module'); }, start: () => { booted++; }, onFail: (l, err) => failed.push([l, err]) });
+    assert.equal(r, 'locked', lang);
+    assert.equal(booted, 0, `${lang}: 적재 실패에 boot()가 돌면 안 된다`);
+    assert.deepEqual(failed.map((f) => f[0]), [lang]);
+    // 다른 언어 묶음(예: 한국어)이 돌아와도 잠근다
+    const ko = await load('src/copy.mjs');
+    let booted2 = 0;
+    assert.equal(await B.startPage({ lang, importPack: async () => ko, start: () => { booted2++; }, onFail: () => {} }), 'locked');
+    assert.equal(booted2, 0, `${lang}: 언어가 다른 묶음으로 boot()`);
+    // 정상 적재면 그 언어로 바꾼 뒤 boot()
+    const L = LANGS.find((x) => x.lang === lang);
+    let booted3 = 0;
+    const ok = await B.startPage({
+      lang,
+      importPack: (p) => { assert.equal(p, B.LOCALE_PACKS[lang]); return load(L.copy); },
+      start: () => { booted3++; assert.equal(B.LOCALE.currency, L.currency); },
+      onFail: (l, err) => assert.fail(`실패 없음: ${err}`),
+    });
+    assert.equal(ok, 'boot');
+    assert.equal(booted3, 1);
+    assert.equal(B.BOOK_ID, L.bookId);
+  }
+  // 한국어판은 묶음 없이 바로 boot()
+  const B = await freshBook('a1-ko');
+  let k = 0;
+  assert.equal(await B.startPage({ lang: 'ko', importPack: () => assert.fail('ko는 불러올 묶음이 없다'), start: () => { k++; }, onFail: () => assert.fail('ko 실패 없음') }), 'boot');
+  assert.equal(k, 1);
+  // 브라우저 진입부: 실패 경로가 boot() 대신 lockLocaleLoadFailure로 간다(예전의 경고만 찍고 boot() 하던 꼴이 없다)
+  const src = srcBook();
+  const tail = src.slice(src.lastIndexOf("if (typeof window !== 'undefined'"));
+  assert.match(tail, /await startPage\(\{[\s\S]*start: boot,[\s\S]*onFail: \(lang, err\) => \{[^}]*lockLocaleLoadFailure\(lang\);/);
+  assert.ok(!/^\s*boot\(\);\s*$/m.test(tail), '진입부에서 boot()를 무조건 부르지 않는다');
+});
+
+test('A1 / GA1: lockLocaleLoadFailure — 폼 잠금 · 결제 단추 막음 · 그 언어 고정 안내 · 다시 불러오기만, 가격은 그대로', async () => {
+  const B = await freshBook('a1-lock');
+  const want = {
+    en: ['Could not load checkout module. Please reload the page.', 'Reload', '$29'],
+    mn: ['Төлбөрийн модулийг ачаалж чадсангүй. Хуудсыг дахин ачаална уу.', 'Дахин ачаалах', '₮49,000'],
+  };
+  for (const [lang, [text, label, priceText]] of Object.entries(want)) {
+    const d = fakeCheckoutDoc(priceText);
+    let reloads = 0;
+    const out = B.lockLocaleLoadFailure(lang, d.doc, () => { reloads++; });
+    assert.deepEqual(out, { lang, text, reload: label });
+    assert.equal(d.form.dataset.locked, '1', `${lang}: .ck data-locked="1"`);
+    for (const el of d.inputs) assert.equal(el.disabled, true, `${lang}: 입력이 막혀야 한다`);
+    assert.equal(d.pay.disabled, true, `${lang}: .ck-pay disabled`);
+    assert.equal(d.pay.getAttribute('aria-disabled'), 'true');
+    assert.equal(d.alertBox.hidden, false);
+    assert.equal(d.alertText.textContent, text);
+    assert.equal(d.retry.textContent, label);
+    assert.equal(d.retry.disabled, false, `${lang}: 다시 불러오기만 살아 있다`);
+    assert.equal(d.retry.hidden, false);
+    d.retry.fire('click');
+    assert.equal(reloads, 1, `${lang}: 다시 불러오기 → location.reload()`);
+    assert.equal(d.form.fire('submit').prevented, true, `${lang}: 제출돼도 막는다`);
+    // 가격 · 합계 · 결제 단추 글을 한국어 39,000원으로 덮지 않는다
+    assert.equal(d.price.textContent, priceText);
+    assert.equal(d.payLabel.textContent, `Reserve · ${priceText}`);
+    for (const el of [d.price, d.payLabel, d.alertText, d.retry]) assert.ok(!/원|39,000|[가-힣]/.test(el.textContent), `${lang}: 한국어 · 원화가 섞임: ${el.textContent}`);
+    assert.equal(d.docEl.dataset.localeError, '1');
+    // 시트 열기 · 닫기 최소 동작
+    assert.equal(d.openBtn.fire('click').prevented, true);
+    assert.equal(d.docEl.dataset.sheet, '1');
+    assert.equal(d.sheet.hasAttribute('inert'), false);
+    d.closeBtn.fire('click');
+    assert.equal(d.docEl.dataset.sheet, '0');
+    assert.equal(d.sheet.hasAttribute('inert'), true);
+    d.openBtn.fire('click');
+    d.doc.fire('keydown', { key: 'Escape' });
+    assert.equal(d.docEl.dataset.sheet, '0', `${lang}: Esc로 닫힌다`);
+  }
+  // 문구 파일을 못 불렀을 때 쓰는 고정 문구라 book.mjs 안에 있어야 한다(문구 파일에서 빌려오지 않음)
+  assert.ok(srcBook().includes("'Could not load checkout module. Please reload the page.'") && srcBook().includes("'Төлбөрийн модулийг ачаалж чадсангүй. Хуудсыг дахин ачаална уу.'"));
+});
+
+test('GA2: 로컬 ?api=는 언어 전환 링크에도 이어 가고, 공개 주소 · 이상한 주소에선 붙이지 않는다', async () => {
+  const B = await freshBook('ga2');
+  const want = { ko: { ko: './', en: 'en/', mn: 'mn/' }, en: { ko: '../', en: './', mn: '../mn/' }, mn: { ko: '../', en: '../en/', mn: './' } };
+  const docOf = (hrefs) => {
+    const links = hrefs.map((h) => fakeEl({ attrs: { href: h } }));
+    return { links, querySelectorAll: (sel) => (sel === '.b-lang a[href]' ? links : []) };
+  };
+  const api = 'http://127.0.0.1:8787';
+  for (const L of LANGS) {
+    const hrefs = Object.values(want[L.lang]);
+    for (const hostname of ['localhost', '127.0.0.1']) {
+      const doc = docOf(hrefs);
+      assert.equal(B.preserveLocalApiOnLangLinks(doc, { search: `?api=${encodeURIComponent(api)}&open=checkout`, hostname }), 3);
+      const here = `http://${hostname}:5173/ai/book/${L.dir ? `${L.dir}/` : ''}`;
+      for (const [i, a] of doc.links.entries()) {
+        const u = new URL(a.getAttribute('href'), here);
+        assert.equal(u.searchParams.get('api'), api, `${L.lang} ${hrefs[i]} → ${a.getAttribute('href')}`);
+        assert.equal(u.pathname, new URL(hrefs[i], here).pathname, '갈 페이지는 그대로');
+        assert.equal(u.searchParams.has('open'), false, 'api 말고 다른 쿼리는 옮기지 않는다');
+      }
+      assert.ok(doc.links.some((a) => a.getAttribute('href').startsWith('./?api=')), '지금 페이지(./)도 포함');
+    }
+    // 공개 주소: 절대 붙이지 않는다
+    for (const hostname of ['synk.im', 'www.synk.im', 'localhost.evil.example']) {
+      const doc = docOf(hrefs);
+      assert.equal(B.preserveLocalApiOnLangLinks(doc, { search: '?api=https://evil.example', hostname }), 0, hostname);
+      assert.deepEqual(doc.links.map((a) => a.getAttribute('href')), hrefs, `${hostname}: 링크가 바뀌면 안 된다`);
+    }
+    // 로컬이어도 api가 없거나 http(s)가 아니면 그대로
+    for (const search of ['', '?open=checkout', '?api=', '?api=javascript:alert(1)', '?api=file:///etc/passwd', '?api=not a url']) {
+      const doc = docOf(hrefs);
+      assert.equal(B.preserveLocalApiOnLangLinks(doc, { search, hostname: '127.0.0.1' }), 0, search);
+      assert.deepEqual(doc.links.map((a) => a.getAttribute('href')), hrefs, search);
+    }
+  }
+  assert.match(srcBook(), /preserveLocalApiOnLangLinks\(document, \{ search: location\.search, hostname: location\.hostname \}\);/, '브라우저 진입부가 부른다');
+});
+
+test('GA5: 빌드 검사 — 폴더 주소(…/)는 <a href>만, <img src="./"> · <script src> · <link href> 폴더 주소는 실패', async () => {
+  const { classifyLocalRefs } = await load('build.mjs'); // node가 직접 돌린 게 아니면 빌드는 돌지 않는다
+  const ok = classifyLocalRefs('<nav class="b-lang"><a href="./" lang="ko">KR</a><a href="../en/" lang="en">EN</a><a href="mn/">MN</a><a href="../">..</a></nav><img src="assets/a.webp?v=0123456789">');
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.links.map((r) => r.ref), ['./', '../en/', 'mn/', '../']);
+  assert.deepEqual(ok.assets.map((r) => `${r.tag} ${r.attr}`), ['img src']);
+  for (const bad of ['<img class="obs" src="./" alt="">', '<img src="assets/">', '<script type="module" src="../"></script>', '<link rel="stylesheet" href="en/">', '<img src=".">', '<img src="">', '<source src="./?v=0123456789">']) {
+    const r = classifyLocalRefs(`<p>x</p>${bad}<a href="./">KR</a>`);
+    assert.equal(r.errors.length, 1, bad);
+    assert.match(r.errors[0], /디렉터리 자산 금지/, bad);
+    assert.deepEqual(r.links.map((x) => x.ref), ['./'], bad);
+  }
+  // 실제로 지은 세 페이지는 걸리는 것이 없고, 폴더 링크는 언어 전환 셋뿐
+  for (const L of LANGS) {
+    const r = classifyLocalRefs(pageOf(L));
+    assert.deepEqual(r.errors, [], L.lang);
+    assert.equal(r.links.length, 3, `${L.lang}: 폴더 링크는 언어 전환 셋`);
+    assert.ok(r.links.every((x) => x.tag === 'a' && x.attr === 'href'));
+    assert.ok(r.assets.every((x) => /\?v=[0-9a-f]{10}$/.test(x.ref)), `${L.lang}: 자산은 모두 지문`);
+  }
+  // 빌드 스크립트가 같은 검사로 실패시킨다(자산 · 링크를 가리지 않던 endsWith('/') 허용 분기는 없다)
+  const src = fs.readFileSync(path.join(HERE, 'build.mjs'), 'utf8');
+  assert.match(src, /const refs = classifyLocalRefs\(html\);\s*if \(refs\.errors\.length\) fail\(/);
+  assert.ok(!src.includes("if (r.endsWith('/'))"));
 });

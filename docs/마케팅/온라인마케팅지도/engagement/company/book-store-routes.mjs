@@ -9,7 +9,7 @@ import { BookFault, ORDER_STATUS } from './book-store.mjs';
 // - 솔리오 앱: /api/native/solio/library* (솔리오 피드백과 같은 PC 앱 Bearer 확인)
 // - 관리자: /api/admin/book-orders* (회사 관리자 세션 + 같은 출처 + CSRF)
 // 모든 응답은 Cache-Control: no-store. 이메일 · 코드 · 토큰을 로그에 남기지 않는다.
-export const BOOK_STORE_PATHS = Object.freeze({ books: '/api/store/books', orders: '/api/store/orders', downloads: '/api/store/downloads', webhook: '/api/store/webhooks/portone', library: '/api/native/solio/library', admin: '/api/admin/book-orders' });
+export const BOOK_STORE_PATHS = Object.freeze({ books: '/api/store/books', orders: '/api/store/orders', downloads: '/api/store/downloads', webhook: '/api/store/webhooks/portone', polarWebhook: '/api/store/webhooks/polar', library: '/api/native/solio/library', admin: '/api/admin/book-orders' });
 const ALLOWED_ORIGINS = ['https://synk.im', 'https://www.synk.im'];
 const LOCAL_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -17,10 +17,21 @@ const ORDER_PATH = /^\/api\/store\/orders\/(SYNK-\d{6}-[A-Z0-9]{6})(?:\/(confirm
 const DOWNLOAD_PATH = /^\/api\/store\/downloads\/(pdf|kit)$/;
 const ADMIN_PATH = /^\/api\/admin\/book-orders\/(SYNK-\d{6}-[A-Z0-9]{6})\/(mark-paid|refund)$/;
 const fault = (status, code, message = code, retryable = false) => new BookFault(status, code, message, retryable);
+// 판본 언어별 내려받기 파일(환경 변수 이름, 받는 파일 이름). 다른 언어 파일로 대신 내보내지 않는다
+const DOWNLOAD_FILES = Object.freeze({
+  ko: Object.freeze({ pdf: ['SYNK_BOOK_PDF_PATH', 'SYNK_AI_Vibe_Coding_Manual_v1.3.pdf'], kit: ['SYNK_BOOK_KIT_PATH', 'SYNK_AI_Workspace_Kit_v1.3.zip'] }),
+  en: Object.freeze({ pdf: ['SYNK_BOOK_PDF_PATH_EN', 'SYNK_Practical_AI_Vibe_Coding_Manual_v1.3_EN.pdf'], kit: ['SYNK_BOOK_KIT_PATH_EN', 'AI_Workspace_Kit_v1.3_EN.zip'] }),
+  mn: Object.freeze({ pdf: ['SYNK_BOOK_PDF_PATH_MN', 'SYNK_Practical_AI_Vibe_Coding_Manual_v1.3_MN.pdf'], kit: ['SYNK_BOOK_KIT_PATH_MN', 'AI_Workspace_Kit_v1.3_MN.zip'] }),
+});
+export function bookDownloadFile(lang, kind) {
+  // toString · __proto__ 같은 상속 키로 엉뚱한 값이 나가지 않게 두 단계 모두 자기 칸인지 본다
+  const entry = typeof lang === 'string' && typeof kind === 'string' && Object.hasOwn(DOWNLOAD_FILES, lang) && Object.hasOwn(DOWNLOAD_FILES[lang], kind) ? DOWNLOAD_FILES[lang][kind] : null;
+  return entry ? { envName: entry[0], fileName: entry[1] } : null;
+}
 
 export function isBookStorePath(path) {
   return path === BOOK_STORE_PATHS.books || path === BOOK_STORE_PATHS.orders || path.startsWith(BOOK_STORE_PATHS.orders + '/') || path.startsWith(BOOK_STORE_PATHS.downloads + '/') || path === BOOK_STORE_PATHS.webhook
-    || path === BOOK_STORE_PATHS.library || path === BOOK_STORE_PATHS.library + '/claim' || path === BOOK_STORE_PATHS.admin || path.startsWith(BOOK_STORE_PATHS.admin + '/');
+    || path === BOOK_STORE_PATHS.polarWebhook || path === BOOK_STORE_PATHS.library || path === BOOK_STORE_PATHS.library + '/claim' || path === BOOK_STORE_PATHS.admin || path.startsWith(BOOK_STORE_PATHS.admin + '/');
 }
 
 /* identity: createNativeBearerIdentity가 만든 함수(req, clientId?) → synkUserId
@@ -113,8 +124,9 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
       const token = url.searchParams.get('token') || '';
       const verified = books.verifyDownloadToken(token, { now: stamp() });
       if (!verified || verified.kind !== kind) throw fault(403, 'INVALID_DOWNLOAD_TOKEN', '내려받기 링크가 만료되었거나 올바르지 않아요.');
-      const notReady = [200, { version: 1, ok: true, orderId: verified.orderId, kind, ready: false, message: '정식 파일 배포 연결 준비 중입니다.' }];
-      const filePath = kind === 'pdf' ? process.env.SYNK_BOOK_PDF_PATH : process.env.SYNK_BOOK_KIT_PATH;
+      const lang = verified.lang || 'ko', target = bookDownloadFile(lang, kind);
+      const notReady = [200, { version: 1, ok: true, orderId: verified.orderId, kind, lang, ready: false, message: '정식 파일 배포 연결 준비 중입니다.' }];
+      const filePath = target ? process.env[target.envName] : undefined;
       // 파일이 없으면 내려받은 것이 아니다. downloadedAt(환불 제한)을 남기지 않는다
       if (!filePath) return notReady;
       // 파일을 실제로 연 뒤에만 기록하고 헤더를 쓴다. 열기 실패는 200 전에 오류로 끝난다
@@ -125,7 +137,7 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
         throw fault(503, 'DOWNLOAD_UNAVAILABLE', '파일을 열지 못했어요. 잠시 후 다시 시도해 주세요.', true);
       }
       try { books.recordUsage(verified.orderId, 'download', stamp()); } catch (error) { stream.destroy(); throw error; }
-      const name = kind === 'pdf' ? 'SYNK_AI_Vibe_Coding_Manual_v1.3.pdf' : 'SYNK_AI_Workspace_Kit_v1.3.zip';
+      const name = target.fileName;
       res.writeHead(200, { 'Content-Type': kind === 'pdf' ? 'application/pdf' : 'application/zip', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
       // pipeline은 고객이 받는 중에 끊으면 파일 스트림을 닫고 바로 끝난다(파일 디스크립터가 남지 않는다)
       try { await pipeline(stream, res); } catch { stream.destroy(); if (!res.destroyed) res.destroy(); }
@@ -137,6 +149,13 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
       const body = await raw(req, 65536);
       available();
       return [200, await books.handlePortoneWebhook(body, req.headers, { now: stamp() })];
+    }
+    if (path === BOOK_STORE_PATHS.polarWebhook) {
+      if (method !== 'POST') throw fault(405, 'METHOD_NOT_ALLOWED');
+      noQuery(url);
+      const body = await raw(req, 65536);
+      available();
+      return [200, await books.handlePolarWebhook(body, req.headers, { now: stamp() })];
     }
     if (path === BOOK_STORE_PATHS.library || path === BOOK_STORE_PATHS.library + '/claim') {
       const claim = path.endsWith('/claim');
