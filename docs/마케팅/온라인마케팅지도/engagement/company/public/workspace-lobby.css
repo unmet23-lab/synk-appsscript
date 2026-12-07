@@ -347,9 +347,16 @@ body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 /* 수업 전용 틀의 머리 줄은 흰 판이라 로고를 뒤집지 않는다(흰 바탕 위 흰 로고였다) */
 .teaching-only-shell .teaching-only-bar img{filter:none;height:30px;width:auto}
 /* 불러오기 실패 화면도 노랑 위 유리 판이다(Fable F2) */
-#app.boot-shell .initial-loading{background:transparent;min-height:0;padding:0}
-#app.boot-shell .initial-loading .empty{border:0;border-radius:22px;background:var(--lobby-glass);box-shadow:var(--lobby-lift);color:var(--lobby-label)}
-#app.boot-shell .boot-card{background:var(--lobby-glass);border:0;border-radius:22px;box-shadow:var(--lobby-lift);color:var(--lobby-label)}
+#app.boot-shell .initial-loading{background:transparent;min-height:0;padding:0;gap:16px}
+#app.boot-shell .initial-loading .brand-logo{width:auto;height:44px;margin:-10px 0 -6px;filter:var(--lobby-logo)}
+#app.boot-shell .initial-loading .empty{width:min(420px,calc(100vw - 48px));padding:28px 26px;border:0;border-radius:24px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label)}
+/* 첫 진입 카드: 글이 둥근 모서리 밖으로 새지 않게 안쪽 여백과 폭을 준다. 로고 SVG는 위 32% · 아래 26%가 빈 자리라 음수 여백으로 글과의 간격을 맞춘다 */
+#app.boot-shell .boot-card{width:min(320px,calc(100vw - 48px));padding:32px 32px 28px;gap:14px;border:0;border-radius:26px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label);text-align:center}
+#app.boot-shell .boot-card .brand-logo{width:auto;height:52px;margin:-12px 0 -8px;filter:var(--lobby-logo)}
+#app.boot-shell .boot-card p{margin:0;font:500 14px/1.5 var(--ws-sans);letter-spacing:-.015em;color:var(--lobby-label2);word-break:keep-all}
+#app.boot-shell .boot-card .loading-line{width:112px;max-width:100%;height:3px;border-radius:999px;background:linear-gradient(90deg,rgba(20,20,20,.08) 0%,rgba(20,20,20,.42) 50%,rgba(20,20,20,.08) 100%);background-size:200% 100%}
+/* 동작 줄이기: 위 막대 규칙보다 뒤에 둬야 흐르는 바탕까지 멈춘 회색으로 덮인다 */
+@media (prefers-reduced-motion:reduce){#app.boot-shell .boot-card .loading-line{animation:none;background:rgba(20,20,20,.18)}}
 .auth-layout{position:relative;overflow:hidden;background:var(--lobby-bg);color:var(--lobby-fg);padding:96px 18px 120px}
 .auth-layout::after{content:"Workspace" / "";position:absolute;left:clamp(20px,3.4vw,52px);bottom:-.16em;font:300 clamp(96px,13.5vw,200px)/1 'WS Display','Noto Serif Display',Georgia,serif;letter-spacing:-.05em;color:var(--lobby-fg);pointer-events:none;white-space:nowrap;z-index:0}
 .auth-layout .auth-shell-inner{position:static;max-width:420px;gap:0}

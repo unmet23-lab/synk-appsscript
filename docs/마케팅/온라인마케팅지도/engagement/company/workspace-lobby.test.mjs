@@ -267,3 +267,52 @@ test('night office lower panel: hovered buttons and error lines keep their text 
   assert.ok(rr >= 7, 'retry on the night error line ' + rr.toFixed(2));
   assert.ok(jelly.includes('html[data-lobby-theme="night"] .synk-workspace .marin-error>button{color:#FED027}'));
 });
+
+// 12-08 유호님 캡처: 첫 진입 카드의 「워크스페이스를 불러오고 있어요.」가 둥근 유리 카드 밖으로 새어 보였다.
+// 카드는 폭 · 안쪽 여백 · 가운데 맞춤을 갖고, 로고는 실제 SVG 비율(181:128)로 자리를 잡고, 불러오는 줄이 움직임을 보인다.
+test('the first loading card keeps its words inside the glass card, with the logo at its real ratio and a quiet loading line', () => {
+  const html = read('./public/index.html').replace(/\r\n/g, '\n');
+  const card = /<div class="boot-card" role="status" aria-live="polite">([\s\S]*?)<\/div>/.exec(html);
+  assert.ok(card, 'boot card');
+  assert.ok(card[1].includes('<img src="/brand-logo.svg" alt="SYNK" class="brand-logo" width="68" height="48">'), 'logo at the 181:128 ratio');
+  assert.ok(card[1].includes('<p>워크스페이스를 불러오고 있어요.</p>'), 'the loading words stay as they are');
+  assert.ok(card[1].includes('<span class="loading-line" aria-hidden="true"></span>'), 'loading line');
+
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  // 선택자가 규칙의 맨 앞에 선 자리만 찾는다(더 긴 선택자의 꼬리와 헷갈리지 않게)
+  const rule = sel => {
+    for (let i = plain.indexOf(sel + '{'); i >= 0; i = plain.indexOf(sel + '{', i + 1)) {
+      if (i === 0 || /[{}\n]/.test(plain[i - 1])) return plain.slice(i + sel.length + 1, plain.indexOf('}', i));
+    }
+    assert.fail('missing rule ' + sel);
+  };
+  const roomy = (sel, body, min) => {
+    const pad = /(?:^|;)padding:([^;]+)/.exec(body);
+    assert.ok(pad, 'padding on ' + sel);
+    const px = pad[1].trim().split(/\s+/).map(v => { const m = /^(\d+(?:\.\d+)?)px$/.exec(v); assert.ok(m, 'px padding on ' + sel + ': ' + v); return Number(m[1]); });
+    for (const v of px) assert.ok(v >= min, `${sel} padding ${v}px >= ${min}px`);
+  };
+  const boot = rule('#app.boot-shell .boot-card');
+  roomy('#app.boot-shell .boot-card', boot, 24);
+  assert.match(boot, /(?:^|;)width:min\(320px,calc\(100vw - 48px\)\)/, 'card width respects 24px shell padding on both sides');
+  assert.match(boot, /(?:^|;)border-radius:\d+px/, 'card corners');
+  assert.match(boot, /(?:^|;)text-align:center(?:;|$)/, 'centred words');
+  assert.match(rule('#app.boot-shell .boot-card .brand-logo'), /height:\d+px/);
+  assert.match(rule('#app.boot-shell .boot-card p'), /(?:^|;)margin:0(?:;|$)/);
+  assert.match(rule('#app.boot-shell .boot-card .loading-line'), /(?:^|;)width:\d+px/);
+  // 동작 줄이기는 막대 규칙 뒤에 와야 흐르는 바탕까지 덮는다
+  const still = /@media \(prefers-reduced-motion:reduce\)\{[^@]*?#app\.boot-shell \.boot-card \.loading-line\{animation:none;background:rgba\(20,20,20,\.18\)\}/.exec(plain);
+  assert.ok(still, 'reduced motion stops the loading line');
+  assert.ok(still.index > plain.indexOf('#app.boot-shell .boot-card .loading-line{width:'), 'the stop rule comes after the moving line');
+
+  const empty = rule('#app.boot-shell .initial-loading .empty');
+  roomy('#app.boot-shell .initial-loading .empty', empty, 24);
+  assert.match(empty, /(?:^|;)width:min\(420px,calc\(100vw - 48px\)\)/, 'failure card width respects 24px shell padding on both sides');
+
+  const style = read('./public/style.css').replace(/\r\n/g, '\n');
+  const shell = /\n\.boot-shell,\n\.initial-loading \{([^}]*)\}/.exec(style);
+  assert.ok(shell, 'boot shell base rule');
+  assert.match(shell[1], /align-content: center;/);
+  assert.match(shell[1], /gap: 16px;/);
+  assert.match(style, /@media \(prefers-reduced-motion: reduce\) \{\s*\.loading-line \{ animation: none; \}\s*\}/);
+});

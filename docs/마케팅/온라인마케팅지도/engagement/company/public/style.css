@@ -325,6 +325,8 @@ textarea:disabled {
   min-height: 100dvh;
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: 16px;
   padding: 24px;
   background: var(--ws-canvas);
   color: var(--ws-ink-muted);
@@ -342,9 +344,15 @@ textarea:disabled {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 12px;
+  width: min(320px, calc(100vw - 48px));
+  padding: 30px 28px 28px;
   color: var(--ws-ink-muted);
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  text-align: center;
+  word-break: keep-all;
 }
 
 /* Buttons */
@@ -841,6 +849,10 @@ input[type="radio"] {
 @keyframes ws-loading {
   0% { background-position: 100% 0; }
   100% { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-line { animation: none; }
 }
 
 /* Numerals & Deltas */
