@@ -9,6 +9,8 @@
  *   작업 OS 잠금(바쁘면 건너뜀) → 원본 지시문(--지시문 > <상태>/skills/<id>/SKILL.md 정본만, 공통 validateCanonicalSkill) + 앱 예약
  *   SKILL.md가 정지 스텁이거나 없는지(아니면 APP_NOT_STOPPED — 앱 예약과 이중 실행 방지) → [드라이런이면 여기서 순수 JSON — 상태 · 알림 ·
  *   폴더를 건드리지 않는다] → 0토큰 사전 점검(origin-board-next) → 동시 실행 그룹 슬롯(최대 45분, 절대 마감 안에서) →
+ *   [2트랙(remoteSlotRange) 회차면 계정 여유 판정 — 짝 줄기가 돌고 빌릴 계정이 3개 미만이면 skipped_backpressure(origin_build_account_headroom),
+ *    1개뿐이면 SYNK_ORIGIN_REMOTE_ENABLED=0(원격 위임 없이 직접 진행), 2개 이상이면 =1 · SYNK_REMOTE_ALLOWED_SLOT_RANGE=<범위>] →
  *   워크트리 생성 잠금(worktree-create.lock.sqlite, 생성 구간만) → 전용 워크트리(origin/master, wsched-<id>-<YYYYMMDD>-<HHmm>-<pid>,
  *   light는 --no-checkout + sparse-checkout으로 미디어를 풀지 않음, 실패하면 반쪽 폴더 · 가지 정리) + 가볍게 · 예약사본 들기 → 워커 직전 정지 파일 재확인 →
  *   오푸스워커(남은 몫이 1분 미만이면 띄우지 않음) → 예약사본 끝 → 깨끗할 때만 워크트리 지우기(fail-closed, --force 없음) → 상태 · 알림 · 로그 정리.
@@ -221,9 +223,9 @@ function cleanupFailedWorktree({ wt, mainRepo, wtRoot, existedBefore, branchTake
   return out;
 }
 
-/** 걸린 정지 파일 이름(전체 > 수동 > 원복) 또는 null */
-function readFlagState(stateDir, id) {
-  return C.getDisabledState(stateDir, id).reason;
+/** 걸린 정지 파일 이름(전체 > 수동 > 원복) 또는 null — task에 skillFrom이 있으면 공용 원본 id(예: origin-build)의 정지 파일도 본다(P3-1). */
+function readFlagState(stateDir, id, task = null) {
+  return C.getDisabledState(stateDir, id, task).reason;
 }
 
 /**
@@ -241,22 +243,31 @@ function appSkillState(appTasksDir, id) {
   return { appError, appActive: app !== null && app.trim() !== '' && !C.isStoppedStub(app) };
 }
 
-function readSkill({ promptPath, stateDir, appTasksDir, id }) {
+function readSkill({ promptPath, stateDir, appTasksDir, id, skillId = id }) {
+  // skillFrom(origin-build 2트랙)이면 정본은 그 id의 것을 함께 쓰고, 앱 예약은 두 id 모두 정지돼 있어야 한다(이중 실행 방지).
+  const appIds = [...new Set([id, skillId])];
+  const appState = () => {
+    for (const x of appIds) {
+      const a = appSkillState(appTasksDir, x);
+      if (a.appError || a.appActive) return a;
+    }
+    return { appError: null, appActive: false };
+  };
   if (promptPath) {
     const p = path.resolve(promptPath);
     let text;
     try { text = fs.readFileSync(p, 'utf8'); } catch { return { error: 'STUB_OR_MISSING', source: p }; }
     if (C.isStoppedStub(text) || !text.trim()) return { error: 'STUB_OR_MISSING', source: p };
     // --지시문으로 돌아도 앱 예약이 살아 있으면 이중 실행이다(GA2 · GB4 · CA6).
-    const a = appSkillState(appTasksDir, id);
+    const a = appState();
     if (a.appError) return { error: 'APP_READ_ERROR', source: p, detail: String(a.appError.message || a.appError) };
     if (a.appActive) return { error: 'APP_NOT_STOPPED', source: p };
     return { text, source: p };
   }
   let canon;
-  try { canon = C.assertSafeChildPath(path.join(stateDir, 'skills'), [id, 'SKILL.md']); } catch { return { error: 'STUB_OR_MISSING', source: null }; }
+  try { canon = C.assertSafeChildPath(path.join(stateDir, 'skills'), [skillId, 'SKILL.md']); } catch { return { error: 'STUB_OR_MISSING', source: null }; }
   const v = C.validateCanonicalSkill(canon);
-  const { appActive, appError } = appSkillState(appTasksDir, id);
+  const { appActive, appError } = appState();
   if (!v.ok) {
     if (v.error === 'NOT_MIGRATED') return { error: appActive ? 'NOT_MIGRATED' : 'STUB_OR_MISSING', source: null };
     return { error: v.error, source: canon, detail: v.detail };
@@ -539,7 +550,7 @@ async function runScheduledTask(o = {}) {
     return { id, status, exitCode, alert, ...extra };
   };
 
-  const flag = readFlagState(stateDir, id);
+  const flag = readFlagState(stateDir, id, task);
   if (flag) return finish('disabled', 0, { flag });
 
   // 드라이런은 잠금 파일이 이미 있을 때만 잠가 본다(새 폴더 · 파일을 만들지 않는다).
@@ -554,7 +565,7 @@ async function runScheduledTask(o = {}) {
   let logStream = null;
   let promptFile = null;
   try {
-    const skill = readSkill({ promptPath: o.promptPath, stateDir, appTasksDir, id });
+    const skill = readSkill({ promptPath: o.promptPath, stateDir, appTasksDir, id, skillId: C.skillIdOf(task) });
     if (skill.error) {
       const status = SKILL_ERROR_STATUS[skill.error] || 'stub_or_missing';
       const r = finish(status, 2);
@@ -571,6 +582,7 @@ async function runScheduledTask(o = {}) {
         plan: {
           id, model: task.model, worktree: task.worktree, concurrencyGroup: group, groupSlots: slots,
           timeoutMin: task.timeoutMin, precheck: task.precheck || null,
+          track: task.track || null, remoteSlotRange: task.remoteSlotRange || null, remoteTimeoutSec: task.remoteTimeoutSec || null, skillId: C.skillIdOf(task),
           skillSource: skill.source, skillBytes: Buffer.byteLength(skill.text), promptBytes: Buffer.byteLength(preview),
           taskLock: taskLock ? 'acquired' : 'not_checked', stateDir, workDir: o.workDir ? path.resolve(o.workDir) : null,
           outerLimitMin: Math.round((hardDeadlineMs - startMs) / 60_000),
@@ -584,21 +596,47 @@ async function runScheduledTask(o = {}) {
       if (!ok) return { id, status: 'bad_workdir', exitCode: 2 };
     }
 
+    const precheckNotes = [];
+    let ledger = null;
     if (task.precheck === 'origin-board-next' && !o.skipPrecheck) {
       // 뺀 장 가운데 만드는중 · 검수중이 있으면 이어서 끝낼 일이 있어 건너뛰지 않는다. JSON이 깨졌거나 비0 종료면 그냥 돈다(GB6).
-      const r = runSync(spawnSyncImpl, nodeBin, [path.join(mainRepo, 'tools', '오리진판.js'), '다음', '--수', '1', '--원격', '--json'], { cwd: mainRepo, env: baseEnv, timeout: 30_000 });
+      // 줄기(track)가 있는 2트랙 회차는 그 줄기 장만 보고(--줄기 shift|enter), ALL 25% 상한을 넘는 ALL 장은 뺀다(--강제상한 · 회차 안내와 같다).
+      const boardArgs = [path.join(mainRepo, 'tools', '오리진판.js'), '다음', '--수', '1', ...(task.track ? ['--줄기', task.track, '--강제상한'] : []), '--원격', '--json'];
+      const r = runSync(spawnSyncImpl, nodeBin, boardArgs, { cwd: mainRepo, env: baseEnv, timeout: 30_000 });
       let j = null;
       try { j = r.status === 0 ? JSON.parse(r.stdout) : null; } catch { j = null; }
       if (j && Array.isArray(j.장) && j.장.length === 0 && Array.isArray(j.뺀것)
         && !j.뺀것.some((x) => x && (x.상태 === '만드는중' || x.상태 === '검수중'))) return finish('skipped_no_work', 0);
+      // 0토큰 자원 장부의 build_pause — 실제로 읽고 판정한 것(verified)만 막는다. 장부를 못 읽으면 경고만 남기고 그대로 돈다(권고는 fail-open).
+      const res = checkResourceBackpressure({ spawnSyncImpl, nodeBin, repoRoot, env: baseEnv });
+      ledger = res.ledger || null;
+      if (res.pause) return finish('skipped_backpressure', 0, { backpressure: res.reason });
+      if (res.warning) precheckNotes.push(res.warning);
     }
 
     slot = await acquireSlot({ stateDir, group, slots, waitMs: slotWaitBudgetMs(slotWaitMs, hardDeadlineMs, nowMs()), pollMs: slotPollMs, nowMs });
     if (!slot) return finish('skipped_slot_busy', 0);
     slotAcquired = true;
     // 슬롯을 기다리는 사이 정지 파일이 생겼으면 워크트리 · 예약사본 들기 전에 끝낸다(GB5).
-    const slotFlag = readFlagState(stateDir, id);
+    const slotFlag = readFlagState(stateDir, id, task);
     if (slotFlag) return finish('disabled', 0, { flag: slotFlag });
+
+    // 2트랙 회차의 계정 여유(P1-18) — 지휘관(로컬 워커) 1 + 원격 워커 1 = 계정 2개가 필요하다. 짝 줄기가 이미 돌면 그 몫 2개를 빼앗지 않는다.
+    let remoteEnabled = true;
+    let headroomNote = null;
+    if (task.remoteSlotRange) {
+      // 슬롯을 얻은 지금 시점의 장부를 반드시 새로 읽는다(검수 r4 병합 P1-4): 슬롯 대기 전 precheck에서 캐시한 ledger는
+      // 그사이 다른 회차가 계정을 빌렸거나 짝 줄기가 떠 실시간 가용 계정 수와 어긋날 수 있다.
+      // 새로 읽은 장부의 확인된 build_pause도 곧바로 따른다(검수 r5 P1-7): 슬롯을 기다리는 사이 전 계정이 소진됐으면 워커를 띄우지 않는다.
+      const postSlotRes = checkResourceBackpressure({ spawnSyncImpl, nodeBin, repoRoot, env: baseEnv });
+      ledger = postSlotRes.ledger || null;
+      if (postSlotRes.pause) return finish('skipped_backpressure', 0, { backpressure: postSlotRes.reason });
+      if (postSlotRes.warning) precheckNotes.push(postSlotRes.warning);
+      const h = decideAccountHeadroom({ ledger, activeSiblings: countActiveSiblings({ stateDir, group, slots, mySlot: slot.slot }), mySlot: slot.slot });
+      if (h.skip) return finish('skipped_backpressure', 0, { backpressure: h.why, reason: 'origin_build_account_headroom' });
+      remoteEnabled = h.remoteEnabled;
+      headroomNote = h.why;
+    }
 
     const d = nowDate();
     const sp = C.stampParts(d);
@@ -607,11 +645,20 @@ async function runScheduledTask(o = {}) {
     const logFile = path.join(logsDir, `${id}_${sp.ymd}_${sp.hm}.log`);
     logStream = fs.createWriteStream(logFile, { flags: 'a' });
     const say = (s) => logStream.write(`[실행기] ${s}\n`);
-    say(`${startIso} ${id} 시작 · 모델 ${task.model} · 그룹 ${group} 슬롯 ${slot.slot}`);
+    say(`${startIso} ${id} 시작 · 모델 ${task.model} · 그룹 ${group} 슬롯 ${slot.slot}${task.track ? ` · 줄기 ${task.track}` : ''}`);
+    for (const n of precheckNotes) say(n);
+    if (headroomNote) say(headroomNote);
 
     const env = { ...baseEnv };
     if (task.worktree === 'full') env.SYNK_LIGHT_OFF = '1';
     else delete env.SYNK_LIGHT_OFF;
+    // 2트랙 회차의 줄기 · 원격 슬롯 범위 · 원격 시간 한도를 얇은 지휘관 워커(과 그 안의 원격오푸스워커)에 넘긴다. 없는 작업은 부모 값을 물려주지 않는다.
+    // SYNK_REMOTE_ALLOWED_SLOT_RANGE는 원격 워커가 그 밖의 --슬롯 · --슬롯범위를 거절하는 강제 상한이다(P1-15). SYNK_ORIGIN_REMOTE_ENABLED는 계정 여유 판정(P1-18).
+    for (const [k, v] of [['SYNK_ORIGIN_TRACK', task.track], ['SYNK_REMOTE_SLOT_RANGE', task.remoteSlotRange], ['SYNK_REMOTE_TIMEOUT_SEC', task.remoteTimeoutSec],
+      ['SYNK_REMOTE_ALLOWED_SLOT_RANGE', task.remoteSlotRange], ['SYNK_ORIGIN_REMOTE_ENABLED', task.remoteSlotRange ? (remoteEnabled ? '1' : '0') : undefined]]) {
+      if (v === undefined || v === null || v === '') delete env[k];
+      else env[k] = String(v);
+    }
 
     let wt = null;
     let workDir = o.workDir ? path.resolve(o.workDir) : null;
@@ -632,7 +679,8 @@ async function runScheduledTask(o = {}) {
         if (budgetLeft() < MIN_WORKER_MS || (!wtCreateLock && lockWaitMs < lockWaitCap)) return await exhausted();
         if (!wtCreateLock) say('워크트리 생성 잠금 대기 한도 초과 — 잠금 없이 진행');
         // 잠금을 기다리는 사이 정지 파일이 생겼으면 워크트리를 만들지 않는다.
-        const lockFlag = readFlagState(stateDir, id);
+        // task를 함께 넘겨 공용 정지 파일(disabled-origin-build.flag 등)도 본다(검수 r4 병합 P1-5).
+        const lockFlag = readFlagState(stateDir, id, task);
         if (lockFlag) {
           wtCreateLock?.풀기(); wtCreateLock = null;
           say(`워크트리 생성 잠금 뒤 정지 파일 발견(${lockFlag}) — 워크트리를 만들지 않는다`);
@@ -713,7 +761,7 @@ async function runScheduledTask(o = {}) {
     }
 
     // 슬롯 기다림 · 워크트리 준비 사이에 되돌리기(--되돌리기)나 --끄기가 정지 파일을 만들었으면 워커를 띄우지 않는다(GA1).
-    const lateFlag = readFlagState(stateDir, id);
+    const lateFlag = readFlagState(stateDir, id, task);
     if (lateFlag) {
       say(`워커 직전 정지 파일 발견(${lateFlag}) — 워커를 띄우지 않는다`);
       let preservedLate = null;
@@ -734,7 +782,7 @@ async function runScheduledTask(o = {}) {
 
     promptFile = path.join(stateDir, 'tmp', `prompt-${id}-${process.pid}-${d.getTime()}.md`);
     C.ensurePrivateDir(path.dirname(promptFile));
-    C.writeFileAtomic(promptFile, buildAdapterPrompt(task, skill.text, workDir, startIso), { mode: 0o600 });
+    C.writeFileAtomic(promptFile, buildAdapterPrompt(task, skill.text, workDir, startIso, { remoteEnabled }), { mode: 0o600 });
 
     const worker = await runWorker({
       spawnImpl, spawnSyncImpl, nodeBin, platform, env, logStream, cwd: workDir, closeGraceMs: o.closeGraceMs,
@@ -788,8 +836,75 @@ async function runScheduledTask(o = {}) {
   }
 }
 
-function buildAdapterPrompt(task, skillText, worktreePath, nowIso) {
-  return C.buildAdapterPrompt({ task, skillText, worktreePath, nowIso });
+/** 0토큰 자원 장부(tools/자원장부.js --json)를 한 번 읽는다 — { ledger(객체 또는 null), status, missing }. */
+function readResourceLedger({ spawnSyncImpl, nodeBin, repoRoot, env }) {
+  const file = path.join(repoRoot, 'tools', '자원장부.js');
+  if (!fs.existsSync(file)) return { ledger: null, status: null, missing: true };
+  const r = runSync(spawnSyncImpl, nodeBin, [file, '--json'], { cwd: repoRoot, env, timeout: 30_000 });
+  let j = null;
+  try { j = r.status === 0 ? JSON.parse(r.stdout) : null; } catch { j = null; }
+  return { ledger: j && typeof j === 'object' ? j : null, status: r.status, missing: false };
+}
+
+/**
+ * 0토큰 자원 장부(tools/자원장부.js --json)의 build_pause를 본다 — { pause, reason, warning, ledger }.
+ * build_pause가 참이고 verified.build_pause도 참일 때만 pause(fail-closed). 장부를 못 띄우거나 JSON이 깨졌으면 warning만(fail-open).
+ */
+function checkResourceBackpressure({ spawnSyncImpl, nodeBin, repoRoot, env }) {
+  const read = readResourceLedger({ spawnSyncImpl, nodeBin, repoRoot, env });
+  if (read.missing) return { pause: false, warning: '자원 장부(tools/자원장부.js)가 없어 build_pause를 보지 못했다 — 그대로 돈다' };
+  const j = read.ledger;
+  const b = j ? (j.backpressure && typeof j.backpressure === 'object' ? j.backpressure : j) : null;
+  if (!b || typeof b.build_pause !== 'boolean') return { pause: false, ledger: j, warning: `자원 장부를 읽지 못했다(종료 ${read.status}) — build_pause를 보지 않고 그대로 돈다` };
+  if (b.build_pause === true && b.verified && b.verified.build_pause === true) {
+    return { pause: true, ledger: j, reason: String((b.까닭 && b.까닭.build_pause) || 'build_pause') };
+  }
+  if (b.build_pause === true) return { pause: false, ledger: j, warning: 'build_pause가 켜졌지만 확인되지 않은 자료라 막지 않는다' };
+  return { pause: false, ledger: j };
+}
+
+/** 같은 동시 실행 그룹에서 지금 다른 회차가 쥔 슬롯 수(내 슬롯 빼고) — 잠금 파일을 잠가 보고 곧바로 놓는다. */
+function countActiveSiblings({ stateDir, group, slots, mySlot }) {
+  let n = 0;
+  for (let i = 0; i < slots; i += 1) {
+    if (i === mySlot) continue;
+    const f = path.join(stateDir, 'locks', `group-${group}-slot-${i}.lock.sqlite`);
+    if (!fs.existsSync(f)) continue;
+    let l = null;
+    try { l = OS잠금(f, { 기다림ms: 0 }); } catch { n += 1; continue; } // 잠가 보지 못하면 돌고 있는 것으로 센다(양보 쪽)
+    if (l.busy) n += 1; else l.풀기();
+  }
+  return n;
+}
+
+/**
+ * 2트랙 회차의 계정 여유 판정(P1-18) — { skip, remoteEnabled, freeCount, activeSiblings, why }.
+ * freeCount는 자원 장부의 claude.빌릴수있는계정수(100% 미만 · 임대 안 됨). 모르면(장부 없음 · 미확인) 원래대로 원격 위임을 켠다(fail-open — 원격 워커가 자기 교착은 0초에 끝낸다).
+ * - 짝 줄기가 돌고(activeSiblings ≥ 1) freeCount < 3: 후발 슬롯(mySlot > 0)은 짝 줄기의 원격 몫을 빼앗지 않게 양보한다(skip).
+ *   0번 슬롯 주인(mySlot === 0)은 절대 양보하지 않고 원격 위임 없이(=0) 직접 진행한다(Claude r2 P2-1) — 02:30 · 14:30에 두 줄기가
+ *   함께 깨어 서로를 짝 줄기로 보더라도 둘 다 양보해 0건이 되는 일이 없다(0번 슬롯은 한 회차만 쥔다).
+ * - freeCount ≤ 1: 지휘관 + 원격 워커 2계정 분리가 안 되므로 원격 위임을 끄고(SYNK_ORIGIN_REMOTE_ENABLED=0) 이 회차 안에서 직접 진행한다.
+ * - freeCount ≥ 2: 원격 2단 위임(=1).
+ */
+function decideAccountHeadroom({ ledger, activeSiblings, mySlot }) {
+  const c = ledger && typeof ledger === 'object' && ledger.claude && typeof ledger.claude === 'object' ? ledger.claude : null;
+  // 확인됨이고 보드가 신선할 때만 확정값으로 쓴다(검수 Astra P1 — 낡은 board.json의 가용 0개로 후발 예약을 멈추지 않게).
+  const freeCount = c && c.확인됨 === true && c.보드?.신선 !== false && Number.isInteger(c.빌릴수있는계정수) ? c.빌릴수있는계정수 : null;
+  if (freeCount == null) return { skip: false, remoteEnabled: true, freeCount, activeSiblings, why: `계정 여유를 확인하지 못해 원격 위임을 그대로 켠다(짝 줄기 ${activeSiblings}개 돎)` };
+  if (activeSiblings >= 1 && freeCount < 3) {
+    if (!(Number.isInteger(mySlot) && mySlot > 0)) {
+      return { skip: false, remoteEnabled: false, freeCount, activeSiblings,
+        why: `origin-build 짝 줄기가 돌고 빌릴 수 있는 Claude 계정이 ${freeCount}개(3개 미만)지만 0번 슬롯 주인이라 양보하지 않고 원격 위임 없이(SYNK_ORIGIN_REMOTE_ENABLED=0) 직접 진행한다` };
+    }
+    return { skip: true, remoteEnabled: false, freeCount, activeSiblings,
+      why: `origin-build 짝 줄기가 돌고 있고 빌릴 수 있는 Claude 계정이 ${freeCount}개(3개 미만)라 짝 줄기의 원격 몫을 빼앗지 않게 이번 회차(슬롯 ${mySlot})는 양보한다` };
+  }
+  if (freeCount <= 1) return { skip: false, remoteEnabled: false, freeCount, activeSiblings, why: `빌릴 수 있는 Claude 계정이 ${freeCount}개라 원격 위임 없이(SYNK_ORIGIN_REMOTE_ENABLED=0) 이 회차 안에서 직접 진행한다` };
+  return { skip: false, remoteEnabled: true, freeCount, activeSiblings, why: `빌릴 수 있는 Claude 계정 ${freeCount}개 · 짝 줄기 ${activeSiblings}개 — 원격 2단 위임(SYNK_ORIGIN_REMOTE_ENABLED=1)` };
+}
+
+function buildAdapterPrompt(task, skillText, worktreePath, nowIso, { remoteEnabled = true } = {}) {
+  return C.buildAdapterPrompt({ task, skillText, worktreePath, nowIso, remoteEnabled });
 }
 
 function parseArgs(argv) {
@@ -839,6 +954,6 @@ if (require.main === module) {
 module.exports = {
   runScheduledTask, parseArgs, main, workerBudgetMs, slotWaitBudgetMs, hardDeadlineOf, readSkill, readFlagState, recordResult, mergePreserved,
   parseEndJson, uncheckedIgnored, marketingSnapshot, cleanupWorktree, runWorker, FAIL_STATUSES, ALERT_COOLDOWN_MS,
-  OUTER_EXTRA_MIN, CLEANUP_RESERVE_MS, MIN_WORKER_MS,
+  OUTER_EXTRA_MIN, CLEANUP_RESERVE_MS, MIN_WORKER_MS, checkResourceBackpressure, readResourceLedger, countActiveSiblings, decideAccountHeadroom,
   WORKTREE_ADD_TIMEOUT_MS, WORKTREE_LOCK_WAIT_MS, buildLightSparsePatterns, cleanupFailedWorktree, acquireWorktreeCreateLock,
 };

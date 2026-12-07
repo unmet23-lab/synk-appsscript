@@ -6,10 +6,10 @@
  * 받은 줄을 저장소 밖에 쌓는다. 고르고 저장소(docs/오리진/수집함/)에 넣는 일은 기획 회차가 한다.
  * Windows 「SYNK 수집」(tools/수집/돌리기.js)이 목록.json의 「오리진원천-<부서>」 줄로 부른다. AI 세션 없이 돈다.
  *
- *   node tools/수집/오리진원천수집.js <LAB|SHIFT|PULSE|PATH|ARTIST|CONTENTS|ACADEMY|LIFE|MARKETING> [--마른] [--다시] [--시간분 55]
- *     2026-12-07 Wave 1 호환 브리지: 본질은 6영문 키(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING · SHIFT) 절로 바뀌었다. Wave 2 전까지 기본 목록(부서들)은
- *     기존 4키 그대로이고, 신 6키도 인자로 받는다. 본질에 옛 절이 없으면 LAB → ACADEMY, PATH → LIFE, PULSE → ARTIST + CONTENTS + MARKETING(합친 절)으로 읽는다.
- *     요청.md 초점과 수집함 출처는 새 키 절 · 파일이 없으면 옛 키(ACADEMY → LAB 등)의 것을 읽는다.
+ *   node tools/수집/오리진원천수집.js <ARTIST|CONTENTS|ACADEMY|LIFE|MARKETING|SHIFT|LAB|PULSE|PATH> [--마른] [--다시] [--시간분 55]
+ *     2026-12-07 Wave 2A: 기본 목록(부서들)은 tools/lib/부서정의.cjs의 6영문 키(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING · SHIFT)다.
+ *     옛 4키(LAB · PULSE · PATH)는 호환 브리지로 계속 받는다. 본질에 옛 절이 없으면 LAB → ACADEMY, PATH → LIFE, PULSE → ARTIST + CONTENTS + MARKETING(합친 절)으로 읽는다.
+ *     요청.md 초점과 수집함 출처는 새 키 절 · 파일이 없으면 옛 키(ACADEMY → LAB 등)의 것을, 옛 키로 부르면 옮겨 간 새 키의 것도 읽는다.
  *     --마른    요청문과 부를 명령만 보이고 부르지 않는다(아무것도 쓰지 않는다).
  *     --다시    같은 날 이미 받았어도 다시 받는다. 앞 회차 파일은 <날짜>/이전-<시각>/으로 옮겨 둔다.
  *     --시간분  부서 하나의 전체 한도(기본 55, 주소 열기까지). 부름마다 남은 시간을 한도로 준다. 넘긴 담당은 「시간 넘김」으로 적고 남은 답으로 끝낸다.
@@ -46,9 +46,11 @@ const { spawn, spawnSync } = require('node:child_process');
 const { 뿌리, 서울날짜, 공용임시 } = require('./원천공통.js');
 const 수집모델 = require('./모델.js');
 
-const 부서들 = Object.freeze(['LAB', 'SHIFT', 'PULSE', 'PATH']); // 기본 목록 — Wave 2 전까지 4키 그대로
-const 신부서들 = Object.freeze(['ARTIST', 'CONTENTS', 'ACADEMY', 'LIFE', 'MARKETING', 'SHIFT']); // 2026-12-07 본질 정본 6키
-const 받는부서들 = Object.freeze([...new Set([...부서들, ...신부서들])]);
+const 부서정의 = require('../lib/부서정의.cjs');
+const 신부서들 = 부서정의.부서들; // 2026-12-07 본질 정본 6키
+const 부서들 = 신부서들; // 기본 목록 — Wave 2A부터 6영문 키
+const 옛부서들 = 부서정의.옛부서들; // 호환 브리지로 받는 옛 4키
+const 받는부서들 = Object.freeze([...new Set([...신부서들, ...옛부서들])]);
 /** 옛 키 → 본질의 새 절(Wave 1 호환 브리지). */
 const 옛키새절 = Object.freeze({ LAB: ['ACADEMY'], PATH: ['LIFE'], PULSE: ['ARTIST', 'CONTENTS', 'MARKETING'] });
 /** 새 키 → 요청.md 절 · 수집함 파일이 아직 옛 키로 있을 때 읽을 옛 키. */
@@ -108,7 +110,7 @@ function 카본모델() {
   const m = String(수집모델.카본.모델).match(/^(.+)-(low|medium|high|xhigh)$/);
   return m ? { 모델: m[1], 수준: m[2] } : { 모델: String(수집모델.카본.모델), 수준: 'high' };
 }
-/** 줄의 「수집」 칸 — 수집함/LAB.jsonl과 같은 꼴(「gpt-6.2-sol max」 · 「gemini-4-carbon high」). */
+/** 줄의 「수집」 칸 — 수집함/ACADEMY.jsonl과 같은 꼴(「gpt-6.2-sol max」 · 「gemini-4-carbon high」). */
 function 수집이름(담당) {
   if (담당 === 'SOL') return `${수집모델.SOL.모델} ${수집모델.SOL.추론}`;
   const c = 카본모델();
@@ -382,8 +384,15 @@ function 모은출처({ 문서뿌리, 저장뿌리, 부서, 날짜 }) {
       if (u) 항목.push({ u, 날짜: /^\d{4}-\d{2}-\d{2}$/.test(o.날짜 || '') ? o.날짜 : 기본날짜, 순: 항목.length });
     }
   };
-  읽어넣기(path.join(문서뿌리, ...문서.수집함, `${부서}.jsonl`), '0000-00-00');
-  if (새키옛키[부서]) 읽어넣기(path.join(문서뿌리, ...문서.수집함, `${새키옛키[부서]}.jsonl`), '0000-00-00'); // Wave 2 이관 전에는 옛 키 수집함이 「이미 모은」 근거다
+  const 수집함폴더 = path.join(문서뿌리, ...문서.수집함);
+  let 있는파일 = new Set();
+  try { 있는파일 = new Set(fs.readdirSync(수집함폴더)); } catch { /* 수집함 폴더 없음 */ }
+  // Wave 2 이관 전에는 옛 키 수집함이, 이관 뒤 옛 키로 부르면 옮겨 간 새 키 수집함이 「이미 모은」 근거다.
+  // 실제로 있는 파일만 열어 삭제된 옛 키 파일(LAB·PATH·PULSE.jsonl)을 헛열지 않게 한다.
+  for (const k of new Set([부서, 새키옛키[부서], ...(옛키새절[부서] || [])].filter(Boolean))) {
+    const 이름 = `${k}.jsonl`;
+    if (있는파일.has(이름)) 읽어넣기(path.join(수집함폴더, 이름), '0000-00-00');
+  }
   let 날들 = [];
   try { 날들 = fs.readdirSync(저장뿌리).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < 날짜).sort(); } catch { /* 첫 회차 */ }
   for (const d of 날들) 읽어넣기(path.join(저장뿌리, d, `${부서}_줄.jsonl`), d);
@@ -778,7 +787,7 @@ async function main(argv, 옵션 = {}) {
   const 뺀수 = 뺌.출처없음 + 뺌.이미모음 + 뺌.겹침;
   const 게시물 = 남은.filter((x) => 게시물단위(x.출처)).length;
   for (const 이름 of ['SOL', '카본']) {
-    // 담당별 주소 확인 셈과 게시물 단위 비율(「없음」을 뺀 줄로) — 장 261202-전체-collect-web-search의 완료 조건은 카본 줄만 센다
+    // 담당별 주소 확인 셈과 게시물 단위 비율(「없음」을 뺀 줄로) — 장 261202-ALL-collect-web-search의 완료 조건은 카본 줄만 센다
     const 낸것 = 연줄.filter((x) => x.수집 === 수집이름(이름));
     if (낸것.length) 담당[이름].주소확인 = 주소셈(낸것);
     const 그쪽 = 남은.filter((x) => x.수집 === 수집이름(이름));
@@ -819,7 +828,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  부서들, 신부서들, 받는부서들, 옛키새절, 새키옛키, 절합치기, 인자, main, 요청준비, 요청문짓기, 틀읽기, 부서절, 절풀기, 갈래나누기, 요청초점, 오늘초점, 모은출처,
+  부서들, 신부서들, 옛부서들, 받는부서들, 옛키새절, 새키옛키, 절합치기, 인자, main, 요청준비, 요청문짓기, 틀읽기, 부서절, 절풀기, 갈래나누기, 요청초점, 오늘초점, 모은출처,
   본문꺼내기, 객체들, 줄맞추기, 거르기, 주소꺼내기, 주소열쇠, 게시물단위, 판정, 담당돌리기, 앞회차옮기기,
   SOL인자, 카본인자, 카본글, 카본판정, 카본머리, 카본기본, agy실행, 카본모델, 수집이름, 기본저장뿌리,
   첫쪽으로갔나, 주소열기, 주소들열기, 다시내지말머리, 기다림기본,

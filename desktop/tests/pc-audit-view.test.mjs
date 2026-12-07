@@ -277,3 +277,21 @@ test('위생 구역: 확인하지 못한 저장소는 확인 못함으로 말하
   await plain.panel.show('a'); await settle();
   assert.equal(plain.section(), null);
 });
+
+test('진단 다리가 없는 PC(hyOnly): 위생 구역이 .oss.pa의 첫 자식으로 서고, 겹친 위쪽 테두리와 여백을 지운다(F2)', async t => {
+  const { document, window } = createMiniWindow(), host = document.createElement('section');
+  document.body.append(host);
+  const snap = hySnap({ secrets: { status: 'ok', reposChecked: 1, failedRepos: 0, riskCount: 0, items: [] }, aiCaches: null });
+  const inspect = { snapshot: async () => snap, run: async () => snap, onChanged: () => () => {} };
+  const panel = mountPcAudit(host, null, { inspect });
+  t.after(() => { panel.dispose(); assert.deepEqual(window.__errors, []); });
+  await panel.show('a'); await settle();
+  const body = host.querySelector('.oss.pa');
+  assert.ok(body, '몸통이 선다');
+  const first = body.children[0];
+  assert.ok(first && first.className.split(/\s+/).includes('pa-hy'), '위생 구역이 첫 자식이다');
+  assert.equal(body.querySelector('[data-fx-act="run"]'), null, '진단 단추는 서지 않는다');
+  const fs = await import('node:fs');
+  const css = fs.readFileSync(new URL('../renderer/pc-audit.css', import.meta.url), 'utf8');
+  assert.match(css, /#portal-entry \.pa \.pa-hy:first-child\{margin-top:0;padding-top:0;border-top:0\}/);
+});

@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { 출처, 기준읽기, 기준글 } = require('../tools/영상기준.js');
+const { 출처, 기준읽기, 기준글, 실사학습자리 } = require('../tools/영상기준.js');
 
 function git(뿌리, 인자, 날 = '2020-01-02') {
   return execFileSync('git', ['-c', 'user.name=시험', '-c', 'user.email=test@example.invalid',
@@ -492,4 +492,178 @@ test('컨셉 주전 사전 — 아홉 컨셉과 일일 갈래가 다 있고, 영
   const 깨짐 = 읽기();
   assert.equal(깨짐.팩.주전, undefined);
   assert.equal(깨짐.기준판, 전.기준판);
+});
+
+test('PULSE 실사 자동 학습(12-07) — 파일이 없거나 비거나 깨져도 기준판 · 원문 목록이 같고, 있으면 참고 블록만 더한다', t => {
+  const { 공용, 읽기 } = 저장소(t);
+  const 없음 = 읽기();
+  assert.equal(없음.실사학습, undefined, '파일이 없으면 실사학습 칸도 없다');
+  assert.doesNotMatch(기준글(없음), /PULSE 실사 자동 학습/);
+  const 파일 = path.join(공용, 실사학습자리);
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  fs.writeFileSync(파일, '');
+  assert.equal(읽기().기준판, 없음.기준판, '빈 파일은 없는 것과 같다');
+  fs.writeFileSync(파일, '{ 깨짐');
+  assert.equal(읽기().실사학습, undefined, '깨진 파일은 블록 없이 넘어간다');
+  fs.writeFileSync(파일, JSON.stringify({ 판: 1, 표본상태: '가설단계', 스캔편수: 3,
+    시행착오상위: ['a', 'b', 'c', 'd'].map((k, i) => ({ 열쇠: `열쇠${k}`, 출처: '입모양검사', 횟수: 4 - i, 최근편: null, 예방규칙: `규칙${k}` })),
+    PULSE적용규칙: ['하나', '둘', '셋', '넷', '다섯'], 성과지문요약: { 표본수: 2, 상태: '가설단계', 상위25중앙: null, 하위25중앙: null, 권고: '가설' } }));
+  const 있음 = 읽기();
+  assert.equal(있음.기준판, 없음.기준판, '기준판 지문에는 넣지 않는다');
+  assert.deepEqual(있음.원문.map(x => x.이름), 없음.원문.map(x => x.이름), '원문 목록도 같다');
+  const 글 = 기준글(있음);
+  assert.match(글, /\[PULSE 실사 자동 학습\]/);
+  assert.equal((글.match(/시행착오 \d\./g) || []).length, 3, '시행착오는 셋까지');
+  assert.equal((글.match(/적용 규칙 \d\./g) || []).length, 4, '적용 규칙은 넷까지');
+  assert.match(글, /성과 지문 {2}표본 2편 · 가설단계/);
+});
+
+test('12-07 교차 검수 GB2 · B1 — 원격과 공용에 서로 다른 PULSE_실사학습.json이 있어도 기준 읽기는 멈추지 않고 원격원문 · 원문 목록에 섞이지 않는다', t => {
+  const { 공용, 옛본, 읽기 } = 저장소(t);
+  const 판 = (표본상태, 규칙) => JSON.stringify({ 판: 1, 표본상태, 스캔편수: 1, 시행착오상위: [], PULSE적용규칙: [규칙], 성과지문요약: null });
+  const 공용파일 = path.join(공용, 실사학습자리);
+  fs.mkdirSync(path.dirname(공용파일), { recursive: true });
+  fs.writeFileSync(공용파일, 판('가설단계', '처음 규칙'));
+  git(공용, ['add', '.']); git(공용, ['commit', '-m', '실사 학습 처음']);
+  // 원격(옛본에서 고쳐 origin으로 둔다)에서 바뀌고 공용에서도 다르게 바뀐 상태 — 원문이었으면 「공용 수정과 받은 원격 기준을 함께 확인」으로 멈췄다
+  const 원격 = path.join(path.dirname(공용), 'remote');
+  git(path.dirname(공용), ['clone', '-q', 공용, 원격]);
+  fs.writeFileSync(path.join(원격, 실사학습자리), 판('유의미', '원격 규칙'));
+  git(원격, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', '원격 실사 학습']);
+  git(공용, ['remote', 'add', 'origin', 원격]);
+  git(공용, ['fetch', '-q', 'origin']);
+  fs.writeFileSync(공용파일, 판('가설단계', '공용 규칙'));
+  let r;
+  assert.doesNotThrow(() => { r = 읽기(); });
+  assert.ok(!r.원격원문.includes('PULSE실사학습'), r.원격원문.join(','));
+  assert.ok(!r.원문.some(x => /PULSE_실사학습/.test(x.경로)));
+  assert.deepEqual(r.실사학습.규칙, ['공용 규칙'], '공용 작업본 파일만 참고로 읽는다');
+  // 깨진 파일 · 폴더 자리여도 예외 없음
+  fs.writeFileSync(공용파일, '{ 깨짐');
+  assert.equal(읽기().실사학습, undefined);
+  fs.rmSync(공용파일); fs.mkdirSync(공용파일);
+  assert.equal(읽기().실사학습, undefined);
+  assert.ok(옛본);
+});
+
+test('12-07 2차 교차 검수 CC1 · CC2 · CC3 · GC13 — 실사 학습 블록은 실사 편에만, 머리에 갱신시각 · 7일 넘으면 낡음, 모듈을 못 불러오면 표준 오류 한 줄', t => {
+  const { 공용, 옛본 } = 저장소(t);
+  const 파일 = path.join(공용, 실사학습자리);
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 판 = 갱신시각 => JSON.stringify({ 판: 1, 스키마: 'synk-pulse-real-learning/v1', 갱신시각, 표본상태: '가설단계', 스캔편수: 2,
+    시행착오상위: [{ 열쇠: '입모양-걸림', 출처: '입모양검사', 횟수: 1, 최근편: null, 예방규칙: '다시 굽는다' }], PULSE적용규칙: ['하나'],
+    성과지문요약: { 표본수: 2, 성과표본수: 4, 지문표본수: 2, 상태: '가설단계', 상위25중앙: null, 하위25중앙: null, 권고: '가설',
+      상위25지문: { 유효표본수: 1, 컷간격중앙초: 1.5, 첫3초소리비율: 1, 무음비율: 0.1 }, 하위25지문: { 유효표본수: 1, 컷간격중앙초: 3, 첫3초소리비율: 0, 무음비율: 0.3 } } });
+  fs.writeFileSync(파일, 판(new Date().toISOString()));
+  const 편 = (이름, 파일들) => {
+    const d = path.join(옛본, 이름);
+    for (const [상대, 값] of Object.entries(파일들)) { const f = path.join(d, 상대); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(값)); }
+    fs.mkdirSync(d, { recursive: true });
+    return d;
+  };
+  const 읽기 = d => 기준읽기(d, { 작업본: 옛본, 편이력: false });
+  // 실사가 아닌 펠트 LAB 이야기 · 그래픽 편, 편 없이 방식만
+  const 펠트 = 편('LAB_더먹어_mn_20261122', { '게시/준비.json': { 형식: '이야기' } });
+  assert.equal(읽기(펠트).실사학습, undefined, '펠트 LAB 이야기 편에는 넣지 않는다');
+  assert.doesNotMatch(기준글(읽기(펠트)), /PULSE 실사 자동 학습/);
+  assert.equal(기준읽기('그래픽', { 작업본: 옛본, 편이력: false }).실사학습, undefined);
+  // 실사 편 — 준비.json 형식 · 실사, 폴더 이름 PULSE_ · 오팔린, 컷표.json
+  for (const d of [편('LAB_실사_20261208', { '게시/준비.json': { 형식: '오팔린실사' } }), 편('LAB_실사2_20261208', { '게시/준비.json': { 실사: true } }),
+    편('PULSE_광고_20261201', {}), 편('LAB_오팔린귀테스트_20261208', {}), 편('광고편_20261209', { '컷표.json': { 가까운사례: 'S01' } })]) {
+    assert.ok(읽기(d).실사학습, path.basename(d));
+  }
+  const 실사 = 편('PULSE_광고2_20261201', {});
+  let 글 = 기준글(읽기(실사));
+  assert.match(글, /\[PULSE 실사 자동 학습\] \(docs\/마케팅\/제작양식\/PULSE_실사학습\.json · 갱신 \d{4}-\d\d-\d\dT/);
+  assert.doesNotMatch(글, /낡음/);
+  assert.match(글, /성과 지문 {2}표본 2편 · 가설단계 · 성과 표본 4편 · 지문 표본 2편/);
+  assert.match(글, /상하위 지문 {2}상위25% 유효 1편 · 컷 간격 중앙 1\.5초 · 첫 3초 소리 1 · 무음 0\.1 \/ 하위25% 유효 1편/);
+  // 7일 넘게 묵음
+  fs.writeFileSync(파일, 판(new Date(Date.now() - 8 * 86_400_000).toISOString()));
+  글 = 기준글(읽기(실사));
+  assert.match(글, /갱신 [^·]+ · 낡음 — 수집 다시/);
+  // 모듈을 못 불러오면 표준 오류 한 줄(학습 파일이 없거나 깨진 것은 조용히)
+  const Module = require('node:module');
+  const 원래 = Module._load;
+  const 쓴 = [];
+  const 원쓰기 = process.stderr.write;
+  Module._load = function (요청, ...나머지) { if (/실사학습환류\.js$/.test(요청)) throw new Error('모듈 없음 시험'); return 원래.call(this, 요청, ...나머지); };
+  process.stderr.write = x => { 쓴.push(String(x)); return true; };
+  let 결과;
+  try { 결과 = 읽기(실사); } finally { Module._load = 원래; process.stderr.write = 원쓰기; }
+  assert.equal(결과.실사학습, undefined);
+  assert.equal(쓴.length, 1);
+  assert.match(쓴[0], /실사학습환류\.js를 불러오지 못해[^\n]*모듈 없음 시험\n$/);
+  쓴.length = 0;
+  fs.writeFileSync(파일, '{ 깨짐');
+  process.stderr.write = x => { 쓴.push(String(x)); return true; };
+  try { 결과 = 읽기(실사); } finally { process.stderr.write = 원쓰기; }
+  assert.equal(결과.실사학습, undefined);
+  assert.deepEqual(쓴, [], '깨진 학습 파일은 조용히 넘긴다');
+});
+
+test('12-07 v2 확인 검수 GD12 · CD4 — 준비.json(편 뿌리 · 게시) 「실사」 false나 이야기 · 그래픽 · 손글씨이름 형식 · 코믹 컨셉은 컷표.json · 이름과 상관없이 실사 편이 아니다', t => {
+  const { 실사편인가 } = require('../tools/영상기준.js');
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'video-criteria-live-'));
+  t.after(() => fs.rmSync(임시, { recursive: true, force: true }));
+  const 편 = (이름, 파일들) => {
+    const d = path.join(임시, 이름);
+    fs.mkdirSync(d, { recursive: true });
+    for (const [상대, 값] of Object.entries(파일들)) { const f = path.join(d, 상대); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(값)); }
+    return d;
+  };
+  const 컷표 = { '컷표.json': { 가까운사례: 'S01' } };
+  // 아님 — 컷표.json이 있거나 이름이 PULSE_ · 오팔린이어도
+  for (const [이름, 파일들] of [
+    ['PULSE_그림_20261210', { '준비.json': { 실사: false } }],
+    ['광고편_20261210', { ...컷표, '게시/준비.json': { 실사: false } }],
+    ['광고편2_20261210', { ...컷표, '준비.json': { 형식: '이야기' } }],
+    ['광고편3_20261210', { ...컷표, '게시/준비.json': { 포맷: '그래픽' } }],
+    ['LAB_오팔린이름_20261210', { '게시/준비.json': { 형식: '손글씨이름' } }],
+    ['광고편4_20261210', { ...컷표, '게시/준비.json': { 돌림: { 형식: '이야기' } } }],
+    ['광고편5_20261210', { '컷표.json': { 컨셉: '코믹' } }],
+    ['PULSE_코믹_20261210', { '준비.json': { 컨셉: '코믹' } }],
+    ['광고편6_20261210', { ...컷표, '준비.json': { 형식: '오팔린실사' }, '게시/준비.json': { 실사: false } }],
+  ]) assert.equal(실사편인가(편(이름, 파일들)), false, 이름);
+  // 맞음 — 적힌 부정이 없으면 예전과 같다(편 뿌리 준비.json도 읽는다)
+  for (const [이름, 파일들] of [
+    ['편_20261211', { '준비.json': { 실사: true } }], ['편2_20261211', { '준비.json': { 포맷: '오팔린실사' } }],
+    ['PULSE_광고_20261211', {}], ['광고편_20261211', 컷표], ['편3_20261211', { ...컷표, '준비.json': { 형식: '아무형식' } }],
+  ]) assert.equal(실사편인가(편(이름, 파일들)), true, 이름);
+  assert.equal(실사편인가(path.join(임시, '없는편')), false);
+  assert.equal(실사편인가('그래픽'), false);
+});
+
+test('12-07 v2 확인 검수 GA8 · GD14 — 낡음은 .tmp/실사학습_마지막수집.json의 마지막수집시각으로 재고, 없으면 갱신시각으로 잰다', t => {
+  const { 실사학습참고읽기 } = require('../tools/영상기준.js');
+  const 상태 = require('../tools/lib/실사학습상태.js');
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'video-criteria-stale-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const 파일 = path.join(뿌리, 실사학습자리);
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 지금 = Date.parse('2026-12-07T00:00:00Z');
+  const 옛 = new Date(지금 - 30 * 86_400_000).toISOString();
+  fs.writeFileSync(파일, JSON.stringify({ 판: 1, 스키마: 'synk-pulse-real-learning/v1', 갱신시각: 옛, 표본상태: '가설단계', 시행착오상위: [], PULSE적용규칙: ['하나'] }));
+  const 알림 = () => {};
+  // 수집 기록 없음 → 갱신시각(30일 전)으로 낡음
+  let r = 실사학습참고읽기(뿌리, { 지금, 알림 });
+  assert.ok(r);
+  assert.equal(r.낡음, true);
+  assert.equal(r.마지막수집시각, undefined);
+  // 내용이 같아 갱신시각은 그대로지만 하루 전에 수집을 확인했다 → 낡지 않음
+  const 바이트 = fs.readFileSync(파일);
+  상태.마지막수집기록(뿌리, 실사학습자리, new Date(지금 - 86_400_000));
+  r = 실사학습참고읽기(뿌리, { 지금, 알림 });
+  assert.equal(r.낡음, false);
+  assert.equal(r.마지막수집시각, new Date(지금 - 86_400_000).toISOString());
+  assert.equal(r.갱신시각, 옛);
+  assert.deepEqual(fs.readFileSync(파일), 바이트, '공개 JSON 바이트는 그대로');
+  // 수집 확인도 8일 전이면 낡음
+  상태.마지막수집기록(뿌리, 실사학습자리, new Date(지금 - 8 * 86_400_000));
+  assert.equal(실사학습참고읽기(뿌리, { 지금, 알림 }).낡음, true);
+  // 깨진 수집 기록은 갱신시각으로
+  fs.writeFileSync(path.join(뿌리, 상태.수집파일), '{ 깨짐');
+  r = 실사학습참고읽기(뿌리, { 지금, 알림 });
+  assert.equal(r.낡음, true);
+  assert.equal(r.마지막수집시각, undefined);
 });

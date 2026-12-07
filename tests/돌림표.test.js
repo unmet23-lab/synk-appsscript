@@ -1537,3 +1537,101 @@ test('돌림표 명령(GA1) — 원고 없이 달렸던 안 건 유튜브 판은
   assert.equal(again.status, 0, again.stderr);
   assert.doesNotMatch(again.stdout, /판 원고가 판본/);
 });
+
+test('몽골 하루 3편 B안(12-07) — 손글씨이름 · 오팔린실사 칸은 12-08부터 열리고, 돌림 셈은 그 칸을 만들지 않으며 원장 검사는 통과한다', () => {
+  const a = { brand: 'LAB', platform: 'instagram', language: 'mn', timeZone: 'Asia/Ulaanbaatar', seed: true,
+    dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '오팔린실사', '이야기'], dailyFormatsFrom: { 손글씨이름: '2026-12-08', 오팔린실사: '2026-12-08' } };
+  assert.deepEqual(T.checkAccount('lab-instagram', a), []);
+  assert.deepEqual(T.slotsOn(a, '2026-12-07').map((s) => s.format), ['이야기']);
+  assert.deepEqual(T.slotsOn(a, '2026-12-08').map((s) => s.format), ['손글씨이름', '오팔린실사', '이야기']);
+  assert.equal(T.slotFor('2026-12-08T14:00:00+09:00', a).format, '오팔린실사'); // 한국 14:00 = 울란바토르 13:00
+  assert.equal(T.slotFor('2026-12-08T09:00:00+09:00', a).format, '손글씨이름');
+  assert.equal(T.slotKey('lab-instagram', a, T.allSlots(a)[1]), 'lab-instagram 오팔린실사');
+  assert.deepEqual(돌림.OWN_FORMATS, ['손글씨이름', '오팔린실사']);
+  const r = 돌림.plan({ accounts: { 'lab-instagram': a }, originals: [], from: '2026-12-08', days: 2 });
+  assert.deepEqual(r.cells.map((c) => `${c.day} ${c.format}`), ['2026-12-08 이야기', '2026-12-09 이야기'], '앞 두 칸은 돌림 칸이 아니다');
+});
+
+test('12-07 교차 검수 GB3 — 시간표 전환(dailyHistory) 경계: 12-07은 옛 이야기 · 노래 칸, 12-08은 이야기 칸만이고, 전환일 새벽 판은 앞 날 20:00 노래 칸을 막는다', () => {
+  const 이력 = [{ before: '2026-12-08', dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'], dailyTimesFrom: '2026-11-13' }];
+  const a = { platform: 'instagram', language: 'mn', versionKey: 'MN', timeZone: 'Asia/Ulaanbaatar', seed: true,
+    dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '오팔린실사', '이야기'], dailyTimesFrom: '2026-11-13',
+    dailyFormatsFrom: { 손글씨이름: '2026-12-08', 오팔린실사: '2026-12-08' }, dailyHistory: 이력 };
+  const originals = [...['s1', 's2', 's3'].map((id) => ({ id, format: '이야기', versions: ver(['MN']) })), ...['n1', 'n2'].map((id) => ({ id, format: '노래', versions: ver(['MN']) }))];
+  const 칸 = (r) => r.cells.map((c) => `${c.day} ${c.slot} ${c.format}${c.taken ? ' 찬 칸' : ''}`);
+  const r = 돌림.plan({ accounts: { 'lab-instagram': a }, originals, from: '2026-12-07', days: 2 });
+  assert.deepEqual(칸(r), ['2026-12-07 12:00 이야기', '2026-12-07 20:00 노래', '2026-12-08 20:00 이야기']);
+  assert.ok(r.cells.every((c) => c.original), '세 칸 모두 원본을 받는다');
+  // 한국 12-08 01:15(울란바토르 12-08 00:15)에 나간 노래 판 — 그 현지 날짜의 새 08:00 칸이 아니라 12-07 20:00 노래 칸을 차지한다(같은 칸 두 편을 막는다)
+  const 새벽 = 돌림.plan({ accounts: { 'lab-instagram': a }, originals, from: '2026-12-07', days: 2,
+    existing: [{ original: 'n1', account: 'lab-instagram', time: '2026-12-08T01:15:00+09:00' }] });
+  assert.deepEqual(칸(새벽), ['2026-12-07 12:00 이야기', '2026-12-07 20:00 노래 찬 칸', '2026-12-08 20:00 이야기']);
+  assert.equal(새벽.cells.find((c) => c.slot === '20:00' && c.day === '2026-12-07').original, null, 'n2가 같은 칸에 또 달리지 않는다');
+  // 돌림표 명령의 계정 셈도 원장의 dailyHistory를 넘긴다
+  const 원장 = { 'lab-instagram': { brand: 'LAB', platform: 'instagram', dailyLine: 'LAB 몽골', rotationSeed: true, timeZone: 'Asia/Ulaanbaatar',
+    dailyTimes: a.dailyTimes, dailyFormats: a.dailyFormats, dailyTimesFrom: a.dailyTimesFrom, dailyFormatsFrom: a.dailyFormatsFrom, dailyHistory: 이력 } };
+  assert.deepEqual(require('../tools/돌림표.js').rotationAccounts(원장).rotation['lab-instagram'].dailyHistory, 이력);
+});
+
+// 12-07 v2 확인 검수 GC1 · GC2 · GC22 — staleWhy 칸 형식, 자정 넘긴 판의 칸 셈(돌림 · cellOwners · staleWhy · ledgerRows가 같은 T.slotAt), --준비무시의 이력 항목
+test('12-07 v2 확인 검수 GC1 — staleWhy: 그 칸의 지금 형식이 원본 형식과 다르면(옛 21:00 노래 판이 새 21:00 이야기 칸에) 무효, 닫힌 칸 판도 그대로 무효', () => {
+  const { staleWhy } = require('../tools/돌림표.js');
+  // 시간표가 바뀌어 21:00 칸이 노래에서 이야기로, 13:00 칸이 노래로
+  const rotation = { 'lab-np-youtube': { platform: 'youtube', versionKey: 'NP', timeZone: 'Asia/Kathmandu', dailyTimes: ['13:00', '21:00'], dailyFormats: ['노래', '이야기'], blocked: null } };
+  const piece = (형식) => ({ name: 'LAB_시험노래_20261030', dead: false, waiting: null, prep: { 돌림: { 형식, 쓸날: '2026-10-30' } },
+    original: { 형식, 판본: { NP: { 파일: '게시/판본/NP/video.mp4' } } }, versions: { NP: { ready: true, sha: 'abc' } } });
+  const plate = (시각) => ({ 계정: 'lab-np-youtube', 파일: '게시/판본/NP/video.mp4', 시각, 돌림: true, 지문: 'abc' });
+  const now = Date.parse('2026-12-03T12:00:00+09:00');
+  assert.equal(staleWhy(piece('노래'), plate('2026-12-04T21:00:00+05:45'), { rotation, now }), '현지 2026-12-04 21:00 칸은 이야기 칸이다(원본은 노래)');
+  assert.equal(staleWhy(piece('노래'), plate('2026-12-04T13:00:00+05:45'), { rotation, now }), null, '노래 칸이면 제자리');
+  assert.equal(staleWhy(piece('이야기'), plate('2026-12-04T21:00:00+05:45'), { rotation, now }), null);
+  // 앞 칸이 닫힌 계정(dailyTimesFrom 「미정」) — 13:00 판은 열린 21:00 칸으로 옮겨 세지 않고 닫힌 칸으로 본다
+  const 닫힘 = { 'lab-np-youtube': { ...rotation['lab-np-youtube'], dailyTimesFrom: '미정' } };
+  assert.equal(staleWhy(piece('노래'), plate('2026-12-04T13:00:00+05:45'), { rotation: 닫힘, now }), '현지 2026-12-04 13:00 칸이 닫혀 있다');
+});
+
+test('12-07 v2 확인 검수 GC2 — 자정 넘긴 판(울란바토르 00:10)은 돌림 셈 · cellOwners · staleWhy · ledgerRows 모두 앞 날 20:00 칸', () => {
+  const { staleWhy, cellOwners, ledgerRows } = require('../tools/돌림표.js');
+  const a = { platform: 'instagram', language: 'mn', versionKey: 'MN', timeZone: 'Asia/Ulaanbaatar', seed: true, blocked: null,
+    dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'], dailyTimesFrom: '2026-11-13' };
+  const rotation = { 'lab-instagram': a };
+  const 새벽 = '2026-12-08T01:10:00+09:00'; // 울란바토르 12-08 00:10
+  const at = T.slotAt(새벽, a, { 돌아서: true, 열린칸만: true });
+  assert.deepEqual([at.day, at.slot.time, at.rawDay, at.rawTime], ['2026-12-07', '20:00', '2026-12-08', '00:10']);
+  // 돌림 셈 — 그 판이 12-07 20:00 노래 칸을 차지한다
+  const originals = ['n1', 'n2'].map((id) => ({ id, format: '노래', versions: ver(['MN']) }));
+  const r = 돌림.plan({ accounts: rotation, originals, from: '2026-12-07', days: 2, existing: [{ original: 'n1', account: 'lab-instagram', time: 새벽 }] });
+  assert.ok(r.cells.find((c) => c.day === '2026-12-07' && c.slot === '20:00').taken, '앞 날 20:00 칸이 찬 칸');
+  assert.equal(r.cells.find((c) => c.day === '2026-12-08' && c.slot === '20:00').taken, undefined, '그 현지 날짜(12-08) 칸은 비어 있다');
+  // cellOwners — 같은 칸 열쇠
+  const 손판 = { name: 'LAB_손으로단편_20261207', dead: false, prep: { 판: [{ 계정: 'lab-instagram', 시각: 새벽 }] }, stateOf: () => null };
+  const shared = cellOwners([손판], rotation);
+  assert.deepEqual([...shared.keys()], ['lab-instagram|2026-12-07|20:00']);
+  // staleWhy — 12-07 20:00 칸에 달린 안 건 돌림 판은 그 손판과 같은 칸 두 번
+  const piece = { name: 'LAB_돌림노래_20261030', dead: false, waiting: null, prep: { 돌림: { 형식: '노래', 쓸날: '2026-10-30' } },
+    original: { 형식: '노래', 판본: { MN: { 파일: '게시/판본/MN/video.mp4' } } }, versions: { MN: { ready: true, sha: 'abc' } } };
+  const plate = { 계정: 'lab-instagram', 파일: '게시/판본/MN/video.mp4', 시각: '2026-12-07T21:00:00+09:00', 돌림: true, 지문: 'abc' };
+  assert.equal(staleWhy(piece, plate, { rotation, now: Date.parse('2026-12-06T12:00:00+09:00'), shared }), `같은 칸에 ${손판.name}의 판이 있다(같은 칸 두 번)`);
+  // ledgerRows — 현지날짜 · 칸도 같은 셈(그 현지 날짜 12-08이 아니라 12-07 20:00)
+  const run = { pieces: [손판], accounts: { 'lab-instagram': { ...a, brand: 'LAB' } }, rotation, holds: null, cfg: {} };
+  const { rows } = ledgerRows(run, { from: '2026-12-07', days: 2 });
+  assert.deepEqual(rows.map((x) => [x.현지날짜, x.칸, x.형식]), [['2026-12-07', '20:00', '노래']]);
+});
+
+test('12-07 v2 확인 검수 GC22 — --준비무시는 dailyHistory 항목의 dailyTimesFrom · dailyFormatsFrom 「미정」도 푼다', () => {
+  const { rotationAccounts } = require('../tools/돌림표.js');
+  const 이력 = [{ before: '2026-12-08', dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'], dailyTimesFrom: '미정', dailyFormatsFrom: { 노래: '미정' } }];
+  const 원장 = { 'lab-instagram': { brand: 'LAB', platform: 'instagram', dailyLine: 'LAB 몽골', rotationSeed: true, timeZone: 'Asia/Ulaanbaatar',
+    dailyTimes: ['08:00', '20:00'], dailyFormats: ['손글씨이름', '이야기'], dailyTimesFrom: '2026-11-13', dailyHistory: 이력 } };
+  const 그대로 = rotationAccounts(원장).rotation['lab-instagram'];
+  assert.deepEqual(그대로.dailyHistory, 이력, '--준비무시 없이는 원장 값 그대로');
+  assert.deepEqual(T.slotsOn(그대로, '2026-12-05'), [], '옛 시간표 날 — 앞 칸 미정 · 노래 미정이라 칸 없음');
+  const 풂 = rotationAccounts(원장, { ignoreReady: true }).rotation['lab-instagram'];
+  assert.equal(풂.dailyHistory[0].dailyTimesFrom, '', '「미정」은 여는 날 없음(지금 값을 물려받지 않게 빈 글자)');
+  assert.deepEqual(풂.dailyHistory[0].dailyFormatsFrom, { 노래: undefined });
+  assert.deepEqual(T.slotsOn(풂, '2026-12-05').map((s) => `${s.time} ${s.format}`), ['12:00 이야기', '20:00 노래']);
+  assert.equal(이력[0].dailyTimesFrom, '미정', '원장 값은 고치지 않는다');
+  // 이력의 날짜 여는 날은 그대로 둔다
+  const 날짜 = rotationAccounts({ 'lab-instagram': { ...원장['lab-instagram'], dailyHistory: [{ ...이력[0], dailyTimesFrom: '2026-12-01', dailyFormatsFrom: { 노래: '2026-12-03' } }] } }, { ignoreReady: true });
+  assert.deepEqual([날짜.rotation['lab-instagram'].dailyHistory[0].dailyTimesFrom, 날짜.rotation['lab-instagram'].dailyHistory[0].dailyFormatsFrom], ['2026-12-01', { 노래: '2026-12-03' }]);
+});

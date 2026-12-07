@@ -231,7 +231,7 @@ test('임시폴더정리는 24시간 넘은 synk-*만 지우고 활성 워크트
   }
 });
 
-test('문서건강점검은 핵심 문서 상한 초과와 결정 표 깨진 행을 잡아 아침 점검 1줄로 싣는다', async () => {
+test('문서건강점검은 핵심 문서 상한 초과와 결정 표 깨진 행을 잡아 반환값 docBloatAudit에 남기고, 유호님 텔레그램 본문에는 싣지 않는다(12-07)', async () => {
   const t = 임시장환경();
   const fakeRepo = path.join(t.dir, 'repo');
   try {
@@ -267,9 +267,10 @@ test('문서건강점검은 핵심 문서 상한 초과와 결정 표 깨진 행
       repoRoot: fakeRepo,
       실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
     });
-    assert.equal(r.status, 'dryrun');
-    assert.ok(r.attentionIds.includes('doc-bloat-audit'));
-    assert.match(r.text, /문서·장부 정리 필요/);
+    assert.ok(!r.attentionIds.includes('doc-bloat-audit'), '텔레그램 본문 밖');
+    assert.doesNotMatch(r.text || '', /문서·장부 정리 필요/);
+    assert.match(r.docBloatAudit.title, /문서·장부 정리 필요 \(2건\)/, '반환값 · 건강 기록에는 남는다');
+    assert.match(r.docBloatAudit.detail, /AI_계정과_크레딧\.md/);
   } finally {
     t.지우기();
   }
@@ -595,6 +596,88 @@ test('앱 예약: 지난 하루에 멈추거나 시작하지 못한 회차가 �
   const 모름 = await 앱예약시험({ 상태: '모름', 이유: '5분 안에 앱 기록을 다 읽지 못함', 회차들: [] });
   assert.deepEqual(모름.r.attentionIds, ['app-task-watch']);
   assert.match(모름.sent[0].text, /Claude 앱 예약 작업이 멈췄는지 확인하지 못했어요\n {2}5분 안에 앱 기록을 다 읽지 못함/);
+});
+
+test('GC12 앱 예약: APP_NOT_STOPPED 실패 기록만 있으면 이관된 작업으로 치지 않고, 정상 실행 기록이나 정본이 있을 때만 뺀다(12-07)', () => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-앱예약-미정지-'));
+  try {
+    const 목록 = { tasks: [
+      { id: 'stuck-a', mode: 'local-rotate' }, // 실행.js 상태값(app_not_stopped)
+      { id: 'stuck-b', mode: 'local-rotate' }, // failed + lastCode APP_NOT_STOPPED
+      { id: 'stuck-c', mode: 'local-rotate' }, // failed + lastError에 APP_NOT_STOPPED
+      { id: 'ok-after', mode: 'local-rotate' }, // 지금은 APP_NOT_STOPPED지만 정상 실행 기록이 있다
+      { id: 'canon', mode: 'local-rotate' }, // APP_NOT_STOPPED지만 정본이 있다
+      { id: 'other-fail', mode: 'local-rotate' }, // 다른 실패는 돈 기록으로 본다(예전 그대로)
+    ] };
+    fs.mkdirSync(path.join(폴더, 'skills', 'canon'), { recursive: true });
+    fs.writeFileSync(path.join(폴더, 'skills', 'canon', 'SKILL.md'), '---\nname: x\n---\n본문 지시문\n', 'utf8');
+    const at = '2026-12-06T16:40:00Z';
+    fs.writeFileSync(path.join(폴더, 'state.json'), JSON.stringify({ tasks: {
+      'stuck-a': { lastRunAt: at, lastStatus: 'app_not_stopped' },
+      'stuck-b': { lastRunAt: at, lastStatus: 'failed', lastCode: 'APP_NOT_STOPPED' },
+      'stuck-c': { lastRunAt: at, lastStatus: 'failed', lastError: 'skill: APP_NOT_STOPPED (앱 SKILL.md가 살아 있음)' },
+      'ok-after': { lastRunAt: at, lastStatus: 'app_not_stopped', lastSuccessAt: '2026-12-05T16:40:00Z' },
+      canon: { lastRunAt: at, lastStatus: 'app_not_stopped' },
+      'other-fail': { lastRunAt: at, lastStatus: 'failed', lastCode: 'EXIT_1' },
+    } }), 'utf8');
+    assert.deepEqual([...아침점검.이관된앱작업({ 목록, 상태폴더: 폴더 })].sort(), ['canon', 'ok-after', 'other-fail']);
+  } finally { fs.rmSync(폴더, { recursive: true, force: true }); }
+});
+
+test('앱 예약: Windows 예약으로 이관이 확인된 local-rotate 작업만 멈춤 경보에서 빼고, 미이관 작업과 앱 정본 작업(origin-plan · origin-chief)은 계속 감시한다(12-07)', async () => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-앱예약-이관-'));
+  const 환경 = 임시장환경();
+  try {
+    const 목록 = { tasks: [
+      { id: 'synk-daily-lab', mode: 'local-rotate' }, // 정본 SKILL.md가 있다
+      { id: 'session-retro', mode: 'local-rotate' }, // state.json에 돈 기록이 있다
+      { id: 'synk-daily-threads', mode: 'local-rotate' }, // 이관 흔적이 없다
+      { id: 'origin-plan', mode: 'app-keep' },
+      { id: 'origin-chief', mode: 'local-rotate' }, // 잘못 적혀 있어도 앱 정본 작업은 감시한다
+    ] };
+    fs.mkdirSync(path.join(폴더, 'skills', 'synk-daily-lab'), { recursive: true });
+    fs.writeFileSync(path.join(폴더, 'skills', 'synk-daily-lab', 'SKILL.md'), '---\nname: x\n---\n본문 지시문\n', 'utf8');
+    fs.mkdirSync(path.join(폴더, 'skills', 'origin-chief'), { recursive: true });
+    fs.writeFileSync(path.join(폴더, 'skills', 'origin-chief', 'SKILL.md'), '---\nname: x\n---\n본문\n', 'utf8');
+    fs.writeFileSync(path.join(폴더, 'state.json'), JSON.stringify({ tasks: { 'session-retro': { lastRunAt: '2026-11-30T16:40:00Z' }, 'synk-daily-threads': {} } }), 'utf8');
+    assert.deepEqual([...아침점검.이관된앱작업({ 목록, 상태폴더: 폴더 })].sort(), ['session-retro', 'synk-daily-lab']);
+
+    // GC10: 원복 정지 파일(restored-<id>.flag)이 있으면 앱으로 되돌아간 것 — 정본 · 돈 기록이 남아 있어도 이관으로 보지 않고 계속 감시한다
+    fs.writeFileSync(path.join(폴더, 'restored-synk-daily-lab.flag'), '', 'utf8');
+    assert.deepEqual([...아침점검.이관된앱작업({ 목록, 상태폴더: 폴더 })], ['session-retro']);
+    const 환경R = 임시장환경(); // 같은 날 알림 중복 막기가 아래 본 시험을 가리지 않게 점검방을 따로 쓴다
+    try {
+      const sentR = [];
+      const 원복 = await 아침점검.실행({ ...계기판공통(환경R, sentR), skipWorkflowBoardSync: true, claudeSchedStateDir: 폴더, claudeSchedCatalog: 목록,
+        appTaskCheck: async () => 앱상태(앱회차('synk-daily-lab', '2026-11-30T15:00:00', '시작 안 함')) });
+      assert.deepEqual(원복.attentionIds, ['app-task-stalls']);
+      assert.match(sentR[0].text, /synk-daily-lab/);
+    } finally { 환경R.지우기(); }
+    fs.rmSync(path.join(폴더, 'restored-synk-daily-lab.flag'));
+
+    const sent = [];
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, claudeSchedStateDir: 폴더, claudeSchedCatalog: 목록,
+      appTaskCheck: async () => 앱상태(
+        앱회차('synk-daily-lab', '2026-11-30T15:00:00', '시작 안 함'),
+        앱회차('session-retro', '2026-11-30T16:40:00', '시작 안 함'),
+        앱회차('synk-daily-threads', '2026-11-30T12:00:00', '시작 안 함'),
+        앱회차('origin-plan', '2026-11-30T10:00:00', '멈춤', { 세션: 's1' }),
+        앱회차('origin-chief', '2026-11-30T11:00:00', '멈춤', { 세션: 's2' })) });
+    assert.deepEqual(r.attentionIds, ['app-task-stalls']);
+    assert.match(sent[0].text, /작업 3건이/);
+    assert.doesNotMatch(sent[0].text, /synk-daily-lab|session-retro/);
+    assert.match(sent[0].text, /synk-daily-threads/);
+
+    // 이관된 작업만 멈췄으면 조용하다
+    const sent2 = [];
+    const 조용 = await 아침점검.실행({ ...계기판공통(환경, sent2), skipWorkflowBoardSync: true, migratedAppTasks: ['synk-daily-lab'],
+      appTaskCheck: async () => 앱상태(앱회차('synk-daily-lab', '2026-11-30T15:00:00', '시작 안 함')) });
+    assert.equal(조용.status, 'ok');
+    assert.equal(sent2.length, 0);
+  } finally {
+    환경.지우기();
+    fs.rmSync(폴더, { recursive: true, force: true });
+  }
 });
 
 test('앱 예약: 26시간 전~2시간 전 회차에서 작업·날짜마다 하나씩 고르고, 그날 다시 돌려 끝난 것은 뺀다', async () => {

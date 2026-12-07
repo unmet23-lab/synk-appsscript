@@ -5846,7 +5846,7 @@ test('비밀만지우기는 키 꼴 값이 밑줄로 줄줄이 붙은 글에서�
   }
 });
 
-// ── 물음에 직접 적으신 답(오리진 판 261203-전체-retro-tool-result-speech, 시험 계획 열 갈래와 설계 검토 P3 ①) ──────────────
+// ── 물음에 직접 적으신 답(오리진 판 261203-ALL-retro-tool-result-speech, 시험 계획 열 갈래와 설계 검토 P3 ①) ──────────────
 
 /** 물음 도구의 답이 든 사용자 줄(앱이 적는 꼴: origin 없음, 도구 결과 블록, 맨 위 toolUseResult에 questions와 answers). */
 function 물음줄(s, 분, questions, answers, 덧 = {}) {
@@ -6159,7 +6159,7 @@ test('물음답 P2 GB5: 배열 답은 항목을 이은 글 전체가 2만 자를
   assert.ok(발췌글(r2).includes('적으신 답\n> - 가\n> - 직접 쓴 항목\n> 둘째 줄\n'), 발췌글(r2));
 });
 
-// ── 며칠씩 이어 쓰시는 세션(오리진 판 261203-전체-retro-busy-session-read, 시험 계획 아홉 갈래) ──────────────
+// ── 며칠씩 이어 쓰시는 세션(오리진 판 261203-ALL-retro-busy-session-read, 시험 계획 아홉 갈래) ──────────────
 
 const 일ms = 86400000;
 const 시ms = 3600000;

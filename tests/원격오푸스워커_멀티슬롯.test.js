@@ -599,28 +599,52 @@ function 슬롯무대(t, { 준비 = true } = {}) {
   return 판;
 }
 
-test('끝까지 · 8슬롯 서버에서는 슬롯 1을 쥐고 claude-worker-1로 돌며, 그 슬롯 자리만 쓰고 정리한 뒤 계정 임대를 놓는다', 끝까지, async t => {
+test('끝까지 · 8슬롯 서버에서 슬롯을 주지 않은 실시간 호출은 실시간 몫(5-8)의 첫 슬롯 5를 쥐고 claude-worker-5로 돌며, 그 슬롯 자리만 쓰고 정리한 뒤 계정 임대를 놓는다', 끝까지, async t => {
   const 판 = 슬롯무대(t);
   const r = await 판.돌기({ aaa: { write: { 'n.txt': 'n' } } }, { 덧: 판.슬롯덧 });
   assert.equal(r.code, 0, r.stderr);
   assert.equal(읽기(판.뿌리, 'n.txt'), 'n');
-  assert.match(r.stderr, /서버 슬롯 1\/8을 잡았다/);
+  assert.match(r.stderr, /서버 슬롯 5\/8을 잡았다/);
   const 내려감 = 판.sudo들().filter(x => /^-n -u /.test(x));
-  assert.ok(내려감.length > 3 && 내려감.every(x => /^-n -u claude-worker-1 (true|env -i HOME=\S+ PATH=.* )/.test(x)), JSON.stringify(내려감));
+  assert.ok(내려감.length > 3 && 내려감.every(x => /^-n -u claude-worker-5 (true|env -i HOME=\S+ PATH=.* )/.test(x)), JSON.stringify(내려감));
   // claude 자체도 슬롯 사용자로 내려가 돌았다(GA7).
-  assert.ok(내려감.some(x => /^-n -u claude-worker-1 env -i .* claude -p /.test(x)), JSON.stringify(내려감));
-  assert.ok(판.sudo들().some(x => /^-n chown claude-worker-1:claude-worker-1 \S+\/slots-jobs\/slot-1\/c-\S+ \S+\/home$/.test(x)), JSON.stringify(판.sudo들()));
+  assert.ok(내려감.some(x => /^-n -u claude-worker-5 env -i .* claude -p /.test(x)), JSON.stringify(내려감));
+  assert.ok(판.sudo들().some(x => /^-n chown claude-worker-5:claude-worker-5 \S+\/slots-jobs\/slot-5\/c-\S+ \S+\/home$/.test(x)), JSON.stringify(판.sudo들()));
   const 기록 = 판.기록().find(x => x.run);
-  assert.match(길(기록.cwd), /\/slots-jobs\/slot-1\/c-[^/]+\/work$/);
+  assert.match(길(기록.cwd), /\/slots-jobs\/slot-5\/c-[^/]+\/work$/);
   // 슬롯 자리는 정리됐고 단일 슬롯 자리는 건드리지 않았다.
-  assert.deepEqual([판.슬롯작업들(1), 판.슬롯로그인들(1)], [[], []]);
+  assert.deepEqual([판.슬롯작업들(5), 판.슬롯로그인들(5)], [[], []]);
   assert.deepEqual([판.작업들(), 판.로그인들()], [[], []]);
-  assert.ok(!있음(판.러너집, 'claude-lock/coding.owner') && !있음(판.러너집, 'slots-lock/slot-1/coding.owner'));
-  assert.ok(!있음(판.러너집, 'slots-lock/slot-1/coding.dirty'), '정상 정리 뒤 coding.dirty가 남았다');
+  assert.ok(!있음(판.러너집, 'claude-lock/coding.owner') && !있음(판.러너집, 'slots-lock/slot-5/coding.owner'));
+  assert.ok(!있음(판.러너집, 'slots-lock/slot-5/coding.dirty'), '정상 정리 뒤 coding.dirty가 남았다');
   // 미러 잠금은 모든 슬롯이 함께 쓰는 단일 슬롯 잠금 자리의 것이다.
-  assert.ok(있음(판.러너집, 'claude-lock/.mirror.lock') && !있음(판.러너집, 'slots-lock/slot-1/.mirror.lock'));
+  assert.ok(있음(판.러너집, 'claude-lock/.mirror.lock') && !있음(판.러너집, 'slots-lock/slot-5/.mirror.lock'));
   assert.ok(판.임대표있음(), '계정 임대를 하지 않았다');
   assert.deepEqual(판.임대행(), [], '계정 임대를 놓지 않았다');
+});
+
+test('끝까지 · P1-15 · 명시 --슬롯범위 1-8은 슬롯 1부터 잡고, 2트랙 예약의 SYNK_REMOTE_ALLOWED_SLOT_RANGE=1-2는 인자를 빼도 그 범위만 쓰며 밖의 --슬롯은 서버를 부르기 전에 종료 2', 끝까지, async t => {
+  const 명시 = 슬롯무대(t);
+  const r = await 명시.돌기({ aaa: { write: { 'n.txt': 'n' } } }, { 인자: ['--로컬대체', '--슬롯범위', '1-8'], 덧: 명시.슬롯덧 });
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /서버 슬롯 1\/8을 잡았다/);
+  const 예약 = 슬롯무대(t);
+  const r2 = await 예약.돌기({ aaa: { write: { 'n.txt': 'n' } } }, { 환경: { SYNK_REMOTE_ALLOWED_SLOT_RANGE: '1-2' }, 덧: 예약.슬롯덧 });
+  assert.equal(r2.code, 0, r2.stderr);
+  assert.match(r2.stderr, /서버 슬롯 1\/8을 잡았다/);
+  const 밖 = 슬롯무대(t);
+  const r3 = await 밖.돌기({ aaa: {} }, { 인자: ['--로컬대체', '--슬롯', '5'], 환경: { SYNK_REMOTE_ALLOWED_SLOT_RANGE: '1-2' }, 덧: 밖.슬롯덧 });
+  assert.equal(r3.code, 2, r3.stderr);
+  assert.deepEqual(밖.명령들, [], '허용 범위 밖 슬롯인데 서버에 명령을 보냈다');
+});
+
+test('끝까지 · P1-15 · 실시간 기본 범위(5-8)는 8슬롯 준비가 없으면 예전 단일 슬롯으로 내려가지만, 명시 범위는 내려가지 않는다', () => {
+  const 기본 = 원격.멀티슬롯잠금명령('c-1', 5, { 슬롯범위: { 시작: 5, 끝: 8 }, 범위기본: true });
+  assert.match(기본, /^ {4}for c in 5 6 7 8; do$/m);
+  assert.match(기본, /@@SLOT legacy/);
+  const 명시 = 원격.멀티슬롯잠금명령('c-1', 5, { 슬롯범위: { 시작: 5, 끝: 8 } });
+  assert.ok(!/@@SLOT legacy/.test(명시));
+  assert.match(명시, /exit 90/);
 });
 
 test('끝까지 · 준비 표식이 없는 서버에서는 예전처럼 단일 슬롯(claude-worker)으로 돌고 슬롯 자리는 건드리지 않는다', 끝까지, async t => {
@@ -709,7 +733,7 @@ test('끝까지 · 서버의 멈추기 · 로그인 정리를 확인하지 못�
     const 행 = x.prepare('SELECT last_job_id, last_slot FROM account_dirty').all();
     assert.equal(행.length, 1);
     assert.match(행[0].last_job_id, /^c-\d+-[0-9a-f]{8}$/);
-    assert.equal(행[0].last_slot, 1);
+    assert.equal(행[0].last_slot, 5); // 실시간 기본 몫(5-8)의 첫 슬롯
   } finally { x.close(); }
 });
 
@@ -792,7 +816,7 @@ test('GB3 · GB6 · 슬롯을 먼저 쥔 뒤에만 계정을 빌리고 그 슬�
   assert.equal(r.code, 0, r.stderr);
   assert.equal(읽기(판.뿌리, 'b.txt'), 'b');
   assert.deepEqual(잠글때, [0], '슬롯을 잡기 전에 계정을 빌렸다');
-  assert.deepEqual(보낼때, [[{ 별칭: 'aaa', 슬롯: 1 }], [{ 별칭: 'bbb', 슬롯: 1 }]], '슬롯 번호 없이 빌렸거나 두 계정을 함께 쥐었다');
+  assert.deepEqual(보낼때, [[{ 별칭: 'aaa', 슬롯: 5 }], [{ 별칭: 'bbb', 슬롯: 5 }]], '슬롯 번호 없이 빌렸거나 두 계정을 함께 쥐었다');
   assert.ok(판.임대표있음());
   assert.deepEqual(판.임대행(), []);
 });
@@ -904,7 +928,7 @@ test('GB8 · 8슬롯에서는 아직 push하지 않은 커밋을 공용 미러�
   판.끼우기 = 명령 => {
     if (/SYNK_JOB_DIR=/.test(명령)) {
       const id = /JOB_DIR="\$JOBS_ROOT\/(c-[0-9a-f-]+)"/.exec(명령)[1];
-      const 작업 = path.join(판.서버집, 'slots-jobs', 'slot-1', id);
+      const 작업 = path.join(판.서버집, 'slots-jobs', 'slot-5', id);
       본것.push({ 미러: 있나(판.미러), 작업본: 있나(path.join(작업, 'work')), 묶음남음: fs.existsSync(path.join(작업, '.sync.bundle')) });
     }
     return null;

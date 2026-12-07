@@ -1258,3 +1258,88 @@ test('㉗ 소리 박자 교차 검수: SYNK_소리박자=끔도 「건너뜀」�
     assert.deepEqual(검사.건너뜀목록({}), ['소리 박자']);
   } finally { if (옛 === undefined) delete process.env.SYNK_소리박자; else process.env.SYNK_소리박자 = 옛; }
 });
+
+test('12-07 교차 검수 GC1 — 몽골 B안 칸 형식: 준비.json 형식과 그 시각 열린 칸 형식이 다르면(09:00 ↔ 14:00 맞바꿈) slot-format-mismatch 고칠 것', () => {
+  const 몽골 = { platform: 'instagram', timeZone: 'Asia/Ulaanbaatar', dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '오팔린실사', '이야기'],
+    dailyTimesFrom: '2026-11-13', dailyFormatsFrom: { 손글씨이름: '2026-12-08', 오팔린실사: '2026-12-08' },
+    dailyHistory: [{ before: '2026-12-08', dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'], dailyTimesFrom: '2026-11-13' }] };
+  const accounts = { 'lab-instagram': 몽골 };
+  const p = (time, raw = {}) => ({ account: 'lab-instagram', platform: 'instagram', time, raw });
+  const codes = (prep, list, opts) => 검사.slotTimeFindings({ prep: { 브랜드: 'LAB', ...prep }, accounts }, list, opts).map((f) => `${f.level}:${f.code}:${f.where}`);
+  // 한국 09:00 = 울란바토르 08:00 손글씨이름 칸에 오팔린실사 편, 14:00 = 13:00 오팔린실사 칸에 손글씨이름 편 — 둘 다 고칠 것
+  assert.deepEqual(codes({ 형식: '오팔린실사' }, [p('2026-12-08T09:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram']);
+  assert.deepEqual(codes({ 포맷: '손글씨이름' }, [p('2026-12-08T14:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram']);
+  const 글 = 검사.slotTimeFindings({ prep: { 브랜드: 'LAB', 형식: '오팔린실사' }, accounts }, [p('2026-12-08T09:00:00+09:00')])[0].message;
+  assert.match(글, /08:00 손글씨이름 칸/);
+  assert.match(글, /오팔린실사 칸\(현지 13:00\)/);
+  // 맞는 칸이면 조용하다
+  assert.deepEqual(codes({ 형식: '오팔린실사' }, [p('2026-12-08T14:00:00+09:00')]), []);
+  assert.deepEqual(codes({ 형식: '손글씨이름' }, [p('2026-12-08T09:00:00+09:00')]), []);
+  // 이야기 편이 아침 손글씨이름 칸에 들어도 고칠 것, 21:00 이야기 칸이면 조용하다
+  assert.deepEqual(codes({ 형식: '이야기' }, [p('2026-12-08T09:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram']);
+  assert.deepEqual(codes({ 형식: '이야기' }, [p('2026-12-08T21:00:00+09:00')]), []);
+  // 전환 앞 날(12-07 옛 12:00 이야기 · 20:00 노래)은 자체 형식이 없는 칸이라 이야기 · 노래끼리는 짚지 않는다(노래 칸은 줄 편 · 이야기 편도 채운다)
+  assert.deepEqual(codes({ 형식: '이야기' }, [p('2026-12-07T21:00:00+09:00')]), []);
+  // 형식을 적지 않은 편 · 돌림 판 · 이미 건 판은 보지 않는다
+  assert.deepEqual(codes({}, [p('2026-12-08T09:00:00+09:00')]), []);
+  assert.deepEqual(codes({ 형식: '오팔린실사' }, [p('2026-12-08T09:00:00+09:00', { 돌림: true })]), []);
+  assert.deepEqual(codes({ 형식: '오팔린실사' }, [p('2026-12-08T09:00:00+09:00')], { posted: new Set(['lab-instagram']) }), []);
+});
+
+// 12-07 v2 확인 검수 GD1 · GD2 · GB1 · CB2 — 칸 시각 확인 · 칸 형식이 같은 칸 셈(T.slotAt 돌아서 · 열린칸만)을 쓰고, 편 형식은 LAB이야기관문 편형식판정으로 고른다
+test('12-07 v2 확인 검수 GB1 · CB2 — 준비.json에 형식이 없어도 폴더 이름(LAB_오팔린…)으로 편 형식을 짐작해 slot-format-mismatch, 「포맷: 현지어인사」만으로는 짚지 않는다', () => {
+  const 몽골 = { platform: 'instagram', timeZone: 'Asia/Ulaanbaatar', dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '오팔린실사', '이야기'],
+    dailyTimesFrom: '2026-11-13', dailyFormatsFrom: { 손글씨이름: '2026-12-08', 오팔린실사: '2026-12-08' },
+    dailyHistory: [{ before: '2026-12-08', dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'], dailyTimesFrom: '2026-11-13' }] };
+  const accounts = { 'lab-instagram': 몽골 };
+  const p = (time) => ({ account: 'lab-instagram', platform: 'instagram', time, raw: {} });
+  const codes = (bundle, list) => 검사.slotTimeFindings({ accounts, ...bundle, prep: { 브랜드: 'LAB', ...(bundle.prep || {}) } }, list).map((f) => `${f.level}:${f.code}:${f.where}`);
+  // 형식을 적지 않은 오팔린 편(폴더 이름) — 한국 09:00 = 울란바토르 08:00 손글씨이름 칸이면 고칠 것, 14:00(13:00 오팔린실사 칸)이면 조용하다
+  assert.deepEqual(codes({ name: 'LAB_오팔린_시험편_20261208' }, [p('2026-12-08T09:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram']);
+  assert.deepEqual(codes({ dir: path.join(os.tmpdir(), 'LAB_OPALIN_test_20261208') }, [p('2026-12-08T09:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram'], '편 폴더 경로(dir)로도 짐작');
+  assert.deepEqual(codes({ name: 'LAB_오팔린_시험편_20261208' }, [p('2026-12-08T14:00:00+09:00')]), []);
+  // 몽골 손글씨이름 편(폴더 이름 _mn_ · 손글씨이름)이 13:00 오팔린실사 칸이면 고칠 것
+  assert.deepEqual(codes({ name: 'LAB_손글씨이름_mn_20261208' }, [p('2026-12-08T14:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram']);
+  // 「포맷: 현지어인사」는 칸 형식이 아니다 — 흔한 폴더 이름이면 형식을 몰라 보지 않고(거짓 경보 없음), 「형식」이 따로 있으면 그 형식으로 본다
+  assert.deepEqual(codes({ name: 'LAB_인사편_20261208', prep: { 포맷: '현지어인사' } }, [p('2026-12-08T09:00:00+09:00')]), []);
+  assert.deepEqual(codes({ name: 'LAB_인사편_20261208', prep: { 포맷: '현지어인사' } }, [p('2026-12-08T21:00:00+09:00')]), []);
+  assert.deepEqual(codes({ name: 'LAB_인사편_20261208', prep: { 포맷: '현지어인사', 형식: '오팔린실사' } }, [p('2026-12-08T09:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram']);
+  assert.deepEqual(codes({ name: 'LAB_오팔린_시험편_20261208', prep: { 포맷: '현지어인사' } }, [p('2026-12-08T09:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram'], '세부 포맷만 있으면 폴더 이름으로');
+  // 형식을 알 길이 없으면(빈 준비 · 흔한 폴더 이름) 칸 형식은 보지 않는다
+  assert.deepEqual(codes({ name: 'LAB_보통편_20261208' }, [p('2026-12-08T09:00:00+09:00')]), []);
+});
+
+test('12-07 v2 확인 검수 GD1 · GD2 — 자정 넘긴 판(울란바토르 00:10)은 앞 날 칸으로 세고, 글에 실제 현지 날짜 · 시각과 세어지는 칸을 따로 적는다', () => {
+  const T = require('../tools/lib/계정시간.js');
+  const 몽골 = { platform: 'instagram', timeZone: 'Asia/Ulaanbaatar', dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '오팔린실사', '이야기'],
+    dailyTimesFrom: '2026-11-13', dailyFormatsFrom: { 손글씨이름: '2026-12-08', 오팔린실사: '2026-12-08' },
+    dailyHistory: [{ before: '2026-12-08', dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'], dailyTimesFrom: '2026-11-13' }] };
+  const accounts = { 'lab-instagram': 몽골 };
+  const 시각 = '2026-12-08T01:10:00+09:00'; // 울란바토르 12-08 00:10 — 12-07 옛 시간표 20:00 노래 칸(그 현지 날짜의 새 08:00 칸이 아니다)
+  const 칸 = T.slotAt(시각, 몽골, { 돌아서: true, 열린칸만: true });
+  assert.deepEqual([칸.day, 칸.slot.time, 칸.rawDay, 칸.rawTime], ['2026-12-07', '20:00', '2026-12-08', '00:10']);
+  const got = 검사.slotTimeFindings({ prep: { 브랜드: 'LAB', 형식: '오팔린실사' }, accounts }, [{ account: 'lab-instagram', platform: 'instagram', time: 시각, raw: {} }]);
+  assert.deepEqual(got.map((f) => f.code), ['slot-time', 'slot-format-mismatch']);
+  for (const f of got) {
+    assert.match(f.message, /현지 2026-12-08 00:10/, '실제 현지 날짜 · 시각');
+    assert.match(f.message, /2026-12-07 20:00/, '세어지는 칸(칸의 현지 날짜 · 칸 시각)');
+  }
+  assert.match(got[1].message, /2026-12-07 20:00 노래 칸이다/);
+  // 칸 시각 확인도 같은 셈 — 20:00 칸 판(한국 21:00)은 조용하고, 그 칸 형식(노래)과 맞는 노래 편이면 둘 다 없다
+  assert.deepEqual(검사.slotTimeFindings({ prep: { 브랜드: 'LAB', 형식: '노래' }, accounts }, [{ account: 'lab-instagram', platform: 'instagram', time: '2026-12-07T21:00:00+09:00', raw: {} }]), []);
+  // 줄이 열리기 전(dailyFrom 앞)이고 이웃 날 칸도 6시간 밖인 판은 칸이 없어 칸 시각 · 형식을 보지 않는다(닫힌 칸 셈이 본다)
+  const 늦게연 = { ...몽골, dailyFrom: '2026-12-09', dailyHistory: undefined };
+  assert.deepEqual(검사.slotTimeFindings({ prep: { 브랜드: 'LAB', 형식: '오팔린실사' }, accounts: { 'lab-instagram': 늦게연 } }, [{ account: 'lab-instagram', platform: 'instagram', time: '2026-12-08T09:00:00+09:00', raw: {} }]), []);
+});
+
+// 12-07 v3 GE9 — timeZone을 생략한 기본 한국 시각 LAB 계정도 T.tzOf(a)(Asia/Seoul)로 칸을 세어 slot-format-mismatch를 짚는다
+test('12-07 v3 GE9 — timeZone 없는(기본 Asia/Seoul) LAB 계정에도 slot-format-mismatch 관문이 돈다', () => {
+  const 한국 = { platform: 'instagram', dailyTimes: ['09:00', '14:00'], dailyFormats: ['손글씨이름', '오팔린실사'], dailyTimesFrom: '2026-11-13' };
+  const accounts = { 'lab-kr': 한국 };
+  const p = (time) => ({ account: 'lab-kr', platform: 'instagram', time, raw: {} });
+  const 결과 = (prep, time) => 검사.slotTimeFindings({ prep: { 브랜드: 'LAB', ...prep }, accounts }, [p(time)]);
+  const 걸림 = 결과({ 형식: '오팔린실사' }, '2026-12-08T09:00:00+09:00');
+  assert.deepEqual(걸림.map((f) => `${f.level}:${f.code}:${f.where}`), ['고칠 것:slot-format-mismatch:lab-kr']);
+  assert.match(걸림[0].message, /Asia\/Seoul/);
+  assert.deepEqual(결과({ 형식: '오팔린실사' }, '2026-12-08T14:00:00+09:00'), []);
+});

@@ -98,6 +98,7 @@ d $ROOT/repo 2750 $BASE $SHARED -
 d $ROOT/state 2770 root $SHARED -
 d $ROOT/state/runs 2770 root $SHARED -
 d $ROOT/state/mail 0700 $MAIL $MAIL -
+d $ROOT/state/sns-comment-auto 0700 $BASE $BASE -
 d $ROOT/data 0751 root $SHARED -
 d $ROOT/data/tip-cache 2770 $BASE $SHARED -
 d $ROOT/data/tip-sync-state 2770 $BASE $SHARED -
@@ -132,6 +133,8 @@ EOF
   # 메일을 아직 연결하지 않아도 단위가 시작되어 NO_ACCOUNTS로 조용히 끝나게 빈 목록을 둔다.
   [ -s "$SECRETS/mail-accounts.json" ] || { printf '{"schema":"synk-auto-mail-accounts/v1","accounts":[]}\n' > "$SECRETS/mail-accounts.json"; chmod 0600 "$SECRETS/mail-accounts.json"; }
   local o; for o in off off.install; do [ -e "$ETC/$o" ] && { chown root:root "$ETC/$o"; chmod 0644 "$ETC/$o"; }; done
+  # SNS 댓글 실제 게시 스위치(GC1 · CC4). root만 고칠 수 있게 둔다 — 서비스 사용자가 공개 답글을 켜지 못한다.
+  [ -e "$ETC/sns-comment-mode" ] && { chown root:root "$ETC/sns-comment-mode"; chmod 0644 "$ETC/sns-comment-mode"; }
   install -d -o root -g root -m 0755 "$OPT" "$OPT/bin" "$OPT/releases"
   # 작업 사본과 리포의 도구가 위로 올라가며 npm 패키지를 찾는다.
   if [ -L "$ROOT/node_modules" ] || [ ! -e "$ROOT/node_modules" ]; then ln -sfn "$OPT/cli/node_modules" "$ROOT/node_modules"; fi
@@ -555,10 +558,12 @@ disable_all() {
 last_run_at() { sed -n 's/^.*"lastRunAt": *"\([^"]*\)".*$/\1/p' "$1" 2>/dev/null | head -1 || true; }
 
 run_now() {
-  local name=${1:-} limit=${2:-3600}
+  local name=${1:-} limit=${2:-3600} unitname=${3:-}
   [[ "$name" =~ ^[a-z][a-z0-9-]{1,40}$ ]] || die "단위 이름 꼴이 틀리다"
   [[ "$limit" =~ ^[0-9]{2,5}$ ]] || die "시한 꼴이 틀리다"
-  local unit="synk-auto-$name.service" o
+  # 목록.json의 unit이 synk-auto-<id>와 다른 단위(sns-comment-auto → synk-auto-sns-comment)는 설치.mjs가 셋째 인자로 넘긴다
+  [ -z "$unitname" ] || [[ "$unitname" =~ ^synk-auto-[a-z0-9-]{1,40}$ ]] || die "단위 파일 이름 꼴이 틀리다"
+  local unit="${unitname:-synk-auto-$name}.service" o
   [ -e "$UNITS/$unit" ] || die "없는 단위: $unit"
   # 꺼져 있으면 systemd가 조건만 보고 0으로 끝난다. 돌았다고 오해하지 않게 먼저 알린다.
   for o in off off.install; do [ -e "$ETC/$o" ] && die "꺼져 있다($ETC/$o) — --켜기 뒤에 다시 하세요"; done
@@ -661,9 +666,9 @@ case "$cmd" in
   install-creds)  install_lock; install_creds ;;
   install-pull-key) install_lock; install_pull_key ;;
   host-key)       host_key ;;
-  run-now)        run_now "${1:-}" "${2:-}" ;;
+  run-now)        run_now "${1:-}" "${2:-}" "${3:-}" ;;
   enable)         install_lock; enable_all ;;
   disable)        install_lock; disable_all ;;
   status)         status_all ;;
-  *) die "명령: deploy <묶음> <sha256> <커밋|none> [enable] [ignore-remote] | install-creds(SYNK_CREDS_B64) | install-pull-key(SYNK_PULL_PUBKEY_B64) | host-key | run-now <이름> [초] | enable | disable | status" ;;
+  *) die "명령: deploy <묶음> <sha256> <커밋|none> [enable] [ignore-remote] | install-creds(SYNK_CREDS_B64) | install-pull-key(SYNK_PULL_PUBKEY_B64) | host-key | run-now <이름> [초] [단위] | enable | disable | status" ;;
 esac

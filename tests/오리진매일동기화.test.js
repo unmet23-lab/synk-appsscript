@@ -35,9 +35,9 @@ function 준비(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const p = (...n) => path.join(dir, ...n);
   for (const d of ['판', '수집함', '원천', '출력']) fs.mkdirSync(p(d));
-  fs.writeFileSync(p('판', '261204-LAB-x.md'), ['# 시험', '', '- 상태: 반영됨', '- 부서: LAB', '- 크기: 작음', '- 차례: 1', '- 만든날: 2026-12-04', '- 결과:', '- 검수:', '- 유호님:', '',
+  fs.writeFileSync(p('판', '261204-ACADEMY-x.md'), ['# 시험', '', '- 상태: 반영됨', '- 부서: ACADEMY', '- 크기: 작음', '- 차례: 1', '- 만든날: 2026-12-04', '- 결과:', '- 검수:', '- 유호님:', '',
     '## 만들 것', '', '- 화면', '', '## 완료 조건', '', '검수 행: 고객 화면', '', '## 재는 값', '', `- 측정 경로: ${쪽}`, '', '## 기록', '', '- 2026-12-04 09:00 기획: 기획됨', '- 2026-12-10 09:00 구현: 반영됨', ''].join('\n'));
-  fs.writeFileSync(p('수집함', 'LAB.jsonl'), `${JSON.stringify({ 날짜: '2026-12-01', 부서: 'LAB', 제목: '옛', 출처: 'https://old.kr/1', 지표: '' })}\n`);
+  fs.writeFileSync(p('수집함', 'ACADEMY.jsonl'), `${JSON.stringify({ 날짜: '2026-12-01', 부서: 'ACADEMY', 제목: '옛', 출처: 'https://old.kr/1', 지표: '' })}\n`);
   fs.writeFileSync(p('수집함', '요청.md'), '# 요청\n');
   fs.writeFileSync(p('수집함', '기각색인.json'), `${JSON.stringify({ version: 1, seq: 0, ids: [], urlSha256: [], idSeq: {}, urlSeq: {} })}\n`);
   fs.writeFileSync(p('요약.json'), JSON.stringify({ 판: 1, 만든때: '2026-12-12T01:00:00Z', 방문: { 상태: '됨', 급증: null }, 행동: { 상태: '됨', 받은때: '2026-12-12T01:00:00Z', 화면별: [{ 쪽, 첫집계날: '2026-12-10',
@@ -47,13 +47,13 @@ function 준비(t) {
   fs.writeFileSync(p('걸주소.json'), JSON.stringify({ version: 1, links: [] }));
   // 들일 만한 카드 한 장이 든 스냅샷
   const items = [{
-    id: 'benchmark:1', title: '제품 1', url: 'https://www.product1.kr/app?v=1', officialUrl: null, organizer: null, summary: '요약', whyUs: '작게 시험한다', dept: 'LAB', depts: ['LAB'], screenStatus: 'pass',
+    id: 'benchmark:1', title: '제품 1', url: 'https://www.product1.kr/app?v=1', officialUrl: null, organizer: null, summary: '요약', whyUs: '작게 시험한다', dept: 'ACADEMY', depts: ['ACADEMY'], screenStatus: 'pass',
     유호님결정: null, decidedAt: null, 근거상태: '확인됨', 수치확인됨: true, preScore: 70, 점수항목: { 근거: 25, 수치: 20, 분해표: 15, 결정: 0, 우선: 10 }, firstSeenDate: '2026-12-01', lastSeenDate: '2026-12-03',
-    teardown: { 대상부서: ['LAB'], 핵심흐름: [{ 값: '열기 → 풀기', 확인: null }], 첫가치체감: [], 전환장치: [], 검증수치: [{ 값: '유지율 40%', 확인: '확인됨' }], 한계주의: [], 형식: [], 잘된까닭: [] },
+    teardown: { 대상부서: ['ACADEMY'], 핵심흐름: [{ 값: '열기 → 풀기', 확인: null }], 첫가치체감: [], 전환장치: [], 검증수치: [{ 값: '유지율 40%', 확인: '확인됨' }], 한계주의: [], 형식: [], 잘된까닭: [] },
   }];
   const contentHash = 내용해시({ items, suppressed: [], failed: [] });
   const v = { schema: 스냅샷꼴, seq: 1, exportedAt: '2026-12-04T03:00:00.000Z', contentHash, items, suppressed: [], failed: [],
-    counts: { totalCards: 1, items: 1, adopted: 0, passed: 0, suppressed: 0, failedAdopted: 0, unclassified: 0 } };
+    counts: { totalCards: 1, items: 1, adopted: 0, passed: 0, suppressed: 0, failedAdopted: 0, unclassified: 0, frozenDropped: 0 } };
   assert.equal(오리진스냅샷검사(v).까닭, null);
   fs.mkdirSync(p('원천', '2026-12-04'));
   fs.writeFileSync(p('원천', '2026-12-04', `오리진-000001-${contentHash.slice(0, 12)}.json`), JSON.stringify(v));
@@ -78,7 +78,7 @@ test('정상: 장부와 상태를 쓰고, 수집함 · 판 · 원천은 한 바�
     assert.deepEqual([v.반응.상태, v.반응.요약읽음, v.반응.급증, v.반응.장부줄, v.반응.운영장부보호, v.반응.깨진줄, v.반응.장수], ['정상', true, false, 2, false, 0, 1]);
     assert.deepEqual(v.반응.판정별건수, { 관찰중: 1 });
     assert.deepEqual([v.수집.상태, v.수집.스냅샷수, v.수집.최신순번, v.수집.유입예정, v.수집.요청마감예정], ['정상', 1, 1, 1, 0]);
-    assert.deepEqual([v.수집.부서별.LAB, v.수집.부서별.PATH], [{ 구현가능: 1, 조사필요: 1 }, { 구현가능: 0, 조사필요: 0 }]);
+    assert.deepEqual([v.수집.부서별.ACADEMY, v.수집.부서별.LIFE], [{ 구현가능: 1, 조사필요: 1 }, { 구현가능: 0, 조사필요: 0 }]);
     assert.deepEqual(s.장부().map((x) => [x.날, x.방문]), [['2026-12-10', 5], ['2026-12-11', 4]], '오늘은 쌓지 않는다');
     assert.deepEqual(fs.readdirSync(s.p('출력')).sort(), ['상태.json', '장부.jsonl'], '임시 파일과 잠금이 남지 않는다');
   }
@@ -147,7 +147,7 @@ test('경로 충돌: 쓸 파일이 읽는 자료와 같거나 그 폴더 안이�
   const 찍기 = () => 폴더해시(s.p());
   const 앞 = 찍기();
   const 장부 = ['--장부', s.p('출력', '장부.jsonl')];
-  for (const f of ['출력/장부.jsonl', '요약.json', '출력/../요약.json', '요약링크.json', '하루.jsonl', '급증.json', '행동목록.json', '걸주소.json', '판', '원천', '수집함', '수집함/LAB.jsonl', '수집함/새.json', '판/261204-LAB-x.md', '원천/결정장부.json', '출력', '남.md']) {
+  for (const f of ['출력/장부.jsonl', '요약.json', '출력/../요약.json', '요약링크.json', '하루.jsonl', '급증.json', '행동목록.json', '걸주소.json', '판', '원천', '수집함', '수집함/ACADEMY.jsonl', '수집함/새.json', '판/261204-ACADEMY-x.md', '원천/결정장부.json', '출력', '남.md']) {
     const r = s.부름(...s.자료, ...장부, '--상태', s.p(f));
     assert.equal(r.status, 2, f);
     assert.match(r.stderr, /멈췄다|폴더다|덮지 않았다/, f);
@@ -338,4 +338,105 @@ test('방문 요약은 한 번만 읽어 검증한 값 그대로 판정에 쓴�
   assert.equal(v.반응.상태, '정상');
   assert.equal(v.반응.요약읽음, true);
   assert.equal(요약읽은수, 1);
+});
+
+test('[r2 P2-5] shift점검: 오늘 SHIFT_줄.jsonl을 적재하고 만기 점검까지 돌리며(같은 날 같은 원천은 한 번만), 원천 · 원장이 없으면 건너뜀 0건, 자료만 주면 운영 원장을 건드리지 않는다', (t) => {
+  const s = 준비(t);
+  const SHIFT상태 = s.p('shift_state'), SHIFT원천 = s.p('shift원천');
+  // 기존 호출(자료만, --SHIFT상태 없음)은 운영 SHIFT 원장을 건드리지 않고 건너뛴다
+  const 앞 = s.부름(...s.자료, ...s.쓰기, '--json');
+  assert.equal(앞.status, 0, 앞.stderr);
+  assert.deepEqual([JSON.parse(앞.stdout).shift.상태, JSON.parse(앞.stdout).shift.적재, JSON.parse(앞.stdout).shift.점검], ['건너뜀', 0, 0]);
+  // 원천도 원장도 없으면 오류 없이 건너뜀
+  const 빈 = s.부름(...s.자료, ...s.쓰기, '--SHIFT상태', SHIFT상태, '--SHIFT원천', SHIFT원천, '--json');
+  assert.equal(빈.status, 0, 빈.stderr);
+  assert.equal(JSON.parse(빈.stdout).shift.상태, '건너뜀');
+  assert.ok(!fs.existsSync(path.join(SHIFT상태, 'shift_state.sqlite')), '원천이 없으면 원장을 만들지 않는다');
+  // 오늘(2026-12-12) 원천: 열흘 전 발견된 신호 둘 → 적재 뒤 같은 실행의 만기 점검이 D10 만기를 본다.
+  // r3 P1-A: 관측 자료가 없으면 D10을 「관측 불가」로 확정(고유 키 소진)하지 않고 관측대기 건수만 보고한다.
+  fs.mkdirSync(path.join(SHIFT원천, '2026-12-12'), { recursive: true });
+  const 신호 = (n) => ({ 종류: '신호', 제목: `숏폼 도구 ${n}`, url: `https://tool${n}.example.com/?token=SECRET${n}`, discovered_at: '2026-12-02', first_published_at: '2026-12-02', 출처: '레딧', 본문: `원문 본문 leak${n}` });
+  fs.writeFileSync(path.join(SHIFT원천, '2026-12-12', 'SHIFT_줄.jsonl'), [신호(1), 신호(2)].map((x) => JSON.stringify(x)).join('\n') + '\n');
+  const 첫 = s.부름(...s.자료, ...s.쓰기, '--SHIFT상태', SHIFT상태, '--SHIFT원천', SHIFT원천, '--json');
+  assert.equal(첫.status, 0, 첫.stderr);
+  const c = JSON.parse(첫.stdout).shift;
+  assert.deepEqual([c.상태, c.날, c.적재, c.적재요약.신호새로, c.점검, c.관측대기], ['정상', '2026-12-12', 2, 2, 0, 2], JSON.stringify(c));
+  assert.deepEqual(s.상태().shift, c, '상태 파일에도 같은 결과가 남는다');
+  assert.ok(!/SECRET|leak\d/.test(첫.stdout), '결과에 원문 · 비밀이 새지 않는다');
+  // 다시 돌려도 같은 원천을 두 번 들이지 않고(전재 부풀림 없음), 판정도 겹치지 않는다
+  const 둘 = s.부름(...s.자료, ...s.쓰기, '--SHIFT상태', SHIFT상태, '--SHIFT원천', SHIFT원천, '--json');
+  assert.equal(둘.status, 0, 둘.stderr);
+  assert.deepEqual([JSON.parse(둘.stdout).shift.적재, JSON.parse(둘.stdout).shift.점검], [0, 0]);
+  assert.match(JSON.parse(둘.stdout).shift.까닭, /이미 적재/);
+  const 적 = require('../tools/SHIFT적재분류.js');
+  assert.ok([...적.뷰짓기(SHIFT상태).신호.values()].every((x) => x.전재수 === 0));
+  const 글 = s.부름(...s.자료, ...s.쓰기, '--SHIFT상태', SHIFT상태, '--SHIFT원천', SHIFT원천);
+  assert.match(글.stdout, /SHIFT 점검: 적재 0줄, 만기 처리 0건, 관측대기 2건/);
+  // 원장이 깨지면 SHIFT만 오류로 남고 다른 단계는 정상, 끝 코드 2
+  fs.writeFileSync(path.join(SHIFT상태, 'shift_state.sqlite'), 'not a database');
+  fs.rmSync(path.join(SHIFT상태, 'shift_state.sqlite-wal'), { force: true }); fs.rmSync(path.join(SHIFT상태, 'shift_state.sqlite-shm'), { force: true });
+  const 깨짐 = s.부름(...s.자료, ...s.쓰기, '--SHIFT상태', SHIFT상태, '--SHIFT원천', SHIFT원천, '--json');
+  assert.equal(깨짐.status, 2);
+  const v = JSON.parse(깨짐.stdout);
+  assert.deepEqual([v.반응.상태, v.수집.상태, v.shift.상태], ['정상', '정상', '오류']);
+  assert.equal(동기.끝코드({ 반응: { 상태: '정상' }, 수집: { 상태: '정상' } }), 0, 'shift 칸이 없는 옛 결과도 받는다');
+});
+
+test('[r3 P2-5] shift점검: 어제 · 오늘 두 날을 훑어 실행 뒤에 생긴 어제 파일도 한 번만 적재하고, 적재 기록은 shift_state.sqlite의 ingested_files(sha256)에 남는다', (t) => {
+  const s = 준비(t);
+  const SHIFT상태 = s.p('shift_state'), SHIFT원천 = s.p('shift원천');
+  const 신호 = (n) => ({ 종류: '신호', 제목: `늦게 온 숏폼 도구 ${n}`, url: `https://late${n}.example.com/`, discovered_at: '2026-12-10', first_published_at: '2026-12-10', 출처: '레딧' });
+  const 쓰기 = (날, xs) => { fs.mkdirSync(path.join(SHIFT원천, 날), { recursive: true }); fs.writeFileSync(path.join(SHIFT원천, 날, 'SHIFT_줄.jsonl'), xs.map((x) => JSON.stringify(x)).join('\n') + '\n'); };
+  const 돌림 = () => { const r = s.부름(...s.자료, ...s.쓰기, '--SHIFT상태', SHIFT상태, '--SHIFT원천', SHIFT원천, '--json'); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout).shift; };
+  쓰기('2026-12-12', [신호(1)]);
+  const 첫 = 돌림();
+  assert.deepEqual([첫.적재, 첫.적재파일], [1, ['2026-12-12']], JSON.stringify(첫));
+  // 앞 실행 뒤에 어제(12-11) 폴더에 늦게 생긴 파일 — 다음 실행이 놓치지 않는다.
+  쓰기('2026-12-11', [신호(2)]);
+  const 둘 = 돌림();
+  assert.deepEqual([둘.적재, 둘.적재파일], [1, ['2026-12-11']], JSON.stringify(둘));
+  const 셋 = 돌림();
+  assert.equal(셋.적재, 0);
+  assert.match(셋.까닭, /2026-12-11 원천은 이미 적재했다/);
+  assert.match(셋.까닭, /2026-12-12 원천은 이미 적재했다/);
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(path.join(SHIFT상태, 'shift_state.sqlite'));
+  try {
+    const 행 = db.prepare('SELECT file_key, sha256 FROM ingested_files ORDER BY file_key').all();
+    assert.deepEqual(행.map((r) => r.file_key), ['2026-12-11/SHIFT_줄.jsonl', '2026-12-12/SHIFT_줄.jsonl']);
+    assert.ok(행.every((r) => /^[0-9a-f]{64}$/.test(r.sha256)));
+  } finally { db.close(); }
+  const 적 = require('../tools/SHIFT적재분류.js');
+  const 사건 = 적.줄읽기(path.join(SHIFT상태, 'signals.jsonl'));
+  assert.equal(사건.filter((e) => e.ev === 'registered').length, 2);
+  assert.equal(사건.filter((e) => e.ev === 'repost').length, 0, '같은 파일을 다시 적재해 전재가 늘었다');
+  // 관측 자료가 없으니 D10 만기(12-10 + 10일)는 아직 아니고, 소진된 판정도 없다.
+  assert.equal(사건.filter((e) => e.ev === 'check').length, 0);
+});
+
+test('[r4 P2-4] shift점검: SHIFT_줄.jsonl은 한 번 읽은 같은 버퍼로 sha256과 파싱을 함께 해, 읽은 직후 파일이 바뀌어도 해시와 적재 내용이 어긋나지 않는다', (t) => {
+  const s = 준비(t);
+  const SHIFT상태 = s.p('shift_state'), SHIFT원천 = s.p('shift원천');
+  const 신호 = (n) => ({ 종류: '신호', 제목: `버퍼 시험 도구 ${n}`, url: `https://buf${n}.example.com/`, discovered_at: '2026-12-12', first_published_at: '2026-12-12', 출처: '레딧' });
+  const 파일 = path.join(SHIFT원천, '2026-12-12', 'SHIFT_줄.jsonl');
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 처음 = [신호(1)].map((x) => JSON.stringify(x)).join('\n') + '\n';
+  fs.writeFileSync(파일, 처음);
+  // 원천 파일을 처음 읽는 순간 다른 내용(신호 2건)으로 바꾼다 — 해시와 파싱 사이의 경합을 흉내 낸다.
+  const 끼움 = s.p('race-preload.js');
+  fs.writeFileSync(끼움, `const fs = require('fs'); const 원래 = fs.readFileSync; let 함 = false;
+fs.readFileSync = function (p, ...a) { const r = 원래.call(fs, p, ...a); if (!함 && String(p).endsWith('SHIFT_줄.jsonl')) { 함 = true; fs.writeFileSync(p, ${JSON.stringify([신호(2), 신호(3)].map((x) => JSON.stringify(x)).join('\n') + '\n')}); } return r; };`);
+  const 앞 = process.env.NODE_OPTIONS;
+  process.env.NODE_OPTIONS = `${앞 ? `${앞} ` : ''}--require ${JSON.stringify(끼움)}`;
+  let r;
+  try { r = s.부름(...s.자료, ...s.쓰기, '--SHIFT상태', SHIFT상태, '--SHIFT원천', SHIFT원천, '--json'); } finally { if (앞 === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = 앞; }
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).shift.적재, 1, '해시를 낸 버퍼와 다른(바뀐) 내용을 적재했다');
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(path.join(SHIFT상태, 'shift_state.sqlite'));
+  try {
+    assert.equal(db.prepare('SELECT sha256 FROM ingested_files').get().sha256, crypto.createHash('sha256').update(처음).digest('hex'));
+  } finally { db.close(); }
+  const 적 = require('../tools/SHIFT적재분류.js');
+  assert.deepEqual(적.줄읽기(path.join(SHIFT상태, 'signals.jsonl')).filter((e) => e.ev === 'registered').map((e) => e.신호.제목), ['버퍼 시험 도구 1']);
 });

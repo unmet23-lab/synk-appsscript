@@ -38,6 +38,8 @@ function credentialIssue(channel,credentials,at){
 
 /** Explicitly enabled, bounded imports. Graph responses never become executable URLs. */
 const COLLECTION_LIMIT=100,SCAN_REQUESTS=40;
+// Author fields added 2026-12-07: rows saved before then gain them on the next scan without a revision bump.
+const ADDED_FIELDS=new Set(['authorExternalId','isOwnComment']);
 export function createSocialInboxProvider({store,getCredentials,fetchImpl=globalThis.fetch,clock=()=>new Date().toISOString()}={}){
   if(!store)throw new TypeError('store is required');
   const now=()=>new Date(clock()).toISOString(),inFlight=new Set(),controllers=new Set(),idleWaiters=[];let closed=false,scanning=false,scanTask=null;
@@ -135,8 +137,9 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         if(!id(comment?.id))throw fail('INVALID_RESPONSE','댓글 응답의 ID가 올바르지 않아요.',502);
         const body=typeof comment.text==='string'?comment.text:typeof comment.message==='string'?comment.message:'';
         const parent=id(parentId||comment.parent_id||comment.parent?.id),authors=[comment.from?.id,comment.user?.id].filter(value=>id(value));
-        const ownAuthor=Boolean(parent&&authors.length&&authors.every(value=>ownIds.has(value))),hidden=comment.hidden===true||comment.is_hidden===true||comment.is_private===true;
-        return {externalId:comment.id,nativePostId:post.id,parentExternalId:parent,author:clean(comment.username||comment.from?.username||comment.from?.name,120),text:clean(body,10000),remoteCreatedAt:instant(comment.timestamp||comment.created_time),url:sourceUrl(post.url,channel.platform),contentTruncated:body.length>10000,authorKnown:authors.length>0&&!(authors.some(value=>ownIds.has(value))&&authors.some(value=>!ownIds.has(value))),accountReply:ownAuthor&&!hidden,hiddenAccountReply:ownAuthor&&hidden};
+        const isOwnComment=Boolean(authors.length&&authors.every(value=>ownIds.has(value))),ownAuthor=Boolean(parent&&isOwnComment),hidden=comment.hidden===true||comment.is_hidden===true||comment.is_private===true;
+        const authorExternalId=authors.length===1?authors[0]:(authors.find(value=>ownIds.has(value))||authors[0]||null);
+        return {externalId:comment.id,authorExternalId,isOwnComment,nativePostId:post.id,parentExternalId:parent,author:clean(comment.username||comment.from?.username||comment.from?.name,120),text:clean(body,10000),remoteCreatedAt:instant(comment.timestamp||comment.created_time),url:sourceUrl(post.url,channel.platform),contentTruncated:body.length>10000,authorKnown:authors.length>0&&!(authors.some(value=>ownIds.has(value))&&authors.some(value=>!ownIds.has(value))),accountReply:ownAuthor&&!hidden,hiddenAccountReply:ownAuthor&&hidden};
       }
       function updateEvidence(parentId,postId,lane,scanId,complete,at,startedAt=at){
         const parent=store.get(ROWS,rowKey(parentId));
@@ -163,13 +166,15 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         store.put(ROWS,parent.id,{...parent,externalReplyEvidence:evidence,metaReplyProofIds:ids,metaReplyCompleteAt:complete?at:parent.metaReplyCompleteAt||null,revision:parent.revision+(changed?1:0),updatedAt:changed?at:parent.updatedAt});
       }
       function saveItem(task,lane,at){
-        const {accountReply,hiddenAccountReply,authorKnown,...item}=task.item,key=rowKey(item.externalId),old=store.get(ROWS,key);
+        const {accountReply,hiddenAccountReply,authorKnown,...rawItem}=task.item,key=rowKey(rawItem.externalId),old=store.get(ROWS,key);
         if(old&&old.channelId!==channel.id)throw fail('DUPLICATE_ACCOUNT','같은 SNS 댓글이 다른 채널에 연결돼 있어요.');
         const observedAt=task.observedAt||at;
         if(old?.lastCollectedAt>observedAt){unchanged++;return;}
+        // If a later Meta response omits or conflicts on author ids, keep the already-verified author id and own-comment flag.
+        const item=!authorKnown&&old?.sourceAccountId===accountId&&old.authorExternalId!=null?{...rawItem,authorExternalId:old.authorExternalId,isOwnComment:old.isOwnComment===true}:rawItem;
         const collector=lookups?lookups.collectors.get(item.nativePostId):store.all('posts').find(p=>p.channelId===channel.id&&p.externalId===item.nativePostId&&p.source==='api:'+channel.platform);
         const matches=item.url?(lookups?lookups.published.get(comparableUrl(item.url))||[]:store.all('socialPublishJobs').filter(j=>j.channelId===channel.id&&j.status==='published'&&comparableUrl(j.publicationUrl)===comparableUrl(item.url))):[];
-        const postId=old?.postId||(matches.length===1?matches[0].postId:''),same=old&&Object.entries(item).every(([k,v])=>old[k]===v)&&old.postId===postId&&old.collectorPostId===(collector?.id||null);
+        const postId=old?.postId||(matches.length===1?matches[0].postId:''),same=old&&Object.entries(item).every(([k,v])=>old[k]===v||ADDED_FIELDS.has(k)&&old[k]===undefined)&&old.postId===postId&&old.collectorPostId===(collector?.id||null);
         const parent=item.parentExternalId?store.get(ROWS,rowKey(item.parentExternalId)):null;
         const currentAuthorProof=accountReply&&!(parent?.metaReplyCompleteAt>observedAt&&!old?.metaAccountReply?.confirmed);
         const currentHiddenProof=hiddenAccountReply&&!(parent?.metaReplyCompleteAt>observedAt);

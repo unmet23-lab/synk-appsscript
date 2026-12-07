@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadContext, readJson, assemble, VfxError } from './에펙_조립.mjs';
 
@@ -80,45 +81,51 @@ export function writeJsonAtomic(file, value) {
   }
 }
 
+// 12-07 v2 확인 검수 GC4: .synk-commit.lock을 wx로 만들고 pid · 나이로 rename 회수하던 방식은 PID 재사용 · 회수 경합 틈이 남았다.
+//   tools/lib/OS잠금.js(SQLite BEGIN IMMEDIATE = OS 커널 잠금)로 바꾼다 — 쥔 프로세스가 끝나거나 죽으면 커널이 바로 거두므로 낡은 잠금 회수 코드가 필요 없다.
+const { OS잠금 } = createRequire(import.meta.url)('../lib/OS잠금.js');
+const COMMIT_LOCK = '.synk-commit.lock.sqlite';
+const LEGACY_COMMIT_LOCK = '.synk-commit.lock';
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
+/** 구판 잠금 파일이 다른 살아 있는 pid로 쥐어져 있는가(구판과 같은 기준: 30초 넘게 묵었거나 pid가 죽었으면 낡은 잠금으로 본다). */
+export function legacyLockHeld(file) {
+  try {
+    const st = fs.statSync(file);
+    const pid = Number(fs.readFileSync(file, 'utf8').trim());
+    if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
+    return Date.now() - st.mtimeMs <= 30000 && pidAlive(pid);
+  } catch { return false; }
+}
+
+/**
+ * 출력 폴더 단위 잠금(12-07 v2 확인 검수 GC4). <dir>/.synk-commit.lock.sqlite에 OS 잠금을 걸고 timeoutMs까지 기다린다.
+ * - 끝내 못 잡으면 잠금 파일 경로와 기다린 시간(ms)을 담아 멈춘다.
+ * - fn이 끝나면(예외여도) finally에서 풀기()로 놓는다. 잠금 DB 파일 자체는 남지만 비어 있고, 출력 나열(PNG 시퀀스 등)에는 걸리지 않는다.
+ */
+export function withDirLock(dir, fn, { timeoutMs = 15000 } = {}) {
+  const lockPath = path.join(dir, COMMIT_LOCK);
+  const 잠금 = OS잠금(lockPath, { 기다림ms: timeoutMs });
+  if (잠금.busy) throw new VfxError(`출력 폴더 잠금 대기 시간 초과(${timeoutMs}ms): ${scrubPaths(lockPath)} — 다른 실행이 이 출력 폴더를 쓰는 중입니다`, 1);
+  try {
+    // 12-07 v3 GD6: 전환 기간에 구판(.synk-commit.lock, pid를 적은 wx 파일)이 살아 있는 pid로 쥐고 있으면 timeoutMs 안에서 끝나기를 기다린다(없으면 바로 간다)
+    const legacy = path.join(dir, LEGACY_COMMIT_LOCK);
+    const deadline = Date.now() + timeoutMs;
+    while (legacyLockHeld(legacy)) {
+      if (Date.now() >= deadline) throw new VfxError(`출력 폴더 잠금 대기 시간 초과(${timeoutMs}ms): ${scrubPaths(legacy)} — 구판 실행이 이 출력 폴더를 쓰는 중입니다`, 1);
+      sleepSync(25);
+    }
+    return fn();
+  } finally {
+    잠금.풀기();
+  }
+}
+
 /**
  * 여러 결과 파일을 한 묶음으로 바꿔 끼운다(pairs: [{ src, dst }]).
  * 각 dst가 이미 있으면 dst.bak-<pid>로 비켜 두고 src를 dst로 옮긴다. 도중에 실패하면 이미 옮긴 dst를 치우고
  * 모든 .bak-<pid>를 원래 자리로 되돌린 뒤 예외를 다시 던진다(매니페스트와 파일 해시가 어긋나지 않는다). 다 되면 .bak-<pid>를 지운다.
  * renameImpl은 시험에서 실패를 주입할 때만 바꾼다. 되돌리기는 언제나 실제 fs.renameSync로 한다.
  */
-const COMMIT_LOCK = '.synk-commit.lock';
-const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
-
-function withDirLock(dir, fn, { timeoutMs = 15000 } = {}) {
-  const lockPath = path.join(dir, COMMIT_LOCK);
-  const deadline = Date.now() + timeoutMs;
-  let fd = null;
-  while (fd === null) {
-    try {
-      fd = fs.openSync(lockPath, 'wx');
-      fs.writeSync(fd, `${process.pid}\n`);
-      fs.closeSync(fd);
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      let stale = false;
-      try {
-        const st = fs.statSync(lockPath);
-        const raw = fs.readFileSync(lockPath, 'utf8').trim();
-        const pid = Number(raw);
-        stale = (Number.isInteger(pid) && pid > 0 && pid !== process.pid && !pidAlive(pid)) || (Date.now() - st.mtimeMs > 30000);
-      } catch { stale = false; }
-      if (stale) {
-        const trash = `${lockPath}.stale-${process.pid}-${Date.now()}`;
-        try { fs.renameSync(lockPath, trash); fs.rmSync(trash, { force: true }); } catch {}
-        continue;
-      }
-      if (Date.now() >= deadline) throw new VfxError(`출력 폴더 잠금 대기 시간 초과: ${path.basename(dir)}`, 1);
-      sleepSync(25);
-    }
-  }
-  try { return fn(); } finally { try { fs.rmSync(lockPath, { force: true }); } catch {} }
-}
-
 export function commitAtomicGroup(pairs, { renameImpl = fs.renameSync, pid = process.pid, lockDir = null } = {}) {
   if (!pairs.length) return 0;
   const dir = lockDir || path.dirname(path.resolve(pairs[0].dst));

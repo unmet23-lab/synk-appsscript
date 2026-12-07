@@ -3857,3 +3857,42 @@ exit 0
   assert.equal(fs.existsSync(snap), false);
   assert.ok(fs.existsSync(path.join(etc, 'off')));
 });
+
+test('12-07 v2 확인 검수 GC5 · CA6 — 남은일은 PULSE_실사학습.json이 도구가 쓴 그대로이고 HEAD와 다를 때만 올릴 경로에 더하고, 아니면 예전 두 경로만 올린다', async (t) => {
+  const 받기 = require('../tools/서버자동화/받기.cjs');
+  const 상태 = require('../tools/lib/실사학습상태.js');
+  const d = tmp(t, 'recv-real');
+  const 작업본 = path.join(d, 'repo');
+  fs.mkdirSync(작업본, { recursive: true });
+  const g = (...args) => { const r = spawnSync('git', args, { cwd: 작업본, encoding: 'utf8', windowsHide: true }); assert.equal(r.status, 0, r.stderr); };
+  g('init', '-q'); g('config', 'user.email', 't@example.invalid'); g('config', 'user.name', 't'); g('config', 'core.autocrlf', 'false');
+  write(path.join(작업본, '.gitignore'), '/.tmp/\n');
+  const 실사 = 'docs/마케팅/제작양식/PULSE_실사학습.json';
+  const 파일 = write(path.join(작업본, 실사), '{"판":1,"자료있는편수":1}\n');
+  write(path.join(작업본, 'docs', '_ops', '게시성과.jsonl'), '');
+  g('add', '-A'); g('commit', '-q', '-m', 'init');
+  const 두경로 = ['docs/_ops/게시성과.jsonl', 'docs/마케팅/게시성과.md'];
+  const 올림 = [];
+  const c = 받기.설정({ 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 요약다시: () => ({ ok: true }), 올리기: async (root, 경로들) => { 올림.push(경로들); return { 결과: '올림' }; } });
+  const 한번 = async () => {
+    write(c.자리.게시대기, JSON.stringify({ summaryPending: false, pushPending: true, lines: 1 }));
+    const 요약 = {}, 알림 = [];
+    assert.equal(await 받기.남은일(c, 요약, 알림, 1), true, 알림.join(' '));
+    return 올림.at(-1);
+  };
+  // 변경 없음(HEAD와 같음) — 기록이 있어도 두 경로만
+  상태.마지막쓰기기록(작업본, 실사);
+  assert.deepEqual(await 한번(), 두경로);
+  // 도구가 쓴 변경(기록 해시와 같고 HEAD와 다름) → 더한다
+  fs.writeFileSync(파일, '{"판":1,"자료있는편수":2}\n');
+  상태.마지막쓰기기록(작업본, 실사);
+  assert.equal(받기.실사학습도구변경인가(작업본), true);
+  assert.deepEqual(await 한번(), [...두경로, 실사]);
+  // 사람이 고친 변경(기록 해시와 다름) → 두 경로만
+  fs.writeFileSync(파일, '{"판":1,"자료있는편수":2,"손":1}\n');
+  assert.deepEqual(await 한번(), 두경로);
+  // 기록이 없으면 두 경로만 · git 저장소가 아니어도 예외 없이 false
+  fs.rmSync(path.join(작업본, 상태.쓰기파일), { force: true });
+  assert.deepEqual(await 한번(), 두경로);
+  assert.equal(받기.실사학습도구변경인가(path.join(d, '없는곳')), false);
+});

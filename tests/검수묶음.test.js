@@ -2694,7 +2694,7 @@ test('판 9 내부도구 예외(--예외 내부도구): 허용/차단 경로와 
   assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 배포후보: tmp, 예외: '내부도구', 대상: 'Code.js', 사유: '내부' }, [{ 경로: 'Code.js' }]), /배포 후보/);
 });
 
-// ── 12-02 GPT 구독 몫이 다 찬 날의 API 크레딧 길(판의 장 261202-전체-gpt-review-api) ─────────────────────────────
+// ── 12-02 GPT 구독 몫이 다 찬 날의 API 크레딧 길(판의 장 261202-ALL-gpt-review-api) ─────────────────────────────
 // 실제 OpenAI는 부르지 않는다: 골라부르기는 가짜 API부르기, 명령 끝까지 시험은 가짜 codex(FAKE_USED=100) + 이 프로세스의 가짜 OpenAI 서버
 // (SYNK_OPENAI_BASE) + 임시 키 목록 · 허용 목록 · 장부(SYNK_OPENAI_KEYLIST · SYNK_OPENAI_REVIEW_BUDGET · _LEDGER). 키 값은 지어낸 시험 값이다.
 const API키A = 'sk-test-gptreview-alpha-0123456789abcd', API키B = 'sk-test-gptreview-bravo-0123456789abcd';

@@ -1558,3 +1558,124 @@ test('사무실 최신화: 시스템 건강을 재는 도중 계정이 바뀌어
   assert.equal(h.face.handle('room-go', 'rsi'), true); await settle(20);
   assert.equal(h.face.handle('rsi-refresh'), true, '앞 회차의 「재는 중」이 남아 단추를 막지 않는다');
 });
+
+/* UI 교차 검수 컨트롤러 수정(GA4, GA5, GA6) 회귀 시험(F3) */
+test('F3 GA4: 점검실 04가 도는 동안 변경 알림으로 겹친 조회가 앞 정상 판을 들고 있어도, 04는 이번 ai-runtime 실행의 답(확인 못함)으로 판정한다', async t => {
+  const b = sweepBridges();
+  const listeners = new Set(), held = [];
+  const tools = TOOLS_OK;
+  const hyOk = { secrets: { status: 'ok', reposChecked: 1, failedRepos: 0, riskCount: 0, items: [] }, aiCaches: { totalBytes: 0, capped: false, items: [] } };
+  // 앞 판은 한 시간 전에 다섯 도구가 모두 정상이던 판이다
+  let state = { ok: true, aiRuntime: { status: 'ok', tools }, pcHygiene: hyOk, checkedAt: { aiRuntime: NOW - 3600e3, pcHygiene: NOW - 3600e3 }, running: [] };
+  let hold = false;
+  b.options.oneclickInspect = {
+    snapshot: () => {
+      b.calls.push('inspect.snapshot');
+      const s = structuredClone(state);
+      // ai-runtime 실행이 시작된 뒤의 조회는 붙잡아 둔다(겹친 조회가 늦게 오는 판)
+      return hold ? new Promise(r => held.push(() => r(s))) : Promise.resolve(s);
+    },
+    run: async ({ scope = 'all' } = {}) => {
+      b.calls.push('inspect.run:' + scope);
+      if (scope !== 'ai-runtime') { state = { ...state, checkedAt: { ...state.checkedAt, pcHygiene: Date.now() } }; return structuredClone(state); }
+      hold = true;
+      for (const fn of [...listeners]) fn();
+      await tick();
+      state = { ...state, aiRuntime: { status: 'warn', tools: tools.map((x, i) => (i === 0 ? { ...x, status: 'unknown' } : x)) }, checkedAt: { ...state.checkedAt, aiRuntime: Date.now() } };
+      return structuredClone(state);
+    },
+    refreshOffice: async () => ({ ok: true, skipped: true, reason: 'NOT_ALLOWED' }),
+    onChanged: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+  const h = await enter(t, b.options);
+  let rt = h.room().cockpit.rows.find(r => r.key === 'runtime');
+  assert.deepEqual([rt.tone, rt.word], ['ok', '정상'], '들어올 때는 앞 정상 판이다');
+  assert.ok(listeners.size > 0, '변경 알림을 듣고 있다');
+  assert.equal(h.face.handle('oneclick-sweep', 'checkup'), true);
+  const c = await sweepDone(h);
+  const i = b.calls.indexOf('inspect.run:ai-runtime');
+  assert.ok(i >= 0 && b.calls.slice(i + 1).includes('inspect.snapshot'), '04가 도는 동안 변경 알림으로 겹친 조회가 나갔다');
+  assert.ok(held.length > 0, '겹친 조회는 아직 답하지 않았다');
+  rt = c.rows.find(r => r.key === 'runtime');
+  assert.deepEqual([rt.tone, rt.word, rt.checked], ['warn', '확인 못함', true], '앞 정상 판이 아니라 이번 실행의 답으로 경고다');
+  // 붙잡힌 늦은 조회가 와도 이번 답을 덮어 정상으로 되돌리지 않는다
+  hold = false;
+  for (const give of held.splice(0)) give();
+  await settle();
+  rt = h.room().cockpit.rows.find(r => r.key === 'runtime');
+  assert.equal(rt.tone, 'warn');
+});
+
+/* 사무실 조사관(경쟁사, 공모전) 판을 읽는 부서 하나짜리 사무실과 사업계획서 다리 */
+function deskBridges({ contests = () => ({ ok: true, departmentId: 'ddev', read: { picks: [] } }), changes = 2, holdOffice = false } = {}) {
+  const calls = [], heldOffice = [];
+  const office = { ...board([{ id: 'ddev', name: '개발부', folder: 'C:\qa\dev' }]), tasking: { tasks: [], used: ['competitors/ddev', 'contests/ddev'] } };
+  const box = { contests, hold: holdOffice };
+  const api = officeApi(() => {
+    calls.push('office.snapshot');
+    return box.hold ? new Promise(r => heldOffice.push(() => r(office))) : office;
+  }, {
+    featureSnapshot: (feature, deptId) => {
+      calls.push(`feature:${feature}/${deptId}`);
+      if (feature === 'competitors') return Promise.resolve({ ok: true, departmentId: deptId, read: { changes: Array.from({ length: changes }, () => ({})) }, state: { unseen: changes ? ['x'] : [] } });
+      if (feature === 'contests') return Promise.resolve().then(() => box.contests());
+      return Promise.resolve({ ok: true, departmentId: deptId });
+    },
+  }).api;
+  return {
+    calls, box, heldOffice,
+    options: { office: api, solioBizplan: { snapshot: async () => { calls.push('bizplan.snapshot'); return { ok: true, free: { left: 2 } }; }, act: async () => ({ ok: true }), onChanged: () => () => {} } },
+  };
+}
+
+test('F3 GA5: 사무실 최신화 03(사업 조사)은 사업계획서를 읽었어도 부서 조사관 판이 실패하면 완료가 아니라 확인 필요다', async t => {
+  const d = deskBridges({ changes: 0 });
+  const h = await enter(t, d.options);
+  h.face.handle('seg', 'office'); await settle(24);
+  assert.equal(h.room().prog, 'office-oneclick');
+  // 모두 읽히면 03은 경고가 아니다(기준선)
+  assert.equal(h.face.handle('oneclick-sweep', 'office'), true);
+  let c = await officeSweepDone(h);
+  let biz = c.rows.find(r => r.key === 'biz');
+  assert.ok(d.calls.includes('bizplan.snapshot') && d.calls.includes('feature:contests/ddev'), '사업계획서와 조사관을 모두 읽었다');
+  assert.notEqual(biz.tone, 'warn', '모두 읽은 판은 확인 필요가 아니다: ' + biz.word);
+  // 공모전 조사관이 실패로 답하면, 앞에 읽은 판이 남아 있어도 이번 회차의 03은 확인 필요다
+  d.box.contests = () => ({ ok: false, code: 'READ_FAILED' });
+  const before = d.calls.length;
+  assert.equal(h.face.handle('oneclick-sweep', 'office'), true);
+  await settle();
+  c = await officeSweepDone(h);
+  biz = c.rows.find(r => r.key === 'biz');
+  assert.ok(d.calls.slice(before).includes('bizplan.snapshot'), '사업계획서 조회는 성공했다');
+  assert.deepEqual([biz.tone, biz.checked], ['warn', true], '조사관 하나가 실패하면 03은 완료가 아니다');
+});
+
+test('F3 GA5: 부서 조사관 판이 끝 시간 안에 오지 않아도 사무실 최신화 03은 확인 필요로 끝난다', async t => {
+  const d = deskBridges({ changes: 0 });
+  const h = await enter(t, d.options);
+  h.face.handle('seg', 'office'); await settle(24);
+  // 공모전 조사관이 답하지 않는다. 끝 시간(SWEEP_TIMING.biz)이 지나면 기다리지 않는다
+  d.box.contests = () => new Promise(() => {});
+  assert.equal(h.face.handle('oneclick-sweep', 'office'), true);
+  const c = await officeSweepDone(h);
+  const biz = c.rows.find(r => r.key === 'biz');
+  assert.ok(d.calls.includes('bizplan.snapshot'));
+  assert.deepEqual([biz.tone, biz.checked], ['warn', true], '시간 초과한 조사관이 있으면 03은 완료가 아니다');
+});
+
+test('F3 GA6: 앱을 켠 직후의 사무실 읽기가 도는 중에 사무실 원클릭을 먼저 열어도, 그 읽기가 끝나면 바로 부서 조사관 판을 읽어 채운다', async t => {
+  const d = deskBridges({ holdOffice: true });
+  const h = await enter(t, d.options);
+  assert.ok(d.calls.includes('office.snapshot'), '앱을 켠 직후 사무실 판 읽기가 나갔다');
+  assert.ok(d.heldOffice.length > 0, '그 읽기는 아직 끝나지 않았다');
+  h.face.handle('seg', 'office'); await settle(24);
+  assert.equal(h.room().prog, 'office-oneclick');
+  assert.ok(!d.calls.some(x => x.startsWith('feature:')), '부서 목록이 아직 없어 조사관 판을 읽지 못했다');
+  // 진행 중이던 사무실 읽기가 끝나는 즉시 조사관 판을 읽는다
+  d.box.hold = false;
+  for (const give of d.heldOffice.splice(0)) give();
+  await settle(24);
+  assert.ok(d.calls.includes('feature:competitors/ddev') && d.calls.includes('feature:contests/ddev'), '조사관 판을 이어서 읽었다');
+  const biz = h.room().officeCockpit.rows.find(r => r.key === 'biz');
+  assert.match(biz.line, /경쟁사 변동 2건/, '조사관 자료가 03 줄에 채워졌다');
+});

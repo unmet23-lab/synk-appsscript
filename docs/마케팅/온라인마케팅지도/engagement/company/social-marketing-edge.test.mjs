@@ -215,3 +215,44 @@ test('a metadata-only media check reads no bytes but still refuses a changed fil
   await writeFile(join(f.directory,'studio-media',metadata.diskName),Buffer.concat([bytes,Buffer.from([0])]));await assert.rejects(f.marketing.resolveMedia({id,sha256},{...args,read:false}),{status:409},'a different size is caught without reading');
   await writeFile(join(f.directory,'studio-media',metadata.diskName),bytes);await assert.rejects(f.marketing.resolveMedia({id,sha256:'f'.repeat(64)},{...args,read:false}),{status:409});
 });
+
+test('collected inbox rows keep an optional, strictly checked automation triage note without touching the original',async t=>{
+  const f=await fixture(t),row={id:'triaged',revision:1,channelId:'ig',postId:'',kind:'comment',author:'고객',text:'환불 되나요?',url:'https://www.instagram.com/p/ABCDE/',status:'open',assigneeId:f.user.id,replyDraft:'',source:'api:instagram',externalId:'1',nativePostId:'2',importedAt:f.now,createdAt:f.now,updatedAt:f.now};
+  f.store.put('socialInbox',row.id,row);
+  const plain=f.marketing.saveInbox(f.user,{revision:1,replyDraft:'초안'},row.id).item;assert.equal('autoTriage' in plain,false,'rows without a note stay as they were');
+  const triage={state:'needs_human',reasonKo:'환불 문의라 사람이 봐야 해요.',commentKo:'환불 되나요?',category:'refund_billing',personaId:'synk-ko'};
+  const saved=f.marketing.saveInbox(f.user,{revision:2,autoTriage:triage},row.id).item;
+  assert.deepEqual(saved.autoTriage,{...triage,updatedAt:f.now});assert.equal(saved.text,row.text);assert.equal(saved.replyDraft,'초안');
+  assert.deepEqual(f.marketing.saveInbox(f.user,{revision:3,status:'assigned'},row.id).item.autoTriage,saved.autoTriage,'later edits keep the note');
+  for(const bad of [{...triage,state:'sent'},{...triage,extra:1},{...triage,category:'Refund Billing'},{...triage,reasonKo:'x'.repeat(501)},{...triage,updatedAt:'not a date'},{...triage,updatedAt:'2026-02-30T00:00:00Z'},{...triage,updatedAt:'2026-04-31T09:00:00+09:00'},['needs_human'],'needs_human'])
+    assert.throws(()=>f.marketing.saveInbox(f.user,{revision:4,autoTriage:bad},row.id),{status:400});
+  assert.equal(f.marketing.saveInbox(f.user,{revision:4,autoTriage:null},row.id).item.autoTriage,null);
+  assert.equal(f.marketing.inbox(f.user).find(item=>item.id===row.id).autoTriage,null);
+});
+
+test('triage updatedAt keeps valid years 0~99 instead of reading them as 1900~1999',async t=>{
+  const f=await fixture(t),row={id:'triaged-early',revision:1,channelId:'ig',postId:'',kind:'comment',author:'고객',text:'문의',url:'https://www.instagram.com/p/ABCDE/',status:'open',assigneeId:f.user.id,replyDraft:'',source:'api:instagram',externalId:'1',nativePostId:'2',importedAt:f.now,createdAt:f.now,updatedAt:f.now};
+  f.store.put('socialInbox',row.id,row);const triage={state:'hold',reasonKo:'보류',commentKo:'문의',category:'other',personaId:'synk-ko'};
+  let revision=1;
+  for(const [value,expected] of [['0001-01-01T00:00:00Z','0001-01-01T00:00:00.000Z'],['0099-12-31T23:59:59Z','0099-12-31T23:59:59.000Z'],['0004-02-29T00:00:00Z','0004-02-29T00:00:00.000Z']]){
+    const saved=f.marketing.saveInbox(f.user,{revision:revision++,autoTriage:{...triage,updatedAt:value}},row.id).item;assert.equal(saved.autoTriage.updatedAt,expected);
+  }
+  assert.throws(()=>f.marketing.saveInbox(f.user,{revision,autoTriage:{...triage,updatedAt:'0001-02-29T00:00:00Z'}},row.id),{status:400},'year 1 is not a leap year');
+});
+
+test('GB6 · GA3: triage updatedAt requires strict ISO-8601 instant with real calendar day (rejects lowercase rollover, space separator, and invalid clock)',async t=>{
+  const f=await fixture(t),row={id:'triaged-lower',revision:1,channelId:'ig',postId:'',kind:'comment',author:'고객',text:'문의',url:'https://www.instagram.com/p/ABCDE/',status:'open',assigneeId:f.user.id,replyDraft:'',source:'api:instagram',externalId:'1',nativePostId:'2',importedAt:f.now,createdAt:f.now,updatedAt:f.now};
+  f.store.put('socialInbox',row.id,row);const triage={state:'hold',reasonKo:'보류',commentKo:'문의',category:'other',personaId:'synk-ko'};
+  assert.ok(Number.isFinite(Date.parse('2026-02-30t00:00:00z')),'Date.parse rolls the lowercase form over instead of refusing it');
+  for(const bad of ['2026-02-30t00:00:00z','2026-04-31t09:00:00+09:00','2026-02-30 09:00:00+09:00','2026-02-28 09:00:00+09:00','2026-02-28T25:00:00Z','2026-02-28T00:00:00+25:00','Feb 30 2026'])
+    assert.throws(()=>f.marketing.saveInbox(f.user,{revision:1,autoTriage:{...triage,updatedAt:bad}},row.id),{status:400},bad);
+  assert.equal(f.marketing.saveInbox(f.user,{revision:1,autoTriage:{...triage,updatedAt:'2026-02-28t00:00:00z'}},row.id).item.autoTriage.updatedAt,'2026-02-28T00:00:00.000Z');
+});
+
+test('GA2: collected inbox rows with empty original text can still record autoTriage while manual rows still require text',async t=>{
+  const f=await fixture(t),row={id:'fb-sticker',revision:1,channelId:'ig',postId:'',kind:'comment',author:'고객',text:'',url:'https://www.facebook.com/p/1',status:'open',assigneeId:f.user.id,replyDraft:'',source:'api:facebook',externalId:'9',nativePostId:'2',importedAt:f.now,createdAt:f.now,updatedAt:f.now};
+  f.store.put('socialInbox',row.id,row);
+  const saved=f.marketing.saveInbox(f.user,{revision:1,autoTriage:{state:'ignored',reasonKo:'빈 댓글(스티커)',commentKo:'',category:'',personaId:'lab-mn'}},row.id).item;
+  assert.equal(saved.text,'');assert.equal(saved.autoTriage.state,'ignored');
+  assert.throws(()=>f.marketing.saveInbox(f.user,{channelId:'ig',text:''}),{status:400},'manual inbox creation still requires text');
+});

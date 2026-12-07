@@ -698,8 +698,22 @@ const 대기쓰기 = (file, v) => 원자쓰기(file, Buffer.from(JSON.stringify(
 async function 남은일(c, 요약, 알림, 장부더함) {
   return 대기잇기(c, 요약, 알림, 장부더함, {
     file: c.자리.게시대기, 요약다시: c.요약다시, 요약칸: '게시성과요약', 올리기칸: '장부올리기', 이름: '게시 성과',
-    경로들: ['docs/_ops/게시성과.jsonl', 'docs/마케팅/게시성과.md'], 메시지: (n) => `chore(게시 성과): 서버 판정 ${n}줄 받음(서버자동화 받기)`,
+    경로들: () => [...게시성과경로들, ...(실사학습도구변경인가(c.작업본) ? [실사학습경로] : [])],
+    메시지: (n) => `chore(게시 성과): 서버 판정 ${n}줄 받음(서버자동화 받기)`,
   });
+}
+
+// 12-07 v2 확인 검수 GC5 · CA6 · CC7 — 게시성과.js --요약 --실행(PC)이 PULSE_실사학습.json을 다시 만들면 그 변경도 함께 올린다.
+// 도구가 마지막으로 쓴 바이트(.tmp/실사학습_마지막쓰기.json의 sha256)와 지금 파일이 같고 HEAD와 다를 때만 넣는다 — 사람 손 변경 · 변경 없음이면
+// 예전 두 경로 그대로다. 상태를 못 읽거나 git을 못 부르면 넣지 않는다(예외를 던지지 않는다).
+const 게시성과경로들 = Object.freeze(['docs/_ops/게시성과.jsonl', 'docs/마케팅/게시성과.md']);
+const 실사학습경로 = 'docs/마케팅/제작양식/PULSE_실사학습.json';
+function 실사학습도구변경인가(작업본) {
+  try {
+    if (!require('../lib/실사학습상태.js').도구가쓴그대로인가(작업본, 실사학습경로)) return false;
+    const st = spawnSync('git', ['status', '--porcelain', '--', 실사학습경로], { cwd: 작업본, encoding: 'utf8', windowsHide: true, timeout: 30000 });
+    return st.status === 0 && Boolean(String(st.stdout || '').trim());
+  } catch { return false; }
 }
 
 /** 채널 팔로워(channel-followers)의 남은 요약 · 올리기. 남은일과 같은 틀이고 표시는 channel-followers-pending.json이다. */
@@ -725,7 +739,7 @@ async function 대기잇기(c, 요약, 알림, 장부더함, o) {
     // PC 「SYNK 게시 성과 판정」 예약이 하던 올리기를 대신한다: 그 두 경로만 origin에 올린다(서버 extra.jsonl은 origin에 들어간 줄만 걷는다).
     let u;
     try {
-      u = await c.올리기(c.작업본, o.경로들, o.메시지(장부더함 || Number(v.lines) || 0));
+      u = await c.올리기(c.작업본, typeof o.경로들 === 'function' ? o.경로들() : o.경로들, o.메시지(장부더함 || Number(v.lines) || 0));
     } catch (e) { u = { 결과: '실패', 이유: String(e?.message || '').split(/\s/)[0] }; }
     const 결과 = u?.결과 || '모름';
     요약[o.올리기칸] = ['올림', '올릴 것 없음'].includes(결과) ? 결과 : `${결과 === '실패' ? '실패' : 결과}${u?.이유 ? `(${String(u.이유).slice(0, 80)})` : ''}`;
@@ -891,7 +905,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 남은일, 채널남은일, 채널장부쓰기, 채널델타온전, 대기읽기, 보존쓰기, 로컬JSON, 원격요청, ssh인자, 설정, 채널서버중복빼기, 받을칸인가, 보존자리, 수요자리, 요약판정, 방문요약합치기, 줄합치기, 자격합치기, 계획, 받을목록, 스캔상태, 스캔날쓰기, 자격잠금, 자격쓰기, 게시잠금, 장부쓰기, 기본, 자동화노드, 자동화노드주소, KEY, PULL_KEY, PULL_USER, KNOWN, ALIAS };
+module.exports = { 받기, 남은일, 채널남은일, 실사학습도구변경인가, 채널장부쓰기, 채널델타온전, 대기읽기, 보존쓰기, 로컬JSON, 원격요청, ssh인자, 설정, 채널서버중복빼기, 받을칸인가, 보존자리, 수요자리, 요약판정, 방문요약합치기, 줄합치기, 자격합치기, 계획, 받을목록, 스캔상태, 스캔날쓰기, 자격잠금, 자격쓰기, 게시잠금, 장부쓰기, 기본, 자동화노드, 자동화노드주소, KEY, PULL_KEY, PULL_USER, KNOWN, ALIAS };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }

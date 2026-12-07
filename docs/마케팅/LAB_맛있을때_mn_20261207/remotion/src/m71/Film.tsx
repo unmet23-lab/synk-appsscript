@@ -29,7 +29,7 @@ const Shot: React.FC<{ c: Cut }> = ({ c }) => {
 const CutLayer: React.FC<{ c: Cut }> = ({ c }) => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
-  let z = (c.zoom ?? 1) * interpolate(t, [0, c.len], c.pull ? [1.14, 1.0] : [1, 1.1], { ...clamp, easing: Easing.inOut(Easing.quad) });
+  let z = (c.zoom ?? 1) * interpolate(t, [0, c.len], c.pull ? [1.14, 0.98] : [1, 1.1], { ...clamp, easing: Easing.inOut(Easing.quad) });
   let dx = 0;
   let dy = 0;
   if (정지(c)) {

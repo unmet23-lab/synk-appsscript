@@ -6,7 +6,7 @@
 //   그리고 스킬 두 장 · 판 도구 · synk-video 한 장 · 운영 원칙 · .gitignore가 서로를 가리키는지 본다.
 //   판 도구(tools/영상관문판.py)의 마감 판은 ffmpeg가 있어야 돌아 여기서는 돌리지 않는다 — PC에서 실제 편으로 확인한다(11-12 yuhobuilds 55초).
 //   굽기 전 판은 numpy · Pillow만 있으면 돌아, 끝 그림(11-30)의 판목록 모양은 작은 편을 지어 실제로 돌려 본다(없으면 건너뜀).
-//   마감의 귀(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 2부)를 붙인 자리만은 ffmpeg가 있으면 소리 없는 작은 편으로 마감 판을 지어
+//   마감의 귀(12-05 오리진 장 261205-ALL-video-gate-hear-and-compare 2부)를 붙인 자리만은 ffmpeg가 있으면 소리 없는 작은 편으로 마감 판을 지어
 //   고치기 전 판 도구(git blob)와 견준다 — 설정의 「마감관문에서돌림」이 거짓이면 글자까지 같고, 참이면 「도구」에 마감귀의 끝 코드와 수만 더한다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -817,7 +817,7 @@ print(json.dumps(나감, ensure_ascii=False))
   fs.rmSync(임시, { recursive: true, force: true });
 });
 
-// ── 본보기 견줌 — 묻는 쪽(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 3부) ──
+// ── 본보기 견줌 — 묻는 쪽(12-05 오리진 장 261205-ALL-video-gate-hear-and-compare 3부) ──
 // 판 도구는 설정 「견줌」에서 켠 칸만 잴 장을 골라 창고 도구(관문본보기.js 뽑기)로 견줌 판을 떠 판목록 「견줌」에 싣고, 워크플로는 실린 차림 · 묶음마다
 // 작은 검수자 하나에게 묻는다. 창고 도구는 시험의 가짜(환경 변수 SYNK_관문본보기도구)로 바꿔 끼워 실제 창고 · 본보기를 열지 않는다.
 // 견줌을 잇기 직전의 워크플로 · 판 도구 blob(커밋 9df3633669). 뒤의 장이 출력을 일부러 바꾸면 그 장이 제 고치기 전 blob으로 바꿔 단다.

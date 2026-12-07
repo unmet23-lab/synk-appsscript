@@ -38,6 +38,7 @@
  *      한 계정에서 서로의 앞뒤 두 이야기 판 안에 들지 않는다. 11-23까지 와요한낱말 판본 열이 앞 편 「배」와 끝 줄이 같아 날마다 이 칸에 달렸다가
  *      14시 검사에 걸려 그 칸이 통째로 비었다(다른 원본을 받을 수 있었는데). endClash를 안 주면 옛 셈 그대로다(돌림표.js가 판본 글로 준다).
  *   형식은 FORMATS(이야기 · 노래 · 퀴즈) — 21:00 칸은 11-10 밤부터 「노래」다(퀴즈는 예비 형식으로 남는다).
+ *   몽골 하루 3편 B안(12-07)의 손글씨이름 · 오팔린실사 칸(OWN_FORMATS)은 돌림 밖이라 셈이 칸을 만들지 않는다.
  */
 const crypto = require('node:crypto');
 const T = require('./계정시간.js');
@@ -46,6 +47,9 @@ const DEFAULTS = Object.freeze({ followHours: 24, checkTime: '14:00', checkZone:
 const HOUR = 3600000;
 // 칸 · 원본 형식. 13:00 이야기 · 21:00 노래(11-10 밤 유호님 — 퀴즈 대신). 「퀴즈」는 만들어 둔 예비 원본 때문에 남긴다.
 const FORMATS = Object.freeze(['이야기', '노래', '퀴즈']);
+// 돌림에 들지 않는 칸 형식(12-07 유호님 확정 몽골 하루 3편 B안 — 09:00 손글씨이름 · 14:00 오팔린실사). 그 칸은 몽골 계정이 직접 만든 편만
+// 채우고 나라별 계정에 돌리지 않으므로, 셈(plan)은 이 칸을 빈 칸으로도 세지 않는다(「손글씨이름 원본 없음」이 빈 칸 까닭에 쌓이지 않게).
+const OWN_FORMATS = Object.freeze(['손글씨이름', '오팔린실사']);
 
 // 같은 언어 묶음 열쇠 — 원장 languageGroup(판은 필리핀어여도 채널 이름이 영어라 영어 묶음과 함께 보는 계정처럼), 없으면 language.
 const groupOf = (a) => (a && (a.group || a.languageGroup || a.language)) || null;
@@ -203,9 +207,12 @@ function plan({ accounts, originals, existing = [], from, days = 5, cfg: given =
     }
     const ms = Date.parse(p.time || '');
     if (!Number.isFinite(ms)) continue;
-    const day = T.localDate(ms, T.tzOf(a));
-    const slot = T.slotFor(p.time, a);
-    occupied.add(`${p.account}|${day}|${slot.time}`);
+    // 칸 열쇠는 성과 표와 같은 셈(T.slotAt 돌아서 · 열린칸만)으로 — 시간표가 바뀐 날 자정 넘긴 판(한국 12-08 01:15 = 울란바토르 12-08 00:15)은
+    // 그 현지 날짜의 새 08:00 칸이 아니라 앞 날(12-07 옛 시간표) 20:00 노래 칸이다. 옛 셈(slotFor)은 그 칸을 비워 두어 같은 칸에 두 편이 달렸다(12-07 GB3).
+    // 칸이 없는 판(dailyFrom 앞에 손으로 올린 판 — 이웃 날 칸도 6시간 밖)은 앞으로의 칸을 차지하지 않는다(12-07 v2 확인 검수 GC3 · GD2)
+    const { day, slot } = T.slotAt(p.time, a, { 돌아서: true, 열린칸만: true });
+    // (칸 시각이 없는 하루 한 칸 계정은 옛 셈대로 그 하루 칸을 차지한다)
+    if (slot?.time || !T.allSlots(a, day)[0]?.time) occupied.add(`${p.account}|${day}|${slot.time}`);
     // 첫 판 시험 계정의 「판 하나」 — 걸리지 않은 채(booked: false — 실패 · 못 건 판) 지나간 판은 세지 않는다. 안 그러면 그 계정은
     // 첫 판이 영영 「있는」 것으로 남아 다음 칸을 못 받는다(11-11 Fable 검수). 그 원본은 받은 것으로 남는다(다시 주지 않는다) — 새 칸은 다른 원본이 받는다.
     // 「지나갔다」는 지금 시각(now)으로 가른다(11-12 P2-모3) — 셈 첫날의 현지 자정으로 가르면 한국보다 늦은 시간대 계정의 아직 안 지난 판(회차가 곧 걸 판)이
@@ -259,7 +266,7 @@ function plan({ accounts, originals, existing = [], from, days = 5, cfg: given =
     for (const [key, a] of Object.entries(accounts)) {
       if (a.blocked) continue;
       for (const slot of T.slotsOn(a, day)) {
-        if (!slot.time || !slot.format) continue;
+        if (!slot.time || !slot.format || OWN_FORMATS.includes(slot.format)) continue;
         const ms = T.zonedMs(day, slot.time, T.tzOf(a));
         const cell = { account: key, day, slot: slot.time, format: slot.format, time: T.isoAt(ms, T.tzOf(a)), ms, original: null, why: null };
         if (occupied.has(`${key}|${day}|${slot.time}`)) { cell.why = '이미 찬 칸'; cell.whyCode = WHY_CODES.TAKEN; cell.taken = true; cells.push(cell); continue; }
@@ -416,4 +423,4 @@ function whyEmpty(cell, a, originals, mine, seeds, cfg, useSpares, platesOf = ne
   return { code: WHY_CODES.OVERLAP, text: '같은 플랫폼 20시간(같은 언어 묶음은 24시간) 겹침' };
 }
 
-module.exports = { DEFAULTS, FORMATS, WHY_CODES, plan, checkpointOf, clashes, crowded, addDays, hashOf, groupOf, sameGroup, sameFile, overlaps, bundlesOf, versionReadyFor };
+module.exports = { DEFAULTS, FORMATS, OWN_FORMATS, WHY_CODES, plan, checkpointOf, clashes, crowded, addDays, hashOf, groupOf, sameGroup, sameFile, overlaps, bundlesOf, versionReadyFor };

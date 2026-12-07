@@ -641,7 +641,7 @@ test('꾸러미: 본문 조립은 서명 · 기관 자리표시자를 채우고,
   assert.equal(k.메일본문조립, k.초안문안조립);
   assert.equal(g.subject, a1.subject);
   assert.deepEqual(k.자리표시자찾기(g.subject, g.body), []);
-  assert.match(g.body, /시험 강사 드림\nSYNK SHIFT 강사, SYNK 대표\n연락처 비공개 칸\n강의 일곱과 시간표: https:\/\/synk\.im\/shift\/lectures\//);
+  assert.match(g.body, /시험 강사 드림\nSYNK SHIFT 강사, SYNK 대표\n연락처 비공개 칸\n강의 일곱과 시간표: https:\/\/synk\.im\/ai\//);
   assert.doesNotMatch(g.bodyWithoutSignature, /시험 강사 드림|연락처 비공개 칸/);
   assert.ok(g.body.startsWith(g.bodyWithoutSignature.trim()));
   assert.doesNotMatch(g.body, /\n{3,}/);

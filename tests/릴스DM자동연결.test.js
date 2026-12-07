@@ -341,7 +341,7 @@ test('since 기본값은 2026-11-30 00:00 KST와 14일 전 중 늦은 쪽이고,
   assert.equal(자동.기본시작(Date.parse('2026-12-06T12:00:00+09:00')), '2026-11-29T15:00:00.000Z');
   assert.equal(자동.기본시작(Date.parse('2027-01-31T00:00:00Z')), '2027-01-17T00:00:00.000Z');
   for (const bad of [0, 21, 1.5, 'x']) assert.throws(() => 자동.최대검사(bad), /1~20/);
-  assert.equal(자동.최대검사(undefined), 5);
+  assert.equal(자동.최대검사(undefined), 2, '12-07부터 기본 2건(승인 카드 연타 방지)');
   assert.equal(자동.최대검사(20), 20);
   assert.throws(() => 자동.인자(['--실행', '--최대', '30']), /1~20/);
   assert.throws(() => 자동.인자(['--시작', '2026-12-01']), /시간대/);

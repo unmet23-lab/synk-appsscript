@@ -943,7 +943,7 @@ test('GB9: the faint cockpit words keep 4.5:1 on both themes', () => {
   const ratio = (fg, a, bg) => { const m = fg.map((v, i) => v * a + bg[i] * (1 - a)); const x = lum(m), y = lum(bg); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   const dark = Number(css.match(/--ck-faint:rgba\(243,241,236,(\.\d+)\)/)[1]);
   const light = Number(css.match(/--ck-faint:rgba\(17,17,19,(\.\d+)\)/)[1]);
-  assert.ok(dark >= 0.54 && ratio([243, 241, 236], dark, [0, 0, 0]) >= 4.5, 'dark ' + dark);
+  assert.ok(dark >= 0.62 && ratio([243, 241, 236], dark, [0, 0, 0]) >= 4.5, 'dark ' + dark);
   assert.ok(light >= 0.56 && ratio([17, 17, 19], light, [0xF4, 0xF5, 0xF7]) >= 4.5, 'light ' + light);
   // 「함께 점검하는 영역」 머리글과 「눌러서 자세히 보기」(--ck-head)도 두 테마에서 4.5:1을 넘는다(GPT 2차 검수 GB9)
   const headDark = Number(css.match(/--ck-head:rgba\(243,241,236,(\.\d+)\)/)[1]);
@@ -1147,6 +1147,26 @@ test('GB10: the cockpit calls a subscription low at 10% left, the same line as t
   assert.ok(!sideSubs({ rows: [ckWeekly('a', 'claude', 12)], check: { at: CK_NOW } }, CK_NOW).low, '오른쪽 팀 카드도 12%는 주의가 아니다');
   assert.deepEqual([at(10).tone, at(10).word], ['warn', '한도 적음']);
   assert.ok(sideSubs({ rows: [ckWeekly('a', 'claude', 10)], check: { at: CK_NOW } }, CK_NOW).low, '오른쪽 팀 카드도 10%는 주의다');
+});
+
+test('F4: 남은 %가 12%여도 사용 속도 이력으로 48시간 안에 바닥나면 곧 소진이고, 이력이 없으면 예전처럼 양호다', async () => {
+  const { buildOneclickCockpit, cockpitSubs } = await import('../renderer/solio-oneclick-hub.mjs');
+  const row = { ...ckWeekly('a', 'claude', 12), plan: 'pro', live: { readAt: CK_NOW - 60000, weekly: { usedPercent: 88, resetsAt: CK_NOW + 3 * 86400e3 } } };
+  // ① usage 없이는 SUB_LOW_LEFT 기준 그대로: 12%는 양호
+  const plain = buildOneclickCockpit({ now: CK_NOW, subs: { rows: [row], check: { at: CK_NOW } } }).rows[2];
+  assert.deepEqual([plain.tone, plain.word], ['ok', '양호']);
+  assert.doesNotMatch(plain.line, /곧 바닥남/);
+  assert.equal(cockpitSubs({ rows: [row], check: { at: CK_NOW } }, CK_NOW)[0].depleting, undefined);
+  // ② 하루 20%씩 쓰면 12%는 약 14시간 뒤 바닥난다(초기화는 사흘 뒤)
+  const usage = { accounts: { a: { rate3: 20 } } };
+  const fast = buildOneclickCockpit({ now: CK_NOW, subs: { rows: [row], check: { at: CK_NOW }, usage } }).rows[2];
+  assert.deepEqual([fast.tone, fast.word], ['warn', '곧 소진']);
+  assert.match(fast.line, /Claude 곧 바닥남/);
+  assert.equal(cockpitSubs({ rows: [row], check: { at: CK_NOW }, usage }, CK_NOW)[0].depleting, true);
+  // 천천히 쓰면(하루 1%) 48시간 안에 바닥나지 않아 양호 그대로다
+  const slow = buildOneclickCockpit({ now: CK_NOW, subs: { rows: [row], check: { at: CK_NOW }, usage: { accounts: { a: { rate3: 1 } } } } }).rows[2];
+  assert.deepEqual([slow.tone, slow.word], ['ok', '양호']);
+  for (const s of [fast.line, fast.word]) assert.ok(!BANNED.test(s), s);
 });
 
 /* ── GPT 6.2 3차 교차 검수(solio-oneclick-cockpit-20261206-r3) 회귀 시험: 콕핏 모델 ── */
@@ -1558,8 +1578,26 @@ test('사무실 01 · 03: 일감과 고객 문의, 승인 대기, 답장 초안�
   const [todo, site] = c.rows;
   assert.deepEqual([todo.tone, todo.word, todo.value, todo.unit], ['warn', '확인 필요', '4', '건']);
   assert.equal(todo.line, '대기 일감 3건, 고객 견적 문의 1건, 승인 대기 1건, 보내기 전 답장 초안 1건');
-  assert.deepEqual([site.tone, site.word, site.value, site.unit], ['warn', '접속 오류', '2/3', '곳 정상']);
-  assert.equal(site.line, '등록 주소 3곳, 접속 오류 1곳, 인증서 문제 1곳, 평균 응답 250ms, 확인 2분 전');
+  // SSL 오류 주소는 접속 오류와 인증서 문제에 함께 세지 않고 인증서 만료로 말한다(F1)
+  assert.deepEqual([site.tone, site.word, site.value, site.unit], ['warn', '인증서 만료', '2/3', '곳 정상']);
+  assert.equal(site.line, '등록 주소 3곳, 인증서 문제 1곳, 평균 응답 250ms, 확인 2분 전');
+  assert.doesNotMatch(site.line, /접속 오류/);
+  // 일반 접속 오류와 SSL 오류가 함께 있으면 각각 한 번씩 세고, 상태 낱말은 접속 오류가 앞선다
+  const both = buildOfficeCockpit({ now: OFC_NOW, siteProbe: probeSnap([probeItem('down', { status: 'error', reason: 'HTTP_500', http: 500 }), probeItem('old', { status: 'error', reason: 'SSL_EXPIRED' }), probeItem('shop', { status: 'ok', http: 200, ms: 100 })]) }).rows[1];
+  assert.deepEqual([both.tone, both.word], ['warn', '접속 오류']);
+  assert.equal(both.line, '등록 주소 3곳, 접속 오류 1곳, 인증서 문제 1곳, 평균 응답 100ms, 확인 2분 전');
+  // 비밀이 담긴 주소는 접속 오류가 아니라 비밀 포함 주소로 따로 센다
+  const secret = buildOfficeCockpit({ now: OFC_NOW, siteProbe: probeSnap([probeItem('key', { status: 'error', reason: 'SECRET_IN_URL' }), probeItem('shop', { status: 'ok', http: 200, ms: 100 })]) }).rows[1];
+  assert.deepEqual([secret.tone, secret.word], ['warn', '비밀 주소 확인']);
+  assert.equal(secret.line, '등록 주소 2곳, 비밀 포함 주소 1곳, 평균 응답 100ms, 확인 2분 전');
+  // 인증서가 곧 끝나는 주소와 그 밖의 경고는 따로 센다
+  const warnMix = buildOfficeCockpit({ now: OFC_NOW, siteProbe: probeSnap([probeItem('a', { status: 'warn', reason: 'SSL_SOON', sslDaysLeft: 5 }), probeItem('b', { status: 'warn', reason: 'SLOW' })]) }).rows[1];
+  assert.deepEqual([warnMix.tone, warnMix.word], ['warn', '인증서 확인']);
+  assert.equal(warnMix.line, '등록 주소 2곳, 인증서 문제 1곳, 확인할 곳 1곳, 확인 2분 전');
+  // 인증서 경고 없이 비-SSL 경고만 있으면 인증서 확인이 아니라 확인 필요다(카본 A1)
+  const slowOnly = buildOfficeCockpit({ now: OFC_NOW, siteProbe: probeSnap([probeItem('b', { status: 'warn', reason: 'SLOW' })]) }).rows[1];
+  assert.deepEqual([slowOnly.tone, slowOnly.word], ['warn', '확인 필요']);
+  assert.equal(slowOnly.line, '등록 주소 1곳, 확인할 곳 1곳, 확인 2분 전');
   // 다 처리했으면 모두 처리, 주소가 모두 정상이면 정상
   const calm = buildOfficeCockpit({ now: OFC_NOW, todo: { queue: [], load }, siteProbe: probeSnap([probeItem('shop', { status: 'ok', http: 200, ms: 90 })]) });
   assert.deepEqual(calm.rows.slice(0, 2).map(r => [r.tone, r.word]), [['ok', '모두 처리'], ['ok', '정상']]);
@@ -1697,4 +1735,29 @@ test('GA7: a broken site list shows 목록 손상 in the office cockpit, never �
   }
   const fresh = buildOfficeCockpit({ now: OFC_NOW, siteProbe: { ok: true, limit: 10, items: [] } }).rows.find(r => r.key === 'site');
   assert.equal(fresh.word, '등록 전', 'an empty but healthy list is still 등록 전');
+});
+
+test('F5: 콕핏 첫 렌더의 아래 한 줄은 떠오름 없이 바로 보이고, 문장이 바뀔 때만 떠오른다', async () => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { document } = createMiniWindow();
+  const { createOneclickCockpitView } = await import('../renderer/solio-oneclick-cockpit-view.mjs');
+  const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
+  const host = document.createElement('section');
+  document.body.append(host);
+  const v = createOneclickCockpitView(host, () => {}, document, { reduced: () => false });
+  const footText = host.querySelector('.ck-foot-t');
+  let calls = 0;
+  footText.animate = () => { calls += 1; return { finished: Promise.resolve(), cancel() {}, finish() {} }; };
+  const first = buildOneclickCockpit({ now: CK_NOW });
+  assert.ok(first.foot, '첫 장면에도 아래 한 줄이 있다');
+  v.render(first);
+  assert.equal(footText.textContent, first.foot);
+  assert.equal(calls, 0, '첫 렌더는 떠오르지 않는다');
+  assert.equal(String(footText.style.opacity), '1', '첫 렌더는 바로 또렷하다');
+  v.render(first);
+  assert.equal(calls, 0, '같은 문장이면 다시 떠오르지 않는다');
+  v.render({ ...first, foot: first.foot + ' 다른 문장' });
+  assert.equal(calls, 1, '문장이 바뀔 때만 떠오른다');
+  const css = fs.readFileSync(new URL('../renderer/solio-oneclick-hub.css', import.meta.url), 'utf8');
+  assert.match(css, /\.room-oneclick\{[^}]*--ck-faint:rgba\(243,241,236,\.62\)/);
 });

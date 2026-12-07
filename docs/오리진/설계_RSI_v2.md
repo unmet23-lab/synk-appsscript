@@ -118,10 +118,10 @@
 공개 저장소이므로 비공개 수치나 미공개 사업 비밀은 싣지 않고, 현재 저장소와 공개 `synk.im`에서 확인되는 가동 자산, 계측 경로, 공개 제품 기준 개선 과제 3가지만 정리한다.
 
 - `docs/오리진/자산/README.md`: 시트 읽는 법(기획 회차 필수 참고, 총괄 주 1회 또는 주요 `반영됨` 반영 시 갱신)과 격차 표기 규약(`<부서> 약점 ①|②|③`).
-- `docs/오리진/자산/LAB.md`: 가동 자산(`experiences/idiom-daily` 88문제 공개판 `synk.im/korean/idioms/`, `idiom_daily_complete` 계측, `experiences/topik-items` · `topik-units`, `experiences/synk-world-home`, LAB 17개 활성 다국어 SNS 매일 판과 `지금걸주소.json`), 약점 ①~③(① 듣기/발음 따라 말하기 루프 부재, ② 1일 오답 재출제를 넘는 개인 누적 약점 복습 덱 부재, ③ 무로그인 공유 가능한 연속 기록/성취 카드 부재).
+- `docs/오리진/자산/ACADEMY.md`: 가동 자산(`experiences/idiom-daily` 88문제 공개판 `synk.im/korean/idioms/`, `idiom_daily_complete` 계측, `experiences/topik-items` · `topik-units`, `experiences/synk-world-home`, LAB 17개 활성 다국어 SNS 매일 판과 `지금걸주소.json`), 약점 ①~③(① 듣기/발음 따라 말하기 루프 부재, ② 1일 오답 재출제를 넘는 개인 누적 약점 복습 덱 부재, ③ 무로그인 공유 가능한 연속 기록/성취 카드 부재).
 - `docs/오리진/자산/SHIFT.md`: 가동 자산(`experiences/ai-one-task` `synk.im/shift/ai-one-task/`, `ai_one_task_copy` 계측, Solio PC 앱 `desktop/` 7종 통합 도구 + BYOK + 아이디어 띵킹 + 사업계획서 파서, `synkbrief` 숏폼 및 AI 토론 라디오 설계, `yuhobuilds`, SHIFT 네이버 블로그와 `지금걸주소.json`), 약점 ①~③(① 복사 전 즉시 체감하는 전/후 결과 미리보기 부족, ② 단발성 복사 이후 주간 누적 절감/재방문 루프 부재, ③ 웹 체험에서 솔리오 PC 앱 설치로 이어지는 자연스러운 브리지 부재).
-- `docs/오리진/자산/PULSE.md`: 가동 자산(`synk.im/studio/` 및 손님 방 결제 흐름, PULSE AI 모델 캐스팅 원장 몽글 · 마린 · 까몽, 서울 공개 미디어 CDN, `synk-video` 절차 및 만족 사례 장부 S01~S77), 공백(오리진 판 카드 0건, 핵심 행동 계측 화면 0건), 약점 ①~③(① 업종별 전/후 성과 비교 인터랙티브 쇼케이스 부재, ② 60초 자가진단 광고 견적/콘셉트 브리프 위젯 부재, ③ PULSE 모델 팬이 다시 찾아올 캐릭터 허브/에피소드 유입 창구 부재).
-- `docs/오리진/자산/PATH.md`: 가동 자산(`synk.im/path/app/` 정착 동행 「내 날짜」 · 「주간 안부」, Synk Core `synk-classroom` 활성, `experiences/path-travel`, PATH 유학 도메인 엔진, 매일 37건 실측 갱신), 공백(오리진 판 카드 0건, 공개 웹 체험 및 핵심 행동 계측 0건), 약점 ①~③(① 무로그인 비자/입학 자격 및 마감일 진단 계산기 부재, ② 숨은 비용 없는 한국 유학/정착 총비용 투명 시뮬레이터 부재, ③ 도착 직후 첫 72시간 체크리스트와 「내 날짜」 연결 퍼널 부재).
+- `docs/오리진/자산/MARKETING.md`: 가동 자산(`synk.im/studio/` 및 손님 방 결제 흐름, PULSE AI 모델 캐스팅 원장 몽글 · 마린 · 까몽, 서울 공개 미디어 CDN, `synk-video` 절차 및 만족 사례 장부 S01~S77), 공백(오리진 판 카드 0건, 핵심 행동 계측 화면 0건), 약점 ①~③(① 업종별 전/후 성과 비교 인터랙티브 쇼케이스 부재, ② 60초 자가진단 광고 견적/콘셉트 브리프 위젯 부재, ③ PULSE 모델 팬이 다시 찾아올 캐릭터 허브/에피소드 유입 창구 부재).
+- `docs/오리진/자산/LIFE.md`: 가동 자산(`synk.im/path/app/` 정착 동행 「내 날짜」 · 「주간 안부」, Synk Core `synk-classroom` 활성, `experiences/path-travel`, PATH 유학 도메인 엔진, 매일 37건 실측 갱신), 공백(오리진 판 카드 0건, 공개 웹 체험 및 핵심 행동 계측 0건), 약점 ①~③(① 무로그인 비자/입학 자격 및 마감일 진단 계산기 부재, ② 숨은 비용 없는 한국 유학/정착 총비용 투명 시뮬레이터 부재, ③ 도착 직후 첫 72시간 체크리스트와 「내 날짜」 연결 퍼널 부재).
 
 ---
 

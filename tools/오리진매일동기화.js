@@ -5,14 +5,20 @@
  *
  *   node tools/오리진매일동기화.js [--상태 <파일>] [--장부 <파일>] [--요약 <파일>] [--하루 <파일>] [--급증 <파일>] [--행동목록 <파일>] [--걸주소 <파일>]
  *                                  [--원천 <폴더>] [--수집함 <폴더>] [--판 <폴더>] [--최소점수 <0..100>] [--장부미갱신] [--json]
+ *                                  [--SHIFT원천 <폴더>] [--SHIFT상태 <폴더>]
  *
  * 1단계: 반응 판정을 돌려 어제까지 확정된 날을 <공용 작업본>/.tmp/오리진/반응장부.jsonl(git 밖)에 쌓는다(요약은 최근 7일만 남는다).
  * 2단계: 수집 연계를 미리 보기로만 돌린다(늘 실행: false). 한 단계가 실패해도 다른 단계는 돌린다.
+ * 3단계(shift점검, 검수 r2 P2-5 · r3 P2-5 · r3 P1-A): <공용 작업본>/.tmp/수집/오리진/<어제 · 오늘>/SHIFT_줄.jsonl을 SHIFT적재분류.js로 적재하고(파일 · sha256마다
+ *   한 번만, shift_state.sqlite의 ingested_files를 적재 트랜잭션 안에서 확인 · 기록), SHIFT 원장이 있으면 SHIFT만기추적.js 점검을 --실행으로 돌린다
+ *   (관측 자료가 없는 만기는 확정하지 않고 관측대기로만 센다 · 재개 대조 · TTL · 자동 RSI).
+ *   원천 파일이나 원장이 없으면 오류 없이 「건너뜀」 0건이다. 원장 자리는 --SHIFT상태 > SHIFT적재분류.js 기본상태폴더(SYNK_SHIFT_STATE_DIR → 원장 있는 자리 → 공용 작업본).
+ *   자료 자리를 하나라도 따로 주고 --SHIFT상태를 주지 않으면 운영 SHIFT 원장을 건드리지 않고 건너뛴다(운영SHIFT보호).
  * 결과는 <공용 작업본>/.tmp/오리진/매일동기화_상태.json(git 밖)에 남긴다. 수집함 · 기각색인 · 판 · 요청.md는 고치지 않는다.
  * 자료 자리를 하나라도 따로 주면, --상태를 주지 않은 운영 상태 파일과 --장부를 주지 않은 운영 장부에 쓰지 않는다(운영상태보호 · 운영장부보호).
  * 쓰는 파일(상태 · 장부)과 그 잠금 파일이 읽는 자료나 서로와 겹치거나 판 · 원천 · 수집함 · docs · tools · tests 안이면 아무것도 쓰지 않고 멈춘다.
  * 따로 준 --상태 · --장부 자리에 다른 파일이 있으면 덮지 않는다.
- * 끝 코드: 0 두 단계 모두 정상 · 1 오류 없이 하나 이상 잠김 · 2 오류나 틀린 인자.
+ * 끝 코드: 0 모든 단계 정상(SHIFT 건너뜀 포함) · 1 오류 없이 하나 이상 잠김 · 2 오류나 틀린 인자.
  * 시험: node --test tests/오리진매일동기화.test.js
  */
 const fs = require('node:fs');
@@ -26,9 +32,9 @@ const 수집연계 = require('./오리진수집연계.js');
 const 요약도구 = require('./사이트방문/요약.js');
 
 const 저장소 = path.resolve(__dirname, '..');
-const 부서들 = ['LAB', 'SHIFT', 'PULSE', 'PATH'];
-const 자료칸 = ['판', '요약', '하루', '급증', '행동목록', '걸주소', '원천', '수집함', '장부'];
-const 쓰임 = '쓰임: node tools/오리진매일동기화.js [--상태 <파일>] [--장부 <파일>] [--요약 <파일>] [--하루 <파일>] [--급증 <파일>] [--행동목록 <파일>] [--걸주소 <파일>] [--원천 <폴더>] [--수집함 <폴더>] [--판 <폴더>] [--최소점수 <0..100>] [--장부미갱신] [--json]';
+const { 부서들 } = require('./lib/부서정의.cjs'); // 6영문 키 정본(2026-12-07 Wave 2A)
+const 자료칸 = ['판', '요약', '하루', '급증', '행동목록', '걸주소', '원천', '수집함', '장부', 'SHIFT원천', 'SHIFT상태'];
+const 쓰임 = '쓰임: node tools/오리진매일동기화.js [--상태 <파일>] [--장부 <파일>] [--요약 <파일>] [--하루 <파일>] [--급증 <파일>] [--행동목록 <파일>] [--걸주소 <파일>] [--원천 <폴더>] [--수집함 <폴더>] [--판 <폴더>] [--최소점수 <0..100>] [--장부미갱신] [--SHIFT원천 <폴더>] [--SHIFT상태 <폴더>] [--json]';
 
 const 기본상태 = () => path.join(공용작업본(저장소), '.tmp', '오리진', '매일동기화_상태.json');
 
@@ -180,12 +186,85 @@ async function 수집단계(o, 지금ms) {
   } catch (e) { return 실패(e); }
 }
 
+/**
+ * SHIFT 일일 적재 · 만기 점검(shift점검). 실패해도 다른 단계는 이미 돌았고, 결과에는 건수와 짧은 오류 글만 남긴다(원문 · 주소 없음).
+ * 적재(검수 r3 P2-5): 어제 · 오늘 두 날의 <원천>/<YYYY-MM-DD>/SHIFT_줄.jsonl을 훑고, 파일마다 shift_state.sqlite의 ingested_files
+ *   (file_key = <날>/SHIFT_줄.jsonl, sha256)를 적재와 같은 BEGIN IMMEDIATE 안에서 확인 · 기록한다. 같은 파일을 동시에 두 번 불러도 한 번만 들고,
+ *   실행 뒤에 생긴 당일 파일(다음 날 「어제」로 다시 본다)이나 내용이 바뀐 파일은 빠짐없이 한 번만 들인다. 옛 적재기록.json(날 → 해시 16자)도 존중한다.
+ * 점검(검수 r3 신규 P1-A): 관측 자료가 없으면 D10 · D30을 「관측 불가」로 확정(고유 키 소진)하지 않고 만기 도래 관측대기 건수만 보고한다.
+ *   오늘 원천 폴더에 SHIFT_관측.jsonl(한 줄 JSON 관측)이 있으면 그 신호들만 판정을 확정한다.
+ */
+async function SHIFT단계(o, 지금ms) {
+  const 날 = RSI.한국날(지금ms);
+  try {
+    if (Object.keys(o).some((k) => 자료칸.includes(k) && !k.startsWith('SHIFT')) && !o.SHIFT상태) {
+      return { 상태: '건너뜀', 까닭: '자료 자리를 따로 받았고 --SHIFT상태가 없어 운영 SHIFT 원장을 건드리지 않았다', 적재: 0, 점검: 0 };
+    }
+    const 적재 = require('./SHIFT적재분류.js');
+    const 만기 = require('./SHIFT만기추적.js');
+    // 원장 자리: --SHIFT상태 > SHIFT적재분류.js의 단일 정본 기본상태폴더(SYNK_SHIFT_STATE_DIR → 원장 있는 자리 → 공용 작업본)
+    const 상태폴더 = 적재.기본상태폴더(process.env, { 상태폴더: o.SHIFT상태 || null });
+    const 원천뿌리 = o.SHIFT원천 ? path.resolve(o.SHIFT원천) : path.join(공용작업본(저장소), '.tmp', '수집', '오리진');
+    const 결과 = { 상태: '정상', 날, 적재: 0, 적재요약: null, 적재파일: [], 점검: 0, 관측대기: 0, 재개후보: 0, TTL만료: 0, 재심: 0, rsi: false, 까닭: [] };
+    const 옛기록 = 적재.json읽기(path.join(상태폴더, '적재기록.json'), {}) || {};
+    const 합 = (a, b) => Object.fromEntries(Object.keys(b).map((k) => [k, (a?.[k] || 0) + (b[k] || 0)]));
+    let 원천있음 = false;
+    for (const 그날 of [적재.날더하기(날, -1), 날]) {
+      const 원천파일 = path.join(원천뿌리, 그날, 'SHIFT_줄.jsonl');
+      if (!fs.existsSync(원천파일)) continue;
+      원천있음 = true;
+      // 한 번만 읽은 같은 버퍼로 sha256과 JSONL 파싱을 함께 한다(검수 r4 P2-4): 해시와 파싱 사이에 파일이 바뀌어도 어긋나지 않는다.
+      const buf = fs.readFileSync(원천파일);
+      const sha = require('node:crypto').createHash('sha256').update(buf).digest('hex');
+      const file_key = `${그날}/SHIFT_줄.jsonl`;
+      const 앞 = 적재.적재기록보기(상태폴더, file_key);
+      if ((앞 && 앞.sha256 === sha) || (!앞 && 옛기록[그날] === sha.slice(0, 16))) { 결과.까닭.push(`${그날} 원천은 이미 적재했다`); continue; }
+      const 줄들 = 적재.줄풀기(buf.toString('utf8'));
+      // 구버전(ingested_files만 있고 ingested_lines 없음) · 옛 적재기록.json으로 이미 처리한 파일이면 알려, 다시 읽힌 기존 줄을 전재로 세지 않게 한다(검수 Astra r2 P1 #14).
+      // 검수 Astra r4 P1-9: 정책 경보 날짜는 원천 파일 날(그날)이 아니라 실제 처리일(날)이다(전날 파일에서 뒤늦게 공식 확인된 경보가 오늘 브리핑에 든다).
+      const r = await 적재.적재(줄들, { 상태폴더, 날짜: 그날, 경보날짜: 날, 파일기록: { file_key, sha256: sha }, 이전적재있음: Boolean(앞 || 옛기록[그날]) });
+      if (r.건너뜀) { 결과.까닭.push(`${그날} 원천은 이미 적재했다(동시 실행)`); continue; }
+      // 같은 날 파일에 줄이 덧붙으면 sha256이 바뀌어 다시 적재하지만, 이미 든 줄은 ingested_lines로 건너뛴다(새 줄만 센다, 검수 Astra P1).
+      결과.적재 += 줄들.length - (r.요약.기적재건너뜀 || 0);
+      결과.적재파일.push(그날);
+      결과.적재요약 = 합(결과.적재요약, { 신호새로: r.요약.신호새로, 전재묶음: r.요약.전재묶음, 동결: r.요약.동결, 병목새로: r.요약.병목새로, 증거새로: r.요약.증거새로, 정책경보: r.요약.정책경보, 급행실험: r.요약.급행실험, 거절: r.요약.거절.length });
+    }
+    if (!원천있음) 결과.까닭.push('어제 · 오늘 SHIFT 원천 파일이 없다');
+    const 원장있음 = ['shift_state.sqlite', 'opportunities.jsonl', 'signals.jsonl'].some((f) => fs.existsSync(path.join(상태폴더, f)));
+    if (원장있음) {
+      // 밀린 관측(검수 Astra P1): 하루 이틀 멈췄다 돌아와도 D10 당일 폴더의 SHIFT_관측.jsonl을 놓치지 않게 최근 폴더를 날짜 오름차순으로 모두 읽어
+      // 하나의 표로 합친다. 검수 Astra r4 P1-6: 공개 당일 발견 신호는 D10과 D30 사이가 20일이라, D30에 처음 동기화해도 D10 폴더가 들도록 35일을 본다.
+      const 관측맵 = new Map();
+      const 시작날 = 적재.날더하기(날, -35);
+      let 날폴더들 = [];
+      try { 날폴더들 = fs.readdirSync(원천뿌리).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= 시작날 && d <= 날).sort(); } catch { /* 원천 뿌리가 없다 */ }
+      for (const d of 날폴더들) {
+        const 관측파일 = path.join(원천뿌리, d, 'SHIFT_관측.jsonl');
+        if (!fs.existsSync(관측파일)) continue;
+        // 각 관측에 관측일(줄의 관측일 · 날짜 → 원래 폴더 날)을 붙여(검수 Astra r2 P1 #13) 관측읽기와 같은 공용 관측합치기로 쌓는다(검수 Astra r4 P1-5):
+        // 명시 회차 키와 회차 없는 키 모두 날짜별 배열(같은 관측일이면 최신 줄, 관측일 오름차순)이라 한 파일 · 여러 폴더의 다른 날 관측이 사라지지 않는다.
+        // 점검은 회차 창에 맞고 실행일 이전인 관측을 고른다(11-13 D10 · 11-27 D30, 미래 관측일 무시).
+        만기.관측합치기(관측맵, 적재.줄읽기(관측파일), { 기본관측일: d });
+      }
+      const p = await 만기.점검({ 상태폴더, 오늘: 날, 실행: true, 관측: 관측맵.size ? 관측맵 : null });
+      Object.assign(결과, { 점검: p.처리.length, 관측대기: p.관측대기.length, 재개후보: p.재개후보.length, TTL만료: p.TTL만료.length, 재심: p.재심.length, rsi: Boolean(p.rsi?.적용) });
+      if (p.관측대기.length) 결과.까닭.push(`관측 자료가 없어 만기 ${p.관측대기.length}건은 판정을 확정하지 않고 관측대기로 두었다`);
+    } else 결과.까닭.push('SHIFT 원장이 아직 없다');
+    if (!결과.적재 && !원장있음) 결과.상태 = '건너뜀';
+    결과.까닭 = 결과.까닭.join(', ') || null;
+    return 결과;
+  } catch (e) {
+    // 원장오류의 종료 4(다른 실행이 원장을 쥠)는 잠김, 나머지는 오류. 글은 짧게 잘라 남긴다.
+    return { 상태: e?.종료 === 4 ? '잠김' : '오류', 날, 오류: String(e?.message || e).slice(0, 300), 적재: 0, 점검: 0 };
+  }
+}
+
 async function 동기화하기(o = {}) {
   const 지금ms = 판.지금ms(o);
   const 자리 = 자리정하기(o);
   const 값 = {
     판: 1, 실행때: new Date(지금ms).toISOString(), 날: RSI.한국날(지금ms), 운영상태보호: 자리.운영상태보호, 상태파일: 자리.상태,
-    반응: 반응단계(o, 지금ms, 자리), 수집: await 수집단계(o, 지금ms),
+    반응: 반응단계(o, 지금ms, 자리), 수집: await 수집단계(o, 지금ms), shift: await SHIFT단계(o, 지금ms),
   };
   if (자리.상태) {
     RSI.잠그고(자리.상태, 5000, () => {
@@ -196,7 +275,7 @@ async function 동기화하기(o = {}) {
 }
 
 function 끝코드(값) {
-  const 상태들 = [값.반응.상태, 값.수집.상태];
+  const 상태들 = [값.반응.상태, 값.수집.상태, 값.shift?.상태];
   return 상태들.includes('오류') ? 2 : 상태들.includes('잠김') ? 1 : 0;
 }
 
@@ -214,6 +293,12 @@ function 글로(값) {
     줄.push(`  구현가능/조사필요: ${부서들.map((d) => `${d} ${b.부서별[d].구현가능}/${b.부서별[d].조사필요}`).join(', ')}`);
     for (const x of b.알림) 줄.push(`  ! ${x}`);
   }
+  const c = 값.shift;
+  if (c) {
+    if (c.상태 === '오류' || c.상태 === '잠김') 줄.push(`SHIFT 점검 ${c.상태}: ${c.오류}`);
+    else if (c.상태 === '건너뜀') 줄.push(`SHIFT 점검 건너뜀(0건): ${c.까닭}`);
+    else 줄.push(`SHIFT 점검: 적재 ${c.적재}줄, 만기 처리 ${c.점검}건, 관측대기 ${c.관측대기 ?? 0}건, 재개 후보 ${c.재개후보}, 실험 TTL 만료 ${c.TTL만료}, 의무 재심 ${c.재심}${c.rsi ? ', RSI 실행' : ''}${c.까닭 ? ` (${c.까닭})` : ''}`);
+  }
   줄.push(값.운영상태보호 ? '자료를 따로 받았고 --상태가 없어 운영 상태 파일에 쓰지 않았다' : `상태 파일: ${값.상태파일}`);
   return 줄.join('\n');
 }
@@ -230,5 +315,5 @@ async function main(argv = process.argv.slice(2)) {
   }
 }
 
-module.exports = { 기본상태, 인자읽기, 동기화하기, 끝코드, 글로, main };
+module.exports = { 기본상태, 인자읽기, 동기화하기, SHIFT단계, 끝코드, 글로, main };
 if (require.main === module) main().then((c) => { process.exitCode = c; });

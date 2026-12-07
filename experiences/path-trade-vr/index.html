@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' blob: https://storage.googleapis.com/synk-path-media/path/; object-src 'none'; base-uri 'none'" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e1520" />
+  <meta name="synk-visit-scope" content="excluded" />
+  <meta name="description" content="서울 강남 수출 회사 해외영업 팀에서 첫 선적 마감을 보고 듣고 직접 말하며 먼저 겪어 보는 SYNK PATH 실사 VR 체험입니다." />
+  <title>SYNK PATH | 해외영업과 무역 실사 VR 파일럿</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1520'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23e2c078' stroke-width='2.4'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preload" href="assets/cinema/poster_soyeon.webp" as="image" />
+</head>
+<body class="phase-title">
+  <main>
+  <canvas id="stage" aria-label="수출 회사 해외영업 팀 책상에 앉아 팀장과 동료를 맞이하는 장면"></canvas>
+
+  <div id="tension-tint" class="tension-tint" aria-hidden="true"></div>
+  <div id="tension-bar" class="tension-bar" aria-hidden="true"></div>
+
+  <div id="progress-chips" class="progress-chips hidden" role="status" aria-live="polite" aria-atomic="true">
+    <span id="progress-chips-text" class="sr-only"></span>
+    <span class="chip" aria-hidden="true">박소연 팀장</span><span class="chip-arrow" aria-hidden="true">›</span><span class="chip" aria-hidden="true">강민재 대리</span>
+  </div>
+
+  <div class="top-controls">
+    <div class="top-toolbar" role="toolbar" aria-label="화면 설정">
+      <button id="btn-cc" class="mini" type="button" aria-pressed="false" aria-label="자막" title="자막 켜기">자막</button>
+      <button id="btn-sound" class="mini" type="button" aria-pressed="false" aria-label="음소거" title="소리 끄기">소리</button>
+      <button id="btn-vr" class="mini hidden" type="button" aria-pressed="false" aria-label="헤드셋으로 보기" title="헤드셋으로 보기">VR</button>
+    </div>
+  </div>
+
+  <button id="look-left" class="edge-arrow edge-left" type="button" aria-label="왼쪽 둘러보기">‹</button>
+  <button id="look-right" class="edge-arrow edge-right" type="button" aria-label="오른쪽 둘러보기">›</button>
+
+  <button id="prop-exec-btn" class="sr-action hidden" type="button"></button>
+
+  <div id="hint" class="hint" role="status" aria-live="polite"></div>
+  <div id="badge-toast" class="badge-toast" role="status" aria-live="polite"></div>
+  <div id="caption" class="caption hidden" aria-live="polite"></div>
+
+  <section id="title-bar" class="glass-bar title-bar" aria-label="체험 시작">
+    <div class="title-copy">
+      <span class="brand-badge">SYNK PATH</span>
+      <h1>해외영업과 무역</h1>
+      <p>서울 강남 수출 회사, 첫 선적 마감 응대</p>
+    </div>
+    <div class="title-actions">
+      <div class="mode-toggle" role="radiogroup" aria-label="근무 방식">
+        <button type="button" class="mode-opt" role="radio" aria-checked="true" data-mode="standard">기본 근무</button>
+        <button type="button" class="mode-opt" role="radio" aria-checked="false" data-mode="rush">선적 마감 러시</button>
+      </div>
+      <button id="btn-start" class="btn-gold" type="button">출근하기</button>
+    </div>
+    <div class="notice">체험 시안 | 2027년 2월 정식 출시 예정</div>
+  </section>
+
+  <section id="doc-card" class="glass-card doc-card hidden" aria-labelledby="doc-title">
+    <div class="doc-head"><span id="doc-tag" class="doc-tag">B/L DRAFT &amp; INVOICE</span><span id="doc-title">선적 서류 원본</span></div>
+    <dl id="doc-rows" class="doc-rows"></dl>
+    <button id="btn-docs-ok" class="btn-gold btn-small" type="button">서류 확인</button>
+  </section>
+
+  <section id="erp-panel" class="glass-card erp-panel hidden" aria-label="무역 ERP 선적 현황">
+    <div class="erp-head">무역 ERP 선적 현황</div>
+    <div id="erp-orders" class="erp-orders"></div>
+    <div id="erp-hint" class="erp-hint" aria-live="polite"></div>
+  </section>
+
+  <section id="voice-dock" class="voice-dock hidden" aria-label="직접 말하기">
+    <div id="voice-prompt" class="voice-prompt"></div>
+    <button id="voice-orb" class="voice-orb" type="button" aria-pressed="false" aria-label="직접 말하기" title="말하기 시작">
+      <span class="orb-ring r1"></span><span class="orb-ring r2"></span><span class="orb-ring r3"></span>
+      <span class="orb-core"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3.5"/></svg></span>
+    </button>
+    <div id="voice-label" class="voice-label">말하기 시작</div>
+    <div id="voice-live" class="voice-live"></div>
+    <div id="voice-status" class="voice-status" aria-live="polite"></div>
+    <button id="btn-voice-skip" class="link-skip" type="button">마이크 없이 서류 건네기</button>
+  </section>
+
+  <section id="complete-card" class="glass-card complete-card hidden" role="dialog" aria-labelledby="done-title">
+    <div id="done-mode" class="kicker"></div>
+    <h2 id="done-title" tabindex="-1">첫 선적 마감 응대를 마쳤습니다</h2>
+    <div id="done-total" class="done-total"></div>
+    <div id="done-badges" class="done-badges" aria-label="획득 배지"></div>
+    <div id="done-case" class="done-case"></div>
+    <div class="done-actions">
+      <button id="btn-replay" class="btn-gold" type="button">다시 체험하기</button>
+      <button id="btn-replay-rush" class="btn-ghost" type="button">마감 러시로 도전</button>
+      <a id="btn-reserve-path" class="btn-reserve" href="/reserve/path/?from=path-trade-vr&amp;lang=ko">2027년 2월 출시 사전예약</a>
+    </div>
+    <div class="notice">해외영업과 무역 파일럿 시안 | 2027년 2월 정식 출시 예정</div>
+  </section>
+  </main>
+
+  <script type="module" src="src/app.mjs"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-// 자동화 서버의 11개 작업(bin/실행.mjs가 부른다). 작업마다 { status, code, detail, error }를 돌려준다.
+// 자동화 서버의 12개 작업(bin/실행.mjs가 부른다). 작업마다 { status, code, detail, error }를 돌려준다.
 // 돈이 드는 일(Claude)은 「할 일이 있나 → 이미 했나 → 대기 패치가 있나」를 AI 없이 먼저 본다.
 // 시험은 맥락(c)의 run · runSync · sync · send · claude · 만들기 등을 바꿔 끼운다.
 import fs from 'node:fs';
@@ -12,7 +12,7 @@ import {
   HERE, 경로, 목록읽기, 꺼짐, 가리기, 가린끝, JSON읽기, 원자JSON, 원자복사, 잠그기, 무거운잠금, 상태기록, 상태들, 자식환경, 돌리기, git,
   리포맞추기, 임시워크트리만들기, 임시워크트리되돌리기, 임시워크트리지우기, 커밋있나, 대기패치있나, 작업대기패치있나, 대기패치빼기, 대기패치정리, 샌드박스실행준비, 못돈건너뜀, 서울날, 서울시, 서울자정, 서울요일,
 } from './공통.mjs';
-import { 클로드실행 } from './클로드실행.mjs';
+import { 클로드실행, 키폴더로 } from './클로드실행.mjs';
 import { 패치내보내기, 패치검사, 변경수집, 경로검사, PATCH_POLICIES, 패치오류 } from './패치.mjs';
 import { 메일훑기, 민감가리기, 링크가리기, 알린묶음읽기, 대기읽기, 대기쓰기, 대기최대, 초안알린묶음읽기, 초안대기읽기, 초안대기쓰기, 초안건열쇠, 초안부모열쇠, 초안대기최대, 초안알린묶음최대 } from '../bin/메일훑기.mjs';
 import * as 지시 from './지시문.mjs';
@@ -971,6 +971,44 @@ export function 건강판정(units, runs, firstSeen = {}, now = Date.now(), sys 
   return { 걸림, firstSeen: seen };
 }
 
+// ---------- SNS 댓글 자동 소통 ----------
+
+/**
+ * 20분마다 리포의 tools/sns댓글소통/실행.js를 한 번 돌린다(12-07). 기본은 섀도(--초안만) — 답글은 워크스페이스 초안에만 쌓인다.
+ * 실제 게시는 환경변수 SYNK_SNS_COMMENT_MODE=run 또는 /etc/synk-auto/sns-comment-mode 파일 내용 「run」일 때만 --실행으로 돈다(배포 직후 안전 가동).
+ * 스위치 파일은 root만 쓰는 /etc/synk-auto(c.p.etc)에만 둔다 — 서비스 사용자들이 함께 쓰는 state/ 안의 mode 파일은 읽지 않는다(GC1 · CC4).
+ * 키 묶음(claude-keys.json)은 PrivateTmp에 잠깐 펴서 무료 크레딧 키로만 부른다(CLI · 구독 폴백 없음). 킬 스위치 SYNK_SNS_COMMENT_AUTO=off는 그대로 넘긴다.
+ */
+export function 댓글모드(c) {
+  const env = String(c.env.SYNK_SNS_COMMENT_MODE || '').trim().toLowerCase();
+  let file = '';
+  try { if (c.p?.etc) file = fs.readFileSync(path.join(c.p.etc, 'sns-comment-mode'), 'utf8').trim().toLowerCase(); } catch { /* 없으면 섀도 */ }
+  return (env || file) === 'run' ? '--실행' : '--초안만';
+}
+
+async function snsCommentAuto(c) {
+  const sync = c.sync();
+  const 방 = path.join(c.p.state, 'sns-comment-auto');
+  // 원장에 댓글 원문 · 답글이 있다 — synk-auto만 읽고 쓰게 0700(메일 · 에이전트 사용자 차단, GC1). 서버에서는 tmpfiles가 먼저 만든다.
+  fs.mkdirSync(방, { recursive: true, mode: 0o700 });
+  try { fs.chmodSync(방, 0o700); } catch { /* 남의 폴더면 tmpfiles 설정을 따른다 */ }
+  const 모드 = 댓글모드(c);
+  const keys = 자격(c, 'claude-keys.json');
+  const env = {
+    SYNK_WORKSPACE_CREDENTIAL_FILE: 자격(c, 'workspace.json'),
+    SYNK_TELEGRAM_ENV: 자격(c, 'telegram.env'),
+    SYNK_SNS_COMMENT_STATE: 방,
+    SYNK_CLAUDE_KEY_STATE: path.join(c.p.state, 'claude-key-state.json'),
+    SYNK_CLAUDE_KEY_LEDGER: path.join(c.p.state, 'claude-key-ledger.jsonl'),
+    ...(c.env.SYNK_SNS_COMMENT_AUTO ? { SYNK_SNS_COMMENT_AUTO: c.env.SYNK_SNS_COMMENT_AUTO } : {}),
+  };
+  return 키폴더로(keys, async (목록경로) => {
+    const r = await 노드(c, c.p.repo, 'tools/sns댓글소통/실행.js', [모드, '--json'], { env: { ...env, SYNK_CLAUDE_KEYS: 목록경로 }, timeoutMs: 시한(c, 9, 1) });
+    const j = JSON풀기(r.out);
+    return 결과로(r, { mode: 모드, counts: j?.counts || null, status: j?.status || null, repo: sync.head || null, syncWarning: sync.warning || null });
+  });
+}
+
 async function health(c) {
   const file = path.join(c.p.state, 'health.json');
   const old = JSON읽기(file, {}) || {};
@@ -983,7 +1021,7 @@ async function health(c) {
 
 export const 작업표 = Object.freeze({
   'tip-sync': tipSync, 'tip-judge': tipJudge, 'design-ref': designRef, 'rsi-health': rsiHealth, 'seoul-day': seoulDay,
-  'origin-plan': originPlan, 'origin-chief': originChief, 'origin-build': originBuild, 'path-refresh': pathRefresh, 'mail-sweep': mailSweep, health,
+  'origin-plan': originPlan, 'origin-chief': originChief, 'origin-build': originBuild, 'path-refresh': pathRefresh, 'mail-sweep': mailSweep, 'sns-comment-auto': snsCommentAuto, health,
 });
 
 /**

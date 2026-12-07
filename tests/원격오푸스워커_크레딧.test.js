@@ -107,7 +107,7 @@ test('임대 · 크레딧 후보의 열쇠는 credit:<이름>이고, 다른 슬�
   const 구독 = { 이름: 'aaa', configDir: path.join(d, 'claude-aaa'), email: 'aaa@example.com', orgId: 'o', folder: 'claude-aaa' };
   fs.mkdirSync(구독.configDir);
   assert.equal(원격.계정열쇠(키('soon')), 'credit:soon');
-  assert.equal(원격.계정열쇠({ configDir: null }), 'default');
+  assert.equal(원격.계정열쇠({ configDir: null }), require('../tools/lib/계정임대.cjs').계정임대열쇠(null));
   const 후보 = [키('soon'), 키('next'), 구독];
   const 남 = 원격.계정임대잡기(db, { 후보목록: 후보, 작업ID: 'c-other', pid: process.pid, 지금: new Date() });
   assert.equal(남.열쇠, 'credit:soon');

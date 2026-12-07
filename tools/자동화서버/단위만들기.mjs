@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 목록.json에서 systemd 단위(synk-auto.slice · 서비스 12 · 타이머 · 경로)를 만든다. PC에서만 쓴다.
+// 목록.json에서 systemd 단위(synk-auto.slice · 서비스 13 · 타이머 · 경로)를 만든다. PC에서만 쓴다.
 // paused: true인 단위(12-06 앱 · 서버 중복 정리)는 .service만 남기고 .timer · .path를 만들지 않는다 — 서버준비.sh의 remove_stale_units가
 // 서버에 남은 그 타이머를 끄고 지운다. 손으로 돌릴 때만 `실행.mjs <id> --강제`로 돈다(lib/작업.mjs 실행()).
 // 파일은 늘 LF로 쓴다(설치.mjs가 tools/자동화서버/ 안의 CRLF를 막는다).
@@ -29,6 +29,8 @@ export const 쓰기자리 = {
   'path-refresh': ['work', 'data/path-refresh', 'exports/patches'],
   'mail-sweep': ['exports/mail-sweep'],
   'nightly-qa': ['repo', 'exports/qa'],
+  // SNS 댓글 자동 소통은 state/sns-comment-auto(state/는 늘 열려 있다)와 리포(c.sync()가 공용 리포를 당겨 맞춘다)를 쓴다(GC12)
+  'sns-comment-auto': ['repo'],
   health: [],
 };
 

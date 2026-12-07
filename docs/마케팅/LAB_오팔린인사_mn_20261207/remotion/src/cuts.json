@@ -1,0 +1,67 @@
+[
+  {
+    "id": "C01",
+    "file": "C01.mp4",
+    "frames": 77,
+    "member": "OPALIN",
+    "role": "SYNK LAB",
+    "lines": [
+      "Сайн байна уу?",
+      "Бид Опалин байна!"
+    ],
+    "accent": "#3B82F6",
+    "sfx": "pop.wav"
+  },
+  {
+    "id": "C02",
+    "file": "C02.mp4",
+    "frames": 92,
+    "member": "SAEBOM",
+    "role": "OPALIN",
+    "lines": [
+      "Өнөөдрөөс эхлэн энд хамтдаа",
+      "солонгос хэл сурна шүү!"
+    ],
+    "accent": "#22C55E",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C03",
+    "file": "C03.mp4",
+    "frames": 121,
+    "member": "ROHA",
+    "role": "OPALIN",
+    "lines": [
+      "Солонгос хүмүүсийн өдөр бүр хэлдэг",
+      "жинхэнэ үгсийг зааж өгнө өө."
+    ],
+    "accent": "#A855F7",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C04",
+    "file": "C04.mp4",
+    "frames": 90,
+    "member": "HAEIN",
+    "role": "OPALIN",
+    "lines": [
+      "Цаашдаа биднийг сайн дэмжээрэй,",
+      "баярлалаа!"
+    ],
+    "accent": "#38BDF8",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C05",
+    "file": "C05.mp4",
+    "frames": 88,
+    "member": "OPALIN",
+    "role": "SYNK LAB",
+    "lines": [
+      "Эхлээд ямар үг сурмаар байна вэ?",
+      "Сэтгэгдэлд бичээрэй!"
+    ],
+    "accent": "#60A5FA",
+    "sfx": "sparkle.wav"
+  }
+]

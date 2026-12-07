@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920">
+  <!-- Pure-path vector opal emblem for Adobe After Effects 2027 finish rail (top sunlit crown above C05 group subtitle, zero face/hand overlap) -->
+  <g id="opal-emblem" transform="translate(480 468)">
+    <path d="M0 -34 L25 0 L0 34 L-25 0 Z" fill="#1E3A8A" fill-opacity="0.92"/>
+    <path d="M0 -24 L17 0 L0 24 L-17 0 Z" fill="#FFFFFF"/>
+    <path d="M0 -13 L9 0 L0 13 L-9 0 Z" fill="#2563EB"/>
+    <path d="M-210 0 L-44 0" stroke="#1E293B" stroke-width="2.6" stroke-opacity="0.72" stroke-linecap="round"/>
+    <path d="M44 0 L210 0" stroke="#1E293B" stroke-width="2.6" stroke-opacity="0.72" stroke-linecap="round"/>
+    <circle cx="-222" cy="0" r="4.5" fill="#2563EB"/>
+    <circle cx="222" cy="0" r="4.5" fill="#2563EB"/>
+  </g>
+</svg>

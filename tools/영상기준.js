@@ -22,6 +22,14 @@ const 출처 = {
   모음: 양식 + '슬롭점검_모음.json',
   LAB교훈: 양식 + 'LAB_교훈.json',
 };
+// PULSE 실사 자동 학습(12-07 — tools/실사학습환류.js 수집이 만든다). 원문(출처 · 원문읽기)이 아니다 — 원문으로 읽으면 공용 · 원격이 함께 고친
+// 참고 파일 하나 때문에 기준 읽기와 첫컷검사.py까지 멈추고 「원격원문」에 섞였다(12-07 교차 검수 GB2 · B1). 공용 작업본의 파일만 따로 가볍게 읽어
+// [PULSE 실사 자동 학습] 참고 블록으로만 보인다(렌즈자리 · 기법자리 · 주전자리처럼 기준판 지문에 넣지 않는다). 없거나 깨져도 예외 없이 넘어간다.
+// 실사 편(준비.json 형식 · 포맷 오팔린실사 또는 실사 true · 폴더 이름 PULSE_ · 오팔린 · 컷표.json이 있는 광고 · 공모전 · 실사 편)에만 넣고, 펠트 LAB 이야기 ·
+// 그래픽 편에는 넣지 않는다. 머리에 갱신시각을 보이고 7일 넘게 묵었으면 「낡음 — 수집 다시」를 단다. 학습 파일이 없거나 깨진 것만 조용히 넘기고,
+// tools/실사학습환류.js를 못 불러오면 표준 오류에 한 줄 알린다(12-07 2차 교차 검수 CC1 · CC2 · CC3 · GC13).
+const 실사학습자리 = 양식 + 'PULSE_실사학습.json';
+const 실사학습낡음일 = 7;
 const 방식 = ['LAB', '그래픽', '컷표영상'];
 // 컨셉 팩(2026-11-24 유호님 「코믹으로 시작」) — 컷표 맨 위 「컨셉」에 이름을 적은 편만 그 컨셉의 팩을 함께 읽는다.
 // 설계: docs/마케팅/제작양식/영상양식/컨셉팩_설계_20261124.md. 「컨셉」이 없는 편은 출력과 기준판이 전과 같다.
@@ -335,9 +343,67 @@ function 기준읽기(입력 = '', { 작업본 = path.resolve(__dirname, '..'), 
     경로기준.LAB교훈 = 교훈.map(({id, 단계, 할것, 올린곳, 자리}) => ({id, 단계, 할것, 올린곳, 자리}));
   }
   적용판.push(['길', 길], ['검사와 기본값', 경로기준], ['승인 사례', 만족사례.지정, 만족사례.선택.map(x => x.지문)]);
+  // PULSE 실사 자동 학습 — 실사 편에만 참고 블록(기준판 · 원문 목록 밖). 못 읽거나 비면 넣지 않는다
+  const 실사학습 = 실사편인가(입력) ? 실사학습참고읽기(자료.뿌리) : null;
   return { 기준판: 지문(JSON.stringify(적용판)), 피드백판: 지문(자료.내용.점검표), 길,
     공용작업본: 자료.뿌리, 공용커밋: 자료.공용커밋, 원격커밋: 자료.원격커밋, 원격원문: 자료.원격원문,
-    원문, 기본원칙, ...지적, 만족사례, 경로기준, 이력, ...(팩 ? { 팩 } : {}), ...(일일주전 ? { 일일주전 } : {}) };
+    원문, 기본원칙, ...지적, 만족사례, 경로기준, 이력, ...(팩 ? { 팩 } : {}), ...(일일주전 ? { 일일주전 } : {}), ...(실사학습 ? { 실사학습 } : {}) };
+}
+
+// 실사 편인가 — 준비.json 형식 · 포맷 오팔린실사 또는 실사 true, 폴더 이름 PULSE_ · 오팔린 · OPALIN, 컷표.json(광고 · 공모전 · 실사 컷표 편)
+// 12-07 v2 확인 검수 GD12 · CD4 — 편 폴더의 준비.json과 게시/준비.json을 둘 다 읽고(tools/실사학습환류.js 실사편인가 · 비공개편인가처럼 적힌 칸을 그대로),
+// 어느 하나라도 「실사」 false이거나 실사가 아닌 형식(이야기 · 그래픽 · 손글씨이름 — 형식 · 포맷 · 돌림.형식)이나 코믹 컨셉(준비.json · 컷표.json 「컨셉」)을
+// 적었으면 컷표.json이 있거나 폴더 이름이 실사처럼 보여도 실사 편이 아니다. 적힌 부정이 이름 · 컷표 추정보다 먼저다.
+const 비실사형식 = new Set(['이야기', '그래픽', '손글씨이름']);
+const 코믹컨셉꼴 = /코믹|만화|comic/i;
+function 실사편인가(입력) {
+  if (!입력 || 방식.includes(입력)) return false;
+  let 폴더 = path.resolve(입력);
+  try { if (fs.statSync(폴더).isFile()) 폴더 = path.dirname(폴더); } catch { return false; }
+  const json = f => { try { const v = JSON.parse(정규화(fs.readFileSync(f, 'utf8'))); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
+  const 준비들 = [path.join(폴더, '게시', '준비.json'), path.join(폴더, '준비.json')].map(json).filter(Boolean);
+  const 컷표 = json(path.join(폴더, '컷표.json'));
+  const 형식들 = 준비 => [준비.형식, 준비.포맷, 준비.돌림?.형식].map(x => String(x ?? '').replace(/\s+/g, ''));
+  for (const 준비 of 준비들) {
+    if (준비.실사 === false) return false;
+    if (형식들(준비).some(x => 비실사형식.has(x))) return false;
+    if (코믹컨셉꼴.test(String(준비.컨셉 ?? ''))) return false;
+  }
+  if (컷표 && 코믹컨셉꼴.test(컨셉이름(컷표))) return false;
+  if (준비들.some(준비 => 형식들(준비).includes('오팔린실사') || 준비.실사 === true)) return true;
+  if (/(^|_)PULSE_|^PULSE|오팔린|OPALIN/i.test(path.basename(폴더))) return true;
+  return fs.existsSync(path.join(폴더, '컷표.json'));
+}
+
+// 공용 작업본의 PULSE_실사학습.json → { 표본상태, 갱신시각, 마지막수집시각, 낡음, 착오(최대 3), 규칙(최대 4), 성과글, 지문글 } | null
+// 학습 파일이 없거나 비거나 깨지면 조용히 null, 실사학습환류.js를 못 불러오면 표준 오류에 한 줄 알리고 null(예외를 던지지 않는다)
+// 12-07 v2 확인 검수 GA8 · GD14 — 낡음(7일)은 git 밖 .tmp/실사학습_마지막수집.json의 마지막수집시각(tools/lib/실사학습상태.js)으로 잰다.
+// 내용이 같아 갱신시각 · 바이트를 그대로 둔 판도 최근에 수집을 확인했으면 낡지 않았다. 그 기록이 없거나 못 읽으면 갱신시각으로 잰다.
+function 실사학습참고읽기(공용뿌리, { 지금 = Date.now(), 알림 = (x) => process.stderr.write(x + '\n') } = {}) {
+  let 판;
+  try {
+    const 글 = 정규화(fs.readFileSync(path.join(공용뿌리, 실사학습자리), 'utf8'));
+    if (!글.trim()) return null;
+    판 = JSON.parse(글);
+  } catch { return null; }
+  let 환류;
+  try { 환류 = require('./실사학습환류.js'); } catch (e) {
+    알림(`[PULSE 실사 자동 학습] tools/실사학습환류.js를 불러오지 못해 블록을 뺐다 — ${String(e && e.message || e).split('\n')[0]}`);
+    return null;
+  }
+  let 마지막수집시각 = null;
+  try { 마지막수집시각 = require('./lib/실사학습상태.js').마지막수집읽기(공용뿌리, 실사학습자리); } catch { /* 기록이 없으면 갱신시각으로 잰다 */ }
+  try {
+    const r = 환류.요약줄(판);
+    if (!r) return null;
+    const 갱신 = Date.parse(String(r.갱신시각 || ''));
+    const 수집 = Date.parse(String(마지막수집시각 || ''));
+    const 시각 = Number.isFinite(수집) ? (Number.isFinite(갱신) ? Math.max(수집, 갱신) : 수집) : 갱신;
+    return { ...r, ...(Number.isFinite(수집) ? { 마지막수집시각 } : {}), 낡음: !Number.isFinite(시각) || 지금 - 시각 >= 실사학습낡음일 * 86_400_000 };
+  } catch (e) {
+    알림(`[PULSE 실사 자동 학습] 요약을 만들지 못해 블록을 뺐다 — ${String(e && e.message || e).split('\n')[0]}`);
+    return null;
+  }
 }
 
 // 앵글 줄 — 만족하신 편을 20컷 넘게 쟀으면 검사는 그 값과 견주고 본보기는 참고로 남는다(컷연속성검사.py 팩앵글검사와 같은 고름).
@@ -465,6 +531,14 @@ function 기준글(r) {
   else lines.push('', '컷표의 가까운사례에 이번 편과 가장 가까운 승인 사례를 고릅니다.',
     ...r.만족사례.분야.map(x => `${x.split('|')[1].trim()}  ${[...new Set(x.match(/\bS\d+\b/g) || [])].join(' ')}`));
   if (r.이력) lines.push('', 장부.시작글(r.이력) || (r.이력.까닭 || `최근 ${r.이력.편수}편의 ${r.이력.길} 이력에서 따로 띄울 흠이 없습니다.`));
+  if (r.실사학습) {
+    const x = r.실사학습;
+    lines.push('', `[PULSE 실사 자동 학습] (${실사학습자리} · 갱신 ${x.갱신시각 || '모름'}${x.마지막수집시각 && x.마지막수집시각 !== x.갱신시각 ? ` · 수집 확인 ${x.마지막수집시각}` : ''}${x.낡음 ? ' · 낡음 — 수집 다시' : ''}${x.표본상태 ? ` · ${x.표본상태}` : ''} · 기준판 밖 참고)`,
+      ...x.착오.map((y, i) => `  시행착오 ${i + 1}. ${y.열쇠} (${y.출처} · ${y.횟수}편) — ${y.예방규칙}`),
+      ...x.규칙.map((y, i) => `  적용 규칙 ${i + 1}. ${y}`),
+      ...(x.성과글 ? [`  성과 지문  ${x.성과글}`] : []),
+      ...(x.지문글 ? [`  상하위 지문  ${x.지문글}`] : []));
+  }
   for (const x of r.최근지적) {
     const 자리 = r.경로기준.점검표.find(row => row.번호 === x.번호);
     if (자리?.올린곳.length) lines.push(`#${x.번호} 적용 위치  ${자리.올린곳.map(row => row.자리).join(' / ')}`);
@@ -493,4 +567,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { 기준읽기, 기준글, 출처, 팩자리, main };
+module.exports = { 기준읽기, 기준글, 출처, 팩자리, 실사학습자리, 실사편인가, 실사학습참고읽기, main };

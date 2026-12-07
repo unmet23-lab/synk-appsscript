@@ -334,10 +334,12 @@ export function createOneclickCockpitView(host, send, doc, { reduced = () => fal
       setAttr(cta, 'aria-disabled', scene.cta.disabled ? 'true' : 'false');
       cta.classList.toggle('busy', !!scene.cta.busy);
       ctaFill.style.transform = `scaleX(${scene.cta.busy ? Math.max(0.02, scene.progress) : 0})`;
-      // 조용한 한 줄은 바뀔 때만 위로 살짝 떠오른다
+      // 조용한 한 줄은 앞 문장이 있다가 바뀔 때만 위로 살짝 떠오른다. 첫 렌더(빈 글자에서 첫 문장)는 흐리게 시작하지 않고 바로 보인다(F5)
       if (footText.textContent !== scene.foot) {
+        const hadText = Boolean(footText.textContent);
         footText.textContent = scene.foot;
-        if (!motionOff()) { try { footText.animate?.([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch { /* 그대로 둔다 */ } }
+        if (!hadText) footText.style.opacity = '1';
+        if (hadText && !motionOff()) { try { footText.animate?.([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch { /* 그대로 둔다 */ } }
       }
       setAttr(dial, 'aria-label', `${scene.stage}, ${scene.percent}%`);
       look(scene);
