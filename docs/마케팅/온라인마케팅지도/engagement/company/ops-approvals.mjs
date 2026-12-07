@@ -340,5 +340,12 @@ export function createOpsApprovalsService({store,clock=()=>Date.now()}){
     });
   }
 
-  return {workspace,sync,decide,cancel};
+  function badgeCount(user){
+    admin(user);
+    const doc=snapshotDoc();
+    if(!doc)return {pending:0};
+    return {pending:countsOf(viewItems(doc)).pending};
+  }
+
+  return {workspace,badgeCount,sync,decide,cancel};
 }

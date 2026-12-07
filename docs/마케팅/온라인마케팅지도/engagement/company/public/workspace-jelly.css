@@ -170,6 +170,10 @@ html[data-lobby-theme="night"] .synk-workspace{
   .synk-workspace .ws-side-more{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:64px;min-height:56px;margin:6px 0 0;padding:6px 2px;border:0;border-radius:22px;
     background:transparent;color:color-mix(in srgb,var(--lobby-fg) 86%,transparent);font:600 11.5px/1 var(--ws-sans);cursor:pointer;transition:color .25s,background-color .25s,box-shadow .25s}
   .synk-workspace .ws-side-more svg.ws-gi{width:26px;height:26px}
+  .synk-workspace .ws-side-more .ws-admin-count{position:absolute;top:6px;left:calc(50% + 5px);margin:0;min-width:17px;height:17px;padding:0 5px;border-radius:999px;
+    display:inline-flex;align-items:center;justify-content:center;font:700 10px/1 var(--lobby-num);font-variant-numeric:tabular-nums;background:var(--wj-wait);color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.7)}
+  html[data-lobby-theme="night"] .synk-workspace .ws-side-more .ws-admin-count{box-shadow:0 0 0 2px rgba(20,21,25,.85)}
+  .synk-workspace .ws-side-more .ws-admin-count[hidden]{display:none}
   /* 메뉴 줄이 독보다 길면 줄 아래 가장자리에 「아래에 더 있어요」 화살표를 띄운다. 누르면 남은 칸 쪽으로 내린다(Fable F3) */
   .synk-workspace .ws-side-down{display:block;position:relative;z-index:2;width:100%;height:0}
   .synk-workspace .ws-side-down>span{position:absolute;left:50%;bottom:4px;display:grid;place-items:center;width:30px;height:20px;margin-left:-15px;border-radius:999px;cursor:pointer;color:var(--lobby-fg);
@@ -296,9 +300,11 @@ html[data-lobby-theme="night"] .synk-workspace .ws-subnav-tabs{box-shadow:inset 
   .synk-workspace .ws-tabbar:not(:has(>.ws-tab-pill[data-on="1"])) .ws-tab[aria-current="page"]{background:var(--wj-pill);box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(var(--lobby-shade),.12),0 1px 3px rgba(var(--lobby-shade),.12)}
   .synk-workspace .ws-tab-pill[data-on="1"]{box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(var(--lobby-shade),.12),0 1px 3px rgba(var(--lobby-shade),.12)}
   .synk-workspace .ws-tab .ws-glyph{width:26px;height:26px}
-  .synk-workspace .ws-tab :is(.ws-turn-count,.messenger-unread){position:absolute;top:5px;left:calc(50% + 4px);min-width:17px;height:17px;padding:0 5px;border-radius:999px;font:700 10px/1 var(--lobby-num);box-shadow:0 0 0 2px rgba(255,255,255,.7)}
-  .synk-workspace .ws-tab .ws-turn-count{background:var(--wj-wait);color:#fff}
+  .synk-workspace .ws-tab :is(.ws-turn-count,.ws-admin-count,.messenger-unread){position:absolute;top:5px;left:calc(50% + 4px);min-width:17px;height:17px;padding:0 5px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font:700 10px/1 var(--lobby-num);font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px rgba(255,255,255,.7)}
+  html[data-lobby-theme="night"] .synk-workspace .ws-tab :is(.ws-turn-count,.ws-admin-count,.messenger-unread){box-shadow:0 0 0 2px rgba(24,26,31,.85)}
+  .synk-workspace .ws-tab :is(.ws-turn-count,.ws-admin-count){background:var(--wj-wait);color:#fff}
   .synk-workspace .ws-tab .messenger-unread{background:var(--lobby-solid);color:var(--lobby-solid-fg)}
+  .synk-workspace .ws-tab :is(.ws-turn-count,.ws-admin-count,.messenger-unread)[hidden]{display:none}
   /* 막대 둘레만 바탕색으로 덮는다. 지나가는 글이 막대 옆과 아래로 비어져 나오지 않고, 띠는 막대 윗변에서 사라진다 */
   .synk-workspace::after{content:"";position:fixed;left:0;right:0;bottom:0;z-index:29;height:calc(82px + env(safe-area-inset-bottom));pointer-events:none;
     background:linear-gradient(to top,var(--wj-edge) calc(46px + env(safe-area-inset-bottom)),transparent)}
@@ -367,8 +373,8 @@ html[data-lobby-theme="night"] .synk-workspace .wj-row .wj-go{color:#F3F1EC;back
 /* 못 불러온 줄은 글은 판 글 색 그대로 두고 앞에 빨간 점 하나로 알린다(노랑 위 빨간 글은 읽기 어렵다) */
 /* 머리 글 없이 한 줄뿐인 줄은 단추를 그 한 줄에만 세워 글과 단추의 가운데가 맞게 한다(Fable F4) */
 .synk-workspace .wj-row:not(:has(>.wj-row-k)) .wj-go{grid-row:1}
-.synk-workspace .wj-row.is-failed .wj-row-k{display:inline-flex;align-items:center;gap:6px;color:var(--lobby-fg)}
-.synk-workspace .wj-row.is-failed .wj-row-k::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--wj-wait)}
+.synk-workspace .wj-row:is(.is-failed,.is-ops-approval) .wj-row-k{display:inline-flex;align-items:center;gap:6px;color:var(--lobby-fg)}
+.synk-workspace .wj-row:is(.is-failed,.is-ops-approval) .wj-row-k::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--wj-wait)}
 
 /* 오른쪽: 지갑 카드 묶음. 맨 앞 한 장만 본문과 단추가 보이고, 뒤 세 장은 머리만 겹쳐 선다 */
 .synk-workspace .wj-deck-wrap{grid-area:deck;justify-self:end;align-self:start;width:min(100%,max(calc(var(--wj-k) * 720),min(46vw,720px)))}
@@ -752,6 +758,7 @@ html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([
 .marketing-report-switch > button.active{border-color:var(--ws-control-line);color:var(--ws-ink)}
 .channel-status-filters > button.active{border-color:var(--ws-cta);color:var(--ws-cta-ink)}
 /* dialogs.css */
+.command-badge{color:#FFFFFF}
 .workspace-settings-link{background-color:var(--ws-surface-subtle)}
 .workspace-settings-link:hover{background-color:rgba(255,255,255,.063)}
 /* style.css */

@@ -5,7 +5,7 @@
 const tipShares={
   userId:null,gen:0,data:null,loading:false,queued:false,error:'',
   busy:new Set(),intakeBusy:new Set(),intakeRetryBusy:new Set(),submitting:false,
-  loadedAt:0,request:0,filter:'all',open:new Set(),openCards:new Set(),
+  loadedAt:0,request:0,badgeOrder:0,filter:'all',open:new Set(),openCards:new Set(),
   focus:'',painted:'',intakePainted:'',triedAt:0,readFailed:false,
   draft:{url:'',memo:'',memoOpen:false},draftSeq:0,
   intakeError:'',intakeFieldError:false,intakeNote:'',
@@ -28,7 +28,7 @@ function tipSharesIdentity(){
   if(tipShares.userId===id)return;
   Object.assign(tipShares,{
     userId:id,gen:tipShares.gen+1,data:null,loading:false,queued:false,error:'',
-    submitting:false,loadedAt:0,filter:'all',focus:'',painted:'',intakePainted:'',
+    submitting:false,loadedAt:0,badgeOrder:0,filter:'all',focus:'',painted:'',intakePainted:'',
     triedAt:0,readFailed:false,
     draft:{url:'',memo:'',memoOpen:false},draftSeq:tipShares.draftSeq+1,
     intakeError:'',intakeFieldError:false,intakeNote:'',composing:false,savedSel:null,
@@ -99,13 +99,13 @@ async function tipSharesLoad({quiet=false}={}){
   // PC 앱 창 밖에서 다시 확인이 미뤄진 동안 조용한 읽기(메뉴 배지 · 주기 · 내 차례)는 쉰다 — 읽어도 서버에 묻기 전에 막혀 「못 불러옴」이 되고,
   // 시도 시각이 올라가 창에 돌아와도 한동안 다시 읽지 않는다(11-30, 검수 ws-turn-away F1). 시도 시각을 건드리지 않으니 돌아오면 바로 읽는다.
   if(quiet&&typeof synkCompanyReadsWaitForFocus==='function'&&synkCompanyReadsWaitForFocus())return;
-  const request=++tipShares.request,user=tipShares.userId;
+  const request=++tipShares.request,user=tipShares.userId,order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
   tipShares.loading=true;tipShares.triedAt=Date.now();if(!quiet)tipShares.error='';
   tipSharesPaint();
   try{
     const data=await api('/api/tip-shares');
     if(request!==tipShares.request||user!==tipShares.userId)return;
-    tipShares.data=data;tipShares.error='';tipShares.loadedAt=Date.now();tipShares.readFailed=false;
+    tipShares.data=data;tipShares.error='';tipShares.loadedAt=Date.now();tipShares.badgeOrder=order;tipShares.readFailed=false;
   }catch(error){
     if(request!==tipShares.request||user!==tipShares.userId)return;
     // 조용한 읽기(서랍의 수, 주기 읽기)의 실패는 오류로 굳히지 않는다. 받은 것이 없는 채로 이 화면을 보고 있을 때만 오류를 보인다.
@@ -151,10 +151,11 @@ async function tipSharesMutate(path,body,row,nextFocus){
   return tipSharesEnqueue(async()=>{
     try{
       if(gen!==tipShares.gen||user!==tipShares.userId)return;
+      const order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
       const data=await api(path,body);
       if(gen!==tipShares.gen||user!==tipShares.userId)return;
       // 진행 중이던 읽기는 이 응답으로 버린다. 그 읽기가 loading을 내리지 못하니 여기서 내린다.
-      tipShares.request++;tipShares.loading=false;tipShares.data=data;tipShares.loadedAt=Date.now();tipShares.readFailed=false;tipShares.error='';tipShares.focus=nextFocus;
+      tipShares.request++;tipShares.loading=false;tipShares.data=data;tipShares.loadedAt=Date.now();tipShares.badgeOrder=order;tipShares.readFailed=false;tipShares.error='';tipShares.focus=nextFocus;
     }catch(error){
       if(gen!==tipShares.gen||user!==tipShares.userId)return;
       notify(error.message||'처리하지 못했어요. 잠시 뒤 다시 해 주세요.');
@@ -191,10 +192,11 @@ async function tipSharesSubmitIntake(form){
   return tipSharesEnqueue(async()=>{
     try{
       if(gen!==tipShares.gen||user!==tipShares.userId)return;
+      const order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
       const payload=memo?{url,memo}:{url};
       const data=await api('/api/tip-shares/intake',payload);
       if(gen!==tipShares.gen||user!==tipShares.userId)return;
-      tipShares.request++;tipShares.loading=false;tipShares.data=data;tipShares.loadedAt=Date.now();tipShares.readFailed=false;tipShares.error='';
+      tipShares.request++;tipShares.loading=false;tipShares.data=data;tipShares.loadedAt=Date.now();tipShares.badgeOrder=order;tipShares.readFailed=false;tipShares.error='';
       // 전송한 초안이 그대로일 때만 비워 도중에 바뀐 초안을 지우지 않는다(GPT TIP-11).
       if(tipShares.draft.url===sentUrl&&tipShares.draft.memo===sentMemo){
         tipShares.draft={url:'',memo:'',memoOpen:false};
@@ -231,10 +233,11 @@ async function tipSharesRetryIntakeDirect(item){
   return tipSharesEnqueue(async()=>{
     try{
       if(gen!==tipShares.gen||user!==tipShares.userId)return;
+      const order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
       const payload=item.memo?{url:item.url,memo:item.memo}:{url:item.url};
       const data=await api('/api/tip-shares/intake',payload);
       if(gen!==tipShares.gen||user!==tipShares.userId)return;
-      tipShares.request++;tipShares.loading=false;tipShares.data=data;tipShares.loadedAt=Date.now();tipShares.readFailed=false;tipShares.error='';
+      tipShares.request++;tipShares.loading=false;tipShares.data=data;tipShares.loadedAt=Date.now();tipShares.badgeOrder=order;tipShares.readFailed=false;tipShares.error='';
       notify('실패한 링크를 다시 보냈어요. 입력 중인 내용은 그대로 두었어요.');
     }catch(error){
       if(gen!==tipShares.gen||user!==tipShares.userId)return;
@@ -256,9 +259,10 @@ async function tipSharesCancelIntake(id){
   return tipSharesEnqueue(async()=>{
     try{
       if(gen!==tipShares.gen||user!==tipShares.userId)return;
+      const order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
       const data=await api('/api/tip-shares/intake/cancel',{id});
       if(gen!==tipShares.gen||user!==tipShares.userId)return;
-      tipShares.request++;tipShares.loading=false;tipShares.data=data;tipShares.loadedAt=Date.now();tipShares.readFailed=false;tipShares.error='';
+      tipShares.request++;tipShares.loading=false;tipShares.data=data;tipShares.loadedAt=Date.now();tipShares.badgeOrder=order;tipShares.readFailed=false;tipShares.error='';
       // 사용자가 다른 칸(메모 등)으로 이동하지 않고 취소 단추에 남아 있었을 때만 주소 칸으로 초점을 옮긴다(GPT TIP-10).
       if(tipShares.cancelFocusId===id){tipShares.cancelFocusId='';tipShares.focus='intake:url';}
     }catch(error){
@@ -312,17 +316,38 @@ async function tipSharesPasteUrl(){
   tipSharesPaint();
 }
 
+function tipSharesWaitingCount(){
+  tipSharesIdentity();
+  if(!tipSharesAllowed())return 0;
+  const summary=typeof workspaceAdminBadge==='function'?workspaceAdminBadge('tips'):null;
+  const preferDetail=typeof workspaceDetailNewerThanSummary==='function'
+    ?workspaceDetailNewerThanSummary(tipShares.data,tipShares.badgeOrder,tipShares.loadedAt)
+    :tipShares.loadedAt>=(typeof workspaceAdminSummaryAt==='function'?workspaceAdminSummaryAt():0);
+  if(tipShares.data&&preferDetail)return Math.max(0,Number(tipShares.data.waiting)||0);
+  if(summary&&Number.isFinite(Number(summary.waiting)))return Math.max(0,Number(summary.waiting));
+  return Math.max(0,Number(tipShares.data?.waiting)||0);
+}
+function tipSharesBadgeEnsure(){
+  tipSharesIdentity();
+  if(!tipSharesAllowed())return;
+  // 받은 것도 시도한 것도 2분보다 오래됐으면 다시 읽는다(처음에는 둘 다 0이라 바로 읽는다). 실패한 뒤에도 2분 뒤 다시 읽는다.
+  if(state.tab!=='tips'&&typeof workspaceAdminSummaryActive==='function'&&workspaceAdminSummaryActive('tips'))return;
+  const old=Date.now()-Math.max(tipShares.loadedAt,tipShares.triedAt)>2*TIP_REFRESH_MS;
+  if(old&&!tipShares.loading&&!tipShares.queued){tipShares.queued=true;queueMicrotask(()=>{tipShares.queued=false;void tipSharesLoad({quiet:true});});}
+}
 function tipSharesBadge(){
   tipSharesIdentity();
   if(!tipSharesAllowed())return '';
-  // 받은 것도 시도한 것도 2분보다 오래됐으면 다시 읽는다(처음에는 둘 다 0이라 바로 읽는다). 실패한 뒤에도 2분 뒤 다시 읽는다.
-  const old=Date.now()-Math.max(tipShares.loadedAt,tipShares.triedAt)>2*TIP_REFRESH_MS;
-  if(old&&!tipShares.loading&&!tipShares.queued){tipShares.queued=true;queueMicrotask(()=>{tipShares.queued=false;void tipSharesLoad({quiet:true});});}
-  const count=tipShares.data?.waiting||0;
-  return `<span class="ts-drawer-badge" data-tip-badge>${tipBadgeInner(count)}</span>`;
+  tipSharesBadgeEnsure();
+  return `<span class="ts-drawer-badge" data-tip-badge>${tipBadgeInner(tipSharesWaitingCount())}</span>`;
 }
 function tipBadgeInner(count){
   return count?`<b class="nav-badge">${tipCountMark(count,'고르실 시안')}</b>`:icon('right');
+}
+function tipSharesPaintBadges({fromSummary=false}={}){
+  const count=tipSharesWaitingCount();
+  for(const badge of document.querySelectorAll?.('[data-tip-badge]')||[])badge.innerHTML=tipBadgeInner(count);
+  if(!fromSummary&&typeof renderWorkspaceAdminBadges==='function')renderWorkspaceAdminBadges({summaryOnly:true});
 }
 
 function tipMemoToggleLabel(){
@@ -610,7 +635,7 @@ function tipSharesPage(){
 
 function tipSharesPaint(){
   // 수는 왼쪽 메뉴와 「더보기」 시트 두 곳에 있다. 사무실 · 받은편지함도 같은 자료로 다시 그린다(그리기 훅).
-  for(const badge of document.querySelectorAll?.('[data-tip-badge]')||[])badge.innerHTML=tipBadgeInner(tipShares.data?.waiting||0);
+  tipSharesPaintBadges();
   if(typeof workspaceTurnPaint==='function')workspaceTurnPaint();
   const root=document.querySelector('[data-tip-root]');
   if(!root||state.tab!=='tips'){tipShares.painted='';tipShares.intakePainted='';tipShares.savedSel=null;return;}

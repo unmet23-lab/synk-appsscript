@@ -112,7 +112,7 @@ export function createPublicationLearningService({store,postPerformance,publicat
   }
   function build(user){
     user=current(user);const now=instant(clock());if(now===null)throw fail('서버 시각을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.',500);
-    const generatedAt=new Date(now).toISOString(),result=postPerformance.list(user),cache=new Map(),rows=[];
+    const generatedAt=new Date(now).toISOString(),result=postPerformance.list(user,{comparisons:false}),cache=new Map(),rows=[];
     for(const entry of result.entries||[]){
       const channel=store.get('channels',entry.channelId);
       if(entry.active===false||!channel||channel.active===false||channel.platform!==entry.platform||!canReadChannel(user,channel)||instant(entry.publishedAt)===null||instant(entry.publishedAt)>now)continue;

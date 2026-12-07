@@ -4,7 +4,7 @@
 // 실제 실행은 PC가 다음 동기화 때 결정을 받아 간 뒤에 한다. 그래서 받아 가기 전까지는 되돌리기 단추를 둔다.
 // 화면 문구에는 가운뎃점과 줄표를 쓰지 않는다. 판에서 온 글도 제목과 요약은 쉼표로 바꾸고 모두 이스케이프한다.
 // CSP(style-src 'self') 때문에 인라인 style과 onclick을 쓰지 않는다. 동작은 data-oa-action과 문서 하나의 click 듣기로 처리한다.
-const opsApprovals={userId:null,data:null,loading:false,queued:false,error:'',request:0,loadedAt:0,triedAt:0,
+const opsApprovals={userId:null,data:null,loading:false,queued:false,error:'',request:0,loadedAt:0,triedAt:0,badgeOrder:0,
   filter:'all',expanded:new Set(),busy:'',feedbackOpen:'',feedback:{},focus:'',staleTimer:null,renderedStale:null};
 const OPS_APPROVALS_FILTERS=[['all','전체'],['pending','승인 대기'],['reels-dm','릴스 댓글 DM'],['auto-patch','서버 대기 패치'],
   ['sales-followup','영업 팔로업'],['preview-approval','시안 승인'],['done','완료와 기록']];
@@ -23,7 +23,7 @@ function opsApprovalsIdentity(){
   const id=state.user?.id||null;
   if(opsApprovals.userId===id)return;
   opsApprovalsClearStaleTimer();
-  Object.assign(opsApprovals,{userId:id,data:null,loading:false,queued:false,error:'',request:opsApprovals.request+1,loadedAt:0,triedAt:0,
+  Object.assign(opsApprovals,{userId:id,data:null,loading:false,queued:false,error:'',request:opsApprovals.request+1,loadedAt:0,triedAt:0,badgeOrder:0,
     filter:'all',expanded:new Set(),busy:'',feedbackOpen:'',feedback:{},focus:'',renderedStale:null});
 }
 // 마지막 동기화가 24시간이 되는 순간 동기화 시각, 오래됨 경고, 서버 전환 점검 세 칸만 다시 그려, 「앱에서 꺼도 되는 예약」 안내가
@@ -112,13 +112,13 @@ function oaFiltered(){
 async function opsApprovalsLoad({quiet=false}={}){
   opsApprovalsIdentity();
   if(!opsApprovalsAllowed())return;
-  const request=++opsApprovals.request,user=opsApprovals.userId;
+  const request=++opsApprovals.request,user=opsApprovals.userId,order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
   opsApprovals.loading=true;opsApprovals.triedAt=Date.now();if(!quiet)opsApprovals.error='';
   opsApprovalsPaint();
   try{
     const data=await api('/api/ops-approvals');
     if(request!==opsApprovals.request||user!==opsApprovals.userId)return;
-    opsApprovals.data=oaObj(data);opsApprovals.loadedAt=Date.now();opsApprovals.error='';
+    opsApprovals.data=oaObj(data);opsApprovals.loadedAt=Date.now();opsApprovals.badgeOrder=order;opsApprovals.error='';
     // 사라진 항목의 펼침과 쓰던 사유는 버린다
     const ids=new Set(oaItems().map(item=>item.id));
     for(const id of [...opsApprovals.expanded])if(!ids.has(id))opsApprovals.expanded.delete(id);
@@ -152,20 +152,33 @@ function opsApprovalsBadge(){
   return inner?oaBadgeWrap(inner):'';
 }
 // 읽은 것도 시도한 것도 5분보다 오래됐을 때만 조용히 읽는다(처음에는 둘 다 0이라 바로 읽는다).
+// 워크스페이스 요약이 관리자 수를 함께 가져오는 동안에는 탭을 열기 전에 따로 전체 목록을 읽지 않는다.
 function opsApprovalsBadgeEnsure(){
   opsApprovalsIdentity();
   if(!opsApprovalsAllowed())return;
+  if(state.tab!=='ops-approvals'&&typeof workspaceAdminSummaryActive==='function'&&workspaceAdminSummaryActive('opsApprovals'))return;
   const old=Date.now()-Math.max(opsApprovals.loadedAt,opsApprovals.triedAt)>5*OPS_APPROVALS_REFRESH_MS;
   if(!old||opsApprovals.loading||opsApprovals.queued)return;
   opsApprovals.queued=true;
   queueMicrotask(()=>{opsApprovals.queued=false;void opsApprovalsLoad({quiet:true});});
 }
+function opsApprovalsPendingCount(){
+  opsApprovalsIdentity();
+  if(!opsApprovalsAllowed())return 0;
+  const summary=typeof workspaceAdminBadge==='function'?workspaceAdminBadge('opsApprovals'):null;
+  const preferDetail=typeof workspaceDetailNewerThanSummary==='function'
+    ?workspaceDetailNewerThanSummary(opsApprovals.data,opsApprovals.badgeOrder,opsApprovals.loadedAt)
+    :opsApprovals.loadedAt>=(typeof workspaceAdminSummaryAt==='function'?workspaceAdminSummaryAt():0);
+  if(opsApprovals.data&&preferDetail)return Math.max(0,Number(oaCounts().pending)||0);
+  if(summary&&Number.isFinite(Number(summary.pending)))return Math.max(0,Number(summary.pending));
+  return Math.max(0,Number(oaCounts().pending)||0);
+}
 function oaBadgeWrap(inner){return `<span class="oa-drawer-badge" data-oa-badge>${inner}</span>`;}
 function opsApprovalsBadgeInner(){
-  const pending=Number(oaCounts().pending)||0;
+  const pending=opsApprovalsPendingCount();
   return pending>0?`<b class="nav-badge"><span aria-hidden="true">${oaCount(pending)}</span><span class="oa-sr">결정을 기다리는 항목 ${oaCount(pending)}건</span></b>`:'';
 }
-function opsApprovalsPaintBadges(){
+function opsApprovalsPaintBadges({fromSummary=false}={}){
   const inner=opsApprovalsAllowed()?opsApprovalsBadgeInner():'';
   for(const host of document.querySelectorAll?.('.ws-side-link[data-tab="ops-approvals"],.ws-tools-link[data-tab="ops-approvals"]')||[]){
     const badge=host.querySelector?.('[data-oa-badge]'),drawer=Boolean(host.classList?.contains('ws-tools-link'));
@@ -178,6 +191,7 @@ function opsApprovalsPaintBadges(){
       if(drawer)host.insertAdjacentHTML?.('beforeend',icon('right'));
     }
   }
+  if(!fromSummary&&typeof renderWorkspaceAdminBadges==='function')renderWorkspaceAdminBadges({summaryOnly:true});
 }
 
 // 머리

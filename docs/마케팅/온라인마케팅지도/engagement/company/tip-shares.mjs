@@ -579,5 +579,15 @@ export function createTipSharesService({store,clock=()=>Date.now(),sessionAlive=
     });
   }
 
-  return {workspace,decide,cancel,intake,cancelIntake,sync,syncIntakes,snapshot:snapshotInput};
+  function badgeCount(user){
+    admin(user);
+    const current=snapshot();
+    if(!current?.rows?.length)return {waiting:0};
+    const openKeys=new Set(requests().map(item=>`${item.row}\0${item.postId}`));
+    let waiting=0;
+    for(const row of current.rows)if(tipDecidable(row)&&!openKeys.has(`${row.row}\0${row.postId}`))waiting++;
+    return {waiting};
+  }
+
+  return {workspace,badgeCount,decide,cancel,intake,cancelIntake,sync,syncIntakes,snapshot:snapshotInput};
 }

@@ -286,14 +286,22 @@ export function createPostPerformanceService({ store, clock = () => new Date().t
     return { ...structuredClone(row), channelName: channel.displayName || channel.handle || channel.id, canEdit: writable,
       checkpoints: row.checkpoints.map((checkpoint, index) => ({ ...structuredClone(publicCheckpoint(row, checkpoint)), comparison: comparisons.get(row)[index] })) };
   }
-  function list(user) {
+  function list(user, { comparisons = true } = {}) {
     user = currentUser(user); const all = store.all(KIND);
     const channels = store.all('channels').filter(channel => channel.active !== false && canReadChannel(user, channel));
-    const readable = new Set(channels.map(channel => channel.id));
-    const entries = all.filter(row => readable.has(row.channelId)), comparisons = performanceComparisons(entries, POST_PERFORMANCE_METRICS, { windowDetail });
-    return { entries: entries.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).map(row => view(user, row, comparisons)),
-      channels: channels.map(channel => ({ id: channel.id, platform: channel.platform, displayName: channel.displayName || channel.handle || channel.id, canEdit: canWriteChannel(user, channel), connected: isConnected(channel) })),
-      canWrite: channels.some(channel => canWriteChannel(user, channel)), lookupAvailable: true, metricDefinitions: POST_PERFORMANCE_METRICS, checkpointHours: [24, 72], captureWindowHours: 6 };
+    const channelById = new Map(channels.map(channel => [channel.id, channel]));
+    const writableById = new Map(channels.map(channel => [channel.id, canWriteChannel(user, channel)]));
+    const entries = all.filter(row => channelById.has(row.channelId)).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    const projected = comparisons
+      ? (() => { const computed = performanceComparisons(entries, POST_PERFORMANCE_METRICS, { windowDetail }); return entries.map(row => view(user, row, computed)); })()
+      : entries.map(row => {
+          const channel = channelById.get(row.channelId);
+          return { ...row, channelName: channel.displayName || channel.handle || channel.id, canEdit: writableById.get(row.channelId) === true,
+            checkpoints: row.checkpoints.map(checkpoint => publicCheckpoint(row, checkpoint)) };
+        });
+    return { entries: projected,
+      channels: channels.map(channel => ({ id: channel.id, platform: channel.platform, displayName: channel.displayName || channel.handle || channel.id, canEdit: writableById.get(channel.id) === true, connected: isConnected(channel) })),
+      canWrite: channels.some(channel => writableById.get(channel.id) === true), lookupAvailable: true, metricDefinitions: POST_PERFORMANCE_METRICS, checkpointHours: [24, 72], captureWindowHours: 6 };
   }
   // Readers needing only observations (SNS insights, copy comparisons) skip building comparison baselines.
   function observations(user) {

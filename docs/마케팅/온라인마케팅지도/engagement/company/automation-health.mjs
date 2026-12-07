@@ -84,7 +84,7 @@ export function createAutomationHealthService({store,studio,publicationPackages,
       }
       const packageIds=new Set(packages.map(row=>row.id));
       byId.package.counts.targets=packages.length;byId.package.lastResultAt=latest(packages.map(row=>row.createdAt));byId.package.lastSuccessAt=byId.package.lastResultAt;
-      let performance=read(['performance','learning','links'],()=>postPerformance.list(user),{entries:[],channels:[]});
+      let performance=read(['performance','learning','links'],()=>postPerformance.list(user,{comparisons:false}),{entries:[],channels:[]});
       if(!Array.isArray(performance.entries)||!Array.isArray(performance.channels)){mark(['performance','learning','links']);performance={entries:[],channels:[]};}
       const channels=new Map(performance.channels.map(row=>[row.id,row]));
       const entries=performance.entries.filter(row=>{const channel=store.get('channels',row.channelId);return visible(row)&&channel?.active!==false&&channel?.hidden!==true&&channel?.ownerIds?.includes(user.id)&&row.canEdit===true;});

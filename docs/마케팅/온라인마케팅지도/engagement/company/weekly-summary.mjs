@@ -69,7 +69,7 @@ export function createWeeklySummaryService({store,studio,postPerformance,publica
         const version=(row.versions||[]).filter(value=>value.kind==='video'&&value.mediaId).at(-1);
         add('upcoming',{id:'studio:due:'+row.id,kind:'studio_due',title:row.title,text:'지금 정해 둔 제작 기한이에요. 작업이 어디까지 됐는지 봐 주세요.',statusLabel:'제작 기한',dueDate:row.dueDate,href:version?publicationWorkflowHref('prepare',{productionId:row.id,versionId:version.id}):row.canReadDraft&&row.draftId?contentHref(row.draftId):null});
       }
-      const entries=read(['completed','performance'],()=>postPerformance?postPerformance.list(user).entries:[],[]).filter(row=>{
+      const entries=read(['completed','performance'],()=>postPerformance?postPerformance.list(user,{comparisons:false}).entries:[],[]).filter(row=>{
         const channel=store.get('channels',row.channelId);return channel?.active!==false&&channel?.ownerIds?.includes(user.id)&&row.canEdit===true;
       });
       const weekEntries=entries.filter(row=>inRange(row.publishedAt,period));

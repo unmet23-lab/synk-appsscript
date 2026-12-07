@@ -1,7 +1,7 @@
 'use strict';
 
 // A persistent same-origin module keeps conversations and drafts alive across tabs.
-const workspaceModule={userId:null,host:null,frame:null,ready:false,loadTimer:null,loadGeneration:0,loadDelayed:false,loadRetries:0,loadStartedAt:null,share:null,open:null,summary:null,timer:null,unreadTimer:null,observer:null,slot:null,preload:false,messengerView:'list',voice:null,voiceTimer:null,voiceProbe:0};
+const workspaceModule={userId:null,host:null,frame:null,ready:false,loadTimer:null,loadGeneration:0,loadDelayed:false,loadRetries:0,loadStartedAt:null,share:null,open:null,summary:null,summaryPending:false,summaryLastStartAt:0,summaryLastStartOrder:0,summaryAborts:[],summaryFailed:false,summaryAt:0,summaryOrder:0,readOrder:0,summaryGen:0,timer:null,unreadTimer:null,observer:null,slot:null,preload:false,messengerView:'list',voice:null,voiceTimer:null,voiceProbe:0};
 const workspaceViewNames={overview:'마케팅 현황',analysis:'성과 분석',history:'전체 추이',content:'콘텐츠 기획'};
 // 허용 화면 목록: 사무실 · 메신저 · 만들기 · SNS · 사람 · LAB 수업 · PATH 상담 · SHIFT 강의.
 const workspacePrimaryTabs=[['home','오늘','sun'],['messenger','메신저','chat'],['workroom','작업실','edit'],['social','SNS','megaphone'],['members','사람·조직','users'],['teaching','LAB 수업','book'],['path','PATH 업무','compass'],['students','학생 관리','users'],['lectures','SHIFT 강의','presentation']];
@@ -156,7 +156,7 @@ function workspaceSideNav(demoMode=false){
   const me=`<button type="button" class="ws-side-me" data-action="marin-account" aria-haspopup="dialog" aria-label="${escape(name||'내')} 계정 메뉴"><span class="ws-side-clip" aria-hidden="true"></span><span class="owner-avatar" aria-hidden="true">${escape(initial)}</span><span class="ws-side-me-copy"><b>${escape(name||'내 계정')}</b><small>${escape(membership)}</small></span></button>`;
   // 넓은 화면의 독: 사원증 · 찾기 · 메뉴 · 회사 줄, 맨 아래 「관리」(관리자가 아니면 「더보기」) 단추가 회사 안내 · 관리 묶음 · 회사 범위 · 바탕 고르기를 떠오르는 창으로 연다(workspace-jelly.js).
   // 고른 줄 밑에는 젤리 알약(ws-side-pill)이 깔리고, 화면을 옮기면 앞쪽 끝이 먼저 닿는다.
-  const more=`<button type="button" class="ws-side-more" data-wj="foot" aria-expanded="false" aria-controls="ws-side-foot">${workspaceGlassGlyph('more')}<span>${adminRows?'관리':'더보기'}</span></button>`;
+  const more=`<button type="button" class="ws-side-more" data-wj="foot" aria-expanded="false" aria-controls="ws-side-foot">${workspaceGlassGlyph('more')}<span>${adminRows?'관리':'더보기'}</span>${adminRows?workspaceAdminBadgeMarkup():''}</button>`;
   return `<nav class="ws-side" aria-label="워크스페이스 메뉴">${brand}${me}${find}<div class="ws-side-scroll" id="ws-side-scroll"><span class="ws-side-pill" aria-hidden="true"></span><ul class="ws-side-list">${main}</ul>${companyRows||feedback?`<p class="ws-side-head">회사</p><ul class="ws-side-list">${companyRows}${feedback}</ul>`:''}</div><div class="ws-side-down" aria-hidden="true"><span data-wj="dock-down"><svg viewBox="0 0 24 24" focusable="false"><path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>${more}<div class="ws-side-foot" id="ws-side-foot"><ul class="ws-side-list">${handbook}</ul>${adminRows?`<p class="ws-side-head">관리</p><ul class="ws-side-list">${adminRows}</ul>`:''}${scope}${workspaceThemePick('side')}</div></nav>`;
 }
 // 휴대폰 아래 탭 다섯: 사무실 · 내 차례 · 메신저 · SNS(볼 수 있을 때만) · 더보기. 「더보기」는 지금 도구 서랍(#ws-tools-drawer)을 아래 시트로 연다.
@@ -173,7 +173,8 @@ function workspaceTabBar(demoMode=false){
     tabs.includes('social')?tab('SNS','sns','tab','data-tab="social"','/?tab=social',view==='social'):'',
   ].join('');
   const elsewhere=!demoMode&&!['home','messenger','social'].includes(view);
-  return `<nav class="ws-tabbar" aria-label="아래 메뉴"><span class="ws-tab-pill" aria-hidden="true"></span>${items}<button type="button" class="ws-tab" id="ws-tools-toggle" data-action="workspace-tools-toggle" aria-haspopup="dialog" aria-controls="ws-tools-drawer" aria-expanded="${open}" ${elsewhere?'aria-current="page"':''}>${workspaceGlassGlyph('more')}<span>더보기</span></button></nav>`;
+  const adminBadge=!demoMode&&typeof isAdmin==='function'&&isAdmin()?workspaceAdminBadgeMarkup():'';
+  return `<nav class="ws-tabbar" aria-label="아래 메뉴"><span class="ws-tab-pill" aria-hidden="true"></span>${items}<button type="button" class="ws-tab" id="ws-tools-toggle" data-action="workspace-tools-toggle" aria-haspopup="dialog" aria-controls="ws-tools-drawer" aria-expanded="${open}" ${elsewhere?'aria-current="page"':''}>${workspaceGlassGlyph('more')}<span>더보기</span>${adminBadge}</button></nav>`;
 }
 // 바탕 색 고르기(종이 · 검정, 12-06. 노랑은 입구에만). 그리는 일과 기억은 <head>의 workspace-theme.js가 맡는다
 function workspaceThemePick(where){return typeof window!=='undefined'&&window.SynkLobbyTheme?window.SynkLobbyTheme.html(where):'';}
@@ -251,6 +252,7 @@ function setWorkspaceToolsOpen(open,{restoreFocus=true}={}){
     // 서랍을 열 때 워크플로우 계기판 표시가 10분보다 오래됐으면 조용히 다시 읽는다(계기판 탭을 열지 않았어도)
     if(typeof workflowBoardBadgeEnsure==='function')workflowBoardBadgeEnsure();
     if(typeof opsApprovalsBadgeEnsure==='function')opsApprovalsBadgeEnsure();
+    if(workspaceAdminAllowed()&&workspaceModule.summary?.adminBadges&&Date.now()-workspaceAdminSummaryAt()>20000)void refreshWorkspaceSummary();
     const drawer=document.getElementById('ws-tools-drawer');
     requestAnimationFrame(()=>(drawer?.querySelector('select,button:not([data-action="workspace-tools-close"]),a[href]')||drawer?.querySelector('button'))?.focus({preventScroll:true}));
   }else if(restoreFocus){
@@ -503,7 +505,8 @@ function workspaceShareButton(){return !isViewer()&&workspaceViewNames[state.tab
 function resetWorkspaceModule(){
   // Removing the frame ends its document: the messenger stops capture and the SDK on pagehide.
   clearInterval(workspaceModule.timer);clearTimeout(workspaceModule.unreadTimer);stopWorkspaceModuleLoading();clearInterval(workspaceModule.voiceTimer);workspaceModule.observer?.disconnect();workspaceModule.host?.remove();document.getElementById('workspace-call')?.remove();
-  Object.assign(workspaceModule,{userId:null,host:null,frame:null,ready:false,loadTimer:null,loadDelayed:false,loadRetries:0,loadStartedAt:null,share:null,open:null,summary:null,timer:null,unreadTimer:null,observer:null,slot:null,preload:false,voice:null,voiceTimer:null,voiceProbe:workspaceModule.voiceProbe+1});
+  for(const item of workspaceModule.summaryAborts||[])try{item?.ctrl?.abort();}catch{}
+  Object.assign(workspaceModule,{userId:null,host:null,frame:null,ready:false,loadTimer:null,loadDelayed:false,loadRetries:0,loadStartedAt:null,share:null,open:null,summary:null,summaryPending:false,summaryLastStartAt:0,summaryLastStartOrder:0,summaryAborts:[],summaryFailed:false,summaryAt:0,summaryOrder:0,summaryGen:(workspaceModule.summaryGen||0)+1,timer:null,unreadTimer:null,observer:null,slot:null,preload:false,voice:null,voiceTimer:null,voiceProbe:workspaceModule.voiceProbe+1});
 }
 function mountWorkspaceModule(){
   if(!state.user)return resetWorkspaceModule();
@@ -551,9 +554,124 @@ function openWorkspaceDestination(value){
   workspaceModule.open={type:'workspace:open',requestId:crypto.randomUUID(),...(action.channelId?{channelId:action.channelId}:{}),...(action.userId?{userId:action.userId}:{}),...(action.messageId?{messageId:action.messageId}:{}),...(action.fileId?{fileId:action.fileId}:{}),...(action.panel?{panel:action.panel}:{})};
   selectWorkspaceView('messenger');state.error='';render();window.scrollTo(0,0);if(workspaceModule.ready)sendWorkspaceMessage(workspaceModule.open);return true;
 }
-async function refreshWorkspaceSummary(){
-  if(!state.user)return;const userId=state.user.id;
-  try{const result=await api('/api/workspace-summary');if(state.user?.id!==userId)return;workspaceModule.summary=result;renderWorkspaceUnread();}catch{/* The normal auth handler handles expired company sessions. */}
+function workspaceReadStamp(){return ++workspaceModule.readOrder;}
+function workspaceParseDataVersion(raw){
+  if(typeof raw!=='string'||!raw)return null;
+  const parts=raw.split(':');
+  if(parts.length===2){
+    const [boot,s]=parts,seq=Number(s);
+    return boot&&Number.isSafeInteger(seq)&&seq>=0?{boot,seq,resp:null}:null;
+  }
+  if(parts.length===3){
+    const [boot,s,r]=parts,seq=Number(s),resp=Number(r);
+    return boot&&Number.isSafeInteger(seq)&&seq>=0&&Number.isSafeInteger(resp)&&resp>=0?{boot,seq,resp}:null;
+  }
+  return null;
+}
+function workspaceDataVersionOf(value){
+  if(!value||typeof value!=='object'||typeof apiResponseVersions==='undefined'||!apiResponseVersions)return null;
+  return workspaceParseDataVersion(apiResponseVersions.get(value));
+}
+function workspaceAdminSummaryOrder(){return Number(workspaceModule.summaryOrder)||0;}
+function workspaceDetailNewerThanSummary(detailData,detailOrder,detailAt){
+  const dVer=workspaceDataVersionOf(detailData),sVer=workspaceDataVersionOf(workspaceModule.summary);
+  if(dVer&&sVer&&dVer.boot===sVer.boot)return dVer.seq>=sVer.seq;
+  if(sVer&&!dVer)return false;
+  const sumOrder=workspaceAdminSummaryOrder();
+  if(sumOrder>0&&detailOrder>0)return detailOrder>sumOrder;
+  if(sumOrder>0&&!(detailOrder>0))return false;
+  return (Number(detailAt)||0)>=(Number(workspaceModule.summaryAt)||0);
+}
+function workspaceAdminAllowed(){return Boolean(typeof state!=='undefined'&&state.user&&typeof isAdmin==='function'&&isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode()));}
+function workspaceAdminSummaryActive(key=''){
+  if(!workspaceAdminAllowed()||workspaceModule.summaryFailed)return false;
+  if(!workspaceModule.summary)return true;
+  const badges=workspaceModule.summary.adminBadges;
+  if(!badges||typeof badges!=='object')return false;
+  return key?Object.hasOwn(badges,key):Object.keys(badges).length>0;
+}
+function workspaceAdminBadge(key){return workspaceAdminAllowed()?(workspaceModule.summary?.adminBadges?.[key]||null):null;}
+function workspaceAdminSummaryAt(){return Number(workspaceModule.summaryAt)||0;}
+function workspaceAdminFallbackBadges(){
+  if(!workspaceAdminAllowed())return;
+  if(!workspaceAdminSummaryActive('opsApprovals')&&typeof opsApprovalsBadgeEnsure==='function')opsApprovalsBadgeEnsure();
+  if(!workspaceAdminSummaryActive('workflowBoard')&&typeof workflowBoardBadgeEnsure==='function')workflowBoardBadgeEnsure();
+  if(!workspaceAdminSummaryActive('rsiHealth')&&typeof rsiHealthBadgeEnsure==='function')rsiHealthBadgeEnsure();
+  if(!workspaceAdminSummaryActive('collected')&&typeof collectedBadgeEnsure==='function')collectedBadgeEnsure();
+  if(!workspaceAdminSummaryActive('tips')&&typeof tipSharesBadgeEnsure==='function')tipSharesBadgeEnsure();
+}
+function workspaceAdminCounts(){
+  if(!workspaceAdminAllowed())return {opsApprovalsPending:0,tipsWaiting:0,collectedUndecided:0,workflowAttention:0,workflowStale:false,rsiUndecided:0,total:0,stale:false};
+  const opsApprovalsPending=typeof opsApprovalsPendingCount==='function'?opsApprovalsPendingCount():Math.max(0,Number(workspaceAdminBadge('opsApprovals')?.pending)||0);
+  const tipsWaiting=typeof tipSharesWaitingCount==='function'?tipSharesWaitingCount():Math.max(0,Number(workspaceAdminBadge('tips')?.waiting)||0);
+  const collectedUndecidedCount=typeof collectedUndecided==='function'?collectedUndecided():Math.max(0,Number(workspaceAdminBadge('collected')?.undecided)||0);
+  const workflowAttention=typeof workflowBoardAttentionCount==='function'?workflowBoardAttentionCount():Math.max(0,Number(workspaceAdminBadge('workflowBoard')?.attention)||0);
+  const workflowStale=typeof workflowBoardStaleFlag==='function'?workflowBoardStaleFlag():Boolean(workspaceAdminBadge('workflowBoard')?.stale);
+  const rsiUndecided=typeof rsiHealthUndecided==='function'?rsiHealthUndecided():Math.max(0,Number(workspaceAdminBadge('rsiHealth')?.undecided)||0);
+  const total=opsApprovalsPending+tipsWaiting+collectedUndecidedCount+workflowAttention+rsiUndecided;
+  return {opsApprovalsPending,tipsWaiting,collectedUndecided:collectedUndecidedCount,workflowAttention,workflowStale,rsiUndecided,total,stale:total===0&&workflowStale};
+}
+function workspaceAdminBadgeMarkup(){
+  if(!workspaceAdminAllowed())return '';
+  const {total,stale}=workspaceAdminCounts(),shown=total>0||stale;
+  const text=total>99?'99+':total>0?String(total):stale?'!':'';
+  const sr=total>0?`, 확인할 관리 항목 ${total}건`:stale?', 워크플로우 계기판 동기화 확인 필요':'';
+  return `<b class="ws-admin-count${stale&&!total?' is-stale':''}" data-ws-admin-count aria-hidden="true"${shown?'':' hidden'}>${text}</b><span class="sr-only" data-ws-admin-sr>${sr}</span>`;
+}
+function renderWorkspaceAdminBadges({summaryOnly=false}={}){
+  const allowed=workspaceAdminAllowed();
+  const {total,stale}=allowed?workspaceAdminCounts():{total:0,stale:false};
+  const shown=allowed&&(total>0||stale);
+  const text=total>99?'99+':total>0?String(total):stale?'!':'';
+  const sr=total>0?`, 확인할 관리 항목 ${total}건`:stale?', 워크플로우 계기판 동기화 확인 필요':'';
+  document.querySelectorAll?.('[data-ws-admin-count]')?.forEach(badge=>{badge.hidden=!shown;badge.textContent=text;badge.classList?.toggle('is-stale',Boolean(stale&&!total));});
+  document.querySelectorAll?.('[data-ws-admin-sr]')?.forEach(node=>{node.textContent=sr;});
+  if(!summaryOnly){
+    if(typeof opsApprovalsPaintBadges==='function')opsApprovalsPaintBadges({fromSummary:true});
+    if(typeof workflowBoardPaintBadges==='function')workflowBoardPaintBadges({fromSummary:true});
+    if(typeof rsiHealthPaintBadges==='function')rsiHealthPaintBadges({fromSummary:true});
+    if(typeof collectedPaintBadges==='function')collectedPaintBadges({fromSummary:true});
+    if(typeof tipSharesPaintBadges==='function')tipSharesPaintBadges({fromSummary:true});
+  }
+  if(typeof wsOfficeSyncAdminRow==='function')wsOfficeSyncAdminRow();
+}
+async function refreshWorkspaceSummary({force=false}={}){
+  if(!state.user)return;
+  const startedAt=Date.now();
+  // 짧은 15초 창 안의 중복 호출만 건너뛴다. 직전 요청이 응답 없이 멈춰도 20초 주기 폴링은 막히지 않는다.
+  if(!force&&workspaceModule.summaryPending&&startedAt-workspaceModule.summaryLastStartAt<15000)return;
+  const userId=state.user.id,gen=workspaceModule.summaryGen,order=workspaceReadStamp();
+  // 35초 넘게 응답 없는 hang 요청만 취소한다: 1초 간격 강제 갱신이나 21초 정상 느린 응답은 끊지 않으면서 영구 누적은 막는다.
+  const aborts=workspaceModule.summaryAborts||(workspaceModule.summaryAborts=[]);
+  while(aborts.length&&startedAt-aborts[0].startedAt>=35000){try{aborts.shift()?.ctrl?.abort();}catch{}}
+  const ctrl=typeof AbortController==='function'?new AbortController():null;
+  const entry=ctrl?{ctrl,startedAt}:null;
+  if(entry)aborts.push(entry);
+  workspaceModule.summaryLastStartAt=startedAt;workspaceModule.summaryLastStartOrder=order;workspaceModule.summaryPending=true;
+  try{
+    const result=await api('/api/workspace-summary',undefined,'GET',ctrl?{signal:ctrl.signal}:{});
+    if(state.user?.id!==userId||gen!==workspaceModule.summaryGen||ctrl?.signal?.aborted)return;
+    const nextVer=workspaceDataVersionOf(result),prevVer=workspaceDataVersionOf(workspaceModule.summary);
+    // 서버 단일 프로세스의 응답 순번(resp)이 있으면 메신저 별도 SQLite 변경까지 포함해 실제 서버 조회 순서로 비교한다.
+    if(nextVer&&prevVer&&nextVer.boot===prevVer.boot){
+      if(nextVer.resp!==null&&prevVer.resp!==null){if(nextVer.resp<prevVer.resp)return;}
+      else if(nextVer.seq<prevVer.seq||(nextVer.seq===prevVer.seq&&order<workspaceModule.summaryOrder))return;
+    }else if(order<workspaceModule.summaryOrder)return;
+    workspaceModule.summary=result;workspaceModule.summaryAt=Math.max(workspaceModule.summaryAt||0,startedAt);workspaceModule.summaryOrder=Math.max(workspaceModule.summaryOrder||0,order);
+    workspaceModule.summaryFailed=workspaceAdminAllowed()&&(!result?.adminBadges||typeof result.adminBadges!=='object'||!Object.keys(result.adminBadges).length);
+    renderWorkspaceUnread();renderWorkspaceAdminBadges();workspaceAdminFallbackBadges();
+  }catch(error){
+    if(ctrl?.signal?.aborted||error?.name==='AbortError')return;
+    if(state.user?.id===userId&&gen===workspaceModule.summaryGen&&!workspaceModule.summary){
+      workspaceModule.summaryFailed=true;workspaceAdminFallbackBadges();
+    }
+    /* The normal auth handler handles expired company sessions. */
+  }finally{
+    if(entry){const i=aborts.indexOf(entry);if(i>=0)aborts.splice(i,1);}
+    if(gen===workspaceModule.summaryGen&&workspaceModule.summaryLastStartOrder===order){
+      workspaceModule.summaryPending=false;
+    }
+  }
 }
 function renderWorkspaceUnread(){
   const value=Math.max(0,Number(workspaceModule.summary?.messenger?.unread)||0);
@@ -660,7 +778,7 @@ window.addEventListener('message',event=>{
   if(type==='messenger:ready'){stopWorkspaceModuleLoading();workspaceModule.loadDelayed=false;workspaceModule.ready=true;syncWorkspaceLoading();sendWorkspaceMessage(workspaceThemeMessage());sendWorkspaceMessage({type:'workspace:visible',visible:state.tab==='messenger'&&!workspaceBlocksBackground()});if(workspaceModule.share)sendWorkspaceMessage(workspaceModule.share);if(state.tab==='messenger'&&workspaceModule.open)sendWorkspaceMessage(workspaceModule.open);return;}
   if(type==='messenger:open-received'){if(event.data.requestId===workspaceModule.open?.requestId)workspaceModule.open=null;return;}
   if(type==='messenger:share-received'){if(event.data.requestId===workspaceModule.share?.requestId)workspaceModule.share=null;return;}
-  if(type==='messenger:unread'){clearTimeout(workspaceModule.unreadTimer);workspaceModule.unreadTimer=setTimeout(()=>void refreshWorkspaceSummary(),400);return;}
+  if(type==='messenger:unread'){clearTimeout(workspaceModule.unreadTimer);workspaceModule.unreadTimer=setTimeout(()=>void refreshWorkspaceSummary({force:true}),400);return;}
   if(type==='messenger:team'){state.tab='members';state.workspaceToolsOpen=false;render();return;}
   if(type==='messenger:auth-expired'){
     state.user=null;state.data=null;state.report=null;state.authMode='login';state.hypeRequest++;state.hype=null;state.workspaceToolsOpen=false;

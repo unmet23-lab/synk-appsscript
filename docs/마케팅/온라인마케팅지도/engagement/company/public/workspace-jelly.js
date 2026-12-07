@@ -229,6 +229,11 @@ function wjSet(id,html,fresh){
   const node=document.getElementById(id);if(!node)return;
   if(fresh&&node._wjHtml===undefined){node._wjHtml=html;return;}
   if(node._wjHtml===html)return;
+  // 포인터가 눌려 있거나 입력 보호가 켜져 있는 동안은 사무실 보조 줄을 갈아 끼우지 않고 뗀 직후로 미룬다.
+  if(id==='ws-office-rest'&&typeof wsOfficeRestProtected==='function'&&wsOfficeRestProtected(node)){
+    if(typeof wsOfficeDeferRest==='function')wsOfficeDeferRest();
+    return;
+  }
   node.innerHTML=html;node._wjHtml=html;
 }
 function wjFrag(html){

@@ -49,7 +49,7 @@ export function createPublicationWorkflowService({store,studio,publicationInbox,
       packages.push(visible);
     }
     packages.sort(newest);
-    const performance=postPerformance.list(user),channels=new Map(store.all('channels').map(row=>[row.id,row]));
+    const performance=postPerformance.list(user,{comparisons:false}),channels=new Map(store.all('channels').map(row=>[row.id,row]));
     // Read permission for managers/admins is wider than their personal workday.
     // Channel assignment is authoritative, including after an owner changes.
     const ownedEntries=performance.entries.filter(row=>row.canEdit&&channels.get(row.channelId)?.active!==false&&channels.get(row.channelId)?.ownerIds?.includes(user.id));
