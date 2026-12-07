@@ -1845,3 +1845,109 @@ test('load-failed: a resize measures the backup door again while the room and it
   assert.match(viewSrc, /if \(app\.bakDoor && !app\.backup\.hidden && !app\.bakDoor\.hidden\) onAction\('backup-door-place'\);/);
   assert.match(viewSrc, /if \(app\.bakDoor\) resizeObserver\?\.observe\(app\.bakDoor\);/);
 });
+
+test('설정 「지금 확인」: snapshot(account, { forceFeed: true }) reads the feed again inside the 10-minute cache and shows the new version at once', async () => {
+  const key = minisignKey(), data = crypto.randomBytes(100);
+  const env = appdata(temp(), { status: sample() });
+  let feedVersion = '0.9.0', feedReads = 0;
+  const base = (url, options) => fakeNet({ feed: release(key, data, feedVersion), file: data })(url, options);
+  const request = async (url, options) => { if (url === B.FEED_URL) feedReads++; return base(url, options); };
+  const service = createBackup({ platform: 'win32', env, run: fakeEngineAt({ dir: engineDir() }, '0.9.0'), door: fakeDoor(), request, previewAccounts: MINE });
+  let snap = await service.snapshot(ME);
+  for (let i = 0; i < 50 && snap.feed.state === 'unknown'; i++) { await new Promise(r => setTimeout(r, 10)); snap = await service.snapshot(ME); }
+  assert.deepEqual([snap.feed.state, snap.feed.version, snap.update.available], ['available', '0.9.0', null], 'the installed version is the newest');
+  const before = feedReads;
+  // 새 판이 올라왔어도 10분 안의 보통 읽기는 피드를 다시 받지 않는다
+  feedVersion = '0.9.1';
+  snap = await service.snapshot(ME);
+  assert.equal(feedReads, before, 'a plain read stays on the cache');
+  assert.equal(snap.update.available, null);
+  // 「지금 확인」은 쉼을 건너뛰고, 받은 판으로 바로 답한다
+  snap = await service.snapshot(ME, { forceFeed: true });
+  assert.equal(feedReads, before + 1, 'the forced read fetches the feed once');
+  assert.deepEqual([snap.feed.state, snap.feed.version, snap.update.available, snap.update.current], ['available', '0.9.1', '0.9.1', '0.9.0']);
+  // 다른 값은 강제로 보지 않는다
+  await service.snapshot(ME, { forceFeed: 'yes' });
+  await service.snapshot(ME, { forceFeed: 1 });
+  assert.equal(feedReads, before + 1, 'only the boolean true forces');
+});
+
+test('GA3: snapshot(account, { forceFeed: true }) still refreshes the feed after install.phase is opened or done', async () => {
+  const key = minisignKey(), data = crypto.randomBytes(120);
+  // 1) 기존 엔진에서 「보호 시작」으로 창을 열어 install.phase가 opened로 남은 상태
+  let feedVersion = '0.9.1', feedReads = 0;
+  const reqOf = () => async (url, options) => {
+    if (url === B.FEED_URL) feedReads++;
+    return fakeNet({ feed: release(key, data, feedVersion), file: data })(url, options);
+  };
+  const openedService = createBackup({ platform: 'win32', env: appdata(temp()), run: fakeEngineAt({ dir: engineDir() }, '0.7.0'), request: reqOf(), openExternal: async () => {}, previewAccounts: MINE });
+  await openedService.start(ME, 'protect');
+  await openedService.whenIdle();
+  let snap = await openedService.snapshot(ME, { forceFeed: true });
+  assert.equal(snap.install.phase, 'opened');
+  assert.equal(feedReads, 1, 'forceFeed fetched even in opened phase');
+  assert.equal(snap.update.available, '0.9.1');
+  // 2) 새 설치를 마쳐 install.phase가 done으로 남은 상태
+  feedReads = 0; feedVersion = '0.9.0';
+  const engineState = {};
+  const doneService = createBackup({
+    platform: 'win32', env: appdata(temp()), cacheRoot: temp(),
+    run: fakeEngineAt(engineState, '0.9.0'), request: reqOf(),
+    hold: fakeHold([], { engineState }), keys: [{ role: 'operating', pub: key.pub }], previewAccounts: MINE, ...quiet,
+  });
+  await doneService.start(ME, 'protect');
+  await doneService.whenIdle();
+  const afterInstallReads = feedReads;
+  feedVersion = '0.9.1';
+  snap = await doneService.snapshot(ME, { forceFeed: true });
+  assert.equal(snap.install.phase, 'done');
+  assert.equal(feedReads, afterInstallReads + 1, 'forceFeed fetched even in done phase');
+  assert.equal(snap.update.available, '0.9.1');
+});
+
+test('GA5: forceFeed reads status after the network wait so it does not clobber lastJob set by a concurrent snapshot', async () => {
+  const key = minisignKey(), data = crypto.randomBytes(100);
+  const env = appdata(temp(), { status: sample() });
+  const statusFile = path.join(env.APPDATA, 'SynkWorkBackup', 'solio', 'status.json');
+  let releaseFeed;
+  const request = async (url, options) => {
+    if (url === B.FEED_URL) await new Promise(r => { releaseFeed = r; });
+    return fakeNet({ feed: release(key, data, '0.9.1'), file: data })(url, options);
+  };
+  const service = createBackup({ platform: 'win32', env, run: fakeEngineAt({ dir: engineDir() }, '0.9.0'), door: fakeDoor(), request, previewAccounts: MINE });
+  const forced = service.snapshot(ME, { forceFeed: true });
+  for (let i = 0; i < 50 && !releaseFeed; i++) await new Promise(r => setTimeout(r, 5));
+  assert.ok(releaseFeed, 'forceFeed is waiting on the network');
+  // 피드를 기다리는 사이 백업 작업이 시작되어 일반 스냅숏이 jobRunning을 true로 세웠다
+  fs.writeFileSync(statusFile, JSON.stringify({ ...sample(), job: { stage: 'backup', percent: 30 } }));
+  await service.snapshot(ME);
+  assert.equal(service.jobRunning(), true, 'concurrent snapshot saw the active backup job');
+  releaseFeed();
+  const snap = await forced;
+  assert.equal(snap.update.available, '0.9.1');
+  assert.equal(service.jobRunning(), true, 'forceFeed did not overwrite jobRunning back to false with pre-network status');
+});
+
+test('r2 GA2: snapshot exposes feed.checking=true while an expired feed cache is refreshing in the background', async () => {
+  const key = minisignKey(), data = crypto.randomBytes(100);
+  const env = appdata(temp(), { status: sample() });
+  let clock = 1_796_600_000_000, feedVersion = '0.9.0', holdFeed = false, releaseFeed = null;
+  const request = async (url, options) => {
+    if (url === B.FEED_URL && holdFeed) await new Promise(r => { releaseFeed = r; });
+    return fakeNet({ feed: release(key, data, feedVersion), file: data })(url, options);
+  };
+  const service = createBackup({ platform: 'win32', env, now: () => clock, run: fakeEngineAt({ dir: engineDir() }, '0.9.0'), door: fakeDoor(), request, previewAccounts: MINE });
+  let snap = await service.snapshot(ME);
+  for (let i = 0; i < 50 && snap.feed.state === 'unknown'; i++) { await new Promise(r => setTimeout(r, 10)); snap = await service.snapshot(ME); }
+  assert.deepEqual([snap.feed.state, snap.feed.version, snap.feed.checking], ['available', '0.9.0', false]);
+  // 10분 캐시가 만료된 뒤 일반 스냅숏을 부르면 이전 available을 돌려주면서 checking=true로 백그라운드 조회 중임을 알린다
+  clock += 11 * 60 * 1000;
+  feedVersion = '0.9.1';
+  holdFeed = true;
+  snap = await service.snapshot(ME);
+  assert.deepEqual([snap.feed.state, snap.feed.version, snap.feed.checking], ['available', '0.9.0', true]);
+  assert.ok(releaseFeed, 'background feed fetch is in flight');
+  releaseFeed();
+  for (let i = 0; i < 50 && snap.feed.checking; i++) { await new Promise(r => setTimeout(r, 10)); snap = await service.snapshot(ME); }
+  assert.deepEqual([snap.feed.state, snap.feed.version, snap.feed.checking, snap.update.available], ['available', '0.9.1', false, '0.9.1']);
+});

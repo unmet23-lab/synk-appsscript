@@ -1244,20 +1244,65 @@ export const careOn = c => c?.ok === true && c.available === true && c.signedIn 
 export const CARE_SAY = Object.freeze({ CARE_DATA_REQUIRED: '플레저에 저장한 일정이 아직 없어 켜지 못했습니다. synk.im/care에서 로그인하고 일정을 저장한 뒤 다시 켜 주세요.', AUTH_CHANGED: '그사이 계정이 바뀌어 바꾸지 않았습니다. 다시 눌러 주세요.', no: '플레저 PC 알림을 바꾸지 못했습니다. 로그인 상태와 인터넷 연결을 보고 다시 해 주세요.' });
 
 /* s: { update(본체 판, 없으면 받을 수 없음), desktop(데스크톱 설정 판), drafts(쓰던 글 되살리기 상태), care(플레저 PC 알림 상태), notices(알림 설정), env(판 정보), member(회원으로 보이는가), tipsOff(구독 팁을 껐는가, 구독 자료가 없으면 null),
-   pc(PC 진단 판의 본체 답, 다리가 없으면 undefined라 줄을 세우지 않는다 — PC 진단 설계 5.2) }
+   pc(PC 진단 판의 본체 답, 다리가 없으면 undefined라 줄을 세우지 않는다 — PC 진단 설계 5.2),
+   backup(지금 계정의 solio-backup 스냅숏, 고르기. 엔진이 깔려 있고 업데이트 카드가 있으면 업데이트 줄에 자동 백업 새 판을 함께 싣는다) }
    st: 방 상태(busy · notes · grps · roomNote · restChoice). 바꿀 수 없는 칸은 줄에서 뺀다(편의 79행과 같다) */
 export function settingsRoom(s = {}, st = {}, now = Date.now()) {
   const env = s.env || {}, u = updateOf(s.update) || { state: 'disabled' };
   // 업데이트 상태를 아직 받지 못한 동안(다리는 있음)에는 「받을 수 없다」고 하지 않는다. 방을 열면 낭독기가 맨 위 문장을 먼저 읽는다(검수)
   const loading = s.loading === true && !s.update;
+  // 자동 백업 엔진의 판(2026-12-06). 엔진이 깔려 있고 업데이트 카드가 있을 때만 업데이트 줄에 함께 싣는다. 없으면 예전 그대로다
+  const bk = backupUpdateOf(s.backup);
   const desk = s.desktop?.ok === true ? s.desktop : null, p = desk?.preferences || {}, cap = desk?.capabilities || {};
-  const rows = [loading ? null : updateRow(u, env, st), s.pc === undefined ? null : pcSettingsRow(s.pc, st, s.pcFeatures), ...(s.solioPrefs === undefined ? [] : solioPrefsRows(s.solioPrefs, st)),
+  const rows = [loading ? null : updateRow(u, env, st, bk), s.pc === undefined ? null : pcSettingsRow(s.pc, st, s.pcFeatures), ...(s.solioPrefs === undefined ? [] : solioPrefsRows(s.solioPrefs, st)),
     startRow(p, cap, st), keyRow(desk, env, st), viewRow(desk, st), noticeRow(s, st, now), chatgptRow(s, st, now), draftRow(s, st)].filter(Boolean);
   // 둘째 줄은 켜지는 방식이다(시안 세 갈래). 자동 시작을 바꿀 수 없는 판이면 비운다
   const then = cap.launchAtLogin ? (!p.launchAtLogin ? '컴퓨터를 켤 때 함께 켜지 않습니다.' : p.startHidden && cap.tray ? '컴퓨터를 켜면 창 없이 함께 켜집니다.' : '컴퓨터를 켜면 창과 함께 켜집니다.') : '';
   const version = verOf(u.currentVersion) || verOf(env.version);
   const foot = st.roomNote || ['SYNK Platform' + (version ? ' ' + version : ''), env.mode && env.mode !== 'release' ? '시험판' : '', OS_NAME[env.platform] || ''].filter(Boolean).join(' · ');
-  return { say: loading ? '설정을 불러오고 있습니다.' : updateSay(u), then, rows, foot, act: ['문제 알리기용 정보 복사', 'diag-copy', st.busy === 'settings:diag-copy' ? 'off' : ''] };
+  return { say: loading ? '설정을 불러오고 있습니다.' : bk ? backupSay(u, bk) : updateSay(u), then, rows, foot, act: ['문제 알리기용 정보 복사', 'diag-copy', st.busy === 'settings:diag-copy' ? 'off' : ''] };
+}
+/* ── 자동 백업 엔진의 새 판(설정 → 업데이트에 PC 앱과 함께 싣는다, 2026-12-06) ── */
+const SEMVER = /^(\d{1,9})\.(\d{1,9})\.(\d{1,9})$/;
+/* 숫자로 x.y.z를 견준다. 모양이 다르면 null(문자열로 견주지 않는다) */
+export function semverCompare(a, b) {
+  const x = SEMVER.exec(String(a ?? '').trim()), y = SEMVER.exec(String(b ?? '').trim());
+  if (!x || !y) return null;
+  for (let i = 1; i <= 3; i++) { const d = Number(x[i]) - Number(y[i]); if (d) return d > 0 ? 1 : -1; }
+  return 0;
+}
+const semverOf = v => (typeof v === 'string' && SEMVER.test(v.trim()) ? v.trim() : null);
+const PC_QUIET = new Set(['current', 'idle', 'disabled']);
+/* 백업 스냅숏에서 업데이트 줄이 쓸 값만 뽑는다. 엔진이 깔려 있지 않거나 업데이트 카드가 없으면 null */
+export function backupUpdateOf(backup) {
+  if (!backup || backup.ok !== true || backup.available !== true || backup.engine?.installed !== true || !backup.update || typeof backup.update !== 'object') return null;
+  const bu = backup.update, feed = backup.feed && typeof backup.feed === 'object' ? backup.feed : {};
+  const engineVer = semverOf(backup.engine.version) || semverOf(bu.current) || semverOf(backup.status?.engine) || '';
+  const newer = v => (v && engineVer && semverCompare(v, engineVer) === 1 ? v : null);
+  const a = newer(semverOf(bu.available)), b = newer(feed.state === 'available' ? semverOf(feed.version) : null);
+  const fresh = a && b ? (semverCompare(b, a) === 1 ? b : a) : a || b || null;
+  const phase = typeof bu.phase === 'string' ? bu.phase : 'idle';
+  return { engineVer, fresh, phase, code: typeof bu.code === 'string' ? bu.code : '', feed: typeof feed.state === 'string' ? feed.state : '' };
+}
+const backupWorking = bk => bk.phase === 'running' || bk.phase === 'installing';
+function backupSay(u, bk) {
+  if (u.state === 'available' && bk.fresh && !backupWorking(bk) && bk.phase !== 'error') return 'PC 앱과 자동 백업 새 판이 나왔습니다.';
+  if (!PC_QUIET.has(u.state)) return updateSay(u);
+  if (backupWorking(bk)) return '자동 백업 새 판을 설치하고 있습니다.';
+  if (bk.phase === 'error') return '자동 백업 새 판을 올리지 못했습니다.';
+  if (bk.fresh) return '자동 백업 새 판(v' + bk.fresh + ')이 나왔습니다.';
+  return updateSay(u);
+}
+function backupText(bk) {
+  const head = bk.engineVer ? '자동 백업(' + bk.engineVer + '): ' : '자동 백업: ';
+  if (bk.phase === 'running') return head + '새 판으로 올리고 있습니다. Windows 확인 창이 뜨면 「예」를 눌러 주세요.';
+  if (bk.phase === 'installing') return head + '새 판을 설치하고 있습니다. 끝나면 매시간 백업은 그대로 이어집니다.';
+  if (bk.phase === 'done' && !bk.fresh) return head + '새 판으로 올렸습니다.';
+  if (bk.phase === 'error') return head + (bk.code === 'RUN_ACTIVE' ? '백업이 끝난 뒤 다시 눌러 주세요.' : bk.code === 'UPDATE_START' ? '관리자 확인을 받지 못했습니다. 관리자 권한으로 다시 눌러 주세요.' : '새 판을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+  if (bk.fresh) return head + '새 판(v' + bk.fresh + ')이 나왔습니다. 누르면 Windows 확인 한 번으로 설치됩니다.';
+  if (['error', 'missing', 'invalid'].includes(bk.feed)) return head + '새 판을 확인하지 못했습니다. 「지금 확인」을 다시 눌러 주세요.';
+  if (bk.feed === 'unknown') return head + '새 판이 있는지 확인하고 있습니다.';
+  return head + '최신 판입니다.';
 }
 const CHATGPT_RECHECK_MS = 30 * 24 * 60 * 60 * 1000;
 const CHATGPT_STATES = {
@@ -1363,22 +1408,38 @@ function chatgptRow(s, st = {}, now = Date.now()) {
   more.push(['live', st.notes?.get?.('chatgpt') || codeNote]);
   return { key: 'chatgpt', nm: 'ChatGPT 연결', mid, val: '', when: '', label: rowLabel(['ChatGPT 연결', mid]), more };
 }
-function updateRow(u, env, st) {
+function updateRow(u, env, st, bk = null) {
   const platform = env.platform || '', state = u.state, auto = updateAuto(u, platform);
   const pending = typeof st.busy === 'string' && st.busy.startsWith('update:');
+  const backupPending = pending || st.backupRefreshing === true;
   const busy = pending || ['checking', 'downloading', 'opening'].includes(state) || (auto && state === 'ready');
   const latest = verOf(u.latestVersion), current = verOf(u.currentVersion) || verOf(env.version);
   const more = [['say', updateWords(u, platform)]], acts = [];
-  if (state !== 'disabled') acts.push(['지금 확인', 'update-check', '', flags(busy && 'off')]);
+  // PC 앱 업데이터가 없어도 자동 백업 엔진이 있으면 「지금 확인」으로 백업 새 판을 다시 본다
+  if (state !== 'disabled' || bk) acts.push(['지금 확인', 'update-check', '', flags(busy && 'off')]);
   if (state === 'available') acts.push(['받기', 'update-download', '', flags(busy && 'off')]);
   if (state === 'ready' && !auto) acts.push([platform === 'darwin' ? '설치 파일 열기' : '앱 끄고 설치 파일 열기', 'update-install', '', flags(busy && 'off')]);
   if (acts.length) more.push(['acts', acts]);
+  if (bk) {
+    more.push(['say', backupText(bk)]);
+    if ((bk.fresh && !backupWorking(bk)) || bk.phase === 'error') {
+      more.push(['acts', [[bk.phase === 'error' ? '자동 백업 다시 업데이트' : '자동 백업 ' + bk.fresh + ' 업데이트', 'backup-engine-update', '', flags(backupPending && 'off')]]]);
+    }
+  }
   more.push(['live', st.notes?.get?.('update') || '']);
-  const mid = UPDATE_MID[state] || UPDATE_MID.disabled;
+  let mid = UPDATE_MID[state] || UPDATE_MID.disabled;
   // 받는 중에는 값 칸에 받은 몫을 쓴다. 확인한 때는 본체 판에 없어 쓰지 않는다(설계 15절)
   const val = state === 'downloading' ? Math.round(Math.max(0, Math.min(100, Number(u.progress) || 0))) + '%' : current || '';
-  const when = latest && ['available', 'downloading', 'ready', 'opening'].includes(state) ? '새 판 ' + latest : '';
-  return { key: 'update', nm: '업데이트', mid, val, when, now: ['available', 'ready', 'error'].includes(state), label: rowLabel(['업데이트', mid, val, when]), more };
+  let when = latest && ['available', 'downloading', 'ready', 'opening'].includes(state) ? '새 판 ' + latest : '';
+  let now = ['available', 'ready', 'error'].includes(state);
+  if (bk && PC_QUIET.has(state)) {
+    const was = bk.engineVer ? '백업 ' + bk.engineVer : '';
+    if (backupWorking(bk)) { mid = '자동 백업 새 판을 설치하고 있습니다'; when = bk.fresh || bk.engineVer ? '백업 ' + (bk.fresh || bk.engineVer) : ''; now = true; }
+    else if (bk.phase === 'error') { mid = '자동 백업 새 판을 올리지 못했습니다'; when = bk.fresh ? '백업 새 판 ' + bk.fresh : was; now = true; }
+    else if (bk.fresh) { mid = '자동 백업 새 판이 나왔습니다'; when = '백업 새 판 ' + bk.fresh; now = true; }
+    else { when = was; now = false; }
+  } else if (bk?.fresh) when = when ? when + ', 백업 ' + bk.fresh : '백업 새 판 ' + bk.fresh;
+  return { key: 'update', nm: '업데이트', mid, val, when, now, label: rowLabel(['업데이트', mid, val, when]), more };
 }
 function startRow(p, cap, st) {
   const busy = st.busy === 'start:pref' ? 'off' : '', togs = [];

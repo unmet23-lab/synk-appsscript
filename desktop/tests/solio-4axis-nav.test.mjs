@@ -1226,3 +1226,40 @@ test('r4 CA1: the subscription manage room keeps the 원클릭 tab selected, lik
   const last = h.view.last();
   assert.deepEqual([last.aside, last.room.seg.on], ['manage', 'oneclick']);
 });
+
+test('the real view: the cockpit 「최신 유지」 line opens settings → 업데이트 with the backup engine button, and pressing it calls solioBackup.update()', async t => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { window, document } = createMiniWindow();
+  globalThis.document = document;
+  globalThis.window = window;
+  const { mountOrbFace } = await import('../renderer/orb-face.mjs');
+  const root = document.createElement('div');
+  root.id = 'portal-entry';
+  document.body.append(root);
+  const calls = [];
+  const snap = { ok: true, available: true, view: 'status', status: { state: 'safe', writer: true, folders: 3, engine: '0.9.0' }, engine: { installed: true, version: '0.9.0', host: true }, install: { phase: 'idle' }, feed: { state: 'available', version: '0.9.1' },
+    update: { available: '0.9.1', current: '0.9.0', phase: 'idle', code: null } };
+  const face = mountOrbFace(root, {
+    initialState: { status: 'restoring' },
+    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onOpenSpace: dest => ({ ok: true, destination: dest }),
+    office: officeApi(board()).api, getReducedMotion: () => true,
+    solioBackup: { snapshot: async options => { calls.push(['snapshot', options]); return snap; }, update: async () => { calls.push(['update']); return { ok: true }; }, onChanged: () => () => {} },
+    rooms: { updates: { status: async () => ({ state: 'current', currentVersion: '0.5.37' }), check: async () => ({ state: 'current', currentVersion: '0.5.37' }), download: async () => ({ ok: true }), install: async () => ({ ok: true }) } },
+  });
+  t.after(() => { face.dispose(); delete globalThis.document; delete globalThis.window; });
+  await settle();
+  face.setState(signedIn());
+  const stage = root.querySelector('.orb-stage');
+  await until(() => face.clientMode() === 'app' && stage.dataset.ui === 'app', 'the signed-in app layer');
+  const open = await until(() => { const b = root.querySelector('[data-room="solio-oneclick"] [data-ck-open="update"]'); return shown(b) ? b : null; }, 'the cockpit update line');
+  open.click();
+  const set = await until(() => { const r = root.querySelector('[data-room="settings"]'); return shown(r) ? r : null; }, 'the settings room');
+  const btn = await until(() => { const b = set.querySelector('[data-room-act="backup-engine-update"]'); return shown(b) ? b : null; }, 'the backup engine button inside the open update row');
+  assert.equal(btn.textContent.trim(), '자동 백업 0.9.1 업데이트');
+  assert.ok(/자동 백업 새 판\(v0\.9\.1\)이 나왔습니다\./.test(set.textContent), 'the room says the backup has a new version');
+  btn.click();
+  await until(() => calls.some(c => c[0] === 'update'), 'solioBackup.update()');
+  assert.deepEqual(window.__errors || [], [], '화면 오류 0');
+});

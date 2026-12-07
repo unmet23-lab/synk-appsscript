@@ -514,7 +514,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   }),
   // 솔리오 백업·복구(11-20): 엔진 상태를 읽은 결과만 받고, 넘기는 값은 정해진 낱말 하나뿐이다(경로 · 자유 글 없음).
   solioBackup:Object.freeze({
-    snapshot:()=>ipcRenderer.invoke('synk:solio-backup-snapshot'),
+    snapshot:options=>options?.forceFeed===true?ipcRenderer.invoke('synk:solio-backup-snapshot',{forceFeed:true}):ipcRenderer.invoke('synk:solio-backup-snapshot'),
     start:mode=>['protect','move'].includes(mode)?ipcRenderer.invoke('synk:solio-backup-start',mode):Promise.resolve({ok:false,code:'INVALID'}),
     open:topic=>typeof topic==='string'&&/^[a-z]{1,16}$/.test(topic)?ipcRenderer.invoke('synk:solio-backup-open',topic):Promise.resolve({ok:false,code:'INVALID'}),
     dismiss:()=>ipcRenderer.invoke('synk:solio-backup-dismiss'),

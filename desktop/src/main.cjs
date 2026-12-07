@@ -1549,7 +1549,7 @@ function createWindow(){
     'synk:rsi-health-pause':paused=>rsiHealthCall((service,account)=>service.setPaused(account,paused)),
     'synk:rsi-health-decide':input=>rsiHealthCall((service,account)=>service.decide(account,input)),
     'synk:rsi-health-revert':input=>rsiHealthCall((service,account)=>service.revert(account,input)),
-    'synk:solio-backup-snapshot':()=>solioBackupCall((service,account)=>service.snapshot(account)),
+    'synk:solio-backup-snapshot':options=>{const forceFeed=options?.forceFeed===true;return solioBackupCall((service,account)=>forceFeed?service.snapshot(account,{forceFeed:true}):service.snapshot(account));},
     // 누를 때의 계정과 로그인 세대를 잡아 둔다. 같은 계정이라도 다시 로그인했으면 다른 회차로 본다(GPT 셋째 검수 GA4)
     'synk:solio-backup-start':mode=>solioBackupCall((service,account)=>{const generation=accountStatus()?.sessionGeneration;return service.start(account,mode,{isCurrent:()=>{const now=accountStatus();return now?.signedIn===true&&now.account?.synk_user_id===account.synk_user_id&&now.sessionGeneration===generation;},isSameLogin:()=>{const now=accountStatus();if(now?.sessionGeneration!==generation)return false;return now?.signedIn===true?now.account?.synk_user_id===account.synk_user_id:renewingAccount()===account.synk_user_id;}});}),
     'synk:solio-backup-open':topic=>solioBackupCall((service,account)=>{const generation=accountStatus()?.sessionGeneration;return service.open(account,topic,{isCurrent:()=>{const now=accountStatus();return now?.signedIn===true&&now.account?.synk_user_id===account.synk_user_id&&now.sessionGeneration===generation;}});}),
