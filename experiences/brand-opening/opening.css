@@ -82,8 +82,9 @@
  .synk-opening[data-concert] .concert-shade{background:linear-gradient(90deg,rgba(6,6,16,.78) 0,rgba(6,6,16,.4) 28%,transparent 44%),linear-gradient(180deg,transparent 66%,rgba(4,4,10,.62) 86%,rgba(4,4,10,.9) 100%)}
  .concert-copy{top:auto;bottom:52%;left:7.5%;right:auto;align-items:flex-start}
  .concert-logo{width:clamp(164px,16vw,232px)}
- .concert-world{margin:6px 0 0 .1em;font-size:18px}
- .concert-world:lang(ko){margin-left:.1em;font-size:21px}
+ /* 이름은 창 폭을 따라 줄어 좁은 가로 창에서도 무대 그림의 펠트 글자에 닿지 않는다 */
+ .concert-world{margin:6px 0 0 .1em;font-size:clamp(12px,1.9vw,18px)}
+ .concert-world:lang(ko){margin-left:.1em;font-size:clamp(14px,2.2vw,21px)}
  .concert-line{font-size:17px;bottom:calc(7% + 50px);left:max(24px,22%);right:max(24px,22%)}
  .concert-start{font-size:19px;bottom:7%}
 }

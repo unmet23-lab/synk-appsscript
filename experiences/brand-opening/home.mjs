@@ -146,6 +146,8 @@ function setSceneTime(){}
 function setEntryState({phase='restoring',message=''}={}){
  entryPhase=phase;$('.world-shell').dataset.entry=phase;
  const ready=phase==='ready';$('.home-entry-status').hidden=ready;
+ // 이름 줄도 화면 언어를 따른다(영어 · 몽골어 화면은 My Seoul Drama)
+ const appName=$('.home-entry-status small');if(appName)appName.textContent=t('app.name');
  $('.home-entry-status p').textContent=tMessage(message)||t(phase==='choosing'?'home.choosing':phase==='error'?'home.entryError':'home.loading');
  $('.world-topbar').inert=!ready;$('.world-nav').inert=!ready;$('.lobby-action').inert=!ready;
  if(ready&&!panel.open&&(!document.activeElement||document.activeElement===document.body))focusHomeAction();

@@ -142,6 +142,18 @@ const home=window.__synkHome||(await import(worldUrl('brand-opening/home.mjs')))
 // (손님 때 고른 것은 처음 서는 계정 기록이 쓴다, display-language-sync.mjs restoreDisplayLanguage choice).
 const languageChoice={language:null,owner:null};
 if(dramaInvite.language){languageChoice.language=dramaInvite.language;setLang(dramaInvite.language);}
+// 출시 안내 띠(/assets/launch-notice.js, overlay)는 문서가 서자마자 「이 탭에서 오프닝을 봤나」로 이번 로드에 타이틀이 없다고 보고 물러난다.
+// 링크로 들어온 판은 서울행이 그 표시를 지워 타이틀을 다시 보이므로(seoul-entry beforeTitle), 띠가 없으면 같은 스크립트를 한 번 더 붙여
+// 다시 정하게 한다. 이 탭에서 띠를 닫았으면 띠가 스스로 물러나고, 이미 떠 있으면 붙이지 않는다.
+function reviveLaunchNotice(){
+ try{
+  if(document.querySelector('synk-launch-notice'))return;
+  const old=document.querySelector('script[src*="launch-notice.js"][data-mode="overlay"]');if(!old)return;
+  const script=document.createElement('script');script.src=old.src;
+  for(const key of ['mode','anchor'])if(old.dataset[key])script.dataset[key]=old.dataset[key];
+  document.body.append(script);
+ }catch{/* 띠는 덤이다 — 못 붙여도 입구는 그대로 */}
+}
 // Loading and session restoration run behind the company splash. A failed
 // optional opening must never disable the existing account or guest entrance.
 function startOpening(replay=false){
@@ -155,7 +167,7 @@ function startOpening(replay=false){
  return import(worldUrl('brand-opening/opening.mjs')).then(async({mountBrandOpening})=>{
   // 서울행(새 학생 첫 실행, experiences/seoul-arrival/설계.md 3절): 살펴볼 까닭이 없으면 아래 길은 지금과 똑같다.
   const withSeoul=!replay&&seoul.active();
-  if(withSeoul)seoul.beforeTitle();
+  if(withSeoul&&seoul.beforeTitle())reviveLaunchNotice();
   const opening=mountBrandOpening({replay,reducedMotion:home.state.reduced,onLanguage:language=>{void selectLanguage(language).catch(()=>{});},...(withSeoul?{onTap:()=>seoul.tap()}:{})});window.__synkOpening=opening;
   const reason=await opening.done;
   if(['pagehide','destroy'].includes(reason))return;
@@ -251,6 +263,8 @@ worldPush?.subscribe(()=>life.reminders?.schedule());
 // 로그인한 뒤에 연다(OAuth는 같은 탭으로 돌아온다).
 const REMINDER_LINK='synk.world.reminder.link';
 function storeReminderLink(kind){if(['review','plan','exam'].includes(kind))try{sessionStorage.setItem(REMINDER_LINK,JSON.stringify({kind,at:Date.now()}));}catch{}}
+// 알림을 눌러 들어온 탭은 주소의 바로가기처럼 서울행을 띄우지 않는다(seoulMode bypass). 링크마다 첫 장면(12-08)이 복습 · 계획 · 시험 자리를 가로채지 않게 한다.
+function reminderWaiting(){try{const link=JSON.parse(sessionStorage.getItem(REMINDER_LINK)||'null');return !!link&&Date.now()-Number(link.at)<=30*60000;}catch{return false;}}
 {const url=new URL(location.href),kind=url.searchParams.get('reminder'),ack=url.searchParams.get('ack');
  if(kind!==null||ack!==null){url.searchParams.delete('reminder');url.searchParams.delete('ack');history.replaceState(history.state,'',url.href);storeReminderLink(kind);if(ack)worldPush?.ack(ack);}}
 // 이미 열린 WORLD 창에서 알림을 누르면 워커가 그 창에 알린다.
@@ -1315,7 +1329,7 @@ const deviceRecords=createDeviceRecordsOffer({storage:localStorage,learningStatu
 commands['seoul-move']=button=>seoul.moveChoice(button.dataset.choice);
 commands['device-records']=button=>{const line=document.querySelector('[data-device-records-status]');return deviceRecords.choose(button.dataset.choice,{owner:client.snapshot?.accountId||'guest',
  status:(text,busy)=>{if(line)line.textContent=text;document.querySelectorAll('[data-world="device-records"]').forEach(node=>{node.disabled=busy;});}});};
-seoul=createSeoulEntry({dramaPending:()=>dramaRequested||me2Requested,restored:initialRestoreReady,client:()=>client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native:()=>operating&&account?.supportsSpeaking===false,frontOn:()=>!!(school?.soon()||front?.soon()),schoolOn:()=>!!school?.soon(),
+seoul=createSeoulEntry({dramaPending:()=>dramaRequested||me2Requested||reminderWaiting(),restored:initialRestoreReady,client:()=>client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native:()=>operating&&account?.supportsSpeaking===false,frontOn:()=>!!(school?.soon()||front?.soon()),schoolOn:()=>!!school?.soon(),
  // 서울행 얼굴 고르기의 「내 사진으로」 칸(설계 seoul-arrival 5절 「사진」): 내 정보 시트의 제2의 나 줄과 같은 조건 · 같은 판을 쓴다.
  // 시범 밖(계정 모드 아님 · PC 창)은 정해진 「아님」, 다른 계정의 응답은 버려 모름(null)으로 돌려준다.
  me2:{status:()=>me2Status(),open:()=>openMe2()}});
