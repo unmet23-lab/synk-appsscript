@@ -1751,7 +1751,7 @@
         "노래": "미정"
       },
       "postRoute": "workspace",
-      "postRouteVerified": "첫판",
+      "postRouteVerified": true,
       "postRoutePolicy": "official-api",
       "metricsRoute": "server",
       "metricsState": "reading",
