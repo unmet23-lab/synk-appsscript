@@ -219,14 +219,25 @@ jobs:
       - name: install the pinned numpy for motion/color continuity gate
         if: matrix.bundle == '루트'
         run: |
-          numpy_libs="$RUNNER_TEMP/motion-numpy"
-          python3 -m pip install --target "$numpy_libs" --only-binary=:all: --require-hashes -r /dev/stdin <<'EOF'
+          # tools/모션색연속성.js는 python -I(isolated mode)로 실행돼 PYTHONPATH를 무시한다.
+          # 가상환경 site-packages는 -I에서도 읽히므로 venv에 numpy를 설치하고 SYNK_PYTHON으로 넘긴다.
+          venv_dir="$RUNNER_TEMP/motion-venv"
+          if ! python3 -m venv --without-pip "$venv_dir"; then
+            pyver="$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+            mkdir -p "$venv_dir/bin" "$venv_dir/lib/python$pyver/site-packages"
+            ln -sf "$(command -v python3)" "$venv_dir/bin/python"
+            printf 'home = %s\ninclude-system-site-packages = false\n' "$(dirname "$(command -v python3)")" > "$venv_dir/pyvenv.cfg"
+          fi
+          site_dir="$("$venv_dir/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          python3 -m pip install --target "$site_dir" --only-binary=:all: --require-hashes -r /dev/stdin <<'EOF'
           numpy==2.5.5 \
             --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 \
             --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4
           EOF
-          export PYTHONPATH="$numpy_libs${PYTHONPATH:+:$PYTHONPATH}"
-          python3 -c 'import numpy'
+          printf '%s\n' "$RUNNER_TEMP/receipt-pdf" > "$site_dir/receipt_pdf.pth"
+          "$venv_dir/bin/python" -I -c 'import numpy, pymupdf'
+          echo "SYNK_PYTHON=$venv_dir/bin/python" >> "$GITHUB_ENV"
+          export PYTHONPATH="$site_dir${PYTHONPATH:+:$PYTHONPATH}"
           echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
       - name: install the pinned manual font tools
         if: matrix.bundle == 'experiences'

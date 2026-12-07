@@ -47,6 +47,14 @@
    "bytes": 497282,
    "sha256": "c0165a08bc7dfe1a30a6a8ac253eada2532afa4eb3fd7fccbdfd0bdd807920ee",
    "frameCount": 4
+  },
+  "publishedVideo": {
+   "file": "video.mp4",
+   "bytes": 26324721,
+   "sha256": "c6317b66905f86f7e85edaac5a3d44eb6c45ea256aef4b675eb49a8f863779f2",
+   "integratedLufs": -14.7,
+   "truePeakDbfs": -1.5,
+   "durationSec": 18.458
   }
  },
  "ae": {
