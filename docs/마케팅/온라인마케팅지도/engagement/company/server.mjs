@@ -210,6 +210,16 @@ export function credentialHoldReason(live,channel,connectedBy){
   return null;
 }
 const text=(value,max=200)=>String(value??'').trim().slice(0,max);
+/* GA1 · GA3(merge3-r2): 광고 메일 보낸 곳 전화 검증 — 숫자 · 괄호 묶음 사이에 구분자(- . 공백) 하나씩, 맨 앞 + 하나만, 숫자 7~20자리. */
+function validContactPhone(raw) {
+  if (typeof raw !== 'string') return false;
+  const s = raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s || s.length > 40) return false;
+  if (!/^\+?(?:\(\d{1,5}\)|\d)(?:(?:\s*[-.]\s*|\s)?(?:\(\d{1,5}\)|\d))*$/.test(s)) return false;
+  if (/\([^)]*\)\s*\(/.test(s)) return false;
+  const digits = s.replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 20;
+}
 const count=value=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null;
 const isLocalHost=host=>['127.0.0.1','localhost','::1'].includes(host);
 
@@ -415,7 +425,9 @@ export function createCompanyApp(options={}) {
   const pulseEventAuth=new WeakMap();
   clientNotifications=createClientNotificationsService({store,clientProjects,clientWorkflow,clock,onChange:ids=>{messenger.notifyCompanyUsers(ids);pulseLiveEvents?.changed();notifyPulseDevices();}});
   const pulseLive=createPulseLiveService({store,clientProjects,clientNotifications,documentChanges,clock,localeOf:projectLocale,onChange:()=>{pulseLiveEvents?.changed();notifyPulseDevices();}});
-  pulseMail=createPulseMailService({store,clock,localeOf:projectLocale,fetchImpl:options.pulseMailFetch||globalThis.fetch,notificationsFor:row=>pulseLive.customerPushNotifications(`pulse:${row.id}:${row.inviteRevision}`)});
+  /* GA3(merge3-r2): DB에 이미 남은 잘못된 연락처 전화('준비 중' 등)는 광고 메일 쪽에서 빈 값으로 본다 — sender.ready · 발송 모두 막힘. */
+  const pulseMailStore=new Proxy(store,{get(target,prop,receiver){if(prop==='get')return (kind,id)=>{const row=target.get(kind,id);return kind==='settings'&&id==='company'&&row&&row.contactPhone&&!validContactPhone(row.contactPhone)?{...row,contactPhone:''}:row;};const v=Reflect.get(target,prop,receiver);return typeof v==='function'?v.bind(target):v;}});
+  pulseMail=createPulseMailService({store:pulseMailStore,clock,localeOf:projectLocale,fetchImpl:options.pulseMailFetch||globalThis.fetch,notificationsFor:row=>pulseLive.customerPushNotifications(`pulse:${row.id}:${row.inviteRevision}`)});
   const pulseMailOpen=createPulseMailOpen({store,clientProjects,pulseMail,clock});
   // 공개 무료 진단(12-07 Track 1 「내 제품 광고 진단서 1장」): synk.im에서 부른다. 페이지 읽기는 pulse-audit.mjs가 SSRF를 막고, 동의한 연락처만 90일 둔다.
   const pulseAudit=createPulseAuditService({store,clock,...(options.pulseAuditFetch?{fetchPage:options.pulseAuditFetch}:{})});
@@ -2298,7 +2310,7 @@ export function createCompanyApp(options={}) {
       }
       const member=path.match(/^\/api\/members\/([^/]+)\/status$/);
       if(member){admin(user);const target=store.get('users',member[1]);if(!target||target.id===user.id||target.role==='admin')throw httpError('이 크루의 이용 상태는 바꿀 수 없어요.');store.put('users',target.id,{...target,active:input.active===true});store.revokeUser(target.id);if(input.active!==true)for(const c of store.all('channels'))if(connection(c)?.connectedBy===target.id)disconnectChannel(c);audit(user,'member-status',target.id);return send(res,200,{ok:true});}
-      if(path==='/api/settings'){admin(user);const current=store.get('settings','company'),hour=Number(input.hourKst??current.hourKst);let hours;try{hours=collectionHours({hourKst:hour,hoursKst:input.hoursKst??(current.hoursKst?.length?[hour,...current.hoursKst.slice(1)]:undefined)});}catch{throw httpError('수집 시각은 0~23시에서 하루 한 번 또는 두 번 골라 주세요.');}/* 광고 메일의 보낸 곳 전화 · 주소(GD1 v4) — 넘긴 때만 고치고 빈 글은 지운다. */const contact={};for(const [key,max,label] of [['contactPhone',40,'연락처 전화'],['businessAddress',200,'사업장 주소']])if(input[key]!==undefined){if(typeof input[key]!=='string')throw httpError(`${label}는 ${max}자 안의 글로 넣어 주세요.`);/* GA2(merge3): 줄바꿈 · 제어 문자는 공백 하나로, 이어진 공백은 한 칸으로 — 한 줄 칸과 같은 값으로 저장한다. */const val=input[key].replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim();if(val.length>max)throw httpError(`${label}는 ${max}자 안의 글로 넣어 주세요.`);/* GA3(merge3): 전화는 숫자 · + · - · 공백 · 괄호만, 숫자 7자리 이상. 빈 글은 지우기. */if(key==='contactPhone'&&val.length>0&&(!/^[0-9+\-\s()]+$/.test(val)||(val.match(/\d/g)||[]).length<7))throw httpError('연락처 전화는 숫자 7자리 이상의 전화번호로 넣어 주세요.');contact[key]=val;}store.put('settings','company',{...current,hourKst:hours[0],hoursKst:hours,enabled:input.enabled===undefined?current.enabled:input.enabled===true,companyName:text(input.companyName,80)||current.companyName,...contact});return send(res,200,{ok:true,hoursKst:hours});}
+      if(path==='/api/settings'){admin(user);const current=store.get('settings','company'),hour=Number(input.hourKst??current.hourKst);let hours;try{hours=collectionHours({hourKst:hour,hoursKst:input.hoursKst??(current.hoursKst?.length?[hour,...current.hoursKst.slice(1)]:undefined)});}catch{throw httpError('수집 시각은 0~23시에서 하루 한 번 또는 두 번 골라 주세요.');}/* 광고 메일의 보낸 곳 전화 · 주소(GD1 v4) — 넘긴 때만 고치고 빈 글은 지운다. */const contact={};for(const [key,max,label] of [['contactPhone',40,'연락처 전화'],['businessAddress',200,'사업장 주소']])if(input[key]!==undefined){if(typeof input[key]!=='string')throw httpError(`${label}는 ${max}자 안의 글로 넣어 주세요.`);/* GA2(merge3): 줄바꿈 · 제어 문자는 공백 하나로, 이어진 공백은 한 칸으로 — 한 줄 칸과 같은 값으로 저장한다. */const val=input[key].replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim();if(val.length>max)throw httpError(`${label}는 ${max}자 안의 글로 넣어 주세요.`);/* GA3(merge3): 전화는 숫자 · + · - · 공백 · 괄호만, 숫자 7자리 이상. 빈 글은 지우기. *//* GA1 · GA3(merge3-r2): 점 구분자 허용, 중간 + · 연속 구분자 · 깨진 괄호 · 전화 아닌 글은 거절. */if(key==='contactPhone'&&val.length>0&&!validContactPhone(val))throw httpError('연락처 전화는 숫자 7자리 이상의 전화번호로 넣어 주세요.');contact[key]=val;}/* GA2(merge3-r2): 회사 이름도 줄바꿈 · 제어 문자를 공백 하나로 정리해 한 줄로 저장한다. */const nextCompany=typeof input.companyName==='string'?text(input.companyName.replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' '),80):'';store.put('settings','company',{...current,hourKst:hours[0],hoursKst:hours,enabled:input.enabled===undefined?current.enabled:input.enabled===true,companyName:nextCompany||current.companyName,...contact});return send(res,200,{ok:true,hoursKst:hours});}
       if(path==='/api/settings/pulse-mail'){const result=pulseMail.configure(user,input);audit(user,'pulse-mail-settings','pulse-mail',{enabled:result.enabled,requested:result.requested,relayChanged:input?.relayUrl!==undefined});return send(res,200,result);}
       if(path==='/api/settings/pulse-mail/ping'){const result=await pulseMail.ping(user);audit(user,'pulse-mail-ping','pulse-mail',{state:result.connection?.state||null,code:result.connection?.code||null});return send(res,200,result);}
       if(path==='/api/settings/pulse-auto-reply'){const result=pulseAutoReply.configure(user,input);audit(user,'pulse-auto-reply-settings','pulse-auto-reply',{enabled:result.enabled,keyChanged:input?.apiKey!==undefined,dailyUsd:result.dailyUsd,monthlyUsd:result.monthlyUsd,perProjectDaily:result.perProjectDaily});return send(res,200,result);}

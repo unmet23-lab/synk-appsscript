@@ -248,11 +248,13 @@ test('v4-r2 GA19: 메일 설정의 sender.ready는 회사 설정에 전화 · �
 // GA22(v4-r3) · GA3(merge2) · GA4(merge3): 회사 설정 화면은 전화번호 · 주소가 비어 있으면 새 발송을 만들지 않고, 발송 시점에 비어 있으면 대기 중이던 메일은 건너뛴다고 실제 동작대로 안내한다.
 test('v4-r3 GA22 · GA3 · merge3 GA4: 설정 화면이 전화 · 주소가 빈 동안의 발송 기준과 건너뜀을 안내한다',async()=>{
   const appSrc=await readFile(new URL('./public/app.js',import.meta.url),'utf8');
-  const start=appSrc.indexOf('${schedule.contactPhone && schedule.businessAddress ? '),end=appSrc.indexOf('}',appSrc.indexOf('이미 대기 중이던 메일은 발송 시점에 비어 있으면 건너뛰어요.',start));
+  const start=appSrc.indexOf('${schedule.contactPhone && schedule.businessAddress && '),end=appSrc.indexOf('}',appSrc.indexOf('이미 대기 중이던 메일은 발송 시점에 비어 있으면 건너뛰어요.',start));
   assert.ok(start>0&&end>start,'안내 식');assert.ok(start>appSrc.indexOf('<input name="businessAddress"'),'주소 칸 아래');
   const notice=new Function('schedule',`return ${appSrc.slice(start+2,end)};`);
   for(const schedule of [{},{contactPhone:'02-1111-2222'},{businessAddress:'서울시 합성구 설정로 2'}])assert.equal(notice(schedule),'<small class="warn">전화번호와 주소를 모두 저장해야 후속 안내(광고) 메일이 나가요. 비어 있는 동안은 새 발송을 만들지 않고, 이미 대기 중이던 메일은 발송 시점에 비어 있으면 건너뛰어요.</small>',JSON.stringify(schedule));
-  assert.equal(notice({contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'}),'<small>후속 안내(광고) 메일 발송에 필요한 보낸 곳 정보가 준비됐어요. 발송 시점에 비어 있으면 대기 중이던 메일은 건너뛰고 다시 보내지 않아요.</small>');
+  // merge3-r2 GA3: 서버와 같은 전화 규칙 — DB에 남은 잘못된 번호는 「준비 안 됨」으로 보인다.
+  for(const contactPhone of ['준비 중','010+1234+5678','02--1234-5678','() 02-1234-5678','123456'])assert.match(notice({contactPhone,businessAddress:'서울시 합성구 설정로 2'}),/^<small class="warn">전화번호와 주소를 모두 저장해야/,contactPhone);
+  for(const contactPhone of ['02-1111-2222','02.1234.5678','(02) 123-4567','+82 (02) 1234-5678','01012345678'])assert.equal(notice({contactPhone,businessAddress:'서울시 합성구 설정로 2'}),'<small>후속 안내(광고) 메일 발송에 필요한 보낸 곳 정보가 준비됐어요. 발송 시점에 비어 있으면 대기 중이던 메일은 건너뛰고 다시 보내지 않아요.</small>',contactPhone);
 });
 
 // GA1: 보낸 곳 전화 · 사업장 주소는 관리자 전용 — 비관리자 /api/state의 schedule에는 두 칸이 없다.
@@ -347,4 +349,77 @@ test('merge3 GA3: /api/settings는 전화번호 형식이 아닌 contactPhone을
     assert.equal(f.app.store.get('settings','company').contactPhone,stored,contactPhone);
   }
   assert.deepEqual((await f.staff('/api/settings/pulse-mail')).data.sender.ready,false,'비우면 발송 준비가 풀린다');
+});
+
+// merge3-r2 GA1: 점 구분자 전화번호(02.1234.5678)도 저장되고 발송 준비가 선다.
+test('merge3-r2 GA1: /api/settings는 점 구분 전화번호를 받아 sender.ready가 선다',async t=>{
+  const f=await fixture(t);
+  const {contactPhone,businessAddress,...rest}=f.app.store.get('settings','company');f.app.store.put('settings','company',rest);
+  assert.equal((await f.staff('/api/settings',{body:{contactPhone:'02.1234.5678',businessAddress:'서울시 합성구 설정로 2'}})).status,200);
+  assert.equal(f.app.store.get('settings','company').contactPhone,'02.1234.5678');
+  assert.deepEqual((await f.staff('/api/settings/pulse-mail')).data.sender,{phone:'02.1234.5678',address:'서울시 합성구 설정로 2',ready:true});
+  for(const contactPhone of ['02-1234-5678','(02) 123-4567','1588-0000','+82-2-1234-5678','+82 (02) 1234-5678','01012345678'])assert.equal((await f.staff('/api/settings',{body:{contactPhone}})).status,200,contactPhone);
+});
+
+// merge3-r2 GA2: 회사 이름도 줄바꿈을 한 줄로 정리해 저장하고, 줄바꿈이 남은 옛 이름 때문에 안 건드린 이름을 고친 것으로 보지 않는다.
+test('merge3-r2 GA2: 두 줄 회사 이름이 남아 있어도 둘째 탭은 이름을 보내지 않고, 새로 저장하면 한 줄로 정리된다',async t=>{
+  const f=await fixture(t);
+  const appSrc=await readFile(new URL('./public/app.js',import.meta.url),'utf8');
+  const legacy='싱크\n스튜디오';
+  f.app.store.put('settings','company',{...f.app.store.get('settings','company'),companyName:legacy,enabled:true,hourKst:9,hoursKst:[9]});
+  // 두 탭 모두 같은 옛 이름으로 열림: <input>은 줄바꿈을 지운 값, data-initial-company에는 줄바꿈이 남는다.
+  const formInitial={company:legacy,enabled:'1',hours:'9'},contacts={contactPhone:'02-0000-0000',businessAddress:'서울시 합성구 시험로 1'};
+  const first=settingsPayload(appSrc,{companyName:'새 회사',enabled:'on',contactPhone:'02-0000-0000',businessAddress:'서울시 합성구 시험로 1'},contacts,{formInitial});
+  assert.deepEqual(first,{companyName:'새 회사'});
+  assert.equal((await f.staff('/api/settings',{body:first})).status,200);
+  assert.equal(f.app.store.get('settings','company').companyName,'새 회사');
+  const second=settingsPayload(appSrc,{companyName:legacy.replace(/[\r\n]+/g,''),enabled:'on',contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 시험로 1'},contacts,{formInitial,via:'elements'});
+  assert.deepEqual(second,{contactPhone:'02-1111-2222'},'회사 이름은 본문에 없다');
+  assert.equal((await f.staff('/api/settings',{body:second})).status,200);
+  assert.deepEqual([f.app.store.get('settings','company').companyName,f.app.store.get('settings','company').contactPhone],['새 회사','02-1111-2222'],'첫 탭이 바꾼 이름이 남는다');
+  // API로 두 줄 이름을 넣으면 한 줄로 정리된다.
+  assert.equal((await f.staff('/api/settings',{body:{companyName:'싱크\n스튜디오'}})).status,200);
+  assert.equal(f.app.store.get('settings','company').companyName,'싱크 스튜디오');
+  assert.equal((await f.staff('/api/settings',{body:{companyName:'  싱크\r\n\t스튜디오  '}})).status,200);
+  assert.equal(f.app.store.get('settings','company').companyName,'싱크 스튜디오');
+});
+
+// merge3-r2 GA3: 중간 + · 연속 구분자 · 빈 괄호는 거절하고, DB에 이미 남은 잘못된 번호로는 발송 준비가 서지 않고 광고 메일도 나가지 않는다.
+test('merge3-r2 GA3: 잘못된 전화번호는 400, DB에 남은 잘못된 번호는 sender.ready false · 후속 광고 메일 없음',async t=>{
+  const f=await fixture(t);
+  for(const contactPhone of ['010+1234+5678','02--1234-5678','() 02-1234-5678','++82-2-1234-5678','02..1234.5678','-02-1234-5678','02-1234-5678-','(02 1234-5678','(02)(03) 1234','준비 중','123456']){
+    const result=await f.staff('/api/settings',{body:{contactPhone}});
+    assert.equal(result.status,400,contactPhone);
+    assert.equal(f.app.store.get('settings','company').contactPhone,'02-0000-0000','거절하면 그대로');
+  }
+  // DB에 직접 잘못된 번호가 남은 옛 레코드.
+  for(const bad of ['준비 중','010+1234+5678']){
+    f.app.store.put('settings','company',{...f.app.store.get('settings','company'),contactPhone:bad,businessAddress:'서울시 합성구 시험로 1'});
+    assert.deepEqual((await f.staff('/api/settings/pulse-mail')).data.sender,{phone:'',address:'서울시 합성구 시험로 1',ready:false},bad);
+    assert.equal(f.app.store.get('settings','company').contactPhone,bad,'저장값 자체는 건드리지 않는다');
+  }
+  assert.equal((await f.staff('/api/settings/pulse-mail',{body:{relayUrl:RELAY}})).status,200);
+  f.fake.props.set('SERVER_KEY_N',f.app.store.secret(PULSE_MAIL_SECRET).n);
+  assert.equal((await f.staff('/api/settings/pulse-mail/ping',{body:{}})).data.connection.state,'ok');
+  assert.equal((await f.staff('/api/settings/pulse-mail',{body:{enabled:true}})).status,200);
+  f.advance(1);
+  const projects=f.app.clientProjects,owner=f.admin;
+  let row=projects.save(owner,{title:'합성 잘못된 전화 후속',customerName:'합성 고객'}).project;
+  row=projects.addVersion(owner,row.id,{revision:row.revision,kind:'preview',label:'승인 시안',url:'https://example.test/approved.mp4'}).project;
+  const invite=projects.invite(owner,row.id,{revision:row.revision}),customer=projects.open(invite.invite);
+  projects.customerAction(customer.session,customer.csrf,{revision:customer.project.revision,action:'approve',versionId:customer.project.versions.at(-1).id});
+  row=projects.project(owner,row.id);
+  row=projects.addVersion(owner,row.id,{revision:row.revision,kind:'final',label:'최종본',url:'https://example.test/final.mp4',guide:'사용 안내'}).project;
+  const stored=f.app.store.get('clientProjects',row.id);
+  f.app.store.put('clientProjects',row.id,{...stored,studio:{...emptyPulseStudio(),...(stored.studio||{}),request:{schemaVersion:1,number:'P-1207-BADP',status:'confirmed',answers:{...answers,marketingConsent:true},files:[],asks:[],notes:[],rounds:[],payment:{status:'confirmed',channel:'direct',confirmedAt:new Date().toISOString()}}}});
+  const customerCall=async body=>{const response=await fetch(f.base+'/pulse/api/'+(body?'action':'project'),{method:body?'POST':'GET',headers:{Cookie:'synk_pulse_session='+customer.session,Origin:f.app.origin,...(body?{'X-Pulse-CSRF':customer.csrf,'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json()};};
+  const view=(await customerCall()).data.project;
+  assert.equal((await customerCall({action:'confirm_delivery',revision:view.revision,deliveryKey:view.closeout.deliveryKey,confirmed:true})).status,200);
+  f.advance(60*24*3+5);await f.app.pulseMail.tick();await f.app.pulseMail.tick();
+  assert.ok(!f.app.store.all('pulseMailOutbox').some(entry=>entry.moment.startsWith('followup')&&entry.state==='sent'),'후속 광고 메일은 나가지 않는다');
+  assert.ok(!f.fake.sent.some(mail=>/^\(광고\)/.test(mail.subject)),'중계로 광고 메일이 나가지 않는다');
+  assert.ok(!f.fake.sent.some(mail=>/010\+1234\+5678|준비 중/.test(mail.body)),'잘못된 번호가 메일에 실리지 않는다');
+  // 올바른 번호로 고치면 다시 준비된다.
+  assert.equal((await f.staff('/api/settings',{body:{contactPhone:'02.1234.5678'}})).status,200);
+  assert.equal((await f.staff('/api/settings/pulse-mail')).data.sender.ready,true);
 });
