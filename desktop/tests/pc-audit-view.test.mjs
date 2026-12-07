@@ -185,3 +185,95 @@ test('다시 읽기가 성공하면 앞서 남은 실패 안내를 비우고, �
   assert.match(css, /\.pa-open\.pa-hot\{border-color:rgba\(243,241,236,\.58\);color:var\(--paper\)\}/);
   assert.match(css, /\.pa-ch\{[^}]*color:rgba\(243,241,236,\.78\)/);
 });
+
+/* ── 비밀키 유출 위생과 AI 캐시(2026-12-07 점검실 01, 설계 0절 P1-6 · P1-7 · P1-12) ── */
+const HY_MB = 1024 ** 2, HY_GB = 1024 ** 3;
+const hySnap = (pcHygiene, checked = true) => ({ ok: true, aiRuntime: { status: 'idle', tools: [] }, pcHygiene, checkedAt: { aiRuntime: null, pcHygiene: checked ? Date.now() - 60000 : null }, running: [] });
+function hyHarness(t, inspectAnswers = {}, { withInspect = true } = {}) {
+  const { document, window } = createMiniWindow(), host = document.createElement('section'), calls = [];
+  document.body.append(host);
+  const call = (name, fallback) => (...a) => { calls.push([name, ...a]); const v = inspectAnswers[name] ?? fallback; return Promise.resolve(typeof v === 'function' ? v(...a) : v); };
+  const inspect = { snapshot: call('snapshot', hySnap(null, false)), run: call('run', hySnap(null, false)), onChanged: () => () => {} };
+  const api = { snapshot: async () => EMPTY, run: async () => view(), openSetting: async () => ({ ok: true }), onChanged: () => () => {} };
+  const panel = mountPcAudit(host, api, withInspect ? { inspect } : {});
+  t.after(() => { panel.dispose(); assert.deepEqual(window.__errors, []); });
+  return { host, panel, calls, section: () => host.querySelector('.pa-hy') };
+}
+
+test('위생 구역: 등록한 작업 폴더가 없으면 「사무실에 연결된 작업 폴더가 없습니다」라고만 하고 양호라 하지 않는다', async t => {
+  const h = hyHarness(t, { snapshot: hySnap({ secrets: { status: 'idle', reposChecked: 0, failedRepos: 0, riskCount: 0, items: [] }, aiCaches: { totalBytes: 0, capped: false, items: [] } }) });
+  await h.panel.show('a'); await settle();
+  const s = h.section();
+  assert.ok(s, '구역이 선다');
+  assert.equal(s.querySelector('.pa-hy-h').textContent, '비밀키 유출 위생과 AI 캐시');
+  assert.equal(s.querySelector('.pa-hy-say').textContent, '사무실에 연결된 작업 폴더가 없습니다.');
+  assert.doesNotMatch(s.textContent, /양호|찾지 못했습니다/);
+  assert.match(s.textContent, /이 PC에 알려진 AI 캐시 폴더가 없습니다/);
+});
+
+test('위생 구역: 위험 파일은 저장소 이름, 상대 경로, 추적됨 · 스테이징됨 · 추적 안 됨을 보이고, 캐시는 MB · GB와 상한의 「이상」을 붙인다', async t => {
+  const items = [
+    { repoName: 'shop-site', file: '.env', kind: 'tracked', type: 'env' },
+    { repoName: 'shop-site', file: 'keys/server.pem', kind: 'staged', type: 'key-file' },
+    { repoName: 'blog', file: 'config/credentials.json', kind: 'untracked', type: 'credentials' },
+  ];
+  const caches = { totalBytes: 3.2 * HY_GB, capped: true, items: [{ id: 'hf', label: 'Hugging Face 모델', bytes: 2.9 * HY_GB, capped: true }, { id: 'npm', label: 'npm 캐시', bytes: 300 * HY_MB, capped: false }] };
+  const h = hyHarness(t, { snapshot: hySnap({ secrets: { status: 'warn', reposChecked: 2, failedRepos: 0, riskCount: 4, items }, aiCaches: caches }) });
+  await h.panel.show('a'); await settle();
+  const s = h.section();
+  assert.equal(s.querySelector('.pa-hy-say').textContent, '비밀키처럼 보이는 파일 4건이 저장소에 있습니다.');
+  const rows = [...s.querySelectorAll('.pa-hy-list')[0].querySelectorAll('.pa-row')].map(li => [li.querySelector('b').textContent, li.querySelector('p').textContent, li.querySelector('.pa-word').textContent]);
+  assert.deepEqual(rows, [['.env', 'shop-site 저장소, 환경 변수 파일', '추적됨'], ['keys/server.pem', 'shop-site 저장소, 인증서 키 파일', '스테이징됨'], ['config/credentials.json', 'blog 저장소, 자격 증명 파일', '추적 안 됨']]);
+  assert.match(s.textContent, /그 밖에 1건이 더 있습니다/);
+  const sizes = [...s.querySelectorAll('.pa-hy-size')].map(n => n.textContent);
+  assert.deepEqual(sizes, ['2.9GB 이상', '300MB']);
+  assert.match(s.textContent, /AI 캐시 합계 3\.2GB 이상/);
+  assert.match(s.textContent, /지우거나 옮기지 않고 크기만 쟀습니다/);
+  // 추적 중이거나 스테이징된 파일은 제외 목록만으로 빠지지 않는다고 분명히 말한다(GPT 검수 GA1)
+  assert.match(s.textContent, /제외 목록\(\.gitignore\) 추가만으로 빠지지 않습니다/);
+  assert.match(s.textContent, /추적에서 먼저 뺀 뒤/);
+  assert.doesNotMatch(s.textContent, /[·—]|Claude Code/);
+});
+
+test('위생 구역: 추적 안 된 파일만 있으면 제외 목록 안내만 하고, 상한 크기는 내려 적으며, 저장소 확인 실패를 시간 초과로 단정하지 않는다(GPT 검수 GA1 · GA12 · GA13)', async t => {
+  const items = [{ repoName: 'blog', file: '.env.local', kind: 'untracked', type: 'env' }];
+  const caches = { totalBytes: 1.06 * HY_GB, capped: true, items: [{ id: 'hf', label: 'Hugging Face 모델', bytes: 1.06 * HY_GB, capped: true }, { id: 'npm', label: 'npm 캐시', bytes: 300.7 * HY_MB, capped: true }] };
+  const h = hyHarness(t, { snapshot: hySnap({ secrets: { status: 'warn', reposChecked: 1, failedRepos: 0, riskCount: 1, items }, aiCaches: caches }) });
+  await h.panel.show('a'); await settle();
+  const s = h.section();
+  assert.match(s.textContent, /저장소에 올라가지 않게 제외 목록\(\.gitignore\)에 넣으세요\./);
+  assert.doesNotMatch(s.textContent, /추가만으로 빠지지 않습니다/);
+  assert.deepEqual([...s.querySelectorAll('.pa-hy-size')].map(n => n.textContent), ['1.0GB 이상', '300MB 이상']);
+  assert.match(s.textContent, /AI 캐시 합계 1\.0GB 이상/);
+  const f = hyHarness(t, { snapshot: hySnap({ secrets: { status: 'unknown', reposChecked: 1, failedRepos: 2, riskCount: 0, items: [] }, aiCaches: null }) });
+  await f.panel.show('a'); await settle();
+  assert.match(f.section().textContent, /저장소 2곳을 확인하지 못했습니다\. 다시 점검해 주세요\./);
+  assert.doesNotMatch(f.section().textContent, /시간 안에/);
+});
+
+test('위생 구역: 「다시 점검」은 본체에 pc-hygiene 범위만 묻고, 답이 오면 그 판으로 바꾼다. 진단 쪽 꽉 찬 단추는 하나뿐이다', async t => {
+  const fresh = hySnap({ secrets: { status: 'ok', reposChecked: 3, failedRepos: 0, riskCount: 0, items: [] }, aiCaches: { totalBytes: 50 * HY_MB, capped: false, items: [{ id: 'pip', label: 'pip 캐시', bytes: 50 * HY_MB }] } });
+  const h = hyHarness(t, { run: fresh });
+  await h.panel.show('a'); await settle();
+  let s = h.section();
+  assert.equal(s.querySelector('.pa-hy-say').textContent, '비밀키 파일과 AI 캐시를 아직 살피지 않았습니다.');
+  const btn = s.querySelector('[data-fx-act="hy-run"]');
+  assert.equal(btn.textContent, '지금 점검');
+  assert.ok(btn.className.includes('oss-ghost'), '선 단추다');
+  btn.click(); await settle();
+  assert.deepEqual(h.calls.filter(c => c[0] === 'run'), [['run', { scope: 'pc-hygiene' }]]);
+  s = h.section();
+  assert.equal(s.querySelector('.pa-hy-say').textContent, '저장소 3곳에서 비밀키 파일을 찾지 못했습니다.');
+  assert.equal(s.querySelector('[data-fx-act="hy-run"]').textContent, '다시 점검');
+  assert.equal(h.host.querySelectorAll('.oss-pill').length, 1, '꽉 찬 단추는 진단하기 하나다');
+});
+
+test('위생 구역: 확인하지 못한 저장소는 확인 못함으로 말하고, inspect를 받지 않은 자리(업무 백업 방)에는 서지 않는다', async t => {
+  const h = hyHarness(t, { snapshot: hySnap({ secrets: { status: 'unknown', reposChecked: 0, failedRepos: 2, riskCount: 0, items: [], reason: 'GIT_MISSING' }, aiCaches: null }) });
+  await h.panel.show('a'); await settle();
+  assert.equal(h.section().querySelector('.pa-hy-say').textContent, '일부 저장소를 확인하지 못했습니다.');
+  assert.match(h.section().textContent, /Git을 찾지 못했습니다/);
+  const plain = hyHarness(t, {}, { withInspect: false });
+  await plain.panel.show('a'); await settle();
+  assert.equal(plain.section(), null);
+});

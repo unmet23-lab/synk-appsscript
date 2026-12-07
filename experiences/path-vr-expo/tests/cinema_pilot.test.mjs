@@ -1338,3 +1338,18 @@ test('홈페이지 공개 경로(/path/workday/)에서는 /path/interview/ 음�
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /<main>/);
 });
+
+test('근무 완료 카드: PATH 사전예약 쪽으로 이어지는 링크가 있고 금지 표현이 없다', () => {
+  const html = read('index.html');
+  const card = html.slice(html.indexOf('<section id="complete-card"'), html.indexOf('</section>', html.indexOf('<section id="complete-card"')));
+  const actions = card.slice(card.indexOf('class="done-actions"'), card.indexOf('</div>', card.indexOf('class="done-actions"')));
+  const m = /<a id="btn-reserve-path" class="btn-reserve" href="([^"]+)">([^<]+)<\/a>/.exec(actions);
+  assert.ok(m, '#btn-reserve-path 링크가 완료 카드의 .done-actions 안에 있다');
+  assert.equal(m[1], '/reserve/path/?from=path-workday&amp;lang=ko');
+  assert.equal(m[2], '2027년 2월 출시 사전예약');
+  for (const bad of ['·', '—', '추천', '적합', '합격', '검증', '보장', '점수', '등급']) assert.equal(m[2].includes(bad), false, bad);
+  assert.equal(DEVICE_VOICE.test(m[0]), false);
+  const css = read('style.css');
+  assert.match(css, /\.btn-reserve\s*\{[^}]*border:[^;]*#e8c680/);
+  assert.match(css, /\.done-actions \.btn-reserve\s*\{[^}]*flex: 1 1 100%/);
+});

@@ -58,6 +58,10 @@ html[data-motion="reduced"] #portal-entry .settings-btn svg{transition:none}
   #portal-entry .orb-stage[data-seg] .room-office{top:max(clamp(84px,12vh,132px),calc(clamp(12px,3.4vh,38px) + 96px))}
   #portal-entry .orb-stage[data-seg][data-subnav] .room-top:not(.room-office):not(.room-todo),#portal-entry .orb-stage[data-seg][data-subnav] .room-office{top:calc(clamp(12px,3.4vh,38px) + 130px)}
   #portal-entry .orb-stage[data-seg][data-subnav] .room.room-bizplan{top:calc(clamp(12px,3.4vh,38px) + 130px)}
+  /* 두 원클릭 콕핏과 내 PC 진단 곁방은 머리 둘째 줄(젤리 탭)과 하위 탭 줄 아래에서 시작한다 */
+  #portal-entry .orb-stage[data-seg][data-subnav] .room-oneclick:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 136px)}
+  #portal-entry .orb-stage[data-seg][data-subnav] [data-room="solio-backup"].bak-in-door:not(.room-office):not(.room-todo){top:calc(clamp(12px,3.4vh,38px) + 124px);max-height:calc(100% - clamp(12px,3.4vh,38px) - 148px)}
+  #portal-entry .orb-stage[data-seg][data-subnav] .room.room-aside[data-room="pc"]{top:calc(clamp(12px,3.4vh,38px) + 130px);max-height:calc(100% - clamp(12px,3.4vh,38px) - 154px)}
 }
 @media (max-width:640px){
   #portal-entry .orb-stage[data-seg] .room-top:not(.room-office):not(.room-todo),#portal-entry .orb-stage[data-seg] .room-office{top:max(clamp(84px,13vh,128px),calc(clamp(12px,3.4vh,38px) + 96px))}
@@ -137,10 +141,10 @@ html[data-motion="reduced"] #portal-entry .settings-btn svg{transition:none}
 #portal-entry .room-oneclick .ck-areas-h{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0 0 14px;font:500 12px/1.3 var(--orb-sans);color:var(--ck-head)}
 #portal-entry .room-oneclick .ck-areas-h h2{margin:0;font:inherit;color:inherit;letter-spacing:.01em}
 #portal-entry .room-oneclick .ck-rows{list-style:none;margin:0;padding:0;border-bottom:1px solid var(--ck-hair)}
-#portal-entry .room-oneclick .ck-row{appearance:none;position:relative;display:grid;grid-template-columns:34px minmax(0,1fr) auto 12px;align-items:center;column-gap:18px;width:100%;margin:0;padding:20px 4px 20px 16px;
+#portal-entry .room-oneclick .ck-row{appearance:none;position:relative;display:grid;grid-template-columns:34px minmax(0,1fr) auto 12px;align-items:center;column-gap:18px;width:100%;margin:0;padding:16px 4px 16px 16px;
   border:0;border-top:1px solid var(--ck-hair);border-radius:0;background:none;color:var(--ck-ink);text-align:left;cursor:pointer;transition:background-color .45s cubic-bezier(.22,1,.36,1)}
 #portal-entry .room-oneclick .ck-row[aria-disabled="true"]{cursor:default}
-#portal-entry .room-oneclick .ck-row::before{content:"";position:absolute;left:0;top:20px;bottom:20px;width:2px;background:var(--ck-ink);opacity:0;transform:scaleY(.35);transform-origin:50% 50%;
+#portal-entry .room-oneclick .ck-row::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:2px;background:var(--ck-ink);opacity:0;transform:scaleY(.35);transform-origin:50% 50%;
   transition:opacity .45s cubic-bezier(.22,1,.36,1),transform .55s cubic-bezier(.22,1,.36,1)}
 #portal-entry .room-oneclick .ck-row.now::before,#portal-entry .room-oneclick .ck-row:not([aria-disabled="true"]):hover::before,#portal-entry .room-oneclick .ck-row:focus-visible::before{opacity:1;transform:none}
 #portal-entry .room-oneclick .ck-row:not([aria-disabled="true"]):hover,#portal-entry .room-oneclick .ck-row.now{background:linear-gradient(90deg,rgba(var(--ck-ink-rgb),.035),rgba(var(--ck-ink-rgb),0) 70%)}
@@ -213,6 +217,8 @@ html[data-motion="reduced"] #portal-entry .room-oneclick .oc-line-gauge .fill,ht
 #portal-entry .office-subnav{position:absolute;z-index:5;left:calc(clamp(20px,9.5vw,168px) - 9px);right:clamp(20px,9.5vw,168px);top:calc(clamp(12px,3.4vh,38px) + 46px);display:flex;align-items:center;gap:2px;overflow-x:auto;scrollbar-width:none;
   --sn-ink:#F3F1EC;--sn-mute:rgba(243,241,236,.56);--sn-hover:rgba(243,241,236,.06);--sn-hair:rgba(243,241,236,.09)}
 #portal-entry .orb-stage[data-lobby="todo"]:not([data-lobby-theme="dark"]) .office-subnav{--sn-ink:#111113;--sn-mute:rgba(17,17,19,.6);--sn-hover:rgba(17,17,19,.05);--sn-hair:rgba(17,17,19,.1)}
+/* 라이트를 고른 사람의 두 원클릭 콕핏(로비 라이트 바탕) 위에서도 하위 탭 줄은 먹색 글이다 */
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .office-subnav{--sn-ink:#111113;--sn-mute:rgba(17,17,19,.6);--sn-hover:rgba(17,17,19,.05);--sn-hair:rgba(17,17,19,.1)}
 #portal-entry .office-subnav[hidden]{display:none}
 #portal-entry .office-subnav::-webkit-scrollbar{display:none}
 #portal-entry .subnav-tab{appearance:none;position:relative;flex:none;height:30px;margin:0;padding:0 11px;border:0;border-radius:8px;background:none;font:500 13px/1 var(--orb-sans);color:var(--sn-mute);cursor:pointer;white-space:nowrap;
@@ -224,12 +230,23 @@ html[data-motion="reduced"] #portal-entry .room-oneclick .oc-line-gauge .fill,ht
 #portal-entry .subnav-tab.alert::before{content:"";position:absolute;right:3px;top:7px;width:4px;height:4px;border-radius:50%;background:var(--sn-ink)}
 #portal-entry .subnav-tab:focus-visible{outline:1px solid var(--sn-ink);outline-offset:1px}
 #portal-entry .orb-stage[data-fan] .office-subnav{opacity:0;pointer-events:none;visibility:hidden}
+@media (max-width:520px){
+  #portal-entry .office-subnav{left:12px;right:12px}
+  #portal-entry .subnav-tab{padding:0 7px;font-size:12.5px}
+  #portal-entry .subnav-tab::after{left:7px;right:7px}
+}
 @media (prefers-reduced-motion:reduce){#portal-entry .subnav-tab,#portal-entry .subnav-tab::after{transition:none}}
 html[data-motion="reduced"] #portal-entry .subnav-tab,html[data-motion="reduced"] #portal-entry .subnav-tab::after{transition:none}
 /* 하위 탭 줄이 선 동안 방은 그 줄 아래에서 시작한다(워크플로우 계기판은 workflowBoardBounds의 band가 같은 줄을 잰다) */
 #portal-entry .orb-stage[data-subnav] .room-top:not(.room-office):not(.room-todo){top:max(clamp(92px,21vh,196px),calc(clamp(12px,3.4vh,38px) + 88px))}
 #portal-entry .orb-stage[data-subnav] .room-office{top:max(clamp(84px,12vh,132px),calc(clamp(12px,3.4vh,38px) + 86px))}
 #portal-entry .orb-stage[data-subnav] .room.room-bizplan{top:calc(clamp(12px,3.4vh,38px) + 84px)}
+/* 하위 탭 줄이 선 동안 두 원클릭 콕핏은 그 줄 아래에서 시작한다(하위 탭과 겹치지 않게). 좁은 창은 위 820px 규칙이 더 내린다 */
+#portal-entry .orb-stage[data-subnav] .room-oneclick:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 96px)}
+/* 점검실 하위 탭에서 연 내 PC 진단 곁방도 하위 탭 줄 아래에서 시작한다(설계 0절 P1-3) */
+/* 업무 백업 방 안에 엔진 화면이 선 동안(bak-in-door)은 하위 탭 줄 바로 아래에서 시작한다. 엔진 화면이 본체가 받는 위끝(160px) 안에 선다 */
+#portal-entry .orb-stage[data-subnav] [data-room="solio-backup"].bak-in-door:not(.room-office):not(.room-todo){top:calc(clamp(12px,3.4vh,38px) + 82px);max-height:calc(100% - clamp(12px,3.4vh,38px) - 106px)}
+#portal-entry .orb-stage[data-subnav] .room.room-aside[data-room="pc"]{top:calc(clamp(12px,3.4vh,38px) + 88px);max-height:calc(100% - clamp(12px,3.4vh,38px) - 112px)}
 /* 사무실 아래 탭에서 연 사업계획서는 위 탭이 이미 이름과 돌아갈 길을 말한다. 방 안의 이름표와 「‹ 솔리오」는 감추고 「심사 설정」만 오른쪽에 둔다(실화면 검수 C018). 단독 창에서는 그대로 */
 #portal-entry .orb-stage[data-subnav] .room-bizplan .sbz-top .sbz-brand{display:none}
 #portal-entry .orb-stage[data-subnav] .room-bizplan .sbz-top{justify-content:flex-end;padding-top:4px;padding-bottom:4px;min-height:0}

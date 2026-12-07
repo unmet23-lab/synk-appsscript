@@ -39,7 +39,8 @@ module.exports = async function checkSolioTodoFeature({ open, boot, signedIn, su
     let s = await settle(w, x => x.card && x.where === '오픈소스');
     check('todo-feat 1 Solio opens on the one-click cockpit, and 사무실 › 일감 확인 shows the 오픈소스 card with what to do next and two buttons',
       ck && g.ok && s.card && s.where === '오픈소스' && /계획 맡기기를 기다립니다/.test(s.say) && /맨 위 것부터 읽고/.test(s.then) && s.acts.join('|') === '*오픈소스에서 보기|봤어요' && !s.cut.length && !s.wide, s);
-    check('todo-feat 1b the first screen read only the 개발부 오픈소스 board', (await featureReads(w)).every(c => c === 'office-feature-snapshot:oss:' + DEV) && (await featureReads(w)).length >= 1, await featureReads(w));
+    // 2026-12-07: 사무실 칸은 먼저 사무실 원클릭을 열고, 그 04 줄이 기획부의 공모전 조사관 판도 읽는다. 그래도 줄이 서지 않는 부서 · 기능의 판은 읽지 않는다
+    check('todo-feat 1b the first screens read only the boards whose lines stand (개발부 오픈소스, and 기획부 공모전 for the 사무실 원클릭 04 line)', (await featureReads(w)).every(c => c === 'office-feature-snapshot:oss:' + DEV || /^office-feature-snapshot:contests:/.test(c)) && (await featureReads(w)).some(c => c === 'office-feature-snapshot:oss:' + DEV), await featureReads(w));
     await sizeTo(w, 1440, 900);
     await capture(w, 'todo-feat-card-1440');
     await sizeTo(w, 390, 844);
@@ -48,7 +49,7 @@ module.exports = async function checkSolioTodoFeature({ open, boot, signedIn, su
     await capture(w, 'todo-feat-card-390');
     await sizeTo(w, 1440, 900);
     // 2. 꽉 찬 단추가 사무실 안의 조사관 화면을 연다. 초점은 그 화면에 있다
-    await w.js(`(()=>{const b=document.querySelector('#portal-entry [data-todo-acts] .todo-main');b.focus();b.click();return true;})()`);
+    await w.js(`(()=>{const b=document.querySelector('#portal-entry [data-todo-acts] .todo-main');if(!b)return false;b.focus();b.click();return true;})()`);
     s = await settle(w, x => x.oss && x.ossSay);
     check('todo-feat 3 「오픈소스에서 보기」 opens the 조사관 screen inside 사무실 with focus in it', s.oss && !!s.ossSay && s.focusInOss, s);
     await capture(w, 'todo-feat-opened-1440');

@@ -15,31 +15,44 @@ export const ONECLICK_TITLE = '한 번 누르면 솔리오가 끝까지 해 둡�
 export const ONECLICK_EMPTY = '맞는 원클릭이 없습니다. 다른 낱말로 찾아 보세요.';
 export const ONECLICK_NEED_DEPT = '부서를 먼저 만듭니다';
 
-/* 2축(머리의 젤리 탭 둘)과 오른쪽 위 커뮤니티(2026-12-06 유호님 최종: 시안 A 2축 통합 구조).
-   원클릭은 솔리오에 들어오면 서는 첫 화면이고, 사무실은 일감 확인 · 사업계획서 · AI 직원 · 운영 방을 하위 탭으로 묶는다.
-   옛 「오늘」(work)은 사무실의 「일감 확인」으로 옮겼다. 팔레트와 옛 단축은 nav work를 그대로 보내도 되고, 컨트롤러가 일감 확인으로 연다 */
+/* 2축(머리의 젤리 탭 둘)과 오른쪽 위 커뮤니티(2026-12-07 유호님 확정: 점검실 | 사무실, docs/디자인/솔리오_점검실사무실원클릭_20261207/설계.md 1절).
+   점검실은 솔리오에 들어오면 서는 첫 화면(점검실 원클릭)과 내 PC 진단, 업무 백업, 구독과 정산, 협업 흐름을 하위 탭으로 묶고,
+   사무실은 사무실 원클릭과 일감 확인, AI 직원, 사업계획서, 운영 방을 하위 탭으로 묶는다. 축 열쇠(oneclick, office)는 예전 그대로다.
+   옛 「오늘」(work)은 사무실의 「일감 확인」이다. 팔레트와 옛 단축은 nav work를 그대로 보내도 되고, 컨트롤러가 일감 확인으로 연다 */
 export const AXIS = Object.freeze([
-  Object.freeze({ key: 'oneclick', label: '원클릭', keywords: ['원클릭', 'oneclick', '점검', '한번에', '홈', 'home', '도구', 'tools'] }),
+  Object.freeze({ key: 'oneclick', label: '점검실', keywords: ['점검실', '점검', '원클릭', 'oneclick', 'pc', 'ai세팅', '세팅', '최적화', '한번에', '홈', 'home', '도구', 'tools', 'checkup'] }),
   Object.freeze({ key: 'office', label: '사무실', keywords: ['사무실', 'office', '직원', '부서', '팀'] }),
   Object.freeze({ key: 'community', label: '커뮤니티', keywords: ['커뮤니티', 'community', '게시판', '글'] }),
 ]);
 export const AXIS_TABS = Object.freeze(['oneclick', 'office']);
 
-/* 사무실 축의 하위 방. 화면의 하위 탭 줄(data-office-subnav)과 팔레트가 같은 이름을 쓴다.
-   일감 확인(todo)과 사업계획서(bizplan)는 모든 회원에게 열리고, 나머지는 그 방을 볼 계정에만 선다 */
-export const OFFICE_ROOM_PROGS = Object.freeze(['office', 'workflows', 'visits', 'health', 'rsi']);
-export const OFFICE_AXIS_PROGS = Object.freeze(['todo', 'bizplan', ...OFFICE_ROOM_PROGS]);
-export const OFFICE_SUBNAV_LABEL = Object.freeze({ todo: '일감 확인', bizplan: '사업계획서', office: 'AI 직원', subs: '구독', workflows: '워크플로우', visits: '방문자', health: 'SNS 상태', rsi: '시스템 건강' });
+/* 두 축의 하위 방(설계 0절 P1-4). 축마다 목록을 따로 두어 협업 흐름(workflows)이 사무실 길에 섞이지 않게 한다.
+   OFFICE_ROOM_PROGS는 사무실 축 가운데 그 방을 열 수 있는 계정에만 서는 운영 방이다. 화면의 하위 탭 줄과 팔레트가 같은 이름을 쓴다 */
+export const CHECKUP_AXIS_PROGS = Object.freeze(['oneclick', 'pc', 'backup', 'subs', 'workflows']);
+export const OFFICE_ROOM_PROGS = Object.freeze(['office', 'health', 'visits', 'rsi']);
+export const OFFICE_AXIS_PROGS = Object.freeze(['office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi']);
+export const SUBNAV_LABEL = Object.freeze({
+  oneclick: '점검실 원클릭', pc: '내 PC 진단', backup: '업무 백업', subs: '구독과 정산', workflows: '협업 흐름',
+  'office-oneclick': '사무실 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강',
+});
+// 예전 이름. 하위 호환으로 같은 표를 내보낸다
+export const OFFICE_SUBNAV_LABEL = SUBNAV_LABEL;
 const SUBNAV_KEYWORDS = Object.freeze({
-  todo: ['일감확인', '일감', '할일', '오늘', 'todo', 'today', '처리'],
+  oneclick: ['점검실원클릭', '점검실', '원클릭', '한번에점검', 'oneclick', 'checkup'],
+  pc: ['내pc진단', 'pc진단', '보안', '시작앱', '비밀키', '캐시', 'pc'],
+  backup: ['업무백업', '백업', 'backup'],
+  subs: ['구독과정산', '구독', '정산', '결제', '영수증', 'subscription', 'subs', '한도', '남은양'],
+  workflows: ['협업흐름', '워크플로우', 'workflow', '흐름', '예약', 'ai도구'],
+  'office-oneclick': ['사무실원클릭', '사무실최신화', '한번에최신화', 'officeoneclick'],
+  todo: ['일감확인', '일감', '할일', '오늘', 'todo', 'today', '처리', '견적', '문의'],
   bizplan: ['사업계획서', '계획서', 'bizplan', 'plan'],
   office: ['ai직원', '직원', '사무실', 'office', 'staff', 'agent'],
-  subs: ['구독', 'subscription', 'subs', '한도', '남은양'],
-  workflows: ['워크플로우', 'workflow', '흐름', '예약'],
-  visits: ['방문자', 'visits', '방문', 'analytics'],
+  visits: ['방문자와사이트', '방문자', '사이트', '링크', '생존', 'visits', 'site', 'analytics'],
   health: ['sns', 'sns상태', '계정건강', 'health'],
   rsi: ['시스템건강', '시스템', 'system', 'rsi'],
 });
+/* 하위 탭 하나가 여는 곳. 내 PC 진단은 곁방이고 나머지는 솔리오 방이다 */
+export const subnavRun = key => (key === 'pc' ? { kind: 'aside', key: 'pc' } : { kind: 'room', key });
 
 /* 세 묶음과 13개 도구. need는 열 수 있는 조건의 이름이다(oneclickAllowed가 푼다) */
 export const ONECLICK_GROUPS = Object.freeze([
@@ -208,12 +221,14 @@ function toolScore(item, q) {
 }
 
 /* 전역 명령 팔레트(Ctrl+K)의 장면.
-   hub: buildOneclickHub의 결과(거르지 않은 것). seg: 머리 젤리 탭({ tabs, on }). officeSubnav: 사무실 하위 탭({ items }).
+   hub: buildOneclickHub의 결과(거르지 않은 것). seg: 머리 젤리 탭({ tabs, on }). checkupSubnav · officeSubnav: 두 축의 하위 탭({ items }).
    theme: 지금 테마(light · dark). communityOn: 커뮤니티를 열 수 있다.
-   subsOn: 이 계정이 구독 방을 열 수 있다. 사무실 하위 탭이 없는 일반 회원에게도 「구독」으로 가는 길을 둔다(GPT 검수 GA4) */
-export function buildCommandPalette({ query = '', hub = null, seg = null, officeSubnav = null, theme = 'light', communityOn = false, subsOn = false, motifable = false } = {}) {
+   subsOn: 이 계정이 구독 방을 열 수 있다. 하위 탭 판이 아직 없어도 「구독과 정산」으로 가는 길을 둔다(GPT 검수 GA4).
+   하위 탭이 이미 도구 묶음에 있는 곳(사업계획서 심사, 업무 폴더 백업, PC 보안 진단)을 같은 실행으로 연다면 줄을 둘 세우지 않고 그 도구 줄이 탭 이름으로도 찾힌다 */
+export function buildCommandPalette({ query = '', hub = null, seg = null, checkupSubnav = null, officeSubnav = null, theme = 'light', communityOn = false, subsOn = false, motifable = false } = {}) {
   const items = [];
   const add = (it, order) => items.push({ ...it, label: cleanText(it.label), hint: cleanText(it.hint || ''), order });
+  const runSig = r => JSON.stringify([r?.kind, r?.key ?? r?.target ?? r?.feature ?? null, r?.focus ?? null]);
   let order = 0;
   // 원클릭 도구
   for (const g of Array.isArray(hub?.groups) ? hub.groups : []) {
@@ -225,13 +240,16 @@ export function buildCommandPalette({ query = '', hub = null, seg = null, office
     if (a.key === 'community' ? !communityOn : !tabs.includes(a.key)) continue;
     add({ id: 'nav:' + a.key, section: '이동', label: a.label, hint: seg?.on === a.key ? '지금 여기' : '', run: { kind: 'nav', target: a.key }, keywords: a.keywords }, order++);
   }
-  // 사무실 하위 방
-  for (const s of Array.isArray(officeSubnav?.items) ? officeSubnav.items : []) {
-    // 사업계획서는 원클릭 묶음의 「사업계획서 심사」가 이미 같은 방을 연다
-    if (!OFFICE_SUBNAV_LABEL[s.key] || s.key === 'bizplan') continue;
-    add({ id: 'sub:' + s.key, section: '사무실', label: OFFICE_SUBNAV_LABEL[s.key], hint: '사무실', run: { kind: 'room', key: s.key }, keywords: SUBNAV_KEYWORDS[s.key] || [] }, order++);
+  // 두 축의 하위 방
+  for (const [nav, section] of [[checkupSubnav, '점검실'], [officeSubnav, '사무실']]) {
+    for (const s of Array.isArray(nav?.items) ? nav.items : []) {
+      if (!SUBNAV_LABEL[s.key] || items.some(it => it.id === 'sub:' + s.key)) continue;
+      const run = subnavRun(s.key), same = items.find(it => runSig(it.run) === runSig(run));
+      if (same) { same.keywords = [...(same.keywords || []), SUBNAV_LABEL[s.key], ...(SUBNAV_KEYWORDS[s.key] || [])]; continue; }
+      add({ id: 'sub:' + s.key, section, label: SUBNAV_LABEL[s.key], hint: section, run, keywords: SUBNAV_KEYWORDS[s.key] || [] }, order++);
+    }
   }
-  if (subsOn && !items.some(it => it.id === 'sub:subs')) add({ id: 'sub:subs', section: '이동', label: OFFICE_SUBNAV_LABEL.subs, hint: '연결한 AI 구독', run: { kind: 'room', key: 'subs' }, keywords: SUBNAV_KEYWORDS.subs }, order++);
+  if (subsOn && !items.some(it => it.id === 'sub:subs')) add({ id: 'sub:subs', section: '점검실', label: SUBNAV_LABEL.subs, hint: '연결한 AI 구독과 결제', run: { kind: 'room', key: 'subs' }, keywords: SUBNAV_KEYWORDS.subs }, order++);
   if (motifable) {
     add({ id: 'tool:motif', section: '원클릭', label: '내 모티프', hint: '성격 카테고리, 나 설명서, AI 원클릭 연결', desc: '성격 카테고리, 나 설명서, AI 원클릭 연결을 관리합니다.', run: { kind: 'room', key: 'motif' }, keywords: ['모티프', '내모티프', '성격', '나설명서', 'mcp', 'ai연결', 'motif', 'persona'] }, order++);
   }
@@ -247,29 +265,35 @@ export function buildCommandPalette({ query = '', hub = null, seg = null, office
 }
 
 /* ── 원클릭 콕핏(2026-12-06 유호님 최종 지시, 시안 A 2열 콕핏) ──
-   왼쪽은 원형 계기판과 단 하나의 주 실행 단추, 오른쪽은 함께 점검하는 네 영역(01 PC · 02 백업 · 03 AI 구독 · 04 최신 유지)이다.
+   왼쪽은 원형 계기판과 단 하나의 주 실행 단추, 오른쪽은 함께 점검하는 다섯 영역(01 PC, 02 백업, 03 구독과 정산, 04 AI 도구, 05 최신 유지)이다.
    이 함수는 DOM 없이 지금 판(PC 진단 · PC 사양 · 백업 · 구독 · 업데이트)과 한 번에 점검(sweep)의 상태로 장면 하나를 짓는다.
    읽지 못한 판은 「점검 전」으로 두고 양호로 세지 않는다. 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
 import { startupGroup } from './pc-audit-model.mjs';
-import { ORDER as SUB_ORDER, accountState, balance } from './subscriptions-model.mjs';
-import { SOLIO_TODAY_NAMES } from './solio-today.mjs';
+import { ORDER as SUB_ORDER, DAY_MS, accountState, balance, apiCredits, flowCredits, costOf, nextMonthlyBill } from './subscriptions-model.mjs';
+import { SOLIO_TODAY_NAMES, josa } from './solio-today.mjs';
+import { wfWarnings } from './solio-workflow-map-model.mjs';
+import { contestItems } from './office-contests-model.mjs';
+import { replyPending } from './office-auto-reply-model.mjs';
+import { bizplanTodoItems } from './office-bizplan-model.mjs';
 
-export const SWEEP_STEPS = Object.freeze(['pc', 'backup', 'ai', 'update']);
-export const COCKPIT_TITLE = Object.freeze({ pc: '내 PC 점검과 정리', backup: '업무 파일 자동 백업', ai: 'AI 구독과 남은 한도', update: '앱과 설정 최신 유지' });
-export const SWEEP_STAGE = Object.freeze({ idle: '점검 전', pc: '01 PC 점검', backup: '02 파일 백업', ai: '03 구독 확인', update: '04 최신 확인', done: '모두 최신', doneWarn: '점검 완료' });
+/* 점검실 원클릭의 다섯 영역(설계 2.1절). 줄은 늘 다섯이다 */
+export const SWEEP_STEPS = Object.freeze(['pc', 'backup', 'ai', 'runtime', 'update']);
+export const COCKPIT_TITLE = Object.freeze({ pc: '내 PC 보안과 공간 정리', backup: '업무 파일 자동 백업', ai: 'AI 구독, 비용과 정산', runtime: 'AI 도구와 협업 흐름', update: '앱과 설정 최신 유지' });
+export const SWEEP_STAGE = Object.freeze({ idle: '점검 전', pc: '01 PC 점검', backup: '02 파일 백업', ai: '03 구독 확인', runtime: '04 도구 확인', update: '05 최신 확인', done: '모두 최신', doneWarn: '점검 완료' });
 const SWEEP_DOING = Object.freeze({
-  pc: '보안 설정과 시작 앱, 저장 공간을 살피고 있습니다',
+  pc: '보안 설정과 시작 앱, 비밀키 파일과 저장 공간을 살피고 있습니다',
   backup: '업무 파일 백업을 확인하고 있습니다',
-  ai: '연결한 AI 구독의 남은 한도를 다시 읽고 있습니다',
+  ai: '연결한 AI 구독의 남은 한도와 결제를 다시 읽고 있습니다',
+  runtime: 'AI 도구의 설치와 로그인, 협업 흐름을 확인하고 있습니다',
   update: 'PC 앱과 자동 백업의 새 판을 확인하고 있습니다',
 });
 // 주 단추가 실제로 하는 일만 약속한다. PC 앱 새 판은 확인만 하고 내려받거나 설치하지 않는다(GPT 검수 GB8 · GC1).
 // 안내는 이 PC에서 누르면 실제로 도는 일에 맞춘다: 비우기가 켜졌는지, 백업을 부탁할 수 있는지, 백업이 열렸는지(GPT 2차 검수 GC1)
 export const COCKPIT_LEADS = Object.freeze({
-  free: 'PC 점검, 공간 정리와 파일 백업, 구독 한도, 새 판 확인을 한 번에 합니다.',
-  backup: 'PC 점검, 파일 백업, 구독 한도, 새 판 확인을 한 번에 합니다.',
-  status: 'PC 점검, 백업 상태, 구독 한도, 새 판 확인을 한 번에 합니다.',
-  plain: 'PC 점검, 구독 한도, 새 판 확인을 한 번에 합니다.',
+  free: 'PC 점검, 공간 정리와 파일 백업, 구독과 AI 도구, 새 판 확인을 한 번에 합니다.',
+  backup: 'PC 점검, 파일 백업, 구독과 AI 도구, 새 판 확인을 한 번에 합니다.',
+  status: 'PC 점검, 백업 상태, 구독과 AI 도구, 새 판 확인을 한 번에 합니다.',
+  plain: 'PC 점검, 구독과 AI 도구, 새 판 확인을 한 번에 합니다.',
 });
 // 완료 뒤 다시 눌러도 같은 일(비우기 · 백업 부탁)이 다시 돌므로 「다시」 문구도 그 일을 말한다(GPT 2차 검수 GB1)
 export const COCKPIT_CTA = Object.freeze({
@@ -428,26 +452,160 @@ function subWords(s) {
   return `${s.name} ${Math.round(s.barPct ?? s.pct)}%`;
 }
 
-/* 한 번에 점검의 진행. sweep: { phase: idle · running · done, step(지금 도는 칸 0~3), results({ pc: done · warn · skip … }), lastRunAt } */
-export function sweepProgress(sweep) {
+/* 한 번에 점검의 진행. sweep: { phase: idle · running · done, step, stepKey(지금 도는 칸의 열쇠), steps(누른 순간 화면에 보인 줄의 열쇠), results({ pc: done · warn · skip … }), lastRunAt }.
+   분모는 고정 다섯이 아니라 그 회차의 steps(없으면 넘긴 steps)다. 사무실 원클릭은 계정마다 줄 수가 3~5개다(설계 0절 P1-2) */
+export function sweepProgress(sweep, steps = SWEEP_STEPS) {
   const s = isObj(sweep) ? sweep : {};
   if (s.phase === 'done') return 1;
   if (s.phase !== 'running') return 0;
-  const done = SWEEP_STEPS.filter(k => isObj(s.results) && typeof s.results[k] === 'string').length;
-  return Math.max(0, Math.min(1, done / SWEEP_STEPS.length));
+  const list = Array.isArray(s.steps) && s.steps.length ? s.steps : Array.isArray(steps) && steps.length ? steps : SWEEP_STEPS;
+  const done = list.filter(k => isObj(s.results) && typeof s.results[k] === 'string').length;
+  return Math.max(0, Math.min(1, done / list.length));
+}
+/* 지금 도는 칸. 회차가 적어 둔 stepKey가 먼저고, 없을 때만 순번으로 찾는다(줄 수가 바뀌어도 어긋나지 않게, 설계 0절 P1-2) */
+export function sweepStepKey(sweep, steps = SWEEP_STEPS) {
+  const s = isObj(sweep) ? sweep : {};
+  if (s.phase !== 'running') return null;
+  const list = Array.isArray(s.steps) && s.steps.length ? s.steps : steps;
+  if (typeof s.stepKey === 'string' && list.includes(s.stepKey)) return s.stepKey;
+  const i = Number(s.step);
+  return Number.isInteger(i) && i >= 0 && i < list.length ? list[i] : list[0] || null;
+}
+/* 크기를 GB로. 상한에 닿아 다 세지 못했으면 「이상」을 붙인다(설계 0절 P1-12) */
+export const gbAtLeast = (bytes, capped) => `${gbWords(bytes)}${capped ? ' 이상' : ''}`;
+/* 비밀키 위생과 AI 캐시(oneclickInspect.pcHygiene). 등록 폴더가 없으면(idle) 양호로 세지 않고 그대로 말한다 */
+export function cockpitHygiene(inspect) {
+  const h = isObj(inspect?.pcHygiene) ? inspect.pcHygiene : null;
+  const checked = Number.isFinite(inspect?.checkedAt?.pcHygiene);
+  const s = isObj(h?.secrets) ? h.secrets : null, c = isObj(h?.aiCaches) ? h.aiCaches : null;
+  const risk = Number.isSafeInteger(s?.riskCount) && s.riskCount > 0 ? s.riskCount : 0;
+  const status = !checked || !s ? 'unread' : risk > 0 ? 'risk' : s.status === 'unknown' ? 'unknown' : s.status === 'idle' ? 'none' : s.status === 'ok' ? 'ok' : 'unknown';
+  const cacheBytes = c && num0(c.totalBytes) !== null ? Math.max(0, c.totalBytes) : null;
+  return { checked, status, risk, repos: Number.isSafeInteger(s?.reposChecked) ? s.reposChecked : 0, cacheBytes, cacheCapped: !!c?.capped };
+}
+
+/* 서울이 아니라 이 PC의 날짜(YYYY-MM-DD). 결제 비서가 쓰는 nextBillingDate와 같은 꼴이다 */
+const dayOf = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const countOf = v => (Number.isSafeInteger(v) && v > 0 ? v : 0);
+/* 03 줄의 결제와 정산(설계 2.1절 3). 구독 판(subs)의 7일 안 결제와 7일 안에 사라지는 크레딧, 결제 비서(billing)의 결제 실패와 체험 종료,
+   명세와 영수증 대조(card)의 아직 맞추지 못한 영수증 줄. warn이면 03을 확인 필요로 올린다. 결제 예정과 사라질 크레딧은 알림이지 경고가 아니다 */
+export function cockpitMoney({ subs = null, billing = null, card = null, now = Date.now() } = {}) {
+  const rows = Array.isArray(subs?.rows) ? subs.rows.filter(isObj) : [];
+  const parts = [];
+  let soon = 0, nearest = null;
+  const fading = [];
+  if (rows.length) {
+    try { soon = countOf(costOf(subs, rows, now)?.soon); } catch { soon = 0; }
+    try { nearest = nextMonthlyBill(rows, now); } catch { nearest = null; }
+    const within = t => Number.isFinite(t) && t > now && t - now <= 7 * DAY_MS;
+    // GPT API 크레딧은 OpenAI가 판다. 표시명은 OpenAI API다(GPT 검수 GB4)
+    const API_NAME = { claude: 'Claude API', gpt: 'OpenAI API', gemini: 'Gemini API' };
+    for (const svc of ['claude', 'gpt']) {
+      let a = null;
+      try { a = apiCredits(subs.prices, rows, now, svc); } catch { a = null; }
+      if (a?.first && a.first.left > 0 && within(a.first.until)) fading.push(API_NAME[svc] || `${svc} API`);
+    }
+    let f = null;
+    try { f = flowCredits(subs.prices, rows, now); } catch { f = null; }
+    // 가장 이른 계정 하나만 보지 않고 Gemini 계정 전부를 본다(GPT 검수 GB3)
+    const flowAny = rows.some(r => r.service === 'gemini' && Number(r.flowCredit) > 0 && within(typeof r.flowCreditUntil === 'number' ? r.flowCreditUntil : Date.parse(r.flowCreditUntil)));
+    if (flowAny || (f?.next && f.next.left > 0 && within(f.next.until))) fading.push('Gemini Flow');
+  }
+  const list = isObj(billing) && billing.ok !== false && Array.isArray(billing.subscriptions) ? billing.subscriptions.filter(isObj) : [];
+  const today = dayOf(now), weekEnd = dayOf(now + 7 * DAY_MS);
+  const dated = s => typeof s.nextBillingDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.nextBillingDate) && s.nextBillingDate >= today && s.nextBillingDate <= weekEnd;
+  const pastDue = list.filter(s => s.status === 'past_due').length;
+  const trialEnded = list.filter(s => s.status === 'trial_expired').length;
+  const trialSoon = list.filter(s => s.status === 'trial' && dated(s)).length;
+  // 결제 비서가 아는 이용 중 구독의 7일 안 결제도 센다. 구독 판(costOf)과 같은 결제를 두 번 세지 않게 큰 쪽을 쓴다(GPT 검수 GB2)
+  const BILL_SKIP = ['trial', 'trial_expired', 'past_due', 'canceled', 'cancelled', 'expired', 'paused'];
+  const billSoon = list.filter(s => (s.status === 'active' || (typeof s.status === 'string' && !BILL_SKIP.includes(s.status))) && dated(s)).length;
+  soon = Math.max(soon, billSoon);
+  if (soon) parts.push(`7일 안 결제 ${soon}건${nearest && nearest.days === 0 ? ', 오늘 결제 있음' : ''}`);
+  if (fading.length) parts.push(`7일 안에 사라지는 크레딧 ${fading.join(', ')}`);
+  if (pastDue) parts.push(`결제 실패 ${pastDue}건`);
+  if (trialEnded) parts.push(`체험이 끝난 구독 ${trialEnded}건`);
+  if (trialSoon) parts.push(`7일 안에 끝나는 체험 ${trialSoon}건`);
+  const c = isObj(card) && card.ok !== false ? card : null;
+  // 대조 결과를 갈래마다 따로 센다(GPT 검수 GB1)
+  const unReceipts = countOf(c?.report?.unmatchedReceipts), unStatements = countOf(c?.report?.unmatchedStatements);
+  const pending = countOf(c?.pending), invalid = countOf(c?.invalid);
+  if (unReceipts) parts.push(`미대조 영수증 ${unReceipts}건`);
+  if (unStatements) parts.push(`미대조 명세 ${unStatements}건`);
+  if (pending) parts.push(`보류 거래 ${pending}건`);
+  if (invalid) parts.push(`명세와 영수증 오류 ${invalid}건`);
+  const warn = pastDue > 0 || trialEnded > 0 || trialSoon > 0 || invalid > 0;
+  return { parts, soon, fading, pastDue, trialEnded, trialSoon, receipts: unReceipts + unStatements + pending + invalid, invalid, warn,
+    word: pastDue ? '결제 실패' : trialEnded || trialSoon ? '체험 종료' : invalid ? '영수증 확인' : '' };
+}
+
+/* AI 도구 다섯(Claude, Codex, Gemini, Node.js, Git)의 한 줄 판. 점검실 04 줄과 「AI 도구 연결 상태」 줄이 같은 판을 쓴다.
+   한 번도 확인하지 않았으면(checkedAt 없음) 도구를 세지 않는다. 찾았지만 답하지 않은 도구는 미설치가 아니라 확인 못함이다(설계 0절 P1-5) */
+export const RUNTIME_WORD = Object.freeze({ ok: '정상', missing: '미설치', warn: '재로그인 필요', unknown: '확인 못함' });
+export function aiRuntimeBar(inspect) {
+  const rt = isObj(inspect?.aiRuntime) ? inspect.aiRuntime : null;
+  const checked = Number.isFinite(inspect?.checkedAt?.aiRuntime);
+  const running = Array.isArray(inspect?.running) && (inspect.running.includes('aiRuntime') || inspect.running.includes('ai-runtime'));
+  const items = checked && Array.isArray(rt?.tools) ? rt.tools.filter(t => isObj(t) && typeof t.id === 'string').slice(0, 8).map(t => {
+    const status = Object.hasOwn(RUNTIME_WORD, t.status) ? t.status : 'unknown';
+    const version = typeof t.version === 'string' && /^[0-9][0-9A-Za-z.+-]{0,39}$/.test(t.version) ? t.version : '';
+    return { id: t.id, label: cleanText(t.label || t.id).slice(0, 24), version, status, word: RUNTIME_WORD[status] };
+  }) : [];
+  const bad = items.filter(i => i.status !== 'ok');
+  const say = running ? 'AI 도구를 확인하고 있습니다' : !checked ? 'AI 도구를 아직 확인하지 않았습니다' : !items.length ? 'AI 도구를 확인하지 못했습니다'
+    : bad.length ? `AI 도구 ${items.length}개 가운데 ${bad.length}개를 확인해 주세요` : `AI 도구 ${items.length}개가 모두 정상입니다`;
+  return { checked, running, items, bad: bad.length, say, when: checked ? inspect.checkedAt.aiRuntime : null };
+}
+/* 04 줄: AI 도구 + 협업 흐름 경고(같은 회사 검수, 구독 미연결 단계) + 예약 작업 계기판의 가동 수 */
+export function cockpitRuntime({ inspect = null, workflowMap = null, workflowBoard = null } = {}) {
+  const bar = aiRuntimeBar(inspect), tools = bar.items;
+  const of = s => tools.filter(t => t.status === s);
+  const ok = of('ok'), missing = of('missing'), relogin = of('warn'), unknown = of('unknown');
+  const mapOk = isObj(workflowMap) && workflowMap.ok !== false && (Array.isArray(workflowMap.nodes) || Array.isArray(workflowMap.warnings) || isObj(workflowMap.assignments));
+  let warns = [];
+  if (mapOk) { try { warns = wfWarnings(workflowMap); } catch { warns = []; } }
+  const same = warns.filter(w => w.code === 'SAME_VENDOR_REVIEW').length, off = warns.filter(w => w.code === 'UNCONNECTED_VENDOR').length;
+  const board = isObj(workflowBoard) && workflowBoard.ok === true && workflowBoard.available === true && isObj(workflowBoard.summary) ? workflowBoard.summary : null;
+  const total = Number.isSafeInteger(board?.totalWorkflows) && board.totalWorkflows >= 0 ? board.totalWorkflows : null;
+  const active = Number.isSafeInteger(board?.activeWorkflows) && board.activeWorkflows >= 0 ? board.activeWorkflows : 0;
+  const names = list => list.map(t => t.label).join(', ');
+  const parts = [];
+  if (!tools.length) parts.push(bar.checked ? 'AI 도구를 확인하지 못했습니다' : 'AI 도구의 설치와 로그인 확인 전');
+  else if (ok.length === tools.length) parts.push(`${names(ok)} 정상`);
+  else {
+    if (missing.length) parts.push(`${names(missing)} 미설치`);
+    if (relogin.length) parts.push(`${names(relogin)} 재로그인 필요`);
+    if (unknown.length) parts.push(`${names(unknown)} 확인 못함`);
+    if (ok.length) parts.push(`나머지 ${ok.length}개 정상`);
+  }
+  if (same) parts.push('작성과 1차 검수가 같은 회사 모델');
+  if (off) parts.push(`구독을 연결하지 않은 단계 ${off}곳`);
+  if (total !== null) parts.push(`예약 작업 ${total}개 가운데 ${active}개 가동`);
+  const flowWarn = same + off;
+  const warn = missing.length + relogin.length + unknown.length + flowWarn;
+  const tone = warn ? 'warn' : tools.length ? 'ok' : 'idle';
+  const word = missing.length ? '설치 필요' : relogin.length ? '재로그인' : unknown.length ? '확인 못함' : flowWarn ? '확인 필요' : tools.length ? '정상' : '점검 전';
+  const [value, unit] = missing.length ? [String(missing.length), '개 미설치'] : warn ? [String(warn), '건 경고']
+    : tools.length ? [`${ok.length}/${tools.length}`, '정상'] : ['', ''];
+  const spoken = tools.map(t => `${t.label}${t.version ? ' ' + t.version : ''} ${t.word}`).join(', ');
+  return { tone, word, value, unit, line: cleanText(parts.join(', ')), spoken, tools, flowWarn };
 }
 
 /* 원클릭 콕핏의 장면.
    pcAudit: PC 보안과 시작 앱 진단 판. pcProfile: 이 PC 사양 판(rooms.pcSnapshot). pcOn: 진단 곁방을 열 수 있다. backupOn: 백업 방을 열 수 있다.
    backup · backupRaw: 백업 방 장면과 원클릭 판. subs: 구독 판(sol.snapshot). subsOn: 구독 방을 열 수 있다.
    update: PC 앱 업데이트 판(rooms.updateSnapshot). version: 지금 앱 판(rooms.envSnapshot().version). exportable: 설정 내보내기를 열 수 있다.
+   inspect: 점검실 본체 점검 판(oneclickInspect.snapshot: aiRuntime · pcHygiene · checkedAt · running).
+   billing: 결제 비서 판(billingAssistant.snapshot). card: 명세와 영수증 대조 판(cardReconciliation.status).
+   workflowMap: 협업 흐름 지도 판(solioWorkflow.snapshot). workflowBoard: 예약 작업 계기판 판(workflowBoard.snapshot). workflowsOn: 협업 흐름 방을 열 수 있다.
    sweep: 한 번에 점검의 상태. reduced: 움직임 줄이기 */
 export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = false, backupOn = false, backup = null, backupRaw = null, subs = null, subsOn = false,
-  update = null, version = '', exportable = false, motifable = false, sweep = null, paletteOn = true, subsError = false, subsLive = true, firstrunDue = false, now = Date.now() } = {}) {
+  update = null, version = '', exportable = false, motifable = false, sweep = null, paletteOn = true, subsError = false, subsLive = true, firstrunDue = false,
+  inspect = null, billing = null, card = null, workflowMap = null, workflowBoard = null, workflowsOn = false, workflowsMapOn = false, otherRunning = null, now = Date.now() } = {}) {
   const sw = isObj(sweep) ? sweep : { phase: 'idle' };
   const phase = ['running', 'done'].includes(sw.phase) ? sw.phase : 'idle';
   const results = isObj(sw.results) ? sw.results : {};
-  const stepKey = phase === 'running' ? SWEEP_STEPS[Math.max(0, Math.min(3, Number(sw.step) || 0))] : null;
+  const stepKey = sweepStepKey({ ...sw, phase }, SWEEP_STEPS);
   const raw = isObj(backupRaw) ? backupRaw : null;
   const rows = [];
 
@@ -472,10 +630,13 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
   const freesOnPress = ready && freeOn && (reclaim > 0 || spaceUnread);
   const canFreeNow = ready && freeOn && reclaim >= GBYTE;
 
-  // 01 내 PC 점검과 정리
+  // 01 내 PC 보안과 공간 정리: OS 보안과 시작 앱, 비밀키 유출 위생, 드라이브 여유와 2판 정리 후보, AI 캐시 실측
   {
     const audit = cockpitAudit(pcAudit), drive = cockpitDrive({ backupRaw: raw, pcProfile, now });
-    const warn = !!audit && (audit.bad > 0 || audit.caution > 0);
+    const hy = cockpitHygiene(inspect);
+    // 비밀키처럼 보이는 파일이 저장소에 있거나 위생을 확인하지 못했으면 OS 진단이 양호여도 확인 필요다
+    const hyWarn = hy.status === 'risk' || hy.status === 'unknown';
+    const warn = (!!audit && (audit.bad > 0 || audit.caution > 0)) || hyWarn;
     // 확인하지 못한 항목이 있으면 양호라 하지 않는다(GPT 검수 GB1). 보안과 시작 앱 가운데 한쪽만 왔으면 「일부 확인」이다(GPT 2차 검수 GB7)
     const blind = !!audit && audit.blind > 0;
     const partial = !!audit && !audit.complete;
@@ -488,6 +649,12 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
       parts.push(audit.caution ? `주의할 시작 앱 ${audit.caution}개` : audit.heavy ? `무거운 시작 앱 ${audit.heavy}개` : audit.stBlind ? '시작 앱 일부 미확인' : '시작 앱 정상');
       if ((audit.caution || audit.heavy) && audit.stBlind) parts.push('시작 앱 일부 미확인');
     }
+    // 등록 폴더가 없으면 「점검할 폴더 없음」이라 그대로 말하고 양호로 세지 않는다(설계 0절 P1-12)
+    if (hy.status === 'risk') parts.push(`비밀키 노출 위험 ${hy.risk}건`);
+    else if (hy.status === 'unknown') parts.push('비밀키 위생 확인 못함');
+    else if (hy.status === 'none') parts.push('비밀키 점검할 폴더 없음');
+    else if (hy.status === 'ok') parts.push(`비밀키 위생 양호, 저장소 ${hy.repos}곳`);
+    if (hy.cacheBytes !== null && hy.cacheBytes >= GBYTE / 10) parts.push(`AI 캐시 ${gbAtLeast(hy.cacheBytes, hy.cacheCapped)} 확인`);
     // 「비울 수 있음」은 누르면 실제로 비우는 PC에서만 쓴다. 세기만 하는 PC(off)나 아직 백업을 부탁할 수 없는 PC는 후보만 알린다(GPT 2차 검수 GB1)
     if (reclaim >= GBYTE / 10) parts.push(freesOnPress ? (capped ? `정리 후보 ${freeInfo.count}곳, 한 번에 100곳까지 정리 가능` : `${gbWords(reclaim)} 비울 수 있음`) : `정리 후보 ${gbWords(reclaim)} 확인`);
     const line = parts.length ? parts.join(', ') : pcOn || backupOn ? '보안 설정과 시작 앱, 저장 공간을 살핍니다' : '이 PC에서는 아직 진단을 열 수 없습니다';
@@ -495,8 +662,10 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     const gauge = drive ? { kind: 'line', pct: Math.round((drive.free / drive.size) * 1000) / 10,
       mark: canFreeNow && !capped && drive.count === 1 ? Math.round((Math.min(drive.size, drive.free + reclaim) / drive.size) * 1000) / 10 : null,
       label: `${drive.letter} 드라이브 전체 ${gbWords(drive.size)}` } : null;
-    rows.push({ key: 'pc', tone: warn || blind ? 'warn' : partial ? 'idle' : audit ? 'ok' : 'idle', word: warn ? '확인 필요' : blind ? '일부 미확인' : partial ? '일부 확인' : audit ? '양호' : '점검 전',
-      value: drive ? String(Math.round(drive.free / GBYTE)) : '', unit: drive ? 'GB 여유' : '', line, gauge, partial,
+    // 비밀키를 점검할 등록 폴더가 없으면(위생 idle) OS 진단이 양호여도 양호로 세지 않는다. 「모두 최신」에도 넣지 않는다(설계 P1-12, GPT 검수 GB5)
+    const noFolder = !!audit && !warn && !blind && !partial && hy.checked && hy.status === 'none';
+    rows.push({ key: 'pc', tone: warn || blind ? 'warn' : partial || noFolder ? 'idle' : audit ? 'ok' : 'idle', word: warn ? '확인 필요' : blind ? '일부 미확인' : partial ? '일부 확인' : noFolder ? '폴더 없음' : audit ? '양호' : '점검 전',
+      value: drive ? String(Math.round(drive.free / GBYTE)) : '', unit: drive ? 'GB 여유' : '', line, gauge, partial, noFolder,
       // 계기는 낭독기에서 숨으므로 어느 드라이브의 여유인지 이름에 싣는다(GPT 2차 검수 GB8)
       spoken: gauge?.label || '',
       open: pcOn ? { kind: 'aside', key: 'pc' } : backupOn ? { kind: 'room', key: 'backup' } : null, reclaim });
@@ -564,8 +733,8 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     const loaded = isObj(subs) && Array.isArray(subs.rows);
     const empty = !list.length ? (loaded ? 'none' : subsError ? 'error' : subsLive ? 'loading' : 'unread') : '';
     const EMPTY_WORD = { none: '연결 전', error: '확인 필요', loading: '불러오는 중', unread: '확인 전' };
-    const tone = empty ? (empty === 'error' ? 'warn' : 'idle') : relogin.length || low.length || err.length ? 'warn' : unchecked.length ? 'idle' : 'ok';
-    const word = empty ? EMPTY_WORD[empty] : relogin.length ? '재로그인' : low.length ? '한도 적음' : err.length ? '확인 필요' : unchecked.length ? '확인 전' : '양호';
+    let tone = empty ? (empty === 'error' ? 'warn' : 'idle') : relogin.length || low.length || err.length ? 'warn' : unchecked.length ? 'idle' : 'ok';
+    let word = empty ? EMPTY_WORD[empty] : relogin.length ? '재로그인' : low.length ? '한도 적음' : err.length ? '확인 필요' : unchecked.length ? '확인 전' : '양호';
     // 막대는 셋만 보이되 문제 있는 서비스를 앞에 세워 넷째 서비스의 문제도 눈에 띄게 한다(GPT 2차 검수 GB3)
     const sore = s => s.relogin || s.error || s.low;
     const shown = [...list.filter(sore), ...list.filter(s => !sore(s))].slice(0, 3);
@@ -576,16 +745,29 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     else if (list.length) { value = String(list.length); unit = '개 연결'; }
     const checked = agoWords(subs?.check?.at, now);
     const multi = list.filter(s => s.multiLow);
-    const line = empty === 'none' ? (subsOn ? '연결한 AI 구독이 없습니다. 눌러서 연결합니다' : '구독 자료를 아직 읽지 못했습니다')
+    // 결제와 정산: 7일 안 결제, 7일 안 사라지는 크레딧, 결제 비서의 결제 실패와 체험 종료, 명세와 영수증 대조
+    const money = cockpitMoney({ subs, billing, card, now });
+    const head = empty === 'none' ? (subsOn ? '연결한 AI 구독이 없습니다. 눌러서 연결합니다' : '구독 자료를 아직 읽지 못했습니다')
       : empty === 'loading' ? '연결한 AI 구독을 불러오고 있습니다'
         : empty === 'error' ? '구독 자료를 읽지 못했습니다. 눌러서 다시 확인합니다'
           : empty ? '구독 자료를 아직 읽지 못했습니다'
             : [`${list.map(s => s.name).join(', ')} 연결`, relogin.length ? `${relogin.map(s => s.name).join(', ')} 다시 로그인 필요` : '',
-              ...multi.map(s => `${s.name} 계정 ${s.accounts}개 중 최저 ${Math.round(s.lowPct)}%`), checked ? `확인 ${checked}` : ''].filter(Boolean).join(', ');
+              ...multi.map(s => `${s.name} 계정 ${s.accounts}개 중 최저 ${Math.round(s.lowPct)}%`)].filter(Boolean).join(', ');
+    const line = [head, ...money.parts, checked && !empty ? `확인 ${checked}` : ''].filter(Boolean).join(', ');
+    // 결제 실패, 끝났거나 7일 안에 끝나는 체험, 읽지 못한 영수증 줄은 한도가 넉넉해도 확인 필요다
+    if (money.warn && tone !== 'warn') { tone = 'warn'; word = money.word; }
     rows.push({ key: 'ai', tone, word, value, unit,
       line: cleanText(line), gauge: list.length ? { kind: 'bars', items: shown.map(s => ({ key: s.key, name: s.name, pct: s.barPct ?? s.pct, relogin: s.relogin, low: s.low, credit: s.credit, credits: s.credits, ...(s.multiLow ? { multiLow: true, accounts: s.accounts } : {}) })) } : null,
       spoken: list.map(subWords).join(', '),
       open: subsOn ? { kind: 'room', key: 'subs' } : null, unchecked: unchecked.length });
+  }
+  // 04 AI 도구와 협업 흐름: Claude, Codex, Gemini, Node.js, Git의 설치와 판, 로그인 + 협업 흐름 경고 + 예약 작업 가동 수
+  {
+    const rt = cockpitRuntime({ inspect, workflowMap, workflowBoard });
+    rows.push({ key: 'runtime', tone: rt.tone, word: rt.word, value: rt.value, unit: rt.unit, line: rt.line, gauge: null, spoken: rt.spoken,
+      // 누르면 늘 「AI 도구 연결 상태」 줄이 바로 보이는 곳으로 간다. 협업 흐름 지도가 서는 계정은 그 지도 탭, 계기판만 있는 계정과
+      // 일반 회원은 구독과 정산 방 맨 위의 같은 줄이다(설계 0절 P1-11, GPT 검수 GA8 · GB13)
+      open: workflowsOn && workflowsMapOn ? { kind: 'room', key: 'workflows', tab: 'map' } : subsOn ? { kind: 'room', key: 'subs' } : null });
   }
   // 04 앱과 설정 최신 유지
   {
@@ -621,25 +803,25 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     // 점검 뒤에 그 칸의 자료가 새로 와서 정상이 되면 컨트롤러(orb-face.mjs sweepShown)가 그 경고를 걷어 이 판에 넘기지 않는다(GPT 3차 검수 GB8)
     else if (res === 'warn' && r.tone !== 'warn' && r.tone !== 'off') { r.tone = 'warn'; r.word = '확인 필요'; }
     // 01도 보안과 시작 앱이 다 오지 않았으면(일부 확인) 완료로 올리지 않는다(GPT 2차 검수 GB7)
-    else if (res === 'done' && r.tone === 'idle' && r.key === 'pc' && !r.partial) { r.tone = 'ok'; r.word = '완료'; }
+    else if (res === 'done' && r.tone === 'idle' && r.key === 'pc' && !r.partial && !r.noFolder) { r.tone = 'ok'; r.word = '완료'; }
     r.checked = typeof res === 'string';
     r.line = cleanText(r.line);
     r.aria = cleanText([`${r.no} ${r.title}`, r.word, r.value ? `${r.value}${r.unit ? ' ' + r.unit : ''}` : '', r.spoken || '', r.line, r.open ? '눌러서 자세히 보기' : ''].filter(Boolean).join(', '));
-    delete r.spoken; delete r.partial;
+    delete r.spoken; delete r.partial; delete r.noFolder;
   }
 
   const warns = rows.filter(r => r.tone === 'warn').length;
-  // 「모두 최신」은 네 영역이 모두 실제로 양호일 때만이다(GPT 검수 GB3 · GC3)
+  // 「모두 최신」은 다섯 영역이 모두 실제로 양호일 때만이다(GPT 검수 GB3 · GC3)
   const allOk = rows.every(r => r.tone === 'ok');
   const progress = sweepProgress(sw);
   const percent = Math.round(progress * 100);
-  // 머리글은 네 영역 가운데 경고인 곳의 수를 세고, 누르면 실제로 하는 일만 약속한다. 백업이 열리지 않은 계정에는 백업을 말하지 않는다(GPT 3차 검수 GD1 · GD2)
+  // 머리글은 다섯 영역 가운데 경고인 곳의 수를 세고, 누르면 실제로 하는 일만 약속한다. 백업이 열리지 않은 계정에는 백업을 말하지 않는다(GPT 3차 검수 GD1 · GD2)
   const headline = phase === 'running' ? '한 번에 점검하고 있습니다'
     : phase === 'done' ? (warns ? `확인이 필요한 영역이 ${warns}곳 남아 있습니다` : allOk ? '모든 영역을 최신으로 확인했습니다' : '확인을 마쳤습니다')
       : warns ? `확인이 필요한 영역이 ${warns}곳 있습니다`
         : canFreeNow ? (capped ? '임시 파일 정리와 백업까지 한 번에' : `${gbWords(reclaim)} 비우고 백업까지 한 번에`)
           : allOk ? '모든 항목이 최신 상태입니다'
-            : !backupOn ? 'PC 점검과 AI 구독을 한 번에 확인합니다'
+            : !backupOn ? 'PC 점검과 AI 구독, AI 도구를 한 번에 확인합니다'
               : !ready ? 'PC 점검, 백업 상태, 구독을 한 번에 확인합니다'
                 : 'PC 점검부터 백업, 구독까지 한 번에';
   const stage = phase === 'running' ? SWEEP_STAGE[stepKey] : phase === 'done' ? (allOk && !warns ? SWEEP_STAGE.done : SWEEP_STAGE.doneWarn) : SWEEP_STAGE.idle;
@@ -647,7 +829,9 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
   const foot = phase === 'running' ? SWEEP_DOING[stepKey] : last ? `마지막 확인 ${last}` : '아직 한 번도 점검하지 않았습니다';
   // 단추는 누르면 실제로 도는 일을 말한다. 완료 뒤에도 같은 일이 다시 돈다(GPT 2차 검수 GB1)
   const again = phase === 'done';
+  // 사무실 최신화가 도는 동안에는 이 단추를 막고 그 사실을 말한다. 눌러도 아무 일이 없는 단추로 두지 않는다(GPT 검수 GA10)
   const cta = phase === 'running' ? { label: COCKPIT_CTA.busy, busy: true, disabled: true }
+    : otherRunning === 'office' ? { label: '사무실 최신화 중', busy: false, disabled: true }
     : { label: freesOnPress ? (again ? COCKPIT_CTA.freeAgain : COCKPIT_CTA.free) : ready ? (again ? COCKPIT_CTA.backupAgain : COCKPIT_CTA.backup) : again ? COCKPIT_CTA.again : COCKPIT_CTA.plain, busy: false, disabled: false };
   const lead = freesOnPress ? COCKPIT_LEADS.free : ready ? COCKPIT_LEADS.backup : backupOn ? COCKPIT_LEADS.status : COCKPIT_LEADS.plain;
   const links = [
@@ -658,10 +842,274 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     ...(paletteOn ? [{ key: 'palette', label: '모든 도구 찾기', kbd: 'Ctrl K', run: { kind: 'palette' } }] : []),
   ];
   return {
-    visible: true, phase, step: stepKey ? SWEEP_STEPS.indexOf(stepKey) : -1, stepKey, progress, percent, stage,
+    visible: true, kind: 'checkup', steps: [...SWEEP_STEPS], phase, step: stepKey ? SWEEP_STEPS.indexOf(stepKey) : -1, stepKey, progress, percent, stage,
     headline: cleanText(headline), lead, foot: cleanText(foot), cta, rows, warns, links,
     // 지금 누르면 실제로 부탁하는 일. 한 번에 점검이 누른 순간의 약속으로 담아 둔다(Fable 설계 검토 P1-3)
     actions: { backup: ready, free: freesOnPress },
     lastRunAt: num0(sw.lastRunAt),
+  };
+}
+
+/* ── 사무실 원클릭 콕핏(2026-12-07 설계 2.2절) ──
+   점검실 원클릭과 같은 2열 콕핏이다. 오른쪽에는 그 계정이 볼 수 있는 영역만 3~5줄로 선다(SNS 상태와 시스템 건강은 열린 운영 계정에만).
+   AI 직원 대화방은 줄에 넣지 않고 사무실의 독립 하위 탭으로 둔다. 읽지 못했거나 아직 한 번도 하지 않은 일은 「확인 전」 · 「등록 전」 · 「조사 전」이고
+   양호로 세지 않는다(설계 0절 P1-12). 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
+export const OFFICE_SWEEP_STEPS = Object.freeze(['todo', 'sns', 'site', 'biz', 'rsi']);
+export const OFFICE_COCKPIT_TITLE = Object.freeze({ todo: '오늘 처리할 일감과 고객 문의', sns: 'SNS 상태', site: '방문자와 내 사이트 생존', biz: '사업과 실무 조사 최신화', rsi: '시스템 건강' });
+export const OFFICE_SITE_TITLE_PLAIN = '내 사이트와 공개 링크';
+const OFFICE_STAGE_WORD = Object.freeze({ todo: '일감 확인', sns: 'SNS 최신화', site: '사이트 확인', biz: '조사 확인', rsi: '건강 재기' });
+const OFFICE_DOING = Object.freeze({
+  todo: '오늘 처리할 일감과 고객 문의를 다시 읽고 있습니다',
+  sns: 'SNS 계정 상태를 이 PC에서 새로 진단하고 있습니다',
+  site: '내 사이트와 공개 링크가 살아 있는지 확인하고 있습니다',
+  biz: '사업계획서와 조사관 결과를 다시 읽고 있습니다',
+  rsi: '시스템 건강 계기판을 다시 재고 있습니다',
+});
+export const OFFICE_CTA = Object.freeze({ run: '사무실 한 번에 최신화', again: '다시 최신화하기', busy: '최신화하는 중' });
+/* SNS 진단 도구(tools/lib/계정건강.js)가 계정 줄의 val에 쓰는 판정 */
+const SNS_BAD = '건강하지 않음', SNS_WATCH = '지켜볼 것';
+/* 시스템 건강의 마지막 무인 실행이 확인을 부르는 상태(rsi-health-model.mjs RUN_ATTENTION과 같다) */
+const RSI_ATTENTION = Object.freeze(['끊김', '되돌림중단', '되돌리기실패']);
+/* 공모전 마감 임박(contestDday의 block과 같은 7일) */
+const CONTEST_SOON_DAYS = 7;
+
+/* 부서 조사관 판(경쟁사, 공모전, 오픈소스)의 셈. research: [{ feature, deptId, snap }].
+   ran: 한 번이라도 조사 결과가 있다. 변동과 마감 임박과 새 후보는 그 부서를 함께 돌려 줄을 누르면 그 화면으로 간다 */
+export function officeResearch(research, now = Date.now()) {
+  const list = Array.isArray(research) ? research.filter(r => isObj(r) && isObj(r.snap) && r.snap.ok !== false && typeof r.deptId === 'string') : [];
+  // notRan: 부서에 붙어 있지만 한 번도 돌리지 않은 조사관 수(GPT 검수 GB7)
+  const out = { ran: false, notRan: 0, competitors: 0, competitorsDept: null, contests: 0, contestsDept: null, oss: 0, ossDept: null, failed: 0 };
+  for (const r of list) {
+    const s = r.snap;
+    if (s.broken) { out.failed += 1; continue; }
+    if (['competitors', 'contests', 'oss'].includes(r.feature) && !s.read) out.notRan += 1;
+    if (r.feature === 'competitors') {
+      if (s.read) out.ran = true;
+      const unseen = Array.isArray(s.state?.unseen) && s.state.unseen.length > 0;
+      const n = unseen && Array.isArray(s.read?.changes) ? s.read.changes.length : 0;
+      if (n > 0) { out.competitors += n; out.competitorsDept ||= r.deptId; }
+    } else if (r.feature === 'contests') {
+      if (s.read) out.ran = true;
+      let items = [];
+      try { items = contestItems(s, 'fit', now); } catch { items = []; }
+      const n = items.filter(i => Number.isInteger(i.dday?.days) && i.dday.days >= 0 && i.dday.days <= CONTEST_SOON_DAYS).length;
+      if (n > 0) { out.contests += n; out.contestsDept ||= r.deptId; }
+    } else if (r.feature === 'oss') {
+      if (s.read) out.ran = true;
+      const hidden = new Set(Array.isArray(s.list?.hidden) ? s.list.hidden : []);
+      const n = s.unseen && Array.isArray(s.read?.fit) ? s.read.fit.filter(c => isObj(c) && !hidden.has(c.id)).length : 0;
+      if (n > 0) { out.oss += n; out.ossDept ||= r.deptId; }
+    }
+    if (s.last?.status === 'failed') out.failed += 1;
+  }
+  return out;
+}
+
+/* 사무실 원클릭의 장면.
+   todo: 일감 판({ queue: [{ key, src }], load: { office, backup, bizplan, subs, … } }, 컨트롤러 todoLive). autoReply: 자동 답장 판 목록(부서마다).
+   healthOn · health: SNS 상태 방을 볼 수 있고 그 장면(snsHealthView). siteProbe: 사이트 생존 점검 판(siteProbe.snapshot).
+   visitsOn · visits: 방문자 분석을 볼 수 있고 그 장면(siteVisitsView). bizplan: 사업계획서 판. research: 부서 조사관 판(officeResearch).
+   rsiOn · rsi · rsiRaw: 시스템 건강을 볼 수 있고 그 장면(rsiHealthView)과 본체 판. refreshing: { sns, rsi } 시간 안에 끝나지 않아 아직 최신화 중인 것.
+   features: 부서가 열린 조사관의 부서 id({ competitors, contests, oss }). sweep: 사무실 최신화 회차 */
+export function buildOfficeCockpit({ todo = null, autoReply = [], healthOn = false, health = null, siteProbe = null, visitsOn = false, visits = null,
+  bizplan = null, research = [], rsiOn = false, rsi = null, rsiRaw = null, refreshing = {}, features = {}, sweep = null, paletteOn = true, firstrunDue = false, otherRunning = null, now = Date.now() } = {}) {
+  const sw = isObj(sweep) ? sweep : { phase: 'idle' };
+  const phase = ['running', 'done'].includes(sw.phase) ? sw.phase : 'idle';
+  const results = isObj(sw.results) ? sw.results : {};
+  const busy = isObj(refreshing) ? refreshing : {};
+  const rows = [];
+
+  // 01 오늘 처리할 일감과 고객 문의
+  {
+    const queue = Array.isArray(todo?.queue) ? todo.queue.filter(i => isObj(i) && typeof i.key === 'string') : [];
+    const load = isObj(todo?.load) ? Object.values(todo.load) : [];
+    const failed = load.includes('failed'), checking = !todo || load.includes('checking');
+    const quote = queue.filter(i => /^quote/.test(i.key)).length, ask = queue.filter(i => i.key.startsWith('ask:')).length;
+    const drafts = (Array.isArray(autoReply) ? autoReply : []).reduce((n, s) => { try { return n + (isObj(s) && s.ok !== false ? replyPending(s) : 0); } catch { return n; } }, 0);
+    const total = queue.length + drafts;
+    const parts = [];
+    if (queue.length) parts.push(`대기 일감 ${queue.length}건`);
+    if (quote) parts.push(`고객 견적 문의 ${quote}건`);
+    if (ask) parts.push(`승인 대기 ${ask}건`);
+    if (drafts) parts.push(`보내기 전 답장 초안 ${drafts}건`);
+    if (failed) parts.push('일부 일감을 불러오지 못했습니다');
+    let tone, word;
+    if (total > 0) { tone = 'warn'; word = '확인 필요'; }
+    else if (failed) { tone = 'warn'; word = '확인 필요'; }
+    else if (checking) { tone = 'idle'; word = '확인 중'; }
+    else { tone = 'ok'; word = '모두 처리'; }
+    const line = parts.length ? parts.join(', ') : checking ? '일감과 고객 문의를 불러오고 있습니다' : '오늘 손이 갈 일은 다 끝냈습니다';
+    rows.push({ key: 'todo', tone, word, value: total ? String(total) : '', unit: total ? '건' : '', line, open: { kind: 'room', key: 'todo' } });
+  }
+  // 02 SNS 상태(열린 운영 계정만)
+  if (healthOn === true) {
+    const h = isObj(health) && health.visible ? health : null;
+    const list = Array.isArray(h?.rows) ? h.rows.filter(isObj) : [];
+    const judged = list.filter(r => !r.unread), bad = judged.filter(r => r.val === SNS_BAD).length, watch = judged.filter(r => r.val === SNS_WATCH).length;
+    let tone = 'idle', word = '확인 전', line = 'SNS 계정 진단을 아직 읽지 못했습니다';
+    if (h?.problem) { tone = 'warn'; word = '읽지 못함'; line = cleanText(h.say || '진단을 읽지 못했습니다'); }
+    else if (h) {
+      const parts = [judged.length ? `진단한 계정 ${judged.length}개` : '아직 진단할 만큼 숫자가 쌓인 계정이 없습니다', bad ? `건강하지 않은 계정 ${bad}개` : '', watch ? `지켜볼 계정 ${watch}개` : '',
+        h.stale ? '2일 넘게 새로 진단하지 못했습니다' : ''];
+      line = parts.filter(Boolean).join(', ');
+      if (h.stale) { tone = 'warn'; word = '오래됨'; }
+      else if (bad) { tone = 'warn'; word = '확인 필요'; }
+      // 지켜볼 계정이 있으면 건강이라 하지 않는다(GPT 검수 GB6)
+      else if (watch) { tone = 'warn'; word = '지켜볼 것'; }
+      else if (judged.length) { tone = 'ok'; word = '건강'; }
+      else { tone = 'idle'; word = '진단 전'; }
+    }
+    if (busy.sns) { tone = 'run'; word = '최신화 중'; }
+    rows.push({ key: 'sns', tone, word, value: judged.length ? String(judged.length) : '', unit: judged.length ? '개 계정' : '', line, open: { kind: 'room', key: 'health' } });
+  }
+  // 03 방문자와 내 사이트 생존(모든 회원)
+  {
+    const siteBroken = isObj(siteProbe) && (siteProbe.broken === true || siteProbe.code === 'BROKEN');
+    const p = isObj(siteProbe) && siteProbe.ok !== false && !siteBroken ? siteProbe : null;
+    const items = Array.isArray(p?.items) ? p.items.filter(isObj) : [];
+    const res = items.map(i => (isObj(i.result) ? i.result : null));
+    const err = res.filter(r => r?.status === 'error'), soon = res.filter(r => r?.status === 'warn'), unk = res.filter(r => r?.status === 'unknown'), good = res.filter(r => r?.status === 'ok');
+    const unchecked = res.filter(r => !r).length;
+    const tls = [...err, ...soon].filter(r => typeof r.reason === 'string' && r.reason.startsWith('SSL_')).length;
+    const times = good.map(r => r.ms).filter(ms => Number.isFinite(ms) && ms >= 0);
+    const avg = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null;
+    const v = visitsOn === true && isObj(visits) && visits.visible ? visits : null;
+    const vBad = !!v && (!!v.problem || !!v.stale);
+    const parts = [];
+    if (items.length) parts.push(`등록 주소 ${items.length}곳`);
+    if (err.length) parts.push(`접속 오류 ${err.length}곳`);
+    if (tls) parts.push(`인증서 문제 ${tls}곳`);
+    else if (soon.length) parts.push(`확인할 곳 ${soon.length}곳`);
+    if (unk.length) parts.push(`확인 못함 ${unk.length}곳`);
+    if (avg !== null) parts.push(`평균 응답 ${avg.toLocaleString('ko-KR')}ms`);
+    if (v) parts.push(v.problem ? '방문자 숫자를 읽지 못했습니다' : v.stale ? '방문자 숫자를 새로 모으지 못했습니다' : '방문자 숫자 최신');
+    const checkedAgo = items.length && Number.isFinite(p?.checkedAt) ? agoWords(p.checkedAt, now) : '';
+    if (checkedAgo) parts.push(`확인 ${checkedAgo}`);
+    let tone, word;
+    if (siteBroken) { tone = 'warn'; word = '목록 손상'; }
+    else if (p?.running) { tone = 'run'; word = '확인 중'; }
+    else if (!items.length && !v) { tone = 'idle'; word = '등록 전'; }
+    else if (err.length || soon.length || vBad) { tone = 'warn'; word = err.length ? '접속 오류' : tls || soon.length ? '인증서 확인' : '확인 필요'; }
+    else if (unk.length) { tone = 'idle'; word = '일부 확인 못함'; }
+    else if (unchecked || !items.length) { tone = 'idle'; word = items.length ? '확인 전' : '사이트 등록 전'; }
+    else { tone = 'ok'; word = '정상'; }
+    const line = siteBroken ? ['저장한 주소 목록이 손상되어 불러오지 못했습니다', ...parts].join(', ')
+      : parts.length ? parts.join(', ') : '자주 확인할 내 사이트 주소를 등록하면 살아 있는지 늘 확인합니다';
+    rows.push({ key: 'site', title: v || visitsOn === true ? OFFICE_COCKPIT_TITLE.site : OFFICE_SITE_TITLE_PLAIN, tone, word,
+      value: items.length ? `${good.length}/${items.length}` : '', unit: items.length ? '곳 정상' : '', line, open: { kind: 'room', key: 'visits' } });
+  }
+  // 04 사업과 실무 조사 최신화
+  {
+    const r = officeResearch(research, now);
+    const b = isObj(bizplan) && bizplan.ok !== false ? bizplan : null;
+    const bStatus = b ? bizplanStatus(b) : '';
+    const judged = bStatus === '심사 완료', judgesFailed = bStatus === BIZPLAN_JUDGES_FAILED;
+    let weak = 0;
+    try { weak = b ? bizplanTodoItems(b, now).length : 0; } catch { weak = 0; }
+    const ran = r.ran || judged || judgesFailed;
+    const parts = [];
+    if (b?.busy) parts.push('사업계획서 심사하는 중');
+    else if (judged) parts.push(weak ? `사업계획서 남은 약점 ${weak}곳` : '사업계획서 심사 완료');
+    else if (judgesFailed) parts.push('사업계획서 심사 결과를 내지 못했습니다');
+    if (r.competitors) parts.push(`경쟁사 변동 ${r.competitors}건`);
+    if (r.contests) parts.push(`마감 7일 안 공모전 ${r.contests}건`);
+    if (r.oss) parts.push(`새 오픈소스 후보 ${r.oss}개`);
+    if (r.failed) parts.push(`멈춘 조사 ${r.failed}곳`);
+    if (r.notRan) parts.push(`아직 돌리지 않은 조사관 ${r.notRan}곳`);
+    const news = r.competitors + r.contests + r.oss;
+    let tone, word;
+    if (!ran && !r.failed) { tone = 'idle'; word = '조사 전'; }
+    else if (r.competitors || r.contests || judgesFailed || r.failed) { tone = 'warn'; word = r.contests ? '마감 임박' : r.competitors ? '변동 있음' : '확인 필요'; }
+    // 열린 조사관 가운데 한 번도 돌리지 않은 곳이 남았으면 사업계획서 심사가 끝났어도 최신이라 하지 않는다(GPT 검수 GB7)
+    else if (r.notRan) { tone = 'idle'; word = '조사 전'; }
+    else { tone = 'ok'; word = '최신'; }
+    const line = parts.length ? parts.join(', ') : '사업계획서를 심사받거나 조사관을 돌리면 여기에 새 소식이 모입니다';
+    const open = r.competitors ? { kind: 'office-feature', feature: 'competitors', deptId: r.competitorsDept }
+      : r.contests ? { kind: 'office-feature', feature: 'contests', deptId: r.contestsDept }
+        : r.oss ? { kind: 'office-feature', feature: 'oss', deptId: r.ossDept } : { kind: 'room', key: 'bizplan' };
+    rows.push({ key: 'biz', tone, word, value: news ? String(news) : '', unit: news ? '건 새 소식' : '', line, open });
+  }
+  // 05 시스템 건강(열린 운영 계정만)
+  if (rsiOn === true) {
+    const h = isObj(rsi) && rsi.visible ? rsi : null;
+    const s = isObj(rsiRaw?.summary) ? rsiRaw.summary : null;
+    const first = Array.isArray(h?.rows) ? h.rows[0] : null;
+    const waiting = first?.key === 'proposals' && !first.unread && Array.isArray(first.more) ? first.more.filter(m => Array.isArray(m) && m[0] === 'acts' && m[2] === '결정').length : 0;
+    const stopped = s?.off === true || s?.paused === true;
+    const runs = Array.isArray(s?.runs) ? s.runs.filter(isObj) : [];
+    const broken = runs.length && RSI_ATTENTION.includes(runs[0].상태);
+    const parts = [];
+    let tone = 'idle', word = '확인 전';
+    if (!h) parts.push('시스템 건강 기록을 아직 읽지 못했습니다');
+    else if (h.problem) { tone = 'warn'; word = '읽지 못함'; parts.push(cleanText(h.say || '시스템 건강 기록을 읽지 못했습니다')); }
+    else {
+      if (stopped) parts.push('자동 개선이 멈춰 있습니다');
+      if (broken) parts.push('마지막 무인 실행이 끊겼습니다');
+      if (h.stale) parts.push('계기판을 새로 재지 못했습니다');
+      if (h.unchecked) parts.push('원격 기준을 확인하지 못했습니다');
+      if (waiting) parts.push(`결정을 기다리는 제안 ${waiting}건`);
+      if (!parts.length) parts.push(cleanText(h.say || '자동 개선이 정상으로 돌고 있습니다'));
+      if (stopped) { tone = 'warn'; word = '멈춤'; }
+      else if (broken) { tone = 'warn'; word = '끊김'; }
+      else if (h.stale || h.unchecked) { tone = 'warn'; word = '확인 필요'; }
+      else if (waiting) { tone = 'warn'; word = '결정 대기'; }
+      else if (s?.latest) { tone = 'ok'; word = '건강'; }
+      else { tone = 'idle'; word = '잰 적 없음'; }
+    }
+    if (busy.rsi) { tone = 'run'; word = '최신화 중'; }
+    rows.push({ key: 'rsi', tone, word, value: waiting ? String(waiting) : '', unit: waiting ? '건 결정 대기' : '', line: parts.join(', '), open: { kind: 'room', key: 'rsi' } });
+  }
+
+  const steps = rows.map(r => r.key);
+  const stepKey = sweepStepKey({ ...sw, phase }, steps);
+  for (const [i, r] of rows.entries()) {
+    r.no = String(i + 1).padStart(2, '0');
+    r.title = r.title || OFFICE_COCKPIT_TITLE[r.key];
+    r.gauge = null;
+    const res = results[r.key];
+    if (stepKey === r.key) { r.tone = 'run'; r.word = '최신화 중'; }
+    // 최신화하지 못한 칸은 예전 판이 양호여도 확인 필요다. 시간 안에 끝나지 않아 아직 도는 칸(refreshing)은 「최신화 중」으로 남는다
+    else if (res === 'warn' && r.tone !== 'warn' && r.tone !== 'run') { r.tone = 'warn'; r.word = '확인 필요'; }
+    r.checked = typeof res === 'string';
+    r.line = cleanText(r.line);
+    r.aria = cleanText([`${r.no} ${r.title}`, r.word, r.value ? `${r.value}${r.unit ? ' ' + r.unit : ''}` : '', r.line, r.open ? '눌러서 자세히 보기' : ''].filter(Boolean).join(', '));
+  }
+
+  const warns = rows.filter(r => r.tone === 'warn').length;
+  // 「모두 최신」은 보이는 모든 줄이 실제로 양호일 때만이다(설계 0절 P1-12)
+  const allOk = rows.length > 0 && rows.every(r => r.tone === 'ok');
+  // 회차는 끝났어도 끝 시간을 넘겨 아직 최신화 중인 줄이 있으면 완료라 하지 않는다(GPT 검수 GB8)
+  const stillRunning = phase === 'done' && rows.some(r => r.tone === 'run');
+  const progress = sweepProgress(sw, steps);
+  const percent = Math.round(progress * 100);
+  const now0 = rows.find(r => r.key === stepKey);
+  const headline = phase === 'running' ? '사무실을 한 번에 최신화하고 있습니다'
+    : stillRunning ? '일부 영역을 아직 최신화하고 있습니다'
+    : phase === 'done' ? (warns ? `확인이 필요한 영역이 ${warns}곳 남아 있습니다` : allOk ? '모든 영역을 최신으로 확인했습니다' : '최신화를 마쳤습니다')
+      : warns ? `확인이 필요한 영역이 ${warns}곳 있습니다`
+        : allOk ? '모든 영역이 최신 상태입니다'
+          : '오늘 사무실 일을 한 번에 최신화합니다';
+  const names = { todo: '일감과 고객 문의', sns: 'SNS 상태', site: rows.find(r => r.key === 'site')?.title === OFFICE_SITE_TITLE_PLAIN ? '내 사이트' : '방문자와 내 사이트', biz: '사업 조사', rsi: '시스템 건강' };
+  const lead = `${josa(rows.map(r => names[r.key]).join(', '), ['을', '를'])} 한 번에 다시 읽습니다.`;
+  const stage = phase === 'running' ? (now0 ? `${now0.no} ${OFFICE_STAGE_WORD[now0.key]}` : '최신화 중') : stillRunning ? '최신화 중' : phase === 'done' ? (allOk && !warns ? SWEEP_STAGE.done : '최신화 완료') : '최신화 전';
+  const last = agoWords(sw.lastRunAt, now);
+  const foot = phase === 'running' ? OFFICE_DOING[stepKey] || '사무실을 최신화하고 있습니다' : last ? `마지막 최신화 ${last}` : '아직 한 번도 최신화하지 않았습니다';
+  // 점검실 점검이 도는 동안에는 이 단추를 막고 그 사실을 말한다(GPT 검수 GA10)
+  const cta = phase === 'running' ? { label: OFFICE_CTA.busy, busy: true, disabled: true }
+    : otherRunning === 'checkup' ? { label: '점검실 점검 중', busy: false, disabled: true }
+      : { label: phase === 'done' ? OFFICE_CTA.again : OFFICE_CTA.run, busy: false, disabled: false };
+  const f = isObj(features) ? features : {};
+  const links = [
+    ...(firstrunDue === true ? [{ key: 'firstrun', label: '처음 안내 시작하기', run: { kind: 'room', key: 'todo' } }] : []),
+    ...(typeof f.competitors === 'string' && f.competitors ? [{ key: 'competitors', label: '경쟁사', run: { kind: 'office-feature', feature: 'competitors', deptId: f.competitors } }] : []),
+    ...(typeof f.contests === 'string' && f.contests ? [{ key: 'contests', label: '공모전 조사관', run: { kind: 'office-feature', feature: 'contests', deptId: f.contests } }] : []),
+    ...(typeof f.oss === 'string' && f.oss ? [{ key: 'oss', label: '오픈소스', run: { kind: 'office-feature', feature: 'oss', deptId: f.oss } }] : []),
+    // 사업계획서는 모든 회원의 방이다. 04가 조사관으로 가도 콕핏에서 바로 갈 수 있다(설계 2.2절 4, GPT 검수 GB20)
+    { key: 'bizplan', label: '사업계획서', run: { kind: 'room', key: 'bizplan' } },
+    ...(paletteOn ? [{ key: 'palette', label: '모든 도구 찾기', kbd: 'Ctrl K', run: { kind: 'palette' } }] : []),
+  ];
+  return {
+    visible: true, kind: 'office', steps, phase, step: stepKey ? steps.indexOf(stepKey) : -1, stepKey, progress, percent, stage,
+    headline: cleanText(headline), lead: cleanText(lead), foot: cleanText(foot), cta, rows, warns, links, lastRunAt: num0(sw.lastRunAt),
   };
 }
