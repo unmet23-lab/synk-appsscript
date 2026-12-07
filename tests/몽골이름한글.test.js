@@ -1,0 +1,622 @@
+'use strict';
+// 몽골 이름 → 한글(tools/lib/몽골이름한글.js)과 손글씨이름 수집(tools/손글씨이름수집.js) 시험.
+// 댓글은 모두 지어낸 글이다(실제 댓글 · 작성자 정보 없음).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+
+const 이름 = require('../tools/lib/몽골이름한글.js');
+const 수집 = require('../tools/손글씨이름수집.js');
+
+const 저장소 = path.resolve(__dirname, '..');
+const 도구 = path.join(저장소, 'tools', '손글씨이름수집.js');
+const 임시 = (p) => fs.mkdtempSync(path.join(os.tmpdir(), `synk-name-${p}-`));
+
+test('정본 사전 — 고유 키 77종 이상, 지시한 대표 이름이 모두 정확한 한글로 나온다', () => {
+  assert.ok(Object.keys(이름.정본사전).length >= 77);
+  assert.equal(new Set(Object.keys(이름.정본사전).map((k) => k.toLowerCase())).size, Object.keys(이름.정본사전).length);
+  const 기대 = {
+    'Бат-Эрдэнэ': '바트에르데네', 'Анужин': '아누진', 'Тэмүүлэн': '테물렌', 'Хулан': '훌란', 'Энхжин': '엥흐진', 'Номин': '노민',
+    'Мөнх-Эрдэнэ': '뭉흐에르데네', 'Түшиг': '투시그', 'Энхсайхан': '엥흐사이한', 'Номин-Эрдэнэ': '노민에르데네', 'Солонго': '솔롱고', 'Болормаа': '볼로르마', 'Төгөлдөр': '투굴두르', 'Мишээл': '미셸', 'Гантулга': '간툴가',
+    'Билгүүн': '빌군', 'Уянга': '오양가', 'Хүслэн': '후슬렌', 'Амина': '아미나', 'Эгшиглэн': '에그시글렌', 'Намуун': '나문', 'Тэнгис': '텡기스', 'Чингүүн': '칭군',
+  };
+  for (const [k, v] of Object.entries(기대)) {
+    const r = 이름.변환하기(k);
+    assert.equal(r.허용, true, k);
+    assert.equal(r.한글, v, k);
+    assert.equal(r.출처, '사전', k);
+    assert.deepEqual(r.음절, Array.from(v), k);
+  }
+  // Мөнх 계열은 같은 「뭉흐」로 맞춘다
+  for (const [k, v] of Object.entries(이름.정본사전)) if (/^Мөнх/.test(k)) assert.ok(String(v).startsWith('뭉흐'), k);
+});
+
+test('규칙 변환기 — 사전 밖 키릴 이름도 표기 원칙(장모음 · 받침 · ㄹㄹ · нг · ш)대로 바뀌고 사전 표기 대부분과 맞는다', () => {
+  const 기대 = { 'Тамир': '타미르', 'Оргил': '오르길', 'Нарангэрэл': '나랑게렐', 'Хишигбаяр': '히시그바야르', 'Түвшинжаргал': '투브신자르갈', 'Шижир': '시지르', 'Хонгорзул': '홍고르줄' };
+  for (const [k, v] of Object.entries(기대)) {
+    const r = 이름.변환하기(k);
+    assert.equal(r.허용, true, k);
+    assert.equal(r.출처, '규칙', k);
+    assert.equal(r.한글, v, k);
+  }
+  // 규칙만으로도 사전 표기와 같은 이름(관례 표기 몇을 빼고)
+  for (const k of ['Бат-Эрдэнэ', 'Анужин', 'Тэмүүлэн', 'Хулан', 'Энхжин', 'Номин', 'Солонго', 'Болормаа', 'Төгөлдөр', 'Мишээл', 'Гантулга', 'Билгүүн', 'Хүслэн', 'Эгшиглэн', 'Намуун', 'Тэнгис', 'Чингүүн', 'Батбаяр']) {
+    const v = 이름.정본사전[k];
+    assert.equal(이름.규칙변환(k).join(''), v, k);
+  }
+  // 음절분해는 완성형 음절마다 초 · 중 · 종성
+  const r = 이름.변환하기('Тамир');
+  assert.deepEqual(r.음절분해[2], { 음절: '르', 초성: 'ㄹ', 중성: 'ㅡ', 종성: '' });
+  assert.deepEqual(이름.변환하기('Хулан').음절분해[0], { 음절: '훌', 초성: 'ㅎ', 중성: 'ㅜ', 종성: 'ㄹ' });
+});
+
+test('하이픈 이름 · 사전 조각 잇기 · 라틴 표기(ö · ü 포함) — 띄어 쓴 두 마디는 받지 않는다', () => {
+  assert.equal(이름.변환하기('Бат-Эрдэнэ').한글, '바트에르데네');
+  assert.equal(이름.변환하기('Бат Эрдэнэ').사유, '전체 이름(부칭 · 2어절 이상)');
+  assert.equal(이름.변환하기('Temüülen').한글, '테물렌');
+  assert.equal(이름.변환하기('Temüülen').이름, 'Тэмүүлэн');
+  assert.equal(이름.변환하기('Mönkh-Erdene').한글, '뭉흐에르데네');
+  assert.equal(이름.변환하기('Mönkh-Erdene').이름, 'Мөнх-Эрдэнэ');
+  assert.equal(이름.변환하기('бат-эрдэнэ').이름, 'Бат-Эрдэнэ');
+  const 조각 = 이름.변환하기('Анар-Тамир');
+  assert.equal(조각.한글, '아나르타미르');
+  assert.equal(조각.출처, '규칙');
+  assert.equal(이름.변환하기('Anujin').한글, '아누진');
+  assert.equal(이름.변환하기('Bat-Erdene').한글, '바트에르데네');
+});
+
+test('요청 문장에서 이름 토큰만 뽑는다', () => {
+  assert.equal(이름.이름뽑기('Миний нэр Анужин'), 'Анужин');
+  assert.equal(이름.이름뽑기('Анужин бичиж өгөөч 🙏🙏'), 'Анужин');
+  assert.equal(이름.이름뽑기('  Бат-Эрдэнэ!!! '), 'Бат-Эрдэнэ');
+  assert.equal(이름.이름뽑기('Намайг Хулан гэдэг. Солонгос үсгээр бичээрэй'), 'Хулан');
+  assert.equal(이름.이름뽑기('my name is Anujin pls'), 'Anujin');
+  assert.equal(이름.이름뽑기('😍😍👏'), null);
+  const r = 이름.변환하기('Миний нэр Анужин 😊');
+  assert.equal(r.원래이름, 'Анужин');
+  assert.equal(이름.답글문구(r), 'Анужин → 아누진 ✍️');
+});
+
+test('답글 문구 — 하나면 「이름 → 한글 ✍️」, 둘로 갈리면 「한글1 / 한글2」', () => {
+  assert.equal(이름.답글문구(이름.변환하기('Хулан')), 'Хулан → 훌란 ✍️');
+  assert.equal(이름.답글문구(이름.변환하기('Наран')), 'Наран → 나란 / 나랑 ✍️');
+  assert.throws(() => 이름.답글문구({ 허용: false, 사유: 'x' }));
+});
+
+test('안전 필터 — 욕설 · 유명인 · 전화 · 메일 · 주소 · 핸들 · 3어절 · 머리글자 · 남의 이름 · 길이 · 스팸은 거절', () => {
+  const 거절 = {
+    'сука': '금지어 · 욕설',
+    'fuck you': '금지어 · 욕설',
+    'Чингис': '유명인 · 정치인',
+    'Чингис хаан бичээч': '유명인 · 정치인',
+    'Путин': '유명인 · 정치인',
+    'Трамп': '유명인 · 정치인',
+    'BTS': '유명인 · 정치인',
+    'Миний нэр Анужин 99112233': '숫자 · 전화번호',
+    '+976 9911 2233': '숫자 · 전화번호',
+    'test@example.com': '연락처 · 핸들 · 주소',
+    'https://example.com/x': '연락처 · 핸들 · 주소',
+    '@someone_handle Анужин': '연락처 · 핸들 · 주소',
+    'Батын Анужин Болд': '전체 이름(부칭 · 2어절 이상)',
+    'Б. Анужин': '전체 이름(부칭 · 2어절 이상)',
+    'Батын Анужин': '전체 이름(부칭 · 2어절 이상)',
+    'Оюун Эрдэнэ': '전체 이름(부칭 · 2어절 이상)',
+    'Миний аавын нэр Анужин': '남의 이름',
+    'Миний ээжийн нэр Номин': '남의 이름',
+    'Багшийн нэр Хулан': '남의 이름',
+    'Дүүгийн нэр Тамир': '남의 이름',
+    'Chingis': '유명인 · 정치인',
+    'Chingiis': '유명인 · 정치인',
+    'Tramp': '유명인 · 정치인',
+    'Battulga': '유명인 · 정치인',
+    'Elbegdorj': '유명인 · 정치인',
+    'Chimin': '유명인 · 정치인',
+    'Suka': '금지어 · 욕설',
+    'Pizda': '금지어 · 욕설',
+    'Миний нэр Анужин ９９１１２２３３': '숫자 · 전화번호',
+    'Анужин example.edu': '연락처 · 핸들 · 주소',
+    'Хулан school.ac.mn': '연락처 · 핸들 · 주소',
+    'Гоё бичлэг байна': '일반 감상 댓글',
+    'Солонгос хэл сурмаар байна': '일반 감상 댓글',
+    'Nice video!': '일반 감상 댓글',
+    'Nice video': '일반 감상 댓글',
+    'Wow amazing': '일반 감상 댓글',
+    'Tamir': '이름 요청 아님(라틴 낱말 단독)',
+    'Beautiful Mongolia': '이름 요청 아님(라틴 낱말 단독)',
+    'Nice Bold Erdene': '전체 이름(부칭 · 2어절 이상)',
+    'Миний найзын нэр Хулан': '남의 이름',
+    'Ээжийн нэр Номин': '남의 이름',
+    'А': '너무 짧음(2자 미만)',
+    'Ааааааааааааааааааааааааааааа': '너무 김(24자 초과)',
+    'Хшщбв': '이름 꼴 아님(모음 없음)',
+    'Ану진': '이름 꼴 아님(키릴 · 라틴 글자만)',
+    'Anuжин': '이름 꼴 아님(키릴 · 라틴 글자만)',
+    'Аааана': '이름 꼴 아님(같은 글자 되풀이)',
+    '': '빈 글',
+    '😍👍': '이름을 찾지 못함',
+  };
+  for (const [글, 사유] of Object.entries(거절)) {
+    const r = 이름.변환하기(글);
+    assert.equal(r.허용, false, 글);
+    assert.equal(r.사유, 사유, 글);
+    assert.equal(이름.안전검사(글).허용, false, 글);
+  }
+  // 「Чингүүн」은 유명인 「Чингис」과 앞머리가 비슷해도 막지 않는다
+  assert.equal(이름.변환하기('Чингүүн').허용, true);
+  assert.deepEqual(이름.안전검사('Миний нэр Хулан'), { 허용: true, 사유: null });
+  // 라틴 단독 낱말은 사전에 있거나 이름 요청 신호어가 있을 때만
+  assert.equal(이름.변환하기('Anujin').한글, '아누진');
+  for (const 글 of ['my name is Tamir', 'minii ner Tamir', 'Tamir bichij ogooch', 'write Tamir in korean', 'Миний нэр Tamir']) {
+    const r = 이름.변환하기(글);
+    assert.equal(r.허용, true, 글);
+    assert.equal(r.한글, '타미르', 글);
+  }
+  assert.equal(이름.변환하기('Гоё бичлэг байна! Миний нэр Анужин').한글, '아누진');
+});
+
+// ─────────────────────────────── 수집 ───────────────────────────────
+function 편만들기(마케팅, 폴더, { md = '', 준비 = null, config = null } = {}) {
+  const d = path.join(마케팅, 폴더);
+  fs.mkdirSync(path.join(d, '게시'), { recursive: true });
+  if (md) fs.writeFileSync(path.join(d, '기획.md'), md);
+  if (준비) fs.writeFileSync(path.join(d, '게시', '준비.json'), JSON.stringify(준비));
+  if (config) { fs.mkdirSync(path.join(d, 'remotion', 'src', 'name'), { recursive: true }); fs.writeFileSync(path.join(d, 'remotion', 'src', 'name', 'config.ts'), config); }
+  return d;
+}
+
+const PII표식 = ['synthetic_author', 'fake_handle_77', 'profile.example', 'UID-PII-123', '가상작성자'];
+const 댓글묶음 = () => ({
+  comments: [
+    { commentId: 'c1', text: 'Миний нэр Анужин', author: 'synthetic_author', authorHandle: '@fake_handle_77', profileUrl: 'https://profile.example/u', userId: 'UID-PII-123' },
+    { commentId: 'c2', text: 'Анужин бичиж өгөөч 🙏', author: '가상작성자' },
+    { commentId: 'c3', 댓글: 'Тамир', username: 'fake_handle_77' },
+    { commentId: 'c4', text: 'Батбаяр' },
+    { commentId: 'c5', text: 'Путин' },
+    { commentId: 'c6', text: '99112233 залга' },
+    { commentId: 'c7', text: 'Гоё бичлэг байна! 👍👍 Миний найзын нэр Хулан' },
+  ],
+});
+
+test('수집 — 이름 요청을 장부에 더하고, PII는 장부 · 답글 출력 · 답글기록 · 결과 어디에도 없다', () => {
+  const d = 임시('collect');
+  const 마케팅 = path.join(d, 'docs', '마케팅');
+  편만들기(마케팅, 'LAB_몽골이름한글2_mn_20261207', { md: '# 몽골 이름 — Батбаяр(3음절) → 바트바야르(5음절)\nБат → 바트 풀이' });
+  const 후보파일 = path.join(d, '후보.json');
+  const 입력 = path.join(d, '댓글.json');
+  fs.writeFileSync(입력, JSON.stringify(댓글묶음()));
+  const 답글기록 = path.join(d, '편', '게시', '답글기록.json');
+  const 답글출력 = path.join(os.tmpdir(), `synk-reply-${process.pid}-${Date.now()}.json`);
+  try {
+    const r = 수집.수집하기({ 입력, 후보파일, 답글출력, 답글기록, 마케팅폴더: 마케팅, 날짜: '2026-12-08' });
+    assert.equal(r.읽은댓글, 7);
+    assert.equal(r.답글수, 4);
+    assert.deepEqual(r.거절, { '유명인 · 정치인': 1, '숫자 · 전화번호': 1, '남의 이름': 1 });
+    const 장부 = JSON.parse(fs.readFileSync(후보파일, 'utf8'));
+    assert.equal(장부.schema, 'synk-handwriting-name-queue/v1');
+    assert.deepEqual(장부.후보.map((x) => [x.이름, x.요청수, x.제작됨]), [['Анужин', 2, false], ['Батбаяр', 1, true], ['Тамир', 1, false]]);
+    for (const x of 장부.후보) assert.deepEqual(Object.keys(x).sort(), ['음절', '이름', '제작됨', '첫요청일', '최근요청일', '요청수', '한글'].sort());
+    const 답 = JSON.parse(fs.readFileSync(답글출력, 'utf8'));
+    assert.deepEqual(답.답글.map((x) => x.commentId), ['c1', 'c2', 'c3', 'c4']);
+    assert.equal(답.답글[0].답글, 'Анужин → 아누진 ✍️');
+    assert.deepEqual(Object.keys(답.답글[0]).sort(), ['commentId', '답글'].sort());
+    const 기록 = JSON.parse(fs.readFileSync(답글기록, 'utf8'));
+    assert.deepEqual(기록.날짜별건수, { '2026-12-08': 4 });
+    for (const 글 of [fs.readFileSync(후보파일, 'utf8'), fs.readFileSync(답글출력, 'utf8'), fs.readFileSync(답글기록, 'utf8'), JSON.stringify(r)]) {
+      for (const p of PII표식) assert.equal(글.includes(p), false, p);
+    }
+    // 답글기록에는 이름이 없다(건수만)
+    for (const n of ['Анужин', 'Тамир', 'Батбаяр', '아누진']) assert.equal(fs.readFileSync(답글기록, 'utf8').includes(n), false, n);
+    // 다음 날 다시 — 건수는 날짜별로 더하고 기존 칸은 지킨다
+    수집.수집하기({ 댓글들: [{ text: 'Тамир' }, 'Номин'], 후보파일, 답글기록, 기록확정: true, 마케팅폴더: 마케팅, 날짜: '2026-12-09' });
+    const 기록2 = JSON.parse(fs.readFileSync(답글기록, 'utf8'));
+    assert.deepEqual(기록2.날짜별건수, { '2026-12-08': 4, '2026-12-09': 2 });
+    const 타미르 = JSON.parse(fs.readFileSync(후보파일, 'utf8')).후보.find((x) => x.이름 === 'Тамир');
+    assert.deepEqual([타미르.요청수, 타미르.첫요청일, 타미르.최근요청일], [2, '2026-12-08', '2026-12-09']);
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+    fs.rmSync(답글출력, { force: true });
+  }
+});
+
+test('답글기록 — 기존 날짜별 기록 칸은 남기고 날짜별건수만 더한다', () => {
+  const d = 임시('replylog');
+  const 기록파일 = path.join(d, '답글기록.json');
+  fs.writeFileSync(기록파일, JSON.stringify({ 설명: '기존', 날짜별: [{ 날짜: '2026-11-01', 답글: 1 }] }));
+  try {
+    수집.수집하기({ 댓글들: ['Хулан', 'Номин', 'сука'], 후보파일: path.join(d, '후보.json'), 답글기록: 기록파일, 기록확정: true, 마케팅폴더: path.join(d, '없음'), 날짜: '2026-12-08' });
+    const j = JSON.parse(fs.readFileSync(기록파일, 'utf8'));
+    assert.equal(j.설명, '기존');
+    assert.deepEqual(j.날짜별, [{ 날짜: '2026-11-01', 답글: 1 }]);
+    assert.deepEqual(j.날짜별건수, { '2026-12-08': 2 });
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('답글기록 — 답글출력도 --기록확정도 없으면 건수를 더하지 않고, 같은 commentId는 한 번만 센다', () => {
+  const d = 임시('replyguard');
+  const 기록파일 = path.join(d, '답글기록.json');
+  const 후보파일 = path.join(d, '후보.json');
+  const 답글출력 = path.join(d, '답글.json');
+  try {
+    const r = 수집.수집하기({ 댓글들: ['Хулан', 'Номин'], 후보파일, 답글기록: 기록파일, 마케팅폴더: path.join(d, '없음'), 날짜: '2026-12-08' });
+    assert.equal(r.답글기록반영, false);
+    assert.equal(fs.existsSync(기록파일), false);
+    const 중복 = [{ commentId: 'x1', text: 'Хулан' }, { commentId: 'x1', text: 'Хулан' }, { commentId: 'x2', text: 'Номин' }, { commentId: 'x2', text: 'Тамир' }];
+    const r2 = 수집.수집하기({ 댓글들: 중복, 후보파일, 답글출력, 답글기록: 기록파일, 마케팅폴더: path.join(d, '없음'), 날짜: '2026-12-09' });
+    assert.equal(r2.답글기록반영, true);
+    assert.equal(r2.중복댓글, 2);
+    assert.equal(r2.답글수, 2);
+    assert.deepEqual(JSON.parse(fs.readFileSync(기록파일, 'utf8')).날짜별건수, { '2026-12-09': 2 });
+    assert.deepEqual(JSON.parse(fs.readFileSync(답글출력, 'utf8')).답글.map((x) => x.commentId), ['x1', 'x2']);
+    const 수 = Object.fromEntries(수집.장부읽기(후보파일).후보.map((x) => [x.이름, x.요청수]));
+    assert.deepEqual(수, { 'Хулан': 2, 'Номин': 2 });
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('답글기록 형식이 틀리면(배열 · 날짜별건수 배열 · 깨진 JSON) 덮어쓰지 않고, 후보 장부도 쓰기 전에 멈춘다', () => {
+  const d = 임시('replybad');
+  const 후보파일 = path.join(d, '후보.json');
+  try {
+    for (const [이름, 원] of [['배열', '[1,2]'], ['건수배열', JSON.stringify({ 날짜별건수: [3] })], ['깨짐', '{ "x": ']]) {
+      const 기록파일 = path.join(d, `${이름}.json`);
+      fs.writeFileSync(기록파일, 원);
+      assert.throws(() => 수집.수집하기({ 댓글들: ['Хулан'], 후보파일, 답글기록: 기록파일, 기록확정: true, 마케팅폴더: path.join(d, '없음'), 날짜: '2026-12-08' }), /답글기록/);
+      assert.equal(fs.readFileSync(기록파일, 'utf8'), 원, 이름);
+      assert.equal(fs.existsSync(후보파일), false, 이름);
+    }
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('잠금 DB는 공개 저장소 밖 OS 임시 폴더(synk-name-locks/<해시>.lock.sqlite)에 둔다', () => {
+  const p = 수집.잠금경로(수집.기본후보파일);
+  assert.equal(path.dirname(p), path.join(os.tmpdir(), 'synk-name-locks'));
+  assert.match(path.basename(p), /^[0-9a-f]{24}\.lock\.sqlite$/);
+  assert.notEqual(수집.잠금경로(path.join(os.tmpdir(), 'a.json')), p);
+});
+
+test('답글 출력 경로 — 「..보관」 같은 이름은 저장소 밖으로 오판하지 않고, 저장소를 가리키는 링크로 빠져나가지 못한다', (t) => {
+  const d = 임시('repo');
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 뿌리 = path.join(d, 'repo');
+  fs.mkdirSync(path.join(뿌리, '..보관'), { recursive: true });
+  fs.mkdirSync(path.join(뿌리, '.tmp'), { recursive: true });
+  assert.throws(() => 수집.답글출력경로확인(path.join(뿌리, '..보관', 'r.json'), { 저장소뿌리: 뿌리 }), /공개 저장소/);
+  assert.equal(수집.답글출력경로확인(path.join(뿌리, '.tmp', 'r.json'), { 저장소뿌리: 뿌리 }), path.join(뿌리, '.tmp', 'r.json'));
+  const 밖 = path.join(d, '밖');
+  fs.mkdirSync(밖);
+  assert.equal(수집.답글출력경로확인(path.join(밖, 'r.json'), { 저장소뿌리: 뿌리 }), path.join(밖, 'r.json'));
+  // 저장소 밖의 링크가 저장소 docs/를 가리키면 막는다
+  fs.mkdirSync(path.join(뿌리, 'docs'));
+  const 링크 = path.join(d, '링크');
+  try { fs.symlinkSync(path.join(뿌리, 'docs'), 링크, 'junction'); } catch { t.diagnostic('링크를 만들 수 없는 환경 — 링크 검사만 생략'); return; }
+  assert.throws(() => 수집.답글출력경로확인(path.join(링크, '새폴더', 'r.json'), { 저장소뿌리: 뿌리 }), /공개 저장소/);
+});
+
+test('답글 출력은 공개 저장소 안(docs/ 등)에 쓰지 않는다 — .tmp/와 저장소 밖만', () => {
+  assert.throws(() => 수집.답글출력경로확인(path.join(저장소, 'docs', '답글.json')), /공개 저장소/);
+  assert.throws(() => 수집.답글출력경로확인(path.join(저장소, 'tools', 'x.json')), /공개 저장소/);
+  assert.throws(() => 수집.답글출력경로확인(path.join(저장소, '.tmp')), /공개 저장소/);
+  assert.equal(수집.답글출력경로확인(path.join(저장소, '.tmp', 'r.json')), path.join(저장소, '.tmp', 'r.json'));
+  const 밖 = path.join(os.tmpdir(), 'r.json');
+  assert.equal(수집.답글출력경로확인(밖), path.resolve(밖));
+  // 막히면 장부도 건드리지 않는다
+  const d = 임시('guard');
+  try {
+    assert.throws(() => 수집.수집하기({ 댓글들: ['Хулан'], 후보파일: path.join(d, '후보.json'), 답글출력: path.join(저장소, 'docs', 'x.json'), 마케팅폴더: d }), /공개 저장소/);
+    assert.equal(fs.existsSync(path.join(d, '후보.json')), false);
+    assert.equal(fs.existsSync(path.join(저장소, 'docs', 'x.json')), false);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('이미 만든 이름은 다음후보에서 빠진다 — 기획.md 화살표 · 준비.json 칸 · config.ts mongolian', () => {
+  const d = 임시('made');
+  const 마케팅 = path.join(d, '마케팅');
+  편만들기(마케팅, 'LAB_몽골이름한글_mn_20261027', { md: '예시 Цэцэг → 체첵 · Батбаяр → 바트바야르 · Бат → 바트' });
+  편만들기(마케팅, 'LAB_손글씨이름_mn_20261209', { 준비: { 브랜드: 'LAB', 형식: '손글씨이름', 손글씨이름: { 이름: 'Анужин' } } });
+  편만들기(마케팅, 'LAB_손글씨이름_mn_20261210', { config: "export const config = { mongolian: 'Хулан', hangul: '훌란' };" });
+  편만들기(마케팅, 'LAB_다른편_20261210', { md: 'Номин → 노민' });
+  const 후보파일 = path.join(d, '후보.json');
+  try {
+    const 만든 = 수집.제작된이름들(마케팅);
+    assert.deepEqual([...만든].sort(), ['Анужин', 'Батбаяр', 'Хулан', 'Цэцэг'].sort());
+    수집.수집하기({ 댓글들: ['Анужин', 'Анужин', 'Анужин', 'Хулан', 'Хулан', 'Номин', 'Тамир', 'Тамир'], 후보파일, 마케팅폴더: 마케팅, 날짜: '2026-12-08' });
+    const 다음 = 수집.다음후보({ 수: 3, 후보파일, 마케팅폴더: 마케팅 });
+    assert.deepEqual(다음.map((x) => [x.이름, x.요청수]), [['Тамир', 2], ['Номин', 1]]);
+    assert.deepEqual(다음[0], { 이름: 'Тамир', 한글: '타미르', 음절: ['타', '미', '르'], 요청수: 2, 첫요청일: '2026-12-08', 최근요청일: '2026-12-08', 제작됨: false });
+    const 장부 = 수집.장부읽기(후보파일);
+    assert.equal(장부.후보.find((x) => x.이름 === 'Анужин').제작됨, true);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('정본 장부(운영 파일) — 상태와 상관없이 스키마 · 허용 칸 · 정렬 · PII 없음만 본다', () => {
+  const 원 = fs.readFileSync(수집.기본후보파일, 'utf8');
+  const 장부 = 수집.장부읽기(수집.기본후보파일);
+  assert.equal(장부.schema, 'synk-handwriting-name-queue/v1');
+  const 정렬 = [...장부.후보].sort((a, b) => (b.요청수 - a.요청수) || (a.이름 < b.이름 ? -1 : a.이름 > b.이름 ? 1 : 0));
+  assert.deepEqual(장부.후보.map((x) => x.이름), 정렬.map((x) => x.이름));
+  const 허용칸 = new Set(['이름', '한글', '음절', '요청수', '첫요청일', '최근요청일', '제작됨', '출처']);
+  for (const x of 장부.후보) {
+    for (const k of Object.keys(x)) assert.ok(허용칸.has(k), k);
+    assert.equal(typeof x.이름, 'string');
+    assert.equal(typeof x.한글, 'string');
+    assert.ok(Array.isArray(x.음절));
+    assert.ok(Number.isInteger(x.요청수) && x.요청수 >= 0);
+  }
+  assert.ok(!/[A-Za-z]:\\Users|\/home\/|\/Users\/|@[A-Za-z0-9_.]+|commentId|author|userId|https?:\/\//.test(원));
+});
+
+test('장부 사본 — 초기시드 5개 · 제작된 이름 · 다음후보 · 제외(다시 세우는 자기 편)', () => {
+  const d = 임시('ledger');
+  const 마케팅 = path.join(d, '마케팅');
+  편만들기(마케팅, 'LAB_몽골이름한글_mn_20261027', { md: 'Батбаяр → 바트바야르' });
+  편만들기(마케팅, 'LAB_손글씨이름_mn_20261209', { 준비: { 손글씨이름: { 이름: 'Номин' } } });
+  const 후보파일 = path.join(d, '후보.json');
+  const 시드 = ['Анужин', 'Хулан', 'Тэмүүлэн', 'Номин', 'Солонго'].map((n) => ({ ...이름.변환하기(n), 요청수: 0 }));
+  const 장부 = { schema: 수집.장부스키마, 설명: '시험', 갱신: '2026-12-07', 후보: [
+    ...시드.map((r) => ({ 이름: r.이름, 한글: r.한글, 음절: r.음절, 요청수: 0, 첫요청일: null, 최근요청일: null, 제작됨: false, 출처: '초기시드' })),
+    { 이름: 'Батбаяр', 한글: '바트바야르', 음절: ['바', '트', '바', '야', '르'], 요청수: 0, 첫요청일: null, 최근요청일: null, 제작됨: true },
+  ] };
+  fs.writeFileSync(후보파일, JSON.stringify(장부));
+  try {
+    const 읽은 = 수집.장부읽기(후보파일);
+    assert.equal(읽은.후보.filter((x) => x.출처 === '초기시드').length, 5);
+    for (const x of 읽은.후보) assert.equal(이름.변환하기(x.이름).한글, x.한글);
+    const 다음 = 수집.다음후보({ 수: 2, 후보파일, 마케팅폴더: 마케팅 });
+    assert.equal(다음.length, 2);
+    assert.ok(다음.every((x) => !x.제작됨 && x.이름 !== 'Номин' && x.이름 !== 'Батбаяр'));
+    const 다시 = 수집.다음후보({ 수: 10, 후보파일, 마케팅폴더: 마케팅, 제외: ['Номин'] });
+    assert.ok(다시.some((x) => x.이름 === 'Номин'));
+    assert.ok(!다시.some((x) => x.이름 === 'Батбаяр'));
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('OS잠금 동시 수집 — 프로세스 여섯이 같은 장부에 동시에 써도 요청 수를 잃지 않는다', async () => {
+  const d = 임시('race');
+  const 후보파일 = path.join(d, '후보.json');
+  const 입력 = path.join(d, '댓글.json');
+  fs.writeFileSync(입력, JSON.stringify(['Анужин', 'Тамир', 'Тамир', 'Оргил', 'Хулан']));
+  const N = 6;
+  try {
+    const 끝 = await Promise.all(Array.from({ length: N }, () => new Promise((res) => {
+      const p = spawn(process.execPath, [도구, '수집', '--입력', 입력, '--후보파일', 후보파일, '--마케팅폴더', path.join(d, '없음'), '--날짜', '2026-12-08', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '', err = '';
+      p.stdout.on('data', (b) => { out += b; });
+      p.stderr.on('data', (b) => { err += b; });
+      p.on('close', (code) => res({ code, out, err }));
+    })));
+    for (const r of 끝) assert.equal(r.code, 0, r.err);
+    const 장부 = 수집.장부읽기(후보파일);
+    const 수 = Object.fromEntries(장부.후보.map((x) => [x.이름, x.요청수]));
+    assert.deepEqual(수, { 'Анужин': N, 'Тамир': 2 * N, 'Оргил': N, 'Хулан': N });
+    assert.deepEqual(장부.후보.map((x) => x.이름), ['Тамир', 'Анужин', 'Оргил', 'Хулан']);
+    // 임시 파일이 남지 않는다
+    assert.deepEqual(fs.readdirSync(d).filter((f) => f.includes('.tmp-')), []);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('CLI — 변환 · 다음후보 · 잘못된 입력', () => {
+  const r = spawnSync(process.execPath, [도구, '변환', 'Бат-Эрдэнэ', '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const j = JSON.parse(r.stdout);
+  assert.equal(j.한글, '바트에르데네');
+  assert.deepEqual(j.음절, ['바', '트', '에', '르', '데', '네']);
+  const 글 = spawnSync(process.execPath, [도구, '변환', 'Хулан'], { encoding: 'utf8' });
+  assert.equal(글.stdout.trim(), 'Хулан → 훌란 ✍️');
+  const 막힘 = spawnSync(process.execPath, [도구, '변환', 'Путин'], { encoding: 'utf8' });
+  assert.equal(막힘.status, 1);
+  assert.match(막힘.stdout, /유명인/);
+  const d = 임시('cli');
+  try {
+    const 후보파일 = path.join(d, '후보.json');
+    수집.수집하기({ 댓글들: ['Хулан', 'Номин', 'Номин'], 후보파일, 마케팅폴더: path.join(d, '없음'), 날짜: '2026-12-08' });
+    const 다음 = spawnSync(process.execPath, [도구, '다음후보', '--수', '2', '--후보파일', 후보파일, '--마케팅폴더', path.join(d, '없음'), '--json'], { encoding: 'utf8' });
+    assert.equal(다음.status, 0, 다음.stderr);
+    assert.deepEqual(JSON.parse(다음.stdout).map((x) => x.이름), ['Номин', 'Хулан']);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  const 모름 = spawnSync(process.execPath, [도구, '수집', '--모름'], { encoding: 'utf8' });
+  assert.equal(모름.status, 2);
+  const 없음 = spawnSync(process.execPath, [도구, '수집'], { encoding: 'utf8' });
+  assert.equal(없음.status, 1);
+  assert.match(없음.stderr, /--입력/);
+});
+
+// ─────────────────────────────── 3차 마감(1절 · 4절) ───────────────────────────────
+test('CC2 · GC6 — 공백 붙은 구분 줄표는 공백으로, 글자 사이 하이픈 · 유니코드 하이픈은 이름 연결로 본다', () => {
+  for (const 글 of ['Миний нэр - Анужин', 'Анужин - бичиж өгөөч', 'Миний нэр – Анужин', 'Миний нэр —Анужин', 'Анужин— бичиж өгөөч']) {
+    assert.equal(이름.이름뽑기(글), 'Анужин', 글);
+    assert.equal(이름.변환하기(글).한글, '아누진', 글);
+  }
+  for (const 글 of ['Бат‑Эрдэнэ', 'Бат‐Эрдэнэ', 'Бат-Эрдэнэ']) {
+    const r = 이름.변환하기(글);
+    assert.equal(r.허용, true, 글);
+    assert.equal(r.이름, 'Бат-Эрдэнэ', 글);
+    assert.equal(r.한글, '바트에르데네', 글);
+  }
+});
+
+test('GC2 — 전각 ＠ · 글자에 붙은 @핸들도 연락처로 거절한다', () => {
+  for (const 글 of ['hi@Anujin', '＠Anujin', 'Анужин＠Хулан', 'Миний нэр Анужин @x']) {
+    assert.equal(이름.변환하기(글).사유, '연락처 · 핸들 · 주소', 글);
+  }
+});
+
+test('CC1 · GC4 — 일반 감상 · 화제어 문장은 거절하고, 이름 요청 신호어가 있을 때만 라틴 미등록 이름을 받는다', () => {
+  for (const 글 of ['I love Korean food', 'I love Korean language', 'Korean music is so cool', 'Маш гоё байна шүү!', 'Гоё байна шүү', 'Аймар гоё', 'Хаха супер', 'Үнэхээр мундаг юмаа', 'Маш гоё Оргил шүү']) {
+    const r = 이름.변환하기(글);
+    assert.equal(r.허용, false, 글);
+    assert.equal(r.사유, '일반 감상 댓글', 글);
+  }
+  assert.equal(이름.변환하기('I love Korean pizza').사유, '이름 요청 아님(라틴 낱말 단독)');
+  assert.equal(이름.변환하기('Tamir solongos').사유, '이름 요청 아님(라틴 낱말 단독)');
+  assert.equal(이름.변환하기('my name is Temüülen').한글, '테물렌');
+  assert.equal(이름.변환하기('Minii ner Anujin').한글, '아누진');
+  assert.equal(이름.변환하기('call me Tamir').한글, '타미르');
+  // 1어절 단독 키릴 이름 · 사전 이름 · 신호어가 있는 문장은 그대로 받는다
+  for (const [글, 한글] of [['Анужин', '아누진'], ['Бат-Эрдэнэ', '바트에르데네'], ['Оргил', '오르길'], ['Оргил бичиж өгөөч', '오르길'], ['Сайн байна уу Анужин', '아누진']]) {
+    assert.equal(이름.변환하기(글).한글, 한글, 글);
+  }
+});
+
+test('GC5 — Төгс는 감상말이 아니고, 자기소개 구문이 있으면 Сайхан · Баяр도 이름으로 받는다', () => {
+  assert.equal(이름.변환하기('Намайг Төгс гэдэг').이름, 'Төгс');
+  assert.equal(이름.변환하기('Төгс').허용, true);
+  assert.equal(이름.변환하기('Намайг Сайхан гэдэг').이름, 'Сайхан');
+  assert.equal(이름.변환하기('Миний нэр Баяр').이름, 'Баяр');
+  assert.equal(이름.변환하기('Сайхан бичиж өгөөч').이름, 'Сайхан');
+  // 자기소개가 없으면 여전히 감상이다
+  assert.equal(이름.변환하기('Сайхан бичлэг байна').사유, '일반 감상 댓글');
+  // 감상과 이름이 함께면 이름만 뽑는다
+  assert.equal(이름.변환하기('Сайхан бичлэг! Миний нэр Анужин').이름, 'Анужин');
+});
+
+test('CC3 · GC7 · GC8 — 하이픈 뺀 붙임 꼴 · 라틴 중복 글자 축약 · 라틴→키릴 뒤 가족어도 다시 막는다', () => {
+  assert.equal(이름.변환하기('Пу-тин').사유, '유명인 · 정치인');
+  assert.equal(이름.변환하기('Тра-мп').사유, '유명인 · 정치인');
+  assert.equal(이름.변환하기('су-ка').사유, '금지어 · 욕설');
+  assert.equal(이름.변환하기('my name is Truump').사유, '유명인 · 정치인');
+  assert.equal(이름.변환하기('my name is Puttin').사유, '유명인 · 정치인');
+  assert.equal(이름.변환하기('minii eej').사유, '남의 이름');
+  assert.equal(이름.변환하기('my name is Aav').사유, '남의 이름');
+  // 정본 사전 이름은 하나도 막히지 않는다
+  for (const k of Object.keys(이름.정본사전)) assert.equal(이름.변환하기(k).허용, true, k);
+});
+
+test('GD16 · GD18 — 답글출력이 심볼릭 링크 · 기존 디렉터리면 쓰기 전에 거절하고 장부를 건드리지 않는다', (t) => {
+  const d = 임시('gd16');
+  try {
+    const 대상 = path.join(d, '진짜.json');
+    fs.writeFileSync(대상, '{}');
+    const 링크 = path.join(d, '링크.json');
+    try { fs.symlinkSync(대상, 링크); } catch { t.diagnostic('심볼릭 링크를 만들 수 없는 환경 — 링크 단언 생략'); }
+    if (fs.existsSync(링크)) {
+      assert.throws(() => 수집.답글출력경로확인(링크), /심볼릭 링크/);
+      assert.throws(() => 수집.수집하기({ 댓글들: ['Хулан'], 후보파일: path.join(d, '후보.json'), 답글출력: 링크, 마케팅폴더: d, 날짜: '2026-12-08' }), /심볼릭 링크/);
+      assert.equal(fs.readFileSync(대상, 'utf8'), '{}');
+    }
+    const 폴더 = path.join(d, '폴더');
+    fs.mkdirSync(폴더);
+    assert.throws(() => 수집.수집하기({ 댓글들: ['Хулан'], 후보파일: path.join(d, '후보.json'), 답글출력: 폴더, 마케팅폴더: d, 날짜: '2026-12-08' }), /디렉터리/);
+    assert.equal(fs.existsSync(path.join(d, '후보.json')), false);
+    // 정상 출력은 장부와 함께 바뀌고 임시 파일이 남지 않는다
+    const 출력 = path.join(d, '답글.json');
+    수집.수집하기({ 댓글들: [{ commentId: 'a', text: 'Хулан' }], 후보파일: path.join(d, '후보.json'), 답글출력: 출력, 마케팅폴더: d, 날짜: '2026-12-08' });
+    assert.equal(JSON.parse(fs.readFileSync(출력, 'utf8')).답글.length, 1);
+    assert.deepEqual(fs.readdirSync(d).filter((n) => n.includes('.tmp-')), []);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('GD17 — 입력 · 후보파일 · 답글출력 · 답글기록 · 이력파일 중 둘이 같은 실경로면 멈춘다', () => {
+  const d = 임시('gd17');
+  try {
+    const 입력 = path.join(d, '댓글.json');
+    fs.writeFileSync(입력, JSON.stringify(['Хулан']));
+    const 원 = fs.readFileSync(입력, 'utf8');
+    assert.throws(() => 수집.수집하기({ 입력, 후보파일: 입력, 마케팅폴더: d, 날짜: '2026-12-08' }), /같은 파일/);
+    assert.throws(() => 수집.수집하기({ 입력, 후보파일: path.join(d, '후보.json'), 답글출력: path.join(d, 'x', '..', '후보.json'), 마케팅폴더: d, 날짜: '2026-12-08' }), /같은 파일/);
+    assert.throws(() => 수집.수집하기({ 입력, 후보파일: path.join(d, '후보.json'), 답글기록: path.join(d, '기록.json'), 이력파일: path.join(d, '기록.json'), 기록확정: true, 마케팅폴더: d, 날짜: '2026-12-08' }), /같은 파일/);
+    assert.equal(fs.readFileSync(입력, 'utf8'), 원);
+    assert.equal(fs.existsSync(path.join(d, '후보.json')), false);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('GD19 · CD3 · GB17 — --이력파일로 실행 사이 재시도에도 같은 commentId를 다시 세지 않는다(해시만 남김)', () => {
+  const d = 임시('gd19');
+  try {
+    const 후보파일 = path.join(d, '후보.json');
+    const 이력파일 = path.join(d, '이력.json');
+    const 답글기록 = path.join(d, '답글기록.json');
+    const 묶음 = [{ commentId: 'cid-001', text: 'Хулан' }, { commentId: 'cid-002', text: 'Номин' }, { commentId: 'cid-003', text: 'Путин' }];
+    const a = 수집.수집하기({ 댓글들: 묶음, 후보파일, 답글기록, 기록확정: true, 이력파일, 마케팅폴더: d, 날짜: '2026-12-08' });
+    assert.equal(a.답글수, 2);
+    assert.equal(a.이전처리, 0);
+    const 이력 = JSON.parse(fs.readFileSync(이력파일, 'utf8'));
+    assert.equal(이력.schema, 수집.이력스키마);
+    assert.deepEqual(이력.처리, ['cid-001', 'cid-002', 'cid-003'].map(수집.이력해시).sort());
+    assert.doesNotMatch(fs.readFileSync(이력파일, 'utf8'), /cid-00/);
+    // 같은 묶음을 다시 돌려도(재시도) 장부 · 답글기록이 늘지 않는다 — 새 댓글만 센다
+    const b = 수집.수집하기({ 댓글들: [...묶음, { commentId: 'cid-004', text: 'Хулан' }], 후보파일, 답글기록, 기록확정: true, 이력파일, 마케팅폴더: d, 날짜: '2026-12-08' });
+    assert.equal(b.이전처리, 3);
+    assert.equal(b.답글수, 1);
+    const 장부 = JSON.parse(fs.readFileSync(후보파일, 'utf8'));
+    assert.deepEqual(장부.후보.map((x) => [x.이름, x.요청수]), [['Хулан', 2], ['Номин', 1]]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(답글기록, 'utf8')).날짜별건수, { '2026-12-08': 3 });
+    // 이력파일 없이 돌리면 예전처럼 매번 센다(하위 호환)
+    const c = 수집.수집하기({ 댓글들: 묶음, 후보파일, 마케팅폴더: d, 날짜: '2026-12-08' });
+    assert.equal(c.답글수, 2);
+    assert.equal('이전처리' in c, false);
+    // 이력파일도 공개 저장소 안에는 두지 않고, 형식이 틀리면 덮어쓰지 않는다
+    assert.throws(() => 수집.수집하기({ 댓글들: 묶음, 후보파일, 이력파일: path.join(저장소, 'docs', '이력.json'), 마케팅폴더: d }), /--이력파일은 공개 저장소/);
+    fs.writeFileSync(이력파일, '{"schema":"x"}');
+    assert.throws(() => 수집.수집하기({ 댓글들: 묶음, 후보파일, 이력파일, 마케팅폴더: d }), /이력파일 형식/);
+    assert.equal(fs.readFileSync(이력파일, 'utf8'), '{"schema":"x"}');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('GD20 — commentId는 자르지 않고, 512자 초과 · 안전 정수 밖 숫자는 멈춘다', () => {
+  const d = 임시('gd20');
+  try {
+    const 후보파일 = path.join(d, '후보.json');
+    const 긴 = 'x'.repeat(512);
+    // 앞 200자가 같은 두 ID는 서로 다른 댓글이다
+    const r = 수집.수집하기({ 댓글들: [{ commentId: 긴, text: 'Хулан' }, { commentId: 긴.slice(0, 511) + 'y', text: 'Хулан' }], 후보파일, 마케팅폴더: d, 날짜: '2026-12-08' });
+    assert.equal(r.중복댓글, 0);
+    assert.equal(r.답글수, 2);
+    assert.throws(() => 수집.수집하기({ 댓글들: [{ commentId: 'x'.repeat(513), text: 'Хулан' }], 후보파일, 마케팅폴더: d }), /512자/);
+    assert.throws(() => 수집.수집하기({ 댓글들: [{ commentId: 2 ** 53, text: 'Хулан' }], 후보파일, 마케팅폴더: d }), /안전 정수/);
+    assert.throws(() => 수집.수집하기({ 댓글들: [{ commentId: 1.5, text: 'Хулан' }], 후보파일, 마케팅폴더: d }), /안전 정수/);
+    assert.equal(수집.수집하기({ 댓글들: [{ commentId: 42, text: 'Номин' }], 후보파일, 마케팅폴더: d, 날짜: '2026-12-08' }).답글수, 1);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('GD21 — 링크 경로와 실제 경로는 같은 잠금 DB를 쓴다', (t) => {
+  const d = 임시('gd21');
+  try {
+    const 실 = path.join(d, '실');
+    fs.mkdirSync(실);
+    const 링크 = path.join(d, '링크');
+    try { fs.symlinkSync(실, 링크, 'junction'); } catch { t.skip('링크를 만들 수 없는 환경'); return; }
+    assert.equal(수집.잠금경로(path.join(링크, '후보.json')), 수집.잠금경로(path.join(실, '후보.json')));
+    assert.notEqual(수집.잠금경로(path.join(실, '후보.json')), 수집.잠금경로(path.join(실, '다른.json')));
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('GD22 — 답글기록 날짜별건수에 0 이상 정수가 아닌 값이 있으면 덮어쓰지 않고 멈춘다', () => {
+  const d = 임시('gd22');
+  try {
+    for (const 나쁜 of ['"3"', '-1', '1.5', 'null', 'true']) {
+      const 답글기록 = path.join(d, '답글기록.json');
+      const 원 = `{"날짜별건수":{"2026-12-01":${나쁜}}}`;
+      fs.writeFileSync(답글기록, 원);
+      assert.throws(() => 수집.수집하기({ 댓글들: ['Хулан'], 후보파일: path.join(d, '후보.json'), 답글기록, 기록확정: true, 마케팅폴더: d, 날짜: '2026-12-08' }), /0 이상의 정수/, 나쁜);
+      assert.equal(fs.readFileSync(답글기록, 'utf8'), 원);
+      assert.equal(fs.existsSync(path.join(d, '후보.json')), false);
+    }
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('GD23 · CD4 — --날짜는 실제 달력 날짜만 받는다', () => {
+  for (const 날 of ['2026-02-30', '2026-13-01', '2026-00-10', '2025-02-29', '2026-1-01']) {
+    assert.throws(() => 수집.수집하기({ 댓글들: ['Хулан'], 후보파일: path.join(os.tmpdir(), 'never-written.json'), 날짜: 날 }), /달력 날짜/, 날);
+  }
+  assert.equal(수집.달력날짜인가('2028-02-29'), true);
+  assert.equal(수집.달력날짜인가('2026-12-31'), true);
+  const r = spawnSync(process.execPath, [도구, '수집', '--입력', path.join(os.tmpdir(), 'x.json'), '--날짜', '2026-02-30'], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /달력 날짜/);
+});
+
+test('GD24 — 기존 후보에 요청을 더하면 한글 · 음절을 최신 정본 표기로 맞춘다', () => {
+  const d = 임시('gd24');
+  try {
+    const 후보파일 = path.join(d, '후보.json');
+    fs.writeFileSync(후보파일, JSON.stringify({ schema: 수집.장부스키마, 설명: 'x', 갱신: null, 후보: [{ 이름: 'Анужин', 한글: '아누징', 음절: ['아', '누', '징'], 요청수: 3, 첫요청일: '2026-12-01', 최근요청일: '2026-12-01', 제작됨: false }] }));
+    수집.수집하기({ 댓글들: ['Анужин'], 후보파일, 마케팅폴더: d, 날짜: '2026-12-08' });
+    const x = JSON.parse(fs.readFileSync(후보파일, 'utf8')).후보[0];
+    assert.equal(x.한글, '아누진');
+    assert.deepEqual(x.음절, ['아', '누', '진']);
+    assert.equal(x.요청수, 4);
+    assert.equal(x.첫요청일, '2026-12-01');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});

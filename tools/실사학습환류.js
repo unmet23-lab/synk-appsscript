@@ -182,7 +182,10 @@ function 준비읽기(dir) {
 const 비실사형식 = new Set(['이야기', '그래픽', '손글씨이름']);
 const 코믹컨셉꼴 = /코믹|만화|comic/i;
 const 형식칸들 = (prep) => [prep?.형식, prep?.포맷, prep?.돌림?.형식].map((x) => String(x ?? '').replace(/\s+/g, ''));
+// 편틀 · 자산 은행 폴더(LAB_오팔린틀 · LAB_손글씨이름틀 · …은행)는 편이 아니다 — 실사 편으로 세지 않는다(Fable 설계 검토 #5)
+const 틀폴더꼴 = /틀$|은행$/;
 function 실사편인가(이름, dir) {
+  if (틀폴더꼴.test(String(이름))) return false;
   const { 값들 } = 준비읽기(dir);
   for (const prep of 값들) {
     if (prep.실사 === false) return false;
@@ -212,7 +215,10 @@ function 매니페스트들(dir, 깊이 = 3) {
   }
   return out;
 }
-// 매니페스트 고르기 — ① 확정 납품 해시(deliveryMp4.sha256)가 맞는 것 ② 가장 늦은 generatedAt(없으면 파일 시각) ③ 내용이 다른데 가릴 수 없으면 보류(12-07 GC11)
+// 매니페스트 고르기 — ① 확정 해시가 맞는 것 ② 가장 늦은 generatedAt(없으면 파일 시각) ③ 내용이 다른데 가릴 수 없으면 보류(12-07 GC11)
+// 해시 후보는 files.publishedVideo(음량 마감 게시본) · files.deliveryMp4(납품 MP4) · files.master 셋 다 — 확정 해시와 맞는 칸이
+// publishedVideo면 가장 먼저, deliveryMp4면 그다음, master면 마지막으로 고른다(12-07 AE 마감 레일 원커맨드)
+const 매해시칸 = ['publishedVideo', 'deliveryMp4', 'master'];
 function 매니페스트고르기(파일들, 확정해시들) {
   const 후보 = 파일들.map((f) => {
     const 값 = json읽기(f);
@@ -223,12 +229,18 @@ function 매니페스트고르기(파일들, 확정해시들) {
   }).filter(Boolean);
   if (!후보.length) return null;
   const 확정 = [...new Set(확정해시들.map((h) => String(h).toLowerCase()).filter(Boolean))];
-  const 해시of = (x) => String(x.값.files?.deliveryMp4?.sha256 || '').trim().toLowerCase();
+  const 칸해시 = (x, 칸) => { const v = x.값.files?.[칸]?.sha256; return typeof v === 'string' ? v.trim().toLowerCase() : ''; };
+  const 해시있음 = (x) => 매해시칸.some((칸) => 칸해시(x, 칸));
   const 맞나 = (h) => 확정.some((k) => k === h || (k.length >= 12 && h.startsWith(k)));
-  const 맞음 = 후보.filter((x) => { const h = 해시of(x); return h && 맞나(h); });
+  // 칸 차례대로: 앞 칸(publishedVideo)에서 맞는 매니페스트가 있으면 뒤 칸은 보지 않는다
+  let 맞음 = [];
+  for (const 칸 of 매해시칸) {
+    맞음 = 후보.filter((x) => { const h = 칸해시(x, 칸); return h && 맞나(h); });
+    if (맞음.length) break;
+  }
   // 확정 해시가 있는데 매니페스트 해시가 분명히 다르면 그 매니페스트는 다른 납품본 — 시각으로 고르지 않는다. 시각 고름은 확정 해시가 없거나
   // 해시를 안 적은 매니페스트에만, 남는 것이 없으면 보류(12-07 v2 확인 검수 GD9)
-  const 줄 = 맞음.length ? 맞음 : 확정.length ? 후보.filter((x) => !해시of(x)) : 후보;
+  const 줄 = 맞음.length ? 맞음 : 확정.length ? 후보.filter((x) => !해시있음(x)) : 후보;
   if (!줄.length) return { 보류: true, 후보수: 후보.length };
   const 최대 = Math.max(...줄.map((x) => x.시각));
   const 늦은 = 줄.filter((x) => x.시각 === 최대);

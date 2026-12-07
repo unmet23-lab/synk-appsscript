@@ -3,12 +3,16 @@
 //
 //   node tools/vfx/마감레일.mjs <vfx_계획.json> --밖 <출력폴더> [--패스 <블렌더_출력폴더>] [--원판 <영상|패스폴더>]
 //                              [--건너뛰기-AE] [--프로필 delivery|review|master|alpha|youtube4k] [--모드 ai직결] [--오디오 <최종.wav>] [--mfr 80] [--json]
+//                              [--음량마감] [--최종영상 <경로> | --편 <편 폴더>] [--입모양] [--학습갱신]
 //
 // 프로필: delivery(H.264 SNS 납품) · review(빠른 검토) · master(ProRes 422 HQ .mov) · alpha(ProRes 4444 알파 .mov) · youtube4k(10비트 HEVC 4K).
 //         모든 출력은 BT.709 색 행렬 · 원색 · 전달 특성 · tv 범위로 고정한다(BT.601 오변환 방지, ffprobe로 확인).
 // AI 직결: 계획이 mode: 'ai-direct'(또는 clips · cutSheet)면 --패스 없이 컷 영상 → AE 32bpc 룩 → 납품 → A/B(첫 AI 컷 대 마감) → 매니페스트.
 //         최종 오디오는 AE가 아니라 여기 FFmpeg에서 합친다(계획 finalAudio 또는 --오디오).
 //
+// 원커맨드 마감(12-07, 선택): --음량마감이면 납품 MP4를 tools/음량마감.mjs로 −14.5 LUFS 마감한 최종 영상을 만들어 같은 묶음 교체로 바꿔 끼우고
+//   매니페스트 files.publishedVideo에 봉인한다. --입모양이면 그 최종 영상(없으면 납품 MP4)을 tools/입모양검사.py(--종류 말)로 재서 lipsync 칸에,
+//   --학습갱신이면 봉인 뒤 tools/실사학습환류.js 수집을 비차단으로 돌려 결과를 학습갱신_결과.json에 적는다(매니페스트는 다시 쓰지 않는다). 옵션을 안 주면 예전과 똑같다.
 // 흐름: 블렌더 멀티패스 → 에펙_조립.mjs(AfterFX -noui · aerender ProRes 마스터) → ffmpeg H.264 납품 MP4
 //       → 원판 대 마감 A/B 비교 시트 → SHA-256 납품 매니페스트와 C드라이브 Adobe 임시 캐시 점검
 //
@@ -74,6 +78,9 @@ export const LABEL_FONT_CANDIDATES = [
   '/usr/share/fonts/TTF/DejaVuSans.ttf',
 ];
 
+const TOOLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const REPO_ROOT = path.resolve(TOOLS_DIR, '..');
+const cmpCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const ffmpegBin = (env = process.env) => (env && env.SYNK_FFMPEG_EXE) || 'ffmpeg';
 const ffprobeBin = (env = process.env) => (env && env.SYNK_FFPROBE_EXE) || 'ffprobe';
 const secSince = (t0) => Math.round((Date.now() - t0) / 100) / 10;
@@ -155,22 +162,32 @@ export function withDirLock(dir, fn, { timeoutMs = 15000 } = {}) {
 }
 
 /**
- * 여러 결과 파일을 한 묶음으로 바꿔 끼운다(pairs: [{ src, dst }]).
+ * 여러 결과 파일 · 폴더를 한 묶음으로 바꿔 끼운다(pairs: [{ src, dst, isDir }]). isDir: true인 폴더 목적지(입모양 결과 폴더 등)는 통째로 비켜 두고 되돌리고,
+ * 파일 목적지(isDir 없음)에 폴더가 있으면 지우지 않고 멈춘다(GD2).
  * 각 dst가 이미 있으면 dst.bak-<pid>로 비켜 두고 src를 dst로 옮긴다. 도중에 실패하면 이미 옮긴 dst를 치우고
  * 모든 .bak-<pid>를 원래 자리로 되돌린 뒤 예외를 다시 던진다(매니페스트와 파일 해시가 어긋나지 않는다). 다 되면 .bak-<pid>를 지운다.
  * renameImpl은 시험에서 실패를 주입할 때만 바꾼다. 되돌리기는 언제나 실제 fs.renameSync로 한다.
  */
-export function commitAtomicGroup(pairs, { renameImpl = fs.renameSync, pid = process.pid, lockDir = null } = {}) {
+export function commitAtomicGroup(pairs, { renameImpl = fs.renameSync, pid = process.pid, lockDir = null, extraLockFiles = [], timeoutMs = 15000 } = {}) {
   if (!pairs.length) return 0;
   const dir = lockDir || path.dirname(path.resolve(pairs[0].dst));
-  return withDirLock(dir, () => {
+  // extraLockFiles: 출력 폴더 밖 결과(편 게시 폴더의 최종 영상 등)를 지키는 OS 잠금 파일들 — 코드포인트 차례로 먼저 잡고 출력 폴더 잠금을 잡는다
+  const extras = [...new Set((extraLockFiles || []).map((f) => path.resolve(f)))].sort(cmpCode);
+  const withExtras = (i, fn) => (i >= extras.length ? fn() : withFileLock(extras[i], () => withExtras(i + 1, fn), { timeoutMs }));
+  return withExtras(0, () => withDirLock(dir, () => {
+    // 12-07 3차 GD2: 파일 목적지(isDir가 아닌 항목)에 폴더가 이미 있으면 비켜 두거나 지우지 않고 아무것도 바꾸기 전에 멈춘다
+    for (const { dst, isDir } of pairs) {
+      let st = null;
+      try { st = fs.lstatSync(dst); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
+      if (st && !isDir && st.isDirectory()) throw new VfxError(`파일을 둘 자리에 폴더가 있어 바꿔 끼우지 않습니다: ${path.basename(dst)}`, 1);
+    }
     const backups = [];
     const moved = [];
     try {
       for (const { src, dst } of pairs) {
         if (fs.existsSync(dst)) {
           const bak = `${dst}.bak-${pid}`;
-          fs.rmSync(bak, { force: true });
+          fs.rmSync(bak, { recursive: true, force: true });
           renameWithRetry(dst, bak, { renameImpl });
           backups.push({ dst, bak });
         }
@@ -179,14 +196,49 @@ export function commitAtomicGroup(pairs, { renameImpl = fs.renameSync, pid = pro
       }
     } catch (e) {
       const rbErrors = [];
-      for (const dst of moved.reverse()) { try { fs.rmSync(dst, { force: true }); } catch (re) { rbErrors.push(`치우기 실패(${path.basename(dst)}): ${re.message}`); } }
+      for (const dst of moved.reverse()) { try { fs.rmSync(dst, { recursive: true, force: true }); } catch (re) { rbErrors.push(`치우기 실패(${path.basename(dst)}): ${re.message}`); } }
       for (const { dst, bak } of backups.reverse()) { try { renameWithRetry(bak, dst); } catch (re) { rbErrors.push(`되돌리기 실패(${path.basename(dst)}): ${re.message}`); } }
       if (rbErrors.length) throw new VfxError(`파일 교체 실패(${e.message}) 및 롤백 일부 실패: ${rbErrors.join('; ')}`, 1);
       throw e;
     }
-    for (const { bak } of backups) { try { fs.rmSync(bak, { force: true }); } catch {} }
+    for (const { bak } of backups) { try { fs.rmSync(bak, { recursive: true, force: true }); } catch {} }
     return moved.length;
-  });
+  }, { timeoutMs }));
+}
+
+/** 잠금 파일 하나(OS잠금)를 timeoutMs까지 기다려 쥐고 fn을 돌린 뒤 놓는다. */
+export function withFileLock(lockPath, fn, { timeoutMs = 15000 } = {}) {
+  const 잠금 = OS잠금(lockPath, { 기다림ms: timeoutMs });
+  if (잠금.busy) throw new VfxError(`잠금 대기 시간 초과(${timeoutMs}ms): ${scrubPaths(lockPath)} — 다른 실행이 같은 최종 영상을 쓰는 중입니다`, 1);
+  try { return fn(); } finally { 잠금.풀기(); }
+}
+
+/**
+ * 경로 비교 열쇠 — 절대 경로로 풀고, Windows에서는 대소문자를 무시한다(GC7 · CC5).
+ * 12-07 3차 GD3: 있는 가장 가까운 상위 경로를 realpath로 풀고(정션 · 심볼릭 링크) 남은 조각을 잇는다 — 정션으로 돌아 들어온 같은 파일이 다른 열쇠 · 다른 잠금이 되지 않는다.
+ */
+export function normPathKey(p, platform = process.platform) {
+  let cur = path.resolve(String(p));
+  const rest = [];
+  for (;;) {
+    try { cur = fs.realpathSync.native(cur); break; } catch {
+      const parent = path.dirname(cur);
+      if (parent === cur) break;
+      rest.unshift(path.basename(cur));
+      cur = parent;
+    }
+  }
+  const abs = rest.length ? path.join(cur, ...rest) : cur;
+  return platform === 'win32' ? abs.toLowerCase() : abs;
+}
+
+/**
+ * 출력 폴더 밖 최종 영상(편/게시/…/video.mp4)용 잠금 파일 — 게시 폴더에 잠금 DB를 남기지 않도록 OS 임시 폴더에
+ * 최종 영상 절대 경로의 해시 이름으로 둔다(같은 최종 영상을 쓰는 실행끼리만 줄을 선다).
+ */
+export function finalVideoLockPath(finalPath) {
+  const key = normPathKey(finalPath);
+  return path.join(os.tmpdir(), 'synk-finish-locks', `${crypto.createHash('sha256').update(key).digest('hex').slice(0, 24)}.lock.sqlite`);
 }
 
 /**
@@ -589,7 +641,13 @@ export function buildAbCompareSheet(rawSource, finishedMp4, outJpg, { frameCount
 }
 
 // ─────────────────────────────── 매니페스트 ───────────────────────────────
-export function buildDeliveryManifest({ plan, comp, masterPath, delivery, abSheet, aeResult, cacheReport, profile, timings, deliveryFile = null, abSheetFile = null, mode = 'blender', opticalFlowCuts = [] }) {
+/**
+ * 납품 매니페스트. finish(선택, 12-07 원커맨드)를 주면 그 칸만 더한다 — 안 주면 예전 매니페스트와 꼴이 똑같다.
+ *   finish.loudnorm: { passed, integratedLufs, truePeakDbfs, targetLufs, error } (--음량마감)
+ *   finish.published: { file, bytes, sha256, integratedLufs, truePeakDbfs, durationSec } | null (음량 마감에 통과해 바꿔 끼울 최종 영상)
+ *   finish.lipsync: { status, blocked, check, videoSha256, outDir } (--입모양)
+ */
+export function buildDeliveryManifest({ plan, comp, masterPath, delivery, abSheet, aeResult, cacheReport, profile, timings, deliveryFile = null, abSheetFile = null, mode = 'blender', opticalFlowCuts = [], finish = null }) {
   const warnings = (aeResult && Array.isArray(aeResult.warnings) ? aeResult.warnings : []).map(scrubPaths);
   const t = timings || {};
   const num = (x) => (Number.isFinite(x) ? x : 0);
@@ -598,7 +656,9 @@ export function buildDeliveryManifest({ plan, comp, masterPath, delivery, abShee
   const flowCuts = (Array.isArray(opticalFlowCuts) ? opticalFlowCuts : []).map((c) => scrubPaths(String(c)));
   const pr = delivery && delivery.probe ? delivery.probe : null;
   const colorVerified = !!(pr && isBt709Probe(pr));
-  return {
+  // 색 규격(BT.709 · tv)이 ffprobe로 확인되지 않으면 검토 준비가 아니다(12-07 GA7)
+  const baseReady = !!(delivery && delivery.bytes > 0 && colorVerified === true && warnings.length === 0 && cacheReport && cacheReport.status === 'ok');
+  const m = {
     schema: MANIFEST_SCHEMA,
     generatedAt: new Date().toISOString(),
     profile,
@@ -623,9 +683,109 @@ export function buildDeliveryManifest({ plan, comp, masterPath, delivery, abShee
     cacheGuard: cacheReport || null,
     timings: { assembleSec, renderSec, encodeSec, abSheetSec, totalSec: num(t.totalSec) || Math.round((assembleSec + renderSec + encodeSec + abSheetSec) * 10) / 10 },
     frameIoChecklist: [...frameIoChecklistFor(profile), ...flowCuts.map((c) => `Optical Flow 컷(${c}) AI 경계 왜곡 육안 확인`)],
-    // 색 규격(BT.709 · tv)이 ffprobe로 확인되지 않으면 검토 준비가 아니다(12-07 GA7)
-    readyForReview: !!(delivery && delivery.bytes > 0 && colorVerified === true && warnings.length === 0 && cacheReport && cacheReport.status === 'ok'),
+    readyForReview: baseReady,
   };
+  if (!finish) return m;
+  let ready = baseReady;
+  if (finish.loudnorm) {
+    m.files.publishedVideo = finish.published || null;
+    m.loudnorm = finish.loudnorm;
+    ready = ready && finish.loudnorm.passed === true && !!finish.published;
+  }
+  if (finish.lipsync) {
+    m.lipsync = finish.lipsync;
+    ready = ready && finish.lipsync.blocked === 0 && (finish.lipsync.status === 'ok' || finish.lipsync.status === 'warn');
+  }
+  m.readyForReview = ready;
+  return m;
+}
+
+// ─────────────────────────────── 원커맨드 마감(음량 · 입모양 · 학습) ───────────────────────────────
+const round2 = (x) => (Number.isFinite(Number(x)) && x !== null ? Math.round(Number(x) * 100) / 100 : null);
+
+/** 기본 음량 마감 — tools/음량마감.mjs finish(입력, 출력)를 부르고 결과를 레일 꼴로 줄인다(출력은 레일의 스테이징 자리). */
+export async function defaultLoudnorm({ input, output }) {
+  const { finish } = await import(pathToFileURL(path.join(TOOLS_DIR, '음량마감.mjs')).href);
+  const r = await finish(input, output, {});
+  return {
+    passed: !!(r.ok && r.written && fs.existsSync(output)),
+    integratedLufs: r.after ? r.after.I : null,
+    truePeakDbfs: r.after ? r.after.peak : null,
+    durationSec: r.duration ? r.duration.outVideo : null,
+    targetLufs: r.target,
+  };
+}
+
+/** 입모양검사 · 학습 갱신 자식 프로세스 시간 상한(60초, GC19). 넘기면 spawnSync가 죽이고 r.error(ETIMEDOUT)로 돌려준다. */
+export const CHILD_TIMEOUT_MS = 60000;
+
+/** 기본 입모양 검사 — python -X utf8 tools/입모양검사.py <영상> --종류 말 --밖 <폴더> --json. 끝 코드 0·1·2는 판정, 그 밖은 못 돌림. */
+export function defaultLipsync({ video, outDir, spawnImpl = spawnSync }) {
+  const py = process.env.SYNK_PYTHON_EXE || (process.platform === 'win32' ? 'python' : 'python3');
+  const r = spawnImpl(py, ['-X', 'utf8', path.join(TOOLS_DIR, '입모양검사.py'), path.resolve(video), '--종류', '말', '--밖', path.resolve(outDir), '--json'],
+    { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, cwd: REPO_ROOT, timeout: CHILD_TIMEOUT_MS });
+  if (r.error) throw new VfxError(`입모양검사 실행 실패: ${r.error.message}`, 1);
+  if (![0, 1, 2].includes(r.status)) throw new VfxError(`입모양검사 종료 코드 ${r.status}: ${scrubPaths(String(r.stderr || '').trim().split(/\r?\n/).slice(-3).join(' '))}`, 1);
+  const line = String(r.stdout || '').trim().split(/\r?\n/).reverse().find((l) => l.trim().startsWith('{'));
+  if (!line) throw new VfxError('입모양검사 --json 결과를 읽지 못했습니다.', 1);
+  return JSON.parse(line);
+}
+
+/** 기본 학습 갱신 — node tools/실사학습환류.js 수집(덮어쓰기 안전장치는 그대로 둔다). */
+export function defaultLearning({ spawnImpl = spawnSync } = {}) {
+  const r = spawnImpl(process.execPath, [path.join(TOOLS_DIR, '실사학습환류.js'), '수집'], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, cwd: REPO_ROOT, timeout: CHILD_TIMEOUT_MS });
+  if (r.error) throw new Error(`실사학습환류 실행 실패: ${r.error.message}`);
+  if (r.status !== 0) throw new Error(`실사학습환류 종료 코드 ${r.status}: ${String(r.stderr || r.stdout || '').trim().split(/\r?\n/).slice(-2).join(' ')}`);
+  return { ok: true };
+}
+
+const isCount = (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const SHA256_HEX = /^[0-9a-f]{64}$/i;
+
+/**
+ * 입모양 결과(입모양.json 꼴: 걸림 · 확인 · 영상sha256)를 매니페스트 lipsync 칸으로(엄격 계약, GC5 · GB7 · CC3).
+ * - 걸림은 0 이상의 정수 number만 인정한다(null · '' · false · [] 같은 값이 Number()로 0이 되어 ok로 새지 않는다). 아니면 fail · blocked null.
+ * - 확인은 없으면 null, 있는데 0 이상 정수가 아니면 fail.
+ * - 12-07 3차 GB8: 해시 대조는 언제나 필수다. 이번 영상 videoSha256이 64자리 hex가 아니거나, 결과의 영상sha256이 없거나 · hex가 아니거나 · 다르면 fail
+ *   (견줄 해시가 없다고 건너뛰어 다른 영상의 ok로 둔갑하지 않게).
+ */
+export function lipsyncRecord(res, { videoSha256, outDirLabel }) {
+  const r = res && typeof res === 'object' && !Array.isArray(res) ? res : {};
+  const wantRaw = typeof videoSha256 === 'string' ? videoSha256.trim().toLowerCase() : '';
+  const want = SHA256_HEX.test(wantRaw) ? wantRaw : null;
+  const rawBlocked = r['걸림'];
+  const rawCheck = r['확인'];
+  const blocked = isCount(rawBlocked) ? rawBlocked : null;
+  const check = isCount(rawCheck) ? rawCheck : null;
+  const errors = [];
+  if (blocked === null) errors.push('입모양 결과의 걸림이 0 이상의 정수가 아닙니다.');
+  if (rawCheck !== undefined && check === null) errors.push('입모양 결과의 확인이 0 이상의 정수가 아닙니다.');
+  if (!want) errors.push('이번 영상 해시가 유효한 64자리 hex가 아니라 입모양 결과를 대조할 수 없습니다.');
+  const m = r['영상sha256'];
+  const measured = typeof m === 'string' ? m.trim().toLowerCase() : null;
+  if (!measured || !SHA256_HEX.test(measured)) errors.push('입모양 결과에 유효한 영상 해시(영상sha256)가 없습니다.');
+  else if (want && measured !== want) errors.push('입모양 결과의 영상 해시가 이번 영상과 다릅니다.');
+  const status = errors.length || blocked > 0 ? 'fail' : check > 0 ? 'warn' : 'ok';
+  const rec = { status, blocked, check, videoSha256: want, outDir: outDirLabel };
+  if (errors.length) rec.error = errors.join(' ');
+  return rec;
+}
+
+/** 개인 경로 없이 적을 결과 폴더 라벨 — 기준 폴더들 안이면 상대 경로, 아니면 폴더 이름만. */
+function labelPath(p, bases) {
+  const abs = path.resolve(p);
+  for (const b of bases.filter(Boolean)) {
+    const rel = path.relative(path.resolve(b), abs);
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return scrubPaths(rel.split(path.sep).join('/'));
+  }
+  return scrubPaths(path.basename(abs));
+}
+
+/** 최종 영상 경로: --최종영상 → <편>/게시/01-ig-fb-mn/video.mp4 → <출력폴더>/<이름>_최종.mp4 */
+export function resolveFinalVideoPath({ finalVideo = null, episodeDir = null, outDir, stem }) {
+  if (finalVideo) return path.resolve(finalVideo);
+  if (episodeDir) return path.join(path.resolve(episodeDir), '게시', '01-ig-fb-mn', 'video.mp4');
+  return path.join(path.resolve(outDir), `${stem}_최종.mp4`);
 }
 
 // ─────────────────────────────── 레일 ───────────────────────────────
@@ -638,10 +798,40 @@ export function resolvePassDir(planPath, passDir) {
   return path.join(base, 'pass');
 }
 
-export async function runFinishingRail({ planPath, outDir, passDir = null, rawSource = null, skipAe = false, profile = 'delivery', mode = null, audioFile = null, mfrPercent = null, presetOverride = null, aeBin = null, assembleImpl = assemble, spawnImpl = spawnSync, cacheGuardOpts = {}, renameImpl = fs.renameSync, log = () => {} } = {}) {
+/** 입모양 결과 폴더 — .mp4는 <이름>_입모양, 그 밖은 <이름>_<확장자>_입모양(같은 폴더의 cut.mp4 · cut.mov가 서로 덮지 않게, GD7). */
+export function lipsyncDirFor(videoPath) {
+  const abs = path.resolve(String(videoPath));
+  const ext = path.extname(abs);
+  const stem = path.basename(abs, ext);
+  const e = ext.slice(1).toLowerCase();
+  return path.join(path.dirname(abs), !e || e === 'mp4' ? `${stem}_입모양` : `${stem}_${e}_입모양`);
+}
+
+const LIPSYNC_RESULT_FILE = '입모양.json';
+const lipsyncPassed = (rec) => !!rec && rec.status !== 'fail' && rec.status !== 'skipped';
+
+/**
+ * 마감 레일. 원커맨드 선택(12-07): loudnorm(--음량마감) · finalVideo(--최종영상) · episodeDir(--편) · lipsync(--입모양) · learningRefresh(--학습갱신).
+ * AI 직결 · BT.709 5프로필(12-07): mode(--모드 ai직결) · audioFile(--오디오) · mfrPercent(--mfr) · presetOverride.
+ */
+export async function runFinishingRail({ planPath, outDir, passDir = null, rawSource = null, skipAe = false, profile = 'delivery', mode = null, audioFile = null, mfrPercent = null, presetOverride = null, aeBin = null, assembleImpl = assemble, spawnImpl = spawnSync, cacheGuardOpts = {}, renameImpl = fs.renameSync, log = () => {},
+  loudnorm = false, finalVideo = null, episodeDir = null, lipsync = false, learningRefresh = false,
+  loudnormImpl = defaultLoudnorm, lipsyncImpl = null, learningImpl = null } = {}) {
   if (!planPath) throw new VfxError('<vfx_계획.json>이 필요합니다.');
   if (!outDir) throw new VfxError('--밖 <출력 폴더>가 필요합니다.');
   if (!PROFILES[profile]) throw new VfxError(`모르는 프로필: ${profile}(${PROFILE_HINT})`);
+  if (episodeDir && !(fs.existsSync(episodeDir) && fs.statSync(episodeDir).isDirectory())) throw new VfxError(`편 폴더가 없습니다: ${scrubPaths(path.basename(String(episodeDir)))}`);
+  // GD5: --최종영상 단독 지정의 뜻을 하나로 정한다
+  let inspectExisting = null;
+  if (finalVideo && !loudnorm) {
+    if (!lipsync) throw new VfxError('--최종영상은 --음량마감과 함께 쓴다(--입모양만 함께 주면 이미 있는 그 파일을 검사합니다).');
+    inspectExisting = path.resolve(finalVideo);
+    let st = null;
+    try { st = fs.statSync(inspectExisting); } catch {}
+    if (!st || !st.isFile()) throw new VfxError(`--입모양으로 검사할 --최종영상이 없습니다: ${scrubPaths(path.basename(inspectExisting))}`);
+  }
+  const runLipsync = lipsyncImpl || ((o) => defaultLipsync({ ...o, spawnImpl }));
+  const runLearning = learningImpl || (() => defaultLearning({ spawnImpl }));
   const tAll = Date.now();
   // AI 직결(--모드 ai직결 또는 계획의 mode · clips · cutSheet)이면 블렌더 패스 폴더를 찾지 않는다
   const wanted = normalizeMode(mode);
@@ -656,20 +846,14 @@ export async function runFinishingRail({ planPath, outDir, passDir = null, rawSo
   // --건너뛰기-AE여도 계획 점검 경고(depth/mask 누락 등)는 검토 준비 판정에서 빠지지 않는다
   let aeResult = { skipped: true, warnings: [...(ctx.warnings || [])], rsTemplate: null, omTemplate: null };
   const defaultMaster = path.join(ctx.outDir, ctx.output.file);
-  // AE가 기존 마스터를 덮어쓰기 전에 비켜 두고, 레일이 도중에 실패하면 되돌린다(기존 매니페스트 해시와 어긋나지 않게)
-  let masterBackup = null;
-  const restoreMaster = () => {
-    if (!masterBackup) return;
-    try { fs.rmSync(defaultMaster, { force: true }); renameWithRetry(masterBackup, defaultMaster); masterBackup = null; } catch {}
-  };
 
   const stem = path.basename(ctx.output.file, path.extname(ctx.output.file));
   const deliveryPath = path.join(ctx.outDir, `${stem}_${P.suffix}${P.ext}`);
   if (path.resolve(deliveryPath) === path.resolve(defaultMaster)) throw new VfxError(`납품 파일 이름이 AE 마스터와 같습니다: ${path.basename(deliveryPath)}(output.file 이름을 바꿔 주세요).`);
   const abPath = path.join(ctx.outDir, AB_SHEET_NAME);
   const manifestPath = path.join(ctx.outDir, MANIFEST_NAME);
-  // 납품 파일 · A/B 시트 · 매니페스트를 모두 스테이징에 만든 뒤 마지막에 한꺼번에 바꿔 끼운다.
-  // 도중에 실패하면 스테이징만 지우므로, 이미 있던 납품본과 매니페스트가 서로 어긋나지 않는다.
+  // 마스터 · 납품 파일 · A/B 시트 · 매니페스트를 모두 스테이징에 만든 뒤 마지막에 한꺼번에 바꿔 끼운다.
+  // 도중에 실패하면 스테이징만 지우므로, 이미 있던 마스터 · 납품본 · 매니페스트가 서로 어긋나지 않는다.
   const deliveryStage = path.join(ctx.outDir, `.${path.basename(deliveryPath)}.${process.pid}.stage${P.ext}`);
   const abStage = path.join(ctx.outDir, `.${AB_SHEET_NAME}.${process.pid}.stage.jpg`);
   const manifestTmp = `${manifestPath}.tmp-${process.pid}`;
@@ -677,22 +861,38 @@ export async function runFinishingRail({ planPath, outDir, passDir = null, rawSo
   // 출력 폴더를 훑어 이름으로 고르면 cut123.tmp.mov 같은 기존 마스터를 지울 수 있으므로 폴더 나열은 하지 않는다.
   const ownedTemps = [deliveryStage, abStage, manifestTmp,
     `${deliveryStage}.${process.pid}.tmp${P.ext}`, `${abStage}.${process.pid}.tmp.jpg`];
+  // 스테이징 폴더 이름은 실행마다 고유하다(pid + 난수) — 같은 프로세스에서 동시에 돌아도 서로의 스테이징을 지우지 않는다(GC8)
+  const stageName = () => `.synk-stage-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
+  // GD4: AE 마스터(와 조립.jsx · 조립_보고.json 같은 곁 파일)는 출력 폴더의 이번 실행 스테이징에 렌더한다
+  const masterStageDir = skipAe ? null : path.join(ctx.outDir, stageName());
+  // 음량 마감 최종 영상: 최종 폴더 안 이번 실행 전용 스테이징 폴더에 같은 이름으로 만든다(입모양 기록의 영상 이름이 최종 이름과 같게)
+  const finalPath = loudnorm ? resolveFinalVideoPath({ finalVideo, episodeDir, outDir: ctx.outDir, stem }) : null;
+  const finalStageDir = finalPath ? path.join(path.dirname(finalPath), stageName()) : null;
+  const finalStage = finalPath ? path.join(finalStageDir, path.basename(finalPath)) : null;
+  // 입모양 결과 폴더도 게시 자리에 바로 쓰지 않고 같은 폴더의 스테이징에 쓴 뒤 묶음 교체로 함께 바꿔 끼운다(GC6 · CC4)
+  const stageDirs = [masterStageDir, finalStageDir].filter(Boolean);
+  // 최종 영상(또는 검사할 기존 최종 영상)이 레일 결과 · 마스터 · 입력 원판과 겹치면 멈춘다(Windows는 대소문자 무시, GC7 · CC5)
+  const guarded = finalPath || inspectExisting;
+  const assertNoClash = (others) => {
+    if (!guarded) return;
+    const key = normPathKey(guarded);
+    const clash = others.filter(Boolean).find((p) => normPathKey(p) === key);
+    if (clash) throw new VfxError(`--최종영상이 레일 결과 · 입력 파일과 겹칩니다: ${path.basename(clash)}`);
+  };
+  if (guarded) {
+    assertNoClash([deliveryPath, abPath, manifestPath, defaultMaster, rawSource]);
+    if (!/\.(mp4|mov|m4v)$/i.test(guarded)) throw new VfxError(`--최종영상은 .mp4 · .mov · .m4v여야 합니다: ${path.basename(guarded)}`);
+  }
   const cleanup = () => {
-    // 되돌리지 못한 마스터 백업은 유일한 원본이라 지우지 않는다
-    for (const f of ownedTemps) { if (f === masterBackup) continue; try { fs.rmSync(f, { force: true }); } catch {} }
+    for (const f of ownedTemps) { try { fs.rmSync(f, { force: true }); } catch {} }
+    for (const d of stageDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
   };
   try {
     if (!skipAe) {
-      log('AE 조립과 aerender 마스터 렌더를 시작합니다.');
-      if (fs.existsSync(defaultMaster)) {
-        const bak = path.join(ctx.outDir, `.${path.basename(defaultMaster)}.orig-master-${process.pid}`);
-        fs.rmSync(bak, { force: true });
-        renameWithRetry(defaultMaster, bak);
-        masterBackup = bak;
-        ownedTemps.push(bak);
-      }
+      log('AE 조립과 aerender 마스터 렌더를 시작합니다(스테이징).');
+      fs.mkdirSync(masterStageDir, { recursive: true });
       const t0 = Date.now();
-      const rep = await assembleImpl({ planPath: ctx.planPath, passDir: ctx.passDir, outDir: ctx.outDir, run: true, render: true, useQueued: true, aeBin, ...(aiDirect ? { mode: 'ai-direct' } : {}), ...(mfrPercent ? { mfrPercent } : {}) });
+      const rep = await assembleImpl({ planPath: ctx.planPath, passDir: ctx.passDir, outDir: masterStageDir, run: true, render: true, useQueued: true, aeBin, ...(aiDirect ? { mode: 'ai-direct' } : {}), ...(mfrPercent ? { mfrPercent } : {}) });
       const ae = rep && rep.ae;
       if (!ae) throw new VfxError('After Effects가 준비되지 않아 마스터를 만들지 못했습니다(에펙_조립.mjs --점검 확인, 이미 마스터가 있으면 --건너뛰기-AE).', 1);
       aeResult = { skipped: false, warnings: [...new Set([...(rep.warnings || ctx.warnings || []), ...(ae.warnings || [])])], rsTemplate: ae.rsTemplate || null, omTemplate: ae.omTemplate || null, output: ae.output || null };
@@ -700,11 +900,16 @@ export async function runFinishingRail({ planPath, outDir, passDir = null, rawSo
       timings.renderSec = Number.isFinite(ae.renderSec) ? ae.renderSec : 0;
     }
 
-    const masterPath = [aeResult.output, defaultMaster].find((p) => p && fs.existsSync(p));
-    if (!masterPath) throw new VfxError(`마스터 파일이 없습니다: ${ctx.output.file}(출력 폴더에 두거나 AE 렌더를 먼저 돌려 주세요).`);
+    // --건너뛰기-AE면 출력 폴더의 기존 마스터를 읽기만 하고, AE를 돌렸으면 스테이징의 새 마스터만 쓴다(옛 마스터로 새지 않는다)
+    const masterCandidates = skipAe ? [aeResult.output, defaultMaster] : [aeResult.output, path.join(masterStageDir, ctx.output.file)];
+    const masterRead = masterCandidates.find((p) => p && fs.existsSync(p));
+    if (!masterRead) throw new VfxError(`마스터 파일이 없습니다: ${ctx.output.file}(출력 폴더에 두거나 AE 렌더를 먼저 돌려 주세요).`);
+    const masterInStage = !!masterStageDir && (() => { const rel = path.relative(masterStageDir, path.resolve(masterRead)); return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel); })();
+    const masterPath = masterInStage ? path.join(ctx.outDir, path.relative(masterStageDir, path.resolve(masterRead))) : masterRead;
+    assertNoClash([masterPath]);
 
     log(`납품 인코딩(${profile} · BT.709): ${path.basename(deliveryPath)}${finalAudio ? ` + 최종 오디오 ${path.basename(finalAudio)}` : ''}`);
-    const delivery = encodeDeliveryMp4(masterPath, deliveryStage, { profile, spawnImpl, audioFile: finalAudio, presetOverride });
+    const delivery = encodeDeliveryMp4(masterRead, deliveryStage, { profile, spawnImpl, audioFile: finalAudio, presetOverride });
     timings.encodeSec = delivery.encodeSec;
     // 납품 파일이 BT.709 · tv 색 규격과 다르면 최종 경로로 바꿔 끼우지 않는다(스테이징은 catch의 cleanup이 지운다, 12-07 GA7)
     if (delivery.colorVerified !== true) {
@@ -720,33 +925,142 @@ export async function runFinishingRail({ planPath, outDir, passDir = null, rawSo
     const abSheet = buildAbCompareSheet(raw, deliveryStage, abStage, { spawnImpl });
     timings.abSheetSec = secSince(tAb);
 
+    // ── 음량 마감(--음량마감): 납품 MP4 → 최종 영상 스테이징. 던지면 레일 전체를 되돌리고, 미통과면 최종 영상은 바꾸지 않는다 ──
+    let finish = null;
+    let published = null;
+    if (loudnorm) {
+      fs.mkdirSync(finalStageDir, { recursive: true });
+      log(`음량 마감(−14.5 LUFS): ${path.basename(finalPath)}`);
+      let ln;
+      try { ln = await loudnormImpl({ input: deliveryStage, output: finalStage }); }
+      catch (e) { throw new VfxError(`음량 마감 실패: ${scrubPaths(e && e.message ? e.message : String(e))}`, 1); }
+      const passed = !!(ln && ln.passed === true && fs.existsSync(finalStage) && fs.statSync(finalStage).size > 0);
+      const loud = { passed, integratedLufs: round2(ln && ln.integratedLufs), truePeakDbfs: round2(ln && ln.truePeakDbfs), targetLufs: round2(ln && ln.targetLufs !== undefined ? ln.targetLufs : -14.5) };
+      if (ln && ln.error) loud.error = scrubPaths(String(ln.error));
+      if (passed) {
+        let durationSec = round3(Number(ln.durationSec));
+        if (!(durationSec > 0)) { try { durationSec = round3(probeMedia(finalStage, { spawnImpl }).durationSec); } catch { durationSec = delivery.probe ? delivery.probe.durationSec : 0; } }
+        published = { file: path.basename(finalPath), bytes: fs.statSync(finalStage).size, sha256: sha256File(finalStage), integratedLufs: loud.integratedLufs, truePeakDbfs: loud.truePeakDbfs, durationSec };
+      } else {
+        // 미통과 후보는 게시 자리에 두지 않는다(스테이징 폴더째 지움)
+        try { fs.rmSync(finalStageDir, { recursive: true, force: true }); } catch {}
+        log('음량 마감 미통과 — 최종 영상은 바꾸지 않고 검토 준비 안 됨으로 봉인합니다.');
+      }
+      finish = { loudnorm: loud, published };
+    }
+
+    // ── 입모양(--입모양): 최종 영상(GD5: 또는 지정한 기존 --최종영상, 없으면 납품 MP4)을 말 종류로 잰다 ──
+    let lipDir = null;
+    let lipStage = null;
+    let lipCommit = false;
+    if (lipsync) {
+      const target = published ? finalStage : inspectExisting || deliveryStage;
+      const shownPath = published ? finalPath : inspectExisting || deliveryPath;
+      lipDir = lipsyncDirFor(shownPath);
+      assertNoClash([lipDir]);
+      // 결과 폴더와 같은 폴더의 이번 실행 스테이징(최종 영상과 같은 폴더면 그 스테이징을 함께 쓴다)
+      let lipStageDir = finalStageDir && fs.existsSync(finalStageDir) && normPathKey(path.dirname(finalStageDir)) === normPathKey(path.dirname(lipDir)) ? finalStageDir : null;
+      if (!lipStageDir) { lipStageDir = path.join(path.dirname(lipDir), stageName()); stageDirs.push(lipStageDir); }
+      fs.mkdirSync(lipStageDir, { recursive: true });
+      lipStage = path.join(lipStageDir, path.basename(lipDir));
+      const videoSha256 = published ? published.sha256 : inspectExisting ? sha256File(inspectExisting) : delivery.sha256;
+      const outDirLabel = labelPath(lipDir, [episodeDir, ctx.outDir, inspectExisting && path.dirname(inspectExisting)]);
+      log(`입모양 검사(말): ${path.basename(shownPath)}`);
+      let rec;
+      try { rec = lipsyncRecord(await runLipsync({ video: target, outDir: lipStage }), { videoSha256, outDirLabel }); }
+      catch (e) { rec = { status: 'skipped', blocked: null, check: null, videoSha256, outDir: outDirLabel, error: scrubPaths(e && e.message ? e.message : String(e)) }; }
+      // GD6: 입모양.json이 실제로 생기고 fail · skipped가 아닐 때만 결과 폴더를 바꿔 끼운다(옛 폴더를 가리키거나 빈 폴더로 덮지 않는다)
+      lipCommit = lipsyncPassed(rec) && fs.existsSync(path.join(lipStage, LIPSYNC_RESULT_FILE));
+      if (!lipCommit) rec.outDir = null;
+      // GD1: 입모양이 실패 · 스킵이면 음량 마감본이 게시 video.mp4를 바꾸지 못한다
+      if (published && !lipsyncPassed(rec)) {
+        published = null;
+        finish.published = null;
+        finish.loudnorm.publishBlocked = `입모양 검사 ${rec.status === 'skipped' ? '실행 실패' : '실패'}로 게시 영상을 바꾸지 않았습니다.`;
+        log('입모양 검사 미통과 — 최종 영상은 바꾸지 않고 검토 준비 안 됨으로 봉인합니다.');
+      }
+      finish = { ...(finish || {}), lipsync: rec };
+    }
+
     const cacheReport = checkAdobeCacheGuard(cacheGuardOpts);
     timings.totalSec = secSince(tAll);
-    const manifest = buildDeliveryManifest({ plan: ctx.plan, comp: ctx.comp, masterPath, delivery, abSheet, aeResult, cacheReport, profile, timings, deliveryFile: path.basename(deliveryPath), abSheetFile: AB_SHEET_NAME, mode: ctx.mode, opticalFlowCuts: ctx.opticalFlowCuts || [] });
-    fs.writeFileSync(manifestTmp, JSON.stringify(manifest, null, 1) + '\n', 'utf8');
+    const manifest = buildDeliveryManifest({ plan: ctx.plan, comp: ctx.comp, masterPath: masterRead, delivery, abSheet, aeResult, cacheReport, profile, timings, deliveryFile: path.basename(deliveryPath), abSheetFile: AB_SHEET_NAME, mode: ctx.mode, opticalFlowCuts: ctx.opticalFlowCuts || [], finish });
+    const manifestText = JSON.stringify(manifest, null, 1) + '\n';
+    // GD8: 학습 결과에는 공용 경로를 다시 읽지 않고 이번 실행이 봉인한 바로 그 바이트의 해시를 적는다
+    const manifestSha256 = crypto.createHash('sha256').update(Buffer.from(manifestText, 'utf8')).digest('hex');
+    fs.writeFileSync(manifestTmp, manifestText, 'utf8');
 
-    // 셋을 한 묶음으로 바꿔 끼운다. 중간에 하나라도 실패하면 이미 바꾼 것까지 원래 파일로 되돌린다.
-    commitAtomicGroup([
-      { src: deliveryStage, dst: deliveryPath },
-      { src: abStage, dst: abPath },
-      { src: manifestTmp, dst: manifestPath },
-    ], { renameImpl });
-    if (masterBackup) { try { fs.rmSync(masterBackup, { force: true }); } catch {} masterBackup = null; }
+    // 한 묶음으로 바꿔 끼운다(마스터 · 최종 영상이 있으면 그것까지). 중간에 하나라도 실패하면 이미 바꾼 것까지 원래 파일로 되돌린다.
+    const pairs = [];
+    if (masterInStage) {
+      // 스테이징에 AE가 만든 마스터와 곁 파일(조립.jsx · 조립_보고.json 등)을 출력 폴더 같은 이름 자리로
+      for (const name of fs.readdirSync(masterStageDir).sort(cmpCode)) {
+        const src = path.join(masterStageDir, name);
+        pairs.push({ src, dst: path.join(ctx.outDir, name), isDir: fs.lstatSync(src).isDirectory() });
+      }
+    }
+    pairs.push({ src: deliveryStage, dst: deliveryPath, isDir: false }, { src: abStage, dst: abPath, isDir: false });
+    if (published) pairs.push({ src: finalStage, dst: finalPath, isDir: false });
+    if (lipCommit) pairs.push({ src: lipStage, dst: lipDir, isDir: true });
+    pairs.push({ src: manifestTmp, dst: manifestPath, isDir: false });
+    const lockTarget = published ? finalPath : lipCommit && inspectExisting ? inspectExisting : null;
+    commitAtomicGroup(pairs, { renameImpl, lockDir: ctx.outDir, extraLockFiles: lockTarget ? [finalVideoLockPath(lockTarget)] : [] });
+    for (const d of stageDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
     delivery.outPath = deliveryPath;
     abSheet.outPath = abPath;
     log(`납품 매니페스트: ${MANIFEST_NAME} (검토 준비 ${manifest.readyForReview ? '됨' : '안 됨'})`);
-    return { manifestPath, manifest, masterPath, delivery, abSheet, cacheReport };
+    const result = { manifestPath, manifest, manifestSha256, masterPath, delivery, abSheet, cacheReport };
+    if (finish && finish.loudnorm) result.publishedVideo = published ? { ...published, outPath: finalPath } : null;
+    if (finish && finish.lipsync) result.lipsync = finish.lipsync;
+    // 학습 갱신은 묶음 교체와 모든 OS 잠금이 풀린 뒤에 돈다(봉인된 매니페스트는 다시 쓰지 않는다)
+    if (learningRefresh) result.learningRefresh = await refreshLearning({ manifestPath, manifestSha256, runLearning, log });
+    return result;
   } catch (e) {
-    restoreMaster();
     cleanup();
     throw e;
   }
 }
 
+export const LEARNING_RESULT_NAME = '학습갱신_결과.json';
+
+/**
+ * 봉인 뒤 학습 갱신(비차단). runLearning이 던져도 레일은 성공으로 두고 { ok, error }만 돌려준다.
+ * 이미 봉인한 납품_매니페스트.json은 다시 쓰지 않는다(단일 봉인) — 결과는 반환값과 같은 출력 폴더의 보조 파일 학습갱신_결과.json에만 적는다.
+ * GD8: manifestSha256은 이번 실행이 봉인한 매니페스트 바이트의 해시다. 출력 폴더 잠금 안에서 디스크 매니페스트 해시가 그와 다르면
+ *   (다른 실행이 이미 새 매니페스트를 봉인했으면) 그 실행의 결과를 덮지 않도록 보조 파일을 쓰지 않고 recorded false로 돌려준다.
+ */
+async function refreshLearning({ manifestPath, manifestSha256, runLearning, log }) {
+  let rec;
+  try {
+    const r = await runLearning({ manifestPath });
+    rec = r && r.ok === false ? { ok: false, error: scrubPaths(String(r.error || '실패')) } : { ok: true, error: null };
+  } catch (e) {
+    rec = { ok: false, error: scrubPaths(e && e.message ? e.message : String(e)) };
+  }
+  log(`학습 갱신: ${rec.ok ? '됨' : `안 됨(${rec.error}) — 마감은 그대로 성공`}`);
+  try {
+    withDirLock(path.dirname(manifestPath), () => {
+      let current = null;
+      try { current = sha256File(manifestPath); } catch {}
+      if (current !== manifestSha256) {
+        rec = { ...rec, recorded: false, recordSkipped: '다른 실행이 매니페스트를 새로 봉인해 학습갱신_결과.json을 덮지 않았습니다.' };
+        log(`학습 갱신 결과 기록 건너뜀: ${rec.recordSkipped}`);
+        return;
+      }
+      writeJsonAtomic(path.join(path.dirname(manifestPath), LEARNING_RESULT_NAME), { schema: 'synk-pulse-learning-refresh/v1', manifest: MANIFEST_NAME, manifestSha256, ok: rec.ok, error: rec.error, at: new Date().toISOString() });
+    });
+  } catch (e) {
+    rec = { ...rec, recorded: false, recordError: scrubPaths(e && e.message ? e.message : String(e)) };
+  }
+  return rec;
+}
+
+export const runFinishRail = runFinishingRail;
+
 // ─────────────────────────────── CLI ───────────────────────────────
 export function parseRailArgs(argv) {
-  const flags = new Set(['--건너뛰기-AE', '--json', '--도움말', '-h', '--help']);
-  const valued = new Set(['--밖', '--원판', '--프로필', '--패스', '--모드', '--오디오', '--mfr']);
+  const flags = new Set(['--건너뛰기-AE', '--json', '--도움말', '-h', '--help', '--음량마감', '--입모양', '--학습갱신']);
+  const valued = new Set(['--밖', '--원판', '--프로필', '--패스', '--모드', '--오디오', '--mfr', '--최종영상', '--편']);
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -766,7 +1080,12 @@ export function parseRailArgs(argv) {
 const HELP = `마감 레일 — AE 마스터 → BT.709 납품(H.264 · ProRes · HEVC 4K) → A/B 비교 시트 → SHA-256 납품 매니페스트
   node tools/vfx/마감레일.mjs <vfx_계획.json> --밖 <출력폴더> [--패스 <블렌더_출력폴더>] [--원판 <영상|패스폴더>]
                              [--건너뛰기-AE] [--프로필 delivery|review|master|alpha|youtube4k] [--모드 ai직결]
-                             [--오디오 <최종오디오.wav>] [--mfr 1~100] [--json]`;
+                             [--오디오 <최종오디오.wav>] [--mfr 1~100] [--json]
+                             [--음량마감] [--최종영상 <경로> | --편 <편 폴더>] [--입모양] [--학습갱신]
+  --음량마감   납품 MP4를 −14.5 LUFS로 마감해 최종 영상(기본 <편>/게시/01-ig-fb-mn/video.mp4, --편이 없으면 <출력폴더>/<이름>_최종.mp4)으로 함께 봉인
+  --입모양     최종 영상(없으면 납품 MP4)을 입모양검사.py --종류 말로 재서 매니페스트 lipsync 칸에(걸림이 있거나 못 돌리면 검토 준비 안 됨 · 게시 영상 교체 안 함)
+  --최종영상   --음량마감과 함께 쓴다. --음량마감 없이 --입모양과 주면 이미 있는 그 파일을 검사만 한다
+  --학습갱신   봉인 뒤 실사학습환류.js 수집을 비차단으로 돌려 결과를 학습갱신_결과.json에(매니페스트는 그대로)`;
 
 export async function main(argv = process.argv.slice(2)) {
   let o;
@@ -779,6 +1098,8 @@ export async function main(argv = process.argv.slice(2)) {
       planPath: o._[0], outDir: o['--밖'], passDir: o['--패스'] || null, rawSource: o['--원판'] || null,
       skipAe: !!o['--건너뛰기-AE'], profile: o['--프로필'] || 'delivery', mode: o['--모드'] || null, audioFile: o['--오디오'] || null,
       mfrPercent: parseMfrPercent(o['--mfr']), log: json ? () => {} : console.log,
+      loudnorm: !!o['--음량마감'], finalVideo: o['--최종영상'] || null, episodeDir: o['--편'] || null,
+      lipsync: !!o['--입모양'], learningRefresh: !!o['--학습갱신'],
     });
     if (json) console.log(JSON.stringify({ ok: true, manifest: r.manifest }, null, 1));
     else console.log(`완료: ${path.basename(r.delivery.outPath)} · ${AB_SHEET_NAME} · ${MANIFEST_NAME}`);
