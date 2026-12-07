@@ -1,0 +1,85 @@
+// 아르곤 웹 공간 정리 — tools/아르곤웹.js가 한 줄의 차례를 내려놓기 직전에 그 줄의 작업 공간(ego 창 하나)에서 돌리는 ego 페이지 스크립트.
+// 12-07 유호님 「지금 제미나이 저거 한 세션을 너무 많이써도 되나? 저게 몇날 며칠 열려있는데 … 항상 새로운 세션에서 시작」.
+// 보내기는 일마다 새 탭 · 새 대화로 하고 받으면 그 탭을 닫는다(tools/아르곤웹.mjs). 여기서는 그 뒤에 남은 것을 치운다.
+//   ① 빈 탭(about:blank · 새 탭 · 대화 없는 빈 새 채팅), 보내다 멈춘 새 채팅(대화 · 답하는 중 표시 없이 초안 · 첨부만 남은 탭 — 보내기가 안 먹음 ·
+//      보낸 글이 사라짐 뒤, 12-07 a 줄에 두 탭이 남았다), 답이 다 끝나 멈춰 있는 대화 탭, 처음 본 지 탭수명(기본 120분)이 지난 관리 탭을 닫는다.
+//      답이 아직 생기는 중인 대화 탭만 탭수명 안에서 둔다 — 생기는 중인 탭을 건드리면 대화가 사라질 수 있다(10-27). 끝난 대화를 닫아도
+//      다음 「읽기」는 보냄 표시의 대화 주소 · 사이드바로 찾는다(tools/아르곤웹.mjs 사이드바에서읽기). 로봇 확인(sorry) 화면은 유호님 몫이라 닫지 않는다.
+//   ② 남은 관리 탭이 없고 사람이 연 탭도 없으면 공간째(창째) 닫는다 — 다음 보내기가 새 창 · 새 탭으로 연다. 창이 며칠씩 남지 않는다.
+// 공간이 없거나 사람에게 넘긴 공간(ownership ≠ agent)이면 아무것도 하지 않는다. 처음 본 때는 부르는 쪽이 준 탭 기록 파일(공간 번호 · 탭 이름마다)에 둔다 —
+// 기록이 없는 탭(옛 판이 연 탭 포함)은 지금을 처음 본 때로 적어, 옛 탭도 탭수명 뒤에는 닫힌다.
+// JOB = { space, 탭기록, 탭수명분 }
+const fs = await import("node:fs/promises");
+const J = globalThis.JOB || {};
+const space = String(J.space || "");
+const 수명 = (Number(J.탭수명분) || 120) * 60_000;
+const log = (o) => console.log(JSON.stringify({ ...o, t: new Date().toISOString().slice(11, 23) }));
+// 같은 계정의 새 채팅이 비었나(tools/아르곤웹.mjs 빈탭인가와 같은 잣대) — 대화 · 초안 · 첨부 · 보내기/중지 단추 · 보이는 진행 표시가 모두 없을 때만
+const 빈화면 = () => {
+  const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]');
+  if (!ed || document.querySelectorAll("user-query, model-response").length) return false;
+  if ([...document.querySelectorAll('[contenteditable="true"], textarea')].some((e) => String(e.innerText || e.value || "").trim())) return false;
+  if (document.querySelectorAll("uploader-file-preview").length) return false;
+  if ([...document.querySelectorAll("button")].some((b) => { const l = b.getAttribute("aria-label") || ""; return !/옵션 더보기$/.test(l) && /메시지 보내기|대답 생성 중지|생성 중지|Stop|Send message/i.test(l); })) return false;
+  return ![...document.querySelectorAll('[role="progressbar"], mat-spinner, mat-progress-spinner')].some((e) => {
+    const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0;
+  });
+};
+// 보내다 멈춘 새 채팅인가 — 대화가 없고 중지 단추(사이드바 「옵션 더보기」 빼고) · 보이는 진행 표시도 없을 때(초안 · 첨부 · 보내기 단추는 남아도 된다).
+// 공간은 줄을 쥔 이 실행기만 쓰니 남이 쓰는 초안이 아니고, 사라진 글의 대화는 다음 「읽기」가 사이드바로 찾으니 닫아도 잃는 것이 없다
+const 멈춘초안 = () => {
+  if (!document.querySelector('[aria-label="Gemini 프롬프트 입력"]') || document.querySelectorAll("user-query, model-response").length) return false;
+  if ([...document.querySelectorAll("button")].some((b) => { const l = b.getAttribute("aria-label") || ""; return !/옵션 더보기$/.test(l) && /대답 생성 중지|생성 중지|Stop/i.test(l); })) return false;
+  return ![...document.querySelectorAll('[role="progressbar"], mat-spinner, mat-progress-spinner')].some((e) => {
+    const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0;
+  });
+};
+// 대화가 있고 답이 다 끝났나 — 보낸 글 · 답이 있고 중지 단추(사이드바 「옵션 더보기」 빼고) · 보이는 진행 표시가 없을 때
+const 끝난대화 = () => {
+  if (!document.querySelectorAll("user-query").length || !document.querySelectorAll("model-response").length) return false;
+  if ([...document.querySelectorAll("button")].some((b) => { const l = b.getAttribute("aria-label") || ""; return !/옵션 더보기$/.test(l) && /대답 생성 중지|생성 중지|Stop/i.test(l); })) return false;
+  return ![...document.querySelectorAll('[role="progressbar"], mat-spinner, mat-progress-spinner')].some((e) => {
+    const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0;
+  });
+};
+const 빈주소 = (u) => u === "about:blank" || /^chrome:\/\/new-?tab/.test(u);
+const 있는공간 = space ? (await listTaskSpaces()).find((s) => s.name === space) : null;
+if (!있는공간) log({ step: "space-none", space });
+else if (있는공간.ownership !== "agent") log({ step: "space-skip", space, ownership: 있는공간.ownership });
+else {
+  const task = await taskSpace(있는공간.id);
+  let 기록 = { 공간: task.spaceId, 탭: {} };
+  if (J.탭기록) {
+    try { const j = JSON.parse(await fs.readFile(J.탭기록, "utf8")); if (j && j.공간 === task.spaceId && j.탭 && typeof j.탭 === "object") 기록 = j; } catch { /* 처음 본다 */ }
+  }
+  const 지금 = Date.now();
+  const 닫음 = [], 둠 = [];
+  for (const p of await task.pages()) {
+    const pu = await p.url().catch(() => "");
+    const 처음 = Number(기록.탭[p.label]) || 지금;
+    기록.탭[p.label] = 처음;
+    const sorry = /sorry/i.test(pu);
+    const 새채팅 = /^https:\/\/gemini\.google\.com\/u\/\d+\/app\/?$/.test(pu);
+    const 빈 = !sorry && (빈주소(pu) || (새채팅 && await p.evaluate(빈화면).catch(() => false)));
+    const 끝남 = !sorry && !빈 && /^https:\/\/gemini\.google\.com\/u\/\d+\/app\/[0-9a-f]+/.test(pu) && await p.evaluate(끝난대화).catch(() => false);
+    const 멈춤 = !sorry && !빈 && 새채팅 && await p.evaluate(멈춘초안).catch(() => false);
+    const 분 = Math.round((지금 - 처음) / 60_000);
+    if (!sorry && (빈 || 끝남 || 멈춤 || 지금 - 처음 >= 수명)) {
+      await p.close().catch(() => {});
+      delete 기록.탭[p.label];
+      닫음.push({ label: p.label, 까닭: 빈 ? "빈 탭" : 끝남 ? "끝난 대화" : 멈춤 ? "멈춘 초안" : "탭수명 지남", 분 });
+    } else 둠.push({ label: p.label, sorry, 분, url: pu.replace(/[?#].*$/, "").slice(0, 80) });
+  }
+  const 남은 = new Set(둠.map((x) => x.label));
+  for (const k of Object.keys(기록.탭)) if (!남은.has(k)) delete 기록.탭[k];
+  // 사람이 연 탭(이름 없는 unknown 탭)은 ego가 지킨다 — 있으면 창을 두고 알린다. SDK가 남기는 빈 탭은 창 닫기를 막지 않는다
+  const 사람탭 = (await task.tabs().catch(() => [])).filter((x) => !x.label && x.openedBy === "unknown" && !빈주소(String(x.url || "")));
+  if (!둠.length && !사람탭.length) {
+    await task.finish({ keep: [] });
+    if (J.탭기록) await fs.unlink(J.탭기록).catch(() => {});
+    log({ step: "space-finished", space, 닫음: 닫음.length });
+  } else {
+    if (J.탭기록) await fs.writeFile(J.탭기록, JSON.stringify(기록), "utf8").catch(() => {});
+    log({ step: "space-kept", space, 닫음: 닫음.length, 둠: 둠.length, 사람탭: 사람탭.length, 탭: 둠 });
+  }
+}

@@ -35,7 +35,8 @@
  *     · 그림은 화면01…로 이름을 바꿔 보낸다(파일 이름이 답을 흘리지 않게). 아르곤 웹 한 대화에 그림 4장까지 — 쌍은 같은 대화에 둔다.
  *   줄(11-12): 카본은 공용 차례에 --여러줄로 선다 — a 77yuhbs · b unmet25 · c 77unmet · d synk.yuh · e unmet22(모두 Ultra, 웹 몫은 계정마다 따로) 가운데
  *     먼저 비는 줄(b 줄이 4일 넘게 놀았다 — 이 도구가 a 줄만 섰다). 켜진 줄이 하나라도 있으면 보내고, 다 꺼졌으면 막힘 「줄 꺼짐」. 보낸 대화는 보낸 줄에서만
- *     읽는다(아르곤웹).
+ *     읽는다(아르곤웹). 12-07부터 역할 「맹검」으로 선다 — 빈 줄이 여럿이면 77yuhbs(a)부터, 막히면 yuhobuilds(f) · unmet25(b) · 남은 줄(12-07 유호님
+ *     「계정마다 역할별로 세션 나눠서」, tools/lib/제미나이역할.js). 서버 오류 · 사라짐 · 한도로 막힌 줄은 아르곤웹이 쉬게 하고 다른 줄로 보낸다.
  *   막힘(11-10 설계 18): 아르곤이 답을 못 주면(거절 한 줄 · 보낸 글 사라짐 · 안 보내짐 · 줄 꺼짐) 묶음마다 꼴 · 보낸 시각 · 거절 첫 줄을 기록 「막힘」에
  *     남긴다 — ⑱은 이 증거와 대체 눈의 결과 파일이 있어야 확인할 것으로 내린다(「맹검못함」 글만으로는 못 넘는다). 대체 순서는 아르곤 → GPT → Opus:
  *       --눈 gpt   같은 그림을 GPT(구독 Codex — tools/codex계정.js, 돈 안 나감)가 본다. 적중(11-08 기각 사례)을 잰 기록이 있어야 쓴다.
@@ -969,7 +970,8 @@ async function 아르곤부르기(작업들, 끼움 = {}) {
   const 한번 = 끼움.한번 || ((명령) => new Promise((resolve) => {
     const 남은 = 작업들.filter(w => !답있음(w.답)).map(w => w.작업);
     if (!남은.length) return resolve(0);
-    const c = spawn(process.execPath, [아르곤, 명령, ...남은, '--여러줄'], { cwd: 뿌리, stdio: ['inherit', 'pipe', 'pipe'] });
+    // 12-07 유호님 「계정마다 역할별로」 — 맹검은 역할 「맹검」(77yuhbs부터, 막히면 yuhobuilds · unmet25 · 남은 줄 — tools/lib/제미나이역할.js)
+    const c = spawn(process.execPath, [아르곤, 명령, ...남은, '--여러줄', '--역할', '맹검'], { cwd: 뿌리, stdio: ['inherit', 'pipe', 'pipe'] });
     const 흘림 = (곳) => (d) => { 곳.write(d); 꼬리 = (꼬리 + d).slice(-20000); };
     c.stdout.on('data', 흘림(process.stdout));
     c.stderr.on('data', 흘림(process.stderr));

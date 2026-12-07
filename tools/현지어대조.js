@@ -594,7 +594,8 @@ function 호출준비(argv = [], env = process.env) {
   const 문법모델 = env.GEMINI_GRAMMAR_MODEL || 'gemini-4-carbon';
   // 시험 이음매: SYNK_LOCALCHECK_CALLER = { 부르기 }를 내보내는 모듈(가짜 응답). 평소엔 Google AI 구독 통로.
   const { 부르기 } = require(env.SYNK_LOCALCHECK_CALLER ? path.resolve(env.SYNK_LOCALCHECK_CALLER) : './lib/제미나이구독호출.js');
-  const 부름 = async (model, prompt, 옵션 = {}) => String(((await 부르기({ model, prompt, thinking: 옵션.thinking || 'high', schema: 옵션.schema || null })) || {}).text || '');
+  // 12-07 역할 차례 — 현지어 대조는 unmet23 계정부터 쓰고, 막히면 다음 계정으로 넘긴다(tools/lib/제미나이역할.js)
+  const 부름 = async (model, prompt, 옵션 = {}) => String(((await 부르기({ model, prompt, thinking: 옵션.thinking || 'high', schema: 옵션.schema || null, 역할: '현지어대조' })) || {}).text || '');
   return { 부름, 문법모델, 역모델, 역사고 };
 }
 
@@ -884,6 +885,8 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) {
+  // 구독 통로를 부르는 모든 길이 현지어 대조 차례(unmet23 계정부터)로 고르게 역할을 물려준다(12-07)
+  process.env.SYNK_AGY_ROLE ||= '현지어대조';
   // 구독 통로의 자식이 남아 붙잡아도 2초 뒤엔 끝낸다(예전처럼 종료 코드를 그대로 낸다).
   const 끝 = (code) => { process.exitCode = code; setTimeout(() => process.exit(code), 2000).unref(); };
   main().then(끝).catch((e) => {

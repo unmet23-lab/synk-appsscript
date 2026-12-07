@@ -15,11 +15,15 @@ const 몫답 = (주간, 다섯시간 = 1) => JSON.stringify({ status: 'SUCCESS',
 function 무대(t) {
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-accounts-test-'));
   const 옛 = { ...process.env };
+  const 이름들 = ['SYNK_AGY_ACCOUNTS_CACHE', 'SYNK_AGY_ACCOUNT', 'SYNK_AGY_ROLE', 'SYNK_AGY_INFLIGHT_DIR', 'SYNK_AGY_ACCOUNT_CAP', 'SYNK_AGY_SINGLE_ACCOUNT'];
   process.env.SYNK_AGY_ACCOUNTS_CACHE = path.join(뿌리, 'cache.json');
-  delete process.env.SYNK_AGY_ACCOUNT;
-  t.after(() => { for (const k of ['SYNK_AGY_ACCOUNTS_CACHE', 'SYNK_AGY_ACCOUNT']) { if (옛[k] === undefined) delete process.env[k]; else process.env[k] = 옛[k]; } fs.rmSync(뿌리, { recursive: true, force: true }); });
+  // 동시 호출 표시는 시험 폴더에만 둔다 — 이 PC의 실제 표시(os.tmpdir()/synk-agy-inflight)를 세거나 지우지 않게
+  process.env.SYNK_AGY_INFLIGHT_DIR = path.join(뿌리, 'inflight');
+  for (const k of ['SYNK_AGY_ACCOUNT', 'SYNK_AGY_ROLE', 'SYNK_AGY_ACCOUNT_CAP', 'SYNK_AGY_SINGLE_ACCOUNT']) delete process.env[k];
+  t.after(() => { for (const k of 이름들) { if (옛[k] === undefined) delete process.env[k]; else process.env[k] = 옛[k]; } fs.rmSync(뿌리, { recursive: true, force: true }); });
   return 뿌리;
 }
+const 안붐빔 = () => 0;
 
 test('몫풀기는 Gemini 묶음의 주간·5시간만 읽고 다른 꼴은 null', () => {
   assert.deepEqual(계정.몫풀기('잡음\n' + 몫답(0.4, 0.7)), { 주간: 0.4, 다섯시간: 0.7 });
@@ -43,51 +47,157 @@ test('계정 폴더는 로그인 파일이 있을 때만 계정이 되고, 이�
   assert.equal(계정.설정파일(목록[1]), path.join(됨, '.gemini', 'antigravity-cli', 'settings.json'));
 });
 
-test('고르기는 기본 계정을 쓰다가 그 몫이 바닥나면 다음 계정으로 넘어가고, 바닥으로 읽은 계정은 10분 동안 다시 읽지 않는다', (t) => {
+test('고르기는 역할 차례의 첫 계정을 쓰다가 그 몫이 바닥나면 다음 계정으로 넘어가고(기본 로그인은 맨 뒤), 바닥으로 읽은 계정은 10분 동안 다시 읽지 않는다(12-07)', (t) => {
   무대(t);
-  const 목록 = [{ 이름: '기본', 집: null }, { 이름: 'unmet23', 집: 'C:/x/gemini-ab12cd34' }];
-  const 몫 = new Map([['기본', { 주간: 0.1, 다섯시간: 0.9 }], ['unmet23', { 주간: 0.95, 다섯시간: 1 }]]);
+  const 목록 = [{ 이름: '기본', 집: null }, { 이름: 'unmet25', 집: 'C:/x/gemini-um25aaaa' }, { 이름: 'unmet23', 집: 'C:/x/gemini-um23aaaa' }];
+  const 몫 = new Map([['기본', { 주간: 0.9, 다섯시간: 0.9 }], ['unmet23', { 주간: 0.1, 다섯시간: 0.9 }], ['unmet25', { 주간: 0.95, 다섯시간: 1 }]]);
   const 읽은것 = [];
   const 읽기 = (a) => { 읽은것.push(a.이름); return 몫.get(a.이름); };
   // 계정 폴더는 고를 때마다 로그인을 다시 확인한다(Fable 4)
   const 확인하기 = (a) => { 읽은것.push(`확인:${a.이름}`); return { 확인: true, 몫: 몫.get(a.이름) }; };
-  const 기본있음 = () => true;
   const 지금 = 1_800_000_000_000;
-  // 남은 몫이 더 많은 계정이 있어도 기본 계정이 쓸 만하면 기본 계정이다. 뒤 계정은 읽지도 않는다
-  assert.equal(계정.고르기({ 지금, 목록, 읽기, 확인하기, 기본있음 }).이름, '기본');
-  assert.deepEqual(읽은것, ['기본']);
+  const 고름 = (더 = {}) => 계정.고르기({ 지금, 목록, 읽기, 확인하기, 기본있음: () => true, 부르는중: 안붐빔, 역할: '현지어대조', ...더 });
+  // 남은 몫이 더 많은 계정이 있어도 역할 차례의 첫 계정(현지어대조 = unmet23)이 쓸 만하면 그 계정이다. 뒤 계정은 읽지도 않는다
+  const 첫 = 고름();
+  assert.equal(첫.이름, 'unmet23'); assert.equal(첫.까닭, '역할 현지어대조 차례');
+  assert.deepEqual(읽은것, ['확인:unmet23']);
   // 쓸 만한 몫은 기억해도 고를 때마다 다시 읽는다 — 기억한 몫으로 골랐다가 부르는 중에 바닥나는 일을 줄인다(GPT agy-unmet23-k GA1)
-  assert.equal(계정.고르기({ 지금: 지금 + 60_000, 목록, 읽기, 확인하기, 기본있음 }).이름, '기본');
-  assert.deepEqual(읽은것, ['기본', '기본']);
-  // 다시 읽었더니 기본 계정의 5시간 몫이 바닥났다 → 다음 계정(로그인 확인을 거쳐서)
-  몫.set('기본', { 주간: 0.1, 다섯시간: 0 });
-  const 고름 = 계정.고르기({ 지금: 지금 + 120_000, 목록, 읽기, 확인하기, 기본있음 });
-  assert.equal(고름.이름, 'unmet23'); assert.deepEqual(읽은것, ['기본', '기본', '기본', '확인:unmet23']);
-  // 바닥으로 읽은 기본 계정은 10분 동안 읽지 않고 건너뛴다. 폴더 계정은 로그인을 다시 확인한다
-  assert.equal(계정.고르기({ 지금: 지금 + 120_005, 목록, 읽기, 확인하기, 기본있음 }).이름, 'unmet23');
-  assert.deepEqual(읽은것.slice(3), ['확인:unmet23', '확인:unmet23']);
-  // 10분이 지나면 다시 읽는다 — 기본 계정이 돌아왔으면 기본으로
-  몫.set('기본', { 주간: 0.9, 다섯시간: 1 });
-  assert.equal(계정.고르기({ 지금: 지금 + 120_000 + 11 * 60_000, 목록, 읽기, 확인하기, 기본있음 }).이름, '기본');
+  assert.equal(고름({ 지금: 지금 + 60_000 }).이름, 'unmet23');
+  assert.deepEqual(읽은것, ['확인:unmet23', '확인:unmet23']);
+  // 다시 읽었더니 unmet23의 5시간 몫이 바닥났다 → 다음 계정(로그인 확인을 거쳐서)
+  몫.set('unmet23', { 주간: 0.1, 다섯시간: 0 });
+  const 둘 = 고름({ 지금: 지금 + 120_000 });
+  assert.equal(둘.이름, 'unmet25'); assert.match(둘.까닭, /앞 계정 몫 바닥 — 다음 계정/);
+  assert.deepEqual(읽은것.slice(2), ['확인:unmet23', '확인:unmet25']);
+  // 바닥으로 읽은 unmet23은 10분 동안 확인하지 않고 건너뛴다
+  assert.equal(고름({ 지금: 지금 + 120_005 }).이름, 'unmet25');
+  assert.deepEqual(읽은것.slice(4), ['확인:unmet25']);
+  // 10분이 지나면 다시 읽는다 — 돌아왔으면 차례의 첫 계정으로
+  몫.set('unmet23', { 주간: 0.9, 다섯시간: 1 });
+  assert.equal(고름({ 지금: 지금 + 120_000 + 11 * 60_000 }).이름, 'unmet23');
   // 실패한 호출이 기억을 지우면 다음 고르기가 바로 다시 읽는다
-  몫.set('기본', { 주간: 0.1, 다섯시간: 0 });
-  assert.equal(계정.고르기({ 지금: 지금 + 120_000 + 11 * 60_000 + 10, 목록, 읽기, 확인하기, 기본있음 }).이름, 'unmet23');
-  몫.set('기본', { 주간: 0.9, 다섯시간: 1 });
-  계정.기억지우기(목록[0]);
-  assert.equal(계정.고르기({ 지금: 지금 + 120_000 + 11 * 60_000 + 20, 목록, 읽기, 확인하기, 기본있음 }).이름, '기본');
-  // 기본 계정이 바닥인 동안
-  몫.set('기본', { 주간: 0.1, 다섯시간: 0 });
-  assert.equal(계정.고르기({ 지금: 지금 + 11 * 60_000 + 30 + 120_000, 목록, 읽기, 확인하기, 기본있음 }).이름, 'unmet23');
+  몫.set('unmet23', { 주간: 0.1, 다섯시간: 0 });
+  assert.equal(고름({ 지금: 지금 + 120_000 + 11 * 60_000 + 10 }).이름, 'unmet25');
+  몫.set('unmet23', { 주간: 0.9, 다섯시간: 1 });
+  계정.기억지우기(목록[2]);
+  assert.equal(고름({ 지금: 지금 + 120_000 + 11 * 60_000 + 20 }).이름, 'unmet23');
+  // 계정 폴더가 모두 바닥이면 기본 로그인(맨 뒤)
+  몫.set('unmet23', { 주간: 0, 다섯시간: 0 }); 몫.set('unmet25', { 주간: 0, 다섯시간: 0 });
+  계정.기억지우기(목록[1]); 계정.기억지우기(목록[2]);
+  const 기본 = 고름({ 지금: 지금 + 120_000 + 11 * 60_000 + 30 });
+  assert.equal(기본.이름, '기본'); assert.equal(기본.집, null);
   // 폴더 계정의 로그인 확인이 실패하면 그 실패를 기억해 같은 10분 안에 다시 띄우지 않는다(Fable 8)
-  계정.기억지우기(목록[1]);
+  계정.기억지우기(목록[1]); 계정.기억지우기(목록[2]);
   let 확인수 = 0;
   const 실패확인 = () => { 확인수 += 1; return { 확인: false, 몫: null }; };
-  assert.equal(계정.고르기({ 지금: 지금 + 11 * 60_000 + 40 + 120_000, 목록, 읽기, 확인하기: 실패확인, 기본있음 }).이름, '기본');
-  assert.equal(계정.고르기({ 지금: 지금 + 11 * 60_000 + 50 + 120_000, 목록, 읽기, 확인하기: 실패확인, 기본있음 }).이름, '기본');
-  assert.equal(확인수, 1);
+  assert.equal(고름({ 지금: 지금 + 11 * 60_000 + 40 + 120_000, 확인하기: 실패확인 }).이름, '기본');
+  assert.equal(고름({ 지금: 지금 + 11 * 60_000 + 50 + 120_000, 확인하기: 실패확인 }).이름, '기본');
+  assert.equal(확인수, 2, '두 폴더를 한 번씩만 확인했다');
   // 기본 로그인이 없으면 기본 계정을 돌려주지 않고 멈춘다(Fable 3)
-  assert.throws(() => 계정.고르기({ 지금: 지금 + 11 * 60_000 + 60 + 120_000, 목록, 읽기, 확인하기: 실패확인, 기본있음: () => false }), /기본 로그인이 없다/);
+  assert.throws(() => 고름({ 지금: 지금 + 11 * 60_000 + 60 + 120_000, 확인하기: 실패확인, 기본있음: () => false }), /기본 로그인이 없다/);
   assert.throws(() => 계정.고르기({ 목록: [목록[0]], 기본있음: () => false }), /기본 로그인이 없다/);
+});
+
+test('역할마다 처음 쓰는 계정 폴더가 다르고 기본 로그인은 맨 뒤다 — 역할은 인자 · SYNK_AGY_ROLE · 기본 순, 모르는 역할은 멈춘다(12-07)', (t) => {
+  무대(t);
+  const 목록 = [{ 이름: '기본', 집: null }, ...['77yuhbs', 'unmet23', 'unmet25', 'yuhobuilds', 'family1'].map((n, i) => ({ 이름: n, 집: `C:/x/gemini-r${i}aaaaaa` }))];
+  const 쓸만 = { 주간: 0.9, 다섯시간: 0.9 };
+  const 고름 = (더 = {}) => 계정.고르기({ 목록, 읽기: () => 쓸만, 확인하기: () => ({ 확인: true, 몫: 쓸만 }), 기본있음: () => true, 부르는중: 안붐빔, ...더 });
+  assert.equal(고름({ 역할: '맹검' }).이름, '77yuhbs');
+  assert.equal(고름({ 역할: '카본검수' }).이름, 'unmet25');
+  assert.equal(고름({ 역할: '현지어대조' }).이름, 'unmet23');
+  assert.equal(고름({ 역할: '기본' }).이름, 'yuhobuilds');
+  assert.equal(고름().이름, 'yuhobuilds', '역할이 없으면 기본 차례');
+  process.env.SYNK_AGY_ROLE = '현지어대조';
+  assert.equal(고름().이름, 'unmet23', '부르는 쪽이 물려준 역할');
+  assert.equal(고름({ 역할: '카본검수' }).이름, 'unmet25', '인자가 환경보다 앞선다');
+  assert.throws(() => 고름({ 역할: '카본' }), /모르는 Gemini 역할 「카본」/);
+  // 이 요청에서 막힌 계정(제외)은 빼고 본다 — 표의 계정이 모두 빠지면 표에 없는 폴더, 그다음 기본 로그인
+  const 표계정 = ['77yuhbs', 'unmet23', 'unmet25', 'yuhobuilds'].map((n) => 목록.find((a) => a.이름 === n));
+  assert.equal(고름({ 역할: '맹검', 제외: [표계정[0]] }).이름, 'yuhobuilds');
+  assert.equal(고름({ 역할: '맹검', 제외: 표계정 }).이름, 'family1');
+  assert.equal(고름({ 역할: '맹검', 제외: [...표계정.map((a) => a.집), 목록[5].집] }).이름, '기본', '칸 이름(경로)으로 줘도 뺀다');
+});
+
+test('쉬게 한 계정은 쉼이 끝날 때까지 뒤로 밀리고, 모두 쉬면 차례가 앞선 계정을 그대로 쓴다 — 더 짧은 쉼으로 줄이지 않는다(12-07)', (t) => {
+  무대(t);
+  const 목록 = [{ 이름: '기본', 집: null }, { 이름: 'unmet25', 집: 'C:/x/gemini-um25aaaa' }, { 이름: 'yuhobuilds', 집: 'C:/x/gemini-yhbaaaaa' }];
+  const 쓸만 = { 주간: 0.9, 다섯시간: 0.9 };
+  const 확인한 = [];
+  const 확인하기 = (a) => { 확인한.push(a.이름); return { 확인: true, 몫: 쓸만 }; };
+  const 지금 = 1_800_000_000_000;
+  const 고름 = (때) => 계정.고르기({ 지금: 때, 목록, 읽기: () => 쓸만, 확인하기, 기본있음: () => true, 부르는중: 안붐빔, 역할: '카본검수' });
+  assert.equal(고름(지금).이름, 'unmet25');
+  const 쉼 = 계정.쉬게(목록[1], '서버오류', 'agy 상태 ERROR: 503 UNAVAILABLE (who@example.com)', 지금);
+  assert.equal(쉼.까지, 지금 + 30 * 60_000); assert.equal(쉼.꼴, '서버오류');
+  assert.doesNotMatch(쉼.까닭, /@/, '까닭 글의 메일 주소는 가린다');
+  assert.equal(계정.쉬게(목록[1], '한도', '', 지금).까지, 지금 + 180 * 60_000);
+  assert.equal(계정.쉬게(목록[1], '서버오류', '', 지금).까지, 지금 + 180 * 60_000, '더 긴 쉼을 줄이지 않는다');
+  assert.ok(계정.쉬는중(목록[1], 지금 + 60_000));
+  확인한.length = 0;
+  const 둘 = 고름(지금 + 60_000);
+  assert.equal(둘.이름, 'yuhobuilds'); assert.match(둘.까닭, /앞 계정 쉼 · 붐빔 — 다음 계정/);
+  assert.deepEqual(확인한, ['yuhobuilds'], '쉬는 계정은 확인하지도 않는다');
+  // 모두 쉬는 중 → 차례가 앞선 unmet25를 그대로 쓰고 「쉬던」을 표시한다(성공하면 부르는 쪽이 쉼을 푼다)
+  계정.쉬게(목록[2], '서버오류', '', 지금); 계정.쉬게(목록[0], '서버오류', '', 지금);
+  const 셋 = 고름(지금 + 120_000);
+  assert.equal(셋.이름, 'unmet25'); assert.equal(셋.쉬던, true); assert.match(셋.까닭, /쉬거나 붐비는 계정밖에 없어 그대로\(한도로 쉬는 중\)/);
+  // 쉼이 끝나면 다시 차례대로
+  const 넷 = 고름(지금 + 181 * 60_000);
+  assert.equal(넷.이름, 'unmet25'); assert.equal(넷.까닭, '역할 카본검수 차례'); assert.equal(넷.쉬던, undefined);
+  assert.equal(계정.쉼풀기(목록[2]), true); assert.equal(계정.쉼풀기(목록[2]), false);
+  assert.throws(() => 계정.쉬게(목록[1], '빈답'), /모르는 쉼 꼴 「빈답」/);
+});
+
+test('이 PC에서 한 계정을 동시 상한만큼 부르고 있으면 다음 계정을 먼저 쓰고, 끝난 표시 · 죽은 프로세스의 표시 · 2시간 넘은 표시는 세지 않는다(12-07)', (t) => {
+  무대(t);
+  const a = { 이름: 'unmet25', 집: 'C:/x/gemini-um25aaaa' };
+  const 기본 = { 이름: '기본', 집: null };
+  assert.equal(계정.부르는중수(a), 0);
+  const 놓기들 = [계정.부르기시작(a), 계정.부르기시작(a), 계정.부르기시작(기본)];
+  assert.equal(계정.부르는중수(a), 2);
+  assert.equal(계정.부르는중수(기본), 1);
+  놓기들[0](); 놓기들[0]();
+  assert.equal(계정.부르는중수(a), 1, '한 번만 지운다');
+  // 죽은 프로세스가 남긴 표시는 세지 않고 지운다
+  계정.부르기시작(a, { pid: 2_000_000_000 });
+  assert.equal(계정.부르는중수(a), 1);
+  assert.equal(fs.readdirSync(process.env.SYNK_AGY_INFLIGHT_DIR).length, 2);
+  // 2시간 넘은 표시도 세지 않는다(강제 종료 뒤 같은 번호를 받은 다른 프로세스)
+  const 옛때 = new Date(Date.now() - 3 * 60 * 60_000);
+  for (const n of fs.readdirSync(process.env.SYNK_AGY_INFLIGHT_DIR)) fs.utimesSync(path.join(process.env.SYNK_AGY_INFLIGHT_DIR, n), 옛때, 옛때);
+  assert.equal(계정.부르는중수(a), 0);
+  assert.equal(계정.부르는중수(기본), 0);
+  놓기들[1](); 놓기들[2]();
+  // 고르기: 상한에 찬 계정은 뒤로 밀고, 모두 차면 차례가 앞선 계정을 그대로
+  process.env.SYNK_AGY_ACCOUNT_CAP = '2';
+  const 목록 = [기본, a, { 이름: 'yuhobuilds', 집: 'C:/x/gemini-yhbaaaaa' }];
+  const 쓸만 = { 주간: 0.9, 다섯시간: 0.9 };
+  const 수 = new Map([['unmet25', 2]]);
+  const 고름 = () => 계정.고르기({ 목록, 읽기: () => 쓸만, 확인하기: () => ({ 확인: true, 몫: 쓸만 }), 기본있음: () => true, 부르는중: (x) => 수.get(x.이름) || 0, 역할: '카본검수' });
+  assert.equal(고름().이름, 'yuhobuilds');
+  수.set('yuhobuilds', 2); 수.set('기본', 5);
+  const 다참 = 고름();
+  assert.equal(다참.이름, 'unmet25'); assert.match(다참.까닭, /이 PC에서 2개 부르는 중/); assert.equal(다참.쉬던, undefined);
+  process.env.SYNK_AGY_ACCOUNT_CAP = 'x';
+  assert.equal(계정.동시상한(), 3, '잘못된 값이면 기본 3');
+});
+
+test('고르기는 그 사이 다른 프로세스가 적은 쉼을 덮지 않고, 쉬게도 다른 계정의 몫 기억을 덮지 않는다(12-07)', (t) => {
+  무대(t);
+  const 지금 = 1_800_000_000_000;
+  const 목록 = [{ 이름: '기본', 집: null }, { 이름: 'unmet25', 집: 'C:/x/gemini-um25aaaa' }, { 이름: 'yuhobuilds', 집: 'C:/x/gemini-yhbaaaaa' }];
+  const 확인하기 = (a) => { if (a.이름 === 'unmet25') 계정.쉬게(목록[2], '한도', '다른 프로세스', 지금); return { 확인: true, 몫: { 주간: 0.5, 다섯시간: 0.5 } }; };
+  assert.equal(계정.고르기({ 지금, 목록, 읽기: () => null, 확인하기, 기본있음: () => true, 부르는중: 안붐빔, 역할: '카본검수' }).이름, 'unmet25');
+  const 기억 = JSON.parse(fs.readFileSync(process.env.SYNK_AGY_ACCOUNTS_CACHE, 'utf8'));
+  assert.equal(기억.쉼['C:/x/gemini-yhbaaaaa'].꼴, '한도');
+  assert.deepEqual(기억.몫['C:/x/gemini-um25aaaa'].값, { 주간: 0.5, 다섯시간: 0.5 });
+  // 옛 꼴의 기억 파일(몫만)도 읽는다
+  fs.writeFileSync(process.env.SYNK_AGY_ACCOUNTS_CACHE, JSON.stringify({ 몫: { 기본: { 때: 지금, 값: { 주간: 0, 다섯시간: 0 } } } }));
+  계정.쉬게(목록[1], '설정', '', 지금);
+  const 다시 = JSON.parse(fs.readFileSync(process.env.SYNK_AGY_ACCOUNTS_CACHE, 'utf8'));
+  assert.deepEqual(다시.몫.기본.값, { 주간: 0, 다섯시간: 0 });
+  assert.equal(다시.쉼['C:/x/gemini-um25aaaa'].꼴, '설정');
 });
 
 test('SYNK_AGY_ACCOUNT로 계정을 지정하고, 없는 계정이면 멈춘다', (t) => {
@@ -212,12 +322,15 @@ test('기본 계정 몫을 잠깐 못 읽으면 바닥이 아니라 기본 그�
   const 목록 = [{ 이름: '기본', 집: null }, { 이름: 'unmet23', 집: 'C:/x/gemini-ab12cd34' }];
   let 읽은수 = 0;
   const 읽기 = () => { 읽은수 += 1; return 읽은수 === 1 ? null : { 주간: 0.8, 다섯시간: 0.8 }; };
-  const 확인하기 = () => { throw new Error('기본이 쓸 만하면 다음 계정을 확인하지 않는다'); };
+  // 계정 폴더는 바닥이라(10분 기억) 기본 로그인까지 내려온다(12-07부터 기본 로그인이 맨 뒤) — 둘째 고르기는 폴더를 다시 확인하지 않는다
+  let 확인수 = 0;
+  const 확인하기 = () => { 확인수 += 1; return { 확인: true, 몫: { 주간: 0, 다섯시간: 0 } }; };
   const 지금 = 1_800_000_000_000;
-  const 첫 = 계정.고르기({ 지금, 목록, 읽기, 확인하기, 기본있음: () => true });
+  const 첫 = 계정.고르기({ 지금, 목록, 읽기, 확인하기, 기본있음: () => true, 부르는중: 안붐빔 });
   assert.equal(첫.이름, '기본'); assert.match(첫.까닭, /못 읽음/);
-  assert.equal(계정.고르기({ 지금: 지금 + 1000, 목록, 읽기, 확인하기, 기본있음: () => true }).이름, '기본');
+  assert.equal(계정.고르기({ 지금: 지금 + 1000, 목록, 읽기, 확인하기, 기본있음: () => true, 부르는중: 안붐빔 }).이름, '기본');
   assert.equal(읽은수, 2);
+  assert.equal(확인수, 1);
 });
 
 test('몫 조회는 비밀 환경을 agy에 넘기지 않는다(GPT GA1)', () => {
@@ -321,7 +434,9 @@ test('계정 폴더를 고르면 그때의 로그인 파일 모습을 적고, �
   assert.notEqual(계정.토큰표(a), 고름.확인토큰);
 });
 
-test('부르기는 고른 계정으로 한 번만 보낸다 — 실패 까닭을 가려 다른 계정으로 다시 보내거나 바닥으로 적지 않는다(GPT agy-unmet23-e GA8 ~ k GA3)', () => {
+// 12-07에 「같은 호출을 다른 계정으로 다시 보내지 않는다」를 유호님 말씀으로 바꿨다 — 넘김은 넘길까닭이 가른 계정 탓 막힘에만 하고(제미나이구독호출.test.js),
+// 실패를 몫 바닥으로 적거나 오류에 표시를 덧붙이는 옛 길(GPT agy-unmet23-e GA8 ~ k GA3)은 여전히 없다.
+test('막힘은 몫 바닥으로 적지 않고 오류에 표시를 덧붙이지 않는다 — 넘김은 쉼(쉬게)으로만 한다(GPT agy-unmet23-e GA8 ~ k GA3 · 12-07)', () => {
   const 호출 = require('../tools/lib/제미나이구독호출.js');
   const 계정모듈 = require('../tools/lib/agy계정.js');
   for (const 이름 of ['몫바닥', '부르고적기']) assert.equal(호출[이름], undefined);
