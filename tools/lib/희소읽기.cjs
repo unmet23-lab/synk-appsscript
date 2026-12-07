@@ -128,6 +128,17 @@ function 커밋추적목록(root, 커밋) {
   return String(r.stdout).split('\0').filter(Boolean);
 }
 
+/** 두 커밋 사이에 바뀐 경로(추가 · 지움 · 고침) — push가 거절돼 다시 쌓은 커밋에서 어느 시험의 읽기 기록이 낡았나 가른다(12-07 GA2). 못 돌리면 던진다. */
+function 커밋바뀐파일(root, 앞커밋, 뒤커밋) {
+  const r = spawnSync('git', ['-c', 'core.quotepath=false', 'diff', '--name-only', '-z', String(앞커밋), String(뒤커밋)],
+    { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20, timeout: 30000 });
+  if (r.error || r.status !== 0) throw new Error(`커밋 ${String(앞커밋).slice(0, 10)}..${String(뒤커밋).slice(0, 10)}의 바뀐 파일을 못 읽었다(${r.error ? r.error.code || r.error.message : String(r.stderr).trim().split('\n')[0]})`);
+  return String(r.stdout).split('\0').filter(Boolean);
+}
+
+/** 실제로 내용을 연 읽기인가(read · open) — 있는지만 본(exists · stat) 것은 빠진 파일을 너그럽게 다루는 시험일 수 있어 「커밋에 없음」으로는 짚지 않는다(12-07 GA1). */
+const 직접열었나 = (kinds) => Array.isArray(kinds) && kinds.some((k) => k === 'read' || k === 'open');
+
 /** 커밋 안 파일을 읽는 함수(rel → 글)를 만든다(12-07 GA1) — 워크플로 · 조건부 등록부를 작업본이 아니라 실제로 올릴 커밋에서 읽는다.
  *  그 커밋에 파일이 없을 때만 ENOENT로 던진다(그 워크플로는 없는 것이다). 커밋 해시가 틀렸거나 git이 실패하면 일반 오류로 던져
  *  부르는 쪽이 못봄에 적는다 — 파일 없음으로 착각해 조용히 건너뛰지 않게. */
@@ -153,15 +164,18 @@ function 커밋파일읽기(root, 커밋) {
  *  주인: 프로세스와 그 조상 가운데 argv에 고른 시험 파일이 있는 맨 바깥 것(시험이 다른 시험 파일을 띄워도 몰이가 띄운 쪽이 주인이다).
  *  pid는 한 실행 안에서 다시 쓰이고, worker 스레드도 같은 pid로 기록을 따로 남긴다. 그래서 부모 후보는 자식이 시작할 때 살아 있던 같은 pid의
  *  기록이고, 후보들이 서로 다른 주인으로 이어지면 잇지 않는다(잘못 짚기보다 못 보는 쪽을 고른다).
- *  추적: 저장소 추적 파일(없으면 커밋이 있으면 그 커밋의 파일, 없으면 git ls-files). 더할추적: 이번 push로 처음 들어가는 파일(push 전 작업본에서는 아직 추적 밖이다).
+ *  추적: 저장소 추적 파일(없으면 시험이 돈 작업본의 git ls-files에 커밋의 파일을 더한 합집합 — 작업본에서 git add만 하고 커밋에 빠뜨린 파일의
+ *  읽기도 버리지 않는다, 12-07 GA1). 더할추적: 이번 push로 처음 들어가는 파일(push 전 작업본에서는 아직 추적 밖이다).
+ *  직접도: 참이면 결과에 직접읽음(시험별로 read · open으로 실제로 연 추적 파일)을 더한다 — 희소판정이 올릴 커밋에 없는 파일을 가른다.
  *  셸(cmd.exe · sh)이나 npm처럼 Node가 아닌 프로세스를 거쳐 뜬 자식은 ppid로 기록이 이어지지 않는다 — 기록기가 물려준 조상 Node pid
  *  사슬(ancestors)을 뒤에서부터 보아 처음으로 살아 있던 후보가 있는 조상을 부모로 쓴다(12-07 CA2).
  *  임시 폴더 · node_modules · .tmp처럼 추적되지 않는 파일은 세지 않는다. */
-function 시험읽음({ root, 시험, 폴더, 추적 = null, 더할추적 = [], 커밋 = null }) {
+function 시험읽음({ root, 시험, 폴더, 추적 = null, 더할추적 = [], 커밋 = null, 직접도 = false }) {
   const 고른 = new Set(시험.map((t) => String(t).replace(/\\/g, '/')));
   const 기록들 = 기록읽기(폴더);
-  if (!기록들.length) return { 읽음: {}, 인자: {}, 본: [] };
-  const 추적들 = new Set([...(추적 || (커밋 ? 커밋추적목록(root, 커밋) : 추적목록(root))), ...더할추적.map((p) => String(p).replace(/\\/g, '/'))]);
+  if (!기록들.length) return { 읽음: {}, 인자: {}, 본: [], ...(직접도 ? { 직접읽음: {} } : {}) };
+  const 기본추적 = 추적 || [...추적목록(root), ...(커밋 ? 커밋추적목록(root, 커밋) : [])];
+  const 추적들 = new Set([...기본추적, ...더할추적.map((p) => String(p).replace(/\\/g, '/'))]);
   // 시험의 cwd는 실제 경로(getcwd)라, 저장소 자리가 링크를 거치면 글자가 다르다 — 둘 다 저장소로 본다.
   let 실제 = root;
   try { 실제 = fs.realpathSync.native(root); } catch { /* 그대로 */ }
@@ -200,7 +214,7 @@ function 시험읽음({ root, 시험, 폴더, 추적 = null, 더할추적 = [], 
     기억.set(r, 값);
     return 값;
   };
-  const 읽음 = new Map(), 인자 = new Map(), 본 = new Set();
+  const 읽음 = new Map(), 인자 = new Map(), 직접 = new Map(), 본 = new Set();
   const 더하기 = (표, t, rel) => { if (!표.has(t)) 표.set(t, new Set()); 표.get(t).add(rel); };
   for (const r of 기록들) {
     const t = 주인(r);
@@ -209,25 +223,31 @@ function 시험읽음({ root, 시험, 폴더, 추적 = null, 더할추적 = [], 
     for (const [full, kinds] of Array.isArray(r.reads) ? r.reads : []) {
       if (!열었나(kinds) || typeof full !== 'string') continue;
       const rel = 저장소안(path.resolve(full));
-      if (rel && 추적들.has(rel)) 더하기(읽음, t, rel);
+      if (!rel || !추적들.has(rel)) continue;
+      더하기(읽음, t, rel);
+      if (직접도 && 직접열었나(kinds)) 더하기(직접, t, rel);
     }
     for (const s of Array.isArray(r.spawns) ? r.spawns : []) {
       for (const rel of [...인자경로(s, root), ...(실제 !== root ? 인자경로(s, 실제) : [])]) if (추적들.has(rel)) 더하기(인자, t, rel);
     }
   }
   const 글로 = (표) => Object.fromEntries([...표].sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, s]) => [t, [...s].sort()]));
-  return { 읽음: 글로(읽음), 인자: 글로(인자), 본: [...본].sort() };
+  return { 읽음: 글로(읽음), 인자: 글로(인자), 본: [...본].sort(), ...(직접도 ? { 직접읽음: 글로(직접) } : {}) };
 }
 
 /** 시험별 읽음을 그 시험이 도는 워크플로의 희소 체크아웃에 댄다 → { 걸림: [{ 흐름, 흐름파일, 시험, 파일들 }], 못봄: [글] }.
  *  흐름글읽기(rel): 워크플로 글을 돌려준다. 파일이 없으면(ENOENT) 그 워크플로는 이 저장소에 없는 것이라 건너뛴다. 그 밖에 못 읽거나
  *  못 가르면 못봄에 적는다(막지 않는다 — CI가 다시 본다). 모름: 읽기 기록을 얻지 못한 시험(일꾼 서버가 읽음을 보내지 않음) —
  *  그 워크플로가 도는 시험이면 못봄에 적는다. 로컬모름: 이 PC에서 돌았는데 읽기 기록이 없거나 빠진 시험(12-07 GA3) — 같이 못봄에 적는다.
- *  파일읽기(rel): 워크플로 밖 기준 파일(conditional-qa 등록부)을 읽는다 — 흐름글읽기와 같은 곳(올릴 커밋)에서 읽게 넘긴다(12-07 GA1). */
-function 희소판정({ root, 읽음 = {}, 인자 = {}, 모름 = [], 로컬모름 = [], 흐름글읽기, 파일읽기 = null }) {
-  const 걸림 = [], 못봄 = [];
-  const 시험들 = [...new Set([...Object.keys(읽음), ...Object.keys(인자)])];
-  if (!시험들.length && !모름.length && !로컬모름.length) return { 걸림, 못봄 };
+ *  파일읽기(rel): 워크플로 밖 기준 파일(conditional-qa 등록부)을 읽는다 — 흐름글읽기와 같은 곳(올릴 커밋)에서 읽게 넘긴다(12-07 GA1).
+ *  직접읽음 · 커밋파일(Set): 둘 다 주면, 시험이 실제로 연(read · open) 파일 가운데 올릴 커밋에 아예 없는 것(작업본에서 git add만 하고 이번 push에서
+ *  빠뜨린 파일)을 커밋없음 걸림으로 낸다 — 희소 예외 줄이 있어도 CI에는 없다(12-07 GA1). 이미 희소 제외로 걸린 파일은 겹쳐 내지 않는다.
+ *  오래됨: push가 거절돼 다시 쌓는 사이 시험 · 의존 파일이 바뀌어 읽기 기록을 버린 시험(12-07 GA2) — 그 워크플로가 도는 시험이면 못봄에 적고,
+ *  결과의 오래됨에 남긴다(부르는 쪽이 새 커밋에서 다시 돌릴 수 있게). */
+function 희소판정({ root, 읽음 = {}, 인자 = {}, 직접읽음 = null, 커밋파일 = null, 모름 = [], 로컬모름 = [], 오래됨 = [], 흐름글읽기, 파일읽기 = null }) {
+  const 걸림 = [], 못봄 = [], 도는오래됨 = new Set();
+  const 시험들 = [...new Set([...Object.keys(읽음), ...Object.keys(인자), ...Object.keys(직접읽음 || {})])];
+  if (!시험들.length && !모름.length && !로컬모름.length && !오래됨.length) return { 걸림, 못봄, 오래됨: [] };
   const 읽기함수 = 흐름글읽기 || 파일읽기;
   for (const 흐름 of 흐름들) {
     let yaml;
@@ -242,23 +262,33 @@ function 희소판정({ root, 읽음 = {}, 인자 = {}, 모름 = [], 로컬모�
       if (못본.length) 못봄.push(`${흐름.이름}: 일꾼 서버가 읽기 기록을 보내지 않아 시험 ${못본.length}개(${못본.slice(0, 2).join(', ')}${못본.length > 2 ? ' …' : ''})의 읽기를 못 봤다`);
       const 로컬못본 = 로컬모름.filter(도나);
       if (로컬못본.length) 못봄.push(`${흐름.이름}: 이 PC에서 읽기 기록을 얻지 못해 시험 ${로컬못본.length}개(${로컬못본.slice(0, 2).join(', ')}${로컬못본.length > 2 ? ' …' : ''})의 읽기를 못 봤다`);
+      const 낡은 = 오래됨.filter(도나);
+      if (낡은.length) {
+        for (const t of 낡은) 도는오래됨.add(t);
+        못봄.push(`${흐름.이름}: 다시 쌓은 커밋에서 시험·의존 파일이 바뀌어 시험 ${낡은.length}개(${낡은.slice(0, 2).join(', ')}${낡은.length > 2 ? ' …' : ''})의 읽기를 못 봤다`);
+      }
       const 판 = 시험들.filter(도나).map((t) => [t, [...new Set([...(읽음[t] || []), ...(흐름.자식명령 ? 인자[t] || [] : [])])]]);
       if (!판.length) continue;
       const 내려옴 = CI에내려오나({ root, 흐름글: String(yaml), 파일들: 판.flatMap(([, 파일들]) => 파일들) });
       for (const [t, 파일들] of 판) {
         const 빠짐 = 파일들.filter((f) => 내려옴.get(f) === false).sort();
         if (빠짐.length) 걸림.push({ 흐름: 흐름.이름, 흐름파일: 흐름.파일, 시험: t, 파일들: 빠짐 });
+        if (!커밋파일 || !직접읽음) continue;
+        const 빠짐집합 = new Set(빠짐);
+        const 없는파일들 = [...new Set(직접읽음[t] || [])].filter((f) => !커밋파일.has(f) && !빠짐집합.has(f)).sort();
+        if (없는파일들.length) 걸림.push({ 흐름: 흐름.이름, 흐름파일: 흐름.파일, 시험: t, 파일들: 없는파일들, 커밋없음: true });
       }
     } catch (e) {
       못봄.push(`${흐름.이름}: ${e && e.message}`);
     }
   }
-  return { 걸림, 못봄 };
+  return { 걸림, 못봄, 오래됨: [...도는오래됨].sort() };
 }
 
 /** 걸림 하나를 사람이 읽는 한 줄로 — 무엇을 어디에 더하거나 빼면 되는지까지. */
 function 걸림글(x) {
   const 보기 = x.파일들.slice(0, 3).join(', ') + (x.파일들.length > 3 ? ` 외 ${x.파일들.length - 3}개` : '');
+  if (x.커밋없음) return `${x.시험}가 올릴 커밋에 없는 파일을 읽는다(${보기}) — 이 파일도 함께 올리거나 시험이 읽지 않게 하라`;
   return `${x.시험}가 ${x.흐름} CI의 희소 체크아웃이 받지 않는 파일을 읽는다(${보기}) — ${x.흐름파일}의 sparse-checkout 예외 줄에 더하거나 시험이 읽지 않게 하라`;
 }
 
@@ -268,4 +298,4 @@ function 기록환경(폴더, 앞 = process.env.NODE_OPTIONS) {
   return { SYNK_READ_TRACE_DIR: 폴더, NODE_OPTIONS: [앞, `--require "${기록기}"`].filter(Boolean).join(' ') };
 }
 
-module.exports = { 흐름들, CI에내려오나, 시험읽음, 희소판정, 걸림글, 기록환경, 기록읽기, 추적목록, 커밋추적목록, 커밋파일읽기 };
+module.exports = { 흐름들, CI에내려오나, 시험읽음, 희소판정, 걸림글, 기록환경, 기록읽기, 추적목록, 커밋추적목록, 커밋바뀐파일, 커밋파일읽기 };

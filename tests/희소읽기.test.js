@@ -158,7 +158,7 @@ test('희소판정 — 시험이 실제로 도는 워크플로만 기준이다 �
   const 깨진 = (rel) => (rel.includes('wide') ? 'jobs: {}\n' : 흐름글읽기(rel));
   const 깨진판 = 희소.희소판정({ root, 읽음, 인자, 흐름글읽기: 깨진 });
   assert.deepEqual(깨진판.못봄, ['wide-tests: matrix bundle 줄을 못 찾았다']);
-  assert.deepEqual(희소.희소판정({ root, 흐름글읽기 }), { 걸림: [], 못봄: [] }, '읽은 시험이 없으면 워크플로도 읽지 않는다');
+  assert.deepEqual(희소.희소판정({ root, 흐름글읽기 }), { 걸림: [], 못봄: [], 오래됨: [] }, '읽은 시험이 없으면 워크플로도 읽지 않는다');
 });
 
 test('돌리기 — 고른 시험이 CI가 받지 않는 추적 파일을 읽으면 파일 이름과 고칠 길을 내고 실패시킨다 · 이번 push의 새 파일도 센다 · 끄면 그대로', (t) => {
@@ -440,12 +440,21 @@ test('CA2 돌리기 — 시험이 execSync · shell: true로 띄운 자식 Node�
 const 바로올리기 = require('../tools/바로올리기.js');
 const 저장정책 = fs.readFileSync(path.join(ROOT, 'tools', 'git-storage-policy.json'), 'utf8');
 
-/** 올리기 판 — 실제 git 환경(전역 설정 · 훅)을 끊고 끝나면 되돌린다. */
+const 임시전역설정 = path.join(os.tmpdir(), 'synk-baro-test-no-global-config');
+const 처음GIT전역 = process.env.GIT_CONFIG_GLOBAL;
+/** 올리기판을 쓴 하위 시험이 끝난 뒤 — 임시 git 환경이 남아 있지 않다(12-07 GA3: t.after가 쌓여 거꾸로 되돌려지면 임시 경로가 남았다). */
+const 환경되돌림확인 = () => {
+  assert.notEqual(process.env.GIT_CONFIG_GLOBAL, 임시전역설정, '임시 GIT_CONFIG_GLOBAL이 남지 않는다');
+  assert.equal(process.env.GIT_CONFIG_GLOBAL, 처음GIT전역, 'GIT_CONFIG_GLOBAL이 원래 값으로 돌아온다');
+};
+
+/** 올리기 판 — 실제 git 환경(전역 설정 · 훅)을 끊고 끝나면 되돌린다. 한 시험에서 여러 판을 쓰면 판마다 하위 시험(t.test)으로 감싸
+ *  그 하위 시험이 끝날 때 바로 되돌린다(12-07 GA3). */
 function 올리기판(t, 파일) {
   const 옛env = { ...process.env };
   for (const k of Object.keys(process.env)) if (/^GIT_/.test(k)) delete process.env[k];
   Object.assign(process.env, {
-    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(os.tmpdir(), 'synk-baro-test-no-global-config'),
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: 임시전역설정,
     GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: '시험', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: '시험', GIT_COMMITTER_EMAIL: 'test@example.invalid',
   });
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-희소올리기-'));
@@ -473,7 +482,7 @@ function 올리기판(t, 파일) {
   git(공용, 'worktree', 'add', '-q', '-b', 'claude/wt', 워, 'master');
   const 원격git = (...a) => execFileSync('git', ['--git-dir', 원격, ...a], { encoding: 'utf8', stdio: 'pipe' }).trim();
   return {
-    워, 공용, 쓰기,
+    워, 공용, 쓰기, git,
     원격머리: () => 원격git('rev-parse', 'master'),
     남push: (파일들) => {
       const 다른 = path.join(뿌리, `다른-${Math.random().toString(36).slice(2, 8)}`);
@@ -491,8 +500,8 @@ const 값읽는시험 = (덧 = '') => "const fs = require('node:fs'), path = req
 
 test('GA1 올리기 — push가 거절돼 다시 쌓은 커밋의 워크플로가 예외 줄을 뺐으면 시험은 다시 돌지 않고 희소 판정만 새 커밋으로 다시 해 막는다', async (t) => {
   const 흐름 = (예외) => 체크아웃(['/*', '!*.[wW][aA][sS][mM]', ...(예외 ? ['/src/data-worker.wasm'] : [])], { 덧: 문법덧 });
-  for (const 끼어듦 of ['예외 줄을 뺌', '무관한 파일']) {
-    const 판 = 올리기판(t, { '.github/workflows/syntax-check.yml': 흐름(true), 'tests/값.test.js': 값읽는시험(), 'src/data-worker.wasm': 'w' });
+  for (const 끼어듦 of ['예외 줄을 뺌', '무관한 파일']) await t.test(끼어듦, async (st) => {
+    const 판 = 올리기판(st, { '.github/workflows/syntax-check.yml': 흐름(true), 'tests/값.test.js': 값읽는시험(), 'src/data-worker.wasm': 'w' });
     판.쓰기(판.워, 'tools/값.json', '{"값":2}\n');
     let 돌린수 = 0, 끼어든 = null;
     const r = await 바로올리기.올리기({
@@ -506,13 +515,14 @@ test('GA1 올리기 — push가 거절돼 다시 쌓은 커밋의 워크플로�
     if (끼어듦 === '무관한 파일') {
       assert.equal(r.결과, '올림', JSON.stringify(r));
       assert.equal(r.다시한수, 1);
-      continue;
+      return;
     }
     assert.equal(r.결과, '멈춤', JSON.stringify(r));
     assert.equal(r.다시한수, 1, '거절 뒤 다시 쌓은 차례에서 막았다');
     assert.match(r.이유, /tests\/값\.test\.js가 syntax-check CI의 희소 체크아웃이 받지 않는 파일을 읽는다\(src\/data-worker\.wasm\)/);
     assert.equal(판.원격머리(), 끼어든, '아무것도 올라가지 않았다');
-  }
+  });
+  환경되돌림확인();
 });
 
 test('GA2 올리기(공용 작업본) — 일꾼이 올릴 커밋에서 읽은 희소 밖 파일로 걸린 실패는 남의 미커밋 면제를 타지 않고 멈춘다', async (t) => {
@@ -520,8 +530,8 @@ test('GA2 올리기(공용 작업본) — 일꾼이 올릴 커밋에서 읽은 �
     '.github/workflows/syntax-check.yml': 체크아웃(['/*', '!*.[wW][aA][sS][mM]'], { 덧: 문법덧 }),
     'tests/값.test.js': 값읽는시험(" require('../tools/남.js');"), 'tools/남.js': 'module.exports = 1;\n', 'src/data-worker.wasm': 'w',
   };
-  for (const 일꾼씀 of [false, true]) {
-    const 판 = 올리기판(t, 파일);
+  for (const 일꾼씀 of [false, true]) await t.test(일꾼씀 ? '일꾼 씀' : '일꾼 없음', async (st) => {
+    const 판 = 올리기판(st, 파일);
     판.쓰기(판.공용, 'tools/남.js', 'module.exports = 2;\n'); // 다른 세션이 고치다 만 파일 — 깨진 시험이 읽는다
     판.쓰기(판.공용, 'tools/값.json', '{"값":2}\n');
     const 전 = 판.원격머리();
@@ -534,11 +544,192 @@ test('GA2 올리기(공용 작업본) — 일꾼이 올릴 커밋에서 읽은 �
       // 이 PC 작업본에서만 본 읽기는 남의 미커밋 탓일 수 있다 — 지금처럼 면제하고 주의를 남긴다
       assert.equal(r.결과, '올림', JSON.stringify(r));
       assert.match(r.주의, /남의 미커밋\(tools\/남\.js\)/);
-      continue;
+      return;
     }
     assert.equal(r.결과, '멈춤', JSON.stringify(r));
     assert.equal(r.관련시험.결과.면제없음, true);
     assert.match(r.이유, /CI의 희소 체크아웃이 받지 않는 파일을 읽는다\(src\/data-worker\.wasm\)/);
     assert.equal(판.원격머리(), 전, '아무것도 올라가지 않았다');
+  });
+  환경되돌림확인();
+});
+
+// ── 12-07 2차 재검수 지적 반영(아스트라 GA1 · GA2 · GA3 · GA4/Q1) ──────────────────────────────────
+
+const 운영사본 = require('../tools/운영사본.js');
+
+test('GA4 운영시험 — 결과를 펼쳐도 희소 판정 재료(기호 칸)를 함께 옮긴다 · JSON 꼴은 그대로', (t) => {
+  const 앞 = process.env.SYNK_관련시험_자리;
+  t.after(() => { if (앞 === undefined) delete process.env.SYNK_관련시험_자리; else process.env.SYNK_관련시험_자리 = 앞; });
+  delete process.env.SYNK_관련시험_자리;
+  const 재료 = { 커밋: 'abc', 읽음: {} };
+  const 결과 = { 통과함: true };
+  Object.defineProperty(결과, 관련.희소기록표, { value: 재료, enumerable: false });
+  const 가짜 = (r) => ({ 희소기록표: 관련.희소기록표, 자리잡기: () => ({ 번호: 0, 수: 2, 기다린초: 0, 놓기: () => {} }), 돌리기: () => r });
+  const out = 운영사본.운영시험({ root: ROOT, 시험: ['a'] }, { 시험: 가짜(결과) });
+  assert.equal(out[관련.희소기록표], 재료);
+  assert.equal(Object.getOwnPropertyDescriptor(out, 관련.희소기록표).enumerable, false);
+  assert.deepEqual(out, { 통과함: true, 자리: { 번호: 0, 수: 2, 기다린초: 0 } });
+  assert.equal(운영사본.운영시험({ root: ROOT, 시험: ['a'] }, { 시험: 가짜({ 통과함: true }) })[관련.희소기록표], undefined, '재료가 없으면 붙이지 않는다');
+});
+
+test('GA4 올리기 — 시험 실행기가 결과를 펼쳐(운영사본.운영시험 꼴) 기호 칸을 잃어도 재시도에서 희소 판정을 다시 해 막는다', async (t) => {
+  const 흐름 = (예외) => 체크아웃(['/*', '!*.[wW][aA][sS][mM]', ...(예외 ? ['/src/data-worker.wasm'] : [])], { 덧: 문법덧 });
+  const 판 = 올리기판(t, { '.github/workflows/syntax-check.yml': 흐름(true), 'tests/값.test.js': 값읽는시험(), 'src/data-worker.wasm': 'w' });
+  판.쓰기(판.워, 'tools/값.json', '{"값":2}\n');
+  let 돌린수 = 0, 끼어든 = null;
+  const r = await 바로올리기.올리기({
+    저장소: 판.워, 경로들: ['tools/값.json'], 메시지: '값 2', 실행: true,
+    // tools/운영사본.js 운영시험의 옛 꼴 그대로 — 펼치기가 열거되지 않는 기호 칸을 버린다
+    관련시험돌리기: (o) => { 돌린수++; return { ...관련.돌리기({ ...o, 자리: false }), 자리: { 번호: 0, 수: 2, 기다린초: 0 } }; },
+    시험고리: { push직전: (차례) => { if (차례 === 1) 끼어든 = 판.남push({ '.github/workflows/syntax-check.yml': 흐름(false) }); } },
+  });
+  assert.equal(돌린수, 1);
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.equal(r.다시한수, 1);
+  assert.match(r.이유, /tests\/값\.test\.js가 syntax-check CI의 희소 체크아웃이 받지 않는 파일을 읽는다\(src\/data-worker\.wasm\)/);
+  assert.equal(판.원격머리(), 끼어든, '아무것도 올라가지 않았다');
+});
+
+test('GA1 희소판정 — 시험이 연 파일이 올릴 커밋에 없으면 커밋없음으로 걸고, 희소 제외로 이미 걸린 파일 · 있는지만 본 파일은 겹쳐 내지 않는다', (t) => {
+  const root = 저장소(t, { '.github/workflows/syntax-check.yml': 체크아웃(['/*', '!*.[wW][aA][sS][mM]', '/keep/**'], { 덧: 문법덧 }) });
+  const 흐름글읽기 = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+  const 판 = 희소.희소판정({ root, 흐름글읽기,
+    읽음: { 'tests/a.test.js': ['keep/k.wasm', 'src/w.wasm', 'src/있음.js', 'src/본것만.js'] },
+    직접읽음: { 'tests/a.test.js': ['keep/k.wasm', 'src/w.wasm', 'src/있음.js'] },
+    커밋파일: new Set(['src/있음.js', 'src/본것만.js']) });
+  assert.deepEqual(판.걸림.map((x) => [x.시험, x.파일들, Boolean(x.커밋없음)]), [
+    ['tests/a.test.js', ['src/w.wasm'], false], ['tests/a.test.js', ['keep/k.wasm'], true]]);
+  assert.equal(희소.걸림글(판.걸림[1]), 'tests/a.test.js가 올릴 커밋에 없는 파일을 읽는다(keep/k.wasm) — 이 파일도 함께 올리거나 시험이 읽지 않게 하라');
+  // 시험읽음 — 직접도를 주면 read · open으로 연 파일만 직접읽음에 담고, 주지 않으면 옛 꼴 그대로다
+  const 폴더 = 임시(t), 절대 = (p) => path.join(root, p);
+  fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+  for (const f of ['src/a.wasm', 'src/b.wasm', 'src/c.wasm']) fs.writeFileSync(절대(f), f);
+  execFileSync('git', ['add', 'src'], { cwd: root });
+  기록쓰기(폴더, [{ pid: 1, ppid: 0, cwd: root, argv: ['node', 'tests/a.test.js'], spawns: [],
+    reads: [[절대('src/a.wasm'), ['read']], [절대('src/b.wasm'), ['open']], [절대('src/c.wasm'), ['stat', 'exists']]] }]);
+  const 머리 = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const 직접 = 희소.시험읽음({ root, 시험: ['tests/a.test.js'], 폴더, 커밋: 머리, 직접도: true });
+  assert.deepEqual(직접.읽음, { 'tests/a.test.js': ['src/a.wasm', 'src/b.wasm', 'src/c.wasm'] }, '작업본 색인에만 있는(git add만 한) 파일도 센다');
+  assert.deepEqual(직접.직접읽음, { 'tests/a.test.js': ['src/a.wasm', 'src/b.wasm'] });
+  assert.deepEqual(Object.keys(희소.시험읽음({ root, 시험: ['tests/a.test.js'], 폴더, 커밋: 머리 })), ['읽음', '인자', '본']);
+});
+
+test('GA1 올리기(워크트리) — git add만 하고 올릴 커밋에서 빠뜨린 파일의 읽기도 버리지 않는다', async (t) => {
+  const 흐름 = (예외) => 체크아웃(['/*', '!*.[wW][aA][sS][mM]', ...(예외 ? ['/src/data-worker.wasm'] : [])], { 덧: 문법덧 });
+  for (const [이름, 예외, 함께] of [['(a) 워크플로가 *.wasm을 뺀다', false, false], ['(b) 예외 줄은 있지만 커밋에 없다', true, false], ['(c) 함께 올린다', true, true]]) {
+    await t.test(이름, async (st) => {
+      const 판 = 올리기판(st, { '.github/workflows/syntax-check.yml': 흐름(예외), 'tests/값.test.js': 값읽는시험() });
+      판.쓰기(판.워, 'src/data-worker.wasm', 'w');
+      판.git(판.워, 'add', 'src/data-worker.wasm');
+      판.쓰기(판.워, 'tests/값.test.js', 값읽는시험('\n// 고침'));
+      const 전 = 판.원격머리();
+      const r = await 바로올리기.올리기({
+        저장소: 판.워, 경로들: ['tests/값.test.js', ...(함께 ? ['src/data-worker.wasm'] : [])], 메시지: '값 시험', 실행: true,
+        관련시험돌리기: (o) => 관련.돌리기({ ...o, 자리: false }),
+      });
+      if (함께) {
+        assert.equal(r.결과, '올림', JSON.stringify(r));
+        return;
+      }
+      assert.equal(r.결과, '멈춤', JSON.stringify(r));
+      assert.match(r.이유, 예외 ? /tests\/값\.test\.js가 올릴 커밋에 없는 파일을 읽는다\(src\/data-worker\.wasm\)/
+        : /tests\/값\.test\.js가 syntax-check CI의 희소 체크아웃이 받지 않는 파일을 읽는다\(src\/data-worker\.wasm\)/);
+      if (예외) assert.ok(r.관련시험.결과.실패.some((x) => /올릴 커밋에 없는 파일을 읽음: src\/data-worker\.wasm/.test(x.이름)), JSON.stringify(r.관련시험.결과.실패));
+      assert.equal(판.원격머리(), 전, '아무것도 올라가지 않았다');
+    });
   }
+  환경되돌림확인();
+});
+
+/** 그 커밋의 tests/값.test.js가 data-worker.wasm을 읽나 — 가짜 일꾼이 「그 커밋에서 돈」 읽음을 지어낸다. */
+const 커밋에서읽나 = (root, 머리) => execFileSync('git', ['show', `${머리}:tests/값.test.js`], { cwd: root, encoding: 'utf8' }).includes('data-worker.wasm');
+const 가짜일꾼 = (root, 머리) => ({ 머리, 실행: (입력) => 일꾼답({
+  읽음: Object.fromEntries(입력.시험.map((x) => [x, 커밋에서읽나(root, 머리) ? ['src/data-worker.wasm'] : []])), 인자: {}, 본: 입력.시험 }) });
+
+test('GA2 희소다시판정 — 다시 쌓는 사이 시험이 바뀌면 앞 커밋 기록으로 막지 않고 오래됨 · 못봄으로 돌린다 · 앞 기록을 다시 댄 실패는 면제없음이 아니다', (t) => {
+  const 흐름 = (예외) => 체크아웃(['/*', '!*.[wW][aA][sS][mM]', ...(예외 ? ['/src/data-worker.wasm'] : [])], { 덧: 문법덧 });
+  const root = 저장소(t, { '.github/workflows/syntax-check.yml': 흐름(true), 'tests/값.test.js': 값읽는시험(), 'tools/값.json': '{}\n', 'src/data-worker.wasm': 'w' });
+  const 시험 = ['tests/값.test.js'];
+  const 머리1 = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const 첫 = 관련.돌리기({ root, 시험, 자리: false, 머리: 머리1, 일꾼: 가짜일꾼(root, 머리1) });
+  assert.equal(첫.통과함, true, JSON.stringify(첫));
+  const 자료 = 첫[관련.희소기록표];
+  assert.deepEqual([자료.측정커밋, 자료.서버커밋], [{ [시험[0]]: 머리1 }, { [시험[0]]: 머리1 }]);
+  // (1) 워크플로 예외 줄만 뺐다 — 시험 · 의존 파일은 그대로라 기록을 다시 대어 막되, 앞 커밋 기록이라 면제없음은 붙이지 않는다
+  fs.writeFileSync(path.join(root, '.github/workflows/syntax-check.yml'), 흐름(false));
+  const 머리2 = 커밋하기(root, '예외 뺌');
+  const 막힘 = 관련.희소다시판정(자료, { root, 커밋: 머리2 });
+  assert.equal(막힘.통과함, false, JSON.stringify(막힘));
+  assert.equal(막힘.면제없음, undefined, '앞 커밋에서 잰 서버 읽기는 이 커밋의 확정이 아니다');
+  assert.deepEqual(막힘[관련.희소기록표].오래됨, []);
+  // (2) 시험에서 wasm 읽기를 없애고 예외 줄도 뺐다 — 낡은 기록을 쓰지 않는다
+  execFileSync('git', ['checkout', '-q', 머리1], { cwd: root });
+  fs.writeFileSync(path.join(root, '.github/workflows/syntax-check.yml'), 흐름(false));
+  fs.writeFileSync(path.join(root, 'tests/값.test.js'), "require('node:test')('안 읽는다', () => {});\n");
+  const 머리3 = 커밋하기(root, '시험 고침');
+  let 받은 = null;
+  const 낡음 = 관련.희소다시판정(자료, { root, 커밋: 머리3, 희소기록받기: (v) => { 받은 = v; } });
+  assert.equal(낡음.통과함, true, JSON.stringify(낡음));
+  assert.equal(낡음.면제없음, undefined);
+  assert.match(낡음.이유, /CI 희소 읽기 못 봄\(막지 않음\): syntax-check: 다시 쌓은 커밋에서 시험·의존 파일이 바뀌어 시험 1개\(tests\/값\.test\.js\)의 읽기를 못 봤다/);
+  assert.deepEqual(받은.오래됨, 시험);
+  assert.equal(받은, 낡음[관련.희소기록표], '콜백과 기호 칸이 같은 재료를 준다');
+  assert.deepEqual([받은.읽음, 받은.서버읽음, 받은.측정커밋], [{}, {}, {}], '낡은 기록은 다음 판정에도 쓰지 않는다');
+  // (3) 의존 파일(시험이 불러오는 tools/값.json)만 바뀌어도 낡았다
+  execFileSync('git', ['checkout', '-q', 머리1], { cwd: root });
+  fs.writeFileSync(path.join(root, 'tools/값.json'), '{"값":9}\n');
+  const 머리4 = 커밋하기(root, '의존 고침');
+  assert.deepEqual(관련.희소다시판정(자료, { root, 커밋: 머리4 })[관련.희소기록표].오래됨, 시험);
+  // (4) 희소합치기 — 새 커밋에서 일꾼이 다시 잰 시험만 갈아 끼운다. 이 PC에서만 다시 돈 시험은 오래됨으로 남긴다
+  execFileSync('git', ['checkout', '-q', 머리3], { cwd: root });
+  const 다시 = 관련.돌리기({ root, 시험, 자리: false, 머리: 머리3, 일꾼: 가짜일꾼(root, 머리3) })[관련.희소기록표];
+  const 합친 = 관련.희소합치기(받은, 다시);
+  assert.deepEqual([합친.오래됨, 합친.서버커밋, 합친.측정커밋], [[], { [시험[0]]: 머리3 }, { [시험[0]]: 머리3 }]);
+  assert.equal(관련.희소다시판정(합친, { root, 커밋: 머리3 }).통과함, true);
+  assert.deepEqual(관련.희소합치기(받은, { ...다시, 서버커밋: {} }).오래됨, 시험);
+});
+
+test('GA2 올리기 — 다시 쌓는 사이 시험이 바뀌면 그 시험만 새 커밋 일꾼으로 다시 돌려 판정한다(낡은 기록으로 막지 않고 · 확인한 실패만 면제없음)', async (t) => {
+  const 흐름 = (예외) => 체크아웃(['/*', '!*.[wW][aA][sS][mM]', ...(예외 ? ['/src/data-worker.wasm'] : [])], { 덧: 문법덧 });
+  const 경우들 = [
+    // 아스트라 GA2 그대로: O2가 시험에서 wasm 읽기를 없애고 예외 줄도 뺐다 → 새 커밋에서 다시 돌려 통과
+    { 이름: '(b) 시험이 wasm을 그만 읽음', 공용: false, 끼움: { '.github/workflows/syntax-check.yml': 흐름(false), 'tests/값.test.js': "require('../tools/값.json');\nrequire('node:test')('안 읽는다', () => {});\n" },
+      결과: '올림', 준비수: 2 },
+    // O2가 시험을 고쳤지만 여전히 wasm을 읽고 예외 줄을 뺐다 + 공용 작업본의 남의 미커밋 → 새 커밋에서 확인한 실패라 면제 없이 멈춤
+    { 이름: '(c) 공용 · 고친 시험이 여전히 wasm을 읽음', 공용: true, 끼움: { '.github/workflows/syntax-check.yml': 흐름(false), 'tests/값.test.js': 값읽는시험(" require('../tools/남.js'); // 고침") },
+      결과: '멈춤', 준비수: 2, 면제없음: true },
+    // 예외 줄만 뺐다 — 시험 · 의존 파일이 그대로라 다시 돌지 않고 앞 기록으로 막는다(앞 커밋 기록이라 면제없음은 아니다)
+    { 이름: '(d) 예외 줄만 뺌', 공용: false, 끼움: { '.github/workflows/syntax-check.yml': 흐름(false) }, 결과: '멈춤', 준비수: 1 },
+  ];
+  for (const 경우 of 경우들) {
+    await t.test(경우.이름, async (st) => {
+      const 판 = 올리기판(st, { '.github/workflows/syntax-check.yml': 흐름(true), 'tests/값.test.js': 값읽는시험(" require('../tools/남.js');"),
+        'tools/남.js': 'module.exports = 1;\n', 'src/data-worker.wasm': 'w' });
+      const 곳 = 경우.공용 ? 판.공용 : 판.워;
+      if (경우.공용) 판.쓰기(판.공용, 'tools/남.js', 'module.exports = 2;\n'); // 다른 세션이 고치다 만 파일
+      판.쓰기(곳, 'tools/값.json', '{"값":2}\n');
+      let 준비수 = 0, 돌린수 = 0, 끼어든 = null;
+      const 전 = 판.원격머리();
+      const r = await 바로올리기.올리기({
+        저장소: 곳, 경로들: ['tools/값.json'], 메시지: '값 2', 실행: true,
+        일꾼준비: async (입력) => { 준비수++; return 가짜일꾼(곳, 입력.머리); },
+        관련시험돌리기: (o) => { 돌린수++; return 관련.돌리기({ ...o, 자리: false }); },
+        시험고리: { push직전: (차례) => { if (차례 === 1) 끼어든 = 판.남push(경우.끼움); } },
+      });
+      assert.equal(r.결과, 경우.결과, JSON.stringify(r));
+      assert.equal(r.다시한수, 1);
+      assert.equal(준비수, 경우.준비수, '일꾼은 다시 돌 시험이 있을 때만 새 커밋으로 다시 준비한다');
+      assert.equal(돌린수, 경우.준비수);
+      if (경우.준비수 === 2) assert.deepEqual(r.관련시험.결과.일꾼.다시돈시험, ['tests/값.test.js']);
+      assert.equal(r.관련시험.결과.면제없음, 경우.면제없음);
+      if (경우.결과 === '올림') assert.notEqual(판.원격머리(), 끼어든);
+      else {
+        assert.match(r.이유, /tests\/값\.test\.js가 syntax-check CI의 희소 체크아웃이 받지 않는 파일을 읽는다\(src\/data-worker\.wasm\)/);
+        assert.equal(판.원격머리(), 끼어든, '아무것도 올라가지 않았다');
+        assert.notEqual(끼어든, 전);
+      }
+    });
+  }
+  환경되돌림확인();
 });
