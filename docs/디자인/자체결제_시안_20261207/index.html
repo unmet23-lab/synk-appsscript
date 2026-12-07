@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYNK 1호 도서 자체결제 시안 3종</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="shared.css">
+<style>
+:root{--ink:#161616;--ink2:#55534F;--line:#E3E0DA;--bg:#EDEBE6}
+html,body{height:100%}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
+.h{flex:none;height:60px;display:flex;align-items:center;gap:20px;padding:0 18px;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap}
+.h h1{margin:0;font:700 15px/1 var(--sans);letter-spacing:-.01em}
+.seg{display:flex;gap:2px;padding:3px;border-radius:6px;background:#F2F0EC}
+.seg button{height:32px;padding:0 12px;border:0;border-radius:4px;background:none;font:500 13px/1 var(--sans);color:var(--ink2)}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.h .sp{flex:1}
+.h .act{height:34px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:#fff;font:500 13px/34px var(--sans);color:var(--ink);text-decoration:none}
+.h .act[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+main{flex:1;min-height:0;position:relative}
+.full{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.dev{position:absolute;inset:0;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:24px}
+.dev .frame{flex:none;width:390px;height:844px;border:1px solid #CFCBC4;border-radius:22px;overflow:hidden;background:#fff}
+.dev iframe{width:390px;height:844px;border:0;display:block}
+.dev .cap{position:absolute;left:24px;top:24px;font:500 12px/1.5 var(--sans);color:var(--ink2);max-width:240px;white-space:normal}
+
+.ref{position:fixed;inset:0;z-index:80;background:rgba(22,22,22,.4);display:flex;justify-content:center;align-items:flex-start;padding:76px 20px 20px;overflow:auto}
+.ref-in{width:min(1180px,100%);background:#fff;border-radius:8px;padding:28px 30px 32px}
+.ref-in header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+.ref-in h2{margin:0 0 6px;font:700 20px/1.3 var(--sans)}
+.ref-in p{margin:0 0 18px;font:400 14px/1.6 var(--sans);color:var(--ink2)}
+.ref-in h3{margin:26px 0 10px;font:700 15px/1.3 var(--sans)}
+.ref-in table{width:100%;border-collapse:collapse;font:400 13px/1.55 var(--sans)}
+.ref-in th,.ref-in td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-top:1px solid var(--line)}
+.ref-in thead th{font-weight:600;color:var(--ink2);border-top:0}
+.ref-in td:first-child{font-weight:600;white-space:nowrap}
+.ref-in .mono{font-size:12px}
+.ref-in .tag{display:inline-block;min-width:18px;font:600 12px/1 var(--num)}
+.note{flex:none;margin:0;padding:9px 18px;background:#FFF6EC;border-bottom:1px solid #F0DCC6;font:500 13px/1.5 var(--sans);color:#6B4A2B}
+.x{width:34px;height:34px;border:1px solid var(--line);border-radius:6px;background:#fff;font:400 18px/1 var(--num);flex:none}
+</style>
+</head>
+<body>
+<header class="h">
+  <h1>SYNK 1호 도서 자체결제 시안 3종</h1>
+  <div class="seg" role="group" aria-label="시안" data-qa="hub-variant">
+    <button type="button" data-v="a" aria-pressed="true">시안 A 스위스 아틀리에</button>
+    <button type="button" data-v="b" aria-pressed="false">시안 B 옵시디언 스튜디오</button>
+    <button type="button" data-v="c" aria-pressed="false">시안 C 토스 원시트</button>
+  </div>
+  <div class="seg" role="group" aria-label="보기" data-qa="hub-view">
+    <button type="button" data-v="pc" aria-pressed="true">홈페이지 (PC)</button>
+    <button type="button" data-v="m" aria-pressed="false">홈페이지 (모바일 390)</button>
+    <button type="button" data-v="app" aria-pressed="false">솔리오 앱 결제</button>
+  </div>
+  <span class="sp"></span>
+  <button type="button" class="act" data-qa="hub-ref" aria-pressed="false">참고 실측 보기</button>
+  <a class="act" data-qa="hub-open" href="a.html?mode=web" target="_blank" rel="noopener">새 탭으로 열기</a>
+</header>
+<p class="note" data-qa="hub-note">세 화면은 정식 출시판 결제 화면을 그대로 그린 디자인 시안입니다. 실제 결제는 일어나지 않고, 가격과 주문번호, 웹북 비밀번호는 모두 예시입니다.</p>
+<main id="stage"></main>
+
+<div class="ref" data-qa="hub-ref-panel" hidden>
+  <div class="ref-in" role="dialog" aria-label="참고 실측">
+    <header>
+      <div>
+        <h2>참고 실측과 시안에 옮긴 원리</h2>
+        <p>2026년 12월 7일에 13곳을 1440×900과 390×844로 직접 열어 재고, Recent.design 결제 인터랙션을 함께 봤습니다. 캡처 원본은 저장소 밖 보관함에 두었습니다.</p>
+      </div>
+      <button type="button" class="x" data-qa="hub-ref-x" aria-label="닫기">×</button>
+    </header>
+    <table>
+      <thead><tr><th>곳</th><th>실측</th><th>시안에 옮긴 원리</th><th>시안</th></tr></thead>
+      <tbody>
+        <tr><td>Stripe Checkout</td><td>Sohne Var 32px/300, 왼쪽 상품과 부가세, 합계 내역과 오른쪽 결제 수단의 2단 스플릿</td><td>왼쪽은 읽을 거리, 오른쪽은 결제만. 합계와 결제 버튼 금액을 같은 숫자로 묶음</td><td><span class="tag">A</span></td></tr>
+        <tr><td>Stripe Press</td><td>Suisse Mono 11px/400, 넓은 여백 한가운데 실물 책 한 권</td><td>책 사진 하나를 크게, 주변 장식 없이 판형과 쪽수만 고정폭으로</td><td><span class="tag">A</span></td></tr>
+        <tr><td>Polar.sh</td><td>PP Neue Montreal 36px/400, #000 순흑 무대, 흰 알약 버튼 하나, 1px 선</td><td>순흑 무대 위 아이보리 알약 하나만 남기고 나머지는 선으로</td><td><span class="tag">B</span></td></tr>
+        <tr><td>Lemon Squeezy</td><td>Circularpro 80px/400. 2027년 3월 31일 서비스 종료와 신규 가입 중단, Stripe Managed Payments 이관 공지 확인</td><td>해외 판매 대행에 기대지 않고 국내 PG 직접 연동으로 설계한 근거</td><td>공통</td></tr>
+        <tr><td>Gumroad</td><td>ABC Favorit 96px/400, 큰 제목 하나로 상품을 세움</td><td>디지털 직판은 첫 화면 문장 하나가 판다는 점만 참고</td><td>공통</td></tr>
+        <tr><td>Teenage Engineering Store</td><td>te-20 19px/300, #FFF 바탕에 모서리 0px 각진 실물 격자</td><td>4px 각진 단추, 그림자 없는 순백, 사양 표를 장식 대신 씀</td><td><span class="tag">A</span></td></tr>
+        <tr><td>Linear Pricing</td><td>#08090A, Inter Variable 48px/510, 1px 세로 구분선, 추천 요금에만 흰 버튼</td><td>두 구성을 1px 격자 비교표로, 다른 줄만 눈에 띄게</td><td><span class="tag">B</span></td></tr>
+        <tr><td>Raycast Pro</td><td>#07080A, Inter 48px/600, 앱 안에서 여는 업그레이드 모달</td><td>솔리오 앱 서재 위 가운데 모달로 결제를 끝내는 흐름</td><td><span class="tag">B</span></td></tr>
+        <tr><td>Framer Pricing</td><td>#000, GT Walsheim 54px/500</td><td>순흑 요금 화면에서도 가격 숫자는 밝게 세움</td><td><span class="tag">B</span></td></tr>
+        <tr><td>Toss Payments</td><td>#FFF, Toss Product Sans 48px/700, 8px 모서리, 카드와 간편결제 격자, 금액이 박힌 단일 버튼</td><td>결제 수단 격자, 8px 모서리, 버튼 안에 최종 금액</td><td><span class="tag">C</span> <span class="tag">A</span></td></tr>
+        <tr><td>Toss</td><td>80px/700 굵고 시원한 한글 제목</td><td>첫 화면 한 문장을 굵은 700으로, 나머지는 물러서게</td><td><span class="tag">C</span></td></tr>
+        <tr><td>리디북스</td><td>Pretendard Variable 22px/700</td><td>전자책 상세의 쪽수, 형식, 지은이를 먼저 보이는 순서</td><td>공통</td></tr>
+        <tr><td>크몽</td><td>Pretendard 40px/700</td><td>외부 판매처 심사 규정과 겹치지 않게 자체결제 화면을 따로 둔 이유</td><td>공통</td></tr>
+      </tbody>
+    </table>
+    <h3>Recent.design 결제 인터랙션 (12월 7일 열람 수)</h3>
+    <table>
+      <thead><tr><th>작품</th><th>열람 수</th><th>옮긴 원리</th><th>시안</th></tr></thead>
+      <tbody>
+        <tr><td>Paper Receipt</td><td class="num">1,930</td><td>결제가 끝나면 톱니 절취선 종이 영수증이 위에서 아래로 인쇄되듯 펼쳐짐</td><td><span class="tag">A</span></td></tr>
+        <tr><td>Payment Swipe</td><td class="num">1,345</td><td>결제 순간 빛 한 줄이 가로로 지나가고 열람 티켓이 켜짐</td><td><span class="tag">B</span></td></tr>
+        <tr><td>X Subscription Modal</td><td class="num">1,592</td><td>앱 위로 올라오는 짧은 시트 한 장에서 고르고 바로 결제</td><td><span class="tag">C</span></td></tr>
+        <tr><td>Agent-first Billing</td><td class="num">2,108</td><td>결제 직후 할 일(PDF, 킷, 웹북)을 버튼으로 바로 이어 줌</td><td>공통</td></tr>
+        <tr><td>Plasma Wallet Send Flow</td><td class="num">839</td><td>확인 중 상태를 짧게 보이고 바로 결과로 넘어감</td><td>공통</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const st = { v: 'a', view: 'pc' };
+const stage = document.getElementById('stage');
+const openA = document.querySelector('[data-qa=hub-open]');
+function src(clean) {
+  const mode = st.view === 'app' ? 'app' : 'web';
+  return `${st.v}.html?mode=${mode}${clean ? '&clean=1' : ''}`;
+}
+function render() {
+  document.querySelectorAll('[data-qa=hub-variant] button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === st.v)));
+  document.querySelectorAll('[data-qa=hub-view] button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === st.view)));
+  openA.href = src(false);
+  if (st.view === 'm') {
+    stage.innerHTML = `<div class="dev"><p class="cap">390×844 모바일 화면입니다. 안에서 바로 눌러 볼 수 있습니다.</p><div class="frame"><iframe data-qa="hub-frame" title="시안 미리보기" src="${src(true)}"></iframe></div></div>`;
+  } else {
+    stage.innerHTML = `<iframe class="full" data-qa="hub-frame" title="시안 미리보기" src="${src(true)}"></iframe>`;
+  }
+  const u = new URL(location.href); u.searchParams.set('v', st.v); u.searchParams.set('view', st.view); history.replaceState(null, '', u);
+}
+const q = new URLSearchParams(location.search);
+if (['a', 'b', 'c'].includes(q.get('v'))) st.v = q.get('v');
+if (['pc', 'm', 'app'].includes(q.get('view'))) st.view = q.get('view');
+document.querySelector('[data-qa=hub-variant]').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { st.v = b.dataset.v; render(); } });
+document.querySelector('[data-qa=hub-view]').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { st.view = b.dataset.v; render(); } });
+const panel = document.querySelector('[data-qa=hub-ref-panel]');
+const refBtn = document.querySelector('[data-qa=hub-ref]');
+const setRef = (on) => { panel.hidden = !on; refBtn.setAttribute('aria-pressed', String(on)); };
+refBtn.addEventListener('click', () => setRef(panel.hidden));
+document.querySelector('[data-qa=hub-ref-x]').addEventListener('click', () => setRef(false));
+panel.addEventListener('click', (e) => { if (e.target === panel) setRef(false); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') setRef(false); });
+render();
+</script>
+</body>
+</html>
