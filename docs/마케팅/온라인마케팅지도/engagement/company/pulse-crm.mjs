@@ -76,6 +76,7 @@ export function derivedCrmFields(row){
     const cleaned=stripLongPlusRuns(rawContact
       .replace(emailFromRow,'')
       .replace(phoneFromRow,''))
+      .replace(/(?<![A-Za-z0-9])\(\+\d{1,3}\)/g,' ')
       .replace(/(?<![가-힣a-z])[\d(][\d\s().-]{5,}\d/gi,' ')
       .replace(/[·|/,()]+/g,' ')
       .replace(/\s+/g,' ')

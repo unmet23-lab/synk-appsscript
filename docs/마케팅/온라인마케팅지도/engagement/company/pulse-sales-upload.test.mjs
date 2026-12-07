@@ -492,10 +492,11 @@ test('설계 검토(2026-12-07) Fail-Closed 한계 잣대 픽스처 검증(T-1~T
   assert.equal(plainTotalUrl.ok,true,'GA7 파라미터 없는 정상 URL 도메인 total 허용');
 
   // v3 회귀 보강(GA3, GA4, GA5, GA6, GA8)
-  // GA3: '결제금액(해당분기)' 단독 허용 + '결제금액(해당분기)'/'결제금액(해당월)' 공존 시 모호성 차단
-  const quarterOnly=parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,결제금액(해당분기)\nspring,ig,2,3,30000\n',{links:filmLinks});
-  assert.equal(quarterOnly.ok,true,'v3 GA3 결제금액(해당분기) 단독 허용');
+  // GA3/r5 GA10: 3열 모두 같은 구체 기간('해당분기')이면 허용하고, 일부 열만 구체 기간('해당분기'·'해당일')이거나 '해당분기'+'해당월' 공존 시 차단
+  const quarterOnly=parseSalesStatsText('nt_source,nt_medium,결제고객수(해당분기),상품결제건수(해당분기),결제금액(해당분기)\nspring,ig,2,3,30000\n',{links:filmLinks});
+  assert.equal(quarterOnly.ok,true,'v3 GA3 3열 모두 해당분기 표기 허용');
   assert.equal(quarterOnly.total.amount,30000);
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,결제금액(해당분기)\nspring,ig,2,3,30000\n',{links:filmLinks}).ok,false,'r5 GA10 일부 열만 구체 기간(해당분기) 표기 차단');
   assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,결제금액(해당분기),결제금액(해당월)\nspring,ig,2,3,30000,10000\n',{links:filmLinks}).ok,false,'v3 GA3 해당분기+해당월 복수 금액 열 차단');
   // GA4: 단일 유입경로 열에서 파라미터 없는 URL 뒤 설명어('https://shop.example/products/1 소계') 차단
   assert.equal(parseSalesStatsText('유입경로,buyers,items,amount\nhttps://shop.example/products/1 소계,1,1,10000\n',{links:null}).ok,false,'v3 GA4 단일 열 URL 뒤 소계 설명어 차단');
@@ -734,27 +735,38 @@ test('GA4/GA5/GA9/CA2: 삭제 영상 강등 차단, mixedSources 직렬화·화�
   assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액 합계\nspring,ig,2,3,50000\n',{links:springLinks}).total?.amount,50000,'설계 검토: 허용 접미어(합계)가 붙은 정상 헤더 허용');
   assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,결제금액（원）\nspring,ig,2,3,50000\n',{links:springLinks}).total?.amount,50000,'설계 검토: 전각 괄호 단위 표기(NFKC) 허용');
   assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액(₩)\nspring,ig,2,3,50000\n',{links:springLinks}).total?.amount,50000,'r4 GA2: 판매금액(₩) 원화 기호 단위 허용');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수(₩),판매금액\nspring,ig,2,50000,50000\n',{links:springLinks}).ok,false,'r5 GA6: 건수 열에 원화 기호(₩) 차단');
   assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액,해당기간 취소금액\nspring,ig,2,3,50000,10000\n',{links:springLinks}).total?.amount,50000,'r4 GA3: 보조 취소 지표(해당기간 취소금액) 공존 시 판매금액 정상 허용');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액,해당기간 취소금액(원)\nspring,ig,2,3,50000,10000\n',{links:springLinks}).total?.amount,50000,'r5 GA8: 단위 포함 보조 취소 지표(해당기간 취소금액(원)) 정상 허용');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액,일별 취소금액\nspring,ig,2,3,50000,10000\n',{links:springLinks}).total?.amount,50000,'r5 GA4: 보조 취소 지표(일별 취소금액) 정상 허용');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,해당연도 구매고객수,해당년도 구매건수,해당연도 판매금액\nspring,ig,2,3,50000\n',{links:springLinks}).total?.amount,50000,'r5 GA5: 해당연도·해당년도 동일 연간 표기 정상 허용');
   assert.equal(parseSalesStatsText('nt_source,nt_medium,해당일 구매고객수,해당일 구매건수,해당월 판매금액\nspring,ig,2,3,50000\n',{links:springLinks}).ok,false,'r4 GA5: 해당일·해당월 혼합 기간 실적 열 차단');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,해당일 구매고객수,해당일 구매건수,판매금액\nspring,ig,2,3,50000\n',{links:springLinks}).ok,false,'r5 GA10: 해당일·무표기 혼합 기간 실적 열 차단');
   assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,누적 결제금액\nspring,ig,2,3,50000\n',{links:springLinks}).ok,false,'설계 검토: 누적 결제금액 차단');
   assert.equal(parseSalesStatsText('채널별 판매금액,결제고객수,상품결제건수,판매금액\nspring,2,3,50000\n',{links:springLinks}).ok,false,'설계 검토: 친척 열(채널별 판매금액)이 소스 열로 오인되지 않는다');
   assert.equal(parseSalesStatsText('nt_source,nt_medium,모바일 결제고객수,모바일 상품결제건수,모바일 판매금액\nspring,ig,2,3,50000\n',{links:springLinks}).ok,false,'r2 A1/GA1 모바일 한정 실적 열 차단');
   assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,모바일 판매금액\nspring,ig,2,3,50000\n',{links:springLinks}).ok,false,'r2 A1/GA1 혼합 모바일 판매금액 차단');
-  // GB5/r2 A2·GA13/r3 A1·GA1·GA4·GA8/r4 GA6·GA8: 집계기간·해당기간·해당월·일별·반기·월·년월 다기간 차원 열 차단
+  // GB5/r2 A2·GA13/r3 A1·GA1·GA4·GA8/r4 GA6·GA8/r5 GA11·GA12: 닫힌 세계 검사로 일·주·월·반기·일별·집계기간·해당기간·미등록 차원 열 전면 차단
   assert.equal(parseSalesStatsText('집계기간,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-10,spring,ig,2,2,20000\n2026-11,spring,ig,3,3,30000\n',{links:springLinks}).ok,false,'GB5 집계기간 다기간 차원 열 차단');
   assert.equal(parseSalesStatsText('해당기간,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-10,spring,ig,2,2,20000\n',{links:springLinks}).ok,false,'r3 A1/GA1 비실적 해당기간 차원 열 차단');
   assert.equal(parseSalesStatsText('해당월,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-10,spring,ig,2,2,20000\n',{links:springLinks}).ok,false,'r3 A1 비실적 해당월 차원 열 차단');
   assert.equal(parseSalesStatsText('반기,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026 상반기,spring,ig,2,2,20000\n',{links:springLinks}).ok,false,'r4 GA6 독립 반기 차원 열 차단');
   assert.equal(parseSalesStatsText('일별,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-12-01,spring,ig,2,2,20000\n',{links:springLinks}).ok,false,'r4 GA8 독립 일별 차원 열 차단');
+  assert.equal(parseSalesStatsText('주,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-W48,spring,ig,2,2,20000\n',{links:springLinks}).ok,false,'r5 GA11 독립 주 차원 열 차단');
+  assert.equal(parseSalesStatsText('일,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-12-01,spring,ig,2,2,20000\n',{links:springLinks}).ok,false,'r5 GA12 독립 일 차원 열 차단');
   assert.equal(parseSalesStatsText('월,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-10,spring,ig,2,2,20000\n2026-11,spring,ig,3,3,30000\n',{links:springLinks}).ok,false,'r2 A2/GA13 단독 월 차원 열 차단');
   assert.equal(parseSalesStatsText('년월,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-10,spring,ig,2,2,20000\n',{links:springLinks}).ok,false,'r2 A2 년월 차원 열 차단');
-  // GB6/r2 GA4·GA14/r3 A2·GA2·GA9/r4 GA4: 중복 충돌(%5F 인코딩·경로 등호 뒤·중첩 URL 포함)·? 잘림·복귀 주소 구분·쉼표 혼재 차단
+  // GB6/r2 GA4·GA14/r3 A2·GA2·GA9/r4 GA4/r5 GA1·GA2·GA3·GA9: 브릿지 리다이렉트·복귀 주소·스킴 없는 URL·해시 라우트 정확 처리
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://shop.example/?nt_source=spring&nt_source=winter&nt_medium=ig,2,2,20000\n',{links:springLinks}).ok,false,'GB6 중복 nt_source 차단');
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://shop.example/?nt_source=spring&nt%5Fsource=winter&nt_medium=ig,2,2,20000\n',{links:springLinks}).ok,false,'r2 GA14 퍼센트 인코딩 키 중복 충돌 차단');
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://shop.example/item=123?nt_source=winter&nt_source=spring&nt_medium=ig,2,2,20000\n',{links:springLinks}).ok,false,'r3 GA2 경로 등호 뒤 첫 nt_source 삼킴 차단');
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://shop.example/item=123?nt_source=winter&nt%5Fsource=spring&nt_medium=ig,2,2,20000\n',{links:springLinks}).ok,false,'r3 GA9 경로 등호 뒤 인코딩 키 충돌 차단');
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://shop.example/item?return_to=/list?nt_source=winter&nt_source=spring&nt_medium=ig,2,2,20000\n',{links:springLinks}).total?.amount,20000,'r4 GA4 복귀 주소(return_to) 내부의 nt_source를 최상위 충돌로 오탐하지 않는다');
+  assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://shop.example/item?return_to=https%3A%2F%2Fshop.example%2Flist%3Fnt_source%3Dspring%26nt_medium%3Dig,2,2,50000\n',{links:springLinks}).ok,false,'r5 GA1/GA9 일반 쇼핑몰 return_to 절대 URL을 영상 실적으로 오인하지 않는다');
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://l.instagram.com/?u=https://smartstore.naver.com/shop?nt_source=spring&nt_medium=ig,2,2,20000\n',{links:springLinks}).ok,true,'r3 A2 중첩 브릿지 URL nt_source 정상 추출');
+  assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://l.instagram.com/?u=https://smartstore.naver.com/shop?nt_source=winter&nt_source=spring&nt_medium=ig,2,2,50000\n',{links:{films:[...springLinks.films,{title:'겨울',source:'winter',places:[{name:'릴스',medium:'ig'}]}]}}).ok,false,'r5 GA2 브릿지 URL 내부 winter와 최상위 spring 충돌 차단');
+  assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nshop.example/item?nt_source=spring&nt_medium=ig,2,2,50000\n',{links:springLinks}).total?.amount,50000,'r5 GA3 스킴 없는 도메인 URL nt_source 정상 추출');
+  assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://shop.example/#/item?nt_source=spring&nt_medium=ig,2,2,50000\n',{links:springLinks}).total?.amount,50000,'r5 GA3 해시 라우트 URL nt_source 정상 추출');
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nnt_source=spring?total&nt_medium=ig,2,2,20000\n',{links:springLinks}).ok,false,'설계 검토: nt_source 값이 ?로 끊기면 조용히 잘리지 않고 거부');
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://shop.example/?nt_source=spring&nt_source=spring&nt_medium=ig,2,2,20000\n',{links:springLinks}).ok,true,'r2 GA4 동일 값 중복 nt_source 허용');
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\n"nt_source=spring,winter&nt_medium=ig",2,2,20000\n',{links:springLinks}).ok,false,'GB6 쉼표 혼재 nt_source 차단');

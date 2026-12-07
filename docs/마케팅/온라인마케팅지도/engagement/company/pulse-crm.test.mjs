@@ -191,6 +191,7 @@ test('CRM은 프로젝트별 독립 키와 팀 ACL을 지키며 결제·성과·
     ['윤대표 · 82-10-1234-5678 · y@synth.test','82-10-1234-5678','윤대표'],
     ['오대표 · +82 10-1234-5678901234 · o@synth.test','','오대표'],
     ['Alex (UTC+09) · +1 415-555-2671 · manual@synth.test','+1 415-555-2671','Alex UTC+09'],
+    ['Alex · (+82) · 010-1234-5678 · manual@synth.test','010-1234-5678','Alex'],
   ];
   for(const [contact,expectedPhone,expectedName] of intlCases){
     const pIntl=app.clientProjects.save(admin,{title:`국제번호 ${expectedName}`,customerName:'국제상점',contact,stage:'producing',ownerId:owner.id}).project;

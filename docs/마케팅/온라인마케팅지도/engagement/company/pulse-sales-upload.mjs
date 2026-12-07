@@ -24,19 +24,25 @@ const VALID_STATUS=new Set(['pending','applied','dismissed']);
 const SUMMARY_RE=/^(전체|합계|총계|소계|total|all|summary)$/i;
 const NT_SUMMARY_RE=/^(전체|합계|총계|소계|total|summary)$/i;
 const SUMMARY_LIKE=/(전체|합계|총계|소계|total|summary)/i;
-const PARSER_VERSION='v7';
+const PARSER_VERSION='v8';
 // 모든 '...당'(방문당·클릭당·구매자당·상담당·1인당 등), '1개 기준'/'1명 기준' 단가·비율·취소·비교·부분집단(신규·재구매·기존·회원·모바일·기기 등) 열 배제(이중 안전망)
 const DENY_COL=/(?:[가-힣a-z0-9]당|\d+[가-힣a-z]*기준|평균|비율|율|전환|취소|환불|반품|단가|\+\d+일|이전|비교|증감|전일|전월|대비|신규|재구매|기존|첫구매|첫결제|재방문|이탈|비회원|회원|모바일|기기|pc전용|앱전용|웹전용|per|avg|rate|ratio|cancel|refund|return|new|returning|repeat|first|member|mobile|device)/;
 const SAFE_DANG_PREFIX=/(?:^|[\s()[\]_-])(?:해당(?=기간|분기|반기|연도|년도|연|년|월|주|일|[\s()[\]_-]|$)|담당자?(?=[\s()[\]_-]|$))/gi;
-// 비실적 차원 열(일자·일별·집계기간·해당기간/분기/반기/월/연도·월·반기·기기·nt_detail 등) 전면 차단(설계 검토 + r4 GA6/GA8)
-const DIMENSION_COL=/(일자|일별|일간|날짜|기간|^월$|월별|월간|년월|기준월|집계월|기준일|집계일|주차|주간|주별|연월|연도|년도|연별|년간|분기|반기|상반기|하반기|해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)|date|period|daily|weekly|monthly|month|week|year|quarter|halfyear|기기|device|^pc$|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|시간대|요일)/;
-// 실적 열 화이트리스트 허용 수식어(접두·접미 한 겹씩 제거 후 정확 일치만 채택 — 설계 검토 + r4 GA2)
+// 기기·세부·비지표 차원 열(보조 지표 열에도 허용하지 않음) 및 닫힌 세계 허용 보조 열 규칙(r5 GA4/GA8/GA11/GA12)
+const HARD_DIM_COL=/(?:기기|device|^pc$|pc전용|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|일자|날짜|일시|시간|사유|유형|종류|코드|번호|등급|지역|연령|성별|카테고리|옵션|상태|date|time|reason|code|category|status)/;
+const EXTRA_SOURCE_LABEL_COLS=new Set(['채널','유입경로','유입소스','소스','매체','유입매체','source','medium']);
+const AUX_METRIC_RE=/(?:금액|매출|건수|고객수|구매자수|결제자수|단가|비율|전환율|클릭률|방문자수|클릭수|노출수|유입수|조회수|장바구니수|평균|amount|price|revenue|rate|ratio|avg|count)/;
+// 실적 열 화이트리스트 허용 수식어(지표별 단위 분리 — r5 GA6: 건수 열에 원화 기호(₩) 차단)
 const METRIC_PREFIX=/^(?:총|전체|합계|해당(?:기간|분기|반기|연도|년도|연|년|월|주|일))/;
-const METRIC_SUFFIX=/(?:해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)|합계|원|₩|krw|명|건|개)$/;
+const BUYER_SUFFIX=/(?:해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)|합계|명|인)$/;
+const ITEM_SUFFIX=/(?:해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)|합계|건|개|회)$/;
+const AMOUNT_SUFFIX=/(?:해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)|합계|원|₩|krw)$/;
 const BUYER_EXACT=new Set(['결제고객수','결제자수','구매고객수','구매자수','buyers']);
 const ITEM_EXACT=new Set(['상품결제건수','결제상품수','결제건수','구매건수','주문건수','items']);
 const AMOUNT_EXACT=new Set(['판매금액','결제금액','매출액','주문금액','amount']);
 const METRIC_STEMS=[...BUYER_EXACT,...ITEM_EXACT,...AMOUNT_EXACT].filter(w=>!/^[a-z]+$/.test(w));
+const BRIDGE_REDIRECT_HOSTS=new Set(['l.instagram.com','lm.instagram.com','l.facebook.com','lm.facebook.com','m.facebook.com','t.co','out.reddit.com']);
+const BRIDGE_PARAM_KEYS=new Set(['u','q','url']);
 const STRICT_NUM_RE=/^₩?(?:\d{1,3}(?:,\d{3})+|\d{1,12})(?:원|명|개|건)?$/;
 const NBSP_NUM_RE=/^₩?(\d{1,3}(?:[\u00A0\u202F]\d{3})+)(?:원|명|개|건)?$/;
 
@@ -131,20 +137,20 @@ function isDeniedHeader(rawCell){
   const stripped=String(rawCell||'').normalize('NFKC').replace(SAFE_DANG_PREFIX,' ');
   return DENY_COL.test(normalizeHeader(stripped));
 }
-// 화이트리스트 수식어 제거 후 정확 일치 판정(설계 검토 필수 #1: 일치 먼저 보고 한 겹씩 벗김 · 친척 열은 후보에서 제외)
-function matchesMetricExact(h,exactSet){
+// 화이트리스트 수식어 제거 후 정확 일치 판정(설계 검토 필수 #1 + r5 GA6: 지표별 단위 접미어 분리)
+function matchesMetricExact(h,exactSet,suffixRe){
   let cur=h;
   for(let step=0;step<4;step++){
     if(exactSet.has(cur))return true;
-    const next=cur.replace(METRIC_PREFIX,'').replace(METRIC_SUFFIX,'');
+    const next=cur.replace(METRIC_PREFIX,'').replace(suffixRe,'');
     if(next===cur||!next)break;
     cur=next;
   }
   return exactSet.has(cur);
 }
 // 실적 열 선택 규칙(설계 검토 필수 #1): 화이트리스트 정확 일치 후보 1개면 채택, 2개 이상이면 AMBIGUOUS, 0개면 미발견(친척 열 무시).
-function pickMetricColumn(norm,rawRow,used,exactSet){
-  const hits=norm.flatMap((h,i)=>!used.has(i)&&!isDeniedHeader(rawRow[i])&&matchesMetricExact(h,exactSet)?[i]:[]);
+function pickMetricColumn(norm,rawRow,used,exactSet,suffixRe){
+  const hits=norm.flatMap((h,i)=>!used.has(i)&&!isDeniedHeader(rawRow[i])&&matchesMetricExact(h,exactSet,suffixRe)?[i]:[]);
   if(hits.length===1){used.add(hits[0]);return hits[0];}
   if(hits.length>1)return AMBIGUOUS;
   return -1;
@@ -183,31 +189,23 @@ function findColumns(rows){
     const rawRow=rows[i];
     const norm=rawRow.map(normalizeHeader);
     const used=new Set();
-    const buyers=pickMetricColumn(norm,rawRow,used,BUYER_EXACT);
-    const items=pickMetricColumn(norm,rawRow,used,ITEM_EXACT);
-    const amount=pickMetricColumn(norm,rawRow,used,AMOUNT_EXACT);
+    const buyers=pickMetricColumn(norm,rawRow,used,BUYER_EXACT,BUYER_SUFFIX);
+    const items=pickMetricColumn(norm,rawRow,used,ITEM_EXACT,ITEM_SUFFIX);
+    const amount=pickMetricColumn(norm,rawRow,used,AMOUNT_EXACT,AMOUNT_SUFFIX);
     if(buyers===AMBIGUOUS||items===AMBIGUOUS||amount===AMBIGUOUS){
       return {error:'같은 의미의 실적 열(예: 기간 비교 리포트)이 여러 개라 자동 채우기를 멈췄어요. 단일 기간 리포트로 내보내거나 원본 파일을 확인해 주세요.'};
     }
     if(buyers<0||items<0||amount<0)continue;
-    // 선택된 실적 3열의 기간 수식어(예: 해당일 구매고객수 vs 해당월 판매금액)가 서로 다르면 혼합 기간 초안 생성을 막는다(r4 GA5).
-    const metricPeriods=new Set([buyers,items,amount].map(idx=>{
-      const m=norm[idx].match(/해당(기간|분기|반기|연도|년도|연|년|월|주|일)/);
-      return m?m[1]:'';
-    }).filter(Boolean));
-    if(metricPeriods.size>1){
+    // 선택된 실적 3열의 구체 달력 기간 표기(해당일·해당주·해당월·해당분기·해당반기·해당연/연도/년도)는 3열 모두 동일해야 한다.
+    // '해당기간'은 리포트 전체 기간을 뜻하므로 무표기 열과 호환되고, 연도/년도/연/년은 같은 연간 표기로 통일한다(r5 GA5/GA10).
+    const concretePeriodOf=h=>{
+      const m=h.match(/해당(기간|분기|반기|연도|년도|연|년|월|주|일)/);
+      if(!m||m[1]==='기간')return '';
+      return /^(?:연도|년도|연|년)$/.test(m[1])?'년':m[1];
+    };
+    const metricTags=[buyers,items,amount].map(idx=>concretePeriodOf(norm[idx]));
+    if(metricTags.some(Boolean)&&new Set(metricTags).size>1){
       return {error:'결제고객수·상품결제건수·판매금액의 집계 기간 표기가 서로 달라 자동 채우기를 멈췄어요. 같은 기간 리포트로 내보내거나 원본 파일을 확인해 주세요.'};
-    }
-    // 차원 열 검사(설계 검토 필수 #2 + r4 GA3): 선택된 실적 3열은 건너뛰고, 보조 지표 열('해당기간 취소금액' 등 배제된 지표 열)만
-    // '해당기간/분기/...' 접두어를 벗긴 뒤 검사해 독립 차원 열('해당기간'·'일별'·'반기')과 기기 열('모바일 판매금액')은 빠짐없이 차단한다.
-    const metricSet=new Set([buyers,items,amount]);
-    const isAuxMetric=h=>METRIC_STEMS.some(w=>h.includes(w))||/(?:금액|매출|건수|고객수|구매자수|결제자수)$/.test(h);
-    if(norm.some((h,i)=>{
-      if(metricSet.has(i))return false;
-      const target=isAuxMetric(h)&&isDeniedHeader(rawRow[i])?h.replace(/해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)/g,''):h;
-      return DIMENSION_COL.test(target);
-    })){
-      return {error:'일자·기간·기기·세부(nt_detail) 등으로 나뉜 리포트는 중복 계산을 막기 위해 자동으로 채우지 않아요. 기간 합계 리포트로 내보내거나 원본 파일을 확인해 입력해 주세요.'};
     }
     // 친척 실적 열('채널별 판매금액' 등)은 소스·매체 열로 오인되지 않게 used에 먼저 등록한다(설계 검토 필수 #2).
     norm.forEach((h,i)=>{
@@ -225,6 +223,19 @@ function findColumns(rows){
     ],{denyCheck:false});
     if(srcPick.index===AMBIGUOUS||medPick.index===AMBIGUOUS){
       return {error:'소스·매체 구분 열이 여러 개라 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.'};
+    }
+    // 닫힌 세계 나머지 열 검사(r5 GA4/GA8/GA11/GA12): 선택된 핵심 열(실적 3열·소스·매체) 외의 모든 열은
+    // (1) 보조 채널/유입경로 열 또는 (2) 기기·세부 차원이 없는 보조 지표 열(평균·취소·VIP 등)일 때만 허용하고,
+    // 그 밖의 모든 차원 열(일·주·월·분기·반기·연·일자·일별·집계기간·해당기간·기기·세부·지역 등)은 일괄 차단한다.
+    const coreCols=new Set([buyers,items,amount,srcPick.index,medPick.index].filter(idx=>idx>=0));
+    const isAllowedExtraCol=h=>{
+      if(!h)return false;
+      if(HARD_DIM_COL.test(h))return false;
+      if(EXTRA_SOURCE_LABEL_COLS.has(h))return true;
+      return METRIC_STEMS.some(w=>h.includes(w))||AUX_METRIC_RE.test(h);
+    };
+    if(norm.some((h,idx)=>!coreCols.has(idx)&&!isAllowedExtraCol(h))){
+      return {error:'일자·기간·기기·세부(nt_detail) 등으로 나뉜 리포트는 중복 계산을 막기 위해 자동으로 채우지 않아요. 기간 합계 리포트로 내보내거나 원본 파일을 확인해 입력해 주세요.'};
     }
     const sourceKind=srcPick.index<0?null:(srcPick.tier<=1?'nt':'generic');
     return {headerIndex:i,headerLength:rows[i].length,source:srcPick.index,sourceKind,medium:medPick.index,buyers,items,amount};
@@ -263,41 +274,60 @@ function chooseDelimiterAndGrid(cleaned){
 function parseSourceMedium(raw,{hasSeparateMedium=false,knownFilmSources=null,hasFilms=false}={}){
   const text=String(raw||'').trim();
   if(!text)return {ok:true,source:'',medium:'',explicitParam:false};
-  // 최상위 쿼리·해시 파라미터를 '&' 단위로 엄격 분리해 경로 등호(/item=123?nt_source=...)와
-  // 복귀 주소 파라미터(?return_to=/list?nt_source=...)를 정확히 구분하고,
-  // 최상위 nt_source가 없을 때만 브릿지 리다이렉트(?u=https://...)의 full URL을 1단계 풀어 읽는다(r3 A2 · r4 GA4).
+  // 최상위 쿼리·해시 파라미터 추출(r5 GA1/GA2/GA3/GA9):
+  // - URL(https://... · 스킴 없는 domain/path?... · 해시 라우트 #/item?...)의 경로 앞부분은 첫 '?'에서 정확히 분리한다.
+  // - 알려진 SNS 리다이렉트 브릿지 호스트(l.instagram.com 등)의 리다이렉트 파라미터(u/q/url)만 항상 1단계 풀어
+  //   정상 추출과 충돌 감지를 모두 수행하고, 일반 쇼핑몰의 return_to 등은 절대 추적값으로 오인하지 않는다.
+  const isBridgeRedirectUrl=tok=>{
+    try{
+      const u=new URL(tok);
+      const host=u.hostname.toLowerCase();
+      if(BRIDGE_REDIRECT_HOSTS.has(host))return true;
+      return (host==='www.youtube.com'||host==='youtube.com')&&u.pathname==='/redirect';
+    }catch{return false;}
+  };
+  const stripRoutePrefix=frag=>{
+    if(!frag)return '';
+    if(/^https?:\/\//i.test(frag)||frag.startsWith('/')||/^[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?\//i.test(frag)){
+      const q=frag.indexOf('?');
+      return q>=0?frag.slice(q+1):'';
+    }
+    if(frag.startsWith('?'))return frag.slice(1);
+    const q=frag.indexOf('?'),eq=frag.indexOf('=');
+    if(q>=0&&(eq<0||q<eq))return frag.slice(q+1);
+    return frag;
+  };
   const extractTopParams=str=>{
     const pairs=[];
+    const bridgeValues=[];
     let sawErr=false;
     for(const tok of str.split(/\s+/).filter(Boolean)){
-      let query='';
-      if(/^https?:\/\//i.test(tok)||tok.startsWith('/')){
-        const qPos=tok.search(/[?#]/);
-        if(qPos<0)continue;
-        query=tok.slice(qPos+1);
-      }else if(tok.startsWith('?')||tok.startsWith('#')){
-        query=tok.slice(1);
-      }else{
-        query=tok;
-      }
-      for(const part of query.split(/[&#]/)){
-        if(!part)continue;
-        const eq=part.indexOf('=');
-        if(eq<=0)continue;
-        const rawKey=part.slice(0,eq),rawVal=part.slice(eq+1);
-        let dk='';
-        try{dk=decodeURIComponent(rawKey).trim().toLowerCase();}
-        catch{if(/^nt(?:_|%5f)(?:source|medium)$/i.test(rawKey))sawErr=true;continue;}
-        if(dk==='nt_source'||dk==='nt_medium'){
-          if(rawVal.includes('?')){sawErr=true;continue;}
-          try{pairs.push([dk,decodeURIComponent(rawVal).trim().toLowerCase()]);}
-          catch{sawErr=true;}
-        }else{
-          pairs.push([dk,rawVal]);
+      const isBridge=/^https?:\/\//i.test(tok)&&isBridgeRedirectUrl(tok);
+      const fragments=tok.split('#');
+      for(let fi=0;fi<fragments.length;fi++){
+        const frag=fragments[fi];
+        if(!frag)continue;
+        const query=stripRoutePrefix(frag);
+        if(!query)continue;
+        for(const part of query.split('&')){
+          if(!part)continue;
+          const eq=part.indexOf('=');
+          if(eq<=0)continue;
+          const rawKey=part.slice(0,eq),rawVal=part.slice(eq+1);
+          let dk='';
+          try{dk=decodeURIComponent(rawKey).trim().toLowerCase();}
+          catch{if(/^nt(?:_|%5f)(?:source|medium)$/i.test(rawKey))sawErr=true;continue;}
+          if(dk==='nt_source'||dk==='nt_medium'){
+            if(rawVal.includes('?')){sawErr=true;continue;}
+            try{pairs.push([dk,decodeURIComponent(rawVal).trim().toLowerCase()]);}
+            catch{sawErr=true;}
+          }else if(isBridge&&BRIDGE_PARAM_KEYS.has(dk)){
+            bridgeValues.push(rawVal);
+          }
         }
       }
     }
-    return {pairs,sawErr};
+    return {pairs,bridgeValues,sawErr};
   };
   const top=extractTopParams(text);
   const sVals=[],mVals=[];
@@ -306,20 +336,17 @@ function parseSourceMedium(raw,{hasSeparateMedium=false,knownFilmSources=null,ha
     if(k==='nt_source')sVals.push(v);
     else if(k==='nt_medium')mVals.push(v);
   }
-  if(!sVals.length){
-    for(const [k,v] of top.pairs){
-      if(k==='nt_source'||k==='nt_medium')continue;
-      let candidate=v;
-      if(!/^https?:\/\//i.test(candidate)){
-        try{const dec=decodeURIComponent(candidate);if(/^https?:\/\//i.test(dec))candidate=dec;}catch{}
-      }
-      if(/^https?:\/\//i.test(candidate)){
-        const inner=extractTopParams(candidate);
-        if(inner.sawErr)sawParamError=true;
-        for(const [ik,iv] of inner.pairs){
-          if(ik==='nt_source')sVals.push(iv);
-          else if(ik==='nt_medium')mVals.push(iv);
-        }
+  for(const rawTarget of top.bridgeValues){
+    let candidate=rawTarget;
+    if(!/^https?:\/\//i.test(candidate)){
+      try{const dec=decodeURIComponent(candidate);if(/^https?:\/\//i.test(dec))candidate=dec;}catch{}
+    }
+    if(/^https?:\/\//i.test(candidate)){
+      const inner=extractTopParams(candidate);
+      if(inner.sawErr)sawParamError=true;
+      for(const [ik,iv] of inner.pairs){
+        if(ik==='nt_source')sVals.push(iv);
+        else if(ik==='nt_medium')mVals.push(iv);
       }
     }
   }
