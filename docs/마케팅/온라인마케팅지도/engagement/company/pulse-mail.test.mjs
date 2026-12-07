@@ -768,7 +768,7 @@ test('v4 GD3: 중계가 구판으로 내려가 광고 제목 머리를 거부하
   f.advance(60*24*3+1);await f.service.tick();
   const held=f.outbox().find(item=>item.projectId===row.id);
   assert.deepEqual([held.state,held.reason,held.attempts],['pending','relay_upgrade_needed',0]);
-  /* GA5(v4-r2): 거부된 ad-kr만 내리고 en · ad-en은 남긴다. */ const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',2,['en','ad-en']]);
+  /* GA5(v4-r2): 거부된 ad-kr만 내리고 en · ad-en · cs-receipt는 남긴다. */ const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',2,['en','ad-en','cs-receipt']]);
   const progress=f.project();f.event(progress,'preview_ready');f.advance(4);await f.service.tick();
   assert.equal(f.outbox().find(item=>item.projectId===progress.id).state,'sent','진행 메일은 그대로');
   f.override=null;await f.service.ping(f.admin);f.advance(61);await f.service.tick();
@@ -784,7 +784,7 @@ test('v4-r2 GA5: ad-en만 거부되면 그 기능만 내리고 같은 회차의 
   const enItem=f.outbox().find(item=>item.projectId===en.id),koItem=f.outbox().find(item=>item.projectId===ko.id);
   assert.deepEqual([enItem.state,enItem.reason],['pending','relay_upgrade_needed']);
   assert.equal(koItem.state,'sent','한국어 광고 후속 메일은 ad-kr로 간다');assert.ok(f.relay.sent.some(mail=>mail.subject.startsWith('(광고) 〔SYNK PULSE〕 ')));
-  const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',2,['ad-kr','en']]);
+  const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',2,['ad-kr','en','cs-receipt']]);
 });
 
 test('v4 GD4: 후속 안내는 48시간 만료가 아니라 발송 창을 따른다 — 3일째 보류된 줄이 6일째 중계 복구에 나간다',async t=>{

@@ -135,6 +135,9 @@ import {parseGrantRequest,grantsError,grantMessage,GRANT_DAILY_LIMITS,GRANT_OP_L
 import {parseCommunityAdminRequest,communityError,buildCommunityOverdueNotice,communityNoticeDay} from './community-moderation.mjs';
 import {createAdminRoleService} from './admin-role.mjs';
 import {createOwnerAlertsService} from './owner-alerts.mjs';
+import {createCsTriageService,createReceiptMailLimiter} from './cs-triage.mjs';
+import {createCustomerHandoffService} from './customer-handoff.mjs';
+import {createCsHandoffRoutes} from './cs-handoff-routes.mjs';
 import {hasWorkspaceFeature,requireWorkspaceFeature,workspaceRouteFeature} from './workspace-access.mjs';
 import { createAssistantService } from './assistant-service.mjs';
 import { createClientWorkflowService } from './client-workflow.mjs';
@@ -234,6 +237,50 @@ function validContactPhone(raw) {
 const count=value=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null;
 const isLocalHost=host=>['127.0.0.1','localhost','::1'].includes(host);
 
+// 긴급 CS 경보 기본 발송: 봇 값과 받을 방이 모두 있을 때만 텔레그램으로 한 줄 보낸다. 시험 실행에서는 보내지 않는다(fetchImpl을 넘긴 시험은 그대로 본다).
+// HTTP 상태(401 · 429 · 5xx)와 텔레그램 본문의 ok를 확인해 성공만 {ok:true}로 돌려준다 — 실패한 갈래는 cs-triage.mjs가 다음에 다시 보낸다.
+export function defaultCsUrgentAlert(fetchImpl,env=process.env){
+  const tokenValue=env.SYNK_TELEGRAM_BOT_TOKEN,chatId=env.SYNK_CS_TELEGRAM_CHAT_ID;
+  if(!tokenValue||!chatId||(env.NODE_TEST_CONTEXT&&!fetchImpl))return null;
+  const request=fetchImpl||globalThis.fetch;
+  return async({text})=>{
+    try{
+      const res=await request(`https://api.telegram.org/bot${tokenValue}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({chat_id:chatId,text,disable_web_page_preview:true}),signal:AbortSignal.timeout(5000)});
+      if(!res?.ok)return {ok:false,status:Number(res?.status)||0};
+      let body=null;try{body=await res.json();}catch{body=null;}
+      return body?.ok===true?{ok:true}:{ok:false,status:Number(res.status)||200};
+    }catch{return {ok:false,status:0};}
+  };
+}
+// 고정 접수 확인 메일 기본 연결: PULSE 메일 중계(pulse-mail.mjs sendDirect)로 보낸다. 중계가 꺼져 있거나,
+// 「[SYNK] 」 머리를 받는 판(capabilities 'cs-receipt')이 아직 배포되지 않았으면 보내지 않고 상태만 돌려준다.
+// 중계 키는 짧은 접수 번호(6자리 해시)가 아니라 문의 id 전체로 만든다(서로 다른 문의가 같은 키로 묶이지 않게). 같은 주소 24시간 1통 · 하루 40통을 넘으면
+// 보내지 않고 rate_limited만 돌려준다(접수는 그대로, 중계 하루 200통을 남용으로 다 쓰지 않게).
+export function defaultCsReceiptMail(pulseMail,{store,env=process.env,clock=()=>new Date().toISOString(),limiter=createReceiptMailLimiter({store,clock})}={}){
+  const capabilities=()=>{const value=store?.get?.('pulseMailSettings','main')?.connection?.capabilities;return Array.isArray(value)?value:[];};
+  const state=()=>{
+    if(env.NODE_TEST_CONTEXT)return {mode:'pulse-mail-relay',ready:false,reason:'test_disabled'};
+    if(!pulseMail?.active?.())return {mode:'pulse-mail-relay',ready:false,reason:'relay_off'};
+    if(!capabilities().includes('cs-receipt'))return {mode:'pulse-mail-relay',ready:false,reason:'relay_upgrade_needed'};
+    return {mode:'pulse-mail-relay',ready:true,reason:null};
+  };
+  const send=async({to,subject,text,receiptNo,inquiryId})=>{
+    const now=state();
+    if(!now.ready)return {ok:false,mailStatus:now.reason};
+    let ticket;try{ticket=limiter.reserve(to,inquiryId);}catch{return {ok:false,mailStatus:'failed'};}
+    if(!ticket?.ok)return {ok:false,mailStatus:'rate_limited'};
+    const key=('cs-receipt:'+(typeof inquiryId==='string'&&inquiryId?inquiryId:receiptNo)).slice(0,160);
+    try{
+      const verdict=await pulseMail.sendDirect({key,to,subject,body:text});
+      if(verdict?.kind==='sent')return {ok:true,mailStatus:'sent'};
+      // 중계 응답만 유실된 unknown은 이미 나갔을 수 있으므로 상한 몫을 되돌리지 않는다.
+      if(verdict?.kind!=='unknown')limiter.release(ticket);
+      return {ok:false,mailStatus:verdict?.kind==='off'?'relay_off':'failed'};
+    }catch{return {ok:false,mailStatus:'failed'};}
+  };
+  return Object.assign(send,{state});
+}
 export function createCompanyApp(options={}) {
   const deliveryCheckSchedule=options.deliveryCheckSchedule??(options.schedule!==false);
   if(typeof deliveryCheckSchedule!=='boolean')throw httpError('납품 파일 점검 자동 실행 설정을 확인해 주세요.');
@@ -537,7 +584,11 @@ export function createCompanyApp(options={}) {
   const socialAi=createSocialAiCopy({store,clock,...options.socialAiOptions});
   const socialRecovery=createSocialRecovery({store,publishing:socialPublishing,marketing:socialMarketing,clock});
   const socialTracking=createSocialTracking({store,publishing:socialPublishing,clock,origin,...options.socialTrackingOptions});
-  const socialInquiries=socialInquiriesModules?createSocialInquiries({store,tracking:socialTracking,clock}):null;
+  // 고객응대관(cs-triage.mjs)은 ownerAlerts 뒤에 만든다. 접수 때만 부르므로 그 전에는 비어 있다.
+  let csTriage=null;
+  let customerHandoff=null;
+  const socialInquiries=socialInquiriesModules?createSocialInquiries({store,tracking:socialTracking,clock,onSubmitted:event=>csTriage?.onInquiryReceived(event),
+    onErased:id=>csTriage?.onInquiryErased(id),handoffCheck:code=>customerHandoff?.lookupCode(code)}):null;
   const trialFeedback=createTrialFeedback({store,clock,...options.trialFeedbackOptions});
   const socialCapacity=createSocialCapacity({store,publishing:socialPublishing,provider:socialProvider,clock});
   const socialCopyInsights=createSocialVariantPerformanceService({store,publishing:socialPublishing,performance:postPerformance,tracking:socialTracking,validatePostInput:socialMarketing.validatePostInput,clock});
@@ -652,7 +703,19 @@ export function createCompanyApp(options={}) {
   function readWeeklySummary(user,options={}){const result=weeklySummary.get(user,options);return {...result,schedule:{...result.schedule,enabled:weeklySummarySchedule,serverMustStayRunning:true,status:weeklySummaryError?'error':weeklySummarySchedule?'enabled':'disabled'}};}
   const publicationAbort=new AbortController();
   const websiteInquiryReader=options.websiteInquiryReader??createGoogleFormsInquiryReader({getCredentials:()=>store.secret(WEBSITE_INQUIRY_SECRET),fetchImpl:options.websiteInquiryFetch,clock});
-  const websiteInquiries=createWebsiteInquiryService({store,reader:websiteInquiryReader,origin,clock,directReady:directSalesReady,tasks:{
+  const websiteInquiries=createWebsiteInquiryService({store,reader:websiteInquiryReader,origin,clock,directReady:directSalesReady,
+    // Google 양식 응답: 새 응답은 분류하고 접수 확인을 보낸다. 원문이 바뀐 수정(isUpdate)은 메일 없이 다시 분류만 한다(일반 → 긴급 승격).
+    // 24시간 지난 옛 응답에는 접수 확인 메일도 텔레그램 긴급 경보도 보내지 않는다(처음 연결해 모두 다시 읽을 때 몰아 보내지 않게).
+    // 수정(isUpdate)으로 일반 → 긴급이 된 응답은 최근성을 수정 시각(row.updatedAt, 곧 지금)으로 본다(옛 응답의 수정이라도 긴급 경보를 막지 않는다).
+    onImported:({id,row,data,isUpdate=false,waitlistOnly})=>{
+      const within=at=>{const time=Date.parse(at);return Number.isFinite(time)&&Date.parse(clock())-time<=86400000;};
+      const recent=within(data.createdAt),alertRecent=isUpdate===true?within(row?.updatedAt||clock()):recent;
+      return csTriage?.onInquiryReceived({inquiryId:id,source:'website-form',message:data.message,type:data.type,category:row.classification?.category||'',
+        createdAt:data.createdAt,confirmedPrivacy:row.classification?.category==='privacy',isTest:row.classification?.isTest===true,idempotencyKey:'website-form:'+id,
+        recipientEmail:!waitlistOnly&&recent?data.email:undefined,reclassifyOnly:isUpdate===true,suppressExternalAlerts:!alertRecent});
+    },
+    onErased:id=>csTriage?.onInquiryErased(id),
+    tasks:{
     options:u=>messenger.taskOptionsForCompanyUser(u.id),
     create:(u,input)=>messenger.createTaskForCompanyUser(u.id,input),
     find:(u,input)=>messenger.findTaskForCompanyUser(u.id,input),
@@ -685,6 +748,23 @@ export function createCompanyApp(options={}) {
   const automationHealth={get:user=>automationReadScope.run(()=>automationHealthSource.get(user)),getForNotifications:(user,ids)=>automationReadScope.run(()=>automationHealthSource.getForNotifications(user,ids))};
   automationNotifications=createAutomationNotificationsService({store,automationHealth,clock,onChange:ids=>messenger.notifyCompanyUsers(ids)});
   ownerAlerts=createOwnerAlertsService({store,clock,onChange:ids=>{messenger.notifyCompanyUsers(ids);notifyPulseDevices();}});
+  // 3단 고객응대관 · 동의 핸드오프(Wave 3C). 긴급 경보 글에는 접수 번호 · 분류 · 시각 · 링크만 있다.
+  customerHandoff=createCustomerHandoffService({store,clock});
+  // 접수 확인 메일은 주입한 발송기가 없으면 PULSE 메일 중계로 보낸다(중계가 꺼졌거나 구판이면 보내지 않고 상태만 남긴다).
+  const csReceiptMail=options.sendCsReceiptMail??defaultCsReceiptMail(pulseMail,{store,clock});
+  const csUrgentAlert=options.onCsUrgentAlert??defaultCsUrgentAlert(options.csTelegramFetch);
+  csTriage=createCsTriageService({store,origin,websiteInquiries,socialInquiries,ownerAlerts,clock,handoff:customerHandoff,
+    onUrgentAlert:csUrgentAlert,sendReceiptMail:csReceiptMail,
+    deliveryHealth:()=>({receiptMail:options.sendCsReceiptMail?{mode:'custom',ready:true,reason:null}:csReceiptMail.state(),urgentTelegram:{configured:typeof csUrgentAlert==='function'}})});
+  const csHandoffRoutes=createCsHandoffRoutes({handoff:customerHandoff,csTriage,tracking:socialTracking,body,send,origin,clientAddress,session,
+    overdueToken:()=>options.csOverdueToken??process.env.SYNK_CS_OVERDUE_TOKEN??'',isStopped:()=>stopRequested,audit:(user,action,subject)=>audit(user,action,subject),
+    // 로그인한 고객(SYNK 계정) 세션이 있을 때만 서버가 확인한 고객 값을 넘긴다. 쿠키가 없는 공개 요청은 그대로 null(무로그인 흐름 유지).
+    resolveCustomerKey:async req=>{
+      if(!req.headers?.cookie)return null;
+      const auth=await customerIdentity.authenticate(req);
+      const id=auth?.user?.id;
+      return typeof id==='string'&&id?id.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,128):null;
+    }});
   const automationMonitor={enabled:automationHealthSchedule,lastScanAt:null,status:automationHealthSchedule?'pending':'disabled',intervalMs:60000};
   function scanAutomationHealth(){if(stopRequested)return;try{const result=automationNotifications.scan();automationMonitor.lastScanAt=clock();automationMonitor.status=result.failedUsers?'error':automationHealthSchedule?'enabled':'disabled';return result;}catch{automationMonitor.status='error';}}
   let automationHealthTick=null;
@@ -1605,6 +1685,7 @@ export function createCompanyApp(options={}) {
     if(demoRequest&&!['GET','HEAD'].includes(method)&&path!=='/api/logout')throw httpError('데모 화면에서는 보기만 할 수 있어요. 바꾸려면 실제 화면으로 돌아가 주세요.',403);
     if(path.startsWith('/social-publish-media/')&&await socialPublishMedia.handle(req,res,{url,signal:socialAbort.signal}))return;
     if(await socialPublicRoutes(req,res,{url}))return;
+    if(path.startsWith('/api/public/handoff')&&await csHandoffRoutes.publicRoutes(req,res,{url}))return;
     // Keep unrelated requests on their existing shutdown admission order.
     if(path.startsWith('/trial-feedback/')&&await trialFeedbackRoutes.publicRoutes(req,res,{url}))return;
     if(staffStoryRoutes&&path.startsWith('/story/')&&await staffStoryRoutes.publicRoutes(req,res,{url}))return;
@@ -1628,6 +1709,8 @@ export function createCompanyApp(options={}) {
     if(method==='GET'&&path==='/api/health')return send(res,ready?200:503,{ok:ready,app:'synk-company',version:1,workspaceIntegration:true,ready});
     if(method==='GET'&&path==='/api/static-set')return send(res,200,staticSet.status());
     let auth=identityControl?rawSession(req):session(req),user=auth?.user;
+    // 미응답 목록은 관리자 세션 또는 아침 점검용 운영 Bearer 값으로 읽는다(cs-handoff-routes.mjs).
+    if((path.startsWith('/api/cs-triage/')||path==='/api/consent-ledger'||path.startsWith('/api/consent-ledger/'))&&await csHandoffRoutes.staffRoutes(req,res,{url,auth,demoRequest}))return;
     if(method==='GET'&&path==='/api/synk-id/status')return send(res,200,synkIdentity.status(auth));
     if(method==='GET'&&path==='/api/me')return send(res,200,{user:publicUser(user),csrfToken:auth?.body.csrfToken,synkUserId:auth?.body.synkIdentity||null,passwordSet:Boolean(user?.passwordHash),needsSetup:store.count('users')===0,platformUrl});
     // 오늘 할 일: PATH 상담 할 일은 companyWork에 복사하지 않고 읽을 때마다 path-cases가 같은 권한 검사로 링크 줄만 만든다.
@@ -3018,7 +3101,7 @@ export function createCompanyApp(options={}) {
     ready=false;clearInterval(timer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(communityOverdueTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearInterval(pulseAuditTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();creativeResearchEvents.stop();pulseLiveEvents.stop();clientNotifications.close();const identityStopped=synkIdentity.close(),customerIdentityStopped=customerIdentity.close(),teachingStopped=teaching.close();
     if(shutdownTask)return shutdownTask;
     shutdownTask=(async()=>{
-      await Promise.all([dmRegistration.close(),websiteInquiries.close(),websiteInquiryTick,pathCaseTick,pathCases.stop(),pulseAutoReply.stop(),pulseMail.stop(),pulseMailOpen.stop(),pulseWaitlist.stop(),socialPublishMedia.stop(),socialPublishing.stop?.(),socialReplies.stop(),socialProvider.stopHealth?.(),socialReview.stop(),socialAi.stop(),socialInboxRecovery.stop(),socialInboxProvider.stop(),socialTick,socialExtras,socialDistribution.waitForIdle(),deliveryFileInspector.close(),deliveryCheckTick,communityOverdueTick,automationHealthTick,identityStopped,customerIdentityStopped,teachingStopped,queue,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.stop(),publicationInbox.stop(),postPerformance.stop(),publicationPackages.stop(),dailyTrends.stop(),creativeResearchSync.stop(),creativeResearch.stop(),computerInterpretation.stop(),deviceNotifications.stop()]);messenger.endConnections();
+      customerHandoff.stop();await Promise.all([dmRegistration.close(),websiteInquiries.close(),websiteInquiryTick,pathCaseTick,pathCases.stop(),pulseAutoReply.stop(),pulseMail.stop(),pulseMailOpen.stop(),pulseWaitlist.stop(),socialPublishMedia.stop(),socialPublishing.stop?.(),socialReplies.stop(),socialProvider.stopHealth?.(),socialReview.stop(),socialAi.stop(),socialInboxRecovery.stop(),socialInboxProvider.stop(),socialTick,socialExtras,socialDistribution.waitForIdle(),deliveryFileInspector.close(),deliveryCheckTick,communityOverdueTick,automationHealthTick,identityStopped,customerIdentityStopped,teachingStopped,queue,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.stop(),publicationInbox.stop(),postPerformance.stop(),publicationPackages.stop(),dailyTrends.stop(),creativeResearchSync.stop(),creativeResearch.stop(),computerInterpretation.stop(),deviceNotifications.stop()]);messenger.endConnections();
       for(const listener of [redirectServer,server])if(listener?.listening)await new Promise(resolve=>{listener.close(resolve);listener.closeIdleConnections();});
       // 정상 종료: 마지막 정리 뒤 흐른 가동 시간을 지우는 중인 파일의 나이에 남긴다(명단 그림 · 늦춘 지우기 — GPT pulse-people-media-routes-20261123-b GA2).
       // 요청을 더 받지 않는 때라 한 번만 센다. 하루가 찬 파일은 다음 프로세스의 정리가 지운다.
@@ -3041,7 +3124,7 @@ export function createCompanyApp(options={}) {
         await listen(server,port,host);
         if(redirectServer)await listen(redirectServer,legacyPort,'127.0.0.1');
         if(channelCollectionEnabled&&options.schedule!==false&&!stopRequested){timer=setInterval(()=>scheduledTick().catch(()=>{}),60000);timer.unref();await scheduledTick();}
-        if(options.schedule!==false&&!stopRequested){const checkResearch=()=>Promise.resolve().then(()=>{socialInquiries?.maintain();staffStories?.maintain();trialFeedback.maintain();if(ready&&communityOverdueSchedule&&!stopRequested)void tickCommunityOverdueScheduled();return creativeResearchSync.tick(clock());}).catch(()=>{});researchSyncTimer=setInterval(checkResearch,30000);researchSyncTimer.unref();void checkResearch();}
+        if(options.schedule!==false&&!stopRequested){const checkResearch=()=>Promise.resolve().then(()=>{socialInquiries?.maintain();customerHandoff.maintain();staffStories?.maintain();trialFeedback.maintain();if(ready&&communityOverdueSchedule&&!stopRequested)void tickCommunityOverdueScheduled();return creativeResearchSync.tick(clock());}).catch(()=>{});researchSyncTimer=setInterval(checkResearch,30000);researchSyncTimer.unref();void checkResearch();}
         // Registered-post observation follows the workroom opt-in while broad
         // background collection can remain paused.
         if(publicationPerformanceSchedule&&!stopRequested){publicationTimer=setInterval(collectPublicationPerformance,60000);publicationTimer.unref();void collectPublicationPerformance();}

@@ -1,0 +1,1261 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve,dirname} from 'node:path';
+import {Store} from './store.mjs';
+import {FIXED_RECEIPT_TEMPLATES,FAQ_DRAFTS,buildFixedReceipt,dispatchFixedReceipt,classifyCsTriage,inferDepartment,formatUrgentTelegramAlert,createCsTriageService} from './cs-triage.mjs';
+import {createCustomerHandoffService,canonicalSnapshotHash} from './customer-handoff.mjs';
+import {createCompanyApp} from './server.mjs';
+
+const EMAIL='private-customer@example.test',NAME='합성고객이름',MESSAGE_SECRET='SECRET-ORIGINAL-TEXT';
+function storeFixture(t){
+  const directory=mkdtempSync(join(tmpdir(),'synk-cs-triage-')),store=new Store(directory);
+  t.after(()=>{store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
+  let time='2026-12-07T01:00:00.000Z';
+  return {store,clock:()=>time,set time(value){time=value;},advanceHours:h=>time=new Date(Date.parse(time)+h*3600000).toISOString()};
+}
+const rawDocuments=store=>store.db.prepare('SELECT body FROM documents').all().map(row=>row.body).join('\n');
+
+// ---------- 0단계 고정 접수 확인 ----------
+test('0단계: 고정 접수 문구 3개 언어가 확정 원문과 글자 그대로 같고 접수 번호와 KST 시각만 채운다',()=>{
+  const at='2026-12-07T01:05:00.000Z';
+  const expected={
+    ko:['[SYNK] 문의가 정상 접수되었습니다 (접수번호: CS-TEST-1)','안녕하세요, SYNK입니다.\n문의가 정상적으로 접수되었습니다.\n\n접수번호: CS-TEST-1\n접수시각: 2026-12-07 10:05 (KST)\n응대 안내: 평일 오전 10시부터 오후 7시 사이에 순차 확인 후 답변드립니다.\n\n접수하신 문의의 확인 및 삭제 요청은 아래 경로에서 진행하실 수 있습니다.\nhttps://synk.im/data-deletion/'],
+    en:['[SYNK] Your inquiry has been received (Ref: CS-TEST-1)','Hello from SYNK.\nYour inquiry has been received.\n\nReference number: CS-TEST-1\nReceived at: 2026-12-07 10:05 (KST)\nResponse hours: Weekdays 10:00-19:00 KST. Our team will review your inquiry and follow up.\n\nTo check or request deletion of your inquiry data, please visit:\nhttps://synk.im/data-deletion/'],
+    mn:['[SYNK] Таны хүсэлт амжилттай бүртгэгдлээ (Дугаар: CS-TEST-1)','Сайн байна уу, SYNK байна.\nТаны хүсэлт амжилттай бүртгэгдлээ.\n\nБүртгэлийн дугаар: CS-TEST-1\nБүртгэсэн цаг: 2026-12-07 10:05 (KST)\nХариу өгөх цаг: Ажлын өдрүүдэд 10:00-19:00 (KST) дарааллаар шалгаж хариу өгнө.\n\nБүртгүүлсэн мэдээллээ шалгах эсвэл устгуулах бол доорх хаягаар хандана уу.\nhttps://synk.im/data-deletion/'],
+  };
+  for(const [locale,[subject,body]]of Object.entries(expected)){
+    const receipt=buildFixedReceipt({receiptNo:'CS-TEST-1',receivedAt:at,locale});
+    assert.equal(receipt.subject,subject);assert.equal(receipt.body,body);
+    assert.equal(receipt.fixedTemplateVersion,'cs-receipt-v1');assert.equal(receipt.receivedAtKst,'2026-12-07 10:05');assert.equal(receipt.locale,locale);
+  }
+  assert.equal(buildFixedReceipt({receiptNo:'CS-TEST-1',receivedAt:at,locale:'fr'}).locale,'ko','미지원 언어는 한국어로 돌아간다');
+  assert.equal(Object.isFrozen(FIXED_RECEIPT_TEMPLATES.ko),true);
+  assert.deepEqual(Object.keys(buildFixedReceipt({receiptNo:'CS-TEST-1',receivedAt:at})).sort(),['body','fixedTemplateVersion','locale','receiptNo','receivedAtKst','subject']);
+});
+
+test('0단계: 같은 멱등 키로는 한 번만 보내고 메일 실패 · 메일 없음도 접수를 막지 않으며 받는 주소를 저장하지 않는다',async t=>{
+  const f=storeFixture(t),sent=[];
+  const sendMail=mail=>{sent.push(mail);return {ok:true};};
+  const first=dispatchFixedReceipt({store:f.store,inquiryId:'inq-1',receiptNo:'CS-1',receivedAt:f.clock(),idempotencyKey:'key-1',sendMail,recipientEmail:EMAIL,clock:f.clock});
+  const again=dispatchFixedReceipt({store:f.store,inquiryId:'inq-1',receiptNo:'CS-1',receivedAt:f.clock(),idempotencyKey:'key-1',sendMail,recipientEmail:EMAIL,clock:f.clock});
+  assert.equal(first.duplicate,false);assert.equal(first.record.mailStatus,'sent');
+  assert.equal(again.duplicate,true);assert.equal(sent.length,1,'중복 발송 0건');
+  assert.equal(sent[0].to,EMAIL);assert.equal(sent[0].subject,first.receipt.subject);
+  assert.equal(again.receipt.body,first.receipt.body);
+  const failed=dispatchFixedReceipt({store:f.store,inquiryId:'inq-2',receiptNo:'CS-2',receivedAt:f.clock(),idempotencyKey:'key-2',sendMail:()=>{throw new Error('smtp down');},recipientEmail:EMAIL,clock:f.clock});
+  assert.equal(failed.record.mailStatus,'failed');
+  const asyncFailed=dispatchFixedReceipt({store:f.store,inquiryId:'inq-4',receiptNo:'CS-4',receivedAt:f.clock(),idempotencyKey:'key-4',sendMail:async()=>{throw new Error('later');},recipientEmail:EMAIL,clock:f.clock});
+  assert.equal(asyncFailed.record.mailStatus,'queued');await new Promise(r=>setImmediate(r));
+  assert.equal(f.store.all('csReceiptDispatches').find(row=>row.inquiryId==='inq-4').mailStatus,'failed');
+  const templateOnly=dispatchFixedReceipt({store:f.store,inquiryId:'inq-3',receiptNo:'CS-3',receivedAt:f.clock(),idempotencyKey:'key-3',clock:f.clock});
+  assert.equal(templateOnly.record.mailStatus,'template_only');
+  assert.ok(!rawDocuments(f.store).includes(EMAIL),'받는 주소는 원장에 남지 않는다');
+});
+
+// ---------- 1단계 3갈래 분류 ----------
+test('1단계: 긴급 4대 사유가 FAQ보다 먼저 잡히고 2시간 SLA와 텔레그램 대상이 된다',()=>{
+  const createdAt='2026-12-07T01:00:00.000Z';
+  const cases=[
+    ['결제가 두 번 됐어요. 환불 부탁드립니다','payment_refund'],
+    ['I need a refund for a double charge','payment_refund'],
+    ['솔리오 앱이 접속 불가 상태예요','outage'],
+    ['The service down since morning, cannot login','outage'],
+    ['제 개인정보를 삭제해 주세요','privacy_rights'],
+    ['Please delete my data (GDPR)','privacy_rights'],
+    ['기업 워크숍 의뢰 드립니다. 견적 요청합니다','paid_request'],
+    ['We have a quote request for enterprise training','paid_request'],
+  ];
+  for(const [message,reason]of cases){
+    const triage=classifyCsTriage({message,createdAt});
+    assert.equal(triage.tier,'urgent',message);assert.ok(triage.urgentReasons.includes(reason),message+' → '+triage.urgentReasons);
+    assert.equal(triage.slaHours,2);assert.equal(triage.slaDueAt,'2026-12-07T03:00:00.000Z');assert.equal(triage.shouldNotifyTelegram,true);assert.equal(triage.draftOnly,true);
+  }
+  assert.deepEqual(classifyCsTriage({message:'아무 내용',confirmedPrivacy:true,createdAt}).urgentReasons,['privacy_rights']);
+  // 긴급 최우선: FAQ 낱말(출시일)과 결제 오류가 함께 있으면 긴급이다.
+  const both=classifyCsTriage({message:'출시일이 궁금한데 사전예약 결제 오류가 났어요',createdAt});
+  assert.equal(both.tier,'urgent');assert.equal(both.faqId,null);
+  // 500만원 같은 금액은 장애로 보지 않는다.
+  assert.equal(classifyCsTriage({message:'예산은 500만원 정도 생각하고 있어요',createdAt}).tier,'normal');
+  assert.equal(classifyCsTriage({message:'화면에 500 에러가 떠요',createdAt}).urgentReasons[0],'outage');
+});
+
+test('1단계: FAQ 5종은 확정 답변 초안만 만들고(외부 발송 없음) 일반은 부서 초안과 24시간 SLA를 받는다',()=>{
+  const createdAt='2026-12-07T01:00:00.000Z';
+  const faq=[
+    ['교육 앱 출시일이 언제인가요?','faq_launch_schedule'],
+    ['솔리오 설치하는데 윈도우 보호 화면이 떠요','faq_solio_install'],
+    ['광고 가격이 궁금합니다','faq_ad_pricing'],
+    ['영상 하나 만들면 얼마인가요?','faq_ad_pricing'],
+    ['유학 비용과 수속비가 궁금해요','faq_study_fee'],
+    ['AI 강의 커리큘럼을 알고 싶어요','faq_ai_training'],
+  ];
+  for(const [message,id]of faq){
+    const triage=classifyCsTriage({message,createdAt});
+    assert.equal(triage.tier,'faq',message);assert.equal(triage.faqId,id);assert.equal(triage.draft,FAQ_DRAFTS[id]);assert.equal(triage.draftOnly,true);
+    assert.equal(triage.shouldNotifyTelegram,false);assert.equal(triage.slaHours,24);assert.equal(triage.slaDueAt,'2026-12-08T01:00:00.000Z');
+  }
+  assert.equal(FAQ_DRAFTS.faq_launch_schedule,'SYNK 교육 앱과 유학·취업 전용 SYNK PATH는 2027년 2월 정식 출시를 목표로 준비 중입니다. 사전예약은 교육 앱(https://synk.im/reserve/)과 유학·취업 전용(https://synk.im/reserve/path/)에서 무료로 신청하실 수 있습니다.');
+  const normal=classifyCsTriage({message:'협업 가능한지 여쭤봅니다',category:'artist',createdAt});
+  assert.equal(normal.tier,'normal');assert.equal(normal.dept,'ARTIST');assert.equal(normal.slaHours,24);assert.equal(normal.slaDueAt,'2026-12-08T01:00:00.000Z');
+  assert.equal(normal.shouldNotifyTelegram,false);assert.equal(normal.draftOnly,true);assert.ok(normal.draft.length>0);
+  assert.deepEqual(classifyCsTriage({message:'결제 환불',isTest:true}),{tier:'ignored',dept:'ALL',urgentReasons:[],faqId:null,slaHours:null,slaDueAt:null,shouldNotifyTelegram:false,draft:''});
+});
+
+test('1단계: 6부서 매핑은 분류 칸의 영문 키와 원문 낱말을 따른다',()=>{
+  const cases=[
+    [{category:'artist'},'ARTIST'],[{message:'버추얼 아이돌 협업'},'ARTIST'],[{message:'몽글 굿즈 문의'},'ARTIST'],
+    [{category:'contents'},'CONTENTS'],[{message:'웹드라마 제작 협업'},'CONTENTS'],
+    [{category:'lab'},'ACADEMY'],[{category:'shift-lecture'},'ACADEMY'],[{type:'SHIFT · 학교·기업·기관 AI 강의'},'ACADEMY'],[{message:'TOPIK 준비'},'ACADEMY'],
+    [{category:'path-career'},'LIFE'],[{message:'한국 유학 상담'},'LIFE'],
+    [{category:'pulse'},'MARKETING'],[{message:'브랜딩 영상'},'MARKETING'],
+    [{category:'shift-automation'},'SHIFT'],[{source:'solio-app'},'SHIFT'],[{message:'모티프 사용법'},'SHIFT'],
+    [{message:'안녕하세요'},'ALL'],[{message:'my life is busy'},'ALL'],
+  ];
+  for(const [input,dept]of cases)assert.equal(inferDepartment(input),dept,JSON.stringify(input));
+});
+
+test('긴급 텔레그램 경보와 작업실 알림에는 고객 이름 · 이메일 · 전화 · 원문이 없다',async t=>{
+  const f=storeFixture(t),alerts=[],owner=[];
+  const text=formatUrgentTelegramAlert({receiptNo:'CS-261207-ABC123',urgentReasons:['payment_refund','outage'],dept:'SHIFT',receivedAt:'2026-12-07T01:00:00Z',origin:'https://workspace.example.test',inquiryId:'web-a b'});
+  assert.equal(text,'[SYNK 긴급 CS] 접수번호 CS-261207-ABC123\n구분: 결제 또는 환불, 서비스 장애 (SHIFT)\n접수: 2026-12-07 10:00 KST\n확인: https://workspace.example.test/?tab=crm&section=inquiries&inquiryId=web-a%20b');
+  const service=createCsTriageService({store:f.store,origin:'https://workspace.example.test',clock:f.clock,ownerAlerts:{record:row=>owner.push(row)},
+    onUrgentAlert:event=>{alerts.push(event);throw new Error('telegram down');}});
+  const message=`${NAME} 입니다. 010-1234-5678 / ${EMAIL} 결제 환불 요청 ${MESSAGE_SECRET}`;
+  const result=service.onInquiryReceived({inquiryId:'web-1',source:'website-inquiry',message,createdAt:f.clock(),recipientEmail:EMAIL});
+  assert.equal(result.urgentAlerted,true);assert.equal(result.triage.tier,'urgent');
+  assert.equal(alerts.length,1);assert.equal(owner.length,1);assert.equal(owner[0].action,'cs-urgent');
+  for(const value of [JSON.stringify(alerts),JSON.stringify(owner),rawDocuments(f.store),JSON.stringify(result)])
+    for(const secret of [EMAIL,NAME,'010-1234-5678',MESSAGE_SECRET])assert.ok(!value.includes(secret),secret);
+  // 텔레그램만 실패했으므로 다음 재호출에서 텔레그램만 다시 보내고, 성공한 작업실 알림은 다시 적지 않는다.
+  const again=service.onInquiryReceived({inquiryId:'web-1',source:'website-inquiry',message,createdAt:f.clock(),recipientEmail:EMAIL});
+  assert.equal(again.urgentAlerted,true);assert.equal(alerts.length,2,'실패한 텔레그램만 다시');assert.equal(owner.length,1,'작업실 알림은 한 번만');
+  assert.equal(again.receipt.duplicate,true);
+  const meta=f.store.get('csTriageMeta','web-1');assert.ok(meta.ownerAlertNotifiedAt);assert.equal(meta.telegramNotifiedAt,null);assert.equal(meta.urgentNotifiedAt,null);
+});
+
+// ---------- 2단계 24시간 미응답 ----------
+test('2단계: listOverdue는 기한 넘긴 미응답만 오래된 순으로, 고객 정보 없이 돌려준다',async t=>{
+  const f=storeFixture(t),service=createCsTriageService({store:f.store,origin:'https://workspace.example.test',clock:f.clock});
+  const put=(id,createdAt,status='open')=>f.store.put('socialInbox',id,{id,source:'website-inquiry',status,createdAt,text:'홈페이지 문의'});
+  put('web-old','2026-12-05T00:00:00.000Z');put('web-new','2026-12-06T12:00:00.000Z');put('web-done','2026-12-01T00:00:00.000Z','done');
+  f.store.put('socialInbox','dm-1',{id:'dm-1',source:'instagram',status:'open',createdAt:'2026-12-01T00:00:00.000Z'});
+  service.onInquiryReceived({inquiryId:'web-urgent',source:'website-inquiry',message:'로그인 불가',createdAt:'2026-12-06T22:00:00.000Z'});
+  put('web-urgent','2026-12-06T22:00:00.000Z');
+  f.store.put('websiteInquiries','form-1',{id:'form-1',status:'new',classification:{category:'lab',isTest:false},payload:f.store.encrypt({email:EMAIL,message:MESSAGE_SECRET,type:'LAB · 한국어 교육',createdAt:'2026-12-04T00:00:00.000Z'}),importedAt:'2026-12-04T00:01:00.000Z'});
+  f.store.put('websiteInquiries','form-test',{id:'form-test',status:'new',classification:{category:'test',isTest:true},payload:f.store.encrypt({email:EMAIL,message:'x',createdAt:'2026-12-01T00:00:00.000Z'})});
+  f.store.put('websiteInquiries','form-replied',{id:'form-replied',status:'replied',classification:{category:'lab'},payload:f.store.encrypt({email:EMAIL,message:'x',createdAt:'2026-12-01T00:00:00.000Z'})});
+  const result=service.listOverdue({nowIso:'2026-12-07T01:00:00.000Z'});
+  // 접수 3시간 된 긴급 건은 2시간 응대 목표는 넘겼어도 24시간 미응답 승격 목록에는 없다(summary.urgentSlaBreached로 따로 센다).
+  assert.deepEqual(result.items.map(row=>row.id),['form-1','web-old']);
+  assert.equal(result.count,2);
+  assert.equal(result.items[0].overdueHours,49);assert.equal(result.items[0].href,'https://workspace.example.test/?tab=crm&section=inquiries&inquiryId=form-1');
+  assert.deepEqual(Object.keys(result.items[0]).sort(),['createdAt','dept','escalationDueAt','href','id','overdueHours','slaDueAt','source','tier','urgentReasons']);
+  const later=service.listOverdue({nowIso:'2026-12-08T01:00:00.000Z'}),urgent=later.items.find(row=>row.id==='web-urgent');
+  assert.equal(urgent.tier,'urgent');assert.equal(urgent.slaDueAt,'2026-12-07T00:00:00.000Z');assert.equal(urgent.escalationDueAt,'2026-12-07T22:00:00.000Z');assert.equal(urgent.overdueHours,3);
+  assert.ok(!JSON.stringify(result).includes(EMAIL)&&!JSON.stringify(result).includes(MESSAGE_SECRET));
+  const admin=f.store.createUser({email:'admin@cs.example.test',name:'admin',role:'admin'}),member=f.store.createUser({email:'member@cs.example.test',name:'member',role:'member'});
+  assert.throws(()=>service.summary(member),{status:403});assert.throws(()=>service.summary(null),{status:401});
+  const summary=service.summary(admin,{nowIso:'2026-12-07T01:00:00.000Z'});
+  assert.equal(summary.open,4);assert.equal(summary.tiers.urgent,1);assert.equal(summary.tiers.normal,3);assert.equal(summary.departments.ACADEMY,1);assert.equal(summary.overdue.count,2);
+  assert.equal(summary.urgentSlaBreached,1);
+});
+
+// ---------- 동의 핸드오프 ----------
+function handoffFixture(t){
+  const f=storeFixture(t),service=createCustomerHandoffService({store:f.store,clock:f.clock});
+  const input=(extra={})=>({sourceService:'studio-fit',targetService:'marketing',purpose:'quote-prefill',locale:'ko',allowedFields:['industry','goal','budget.range'],
+    payload:{industry:'카페',goal:'15초 광고',budget:{range:'30-60',note:'내부 메모'},email:EMAIL},consentAccepted:true,consentVersion:'handoff-v1',idempotencyKey:'idem-key-0001',...extra});
+  return {...f,service,input};
+}
+test('핸드오프: 생성 → 미리보기 → 1회 소비 → 재소비 409, 동의한 칸만 암호화해 넘긴다',t=>{
+  const f=handoffFixture(t),ctx={client:'c1'};
+  const filtered={industry:'카페',goal:'15초 광고',budget:{range:'30-60'}};
+  const created=f.service.create(f.input({snapshotHash:canonicalSnapshotHash(filtered).toUpperCase()}),ctx);
+  assert.equal(created.duplicate,false);assert.match(created.handoffCode,/^SYNK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);assert.match(created.withdrawToken,/^[a-f0-9]{64}$/);
+  assert.equal(created.snapshotHash,canonicalSnapshotHash(filtered));
+  const raw=rawDocuments(f.store);assert.ok(!raw.includes('카페')&&!raw.includes(EMAIL)&&!raw.includes('내부 메모'),'원문은 암호화돼 있다');
+  const ledger=f.store.all('customerConsentLedger');assert.equal(ledger.length,1);assert.equal(ledger[0].status,'active');assert.equal(ledger[0].withdrawnAt,null);
+  const duplicate=f.service.create(f.input(),ctx);assert.equal(duplicate.duplicate,true);assert.equal(duplicate.handoffCode,created.handoffCode);
+  assert.throws(()=>f.service.create(f.input({purpose:'inquiry-prefill'}),ctx),{status:409,code:'HANDOFF_IDEMPOTENCY_CONFLICT'});
+  const preview=f.service.preview({handoffCode:created.handoffCode},ctx);
+  assert.deepEqual(Object.keys(preview).sort(),['allowedFields','consentVersion','expiresAt','locale','minorSafeTrack','ok','purpose','sourceService','status','targetService']);
+  assert.equal(preview.status,'active');
+  assert.throws(()=>f.service.redeem({handoffCode:created.handoffCode,targetService:'academy'},ctx),{status:403,code:'HANDOFF_TARGET_MISMATCH'});
+  const redeemed=f.service.redeem({handoffCode:created.handoffCode,targetService:'marketing'},ctx);
+  assert.deepEqual(redeemed.payload,filtered);assert.equal(redeemed.status,'consumed');
+  assert.throws(()=>f.service.redeem({handoffCode:created.handoffCode,targetService:'marketing'},ctx),{status:409,code:'HANDOFF_ALREADY_CONSUMED'});
+  assert.equal(f.service.preview({handoffCode:created.handoffCode},ctx).status,'consumed');
+  assert.throws(()=>f.service.redeem({handoffCode:'SYNK-AAAA-AAAA',targetService:'marketing'},ctx),{status:404,code:'HANDOFF_NOT_FOUND'});
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:'idem-key-0002',snapshotHash:'0'.repeat(64)}),ctx),{status:400,code:'SNAPSHOT_HASH_MISMATCH'});
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:'idem-key-0003',consentAccepted:false}),ctx),{status:400,code:'CONSENT_REQUIRED'});
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:'idem-key-0004',consentVersion:undefined}),ctx),{status:400,code:'CONSENT_REQUIRED'});
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:'short'}),ctx),{status:400});
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:'idem-key-0005',expiresAt:new Date(Date.parse(f.clock())+60000).toISOString()}),ctx),{status:400});
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:'idem-key-0006',expiresAt:new Date(Date.parse(f.clock())+31*86400000).toISOString()}),ctx),{status:400});
+});
+
+test('핸드오프: 만료는 410, 철회는 410이고 철회 즉시 원문을 지우고 장부에 묘비를 남긴다',t=>{
+  const f=handoffFixture(t),ctx={client:'c2'};
+  const expiring=f.service.create(f.input({idempotencyKey:'idem-expire-01',expiresAt:new Date(Date.parse(f.clock())+10*60000).toISOString()}),ctx);
+  f.advanceHours(1);
+  assert.equal(f.service.preview({handoffCode:expiring.handoffCode},ctx).status,'expired');
+  assert.throws(()=>f.service.redeem({handoffCode:expiring.handoffCode,targetService:'marketing'},ctx),{status:410,code:'HANDOFF_EXPIRED'});
+  const live=f.service.create(f.input({idempotencyKey:'idem-withdraw-01',customerKey:'customer-key-01'}),ctx);
+  const sibling=f.service.create(f.input({idempotencyKey:'idem-withdraw-02',customerKey:'customer-key-01'}),ctx);
+  assert.throws(()=>f.service.withdraw({handoffCode:live.handoffCode,withdrawToken:'0'.repeat(64)},ctx),{status:403});
+  const withdrawn=f.service.withdraw({handoffCode:live.handoffCode,withdrawToken:live.withdrawToken},ctx);
+  assert.equal(withdrawn.withdrawn,true);
+  const row=f.store.all('customerHandoffs').find(item=>item.handoffCode===live.handoffCode);
+  assert.equal(row.encryptedPayload,null);assert.equal(row.status,'withdrawn');assert.ok(row.withdrawnAt);
+  const ledger=f.store.get('customerConsentLedger',live.consentId);assert.equal(ledger.status,'withdrawn');assert.equal(ledger.withdrawReason,'customer');
+  assert.throws(()=>f.service.redeem({handoffCode:live.handoffCode,targetService:'marketing'},ctx),{status:410,code:'CONSENT_WITHDRAWN'});
+  // 공개 요청의 고객 값은 확인되지 않았으므로 공개 철회는 그 코드 한 건만 지운다(같은 값을 가진 다른 코드는 그대로).
+  assert.equal(f.service.preview({handoffCode:sibling.handoffCode},ctx).status,'active');
+  assert.equal(f.store.db.prepare('PRAGMA secure_delete').get().secure_delete,1);
+  assert.equal(f.service.withdraw({handoffCode:live.handoffCode,withdrawToken:live.withdrawToken},ctx).already,true);
+  const admin=f.store.createUser({email:'admin@handoff.example.test',name:'admin',role:'admin'}),member=f.store.createUser({email:'m@handoff.example.test',name:'m',role:'member'});
+  assert.throws(()=>f.service.listLedger(member),{status:403});
+  const other=f.service.create(f.input({idempotencyKey:'idem-staff-001'}),ctx);
+  const staff=f.service.withdrawByStaff(admin,other.consentId,'고객 전화 요청');assert.equal(staff.withdrawn,true);
+  const list=f.service.listLedger(admin);
+  assert.equal(list.counts.total,4);assert.equal(list.counts.withdrawn,2);assert.equal(list.counts.expired,1);assert.equal(list.counts.active,1);
+  assert.ok(!JSON.stringify(list).includes('카페')&&!JSON.stringify(list).includes(EMAIL)&&!JSON.stringify(list).includes('customer-key-01'));
+});
+
+test('T2 경계: 라이프 출처나 여권 · 비자 · 체류 낌새는 SHIFT · 솔리오로 403이고 아무것도 쓰지 않는다',t=>{
+  const f=handoffFixture(t),ctx={client:'c3'};let n=0;
+  const attempt=extra=>assert.throws(()=>f.service.create(f.input({targetService:'shift',purpose:'solio-setup',idempotencyKey:'idem-t2-'+String(++n).padStart(4,'0'),...extra}),ctx),{status:403,code:'T2_BOUNDARY_BLOCKED'});
+  attempt({sourceService:'life'});
+  attempt({sourceService:'study-cost-check',targetService:'solio'});
+  attempt({allowedFields:['industry','passportNo'],payload:{industry:'x',passportNo:'M123'}});
+  attempt({payload:{industry:'x',docs:{visa_type:'D-2'}}});
+  attempt({payload:{industry:'외국인등록증 사본 있음'}});
+  attempt({targetService:'solio',payload:{goal:'체류자격 변경'}});
+  assert.equal(f.store.count('customerHandoffs'),0);assert.equal(f.store.count('customerConsentLedger'),0);
+  // 같은 내용이라도 SHIFT가 아닌 대상은 경계 밖이다.
+  assert.equal(f.service.create(f.input({sourceService:'life',targetService:'life',purpose:'diagnosis-handoff',idempotencyKey:'idem-t2-life'}),ctx).duplicate,false);
+});
+
+test('미성년자 안전 트랙: 연락처 · 광고 · 민감 항목은 400으로 막는다',t=>{
+  const f=handoffFixture(t),ctx={client:'c4'};
+  for(const [field,payload]of [['email',{email:EMAIL}],['phone',{phone:'010'}],['marketingOptIn',{marketingOptIn:true}],['adTracking',{adTracking:true}],['birthDate',{birthDate:'2012-01-01'}]])
+    assert.throws(()=>f.service.create(f.input({minorSafeTrack:true,allowedFields:['industry',field],payload:{industry:'x',...payload},idempotencyKey:'idem-minor-'+field.slice(0,6)}),ctx),{status:400,code:'MINOR_SAFE_FIELD_BLOCKED'});
+  assert.throws(()=>f.service.create(f.input({minorSafeTrack:true,allowedFields:['industry'],payload:{industry:'x',contact:{phone:'1'}},idempotencyKey:'idem-minor-nest'}),ctx),{status:400,code:'MINOR_SAFE_FIELD_BLOCKED'});
+  const ok=f.service.create(f.input({minorSafeTrack:true,allowedFields:['industry'],payload:{industry:'x'},idempotencyKey:'idem-minor-okay'}),ctx);
+  assert.equal(ok.minorSafeTrack,true);
+});
+
+test('핸드오프 레이트 리밋: 같은 출처는 분당 30회',t=>{
+  const f=handoffFixture(t),ctx={client:'flood'};
+  for(let i=0;i<30;i++)assert.throws(()=>f.service.preview({handoffCode:'SYNK-AAAA-AAAA'},ctx),{status:404});
+  assert.throws(()=>f.service.preview({handoffCode:'SYNK-AAAA-AAAA'},ctx),{status:429});
+  f.advanceHours(0.02);
+  assert.throws(()=>f.service.preview({handoffCode:'SYNK-AAAA-AAAA'},ctx),{status:404});
+});
+
+// ---------- HTTP 전체 흐름 ----------
+const SITE='https://site.example.test',OVERDUE_TOKEN='synthetic-overdue-token-0123456789';
+async function httpFixture(t){
+  const root=await mkdtemp(join(tmpdir(),'synk-cs-http-'));
+  let time='2026-12-07T01:00:00.000Z';
+  const alerts=[],mails=[];
+  const app=createCompanyApp({dataDir:root,port:0,allowTestHost:true,schedule:false,clock:()=>time,websiteInquiryReader:{configured:()=>false},
+    onCsUrgentAlert:event=>alerts.push(event),sendCsReceiptMail:mail=>{mails.push(mail);return {ok:true};},csOverdueToken:OVERDUE_TOKEN});
+  const address=await app.start(),base='http://127.0.0.1:'+address.port;
+  t.after(async()=>{await app.stop();assert.equal(dirname(resolve(root)),resolve(tmpdir()));await rm(root,{recursive:true,force:true});});
+  const admin=app.store.createUser({name:'합성 관리자',email:'admin@cs-http.example.test',role:'admin'});
+  const member=app.store.createUser({name:'합성 멤버',email:'member@cs-http.example.test',role:'member'});
+  const tokens={admin:app.store.mint('session',admin.id,{csrfToken:'synthetic-csrf'},30),member:app.store.mint('session',member.id,{csrfToken:'synthetic-csrf'},30)};
+  app.store.put('settings','workspaceOwner',{userId:admin.id});
+  app.store.put('channels','general',{id:'general',active:true,platform:'instagram',ownerIds:[admin.id]});
+  app.socialTracking.configure(admin,{enabled:true,allowedOrigins:[SITE]});
+  app.socialInquiries.configure(admin,{revision:0,enabled:true,channelId:'general'});
+  const publicPost=(path,body,headers={})=>fetch(base+path,{method:'POST',headers:{Origin:SITE,'Content-Type':'application/json',...headers},body:JSON.stringify(body)})
+    .then(async response=>({status:response.status,data:await response.json(),headers:response.headers}));
+  const staff=(path,{user='admin',body,headers={}}={})=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...(user?{Cookie:'synk_company_session='+tokens[user]}:{}),
+    ...(body===undefined?{}:{Origin:app.origin,'X-CSRF-Token':'synthetic-csrf','Content-Type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})})
+    .then(async response=>({status:response.status,data:await response.json()}));
+  return {app,base,alerts,mails,publicPost,staff,set time(value){time=value;}};
+}
+
+test('HTTP: 문의 접수 → 0단계 고정 문구 + 긴급 알림 → 핸드오프 → 소비 → 철회 → 관리자 요약 · 미응답 · 장부',async t=>{
+  const f=await httpFixture(t);
+  const submitted=await f.publicPost('/social-inquiry/submit',{requestId:'12345678-1234-4234-8234-123456789012',name:NAME,email:EMAIL,
+    message:`결제 오류로 환불 부탁드립니다 ${MESSAGE_SECRET}`,consent:true,website:'',locale:'en',type:'SHIFT · 솔리오·모티프·AI 도구'});
+  assert.equal(submitted.status,200);
+  assert.equal(submitted.data.accepted,true);
+  assert.equal(submitted.data.fixedReceipt.fixedTemplateVersion,'cs-receipt-v1');assert.equal(submitted.data.fixedReceipt.locale,'en');
+  assert.match(submitted.data.fixedReceipt.subject,/^\[SYNK\] Your inquiry has been received \(Ref: CS-261207-[0-9A-F]{6}\)$/);
+  assert.deepEqual(submitted.data.triage,{tier:'urgent',dept:'SHIFT',slaDueAt:'2026-12-07T03:00:00.000Z'});
+  assert.equal(f.mails.length,1);assert.equal(f.mails[0].to,EMAIL);
+  assert.equal(f.alerts.length,1);assert.match(f.alerts[0].text,/^\[SYNK 긴급 CS\] 접수번호 CS-261207-/);
+  for(const secret of [EMAIL,NAME,MESSAGE_SECRET])assert.ok(!f.alerts[0].text.includes(secret)&&!JSON.stringify(submitted.data).includes(secret));
+  assert.equal(f.app.store.all('ownerAlerts').filter(row=>row.action==='cs-urgent').length,1);
+  // 같은 접수를 다시 보내도 메일 · 알림은 늘지 않고 같은 고정 문구를 돌려준다.
+  const retry=await f.publicPost('/social-inquiry/submit',{requestId:'12345678-1234-4234-8234-123456789012',name:NAME,email:EMAIL,
+    message:`결제 오류로 환불 부탁드립니다 ${MESSAGE_SECRET}`,consent:true,website:'',locale:'en',type:'SHIFT · 솔리오·모티프·AI 도구'});
+  assert.equal(retry.data.duplicate,true);assert.equal(retry.data.fixedReceipt.subject,submitted.data.fixedReceipt.subject);
+  assert.equal(f.mails.length,1);assert.equal(f.alerts.length,1);
+
+  // 공개 핸드오프
+  const options=await fetch(f.base+'/api/public/handoff',{method:'OPTIONS',headers:{Origin:SITE}});assert.equal(options.status,204);
+  assert.equal((await f.publicPost('/api/public/handoff',{},{Origin:'https://evil.example.test'})).status,403);
+  assert.equal((await fetch(f.base+'/api/public/handoff',{method:'POST',headers:{Origin:SITE,'Content-Type':'text/plain'},body:'{}'})).status,415);
+  assert.equal((await f.publicPost('/api/public/handoff?demo=1',{})).status,403);
+  const input={sourceService:'boss-diagnosis',targetService:'marketing',purpose:'quote-prefill',allowedFields:['industry','goal'],payload:{industry:'카페',goal:'매장 홍보',email:EMAIL},
+    consentAccepted:true,consentVersion:'handoff-v1',idempotencyKey:'http-idem-0001'};
+  const created=await f.publicPost('/api/public/handoff',input);
+  assert.equal(created.status,201);assert.equal(created.headers.get('access-control-allow-origin'),SITE);
+  assert.equal((await f.publicPost('/api/public/handoff',input)).status,200);
+  const blocked=await f.publicPost('/api/public/handoff',{...input,sourceService:'life',targetService:'solio',purpose:'solio-setup',idempotencyKey:'http-idem-0002'});
+  assert.equal(blocked.status,403);assert.equal(blocked.data.code,'T2_BOUNDARY_BLOCKED');
+  const preview=await f.publicPost('/api/public/handoff/preview',{handoffCode:created.data.handoffCode});
+  assert.equal(preview.status,200);assert.equal(preview.data.status,'active');assert.ok(!JSON.stringify(preview.data).includes('카페'));
+  const redeemed=await f.publicPost('/api/public/handoff/redeem',{handoffCode:created.data.handoffCode,targetService:'marketing'});
+  assert.equal(redeemed.status,200);assert.deepEqual(redeemed.data.payload,{industry:'카페',goal:'매장 홍보'});
+  const again=await f.publicPost('/api/public/handoff/redeem',{handoffCode:created.data.handoffCode,targetService:'marketing'});assert.equal(again.status,409);assert.equal(again.data.code,'HANDOFF_ALREADY_CONSUMED');
+  const second=await f.publicPost('/api/public/handoff',{...input,idempotencyKey:'http-idem-0003'});
+  const withdrawn=await f.publicPost('/api/public/handoff/withdraw',{handoffCode:second.data.handoffCode,withdrawToken:second.data.withdrawToken});
+  assert.equal(withdrawn.status,200);assert.equal(withdrawn.data.withdrawn,true);
+  const gone=await f.publicPost('/api/public/handoff/redeem',{handoffCode:second.data.handoffCode,targetService:'marketing'});assert.equal(gone.status,410);assert.equal(gone.data.code,'CONSENT_WITHDRAWN');
+
+  // 관리자 요약 · 장부
+  assert.equal((await f.staff('/api/cs-triage/summary',{user:'member'})).status,403);
+  assert.equal((await f.staff('/api/cs-triage/summary',{user:null})).status,401);
+  const summary=await f.staff('/api/cs-triage/summary');
+  assert.equal(summary.status,200);assert.equal(summary.data.open,1);assert.equal(summary.data.tiers.urgent,1);assert.equal(summary.data.departments.SHIFT,1);assert.equal(summary.data.overdue.count,0);
+  const ledger=await f.staff('/api/consent-ledger');assert.equal(ledger.status,200);assert.equal(ledger.data.counts.total,2);assert.equal(ledger.data.counts.withdrawn,1);
+  const third=await f.publicPost('/api/public/handoff',{...input,idempotencyKey:'http-idem-0004'});
+  assert.equal((await f.staff('/api/consent-ledger/withdraw',{body:{consentId:third.data.consentId},headers:{'X-CSRF-Token':'wrong'}})).status,403);
+  assert.equal((await f.staff('/api/consent-ledger/withdraw',{user:'member',body:{consentId:third.data.consentId}})).status,403);
+  const staffWithdraw=await f.staff('/api/consent-ledger/withdraw',{body:{consentId:third.data.consentId,reason:'전화 요청'}});
+  assert.equal(staffWithdraw.status,200);assert.equal(staffWithdraw.data.withdrawn,true);
+  for(const value of [summary.data,ledger.data])for(const secret of [EMAIL,NAME,MESSAGE_SECRET,'카페'])assert.ok(!JSON.stringify(value).includes(secret));
+
+  // 2단계 24시간 미응답: 관리자 세션 또는 운영 Bearer 값
+  f.time='2026-12-08T03:00:00.000Z';
+  assert.equal((await f.staff('/api/cs-triage/overdue',{user:null})).status,401);
+  assert.equal((await f.staff('/api/cs-triage/overdue',{user:null,headers:{Authorization:'Bearer wrong-token-value-000000'}})).status,401);
+  assert.equal((await f.staff('/api/cs-triage/overdue',{user:'member'})).status,403);
+  const byToken=await f.staff('/api/cs-triage/overdue',{user:null,headers:{Authorization:'Bearer '+OVERDUE_TOKEN}});
+  assert.equal(byToken.status,200);assert.equal(byToken.data.count,1);assert.equal(byToken.data.items[0].tier,'urgent');assert.equal(byToken.data.items[0].overdueHours,2,'24시간 승격 기준(접수+24h)에서 센다');
+  assert.match(byToken.data.items[0].href,/\/\?tab=social&inquiryId=web-/);
+  const bySession=await f.staff('/api/cs-triage/overdue');assert.equal(bySession.status,200);assert.equal(bySession.data.count,1);
+  for(const secret of [EMAIL,NAME,MESSAGE_SECRET])assert.ok(!JSON.stringify(byToken.data).includes(secret));
+});
+
+// =====================================================================
+// Wave 3C 교차 검수(아스트라 P0 2 · P1 17 · P2 4 + 페이블 P1 6 · P2 10 · P3) 재현 고정
+// =====================================================================
+import {readFileSync,statSync,existsSync} from 'node:fs';
+import vm from 'node:vm';
+import {DatabaseSync} from 'node:sqlite';
+import {createCsHandoffRoutes} from './cs-handoff-routes.mjs';
+import {createSocialInquiries} from './social-inquiries.mjs';
+import {createWebsiteInquiryService} from './website-inquiry-service.mjs';
+import {WEBSITE_INQUIRY_FORM_ID} from './website-inquiry-google.mjs';
+import {createSocialPublishingService} from './social-publishing.mjs';
+import {createSocialTracking} from './social-tracking.mjs';
+import {defaultCsReceiptMail,defaultCsUrgentAlert} from './server.mjs';
+import {urgentReasonsFor,faqFor,privacyRightsRequested} from './cs-triage.mjs';
+import {t2Blocked,SHIFT_ALLOWED_FIELDS} from './customer-handoff.mjs';
+
+const BOSS_PAYLOAD={role:'owner',bottleneck:'repeat-work',mode:'self',budget:'under-30',path:'shift',nextStep:'solio-setup'};
+const shiftInput=(extra={})=>({sourceService:'boss-diagnosis',targetService:'shift',purpose:'solio-setup',locale:'ko',allowedFields:Object.keys(BOSS_PAYLOAD),payload:{...BOSS_PAYLOAD},
+  consentAccepted:true,consentVersion:'handoff-v1',idempotencyKey:'idem-shift-0001',...extra});
+const rowByCode=(store,code)=>store.all('customerHandoffs').find(row=>row.handoffCode===code);
+
+// ---------- A1. T2 경계 2중 잠금 · 오탐 제거 · 프로토타입 오염 ----------
+test('A1 [P0 #1 · 페이블 P1 #7 · P2 #83]: SHIFT · 솔리오는 업무 칸 화이트리스트 + 정규화 낱말 검사로 2중 잠그고, 오탐은 통과시킨다',t=>{
+  const f=handoffFixture(t);let n=0;const key=()=>'idem-a1-'+String(++n).padStart(4,'0');
+  // 시도마다 다른 출처(분당 30회 제한과 섞이지 않게)
+  const clients={get client(){return 'a1-'+n;}},ctx=clients;
+  // boss-diagnosis가 보내는 6칸은 100% 통과한다.
+  const ok=f.service.create(shiftInput({idempotencyKey:key()}),ctx);assert.equal(ok.targetService,'shift');assert.equal(ok.duplicate,false);
+  for(const field of ['role','bottleneck','mode','budget','path','nextStep','industry','goal','companySize','diagnosisVersion'])assert.ok(SHIFT_ALLOWED_FIELDS.has(field),field);
+  const blocked=extra=>assert.throws(()=>f.service.create(shiftInput({idempotencyKey:key(),...extra}),ctx),{status:403,code:'T2_BOUNDARY_BLOCKED'},JSON.stringify(extra));
+  // 1차: 출처 · 화이트리스트 밖 칸(파일 · 문서 · 신분증 성격 포함)
+  blocked({sourceService:'life'});blocked({sourceService:'study-cost-check',targetService:'solio'});
+  blocked({allowedFields:['role','idCardScan'],payload:{role:'owner',idCardScan:'x'}});
+  blocked({allowedFields:['role','attachment'],payload:{role:'owner',attachment:'file.pdf'}});
+  blocked({allowedFields:['role','document.url'],payload:{role:'owner',document:{url:'x'}}});
+  blocked({allowedFields:['budget'],payload:{budget:{range:'x',scanFile:'y'}}});
+  // 2차: 퍼센트 인코딩 · 전각 · 제로폭 · camelCase · 구분자 변형 · 몽골어 · 체류자격 코드
+  for(const value of ['ｐａｓｓｐｏｒｔ 사본','pass%2520port','pa​ss­port','여​권 번호','arcNumber 123','arc_no','arc-id','ARC no','alien_reg','residence-card','stay permit',
+    'residence permit','immigration office','사증 발급','외국인 등록','체류기간 연장','거소증','영주권','출입국 사무소','D-2 학생','e-7 취업','F-6','паспорт','гадаад паспорт','визийн хүсэлт','оршин суух','visa 연장','My Visa'])
+    blocked({payload:{...BOSS_PAYLOAD,summary:value},allowedFields:[...Object.keys(BOSS_PAYLOAD),'summary']});
+  blocked({payload:{...BOSS_PAYLOAD,note:{arcNumber:'1'}}});
+  blocked({payload:{...BOSS_PAYLOAD,['visa%5Ftype']:'x'}});
+  // 오탐 방지: advisable · 소비자 · 가성비 자랑 · 텔레비전(телевиз) · arcade
+  for(const value of ['It is advisable to automate','주 고객은 일반 소비자입니다','가성비 자랑하는 카페','телевиз сурталчилгаа','arcade 매장'])
+    assert.equal(f.service.create(shiftInput({idempotencyKey:key(),allowedFields:[...Object.keys(BOSS_PAYLOAD),'summary'],payload:{...BOSS_PAYLOAD,summary:value}}),ctx).duplicate,false,value);
+  for(const value of ['advisable','소비자','supervisor','arcade'])assert.equal(t2Blocked(value),false,value);
+  // 막힌 시도는 하나도 쓰지 않는다(위의 성공 6건만 남는다).
+  assert.equal(f.store.count('customerHandoffs'),6);assert.equal(f.store.count('customerConsentLedger'),6);
+});
+
+test('A1 [P0 #1]: __proto__ · constructor · prototype 칸 이름은 400 HANDOFF_INVALID',t=>{
+  const f=handoffFixture(t),ctx={client:'a1p'};let n=0;const key=()=>'idem-proto-'+String(++n).padStart(4,'0');
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:key(),allowedFields:['industry','constructor']}),ctx),{status:400,code:'HANDOFF_INVALID'});
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:key(),allowedFields:['budget.prototype']}),ctx),{status:400,code:'HANDOFF_INVALID'});
+  const polluted=JSON.parse('{"industry":"x","nested":{"__proto__":{"admin":true}}}');
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:key(),payload:polluted}),ctx),{status:400,code:'HANDOFF_INVALID'});
+  assert.throws(()=>f.service.create(shiftInput({idempotencyKey:key(),payload:JSON.parse('{"role":"x","__proto__":{"a":1}}')}),ctx),{status:400,code:'HANDOFF_INVALID'});
+  assert.equal(({}).admin,undefined);assert.equal(f.store.count('customerHandoffs'),0);
+});
+
+// ---------- A2. redeem 대상 필수 · 수신 경계 재검증 · 소비 즉시 원문 파기 ----------
+test('A2 [P0 #2 · 페이블 P1 #14 · P2 #79]: redeem은 targetService 필수 · 불일치는 소비하지 않음 · 꺼낼 때 경계 재검증 · 소비 즉시 원문 null',t=>{
+  const f=handoffFixture(t),ctx={client:'a2'};
+  const created=f.service.create(f.input({idempotencyKey:'idem-a2-0001'}),ctx);
+  assert.throws(()=>f.service.redeem({handoffCode:created.handoffCode},ctx),{status:400,code:'HANDOFF_INVALID'});
+  assert.throws(()=>f.service.redeem({handoffCode:created.handoffCode,targetService:'nope'},ctx),{status:400,code:'HANDOFF_INVALID'});
+  assert.throws(()=>f.service.redeem({handoffCode:created.handoffCode,targetService:'shift'},ctx),{status:403,code:'HANDOFF_TARGET_MISMATCH'});
+  assert.throws(()=>f.service.redeem({handoffCode:created.handoffCode,targetService:'marketing'},{...ctx,verifiedTargetService:'academy'}),{status:403,code:'HANDOFF_TARGET_MISMATCH'});
+  assert.equal(rowByCode(f.store,created.handoffCode).status,'active','불일치는 소비하지 않는다');
+  const redeemed=f.service.redeem({handoffCode:created.handoffCode,targetService:'marketing'},{...ctx,verifiedTargetService:'marketing'});
+  assert.equal(redeemed.payload.industry,'카페');
+  const row=rowByCode(f.store,created.handoffCode);assert.equal(row.status,'consumed');assert.equal(row.encryptedPayload,null,'소비한 원문은 남지 않는다');
+  assert.ok(!rawDocuments(f.store).includes(String(created.handoffId)+'"encryptedPayload":"'));
+  // 옛 행(규칙 전 저장)이 SHIFT로 체류 서류를 들고 있으면 꺼낼 때 403으로 막고 소비하지 않는다.
+  const legacy=f.service.create(shiftInput({idempotencyKey:'idem-a2-0002'}),ctx),legacyRow=rowByCode(f.store,legacy.handoffCode);
+  const leaked={...BOSS_PAYLOAD,nextStep:'passport 사본 첨부'};
+  f.store.put('customerHandoffs',legacyRow.id,{...legacyRow,encryptedPayload:f.store.encrypt(leaked),snapshotHash:canonicalSnapshotHash(leaked)});
+  assert.throws(()=>f.service.redeem({handoffCode:legacy.handoffCode,targetService:'shift'},ctx),{status:403,code:'T2_BOUNDARY_BLOCKED'});
+  assert.equal(rowByCode(f.store,legacy.handoffCode).status,'active');
+  const lifeRow=f.service.create(f.input({idempotencyKey:'idem-a2-0003',sourceService:'life',targetService:'life',purpose:'diagnosis-handoff'}),ctx),lr=rowByCode(f.store,lifeRow.handoffCode);
+  f.store.put('customerHandoffs',lr.id,{...lr,targetService:'solio'});
+  assert.throws(()=>f.service.redeem({handoffCode:lifeRow.handoffCode,targetService:'solio'},ctx),{status:403,code:'T2_BOUNDARY_BLOCKED'});
+});
+
+// ---------- A3. 미성년자 안전 트랙 ----------
+test('A3 [P1 #3 · 페이블 P1 #19]: 미성년자 트랙은 정규화한 칸 이름과 값의 연락처 패턴을 막고, 서버 강제(forceMinorSafeTrack)를 따른다',t=>{
+  const f=handoffFixture(t),ctx={client:'a3'};let n=0;const key=()=>'idem-a3-'+String(++n).padStart(4,'0');
+  const blocked=(extra,context=ctx)=>assert.throws(()=>f.service.create(f.input({minorSafeTrack:true,idempotencyKey:key(),...extra}),context),{status:400,code:'MINOR_SAFE_FIELD_BLOCKED'},JSON.stringify(extra));
+  for(const field of ['Email','phoneNumber','parentPhone','mobile','tel','emailAddress','marketingConsent','birthday','home_addr','guardian-contact','Ｅｍａｉｌ'])
+    blocked({allowedFields:['industry'],payload:{industry:'x',[field]:'v'}});
+  blocked({allowedFields:['industry'],payload:{industry:'x',보호자:{전화번호:'v'}}});
+  blocked({allowedFields:['industry'],payload:{industry:'x',memo:{생년월일:'v'}}});
+  for(const value of ['연락은 kid@example.test 로','010-1234-5678','01012345678','+976 9911 2233','02-123-4567','０１０-１２３４-５６７８'])
+    blocked({allowedFields:['industry','goal'],payload:{industry:'x',goal:value}});
+  // 본문이 false여도 서버가 미성년자로 확인했으면 보호 과정이다.
+  assert.throws(()=>f.service.create(f.input({minorSafeTrack:false,idempotencyKey:key()}),{...ctx,forceMinorSafeTrack:true}),{status:400,code:'MINOR_SAFE_FIELD_BLOCKED'});
+  const forced=f.service.create(f.input({minorSafeTrack:false,idempotencyKey:key(),allowedFields:['industry'],payload:{industry:'카페'}}),{...ctx,forceMinorSafeTrack:true});
+  assert.equal(forced.minorSafeTrack,true);
+  assert.equal(f.service.create(f.input({minorSafeTrack:true,idempotencyKey:key(),allowedFields:['industry','goal'],payload:{industry:'카페',goal:'15초 광고 2편'}}),ctx).minorSafeTrack,true);
+});
+
+// ---------- A4. 고객 키 철회 격리 · 연쇄 원문 파기 · 지문 ----------
+test('A4 [P1 #4 · #5 · 페이블 P1 #26 · P2 #86]: 인증된 고객 키 철회는 같은 고객 · 목적의 앞선 행 원문과 장부를 한 거래로 모두 거둔다',t=>{
+  const f=handoffFixture(t),ctx={client:'a4'},verified={...ctx,verifiedCustomerKey:'verified-customer-01'};
+  const a=f.service.create(f.input({idempotencyKey:'idem-a4-0001'}),verified);
+  const b=f.service.create(f.input({idempotencyKey:'idem-a4-0002'}),verified);
+  const other=f.service.create(f.input({idempotencyKey:'idem-a4-0003',purpose:'inquiry-prefill'}),verified);
+  // 같은 키 값을 공개 요청으로 보낸 행은 확인 안 됨이다 — 그 행의 공개 철회는 연쇄하지 않는다.
+  const spoof=f.service.create(f.input({idempotencyKey:'idem-a4-0004',customerKey:'verified-customer-01'}),ctx);
+  assert.equal(f.store.get('customerConsentLedger',a.consentId).customerKeyVerified,true);
+  assert.equal(f.store.get('customerConsentLedger',spoof.consentId).customerKeyVerified,false);
+  const spoofOut=f.service.withdraw({handoffCode:spoof.handoffCode,withdrawToken:spoof.withdrawToken},ctx);
+  assert.equal(spoofOut.cascaded,0);assert.equal(f.service.preview({handoffCode:a.handoffCode},ctx).status,'active','남의 키로 연쇄 철회를 일으킬 수 없다');
+  f.advanceHours(1);
+  const out=f.service.withdraw({handoffCode:b.handoffCode,withdrawToken:b.withdrawToken},ctx);
+  assert.ok(['truncated','pending'].includes(out.wal));assert.equal(out.cascaded,1);
+  for(const code of [a.handoffCode,b.handoffCode]){
+    const row=rowByCode(f.store,code);assert.equal(row.encryptedPayload,null);assert.equal(row.status,'withdrawn');
+    const ledger=f.store.get('customerConsentLedger',row.consentId);assert.equal(ledger.status,'withdrawn');assert.ok(ledger.withdrawnAt);assert.equal(ledger.withdrawReason,'customer');
+  }
+  assert.equal(rowByCode(f.store,other.handoffCode).status,'active','다른 목적은 그대로');assert.ok(rowByCode(f.store,other.handoffCode).encryptedPayload);
+  // 철회 뒤 새로 만든 동의는 살아 있다.
+  f.advanceHours(1);
+  const after=f.service.create(f.input({idempotencyKey:'idem-a4-0005'}),verified);
+  assert.equal(f.service.preview({handoffCode:after.handoffCode},ctx).status,'active');
+  // 원문이 남은 철회 행 · active로 남은 철회 장부 = 0건
+  const handoffs=f.store.all('customerHandoffs'),ledgers=new Map(f.store.all('customerConsentLedger').map(row=>[row.consentId,row]));
+  assert.equal(handoffs.filter(row=>row.status==='withdrawn'&&row.encryptedPayload).length,0);
+  assert.equal(handoffs.filter(row=>row.status==='withdrawn'&&ledgers.get(row.consentId)?.status!=='withdrawn').length,0);
+});
+
+test('A4 [P1 #5 · 아스트라 P0 #2]: 관리자 일괄 철회(cascadeCustomer)는 서버가 확인한 같은 고객 · 목적의 앞선 행만 한 거래로 거둔다',t=>{
+  const f=handoffFixture(t),ctx={client:'a4s'},verified={...ctx,verifiedCustomerKey:'phone-confirmed-01'};
+  const admin=f.store.createUser({email:'admin@a4.example.test',name:'admin',role:'admin'});
+  // 공개(미확인) 행: cascadeCustomer를 줘도 그 한 건만 거둔다.
+  const publicA=f.service.create(f.input({idempotencyKey:'idem-a4s-p01',customerKey:'phone-confirmed-01'}),ctx);
+  const publicB=f.service.create(f.input({idempotencyKey:'idem-a4s-p02',customerKey:'phone-confirmed-01'}),ctx);
+  const single=f.service.withdrawByStaff(admin,publicB.consentId,'전화 요청',{cascadeCustomer:true});assert.equal(single.cascaded,0);
+  assert.equal(f.service.preview({handoffCode:publicA.handoffCode},ctx).status,'active');
+  // 확인된 행: 같은 고객 값의 확인된 앞선 행만 거두고, 같은 고객 값을 흉내 낸 공개 행(publicA)은 건드리지 않는다.
+  const first=f.service.create(f.input({idempotencyKey:'idem-a4s-001'}),verified);
+  const second=f.service.create(f.input({idempotencyKey:'idem-a4s-002'}),verified);
+  const all=f.service.withdrawByStaff(admin,second.consentId,'본인 확인 후 전체 철회',{cascadeCustomer:true});
+  assert.equal(all.cascaded,1);
+  for(const code of [first.handoffCode,second.handoffCode]){const row=rowByCode(f.store,code);assert.equal(row.encryptedPayload,null);assert.equal(f.store.get('customerConsentLedger',row.consentId).status,'withdrawn');}
+  assert.equal(f.store.get('customerConsentLedger',first.consentId).withdrawReason,'staff:본인 확인 후 전체 철회');
+  assert.equal(f.service.preview({handoffCode:publicA.handoffCode},ctx).status,'active','미확인 공개 행은 그대로');
+  assert.ok(rowByCode(f.store,publicA.handoffCode).encryptedPayload);
+  // 미확인 행을 대상으로 cascadeCustomer를 줘도 확인된 형제 행을 건드리지 않는다.
+  const third=f.service.create(f.input({idempotencyKey:'idem-a4s-003'}),verified);
+  assert.equal(f.service.withdrawByStaff(admin,publicA.consentId,'',{cascadeCustomer:true}).cascaded,0);
+  assert.equal(f.service.preview({handoffCode:third.handoffCode},ctx).status,'active');
+});
+
+test('A4 [P1 #6 · 페이블 P3 #102]: 같은 요청 번호로 고객 키 · 만료 시각을 바꾸면 409',t=>{
+  const f=handoffFixture(t),ctx={client:'a4f'};
+  const explicit=new Date(Date.parse(f.clock())+2*86400000).toISOString();
+  f.service.create(f.input({idempotencyKey:'idem-a4f-001',customerKey:'customer-key-a'}),ctx);
+  assert.equal(f.service.create(f.input({idempotencyKey:'idem-a4f-001',customerKey:'customer-key-a'}),ctx).duplicate,true);
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:'idem-a4f-001',customerKey:'customer-key-b'}),ctx),{status:409,code:'HANDOFF_IDEMPOTENCY_CONFLICT'});
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:'idem-a4f-001'}),ctx),{status:409,code:'HANDOFF_IDEMPOTENCY_CONFLICT'});
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:'idem-a4f-001',customerKey:'customer-key-a',expiresAt:explicit}),ctx),{status:409,code:'HANDOFF_IDEMPOTENCY_CONFLICT'});
+  f.service.create(f.input({idempotencyKey:'idem-a4f-002',expiresAt:explicit}),ctx);
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:'idem-a4f-002',expiresAt:new Date(Date.parse(explicit)+3600000).toISOString()}),ctx),{status:409});
+  assert.throws(()=>f.service.create(f.input({idempotencyKey:'idem-a4f-002',customerKey:'customer-key-a',expiresAt:explicit}),{...ctx}),{status:409});
+});
+
+test('A4 [P1 #7]: 읽는 쪽이 -wal을 잡고 있으면 철회 응답은 wal pending이고, 놓이면 재시도 타이머가 비운다',async t=>{
+  const f=storeFixture(t),service=createCustomerHandoffService({store:f.store,clock:f.clock,walRetryMs:[20,20,20]});
+  t.after(()=>service.stop());
+  const input={sourceService:'studio-fit',targetService:'marketing',purpose:'quote-prefill',allowedFields:['industry'],payload:{industry:'카페'},consentAccepted:true,consentVersion:'v1',idempotencyKey:'idem-wal-0001'};
+  const created=service.create(input,{client:'w'});
+  const reader=new DatabaseSync(join(f.store.directory,'company.sqlite'));
+  t.after(()=>{try{reader.close();}catch{}});
+  reader.exec('BEGIN');reader.prepare('SELECT COUNT(*) FROM documents').get();
+  const out=service.withdraw({handoffCode:created.handoffCode,withdrawToken:created.withdrawToken},{client:'w'});
+  assert.equal(out.wal,'pending');
+  reader.exec('COMMIT');reader.close();
+  const wal=join(f.store.directory,'company.sqlite-wal');
+  for(let i=0;i<50&&existsSync(wal)&&statSync(wal).size>0;i++)await new Promise(r=>setTimeout(r,20));
+  assert.equal(existsSync(wal)?statSync(wal).size:0,0,'재시도 타이머가 -wal을 비웠다');
+});
+
+// ---------- A5. 코드 색인 · 건수 상한 · 만료 정리 · O(N) 장부 ----------
+test('A5 [페이블 P1 #31 · 아스트라 P2 #23]: 코드 색인 O(1) 조회 · 옛 자료 색인 채움 · 만료 원문 정리 · 90일 정리 · 활성 상한 503',t=>{
+  const f=storeFixture(t);
+  const make=(options={})=>createCustomerHandoffService({store:f.store,clock:f.clock,...options});
+  let service=make({maxActiveHandoffs:3});const ctx={client:'a5'};
+  const input=(key,extra={})=>({sourceService:'studio-fit',targetService:'marketing',purpose:'quote-prefill',allowedFields:['industry'],payload:{industry:'카페'},consentAccepted:true,consentVersion:'v1',idempotencyKey:key,...extra});
+  const short=service.create(input('idem-a5-0001',{expiresAt:new Date(Date.parse(f.clock())+10*60000).toISOString()}),ctx);
+  const keep=service.create(input('idem-a5-0002'),ctx);
+  assert.equal(f.store.count('customerHandoffCodes'),2);
+  assert.equal(f.store.get('customerHandoffCodes',keep.handoffCode).handoffId,keep.handoffId);
+  // byCode가 전체를 훑지 않는다: 색인이 다 찼을 때 store.all('customerHandoffs')를 부르지 않는다.
+  const all=f.store.all.bind(f.store);let scans=0;f.store.all=kind=>{if(kind==='customerHandoffs')scans++;return all(kind);};
+  try{service.preview({handoffCode:keep.handoffCode},ctx);service.preview({handoffCode:short.handoffCode},ctx);assert.throws(()=>service.preview({handoffCode:'SYNK-ZZZZ-ZZZZ'},ctx),{status:404});}
+  finally{f.store.all=all;}
+  assert.equal(scans,0);
+  service.create(input('idem-a5-0003'),ctx);
+  assert.throws(()=>service.create(input('idem-a5-0004'),ctx),{status:503,code:'HANDOFF_CAPACITY_EXCEEDED'});
+  assert.equal(service.create(input('idem-a5-0003'),ctx).duplicate,true,'같은 요청 재시도는 상한과 무관');
+  // 만료 → 원문 파기(장부 유지) → 자리가 난다
+  f.advanceHours(1);service.maintain();
+  const expired=rowByCode(f.store,short.handoffCode);assert.equal(expired.encryptedPayload,null);assert.equal(expired.status,'expired');
+  assert.ok(f.store.get('customerConsentLedger',short.consentId));
+  assert.equal(service.create(input('idem-a5-0004'),ctx).duplicate,false);
+  // 90일이 지나면 끝난 행과 색인을 지우고 장부는 남긴다.
+  f.advanceHours(91*24);const result=service.maintain();
+  assert.equal(rowByCode(f.store,short.handoffCode),undefined);assert.equal(f.store.get('customerHandoffCodes',short.handoffCode),null);assert.ok(result.removed>=1);
+  const admin=f.store.createUser({email:'admin@a5.example.test',name:'admin',role:'admin'});
+  const ledger=service.listLedger(admin);assert.equal(ledger.items.find(item=>item.consentId===short.consentId).status,'expired');
+  // 옛 자료(색인 없음)는 새 서비스가 한 번 채운다.
+  for(const row of f.store.all('customerHandoffCodes'))f.store.remove('customerHandoffCodes',row.id);
+  service=make();
+  assert.equal(f.store.count('customerHandoffCodes'),f.store.count('customerHandoffs'));
+  assert.equal(service.preview({handoffCode:keep.handoffCode},ctx).status,'expired');
+});
+
+test('A5 [아스트라 P2 #23]: 장부 900건 목록은 O(N)으로 즉시 돌아온다',t=>{
+  const f=storeFixture(t),service=createCustomerHandoffService({store:f.store,clock:f.clock});
+  const admin=f.store.createUser({email:'admin@a5n.example.test',name:'admin',role:'admin'});
+  f.store.transaction(()=>{for(let i=0;i<900;i++){
+    const id='ho-'+String(i).padStart(40,'0'),consentId='consent-'+String(i).padStart(40,'0'),code='SYNK-'+'ABCD'+'-'+String(2000+i).replace(/[01]/g,'2').slice(-4);
+    const customerKey=i%3===0?'k'+(i%30):null;
+    f.store.put('customerHandoffs',id,{id,handoffCode:code+i,consentId,sourceService:'studio-fit',targetService:'marketing',purpose:'quote-prefill',allowedFields:['industry'],customerKey,customerKeyVerified:!!customerKey,
+      encryptedPayload:null,status:i%5===0?'withdrawn':'active',createdAt:f.clock(),expiresAt:'2026-12-14T01:00:00.000Z',withdrawnAt:i%5===0?f.clock():null});
+    f.store.put('customerConsentLedger',consentId,{id:consentId,consentId,handoffId:id,customerKey,customerKeyVerified:!!customerKey,sourceService:'studio-fit',targetService:'marketing',purpose:'quote-prefill',allowedFields:['industry'],
+      consentVersion:'v1',locale:'ko',minorSafeTrack:false,status:i%5===0?'withdrawn':'active',consentedAt:f.clock(),expiresAt:'2026-12-14T01:00:00.000Z',consumedAt:null,withdrawnAt:i%5===0?f.clock():null,withdrawReason:null});
+  }});
+  const all=f.store.all.bind(f.store),get=f.store.get.bind(f.store);let reads=0;
+  f.store.all=kind=>{reads++;return all(kind);};f.store.get=(kind,id)=>{if(kind!=='users')reads++;return get(kind,id);};
+  let list;const started=performance.now();
+  try{list=service.listLedger(admin);}finally{f.store.all=all;f.store.get=get;}
+  const elapsed=performance.now()-started;
+  assert.equal(list.counts.total,900);assert.equal(reads,2,'두 종류를 한 번씩만 읽는다');
+  assert.ok(elapsed<250,'900건 '+elapsed.toFixed(1)+'ms');
+});
+
+// ---------- B6. 라우트 ----------
+function fakeRoutes({tracking={allowOrigin:()=>false},session=null,handoff={},bodyImpl}={}){
+  const sent=[],bodyCalls=[];
+  const routes=createCsHandoffRoutes({handoff:{checkRate:()=>{},...handoff},csTriage:{listOverdue:()=>({count:0,items:[]}),summary:()=>({open:0})},tracking,
+    body:async(req,limits)=>{bodyCalls.push(limits);return bodyImpl?bodyImpl(req):req.body;},send:(res,status,data)=>sent.push({status,data}),origin:'https://workspace.example.test',
+    clientAddress:()=>'1.2.3.4',overdueToken:()=>'synthetic-overdue-token-0123456789',session});
+  const res={setHeader(){},writeHead(status){sent.push({status});},end(){}};
+  return {routes,sent,bodyCalls,res};
+}
+const fakeReq=({method='POST',origin,headers={},body}={})=>({method,headers:{origin,'content-type':'application/json',...headers},body});
+
+test('B6 [P1 #9]: 데모 요청은 4개 관리 주소 모두 가장 먼저 403 DEMO_FORBIDDEN(운영 Bearer · 관리자여도)',async()=>{
+  const admin={id:'admin',role:'admin',active:true},bearer={authorization:'Bearer synthetic-overdue-token-0123456789'};
+  for(const path of ['/api/cs-triage/overdue','/api/cs-triage/summary','/api/consent-ledger','/api/consent-ledger/withdraw']){
+    for(const variant of ['flag','header','query']){
+      const {routes,sent,res}=fakeRoutes();
+      const url=new URL('https://workspace.example.test'+path+(variant==='query'?'?demo=1':''));
+      await routes.staffRoutes(fakeReq({method:'GET',headers:{...bearer,...(variant==='header'?{'x-synk-demo':'1'}:{})}}),res,{url,auth:{user:admin},demoRequest:variant==='flag'});
+      assert.equal(sent[0].status,403,path+variant);assert.equal(sent[0].data.code,'DEMO_FORBIDDEN');
+    }
+  }
+});
+
+test('B6 [P1 #8]: 관리자 철회는 본문을 읽은 뒤 세션을 다시 확인한다(로그아웃 · 역할 강등 · 다른 세션이면 멈춤)',async()=>{
+  const admin={id:'admin',role:'admin',active:true};let latest={hash:'h1',user:admin};const calls=[];
+  const handoff={withdrawByStaff:(...args)=>{calls.push(args);return {ok:true};}};
+  const run=async()=>{const f=fakeRoutes({session:()=>latest,handoff});
+    await f.routes.staffRoutes(fakeReq({origin:'https://workspace.example.test',headers:{'x-csrf-token':'csrf'},body:{consentId:'consent-'+'a'.repeat(40)}}),f.res,
+      {url:new URL('https://workspace.example.test/api/consent-ledger/withdraw'),auth:{hash:'h1',user:admin,body:{csrfToken:'csrf'}}});return f.sent[0];};
+  latest=null;assert.equal((await run()).status,401);
+  latest={hash:'other',user:admin};assert.equal((await run()).status,401);
+  latest={hash:'h1',user:{...admin,role:'member'}};assert.equal((await run()).status,403);
+  assert.equal(calls.length,0);
+  latest={hash:'h1',user:admin};assert.equal((await run()).status,200);assert.equal(calls.length,1);assert.deepEqual(calls[0][3],{cascadeCustomer:false});
+});
+
+test('B6 [P2 #22]: 공개 핸드오프 요청 제한은 본문을 읽기 전에 센다(깨진 JSON 도배도 429)',async t=>{
+  const f=storeFixture(t),service=createCustomerHandoffService({store:f.store,clock:f.clock});
+  const {routes,sent,bodyCalls,res}=fakeRoutes({tracking:{allowOrigin:()=>true},handoff:service,bodyImpl:()=>{throw Object.assign(new Error('JSON을 확인해 주세요.'),{status:400});}});
+  // 같은 라우트 객체로 31번
+  for(let i=0;i<31;i++)await routes.publicRoutes(fakeReq({origin:'https://site.example.test'}),res,{url:new URL('https://workspace.example.test/api/public/handoff')});
+  assert.deepEqual(sent.slice(0,30).map(row=>row.status),Array(30).fill(400));
+  assert.equal(sent[30].status,429);assert.equal(bodyCalls.length,30,'제한에 걸린 요청은 본문을 읽지 않는다');
+  // 라우트가 센 요청은 서비스에서 다시 세지 않는다.
+  assert.throws(()=>service.preview({handoffCode:'SYNK-AAAA-AAAA'},{client:'1.2.3.4'}),{status:429});
+  assert.throws(()=>service.preview({handoffCode:'SYNK-AAAA-AAAA'},{client:'1.2.3.4',rateChecked:true}),{status:404});
+});
+
+test('B6 [페이블 P3 #107]: 마케팅 추적이 꺼져 있어도 공식 SYNK 출처 · 서버 자신의 출처는 받고, 외부 출처는 403',async()=>{
+  for(const [origin,ok]of [['https://synk.im',true],['https://www.synk.im',true],['https://workspace.example.test',true],['https://evil.example.test',false],[undefined,false]]){
+    const {routes,sent,res}=fakeRoutes({tracking:{allowOrigin:()=>false},handoff:{create:()=>({ok:true,duplicate:false})}});
+    await routes.publicRoutes(fakeReq({origin,body:{}}),res,{url:new URL('https://workspace.example.test/api/public/handoff')});
+    assert.equal(sent[0].status,ok?201:403,String(origin));if(!ok)assert.equal(sent[0].data.code,'ORIGIN_FORBIDDEN');
+  }
+});
+
+// ---------- C7. 접수 확인 메일 기본 어댑터 · 중계 [SYNK] 머리 ----------
+test('C7 [P1 #10 · 페이블 P2 #69]: 기본 접수 확인 메일은 중계 꺼짐 · 구판 중계 · 시험 실행에서 보내지 않고, cs-receipt 중계면 sendDirect로 한 번 보낸다',async()=>{
+  const calls=[];let active=true,caps=['ad-kr','en','ad-en'],verdict={kind:'sent'};
+  const pulseMail={active:()=>active,sendDirect:async input=>{calls.push(input);return verdict;}};
+  const store={get:(kind,id)=>kind==='pulseMailSettings'&&id==='main'?{connection:{state:'ok',capabilities:caps}}:null};
+  const mail={to:EMAIL,subject:'[SYNK] 문의가 정상 접수되었습니다 (접수번호: CS-1)',text:'본문',receiptNo:'CS-1',inquiryId:'web-'+'a'.repeat(64)};
+  assert.deepEqual(await defaultCsReceiptMail(pulseMail,{store,env:{NODE_TEST_CONTEXT:'1'}})(mail),{ok:false,mailStatus:'test_disabled'});
+  const send=defaultCsReceiptMail(pulseMail,{store,env:{}});
+  active=false;assert.deepEqual(await send(mail),{ok:false,mailStatus:'relay_off'});assert.equal(send.state().reason,'relay_off');
+  active=true;assert.deepEqual(await send(mail),{ok:false,mailStatus:'relay_upgrade_needed'});assert.equal(calls.length,0,'구판 중계에는 보내지 않는다');
+  caps=[...caps,'cs-receipt'];assert.deepEqual(send.state(),{mode:'pulse-mail-relay',ready:true,reason:null});
+  assert.deepEqual(await send(mail),{ok:true,mailStatus:'sent'});
+  // 중계 키는 짧은 접수 번호가 아니라 문의 id 전체다(아스트라 P1 #5).
+  assert.deepEqual(calls[0],{key:'cs-receipt:web-'+'a'.repeat(64),to:EMAIL,subject:mail.subject,body:'본문'});
+  verdict={kind:'retry',code:'network'};assert.deepEqual(await send({...mail,to:'other@example.test'}),{ok:false,mailStatus:'failed'});
+});
+
+test('C7 [P1 #10]: 중계는 「[SYNK] 」 머리를 받고 기존 머리 · 판 번호(1)를 그대로 둔다',()=>{
+  const source=readFileSync(new URL('./pulse-mail-relay/relay.gs',import.meta.url),'utf8'),context={};
+  vm.createContext(context);vm.runInContext(source,context);
+  assert.equal(context.RELAY_VERSION,1);
+  for(const head of ['〔SYNK PULSE〕','(광고) 〔SYNK PULSE〕','[SYNK PULSE]','(광고) [SYNK PULSE]','[Ad] [SYNK PULSE]','[SYNK] '])assert.ok(context.SUBJECT_HEADS.includes(head),head);
+  const receipt=buildFixedReceipt({receiptNo:'CS-261207-ABC123',receivedAt:'2026-12-07T01:00:00Z'});
+  assert.equal(context.relayCheck_('cs-receipt:abcdef0123',EMAIL,receipt.subject,receipt.body),'');
+  assert.equal(context.relayCheck_('cs-receipt:abcdef0123',EMAIL,'[SYNK]붙임',receipt.body),'subject');
+  assert.equal(context.relayCheck_('cs-receipt:abcdef0123',EMAIL,'SYNK 문의',receipt.body),'subject');
+});
+
+// ---------- C8. 발송권 원자적 선점 · 실패 재시도 ----------
+test('C8 [P1 #11]: 발송권은 거래 안에서 먼저 잡은 호출만 갖고, 실패 줄은 retryFailed일 때만 다시 보낸다',async t=>{
+  const f=storeFixture(t),sent=[];
+  // 보내는 도중 같은 열쇠로 들어온 호출은 선점된 줄을 보고 보내지 않는다.
+  let inner=null;
+  const reentrant=mail=>{sent.push(mail);inner=dispatchFixedReceipt({store:f.store,inquiryId:'inq-c8',receiptNo:'CS-8',receivedAt:f.clock(),idempotencyKey:'c8',sendMail:m=>{sent.push(m);return {ok:true};},recipientEmail:EMAIL,clock:f.clock});return {ok:true};};
+  const first=dispatchFixedReceipt({store:f.store,inquiryId:'inq-c8',receiptNo:'CS-8',receivedAt:f.clock(),idempotencyKey:'c8',sendMail:reentrant,recipientEmail:EMAIL,clock:f.clock});
+  assert.equal(first.record.mailStatus,'sent');assert.equal(inner.duplicate,true);assert.equal(inner.record.mailStatus,'sending');assert.equal(sent.length,1);
+  // 실패 → retryFailed 없으면 그대로, 있으면 한 번 더
+  const fails=[];const failing=mail=>{fails.push(mail);return {ok:false,mailStatus:'relay_off'};};
+  const a=dispatchFixedReceipt({store:f.store,inquiryId:'inq-c8b',receiptNo:'CS-8B',receivedAt:f.clock(),idempotencyKey:'c8b',sendMail:failing,recipientEmail:EMAIL,clock:f.clock});
+  assert.equal(a.record.mailStatus,'relay_off');
+  const b=dispatchFixedReceipt({store:f.store,inquiryId:'inq-c8b',receiptNo:'CS-8B',receivedAt:f.clock(),idempotencyKey:'c8b',sendMail:failing,recipientEmail:EMAIL,clock:f.clock});
+  assert.equal(b.duplicate,true);assert.equal(fails.length,1);
+  const c=dispatchFixedReceipt({store:f.store,inquiryId:'inq-c8b',receiptNo:'CS-8B',receivedAt:f.clock(),idempotencyKey:'c8b',sendMail:()=>({ok:false,mailStatus:'relay_upgrade_needed'}),recipientEmail:EMAIL,retryFailed:true,clock:f.clock});
+  assert.equal(c.duplicate,false);assert.equal(c.retried,true);assert.equal(c.record.mailStatus,'relay_upgrade_needed');assert.equal(c.receipt.receiptNo,'CS-8B');
+  const d=dispatchFixedReceipt({store:f.store,inquiryId:'inq-c8b',receiptNo:'CS-8B',receivedAt:f.clock(),idempotencyKey:'c8b',sendMail:()=>({ok:true}),recipientEmail:EMAIL,retryFailed:true,clock:f.clock});
+  assert.equal(d.record.mailStatus,'sent');assert.equal(d.record.attempts,3);
+  const e=dispatchFixedReceipt({store:f.store,inquiryId:'inq-c8b',receiptNo:'CS-8B',receivedAt:f.clock(),idempotencyKey:'c8b',sendMail:()=>{throw new Error('x');},recipientEmail:EMAIL,retryFailed:true,clock:f.clock});
+  assert.equal(e.duplicate,true,'보낸 줄은 다시 보내지 않는다');
+  // 고객응대관 재호출(같은 문의)은 실패한 메일만 다시 보낸다.
+  const mails=[];let ok=false;
+  const service=createCsTriageService({store:f.store,clock:f.clock,sendReceiptMail:mail=>{mails.push(mail);return ok?{ok:true}:{ok:false};}});
+  assert.equal(service.onInquiryReceived({inquiryId:'web-c8',message:'안녕하세요',recipientEmail:EMAIL}).receipt.mailStatus,'failed');
+  ok=true;assert.equal(service.onInquiryReceived({inquiryId:'web-c8',message:'안녕하세요',recipientEmail:EMAIL}).receipt.mailStatus,'sent');
+  assert.equal(service.onInquiryReceived({inquiryId:'web-c8',message:'안녕하세요',recipientEmail:EMAIL}).receipt.duplicate,true);
+  assert.equal(mails.length,2);assert.ok(!rawDocuments(f.store).includes(EMAIL));
+});
+
+// ---------- C9. 긴급 알림 2채널 ----------
+test('C9 [P1 #12 · 페이블 P2 #65]: 작업실 · 텔레그램 알림을 따로 적고 실패한 갈래만 다시 보낸다(동기 · 비동기 결과 모두)',async t=>{
+  const f=storeFixture(t);let ownerFails=true,telegram={ok:true};const owner=[],alerts=[];
+  const service=createCsTriageService({store:f.store,clock:f.clock,ownerAlerts:{record:row=>{if(ownerFails)throw new Error('down');owner.push(row);return row;}},onUrgentAlert:event=>{alerts.push(event);return telegram;}});
+  service.onInquiryReceived({inquiryId:'web-c9',message:'환불 부탁드립니다'});
+  let meta=f.store.get('csTriageMeta','web-c9');assert.equal(meta.ownerAlertNotifiedAt,null);assert.ok(meta.telegramNotifiedAt);assert.equal(meta.urgentNotifiedAt,null);
+  ownerFails=false;service.onInquiryReceived({inquiryId:'web-c9',message:'환불 부탁드립니다'});
+  meta=f.store.get('csTriageMeta','web-c9');assert.ok(meta.ownerAlertNotifiedAt);assert.ok(meta.urgentNotifiedAt);assert.equal(alerts.length,1,'성공한 텔레그램은 다시 안 보낸다');assert.equal(owner.length,1);
+  assert.equal(service.onInquiryReceived({inquiryId:'web-c9',message:'환불 부탁드립니다'}).urgentAlerted,false);
+  // 비동기: {ok:false}로 끝나면 적지 않고, 다음에 텔레그램만 다시
+  telegram=Promise.resolve({ok:false,status:429});
+  service.onInquiryReceived({inquiryId:'web-c9b',message:'서비스 장애로 접속 불가'});await new Promise(r=>setImmediate(r));
+  assert.equal(f.store.get('csTriageMeta','web-c9b').telegramNotifiedAt,null);
+  telegram=Promise.resolve({ok:true});
+  service.onInquiryReceived({inquiryId:'web-c9b',message:'서비스 장애로 접속 불가'});await new Promise(r=>setImmediate(r));
+  meta=f.store.get('csTriageMeta','web-c9b');assert.ok(meta.telegramNotifiedAt);assert.ok(meta.urgentNotifiedAt);assert.equal(owner.filter(row=>row.text.includes('접수번호')).length,2);
+  telegram=Promise.reject(new Error('net'));
+  service.onInquiryReceived({inquiryId:'web-c9c',message:'환불'});await new Promise(r=>setImmediate(r));
+  assert.equal(f.store.get('csTriageMeta','web-c9c').telegramNotifiedAt,null);
+});
+
+test('C9 [페이블 P3 #106]: 24시간 지난 옛 응답(suppressExternalAlerts)은 텔레그램을 보내지도 다시 시도하지도 않는다',t=>{
+  const f=storeFixture(t),alerts=[],owner=[];
+  const service=createCsTriageService({store:f.store,clock:f.clock,ownerAlerts:{record:row=>owner.push(row)},onUrgentAlert:event=>{alerts.push(event);return {ok:true};}});
+  service.onInquiryReceived({inquiryId:'form-old',message:'환불 요청',createdAt:'2026-11-01T00:00:00Z',suppressExternalAlerts:true});
+  service.onInquiryReceived({inquiryId:'form-old',message:'환불 요청',createdAt:'2026-11-01T00:00:00Z'});
+  assert.equal(alerts.length,0);assert.equal(owner.length,1);
+  const meta=f.store.get('csTriageMeta','form-old');assert.ok(meta.telegramSuppressedAt);assert.ok(meta.urgentNotifiedAt);assert.equal(meta.telegramNotifiedAt,null);
+});
+
+test('C9 [P1 #12]: 기본 텔레그램 발송은 HTTP 상태와 본문 ok를 확인한다',async()=>{
+  const env={SYNK_TELEGRAM_BOT_TOKEN:'synthetic-bot',SYNK_CS_TELEGRAM_CHAT_ID:'-100'};
+  const reply=(status,body)=>async()=>({ok:status>=200&&status<300,status,json:async()=>body});
+  assert.equal(defaultCsUrgentAlert(undefined,{...env,NODE_TEST_CONTEXT:'1'}),null,'시험 실행은 실제로 보내지 않는다');
+  assert.equal(defaultCsUrgentAlert(reply(200,{ok:true}),{SYNK_TELEGRAM_BOT_TOKEN:'x'}),null,'받을 방이 없으면 끈다');
+  assert.deepEqual(await defaultCsUrgentAlert(reply(200,{ok:true}),env)({text:'a'}),{ok:true});
+  assert.deepEqual(await defaultCsUrgentAlert(reply(200,{ok:false}),env)({text:'a'}),{ok:false,status:200});
+  for(const status of [401,429,500,502])assert.deepEqual(await defaultCsUrgentAlert(reply(status,{ok:false}),env)({text:'a'}),{ok:false,status});
+  assert.deepEqual(await defaultCsUrgentAlert(async()=>{throw new Error('offline');},env)({text:'a'}),{ok:false,status:0});
+});
+
+// ---------- C10 · C12. 직접 문의 · 홈페이지 문의 연결 ----------
+function socialFixture(t,{withTriage=true,handoff=null}={}){
+  const f=storeFixture(t);
+  const admin=f.store.createUser({email:'admin@social-cs.example.test',name:'admin',role:'admin'});
+  f.store.put('channels','general',{id:'general',active:true,platform:'instagram',ownerIds:[admin.id]});
+  const publishing=createSocialPublishingService({store:f.store,clock:f.clock}),tracking=createSocialTracking({store:f.store,publishing,clock:f.clock,origin:'https://workspace.example.test'});
+  t.after(()=>publishing.close());
+  tracking.configure(admin,{enabled:true,allowedOrigins:[SITE]});
+  const mails=[];let triage=null;
+  const inquiries=createSocialInquiries({store:f.store,tracking,clock:f.clock,onSubmitted:withTriage?event=>triage.onInquiryReceived(event):null,
+    onErased:id=>triage?.onInquiryErased(id),handoffCheck:handoff?code=>handoff.lookupCode(code):null});
+  triage=createCsTriageService({store:f.store,clock:f.clock,handoff,sendReceiptMail:mail=>{mails.push(mail);return {ok:true};}});
+  inquiries.configure(admin,{revision:0,enabled:true,channelId:'general'});
+  let n=0;const request=()=>'12345678-1234-4234-8234-'+String(++n).padStart(12,'0');
+  return {...f,admin,inquiries,triage,mails,request,ctx:{origin:SITE,client:'social-'+Math.random()}};
+}
+
+test('C10 [P1 #13]: 직접 문의의 FAQ · 부서 초안을 빈 문의함 초안에 채우고, 사람이 쓴 초안은 덮지 않는다',t=>{
+  const f=socialFixture(t);
+  const id1=f.request(),r1=f.inquiries.submit({requestId:id1,name:'a',email:EMAIL,message:'교육 앱 출시일이 언제인가요?',consent:true},f.ctx);
+  assert.equal(f.store.get('socialInbox',r1.receiptId).replyDraft,FAQ_DRAFTS.faq_launch_schedule);
+  const id2=f.request(),r2=f.inquiries.submit({requestId:id2,name:'a',email:EMAIL,message:'협업 문의 드립니다',consent:true},f.ctx);
+  const row=f.store.get('socialInbox',r2.receiptId);assert.ok(row.replyDraft.length>0);
+  f.store.put('socialInbox',row.id,{...row,replyDraft:'담당자가 고친 초안'});
+  f.inquiries.submit({requestId:id2,name:'a',email:EMAIL,message:'협업 문의 드립니다',consent:true},f.ctx);
+  assert.equal(f.store.get('socialInbox',row.id).replyDraft,'담당자가 고친 초안');
+});
+
+test('C12 [P1 #16]: 기본 한국어(locale 없음)와 ko 명시 재시도는 409가 아니라 같은 접수다',t=>{
+  const f=socialFixture(t),id=f.request();
+  const first=f.inquiries.submit({requestId:id,name:'a',email:EMAIL,message:'문의',consent:true},f.ctx);
+  const again=f.inquiries.submit({requestId:id,name:'a',email:EMAIL,message:'문의',consent:true,locale:'ko'},f.ctx);
+  assert.equal(again.duplicate,true);assert.equal(again.receiptId,first.receiptId);
+  const id2=f.request();f.inquiries.submit({requestId:id2,name:'a',email:EMAIL,message:'문의',consent:true,locale:'ko'},f.ctx);
+  assert.equal(f.inquiries.submit({requestId:id2,name:'a',email:EMAIL,message:'문의',consent:true},f.ctx).duplicate,true);
+  assert.throws(()=>f.inquiries.submit({requestId:id2,name:'a',email:EMAIL,message:'문의',consent:true,locale:'en'},f.ctx),{status:409});
+});
+
+test('C12 [P1 #17 · 페이블 P2 #93]: 문의 삭제 · 보관 만료 때 분류 메타 · 접수 확인 기록을 같은 거래에서 지워 옛 접수 번호가 되살아나지 않는다',t=>{
+  const f=socialFixture(t),id=f.request();
+  const first=f.inquiries.submit({requestId:id,name:'a',email:EMAIL,message:'환불 부탁드립니다',consent:true},f.ctx);
+  assert.ok(f.store.get('csTriageMeta',first.receiptId));assert.equal(f.store.all('csReceiptDispatches').filter(row=>row.inquiryId===first.receiptId).length,1);
+  f.inquiries.remove({receiptId:first.receiptId,deleteToken:first.deleteToken},f.ctx);
+  assert.equal(f.store.get('csTriageMeta',first.receiptId),null);assert.equal(f.store.all('csReceiptDispatches').filter(row=>row.inquiryId===first.receiptId).length,0);
+  // 보관 기간(90일) 만료 정리도 같다.
+  const id2=f.request(),second=f.inquiries.submit({requestId:id2,name:'a',email:EMAIL,message:'문의',consent:true},f.ctx);
+  f.advanceHours(91*24);f.inquiries.maintain();
+  assert.equal(f.store.get('csTriageMeta',second.receiptId),null);assert.equal(f.store.all('csReceiptDispatches').length,0);
+});
+
+test('C12 [P2 #21]: 직접 문의의 handoffCode는 실제 코드인지 확인해 잇고, 가짜 · 철회 코드는 400으로 받지 않는다',t=>{
+  const g=storeFixtureWithHandoff(t);
+  const created=g.handoff.create({sourceService:'boss-diagnosis',targetService:'inquiry',purpose:'inquiry-prefill',allowedFields:['role'],payload:{role:'owner'},consentAccepted:true,consentVersion:'v1',idempotencyKey:'idem-c12-0001'},{client:'c12'});
+  const ok=g.social.inquiries.submit({requestId:g.social.request(),name:'a',email:EMAIL,message:'진단 결과로 문의합니다',consent:true,handoffCode:created.handoffCode},g.social.ctx);
+  assert.equal(ok.handoffLinked,true);assert.equal(g.social.store.get('csTriageMeta',ok.receiptId).handoffCode,created.handoffCode);
+  assert.throws(()=>g.social.inquiries.submit({requestId:g.social.request(),name:'a',email:EMAIL,message:'x',consent:true,handoffCode:'SYNK-ZZZZ-ZZZZ'},g.social.ctx),{status:400,code:'HANDOFF_NOT_LINKABLE'});
+  g.handoff.withdraw({handoffCode:created.handoffCode,withdrawToken:created.withdrawToken},{client:'c12'});
+  assert.throws(()=>g.social.inquiries.submit({requestId:g.social.request(),name:'a',email:EMAIL,message:'x',consent:true,handoffCode:created.handoffCode},g.social.ctx),{status:400});
+  assert.equal(g.social.store.count('socialInbox'),1,'거절한 문의는 저장하지 않는다');
+});
+function storeFixtureWithHandoff(t){
+  const holder={};
+  const lazy={lookupCode:code=>holder.handoff.lookupCode(code)};
+  const social=socialFixture(t,{handoff:lazy});
+  holder.handoff=createCustomerHandoffService({store:social.store,clock:social.clock});
+  return {social,handoff:holder.handoff};
+}
+
+// 홈페이지 양식(Google) 수집: 서버와 같은 onImported 규칙으로 잇는다.
+async function websiteFixture(t,{items}){
+  const f=storeFixture(t),mails=[],alerts=[];
+  f.store.put('users','admin',{id:'admin',role:'admin',name:'관리자',active:true});
+  let list=items;
+  const tasks={options:u=>({channels:[{id:'room',kind:'self',companyUserIds:[u.id],taskAssignees:[{companyUserId:u.id,id:'tu'}]}]}),
+    create:(u,input)=>({task:{id:'task-'+input.requestId,channelId:input.channelId,messageId:'m-'+input.requestId},message:{id:'m-'+input.requestId}}),
+    find:()=>null,get:()=>null,remove:()=>({removed:true})};
+  const reader={configured:()=>true,verify:async()=>({connected:true,formId:WEBSITE_INQUIRY_FORM_ID,verifiedAt:f.clock()}),
+    readPage:async()=>({items:structuredClone(list),nextPageToken:null,questionMap:{}}),responseState:async()=>'present'};
+  let triage=null;
+  const service=createWebsiteInquiryService({store:f.store,reader,tasks,origin:'https://workspace.example.test',clock:f.clock,walRetryMs:[20],
+    onImported:({id,row,data,isUpdate=false,waitlistOnly})=>{const within=at=>Date.parse(f.clock())-Date.parse(at)<=86400000;
+      const recent=within(data.createdAt),alertRecent=isUpdate===true?within(row?.updatedAt||f.clock()):recent;
+      return triage.onInquiryReceived({inquiryId:id,source:'website-form',message:data.message,type:data.type,category:row.classification?.category||'',createdAt:data.createdAt,
+        confirmedPrivacy:row.classification?.category==='privacy',isTest:row.classification?.isTest===true,idempotencyKey:'website-form:'+id,
+        recipientEmail:!waitlistOnly&&recent?data.email:undefined,reclassifyOnly:isUpdate===true,suppressExternalAlerts:!alertRecent});},
+    onErased:id=>triage.onInquiryErased(id)});
+  triage=createCsTriageService({store:f.store,clock:f.clock,sendReceiptMail:mail=>{mails.push(mail);return {ok:true};},onUrgentAlert:event=>{alerts.push(event);return {ok:true};}});
+  t.after(()=>service.close());
+  await service.configure({id:'admin'},{enabled:true,revision:0});
+  return {...f,service,triage,mails,alerts,set items(value){list=value;}};
+}
+const consentText='위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.';
+const formItem=(patch={})=>({responseId:'resp-1',email:EMAIL,type:'아카데미 · 한국어·AI 실무 교육',message:'안녕하세요 문의 드립니다',consent:consentText,createdAt:'2026-12-07T00:30:00.000Z',submittedAt:'2026-12-07T00:30:00.000Z',...patch});
+
+test('C10 [P1 #14]: Google 양식 원문 수정은 메일 없이 다시 분류해 일반 → 긴급 승격 알림을 보내고 FAQ 초안을 갱신한다',async t=>{
+  const f=await websiteFixture(t,{items:[formItem()]});
+  await f.service.tick({force:true});
+  const id=f.store.all('websiteInquiries')[0].id;
+  assert.equal(f.store.get('csTriageMeta',id).tier,'normal');assert.equal(f.mails.length,1);assert.equal(f.alerts.length,0);
+  assert.equal(f.store.get('websiteInquiries',id).csTriaged,true);
+  // 원문을 고쳐 환불 요청이 되면 긴급으로 올리고 텔레그램을 보낸다(접수 확인 메일은 다시 보내지 않는다).
+  f.items=[formItem({message:'결제 오류로 환불 부탁드립니다',submittedAt:'2026-12-07T00:40:00.000Z'})];f.advanceHours(0.1);
+  await f.service.tick({force:true});
+  const meta=f.store.get('csTriageMeta',id);assert.equal(meta.tier,'urgent');assert.ok(meta.reclassifiedAt);assert.equal(f.alerts.length,1);assert.equal(f.mails.length,1);
+  // 사람이 손대지 않은 초안은 FAQ 확정 초안으로 바뀐다.
+  f.items=[formItem({message:'AI 강의 커리큘럼이 궁금합니다',submittedAt:'2026-12-07T00:50:00.000Z'})];f.advanceHours(0.1);
+  await f.service.tick({force:true});
+  assert.equal(f.store.get('csTriageMeta',id).tier,'faq');assert.equal(f.store.get('websiteInquiries',id).replyDraft,FAQ_DRAFTS.faq_ai_training);
+  // 사람이 고친 초안은 덮지 않는다.
+  const row=f.store.get('websiteInquiries',id);f.store.put('websiteInquiries',id,{...row,replyDraft:'직접 쓴 답',draftEdited:true});
+  f.items=[formItem({message:'광고 가격이 궁금합니다',submittedAt:'2026-12-07T01:00:00.000Z'})];f.advanceHours(0.1);
+  await f.service.tick({force:true});
+  assert.equal(f.store.get('websiteInquiries',id).replyDraft,'직접 쓴 답');assert.equal(f.mails.length,1);
+});
+
+test('C9 [페이블 P3 #106] · C12: 처음 연결해 옛 응답을 읽어도 메일 · 텔레그램을 몰아 보내지 않고, 삭제하면 분류 메타 · 발송 기록이 사라진다',async t=>{
+  const f=await websiteFixture(t,{items:[formItem({responseId:'old-1',message:'환불해 주세요',createdAt:'2026-11-01T00:00:00.000Z',submittedAt:'2026-11-01T00:00:00.000Z'})]});
+  await f.service.tick({force:true});
+  const id=f.store.all('websiteInquiries')[0].id;
+  assert.equal(f.store.get('csTriageMeta',id).tier,'urgent');assert.equal(f.alerts.length,0);assert.equal(f.mails.length,0);
+  const current=f.service.workspace({id:'admin'}).items[0];
+  const {erasure}=await f.service.checkErase({id:'admin'},id,{revision:current.revision});
+  f.service.erase({id:'admin'},id,{revision:current.revision,token:erasure.token});
+  assert.equal(f.store.get('csTriageMeta',id),null);assert.equal(f.store.all('csReceiptDispatches').filter(row=>row.inquiryId===id).length,0);
+});
+
+// ---------- C11. 분류 정밀화 ----------
+test('C11 [P1 #15 · P2 #20 · 페이블 P2 #56]: 권리 요청 · 장애 · 결제 오탐을 없애고 영문 · 몽골어를 잡으며 FAQ는 본문에서만 찾는다',()=>{
+  const reasons=message=>urgentReasonsFor({message});
+  // 오탐이 아니어야 하는 글(긴급 아님)
+  for(const message of ['이메일로 답변 주세요. 행사가 중단된 건가요?','발달장애 아동 대상 수업이 있나요?','장애인 접근성 안내가 궁금해요','로그인 안내 메일을 못 받았어요','접속 안내 부탁드립니다',
+    '예산은 500달러 정도입니다','500 USD budget','500 정도 생각해요','We have 500 employees','We need a crash course in AI','사전예약은 결제가 필요한가요?','결제 방법이 궁금해요','이름이 뭐예요? 삭제 버튼은 어디 있나요'])
+    assert.deepEqual(reasons(message),[],message);
+  assert.equal(privacyRightsRequested('이메일로 답변 주세요. 행사가 중단된 건가요?'),false);
+  // 잡아야 하는 글
+  const expect=[
+    ['제 이름과 이메일을 삭제해 주세요','privacy_rights'],['내 정보 열람을 요청합니다','privacy_rights'],['마케팅 수신 동의 철회합니다','privacy_rights'],['개인정보 수집 중단해 주세요','privacy_rights'],
+    ['Please remove my personal information','privacy_rights'],['I want to withdraw consent','privacy_rights'],['erase my email please','privacy_rights'],
+    ['Миний хувийн мэдээллийг устгана уу','privacy_rights'],['мэдээллээ устгуулмаар байна','privacy_rights'],['зөвшөөрөл цуцлах','privacy_rights'],
+    ['서비스 장애가 있어요','outage'],['로그인 안돼요','outage'],['접속 안 됩니다','outage'],['HTTP 500 에러가 납니다','outage'],['서버 500 떠요','outage'],['error 500 on checkout','outage'],
+    ['The app crashed twice','outage'],['нэвтэрч чадахгүй байна','outage'],['апп ажиллахгүй байна','outage'],['алдаа 500 гарлаа','outage'],
+    ['결제 오류가 났어요','payment_refund'],['이중 결제됐어요','payment_refund'],['카드 승인 취소 부탁','payment_refund'],['영수증 재발급 요청','payment_refund'],['I was charged twice','payment_refund'],
+    ['payment did not go through','payment_refund'],['буцаалт хийнэ үү','payment_refund'],['давхар төлбөр','payment_refund'],
+  ];
+  for(const [message,reason]of expect)assert.ok(reasons(message).includes(reason),message+' → '+reasons(message));
+  // FAQ는 고객 본문에서만(유형 제목으로는 고르지 않는다)
+  assert.equal(faqFor({message:'협업 관련 문의',type:'SHIFT · 학교·기업·기관 AI 강의'}),null);
+  const triage=classifyCsTriage({message:'일정 조율 부탁드립니다',type:'SHIFT · 학교·기업·기관 AI 강의',createdAt:'2026-12-07T00:00:00Z'});
+  assert.equal(triage.tier,'normal');assert.equal(triage.dept,'ACADEMY');
+  assert.equal(classifyCsTriage({message:'AI 강의 커리큘럼 알려주세요',createdAt:'2026-12-07T00:00:00Z'}).faqId,'faq_ai_training');
+  assert.equal(inferDepartment({message:'주 고객은 일반 소비자예요'}),'ALL');
+});
+
+// ---------- C13. 24시간 승격 · 읽기 전용 · 대상 정확화 ----------
+test('C13 [P1 #18 · #19 · 페이블 P1 #44 · P2 #51]: 미응답은 접수+24h 기준 · 읽기 전용 · 솔리오 글 제외 · 못 읽는 원문 따로 · assigned 포함 · 점검 표식 제외',t=>{
+  const f=storeFixture(t),service=createCsTriageService({store:f.store,origin:'https://ws.example.test',clock:f.clock});
+  service.onInquiryReceived({inquiryId:'web-urgent3h',source:'website-inquiry',message:'로그인 불가',createdAt:'2026-12-06T22:00:00.000Z'});
+  f.store.put('socialInbox','web-urgent3h',{id:'web-urgent3h',source:'website-inquiry',status:'open',createdAt:'2026-12-06T22:00:00.000Z'});
+  f.store.put('socialInbox','web-assigned',{id:'web-assigned',source:'website-inquiry',status:'assigned',createdAt:'2026-12-05T00:00:00.000Z'});
+  f.store.put('socialInbox','web-resolved',{id:'web-resolved',source:'website-inquiry',status:'resolved',createdAt:'2026-12-01T00:00:00.000Z'});
+  f.store.put('socialInbox','web-test',{id:'web-test',source:'website-inquiry',status:'open',createdAt:'2026-12-01T00:00:00.000Z'});
+  f.store.setSecret('social-inquiry:web-test',{name:'점검',email:EMAIL,message:'[SYNK 기능 점검 · 실제 문의 아님] 접수 시험'});
+  f.store.put('websiteInquiries','solio-1',{id:'solio-1',source:'solio-app',status:'new',classification:{category:'other'},payload:f.store.encrypt({email:EMAIL,message:'x',createdAt:'2026-12-01T00:00:00.000Z'})});
+  f.store.put('websiteInquiries','broken-1',{id:'broken-1',status:'new',classification:{category:'lab'},payload:'not-a-valid-ciphertext',importedAt:'2026-12-01T00:00:00.000Z'});
+  const result=service.listOverdue({nowIso:'2026-12-07T01:00:00.000Z'});
+  assert.deepEqual(result.items.map(row=>row.id),['web-assigned']);assert.equal(result.unreadableCount,1);
+  assert.equal(result.items[0].overdueHours,25);
+  const admin=f.store.createUser({email:'admin@c13.example.test',name:'admin',role:'admin'});
+  const afterUser=rawDocuments(f.store);
+  const summary=service.summary(admin,{nowIso:'2026-12-07T01:00:00.000Z'});
+  assert.equal(summary.urgentSlaBreached,1);assert.equal(summary.overdue.count,1);assert.equal(summary.open,2);assert.equal(summary.unreadableCount,1);
+  assert.deepEqual(summary.deliveryHealth,{receiptMail:{mode:'off',ready:false,reason:'not_configured'},urgentTelegram:{configured:false}});
+  assert.equal(rawDocuments(f.store),afterUser,'summary · listOverdue는 아무것도 쓰지 않는다');
+  assert.equal(f.store.get('csTriageMeta','web-urgent3h').escalatedAt,null);
+  // recordEscalation일 때만 처음 넘긴 시각을 남긴다.
+  service.listOverdue({nowIso:'2026-12-08T00:00:00.000Z',recordEscalation:true});
+  assert.equal(f.store.get('csTriageMeta','web-urgent3h').escalatedAt,'2026-12-08T00:00:00.000Z');
+});
+
+test('C7 · C13 HTTP: 관리자 요약에 접수 확인 메일 · 텔레그램 준비 상태가 있고, 데모 요청은 실제 장부를 읽지 못한다',async t=>{
+  const f=await httpFixture(t);
+  const summary=await f.staff('/api/cs-triage/summary');
+  assert.equal(summary.status,200);assert.deepEqual(summary.data.deliveryHealth,{receiptMail:{mode:'custom',ready:true,reason:null},urgentTelegram:{configured:true}});
+  for(const path of ['/api/cs-triage/summary','/api/consent-ledger','/api/cs-triage/overdue?demo=1']){
+    const demo=await f.staff(path,{headers:{'X-SYNK-Demo':'1',Authorization:'Bearer '+OVERDUE_TOKEN}});
+    assert.equal(demo.status,403,path);assert.equal(demo.data.code,'DEMO_FORBIDDEN');
+  }
+});
+
+// ======================================================================
+// Wave 3C 2차 교차 검수(아스트라 P0 3 · P1 15 · P2 6 + 페이블 P1 2 · P2) 마감 보완 재현
+// ======================================================================
+import {createOwnerAlertsService} from './owner-alerts.mjs';
+import {createReceiptMailLimiter,crmInquiryHref} from './cs-triage.mjs';
+
+const academyInput=(extra={})=>({sourceService:'studio-fit',targetService:'academy',purpose:'training-match',allowedFields:['goal'],payload:{goal:'AI 실무'},
+  consentAccepted:true,consentVersion:'v1',idempotencyKey:'idem-r2-0001',...extra});
+
+test('R2 A1 [아스트라 P0 #1 · 페이블 P2]: T2 차단은 부분 퍼센트 인코딩 · 복수형 · 체류자격 코드를 잡고 소비자 · 참여 권한 · 오픈 D-2 같은 말은 통과시킨다',t=>{
+  for(const text of ['p%61ssport 할인 50%','%70assport%','%2570assport','visas','student visa','studentVisa','work visas','alien reg','residence permit','stay permit','immigration','arc_no','arcNumber','ARC-ID',
+    'E-7','E7','F-2','f4','F-5','F-6','D-2','D-4','D-10','d2','D-2 비자 연장','오픈 D-2 비자 변경','비자','유학 비자','학생 비자','유학비자','여권','여 권','여권번호',
+    '체류허가서','체류증','체류 자격','체류기간','체류 연장','외국인 등록','외국인등록증','사증','거소증','영주권','출입국','паспорт','виз','оршин суух'])assert.equal(t2Blocked(text),true,text);
+  for(const text of ['advisable','소비자','주 고객은 일반 소비자예요','경비자동화','설비자동화','준비자료','참여 권한','참여권한','체류 증가','체류 인원 증가','오픈 D-2','행사 D-10','런칭 D-2','출시 D-4','공연 D-2',
+    '할인 50%','100%','search','archive','f2f 미팅','e7e7e7 색상','가성비 자랑'])assert.equal(t2Blocked(text),false,text);
+  // 실제 SHIFT 경계에서도 부분 인코딩된 서류 낱말은 403, 카운트다운은 통과.
+  const f=storeFixture(t),service=createCustomerHandoffService({store:f.store,clock:f.clock});
+  assert.throws(()=>service.create(shiftInput({idempotencyKey:'idem-r2-t2-01',payload:{...BOSS_PAYLOAD,bottleneck:'p%61ssport 할인 50%'}}),{client:'r2t2'}),{status:403,code:'T2_BOUNDARY_BLOCKED'});
+  assert.equal(service.create(shiftInput({idempotencyKey:'idem-r2-t2-02',payload:{...BOSS_PAYLOAD,bottleneck:'오픈 D-2 준비자료 정리 · 참여 권한'}}),{client:'r2t2'}).ok,true);
+});
+
+test('R2 A3 [아스트라 P0 #3]: 90일 정리로 행이 지워져도 같은 요청 번호로 장부(감사 기록)를 덮어쓰지 않고 409',t=>{
+  const f=storeFixture(t),service=createCustomerHandoffService({store:f.store,clock:f.clock}),ctx={client:'r2p03'};
+  const created=service.create(academyInput({idempotencyKey:'idem-r2-p03-01'}),ctx);
+  service.withdraw({handoffCode:created.handoffCode,withdrawToken:created.withdrawToken},ctx);
+  const before=f.store.get('customerConsentLedger',created.consentId);assert.equal(before.status,'withdrawn');
+  f.advanceHours(98*24);service.maintain();
+  assert.equal(f.store.get('customerHandoffs',created.handoffId),null,'끝난 행은 90일 뒤 지워진다');
+  assert.throws(()=>service.create(academyInput({idempotencyKey:'idem-r2-p03-01'}),ctx),{status:409,code:'HANDOFF_IDEMPOTENCY_CONFLICT'});
+  assert.deepEqual(f.store.get('customerConsentLedger',created.consentId),before,'과거 동의 · 철회 기록은 그대로');
+  assert.equal(f.store.get('customerHandoffs',created.handoffId),null);
+});
+
+test('R2 A4 [아스트라 P1 #1 · 페이블 P3]: 미성년자 보호 과정은 숫자형 · 몽골 번호를 막고 hotel · excel · thumbnail 같은 칸 이름은 막지 않는다',t=>{
+  const f=storeFixture(t),service=createCustomerHandoffService({store:f.store,clock:f.clock}),ctx={client:'r2minor',rateChecked:true};let n=0;
+  const minor=(payload,allowedFields=Object.keys(payload))=>service.create(academyInput({idempotencyKey:'idem-r2-minor-'+String(++n).padStart(3,'0'),minorSafeTrack:true,allowedFields,payload}),ctx);
+  for(const payload of [{goal:99112233},{goal:1012345678},{goal:'9911-2233'},{goal:'몽골 번호 8811 2233'},{goal:'01012345678'},{goal:'010-1234-5678'},{goal:[{level:99112233}]}])
+    assert.throws(()=>minor(payload,['goal']),{code:'MINOR_SAFE_FIELD_BLOCKED'},JSON.stringify(payload));
+  for(const key of ['telNo','homeTel','tel','TEL','cellPhone','cell','mobile','phoneNumber','email','eMail','mailAddr','contact','birthDate','dob','address','marketingOptIn','adTracking','thirdPartyShare','ssn']){
+    assert.throws(()=>minor({[key]:'x'}),{code:'MINOR_SAFE_FIELD_BLOCKED'},key);
+    assert.throws(()=>minor({goal:'ok',nested:{[key]:'x'}},['goal']),{code:'MINOR_SAFE_FIELD_BLOCKED'},'내용 안 '+key);
+  }
+  for(const key of ['연락처','이메일','휴대폰'])assert.throws(()=>minor({goal:'ok',[key]:'x'},['goal']),{code:'MINOR_SAFE_FIELD_BLOCKED'},key);
+  for(const key of ['hotel','excel','excelFile','thumbnail','thumbnailUrl','level','telescope','cellar'])assert.equal(minor({[key]:'ok'}).ok,true,key);
+  assert.equal(minor({goal:'AI 기초 30시간',level:3,score:2026}).ok,true,'짧은 숫자 · 연도는 막지 않는다');
+});
+
+test('R2 A5 [아스트라 P1 #3]: 구판에서 원문이 남은 소비 행은 maintain()이 바로 원문을 파기한다',t=>{
+  const f=storeFixture(t),service=createCustomerHandoffService({store:f.store,clock:f.clock});
+  const created=service.create(academyInput({idempotencyKey:'idem-r2-legacy1'}),{client:'r2l'});
+  const row=f.store.get('customerHandoffs',created.handoffId);
+  f.store.put('customerHandoffs',row.id,{...row,status:'consumed',consumedAt:f.clock()});
+  assert.ok(f.store.get('customerHandoffs',row.id).encryptedPayload);
+  const result=service.maintain();
+  assert.equal(f.store.get('customerHandoffs',row.id).encryptedPayload,null);assert.equal(result.purged,1);
+  assert.equal(f.store.get('customerHandoffs',row.id).status,'consumed');
+});
+
+test('R2 A5 [아스트라 P1 #4]: 5분 미만 남은 같은 요청 재시도도 중복으로 돌려주고, 새 요청의 5분 하한은 그대로다',t=>{
+  const f=storeFixture(t),service=createCustomerHandoffService({store:f.store,clock:f.clock}),ctx={client:'r2exp'};
+  const expiresAt=new Date(Date.parse(f.clock())+6*60000).toISOString();
+  const first=service.create(academyInput({idempotencyKey:'idem-r2-exp-01',expiresAt}),ctx);
+  f.advanceHours(3/60);
+  const again=service.create(academyInput({idempotencyKey:'idem-r2-exp-01',expiresAt}),ctx);
+  assert.equal(again.duplicate,true);assert.equal(again.handoffCode,first.handoffCode);
+  assert.throws(()=>service.create(academyInput({idempotencyKey:'idem-r2-exp-02',expiresAt}),ctx),{status:400,code:'HANDOFF_INVALID'});
+  assert.throws(()=>service.create(academyInput({idempotencyKey:'idem-r2-exp-03',expiresAt:'not-a-date'}),ctx),{status:400,code:'HANDOFF_INVALID'});
+  assert.throws(()=>service.create(academyInput({idempotencyKey:'idem-r2-exp-04',expiresAt:new Date(Date.parse(f.clock())+31*86400000).toISOString()}),ctx),{status:400});
+});
+
+test('R2 A5 [아스트라 P2 #1]: 색인 미스는 store.count · 전체 훑기 없이 한 번의 조회로 끝난다',t=>{
+  const f=storeFixture(t),service=createCustomerHandoffService({store:f.store,clock:f.clock}),ctx={client:'r2o1'};
+  service.create(academyInput({idempotencyKey:'idem-r2-o1-001'}),ctx);
+  const count=f.store.count.bind(f.store),all=f.store.all.bind(f.store),get=f.store.get.bind(f.store);let counts=0,scans=0,gets=0;
+  f.store.count=kind=>{counts++;return count(kind);};f.store.all=kind=>{if(kind==='customerHandoffs')scans++;return all(kind);};f.store.get=(kind,id)=>{gets++;return get(kind,id);};
+  try{for(let i=0;i<5;i++)assert.throws(()=>service.preview({handoffCode:'SYNK-ZZZZ-ZZZ'+'ABCDE'[i]},ctx),{status:404});}
+  finally{f.store.count=count;f.store.all=all;f.store.get=get;}
+  assert.equal(counts,0);assert.equal(scans,0);assert.equal(gets,5,'미스 1건 = 색인 조회 1회');
+});
+
+test('R2 A5 [아스트라 P2 #3 · 페이블 P2]: 활성 상한은 DB 기준(여러 서버 인스턴스 공유)이고, 한 접속 주소는 활성 코드를 상한까지만 쥔다',t=>{
+  const f=storeFixture(t);
+  const a=createCustomerHandoffService({store:f.store,clock:f.clock,maxActiveHandoffs:4,maxActivePerClient:2});
+  const b=createCustomerHandoffService({store:f.store,clock:f.clock,maxActiveHandoffs:4,maxActivePerClient:2});
+  a.create(academyInput({idempotencyKey:'idem-r2-cap-01'}),{client:'x1'});
+  b.create(academyInput({idempotencyKey:'idem-r2-cap-02'}),{client:'x2'});
+  // 같은 주소의 세 번째 활성 코드는 인스턴스가 달라도 429
+  a.create(academyInput({idempotencyKey:'idem-r2-cap-03'}),{client:'x1'});
+  assert.throws(()=>b.create(academyInput({idempotencyKey:'idem-r2-cap-04'}),{client:'x1'}),{status:429,code:'HANDOFF_CAPACITY_EXCEEDED'});
+  b.create(academyInput({idempotencyKey:'idem-r2-cap-05'}),{client:'x3'});
+  // 전체 4건이 찼으면 어느 인스턴스든 메모리 캐시와 무관하게 503
+  assert.throws(()=>a.create(academyInput({idempotencyKey:'idem-r2-cap-06'}),{client:'x4'}),{status:503,code:'HANDOFF_CAPACITY_EXCEEDED'});
+  assert.throws(()=>b.create(academyInput({idempotencyKey:'idem-r2-cap-07'}),{client:'x5'}),{status:503});
+  assert.equal(f.store.count('customerHandoffs'),4);
+  // 하나를 쓰면(소비) 자리가 난다.
+  a.redeem({handoffCode:f.store.all('customerHandoffs')[0].handoffCode,targetService:'academy'},{client:'x9'});
+  assert.equal(b.create(academyInput({idempotencyKey:'idem-r2-cap-08'}),{client:'x6'}).ok,true);
+  assert.ok(f.store.all('customerHandoffs').every(row=>/^[a-f0-9]{64}$/.test(row.clientKey)&&!JSON.stringify(row).includes('x1')),'접속 주소는 HMAC으로만 남는다');
+});
+
+test('R2 A5 [아스트라 P2 #4]: 사용 기한이 지난 코드는 소비했더라도 새 문의에 잇지 않는다',t=>{
+  const f=storeFixture(t),service=createCustomerHandoffService({store:f.store,clock:f.clock}),ctx={client:'r2link'};
+  const created=service.create(academyInput({idempotencyKey:'idem-r2-link-1',expiresAt:new Date(Date.parse(f.clock())+10*60000).toISOString()}),ctx);
+  service.redeem({handoffCode:created.handoffCode,targetService:'academy'},ctx);
+  assert.equal(service.lookupCode(created.handoffCode).linkable,true);assert.equal(service.isLinkable(created.handoffCode),true);
+  f.advanceHours(1);
+  assert.deepEqual([service.lookupCode(created.handoffCode).status,service.lookupCode(created.handoffCode).linkable,service.isLinkable(created.handoffCode)],['expired',false,false]);
+  assert.equal(service.preview({handoffCode:created.handoffCode},ctx).status,'expired');
+  const triage=createCsTriageService({store:f.store,clock:f.clock,handoff:service});
+  const result=triage.onInquiryReceived({inquiryId:'web-r2-link',message:'문의',handoffCode:created.handoffCode});
+  assert.equal(result.handoffLinked,false);assert.equal(result.handoffStatus,'expired');
+});
+
+test('R2 B6 [아스트라 P1 #2]: 공개 핸드오프 라우트는 로그인 고객 세션이 있을 때만 verifiedCustomerKey를 넘긴다',async()=>{
+  for(const [resolver,expected]of [[async()=>'synk_11111111-1111-4111-8111-111111111111','synk_11111111-1111-4111-8111-111111111111'],[async()=>null,undefined],
+    [async()=>{throw new Error('identity down');},undefined],[()=>'bad key with spaces',undefined],[undefined,undefined]]){
+    const contexts=[],sent=[];
+    const routes=createCsHandoffRoutes({handoff:{checkRate:()=>{},create:(input,context)=>{contexts.push(context);return {ok:true,duplicate:false};}},csTriage:{},tracking:{allowOrigin:()=>false},
+      body:async req=>req.body,send:(res,status,data)=>sent.push({status,data}),origin:'https://workspace.example.test',clientAddress:()=>'1.2.3.4',resolveCustomerKey:resolver});
+    await routes.publicRoutes(fakeReq({origin:'https://synk.im',body:{x:1}}),{setHeader(){},writeHead(){},end(){}},{url:new URL('https://workspace.example.test/api/public/handoff')});
+    assert.equal(sent[0].status,201);assert.equal(contexts[0].verifiedCustomerKey,expected);
+  }
+  // 실제 서비스: 로그인 고객 값으로 만든 행은 확인된 행이 되고, 비로그인(공개) 요청은 확인 안 됨으로 남는다.
+  const root=await mkdtemp(join(tmpdir(),'synk-r2-route-'));
+  try{
+    const store=new Store(root),service=createCustomerHandoffService({store});
+    let key=null;const sent=[];
+    const routes=createCsHandoffRoutes({handoff:service,csTriage:{},tracking:{allowOrigin:()=>false},body:async req=>req.body,send:(res,status,data)=>sent.push({status,data}),
+      origin:'https://workspace.example.test',clientAddress:()=>'1.2.3.4',resolveCustomerKey:async()=>key});
+    const post=body=>routes.publicRoutes(fakeReq({origin:'https://synk.im',body}),{setHeader(){},writeHead(){},end(){}},{url:new URL('https://workspace.example.test/api/public/handoff')});
+    await post(academyInput({idempotencyKey:'idem-r2-route-1'}));key='synk_customer_0001';await post(academyInput({idempotencyKey:'idem-r2-route-2'}));
+    const rows=store.all('customerHandoffs').sort((x,y)=>x.createdAt.localeCompare(y.createdAt)||0);
+    assert.deepEqual(sent.map(row=>row.status),[201,201]);
+    assert.deepEqual(store.all('customerHandoffs').map(row=>row.customerKeyVerified).sort(),[false,true]);
+    void rows;service.stop();store.close();
+  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('R2 B7 [아스트라 P1 #5 · 페이블 P2]: 접수 확인 메일은 문의 id 전체로 중계 키를 만들고, 주소당 24시간 1통 · 하루 40통을 넘으면 rate_limited(접수는 그대로)',async t=>{
+  const f=storeFixture(t),calls=[];let verdict={kind:'sent'};
+  const pulseMail={active:()=>true,sendDirect:async input=>{calls.push(input);return verdict;}};
+  f.store.put('pulseMailSettings','main',{id:'main',connection:{state:'ok',capabilities:['cs-receipt']}});
+  const send=defaultCsReceiptMail(pulseMail,{store:f.store,env:{},clock:f.clock});
+  const mail=(to,inquiryId)=>({to,subject:'[SYNK] 문의가 정상 접수되었습니다',text:'본문',receiptNo:'CS-261207-ABC123',inquiryId});
+  // 접수 번호(6자리)가 같아도 문의 id가 다르면 키가 다르다.
+  assert.deepEqual(await send(mail('a@example.test','web-'+'1'.repeat(64))),{ok:true,mailStatus:'sent'});
+  assert.deepEqual(await send(mail('b@example.test','web-'+'2'.repeat(64))),{ok:true,mailStatus:'sent'});
+  assert.deepEqual(calls.map(row=>row.key),['cs-receipt:web-'+'1'.repeat(64),'cs-receipt:web-'+'2'.repeat(64)]);
+  assert.ok(calls.every(row=>row.key.length<=160));
+  // 같은 주소는 24시간에 1통(대소문자 · 공백 무시)
+  assert.deepEqual(await send(mail(' A@Example.test ','web-'+'3'.repeat(64))),{ok:false,mailStatus:'rate_limited'});assert.equal(calls.length,2);
+  // 보내지 못한 몫은 돌려놓는다(실패 뒤 재시도는 다시 보낼 수 있다).
+  verdict={kind:'retry'};assert.deepEqual(await send(mail('c@example.test','web-'+'4'.repeat(64))),{ok:false,mailStatus:'failed'});
+  verdict={kind:'sent'};assert.deepEqual(await send(mail('c@example.test','web-'+'4'.repeat(64))),{ok:true,mailStatus:'sent'});
+  f.advanceHours(24.1);
+  assert.deepEqual(await send(mail('a@example.test','web-'+'5'.repeat(64))),{ok:true,mailStatus:'sent'},'24시간 뒤에는 다시 보낸다');
+  assert.ok(!rawDocuments(f.store).includes('a@example.test')&&!rawDocuments(f.store).toLowerCase().includes('a@example.test'),'주소 원문은 남지 않는다');
+  // 전체 하루 40통
+  const limiter=createReceiptMailLimiter({store:f.store,clock:f.clock});
+  f.advanceHours(48);
+  for(let i=0;i<40;i++)assert.equal(limiter.reserve(`user${i}@example.test`).ok,true,String(i));
+  assert.deepEqual(limiter.reserve('user40@example.test'),{ok:false,reason:'daily'});
+  // 고정 접수 확인 기록에는 rate_limited로 남고, 다시 보내지 않으며 접수 자체는 정상이다.
+  const sendMail=async()=>({ok:false,mailStatus:'rate_limited'});
+  const first=dispatchFixedReceipt({store:f.store,inquiryId:'inq-r2-rl',receiptNo:'CS-RL',receivedAt:f.clock(),idempotencyKey:'key-r2-rl',sendMail,recipientEmail:EMAIL,clock:f.clock});
+  await new Promise(r=>setImmediate(r));
+  assert.equal(first.duplicate,false);assert.equal(f.store.all('csReceiptDispatches').find(row=>row.inquiryId==='inq-r2-rl').mailStatus,'rate_limited');
+  assert.equal(dispatchFixedReceipt({store:f.store,inquiryId:'inq-r2-rl',receiptNo:'CS-RL',receivedAt:f.clock(),idempotencyKey:'key-r2-rl',sendMail,recipientEmail:EMAIL,retryFailed:true,clock:f.clock}).duplicate,true);
+});
+
+test('R2 B8 [아스트라 P1 #15 · 페이블 P2]: 긴급 알림 · 미응답 링크는 CRM 문의함의 그 문의를 바로 열고, 작업실 알림은 「긴급 고객 문의」 제목 · 문의함 링크다',t=>{
+  assert.equal(crmInquiryHref('https://ws.example.test/','web-a b'),'https://ws.example.test/?tab=crm&section=inquiries&inquiryId=web-a%20b');
+  assert.match(formatUrgentTelegramAlert({receiptNo:'CS-1',urgentReasons:['outage'],dept:'ALL',receivedAt:'2026-12-07T01:00:00Z',origin:'https://ws.example.test',inquiryId:'web-1'}),
+    /확인: https:\/\/ws\.example\.test\/\?tab=crm&section=inquiries&inquiryId=web-1$/);
+  const f=storeFixture(t);
+  const admin=f.store.createUser({email:'owner@r2.example.test',name:'owner',role:'admin'});
+  f.store.put('settings','workspaceOwner',{userId:admin.id});
+  const ownerAlerts=createOwnerAlertsService({store:f.store,clock:f.clock});
+  const service=createCsTriageService({store:f.store,origin:'https://ws.example.test',clock:f.clock,ownerAlerts});
+  service.onInquiryReceived({inquiryId:'web-r2-owner',message:'환불 요청합니다'});
+  const notice=ownerAlerts.list(admin).notifications.find(row=>row.text.includes('긴급 CS'));
+  assert.equal(notice.title,'긴급 고객 문의');assert.equal(notice.href,'/?tab=crm&section=inquiries');
+  ownerAlerts.record({actorId:null,action:'synk-grant',text:'다른 알림'});
+  assert.equal(ownerAlerts.list(admin).notifications.find(row=>row.text==='다른 알림').href,'/?tab=admin','다른 알림은 그대로');
+});
+
+test('R2 C9 [페이블 P1 #1 · #2 · 아스트라 P1 #14 · 페이블 P2]: 조사 붙은 결제 · 장애 · 권리 요청을 잡고 장애 · 500 · 멈춤 · 중단 · 정가 · 비자 오탐을 없앤다',()=>{
+  const reasons=message=>urgentReasonsFor({message});
+  const expect=[
+    ['결제가 안 돼요','payment_refund'],['결제가 두 번 됐어요','payment_refund'],['결제를 취소하고 싶어요','payment_refund'],['결제에 문제가 있어요','payment_refund'],['결제가 안되네요','payment_refund'],
+    ['카드 승인이 실패했어요','payment_refund'],['refund please','payment_refund'],['chargeback 요청','payment_refund'],['payment failed','payment_refund'],['төлбөр буцаах','payment_refund'],['төлбөрийн алдаа','payment_refund'],
+    ['로그인이 안 돼요','outage'],['접속이 안 됩니다','outage'],['접속이 불가합니다','outage'],['로그인도 안돼요','outage'],['서비스에 장애가 있어요','outage'],['HTTP 500 에러','outage'],['서버 에러 500','outage'],
+    ['앱이 멈춤','outage'],['결제 화면 먹통','outage'],['The site is down','outage'],['app down','outage'],['cannot log in','outage'],['the app crashed','outage'],['500 error on save','outage'],
+    ['нэвтэрч чадахгүй','outage'],['холбогдохгүй байна','outage'],['алдаа 500','outage'],
+    ['제 정보를 삭제해 주세요','privacy_rights'],['저의 정보 삭제 요청','privacy_rights'],['회원 정보 열람 요청','privacy_rights'],['계정 탈퇴하고 싶어요','privacy_rights'],['계정을 지워 주세요','privacy_rights'],
+    ['전화번호 파기 부탁','privacy_rights'],['마케팅 수신 거부합니다','privacy_rights'],['광고 수신 동의 철회','privacy_rights'],['안내 메일 중단해 주세요','privacy_rights'],['연락 거부합니다','privacy_rights'],['동의 철회','privacy_rights'],
+    ['Please access my personal data','privacy_rights'],['export my data','privacy_rights'],['copy my information','privacy_rights'],['access to my personal information','privacy_rights'],['delete my account','privacy_rights'],
+    ['Миний нэрийг устгана уу','privacy_rights'],['Миний мэдээллийг устгана уу','privacy_rights'],['хувийн мэдээлэл устгах','privacy_rights'],['зөвшөөрлөө цуцлах','privacy_rights'],
+  ];
+  for(const [message,reason]of expect)assert.ok(reasons(message).includes(reason),message+' → '+reasons(message));
+  for(const message of ['접속 안내 부탁드립니다','로그인 안내 메일','발달 장애 아동 수업','시각 장애 접근성','청각 장애','지체 장애','정신 장애','학습 장애','언어 장애','장애 인식 개선 교육','장애인 고용',
+    '설문 응답 500건 분석','500명 규모 행사','화면 멈춤 효과 영상','마케팅 캠페인을 잠시 중단하고 싶어요','결제 방법이 궁금해요','사전예약은 결제가 필요한가요?','crash course 문의','We are 500 people'])
+    assert.deepEqual(reasons(message),[],message);
+  assert.equal(privacyRightsRequested('마케팅 캠페인을 잠시 중단하고 싶어요'),false);
+  // FAQ · 부서 오탐
+  for(const message of ['수정가능한가요?','일정가능한 날 알려주세요','측정가능한 지표가 있나요'])assert.equal(faqFor({message}),null,message);
+  assert.equal(faqFor({message:'광고 정가가 얼마인가요'}),'faq_ad_pricing');
+  for(const message of ['경비자동화 문의','설비자동화 견적이 궁금해요','준비자료 공유'])assert.notEqual(inferDepartment({message}),'LIFE',message);
+  assert.equal(inferDepartment({message:'학생 비자 문의'}),'LIFE');
+});
+
+test('R2 C10 [아스트라 P1 #6]: 보내는 중(sending · queued)으로 5분 넘게 멈춘 접수 확인은 retryFailed로 다시 잡아 보낸다',async t=>{
+  const f=storeFixture(t),sent=[];
+  const stuck=()=>{sent.push('stuck');return new Promise(()=>{});};
+  const first=dispatchFixedReceipt({store:f.store,inquiryId:'inq-r2-stale',receiptNo:'CS-ST',receivedAt:f.clock(),idempotencyKey:'key-r2-stale',sendMail:stuck,recipientEmail:EMAIL,clock:f.clock});
+  assert.equal(first.record.mailStatus,'queued');
+  const ok=mail=>{sent.push(mail.subject);return {ok:true};};
+  assert.equal(dispatchFixedReceipt({store:f.store,inquiryId:'inq-r2-stale',receiptNo:'CS-ST',receivedAt:f.clock(),idempotencyKey:'key-r2-stale',sendMail:ok,recipientEmail:EMAIL,retryFailed:true,clock:f.clock}).duplicate,true,'5분 안은 그대로');
+  f.advanceHours(6/60);
+  assert.equal(dispatchFixedReceipt({store:f.store,inquiryId:'inq-r2-stale',receiptNo:'CS-ST',receivedAt:f.clock(),idempotencyKey:'key-r2-stale',sendMail:ok,recipientEmail:EMAIL,clock:f.clock}).duplicate,true,'retryFailed 없이는 다시 안 보낸다');
+  const again=dispatchFixedReceipt({store:f.store,inquiryId:'inq-r2-stale',receiptNo:'CS-ST',receivedAt:f.clock(),idempotencyKey:'key-r2-stale',sendMail:ok,recipientEmail:EMAIL,retryFailed:true,clock:f.clock});
+  assert.equal(again.duplicate,false);assert.equal(again.retried,true);assert.equal(again.record.mailStatus,'sent');assert.equal(sent.length,2);
+  // sending으로 멈춘 줄도 같다.
+  const row=f.store.all('csReceiptDispatches')[0];f.store.put('csReceiptDispatches',row.id,{...row,mailStatus:'sending',dispatchedAt:new Date(Date.parse(f.clock())-10*60000).toISOString()});
+  assert.equal(dispatchFixedReceipt({store:f.store,inquiryId:'inq-r2-stale',receiptNo:'CS-ST',receivedAt:f.clock(),idempotencyKey:'key-r2-stale',sendMail:ok,recipientEmail:EMAIL,retryFailed:true,clock:f.clock}).duplicate,false);
+});
+
+test('R2 C10 [아스트라 P1 #7 · #8]: 첫 분류가 실패한 같은 응답은 다시 분류하고, 유형만 바뀐 수정도 다시 분류하며, 손대지 않은 FAQ 초안은 덮지 않는다',async t=>{
+  const f=await websiteFixture(t,{items:[formItem({message:'교육 앱 출시일이 언제인가요?'})]});
+  const real=f.triage.onInquiryReceived;f.triage.onInquiryReceived=()=>{throw new Error('triage down');};
+  await f.service.tick({force:true});
+  const id=f.store.all('websiteInquiries')[0].id;
+  assert.notEqual(f.store.get('websiteInquiries',id).csTriaged,true);assert.equal(f.store.get('csTriageMeta',id),null);
+  // 같은 응답(지문 같음)을 다시 읽으면 분류를 되살린다.
+  f.triage.onInquiryReceived=real;f.advanceHours(0.1);await f.service.tick({force:true});
+  assert.equal(f.store.get('websiteInquiries',id).csTriaged,true);assert.equal(f.store.get('csTriageMeta',id).tier,'faq');assert.equal(f.mails.length,1);
+  assert.equal(f.store.get('websiteInquiries',id).replyDraft,FAQ_DRAFTS.faq_launch_schedule);
+  // 본문은 같고 유형만 바뀐 수정: 다시 분류해 부서가 바뀐다(메일은 다시 보내지 않는다).
+  assert.equal(f.store.get('csTriageMeta',id).dept,'ACADEMY');
+  f.items=[formItem({message:'교육 앱 출시일이 언제인가요?',type:'마케팅 · 광고·브랜딩·자동화',submittedAt:'2026-12-07T00:40:00.000Z'})];f.advanceHours(0.1);
+  await f.service.tick({force:true});
+  assert.equal(f.store.get('csTriageMeta',id).dept,'MARKETING');assert.equal(f.mails.length,1);
+  assert.equal(f.store.get('websiteInquiries',id).replyDraft,FAQ_DRAFTS.faq_launch_schedule,'FAQ 초안은 일반 부서 초안으로 덮이지 않는다');
+  // 분류와 무관한 칸(이메일)만 바뀌어도 FAQ 초안은 그대로다.
+  f.items=[formItem({message:'교육 앱 출시일이 언제인가요?',type:'마케팅 · 광고·브랜딩·자동화',email:'changed@example.test',submittedAt:'2026-12-07T00:50:00.000Z'})];f.advanceHours(0.1);
+  await f.service.tick({force:true});
+  assert.equal(f.store.get('websiteInquiries',id).replyDraft,FAQ_DRAFTS.faq_launch_schedule);
+});
+
+test('R2 C10 [아스트라 P1 #10]: 환불 → 일반 → 접속 불가처럼 다시 긴급이 되거나 새 긴급 사유가 붙으면 새 경보를 보낸다',t=>{
+  const f=storeFixture(t),alerts=[],owner=[];
+  const service=createCsTriageService({store:f.store,clock:f.clock,ownerAlerts:{record:row=>{owner.push(row);return row;}},onUrgentAlert:event=>{alerts.push(event);return {ok:true};}});
+  service.onInquiryReceived({inquiryId:'web-r2-re',message:'환불 부탁드립니다'});
+  assert.equal(alerts.length,1);
+  service.onInquiryReceived({inquiryId:'web-r2-re',message:'일정 문의입니다',reclassifyOnly:true});assert.equal(alerts.length,1);
+  service.onInquiryReceived({inquiryId:'web-r2-re',message:'로그인이 안 돼요',reclassifyOnly:true});
+  assert.equal(alerts.length,2);assert.deepEqual(alerts[1].urgentReasons,['outage']);assert.equal(owner.length,2);
+  // 같은 사유로 다시 분류되면 다시 보내지 않는다. 사유가 새로 붙으면 보낸다.
+  service.onInquiryReceived({inquiryId:'web-r2-re',message:'로그인이 안 돼요!',reclassifyOnly:true});assert.equal(alerts.length,2);
+  service.onInquiryReceived({inquiryId:'web-r2-re',message:'로그인이 안 돼요. 환불도 해 주세요',reclassifyOnly:true});assert.equal(alerts.length,3);
+  service.onInquiryReceived({inquiryId:'web-r2-re',message:'로그인이 안 돼요. 환불도 해 주세요'});assert.equal(alerts.length,3,'재호출은 다시 안 보낸다');
+});
+
+test('R2 C10 [아스트라 P1 #9]: 24시간 지난 양식 응답을 지금 고쳐 긴급이 되면 서버는 텔레그램을 억제하지 않는다',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'synk-r2-form-'));
+  let time='2026-12-07T01:00:00.000Z',items=[formItem({responseId:'r2-old',message:'일정 문의드립니다',createdAt:'2026-12-01T00:00:00.000Z',submittedAt:'2026-12-01T00:00:00.000Z'})];
+  const alerts=[],mails=[];
+  const reader={configured:()=>true,verify:async()=>({connected:true,formId:WEBSITE_INQUIRY_FORM_ID,verifiedAt:time}),readPage:async()=>({items:structuredClone(items),nextPageToken:null,questionMap:{}}),responseState:async()=>'present'};
+  const app=createCompanyApp({dataDir:root,port:0,allowTestHost:true,schedule:false,clock:()=>time,websiteInquiryReader:reader,
+    onCsUrgentAlert:event=>{alerts.push(event);return {ok:true};},sendCsReceiptMail:mail=>{mails.push(mail);return {ok:true};}});
+  const address=await app.start(),base='http://127.0.0.1:'+address.port;
+  t.after(async()=>{await app.stop();await rm(root,{recursive:true,force:true});});
+  const admin=app.store.createUser({name:'합성 관리자',email:'admin@r2-form.example.test',role:'admin'}),token=app.store.mint('session',admin.id,{csrfToken:'synthetic-csrf'},30);
+  const post=(path,body)=>fetch(base+path,{method:'POST',headers:{Cookie:'synk_company_session='+token,Origin:app.origin,'X-CSRF-Token':'synthetic-csrf','Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(async response=>({status:response.status,data:await response.json()}));
+  assert.equal((await post('/api/website-inquiries/configure',{enabled:true,revision:0})).status,200);
+  await post('/api/website-inquiries/collect',{});
+  const id=app.store.all('websiteInquiries')[0].id;
+  assert.equal(app.store.get('csTriageMeta',id).tier,'normal');assert.equal(mails.length,0,'옛 응답에는 접수 확인 메일을 보내지 않는다');
+  items=[formItem({responseId:'r2-old',message:'결제 오류로 환불 부탁드립니다',createdAt:'2026-12-01T00:00:00.000Z',submittedAt:'2026-12-07T00:59:00.000Z'})];
+  time='2026-12-07T01:10:00.000Z';
+  await post('/api/website-inquiries/collect',{});
+  const meta=app.store.get('csTriageMeta',id);
+  assert.equal(meta.tier,'urgent');assert.equal(meta.telegramSuppressedAt??null,null);assert.ok(meta.telegramNotifiedAt);
+  assert.equal(alerts.length,1);assert.equal(mails.length,0);
+});
+
+test('R2 C10 [아스트라 P1 #11 · #12]: 텔레그램은 거래로 먼저 잡은 호출만 보내고(5분 뒤 풀림), 작업실 알림은 record()가 줄을 돌려줄 때만 적는다',async t=>{
+  const f=storeFixture(t),alerts=[];let resolveFirst,ownerResult=null;
+  const service=createCsTriageService({store:f.store,clock:f.clock,ownerAlerts:{record:()=>ownerResult},
+    onUrgentAlert:event=>{alerts.push(event);return alerts.length===1?new Promise(r=>{resolveFirst=r;}):{ok:true};}});
+  service.onInquiryReceived({inquiryId:'web-r2-tg',message:'환불 부탁드립니다'});
+  assert.ok(f.store.get('csTriageMeta','web-r2-tg').telegramInFlightAt);
+  // 첫 발송이 끝나기 전에 같은 문의가 다시 와도 두 번 보내지 않는다.
+  service.onInquiryReceived({inquiryId:'web-r2-tg',message:'환불 부탁드립니다'});
+  service.onInquiryReceived({inquiryId:'web-r2-tg',message:'환불 부탁드립니다'});
+  assert.equal(alerts.length,1);
+  // 회사 주인이 없어 record()가 null이면 작업실 알림은 보냈다고 적지 않는다.
+  assert.equal(f.store.get('csTriageMeta','web-r2-tg').ownerAlertNotifiedAt,null);
+  resolveFirst({ok:true});await new Promise(r=>setImmediate(r));
+  let meta=f.store.get('csTriageMeta','web-r2-tg');assert.ok(meta.telegramNotifiedAt);assert.equal(meta.telegramInFlightAt,null);assert.equal(meta.urgentNotifiedAt,null);
+  ownerResult={id:'row'};service.onInquiryReceived({inquiryId:'web-r2-tg',message:'환불 부탁드립니다'});
+  meta=f.store.get('csTriageMeta','web-r2-tg');assert.ok(meta.ownerAlertNotifiedAt);assert.ok(meta.urgentNotifiedAt);assert.equal(alerts.length,1);
+  // 비동기 실패면 잡은 표시를 풀어 다음 호출이 다시 보낸다. 끝나지 않은 채 5분이 지나도 풀린다.
+  const g=storeFixture(t),sent=[];let mode='fail';
+  const other=createCsTriageService({store:g.store,clock:g.clock,onUrgentAlert:event=>{sent.push(event);return mode==='fail'?Promise.resolve({ok:false}):mode==='hang'?new Promise(()=>{}):{ok:true};}});
+  other.onInquiryReceived({inquiryId:'web-r2-tg2',message:'환불'});await new Promise(r=>setImmediate(r));
+  assert.equal(g.store.get('csTriageMeta','web-r2-tg2').telegramInFlightAt,null);
+  mode='hang';other.onInquiryReceived({inquiryId:'web-r2-tg2',message:'환불'});assert.equal(sent.length,2);
+  other.onInquiryReceived({inquiryId:'web-r2-tg2',message:'환불'});assert.equal(sent.length,2,'보내는 중이면 기다린다');
+  g.advanceHours(6/60);mode='ok';other.onInquiryReceived({inquiryId:'web-r2-tg2',message:'환불'});
+  assert.equal(sent.length,3);assert.ok(g.store.get('csTriageMeta','web-r2-tg2').telegramNotifiedAt);
+  // 동기 예외도 잡은 표시를 남기지 않는다.
+  const h=storeFixture(t);let calls=0;
+  const thrower=createCsTriageService({store:h.store,clock:h.clock,onUrgentAlert:()=>{calls++;if(calls===1)throw new Error('down');return {ok:true};}});
+  thrower.onInquiryReceived({inquiryId:'web-r2-tg3',message:'환불'});assert.equal(h.store.get('csTriageMeta','web-r2-tg3').telegramInFlightAt,null);
+  thrower.onInquiryReceived({inquiryId:'web-r2-tg3',message:'환불'});assert.equal(calls,2);assert.ok(h.store.get('csTriageMeta','web-r2-tg3').telegramNotifiedAt);
+});
+
+test('R2 C10 [아스트라 P1 #13]: 직접 문의 중복 재시도는 그사이 철회 · 만료된 연결 코드를 이어졌다고 하지 않는다',t=>{
+  const g=storeFixtureWithHandoff(t);
+  const created=g.handoff.create({sourceService:'boss-diagnosis',targetService:'inquiry',purpose:'inquiry-prefill',allowedFields:['role'],payload:{role:'owner'},consentAccepted:true,consentVersion:'v1',idempotencyKey:'idem-r2-p13-01'},{client:'r2p13'});
+  const requestId=g.social.request(),input={requestId,name:'a',email:EMAIL,message:'진단 결과로 문의합니다',consent:true,handoffCode:created.handoffCode};
+  assert.equal(g.social.inquiries.submit(input,g.social.ctx).handoffLinked,true);
+  assert.equal(g.social.inquiries.submit(input,g.social.ctx).handoffLinked,true,'유효한 동안의 재시도는 그대로 이어짐');
+  g.handoff.withdraw({handoffCode:created.handoffCode,withdrawToken:created.withdrawToken},{client:'r2p13'});
+  const retry=g.social.inquiries.submit(input,g.social.ctx);
+  assert.equal(retry.duplicate,true);assert.equal(retry.handoffLinked,false);
+  // 고객응대관도 지금 상태로 답한다.
+  assert.equal(g.social.triage.onInquiryReceived({inquiryId:retry.receiptId,message:'x'}).handoffLinked,false);
+});

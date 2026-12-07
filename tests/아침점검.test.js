@@ -1037,3 +1037,117 @@ test('클로드 예약: 전부 한도는 최근 36시간 안 실패만 — 슬�
     assert.match(아침점검.클로드예약건강점검({ 상태파일: f, 지금, 목록 }).join('\n'), /x: 오래 안 돈 작업\(72시간째/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('24시간 미응답 고객 문의는 맨 앞으로 강제 승격하고, 건수 · 긴급 · 최장 경과 · 링크만 싣는다(Wave 3C)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 비밀 = ['private-customer@example.test', 'SECRET-ORIGINAL-TEXT'];
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      expiryCheck: () => [{ 글: 'acct1 무료 크레딧 D-7(2026-12-15)', 짧은글: 'acct1 D-7(12-15)', 별칭: 'acct1', 만료일: '2026-12-15', 표시: 'D-7' }],
+      csOverdueCheck: async () => ({ count: 2, items: [
+        { id: 'web-1', tier: 'urgent', dept: 'SHIFT', overdueHours: 30, createdAt: '2026-12-06T00:00:00.000Z', email: 비밀[0], message: 비밀[1] },
+        { id: 'web-2', tier: 'normal', dept: 'ALL', overdueHours: 3, createdAt: '2026-12-06T20:00:00.000Z' },
+      ] }) });
+    assert.equal(r.status, 'dryrun');
+    assert.ok(r.attentionIds.includes('cs-overdue'));
+    assert.ok(r.attentionIds.indexOf('cs-overdue') < 2, r.attentionIds.join());
+    assert.match(r.text, /24시간 미응답 고객 문의 2건/);
+    assert.match(r.text, /긴급 1건 · 기한 넘긴 지 최장 30시간 · https:\/\/workspace\.synk\.im\/\?tab=crm/);
+    for (const 값 of 비밀) assert.ok(!r.text.includes(값), 값);
+
+    // 0건, 끄기, 주입 없는 시험 실행은 조용하다
+    for (const 옵션 of [{ csOverdueCheck: () => ({ count: 0, items: [] }) }, { csOverdueCheck: () => ({ count: 3, items: [] }), skipCsOverdueCheck: true }, {}]) {
+      const 조용 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, ...옵션 });
+      assert.ok(!조용.attentionIds.includes('cs-overdue'));
+      assert.ok(!조용.attentionIds.includes('cs-overdue-check-failed'));
+    }
+    // 점검 자체가 깨지면 승격 항목 없이 낮은 순위 경고 한 줄만 남고 아침 점검은 끝까지 간다(페이블 P2 #74).
+    const 깨짐 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, csOverdueCheck: () => { throw new Error('깨짐'); } });
+    assert.equal(깨짐.status, 'dryrun');
+    assert.ok(!깨짐.attentionIds.includes('cs-overdue'));
+    assert.ok(깨짐.attentionIds.includes('cs-overdue-check-failed'));
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('cs미응답점검: 주소와 운영 값이 모두 있을 때만 읽고, 실패해도 0건으로 조용히 돌아온다', async () => {
+  const 호출 = [];
+  const fetchImpl = async (url, opts) => { 호출.push({ url, auth: opts.headers.Authorization }); return { ok: true, json: async () => ({ count: 1, items: [{ id: 'web-1', tier: 'urgent', dept: 'SHIFT', overdueHours: 5, createdAt: '2026-12-06T00:00:00Z', email: 'x@example.test' }] }) }; };
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/api/cs-triage/overdue', token: '', fetchImpl }), { count: 0, items: [] });
+  assert.equal(호출.length, 0);
+  const r = await 아침점검.cs미응답점검({ url: 'https://ws.example.test/api/cs-triage/overdue', token: 'ops-token-value', fetchImpl });
+  assert.equal(호출[0].auth, 'Bearer ops-token-value');
+  assert.equal(r.count, 1);
+  assert.deepEqual(Object.keys(r.items[0]).sort(), ['createdAt', 'dept', 'id', 'overdueHours', 'tier']);
+  // 운영 값이 있는데 못 읽으면 0건과 함께 failed · 까닭을 돌려준다(조용히 묻지 않는다).
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: async () => { throw new Error('down'); } }), { count: 0, items: [], failed: true, reason: 'network' });
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: async () => ({ ok: false, status: 401 }) }), { count: 0, items: [], failed: true, reason: 'http_401' });
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: async () => ({ ok: false, status: 503 }) }), { count: 0, items: [], failed: true, reason: 'http_503' });
+  const 시간초과 = async () => { throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }); };
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: 시간초과 }), { count: 0, items: [], failed: true, reason: 'timeout' });
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: async () => ({ ok: true, json: async () => { throw new SyntaxError('x'); } }) }), { count: 0, items: [], failed: true, reason: 'invalid_json' });
+});
+
+test('cs미응답점검 실패 가시화: 운영 값이 있는데 401 · 5xx · 시간 초과 · 오프라인이면 낮은 순위 경고 한 줄, 아침 점검은 끝까지 간다(페이블 P2 #74)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    for (const reason of ['http_401', 'http_503', 'timeout', 'network']) {
+      const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+        csOverdueCheck: async () => ({ count: 0, items: [], failed: true, reason }) });
+      assert.equal(r.status, 'dryrun');
+      assert.ok(r.attentionIds.includes('cs-overdue-check-failed'), reason);
+      assert.ok(!r.attentionIds.includes('cs-overdue'));
+      assert.match(r.text, /고객 문의 미응답 점검 확인 못 함/);
+      assert.ok(r.text.includes(reason));
+    }
+    // 운영 값이 없으면(조용히 건너뜀) 경고가 없다.
+    const 값없음 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      csOverdueCheck: () => 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: '', fetchImpl: async () => { throw new Error('x'); } }) });
+    assert.ok(!값없음.attentionIds.includes('cs-overdue-check-failed'));
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('cs미응답점검 2차 마감(아스트라 P2 #5): HTTP 200이어도 건수 · 목록이 없는 본문은 invalid-payload 실패, 못 읽은 문의 수는 넘긴다', async () => {
+  const 응답 = (본문) => async () => ({ ok: true, json: async () => 본문 });
+  for (const 본문 of [{}, null, { count: 1 }, { items: [] }, { count: '2', items: [] }, { count: 1, items: {} }]) {
+    assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: 응답(본문) }), { count: 0, items: [], failed: true, reason: 'invalid-payload' }, JSON.stringify(본문));
+  }
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: 응답({ count: 0, items: [] }) }), { count: 0, items: [] });
+  const r = await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: 응답({ count: 0, items: [], unreadableCount: 3 }) });
+  assert.equal(r.unreadableCount, 3);
+  assert.equal(r.failed, undefined);
+});
+
+test('아침 점검 2차 마감(아스트라 P2 #6 · 페이블 P2): 점검 실패 · 못 읽은 문의 경고는 8건 자르기에 묻히지 않게 앞에 싣고, 실제 미응답보다는 뒤, 링크는 CRM 문의함', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 함께 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      csOverdueCheck: async () => ({ count: 1, unreadableCount: 2, items: [{ id: 'web-1', tier: 'urgent', dept: 'ALL', overdueHours: 4, createdAt: '2026-12-06T00:00:00.000Z' }] }) });
+    const 순서 = 함께.attentionIds;
+    assert.ok(순서.includes('cs-overdue-unreadable'), 순서.join());
+    assert.ok(순서.indexOf('cs-overdue') < 순서.indexOf('cs-overdue-unreadable'), 순서.join());
+    assert.ok(순서.indexOf('cs-overdue-unreadable') < 3, 순서.join());
+    assert.match(함께.text, /원문을 읽지 못한 고객 문의 2건/);
+    assert.match(함께.text, /https:\/\/workspace\.synk\.im\/\?tab=crm&section=inquiries/);
+    for (const reason of ['invalid-payload', 'http_401']) {
+      const 실패 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+        expiryCheck: () => [{ 글: 'acct1 D-7', 짧은글: 'acct1 D-7', 별칭: 'acct1', 만료일: '2026-12-15', 표시: 'D-7' }],
+        csOverdueCheck: async () => ({ count: 0, items: [], failed: true, reason }) });
+      const 위치 = 실패.attentionIds.indexOf('cs-overdue-check-failed');
+      assert.ok(위치 >= 0 && 위치 < 3, 실패.attentionIds.join());
+      assert.ok(실패.text.includes(reason));
+      assert.match(실패.text, /고객 문의 미응답 점검 확인 못 함/);
+    }
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});

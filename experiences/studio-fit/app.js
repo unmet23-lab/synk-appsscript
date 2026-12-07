@@ -1,11 +1,32 @@
 import { STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, NOTICES } from './data.mjs?v=3';
-import { cleanPick, isComplete, isDimBudget, resultOf, memoOf, makeStore, whatLabel, labelOf, auditRequestText, requestUrlOf } from './core.mjs?v=3';
+import {
+  cleanPick, isComplete, isDimBudget, resultOf, memoOf, makeStore, whatLabel, labelOf, auditRequestText, requestUrlOf,
+} from './core.mjs?v=3';
 import {
   AUDIT_URL, AUDIT_TIMEOUT_MS, AUDIT_LIMITS, HOOK_LABELS, AUDIT_UNCHECKED_LINE, AUDIT_NONE_LINE, AUDIT_MAIL_FAILED,
   checkAuditForm, auditRequestBody, normalizeServerAudit, settleAudit, freshAuditState, auditAfterPick, auditText,
 } from './audit.mjs?v=3';
+import {
+  HANDOFF_REDEEM_URL, HANDOFF_REVOKED_KEY, EMPTY_STATUSES, parseDiagnosisHandoff, redeemDiagnosisHandoff, applyDiagnosisHandoff,
+  cleanHandoffUrl, handoffRevoked, revokedStore,
+} from './handoff.mjs?v=3';
 
 const app = document.getElementById('app');
+
+const DIAGNOSIS_URL = '/diagnosis/';
+/** 진단 인계 답을 기다리는 사이에 손님이 직접 칸을 골랐는지(늦게 온 답이 방금 고른 값을 덮지 않게) */
+let userInteracted = false;
+/** 진단에서 넘어온 코드를 채우지 못했을 때 한 줄 안내(빈 화면으로 시작) */
+let handoffNote = '';
+const HANDOFF_NOTES = {
+  consumed: '이미 한 번 쓰인 이어받기 코드라 진단 값을 넣지 않았어요. 진단 화면에서 새 코드를 받아 주세요.',
+  gone: '기한이 지났거나 철회된 이어받기 코드라 진단 값을 넣지 않았어요.',
+  rejected: '확인되지 않는 이어받기 코드라 진단 값을 넣지 않았어요.',
+  invalid: '확인되지 않는 이어받기 코드라 진단 값을 넣지 않았어요.',
+  'local-missing': '이 창에 남은 진단 기록이 없어 빈 화면으로 시작해요. 네 가지를 직접 골라 주세요.',
+  'network-error': '서버와 연결되지 않아 이어받기 코드를 확인하지 못했어요. 연결된 뒤 이 화면을 새로 고치면 다시 불러와요.',
+  revoked: '진단 화면에서 동의를 철회해 이어받은 값을 지웠어요. 네 가지를 직접 골라 주세요.',
+};
 
 /** 작은 요소 만들기. 글은 늘 textContent로 넣는다 */
 function h(tag, attrs = {}, ...kids) {
@@ -65,19 +86,27 @@ function keepFocus(fn) {
 
 const MOVE_KEYS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-/** 고르는 줄 안의 화살표 · Home · End 이동. 초점만 옮기고, 고르기는 Enter나 Space로 한다(넷째 물음에서 화살표만으로 결과가 열리지 않게) */
+/**
+ * 고르는 줄 안의 화살표 · Home · End 이동(WAI-ARIA 라디오 묶음): 옮긴 칸을 바로 고르고(aria-checked · 저장까지) 초점도 옮긴다.
+ * 넷째 물음을 화살표로 채워도 결과는 바로 열지 않는다(Enter나 Space로 고른 칸을 누르면 열린다).
+ */
 function grooveKey(e) {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   const opts = [...e.currentTarget.querySelectorAll('[role="radio"]')];
-  const at = opts.indexOf(document.activeElement);
-  if (at < 0) return;
+  let at = opts.indexOf(document.activeElement);
+  if (at < 0) at = Math.max(0, opts.findIndex((o) => o.getAttribute('aria-checked') === 'true'));
   let to;
   if (e.key in MOVE_KEYS) to = (at + MOVE_KEYS[e.key] + opts.length) % opts.length;
   else if (e.key === 'Home') to = 0;
   else if (e.key === 'End') to = opts.length - 1;
   else return;
   e.preventDefault();
-  opts[to].focus();
+  const dataKey = String(opts[to].dataset.key || '');
+  const [key, id] = dataKey.split(':');
+  if (key && id) {
+    choose(key, id, { fromArrow: true });
+    document.querySelector(`[data-key="${CSS.escape(dataKey)}"]`)?.focus({ preventScroll: true });
+  } else opts[to].focus();
 }
 
 /* 고르는 줄: 회색 홈 하나 안에 고른 칸만 흰 알약이 뜬다. compact는 글자 길이만큼의 알약이 줄을 바꿔 가며 놓인다(옆으로 밀거나 잘리지 않는다) */
@@ -125,14 +154,23 @@ function budgetHint() {
   return isDimBudget(state.pick.cat, state.pick.budget) ? h('p', { class: 'hint', role: 'note' }, NOTICES.photoOnly) : null;
 }
 
-function choose(key, id) {
+function choose(key, id, { fromArrow = false } = {}) {
+  userInteracted = true;
   const wasComplete = isComplete(state.pick);
   const before = state.pick;
+  // 화살표로 다 채운 뒤 고른 칸을 Enter · Space로 누르면 결과를 연다
+  if (!fromArrow && state.screen === 'pick' && before[key] === id && isComplete(before)) {
+    state = { ...state, screen: 'result' };
+    changeOpen = false;
+    save();
+    renderResult(true);
+    return;
+  }
   state = { ...state, pick: cleanPick({ ...state.pick, [key]: id }) };
   copySeq += 1;
   const after = auditAfterPick(auditState, before, state.pick);
   if (after.reset) { auditState = after.audit; auditSeq += 1; }
-  if (state.screen === 'pick' && !wasComplete && isComplete(state.pick)) {
+  if (!fromArrow && state.screen === 'pick' && !wasComplete && isComplete(state.pick)) {
     state = { ...state, screen: 'result' };
     changeOpen = false;
     save();
@@ -169,7 +207,8 @@ function renderPick() {
             groove(q),
             q.key === 'cat' ? industryGroove() : null,
             q.key === 'budget' ? budgetHint() : null))),
-        storeLine())),
+        storeLine(),
+        diagBack())),
   );
 }
 
@@ -192,6 +231,13 @@ function nextHint(cls = 'progress-next') {
   if (!left.length) return null;
   const text = left.length === 1 ? `${left[0].no} ${left[0].short}을 고르면 바로 결과가 열려요` : `다음은 ${left[0].no} ${left[0].short}`;
   return h('p', { class: cls }, text);
+}
+
+/** 60초 통합 진단으로 돌아가는 조용한 글 링크 한 줄 */
+function diagBack() {
+  return h('div', { class: 'diag-back' },
+    handoffNote ? h('p', { class: 'diag-note', role: 'status' }, handoffNote) : null,
+    h('p', {}, h('a', { href: DIAGNOSIS_URL }, '60초 통합 진단으로 돌아가기')));
 }
 
 function storeLine() {
@@ -276,6 +322,7 @@ function renderResult(fresh) {
         h('ol', { class: 'warns' }, r.warnings.map(warnItem)))),
     auditSection(),
     storeLine(),
+    diagBack(),
   );
   if (fresh) {
     window.scrollTo(0, 0);
@@ -291,6 +338,7 @@ function warnItem(w) {
 }
 
 function restart() {
+  userInteracted = true;
   state = { pick: cleanPick(null), screen: 'pick' };
   changeOpen = false;
   copySeq += 1;
@@ -520,11 +568,85 @@ function selectNode(node) {
   node.focus({ preventScroll: false });
 }
 
+/** 그린 화면을 지금 상태대로 다시 그린다 */
+function paint(fresh = false) {
+  if (state.screen === 'result' && isComplete(state.pick)) renderResult(fresh);
+  else { state = { ...state, screen: 'pick' }; renderPick(); }
+}
+
+/**
+ * 진단 화면에서 철회한 코드로 채운 값이면 지운다(이 탭을 열 때 · 다른 탭이 철회를 알릴 때).
+ * 손님이 그 뒤에 고친 값도 그 코드에서 시작한 값이므로 함께 지운다. 지웠으면 true
+ */
+function dropRevokedHandoff() {
+  if (!handoffRevoked(state, revokedStore())) return false;
+  state = { pick: cleanPick(null), screen: 'pick' };
+  changeOpen = false;
+  copySeq += 1;
+  auditSeq += 1;
+  auditState = freshAuditState();
+  handoffNote = HANDOFF_NOTES.revoked;
+  save();
+  return true;
+}
+
+/**
+ * 진단에서 넘어온 값을 고른 값에 얹는다. #handoff=SYNK-… 코드는 서버에서 1회 꺼내고(이미 쓰였거나 철회 · 만료면 채우지 않음),
+ * 답이 확정된 뒤에만 인계 칸을 주소에서 지운다(utm_* 같은 측정 칸은 그대로). 서버에 닿지 못하면 주소를 남겨 새로 고침으로 다시 시도한다.
+ * 답을 기다리는 사이 손님이 직접 고른 값(userInteracted)은 늦게 온 답이 덮거나 지우지 않는다.
+ * 진단에서 온 주소가 아니면 아무것도 하지 않는다. 끝나면 화면을 다시 그린다.
+ */
+async function takeDiagnosisHandoff() {
+  const loc = window.location;
+  if (!/(^|[#?&])(handoff|from)=/.test(`${loc.search}${loc.hash}`)) return false;
+  let tab = null;
+  try { tab = window.sessionStorage; } catch { tab = null; }
+  const snap = { pathname: loc.pathname, search: loc.search, hash: loc.hash };
+  const legacy = parseDiagnosisHandoff(window.location.search, tab);
+  let handoff = null;
+  try {
+    handoff = (await redeemDiagnosisHandoff({
+      hash: snap.hash, search: snap.search, storage: tab, revokedStorage: revokedStore(),
+      fetchImpl: (url, init) => fetch(HANDOFF_REDEEM_URL, init),
+    })) || legacy;
+  } catch { handoff = legacy; }
+  if (!handoff) return false;
+  // 답이 확정됐을 때만(또는 예전 주소) 인계 칸을 지운다: 응답 전에 지우면 실패했을 때 다시 시도할 코드를 잃는다
+  if (handoff.settled !== false) {
+    try { window.history.replaceState(window.history.state, '', cleanHandoffUrl(snap)); } catch { /* 주소 정리는 못 해도 화면은 이어 간다 */ }
+  }
+  // 기다리는 사이 손님이 직접 고른 값이 있으면 늦게 온 답(성공 · 409 · 410 모두)으로 덮거나 지우지 않는다
+  if (userInteracted) return false;
+  if (EMPTY_STATUSES.includes(handoff.status)) {
+    // 이미 쓴 코드(409) 등: 이 탭에 저장된 견적 값은 그대로 두고 안내 줄만 보인다.
+    // 다만 지금 값이 바로 그 코드에서 온 것인데 서버가 철회 · 만료(gone)라고 하면 지운다
+    if (handoff.status === 'gone' && handoff.code && state.sourceHandoffCode === handoff.code) {
+      state = { pick: cleanPick(null), screen: 'pick' };
+    }
+    handoffNote = HANDOFF_NOTES[handoff.status] || HANDOFF_NOTES.invalid;
+  } else {
+    const pick = applyDiagnosisHandoff(state.pick, handoff);
+    state = { ...state, pick, screen: isComplete(pick) ? 'result' : 'pick' };
+    if (handoff.code) state = { ...state, sourceHandoffCode: handoff.code };
+    handoffNote = '';
+  }
+  save();
+  if (state.screen === 'result' && isComplete(state.pick)) renderResult(true);
+  else renderPick();
+  return true;
+}
+
 function start() {
   store = makeStore(() => window.sessionStorage, STORE_KEY);
   state = store.load();
-  if (state.screen === 'result' && isComplete(state.pick)) renderResult(false);
-  else { state = { ...state, screen: 'pick' }; renderPick(); }
+  dropRevokedHandoff();
+  takeDiagnosisHandoff();
+  paint();
+  // 다른 탭(진단 화면)에서 동의를 철회하면 그 코드로 채운 값을 바로 지운다
+  window.addEventListener('storage', (e) => {
+    if (e.key !== null && e.key !== HANDOFF_REVOKED_KEY) return;
+    if (dropRevokedHandoff()) { renderPick(); window.scrollTo(0, 0); }
+  });
 }
 
 start();
