@@ -46,6 +46,15 @@ async function fixture(t){
   return {app,call,staff,fake,base,admin,advance:minutes=>{offset+=minutes*60000;}};
 }
 
+// GA2: app.js의 settings 제출에서 요청 본문을 만드는 부분만 떼어 가짜 폼으로 돌린다.
+function settingsPayload(appSrc,values,initial,{via='querySelector'}={}){
+  const start=appSrc.indexOf('const payload = { companyName: values.companyName'),end=appSrc.indexOf("await api('/api/settings', payload);",start);
+  assert.ok(start>0&&end>start,'settings 요청 본문 식');
+  const input=name=>({name,dataset:{initial:initial[name]??''}});
+  const form=via==='querySelector'?{querySelector:selector=>{const name=selector.match(/^\[name="([^"]+)"\]$/)?.[1];return name in initial?input(name):null;}}:{elements:Object.fromEntries(Object.keys(initial).map(name=>[name,input(name)]))};
+  return new Function('values','form','hoursKst',`${appSrc.slice(start,end)}return payload;`)(values,form,[9]);
+}
+
 test('메일 알림 · 회사 서버 길: 관리자만 켜고, 방향 제안 한 통이 중계로 나가고, 담당자 주소 고치기는 손님 보기에 안 보인다',async t=>{
   const f=await fixture(t);
   assert.equal((await f.staff('/api/settings/pulse-mail',{as:'member'})).status,403);
@@ -224,15 +233,52 @@ test('v4-r2 GA19: 메일 설정의 sender.ready는 회사 설정에 전화 · �
   const appSrc=await readFile(new URL('./public/app.js',import.meta.url),'utf8');
   assert.ok(appSrc.includes(`<input name="contactPhone" value="$`+`{escape(schedule.contactPhone || '')}" maxlength="40"`));
   assert.ok(appSrc.includes(`<input name="businessAddress" value="$`+`{escape(schedule.businessAddress || '')}" maxlength="200"`));
-  assert.ok(appSrc.includes("enabled: values.enabled === 'on', contactPhone: values.contactPhone ?? '', businessAddress: values.businessAddress ?? '' });"));
+  assert.ok(appSrc.includes(`maxlength="40" data-initial="$`+`{escape(schedule.contactPhone || '')}"`));
+  assert.ok(appSrc.includes(`maxlength="200" data-initial="$`+`{escape(schedule.businessAddress || '')}"`));
+  // GA2: 두 칸은 처음 값과 다를 때만 보낸다 — 고친 값은 그대로 저장된다.
+  const payload=settingsPayload(appSrc,{companyName:'SYNK',enabled:'on',contactPhone:' 02-3333-4444 ',businessAddress:'서울시 합성구 설정로 2'},{contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'});
+  assert.deepEqual(payload,{companyName:'SYNK',hourKst:9,hoursKst:[9],enabled:true,contactPhone:'02-3333-4444'});
 });
 
-// GA22(v4-r3): 회사 설정 화면은 전화번호 · 주소가 비어 있으면 후속 안내(광고) 메일이 자동 보류된다고 눈에 띄게 알린다.
-test('v4-r3 GA22: 설정 화면이 전화 · 주소가 빈 동안 후속 안내 메일 자동 보류를 안내한다',async()=>{
+// GA22(v4-r3) · GA3(merge2): 회사 설정 화면은 전화번호 · 주소가 비어 있으면 새 발송을 만들지 않고 이미 대기 중이던 메일은 건너뛴다고 실제 동작대로 안내한다.
+test('v4-r3 GA22 · GA3: 설정 화면이 전화 · 주소가 빈 동안의 발송 기준과 건너뜀을 안내한다',async()=>{
   const appSrc=await readFile(new URL('./public/app.js',import.meta.url),'utf8');
-  const start=appSrc.indexOf('${schedule.contactPhone && schedule.businessAddress ? '),end=appSrc.indexOf('}',appSrc.indexOf('자동 보류돼요.',start));
-  assert.ok(start>0&&end>start,'보류 안내 식');assert.ok(start>appSrc.indexOf('<input name="businessAddress"'),'주소 칸 아래');
+  const start=appSrc.indexOf('${schedule.contactPhone && schedule.businessAddress ? '),end=appSrc.indexOf('}',appSrc.indexOf('이미 대기 중이던 메일은 발송 시점에 비어 있으면 건너뛰어요.',start));
+  assert.ok(start>0&&end>start,'안내 식');assert.ok(start>appSrc.indexOf('<input name="businessAddress"'),'주소 칸 아래');
   const notice=new Function('schedule',`return ${appSrc.slice(start+2,end)};`);
-  for(const schedule of [{},{contactPhone:'02-1111-2222'},{businessAddress:'서울시 합성구 설정로 2'}])assert.equal(notice(schedule),'<small class="warn">전화번호와 주소를 모두 저장해야 후속 안내(광고) 메일이 나가요. 비어 있는 동안은 자동 보류돼요.</small>',JSON.stringify(schedule));
-  assert.equal(notice({contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'}),'<small>후속 안내(광고) 메일 발송에 필요한 보낸 곳 정보가 준비됐어요.</small>');
+  for(const schedule of [{},{contactPhone:'02-1111-2222'},{businessAddress:'서울시 합성구 설정로 2'}])assert.equal(notice(schedule),'<small class="warn">전화번호와 주소를 모두 저장해야 후속 안내(광고) 메일이 나가요. 비어 있는 동안은 새 발송을 만들지 않고, 이미 대기 중이던 메일은 발송 시점에 비어 있으면 건너뛰어요.</small>',JSON.stringify(schedule));
+  assert.equal(notice({contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'}),'<small>후속 안내(광고) 메일 발송에 필요한 보낸 곳 정보가 준비됐어요. 대기 중인 메일이 있을 때 비우면 해당 메일은 건너뛰고 다시 보내지 않아요.</small>');
+});
+
+// GA1: 보낸 곳 전화 · 사업장 주소는 관리자 전용 — 비관리자 /api/state의 schedule에는 두 칸이 없다.
+test('GA1: /api/state의 schedule은 관리자에게만 contactPhone · businessAddress를 싣는다',async t=>{
+  const f=await fixture(t);
+  assert.equal((await f.staff('/api/settings',{body:{contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'}})).status,200);
+  const admin=await f.staff('/api/state');assert.equal(admin.status,200);
+  assert.equal(admin.data.schedule.contactPhone,'02-1111-2222');assert.equal(admin.data.schedule.businessAddress,'서울시 합성구 설정로 2');
+  const member=await f.staff('/api/state',{as:'member'});assert.equal(member.status,200);
+  assert.equal(Object.hasOwn(member.data.schedule,'contactPhone'),false);assert.equal(Object.hasOwn(member.data.schedule,'businessAddress'),false);
+  assert.equal(member.data.schedule.hourKst,admin.data.schedule.hourKst,'수집 시각 등 나머지는 그대로');
+  assert.doesNotMatch(JSON.stringify(member.data),/02-1111-2222|설정로 2/);
+});
+
+// GA2: 두 탭 동시 편집 — 안 건드린 연락처 칸은 보내지 않아 다른 탭이 저장한 값을 지우지 않는다.
+test('GA2: 설정 제출은 data-initial과 같은 연락처 칸을 빼고, 고치거나 일부러 비운 칸만 보낸다',async t=>{
+  const f=await fixture(t);
+  const appSrc=await readFile(new URL('./public/app.js',import.meta.url),'utf8');
+  const {contactPhone,businessAddress,...rest}=f.app.store.get('settings','company');f.app.store.put('settings','company',rest);
+  // 두 탭 모두 빈 연락처로 열림. 첫 탭이 두 칸을 저장한다.
+  const first=settingsPayload(appSrc,{companyName:'SYNK',enabled:'on',contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'},{contactPhone:'',businessAddress:''});
+  assert.deepEqual([first.contactPhone,first.businessAddress],['02-1111-2222','서울시 합성구 설정로 2']);
+  assert.equal((await f.staff('/api/settings',{body:first})).status,200);
+  // 둘째 탭은 수집 시각만 바꾼다 — 연락처 칸(빈 값)은 처음 값과 같아 본문에서 빠진다.
+  const second=settingsPayload(appSrc,{companyName:'SYNK',enabled:'on',contactPhone:'',businessAddress:''},{contactPhone:'',businessAddress:''},{via:'elements'});
+  assert.equal(Object.hasOwn(second,'contactPhone'),false);assert.equal(Object.hasOwn(second,'businessAddress'),false);
+  assert.equal((await f.staff('/api/settings',{body:second})).status,200);
+  assert.deepEqual([f.app.store.get('settings','company').contactPhone,f.app.store.get('settings','company').businessAddress],['02-1111-2222','서울시 합성구 설정로 2'],'다른 탭이 저장한 연락처가 남는다');
+  // 일부러 비우면 보낸다(빈 글 → 서버가 지운다).
+  const cleared=settingsPayload(appSrc,{companyName:'SYNK',enabled:'on',contactPhone:'  ',businessAddress:'서울시 합성구 설정로 2'},{contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'});
+  assert.equal(cleared.contactPhone,'');assert.equal(Object.hasOwn(cleared,'businessAddress'),false);
+  assert.equal((await f.staff('/api/settings',{body:cleared})).status,200);
+  assert.deepEqual([f.app.store.get('settings','company').contactPhone,f.app.store.get('settings','company').businessAddress],['','서울시 합성구 설정로 2']);
 });
