@@ -25,6 +25,8 @@ const UPDATE_METHOD = Object.freeze({ 'update-check': 'check', 'update-download'
 /* 한 번에 업데이트(2026-12-07)가 자동 백업 설치 끝을 기다리는 한도. 넘으면 끝을 확인하지 못한 것으로 보고 풀어 준다 */
 export const UNIFIED_BK_TIMEOUT_MS = 10 * 60000;
 export const UNIFIED_BK_SAME_ERR_GRACE_MS = 15000;
+/* 10분 시계가 실패로 정하기 전 강제로 다시 읽는 백업 판(dev.readBackup)을 기다리는 한도. 답이 끝내 없어도 통합 업데이트가 풀리게 한다(Fable 최종 검수 P2-2) */
+export const UNIFIED_BK_READ_TIMEOUT_MS = 15000;
 /* 한 번에 업데이트의 안내(설정 → 업데이트 줄의 알림 칸) */
 export const UNIFIED_SAY = Object.freeze({
   draftApp: '쓰던 글을 저장한 뒤 다시 설치해 주세요.',
@@ -103,6 +105,9 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     lite.update = next;
     lite.rev += 1;
     if (verified) lite.verified += 1;
+    // 앱이 스스로 다시 받기 · 받아 둠 · 설치 · 최신으로 바뀌면 옛 앱 실패 안내를 거둔다. 쓰던 글 안내는 앱이 닫히거나(opening) 최신이 되어야 거둔다(Fable 최종 검수 P2-1)
+    if (uniNote && (((uniNote.kind === 'app' || uniNote.kind === 'both') && ['downloading', 'ready', 'opening', 'current'].includes(next.state))
+      || (uniNote.kind === 'draft' && ['opening', 'current'].includes(next.state)))) clearUniNote();
     // 한 번에 업데이트가 도는 중이면 PC 앱 판이 바뀔 때마다 다음 걸음을 본다(설정 방을 닫았어도)
     if (uni) uniStep();
   }
@@ -115,21 +120,33 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
      uni는 설정 방(sets) 밖에 두어 방을 닫았다 열어도 이어진다. 계정이 바뀌거나(accountChanged) 솔리오를 새로 시작하면(reset) 바로 거둔다(uSeq).
      mode: both(둘 다) · app(PC 앱만) · backup(자동 백업만). 자동 백업의 끝은 본체 스냅숏(observeBackup)으로만 판정한다.
      Windows 설치기가 .old로 바꾸는 동안 엔진이 잠시 없다고 읽혀도(installed:false) 끝이나 실패로 보지 않는다 */
-  let uni = null, uSeq = 0, bkSnap = null, uniBkFailed = false;
+  /* uniNote: 통합 업데이트가 끝나며 남긴 안내 글. 설정 방을 닫은 동안 끝나도 다시 열면 되살린다. 다음 확인 · 업데이트를 시작하면 지운다(Fable solio-unified-update-v4-20261207 F3).
+     { text, kind } 꼴이다. kind(bk · app · both · draft)로 원인이 저절로 풀렸을 때 거둘 안내를 고른다(Fable 최종 검수 P2-1) */
+  let uni = null, uSeq = 0, bkSnap = null, uniBkFailed = false, uniNote = null;
   const curUpdate = () => sets.update || lite.update || null;
   const bkNow = () => { try { if (typeof dev.getBackup === 'function') return dev.getBackup() ?? null; } catch { /* 받은 판을 쓴다 */ } return bkSnap; };
+  function clearUniNote() {
+    if (uniNote && st.notes.get('update') === uniNote.text) st.notes.delete('update');
+    uniNote = null;
+  }
   function uniCancel() {
     uSeq += 1;
     if (uni?.timer != null) clearTimer(uni.timer);
+    if (uni?.readTimer != null) clearTimer(uni.readTimer);
     uni = null;
     uniBkFailed = false;
+    clearUniNote();
   }
-  function uniEnd(x, text, { bkFailed = false } = {}) {
+  function uniEnd(x, text, { bkFailed = false, noteKind = null } = {}) {
     if (uni !== x) return;
     if (x.timer != null) clearTimer(x.timer);
+    if (x.readTimer != null) clearTimer(x.readTimer);
     uni = null;
     uniBkFailed = bkFailed === true;
-    if (text !== undefined) note('update', text);
+    if (text !== undefined) {
+      if (text) { uniNote = { text, kind: noteKind || (bkFailed ? 'bk' : 'app') }; note('update', text); }
+      else { uniNote = null; note('update', ''); }
+    }
     changed();
   }
   const uniAlive = x => uni === x && x.seq === uSeq && x.gen === gen && x.acc === accGen;
@@ -168,7 +185,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
       }
       if (x.mode === 'backup') {
         if (x.bkDone) uniEnd(x, '');
-        else if (x.bkFailed) uniEnd(x, x.bkNote, { bkFailed: true });
+        else if (x.bkFailed) uniEnd(x, x.bkNote, { bkFailed: true, noteKind: 'bk' });
         return;
       }
       if (x.installing) {
@@ -179,7 +196,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
       }
       if (x.mode === 'app') {
         // u.download()가 available · idle을 돌려줘 state가 error가 아닌 실패로 끝날 때도 알림 칸에 실패 안내를 남긴다(카본 v3 A3)
-        if (x.appFailed) { uniEnd(x, curUpdate()?.state === 'error' ? undefined : UNIFIED_SAY.appOnlyFailed); return; }
+        if (x.appFailed) { uniEnd(x, curUpdate()?.state === 'error' ? undefined : UNIFIED_SAY.appOnlyFailed, { noteKind: 'app' }); return; }
         if (x.appCurrent) { uniEnd(x); return; }
         if (!x.appReady) return;
         // Mac은 받기까지만 한다(설치 파일은 손님이 연다). 본체가 스스로 바꾸는 판(automatic)도 본체에 맡긴다
@@ -197,9 +214,9 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
       }
       if (x.bkDone && x.appCurrent) { uniEnd(x, ''); return; }
       // 자동 백업이 실패했으면 앱을 끄지 않는다. 둘 다 실패했으면 통합 실패 안내를 남긴다(카본 A5 · Fable 설계 G)
-      if (x.bkFailed && x.appFailed) { uniEnd(x, x.bkNote || UNIFIED_SAY.bothFailed, { bkFailed: true }); return; }
-      if (x.bkFailed) { uniEnd(x, x.bkNote, { bkFailed: true }); return; }
-      uniEnd(x, UNIFIED_SAY.appFailed);
+      if (x.bkFailed && x.appFailed) { uniEnd(x, x.bkNote || UNIFIED_SAY.bothFailed, { bkFailed: true, noteKind: x.bkNote ? 'bk' : 'both' }); return; }
+      if (x.bkFailed) { uniEnd(x, x.bkNote, { bkFailed: true, noteKind: 'bk' }); return; }
+      uniEnd(x, UNIFIED_SAY.appFailed, { noteKind: 'app' });
     } finally { x.stepping = false; }
   }
   async function uniInstall(x, cancelSay) {
@@ -209,7 +226,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     let go = false;
     try { go = typeof u?.confirmInstall === 'function' ? (await u.confirmInstall()) === true : false; } catch { go = false; }
     if (!uniAlive(x)) return;
-    if (!go) { uniEnd(x, cancelSay); return; }
+    if (!go) { uniEnd(x, cancelSay, { noteKind: 'draft' }); return; }
     if (curUpdate()?.state !== 'ready' || typeof u?.install !== 'function') { uniEnd(x); return; }
     x.installSent = true;
     let res = null;
@@ -238,15 +255,38 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     if (mode !== 'backup' && ust === 'available' && typeof u.download !== 'function') return;
     // Mac에서 받아 둔 판은 설치 파일을 여는 길(update-install)이 따로 있다
     if (mode === 'app' && ust === 'ready' && platform === 'darwin') { void updateRun('update-install'); return; }
-    uniBkFailed = false;
+    uniBkFailed = false; uniNote = null;
     const x = { seq: ++uSeq, gen, acc: accGen, mode, platform, appTarget: cur?.latestVersion || '', bkTarget: bk?.fresh || '', bkBase: bk?.phase || '', bkBaseCode: bk?.code || '',
-      bkDone: false, bkFailed: false, bkNote: undefined, bkSeenRunning: false, bkStarted: false, bkStartedAt: 0, appReady: false, appFailed: false, appCurrent: false, installing: false, installSent: false, sawOpening: false, stepping: false, timer: null };
+      bkDone: false, bkFailed: false, bkNote: undefined, bkSeenRunning: false, bkStarted: false, bkStartedAt: 0, appReady: false, appFailed: false, appCurrent: false, installing: false, installSent: false, sawOpening: false, stepping: false, timer: null, readTimer: null };
     uni = x;
     note('update', '');
     // 설정 방을 닫아도 받기의 끝(ready · error)을 듣는다
     liteListen();
     if (mode !== 'app') {
-      x.timer = setTimer(() => { x.timer = null; if (uniAlive(x) && !x.bkDone && !x.bkFailed) { x.bkFailed = true; x.bkNote = UNIFIED_SAY.bkTimeout; uniStep(); } }, UNIFIED_BK_TIMEOUT_MS);
+      // 창을 숨긴 동안에는 백업 읽기가 멈춰 끝을 못 봤을 수 있다. 실패로 정하기 전에 지금 판을 한 번 강제로 읽는다(Fable solio-unified-update-v4-20261207 F2)
+      x.timer = setTimer(() => {
+        x.timer = null;
+        if (!uniAlive(x) || x.bkDone || x.bkFailed) return;
+        const timedOut = () => {
+          if (x.readTimer != null) { clearTimer(x.readTimer); x.readTimer = null; }
+          if (!uniAlive(x) || x.bkDone || x.bkFailed) return;
+          x.bkFailed = true; x.bkNote = UNIFIED_SAY.bkTimeout; uniStep();
+        };
+        if (typeof dev.readBackup !== 'function') { timedOut(); return; }
+        // 강제 읽기가 끝내 답하지 않아도 15초 뒤에는 끝을 확인하지 못한 것으로 풀어 준다(Fable 최종 검수 P2-2)
+        let settled = false;
+        x.readTimer = setTimer(() => { x.readTimer = null; if (settled) return; settled = true; timedOut(); }, UNIFIED_BK_READ_TIMEOUT_MS);
+        Promise.resolve().then(() => dev.readBackup()).catch(() => null).then(fresh => {
+          if (settled) return;
+          settled = true;
+          if (x.readTimer != null) { clearTimer(x.readTimer); x.readTimer = null; }
+          // 읽는 사이 observeBackup이 끝을 냈거나 계정이 바뀌었으면 늦은 답은 버린다
+          if (!uniAlive(x) || x.bkDone || x.bkFailed) return;
+          if (fresh && typeof fresh === 'object' && fresh.ok !== false) { bkSnap = fresh; uniBackup(x, fresh); } else uniBackup(x, bkNow());
+          if (x.bkDone || x.bkFailed) { uniStep(); return; }
+          timedOut();
+        });
+      }, UNIFIED_BK_TIMEOUT_MS);
       Promise.resolve().then(() => dev.backupUpdate()).catch(() => ({ ok: false })).then(res => {
         if (!uniAlive(x)) return;
         if (res?.ok === true) { x.bkStarted = true; x.bkStartedAt = now(); }
@@ -781,6 +821,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     if (act === 'update-check' && typeof dev.backupRefresh === 'function' && (!u || !cur || cur.state === 'disabled')) {
       if (st.busy) { refuseBusy('update'); return; }
       const my = gen;
+      uniNote = null; note('update', '');
       st.busy = 'update:update-check';
       changed();
       try { await startBackupRefresh(my); } finally { if (my === gen) { st.busy = null; changed(); } }
@@ -794,6 +835,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     const method = UPDATE_METHOD[act];
     if (typeof u[method] !== 'function') return;
     const my = gen;
+    uniNote = null; note('update', '');
     st.busy = 'update:' + act;
     changed();
     let start = s.rev;
@@ -1118,6 +1160,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
         if (uni) return true;
         if (st.busy || isBackupRefreshing()) { refuseBusy('update'); return true; }
         const my = gen, s = sets;
+        uniNote = null; note('update', '');
         st.busy = 'update:backup-engine-update';
         changed();
         try {
@@ -1399,7 +1442,8 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     // 내 계정은 열 때마다 읽는다. 앞에 읽은 자료가 있으면 그것을 보이며 조용히 읽는다
     if (name === 'account') void accLoad({ quiet: !!acc.data });
     // 설정은 열 때 읽고, 열린 동안 바뀜 알림을 듣는다(설계 6.4)
-    if (name === 'settings') { setStart(); void pcRead(); if (row === 'update') sets.openRow = 'update'; }
+    // 방을 닫은 동안 끝난 통합 업데이트의 안내 글은 close()가 지웠으므로 되살린다(F3)
+    if (name === 'settings') { setStart(); void pcRead(); if (uniNote) note('update', uniNote.text); if (row === 'update') sets.openRow = 'update'; }
     if (name === 'pc') { pcs.changedShown = null; void pcRead({ opened: true }); }
   }
   function close() {
@@ -1454,8 +1498,13 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     /* 지금 계정의 백업 스냅숏을 받는다(orb-face.mjs syncRead). 한 번에 업데이트가 자동 백업의 끝을 여기서 본다 */
     observeBackup(snap) {
       bkSnap = snap && typeof snap === 'object' ? snap : null;
-      if (uniBkFailed && bkSnap?.engine?.installed === true && !backupUpdateOf(bkSnap)?.fresh) uniBkFailed = false;
-      if (uni) uniStep();
+      // 자동 백업이 늦게라도 끝나면 남겨 둔 백업 실패 표시 · 안내를 거둔다. 앱 실패 · 쓰던 글 안내는 남긴다(Fable 최종 검수 P2-1)
+      let cleared = false;
+      if (bkSnap?.engine?.installed === true && !backupUpdateOf(bkSnap)?.fresh) {
+        if (uniBkFailed) { uniBkFailed = false; cleared = true; }
+        if (uniNote && (uniNote.kind === 'bk' || uniNote.kind === 'both')) { clearUniNote(); cleared = true; }
+      }
+      if (uni) uniStep(); else if (cleared) changed();
     },
     /* 한 번에 업데이트가 도는 중인가(설정 방을 닫았어도). 컨트롤러가 백업 판을 빠르게 다시 읽고 점검실 04에 「업데이트 중」을 쓴다 */
     unifiedUpdating: () => !!uni && uniAlive(uni),

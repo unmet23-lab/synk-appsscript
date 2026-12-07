@@ -445,6 +445,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       backupRefreshing: () => isBackupForceRefreshing(),
       // 한 번에 업데이트(2026-12-07)가 자동 백업의 끝을 보는 판. 지금 보이는 회원 계정의 스냅숏만 준다
       getBackup: () => { const s = machine.read(); return memberShown(s) && s.accountKey && reads.backup.account === s.accountKey ? reads.backup.result : null; },
+      // 한 번에 업데이트의 10분 시계가 실패로 정하기 전에 한 번 강제로 읽는다. 피드는 새로 받지 않고 엔진 판과 update.phase만 본다(Fable solio-unified-update-v4-20261207 F2)
+      readBackup: () => syncRead('backup', { again: true, anywhere: true, force: true }),
     },
     now,
     setTimer,
@@ -4557,7 +4559,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'visible':
         if (!isHidden()) {
           // 창이 숨어 있던 사이 끝난 백업 피드·설치 결과를 복원 즉시 읽고, 아직 진행 중이면 새 60초 가시 창을 연다(설계 검토 A-1 · r3 GA1 · GA3)
-          if (aside === 'settings') { settingsBackupFeedWait = null; syncRead('backup', { anywhere: true, again: true }); }
+          // 설정 방을 닫았어도 한 번에 업데이트가 도는 중이면 같이 읽는다(Fable solio-unified-update-v4-20261207 F2)
+          if (aside === 'settings' || rooms.unifiedUpdating() === true) { settingsBackupFeedWait = null; syncRead('backup', { anywhere: true, again: true }); }
           render();
         }
         return true;

@@ -555,8 +555,12 @@ export function oneClickBoard(snap, now = Date.now()) {
     b = { ...b, mid, val: ago, state };
     // 볼 까닭이 있으면 그 주제의 화면을 연다. 주의 낱말(로그인 따위)이 있으면 그것이 먼저다
     // 문장이 「백업 상태 보기」를 부르면 그 단추를 낸다. 주의 낱말의 단추는 아래 줄에 남는다(Fable workbackup-solio-one-ui-20261127 F4)
-    const topic = then.includes('「백업 상태 보기」') ? 'status' : knownTopics(s.attention)[0] || 'status';
-    lead = { say, then, note: state === 'wait' ? '쉼' : '확인 필요', act: look(topic) };
+    // 그 밖에는 backupAttentionState 우선순위를 따른다. update만 남으면 설정 → 업데이트로 보낸다(Fable solio-unified-update-v4-20261207 F1)
+    const att = backupAttentionState(snap);
+    const go = then.includes('「백업 상태 보기」') ? look('status')
+      : att.lead.kind === 'topic' || att.lead.kind === 'update' ? topicAct(att.lead.topic)
+      : look('status');
+    lead = { say, then, note: state === 'wait' ? '쉼' : '확인 필요', act: go };
   } else if (c?.stage === 'gone') {
     b = { ...b, mid: '결과를 확인하지 못했습니다', val: ago, state: 'wait' };
     lead = { say: '백업 결과를 확인하지 못했습니다.', then: `마지막 백업 시각을 봐 주세요.${last ? ` 마지막 확인은 ${last}입니다.` : ''}`, note: '확인 필요' };

@@ -819,11 +819,11 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     const updateLine = (appBusy && bkBusy) || (unifiedUpdating === true && !uMode && engineWatch) ? '솔리오와 자동 백업을 업데이트하고 있습니다'
       : bkBusy && !appBusy ? '자동 백업을 업데이트하고 있습니다'
         : '솔리오를 업데이트하고 있습니다';
-    // 솔리오와 자동 백업을 따로 말하지 않고 한 업데이트로 말한다
+    // 솔리오와 자동 백업을 따로 말하지 않고 한 업데이트로 말한다. 원클릭 판 04 줄과 같은 글이다(Fable solio-unified-update-v4-20261207 F4)
     const line = updatingNow ? updateLine
-      : appNew && partNew ? '새 업데이트가 있습니다 (솔리오 ' + (latest || '새 판') + ', 자동 백업 ' + feedVer + ' 한 번에 설치)'
-        : appNew ? '새 업데이트가 있습니다 (솔리오 ' + (latest || '새 판') + ')'
-          : partNew ? '새 업데이트가 있습니다 (자동 백업 ' + feedVer + ' 포함)'
+      : appNew && partNew ? '새 업데이트가 있습니다 (솔리오 ' + (latest || '새 판') + ', 자동 백업 ' + feedVer + ', 설정에서 한 번에 설치)'
+        : appNew ? '새 업데이트가 있습니다 (솔리오 ' + (latest || '새 판') + ', 설정에서 업데이트)'
+          : partNew ? '새 업데이트가 있습니다 (자동 백업 ' + feedVer + ', 설정에서 업데이트)'
             : ust === 'current' && !feedUnknown && !failed ? (engineWatch ? '솔리오 ' + cur + ' 최신 (자동 백업 ' + engineVer + ' 포함)' : cur ? '솔리오 ' + cur + ' 최신' : '솔리오와 자동 백업의 새 판을 확인합니다')
               : parts.join(', ') || '솔리오와 자동 백업의 새 판을 확인합니다';
     rows.push({ key: 'update', tone, word, value: cur, unit: cur ? '현재 판' : '', line: cleanText(line), gauge: null,

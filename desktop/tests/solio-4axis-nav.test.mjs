@@ -577,7 +577,7 @@ test('한 번에 점검: warnings end on 점검 완료 with each row in 확인 �
   assert.equal(c.headline, '확인이 필요한 영역이 3곳 남아 있습니다');
   assert.match(c.rows[0].line, /보안 항목 1건 확인 필요, 무거운 시작 앱 1개/);
   assert.deepEqual(c.rows[2].gauge.items.map(i => [i.name, i.pct, i.relogin, i.low]), [['Claude', 5, false, true], ['Codex', null, true, false]]);
-  assert.equal(c.rows[4].line, '새 업데이트가 있습니다 (솔리오 0.6.3)', 'PC 앱과 자동 백업을 한 업데이트로 말한다');
+  assert.equal(c.rows[4].line, '새 업데이트가 있습니다 (솔리오 0.6.3, 설정에서 업데이트)', 'PC 앱과 자동 백업을 한 업데이트로 말한다');
   for (const r of c.rows) assert.ok(!/[·—]|Claude Code/.test(r.line + r.word + r.title + r.aria), r.aria);
 });
 

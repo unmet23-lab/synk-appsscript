@@ -717,7 +717,7 @@ test('cockpit model: real numbers from the PC audit, the C drive, the backup eng
     { id: 'a', service: 'claude', source: 'auto', kind: 'weekly', live: { readAt: now - 60000, weekly: { usedPercent: 36, resetsAt: now + 86400e3 } } }] } }).rows[2];
   assert.deepEqual([gpt12.tone, gpt12.word, gpt12.value, gpt12.unit], ['warn', '한도 적음', '8', '% Codex 남음'], '오른쪽 팀 카드와 같은 이름(Codex)이다(GPT 검수 GC5)');
   assert.deepEqual([up.tone, up.word, up.value], ['warn', '업데이트 필요', '0.6.2'], '자동 백업 새 판도 업데이트로 센다');
-  assert.equal(up.line, '새 업데이트가 있습니다 (자동 백업 1.5.0 포함)', 'PC 앱과 자동 백업을 한 업데이트로 말한다(2026-12-07)');
+  assert.equal(up.line, '새 업데이트가 있습니다 (자동 백업 1.5.0, 설정에서 업데이트)', 'PC 앱과 자동 백업을 한 업데이트로 말한다(2026-12-07)');
   assert.equal(c.warns, 2);
   assert.equal(c.headline, '확인이 필요한 영역이 2곳 있습니다', '다섯 영역 가운데 경고인 곳을 세고, 고친다고 약속하지 않는다(GPT 3차 검수 GD2)');
   assert.equal(c.cta.label, '한 번에 비우고 백업', '비우기를 켠 PC의 지키는 중인 백업이면 누를 때 비우고 백업한다(GPT 2차 검수 GB1)');
@@ -1272,9 +1272,9 @@ test('cockpit 05 (통합 업데이트): one update line for the PC app and the b
   const raw = (feed = '1.4.0', extra = {}) => ({ ok: true, available: true, engine: { installed: true, version: '1.4.0' }, feed: { state: 'available', version: feed }, update: { available: null, current: '1.4.0', phase: 'idle' }, ...extra });
   const row = args => { const r = buildOneclickCockpit({ now: CK_NOW, backupOn: true, ...args }).rows.find(x => x.key === 'update'); return [r.tone, r.word, r.line]; };
   const APP = { state: 'available', currentVersion: '0.6.2', latestVersion: '0.6.3' }, CUR = { state: 'current', currentVersion: '0.6.2' };
-  assert.deepEqual(row({ update: APP, backupRaw: raw('1.5.0') }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (솔리오 0.6.3, 자동 백업 1.5.0 한 번에 설치)']);
-  assert.deepEqual(row({ update: APP, backupRaw: raw() }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (솔리오 0.6.3)']);
-  assert.deepEqual(row({ update: CUR, backupRaw: raw('1.5.0') }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (자동 백업 1.5.0 포함)']);
+  assert.deepEqual(row({ update: APP, backupRaw: raw('1.5.0') }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (솔리오 0.6.3, 자동 백업 1.5.0, 설정에서 한 번에 설치)']);
+  assert.deepEqual(row({ update: APP, backupRaw: raw() }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (솔리오 0.6.3, 설정에서 업데이트)']);
+  assert.deepEqual(row({ update: CUR, backupRaw: raw('1.5.0') }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (자동 백업 1.5.0, 설정에서 업데이트)']);
   assert.deepEqual(row({ update: CUR, backupRaw: raw() }), ['ok', '최신', '솔리오 0.6.2 최신 (자동 백업 1.4.0 포함)']);
   assert.deepEqual(row({ update: CUR, backupOn: false }), ['ok', '최신', '솔리오 0.6.2 최신']);
   // 한 번에 업데이트가 돌거나 둘 중 하나가 올라가는 중이면 「업데이트 중」이다
@@ -1786,4 +1786,23 @@ test('F5: 콕핏 첫 렌더의 아래 한 줄은 떠오름 없이 바로 보이�
   assert.equal(calls, 1, '문장이 바뀔 때만 떠오른다');
   const css = fs.readFileSync(new URL('../renderer/solio-oneclick-hub.css', import.meta.url), 'utf8');
   assert.match(css, /\.room-oneclick\{[^}]*--ck-faint:rgba\(243,241,236,\.62\)/);
+});
+
+test('Fable solio-unified-update-v4-20261207 F4: cockpit 05 and the one-click board 04 say the same update words in all four cases, without 「·」 or 「—」', async () => {
+  const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
+  const { oneClickBoard } = await import('../renderer/solio-backup-model.mjs');
+  const raw = feed => ({ ok: true, available: true, engine: { installed: true, version: '1.4.0' }, feed: { state: 'available', version: feed }, update: { available: null, current: '1.4.0', phase: 'idle' } });
+  const hubLine = (update, feed) => buildOneclickCockpit({ now: CK_NOW, backupOn: true, update, backupRaw: raw(feed) }).rows.find(x => x.key === 'update').line;
+  const boardLine = (app, feed) => oneClickBoard({ ...raw(feed), view: 'status', status: { engine: '1.4.0', state: 'safe', attention: [], job: null }, oneclick: null, space: null, app }, CK_NOW).steps.find(x => x.k === 'update').mid;
+  const cases = [
+    [{ state: 'available', currentVersion: '0.6.2', latestVersion: '0.6.3' }, { state: 'available', current: '0.6.2', latest: '0.6.3' }, '1.5.0', '새 업데이트가 있습니다 (솔리오 0.6.3, 자동 백업 1.5.0, 설정에서 한 번에 설치)'],
+    [{ state: 'available', currentVersion: '0.6.2', latestVersion: '0.6.3' }, { state: 'available', current: '0.6.2', latest: '0.6.3' }, '1.4.0', '새 업데이트가 있습니다 (솔리오 0.6.3, 설정에서 업데이트)'],
+    [{ state: 'current', currentVersion: '0.6.2' }, { state: 'current', current: '0.6.2', latest: '0.6.2' }, '1.5.0', '새 업데이트가 있습니다 (자동 백업 1.5.0, 설정에서 업데이트)'],
+    [{ state: 'current', currentVersion: '0.6.2' }, { state: 'current', current: '0.6.2', latest: '0.6.2' }, '1.4.0', '솔리오 0.6.2 최신 (자동 백업 1.4.0 포함)'],
+  ];
+  for (const [update, app, feed, want] of cases) {
+    assert.equal(hubLine(update, feed), want, `cockpit 05: ${want}`);
+    assert.equal(boardLine(app, feed), want, `board 04: ${want}`);
+    assert.doesNotMatch(want, /[·—]/);
+  }
 });

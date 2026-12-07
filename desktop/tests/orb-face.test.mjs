@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createOrbFaceController, faceSentence, ORB_RETURNING_KEY, SOLIO_TODO_KEY, sanitizeInviteFeedback, unconfiguredReason, workspaceLead } from '../renderer/orb-face.mjs';
-import { ROOM_TIMING } from '../renderer/orb-rooms.mjs';
+import { ROOM_TIMING, UNIFIED_BK_TIMEOUT_MS, UNIFIED_SAY } from '../renderer/orb-rooms.mjs';
 import { officeState, officeReduce } from '../renderer/office-model.mjs';
 
 const ACCOUNT = '20000000-0000-4000-8000-000000000002';
@@ -4844,4 +4844,76 @@ test('GA2: 첫 시스템 건강 재기가 끝 시간을 넘긴 채 계정을 바
   h.face.handle('oneclick-sweep', 'office');
   await officeSweepFinished(h);
   assert.equal(pending.length, 2, '새 요청이 아직 도는 동안에는 같은 재기를 겹쳐 보내지 않는다');
+});
+
+/* ── Fable solio-unified-update-v4-20261207 F2: 설정 방을 닫고 창을 숨긴 동안 끝난 자동 백업을 오탐하지 않는다 ── */
+function hiddenUnified(t) {
+  const long = [];
+  let snap = NEW_BAK();
+  const b = settingsBackup(() => snap);
+  // 10분 안전 시계만 잡아 두고 손으로 돌린다. 나머지 타이머는 곧바로 돈다
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api }, env: { setTimeout: (fn, ms) => { if (ms === UNIFIED_BK_TIMEOUT_MS) { long.push(fn); return -1; } return ms >= 600000 ? -1 : setTimeout(fn, 0); } }, updates: { check: async () => ({ state: 'current', currentVersion: '0.4.97' }) } });
+  const live = () => h.room().rows.find(r => r.key === 'update').more.find(x => x[0] === 'live')?.[1];
+  const reads = () => b.calls.filter(c => c[0] === 'snapshot');
+  return { h, b, long, live, reads, set: v => { snap = v; } };
+}
+const BAK_DONE_SNAP = () => ({ ...NEW_BAK({ available: null, current: '0.9.1', phase: 'done' }), engine: { installed: true, version: '0.9.1', host: true } });
+async function startHiddenUnified(t) {
+  const u = hiddenUnified(t);
+  await settle();
+  u.h.face.setState(signedIn());
+  await settle(30);
+  u.h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.deepEqual(bakBtn(u.h.room()).slice(0, 2), ['지금 업데이트', 'update-all']);
+  u.h.face.handle('room', { room: 'settings', key: 'update', act: 'update-all' });
+  u.set(NEW_BAK({ phase: 'running' }));
+  await settle(20);
+  assert.deepEqual(u.b.calls.filter(c => c[0] === 'update'), [['update']]);
+  assert.equal(u.long.length, 1, 'the 10 minute safety timer is set');
+  // 설정 방을 닫고 창을 트레이로 숨긴다
+  u.h.face.handle('escape');
+  await settle(10);
+  assert.notEqual(u.h.view.last().aside, 'settings');
+  u.h.view.isHidden = () => true;
+  u.h.face.handle('hidden');
+  await settle(10);
+  return u;
+}
+
+test('F2: with settings closed and the window hidden, the 10 minute timer reads the backup once without forceFeed and finishes instead of timing out', async t => {
+  const u = await startHiddenUnified(t);
+  // 숨은 동안 자동 백업이 끝났다
+  u.set(BAK_DONE_SNAP());
+  const before = u.reads().length;
+  u.long.shift()();
+  await settle(20);
+  const after = u.reads().slice(before);
+  assert.equal(after.length, 1, 'read exactly once: ' + JSON.stringify(after));
+  assert.ok(!after[0][1]?.forceFeed, 'no forceFeed');
+  // 다시 열면 완료로 끝나 있다(시간 초과 안내가 없다)
+  u.h.view.isHidden = () => false;
+  u.h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.notEqual(u.live(), UNIFIED_SAY.bkTimeout);
+  assert.equal(u.live(), '');
+  assert.ok(u.h.room().rows.find(r => r.key === 'update').more.some(x => x[0] === 'say' && x[1] === BAK_DONE_SAY), 'the finished install is said');
+});
+
+test('F2: with settings closed during a unified update, showing the hidden window again reads the backup at once', async t => {
+  const u = await startHiddenUnified(t);
+  u.set(BAK_DONE_SNAP());
+  const before = u.reads().length;
+  u.h.view.isHidden = () => false;
+  u.h.face.handle('visible');
+  await settle(20);
+  const after = u.reads().slice(before);
+  assert.ok(after.length >= 1, 'the backup is read right away');
+  assert.ok(after.every(c => !c[1]?.forceFeed), 'no forceFeed');
+  // 그 읽기로 끝이 나서 10분 시계가 돌아도 실패로 바뀌지 않는다
+  for (const fn of u.long.splice(0)) fn();
+  await settle(20);
+  u.h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.equal(u.live(), '');
 });
