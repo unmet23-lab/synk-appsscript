@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  ONECLICK_TOOLS, ONECLICK_GROUPS, ONECLICK_TITLE, ONECLICK_NEED_DEPT, OFFICE_AXIS_PROGS, OFFICE_SUBNAV_LABEL, AXIS, CHECKUP_AXIS_PROGS, OFFICE_ROOM_PROGS, SUBNAV_LABEL,
+  ONECLICK_TOOLS, ONECLICK_GROUPS, ONECLICK_TITLE, ONECLICK_NEED_DEPT, OFFICE_AXIS_PROGS, OFFICE_SUBNAV_LABEL, AXIS, AXIS_TABS, CHECKUP_AXIS_PROGS, OFFICE_ROOM_PROGS, SUBNAV_LABEL,
   buildOneclickHub, filterOneclickHub, buildCommandPalette, bizplanStatus, backupStatus, normalizeQuery, cleanText,
 } from '../renderer/solio-oneclick-hub.mjs';
 
@@ -211,7 +211,10 @@ test('command palette: tools, the two axes and community, both axes sub rooms, t
   // 사무실 축이 없고 커뮤니티 길이 없으면 그 이동은 없다
   const plain = buildCommandPalette({ hub: buildOneclickHub({}), seg: { tabs: ['oneclick', 'office'], on: 'oneclick' } });
   assert.deepEqual(plain.items.filter(i => i.id.startsWith('nav:')).map(i => i.id), ['nav:oneclick', 'nav:office']);
-  assert.deepEqual(buildCommandPalette({ hub: buildOneclickHub({}) }).items.filter(i => i.id.startsWith('nav:')).map(i => i.id), ['nav:oneclick', 'nav:office'], '탭을 모르면 2축 기본');
+  assert.deepEqual(buildCommandPalette({ hub: buildOneclickHub({}) }).items.filter(i => i.id.startsWith('nav:')).map(i => i.id), ['nav:oneclick', 'nav:office', 'nav:custom'], '탭을 모르면 3축 기본(2026-12-07 커스텀)');
+  // 팔레트의 「커스텀」은 커스텀 목록으로 간다
+  const custom = buildCommandPalette({ query: '커스텀', hub: buildOneclickHub({}) }).items[0];
+  assert.deepEqual([custom.id, custom.label, custom.run], ['nav:custom', '커스텀', { kind: 'nav', target: 'custom' }]);
   const first = (query, extra = {}) => buildCommandPalette({ query, hub, seg, checkupSubnav, officeSubnav, communityOn: true, subsOn: true, ...extra }).items[0]?.id;
   assert.equal(first('백업'), 'tool:backup');
   assert.equal(first('공모전'), 'tool:contests');
@@ -530,8 +533,8 @@ test('command palette view: the chosen row is kept by its id when late tools reb
   const pk = createCommandPaletteView(host, { doc, model: () => ({ theme: 'light', hub }), run: r => { ran.push(r); return true; } });
   pk.open();
   const input = host.children[0].children[0].children.find(c => c.dataset.cmdkInput !== undefined);
-  // 「설정」(이동 둘과 화면 테마 다음, 넷째 줄)을 고른다
-  for (let i = 0; i < 3; i++) dispatch(input, 'keydown', { key: 'ArrowDown' });
+  // 「설정」(이동 셋과 화면 테마 다음, 다섯째 줄)을 고른다
+  for (let i = 0; i < 4; i++) dispatch(input, 'keydown', { key: 'ArrowDown' });
   const list = host.children[0].children.find(c => c.dataset.cmdkList !== undefined);
   assert.equal(list.children.find(li => li.attrs['aria-selected'] === 'true').children[0].textContent, '설정');
   // 도구가 늦게 와 목록 앞에 13줄이 생겨도 고른 줄은 「설정」이다
@@ -1433,7 +1436,9 @@ function inspectOk(now, over = {}) {
 }
 
 test('2축 상수: 점검실과 사무실의 하위 방이 섞이지 않고, 탭 이름에 가운뎃점이 없다(설계 0절 P1-4 · P2-1)', () => {
-  assert.deepEqual(AXIS.map(a => [a.key, a.label]), [['oneclick', '점검실'], ['office', '사무실'], ['community', '커뮤니티']]);
+  assert.deepEqual(AXIS.map(a => [a.key, a.label]), [['oneclick', '점검실'], ['office', '사무실'], ['custom', '커스텀'], ['community', '커뮤니티']]);
+  assert.deepEqual(AXIS_TABS, ['oneclick', 'office', 'custom'], '머리 젤리 탭은 3축이다(2026-12-07)');
+  assert.equal(SUBNAV_LABEL.custom, '커스텀 목록');
   for (const w of ['점검실', '원클릭', 'pc', 'ai세팅', '최적화']) assert.ok(AXIS[0].keywords.includes(w), w);
   assert.deepEqual(CHECKUP_AXIS_PROGS, ['oneclick', 'pc', 'backup', 'subs', 'workflows']);
   assert.deepEqual(OFFICE_ROOM_PROGS, ['office', 'health', 'visits', 'rsi']);

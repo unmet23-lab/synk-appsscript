@@ -22,8 +22,24 @@ const PERMISSION_GUIDANCE = Object.freeze({
   auto_scoped: '맡은 부서 폴더 안의 일은 확인 없이 실행하되, 그 밖의 파일 수정이나 외부 전송은 실행 전에 확인을 받는다.',
 });
 const DEFAULTS = Object.freeze({reportStyle: 'brief', permissionMode: 'confirm'});
+// 솔리오 커스텀 메뉴(12-07): 손님이 고른 방과 도구의 차례. renderer/solio-custom-menu.mjs의 카탈로그와 같은 27개만 받는다.
+// null은 아직 한 번도 저장하지 않음, []는 손님이 모두 비움이다. 고른 차례만 바꾸는 저장은 prefsChosenAt을 건드리지 않는다
+const CUSTOM_MENU_KEYS = Object.freeze(['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi',
+  'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'settings', 'account']);
+const CUSTOM_MENU_MAX = 32;
+/* 넘어온 커스텀 메뉴가 그대로 저장할 수 있는 꼴인지: 빈 칸 없는 배열, 27개 이하, 모두 아는 이름, 겹침 없음 */
+function customMenuValid(v) {
+  if (!Array.isArray(v) || v.length > CUSTOM_MENU_KEYS.length) return false;
+  const seen = new Set();
+  for (let i = 0; i < v.length; i++) {
+    const k = v[i];
+    if (typeof k !== 'string' || !CUSTOM_MENU_KEYS.includes(k) || seen.has(k)) return false;
+    seen.add(k);
+  }
+  return true;
+}
 
-const defaults = () => ({v: 1, reportStyle: DEFAULTS.reportStyle, permissionMode: DEFAULTS.permissionMode, tutorialCompletedAt: null, featureTutorialsSeen: [], prefsChosenAt: null, updatedAt: null});
+const defaults = () => ({v: 1, reportStyle: DEFAULTS.reportStyle, permissionMode: DEFAULTS.permissionMode, tutorialCompletedAt: null, featureTutorialsSeen: [], prefsChosenAt: null, customMenu: null, updatedAt: null});
 const goodTime = v => Number.isSafeInteger(v) && v > 0;
 function normalise(raw) {
   const out = defaults();
@@ -35,6 +51,7 @@ function normalise(raw) {
   // 보고 스타일 · 실행 권한을 손님이 고른 때. 이 칸이 생기기 전 저장본은 처음 안내를 끝낸 때로 본다
   if (goodTime(raw.prefsChosenAt)) out.prefsChosenAt = raw.prefsChosenAt;
   else if (out.tutorialCompletedAt) out.prefsChosenAt = out.tutorialCompletedAt;
+  if (Array.isArray(raw.customMenu)) out.customMenu = [...new Set(raw.customMenu.filter(k => typeof k === 'string' && CUSTOM_MENU_KEYS.includes(k)))].slice(0, CUSTOM_MENU_MAX);
   if (goodTime(raw.updatedAt)) out.updatedAt = raw.updatedAt;
   return out;
 }
@@ -45,7 +62,7 @@ function damaged(raw) {
   return !PERMISSION_MODES.includes(raw.permissionMode);
 }
 const view = p => ({reportStyle: p.reportStyle, permissionMode: p.permissionMode, tutorialCompletedAt: p.tutorialCompletedAt,
-  featureTutorialsSeen: [...p.featureTutorialsSeen], updatedAt: p.updatedAt});
+  featureTutorialsSeen: [...p.featureTutorialsSeen], customMenu: Array.isArray(p.customMenu) ? [...p.customMenu] : null, updatedAt: p.updatedAt});
 /* 보고 스타일과 실행 권한에 맞는 지시 문장 두 줄 */
 function guidanceLines(prefs) {
   const p = normalise(prefs);
@@ -116,13 +133,17 @@ function createSolioUserPrefs({userData, getAuthState, fsImpl = fsp, now = Date.
   function update(patch) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return Promise.resolve({ok: false, code: 'VALUE'});
     const keys = Object.keys(patch);
-    if (!keys.length || keys.some(k => !['reportStyle', 'permissionMode'].includes(k))) return Promise.resolve({ok: false, code: 'VALUE'});
+    if (!keys.length || keys.some(k => !['reportStyle', 'permissionMode', 'customMenu'].includes(k))) return Promise.resolve({ok: false, code: 'VALUE'});
     if (patch.reportStyle !== undefined && !REPORT_STYLES.includes(patch.reportStyle)) return Promise.resolve({ok: false, code: 'VALUE'});
     if (patch.permissionMode !== undefined && !PERMISSION_MODES.includes(patch.permissionMode)) return Promise.resolve({ok: false, code: 'VALUE'});
+    if (patch.customMenu !== undefined && !customMenuValid(patch.customMenu)) return Promise.resolve({ok: false, code: 'VALUE'});
+    const chose = patch.reportStyle !== undefined || patch.permissionMode !== undefined;
     return mutate(prefs => {
       if (patch.reportStyle !== undefined) prefs.reportStyle = patch.reportStyle;
       if (patch.permissionMode !== undefined) prefs.permissionMode = patch.permissionMode;
-      prefs.prefsChosenAt = now();
+      if (patch.customMenu !== undefined) prefs.customMenu = [...patch.customMenu];
+      // 커스텀 메뉴만 바꾸는 저장은 「손님이 보고 스타일과 실행 권한을 고른 때」가 아니다. 직원 실행 정책이 덩달아 켜지지 않게 한다
+      if (chose) prefs.prefsChosenAt = now();
     }, patch.permissionMode !== undefined);
   }
   function completeTutorial(input) {
@@ -177,4 +198,4 @@ function createSolioUserPrefs({userData, getAuthState, fsImpl = fsp, now = Date.
   return {snapshot, update, completeTutorial, markFeatureSeen, resetTutorials, promptGuidance, executionPolicy, rulesFor, accountChanged, root};
 }
 
-module.exports = {createSolioUserPrefs, guidanceLines, normalise, REPORT_STYLES, PERMISSION_MODES, FEATURE_TUTORIALS, REPORT_LABELS, PERMISSION_LABELS, REPORT_GUIDANCE, PERMISSION_GUIDANCE, DEFAULTS};
+module.exports = {createSolioUserPrefs, guidanceLines, normalise, REPORT_STYLES, PERMISSION_MODES, FEATURE_TUTORIALS, REPORT_LABELS, PERMISSION_LABELS, REPORT_GUIDANCE, PERMISSION_GUIDANCE, DEFAULTS, CUSTOM_MENU_KEYS};

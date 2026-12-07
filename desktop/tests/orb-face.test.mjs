@@ -3168,8 +3168,8 @@ test('첫 화면 (12-02, 2축 12-07 점검실 | 사무실): the 「SOLIO ⌄」 
   await settle();
   let s = plain.view.last();
   // 구독과 정산은 점검실의 하위 탭이라 펼침에 따로 서지 않는다(2026-12-07)
-  assert.deepEqual(s.fan.rooms.map(r => [r.key, r.label, r.current]), [['oneclick', '점검실', true], ['office', '사무실', false]]);
-  assert.deepEqual([s.room.seg.tabs, s.room.seg.on, s.room.prog, s.room.todo.open], [['oneclick', 'office'], 'oneclick', 'oneclick', false], '들어오면 점검실 원클릭이 첫 화면이다');
+  assert.deepEqual(s.fan.rooms.map(r => [r.key, r.label, r.current]), [['oneclick', '점검실', true], ['office', '사무실', false], ['custom', '커스텀', false]]);
+  assert.deepEqual([s.room.seg.tabs, s.room.seg.on, s.room.prog, s.room.todo.open], [['oneclick', 'office', 'custom'], 'oneclick', 'oneclick', false], '들어오면 점검실 원클릭이 첫 화면이다');
   assert.deepEqual(s.room.officeSubnav.items.map(i => [i.key, i.label]), [['office-oneclick', '사무실 원클릭'], ['todo', '일감 확인'], ['bizplan', '사업계획서']]);
   assert.equal(s.room.officeSubnav.on, null, '점검실에서는 사무실 하위 탭 줄이 서지 않는다');
   assert.deepEqual([s.room.subnav?.axis, s.room.subnav?.on], ['oneclick', 'oneclick'], '점검실 하위 탭 줄이 선다');
@@ -3216,11 +3216,11 @@ test('첫 화면 (12-02, 2축 12-07 점검실 | 사무실): the 「SOLIO ⌄」 
   h.face.setState(signedIn());
   await settle(20);
   s = h.view.last();
-  assert.deepEqual([s.room.seg.tabs, s.room.seg.on], [['oneclick', 'office'], 'oneclick']);
+  assert.deepEqual([s.room.seg.tabs, s.room.seg.on], [['oneclick', 'office', 'custom'], 'oneclick']);
   assert.deepEqual(s.room.officeSubnav.items.map(i => i.key), ['office-oneclick', 'todo', 'office', 'bizplan']);
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(r => r.key), ['oneclick', 'office'], '펼침도 2축이다(커뮤니티 길이 없는 앱, 구독과 정산은 점검실의 하위 탭이다)');
+  assert.deepEqual(h.view.last().fan.rooms.map(r => r.key), ['oneclick', 'office', 'custom'], '펼침도 3축이다(커뮤니티 길이 없는 앱, 구독과 정산은 점검실의 하위 탭이다)');
   h.face.handle('close-switch');
   await settle();
   assert.equal(h.face.handle('room-go', 'office'), true);

@@ -38,6 +38,7 @@ import { mountSolioMotif } from './solio-motif-view.mjs';
 import { THEME_EVENT, DARK_QUERY, applyTheme, readResolvedTheme, toggledTheme } from './solio-theme.mjs';
 import { createCommandPaletteView } from './solio-oneclick-hub-view.mjs';
 import { createOneclickCockpitView } from './solio-oneclick-cockpit-view.mjs';
+import { createCustomMenuView } from './solio-custom-menu-view.mjs';
 
 /* window로 보낸 합성 이벤트처럼 Node가 아닌 대상은 contains에 넘기지 않는다(Electron 화면 검수) */
 const isNode = n => !!n && typeof n.nodeType === 'number';
@@ -167,7 +168,7 @@ function markup() {
     <div class="here">
       <button class="here-orb" type="button" data-orb-act="open-switch" aria-expanded="false" aria-label="다른 공간으로 가기"></button>
       <button class="here-name" type="button" data-orb-act="open-switch" aria-expanded="false" aria-label="다른 공간으로 가기"><span data-here-text>SOLIO</span>${CHEVRON}</button>
-      <div class="seg" role="tablist" aria-label="보기" data-orb-seg hidden><span class="jelly" aria-hidden="true" data-seg-jelly></span><button type="button" role="tab" aria-selected="true" data-orb-act="seg" data-orb-arg="oneclick">점검실</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="office">사무실<i class="seg-dot" aria-hidden="true" data-seg-dot hidden></i></button></div>
+      <div class="seg" role="tablist" aria-label="보기" data-orb-seg hidden><span class="jelly" aria-hidden="true" data-seg-jelly></span><button type="button" role="tab" aria-selected="true" data-orb-act="seg" data-orb-arg="oneclick">점검실</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="office">사무실<i class="seg-dot" aria-hidden="true" data-seg-dot hidden></i></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="custom">커스텀</button></div>
       <nav class="rail" aria-label="이 공간의 프로그램" data-orb-rail hidden>
         <button class="obj" type="button" data-orb-prog="subs" aria-current="false" style="--k:0">${PROGRAM_ICON.subs}<span class="obj-n"></span></button>
         <button class="obj" type="button" data-orb-prog="backup" aria-current="false" style="--k:1">${PROGRAM_ICON.backup}<span class="obj-n"></span></button>
@@ -184,7 +185,7 @@ function markup() {
     <section data-runtime-bar="subs" hidden></section>
     <div class="todo-bar" data-todo-bar hidden><span class="todo-n" data-todo-n></span><button class="todo-go" type="button" data-orb-act="todo-start" data-todo-go>1순위부터 처리</button></div>
     <!-- 머리 오른쪽 단추는 보이는 차례(찾기, 커뮤니티, 알림, 설정)대로 적어 Tab 초점이 앞뒤로 뛰지 않게 한다. 자리는 CSS가 정한다(GPT 2차 검수 GA8) -->
-    <button class="palette-btn" type="button" data-orb-act="palette-open" data-palette-btn aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" title="찾기 (Ctrl+K)" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg><span>찾기</span><kbd>Ctrl K</kbd></button>
+    <button class="palette-btn" type="button" data-orb-act="palette-open" data-palette-btn aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" aria-label="찾기" title="찾기 (Ctrl+K)" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg><span>찾기</span><kbd>Ctrl K</kbd></button>
     <button class="community-btn" type="button" data-orb-act="community" data-orb-arg="toggle" data-community-btn aria-expanded="false" aria-controls="orb-community" hidden>커뮤니티</button>
     <button class="inbox-btn" type="button" data-orb-act="inbox" data-orb-arg="toggle" data-inbox-btn aria-expanded="false" aria-controls="orb-inbox" aria-label="알림" hidden><span>알림</span><b data-inbox-n hidden></b></button>
     <button class="settings-btn" type="button" data-orb-act="settings-toggle" data-settings-btn aria-expanded="false" aria-label="설정" title="설정" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.4v2.1M10 15.5v2.1M17.6 10h-2.1M4.5 10H2.4M15.37 4.63l-1.49 1.49M6.12 13.88l-1.49 1.49M15.37 15.37l-1.49-1.49M6.12 6.12 4.63 4.63"/><circle cx="10" cy="10" r="5.4"/></svg><span>설정</span></button>
@@ -306,6 +307,7 @@ function markup() {
     </div>
     <section class="room room-bizplan" data-room="solio-bizplan" aria-label="사업계획서" hidden><div data-bizplan-host></div></section>
     <section class="room room-oneclick" data-room="solio-oneclick" aria-label="점검실 원클릭" hidden></section>
+    <section class="room room-custom" data-room="solio-custom" aria-label="커스텀 목록" hidden></section>
     <div class="todo-wrap" data-todo-wrap>
       <div class="todo-col">
         <div class="todo-deck" data-todo-deck aria-hidden="true" hidden></div>
@@ -576,6 +578,15 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   // 원클릭 방은 2026-12-06부터 콕핏(solio-oneclick-cockpit-view.mjs)이다. 13개 도구 목록(허브)은 Ctrl+K 팔레트가 그대로 쓴다
   // 두 원클릭 콕핏(점검실 · 사무실)이 같은 자리를 쓴다. 주 단추는 누른 콕핏의 종류를 함께 보낸다(설계 0절 P1-2)
   const ocView = createOneclickCockpitView(ocEl, p => { if (p?.act === 'run') onAction('oneclick-run', p.run); else if (p?.act === 'sweep') onAction('oneclick-sweep', p.kind === 'office' ? 'office' : 'checkup'); }, doc, { reduced: () => reduced() });
+  /* 셋째 축 「커스텀」의 목록 한 장(solio-custom-menu-view.mjs). 커스텀 목록(prog custom)이 열린 동안만 선다 */
+  const cuEl = $('[data-room="solio-custom"]');
+  const cuView = createCustomMenuView(cuEl, p => { onAction('custom-menu', p); }, doc, { reduced: () => reduced() });
+  function renderCustom(room, shown) {
+    const sc = shown && room?.custom ? room.custom : null;
+    cuEl.hidden = !sc;
+    if (sc) { if (stageEl.dataset.custom !== '1') stageEl.dataset.custom = '1'; } else if ('custom' in stageEl.dataset) delete stageEl.dataset.custom;
+    cuView.render(sc);
+  }
   const setBtn = $('[data-settings-btn]');
   let ocRoom = null, pkShown = false, pkWidth = '', setWidth = '';
   const pkView = createCommandPaletteView(pkEl, { doc,
@@ -612,9 +623,9 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     subnavEl.hidden = !on;
     if (on) { if (stageEl.dataset.subnav !== '1') stageEl.dataset.subnav = '1'; } else if ('subnav' in stageEl.dataset) delete stageEl.dataset.subnav;
     if (!on) return;
-    const navLabel = nav.axis === 'oneclick' ? '점검실의 방' : '사무실의 방';
+    const navLabel = nav.axis === 'oneclick' ? '점검실의 방' : nav.axis === 'custom' ? '커스텀의 방' : '사무실의 방';
     if (subnavEl.getAttribute('aria-label') !== navLabel) subnavEl.setAttribute('aria-label', navLabel);
-    subnavEl.dataset.axis = nav.axis === 'oneclick' ? 'oneclick' : 'office';
+    subnavEl.dataset.axis = nav.axis === 'oneclick' || nav.axis === 'custom' ? nav.axis : 'office';
     const key = JSON.stringify([nav.axis || '', nav.items.map(i => [i.key, i.label, !!i.alert]), nav.on]);
     if (key === subnavKey) return;
     const fa = doc.activeElement, had = fa && subnavEl.contains(fa) ? fa.dataset.orbArg : null;
@@ -1204,7 +1215,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 공간 펼침이 열린 동안에는 로비를 끈다. 펼침 글자는 검정 바탕용이다(Fable F1)
     const theme = lobbyTheme();
     // 원클릭 콕핏은 다크(기본)에서 로비 덮개 없이 솔리오 순흑 무대 위에 바로 그린다. 라이트를 고른 사람에게만 로비(라이트) 바탕을 깐다
-    const want = ui === 'ask' ? 'ask' : ui !== 'app' || stageEl.dataset.fan === '1' ? '' : 'todo' in stageEl.dataset ? 'todo' : 'oneclick' in stageEl.dataset && theme === 'light' ? 'oneclick' : '';
+    const want = ui === 'ask' ? 'ask' : ui !== 'app' || stageEl.dataset.fan === '1' ? '' : 'todo' in stageEl.dataset ? 'todo' : ('oneclick' in stageEl.dataset || 'custom' in stageEl.dataset) && theme === 'light' ? 'oneclick' : '';
     if (want === lobbyNow && theme === lobbyThemeNow) return;
     lobbyNow = want; lobbyThemeNow = theme;
     if (stageEl.dataset.lobbyTheme !== theme) stageEl.dataset.lobbyTheme = theme;
@@ -1491,6 +1502,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       renderOffice(null, false);
       renderBizplan(null, false);
       renderOneclick(null, false);
+      renderCustom(null, false);
       renderSubnav(null);
       return;
     }
@@ -1511,6 +1523,9 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (todoOpen) { app.solio.hidden = true; app.estimateBtn.hidden = true; app.estimateNote.hidden = true; for (const r of Object.values(readRooms)) r.room.hidden = true; app.office.hidden = true; }
     // 원클릭 허브와 사무실 하위 탭 줄(4축, 솔리오_로비리디자인_20261206 설계 3절 · 4절)
     renderOneclick(solio ? room : null, solio && s.layer === 'app' && s.mode === 'app' && (prog === 'oneclick' || prog === 'office-oneclick') && !!(prog === 'office-oneclick' ? room.officeCockpit : room.cockpit) && !asideName && !todoOpen);
+    // 셋째 축 커스텀 목록(prog custom). 곁방이나 카드가 서면 숨는다
+    renderCustom(solio ? room : null, solio && s.layer === 'app' && s.mode === 'app' && prog === 'custom' && !!room.custom && !asideName && !todoOpen);
+    syncLobby();
     // 하위 탭 줄은 일감 확인(카드)이 선 동안에도 남는다. 내 PC 진단 곁방에서도 점검실 하위 탭이 남아 한 번에 다른 점검실 방으로 간다(설계 0절 P1-3).
     // 설정 · 내 계정 곁방에서는 숨긴다(Fable F4, 그 곁방의 subnav는 고른 칸이 없다)
     renderSubnav(solio && s.layer === 'app' && s.mode === 'app' && (!asideName || asideName === 'pc') ? room.subnav || null : null);
@@ -1541,6 +1556,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 방이 가려진 동안(옛 화면, 다른 공간) 스크롤은 사건 없이 0으로 돌아온다. 그릴 때마다 위쪽 흐림 표시를 지금 스크롤에 맞춘다(0.4.97 검수 A3)
     for (const r of [app.solio, app.backup, app.visits, app.health, app.workflows, app.rsi, app.office, todoWrap, ...Object.values(app.asides).map(a => a.room)]) if (r.classList.contains('scrolled') && !(r.scrollTop > 0)) r.classList.remove('scrolled');
     if (ocEl.classList.contains('scrolled') && !(ocEl.scrollTop > 4)) ocEl.classList.remove('scrolled');
+    if (cuEl.classList.contains('scrolled') && !(cuEl.scrollTop > 4)) cuEl.classList.remove('scrolled');
     layers.app.setAttribute('aria-label', solio ? '솔리오' : room.space === 'workspace' ? 'Workspace' : 'PULSE');
     if (solio) {
       const t = room.solio;
@@ -1676,7 +1692,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   }
   /* 다른 프로그램의 방이 뜰 때 안의 것들이 차례로 떠오른다(시안 flashRoom) */
   function enterRoom(prog) {
-    const el = app.asides[prog]?.room || readRooms[prog]?.room || (prog === 'office' ? app.office : prog === 'bizplan' ? bizRoom : prog === 'oneclick' ? ocEl : null) || app.solio;
+    const el = app.asides[prog]?.room || readRooms[prog]?.room || (prog === 'office' ? app.office : prog === 'bizplan' ? bizRoom : prog === 'oneclick' ? ocEl : prog === 'custom' ? cuEl : null) || app.solio;
     el.scrollTop = 0;
     el.classList.remove('scrolled');
     // 사업계획서 방은 안쪽(방 화면)이 스크롤하고 그 자리를 지킨다(카드에서 온 줄). 위 끝 흐림은 안쪽 자리에 다시 맞춘다(검수 A1)
@@ -1714,6 +1730,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 첫 화면 판(카드와 끝낸 일)도 같다. 좁은 창에서 내리면 머리(SOLIO · 젤리 홈) 밑으로 지나는 글을 흐려 겹쳐 보이지 않게 한다
     // 원클릭 허브는 조금(4px 넘게) 내려야 위 끝을 흐린다. 머리(SOLIO · 젤리 홈 · 오른쪽 단추) 밑으로 지나는 카드를 가린다(GPT 검수 GB7)
     if (r === ocEl) { const down = r.scrollTop > 4; if (r.classList.contains('scrolled') !== down) r.classList.toggle('scrolled', down); }
+    // 커스텀 목록도 콕핏처럼 조금 내려야 위 끝을 흐린다
+    else if (r === cuEl) { const down = r.scrollTop > 4; if (r.classList.contains('scrolled') !== down) r.classList.toggle('scrolled', down); }
     else if (r && r.nodeType === 1 && (r.classList.contains('room') || r.classList.contains('todo-wrap'))) r.classList.toggle('scrolled', r.scrollTop > 0);
     // 사업계획서 방은 안쪽(방 화면)이 스크롤한다. 방에 표시를 붙여 위 끝을 흐린다
     else if (r === bizHost) bizRoom.classList.toggle('scrolled', r.scrollTop > 0);
@@ -2547,7 +2565,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (app.rsi) back.push(app.rsi);
     const rtSubsEl = $('[data-runtime-bar="subs"]');
     if (rtSubsEl) back.push(rtSubsEl);
-    back.push(ibBtn, ibEl, cmBtn, cmEl, ocEl, subnavEl, pkBtn, setBtn);
+    back.push(ibBtn, ibEl, cmBtn, cmEl, ocEl, cuEl, subnavEl, pkBtn, setBtn);
     // 알림함이 서 있으면 가려진 방들도 Tab 차례와 낭독기에서 빠진다(머리 줄의 단추는 그대로 쓴다. 오른쪽 위 「설정」과 「찾기」도 머리 줄이다, GPT 검수 GA4)
     ibCovered = 'inbox' in stageEl.dataset ? back.filter(x => x !== ibBtn && x !== ibEl && x !== cmBtn && x !== setBtn && x !== pkBtn && ![app.nameBtn, app.rail, app.seg, app.todoBar].includes(x)) : [];
     // 다가가 머물러 연(고정하지 않은) 펼침이면 옮기기 전 자리를 기억해 두고, 닫을 때 초점이 구에 그대로 있으면 그 자리로 돌려놓는다(최종 검수 F5)
@@ -3304,6 +3322,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       case 'current-name': return sw.names.querySelector('[aria-current="true"]') || sw.names.querySelector('button');
       case 'here': return app.orbBtn;
       case 'oneclick': return ocEl.hidden ? null : ocEl.querySelector('[data-oc-title]');
+      case 'custom': return cuEl.hidden ? null : cuView.title();
       case 'share': return app.share?.querySelector('.share-tile') || app.share?.querySelector('.share-cancel') || null;
       // 방이 열리면 그 방의 맨 위 문장에 초점을 둔다. 낭독기는 결론 문장부터 읽는다(2단계 둘째 조각 설계 1.3절)
       case 'aside': return app.asides[scene?.aside]?.say || null;
@@ -3745,7 +3764,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const onPageShow = event => { onAction('pageshow', event?.persisted === true); };
   const onPageHide = () => { if (ask.input) ask.input.value = ''; stage.pause(); };
   const onQaGuest = () => { onAction('qa-guest'); };
-  const resizeObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => { if (!app.backup.hidden) placeHelper(board.at); placeTodoBar(); if (app.workflows && !app.workflows.hidden) onAction('workflow-board-place'); if (app.bakDoor && !app.backup.hidden && !app.bakDoor.hidden) onAction('backup-door-place'); placeWfTabs(); if (scene?.layer === 'switch') layoutSwitch(); if (fanShown()) layoutFan(); if (scene?.mode === 'app' || scene?.mode === 'legacy') syncDragGap(scene.mode === 'legacy'); }) : null;
+  const resizeObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => { if (!app.seg.hidden && segOn != null) placeJelly(false); if (!app.backup.hidden) placeHelper(board.at); placeTodoBar(); if (app.workflows && !app.workflows.hidden) onAction('workflow-board-place'); if (app.bakDoor && !app.backup.hidden && !app.bakDoor.hidden) onAction('backup-door-place'); placeWfTabs(); if (scene?.layer === 'switch') layoutSwitch(); if (fanShown()) layoutFan(); if (scene?.mode === 'app' || scene?.mode === 'legacy') syncDragGap(scene.mode === 'legacy'); }) : null;
 
   root.addEventListener('click', onClick);
   root.addEventListener('scroll', onRoomScroll, true);
@@ -3886,7 +3905,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       officeFloor.dispose();
       try { rtSubsWatch?.disconnect?.(); } catch { /* 이미 끊겼다 */ }
       cmRoom.close(); cmView.dispose();
-      ocView.dispose(); pkView.close({ restore: false }); pkView.dispose();
+      ocView.dispose(); cuView.dispose(); pkView.close({ restore: false }); pkView.dispose();
       ideaView?.dispose();
       officeTasks.dispose();
       dropBizplan();

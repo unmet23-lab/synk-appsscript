@@ -81,7 +81,7 @@ const SUB_KEYS = r => r.officeSubnav?.items.map(i => i.key) || [];
 test('2축: every member gets 점검실 · 사무실, Solio opens on 점검실 원클릭, and 사무실 opens 사무실 원클릭 first with its sub tabs standing', async t => {
   const h = await enter(t, { office: officeApi(board()).api });
   let r = h.room();
-  assert.deepEqual([r.seg.tabs, r.seg.on, r.prog, r.todo.open], [['oneclick', 'office'], 'oneclick', 'oneclick', false], '점검실 원클릭이 첫 화면이다');
+  assert.deepEqual([r.seg.tabs, r.seg.on, r.prog, r.todo.open], [['oneclick', 'office', 'custom'], 'oneclick', 'oneclick', false], '점검실 원클릭이 첫 화면이다');
   assert.ok(r.cockpit?.visible, '콕핏 장면');
   assert.deepEqual(r.cockpit.rows.map(x => [x.no, x.key]), [['01', 'pc'], ['02', 'backup'], ['03', 'ai'], ['04', 'runtime'], ['05', 'update']]);
   assert.deepEqual(SUB_KEYS(r), ['office-oneclick', 'todo', 'office', 'bizplan']);
@@ -90,7 +90,7 @@ test('2축: every member gets 점검실 · 사무실, Solio opens on 점검실 �
   assert.deepEqual([r.subnav.axis, r.subnav.on, r.subnav.items.map(i => i.key)], ['oneclick', 'oneclick', ['oneclick', 'subs']], '점검실 하위 탭 줄이 선다(진단 · 백업 · 협업 흐름 다리가 없는 회원)');
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(x => [x.key, x.label]), [['oneclick', '점검실'], ['office', '사무실']]);
+  assert.deepEqual(h.view.last().fan.rooms.map(x => [x.key, x.label]), [['oneclick', '점검실'], ['office', '사무실'], ['custom', '커스텀']]);
   h.face.handle('close-switch');
   // 사무실: 처음에는 사무실 원클릭이다(설계 0절 P1-1). 그 아래 하위 탭으로 일감 확인 · AI 직원 · 사업계획서를 오간다
   assert.equal(h.face.handle('seg', 'office'), true);
@@ -134,7 +134,7 @@ test('2축: every member gets 점검실 · 사무실, Solio opens on 점검실 �
 test('2축: a plain member gets both tabs too, and every old room-go key still answers', async t => {
   const h = await enter(t);
   const r = h.room();
-  assert.deepEqual(r.seg.tabs, ['oneclick', 'office']);
+  assert.deepEqual(r.seg.tabs, ['oneclick', 'office', 'custom']);
   assert.deepEqual(SUB_KEYS(r), ['office-oneclick', 'todo', 'bizplan'], '사무실 원클릭, 일감 확인, 사업계획서는 모든 회원이 쓴다');
   assert.equal(h.face.handle('seg', 'office'), true, '사무실 칸은 모든 회원에게 열린다');
   await settle();
@@ -272,7 +272,7 @@ test('Ctrl+K and command-menu: the main process opens the palette, and palette r
   assert.equal(h.room().communityOn, true);
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(x => x.key), ['oneclick', 'office', 'community'], '커뮤니티 길이 있으면 끝에 선다');
+  assert.deepEqual(h.view.last().fan.rooms.map(x => x.key), ['oneclick', 'office', 'custom', 'community'], '커뮤니티 길이 있으면 끝에 선다');
   h.face.handle('close-switch');
   await settle();
   assert.equal(h.face.handle('oneclick-run', { kind: 'theme-toggle' }), true);
@@ -364,7 +364,7 @@ test('the real view: two jelly tabs, the cockpit on the Solio black (no lobby co
   await until(() => face.clientMode() === 'app' && stage.dataset.ui === 'app' && !appLayer.inert, 'the signed-in app layer');
   const tab = arg => root.querySelector(`[data-orb-seg] [data-orb-arg="${arg}"]`);
   await until(() => shown(tab('office')), 'the 사무실 tab');
-  assert.deepEqual([...root.querySelectorAll('[data-orb-seg] [role="tab"]')].map(b => b.textContent.replace(/\s+/g, '')), ['점검실', '사무실']);
+  assert.deepEqual([...root.querySelectorAll('[data-orb-seg] [role="tab"]')].map(b => b.textContent.replace(/\s+/g, '')), ['점검실', '사무실', '커스텀']);
   // 첫 화면: 콕핏. 다크에서는 로비 덮개를 쓰지 않는다
   const ck = await until(() => { const r = root.querySelector('[data-room="solio-oneclick"]'); return shown(r) && r.querySelector('[data-ck-open]') ? r : null; }, 'the one-click cockpit');
   assert.ok(!('lobby' in stage.dataset), '순흑 솔리오 무대 위에 바로 선다');
@@ -453,7 +453,7 @@ test('2축: a plain member finds 「구독과 정산」 under 점검실 and an e
   h.face.handle('open-switch');
   await settle();
   const rooms = h.view.last().fan.rooms;
-  assert.deepEqual(rooms.map(x => [x.key, x.label]), [['oneclick', '점검실'], ['office', '사무실']]);
+  assert.deepEqual(rooms.map(x => [x.key, x.label]), [['oneclick', '점검실'], ['office', '사무실'], ['custom', '커스텀']]);
   assert.ok(h.room().checkupSubnav.items.some(i => i.key === 'subs' && i.label === '구독과 정산'), '구독과 정산은 점검실의 하위 탭이다');
   assert.ok(rooms.every(x => !/[·—]/.test(x.label + x.desc)));
   h.face.handle('close-switch');

@@ -22,9 +22,11 @@ export const ONECLICK_NEED_DEPT = '부서를 먼저 만듭니다';
 export const AXIS = Object.freeze([
   Object.freeze({ key: 'oneclick', label: '점검실', keywords: ['점검실', '점검', '원클릭', 'oneclick', 'pc', 'ai세팅', '세팅', '최적화', '한번에', '홈', 'home', '도구', 'tools', 'checkup'] }),
   Object.freeze({ key: 'office', label: '사무실', keywords: ['사무실', 'office', '직원', '부서', '팀'] }),
+  // 셋째 칸 「커스텀」(2026-12-07): 손님이 고른 방과 도구만 모은 목록(solio-custom-menu.mjs)
+  Object.freeze({ key: 'custom', label: '커스텀', keywords: ['커스텀', '커스텀목록', '내목록', '즐겨찾기', '바로가기', 'custom', 'favorites'] }),
   Object.freeze({ key: 'community', label: '커뮤니티', keywords: ['커뮤니티', 'community', '게시판', '글'] }),
 ]);
-export const AXIS_TABS = Object.freeze(['oneclick', 'office']);
+export const AXIS_TABS = Object.freeze(['oneclick', 'office', 'custom']);
 
 /* 두 축의 하위 방(설계 0절 P1-4). 축마다 목록을 따로 두어 협업 흐름(workflows)이 사무실 길에 섞이지 않게 한다.
    OFFICE_ROOM_PROGS는 사무실 축 가운데 그 방을 열 수 있는 계정에만 서는 운영 방이다. 화면의 하위 탭 줄과 팔레트가 같은 이름을 쓴다 */
@@ -34,6 +36,7 @@ export const OFFICE_AXIS_PROGS = Object.freeze(['office-oneclick', 'todo', 'offi
 export const SUBNAV_LABEL = Object.freeze({
   oneclick: '점검실 원클릭', pc: '내 PC 진단', backup: '업무 백업', subs: '구독과 정산', workflows: '협업 흐름',
   'office-oneclick': '사무실 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강',
+  custom: '커스텀 목록',
 });
 // 예전 이름. 하위 호환으로 같은 표를 내보낸다
 export const OFFICE_SUBNAV_LABEL = SUBNAV_LABEL;
@@ -50,6 +53,7 @@ const SUBNAV_KEYWORDS = Object.freeze({
   visits: ['방문자와사이트', '방문자', '사이트', '링크', '생존', 'visits', 'site', 'analytics'],
   health: ['sns', 'sns상태', '계정건강', 'health'],
   rsi: ['시스템건강', '시스템', 'system', 'rsi'],
+  custom: ['커스텀목록', '커스텀', '내목록', 'custom'],
 });
 /* 하위 탭 하나가 여는 곳. 내 PC 진단은 곁방이고 나머지는 솔리오 방이다 */
 export const subnavRun = key => (key === 'pc' ? { kind: 'aside', key: 'pc' } : { kind: 'room', key });

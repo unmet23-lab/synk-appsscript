@@ -272,6 +272,8 @@ const OFFICE_FEATURE_ARGS={branding:officeBrandingArgs,homepage:officeHomepageAr
 // 솔리오 기본 6(보고 스타일 · 실행 권한 · 처음 안내), 유료 9(워크플로우 지도), 유료 3(직원 규칙 · MD): 정해진 값과 꼴만 새 객체로 건너간다. 계정 번호는 건너가지 않는다
 const SOLIO_REPORT_STYLES=['detailed','brief','ultrabrief'],SOLIO_PERMISSION_MODES=['readonly','confirm','auto_scoped'];
 const SOLIO_FEATURE_TUTORIALS=['office','competitors','market-demand','harness-clean','contests','pc-audit','workflows','export','employee-rules','auto-reply','branding','homepage'];
+// 솔리오 커스텀 메뉴(12-07): 손님이 고른 방과 도구의 차례. 정해진 27개 이름만, 겹침을 덜어 새 배열로 건너간다
+const SOLIO_CUSTOM_MENU_KEYS=['oneclick','pc','backup','subs','workflows','office-oneclick','todo','office','bizplan','health','visits','rsi','contests','competitors','market-demand','idea','branding','homepage','auto-reply','harness-clean','oss','motif','export','books','community','settings','account'];
 const SOLIO_WORKFLOW_NODES=['writer','reviewPrimary','reviewFinal','collectDesign','collectOss','collectContests'];
 const SOLIO_WORKFLOW_MODELS=['claude-opus-5-5','claude-fable-5-2','claude-haiku-5-5','gpt-6.2-sol-max','gpt-6.2-astra','gpt-6-luna','gemini-4-neon','gemini-4-carbon-high'];
 const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','claude_lead'];
@@ -289,10 +291,18 @@ function siteProbeAdd(input){
 function solioPrefsPatch(input){
   if(!solioPlain(input))return null;
   const keys=Object.keys(input);
-  if(!keys.length||keys.some(k=>!['reportStyle','permissionMode'].includes(k)))return null;
+  if(!keys.length||keys.some(k=>!['reportStyle','permissionMode','customMenu'].includes(k)))return null;
   if(input.reportStyle!==undefined&&!SOLIO_REPORT_STYLES.includes(input.reportStyle))return null;
   if(input.permissionMode!==undefined&&!SOLIO_PERMISSION_MODES.includes(input.permissionMode))return null;
-  return {...(input.reportStyle!==undefined?{reportStyle:input.reportStyle}:{}),...(input.permissionMode!==undefined?{permissionMode:input.permissionMode}:{})};
+  let customMenu;
+  if(input.customMenu!==undefined){
+    const list=input.customMenu;
+    if(!Array.isArray(list)||list.length>SOLIO_CUSTOM_MENU_KEYS.length)return null;
+    const seen=new Set();
+    for(let i=0;i<list.length;i++){const v=list[i];if(typeof v!=='string'||!SOLIO_CUSTOM_MENU_KEYS.includes(v))return null;seen.add(v);}
+    customMenu=[...seen];
+  }
+  return {...(input.reportStyle!==undefined?{reportStyle:input.reportStyle}:{}),...(input.permissionMode!==undefined?{permissionMode:input.permissionMode}:{}),...(customMenu?{customMenu}:{})};
 }
 function solioPrefsTutorial(input){
   return solioPlain(input)&&Object.keys(input).length===2&&SOLIO_REPORT_STYLES.includes(input.reportStyle)&&SOLIO_PERMISSION_MODES.includes(input.permissionMode)
