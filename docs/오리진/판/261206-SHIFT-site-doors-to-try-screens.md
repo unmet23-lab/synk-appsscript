@@ -1,12 +1,12 @@
 # 이미 손님이 오는 소개 쪽과 검색에서 체험 화면으로 들어오는 문을 낸다
 
-- 상태: 만드는중
+- 상태: 반영됨
 - 부서: SHIFT
 - 크기: 작음
 - 차례: 9
 - 만든날: 2026-12-06
-- 결과: https://synk.im/ai/ · https://synk.im/korean/ · https://synk.im/en/korean/ 첫 화면 `.hero-go` 체험 입구 링크 및 https://synk.im/sitemap.xml 4주소 추가(총 30주소) 공개 완료 (2026-12-06, synk-policy `d189ce9`, 바이트 4/4 일치, 배포 점검 `47652468945` 통과)
-- 검수:
+- 결과: https://synk.im/ai/ · https://synk.im/korean/ · https://synk.im/en/korean/ 첫 화면 체험 입구 · https://synk.im/sitemap.xml 30주소 (synk-policy d189ce9, 12-06 공개)
+- 검수: 첫 검수 통과
 - 유호님:
 
 ## 한 문장
@@ -84,3 +84,7 @@ AI 강의 소개를 읽으러 온 사람이 설명만 보고 나가지 않고 �
 - 2026-12-07 05:08 총괄 · Gemini 네온: 적음 — 2026-12-07 개편: 구 SHIFT(AI 교육) 카드 — 엔터테인먼트 교육 부서(LAB) 소관으로 이관됨(식별자·결과 주소 유지)
 - 2026-12-07 04:27 기획 · sched-origin-plan-1207-0421: 기획됨 — 글: 보류 까닭(판 밖에서 만든다)이 풀렸다: 12-06 23:43 기록대로 synk-policy d189ce9로 공개됐고 GPT 6.2 · Fable 5.2 교차 검수와 완료 조건 6/6 대조가 남았다. 구현은 다시 짓지 않고 공개본과 기록으로 완료 조건을 대 본 뒤 검수 칸을 채워 반영됨으로 닫는다
 - 2026-12-07 10:49 구현 · wsched-origin-build-1207-1040-36744: 만드는중 — 설계 「df06b8227897」 근거 「통과 2026-12-07」
+- 2026-12-07 11:04 구현 · wsched-origin-build-1207-1040-36744: 검수중
+- 2026-12-07 11:32 구현 · wsched-origin-build-1207-1040-36744: 반영됨 — 검수 「첫 검수 통과」 검수자 「GPT → Opus 대체(Fable 몫 91~100% · Claude CLI 계정 확인 오류)」 검수묶음 「origin-261206-SHIFT-site-doors-to-try-screens-a」 결과 「https://synk.im/ai/ · https://synk.im/korean/ · https://synk.im/en/korean/ 첫 화면 체험 입구 · https://synk.im/sitemap.xml 30주소 (synk-policy d189ce9, 12-06 공개)」
+- 2026-12-07 11:32 구현 · wsched-origin-build-1207-1040-36744: 적음 — 다시 짓지 않고 라이브로 대 봄: 링크 수 · .hero-go 자리 · 대비(ai 약 21:1, korean 15.12:1) · 320/390/768/1440 넘침 0 · 390 주 단추 자리 그대로 · sitemap 30 · 390 흐름 복사/세 문제 끝 콘솔 0(자동화 브라우저라 방문 측정에 안 잡힘). GPT GA1(P2, 공용 text-link 아래 테두리)은 장이 기존 겉을 쓰라 해 안함. 최종 검수 P3: 셋째 완료 조건의 「밑줄」을 「text-link 겉 외에 더한 밑줄(text-decoration)」로 좁히면 같은 지적이 되풀이되지 않는다 — 기획 몫. Claude CLI 검수 길이 두 번 계정 확인 오류(auth status 시간 초과 · 레지스트리 정책 확인 실패)로 막혀 Agent 길 Opus 대체로 받음
+- 2026-12-07 11:32 구현 · wsched-origin-build-1207-1040-36744: 적음 — 재는 길: /shift/ai-one-task/ 복사(ai_one_task_copy)는 이미 세는 중 — 따로 기다릴 장 없음
