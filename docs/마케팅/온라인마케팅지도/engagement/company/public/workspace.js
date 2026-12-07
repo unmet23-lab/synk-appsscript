@@ -1,7 +1,7 @@
 'use strict';
 
 // A persistent same-origin module keeps conversations and drafts alive across tabs.
-const workspaceModule={userId:null,host:null,frame:null,ready:false,loadTimer:null,loadGeneration:0,loadDelayed:false,loadRetries:0,loadStartedAt:null,share:null,open:null,summary:null,summaryPending:false,summaryLastStartAt:0,summaryLastStartOrder:0,summaryAborts:[],summaryFailed:false,summaryAt:0,summaryOrder:0,readOrder:0,summaryGen:0,timer:null,unreadTimer:null,observer:null,slot:null,preload:false,messengerView:'list',voice:null,voiceTimer:null,voiceProbe:0};
+const workspaceModule={userId:null,host:null,frame:null,ready:false,loadTimer:null,loadGeneration:0,loadDelayed:false,loadRetries:0,loadStartedAt:null,share:null,open:null,summary:null,summaryPending:false,summaryCoalescedForce:false,summaryLastStartAt:0,summaryLastStartOrder:0,summaryAborts:[],summaryFailed:false,summaryAt:0,summaryOrder:0,readOrder:0,summaryGen:0,timer:null,unreadTimer:null,observer:null,slot:null,preload:false,messengerView:'list',voice:null,voiceTimer:null,voiceProbe:0};
 const workspaceViewNames={overview:'마케팅 현황',analysis:'성과 분석',history:'전체 추이',content:'콘텐츠 기획'};
 // 허용 화면 목록: 사무실 · 메신저 · 만들기 · SNS · 사람 · LAB 수업 · PATH 상담 · SHIFT 강의.
 const workspacePrimaryTabs=[['home','오늘','sun'],['messenger','메신저','chat'],['workroom','작업실','edit'],['social','SNS','megaphone'],['members','사람·조직','users'],['teaching','LAB 수업','book'],['path','PATH 업무','compass'],['students','학생 관리','users'],['lectures','SHIFT 강의','presentation']];
@@ -506,7 +506,7 @@ function resetWorkspaceModule(){
   // Removing the frame ends its document: the messenger stops capture and the SDK on pagehide.
   clearInterval(workspaceModule.timer);clearTimeout(workspaceModule.unreadTimer);stopWorkspaceModuleLoading();clearInterval(workspaceModule.voiceTimer);workspaceModule.observer?.disconnect();workspaceModule.host?.remove();document.getElementById('workspace-call')?.remove();
   for(const item of workspaceModule.summaryAborts||[])try{item?.ctrl?.abort();}catch{}
-  Object.assign(workspaceModule,{userId:null,host:null,frame:null,ready:false,loadTimer:null,loadDelayed:false,loadRetries:0,loadStartedAt:null,share:null,open:null,summary:null,summaryPending:false,summaryLastStartAt:0,summaryLastStartOrder:0,summaryAborts:[],summaryFailed:false,summaryAt:0,summaryOrder:0,summaryGen:(workspaceModule.summaryGen||0)+1,timer:null,unreadTimer:null,observer:null,slot:null,preload:false,voice:null,voiceTimer:null,voiceProbe:workspaceModule.voiceProbe+1});
+  Object.assign(workspaceModule,{userId:null,host:null,frame:null,ready:false,loadTimer:null,loadDelayed:false,loadRetries:0,loadStartedAt:null,share:null,open:null,summary:null,summaryPending:false,summaryCoalescedForce:false,summaryLastStartAt:0,summaryLastStartOrder:0,summaryAborts:[],summaryFailed:false,summaryAt:0,summaryOrder:0,summaryGen:(workspaceModule.summaryGen||0)+1,timer:null,unreadTimer:null,observer:null,slot:null,preload:false,voice:null,voiceTimer:null,voiceProbe:workspaceModule.voiceProbe+1});
 }
 function mountWorkspaceModule(){
   if(!state.user)return resetWorkspaceModule();
@@ -635,11 +635,14 @@ function renderWorkspaceAdminBadges({summaryOnly=false}={}){
   }
   if(typeof wsOfficeSyncAdminRow==='function')wsOfficeSyncAdminRow();
 }
-async function refreshWorkspaceSummary({force=false}={}){
+async function refreshWorkspaceSummary({force=false,coalesce=false}={}){
   if(!state.user)return;
   const startedAt=Date.now();
   // 짧은 15초 창 안의 중복 호출만 건너뛴다. 직전 요청이 응답 없이 멈춰도 20초 주기 폴링은 막히지 않는다.
   if(!force&&workspaceModule.summaryPending&&startedAt-workspaceModule.summaryLastStartAt<15000)return;
+  // 메신저 미읽음 이벤트처럼 짧은 간격으로 반복되는 강제 갱신은 진행 중 요청과 병합해 동시 폭주를 막고 완료 직후 1회 재조회한다.
+  if(coalesce&&workspaceModule.summaryPending&&startedAt-workspaceModule.summaryLastStartAt<15000){workspaceModule.summaryCoalescedForce=true;return;}
+  workspaceModule.summaryCoalescedForce=false;
   const userId=state.user.id,gen=workspaceModule.summaryGen,order=workspaceReadStamp();
   // 35초 넘게 응답 없는 hang 요청만 취소한다: 1초 간격 강제 갱신이나 21초 정상 느린 응답은 끊지 않으면서 영구 누적은 막는다.
   const aborts=workspaceModule.summaryAborts||(workspaceModule.summaryAborts=[]);
@@ -670,6 +673,10 @@ async function refreshWorkspaceSummary({force=false}={}){
     if(entry){const i=aborts.indexOf(entry);if(i>=0)aborts.splice(i,1);}
     if(gen===workspaceModule.summaryGen&&workspaceModule.summaryLastStartOrder===order){
       workspaceModule.summaryPending=false;
+      if(workspaceModule.summaryCoalescedForce&&state.user?.id===userId){
+        workspaceModule.summaryCoalescedForce=false;
+        void refreshWorkspaceSummary({force:true,coalesce:true});
+      }
     }
   }
 }
@@ -778,7 +785,7 @@ window.addEventListener('message',event=>{
   if(type==='messenger:ready'){stopWorkspaceModuleLoading();workspaceModule.loadDelayed=false;workspaceModule.ready=true;syncWorkspaceLoading();sendWorkspaceMessage(workspaceThemeMessage());sendWorkspaceMessage({type:'workspace:visible',visible:state.tab==='messenger'&&!workspaceBlocksBackground()});if(workspaceModule.share)sendWorkspaceMessage(workspaceModule.share);if(state.tab==='messenger'&&workspaceModule.open)sendWorkspaceMessage(workspaceModule.open);return;}
   if(type==='messenger:open-received'){if(event.data.requestId===workspaceModule.open?.requestId)workspaceModule.open=null;return;}
   if(type==='messenger:share-received'){if(event.data.requestId===workspaceModule.share?.requestId)workspaceModule.share=null;return;}
-  if(type==='messenger:unread'){clearTimeout(workspaceModule.unreadTimer);workspaceModule.unreadTimer=setTimeout(()=>void refreshWorkspaceSummary({force:true}),400);return;}
+  if(type==='messenger:unread'){clearTimeout(workspaceModule.unreadTimer);workspaceModule.unreadTimer=setTimeout(()=>void refreshWorkspaceSummary({force:true,coalesce:true}),400);return;}
   if(type==='messenger:team'){state.tab='members';state.workspaceToolsOpen=false;render();return;}
   if(type==='messenger:auth-expired'){
     state.user=null;state.data=null;state.report=null;state.authMode='login';state.hypeRequest++;state.hype=null;state.workspaceToolsOpen=false;

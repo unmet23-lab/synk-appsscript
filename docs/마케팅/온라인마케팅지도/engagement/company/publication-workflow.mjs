@@ -138,12 +138,23 @@ export function createPublicationWorkflowService({store,studio,publicationInbox,
       }
     }
     const observations=new Set(),recorded=new Set(ownedEntries.flatMap(entry=>(entry.checkpoints||[]).filter(hasObservation).map(checkpoint=>observationKey(entry,checkpoint))));
+    const activeOwned=ownedEntries.filter(entry=>entry.active!==false);
+    const bulkLinkChecks=publicationLinks&&typeof publicationLinks.getMany==='function'&&activeOwned.length
+      ?publicationLinks.getMany(user,activeOwned.map(entry=>({kind:'post',id:entry.id})))
+      :null;
+    let activeIdx=0;
     for(const entry of ownedEntries){
       if(entry.active===false)continue;
       if(publicationLinks){
-        const check=available(()=>publicationLinks.get(user,{kind:'post',id:entry.id}))?.check;
+        let check=null;
+        if(bulkLinkChecks){
+          const outcome=bulkLinkChecks[activeIdx];
+          if(outcome?.ok)check=outcome.check;
+          else if(outcome?.error&&![403,404,409,422].includes(outcome.error.status))throw outcome.error;
+        }else check=available(()=>publicationLinks.get(user,{kind:'post',id:entry.id}))?.check;
         if(check?.status==='error'&&check.canCheck)items.push({id:`publication:link:post:${entry.id}`,kind:'publication_link',group:'next',title:entry.title||entry.channelName||'게시한 콘텐츠',text:check.detail||'기록한 게시 주소에 접속하니 오류가 났어요. 게시물이 그대로 있는지 봐 주세요.',href:publicationWorkflowHref('link',{entryId:entry.id}),status:'link-error',statusLabel:'게시 링크 오류',actionLabel:'링크 보기',createdAt:entry.createdAt,updatedAt:check.checkedAt||entry.updatedAt||entry.createdAt,entryId:entry.id,channelId:entry.channelId,platform:entry.platform});
       }
+      activeIdx++;
       for(const checkpoint of entry.checkpoints||[]){
         if(![24,72].includes(checkpoint.hours))continue;
         const due=instant(checkpoint.dueAt),closes=instant(checkpoint.closesAt);if(due===null||due>at)continue;

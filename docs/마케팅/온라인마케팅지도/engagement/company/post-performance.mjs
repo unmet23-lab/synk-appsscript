@@ -280,18 +280,59 @@ export function createPostPerformanceService({ store, clock = () => new Date().t
     const safe = withoutLease(checkpoint), plan = windowPlan(row, checkpoint);
     return plan ? { ...safe, window: withoutLease(plan) } : safe;
   }
+  // Process-local snapshot of immutable postPerformanceEntries rows keyed by store generation + SQLite data_version.
+  // Reads directly from SQLite on miss (bypassing store.readScope) and commits only when generation + data_version
+  // match before and after the read, so stale readScope JSON or concurrent external commits cannot poison the cache.
+  // Never caches permissions or user projections; every caller still evaluates currentUser and live channels.
+  let entriesCache = null, dataVersionStmt = null, allEntriesStmt = null;
+  function freezeDeep(value) {
+    if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+    Object.freeze(value);
+    for (const child of Object.values(value)) freezeDeep(child);
+    return value;
+  }
+  function entriesVersion() {
+    if (typeof store.generation !== 'function') return null;
+    if (!store.db || typeof store.db.prepare !== 'function' || store.db.isTransaction) return null;
+    if (!dataVersionStmt) dataVersionStmt = store.db.prepare('PRAGMA data_version');
+    return `${store.generation(KIND)}:${dataVersionStmt.get().data_version}`;
+  }
+  function allEntriesSnapshot() {
+    const vBefore = entriesVersion();
+    if (vBefore && entriesCache?.version === vBefore) return entriesCache;
+    if (vBefore) {
+      if (!allEntriesStmt) allEntriesStmt = store.db.prepare('SELECT body FROM documents WHERE kind=? ORDER BY rowid');
+      const rawRows = allEntriesStmt.all(KIND);
+      const vAfter = entriesVersion();
+      const rows = rawRows.map(x => JSON.parse(x.body)).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+      const byId = new Map(rows.map(row => [row.id, row]));
+      if (vAfter && vAfter === vBefore) {
+        for (const row of rows) freezeDeep(row);
+        entriesCache = { version: vAfter, rows, byId };
+        return entriesCache;
+      }
+      return { version: null, rows, byId };
+    }
+    const rows = store.all(KIND).slice().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    return { version: null, rows, byId: new Map(rows.map(row => [row.id, row])) };
+  }
+  function cachedEntryById(id) {
+    const version = entriesVersion();
+    if (version && entriesCache?.version === version) return entriesCache.byId.get(id) || null;
+    return store.get(KIND, id);
+  }
   function view(user, row, comparisons) {
     const channel = channelFor(user, row.channelId), writable = canWriteChannel(currentUser(user), channel);
-    comparisons ||= performanceComparisons([...store.all(KIND).filter(other => other.id !== row.id), row], POST_PERFORMANCE_METRICS, { windowDetail, targets: [row] });
+    comparisons ||= performanceComparisons([...allEntriesSnapshot().rows.filter(other => other.id !== row.id), row], POST_PERFORMANCE_METRICS, { windowDetail, targets: [row] });
     return { ...structuredClone(row), channelName: channel.displayName || channel.handle || channel.id, canEdit: writable,
       checkpoints: row.checkpoints.map((checkpoint, index) => ({ ...structuredClone(publicCheckpoint(row, checkpoint)), comparison: comparisons.get(row)[index] })) };
   }
   function list(user, { comparisons = true } = {}) {
-    user = currentUser(user); const all = store.all(KIND);
+    user = currentUser(user); const all = allEntriesSnapshot().rows;
     const channels = store.all('channels').filter(channel => channel.active !== false && canReadChannel(user, channel));
     const channelById = new Map(channels.map(channel => [channel.id, channel]));
     const writableById = new Map(channels.map(channel => [channel.id, canWriteChannel(user, channel)]));
-    const entries = all.filter(row => channelById.has(row.channelId)).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    const entries = all.filter(row => channelById.has(row.channelId));
     const projected = comparisons
       ? (() => { const computed = performanceComparisons(entries, POST_PERFORMANCE_METRICS, { windowDetail }); return entries.map(row => view(user, row, computed)); })()
       : entries.map(row => {
@@ -306,17 +347,36 @@ export function createPostPerformanceService({ store, clock = () => new Date().t
   // Readers needing only observations (SNS insights, copy comparisons) skip building comparison baselines.
   function observations(user) {
     user = currentUser(user); const readable = new Set(store.all('channels').filter(channel => channel.active !== false && canReadChannel(user, channel)).map(channel => channel.id));
-    return { entries: store.all(KIND).filter(row => readable.has(row.channelId)).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).map(row => ({ ...row, checkpoints: row.checkpoints.map(checkpoint => publicCheckpoint(row, checkpoint)) })),
+    return { entries: allEntriesSnapshot().rows.filter(row => readable.has(row.channelId)).map(row => ({ ...row, checkpoints: row.checkpoints.map(checkpoint => publicCheckpoint(row, checkpoint)) })),
       metricDefinitions: POST_PERFORMANCE_METRICS };
   }
   // Link checks need current source/permission only, not the full analytics
   // projection (which compares every post with its channel history).
   function linkSource(user, id) {
     user = currentUser(user);
-    const row = store.get(KIND, id);
+    const row = cachedEntryById(id);
     if (!row || row.active === false) throw fail('볼 수 있는 게시 기록이 없어요.', 404);
     const channel = channelFor(user, row.channelId);
     return { id: row.id, url: row.url, canEdit: canWriteChannel(user, channel) };
+  }
+  function linkSources(user, ids) {
+    user = currentUser(user);
+    if (!Array.isArray(ids) || !ids.length) return [];
+    const snapshot = allEntriesSnapshot(), channelCache = new Map();
+    const resolveChannel = channelId => {
+      if (!channelCache.has(channelId)) {
+        try { channelCache.set(channelId, { ok: true, channel: channelFor(user, channelId) }); }
+        catch (error) { channelCache.set(channelId, { ok: false, error }); }
+      }
+      return channelCache.get(channelId);
+    };
+    return ids.map(id => {
+      const row = snapshot.byId.get(id) || null;
+      if (!row || row.active === false) return { ok: false, error: fail('볼 수 있는 게시 기록이 없어요.', 404) };
+      const ch = resolveChannel(row.channelId);
+      if (!ch.ok) return { ok: false, error: ch.error };
+      return { ok: true, entry: { id: row.id, url: row.url, canEdit: canWriteChannel(user, ch.channel) } };
+    });
   }
   function register(user, input = {}) { return registerStored(user, input); }
   function registerStored(user, input = {}, verified = false, auto = false) {
@@ -639,5 +699,5 @@ export function createPostPerformanceService({ store, clock = () => new Date().t
   function collectDue(options = {}) { return tracked(collectDueWork, options); }
   const waitForIdle = async () => { await Promise.allSettled([...activeJobs]); };
   const stop = async () => { stopped = true; for (const controller of controllers) controller.abort(); await waitForIdle(); };
-  return { register, registerVerified, lookup, list, observations, linkSource, manualCheckpoint, collectDue, setActive, waitForIdle, stop };
+  return { register, registerVerified, lookup, list, observations, linkSource, linkSources, manualCheckpoint, collectDue, setActive, waitForIdle, stop };
 }

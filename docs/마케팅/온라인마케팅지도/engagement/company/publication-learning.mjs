@@ -75,12 +75,13 @@ export function createPublicationLearningService({store,postPerformance,publicat
     return {valid:!!valid,windowed:false,sourceKey:meta?.source,source:clean(meta?.source||checkpoint?.source,100)||'출처 미기록',observedAt:observed!==null&&observed<=now?new Date(observed).toISOString():!meta&&instant(checkpoint?.observedAt)!==null&&instant(checkpoint.observedAt)<=now?new Date(checkpoint.observedAt).toISOString():null,offset:valid?observed-due:null,window:null,estimated:meta?.estimated===true};
   }
   // provenanceOf는 한 번의 정리 안에서 같은 기록·지표의 근거를 한 번만 계산한다(기록 × 이전 기록 × 지표마다 시각을 다시 해석하던 것).
-  function compare(current,definition,rows,now,provenanceOf=(checkpoint,item)=>provenance(checkpoint,item,now)){
+  function compare(current,definition,rows,now,provenanceOf=(checkpoint,item)=>provenance(checkpoint,item,now),startIndex=0){
     const checkpoint=current.checkpoint,meta=provenanceOf(checkpoint,definition);
     if(!current.format||!meta.valid)return emptyComparison('unavailable');
-    const seen=new Set(),values=[];
-    for(const prior of rows){
-      if(prior.entry.id===current.entry.id||prior.entry.channelId!==current.entry.channelId||prior.entry.platform!==current.entry.platform||prior.format?.id!==current.format.id||(prior.publishedMs??instant(prior.entry.publishedAt))>=(current.publishedMs??instant(current.entry.publishedAt))||prior.entry.postIdentity&&prior.entry.postIdentity===current.entry.postIdentity)continue;
+    const seen=new Set(),values=[],curMs=current.publishedMs??instant(current.entry.publishedAt);
+    for(let i=startIndex;i<rows.length;i++){
+      const prior=rows[i];
+      if(prior.entry.id===current.entry.id||prior.entry.channelId!==current.entry.channelId||prior.entry.platform!==current.entry.platform||prior.format?.id!==current.format.id||(prior.publishedMs??instant(prior.entry.publishedAt))>=curMs||prior.entry.postIdentity&&prior.entry.postIdentity===current.entry.postIdentity)continue;
       const value=prior.checkpoint?.metrics?.[definition.id],previous=provenanceOf(prior.checkpoint,definition);
       if(!validMetric(value,definition)||!previous.valid||previous.sourceKey!==meta.sourceKey||previous.windowed!==meta.windowed||!meta.windowed&&Math.abs(previous.offset-meta.offset)>15*MINUTE)continue;
       const identity=prior.entry.postIdentity||prior.url;if(seen.has(identity))continue;seen.add(identity);values.push(value);
@@ -110,22 +111,55 @@ export function createPublicationLearningService({store,postPerformance,publicat
     if(result.length<3){const anchor=ready.find(fact=>fact.id==='views')||ready[0];result.push({id:'new-example',title:'같은 형식에 예시만 바꿔 넣기',reason:reason(anchor),change:'도입과 길이는 그대로 두고, 시청자가 실제로 겪는 예시 하나만 바꿔요.',measure:`72시간 ${anchor.label} 숫자를 비슷한 시각에 같은 방식으로 받아 견주고, 결과가 되풀이되는지 봐요.`});}
     return result.slice(0,3);
   }
-  function build(user){
+  function build(user,{comparisons=true,entryIds=null}={}){
     user=current(user);const now=instant(clock());if(now===null)throw fail('서버 시각을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.',500);
-    const generatedAt=new Date(now).toISOString(),result=postPerformance.list(user,{comparisons:false}),cache=new Map(),rows=[];
-    for(const entry of result.entries||[]){
-      const channel=store.get('channels',entry.channelId);
-      if(entry.active===false||!channel||channel.active===false||channel.platform!==entry.platform||!canReadChannel(user,channel)||instant(entry.publishedAt)===null||instant(entry.publishedAt)>now)continue;
+    const generatedAt=new Date(now).toISOString(),result=postPerformance.list(user,{comparisons:false}),cache=new Map(),channelCache=new Map(),rows=[];
+    const channelOf=id=>{if(!channelCache.has(id))channelCache.set(id,store.get('channels',id));return channelCache.get(id);};
+    const filterIds=entryIds!=null?new Set(entryIds):null;
+    if(filterIds&&filterIds.size===0)return {cards:[],generatedAt};
+    const entries=result.entries||[];
+    if(comparisons===false){
+      const cards=[];
+      for(const entry of entries){
+        if(filterIds&&!filterIds.has(entry.id))continue;
+        const channel=channelOf(entry.channelId),publishedMs=instant(entry.publishedAt);
+        if(entry.active===false||!channel||channel.active===false||channel.platform!==entry.platform||!canReadChannel(user,channel)||publishedMs===null||publishedMs>now)continue;
+        let normalized;try{normalized=normalizePerformancePostUrl(entry.url);}catch{continue;}
+        if(normalized.platform!==entry.platform||entry.postIdentity&&entry.postIdentity!==normalized.identity)continue;
+        const checkpoint=(entry.checkpoints||[]).find(item=>item.hours===72);
+        cards.push({entryId:entry.id,title:clean(entry.title)||'게시한 콘텐츠',channelName:clean(entry.channelName)||clean(entry.channelId),platform:entry.platform,url:normalized.canonicalUrl,observedAt:instant(checkpoint?.observedAt)!==null&&instant(checkpoint.observedAt)<=now?new Date(checkpoint.observedAt).toISOString():null});
+      }
+      return {cards,generatedAt};
+    }
+    const targetChannels=filterIds?new Set(entries.filter(entry=>filterIds.has(entry.id)).map(entry=>entry.channelId)):null;
+    if(targetChannels&&targetChannels.size===0)return {cards:[],generatedAt};
+    for(const entry of entries){
+      if(targetChannels&&!targetChannels.has(entry.channelId))continue;
+      const channel=channelOf(entry.channelId),publishedMs=instant(entry.publishedAt);
+      if(entry.active===false||!channel||channel.active===false||channel.platform!==entry.platform||!canReadChannel(user,channel)||publishedMs===null||publishedMs>now)continue;
       let normalized;try{normalized=normalizePerformancePostUrl(entry.url);}catch{continue;}
       if(normalized.platform!==entry.platform||entry.postIdentity&&entry.postIdentity!==normalized.identity)continue;
-      const checkpoint=(entry.checkpoints||[]).find(item=>item.hours===72),linked=sourceFor(user,entry,cache);
-      rows.push({entry,checkpoint,url:normalized.canonicalUrl,source:linked.source,format:formatFor(entry,linked.pack),canEdit:entry.canEdit===true&&canWriteChannel(user,channel),publishedMs:instant(entry.publishedAt)});
+      const checkpoint=(entry.checkpoints||[]).find(item=>item.hours===72);
+      const isTarget=!filterIds||filterIds.has(entry.id);
+      const linked=isTarget||(!entry.publicationFormat&&entry.publicationPackageId)?sourceFor(user,entry,cache):{source:null,pack:null};
+      rows.push({entry,checkpoint,url:normalized.canonicalUrl,source:linked.source,format:formatFor(entry,linked.pack),canEdit:entry.canEdit===true&&canWriteChannel(user,channel),publishedMs});
     }
-    // compare()는 같은 채널의 이전 기록만 쓴다. 채널별로 미리 묶어 「전체 기록 × 전체 기록」 계산을 피한다(10-20 자동 등록으로 기록이 늘어남).
-    const sameChannel=new Map();for(const row of rows){if(!sameChannel.has(row.entry.channelId))sameChannel.set(row.entry.channelId,[]);sameChannel.get(row.entry.channelId).push(row);}
+    // compare()는 같은 채널·플랫폼·형식의 이전 기록만 쓴다. 미리 묶어 게시 시각 내림차순으로 두고 자기 다음 인덱스부터만 훑는다.
+    const sameGroup=new Map(),startIndexOf=new WeakMap();
+    for(const row of rows){
+      if(!row.format)continue;
+      const key=`${row.entry.channelId}\0${row.entry.platform}\0${row.format.id}`;
+      if(!sameGroup.has(key))sameGroup.set(key,[]);
+      sameGroup.get(key).push(row);
+    }
+    for(const list of sameGroup.values()){
+      list.sort((a,b)=>b.publishedMs-a.publishedMs);
+      for(let i=0;i<list.length;i++)startIndexOf.set(list[i],i+1);
+    }
     const memo=new WeakMap(),provenanceOf=(checkpoint,definition)=>{if(!checkpoint||typeof checkpoint!=='object')return provenance(checkpoint,definition,now);let byMetric=memo.get(checkpoint);if(!byMetric)memo.set(checkpoint,byMetric=new Map());if(!byMetric.has(definition.id))byMetric.set(definition.id,provenance(checkpoint,definition,now));return byMetric.get(definition.id);};
-    const cards=rows.map(row=>{
-      const {entry,checkpoint,format,source}=row,due=instant(checkpoint?.dueAt),limits=[],missing=[],facts=[],peers=sameChannel.get(entry.channelId);
+    const targetRows=filterIds?rows.filter(row=>filterIds.has(row.entry.id)):rows;
+    const cards=targetRows.map(row=>{
+      const {entry,checkpoint,format,source}=row,due=instant(checkpoint?.dueAt),limits=[],missing=[],facts=[],peers=format?sameGroup.get(`${entry.channelId}\0${entry.platform}\0${format.id}`):[],startIndex=format?(startIndexOf.get(row)??0):0;
       // 자동 등록·주소로 등록한 게시물은 처음부터 게시 준비와 연결이 없다. 「열 수 없어」는 연결이 있는데 못 읽을 때만 쓴다(10-20).
       if(!source)limits.push(entry.publicationPackageId?'연결한 원본을 지금 열 수 없어서 원본 내용은 기획에 가져오지 않아요.':'작업실 게시 준비와 연결되지 않은 게시물이라 원본 내용은 기획에 가져오지 않아요.');
       if(!format)limits.push('게시한 영상 형식(쇼츠·일반 영상·릴스)이 정해지지 않아 이전 성과와 견주지 않아요.');
@@ -134,7 +168,7 @@ export function createPublicationLearningService({store,postPerformance,publicat
         if(checkpoint?.status!=='recorded'&&checkpoint?.metricProvenance?.[definition.id]?.kind!=='window')continue;
         const value=checkpoint.metrics?.[definition.id];if(!validMetric(value,definition))continue;
         const meta=provenanceOf(checkpoint,definition);
-        facts.push({id:definition.id,label:definition.label,value,unit:definition.unit,observedAt:meta.observedAt,source:meta.source,...(meta.window?{lagged:true,window:meta.window}:{}),...(meta.estimated?{estimated:true}:{}),comparison:compare(row,definition,peers,now,provenanceOf)});
+        facts.push({id:definition.id,label:definition.label,value,unit:definition.unit,observedAt:meta.observedAt,source:meta.source,...(meta.window?{lagged:true,window:meta.window}:{}),...(meta.estimated?{estimated:true}:{}),comparison:compare(row,definition,peers,now,provenanceOf,startIndex)});
         if(!meta.valid&&!limits.includes('읽은 시각·출처·단위가 빠졌거나 모을 기간(목표 시각부터 6시간) 밖에 읽은 숫자는 비교에서 뺐어요.'))limits.push('읽은 시각·출처·단위가 빠졌거나 모을 기간(목표 시각부터 6시간) 밖에 읽은 숫자는 비교에서 뺐어요.');
         if(meta.offset>15*MINUTE&&!limits.includes('목표 시각보다 15분 넘게 늦게 읽은 누적 숫자가 들어 있어요.'))limits.push('목표 시각보다 15분 넘게 늦게 읽은 누적 숫자가 들어 있어요.');
       }
@@ -155,7 +189,7 @@ export function createPublicationLearningService({store,postPerformance,publicat
   function plan(user,entryId,input={}){
     user=current(user);if(user.role==='viewer')throw fail('열람 계정은 새 기획을 만들 수 없어요.',403);
     if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(key=>key!=='experimentId')||typeof input.experimentId!=='string')throw fail('화면에 보이는 실험 중 하나를 골라 주세요.');
-    const card=build(user).cards.find(row=>row.entryId===entryId);if(!card)throw fail('게시 기록을 찾지 못했어요.',404);
+    const card=build(user,{entryIds:[entryId]}).cards.find(row=>row.entryId===entryId);if(!card)throw fail('게시 기록을 찾지 못했어요.',404);
     if(!card.canPlan)throw fail('이 기록으로는 아직 새 기획을 만들 수 없어요. 72시간 숫자가 있고, 이 계정을 맡은 사람만 만들 수 있어요.',403);
     const experiment=card.experiments.find(row=>row.id===input.experimentId);if(!experiment)throw fail('화면에 보이는 실험 중 하나를 골라 주세요.',409);
     const facts=card.facts.map(fact=>`${fact.label}: ${valueText(fact)} | ${sourceText(fact.source,card.platform)}${fact.window?' | '+windowText(fact):''}${fact.estimated?' | 추정':''} | 관측 ${fact.observedAt||'미기록'}`);

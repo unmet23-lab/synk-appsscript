@@ -69,11 +69,13 @@ export function createWeeklySummaryService({store,studio,postPerformance,publica
         const version=(row.versions||[]).filter(value=>value.kind==='video'&&value.mediaId).at(-1);
         add('upcoming',{id:'studio:due:'+row.id,kind:'studio_due',title:row.title,text:'지금 정해 둔 제작 기한이에요. 작업이 어디까지 됐는지 봐 주세요.',statusLabel:'제작 기한',dueDate:row.dueDate,href:version?publicationWorkflowHref('prepare',{productionId:row.id,versionId:version.id}):row.canReadDraft&&row.draftId?contentHref(row.draftId):null});
       }
+      const channelById=new Map(read(['completed','performance','upcoming'],()=>store.all('channels'),[]).map(row=>[row.id,row]));
       const entries=read(['completed','performance'],()=>postPerformance?postPerformance.list(user,{comparisons:false}).entries:[],[]).filter(row=>{
-        const channel=store.get('channels',row.channelId);return channel?.active!==false&&channel?.ownerIds?.includes(user.id)&&row.canEdit===true;
+        const channel=channelById.get(row.channelId);return channel?.active!==false&&channel?.ownerIds?.includes(user.id)&&row.canEdit===true;
       });
       const weekEntries=entries.filter(row=>inRange(row.publishedAt,period));
-      const cards=new Map(read(['performance'],()=>publicationLearning?publicationLearning.workspace(user).cards:[],[]).map(row=>[row.entryId,row]));
+      const weekEntryIds=weekEntries.map(row=>row.id);
+      const cards=new Map(read(['performance'],()=>publicationLearning?publicationLearning.workspace(user,{entryIds:weekEntryIds}).cards:[],[]).map(row=>[row.entryId,row]));
       for(const row of weekEntries){
         const href=publicationWorkflowHref('performance',{entryId:row.id,checkpointHours:72});
         add('completed',{id:'post:'+row.id,kind:'post_published',title:row.title||row.channelName,text:'실제 게시 주소와 시각을 기록했어요. 주소에 접속되는지는 링크 확인에서 봐요.',statusLabel:row.active===false?'게시 기록 · 숫자 모으기 꺼짐':'게시 기록',occurredAt:row.publishedAt,href});
@@ -92,7 +94,7 @@ export function createWeeklySummaryService({store,studio,postPerformance,publica
       }
       for(const row of read(['attention'],()=>publicationWorkflow?publicationWorkflow.workspace(user).items:[],[]))add('attention',{...row,text:'게시 준비·성과에서 지금 상태를 보고 이어 가 주세요.'});
       for(const job of read(['upcoming'],()=>socialPublishing?socialPublishing.workspace(user).jobs:[],[])){
-        const channel=store.get('channels',job.channelId),at=instant(job.scheduledAt);
+        const channel=channelById.get(job.channelId),at=instant(job.scheduledAt);
         if(at===null||!['scheduled','manual'].includes(job.status)||!(job.publisherId===user.id||channel?.ownerIds?.includes(user.id)))continue;
         const dueDate=date(at+KST);if(!nextDate(dueDate,period))continue;
         add('upcoming',{id:'social:schedule:'+job.id,kind:'social_schedule',title:job.contentSummary?.title||channel?.displayName||'SNS 게시 예약',text:`${channel?.displayName||channel?.platform||'SNS'} · ${new Date(at+KST).toISOString().slice(11,16)} 한국 시간. ${job.status==='manual'?'앱에서 직접 마무리해야 해요.':job.paused?'멈춘 예약이에요.':'저장된 게시 예약이에요.'}`,statusLabel:job.status==='manual'?'직접 마무리':job.paused?'예약 멈춤':'게시 예약',dueDate,href:'/?tab=social&section=today'});

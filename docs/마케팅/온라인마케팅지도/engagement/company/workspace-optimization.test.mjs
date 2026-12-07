@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,7 +15,7 @@ import { createWeeklySummaryService } from './weekly-summary.mjs';
 
 const AT = '2026-12-07T00:00:00.000Z';
 
-async function fixture(t, { clock = () => AT } = {}) {
+async function fixture(t, { clock = () => AT, ...appOptions } = {}) {
   const nativeFetch = globalThis.fetch;
   t.mock.method(globalThis, 'fetch', (url, ...args) => {
     const parsed = new URL(typeof url === 'string' || url instanceof URL ? url : url.url);
@@ -33,6 +34,7 @@ async function fixture(t, { clock = () => AT } = {}) {
     synkCustomerIdentityConfig: null,
     teachingConfig: null,
     clock,
+    ...appOptions,
   });
   t.after(async () => {
     await app.stop();
@@ -1045,4 +1047,616 @@ test('HTTP JSON APIs emit monotonic X-SYNK-Data-Version header on writes and omi
   const healthRes = await fetch(f.base + '/api/health');
   assert.equal(healthRes.status, 200);
   assert.equal(healthRes.headers.get('x-synk-data-version'), null);
+});
+
+test('postPerformance snapshot cache skips repeat SQLite scans while invalidating on writes, rollbacks, permission changes, and external SQLite commits including inside readScope (GA1/A1/CA2)', async t => {
+  // Hook DatabaseSync.prototype.prepare BEFORE fixture creation so every SQLite read of postPerformanceEntries is counted accurately
+  let perfSqlAll = 0, perfSqlGet = 0;
+  const origPrepare = DatabaseSync.prototype.prepare;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+    const stmt = origPrepare.call(this, sql);
+    if (/FROM documents WHERE kind=\?/i.test(sql)) {
+      const nativeAll = stmt.all;
+      const nativeGet = stmt.get;
+      stmt.all = function (...args) {
+        if (args[0] === 'postPerformanceEntries') perfSqlAll++;
+        return nativeAll.apply(this, args);
+      };
+      stmt.get = function (...args) {
+        if (args[0] === 'postPerformanceEntries') perfSqlGet++;
+        return nativeGet.apply(this, args);
+      };
+    }
+    return stmt;
+  });
+
+  const f = await fixture(t);
+  const { app, dir, admin, member, viewer } = f;
+  app.store.put('channels', 'ch-cache', {
+    id: 'ch-cache',
+    platform: 'youtube',
+    displayName: '캐시 채널',
+    canonicalUrl: 'https://www.youtube.com/@cachetest',
+    active: true,
+    ownerIds: [admin.id],
+    teamId: 't1',
+  });
+  const first = app.postPerformance.register(admin, {
+    channelId: 'ch-cache',
+    url: 'https://www.youtube.com/watch?v=cache000001',
+    publishedAt: '2026-11-10T00:00:00.000Z',
+    title: '초기 제목',
+  }).entry;
+  const tpl = app.store.get('postPerformanceEntries', first.id);
+  app.store.transaction(() => {
+    for (let i = 2; i <= 50; i++) {
+      const id = createHash('sha256').update('cache-' + i).digest('hex');
+      app.store.put('postPerformanceEntries', id, {
+        ...tpl,
+        id,
+        title: '캐시 게시물 ' + i,
+        publishedAt: `2026-11-${String((i % 25) + 1).padStart(2, '0')}T00:00:00.000Z`,
+        url: `https://www.youtube.com/watch?v=cache${String(i).padStart(6, '0')}`,
+        postIdentity: `youtube:cache${String(i).padStart(6, '0')}`,
+      });
+    }
+  });
+
+  // Reset counters right before warm-up: first read scans SQLite once, repeat reads hit snapshot (0 SQLite scans)
+  perfSqlAll = 0; perfSqlGet = 0;
+  const list1 = app.postPerformance.list(admin, { comparisons: false });
+  assert.equal(list1.entries.length, 50);
+  assert.equal(perfSqlAll, 1, 'initial cold read performs exactly 1 SQLite scan of postPerformanceEntries');
+  const list2 = app.postPerformance.list(admin, { comparisons: false });
+  const obs = app.postPerformance.observations(admin);
+  const ls1 = app.postPerformance.linkSource(admin, first.id);
+  const lsMany = app.postPerformance.linkSources(admin, [first.id, 'missing-id']);
+  assert.equal(list2.entries.length, 50);
+  assert.equal(obs.entries.length, 50);
+  assert.equal(ls1.url, first.url);
+  assert.equal(lsMany[0].ok, true);
+  assert.equal(lsMany[0].entry.url, first.url);
+  assert.equal(lsMany[1].ok, false);
+  assert.equal(lsMany[1].error.status, 404);
+  assert.equal(perfSqlAll, 1, 'warm snapshot serves repeat list/observations/linkSources with 0 extra SQLite scans');
+  assert.equal(perfSqlGet, 0, 'warm snapshot serves linkSource with 0 SQLite row reads');
+
+  // Permission and channel changes are reflected live even while entry snapshot stays warm
+  app.store.put('teams', 't1', { id: 't1', name: '팀1', active: true });
+  app.store.put('channels', 'ch-cache', { ...app.store.get('channels', 'ch-cache'), ownerIds: [admin.id, member.id] });
+  const viewerList = app.postPerformance.list(viewer, { comparisons: false });
+  assert.equal(viewerList.entries.length, 50);
+  assert.equal(viewerList.entries[0].canEdit, false, 'viewer can read team channel but cannot edit');
+  assert.equal(app.postPerformance.list(member, { comparisons: false }).entries[0].canEdit, true, 'member owner can edit');
+  app.store.put('channels', 'ch-cache', { ...app.store.get('channels', 'ch-cache'), ownerIds: [admin.id] });
+  assert.equal(app.postPerformance.list(member, { comparisons: false }).entries.length, 0, 'ownerIds removal immediately revokes member read access');
+  app.store.put('channels', 'ch-cache', { ...app.store.get('channels', 'ch-cache'), active: false });
+  assert.equal(app.postPerformance.list(admin, { comparisons: false }).entries.length, 0, 'deactivated channel hides entries immediately');
+  app.store.put('channels', 'ch-cache', { ...app.store.get('channels', 'ch-cache'), active: true });
+  assert.equal(app.postPerformance.list(admin, { comparisons: false }).entries.length, 50);
+  assert.equal(perfSqlAll, 1, 'channel permission checks never rescan postPerformanceEntries in SQLite');
+
+  // Rolled-back transaction must NEVER poison the snapshot cache
+  assert.throws(() => {
+    app.store.transaction(() => {
+      app.store.put('postPerformanceEntries', first.id, { ...tpl, title: '롤백될 제목' });
+      const inside = app.postPerformance.list(admin, { comparisons: false }).entries.find(e => e.id === first.id);
+      assert.equal(inside.title, '롤백될 제목');
+      throw new Error('force rollback');
+    });
+  }, /force rollback/);
+  const afterRollback = app.postPerformance.list(admin, { comparisons: false }).entries.find(e => e.id === first.id);
+  assert.equal(afterRollback.title, '초기 제목', 'rolled-back write must never leak into snapshot cache');
+
+  // Same-process write invalidates snapshot immediately
+  app.postPerformance.setActive(admin, first.id, false);
+  assert.equal(app.postPerformance.list(admin, { comparisons: false }).entries.find(e => e.id === first.id).active, false);
+  assert.throws(() => app.postPerformance.linkSource(admin, first.id), { status: 404 });
+  app.postPerformance.setActive(admin, first.id, true);
+
+  // External SQLite connection commit invalidates snapshot AND subsequent read re-warms and hits the new generation (A1)
+  perfSqlAll = 0;
+  app.postPerformance.list(admin, { comparisons: false }); // warm current generation
+  const scansBeforeExt = perfSqlAll;
+  const extDb = new DatabaseSync(join(dir, 'company.sqlite'));
+  try {
+    const updatedBody = JSON.stringify({ ...app.store.get('postPerformanceEntries', first.id), title: '외부 프로세스 제목' });
+    extDb.prepare("UPDATE documents SET body=? WHERE kind='postPerformanceEntries' AND id=?").run(updatedBody, first.id);
+    const afterExternal = app.postPerformance.list(admin, { comparisons: false }).entries.find(e => e.id === first.id);
+    assert.equal(afterExternal.title, '외부 프로세스 제목', 'PRAGMA data_version invalidates snapshot after external SQLite commit');
+    assert.equal(perfSqlAll, scansBeforeExt + 1, 'external commit triggers exactly 1 SQLite rescan');
+    // Immediately following read hits the newly cached generation (0 additional SQLite scans)
+    const afterExternalRepeat = app.postPerformance.list(admin, { comparisons: false }).entries.find(e => e.id === first.id);
+    assert.equal(afterExternalRepeat.title, '외부 프로세스 제목');
+    assert.equal(perfSqlAll, scansBeforeExt + 1, 'A1: repeat read after external commit hits re-warmed snapshot');
+
+    // GA1 regression: external SQLite commit between two reads INSIDE the same store.readScope must NEVER tag stale readScope JSON with the new data_version
+    app.store.readScope(() => {
+      // Prime store.readScope#all with pre-update JSON, then commit external update & deactivation before second read
+      const primed = app.store.all('postPerformanceEntries').find(e => e.id === first.id);
+      assert.equal(primed.title, '외부 프로세스 제목');
+      const deactivatedBody = JSON.stringify({ ...primed, title: '스코프중 외부변경', active: false });
+      extDb.prepare("UPDATE documents SET body=? WHERE kind='postPerformanceEntries' AND id=?").run(deactivatedBody, first.id);
+      const midRead = app.postPerformance.list(admin, { comparisons: false }).entries.find(e => e.id === first.id);
+      assert.equal(midRead.title, '스코프중 외부변경');
+      assert.equal(midRead.active, false);
+    });
+    // Next independent request must see the external title and get 404 on linkSource (no poisoned cache!)
+    const nextReqRow = app.postPerformance.list(admin, { comparisons: false }).entries.find(e => e.id === first.id);
+    assert.equal(nextReqRow.title, '스코프중 외부변경', 'GA1: next request sees updated title after mid-readScope external commit');
+    assert.equal(nextReqRow.active, false);
+    assert.throws(() => app.postPerformance.linkSource(admin, first.id), { status: 404 }, 'GA1: deactivated entry linkSource returns 404');
+  } finally {
+    extDb.close();
+  }
+});
+
+test('publicationLinks.getMany matches single get across all statuses, reads only requested keys via PK/json_each, and avoids scanning other accounts (GA2/CA5)', async t => {
+  let linkCheckQueries = 0, linkCheckRowsRead = 0, linkCheckFullScans = 0;
+  const origPrepare = DatabaseSync.prototype.prepare;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+    const stmt = origPrepare.call(this, sql);
+    if (/FROM documents WHERE kind=\?/i.test(sql)) {
+      const isBulkIn = /json_each/i.test(sql);
+      const isFullScan = !/id\s*(=|IN)/i.test(sql);
+      const nativeAll = stmt.all;
+      const nativeGet = stmt.get;
+      stmt.all = function (...args) {
+        const res = nativeAll.apply(this, args);
+        if (args[0] === 'publicationLinkChecks') {
+          linkCheckQueries++;
+          linkCheckRowsRead += res.length;
+          if (isFullScan && !isBulkIn) linkCheckFullScans++;
+        }
+        return res;
+      };
+      stmt.get = function (...args) {
+        const res = nativeGet.apply(this, args);
+        if (args[0] === 'publicationLinkChecks') {
+          linkCheckQueries++;
+          if (res) linkCheckRowsRead++;
+        }
+        return res;
+      };
+    }
+    return stmt;
+  });
+
+  const f = await fixture(t, {
+    publicationLinkProbe: async url => ({ status: 'reachable', reason: 'http-ok', detail: '정상 응답', httpStatus: 200, finalUrl: url }),
+  });
+  const { app, admin, member, viewer } = f;
+  app.store.put('channels', 'ch-mine', { id: 'ch-mine', platform: 'youtube', displayName: '내 채널', active: true, ownerIds: [admin.id], teamId: null });
+  app.store.put('channels', 'ch-other', { id: 'ch-other', platform: 'youtube', displayName: '남의 채널', active: true, ownerIds: [member.id], teamId: null });
+
+  const postIds = [];
+  for (let i = 0; i < 30; i++) {
+    const entry = app.postPerformance.register(admin, {
+      channelId: 'ch-mine',
+      url: `https://www.youtube.com/watch?v=lnk${String(i).padStart(8, '0')}`,
+      publishedAt: `2026-11-${String((i % 20) + 1).padStart(2, '0')}T00:00:00.000Z`,
+      title: '링크 게시물 ' + i,
+    }).entry;
+    postIds.push(entry.id);
+  }
+  const otherEntry = app.postPerformance.register(member, {
+    channelId: 'ch-other',
+    url: 'https://www.youtube.com/watch?v=other000001',
+    publishedAt: '2026-11-15T00:00:00.000Z',
+    title: '타인 게시물',
+  }).entry;
+  const inactiveEntry = app.postPerformance.register(admin, {
+    channelId: 'ch-mine',
+    url: 'https://www.youtube.com/watch?v=inact000001',
+    publishedAt: '2026-11-16T00:00:00.000Z',
+    title: '비활성 게시물',
+  }).entry;
+  app.postPerformance.setActive(admin, inactiveEntry.id, false);
+
+  // CA5: Exercise real check() write path for postIds[0] and otherEntry (not only manually seeded records)
+  await app.publicationLinks.check(admin, { kind: 'post', id: postIds[0] });
+  await app.publicationLinks.check(member, { kind: 'post', id: otherEntry.id });
+
+  // Seed error / manual-required link check records + extra records on admin's other posts
+  for (const [idx, status, code] of [[1, 'error', 404], [2, 'manual-required', 403], [3, 'reachable', 200], [4, 'reachable', 200]]) {
+    const row = app.store.get('postPerformanceEntries', postIds[idx]);
+    const fp = createHash('sha256').update(row.url).digest('hex');
+    app.store.put('publicationLinkChecks', `post:${row.id}:${fp}`, {
+      kind: 'post', id: row.id, url: row.url, fingerprint: fp, status, reason: 'test-' + status,
+      detail: '테스트 상세 ' + idx, checkedAt: AT, httpStatus: code, finalUrl: row.url, revision: 1,
+      nextCheckAt: '2026-12-07T06:00:00.000Z', cooldownUntil: '2026-12-07T00:01:00.000Z',
+    });
+  }
+
+  // GA2: Member with 1 post reads ONLY their 1 check row (never full-scans admin's link check rows!)
+  linkCheckQueries = 0; linkCheckRowsRead = 0; linkCheckFullScans = 0;
+  const memberSingle = app.publicationLinks.getMany(member, [{ kind: 'post', id: otherEntry.id }]);
+  assert.equal(memberSingle.length, 1);
+  assert.equal(memberSingle[0].ok, true);
+  assert.equal(memberSingle[0].check.status, 'reachable');
+  assert.equal(linkCheckFullScans, 0, 'GA2: getMany never performs full table scan of publicationLinkChecks');
+  assert.equal(linkCheckRowsRead, 1, 'GA2: member with 1 post reads only 1 link check row, not other accounts');
+
+  const targets = [
+    ...postIds.map(id => ({ kind: 'post', id })),
+    { kind: 'post', id: otherEntry.id },
+    { kind: 'post', id: inactiveEntry.id },
+    { kind: 'post', id: 'does-not-exist' },
+  ];
+
+  // Compare getMany against single get for admin, member, viewer + verify 1 bulk json_each SQL query for large target sets
+  for (const user of [admin, member, viewer]) {
+    linkCheckQueries = 0; linkCheckFullScans = 0;
+    const bulk = app.publicationLinks.getMany(user, targets);
+    assert.equal(linkCheckFullScans, 0, 'GA2: bulk getMany never full-scans publicationLinkChecks');
+    if (user === admin) {
+      assert.equal(linkCheckQueries, 1, 'admin 31 accessible keys execute in 1 bulk json_each SQL query');
+    }
+    assert.equal(bulk.length, targets.length);
+    for (let i = 0; i < targets.length; i++) {
+      let expected;
+      try { expected = { ok: true, check: app.publicationLinks.get(user, targets[i]).check }; }
+      catch (error) { expected = { ok: false, status: error.status }; }
+      if (expected.ok) {
+        assert.equal(bulk[i].ok, true, `user=${user.role} target=${i}`);
+        assert.deepEqual(bulk[i].check, expected.check);
+      } else {
+        assert.equal(bulk[i].ok, false, `user=${user.role} target=${i}`);
+        assert.equal(bulk[i].error?.status, expected.status);
+      }
+    }
+  }
+
+  // HTTP /api/publication-workflow returns link-error item and /api/automation-health surfaces manual-required check
+  const wfRes = await fetch(f.base + '/api/publication-workflow', { headers: { Cookie: f.adminCookie } });
+  assert.equal(wfRes.status, 200);
+  const wf = await wfRes.json();
+  assert.ok(wf.items.some(item => item.kind === 'publication_link' && item.entryId === postIds[1] && item.status === 'link-error'));
+  const healthRes = await fetch(f.base + '/api/automation-health', { headers: { Cookie: f.adminCookie } });
+  assert.equal(healthRes.status, 200);
+  const health = await healthRes.json();
+  assert.ok(health.manual.some(item => item.automationId === 'links' && item.id === `links:open:post:${postIds[2]}`));
+});
+
+test('publicationLearning { comparisons: false } and { entryIds } match full workspace exactly including ties, duplicate postIdentity ordering (CA3), auto-observed provenance (CA7), and package format fallback (CA8)', async t => {
+  const f = await fixture(t);
+  const { app, admin } = f;
+  app.store.put('channels', 'ch-learn', { id: 'ch-learn', platform: 'youtube', displayName: '학습 채널', active: true, ownerIds: [admin.id], teamId: null });
+  const studio = createStudioService({ store: app.store, clock: () => AT });
+  // CA8: Provide a prepared package stub for package-derived format fallback (entry.publicationFormat === null)
+  const pkgStub = {
+    get(_user, id) {
+      if (id === 'pkg-shorts') return { package: { id: 'pkg-shorts', state: 'prepared', productionId: 'prod-1', versionId: 'ver-1', title: '패키지 원본', channels: ['youtube-shorts'] } };
+      throw Object.assign(new Error('not found'), { status: 404 });
+    },
+  };
+  const studioWithPkg = {
+    production: (u, id) => id === 'prod-1' ? { production: { id: 'prod-1', title: '제작본', versions: [{ id: 'ver-1', kind: 'video', mediaId: 'med-1', label: 'v1' }] } } : studio.production(u, id),
+    readableMedia: (_u, id) => id === 'med-1' ? { productionId: 'prod-1' } : null,
+  };
+  const learning = createPublicationLearningService({ store: app.store, studio: studioWithPkg, publicationPackages: pkgStub, postPerformance: app.postPerformance, clock: () => AT });
+
+  const seed = [
+    ['lrn00000001', '2026-11-01T00:00:00.000Z', null, 100, 'pkg-shorts'], // CA8: format derived from package!
+    ['lrn00000002', '2026-11-05T00:00:00.000Z', 'youtube-shorts', 200, null],
+    ['lrn00000003', '2026-11-10T00:00:00.000Z', 'youtube-shorts', 300, null],
+    ['lrn00000004', '2026-11-15T00:00:00.000Z', 'youtube-shorts', 400, null],
+    ['lrn00000005', '2026-11-15T00:00:00.000Z', 'youtube-shorts', 450, null], // tie publishedAt with lrn00000004
+    ['lrn00000006', '2026-11-20T00:00:00.000Z', 'youtube-video', 999, null],  // different format on same channel
+    ['lrn00000007', '2026-12-02T00:00:00.000Z', 'youtube-shorts', 800, null], // target in last week
+  ];
+  const ids = [];
+  for (const [vid, publishedAt, format, views, pkgId] of seed) {
+    const entry = app.postPerformance.register(admin, {
+      channelId: 'ch-learn',
+      url: `https://www.youtube.com/watch?v=${vid}`,
+      publishedAt,
+      title: '학습 ' + vid,
+    }).entry;
+    app.store.put('postPerformanceEntries', entry.id, {
+      ...app.store.get('postPerformanceEntries', entry.id),
+      publicationFormat: format,
+      publicationPackageId: pkgId,
+    });
+    app.postPerformance.manualCheckpoint(admin, entry.id, 72, {
+      measuredAt: new Date(Date.parse(publishedAt) + 72 * 3600000).toISOString(),
+      metrics: { views, shares: Math.round(views / 10), saves: Math.round(views / 20) },
+    });
+    ids.push(entry.id);
+  }
+  // CA7: Add an entry where checkpoint.observedAt is null while metricProvenance has observedAt
+  const provOnly = app.postPerformance.register(admin, {
+    channelId: 'ch-learn',
+    url: 'https://www.youtube.com/watch?v=lrn00000008',
+    publishedAt: '2026-11-22T00:00:00.000Z',
+    title: '프로비넌스 전용',
+  }).entry;
+  const provRow = app.store.get('postPerformanceEntries', provOnly.id);
+  app.store.put('postPerformanceEntries', provOnly.id, {
+    ...provRow,
+    publicationFormat: 'youtube-video',
+    checkpoints: provRow.checkpoints.map(cp => cp.hours === 72 ? { ...cp, status: 'missed', observedAt: null, metrics: { ...cp.metrics, averageViewPct: 55 }, metricProvenance: { averageViewPct: { kind: 'window', lagged: true, unit: 'percent', source: 'api:youtube', timeZone: 'America/Los_Angeles', days: 3, startDate: '2026-11-22', endDate: '2026-11-24', observedAt: '2026-11-27T00:00:00.000Z' } } } : cp),
+  });
+
+  // CA3: Insert an older synthetic row sharing postIdentity with lrn00000002 with views=5000!
+  // Newest-first keeps 200 -> values [450,400,300,200,100] -> median 300.
+  // Reversed order would pick 5000 -> values [5000,450,400,300,100] -> median 400 (immediate failure!).
+  const row2 = app.store.get('postPerformanceEntries', ids[1]);
+  app.store.put('postPerformanceEntries', 'dup-older-id', {
+    ...row2,
+    id: 'dup-older-id',
+    publishedAt: '2026-11-02T00:00:00.000Z',
+    checkpoints: row2.checkpoints.map(cp => cp.hours === 72 ? { ...cp, dueAt: '2026-11-05T00:00:00.000Z', closesAt: '2026-11-05T06:00:00.000Z', observedAt: '2026-11-05T00:00:00.000Z', metrics: { ...cp.metrics, views: 5000 }, metricProvenance: Object.fromEntries(Object.entries(cp.metricProvenance || {}).map(([k, v]) => [k, { ...v, observedAt: '2026-11-05T00:00:00.000Z' }])) } : cp),
+  });
+
+  const full = learning.workspace(admin);
+  const light = learning.workspace(admin, { comparisons: false });
+  assert.deepEqual(light.cards.map(c => ({ entryId: c.entryId, observedAt: c.observedAt })), full.cards.map(c => ({ entryId: c.entryId, observedAt: c.observedAt })));
+  assert.equal(light.cards.find(c => c.entryId === provOnly.id).observedAt, null);
+
+  const targetId = ids[6];
+  const filtered = learning.workspace(admin, { entryIds: [targetId, ids[4]] });
+  const expectedFiltered = full.cards.filter(c => [targetId, ids[4]].includes(c.entryId));
+  assert.deepEqual(filtered.cards, expectedFiltered, '{ entryIds } cards must match full workspace cards identically including package-derived prior formats');
+  assert.equal(filtered.cards[0].status, 'ready');
+  assert.equal(filtered.cards[0].facts.find(x => x.id === 'views').comparison.sampleCount, 5);
+  assert.equal(filtered.cards[0].facts.find(x => x.id === 'views').comparison.median, 300, 'CA3: duplicate postIdentity must keep newest row (200 -> median 300), not older dup (5000 -> median 400)');
+
+  assert.deepEqual(learning.workspace(admin, { entryIds: [] }).cards, []);
+  const planned = learning.plan(admin, targetId, { experimentId: filtered.cards[0].experiments[0].id });
+  assert.equal(planned.card.entryId, targetId);
+});
+
+test('messenger HTTP bootstrap, notifications, and read-all run inside company readScope, avoid full health fallback (CA1), and project/clear real performance+links automation alerts (GA3)', async t => {
+  let docReads = 0;
+  const origPrepare = DatabaseSync.prototype.prepare;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+    const stmt = origPrepare.call(this, sql);
+    if (/FROM documents/i.test(sql)) {
+      for (const m of ['all', 'get']) {
+        const native = stmt[m];
+        stmt[m] = function (...args) { docReads++; return native.apply(this, args); };
+      }
+    }
+    return stmt;
+  });
+
+  // Enable performance + links runtime schedules (with missed posts and future nextCheckAt so no external I/O occurs)
+  const f = await fixture(t, {
+    publicationPerformanceSchedule: true,
+    publicationLinkSchedule: true,
+    publicationLinkProbe: async () => { throw new Error('Probe must not run during read test'); },
+  });
+  const { app, admin } = f;
+  app.store.put('channels', 'ch-msg', { id: 'ch-msg', platform: 'youtube', displayName: '메신저 테스트', active: true, ownerIds: [admin.id], teamId: null });
+  const first = app.postPerformance.register(admin, {
+    channelId: 'ch-msg',
+    url: 'https://www.youtube.com/watch?v=msg00000001',
+    publishedAt: '2026-11-01T00:00:00.000Z',
+    title: '메신저 게시물',
+  }).entry;
+  const tpl = app.store.get('postPerformanceEntries', first.id);
+  app.store.transaction(() => {
+    for (let i = 2; i <= 80; i++) {
+      const id = createHash('sha256').update('msg-' + i).digest('hex');
+      app.store.put('postPerformanceEntries', id, {
+        ...tpl,
+        id,
+        url: `https://www.youtube.com/watch?v=msg${String(i).padStart(8, '0')}`,
+        postIdentity: `youtube:msg${String(i).padStart(8, '0')}`,
+      });
+    }
+  });
+  // Seed a real failing link check (future nextCheckAt) and run real automationNotifications.scan() to generate genuine SHA-256 keyed performance + links alerts (GA3)
+  const fp = createHash('sha256').update(first.url).digest('hex');
+  app.store.put('publicationLinkChecks', `post:${first.id}:${fp}`, {
+    kind: 'post', id: first.id, url: first.url, fingerprint: fp,
+    status: 'error', reason: 'http-404', detail: '404', checkedAt: AT, httpStatus: 404, finalUrl: first.url, revision: 1,
+    nextCheckAt: '2026-12-07T06:00:00.000Z', cooldownUntil: '2026-12-07T00:01:00.000Z',
+  });
+  const scanRes = app.automationNotifications.scan();
+  assert.ok(scanRes.created >= 2, 'GA3: real scan creates genuine performance + links alerts');
+  const liveAuto = app.automationNotifications.list(admin).notifications;
+  assert.ok(liveAuto.some(n => n.automationId === 'performance'), 'GA3: genuine performance alert projected');
+  assert.ok(liveAuto.some(n => n.automationId === 'links'), 'GA3: genuine links alert projected');
+
+  // CA1: Spy on underlying store.all kinds so any fallback to full automationHealth.get() (which reads clientProjects / weeklySummarySnapshots) is guaranteed to fail!
+  let unrelatedKindReads = 0;
+  const origStoreAll = app.store.all.bind(app.store);
+  t.mock.method(app.store, 'all', kind => {
+    if (['clientProjects', 'weeklySummarySnapshots'].includes(kind)) unrelatedKindReads++;
+    return origStoreAll(kind);
+  });
+
+  // Warm postPerformance snapshot once
+  app.postPerformance.list(admin, { comparisons: false });
+
+  // Unscoped direct messenger.summary vs readScope-backed HTTP bootstrap & notifications
+  docReads = 0; unrelatedKindReads = 0;
+  const directSummary = app.messenger.summary({ headers: { cookie: f.adminCookie } });
+  const unscopedReads = docReads;
+  assert.equal(unrelatedKindReads, 0, 'CA1: performance+links scoped projection must never touch clientProjects or weeklySummarySnapshots');
+
+  docReads = 0;
+  const bootRes = await fetch(f.base + '/messenger/api/bootstrap', { headers: { Cookie: f.adminCookie } });
+  assert.equal(bootRes.status, 200);
+  const boot = await bootRes.json();
+  const bootReads = docReads;
+
+  docReads = 0;
+  const notifRes = await fetch(f.base + '/messenger/api/notifications?unread=1&limit=5', { headers: { Cookie: f.adminCookie } });
+  assert.equal(notifRes.status, 200);
+  const notif = await notifRes.json();
+  const notifReads = docReads;
+
+  assert.equal(unrelatedKindReads, 0, 'CA1: HTTP bootstrap & notifications stayed scoped without full-health fallback');
+  assert.equal(boot.notificationUnread, liveAuto.length, 'GA3: bootstrap unread matches genuine performance+links alerts with no ownerAlerts');
+  assert.equal(boot.notificationUnread, directSummary.notificationUnread);
+  assert.equal(notif.unreadCount, liveAuto.length);
+  assert.ok(unscopedReads > 250, `expected unscoped reads > 250, got ${unscopedReads}`);
+  assert.ok(bootReads < unscopedReads / 3, `bootstrap SQL reads should drop sharply (${unscopedReads} -> ${bootReads})`);
+  assert.ok(notifReads < unscopedReads / 3, `notifications SQL reads should drop sharply (${unscopedReads} -> ${notifReads})`);
+
+  // POST /messenger/api/notifications/read-all runs inside readScope yet reflects writes immediately on unreadCount (GA3)
+  const readAllRes = await fetch(f.base + '/messenger/api/notifications/read-all', {
+    method: 'POST',
+    headers: { Cookie: f.adminCookie, Origin: 'http://127.0.0.1:0', 'Content-Type': 'application/json', 'X-CSRF-Token': 'csrf-' + admin.id },
+    body: '{}',
+  });
+  assert.equal(readAllRes.status, 200);
+  const readAll = await readAllRes.json();
+  assert.equal(readAll.ok, true);
+  assert.equal(readAll.unreadCount, 0, 'GA3: read-all inside readScope immediately clears all genuine performance+links alerts to 0');
+  assert.equal(unrelatedKindReads, 0, 'CA1: read-all stayed scoped without full-health fallback');
+});
+
+test('r7 GA1: coalesced messenger:unread bursts cap concurrent summary fetches and trailing refresh converges to latest unread count (GA4)', async () => {
+  const readPub = name => readFileSync(new URL('./public/' + name, import.meta.url), 'utf8');
+  let fakeNow = 1000000;
+  class FakeDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [fakeNow])); }
+    static now() { return fakeNow; }
+  }
+  const winListeners = new Map();
+  const timers = [];
+  let apiHandler = async () => ({});
+  const apiResponseVersions = new WeakMap();
+  const withVer = (obj, ver) => { apiResponseVersions.set(obj, ver); return obj; };
+  const frameWindow = {};
+  const badgeZero = { opsApprovals: { pending: 0 }, tips: { waiting: 0 }, collected: { undecided: 0 }, workflowBoard: { attention: 0, stale: false }, rsiHealth: { undecided: 0 } };
+
+  const context = vm.createContext({
+    console, Date: FakeDate, Intl, URL, URLSearchParams, Math, Number, String, Array, Object, Map, Set, WeakMap, Boolean, JSON, Promise, AbortController,
+    apiResponseVersions,
+    escape: v => String(v ?? ''),
+    icon: () => '',
+    isAdmin: () => true,
+    isViewer: () => false,
+    isDemoMode: () => false,
+    waFeature: () => true,
+    waViewAllowed: () => true,
+    state: { user: { id: 'admin-1', name: '유호', role: 'admin' }, tab: 'home', data: { channels: [] }, workspaceToolsOpen: false },
+    location: new URL('https://workspace.synk.im/?tab=home'),
+    history: { replaceState() {} },
+    crypto: { randomUUID: () => '00000000-0000-4000-8000-000000000011' },
+    setTimeout: fn => { const t = { fn, cleared: false }; timers.push(t); return t; },
+    clearTimeout: t => { if (t) t.cleared = true; },
+    setInterval: () => 1,
+    clearInterval() {},
+    requestAnimationFrame: fn => fn(),
+    queueMicrotask: fn => Promise.resolve().then(fn),
+    api: (path, body, method, opts) => apiHandler(path, body, method, opts),
+    notify() {},
+    document: { hidden: false, documentElement: { dataset: {} }, addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] },
+    window: { addEventListener: (type, fn) => { const list = winListeners.get(type) || []; list.push(fn); winListeners.set(type, list); }, scrollTo() {} },
+  });
+  vm.runInContext(readPub('workspace.js'), context, { filename: 'workspace.js' });
+  context.__frameWindow = frameWindow;
+  vm.runInContext('workspaceModule.frame = { contentWindow: __frameWindow };', context);
+
+  const flushTimers = async () => {
+    for (let i = 0; i < 6; i++) {
+      while (timers.length) { const t = timers.shift(); if (!t.cleared) t.fn(); }
+      await Promise.resolve();
+    }
+  };
+  const fireUnread = () => {
+    for (const fn of winListeners.get('message') || []) {
+      fn({ origin: 'https://workspace.synk.im', source: frameWindow, data: { type: 'messenger:unread' } });
+    }
+  };
+
+  // Case 1 (GA4): Capture serverUnread at request START time so ONLY the coalesced trailing refresh can observe unread=31!
+  let active = 0, maxActive = 0, aborts = 0, respSeq = 10, serverUnread = 0, totalReq = 0;
+  const inFlight = [];
+  apiHandler = (path, _b, _m, opts) => {
+    if (path !== '/api/workspace-summary') return Promise.resolve({});
+    totalReq++;
+    active++;
+    if (active > maxActive) maxActive = active;
+    const snapshotUnread = serverUnread; // GA4: frozen at request start time!
+    const finishAt = fakeNow + 21000;
+    let settled = false;
+    return new Promise((resolve, reject) => {
+      const rec = {
+        snapshotUnread,
+        finishAt,
+        finish() {
+          if (settled) return;
+          settled = true; active--;
+          resolve(withVer({ messenger: { unread: snapshotUnread }, adminBadges: badgeZero }, `boot-C:1:${++respSeq}`));
+        },
+      };
+      inFlight.push(rec);
+      opts?.signal?.addEventListener('abort', () => {
+        if (settled) return;
+        settled = true; active--; aborts++;
+        reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+      });
+    });
+  };
+
+  for (let s = 0; s < 32; s++) {
+    serverUnread = s + 1;
+    fireUnread();
+    await flushTimers();
+    fakeNow += 1000;
+    for (const rec of [...inFlight]) {
+      if (rec.finishAt <= fakeNow) {
+        inFlight.splice(inFlight.indexOf(rec), 1);
+        rec.finish();
+        await flushTimers();
+      }
+    }
+  }
+  const reqCountAtBurstEnd = totalReq;
+  assert.ok(vm.runInContext('workspaceModule.summary?.messenger?.unread || 0', context) < 32, 'GA4: before trailing refresh completes, in-flight responses only saw older snapshots (< 32)');
+
+  // Drain remaining in-flight + coalesced trailing refresh (which starts AFTER s=31 when serverUnread===32)
+  for (let extra = 0; extra < 60 && inFlight.length; extra++) {
+    fakeNow += 1000;
+    for (const rec of [...inFlight]) {
+      if (rec.finishAt <= fakeNow) {
+        inFlight.splice(inFlight.indexOf(rec), 1);
+        rec.finish();
+        await flushTimers();
+      }
+    }
+  }
+  assert.ok(maxActive <= 2, `r7 GA1: expected concurrent in-flight <= 2, got ${maxActive}`);
+  assert.equal(aborts, 0, 'r7 GA1: healthy 21s responses must not be aborted');
+  assert.ok(totalReq > reqCountAtBurstEnd, 'GA4: coalesced trailing refresh MUST launch after final in-flight finishes');
+  assert.equal(vm.runInContext('workspaceModule.summary?.messenger?.unread', context), 32, 'GA4: trailing refresh converges to latest unread=32');
+
+  // Case 2: Permanent hang + 1s-spaced 40 unread events -> active capped at <= 3, and logout cancels pending coalesced flag
+  vm.runInContext('resetWorkspaceModule(); workspaceModule.frame = { contentWindow: __frameWindow };', context);
+  active = 0; maxActive = 0; aborts = 0;
+  let totalStarted = 0;
+  apiHandler = (path, _b, _m, opts) => {
+    if (path !== '/api/workspace-summary') return Promise.resolve({});
+    totalStarted++; active++;
+    if (active > maxActive) maxActive = active;
+    let settled = false;
+    return new Promise((_resolve, reject) => {
+      opts?.signal?.addEventListener('abort', () => {
+        if (settled) return;
+        settled = true; active--; aborts++;
+        reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+      });
+    });
+  };
+  for (let s = 0; s < 40; s++) {
+    fireUnread();
+    await flushTimers();
+    fakeNow += 1000;
+  }
+  assert.ok(maxActive <= 3, `r7 GA1 hang: max concurrent fetches capped <= 3 (got ${maxActive})`);
+  assert.ok(totalStarted <= 4, `r7 GA1 hang: total fetches coalesced to <= 4 instead of 40 (got ${totalStarted})`);
+  assert.equal(vm.runInContext('workspaceModule.summaryCoalescedForce', context), true);
+  // Logout clears pending coalesced flag and aborts hung fetches without launching any post-logout fetch
+  const startedBeforeReset = totalStarted;
+  vm.runInContext('state.user = null; resetWorkspaceModule();', context);
+  await flushTimers();
+  assert.equal(active, 0, 'resetWorkspaceModule aborts all hung fetches');
+  assert.equal(totalStarted, startedBeforeReset, 'no ghost fetch after logout');
 });
