@@ -489,7 +489,7 @@ export function buildEncodeArgs({ input, output, src, profile = 'delivery', audi
   else args.push('-an');
   args.push('-map_metadata', '-1', '-map_metadata:s:v', '-1', ...(hasAudio ? ['-map_metadata:s:a', '-1'] : []),
     '-metadata:s:v:0', 'handler_name=VideoHandler', ...(hasAudio ? ['-metadata:s:a:0', 'handler_name=SoundHandler'] : []),
-    '-map_chapters', '-1', '-movflags', '+faststart', output);
+    '-map_chapters', '-1', '-movflags', P.ext === '.mov' ? '+faststart+write_colr' : '+faststart', output);
   return args;
 }
 

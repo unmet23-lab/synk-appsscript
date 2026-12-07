@@ -45,11 +45,22 @@ const assertNoPersonalPath = (text) => {
   const home = os.homedir();
   assert.ok(!text.includes(home) && !text.includes(home.replace(/\\/g, '/')) && !text.includes(JSON.stringify(home).slice(1, -1)), '홈 폴더 경로가 남음');
 };
+/** 현재 환경의 ffprobe가 ProRes .mov에 color_range='tv'를 보고하는지 1프레임으로 실측한다(FFmpeg 7+ true, Ubuntu 24.04 FFmpeg 6.1 false). */
+const PRORES_REPORTS_RANGE = (() => {
+  const dir = tmp('prores-cap');
+  try {
+    const f = path.join(dir, 'p.mov');
+    ff(['-f', 'lavfi', '-i', 'color=c=0x00FF00:s=32x32:r=24:d=0.05', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709', '-pix_fmt', 'yuv422p10le', '-c:v', 'prores_ks', '-profile:v', '3', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-movflags', '+faststart+write_colr', f]);
+    return probeV(f).color_range === 'tv';
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
 const assertBt709 = (v, label) => {
   assert.equal(v.color_space, 'bt709', `${label} color_space`);
   assert.equal(v.color_primaries, 'bt709', `${label} color_primaries`);
   assert.equal(v.color_transfer, 'bt709', `${label} color_transfer`);
-  if (v.codec_name === 'prores') {
+  if (v.codec_name === 'prores' && !PRORES_REPORTS_RANGE) {
     assert.ok(v.color_range === 'tv' || v.color_range === undefined || v.color_range === 'unknown', `${label} color_range: ${v.color_range}`);
   } else {
     assert.equal(v.color_range, 'tv', `${label} color_range`);
@@ -436,12 +447,14 @@ test('납품 프로파일: delivery · review(H.264) · master(ProRes 422 HQ .mo
   assert.ok(!tagged[tagged.indexOf('-vf') + 1].includes('in_color_matrix'), '태그가 있는 원본은 원본 태그를 따른다');
   const yArgs = buildEncodeArgs({ input: master, output: path.join(dir, 'o.mp4'), src: { width: 1920, height: 1080, pixFmt: 'rgb24', hasAudio: false }, profile: 'youtube4k' });
   assert.match(yArgs[yArgs.indexOf('-vf') + 1], /^scale=3840:2160:flags=lanczos:out_color_matrix=bt709:out_range=tv,setparams=[^,]+,setsar=1$/);
-  // QuickTime .mov(ProRes)는 +write_colr를 붙이고, FFmpeg 6.1 ffprobe의 ProRes color_range 미지정만 허용(pc 거부 · H.264 미지정 거부)
+  // QuickTime .mov(ProRes)는 +write_colr를 붙이고, isBt709Probe는 전 코덱 tv 필수(null·undefined·unknown·빈값·0·false·pc 모두 거부)
   const mArgs = buildEncodeArgs({ input: master, output: path.join(dir, 'o.mov'), src: { width: 64, height: 112, pixFmt: 'yuv422p10le', hasAudio: false }, profile: 'master' });
   assert.equal(mArgs[mArgs.indexOf('-movflags') + 1], '+faststart+write_colr');
   assert.equal(args[args.indexOf('-movflags') + 1], '+faststart');
-  assert.equal(isBt709Probe({ videoCodec: 'prores', colorSpace: 'bt709', colorPrimaries: 'bt709', colorTransfer: 'bt709', colorRange: null }), true);
-  assert.equal(isBt709Probe({ videoCodec: 'prores', colorSpace: 'bt709', colorPrimaries: 'bt709', colorTransfer: 'bt709', colorRange: 'pc' }), false);
+  assert.equal(isBt709Probe({ videoCodec: 'prores', colorSpace: 'bt709', colorPrimaries: 'bt709', colorTransfer: 'bt709', colorRange: 'tv' }), true);
+  for (const bad of [null, undefined, 'unknown', '', 0, false, 'pc']) {
+    assert.equal(isBt709Probe({ videoCodec: 'prores', colorSpace: 'bt709', colorPrimaries: 'bt709', colorTransfer: 'bt709', colorRange: bad }), false, `prores colorRange=${String(bad)}`);
+  }
   assert.equal(isBt709Probe({ videoCodec: 'h264', colorSpace: 'bt709', colorPrimaries: 'bt709', colorTransfer: 'bt709', colorRange: null }), false);
 });
 
@@ -526,14 +539,16 @@ test('납품 5종 프로필 BT.709 정밀도: 순녹색 RGB(0,255,0)가 모두 c
   const opts = (profile) => (profile === 'youtube4k' ? { profile, presetOverride: 'ultrafast' } : { profile });
   assert.deepEqual(Object.keys(PROFILES).sort(), ['alpha', 'delivery', 'master', 'review', 'youtube4k']);
   for (const profile of Object.keys(PROFILES)) {
+    const isProres = PROFILES[profile].codec === 'prores_ks';
+    const expectVerified = !isProres || PRORES_REPORTS_RANGE;
     const g = encodeDeliveryMp4(green, path.join(dir, `g_${profile}${ext(profile)}`), opts(profile));
-    assert.equal(g.colorVerified, true, `${profile} 순녹색 colorVerified`);
+    assert.equal(g.colorVerified, expectVerified, `${profile} 순녹색 colorVerified`);
     assertBt709(probeV(g.outPath), `${profile} 순녹색`);
     const y = meanLumaY(g.outPath, g.probe.width, g.probe.height);
     assert.ok(y !== null && Math.abs(y - BT709_GREEN_Y) <= 3, `${profile} BT.709 Y ${y}(BT.601 오변환이면 ≈145)`);
 
     const f = encodeDeliveryMp4(full, path.join(dir, `f_${profile}${ext(profile)}`), opts(profile));
-    assert.equal(f.colorVerified, true, `${profile} 풀레인지 colorVerified`);
+    assert.equal(f.colorVerified, expectVerified, `${profile} 풀레인지 colorVerified`);
     assertBt709(probeV(f.outPath), `${profile} 풀레인지 정규화`);
     assert.notEqual(f.probe.colorRange, 'pc', `${profile} 출력이 pc 풀레인지로 남지 않는다`);
     assert.ok(!/^yuvj/.test(f.probe.pixFmt || ''), `${profile} 출력에 yuvj 픽셀 형식이 남지 않는다: ${f.probe.pixFmt}`);
@@ -589,8 +604,24 @@ test('레일 AI 직결(--건너뛰기-AE): 패스 없이 BT.709 납품 · A/B(�
   const dDur = Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(out, 'AI_PULSE_납품.mp4')], { encoding: 'utf8' }).stdout);
   assert.ok(Math.abs(dDur - 2.25) < 0.15, `최종 오디오(3초)가 영상(2.25초) 길이로 맞춰진다: ${dDur}`);
 
-  // 같은 출력 폴더에 master 프로필(ProRes 422 HQ .mov)
-  const rm = await runFinishingRail({ planPath, outDir: out, skipAe: true, profile: 'master', cacheGuardOpts: { tempDir: tmp('rail-cache2') } });
+  // 같은 출력 폴더에 master 프로필(ProRes 422 HQ .mov) — FFmpeg 6.1처럼 ffprobe가 ProRes color_range를 비우면 엄격 검증이 거부함을 확인하고, FFmpeg 7+ tv 보고 경로까지 함께 검증한다
+  const withProresTv = (bin, argv, opts) => {
+    const r = spawnSync(bin, argv, opts);
+    if (/ffprobe/i.test(path.basename(bin)) && r.status === 0 && r.stdout) {
+      const j = JSON.parse(r.stdout);
+      for (const s of j.streams || []) if (s.codec_name === 'prores' && !s.color_range) s.color_range = 'tv';
+      return { ...r, stdout: JSON.stringify(j) };
+    }
+    return r;
+  };
+  if (!PRORES_REPORTS_RANGE) {
+    await assert.rejects(
+      runFinishingRail({ planPath, outDir: out, skipAe: true, profile: 'master', cacheGuardOpts: { tempDir: tmp('rail-cache2-strict') } }),
+      (e) => e instanceof VfxError && /색 규격 검증 실패/.test(e.message),
+    );
+    assert.deepEqual(fs.readdirSync(out).filter((n) => n.includes('.stage') || n.includes('.tmp') || n.includes('.bak-')), []);
+  }
+  const rm = await runFinishingRail({ planPath, outDir: out, skipAe: true, profile: 'master', ...(PRORES_REPORTS_RANGE ? {} : { spawnImpl: withProresTv }), cacheGuardOpts: { tempDir: tmp('rail-cache2') } });
   assert.equal(path.basename(rm.delivery.outPath), 'AI_PULSE_마스터422HQ.mov');
   const mv = probeV(rm.delivery.outPath);
   assertBt709(mv, 'rail master');
