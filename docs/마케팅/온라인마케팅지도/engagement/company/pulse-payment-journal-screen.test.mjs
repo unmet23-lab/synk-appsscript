@@ -168,10 +168,13 @@ test('남은 수정: 정정만 든 묶음은 횟수에 세지 않는다',()=>{
     assert.match(html,new RegExp(`약정 수정은 ${revisions}회예요`));assert.doesNotMatch(html,/다 썼어요/);
   }
   // 정정과 다른 의견이 섞인 묶음 · 미분류 묶음은 한 회로 센다.
-  const mixed=column(2,[[correction,{id:'c2',text:'더 밝게',seconds:2,classification:{classification:'change'}}],[]]);
+  const mixed=column(2,[[correction,{id:'c2',text:'더 밝게',seconds:2,classification:{classification:'included'}}],[]]);
   assert.match(leftLine(mixed),/정한 수정 2회를 다 썼어요/);assert.match(mixed,/정한 수정 2회를 다 썼어요\. 이번 의견은/);
   // GA14 · GA20(v4-r2): 담당자가 아직 분류하지 않은 묶음은 약정 수정 차감이 확정되지 않아 다 썼다고 단정하지 않는다.
   const pending=column(1,[[{id:'u1',text:'더 밝게',seconds:2}]]);
   assert.equal(leftLine(pending),'보낸 의견 1회 · 약정 수정 1회 (제작상 오류 정정은 횟수에서 빼지 않아요)');assert.doesNotMatch(pending,/다 썼어요/);assert.match(pending,/약정 수정은 1회예요/);
-  assert.match(leftLine(column(1,[[{id:'u2',text:'더 밝게',seconds:2,classification:{classification:'included'}}]])),/정한 수정 1회를 다 썼어요/,'정정 아닌 분류가 서면 한 회로 센다');
+  assert.match(leftLine(column(1,[[{id:'u2',text:'더 밝게',seconds:2,classification:{classification:'included'}}]])),/정한 수정 1회를 다 썼어요/,'합의한 범위 안의 수정이 서면 한 회로 센다');
+  // GA17 · GA23(v4-r3): 제작 방향 변경 · 추가 협의만 든 묶음은 별도 협의라 약정 수정을 쓰지 않는다.
+  const redirect=column(1,[[{id:'x1',text:'전혀 다른 콘셉트로',seconds:2,classification:{classification:'direction_change'}}]]);
+  assert.equal(leftLine(redirect),'보낸 의견 1회 · 약정 수정 1회 (제작상 오류 정정은 횟수에서 빼지 않아요)');assert.doesNotMatch(redirect,/다 썼어요/);assert.match(redirect,/약정 수정은 1회예요/);
 });

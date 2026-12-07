@@ -920,6 +920,8 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(prepaid&&!kmongOrderNo)throw fail('크몽 선결제는 크몽 주문 번호를 함께 적어 주세요.');
     /* GA24(v4-r2): 크몽에서 실제로 산 구성을 담당자가 함께 적으면 의뢰서 구성을 그 구성으로 잠그고 납기도 그 구성으로 센다. */ if(input.package!==undefined&&(!prepaid||!['s15','s30','s60','corp','photo'].includes(input.package)))throw fail('구매 구성을 확인해 주세요.');
     const confirmedPkg=input.package||'';
+    /* GA4(v4-r3): 방향 제안이나 시안이 이미 나간 의뢰는 구매 구성을 바꾸지 않는다 — 보낸 제안과 다른 구성의 납기가 섞이지 않게. */ if(confirmedPkg&&(request.answers?.package||'')!==confirmedPkg&&(request.directionProposal||(request.rounds||[]).length>0))throw fail('이미 방향 제안이나 시안이 나간 의뢰는 구매 구성을 바꿀 수 없어요.',409);
+    /* GA26(v4-r3): 구성이 미정인 의뢰의 크몽 선결제는 실제로 산 구성을 함께 받아야 한다 — 납기가 비고 손님도 못 고치는 상태를 막는다. */ if(prepaid){const finalPkg=confirmedPkg||request.answers?.package||'';if(!finalPkg||finalPkg==='ask')throw fail('의뢰서 구성이 미정이에요. 크몽에서 실제로 구매하신 구성을 골라 주세요.',400);}
     if(input.ref!==undefined&&typeof input.ref!=='string')throw fail('입금 메모를 확인해 주세요.');
     const ref=text(input.ref||'',40);
     // 받으실 날: 손님에게 「결제한 날부터 N일」이라 말하므로 입금한 날(paidOn, KST · 없으면 오늘) + 패키지 일수가 기본이고 담당자가 고칠 수 있다(12-03 서버 검수 GA4 —

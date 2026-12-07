@@ -249,7 +249,7 @@ test('v2 납품 완료 카드: 지금 납품 묶음 파일만 · 쇼츠 9:16은 
   assert.ok(app.includes("body:{action:'portfolio_consent',value,deliveryKey:s.project.closeout.deliveryKey,...(Number.isInteger(s.project.revision)?{revision:s.project.revision}:{})}"));
   // GB1: 보내는 동안 후속 안내 동의 칸을 잠근다.
   const flow=readFileSync(new URL('./public/pulse-app/request-flow.mjs',import.meta.url),'utf8');
-  assert.match(flow,/lock=on=>\{view\.sending=on;const marketing=form\.querySelector\('\[data-bind="marketingConsent"\]'\);if\(marketing\)marketing\.disabled=on;\};button\.disabled=true;lock\(true\);/);
+  assert.match(flow,/lock=on=>\{view\.sending=on;const marketing=form\.querySelector\('\[data-bind="marketingConsent"\]'\);if\(marketing\)marketing\.disabled=on;const email=form\.querySelector\('\[data-bind="email"\]'\);if\(email\)email\.disabled=on;\};button\.disabled=true;lock\(true\);/);
 });
 
 test('v2 크몽 결제: 선결제 단추 · 명시 크몽 결제 · 주문 번호 중복 · 받으실 날 하나 · 방향 카드 날',()=>{
@@ -563,9 +563,69 @@ test('v4-r2 화면: 수령 확인 알림 · 올리기 안내 · 의뢰서 저장
   assert.ok(flow.includes("const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){a.package=savedPkg;"));
   assert.ok(flow.includes("if(bind==='email'){if(!view.sending)a.marketingConsent=false;"));assert.ok(flow.includes("if(!(bind==='marketingConsent'&&view.sending))a[bind]=el.checked;"));
   assert.ok(flow.includes("if(a.email!==el.dataset.id&&!view.sending)a.marketingConsent=false;"));
-  assert.ok(flow.includes("ctx.paidDue?dayLabel(ctx.paidDue):ctx.prepaid&&pkg?.days?t('결제와 필수 자료 확인이 모두 끝난 날부터 {days}일',{days:pkg.days}):"));
+  assert.ok(flow.includes("due?dayLabel(due):ctx.prepaid&&pkg?.days?t('결제와 필수 자료 확인이 모두 끝난 날부터 {days}일',{days:pkg.days}):"));
   assert.equal(typeof en['결제와 필수 자료 확인이 모두 끝난 날부터 {days}일'],'string');
   assert.ok(app.includes("kmongOrderNo:order,...(values.package?{package:values.package}:{}),"));
   const dialog=unescape(dialogContent('desk-kmong-prepaid',{},{mode:'staff'})||'');
   assert.match(dialog,/<select name="package"><option value="">현재 의뢰서 구성 유지<\/option><option value="s15">s15<\/option>/);
+});
+
+test('v4-r3 실전 경계: 구성 변경 차단 · 미정 구성 선결제 · 보내는 중 이메일 잠금 · 잠긴 구성 재렌더 · 접수증 최신 날 · 설정 보류 안내',async()=>{
+  const vm=await import('node:vm');
+  // GA4: 방향 제안이 이미 나간 15초 의뢰는 크몽 선결제로 구성을 바꾸지 않는다. 같은 구성 · 구성 미지정은 그대로 받는다.
+  const proposed=()=>studioOf({directionProposal:{round:1,status:'sent',options:[],price:290000,revisions:2,dueDate:'2026-12-24'}});
+  assert.throws(()=>act(proposed(),{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4041',package:'photo'}),error=>error.status===409&&/구매 구성을 바꿀 수 없어요/.test(error.message));
+  assert.throws(()=>act(studioOf({rounds:[{round:1,kind:'images'}]}),{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4042',package:'s30'}),error=>error.status===409,'시안이 나간 의뢰도 같다');
+  const same=proposed();act(same,{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4041',package:'s15'});assert.equal(same.request.payment.status,'confirmed');assert.equal(same.request.answers.package,'s15');
+  const keep=proposed();act(keep,{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4041'});assert.equal(keep.request.payment.status,'confirmed');
+  // GA26: 구성이 미정인 의뢰의 크몽 선결제는 실제 구매 구성을 함께 받아야 한다 — 30초를 적으면 잠그고 확인 뒤 14일로 센다.
+  for(const open of ['','ask']){
+    const free=studioOf({answers:answers({package:open})});
+    assert.throws(()=>act(free,{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-5051'}),error=>error.status===400&&/의뢰서 구성이 미정이에요/.test(error.message));
+    assert.equal(free.request.payment,undefined);
+    act(free,{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-5051',package:'s30'});assert.equal(free.request.answers.package,'s30');
+    act(free,{action:'request_confirm'});assert.equal(free.request.payment.dueDate,'2026-12-21');
+  }
+  const src=name=>readFileSync(new URL('./public/pulse-app/'+name,import.meta.url),'utf8'),app=src('app.mjs'),flow=src('request-flow.mjs');
+  assert.ok(app.includes("openDialog('desk-kmong-prepaid',{needPackage:!s.project?.studio?.request?.answers?.package||s.project.studio.request.answers.package==='ask'})"));
+  assert.match(unescape(dialogContent('desk-kmong-prepaid',{needPackage:true})),/<select name="package" required><option value="">구매한 구성을 골라 주세요<\/option><option value="s15">s15<\/option>/);
+  assert.doesNotMatch(unescape(dialogContent('desk-kmong-prepaid',{needPackage:true})),/현재 의뢰서 구성 유지/);
+  // GA2 · GA14 · GA18: 보내는 중(응답 미확정 포함)에는 이메일 칸이 잠기고, 오타 수정 단추 · 입력 이벤트가 이메일 · 동의 값을 바꾸지 않는다.
+  const who=stepView('who',{...emptyAnswers(),email:'buyer@pulse-synthetic.test'},STEPS.find(step=>step.id==='who'),0,STEPS.length,{sending:true});
+  assert.match(who,/data-bind="email"[^>]*disabled/);
+  assert.doesNotMatch(stepView('who',{...emptyAnswers(),email:'buyer@pulse-synthetic.test'},STEPS.find(step=>step.id==='who'),0,STEPS.length,{}),/data-bind="email"[^>]*disabled/);
+  const line=(start,end)=>{const a=flow.indexOf(start),b=flow.indexOf(end,a+start.length);assert.ok(a>=0&&b>a,start);return flow.slice(a,b);};
+  const fixmailSrc=line('fixmail(el){','\n').trim().replace(/,$/,'');
+  const listenerSrc=line("host.addEventListener('input',event=>{",'\n  let slateTimer');
+  const harness=sending=>{
+    const a={...emptyAnswers(),email:'buyer@pulse-synthetic.test',marketingConsent:true};const view={sending};let handler=null;
+    const ctx={a,view,form:{querySelector:()=>null},mailFix(){},renderSlate(){},saved(){},$:()=>null,step:()=>({id:'who'}),updateCopy(){},updateNoticeLine(){},redrawNeeds(){},updateNext(){},renderSlateSoon(){},host:{addEventListener:(type,fn)=>{handler=fn;}}};
+    const actions=vm.runInNewContext(`({${fixmailSrc}})`,ctx);vm.runInNewContext(listenerSrc,ctx);
+    return {a,actions,input:target=>handler({target})};
+  };
+  const locked=harness(true);
+  locked.actions.fixmail({dataset:{id:'buyer@pulse-synthetic.com'}});
+  const typed={dataset:{bind:'email'},type:'email',value:'other@pulse-synthetic.test'};locked.input(typed);
+  const box={dataset:{bind:'marketingConsent'},type:'checkbox',checked:false};locked.input(box);
+  assert.equal(locked.a.email,'buyer@pulse-synthetic.test');assert.equal(locked.a.marketingConsent,true);
+  assert.equal(typed.value,'buyer@pulse-synthetic.test','화면 값도 보낸 값으로 되돌린다');assert.equal(box.checked,true);
+  const open=harness(false);open.input({dataset:{bind:'email'},type:'email',value:'other@pulse-synthetic.test'});
+  assert.equal(open.a.email,'other@pulse-synthetic.test');assert.equal(open.a.marketingConsent,false,'잠금이 아니면 예전처럼 동의를 다시 받는다');
+  // 상태 조회가 「아직 안 보냄」으로 확인될 때만 잠금을 푼다(알 수 없으면 그대로 잠근 채 같은 값으로만 다시 보낸다).
+  assert.ok(flow.includes("const state=(!error?.status||error.status===409)&&backend.sentState?await backend.sentState():'draft';"));
+  assert.ok(flow.includes("if(state==='draft')lock(false);"));
+  // GA5 · GA13: 저장 응답으로 구성이 잠겨 되돌리면 확인 화면 등 다른 단계도 본문을 다시 그린다.
+  assert.ok(flow.includes("if(a.package!==savedPkg){a.package=savedPkg;/* GA13(v4-r3): 확인 화면 등 다른 단계면 본문도 잠긴 구성으로 다시 그린다. */if(step().id==='where')setRows('package',a.package);else if(!busy)render(0,{focus:false});renderSlate();}"));
+  // GA6 · GA19: 제출 응답의 최신 받으실 날(paidDue)이 접수증에 먼저 쓰인다.
+  assert.ok(flow.includes('due=receipt?.paidDue||ctx.paidDue;'));
+  const {projectBackend}=await import('./public/pulse-app/request-backend.mjs');
+  const project=(due,status='confirmed')=>({revision:3,updatedAt:'2026-12-07T02:00:00.000Z',studio:{request:{number:'P-1207-ABCD',answers:answers(),files:[],payment:{status,dueDate:due}}}});
+  const realFetch=globalThis.fetch;
+  try{
+    for(const [reply,want] of [[project('2026-12-23'),'2026-12-23'],[project('2026-12-23','requested'),''],[project(''),'']]){
+      globalThis.fetch=async()=>({ok:true,status:200,json:async()=>({project:reply})});
+      const backend=projectBackend({project:()=>project('2026-12-17'),csrf:()=>'c',accept(){}});
+      const receipt=await backend.submit(emptyAnswers());assert.equal(receipt.paidDue,want);assert.equal(receipt.number,'P-1207-ABCD');
+    }
+  }finally{globalThis.fetch=realFetch;}
 });

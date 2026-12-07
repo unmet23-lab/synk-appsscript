@@ -86,6 +86,6 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
     async save(values){await act('request_save',{answers:answersForServer(values)});},
     async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},
     async remove(id){accept(await send(`/pulse/api/studio/request-file/${encodeURIComponent(id)}`,{method:'DELETE',csrf:csrf()}));},
-    async submit(values){const result=await act('request_submit',{answers:answersForServer(values)});return {number:result.project.studio.request?.number||'',at:result.project.updatedAt,link:''};},
+    async submit(values){const result=await act('request_submit',{answers:answersForServer(values)});return {number:result.project.studio.request?.number||'',at:result.project.updatedAt,link:'',paidDue:result.project.studio.request?.payment?.status==='confirmed'&&result.project.studio.request.payment.dueDate?result.project.studio.request.payment.dueDate:''};},
   };
 }

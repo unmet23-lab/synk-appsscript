@@ -226,3 +226,13 @@ test('v4-r2 GA19: 메일 설정의 sender.ready는 회사 설정에 전화 · �
   assert.ok(appSrc.includes(`<input name="businessAddress" value="$`+`{escape(schedule.businessAddress || '')}" maxlength="200"`));
   assert.ok(appSrc.includes("enabled: values.enabled === 'on', contactPhone: values.contactPhone ?? '', businessAddress: values.businessAddress ?? '' });"));
 });
+
+// GA22(v4-r3): 회사 설정 화면은 전화번호 · 주소가 비어 있으면 후속 안내(광고) 메일이 자동 보류된다고 눈에 띄게 알린다.
+test('v4-r3 GA22: 설정 화면이 전화 · 주소가 빈 동안 후속 안내 메일 자동 보류를 안내한다',async()=>{
+  const appSrc=await readFile(new URL('./public/app.js',import.meta.url),'utf8');
+  const start=appSrc.indexOf('${schedule.contactPhone && schedule.businessAddress ? '),end=appSrc.indexOf('}',appSrc.indexOf('자동 보류돼요.',start));
+  assert.ok(start>0&&end>start,'보류 안내 식');assert.ok(start>appSrc.indexOf('<input name="businessAddress"'),'주소 칸 아래');
+  const notice=new Function('schedule',`return ${appSrc.slice(start+2,end)};`);
+  for(const schedule of [{},{contactPhone:'02-1111-2222'},{businessAddress:'서울시 합성구 설정로 2'}])assert.equal(notice(schedule),'<small class="warn">전화번호와 주소를 모두 저장해야 후속 안내(광고) 메일이 나가요. 비어 있는 동안은 자동 보류돼요.</small>',JSON.stringify(schedule));
+  assert.equal(notice({contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'}),'<small>후속 안내(광고) 메일 발송에 필요한 보낸 곳 정보가 준비됐어요.</small>');
+});
