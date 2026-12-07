@@ -103,12 +103,16 @@ async function 공고확인(raw, getPage) {
   const date = deadline ? 날짜(raw.deadline?.date) : '';
   const list = deliverables && Array.isArray(raw.deliverables?.items)
     ? [...new Set(raw.deliverables.items.map((item) => 글(item, 180)).filter(Boolean))].slice(0, 8) : [];
+  const track = ['shift', 'video', 'general'].includes(raw.track) ? raw.track : undefined;
+  const accepting = typeof raw.accepting === 'boolean' ? raw.accepting : undefined;
   return {
     title: 글(raw.title),
     organizer: 글(raw.organizer),
     edition: 글(raw.edition, 80),
     noticeId: 글(raw.noticeId, 80),
     video: raw.video === true ? true : raw.video === false ? false : null,
+    ...(track !== undefined && { track }),
+    ...(accepting !== undefined && { accepting }),
     discoveryUrl: discovery,
     officialUrl: officialHost ? final : '',
     ai: { status, ...(status !== 'unconfirmed' && ai) },
@@ -232,18 +236,24 @@ function 기존공고(item) {
 
 function 갱신(old, entry) {
   if (!old) return entry;
+  const next = { ...entry };
+  if (typeof next.accepting !== 'boolean') delete next.accepting;
+  if (!['shift', 'video', 'general'].includes(next.track)) delete next.track;
+  // 후속 정정이 track 없이 video를 바꾼 경우(예: general/false → video:true) 옛 track이 새 video를 가리지 않게 승계하지 않는다.
+  const 트랙충돌 = (old.track === 'video' && next.video === false) || (old.track && old.track !== 'video' && next.video === true);
   return {
-    ...entry,
-    ...(entry.geminiOnly && !old.geminiOnly && { geminiOnly: false }),
-    ...(entry.accepting == null && old.accepting != null && { accepting: old.accepting }),
-    officialUrl: entry.officialUrl || old.officialUrl,
-    organizer: entry.organizer || old.organizer,
-    edition: entry.edition || old.edition,
-    noticeId: entry.noticeId || old.noticeId,
-    video: entry.video ?? old.video,
-    ai: entry.ai.status !== 'unconfirmed' ? entry.ai : old.ai,
-    deadline: entry.deadline.date ? entry.deadline : old.deadline,
-    deliverables: entry.deliverables.items.length ? entry.deliverables : old.deliverables,
+    ...next,
+    ...(next.geminiOnly && !old.geminiOnly && { geminiOnly: false }),
+    ...(next.accepting === undefined && typeof old.accepting === 'boolean' && { accepting: old.accepting }),
+    ...(next.track === undefined && ['shift', 'video', 'general'].includes(old.track) && !트랙충돌 && { track: old.track }),
+    officialUrl: next.officialUrl || old.officialUrl,
+    organizer: next.organizer || old.organizer,
+    edition: next.edition || old.edition,
+    noticeId: next.noticeId || old.noticeId,
+    video: next.video ?? old.video,
+    ai: next.ai.status !== 'unconfirmed' ? next.ai : old.ai,
+    deadline: next.deadline.date ? next.deadline : old.deadline,
+    deliverables: next.deliverables.items.length ? next.deliverables : old.deliverables,
   };
 }
 

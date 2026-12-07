@@ -128,9 +128,27 @@ function 중복합치기(나옴) {
   return 남김;
 }
 
+// 레거시(구조화 track이 없는 옛 보고서) 비영상 폴백: 제목만 보고 SHIFT 커리어 여부를 판별한다.
+// 새 보고서는 수집기의 닫힌 구조화 사실(트랙: SHIFT | 영상 | 일반 → grok_contest.track)로 결정적으로 분류한다.
+const SHIFT제외제목 = /포스터|캐릭터|슬로건|로고|음악|보컬|음원|노래|작곡|디카시|시\s*문학|영상문학|웹툰|만화|미술|일러스트|그림|사진|낚시|(?<![가-힣])춤|댄스|영화제|film\s*festival|music\s*video/i;
+const SHIFT면제제목 = /에이전트|(?<![a-z])(?:agents?|mcp|ax|llms?|chatbots?|prompts?|hackathons?)(?![a-z])|자동화|아이디어|기획|정책|행정|수기|에세이|칼럼|서비스|창업|교육|강의|해커톤|데이터|분석|개발|챗봇|프롬프트|바이브\s*코딩|에듀테크/i;
+const SHIFT직격 = /에이전트|(?<![a-z])(?:agents?|mcp|ax|llms?|chatbots?|prompts?|vibe\s*coding|edutech|workflow\s*automation|ai\s*(?:전환|교육|강의|활용|혁신|아이디어|기획|서비스|창업|정책|행정|수기|글쓰기|에세이|칼럼|박람회|해커톤|경진|자동화|에이전트|hackathons?|automation|workflow|transformation|education|essays?|writing|policy|ideas?|startups?|services?|solutions?)|generative\s*ai\s*(?:hackathons?|agents?|essays?|ideas?))(?![a-z])|업무\s*자동화|프로세스\s*자동화|프롬프트|챗봇|바이브\s*코딩|에듀테크|디지털\s*전환|공공\s*데이터\s*[\w가-힣\s·,-]{0,16}(?:아이디어|기획|활용|경진|해커톤)|(?:행정|업무)\s*혁신\s*[\w가-힣\s·,-]{0,16}(?:아이디어|기획|경진|해커톤|공모)|인공지능\s*(?:전환|활용|혁신|아이디어|기획|정책|행정|교육|수기|서비스|경진|해커톤|자동화|에이전트)/i;
+const SHIFT_AI문맥 = /(?<![a-z])(?:ai|openai|anthropic|claude|gemini|chatgpt|gpt)(?![a-z])|생성형|인공지능/i;
+const SHIFT주제축 = /아이디어|기획서|제안서|정책\s*제안|행정\s*혁신|공공\s*데이터|빅데이터|데이터\s*분석|수기|에세이|칼럼|사업계획|창업|스타트업|서비스|솔루션|부업\s*상품|교육|강의안|커리큘럼|해커톤|경진대회|(?<![a-z])(?:hackathons?|essays?|writing|policy|ideas?|proposals?|curriculum|education|startups?|services?|solutions?|automation|workflows?|prototypes?|agents?|builders?)(?![a-z])/i;
+
+/** 레거시(track 없는 비영상) 공모가 SYNK SHIFT 커리어에 맞는지 제목만으로 단순 판별한다. */
+function SHIFT공모인가(o) {
+  if (!o || typeof o !== 'object') return false;
+  const 제목 = String(o.title || o.전체이름 || o.이름 || '').trim();
+  if (!제목) return false;
+  if (SHIFT제외제목.test(제목) && !SHIFT면제제목.test(제목)) return false;
+  if (SHIFT직격.test(제목)) return true;
+  return SHIFT_AI문맥.test(제목) && SHIFT주제축.test(제목);
+}
+
 /**
  * 우리 기준 추천 점수(첫 시안, 2026-11-20). 유호님 11-20 「다섯 개 다 해」로 정한 기준은 현장 참석 · 1인 1작품 · 확인 전화 · 서명 · 날인 · 경력 가치 · 제작 시간이다.
- * 더함: AI 영상 허용 20, 자격 됨 15, 제작 여유(마감까지 7일 이상 25 · 4~6일 15 · 2~3일 5),
+ * 더함: AI 영상 허용 또는 SHIFT 커리어 20, 자격 됨 15, 제작 여유(마감까지 7일 이상 25 · 4~6일 15 · 2~3일 5),
  *   경력 가치(공공 주최 20 · 기업 15 · 학교와 단체 10 · 모름 5, 총상금 1,000만 원 이상 10 · 300만 원 이상 5).
  * 뺌: 현장 참석 20, 공고 원문 확인 전 10, 서명 · 날인 서류 5, 확인 전화 5, 1인 1작품 3.
  * 70점 이상이고 마감까지 3일 이상 남았으면 「추천」을 단다. 운영 조건은 자격 판정(tools/공모자격.js)이 공고 원문에서 읽는다.
@@ -140,6 +158,7 @@ function 추천점수(o, 기준일) {
   let 점 = 0;
   const 더 = (n, 말) => { 점 += n; 까닭.push(`${말} ${n > 0 ? '+' : ''}${n}`); };
   if (o.값 === 'AI 영상') 더(20, 'AI 영상 허용');
+  else if (o.값 === 'SHIFT · AI') 더(20, 'SHIFT 커리어');
   if (o.자격 === '됨') 더(15, '자격 됨');
   const 날 = o.마감 ? Math.round((Date.parse(o.마감) - Date.parse(기준일)) / 864e5) : null;
   if (날 != null && 날 >= 7) 더(25, `제작 여유 ${날}일`);
@@ -176,14 +195,22 @@ function 열린영상(통합, 현황, 기준일, 지금, 자격판정 = null, �
   const 나옴 = [];
   for (const o of 통합.items || []) {
     const 그록공고 = o.grok_contest;
-    if (그록공고?.accepting === false || 그록공고?.ai.status === 'prohibited' || /^(포기|자격 미달|제외)$/.test(o.application_status?.state || o.application_status || '')) continue;
+    // 불변식 1: 닫힌 공고(accepting: false)와 AI 금지(prohibited)는 트랙과 무관하게 최우선 제외한다.
+    if (그록공고?.accepting === false || 그록공고?.ai?.status === 'prohibited' || /^(포기|자격 미달|제외)$/.test(o.application_status?.state || o.application_status || '')) continue;
     const 기존값 = o.ai_video?.value;
+    const 허용 = { allowed: '허용', conditional: '조건부 허용', unconfirmed: '확인 필요' }[그록공고?.ai?.status] || '확인 필요';
+    const 영상값 = 허용 === '허용' || 허용 === '조건부 허용' ? 'AI 영상' : '영상';
+    // 불변식 2: 구조화 track이 있으면 그대로 분류하고, 없는 레거시 보고서만 video 트랙 + 비영상 제목 폴백으로 분류한다.
+    const 트랙 = 그록공고?.track;
     const 영상 = 그록공고?.video ?? ['AI 영상', '영상'].includes(기존값);
-    const 허용 = { allowed: '허용', conditional: '조건부 허용', unconfirmed: '확인 필요' }[그록공고?.ai.status];
     const 값 = 그록공고
-      ? (영상 ? (허용 === '허용' || 허용 === '조건부 허용' ? 'AI 영상' : '영상') : '기타 공모')
+      ? (트랙 === 'shift' ? 'SHIFT · AI'
+        : 트랙 === 'video' ? 영상값
+          : 트랙 === 'general' ? '기타 공모'
+            : 영상 ? 영상값
+              : (SHIFT공모인가(o) ? 'SHIFT · AI' : '기타 공모'))
       : 기존값;
-    if (값 !== 'AI 영상' && 값 !== '영상' && !그록공고) continue;
+    if (값 !== 'AI 영상' && 값 !== '영상' && 값 !== 'SHIFT · AI' && !그록공고) continue;
     const 판정 = 자격판정 ? 자격.판정찾기(자격판정, o.title) : null;
     if (판정?.status === '안 됨' && !선택.안됨포함) continue;
     const 공식마감 = 판정?.공고?.마감 || '';
@@ -223,9 +250,9 @@ function 열린영상(통합, 현황, 기준일, 지금, 자격판정 = null, �
   const 합침 = 중복합치기(나옴);
   for (const x of 합침) {
     x.추천 = 추천점수(x, 기준일);
-    // 추천은 마감 3일 안쪽을 빼서, 급한 공고일수록 「추천만」에서 안 보였다(11-23 세라믹 · 광명역). 맡은 세션 없는 7일 안쪽 AI 영상 공고는 「마감 임박」으로 늘 보인다.
+    // 추천은 마감 3일 안쪽을 빼서, 급한 공고일수록 「추천만」에서 안 보였다(11-23 세라믹 · 광명역). 맡은 세션 없는 7일 안쪽 AI 영상 · SHIFT 공고는 「마감 임박」으로 늘 보인다.
     const 날 = x.마감 ? Math.round((Date.parse(x.마감) - Date.parse(기준일)) / 864e5) : null;
-    x.급함 = x.값 === 'AI 영상' && 날 != null && 날 >= 0 && 날 <= 7;
+    x.급함 = (x.값 === 'AI 영상' || x.값 === 'SHIFT · AI') && 날 != null && 날 >= 0 && 날 <= 7;
   }
   합침.sort((a, b) => (a.마감 || '9999') .localeCompare(b.마감 || '9999') || a.이름.localeCompare(b.이름, 'ko'));
   return 합침;
@@ -256,6 +283,7 @@ ${폰트블록}
   --ink: #FAFAF9; --ink2: rgba(250,250,249,.72); --ink3: rgba(250,250,249,.52); --ink4: rgba(250,250,249,.22);
   --line: rgba(255,255,255,.075); --line2: rgba(255,255,255,.14);
   --berry: #99295D; --berry-ink: #FFFFFF; --berry-soft: rgba(153,41,93,.28);
+  --shift-bg: rgba(111,149,224,.16); --shift-ink: #A9C2F5; --shift-line: rgba(111,149,224,.35);
   --led-prep: #F5C445; --led-wait: #6F95E0; --led-win: #7DB38A; --led-end: rgba(250,250,249,.32);
   --warn: #F96859; --warn-soft: rgba(249,104,89,.14);
   --sel-bg: #FAFAF9; --sel-ink: #08090C;
@@ -269,6 +297,7 @@ ${폰트블록}
   --ink: #08090C; --ink2: rgba(8,9,12,.70); --ink3: rgba(8,9,12,.56); --ink4: rgba(8,9,12,.20);
   --line: rgba(0,0,0,.08); --line2: rgba(0,0,0,.15);
   --berry: #99295D; --berry-ink: #FFFFFF; --berry-soft: rgba(153,41,93,.12);
+  --shift-bg: rgba(61,107,201,.12); --shift-ink: #254D9E; --shift-line: rgba(61,107,201,.32);
   --led-prep: #C99A12; --led-wait: #3D6BC9; --led-win: #3F7A4E; --led-end: rgba(8,9,12,.28);
   --warn: #C8412F; --warn-soft: rgba(200,65,47,.10);
   --sel-bg: #08090C; --sel-ink: #FAFAF9;
@@ -279,6 +308,7 @@ ${폰트블록}
   --ink: #08090C; --ink2: rgba(8,9,12,.70); --ink3: rgba(8,9,12,.56); --ink4: rgba(8,9,12,.20);
   --line: rgba(0,0,0,.08); --line2: rgba(0,0,0,.15);
   --berry: #99295D; --berry-ink: #FFFFFF; --berry-soft: rgba(153,41,93,.12);
+  --shift-bg: rgba(61,107,201,.12); --shift-ink: #254D9E; --shift-line: rgba(61,107,201,.32);
   --led-prep: #C99A12; --led-wait: #3D6BC9; --led-win: #3F7A4E; --led-end: rgba(8,9,12,.28);
   --warn: #C8412F; --warn-soft: rgba(200,65,47,.10);
   --sel-bg: #08090C; --sel-ink: #FAFAF9;
@@ -322,6 +352,7 @@ h1 { margin: 0; font-weight: 800; font-size: clamp(64px, 13vw, 168px); line-heig
 .tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line2); color: var(--ink2); white-space: nowrap; }
 .tag.ai { background: var(--berry); border-color: var(--berry); color: var(--berry-ink); }
+.tag.shift { background: var(--shift-bg); border-color: var(--shift-line); color: var(--shift-ink); }
 .tag.warn { background: var(--warn-soft); border-color: transparent; color: var(--warn); }
 .tag.kind { color: var(--ink3); }
 .when { font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--ink2); white-space: nowrap; }
@@ -368,10 +399,11 @@ section.open h2 { margin: 0; font-size: clamp(28px, 4vw, 44px); font-weight: 800
   <div class="board" id="board"></div>
   <section class="open" aria-labelledby="open-title">
     <div class="open-head">
-      <div><span class="label">Open calls · AI video</span><h2 id="open-title">낼 수 있는 AI 영상 공모</h2></div>
-      <div class="bar" role="group" aria-label="영상 공모 고르기">
+      <div><span class="label">Open calls · AI video &amp; SHIFT</span><h2 id="open-title">낼 수 있는 공모</h2></div>
+      <div class="bar" role="group" aria-label="열린 공모 고르기">
         <button class="pill" id="o-ai" type="button" aria-pressed="true">AI 영상</button>
-        <button class="pill" id="o-all" type="button" aria-pressed="false">AI 확인 필요 영상까지</button>
+        <button class="pill" id="o-shift" type="button" aria-pressed="false">SHIFT · AI</button>
+        <button class="pill" id="o-all" type="button" aria-pressed="false">전체</button>
         <button class="pill" id="o-rec" type="button" aria-pressed="false">추천만</button>
       </div>
     </div>
@@ -396,6 +428,7 @@ function 태그들(o) { const t = el('div', 'tags'); if (o.ai영상) t.append(el
 function 결과지남(o) { return o.단계 === '결과 기다림' && o.결과 && o.결과.date && 남은날(o.결과.date) < 0; }
 let 보기 = 'all', 열린보기 = 'ai';
 try { 보기 = localStorage.getItem('공모지도-보기') || 'all'; 열린보기 = localStorage.getItem('공모지도-열린') || 'ai'; } catch (e) {}
+if (!['ai', 'shift', 'all', 'rec'].includes(열린보기)) 열린보기 = 'ai';
 
 function 계기판(목록) {
   const box = document.getElementById('dials'); box.textContent = '';
@@ -510,9 +543,16 @@ function 판() {
 }
 
 function 열린판() {
-  const xs = 자료.열린.filter((o) => 열린보기 === 'all' || (열린보기 === 'rec' ? (o.추천 && o.추천.추천) || o.급함 : o.값 === 'AI 영상'));
+  const xs = 자료.열린.filter((o) => 열린보기 === 'all'
+    || (열린보기 === 'rec' ? (o.추천 && o.추천.추천) || o.급함
+      : 열린보기 === 'shift' ? o.값 === 'SHIFT · AI'
+        : o.값 === 'AI 영상'));
   const box = document.getElementById('open'); box.textContent = '';
-  if (!xs.length) box.append(el('div', 'empty', 열린보기 === 'rec' ? '지금 추천 기준(70점 이상, 마감까지 3일 넘게)을 넘는 공모도, 마감 7일 안쪽 AI 영상 공모도 없습니다.' : '지금 열린 AI 영상 공모가 없습니다.'));
+  if (!xs.length) box.append(el('div', 'empty',
+    열린보기 === 'rec' ? '지금 추천 기준(70점 이상, 마감까지 3일 넘게)을 넘는 공모도, 마감 7일 안쪽 AI 영상 · SHIFT 공모도 없습니다.'
+      : 열린보기 === 'shift' ? '지금 열린 SHIFT · AI 공모가 없습니다.'
+        : 열린보기 === 'all' ? '지금 열린 공모가 없습니다.'
+          : '지금 열린 AI 영상 공모가 없습니다.'));
   for (const o of xs) {
     const r = el('article', 'row');
     const n = o.마감 ? 남은날(o.마감) : null;
@@ -523,9 +563,12 @@ function 열린판() {
     const m = el('div', 'meta'); m.append(el('span', 'when', o.마감 ? '마감 ' + (o.마감글 || 날글(o.마감)) : '마감 미정(다음 접수 예상)'));
     r.append(m);
     const t = el('div', 'tags');
-    t.append(el('span', o.값 === 'AI 영상' ? 'tag ai' : 'tag', o.값 === 'AI 영상' ? 'AI 영상' : 'AI 확인 필요'));
+    if (o.값 === 'AI 영상') t.append(el('span', 'tag ai', 'AI 영상'));
+    else if (o.값 === 'SHIFT · AI') t.append(el('span', 'tag shift', 'SHIFT · AI'));
+    else if (o.값 === '영상') t.append(el('span', 'tag', 'AI 확인 필요'));
+    else t.append(el('span', 'tag', '기타 공모'));
     if (o.원문확인안함) t.append(el('span', 'tag warn', 'AI 보고 · 원문 확인 전'));
-    if (o.찾은곳 && o.찾은곳.length) t.append(el('span', 'tag', '찾음 ' + o.찾은곳.map((x) => ({ opus: 'Opus', sol: 'Sol', gemini: 'Gemini', grok: '그록', mail: '메일' })[x] || x).join(' · ')));
+    if (o.찾은곳 && o.찾은곳.length) t.append(el('span', 'tag', '찾음 ' + o.찾은곳.map((x) => ({ opus: 'Opus', sol: 'Sol', gemini: 'Gemini', grok: '그록', muse: 'Muse', mail: '메일' })[x] || x).join(' · ')));
     if (o.자격 && o.자격 !== '됨') t.append(el('span', 'tag warn', '자격 확인 필요'));
     if (o.추천 && o.추천.추천) t.prepend(el('span', 'tag ai', '추천 ' + o.추천.점수));
     if (o.급함) t.prepend(el('span', 'tag warn', '마감 임박 · 맡은 세션 없음'));
@@ -542,6 +585,7 @@ function 열린판() {
     box.append(r);
   }
   document.getElementById('o-ai').setAttribute('aria-pressed', String(열린보기 === 'ai'));
+  document.getElementById('o-shift').setAttribute('aria-pressed', String(열린보기 === 'shift'));
   document.getElementById('o-all').setAttribute('aria-pressed', String(열린보기 === 'all'));
   document.getElementById('o-rec').setAttribute('aria-pressed', String(열린보기 === 'rec'));
 }
@@ -550,6 +594,7 @@ function 저장() { try { localStorage.setItem('공모지도-보기', 보기); l
 document.getElementById('f-all').onclick = () => { 보기 = 'all'; 저장(); 판(); };
 document.getElementById('f-ai').onclick = () => { 보기 = 'ai'; 저장(); 판(); };
 document.getElementById('o-ai').onclick = () => { 열린보기 = 'ai'; 저장(); 열린판(); };
+document.getElementById('o-shift').onclick = () => { 열린보기 = 'shift'; 저장(); 열린판(); };
 document.getElementById('o-all').onclick = () => { 열린보기 = 'all'; 저장(); 열린판(); };
 document.getElementById('o-rec').onclick = () => { 열린보기 = 'rec'; 저장(); 열린판(); };
 document.getElementById('asof').textContent = '장부 기준 ' + 자료.기준 + ' KST';
@@ -600,7 +645,7 @@ async function main(argv) {
   }
   const 셈 = (s) => 자료.진행.filter((o) => o.단계 === s).length;
   console.log(`만들었다: ${파일}`);
-  console.log(`  준비 중 ${셈('준비 중')} · 결과 기다림 ${셈('결과 기다림')} · 선정 ${셈('선정')} · 안 됨 ${셈('안 됨')} · 접음 ${셈('접음')} · 열린 영상 공모 ${자료.열린.length}(AI 영상 ${자료.열린.filter((o) => o.값 === 'AI 영상').length})`);
+  console.log(`  준비 중 ${셈('준비 중')} · 결과 기다림 ${셈('결과 기다림')} · 선정 ${셈('선정')} · 안 됨 ${셈('안 됨')} · 접음 ${셈('접음')} · 열린 공모 ${자료.열린.length}(AI 영상 ${자료.열린.filter((o) => o.값 === 'AI 영상').length} · SHIFT ${자료.열린.filter((o) => o.값 === 'SHIFT · AI').length})`);
   if (문제.length) { console.log(`  빠진 칸 ${문제.length}곳(지도에는 그대로 실었다):`); for (const p of 문제) console.log('    - ' + p); }
   if (설정.artifact_url) console.log(`올리기: Artifact 도구로 이 파일을 url ${설정.artifact_url} 에 publish 한다(처음 보는 세션은 action "read"로 한 번 읽은 뒤).`);
   else console.log('올리기: 아직 올린 주소가 없다. 처음 올린 뒤 그 주소를 지원사업 폴더의 공모지도.json {"artifact_url": "…"}에 적는다.');
@@ -610,4 +655,4 @@ async function main(argv) {
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; })
   .catch((error) => { console.error(error.message); process.exitCode = 1; });
 
-module.exports = { 단계들, 오늘, 짧은이름, 공고마감, 공고주소, 카드, 검사, 열린영상, 중복합치기, 제목열쇠, 추천점수, 자료만들기, 페이지, 읽기, 기본보관함 };
+module.exports = { 단계들, 오늘, 짧은이름, 공고마감, 공고주소, 카드, 검사, SHIFT공모인가, 열린영상, 중복합치기, 제목열쇠, 추천점수, 자료만들기, 페이지, 읽기, 기본보관함 };

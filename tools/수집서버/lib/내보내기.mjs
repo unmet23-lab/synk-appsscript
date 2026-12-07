@@ -12,13 +12,15 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { 원자쓰기, 폴더, 서울날, 서울때, 회차표, 누가이름, 하루 } from './바탕.mjs';
 
+import { 사실이름 } from './카드검사.mjs';
+
 const require = createRequire(import.meta.url);
 const 그록 = require('../../lib/grok-contests.cjs');
 
 /** 보고서를 낸 AI 이름(공모 지도의 finder 꼴: 소문자 영문). GPT 수집은 PC Sol 찾기와 같은 모델이라 sol이다. */
 export const 찾은이 = Object.freeze({ gpt: 'sol', grok: 'grok', gemini: 'gemini', muse: 'muse' });
 const 글 = (v, n = 220) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, n) : '');
-const 사실 = (card, 이름) => card.facts?.find((f) => f.name === 이름) || null;
+const 사실 = (card, 이름) => card.facts?.find((f) => 사실이름(f.name) === 이름) || null;
 const 칸 = (f) => ({ url: 글(f?.sourceUrl, 600), quote: 글(f?.quote, 240) });
 
 /** 공모전만 지도로 간다(정부 지원사업 · 입찰 · 액셀러레이터 · 크레딧은 워크스페이스에만). 갈래가 없으면 공모전으로 본다.
@@ -26,8 +28,29 @@ const 칸 = (f) => ({ url: 글(f?.sourceUrl, 600), quote: 글(f?.quote, 240) });
 const 지도밖갈래 = /지원\s*사업|지원금|입찰|용역|액셀러레이터|엑셀러레이터|크레딧|accelerator|credit|grant|tender/i;
 export const 공모전인가 = (card) => {
   const 갈래 = 사실(card, '갈래')?.value || '';
-  return !갈래 || (!지도밖갈래.test(갈래) && /공모|대회|영화제|contest|competition|award|festival/i.test(갈래));
+  return !갈래 || (!지도밖갈래.test(갈래) && /공모|대회|영화제|해커톤|경진|챌린지|어워드|contest|competition|award|festival|hackathon|challenge/i.test(갈래));
 };
+
+const 닫힌값정규 = (v) => 글(v, 40).normalize('NFKC').replace(/^[`'"「『]+|[`'"」』.。\s]+$/g, '').replace(/\s+/g, ' ').toLowerCase();
+const 접수닫힘값 = new Set(['마감', '조기 마감', '접수 마감', '접수 취소', '취소', '종료', '닫힘', 'closed']);
+const 접수재개값 = new Set(['재개', '접수 재개', '모집 재개']);
+
+/** 구조화 사실 '접수 상태'의 닫힌 값(마감/취소 계열 · 재개 계열)만 결정적으로 읽는다. 자유문장이나 '접수 중' · '마감 연장' 등은 null(상태 불변). */
+function 접수상태판정(card) {
+  const 값 = 닫힌값정규(사실(card, '접수 상태')?.value || '');
+  if (접수닫힘값.has(값)) return false;
+  if (접수재개값.has(값)) return true;
+  return null;
+}
+
+/** 구조화 사실 '트랙'의 닫힌 세 값(SHIFT · 영상 · 일반)만 결정적으로 읽는다. */
+function 트랙판정(card) {
+  const 값 = 닫힌값정규(사실(card, '트랙')?.value || '');
+  if (값 === 'shift' || 값 === 'shift · ai' || 값 === 'shift 커리어') return 'shift';
+  if (값 === '영상' || 값 === 'ai 영상' || 값 === 'video') return 'video';
+  if (값 === '일반' || 값 === '기타' || 값 === 'general') return 'general';
+  return null;
+}
 
 /** 원문 하나(공모) → synk-grok-contests-v1 보고서. */
 export function 공모보고서(raw) {
@@ -40,12 +63,19 @@ export function 공모보고서(raw) {
     const title = 글(card.title);
     if (!title || (!공식 && !찾음)) continue;
     const 마감 = 사실(card, '마감'), ai = 사실(card, 'AI 조항'), 제출 = 사실(card, '제출물'), 영상 = 사실(card, '영상');
+    const 접수 = 접수상태판정(card);
+    const track = 트랙판정(card);
     const date = 그록.날짜(card.deadline || '');
     const kst = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\+09:00$/.test(마감?.value || '') ? 그록.한국마감(마감.value, date) : '';
     const 영상값 = 글(영상?.value || '', 20);
+    // 구조화 트랙이 있으면 트랙에서 video를 일관되게 도출해 '트랙: SHIFT + 영상: 예' 같은 모순을 막는다.
+    const video = track ? track === 'video'
+      : (/^(예|네|yes|true|영상)/i.test(영상값) ? true : /^(아니|no|false)/i.test(영상값) ? false : null);
     items.push({
       title, organizer: 글(card.organizer || ''), edition: 글(card.round || '', 80), noticeId: 글(사실(card, '공고번호')?.value || '', 80),
-      video: /^(예|네|yes|true|영상)/i.test(영상값) ? true : /^(아니|no|false)/i.test(영상값) ? false : null,
+      video,
+      ...(track ? { track } : {}),
+      ...(접수 != null ? { accepting: 접수 } : {}),
       discoveryUrl: 찾음 || 공식, officialUrl: 공식,
       ai: { status: ['allowed', 'conditional', 'prohibited', 'unconfirmed'].includes(card.aiClause) ? card.aiClause : 'unconfirmed', ...칸(ai) },
       deadline: { date, kst, ...칸(마감) },

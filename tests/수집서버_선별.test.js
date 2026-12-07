@@ -1009,3 +1009,23 @@ test('이미 수집한 공고: known-contest.json을 쓰지 못해도 선별은 
   const 선별 = 읽기(뿌리, 'state', 'screen.json');
   assert.ok(선별.alerts.some((a) => a.code === 'KNOWN_CONTEST_WRITE_FAILED'), JSON.stringify(선별.alerts));
 });
+
+test('조기 마감 정정 공지: 선별이 원문에서 exports/contest 보고서를 내보내므로 판정이 워크스페이스에서 거르더라도 PC 지도에는 accepting: false가 닿는다(12-08)', async (t) => {
+  const { 선별돌리기 } = await 부르기('lib/선별.mjs');
+  const 뿌리 = 뿌리만들기(t);
+  const T1 = Date.UTC(2026, 11, 7, 2, 40);
+  const 조기카드 = 카드A({
+    title: '비 마이 에이전트 해커톤',
+    facts: [
+      { name: '마감', value: '2026-12-20', sourceUrl: 공식A, quote: '접수 마감 2026년 12월 20일' },
+      { name: '갈래', value: '해커톤', sourceUrl: null, quote: null },
+      { name: '바뀐 점', value: '12월 7일 선착순 조기 마감', sourceUrl: 공식A, quote: null },
+      { name: '접수 상태', value: '마감', sourceUrl: 공식A, quote: null },
+    ],
+  });
+  편지(뿌리, 'grok', 'contest-grok-20261207T1030-a1b2.json', 원문('contest-grok', 'contest', 'grok', Date.UTC(2026, 11, 7, 1, 30), [조기카드]));
+  await 선별돌리기({ 뿌리, 지금: () => T1, 설정: {}, 근거읽기 });
+  const 보고 = 읽기(뿌리, 'exports', 'contest', 'report-20261207-1030-server-grok.json');
+  assert.equal(보고.items.length, 1);
+  assert.equal(보고.items[0].accepting, false);
+});

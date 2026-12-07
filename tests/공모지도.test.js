@@ -632,3 +632,256 @@ test('맡은 세션 없는 7일 안쪽 AI 영상 공고는 「마감 임박」�
   assert.match(html, /o\.추천 && o\.추천\.추천\) \|\| o\.급함/);
   assert.match(html, /마감 임박 · 맡은 세션 없음/);
 });
+
+test('SHIFT공모인가(레거시 제목 폴백): AI 에이전트 · MCP · AX · 글쓰기 · 기획 · 교육 · 공공데이터 · 영문 해커톤 제목은 참, 순수 포스터 · 음악 · 문학 · AI 조항 인용문 · 주최자명 · 제출물 제작도구는 거짓이다(12-08)', () => {
+  for (const ok of [
+    { title: '2026 AI 에이전트 해커톤' },
+    { title: 'MCP 기반 업무자동화 경진대회' },
+    { title: '공공기관 AX 전환 아이디어 공모전' },
+    { title: '[대구광역시 남구] AI 행정혁신 경진대회' },
+    { title: 'AI·공공데이터·정보공개 대국민 혁신 아이디어 공모전' },
+    { title: '공공데이터 활용 아이디어 공모전' },
+    { title: '생성형 AI 활용 수기 공모전' },
+    { title: '인공지능 교육 강의안 · 커리큘럼 공모전' },
+    { title: '제1회 선봄 AI 박람회 — AI로 만든 서비스·부업 상품 공모전' },
+    { title: '매경 AladdinX AI 창업경진대회' },
+    { title: 'AI 캐릭터를 활용한 에이전트 개발 해커톤' },
+    { title: '소상공인 맞춤형 AI 활용 경진대회' },
+    { title: '국민 맞춤형 AI 챗봇 공모전' },
+    { title: 'AI 기반 사진 데이터 분석 경진대회' },
+    { title: 'OpenAI Agents Hackathon 2026' },
+    { title: 'AI Agents Hackathon' },
+    { title: 'OpenAI Hackathon 2026' },
+  ]) {
+    assert.strictEqual(지도.SHIFT공모인가(ok), true, ok.title);
+  }
+  for (const no of [
+    { title: '밀양아리랑대축제 AI 포스터 공모전' },
+    { title: '2026 생성형 AI 활용 포스터 공모전', grok_contest: { deliverables: { items: ['생성형 AI 챗봇으로 제작한 포스터 JPG 1점'] } } },
+    { title: 'AI 활용 웹툰 공모전' },
+    { title: '인공지능 활용 그림 공모전' },
+    { title: '제1회 제주어 AI 음악 경진대회', grok_contest: { deliverables: { items: ['음원 1개'] } } },
+    { title: '신용보증재단중앙회 캐릭터공모전' },
+    { title: '2027년 제60회 단종문화제 슬로건 공모전' },
+    { title: '제5회 영상문학대상 작품 공모', grok_contest: { deliverables: { items: ['시 또는 디카시'] } } },
+    { title: '㈜이오북스 로고 디자인 공모전' },
+    { title: '2026 전국 AI 웹툰 공모전' },
+    { title: '2026 낚시 사진 공모전' },
+    { title: '2026 AI 플레이 콘텐츠 제작 공모전', grok_contest: { organizer: '중앙대학교 디지털교육지원센터(K-MOOC)' } },
+    { title: '제12회 전국 독후감 공모전', grok_contest: { video: false, ai: { status: 'prohibited', quote: '생성형 AI 활용 작품은 심사 제외' } } },
+    { title: '유학생 정착 수기 공모전', grok_contest: { video: false, ai: { status: 'conditional', quote: '생성형 AI 활용은 맞춤법 검사에만 허용합니다' } } },
+    { title: '전통 춤 경연대회', grok_contest: { ai: { quote: 'AI 서비스 이용 금지' } } },
+    { title: 'SusHi Tech Challenge 2027' },
+  ]) {
+    assert.strictEqual(지도.SHIFT공모인가(no), false, no.title);
+  }
+});
+
+test('SHIFT 커리어 공고는 결정적 불변식(prohibited/accepting 최우선 제외 → 구조화 track 우선 → 레거시 제목 폴백), +20 가점, 7일 내 마감 임박, UI 필터를 갖춘다(12-08)', () => {
+  const 통합 = {
+    items: [
+      {
+        id: 'shift-1',
+        title: 'AI·공공데이터·정보공개 대국민 혁신 아이디어 공모전',
+        grok_contest: {
+          title: 'AI·공공데이터·정보공개 대국민 혁신 아이디어 공모전',
+          organizer: '국토안전관리원',
+          video: false,
+          track: 'shift',
+          officialUrl: 'https://example.org/shift-1',
+          discoveryUrl: 'https://example.org/shift-1',
+          ai: { status: 'allowed', url: 'https://example.org/shift-1', quote: 'AI 활용 가능' },
+          deadline: { date: '2026-12-18', kst: '', url: 'https://example.org/shift-1', quote: '2026-12-18 마감' },
+          deliverables: { items: ['아이디어 기획서'], url: '', quote: '' },
+        },
+      },
+      {
+        id: 'shift-direct-writing',
+        title: '생성형 AI 활용 수기 공모전',
+        grok_contest: {
+          title: '생성형 AI 활용 수기 공모전',
+          organizer: '한국지능정보사회진흥원',
+          video: false,
+          track: 'shift',
+          officialUrl: 'https://example.org/shift-2',
+          discoveryUrl: 'https://example.org/shift-2',
+          ai: { status: 'conditional', url: 'https://example.org/shift-2', quote: '생성형 AI 대필 불가, 본인 활용 경험 직접 작성' },
+          deadline: { date: '2026-12-12', kst: '', url: 'https://example.org/shift-2', quote: '2026-12-12 마감' },
+          deliverables: { items: ['수기 원고'], url: '', quote: '' },
+        },
+      },
+      {
+        id: 'shift-track-photo-ml',
+        title: 'AI 사진 판독 경진대회',
+        grok_contest: {
+          title: 'AI 사진 판독 경진대회',
+          organizer: '과기정통부',
+          video: false,
+          track: 'shift',
+          officialUrl: 'https://example.org/shift-ml',
+          discoveryUrl: 'https://example.org/shift-ml',
+          ai: { status: 'allowed' },
+          deadline: { date: '2026-12-13', kst: '' },
+          deliverables: { items: ['학습 모델 파일(.onnx)'] },
+        },
+      },
+      {
+        id: 'shift-track-video-analysis',
+        title: 'AI 영상 분석 해커톤',
+        grok_contest: {
+          title: 'AI 영상 분석 해커톤',
+          organizer: 'NIA',
+          video: false,
+          track: 'shift',
+          officialUrl: 'https://example.org/shift-va',
+          discoveryUrl: 'https://example.org/shift-va',
+          ai: { status: 'unconfirmed' },
+          deadline: { date: '2026-12-18', kst: '' },
+          deliverables: { items: ['영상 분석 모델 코드', '2분 시연 영상'] },
+        },
+      },
+      {
+        id: 'shift-prohibited',
+        title: 'AX 업무자동화 해커톤',
+        grok_contest: {
+          title: 'AX 업무자동화 해커톤',
+          organizer: '가상협회',
+          video: false,
+          track: 'shift',
+          officialUrl: 'https://example.org/shift-ban',
+          discoveryUrl: 'https://example.org/shift-ban',
+          ai: { status: 'prohibited', url: 'https://example.org/shift-ban', quote: '제출 프로그램에 생성형 AI 기능 포함 금지' },
+          deadline: { date: '2026-12-18', kst: '' },
+          deliverables: { items: ['실행 프로그램', '보조 기획서'] },
+        },
+      },
+      {
+        id: 'video-agent-track',
+        title: 'AI 에이전트 비디오 공모전',
+        grok_contest: {
+          title: 'AI 에이전트 비디오 공모전',
+          organizer: '가상재단',
+          video: true,
+          track: 'video',
+          officialUrl: 'https://example.org/video-agent',
+          discoveryUrl: 'https://example.org/video-agent',
+          ai: { status: 'allowed' },
+          deadline: { date: '2026-12-18', kst: '' },
+          deliverables: { items: ['AI 에이전트 소개 비디오 3분'] },
+        },
+      },
+      {
+        id: 'general-track',
+        title: '2026 생성형 AI 활용 포스터 공모전',
+        grok_contest: {
+          title: '2026 생성형 AI 활용 포스터 공모전',
+          organizer: '문화원',
+          video: false,
+          track: 'general',
+          officialUrl: 'https://example.org/poster',
+          discoveryUrl: 'https://example.org/poster',
+          ai: { status: 'allowed' },
+          deadline: { date: '2026-12-18', kst: '' },
+          deliverables: { items: ['생성형 AI 챗봇으로 제작한 포스터 JPG 1점'] },
+        },
+      },
+      {
+        id: 'legacy-shift',
+        title: '[대구광역시 남구] AI 행정혁신 경진대회',
+        grok_contest: {
+          title: '[대구광역시 남구] AI 행정혁신 경진대회',
+          organizer: '대구광역시 남구',
+          video: false,
+          officialUrl: 'https://example.org/legacy-shift',
+          discoveryUrl: 'https://example.org/legacy-shift',
+          ai: { status: 'unconfirmed' },
+          deadline: { date: '2026-12-12', kst: '' },
+          deliverables: { items: ['참가 신청서'] },
+        },
+      },
+      {
+        id: 'legacy-video-unconfirmed',
+        title: '2026 AI 단편영상 해커톤',
+        grok_contest: {
+          title: '2026 AI 단편영상 해커톤',
+          organizer: '영화재단',
+          video: true,
+          officialUrl: 'https://example.org/short-hack',
+          discoveryUrl: 'https://example.org/short-hack',
+          ai: { status: 'unconfirmed' },
+          deadline: { date: '2026-12-18', kst: '' },
+          deliverables: { items: ['3분 단편 영상'] },
+        },
+      },
+      {
+        id: 'other-1',
+        title: '2027 단종문화제 슬로건 공모전',
+        grok_contest: {
+          title: '2027 단종문화제 슬로건 공모전',
+          organizer: '영월군',
+          video: false,
+          officialUrl: 'https://example.org/slogan',
+          discoveryUrl: 'https://example.org/slogan',
+          ai: { status: 'unconfirmed' },
+          deadline: { date: '2026-12-18', kst: '' },
+          deliverables: { items: ['슬로건'] },
+        },
+      },
+    ],
+  };
+  const 판정 = {
+    schema: 'synk-contest-eligibility-v1',
+    items: {
+      [자격열쇠('AI·공공데이터·정보공개 대국민 혁신 아이디어 공모전')]: { title: 'AI·공공데이터·정보공개 대국민 혁신 아이디어 공모전', status: '됨', 공고: { 마감: '2026-12-18', 주최종류: '공공' } },
+    },
+  };
+  const 열린 = 지도.열린영상(통합, { items: [] }, '2026-12-08', new Date('2026-12-08T01:00:00Z'), 판정);
+  const byId = Object.fromEntries(열린.map((x) => [x.id, x]));
+  assert.strictEqual(byId['shift-1'].값, 'SHIFT · AI');
+  assert.strictEqual(byId['shift-1'].추천.점수, 80);
+  assert.strictEqual(byId['shift-1'].추천.추천, true);
+  assert.ok(byId['shift-1'].추천.까닭.includes('SHIFT 커리어 +20'));
+  assert.strictEqual(byId['shift-1'].급함, false);
+  assert.strictEqual(byId['shift-direct-writing'].값, 'SHIFT · AI');
+  assert.strictEqual(byId['shift-direct-writing'].AI허용, '조건부 허용');
+  assert.strictEqual(byId['shift-direct-writing'].급함, true, '7일 안쪽 SHIFT 공고는 마감 임박');
+  assert.strictEqual(byId['shift-track-photo-ml'].값, 'SHIFT · AI', '구조화 track: shift는 제목에 사진이 있어도 SHIFT · AI');
+  assert.strictEqual(byId['shift-track-video-analysis'].값, 'SHIFT · AI', '구조화 track: shift는 제목에 영상이 있어도 SHIFT · AI');
+  assert.strictEqual(byId['shift-prohibited'], undefined, '불변식 1: prohibited는 track이 shift여도 최우선 제외한다');
+  assert.strictEqual(byId['video-agent-track'].값, 'AI 영상', '구조화 track: video는 제목에 에이전트가 있어도 AI 영상');
+  assert.strictEqual(byId['general-track'].값, '기타 공모', '구조화 track: general은 기타 공모');
+  assert.strictEqual(byId['legacy-shift'].값, 'SHIFT · AI', 'track 없는 레거시 비영상 SHIFT 제목 폴백');
+  assert.strictEqual(byId['legacy-video-unconfirmed'].값, '영상', 'track 없는 레거시 video: true는 영상 트랙을 유지한다');
+  assert.strictEqual(byId['other-1'].값, '기타 공모');
+  assert.strictEqual(byId['other-1'].급함, false);
+  const html = 지도.페이지(지도.자료만들기({ items: [] }, 통합, new Date('2026-12-08T01:00:00Z'), 판정));
+  assert.match(html, /id="o-shift"/);
+  assert.match(html, /\.tag\.shift\b/);
+  assert.match(html, /열린보기 === 'shift' \? o\.값 === 'SHIFT · AI'/);
+});
+
+test('grok-contests 가져오기 · 갱신은 구조화 track과 accepting을 누락하거나 undefined로 지우지 않고 보존한다(12-08)', async (t) => {
+  const 그록 = require('../tools/lib/grok-contests.cjs');
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'grok-track-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  const url = 'https://example.org/notice/shift-track';
+  await 그록.가져오기(폴더, {
+    schema: 'synk-grok-contests-v1', reportId: '2026-12-08_0900-sol', reports: ['fixture.md'],
+    items: [{ title: 'AI 사진 판독 경진대회', video: false, track: 'shift', accepting: false, officialUrl: url, ai: { status: 'unconfirmed' } }],
+  }, async (u) => ({ 됨: true, 끝주소: u, 글: 'AI 사진 판독 경진대회 안내' }));
+  await 그록.가져오기(폴더, {
+    schema: 'synk-grok-contests-v1', reportId: '2026-12-08_1200-grok', reports: ['fixture.md'],
+    items: [{ title: 'AI 사진 판독 경진대회', video: false, officialUrl: url, ai: { status: 'unconfirmed' } }],
+  }, async (u) => ({ 됨: true, 끝주소: u, 글: 'AI 사진 판독 경진대회 안내' }));
+  const combined = 그록.합치기({ items: [] }, 그록.보고서읽기(폴더));
+  assert.strictEqual(combined.items[0].grok_contest.track, 'shift', '뒤 회차에 track이 없어도 앞 회차 track을 보존한다');
+  assert.strictEqual(combined.items[0].grok_contest.accepting, false, '뒤 회차에 accepting이 없어도 닫힘(false)을 보존한다');
+
+  // 후속 정정이 track 없이 video를 true로 바꾸면 옛 general 트랙이 새 video를 가리지 않는다(GA5).
+  const 정정 = 그록.합치기({ items: [] }, [
+    { reportId: '2026-12-08_0900-sol', importedAt: '2026-12-08T00:00:00Z', items: [{ title: '영상 정정 공모전', video: false, track: 'general', officialUrl: 'https://example.org/fix', ai: { status: 'allowed' }, deadline: { date: '2026-12-20', kst: '' }, deliverables: { items: [] } }] },
+    { reportId: '2026-12-08_1200-grok', importedAt: '2026-12-08T03:00:00Z', items: [{ title: '영상 정정 공모전', video: true, officialUrl: 'https://example.org/fix', ai: { status: 'allowed' }, deadline: { date: '2026-12-20', kst: '' }, deliverables: { items: ['영상'] } }] },
+  ]);
+  assert.strictEqual(정정.items[0].grok_contest.track, undefined);
+  assert.strictEqual(지도.열린영상(정정, { items: [] }, '2026-12-08')[0].값, 'AI 영상');
+});
