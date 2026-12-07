@@ -814,7 +814,7 @@ test('3차 GA2 · GA4 올리기 — 이름을 바꾼 설정 파일(--no-renames)
 
 test('3차 GA3 올리기 — 1차 거절에서 CI 목록에서 빠진 낡은 시험도 오래됨에 남고, 2차 거절에서 CI에 돌아오면 그 시험을 다시 돌려 막는다', async (t) => {
   const 판 = 올리기판(t, { '.github/workflows/syntax-check.yml': 흐름3(true), 'tests/값.test.js': 값읽는시험(" require('../tools/남.js');"),
-    'tools/남.js': 'module.exports = 1;\n', 'src/data-worker.wasm': 'w' });
+    'tests/다른.test.js': "require('node:test')('다른', () => {});\n", 'tools/남.js': 'module.exports = 1;\n', 'src/data-worker.wasm': 'w' });
   격리지켜보기(t);
   판.쓰기(판.워, 'tools/남.js', 'module.exports = 2;\n');
   const 원래 = 관련.희소다시판정;
@@ -837,7 +837,7 @@ test('3차 GA3 올리기 — 1차 거절에서 CI 목록에서 빠진 낡은 시
 });
 
 test('3차 GA3 희소다시판정 — 이른 반환 · 예외 길에서도 오래됨(영속)을 줄이거나 비우지 않는다', (t) => {
-  const root = 저장소(t, { '.github/workflows/syntax-check.yml': 흐름3(false, false), 'tests/x.test.js': '' });
+  const root = 저장소(t, { '.github/workflows/syntax-check.yml': 흐름3(false, false), 'tests/x.test.js': '', 'tests/다른.test.js': '' });
   const 머리 = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   const 원본 = { 통과함: true, 시험: 1, 통과: 1, 실패수: 0, 실패: [] };
   // (1) 이 커밋의 CI가 그 시험을 돌지 않는다 — 판정은 그냥 지나가도 오래됨은 남고 재실행대상은 비었다
@@ -1134,4 +1134,56 @@ test('5차 GA3 격리설치폴더 — conditional-qa는 고른 시험의 route�
   assert.equal(리눅스[0], '.');
   const 창 = 일꾼.격리설치폴더(ROOT, 머리, ['desktop/tests/solio-backup-electron.test.cjs']);
   for (const p of 창전용) assert.ok(창.includes(p), `윈도우 길 시험은 ${p}를 설치한다 (${JSON.stringify(창)})`);
+});
+
+// ── 12-07 6차 재검수(아스트라 GA1 · GA2 · GA3) ──────────────────────────────────────────────
+
+test('6차 GA1 · GA3 희소판정 — 주석 처리한 node --test는 직접 지정에서 빼고, 첫 판에 고르지 않은 직접 지정 시험이 지워져도 시험없음으로 막는다', async (t) => {
+  // (1) 주석 처리한 명령 · 줄 끝 주석 · echo 안의 node --test는 직접 지정으로 잡지 않는다
+  const 주석흐름 = 체크아웃(['/*'], { 덧: [
+    `      # - run: node --test ${직접시험}`,
+    `      - run: echo "node --test ${직접시험}"`,
+    `      - run: node --test tests/*.test.js # ${직접시험}`, '',
+  ].join('\n') });
+  const 도나 = 희소.흐름들.find((x) => x.이름 === 'syntax-check').시험(ROOT, 주석흐름);
+  assert.deepEqual([...도나.직접], [], '주석 · echo 문자열의 시험 경로는 직접 지정이 아니다');
+  const 주석읽기 = (rel) => { if (rel.endsWith('syntax-check.yml')) return 주석흐름; throw Object.assign(Error('없음'), { code: 'ENOENT' }); };
+  const 주석판 = 희소.희소판정({ root: ROOT, 커밋파일: new Set(['tests/글로브.test.js']), 오래됨: [직접시험], 흐름글읽기: 주석읽기, 파일읽기: 주석읽기 });
+  assert.deepEqual(주석판.걸림, [], '주석 처리한 시험은 지워져도 막지 않는다');
+
+  // (2) 첫 판에서 다른 시험(tests/글로브.test.js)만 골라 돌았어도, 원격이 직접 지정 시험(tests/git-storage-check.test.cjs)을 지웠으면 멈춘다
+  const 판 = 올리기판(t, { '.github/workflows/syntax-check.yml': 흐름5(true), [직접시험]: "require('node:test')('직접', () => {});\n",
+    'tests/글로브.test.js': 남쓰는시험, 'tools/남.js': 'module.exports = 1;\n' });
+  판.쓰기(판.워, 'tools/남.js', 'module.exports = 2;\n');
+  let 끼어든 = null;
+  const r = await 올리기3(판, 판.워, { 시험고리: { push직전: (차례) => { if (차례 === 1) 끼어든 = 판.남push({ [직접시험]: null }); } } });
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.equal(r.관련시험.결과.면제없음, true);
+  assert.match(r.이유, /tests\/git-storage-check\.test\.cjs가 syntax-check CI에 직접 적혀 있는데 올릴 커밋에서 지워졌다/);
+  assert.equal(판.원격머리(), 끼어든);
+});
+
+test('6차 GA2 격리설치폴더 — conditional-qa if 식에 || 등 다른 OS에서도 참일 수 있는 조건이 섞이면 설치를 생략하지 않는다', (t) => {
+  const 조건부 = (if줄) => [
+    'jobs:', '  a:', '    strategy:', '      matrix:', '        include:',
+    '          - os: windows-latest', '            route: windows',
+    '          - os: ubuntu-24.04', '            route: linux',
+    '    steps:',
+    '      - name: install desktop',
+    `        if: ${if줄}`,
+    '        run: npm ci --prefix desktop --ignore-scripts', '',
+  ].join('\n');
+  const 시험해 = (if줄) => {
+    const root = 저장소(t, {
+      '.github/workflows/conditional-qa.yml': 조건부(if줄),
+      'tools/conditional-qa/cases.json': JSON.stringify({ cases: [{ file: 'tests/리눅스.test.cjs', route: 'linux' }] }),
+      'tests/리눅스.test.cjs': "require('node:test')('linux', () => {});\n",
+      'desktop/package.json': '{"name":"desktop"}\n', 'desktop/package-lock.json': '{"lockfileVersion":3}\n',
+    });
+    return 일꾼.격리설치폴더(root, 'HEAD', ['tests/리눅스.test.cjs']);
+  };
+  assert.deepEqual(시험해("runner.os == 'Windows' || matrix.route == 'linux'"), ['.', 'desktop'], '|| 다른 조건이 있으면 Linux에서도 참일 수 있어 설치 유지');
+  assert.deepEqual(시험해("!(runner.os == 'Windows')"), ['.', 'desktop'], '부정 조건은 생략하지 않는다');
+  assert.deepEqual(시험해("runner.os == 'Windows'"), ['.'], '순수 Windows 전용 단계는 Linux에서 생략');
+  assert.deepEqual(시험해("runner.os == 'Windows' && steps.cache.outputs.hit != 'true'"), ['.'], '&& 조건은 Windows가 필수라 Linux에서 생략');
 });

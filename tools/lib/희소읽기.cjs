@@ -36,8 +36,15 @@ const 흐름들 = Object.freeze([
   {
     이름: 'syntax-check',
     시험: (root, yaml) => {
-      const 무늬 = [...new Set([...yaml.matchAll(/node --test\b[^\n]*/g)]
-        .flatMap((m) => [...m[0].matchAll(/(?<![\w./-])tests\/[^\s'"`|;&()]+\.test\.[cm]?js(?![\w.-])/g)].map((x) => x[0])))];
+      // 주석(# …)은 빼고 실제 실행되는 node --test 명령의 인자만 읽는다(12-07 6차 GA1)
+      const 코드줄 = String(yaml).replace(/\r\n/g, '\n').split('\n').map((l) => l.replace(/(^|\s)#.*$/, '')).join('\n');
+      const 명령들 = [...코드줄.matchAll(/(?:^|[;&|(]|\brun:\s*)[^\n]*?\bnode\s+--test\b((?:[^|;\n]|&(?!&))*)/gm)];
+      const 무늬 = [...new Set(명령들.flatMap((m) => {
+        const 앞 = m[0].slice(0, m[0].indexOf('node'));
+        // echo "node --test ..." 같은 문자열 안이나 다른 명령의 인자는 제외한다
+        if (!/^(?:\s*(?:-\s+)?run:\s*|[;&|(]\s*|\s*)(?:(?:then|else|do)\s+)?(?:[A-Za-z_]\w*=\S+\s+)*$/.test(앞)) return [];
+        return [...m[1].matchAll(/(?<![\w./-])tests\/[^\s'"`|;&()]+\.test\.[cm]?js(?![\w.-])/g)].map((x) => x[0]);
+      }))];
       if (!무늬.length) throw new Error('node --test 줄에서 시험 파일을 못 찾았다');
       const 식들 = 무늬.map(무늬식);
       const 도나 = (p) => 식들.some((식) => 식.test(p));
@@ -254,7 +261,7 @@ function 시험읽음({ root, 시험, 폴더, 추적 = null, 더할추적 = [], 
 function 희소판정({ root, 읽음 = {}, 인자 = {}, 직접읽음 = null, 커밋파일 = null, 모름 = [], 로컬모름 = [], 오래됨 = [], 흐름글읽기, 파일읽기 = null }) {
   const 걸림 = [], 못봄 = [], 도는오래됨 = new Set();
   const 시험들 = [...new Set([...Object.keys(읽음), ...Object.keys(인자), ...Object.keys(직접읽음 || {})])];
-  if (!시험들.length && !모름.length && !로컬모름.length && !오래됨.length) return { 걸림, 못봄, 오래됨: [] };
+  if (!시험들.length && !모름.length && !로컬모름.length && !오래됨.length && !커밋파일) return { 걸림, 못봄, 오래됨: [] };
   const 읽기함수 = 흐름글읽기 || 파일읽기;
   for (const 흐름 of 흐름들) {
     let yaml;
@@ -276,10 +283,9 @@ function 희소판정({ root, 읽음 = {}, 인자 = {}, 직접읽음 = null, 커
         for (const t of 낡은) 도는오래됨.add(t);
         못봄.push(`${흐름.이름}: 다시 쌓은 커밋에서 시험·의존 파일이 바뀌어 시험 ${낡은.length}개(${낡은.slice(0, 2).join(', ')}${낡은.length > 2 ? ' …' : ''})의 읽기를 못 봤다`);
       }
-      // 올릴 커밋에서 지웠는데 워크플로 · 등록부에는 경로가 직접 남은 시험 — CI에서 그 경로를 못 찾아 실패한다(12-07 5차 GA1)
+      // 올릴 커밋에서 지웠는데 워크플로 · 등록부에는 경로가 직접 남은 시험 — 첫 판에 고른 시험이 아니어도 CI가 그 경로를 돌려 실패한다(12-07 6차 GA3)
       if (커밋파일 && 도나.직접 && 도나.직접.size) {
-        const 후보시험 = [...new Set([...오래됨, ...모름, ...로컬모름, ...시험들])];
-        const 빠진시험 = 후보시험.filter((t) => 도나.직접.has(t) && !커밋파일.has(t)).sort();
+        const 빠진시험 = [...도나.직접].filter((t) => !커밋파일.has(t)).sort();
         for (const t of 빠진시험) 걸림.push({ 흐름: 흐름.이름, 흐름파일: 흐름.파일, 시험: t, 파일들: [t], 시험없음: true });
       }
       const 판 = 시험들.filter(도나).map((t) => [t, [...new Set([...(읽음[t] || []), ...(흐름.자식명령 ? 인자[t] || [] : [])])]]);

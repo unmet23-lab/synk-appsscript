@@ -441,12 +441,35 @@ function 조건부OS목록(yaml, 파일읽기, 도는것) {
   } catch { return null; }
 }
 
+/** 단계의 if: 식이 특정 runner.os 집합에서만 참이라고 확정할 수 있으면 그 OS 배열을, 아니면 null(보수적으로 설치 유지, 12-07 6차 GA2).
+ *  예: 「runner.os == 'Windows'」 · 「runner.os == 'Windows' && steps.x.outputs.hit != 'true'」 → ['Windows'].
+ *  「runner.os == 'Windows' || matrix.route == 'linux'」 · 「!(runner.os == 'Windows')」 → null(다른 OS에서도 참일 수 있다). */
+function 조건OS제한(식) {
+  const 본문 = String(식 || '').trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, '$1').trim();
+  if (!본문 || /!\s*\(/.test(본문)) return null;
+  const 단일OS = (항) => {
+    let s = 항.trim();
+    while (s.startsWith('(') && s.endsWith(')')) s = s.slice(1, -1).trim();
+    const m = s.match(/^runner\.os\s*==\s*['"](Windows|Linux|macOS)['"]$/);
+    return m ? m[1] : null;
+  };
+  if (본문.includes('||')) {
+    const 갈래 = 본문.split('||').map(단일OS);
+    return 갈래.every(Boolean) ? [...new Set(갈래)] : null;
+  }
+  const 필수 = 본문.split('&&').map(단일OS).filter(Boolean);
+  if (!필수.length) return null;
+  const 고유 = [...new Set(필수)];
+  // 서로 다른 두 OS를 &&로 묶은 모순 식은 어떤 OS에서도 거짓([])
+  return 고유.length === 1 ? 고유 : [];
+}
+
 /** 워크플로 글에서 npm ci를 하는 폴더 — 주석 줄은 빼고 「(cd <경로> && … npm ci …)」 · 「npm ci … --prefix <경로>」의 <경로>.
  *  묶음(Set)을 주면(wide-tests) 「if [ "$BUNDLE" = "…" ]」 조건(한 줄 · 여러 줄 if … fi 블록)이 그 묶음에 맞을 때만 낸다. $BUNDLE 조건이 없는 줄은 늘 낸다.
- *  os집합(Set)을 주면(conditional-qa) 단계의 「if: runner.os == '…'」가 그 집합과 겹치지 않는 단계의 npm ci는 건너뛴다(12-07 5차 GA3). */
+ *  os집합(Set)을 주면(conditional-qa) 단계 전체의 if: 조건이 그 OS에서 거짓이라고 확정할 수 있을 때만 npm ci를 건너뛴다(12-07 6차 GA2). */
 function 워크플로설치폴더(yaml, 묶음 = null, os집합 = null) {
   const 나옴 = [];
-  let 현재OS = null;  // 지금 단계의 if:에 적힌 runner.os(없으면 null)
+  let 현재OS = null;  // 지금 단계의 if:가 허용하는 runner.os 목록(확정 못 하면 null)
   const 조건묶음 = (줄) => { const 이름 = [...줄.matchAll(/"\$BUNDLE"\s*=\s*"([^"]+)"/g)].map((m) => m[1]); return 이름.length ? 이름 : null; };
   const 맞나 = (이름) => !묶음 || !이름 || 이름.some((x) => 묶음.has(x));
   const 쌓임 = [];  // 여러 줄 if 블록의 $BUNDLE 조건(없으면 null)
@@ -456,8 +479,7 @@ function 워크플로설치폴더(yaml, 묶음 = null, os집합 = null) {
     if (/^-\s+(?:name|uses|run|id|if):/.test(줄)) 현재OS = null;
     const 조건 = 줄.match(/^(?:-\s+)?if:\s*(.*)$/);
     if (조건) {
-      const 같음 = [...조건[1].matchAll(/runner\.os\s*==\s*['"](Windows|Linux|macOS)['"]/g)].map((m) => m[1]);
-      현재OS = 같음.length ? 같음 : null;
+      현재OS = 조건OS제한(조건[1]);
       continue;
     }
     if (/^fi\b/.test(줄)) { 쌓임.pop(); continue; }
