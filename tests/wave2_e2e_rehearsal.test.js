@@ -1,8 +1,8 @@
 'use strict';
 // SYNK 2.0 Wave 2A 끝에서 끝까지 예행연습(2026-12-07). 임시 폴더에서만 쓰고 바깥 웹을 열지 않는다. 주소와 사례는 지어낸 값이다.
 //  1. 부서정의.동결판정: 장기 하드웨어는 frozen_drop, 휴대폰 · PC 음성 대화 소프트웨어는 통과
-//  2. 수집 서버 연계(오리진연계.mjs): 동결 카드를 막고(frozenDropped), MARKETING · ACADEMY · SHIFT 카드를 v2 스냅샷으로 낸다
-//  3. PC 받기(v1 · v2 듀얼 리드) → 오리진수집연계 동기화 → 오리진RSI 사전채점
+//  2. 수집 서버 연계(오리진연계.mjs): 동결 카드를 막고(frozenDropped), MARKETING · ACADEMY · SHIFT 카드를 v3 스냅샷으로 낸다
+//  3. PC 받기(v1 · v2 · v3) → 오리진수집연계 동기화 → 오리진RSI 사전채점
 //  4. 공유 원자 선점(오리진선점.cjs): 두 프로세스 · 두 워크트리가 같은 장을 함께 집지 못하고, --줄기 shift · enter가 겹치지 않고, ALL 25% 상한이 선다
 //  5. 새 키 장(MARKETING · SHIFT)이 새로 → 기획됨 → 만드는중(원자 선점) → 검수중 → 반영됨 --미리까지 간다
 const { test } = require('node:test');
@@ -63,15 +63,19 @@ test('부서 정본: 6영문 키 · 내부키 ALL · 줄기 · 정규화 · 동�
 /* ── 2 · 3. 수집 서버 → PC → 수집함 → 사전채점 ────────────────── */
 
 const 사실 = (name, value, check = null, 덧 = {}) => ({ name, value, sourceUrl: 'https://proof.synk-qa.kr/p', quote: '원문 인용은 서버 밖으로 나가지 않는다 exactly this sentence', check, ...덧 });
-const 카드 = (n, 덧 = {}) => ({
-  id: `benchmark:${String(n).padStart(24, '0')}`, section: 'benchmark', title: `제품 ${n}`, url: `https://product${n}.synk-qa.kr/app`, officialUrl: null, organizer: '가상회사', round: null,
-  summary: '요약', whyUs: '작게 시험한다',
-  facts: [사실('핵심 흐름', '열기 → 고르기 → 받기'), 사실('첫 가치 체감', '1분 안 첫 결과'), 사실('전환·재방문 장치', '다음 날 알림'), 사실('한계·주의', '강제 로그인 없음'), 사실('검증 수치', '전환율 12%', '확인됨')],
-  firstSeenAt: '2026-12-06T01:00:00.000Z', lastSeenAt: '2026-12-07T01:00:00.000Z', screen: { status: 'pass', reason: '[우선:상] 좋다' }, decision: null, ...덧,
-});
+const 카드 = (n, 덧 = {}) => {
+  const url = `https://product${n}.synk-qa.kr/app`;
+  const 카드사실 = (name, value, check = null) => 사실(name, value, check, { sourceUrl: url, checkedUrl: check === '확인됨' ? url : null });
+  return {
+    id: `benchmark:${String(n).padStart(24, '0')}`, section: 'benchmark', title: `제품 ${n}`, url, officialUrl: null, organizer: '가상회사', round: null,
+    summary: '요약', whyUs: '작게 시험한다',
+    facts: [카드사실('핵심 흐름', '열기 → 고르기 → 받기'), 카드사실('첫 가치 체감', '1분 안 첫 결과', '확인됨'), 카드사실('전환·재방문 장치', '다음 날 알림', '확인됨'), 카드사실('한계·주의', '강제 로그인 없음'), 카드사실('검증 수치', '전환율 12%', '확인됨')],
+    firstSeenAt: '2026-12-06T01:00:00.000Z', lastSeenAt: '2026-12-07T01:00:00.000Z', screen: { status: 'pass', reason: '[우선:상] 좋다' }, decision: null, ...덧,
+  };
+};
 const 부서카드 = (n, 부서, 제목, 덧 = {}) => 카드(n, { title: 제목, facts: [사실('대상 부서', 부서), ...카드(n).facts], ...덧 });
 
-test('E2E: 서버가 동결 카드를 막고 v2로 내보낸 스냅샷을 PC가 받아(v1 · v2 듀얼 리드) 수집함에 잇고 사전채점까지 간다', async (t) => {
+test('E2E: 서버가 동결 카드를 막고 v3로 내보낸 스냅샷을 PC가 받아(v1 · v2 · v3 리드) 수집함에 잇고 사전채점까지 간다', async (t) => {
   const dir = 임시(t);
   const 서버 = path.join(dir, 'server'), 원천 = path.join(dir, '원천'), 수집함 = path.join(dir, 'repo', 'docs', '오리진', '수집함'), 판폴더 = path.join(dir, 'repo', 'docs', '오리진', '판');
   for (const d of [서버, 원천, 수집함, 판폴더]) fs.mkdirSync(d, { recursive: true });
@@ -87,27 +91,31 @@ test('E2E: 서버가 동결 카드를 막고 v2로 내보낸 스냅샷을 PC가 
     카드(7, { title: 'AI 집사 기기 두 번째', decision: { status: '안 씀', note: '메모', decidedAt: '2026-12-07T00:00:00.000Z' } }),
   ].map((c) => [c.id, c]));
 
-  // 서버: 동결 차단 → v2 스냅샷
+  // 서버: 동결 차단 → v3 스냅샷
   const 낸 = 연계서버.오리진벤치마크내보내기(서버, cards, 지금);
   assert.equal(낸.내보냄, true);
   assert.equal(낸.counts.frozenDropped, 2, 'AI 집사 기기와 「써 볼 것」인 AI 작업 책상 · 의자도 동결이 앞선다');
   assert.equal(낸.counts.suppressed, 1, '「안 씀」인 하드웨어 카드는 suppressed에 남는다');
   const 몸 = fs.readFileSync(path.join(서버, 'exports', 낸.relJson));
   const v = JSON.parse(몸.toString('utf8'));
-  assert.equal(v.schema, 'synk-origin-benchmark/v2');
+  assert.equal(v.schema, 'synk-origin-benchmark/v3');
   assert.deepEqual(v.items.map((x) => [Number(x.id.slice(-2)), x.dept]).sort((a, b) => a[0] - b[0]), [[1, 'MARKETING'], [2, 'MARKETING'], [3, 'ACADEMY'], [4, 'SHIFT']]);
   assert.doesNotMatch(몸.toString('utf8') + fs.readFileSync(path.join(서버, 'exports', 낸.relMd), 'utf8'), /유호님만 보는 메모|exactly this sentence|"quote"|"note"/);
   assert.match(fs.readFileSync(path.join(서버, 'exports', 낸.relMd), 'utf8'), /동결 차단 2/);
 
-  // PC 받기: 받기.cjs와 같은 검사기(v2), 그리고 같은 항목을 옛 4키로 적은 v1도 받는다(듀얼 리드)
+  // PC 받기: 받기.cjs와 같은 검사기(v3), 그리고 같은 항목을 2칸 분해표로 적은 v2 · 옛 4키 v1도 받는다(v1 · v2 · v3 리드)
   const [, 순번, 해시12] = /오리진-(\d{6})-([0-9a-f]{12})\.json$/.exec(낸.relJson);
-  assert.equal(오리진검사(몸, 해시12, 순번), null, 'v2 스냅샷을 받는다');
-  const 옛항목 = v.items.filter((x) => x.dept !== 'MARKETING').map((x) => ({ ...x, dept: x.dept === 'ACADEMY' ? 'LAB' : x.dept, depts: x.depts.map((d) => (d === 'ACADEMY' ? 'LAB' : d)) }));
+  assert.equal(오리진검사(몸, 해시12, 순번), null, 'v3 스냅샷을 받는다');
+  const 옛분해표 = (t) => ({ 대상부서: t.대상부서, ...Object.fromEntries(스냅샷.분해칸.map((k) => [k, t[k].map(({ 값, 확인 }) => ({ 값, 확인 }))])) });
+  const v2항목 = v.items.map((x) => ({ ...x, teardown: 옛분해표(x.teardown) }));
+  const v2 = { ...v, schema: 스냅샷.v2스냅샷꼴, items: v2항목, contentHash: 스냅샷.내용해시({ items: v2항목, suppressed: v.suppressed, failed: v.failed, schema: 스냅샷.v2스냅샷꼴, counts: v.counts }) };
+  assert.equal(오리진검사(Buffer.from(JSON.stringify(v2)), v2.contentHash.slice(0, 12), String(v2.seq)), null, 'PC에서 v2 스냅샷을 받는다');
+  const 옛항목 = v2항목.filter((x) => x.dept !== 'MARKETING').map((x) => ({ ...x, dept: x.dept === 'ACADEMY' ? 'LAB' : x.dept, depts: x.depts.map((d) => (d === 'ACADEMY' ? 'LAB' : d)) }));
   const { frozenDropped, ...옛셈 } = v.counts;
   const v1 = { ...v, schema: 스냅샷.구스냅샷꼴, items: 옛항목, counts: { ...옛셈, items: 옛항목.length }, contentHash: 스냅샷.내용해시({ items: 옛항목, suppressed: v.suppressed, failed: v.failed, schema: 스냅샷.구스냅샷꼴 }) };
   assert.equal(frozenDropped, 2);
-  assert.equal(스냅샷.오리진스냅샷검사(Buffer.from(JSON.stringify(v1))).까닭, null, 'v1 스냅샷도 받는다');
-  assert.equal(스냅샷.오리진스냅샷검사(Buffer.from(JSON.stringify({ ...v1, schema: 'synk-origin-benchmark/v3' }))).까닭, 'SCHEMA');
+  assert.equal(오리진검사(Buffer.from(JSON.stringify(v1)), v1.contentHash.slice(0, 12), String(v1.seq)), null, 'PC에서 v1 스냅샷을 받는다');
+  assert.equal(스냅샷.오리진스냅샷검사(Buffer.from(JSON.stringify({ ...v1, schema: 'synk-origin-benchmark/v4' }))).까닭, 'SCHEMA');
   fs.mkdirSync(path.join(원천, '2026-12-08'), { recursive: true });
   fs.writeFileSync(path.join(원천, '2026-12-08', path.basename(낸.relJson)), 몸);
 

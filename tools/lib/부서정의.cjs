@@ -224,14 +224,46 @@ function 동결판정(...텍스트들) {
   return 제작말 ? 걸림(제작말) : 아님;
 }
 
+/** 본문 구두점은 남기고 URL을 공백으로 바꾼다. */
+function 주소떼기(글) {
+  const 주소시작 = /https?:\/\//gi;
+  let 결과 = '', 남긴위치 = 0;
+  for (let 찾음; (찾음 = 주소시작.exec(글));) {
+    const 본체시작 = 주소시작.lastIndex;
+    let 끝 = 본체시작, 괄호 = 0, 각괄호 = 0;
+    while (끝 < 글.length) {
+      const 문자 = 글[끝];
+      if (/[\s"'`<>」』）·]/.test(문자)) break;
+      if ((문자 === ')' && 괄호 === 0) || (문자 === ']' && 각괄호 === 0)) break;
+      if (문자 === '(') 괄호 += 1;
+      if (문자 === ')') 괄호 -= 1;
+      if (문자 === '[') 각괄호 += 1;
+      if (문자 === ']') 각괄호 -= 1;
+      끝 += 1;
+    }
+    결과 += 글.slice(남긴위치, 찾음.index) + ' ';
+    주소시작.lastIndex = 끝;
+    while (끝 > 본체시작 && /[,.;:!?]/.test(글[끝 - 1])) 끝 -= 1;
+    남긴위치 = 끝;
+  }
+  const 뗀글 = 결과 + 글.slice(남긴위치);
+  return 뗀글.trim() ? 뗀글 : '';
+}
+
 /** 동결 판정에 넘길 글 모으기: 글 · 수와 중첩 객체 · 배열(분해표의 핵심흐름 · 한계 · 바꿀곳 · {값} …)의 모든 글을 깊이 모은다. */
 function 동결글모으기(...값들) {
   const 모음 = [];
   const 걷기 = (v, 깊이) => {
     if (깊이 > 8 || v == null) return;
-    if (typeof v === 'string' || typeof v === 'number') { 모음.push(String(v)); return; }
+    if (typeof v === 'string' || typeof v === 'number') {
+      const 글 = 주소떼기(String(v));
+      if (글.trim()) 모음.push(글);
+      return;
+    }
     if (Array.isArray(v)) { for (const x of v.slice(0, 200)) 걷기(x, 깊이 + 1); return; }
-    if (typeof v === 'object') for (const x of Object.values(v).slice(0, 200)) 걷기(x, 깊이 + 1);
+    if (typeof v === 'object') {
+      for (const x of Object.values(v).slice(0, 200)) 걷기(x, 깊이 + 1);
+    }
   };
   for (const v of 값들) 걷기(v, 0);
   return 모음;
@@ -243,5 +275,5 @@ const 줄동결 = (o) => (o && typeof o === 'object' ? 동결판정(동결글모
 
 module.exports = {
   부서들, 내부키, 판부서목록, 옛부서들, 한글이름, 줄기목록, 옛키바로, PULSE갈래, 핵심말,
-  부서정규화, 옛부서정규화, PULSE좁히기, 부서아이디정규식, 동결판정, 음성소프트웨어식, 비교연동식, 비교연동뒤식, 비교연동앞식, 명시제작식, 동결글모으기, 항목동결, 줄동결, 절제작말, 절제작부정식,
+  부서정규화, 옛부서정규화, PULSE좁히기, 부서아이디정규식, 동결판정, 음성소프트웨어식, 비교연동식, 비교연동뒤식, 비교연동앞식, 명시제작식, 주소떼기, 동결글모으기, 항목동결, 줄동결, 절제작말, 절제작부정식,
 };

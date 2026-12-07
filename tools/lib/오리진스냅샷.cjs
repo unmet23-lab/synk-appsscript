@@ -3,15 +3,16 @@
  * 오리진 벤치마크 스냅샷의 꼴과 검사(docs/오리진/설계_RSI_v2.md 1.4 · 1.5). 서버가 쓰기 전(tools/수집서버/lib/오리진연계.mjs)과
  * PC가 받을 때(tools/수집서버/받기.cjs), PC가 읽을 때(tools/오리진수집연계.js) 이 한 검사기를 쓴다 — 양쪽 규칙이 어긋나지 않게 한 파일에 둔다.
  * 파일을 읽거나 쓰지 않는다. 검사는 정해진 칸만 받는다(원문 인용 quote · 사람 메모 note가 낄 자리가 없다).
- * 2026-12-07 Wave 2A: 새 스냅샷은 v2(6영문 키 부서 · counts.frozenDropped 필수)로 쓰고, 검사는 v1(옛 4키)과 v2를 모두 받는다(듀얼 리드).
- *   v1이면 dept · depts를 옛 4키로, v2이면 6키로 보고, 내용 해시도 스냅샷 자신의 schema로 대조한다. 부서 목록은 tools/lib/부서정의.cjs 하나를 본다.
+ * 새 스냅샷은 v3로 쓰고, 검사는 v1부터 v3까지 받는다. v1은 옛 4키, v2와 v3는 6키 부서와 counts.frozenDropped를 쓴다.
+ * v3의 분해표에는 사실별 출처가 필수다. 내용 해시는 스냅샷 자신의 schema로 대조한다.
  */
 const crypto = require('node:crypto');
 const 부서정의 = require('./부서정의.cjs');
 
-const 스냅샷꼴 = 'synk-origin-benchmark/v2';
 const 구스냅샷꼴 = 'synk-origin-benchmark/v1';
-const 허용스냅샷꼴 = Object.freeze([구스냅샷꼴, 스냅샷꼴]);
+const v2스냅샷꼴 = 'synk-origin-benchmark/v2';
+const 스냅샷꼴 = 'synk-origin-benchmark/v3';
+const 허용스냅샷꼴 = Object.freeze([구스냅샷꼴, v2스냅샷꼴, 스냅샷꼴]);
 const 스냅샷파일식 = /^오리진-(\d{6})-([0-9a-f]{12})\.(json|md)$/;
 const 최대항목 = 120;
 const 최대기각 = 1000;
@@ -33,7 +34,7 @@ const 점수칸 = Object.freeze(['근거', '수치', '분해표', '결정', '우
 const 기각칸 = Object.freeze(['id', 'url', 'officialUrl', 'decidedAt']);
 const 실패칸 = Object.freeze(['id', 'url', 'officialUrl', 'checkedAt']);
 const 구세는칸 = Object.freeze(['totalCards', 'items', 'adopted', 'passed', 'suppressed', 'failedAdopted', 'unclassified']);
-/** v2의 셈 칸: 동결 차단(frozen_drop)으로 뺀 카드 수 frozenDropped를 꼭 적는다. v1은 생략해도 된다. */
+/** v2 · v3의 셈 칸: 동결 차단(frozen_drop)으로 뺀 카드 수 frozenDropped를 꼭 적는다. v1은 생략해도 된다. */
 const 세는칸 = Object.freeze([...구세는칸, 'frozenDropped']);
 const 바깥칸 = Object.freeze(['schema', 'seq', 'exportedAt', 'contentHash', 'counts', 'items', 'suppressed', 'failed']);
 
@@ -44,15 +45,14 @@ function 정규화JSON(v) {
   return JSON.stringify(v);
 }
 /**
- * 내용 해시: 꼴 · 항목 · 기각 · 실패를 본다(순번과 내보낸 시각은 넣지 않는다). 꼴을 주지 않으면 새 꼴(v2)로 낸다.
- * v2는 동결 차단 수(counts.frozenDropped 또는 frozenDropped)가 1 이상이면 그 수도 넣는다 — 항목이 같고 동결만 늘어도 새 스냅샷이 나가게.
- * 0이면 넣지 않아 앞서 나간 v2 스냅샷의 해시와 같고, v1 해시는 예전 그대로다(하위 호환).
+ * 내용 해시: 꼴 · 항목 · 기각 · 실패를 본다. 꼴을 주지 않으면 v3로 낸다.
+ * v2와 v3는 동결 차단 수(counts.frozenDropped 또는 frozenDropped)가 1 이상이면 넣는다. v1의 해시는 옛 방식으로 대조한다.
  */
 function 내용해시({ items, suppressed, failed, schema, counts, frozenDropped }) {
   const 꼴 = 허용스냅샷꼴.includes(schema) ? schema : 스냅샷꼴;
   const 몸 = { schema: 꼴, items, suppressed, failed };
   const 동결 = Number.isSafeInteger(frozenDropped) ? frozenDropped : counts && Number.isSafeInteger(counts.frozenDropped) ? counts.frozenDropped : 0;
-  if (꼴 === 스냅샷꼴 && 동결 > 0) 몸.frozenDropped = 동결;
+  if (꼴 !== 구스냅샷꼴 && 동결 > 0) 몸.frozenDropped = 동결;
   return crypto.createHash('sha256').update(정규화JSON(몸)).digest('hex');
 }
 /** 설계 문서가 부르는 이름(내용해시와 같다). */
@@ -87,8 +87,8 @@ function 추적떼기(u) {
   }
   return x.href;
 }
-/** 인증 · 비밀 성격의 쿼리 이름(대소문자 무관). 이름에 token · secret · key · sig · auth · pass · session이 든 것도 같다. 허용 목록에 있어도 이 꼴이면 뗀다. */
-const 인증매개 = /^(?:token|access_token|id_token|refresh_token|api_key|apikey|key|auth|sig|signature|secret|password|passwd|pwd|session|session_id|sid|code|state|nonce|ticket|jwt|bearer|cookie|credential|credentials|samlrequest|samlresponse|relaystate|x-amz-signature|x-amz-security-token|x-amz-credential|x-goog-signature|x-goog-credential|email|phone)$|token|secret|key|sig|auth|pass|session|credential|saml|oauth|otp|ticket|nonce/i;
+/** 인증 · 비밀 성격의 쿼리 이름. 공개 콘텐츠 키 keyword와 design을 제외하고 부분 이름의 key와 sig도 찾는다. */
+const 인증매개 = /^(?!(?:keyword|design)$)(?:(?:token|access_token|id_token|refresh_token|api_key|apikey|key|auth|sig|signature|secret|password|passwd|pwd|session|session_id|sid|code|state|nonce|ticket|jwt|bearer|cookie|credential|credentials|samlrequest|samlresponse|relaystate|x-amz-signature|x-amz-security-token|x-amz-credential|x-goog-signature|x-goog-credential|email|phone)$|.*(?:token|secret|key|sig|auth|pass|session|credential|saml|oauth|otp|ticket|nonce))/is;
 /**
  * 공개 콘텐츠를 가리키는 데 쓰는 쿼리 이름(소문자로 견준다). 여기 없는 쿼리는 모두 뗀다(SAMLResponse · token · code · state 같은 처음 보는 인증 쿼리가 새지 않게).
  * 한국 게시판 · 카페 · 블로그의 글 번호 키(bo_table · wr_id · no · b · str_no · idx · articleid …)와 공개 캠페인 꼬리표 utm_*도 남긴다.
@@ -140,6 +140,39 @@ function 안전URL(u) {
   return 글.length <= 길이.url && !/[\s\u0000-\u001f\u007f]/.test(글) ? 글 : null;
 }
 
+
+const 쪽열쇠제외쿼리 = /^(?:token|access_token|id_token|refresh_token|api_key|apikey|sig|signature|secret|password|passwd|pwd|session_id|nonce|jwt|bearer|cookie|samlrequest|samlresponse|relaystate|x-amz-signature|x-amz-security-token|x-amz-credential|x-goog-signature|x-goog-credential)$/i;
+
+/** 대표 출처와 사실의 출처가 같은 쪽인지 비교할 때 쓰는 열쇠. */
+function 쪽열쇠(u) {
+  if (!안전URL(u)) return '';
+  const x = new URL(String(u).trim());
+  const 포트 = x.port ? `:${x.port}` : '';
+  let 호스트 = x.hostname.toLowerCase().replace(/^(www|m|mobile)\./, '').replace(/^(old|new)\.(reddit\.com)$/, '$2');
+  let 길 = x.pathname.replace(/\/+$/, '');
+  const 영상ID = 호스트 === 'youtu.be' ? 길.slice(1) : '';
+  if (영상ID) {
+    호스트 = 'youtube.com';
+    길 = '/watch';
+  }
+  if (호스트 === 'reddit.com' || 호스트.endsWith('.reddit.com')) {
+    const 글 = 길.match(/^(\/r\/[^/]+\/comments\/[^/]+)(?:\/[^/]+\/([^/]+))?/i);
+    if (글) 길 = (글[2] ? `${글[1]}/_/${글[2]}` : 글[1]).toLowerCase();
+  }
+  const 유튜브영상 = 호스트 === 'youtube.com' && 길 === '/watch';
+  const 쿼리 = [...x.searchParams].filter(([k]) => !추적식.test(k) && !쪽열쇠제외쿼리.test(k) && !(유튜브영상 && k === 't'));
+  if (영상ID) 쿼리.push(['v', 영상ID]);
+  쿼리.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+  const 쿼리글 = new URLSearchParams(쿼리).toString();
+  // 공개 허용 목록 밖의 쿼리도 비교하므로 그 안의 개인정보와 비밀값을 한 번 더 본다.
+  if (주소개인정보있나(쿼리글)) return '';
+  return 호스트 + 포트 + 길 + (쿼리글 ? `?${쿼리글}` : '');
+}
+
+function 같은쪽주소(a, b) {
+  const ka = 쪽열쇠(a), kb = 쪽열쇠(b);
+  return Boolean(ka) && ka === kb;
+}
 
 /**
  * 공개 저장소에 실어도 되는 주소(추적 매개변수를 뗀 것). 안 되면 ''.
@@ -266,17 +299,22 @@ function 날인가(v) {
 }
 const 센수 = (v) => Number.isSafeInteger(v) && v >= 0;
 
-function 분해표검사(t) {
+function 분해표검사(t, 출처필수 = false) {
+  const 값칸 = 출처필수 ? ['값', '확인', '출처'] : ['값', '확인'];
   if (!객체인가(t) || !칸같음(t, ['대상부서', ...분해칸])) return 'ITEM_TEARDOWN';
   if (!Array.isArray(t.대상부서) || t.대상부서.length > 길이.칸당 || !t.대상부서.every((x) => 글인가(x, 길이.값))) return 'ITEM_TEARDOWN';
   for (const k of 분해칸) {
     if (!Array.isArray(t[k]) || t[k].length > 길이.칸당) return 'ITEM_TEARDOWN';
-    for (const x of t[k]) if (!객체인가(x) || !칸같음(x, ['값', '확인']) || !글인가(x.값, 길이.값) || !(x.확인 === null || 확인들.includes(x.확인))) return 'ITEM_TEARDOWN';
+    for (const x of t[k]) {
+      if (!객체인가(x) || !칸같음(x, 값칸)) return 'ITEM_TEARDOWN';
+      if (!글인가(x.값, 길이.값) || !(x.확인 === null || 확인들.includes(x.확인))) return 'ITEM_TEARDOWN';
+      if (출처필수 && !(x.출처 === null || (주소인가(x.출처) && 안전URL(x.출처) === x.출처))) return 'ITEM_TEARDOWN';
+    }
   }
   return null;
 }
 
-function 항목검사(x, 받는부서 = 부서들) {
+function 항목검사(x, 받는부서, 출처필수) {
   if (!객체인가(x) || !칸같음(x, 항목칸)) return 'ITEM_KEYS';
   if (typeof x.id !== 'string' || !아이디식.test(x.id)) return 'ITEM_ID';
   if (!글인가(x.title, 길이.title)) return 'ITEM_TITLE';
@@ -290,7 +328,7 @@ function 항목검사(x, 받는부서 = 부서들) {
   if (!때나없음(x.decidedAt)) return 'ITEM_TIME';
   if (!센수(x.preScore) || x.preScore > 100 || !객체인가(x.점수항목) || !칸같음(x.점수항목, 점수칸) || !점수칸.every((k) => 센수(x.점수항목[k]) && x.점수항목[k] <= 100)) return 'ITEM_SCORE';
   if (!날인가(x.firstSeenDate) || !날인가(x.lastSeenDate)) return 'ITEM_DATE';
-  return 분해표검사(x.teardown);
+  return 분해표검사(x.teardown, 출처필수);
 }
 
 function 기각검사(x) {
@@ -324,6 +362,7 @@ function 오리진스냅샷검사(objOrBuf, 기대해시12, 기대순번) {
   if (!객체인가(v)) return 못('NOT_OBJECT');
   if (!허용스냅샷꼴.includes(v.schema)) return 못('SCHEMA');
   const 옛꼴 = v.schema === 구스냅샷꼴;
+  const 출처필수 = v.schema === 스냅샷꼴;
   const 받는부서 = 옛꼴 ? 구부서들 : 부서들;
   if (!칸같음(v, 바깥칸)) return 못('KEYS');
   if (!Number.isSafeInteger(v.seq) || v.seq < 1 || v.seq > 999999) return 못('SEQ');
@@ -335,7 +374,7 @@ function 오리진스냅샷검사(objOrBuf, 기대해시12, 기대순번) {
   if (!Array.isArray(v.suppressed) || v.suppressed.length > 최대기각) return 못('SUPPRESSED');
   if (!Array.isArray(v.failed) || v.failed.length > 최대실패) return 못('FAILED');
   const 본 = new Set();
-  for (const [목록, 검사] of [[v.items, (x) => 항목검사(x, 받는부서)], [v.suppressed, 기각검사], [v.failed, 실패검사]]) {
+  for (const [목록, 검사] of [[v.items, (x) => 항목검사(x, 받는부서, 출처필수)], [v.suppressed, 기각검사], [v.failed, 실패검사]]) {
     for (const x of 목록) {
       const 까닭 = 검사(x);
       if (까닭) return 못(까닭);
@@ -343,7 +382,7 @@ function 오리진스냅샷검사(objOrBuf, 기대해시12, 기대순번) {
       본.add(x.id);
     }
   }
-  // v1은 frozenDropped가 없어도(있으면 셈 수여야) 받고, v2는 꼭 있어야 한다.
+  // v1은 frozenDropped를 생략할 수 있고, v2와 v3에는 필수다.
   const 셈칸 = 객체인가(v.counts) && 옛꼴 && !Object.hasOwn(v.counts, 'frozenDropped') ? 구세는칸 : 세는칸;
   if (!객체인가(v.counts) || !칸같음(v.counts, 셈칸) || !셈칸.every((k) => 센수(v.counts[k]))
     || v.counts.items !== v.items.length || v.counts.suppressed !== v.suppressed.length) return 못('COUNTS');
@@ -352,7 +391,7 @@ function 오리진스냅샷검사(objOrBuf, 기대해시12, 기대순번) {
 }
 
 module.exports = {
-  스냅샷표식, 추적떼기, 안전한공개주소, 안전URL, 주소개인정보있나, 인증매개, 스냅샷해시, 비밀꼴, 경로꼴, 인용모으기, 인용지우기, 최대실패,
-  구스냅샷꼴, 허용스냅샷꼴, 세는칸, 구세는칸, 구부서들,
+  스냅샷표식, 추적떼기, 안전한공개주소, 안전URL, 쪽열쇠, 같은쪽주소, 주소개인정보있나, 인증매개, 스냅샷해시, 비밀꼴, 경로꼴, 인용모으기, 인용지우기, 최대실패,
+  구스냅샷꼴, v2스냅샷꼴, 허용스냅샷꼴, 세는칸, 구세는칸, 구부서들,
   스냅샷꼴, 스냅샷파일식, 최대항목, 최대기각, 최대바이트, 부서들, 판단들, 근거상태들, 확인들, 분해칸, 길이, 정규화JSON, 내용해시, 주소인가, 아이디식, 날인가, 오리진스냅샷검사,
 };

@@ -9,7 +9,7 @@ const { spawnSync } = require('node:child_process');
 
 const 연계 = require('../tools/오리진수집연계.js');
 const 원천수집 = require('../tools/수집/오리진원천수집.js');
-const { 스냅샷꼴, 내용해시, 오리진스냅샷검사 } = require('../tools/lib/오리진스냅샷.cjs');
+const { 스냅샷꼴, v2스냅샷꼴, 내용해시, 오리진스냅샷검사, 안전URL } = require('../tools/lib/오리진스냅샷.cjs');
 
 const 도구 = path.resolve(__dirname, '../tools/오리진수집연계.js');
 const 지금 = Date.UTC(2026, 11, 4, 3, 0);
@@ -20,9 +20,9 @@ function 판(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const 원천 = path.join(dir, '원천'), 문서뿌리 = path.join(dir, 'repo'), 수집함 = path.join(문서뿌리, 'docs', '오리진', '수집함'), 판폴더 = path.join(문서뿌리, 'docs', '오리진', '판');
   for (const d of [원천, 수집함, 판폴더]) fs.mkdirSync(d, { recursive: true });
-  const 스냅샷 = (seq, items, suppressed = [], 날 = '2026-12-04', failed = []) => {
-    const contentHash = 내용해시({ items, suppressed, failed });
-    const v = { schema: 스냅샷꼴, seq, exportedAt: new Date(지금 + seq).toISOString(), contentHash, items, suppressed, failed,
+  const 스냅샷 = (seq, items, suppressed = [], 날 = '2026-12-04', failed = [], schema = v2스냅샷꼴) => {
+    const contentHash = 내용해시({ items, suppressed, failed, schema });
+    const v = { schema, seq, exportedAt: new Date(지금 + seq).toISOString(), contentHash, items, suppressed, failed,
       counts: { totalCards: 9, items: items.length, adopted: 0, passed: 0, suppressed: suppressed.length, failedAdopted: 0, unclassified: 0, frozenDropped: 0 } };
     assert.equal(오리진스냅샷검사(v).까닭, null);
     fs.mkdirSync(path.join(원천, 날), { recursive: true });
@@ -32,6 +32,7 @@ function 판(t) {
   };
   return {
     dir, 원천, 문서뿌리, 수집함, 판폴더, 스냅샷,
+    새스냅샷: (seq, items, suppressed, 날, failed) => 스냅샷(seq, items, suppressed, 날, failed, 스냅샷꼴),
     돌림: (옵션 = {}) => 연계.동기화({ 원천, 수집함, 지금, 실행: true, ...옵션 }),
     글: (부서) => { try { return fs.readFileSync(path.join(수집함, `${부서}.jsonl`), 'utf8'); } catch { return ''; } },
     줄: (부서) => 판.줄(path.join(수집함, `${부서}.jsonl`)),
@@ -48,6 +49,15 @@ const 항목 = (n, 덧 = {}) => ({
   teardown: { 대상부서: ['ACADEMY'], 핵심흐름: [{ 값: '열기 → 풀기', 확인: null }], 첫가치체감: [{ 값: '1분 안 첫 정답', 확인: null }], 전환장치: [], 검증수치: [{ 값: '유지율 40%', 확인: '확인됨' }, { 값: '평점 4.8', 확인: '열리지 않음' }], 한계주의: [{ 값: '강제 로그인', 확인: null }], 형식: [], 잘된까닭: [] },
   ...덧,
 });
+const 출처값 = (값, 출처, 확인 = '확인됨') => ({ 값, 확인, 출처: 안전URL(출처) });
+const 출처항목 = (n, 분해표 = {}, 덧 = {}) => {
+  const x = 항목(n, 덧);
+  const 출처 = x.officialUrl || x.url;
+  return { ...x, teardown: {
+    ...x.teardown, 핵심흐름: [출처값('열기 → 풀기', 출처, null)], 첫가치체감: [출처값('1분 안 첫 정답', 출처)],
+    검증수치: [출처값('유지율 40%', 출처)], 한계주의: [출처값('강제 로그인', 출처, null)], ...분해표,
+  } };
+};
 const 기각 = (n, 때 = '2026-12-03T00:00:00.000Z', 덧 = {}) => ({ id: `benchmark:${n}`, url: `https://product${n}.kr/app?v=1`, officialUrl: null, decidedAt: 때, ...덧 });
 const 채택 = (n, 때 = '2026-12-02T00:00:00.000Z', 덧 = {}) => 항목(n, { 유호님결정: '써 볼 것', decidedAt: 때, ...덧 });
 
@@ -579,6 +589,595 @@ const 카드줄 = (n, 덧 = {}) => ({ 날짜: '2026-12-03', 부서: 'ACADEMY', �
 const 줄쓰기 = (p, ...줄들) => p.쓰기('ACADEMY.jsonl', 줄들.map((o) => JSON.stringify(o)).join('\n') + '\n');
 const 요약본 = async (p) => { const r = await 연계.요약({ 원천: p.원천, 수집함: p.수집함, 판: p.판폴더 }); return { ...r, 보임: [...r.구현가능, ...r.조사필요].map((x) => x.수집카드).sort() }; };
 
+test('PC는 대표 쪽에서 확인한 수치와 칭찬을 대조해 유입, 기존 줄과 요약에 반영한다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1)]);
+  assert.equal((await p.돌림()).유입.length, 1);
+  const 장터 = 'https://apps.apple.com/kr/app/example/id1234';
+  const 어긋남 = [
+    출처항목(1, { 검증수치: [출처값('유지율 40%', 'https://product1.kr/app?v=2')] }),
+    출처항목(2, { 검증수치: [출처값('평점 4.8', 장터)] }),
+    출처항목(3, { 첫가치체감: [], 잘된까닭: [출처값('파일을 바로 복사', 'https://product3.kr/customers/case')] }),
+    출처항목(4, { 첫가치체감: [], 검증수치: [], 핵심흐름: [출처값('열기 → 풀기', 장터)] }),
+    출처항목(5, {}, { url: 'http://10.0.0.1/app' }),
+  ];
+  p.새스냅샷(2, 어긋남);
+  const 요약 = await 요약본(p);
+  assert.deepEqual(요약.전체, { 구현가능: 0, 조사필요: 어긋남.length });
+  assert.ok(요약.조사필요.every((x) => x.근거상태 === '미확인'));
+  const r = await p.돌림();
+  assert.deepEqual([r.유입.length, r.제외['근거 미확인']], [0, 어긋남.length]);
+  assert.deepEqual(r.근거갱신, [{ 부서: 'ACADEMY', 수집카드: 'benchmark:1', 앞: '확인됨', 근거상태: '미확인' }]);
+  assert.equal(p.줄('ACADEMY')[0].근거상태, '미확인');
+  assert.equal((await 요약본(p)).전체.조사필요, 어긋남.length);
+});
+
+test('v3의 빈 분해표는 확인됨을 낮추고 v2의 판정은 그대로 읽는다', async (t) => {
+  const p = 판(t);
+  const c = 출처항목(1, { 핵심흐름: [], 첫가치체감: [], 검증수치: [], 한계주의: [] });
+  p.새스냅샷(1, [c]);
+  const 새판 = await p.돌림();
+  assert.deepEqual([새판.유입.length, 새판.제외['근거 미확인']], [0, 1]);
+  assert.deepEqual((await 요약본(p)).조사필요.map((x) => x.근거상태), ['미확인']);
+  p.스냅샷(2, [c]);
+  assert.deepEqual((await p.돌림()).유입.map((x) => x.근거상태), ['확인됨']);
+});
+
+test('수집함은 대표 출처의 칭찬을 보여 주고 다른 근거에는 공개 가능한 주소를 붙인다', async (t) => {
+  const p = 판(t);
+  const 공식 = 'https://www.product1.kr/features/?v=1';
+  const 같은쪽 = 'https://mobile.product1.kr/features?v=1&utm_source=x#top';
+  const 사례 = 'https://product1.kr/customers/example';
+  const 긴주소 = `https://proof.synk-qa.kr/case/${'a'.repeat(310)}`;
+  const 내부주소 = 'http://localhost/secret';
+  const 사설 = 'https://192.168.1.4/app';
+  const 로컬 = 'https://proof.synk-qa.kr/file/C%3A%2FUsers%2Fprivate%2Fx';
+  const 보통 = 출처항목(1, {
+    핵심흐름: [출처값('가'.repeat(180), 같은쪽), 출처값('나'.repeat(180), 같은쪽)],
+    첫가치체감: [출처값('첫 결과를 바로 보여 줌', 같은쪽), 출처값('사례의 자동 회신', 사례)],
+    전환장치: [출처값('확인 못 한 전환', 같은쪽, '확인 못 함'), 출처값('접근 제한 서비스', 사설)],
+    잘된까닭: [출처값('첫 설정을 줄임', 같은쪽)],
+    검증수치: [출처값('유지율 40%', 같은쪽), 출처값('전환율 12%', 긴주소), 출처값('평점 4.8', 내부주소)],
+    한계주의: [출처값('유료 연결', 사례, '열리지 않음'), 출처값('비공개 메모', 로컬)],
+  }, { officialUrl: 공식 });
+  const 채택됨 = 출처항목(2, {
+    첫가치체감: [출처값('외부에서 본 자동 회신', 사례)],
+    전환장치: [출처값('다시 알림', 'https://product2.kr/app?v=1', null)],
+  }, { 유호님결정: '써 볼 것' });
+  p.새스냅샷(1, [보통, 채택됨]);
+  assert.equal((await p.돌림()).유입.length, 2);
+  const [줄, 다른줄] = p.줄('ACADEMY');
+  assert.deepEqual(Object.keys(줄), 칸16);
+  assert.deepEqual(Object.keys(줄.분해표), ['핵심흐름', '첫가치체감', '전환장치', '검증수치', '한계주의']);
+  assert.equal(줄.칭찬, '첫 결과를 바로 보여 줌 / 첫 설정을 줄임');
+  assert.equal(줄.근거상태, '확인됨');
+  assert.equal(줄.분해표.핵심흐름.length, 300);
+  assert.equal(줄.분해표.첫가치체감, `첫 결과를 바로 보여 줌 / 사례의 자동 회신 (다른 출처 확인: ${사례})`);
+  assert.equal(줄.분해표.한계주의, `유료 연결 (열리지 않음: ${사례}) / 비공개 메모 (다른 출처 확인)`);
+  assert.equal(줄.지표, `유지율 40% (인용 확인) / 전환율 12% (다른 출처 확인: ${긴주소}) / 평점 4.8 (다른 출처 확인)`);
+  assert.equal(줄.분해표.검증수치, 줄.지표);
+  assert.equal(다른줄.칭찬, `외부에서 본 자동 회신 (다른 출처 확인: ${사례}) / 다시 알림 (아직 확인 전)`);
+  assert.equal(다른줄.근거상태, '미확인');
+  const 요약 = await 요약본(p);
+  assert.equal(요약.구현가능.find((x) => x.수집카드 === 줄.수집카드).지표, 줄.지표);
+  assert.doesNotMatch(p.글('ACADEMY') + JSON.stringify(요약), /localhost|192\.168|%2FUsers|private|utm_source/);
+});
+
+test('줄 생성의 공개 주소 검사도 스냅샷 밖에서 온 개인정보와 비밀 주소를 차단한다', async () => {
+  const 가리개들 = await 연계.가리개();
+  const c = 출처항목(1, { 검증수치: [
+    출처값('대표 수치 40%', 항목(1).url),
+    { 값: '평점 4.8', 확인: '확인됨', 출처: 'https://proof.synk-qa.kr/u/alice%40example.com' },
+    { 값: '이용률 80%', 확인: '확인됨', 출처: 'https://proof.synk-qa.kr/app?token=fixture' },
+  ] });
+  const 줄 = 연계.줄만들기(c, null, 가리개들, '2026-12-04', 1, 스냅샷꼴);
+  assert.equal(줄.근거상태, '확인됨');
+  assert.equal(줄.지표, '대표 수치 40% (인용 확인) / 평점 4.8 (다른 출처 확인) / 이용률 80% (다른 출처 확인)');
+  assert.doesNotMatch(JSON.stringify(줄), /alice|token=|fixture/);
+});
+
+test('대표 출처에서 확인 못 한 칭찬은 분해표에 상태를 남겨 재확인 때 갱신한다', async (t) => {
+  const p = 판(t);
+  const 대표 = 항목(1).url;
+  const 첫가치체감 = '첫 결과를 바로 받음';
+  const c = 출처항목(1, {
+    첫가치체감: [출처값(첫가치체감, 대표, '확인 못 함')],
+    전환장치: [출처값('다음 날 알림', 대표, null)],
+    한계주의: [출처값('추가 기능은 유료', 대표, '열리지 않음')],
+  }, { 유호님결정: '써 볼 것' });
+  p.새스냅샷(1, [c]);
+  await p.돌림();
+  const [앞] = p.줄('ACADEMY');
+  assert.equal(앞.근거상태, '미확인');
+  assert.equal(앞.분해표.첫가치체감, `${첫가치체감} (확인 못 함)`);
+  assert.equal(앞.분해표.전환장치, '다음 날 알림 (아직 확인 전)');
+  assert.equal(앞.분해표.한계주의, '추가 기능은 유료 (열리지 않음)');
+
+  p.새스냅샷(2, [{ ...c, teardown: { ...c.teardown, 첫가치체감: [출처값(첫가치체감, 대표)] } }]);
+  const 결과 = await p.돌림();
+  assert.ok(결과.줄갱신[0].칸.includes('분해표'));
+  assert.equal(결과.근거갱신[0].근거상태, '확인됨');
+  assert.equal(p.줄('ACADEMY')[0].분해표.첫가치체감, 첫가치체감);
+});
+
+test('v3 기존 줄은 이전 자동 칭찬만 갱신하고 나중에 외부 근거와 같은 수동 구절도 보존한다', async (t) => {
+  const p = 판(t);
+  const 외부 = 'https://case.synk-qa.kr/customer';
+  const 다른칭찬 = '사례의 빠른 회신';
+  const 표시된칭찬 = `팀이 직접 본 화면 / ${다른칭찬} (다른 출처 확인: ${외부})`;
+  const 긴첫가치 = '가'.repeat(180), 긴전환 = '나'.repeat(160);
+  const 사례들 = [
+    ['A', 'B', 'A / B', 'A'],
+    ['A', 'B', '', 'A'],
+    [긴첫가치, 긴전환, `${`${긴첫가치} / ${긴전환}`.slice(0, 299)}…`, 'A'],
+    ['A', 'B', `A / ${다른칭찬}`, `A / ${다른칭찬}`],
+    ['A', 'B', 표시된칭찬, 표시된칭찬],
+    ['A', 'B', '팀이 확인하고 다시 쓴 설명', '팀이 확인하고 다시 쓴 설명'],
+  ];
+  const 이전 = 사례들.map(([첫가치, 전환], i) => {
+    const x = 항목(i + 1);
+    return { ...x, teardown: { ...x.teardown, 첫가치체감: [{ 값: 첫가치, 확인: null }], 전환장치: [{ 값: 전환, 확인: null }] } };
+  });
+  p.스냅샷(1, 이전);
+  await p.돌림();
+  const 기존줄들 = p.줄('ACADEMY').map((x, i) => ({ ...x, 칭찬: 사례들[i][2] }));
+  줄쓰기(p, ...기존줄들);
+  p.스냅샷(2, 이전.map((x) => ({ ...x, summary: '서버의 새로운 요약' })));
+  await p.돌림();
+  assert.deepEqual(p.줄('ACADEMY').map((x) => x.칭찬), 사례들.map((x) => x[2]), 'v2는 이전 칭찬을 유지한다');
+
+  const 최신 = 이전.map((x, i) => 출처항목(i + 1, {
+    첫가치체감: [출처값('A', x.url)],
+    전환장치: [출처값('B', 외부)],
+    잘된까닭: [출처값(다른칭찬, 외부)],
+  }));
+  p.새스냅샷(3, 최신);
+  const 결과 = await p.돌림();
+  assert.deepEqual(p.줄('ACADEMY').map((x) => x.칭찬), 사례들.map((x) => x[3]));
+  assert.deepEqual(결과.줄갱신.filter((x) => x.칸.includes('칭찬')).map((x) => x.수집카드), 최신.slice(0, 3).map((x) => x.id));
+  assert.ok(p.줄('ACADEMY').every((x) => JSON.stringify(Object.keys(x)) === JSON.stringify(칸16)));
+  assert.deepEqual((await p.돌림()).줄갱신, []);
+});
+
+test('이전 칭찬에 쓰지 않은 요약과 같은 수동 구절을 보존한다', async (t) => {
+  const p = 판(t);
+  const 요약 = '모바일 화면을 직접 확인';
+  const 옛항목 = (n, 첫가치체감) => {
+    const x = 항목(n, { summary: 요약 });
+    return { ...x, teardown: { ...x.teardown, 첫가치체감 } };
+  };
+  p.스냅샷(1, [옛항목(1, [{ 값: '가입 없이 체험', 확인: null }]), 옛항목(2, [])]);
+  await p.돌림();
+  const [앞, 뒤] = p.줄('ACADEMY');
+  assert.deepEqual([앞.칭찬, 뒤.칭찬], ['가입 없이 체험', 요약]);
+  줄쓰기(p, { ...앞, 칭찬: `${앞.칭찬} / ${요약}` }, 뒤);
+
+  p.새스냅샷(2, [1, 2].map((n) => 출처항목(n, {
+    첫가치체감: [출처값('결과 바로 보기', 항목(n).url)],
+  })));
+  await p.돌림();
+  assert.deepEqual(p.줄('ACADEMY').map((x) => x.칭찬), [`결과 바로 보기 / ${요약}`, '결과 바로 보기']);
+  assert.deepEqual((await p.돌림()).줄갱신, []);
+});
+
+test('칭찬에 사람이 붙인 구절을 남기고 그보다 오래된 스냅샷의 자동 구절도 갱신한다', async (t) => {
+  const p = 판(t);
+  const 옛항목 = (n, 잘된까닭 = []) => {
+    const x = 항목(n, { 유호님결정: '써 볼 것', 근거상태: '미확인' });
+    return { ...x, teardown: { ...x.teardown, 첫가치체감: [{ 값: '가입 없이 체험', 확인: '확인됨' }], 전환장치: [], 잘된까닭 } };
+  };
+  p.스냅샷(1, [옛항목(1), 옛항목(2, [{ 값: '결제 후 즉시 발급', 확인: '확인됨' }])]);
+  await p.돌림();
+  const [앞, 뒤] = p.줄('ACADEMY');
+  assert.equal(뒤.칭찬, '가입 없이 체험 / 결제 후 즉시 발급');
+  줄쓰기(p, { ...앞, 칭찬: '가입 없이 체험 / 모바일은 직접 확인' }, 뒤);
+
+  p.스냅샷(2, [
+    { ...옛항목(1), preScore: 72 },
+    { ...옛항목(2, [{ 값: '결제 뒤 발급 안내', 확인: '확인됨' }]), preScore: 72 },
+  ]);
+  await p.돌림();
+  assert.deepEqual(p.줄('ACADEMY').map((x) => [x.수집순번, x.칭찬]), [
+    [2, '가입 없이 체험 / 모바일은 직접 확인'], [2, 뒤.칭찬],
+  ]);
+
+  p.스냅샷(3, [옛항목(1, [{ 값: '모바일은 직접 확인', 확인: null }])]);
+  const 외부 = 'https://case.synk-qa.kr/customer';
+  p.새스냅샷(4, [
+    출처항목(1, { 첫가치체감: [출처값('가입 없이 체험', 외부)] }, { 근거상태: '미확인' }),
+    출처항목(2, {
+      첫가치체감: [출처값('가입 없이 체험', 항목(2).url)],
+      잘된까닭: [출처값('구매 즉시 발급', 외부)],
+    }),
+  ]);
+  const 결과 = await p.돌림();
+  assert.deepEqual(결과.근거갱신.map((x) => [x.수집카드, x.근거상태]), [[뒤.수집카드, '확인됨']]);
+  assert.deepEqual(p.줄('ACADEMY').map((x) => x.칭찬), [
+    `가입 없이 체험 (다른 출처 확인: ${외부}) / 모바일은 직접 확인`, '가입 없이 체험',
+  ]);
+  assert.deepEqual((await p.돌림()).줄갱신, []);
+});
+
+test('v3의 새 대표 출처는 미확인 줄과 같은 회차의 중복 검사에도 반영한다', async (t) => {
+  const p = 판(t);
+  const 처음 = [출처항목(1), 출처항목(2), 출처항목(3)];
+  p.새스냅샷(1, 처음);
+  await p.돌림();
+  const [앞, 미확인, 실패] = p.줄('ACADEMY');
+  줄쓰기(p, 앞, 미확인, { ...실패, 근거상태: '실패', 수동실패: true });
+  const 대표 = 'https://product.synk-qa.kr/new-features';
+  const 미확인대표 = 'https://product.synk-qa.kr/unverified';
+  const 실패대표 = 'https://product.synk-qa.kr/manual-failure';
+  const 수치출처 = 'https://case.synk-qa.kr/other';
+  p.새스냅샷(2, [
+    출처항목(1, {}, { officialUrl: 대표 }),
+    출처항목(2, { 검증수치: [출처값('평점 4.8', 수치출처)] }, { officialUrl: 미확인대표 }),
+    출처항목(3, {}, { officialUrl: 실패대표 }),
+    출처항목(4, {}, { officialUrl: 대표 }),
+  ]);
+  const 결과 = await p.돌림();
+  const 줄들 = p.줄('ACADEMY');
+  assert.deepEqual(줄들.map((x) => x.출처), [대표, 미확인대표, 실패.출처]);
+  assert.deepEqual(줄들.map((x) => x.근거상태), ['확인됨', '미확인', '실패']);
+  assert.deepEqual(줄들.map((x) => x.지표), [
+    '유지율 40% (인용 확인)', `평점 4.8 (다른 출처 확인: ${수치출처})`, `유지율 40% (다른 출처 확인: ${실패대표})`,
+  ]);
+  assert.deepEqual(줄들.map((x) => x.칭찬), [
+    '1분 안 첫 정답', '1분 안 첫 정답', `1분 안 첫 정답 (다른 출처 확인: ${실패대표})`,
+  ]);
+  assert.deepEqual(결과.줄갱신.filter((x) => x.칸.includes('출처')).map((x) => x.수집카드), [앞.수집카드, 미확인.수집카드]);
+  assert.equal(결과.유입.length, 0);
+  assert.equal(결과.제외['이미 있음'], 3, '갱신한 주소의 다른 카드도 같은 회차에 거른다');
+  assert.deepEqual(Object.keys(줄들[0]), 칸16);
+});
+
+test('마크다운 출처 메모를 그대로 두고 그 링크에 맞춰 근거를 표시한다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1)]);
+  await p.돌림();
+  const [앞] = p.줄('ACADEMY');
+  const 메모 = `공식 자료 [직접 확인](${앞.출처}) · 12월 7일 PC에서 확인`;
+  줄쓰기(p, { ...앞, 출처: 메모 });
+  const 대표 = 'https://product.synk-qa.kr/new';
+  p.새스냅샷(2, [출처항목(1, {
+    첫가치체감: [출처값('새 화면 안내', 대표), 출처값('기존 화면에서 바로 체험', 앞.출처)],
+    검증수치: [출처값('전환율 15%', 대표), 출처값('유지율 40%', 앞.출처)],
+  }, { officialUrl: 대표 })]);
+
+  const 결과 = await p.돌림();
+  const [줄] = p.줄('ACADEMY');
+  assert.equal(줄.출처, 메모);
+  assert.equal(줄.근거상태, '확인됨');
+  assert.equal(줄.지표, `전환율 15% (다른 출처 확인: ${대표}) / 유지율 40% (인용 확인)`);
+  assert.equal(줄.분해표.검증수치, 줄.지표);
+  assert.equal(줄.분해표.첫가치체감, `새 화면 안내 (다른 출처 확인: ${대표}) / 기존 화면에서 바로 체험`);
+  assert.equal(줄.칭찬, '기존 화면에서 바로 체험');
+  assert.equal(결과.줄갱신[0].칸.includes('출처'), false);
+  assert.deepEqual((await p.돌림()).줄갱신, []);
+});
+
+test('출처 갱신은 기존 다른 줄과 같은 회차에 주소를 바꾼 줄의 출처를 피한다', async (t) => {
+  const p = 판(t);
+  const 처음 = [1, 2, 3, 4].map((n) => 출처항목(n));
+  p.새스냅샷(1, 처음);
+  await p.돌림();
+  const 앞줄들 = p.줄('ACADEMY');
+  const 이미있는쪽 = 'https://product2.kr/app/?v=1';
+  const 새쪽 = 'https://product.synk-qa.kr/new';
+  const 같은새쪽 = 'https://www.product.synk-qa.kr/new/';
+  p.새스냅샷(2, [
+    출처항목(1, {}, { officialUrl: 이미있는쪽 }),
+    처음[1],
+    출처항목(3, {}, { officialUrl: 새쪽 }),
+    출처항목(4, {}, { officialUrl: 같은새쪽 }),
+  ]);
+
+  const 결과 = await p.돌림();
+  const 줄들 = p.줄('ACADEMY');
+  assert.deepEqual(줄들.map((x) => x.출처), [앞줄들[0].출처, 앞줄들[1].출처, 새쪽, 앞줄들[3].출처]);
+  assert.deepEqual(줄들.map((x) => x.지표), [
+    `유지율 40% (다른 출처 확인: ${이미있는쪽})`,
+    '유지율 40% (인용 확인)', '유지율 40% (인용 확인)',
+    `유지율 40% (다른 출처 확인: ${같은새쪽})`,
+  ]);
+  assert.deepEqual(결과.줄갱신.filter((x) => x.칸.includes('출처')).map((x) => x.수집카드), [처음[2].id]);
+  assert.deepEqual((await p.돌림()).줄갱신, []);
+});
+
+test('안 씀 카드의 새 홈페이지는 같은 회사의 다른 카드 유입을 막지 않는다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1)]);
+  await p.돌림();
+  const [앞] = p.줄('ACADEMY');
+  p.새스냅샷(2, [], [기각(1)]);
+  await p.돌림();
+  const 홈페이지 = 'https://product.synk-qa.kr/';
+  p.새스냅샷(3, [1, 2].map((n) => 출처항목(n, {}, { officialUrl: 홈페이지 })));
+
+  const 결과 = await p.돌림();
+  const [기각줄, 새줄] = p.줄('ACADEMY');
+  assert.equal(기각줄.출처, 앞.출처);
+  assert.equal(기각줄.유호님결정, '안 씀');
+  assert.equal(기각줄.지표, `유지율 40% (다른 출처 확인: ${홈페이지})`);
+  assert.equal(기각줄.분해표.첫가치체감, `1분 안 첫 정답 (다른 출처 확인: ${홈페이지})`);
+  assert.equal(새줄.출처, 홈페이지);
+  assert.equal(새줄.지표, '유지율 40% (인용 확인)');
+  assert.deepEqual(결과.유입.map((x) => x.수집카드), [새줄.수집카드]);
+  assert.deepEqual(결과.제외, { '안 씀': 1 });
+});
+
+test('긴 URL의 분해표와 수집함 글은 항목 경계에서 마감한다', async (t) => {
+  const p = 판(t);
+  const 긴주소들 = [350, 620].map((길이) => `https://case.synk-qa.kr/${'a'.repeat(길이)}/(report)`);
+  const 둘째 = `https://case.synk-qa.kr/${'b'.repeat(350)}`;
+  p.새스냅샷(1, 긴주소들.map((u, i) => 출처항목(i + 1, {
+    첫가치체감: [출처값('첫 화면 확인', u), 출처값('두 번째 화면 확인', 둘째)],
+    검증수치: [출처값('유지율 40%', u), 출처값('평점 4.8', 둘째)],
+    한계주의: [출처값('유료 연결', u, '열리지 않음'), 출처값('추가 제한', 둘째, '확인 못 함')],
+  }, { 유호님결정: '써 볼 것' })));
+  assert.equal((await p.돌림()).유입.length, 2);
+  const 줄들 = p.줄('ACADEMY');
+  for (const [i, u] of 긴주소들.entries()) {
+    const 줄 = 줄들[i];
+    assert.equal(줄.지표, `유지율 40% (다른 출처 확인: ${u}) (외 1건)`);
+    assert.equal(줄.분해표.검증수치, 줄.지표);
+    assert.equal(줄.칭찬, `첫 화면 확인 (다른 출처 확인: ${u}) (외 1건)`);
+    assert.equal(줄.분해표.첫가치체감, 줄.칭찬);
+    assert.equal(줄.불만, `유료 연결 (열리지 않음: ${u}) (외 1건)`);
+    assert.equal(줄.분해표.한계주의, 줄.불만);
+  }
+  assert.ok(줄들[0].지표.length <= 600);
+  assert.ok(줄들[1].지표.length > 600, '첫 항목의 주소는 길어도 온전히 남는다');
+});
+
+test('첫 수치와 URL을 온전히 남기고 이후 항목에만 생략 표시까지 길이를 잰다', async (t) => {
+  const p = 판(t);
+  const 값 = '전환율 12%';
+  const 주소앞 = 'https://case.synk-qa.kr/';
+  const 본문 = (u) => `${값} (다른 출처 확인: ${u})`;
+  const 길이맞춤 = (n) => 주소앞 + 'a'.repeat(n - 본문(주소앞).length);
+  const 긴주소 = 길이맞춤(595);
+  const 중간주소 = 길이맞춤(599 - ' / 평점 4.8 (인용 확인)'.length);
+  assert.equal(본문(긴주소).length, 595);
+  const 둘째 = (n) => 출처값('평점 4.8', 항목(n).url);
+  p.새스냅샷(1, [
+    출처항목(1, { 검증수치: [출처값(값, 긴주소), 둘째(1)] }),
+    출처항목(2, { 검증수치: [출처값(값, 중간주소), 둘째(2), 출처값('이용률 80%', 항목(2).url)] }),
+  ]);
+  await p.돌림();
+  const [긴줄, 중간줄] = p.줄('ACADEMY');
+  assert.equal(긴줄.지표, `${본문(긴주소)} (외 1건)`);
+  assert.ok(긴줄.지표.length > 600);
+  assert.equal(중간줄.지표, `${본문(중간주소)} (외 2건)`);
+  assert.ok(중간줄.지표.length <= 600);
+  assert.deepEqual([긴줄, 중간줄].map((x) => x.분해표.검증수치), [긴줄.지표, 중간줄.지표]);
+});
+
+test('출처 URL의 경로는 동결과 요청의 본문 낱말로 세지 않는다', async (t) => {
+  const p = 판(t);
+  const 부서정의 = require('../tools/lib/부서정의.cjs');
+  const u = 'https://proof.synk-qa.kr/spec/(aibutlerdevice)/a,b(retention-checkout)';
+  assert.equal(부서정의.동결판정(u).동결, true);
+  for (const 주소 of ['https://case.synk-qa.kr/spec/(aibutlerdevice)', 'https://case.synk-qa.kr/spec/a,b(retention-checkout)', u]) {
+    assert.equal(부서정의.주소떼기(주소), '');
+  }
+  assert.equal(부서정의.주소떼기('웹(https://example.com/pay)·모바일 결제'), '웹( )·모바일 결제');
+  assert.equal(부서정의.주소떼기('<https://product.synk-qa.kr/spec>AI집사기기'), '< >AI집사기기');
+  assert.equal(부서정의.주소떼기('읽기 [https://case.synk-qa.kr/a,b[x(y)]]'), '읽기 [ ]');
+  assert.equal(부서정의.주소떼기('주소 https://case.synk-qa.kr/a,b!?;:., 본문'), '주소  !?;:., 본문');
+  assert.deepEqual(부서정의.동결글모으기({ 출처: u }), []);
+  assert.deepEqual(부서정의.동결글모으기({ 출처: 'AI 집사 기기' }), ['AI 집사 기기']);
+  const 인접 = 부서정의.동결글모으기({ 출처: '<https://product.synk-qa.kr/spec>AI집사기기' });
+  assert.equal(부서정의.동결판정(인접).동결, true);
+  const items = [1, 2].map((n) => 출처항목(n, { 검증수치: [
+    출처값('유지율 40%', 항목(n).url), 출처값('별점 4.8', u),
+  ] }));
+  assert.ok(items.every((x) => !연계.항목동결(x)));
+  p.새스냅샷(1, items);
+  const q = 요청꼴({ 질문: 'retention checkout', 핵심어: ['retention', 'checkout'] });
+  큐놓기(p, q);
+  const 결과 = await p.돌림();
+  assert.deepEqual([결과.유입.length, 결과.frozenDropped, 결과.마감.length], [2, 0, 0]);
+  assert.deepEqual(큐상태(p), ['open']);
+  for (const 줄 of p.줄('ACADEMY')) {
+    assert.ok(줄.분해표.검증수치.includes(u));
+    assert.equal(연계.줄동결(줄), false);
+    assert.equal(연계.요청줄맞나(q, 줄), false);
+    assert.equal(연계.요청줄맞나(q, { ...줄, 시험: 'retention checkout 실험' }), true);
+  }
+});
+
+test('요청 낱말 검사에서 URL 바로 뒤의 본문은 살리고 자동 상태는 제외한다', () => {
+  const 결제요청 = 요청꼴({ 핵심어: ['모바일', '결제'] });
+  assert.equal(연계.요청줄맞나(결제요청, { 칭찬: '웹(https://example.com/pay)·모바일 결제' }), true);
+  const 상태요청 = 요청꼴({ 핵심어: ['인용', '열리지'] });
+  const 줄 = { 분해표: { 검증수치: '전환율 12% (인용 확인) / 보너스 수치 (열리지 않음: https://example.com/r) (외 1건)' } };
+  assert.equal(연계.요청줄맞나(상태요청, 줄), false);
+  assert.equal(연계.요청줄맞나(상태요청, { ...줄, 시험: '인용 자료가 열리지 않는 사례를 본다' }), true);
+  const 재현요청 = 요청꼴({ 핵심어: ['결제', '열리지'] });
+  const 재현글 = '모바일 결제 (열리지 않음) 재현';
+  assert.equal(연계.요청줄맞나(재현요청, { 시험: 재현글 }), true);
+  assert.equal(연계.요청줄맞나(재현요청, { 제목: 재현글 }), true);
+  assert.equal(연계.요청줄맞나(재현요청, { 불만: 재현글 }), false);
+});
+
+test('지표의 수동 확인 메모는 같은 순번, 새 순번과 새 수치에서도 한 번만 남는다', async (t) => {
+  const p = 판(t);
+  const creatify = 출처항목(1, {}, { title: 'Creatify' });
+  const 수치바꿈 = (값) => ({ ...creatify, teardown: { ...creatify.teardown, 검증수치: [출처값(값, creatify.url)] } });
+  p.새스냅샷(1, [creatify]);
+  await p.돌림();
+  const [처음] = p.줄('ACADEMY');
+  const 메모 = '(2026-12-06 주소에서 확인: 리뷰 수를 다시 셈)';
+  const 사람 = { ...처음, 지표: `${처음.지표} ${메모}` };
+  줄쓰기(p, 사람);
+  const 글 = p.글('ACADEMY');
+  assert.deepEqual((await p.돌림()).줄갱신, []);
+  assert.equal(p.글('ACADEMY'), 글);
+
+  p.새스냅샷(2, [creatify]);
+  assert.deepEqual((await p.돌림()).줄갱신, []);
+  assert.deepEqual(p.줄('ACADEMY'), [{ ...사람, 수집순번: 2 }]);
+  p.새스냅샷(3, [수치바꿈('유지율 45%')]);
+  await p.돌림();
+  const [새줄] = p.줄('ACADEMY');
+  assert.equal(새줄.분해표.검증수치, '유지율 45% (인용 확인)');
+  assert.equal(새줄.지표, `${새줄.분해표.검증수치} ${메모}`);
+  assert.deepEqual((await p.돌림()).줄갱신, []);
+  assert.deepEqual(p.줄('ACADEMY'), [새줄]);
+
+  const 둘째메모 = '(2026.12.7 추가 확인: 리뷰 수 기입)';
+  const 직접쓴지표 = `사람이 확인한 수치 45% ${메모} ${둘째메모}`;
+  줄쓰기(p, { ...새줄, 지표: 직접쓴지표 });
+  p.새스냅샷(4, [수치바꿈('유지율 45%')]);
+  assert.deepEqual((await p.돌림()).줄갱신, []);
+  assert.equal(p.줄('ACADEMY')[0].지표, 직접쓴지표);
+  p.새스냅샷(5, [수치바꿈('유지율 46%')]);
+  await p.돌림();
+  const [마지막] = p.줄('ACADEMY');
+  assert.equal(마지막.분해표.검증수치, '유지율 46% (인용 확인)');
+  assert.equal(마지막.지표, `${마지막.분해표.검증수치} ${메모} ${둘째메모}`);
+  assert.deepEqual((await p.돌림()).줄갱신, []);
+  assert.deepEqual(p.줄('ACADEMY'), [마지막]);
+});
+
+test('지표 앞 수치의 소수점 자릿수를 고친 부분은 새 수치에 메모로 붙이지 않는다', async (t) => {
+  const 메모 = '(2026-12-06 주소에서 확인)';
+  const 경우들 = [
+    ['평점 4.85', ''],
+    [`평점 4.85 ${메모}`, 메모],
+    ['평점 4.8(직접 확인)', '(직접 확인)'],
+    ['평점 4.85 (직접 확인)', '(직접 확인)'],
+    ['평점 4.85 (직접 확인) (다른 출처 확인: https://example.com/a) (아직 확인 전) (2026.12.7 기록) (직접 확인)', '(직접 확인) (2026.12.7 기록)'],
+  ];
+  for (const [지표, 꼬리] of 경우들) {
+    const p = 판(t);
+    const c = 출처항목(1, { 검증수치: [출처값('평점 4.9', 항목(1).url)] });
+    줄쓰기(p, 카드줄(1, { 지표, 분해표: { 검증수치: '평점 4.8' } }));
+    p.새스냅샷(2, [c]);
+    await p.돌림();
+    const [줄] = p.줄('ACADEMY');
+    assert.equal(줄.분해표.검증수치, '평점 4.9 (인용 확인)');
+    assert.equal(줄.지표, ['평점 4.9 (인용 확인)', 꼬리].filter(Boolean).join(' '), 지표);
+  }
+});
+
+test('지표의 구두점 메모와 닫는 괄호에 바로 붙인 메모는 새 수치로 옮긴다', async (t) => {
+  const p = 판(t);
+  const 사이 = [', ', '; ', ': ', ''];
+  const 메모 = '결제 화면에서 직접 확인';
+  const 카드들 = (값) => 사이.map((_, i) => 출처항목(i + 1, { 검증수치: [출처값(값, 항목(i + 1).url)] }));
+  p.새스냅샷(1, 카드들('전환율 12%'));
+  await p.돌림();
+  줄쓰기(p, ...p.줄('ACADEMY').map((x, i) => ({ ...x, 지표: `${x.지표}${사이[i]}${메모}` })));
+  p.새스냅샷(2, 카드들('전환율 13%'));
+  await p.돌림();
+  const 기대 = [', ', '; ', ': ', ' '].map((구분자) => `전환율 13% (인용 확인)${구분자}${메모}`);
+  assert.deepEqual(p.줄('ACADEMY').map((줄) => 줄.지표), 기대);
+  assert.deepEqual((await p.돌림()).줄갱신, []);
+});
+
+test('같은 순번의 수동 실패는 동기화와 요약 모두 보존하고 새 순번의 확인은 복구한다', async (t) => {
+  const p = 판(t);
+  const c = 출처항목(1);
+  p.새스냅샷(1, [c]);
+  await p.돌림();
+  const 수동 = { ...p.줄('ACADEMY')[0], 근거상태: '실패' };
+  줄쓰기(p, 수동);
+  assert.equal((await 요약본(p)).제외['근거 실패'], 1);
+  const r = await p.돌림();
+  assert.deepEqual([r.근거갱신, r.순번갱신], [[], []]);
+  assert.deepEqual(p.줄('ACADEMY'), [수동]);
+  assert.deepEqual((await 요약본(p)).보임, []);
+
+  p.새스냅샷(2, [c]);
+  assert.deepEqual((await 요약본(p)).구현가능.map((x) => x.수집카드), [c.id]);
+  assert.deepEqual((await p.돌림()).근거갱신.map((x) => x.근거상태), ['확인됨']);
+  assert.deepEqual([p.줄('ACADEMY')[0].근거상태, p.줄('ACADEMY')[0].수집순번], ['확인됨', 2]);
+});
+
+test('앞 PC의 8번 실패를 못 받은 PC도 10번 스냅샷에서 같은 값의 확인을 복구한다', async (t) => {
+  const 앞 = 판(t), 뒤 = 판(t);
+  const c = 출처항목(1);
+  앞.새스냅샷(7, [c]);
+  await 앞.돌림();
+  const [처음] = 앞.줄('ACADEMY');
+  앞.새스냅샷(8, [], [], '2026-12-04', 실패들(1));
+  await 앞.돌림();
+  assert.deepEqual(앞.줄('ACADEMY'), [{ ...처음, 근거상태: '실패', 수집순번: 8 }]);
+  뒤.쓰기('ACADEMY.jsonl', 앞.글('ACADEMY'));
+  뒤.새스냅샷(10, [c]);
+  assert.deepEqual((await 요약본(뒤)).구현가능.map((x) => x.수집카드), [c.id]);
+  assert.deepEqual((await 뒤.돌림()).근거갱신.map((x) => x.근거상태), ['확인됨']);
+  assert.deepEqual(뒤.줄('ACADEMY'), [{ ...처음, 수집순번: 10 }]);
+  assert.equal(뒤.장부().evidence[c.id], undefined);
+});
+
+test('장부에 복구 이력이 있어도 같은 8번 스냅샷은 사람이 바꾼 실패를 보존한다', async (t) => {
+  const p = 판(t);
+  const c = 출처항목(1);
+  p.새스냅샷(6, [c]);
+  await p.돌림();
+  p.새스냅샷(7, [], [], '2026-12-04', 실패들(1));
+  await p.돌림();
+  p.새스냅샷(8, [c]);
+  assert.deepEqual((await p.돌림()).근거갱신.map((x) => x.근거상태), ['확인됨']);
+  assert.deepEqual(p.장부().evidence[c.id], { 근거상태: '확인됨', seq: 8 });
+  const 수동 = { ...p.줄('ACADEMY')[0], 근거상태: '실패' };
+  줄쓰기(p, 수동);
+  assert.deepEqual((await 요약본(p)).보임, []);
+  assert.deepEqual((await p.돌림()).근거갱신, []);
+  assert.deepEqual(p.줄('ACADEMY'), [수동]);
+});
+
+test('명시한 수동 실패 줄도 관리 값을 갱신한 순번을 남겨 뒤처진 PC에서 보호한다', async (t) => {
+  const 앞 = 판(t), 뒤 = 판(t);
+  const c = 출처항목(1);
+  앞.새스냅샷(7, [c]);
+  await 앞.돌림();
+  const 수동 = { ...앞.줄('ACADEMY')[0], 근거상태: '실패', 수동실패: true };
+  줄쓰기(앞, 수동);
+  const 다음 = 출처항목(1, { 검증수치: [출처값('유지율 55%', c.url)] }, { preScore: 85, 유호님결정: '써 볼 것' });
+  앞.새스냅샷(10, [다음]);
+  const 결과 = await 앞.돌림();
+  assert.deepEqual([결과.근거갱신, 결과.순번갱신], [[], []]);
+  const [새줄] = 앞.줄('ACADEMY');
+  assert.deepEqual([새줄.근거상태, 새줄.수집순번, 새줄.사전점수, 새줄.지표, 새줄.유호님결정], ['실패', 10, 85, '유지율 55% (인용 확인)', '써 볼 것']);
+  뒤.쓰기('ACADEMY.jsonl', 앞.글('ACADEMY'));
+  뒤.새스냅샷(8, [c]);
+  const 뒤결과 = await 뒤.돌림();
+  assert.deepEqual(뒤결과.줄갱신, []);
+  assert.deepEqual(뒤.줄('ACADEMY'), [새줄]);
+});
+
+test('장부는 확인된 새 근거로만 복구하고, 명시한 수동 실패는 공식 복구 뒤에도 보존한다', async (t) => {
+  const p = 판(t);
+  const 일반 = 출처항목(1), 고정 = 출처항목(2);
+  p.새스냅샷(1, [일반, 고정]);
+  await p.돌림();
+  const [앞, 뒤] = p.줄('ACADEMY');
+  줄쓰기(p, 앞, { ...뒤, 근거상태: '실패', 수동실패: true });
+  p.새스냅샷(2, [], [], '2026-12-04', 실패들(1, 2));
+  await p.돌림();
+
+  p.새스냅샷(3, [출처항목(1, { 검증수치: [출처값('평점 4.8', 'https://apps.apple.com/kr/app/example')] })]);
+  await p.돌림();
+  assert.equal(p.장부().evidence[일반.id].근거상태, '실패');
+  assert.deepEqual((await 요약본(p)).보임, []);
+
+  p.새스냅샷(4, [일반, 출처항목(2, { 검증수치: [출처값('유지율 65%', 고정.url)] })]);
+  assert.deepEqual((await 요약본(p)).보임, [일반.id]);
+  const r = await p.돌림();
+  assert.deepEqual(r.근거갱신.map((x) => [x.수집카드, x.근거상태]), [[일반.id, '확인됨']]);
+  assert.deepEqual(p.줄('ACADEMY').map((x) => [x.근거상태, x.수집순번]), [['확인됨', 4], ['실패', 4]]);
+  assert.equal(p.장부().evidence[고정.id].근거상태, '확인됨');
+  p.새스냅샷(5, [일반]);
+  await p.돌림();
+  const 요약 = await 요약본(p);
+  assert.deepEqual([요약.보임, 요약.제외['근거 실패']], [[일반.id], 1]);
+  assert.equal(p.줄('ACADEMY')[1].근거상태, '실패');
+});
+
 test('카드별 실패 순번: 8번 실패 → 10번 복구를 놓친 PC가 11번을 받아도 10번 줄을 실패로 덮지 않는다', async (t) => {
   for (const [줄순번, 근거, 순번] of [[10, '확인됨', 10], [8, '실패', 8], [5, '실패', 8]]) {
     const p = 판(t);
@@ -760,10 +1359,10 @@ test('요청 마감: 수집 카드를 명시했어도 장에 버린 근거가 �
   assert.deepEqual([(await p.돌림()).마감.length, 큐상태(p)], [0, ['open']]);
 });
 
-test('v1 · v2 듀얼 리드: v1 스냅샷(옛 4키)은 LAB → ACADEMY, PATH → LIFE로, PULSE는 핵심말로 좁혀질 때만 옮겨 들이고, v2는 6키 그대로 들인다', async (t) => {
+test('v1은 부서를 6키로 옮기고 v2와 v3는 각자 분해표 형식으로 수집함에 잇는다', async (t) => {
   const p = 판(t);
   const { 구스냅샷꼴, 허용스냅샷꼴 } = require('../tools/lib/오리진스냅샷.cjs');
-  assert.deepEqual([...허용스냅샷꼴], ['synk-origin-benchmark/v1', 'synk-origin-benchmark/v2']);
+  assert.deepEqual([...허용스냅샷꼴], ['synk-origin-benchmark/v1', 'synk-origin-benchmark/v2', 'synk-origin-benchmark/v3']);
   const 옛 = (n, dept, 덧 = {}) => 항목(n, { dept, depts: [dept], teardown: { ...항목(n).teardown, 대상부서: [dept] }, ...덧 });
   const items = [옛(1, 'LAB'), 옛(2, 'PATH'), 옛(3, 'PULSE', { title: '버추얼 아이돌 팬덤 앱' }), 옛(4, 'PULSE', { title: '무언가 제품' }), 옛(5, 'SHIFT')];
   // v1은 옛 4키 · 옛 셈 칸(frozenDropped 없음) · v1 꼴로 낸 해시다
@@ -772,7 +1371,7 @@ test('v1 · v2 듀얼 리드: v1 스냅샷(옛 4키)은 LAB → ACADEMY, PATH �
     counts: { totalCards: 5, items: 5, adopted: 0, passed: 5, suppressed: 0, failedAdopted: 0, unclassified: 0 } };
   assert.equal(오리진스냅샷검사(v1).까닭, null, 'v1을 받는다');
   assert.equal(오리진스냅샷검사({ ...v1, contentHash: 내용해시({ items, suppressed: [], failed: [] }) }).까닭, 'HASH_MISMATCH', '해시는 스냅샷 자신의 꼴로 대조한다');
-  assert.equal(오리진스냅샷검사({ ...v1, schema: 스냅샷꼴 }).까닭, 'ITEM_DEPT', 'v2 꼴이면 옛 키를 받지 않는다');
+  for (const schema of [v2스냅샷꼴, 스냅샷꼴]) assert.equal(오리진스냅샷검사({ ...v1, schema }).까닭, 'ITEM_DEPT', schema);
   assert.equal(오리진스냅샷검사({ ...v1, items: [항목(9)], counts: { ...v1.counts, items: 1 } }).까닭, 'ITEM_DEPT', 'v1 꼴이면 새 키를 받지 않는다');
   fs.mkdirSync(path.join(p.원천, '2026-12-04'), { recursive: true });
   fs.writeFileSync(path.join(p.원천, '2026-12-04', `오리진-000001-${contentHash.slice(0, 12)}.json`), JSON.stringify(v1));
@@ -789,6 +1388,13 @@ test('v1 · v2 듀얼 리드: v1 스냅샷(옛 4키)은 LAB → ACADEMY, PATH �
   const { frozenDropped, ...셈 } = v2.counts;
   assert.equal(frozenDropped, 0);
   assert.equal(오리진스냅샷검사({ ...v2, counts: 셈 }).까닭, 'COUNTS', 'v2는 frozenDropped가 꼭 있어야 한다');
+
+  const 새 = 출처항목(7, { 대상부서: ['CONTENTS'] }, { dept: 'CONTENTS', depts: ['CONTENTS'] });
+  const 파일 = p.새스냅샷(3, [새]);
+  const v3 = JSON.parse(fs.readFileSync(파일, 'utf8'));
+  assert.equal(v3.schema, 스냅샷꼴);
+  assert.equal(오리진스냅샷검사({ ...v3, counts: 셈 }).까닭, 'COUNTS', 'v3에도 frozenDropped가 필요하다');
+  assert.deepEqual((await p.돌림()).유입.map((x) => [x.수집카드, x.부서, x.근거상태]), [[새.id, 'CONTENTS', '확인됨']]);
 });
 
 test('[검수 P1-8] PC 수신 동결: v1(구판 서버는 동결을 거르지 않았다)과 v2 모두 장기 하드웨어 항목을 수집함에 넣지 않고 frozenDropped로 센다. 음성 대화 앱은 들인다', async (t) => {

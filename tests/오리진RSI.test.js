@@ -283,12 +283,13 @@ test('슬롯배분정렬: ALL 25% 강제 상한, 0건 부서 먼저, 차례 1 AL
   assert.deepEqual([RSI.개편일, 기본.최근ALL수, 기본.최근총수], ['2026-12-07', 0, 1]);
 });
 
-const 값목록 = (...값) => 값.map((v) => ({ 값: v, 확인: '확인됨' }));
+const 값목록 = (출처, ...값) => 값.map((v) => ({ 값: v, 확인: '확인됨', 출처 }));
 function 항목(n, 덧 = {}) {
+  const url = `https://www.product-${n}.kr/app?utm_source=x`;
   return {
-    id: `benchmark:${n}`, title: `제품 ${n}`, url: `https://www.product-${n}.kr/app?utm_source=x`, officialUrl: null, organizer: null, summary: '요약', whyUs: '화면에서 작게 시험한다', dept: 'ACADEMY', depts: ['ACADEMY'],
+    id: `benchmark:${n}`, title: `제품 ${n}`, url, officialUrl: null, organizer: null, summary: '요약', whyUs: '화면에서 작게 시험한다', dept: 'ACADEMY', depts: ['ACADEMY'],
     screenStatus: 'pass', 유호님결정: null, decidedAt: null, 근거상태: '확인됨', 수치확인됨: true, preScore: 80, 점수항목: { 근거: 25, 수치: 20, 분해표: 20, 결정: 0, 우선: 10 }, firstSeenDate: '2026-12-03', lastSeenDate: '2026-12-04',
-    teardown: { 대상부서: ['ACADEMY'], 핵심흐름: 값목록('가→나'), 첫가치체감: 값목록('3분'), 전환장치: 값목록('알림'), 검증수치: 값목록('평점 4.8'), 한계주의: 값목록('로그인'), 형식: [], 잘된까닭: [] }, ...덧,
+    teardown: { 대상부서: ['ACADEMY'], 핵심흐름: 값목록(url, '가→나'), 첫가치체감: 값목록(url, '3분'), 전환장치: 값목록(url, '알림'), 검증수치: 값목록(url, '평점 4.8'), 한계주의: 값목록(url, '로그인'), 형식: [], 잘된까닭: [] }, ...덧,
   };
 }
 function 스냅샷쓰기(원천, items, suppressed = [], seq = 1) {
@@ -649,12 +650,15 @@ test('[GPT r2 P1-6] 후보사전채점: 스냅샷 · 수집함에 남은 장기 
   const { dir, 폴더, 수집함 } = 자리(t);
   const 원천 = path.join(dir, '원천'), 자산 = path.join(dir, '자산');
   fs.mkdirSync(자산, { recursive: true });
-  스냅샷쓰기(원천, [항목('hw', { title: 'AI 집사 기기' }), 항목('desk', { summary: 'AI 작업 책상과 의자' }), 항목('voice', { title: 'AI 집사 기기와 연동하는 PC 음성 대화 앱' }), 항목('ok')]);
+  const 보통 = 항목('ok');
+  보통.teardown.핵심흐름[0].출처 = 'https://case.synk-qa.kr/aibutlerdevice';
+  스냅샷쓰기(원천, [항목('hw', { title: 'AI 집사 기기' }), 항목('desk', { summary: 'AI 작업 책상과 의자' }),
+    항목('voice', { title: 'AI 집사 기기와 연동하는 PC 음성 대화 앱' }), 보통, 항목('spec', { title: '<https://case.synk-qa.kr/spec>AI집사기기' })]);
   줄(수집함, 'ACADEMY', [{ 제목: 'AI 집사 기기 제작', 출처: 'https://old-hw.com/1', 근거상태: '확인됨' }, { 제목: '퀴즈 앱', 출처: 'https://quiz.com/1', 근거상태: '확인됨' }]);
   const r = RSI.후보사전채점({ 원천, 수집함, 판: 폴더, 자산 });
   const 호스트 = [...r.구현가능, ...r.조사필요].map((x) => new URL(x.출처).hostname.replace('www.', '')).sort();
   assert.deepEqual(호스트, ['product-ok.kr', 'product-voice.kr', 'quiz.com']);
-  assert.equal(r.제외['동결'], 3);
+  assert.equal(r.제외['동결'], 4, 'URL 경로는 빼고 URL 뒤의 하드웨어 제목은 판정한다');
 });
 
 /* ── Wave 2 r4 최종 무결성 마감 ─────────────────────────────── */

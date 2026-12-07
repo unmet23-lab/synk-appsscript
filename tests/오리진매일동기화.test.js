@@ -49,7 +49,7 @@ function 준비(t) {
   const items = [{
     id: 'benchmark:1', title: '제품 1', url: 'https://www.product1.kr/app?v=1', officialUrl: null, organizer: null, summary: '요약', whyUs: '작게 시험한다', dept: 'ACADEMY', depts: ['ACADEMY'], screenStatus: 'pass',
     유호님결정: null, decidedAt: null, 근거상태: '확인됨', 수치확인됨: true, preScore: 70, 점수항목: { 근거: 25, 수치: 20, 분해표: 15, 결정: 0, 우선: 10 }, firstSeenDate: '2026-12-01', lastSeenDate: '2026-12-03',
-    teardown: { 대상부서: ['ACADEMY'], 핵심흐름: [{ 값: '열기 → 풀기', 확인: null }], 첫가치체감: [], 전환장치: [], 검증수치: [{ 값: '유지율 40%', 확인: '확인됨' }], 한계주의: [], 형식: [], 잘된까닭: [] },
+    teardown: { 대상부서: ['ACADEMY'], 핵심흐름: [{ 값: '열기 → 풀기', 확인: null, 출처: null }], 첫가치체감: [], 전환장치: [], 검증수치: [{ 값: '유지율 40%', 확인: '확인됨', 출처: 'https://www.product1.kr/app?v=1' }], 한계주의: [], 형식: [], 잘된까닭: [] },
   }];
   const contentHash = 내용해시({ items, suppressed: [], failed: [] });
   const v = { schema: 스냅샷꼴, seq: 1, exportedAt: '2026-12-04T03:00:00.000Z', contentHash, items, suppressed: [], failed: [],
@@ -86,6 +86,22 @@ test('정상: 장부와 상태를 쓰고, 수집함 · 판 · 원천은 한 바�
   const 글 = s.부름(...s.자료, ...s.쓰기);
   assert.equal(글.status, 0, 글.stderr);
   assert.match(글.stdout, /반응 판정: 장 1개\(관찰중 1\), 장부 2줄[\s\S]*유입 예정 1/);
+});
+
+test('정제되지 않은 v3 출처는 매일 동기화의 유입 예고에서도 제외한다', (t) => {
+  const s = 준비(t);
+  const 날 = s.p('원천', '2026-12-04');
+  const 파일 = fs.readdirSync(날).find((이름) => 이름.endsWith('.json'));
+  const v = JSON.parse(fs.readFileSync(path.join(날, 파일), 'utf8'));
+  v.seq = 2;
+  v.items[0].teardown.검증수치[0].출처 += '&token=fixture';
+  v.contentHash = 내용해시(v);
+  fs.writeFileSync(path.join(날, `오리진-000002-${v.contentHash.slice(0, 12)}.json`), JSON.stringify(v));
+  const r = s.부름(...s.자료, ...s.쓰기, '--json');
+  assert.equal(r.status, 0, r.stderr);
+  const 수집 = s.상태().수집;
+  assert.deepEqual([수집.스냅샷수, 수집.불량스냅샷수, 수집.최신순번, 수집.유입예정], [1, 1, 1, 1]);
+  assert.doesNotMatch(r.stdout, /token=|fixture/);
 });
 
 test('한쪽이 실패해도 다른 쪽은 돌고 상태에 둘 다 남는다', (t) => {

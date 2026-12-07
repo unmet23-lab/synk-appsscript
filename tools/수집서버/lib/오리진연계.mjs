@@ -2,7 +2,7 @@
 //  - 자리: exports/benchmark/<한국 날짜>/오리진-<순번6>-<해시12>.json과 .md. 한 번 쓴 파일은 고치지 않는다(순번이 늘 커진다).
 //  - 상태: state/origin-export.json. 내용 해시가 앞과 같으면 아무 파일도 쓰지 않는다.
 // 원문 인용(quote)과 유호님 메모(decision.note)는 담지 않는다. 꼴 검사는 tools/lib/오리진스냅샷.cjs 하나를 서버와 PC가 함께 쓴다.
-// 2026-12-07 Wave 2A: 부서는 tools/lib/부서정의.cjs의 6영문 키(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING · SHIFT)로 정하고 스냅샷은 v2로 쓴다.
+// 부서는 tools/lib/부서정의.cjs의 6영문 키로 정한다. 스냅샷은 사실별 출처를 담는 v3로 쓴다.
 //  0번 동결 차단: 장기 하드웨어(AI 집사 기기 · AI 작업 책상 · 의자 등) 카드는 items에 넣지 않고 counts.frozenDropped로만 센다
 //  (유호님이 「안 씀」으로 정하신 카드는 그대로 suppressed에 남는다). 휴대폰 · PC 음성 대화 소프트웨어는 막지 않는다.
 import fs from 'node:fs';
@@ -15,12 +15,45 @@ const 스냅샷 = require('../../lib/오리진스냅샷.cjs');
 const 부서정의 = require('../../lib/부서정의.cjs');
 
 export const { 스냅샷꼴, 스냅샷파일식, 최대항목, 최대기각, 최대실패, 오리진스냅샷검사 } = 스냅샷;
-const { 부서들, 분해칸, 길이, 내용해시, 주소인가, 아이디식, 판단들, 확인들, 스냅샷표식, 인용모으기, 인용지우기, 안전URL } = 스냅샷;
+const { 부서들, 분해칸, 길이, 내용해시, 주소인가, 아이디식, 판단들, 확인들, 스냅샷표식, 인용모으기, 인용지우기, 안전URL, 같은쪽주소 } = 스냅샷;
 const 바이트여유 = 스냅샷.최대바이트 - 256 * 1024; // 겉칸(순번 · 시각 · 셈)과 들여쓰기 몫을 남긴다
 
 const 사실들 = (card) => (Array.isArray(card?.facts) ? card.facts.filter((f) => f && typeof f === 'object') : []);
 /** 스냅샷에 싣는 주소: 인증 · 비밀 쿼리와 # 뒤를 뗀(안전URL) 뒤 꼴을 본다. JSON과 Markdown 모두 이 값만 쓴다. */
 const 주소 = (u) => { const 깨끗 = 안전URL(u); return 깨끗 && 주소인가(깨끗) ? 깨끗 : null; };
+export const 대표출처 = (card) => 주소(card?.officialUrl) || 주소(card?.url);
+const 원본주소 = (u) => 주소(u) ? String(u).trim() : null;
+const 원본대표출처 = (card) => 원본주소(card?.officialUrl) || 원본주소(card?.url);
+
+function 실제원본주소(f) {
+  const 끝 = f?.checkedUrl;
+  return 끝 != null && 끝 !== '' ? 원본주소(끝) : 원본주소(f?.sourceUrl);
+}
+
+function 재현가능주소(u) {
+  const 원 = 원본주소(u);
+  const 정제 = 원 ? 주소(원) : null;
+  return Boolean(원 && 정제 && 같은쪽주소(원, 정제));
+}
+
+/** 최종 도착 주소를 공개할 때 같은 쪽을 다시 열 수 있는지 확인한다. */
+export function 사실출처주소(f, card) {
+  const 실제 = 실제원본주소(f);
+  if (!실제 || !재현가능주소(실제)) return null;
+  const 정제 = 주소(실제);
+  const 대표원본 = 원본대표출처(card);
+  // 대표 주소를 정제한 뒤 다른 쪽과 구별할 수 없으면 출처를 비워 둔다.
+  if (대표원본 && !같은쪽주소(대표원본, 실제) && 같은쪽주소(대표출처(card), 정제)) return null;
+  return 정제;
+}
+
+export function 사실출처일치(card, f) {
+  if (f?.check !== '확인됨') return false;
+  const 대표 = 원본대표출처(card);
+  const 실제 = 실제원본주소(f);
+  if (!대표 || !실제 || !같은쪽주소(대표, 실제)) return false;
+  return 재현가능주소(대표) && 재현가능주소(실제);
+}
 
 /* ── 근거와 분해표 ─────────────────────────────────────────── */
 
@@ -32,14 +65,28 @@ const 이름표 = new Map(Object.entries({
 }));
 const 빈값 = /^(?:(?:결과\s*)?(?:숫자\s*)?(?:없음|없다|모름|확인\s*못\s*함|해당\s*없음)|null|n\/a|[-–—?])[.。]?$/i;
 
-/** 카드 한 장의 근거: 인용이 원문에 없는 사실이 하나라도 있으면 실패, 확인된 사실이 있으면 확인됨, 나머지는 미확인. */
+const 사실칸 = (f) => 이름표.get(이름열쇠(f.name));
+const 칭찬칸 = ['첫가치체감', '전환장치', '잘된까닭'];
+
+/** 수치와 칭찬이 있으면 각각 대표 출처에서 확인한 사실이 있어야 한다. */
 export function 카드근거상태(card) {
-  const 확인 = 사실들(card).map((f) => f.check);
-  if (확인.includes('인용 없음')) return '실패';
-  return 확인.includes('확인됨') ? '확인됨' : '미확인';
+  const 사실 = 사실들(card);
+  if (사실.some((f) => f.check === '인용 없음')) return '실패';
+  if (!대표출처(card)) return '미확인';
+  const 표 = 분해사실모으기(사실);
+  const 수치들 = 표.검증수치;
+  const 칭찬들 = 칭찬칸.flatMap((칸) => 표[칸]);
+  const 확인됨 = ({ f }) => 사실출처일치(card, f);
+  if (수치들.length && !수치들.some(확인됨)) return '미확인';
+  if (칭찬들.length && !칭찬들.some(확인됨)) return '미확인';
+  return 수치들.length || 칭찬들.length || 분해칸.some((칸) => 표[칸].some(확인됨)) ? '확인됨' : '미확인';
 }
-/** 숫자를 말하는 사실(검증 수치 · 효과 · 반응) 가운데 원문에서 확인된 것이 있나. */
-export const 수치확인됨 = (card) => 사실들(card).some((f) => 이름표.get(이름열쇠(f.name)) === '검증수치' && f.check === '확인됨');
+
+/** 대표 출처에서 확인한 수치(검증 수치 · 효과 · 반응)가 있나. */
+export function 수치확인됨(card) {
+  const { 검증수치 } = 분해사실모으기(사실들(card));
+  return 검증수치.some(({ f }) => 사실출처일치(card, f));
+}
 
 const 부서이름만 = /^[\s,·/+&]*(?:(?:ARTIST|CONTENTS|ACADEMY|LIFE|MARKETING|SHIFT|ALL|LAB|PULSE|PATH)[\s,·/+&]*)+$/i;
 /** 사실의 값에서 카드의 원문 인용을 뺀다(자르기 전에 지워야 잘린 인용이 남지 않는다). 숫자처럼 짧은 값과 부서 이름은 그대로 둔다. */
@@ -50,17 +97,29 @@ function 요약값(f, 인용들) {
   return 한줄(인용지우기(값, 인용들), 길이.값) || '원문 참고';
 }
 
-/** 사실 배열 → 분해표. 같은 이름이 여럿이면 모두 배열로 모은다. 값과 확인 결과만 담는다. */
-export function 분해표꺼내기(card) {
-  const 표 = { 대상부서: [], ...Object.fromEntries(분해칸.map((k) => [k, []])) };
-  const 인용들 = 인용모으기(사실들(card));
-  for (const f of 사실들(card)) {
-    const 칸 = 이름표.get(이름열쇠(f.name));
-    const 값 = 칸 ? 요약값(f, 인용들) : null;
-    if (!값 || 표[칸].length >= 길이.칸당) continue;
-    표[칸].push(칸 === '대상부서' ? 값 : { 값, 확인: 확인들.includes(f.check) ? f.check : null });
+/** 분해표에 실을 사실만 칸별로 모아 근거 판정에도 쓴다. */
+function 분해사실모으기(사실) {
+  const 표 = { 대상부서: [], ...Object.fromEntries(분해칸.map((칸) => [칸, []])) };
+  const 인용들 = 인용모으기(사실);
+  for (const f of 사실) {
+    const 칸 = 사실칸(f);
+    if (!칸 || 표[칸].length >= 길이.칸당) continue;
+    const 값 = 요약값(f, 인용들);
+    if (값 !== null) 표[칸].push({ 값, f });
   }
   return 표;
+}
+
+/** 사실 배열 → 분해표. 값마다 확인 결과와 출처를 남긴다. */
+export function 분해표꺼내기(card) {
+  const 표 = 분해사실모으기(사실들(card));
+  const 결과 = { 대상부서: 표.대상부서.map(({ 값 }) => 값) };
+  for (const 칸 of 분해칸) {
+    결과[칸] = 표[칸].map(({ 값, f }) => ({
+      값, 확인: 확인들.includes(f.check) ? f.check : null, 출처: 사실출처주소(f, card),
+    }));
+  }
+  return 결과;
 }
 
 /* ── 부서 ──────────────────────────────────────────────────── */
@@ -97,7 +156,7 @@ export function 부서추론(card, teardown = 분해표꺼내기(card)) {
 /** 0번 동결 차단: 카드의 제목 · 요약 · 우리에게 · 사실 값에 장기 하드웨어 신호가 있나 → 부서정의.동결판정의 결과. */
 export function 카드동결판정(card) {
   const 사실값 = 사실들(card).map((f) => (typeof f.value === 'string' || typeof f.value === 'number' ? String(f.value) : '')).filter(Boolean);
-  return 부서정의.동결판정([card?.title, card?.summary, card?.whyUs, ...사실값].filter((x) => typeof x === 'string').join(' '));
+  return 부서정의.동결판정(부서정의.동결글모으기(card?.title, card?.summary, card?.whyUs, ...사실값).join(' '));
 }
 
 /* ── 점수 ──────────────────────────────────────────────────── */
@@ -110,10 +169,12 @@ export function 우선꼬리표(reason) {
 /** 0~100점 결정론 채점(설계 1.4) → { 총점, 항목 }. */
 export function 오리진사전점수(card, teardown = 분해표꺼내기(card), 근거상태 = 카드근거상태(card)) {
   const 수치 = teardown.검증수치;
+  const 대표 = 대표출처(card);
+  const 대표수치 = 수치확인됨(card) || 수치.some((x) => x.확인 === '확인됨' && (!Object.hasOwn(x, '출처') || 같은쪽주소(대표, x.출처)));
   const 결정 = card?.decision?.status;
   const 항목 = {
     근거: 근거상태 === '확인됨' ? 25 : 근거상태 === '미확인' ? 10 : 0,
-    수치: 수치.some((x) => x.확인 === '확인됨') ? 20 : 수치.some((x) => x.확인 !== '인용 없음') ? 10 : 0,
+    수치: 대표수치 ? 20 : 수치.some((x) => x.확인 !== '인용 없음') ? 10 : 0,
     분해표: ['핵심흐름', '첫가치체감', '전환장치', '한계주의'].filter((k) => teardown[k].length).length * 5,
     결정: 결정 === '써 볼 것' ? 25 : 결정 === '보류' ? 5 : 0,
     우선: { 상: 10, 중: 5 }[우선꼬리표(card?.screen?.reason)] || 0,
@@ -127,9 +188,8 @@ const 견주기 = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const 때글 = (v) => { const t = 시각ms(v); return t === null ? null : iso(t); };
 const 날글 = (v, 다음) => { const t = 시각ms(v) ?? 시각ms(다음); return t === null ? '1970-01-01' : 서울날(t); };
 
-function 항목만들기(card) {
+function 항목만들기(card, 근거상태) {
   const teardown = 분해표꺼내기(card);
-  const 근거상태 = 카드근거상태(card);
   const 부서 = 부서추론(card, teardown);
   const 점수 = 오리진사전점수(card, teardown, 근거상태);
   const 인용들 = 인용모으기(사실들(card));
@@ -155,7 +215,8 @@ export function 오리진스냅샷만들기(cardsMap) {
     const 결정 = card.decision?.status;
     if (결정 === '안 씀') { 기각.push({ id: card.id, url: 주소(card.url), officialUrl: 주소(card.officialUrl), decidedAt: 때글(card.decision.decidedAt) }); continue; }
     // 근거가 틀린 카드는 판정과 상관없이 알린다. 앞서 들어간 줄을 PC가 실패로 바꿔야 한다.
-    if (카드근거상태(card) === '실패') {
+    const 근거상태 = 카드근거상태(card);
+    if (근거상태 === '실패') {
       if (결정 === '써 볼 것') failedAdopted += 1;
       const 때들 = 사실들(card).filter((f) => f.check === '인용 없음').map((f) => 때글(f.checkedAt)).filter(Boolean).sort();
       실패.push({ id: card.id, url: 주소(card.url), officialUrl: 주소(card.officialUrl), checkedAt: 때들.at(-1) ?? null });
@@ -164,7 +225,7 @@ export function 오리진스냅샷만들기(cardsMap) {
     if (결정 !== '써 볼 것' && card.screen?.status !== 'pass') continue;
     // 0번 동결 차단: 장기 하드웨어는 항목을 만들지 않고 셈만 남긴다(「써 볼 것」이어도 동결이 앞선다).
     if (카드동결판정(card).동결) { frozenDropped += 1; continue; }
-    items.push(항목만들기(card));
+    items.push(항목만들기(card, 근거상태));
   }
   items.sort((a, b) => Number(b.유호님결정 === '써 볼 것') - Number(a.유호님결정 === '써 볼 것') || b.preScore - a.preScore || 견주기(b.lastSeenDate, a.lastSeenDate) || 견주기(a.id, b.id));
   items.splice(최대항목);
@@ -176,7 +237,7 @@ export function 오리진스냅샷만들기(cardsMap) {
     totalCards: cards.length, items: items.length, adopted: items.filter((x) => x.유호님결정 === '써 볼 것').length, passed: items.filter((x) => x.screenStatus === 'pass').length,
     suppressed: suppressed.length, failedAdopted, unclassified: items.filter((x) => x.dept === null).length, frozenDropped,
   };
-  // v2 해시에는 frozenDropped도 들어간다: 항목이 같고 동결만 늘어도 unchanged로 묻히지 않는다.
+  // 내용 해시에는 frozenDropped도 들어간다: 항목이 같고 동결만 늘어도 unchanged로 묻히지 않는다.
   return { items, suppressed, failed, contentHash: 내용해시({ items, suppressed, failed, frozenDropped }), counts };
 }
 
@@ -187,10 +248,22 @@ export function 오리진스냅샷md(v) {
   const 부서별상위 = 15;
   const 한장 = (x) => {
     const 줄 = [`- **${md글(x.title)}** (${x.preScore}점 · 근거 ${x.근거상태}${x.수치확인됨 ? ' · 수치 확인됨' : ''}${x.유호님결정 ? ` · 유호님 ${x.유호님결정}` : ''})`, `  - 수집카드:${x.id} · 마지막으로 본 날 ${x.lastSeenDate}`];
-    const u = 주소(x.officialUrl) || 주소(x.url);
+    const u = 대표출처(x);
     if (u) 줄.push(`  - <${u}>`);
-    for (const [이름, 칸] of [['핵심 흐름', '핵심흐름'], ['첫 가치 체감', '첫가치체감'], ['전환·재방문 장치', '전환장치'], ['검증 수치', '검증수치'], ['한계·주의', '한계주의']]) {
-      if (x.teardown[칸].length) 줄.push(`  - ${이름}: ${x.teardown[칸].map((y) => md글(y.값) + (칸 === '검증수치' ? ` (${y.확인 || '아직 확인 전'})` : '')).join(' / ')}`);
+    for (const [이름, 칸] of [['핵심 흐름', '핵심흐름'], ['첫 가치 체감', '첫가치체감'], ['전환·재방문 장치', '전환장치'], ['검증 수치', '검증수치'], ['한계·주의', '한계주의'], ['잘된 까닭', '잘된까닭']]) {
+      const 항목들 = x.teardown[칸].map((y) => {
+        const 새형식 = Object.hasOwn(y, '출처');
+        const 값 = md글(y.값), 출처 = 주소(y.출처);
+        const 같은쪽 = 같은쪽주소(u, 출처);
+        const 상태 = y.확인 || '아직 확인 전';
+        if (새형식 && y.확인 === '확인됨' && !같은쪽) {
+          return 출처 ? `${값} (다른 출처 확인 <${출처}>)` : `${값} (다른 출처 확인)`;
+        }
+        if (출처 && !같은쪽) return `${값} (${상태} · <${출처}>)`;
+        const 미확인표시 = y.확인 !== '확인됨' && (y.확인 || (새형식 && 칭찬칸.includes(칸)));
+        return 칸 === '검증수치' || 미확인표시 ? `${값} (${상태})` : 값;
+      });
+      if (항목들.length) 줄.push(`  - ${이름}: ${항목들.join(' / ')}`);
     }
     if (x.whyUs) 줄.push(`  - 우리에게: ${md글(x.whyUs)}`);
     return 줄;
