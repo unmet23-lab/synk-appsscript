@@ -177,7 +177,7 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
         store.put('socialInbox',id,{...row,revision:row.revision+1,updatedAt:at});
       }else{
         const privacyChanged=changePurpose&&((row.salesPurpose==='privacy')!==(input.decision==='privacy'));
-        let next={...row,...patch,...(privacyChanged?{csTriaged:false,csTriagePending:{isUpdate:true}}:{}),revision:row.revision+1,updatedAt:at};
+        let next={...row,...patch,...(privacyChanged?{csTriaged:false,csTriagePending:{isUpdate:true,token:randomUUID()}}:{}),revision:row.revision+1,updatedAt:at};
         // A reopened legacy inquiry stays editable until the manager closes it again.
         if(row.salesLegacyPending&&row.status==='closed'&&changePurpose&&input.decision){
           next=finalizeForm(next);scrubbed=true;
@@ -392,7 +392,7 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     const needsTriage=!prior||!sameRoute||!sameCategory||prior.csTriaged!==true;
     const row={id,payload:store.encrypt(data),fingerprint,classification,replyDraft:prior?.draftEdited||keepReply||priorFaqDraft?prior.replyDraft:classification.draft,
       draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,
-      ...(!needsTriage&&prior?.csTriaged===true?{csTriaged:true}:{csTriagePending:{isUpdate:!!prior}}),
+      ...(!needsTriage&&prior?.csTriaged===true?{csTriaged:true}:{csTriagePending:{isUpdate:!!prior,token:randomUUID()}}),
       ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),importedAt:prior?.importedAt||now(),updatedAt:now(),task:prior?.task||null};
     putRow(id,row);
     // 고객응대관에 알린다: 처음 들어온 응답, 원문 · 유형 · 자동 분류가 바뀐 수정, 앞서 알리지 못한 응답. 수정이면 접수 확인 메일 없이 다시 분류만 한다(isUpdate).
@@ -403,16 +403,20 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
   }
   const FAQ_DRAFT_SET=new Set(Object.values(FAQ_DRAFTS));
   function triage(row,data,{isUpdate}){
+    if(store.get(ERASED,row.id)||!store.get(ROWS,row.id))return null;
+    const snapPayload=row.payload,snapPurpose=row.salesPurpose??null,snapToken=row.csTriagePending?.token||null;
     const effectiveClassification=row.salesPurpose==='privacy'?classifyWebsiteInquiry(data,{confirmedPrivacy:true}):rowClassification(row,data);
     const viewRow=effectiveClassification===row.classification?row:{...row,classification:effectiveClassification};
     let result=null;
-    try{result=onImported({id:row.id,row:viewRow,data,isUpdate,waitlistOnly:!!websiteInquiryRegistration({...data,classification:effectiveClassification})?.waitlistOnly});}catch{result=undefined;}
+    try{result=onImported({id:row.id,row:viewRow,data,isUpdate,waitlistOnly:!!websiteInquiryRegistration({...data,classification:effectiveClassification})?.waitlistOnly,
+      isAlive:()=>!store.get(ERASED,row.id)&&!!store.get(ROWS,row.id)});}catch{result=undefined;}
     if(result===undefined||result===null)return row;
     return store.transaction(()=>{
-      // 분류 콜백이 도는 사이 삭제되었거나 다른 연결이 수정한 초안 · 리비전을 덮어쓰지 않도록 거래 안에서 최신 행을 다시 확인한다.
+      // 분류 콜백이 도는 사이 삭제되었거나 원문 · 용도 · 대기 표식이 바뀐 최신 행에는 이전 분류 결과를 적용하지 않는다.
       if(store.get(ERASED,row.id))return null;
       const latest=store.get(ROWS,row.id);
       if(!latest)return null;
+      if(latest.payload!==snapPayload||(latest.salesPurpose??null)!==snapPurpose||(snapToken&&latest.csTriagePending?.token!==snapToken))return latest;
       const merged={...latest,csTriaged:true};
       delete merged.csTriagePending;
       if(!latest.draftEdited&&latest.salesPurpose!=='privacy'&&result?.triage){
@@ -499,7 +503,9 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
         check();
         if(row.task?.state==='pending')linkTask(row,actor);
         if(row.csTriagePending&&row.csTriaged!==true&&!fromSolio(row)&&typeof onImported==='function'){
-          triage(row,store.decrypt(row.payload),{isUpdate:row.csTriagePending?.isUpdate===true});
+          const fresh=store.get(ROWS,row.id);
+          if(fresh&&!store.get(ERASED,row.id)&&fresh.csTriagePending&&fresh.csTriaged!==true)
+            triage(fresh,store.decrypt(fresh.payload),{isUpdate:fresh.csTriagePending?.isUpdate===true});
         }
       }
       check();const doneAt=now(),partial=!!cursor.pageToken;

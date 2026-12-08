@@ -78,10 +78,16 @@ export function createSocialInquiries({store,tracking,clock=()=>new Date().toISO
     if(existing){
       if(!existing.deletedAt){
         const old=store.secret(secretId(id));
+        // 구판 접수에는 비밀값에 handoffCode가 없고 분류 메타(csTriageMeta)에만 남아 있을 수 있다.
+        // 원래 코드를 메타에서 복원해 비교하면 구판 동일 재시도는 통과하고, 코드 교체 · 제거는 409로 막는다.
+        const legacyCode=old&&!Object.prototype.hasOwnProperty.call(old,'handoffCode')
+          ?(store.get('csTriageMeta',id)?.handoffCode||undefined)
+          :undefined;
+        const expected=legacyCode?{...old,handoffCode:legacyCode}:old;
         // 기본 한국어(locale 없음)와 「ko」를 명시한 재시도는 같은 접수다.
-        if(!sameValue(old,value))throw fail('같은 접수 번호의 내용이 달라요. 새 문의로 접수해 주세요.',409);
+        if(!sameValue(expected,value))throw fail('같은 접수 번호의 내용이 달라요. 새 문의로 접수해 주세요.',409);
         confirm(id);
-        const result={...receipt(existing),duplicate:true,...triaged(id,old,existing.createdAt,old?.handoffCode)};
+        const result={...receipt(existing),duplicate:true,...triaged(id,expected,existing.createdAt,expected?.handoffCode)};
         // 같은 접수의 재시도에서도 붙인 연결 코드가 지금 이을 수 있는지 다시 본다(그사이 철회 · 만료됐으면 false).
         if(input.handoffCode!==undefined&&typeof handoffCheck==='function'){
           let found=null;try{found=handoffCheck(input.handoffCode);}catch{found=null;}

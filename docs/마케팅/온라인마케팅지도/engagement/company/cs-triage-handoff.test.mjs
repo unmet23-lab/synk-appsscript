@@ -5,6 +5,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve,dirname} from 'node:path';
 import {createServer} from 'node:http';
+import {Worker} from 'node:worker_threads';
 import {Store} from './store.mjs';
 import {FIXED_RECEIPT_TEMPLATES,FAQ_DRAFTS,buildFixedReceipt,dispatchFixedReceipt,classifyCsTriage,inferDepartment,formatUrgentTelegramAlert,createCsTriageService} from './cs-triage.mjs';
 import {createCustomerHandoffService,canonicalSnapshotHash} from './customer-handoff.mjs';
@@ -343,7 +344,7 @@ test('HTTP: 문의 접수 → 0단계 고정 문구 + 긴급 알림 → 핸드�
   assert.equal((await f.staff('/api/cs-triage/overdue',{user:'member'})).status,403);
   const byToken=await f.staff('/api/cs-triage/overdue',{user:null,headers:{Authorization:'Bearer '+OVERDUE_TOKEN}});
   assert.equal(byToken.status,200);assert.equal(byToken.data.count,1);assert.equal(byToken.data.items[0].tier,'urgent');assert.equal(byToken.data.items[0].overdueHours,2,'24시간 승격 기준(접수+24h)에서 센다');
-  assert.match(byToken.data.items[0].href,/\/\?tab=social&inquiryId=web-/);
+  assert.match(byToken.data.items[0].href,/\/\?tab=social&section=inbox&inboxId=web-/);
   const bySession=await f.staff('/api/cs-triage/overdue');assert.equal(bySession.status,200);assert.equal(bySession.data.count,1);
   for(const secret of [EMAIL,NAME,MESSAGE_SECRET])assert.ok(!JSON.stringify(byToken.data).includes(secret));
 });
@@ -1326,17 +1327,50 @@ test('R3 GA1: 로그인 고객 생성(/api/customer/handoff)은 Path=/api/custom
   assert.equal(f.store.get('customerHandoffs',first.data.handoffId).status,'withdrawn');
 });
 
-test('R3 GA5: 독립된 SQLite 연결 두 개가 마지막 한 자리를 두고 경합해도 전역 · 주소별 상한이 지켜진다',t=>{
+test('R3 GA5 · R4 GA6: 독립된 두 워커 스레드의 SQLite 연결이 마지막 한 자리를 동시에 경합해도 전역 · 주소별 상한이 지켜진다',async t=>{
   const directory=mkdtempSync(join(tmpdir(),'synk-cs-dual-conn-'));
-  const storeA=new Store(directory),storeB=new Store(directory);
-  t.after(()=>{storeA.close();storeB.close();rmSync(directory,{recursive:true,force:true});});
-  const clock=()=>'2026-12-07T01:00:00.000Z';
-  const svcA=createCustomerHandoffService({store:storeA,clock,maxActiveHandoffs:2,maxActivePerClient:1});
-  const svcB=createCustomerHandoffService({store:storeB,clock,maxActiveHandoffs:2,maxActivePerClient:1});
-  assert.equal(svcA.create(academyInput({idempotencyKey:'idem-dual-1'}),{client:'same-ip'}).ok,true);
-  assert.throws(()=>svcB.create(academyInput({idempotencyKey:'idem-dual-2'}),{client:'same-ip'}),{status:429,code:'HANDOFF_CAPACITY_EXCEEDED'});
-  assert.equal(svcB.create(academyInput({idempotencyKey:'idem-dual-3'}),{client:'other-ip'}).ok,true);
-  assert.throws(()=>svcA.create(academyInput({idempotencyKey:'idem-dual-4'}),{client:'third-ip'}),{status:503,code:'HANDOFF_CAPACITY_EXCEEDED'});
+  const storeA=new Store(directory);
+  t.after(()=>{storeA.close();rmSync(directory,{recursive:true,force:true});});
+  const storeUrl=new URL('./store.mjs',import.meta.url).href;
+  const handoffUrl=new URL('./customer-handoff.mjs',import.meta.url).href;
+  const runRace=(clients,maxActive,maxPerClient)=>new Promise((resolveRace,rejectRace)=>{
+    const sab=new SharedArrayBuffer(8),gate=new Int32Array(sab);
+    const code=`
+      import {workerData,parentPort} from 'node:worker_threads';
+      import {Store} from ${JSON.stringify(storeUrl)};
+      import {createCustomerHandoffService} from ${JSON.stringify(handoffUrl)};
+      const gate=new Int32Array(workerData.sab);
+      const store=new Store(workerData.directory);
+      const svc=createCustomerHandoffService({store,clock:()=>'2026-12-07T01:00:00.000Z',maxActiveHandoffs:workerData.maxActive,maxActivePerClient:workerData.maxPerClient});
+      Atomics.add(gate,0,1);
+      Atomics.notify(gate,0);
+      Atomics.wait(gate,1,0);
+      let res;
+      try{
+        const out=svc.create(workerData.input,{client:workerData.client});
+        res={ok:true,handoffId:out.handoffId};
+      }catch(err){
+        res={ok:false,status:err.status,code:err.code,message:err.message};
+      }finally{store.close();}
+      parentPort.postMessage(res);
+    `;
+    const workers=clients.map((client,idx)=>new Worker(code,{eval:true,workerData:{sab,directory,client,input:academyInput({idempotencyKey:`idem-race-${maxActive}-${maxPerClient}-${idx}-${Date.now()}`}),maxActive,maxPerClient}}));
+    const results=[];
+    const timer=setInterval(()=>{if(Atomics.load(gate,0)>=workers.length){clearInterval(timer);Atomics.store(gate,1,1);Atomics.notify(gate,1);}},5);
+    let done=0;
+    workers.forEach((w,i)=>{
+      w.on('message',msg=>{results[i]=msg;if(++done===workers.length)resolveRace(results);});
+      w.on('error',err=>{clearInterval(timer);rejectRace(err);});
+    });
+  });
+  // 주소별 상한 1: 같은 IP의 두 독립 워커가 동시에 요청 → 정확히 1건만 성공, 1건은 429
+  const rPerClient=await runRace(['same-ip','same-ip'],5,1);
+  assert.equal(rPerClient.filter(x=>x.ok).length,1,'같은 주소 동시 경합은 정확히 1건만 성공');
+  assert.equal(rPerClient.filter(x=>!x.ok&&x.status===429&&x.code==='HANDOFF_CAPACITY_EXCEEDED').length,1);
+  // 전역 상한 2 (이미 1건 점유): 서로 다른 IP의 두 독립 워커가 마지막 1자리를 동시 요청 → 정확히 1건만 성공, 1건은 503
+  const rGlobal=await runRace(['other-ip-a','other-ip-b'],2,2);
+  assert.equal(rGlobal.filter(x=>x.ok).length,1,'전역 마지막 1자리 동시 경합은 정확히 1건만 성공');
+  assert.equal(rGlobal.filter(x=>!x.ok&&x.status===503&&x.code==='HANDOFF_CAPACITY_EXCEEDED').length,1);
   assert.equal(storeA.count('customerHandoffs'),2);
 });
 
@@ -1438,7 +1472,7 @@ test('R3 GB5 · GB6 · GB8 · GB9 · GB11 · GB12: 괄호 전화번호 · 이메
   t8.onInquiryReceived({inquiryId:'web-gb8-1',source:'website-inquiry',message:'환불 부탁드립니다'});
   t8.onInquiryReceived({inquiryId:'form-gb8-2',source:'website-form',message:'환불 부탁드립니다'});
   const notes=ownerAlerts.list(owner).notifications;
-  assert.equal(notes.find(n=>n.href.includes('web-gb8-1'))?.href,'/?tab=social&inquiryId=web-gb8-1');
+  assert.equal(notes.find(n=>n.href.includes('web-gb8-1'))?.href,'/?tab=social&section=inbox&inboxId=web-gb8-1');
   assert.equal(notes.find(n=>n.href.includes('form-gb8-2'))?.href,'/?tab=crm&section=inquiries&inquiryId=form-gb8-2');
 
   // GB9: 메타가 없는 기존 문의에 reclassifyOnly:true 호출 시 메일 발송 없음
@@ -1465,4 +1499,125 @@ test('R3 GB5 · GB6 · GB8 · GB9 · GB11 · GB12: 괄호 전화번호 · 이메
   f12.time='2026-12-07T15:05:00.000Z'; // 00:05 KST 다음 날
   assert.equal(lim.reserve('u2@example.test','inq-day2').ok,true,'새 날짜 1건 소진');
   assert.deepEqual(lim.reserve('u1@example.test','inq-midnight'),{ok:false,reason:'daily'},'새 날짜 상한이 찼으면 자정 전 문의 재시도도 막는다');
+});
+
+// ---------- R4 공식 GPT 2차 교차 검수(GA1~GA5 · GA8~GA11) 회귀 검증 ----------
+test('R4 GA1 · GA3 · GA9: 삭제된 문의 복구 차단(메타·발송 0건) 및 분류 도중 privacy 변경 시 대기 표식 보존',async t=>{
+  // GA1: 복구 목록 수집 직후 삭제 표식이 찍히면 분류 콜백·메타·접수 메일 발송이 모두 차단된다
+  const f1=await websiteFixture(t,{items:[formItem({responseId:'r4-ga1',message:'AI 강의 문의드립니다',createdAt:'2026-12-07T00:30:00.000Z',submittedAt:'2026-12-07T00:30:00.000Z'})]});
+  const realOn=f1.triage.onInquiryReceived;
+  let blockFirst=true;
+  f1.triage.onInquiryReceived=arg=>{if(blockFirst)throw new Error('transient');return realOn(arg);};
+  await f1.service.tick({force:true});
+  const row=f1.store.all('websiteInquiries')[0];
+  assert.ok(row.csTriagePending);
+  // 관리자가 삭제(ERASED 기록 + 행 제거)
+  f1.store.transaction(()=>{f1.store.remove('websiteInquiries',row.id);f1.store.put('websiteInquiryErasures',row.id,{id:row.id,erasedAt:f1.clock()});f1.triage.onInquiryErased(row.id);});
+  blockFirst=false;
+  // 삭제된 문의에 대해 onInquiryReceived가 직접 불려도 거래 안에서 차단되어 메타·메일 기록 0건
+  const skipped=realOn({inquiryId:row.id,source:'website-form',message:'AI 강의 문의드립니다',recipientEmail:EMAIL,createdAt:'2026-12-07T00:30:00.000Z'});
+  assert.equal(skipped,null);
+  assert.equal(f1.store.get('csTriageMeta',row.id),null,'삭제된 문의의 분류 메타가 다시 생기지 않는다');
+  assert.equal(f1.store.all('csReceiptDispatches').filter(r=>r.inquiryId===row.id).length,0,'삭제된 문의의 발송 기록이 생기지 않는다');
+  assert.equal(f1.mails.length,0,'삭제된 문의에 접수 메일을 보내지 않는다');
+
+  // GA3 + GA9: 이전 분류가 진행되는 동안 관리자가 privacy를 확정하고 새 분류가 일시 실패해도 대기 표식이 지워지지 않는다
+  const dir=mkdtempSync(join(tmpdir(),'synk-r4-ga3-'));
+  const s1=new Store(dir),s2=new Store(dir);
+  t.after(()=>{s1.close();s2.close();rmSync(dir,{recursive:true,force:true});});
+  let time='2026-12-07T01:00:00.000Z';const clock=()=>time;
+  s1.put('users','admin',{id:'admin',role:'admin',name:'관리자',active:true});
+  const item=formItem({responseId:'r4-ga3',message:'안녕하세요 문의드립니다',createdAt:'2026-12-07T00:30:00.000Z',submittedAt:'2026-12-07T00:30:00.000Z'});
+  const tasks={options:u=>({channels:[{id:'room',kind:'self',companyUserIds:[u.id],taskAssignees:[{companyUserId:u.id,id:'tu'}]}]}),create:(u,input)=>({task:{id:'t-'+input.requestId,channelId:input.channelId,messageId:'m-'+input.requestId},message:{id:'m-'+input.requestId}}),find:()=>null,get:()=>null,remove:()=>({removed:true})};
+  const reader={configured:()=>true,verify:async()=>({connected:true,formId:WEBSITE_INQUIRY_FORM_ID,verifiedAt:clock()}),readPage:async({after}={})=>{const cutoff=after?Date.parse(after):NaN;return {items:Number.isFinite(cutoff)&&Date.parse(item.submittedAt)<cutoff?[]:[structuredClone(item)],nextPageToken:null,questionMap:{}};},responseState:async()=>'present'};
+  let calls=0;
+  const svc=createWebsiteInquiryService({store:s1,reader,tasks,origin:'https://workspace.example.test',clock,walRetryMs:[20],onImported:({id,row:r})=>{
+    calls++;
+    if(calls===1){
+      // 1차 일반 분류가 진행되는 도중 관리자가 privacy를 확정하고 그 직후 새 분류는 일시 실패한 상태 시뮬레이션
+      const cur=s2.get('websiteInquiries',id);
+      s2.put('websiteInquiries',id,{...cur,salesPurpose:'privacy',csTriaged:false,csTriagePending:{isUpdate:true,token:'tok-privacy'},revision:cur.revision+1});
+      return {triage:{tier:'normal',draft:'일반 초안'}};
+    }
+    if(calls===2)throw new Error('transient privacy triage failure');
+    return {triage:{tier:r.salesPurpose==='privacy'?'urgent':'normal',draft:'권리 초안'}};
+  }});
+  t.after(()=>svc.close());
+  await svc.configure({id:'admin'},{enabled:true,revision:0});
+  await svc.tick({force:true});
+  const afterRace=s1.all('websiteInquiries')[0];
+  assert.equal(afterRace.salesPurpose,'privacy');
+  assert.equal(afterRace.csTriaged,false,'이전 일반 분류가 privacy 대기 행을 완료로 덮지 않는다');
+  assert.equal(afterRace.csTriagePending?.token,'tok-privacy','대기 표식이 복구 대상으로 유지된다');
+  // 다음 수집 복구 루프에서 privacy 분류가 정상 완료된다
+  time='2026-12-07T01:10:00.000Z';
+  await svc.tick({force:true});
+  const recovered=s1.get('websiteInquiries',afterRace.id);
+  assert.equal(recovered.csTriaged,true);
+  assert.equal(recovered.csTriagePending,undefined);
+  assert.equal(calls,3);
+});
+
+test('R4 GA2 · GA8: 구판 접수(비밀값에 handoffCode 없음 · 메타에만 코드 있음)는 동일 코드 재시도 통과, 코드 제거·교체는 409',t=>{
+  const g=storeFixtureWithHandoff(t);
+  const first=g.handoff.create({sourceService:'boss-diagnosis',targetService:'inquiry',purpose:'inquiry-prefill',allowedFields:['role'],payload:{role:'owner'},consentAccepted:true,consentVersion:'v1',idempotencyKey:'idem-r4-ga2-1'},{client:'ga2'});
+  const second=g.handoff.create({sourceService:'boss-diagnosis',targetService:'inquiry',purpose:'inquiry-prefill',allowedFields:['role'],payload:{role:'owner'},consentAccepted:true,consentVersion:'v1',idempotencyKey:'idem-r4-ga2-2'},{client:'ga2'});
+  const requestId=g.social.request();
+  const base={requestId,name:'a',email:EMAIL,message:'문의',consent:true,handoffCode:first.handoffCode};
+  const created=g.social.inquiries.submit(base,g.social.ctx);
+  // 구판 저장 모양 재현: 비밀값에서 handoffCode만 제거(csTriageMeta에는 남아 있음)
+  const secretKey='social-inquiry:'+created.receiptId;
+  const legacySecret={...g.social.store.secret(secretKey)};
+  delete legacySecret.handoffCode;
+  g.social.store.setSecret(secretKey,legacySecret);
+  assert.equal(g.social.store.get('csTriageMeta',created.receiptId).handoffCode,first.handoffCode);
+  // GA2: 같은 코드로 재시도하면 구판 호환으로 통과한다
+  const retried=g.social.inquiries.submit(base,g.social.ctx);
+  assert.equal(retried.duplicate,true);assert.equal(retried.handoffLinked,true);
+  // GA8: 코드를 빼거나 다른 코드로 바꿔 재시도하면 409 거절
+  assert.throws(()=>g.social.inquiries.submit({requestId,name:'a',email:EMAIL,message:'문의',consent:true},g.social.ctx),{status:409});
+  assert.throws(()=>g.social.inquiries.submit({...base,handoffCode:second.handoffCode},g.social.ctx),{status:409});
+});
+
+test('R4 GA4 · GA10 · GA5: 이전 경보 세대 비동기 완료가 새 세대 재시도를 막지 못하고, 구판 주소 예약(day 없음)은 같은 KST 날 재시도를 허용한다',async t=>{
+  // GA4 + GA10: 1세대 발송 예약 직후 2세대 새 긴급 사유가 붙고, 2세대는 실패·1세대만 뒤늦게 성공해도 2세대 telegramNotifiedAt은 비어 있어야 한다
+  const f=storeFixture(t);
+  let resolveGen1=null;
+  let calls=0;
+  const svc=createCsTriageService({store:f.store,clock:f.clock,onUrgentAlert:()=>{
+    calls++;
+    if(calls===1){
+      const p=new Promise(r=>{resolveGen1=r;});
+      // 1세대 발송이 예약된 직후 동기적으로 2세대 새 긴급 사유(접속 불가)가 도착하고 2세대 발송은 실패
+      svc.onInquiryReceived({inquiryId:'inq-gen',source:'website-form',message:'환불 및 로그인 접속 불가 장애',reclassifyOnly:true});
+      return p;
+    }
+    if(calls===2)return {ok:false}; // 2세대 실패
+    return {ok:true}; // 2세대 재시도 성공
+  }});
+  svc.onInquiryReceived({inquiryId:'inq-gen',source:'website-form',message:'환불 부탁드립니다'});
+  assert.equal(f.store.get('csTriageMeta','inq-gen').alertGeneration,1);
+  assert.equal(f.store.get('csTriageMeta','inq-gen').telegramNotifiedAt,null,'2세대 실패 뒤 미발송 상태');
+  // 이제 1세대 비동기 발송이 뒤늦게 성공으로 완료
+  resolveGen1({ok:true});
+  await new Promise(r=>setImmediate(r));
+  assert.equal(f.store.get('csTriageMeta','inq-gen').telegramNotifiedAt,null,'1세대 지연 성공이 2세대 telegramNotifiedAt을 오염시키지 않는다');
+  // 2세대 재시도 시 정상 발송된다
+  svc.onInquiryReceived({inquiryId:'inq-gen',source:'website-form',message:'환불 및 로그인 접속 불가 장애',reclassifyOnly:true});
+  assert.equal(calls,3);
+  assert.ok(f.store.get('csTriageMeta','inq-gen').telegramNotifiedAt,'2세대 재시도가 정상 완료된다');
+
+  // GA5: 구판 주소 예약(day 없음, reservedAt만 있음)이 일일 상한을 채워도 같은 KST 날 같은 문의 재시도는 허용한다
+  const f5=storeFixture(t);
+  f5.time='2026-12-07T02:00:00.000Z'; // 11:00 KST
+  const lim=createReceiptMailLimiter({store:f5.store,clock:f5.clock,dailyMax:1});
+  const first=lim.reserve('legacy@example.test','inq-legacy-day');
+  assert.equal(first.ok,true);
+  // 구판 모양 재현: 주소 예약에서 day 필드 삭제
+  const addrRow=f5.store.get('csReceiptMailLimits',first.addr);
+  delete addrRow.day;
+  f5.store.put('csReceiptMailLimits',first.addr,addrRow);
+  const retry=lim.reserve('legacy@example.test','inq-legacy-day');
+  assert.equal(retry.ok,true,'구판 주소 예약도 같은 KST 날 동일 문의 재시도는 daily 상한에 막히지 않는다');
+  assert.equal(retry.counted,false);
 });
