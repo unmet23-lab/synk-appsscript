@@ -1,0 +1,102 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1208,
+  "lufs": -17
+ },
+ "made": "2026-12-08T07:00:17.909Z",
+ "lines": [
+  {
+   "id": "V1",
+   "text": "영수증 세 장을 찍어 올렸더니,",
+   "dur": 1.466,
+   "syllablesPerSec": 8.19,
+   "src": "V1.wav",
+   "key": "86b501f329ee77012e0d2da505ed5b57",
+   "words": 5
+  },
+  {
+   "id": "V2",
+   "text": "사이다만 마신 몽글이, 오만 사천 원에서 이만 팔천오백 원이 됐어요.",
+   "dur": 3.413,
+   "syllablesPerSec": 7.91,
+   "src": "V2.wav",
+   "key": "2438efb555fae123f457e3c92dd23e13",
+   "words": 10
+  },
+  {
+   "id": "V3",
+   "text": "송년회 끝에 똑같이 나누자는데, 몽글은 술을 한 방울도 안 마셨거든요.",
+   "dur": 3.391,
+   "syllablesPerSec": 8.26,
+   "src": "V3.wav",
+   "key": "f72c26bd9fd7df172f0bed07a4b069d8",
+   "words": 10
+  },
+  {
+   "id": "V4",
+   "text": "영수증은 세 장, 품목은 열세 줄. 손으로는 엄두가 안 났어요.",
+   "dur": 3.012,
+   "syllablesPerSec": 7.64,
+   "src": "V4.wav",
+   "key": "55736bee8cf3a38f5e975f62e3e6b5c4",
+   "words": 10
+  },
+  {
+   "id": "V5",
+   "text": "그래서 사진에 한 줄을 붙였어요. 안주는 있던 사람끼리, 술은 마신 사람끼리.",
+   "dur": 4.191,
+   "syllablesPerSec": 7.16,
+   "src": "V5.wav",
+   "key": "60df38a381f28783d7674b6cec1f92f8",
+   "words": 11
+  },
+  {
+   "id": "V6",
+   "text": "새 대화로 세 번 물었는데, 세 번 다 합계가 딱 맞았어요.",
+   "dur": 3.103,
+   "syllablesPerSec": 6.77,
+   "src": "V6.wav",
+   "key": "b6e090a65c72324c7ed885a985bce25b",
+   "words": 11
+  },
+  {
+   "id": "V7",
+   "text": "그런데 구만 오백 원이 나온 까몽이, 단톡방을 나갔어요.",
+   "dur": 2.663,
+   "syllablesPerSec": 8.26,
+   "src": "V7.wav",
+   "key": "dd39d1c94fcca00617f5c1855f1ade9a",
+   "words": 8
+  },
+  {
+   "id": "P2",
+   "text": "이 한 줄, 저장해 두세요. 댓글에 정산 남기시면 조건 예시까지 보내 드려요.",
+   "dur": 3.829,
+   "syllablesPerSec": 7.57,
+   "src": "P2.wav",
+   "key": "7fed84b745acc2218626c3369d37e17e",
+   "words": 12
+  },
+  {
+   "id": "P2G",
+   "text": "이 한 줄, 저장해 두세요. 조건 예시는 게시글 주소에 올려 뒀어요.",
+   "dur": 3.447,
+   "syllablesPerSec": 7.25,
+   "src": "P2G.wav",
+   "key": "b5cd3a931ab0637a3d5d3b6d041f8071",
+   "words": 11
+  }
+ ]
+}

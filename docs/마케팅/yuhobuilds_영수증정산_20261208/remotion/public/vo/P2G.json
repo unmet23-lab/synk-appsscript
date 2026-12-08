@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "이 한 줄, 저장해 두세요. 조건 예시는 게시글 주소에 올려 뒀어요.",
+ "dur": 3.447,
+ "words": [
+  {
+   "text": "이",
+   "start": 0.05,
+   "end": 0.064
+  },
+  {
+   "text": "한",
+   "start": 0.15,
+   "end": 0.264
+  },
+  {
+   "text": "줄,",
+   "start": 0.306,
+   "end": 0.449
+  },
+  {
+   "text": "저장해",
+   "start": 0.506,
+   "end": 0.806
+  },
+  {
+   "text": "두세요.",
+   "start": 0.849,
+   "end": 1.078
+  },
+  {
+   "text": "조건",
+   "start": 1.493,
+   "end": 1.735
+  },
+  {
+   "text": "예시는",
+   "start": 1.778,
+   "end": 2.049
+  },
+  {
+   "text": "게시글",
+   "start": 2.164,
+   "end": 2.478
+  },
+  {
+   "text": "주소에",
+   "start": 2.52,
+   "end": 2.749
+  },
+  {
+   "text": "올려",
+   "start": 2.806,
+   "end": 2.935
+  },
+  {
+   "text": "뒀어요.",
+   "start": 2.978,
+   "end": 3.447
+  }
+ ],
+ "source": {
+  "key": "b5cd3a931ab0637a3d5d3b6d041f8071",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 154
+ }
+}

@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "그래서 사진에 한 줄을 붙였어요. 안주는 있던 사람끼리, 술은 마신 사람끼리.",
+ "dur": 4.191,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.254
+  },
+  {
+   "text": "사진에",
+   "start": 0.445,
+   "end": 0.708
+  },
+  {
+   "text": "한",
+   "start": 0.752,
+   "end": 0.826
+  },
+  {
+   "text": "줄을",
+   "start": 0.87,
+   "end": 1.001
+  },
+  {
+   "text": "붙였어요.",
+   "start": 1.06,
+   "end": 1.441
+  },
+  {
+   "text": "안주는",
+   "start": 2.071,
+   "end": 2.364
+  },
+  {
+   "text": "있던",
+   "start": 2.408,
+   "end": 2.569
+  },
+  {
+   "text": "사람끼리,",
+   "start": 2.614,
+   "end": 3.009
+  },
+  {
+   "text": "술은",
+   "start": 3.258,
+   "end": 3.449
+  },
+  {
+   "text": "마신",
+   "start": 3.493,
+   "end": 3.668
+  },
+  {
+   "text": "사람끼리.",
+   "start": 3.713,
+   "end": 4.191
+  }
+ ],
+ "source": {
+  "key": "60df38a381f28783d7674b6cec1f92f8",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 170
+ }
+}

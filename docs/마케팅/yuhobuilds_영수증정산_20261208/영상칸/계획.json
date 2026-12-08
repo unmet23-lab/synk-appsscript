@@ -1,0 +1,93 @@
+{
+ "_예산": 360,
+ "s1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_party",
+  "key": "MONGLE's whole dome slowly sinks and squashes in disbelief"
+ },
+ "s1b": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_party",
+  "key": "MONGLE's whole dome droops lower and flattens, stunned"
+ },
+ "s2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_receipts",
+  "key": "the long receipts slowly slide and curl further over the table edge while MONGLE sinks behind the pile until only its eyes show"
+ },
+ "s2b": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_receipts",
+  "key": "more receipt paper slowly unrolls and piles up in front of MONGLE, who shrinks down behind it"
+ },
+ "s3": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_leave",
+  "key": "KKAMONG tiptoes forward out through the doorway into the night street, glances back once with a sheepish smile, then hurries out of sight"
+ },
+ "s3b": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_leave",
+  "key": "KKAMONG sneaks out through the door in small quick hops, looks back guiltily once, and slips away into the dark street"
+ },
+ "s1c": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_party2",
+  "key": "MONGLE's whole dome slowly sinks lower and squashes flat in disbelief"
+ },
+ "s1d": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_party2",
+  "key": "MONGLE's whole dome droops down and wobbles once, stunned"
+ },
+ "s3c": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_leave",
+  "key": "In the first half second KKAMONG turns its head forward to the door, then waddles straight out into the night street with its back to the camera and is gone by 3 seconds"
+ },
+ "s3d": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_leave",
+  "key": "KKAMONG faces the doorway and shuffles quickly straight out into the dark street with its back to the camera, disappearing to the right by 3 seconds"
+ }
+}

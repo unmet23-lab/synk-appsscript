@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "사이다만 마신 몽글이, 오만 사천 원에서 이만 팔천오백 원이 됐어요.",
+ "dur": 3.413,
+ "words": [
+  {
+   "text": "사이다만",
+   "start": 0.02,
+   "end": 0.378
+  },
+  {
+   "text": "마신",
+   "start": 0.42,
+   "end": 0.613
+  },
+  {
+   "text": "몽글이,",
+   "start": 0.654,
+   "end": 0.93
+  },
+  {
+   "text": "오만",
+   "start": 1.329,
+   "end": 1.495
+  },
+  {
+   "text": "사천",
+   "start": 1.536,
+   "end": 1.743
+  },
+  {
+   "text": "원에서",
+   "start": 1.784,
+   "end": 2.032
+  },
+  {
+   "text": "이만",
+   "start": 2.128,
+   "end": 2.294
+  },
+  {
+   "text": "팔천오백",
+   "start": 2.335,
+   "end": 2.776
+  },
+  {
+   "text": "원이",
+   "start": 2.817,
+   "end": 2.927
+  },
+  {
+   "text": "됐어요.",
+   "start": 2.969,
+   "end": 3.413
+  }
+ ],
+ "source": {
+  "key": "2438efb555fae123f457e3c92dd23e13",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 152
+ }
+}
