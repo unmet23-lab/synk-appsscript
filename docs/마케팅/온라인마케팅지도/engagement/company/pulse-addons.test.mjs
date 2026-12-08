@@ -18,8 +18,8 @@ const run=(studio,input,{staff=false,row={stage:'delivered',versions:[{id:'v1',k
   return studio;
 };
 
-test('카탈로그 4종 요청 · 중복 방지 · 진행 전 취소 · 직원 상태 갱신 및 고객 보기 투영',()=>{
-  assert.equal(ADDON_CATALOG.length,4);
+test('카탈로그 9종 요청 · 중복 방지 · 진행 전 취소 · 직원 상태 갱신 및 고객 보기 투영',()=>{
+  assert.equal(ADDON_CATALOG.length,9);
   const studio={};
   // 제작 전 / 시안 없는 프로젝트에서는 409
   refuses(()=>run(studio,{action:'addon_request',addonId:'sales-tracking',note:'',storeUrl:''},{row:{stage:'received',versions:[]}}),/제작이 시작되거나/,409);
@@ -135,4 +135,41 @@ test('영어 프로젝트 추가 서비스 staffNote 번역 및 서버 API 엔�
   // 데스크 save_translation 경로로 800자 초과(<=1000자) 영어 번역 재저장 성공(r2 GA4)
   const trEdit=await staffReq(`/api/client-projects/${pEn.id}/studio`,{action:'save_translation',revision:q2.data.project.revision,key:`addon:${enReqId}:staffNote`,text:longEn+'!'});
   assert.equal(trEdit.status,200,'900자대 영어 추가 서비스 안내를 번역 편집으로 다시 저장할 수 있다(r2 GA4)');
+});
+
+test('신규 브랜드 운영 5종(굿즈 인쇄 · CS 스티커 · AI 기본법 안심 · 다국어 해외몰 · 운영 룰북) 요청 · 견적 · 카탈로그 일치',async()=>{
+  const NEW_IDS=['goods-print-kit','cs-sticker-pack','ai-compliance-kit','global-localization-pack','brand-rulebook-tuning'];
+  const {ADDON_CATALOG:uiCatalog,ADDON_LIMITS:uiLimits}=await import('./public/pulse-app/room-view.mjs');
+  const {ADDON_META}=await import('./public/pulse-app/staff-helpers.mjs');
+  assert.deepEqual(uiCatalog.map(item=>item.id),ADDON_CATALOG.map(item=>item.id),'서버와 고객 화면 카탈로그 ID 순서가 같다');
+  assert.deepEqual(Object.keys(ADDON_META),ADDON_CATALOG.map(item=>item.id),'서버와 직원 화면 메타 키가 같다');
+  assert.deepEqual(uiLimits,{requests:ADDON_LIMITS.requests,open:ADDON_LIMITS.open},'서버와 고객 화면 한도 상수가 같다(CA1)');
+  for(const id of NEW_IDS){
+    const studio={};
+    run(studio,{action:'addon_request',addonId:id,note:`${id} 신청`,storeUrl:''});
+    const req=studio.addons.requests[0];
+    assert.equal(req.addonId,id);
+    assert.equal(req.status,'sent');
+    assert.equal(req.amount,null);
+    run(studio,{action:'addon_update',requestId:req.id,status:'quoted',amount:250000,staffNote:'시안과 일정 안내드렸어요.'},{staff:true});
+    assert.equal(studio.addons.requests[0].status,'quoted');
+    assert.equal(studio.addons.requests[0].amount,250000);
+  }
+  // CA1: 한 스튜디오에서 4건 동시 요청은 허용하고 5번째 동시 요청은 409로 막는다
+  const shared={};
+  for(const id of NEW_IDS.slice(0,4))run(shared,{action:'addon_request',addonId:id,note:'',storeUrl:''});
+  assert.equal(openAddonRequests(shared).length,4);
+  assert.throws(()=>run(shared,{action:'addon_request',addonId:NEW_IDS[4],note:'',storeUrl:''}),err=>err.status===409);
+  // GPT GA1·GA3·CA2: 카탈로그 밖 저장 요청도 직원·고객 보기 모두 집계·노출되고 직원이 닫으면 상태·closed·trail까지 남는다
+  const legacyStudio={addons:{schemaVersion:1,requests:[{id:'22222222-2222-4222-8222-222222222222',addonId:'future-removed-addon',name:'미래 서비스',status:'sent',note:'',storeUrl:'',amount:null,staffNote:'',at:AT,updatedAt:AT,updatedBy:'담당자',closed:null,trail:[{kind:'sent',at:AT,by:'customer'}]}]}};
+  assert.equal(openAddonRequests(legacyStudio).length,1,'닫기 전 카탈로그 밖 열린 요청이 1건 집계된다');
+  const legacyClient=addonRequestsView(legacyStudio,{staff:false});
+  assert.equal(legacyClient.requests.length,1,'고객 보기에도 집계 일치용으로 전달되며 updatedBy는 빠진다(GA3)');
+  assert.equal(Object.hasOwn(legacyClient.requests[0],'updatedBy'),false);
+  assert.equal(addonRequestsView(legacyStudio,{staff:true}).requests.length,1,'직원 보기에서는 미지 ID도 노출되어 닫기·관리가 가능하다');
+  run(legacyStudio,{action:'addon_update',requestId:'22222222-2222-4222-8222-222222222222',status:'closed',staffNote:'정리 완료'},{staff:true});
+  assert.equal(legacyStudio.addons.requests[0].status,'closed');
+  assert.equal(legacyStudio.addons.requests[0].closed?.why,'정리 완료');
+  assert.equal(legacyStudio.addons.requests[0].trail.at(-1)?.kind,'closed');
+  assert.equal(openAddonRequests(legacyStudio).length,0);
 });
