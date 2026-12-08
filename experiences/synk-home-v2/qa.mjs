@@ -1,0 +1,527 @@
+// synk.im SYNK 2.0 전수 점검. node experiences/synk-home-v2/qa.mjs
+// 1단계(정적, 항상): 20쪽과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
+//   필수 머리 태그와 스크립트, 방문 측정 태그(tools/lib/사이트방문범위.js의 counterInstallation), 바닥 기준일,
+//   내부 링크와 앵커, 확정문구표 문구, publish-platform-release.cjs planSite 실증(0.5.44 → 0.5.99 모의 매니페스트)
+// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 20쪽 × 1440×900, 390×844 + 홈 둘 320×568에서
+//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈 선언문 2줄과 받침 1줄, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
+// 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만)
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import Module, { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { start, localFile, PUBLIC, LIVE } from './serve.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, '../..');
+const require = createRequire(import.meta.url);
+const ARGS = new Set(process.argv.slice(2));
+const SHOT_DIR = path.join(REPO, '.tmp/v2-qa-shots');
+
+const ROUTES = [
+  '/', '/entertainment/', '/entertainment/artist/', '/entertainment/contents/', '/entertainment/academy/', '/entertainment/life/',
+  '/entertainment/marketing/', '/ai/', '/korean/', '/study-abroad/', '/studio/', '/shift/', '/shift/solio/', '/shift/shortform/',
+  '/shift/motif/', '/founder/', '/en/', '/en/entertainment/', '/en/shift/', '/en/founder/',
+];
+const PAIRS = { '/': '/en/', '/entertainment/': '/en/entertainment/', '/shift/': '/en/shift/', '/founder/': '/en/founder/' };
+const fileOf = (route) => path.join(PUBLIC, route.replace(/^\//, ''), 'index.html');
+
+const fails = [], warns = [];
+const fail = (m) => { fails.push(m); console.log('  ✗ ' + m); };
+const warn = (m) => { if (warns.includes(m)) return; warns.push(m); console.log('  ! ' + m); };
+const ok = (m) => console.log('  ✓ ' + m);
+
+const decode = (s) => s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/&middot;/g, '·').replace(/&mdash;/g, '—').replace(/&ndash;/g, '–').replace(/&copy;/g, '©')
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, '&');
+const strip = (html, sep) => decode(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<head[\s\S]*?<\/head>/i, '').replace(/<[^>]+>/g, sep)).replace(/\s+/g, ' ').trim();
+
+/* ───────── tools/공개.js 의 검사 꼴을 그대로 읽는다 ───────── */
+function publicRules() {
+  const src = fs.readFileSync(path.join(REPO, 'tools/공개.js'), 'utf8');
+  const lit = (name) => {
+    const m = src.match(new RegExp('^const ' + name + ' = (\\/.*\\/[a-z]*);$', 'm'));
+    if (!m) throw new Error('tools/공개.js에서 ' + name + ' 꼴을 찾지 못함');
+    return new Function('return ' + m[1])();
+  };
+  const 덩어리 = src.match(/^const 덩어리빼기 = (.*);$/m);
+  const 거둔 = JSON.parse(fs.readFileSync(path.join(REPO, 'tools/lib/거둔말.json'), 'utf8')).말.map((x) => ({ 꼴: new RegExp(x.꼴), 까닭: x.까닭 }));
+  return { AI이름: lit('AI이름'), AI한글이름: lit('AI한글이름'), AI표현: lit('AI표현'), 내부경로: lit('내부경로'), 거둔, 덩어리빼기: new Function('return ' + 덩어리[1])() };
+}
+/* tools/lib/사이트방문범위.js 의 counterInstallation(내보내지 않은 함수)을 같은 원문으로 불러온다 */
+function loadCounterInstallation() {
+  const file = path.join(REPO, 'tools/lib/사이트방문범위.js');
+  const m = new Module(file);
+  m.filename = file;
+  m.paths = Module._nodeModulePaths(path.dirname(file));
+  m._compile(fs.readFileSync(file, 'utf8') + '\nmodule.exports.counterInstallation = counterInstallation;', file);
+  return m.exports.counterInstallation;
+}
+
+/* ───────── 1단계 ───────── */
+console.log('1단계 정적 검사');
+const html = {};
+for (const r of ROUTES) {
+  if (!fs.existsSync(fileOf(r))) { fail(`${r} 파일 없음 (${path.relative(REPO, fileOf(r))})`); continue; }
+  html[r] = fs.readFileSync(fileOf(r), 'utf8');
+}
+if (Object.keys(html).length === ROUTES.length) ok(`한국어 16쪽과 영어 4쪽, 모두 ${ROUTES.length}쪽 있음`);
+
+// 1-1. 금지 문자, AI 이름과 표현, 내부 경로, 거둔 말: 20쪽과 public/ 안 모든 글 파일(css, js, svg, json…)
+const rules = publicRules();
+const textFiles = [];
+(function walk(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p);
+    else if (/\.(html?|css|m?js|json|txt|xml|svg|webmanifest|md)$/i.test(e.name)) textFiles.push(p);
+  }
+})(PUBLIC);
+let banHits = 0;
+for (const f of textFiles) {
+  const rel = path.relative(PUBLIC, f);
+  const lines = fs.readFileSync(f, 'utf8').split('\n');
+  lines.forEach((raw, i) => {
+    const line = decode(raw);
+    for (const c of ['·', '—', '–']) if (line.includes(c)) { banHits++; fail(`${rel}:${i + 1} 금지 문자 「${c}」 ${line.trim().slice(0, 80)}`); }
+    const t = rules.덩어리빼기(raw);
+    const m = t.match(rules.AI이름) || t.match(rules.AI한글이름) || t.match(rules.AI표현);
+    if (m) { banHits++; fail(`${rel}:${i + 1} 공개.js AI 이름 또는 표현 「${m[0]}」`); }
+    const p = t.match(rules.내부경로);
+    if (p) { banHits++; fail(`${rel}:${i + 1} 공개.js 내부 경로 「${p[0]}」`); }
+    for (const g of rules.거둔) { const x = t.match(g.꼴); if (x) { banHits++; fail(`${rel}:${i + 1} 거둔 말 「${x[0]}」(${g.까닭})`); } }
+  });
+}
+if (!banHits) ok(`글 파일 ${textFiles.length}개: 가운뎃점, 줄표, AI 이름과 표현, 내부 경로, 거둔 말 0건(tools/공개.js 꼴 그대로)`);
+
+// 1-2. 외부 글꼴과 CDN
+let cdn = 0;
+for (const f of textFiles) {
+  const s = fs.readFileSync(f, 'utf8');
+  if (/fonts\.googleapis|fonts\.gstatic|use\.typekit|cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.|fonts\.cdnfonts|@import\s/i.test(s)) { cdn++; fail(`${path.relative(PUBLIC, f)}: 외부 글꼴 또는 CDN 호출`); }
+}
+const css = fs.readFileSync(path.join(PUBLIC, 'assets/v13/lando.css'), 'utf8');
+for (const [, u] of css.matchAll(/url\(([^)]+)\)/g)) {
+  const p = u.replace(/['"]/g, '');
+  if (!p.startsWith('/assets/v13/fonts/')) { cdn++; fail(`lando.css: 글꼴 주소가 /assets/v13/fonts/ 밖 ${p}`); }
+  else if (!fs.existsSync(path.join(PUBLIC, p))) { cdn++; fail(`lando.css: 글꼴 파일 없음 ${p}`); }
+}
+if (!cdn) ok('외부 글꼴과 CDN 호출 0건, 글꼴 5종 /assets/v13/fonts/ 절대 경로');
+for (const gone of ['shift-office.webp', 'mkt-omitok.webp']) if (fs.existsSync(path.join(PUBLIC, 'assets/v13/img', gone))) fail(`쓰지 않기로 한 그림이 남음 ${gone}`);
+if (fs.existsSync(path.join(HERE, 'assets'))) fail('옛 experiences/synk-home-v2/assets/ 폴더가 남아 public/assets/와 겹침');
+
+// 1-3. 필수 머리 태그와 스크립트, 바닥 기준일
+const counterInstallation = loadCounterInstallation();
+const CLARITY = 'if(c.location.hostname!=="synk.im"||c.navigator.webdriver)return;';
+let tagBad = 0;
+const need = (r, cond, msg) => { if (!cond) { tagBad++; fail(`${r}: ${msg}`); } };
+const count = (s, re) => (s.match(re) || []).length;
+for (const [r, s] of Object.entries(html)) {
+  const head = (s.match(/<head>([\s\S]*?)<\/head>/) || [, ''])[1];
+  need(r, counterInstallation(s) === 'installed', `방문 측정 태그 판정 ${counterInstallation(s)}(정확히 1회, type="module"만)`);
+  need(r, count(s, /<script type="module" src="\/assets\/v10\/visit-count\.js\?v=37cff7e301e4"><\/script>/g) === 1, 'visit-count.js 태그 꼴');
+  need(r, count(s, /<script type="module" src="\/social-conversion\.js\?v=07c3d1bb5c11"><\/script>/g) === 1, 'social-conversion.js');
+  need(r, count(s, /<script type="module" src="\/assets\/v12\/concierge-widget\.js\?v=20261208-solio"><\/script>/g) === 1, 'concierge-widget.js');
+  need(r, s.includes(CLARITY) && s.includes('"clarity","script","z67ez8kfp3"'), 'Clarity 스니펫');
+  need(r, /<link rel="icon" href="\/assets\/v13\/img\/favicon\.svg" type="image\/svg\+xml">/.test(head) && head.includes('href="/assets/favicon-synk-20260919-32.png"'), '파비콘 둘');
+  need(r, head.includes(`<link rel="canonical" href="https://synk.im${r}">`), 'canonical');
+  need(r, head.includes(`<meta property="og:url" content="https://synk.im${r}">`), 'og:url');
+  for (const p of ['og:title', 'og:description', 'og:image']) need(r, new RegExp(`<meta property="${p}" content="[^"]+">`).test(head), p);
+  need(r, head.includes('<meta name="twitter:card" content="summary_large_image">'), 'twitter:card');
+  need(r, /<title>[^<]+<\/title>/.test(head) && /<meta name="description" content="[^"]+">/.test(head), 'title과 description');
+  need(r, s.includes(`<html lang="${r.startsWith('/en/') ? 'en' : 'ko'}">`), 'html lang');
+  const ko = r.startsWith('/en/') ? Object.keys(PAIRS).find((k) => PAIRS[k] === r) : r;
+  if (PAIRS[ko]) need(r, head.includes(`hreflang="ko" href="https://synk.im${ko}"`) && head.includes(`hreflang="en" href="https://synk.im${PAIRS[ko]}"`) && head.includes('hreflang="x-default"'), 'hreflang ko, en, x-default');
+  need(r, /<footer class="foot">[\s\S]*<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-09">2026\.12\.09<\/time><\/span>/.test(s), '바닥 foot-bottom 기준일 2026.12.09');
+  need(r, /<a class="logo" href="\/(en\/)?"><img [^>]*src="\/assets\/v13\/img\/synk-master-white\.svg" alt="SYNK"/.test(s), '상단 로고');
+  need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) && s.includes('href="/ub/?lang=mn"'), '휴대폰 메뉴 단추와 MN');
+  const isHome = r === '/' || r === '/en/';
+  if (isHome) {
+    need(r, s.includes("'#atlas':a+'/founder/#atlas'") && s.includes("'#drama':a+'/classroom/'") && s.includes("'#founder':a+'/founder/#who'"), '해시 넘김 스크립트');
+    need(r, /<script defer src="\/desktop\/releases\/client\.js\?v=b41a73f06e57"><\/script>\n<\/body>/.test(s), '</body> 바로 앞 client.js');
+  }
+  if (r === '/') {
+    need(r, head.includes('name="google-site-verification" content="0BvUf-mqDD6w2BHWJ4mze6k56M66_DqZ9Yf35URKfP8"') && head.includes('name="msvalidate.01" content="B5727CE80B8FBF3097822DE56E930BEB"') && head.includes('name="naver-site-verification" content="38e5ac6390392115cfbb04aa9860a59f798a5294"'), '검색 인증 메타 3종');
+  }
+}
+if (!tagBad) ok('20쪽 필수 태그: 방문 측정 1회(counterInstallation installed), 전환, 컨시어지, Clarity, 파비콘, canonical, hreflang, OG, twitter, 바닥 기준일, 홈 인증 메타와 해시 넘김, client.js');
+
+// 1-4. 홈 둘의 PC 앱 내려받기와 새 소식 계약
+const REL = 'https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.44/SYNK-Platform-Preview-0.5.44-Signal-';
+for (const r of ['/', '/en/']) {
+  const s = html[r] || '';
+  let bad = 0;
+  const chk = (c, m) => { if (!c) { bad++; fail(`${r}: ${m}`); } };
+  chk(/<section [^>]*id="platform" data-platform-version="0\.5\.44"/.test(s), 'section#platform data-platform-version="0.5.44"');
+  chk(s.includes('<span id="platform-get" class="anchor" aria-hidden="true"></span>'), 'span#platform-get');
+  for (const f of ['win-x64.exe', 'mac-arm64.dmg', 'mac-x64.dmg']) chk(s.includes(REL + f), '0.5.44 ' + f);
+  chk(s.includes('https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-0.5.44'), 'releases/tag/platform-preview-0.5.44');
+  chk(/<details class="pf-help"><summary>/.test(s), 'details.pf-help');
+  const start = s.indexOf('id="now"'), end = s.indexOf('</section>', start);
+  chk(start > 0 && /<section class="band dk" id="news"/.test(s), 'section#news 안의 #now');
+  const lists = [...s.slice(start, end).matchAll(/<ol class="news">([\s\S]*?)<\/ol>/g)];
+  chk(lists.length === 2, `ol.news 둘(펼친 셋, 접힌 셋) 지금 ${lists.length}`);
+  lists.forEach((m, i) => { const g = m[1].match(/<li>[\s\S]*?<\/li>/g) || []; chk(g.join('') === m[1] && g.length === 3, `ol.news ${i + 1}번째 안에 <li> 셋만 빈칸 없이`); });
+  chk(lists[0] && lists[0][1].startsWith('<li><a href="#platform-get"><time datetime="2026-12-09">2026.12.09</time>'), '첫 소식이 #platform-get, 2026.12.09');
+  if (!bad) ok(`${r}: #platform 0.5.44 세 주소와 SHA-256, 설치 안내, #now 소식 3+3 구조`);
+}
+
+// 1-5. planSite 실증(0.5.44 → 0.5.99)
+{
+  const pub = require(path.join(REPO, 'desktop/tools/publish-platform-release.cjs'));
+  const v = '0.5.99', id = 'platform-preview-' + v;
+  const art = (platform, arch, file) => ({ platform, arch, url: `https://github.com/unmet23-lab/synk-policy/releases/download/${id}/SYNK-Platform-Preview-${v}-Signal-${file}`, bytes: 1000, sha256: 'a'.repeat(64), asarSHA256: 'b'.repeat(64) });
+  const manifest = { schemaVersion: 1, product: 'platform', channel: 'preview', version: v, releaseId: id, buildId: 'qa', publishedAt: '2026-12-20T03:00:00Z',
+    artifacts: [art('win32', 'x64', 'win-x64.exe'), art('darwin', 'arm64', 'mac-arm64.dmg'), art('darwin', 'x64', 'mac-x64.dmg')] };
+  const clientDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-qa-'));
+  const clientFile = path.join(clientDir, 'client.js');
+  fs.writeFileSync(clientFile, '// qa 모의 client.js\n');
+  const hash = crypto.createHash('sha256').update('// qa 모의 client.js\n').digest('hex').slice(0, 12);
+  let writes = [];
+  try { writes = pub.planSite({ publicDir: PUBLIC, manifest, clientFile }); } catch (e) { fail('planSite 실행 실패: ' + e.message); }
+  const pages = ['index.html', 'en/index.html', 'shift/index.html', 'en/shift/index.html', 'founder/index.html', 'en/founder/index.html'];
+  let bad = 0;
+  const chk = (c, m) => { if (!c) { bad++; fail('planSite ' + m); } };
+  for (const rel of pages) {
+    const w = writes.find((x) => x.relative === rel);
+    chk(w, `${rel}: 치환 결과 없음`);
+    if (!w) continue;
+    const before = fs.readFileSync(path.join(PUBLIC, rel), 'utf8');
+    chk(!w.value.includes('0.5.44'), `${rel}: 0.5.44가 남음`);
+    chk(/<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-20">2026\.12\.20<\/time>/.test(w.value), `${rel}: 바닥 기준일이 2026-12-20으로 안 바뀜`);
+    chk(counterInstallation(w.value) === 'installed', `${rel}: 치환 뒤 방문 측정 태그 ${counterInstallation(w.value)}`);
+    if (rel.endsWith('index.html') && (rel === 'index.html' || rel === 'en/index.html')) {
+      for (const a of manifest.artifacts) chk(w.value.includes(a.url), `${rel}: 새 ${a.platform}-${a.arch} 주소 없음`);
+      chk(w.value.includes('releases/tag/' + id), `${rel}: 새 tag 주소 없음`);
+      chk(/id="platform" data-platform-version="0\.5\.99"/.test(w.value), `${rel}: data-platform-version 0.5.99 아님`);
+      chk((w.value.match(/Preview 0\.5\.99/g) || []).length >= 4, `${rel}: Preview 0.5.99 글자 부족`);
+      chk(w.value.includes('<ol class="news"><li><a href="#platform-get"><time datetime="2026-12-20">2026.12.20</time>'), `${rel}: 첫 소식 날짜가 판을 낸 날로 안 바뀜`);
+      chk(count(w.value, /client\.js/g) === 1 && w.value.includes(`<script defer src="/desktop/releases/client.js?v=${hash}"></script>\n</body>`), `${rel}: client.js가 하나로 </body> 앞에 다시 붙지 않음`);
+      // 소식 둘째 판을 다시 돌려도 같은 모양(멱등)
+      chk(pub.updateHomeNews(w.value, manifest) === w.value, `${rel}: updateHomeNews 두 번째 적용이 결과를 바꿈`);
+    } else chk(w.value.length - before.length < 200, `${rel}: 기준일 말고도 크게 바뀜`);
+  }
+  fs.rmSync(clientDir, { recursive: true, force: true });
+  if (!bad && writes.length) ok(`planSite 실증: 6쪽(index, en/index, shift, en/shift, founder, en/founder) 0.5.44 → 0.5.99 치환 오류 0건, 소식 날짜, 기준일, client.js 다시 붙음`);
+  if (!fs.readFileSync(fileOf('/shift/solio/'), 'utf8').includes('/desktop/releases/client.js')) fail('/shift/solio/: planSite 목록 밖이라 client.js로 내려받기 주소를 맞춰야 함');
+}
+
+// 1-6. 내부 링크와 앵커
+const ids = (s) => new Set([...s.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+const liveCache = new Map();
+let offline = ARGS.has('--offline');
+async function live(p) {
+  if (liveCache.has(p)) return liveCache.get(p);
+  const job = (async () => {
+    for (let i = 0; i < 2; i++) {
+      try {
+        const res = await fetch(LIVE + p, { redirect: 'follow', signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'synk-home-v2-qa' } });
+        const body = /text\/html/.test(res.headers.get('content-type') || '') ? await res.text() : (res.body?.cancel(), '');
+        return { status: res.status, body };
+      } catch (e) { if (i) return { status: 0, error: e.message }; }
+    }
+  })();
+  liveCache.set(p, job);
+  return job;
+}
+{
+  let links = 0, broken = 0;
+  const pending = [];
+  for (const [r, s] of Object.entries(html)) {
+    const own = ids(s);
+    const refs = [...s.matchAll(/<(a|link|script|img|source|video)\b[^>]*?\s(href|src|srcset|poster)="([^"]+)"/g)].map((m) => m[3]);
+    for (const raw of refs) {
+      const ref = decode(raw);
+      if (/^(mailto:|tel:|data:)/.test(ref)) continue;
+      if (/^https?:/.test(ref) && !/^https:\/\/synk\.im\//.test(ref)) continue;
+      links++;
+      const u = new URL(ref, 'https://synk.im' + r);
+      const hash = decodeURIComponent(u.hash.slice(1));
+      if (ref.startsWith('#') || ref.startsWith('?') || u.pathname === r) {
+        if (hash && !own.has(hash)) { broken++; fail(`${r}: 같은 쪽 앵커 #${hash} 없음`); }
+        continue;
+      }
+      const hit = localFile(decodeURIComponent(u.pathname));
+      // experiences/ 원본으로 서빙하는 입구는 라이브에 이미 있는지 따로 본다(없으면 이 판과 함께 올려야 한다)
+      if (hit && hit.mounted && !offline) pending.push(live(u.pathname).then((res) => { if (res.status !== 200) warn(`${u.pathname}: 로컬 experiences/ 원본으로 열리지만 라이브 synk.im에는 아직 없음(${res.status || res.error}). 이 판과 함께 공개해야 링크가 살아 있음`); }));
+      if (hit && hit.file) {
+        if (hash && hit.file.endsWith('.html')) {
+          const other = fs.readFileSync(hit.file, 'utf8');
+          if (!ids(other).has(hash)) { broken++; fail(`${r}: ${ref}의 #${hash} 앵커 없음`); }
+        }
+        continue;
+      }
+      if (hit && hit.redirect) continue;
+      if (offline) continue;
+      pending.push(live(u.pathname + u.search).then((res) => {
+        if (!res.status) { warn(`${r}: ${ref} 라이브 확인 못함(${res.error})`); return; }
+        if (res.status >= 400) { broken++; fail(`${r}: ${ref} 라이브 ${res.status}`); return; }
+        if (hash && res.body && !new RegExp(`id=["']${hash.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`).test(res.body)) warn(`${u.pathname}#${hash}: 라이브 쪽 원문에 이 앵커가 없음(쪽 스크립트가 만들거나 해시로 화면을 고르는 주소)`);
+      }));
+    }
+  }
+  await Promise.all(pending);
+  if (offline) warn('라이브 synk.im 주소 확인 건너뜀(--offline)');
+  if (!broken) ok(`내부 링크 ${links}건: public/ 파일과 앵커, experiences/ 세 입구, 라이브 synk.im 주소${offline ? '(건너뜀)' : ` ${liveCache.size}곳`} 깨짐 0건`);
+}
+
+// 1-7. 확정문구표 문구가 화면 글에 그대로 있는지
+function copyTargets(md, routeOf) {
+  const want = new Map();
+  let cur = null;
+  for (const line of md.split('\n')) {
+    if (/^## /.test(line)) cur = routeOf(line);
+    if (!cur || /^>/.test(line) || /^#/.test(line)) continue;
+    for (const [, t] of line.matchAll(/`([^`]+)`/g)) {
+      if (/[<>=]|\.(webp|html|svg|cjs|js|jpg|png|pdf|mp4|exe|dmg)\b|^[#/]|^https?:|^mailto:|^\?|→|^#[0-9a-f]{3,6}$|^(dk2?|band|of|wh)\b|^[0-9.]+$|^gemini-|^(Claude|GPT|Gemini)/.test(t)) continue;
+      if (t.length < 2 || /^[a-z][A-Za-z0-9-]*$/.test(t)) continue;
+      for (const r of cur) { if (!want.has(r)) want.set(r, new Set()); want.get(r).add(t); }
+    }
+  }
+  return want;
+}
+const KO_ROUTES = ROUTES.filter((r) => !r.startsWith('/en/'));
+const EN_ROUTES = ROUTES.filter((r) => r.startsWith('/en/'));
+// 확정문구표와 일부러 다르게 둔 곳(까닭을 남긴다)
+const DEVIATE = new Map([
+  ['/shift/:Claude, GPT, Gemini', '공개.js AI 이름 검사 치환표(0절)'],
+]);
+{
+  const ko = fs.readFileSync(path.join(HERE, '확정문구표_공개정본.md'), 'utf8');
+  const en = fs.readFileSync(path.join(HERE, '확정문구표_영문정본.md'), 'utf8');
+  const koWant = copyTargets(ko, (line) => {
+    if (/^## [01]\./.test(line)) return /^## 1\./.test(line) ? KO_ROUTES : null;
+    const m = line.match(/\(`(\/[^`]*)`/);
+    return m && KO_ROUTES.includes(m[1]) ? [m[1]] : (/홈 \(`\/`/.test(line) ? ['/'] : null);
+  });
+  const enWant = copyTargets(en, (line) => {
+    if (/^## 0\./.test(line)) return EN_ROUTES;
+    const m = line.match(/\(`\/en\/([a-z]*)\/?index\.html`\)/);
+    return m ? ['/en/' + (m[1] ? m[1] + '/' : '')] : null;
+  });
+  let total = 0, miss = 0;
+  for (const [want, label] of [[koWant, '한국어'], [enWant, '영어']]) {
+    for (const [r, set] of want) {
+      if (!html[r]) continue;
+      const a = strip(html[r], ''), b = strip(html[r], ' ');
+      const title = decode((html[r].match(/<title>([\s\S]*?)<\/title>/) || [, ''])[1]);
+      const desc = decode((html[r].match(/<meta name="description" content="([^"]*)">/) || [, ''])[1]);
+      const alts = [...html[r].matchAll(/\s(?:alt|aria-label)="([^"]*)"/g)].map((m) => decode(m[1]));
+      const all = [a, b, title, desc, ...alts].join('\n');
+      for (const t of set) {
+        total++;
+        if (all.includes(t)) continue;
+        if (DEVIATE.has(r + ':' + t)) continue;
+        miss++;
+        fail(`${r}: ${label} 확정 문구 빠짐 「${t}」`);
+      }
+    }
+  }
+  if (!miss) ok(`확정문구표(한국어, 영어) 문구 ${total}건이 쪽마다 글자 그대로 들어 있음`);
+}
+
+const staticFails = fails.length;
+console.log(staticFails ? `1단계 실패 ${staticFails}건` : `1단계 통과${warns.length ? `(알림 ${warns.length}건)` : ''}`);
+if (ARGS.has('--static')) process.exit(staticFails ? 1 : 0);
+
+/* ───────── 2단계 ───────── */
+let chromium = null;
+try { chromium = require('playwright').chromium; } catch {
+  try { chromium = (await import('playwright')).chromium; } catch { /* 없음 */ }
+}
+if (!chromium) {
+  console.log('2단계 건너뜀: playwright 모듈이 없습니다(npm i -D playwright 뒤 다시 실행). 1단계 결과만 반영합니다.');
+  process.exit(staticFails ? 1 : 0);
+}
+// 작업 폴더 경로가 길면 Chromium의 소켓 경로가 넘쳐 시작하지 못한다
+if (os.tmpdir().length > 60 && fs.existsSync('/tmp')) process.env.TMPDIR = '/tmp';
+const CANDIDATES = process.platform === 'win32'
+  ? ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe']
+  : process.platform === 'darwin'
+    ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium']
+    : ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/snap/bin/chromium'];
+let browser = null, browserName = '';
+for (const exe of CANDIDATES.filter((f) => fs.existsSync(f))) {
+  try { browser = await chromium.launch({ executablePath: exe }); browserName = exe; break; } catch { /* 다음 후보 */ }
+}
+if (!browser) { try { browser = await chromium.launch(); browserName = 'playwright 내장 Chromium'; } catch { /* 없음 */ } }
+if (!browser) {
+  console.log('2단계 건너뜀: 이 컴퓨터에서 Chrome/Chromium을 찾지 못했습니다(npx playwright install chromium 뒤 다시 실행). 1단계 결과만 반영합니다.');
+  process.exit(staticFails ? 1 : 0);
+}
+console.log(`2단계 실제 브라우저 점검 (${browserName}, ${browser.version()})`);
+fs.mkdirSync(SHOT_DIR, { recursive: true });
+let server;
+try {
+  server = await start(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const slug = (r) => (r === '/' ? 'home' : r.replace(/^\/|\/$/g, '').replace(/\//g, '-'));
+
+  async function open(r, w, h) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('console', (m) => { if (m.type() === 'error') errs.push('콘솔 ' + m.text().slice(0, 200)); });
+    page.on('pageerror', (e) => errs.push('페이지 ' + e.message.slice(0, 200)));
+    page.on('requestfailed', (q) => { if (q.url().startsWith(base) && !/net::ERR_ABORTED/.test(q.failure()?.errorText || '')) errs.push('요청 실패 ' + q.url().slice(base.length)); });
+    page.on('response', (q) => { if (q.url().startsWith(base) && q.status() >= 400) errs.push(`응답 ${q.status()} ${q.url().slice(base.length)}`); });
+    await page.goto(base + r, { waitUntil: 'load' });
+    await page.evaluate(async () => {
+      for (const i of document.images) i.loading = 'eager';
+      for (let y = 0; y < document.body.scrollHeight; y += innerHeight * 0.8) { scrollTo(0, y); await new Promise((ok) => setTimeout(ok, 25)); }
+      scrollTo(0, 0);
+      await Promise.all([...document.images].map((i) => (i.complete ? 0 : new Promise((ok) => { i.onload = i.onerror = ok; setTimeout(ok, 8000); }))));
+      await Promise.all([...document.images].map((i) => (typeof i.decode === 'function' ? i.decode().catch(() => {}) : 0)));
+      await document.fonts.ready;
+    });
+    await page.waitForTimeout(150);
+    return { ctx, page, errs };
+  }
+  const measure = (page) => page.evaluate(() => {
+    const de = document.documentElement;
+    const shown = (el) => !!(el.offsetParent || el.getClientRects().length);
+    const broken = [...document.images].filter((i) => shown(i) && (!i.complete || !i.naturalWidth)).map((i) => i.getAttribute('src'));
+    const lines = (el) => { if (!el) return -1; const lh = parseFloat(getComputedStyle(el).lineHeight); return Math.round(el.getBoundingClientRect().height / lh); };
+    const wide = [...document.querySelectorAll('body *')].filter((el) => {
+      const b = el.getBoundingClientRect();
+      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.foot .word,.side.r,nav#gnb,.tour-tabs,[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
+    }).slice(0, 4).map((el) => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''));
+    const overlap = [...document.querySelectorAll('.hof-head')].flatMap((head) => {
+      const h2 = head.querySelector('h2'), side = head.querySelector('.hof-side');
+      if (!h2 || !side) return [];
+      const hb = h2.getBoundingClientRect(), sb = side.getBoundingClientRect();
+      const sameRow = hb.bottom > sb.top + 4 && sb.bottom > hb.top + 4;
+      const spanMax = Math.max(hb.right, ...[...h2.querySelectorAll('span')].map((s) => s.getBoundingClientRect().right));
+      return sameRow && spanMax > sb.left - 8 ? [`hof-head(${Math.round(spanMax - sb.left)}px)`] : [];
+    });
+    const h1 = document.querySelector('.say h1');
+    return { sw: de.scrollWidth, cw: de.clientWidth, bsw: document.body.scrollWidth, broken, wide: [...wide, ...overlap], l1: lines(document.querySelector('.say h1 .l1')), l2: lines(document.querySelector('.say h1 .l2')), h1: lines(h1), sub: lines(document.querySelector('.say .sub')), h1fs: h1 && getComputedStyle(h1).fontSize };
+  });
+
+  const runs = [];
+  for (const r of ROUTES) for (const [w, h] of [[1440, 900], [390, 844]]) runs.push([r, w, h]);
+  runs.push(['/', 320, 568], ['/en/', 320, 568]);
+  for (const [r, w, h] of runs) {
+    const tag = `${r} ${w}×${h}`;
+    const { ctx, page, errs } = await open(r, w, h);
+    const m = await measure(page);
+    const bad = [...errs];
+    if (m.broken.length) bad.push('깨진 그림 ' + m.broken.join(', '));
+    if (m.sw > m.cw || m.bsw > m.cw) bad.push(`가로 넘침 scrollWidth ${Math.max(m.sw, m.bsw)} > ${m.cw}`);
+    if (m.wide.length) bad.push('화면 밖으로 나간 요소 ' + m.wide.join(', '));
+    const home = r === '/' || r === '/en/';
+    if (home && (m.l1 !== 1 || m.l2 !== 1 || m.h1 !== 2 || m.sub !== 1)) bad.push(`홈 선언문 h1 ${m.h1}줄(l1 ${m.l1}, l2 ${m.l2}), 받침 ${m.sub}줄`);
+    if (w <= 860) {
+      const menu = await page.evaluate(async () => {
+        const b = document.querySelector('.top .menu'), nav = document.querySelector('#gnb');
+        if (!b || !nav) return 'no-button';
+        const tb = b.getBoundingClientRect(), lg = document.querySelector('.top .logo').getBoundingClientRect();
+        if (tb.left < lg.right || tb.right > innerWidth || tb.height > 48) return 'overlap';
+        const wait = () => new Promise((ok) => setTimeout(ok, 80));
+        b.click(); await wait();
+        const opened = b.getAttribute('aria-expanded') === 'true' && getComputedStyle(nav).visibility === 'visible' && document.documentElement.classList.contains('nav-open');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await new Promise((ok) => setTimeout(ok, 400));
+        const closed = b.getAttribute('aria-expanded') === 'false' && getComputedStyle(nav).visibility === 'hidden';
+        b.click(); await wait();
+        return opened && closed && b.getAttribute('aria-expanded') === 'true' ? 'ok' : `toggle-broken(open ${opened}, esc ${closed})`;
+      });
+      if (menu !== 'ok') bad.push('휴대폰 메뉴 ' + menu);
+      else {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.waitForTimeout(120);
+        const reset = await page.evaluate(() => document.querySelector('.top .menu').getAttribute('aria-expanded') === 'false' && !document.documentElement.classList.contains('nav-open'));
+        if (!reset) bad.push('휴대폰 메뉴: 넓은 화면으로 바뀌어도 닫히지 않음');
+        await page.setViewportSize({ width: w, height: h });
+      }
+    }
+    if (bad.length) bad.forEach((b) => fail(`${tag}: ${b}`));
+    else ok(`${tag}${home ? ` (선언문 2줄 ${m.h1fs}, 받침 1줄)` : ` (h1 ${m.h1}줄)`}${w <= 860 ? ', 메뉴 열고 닫힘' : ''}`);
+    const name = `${slug(r)}-${w}`;
+    if (h === 568) await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
+    else {
+      await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
+      await page.screenshot({ path: path.join(SHOT_DIR, `${name}-full.png`), fullPage: true });
+    }
+    await ctx.close();
+  }
+
+  // /ai/ 커리큘럼 필터와 상세, #ask 문의 연동
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const { ctx, page, errs } = await open('/ai/', w, h);
+    const bad = [];
+    const visible = () => page.$$eval('.cur-row', (rs) => rs.filter((r) => !r.parentNode.hidden).map((r) => r.dataset.id));
+    const title = () => page.$eval('#curStageTitle', (e) => e.textContent);
+    if ((await visible()).length !== 8) bad.push('처음 과정 8개가 다 보이지 않음');
+    await page.click('#cur-tab-school');
+    const school = await visible();
+    if (school.join() !== 'literacy,pilot') bad.push('학교 거르기 결과 ' + school.join());
+    if ((await title()) !== 'AI 리터러시와 진로') bad.push('학교 거르기 뒤 상세가 첫 과정으로 안 바뀜');
+    if ((await page.getAttribute('#cur-tab-school', 'aria-selected')) !== 'true') bad.push('aria-selected 안 바뀜');
+    await page.click('#cur-tab-shop');
+    if ((await visible()).join() !== 'automation,maker,video,promo') bad.push('소상공인 거르기 결과 ' + (await visible()).join());
+    await page.click('#cur-tab-all');
+    await page.click('.cur-row[data-id="pilot"]');
+    if ((await title()) !== '중고등 AI 창작 워크숍') bad.push('과정 고르기 뒤 상세가 안 바뀜');
+    await page.click('#curStage .cur-more summary');
+    if (!(await page.$eval('#curStage .cur-more', (d) => d.open))) bad.push('세부 진행 순서가 안 펼쳐짐');
+    await page.click('#curStage .cur-go');
+    await page.waitForTimeout(250);
+    const c1 = await page.evaluate(() => ({ hidden: document.querySelector('#mailCtx').hidden, text: document.querySelector('#mailCtxText').textContent, href: document.querySelector('#mailBtn').href, q: location.search, inView: document.querySelector('#ask').getBoundingClientRect().top < innerHeight }));
+    if (c1.hidden || c1.text !== '선택한 과정: 중고등 AI 창작 워크숍') bad.push('#ask 선택 바 ' + JSON.stringify(c1.text));
+    if (!c1.href.includes(encodeURIComponent('AI 출강 문의: 중고등 AI 창작 워크숍'))) bad.push('메일 제목에 과정이 안 들어감');
+    if (!c1.q.includes('askKind=')) bad.push('주소에 askKind가 안 남음');
+    if (!c1.inView) bad.push('#ask로 이동하지 않음');
+    await page.click('#mailCtxClear');
+    const c2 = await page.evaluate(() => ({ hidden: document.querySelector('#mailCtx').hidden, href: document.querySelector('#mailBtn').getAttribute('href') }));
+    if (!c2.hidden || c2.href.includes(encodeURIComponent('워크숍'))) bad.push('선택 해제가 안 됨');
+    await page.click('#formats [data-ask-label="실무 집중 워크숍"]');
+    await page.waitForTimeout(250);
+    if ((await page.textContent('#mailCtxText')) !== '선택한 출강 과정: 실무 집중 워크숍') bad.push('출강 과정 단추가 #ask에 안 이어짐');
+    await page.reload({ waitUntil: 'load' });
+    if ((await page.textContent('#mailCtxText')) !== '선택한 출강 과정: 실무 집중 워크숍') bad.push('새로 고친 뒤 주소에서 선택을 되살리지 못함');
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {});
+    await page.click('#copyBtn');
+    await page.waitForFunction(() => /복사했습니다|직접 복사/.test(document.querySelector('#copyBtn').textContent), null, { timeout: 4000 }).catch(() => {});
+    const copied = await page.textContent('#copyBtn');
+    if (!/복사했습니다|직접 복사/.test(copied)) bad.push('메일 주소 복사 단추 반응 없음');
+    if (w === 1440) await page.screenshot({ path: path.join(SHOT_DIR, 'ai-ask-selected-1440.png') });
+    bad.push(...errs);
+    if (bad.length) bad.forEach((b) => fail(`/ai/ ${w}: ${b}`)); else ok(`/ai/ ${w}: 대상 거르기(학교 2, 소상공인 4, 전체 8), 상세 전환, 세부 펼침, #ask 선택 바와 메일 제목, 선택 해제, 출강 과정 단추, 새로 고침 복원, 주소 복사`);
+    await ctx.close();
+  }
+
+  // /studio/, /shift/solio/ 6단계 투어
+  for (const [r, prefix] of [['/studio/', 'pt'], ['/shift/solio/', 'st']]) {
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      const { ctx, page, errs } = await open(r, w, h);
+      const bad = [];
+      const state = () => page.evaluate((p) => [...document.querySelectorAll(`[id^="${p}-panel-"]`)].map((x) => (x.hidden ? 0 : 1)).join('') + '|' + [...document.querySelectorAll(`[id^="${p}-tab-"]`)].map((t) => (t.getAttribute('aria-selected') === 'true' ? 1 : 0)).join(''), prefix);
+      if ((await state()) !== '100000|100000') bad.push('처음 상태 ' + (await state()));
+      await page.click(`#${prefix}-tab-4`);
+      if ((await state()) !== '000100|000100') bad.push('4단계 누른 뒤 ' + (await state()));
+      await page.focus(`#${prefix}-tab-4`);
+      await page.keyboard.press('ArrowRight');
+      if ((await state()) !== '000010|000010') bad.push('오른쪽 화살표 뒤 ' + (await state()));
+      await page.keyboard.press('End');
+      if ((await state()) !== '000001|000001') bad.push('End 뒤 ' + (await state()));
+      const img = await page.$eval(`#${prefix}-panel-6 img`, (i) => ({ ok: i.complete && i.naturalWidth > 0, src: i.currentSrc }));
+      if (!img.ok) bad.push('6단계 화면 그림이 안 뜸 ' + img.src);
+      if (r === '/studio/') {
+        const v = await page.$eval('#way video', (x) => ({ poster: x.poster, src: x.currentSrc || x.src, controls: x.controls }));
+        if (!v.controls || !/pulse-film-dodam-20261109c\.mp4$/.test(v.src)) bad.push('대표작 영상 플레이어');
+      }
+      await page.$eval(`#${prefix}-tab-1`, (t) => t.scrollIntoView({ block: 'center' }));
+      if (w === 1440) await page.screenshot({ path: path.join(SHOT_DIR, `tour-${slug(r)}-1440.png`) });
+      bad.push(...errs);
+      if (bad.length) bad.forEach((b) => fail(`${r} 투어 ${w}: ${b}`)); else ok(`${r} ${w}: 6단계 투어 누름, 화살표, End 전환과 화면 그림`);
+      await ctx.close();
+    }
+  }
+  console.log(fails.length ? `2단계 포함 실패 ${fails.length}건` : `2단계 통과, 캡처 ${path.relative(REPO, SHOT_DIR)}/`);
+} finally {
+  await browser.close();
+  if (server) server.close();
+}
+if (warns.length) console.log(`알림 ${warns.length}건(실패 아님)`);
+process.exit(fails.length ? 1 : 0);
