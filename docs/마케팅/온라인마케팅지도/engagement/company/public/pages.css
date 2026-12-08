@@ -32,7 +32,8 @@
 }
 
 .auth-brand .brand-logo {
-  width: 54px;
+  width: auto;
+  height: 22px;
 }
 
 .auth-brand-badge {
