@@ -2,7 +2,7 @@
 // 자료는 모두 지어낸 것이다. 바깥 사이트 · 실제 로그인 서버는 부르지 않는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
+import {existsSync,mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
@@ -81,11 +81,28 @@ const manual=(f,n,over={},c)=>f.save({sourceId:null,requestId:REQ(n),...fields(o
 const many=(f,n)=>f.store.transaction(()=>{for(let i=0;i<n;i++)f.store.put(KINDS.deleted,designSourceKey('filler:'+i),{version:1,sourceId:'filler:'+i,templateId:null,active:true,revision:1,deletedAt:'2026-01-01T00:00:00.000Z',deletedBy:'x',restoredAt:null,reason:'',rowSnapshot:{title:'x',source:'',url:'',collectedAt:'2026-01-01',summary:'',facts:[],take:{where:'',how:'',gain:'',cost:'',risk:''}}});});
 
 test('제어 문자 · 비밀값 꼴은 솔리오 PC 앱(solio-member-file.cjs의 CONTROL · SECRET)과 한 글자도 다르지 않다',()=>{
+  // 모노레포 · 격리 배포 컨테이너(/candidate/) 양쪽에서 항상 확정 패턴(source · flags · 65,536자 · 대표 표본)을 먼저 검증한다
+  const EXPECTED_CONTROL=/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/;
+  const EXPECTED_SECRET=/(?:^|[^A-Za-z0-9])(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,})|-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/;
+  assert.equal(DESIGN_CONTROL.source,EXPECTED_CONTROL.source);assert.equal(DESIGN_CONTROL.flags,'');
+  assert.equal(DESIGN_SECRET.source,EXPECTED_SECRET.source);assert.equal(DESIGN_SECRET.flags,'');
+  for(let code=0;code<=0xffff;code++){const ch=String.fromCharCode(code);if(DESIGN_CONTROL.test(ch)!==EXPECTED_CONTROL.test(ch))assert.fail('CONTROL snapshot differs at U+'+code.toString(16));}
+  for(const ch of ['\u0000','\u007f','\u200b','\u202e','\ufeff'])assert.equal(DESIGN_CONTROL.test(ch),true);
+  assert.equal(DESIGN_CONTROL.test('안전한 디자인 설명 123'),false);
+  for(const sample of ['sk-ant-api03-'+'a'.repeat(24),'AIza'+'0'.repeat(32),'ghp_'+'a'.repeat(24),'AKIA'+'A'.repeat(16),'xoxb-'+'a'.repeat(12),'-----BEGIN PRIVATE KEY-----'])assert.equal(DESIGN_SECRET.test(sample),true);
+  assert.equal(DESIGN_SECRET.test('안전한 디자인 설명'),false);
+
+  // 회사 서버 격리 배포 컨테이너(/candidate/)만 release-manifest.json이 있고 desktop/src/solio-member-file.cjs가 빠진다.
+  // 일반 저장소 · CI에서는 solio-member-file.cjs가 옮겨지거나 지워지면 조용히 우회하지 않고 즉시 실패한다.
+  const repoRoot=new URL('../../../../../',import.meta.url);
+  const memberFile=new URL('desktop/src/solio-member-file.cjs',repoRoot);
+  if(existsSync(new URL('release-manifest.json',repoRoot))&&!existsSync(memberFile))return;
+
   const app=createRequire(import.meta.url)('../../../../../desktop/src/solio-member-file.cjs');
   assert.equal(DESIGN_SECRET.source,app.SECRET.source);assert.equal(DESIGN_SECRET.flags,app.SECRET.flags);
   for(let code=0;code<=0xffff;code++){const ch=String.fromCharCode(code);if(DESIGN_CONTROL.test(ch)!==app.CONTROL.test(ch))assert.fail('CONTROL differs at U+'+code.toString(16));}
   // 줄 번호에 기대지 않는다(GPT 6.2 SOL MAX GF6): 원문에서 선언 줄을 찾아 꼴 글자를 그대로 견준다
-  const source=readFileSync(new URL('../../../../../desktop/src/solio-member-file.cjs',import.meta.url),'utf8').split(/\r?\n/);
+  const source=readFileSync(memberFile,'utf8').split(/\r?\n/);
   const declared=name=>{const lines=source.filter(line=>line.startsWith(`const ${name} = `));assert.equal(lines.length,1,name);return lines[0];};
   assert.equal(declared('CONTROL'),`const CONTROL = /${DESIGN_CONTROL.source}/;`);
   assert.equal(declared('SECRET'),`const SECRET = /${DESIGN_SECRET.source}/;`);
