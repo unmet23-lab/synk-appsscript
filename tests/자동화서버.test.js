@@ -177,7 +177,7 @@ test('단위 목록은 설계 표 그대로다(시각 · 시한 · 자격 · 기
   const 표 = {
     'tip-sync': ['*:05,35:00', 15, 3, 2], 'tip-judge': ['*:20:00', 45, 5, 4], 'design-ref': ['*-*-* 06:30:00', 30, 1, 48], 'rsi-health': ['*-*-* 03:40:00', 45, 3, 36],
     'seoul-day': ['*-*-* 10:30:00', 60, 2, 36], 'origin-plan': ['*-*-* 05:20:00', 75, 2, 36], 'origin-chief': ['*-*-* 21:10:00', 45, 2, 36], 'origin-build': ['*-*-* 02,10,18:40:00', 90, 2, 36],
-    'path-refresh': ['*-*-* 04,16:30:00', 75, 2, 24], 'mail-sweep': ['*-*-* 18:30:00', 20, 3, 36], 'nightly-qa': ['*-*-* 03:30:00', 15, 0, 36], 'sns-comment-auto': ['*:10,30,50:00', 10, 3, 2], health: ['*-*-* 09:10:00', 5, 1, 36],
+    'path-refresh': ['*-*-* 04,16:30:00', 75, 2, 24], 'mail-sweep': ['*-*-* 18:30:00', 20, 3, 36], 'nightly-qa': ['*-*-* 03:30:00', 15, 0, 36], 'sns-comment-auto': ['*:00/5:00', 10, 3, 2], health: ['*-*-* 09:10:00', 5, 1, 36],
   };
   for (const [id, [cal, min, creds, age]] of Object.entries(표)) assert.deepEqual([u[id].calendar[0], u[id].timeoutMin, u[id].credentials.length, u[id].maxAgeHours], [`${cal} Asia/Seoul`, min, creds, age], id);
   for (const x of Object.values(u)) assert.deepEqual(x.credentials, EXPECTED_CREDS[x.id], x.id);
@@ -4451,6 +4451,17 @@ test('GB12 · GC1: 작업표[sns-comment-auto]를 직접 돌리면 기본은 자
   write(path.join(p.etc, 'sns-comment-mode'), 'draft\n');
   await 작업표['sns-comment-auto'](c);
   assert.ok(부른[3].args.includes('--초안만'), 'draft로 되돌리면 다시 섀도');
+  // 12-08: 스팸 · 광고 자동 삭제 킬 스위치는 설정돼 있을 때만 자식에 넘긴다
+  assert.equal(Object.hasOwn(부른[3].env, 'SYNK_SNS_SPAM_DELETE'), false, '설정이 없으면 넘기지 않는다');
+  c.env.SYNK_SNS_SPAM_DELETE = 'off';
+  await 작업표['sns-comment-auto'](c);
+  assert.equal(부른[4].env.SYNK_SNS_SPAM_DELETE, 'off');
+  // GD5 — 실제 삭제가 일어나는 --실행 모드에서도 킬 스위치가 자식 env에 그대로 전달된다
+  write(path.join(p.etc, 'sns-comment-mode'), 'run\n');
+  const r6 = await 작업표['sns-comment-auto'](c);
+  assert.equal(r6.detail.mode, '--실행');
+  assert.ok(부른[5].args.includes('--실행') && !부른[5].args.includes('--초안만'));
+  assert.equal(부른[5].env.SYNK_SNS_SPAM_DELETE, 'off', '--실행에서도 SYNK_SNS_SPAM_DELETE=off를 넘긴다');
   // 서버준비.sh tmpfiles가 상태 폴더를 synk-auto 전용 0700으로 만든다
   assert.ok(읽(path.join(AUTO, '서버준비.sh')).includes('\nd $ROOT/state/sns-comment-auto 0700 $BASE $BASE -\n'));
   assert.ok(읽(path.join(AUTO, '서버준비.sh')).includes('\nd $ROOT/exports/name-queue 2750 $BASE $EXPORT_GROUP 60d\n'));

@@ -111,7 +111,7 @@ img{display:block;max-width:100%}
   -webkit-mask-image:linear-gradient(transparent,#000 clamp(0px,var(--wt),12%));mask-image:linear-gradient(transparent,#000 clamp(0px,var(--wt),12%))}
 /* 글 뒤 옅은 그늘: WORLD는 위에서 어둡게, 몽글은 왼쪽 위에서 밝게 */
 .pn-w::after{content:"";position:absolute;z-index:1;inset:0;background:linear-gradient(rgba(6,14,32,.48),rgba(6,14,32,0) 46%);pointer-events:none}
-/* WORLD 칸의 작은 글은 사진의 잔가지와 겹쳐도 읽히게 옅게 번진 그늘을 둔다(12-07 GPT 맹검 C014) */
+/* WORLD 칸의 작은 글은 사진의 잔가지와 겹쳐도 읽히게 옅게 번진 그늘을 둔다(12-07 외부 맹검 C014) */
 .pn-w .pn-in small,.pn-w .pn-say,.pn-w .pn-when{text-shadow:0 1px 2px rgba(6,14,32,.5),0 0 12px rgba(6,14,32,.55)}
 .pn-m::after{content:"";position:absolute;z-index:1;inset:0;background:radial-gradient(115% 64% at 0 0,rgba(244,196,208,.82),rgba(244,196,208,.5) 42%,rgba(244,196,208,0) 72%);pointer-events:none}
 
@@ -223,7 +223,7 @@ img{display:block;max-width:100%}
   background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#efece6 100%);box-shadow:0 1px 1px rgba(0,0,0,.2),0 12px 22px -12px rgba(0,0,0,.8),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.07)}
 .s-jelly::before{content:"";position:absolute;left:12px;right:12px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
 .s-opts.lit .s-jelly{opacity:1}
-/* 대답 줄: 금과 꺾쇠를 단 목록은 설정 메뉴처럼(12-07 GPT 맹검 C016), 칸마다 옅은 테두리 알약을 둔 판은 상자 안에 알약을 또 넣은 설정 창처럼
+/* 대답 줄: 금과 꺾쇠를 단 목록은 설정 메뉴처럼(12-07 외부 맹검 C016), 칸마다 옅은 테두리 알약을 둔 판은 상자 안에 알약을 또 넣은 설정 창처럼
    읽혔다(같은 날 맹검). 승인된 젤리 줄(11-27 AI 강의 솔리오 단락, 「굿 훨씬 낫다」) 그대로 회색 홈 하나에 글만 두고,
    마우스 · 키보드 초점 · 고른 대답 밑으로만 흰 젤리가 뜬다. */
 .s-opt{gap:12px}
@@ -254,11 +254,11 @@ img{display:block;max-width:100%}
 .pn-m .pn-go:focus-visible{outline-color:var(--mg-ink)} /* 흰 글자색 그대로면 분홍 바탕에서 대비 약 2:1(검수 reserve-world-screen 카본 C1) */
 .s-again,.s-skip{padding:8px 0;font:600 15px/1.3 var(--sans);color:rgba(255,255,255,.72);text-decoration:underline;text-decoration-color:rgba(255,255,255,.32);text-underline-offset:5px;transition:color .2s}
 .s-again:hover,.s-skip:hover{color:#fff;text-decoration-color:currentColor}
-/* 다시 물어보기는 각주가 아니라 누르는 단추로 보이게 옅은 고스트 알약(12-07 GPT 맹검 K56). 질문 없이 볼게는 조용한 글 링크 그대로. */
+/* 다시 물어보기는 각주가 아니라 누르는 단추로 보이게 옅은 고스트 알약(12-07 외부 맹검 K56). 질문 없이 볼게는 조용한 글 링크 그대로. */
 .s-again{padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.08);color:rgba(255,255,255,.92);text-decoration:none;font-size:14px;transition:background-color .2s,border-color .2s,color .2s}
 .s-again:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.45);color:#fff}
 
-/* 추천한 앱 칸의 표: 어두운 유리 상태 표 안에 작은 솔리오 얼굴. 흰 알약은 소식 받기 단추 하나만 쓴다(12-07 GPT 맹검 K56: 표와 단추가 같은 흰 알약이라 눈이 갈렸다). */
+/* 추천한 앱 칸의 표: 어두운 유리 상태 표 안에 작은 솔리오 얼굴. 흰 알약은 소식 받기 단추 하나만 쓴다(12-07 외부 맹검 K56: 표와 단추가 같은 흰 알약이라 눈이 갈렸다). */
 .pn-pick{display:inline-flex;align-items:center;gap:8px;margin:0 0 12px;padding:5px 14px 5px 5px;border-radius:999px;background:rgba(11,10,10,.72);color:#fff;border:1px solid rgba(255,255,255,.2);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font:700 clamp(14px,1vw,15px)/1.1 var(--sans);letter-spacing:-.01em;box-shadow:none}
 .pn-m .pn-pick{background:rgba(43,26,34,.88);color:#fff;border-color:rgba(255,255,255,.14)}
 .pn-pick-orb{position:relative;flex:none;width:26px;height:26px;border-radius:50%;background:#141210 url(img/solio-orb.webp) center/100% no-repeat}
@@ -271,7 +271,7 @@ img{display:block;max-width:100%}
 /* 넓은 화면의 세 칸: 앱 칸이 좁아져도 두 배우 · 간판이 잘리거나 글에 닿지 않게 */
 @media (min-width:900.02px){
   .tri.g[data-pick] .pn-s{min-width:clamp(250px,21vw,340px)}
-  /* 추천 뒤 「다시 물어보기」가 칸 맨 아래에 떨어져 추천 글과 멀었다(12-07 GPT 맹검 C016 · 유호님께 고치겠다고 말씀드림).
+  /* 추천 뒤 「다시 물어보기」가 칸 맨 아래에 떨어져 추천 글과 멀었다(12-07 외부 맹검 C016 · 유호님께 고치겠다고 말씀드림).
      추천 글 바로 아래로 올리고, 솔리오는 그 아래 남는 자리에 선다. */
   .tri.g[data-pick] .s-acts{order:1;padding-top:18px;padding-bottom:0}
   .tri.g[data-pick] .s-stage{order:2}
@@ -283,10 +283,10 @@ img{display:block;max-width:100%}
   /* 앱 이름은 좁은 칸에서도 한 줄에 꺾쇠까지 들어가게 칸 폭에 맞춰 줄인다. 이름과 꺾쇠가 글자 크기의 몇 배인지는 app.js fitNames가 재서 --fit에 둔다
      (재기 전 기본값 6.6은 옛 이름 「SYNK WORLD」의 값). 22px까지 줄여도 안 들어가면 두 줄로 꺾인다. */
   .tri.g .pn-in b{font-size:clamp(22px,min(3.4vw,(100cqw - 64px) / var(--fit,6.6)),60px)}
-  /* 추천 뒤에는 대답 줄이 사라져 말과 솔리오 사이가 칸 높이의 3분의 1쯤 비었다(12-07 GPT 맹검): 솔리오가 말 바로 아래(56px)로 떠오른다.
+  /* 추천 뒤에는 대답 줄이 사라져 말과 솔리오 사이가 칸 높이의 3분의 1쯤 비었다(12-07 외부 맹검): 솔리오가 말 바로 아래(56px)로 떠오른다.
      낮은 창처럼 그만큼 자리가 없으면 제자리에 선다. */
   .tri.g[data-pick] .s-stage{--ob:max(clamp(22px,10cqh,64px),calc(100cqh - var(--os) - 56px))}
-  /* WORLD 칸 위쪽 작은 글(대상 · 설명 · 날짜) 뒤로 사진의 나뭇가지가 지나가 날짜가 묻혔다(12-07 GPT 맹검 C014): 위 그늘을 조금 더 깊고 길게 */
+  /* WORLD 칸 위쪽 작은 글(대상 · 설명 · 날짜) 뒤로 사진의 나뭇가지가 지나가 날짜가 묻혔다(12-07 외부 맹검 C014): 위 그늘을 조금 더 깊고 길게 */
   .pn-w::after{background:linear-gradient(rgba(6,14,32,.56),rgba(6,14,32,.24) 34%,rgba(6,14,32,0) 58%)}
 }
 @media (min-width:900.02px) and (prefers-reduced-motion:no-preference){.s-orbw{transition:bottom .8s var(--ease)}.s-pool,.s-contact{transition:bottom .8s var(--ease),opacity .45s}}
@@ -460,6 +460,7 @@ html[data-page="main"] .rs-done{justify-items:start}
 .rs-app:hover,.rs-app.on{color:var(--ink)}
 .rs-app.on{font-weight:700}
 .rs-app:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:-2px}
+.rs-app input:disabled{cursor:not-allowed}.rs-app input:disabled + span{opacity:.42;cursor:not-allowed} /* 잠긴 칸: 보내는 중 · 이메일 고치는 중 · 이미 접수한 뒤의 「둘 다」 */
 .rs-apps .jelly{position:absolute;z-index:0;top:5px;bottom:5px;left:0;width:0;border-radius:999px;pointer-events:none;opacity:0;transition:opacity .2s;
   background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);
   box-shadow:0 1px 2px rgba(17,17,19,.08),0 4px 10px -4px rgba(17,17,19,.18),inset 0 1px 0 #fff,inset 0 -2px 4px rgba(17,17,19,.04)}
@@ -506,7 +507,7 @@ html:not(.js) .rs-app:has(input:checked){background:#fff}
   .tri.g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .tri.g .pn-s{grid-column:1 / -1}
   .tri.g .s-stage{height:96px}
-  /* 추천 뒤 휴대폰: 솔리오 칸이 「다시 물어보기」로 끝나 추천을 읽은 눈이 소식 받기 단추보다 다시 묻기에 먼저 닿았다(12-07 GPT 맹검 K56).
+  /* 추천 뒤 휴대폰: 솔리오 칸이 「다시 물어보기」로 끝나 추천을 읽은 눈이 소식 받기 단추보다 다시 묻기에 먼저 닿았다(12-07 외부 맹검 K56).
      그래서 칸은 추천 말에서 끝나 바로 아래 앱 칸의 소식 받기 단추로 이어지게 하고, 다시 묻기는 위로 뺐다. 솔리오 옆 가운데에 두었더니
      추천 글과 떨어져 떠 보였다(같은 날 맹검 C016). 「솔리오」 이름 줄 오른쪽 끝(솔리오 자리 96px + 이름 줄)에 붙여 추천 글의 머리에 단다. */
   .tri.g[data-pick] .s-top{padding-bottom:22px}
@@ -550,7 +551,7 @@ html:not(.js) .rs-app:has(input:checked){background:#fff}
   /* 앱 이름은 칸 폭(창 폭에서 칸 바깥 10px와 안쪽 20px를 양쪽 뺀 폭)에 맞춰 26px까지 줄여 한 줄에 둔다. 몽골어 「Миний Сөүлийн драм」이 360px에서 두 줄로 꺾여
      설명과 날짜가 붐 마이크 머리까지 내려왔다(12-08 qa42 mn-360). 이름과 꺾쇠가 글자 크기의 몇 배인지는 app.js fitNames가 --fit에 둔다. */
   .tri:not(.g) .pn-in b{font-size:clamp(26px,(100vw - 60px) / var(--fit,6.6),32px)}
-  /* 두 칸 판 휴대폰: 설명 뒤로 사진이 비쳐 글이 흐렸다(12-07 GPT 맹검, 옛 저녁 거리 그림). 몽글 칸처럼 왼쪽 위에서 칸 바탕색이 번져 글 자리를 덮는다.
+  /* 두 칸 판 휴대폰: 설명 뒤로 사진이 비쳐 글이 흐렸다(12-07 외부 맹검, 옛 저녁 거리 그림). 몽글 칸처럼 왼쪽 위에서 칸 바탕색이 번져 글 자리를 덮는다.
      칸 가운데 아래의 두 배우에는 닿지 않는다. */
   .tri:not(.g) .pn-w::after{background:radial-gradient(130% 62% at 0 0,rgba(24,68,112,.94),rgba(24,68,112,.7) 42%,rgba(24,68,112,0) 76%)}
 }

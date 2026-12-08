@@ -35,7 +35,12 @@ test('정본 사전 — 고유 키 77종 이상, 지시한 대표 이름이 모�
 });
 
 test('규칙 변환기 — 사전 밖 키릴 이름도 표기 원칙(장모음 · 받침 · ㄹㄹ · нг · ш)대로 바뀌고 사전 표기 대부분과 맞는다', () => {
-  const 기대 = { 'Тамир': '타미르', 'Оргил': '오르길', 'Нарангэрэл': '나랑게렐', 'Хишигбаяр': '히시그바야르', 'Түвшинжаргал': '투브신자르갈', 'Шижир': '시지르', 'Хонгорзул': '홍고르줄' };
+  const 기대 = { 'Тамир': '타미르', 'Оргил': '오르길', 'Хишигбаяр': '히시그바야르', 'Түвшинжаргал': '투브신자르갈', 'Шижир': '시지르' };
+  // 2026-12-08 — Нарангэрэл · Хонгорзул은 정본 사전에 들어갔다(Нарангэрэл은 관례 「나란게렐」). 규칙 변환기 출력 자체는 그대로다.
+  assert.equal(이름.규칙변환('Нарангэрэл').join(''), '나랑게렐');
+  assert.equal(이름.규칙변환('Хонгорзул').join(''), '홍고르줄');
+  assert.deepEqual([이름.변환하기('Нарангэрэл').한글, 이름.변환하기('Нарангэрэл').출처], ['나란게렐', '사전']);
+  assert.deepEqual([이름.변환하기('Хонгорзул').한글, 이름.변환하기('Хонгорзул').출처], ['홍고르줄', '사전']);
   for (const [k, v] of Object.entries(기대)) {
     const r = 이름.변환하기(k);
     assert.equal(r.허용, true, k);
@@ -619,4 +624,160 @@ test('GD24 — 기존 후보에 요청을 더하면 한글 · 음절을 최신 �
     assert.equal(x.요청수, 4);
     assert.equal(x.첫요청일, '2026-12-01');
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+// ─────────────────────────────── 2026-12-08 이름게시물 모드 · 라틴 표기 보강 · 사전 확장 ───────────────────────────────
+test('라틴→키릴 — vv → үү, 자음 사이 v → ү, 모음 곁 v → в, w → в, ii → ий, 겹모음 유지', () => {
+  const 기대 = {
+    Tvmennast: 'түмэннаст', Bilgvvntee: 'билгүүнтээ', Tselmvvnee: 'цэлмүүнээ', Setgeltuwshin: 'сэтгэлтувшин',
+    suvd: 'сувд', davaa: 'даваа', tuvshin: 'тувшин', Agiimaa: 'агиймаа', Temuujin: 'тэмуужин', Oyuun: 'оюун', Zoloo: 'золоо', Erdenee: 'эрдэнээ',
+  };
+  for (const [라틴, 키릴] of Object.entries(기대)) assert.equal(이름.라틴을키릴로(라틴), 키릴, 라틴);
+});
+
+test('정본 사전 확장 — 새 이름 53종이 정확한 관례 표기로 나오고 기존 표기는 그대로다', () => {
+  const 기대 = { 'Нандин-Эрдэнэ': '난딘에르데네', 'Хонгорзул': '홍고르줄', 'Одзаяа': '오드자야', 'Амарбат': '아마르바트', 'Энхлэн': '엥흘렌', 'Огторгуй': '오그토르고이', 'Сүндэръяа': '순데르야', 'Есөн-Эрдэнэ': '예순에르데네', 'Оюунтунгалаг': '오윤퉁갈락', 'Нарангэрэл': '나란게렐' };
+  for (const [k, v] of Object.entries(기대)) {
+    const r = 이름.변환하기(k);
+    assert.equal(r.허용, true, k);
+    assert.equal(r.한글, v, k);
+    assert.equal(r.출처, '사전', k);
+  }
+  assert.ok(Object.keys(이름.정본사전).length >= 130);
+  assert.equal(이름.정본사전['Анужин'], '아누진');
+});
+
+test('이름게시물:true — 라틴 단독 1어절 이름(이모지 · 하이픈 없는 복합 · 겹모음 차이)을 사전 · 규칙으로 바꾼다', () => {
+  const 옵 = { 이름게시물: true };
+  const 사전 = { 'Hongorzul ❤️❤️🔥': ['Хонгорзул', '홍고르줄'], Nandinerdene: ['Нандин-Эрдэнэ', '난딘에르데네'], Amarbat: ['Амарбат', '아마르바트'], Odzaya: ['Одзаяа', '오드자야'], Temuujin: ['Тэмүүжин', '테무진'] };
+  for (const [글, [키릴, 한글]] of Object.entries(사전)) {
+    const r = 이름.변환하기(글, 옵);
+    assert.equal(r.허용, true, 글);
+    assert.equal(r.이름, 키릴, 글);
+    assert.equal(r.한글, 한글, 글);
+    assert.equal(r.출처, '사전', 글);
+    assert.deepEqual(이름.안전검사(글, 옵), { 허용: true, 사유: null }, 글);
+  }
+  assert.equal(이름.답글문구(이름.변환하기('Hongorzul ❤️❤️🔥', 옵)), 'Hongorzul → 홍고르줄 ✍️');
+  const 규칙 = { Tvmennast: ['Түмэннаст', '투멘나스트'], Bilgvvntee: ['Билгүүнтээ', '빌군테'], Setgeltuwshin: ['Сэтгэлтувшин', '세트겔투브신'] };
+  for (const [글, [키릴, 한글]] of Object.entries(규칙)) {
+    const r = 이름.변환하기(글, 옵);
+    assert.equal(r.허용, true, 글);
+    assert.equal(r.이름, 키릴, 글);
+    assert.equal(r.한글, 한글, 글);
+    assert.equal(r.출처, '규칙', 글);
+  }
+});
+
+test('이름게시물:true — 영어 일반 낱말 · 감상어는 거절하고, 나머지 안전 검사도 그대로 건다', () => {
+  const 옵 = { 이름게시물: true };
+  for (const 글 of ['Nice', 'Thanks', 'Awesome', 'Hello', 'Cool', 'Queen', 'Bro', 'Fire 🔥', 'Mongolia']) {
+    assert.equal(이름.변환하기(글, 옵).허용, false, 글);
+    assert.equal(이름.안전검사(글, 옵).허용, false, 글);
+  }
+  assert.equal(이름.변환하기('Queen', 옵).사유, '영어 일반 낱말(이름 아님)');
+  const 거절 = { Putin: '유명인 · 정치인', Chingiis: '유명인 · 정치인', Suka: '금지어 · 욕설', 'Hongorzul 99112233': '숫자 · 전화번호', '@hongorzul': '연락처 · 핸들 · 주소', 'Hongorzul Bat': '전체 이름(부칭 · 2어절 이상)', 'minii eej': '남의 이름', Bbbat: '이름 꼴 아님(같은 글자 되풀이)', Hj: '이름 꼴 아님(모음 없음)' };
+  for (const [글, 사유] of Object.entries(거절)) assert.equal(이름.변환하기(글, 옵).사유, 사유, 글);
+});
+
+test('이름게시물:false(기본) — 같은 라틴 입력은 예전과 똑같이 판정한다', () => {
+  const 예전 = {
+    'Hongorzul ❤️❤️🔥': '이름 요청 아님(라틴 낱말 단독)', Nandinerdene: '이름 요청 아님(라틴 낱말 단독)', Temuujin: '이름 요청 아님(라틴 낱말 단독)',
+    Tvmennast: '이름 요청 아님(라틴 낱말 단독)', Bilgvvntee: '이름 요청 아님(라틴 낱말 단독)', Setgeltuwshin: '이름 요청 아님(라틴 낱말 단독)',
+    Amarbat: '이름 요청 아님(라틴 낱말 단독)', Odzaya: '이름 요청 아님(라틴 낱말 단독)',
+    Nice: '일반 감상 댓글', Thanks: '일반 감상 댓글', Awesome: '일반 감상 댓글', Hello: '일반 감상 댓글', Cool: '일반 감상 댓글',
+  };
+  for (const [글, 사유] of Object.entries(예전)) {
+    for (const r of [이름.변환하기(글), 이름.변환하기(글, {}), 이름.변환하기(글, { 이름게시물: false })]) assert.deepEqual(r, { 허용: false, 사유 }, 글);
+    assert.deepEqual(이름.안전검사(글), { 허용: false, 사유 }, 글);
+  }
+  // 확장 전 사전 이름(Anujin · suvd · Davaa)은 기본 모드에서도 예전처럼 받는다
+  assert.equal(이름.변환하기('Anujin').한글, '아누진');
+  assert.equal(이름.변환하기('suvd').한글, '수브드');
+  assert.equal(이름.변환하기('Davaa').한글, '다바');
+  // R4-GE8: Aww / Cooll 감탄어 차단
+  for (const 글 of ['Aww ❤️', 'Cooll!', 'Gooood!']) assert.equal(이름.변환하기(글, { 이름게시물: true }).허용, false, 글);
+});
+
+test('GB8 — 이름게시물 모드의 라틴 이름은 원문 1어절일 때만, 여러 어절 감상 · 라틴 몽골어 감상어는 이름이 아니다', () => {
+  const 옵 = { 이름게시물: true };
+  for (const 글 of ['I love this tutorial!', 'This is a great example', 'Very nice tutorial', 'Goy bichleg shuu', 'Hehe kaka', 'Mundag zuger', 'Saihan baina', 'Hairtai', 'tutorial', 'Goyo', 'test', 'Amjilt'])
+    assert.equal(이름.변환하기(글, 옵)?.허용 === true, false, 글);
+  for (const 글 of ['Hongorzul ❤️❤️🔥', 'Nandin-Erdene', 'Amarbat']) assert.equal(이름.변환하기(글, 옵)?.허용, true, 글);
+  // 신호어가 있으면 여러 어절이어도 받는다
+  assert.equal(이름.변환하기('my name is Amarbat', 옵)?.허용, true);
+  for (const w of ['goy', 'bayarlalaa', 'hairtai', 'tutorial', 'example', 'comment', 'reply', 'post', 'kaka']) assert.ok(이름.영어비이름.has(w), w);
+});
+
+test('GC9 — 이름게시물 모드: 축하 · 감탄 영어 낱말은 거절하고, 정본 사전의 모든 몽골 라틴 이름은 그대로 받는다', () => {
+  const 옵 = { 이름게시물: true };
+  for (const w of ['Congrats!', 'Congratulations!', 'Bravo!', 'Respect!', 'Brilliant!', 'Fighting!', 'Cheers', 'Legend', 'Daebak', 'Gorgeous ❤️', 'Stunning']) {
+    const r = 이름.변환하기(w, 옵);
+    assert.equal(r.허용, false, w);
+    assert.equal(r.사유, '영어 일반 낱말(이름 아님)', w);
+  }
+  // 정본 사전(기본 + 확장) 키릴 이름을 SNS 라틴 표기로 옮겨 이름게시물 모드에 넣는다 — 하나도 영어 꼴로 오탐되면 안 된다
+  const 표 = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ө: 'o', ү: 'u' };
+  const 라틴표기 = (k) => k.split('-').map((p) => { const s = [...p.toLowerCase()].map((c) => 표[c] ?? c).join(''); return s[0].toUpperCase() + s.slice(1); }).join('-');
+  const 키들 = Object.keys(이름.정본사전);
+  assert.ok(키들.length >= 130);
+  for (const k of 키들) {
+    const l = 라틴표기(k);
+    const r = 이름.변환하기(l, 옵);
+    assert.equal(r.허용, true, `${k} → ${l}: ${r.사유}`);
+  }
+  // 몽골어 kh · ts · ch · sh · tv 머리는 건드리지 않는다
+  for (const w of ['Khulan', 'Tsetseg', 'Chinguun', 'Shinebayar', 'Tvmen', 'Hongorzul']) assert.equal(이름.변환하기(w, 옵).허용, true, w);
+});
+
+test('GC10 — 기본 모드: 확장사전 일치(Огторгуй)는 키릴 2어절 감상 문장 차단을 풀지 못한다', () => {
+  const 감상 = 이름.변환하기('Огторгуй гоё байна', { 이름게시물: false });
+  assert.equal(감상.허용, false);
+  assert.equal(감상.사유, '일반 감상 댓글');
+  assert.equal(이름.변환하기('Миний нэр Огторгуй', { 이름게시물: false }).한글, '오그토르고이');
+  assert.equal(이름.변환하기('Огторгуй', { 이름게시물: false }).한글, '오그토르고이');
+});
+
+test('GC11 — 「minii ner Saikhan」은 두 모드 모두 사이한, 신호 없는 「Saikhan!」은 이름게시물 모드에서 거절', () => {
+  for (const 이름게시물 of [false, true]) {
+    const r = 이름.변환하기('minii ner Saikhan', { 이름게시물 });
+    assert.equal(r.허용, true, String(이름게시물));
+    assert.equal(r.한글, '사이한', String(이름게시물));
+  }
+  assert.equal(이름.변환하기('Saikhan!', { 이름게시물: true }).허용, false);
+});
+
+test('GD1 — 이름게시물 모드: 신호어 없는 여러 어절 감상 문장은 사전 이름이 있어도 거절(라틴 · 키릴)', () => {
+  const 옵 = { 이름게시물: true };
+  for (const 글 of ['I love Hongorzul ❤️', 'Огторгуй гоё байна']) {
+    const r = 이름.변환하기(글, 옵);
+    assert.equal(r.허용, false, 글);
+  }
+  assert.equal(이름.변환하기('Огторгуй гоё байна', 옵).사유, '일반 감상 댓글');
+  for (const [글, 한글] of [['Hongorzul ❤️', '홍고르줄'], ['Minii ner Hongorzul', '홍고르줄'], ['Миний нэр Огторгуй', '오그토르고이'], ['Огторгуй', '오그토르고이']]) {
+    const r = 이름.변환하기(글, 옵);
+    assert.equal(r.허용, true, 글);
+    assert.equal(r.한글, 한글, 글);
+  }
+});
+
+test('GD2 — 이름게시물 모드: 라틴 자판 몽골어 감상어(키릴로 옮기면 감상말)는 이름이 아니다', () => {
+  const 옵 = { 이름게시물: true };
+  for (const 글 of ['Taalagdlaa!', 'Gaihaltai!', 'Bayrlalaa!', 'Amjilttai!', 'Uneheer!', 'Durtai'])
+    assert.equal(이름.변환하기(글, 옵).허용, false, 글);
+  for (const w of ['taalagdlaa', 'gaihaltai', 'bayrlalaa', 'uneheer', 'durtai', 'bolloo']) assert.ok(이름.영어비이름.has(w), w);
+  // 영어비이름 목록에 없어도 키릴 변환 꼴로 잡는다(Amjilttai → Амжилттай)
+  assert.equal(이름.영어비이름.has('amjilttai'), false);
+  assert.equal(이름.변환하기('Amjilttai!', 옵).사유, '일반 감상 댓글');
+});
+
+test('GD3 — 자음 사이 v를 ү 모음으로 보는 라틴 이름(Svkh)도 모음 있는 이름으로 받는다', () => {
+  for (const [글, 옵] of [['Svkh', { 이름게시물: true }], ['minii ner Svkh', {}], ['minii ner Svkh', { 이름게시물: true }]]) {
+    const r = 이름.변환하기(글, 옵);
+    assert.equal(r.허용, true, 글);
+    assert.equal(r.이름, 'Сүх', 글);
+    assert.equal(r.한글, '수흐', 글);
+  }
+  // 자음만 있는 글자 묶음은 여전히 모음 없음
+  assert.equal(이름.변환하기('minii ner Bcdfg').사유, '이름 꼴 아님(모음 없음)');
 });

@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+
+import { appSource, installMessengerModules } from './support/messenger-client.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const pub = name => readFileSync(join(here, '..', 'public', name), 'utf8');
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+function bootFixture() {
+  const nodes = new Map(), listeners = new Map(), requests = [], timers = new Map();
+  let now = 0, next = 0;
+  const get = selector => {
+    if (!nodes.has(selector)) {
+      nodes.set(selector, {
+        innerHTML: '', value: '', open: false, style: {},
+        classList: { add() {}, remove() {}, toggle() {} },
+        addEventListener() {}, querySelector: get, querySelectorAll: () => [],
+        setAttribute() {}, close() {},
+      });
+    }
+    return nodes.get(selector);
+  };
+  const listen = (target, type, handler) => {
+    const key = target + ':' + type;
+    if (!listeners.has(key)) listeners.set(key, []);
+    listeners.get(key).push(handler);
+  };
+  const parent = { postMessage() {} };
+  const window = { parent, matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener: (type, handler) => listen('window', type, handler) };
+  const document = { hidden: false, body: get('body'), querySelector: get, querySelectorAll: () => [], addEventListener: (type, handler) => listen('document', type, handler) };
+  const context = vm.createContext({
+    window, document,
+    location: { pathname: '/messenger/', origin: 'http://localhost', replace() {} },
+    URL, URLSearchParams, AbortController,
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    setTimeout(callback, delay) { timers.set(++next, { at: now + delay, delay, callback }); return next; },
+    clearTimeout: id => timers.delete(id),
+    fetch(path, options) {
+      return new Promise((resolve, reject) => {
+        requests.push({ path, options, resolve, reject });
+        options.signal?.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+      });
+    },
+  });
+  installMessengerModules(context);
+  const run = code => vm.runInContext(code, context);
+  run(appSource);
+  run("renderShell=()=>{app.innerHTML='ready';};voiceController=()=>null;clearChannelSelection=()=>{};connectEvents=()=>{};refreshChannels=async()=>{};refreshMessages=async()=>{};refreshVisibleWorkday=async()=>{};cancelWorkdayRefresh=()=>{};moduleVisible=true;");
+  const respond = (index, status, data = {}) => requests[index].resolve({ ok: status >= 200 && status < 300, status, json: async () => data });
+  const advance = async ms => {
+    const end = now + ms;
+    while (true) {
+      const due = [...timers].filter(([, timer]) => timer.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+      if (!due) break;
+      now = due[1].at;
+      timers.delete(due[0]);
+      due[1].callback();
+      await settle();
+    }
+    now = end;
+  };
+  return { run, get, respond, advance };
+}
+
+test('messenger index.html renders a 0ms inline Mongle + 11-dot LED Solio boot stage with strict CSP', () => {
+  const html = pub('index.html');
+  assert.doesNotMatch(html, /class="spinner"/, 'legacy spinner is replaced in initial boot');
+  assert.doesNotMatch(html, /\sstyle=/, 'CSP style-src self forbids inline styles');
+  assert.match(html, /class="boot" role="status" aria-live="polite"/);
+  assert.match(html, /class="cm-motion-stage" data-actor="duo" data-mood="happy" data-size="boot" aria-hidden="true"/);
+  assert.match(html, /class="cm-char-svg" viewBox="0 0 180 108"/);
+  assert.match(html, /id="cm-boot-solio-g"/);
+  assert.match(html, /class="cm-s-rim-ring"/);
+  assert.match(html, /<img src="assets\/synk-ko\.svg" alt="싱ㅋ">/);
+  assert.match(html, /<p>우리의 대화 공간을 열고 있어요\.<\/p>/);
+  assert.match(html, /<span class="cm-loading-line" aria-hidden="true"><\/span>/);
+  const blinkBlock = /class="cm-s-blink">([\s\S]*?)<\/g>/.exec(html);
+  assert.ok(blinkBlock, 'Solio blink group exists');
+  const ledDots = blinkBlock[1].match(/fill="#FFF6E5"/g) || [];
+  assert.equal(ledDots.length, 22, 'both Solio eyes use canonical 11-dot LED diamonds (11x2=22)');
+});
+
+test('messenger signal.css sizes character SVGs past the global 18px rule, fixes light-theme logo inversion, and styles night moonlight rim', () => {
+  const css = pub('signal.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /\.cm-motion-stage \.cm-char-svg\{display:block;width:100%;height:auto;overflow:visible\}/);
+  assert.match(css, /\.boot \.page-error\{display:flex;flex-direction:column;align-items:center;/);
+  assert.doesNotMatch(css, /^\.boot img,\.auth-brand \.brand-logo,\.auth-wordmark\{filter:brightness\(0\) invert\(1\)\}/m, 'light mode must not invert dark synk-ko.svg to invisible white');
+  assert.match(css, /html\[data-lobby-theme="night"\] \.boot img,html\[data-lobby-theme="night"\] \.auth-brand \.brand-logo,html\[data-lobby-theme="night"\] \.auth-wordmark\{filter:brightness\(0\) invert\(1\)\}/);
+  assert.match(css, /html\[data-lobby-theme="night"\] \.cm-s-rim-ring\{stroke:rgba\(255,246,229,\.22\);stroke-opacity:1;/);
+  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{[\s\S]*\.cm-loading-line::after\{transform:none;width:100%;opacity:\.55\}\}/);
+});
+
+test('messenger app.js replaces all spinners with unique-ID Solio/Mongle loaders and shows them during boot error and reconnect', async () => {
+  assert.doesNotMatch(appSource, /<span class="spinner">/, 'all legacy spinners removed from app.js');
+  const f = bootFixture();
+
+  const firstSvg = f.run("messengerCharSvg('solio','scan','inline')");
+  const secondSvg = f.run("messengerCharSvg('solio','scan','inline')");
+  const id1 = /id="(cm-c\d+-)solio-g"/.exec(firstSvg)?.[1];
+  const id2 = /id="(cm-c\d+-)solio-g"/.exec(secondSvg)?.[1];
+  assert.ok(id1 && id2 && id1 !== id2, 'consecutive SVG instances get distinct defs IDs');
+  assert.equal((firstSvg.match(/fill="#FFF6E5"/g) || []).length, 22, 'dynamic Solio keeps 11x2 LED dots');
+  assert.doesNotMatch(firstSvg, /\sstyle=/);
+
+  const loadingHtml = f.run("messengerLoadingHtml('대화를 불러오고 있어요.', { roleStatus: true })");
+  assert.match(loadingHtml, /class="message-loading" role="status"/);
+  assert.match(loadingHtml, /data-actor="solio" data-mood="scan" data-size="inline"/);
+  assert.match(loadingHtml, /<span>대화를 불러오고 있어요\.<\/span>/);
+
+  const first = f.run('boot()');
+  f.respond(0, 503, { error: '잠시 후 다시 시도' });
+  await first;
+  const errHtml = f.get('#app').innerHTML;
+  assert.match(errHtml, /class="page-error"/);
+  assert.match(errHtml, /data-actor="mongle" data-mood="curious" data-size="stage"/);
+  assert.match(errHtml, /id="retry-boot"/);
+  assert.match(errHtml, /role="status"/);
+
+  await f.advance(2000);
+  const retryHtml = f.get('#app').innerHTML;
+  assert.match(retryHtml, /data-actor="solio" data-mood="scan" data-size="stage"/);
+  assert.match(retryHtml, /<p role="status">메신저에 다시 연결하고 있어요\.<\/p>/);
+  assert.match(retryHtml, /<span class="cm-loading-line" aria-hidden="true"><\/span>/);
+  assert.doesNotMatch(retryHtml, /\sstyle=/);
+});

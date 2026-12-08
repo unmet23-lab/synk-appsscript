@@ -12,12 +12,13 @@ export const KINDS=Object.freeze([
   // 업종마다 남긴 작품이 있으면 그 작품 그림을 두고(기업 도담중공업 — 진열 정본 docs/마케팅/PULSE_포트폴리오_제작준비_20261012/진열), 없으면 모델의 예시 장면을 둔다(2026-11-26 내린 작품의 그림 다섯을 바꿈).
   // 11-12: shotShape는 업종 그림의 꼴(tall 세로 9:16 · wide 가로 16:9 · scene 모델 장면 사진 폭 960). 늘리지 않고 꼴대로 놓는다 — 작품 그림은 큰 판이 없고(작품 원본 720p),
   // 모델 장면 사진은 의뢰서 큰 칸에서만 큰 판(srcset)으로 채운다(스크린 · 광고 틀에서는 꼴대로).
-  {id:'food',label:k('음료 · 식품'),note:k('먹고 마시는 제품'),shot:shot('f10'),shotShape:'scene',who:k('예시 장면 · 미아 · 햇살 머금은 혼혈 하이틴 보컬'),group:'product'},
-  {id:'beauty',label:k('화장품 · 뷰티'),note:k('스킨케어, 색조, 뷰티 기기'),shot:shot('f09'),shotShape:'scene',who:k('예시 장면 · 세린 · 실버 라벤더빛 몽환 오팔 페어리'),group:'product'},
-  {id:'fashion',label:k('패션 · 잡화'),note:k('옷, 가방, 신발, 액세서리'),shot:shot('m08'),shotShape:'scene',who:k('예시 장면 · 시우 · 눈 밑 매력점 장발 센터'),group:'wear'},
-  {id:'living',label:k('생활용품 · 가전'),note:k('집과 일상에서 쓰는 물건'),shot:shot('m07'),shotShape:'scene',who:k('예시 장면 · 노아 · 햇살 같은 혼혈 리더'),group:'product'},
-  {id:'app',label:k('앱 · 웹 서비스'),note:k('화면으로 쓰는 서비스'),shot:shot('f11'),shotShape:'scene',who:k('예시 장면 · 소이 · 브레이드 포인트의 힙한 막내 댄서'),group:'app'},
-  {id:'place',label:k('매장 · 공간 · 서비스'),note:k('찾아오거나 예약하는 곳'),shot:shot('f08'),shotShape:'scene',who:k('예시 장면 · 윤슬 · 시크하고 맑은 칼단발 리더'),group:'place'},
+  // 12-09 2팀 + 솔로 3인 체제: 예시 장면은 지금 내놓는 출연진(RIVET · NOCTIN · 전속 솔로 모델)만 쓴다. 퇴역한 세린 · 미아 · 소이는 쓰지 않는다.
+  {id:'food',label:k('음료 · 식품'),note:k('먹고 마시는 제품'),shot:shot('f15'),shotShape:'scene',who:k('예시 장면 · 보니 · 히피 컬리펌과 주근깨의 4차원 막내'),group:'product'},
+  {id:'beauty',label:k('화장품 · 뷰티'),note:k('스킨케어, 색조, 뷰티 기기'),shot:shot('f12'),shotShape:'scene',who:k('예시 장면 · 카린 · 아이스 백금발의 압도적 냉미녀 리더'),group:'product'},
+  {id:'fashion',label:k('패션 · 잡화'),note:k('옷, 가방, 신발, 액세서리'),shot:shot('m08'),shotShape:'scene',who:k('예시 장면 · 시우 · 눈 밑 매력점이 돋보이는 감성 장발 솔로 모델'),group:'wear'},
+  {id:'living',label:k('생활용품 · 가전'),note:k('집과 일상에서 쓰는 물건'),shot:shot('m07'),shotShape:'scene',who:k('예시 장면 · 노아 · 햇살 같은 밝은 혼혈 솔로 모델'),group:'product'},
+  {id:'app',label:k('앱 · 웹 서비스'),note:k('화면으로 쓰는 서비스'),shot:shot('m14'),shotShape:'scene',who:k('예시 장면 · 도하 · 얇은 은테 사각 안경 너머 차분한 시선의 긱시크 프로듀서'),group:'app'},
+  {id:'place',label:k('매장 · 공간 · 서비스'),note:k('찾아오거나 예약하는 곳'),shot:shot('f08'),shotShape:'scene',who:k('예시 장면 · 윤슬 · 시크하고 맑은 칼단발 솔로 모델'),group:'place'},
   {id:'brand',label:k('브랜드 · 기업 전체'),note:k('제품 하나가 아니라 회사 이야기'),shot:'./assets/films/dodam-heavy-poster-v1.webp',shotShape:'wide',who:k('「이 아이를 보냅니다」 도담중공업 · 가상 브랜드로 만든 자체 작품'),group:'brand'},
 ]);
 export const CHANNELS=Object.freeze([
@@ -176,12 +177,13 @@ export const MODEL_LINES=Object.freeze({
   F07:{line:k('운동하는 언니'),fits:['food','fashion','living','place']},
   M05:{line:k('믿음직한 생활형'),fits:['living','brand','place','app']},
   M06:{line:k('청량한 운동부 후배'),fits:['food','app','fashion']},
-  F08:{line:k('시크하고 맑은 칼단발 리더'),fits:['food','fashion','app','place','beauty','brand']},
+  // 12-09 전속 솔로 모델(윤슬 · 노아 · 시우)의 한 줄은 확정 문구다. 퇴역한 F09 · F10 · F11 · M09 · M10은 예전 방이 읽도록 줄을 그대로 둔다.
+  F08:{line:k('시크하고 맑은 칼단발 솔로 모델'),fits:['food','fashion','app','place','beauty','brand']},
   F09:{line:k('실버 라벤더빛 몽환 오팔 페어리'),fits:['beauty','fashion','living']},
   F10:{line:k('햇살 머금은 혼혈 하이틴 보컬'),fits:['food','fashion','beauty','place']},
   F11:{line:k('브레이드 포인트의 힙한 막내 댄서'),fits:['app','food','fashion']},
-  M07:{line:k('햇살 같은 혼혈 리더'),fits:['food','fashion','beauty','living','place','brand']},
-  M08:{line:k('눈 밑 매력점 장발 센터'),fits:['fashion','beauty','brand']},
+  M07:{line:k('햇살 같은 밝은 혼혈 솔로 모델'),fits:['food','fashion','beauty','living','place','brand']},
+  M08:{line:k('눈 밑 매력점이 돋보이는 감성 장발 솔로 모델'),fits:['fashion','beauty','brand']},
   M09:{line:k('장난기 서린 무쌍 래퍼'),fits:['food','fashion','app']},
   M10:{line:k('뿔테 안경 천재 작곡가'),fits:['app','food','fashion']},
   F12:{line:k('아이스 백금발의 압도적 냉미녀 리더'),fits:['fashion','beauty','brand']},
@@ -199,15 +201,15 @@ export const MODEL_LINES=Object.freeze({
   IP04:{line:k('포근한 유자빛 니트 요정, 웰니스와 감성 리빙 무드'),fits:['living','beauty','food']},
   IP05:{line:k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드'),fits:['app','brand','living']},
 });
-// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷(12-09 메인 대표팀 승격 — 대표 아이돌 RIVET · NOCTIN과 오리지널 캐릭터 IP01~IP05 중심). 예전 일반 모델 열세 명(M01~M06 · F01~F07)은 새 의뢰에 내놓지 않는다.
-// 그 판에 맞춰 대표 아이돌의 업종(fits)을 넓혔다(F15 리빙 · 공간, M11 공간, M12 식음료 · 리빙).
+// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷(12-09 2팀 + 솔로 3인 체제 — 아이돌 RIVET · NOCTIN, 전속 솔로 모델 윤슬 · 노아 · 시우, 오리지널 캐릭터 IP01~IP05).
+// 예전 일반 모델 열세 명(M01~M06 · F01~F07)과 퇴역한 다섯 명(F09 · F10 · F11 · M09 · M10)은 새 의뢰에 내놓지 않는다. 넷 모두 그 업종이 fits에 든 사람이다.
 export const MODEL_PICKS=Object.freeze({
-  beauty:['F12','M12','F13','IP04'],
-  food:['F15','M12','IP03','IP01'],
+  beauty:['F12','M12','M08','IP04'],
+  food:['F08','M07','F15','IP03'],
   fashion:['F12','M11','F14','M13'],
-  living:['IP01','IP04','M12','F15'],
+  living:['M07','IP01','IP04','F15'],
   app:['IP02','IP05','M14','F14'],
-  place:['IP03','M11','F15','IP01'],
+  place:['F08','M11','IP03','IP01'],
   brand:['F12','M11','IP01','IP02'],
 });
 // 손님이 적은 제품 주소 다듬기: http(s) 주소만 받는다. 「smartstore.naver.com/…」처럼 앞을 뺀 주소는 https://를 붙이고, 빈칸 · 띄어 쓴 글 · 주소가 아닌 글 · 아이디와 비밀번호가 든 주소는 버린다.

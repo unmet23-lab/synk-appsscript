@@ -663,7 +663,7 @@ export function createCompanyApp(options={}) {
       if(!socialSourceRuntime.lastAttemptAt||Date.parse(clock())-Date.parse(socialSourceRuntime.lastAttemptAt)>=60000){
         beginRuntime(socialSourceRuntime);jobs.push(socialDistribution.scan({signal:socialAbort.signal}).then(result=>{finishRuntime(socialSourceRuntime,!result.failed);if(result.created)notifySocialChanges();},()=>finishRuntime(socialSourceRuntime,false)));
       }
-      // Check due accounts frequently; scanDue retains each account's 15-minute
+      // Check due accounts frequently; scanDue retains each account's 5-minute
       // interval and request budget even when an earlier account delays its start.
       if(!socialInboxRuntime.lastAttemptAt||Date.parse(clock())-Date.parse(socialInboxRuntime.lastAttemptAt)>=socialInboxRuntime.intervalMs){
         beginRuntime(socialInboxRuntime);jobs.push(socialInboxProvider.scanDue({signal:socialAbort.signal}).then(result=>{finishRuntime(socialInboxRuntime,!result.failed);if(result.imported||result.updated)notifySocialChanges();},()=>finishRuntime(socialInboxRuntime,false)));
@@ -755,12 +755,12 @@ export function createCompanyApp(options={}) {
     // Google 양식 응답: 새 응답은 분류하고 접수 확인을 보낸다. 원문이 바뀐 수정(isUpdate)은 메일 없이 다시 분류만 한다(일반 → 긴급 승격).
     // 24시간 지난 옛 응답에는 접수 확인 메일도 텔레그램 긴급 경보도 보내지 않는다(처음 연결해 모두 다시 읽을 때 몰아 보내지 않게).
     // 수정(isUpdate)으로 일반 → 긴급이 된 응답은 최근성을 수정 시각(row.updatedAt, 곧 지금)으로 본다(옛 응답의 수정이라도 긴급 경보를 막지 않는다).
-    onImported:({id,row,data,isUpdate=false,waitlistOnly})=>{
+    onImported:({id,row,data,isUpdate=false,waitlistOnly,isAlive})=>{
       const within=at=>{const time=Date.parse(at);return Number.isFinite(time)&&Date.parse(clock())-time<=86400000;};
       const recent=within(data.createdAt),alertRecent=isUpdate===true?within(row?.updatedAt||clock()):recent;
       return csTriage?.onInquiryReceived({inquiryId:id,source:'website-form',message:data.message,type:data.type,category:row.classification?.category||'',
         createdAt:data.createdAt,confirmedPrivacy:row.classification?.category==='privacy',isTest:row.classification?.isTest===true,idempotencyKey:'website-form:'+id,
-        recipientEmail:!waitlistOnly&&recent?data.email:undefined,reclassifyOnly:isUpdate===true,suppressExternalAlerts:!alertRecent});
+        recipientEmail:!waitlistOnly&&recent?data.email:undefined,reclassifyOnly:isUpdate===true,suppressExternalAlerts:!alertRecent,isAlive});
     },
     onErased:id=>csTriage?.onInquiryErased(id),
     tasks:{
@@ -806,7 +806,7 @@ export function createCompanyApp(options={}) {
     csTriage=createCsTriageService({store,origin,websiteInquiries,socialInquiries,ownerAlerts,clock,handoff:customerHandoff,
       onUrgentAlert:csUrgentAlert,sendReceiptMail:csReceiptMail,
       deliveryHealth:()=>({receiptMail:options.sendCsReceiptMail?{mode:'custom',ready:true,reason:null}:csReceiptMail.state(),urgentTelegram:{configured:typeof csUrgentAlert==='function'}})});
-    csHandoffRoutes=createCsHandoffRoutes({handoff:customerHandoff,csTriage,tracking:socialTracking,body,send,origin,clientAddress,session,
+    csHandoffRoutes=createCsHandoffRoutes({handoff:customerHandoff,csTriage,tracking:socialTracking,body,send,origin,clientAddress,session,customerIdentity,
       overdueToken:()=>options.csOverdueToken??process.env.SYNK_CS_OVERDUE_TOKEN??'',isStopped:()=>stopRequested,audit:(user,action,subject)=>audit(user,action,subject),
       // 로그인한 고객(SYNK 계정) 세션이 있을 때만 서버가 확인한 고객 값을 넘긴다. 쿠키가 없는 공개 요청은 그대로 null(무로그인 흐름 유지).
       resolveCustomerKey:async req=>{
@@ -1797,6 +1797,7 @@ export function createCompanyApp(options={}) {
     if(aiMarketRoutes&&(path==='/api/customer/ai-market'||path.startsWith('/api/customer/ai-market/'))&&await aiMarketRoutes(req,res,url))return;
     if((path==='/api/customer/pulse'||path.startsWith('/api/customer/pulse/'))&&await pulseMemberRoutes(req,res,url))return;
     if(isSolioMotifPhase3Path(path)&&path.startsWith('/api/customer/')&&await solioMotifPhase3(req,res,url))return;
+    if(csHandoffRoutes?.customerRoutes&&path==='/api/customer/handoff'&&await csHandoffRoutes.customerRoutes(req,res,{url}))return;
     if(await customerRoutes(req,res,url))return;
     const identityControl=['/api/logout','/api/synk-id/renew','/api/synk-id/status'].includes(path);
     // SYNK 세션을 쓰는 요청은 응답이 닫힐 때까지 쓰는 중으로 적는다. 열린 메신저 연결 · 긴 업로드 동안 확인 타이머가 지금처럼 그 세션을 확인한다.

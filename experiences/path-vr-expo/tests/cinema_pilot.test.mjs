@@ -1409,9 +1409,15 @@ const i18n = await import('../src/i18n_hints.mjs');
 const card = await import('../src/record_card.mjs');
 const uiMod = await import('../src/cinema_ui.mjs');
 const BANNED_ALL = ['·', '—', '추천', '적합', '합격', '검증', '보장', '점수', '등급', 'WebXR', 'Three.js', 'Whisper', 'WASM'];
+// Evaluation, pass or promise words in the two new languages stay out of a calm practice screen.
+const BANNED_ZH_UZ = ['推荐', '合格', '通过面试', '验证', '保证', '分数', '评分', '得分', '等级', '——', 'tavsiya', 'baho', 'kafolat', 'daraja'];
+const HINT_LANGS = ['mn', 'en', 'vi', 'zh', 'uz'];
+const NEW_LANGS = ['zh', 'uz'];
 
-test('다국어 힌트: 네 언어 공통 사전은 키가 같고 확정 문구 그대로다', () => {
-  assert.deepEqual(i18n.LANGS, ['ko', 'mn', 'en', 'vi']);
+test('다국어 힌트: 여섯 언어 공통 사전은 키가 같고 확정 문구 그대로다', () => {
+  assert.deepEqual(i18n.LANGS, ['ko', 'mn', 'en', 'vi', 'zh', 'uz']);
+  assert.deepEqual(i18n.HINT_LANGS, HINT_LANGS);
+  assert.deepEqual(i18n.LANG_BUTTONS, { ko: 'KO', mn: 'MN', en: 'EN', vi: 'VI', zh: 'ZH', uz: 'UZ' });
   const keys = Object.keys(i18n.COMMON_I18N.ko).sort();
   for (const lang of i18n.LANGS) assert.deepEqual(Object.keys(i18n.COMMON_I18N[lang]).sort(), keys, lang);
   assert.equal(i18n.COMMON_I18N.mn.hubTab, 'Ажлын лобби');
@@ -1419,18 +1425,36 @@ test('다국어 힌트: 네 언어 공통 사전은 키가 같고 확정 문구 
   assert.equal(i18n.COMMON_I18N.vi.recordSaved, 'Đã lưu ảnh thẻ trải nghiệm');
   assert.equal(i18n.COMMON_I18N.ko.notice, '체험 시안 | 2027년 2월 정식 출시 예정');
   assert.equal(i18n.COMMON_I18N.en.speakHintLabel, 'Try saying in Korean');
+  // Neon-approved wording for Chinese and Uzbek, exactly.
+  assert.equal(i18n.COMMON_I18N.zh.hubTab, '职场大厅');
+  assert.equal(i18n.COMMON_I18N.zh.hotelTab, '酒店前台');
+  assert.equal(i18n.COMMON_I18N.zh.speakHintLabel, '试着用韩语这样说');
+  assert.equal(i18n.COMMON_I18N.zh.notice, '体验预览 | 预计2027年2月正式上线');
+  assert.equal(i18n.COMMON_I18N.zh.reserve, '预约2027年2月正式上线');
+  assert.equal(i18n.COMMON_I18N.zh.recordSavedCopied, '已保存卡片并复制链接');
+  assert.equal(i18n.COMMON_I18N.uz.hubTab, 'Ish lobbisi');
+  assert.equal(i18n.COMMON_I18N.uz.airportTab, 'Incheon roʻyxatga olish');
+  assert.equal(i18n.COMMON_I18N.uz.speakHintLabel, 'Koreys tilida shunday aytib koʻring');
+  assert.equal(i18n.COMMON_I18N.uz.notice, 'Sinov versiyasi | 2027-yil fevralda rasmiy ochiladi');
+  assert.equal(i18n.COMMON_I18N.uz.methodHand, 'Qoʻlda topshirildi');
+  assert.equal(i18n.common('zh', 'cc'), '字幕');
+  assert.equal(i18n.common('uz', 'mute'), 'Ovozsiz');
 });
 
-test('다국어 힌트: 자막이 있는 장면 13편 모두 몽골어, 영어, 베트남어 번역이 있고 한국어 원문은 그대로다', () => {
+test('다국어 힌트: 자막이 있는 장면 13편 모두 다섯 번역 언어(몽골어, 영어, 베트남어, 중국어, 우즈베크어)가 있고 한국어 원문은 그대로다', () => {
   const spoken = Object.entries(pilot.clips).filter(([, c]) => c.caption).map(([k]) => k);
   assert.equal(spoken.length, 13);
   assert.deepEqual(Object.keys(i18n.CAPTION_I18N).sort(), [...spoken].sort());
   for (const key of spoken) {
-    for (const lang of ['mn', 'en', 'vi']) {
+    assert.deepEqual(Object.keys(i18n.CAPTION_I18N[key]), HINT_LANGS, `${key} 언어 순서`);
+    for (const lang of HINT_LANGS) {
       const lines = i18n.captionLines(key, pilot.clips[key].caption, lang);
       assert.equal(lines.ko, pilot.clips[key].caption, `${key} 한국어 원문`);
       assert.ok(lines.tr.length > 10, `${key} ${lang}`);
+      assert.equal(/[가-힣]/.test(lines.tr), false, `${key} ${lang} 번역에 한국어가 남음`);
     }
+    assert.match(i18n.CAPTION_I18N[key].zh, /[一-鿿]/, `${key} 중국어 간체`);
+    assert.equal(/[一-鿿]/.test(i18n.CAPTION_I18N[key].uz), false, `${key} 우즈베크어는 라틴 문자`);
     assert.equal(i18n.captionLines(key, pilot.clips[key].caption, 'ko').tr, '', 'ko는 둘째 줄이 없다');
   }
   assert.equal(i18n.CAPTION_I18N.g2_cold.en, 'Understood. Please make sure to inspect the room before check-in next time.');
@@ -1448,9 +1472,18 @@ test('다국어 힌트: 언어 고르기, ?lang= 읽기와 링크 유지(ko는 �
   assert.equal(i18n.withLang('/path/trade/?lang=en', 'ko'), '/path/trade/');
   assert.equal(i18n.withLang('/path/medical/?from=x#top', 'vi'), '/path/medical/?from=x&lang=vi#top');
   assert.equal(i18n.withLang('/path/workday/', 'ko'), '/path/workday/');
+  // Chinese and Uzbek ride the same address rule.
+  assert.equal(i18n.normalizeLang('ZH'), 'zh');
+  assert.equal(i18n.normalizeLang(' uz '), 'uz');
+  assert.equal(i18n.normalizeLang('zh-tw'), 'ko', '지원하지 않는 변형은 한국어');
+  assert.equal(i18n.langFromSearch('?lang=zh'), 'zh');
+  assert.equal(i18n.langFromSearch('?booth=1&lang=uz'), 'uz');
+  assert.equal(i18n.withLang('/path/vr/', 'zh'), '/path/vr/?lang=zh');
+  assert.equal(i18n.withLang('/path/trade/?lang=zh', 'uz'), '/path/trade/?lang=uz');
+  assert.equal(i18n.withLang('/path/kbeauty/?lang=uz#top', 'ko'), '/path/kbeauty/#top');
 });
 
-test('다국어 힌트: 화면에 나오는 한국어 문구는 세 언어 모두 번역이 있다', () => {
+test('다국어 힌트: 화면에 나오는 한국어 문구는 다섯 번역 언어 모두 번역이 있다', () => {
   const lines = [
     ...Object.values(pilot.badges),
     ...pilot.guests.flatMap((g) => [
@@ -1466,7 +1499,7 @@ test('다국어 힌트: 화면에 나오는 한국어 문구는 세 언어 모�
     '802호 안내를 직접 말씀해 주세요', '배정한 901호로 다시 말씀해 주세요', '손님 2 / 3', '근무 시간 1분 5초', '김준호 님 응대를 마쳤어요',
     '해외영업과 무역 실사 VR도 체험하기', '보고 듣고 직접 말하며 손님 세 분을 맞이해 보세요'
   ].filter(Boolean);
-  for (const lang of ['mn', 'en', 'vi']) {
+  for (const lang of HINT_LANGS) {
     for (const ko of lines) {
       const out = i18n.tr(lang, ko);
       assert.notEqual(out, ko, `${lang} 번역 없음: ${ko}`);
@@ -1474,10 +1507,28 @@ test('다국어 힌트: 화면에 나오는 한국어 문구는 세 언어 모�
     }
     assert.equal(i18n.tr('ko', '러시아워'), '러시아워');
   }
+  // Every screen dictionary carries the same Korean keys in all five translation languages.
+  const textKeys = Object.keys(i18n.TEXT_I18N.mn).sort();
+  for (const lang of HINT_LANGS) assert.deepEqual(Object.keys(i18n.TEXT_I18N[lang]).sort(), textKeys, `${lang} 화면 사전 키`);
   assert.equal(i18n.tr('en', '802호 안내를 직접 말씀해 주세요'), 'Tell the guest about room 802 yourself');
   assert.equal(i18n.tr('en', '김준호 님 응대를 마쳤어요'), 'You finished helping Kim Junho');
   assert.equal(i18n.formatDuration('vi', 65), '1 phút 5 giây');
-  for (const g of pilot.guests) for (const lang of ['mn', 'en', 'vi']) assert.ok(i18n.tipTranslation(lang, g.id), `${g.id} ${lang} 현장 표현 해설`);
+  assert.equal(i18n.tr('zh', '802호 안내를 직접 말씀해 주세요'), '请亲口向客人介绍802号房');
+  assert.equal(i18n.tr('uz', '배정한 901호로 다시 말씀해 주세요'), 'Ajratilgan 901-xonani qayta ayting');
+  assert.equal(i18n.tr('zh', '김준호 님 응대를 마쳤어요'), '已完成对Kim Junho的接待');
+  assert.equal(i18n.tr('uz', '한서진 님 응대를 마쳤어요'), 'Han Seojin uchun xizmat yakunlandi');
+  assert.equal(i18n.tr('zh', '손님 2 / 3'), '客人 2 / 3');
+  assert.equal(i18n.tr('uz', '근무 시간 1분 5초'), 'Smena vaqti 1 daqiqa 5 soniya');
+  assert.equal(i18n.formatDuration('zh', 65), '1分5秒');
+  assert.equal(i18n.formatDuration('zh', 40), '40秒');
+  assert.equal(i18n.formatDuration('uz', 120), '2 daqiqa 0 soniya');
+  assert.equal(i18n.personName('zh', 'g1', '김준호'), 'Kim Junho');
+  assert.equal(i18n.personName('uz', 'g3', '한서진'), 'Han Seojin');
+  assert.equal(i18n.roomText('zh', '901', true), '901号房 升级');
+  assert.equal(i18n.roomText('uz', '802', false), '802-xona');
+  for (const g of pilot.guests) for (const lang of HINT_LANGS) assert.ok(i18n.tipTranslation(lang, g.id), `${g.id} ${lang} 현장 표현 해설`);
+  for (const id of ['g1', 'g3']) assert.match(i18n.tipTranslation('zh', id), /\d{3,4}号房/, `${id} 중국어 현장 표현에 객실 번호`);
+  for (const id of ['g1', 'g3']) assert.match(i18n.tipTranslation('uz', id), /\d{3,4}-xona/, `${id} 우즈베크어 현장 표현에 객실 번호`);
 });
 
 test('다국어 힌트: 말하기 도우미는 ko에서 숨고, 모국어에서는 안내와 예시 한국어 한 줄을 보여 준다', () => {
@@ -1504,6 +1555,25 @@ test('다국어 힌트: 말하기 도우미는 ko에서 숨고, 모국어에서�
   assert.equal(st704.submitVoice(h704.example.slice(i18n.EXAMPLE_PREFIX.length)).ok, true);
   assert.equal(i18n.COMMON_I18N.en.micBusy, 'Recognizing');
   assert.equal(i18n.voiceHintView('mn', walkTo('g1_pms').snapshot(), pilot), null, '말할 차례가 아니면 없다');
+  // Chinese and Uzbek get the same helper, in their own words, with the same Korean line.
+  for (const lang of NEW_LANGS) {
+    const v = i18n.voiceHintView(lang, g1, pilot);
+    assert.equal(v.label, i18n.COMMON_I18N[lang].speakHintLabel);
+    assert.equal(v.example, `예시 한국어: ${guestById.g1.tip}`);
+    assert.ok(v.guide && v.exampleTr && !/[가-힣]/.test(v.guide + v.exampleTr), `${lang} 도우미`);
+    const a = i18n.voiceHintView(lang, walkTo('g2_apology').snapshot(), pilot);
+    assert.ok(a.example.includes('죄송합니다') && a.guide && a.exampleTr, `${lang} 사과 도우미`);
+    const fresh901 = walkTo('g2_voice');
+    const v901 = i18n.voiceHintView(lang, fresh901.snapshot(), pilot);
+    assert.ok(v901.example.includes('901') && v901.exampleTr.includes('901'), `${lang} 901호 예시`);
+    assert.equal(fresh901.submitVoice(v901.example.slice(i18n.EXAMPLE_PREFIX.length)).ok, true, `${lang} 901호 예시 한국어가 통과`);
+    const fresh704 = walkTo('g2_pms');
+    fresh704.triggerProp('pms');
+    fresh704.selectRoom('704');
+    fresh704.triggerProp('encoder');
+    const v704 = i18n.voiceHintView(lang, fresh704.snapshot(), pilot);
+    assert.ok(v704.exampleTr.includes('704') && !v704.exampleTr.includes('901'), `${lang} 704호 예시`);
+  }
   // The example line really passes the shift's own speech check.
   const st = walkTo('g1_voice');
   assert.equal(st.submitVoice(guestById.g1.tip).ok, true, '예시 한국어로 말하면 응대가 이어진다');
@@ -1522,6 +1592,9 @@ test('다국어 힌트와 기록 카드: 새 모듈 문구에 금지 표현, 가
     allLiterals(read('src/app.mjs')).join('\n')
   ];
   for (const blob of blobs) for (const bad of BANNED_ALL) assert.equal(blob.includes(bad), false, `금지 표현: ${bad}`);
+  const translated = i18n.allTranslatedText().join('\n').toLowerCase();
+  for (const bad of BANNED_ZH_UZ) assert.equal(translated.includes(bad), false, `중국어·우즈베크어 금지 표현: ${bad}`);
+  assert.equal(/'/.test(allLiterals(read('src/i18n_hints.mjs')).filter((l) => l.startsWith("'")).map((l) => l.slice(1, -1)).join('')), false, '우즈베크어 끊김표는 따옴표가 아닌 ʻ, ʼ');
   for (const rel of ['src/i18n_hints.mjs', 'src/record_card.mjs']) assert.equal(DEVICE_VOICE.test(read(rel)), false, rel);
   assert.equal(/\bfetch\(|XMLHttpRequest|sendBeacon/.test(read('src/record_card.mjs')), false, '기록 카드는 네트워크로 보내지 않는다');
   assert.equal(/from '\.\.\//.test(read('src/record_card.mjs') + read('src/i18n_hints.mjs')), false, '폴더 밖 모듈을 불러오지 않는다');
@@ -1556,6 +1629,24 @@ test('기록 카드 모델: 1080x1350, 일터 이름, 날짜, 근무 모드, 소
   assert.equal(en.items[1].result, 'Room 901 upgrade');
   assert.match(en.items[0].said, /[가-힣]/, '내가 한 한국어 문장은 그대로');
   assert.equal(en.footer[1], 'Preview | Launching February 2027');
+  // Chinese and Uzbek cards: approved titles and labels, romanized names, own room wording.
+  const zh = card.buildRecordCardModel({ job: 'hotel', debriefView: view, lang: 'zh', dateText: '2026.12.07' });
+  assert.equal(zh.title, '酒店前台实景体验记录');
+  assert.deepEqual(zh.items.map((i) => i.name), ['Kim Junho', 'Park Taejun', 'Han Seojin']);
+  assert.deepEqual(zh.items.map((i) => i.result), ['分配 802号房', '分配 901号房 升级', '分配 1102号房']);
+  assert.deepEqual(zh.items.map((i) => i.reaction), ['从着急到安心', '从强烈不满到信任', '从细致要求到满意']);
+  assert.deepEqual(zh.meta, ['2026.12.07', '高峰时段', `用时 ${i18n.durationText('zh', view.total)}`]);
+  assert.deepEqual(zh.footer, ['实景职场体验记录 | synk.im/path/vr/', '体验预览 | 预计2027年2月正式上线']);
+  assert.match(zh.items[0].said, /[가-힣]/, '내가 한 한국어 문장은 그대로');
+  const uz = card.buildRecordCardModel({ job: 'hotel', debriefView: view, lang: 'uz', dateText: '2026.12.07' });
+  assert.equal(uz.title, 'Mehmonxona amaliy tajriba yozuvi');
+  assert.deepEqual(uz.items.map((i) => i.result), ['802-xona', '901-xona yuqori toifa', '1102-xona']);
+  assert.deepEqual(uz.footer, ['Amaliy ish tajribasi yozuvi | synk.im/path/vr/', 'Sinov versiyasi | 2027-yil fevralda rasmiy ochiladi']);
+  assert.equal(uz.meta[2], `Vaqt ${i18n.durationText('uz', view.total)}`);
+  assert.equal(card.buildRecordCardModel({ job: 'trade', debriefView: view, lang: 'zh', dateText: '2026.12.07' }).title, '海外贸易实景体验记录');
+  assert.equal(card.buildRecordCardModel({ job: 'trade', debriefView: view, lang: 'uz', dateText: '2026.12.07' }).title, 'Eksport savdo amaliy tajriba yozuvi');
+  assert.deepEqual(Object.keys(card.CARD_LABELS), i18n.LANGS);
+  for (const job of ['hotel', 'trade']) assert.deepEqual(Object.keys(card.CARD_TITLES[job]), i18n.LANGS, job);
   for (const lang of i18n.LANGS) {
     const m = card.buildRecordCardModel({ job: 'hotel', debriefView: view, lang, dateText: '2026.12.07' });
     const text = card.modelText(m).join('\n');
@@ -1637,6 +1728,19 @@ test('기록 카드 저장: 글꼴을 기다린 뒤 PNG를 synk-path-hotel-YYYYM
   assert.deepEqual(urls.revoked, ['blob:x']);
   const src = read('src/record_card.mjs');
   assert.match(src, /await doc\.fonts\?\.ready/);
+  // Chinese and Uzbek cards also come out as one PNG each, drawn with a Simplified Chinese font fallback.
+  for (const lang of NEW_LANGS) {
+    const fake = fakeCanvasDoc();
+    const m = card.buildRecordCardModel({ job: 'hotel', debriefView: completedView(), lang, dateText: '2026.12.07' });
+    const r = await card.downloadRecordCard(m, m.filename, { doc: fake.doc, urlApi: { createObjectURL: (b) => { assert.equal(b.type, 'image/png'); return 'blob:y'; }, revokeObjectURL() {} } });
+    assert.deepEqual(r, { ok: true, filename: 'synk-path-hotel-20261207.png' }, lang);
+    const drawn = fake.calls.map((c) => c.text).join(' ').replace(/\s+/g, '');
+    assert.ok(drawn.includes(m.title.replace(/\s+/g, '')), `${lang} 제목을 그렸다(줄바꿈 포함)`);
+  }
+  for (const name of ['FONT', 'LATIN']) {
+    const line = new RegExp(`const ${name} = '([^']+)'`).exec(src)[1];
+    for (const fam of ['"Noto Sans SC"', '"Microsoft YaHei"', '"PingFang SC"']) assert.ok(line.includes(fam), `${name} ${fam}`);
+  }
 });
 
 test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말하기 도우미, 체험 기록 저장 및 공유 단추', () => {
@@ -1646,9 +1750,25 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
   assert.match(html, /src="src\/app\.mjs\?v=\d+"/);
   const top = html.slice(html.indexOf('<div class="top-controls">'), html.indexOf('role="toolbar"'));
   assert.match(top, /<div id="lang-switch" class="lang-switch" role="group" aria-label="언어 선택">/);
-  for (const [code, label] of [['ko', 'KO'], ['mn', 'MN'], ['en', 'EN'], ['vi', 'VI']]) {
+  for (const [code, label] of [['ko', 'KO'], ['mn', 'MN'], ['en', 'EN'], ['vi', 'VI'], ['zh', 'ZH'], ['uz', 'UZ']]) {
     assert.match(top, new RegExp(`data-lang="${code}" aria-pressed="(true|false)"[^>]*>${label}</button>`));
   }
+  assert.equal((top.match(/class="lang-opt"/g) || []).length, 6, '언어 단추 6개');
+  assert.match(top, /data-lang="zh" aria-pressed="false" lang="zh-Hans">ZH<\/button>/);
+  assert.match(top, /data-lang="uz" aria-pressed="false" lang="uz">UZ<\/button>/);
+  // One cache token per module across the page and every importer (the publish cache check warns on mixes).
+  assert.match(html, /src="src\/app\.mjs\?v=5"/);
+  const appImports = read('src/app.mjs');
+  assert.match(appImports, /from '\.\/i18n_hints\.mjs\?v=5';/);
+  assert.match(appImports, /from '\.\/record_card\.mjs\?v=3';/);
+  assert.match(read('src/record_card.mjs'), /from '\.\/i18n_hints\.mjs\?v=5';/);
+  for (const rel of ['src/app.mjs', 'src/record_card.mjs']) {
+    for (const mod of ['i18n_hints', 'record_card']) {
+      const tokens = new Set([...read(rel).matchAll(new RegExp(`'\\./${mod}\\.mjs(\\?v=\\d+)?'`, 'g'))].map((m) => m[1] || ''));
+      assert.ok(tokens.size <= 1, `${rel}에서 ${mod} 토큰이 섞임`);
+    }
+  }
+  assert.match(appImports, /document\.documentElement\.lang = htmlLang\(L\);/, '중국어는 zh-Hans로 간체 글꼴');
   const nav = /<nav class="job-switch" aria-label="직무 선택">([\s\S]*?)<\/nav>/.exec(html)[1];
   assert.match(nav, /<a class="job-tab" href="\/path\/vr\/" data-job="hub">일터 로비<\/a>/);
   assert.match(nav, /<a class="job-tab" href="\/path\/medical\/" data-job="medical">의료 코디네이터<\/a>/);
@@ -1689,4 +1809,18 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
     assert.ok(ratio([0xd9, 0xcf, 0xbf], base) >= 4.5, '언어 단추 글자');
     assert.ok(ratio([0xf3, 0xdc, 0xa6], blend([232, 198, 128], 0.2, base)) >= 4.5, '고른 언어 단추 글자');
   }
+});
+
+test('좁은 휴대폰(360~375px): 언어 6칸은 자막과 소리 단추 아래 둘째 줄로 내려가 진행 점과 겹치지 않는다', () => {
+  const css = read('style.css');
+  const html = read('index.html');
+  const narrow = css.slice(css.lastIndexOf('@media (max-width: 720px)'));
+  assert.match(narrow, /\.top-controls \{[^}]*display: grid; grid-template-columns: auto auto;/);
+  assert.match(narrow, /\.top-controls \.shift-dots \{ grid-column: 1; grid-row: 1; \}/);
+  assert.match(narrow, /\.top-controls \.top-toolbar \{ grid-column: 2; grid-row: 1; \}/);
+  assert.match(narrow, /\.top-controls \.lang-switch \{ grid-column: 1 \/ -1; grid-row: 2; \}/);
+  // 둘째 줄은 위에서 약 86px에서 끝나므로 안내와 배지 알림은 그 아래에서 시작한다
+  assert.match(narrow, /\.hint \{ top: calc\(96px \+ var\(--safe-t\)\); \}/);
+  assert.match(narrow, /\.badge-toast \{ top: 96px; \}/);
+  assert.match(html, /href="style\.css\?v=3"/);
 });

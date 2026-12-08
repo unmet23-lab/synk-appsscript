@@ -1,14 +1,15 @@
 // 1080x1350 PNG generators for the Workplace Phrasebook summary sheet and Offline Booth QR poster.
 // Pure browser Canvas 2D, zero network calls, zero external dependencies.
-import { PHRASES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=4';
-import { COPY, pickLang } from './copy.mjs?v=4';
-import { drawQrToCanvas } from './qr_svg.mjs?v=4';
+import { PHRASES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=5';
+import { COPY, pickLang } from './copy.mjs?v=5';
+import { drawQrToCanvas } from './qr_svg.mjs?v=5';
+import { wrapLines } from './canvas_text.mjs?v=5';
 
 export const SHEET_W = 1080;
 export const SHEET_H = 1350;
 
-const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
-const LATIN = "InterTight, SUIT, sans-serif";
+const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
+const LATIN = "InterTight, SUIT, 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -44,42 +45,6 @@ function fitFont(ctx, text, weight, start, min, family, maxW) {
   return px;
 }
 
-function wrapLines(ctx, text, maxW, maxLines = 2) {
-  const raw = String(text || '').replace(/\s+/g, ' ').trim();
-  if (!raw) return [];
-  const words = raw.split(' ');
-  const lines = [];
-  let current = '';
-  for (let i = 0; i < words.length; i++) {
-    const word = words[i];
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxW) {
-      current = candidate;
-      continue;
-    }
-    if (lines.length === maxLines - 1) {
-      let clipped = current ? `${current} ${word}` : word;
-      while (clipped.length > 1 && ctx.measureText(`${clipped}…`).width > maxW) {
-        clipped = clipped.slice(0, -1).trimEnd();
-      }
-      lines.push(`${clipped}…`);
-      return lines;
-    }
-    if (current) {
-      lines.push(current);
-      current = word;
-    } else {
-      let chunk = word;
-      while (chunk.length > 1 && ctx.measureText(`${chunk}…`).width > maxW) {
-        chunk = chunk.slice(0, -1);
-      }
-      lines.push(`${chunk}…`);
-      current = '';
-    }
-  }
-  if (current) lines.push(current);
-  return lines.slice(0, maxLines);
-}
 
 export function buildPhraseSheetModel({ workplace = 'all', lang = 'ko', practiced = {}, date = new Date() } = {}) {
   const code = pickLang(lang);

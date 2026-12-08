@@ -20,5 +20,5 @@ node --test experiences/path-airport-vr/tests/airport_pilot.test.mjs
 
 - 정면 실사 16편: `assets/cinema/*.mp4`
 - 인물 포스터 4장 및 3면 벽면 3장: `assets/cinema/*.webp`
-- 4개 국어 자막 및 말하기 힌트(한국어, 몽골어, 영어, 베트남어): `data/airport_pilot.json`, `src/hint_lang.mjs`
+- 6개 국어 자막 및 말하기 힌트(한국어, 몽골어, 영어, 베트남어, 중국어 간체, 우즈베크어 라틴): `data/airport_pilot.json`, `src/hint_lang.mjs`
 - 1080×1350 체험 기록 카드 저장 및 모바일 바로 공유: `src/record_card.mjs`

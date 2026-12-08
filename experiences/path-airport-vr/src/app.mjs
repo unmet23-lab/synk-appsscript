@@ -5,8 +5,8 @@ import { createAirportState } from './airport_state.mjs';
 import { createAirportStage } from './airport_stage.mjs';
 import { createVoiceMic } from './voice_mic.mjs';
 import { createVrSfx } from './sfx_vr.mjs';
-import { LANGS, LANG_LABELS, LANG_STORAGE_KEY, captionJoined, dockHint, hintUi, initialLang, normalizeLang } from './hint_lang.mjs';
-import { recordCardSpec, saveRecordCard, shareRecordCard } from './record_card.mjs';
+import { LANGS, LANG_LABELS, LANG_STORAGE_KEY, captionJoined, dockHint, hintUi, initialLang, normalizeLang } from './hint_lang.mjs?v=2';
+import { recordCardSpec, saveRecordCard, shareRecordCard } from './record_card.mjs?v=2';
 import {
   PULSE_AT,
   VOICE_STUCK,
@@ -24,7 +24,7 @@ import {
   tensionLevel,
   voiceStatusText,
   xrPanelSpec
-} from './airport_ui.mjs';
+} from './airport_ui.mjs?v=2';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -32,6 +32,11 @@ const FAST = params.get('fast') === '1';
 const NO_VIDEO = FAST || params.get('novideo') === '1';
 const PATIENCE_TICK_MS = 400;
 const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
+
+// The lang attribute for a hint line: Chinese hints are Simplified, so the browser picks Simplified glyphs.
+function langAttr(code) {
+  return code === 'zh' ? 'zh-Hans' : code;
+}
 
 function readStoredLang() {
   try { return localStorage.getItem(LANG_STORAGE_KEY) || ''; } catch { return ''; }
@@ -183,7 +188,7 @@ async function boot() {
     const el = $('caption');
     $('caption-ko').textContent = pair.ko;
     $('caption-native').textContent = pair.native;
-    $('caption-native').lang = pair.native ? ui.lang : '';
+    $('caption-native').lang = pair.native ? langAttr(ui.lang) : '';
     el.classList.toggle('hidden', !pair.ko);
     el.classList.toggle('two-line', Boolean(pair.native));
     stage.setXrCaption(captionJoined(pair));
@@ -417,7 +422,7 @@ async function boot() {
     $('voice-hint-label').textContent = say ? say.label : '';
     $('voice-hint-ko').textContent = say ? say.ko : '';
     $('voice-hint-native').textContent = say ? say.native : '';
-    $('voice-hint-native').lang = say ? ui.lang : '';
+    $('voice-hint-native').lang = say ? langAttr(ui.lang) : '';
   }
 
   function renderDebrief() {
@@ -470,7 +475,7 @@ async function boot() {
       if (c.tipNative) {
         const native = document.createElement('p');
         native.className = 'case-tip-native';
-        native.lang = ui.lang;
+        native.lang = langAttr(ui.lang);
         const label = document.createElement('span');
         label.className = 'case-tip-native-label';
         label.textContent = c.tipNative.label;
@@ -755,7 +760,7 @@ async function boot() {
     document.querySelectorAll('.lang-opt').forEach((b) => b.setAttribute('aria-checked', b.dataset.lang === ui.lang ? 'true' : 'false'));
     const help = hintUi(ui.lang);
     $('lang-help').textContent = help ? help.title : '';
-    $('lang-help').lang = help ? ui.lang : '';
+    $('lang-help').lang = help ? langAttr(ui.lang) : '';
     NAV_LINKS.forEach((a) => a.setAttribute('href', withHintLang(a.dataset.href, ui.lang)));
     const reserve = $('btn-reserve-path');
     if (reserve) reserve.setAttribute('href', `/reserve/path/?from=path-airport-vr&lang=${ui.lang === 'ko' ? 'ko' : 'en'}`);

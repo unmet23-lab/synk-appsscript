@@ -442,24 +442,30 @@ ul,ol{list-style:none}
   white-space:pre-line;max-width:30mm;
 }
 
-/* 시그니처 크롭 워드마크: base.css .foot .word를 A4 바닥에 걸친다 */
-.word-crop{
-  position:relative;
-  height:18mm;
-  margin:2.4mm 10mm 0;
-  overflow:hidden;
+/* 하단 시그니처 워드마크: 글자 잘림 없이 온전히 보이게 마감 */
+.word-band{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:6mm;
+  margin:1.8mm 10mm 4.2mm;
   flex:none;
 }
 .word{
-  position:absolute;left:-1.2mm;top:0;
-  margin-top:-0.08em;
   font-family:var(--lat);
   font-weight:700;
-  font-size:44mm;
-  line-height:1;
-  letter-spacing:-0.05em;
+  font-size:15.5mm;
+  line-height:.95;
+  letter-spacing:-0.055em;
   white-space:nowrap;
   color:var(--ink);
+}
+.word-loc{
+  font:600 7pt/1 var(--lat);
+  letter-spacing:.12em;
+  color:var(--soft);
+  text-transform:uppercase;
+  white-space:nowrap;
 }
 
 @page{
@@ -507,8 +513,9 @@ ul,ol{list-style:none}
   .foot .ask{font-size:19px}
   .foot .ask a{display:block;margin:6px 0 0}
   .foot-sub,.foot-links{font-size:13px}
-  .word-crop{height:21vw;margin-top:32px}
-  .word{font-size:84vw;left:-1.4vw}
+  .word-band{margin:24px 20px 28px}
+  .word{font-size:46px}
+  .word-loc{font-size:11px}
 }
 </style>
 </head>
@@ -574,7 +581,7 @@ ${toolbarHtml}
       </div>
     </footer>
   </div>
-  <div class="word-crop" aria-hidden="true"><div class="word">synk</div></div>
+  <div class="word-band" aria-hidden="true"><div class="word">synk</div><p class="word-loc">${esc(c.location)}</p></div>
 </main>
 ${printScript}
 </body>

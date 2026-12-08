@@ -14,7 +14,7 @@ node experiences/path-startup-vr/server.mjs
 
 - PULSE 캐스트: 이도하 테크 리드(`M14`), 박레아 디자이너(`F13`), 김재윤 QA(`M09`), 한보니 PM(`F15`)
 - 실사 클립 16편(`assets/cinema/*.mp4`, `.gitignore`로 저장소 제외, 공개본 `synk.im/path/startup/`에 포함)
-- 4개국어 힌트 모드(`ko`, `mn`, `en`, `vi`), 2단 자막, 말하기 도우미, 1080×1350 체험 기록 카드 PNG 저장 및 모바일 바로 공유, 브라우저 로컬 완주 도장(`startup`)
+- 6개국어 힌트 모드(`ko`, `mn`, `en`, `vi`, `zh` 간체, `uz` 라틴), 2단 자막, 말하기 도우미, 1080×1350 체험 기록 카드 PNG 저장 및 모바일 바로 공유, 브라우저 로컬 완주 도장(`startup`)
 - 자립형 폰트(`SUIT`, `InterTight`, `DMMono`)와 Three.js 모듈 내장
 
 ## 시험

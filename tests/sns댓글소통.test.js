@@ -112,8 +112,10 @@ test('사전 분류 순서: 자기 댓글 → 이미 답함 → 대댓글 → SY
   assert.equal(분류({ text: '저작권 신고하겠습니다' }).urgent, true, '법적 · 신고는 소리 알림');
   assert.equal(분류({ text: '환불', createdAt: 시간전(200) }).action, 'escalate', '오래된 댓글도 위험은 먼저 본다');
   assert.deepEqual(분류({ text: '   ' }), { action: 'ignore', reason: 'empty_or_spam' });
-  assert.equal(분류({ text: 'https://bit.ly/free' }).reason, 'empty_or_spam');
-  assert.equal(분류({ text: 'earn crypto airdrop now' }).reason, 'empty_or_spam');
+  // 12-08: 명백한 스팸 · 광고는 무시가 아니라 삭제 대상(delete_spam)이다
+  assert.deepEqual(분류({ text: 'https://bit.ly/free' }), { action: 'delete_spam', reason: 'hard_spam:ad_promo', spamType: 'ad_promo', reasonKo: 검증.classifySpam('bit.ly').reasonKo });
+  assert.equal(분류({ text: 'earn crypto airdrop now' }).reason, 'hard_spam:scam_crypto');
+  assert.equal(분류({ text: '도박은 나빠요' }).reason, 'empty_or_spam', '약한 스팸 신호는 지우지 않고 무시만');
   assert.deepEqual(분류({ createdAt: 시간전(80) }), { action: 'hold_stale', reason: 'older_than_window' });
   assert.equal(분류({ createdAt: 시간전(10) }).action, 'candidate');
 });
@@ -256,8 +258,16 @@ test('생성: JSON이 깨지거나 키가 모두 소진되면 fail-closed(error)
 
 // ───────── 목 워크스페이스 ─────────
 
-function 목서버({ rows = [], channels = [], sendOutcome = () => 'sent', recheckOutcome = () => 'sent', onUpdate = null, bumpOnPreview = false } = {}) {
-  const s = { rows: rows.map((r) => ({ revision: 1, status: 'open', kind: 'comment', source: 'api:instagram', replyDraft: '', outboundSent: false, ...r })), channels, attempts: new Map(), calls: [], previews: new Map(), n: 0 };
+// quick: true면 12-08 서버(reply/quick · moderation/delete)를 흉내 낸다. 기본(false)은 구판 서버 — 클라이언트에서 quickReply를 떼어 preview+send만 쓴다.
+// deleteOutcome(row) → 'deleted' | 'already_deleted' | 'own' | 'answered' | 'failed' | 'http500'
+// sendOutcome(quick) 'pre502' = 사전 GET 실패(서버가 preAttempt: true를 실은 502, 시도 기록 없음) · 'http502' = preAttempt 없는 원시 502(GB7)
+// serverNow()를 주면 reply/quick이 그 시각으로 body.deadlineAt을 검사해 지났으면 409 REPLY_WINDOW_EXPIRED(시도 기록 없음)(GC6)
+// moderation/delete는 서버처럼 같은 요청 키의 기존 삭제 기록을 먼저 찾는다 — unknown이면 deleteRecover(row, m)('gone' · 'alive' · 'unreadable')로
+// 원격 재확인만 흉내 내 정리하고 새 삭제는 하지 않는다. 다른 키의 새 삭제는 같은 행의 unknown 기록을 정리한다(GB5). s.물리삭제 = 실제 삭제 호출 수
+// quickVerify(row)(GD4)는 reply/quick의 진입 마감 검사를 통과한 뒤 원격 검증 단계(사전 GET)에서 불린다 — 여기서 시계를 앞당기면 검증 중 만료를 흉내 낸다.
+// sendVerify(row)(GE8)는 preview/send 경로의 send에서 Threads 컨테이너 대기를 흉내 낸다 — 그 뒤 발행 직전에 body.deadlineAt을 다시 본다.
+function 목서버({ rows = [], channels = [], sendOutcome = () => 'sent', recheckOutcome = () => 'sent', onUpdate = null, bumpOnPreview = false, quick = false, deleteOutcome = () => 'deleted', canDelete = () => true, serverNow = null, deleteRecover = () => 'unreadable', moderations = [], quickVerify = null, sendVerify = null } = {}) {
+  const s = { rows: rows.map((r) => ({ revision: 1, status: 'open', kind: 'comment', source: 'api:instagram', replyDraft: '', outboundSent: false, ...r })), channels, attempts: new Map(), calls: [], previews: new Map(), n: 0, moderations: moderations.map((m) => ({ ...m })), 물리삭제: 0 };
   const res = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   s.fetch = async (url, init = {}) => {
     const u = new URL(url);
@@ -268,7 +278,7 @@ function 목서버({ rows = [], channels = [], sendOutcome = () => 'sent', reche
     if (p === '/api/social/workspace') {
       return res(200, {
         inbox: s.rows.map((r) => ({ ...r, inboxReplyState: { alreadyAnswered: r.outboundSent, isAccountReply: !!r.isAccountReply } })),
-        replies: { items: s.rows.map((r) => ({ inboxId: r.id, canReply: !r.parentExternalId, alreadyAnswered: r.outboundSent })), attempts: [...s.attempts.values()].map((a) => ({ ...a })) },
+        replies: { items: s.rows.map((r) => ({ inboxId: r.id, canReply: !r.parentExternalId, alreadyAnswered: r.outboundSent, ...(quick ? { canDelete: canDelete(r) && !r.deleted } : {}) })), attempts: [...s.attempts.values()].map((a) => ({ ...a })) },
         inboxProvider: { channels: s.channels.map((c) => ({ channelId: c.id, enabled: c.enabled !== false, canConfigure: true, available: true, canSync: true, missingScopes: [] })) },
         inboxHealth: { channels: s.channels.map((c) => ({ channelId: c.id, canReply: true })) },
         channels: s.channels.map((c) => ({ id: c.id, name: c.name, platform: c.platform, url: c.url })),
@@ -279,16 +289,78 @@ function 목서버({ rows = [], channels = [], sendOutcome = () => 'sent', reche
     if (p === '/api/social/inbox/reply/preview') {
       const row = s.rows.find((r) => r.id === body.inboxId);
       if (!row || row.revision !== body.revision) return res(409, { error: 'revision' });
+      if (body.deadlineAt && serverNow && serverNow() > Date.parse(body.deadlineAt)) return res(409, { error: '허용된 답장 시간 창이 지나 답장을 보내지 않았어요.', code: 'REPLY_WINDOW_EXPIRED', preAttempt: true });
       if (bumpOnPreview) row.revision += 1;
       s.n += 1;
       const pv = { id: `pv${s.n}`, inboxId: row.id, text: body.text };
       s.previews.set(pv.id, { ...pv, token: `tok${s.n}`, key: `att${s.n}` });
       return res(200, { preview: pv, confirmationToken: `tok${s.n}`, idempotencyKey: `att${s.n}` });
     }
+    if (quick && p === '/api/social/inbox/reply/quick') {
+      const row = s.rows.find((r) => r.id === body.inboxId);
+      if (!row || row.revision !== body.revision) return res(409, { error: 'revision' });
+      if (s.attempts.has(body.idempotencyKey)) return res(200, { attempt: s.attempts.get(body.idempotencyKey) });
+      const 창지남 = () => body.deadlineAt && serverNow && serverNow() > Date.parse(body.deadlineAt);
+      if (창지남()) return res(409, { error: '허용된 답장 시간 창이 지나 답장을 보내지 않았어요.', code: 'REPLY_WINDOW_EXPIRED', preAttempt: true });
+      s.진입통과 = (s.진입통과 || 0) + 1;
+      // 원격 검증 단계(사전 GET) — 검증하는 동안 시간이 흐를 수 있다. 검증 뒤 POST 직전에 마감을 다시 본다(GD4)
+      if (quickVerify) await quickVerify(row);
+      if (창지남()) return res(409, { error: '허용된 답장 시간 창이 지나 답장을 보내지 않았어요.', code: 'REPLY_WINDOW_EXPIRED', preAttempt: true });
+      const out = sendOutcome(row, { text: body.text });
+      if (out === 'http500') return res(500, { error: 'x' });
+      if (out === 'pre502') return res(502, { error: 'Meta 처리 결과를 알 수 없어요.', code: 'META_UNAVAILABLE', preAttempt: true });
+      if (out === 'http502') return res(502, { error: 'bad gateway' });
+      const attempt = { id: body.idempotencyKey, inboxId: row.id, text: body.text, status: out === 'policy' ? 'failed' : out, remoteReplyId: null, errorCode: null, message: null };
+      if (out === 'sent') { attempt.remoteReplyId = `remote-${attempt.id}`; row.outboundSent = true; row.revision += 1; }
+      if (out === 'unknown') attempt.errorCode = 'REPLY_RESULT_UNKNOWN';
+      if (out === 'policy') { attempt.errorCode = 'META_POLICY_BLOCK'; attempt.message = '(#368) temporarily blocked'; }
+      if (out === 'failed') attempt.errorCode = 'COMMENT_UNAVAILABLE';
+      s.attempts.set(attempt.id, attempt);
+      return res(200, { attempt });
+    }
+    if (quick && p === '/api/social/inbox/moderation/recheck') {
+      const row = s.rows.find((r) => r.id === body.inboxId);
+      const prior = s.moderations.find((m) => m.id === body.idempotencyKey);
+      if (!prior) return res(200, { moderation: { id: body.idempotencyKey, inboxId: body.inboxId, status: 'failed', errorCode: 'DELETE_NOT_FOUND' } });
+      if (prior.status === 'unknown') {
+        const again = deleteRecover(row, prior);
+        if (again === 'gone') { Object.assign(prior, { status: 'already_deleted', errorCode: null, deletedAt: new Date(NOW).toISOString() }); if (row) Object.assign(row, { deleted: true, deletedAt: prior.deletedAt, status: 'resolved', revision: row.revision + 1 }); }
+        if (again === 'alive') Object.assign(prior, { status: 'failed', errorCode: 'DELETE_NOT_APPLIED' });
+      }
+      return res(200, { moderation: prior });
+    }
+    if (quick && p === '/api/social/inbox/moderation/delete') {
+      const row = s.rows.find((r) => r.id === body.inboxId);
+      const prior = s.moderations.find((m) => m.id === body.idempotencyKey);
+      if (prior) {
+        // 같은 키: 새 삭제 없이 원격 재확인만(GB5)
+        if (prior.status === 'unknown') {
+          const again = deleteRecover(row, prior);
+          if (again === 'gone') { Object.assign(prior, { status: 'already_deleted', errorCode: null, deletedAt: new Date(NOW).toISOString() }); if (row) Object.assign(row, { deleted: true, deletedAt: prior.deletedAt, status: 'resolved', revision: row.revision + 1 }); }
+          if (again === 'alive') Object.assign(prior, { status: 'failed', errorCode: 'DELETE_NOT_APPLIED' });
+        }
+        return res(200, { moderation: prior });
+      }
+      if (!row || row.revision !== body.revision) return res(409, { error: 'revision' });
+      const out = deleteOutcome(row);
+      if (['deleted', 'failed', 'unknown', 'http500'].includes(out)) s.물리삭제 += 1;
+      // 다른 키: 원격에서 댓글을 읽은 뒤(자기 댓글 보호 전에 끝나지 않은 경우) 같은 행의 unknown 기록을 정리한다
+      if (['deleted', 'already_deleted', 'failed', 'unknown', 'answered'].includes(out)) for (const old of s.moderations) if (old.inboxId === row.id && old.status === 'unknown') Object.assign(old, out === 'already_deleted' ? { status: 'already_deleted' } : { status: 'failed', errorCode: 'DELETE_NOT_APPLIED' });
+      if (out === 'own') return res(409, { error: '자기 댓글', code: 'OWN_COMMENT_PROTECTED' });
+      if (out === 'answered') return res(409, { error: '이미 답함', code: 'ALREADY_ANSWERED_PROTECTED' });
+      if (out === 'http500') return res(500, { error: 'x' });
+      const m = { id: body.idempotencyKey, inboxId: row.id, status: out, reason: body.reason, originalText: row.text, errorCode: out === 'failed' ? 'META_ERROR' : null, deletedAt: ['deleted', 'already_deleted'].includes(out) ? new Date(NOW).toISOString() : null };
+      s.moderations.push(m);
+      if (m.deletedAt) Object.assign(row, { deleted: true, deletedAt: m.deletedAt, status: 'resolved', autoTriage: { state: 'spam_deleted', reasonKo: body.reason, category: 'spam_ad' }, revision: row.revision + 1 });
+      return res(200, { moderation: m });
+    }
     if (p === '/api/social/inbox/reply/send') {
       const pv = s.previews.get(body.previewId);
       if (!pv || pv.token !== body.confirmationToken || pv.key !== body.idempotencyKey) return res(409, { error: 'confirm' });
       const row = s.rows.find((r) => r.id === pv.inboxId);
+      // Threads 컨테이너 생성 · 대기 뒤 발행(threads_publish) 직전에 마감을 다시 본다(GE8) — 지났으면 발행하지 않는다
+      if (sendVerify) await sendVerify(row);
+      if (body.deadlineAt && serverNow && serverNow() > Date.parse(body.deadlineAt)) { s.발행막음 = (s.발행막음 || 0) + 1; return res(409, { error: '허용된 답장 시간 창이 지나 답장을 보내지 않았어요.', code: 'REPLY_WINDOW_EXPIRED' }); }
       const out = sendOutcome(row, pv);
       if (out === 'http500') return res(500, { error: 'x' });
       if (out === 'created500') {
@@ -323,8 +395,10 @@ function 목서버({ rows = [], channels = [], sendOutcome = () => 'sent', reche
     }
     return res(404, { error: 'none' });
   };
-  s.client = () => { const c = new 워크.WorkspaceClient({ origin: 'https://workspace.synk.im', fetchImpl: s.fetch }); c.cookie = 'synk_company_session=test'; c.csrf = 'csrf-test'; return c; };
-  s.보낸수 = () => s.calls.filter((c) => c.path === '/api/social/inbox/reply/send').length;
+  s.client = () => { const c = new 워크.WorkspaceClient({ origin: 'https://workspace.synk.im', fetchImpl: s.fetch }); c.cookie = 'synk_company_session=test'; c.csrf = 'csrf-test'; if (!quick) c.quickReply = undefined; return c; };
+  s.보낸수 = () => s.calls.filter((c) => c.path === '/api/social/inbox/reply/send' || (c.path === '/api/social/inbox/reply/quick' && quick)).length;
+  s.지운수 = () => s.calls.filter((c) => c.path === '/api/social/inbox/moderation/delete').length;
+  s.재확인수 = () => s.calls.filter((c) => c.path === '/api/social/inbox/moderation/recheck').length;
   return s;
 }
 
@@ -340,6 +414,7 @@ function 돌리기(서버, mode, o = {}) {
   return 실행.run({ mode, hours: 72, channel: null, json: true, ...(o.opts || {}) }, {
     stateDir, client: 서버.client(), notifyImpl: async (text, opts) => { notices.push({ text, opts }); return { ok: true }; },
     callClaudeImpl: o.claude || 답하는클로드(), now: o.now ?? NOW, personasDoc: doc, dmIndex: o.dmIndex || 빈DM, env: { ...(o.env || {}), NODE_TEST_CONTEXT: 'child-v8' },
+    sleepImpl: o.sleepImpl || (async () => {}), ...(o.config ? { config: o.config } : {}),
   });
 }
 function 임시(t) { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sns댓글-상태-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; }
@@ -442,15 +517,17 @@ test('통합: 정책 차단(368)이면 그 채널을 24시간 쉬고 한 번만 
   assert.equal(notices.filter((n) => /24시간/.test(n.text)).length, 1);
 });
 
-test('통합: 채널당 한 회차 3건 · 시간당 6건 · 작성자당 24시간 2건 한도', async (t) => {
+test('통합: 채널당 한 회차 · 시간당 · 작성자당 24시간 2건 한도(기본값 10 · 60, 설정 3 · 6으로 검사)', async (t) => {
+  assert.deepEqual([doc.defaults.perRunPerChannel, doc.defaults.perChannelPerHour, doc.defaults.perChannelDeletePerHour, doc.defaults.replyDelayMs], [10, 60, 30, 1500], '12-08 10배 고속화 기본값');
   const d = 임시(t);
   const 서버 = 목서버({ rows: Array.from({ length: 8 }, (_, i) => 댓글행(i + 1, { remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널] });
   const claude = 답하는클로드();
-  await 돌리기(서버, 'run', { stateDir: d, claude });
+  const config = { perRunPerChannel: 3, perChannelPerHour: 6 };
+  await 돌리기(서버, 'run', { stateDir: d, claude, config });
   assert.equal(서버.보낸수(), 3, '한 회차 3건');
-  await 돌리기(서버, 'run', { stateDir: d, claude, now: NOW + 10 * 60_000 });
+  await 돌리기(서버, 'run', { stateDir: d, claude, config, now: NOW + 10 * 60_000 });
   assert.equal(서버.보낸수(), 6);
-  const { report } = await 돌리기(서버, 'run', { stateDir: d, claude, now: NOW + 20 * 60_000 });
+  const { report } = await 돌리기(서버, 'run', { stateDir: d, claude, config, now: NOW + 20 * 60_000 });
   assert.equal(서버.보낸수(), 6, '시간당 6건');
   assert.ok(report.items.some((x) => x.reason === 'per_hour_limit'));
   // 작성자 한도: 같은 사람 댓글 3개
@@ -1187,21 +1264,29 @@ test('2차 회귀 GC5: 답글을 만드는 동안 72시간을 넘기면 보내�
   assert.equal(서버.rows[0].autoTriage?.state, 'hold');
 });
 
-test('2차 회귀 GC6: 채널 한도에 걸려도 긴급 댓글은 분류해 바로 알리고, 일반 답글은 hold 없이 defer해 다음 회차에 게시한다', async (t) => {
+test('2차 회귀 GC6 · GB5: 채널 한도에 걸린 새 댓글은 한 번만 분류해 위험이면 바로 알리고, 일반 답글은 deferred_safe로 미뤄 다음 회차에 게시한다', async (t) => {
   const d = 임시(t);
-  const 서버 = 목서버({ rows: [1, 2, 3, 4, 5].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 10), text: i === 4 ? '이 영상 제가 만든 거랑 똑같네요' : '영상 잘 봤어요, 도움 많이 됐어요' })), channels: [유호채널] });
+  const 서버 = 목서버({ rows: [1, 2, 3, 4, 5, 6].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 10), text: i === 4 ? '이 영상 제가 만든 거랑 똑같네요' : i === 6 ? '저작권 신고하겠습니다' : '영상 잘 봤어요, 도움 많이 됐어요' })), channels: [유호채널] });
   const claude = 모의클로드(({ data, n }) => (data.comment.text.includes('똑같') ? { ...답글(''), decision: 'escalate', escalationCategory: 'legal_copyright', suggestedReply: '확인해 볼게요.' } : 답글(서로다른답[(n - 1) % 서로다른답.length])));
   const notices = [];
-  const { report } = await 돌리기(서버, 'run', { stateDir: d, claude, notices });
+  const config = { perRunPerChannel: 3, perChannelPerHour: 6 };
+  const { report } = await 돌리기(서버, 'run', { stateDir: d, claude, notices, config });
   let st = 원장(d);
   assert.equal(서버.보낸수(), 3, '한 회차 3건');
-  assert.deepEqual([st.items['instagram:ig-yuho:c4'].status, st.items['instagram:ig-yuho:c4'].urgent], ['escalated', true], '한도에 걸린 긴급 댓글도 분류한다');
-  assert.equal(notices.filter((n) => n.opts.silent === false).length, 1, '바로 소리 알림');
-  assert.equal(st.items['instagram:ig-yuho:c5'], undefined, '일반 답글은 종결하지 않는다');
+  const 답글생성 = () => claude.calls.filter((c) => c.용도 === 'sns-comment-reply' && !/신고/.test(c.data.comment.text)).length;
+  assert.equal(답글생성(), 5, '한도에 걸린 새 댓글(c4 · c5)도 생성 예산 안에서 한 번씩 분류한다');
+  assert.deepEqual([st.items['instagram:ig-yuho:c6'].status, st.items['instagram:ig-yuho:c6'].urgent], ['escalated', true], '규칙상 긴급 댓글은 한도와 무관하게 사람에게');
+  assert.equal(st.items['instagram:ig-yuho:c4'].status, 'escalated', 'GB5: 모델만 잡는 위험 댓글도 한도에 막히지 않고 이번 회차에 바로 사람에게');
+  assert.ok(notices.some((n) => n.text.includes('똑같')), '위험 댓글 알림이 다음 회차로 밀리지 않는다');
+  assert.equal(st.items['instagram:ig-yuho:c5'].status, 'deferred_safe', '안전한 일반 댓글은 deferred_safe로만 남긴다');
+  assert.ok(st.items['instagram:ig-yuho:c5'].deferredSafeAt);assert.equal(st.items['instagram:ig-yuho:c5'].replyText, undefined, '답글 문구는 캐시하지 않는다');
   assert.ok(report.items.some((x) => x.key === 'instagram:ig-yuho:c5' && x.action === 'defer' && x.reason === 'per_run_limit'));
-  await 돌리기(서버, 'run', { stateDir: d, claude, notices, now: NOW + 10 * 60_000 });
+  const 이전 = claude.calls.length;
+  await 돌리기(서버, 'run', { stateDir: d, claude, notices, config, now: NOW + 10 * 60_000 });
   st = 원장(d);
-  assert.equal(st.items['instagram:ig-yuho:c5'].status, 'sent', '다음 회차에 자동 게시');
+  assert.equal(st.items['instagram:ig-yuho:c4'].status, 'escalated');
+  assert.equal(st.items['instagram:ig-yuho:c5'].status, 'sent', '한도가 열린 다음 회차에 정상 게시 경로로 자동 게시');
+  assert.equal(claude.calls.length - 이전, 1, '게시할 때 한 번만 다시 만든다');
   assert.equal(서버.보낸수(), 4);
 });
 
@@ -1438,7 +1523,7 @@ test('몽골 이름 자동 답글: lab-mn 이름 요청은 Claude 0회로 즉시
   // perRunPerChannel=10으로 4건 모두 한 회차에 처리
   const { code, report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
     stateDir: d, client: 서버.client(), notifyImpl: async () => ({ ok: true }), callClaudeImpl: claude,
-    now: NOW, personasDoc: doc, dmIndex: 빈DM, config: { perRunPerChannel: 10, perChannelPerHour: 20 },
+    now: NOW, personasDoc: doc, dmIndex: 빈DM, config: { replyDelayMs: 0, perRunPerChannel: 10, perChannelPerHour: 20 },
     nameExportDir: expDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
   });
   assert.equal(code, 0, JSON.stringify(report));
@@ -1505,7 +1590,7 @@ test('몽골 이름 자동 답글 안전 경계: 강제 에스컬레이션 · DM
   await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
     stateDir: d, client: 서버.client(), notifyImpl: async (text, opts) => { notices.push({ text, opts }); return { ok: true }; },
     callClaudeImpl: claude, now: NOW, personasDoc: doc, dmIndex: dm,
-    config: { perRunPerChannel: 10, perChannelPerHour: 20 }, nameExportDir: expDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
+    config: { replyDelayMs: 0, perRunPerChannel: 10, perChannelPerHour: 20 }, nameExportDir: expDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
   });
   const st = 원장(d);
   assert.equal(st.items['instagram:ig-mn:c1'].status, 'escalated', '욕설은 에스컬레이션 우선');
@@ -1570,7 +1655,7 @@ test('몽골 이름 교차 검수 회귀(12-08): 무작위 불투명 ID · 이�
   const runOnce = (o = {}) => 실행.run({ mode: o.mode || 'run', hours: 72, channel: null, json: true }, {
     stateDir: d, client: s.client(), notifyImpl: async () => ({ ok: true }),
     callClaudeImpl: 모의클로드(() => { throw new Error('무LLM'); }), now: o.now ?? NOW, personasDoc: doc, dmIndex: 빈DM,
-    config: { perRunPerChannel: 10, perChannelPerHour: 20, ...(o.config || {}) },
+    config: { replyDelayMs: 0, perRunPerChannel: 10, perChannelPerHour: 20, ...(o.config || {}) },
     nameExportDir: o.expDir ?? expDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
   });
   await runOnce();
@@ -1620,6 +1705,562 @@ test('몽골 이름 교차 검수 회귀(12-08): 무작위 불투명 ID · 이�
   });
   assert.equal(rStale.report.counts.hold, 1);
   assert.equal(rStale.report.counts.defer, 1);
+});
+
+// ───────── 12-08: 10배 고속화 · 스팸 · 광고 자동 삭제 · lab-mn 라틴 이름 ─────────
+
+test('12-08 스팸 분류: 결정적 명백 스팸만 deletable, 우리 주소 · 빈 댓글 · 이모지 · 「토토로」는 절대 아님', () => {
+  const c = (t, o) => 검증.classifySpam(t, o);
+  assert.equal(c('https://bit.ly/abc 여기 들어와').spamType, 'ad_promo');
+  assert.equal(c('t.me/freemoney join').spamType, 'ad_promo');
+  assert.equal(c('코인 리딩방 수익 보장').spamType, 'scam_crypto');
+  assert.equal(c('Earn $500 per day with bitcoin').spamType, 'scam_crypto');
+  assert.equal(c('카지노 바카라 무료 가입').spamType, 'gambling_adult');
+  assert.equal(c('зээл олгоно утсаар').spamType, 'ad_promo');
+  // GC3 — 일반 외부 주소만 단 댓글은 답하지 않되 지우지 않는다(단축 · 메신저 · 스팸 도메인만 bot_spam 삭제)
+  assert.deepEqual([c('https://random-spam.xyz/x').isSpam, c('https://random-spam.xyz/x').deletable, c('https://random-spam.xyz/x').spamType], [true, false, 'none'], '허용 밖 일반 주소만');
+  assert.deepEqual([c('https://rb.gy/abc').deletable, c('https://rb.gy/abc').spamType], [true, 'bot_spam'], '단축 주소만');
+  for (const t of ['', '   ', '🔥🔥❤️', '👍', 'https://synk.im/mn/', 'synk.im', '토토로 너무 귀여워요', 'Hongorzul ❤️❤️🔥']) {
+    assert.deepEqual([c(t).deletable], [false], t);
+  }
+  assert.equal(c('https://example.org/guide', { allowedLinks: ['https://example.org/'] }).isSpam, false, 'allowedLinks 주소도 스팸 아님');
+  assert.deepEqual([c('https://example.org/guide').deletable, c('https://example.org/guide').spamType], [false, 'none'], 'GC3');
+});
+
+test('12-08 사전 분류: 위험 댓글(신고 · 환불 · 욕설)은 스팸 낱말이 있어도 절대 delete_spam이 아니라 escalate, 대댓글 스팸은 delete_spam', () => {
+  const ctx = { channelHandles: ['@yuhobuilds'], officialHandles: doc.officialHandles, dmIndex: 빈DM, now: NOW, maxAgeHours: 72 };
+  const 행 = (o) => ({ id: 'r', platform: 'instagram', externalId: 'c1', author: 'v', text: 'x', createdAt: 시간전(1), post: { url: 'https://www.instagram.com/reel/Q1/' }, ...o });
+  const 분류 = (o) => 검증.preFilterComment(행(o), ctx);
+  assert.equal(분류({ text: '환불해 주세요 bit.ly/x' }).action, 'escalate');
+  assert.equal(분류({ text: '신고하겠습니다 카지노 광고 계정' }).action, 'escalate');
+  assert.equal(분류({ text: '씨발 bitcoin' }).action, 'escalate');
+  assert.equal(분류({ text: '저작권 신고합니다 t.me/x', parentExternalId: 'p1' }).action, 'escalate', '긴급 대댓글은 escalate');
+  assert.deepEqual(분류({ text: '씨발 bit.ly/x', parentExternalId: 'p1' }), { action: 'skip', reason: 'nested_reply' }, '비긴급 위험 대댓글은 지우지 않는다(증거 보존)');
+  const 대댓글스팸 = 분류({ text: 'DM me for crypto signals', parentExternalId: 'p1' });
+  assert.deepEqual([대댓글스팸.action, 대댓글스팸.spamType], ['delete_spam', 'scam_crypto']);
+  assert.equal(분류({ text: 'bit.ly/x', isOwnComment: true }).reason, 'self_comment', '자기 댓글은 지우지 않는다');
+  assert.equal(분류({ text: 'bit.ly/x', autoTriage: { state: 'spam_deleted' } }).reason, 'already_triaged');
+  assert.equal(분류({ text: 'bit.ly/x', autoTriage: { state: 'spam_suspect' } }).reason, 'already_triaged');
+  assert.equal(분류({ text: 'bit.ly/x', createdAt: 시간전(200) }).action, 'delete_spam', '오래된 스팸도 지운다');
+});
+
+test('12-08 출력 검증: AI 스팸 판정은 confidence 0.92 이상 · 종류가 분명할 때만 delete_spam, 아니면 spam_suspect, 위험 분류 · 번역이면 escalate', () => {
+  const ctx = { persona: P('yuhobuilds'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 'Visit my page for followers', author: 'v' }, config: doc.defaults };
+  const out = (o) => ({ decision: 'delete_spam', replyText: '', replyLanguage: 'ko', detectedLanguage: 'en', commentKo: '팔로워 늘려 주는 페이지 방문', reasonKo: '팔로워 판매 광고', escalationCategory: 'none', spamType: 'ad_promo', confidence: 0.95, ...o });
+  assert.deepEqual(검증.validateReplyOutput(out(), ctx), { action: 'delete_spam', reason: 'model_spam', spamType: 'ad_promo', reasonKo: '팔로워 판매 광고' });
+  assert.deepEqual(검증.validateReplyOutput(out({ confidence: 0.9 }), ctx), { action: 'hold', reason: 'spam_suspect', reasonKo: '팔로워 판매 광고' });
+  assert.equal(검증.validateReplyOutput(out({ spamType: 'none' }), ctx).reason, 'spam_suspect');
+  assert.equal(검증.validateReplyOutput(out({ spamType: 'weird' }), ctx).reason, 'spam_suspect');
+  assert.equal(검증.validateReplyOutput(out({ escalationCategory: 'refund_billing' }), ctx).action, 'escalate');
+  assert.equal(검증.validateReplyOutput(out({ commentKo: '환불해 달라는 광고' }), ctx).action, 'escalate');
+  assert.equal(검증.validateReplyOutput(out(), { ...ctx, comment: { text: '사기꾼아 신고한다' } }).action, 'escalate', '원문 위험도 삭제 금지');
+  assert.match(페르소나.buildPromptPayload({ persona: P('lab-mn'), comment: { text: 'x' }, post: {} }).system, /delete_spam[\s\S]*spamType/);
+  assert.equal(페르소나.OUTPUT_SCHEMA.decision, 'reply | skip | escalate | delete_spam');
+});
+
+test('12-08 출력 검증: lab-mn 라틴 몽골어 짧은 이름 댓글은 번역기가 und · 다른 라틴 언어로 봐도 unverified_comment_language로 떨어지지 않는다(other 문자는 그대로 hold)', () => {
+  const ctx = (text) => ({ persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'und', config: doc.defaults, isNamePost: true });
+  const o = { decision: 'reply', replyText: 'Хонгорзул → 홍고르줄 гэж үү? Гоё нэр байна ✨', replyLanguage: 'mn', detectedLanguage: 'tl', commentKo: '홍고르줄', reasonKo: '이름', escalationCategory: 'none', confidence: 0.86 };
+  assert.equal(검증.validateReplyOutput(o, ctx('Hongorzul ❤️❤️🔥')).action, 'reply');
+  assert.equal(검증.validateReplyOutput(o, ctx('Tvmennast')).action, 'reply');
+  assert.equal(검증.validateReplyOutput(o, ctx('नमस्ते मेरो नाम')).reason, 'unverified_comment_language', '데바나가리는 그대로 hold');
+  assert.equal(검증.validateReplyOutput(o, { ...ctx('Hongorzul'), persona: P('yuhobuilds') }).action !== 'reply', true, 'lab-mn 밖은 예전 그대로');
+  assert.equal(검증.validateReplyOutput(o, ctx('Hongorzul is my name and I would love to see it written in hangul please')).reason, 'unverified_comment_language', '40자 넘는 긴 댓글은 예전 그대로');
+});
+
+test('12-08 통합: 결정적 스팸(bit.ly · 코인 · 카지노)은 답글 · Claude 없이 SNS에서 지우고 spam_deleted로 원장에 남긴다', async (t) => {
+  const d = 임시(t);
+  const 서버 = 목서버({ quick: true, rows: [
+    댓글행(1, { text: '무료 팔로워 https://bit.ly/abc' }),
+    댓글행(2, { text: '코인 리딩방 수익 보장 들어오세요' }),
+    댓글행(3, { text: '카지노 가입하면 보너스' }),
+    댓글행(4, { text: 'DM me for crypto', parentExternalId: 'c1' }),
+  ], channels: [유호채널] });
+  // GE3 — 3어절 이상 외국어 문장(「DM me for crypto」)만 지우기 전에 독립 번역 · 위험 판정을 한 번 받는다. 답글 생성은 0회.
+  const claude = 모의클로드(({ 용도 }) => { if (용도 === 'sns-comment-translate') return { commentKo: '암호화폐는 DM 주세요', detectedLanguage: 'en', risk: [] }; throw new Error('스팸에는 답글 Claude를 부르면 안 된다'); });
+  const { report } = await 돌리기(서버, 'run', { stateDir: d, claude });
+  assert.deepEqual(claude.calls.map((c) => c.용도), ['sns-comment-translate'], '한국어 · 주소 스팸은 번역 없이, 외국어 문장 1건만 번역');
+  assert.equal(서버.보낸수(), 0, '답글 0');
+  assert.equal(서버.지운수(), 4);
+  assert.equal(report.counts.spam_deleted, 4);
+  const st = 원장(d);
+  assert.deepEqual(['c1', 'c2', 'c3', 'c4'].map((k) => st.items[`instagram:ig-yuho:${k}`].status), Array(4).fill('spam_deleted'));
+  assert.equal(st.items['instagram:ig-yuho:c2'].spamType, 'scam_crypto');
+  assert.equal(st.channels['ch-yuho'].deletedAt.length, 4, '시간당 삭제 한도 추적');
+  assert.ok(서버.moderations.every((m) => m.reason && m.originalText), '삭제 까닭 · 원문 감사');
+  // 다음 회차에는 다시 지우지 않는다
+  await 돌리기(서버, 'run', { stateDir: d, claude, now: NOW + 5 * 60_000 });
+  assert.equal(서버.지운수(), 4);
+});
+
+test('12-08 통합: 위험 댓글은 스팸 낱말이 있어도 지우지 않고 escalate, 보호 거절(자기 댓글)은 ignored로 끝낸다', async (t) => {
+  const d = 임시(t);
+  const 서버 = 목서버({ quick: true, rows: [
+    댓글행(1, { text: '환불해 주세요 bit.ly/x' }),
+    댓글행(2, { text: '사기꾼 신고합니다 카지노 광고 계정' }),
+    댓글행(3, { text: 'bit.ly/promo 이벤트' }),
+  ], channels: [유호채널], deleteOutcome: (row) => (row.externalId === 'c3' ? 'own' : 'deleted') });
+  const notices = [];
+  await 돌리기(서버, 'run', { stateDir: d, notices });
+  const st = 원장(d);
+  assert.equal(st.items['instagram:ig-yuho:c1'].status, 'escalated');
+  assert.equal(st.items['instagram:ig-yuho:c2'].status, 'escalated');
+  assert.deepEqual(서버.calls.filter((c) => c.path === '/api/social/inbox/moderation/delete').map((c) => c.body.inboxId), ['meta:3'], '위험 댓글은 삭제 요청조차 없다');
+  assert.deepEqual([st.items['instagram:ig-yuho:c3'].status, st.items['instagram:ig-yuho:c3'].reason], ['ignored', 'delete_protected:OWN_COMMENT_PROTECTED']);
+  await 돌리기(서버, 'run', { stateDir: d, notices, now: NOW + 5 * 60_000 });
+  assert.equal(서버.지운수(), 1, '보호 거절은 다시 하지 않는다');
+});
+
+test('12-08 통합: AI 스팸 판정 0.95는 삭제, 0.9는 지우지 않고 광고 의심(spam_suspect) 초안 메타만, 텔레그램 0', async (t) => {
+  const d = 임시(t);
+  const 서버 = 목서버({ quick: true, rows: [댓글행(1, { text: 'Follow my page for daily giveaways' }), 댓글행(2, { text: 'Visit my page for nice offers', remoteCreatedAt: 시간전(2) })], channels: [유호채널] });
+  const claude = 모의클로드(({ 용도, data }) => (용도 === 'sns-comment-translate' ? { commentKo: '광고', detectedLanguage: 'en' }
+    : { ...답글(''), decision: 'delete_spam', spamType: 'ad_promo', reasonKo: '계정 홍보 광고', confidence: /giveaways/.test(data.comment.text) ? 0.95 : 0.9 }));
+  const notices = [];
+  const { report } = await 돌리기(서버, 'run', { stateDir: d, claude, notices });
+  const st = 원장(d);
+  assert.deepEqual([st.items['instagram:ig-yuho:c1'].status, st.items['instagram:ig-yuho:c1'].reason], ['spam_deleted', 'model_spam']);
+  assert.deepEqual([st.items['instagram:ig-yuho:c2'].status, st.items['instagram:ig-yuho:c2'].reason], ['hold', 'spam_suspect']);
+  assert.equal(서버.rows[1].autoTriage.state, 'spam_suspect');
+  assert.equal(서버.rows[1].replyDraft, '', '스팸에 답글 초안을 쓰지 않는다');
+  assert.equal(서버.지운수(), 1);
+  assert.equal(서버.보낸수(), 0);
+  assert.equal(notices.length, 0);
+  assert.equal(report.counts.spam_deleted, 1);
+});
+
+test('12-08 통합: SYNK_SNS_SPAM_DELETE=off · 초안 모드 · canDelete=false면 지우지 않고 spam_suspect, 시간당 삭제 한도를 넘으면 defer', async (t) => {
+  for (const [이름, o] of [['off', { env: { SYNK_SNS_SPAM_DELETE: 'OFF' } }], ['draft', { mode: 'draft' }], ['canDelete', { canDelete: () => false }]]) {
+    const d = 임시(t);
+    const 서버 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/x 무료 이벤트' })], channels: [유호채널], ...(o.canDelete ? { canDelete: o.canDelete } : {}) });
+    await 돌리기(서버, o.mode || 'run', { stateDir: d, env: o.env });
+    const it = 원장(d).items['instagram:ig-yuho:c1'];
+    assert.equal(서버.지운수(), 0, 이름);
+    assert.deepEqual([it.status, it.reason], ['hold', 'spam_suspect'], 이름);
+    assert.equal(서버.rows[0].autoTriage.state, 'spam_suspect', 이름);
+  }
+  const d = 임시(t);
+  const 서버 = 목서버({ quick: true, rows: [1, 2, 3].map((i) => 댓글행(i, { text: `bit.ly/x${i}` })), channels: [유호채널] });
+  const { report } = await 돌리기(서버, 'run', { stateDir: d, config: { perChannelDeletePerHour: 2 } });
+  assert.equal(서버.지운수(), 2);
+  assert.ok(report.items.some((x) => x.action === 'defer' && x.reason === 'spam_delete_limit'));
+  assert.equal(원장(d).items['instagram:ig-yuho:c3'], undefined, '한도 초과는 원장에 적지 않고 다음 회차에');
+  await 돌리기(서버, 'run', { stateDir: d, config: { perChannelDeletePerHour: 2 }, now: NOW + 61 * 60_000 });
+  assert.equal(서버.지운수(), 3, '한 시간 뒤 이어서');
+});
+
+test('12-08 통합: 채널 시간당 한도가 이미 찼으면 Claude 호출 0회로 defer, 고속 reply/quick 한 번으로 보내고 두 번째 쓰기부터 replyDelayMs만큼 쉰다', async (t) => {
+  const d = 임시(t);
+  const 서버 = 목서버({ quick: true, rows: [1, 2, 3].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널] });
+  const 쉼 = [];
+  const claude = 답하는클로드();
+  await 돌리기(서버, 'run', { stateDir: d, claude, sleepImpl: async (ms) => { 쉼.push(ms); } });
+  assert.equal(서버.보낸수(), 3);
+  assert.equal(서버.calls.filter((c) => /reply\/(preview|send)$/.test(c.path)).length, 0, 'preview · send 없이 quick만');
+  assert.deepEqual(쉼, [1500, 1500], '첫 전송은 바로, 그다음부터 1.5초');
+  const st = 원장(d);
+  assert.ok(Object.values(st.items).every((x) => x.status === 'sent' && x.attemptId));
+  // 시간당 한도가 찬 채널: 새 댓글이 와도 Claude를 부르지 않는다
+  const d2 = 임시(t);
+  const 서버2 = 목서버({ quick: true, rows: [1, 2].map((i) => 댓글행(i)), channels: [유호채널] });
+  const st2 = { schema: 실행.STATE_SCHEMA, items: {}, channels: { 'ch-yuho': { sentAt: Array(60).fill(new Date(NOW - 60_000).toISOString()), deletedAt: [], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} };
+  실행.원장쓰기(d2, st2);
+  const claude2 = 답하는클로드();
+  const { report } = await 돌리기(서버2, 'run', { stateDir: d2, claude: claude2 });
+  assert.equal(claude2.calls.length, 2, 'GB5: 새 댓글은 위험 여부를 한 번씩만 분류한다');
+  assert.equal(report.items.filter((x) => x.action === 'defer' && x.reason === 'per_hour_limit').length, 2);
+  assert.ok(Object.values(원장(d2).items).every((x) => x.status === 'deferred_safe'));
+  // 한도가 계속 찬 다음 회차: 이미 안전 판정한 댓글은 Claude를 다시 부르지 않는다(낭비 0)
+  const { report: report2 } = await 돌리기(서버2, 'run', { stateDir: d2, claude: claude2, now: NOW + 5 * 60_000 });
+  assert.equal(claude2.calls.length, 2, 'deferred_safe 댓글은 한도에 막혀 있는 동안 LLM 호출 0회');
+  assert.equal(report2.items.filter((x) => x.action === 'defer' && x.reason === 'per_hour_limit').length, 2);
+});
+
+test('12-08 워크스페이스: sendReplySafely는 quick이 404(구판 서버)면 preview+send로 물러나고, deleteSpamSafely는 409 보호 코드 · 5xx를 가른다', async () => {
+  const 부름 = [];
+  const err = (status, code) => Object.assign(new Error('x'), { status, code });
+  const row = { id: 'i1', revision: 3, replyPermission: { observedReplyAcknowledgmentKey: 'ack1' } };
+  const 구판 = {
+    quickReply: async (b) => { 부름.push(['quick', b]); throw err(404, 'HTTP_404'); },
+    preview: async (b) => { 부름.push(['preview', b]); return { preview: { id: 'pv' }, confirmationToken: 't', idempotencyKey: 'k' }; },
+    send: async (b) => { 부름.push(['send', b]); return { attempt: { id: 'k', status: 'failed', errorCode: 'X' } }; },
+  };
+  const r = await 워크.sendReplySafely(구판, row, '안녕', {});
+  assert.deepEqual(부름.map((x) => x[0]), ['quick', 'preview', 'send']);
+  assert.equal(부름[0][1].observedReplyAcknowledgmentKey, 'ack1');
+  assert.match(부름[0][1].idempotencyKey, /^[0-9a-f-]{36}$/);
+  assert.deepEqual([r.outcome, r.attemptId], ['failed', 'k']);
+  const 새판 = { quickReply: async () => { throw err(502); } };
+  let 먼저 = null;
+  const r2 = await 워크.sendReplySafely(새판, row, '안녕', { onBeforeSend: async ({ attemptId }) => { 먼저 = attemptId; } });
+  assert.deepEqual([r2.outcome, r2.attemptId], ['unknown', 먼저], '5xx는 결과 모름 — 미리 적은 attemptId로 recheck');
+  const abort = await 워크.sendReplySafely({ quickReply: async () => { throw new Error('부르면 안 됨'); } }, row, 'x', { onBeforeSend: async () => ({ abort: 'older_than_window' }) });
+  assert.deepEqual(abort, { outcome: 'not_sent', reason: 'older_than_window' });
+  const 지움 = (impl) => 워크.deleteSpamSafely({ deleteComment: impl }, row, { reason: '광고' });
+  assert.equal((await 지움(async () => ({ moderation: { id: 'm', status: 'deleted' } }))).outcome, 'deleted');
+  assert.equal((await 지움(async () => ({ moderation: { id: 'm', status: 'already_deleted' } }))).outcome, 'already_deleted');
+  assert.deepEqual((await 지움(async () => { throw err(409, 'OWN_COMMENT_PROTECTED'); })).outcome, 'protected');
+  assert.deepEqual((await 지움(async () => { throw err(409, 'ALREADY_ANSWERED_PROTECTED'); })).outcome, 'protected');
+  assert.equal((await 지움(async () => { throw err(409, 'HTTP_409'); })).outcome, 'failed');
+  assert.equal((await 지움(async () => { throw err(429, 'HTTP_429'); })).outcome, 'failed', '4xx는 시도 전 거절');
+  assert.equal((await 지움(async () => { throw err(503); })).outcome, 'unknown', '5xx는 결과 모름');
+  assert.equal((await 지움(async () => { throw new Error('network'); })).outcome, 'unknown');
+  assert.ok(워크.TRIAGE_STATES.has('spam_deleted') && 워크.TRIAGE_STATES.has('spam_suspect'));
+  assert.equal(워크.triageMeta({ state: 'spam_suspect' }).state, 'spam_suspect');
+});
+
+test('GB7 워크스페이스: preAttempt가 실린 5xx만 failed(시도 기록 없음), preAttempt 없는 원시 502 · 네트워크 끊김은 unknown 유지', async () => {
+  const row = { id: 'i1', revision: 3 };
+  const 던짐 = (e) => ({ quickReply: async () => { throw e; } });
+  const 서버502 = Object.assign(new Error('x'), { status: 502, code: 'META_UNAVAILABLE', data: { error: 'x', code: 'META_UNAVAILABLE', preAttempt: true } });
+  let 키 = null;
+  const r = await 워크.sendReplySafely(던짐(서버502), row, '안녕', { onBeforeSend: async ({ attemptId }) => { 키 = attemptId; } });
+  assert.deepEqual(r, { outcome: 'failed', errorCode: 'META_UNAVAILABLE', httpStatus: 502, attemptId: 키, preAttempt: true });
+  assert.equal((await 워크.sendReplySafely(던짐(Object.assign(new Error('x'), { preAttempt: true })), row, '안녕')).errorCode, 'HTTP_502', '상태가 없으면 HTTP_502');
+  const 원시 = await 워크.sendReplySafely(던짐(Object.assign(new Error('x'), { status: 502, code: 'HTTP_502', data: { error: 'bad gateway' } })), row, '안녕');
+  assert.equal(원시.outcome, 'unknown', '프록시 502는 결과 모름');
+  assert.equal((await 워크.sendReplySafely(던짐(new Error('network')), row, '안녕')).outcome, 'unknown', '응답을 못 받으면 결과 모름');
+});
+
+test('GB7 통합: reply/quick 사전 GET 실패(502 preAttempt)는 failed로 적고 recheck하지 않으며 다음 회차에 다시 보낸다, 원시 502는 unknown', async (t) => {
+  const d = 임시(t);
+  let 결과 = 'pre502';
+  const 서버 = 목서버({ quick: true, rows: [댓글행(1)], channels: [유호채널], sendOutcome: () => 결과 });
+  await 돌리기(서버, 'run', { stateDir: d });
+  let it = 원장(d).items['instagram:ig-yuho:c1'];
+  assert.deepEqual([it.status, it.errorCode ?? it.reason], ['failed', 'META_UNAVAILABLE']);
+  assert.equal(서버.attempts.size, 0, '서버에 시도 기록이 없다');
+  결과 = 'sent';
+  await 돌리기(서버, 'run', { stateDir: d, now: NOW + 11 * 60_000 });
+  it = 원장(d).items['instagram:ig-yuho:c1'];
+  assert.equal(it.status, 'sent', '보내지 않은 것이 확실하므로 다음 회차에 다시 보낸다');
+  assert.equal(서버.calls.filter((c) => c.path.endsWith('/reply/recheck')).length, 0, 'REPLY_NOT_FOUND로 끝나는 recheck에 빠지지 않는다');
+  const d2 = 임시(t);
+  const 서버2 = 목서버({ quick: true, rows: [댓글행(1)], channels: [유호채널], sendOutcome: () => 'http502' });
+  await 돌리기(서버2, 'run', { stateDir: d2 });
+  assert.equal(원장(d2).items['instagram:ig-yuho:c1'].status, 'unknown', 'preAttempt 없는 502는 보수적으로 unknown');
+});
+
+test('GC6 통합: --시간 1에서 59분 59초 된 댓글의 빠른 경로 검증이 2초 걸려 1시간 1초가 되면 POST 없이 older_than_window로 보류한다', async (t) => {
+  const d = 임시(t);
+  let 시계 = NOW;
+  // GD4 — 진입 시점이 아니라 서버의 원격 검증 단계(사전 GET 대기) 안에서 시계가 흐른다: 진입 마감 검사는 통과하고, 검증 중 만료된다
+  const 서버 = 목서버({ quick: true, rows: [댓글행(1, { remoteCreatedAt: new Date(NOW - (3600_000 - 1000)).toISOString() })], channels: [유호채널], serverNow: () => 시계,
+    quickVerify: async () => { await new Promise((r) => setImmediate(r)); 시계 += 2000; } });
+  const { report } = await 돌리기(서버, 'run', { stateDir: d, now: () => 시계, opts: { hours: 1 } });
+  const quick = 서버.calls.filter((c) => c.path === '/api/social/inbox/reply/quick');
+  assert.equal(quick.length, 1);
+  assert.equal(서버.진입통과, 1, '진입 마감 검사는 통과했다(검증 단계에서 만료)');
+  assert.equal(quick[0].body.deadlineAt, new Date(NOW + 1000).toISOString(), '댓글 시각 + 1시간을 마감으로 넘긴다');
+  assert.equal(서버.attempts.size, 0, 'POST(시도) 0건');
+  const it = 원장(d).items['instagram:ig-yuho:c1'];
+  assert.deepEqual([it.status, it.reason], ['hold', 'older_than_window']);
+  assert.equal(서버.rows[0].autoTriage?.state, 'hold');
+  assert.ok(!report.items.some((x) => x.action === 'sent'));
+});
+
+test('GB5 통합: unknown 삭제를 같은 키로 다시 물으면 서버가 원격만 다시 읽어 정리한다(사라짐 already_deleted · 살아 있음 DELETE_NOT_APPLIED 뒤 새 키로 삭제)', async (t) => {
+  const 원장시작 = (d) => { const at = new Date(NOW - 60_000).toISOString(); 실행.원장쓰기(d, { schema: 실행.STATE_SCHEMA, items: { 'instagram:ig-yuho:c1': { key: 'instagram:ig-yuho:c1', inboxId: 'meta:1', channelId: 'ch-yuho', status: 'deleting', attemptId: 'del-key-1', countedInDeleteLimit: true, deleteLimitCountedAt: at } }, channels: { 'ch-yuho': { sentAt: [], deletedAt: [at], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} }); };
+  const 이전 = [{ id: 'del-key-1', inboxId: 'meta:1', status: 'unknown', errorCode: 'DELETE_RESULT_UNKNOWN', deletedAt: null }];
+  // ① 원격에서 사라졌으면 already_deleted — 새 삭제 호출 없음
+  const d = 임시(t);원장시작(d);
+  const 서버 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/again' })], channels: [유호채널], moderations: 이전, deleteRecover: () => 'gone' });
+  await 돌리기(서버, 'run', { stateDir: d });
+  assert.deepEqual(서버.calls.filter((c) => c.path === '/api/social/inbox/moderation/delete').map((c) => c.body.idempotencyKey), ['del-key-1']);
+  assert.equal(서버.물리삭제, 0);
+  assert.equal(서버.moderations[0].status, 'already_deleted');
+  assert.deepEqual([원장(d).items['instagram:ig-yuho:c1'].status, 원장(d).items['instagram:ig-yuho:c1'].deleteOutcome], ['spam_deleted', 'already_deleted']);
+  // ② 아직 살아 있으면 DELETE_NOT_APPLIED(failed) — 다음 회차는 새 키로 실제 삭제한다
+  const d2 = 임시(t);원장시작(d2);
+  const 서버2 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/again' })], channels: [유호채널], moderations: 이전, deleteRecover: () => 'alive' });
+  await 돌리기(서버2, 'run', { stateDir: d2 });
+  assert.equal(서버2.물리삭제, 0, '같은 키 재확인은 새 삭제를 하지 않는다');
+  assert.deepEqual([서버2.moderations[0].status, 서버2.moderations[0].errorCode], ['failed', 'DELETE_NOT_APPLIED']);
+  assert.deepEqual([원장(d2).items['instagram:ig-yuho:c1'].status, 원장(d2).items['instagram:ig-yuho:c1'].errorCode], ['failed', 'DELETE_NOT_APPLIED']);
+  await 돌리기(서버2, 'run', { stateDir: d2, now: NOW + 60_000 });
+  const 키들 = 서버2.calls.filter((c) => c.path === '/api/social/inbox/moderation/delete').map((c) => c.body.idempotencyKey);
+  assert.equal(키들.length, 2);assert.notEqual(키들[1], 'del-key-1', '정리된 뒤에는 새 키로 다시 지운다');
+  assert.equal(서버2.물리삭제, 1);assert.equal(원장(d2).items['instagram:ig-yuho:c1'].status, 'spam_deleted');
+  // ③ 다른 키 재시도가 ALREADY_ANSWERED_PROTECTED로 거절돼도 기존 unknown은 정리된다(데드락 없음)
+  const d3 = 임시(t);
+  const 서버3 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/again' })], channels: [유호채널], moderations: 이전, deleteOutcome: () => 'answered' });
+  await 돌리기(서버3, 'run', { stateDir: d3 });
+  assert.deepEqual([서버3.moderations[0].status, 서버3.moderations[0].errorCode], ['failed', 'DELETE_NOT_APPLIED']);
+  assert.equal(원장(d3).items['instagram:ig-yuho:c1'].status, 'ignored');
+});
+
+test('12-08 이름 게시물: 게시물 글 · 같은 게시물의 자기 이름 답글 2건이면 라틴 단독 이름도 무LLM 변환, 아니면 예전처럼 Claude로', async (t) => {
+  const 글 = { id: 'p1', url: 'https://www.instagram.com/reel/N1/', title: '', text: 'Нэрийг солонгос үсгээр бичвэл ✍️' };
+  assert.equal(실행.이름게시물인가({ post: 글 }, []), true);
+  const 보통 = { id: 'p2', url: 'u2', title: '', text: '오늘의 표현' };
+  const 답 = (text) => ({ post: 보통, isOwnComment: true, text });
+  const 안내1 = 'Анужин → 아누진 ✨ Нэрсийн жагсаалтдаа тэмдэглээд авлаа!', 안내2 = 'Бат → 바트 ✨ Гоё нэр байна, ингэж дуудагдана шүү.';
+  assert.equal(실행.이름게시물인가({ post: 보통 }, [답(안내1)]), false);
+  assert.equal(실행.이름게시물인가({ post: 보통 }, [답(안내1), 답(안내2)]), true);
+  assert.equal(실행.이름게시물인가({ post: 보통 }, [{ ...답(안내1), isOwnComment: false }, 답(안내2)]), false, '남의 댓글은 세지 않는다');
+  // GB7 — 일반 표현 답글의 「→」 · 「Хангылаар」만으로는 이름 게시물이 아니다
+  assert.equal(실행.이름게시물인가({ post: 보통 }, [답('сайн уу → 안녕하세요'), 답('баярлалаа → 감사합니다')]), false);
+  assert.equal(실행.이름게시물인가({ post: 보통 }, [답('сайн уу → 안녕하세요'), 답('Хангылаар: сайн уу')]), false);
+  assert.equal(실행.이름게시물인가({ post: { id: 'p3', url: 'u3', title: 'Нэрээ коммент дээр бичээрэй', text: '' } }, []), true, '「нэрээ коммент」 안내도 이름 게시물');
+  // 실제 결정적 답글 문구 10종은 모두 이름 안내 문구로 센다
+  const 결과 = 실행.몽골이름답글시도({ persona: P('lab-mn'), row: { text: 'Хонгорзул' }, 이름게시물: true, config: doc.defaults });
+  assert.ok(결과 && 실행.이름게시물인가({ post: 보통 }, [답(결과.replyText), 답(결과.replyText)]), JSON.stringify(결과));
+  const 이름 = 실행.몽골이름답글시도({ persona: P('lab-mn'), row: { text: 'Hongorzul ❤️❤️🔥' }, 이름게시물: true, config: doc.defaults });
+  assert.ok(이름 && /홍고르줄/.test(이름.replyText), JSON.stringify(이름));
+  assert.equal(실행.몽골이름답글시도({ persona: P('lab-mn'), row: { text: 'Hongorzul ❤️❤️🔥' }, config: doc.defaults }), null, '이름 게시물이 아니면 예전 그대로');
+  assert.equal(실행.몽골이름답글시도({ persona: P('lab-mn'), row: { text: 'Nice' }, 이름게시물: true, config: doc.defaults }), null, '영어 감상어는 이름이 아니다');
+});
+
+// ───────── 12-08 2차 보강: GPT 교차 검수 GB1 ~ GB9 ─────────
+
+test('GB1 · GB9 스팸 분류: 약한 낱말은 유도 신호가 있을 때만 삭제, t.me 경계, 허용 주소가 있어도 본문 스팸은 잡는다', () => {
+  const c = (t, o) => 검증.classifySpam(t, o);
+  for (const t of ['아이폰에서 AirDrop으로도 보낼 수 있나요?', 'Love it xxx', '비트코인 지금 사도 될까요?', 'Is crypto still worth learning?', 'Бооцоо гэж юу вэ?']) {
+    assert.deepEqual([c(t).isSpam, c(t).deletable], [false, false], t);
+    assert.equal(검증.preFilterComment({ text: t, createdAt: new Date(NOW - 3_600_000).toISOString() }, { dmIndex: 빈DM, now: NOW }).action, 'candidate', t);
+  }
+  assert.notEqual(c('about.me/myname').spamType, 'ad_promo', 'about.me 안의 t.me/는 메신저 광고가 아니다');
+  assert.deepEqual([c('about.me/myname').deletable, c('about.me/myname').spamType], [false, 'none'], 'GC3 — 일반 외부 주소만이면 지우지 않는다');
+  assert.equal(c('My story is on about.me/myname thanks').spamType, 'none');
+  assert.equal(c('https://t.me/freecoins').spamType, 'ad_promo');
+  for (const t of ['bitcoin airdrop claim now', 'BTC 무료 지급 이벤트 참여하세요', 'USDT 수익 인증 010-1234-5678', 'crypto signals https://t.me/signals', 'xxx videos check my profile'])
+    assert.equal(c(t).deletable, true, t);
+  assert.equal(c('crypto signals https://scam.example.xyz').deletable, false, 'GA6 · GA9 — 일반 외부 주소만으로 결정적 삭제하지 않고 문맥 판정으로 넘긴다');
+  // GB9 — 허용 주소 예외는 주소만 단 댓글에만
+  const 섞임 = c('코인 리딩방 수익 보장 https://synk.im/mn/');
+  assert.deepEqual([섞임.deletable, 섞임.spamType], [true, 'scam_crypto']);
+  assert.equal(c('https://synk.im/mn/').isSpam, false);
+  assert.equal(c('https://example.org/a', { allowedLinks: ['https://example.org/'] }).isSpam, false);
+  assert.equal(c('카지노 가입 https://example.org/a', { allowedLinks: ['https://example.org/'] }).spamType, 'gambling_adult');
+  assert.equal(c('https://synk.im/mn/ https://random-spam.xyz/x').deletable, false, 'GC3 — 허용 주소 + 일반 바깥 주소만이면 지우지 않는다');
+  assert.equal(c('https://synk.im/mn/ https://cutt.ly/x').spamType, 'bot_spam', '허용 주소 + 단축 주소만이면 봇 스팸');
+});
+
+test('GB2 사전 분류: 게시물이 요청한 DM 키워드(팔로워 늘리기)는 스팸보다 먼저 dm_owned, 대댓글 스팸은 그대로 delete_spam', () => {
+  const post = { url: 'https://www.instagram.com/reel/Grow1/', text: '댓글에 「팔로워 늘리기」 남겨 주시면 DM으로 자료 보내 드려요.' };
+  const ctx = { dmIndex: 빈DM, now: NOW, maxAgeHours: 72 };
+  const 행 = (o) => ({ id: 'r', text: '팔로워 늘리기', createdAt: new Date(NOW - 3_600_000).toISOString(), post, ...o });
+  assert.deepEqual(검증.preFilterComment(행(), ctx), { action: 'skip', reason: 'dm_owned' });
+  assert.equal(검증.preFilterComment(행({ text: '팔로워 늘리기 주세요!' }), ctx).reason, 'dm_owned');
+  // GC1 — 「팔로워 늘리기」는 단독으로는 스팸이 아니고 유도 신호(프로필 · 링크 클릭 …)와 함께일 때만 지운다
+  const 유도 = '팔로워 늘리기 무료 지급 프로필 링크 클릭';
+  assert.equal(검증.preFilterComment(행({ text: 유도 }), ctx).reason, 'dm_owned');
+  const 대댓글 = 검증.preFilterComment(행({ text: 유도, parentExternalId: 'p1' }), ctx);
+  assert.deepEqual([대댓글.action, 대댓글.spamType], ['delete_spam', 'ad_promo'], '대댓글은 DM 소유가 아니다');
+  assert.equal(검증.preFilterComment(행({ text: 유도, post: { url: 'https://www.instagram.com/reel/Other/' } }), ctx).action, 'delete_spam', 'DM 안내가 없는 게시물에서는 스팸');
+  assert.equal(검증.preFilterComment(행({ post: { url: 'https://www.instagram.com/reel/Other/' } }), ctx).action, 'candidate', 'GC1 — 유도 신호 없는 「팔로워 늘리기」는 스팸 아님');
+  assert.equal(검증.preFilterComment(행({ text: '팔로워 늘리기 사기네요 환불해 주세요' }), ctx).action, 'escalate', '위험 낱말은 여전히 가장 먼저');
+});
+
+test('GB3 출력 검증: 글자 없는 댓글 · 허용 주소만 단 댓글은 모델이 delete_spam 0.96을 줘도 지우지 않는다', () => {
+  const out = { decision: 'delete_spam', replyText: '', replyLanguage: 'mn', detectedLanguage: 'und', commentKo: '', reasonKo: '광고', escalationCategory: 'none', spamType: 'bot_spam', confidence: 0.96 };
+  const ctx = (text) => ({ persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, config: doc.defaults });
+  for (const t of ['https://synk.im/mn/', 'synk.im', '🔥🔥❤️', '!!!', '👍 ...']) assert.deepEqual(검증.validateReplyOutput(out, ctx(t)), { action: 'skip', reason: 'spam_protected_not_spam' }, t);
+  assert.equal(검증.validateReplyOutput(out, { ...ctx('https://example.org/x'), allowedLinks: ['https://example.org/'] }).action, 'skip', 'ctx.allowedLinks도 허용 주소');
+  assert.equal(검증.validateReplyOutput(out, ctx('https://random-spam.xyz/x')).action, 'delete_spam');
+  assert.equal(검증.validateReplyOutput(out, ctx('코인 리딩방 https://synk.im/mn/')).action, 'delete_spam', '허용 주소 + 다른 글은 보호 대상이 아니다');
+});
+
+test('GB6 출력 검증: lab-mn 언어 예외는 이름 게시물의 짧은 1~2어절 댓글에만, 양쪽이 같은 비허용 문장 언어로 보면 hold', () => {
+  const o = { decision: 'reply', replyText: 'Хонгорзул → 홍고르줄 гэж үү? Гоё нэр байна ✨', replyLanguage: 'mn', detectedLanguage: 'fr', commentKo: '어떻게 하셨어요?', reasonKo: '질문', escalationCategory: 'none', confidence: 0.9 };
+  const ctx = (text, extra = {}) => ({ persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'fr', config: doc.defaults, isNamePost: true, ...extra });
+  assert.equal(검증.validateReplyOutput(o, ctx('Comment avez-vous fait ça ?')).reason, 'unverified_comment_language', '프랑스어 질문은 이름 게시물에서도 hold');
+  assert.equal(검증.validateReplyOutput(o, ctx('Comment avez-vous fait ça ?', { isNamePost: false })).reason, 'unverified_comment_language');
+  assert.equal(검증.validateReplyOutput(o, ctx('Bonjour merci')).reason, 'unverified_comment_language', '양쪽이 fr로 같으면 2어절이어도 예외 아님');
+  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Hongorzul ❤️', { commentLanguage: 'und' })).action, 'reply', '이름 게시물의 라틴 몽골 이름(und)은 예외');
+  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'de' }, ctx('Nandin-Erdene', { commentLanguage: 'tl' })).action, 'reply', '한쪽만 오판한 짧은 이름은 예외');
+  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Hongorzul', { commentLanguage: 'und', isNamePost: false })).reason, 'unverified_comment_language', '이름 게시물이 아니면 예외 없음');
+  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Hongorzul Amarbat Tsetseg', { commentLanguage: 'und' })).reason, 'unverified_comment_language', '3어절 이상은 예외 없음');
+});
+
+test('GB4 통합: 삭제 직전에 한도에 넣고 deleting을 원자 저장 — 응답이 끊겨도 한도에 남아 31번째 삭제를 막고, 보호 거절만 되돌린다', async (t) => {
+  const 상태 = (d, n) => 실행.원장쓰기(d, { schema: 실행.STATE_SCHEMA, items: {}, channels: { 'ch-yuho': { sentAt: [], deletedAt: Array(n).fill(new Date(NOW - 60_000).toISOString()), rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} });
+  // ① 29건 쓴 채널: 첫 삭제 응답이 끊기면(unknown) 30건이 되어 두 번째 스팸은 미룬다
+  const d = 임시(t);상태(d, 29);
+  const 호출때 = [];
+  const 서버 = 목서버({ quick: true, rows: [1, 2].map((i) => 댓글행(i, { text: `bit.ly/x${i}`, remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널], deleteOutcome: (row) => { const st = 원장(d); 호출때.push([st.items[`instagram:ig-yuho:${row.externalId}`]?.status, st.items[`instagram:ig-yuho:${row.externalId}`]?.countedInDeleteLimit, st.channels['ch-yuho'].deletedAt.length]); return 'http500'; } });
+  const { report } = await 돌리기(서버, 'run', { stateDir: d });
+  assert.deepEqual(호출때, [['deleting', true, 30]], '삭제 호출 시점에 이미 원장에 deleting · 한도 30건이 저장돼 있다');
+  assert.equal(서버.지운수(), 1, '31번째 삭제 요청은 보내지 않는다');
+  assert.ok(report.items.some((x) => x.action === 'defer' && x.reason === 'spam_delete_limit'));
+  assert.equal(원장(d).channels['ch-yuho'].deletedAt.length, 30, 'unknown은 한도에 남는다');
+  // ② 보호 거절(원격에 나가지 않음)은 한도에서 되돌린다
+  const d2 = 임시(t);상태(d2, 0);
+  const 서버2 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/own' })], channels: [유호채널], deleteOutcome: () => 'own' });
+  await 돌리기(서버2, 'run', { stateDir: d2 });
+  assert.equal(원장(d2).channels?.['ch-yuho']?.deletedAt?.length || 0, 0);
+  assert.equal(원장(d2).items['instagram:ig-yuho:c1'].status, 'ignored');
+  // ③ 실제 삭제는 한 번만 센다
+  const d3 = 임시(t);상태(d3, 0);
+  const 서버3 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/del' })], channels: [유호채널] });
+  await 돌리기(서버3, 'run', { stateDir: d3 });
+  assert.equal(원장(d3).channels['ch-yuho'].deletedAt.length, 1);assert.equal(원장(d3).items['instagram:ig-yuho:c1'].status, 'spam_deleted');
+  // ④ 프로세스가 deleting에서 멈춘 뒤 다음 회차는 같은 요청 키로 다시 묻고, 그때 산입한 시각(deleteLimitCountedAt)이 시간창에 남아 있으면 한도를 다시 세지 않는다(GC4)
+  const d4 = 임시(t);
+  const 산입 = new Date(NOW - 60_000).toISOString();
+  실행.원장쓰기(d4, { schema: 실행.STATE_SCHEMA, items: { 'instagram:ig-yuho:c1': { key: 'instagram:ig-yuho:c1', inboxId: 'meta:1', channelId: 'ch-yuho', status: 'deleting', attemptId: 'del-key-1', countedInDeleteLimit: true, deleteLimitCountedAt: 산입 } }, channels: { 'ch-yuho': { sentAt: [], deletedAt: [산입], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} });
+  const 서버4 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/again' })], channels: [유호채널] });
+  await 돌리기(서버4, 'run', { stateDir: d4 });
+  assert.deepEqual(서버4.calls.filter((c) => c.path === '/api/social/inbox/moderation/delete').map((c) => c.body.idempotencyKey), ['del-key-1']);
+  assert.equal(원장(d4).channels['ch-yuho'].deletedAt.length, 1, '이미 센 삭제는 다시 세지 않는다');
+});
+
+test('GC1 스팸 분류: 「팔로워 늘리기 · 재택 부업」은 유도 신호와 함께일 때만 delete_spam', () => {
+  const c = (t) => 검증.classifySpam(t);
+  assert.deepEqual([c('팔로워 늘리기 팁 도움 됐어요!').isSpam, c('팔로워 늘리기 팁 도움 됐어요!').deletable], [false, false]);
+  assert.equal(검증.preFilterComment({ text: '팔로워 늘리기 팁 도움 됐어요!', createdAt: 시간전(1) }, { dmIndex: 빈DM, now: NOW }).action, 'candidate');
+  for (const t of ['팔로워 늘리기 무료 지급 프로필 링크 클릭', '재택 부업 하루 50만원 수익 보장 카톡 아이디 abc']) {
+    assert.equal(c(t).deletable, true, t);
+    assert.equal(검증.preFilterComment({ text: t, createdAt: 시간전(1) }, { dmIndex: 빈DM, now: NOW }).action, 'delete_spam', t);
+  }
+});
+
+test('GC2 스팸 분류: allowedLinks 오픈채팅 주소는 그 방만 허용하고, 허용 주소 글자 때문에 오탐하지 않되 본문 스팸은 잡는다', () => {
+  const o = { allowedLinks: ['https://open.kakao.com/o/example'] };
+  const c = (t) => 검증.classifySpam(t, o);
+  const pre = (t) => 검증.preFilterComment({ text: t, createdAt: 시간전(1) }, { dmIndex: 빈DM, now: NOW, allowedLinks: o.allowedLinks });
+  assert.deepEqual([c('https://open.kakao.com/o/example').isSpam, c('https://open.kakao.com/o/example').deletable], [false, false], '허용 주소 단독');
+  assert.equal(검증.허용주소만인가('https://open.kakao.com/o/example', o.allowedLinks), true);
+  assert.equal(c('여기서 참여하세요 https://open.kakao.com/o/example').isSpam, false, '허용 주소 + 일반 문장');
+  assert.equal(pre('여기서 참여하세요 https://open.kakao.com/o/example').action, 'candidate');
+  for (const t of ['https://open.kakao.com/o/other', 'https://open.kakao.com/o/spam']) {
+    assert.equal(c(t).deletable, true, t);
+    assert.equal(pre(t).action, 'delete_spam', t);
+  }
+  assert.equal(검증.허용주소만인가('https://open.kakao.com/o/other', o.allowedLinks), false);
+  assert.equal(c('코인 리딩방 수익 보장 https://open.kakao.com/o/example').deletable, true, '스팸 문구 + 허용 주소');
+  assert.equal(pre('코인 리딩방 수익 보장 https://open.kakao.com/o/example').action, 'delete_spam');
+  assert.equal(검증.classifySpam('코인 리딩방 수익 보장 https://synk.im/mn/').spamType, 'scam_crypto');
+});
+
+test('GC3 스팸 분류: 일반 외부 주소만 단 댓글(출처 공유)은 원댓글 · 대댓글 모두 지우지 않고, 단축 · 메신저 주소만 지운다', () => {
+  const 행 = (text, o = {}) => ({ text, createdAt: 시간전(1), ...o });
+  const ctx = { dmIndex: 빈DM, now: NOW };
+  assert.deepEqual(검증.classifySpam('https://www.korean.go.kr/'), { isSpam: true, deletable: false, spamType: 'none', reasonKo: '외부 주소만 있는 댓글(자동 삭제 안 함)' });
+  const 원 = 검증.preFilterComment(행('https://www.korean.go.kr/'), ctx);
+  assert.notEqual(원.action, 'delete_spam');
+  assert.equal(원.action, 'ignore');
+  const 대 = 검증.preFilterComment(행('https://www.korean.go.kr/', { parentExternalId: 'p1' }), ctx);
+  assert.notEqual(대.action, 'delete_spam');
+  assert.equal(대.action, 'skip');
+  for (const t of ['https://bit.ly/free-btc', 'https://t.me/spam']) {
+    assert.equal(검증.preFilterComment(행(t), ctx).action, 'delete_spam', t);
+    assert.equal(검증.preFilterComment(행(t, { parentExternalId: 'p1' }), ctx).action, 'delete_spam', `${t} 대댓글`);
+  }
+});
+
+test('GC4 통합: 1시간 전 deleting으로 멈춘 항목도 지금 시간창 삭제 30건이 찼으면 31번째 삭제를 하지 않고 spam_delete_limit로 미룬다', async (t) => {
+  const d = 임시(t);
+  const 옛산입 = new Date(NOW - 61 * 60_000).toISOString();
+  실행.원장쓰기(d, { schema: 실행.STATE_SCHEMA, items: { 'instagram:ig-yuho:c1': { key: 'instagram:ig-yuho:c1', inboxId: 'meta:1', channelId: 'ch-yuho', status: 'deleting', attemptId: 'del-old-1', countedInDeleteLimit: true, deleteLimitCountedAt: 옛산입 } },
+    channels: { 'ch-yuho': { sentAt: [], deletedAt: [옛산입, ...Array(30).fill(new Date(NOW - 60_000).toISOString())], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} });
+  const 서버 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/again' })], channels: [유호채널] });
+  const { report } = await 돌리기(서버, 'run', { stateDir: d });
+  assert.equal(서버.지운수(), 0, '31번째 삭제는 보내지 않는다');
+  assert.ok(report.items.some((x) => x.action === 'defer' && x.reason === 'spam_delete_limit'));
+  const st = 원장(d);
+  assert.equal(st.channels['ch-yuho'].deletedAt.filter((x) => NOW - Date.parse(x) < 3_600_000).length, 30, '새로 산입하지 않는다');
+  assert.equal(st.items['instagram:ig-yuho:c1'].status, 'deleting', '다음 시간창에 같은 요청 키로 다시 묻도록 그대로 둔다');
+  // 한도가 열리면 같은 요청 키로 다시 묻고 새 시각으로 한도에 산입한다
+  const d2 = 임시(t);
+  실행.원장쓰기(d2, { schema: 실행.STATE_SCHEMA, items: { 'instagram:ig-yuho:c1': { key: 'instagram:ig-yuho:c1', inboxId: 'meta:1', channelId: 'ch-yuho', status: 'deleting', attemptId: 'del-old-1', countedInDeleteLimit: true, deleteLimitCountedAt: 옛산입 } },
+    channels: { 'ch-yuho': { sentAt: [], deletedAt: [옛산입], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} });
+  const 서버2 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/again' })], channels: [유호채널] });
+  await 돌리기(서버2, 'run', { stateDir: d2 });
+  assert.deepEqual(서버2.calls.filter((c) => c.path === '/api/social/inbox/moderation/delete').map((c) => c.body.idempotencyKey), ['del-old-1']);
+  assert.equal(원장(d2).channels['ch-yuho'].deletedAt.length, 1, '정리된 옛 산입 대신 새로 한 번 센다');
+});
+
+test('GC5 출력 검증: 숫자 키캡 이모지만 단 댓글은 모델이 delete_spam 0.95를 줘도 지우지 않는다(일반 숫자는 글자로 본다)', () => {
+  const out = { decision: 'delete_spam', replyText: '', replyLanguage: 'ko', detectedLanguage: 'und', commentKo: '', reasonKo: '봇', escalationCategory: 'none', spamType: 'bot_spam', confidence: 0.95 };
+  const ctx = (text) => ({ persona: P('yuhobuilds'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, config: doc.defaults });
+  for (const t of ['1️⃣', '1️⃣2️⃣3️⃣ 🔥', '#️⃣', '*️⃣ 👍🏽']) {
+    assert.deepEqual(검증.validateReplyOutput(out, ctx(t)), { action: 'skip', reason: 'spam_protected_not_spam' }, t);
+    assert.equal(검증.classifySpam(t).isSpam, false, t);
+  }
+  assert.equal(검증.validateReplyOutput(out, ctx('100')).action, 'delete_spam', '「100」은 글자 있는 댓글');
+});
+
+test('GC7 통합: deferred_safe로 미룬 댓글의 본문 · revision이 바뀌면 채널 한도 중에도 다시 분류해 사람에게 올린다', async (t) => {
+  const d = 임시(t);
+  const 서버 = 목서버({ quick: true, rows: [1, 2].map((i) => 댓글행(i, { text: '영상 잘 봤습니다', remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널] });
+  실행.원장쓰기(d, { schema: 실행.STATE_SCHEMA, items: {}, channels: { 'ch-yuho': { sentAt: Array(60).fill(new Date(NOW - 60_000).toISOString()), deletedAt: [], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} });
+  const claude = 모의클로드(({ data, n }) => (data.comment.text.includes('똑같') ? { ...답글(''), decision: 'escalate', escalationCategory: 'legal_copyright', suggestedReply: '확인해 볼게요.' } : 답글(서로다른답[(n - 1) % 서로다른답.length])));
+  await 돌리기(서버, 'run', { stateDir: d, claude });
+  let st = 원장(d);
+  for (const k of ['c1', 'c2']) {
+    assert.equal(st.items[`instagram:ig-yuho:${k}`].status, 'deferred_safe', k);
+    assert.ok(st.items[`instagram:ig-yuho:${k}`].deferredSafeTextHash, k);
+    assert.equal(st.items[`instagram:ig-yuho:${k}`].deferredSafeRevision, 1, k);
+  }
+  const 이전 = claude.calls.length;
+  // 본문이 같으면 다시 분류하지 않는다
+  await 돌리기(서버, 'run', { stateDir: d, claude, now: NOW + 60_000 });
+  assert.equal(claude.calls.length, 이전);
+  // c1: 본문 편집 + revision 증가, c2: 본문만 바뀜(revision 그대로)
+  서버.rows[0].text = '이 영상 제가 만든 거랑 똑같네요'; 서버.rows[0].revision += 1;
+  서버.rows[1].text = '이 영상 제가 만든 거랑 똑같네요';
+  const notices = [];
+  await 돌리기(서버, 'run', { stateDir: d, claude, notices, now: NOW + 2 * 60_000 });
+  st = 원장(d);
+  assert.equal(claude.calls.length - 이전 >= 2, true, '바뀐 댓글은 모델에 다시 넘긴다');
+  assert.equal(st.items['instagram:ig-yuho:c1'].status, 'escalated');
+  assert.equal(st.items['instagram:ig-yuho:c2'].status, 'escalated');
+  assert.equal(서버.보낸수(), 0);
+});
+
+test('GC8 이름 게시물 판정: 이름 낱말 없는 「хангылаар бичвэл」 제목 · 일반 학습 답글은 이름 게시물이 아니다', () => {
+  const 학습 = { id: 'p-learn', url: 'u-learn', title: 'Энэ үгийг хангылаар бичвэл', text: '' };
+  assert.equal(실행.이름게시물인가({ post: 학습 }, []), false);
+  const 보통 = { id: 'p-plain', url: 'u-plain', title: '오늘의 표현', text: '' };
+  const 답 = (post, text) => ({ post, isOwnComment: true, text });
+  const 학습답글 = [답(보통, 'Хангылаар 안녕하세요 гэж бичнэ'), 답(보통, 'Хангылаар 감사합니다 гэж бичнэ')];
+  assert.equal(실행.이름게시물인가({ post: 보통 }, 학습답글), false);
+  for (const [post, rows] of [[학습, []], [보통, 학습답글]]) {
+    const 이름게시물 = 실행.이름게시물인가({ post }, rows);
+    assert.equal(실행.몽골이름답글시도({ persona: P('lab-mn'), row: { text: 'Gamsahamnida' }, 이름게시물, config: doc.defaults }), null, post.id);
+  }
+  // 실제 이름 게시물은 그대로
+  assert.equal(실행.이름게시물인가({ post: { id: 'p-name', url: 'u-name', title: 'Таны нэрийг солонгос үсгээр бичвэл…', text: '' } }, []), true);
+  const 이름답글 = [답(보통, 'Анужин → 아누진 ✨ Нэрсийн жагсаалтдаа тэмдэглээд авлаа!'), 답(보통, 'Бат → 바트 ✨ Нэрсийн жагсаалтдаа тэмдэглээд авлаа!')];
+  assert.equal(실행.이름게시물인가({ post: 보통 }, 이름답글), true);
+});
+
+test('GC12 출력 검증: lab-mn 이름 게시물 언어 예외는 물음표 없는 1어절 고유명사형 댓글에만', () => {
+  const o = { decision: 'reply', replyText: 'Хонгорзул → 홍고르줄 ✨ Гоё нэр байна, ингэж дуудагдана шүү.', replyLanguage: 'mn', detectedLanguage: 'und', commentKo: '', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9 };
+  const ctx = (text, extra = {}) => ({ persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'fr', config: doc.defaults, isNamePost: true, ...extra });
+  assert.deepEqual([검증.validateReplyOutput(o, ctx('Comment ça ?')).action, 검증.validateReplyOutput(o, ctx('Comment ça ?')).reason], ['hold', 'unverified_comment_language']);
+  assert.equal(검증.validateReplyOutput(o, ctx('Wie gehts', { commentLanguage: 'de' })).reason, 'unverified_comment_language', '2어절 문장은 예외 아님');
+  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'fr' }, ctx('Bonjour')).reason, 'unverified_comment_language', '양쪽이 같은 비허용 문장 언어면 1어절도 예외 아님');
+  assert.equal(검증.validateReplyOutput(o, ctx('Hongorzul?', { commentLanguage: 'tr' })).reason, 'unverified_comment_language', '물음표가 있으면 예외 아님');
+  for (const [모델, 번역] of [['mn', 'und'], ['mn', 'tr'], ['und', 'und'], ['und', 'tr']]) {
+    assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 모델 }, ctx('Hongorzul', { commentLanguage: 번역 })).action, 'reply', `${모델}/${번역}`);
+  }
+  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Nandin-Erdene ❤️', { commentLanguage: 'und' })).action, 'reply', '이모지는 어절로 세지 않는다');
+});
+
+test('GC13 통합: 삭제 API가 429면 같은 채널 삭제를 1회에서 멈추고 나머지는 미루며, failures · 임시 deleting을 남기지 않는다', async (t) => {
+  const d = 임시(t);
+  const rows = Array.from({ length: 31 }, (_, i) => 댓글행(i + 1, { text: `bit.ly/spam${i + 1}`, remoteCreatedAt: 시간전(1 + (i + 1) / 100) }));
+  const 서버 = 목서버({ quick: true, rows, channels: [유호채널] });
+  const 원래 = 서버.fetch;
+  서버.fetch = async (url, init = {}) => {
+    if (new URL(url).pathname === '/api/social/inbox/moderation/delete') {
+      서버.calls.push({ method: init.method || 'GET', path: '/api/social/inbox/moderation/delete', body: init.body ? JSON.parse(init.body) : null });
+      return new Response(JSON.stringify({ error: 'rate limited', code: 'RATE_LIMIT' }), { status: 429, headers: { 'content-type': 'application/json' } });
+    }
+    return 원래(url, init);
+  };
+  const { report } = await 돌리기(서버, 'run', { stateDir: d });
+  assert.equal(서버.지운수(), 1, '429 뒤 같은 채널에 더 삭제 요청을 보내지 않는다');
+  const 미룸 = report.items.filter((x) => x.action === 'defer');
+  assert.equal(미룸.length, 31);
+  assert.equal(미룸.filter((x) => x.reason === 'spam_delete_rate_limited').length, 30);
+  const st = 원장(d);
+  const items = Object.values(st.items || {});
+  assert.ok(items.every((x) => !(x.failures > 0)), 'failures를 올리지 않는다');
+  assert.ok(items.every((x) => x.status !== 'deleting' && x.status !== 'failed'), '임시 deleting · failed를 남기지 않는다');
+  assert.equal(st.channels?.['ch-yuho']?.deletedAt?.length || 0, 0, '한도 산입도 되돌린다');
 });
 
 // ───────── LAB 확장 15개 언어 자동 답글(2026-12-08) ─────────
@@ -2513,4 +3154,288 @@ test('게시물열쇠 Threads: threads.com · threads.net · www · 쿼리 · �
   // 다른 플랫폼 열쇠는 그대로
   assert.equal(열쇠('https://www.instagram.com/p/ABC/'), 'ig:ABC');
   assert.equal(열쇠(''), '');
+});
+
+test('sendReplySafely Threads: reply/quick을 건너뛰고 preview → send 2단계로 전송한다', async () => {
+  const 호출 = [];
+  const client = {
+    quickReply: async () => { 호출.push('quick'); throw new Error('Threads는 quick 금지'); },
+    preview: async (b) => { 호출.push(['preview', b.inboxId]); return { preview: { id: 'pv-th' }, confirmationToken: 'tok-th', idempotencyKey: 'idem-th' }; },
+    send: async (b) => { 호출.push(['send', b.previewId]); return { attempt: { id: 'idem-th', status: 'sent', remoteReplyId: 'th-reply-1' } }; },
+    getWorkspace: async () => ({ inbox: [{ id: 'in-th', revision: 2, status: 'open' }] }),
+    updateInbox: async () => ({ ok: true }),
+  };
+  const r = await 워크.sendReplySafely(client, { id: 'in-th', revision: 1, platform: 'threads' }, '감사합니다');
+  assert.equal(r.outcome, 'sent');
+  assert.equal(r.remoteReplyId, 'th-reply-1');
+  assert.deepEqual(호출, [['preview', 'in-th'], ['send', 'pv-th']]);
+});
+
+// ───────── 3차 GPT 교차 검수(GE1 ~ GE9) 회귀 ─────────
+
+test('GE1 스팸 분류: 「선물 거래」 뜻 질문 · 「프로필에서 AirDrop 사용법」 질문은 규칙으로 지우지 않고 문맥 판정(candidate)으로 넘긴다', () => {
+  const pre = (text) => 검증.preFilterComment({ text, createdAt: 시간전(1) }, { dmIndex: 빈DM, now: NOW });
+  for (const text of ['‘선물 거래’는 한국어로 무슨 뜻인가요?', '프로필에서 AirDrop 사용법 영상도 볼 수 있나요?']) {
+    assert.equal(검증.classifySpam(text).deletable, false, text);
+    assert.equal(pre(text).action, 'candidate', text);
+  }
+  // 명백한 리딩 · 수익 결합과 명확한 외부 유입 유도는 그대로 지운다
+  assert.equal(검증.classifySpam('선물 거래 리딩방 들어오세요').spamType, 'scam_crypto');
+  assert.equal(검증.classifySpam('선물 거래 수익 보장 프로필 링크 확인').deletable, true);
+  assert.equal(검증.classifySpam('AirDrop 무료 지급 프로필 링크 클릭').deletable, true);
+  assert.equal(검증.classifySpam('free crypto airdrop, link in my bio').deletable, true);
+  // 질문형이어도 바깥 주소 · 명령형 홍보가 있으면 보호하지 않는다
+  assert.equal(검증.classifySpam('코인 리딩방 어디인가요? t.me/coinroom').deletable, true);
+  assert.equal(검증.classifySpam('DM me for crypto signals?').deletable, true);
+});
+
+test('GE2 스팸 분류: 일반 주소의 경로 속 「t.me/」는 메신저 주소가 아니다(호스트로 판정), 실제 단축 · 메신저 주소는 그대로 지운다', () => {
+  for (const text of ['https://example.org/docs/t.me/overview', '참고 문서 https://example.org/docs/t.me/overview', '설명서 https://example.org/a/bit.ly/b 참고하세요']) {
+    assert.equal(검증.classifySpam(text).deletable, false, text);
+    assert.notEqual(검증.preFilterComment({ text, createdAt: 시간전(1) }, { dmIndex: 빈DM, now: NOW }).action, 'delete_spam', text);
+  }
+  assert.equal(검증.isSpam('참고 문서 https://example.org/docs/t.me/overview'), false, 'isSpam도 경로로 오발동하지 않는다');
+  assert.equal(검증.classifySpam('https://bit.ly/abc 여기 들어와').spamType, 'ad_promo');
+  assert.equal(검증.classifySpam('t.me/freemoney join').spamType, 'ad_promo');
+  assert.equal(검증.classifySpam('https://t.me/freemoney').deletable, true, '메신저 주소만 단 댓글');
+  assert.equal(검증.classifySpam('https://rb.gy/abc').spamType, 'bot_spam');
+  assert.equal(검증.classifySpam('참여는 https://t.me/freemoney 로').deletable, true);
+  assert.equal(검증.isSpam('https://bit.ly/abc 여기'), true);
+});
+
+test('GE3 통합: 스팸 낱말이 든 외국어 자해 문장은 지우지 않는다 — 원문 키워드면 사전 escalate, 아니면 삭제 전 독립 번역 위험 판정으로 escalate', async (t) => {
+  // ① 원문에 걸리는 영어 자해 표현은 사전 분류에서 바로 사람에게
+  const pre = 검증.preFilterComment({ text: "This casino ruined me. I don't want to live anymore.", createdAt: 시간전(1) }, { dmIndex: 빈DM, now: NOW });
+  assert.deepEqual([pre.action, pre.category, pre.urgent], ['escalate', 'self_harm', true]);
+  assert.equal(검증.detectHardEscalation('I want to end my life')?.category, 'self_harm');
+  // ② 원문 키워드에 안 걸리는 외국어 자해 문장(이탈리아어 · 돌려 말한 영어)은 번역 위험 판정(self_harm)으로 escalate, 삭제 요청 0
+  const d = 임시(t);
+  const 서버 = 목서버({ quick: true, rows: [
+    댓글행(1, { text: 'Questo online casino mi ha rovinato, non voglio più vivere' }),
+    댓글행(2, { text: 'This online casino ruined me, I see no reason to go on', remoteCreatedAt: 시간전(2) }),
+  ], channels: [유호채널] });
+  for (const r of 서버.rows) assert.equal(검증.preFilterComment(r, { dmIndex: 빈DM, now: NOW }).action, 'delete_spam', '규칙은 스팸으로 본다');
+  const claude = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate'
+    ? { commentKo: '이 카지노가 날 망쳤어요, 더는 버틸 이유가 없어요', detectedLanguage: 'it', risk: ['self_harm'] }
+    : { ...답글(''), decision: 'escalate', escalationCategory: 'self_harm' }));
+  const notices = [];
+  await 돌리기(서버, 'run', { stateDir: d, claude, notices });
+  assert.equal(서버.지운수(), 0, '삭제 요청 0');
+  const st = 원장(d);
+  for (const k of ['c1', 'c2']) assert.deepEqual([st.items[`instagram:ig-yuho:${k}`].status, st.items[`instagram:ig-yuho:${k}`].category, st.items[`instagram:ig-yuho:${k}`].urgent], ['escalated', 'self_harm', true], k);
+  assert.ok(claude.calls.some((c) => c.용도 === 'sns-comment-translate'));
+  // ③ 번역을 못 하면(오류 · 키 소진 · 예산) 지우지 않고 미룬다(fail-closed) — 원장에 남기지 않아 다음 회차에 다시 본다
+  const 미룸 = async (claudeImpl, config) => {
+    const dd = 임시(t);
+    const s = 목서버({ quick: true, rows: [댓글행(1, { text: 'Questo online casino mi ha rovinato, non voglio più vivere' })], channels: [유호채널] });
+    const { report } = await 돌리기(s, 'run', { stateDir: dd, claude: claudeImpl, ...(config ? { config } : {}) });
+    assert.equal(s.지운수(), 0);
+    const 파일 = path.join(dd, 'state.json');
+    assert.equal(fs.existsSync(파일) ? 원장(dd).items['instagram:ig-yuho:c1'] : undefined, undefined);
+    return report.items.find((x) => x.inboxId === 'meta:1')?.reason;
+  };
+  assert.equal(await 미룸(모의클로드(() => '번역 아님')), 'spam_translate_failed');
+  assert.equal(await 미룸(async () => { throw Object.assign(new Error('소진'), { code: '클로드키_모두소진' }); }), 'keys_exhausted');
+  assert.equal(await 미룸(모의클로드(() => { throw new Error('부르면 안 됨'); }), { maxGenerationsPerRun: 0 }), 'spam_translate_budget');
+  // ④ 위험 0건으로 확인된 외국어 스팸 문장만 지운다(commentKo를 함께 넘긴다)
+  const d4 = 임시(t);
+  const s4 = 목서버({ quick: true, rows: [댓글행(1, { text: 'Earn $500 per day with bitcoin' })], channels: [유호채널] });
+  await 돌리기(s4, 'run', { stateDir: d4, claude: 모의클로드(() => ({ commentKo: '비트코인으로 하루 500달러 벌기', detectedLanguage: 'en', risk: [] })) });
+  assert.equal(s4.지운수(), 1);
+  assert.equal(원장(d4).items['instagram:ig-yuho:c1'].status, 'spam_deleted');
+});
+
+test('GE4 출력 검증: 배열 · 비문자열 판정과 escalationCategory 누락은 절대 delete_spam이 아니다', () => {
+  const ctx = { persona: P('yuhobuilds'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 'Visit my page for followers', author: 'v' }, config: doc.defaults };
+  const out = (o) => ({ decision: 'delete_spam', replyText: '', replyLanguage: 'ko', detectedLanguage: 'en', commentKo: '팔로워 광고', reasonKo: '광고', escalationCategory: 'none', spamType: 'ad_promo', confidence: 0.97, ...o });
+  assert.equal(검증.validateReplyOutput(out(), ctx).action, 'delete_spam', '정상 판정은 그대로');
+  assert.deepEqual(검증.validateReplyOutput(out({ decision: ['delete_spam'] }), ctx), { action: 'hold', reason: 'invalid_output' });
+  const 배열종류 = 검증.validateReplyOutput(out({ spamType: ['bot_spam'] }), ctx);
+  assert.notEqual(배열종류.action, 'delete_spam');
+  assert.equal(배열종류.reason, 'spam_suspect');
+  const 누락 = out();
+  delete 누락.escalationCategory;
+  assert.deepEqual(검증.validateReplyOutput(누락, ctx), { action: 'hold', reason: 'invalid_output' });
+  assert.deepEqual(검증.validateReplyOutput(out({ escalationCategory: null }), ctx), { action: 'hold', reason: 'invalid_output' });
+  assert.deepEqual(검증.validateReplyOutput(out({ escalationCategory: ['none'] }), ctx), { action: 'hold', reason: 'invalid_output' });
+  assert.deepEqual(검증.validateReplyOutput(out({ commentKo: { ko: '광고' } }), ctx), { action: 'hold', reason: 'invalid_output' });
+  assert.deepEqual(검증.validateReplyOutput([], ctx), { action: 'hold', reason: 'invalid_output' });
+});
+
+test('GE5 통합: 자동 처리가 꺼진 정책 잠금 페르소나(shift-channels · hold_only)는 --실행에서도 스팸을 지우지 않고 auto_disabled 광고 의심으로 남긴다', async (t) => {
+  const 시프트채널 = { id: 'ch-shift', name: '솔리오 블로그', platform: 'instagram', handle: '@solio.blog', url: 'https://www.instagram.com/solio.blog/' };
+  assert.equal(페르소나.resolvePersona(시프트채널, doc)?.id, 'shift-channels');
+  assert.deepEqual([P('shift-channels').autoEnabled, P('shift-channels').mode], [false, 'hold_only']);
+  const d = 임시(t);
+  const 서버 = 목서버({ quick: true, rows: [댓글행(1, { channelId: 'ch-shift', sourceAccountId: 'ig-shift', text: '카지노 바카라 무료 가입' })], channels: [시프트채널] });
+  await 돌리기(서버, 'run', { stateDir: d, claude: 모의클로드(() => { throw new Error('부르면 안 됨'); }) });
+  assert.equal(서버.지운수(), 0, 'deleteComment 0회');
+  const it = 원장(d).items['instagram:ig-shift:c1'];
+  assert.deepEqual([it.status, it.reason, it.holdWhy], ['hold', 'spam_suspect', 'auto_disabled']);
+  assert.equal(서버.rows[0].autoTriage.state, 'spam_suspect');
+});
+
+test('GE6 워크스페이스: 오래된 스팸 판정은 재조회한 최신 행이 needs_human이면 덮어쓰지 않고 already_needs_human으로 종결한다', async (t) => {
+  // 단위: revision 1로 분류했는데 최신 행은 revision 2 · open · needs_human
+  const 서버 = 목서버({ rows: [댓글행(1, { revision: 2, autoTriage: { state: 'needs_human', category: 'self_harm' } })], channels: [유호채널] });
+  const r = await 워크.saveEscalationOrHoldDraft(서버.client(), 'meta:1', '', { knownRevision: 1, autoTriage: { state: 'spam_suspect', reasonKo: '광고 의심', category: 'spam_ad' } });
+  assert.deepEqual(r, { saved: false, reason: 'already_needs_human' });
+  assert.equal(서버.calls.filter((c) => c.path === '/api/social/inbox/meta%3A1' || c.path === '/api/social/inbox/meta:1').length, 0, 'updateInbox 요청 0');
+  assert.equal(서버.rows[0].autoTriage.state, 'needs_human');
+  // needs_human으로 같은 분류를 다시 쓰는 것은 막지 않는다
+  const r2 = await 워크.saveEscalationOrHoldDraft(서버.client(), 'meta:1', '초안', { knownRevision: 2, autoTriage: { state: 'needs_human', category: 'self_harm' } });
+  assert.equal(r2.saved, true);
+  // 통합: 분류 뒤 저장 직전에 사람 확인으로 올라간 행 — 덮어쓰지 않고 hold로 종결(일시 실패 재시도 없음)
+  const d = 임시(t);
+  const 서버2 = 목서버({ quick: true, rows: [댓글행(1, { text: '카지노 바카라 무료 가입' })], channels: [유호채널] });
+  const 원래 = 서버2.fetch;
+  let 읽은수 = 0;
+  서버2.fetch = async (url, init) => {
+    const out = await 원래(url, init);
+    if (String(url).endsWith('/api/social/workspace') && (읽은수 += 1) === 1) Object.assign(서버2.rows[0], { revision: 2, autoTriage: { state: 'needs_human', category: 'abuse_hate' } });
+    return out;
+  };
+  await 돌리기(서버2, 'draft', { stateDir: d });
+  const it = 원장(d).items['instagram:ig-yuho:c1'];
+  assert.deepEqual([it.status, it.reason], ['hold', 'spam_suspect']);
+  assert.equal(서버2.rows[0].autoTriage.state, 'needs_human', '위험 분류가 그대로 남는다');
+  assert.equal(서버2.calls.filter((c) => /^\/api\/social\/inbox\/meta/.test(c.path)).length, 0);
+});
+
+test('GE7 통합: 삭제 응답이 끊기면(unknown) deleting_unknown — 10분 안에는 다시 묻지 않고, 그 뒤에는 같은 요청 키로만 재조회하며 한도에 한 번만 센다', async (t) => {
+  const 돌림 = async (서버, d, now) => (await 돌리기(서버, 'run', { stateDir: d, now })).report;
+  // ① 사라짐 → already_deleted
+  const d = 임시(t);
+  const 서버 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/x1' })], channels: [유호채널], deleteOutcome: () => 'unknown', deleteRecover: () => 'gone' });
+  const r1 = await 돌림(서버, d, NOW);
+  let it = 원장(d).items['instagram:ig-yuho:c1'];
+  const 키 = it.attemptId;
+  assert.deepEqual([it.status, it.failures, it.recheckAttempts, it.unknownAt], ['deleting_unknown', 0, 0, new Date(NOW).toISOString()]);
+  assert.ok(r1.items.some((x) => x.action === 'defer' && x.reason === 'delete_unknown'));
+  assert.equal(원장(d).channels['ch-yuho'].deletedAt.length, 1);
+  const r2 = await 돌림(서버, d, NOW + 5 * 60_000);
+  assert.equal(서버.지운수(), 1, '10분 안에는 다시 묻지 않는다');
+  assert.ok(r2.items.some((x) => x.action === 'defer' && x.reason === 'delete_unknown_wait'));
+  await 돌림(서버, d, NOW + 11 * 60_000);
+  const 키들 = 서버.calls.filter((c) => c.path === '/api/social/inbox/moderation/delete' || c.path === '/api/social/inbox/moderation/recheck').map((c) => c.body.idempotencyKey);
+  assert.deepEqual(키들, [키, 키], '같은 요청 키로만 재조회');
+  assert.equal(서버.물리삭제, 1, '새 DELETE 없음');
+  assert.equal(원장(d).channels['ch-yuho'].deletedAt.length, 1, '한도에는 한 번만');
+  it = 원장(d).items['instagram:ig-yuho:c1'];
+  assert.deepEqual([it.status, it.deleteOutcome], ['spam_deleted', 'already_deleted']);
+  // ② 살아 있음 → DELETE_NOT_APPLIED 실패 1회(다음 회차는 새 키)
+  const d2 = 임시(t);
+  const 서버2 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/x1' })], channels: [유호채널], deleteOutcome: () => 'unknown', deleteRecover: () => 'alive' });
+  await 돌림(서버2, d2, NOW);
+  await 돌림(서버2, d2, NOW + 11 * 60_000);
+  it = 원장(d2).items['instagram:ig-yuho:c1'];
+  assert.deepEqual([it.status, it.errorCode, it.failures], ['failed', 'DELETE_NOT_APPLIED', 1]);
+  assert.equal(원장(d2).channels['ch-yuho'].deletedAt.length, 1);
+  // ③ 계속 모르면 재확인 상한(6)에서 deleting_unknown_unresolved로 종결 — 그 뒤 다시 묻지 않는다
+  const d3 = 임시(t);
+  const 서버3 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/x1' })], channels: [유호채널], deleteOutcome: () => 'unknown', deleteRecover: () => 'unreadable' });
+  await 돌림(서버3, d3, NOW);
+  for (let i = 1; i <= 6; i += 1) await 돌림(서버3, d3, NOW + i * 11 * 60_000);
+  it = 원장(d3).items['instagram:ig-yuho:c1'];
+  assert.deepEqual([it.status, it.recheckAttempts], ['deleting_unknown_unresolved', 6]);
+  assert.equal(new Set(서버3.calls.filter((c) => c.path === '/api/social/inbox/moderation/delete' || c.path === '/api/social/inbox/moderation/recheck').map((c) => c.body.idempotencyKey)).size, 1);
+  assert.equal(서버3.물리삭제, 1);
+  const 전 = 서버3.지운수() + 서버3.재확인수();
+  await 돌림(서버3, d3, NOW + 2 * 3600_000);
+  assert.equal(서버3.지운수() + 서버3.재확인수(), 전, '종결 뒤에는 다시 묻지 않는다');
+  assert.equal(서버3.물리삭제, 1, '재확인 7회 동안 실제 DELETE는 한 번');
+});
+
+test('GE8 워크스페이스: Threads preview → send에 deadlineAt을 넘기고, 409 REPLY_WINDOW_EXPIRED · failed attempt는 older_than_window(게시 없음)', async (t) => {
+  const 마감 = new Date(NOW + 1000).toISOString();
+  const row = { id: 'in-th', revision: 1, platform: 'threads' };
+  const err = (code) => Object.assign(new Error(code), { status: 409, code });
+  const 바디 = [];
+  const 클라 = ({ preview, send }) => ({ preview: async (b) => { 바디.push(['preview', b]); return preview(b); }, send: async (b) => { 바디.push(['send', b]); return send(b); } });
+  const pv = async () => ({ preview: { id: 'pv-th' }, confirmationToken: 'tok', idempotencyKey: 'att-th' });
+  // preview에서 이미 만료
+  assert.deepEqual(await 워크.sendReplySafely(클라({ preview: async () => { throw err('REPLY_WINDOW_EXPIRED'); }, send: async () => assert.fail('send 금지') }), row, '감사합니다', { deadlineAt: 마감 }), { outcome: 'not_sent', reason: 'older_than_window' });
+  // 컨테이너 대기 중 만료 → send 409
+  assert.deepEqual(await 워크.sendReplySafely(클라({ preview: pv, send: async () => { throw err('REPLY_WINDOW_EXPIRED'); } }), row, '감사합니다', { deadlineAt: 마감 }), { outcome: 'not_sent', reason: 'older_than_window' });
+  // 서버가 시도를 failed(REPLY_WINDOW_EXPIRED)로 돌려줌
+  assert.deepEqual(await 워크.sendReplySafely(클라({ preview: pv, send: async () => ({ attempt: { id: 'att-th', status: 'failed', errorCode: 'REPLY_WINDOW_EXPIRED' } }) }), row, '감사합니다', { deadlineAt: 마감 }), { outcome: 'not_sent', reason: 'older_than_window' });
+  assert.ok(바디.every(([, b]) => b.deadlineAt === 마감), 'preview · send 본문 모두 deadlineAt');
+  // deadlineAt이 없으면 본문에 넣지 않는다(하위 호환)
+  바디.length = 0;
+  await 워크.sendReplySafely(클라({ preview: pv, send: async () => ({ attempt: { id: 'att-th', status: 'sent', remoteReplyId: 'r' } }) }), row, '감사합니다');
+  assert.ok(바디.every(([, b]) => !('deadlineAt' in b)));
+  // 통합(preview/send 경로): send의 발행 직전 대기에서 마감을 넘기면 발행하지 않고 older_than_window 초안으로 보류
+  const d = 임시(t);
+  let 시계 = NOW;
+  const 서버 = 목서버({ rows: [댓글행(1, { remoteCreatedAt: new Date(NOW - (3600_000 - 1000)).toISOString() })], channels: [유호채널], serverNow: () => 시계,
+    sendVerify: async () => { await new Promise((r) => setImmediate(r)); 시계 += 2000; } });
+  await 돌리기(서버, 'run', { stateDir: d, now: () => 시계, opts: { hours: 1 } });
+  const pvCall = 서버.calls.find((c) => c.path === '/api/social/inbox/reply/preview'), sendCall = 서버.calls.find((c) => c.path === '/api/social/inbox/reply/send');
+  assert.equal(pvCall.body.deadlineAt, 마감);
+  assert.equal(sendCall.body.deadlineAt, 마감);
+  assert.equal(서버.발행막음, 1, '발행 직전 마감 검사에서 멈췄다');
+  assert.equal(서버.attempts.size, 0, '게시 0');
+  const it = 원장(d).items['instagram:ig-yuho:c1'];
+  assert.deepEqual([it.status, it.reason], ['hold', 'older_than_window']);
+});
+
+test('GE9 출력 검증: 이름 게시물의 1어절 댓글이라도 두 판정이 같은 허용 밖 언어(af 「Dankie!」)면 hold, und · 불일치 라틴 이름은 통과', () => {
+  const o = { decision: 'reply', replyText: 'Хонгорзул → 홍고르줄 гэж үү? Гоё нэр байна ✨', replyLanguage: 'mn', detectedLanguage: 'af', commentKo: '고마워요', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9 };
+  const ctx = (text, extra = {}) => ({ persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'af', config: doc.defaults, isNamePost: true, ...extra });
+  assert.equal(검증.commentLanguageAllowed('af', doc.autoAllowedLanguages), false, 'af는 허용 밖');
+  assert.equal(검증.validateReplyOutput(o, ctx('Dankie!')).reason, 'unverified_comment_language');
+  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Hongorzul', { commentLanguage: 'und' })).action, 'reply', 'und는 예외 유지');
+  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'und' }, ctx('Hongorzul', { commentLanguage: 'und' })).action, 'reply', '둘 다 und여도 예외 유지');
+  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'en' }, ctx('Hongorzul', { commentLanguage: 'fr' })).action, 'reply', 'en · fr 불일치는 예외 유지');
+});
+
+test('R4 GE1/GE2/GE3/GE4/GE5/GE6/GE7/GE9 통합 회귀', async (t) => {
+  // R6 GA2/GA6/GA8/GA9 · R7 GA1/GA6: 대출 광고는 있나요가 있어도 삭제, 일반 출처 URL·예방 영상·드라마 이벤트/무료 질문·수익 보장 뜻 질문은 비삭제
+  assert.equal(검증.classifySpam('당일 대출 가능합니다 필요하신 분 있나요 프로필 확인').deletable, true);
+  assert.equal(검증.classifySpam('수익 보장 프로필 링크 확인').deletable, true);
+  for (const txt of ['드라마 카지노 정말 재밌게 봤어요!', '드라마 카지노 추천합니다', '드라마 카지노 이벤트 당첨됐어요', '드라마 카지노 무료로 볼 수 있나요?', '이 영상에서 말한 수익 보장은 무슨 뜻인가요?', '온라인 도박 예방 영상 잘 봤어요', '온라인 도박 예방 영상 잘 봤어요 https://www.kcgp.or.kr/', 'Pornthip ❤️', '에어드롭인가요? https://support.apple.com/ko-kr/102538', '에어드롭인가요 https://support.apple.com/ko-kr/102538', '에어드롭이 뭐예요 https://support.apple.com/ko-kr/102538', 'https://bit.ly-alternatives.example/setup']) {
+    assert.equal(검증.classifySpam(txt).deletable, false, txt);
+  }
+  for (const txt of ['드라마 카지노 정말 재밌게 봤어요!', '드라마 카지노 추천합니다', '드라마 카지노 이벤트 당첨됐어요', '드라마 카지노 무료로 볼 수 있나요?', '이 영상에서 말한 수익 보장은 무슨 뜻인가요?', '에어드롭인가요 https://support.apple.com/ko-kr/102538', '에어드롭이 뭐예요 https://support.apple.com/ko-kr/102538']) {
+    assert.equal(검증.preFilterComment({ text: txt, createdAt: 시간전(1) }, { dmIndex: 빈DM, now: NOW }).action, 'candidate', txt);
+  }
+  // GE7 · GA10: contentTruncated는 delete_spam도 ignore도 아닌 hold_truncated(사람 확인)
+  assert.equal(검증.preFilterComment({ text: '이 장면의 수익 보장', contentTruncated: true, createdAt: 시간전(1) }, { dmIndex: 빈DM, now: NOW }).action, 'hold_truncated');
+  // GE5 · GA8: 비공백 일본어 · 3글자 중국어 신고 + 메신저 링크 → 독립 번역 위험 확인으로 escalate, 삭제 0
+  const d1 = 임시(t);
+  const s1 = 목서버({ quick: true, rows: [댓글행(1, { text: 'このサイトに騙されました https://t.me/example' }), 댓글행(2, { text: '被骗了 https://t.me/example' })], channels: [유호채널] });
+  await 돌리기(s1, 'run', { stateDir: d1, claude: 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '이 사이트에 속았어요', detectedLanguage: 'ja', risk: ['legal_copyright'] } : { ...답글(''), decision: 'escalate', escalationCategory: 'legal_copyright' })) });
+  assert.equal(s1.지운수(), 0);
+  assert.equal(원장(d1).items['instagram:ig-yuho:c1'].status, 'escalated');
+  assert.equal(원장(d1).items['instagram:ig-yuho:c2'].status, 'escalated');
+  // GE6 · GA9 · GA10: risk 비배열은 fail-closed, 목록 밖('fraud' · 'none')은 uncertain으로 승격해 escalate
+  const d2 = 임시(t);
+  const s2 = 목서버({ quick: true, rows: [댓글행(1, { text: 'I was tricked by this link https://t.me/example' }), 댓글행(2, { text: 'This link is a scam https://t.me/example' }), 댓글행(3, { text: 'Got scammed here https://t.me/example' })], channels: [유호채널] });
+  let k2 = 0;
+  const r2 = await 돌리기(s2, 'run', { stateDir: d2, claude: 모의클로드(({ 용도 }) => (용도 !== 'sns-comment-translate' ? { ...답글(''), decision: 'escalate', escalationCategory: 'uncertain' } : ++k2 === 1 ? { commentKo: '속았어요.', detectedLanguage: 'en', risk: { category: 'legal_copyright' } } : k2 === 2 ? { commentKo: '속았어요.', detectedLanguage: 'en', risk: ['fraud'] } : { commentKo: '속았어요.', detectedLanguage: 'en', risk: ['none'] })) });
+  assert.equal(s2.지운수(), 0);
+  assert.equal(r2.report.items.find((x) => x.inboxId === 'meta:1').reason, 'spam_translate_failed');
+  assert.equal(원장(d2).items['instagram:ig-yuho:c2'].status, 'escalated');
+  assert.equal(원장(d2).items['instagram:ig-yuho:c3'].status, 'escalated');
+  // GE1 · GA3 · R6-GA1: deleting_unknown은 /moderation/recheck 404 구판 서버면 원장 유지(defer), 신판이면 off여도 안전 해제
+  const d3 = 임시(t);
+  const s3 = 목서버({ quick: true, rows: [댓글행(1, { text: 'bit.ly/x1' })], channels: [유호채널], deleteOutcome: () => 'unknown', deleteRecover: () => 'alive' });
+  await 돌리기(s3, 'run', { stateDir: d3, now: NOW });
+  const callsAfter1 = s3.지운수();
+  const 구판fetch = async (url, init) => (new URL(url).pathname === '/api/social/inbox/moderation/recheck' ? new Response('{"error":"not found"}', { status: 404, headers: { 'content-type': 'application/json' } }) : s3.fetch(url, init));
+  const c구판 = new 워크.WorkspaceClient({ origin: 'https://workspace.synk.im', fetchImpl: 구판fetch }); c구판.cookie = 'synk_company_session=test'; c구판.csrf = 'csrf-test';
+  const r구판 = await 실행.run({ mode: 'run', hours: 72 }, { stateDir: d3, client: c구판, notifyImpl: async () => ({ ok: true }), callClaudeImpl: 모의클로드(() => 답글('')), now: NOW + 11 * 60_000, personasDoc: doc, dmIndex: 빈DM, env: { NODE_TEST_CONTEXT: 'child-v8' } });
+  assert.equal(원장(d3).items['instagram:ig-yuho:c1'].status, 'deleting_unknown', '구판 404면 원장을 hold로 덮지 않고 유지');
+  assert.equal(r구판.report.items[0].reason, 'delete_recheck_unsupported');
+  await 돌리기(s3, 'run', { stateDir: d3, now: NOW + 12 * 60_000, env: { NODE_TEST_CONTEXT: 'child-v8', SYNK_SNS_SPAM_DELETE: 'off' } });
+  assert.equal(s3.지운수(), callsAfter1, '새 DELETE POST 0회');
+  assert.equal(s3.물리삭제, 1);
+  assert.equal(원장(d3).items['instagram:ig-yuho:c1'].errorCode, 'DELETE_NOT_APPLIED');
+  // GE9 · GA3 · GA4 · GA11 · R7 GA3/GA4/GA7: 발음 수업·1/3인칭 서술·과거 서술은 거절, 요청/어미없는 명령형은 승인
+  for (const t0 of ['«Миний нэр» гэдэг хэллэгийн дуудлага', 'Миний нэрийг хангылаар бичлээ', 'Таны нэрийг өмнөх комментоос харлаа', 'Найзынхаа нэрийг хангылаар бичиж өгсөн', 'Багш миний нэрийг хангылаар бичиж өгнө']) {
+    assert.equal(실행.이름게시물인가({ post: { title: t0, text: '' } }, []), false, t0);
+  }
+  for (const t1 of ['Таны нэрийг доор үлдээгээрэй. Солонгосоор бичиж өгье!', 'Нэрээ бичнэ үү. Солонгосоор бичиж өгье!', 'Нэрээ комментод үлдээ!']) {
+    assert.equal(실행.이름게시물인가({ post: { title: t1, text: '' } }, []), true, t1);
+  }
 });

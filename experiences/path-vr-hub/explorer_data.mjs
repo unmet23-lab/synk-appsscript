@@ -1,4 +1,4 @@
-// 30-second non-evaluative first-workplace explorer in 4 languages (ko, mn, en, vi).
+// 30-second non-evaluative first-workplace explorer in 6 languages (ko, mn, en, vi, zh, uz).
 // Zero evaluative/banned wording; helps newcomers pick 2 workplaces to open first.
 
 export const EXPLORER_WORKPLACES = Object.freeze([
@@ -290,6 +290,118 @@ export const EXPLORER_COPY = Object.freeze({
       startup: 'Họp sáng và chặn lỗi trước giờ phát hành tại văn phòng IT Startup Seongsu.',
       airport: 'Xử lý an toàn pin dự phòng, sự cố nối chuyến và thủ tục VIP tại nhà ga số 2 sân bay Incheon.',
       care: 'Tập trả lời chân thành bằng tiếng Hàn trước ba người phỏng vấn cơ sở chăm sóc.',
+    },
+  },
+  zh: {
+    eyebrow: '30 秒找到第一个职场',
+    title: '30 秒选好先从哪里开始',
+    sub: '轻点三个简单问题，就能马上打开与您的喜好最接近的两个韩国职场。',
+    stepHint: '已选 {n} / 3 题',
+    resetBtn: '重新选择',
+    resultLabel: '与您的选择最接近的 2 个职场',
+    resultSub: '先点开您更感兴趣的那个，亲口试试韩语对话吧。',
+    openBtn: '马上开始体验',
+    saveCardBtn: '保存韩国首日上班卡',
+    shareCardBtn: '分享首日上班卡',
+    cardTitle: '我的韩国首日上班卡',
+    cardSub: '30 秒选出的第一个韩国职场',
+    cardPicksHead: '先打开看看的 2 个韩国职场',
+    cardChoicesHead: '我选的职场氛围',
+    cardSavedToast: '已保存韩国首日上班卡',
+    cardSharedToast: '已分享韩国首日上班卡',
+    cardSavedCopiedToast: '已保存上班卡并复制链接',
+    cardFooter: '30 秒第一职场探索',
+    questions: {
+      who: {
+        prompt: '1. 和谁面对面交流让您更自在？',
+        options: {
+          guests: '热情接待客人和游客',
+          team: '与买家或团队同事协调日程',
+          care: '耐心帮助患者或长辈',
+        },
+      },
+      moment: {
+        prompt: '2. 哪种时刻让您更投入？',
+        options: {
+          detail: '仔细核对成分、过敏和订单选项时',
+          solve: '冷静处理截止日期、故障和投诉时',
+          listen: '耐心听完对方的话并温暖引导时',
+        },
+      },
+      space: {
+        prompt: '3. 最想先走进哪种韩国空间？',
+        options: {
+          seongsu: '圣水或延南有格调的办公室、美妆店和咖啡馆',
+          gangnam: '江南的酒店、贸易公司、国际诊疗中心和仁川机场',
+          warm: '温暖的护理机构面试室和以人为本的空间',
+        },
+      },
+    },
+    reasons: {
+      hotel: '在五星级酒店大堂亲身体验热情接待和冷静处理突发情况。',
+      trade: '在江南贸易办公室实战练习出口单据核对和海外买家沟通。',
+      medical: '在江南国际诊疗中心亲自核对患者过敏信息并安排翻译。',
+      kbeauty: '在圣水旗舰店核对敏感肌成分，体验细致的门店接待。',
+      cafe: '在延南洞精品咖啡馆学会过敏替换订单和高峰时段接待。',
+      startup: '在圣水 IT 初创公司亲身参与晨会和发布前的故障处理。',
+      airport: '在仁川机场值机柜台亲自处理安全规定说明、紧急转机和 VIP 值机。',
+      care: '在三位面试官面前，冷静说出真诚的护理动机和应对方法。',
+    },
+  },
+  uz: {
+    eyebrow: '30 soniyada birinchi ish joyini topish',
+    title: 'Qayerdan boshlashni 30 soniyada tanlang',
+    sub: 'Uchta oddiy savolga bosing, didingizga eng yaqin ikkita Koreya ish joyini darhol ochasiz.',
+    stepHint: '{n} / 3 savol tanlandi',
+    resetBtn: 'Qayta tanlash',
+    resultLabel: 'Tanlovingizga eng yaqin 2 ta ish joyi',
+    resultSub: 'Qaysi biri koʻproq yoqsa, oʻshani bosib koreyscha suhbatni oʻzingiz sinab koʻring.',
+    openBtn: 'Hoziroq boshlash',
+    saveCardBtn: 'Koreyadagi birinchi ish kuni kartasini saqlash',
+    shareCardBtn: 'Birinchi ish kuni kartasini ulashish',
+    cardTitle: 'Mening Koreyadagi birinchi ish kunim kartasi',
+    cardSub: '30 soniyada tanlangan birinchi Koreya ish joylari',
+    cardPicksHead: 'Avval ochib koʻradigan 2 ta ish joyi',
+    cardChoicesHead: 'Men tanlagan muhit',
+    cardSavedToast: 'Koreyadagi birinchi ish kuni kartasi saqlandi',
+    cardSharedToast: 'Koreyadagi birinchi ish kuni kartasi ulashildi',
+    cardSavedCopiedToast: 'Karta saqlandi, havola nusxalandi',
+    cardFooter: '30 soniyada ish joyi topish',
+    questions: {
+      who: {
+        prompt: '1. Kim bilan yuzma-yuz gaplashish sizga qulayroq?',
+        options: {
+          guests: 'Mehmon va sayyohlarni samimiy kutib olish',
+          team: 'Xaridor yoki jamoadoshlar bilan ishni kelishish',
+          care: 'Bemor yoki keksalarga xotirjam yordam berish',
+        },
+      },
+      moment: {
+        prompt: '2. Qaysi lahzada koʻproq berilib ketasiz?',
+        options: {
+          detail: 'Tarkib, allergiya va buyurtma tafsilotlarini sinchiklab tekshirganda',
+          solve: 'Muddat, xato va shikoyatlarni xotirjam hal qilganda',
+          listen: 'Suhbatdoshni oxirigacha tinglab, iliq yoʻl koʻrsatganda',
+        },
+      },
+      space: {
+        prompt: '3. Koreyaning qaysi joyiga birinchi boʻlib kirib koʻrmoqchisiz?',
+        options: {
+          seongsu: 'Seongsu yoki Yeonnamdagi zamonaviy ofis, goʻzallik doʻkoni va kafe',
+          gangnam: 'Gangnamdagi mehmonxona, savdo ofisi, klinika va Incheon aeroporti',
+          warm: 'Iliq parvarish suhbati xonasi va insonga yaqin muhit',
+        },
+      },
+    },
+    reasons: {
+      hotel: 'Besh yulduzli mehmonxona zalida samimiy kutib olish va vaziyatni xotirjam hal qilishni sinaysiz.',
+      trade: 'Gangnamdagi savdo ofisida eksport hujjatlarini tekshirish va xorijiy xaridor bilan kelishuvni mashq qilasiz.',
+      medical: 'Gangnamdagi xalqaro klinikada bemor allergiyasini tekshirib, tarjimonni ulaysiz.',
+      kbeauty: 'Seongsudagi flagman doʻkonda sezgir teri tarkibini tekshirib, eʼtiborli xizmat koʻrsatasiz.',
+      cafe: 'Yeonnamdongdagi maxsus kofexonada allergiya buyurtmasi va gavjum soatlarni boshqarishni oʻrganasiz.',
+      startup: 'Seongsudagi IT startapda ertalabki yigʻilish va chiqarish oldidagi xatoni jamoa bilan hal qilasiz.',
+      airport: 'Incheon aeroporti peshtaxtasida xavfsizlik qoidalari, shoshilinch tranzit va VIP rasmiyatini oʻzingiz bajarasiz.',
+      care: 'Uch nafar suhbatdosh oldida samimiy parvarish maqsadingizni xotirjam aytib koʻrasiz.',
     },
   },
 });

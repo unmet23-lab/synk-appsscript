@@ -1,7 +1,7 @@
 // "My live shift record" card: one 1080 x 1350 PNG the visitor keeps after the shift.
 // recordCardSpec() is pure (testable in Node); drawRecordCard() only uses plain 2D canvas calls;
 // saveRecordCard() draws on a fresh canvas and downloads it. Nothing leaves the device.
-import { hintUi, normalizeLang } from './hint_lang.mjs';
+import { hintUi, normalizeLang } from './hint_lang.mjs?v=2';
 
 export const RECORD_W = 1080;
 export const RECORD_H = 1350;
@@ -20,8 +20,8 @@ export const RECORD_COLORS = Object.freeze({
   caseLine: 'rgba(127, 209, 198, 0.26)'
 });
 
-const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
-const LATIN = "InterTight, SUIT, sans-serif";
+const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
+const LATIN = "InterTight, SUIT, 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
 
 function pad2(n) {
   return String(n).padStart(2, '0');

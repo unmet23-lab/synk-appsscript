@@ -1,6 +1,6 @@
 // Commute auto-play helper & non-evaluative blind listening drill for the SYNK PATH phrasebook.
 // Uses only baked cast MP3 clips with zero device TTS and zero server storage.
-import { pickLang } from './copy.mjs?v=4';
+import { pickLang } from './copy.mjs?v=5';
 
 export const AUTOPLAY_GAP_MS = 2000;
 export const QUIZ_ROUND_SIZE = 5;
@@ -101,6 +101,54 @@ export const QUIZ_COPY = Object.freeze({
     quizShadowBtn: 'Đọc nhại câu này',
     quizDoneTitle: 'Đã xong lượt luyện nghe hôm nay',
     quizDoneBody: 'Bạn đã nghe đúng {hits} trong {total} câu. Hãy làm lượt mới hoặc quay lại danh sách để đọc nhại 0.8x.',
+  },
+  zh: {
+    autoPlayBtn: '连续收听',
+    autoPlayStopBtn: '停止连续收听',
+    autoPlayStatus: '连续播放中 {cur} / {total}（{speed}倍速）',
+    autoPlayDoneToast: '已听完所选职场的全部表达',
+    modeBrowseBtn: '表达列表',
+    modeQuizBtn: '盲听练习',
+    quizEyebrow: '听声音猜情境',
+    quizTitle: '遮住字幕，只听场景里的韩语原声',
+    quizSub: '听真实职场原声，选出是哪种情境说的话，马上就能看到韩语原句并用0.8倍速跟读。',
+    quizStep: '第 {cur} / {total} 题',
+    quizHits: '听懂的表达 {hits} / {answered}',
+    quizPlayBtn: '收听场景原声',
+    quizSlowBtn: '用0.8倍速收听',
+    quizReplayBtn: '再听一遍',
+    quizPrompt: '刚才听到的韩语句子是哪种情境？',
+    quizRight: '听得很准！马上跟着下面的句子说一说吧。',
+    quizWrong: '没关系，用0.8倍速再听一遍下面的正确句子吧。',
+    quizNextBtn: '听下一句',
+    quizRestartBtn: '开始新一轮',
+    quizShadowBtn: '跟读这一句',
+    quizDoneTitle: '今天的听力复习完成了',
+    quizDoneBody: '{total}句中有{hits}句一听就懂。可以再来一轮，或回到表达列表用0.8倍速跟读。',
+  },
+  uz: {
+    autoPlayBtn: 'Ketma-ket tinglash',
+    autoPlayStopBtn: 'Ketma-ket tinglashni toʻxtatish',
+    autoPlayStatus: 'Ketma-ket ijro {cur} / {total} ({speed}x)',
+    autoPlayDoneToast: 'Tanlangan ish joyidagi barcha iboralar tinglandi',
+    modeBrowseBtn: 'Iboralar roʻyxati',
+    modeQuizBtn: 'Matnsiz tinglash mashqi',
+    quizEyebrow: 'Tinglab vaziyatni toping',
+    quizTitle: 'Matnni yashirib, sahnadagi koreyscha ovozni tinglang',
+    quizSub: 'Haqiqiy ish joyi ovozini tinglab, qaysi vaziyatga tegishli ekanini tanlang. Shunda koreyscha gap va 0.8x takrorlash darhol ochiladi.',
+    quizStep: 'Savol {cur} / {total}',
+    quizHits: 'Topilgan iboralar {hits} / {answered}',
+    quizPlayBtn: 'Sahna ovozini tinglash',
+    quizSlowBtn: '0.8x tezlikda tinglash',
+    quizReplayBtn: 'Yana bir bor tinglash',
+    quizPrompt: 'Hozir eshitgan koreyscha gap qaysi vaziyatga tegishli?',
+    quizRight: 'Juda aniq eshitdingiz! Quyidagi gapni darhol takrorlab koʻring.',
+    quizWrong: 'Hechqisi yoʻq. Quyidagi toʻgʻri gapni 0.8x tezlikda yana tinglab koʻring.',
+    quizNextBtn: 'Keyingi gap',
+    quizRestartBtn: 'Yangi bosqichni boshlash',
+    quizShadowBtn: 'Bu gapni takrorlash',
+    quizDoneTitle: 'Bugungi tinglash takrori tugadi',
+    quizDoneBody: '{total} ta gapdan {hits} tasini darhol tushundingiz. Yana bir bosqichdan oʻting yoki roʻyxatga qaytib 0.8x tezlikda takrorlang.',
   },
 });
 

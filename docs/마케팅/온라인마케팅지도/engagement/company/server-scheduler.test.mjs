@@ -146,22 +146,71 @@ test('one-minute inbox checks avoid a second fifteen-minute delay when account s
   assert.deepEqual(scans, { instagram: [atMs(0)], facebook: [atMs(1500)] });
   const initialBudget = Object.fromEntries(['instagram', 'facebook'].map(platform => [platform, f.app.store.get('socialInboxRequests', `inbox-${platform}`).times.length]));
   // Run the actual server entry point at its normal 15-second cadence. No account
-  // may hit Graph again until its own fifteen-minute interval has elapsed.
-  for (let elapsed = 15000; elapsed <= 15 * 60000; elapsed += 15000) await tick(elapsed);
-  assert.deepEqual(scans, { instagram: [atMs(0), atMs(15 * 60000)], facebook: [atMs(1500)] });
-  for (let elapsed = 15 * 60000 + 15000; elapsed <= 16 * 60000; elapsed += 15000) await tick(elapsed);
-  assert.deepEqual(scans.facebook, [atMs(1500), atMs(16 * 60000)], 'Facebook is checked at the next minute, not after another global fifteen-minute round');
-  for (let elapsed = 16 * 60000 + 15000; elapsed <= 31 * 60000; elapsed += 15000) await tick(elapsed);
-  assert.deepEqual(scans, { instagram: [atMs(0), atMs(15 * 60000), atMs(30 * 60000)], facebook: [atMs(1500), atMs(16 * 60000), atMs(31 * 60000)] });
+  // may hit Graph again until its own five-minute interval has elapsed.
+  for (let elapsed = 15000; elapsed <= 5 * 60000; elapsed += 15000) await tick(elapsed);
+  assert.deepEqual(scans, { instagram: [atMs(0), atMs(5 * 60000)], facebook: [atMs(1500)] });
+  for (let elapsed = 5 * 60000 + 15000; elapsed <= 6 * 60000; elapsed += 15000) await tick(elapsed);
+  assert.deepEqual(scans.facebook, [atMs(1500), atMs(6 * 60000)], 'Facebook is checked at the next minute, not after another global five-minute round');
+  for (let elapsed = 6 * 60000 + 15000; elapsed <= 11 * 60000; elapsed += 15000) await tick(elapsed);
+  assert.deepEqual(scans, { instagram: [atMs(0), atMs(5 * 60000), atMs(10 * 60000)], facebook: [atMs(1500), atMs(6 * 60000), atMs(11 * 60000)] });
   assert.equal(calls.length, 12, 'minute-level due checks do not add Graph calls between actual account scans');
   for (const platform of ['instagram', 'facebook']) {
-    assert.ok(scans[platform].slice(1).every((at, index) => Date.parse(at) - Date.parse(scans[platform][index]) >= 15 * 60000));
+    assert.ok(scans[platform].slice(1).every((at, index) => Date.parse(at) - Date.parse(scans[platform][index]) >= 5 * 60000));
     assert.equal(f.app.store.get('socialInboxRequests', `inbox-${platform}`).times.length, initialBudget[platform] + 4, 'only the two due scans add collection requests after initial connection health checks');
-    assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels', `inbox-${platform}`)).intervalMinutes, 15);
+    assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels', `inbox-${platform}`)).intervalMinutes, 5);
   }
   const state = await f.call('/api/social/workspace?section=overview');
   assert.equal(state.status, 200);
   assert.equal(state.data.runtime.inbox.intervalMs, 60000);
+});
+
+// GA2: a reply lookup that takes the last of collection's hourly share mid-scan keeps the saved comments and still notifies.
+test('GA2: a due inbox scan at 145 requests used saves 12 comments as partial and notifies users when replies take one request mid-scan', async t => {
+  const start = startOfSchedule(), now = Date.parse(start);
+  const credentials = { accessToken: 'fixture-instagram-token', authType: 'instagram-login', apiVersion: 'v26.0', scope: 'instagram_business_basic instagram_business_manage_comments' };
+  const json = value => new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });
+  let f, serial = 0, scanning = false;
+  f = await fixture(t, async channel => success(channel), { startAt: start, appOptions: {
+    socialInboxOptions: {
+      getCredentials: async () => credentials,
+      fetchImpl: async url => {
+        const path = new URL(url).pathname.replace(/^\/v[\d.]+\//, '');
+        if (path === 'me') return json({ id: '100', username: 'fixtureinstagram' });
+        if (path === '100/media') return json({ data: scanning ? Array.from({ length: 10 }, (_, i) => ({ id: String(200 + i), permalink: `https://www.instagram.com/p/P${i}/`, timestamp: start })) : [] });
+        if (/^2\d\d\/comments$/.test(path)) {
+          serial++;
+          // Reply reads (the reply health check running beside this scan, or a fixture top-up) take the shared ledger to
+          // 160 by the 12th comment page, so the next collection request meets the local limit mid-scan.
+          if (serial === 12) { const row = f.app.store.get('socialInboxRequests', 'inbox-ga2'); f.app.store.put('socialInboxRequests', 'inbox-ga2', { ...row, times: [...row.times, ...Array(Math.max(0, 160 - row.times.length)).fill(now)] }); }
+          return json({ data: [{ id: String(5000 + serial), text: `댓글 ${serial}`, timestamp: start, username: 'reader', from: { id: '900' } }], paging: { next: 'https://graph.instagram.com/next', cursors: { after: `cursor-${serial}` } } }); }
+        throw new Error('Unexpected fixture inbox endpoint');
+      },
+    },
+    socialReplyOptions: { fetchImpl: async () => { throw new Error('Fixture reply health is offline'); } },
+    socialProviderOptions: { fetchImpl: async () => { throw new Error('Fixture publishing health is offline'); } },
+  } });
+  const channel = { id: 'inbox-ga2', platform: 'instagram', externalId: '100', handle: 'fixtureinstagram', active: true, ownerIds: [f.admin.id], connectionVersion: 1 };
+  f.app.store.put('channels', channel.id, channel);
+  f.app.store.setSecret(`channel:${channel.id}`, credentials);
+  f.app.socialInboxProvider.configure(f.admin, { channelId: channel.id, enabled: true });
+  f.app.store.put('socialInboxRequests', channel.id, { times: Array(145).fill(now - 60000), retryAt: null });
+  let notifications = 0, scanResult = null, notificationsAtScanEnd = null; f.app.messenger.notifyCompanyUsers = () => { notifications++; };
+  const scanDue = f.app.socialInboxProvider.scanDue;
+  f.app.socialInboxProvider.scanDue = options => scanDue(options).then(result => { scanResult = result; notificationsAtScanEnd = notifications; return result; });
+  scanning = true;
+  f.setTime(start); await f.app.scanSocialPublishing(); await f.app.waitForIdle();
+  const saved = f.app.store.get('socialInboxConnections', channel.id);
+  assert.equal(saved.lastStatus, 'partial');
+  assert.equal(saved.lastErrorCode, null);
+  assert.ok(saved.coverage.partialReasons.includes('budget-headroom'), JSON.stringify(saved.coverage.partialReasons));
+  assert.equal(f.app.store.all('socialInbox').filter(row => row.channelId === channel.id).length, 12);
+  assert.equal(f.app.store.get('socialInboxRequests', channel.id).times.length, 160);
+  assert.deepEqual(scanResult, { checked: 1, imported: 12, updated: 0, failed: 0 });
+  assert.ok(notifications > notificationsAtScanEnd, 'the inbox change notification is sent after the scan');
+  const state = await f.call('/api/social/workspace?section=overview');
+  assert.equal(state.status, 200);
+  assert.equal(state.data.runtime.inbox.lastErrorAt, null, 'the scan counts as a success (failed: 0)');
+  assert.ok(state.data.runtime.inbox.lastSuccessAt);
 });
 
 test('minute health polling catches accounts starting 1.5 seconds apart without extra Graph calls or idle notifications', async t => {

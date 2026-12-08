@@ -1,9 +1,9 @@
-# 전 채널 SNS 댓글 자동 소통: KST 20분마다(:10 · :30 · :50)
+# 전 채널 SNS 댓글 자동 소통: KST 5분마다(:00~:55)
 [Unit]
 Description=SYNK auto sns-comment-auto timer
 
 [Timer]
-OnCalendar=*:10,30,50:00 Asia/Seoul
+OnCalendar=*:00/5:00 Asia/Seoul
 AccuracySec=1min
 Persistent=true
 Unit=synk-auto-sns-comment.service

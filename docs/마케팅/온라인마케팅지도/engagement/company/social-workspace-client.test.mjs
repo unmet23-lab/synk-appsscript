@@ -809,3 +809,65 @@ test('results offer the post address register link only to people who can write'
   f.context.state.user.role='viewer';assert.equal(has(),false);
   f.context.state.user.role='admin';f.run('socialWorkspaceState.data.canWrite=false');assert.equal(has(),false);
 });
+
+test('spam deletion asks inline before POST, sends the fixed reason and shows deleted / spam labels',async()=>{
+  const f=fixture();f.run('socialWorkspaceState.data.inbox=[{id:"spam",channelId:"ch",revision:3,text:"광고 링크",source:"api:instagram",kind:"comment",author:"bot",autoTriage:{state:"spam_suspect"}}];socialWorkspaceState.data.replies={items:[{inboxId:"spam",canReply:true,canDelete:true}],attempts:[]}');
+  let html=f.run('snswReplyPanel(socialWorkspaceState.data.inbox[0])');assert.match(html,/스팸 댓글 삭제/);assert.ok(!html.includes('SNS에서 삭제'));assert.match(f.run('snswInboxItem(socialWorkspaceState.data.inbox[0])'),/광고 의심/);
+  await f.run('snswFourAction("reply-delete","spam")');assert.equal(f.requests.length,0);html=f.run('snswReplyPanel(socialWorkspaceState.data.inbox[0])');assert.match(html,/이 댓글을 SNS에서 삭제할까요\? 삭제한 댓글은 되돌릴 수 없어요\./);assert.match(html,/SNS에서 삭제/);assert.match(html,/>취소</);
+  await f.run('snswFourAction("reply-delete-cancel","spam")');assert.ok(!f.run('snswReplyPanel(socialWorkspaceState.data.inbox[0])').includes('SNS에서 삭제'));
+  await f.run('snswFourAction("reply-delete","spam")');const pending=f.run('snswFourAction("reply-delete-confirm","spam")');
+  assert.equal(f.requests.length,1);assert.equal(f.requests[0].path,'/api/social/inbox/moderation/delete');assert.deepEqual(JSON.parse(JSON.stringify(f.requests[0].body)),{inboxId:'spam',revision:3,reason:'워크스페이스 수동 스팸 삭제'});
+  f.requests[0].resolve({moderation:{id:'m',inboxId:'spam',status:'deleted'}});await settle();f.requests.at(-1).resolve({...JSON.parse(JSON.stringify(f.context.initial)),inbox:[{id:'spam',channelId:'ch',revision:4,text:'광고 링크',source:'api:instagram',kind:'comment',deleted:true,autoTriage:{state:'spam_deleted'}}],replies:{items:[{inboxId:'spam',canDelete:false}],attempts:[]}});await pending;await settle();
+  assert.equal(f.run('socialWorkspaceState.notice'),'스팸 댓글을 SNS에서 삭제했어요.');const card=f.run('snswInboxItem(socialWorkspaceState.data.inbox[0])');assert.match(card,/스팸 삭제됨/);assert.ok(!card.includes('스팸 댓글 삭제'));
+  f.run('socialWorkspaceState.data.inbox[0].autoTriage=null');assert.match(f.run('snswInboxItem(socialWorkspaceState.data.inbox[0])'),/삭제된 댓글/);
+});
+
+// GA7 / GA9 / GA10: the deletion confirmation keeps the revision and text it was opened for, keeps its card open, and the
+// notice follows the server's moderation status before the list reloads.
+test('GA7 GA9 GA10 spam deletion confirmation snapshots the row, keeps the card open and reports the real result',async()=>{
+  const f=fixture(),rows='[{id:"a",channelId:"ch",revision:1,text:"첫 댓글",source:"api:instagram",kind:"comment",author:"x"},{id:"spam",channelId:"ch",revision:3,text:"광고 링크",source:"api:instagram",kind:"comment",author:"bot"}]';
+  f.run(`socialWorkspaceState.data.inbox=${rows};socialWorkspaceState.data.replies={items:[{inboxId:"a",canDelete:true},{inboxId:"spam",canReply:true,canDelete:true}],attempts:[]}`);
+  await f.run('snswFourAction("reply-delete","spam")');assert.deepEqual(JSON.parse(f.run('JSON.stringify(socialWorkspaceState.forms.replyDelete)')),{inboxId:'spam',revision:3,text:'광고 링크'});
+  assert.match(f.run('snswInboxItem(socialWorkspaceState.data.inbox[1])'),/<details class="sw-reply-draft" open>/,'GA9: the second card stays open with the confirmation');
+  assert.doesNotMatch(f.run('snswInboxItem(socialWorkspaceState.data.inbox[0])'),/<details class="sw-reply-draft" open>/);
+  // GA7: a refresh with a new revision or text closes the confirmation.
+  f.run(`snswFourAccept({inbox:[{id:"spam",revision:4,text:"광고 링크"}],replies:{items:[],attempts:[]}})`);assert.equal(f.run('socialWorkspaceState.forms.replyDelete'),undefined);
+  await f.run('snswFourAction("reply-delete","spam")');f.run(`snswFourAccept({inbox:[{id:"spam",revision:3,text:"바뀐 문구"}],replies:{items:[],attempts:[]}})`);assert.equal(f.run('socialWorkspaceState.forms.replyDelete'),undefined);
+  await f.run('snswFourAction("reply-delete","spam")');f.run(`snswFourAccept({inbox:[{id:"spam",revision:3,text:"광고 링크",deleted:true}],replies:{items:[],attempts:[]}})`);assert.equal(f.run('socialWorkspaceState.forms.replyDelete'),undefined);
+  // The local row changing after the confirmation opened stops the request instead of sending a newer revision.
+  await f.run('snswFourAction("reply-delete","spam")');f.run('socialWorkspaceState.data.inbox[1].revision=5');await f.run('snswFourAction("reply-delete-confirm","spam")');assert.equal(f.requests.length,0);
+  f.run('socialWorkspaceState.data.inbox[1].revision=3');await f.run('snswFourAction("reply-delete","spam")');const pending=f.run('snswFourAction("reply-delete-confirm","spam")');
+  assert.equal(f.requests.length,1);assert.equal(JSON.parse(JSON.stringify(f.requests[0].body)).revision,3);
+  // GA10: an unknown result shows the server's message, never the optimistic success, before the list reloads.
+  f.requests[0].resolve({moderation:{id:'m',inboxId:'spam',status:'unknown',message:'SNS에서 삭제됐는지 알 수 없어요.'}});await settle();
+  assert.equal(f.run('socialWorkspaceState.notice'),'SNS에서 삭제됐는지 알 수 없어요.');assert.ok(f.requests.length>=2,'the list reload is in flight');
+  f.requests.at(-1).resolve(JSON.parse(JSON.stringify(f.context.initial)));await pending;await settle();assert.equal(f.run('socialWorkspaceState.notice'),'SNS에서 삭제됐는지 알 수 없어요.');
+  f.run(`socialWorkspaceState.data.inbox=${rows};socialWorkspaceState.data.replies={items:[{inboxId:"spam",canDelete:true}],attempts:[]}`);await f.run('snswFourAction("reply-delete","spam")');const second=f.run('snswFourAction("reply-delete-confirm","spam")');
+  f.requests.at(-1).resolve({moderation:{id:'m2',inboxId:'spam',status:'failed'}});await settle();assert.equal(f.run('socialWorkspaceState.notice'),'삭제 결과를 SNS에서 확인해 주세요.');f.requests.at(-1).resolve(JSON.parse(JSON.stringify(f.context.initial)));await second;await settle();
+});
+
+// GA5 / GA6: the spam-deleted badge needs a really deleted row, and a deleted comment shows a note instead of the save form.
+test('GA5 GA6 a deleted comment hides the draft and status form, and spam_deleted alone never shows the deleted badge',()=>{
+  const f=fixture();
+  f.run('socialWorkspaceState.data.inbox=[{id:"live",channelId:"ch",revision:2,text:"문의",source:"api:instagram",kind:"comment",author:"x",status:"open",autoTriage:{state:"spam_deleted"}},{id:"gone",channelId:"ch",revision:3,text:"광고",source:"api:instagram",kind:"comment",author:"bot",status:"resolved",deleted:true,autoTriage:{state:"spam_deleted"}},{id:"plain",channelId:"ch",revision:1,text:"삭제됨",source:"api:instagram",kind:"comment",author:"y",status:"resolved",deleted:true}];socialWorkspaceState.data.replies={items:[],attempts:[]}');
+  const live=f.run('snswInboxItem(socialWorkspaceState.data.inbox[0])'),gone=f.run('snswInboxItem(socialWorkspaceState.data.inbox[1])'),plain=f.run('snswInboxItem(socialWorkspaceState.data.inbox[2])');
+  assert.ok(!live.includes('스팸 삭제됨'),'GA5: a row not deleted never shows 스팸 삭제됨');assert.ok(!live.includes('삭제된 댓글'));assert.match(live,/data-sw-form="inbox-update"/);
+  assert.match(gone,/스팸 삭제됨/);assert.match(plain,/삭제된 댓글/);
+  for(const card of [gone,plain]){assert.doesNotMatch(card,/data-sw-form="inbox-update"/,'GA6: no save form on a deleted comment');assert.match(card,/SNS에서 삭제된 댓글이라 답변 초안과 처리 상태를 바꿀 수 없어요\./);}
+});
+
+// GA7: the budget-headroom partial reason is shown with its fixed wording.
+test('GA7 coverage shows the budget-headroom reason',()=>{
+  const f=fixture();const html=f.run("snswInboxCoverage({coverage:{status:'partial',postsChecked:1,commentsReceived:12,partialReasons:['budget-headroom']}})");
+  assert.match(html,/시간당 요청 여유에 맞춰 일부만 확인하고 다음 주기에 이어서 확인해요\./);
+});
+
+// GA8: deleted and already_deleted moderation results have their own notices.
+test('GA8 spam deletion notice separates deleted from already_deleted',async()=>{
+  for(const [status,notice] of [['deleted','스팸 댓글을 SNS에서 삭제했어요.'],['already_deleted','SNS에서 이미 삭제된 댓글이라 삭제 완료로 정리했어요.']]){
+    const f=fixture();f.run('socialWorkspaceState.data.inbox=[{id:"spam",channelId:"ch",revision:3,text:"광고 링크",source:"api:instagram",kind:"comment",author:"bot"}];socialWorkspaceState.data.replies={items:[{inboxId:"spam",canReply:true,canDelete:true}],attempts:[]}');
+    await f.run('snswFourAction("reply-delete","spam")');const pending=f.run('snswFourAction("reply-delete-confirm","spam")');
+    f.requests[0].resolve({moderation:{id:'m',inboxId:'spam',status}});await settle();assert.equal(f.run('socialWorkspaceState.notice'),notice,status);
+    f.requests.at(-1).resolve(JSON.parse(JSON.stringify(f.context.initial)));await pending;await settle();assert.equal(f.run('socialWorkspaceState.notice'),notice,status);
+  }
+});

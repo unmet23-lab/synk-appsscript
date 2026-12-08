@@ -97,3 +97,37 @@ test('only requests that save something tell every screen to refresh',async()=>{
   for(const path of ['/api/social/queue/preview','/api/social/capacity/preview','/api/social/copy-insights/template-preview','/api/social/inbox/reply/preview','/api/social/workflow/preview','/api/social/ai/quote','/api/social/insights/variants','/api/social/recovery/save'])assert.equal(socialChangeNotifies(path),false,path);
   for(const path of ['/api/social/posts','/api/social/capacity/apply','/api/social/inbox/reply/send','/api/social/settings','/api/social/workflow/apply','/api/social/ai/generate','/api/social/media/prepare'])assert.equal(socialChangeNotifies(path),true,path);
 });
+
+test('HTTP quick reply and spam deletion routes keep CSRF, return the attempt / moderation records and expose protection codes',async t=>{
+  const calls=[];const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
+  const metaFetch=async(url,init)=>{const path=new URL(url).pathname.split('/').slice(2).join('/');calls.push(init.method+' '+path);if(path==='me')return response({id:'100',username:'fixture'});if(path==='200')return response({id:'200',owner:{id:'100'}});
+    if(init.method==='DELETE'&&path==='302')return response({success:true});if(/^30[1-3]$/.test(path))return response({id:path,text:'원댓글 '+path,media:{id:'200'},from:{id:path==='303'?'100':'900'}});if(init.method==='POST'&&path==='301/replies')return response({id:'401'});throw Error('Unexpected fake Meta endpoint '+init.method+' '+path);};
+  const f=await fixture(t,{metaFetch});f.app.store.put('channels','ig',{...f.app.store.get('channels','ig'),externalId:'100',connectionVersion:1});f.app.store.setSecret('channel:ig',{accessToken:'synthetic-four-meta-token',expiresAt:'2099-01-01T00:00:00.000Z',authType:'instagram-login',apiVersion:'v26.0',scope:'instagram_business_basic instagram_business_manage_comments'});
+  for(const id of ['301','302','303'])f.app.store.put('socialInbox','inbox-'+id,{id:'inbox-'+id,channelId:'ig',revision:1,kind:'comment',source:'api:instagram',sourceAccountId:'100',externalId:id,nativePostId:'200',text:'원댓글 '+id,author:'reader',url:'https://www.instagram.com/p/FOUR/',importedAt:'2026-10-13T00:00:00Z',updatedAt:'2026-10-13T00:00:00Z',outboundSent:false});
+  assert.equal((await f.api(f.writer,'/api/social/inbox/reply/quick',{inboxId:'inbox-301',revision:1,text:'빠른 답장'},{'X-CSRF-Token':'bad'})).status,403);assert.equal((await f.api(f.writer,'/api/social/inbox/moderation/delete',{inboxId:'inbox-302',revision:1},{'X-CSRF-Token':'bad'})).status,403);assert.equal(calls.length,0);
+  const quick=await f.api(f.writer,'/api/social/inbox/reply/quick',{inboxId:'inbox-301',revision:1,text:'빠른 답장',idempotencyKey:'quick-1'});assert.equal(quick.status,200,JSON.stringify(quick.data));assert.equal(quick.data.attempt.id,'quick-1');assert.equal(quick.data.attempt.status,'sent');assert.equal(quick.data.attempt.remoteReplyId,'401');
+  const removed=await f.api(f.writer,'/api/social/inbox/moderation/delete',{inboxId:'inbox-302',revision:1,reason:'워크스페이스 수동 스팸 삭제'});assert.equal(removed.status,200,JSON.stringify(removed.data));assert.equal(removed.data.moderation.status,'deleted');assert.equal(removed.data.moderation.inboxId,'inbox-302');assert.ok(removed.data.moderation.deletedAt);
+  const again=await f.api(f.writer,'/api/social/inbox/moderation/delete',{inboxId:'inbox-302',revision:2});assert.equal(again.status,409);assert.equal(again.data.code,'ALREADY_DELETED');
+  const own=await f.api(f.writer,'/api/social/inbox/moderation/delete',{inboxId:'inbox-303',revision:1});assert.equal(own.status,409);assert.equal(own.data.code,'OWN_COMMENT_PROTECTED');assert.ok(own.data.error);
+  assert.equal(calls.filter(call=>call.startsWith('DELETE')).length,1);const view=await f.api(f.writer,'/api/social/workspace');const item=view.data.replies.items.find(row=>row.inboxId==='inbox-302');assert.equal(item.canDelete,false);assert.equal(item.moderations[0].status,'deleted');
+  assert.equal(view.data.inbox.find(row=>row.id==='inbox-302').deleted,true);assert.equal(view.data.inbox.find(row=>row.id==='inbox-302').autoTriage.state,'spam_deleted');
+});
+
+// GA5 / GA6: spam_deleted is accepted only on a row really deleted on the platform, and a deleted comment stays resolved.
+test('HTTP inbox save refuses spam_deleted on a live comment and keeps a deleted comment resolved without a new draft',async t=>{
+  const f=await fixture(t),store=f.app.store;
+  for(const [id,deleted] of [['inbox-live',false],['inbox-gone',true]])store.put('socialInbox',id,{id,channelId:'ig',revision:1,kind:'comment',source:'api:instagram',sourceAccountId:'100',externalId:id==='inbox-live'?'501':'502',nativePostId:'200',text:'원댓글',author:'reader',status:deleted?'resolved':'open',assigneeId:f.writer.id,replyDraft:deleted?'남긴 초안':'',importedAt:'2026-10-13T00:00:00Z',createdAt:'2026-10-13T00:00:00Z',updatedAt:'2026-10-13T00:00:00Z',outboundSent:false,...(deleted?{deleted:true,deletedAt:'2026-10-13T00:00:00Z'}:{})});
+  // GA5
+  const spam=await f.api(f.writer,'/api/social/inbox/inbox-live',{revision:1,status:'open',autoTriage:{state:'spam_deleted',reasonKo:'광고'}});
+  assert.equal(spam.status,409);assert.equal(spam.data.error,'SNS에서 실제로 삭제된 댓글만 스팸 삭제됨으로 기록할 수 있어요.');assert.equal(store.get('socialInbox','inbox-live').autoTriage,undefined);
+  const suspect=await f.api(f.writer,'/api/social/inbox/inbox-live',{revision:1,autoTriage:{state:'spam_suspect',reasonKo:'광고'}});assert.equal(suspect.status,200,JSON.stringify(suspect.data));
+  const marked=await f.api(f.writer,'/api/social/inbox/inbox-gone',{revision:1,autoTriage:{state:'spam_deleted',reasonKo:'광고'}});assert.equal(marked.status,200,JSON.stringify(marked.data));assert.equal(store.get('socialInbox','inbox-gone').autoTriage.state,'spam_deleted');
+  // GA6
+  for(const status of ['open','assigned']){const r=await f.api(f.writer,'/api/social/inbox/inbox-gone',{revision:2,status});assert.equal(r.status,409,status);assert.equal(r.data.error,'이미 삭제된 댓글의 처리 상태는 바꿀 수 없어요.');}
+  const draft=await f.api(f.writer,'/api/social/inbox/inbox-gone',{revision:2,replyDraft:'새 초안'});assert.equal(draft.status,409);assert.equal(draft.data.error,'이미 삭제된 댓글에는 답변 초안을 저장할 수 없어요.');
+  const same=await f.api(f.writer,'/api/social/inbox/inbox-gone',{revision:2,status:'resolved',replyDraft:'남긴 초안',assigneeId:f.writer.id});assert.equal(same.status,200,JSON.stringify(same.data));
+  const row=store.get('socialInbox','inbox-gone');assert.equal(row.status,'resolved');assert.equal(row.deleted,true);assert.equal(row.replyDraft,'남긴 초안');
+  // A legacy deleted row still marked open reads as resolved and is saved as resolved.
+  store.put('socialInbox','inbox-gone',{...row,status:'open'});const view=await f.api(f.writer,'/api/social/workspace');assert.equal(view.data.inbox.find(item=>item.id==='inbox-gone').effectiveStatus,'resolved');
+  const resave=await f.api(f.writer,'/api/social/inbox/inbox-gone',{revision:row.revision,assigneeId:f.writer.id});assert.equal(resave.status,200,JSON.stringify(resave.data));assert.equal(store.get('socialInbox','inbox-gone').status,'resolved');
+});

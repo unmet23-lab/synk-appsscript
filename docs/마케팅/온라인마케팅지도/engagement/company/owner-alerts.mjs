@@ -15,15 +15,17 @@ export function createOwnerAlertsService({store,clock=()=>new Date().toISOString
     rows.forEach((row,index)=>{if(index>=KEEP||Date.parse(row.createdAt)<cutoff)store.remove(KIND,row.id);});
   }
   // 이름 · 이메일은 적지 않는다. 화면 글은 그때 만든 한 줄만 둔다.
-  function record({actorId,action,text}){
+  const safeHref=value=>typeof value==='string'&&/^\/\?[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]{1,300}$/.test(value)?value:null;
+  function record({actorId,action,text,href=null}){
     const owner=workspaceOwner(store);if(!owner)return null;
-    const at=clock(),id=randomUUID(),row={schema:1,id,ownerId:owner.id,actorId:actorId||null,action:String(action||'').slice(0,60),text:String(text||'').slice(0,300),createdAt:at,readAt:null};
+    const at=clock(),id=randomUUID(),link=safeHref(href);
+    const row={schema:1,id,ownerId:owner.id,actorId:actorId||null,action:String(action||'').slice(0,60),text:String(text||'').slice(0,300),...(link?{href:link}:{}),createdAt:at,readAt:null};
     store.transaction(()=>{store.put(KIND,id,row);prune(owner.id,at);});
     notify([owner.id]);return row;
   }
   function projected(user){
     return store.all(KIND).filter(row=>row.ownerId===user.id).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id)).slice(0,KEEP)
-      .map(row=>({id:PREFIX+row.id,kind:'admin_grant',title:row.action==='cs-urgent'?'긴급 고객 문의':row.action==='community-overdue'?'커뮤니티 신고 72시간 넘음':'관리자 화면 기록',text:row.text,body:row.text,createdAt:row.createdAt,readAt:row.readAt||null,unread:!row.readAt,href:row.action==='cs-urgent'?'/?tab=crm&section=inquiries':HREF,message:null}));
+      .map(row=>({id:PREFIX+row.id,kind:'admin_grant',title:row.action==='cs-urgent'?'긴급 고객 문의':row.action==='community-overdue'?'커뮤니티 신고 72시간 넘음':'관리자 화면 기록',text:row.text,body:row.text,createdAt:row.createdAt,readAt:row.readAt||null,unread:!row.readAt,href:safeHref(row.href)||(row.action==='cs-urgent'?'/?tab=crm&section=inquiries':HREF),message:null}));
   }
   function list(user){user=current(user);const notifications=projected(user);return {notifications,unreadCount:notifications.filter(row=>row.unread).length};}
   function read(user,id){

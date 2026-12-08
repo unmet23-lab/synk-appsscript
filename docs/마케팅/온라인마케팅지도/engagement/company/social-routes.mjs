@@ -67,8 +67,14 @@ export function createSocialRoutes({store,dmRegistration,publishing,marketing,pr
     else if(path==='/api/social/inbox/health')result=await replies.checkHealth(actor,input,{authorize,signal});
     else if(path==='/api/social/inbox/provider/recovery/verify')result=await inboxRecovery.verify(actor,input,{authorize,signal});
     else if(path==='/api/social/inbox/provider/recovery/resume')result=await inboxRecovery.resume(actor,input,{authorize,signal});
-    else if(path==='/api/social/inbox/reply/preview')result=await replies.preview(actor,input,{authorize,signal});
-    else if(path==='/api/social/inbox/reply/send')result=await replies.send(actor,input,{authorize,signal});
+    // GE8: a closed reply window answers 409 REPLY_WINDOW_EXPIRED with preAttempt (nothing was posted), so the caller can stop cleanly.
+    else if(path==='/api/social/inbox/reply/preview'||path==='/api/social/inbox/reply/send'){try{result=await(path.endsWith('/preview')?replies.preview(actor,input,{authorize,signal}):replies.send(actor,input,{authorize,signal}));}catch(error){if(error?.replySafe===true&&error.status===409&&error.code==='REPLY_WINDOW_EXPIRED'){authorize();send(res,409,{error:error.message,code:error.code,preAttempt:true});return true;}throw error;}}
+    // A refusal before any attempt was saved (preAttempt: no POST was made) keeps its code and preAttempt in the body, so an
+    // automation client records it as failed instead of unknown; an expired reply window keeps its code too.
+    else if(path==='/api/social/inbox/reply/quick'){try{result=await replies.quickSend(actor,input,{authorize,signal});}catch(error){if(error?.replySafe===true&&error.status!==401&&(error.preAttempt===true&&error.status>=500||error.status===409&&(error.code==='REPLY_WINDOW_EXPIRED'||error.code==='QUICK_REPLY_UNSUPPORTED'))){authorize();send(res,error.status,{error:error.message,code:error.code,...(error.preAttempt?{preAttempt:true}:{})});return true;}throw error;}}
+    // Protection refusals keep their code in the body: the generic error response drops it and automation clients need it.
+    else if(path==='/api/social/inbox/moderation/delete'){try{result=await replies.deleteComment(actor,input,{authorize,signal});}catch(error){if(error?.status===409&&/^(OWN_COMMENT_PROTECTED|ALREADY_ANSWERED_PROTECTED|ALREADY_DELETED|RISK_PROTECTED|COMMENT_AUTHOR_UNVERIFIED|DELETE_PENDING|REPLY_PENDING|REPLY_HISTORY_INCOMPLETE|REPLY_AUTHOR_UNVERIFIED|UNSUPPORTED_PLATFORM)$/.test(error.code||'')){authorize();send(res,409,{error:error.message,code:error.code});return true;}throw error;}}
+    else if(path==='/api/social/inbox/moderation/recheck')result=await replies.recheckDelete(actor,input,{authorize,signal});
     else if(path==='/api/social/inbox/reply/reconcile')result=await replies.reconcile(actor,input,{authorize,signal});
     else if(path==='/api/social/inbox/reply/recheck')result=await replies.recheck(actor,input,{authorize,signal});
     else if(path==='/api/social/recovery/check')result=recovery.check(actor,input);

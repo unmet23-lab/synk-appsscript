@@ -502,41 +502,52 @@ test('3자 교차 검수(reserve-live-final-20261209) 회귀: 보내는 중 추�
   // GA4: CRLF로 받은 원본에서도 같은 함수를 잘라 낸다. 줄끝을 맞추지 않으면 「\n  }\n」이 없어 함수 끝을 못 찾는다.
   const crlf = app.replace(/\n/g, '\r\n');
   assert.equal(crlf.indexOf('\n  }\n'), -1);
-  for (const name of ['goPick', 'again', 'guideDone', 'mStep', 'mPause', 'mResume', 'mStop', 'walkMongle']) assert.equal(fnIn(lf(crlf), name), fn(name), name);
-  // GB1 · GA8: 보내는 동안과 이메일을 고치는 동안에는 솔리오 추천이 폼의 고름을 바꾸지 않는다.
-  assert.match(fn('guideDone'), /if \(!state\.userPicked && !state\.done && !state\.sending && !state\.resubmit\)/);
-  // GB2: 이미 골라진 칸을 다시 눌러도(값이 같아 input · change가 안 난다) 사람이 고른 것으로 친다.
-  assert.match(fn('start'), /\$\('\.rs-apps'\)[\s\S]*?addEventListener\('click', e => \{ if \(e\.target && e\.target\.closest && e\.target\.closest\('\.rs-app'\)\) state\.userPicked = true; \}\)/);
-  // GB3: 날을 누르면 걷기 WAAPI를 바로 끊는다. 멈추기 · 화면 밖은 끊지 않고 그 자리에 세운다(GA3 · GA9, 아래 시험이 돌려 본다).
+  for (const name of ['goPick', 'again', 'enter', 'syncRadios', 'appPick', 'formInput', 'submit', 'guideDone', 'mStep', 'mAnims', 'mPause', 'mResume', 'mStop', 'walkMongle']) assert.equal(fnIn(lf(crlf), name), fn(name), name);
+  // GB1 · GA8: 보내는 동안, 이메일을 고치는 동안, 하나라도 접수한 뒤에는 솔리오 추천이 폼의 고름을 바꾸지 않는다.
+  assert.match(fn('guideDone'), /if \(!state\.userPicked && !state\.done && !state\.sending && !state\.resubmit && !Object\.keys\(state\.submitted\)\.length\)/);
+  // GB2: 이미 골라진 칸을 다시 눌러도(값이 같아 input · change가 안 난다) 사람이 고른 것으로 친다. 칸 누르기와 input · change는 모두 appPick을 거친다.
+  assert.match(fn('start'), /\$\('\.rs-apps'\)[\s\S]*?addEventListener\('click', e => \{ const l = e\.target && e\.target\.closest && e\.target\.closest\('\.rs-app'\); if \(l\) appPick\(\$\('input', l\)\); \}\)/);
+  assert.match(fn('start'), /addEventListener\('input', formInput\);\n\s*\$\('#form'\)\.addEventListener\('change', formInput\);/);
+  assert.match(fn('appPick'), /if \(!r \|\| r\.name !== 'app' \|\| state\.sending \|\| r\.disabled\) return true;\n    state\.userPicked = true;/);
+  // GB3: 날을 누르면 무대의 스크립트 움직임을 바로 끊는다. 멈추기 · 화면 밖은 끊지 않고 그 자리에 세운다(GA3 · GA6 · GA9, 아래 시험이 돌려 본다).
   const stop = fn('mStop');
   assert.match(stop, /clearTimeout\(M\.t\)/);
   assert.match(stop, /M\.walk = null;/);
-  assert.match(stop, /M\.mo\.getAnimations\(\)\.forEach\(a => a\.cancel\(\)\)/);
-  assert.match(stop, /im\.getAnimations\(\)\.forEach\(a => a\.cancel\(\)\)/);
+  assert.match(stop, /if \(!mCss\(a\)\) \{ if \(a\.cancel\) a\.cancel\(\); continue; \}/);
+  assert.match(stop, /if \(a\.playState === 'paused'\)/);
   const walk = fn('walkMongle');
   assert.match(walk, /b\.addEventListener\('click', \(\) => \{ mStop\(\); mSet\(k \+ 1\)/, '날 누르기');
   assert.match(walk, /if \(paused\) mPause\(\); else mResume\(700\);/, '멈추기');
   assert.match(walk, /if \(!M\.seen\) mPause\(\); else if \(!M\.run && !M\.paused\) mResume\(\);/, '화면 밖');
-  // mStop이 실제로 몽글과 그 그림의 애니메이션을 모두 끊는지 돌려 본다.
+  // mStop이 실제로 몽글 · 그 그림 · 간판의 스크립트 움직임을 모두 끊고, 무대의 CSS 전환(가게 둘레 빛)은 남기는지 돌려 본다.
   const cancelled = [];
   const anim = n => ({ cancel: () => cancelled.push(n) });
   const img = { getAnimations: () => [anim('img-hop')] };
-  const M = { t: 0, walk: {}, mo: { getAnimations: () => [anim('mo-walk')] } };
-  new Function('M', '$', `${stop}\n  }\n  mStop();`)(M, () => img);
-  assert.deepEqual(cancelled.sort(), ['img-hop', 'mo-walk']);
+  const M = { t: 0, walk: {}, ms: { getAnimations: () => [{ transitionProperty: '--sx', cancel: () => cancelled.push('ms-spot') }] }, mo: { getAnimations: () => [anim('mo-walk')] }, lits: { ga: { getAnimations: () => [anim('lit-pop')] } } };
+  new Function('M', '$', `${chunkIn(app, '  function mAnims()', '  /** 멈추기 · 화면 밖')}\n  ${stop}\n  }\n  mStop();`)(M, () => img);
+  assert.deepEqual(cancelled.sort(), ['img-hop', 'lit-pop', 'mo-walk']);
   assert.equal(M.walk, null);
-  // GC1 · GA2: 완료 뒤 아직 접수하지 않은 앱 칸을 누르면 완료 판을 닫고 그 앱으로 폼을 다시 연다. 접수한 앱이면 그 완료 판으로 간다.
+  // GC1 · GA2 · GA4: 칸을 누르면 앱별 접수 기록으로 판단하고, 화면은 enter 하나로만 바꾼다. 접수한 앱이면 그 완료 판, 아니면 그 앱의 새 폼.
   const pick = fn('goPick');
-  assert.match(pick, /if \(state\.done && want\.length && want\.every\(x => \(state\.done\.interests \|\| \[\]\)\.includes\(x\)\)\) \{ go\(\$\('#done-title'\)\); return; \}/);
-  for (const piece of ["state.done = null; state.share = null; state.resubmit = false; state.prevEmail = '';", "$('#done').hidden = true;", "$('#form').hidden = false;", '$(\'#form\').elements.consent.checked = false;', 'state.errors = {};', 'showErrors();', 'showShare();']) assert.ok(pick.includes(piece), piece);
-  assert.ok(pick.indexOf('state.done = null') < pick.indexOf('r.checked = true'), '폼을 연 뒤 그 앱을 고른다');
+  assert.match(pick, /if \(state\.sending\) \{ go\(null\); return; \}/);
+  assert.match(pick, /const hit = interestsFor\(PAGE, pick\)\.find\(x => state\.submitted\[x\]\);\n    if \(hit\) \{ enter\('done', state\.submitted\[hit\]\); go\(\$\('#done-title'\)\); return; \}/);
+  assert.ok(pick.indexOf("enter('form', pick);") > pick.indexOf('if (hit)'), '접수하지 않은 앱일 때만 새 폼을 연다');
+  assert.ok(!/\.hidden\s*=|\.checked\s*=|state\.(done|share|resubmit|resubmitTarget|prevEmail|sendErr|errors)\s*=/.test(pick), 'goPick은 화면과 상태를 직접 바꾸지 않는다');
   assert.ok(!/elements\.email\.value\s*=/.test(pick), '이메일 칸 값은 그대로 둔다');
-  // 판정 자체: 접수한 관심에 다 들었는지
-  const covered = (done, p) => { const got = new Set(done); const want = A.interestsFor('main', p); return want.length > 0 && want.every(x => got.has(x)); };
-  assert.equal(covered(['mongle'], 'mongle'), true);
-  assert.equal(covered(['mongle'], 'world'), false);
-  assert.equal(covered(['mongle', 'world'], 'world'), true);
-  assert.equal(covered(['world'], 'both'), false);
+  // enter: 보내는 동안은 아무것도 바꾸지 않고, 화면마다 실패 안내 · 오류 · 정정 표시를 한꺼번에 정하며, 접수 뒤 새 폼은 동의를 푼다.
+  const ent = fn('enter');
+  assert.match(ent, /^function enter\(view, target\) \{\n    if \(state\.sending\) return;/);
+  assert.equal((ent.match(/sendErr: ''/g) || []).length, 3, '세 화면 모두 실패 안내를 지운다');
+  assert.ok(ent.includes('errors: fresh ? {} : state.errors'), '새 폼 전환 시 앞 화면에서 왔으면 오류를 지우고 같은 폼이면 남은 오류를 유지한다');
+  assert.ok(ent.includes('if (fresh && f.elements && f.elements.consent) f.elements.consent.checked = false;'), '새 폼의 동의 풀기');
+  assert.ok(ent.includes('f.elements.email.value = state.prevEmail;'), '정정 폼의 이메일 칸');
+  assert.match(fn('again'), /if \(state\.sending \|\| !state\.done\) return;\n    enter\('fix', state\.done\);/);
+  // 판정 자체: 고른 칸의 앱 가운데 이미 접수한 것이 하나라도 있는지(「둘 다」는 접수한 앱과 겹치면 새로 접수하지 않는다)
+  const hitOf = (sub, p) => A.interestsFor('main', p).find(x => sub[x]);
+  assert.equal(hitOf({ mongle: 1 }, 'mongle'), 'mongle');
+  assert.equal(hitOf({ mongle: 1 }, 'world'), undefined);
+  assert.equal(hitOf({ world: 1 }, 'both'), 'world');
+  assert.equal(hitOf({}, 'both'), undefined);
   // B2 · B3 · GB5
   assert.match(fn('guideStep'), /!box\.contains\(ae\)\) G\.focusNext = false/);
   assert.match(fn('lookAt'), /^function lookAt\(el, ms\) \{\n    if \(!canMove\(\)\) return;/);
@@ -550,49 +561,124 @@ test('3자 교차 검수(reserve-live-final-20261209) 회귀: 보내는 중 추�
   assert.match(build, /if \(ext === 'mp4' && fromPublish\(`reserve\/clips\//);
 });
 
-/** 폼 흐름(values · submit · again · goPick · guideDone)을 원본 그대로 가짜 화면 위에서 돌린다. */
+/** 폼 흐름(values · syncRadios · enter · submit · again · goPick · appPick · formInput · guideDone)을 원본 그대로 가짜 화면 위에서 돌린다.
+ *  보내기 응답은 net.mode로 고른다: ok(바로 접수) · fail(보내기 실패) · hold(붙잡아 두고 net.pending의 ok() · fail()로 손수 푼다).
+ *  type · tick · clickRadio · tapAgain · press · settle · lang은 사람이 화면에서 하는 일 그대로다(숨은 폼 · 잠긴 칸은 누를 수 없다). */
 function formFlow() {
   const app = readLf('src/app.js');
-  assert.match(chunkIn(app, '  const state = {', '\n  };'), /\n    submitted: \{\},/, 'state.submitted');
+  const stateSrc = chunkIn(app, '  const state = {', '\n  };');
+  assert.match(stateSrc, /\n    submitted: \{\},/, 'state.submitted');
+  assert.match(stateSrc, /\n    resubmitTarget: null,/, 'state.resubmitTarget');
   const src = [
     chunkIn(app, '  function pickValue()', '  /** 고른 칸에 on을 달고'),
     chunkIn(app, '  async function submit(e)', '  async function share()'),
     chunkIn(app, '  function goPick(', '  /* ───────── 솔리오 안내'),
     chunkIn(app, '  function guideDone()', '  function guideClearPick()'),
   ].join('\n');
-  const ui = { focused: null, sent: [], doneShown: null };
-  const node = (o = {}) => Object.assign({ hidden: false, focus() { ui.focused = this; }, select() {}, scrollIntoView() {} }, o);
+  const ui = { focused: null, scrolled: 0, sent: [], reqs: [], doneShown: null };
+  const net = { mode: 'ok', pending: [] };
+  const node = (o = {}) => Object.assign({ hidden: false, focus() { ui.focused = this; }, select() {}, scrollIntoView() { ui.scrolled += 1; } }, o);
   // 라디오는 한 묶음이라 하나를 고르면 나머지가 풀린다.
   let picked = '';
   const radios = {};
-  for (const v of ['world', 'mongle', 'both']) radios[v] = Object.defineProperty({ value: v }, 'checked', { get: () => picked === v, set: on => { if (on) picked = v; else if (picked === v) picked = ''; } });
-  const form = node({ elements: { email: { value: '' }, consent: { checked: false } } });
+  for (const v of ['world', 'mongle', 'both']) radios[v] = Object.defineProperty({ name: 'app', value: v, disabled: false }, 'checked', { get: () => picked === v, set: on => { if (on) picked = v; else if (picked === v) picked = ''; } });
+  // 이메일 칸은 폼의 elements.email이자 #f-email이다(실제 화면처럼 한 칸).
+  const email = node({ id: 'f-email', name: 'email', value: '', disabled: false, checkValidity() { return A.validEmail(this.value); } });
+  const consent = node({ id: 'f-consent', name: 'consent', checked: false, disabled: false });
+  const form = node({ elements: { email, consent } });
   const els = {
-    '#signup': node(), '#form': form, '#done': node({ hidden: true }), '#done-title': node({ id: 'done-title' }), '#f-email': node({ id: 'f-email', checkValidity: () => true }),
-    '#sign-t': node({ id: 'sign-t' }), '.rs-sign-say .rs-try': node(), '#send-error': node({ hidden: true }), '#f-submit': node({ disabled: false, textContent: '' }),
+    '#signup': node(), '#form': form, '#done': node({ hidden: true }), '#done-title': node({ id: 'done-title' }), '#done-body': node({ textContent: '' }), '#f-email': email, '#f-consent': consent,
+    '#sign-t': node({ id: 'sign-t' }), '.rs-sign-say .rs-try': node(), '#send-error': node({ hidden: true, textContent: '' }), '#f-submit': node({ disabled: false, textContent: '' }),
   };
   const $ = sel => {
     if (sel === 'input[name="app"]:checked') return Object.values(radios).find(r => r.checked) || null;
     const m = /^input\[name="app"\]\[value="([^"]+)"\]$/.exec(sel);
     return m ? radios[m[1]] || null : els[sel] || null;
   };
-  const state = { lang: 'ko', from: 'direct', notice: false, openedAt: 0, sending: false, errors: {}, sendErr: '', share: null, done: null, submitted: {}, resubmit: false, prevEmail: '', userPicked: false };
+  const $$ = sel => (sel === 'input[name="app"]' ? Object.values(radios) : []);
+  const fresh = () => ({ lang: 'ko', from: 'direct', notice: false, openedAt: 0, sending: false, errors: {}, sendErr: '', share: null, done: null, submitted: {}, resubmit: false, resubmitTarget: null, prevEmail: '', userPicked: false });
+  const state = fresh();
   const G = { level: 't0', pick: '' };
+  // 완료 판과 보내기 실패 줄은 원본(renderDone · render)처럼 state에서 그린다.
+  const renderDone = () => { ui.doneShown = state.done; els['#done-body'].textContent = String(state.done.email || '').trim(); };
+  const render = () => { const se = els['#send-error']; se.textContent = state.sendErr || ''; se.hidden = !state.sendErr; if (state.done) renderDone(); };
   const deps = {
-    $, state, G, C, PAGE: 'main', FIELDS: ['app', 'email', 'consent'], reduceMotion: true, matchMedia: () => ({ matches: true }),
+    $, $$, state, G, C, PAGE: 'main', FIELDS: ['app', 'email', 'consent'], reduceMotion: true, matchMedia: () => ({ matches: true }),
     T: () => ({ sending: '보내는 중', submit: '보내기', errApp: 'errApp', errEmail: 'errEmail', errConsent: 'errConsent', errTooFast: 'errTooFast', errSend: 'errSend' }),
     interestsFor: A.interestsFor, validate: A.validate, buildPayload: A.buildPayload, guidePick: A.guidePick,
-    fetch: async (url, opt) => { ui.sent.push(new URLSearchParams(opt.body).get(C.FORM.body)); },
-    showErrors() {}, showShare() {}, markPicked() {}, focusField() {}, live() {}, render() {}, renderDone() { ui.doneShown = state.done; },
+    fetch: async (url, opt) => {
+      const p = new URLSearchParams(opt.body);
+      ui.sent.push(p.get(C.FORM.body));
+      ui.reqs.push({ email: p.get(C.FORM.email), body: p.get(C.FORM.body) });
+      if (net.mode === 'fail') throw new Error('보내기 실패');
+      if (net.mode === 'hold') await new Promise((ok, no) => net.pending.push({ ok, fail: () => no(new Error('보내기 실패')) }));
+    },
+    showErrors() {}, showShare() {}, markPicked() {}, focusField() {}, live() {}, render, renderDone,
     morph() {}, canMorph: () => false,
   };
   const names = Object.keys(deps);
-  const run = new Function(...names, `${src}\nreturn { values, submit, again, goPick, guideDone };`)(...names.map(k => deps[k]));
-  const fill = (email, consent = true) => { form.elements.email.value = email; form.elements.consent.checked = consent; };
+  const run = new Function(...names, `${src}\nreturn { values, syncRadios, enter, submit, again, goPick, appPick, formInput, guideDone };`)(...names.map(k => deps[k]));
+  const fill = (v, ok = true) => { email.value = v; consent.checked = ok; };
   const send = () => run.submit({ preventDefault() {} });
   const checked = () => picked;
   const showing = () => (els['#done'].hidden ? 'form' : 'done');
-  return { run, state, ui, els, radios, form, fill, send, checked, showing };
+  const view = () => (!els['#done'].hidden ? 'done' : state.resubmit ? 'fix' : 'form');
+  // ── 사람이 하는 일 ──
+  /** 폼의 앱 칸(label) 누르기: label 누르기가 .rs-apps로 올라가고, 잠기지 않았으면 라디오가 골라지며 라디오 누르기, 값이 바뀌었으면 input · change. */
+  const clickRadio = v => {
+    const r = radios[v];
+    if (form.hidden) return;
+    run.appPick(r);
+    if (r.disabled) return;
+    const changed = !r.checked;
+    r.checked = true;
+    run.appPick(r);
+    if (changed) { run.formInput({ target: r }); run.formInput({ target: r }); }
+  };
+  const type = v => { if (form.hidden || email.disabled) return; email.value = v; run.formInput({ target: email }); };
+  const tick = () => { if (form.hidden || consent.disabled || consent.checked) return; consent.checked = true; run.formInput({ target: consent }); };
+  const tapAgain = () => { if (!els['#done'].hidden) run.again(); };
+  let inflight = null;
+  /** 보내기 단추: 응답을 붙잡아 두어 보내는 동안 다른 일을 해 볼 수 있다. 요청이 안 나갔으면(오류 · 관문) 끝까지 기다린다. */
+  const press = async () => {
+    if (form.hidden || els['#f-submit'].disabled) return;
+    net.mode = 'hold';
+    const n = ui.reqs.length;
+    const p = send();
+    if (ui.reqs.length > n) inflight = p; else await p;
+  };
+  const settle = async kind => { if (!inflight) return; const p = inflight; inflight = null; net.pending.shift()[kind](); await p; };
+  const lang = () => { state.lang = state.lang === 'ko' ? 'en' : 'ko'; render(); };
+  // ── 자동 탐색용: 처음으로 되돌리기와 상태 열쇠 ──
+  const reset = () => {
+    for (const k of Object.keys(state)) delete state[k];
+    Object.assign(state, fresh());
+    picked = '';
+    for (const r of Object.values(radios)) r.disabled = false;
+    Object.assign(email, { value: '', disabled: false });
+    Object.assign(consent, { checked: false, disabled: false });
+    form.hidden = false;
+    els['#done'].hidden = true;
+    Object.assign(els['#send-error'], { hidden: true, textContent: '' });
+    Object.assign(els['#f-submit'], { disabled: false, textContent: '' });
+    els['#done-body'].textContent = '';
+    els['.rs-sign-say .rs-try'].hidden = false;
+    Object.assign(ui, { focused: null, scrolled: 0, doneShown: null });
+    ui.sent.length = 0; ui.reqs.length = 0;
+    net.mode = 'ok'; net.pending.length = 0; inflight = null;
+  };
+  /** 화면과 상태를 한 줄로(화면 언어 · 연 시각 · 초점은 흐름에 상관없어 뺀다). 접수 기록은 가리키는 관계까지 담는다. */
+  const key = () => {
+    const recs = [];
+    const ref = r => { if (!r) return -1; const i = recs.indexOf(r); return i >= 0 ? i : recs.push(r) - 1; };
+    const s = state;
+    const last = inflight ? ui.reqs[ui.reqs.length - 1] : null;
+    const k = [form.hidden, els['#done'].hidden, ref(s.done), s.resubmit, ref(s.resubmitTarget), s.prevEmail, s.sendErr, Object.keys(s.errors).sort().join(), s.userPicked, s.sending,
+      ref(s.submitted.mongle), ref(s.submitted.world), picked, Object.values(radios).map(r => +r.disabled).join(''), email.value, email.disabled, consent.checked, consent.disabled,
+      els['#send-error'].hidden, els['#f-submit'].disabled, last ? [last.email, ...last.body.split('\n').filter(l => !l.startsWith('들어온 곳'))].join('|') : ''];
+    return JSON.stringify([k, recs.map(r => [r.email, r.interests.join(), r.pick])]);
+  };
+  return { run, state, ui, net, G, els, radios, form, email, consent, fill, send, checked, showing, view, clickRadio, type, tick, tapAgain, press, settle, lang, reset, key, inflight: () => inflight };
 }
 
 test('재검수(reserve-live-final-20261209-r2) GA2 · GA10: 접수한 앱은 앱별로 보관하고, 다른 앱을 보다가 돌아오면 새 폼 대신 그 완료 판을 되살린다', async () => {
@@ -643,10 +729,12 @@ test('재검수(reserve-live-final-20261209-r2) GA2 · GA10: 접수한 앱은 �
   run.goPick('mongle', true);
   assert.equal(state.done, state.submitted.mongle);
   assert.equal(ui.focused, els['#done-title']);
-  // 두 앱을 서로 다른 이메일로 접수했으면 「둘 다」는 되살릴 완료 판이 하나가 아니니 폼을 연다
+  // 두 앱을 서로 다른 이메일로 접수했으면 「둘 다」는 이미 접수한 앱과 겹치니 새 폼을 열지 않고 첫 앱(몽글)의 완료 판으로 간다
+  // (설계 검토 reserve-live-final-20261209 P1 · P3: 「둘 다」로 두 번째 접수가 나가 옛 줄이 명단에 남을 뻔했다). 「둘 다」 라디오는 잠겨 있다.
   run.goPick('both', true);
-  assert.equal(f.showing(), 'form');
-  assert.equal(f.checked(), 'both');
+  assert.equal(f.showing(), 'done');
+  assert.equal(state.done, state.submitted.mongle);
+  assert.equal(f.radios.both.disabled, true);
   // 「둘 다」 한 번에 접수하면 두 앱이 같은 완료 기록을 가리키고, 어느 앱으로 돌아와도 그 완료 판이다
   const g = formFlow();
   g.run.goPick('both', true);
@@ -706,6 +794,290 @@ test('재검수(reserve-live-final-20261209-r2) GA8: 이메일을 고치는 동�
   assert.equal(state.done.email, 'right@x.com');
 });
 
+/** 앱 라디오마다 [값, 잠김]. */
+const locks = (f, ...keys) => keys.map(k => [k, f.radios[k].disabled]);
+
+test('설계 검토(reserve-live-final-20261209) GA1: 앱마다 다른 이메일로 접수한 뒤 그 완료 판에서 다시 적으면, 이메일 칸에 그 접수의 이메일이 돌아오고 정정도 그 접수와 짝지어 나간다', async () => {
+  const f = formFlow();
+  const { run, state, ui } = f;
+  run.goPick('world', true); f.fill('a@x.com'); await f.send();
+  run.goPick('mongle', true);
+  assert.equal(f.email.value, 'a@x.com', '새 폼은 이메일 칸 값을 그대로 둔다(검수 GC1)');
+  f.fill('b@x.com'); await f.send();
+  // WORLD 칸 → WORLD 완료 판 → 다시 적기: 칸에는 마지막에 적은 b가 아니라 WORLD 접수의 a
+  run.goPick('world', true);
+  assert.equal(state.done, state.submitted.world);
+  run.again();
+  assert.equal(f.email.value, 'a@x.com');
+  assert.deepEqual([state.prevEmail, state.resubmitTarget, f.checked(), f.consent.checked, ui.focused], ['a@x.com', state.submitted.world, 'world', false, f.email]);
+  f.fill('a2@x.com'); await f.send();
+  assert.match(ui.sent.at(-1), new RegExp(`관심: ${A.interestRecord(['world'])}\\n[\\s\\S]*다시 등록: 앞서 a@x\\.com로 보낸`));
+  assert.deepEqual([state.submitted.world.email, state.submitted.mongle.email], ['a2@x.com', 'b@x.com']);
+  // 몽글 완료 판에서 다시 적으면 몽글 접수의 b
+  run.goPick('mongle', true);
+  run.again();
+  assert.equal(f.email.value, 'b@x.com');
+  assert.equal(state.resubmitTarget, state.submitted.mongle);
+});
+
+test('설계 검토(reserve-live-final-20261209) GA2: 보내는 동안에는 칸 · 라디오 · 다시 적기가 화면과 상태를 바꾸지 않고 입력이 잠기며, 실패 안내는 다른 화면으로 옮기면 남지 않는다', async () => {
+  const f = formFlow();
+  const { run, state, ui, els, net } = f;
+  run.goPick('world', true); f.fill('a@x.com'); await f.send();
+  run.goPick('mongle', true); f.fill('b@x.com');
+  net.mode = 'hold';
+  const sending = f.send();
+  assert.equal(state.sending, true);
+  assert.equal(ui.reqs.length, 2);
+  assert.deepEqual(locks(f, 'world', 'mongle', 'both'), [['world', true], ['mongle', true], ['both', true]]);
+  assert.deepEqual([f.email.disabled, f.consent.disabled, els['#f-submit'].disabled], [true, true, true]);
+  const look = f.key();
+  const scrolled = ui.scrolled;
+  run.goPick('world', true); // 이미 접수한 WORLD 칸
+  run.goPick('mongle', true);
+  run.again();
+  f.clickRadio('world');
+  run.formInput({ target: f.radios.both });
+  run.enter('done', state.submitted.world);
+  run.enter('form', 'world');
+  assert.equal(f.key(), look, '보내는 동안은 아무것도 바뀌지 않는다');
+  assert.equal(ui.scrolled, scrolled + 2, '칸은 폼으로 내려가기만 한다');
+  net.pending.shift().ok();
+  await sending;
+  assert.deepEqual([state.sending, f.showing(), state.done, state.submitted.mongle.email, state.submitted.world.email], [false, 'done', state.submitted.mongle, 'b@x.com', 'a@x.com']);
+  assert.deepEqual([f.email.disabled, f.consent.disabled, els['#f-submit'].disabled], [false, false, false]);
+  assert.equal(ui.focused, els['#done-title']);
+  // 실패: WORLD 접수 뒤 몽글 보내기가 실패하면 몽글 폼에 안내가 뜨고 잠금이 풀린다(「둘 다」만 잠긴 채)
+  const g = formFlow();
+  g.run.goPick('world', true); g.fill('a@x.com'); await g.send();
+  g.run.goPick('mongle', true); g.fill('b@x.com');
+  g.net.mode = 'hold';
+  const p = g.send();
+  g.run.goPick('world', true);
+  assert.equal(g.showing(), 'form');
+  g.net.pending.shift().fail();
+  await p;
+  assert.deepEqual([g.state.sendErr, g.els['#send-error'].hidden, g.showing(), g.checked(), g.state.submitted.mongle], ['errSend', false, 'form', 'mongle', undefined]);
+  assert.deepEqual([g.email.disabled, g.consent.disabled, ...locks(g, 'world', 'mongle', 'both').map(x => x[1])], [false, false, false, false, true]);
+  assert.equal(g.ui.focused, g.els['#f-submit']);
+  // 그 뒤 WORLD 완료 판 → 다시 적기 → 몽글 새 폼 어디에도 몽글의 실패 안내가 남지 않는다(설계 검토 P1)
+  g.run.goPick('world', true);
+  assert.deepEqual([g.showing(), g.state.sendErr, g.els['#send-error'].hidden], ['done', '', true]);
+  g.run.again();
+  assert.deepEqual([g.view(), g.state.sendErr, g.els['#send-error'].hidden], ['fix', '', true]);
+  g.run.goPick('mongle', true);
+  assert.deepEqual([g.view(), g.state.sendErr, g.els['#send-error'].hidden, g.consent.checked], ['form', '', true, false]);
+});
+
+test('설계 검토(reserve-live-final-20261209) GA3 · GA7 · GA4: 이메일을 고치는 동안에는 그 접수의 앱만 고를 수 있고, 화면을 어떻게 건드려도 그 앱으로만 정정이 나가며, 같은 이메일로는 보내지 않는다', async () => {
+  const f = formFlow();
+  const { run, state, ui, radios } = f;
+  run.goPick('world', true); f.fill('a@x.com'); await f.send();
+  run.again();
+  assert.deepEqual(locks(f, 'world', 'mongle', 'both'), [['world', false], ['mongle', true], ['both', true]]);
+  // 잠긴 칸은 눌러도 그대로다
+  f.clickRadio('mongle');
+  assert.deepEqual([f.checked(), f.view()], ['world', 'fix']);
+  // 개발자 도구로 몽글을 골라 두고 보내도 WORLD 정정으로 나간다(보내기 직전 관문)
+  radios.mongle.checked = true;
+  f.fill('c@x.com'); await f.send();
+  assert.match(ui.sent.at(-1), new RegExp(`관심: ${A.interestRecord(['world'])}\\n[\\s\\S]*다시 등록: 앞서 a@x\\.com로 보낸`));
+  assert.deepEqual([state.submitted.world.email, state.submitted.mongle], ['c@x.com', undefined]);
+  // 같은 이메일(대소문자 · 앞뒤 칸만 다름)로 다시 적으면 보내지 않고 그 완료 판으로 돌아간다
+  run.again();
+  assert.equal(f.email.value, 'c@x.com');
+  const n = ui.sent.length;
+  f.fill(' C@X.com ');
+  await f.send();
+  assert.equal(ui.sent.length, n, '같은 이메일 정정은 보내지 않는다');
+  assert.deepEqual([f.showing(), state.done, state.resubmit, state.resubmitTarget, ui.focused], ['done', state.submitted.world, false, null, f.els['#done-title']]);
+  // 「둘 다」 접수 → 정정: 「둘 다」만 고를 수 있고, 정정 뒤에는 어느 앱으로 돌아와도 새 이메일이다
+  const g = formFlow();
+  g.run.goPick('both', true); g.fill('b@x.com'); await g.send();
+  assert.equal(g.state.submitted.world, g.state.submitted.mongle);
+  g.run.again();
+  assert.deepEqual(locks(g, 'world', 'mongle', 'both'), [['world', true], ['mongle', true], ['both', false]]);
+  g.fill('n@x.com'); await g.send();
+  assert.match(g.ui.sent.at(-1), new RegExp(`관심: ${A.interestRecord(['mongle', 'world'])}\\n[\\s\\S]*다시 등록: 앞서 b@x\\.com로 보낸`));
+  assert.equal(g.state.submitted.world, g.state.submitted.mongle);
+  for (const p of ['world', 'mongle']) {
+    g.run.goPick(p, true);
+    assert.deepEqual([g.showing(), g.state.done.email, g.els['#done-body'].textContent], ['done', 'n@x.com', 'n@x.com'], p);
+  }
+  // 한 앱만 접수한 뒤: 「둘 다」는 잠기고, 이미 접수한 앱 라디오를 누르면 칸을 누를 때처럼 그 완료 판으로 간다(설계 검토 P1)
+  const k = formFlow();
+  k.run.goPick('world', true); k.fill('a@x.com'); await k.send();
+  k.run.goPick('mongle', true);
+  assert.deepEqual(locks(k, 'world', 'mongle', 'both'), [['world', false], ['mongle', false], ['both', true]]);
+  k.clickRadio('both');
+  assert.deepEqual([k.checked(), k.view()], ['mongle', 'form']);
+  k.clickRadio('world');
+  assert.deepEqual([k.view(), k.state.done, k.ui.focused], ['done', k.state.submitted.world, k.els['#done-title']]);
+  // 개발자 도구로 잠긴 「둘 다」나 접수한 WORLD를 골라 보내도 새 접수는 나가지 않는다(보내기 직전 관문)
+  for (const forced of ['both', 'world']) {
+    k.run.goPick('mongle', true);
+    k.fill('z@x.com');
+    k.radios[forced].checked = true;
+    const sent = k.ui.sent.length;
+    await k.send();
+    assert.equal(k.ui.sent.length, sent, forced);
+    assert.deepEqual([k.view(), k.state.done], ['done', k.state.submitted.world], forced);
+  }
+  assert.equal(k.state.submitted.mongle, undefined);
+});
+
+test('설계 검토(reserve-live-final-20261209) GA5: 정정 폼이나 완료 판에서 아직 접수하지 않은 앱으로 가면 동의 · 오류 · 실패 안내 · 정정 표시가 모두 풀리고, 솔리오 추천도 그 폼을 건드리지 않는다', async () => {
+  const f = formFlow();
+  const { run, state, ui } = f;
+  run.goPick('world', true); f.fill('a@x.com'); await f.send();
+  run.again();
+  f.fill('bad'); // 동의는 하고 이메일은 틀리게
+  await f.send();
+  assert.deepEqual([Object.keys(state.errors), f.consent.checked], [['email'], true]);
+  run.goPick('mongle', true);
+  assert.deepEqual([f.view(), f.checked(), f.consent.checked], ['form', 'mongle', false]);
+  assert.deepEqual([state.errors, state.resubmit, state.resubmitTarget, state.prevEmail, state.sendErr], [{}, false, null, '', '']);
+  assert.deepEqual(locks(f, 'world', 'mongle', 'both'), [['world', false], ['mongle', false], ['both', true]]);
+  // 솔리오의 「이 앱 소식 받기」로 연 폼이어도, 하나라도 접수한 뒤에는 추천(4급 → WORLD)이 고름을 바꾸지 않는다
+  run.goPick('mongle', true, true);
+  assert.equal(state.userPicked, false);
+  f.G.level = 't4';
+  run.guideDone();
+  assert.equal(f.checked(), 'mongle');
+  // 그대로 몽글로 보내면 정정 표시 없는 새 접수
+  f.fill('b@x.com'); await f.send();
+  assert.ok(!/다시 등록/.test(ui.sent.at(-1)));
+  assert.match(ui.sent.at(-1), new RegExp(`관심: ${A.interestRecord(['mongle'])}\\n`));
+});
+
+/* 폼 흐름 자동 탐색(설계 검토 8번): 사람이 할 수 있는 일을 깊이 5까지 모든 순서로 해 보며, 한 걸음마다 불변식을 본다.
+ * 같은 화면 · 상태에 이르는 순서는 한 번만 더 파고든다(상태 열쇠). 세 회차 연속 P1이 나온 경로 찾기를 검수보다 먼저 한다. */
+const FLOW_ACTIONS = {
+  'WORLD 칸': h => h.run.goPick('world', true),
+  '몽글 칸': h => h.run.goPick('mongle', true),
+  'WORLD 라디오': h => h.clickRadio('world'),
+  '몽글 라디오': h => h.clickRadio('mongle'),
+  '둘 다 라디오': h => h.clickRadio('both'),
+  'a 입력': h => h.type('a@x.com'),
+  'b 입력': h => h.type('b@x.com'),
+  'c 입력': h => h.type('c@x.com'),
+  '동의': h => h.tick(),
+  '다시 적기': h => h.tapAgain(),
+  '보내기': h => h.press(),
+  '응답 성공': h => h.settle('ok'),
+  '응답 실패': h => h.settle('fail'),
+  '언어 바꾸기': h => h.lang(),
+};
+const ID_OF = Object.fromEntries(C.INTERESTS.map(x => [x.record, x.id]));
+
+/** 한 걸음 뒤의 불변식. before는 그 걸음 직전의 { path, reqs, sub, view, sending, key }. */
+function flowInvariants(h, before, act) {
+  const { state, els, radios, email, consent, ui } = h;
+  const at = [...before.path, act].join(' → ');
+  const sub = state.submitted;
+  const mail = s => String(s || '').trim().toLowerCase();
+  // 1. 나간 요청은 보내기 직전의 접수 기록과 맞는다: 새 접수는 접수한 앱과 겹치지 않고, 정정은 같은 관심의 지금 기록과 짝지으며 이메일이 바뀐다.
+  assert.ok(ui.reqs.length - before.reqs <= 1, `${at}: 한 번에 요청 둘`);
+  for (const req of ui.reqs.slice(before.reqs)) {
+    const lines = req.body.split('\n');
+    const ids = lines[1].replace(/^관심: /, '').split(' · ').map(x => ID_OF[x]);
+    const fix = lines.find(l => l.startsWith('다시 등록: '));
+    if (!fix) { for (const id of ids) assert.ok(!before.sub[id], `${at}: 이미 접수한 ${id}를 새 접수로 보냈다`); continue; }
+    const rec = before.sub[ids[0]];
+    assert.ok(rec, `${at}: 짝지을 앞 접수 없이 정정을 보냈다`);
+    assert.deepEqual([...rec.interests].sort(), [...ids].sort(), `${at}: 앞 접수와 관심이 다른 정정`);
+    for (const id of rec.interests) assert.equal(before.sub[id], rec, `${at}: 일부만 남은 기록의 정정`);
+    assert.equal((/앞서 (.+)로 보낸/.exec(fix) || [])[1], rec.email, `${at}: 앞 이메일이 그 접수의 이메일이 아니다`);
+    assert.notEqual(mail(req.email), mail(rec.email), `${at}: 같은 이메일로 정정을 보냈다`);
+  }
+  // 2. 화면은 폼과 완료 판 가운데 하나다.
+  assert.notEqual(els['#form'].hidden, els['#done'].hidden, `${at}: 폼과 완료 판`);
+  // 3. 완료 판은 그 앱들의 지금 접수 기록을 그 이메일로 그린다.
+  if (!els['#done'].hidden) {
+    assert.ok(state.done && !state.resubmit, `${at}: 완료 판의 기록`);
+    assert.equal(els['#done-body'].textContent, state.done.email, `${at}: 완료 판의 이메일`);
+    for (const id of state.done.interests) assert.equal(sub[id], state.done, `${at}: 완료 판이 ${id}의 지금 기록이 아니다`);
+  } else assert.equal(state.done, null, `${at}: 숨은 완료 판의 기록`);
+  // 4. 앱마다 기록 하나, 기록의 앱은 모두 그 기록을 가리킨다(두 앱이 한 기록이면 이메일 · 관심이 같다).
+  for (const [id, rec] of Object.entries(sub)) {
+    assert.ok(rec.interests.includes(id), `${at}: ${id} 기록의 관심`);
+    for (const x of rec.interests) assert.equal(sub[x], rec, `${at}: ${id} · ${x}가 다른 기록`);
+  }
+  // 5. 잠금: 보내는 동안은 모두 잠기고 응답 말고는 아무것도 바꾸지 못한다. 정정 중에는 그 앱 하나, 새 폼에서는 접수 뒤 「둘 다」만 잠긴다.
+  const view = h.view();
+  if (before.sending && !act.startsWith('응답')) assert.equal(h.key(), before.key, `${at}: 보내는 중에 화면이나 상태가 바뀌었다`);
+  if (state.sending) {
+    assert.ok(Object.values(radios).every(r => r.disabled) && email.disabled && consent.disabled && view !== 'done', `${at}: 보내는 중 잠금`);
+  } else {
+    assert.ok(!email.disabled && !consent.disabled && !els['#f-submit'].disabled, `${at}: 잠금이 풀리지 않았다`);
+    if (state.resubmit) {
+      const t = state.resubmitTarget;
+      assert.ok(t && t.interests.every(id => sub[id] === t), `${at}: 고치는 기록이 지금 기록이 아니다`);
+      assert.equal(state.prevEmail, t.email, `${at}: 앞 이메일`);
+      assert.equal(h.checked(), t.pick, `${at}: 정정 중 고른 앱`);
+      for (const r of Object.values(radios)) assert.equal(r.disabled, r.value !== t.pick, `${at}: 정정 중 ${r.value} 잠금`);
+    } else {
+      assert.equal(state.resubmitTarget, null, `${at}: 정정 대상이 남았다`);
+      const any = Object.keys(sub).length > 0;
+      for (const r of Object.values(radios)) assert.equal(r.disabled, r.value === 'both' && any, `${at}: ${r.value} 잠금`);
+      if (view === 'form' && h.checked()) assert.ok(!A.interestsFor('main', h.checked()).some(id => sub[id]), `${at}: 새 폼에 이미 접수한 앱이 골라져 있다`);
+    }
+  }
+  // 6. 화면이 바뀌면 앞 화면의 실패 안내가 남지 않고, 접수 뒤에 연 새 폼과 정정 폼은 동의가 풀려 있으며, 정정 폼의 이메일 칸은 그 접수의 이메일이다.
+  if (view !== before.view && view !== 'done') {
+    assert.deepEqual([state.sendErr, els['#send-error'].hidden], ['', true], `${at}: 앞 화면의 실패 안내`);
+    assert.equal(consent.checked, false, `${at}: 앞 접수의 동의가 남았다`);
+  }
+  if (view === 'fix' && before.view !== 'fix') assert.equal(email.value, state.resubmitTarget.email, `${at}: 정정 폼의 이메일 칸`);
+}
+
+test('설계 검토(reserve-live-final-20261209) 8번: 칸 · 라디오 · 입력 · 동의 · 다시 적기 · 보내기(성공 · 실패 · 보내는 중) · 언어 바꾸기를 깊이 5까지 모든 순서로 돌려도 불변식이 지켜진다', async () => {
+  // 출발점마다 깊이 5를 훑는다. 접수가 여럿이거나 보내는 중 · 실패 뒤처럼 처음에서 깊이 5로는 닿지 않는 장면도 출발점으로 둔다.
+  const W = ['WORLD 칸', 'a 입력', '동의', '보내기', '응답 성공'];
+  const SEEDS = {
+    처음: [[], []],
+    'WORLD 접수': [W, ['world']],
+    'WORLD · 몽글 따로 접수': [[...W, '몽글 칸', 'b 입력', '동의', '보내기', '응답 성공'], ['mongle', 'world']],
+    '둘 다 접수': [['둘 다 라디오', 'c 입력', '동의', '보내기', '응답 성공'], ['mongle', 'world']],
+    'WORLD 접수 · 몽글 보내는 중': [[...W, '몽글 칸', 'b 입력', '동의', '보내기'], ['world']],
+    'WORLD 접수 · 몽글 실패': [[...W, '몽글 칸', 'b 입력', '동의', '보내기', '응답 실패'], ['world']],
+    'WORLD 정정 보내는 중': [[...W, '다시 적기', 'b 입력', '동의', '보내기'], ['world']],
+    'WORLD · 몽글 따로 접수 · WORLD 정정 중': [[...W, '몽글 칸', 'b 입력', '동의', '보내기', '응답 성공', 'WORLD 칸', '다시 적기'], ['mongle', 'world']],
+  };
+  const DEPTH = 5;
+  const h = formFlow();
+  const acts = Object.keys(FLOW_ACTIONS);
+  const replay = async path => { h.reset(); for (const a of path) await FLOW_ACTIONS[a](h); };
+  const started = Date.now();
+  let edges = 0, states = 0;
+  for (const [name, [seed, want]] of Object.entries(SEEDS)) {
+    await replay(seed);
+    assert.deepEqual(Object.keys(h.state.submitted).sort(), want, `${name} 준비`);
+    const seen = new Set([h.key()]);
+    let frontier = [seed];
+    for (let d = 0; d < DEPTH; d += 1) {
+      const next = [];
+      for (const path of frontier) {
+        for (const act of acts) {
+          await replay(path);
+          const before = { path: [name, ...path.slice(seed.length)], reqs: h.ui.reqs.length, sub: { ...h.state.submitted }, view: h.view(), sending: h.state.sending, key: h.key() };
+          await FLOW_ACTIONS[act](h);
+          edges += 1;
+          flowInvariants(h, before, act);
+          const k = h.key();
+          if (!seen.has(k)) { seen.add(k); next.push([...path, act]); }
+        }
+      }
+      frontier = next;
+    }
+    states += seen.size;
+  }
+  // 출발점 여덟 곳에서 경로 5천여 개 · 상태 5백여 개를 1초 안팎에 훑는다(12-09 잰 값 5,110 · 499). 수가 갑자기 줄면 탐색이 막힌 것이다.
+  assert.ok(edges > 4000, `훑은 경로 ${edges}`);
+  assert.ok(states > 400, `만난 상태 ${states}`);
+  assert.ok(Date.now() - started < 5000, `탐색 시간 ${Date.now() - started}ms`);
+});
+
 /** 몽글 띠(MS · M · m* · walkMongle)를 원본 그대로 가짜 시계와 가짜 WAAPI 위에서 돌린다. */
 function mongleBand() {
   const src = chunkIn(readLf('src/app.js'), '  const MS = {', '  /** 화면 언어가 바뀌면');
@@ -750,7 +1122,13 @@ function mongleBand() {
   const { M, MS } = new Function(...names, `${src}\nwalkMongle();\nreturn { M, MS };`)(...names.map(k => deps[k]));
   const litOn = d => C.DAYS[d - 1].lit.every(k => lits.find(e => e.dataset.lit === k).cls.has('on'));
   const at = d => `${MS.mg[Math.max(1, d) - 1][0]}%`;
-  return { M, MS, clock, mo, ms, days, litOn, at, pause: p => toggle(p), see: v => io([{ isIntersecting: v }]) };
+  /** CSS 전환 하나(가게 둘레 빛 같은)를 무대에 둔다. 브라우저의 CSSTransition처럼 transitionProperty와 finish가 있다. */
+  const cssAnim = (owner, prop, iterations = 1) => {
+    const a = { owner, transitionProperty: prop, effect: { getTiming: () => ({ iterations }) }, playState: 'running', pause() { this.playState = 'paused'; }, play() { this.playState = 'running'; }, finish() { this.playState = 'finished'; }, cancel() { this.playState = 'idle'; } };
+    anims.push(a);
+    return a;
+  };
+  return { M, MS, clock, mo, ms, img, lits, days, anims, cssAnim, litOn, at, pause: p => toggle(p), see: v => io([{ isIntersecting: v }]) };
 }
 
 test('재검수(reserve-live-final-20261209-r2) GA3 · GA9: 몽글은 멈추면 걷던 자리에 서고, 이으면 남은 길을 걷고, 날을 누르면 걷기를 끊고 그날로 간다', () => {
@@ -852,6 +1230,84 @@ test('재검수(reserve-live-final-20261209-r2) GA3 · GA9: 몽글은 멈추면 
   assert.ok(h.litOn(7));
   clock.tick(900);
   assert.ok(h.ms.cls.has('all'));
+});
+
+test('설계 검토(reserve-live-final-20261209) GA6: 몽글 띠를 멈추면 걷기 밖의 움직임(첫날 나타나기 · 첫날 폴짝 · 간판 팝 · 가게 둘레 빛)까지 그 자리에 서고, 이으면 거기서 잇고, 날을 누르면 스크립트 움직임을 모두 끊는다', () => {
+  const h = mongleBand();
+  const { M, clock } = h;
+  const states = list => [...new Set(list.map(a => a.playState))].sort();
+  const live = () => h.anims.filter(a => a.playState !== 'idle');
+  const spot = h.cssAnim(h.ms, '--sx'); // 가게 둘레 빛(CSS 전환)
+  h.see(true);
+  clock.tick(500); // 첫날: 몽글이 정류장에 나타난다
+  const fade = h.anims.find(a => a.owner === h.mo && a.frames[0].opacity === 0);
+  assert.ok(fade && fade.playState === 'running');
+  // 첫날 간판을 켜기 전에 멈추면 나타나기와 둘레 빛이 서고, 이으면 나타나기를 버리고 첫 아침부터 다시 시작한다(둘레 빛은 이어 간다)
+  h.pause(true);
+  assert.deepEqual([fade.playState, spot.playState], ['paused', 'paused']);
+  h.pause(false);
+  assert.deepEqual([fade.playState, spot.playState, M.d], ['idle', 'running', 0]);
+  clock.tick(500 + 900);
+  assert.equal(M.d, 1);
+  // 첫날 간판 팝과 폴짝이 도는 중에 멈추면 무대의 움직임이 모두 선다
+  const pops1 = h.anims.filter(a => h.lits.includes(a.owner) && a.playState === 'running');
+  const hop1 = h.anims.find(a => a.owner === h.img && a.opts.iterations === 1);
+  assert.equal(pops1.length, C.DAYS[0].lit.length);
+  assert.ok(hop1 && hop1.playState === 'running');
+  h.pause(true);
+  assert.deepEqual(states(live()), ['paused'], '멈추면 모두 선다');
+  clock.tick(5000);
+  assert.equal(M.d, 1);
+  h.pause(false);
+  assert.deepEqual(states(live()), ['running'], '이으면 모두 그 자리에서 잇는다');
+  assert.ok(pops1.every(a => a.playState === 'running') && hop1.playState === 'running');
+  // 둘째 날 도착 직후(간판 팝 중) 화면 밖 → 다시 보임
+  clock.tick(700);
+  assert.equal(M.walk.d, 2);
+  clock.tick(M.walk.left);
+  assert.equal(M.walk, null);
+  const pops2 = h.anims.filter(a => h.lits.includes(a.owner) && C.DAYS[1].lit.includes(a.owner.dataset.lit) && a.playState === 'running');
+  assert.equal(pops2.length, C.DAYS[1].lit.length);
+  h.see(false);
+  assert.deepEqual(states(live()), ['paused'], '화면 밖이면 간판 팝도 선다');
+  h.see(true);
+  assert.deepEqual(states(live()), ['running']);
+  // 날을 누르면 스크립트 움직임(걷기 · 폴짝 · 나타나기 · 간판 팝)은 모두 끊고, CSS 전환은 남긴다
+  h.days[4].click();
+  assert.deepEqual(live(), [spot], '날을 누르면 스크립트 움직임이 남지 않는다');
+  assert.equal(M.d, 5);
+  assert.ok([1, 2, 3, 4, 5].every(h.litOn));
+});
+
+test('재검수(reserve-live-final-20261209-r4) GA1 · GA2: 멈춘 채 같은 날을 누르면 멈춰 있던 둘레 빛 전환이 풀리고, 같은 폼에서 앱만 고르면 이메일 · 동의 오류가 남는다', async () => {
+  // GA1: 둘째 날로 걷는 중 멈추고 둘째 날을 누르면 --sx CSS 전환이 paused에 굳지 않고 끝난다(무한 반복 CSS는 play로 안전하게 푼다).
+  const h = mongleBand();
+  const { M, clock } = h;
+  const spot = h.cssAnim(h.ms, '--sx', 1);
+  const inf = h.cssAnim(h.ms, '--pulse', Infinity);
+  h.see(true);
+  clock.tick(500 + 900 + 2200 + 300); // 둘째 날 걷기 중간
+  assert.equal(M.walk.d, 2);
+  h.pause(true);
+  assert.deepEqual([spot.playState, inf.playState], ['paused', 'paused']);
+  h.days[1].click(); // 2일째 다시 클릭
+  assert.equal(M.walk, null);
+  assert.equal(M.d, 2);
+  assert.ok(h.litOn(2));
+  assert.equal(h.mo.style.left, h.at(2));
+  assert.equal(spot.playState, 'finished', '멈춰 있던 유한 CSS 전환은 끝내 2일째 조명에 맞춘다');
+  assert.equal(inf.playState, 'running', '무한 CSS 애니메이션은 finish 대신 play로 안전하게 푼다');
+
+  // GA2: 앱 미선택 + 잘못된 이메일 + 미동의로 보내기를 누른 뒤 WORLD 칸을 누르면 app 오류만 풀리고 email · consent 오류는 남는다.
+  const f = formFlow();
+  f.fill('not-an-email', false);
+  await f.send();
+  assert.deepEqual(Object.keys(f.state.errors).sort(), ['app', 'consent', 'email']);
+  f.run.goPick('world', true);
+  assert.equal(f.checked(), 'world');
+  assert.equal(f.state.errors.app, undefined);
+  assert.equal(f.state.errors.email, 'errEmail');
+  assert.equal(f.state.errors.consent, 'errConsent');
 });
 
 test('재검수(reserve-live-final-20261209-r2) GA1 · GA5: 빌드에 필요한 새 그림 16장과 화면 점검 스크립트 둘이 모두 존재하고 Git에 추적된다', () => {

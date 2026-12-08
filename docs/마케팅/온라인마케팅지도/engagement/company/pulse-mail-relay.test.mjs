@@ -129,3 +129,15 @@ test('중계 판 2: 제목 머리 다섯 가지를 받고 판 번호 1 · protoc
   assert.deepEqual(r.sent.map(item=>item.subject),heads);
   for(const subject of ['[Ad]〔SYNK PULSE〕 a','(광고)[SYNK PULSE] a','[Ad] 〔SYNK PULSE〕 a','SYNK PULSE a','[SYNK PULSE]a'.replace(']a',']\u0007a')])assert.equal(at(()=>r.post(request({key:'p1:followup_14d:0123456789ff',subject}))).code,'subject',subject);
 });
+
+test('중계 cs-receipt(GB13): 고정 접수 확인 제목([SYNK] )과 본문 서명 요청이 실제로 발송된다',()=>{
+  const r=relay();
+  const subject='[SYNK] 문의가 정상 접수되었습니다 (접수번호: CS-261209-ABC123)';
+  const body='안녕하세요, SYNK입니다.\n문의가 정상적으로 접수되었습니다.\n\n접수번호: CS-261209-ABC123';
+  const answer=at(()=>r.post(request({key:'cs-receipt:web-gb13-0001',to:'customer@example.test',subject,body})));
+  assert.equal(answer.ok,true);assert.equal(answer.status,'sent');
+  assert.equal(r.sent.length,1);
+  assert.equal(r.sent[0].subject,subject);
+  assert.equal(r.sent[0].body,body);
+  assert.equal(r.sent[0].replyTo,'hello@synk.im');
+});

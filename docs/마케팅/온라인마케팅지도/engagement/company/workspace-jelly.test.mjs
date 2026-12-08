@@ -1215,3 +1215,62 @@ test('fable F1-F5 and r2 FA1-FA3: desktop/mobile net banner avoids toast/header 
   assert.match(crmSrc, /aria-busy="true"/);
   assert.match(crmSrc, /removeAttribute\?\.\('aria-busy'\)/);
 });
+
+test('5-pillars screens (quick decisions, origin board, ops cockpit) get Mongle/Solio states, clean transitions, and busy button pulses', () => {
+  const ctx = jellyContext();
+  const qdLoad = new FakeEl('.qd-line.is-loading', '오늘 1분 결재판');
+  const qdDone = new FakeEl('.qd-line.is-done', '오늘 결재할 안건을 모두 마쳤어요.');
+  const qdErr = new FakeEl('.qd-line.is-error', '일부 출처를 읽지 못했어요.');
+  const qdInlineErr = new FakeEl('.qd-inline-error', '불러오지 못했어요.');
+  const qdBusyEmpty = new FakeEl(['.qd-empty[aria-busy="true"]', '.qd-empty'], '다음 안건을 불러오고 있어요.');
+  const obBusy = new FakeEl(['.ob-empty[aria-busy="true"]', '.ob-empty'], '현황판을 불러오고 있어요.');
+  const obErr = new FakeEl(['.ob-empty.is-error', '.ob-empty'], '현황판을 불러오지 못했어요.');
+  const obEmpty = new FakeEl('.ob-empty', '아직 보낸 지시가 없어요.');
+  const obInlineErr = new FakeEl('.ob-inline-error', '지시를 보내지 못했어요.');
+  const ocBusy = new FakeEl(['.oc-empty[aria-busy="true"]', '.oc-empty'], '조종석 상태를 불러오고 있어요.');
+  const ocErr = new FakeEl(['.oc-empty.is-error', '.oc-empty'], '조종석 상태를 불러오지 못했어요.');
+  const ocHistEmpty = new FakeEl('.oc-history-empty', '아직 보낸 원격 명령이 없어요.');
+  const ocInlineErr = new FakeEl('.oc-inline-error', '원격 명령을 보내지 못했어요.');
+  const all = [qdLoad, qdDone, qdErr, qdInlineErr, qdBusyEmpty, obBusy, obErr, obEmpty, obInlineErr, ocBusy, ocErr, ocHistEmpty, ocInlineErr];
+  ctx.root = fakeRoot(all);
+
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), all.length);
+  for (const el of all) assert.equal(el.html.length, 1, 'exactly one stage: ' + el.sel);
+  assert.match(qdLoad.html[0][1], /data-size="inline" data-actor="solio" data-mood="scan"/);
+  assert.match(qdDone.html[0][1], /data-size="inline" data-actor="duo" data-mood="happy"/);
+  assert.match(qdErr.html[0][1], /data-size="inline" data-actor="mongle" data-mood="curious"/);
+  assert.match(qdInlineErr.html[0][1], /data-size="inline" data-actor="mongle" data-mood="curious"/);
+  assert.match(qdBusyEmpty.html[0][1], /data-size="compact" data-actor="solio" data-mood="scan"/);
+  assert.match(obBusy.html[0][1], /data-size="stage" data-actor="solio" data-mood="scan"/);
+  assert.match(obErr.html[0][1], /data-size="stage" data-actor="mongle" data-mood="curious"/);
+  assert.match(obEmpty.html[0][1], /data-size="stage" data-actor="mongle" data-mood="curious"/);
+  assert.match(obInlineErr.html[0][1], /data-size="inline" data-actor="mongle" data-mood="curious"/);
+  assert.match(ocBusy.html[0][1], /data-size="stage" data-actor="solio" data-mood="scan"/);
+  assert.match(ocErr.html[0][1], /data-size="stage" data-actor="mongle" data-mood="curious"/);
+  assert.match(ocHistEmpty.html[0][1], /data-size="inline" data-actor="mongle" data-mood="curious"/);
+  assert.match(ocInlineErr.html[0][1], /data-size="inline" data-actor="mongle" data-mood="curious"/);
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 0, 'idempotent second pass');
+
+  // 로딩에서 빈 상태/오류로 전환될 때 솔리오를 깔끔히 떼고 몽글로 갈아 끼운다
+  qdBusyEmpty.sels = ['.qd-empty'];
+  qdBusyEmpty.textContent = '이 출처에는 남은 안건이 없어요.';
+  obBusy.sels = ['.ob-empty'];
+  obBusy.textContent = '이 단계에 있는 장이 없어요.';
+  ocBusy.sels = ['.oc-empty.is-error', '.oc-empty'];
+  ocBusy.textContent = '불러오지 못했어요.';
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 3);
+  assert.equal(qdBusyEmpty.html.length, 1);
+  assert.match(qdBusyEmpty.html[0][1], /data-size="compact" data-actor="mongle" data-mood="curious"/);
+  assert.equal(obBusy.html.length, 1);
+  assert.match(obBusy.html[0][1], /data-size="stage" data-actor="mongle" data-mood="curious"/);
+  assert.equal(ocBusy.html.length, 1);
+  assert.match(ocBusy.html[0][1], /data-size="stage" data-actor="mongle" data-mood="curious"/);
+
+  // 5대 화면 단추도 처리 중 숨 쉬는 점을 지원한다
+  assert.match(jelly, /const WJ_BTN='[^']*\.qd-btn,\.ob-btn,\.oc-btn'/);
+  assert.ok(plain.includes('.synk-workspace :is(.qd-btn,.ob-btn,.oc-btn):is([aria-busy="true"],[data-wj-busy="1"])::after{'));
+  assert.match(plain, /@media \(prefers-reduced-motion:reduce\)\{[\s\S]*\.synk-workspace :is\(\.qd-btn,\.ob-btn,\.oc-btn\):is\(\[aria-busy="true"\],\[data-wj-busy="1"\]\)::after\{animation:none!important\}/);
+  const style = read('./public/style.css').replace(/\r\n/g, '\n');
+  assert.match(style, /\.ws-motion-stage\[data-size="inline"\]\[data-actor="duo"\] \{ width: 46px; \}/);
+  assert.match(style, /\.qd-line\.is-done\[data-wj-motion\] > \.qd-done-mark \{\s*display: none;\s*\}/);
+});

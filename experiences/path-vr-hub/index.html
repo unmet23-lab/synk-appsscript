@@ -16,12 +16,14 @@
   <meta name="twitter:card" content="summary_large_image" />
   <title>SYNK PATH | 한국 일터 실사 VR</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23110e0b'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23e8c680' stroke-width='2.4'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <header class="hub-top">
     <a class="hub-brand" href="/study-abroad/">SYNK PATH</a>
     <div class="hub-top-actions">
+      <button id="btn-open-class" class="class-trigger" type="button">교실 수업</button>
+      <a id="link-partners" class="partners-link" href="/path/partners/">기관 안내</a>
       <button id="btn-open-kit" class="kit-trigger" type="button">현장 키트</button>
       <button id="btn-open-qr" class="qr-trigger" type="button">현장 QR</button>
       <div id="lang-switch" class="lang-switch" role="group" aria-label="언어 선택">
@@ -29,6 +31,8 @@
         <button type="button" class="lang-btn" data-lang="mn" aria-pressed="false" lang="mn">MN</button>
         <button type="button" class="lang-btn" data-lang="en" aria-pressed="false" lang="en">EN</button>
         <button type="button" class="lang-btn" data-lang="vi" aria-pressed="false" lang="vi">VI</button>
+        <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false" lang="zh">ZH</button>
+        <button type="button" class="lang-btn" data-lang="uz" aria-pressed="false" lang="uz">UZ</button>
       </div>
     </div>
   </header>
@@ -76,6 +80,51 @@
         <span class="passport-chip passport-chip-care" role="listitem" data-stamp-chip="care">요양보호사 지원 면접</span>
       </div>
       <p id="passport-toast" class="save-toast" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section id="daily-mission-sec" class="daily-sec" aria-labelledby="daily-title">
+      <div class="daily-head">
+        <div class="daily-copy">
+          <p id="daily-eyebrow" class="daily-eyebrow">매일 5분 실전 루틴</p>
+          <h2 id="daily-title" class="daily-title">오늘의 5분 출근 미션</h2>
+          <p id="daily-sub" class="daily-sub">매일 바뀌는 일터 한 곳을 5분만 연습하고 7일 연속 출근 달력을 채워 보세요. 기록은 이 기기에만 남습니다.</p>
+        </div>
+        <div class="daily-meta">
+          <span id="daily-streak" class="daily-streak" aria-live="polite">연속 출근 0일 / 7일</span>
+          <p class="daily-job"><span id="daily-job-label" class="daily-job-label">오늘의 일터</span><strong id="daily-job-name" class="daily-job-name">호텔 프런트</strong></p>
+        </div>
+      </div>
+      <ol id="daily-calendar" class="daily-calendar" aria-label="7일 연속 출근 달력">
+        <li class="daily-day" data-daily-day="1">1일차</li>
+        <li class="daily-day" data-daily-day="2">2일차</li>
+        <li class="daily-day" data-daily-day="3">3일차</li>
+        <li class="daily-day" data-daily-day="4">4일차</li>
+        <li class="daily-day" data-daily-day="5">5일차</li>
+        <li class="daily-day" data-daily-day="6">6일차</li>
+        <li class="daily-day" data-daily-day="7">7일차</li>
+      </ol>
+      <ol class="daily-steps">
+        <li class="daily-step" data-daily-step="phrases">
+          <span id="daily-step1-title" class="daily-step-title">1. 오늘의 표현 3문장 따라 말하기</span>
+          <span class="daily-step-status" data-daily-status="phrases">도전 전</span>
+          <button id="btn-daily-phrases" class="daily-step-btn" type="button">0.8배속 연습 열기</button>
+        </li>
+        <li class="daily-step" data-daily-step="quiz">
+          <span id="daily-step2-title" class="daily-step-title">2. 블라인드 듣기 퀴즈 3문항 풀기</span>
+          <span class="daily-step-status" data-daily-status="quiz">도전 전</span>
+          <button id="btn-daily-quiz" class="daily-step-btn" type="button">듣기 퀴즈 열기</button>
+        </li>
+        <li class="daily-step" data-daily-step="shift">
+          <span id="daily-step3-title" class="daily-step-title">3. 오늘의 실사 일터 1곳 체험하기</span>
+          <span class="daily-step-status" data-daily-status="shift">도전 전</span>
+          <a id="link-daily-shift" class="daily-step-btn" href="/path/workday/">오늘의 일터 열기</a>
+        </li>
+      </ol>
+      <div class="daily-actions">
+        <button id="btn-save-daily" class="daily-card-btn" type="button" disabled>출근 인증 카드 저장</button>
+        <button id="btn-share-daily" class="daily-card-btn daily-card-share" type="button" disabled>출근 인증 카드 공유</button>
+      </div>
+      <p id="daily-toast" class="save-toast" role="status" aria-live="polite" hidden></p>
     </section>
 
     <section id="explorer-sec" class="explorer-sec" aria-labelledby="explorer-title">
@@ -302,6 +351,8 @@
             <button type="button" class="kit-chip" data-kit-lang="mn" aria-pressed="false">MN</button>
             <button type="button" class="kit-chip" data-kit-lang="en" aria-pressed="false">EN</button>
             <button type="button" class="kit-chip" data-kit-lang="vi" aria-pressed="false">VI</button>
+            <button type="button" class="kit-chip" data-kit-lang="zh" aria-pressed="false">ZH</button>
+            <button type="button" class="kit-chip" data-kit-lang="uz" aria-pressed="false">UZ</button>
           </div>
         </div>
         <div class="kit-field">
@@ -327,6 +378,80 @@
     </div>
   </div>
 
+  <div id="class-modal" class="qr-modal" role="dialog" aria-modal="true" aria-labelledby="class-title" hidden>
+    <div class="qr-backdrop" data-class-close></div>
+    <div class="qr-dialog kit-dialog class-dialog">
+      <div class="qr-head">
+        <h2 id="class-title" class="qr-title">어학당과 대학 교실 수업 자료</h2>
+        <button id="btn-close-class" class="qr-close" type="button" aria-label="닫기">×</button>
+      </div>
+      <p id="class-sub" class="qr-sub">4주 실전 한국어 수업에 맞춰 큰 화면 발표 모드와 학생용 A4 인쇄 워크시트를 바로 열어 쓸 수 있습니다.</p>
+      <div class="kit-field">
+        <span id="class-week-label" class="kit-label">수업 주차</span>
+        <div id="class-week-group" class="kit-chips" role="group" aria-labelledby="class-week-label">
+            <button type="button" class="kit-chip" data-class-week="week1" aria-pressed="true">1주차</button>
+            <button type="button" class="kit-chip" data-class-week="week2" aria-pressed="false">2주차</button>
+            <button type="button" class="kit-chip" data-class-week="week3" aria-pressed="false">3주차</button>
+            <button type="button" class="kit-chip" data-class-week="week4" aria-pressed="false">4주차</button>
+        </div>
+      </div>
+      <div class="kit-field">
+        <span id="class-lang-label" class="kit-label">번역 언어</span>
+        <div id="class-lang-group" class="kit-chips" role="group" aria-labelledby="class-lang-label">
+            <button type="button" class="kit-chip" data-class-lang="ko" aria-pressed="true">KO</button>
+            <button type="button" class="kit-chip" data-class-lang="mn" aria-pressed="false">MN</button>
+            <button type="button" class="kit-chip" data-class-lang="en" aria-pressed="false">EN</button>
+            <button type="button" class="kit-chip" data-class-lang="vi" aria-pressed="false">VI</button>
+            <button type="button" class="kit-chip" data-class-lang="zh" aria-pressed="false">ZH</button>
+            <button type="button" class="kit-chip" data-class-lang="uz" aria-pressed="false">UZ</button>
+        </div>
+      </div>
+      <section class="kit-section" aria-labelledby="class-week-title">
+        <h3 id="class-week-title" class="kit-section-title">1주차: 환대와 첫 응대 (호텔과 카페)</h3>
+        <p id="class-flow" class="class-flow">45분 수업 흐름: 10분 표현 듣기 → 10분 0.8배속 따라 말하기 → 15분 스마트폰 실사 VR 체험 → 10분 기록 카드 공유</p>
+        <p id="class-preview-head" class="kit-label">이번 주 6문장</p>
+        <ol id="class-preview" class="class-preview"></ol>
+      </section>
+      <div class="qr-actions">
+        <button id="btn-class-present" class="qr-btn qr-btn-gold" type="button">큰 화면 수업 발표 시작</button>
+        <button id="btn-class-worksheet" class="qr-btn qr-btn-ghost" type="button">A4 과제 워크시트 저장 (흰 바탕 인쇄용)</button>
+      </div>
+      <a id="link-class-partners" class="class-partners-link" href="/path/partners/">기관 도입 안내 보기</a>
+      <p id="class-toast" class="save-toast" role="status" aria-live="polite" hidden></p>
+    </div>
+  </div>
+
+  <div id="class-present-modal" class="present-modal" role="dialog" aria-modal="true" aria-labelledby="present-week" hidden>
+    <div class="present-inner">
+      <div class="present-top">
+        <span id="present-week" class="present-week">1주차</span>
+        <span id="present-step" class="present-step" aria-live="polite">문장 1 / 6</span>
+        <button id="btn-present-exit" class="present-exit" type="button">발표 마치기</button>
+      </div>
+      <div class="present-body">
+        <div class="present-main">
+          <p id="present-job" class="present-job">호텔 프런트</p>
+          <p id="present-speaker" class="present-speaker"></p>
+          <p id="present-ko" class="present-ko" lang="ko"></p>
+          <p id="present-tr" class="present-tr" hidden></p>
+          <div class="present-controls">
+            <button id="btn-present-play" class="present-btn present-btn-gold" type="button" aria-pressed="false">원어민 음성 재생</button>
+            <button id="btn-present-slow" class="present-btn" type="button" aria-pressed="false">0.8배속 천천히</button>
+            <button id="btn-present-tr" class="present-btn" type="button" aria-pressed="false">모국어 번역 보이기</button>
+            <button id="btn-present-prev" class="present-btn" type="button">이전 문장</button>
+            <button id="btn-present-next" class="present-btn" type="button">다음 문장</button>
+          </div>
+          <p id="present-keys" class="present-keys">좌우 화살표로 넘기고 Space로 재생하며 Esc로 마칩니다</p>
+        </div>
+        <aside class="present-qr">
+          <div id="present-qr-svg" class="present-qr-svg"></div>
+          <p id="present-qr-hint" class="present-qr-hint">학생 스마트폰으로 찍어 지금 일터 바로 열기</p>
+          <p id="present-qr-url" class="present-qr-url">https://synk.im/path/workday/</p>
+        </aside>
+      </div>
+    </div>
+  </div>
+
   <div id="booth-attract" class="booth-attract" role="dialog" aria-modal="true" aria-labelledby="booth-attract-title" hidden>
     <div class="booth-media-layer" aria-hidden="true">
       <img id="booth-slide-img" class="booth-slide-img" src="assets/cards/hotel.webp" alt="" />
@@ -349,6 +474,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.mjs?v=4"></script>
+  <script type="module" src="app.mjs?v=5"></script>
 </body>
 </html>

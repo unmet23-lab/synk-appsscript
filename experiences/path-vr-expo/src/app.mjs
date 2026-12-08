@@ -31,8 +31,8 @@ import {
   tr,
   voiceHintView,
   withLang
-} from './i18n_hints.mjs?v=4';
-import { buildRecordCardModel, downloadRecordCard, shareRecordCard, formatCardDate } from './record_card.mjs?v=2';
+} from './i18n_hints.mjs?v=5';
+import { buildRecordCardModel, downloadRecordCard, shareRecordCard, formatCardDate } from './record_card.mjs?v=3';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -42,6 +42,8 @@ const PATIENCE_TICK_MS = 400;
 const PHONE_FIRST_MS = 4000;
 const PHONE_EVERY_MS = 11000;
 const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
+// Simplified Chinese glyphs need the script subtag on lang attributes.
+const htmlLang = (code) => (code === 'zh' ? 'zh-Hans' : code);
 const ALL_HINT_LANG_KEYS = ['synk-path-airport-hint-lang', 'synk-path-medical-hint-lang', 'synk-path-kbeauty-hint-lang', 'synk-path-cafe-hint-lang', 'synk-path-startup-hint-lang'];
 
 function recordCompletionStamp(jobId, meta = {}) {
@@ -157,7 +159,7 @@ async function boot() {
     ko.textContent = lines.ko;
     const trLine = document.createElement('span');
     trLine.className = 'cap-tr';
-    trLine.lang = ui.lang;
+    trLine.lang = htmlLang(ui.lang);
     trLine.textContent = lines.tr;
     trLine.classList.toggle('hidden', !lines.tr);
     el.replaceChildren(ko, trLine);
@@ -374,7 +376,7 @@ async function boot() {
     $('btn-voice-skip').classList.toggle('emphasis', VOICE_STUCK.includes(ui.voiceCode));
   }
 
-  // Speaking helper for mn, en and vi: what to do in the student's language and a Korean line to say.
+  // Speaking helper for every hint language: what to do in the student's language and a Korean line to say.
   function renderVoiceHint(snap) {
     const box = $('voice-hint-box');
     const view = voiceHintView(ui.lang, snap, pilot);
@@ -443,7 +445,7 @@ async function boot() {
       if (tipTr) {
         const p = document.createElement('p');
         p.className = 'case-tip-tr';
-        p.lang = ui.lang;
+        p.lang = htmlLang(ui.lang);
         p.textContent = tipTr;
         card.append(p);
       }
@@ -767,7 +769,7 @@ async function boot() {
   function applyLang(lang, { push = false } = {}) {
     ui.lang = normalizeLang(lang);
     const L = ui.lang;
-    document.documentElement.lang = L;
+    document.documentElement.lang = htmlLang(L);
     document.querySelectorAll('.lang-opt').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === L ? 'true' : 'false'));
     if (push) {
       const url = new URL(location.href);

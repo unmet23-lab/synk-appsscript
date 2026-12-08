@@ -58,6 +58,31 @@ const icons = {
 };
 const icon = (name) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${icons[name] || icons.chat}</svg>`;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cmMotionSeq = 0;
+const CM_MONGLE_BODY = 'M56 36C74 36 84 52 85 70C86 80 87 87 88 92Q80 99 72 93Q64 99 56 93Q48 99 40 93Q32 99 24 92C25 87 26 80 27 70C28 52 38 36 56 36Z';
+const CM_MONGLE_STITCH = 'M83 86.5Q78 92 72 88Q64 92.5 56 88Q48 92.5 40 88Q34 92 29 86.5';
+const CM_SOLIO_EYE = [[0,-2],[-1,-1],[0,-1],[1,-1],[-1,0],[0,0],[1,0],[-1,1],[0,1],[1,1],[0,2]];
+function messengerCharSvg(actor = 'solio', mood = 'scan', size = 'stage'){
+  const who = actor === 'mongle' ? 'mongle' : 'solio';
+  const how = mood === 'curious' || mood === 'happy' || mood === 'calm' ? mood : 'scan';
+  const sz = size === 'inline' || size === 'boot' ? size : 'stage';
+  const idPrefix = `cm-c${++cmMotionSeq}-`;
+  const defs = `<defs><linearGradient id="${idPrefix}mongle-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F28973"></stop><stop offset=".55" stop-color="#E66E56"></stop><stop offset="1" stop-color="#C24E3A"></stop></linearGradient><radialGradient id="${idPrefix}mongle-hi" cx="38%" cy="30%" r="62%"><stop offset="0" stop-color="#FFE9DF" stop-opacity=".34"></stop><stop offset=".6" stop-color="#FFE9DF" stop-opacity="0"></stop><stop offset="1" stop-color="#7A2A1C" stop-opacity=".16"></stop></radialGradient><radialGradient id="${idPrefix}solio-g" cx="35%" cy="28%" r="78%"><stop offset="0" stop-color="#48474D"></stop><stop offset=".55" stop-color="#1E1E22"></stop><stop offset="1" stop-color="#0E0E11"></stop></radialGradient><radialGradient id="${idPrefix}solio-rim" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFFAF2" stop-opacity=".22"></stop><stop offset="1" stop-color="#FFFAF2" stop-opacity="0"></stop></radialGradient><radialGradient id="${idPrefix}eye-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFF6E5" stop-opacity=".46"></stop><stop offset="1" stop-color="#FFF6E5" stop-opacity="0"></stop></radialGradient></defs>`;
+  let box = '0 0 64 64', body = '';
+  if(who === 'mongle'){
+    box = '18 26 76 80';
+    body = `<ellipse class="cm-m-shadow" cx="56" cy="99.5" rx="27" ry="3.6" fill="#5A4000" fill-opacity=".2"></ellipse><g class="cm-m-wrap"><path d="${CM_MONGLE_BODY}" fill="url(#${idPrefix}mongle-g)"></path><path d="${CM_MONGLE_BODY}" fill="url(#${idPrefix}mongle-hi)"></path><path d="${CM_MONGLE_STITCH}" fill="none" stroke="#F0E8DA" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="3.2 4.2"></path><g class="cm-m-eyes"><circle cx="48" cy="63" r="3.7" fill="#121212"></circle><circle cx="64" cy="63" r="3.7" fill="#121212"></circle><circle cx="46.8" cy="61.7" r="1.05" fill="#FFFFFF"></circle><circle cx="62.8" cy="61.7" r="1.05" fill="#FFFFFF"></circle></g></g>`;
+  }else{
+    const f = n => +n.toFixed(2), cx = 32, cy = 27, r = 20, k = r / 23, ex = 7.4 * k, ey = cy + 1.6 * k, sx = 2.05 * k, sy = 1.85 * k, dr = f(.72 * k), eyes = [cx - ex, cx + ex];
+    const glow = eyes.map(ecx => `<circle cx="${f(ecx)}" cy="${f(ey)}" r="${f(5.5 * k)}" fill="url(#${idPrefix}eye-glow)"></circle>`).join('');
+    const dots = eyes.map(ecx => CM_SOLIO_EYE.map(([col, row]) => `<circle cx="${f(ecx + col * sx)}" cy="${f(ey + row * sy)}" r="${dr}" fill="#FFF6E5"></circle>`).join('')).join('');
+    body = `<ellipse class="cm-s-shadow" cx="${cx}" cy="58.5" rx="${f(r * .72)}" ry="${f(Math.max(2.2, 3.2 * k))}" fill="#2A1E00" fill-opacity=".16"></ellipse><g class="cm-s-wrap"><circle class="cm-s-rim-ring" cx="${cx}" cy="${cy}" r="${f(r + .7)}" fill="none" stroke="#FFF6E5" stroke-width="1" stroke-opacity="0"></circle><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${idPrefix}solio-g)"></circle><ellipse cx="${f(cx - r * .38)}" cy="${f(cy - r * .46)}" rx="${f(r * .4)}" ry="${f(r * .24)}" transform="rotate(-32 ${f(cx - r * .38)} ${f(cy - r * .46)})" fill="url(#${idPrefix}solio-rim)"></ellipse><g class="cm-s-eyes"><g class="cm-s-blink">${glow}${dots}</g></g></g>`;
+  }
+  return `<span class="cm-motion-stage" data-actor="${who}" data-mood="${how}" data-size="${sz}" aria-hidden="true"><svg class="cm-char-svg" viewBox="${box}" aria-hidden="true" focusable="false">${defs}${body}</svg></span>`;
+}
+function messengerLoadingHtml(label, { roleStatus = false } = {}){
+  return `<div class="message-loading"${roleStatus ? ' role="status"' : ''}>${messengerCharSvg('solio', 'scan', 'inline')}<span>${esc(label)}</span></div>`;
+}
 const id = value => encodeURIComponent(value);
 const initials = name => [...(name || '?')].slice(0,2).join('');
 const color = name => [...(name || '')].reduce((sum,c) => sum + c.charCodeAt(0),0) % 5;
@@ -170,7 +195,7 @@ function resumeBootRecovery(){if(bootRecovery.phase==='waiting'&&bootRecoveryVis
 async function boot(){
   if(bootRecovery.phase==='loading'||bootRecovery.phase==='closed')return;
   clearTimeout(bootRecovery.timer);bootRecovery.timer=null;
-  if(bootRecovery.attempt||bootRecovery.phase==='failed')app.innerHTML='<div class="boot"><span class="spinner"></span><p role="status">메신저에 다시 연결하고 있어요.</p></div>';
+  if(bootRecovery.attempt||bootRecovery.phase==='failed')app.innerHTML=`<div class="boot">${messengerCharSvg('solio','scan','stage')}<p role="status">메신저에 다시 연결하고 있어요.</p><span class="cm-loading-line" aria-hidden="true"></span></div>`;
   moduleReady=false;bootRecovery.phase='loading';
   const generation=++bootRecovery.generation,controller=new AbortController();bootRecovery.controller=controller;
   const deadline=new Promise((_,reject)=>{bootRecovery.timeout=setTimeout(()=>{const error=Object.assign(new Error('응답이 늦어 자동으로 다시 연결할게요.'),{name:'TimeoutError'});controller.abort(error);reject(error);},10000);});
@@ -185,7 +210,7 @@ async function boot(){
     const transient=error.name==='TimeoutError'||(!error.status&&error.name==='TypeError')||error.status===429||error.status>=500&&error.status<=599;
     bootRecovery.phase=transient?'waiting':'failed';if(transient)bootRecovery.attempt++;
     const delay=Math.min(30000,2000*2**Math.min(bootRecovery.attempt-1,4));
-    app.innerHTML=`<div class="boot"><div class="page-error"><h2>${transient?'잠시 연결을 기다리고 있어요':'메신저에 연결하지 못했어요'}</h2><p class="muted" role="status">${transient?`${delay/1000}초 뒤 자동으로 다시 연결할게요.`:'로그인 상태와 접근 권한을 확인해 주세요.'}</p><p class="tiny muted">${esc(error.message)}</p><button class="button primary" id="retry-boot">지금 다시 연결</button></div></div>`;
+    app.innerHTML=`<div class="boot"><div class="page-error">${messengerCharSvg('mongle','curious','stage')}<h2>${transient?'잠시 연결을 기다리고 있어요':'메신저에 연결하지 못했어요'}</h2><p class="muted" role="status">${transient?`${delay/1000}초 뒤 자동으로 다시 연결할게요.`:'로그인 상태와 접근 권한을 확인해 주세요.'}</p><p class="tiny muted">${esc(error.message)}</p><button class="button primary" id="retry-boot">지금 다시 연결</button></div></div>`;
     $('#retry-boot').onclick=()=>void boot();announceWorkspaceReady();if(transient)scheduleBootRecovery(delay);
   }
 }
@@ -416,7 +441,7 @@ async function selectChannel(channelId, {keepDrawer=false} = {}){
   $('#composer-input').value=readDraft();$('#composer-input').placeholder=channel.kind==='self'?'메모, 아이디어, 보관할 파일을 남겨 보세요':`${channel.name}에 메시지 보내기`;resizeComposer();renderQueue();updateSend();setMode('chat');if(!canWriteMessages())$('#composer-input').placeholder='보기 전용 계정이에요.';
   syncComposerAccess();
   $('#channel-options')?.classList.toggle('hidden',channel.kind!=='channel'||!channel.canManage||!canWriteMessages());
-  $('#message-list').classList.remove('empty');$('#message-list').innerHTML='<div class="message-loading"><span class="spinner"></span>대화를 불러오고 있어요.</div>';
+  $('#message-list').classList.remove('empty');$('#message-list').innerHTML=messengerLoadingHtml('대화를 불러오고 있어요.');
   // An SSE refresh can finish while this first request is pending. Only replace
   // the initial snapshot; a failed refresh still leaves it available as fallback.
   let expectedMessages=state.messages;
@@ -783,7 +808,7 @@ async function loadFiles({append=false,preserve=false}={}){
   const channelId=state.channelId,wrap=$('#file-results'),seq=++state.filesSeq;if(!channelId||!wrap||state.mode!=='files')return;
   const offset=append?state.sharedFiles.length:0,target=preserve?Math.max(50,state.sharedFiles.length):50,query=new URLSearchParams({limit:'50',offset:String(offset)});
   if(state.fileScope==='channel')query.set('channelId',channelId);if(state.fileQuery.trim())query.set('q',state.fileQuery.trim());if(state.fileType!=='all')query.set('type',state.fileType);
-  if(!append&&!preserve)wrap.innerHTML='<div class="message-loading"><span class="spinner"></span>파일을 불러오고 있어요.</div>';
+  if(!append&&!preserve)wrap.innerHTML=messengerLoadingHtml('파일을 불러오고 있어요.');
   try{let result=await api(`/api/files?${query}`),files=result.files;
     while(preserve&&result.hasMore&&result.files.length&&files.length<target){if(seq!==state.filesSeq||channelId!==state.channelId||state.mode!=='files')return;query.set('offset',String(files.length));result=await api(`/api/files?${query}`);files.push(...result.files);}
     if(seq!==state.filesSeq||channelId!==state.channelId||state.mode!=='files')return;state.sharedFiles=append?[...state.sharedFiles,...files]:files;
@@ -813,7 +838,7 @@ async function runSearch({append=false}={}){
   if(from&&to&&from>to){body.innerHTML='<div class="drawer-empty">끝 날짜를 시작 날짜보다 뒤로 골라 주세요.</div>';return;}
   if(!q&&!authorId&&!from&&!to&&!fileType){body.innerHTML=`<div class="drawer-empty">${icon('search')}단어를 적거나 작성자·날짜·파일 종류를 골라 보세요.</div>`;return;}
   const offset=append?state.searchMessages.length:0,query=new URLSearchParams({q,offset:String(offset),limit:'30'});if(scope)query.set('channelId',state.channelId);for(const [key,value]of Object.entries({authorId,from,to,fileType}))if(value)query.set(key,value);
-  if(!append)body.innerHTML='<div class="message-loading"><span class="spinner"></span>찾고 있어요.</div>';
+  if(!append)body.innerHTML=messengerLoadingHtml('찾고 있어요.');
   try{const result=await api(`/api/search?${query}`);if(seq!==state.searchSeq||state.drawer!=='search')return;state.searchMessages=append?[...state.searchMessages,...result.messages]:result.messages;
     body.innerHTML=state.searchMessages.length?`<p class="tiny muted search-count">${state.searchMessages.length}개${result.hasMore?' 넘게':''} 찾았어요</p>${state.searchMessages.map(message=>`<button class="search-result" data-result="${esc(message.id)}"><div class="result-channel">${esc(state.channels.find(c=>c.id===message.channelId)?.name||'대화')}</div><div class="result-author">${esc(message.user.name)}</div><p>${esc(message.body||message.workspaceLink?.title||message.files.map(f=>f.name).join(', '))}</p><div class="result-footer">${shortDate(message.createdAt)} · ${timeLabel(message.createdAt)}</div></button>`).join('')}${result.hasMore?'<button class="button personal-more" id="search-more">더 보기</button>':''}`:`<div class="drawer-empty">${icon('search')}맞는 메시지가 없어요.<br>다른 단어나 조건으로 찾아보세요.</div>`;
     $$('[data-result]',body).forEach(button=>button.onclick=()=>openSearchMessage(state.searchMessages.find(m=>m.id===button.dataset.result)));$('#search-more')?.addEventListener('click',event=>{event.currentTarget.disabled=true;runSearch({append:true});});
@@ -955,7 +980,7 @@ async function leaveProjectChannel(channelId,button,version=modalVersion){
 }
 function deletedProjectRows(channels){return channels.length?`<div class="deleted-project-list">${channels.map(channel=>`<article class="deleted-project-row"><div><strong>${esc(channel.name)}</strong><span>${channel.scope==='private'?'고른 크루만':'전체 공개'} · 참여 크루 ${projectParticipantCount(channel)}명</span><small>${esc(dateLabel(channel.deletedAt))} ${channel.archivedByLeave?'보관 · 마지막 사람이 나간 방':'삭제'}</small></div><button type="button" class="button" data-restore-project="${esc(channel.id)}">복원</button></article>`).join('')}</div>`:'<div class="drawer-empty"><strong>삭제하거나 보관한 대화방이 없어요.</strong><p>내가 복원할 수 있는 프로젝트방이 여기에 모여요.</p></div>';}
 async function deletedProjectsDialog(){
-  openModal('삭제된 대화방','<p class="modal-description">삭제했거나 모두 나간 프로젝트방이에요.<br>복원하면 참여 크루가 지난 대화와 파일을 다시 봐요.</p><div id="deleted-project-list"><div class="message-loading"><span class="spinner"></span>불러오고 있어요.</div></div><div id="modal-error" class="form-error hidden" role="alert"></div>');const version=modalVersion;
+  openModal('삭제된 대화방',`<p class="modal-description">삭제했거나 모두 나간 프로젝트방이에요.<br>복원하면 참여 크루가 지난 대화와 파일을 다시 봐요.</p><div id="deleted-project-list">${messengerLoadingHtml('불러오고 있어요.')}</div><div id="modal-error" class="form-error hidden" role="alert"></div>`);const version=modalVersion;
   try{const result=await api('/api/channels/deleted');if(version!==modalVersion||!modal.open)return;const channels=result.channels.filter(canRestoreProject);$('#deleted-project-list').innerHTML=deletedProjectRows(channels);for(const button of $$('[data-restore-project]',modal))button.onclick=()=>restoreProjectChannel(channels.find(channel=>channel.id===button.dataset.restoreProject),button,version);}
   catch(error){if(version===modalVersion&&modal.open){$('#deleted-project-list').innerHTML='<button class="button" id="retry-deleted-projects">다시 불러오기</button>';$('#retry-deleted-projects').onclick=deletedProjectsDialog;formError(error.message);}}
 }
@@ -969,7 +994,7 @@ function editMessageDialog(message){if(!canPostMessage(message))return;openModal
 function deleteMessageDialog(message){if(!canWriteMessages())return;openModal('메시지를 삭제할까요?',`<p class="modal-description">${message.files.length?'메시지와 첨부한 파일이 함께 삭제돼요.':'삭제하면 되돌릴 수 없어요.'}</p><div id="modal-error" class="form-error hidden" role="alert"></div><div class="modal-actions"><button class="button" id="cancel-delete">취소</button><button class="button danger" id="confirm-delete">삭제</button></div>`);$('#cancel-delete').onclick=()=>modal.close();$('#confirm-delete').onclick=async event=>{event.target.disabled=true;try{await api(`/api/messages/${id(message.id)}`,{method:'DELETE'});state.messages=state.messages.filter(m=>m.id!==message.id);modal.close();renderMessages({preserve:true});toast('메시지를 삭제했어요.');}catch(error){formError(error.message);event.target.disabled=false;}};}
 function reactionDialog(message){if(message?!canWriteMessages():!canPostToChannel())return;openModal(message?'반응 남기기':'이모지 넣기',`<div class="reaction-picker">${['👍','❤️','✅','👀','🎉'].map(emoji=>`<button data-picker="${emoji}" aria-label="${emoji}">${emoji}</button>`).join('')}</div>`);$$('[data-picker]',modal).forEach(button=>button.onclick=()=>{modal.close();if(message)toggleReaction(message,button.dataset.picker);else{if(!canPostToChannel())return;const box=$('#composer-input'),start=box.selectionStart;box.setRangeText(button.dataset.picker,start,box.selectionEnd,'end');box.focus();saveDraft();resizeComposer();updateSend();}});}
 async function settingsDialog(){
-  openModal('워크스페이스',`<div class="message-loading"><span class="spinner"></span>현황을 불러오고 있어요.</div>`);
+  openModal('워크스페이스',messengerLoadingHtml('현황을 불러오고 있어요.'));
   const version=modalVersion;
   try{
     const data=await api('/api/storage');if(!modal.open||version!==modalVersion)return;
@@ -1019,7 +1044,7 @@ function renderDrivePanel(status){
 async function refreshDriveStatus(){
   const panel=$('#drive-storage-panel');if(!panel||state.user?.role!=='owner')return;
   const button=$('#drive-refresh');if(button){button.disabled=true;button.textContent='확인 중…';}
-  else panel.innerHTML='<div class="message-loading"><span class="spinner"></span>파일 저장소 상태를 불러오고 있어요.</div>';
+  else panel.innerHTML=messengerLoadingHtml('파일 저장소 상태를 불러오고 있어요.');
   try{const status=await api('/api/storage/drive');if(panel.isConnected)renderDrivePanel(status);}
   catch(error){
     if(!panel.isConnected)return;
@@ -1106,7 +1131,7 @@ async function togglePin(message,button){
 }
 async function loadPins({preserve=false}={}){
   const channelId=state.channelId,seq=++state.pinsSeq,wrap=$('#pins-view');if(!channelId||!wrap)return;
-  if(!preserve)wrap.innerHTML='<div class="message-loading"><span class="spinner"></span>고정 메시지를 불러오고 있어요.</div>';
+  if(!preserve)wrap.innerHTML=messengerLoadingHtml('고정 메시지를 불러오고 있어요.');
   try{const result=await api(`/api/channels/${id(channelId)}/pins`);if(seq!==state.pinsSeq||channelId!==state.channelId||state.mode!=='pins')return;state.pins=result.messages;wrap.innerHTML=`<div class="files-view-title"><button type="button" class="text-button view-back" data-action="view-back">${icon('back')}대화로</button><div><h2>고정 메시지</h2><p class="view-description">다시 찾을 공지와 결정을 여기에 모아 둬요.</p></div><span class="tag">${state.pins.length}개</span></div>${state.pins.length?`<div class="pinned-messages">${state.pins.map(message=>messageHtml(message,{panel:true})).join('')}</div>`:`<div class="large-empty"><div class="empty-tile">${icon('pin')}</div><strong>고정한 메시지가 없어요</strong><p>메시지의 고정 단추를 누르면<br>이 대화방 사람 모두가 여기서 봐요.</p><button class="button" data-pins-chat>대화로 돌아가기</button></div>`}`;$('[data-pins-chat]',wrap)?.addEventListener('click',()=>setMode('chat'));}
   catch(error){if(seq!==state.pinsSeq)return;wrap.innerHTML=`<div class="large-empty"><p>${esc(error.message)}</p><button class="button" data-retry-pins>다시 불러오기</button></div>`;$('[data-retry-pins]',wrap)?.addEventListener('click',loadPins);}
 }
@@ -1118,7 +1143,7 @@ async function openThread(message){
 async function loadThread(messageId,{before=null,preserve=false}={}){
   const channelId=state.channelId,seq=++state.threadSeq,body=$('#drawer-body');if(state.drawer!=='thread'||!body)return;
   const previous=before?state.thread?.messages||[]:[],target=preserve?Math.max(50,state.thread?.messages.length||0):50,scrollTop=body.scrollTop;
-  if(!before&&!preserve)body.innerHTML='<div class="message-loading"><span class="spinner"></span>답글을 불러오고 있어요.</div>';
+  if(!before&&!preserve)body.innerHTML=messengerLoadingHtml('답글을 불러오고 있어요.');
   try{let result=await api(`/api/messages/${id(messageId)}/replies${before?`?before=${id(before)}`:''}`),messages=result.messages;
     while(preserve&&result.hasMore&&messages.length&&messages.length<target){if(seq!==state.threadSeq||state.drawer!=='thread'||channelId!==state.channelId)return;result=await api(`/api/messages/${id(messageId)}/replies?before=${id(messages[0].id)}`);if(!result.messages.length)break;messages=[...result.messages,...messages];}
     if(seq!==state.threadSeq||state.drawer!=='thread'||channelId!==state.channelId)return;state.thread={parent:result.parent,messages:[...messages,...previous],hasMore:result.hasMore};renderThread();if(preserve)body.scrollTop=scrollTop;}
@@ -1281,7 +1306,7 @@ async function loadPersonalPanel({append=false,background=false}={}){
   cancelWorkdayRefresh();const body=$('#personal-body'),tab=state.personalTab,seq=++state.personalSeq;if(state.drawer!=='personal'||!body)return;const offset=append?state.personalItems.length:0;
   if(tab!=='workday'){state.workdaySnapshot=null;state.workdayBody=null;}
   if(background&&tab==='workday'&&workdayInteractionActive(body)){scheduleWorkdayRefresh(10000);return;}
-  if(!append&&!(tab==='workday'&&state.workdayBody===body&&state.workdaySnapshot))body.innerHTML=`<div class="message-loading" role="status"><span class="spinner"></span>${tab==='workday'?'오늘 할 일을 불러오고 있어요.':'불러오고 있어요.'}</div>`;
+  if(!append&&!(tab==='workday'&&state.workdayBody===body&&state.workdaySnapshot))body.innerHTML=messengerLoadingHtml(tab==='workday'?'오늘 할 일을 불러오고 있어요.':'불러오고 있어요.',{roleStatus:true});
   if(['workday','catchup','decisions'].includes(tab))return loadProductivityPanel({tab,seq,append,background});
   try{
     const endpoint=tab==='notifications'?`/api/notifications?offset=${offset}&limit=30`:tab==='tasks'?`/api/tasks?scope=${state.taskScope==='channel'&&!selectedConversation()?'all':state.taskScope}&offset=${offset}&limit=30${state.taskScope==='channel'&&selectedConversation()?'&channelId='+id(state.channelId):''}${state.taskFilter==='all'?'':'&status='+state.taskFilter}`:state.savedView==='reminders'?`/api/reminders?status=pending&offset=${offset}&limit=30`:`/api/saved?offset=${offset}&limit=30`,data=await api(endpoint);if(seq!==state.personalSeq||state.drawer!=='personal'||state.personalTab!==tab)return;
@@ -1631,7 +1656,7 @@ function decisionHtml(decision){
   return `<article class="workday-item decision-item"><span class="workday-meta"><span class="workflow-stage">${decision.kind==='final'?'최종본':'결정'}</span><span>${current?'현재 기록':'바뀐 기록'}</span></span><h3>${esc(decision.summary)}</h3><p>${esc(personName(decision.confirmedBy))} 확정 · ${esc(workdayDateLabel(decision.effectiveDate,{weekday:false}))}부터 적용</p><small>${esc(room?.name||'대화방')} · ${esc(shortDate(decision.confirmedAt))} 기록</small><div class="workday-actions">${sourceButton(decision.message||{id:decision.messageId,channelId:decision.channelId},'원래 대화')}${decision.resultMessageId?sourceButton(decision.resultMessage||{id:decision.resultMessageId,channelId:decision.channelId},'결과물'):''}${decision.replacesId?`<button class="text-button" type="button" data-decision-id="${esc(decision.replacesId)}">이전 기록</button>`:''}${decision.replacedById?`<button class="text-button" type="button" data-decision-id="${esc(decision.replacedById)}">다음 기록</button>`:''}</div></article>`;
 }
 async function showDecision(decisionId){
-  openModal('결정·최종본 기록','<div class="message-loading"><span class="spinner"></span>기록을 불러오고 있어요.</div>');const version=modalVersion;
+  openModal('결정·최종본 기록',messengerLoadingHtml('기록을 불러오고 있어요.'));const version=modalVersion;
   try{const data=await api(`/api/decisions/${id(decisionId)}`);if(!modal.open||version!==modalVersion)return;$('.modal-body',modal).innerHTML=decisionHtml(data.decision);$('.modal-body',modal).onclick=event=>{const source=event.target.closest('[data-source-message]'),related=event.target.closest('[data-decision-id]');if(source){modal.close();openProductivitySource(source);}else if(related)showDecision(related.dataset.decisionId);};}
   catch(error){if(modal.open&&version===modalVersion){$('.modal-body',modal).innerHTML=`<p class="form-error" role="alert">${esc(error.message)}</p><button type="button" class="button" id="decision-retry">다시 불러오기</button>`;$('#decision-retry').onclick=()=>showDecision(decisionId);}}
 }
@@ -1695,12 +1720,12 @@ async function handleProductivityAction(action,message,button){
   catch(error){toast(error.message,true);}finally{if(button?.isConnected)button.disabled=false;}
 }
 async function ackListDialog(message){
-  openModal('공지 확인','<div class="message-loading"><span class="spinner"></span>누가 확인했는지 불러오고 있어요.</div>');const version=modalVersion;
+  openModal('공지 확인',messengerLoadingHtml('누가 확인했는지 불러오고 있어요.'));const version=modalVersion;
   try{const data=await api(`/api/messages/${id(message.id)}/acks`);if(!modal.open||version!==modalVersion)return;$('.modal-body',modal).innerHTML=`<p class="modal-description">${data.acknowledged.length} / ${data.total}명 확인<br>메시지를 읽은 것과 따로, ‘확인했어요’를 누른 크루만 센 숫자예요.</p><div class="ack-roster"><section><h3>확인한 크루 ${data.acknowledged.length}</h3>${data.acknowledged.map(item=>`<p>${esc(item.user.name)}<time>${esc(dateTimeLabel(item.acknowledgedAt))}</time></p>`).join('')||'<p class="muted">아직 확인한 크루가 없어요.</p>'}</section><section><h3>아직 안 누른 크루 ${data.pending.length}</h3>${data.pending.map(user=>`<p>${esc(user.name)}</p>`).join('')||'<p class="muted">모두 확인했어요.</p>'}</section></div>`;}catch(error){if(version===modalVersion)formError(error.message);}
 }
 async function openTaskDetail(message){
   if(!message.task)return taskDialog(message);
-  openModal('할 일 상세','<div class="message-loading" role="status"><span class="spinner"></span>할 일을 불러오고 있어요.</div>');
+  openModal('할 일 상세',messengerLoadingHtml('할 일을 불러오고 있어요.',{roleStatus:true}));
   const version=modalVersion,userId=state.user?.id,active=()=>modal.open&&version===modalVersion&&userId===state.user?.id;
   try{
     const data=await api(`/api/messages/${id(message.id)}`);if(!active())return;
@@ -1832,7 +1857,7 @@ function taskCreateEntryHtml(date){
 }
 async function openTaskCreateDialog({date=''}={}){
   if(!state.user||!canWriteMessages())return;
-  openModal('할 일 추가','<div class="message-loading" role="status"><span class="spinner"></span>대화방과 크루 목록을 불러오고 있어요.</div>');modal.classList.add('task-detail-dialog');
+  openModal('할 일 추가',messengerLoadingHtml('대화방과 크루 목록을 불러오고 있어요.',{roleStatus:true}));modal.classList.add('task-detail-dialog');
   const version=modalVersion,context={userId:state.user.id,session:state.workNotificationSession},sessionCurrent=()=>context.userId===state.user?.id&&context.session===state.workNotificationSession,active=()=>sessionCurrent()&&modal.open&&version===modalVersion;
   let options;
   try{options=await api('/api/tasks/create-options');}catch(error){if(active()){$('.modal-body',modal).innerHTML=`<p class="form-error" role="alert">${esc(error.message)}</p><button class="button" type="button" id="task-create-retry">다시 불러오기</button>`;$('#task-create-retry').onclick=()=>openTaskCreateDialog({date});}return;}

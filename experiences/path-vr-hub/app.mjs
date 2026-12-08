@@ -1,8 +1,9 @@
 // SYNK PATH live VR lobby: 8 workplaces (7 live-action + care interview), browser-local stamp passport,
 // 30-second first-workplace explorer & First-Day Card PNG, 24-phrase 0.8x shadowing voice phrasebook
 // with commute auto-play & blind listening drill, mobile one-tap sharing, offline expo print kit,
-// booth QR modal, and expo booth kiosk mode (?booth=1).
-import { COPY, CARDS, LANGS, pickLang, withLang, reserveHref, lobbySearch } from './copy.mjs?v=4';
+// booth QR modal, expo booth kiosk mode (?booth=1), today's 5-minute shift mission with a 7-day
+// streak card, and a classroom pack (big-screen presentation and A4 worksheets) in six languages.
+import { COPY, CARDS, LANGS, pickLang, withLang, reserveHref, lobbySearch } from './copy.mjs?v=5';
 import {
   readStamps,
   passportSummary,
@@ -11,21 +12,21 @@ import {
   buildPassportCardModel,
   renderPassportCardBlob,
   downloadPassportCard,
-} from './passport_card.mjs?v=4';
-import { PHRASES, PHRASE_WORKPLACES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=4';
-import { buildPhraseSheetModel, renderPhraseSheetBlob, renderQrPosterBlob } from './phrase_card.mjs?v=4';
-import { renderQrSvg } from './qr_svg.mjs?v=4';
-import { sharePngOrLink, copyTextSafe, triggerBlobDownload, SHARE_LABELS } from './share_kit.mjs?v=4';
+} from './passport_card.mjs?v=5';
+import { PHRASES, PHRASE_WORKPLACES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=5';
+import { buildPhraseSheetModel, renderPhraseSheetBlob, renderQrPosterBlob } from './phrase_card.mjs?v=5';
+import { renderQrSvg } from './qr_svg.mjs?v=5';
+import { sharePngOrLink, copyTextSafe, triggerBlobDownload, SHARE_LABELS } from './share_kit.mjs?v=5';
 import {
   normalizeSpeed,
   readPracticed,
   markPracticed,
   createShadowRecorder,
-} from './shadow_recorder.mjs?v=4';
-import { EXPLORER_QUESTIONS, EXPLORER_COPY, matchWorkplaces } from './explorer_data.mjs?v=4';
-import { buildExplorerCardModel, renderExplorerCardBlob } from './explorer_card.mjs?v=4';
-import { BOOTH_SLIDES, BOOTH_COPY, parseBoothConfig, resetBoothStorage, withBoothParams } from './booth_mode.mjs?v=4';
-import { AUTOPLAY_GAP_MS, QUIZ_COPY, buildQuizRound, evaluateQuizPick } from './phrase_quiz.mjs?v=4';
+} from './shadow_recorder.mjs?v=5';
+import { EXPLORER_QUESTIONS, EXPLORER_COPY, matchWorkplaces } from './explorer_data.mjs?v=5';
+import { buildExplorerCardModel, renderExplorerCardBlob } from './explorer_card.mjs?v=5';
+import { BOOTH_SLIDES, BOOTH_COPY, parseBoothConfig, resetBoothStorage, withBoothParams } from './booth_mode.mjs?v=5';
+import { AUTOPLAY_GAP_MS, QUIZ_COPY, buildQuizRound, evaluateQuizPick } from './phrase_quiz.mjs?v=5';
 import {
   KIT_COPY,
   KIT_IDLE_PRESETS,
@@ -34,9 +35,31 @@ import {
   renderA4PosterBlob,
   buildMiniCardModel,
   renderMiniCardBlob,
-} from './expo_kit.mjs?v=4';
+} from './expo_kit.mjs?v=5';
+import {
+  DAILY_COPY,
+  syncDailyAuto,
+  recordDailyPhrasePlay,
+  recordDailyQuizAnswer,
+  buildDailyCardModel,
+  renderDailyCardBlob,
+  dailyLobbyUrl,
+} from './daily_mission.mjs?v=5';
+import {
+  CLASSROOM_COPY,
+  pickWeek,
+  buildPresentSlides,
+  buildWeekWorksheetModel,
+  renderWeekWorksheetBlob,
+  partnersHref,
+} from './classroom_kit.mjs?v=5';
 
 const ALL_PHRASE_IDS = PHRASES.map((p) => p.id);
+
+/** HTML lang value for a page language code; Chinese text here is simplified. */
+export function langAttr(code) {
+  return code === 'zh' ? 'zh-Hans' : code;
+}
 
 export function cardLinks(lang, boothCfg = null) {
   return Object.fromEntries(CARDS.map((c) => [c.id, withBoothParams(withLang(c.href, lang), boothCfg)]));
@@ -165,6 +188,12 @@ function boot() {
   let boothSlideTimer = null;
   let boothIdleTimer = null;
   let boothVideoReady = false;
+  let classWeek = 'week1';
+  let classLang = lang;
+  let presentSlides = [];
+  let presentIdx = 0;
+  let presentShowTr = false;
+  let presentSpeed = 1;
   const timers = new Map();
 
   const showToast = (el, text) => {
@@ -262,6 +291,7 @@ function boot() {
       activeAudio = audio;
       activePhraseId = item.id;
       activePlayKind = 'autoplay';
+      noteDailyPhrase(item.id);
       syncPhraseStates();
       const card = document.querySelector(`.phrase-card[data-phrase-id="${item.id}"]`);
       if (card && typeof card.scrollIntoView === 'function') {
@@ -520,6 +550,8 @@ function boot() {
         quizPickedId = ch.id;
         quizAnswered += 1;
         if (evalRes.correct) quizHits += 1;
+        recordDailyQuizAnswer();
+        renderDaily();
         renderQuizPanel();
         const nextBtn = document.getElementById('btn-quiz-next');
         if (nextBtn) nextBtn.focus();
@@ -671,6 +703,7 @@ function boot() {
       activeAudio = audio;
       activePhraseId = item.id;
       activePlayKind = 'scene';
+      noteDailyPhrase(item.id);
       syncPhraseStates();
       audio.addEventListener('ended', () => {
         if (activeAudio === audio) stopAudio();
@@ -809,6 +842,7 @@ function boot() {
     const res = await recorder.start(item.id);
     if (res.ok) {
       markPracticed(item.id, ALL_PHRASE_IDS);
+      noteDailyPhrase(item.id);
       syncPhraseStates();
       showToast(toastEl, pb.recordedToast);
     } else if (res.reason === 'cancelled') {
@@ -1175,8 +1209,335 @@ function boot() {
     if (openLink) openLink.setAttribute('href', url);
   }
 
+  function noteDailyPhrase(phraseId) {
+    const before = syncDailyAuto({ stamps: readStamps(), practiced: readPracticed(ALL_PHRASE_IDS) });
+    if (!before.phraseIds.includes(phraseId)) return;
+    recordDailyPhrasePlay(phraseId);
+    renderDaily();
+  }
+
+  function renderDaily() {
+    const dc = DAILY_COPY[lang];
+    const summary = syncDailyAuto({ stamps: readStamps(), practiced: readPracticed(ALL_PHRASE_IDS) });
+    const setText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    setText('daily-eyebrow', dc.eyebrow);
+    setText('daily-title', dc.title);
+    setText('daily-sub', dc.sub);
+    setText('daily-streak', dc.streakBadge.replace('{n}', String(summary.streak)));
+    setText('daily-job-label', dc.todayJobLabel);
+    setText('daily-job-name', COPY[lang].cards[summary.workplace]?.title || summary.workplace);
+    setText('daily-step1-title', dc.step1Title);
+    setText('daily-step2-title', dc.step2Title);
+    setText('daily-step3-title', dc.step3Title);
+    setText('btn-daily-phrases', dc.step1Btn);
+    setText('btn-daily-quiz', dc.step2Btn);
+    setText('link-daily-shift', dc.step3Btn);
+    setText('btn-save-daily', dc.saveCardBtn);
+    setText('btn-share-daily', dc.shareCardBtn);
+    const sec = document.getElementById('daily-mission-sec');
+    if (sec) sec.classList.toggle('is-today-done', summary.allDone);
+    const cal = document.getElementById('daily-calendar');
+    if (cal) cal.setAttribute('aria-label', dc.calendarLabel);
+    document.querySelectorAll('[data-daily-day]').forEach((cell) => {
+      const d = Number(cell.dataset.dailyDay);
+      const active = d <= summary.calendarActive;
+      cell.classList.toggle('is-active', active);
+      cell.textContent = dc.dayPrefix.replace('{d}', String(d));
+      if (active) {
+        const sr = document.createElement('span');
+        sr.className = 'sr-only';
+        sr.textContent = `, ${dc.stepDone}`;
+        cell.append(sr);
+      }
+    });
+    for (const key of ['phrases', 'quiz', 'shift']) {
+      const done = Boolean(summary.steps[key]);
+      const row = document.querySelector(`[data-daily-step="${key}"]`);
+      if (row) row.classList.toggle('is-done', done);
+      const status = document.querySelector(`[data-daily-status="${key}"]`);
+      if (status) status.textContent = done ? dc.stepDone : dc.stepTodo;
+    }
+    const shiftLink = document.getElementById('link-daily-shift');
+    if (shiftLink) shiftLink.setAttribute('href', cardLinks(lang, boothCfg)[summary.workplace] || '/path/vr/');
+    for (const id of ['btn-save-daily', 'btn-share-daily']) {
+      const btn = document.getElementById(id);
+      if (btn && !btn.dataset.busy) btn.disabled = !summary.canSave;
+    }
+    return summary;
+  }
+
+  function openDailyPractice(mode) {
+    const summary = renderDaily();
+    if (recordingId) recorder.stop();
+    stopAudio();
+    activeFilter = summary.workplace;
+    if (mode === 'quiz') {
+      phraseMode = 'quiz';
+      startQuizRound({ nextSeed: true });
+    } else {
+      phraseMode = 'browse';
+      playbackSpeed = 0.8;
+      quizRound = [];
+      quizIdx = 0;
+      quizPickedId = null;
+      quizHits = 0;
+      quizAnswered = 0;
+      quizDone = false;
+    }
+    renderPhrasebook();
+    const target = document.getElementById(mode === 'quiz' ? 'phrase-quiz-panel' : 'phrase-list') || document.getElementById('phrasebook');
+    if (target) {
+      try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch {}
+    }
+    const focusEl = mode === 'quiz'
+      ? document.getElementById('btn-quiz-play')
+      : document.querySelector('#phrase-list .phrase-play');
+    if (focusEl) {
+      try { focusEl.focus({ preventScroll: true }); } catch { focusEl.focus(); }
+    }
+  }
+
+  function currentDailyModel() {
+    const summary = renderDaily();
+    return buildDailyCardModel({ summary, lang, date: new Date() });
+  }
+
+  function renderClassModal() {
+    const cc = CLASSROOM_COPY[lang];
+    const setText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    setText('btn-open-class', cc.openBtn);
+    setText('link-partners', cc.partnersBtn);
+    setText('class-title', cc.modalTitle);
+    setText('class-sub', cc.modalSub);
+    setText('class-week-label', cc.weekPickLabel);
+    setText('class-lang-label', cc.langPickLabel);
+    setText('class-week-title', cc.weekTitles[classWeek]);
+    setText('class-flow', cc.weekFlow);
+    setText('class-preview-head', cc.previewHead);
+    setText('btn-class-present', cc.presentBtn);
+    setText('btn-class-worksheet', cc.worksheetBtn);
+    setText('link-class-partners', cc.partnersLink);
+    const href = partnersHref(lang);
+    for (const id of ['link-partners', 'link-class-partners']) {
+      const a = document.getElementById(id);
+      if (a) a.setAttribute('href', href);
+    }
+    const closeBtn = document.getElementById('btn-close-class');
+    if (closeBtn) closeBtn.setAttribute('aria-label', cc.closeBtn);
+    document.querySelectorAll('#class-week-group [data-class-week]').forEach((btn) => {
+      const week = pickWeek(btn.dataset.classWeek);
+      btn.textContent = cc.weekLabel.replace('{n}', String(week.weekNo));
+      btn.setAttribute('aria-pressed', week.id === classWeek ? 'true' : 'false');
+    });
+    document.querySelectorAll('#class-lang-group [data-class-lang]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', btn.dataset.classLang === classLang ? 'true' : 'false');
+    });
+    const list = document.getElementById('class-preview');
+    if (list) {
+      list.textContent = '';
+      for (const slide of buildPresentSlides({ weekId: classWeek, lang: classLang })) {
+        const li = document.createElement('li');
+        li.className = 'class-preview-item';
+        const job = document.createElement('span');
+        job.className = 'class-preview-job';
+        job.lang = langAttr(classLang);
+        job.textContent = slide.jobName;
+        const ko = document.createElement('span');
+        ko.className = 'class-preview-ko';
+        ko.lang = 'ko';
+        ko.textContent = slide.ko;
+        const tr = document.createElement('span');
+        tr.className = 'class-preview-tr';
+        tr.lang = langAttr(classLang);
+        tr.textContent = slide.translation;
+        li.append(job, ko, tr);
+        list.append(li);
+      }
+    }
+  }
+
+  function openClassModal(trigger = null) {
+    const modal = document.getElementById('class-modal');
+    if (!modal) return;
+    closeQrModal({ restoreFocus: false });
+    closeKitModal({ restoreFocus: false });
+    lastTriggerEl = trigger || document.activeElement;
+    classLang = lang;
+    renderClassModal();
+    stopAudio();
+    if (recordingId || recorder.isBusy()) recorder.stop();
+    modal.hidden = false;
+    setBackgroundInert(true);
+    const closeBtn = document.getElementById('btn-close-class');
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function closeClassModal({ restoreFocus = true } = {}) {
+    const modal = document.getElementById('class-modal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    if (!hasAnyOpenOverlay()) setBackgroundInert(false);
+    if (restoreFocus && lastTriggerEl && typeof lastTriggerEl.focus === 'function') lastTriggerEl.focus();
+  }
+
+  function renderPresent() {
+    const cc = CLASSROOM_COPY[lang];
+    const slide = presentSlides[presentIdx];
+    if (!slide) return;
+    const setText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    const modal = document.getElementById('class-present-modal');
+    if (modal) modal.setAttribute('aria-label', cc.presentLabel);
+    setText('present-week', cc.weekTitles[classWeek]);
+    setText('present-step', cc.slideStep.replace('{i}', String(presentIdx + 1)).replace('{n}', String(presentSlides.length)));
+    setText('btn-present-exit', cc.slideExitBtn);
+    setText('present-job', slide.jobName);
+    setText('present-speaker', slide.speaker);
+    for (const id of ['present-job', 'present-speaker']) {
+      const el = document.getElementById(id);
+      if (el) el.lang = langAttr(classLang);
+    }
+    setText('present-ko', slide.ko);
+    const tr = document.getElementById('present-tr');
+    if (tr) {
+      tr.textContent = slide.translation;
+      tr.lang = langAttr(classLang);
+      tr.hidden = !presentShowTr;
+    }
+    // The button that is playing shows the stop wording and reads as pressed; the other one does not.
+    const isPlaying = activePlayKind === 'present' && activePhraseId === slide.id;
+    const playingSlow = isPlaying && presentSpeed === 0.8;
+    const playingNormal = isPlaying && !playingSlow;
+    const setToggle = (id, on, text) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = on ? PHRASEBOOK_COPY[lang].stop : text;
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    };
+    setToggle('btn-present-play', playingNormal, cc.slidePlayBtn);
+    setToggle('btn-present-slow', playingSlow, cc.slideSlowBtn);
+    const trBtn = document.getElementById('btn-present-tr');
+    if (trBtn) {
+      trBtn.textContent = presentShowTr ? cc.slideHideTrBtn : cc.slideToggleTrBtn;
+      trBtn.setAttribute('aria-pressed', presentShowTr ? 'true' : 'false');
+    }
+    setText('btn-present-prev', cc.slidePrevBtn);
+    setText('btn-present-next', cc.slideNextBtn);
+    const prev = document.getElementById('btn-present-prev');
+    const next = document.getElementById('btn-present-next');
+    const focused = document.activeElement;
+    if (prev) prev.disabled = presentIdx === 0;
+    if (next) next.disabled = presentIdx >= presentSlides.length - 1;
+    // Reaching the first or last slide disables the focused button; keep focus inside the modal.
+    if (focused && (focused === prev || focused === next) && focused.disabled) {
+      const other = focused === prev ? next : prev;
+      const target = other && !other.disabled ? other : document.getElementById('btn-present-play');
+      if (target && typeof target.focus === 'function') target.focus();
+    }
+    setText('present-keys', cc.slideKeysHint);
+    setText('present-qr-hint', cc.slideQrHint);
+    setText('present-qr-url', slide.qrUrl);
+    const qrWrap = document.getElementById('present-qr-svg');
+    if (qrWrap) qrWrap.innerHTML = renderQrSvg(slide.qrUrl, { margin: 2, dark: '#110e0b', light: '#ffffff', label: cc.slideQrHint });
+  }
+
+  function playPresentAudio(speed = 1) {
+    const slide = presentSlides[presentIdx];
+    const toastEl = document.getElementById('class-toast');
+    if (!slide?.audio) return;
+    if (activePlayKind === 'present' && activePhraseId === slide.id && normalizeSpeed(speed) === presentSpeed) {
+      stopAudio();
+      renderPresent();
+      return;
+    }
+    stopAudio();
+    try {
+      const audio = new Audio(slide.audio);
+      presentSpeed = normalizeSpeed(speed);
+      audio.playbackRate = presentSpeed;
+      activeAudio = audio;
+      activePhraseId = slide.id;
+      activePlayKind = 'present';
+      const done = () => {
+        if (activeAudio === audio) stopAudio();
+        renderPresent();
+      };
+      audio.addEventListener('ended', done);
+      audio.addEventListener('error', () => {
+        done();
+        showToast(toastEl, PHRASEBOOK_COPY[lang].audioError);
+      });
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') p.catch(done);
+    } catch {
+      stopAudio();
+    }
+    renderPresent();
+  }
+
+  function goPresent(delta) {
+    const next = Math.min(presentSlides.length - 1, Math.max(0, presentIdx + delta));
+    if (next === presentIdx) return;
+    stopAudio();
+    presentIdx = next;
+    renderPresent();
+  }
+
+  function openPresent() {
+    const modal = document.getElementById('class-present-modal');
+    if (!modal) return;
+    presentSlides = buildPresentSlides({ weekId: classWeek, lang: classLang });
+    presentIdx = 0;
+    presentShowTr = false;
+    const classModal = document.getElementById('class-modal');
+    if (classModal) classModal.hidden = true;
+    stopAudio();
+    if (recordingId || recorder.isBusy()) recorder.stop();
+    modal.hidden = false;
+    setBackgroundInert(true);
+    renderPresent();
+    const playBtn = document.getElementById('btn-present-play');
+    if (playBtn) playBtn.focus();
+  }
+
+  function closePresent() {
+    const modal = document.getElementById('class-present-modal');
+    if (!modal || modal.hidden) return;
+    stopAudio();
+    modal.hidden = true;
+    const classModal = document.getElementById('class-modal');
+    if (classModal) {
+      classModal.hidden = false;
+      renderClassModal();
+      const back = document.getElementById('btn-class-present');
+      if (back) back.focus();
+    } else if (!hasAnyOpenOverlay()) setBackgroundInert(false);
+  }
+
+  function closeClassOverlays() {
+    const present = document.getElementById('class-present-modal');
+    if (present && !present.hidden) {
+      // The class modal is already hidden while presenting, so close both here and release the background.
+      stopAudio();
+      present.hidden = true;
+      const classModal = document.getElementById('class-modal');
+      if (classModal) classModal.hidden = true;
+      if (!hasAnyOpenOverlay()) setBackgroundInert(false);
+      return;
+    }
+    closeClassModal({ restoreFocus: false });
+  }
+
   function hasAnyOpenOverlay() {
-    const ids = ['qr-modal', 'kit-modal', 'booth-attract'];
+    const ids = ['qr-modal', 'kit-modal', 'class-modal', 'class-present-modal', 'booth-attract'];
     return ids.some((id) => {
       const el = document.getElementById(id);
       return Boolean(el && !el.hidden);
@@ -1187,6 +1548,7 @@ function boot() {
     const modal = document.getElementById('qr-modal');
     if (!modal) return;
     closeKitModal({ restoreFocus: false });
+    closeClassOverlays();
     lastTriggerEl = trigger || document.activeElement;
     renderQrModal(document, lang);
     stopAudio();
@@ -1209,6 +1571,7 @@ function boot() {
     const modal = document.getElementById('kit-modal');
     if (!modal) return;
     closeQrModal({ restoreFocus: false });
+    closeClassOverlays();
     lastTriggerEl = trigger || document.activeElement;
     kitLang = lang;
     renderKitModal();
@@ -1245,6 +1608,7 @@ function boot() {
     playbackSpeed = 1;
     closeQrModal({ restoreFocus: false });
     closeKitModal({ restoreFocus: false });
+    closeClassOverlays();
     if (boothCfg?.enabled && boothCfg.baseLang) {
       // The next visitor starts in the kiosk's own language, not the one the last visitor picked.
       lang = pickLang(boothCfg.baseLang);
@@ -1252,6 +1616,7 @@ function boot() {
       try { history.replaceState(null, '', `${location.pathname}${lobbySearch(location.search, lang)}${location.hash}`); } catch {}
     } else {
       renderPassport(document, lang);
+      renderDaily();
       renderExplorer();
       renderPhrasebook();
     }
@@ -1260,7 +1625,9 @@ function boot() {
   }
 
   function isVisitorActiveMedia() {
-    return Boolean(recordingId || activeAudio || compareTimer || autoPlayActive || autoPlayTimer || recorder.isBusy());
+    const present = document.getElementById('class-present-modal');
+    const presenting = Boolean(present && !present.hidden);
+    return Boolean(presenting || recordingId || activeAudio || compareTimer || autoPlayActive || autoPlayTimer || recorder.isBusy());
   }
 
   function openBoothAttract({ clearVisitor = true } = {}) {
@@ -1275,6 +1642,7 @@ function boot() {
       if (recordingId || recorder.isBusy()) recorder.stop();
       closeQrModal({ restoreFocus: false });
       closeKitModal({ restoreFocus: false });
+      closeClassOverlays();
     }
     renderBoothUi();
     overlay.hidden = false;
@@ -1343,7 +1711,7 @@ function boot() {
 
   function applyLang(doc, nextLang) {
     const t = COPY[nextLang];
-    doc.documentElement.lang = t.htmlLang;
+    doc.documentElement.lang = t.htmlLang || langAttr(nextLang);
     doc.title = t.title;
     doc.querySelectorAll('[data-copy]').forEach((el) => {
       const v = t[el.dataset.copy];
@@ -1372,10 +1740,14 @@ function boot() {
       sw.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === nextLang ? 'true' : 'false'));
     }
     renderPassport(doc, nextLang);
+    renderDaily();
     renderExplorer();
     renderPhrasebook();
     renderQrModal(doc, nextLang);
     renderKitModal();
+    renderClassModal();
+    const present = doc.getElementById('class-present-modal');
+    if (present && !present.hidden) renderPresent();
     renderBoothUi();
   }
 
@@ -1666,6 +2038,118 @@ function boot() {
     });
   }
 
+  // Today's 5-minute shift mission
+  const dailyToast = document.getElementById('daily-toast');
+  const dailyPhrasesBtn = document.getElementById('btn-daily-phrases');
+  if (dailyPhrasesBtn) dailyPhrasesBtn.addEventListener('click', () => openDailyPractice('browse'));
+  const dailyQuizBtn = document.getElementById('btn-daily-quiz');
+  if (dailyQuizBtn) dailyQuizBtn.addEventListener('click', () => openDailyPractice('quiz'));
+  const saveDailyBtn = document.getElementById('btn-save-daily');
+  if (saveDailyBtn) {
+    saveDailyBtn.addEventListener('click', async () => {
+      const model = currentDailyModel();
+      if (!model.canSave || saveDailyBtn.dataset.busy) return;
+      saveDailyBtn.dataset.busy = '1';
+      saveDailyBtn.disabled = true;
+      try {
+        const blob = await renderDailyCardBlob(model);
+        const sl = SHARE_LABELS[lang] || SHARE_LABELS.ko;
+        if (blob && triggerBlobDownload(blob, model.filename)) showToast(dailyToast, DAILY_COPY[lang].savedToast);
+        else showToast(dailyToast, sl.shareError);
+      } finally {
+        delete saveDailyBtn.dataset.busy;
+        renderDaily();
+      }
+    });
+  }
+  const shareDailyBtn = document.getElementById('btn-share-daily');
+  if (shareDailyBtn) {
+    shareDailyBtn.addEventListener('click', async () => {
+      const model = currentDailyModel();
+      if (!model.canSave || shareDailyBtn.dataset.busy) return;
+      shareDailyBtn.dataset.busy = '1';
+      shareDailyBtn.disabled = true;
+      try {
+        const blob = await renderDailyCardBlob(model);
+        const res = await sharePngOrLink({
+          blob,
+          filename: model.filename,
+          title: model.title,
+          text: model.streakLine,
+          url: dailyLobbyUrl(lang),
+        });
+        const dc = DAILY_COPY[lang];
+        const sl = SHARE_LABELS[lang] || SHARE_LABELS.ko;
+        if (res.mode === 'file-share') showToast(dailyToast, dc.sharedToast);
+        else if (res.mode === 'download-and-copy') showToast(dailyToast, dc.savedCopiedToast);
+        else if (res.mode === 'download-only') showToast(dailyToast, dc.savedToast);
+        else if (res.mode === 'link-copied') showToast(dailyToast, sl.linkCopied);
+        else if (res.mode === 'error') showToast(dailyToast, sl.shareError);
+      } finally {
+        delete shareDailyBtn.dataset.busy;
+        renderDaily();
+      }
+    });
+  }
+
+  // Classroom pack and big-screen presentation
+  const openClassBtn = document.getElementById('btn-open-class');
+  if (openClassBtn) openClassBtn.addEventListener('click', () => openClassModal(openClassBtn));
+  const closeClassBtn = document.getElementById('btn-close-class');
+  if (closeClassBtn) closeClassBtn.addEventListener('click', () => closeClassModal());
+  document.querySelectorAll('[data-class-close]').forEach((el) => el.addEventListener('click', () => closeClassModal()));
+  document.querySelectorAll('#class-week-group [data-class-week]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      classWeek = pickWeek(btn.dataset.classWeek).id;
+      renderClassModal();
+    });
+  });
+  document.querySelectorAll('#class-lang-group [data-class-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      classLang = pickLang(btn.dataset.classLang);
+      renderClassModal();
+    });
+  });
+  const classToast = document.getElementById('class-toast');
+  const classPresentBtn = document.getElementById('btn-class-present');
+  if (classPresentBtn) classPresentBtn.addEventListener('click', openPresent);
+  const classWorksheetBtn = document.getElementById('btn-class-worksheet');
+  if (classWorksheetBtn) {
+    classWorksheetBtn.addEventListener('click', async () => {
+      if (classWorksheetBtn.disabled) return;
+      classWorksheetBtn.disabled = true;
+      try {
+        const model = buildWeekWorksheetModel({ weekId: classWeek, lang: classLang, date: new Date() });
+        const blob = await renderWeekWorksheetBlob(model);
+        const sl = SHARE_LABELS[lang] || SHARE_LABELS.ko;
+        if (blob && triggerBlobDownload(blob, model.filename)) {
+          showToast(classToast, CLASSROOM_COPY[lang].worksheetSavedToast.replace('{n}', String(model.weekNo)));
+        } else {
+          showToast(classToast, sl.shareError);
+        }
+      } finally {
+        classWorksheetBtn.disabled = false;
+      }
+    });
+  }
+  const presentPlayBtn = document.getElementById('btn-present-play');
+  if (presentPlayBtn) presentPlayBtn.addEventListener('click', () => playPresentAudio(1));
+  const presentSlowBtn = document.getElementById('btn-present-slow');
+  if (presentSlowBtn) presentSlowBtn.addEventListener('click', () => playPresentAudio(0.8));
+  const presentTrBtn = document.getElementById('btn-present-tr');
+  if (presentTrBtn) {
+    presentTrBtn.addEventListener('click', () => {
+      presentShowTr = !presentShowTr;
+      renderPresent();
+    });
+  }
+  const presentPrevBtn = document.getElementById('btn-present-prev');
+  if (presentPrevBtn) presentPrevBtn.addEventListener('click', () => goPresent(-1));
+  const presentNextBtn = document.getElementById('btn-present-next');
+  if (presentNextBtn) presentNextBtn.addEventListener('click', () => goPresent(1));
+  const presentExitBtn = document.getElementById('btn-present-exit');
+  if (presentExitBtn) presentExitBtn.addEventListener('click', closePresent);
+
   // Booth kiosk controls & attract overlay
   const boothAttractBtn = document.getElementById('btn-booth-attract');
   if (boothAttractBtn) boothAttractBtn.addEventListener('click', () => openBoothAttract({ clearVisitor: true }));
@@ -1685,12 +2169,42 @@ function boot() {
       }
       return;
     }
+    const presentModal = document.getElementById('class-present-modal');
+    const presentOpen = Boolean(presentModal && !presentModal.hidden);
+    if (presentOpen) {
+      const onControl = e.target && typeof e.target.closest === 'function' && e.target.closest('button, a');
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closePresent();
+        return;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        e.preventDefault();
+        goPresent(1);
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        goPresent(-1);
+        return;
+      }
+      if ((e.key === ' ' || e.code === 'Space') && !onControl) {
+        e.preventDefault();
+        playPresentAudio(1);
+        return;
+      }
+    }
     const qrModal = document.getElementById('qr-modal');
     const kitModal = document.getElementById('kit-modal');
-    const activeModal = (kitModal && !kitModal.hidden) ? kitModal : ((qrModal && !qrModal.hidden) ? qrModal : null);
+    const classModal = document.getElementById('class-modal');
+    const activeModal = presentOpen ? presentModal
+      : (kitModal && !kitModal.hidden) ? kitModal
+        : (classModal && !classModal.hidden) ? classModal
+          : ((qrModal && !qrModal.hidden) ? qrModal : null);
     if (!activeModal) return;
     if (e.key === 'Escape') {
       if (activeModal === kitModal) closeKitModal();
+      else if (activeModal === classModal) closeClassModal();
       else closeQrModal();
       return;
     }
@@ -1731,16 +2245,21 @@ function boot() {
     else scheduleBoothIdle();
   }
 
-  if (new URLSearchParams(location.search).get('qr') === '1' && !boothCfg.startAttract) {
+  const bootParams = new URLSearchParams(location.search);
+  if (bootParams.get('qr') === '1' && !boothCfg.startAttract) {
     openQrModal();
+  } else if ((bootParams.get('class') === '1' || location.hash === '#classroom') && !boothCfg.startAttract) {
+    openClassModal();
   }
 
   window.addEventListener('storage', () => {
     renderPassport(document, lang);
+    renderDaily();
     syncPhraseStates();
   });
   window.addEventListener('pageshow', () => {
     renderPassport(document, lang);
+    renderDaily();
     syncPhraseStates();
   });
   window.addEventListener('pagehide', () => {

@@ -1,6 +1,6 @@
 // 복도(2026-11-24, 시안 A 「캐스팅 복도」): 모델이 세로 띠로 늘어서고 가운데 한 명만 넓어져 걷는다.
 // 입장 1쪽과 들어가는 순간이 쓴다. 설계: docs/디자인/PULSE고객앱_다시짓기_20261124/옮기기_설계.md 「복도」.
-// 기존 레거시 호환 12명(MOVING_MODELS)의 세로 벽 그림과 걷는 영상은 캐스팅북 주소에서 받는다(request-flow MODEL_FILM_BASE). 현행 아이돌 16명 · 오리지널 캐릭터 5종 · M03은 앱 내 정본 사진을 쓰며 걷는 영상이 없다.
+// 기존 레거시 호환 12명(MOVING_MODELS)의 세로 벽 그림과 걷는 영상은 캐스팅북 주소에서 받는다(request-flow MODEL_FILM_BASE). 현행 아이돌 8명 · 솔로 3명 · 오리지널 캐릭터 5종 · M03은 앱 내 정본 사진을 쓰며 걷는 영상이 없다.
 // 큰 움직임은 멀미가 나서 손을 올려도 띠를 옮기지 않는다. 4초마다 한 칸, 가운데 한 명만 걷는다.
 // style 속성 글자 없이 CSSOM만 쓴다(CSP style-src 'self').
 import {esc} from './api.mjs';
@@ -15,7 +15,7 @@ const wallOf=id=>`${MODEL_FILM_BASE}img/${id}/wall.webp`,walkOf=id=>`${MODEL_FIL
 const COPIES=3,STEP_MS=4000,HOLD_MS=7000;
 // 터치 화면은 누른 뒤에도 :hover가 남는다 — 손을 올린 멈춤은 마우스가 있는 화면에서만.
 const canHover=()=>typeof matchMedia==='function'&&matchMedia('(hover:hover)').matches;
-// 캐스팅북(wall.json · publish-candidate.cjs)에 세로 벽 그림과 -wall.mp4가 실린 레거시 12명(MOVING_MODELS)만 참. 현행 아이돌 16명 · 오리지널 캐릭터 5종 · M03은 앱 내 정본 사진, 걷는 영상 없음.
+// 캐스팅북(wall.json · publish-candidate.cjs)에 세로 벽 그림과 -wall.mp4가 실린 레거시 12명(MOVING_MODELS)만 참. 현행 아이돌 8명 · 솔로 3명 · 오리지널 캐릭터 5종 · M03은 앱 내 정본 사진, 걷는 영상 없음.
 export const inHall=id=>MOVING_MODELS.includes(id)&&!!modelCard(id);
 // 처음 가운데에 설 사람: 대표 걸그룹 RIVET 리더 카린(12-09 메인 대표팀 승격).
 const FIRST='F12';
@@ -31,7 +31,7 @@ export function hallItems(){
   });
   return out;
 }
-// 방 무대(2판 ①, 11-24 — 설계 docs/디자인/PULSE고객앱_다시짓기_20261124/방_설계.md 「무대」): 모델만 선 띠. 1판 복도에 없는 모델(현행 아이돌 16명 · 오리지널 캐릭터 5종 · M03)은
+// 방 무대(2판 ①, 11-24 — 설계 docs/디자인/PULSE고객앱_다시짓기_20261124/방_설계.md 「무대」): 모델만 선 띠. 1판 복도에 없는 모델(현행 아이돌 8명 · 솔로 3명 · 오리지널 캐릭터 5종 · M03)은
 // 앱에 있는 그 모델의 사진으로 서고 걷는 영상이 없다.
 // 실제 인물을 바탕으로 만든 모델(M03 — SYNK 창업자 본인 기반)은 「AI로 만든 가상 인물이에요」 대신 그 사실을 적는다(작품 세 편 판 후속 11-26).
 const REAL_BASED=new Set(['M03']);

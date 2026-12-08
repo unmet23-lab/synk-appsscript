@@ -1,14 +1,15 @@
 // 1080x1350 "My Korea First-Day Card" PNG generator for the 30-second workplace explorer.
 // Pure browser Canvas 2D, zero network calls, embeds a scannable live QR code.
-import { COPY, pickLang } from './copy.mjs?v=4';
-import { EXPLORER_COPY, EXPLORER_QUESTIONS, matchWorkplaces } from './explorer_data.mjs?v=4';
-import { drawQrToCanvas } from './qr_svg.mjs?v=4';
+import { COPY, pickLang } from './copy.mjs?v=5';
+import { EXPLORER_COPY, EXPLORER_QUESTIONS, matchWorkplaces } from './explorer_data.mjs?v=5';
+import { drawQrToCanvas } from './qr_svg.mjs?v=5';
+import { wrapLines } from './canvas_text.mjs?v=5';
 
 export const CARD_W = 1080;
 export const CARD_H = 1350;
 
-const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
-const LATIN = "InterTight, SUIT, sans-serif";
+const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
+const LATIN = "InterTight, SUIT, 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -44,37 +45,6 @@ function fitFont(ctx, text, weight, start, min, family, maxW) {
   return px;
 }
 
-function wrapLines(ctx, text, maxW, maxLines = 2) {
-  const raw = String(text || '').replace(/\s+/g, ' ').trim();
-  if (!raw) return [];
-  const words = raw.split(' ');
-  const lines = [];
-  let current = '';
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxW) {
-      current = candidate;
-      continue;
-    }
-    if (lines.length === maxLines - 1) {
-      let clipped = current ? `${current} ${word}` : word;
-      while (clipped.length > 1 && ctx.measureText(`${clipped}…`).width > maxW) {
-        clipped = clipped.slice(0, -1).trimEnd();
-      }
-      lines.push(`${clipped}…`);
-      return lines;
-    }
-    if (current) {
-      lines.push(current);
-      current = word;
-    } else {
-      lines.push(word);
-      current = '';
-    }
-  }
-  if (current) lines.push(current);
-  return lines.slice(0, maxLines);
-}
 
 export function buildExplorerCardModel({ answers = {}, lang = 'ko', date = new Date() } = {}) {
   const code = pickLang(lang);

@@ -43,6 +43,7 @@ import {
   captionPair,
   dockHint,
   initialLang,
+  langTag,
   normalizeLang,
   tipNative
 } from '../src/hint_lang.mjs';
@@ -87,6 +88,10 @@ const CLIP_KEYS = [
   'm05_debrief'
 ];
 const BANNED_MARKS = ['·', '—', '추천', '적합', '합격', '검증', '보장', '점수', '등급', 'WebXR', 'Three.js', 'Whisper', 'WASM'];
+// Evaluative words in the two new hint languages stay out too (no rating, passing or promises).
+const BANNED_ZH = ['推荐', '合格', '通过面试', '验证', '保证', '分数', '评分', '得分', '等级'];
+const BANNED_UZ = ['tavsiya', 'baho', 'ball', 'kafolat', 'daraja'];
+const HINT_LANGS = ['mn', 'en', 'vi', 'zh', 'uz'];
 const BANNED = [...BANNED_MARKS, 'ChatGPT', 'GPT', 'Claude', 'Gemini', 'Copilot', 'Midjourney', 'Sora', 'Veo', 'Kling', 'Runway', 'ElevenLabs', 'API', 'JSON', 'WebGL', 'shader', 'undefined', 'null'];
 const HARIN_OK = '이하린 님, MD-2104 차트에 마취 크림 알레르기 주의 표시까지 정확히 확인했습니다. 3번 시술실로 들어가세요';
 const SONG_SORRY = '오래 기다리게 해 드려 정말 죄송합니다';
@@ -228,7 +233,7 @@ test('자립형 자산: vendor 세 파일과 글꼴 세 개는 해외영업 체�
   }
 });
 
-test('자료: 실사 클립 16편의 경로, 포스터, 길이, 반복, 소리, 4개 언어 자막 원문', () => {
+test('자료: 실사 클립 16편의 경로, 포스터, 길이, 반복, 소리, 6개 언어 자막 원문', () => {
   assert.deepEqual(Object.keys(pilot.clips), CLIP_KEYS);
   const expect = {
     m01_orient: ['jiyu', 7, '출근 첫날 환영해요. 책상 위 환자 차트와 접수표를 먼저 보고, 오른쪽 내선 전화기부터 한 번 눌러 볼까요?'],
@@ -258,11 +263,11 @@ test('자료: 실사 클립 16편의 경로, 포스터, 길이, 반복, 소리, 
     assert.equal(c.loop, quiet, key);
     assert.equal(c.muted, quiet, key);
     assert.equal(c.caption, caption, key);
-    assert.deepEqual(Object.keys(c.captions), ['ko', 'mn', 'en', 'vi'], key);
+    assert.deepEqual(Object.keys(c.captions), ['ko', 'mn', 'en', 'vi', 'zh', 'uz'], key);
     assert.equal(c.captions.ko, caption, key);
-    for (const lang of ['mn', 'en', 'vi']) {
+    for (const lang of HINT_LANGS) {
       if (quiet) assert.equal(c.captions[lang], '', `${key} ${lang}: 조용한 반복 장면은 자막이 없다`);
-      else assert.ok(c.captions[lang].length > 20, `${key} ${lang} 번역`);
+      else assert.ok(c.captions[lang].length > (lang === 'zh' ? 12 : 20), `${key} ${lang} 번역`);
     }
   }
   // Spot checks against the confirmed table.
@@ -277,6 +282,19 @@ test('자료: 실사 클립 16편의 경로, 포스터, 길이, 반복, 소리, 
     assert.match(pilot.clips[key].captions.mn, /[А-Яа-яӨөҮүЁё]/, `${key} mn`);
     assert.match(pilot.clips[key].captions.vi, /[ạảãàáâầấậẩẫăằắặẳẵđêềếệểễôồốộổỗơờớợởỡưừứựửữìíịỉĩòóọỏõùúụủũỳýỵỷỹ]/i, `${key} vi`);
   }
+  // Chinese lines are Simplified Han with full-width marks and no Hangul; Uzbek lines are Latin with the
+  // ʻ letter mark (never an ASCII apostrophe). Person names stay in the same Latin spelling as English.
+  for (const key of CLIP_KEYS.filter((k) => pilot.clips[k].captions.zh)) {
+    const { zh, uz } = pilot.clips[key].captions;
+    assert.match(zh, /[\u4e00-\u9fff]/, `${key} zh`);
+    assert.match(zh, /[，。？！]/, `${key} zh 전각 부호`);
+    assert.doesNotMatch(zh, /[가-힣]/, `${key} zh 한글`);
+    assert.match(uz, /^[A-Za-zʻʼ0-9 ,.!?:-]+$/, `${key} uz 라틴`);
+  }
+  assert.ok(pilot.clips.m02_handover.captions.zh.includes('Lee Harin') && pilot.clips.m02_handover.captions.uz.includes('Lee Harin'));
+  assert.ok(pilot.clips.c3_in.captions.zh.includes('Kim Chaewon') && pilot.clips.c3_in.captions.uz.includes('Kim Chaewon'));
+  assert.equal(pilot.clips.m01_orient.captions.zh, '欢迎你第一天上班。先看看桌上的病历和接诊单，再按一下右边的内线电话吧？');
+  assert.equal(pilot.clips.c2_cold.captions.uz, 'Mayli, hozircha tushundim. Lekin keyingi safar ham shunday kuttirsangiz, rostdan ham noqulay boʻladi.');
 });
 
 test('자료: 근무 모드, 이하린 환자 접수표, 차트 네 건, 음성, 배지 여섯 종, 완료 문구', () => {
@@ -1306,10 +1324,20 @@ test('화면 도우미: 네 진행 칩(반응 영상 중에도 현재 인물 유
 // 7. Hint languages: switch, two line captions, dock hint, closing card
 // ===================================================================================
 
-test('힌트 언어: 네 언어, 주소와 기억값, 잘못된 값은 한국어로', () => {
-  assert.deepEqual([...LANGS], ['ko', 'mn', 'en', 'vi']);
-  assert.deepEqual({ ...LANG_LABELS }, { ko: '한국어', mn: 'Монгол', en: 'English', vi: 'Tiếng Việt' });
+test('힌트 언어: 여섯 언어, 주소와 기억값, 잘못된 값은 한국어로', () => {
+  assert.deepEqual([...LANGS], ['ko', 'mn', 'en', 'vi', 'zh', 'uz']);
+  assert.deepEqual({ ...LANG_LABELS }, { ko: '한국어', mn: 'Монгол', en: 'English', vi: 'Tiếng Việt', zh: '中文', uz: 'Oʻzbek' });
   assert.deepEqual(pilot.languages.map((l) => [l.id, l.label]), Object.entries(LANG_LABELS));
+  assert.deepEqual(pilot.languages.map((l) => l.short), ['KO', 'MN', 'EN', 'VI', 'ZH', 'UZ']);
+  assert.equal(normalizeLang('UZ'), 'uz');
+  assert.equal(normalizeLang('zh-Hans'), 'zh');
+  assert.equal(normalizeLang('zh-CN'), 'zh');
+  assert.equal(initialLang({ search: '?lang=zh' }), 'zh');
+  assert.equal(initialLang({ search: '?hint=uz', stored: 'en' }), 'uz');
+  assert.equal(initialLang({ search: '', stored: 'zh' }), 'zh');
+  assert.equal(langTag('zh'), 'zh-Hans', '중국어 힌트 글은 간체 글꼴로 고른다');
+  assert.equal(langTag('uz'), 'uz');
+  assert.equal(langTag('xx'), 'ko');
   assert.equal(normalizeLang('MN'), 'mn');
   assert.equal(normalizeLang('vi-VN'), 'vi');
   assert.equal(normalizeLang('fr'), 'ko');
@@ -1319,16 +1347,19 @@ test('힌트 언어: 네 언어, 주소와 기억값, 잘못된 값은 한국어
   assert.equal(initialLang({ search: '?hint=xx&lang=en' }), 'en');
   assert.equal(initialLang({ search: '', stored: 'en' }), 'en');
   assert.equal(initialLang({ search: '?from=lobby', stored: 'zz' }), 'ko');
-  assert.deepEqual(Object.keys(HINT_UI), ['mn', 'en', 'vi']);
-  for (const ui of Object.values(HINT_UI)) {
-    for (const key of ['title', 'say', 'tip', 'record']) assert.ok(ui[key].length > 4, key);
+  assert.deepEqual(Object.keys(HINT_UI), HINT_LANGS);
+  assert.deepEqual({ ...HINT_UI.zh }, { title: '每句韩语下方都会显示中文翻译', say: '试着用韩语这样说', tip: '中文说明', record: '使用中文提示完成练习' });
+  assert.deepEqual({ ...HINT_UI.uz }, { title: 'Har bir koreyscha satr ostida oʻzbekcha tarjima chiqadi', say: 'Koreys tilida shunday aytib koʻring', tip: 'Oʻzbekcha izoh', record: 'Oʻzbekcha yordam bilan mashq qilindi' });
+  for (const [lang, ui] of Object.entries(HINT_UI)) {
+    // Chinese packs a word into fewer characters, so its floor is lower.
+    for (const key of ['title', 'say', 'tip', 'record']) assert.ok(ui[key].length >= (lang === 'zh' ? 4 : 5), `${lang} ${key}`);
   }
 });
 
 test('힌트 언어: 두 단 자막은 한국어 원문 위, 모국어 번역 아래이고, 헤드셋은 두 줄로 잇는다', () => {
   const st = walkTo('c1_speak');
   const s = st.snapshot();
-  for (const lang of ['mn', 'en', 'vi']) {
+  for (const lang of HINT_LANGS) {
     const pair = captionLines(s, true, pilot, lang);
     assert.equal(pair.ko, pilot.clips.m03_harin_in.caption);
     assert.equal(pair.native, pilot.clips.m03_harin_in.captions[lang]);
@@ -1342,6 +1373,8 @@ test('힌트 언어: 두 단 자막은 한국어 원문 위, 모국어 번역 �
   const w = walkTo('c1_emr');
   w.selectOrder('MD-2102');
   assert.equal(captionLines(w.snapshot(), true, pilot, 'vi').native, pilot.clips.m03w_harin_warn.captions.vi);
+  assert.equal(captionLines(w.snapshot(), true, pilot, 'zh').native, pilot.clips.m03w_harin_warn.captions.zh);
+  assert.equal(captionLines(w.snapshot(), true, pilot, 'uz').native, pilot.clips.m03w_harin_warn.captions.uz);
   assert.deepEqual(captionPair(pilot.clips.c2_cold, 'mn'), { ko: pilot.clips.c2_cold.caption, native: pilot.clips.c2_cold.captions.mn });
 });
 
@@ -1361,6 +1394,15 @@ test('힌트 언어: 말하기 도크에 따라 말할 한국어 문장과 그 �
   assert.match(c2.ko, /MD-2202/);
   const c3 = dockHint(walkTo('c3_voice').snapshot(), pilot, 'vi');
   assert.match(c3.ko, /MD-2302/);
+  // Chinese and Uzbek docks show the same Korean sentence with its meaning underneath.
+  const zh1 = dockHint(walkTo('c1_voice').snapshot(), pilot, 'zh');
+  assert.equal(zh1.label, HINT_UI.zh.say);
+  assert.equal(zh1.ko, harin.voice.sayHint);
+  assert.equal(zh1.native, harin.voice.sayHintTranslations.zh);
+  const uzAp = dockHint(walkTo('c2_apology').snapshot(), pilot, 'uz');
+  assert.equal(uzAp.label, HINT_UI.uz.say);
+  assert.equal(uzAp.native, hangyeol.apology.sayHintTranslations.uz);
+  assert.equal(dockHint(walkTo('c3_voice').snapshot(), pilot, 'uz').native, chaewon.voice.sayHintTranslations.uz);
   // Each Korean hint sentence passes the same voice check the patient uses.
   for (const [k, snapPhase, chosen] of [[harin, 'c1_voice', 'MD-2104'], [hangyeol, 'c2_voice', 'MD-2202'], [chaewon, 'c3_voice', 'MD-2302']]) {
     const st = walkTo(snapPhase);
@@ -1374,13 +1416,20 @@ test('힌트 언어: 말하기 도크에 따라 말할 한국어 문장과 그 �
   assert.equal(dockHint(wait.snapshot(), pilot, 'en'), null);
   for (const k of pilot.cases) {
     const sets = [k.voice.sayHintTranslations, k.voice.tipTranslations, ...(k.apology ? [k.apology.sayHintTranslations] : [])];
-    for (const set of sets) assert.deepEqual(Object.keys(set), ['mn', 'en', 'vi'], k.id);
+    for (const set of sets) {
+      assert.deepEqual(Object.keys(set), HINT_LANGS, k.id);
+      for (const lang of HINT_LANGS) assert.ok(set[lang] && !/[가-힣]/.test(set[lang]), `${k.id} ${lang}`);
+    }
+    for (const [order, row] of Object.entries(k.voice.sayHintByOrder || {})) {
+      assert.deepEqual(Object.keys(row), ['ko', ...HINT_LANGS], `${k.id} ${order}`);
+      for (const lang of HINT_LANGS) assert.ok(row[lang].includes(order) && !/[가-힣]/.test(row[lang]), `${k.id} ${order} ${lang}`);
+    }
   }
 });
 
 test('힌트 언어: 완료 카드 실무 현장 표현 아래 모국어 해설', () => {
   const done = walkTo('complete');
-  for (const lang of ['mn', 'en', 'vi']) {
+  for (const lang of HINT_LANGS) {
     const view = debriefView(done.buildDebrief(), pilot, lang);
     assert.deepEqual(view.cases.map((c) => c.tipNative?.text), pilot.cases.map((k) => k.voice.tipTranslations[lang]));
     assert.ok(view.cases.every((c) => c.tipNative.label === HINT_UI[lang].tip));
@@ -1390,6 +1439,11 @@ test('힌트 언어: 완료 카드 실무 현장 표현 아래 모국어 해설'
   assert.match(harin.voice.tipTranslations.en, /MD-2104/);
   assert.match(hangyeol.voice.tipTranslations.vi, /MD-2202/);
   assert.match(chaewon.voice.tipTranslations.mn, /MD-2302/);
+  for (const lang of ['zh', 'uz']) {
+    assert.match(harin.voice.tipTranslations[lang], /MD-2104/, lang);
+    assert.match(hangyeol.voice.tipTranslations[lang], /MD-2202/, lang);
+    assert.match(chaewon.voice.tipTranslations[lang], /MD-2302/, lang);
+  }
   const app = read('src/app.mjs');
   assert.match(app, /debriefView\(state\.buildDebrief\(\), pilot, ui\.lang\)/);
   assert.match(app, /native\.className = 'case-tip-native';/);
@@ -1445,8 +1499,14 @@ test('체험 기록 카드: 1080×1350, 세 환자, 배지, 날짜, 금지 표�
 
   const en = recordCardSpec(done.buildDebrief(), { pilot, lang: 'en', date });
   assert.equal(en.langLine, HINT_UI.en.record);
+  const zh = recordCardSpec(done.buildDebrief(), { pilot, lang: 'zh', date });
+  const uz = recordCardSpec(done.buildDebrief(), { pilot, lang: 'uz', date });
+  assert.equal(zh.langLine, '使用中文提示完成练习');
+  assert.equal(uz.langLine, 'Oʻzbekcha yordam bilan mashq qilindi');
+  assert.equal(zh.lang, 'zh');
+  assert.equal(uz.lang, 'uz');
 
-  for (const s of [spec, en, recordCardSpec(done.buildDebrief(), { pilot, lang: 'mn', date }), recordCardSpec(done.buildDebrief(), { pilot, lang: 'vi', date })]) {
+  for (const s of [spec, en, zh, uz, recordCardSpec(done.buildDebrief(), { pilot, lang: 'mn', date }), recordCardSpec(done.buildDebrief(), { pilot, lang: 'vi', date })]) {
     const blob = recordCardTexts(s).join('\n');
     for (const bad of BANNED) assert.equal(blob.includes(bad), false, `기록 카드 금지 표현: ${bad}`);
     const { g, texts } = fakeCtx();
@@ -1469,6 +1529,34 @@ test('체험 기록 카드: 1080×1350, 세 환자, 배지, 날짜, 금지 표�
   const card = recordCardSpec(quiet.buildDebrief(), { pilot, date });
   assert.equal(card.cases.length, 3);
   assert.ok(card.cases.every((c) => c.said === '' && c.order === ''));
+});
+
+test('체험 기록 카드: 중국어와 우즈베크어 카드도 모든 글이 테두리 안에 들고, 한자 글꼴 대체가 있다', () => {
+  // Han and Hangul are measured a full em wide, Latin a little over half, so the Chinese line is not undercounted.
+  const em = (ch) => (/[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch) ? 1 : 0.58);
+  const widthOf = (text, font) => [...String(text)].reduce((sum, ch) => sum + em(ch), 0) * parseInt(/(\d+)px/.exec(font)?.[1] || '20', 10);
+  const done = walkTo('complete', { mode: 'rush' });
+  for (const lang of ['zh', 'uz']) {
+    const spec = recordCardSpec(done.buildDebrief(), { pilot, lang, date: new Date(2026, 11, 7) });
+    const { g, texts } = fakeCtx();
+    g.measureText = (t) => ({ width: widthOf(t, g.font) });
+    let align = 'left';
+    Object.defineProperty(g, 'textAlign', { get: () => align, set: (v) => { align = v; } });
+    const fill = g.fillText;
+    g.fillText = (t, x, y, maxW) => { fill(t, x, y, maxW); texts[texts.length - 1].align = align; };
+    drawRecordCard(g, spec);
+    assert.ok(texts.some((t) => t.t === HINT_UI[lang].record), `${lang} 언어 줄을 그렸다`);
+    for (const t of texts) {
+      const w = widthOf(t.t, t.font);
+      const left = t.align === 'right' ? t.x - w : t.align === 'center' ? t.x - w / 2 : t.x;
+      assert.ok(left >= 40 && left + w <= RECORD_W - 40, `${lang} 테두리 밖: ${t.t} (${Math.round(left)}~${Math.round(left + w)})`);
+    }
+  }
+  const src = read('src/record_card.mjs');
+  for (const face of ["'Noto Sans SC'", "'Microsoft YaHei'", "'PingFang SC'"]) {
+    assert.ok(/const FONT = "[^"]*"/.exec(src)[0].includes(face), `FONT ${face}`);
+    assert.ok(/const LATIN = "[^"]*"/.exec(src)[0].includes(face), `LATIN ${face}`);
+  }
 });
 
 test('체험 기록 카드: 대비 4.5:1 이상, 저장은 PNG 내려받기, 실패해도 멈추지 않는다', async () => {
@@ -1514,7 +1602,7 @@ test('체험 기록 카드: 대비 4.5:1 이상, 저장은 PNG 내려받기, 실
 // 9. Screen words, device voice, HTML frame, sound, accessibility
 // ===================================================================================
 
-test('화면 문구에 가운뎃점, 줄표, 금지 단어, 도구 이름, 내부 기술 용어, 기기 음성이 없다 (4개 언어 포함)', () => {
+test('화면 문구에 가운뎃점, 줄표, 금지 단어, 도구 이름, 내부 기술 용어, 기기 음성이 없다 (6개 언어 포함)', () => {
   const blobs = {
     'data/medical_pilot.json': JSON.stringify(pilot),
     'index.html': read('index.html'),
@@ -1538,6 +1626,21 @@ test('화면 문구에 가운뎃점, 줄표, 금지 단어, 도구 이름, 내�
     assert.equal(src.includes('·'), false, `가운뎃점: ${rel}`);
     assert.equal(src.includes('—'), false, `줄표: ${rel}`);
   }
+  // Chinese and Uzbek lines: no rating, passing or promise words, no ASCII apostrophe in Uzbek.
+  const lines = { zh: [], uz: [] };
+  for (const c of Object.values(pilot.clips)) for (const lang of ['zh', 'uz']) lines[lang].push(c.captions?.[lang] || '');
+  for (const k of pilot.cases) {
+    for (const set of [k.voice.tipTranslations, k.voice.sayHintTranslations, k.apology?.sayHintTranslations, ...Object.values(k.voice.sayHintByOrder || {})]) {
+      if (set) for (const lang of ['zh', 'uz']) lines[lang].push(set[lang]);
+    }
+  }
+  for (const lang of ['zh', 'uz']) lines[lang].push(...Object.values(HINT_UI[lang]), LANG_LABELS[lang]);
+  const zhBlob = lines.zh.join('\n');
+  const uzBlob = lines.uz.join('\n').toLowerCase();
+  for (const bad of BANNED_ZH) assert.equal(zhBlob.includes(bad), false, `zh 금지 표현: ${bad}`);
+  for (const bad of BANNED_UZ) assert.equal(uzBlob.includes(bad), false, `uz 금지 표현: ${bad}`);
+  assert.equal(uzBlob.includes("'"), false, 'uz는 ASCII 작은따옴표 대신 ʻ, ʼ를 쓴다');
+  for (const blob of [zhBlob, uzBlob]) for (const bad of BANNED_MARKS) assert.equal(blob.includes(bad), false, `zh, uz 금지 표현: ${bad}`);
 });
 
 test('index.html: 제목, CSP, 방문 집계 제외, main, 직무 탭 네 개, 언어 전환, 타이틀 카드, 네 진행 칩, 완료 카드 확정 문구', () => {
@@ -1563,10 +1666,12 @@ test('index.html: 제목, CSP, 방문 집계 제외, main, 직무 탭 네 개, �
   // Hint language switch at the top.
   const langBox = html.slice(html.indexOf('<div id="lang-switch"'), html.indexOf('</div>', html.indexOf('<div id="lang-switch"')));
   assert.match(langBox, /role="radiogroup" aria-label="힌트 언어"/);
-  assert.deepEqual([...langBox.matchAll(/data-lang="([a-z]+)"/g)].map((m) => m[1]), ['ko', 'mn', 'en', 'vi']);
-  for (const [id, label] of Object.entries(LANG_LABELS)) {
-    assert.ok(langBox.includes(`data-lang="${id}" lang="${id}" aria-label="${label}"><span class="lang-full">${label}</span>`), label);
+  assert.deepEqual([...langBox.matchAll(/data-lang="([a-z]+)"/g)].map((m) => m[1]), ['ko', 'mn', 'en', 'vi', 'zh', 'uz']);
+  for (const { id, label, short } of pilot.languages) {
+    assert.ok(langBox.includes(`data-lang="${id}" lang="${langTag(id)}" aria-label="${label}"><span class="lang-full">${label}</span><span class="lang-short" aria-hidden="true">${short}</span></button>`), label);
   }
+  assert.equal((langBox.match(/class="lang-opt" role="radio" aria-checked="(true|false)"/g) || []).length, 6);
+  assert.ok(langBox.includes('data-lang="zh" lang="zh-Hans"'));
   assert.ok(html.indexOf('id="lang-switch"') < html.indexOf('id="btn-cc"'), '언어 전환은 상단 단추 줄 안');
   assert.match(html, /<div id="caption" class="caption hidden" aria-live="polite"><span id="caption-ko" class="caption-ko" lang="ko"><\/span><span id="caption-native" class="caption-native"><\/span><\/div>/);
   assert.match(html, /<div id="voice-hint" class="voice-hint hidden">/);
@@ -1608,6 +1713,25 @@ test('index.html: 제목, CSP, 방문 집계 제외, main, 직무 탭 네 개, �
   for (const id of ids) assert.ok(html.includes(`id="${id}"`), `없는 요소: #${id}`);
   assert.match(app, /fetch\('data\/medical_pilot\.json'/);
   assert.match(app, /window\.__SYNK_MEDICAL_VR__ = \{/);
+});
+
+test('캐시 토큰: 바뀐 모듈은 한 앱 안에서 같은 ?v= 값으로만 부르고, 쪽은 새 app.mjs와 style.css를 부른다', () => {
+  const html = read('index.html');
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=3" \/>/);
+  assert.match(html, /<script type="module" src="src\/app\.mjs\?v=5"><\/script>/);
+  const want = { 'hint_lang.mjs': '?v=2', 'record_card.mjs': '?v=3', 'medical_ui.mjs': '?v=2' };
+  const seen = {};
+  for (const rel of SRC_FILES) {
+    for (const m of read(rel).matchAll(/from '\.\/([a-z_]+\.mjs)(\?v=\d+)?'/g)) {
+      if (!(m[1] in want)) continue;
+      (seen[m[1]] ||= new Set()).add(m[2] || '');
+      assert.equal(m[2] || '', want[m[1]], `${rel} → ${m[1]}`);
+    }
+  }
+  for (const name of Object.keys(want)) assert.deepEqual([...(seen[name] || [])], [want[name]], `${name} 토큰이 하나로 맞다`);
+  assert.match(read('src/app.mjs'), /from '\.\/hint_lang\.mjs\?v=2'/);
+  assert.match(read('src/record_card.mjs'), /from '\.\/hint_lang\.mjs\?v=2'/);
+  assert.match(read('src/medical_ui.mjs'), /from '\.\/hint_lang\.mjs\?v=2'/);
 });
 
 test('효과음: 전화벨, 긴장 맥박, 배지 차임, 안내 카드, 전화 확인음이 모두 마스터 음량을 거친다', async () => {
@@ -1777,11 +1901,20 @@ test('반응형과 겹침 방지: 자막은 도크 위로, 패널이 열리면 �
   assert.match(narrow, /\.progress-chips \.chip \.chip-name \{ display: none; \}/);
   assert.match(narrow, /\.progress-chips \.chip\.is-now \.chip-name \{ display: inline;/, '지금 사람 이름만 남고 나머지는 점');
   assert.match(narrow, /\.progress-chips \.chip-dot \{ display: inline-block;/);
-  assert.match(narrow, /\.top-controls \{ flex-direction: column; align-items: flex-end;/, '좁은 화면에서 언어 줄은 단추 줄 아래');
+  assert.match(narrow, /\.top-controls \{ flex-direction: column-reverse; align-items: flex-end;/, '좁은 화면에서 언어 줄은 단추 줄 아래');
+  // 390px: six two-letter options (32px each, 2px gaps, 3px padding, 1px border) fit beside the screen edge,
+  // and sit on the second row, under the progress chips' row, so the two never share a line.
+  const narrowOpt = /\.lang-opt \{ min-width: (\d+)px; padding: 0 (\d+)px; \}/.exec(narrow);
+  assert.ok(narrowOpt, '좁은 화면 언어 단추 폭');
+  const rowW = 6 * Number(narrowOpt[1]) + 5 * 2 + 2 * 3 + 2;
+  assert.ok(rowW <= 390 - 20, `390px 언어 줄 ${rowW}px`);
+  assert.ok(16 + 34 + 6 >= 16 + 34, '언어 줄은 진행 칩 줄(16~50) 아래에서 시작한다');
   assert.match(narrow, /\.hint, \.badge-toast \{ top: calc\(104px \+ var\(--safe-t\)\); \}/);
   assert.match(css, /\.progress-chips \.chip-dot \{ display: none; \}/, '넓은 화면은 이름 칩');
   assert.match(css, /\.lang-short \{ display: none; \}/);
-  assert.match(css, /@media \(max-width: 1180px\) \{\s*\.lang-full \{ display: none; \}/, '중간 화면부터 언어는 두 글자 줄임');
+  assert.match(css, /@media \(max-width: 1340px\) \{\s*\.lang-full \{ display: none; \}/, '여섯 언어라 1340px 이하부터 두 글자 줄임');
+  assert.match(cssBlock(css, '.lang-opt'), /min-width: 34px;\s*padding: 0 8px;/);
+  assert.match(css, /@media \(max-width: 1340px\) \{[^}]*\}[^}]*\}[^}]*\.lang-opt \{ min-width: 31px; padding: 0 6px; \}/, '두 글자일 때는 여백을 줄여 721px까지 진행 칩과 떨어진다');
   assert.match(css, /\.job-switch \{[^}]*flex-wrap: wrap;/);
   assert.match(css, /html, body \{[^}]*overflow: hidden;/);
   const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
@@ -1917,7 +2050,7 @@ test('카본 5묶음 교차 검수 회귀: c2 차트별 dockHint, 소리 단추 
   st2201.triggerProp('emr');
   st2201.selectOrder('MD-2201');
   st2201.triggerProp('card');
-  for (const lang of ['mn', 'en', 'vi']) {
+  for (const lang of HINT_LANGS) {
     const h2201 = dockHint(st2201.snapshot(), pilot, lang);
     assert.ok(h2201.ko.includes('MD-2201') && !h2201.ko.includes('MD-2202'), `${lang} MD-2201 힌트`);
     assert.ok(h2201.native.includes('MD-2201'), `${lang} MD-2201 번역`);

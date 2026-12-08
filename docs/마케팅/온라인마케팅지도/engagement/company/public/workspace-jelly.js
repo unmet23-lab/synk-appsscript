@@ -696,13 +696,19 @@ const wjIsWaitText=text=>{const s=String(text||'');return WJ_WAIT_TEXT.test(s)&&
 const WJ_WAIT=[
   {key:'panel',sel:'.loading-panel',actor:'solio',mood:'scan',size:'stage',line:true},
   {key:'room',sel:'.wr-loading,.mt-loading',actor:'mongle',mood:'curious',size:'stage'},
+  {key:'qd-load',sel:'.qd-line.is-loading',actor:'solio',mood:'scan',size:'inline'},
+  {key:'qd-done',sel:'.qd-line.is-done',actor:'duo',mood:'happy',size:'inline'},
+  {key:'p5-busy-compact',sel:'.qd-empty[aria-busy="true"]',actor:'solio',mood:'scan',size:'compact'},
+  {key:'p5-busy',sel:'.ob-empty[aria-busy="true"],.oc-empty[aria-busy="true"]',actor:'solio',mood:'scan',size:'stage'},
   {key:'wait',sel:'.hub-loading,.crm-empty[role="status"],.grants-feedback[role="status"],.community-feedback[role="status"],.directory-feedback[role="status"],.admin-status-box.is-loading,.next-status[role="status"],.wscmd-empty[role="status"],.oa-loading[role="status"]',actor:'solio',mood:'scan',size:'inline',text:true},
   {key:'boot',sel:'#app.boot-shell .initial-loading,.synk-id-mask-note',actor:'duo',mood:'calm',size:'boot'},
   {key:'clear',sel:'[data-ws-state="clear"]',actor:'duo',mood:'happy',size:'stage'},
   {key:'find-empty',sel:'.wscmd-empty[data-ws-state="empty"]',actor:'mongle',mood:'curious',size:'compact'},
-  {key:'line-error',sel:'.wscmd-empty[data-ws-state="error"],.hub-alert.is-error,.admin-status-box.is-error',actor:'mongle',mood:'curious',size:'inline'},
-  {key:'error',sel:'.crm-empty[data-ws-state="error"],.error-panel',actor:'mongle',mood:'curious',size:'stage'},
-  {key:'empty',sel:'[data-ws-state="empty"],.hub-empty',actor:'mongle',mood:'curious',size:'stage'},
+  {key:'line-error',sel:'.wscmd-empty[data-ws-state="error"],.hub-alert.is-error,.admin-status-box.is-error,.qd-line.is-error,.qd-inline-error,.ob-inline-error,.oc-inline-error',actor:'mongle',mood:'curious',size:'inline'},
+  {key:'error',sel:'.crm-empty[data-ws-state="error"],.error-panel,.ob-empty.is-error,.oc-empty.is-error',actor:'mongle',mood:'curious',size:'stage'},
+  {key:'p5-empty-compact',sel:'.qd-empty',actor:'mongle',mood:'curious',size:'compact'},
+  {key:'p5-empty-inline',sel:'.oc-history-empty',actor:'mongle',mood:'curious',size:'inline'},
+  {key:'empty',sel:'[data-ws-state="empty"],.hub-empty,.ob-empty,.oc-empty',actor:'mongle',mood:'curious',size:'stage'},
 ];
 // 그 요소에 바로 딸린 무대만 본다. 안쪽 자식 상태 칸의 무대는 그 자식 몫이라 부모가 걷거나 건너뛰지 않는다(FA1)
 function wjDirectStage(el){
@@ -851,7 +857,7 @@ function wjWatchWaits(){
 
 // ── 처리 중인 단추: 누른 단추가 다음 프레임에도 잠겨 있으면 글 옆에 숨 쉬는 점을 붙이고(data-wj-busy), 풀리면 뗀다 ──
 // 화면 코드가 aria-busy를 직접 다는 단추(운영 승인함)는 CSS가 같은 점을 붙인다. fetch는 건드리지 않고 disabled만 본다.
-const WJ_BTN='.btn,.wj-act,.oa-choice,.crm-assist-btn,.ws-btn';
+const WJ_BTN='.btn,.wj-act,.oa-choice,.crm-assist-btn,.ws-btn,.qd-btn,.ob-btn,.oc-btn';
 const WJ_BUSY_WAIT=450; // 누른 뒤 이 시간 안에 잠기지 않은 단추는 처리 중으로 보지 않는다
 const WJ_BUSY_MAX=10000; // 빈 입력 잠금 · 끝 페이지 도달처럼 계속 잠겨 있는 단추에 점이 영원히 남지 않게 상한을 둔다(카본 A2)
 const wjBusyBtns=new Map();

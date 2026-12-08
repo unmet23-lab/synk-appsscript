@@ -1,5 +1,5 @@
 // Pure screen helpers for the Seoul Seongsu IT startup product studio shift (no DOM).
-import { captionPair, normalizeLang, tipNative } from './hint_lang.mjs';
+import { captionPair, normalizeLang, tipNative } from './hint_lang.mjs?v=2';
 
 export const VOICE_STATUS = Object.freeze({
   'mic-denied': '마이크를 쓸 수 없어요. 아래 버튼으로 이어가 주세요',

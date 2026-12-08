@@ -165,7 +165,12 @@ body[data-view="model"] .hd-cta:hover,body[data-view="pkg"] .hd-cta:hover{backgr
 /* 초상 격자 */
 .grid{display:grid;gap:clamp(28px,3vw,40px) clamp(12px,1.4vw,20px)}
 .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
 #team-grid{margin-top:clamp(20px,2.2vw,28px)}
+.solo-sec{margin-top:clamp(40px,4.6vw,64px);padding-top:clamp(28px,3.2vw,42px);border-top:1px solid var(--hair)}
+.solo-head{display:grid;gap:8px;margin-bottom:clamp(20px,2.2vw,28px)}
+.solo-h{font:300 clamp(26px,3vw,38px)/1.14 var(--serif);letter-spacing:-.025em}
+.solo-lede{max-width:640px;font-size:14.5px;line-height:1.65;color:var(--ink-2)}
 .pf{position:relative;min-width:0}
 .pf-a{display:block}
 .pf-ph{position:relative;aspect-ratio:3/4;overflow:hidden;background:var(--surface)}
@@ -1033,7 +1038,7 @@ textarea:focus{outline:2px solid var(--ink);outline-offset:0}
   .cap-btn{border-color:var(--ink);color:var(--ink)}
   .cap-btn:hover{background:var(--surface)}
   .cap-btn:focus-visible{outline-color:var(--ink)}
-  .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .g4,.g3{grid-template-columns:repeat(2,minmax(0,1fr))}
   .pf-tag{opacity:1}
   .concept{grid-template-columns:1fr}
   .char-grid{grid-template-columns:1fr}

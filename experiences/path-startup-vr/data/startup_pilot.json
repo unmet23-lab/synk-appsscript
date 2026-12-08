@@ -55,7 +55,9 @@
     { "id": "ko", "label": "한국어", "short": "KO" },
     { "id": "mn", "label": "Монгол", "short": "MN" },
     { "id": "en", "label": "English", "short": "EN" },
-    { "id": "vi", "label": "Tiếng Việt", "short": "VI" }
+    { "id": "vi", "label": "Tiếng Việt", "short": "VI" },
+    { "id": "zh", "label": "中文", "short": "ZH" },
+    { "id": "uz", "label": "Oʻzbek", "short": "UZ" }
   ],
   "clips": {
     "f01_orient": {
@@ -69,7 +71,9 @@
         "ko": "첫 출근 환영해요. 책상 위 스프린트 보드와 기획 문서를 먼저 보고, 오른쪽 회의 스피커폰 버튼부터 한 번 눌러 볼까요?",
         "mn": "Анхны ажлын өдөр тавтай морил. Ширээн дээрх спринт самбар ба төлөвлөгөөний хуудсыг хараад, баруун талын хурлын чанга яригч товчийг нэг дарж үзэх үү?",
         "en": "Welcome to your first day. Check the sprint board and spec checklist on the desk, then press the huddle speakerphone on your right.",
-        "vi": "Chào mừng ngày đầu đi làm. Hãy xem bảng sprint và tài liệu kế hoạch trên bàn, rồi bấm thử loa họp nhóm bên phải nhé."
+        "vi": "Chào mừng ngày đầu đi làm. Hãy xem bảng sprint và tài liệu kế hoạch trên bàn, rồi bấm thử loa họp nhóm bên phải nhé.",
+        "zh": "欢迎第一天上班。先看看桌上的冲刺看板和策划文档，再按一下右边的会议免提电话按钮好吗？",
+        "uz": "Birinchi ish kuningizga xush kelibsiz. Stol ustidagi sprint doskasi va reja hujjatini koʻrib, oʻng tomondagi yigʻilish spikerfoni tugmasini bir bosib koʻrasizmi?"
       }
     },
     "f02_handover": {
@@ -83,7 +87,9 @@
         "ko": "좋아요. 마침 박레아 디자이너가 오전 스탠드업 일정 조율하러 오네요. 모바일 결제 시안과 API 필드부터 꼭 확인해 주세요.",
         "mn": "Сайн байна. Яг одоо дизайнер Пак Реа өглөөний уулзалтын хуваарь тааруулахаар ирж байна. Гар утасны төлбөрийн загвар болон API талбарыг заавал шалгаарай.",
         "en": "Great. Designer Park Rea is coming over for morning standup sync. Please confirm the mobile checkout design and API fields first.",
-        "vi": "Tốt lắm. Nhà thiết kế Park Rea đang tới trao đổi lịch họp sáng. Hãy kiểm tra kỹ bản thiết kế thanh toán di động và trường API trước nhé."
+        "vi": "Tốt lắm. Nhà thiết kế Park Rea đang tới trao đổi lịch họp sáng. Hãy kiểm tra kỹ bản thiết kế thanh toán di động và trường API trước nhé.",
+        "zh": "很好。设计师Park Rea正好过来协调上午站会的安排。请先确认移动端支付设计稿和API字段。",
+        "uz": "Yaxshi. Dizayner Park Rea ertalabki qisqa yigʻilish vaqtini kelishish uchun kelyapti. Avval mobil toʻlov maketi va API maydonlarini albatta tekshiring."
       }
     },
     "f03_rea_in": {
@@ -97,7 +103,9 @@
         "ko": "안녕하세요, 디자이너 박레아입니다. 오늘 오후 두 시 반영할 모바일 결제 시안, 다국어 글자 수와 API 필드 확인 부탁드려도 될까요?",
         "mn": "Сайн байна уу, дизайнер Пак Реа байна. Өнөөдөр 14 цагт оруулах гар утасны төлбөрийн загварын олон хэлний тэмдэгтийн урт болон API талбарыг шалгаад өгөх үү?",
         "en": "Hello, I am designer Park Rea. Could you check the multilingual text lengths and API fields for the mobile checkout release at 2 PM today?",
-        "vi": "Xin chào, tôi là nhà thiết kế Park Rea. Bạn có thể kiểm tra độ dài chữ đa ngôn ngữ và trường API cho bản thanh toán di động lúc 2 giờ chiều nay không?"
+        "vi": "Xin chào, tôi là nhà thiết kế Park Rea. Bạn có thể kiểm tra độ dài chữ đa ngôn ngữ và trường API cho bản thanh toán di động lúc 2 giờ chiều nay không?",
+        "zh": "您好，我是设计师Park Rea。今天下午两点要上线的移动端支付设计稿，能帮我确认一下多语言字数和API字段吗？",
+        "uz": "Assalomu alaykum, men dizayner Park Rea. Bugun soat 14:00 da chiqadigan mobil toʻlov maketidagi koʻp tilli matn uzunligi va API maydonlarini tekshirib bera olasizmi?"
       }
     },
     "f03b_rea_listen": {
@@ -107,7 +115,7 @@
       "loop": true,
       "muted": true,
       "caption": "",
-      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "", "zh": "", "uz": "" }
     },
     "c1_impatient": {
       "src": "assets/cinema/c1_impatient.mp4",
@@ -120,7 +128,9 @@
         "ko": "죄송한데, 오후 두 시 개발 반영까지 시간이 얼마 안 남아서요! 결제 화면 백사 번 티켓부터 조금만 서둘러 봐 주실 수 있을까요?",
         "mn": "Уучлаарай, 14 цагийн шинэчлэлтэд хугацаа бага үлдлээ! Төлбөрийн дэлгэцийн 104 дугаар тикетийг жаахан хурдан шалгаад өгөх үү?",
         "en": "Sorry to rush, there is not much time left before the 2 PM merge! Could you check ticket 104 for the checkout screen a bit faster?",
-        "vi": "Xin lỗi nhé, không còn nhiều thời gian trước mốc cập nhật 2 giờ chiều! Bạn xem nhanh giúp mình phiếu 104 màn hình thanh toán được không?"
+        "vi": "Xin lỗi nhé, không còn nhiều thời gian trước mốc cập nhật 2 giờ chiều! Bạn xem nhanh giúp mình phiếu 104 màn hình thanh toán được không?",
+        "zh": "不好意思，离下午两点合并上线没多少时间了！能稍微快一点，先帮我看支付页面的104号工单吗？",
+        "uz": "Kechirasiz, soat 14:00 dagi birlashtirishgacha oz vaqt qoldi! Toʻlov ekranidagi 104-raqamli tiketni biroz tezroq koʻrib bera olasizmi?"
       }
     },
     "f03w_rea_warn": {
@@ -134,7 +144,9 @@
         "ko": "어, 잠깐만요! 그건 어제 끝난 로그인 화면 티켓이에요. 오늘 결제 화면 백사 번 티켓으로 다시 확인해 주실 수 있을까요?",
         "mn": "Хүлээгээрэй! Тэр чинь өчигдөр дууссан нэвтрэх дэлгэцийн тикет байна. Өнөөдрийн төлбөрийн дэлгэцийн 104 дугаар тикетээр дахиад шалгана уу?",
         "en": "Wait a second! That is yesterday's finished login ticket. Could you check today's checkout screen ticket 104 instead?",
-        "vi": "Khoan đã! Đó là phiếu màn hình đăng nhập xong từ hôm qua rồi. Bạn kiểm tra lại đúng phiếu 104 của màn hình thanh toán hôm nay nhé?"
+        "vi": "Khoan đã! Đó là phiếu màn hình đăng nhập xong từ hôm qua rồi. Bạn kiểm tra lại đúng phiếu 104 của màn hình thanh toán hôm nay nhé?",
+        "zh": "哎，等一下！那是昨天已经完成的登录页面工单。能按今天支付页面的104号工单再确认一下吗？",
+        "uz": "Voy, bir daqiqa! Bu kecha tugagan kirish ekrani tiketi. Bugungi toʻlov ekranidagi 104-raqamli tiket boʻyicha qayta tekshirib bera olasizmi?"
       }
     },
     "f04_rea_happy": {
@@ -148,7 +160,9 @@
         "ko": "네, 깔끔하게 맞네요! 다국어 길이랑 필드 이름 정리해 주셔서 바로 최종 시안 넘기겠습니다. 감사합니다!",
         "mn": "Тийм ээ, яг таарч байна! Олон хэлний урт ба талбарын нэрийг цэгцэлж өгсөнд шууд эцсийн загвараа шилжүүлье. Баярлалаа!",
         "en": "Everything lines up cleanly! Thank you for confirming the text lengths and field names. I will hand off the final design right away!",
-        "vi": "Khớp gọn gàng rồi! Cảm ơn bạn đã chốt độ dài chữ và tên trường, mình sẽ chuyển ngay bản thiết kế cuối cùng nhé!"
+        "vi": "Khớp gọn gàng rồi! Cảm ơn bạn đã chốt độ dài chữ và tên trường, mình sẽ chuyển ngay bản thiết kế cuối cùng nhé!",
+        "zh": "好的，完全对上了！多语言长度和字段名都帮我整理好了，我马上交最终设计稿。谢谢！",
+        "uz": "Ha, hammasi aniq mos keldi! Koʻp tilli matn uzunligi va maydon nomlarini tartiblab berganingiz uchun yakuniy maketni hozir topshiraman. Rahmat!"
       }
     },
     "c2_in": {
@@ -162,7 +176,9 @@
         "ko": "잠깐만요, 배포 삼십 분 전인데 모바일에서 결제 버튼이 두 번 눌리는 오류가 또 터졌어요! 이대로 나가면 큰일 납니다.",
         "mn": "Хүлээгээрэй, гаргахаас 30 минутын өмнө гар утсан дээр төлбөрийн товч давхар дарагддаг алдаа дахиад гарлаа! Ингээд гаргавал аюултай.",
         "en": "Hold on, it is 30 minutes before release and the duplicate payment tap bug just happened again on mobile! We cannot ship like this.",
-        "vi": "Khoan đã, còn 30 phút nữa là phát hành mà lỗi bấm đúp nút thanh toán trên di động lại xảy ra! Không thể phát hành thế này được."
+        "vi": "Khoan đã, còn 30 phút nữa là phát hành mà lỗi bấm đúp nút thanh toán trên di động lại xảy ra! Không thể phát hành thế này được.",
+        "zh": "等一下，离发布只剩三十分钟，手机上支付按钮会被点两次的错误又出现了！就这样上线可就出大事了。",
+        "uz": "Toʻxtang, chiqarishga 30 daqiqa qoldi, telefonda toʻlov tugmasi ikki marta bosilib ketadigan xato yana chiqdi! Shu holda chiqsa, katta muammo boʻladi."
       }
     },
     "c2_listen": {
@@ -172,7 +188,7 @@
       "loop": true,
       "muted": true,
       "caption": "",
-      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "", "zh": "", "uz": "" }
     },
     "c2_impatient": {
       "src": "assets/cinema/c2_impatient.mp4",
@@ -185,7 +201,9 @@
         "ko": "배포 일정이 코앞이라 급해요. 일단 배포부터 멈추고 어떻게 고칠지 바로 말씀해 주셔야 합니다.",
         "mn": "Гаргах цаг тулсан байна. Эхлээд гаргалтаа зогсоогоод яаж засахаа шууд хэлэх хэрэгтэй байна.",
         "en": "The release window is right now. Please pause the deploy first and tell me right away how we are fixing this.",
-        "vi": "Sát giờ phát hành rồi, rất gấp. Hãy dừng phát hành trước và báo ngay phương án sửa lỗi nhé."
+        "vi": "Sát giờ phát hành rồi, rất gấp. Hãy dừng phát hành trước và báo ngay phương án sửa lỗi nhé.",
+        "zh": "发布时间就在眼前，很急。请先暂停发布，马上告诉我打算怎么修。",
+        "uz": "Chiqarish vaqti juda yaqin, shoshilinch. Avval chiqarishni toʻxtating va qanday tuzatishingizni darhol ayting."
       }
     },
     "c2_happy": {
@@ -199,7 +217,9 @@
         "ko": "휴, 바로 배포 멈추고 중복 클릭 막아 주셔서 다행이에요. 스테이징 올라오면 제가 곧바로 다시 확인하겠습니다. 감사합니다!",
         "mn": "Өө, шууд гаргалтаа зогсоож давхар даралтыг хаасанд санаа амарлаа. Стейжинг дээр орохоор би шууд дахиад шалгая. Баярлалаа!",
         "en": "Phew, thank you for pausing the release right away and blocking double taps. I will retest on staging as soon as it is up!",
-        "vi": "May quá, cảm ơn bạn đã dừng phát hành ngay và chặn bấm đúp. Lên bản staging là mình kiểm tra lại liền nhé!"
+        "vi": "May quá, cảm ơn bạn đã dừng phát hành ngay và chặn bấm đúp. Lên bản staging là mình kiểm tra lại liền nhé!",
+        "zh": "呼，幸好您马上暂停了发布，还挡住了重复点击。预发布环境一更新，我就马上再检查一遍。谢谢！",
+        "uz": "Uh, chiqarishni darhol toʻxtatib, takroriy bosishni toʻsib qoʻyganingiz yaxshi boʻldi. Sinov serveri yangilanishi bilan oʻzim yana tekshiraman. Rahmat!"
       }
     },
     "c2_cold": {
@@ -213,7 +233,9 @@
         "ko": "일단 알겠습니다. 하지만 배포 직전 결제 오류는 핑계보다 중단 결정부터 먼저 공유해 주세요.",
         "mn": "За ойлголоо. Гэхдээ гаргалтын өмнөх төлбөрийн алдаа дээр шалтгаан ярихаас өмнө зогсоох шийдвэрээ түрүүлж хуваалцаарай.",
         "en": "Understood for now. For pre-release payment bugs, please share the hold decision first before explaining.",
-        "vi": "Tạm thời mình hiểu rồi. Nhưng lỗi thanh toán sát giờ phát hành thì hãy báo quyết định tạm dừng trước tiên nhé."
+        "vi": "Tạm thời mình hiểu rồi. Nhưng lỗi thanh toán sát giờ phát hành thì hãy báo quyết định tạm dừng trước tiên nhé.",
+        "zh": "好吧，我知道了。不过发布前出现支付错误时，请别先找理由，先把暂停的决定告诉大家。",
+        "uz": "Hozircha mayli. Lekin chiqarish oldidan toʻlov xatosi chiqsa, tushuntirishdan oldin toʻxtatish qarorini birinchi boʻlib maʼlum qiling."
       }
     },
     "c3_in": {
@@ -227,7 +249,9 @@
         "ko": "안녕하세요, PM 한보니입니다. 다음 주 목요일 파트너 시연 전까지 네 개 언어 번역 확인이랑 시연 링크 준비, 두 가지 모두 챙겨 주실 수 있을까요?",
         "mn": "Сайн байна уу, PM Хан Бони байна. Ирэх пүрэв гарагийн түншийн танилцуулгаас өмнө дөрвөн хэлний орчуулга шалгах ба туршилтын холбоос бэлдэх хоёуланг нь хариуцаж өгөх үү?",
         "en": "Hello, I am PM Han Boni. Ahead of next Thursday's partner demo, could you handle both the four-language translation check and the demo link?",
-        "vi": "Xin chào, mình là PM Han Boni. Trước buổi trình diễn đối tác thứ Năm tuần sau, bạn chuẩn bị đủ cả rà soát 4 ngôn ngữ và đường dẫn demo nhé?"
+        "vi": "Xin chào, mình là PM Han Boni. Trước buổi trình diễn đối tác thứ Năm tuần sau, bạn chuẩn bị đủ cả rà soát 4 ngôn ngữ và đường dẫn demo nhé?",
+        "zh": "您好，我是PM Han Boni。下周四合作伙伴演示之前，能帮我把四种语言的翻译确认和演示链接准备这两件事都安排好吗？",
+        "uz": "Assalomu alaykum, men PM Han Boni. Keyingi payshanbadagi hamkorlar taqdimotigacha toʻrt tildagi tarjimani tekshirish va taqdimot havolasini tayyorlash, ikkalasini ham bajarib bera olasizmi?"
       }
     },
     "c3_listen": {
@@ -237,7 +261,7 @@
       "loop": true,
       "muted": true,
       "caption": "",
-      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "", "zh": "", "uz": "" }
     },
     "c3_happy": {
       "src": "assets/cinema/c3_happy.mp4",
@@ -250,7 +274,9 @@
         "ko": "완벽해요! 번역 확인이랑 목요일 시연 링크까지 두 가지 다 깔끔하게 챙겨 주셔서 든든합니다. 다음 주 발표도 같이 잘해 봐요!",
         "mn": "Төгс байна! Орчуулга шалгах ба пүрэв гарагийн холбоос хоёуланг нь цэгцтэй бэлдсэнд сэтгэл амарлаа. Ирэх долоо хоногийн танилцуулгаа хамтдаа сайн хийе!",
         "en": "Awesome! Having both the translation check and Thursday's demo link ready gives me full confidence. Let us make next week's demo shine!",
-        "vi": "Tuyệt vời! Bạn lo gọn cả bản dịch lẫn đường dẫn demo thứ Năm làm mình yên tâm hẳn. Tuần sau cùng trình diễn thật tốt nhé!"
+        "vi": "Tuyệt vời! Bạn lo gọn cả bản dịch lẫn đường dẫn demo thứ Năm làm mình yên tâm hẳn. Tuần sau cùng trình diễn thật tốt nhé!",
+        "zh": "太完美了！翻译确认和周四的演示链接两件事都安排得妥妥当当，我很安心。下周的演示也一起好好加油吧！",
+        "uz": "Ajoyib! Tarjimani tekshirish va payshanbadagi taqdimot havolasini, ikkalasini ham puxta tayyorlab berganingiz uchun xotirjamman. Keyingi haftadagi taqdimotni ham birga yaxshi oʻtkazaylik!"
       }
     },
     "f05_debrief": {
@@ -264,7 +290,9 @@
         "ko": "성수 프로덕트 팀 첫 출근 정말 잘해 주셨어요! 일정과 오류를 투명하게 맞추는 게 진짜 팀워크의 시작입니다.",
         "mn": "Сонсү бүтээгдэхүүний багийн анхны өдрөө маш сайн давж гарлаа! Хуваарь ба алдааг ил тод зохицуулах нь жинхэнэ багийн ажлын эхлэл юм.",
         "en": "Great work on your first day with the Seongsu product team! Aligning schedules and bugs transparently is where real teamwork begins.",
-        "vi": "Bạn đã làm rất tốt ngày đầu cùng đội sản phẩm Seongsu! Minh bạch về tiến độ và lỗi kỹ thuật chính là khởi đầu của làm việc nhóm thực thụ."
+        "vi": "Bạn đã làm rất tốt ngày đầu cùng đội sản phẩm Seongsu! Minh bạch về tiến độ và lỗi kỹ thuật chính là khởi đầu của làm việc nhóm thực thụ.",
+        "zh": "在圣水产品团队的第一天，您做得真好！把日程和错误都透明地对齐，才是真正团队合作的开始。",
+        "uz": "Seongsu mahsulot jamoasidagi birinchi ish kuningiz juda yaxshi oʻtdi! Jadval va xatolarni ochiq kelishib olish haqiqiy jamoaviy ishning boshlanishidir."
       }
     }
   },
@@ -341,13 +369,17 @@
         "tipTranslations": {
           "mn": "Реа, SP-104 гар утасны төлбөрийн олон хэлний тэмдэгтийн урт ба API талбарын нэрийг бүгдийг таарууллаа. 14 цагийн шинэчлэлтэд асуудалгүй.",
           "en": "Rea, ticket SP-104 multilingual text lengths and API field names are all aligned. We are ready for the 2 PM merge.",
-          "vi": "Rea ơi, phiếu SP-104 về độ dài chữ đa ngôn ngữ và tên trường API đã khớp hết rồi. Sẵn sàng cập nhật lúc 2 giờ chiều nhé."
+          "vi": "Rea ơi, phiếu SP-104 về độ dài chữ đa ngôn ngữ và tên trường API đã khớp hết rồi. Sẵn sàng cập nhật lúc 2 giờ chiều nhé.",
+          "zh": "Rea，SP-104移动端支付页面的多语言字数和API字段名都已对齐。下午两点上线没有问题。",
+          "uz": "Rea, SP-104 mobil toʻlov ekranidagi koʻp tilli matn uzunligi va API maydon nomlarining hammasini moslab qoʻydim. Soat 14:00 dagi chiqarishga hech qanday muammo yoʻq."
         },
         "sayHint": "SP-104 모바일 결제 시안 다국어 길이와 API 필드 확인했습니다. 바로 반영하겠습니다.",
         "sayHintTranslations": {
           "mn": "SP-104 төлбөрийн загварын олон хэлний урт ба API талбарыг шалгалаа. Шууд оруулъя.",
           "en": "Confirmed SP-104 multilingual text lengths and API fields. I will update it right away.",
-          "vi": "Đã xác nhận độ dài chữ đa ngôn ngữ và trường API cho SP-104. Tôi sẽ cập nhật ngay."
+          "vi": "Đã xác nhận độ dài chữ đa ngôn ngữ và trường API cho SP-104. Tôi sẽ cập nhật ngay.",
+          "zh": "已确认SP-104移动端支付设计稿的多语言长度和API字段。马上更新。",
+          "uz": "SP-104 mobil toʻlov maketidagi koʻp tilli matn uzunligi va API maydonlarini tekshirdim. Hoziroq kiritaman."
         },
         "reactionLabels": { "happy": "긴장된 스탠드업에서 매끄러운 협업으로" }
       }
@@ -373,7 +405,9 @@
         "sayHintTranslations": {
           "mn": "Гаргахаас өмнө илрүүлж өгсөнд баярлалаа, уучлаарай. Одоо шууд гаргалтаа зогсооё.",
           "en": "Thank you for catching this before release and sorry for the miss. I will pause the deploy right now.",
-          "vi": "Cảm ơn bạn đã phát hiện trước giờ phát hành và xin lỗi vì sơ suất. Mình sẽ dừng phát hành ngay lập tức."
+          "vi": "Cảm ơn bạn đã phát hiện trước giờ phát hành và xin lỗi vì sơ suất. Mình sẽ dừng phát hành ngay lập tức.",
+          "zh": "谢谢您在发布前发现问题，真的很抱歉。我现在马上先暂停发布。",
+          "uz": "Chiqarishdan oldin topib berganingiz uchun katta rahmat va uzr soʻrayman. Hoziroq chiqarishni toʻxtataman."
         }
       },
       "orders": [
@@ -412,26 +446,34 @@
         "tipTranslations": {
           "mn": "Гаргахаас өмнө шалгаж өгсөнд баярлалаа. SP-208 гаргалтыг шууд зогсоож, давхар даралт хаах засвараа стейжинг дээр одоо оруулъя.",
           "en": "Thank you for catching this before launch. Under SP-208 I paused the release and am pushing the duplicate-click lock hotfix to staging now.",
-          "vi": "Cảm ơn bạn đã kiểm tra trước giờ phát hành. Theo SP-208 mình đã dừng phát hành và đang đẩy bản sửa chặn bấm đúp lên staging ngay."
+          "vi": "Cảm ơn bạn đã kiểm tra trước giờ phát hành. Theo SP-208 mình đã dừng phát hành và đang đẩy bản sửa chặn bấm đúp lên staging ngay.",
+          "zh": "非常感谢您在发布前检查出来。SP-208的发布已立即暂停，我会提交防止支付按钮重复点击的紧急修复，并马上在预发布环境分享。",
+          "uz": "Chiqarishdan oldin tekshirganingiz uchun katta rahmat. SP-208 chiqarishini darhol toʻxtatdim, toʻlov tugmasini takroriy bosishdan qulflaydigan tezkor tuzatishni yuklab, sinov serverida hoziroq ulashaman."
         },
         "sayHint": "SP-208 배포를 즉시 멈추고 중복 클릭 방지 핫픽스를 스테이징에 바로 올리겠습니다.",
         "sayHintTranslations": {
           "mn": "SP-208 гаргалтыг шууд зогсоогоод давхар даралт хаах засварыг стейжинг дээр одоо оруулъя.",
           "en": "Paused the deploy under SP-208 and pushing the double-click fix to staging right now.",
-          "vi": "Đã tạm dừng phát hành theo SP-208 và đẩy ngay bản sửa chặn bấm đúp lên staging."
+          "vi": "Đã tạm dừng phát hành theo SP-208 và đẩy ngay bản sửa chặn bấm đúp lên staging.",
+          "zh": "SP-208立即暂停发布，马上把防止重复点击的紧急修复上传到预发布环境。",
+          "uz": "SP-208 chiqarishini darhol toʻxtatib, takroriy bosishga qarshi tezkor tuzatishni sinov serveriga hoziroq yuklayman."
         },
         "sayHintByOrder": {
           "SP-201": {
             "ko": "SP-201 일단 임시 우회로 넘기고 원인을 먼저 파악한 뒤 내일 오전 다시 논의하겠습니다.",
             "mn": "SP-201 эхлээд түр арга хэмжээ авч шалтгааныг шалгаад маргааш өглөө дахин хэлэлцэе.",
             "en": "Under SP-201 let us apply a temporary workaround first, investigate the cause, and revisit tomorrow morning.",
-            "vi": "Theo SP-201 trước mắt hãy xử lý tạm, tìm nguyên nhân trước rồi sáng mai trao đổi lại nhé."
+            "vi": "Theo SP-201 trước mắt hãy xử lý tạm, tìm nguyên nhân trước rồi sáng mai trao đổi lại nhé.",
+            "zh": "SP-201先用临时绕行方案过渡，查清原因后，明天上午再讨论。",
+            "uz": "SP-201 boʻyicha hozircha vaqtinchalik aylanma yoʻl bilan oʻtib, avval sababini aniqlaymiz va ertaga ertalab yana muhokama qilamiz."
           },
           "SP-208": {
             "ko": "SP-208 배포를 즉시 멈추고 중복 클릭 방지 핫픽스를 스테이징에 바로 올리겠습니다.",
             "mn": "SP-208 гаргалтыг шууд зогсоогоод давхар даралт хаах засварыг стейжинг дээр одоо оруулъя.",
             "en": "Paused the deploy under SP-208 and pushing the double-click fix to staging right now.",
-            "vi": "Đã tạm dừng phát hành theo SP-208 và đẩy ngay bản sửa chặn bấm đúp lên staging."
+            "vi": "Đã tạm dừng phát hành theo SP-208 và đẩy ngay bản sửa chặn bấm đúp lên staging.",
+            "zh": "SP-208立即暂停发布，马上把防止重复点击的紧急修复上传到预发布环境。",
+            "uz": "SP-208 chiqarishini darhol toʻxtatib, takroriy bosishga qarshi tezkor tuzatishni sinov serveriga hoziroq yuklayman."
           }
         },
         "reactionLabels": {
@@ -502,13 +544,17 @@
         "tipTranslations": {
           "mn": "Бони, SP-312 хувилбар дээр дөрвөн хэлний орчуулга шалгах ба пүрэв гарагийн 15 цагийн түншийн холбоос хоёуланг нь бэлэн болгоё.",
           "en": "Boni, for build SP-312 I have both the four-language translation check and Thursday's 3 PM partner demo link locked in.",
-          "vi": "Boni ơi, ở bản SP-312 mình đã chuẩn bị đủ cả rà soát 4 ngôn ngữ lẫn đường dẫn demo đối tác lúc 3 giờ chiều thứ Năm rồi nhé."
+          "vi": "Boni ơi, ở bản SP-312 mình đã chuẩn bị đủ cả rà soát 4 ngôn ngữ lẫn đường dẫn demo đối tác lúc 3 giờ chiều thứ Năm rồi nhé.",
+          "zh": "Boni，SP-312版本的四种语言翻译确认，以及周四下午三点合作伙伴演示链接的准备，这两件事我都会完成。",
+          "uz": "Boni, SP-312 versiyasi uchun toʻrt tildagi tarjimani tekshirish va payshanba soat 15:00 dagi hamkorlar taqdimoti havolasini tayyorlash, ikkalasini ham bajarib qoʻyaman."
         },
         "sayHint": "SP-312 네 개 언어 번역 확인과 목요일 시연 링크 준비 모두 챙겨 두겠습니다.",
         "sayHintTranslations": {
           "mn": "SP-312 дөрвөн хэлний орчуулга ба пүрэв гарагийн туршилтын холбоосыг хоёуланг нь бэлдье.",
           "en": "Both the SP-312 four-language translation check and Thursday's demo link will be ready.",
-          "vi": "Cả bản dịch 4 ngôn ngữ và đường dẫn demo thứ Năm của SP-312 đều sẽ được chuẩn bị đủ."
+          "vi": "Cả bản dịch 4 ngôn ngữ và đường dẫn demo thứ Năm của SP-312 đều sẽ được chuẩn bị đủ.",
+          "zh": "SP-312的四种语言翻译确认和周四演示链接准备，我都会安排好。",
+          "uz": "SP-312 boʻyicha toʻrt tildagi tarjimani tekshirish va payshanbadagi taqdimot havolasini, ikkalasini ham tayyorlab qoʻyaman."
         },
         "reactionLabels": { "happy": "꼼꼼한 일정 확인에서 든든한 시연 준비로" }
       }

@@ -75,6 +75,16 @@
       "id": "vi",
       "label": "Tiếng Việt",
       "short": "VI"
+    },
+    {
+      "id": "zh",
+      "label": "中文",
+      "short": "ZH"
+    },
+    {
+      "id": "uz",
+      "label": "Oʻzbek",
+      "short": "UZ"
     }
   ],
   "clips": {
@@ -89,7 +99,9 @@
         "ko": "첫 출근 환영해요. 카운터 위 레시피표와 포스 화면을 먼저 보고, 오른쪽 매장 호출기부터 한 번 눌러 볼까요?",
         "mn": "Анхны ажлын өдөр тавтай морил. Лангуун дээрх жор ба ПОС дэлгэцийг хараад баруун талын дотуур дуудагчийг нэг дарж үзэх үү?",
         "en": "Welcome to your first shift. Check the recipe clipboard and POS screen on the counter, then press the store intercom on your right.",
-        "vi": "Chào mừng ca làm đầu tiên. Hãy xem bảng công thức và màn hình POS trên quầy, rồi bấm thử máy gọi nội bộ bên phải nhé."
+        "vi": "Chào mừng ca làm đầu tiên. Hãy xem bảng công thức và màn hình POS trên quầy, rồi bấm thử máy gọi nội bộ bên phải nhé.",
+        "zh": "欢迎第一天上班。先看看柜台上的配方表和POS屏幕，再按一下右边的店内呼叫器好吗？",
+        "uz": "Birinchi ish kuningizga xush kelibsiz. Peshtaxtadagi retsept varaqasi va POS ekranini koʻrib, oʻng tomondagi doʻkon chaqiruv qurilmasini bir bosib koʻrasizmi?"
       }
     },
     "f02_handover": {
@@ -103,7 +115,9 @@
         "ko": "좋아요. 마침 우유 알레르기가 있는 첫 손님이 오시네요. 오트밀크와 디카페인 옵션을 꼭 확인하고 주문 넣어 주세요.",
         "mn": "Сайн байна. Сүүний харшилтай анхны зочин ирж байна. Овъёосны сүү болон каффейнгүй сонголтыг заавал шалгаад захиалгаа оруулаарай.",
         "en": "Great. Your first customer with a dairy allergy is arriving. Make sure to confirm oat milk and decaf before entering the order.",
-        "vi": "Tốt lắm. Vị khách đầu tiên bị dị ứng sữa đang tới. Nhớ kiểm tra kỹ sữa yến mạch và decaf trước khi nhập đơn nhé."
+        "vi": "Tốt lắm. Vị khách đầu tiên bị dị ứng sữa đang tới. Nhớ kiểm tra kỹ sữa yến mạch và decaf trước khi nhập đơn nhé.",
+        "zh": "很好。正好第一位对牛奶过敏的客人来了。请务必确认燕麦奶和低因选项后再下单。",
+        "uz": "Yaxshi. Sutga allergiyasi bor birinchi mijoz kelyapti. Suli suti va kofeinsiz variantni albatta tekshirib, keyin buyurtmani kiriting."
       }
     },
     "f03_mia_in": {
@@ -117,7 +131,9 @@
         "ko": "안녕하세요, 송미아입니다. 우유 알레르기가 있어서 우유 빼고 오트밀크로, 디카페인 라떼 시럽 반만 부탁드려도 될까요?",
         "mn": "Сайн байна уу, Сон Миа байна. Сүүний харшилтай тул энгийн сүүгүй, овъёосны сүүтэй каффейнгүй латтег сироп талтай хийж өгөх үү?",
         "en": "Hello, I am Song Mia. I have a milk allergy, so could I order a decaf oat-milk latte with half syrup and no regular milk?",
-        "vi": "Xin chào, tôi là Song Mia. Tôi bị dị ứng sữa nên cho tôi latte decaf sữa yến mạch, không sữa bò và giảm nửa siro nhé?"
+        "vi": "Xin chào, tôi là Song Mia. Tôi bị dị ứng sữa nên cho tôi latte decaf sữa yến mạch, không sữa bò và giảm nửa siro nhé?",
+        "zh": "您好，我是Song Mia。我对牛奶过敏，可以帮我做一杯不加牛奶、换成燕麦奶的低因拿铁，糖浆只要一半吗？",
+        "uz": "Assalomu alaykum, men Song Mia. Sutga allergiyam bor, shuning uchun sutsiz, suli suti bilan kofeinsiz latte qilib, siropini yarim solib bera olasizmi?"
       }
     },
     "f03b_mia_listen": {
@@ -131,7 +147,9 @@
         "ko": "",
         "mn": "",
         "en": "",
-        "vi": ""
+        "vi": "",
+        "zh": "",
+        "uz": ""
       }
     },
     "c1_impatient": {
@@ -145,7 +163,9 @@
         "ko": "죄송한데, 수업 시작까지 시간이 얼마 안 남아서요! 오트밀크 디카페인 주문 조금만 서둘러 주실 수 있을까요?",
         "mn": "Уучлаарай, хичээл эхлэх цаг дөхөж байна! Овъёосны сүүтэй каффейнгүй захиалгыг жаахан хурдан оруулж өгөх үү?",
         "en": "Excuse me, my class starts very soon! Could you enter the oat-milk decaf order a little faster?",
-        "vi": "Xin lỗi, sắp đến giờ vào lớp rồi! Bạn nhập đơn sữa yến mạch decaf nhanh giúp tôi một chút được không?"
+        "vi": "Xin lỗi, sắp đến giờ vào lớp rồi! Bạn nhập đơn sữa yến mạch decaf nhanh giúp tôi một chút được không?",
+        "zh": "不好意思，离上课没多少时间了！燕麦奶低因的单子能稍微快一点吗？",
+        "uz": "Kechirasiz, darsim boshlanishiga oz vaqt qoldi! Suli sutli kofeinsiz buyurtmani biroz tezlashtira olasizmi?"
       }
     },
     "f03w_mia_warn": {
@@ -159,7 +179,9 @@
         "ko": "어, 잠깐만요! 그 주문은 일반 우유로 들어가 있는 것 아닌가요? 저는 우유 마시면 배가 아파요. 오트밀크로 다시 확인해 주세요!",
         "mn": "Хүлээгээрэй! Тэр захиалга энгийн сүүгээр орсон юм биш үү? Би сүү уувал гэдэс өвддөг. Овъёосны сүүгээр дахиад шалгаж өгөөрэй!",
         "en": "Wait a second! Isn't that order entered with regular milk? Milk upsets my stomach. Please check again for oat milk!",
-        "vi": "Khoan đã! Đơn đó đang chọn sữa bò thường phải không? Tôi uống sữa bò sẽ bị đau bụng. Làm ơn kiểm tra lại sữa yến mạch giúp tôi!"
+        "vi": "Khoan đã! Đơn đó đang chọn sữa bò thường phải không? Tôi uống sữa bò sẽ bị đau bụng. Làm ơn kiểm tra lại sữa yến mạch giúp tôi!",
+        "zh": "哎，等一下！那个单子不是按普通牛奶下的吗？我喝了牛奶会肚子疼。请再确认一下是燕麦奶！",
+        "uz": "Voy, bir daqiqa! Bu buyurtma oddiy sut bilan kiritilgan emasmi? Sut ichsam qornim ogʻriydi. Suli suti ekanini qayta tekshirib bering!"
       }
     },
     "f04_mia_happy": {
@@ -173,7 +195,9 @@
         "ko": "와, 오트밀크랑 시럽 반까지 꼼꼼하게 확인해 주셔서 정말 안심이 돼요! 픽업대에서 기다릴게요. 감사합니다!",
         "mn": "Хөөх, овъёосны сүү болон сироп тал хүртэл нямбай шалгаж өгсөнд санаа амарлаа! Авах хэсэгт хүлээе. Баярлалаа!",
         "en": "Thank you for checking oat milk and half syrup so carefully! I feel completely at ease. I will wait at the pickup bar!",
-        "vi": "Cảm ơn bạn đã kiểm tra kỹ cả sữa yến mạch lẫn giảm nửa siro! Tôi thấy rất yên tâm. Tôi sẽ đợi ở quầy nhận đồ nhé!"
+        "vi": "Cảm ơn bạn đã kiểm tra kỹ cả sữa yến mạch lẫn giảm nửa siro! Tôi thấy rất yên tâm. Tôi sẽ đợi ở quầy nhận đồ nhé!",
+        "zh": "哇，连燕麦奶和半份糖浆都帮我仔细确认了，真让人放心！我在取餐台等着。谢谢！",
+        "uz": "Voy, suli suti va siropning yarmigacha sinchiklab tekshirib berdingiz, juda xotirjam boʻldim! Buyurtma olish joyida kutaman. Rahmat!"
       }
     },
     "c2_in": {
@@ -187,7 +211,9 @@
         "ko": "저기요, 방금 텀블러 챙겨 왔는데 할인도 빠졌고 샷도 잘못 들어갔잖아요! 곧 회의인데 지금 어떻게 된 거예요?",
         "mn": "Хөөе, би хувийн аягаа авчирсан байхад хөнгөлөлт ч ороогүй, шот ч буруу хийсэн байна шүү дээ! Удахгүй хуралтай, яаж байгаа юм бэ?",
         "en": "Excuse me, I brought my own tumbler, yet the discount was missed and the wrong shot went in! My meeting starts soon!",
-        "vi": "Này, tôi mang bình cá nhân tới mà bị thiếu giảm giá lại còn pha nhầm shot cà phê! Tôi sắp vào họp rồi, sao lại thế này?"
+        "vi": "Này, tôi mang bình cá nhân tới mà bị thiếu giảm giá lại còn pha nhầm shot cà phê! Tôi sắp vào họp rồi, sao lại thế này?",
+        "zh": "你好，我刚才自带了随行杯，可是折扣没算上，浓缩也加错了！我马上要开会，这是怎么回事？",
+        "uz": "Kechirasiz, termostakanimni olib kelgandim, lekin chegirma hisoblanmabdi, espresso shoti ham notoʻgʻri qoʻshilibdi! Hozir yigʻilishim bor, bu qanday boʻldi?"
       }
     },
     "c2_listen": {
@@ -201,7 +227,9 @@
         "ko": "",
         "mn": "",
         "en": "",
-        "vi": ""
+        "vi": "",
+        "zh": "",
+        "uz": ""
       }
     },
     "c2_impatient": {
@@ -215,7 +243,9 @@
         "ko": "지금 제 말 듣고 계신 건가요? 회의 시작 전까지 들어가야 하니까 어떻게 처리해 주실지 빨리 말씀해 주세요.",
         "mn": "Та миний хэлснийг сонсож байна уу? Хурал эхлэхээс өмнө орох ёстой тул яаж шийдэхээ хурдан хэлнэ үү.",
         "en": "Are you listening to me? I need to get into my meeting right now, so tell me quickly how you will fix this.",
-        "vi": "Bạn có đang nghe tôi nói không? Tôi phải vào họp trước giờ, hãy nói nhanh bạn sẽ xử lý thế nào."
+        "vi": "Bạn có đang nghe tôi nói không? Tôi phải vào họp trước giờ, hãy nói nhanh bạn sẽ xử lý thế nào.",
+        "zh": "您在听我说话吗？我得在会议开始前赶回去，请快点告诉我您打算怎么处理。",
+        "uz": "Gapimni eshityapsizmi? Yigʻilish boshlanishidan oldin yetib borishim kerak, qanday hal qilishingizni tezroq aytib bering."
       }
     },
     "c2_happy": {
@@ -229,7 +259,9 @@
         "ko": "바로 사과하시고 텀블러 할인 재결제에 음료까지 새로 뽑아 주시니 마음이 놓입니다. 깔끔하게 처리해 주셔서 감사합니다!",
         "mn": "Шууд уучлалт гуйгаад хөнгөлөлтийг дахин тооцож, уух зүйлийг шинээр хийж өгсөнд сэтгэл тайвширлаа. Цэгцтэй шийдсэнд баярлалаа!",
         "en": "Apologizing right away, reapplying the tumbler discount, and remaking my drink puts me at ease. Thank you for fixing this cleanly!",
-        "vi": "Xin lỗi ngay, tính lại giảm giá bình cá nhân và pha lại ly mới khiến tôi rất yên tâm. Cảm ơn bạn đã xử lý gọn gàng!"
+        "vi": "Xin lỗi ngay, tính lại giảm giá bình cá nhân và pha lại ly mới khiến tôi rất yên tâm. Cảm ơn bạn đã xử lý gọn gàng!",
+        "zh": "您马上道歉，按随行杯折扣重新结账，还重新做了饮品，我放心了。谢谢您处理得这么利落！",
+        "uz": "Darhol uzr soʻrab, termostakan chegirmasi bilan qayta hisoblab, ichimlikni ham yangidan tayyorlab berganingiz uchun koʻnglim joyiga tushdi. Hammasini toza hal qilganingiz uchun rahmat!"
       }
     },
     "c2_cold": {
@@ -243,7 +275,9 @@
         "ko": "일단 알겠습니다. 하지만 바쁜 점심시간일수록 텀블러 할인이랑 주문 옵션은 꼭 먼저 확인해 주세요.",
         "mn": "За ойлголоо. Гэхдээ ачаалалтай үдийн цагаар аяганы хөнгөлөлт болон захиалгын сонголтоо заавал түрүүлж шалгаарай.",
         "en": "Understood for now. During busy lunch hours especially, please check tumbler discounts and order options first.",
-        "vi": "Tạm thời tôi hiểu rồi. Nhưng càng vào giờ trưa đông khách càng phải kiểm tra kỹ giảm giá bình và tùy chọn trước nhé."
+        "vi": "Tạm thời tôi hiểu rồi. Nhưng càng vào giờ trưa đông khách càng phải kiểm tra kỹ giảm giá bình và tùy chọn trước nhé.",
+        "zh": "好吧，我知道了。不过越是忙碌的午餐时间，越要先确认随行杯折扣和点单选项。",
+        "uz": "Hozircha mayli. Lekin tushlik payti band boʻlganda ayniqsa termostakan chegirmasi va buyurtma variantlarini albatta avval tekshiring."
       }
     },
     "c3_in": {
@@ -257,7 +291,9 @@
         "ko": "안녕하세요, 윤카린입니다. 산미 적고 고소한 원두로 하나 고를 건데, 핸드드립용 분쇄랑 선물 포장까지 꼭 챙겨 주세요.",
         "mn": "Сайн байна уу, Юүн Карин байна. Хүчил багатай самрын амттай кофены үр авъя, гар шүүлтүүрт нунтаглаж бэлгийн боолт заавал хийгээд өгөөрэй.",
         "en": "Hello, I am Yoon Karin. I would like a nutty, low-acidity coffee bean, ground for hand-drip and gift-wrapped please.",
-        "vi": "Xin chào, tôi là Yoon Karin. Tôi muốn chọn một túi hạt vị bùi ít chua, nhớ xay cỡ hand-drip và gói quà giúp tôi nhé."
+        "vi": "Xin chào, tôi là Yoon Karin. Tôi muốn chọn một túi hạt vị bùi ít chua, nhớ xay cỡ hand-drip và gói quà giúp tôi nhé.",
+        "zh": "您好，我是Yoon Karin。我想选一款酸度低、带坚果香的咖啡豆，请一定帮我磨成手冲用的粉，再做好礼品包装。",
+        "uz": "Assalomu alaykum, men Yoon Karin. Nordonligi past, yongʻoqsimon taʼmli kofe donini tanlamoqchiman, uni qoʻlda damlash uchun maydalab, sovgʻa qilib qadoqlab bering, iltimos."
       }
     },
     "c3_listen": {
@@ -271,7 +307,9 @@
         "ko": "",
         "mn": "",
         "en": "",
-        "vi": ""
+        "vi": "",
+        "zh": "",
+        "uz": ""
       }
     },
     "c3_happy": {
@@ -285,7 +323,9 @@
         "ko": "역시 연남동 단골 카페는 늘 세심하네요. 핸드드립 분쇄랑 선물 포장까지 완벽하게 챙겨 주셔서 감사합니다. 다음 주에 또 올게요!",
         "mn": "Ённамдоны байнгын кафе үргэлж нямбай байдаг шүү. Гар шүүлтүүрийн нунтаглалт, бэлгийн боолт хүртэл төгс бэлдэж өгсөнд баярлалаа. Ирэх долоо хоногт дахиад ирнэ ээ!",
         "en": "My favorite Yeonnam cafe is always so thoughtful. Thank you for taking care of both the hand-drip grind and gift wrap so neatly. See you next week!",
-        "vi": "Quán quen ở Yeonnam lúc nào cũng chu đáo thật. Cảm ơn bạn đã lo trọn vẹn cả xay hand-drip lẫn gói quà đẹp mắt. Tuần sau tôi sẽ ghé tiếp!"
+        "vi": "Quán quen ở Yeonnam lúc nào cũng chu đáo thật. Cảm ơn bạn đã lo trọn vẹn cả xay hand-drip lẫn gói quà đẹp mắt. Tuần sau tôi sẽ ghé tiếp!",
+        "zh": "延南洞常去的这家咖啡店果然一直这么细心。手冲研磨和礼品包装都安排得很完美，谢谢您。下周我再来！",
+        "uz": "Yeonnamdagi doimiy kafeim har doimgidek eʼtiborli ekan. Qoʻlda damlash uchun maydalash va sovgʻa qadoqlashni mukammal qilib berganingiz uchun rahmat. Keyingi hafta yana kelaman!"
       }
     },
     "f05_debrief": {
@@ -299,7 +339,9 @@
         "ko": "연남동 로스터리 첫 근무 정말 잘해 주셨어요! 작은 옵션 하나와 손님 기분까지 챙기는 게 진짜 바리스타의 시작입니다.",
         "mn": "Ённамдоны анхны ээлжээ маш сайн дуусгалаа! Жижиг сонголт бүр болон зочны сэтгэлийг анхаарах нь жинхэнэ баристагийн эхлэл юм.",
         "en": "Great work on your first Yeonnam roastery shift! Caring for every small option and every customer's mood is where a true barista begins.",
-        "vi": "Bạn đã làm rất tốt ca đầu tiên ở quán rang xay Yeonnam! Chăm chút từng tùy chọn nhỏ và cảm xúc khách hàng chính là khởi đầu của barista thực thụ."
+        "vi": "Bạn đã làm rất tốt ca đầu tiên ở quán rang xay Yeonnam! Chăm chút từng tùy chọn nhỏ và cảm xúc khách hàng chính là khởi đầu của barista thực thụ.",
+        "zh": "延南洞烘焙咖啡店的第一班，您做得真好！连一个小选项和客人的心情都照顾到，才是真正咖啡师的开始。",
+        "uz": "Yeonnamdagi kofe qovuriladigan kafedagi birinchi smenangiz juda yaxshi oʻtdi! Har bir kichik variant va mijoz kayfiyatiga eʼtibor berish haqiqiy baristaning boshlanishidir."
       }
     }
   },
@@ -426,13 +468,17 @@
         "tipTranslations": {
           "mn": "Сон Миа хатагтай, CF-4104 энгийн сүүгүй, овъёосны сүүтэй, каффейнгүй, сироп тал гэж яг таг захиаллаа. Одоо бэлдэж өгье.",
           "en": "Ms. Song, order CF-4104 is entered with oat milk, no dairy, decaf, and half syrup. I will prepare it right away.",
-          "vi": "Chị Song Mia, đơn CF-4104 đã được nhập đúng sữa yến mạch không sữa bò, decaf và nửa siro. Tôi sẽ pha ngay ạ."
+          "vi": "Chị Song Mia, đơn CF-4104 đã được nhập đúng sữa yến mạch không sữa bò, decaf và nửa siro. Tôi sẽ pha ngay ạ.",
+          "zh": "Song Mia女士，CF-4104已按不加普通牛奶、换成燕麦奶、低因、糖浆减半准确下单。马上为您准备。",
+          "uz": "Song Mia xonim, CF-4104 buyurtmasini oddiy sutsiz, suli suti bilan, kofeinsiz va siropini yarim qilib aniq kiritdim. Hozir tayyorlab beraman."
         },
         "sayHint": "CF-4104 오트밀크 디카페인 시럽 반만 확인했습니다. 바로 준비해 드릴게요.",
         "sayHintTranslations": {
           "mn": "CF-4104 овъёосны сүү, каффейнгүй, сироп тал гэж шалгалаа. Одоо бэлдье.",
           "en": "Order CF-4104 confirmed with oat milk, decaf, and half syrup. I will make it right away.",
-          "vi": "Đã xác nhận đơn CF-4104 sữa yến mạch, decaf, giảm nửa siro. Tôi làm ngay cho chị nhé."
+          "vi": "Đã xác nhận đơn CF-4104 sữa yến mạch, decaf, giảm nửa siro. Tôi làm ngay cho chị nhé.",
+          "zh": "已确认CF-4104燕麦奶、低因、糖浆减半。马上为您准备。",
+          "uz": "CF-4104 suli suti, kofeinsiz va siropi yarim ekanini tasdiqladim. Hoziroq tayyorlab beraman."
         },
         "reactionLabels": {
           "happy": "조심스러움에서 안심으로"
@@ -469,7 +515,9 @@
         "sayHintTranslations": {
           "mn": "Аяганы хөнгөлөлт орхигдож уух зүйл андуурсанд үнэхээр уучлаарай.",
           "en": "I am truly sorry for missing your tumbler discount and making the wrong shot.",
-          "vi": "Thành thật xin lỗi anh vì đã sót giảm giá bình cá nhân và pha nhầm shot cà phê."
+          "vi": "Thành thật xin lỗi anh vì đã sót giảm giá bình cá nhân và pha nhầm shot cà phê.",
+          "zh": "漏掉了随行杯折扣，饮品也做错了，给您添麻烦了，真的非常抱歉。",
+          "uz": "Termostakan chegirmasi tushib qolgani va ichimlikdagi xato uchun noqulaylik tugʻdirganimizdan chin dildan uzr soʻrayman."
         }
       },
       "orders": [
@@ -529,26 +577,34 @@
         "tipTranslations": {
           "mn": "Дутуу шалгасанд үнэхээр уучлаарай. CF-4202 аяганы хөнгөлөлтийг шууд дахин тооцоод, уух зүйлийг хамгийн түрүүнд шинээр бэлдэж өгье.",
           "en": "I am truly sorry for the mistake. I have reprocessed CF-4202 with your tumbler discount and am remaking your drink first right now.",
-          "vi": "Thành thật xin lỗi vì sơ suất. Tôi đã tính lại giảm giá bình cá nhân mã CF-4202 và ưu tiên pha lại ly mới cho anh ngay bây giờ."
+          "vi": "Thành thật xin lỗi vì sơ suất. Tôi đã tính lại giảm giá bình cá nhân mã CF-4202 và ưu tiên pha lại ly mới cho anh ngay bây giờ.",
+          "zh": "是我们没有确认好，真的非常抱歉。CF-4202已按随行杯折扣当场重新结账，饮品也会第一个为您重新制作。",
+          "uz": "Yaxshi tekshirmaganimiz uchun chin dildan uzr soʻrayman. CF-4202 boʻyicha termostakan chegirmasini qoʻllab, hozirning oʻzida qayta hisobladim, ichimlikni ham birinchi navbatda yangidan tayyorlab beraman."
         },
         "sayHint": "CF-4202 텀블러 할인 재결제하고 음료도 가장 먼저 새로 뽑아 드리겠습니다.",
         "sayHintTranslations": {
           "mn": "CF-4202 аяганы хөнгөлөлтийг дахин тооцож, уух зүйлийг түрүүлж шинээр хийж өгье.",
           "en": "I reapplied your tumbler discount under CF-4202 and am remaking your drink first right away.",
-          "vi": "Tôi đã tính lại giảm giá bình mã CF-4202 và đang ưu tiên pha lại ly mới ngay cho anh."
+          "vi": "Tôi đã tính lại giảm giá bình mã CF-4202 và đang ưu tiên pha lại ly mới ngay cho anh.",
+          "zh": "CF-4202已按随行杯折扣重新结账，饮品也会第一个为您重新制作。",
+          "uz": "CF-4202 boʻyicha termostakan chegirmasi bilan qayta hisobladim, ichimlikni ham birinchi navbatda yangidan tayyorlab beraman."
         },
         "sayHintByOrder": {
           "CF-4201": {
             "ko": "CF-4201 다음 방문 할인 쿠폰으로 처리해 드렸습니다. 영수증 확인 부탁드립니다.",
             "mn": "CF-4201 дараагийн удаагийн хөнгөлөлтийн купоноор шийдлээ. Баримтаа шалгана уу.",
             "en": "I issued a next-visit coupon under CF-4201. Please check your receipt.",
-            "vi": "Tôi đã cấp phiếu giảm giá cho lần sau mã CF-4201. Xin anh kiểm tra hóa đơn."
+            "vi": "Tôi đã cấp phiếu giảm giá cho lần sau mã CF-4201. Xin anh kiểm tra hóa đơn.",
+            "zh": "CF-4201已为您换成下次到店可用的折扣券。请确认一下收据。",
+            "uz": "CF-4201 boʻyicha keyingi tashrif uchun chegirma kuponi berdim. Chekni tekshirib koʻring, iltimos."
           },
           "CF-4202": {
             "ko": "CF-4202 텀블러 할인 재결제하고 음료도 가장 먼저 새로 뽑아 드리겠습니다.",
             "mn": "CF-4202 аяганы хөнгөлөлтийг дахин тооцож, уух зүйлийг түрүүлж шинээр хийж өгье.",
             "en": "I reapplied your tumbler discount under CF-4202 and am remaking your drink first right away.",
-            "vi": "Tôi đã tính lại giảm giá bình mã CF-4202 và đang ưu tiên pha lại ly mới ngay cho anh."
+            "vi": "Tôi đã tính lại giảm giá bình mã CF-4202 và đang ưu tiên pha lại ly mới ngay cho anh.",
+            "zh": "CF-4202已按随行杯折扣重新结账，饮品也会第一个为您重新制作。",
+            "uz": "CF-4202 boʻyicha termostakan chegirmasi bilan qayta hisobladim, ichimlikni ham birinchi navbatda yangidan tayyorlab beraman."
           }
         },
         "reactionLabels": {
@@ -659,13 +715,17 @@
         "tipTranslations": {
           "mn": "Дахин ирсэнд баярлалаа. CF-4302 самрын амттай Ённам бленд үрийг гар шүүлтүүрт нунтаглаж, бэлгийн боолттой бэлэн болголоо.",
           "en": "Thank you for coming back. CF-4302 Yeonnam Nutty Blend is freshly ground for hand-drip and gift-wrapped for you.",
-          "vi": "Cảm ơn chị đã ghé lại. Túi hạt Yeonnam Nutty Blend CF-4302 đã được xay cỡ hand-drip và gói quà cẩn thận cho chị rồi ạ."
+          "vi": "Cảm ơn chị đã ghé lại. Túi hạt Yeonnam Nutty Blend CF-4302 đã được xay cỡ hand-drip và gói quà cẩn thận cho chị rồi ạ.",
+          "zh": "感谢您再次光临。CF-4302香醇的Yeonnam Nutty Blend已为您磨成手冲用粉，礼品包装也用心准备好了。",
+          "uz": "Yana kelganingiz uchun rahmat. CF-4302 boʻyicha yongʻoqsimon taʼmli Yeonnam Nutty Blend donini qoʻlda damlash uchun maydalab, sovgʻa qadoqlashigacha hammasini eʼtibor bilan tayyorladim."
         },
         "sayHint": "CF-4302 연남 너티 블렌드 원두, 핸드드립 분쇄와 선물 포장 모두 준비했습니다.",
         "sayHintTranslations": {
           "mn": "CF-4302 Ённам бленд үр, гар шүүлтүүрийн нунтаглалт, бэлгийн боолтыг бүгдийг нь бэлдлээ.",
           "en": "CF-4302 Yeonnam Nutty Blend, hand-drip grind, and gift wrap are all ready.",
-          "vi": "Hạt CF-4302 Yeonnam Nutty Blend, xay hand-drip và gói quà đều đã chuẩn bị xong."
+          "vi": "Hạt CF-4302 Yeonnam Nutty Blend, xay hand-drip và gói quà đều đã chuẩn bị xong.",
+          "zh": "CF-4302 Yeonnam Nutty Blend咖啡豆、手冲研磨和礼品包装都准备好了。",
+          "uz": "CF-4302 Yeonnam Nutty Blend kofe doni, qoʻlda damlash uchun maydalash va sovgʻa qadoqlash hammasi tayyor."
         },
         "reactionLabels": {
           "happy": "세심한 요청에서 단골 만족으로"

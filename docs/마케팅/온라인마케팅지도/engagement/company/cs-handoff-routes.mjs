@@ -14,7 +14,7 @@ const digest=value=>createHash('sha256').update(String(value)).digest();
 // 마케팅 추적이 꺼져 있어도(allowOrigin false) 공식 SYNK 홈페이지 · 이 서버 자신의 출처에서 온 핸드오프 요청은 받는다.
 export const OFFICIAL_HANDOFF_ORIGINS=Object.freeze(['https://synk.im','https://www.synk.im']);
 
-export function createCsHandoffRoutes({handoff,csTriage,tracking,body,send,origin='',clientAddress=()=>'',overdueToken=()=>process.env.SYNK_CS_OVERDUE_TOKEN||'',isStopped=()=>false,audit=()=>{},session=null,officialOrigins=OFFICIAL_HANDOFF_ORIGINS,resolveCustomerKey=null}){
+export function createCsHandoffRoutes({handoff,csTriage,tracking,body,send,origin='',clientAddress=()=>'',overdueToken=()=>process.env.SYNK_CS_OVERDUE_TOKEN||'',isStopped=()=>false,audit=()=>{},session=null,officialOrigins=OFFICIAL_HANDOFF_ORIGINS,resolveCustomerKey=null,customerIdentity=null}){
   const tokenValue=typeof overdueToken==='function'?overdueToken:()=>overdueToken||'';
   const ownOrigin=(()=>{try{return origin?new URL(origin).origin:'';}catch{return '';}})();
   const official=new Set([...officialOrigins,...(ownOrigin?[ownOrigin]:[])]);
@@ -99,5 +99,32 @@ export function createCsHandoffRoutes({handoff,csTriage,tracking,body,send,origi
     }catch(error){failure(res,error);}
     return true;
   }
-  return {publicRoutes,staffRoutes};
+  // 로그인한 고객 세션 쿠키(Path=/api/customer)와 CSRF를 검증해 서버가 확인한 고객 키(verifiedCustomerKey)로 핸드오프를 만든다.
+  async function customerRoutes(req,res,{url}){
+    if(url.pathname!=='/api/customer/handoff')return false;
+    headers(res);
+    try{
+      running();
+      if(url.searchParams.get('demo')==='1'||req.headers['x-synk-demo']==='1')throw fail('DEMO_FORBIDDEN','실제 기능 주소를 확인해 주세요.',403);
+      if(url.search)throw fail('INVALID','요청 주소를 확인해 주세요.');
+      if(req.method!=='POST')throw fail('METHOD_NOT_ALLOWED','요청 방식을 확인해 주세요.',405);
+      if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))throw fail('UNSUPPORTED_MEDIA_TYPE','JSON으로 보내 주세요.',415);
+      req.headers['content-type']=req.headers['content-type'].toLowerCase();
+      if(!ownOrigin||req.headers.origin!==ownOrigin)throw fail('CUSTOMER_ORIGIN','고객 로그인 화면에서 요청해 주세요.',403);
+      if(!customerIdentity||typeof customerIdentity.authenticate!=='function'||typeof customerIdentity.requireCsrf!=='function')throw fail('CUSTOMER_NOT_CONFIGURED','고객 로그인이 준비되지 않았습니다.',503);
+      const client=clientAddress(req);
+      handoff.checkRate(client);
+      const auth=await customerIdentity.authenticate(req);running();
+      customerIdentity.requireCsrf(req,auth);
+      const input=await body(req,{maxBytes:16000,maxChars:16000});running();
+      if(typeof customerIdentity.isCurrent==='function'&&!customerIdentity.isCurrent(auth))throw fail('CUSTOMER_IDENTITY_REJECTED','SYNK ID로 다시 로그인해 주세요.',401);
+      if(!input||typeof input!=='object'||Array.isArray(input))throw fail('INVALID','요청 내용을 확인해 주세요.');
+      const rawId=typeof auth?.user?.id==='string'?auth.user.id.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,128):'';
+      if(!/^[A-Za-z0-9_-]{8,128}$/.test(rawId))throw fail('CUSTOMER_IDENTITY_REJECTED','SYNK ID로 다시 로그인해 주세요.',401);
+      const result=handoff.create(input,{origin:ownOrigin,client,rateChecked:true,verifiedCustomerKey:rawId});
+      send(res,!result.duplicate?201:200,result);
+    }catch(error){failure(res,error);}
+    return true;
+  }
+  return {publicRoutes,customerRoutes,staffRoutes};
 }

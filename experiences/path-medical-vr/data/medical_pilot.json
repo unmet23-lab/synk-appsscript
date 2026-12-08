@@ -75,6 +75,16 @@
       "id": "vi",
       "label": "Tiếng Việt",
       "short": "VI"
+    },
+    {
+      "id": "zh",
+      "label": "中文",
+      "short": "ZH"
+    },
+    {
+      "id": "uz",
+      "label": "Oʻzbek",
+      "short": "UZ"
     }
   ],
   "clips": {
@@ -89,7 +99,9 @@
         "ko": "출근 첫날 환영해요. 책상 위 환자 차트와 접수표를 먼저 보고, 오른쪽 내선 전화기부터 한 번 눌러 볼까요?",
         "mn": "Анхны ажлын өдөр тавтай морил. Ширээн дээрх өвчтөний бүртгэл ба чартыг хараад баруун талын дотуур утсыг нэг дарж үзэх үү?",
         "en": "Welcome to your first day. Look over the patient chart and intake form on the desk, then press the clinic phone on your right.",
-        "vi": "Chào mừng ngày làm việc đầu tiên. Hãy xem biểu mẫu và hồ sơ bệnh nhân trên bàn, rồi bấm thử điện thoại nội bộ bên phải nhé."
+        "vi": "Chào mừng ngày làm việc đầu tiên. Hãy xem biểu mẫu và hồ sơ bệnh nhân trên bàn, rồi bấm thử điện thoại nội bộ bên phải nhé.",
+        "zh": "欢迎你第一天上班。先看看桌上的病历和接诊单，再按一下右边的内线电话吧？",
+        "uz": "Birinchi ish kuningizga xush kelibsiz. Avval stol ustidagi bemor kartasi va qabul varaqasini koʻring, soʻng oʻngdagi ichki telefonni bir bosib koʻrasizmi?"
       }
     },
     "m02_handover": {
@@ -103,7 +115,9 @@
         "ko": "좋아요. 마침 열 시 시술 예약으로 이하린 환자분이 오시네요. 알레르기 기록이 맞는지 꼭 확인하고 안내해 주세요.",
         "mn": "Сайн байна. Яг 10 цагийн эмчилгээний захиалгатай И Харин өвчтөн ирж байна. Харшлын тэмдэглэл зөв эсэхийг заавал шалгаад чиглүүлээрэй.",
         "en": "Great. Patient Lee Harin is arriving for her 10 AM treatment. Make sure her allergy record is accurate before guiding her.",
-        "vi": "Tốt lắm. Bệnh nhân Lee Harin đang tới cho lịch điều trị lúc 10 giờ. Nhớ kiểm tra kỹ ghi chú dị ứng trước khi hướng dẫn nhé."
+        "vi": "Tốt lắm. Bệnh nhân Lee Harin đang tới cho lịch điều trị lúc 10 giờ. Nhớ kiểm tra kỹ ghi chú dị ứng trước khi hướng dẫn nhé.",
+        "zh": "很好。正好有位预约十点治疗的患者 Lee Harin 来了。请务必核对她的过敏记录后再引导她。",
+        "uz": "Yaxshi. Aynan soat oʻnga muolajaga yozilgan bemor Lee Harin kelyapti. Allergiya yozuvi toʻgʻriligini albatta tekshirib, keyin yoʻl koʻrsating."
       }
     },
     "m03_harin_in": {
@@ -117,7 +131,9 @@
         "ko": "안녕하세요, 열 시 예약한 이하린입니다. 오늘 마취 크림 알레르기 때문에 꼭 확인해 달라고 했는데, 바로 들어갈 수 있을까요?",
         "mn": "Сайн байна уу, 10 цагт захиалга өгсөн И Харин байна. Мэдээ алдуулах тосны харшилтай тул заавал шалгаж өгөөрэй гэсэн, шууд орж болох уу?",
         "en": "Hello, I am Lee Harin for my 10 AM appointment. I asked to double-check my numbing cream allergy. Can I head right in?",
-        "vi": "Xin chào, tôi là Lee Harin đặt hẹn lúc 10 giờ. Tôi có dặn kiểm tra dị ứng kem gây tê, giờ tôi vào luôn được không?"
+        "vi": "Xin chào, tôi là Lee Harin đặt hẹn lúc 10 giờ. Tôi có dặn kiểm tra dị ứng kem gây tê, giờ tôi vào luôn được không?",
+        "zh": "您好，我是预约了十点的 Lee Harin。我对麻醉膏过敏，之前特别请你们一定要确认，现在可以直接进去吗？",
+        "uz": "Assalomu alaykum, men soat oʻnga yozilgan Lee Harinman. Anesteziya kremiga allergiyam borligini albatta tekshirishni soʻragandim, hoziroq kirsam boʻladimi?"
       }
     },
     "m03b_harin_listen": {
@@ -131,7 +147,9 @@
         "ko": "",
         "mn": "",
         "en": "",
-        "vi": ""
+        "vi": "",
+        "zh": "",
+        "uz": ""
       }
     },
     "c1_impatient": {
@@ -145,7 +163,9 @@
         "ko": "죄송한데, 시술 시간이 다 되어 가서요! 예약과 알레르기 확인 조금만 서둘러 주실 수 있을까요?",
         "mn": "Уучлаарай, эмчилгээний цаг дөхөж байна! Захиалга болон харшлын шалгалтаа жаахан хурдасгаж болох уу?",
         "en": "Excuse me, it is almost time for my treatment! Could you check my booking and allergy record a little faster?",
-        "vi": "Xin lỗi, sắp đến giờ làm thủ thuật rồi! Bạn kiểm tra lịch hẹn và dị ứng nhanh hơn một chút được không?"
+        "vi": "Xin lỗi, sắp đến giờ làm thủ thuật rồi! Bạn kiểm tra lịch hẹn và dị ứng nhanh hơn một chút được không?",
+        "zh": "不好意思，治疗时间快到了！预约和过敏确认能稍微快一点吗？",
+        "uz": "Kechirasiz, muolaja vaqti yaqinlashib qoldi! Yozilish va allergiyani tekshirishni biroz tezlatsangiz boʻladimi?"
       }
     },
     "m03w_harin_warn": {
@@ -159,7 +179,9 @@
         "ko": "어, 잠깐만요! 그건 제 시술 기록이 아닌 것 같은데요? 알레르기 표시도 빠졌어요. 차트 다시 확인해 주세요!",
         "mn": "Хүлээгээрэй! Тэр миний эмчилгээний бүртгэл биш юм шиг байна? Харшлын тэмдэглэгээ ч алга. Чартаа дахиад шалгаарай!",
         "en": "Wait a second! That does not look like my treatment chart, and my allergy alert is missing. Please check again!",
-        "vi": "Khoan đã! Hình như đó không phải hồ sơ của tôi, mục cảnh báo dị ứng cũng bị thiếu. Làm ơn kiểm tra lại giúp tôi!"
+        "vi": "Khoan đã! Hình như đó không phải hồ sơ của tôi, mục cảnh báo dị ứng cũng bị thiếu. Làm ơn kiểm tra lại giúp tôi!",
+        "zh": "哎，等一下！那好像不是我的治疗记录吧？过敏标记也漏了。请再核对一下病历！",
+        "uz": "Voy, bir daqiqa! Bu mening muolaja yozuvim emasga oʻxshaydi-ku? Allergiya belgisi ham tushib qolgan. Kartani qayta tekshiring!"
       }
     },
     "m04_harin_happy": {
@@ -173,7 +195,9 @@
         "ko": "와, 알레르기 기록까지 꼼꼼하게 잡아 주셔서 안심이 돼요! 안내 카드 감사합니다. 마음 편히 시술받고 올게요!",
         "mn": "Хөөх, харшлын бүртгэл хүртэл нямбай шалгаж өгсөнд санаа амарлаа! Заавар картанд баярлалаа. Тайван эмчилгээндээ ороод ирье!",
         "en": "Thank you for carefully catching my allergy record! I feel so relieved. Thanks for the care card, I will head in peacefully!",
-        "vi": "Cảm ơn bạn đã kiểm tra cẩn thận cả ghi chú dị ứng! Tôi thấy rất yên tâm. Cảm ơn thẻ hướng dẫn nhé!"
+        "vi": "Cảm ơn bạn đã kiểm tra cẩn thận cả ghi chú dị ứng! Tôi thấy rất yên tâm. Cảm ơn thẻ hướng dẫn nhé!",
+        "zh": "哇，连过敏记录都帮我仔细核对好了，我放心多了！谢谢你的指引卡，我安心去做治疗啦！",
+        "uz": "Voy, allergiya yozuvigacha sinchiklab tekshirganingiz uchun koʻnglim xotirjam! Yoʻriqnoma kartasi uchun rahmat. Bemalol muolajaga kirib chiqaman!"
       }
     },
     "c2_in": {
@@ -187,7 +211,9 @@
         "ko": "저기요, 예약 시간보다 사십 분이나 지났는데 통역 안내도 없잖아요! 이럴 거면 다른 병원으로 갈게요!",
         "mn": "Хөөе, захиалсан цагаас 40 минут өнгөрчихлөө, орчуулгын тайлбар ч алга байна шүү дээ! Ингэх байсан бол өөр эмнэлэг рүү явлаа!",
         "en": "Excuse me, it is already 40 minutes past my appointment and nobody arranged an interpreter! I might as well go to another clinic!",
-        "vi": "Này, quá giờ hẹn tận 40 phút rồi mà chẳng có ai hướng dẫn phiên dịch cả! Thế này tôi sang phòng khám khác mất!"
+        "vi": "Này, quá giờ hẹn tận 40 phút rồi mà chẳng có ai hướng dẫn phiên dịch cả! Thế này tôi sang phòng khám khác mất!",
+        "zh": "喂，都比预约时间晚了四十分钟，连翻译都没人安排！再这样我就去别的医院了！",
+        "uz": "Qarang, yozilgan vaqtimdan qirq daqiqa oʻtib ketdi, tarjimon haqida ham hech kim aytmadi! Shunday boʻlsa, boshqa shifoxonaga ketaman!"
       }
     },
     "c2_listen": {
@@ -201,7 +227,9 @@
         "ko": "",
         "mn": "",
         "en": "",
-        "vi": ""
+        "vi": "",
+        "zh": "",
+        "uz": ""
       }
     },
     "c2_impatient": {
@@ -215,7 +243,9 @@
         "ko": "지금 제 말 듣고 계신 건가요? 비행기 일정도 빠듯하니까 언제 들어갈 수 있는지 빨리 말씀해 주세요.",
         "mn": "Та миний хэлснийг сонсож байна уу? Нислэгийн цаг давчуу байгаа тул хэзээ орохоо хурдан хэлнэ үү.",
         "en": "Are you listening to me? My flight schedule is tight, so please tell me right now when I can go in.",
-        "vi": "Bạn có đang nghe tôi nói không? Lịch bay của tôi rất gấp, hãy nói ngay bao giờ tôi được vào khám."
+        "vi": "Bạn có đang nghe tôi nói không? Lịch bay của tôi rất gấp, hãy nói ngay bao giờ tôi được vào khám.",
+        "zh": "您到底有没有在听我说话？我的航班时间也很紧，请快点告诉我什么时候能进去。",
+        "uz": "Gapimni eshityapsizmi oʻzi? Parvoz jadvalim ham tigʻiz, qachon kira olishimni tezroq ayting."
       }
     },
     "c2_happy": {
@@ -229,7 +259,9 @@
         "ko": "바로 사과하시고 우선 진료실이랑 통역까지 연결해 주시니 마음이 놓입니다. 신경 써 주셔서 감사합니다!",
         "mn": "Шууд уучлалт гуйгаад тэргүүн ээлжийн өрөө, орчуулагчтай холбож өгсөнд сэтгэл тайвширлаа. Анхаарал тавьсанд баярлалаа!",
         "en": "Apologizing right away and connecting me with the priority consultation room and interpreter puts me at ease. Thank you!",
-        "vi": "Xin lỗi ngay và xếp phòng khám ưu tiên cùng phiên dịch viên khiến tôi rất yên tâm. Cảm ơn bạn đã quan tâm!"
+        "vi": "Xin lỗi ngay và xếp phòng khám ưu tiên cùng phiên dịch viên khiến tôi rất yên tâm. Cảm ơn bạn đã quan tâm!",
+        "zh": "您马上道歉，还帮我安排了优先诊室和翻译，我放心了。谢谢您这么用心！",
+        "uz": "Darhol uzr soʻrab, navbatsiz qabul xonasi va tarjimonni ham ulab berganingizdan koʻnglim tinchlandi. Eʼtiboringiz uchun rahmat!"
       }
     },
     "c2_cold": {
@@ -243,7 +275,9 @@
         "ko": "일단 알겠습니다. 하지만 다음 예약 때도 이렇게 기다리게 하시면 정말 곤란합니다.",
         "mn": "За ойлголоо. Гэхдээ дараагийн захиалга дээр дахиад ингэж хүлээлгэвэл үнэхээр хэцүү шүү.",
         "en": "Understood for now. However, making me wait like this on my next appointment would really be unacceptable.",
-        "vi": "Tạm thời tôi hiểu rồi. Nhưng lần hẹn sau mà vẫn để chờ thế này thì thật sự rất phiền."
+        "vi": "Tạm thời tôi hiểu rồi. Nhưng lần hẹn sau mà vẫn để chờ thế này thì thật sự rất phiền.",
+        "zh": "好吧，我知道了。但下次预约要是还让我这样等，真的不行。",
+        "uz": "Mayli, hozircha tushundim. Lekin keyingi safar ham shunday kuttirsangiz, rostdan ham noqulay boʻladi."
       }
     },
     "c3_in": {
@@ -257,7 +291,9 @@
         "ko": "안녕하세요, 김채원입니다. 오늘 경과 확인 마치고, 영문 처방 안내서와 다음 방문 예약까지 꼭 챙겨 주세요.",
         "mn": "Сайн байна уу, Ким Чэвон байна. Өнөөдрийн явцын үзлэг дуусаад англи жорын заавар болон дараагийн цагийн захиалгыг заавал бэлдээд өгөөрэй.",
         "en": "Hello, I am Kim Chaewon. After today's follow-up check, please make sure I get the English prescription guide and my next appointment.",
-        "vi": "Xin chào, tôi là Kim Chaewon. Sau buổi kiểm tra tiến triển hôm nay, nhớ chuẩn bị giúp tôi hướng dẫn đơn thuốc tiếng Anh và lịch tái khám nhé."
+        "vi": "Xin chào, tôi là Kim Chaewon. Sau buổi kiểm tra tiến triển hôm nay, nhớ chuẩn bị giúp tôi hướng dẫn đơn thuốc tiếng Anh và lịch tái khám nhé.",
+        "zh": "您好，我是 Kim Chaewon。今天复查结束后，请一定帮我准备好英文处方说明和下次就诊预约。",
+        "uz": "Assalomu alaykum, men Kim Chaewonman. Bugungi nazorat koʻrigidan soʻng inglizcha retsept yoʻriqnomasi va keyingi qabulga yozilishni albatta tayyorlab bering."
       }
     },
     "c3_listen": {
@@ -271,7 +307,9 @@
         "ko": "",
         "mn": "",
         "en": "",
-        "vi": ""
+        "vi": "",
+        "zh": "",
+        "uz": ""
       }
     },
     "c3_happy": {
@@ -285,7 +323,9 @@
         "ko": "역시 여기는 늘 세심하네요. 영문 처방 안내서와 다음 예약까지 챙겨 주셔서 감사합니다. 조심히 돌아갈게요!",
         "mn": "Энд үнэхээр үргэлж нямбай байдаг шүү. Англи жорын заавар болон дараагийн захиалга хүртэл анхаарч өгсөнд баярлалаа. Сайн яваад ирье!",
         "en": "This clinic is always so attentive. Thank you for preparing both the English prescription guide and my next booking. Take care!",
-        "vi": "Ở đây lúc nào cũng chu đáo thật. Cảm ơn bạn đã chuẩn bị đủ hướng dẫn đơn thuốc tiếng Anh và lịch hẹn tới. Tôi xin phép về!"
+        "vi": "Ở đây lúc nào cũng chu đáo thật. Cảm ơn bạn đã chuẩn bị đủ hướng dẫn đơn thuốc tiếng Anh và lịch hẹn tới. Tôi xin phép về!",
+        "zh": "这里果然一直很细心。连英文处方说明和下次预约都准备好了，谢谢！那我先回去啦！",
+        "uz": "Bu yer doim eʼtiborli-da. Inglizcha retsept yoʻriqnomasi va keyingi qabulni ham tayyorlab berganingiz uchun rahmat. Ehtiyot boʻlib qaytaman!"
       }
     },
     "m05_debrief": {
@@ -299,7 +339,9 @@
         "ko": "첫 실전 근무 정말 잘해 주셨어요! 환자의 불안과 급한 상황도 차분하게 챙기는 게 진짜 의료 코디네이터의 시작입니다.",
         "mn": "Анхны бодит ээлжээ маш сайн дуусгалаа! Өвчтөний сандрал ба яаралтай нөхцөлийг тайван зохицуулах нь жинхэнэ эмнэлгийн зохицуулагчийн эхлэл юм.",
         "en": "Wonderful work on your first live shift! Caring calmly for anxious or rushed patients is where a true medical coordinator begins.",
-        "vi": "Bạn đã làm rất tốt ca thực chiến đầu tiên! Bình tĩnh chăm sóc bệnh nhân lo lắng hay vội vã chính là khởi đầu của điều phối viên y tế."
+        "vi": "Bạn đã làm rất tốt ca thực chiến đầu tiên! Bình tĩnh chăm sóc bệnh nhân lo lắng hay vội vã chính là khởi đầu của điều phối viên y tế.",
+        "zh": "第一次实战值班做得真棒！冷静照顾好患者的不安和紧急状况，才是真正医疗协调员的开始。",
+        "uz": "Birinchi amaliy smenangizni juda yaxshi oʻtkazdingiz! Bemorning xavotiri va shoshilinch holatlarini ham xotirjam hal qilish haqiqiy tibbiy koordinatorning boshlanishidir."
       }
     }
   },
@@ -426,13 +468,17 @@
         "tipTranslations": {
           "mn": "И Харин хатагтай, MD-2104 чартад мэдээ алдуулах тосны харшлын анхааруулгыг хүртэл нягт шалгалаа. Заавар картаа өгье, 3-р эмчилгээний өрөө рүү тайван ороорой.",
           "en": "Ms. Lee, I have confirmed chart MD-2104, including the numbing cream allergy alert. Here is your care card, please go right into treatment room 3.",
-          "vi": "Chị Lee Harin, tôi đã kiểm tra kỹ hồ sơ MD-2104, kể cả cảnh báo dị ứng kem gây tê. Đây là thẻ hướng dẫn, mời chị vào phòng thủ thuật số 3."
+          "vi": "Chị Lee Harin, tôi đã kiểm tra kỹ hồ sơ MD-2104, kể cả cảnh báo dị ứng kem gây tê. Đây là thẻ hướng dẫn, mời chị vào phòng thủ thuật số 3.",
+          "zh": "Lee Harin 女士，我已在 MD-2104 病历上仔细确认，连麻醉膏过敏提示也核对无误。这是您的指引卡，请放心进入3号治疗室。",
+          "uz": "Lee Harin xonim, MD-2104 kartasida anesteziya kremiga allergiya ogohlantirishigacha aniq tekshirdim. Yoʻriqnoma kartasini beraman, 3-muolaja xonasiga bemalol kiring."
         },
         "sayHint": "MD-2104 차트 알레르기 확인했습니다. 3번 시술실로 안내해 드릴게요.",
         "sayHintTranslations": {
           "mn": "MD-2104 чартын харшлыг шалгалаа. 3-р өрөө рүү дагуулъя.",
           "en": "I checked the allergy on chart MD-2104. Let me guide you to room 3.",
-          "vi": "Tôi đã kiểm tra dị ứng trong hồ sơ MD-2104. Mời chị sang phòng số 3."
+          "vi": "Tôi đã kiểm tra dị ứng trong hồ sơ MD-2104. Mời chị sang phòng số 3.",
+          "zh": "我已核对 MD-2104 病历上的过敏信息。现在带您去3号治疗室。",
+          "uz": "MD-2104 kartasidagi allergiyani tekshirdim. Sizni 3-muolaja xonasiga kuzatib qoʻyaman."
         },
         "reactionLabels": {
           "happy": "불안함에서 안심으로"
@@ -469,7 +515,9 @@
         "sayHintTranslations": {
           "mn": "Удаан хүлээлгэсэнд үнэхээр уучлаарай.",
           "en": "I am truly sorry for keeping you waiting so long.",
-          "vi": "Thành thật xin lỗi vì đã để anh chờ lâu."
+          "vi": "Thành thật xin lỗi vì đã để anh chờ lâu.",
+          "zh": "让您久等了，真的非常抱歉。",
+          "uz": "Uzoq kuttirib qoʻyganimiz uchun chin dildan uzr soʻrayman."
         }
       },
       "orders": [
@@ -528,26 +576,34 @@
         "tipTranslations": {
           "mn": "Удаан хүлээлгэсэнд үнэхээр уучлаарай. MD-2202 эрхлэгч эмчийн тэргүүн ээлжийн өрөө болон тусгай орчуулагчийг холбосон тул одоо шууд дагуулъя.",
           "en": "I am truly sorry for the long wait. I have connected you to the director's priority room MD-2202 with a dedicated interpreter, so let me take you in now.",
-          "vi": "Thành thật xin lỗi vì đã để anh chờ lâu. Tôi đã kết nối phòng khám ưu tiên của viện trưởng MD-2202 cùng phiên dịch viên riêng, mời anh vào ngay."
+          "vi": "Thành thật xin lỗi vì đã để anh chờ lâu. Tôi đã kết nối phòng khám ưu tiên của viện trưởng MD-2202 cùng phiên dịch viên riêng, mời anh vào ngay.",
+          "zh": "让您久等了，真的非常抱歉。我已为您安排好 MD-2202 院长优先诊室和专属翻译，现在就带您过去。",
+          "uz": "Uzoq kuttirib qoʻyganimiz uchun chin dildan uzr soʻrayman. MD-2202 bosh shifokorning navbatsiz qabul xonasi va shaxsiy tarjimonni ulab qoʻydim, hozir sizni olib boraman."
         },
         "sayHint": "MD-2202 우선 진료실과 통역 연결해 두었습니다. 바로 모시겠습니다.",
         "sayHintTranslations": {
           "mn": "MD-2202 тэргүүн ээлжийн өрөө, орчуулагчийг холбосон. Одоо дагуулъя.",
           "en": "Priority room MD-2202 and an interpreter are ready. Let me take you in now.",
-          "vi": "Phòng ưu tiên MD-2202 và phiên dịch đã sẵn sàng. Mời anh vào ngay."
+          "vi": "Phòng ưu tiên MD-2202 và phiên dịch đã sẵn sàng. Mời anh vào ngay.",
+          "zh": "已为您安排好 MD-2202 优先诊室和翻译。现在就带您过去。",
+          "uz": "MD-2202 navbatsiz qabul xonasi va tarjimon tayyor. Hozir sizni olib boraman."
         },
         "sayHintByOrder": {
           "MD-2201": {
             "ko": "MD-2201 일반 대기실로 안내해 드리겠습니다. 순번이 되는 대로 모시겠습니다.",
             "mn": "MD-2201 энгийн хүлээлгийн өрөө рүү чиглүүлье. Ээлж болохоор шууд дагуулъя.",
             "en": "Let me guide you to the general waiting room under MD-2201. We will call you as soon as it is your turn.",
-            "vi": "Xin mời anh sang phòng chờ thường theo mã MD-2201. Đến lượt chúng tôi sẽ mời anh vào ngay."
+            "vi": "Xin mời anh sang phòng chờ thường theo mã MD-2201. Đến lượt chúng tôi sẽ mời anh vào ngay.",
+            "zh": "我带您到 MD-2201 普通候诊室。一轮到您就马上请您进去。",
+            "uz": "Sizni MD-2201 umumiy kutish xonasiga kuzatib qoʻyaman. Navbatingiz kelishi bilan chaqiramiz."
           },
           "MD-2202": {
             "ko": "MD-2202 우선 진료실과 통역 연결해 두었습니다. 바로 모시겠습니다.",
             "mn": "MD-2202 тэргүүн ээлжийн өрөө, орчуулагчийг холбосон. Одоо дагуулъя.",
             "en": "Priority room MD-2202 and an interpreter are ready. Let me take you in now.",
-            "vi": "Phòng ưu tiên MD-2202 và phiên dịch đã sẵn sàng. Mời anh vào ngay."
+            "vi": "Phòng ưu tiên MD-2202 và phiên dịch đã sẵn sàng. Mời anh vào ngay.",
+            "zh": "已为您安排好 MD-2202 优先诊室和翻译。现在就带您过去。",
+            "uz": "MD-2202 navbatsiz qabul xonasi va tarjimon tayyor. Hozir sizni olib boraman."
           }
         },
         "reactionLabels": {
@@ -656,13 +712,17 @@
         "tipTranslations": {
           "mn": "Ирсэнд баярлалаа. MD-2302 явцын бүртгэлд тулгуурлан англи жорын заавар болон дараагийн цагийн захиалгыг бүгдийг нь баталгаажуулсан.",
           "en": "Thank you for visiting. Based on follow-up record MD-2302, your English prescription guide and next appointment are both confirmed.",
-          "vi": "Cảm ơn chị đã đến. Theo hồ sơ tiến triển MD-2302, hướng dẫn đơn thuốc tiếng Anh và lịch tái khám đều đã được xác nhận."
+          "vi": "Cảm ơn chị đã đến. Theo hồ sơ tiến triển MD-2302, hướng dẫn đơn thuốc tiếng Anh và lịch tái khám đều đã được xác nhận.",
+          "zh": "感谢您的到访。我已根据 MD-2302 复查记录，把英文处方说明和下次就诊预约都确定好了。",
+          "uz": "Kelganingiz uchun rahmat. MD-2302 nazorat yozuviga koʻra inglizcha retsept yoʻriqnomasi va keyingi qabul vaqtini toʻliq tasdiqlab qoʻydim."
         },
         "sayHint": "MD-2302 재방문 확정했고, 영문 처방 안내서와 다음 예약도 준비했습니다.",
         "sayHintTranslations": {
           "mn": "MD-2302 давтан үзлэгийг баталгаажуулж, англи жорын заавар ба дараагийн цагийг бэлдлээ.",
           "en": "Follow-up MD-2302 is confirmed, with the English prescription guide and next booking ready.",
-          "vi": "Đã xác nhận tái khám MD-2302, hướng dẫn đơn thuốc tiếng Anh và lịch hẹn tới cũng đã sẵn sàng."
+          "vi": "Đã xác nhận tái khám MD-2302, hướng dẫn đơn thuốc tiếng Anh và lịch hẹn tới cũng đã sẵn sàng.",
+          "zh": "MD-2302 复诊已确定，英文处方说明和下次预约也准备好了。",
+          "uz": "MD-2302 qayta qabul tasdiqlandi, inglizcha retsept yoʻriqnomasi va keyingi yozilish ham tayyor."
         },
         "reactionLabels": {
           "happy": "세심한 요청에서 만족으로"

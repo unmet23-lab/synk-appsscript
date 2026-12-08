@@ -242,9 +242,12 @@ export function modelLooks(id) {
   };
 }
 
-// 2026-12-08 three-axis roster: the customer screens show only the virtual idols (four teams) and the five
-// original characters. The 13 earlier stock models (M01~M06 · F01~F07) stay in CASTING_MODELS above so rooms, the server and
+// 2026-12-08 three-axis roster: the customer screens show only the virtual idols and the five original characters.
+// The 13 earlier stock models (M01~M06 · F01~F07) stay in CASTING_MODELS above so rooms, the server and
 // the human casting book keep reading old projects — they are just not offered anywhere new (ACTIVE_ROSTER_MODELS).
+// 2026-12-09 (founder decision): OPALIN and SWELL were disbanded. The idols are two teams of eight (RIVET F12~F15 · NOCTIN M11~M14),
+// F08 윤슬 · M07 노아 · M08 시우 stay on as exclusive solo models (SOLO_MODEL_IDS), and F09 · F10 · F11 · M09 · M10 retired —
+// they stay in CASTING_MODELS like the stock models (old rooms, rosterWith) but are not offered anywhere new.
 // Original characters are studio key visuals (16:9) copied to assets/casting/ip/; they carry no outfits, hair or casting-book film.
 const character = (id, name, nameEn, file, description) => ({
   id, name, nameEn, gender: '캐릭터', category: 'character', // i18n-skip
@@ -262,11 +265,13 @@ export const ORIGINAL_CHARACTERS = Object.freeze([
 export const IDOL_TEAMS = Object.freeze([
   { id: 'RIVET', name: 'RIVET', gender: '여', featured: true, tagline: k('대표 걸그룹 4인'), members: ['F12', 'F13', 'F14', 'F15'] }, // i18n-skip
   { id: 'NOCTIN', name: 'NOCTIN', gender: '남', featured: true, tagline: k('대표 보이그룹 4인'), members: ['M11', 'M12', 'M13', 'M14'] }, // i18n-skip
-  { id: 'OPALIN', name: 'OPALIN', gender: '여', featured: false, tagline: k('영 팝 걸그룹 4인'), members: ['F08', 'F09', 'F10', 'F11'] }, // i18n-skip
-  { id: 'SWELL', name: 'SWELL', gender: '남', featured: false, tagline: k('청춘 팝 보이그룹 4인'), members: ['M07', 'M08', 'M09', 'M10'] }, // i18n-skip
 ]);
+export const SOLO_MODEL_IDS = Object.freeze(['F08', 'M07', 'M08']);
+export const ACTIVE_SOLO_MODELS = Object.freeze(SOLO_MODEL_IDS.map(id => CASTING_MODELS.find(model => model.id === id)));
+export const isSoloModel = id => SOLO_MODEL_IDS.includes(id);
 export const ACTIVE_IDOL_MODELS = Object.freeze(IDOL_TEAMS.flatMap(team => team.members.map(id => CASTING_MODELS.find(model => model.id === id))));
-export const ACTIVE_ROSTER_MODELS = Object.freeze([...ACTIVE_IDOL_MODELS, ...ORIGINAL_CHARACTERS]);
+// Idols 8 · solo models 3 · original characters 5 (16).
+export const ACTIVE_ROSTER_MODELS = Object.freeze([...ACTIVE_IDOL_MODELS, ...ACTIVE_SOLO_MODELS, ...ORIGINAL_CHARACTERS]);
 export const ALL_CASTING_MODELS = Object.freeze([...CASTING_MODELS, ...ORIGINAL_CHARACTERS]);
 export const isOriginalCharacter = id => ORIGINAL_CHARACTERS.some(item => item.id === id);
 // Staff pickers (desk-propose · desk-direction) list the active roster; a project that already holds an earlier stock model

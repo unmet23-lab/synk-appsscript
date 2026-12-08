@@ -50,12 +50,12 @@ test('거르기는 고른 조건만 보고, 업종·키 구간도 거른다', ()
   assert.deepEqual(L.filterModels(models, { industry: 'sports' }).map((m) => m.code), ['F07', 'M06', 'F11', 'M09', 'F14'], '2차 한결(10-24)이 스포츠의 남자 자리');
   assert.deepEqual(L.filterModels(models, { industry: 'health' }).map((m) => m.code), ['F05', 'F06', 'M05']);
   assert.deepEqual(L.filterModels(models, { height: '180cm대' }).map((m) => m.code).sort(), ['M01', 'M02', 'M03', 'M07', 'M08', 'M11', 'M12'], '12-07 SWELL 노아 183 · 시우 181, 12-08 NOCTIN 태혁 185 · 카일 183');
-  assert.deepEqual(L.filterModels(models, { group: 'SWELL' }).map((m) => m.code), ['M07', 'M08', 'M09', 'M10'], '그룹 거르기(11-02 · 12-07 SWELL)');
-  assert.deepEqual(L.filterModels(models, { group: 'OPALIN', height: '160cm대' }).map((m) => m.code), ['F08', 'F09', 'F10', 'F11']);
   assert.deepEqual(L.filterModels(models, { group: 'RIVET' }).map((m) => m.code), ['F12', 'F13', 'F14', 'F15'], '그룹 거르기(12-08 RIVET)');
   assert.deepEqual(L.filterModels(models, { group: 'RIVET', height: '170cm대' }).map((m) => m.code), ['F12'], 'RIVET 카린 172cm');
   assert.deepEqual(L.filterModels(models, { group: 'NOCTIN' }).map((m) => m.code), ['M11', 'M12', 'M13', 'M14'], '그룹 거르기(12-08 NOCTIN)');
   assert.deepEqual(L.filterModels(models, { group: 'NOCTIN', height: '170cm대' }).map((m) => m.code), ['M13', 'M14'], 'NOCTIN 제이든 179 · 도하 178');
+  assert.deepEqual(L.filterModels(models, { group: 'OPALIN' }), [], '해체된 팀 OPALIN은 그룹 거르기에서 비어 있다');
+  assert.deepEqual(L.filterModels(models, { group: 'SWELL' }), [], '해체된 팀 SWELL은 그룹 거르기에서 비어 있다');
   assert.equal(L.filterModels(models, { group: '전체' }).length, models.length);
   assert.equal(L.heightBand(165), '160cm대');
   assert.equal(L.heightBand(null), '');
@@ -287,11 +287,11 @@ test('명단의 모든 모델에 명세서(몸 비율·색)와 얼굴 기준·�
   }
 });
 
-// 12-09 아이돌 네 팀 앞자리 확정(RIVET · NOCTIN · OPALIN · SWELL): 그룹 페이지 주소 #g-<id>, 멤버 넷은 명단에 있고 한 팀에만, 멤버 색은 대문자 HEX
-test('그룹: 멤버는 명단의 같은 성별 넷이고, 주소 id는 모델 코드 꼴과 겹치지 않으며, 화면이 그룹 페이지를 연다', () => {
+// 12-09 메인 2팀(RIVET · NOCTIN 8명) + 전속 솔로 모델 3인(F08 윤슬 · M07 노아 · M08 시우) 확정(OPALIN · SWELL 해체, 퇴역 5명 제외)
+test('그룹과 솔로: 그룹은 RIVET · NOCTIN 2팀, 솔로는 F08 · M07 · M08 3인이며 겹치지 않는다', () => {
   const fs = require('node:fs');
   const groups = catalog.groups || [];
-  assert.deepEqual(groups.map((g) => g.id), ['RIVET', 'NOCTIN', 'OPALIN', 'SWELL']);
+  assert.deepEqual(groups.map((g) => g.id), ['RIVET', 'NOCTIN']);
   const seen = new Set();
   for (const g of groups) {
     assert.match(g.id, /^[A-Z][A-Z0-9]{2,}$/, `${g.id}: 주소에 「-」가 들어가면 #g-… 를 나눌 때 깨진다`);
@@ -310,10 +310,21 @@ test('그룹: 멤버는 명단의 같은 성별 넷이고, 주소 id는 모델 �
       assert.equal(byCode(x.code).ageBand, '20대', `${x.code} 전원 성인`);
     }
   }
+  const solos = catalog.solos || [];
+  assert.deepEqual(solos.map((s) => s.code), ['F08', 'M07', 'M08']);
+  for (const s of solos) {
+    assert.ok(byCode(s.code), `${s.code} 솔로는 명단에 있다`);
+    assert.ok(!seen.has(s.code), `${s.code} 솔로는 그룹과 겹치지 않는다`); seen.add(s.code);
+    assert.match(s.hex, /^#[0-9A-F]{6}$/, `${s.code} 솔로 색`);
+    assert.ok(s.role && s.color, `${s.code} 역할 · 색 이름`);
+    assert.equal(byCode(s.code).ageBand, '20대', `${s.code} 성인`);
+  }
+  for (const retired of ['F09', 'F10', 'F11', 'M09', 'M10']) assert.ok(!seen.has(retired), `${retired} 퇴역 모델은 활성 그룹·솔로에 없다`);
   const app = fs.readFileSync(path.join(dir, 'site-src', 'app.js'), 'utf8'), build = fs.readFileSync(path.join(dir, 'build-site.cjs'), 'utf8');
-  // 12-08 리디자인: 그룹 페이지는 첫 화면 4팀 스위처가 됐다 — 구판 주소 #g-<id>는 로스터의 그 팀으로 연다
+  // 12-09 개편: 구판 주소 #g-<id>는 활성 팀이면 그 팀으로, 해체된 OPALIN · SWELL이면 솔로 모델 구역(#solo)으로 연다
   assert.match(app, /h\.match\(\/\^g-\(\.\+\)\$\/\)/, '#g-<id> 주소를 읽는다');
-  assert.match(app, /groupOf\(id\) \? show\('roster', \{ team: id \}\)/, '#g-<id>로 로스터의 그 팀을 연다');
+  assert.match(app, /if \(groupOf\(id\)\) return show\('roster', \{ team: id \}\);/, '#g-<id>로 로스터의 그 팀을 연다');
+  assert.match(app, /show\('roster', \{ anchor: 'solo' \}\)/, '해체된 팀은 솔로 모델 구역(#solo)으로 연다');
   assert.match(app, /data-act="team-add">팀 4명 한 번에 담기</, '팀 4명 한 번에 담기');
   assert.match(build, /img\/groups\/\$\{g\.id\}\/\$\{i \+ 1\}/, '단체 컷은 img/groups/<id>/<n>으로 굽는다');
   // 옛 콘셉트 룩(청람 갑주 25 · 28 · 29 · 30)은 11-02 콘셉트가 바뀌어 보통 장면 — 새 콘셉트 컷이 나오면 concept: true로 더한다

@@ -158,7 +158,7 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
   function get(user,id,context={}){current(user,context);const row=store.get(ROWS,id);if(!row)throw fail('INQUIRY_NOT_FOUND','문의 기록을 찾지 못했어요. 새로 읽어 주세요.',404);return snapshot(row);}
   function sales(user,id,input,context={},changePurpose=false){
     user=current(user,context);
-    let scrubbed=false;
+    let scrubbed=false,reclassifyRow=null;
     const result=secure(()=>store.transaction(()=>{
       const direct=id.startsWith('web-'),row=store.get(direct?'socialInbox':ROWS,id);
       const candidate=direct?(directReady(user)===true&&directInquiryCandidate(store,user,row,now,true)):row&&storedFormCandidate(row);
@@ -176,15 +176,20 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
         store.put('socialInquiryReceipts',id,{...receipt,...patch});
         store.put('socialInbox',id,{...row,revision:row.revision+1,updatedAt:at});
       }else{
-        let next={...row,...patch,revision:row.revision+1,updatedAt:at};
+        const privacyChanged=changePurpose&&((row.salesPurpose==='privacy')!==(input.decision==='privacy'));
+        let next={...row,...patch,...(privacyChanged?{csTriaged:false,csTriagePending:{isUpdate:true,token:randomUUID()}}:{}),revision:row.revision+1,updatedAt:at};
         // A reopened legacy inquiry stays editable until the manager closes it again.
         if(row.salesLegacyPending&&row.status==='closed'&&changePurpose&&input.decision){
           next=finalizeForm(next);scrubbed=true;
         }
         store.put(ROWS,id,next);
+        if(privacyChanged&&!fromSolio(next))reclassifyRow=next;
       }
       return {ok:true};
     }));
+    if(reclassifyRow&&typeof onImported==='function'){
+      try{triage(reclassifyRow,store.decrypt(reclassifyRow.payload),{isUpdate:true});}catch{/* 다음 수집 복구 루프에서 다시 분류한다 */}
+    }
     if(scrubbed)cleanWal(true);
     return result;
   }
@@ -363,8 +368,8 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     const finalized=prior&&finalizedForm(prior);
     if(finalized||prior?.salesLegacyPending)delete data.receivedChannel;
     const fingerprint=hash(data);
-    // 같은 내용이어도 앞서 고객응대관 분류(csTriaged)가 실패한 응답이면 다시 알려 첫 분류를 되살린다(접수 확인 메일도 처음처럼 다룬다).
-    if(prior?.fingerprint===fingerprint)return prior.csTriaged===true||typeof onImported!=='function'?prior:triage(prior,data,{isUpdate:false});
+    // 같은 내용이어도 앞서 고객응대관 분류(csTriaged)가 실패한 응답이면 최초 · 수정 구분을 지켜 다시 분류한다.
+    if(prior?.fingerprint===fingerprint)return prior.csTriaged===true||typeof onImported!=='function'?prior:triage(prior,data,{isUpdate:prior.csTriagePending?.isUpdate===true});
     const previousData=prior&&store.decrypt(prior.payload);
     const sameMessage=previousData?.message===data.message;
     // 본문이 같아도 고른 유형(type)이나 자동 분류(category)가 바뀌면 다시 분류한다.
@@ -386,29 +391,46 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     const sameCategory=prior?.classification?.category===classification.category;
     const needsTriage=!prior||!sameRoute||!sameCategory||prior.csTriaged!==true;
     const row={id,payload:store.encrypt(data),fingerprint,classification,replyDraft:prior?.draftEdited||keepReply||priorFaqDraft?prior.replyDraft:classification.draft,
-      draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,...(!needsTriage&&prior?.csTriaged===true?{csTriaged:true}:{}),
+      draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,
+      ...(!needsTriage&&prior?.csTriaged===true?{csTriaged:true}:{csTriagePending:{isUpdate:!!prior,token:randomUUID()}}),
       ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),importedAt:prior?.importedAt||now(),updatedAt:now(),task:prior?.task||null};
     putRow(id,row);
     // 고객응대관에 알린다: 처음 들어온 응답, 원문 · 유형 · 자동 분류가 바뀐 수정, 앞서 알리지 못한 응답. 수정이면 접수 확인 메일 없이 다시 분류만 한다(isUpdate).
-    // 실패해도 수집은 그대로다(수정 뒤 재분류가 실패하면 csTriaged가 비어 있어 다음 수집에서 다시 분류한다).
+    // 실패해도 수집은 그대로다(csTriaged가 비어 있고 csTriagePending이 남아 다음 수집 복구 루프에서 워터마크와 무관하게 다시 분류한다).
     if(typeof onImported==='function'&&needsTriage)
       return triage(row,data,{isUpdate:!!prior});
     return row;
   }
   const FAQ_DRAFT_SET=new Set(Object.values(FAQ_DRAFTS));
   function triage(row,data,{isUpdate}){
+    if(store.get(ERASED,row.id)||!store.get(ROWS,row.id))return null;
+    const snapPayload=row.payload,snapPurpose=row.salesPurpose??null,snapToken=row.csTriagePending?.token||null;
+    const effectiveClassification=row.salesPurpose==='privacy'?classifyWebsiteInquiry(data,{confirmedPrivacy:true}):rowClassification(row,data);
+    const viewRow=effectiveClassification===row.classification?row:{...row,classification:effectiveClassification};
     let result=null;
-    try{result=onImported({id:row.id,row,data,isUpdate,waitlistOnly:!!websiteInquiryRegistration({...data,classification:row.classification})?.waitlistOnly});}catch{result=undefined;}
+    try{result=onImported({id:row.id,row:viewRow,data,isUpdate,waitlistOnly:!!websiteInquiryRegistration({...data,classification:effectiveClassification})?.waitlistOnly,
+      isAlive:()=>!store.get(ERASED,row.id)&&!!store.get(ROWS,row.id)});}catch{result=undefined;}
     if(result===undefined||result===null)return row;
-    let next=row.csTriaged===true?row:{...row,csTriaged:true};
-    if(!next.draftEdited&&result?.triage){
-      // 사람이 고치지 않은 초안이면 고객응대관이 고른 FAQ 확정 초안으로 바꾼다. FAQ가 아니라고 다시 나오면 양식 유형 초안으로 돌린다.
-      const draft=result.triage.tier==='faq'&&typeof result.triage.draft==='string'?result.triage.draft:'';
-      if(draft&&next.replyDraft!==draft)next={...next,replyDraft:draft};
-      else if(!draft&&FAQ_DRAFT_SET.has(next.replyDraft)&&typeof row.classification?.draft==='string')next={...next,replyDraft:row.classification.draft};
-    }
-    if(next!==row){putRow(row.id,next);return next;}
-    return row;
+    return store.transaction(()=>{
+      // 분류 콜백이 도는 사이 삭제되었거나 원문 · 용도 · 대기 표식이 바뀐 최신 행에는 이전 분류 결과를 적용하지 않는다.
+      if(store.get(ERASED,row.id))return null;
+      const latest=store.get(ROWS,row.id);
+      if(!latest)return null;
+      if(latest.payload!==snapPayload||(latest.salesPurpose??null)!==snapPurpose||(snapToken&&latest.csTriagePending?.token!==snapToken))return latest;
+      const merged={...latest,csTriaged:true};
+      delete merged.csTriagePending;
+      if(!latest.draftEdited&&latest.salesPurpose!=='privacy'&&result?.triage){
+        // 사람이 고치지 않은 초안이면 고객응대관이 고른 FAQ 확정 초안으로 바꾼다. FAQ가 아니라고 다시 나오면 양식 유형 초안으로 돌린다.
+        const draft=result.triage.tier==='faq'&&typeof result.triage.draft==='string'?result.triage.draft:'';
+        if(draft&&merged.replyDraft!==draft)merged.replyDraft=draft;
+        else if(!draft&&FAQ_DRAFT_SET.has(merged.replyDraft)&&typeof latest.classification?.draft==='string')merged.replyDraft=latest.classification.draft;
+      }
+      if(merged.csTriaged!==latest.csTriaged||merged.replyDraft!==latest.replyDraft||latest.csTriagePending!==undefined){
+        putRow(row.id,merged);
+        return merged;
+      }
+      return latest;
+    });
   }
   // 솔리오 앱에서 온 글 한 건. 관리자 화면의 동작이 아니라 로그인한 회원의 접수라 current()를 거치지 않는다(누구인지는 solio-feedback.mjs가 Bearer로 확인했다).
   // 확인과 저장은 한 거래 안이다. 할 일도 알림도 만들지 않는다.
@@ -475,9 +497,17 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
         store.put('settings',STATE,{...state(),continuation:cursor.pageToken?cursor:null,watermark:cursor.pageToken?before.watermark||null:cursor.maximum});
         pages++;
       }while(cursor.pageToken&&pages<10);
-      // Repair an interrupted two-database link even when no fresh response is
-      // returned by Google on this run.
-      for(const row of store.all(ROWS)){check();if(row.task?.state==='pending')linkTask(row,actor);}
+      // Repair an interrupted two-database link or pending CS triage even when no fresh response is
+      // returned by Google on this run (independent of the watermark).
+      for(const row of store.all(ROWS)){
+        check();
+        if(row.task?.state==='pending')linkTask(row,actor);
+        if(row.csTriagePending&&row.csTriaged!==true&&!fromSolio(row)&&typeof onImported==='function'){
+          const fresh=store.get(ROWS,row.id);
+          if(fresh&&!store.get(ERASED,row.id)&&fresh.csTriagePending&&fresh.csTriaged!==true)
+            triage(fresh,store.decrypt(fresh.payload),{isUpdate:fresh.csTriagePending?.isUpdate===true});
+        }
+      }
       check();const doneAt=now(),partial=!!cursor.pageToken;
       store.put('settings',STATE,{...state(),status:partial?'catching-up':'ready',lastCollectionStatus:partial?'catching-up':'ready',lastSuccessAt:partial?before.lastSuccessAt||null:doneAt,
         nextCheckAt:new Date(Date.parse(doneAt)+(partial?60000:initial.intervalMinutes*60000)).toISOString(),errorCode:null,error:null});

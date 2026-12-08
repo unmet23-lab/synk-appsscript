@@ -5,7 +5,7 @@ import {FINISHED_FILMS,filmFine,filmLine,filmNote,filmTitle} from './films-view.
 import {CASTING_BOOK_URL} from './casting-view.mjs';
 import {modelCard} from './room-view.mjs';
 import {reduced} from './motion.mjs';
-import {IDOL_TEAMS,ORIGINAL_CHARACTERS} from './casting-catalog.mjs';
+import {IDOL_TEAMS,ACTIVE_SOLO_MODELS,ORIGINAL_CHARACTERS} from './casting-catalog.mjs';
 import * as reqData from './request-data.mjs';
 const {sceneSet}=reqData;
 const trustItems=({real=false}={})=>typeof reqData.trustGuideFor==='function'?reqData.trustGuideFor({real}):[];
@@ -25,7 +25,7 @@ const lines=list=>list.map(text=>`<span class="sx-ln"><span>${esc(t(text))}</spa
 
 // 끝 쪽 제목(11-07 결정 — 배우 · 현장 경력을 앞에)은 synk.im/pulse와 같은 말, 같은 세 줄이다. 옛 제목 「모든 컷을 먼저 보여 드리는 AI 광고」는 첫 화면에 쓰지 않는다.
 const HERO_TITLE=[k('카메라 앞에서 10년,'),k('배우가 AI 모델을'),k('연출합니다')];
-const CHECK_LEAD=k('영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.');
+const CHECK_LEAD=k('영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 전속 솔로 모델, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.');
 const HERO_NOTE=k('상담은 제품 사진 한 장과 올릴 곳만으로 시작해요.');
 // 1/3은 11-07부터 「방향과 모델」 — 제작사가 방향 두 안과 모델을 함께 내밀고 손님이 고른다(docs/마케팅/PULSE_의뢰흐름_20261104/판1_설계.md).
 // 세 줄은 시험(pulse-direction-client)이 이 줄의 원문을 그대로 대조해 k로 감싸지 않았다 — 그리는 자리에서 t(text)로 옮긴다(사전 키는 있다).
@@ -40,7 +40,7 @@ const CHECK_CAST=['F12','M11','F13','M12'];
 const castingLink=()=>`<a class="sx-link sx-promise-link" href="${CASTING_BOOK_URL}" target="_blank" rel="noopener noreferrer">${esc(t('캐스팅북 보기'))} <span aria-hidden="true">↗</span><span class="sr"> ${esc(t('(새 탭)'))}</span></a>`;
 const INTRO_PROMISES=[
   [k('컷마다 장면 먼저'),k('대표 그림 한두 장이 아니라 들어갈 모든 컷을 완성 화질로 먼저 보여 드려요. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품·로고·글자는 합성이라 달라지지 않아요.')],
-  [k('출연자는 캐스팅'),k('버추얼 아이돌 4팀과 오리지널 캐릭터 5종 가운데 고르거나, 우리 브랜드만의 전속 모델과 마스코트를 새로 제작해요. 다음 편도 같은 출연진과 자막 규격으로 이어 가요.'),castingLink],
+  [k('출연자는 캐스팅'),k('버추얼 아이돌 2팀과 전속 솔로 모델 3인, 오리지널 캐릭터 5종 가운데 고르거나, 우리 브랜드만의 전속 모델과 마스코트를 새로 제작해요. 다음 편도 같은 출연진과 자막 규격으로 이어 가요.'),castingLink],
   [k('제품·로고·화면 위 글자는 진짜로'),k('다시 그리지 않고 보내 주신 사진과 파일로 합성해, 글자가 뭉개지거나 로고가 바뀌지 않아요.')],
   [k('무엇으로 남길지 먼저'),k('이야기로 여운을 남길지, 한 장면의 임팩트로 남길지, 웃음으로 퍼지게 할지 기획 첫 줄에 정해요.')],
   [k('소리부터'),k('목소리와 음악을 먼저 만들고 그 박자에 컷을 맞춰요. 못 나온 컷은 보정으로 덮지 않고 다시 만들어요.')],
@@ -188,13 +188,13 @@ export function applyEntryIntake({starts,notes,slots,say=null},state){
 // 「내 광고 방」은 다시 여는 양식이다. 받은 링크 오류가 있으면 방 칸이 열린 채 그린다. 문서 차례는 제목 → 유리 판 → 예시라 휴대폰은 그 차례로 쌓인다.
 // 값은 여기 두지 않는다(11-05 결정). 약속 셋은 지금 사실인 것만 — 글 콘티 뒤 결제, 장면 확정 전 전액 환불, 보내 주신 파일 그대로 합성. 11-24 문 판과 복도는 걷었다.
 const doorAsk=resume=>resume?t('쓰던 의뢰서가 있어요'):'';
-// 1쪽 출연진(12-09 메인 대표팀 승격): ① 버추얼 아이돌 대표 두 팀(RIVET · NOCTIN)과 접힌 두 팀(OPALIN · SWELL, 「다른 팀 더보기」),
-// ② 오리지널 캐릭터 5종의 스튜디오 정본 그림, ③ 브랜드 맞춤 전속 제작 카드(누르면 맞춤 전속 제작을 고른 채 의뢰서가 열린다). 예전 일반 모델 열세 명은 여기 서지 않는다.
-const DOOR_MORE=k('다른 팀 더보기 (+2팀)'),DOOR_LESS=k('추가 팀 접기');
+// 1쪽 출연진(12-09 2팀 + 솔로 3인 체제): ① 버추얼 아이돌 두 팀(RIVET · NOCTIN)을 나란히, 그 아래 전속 솔로 모델 세 명(윤슬 · 노아 · 시우)의 가로 카드,
+// ② 오리지널 캐릭터 5종의 스튜디오 정본 그림, ③ 브랜드 맞춤 전속 제작 카드(누르면 맞춤 전속 제작을 고른 채 의뢰서가 열린다).
+// 해체한 OPALIN · SWELL과 퇴역한 다섯 명, 예전 일반 모델 열세 명은 여기 서지 않는다. 접어 두는 칸이 없어 「더보기」 단추도 없다.
 const DOOR_CUSTOM_VIRTUAL=k('우리 브랜드 전용 AI 모델과 가게 마스코트를 새로 제작해 내 광고 방에 보관하고 다음 편에도 이어 써요.');
 const DOOR_CUSTOM_REAL=k('우리 브랜드 전용 AI 모델, 가게 마스코트, 대표나 직원 디지털 모델까지 새로 제작해 내 광고 방에 보관하고 다음 편에도 이어 써요.');
-const DOOR_SUM_CUSTOM=k('버추얼 아이돌 4팀, 오리지널 캐릭터 5종, 브랜드 맞춤 전속 모델까지 다음 편에도 같은 자막 규격으로 이어 가요.');
-const DOOR_SUM_ROSTER=k('버추얼 아이돌 4팀과 오리지널 캐릭터 5종 가운데 골라 다음 편에도 같은 출연진과 자막 규격으로 이어 가요.');
+const DOOR_SUM_CUSTOM=k('버추얼 아이돌 2팀과 전속 솔로 모델 3인, 오리지널 캐릭터 5종, 브랜드 맞춤 전속 모델까지 다음 편에도 같은 자막 규격으로 이어 가요.');
+const DOOR_SUM_ROSTER=k('버추얼 아이돌 2팀, 전속 솔로 모델 3인, 오리지널 캐릭터 5종 가운데 골라 다음 편에도 같은 출연진과 자막 규격으로 이어 가요.');
 // 1쪽 예시는 남긴 작품 가운데 「시스루」 한 편이다(11-26 결정: 내린 작품은 어디에도 보이지 않는다). 누르면 2쪽과 같은 상영 창이 열린다.
 const DOOR_FILM=filmOf('opalin-seethrough');
 const PLAY_MARK='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2v11.6L16 10z" fill="currentColor"/></svg>';
@@ -204,11 +204,14 @@ const workCard=([id,image,width,height,clip])=>{const film=filmOf(id);return `<l
 const CHECK_MARK='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const doorFace=m=>`<li><img src="${esc(m.image)}" alt="" width="540" height="720" loading="lazy" decoding="async"><span>${esc(t(m.name,null,'model'))}</span></li>`;
 const doorTeam=team=>`<div class="sx-door-team" role="group" aria-label="${esc(team.name)}"><p class="sx-door-team-name">${esc(team.name)}</p><ol>${team.members.map(modelCard).filter(Boolean).map(doorFace).join('')}</ol></div>`;
+// 전속 솔로 모델은 팀 칸 아래 한 줄에 세 장의 가로 카드로 선다(사진 왼쪽, 이름 오른쪽). 사진은 팀 얼굴과 같은 정본(4:5)이며, alt에 외형 · 무드 한 줄을 넣는다.
+const soloAlt=m=>t(reqData.MODEL_LINES?.[m.id]?.line||m.description||'');
+const doorSolo=m=>`<li><img src="${esc(m.image)}" alt="${esc(soloAlt(m))}" width="540" height="720" loading="lazy" decoding="async"><span>${esc(t(m.name,null,'model'))}</span></li>`;
 const doorChar=m=>`<li><img class="is-char-img" src="${esc(m.image)}" alt="" width="1400" height="788" loading="lazy" decoding="async"><span>${esc(t(m.name,null,'model'))}</span></li>`;
 const doorCast=({customPaused=false,custom=false,real=false}={})=>`<div class="sx-door-cast" role="group" aria-labelledby="door-cast-head"><p class="sx-door-cast-head" id="door-cast-head">${esc(t('광고에 나올 출연진'))}</p>
-          <div class="sx-door-idols"><div class="sx-door-axis"><p class="sx-door-axis-label"><b>${esc(t('버추얼 아이돌'))}</b><span>${esc(t('대표 여자 1팀 RIVET, 남자 1팀 NOCTIN'))}</span></p><button type="button" class="sx-door-more" data-door-more-teams aria-expanded="false" aria-controls="door-more-teams">${esc(t(DOOR_MORE))}</button></div>
-            <div class="sx-door-team-grid">${IDOL_TEAMS.filter(team=>team.featured).map(doorTeam).join('')}</div>
-            <div id="door-more-teams" class="sx-door-team-grid is-extra" data-door-extra-teams hidden>${IDOL_TEAMS.filter(team=>!team.featured).map(doorTeam).join('')}</div></div>
+          <div class="sx-door-idols"><div class="sx-door-axis"><p class="sx-door-axis-label"><b>${esc(t('버추얼 아이돌'))}</b><span>${esc(t('대표 여자 1팀 RIVET, 남자 1팀 NOCTIN'))}</span></p></div>
+            <div class="sx-door-team-grid">${IDOL_TEAMS.map(doorTeam).join('')}</div></div>
+          <div class="sx-door-solos" role="group" aria-labelledby="door-solos-head"><p class="sx-door-axis-label" id="door-solos-head"><b>${esc(t('전속 솔로 모델'))}</b><span>${esc(t('광고에 바로 투입하는 3인'))}</span></p><ol>${ACTIVE_SOLO_MODELS.map(doorSolo).join('')}</ol></div>
           <div class="sx-door-chars"><p class="sx-door-axis-label"><b>${esc(t('오리지널 캐릭터 5종'))}</b></p><ol>${ORIGINAL_CHARACTERS.map(doorChar).join('')}</ol></div>
           <div class="sx-door-custom" data-door-custom${custom?'':' hidden'}><span class="sx-door-custom-badge">${esc(t('전속 제작'))}</span><p class="sx-door-custom-title">${esc(t('브랜드 맞춤 전속 제작'))}</p><p class="sx-door-custom-text" data-door-custom-text>${esc(t(real?DOOR_CUSTOM_REAL:DOOR_CUSTOM_VIRTUAL))}</p><button type="button" class="sx-door-custom-go" data-entry="start-custom"${!custom||customPaused?' hidden':''}><span>${esc(t('맞춤 전속 제작으로 의뢰하기'))}</span>${arrow}</button></div>
           <p class="sx-small sx-door-cast-sum" data-door-cast-sum>${esc(t(custom?DOOR_SUM_CUSTOM:DOOR_SUM_ROSTER))}</p></div>`;
@@ -379,8 +382,6 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
     if(what==='start'){if(event.target.closest('[data-entry-start]'))return;onStart?.();return;}
     // 브랜드 맞춤 전속 제작(12-08): 접수를 쉬는 동안(단추 숨김)은 열지 않는다. 앱이 맞춤 전속 제작을 고른 채 의뢰서를 연다.
     if(what==='start-custom'){if(event.target.closest('[data-entry]').hidden)return;(onStartCustom||onStart)?.();return;}
-    const more=event.target.closest('[data-door-more-teams]');
-    if(more){const extra=$('[data-door-extra-teams]');if(!extra)return;const open=extra.hidden;extra.hidden=!open;more.setAttribute('aria-expanded',open?'true':'false');more.textContent=t(open?DOOR_LESS:DOOR_MORE);return;}
     if(what==='models'){onModels?.();return;}
     if(what==='works'){sections[1]?.scrollIntoView({behavior:smooth()});return;}
     if(what==='wait'){const end=$('.sx-end');(end?.closest('.sx-p')||end)?.scrollIntoView({behavior:smooth()});$('.sx-end form[data-form="waitlist"] input[name="email"]')?.focus({preventScroll:true});return;}
