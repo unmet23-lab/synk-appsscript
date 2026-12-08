@@ -32,6 +32,7 @@ const qdState = {
   loadedAt: 0,
   triedAt: 0,
   busy: false,
+  busyKey: '',
   filter: 'all',
   collapsed: false,
   index: 0,
@@ -105,6 +106,7 @@ function quickDecisionsReset() {
     loadedAt: 0,
     triedAt: 0,
     busy: false,
+    busyKey: '',
     filter: 'all',
     collapsed: false,
     index: 0,
@@ -278,12 +280,13 @@ function qdMedia(item) {
   }).filter(Boolean);
   return tiles.length ? `<div class="qd-media" aria-label="시안 미리보기">${tiles.join('')}</div>` : '';
 }
+const qdBtnBusy = (item, key) => (qdState.busy && qdState.busyKey === `${qdItemKey(item)}:${key}` ? ' aria-busy="true"' : '');
 function qdChoices(item) {
   const choices = qdList(item.choices).map(qdObj).map((choice, at) => ({
     index: Number.isSafeInteger(choice.index) ? choice.index : at,
     name: qdText(choice.name || choice.label || choice.title) || `후보 ${at + 1}`,
   }));
-  const buttons = choices.map(choice => `<button type="button" class="qd-btn qd-choice" data-qd-choice="${choice.index}" data-qd-focus="choice:${choice.index}"${qdState.busy ? ' disabled' : ''}>${escape(choice.name)}</button>`).join('');
+  const buttons = choices.map(choice => `<button type="button" class="qd-btn qd-choice" data-qd-choice="${choice.index}" data-qd-focus="choice:${choice.index}"${qdState.busy ? ' disabled' : ''}${qdBtnBusy(item, `choice:${choice.index}`)}>${escape(choice.name)}</button>`).join('');
   const goto = `<button type="button" class="qd-btn qd-btn-ghost" data-qd-action="pick-in-approvals" data-qd-focus="pick">운영 승인함에서 후보 고르기</button>`;
   return `<div class="qd-choices" role="group" aria-label="후보 고르기">${buttons}${goto}</div>`;
 }
@@ -294,7 +297,7 @@ function qdFeedback(item) {
       <label class="qd-sr" for="qd-feedback-input">다시 요청 의견</label>
       <input id="qd-feedback-input" class="qd-input" type="text" maxlength="${QD_FEEDBACK_MAX}" autocomplete="off" placeholder="${escape(QD_FEEDBACK_PLACEHOLDER)}" value="${escape(qdState.feedbackText)}" data-qd-feedback-input data-qd-focus="feedback">
       <div class="qd-feedback-actions">
-        <button type="button" class="qd-btn qd-btn-primary" data-qd-action="feedback-send" data-qd-focus="feedback-send"${qdState.busy ? ' disabled' : ''}>다시 요청 보내기</button>
+        <button type="button" class="qd-btn qd-btn-primary" data-qd-action="feedback-send" data-qd-focus="feedback-send"${qdState.busy ? ' disabled' : ''}${qdBtnBusy(item, 'feedback-send')}>다시 요청 보내기</button>
         <button type="button" class="qd-btn qd-btn-ghost" data-qd-action="feedback-cancel" data-qd-focus="feedback-cancel">그만두기</button>
       </div>
     </div>`;
@@ -312,10 +315,10 @@ function qdActions(item) {
   const no = qdText(item.noLabel) || '반려';
   const approve = item.multiChoice
     ? ''
-    : `<button type="button" class="qd-btn qd-btn-primary" data-qd-action="approve" data-qd-focus="approve"${busy}>${escape(ok)} (Y)</button>`;
+    : `<button type="button" class="qd-btn qd-btn-primary" data-qd-action="approve" data-qd-focus="approve"${busy}${qdBtnBusy(item, 'approve')}>${escape(ok)} (Y)</button>`;
   const reject = preview
-    ? `<button type="button" class="qd-btn" data-qd-action="reject" data-qd-focus="reject" aria-expanded="${qdState.feedbackOpen === qdItemKey(item)}"${busy}>다시 요청 (N)</button>`
-    : `<button type="button" class="qd-btn" data-qd-action="reject" data-qd-focus="reject"${busy}>${escape(no)} (N)</button>`;
+    ? `<button type="button" class="qd-btn" data-qd-action="reject" data-qd-focus="reject" aria-expanded="${qdState.feedbackOpen === qdItemKey(item)}"${busy}${qdBtnBusy(item, 'reject')}>다시 요청 (N)</button>`
+    : `<button type="button" class="qd-btn" data-qd-action="reject" data-qd-focus="reject"${busy}${qdBtnBusy(item, 'reject')}>${escape(no)} (N)</button>`;
   const snooze = `<button type="button" class="qd-btn qd-btn-ghost" data-qd-action="snooze" data-qd-focus="snooze"${busy}>나중에 (S)</button>`;
   return `<div class="qd-actions">${approve}${reject}${snooze}</div>`;
 }
@@ -479,6 +482,12 @@ async function qdDecide(item, decision, options = {}) {
   qdState.loading = false;
   qdState.queued = false;
   qdState.busy = true;
+  const actionKey = decision === 'choose'
+    ? `choice:${options.choiceIndex}`
+    : decision === 'reject' && options.feedback !== undefined
+      ? 'feedback-send'
+      : decision === 'approve' ? 'approve' : decision === 'reject' ? 'reject' : '';
+  qdState.busyKey = actionKey ? `${qdItemKey(item)}:${actionKey}` : '';
   qdPaint();
   let reload = staleLoad;
   try {
@@ -496,6 +505,7 @@ async function qdDecide(item, decision, options = {}) {
   } finally {
     if (identity === qdIdentity()) {
       qdState.busy = false;
+      qdState.busyKey = '';
       const deck = qdDeck();
       if (qdState.index >= deck.length) qdState.index = 0;
       qdPaint();

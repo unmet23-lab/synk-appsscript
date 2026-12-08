@@ -92,6 +92,8 @@ test('messenger signal.css sizes character SVGs past the global 18px rule, fixes
   assert.doesNotMatch(css, /^\.boot img,\.auth-brand \.brand-logo,\.auth-wordmark\{filter:brightness\(0\) invert\(1\)\}/m, 'light mode must not invert dark synk-ko.svg to invisible white');
   assert.match(css, /html\[data-lobby-theme="night"\] \.boot img,html\[data-lobby-theme="night"\] \.auth-brand \.brand-logo,html\[data-lobby-theme="night"\] \.auth-wordmark\{filter:brightness\(0\) invert\(1\)\}/);
   assert.match(css, /html\[data-lobby-theme="night"\] \.cm-s-rim-ring\{stroke:rgba\(255,246,229,\.22\);stroke-opacity:1;/);
+  assert.ok(css.includes('html[data-lobby-theme="night"] .cm-motion-stage[data-size="inline"] .cm-s-rim-ring{stroke:rgba(255,246,229,.52);stroke-width:2.6;filter:drop-shadow(0 0 3.5px rgba(255,246,229,.3))}'), 'small inline Solio gets a thicker, brighter moonlight rim at night');
+  assert.ok(css.indexOf('.cm-motion-stage[data-size="inline"] .cm-s-rim-ring{') > css.indexOf('html[data-lobby-theme="night"] .cm-s-rim-ring{'), 'the inline rim comes after the base night rim');
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{[\s\S]*\.cm-loading-line::after\{transform:none;width:100%;opacity:\.55\}\}/);
 });
 

@@ -57,7 +57,7 @@ const nightInner = new RegExp(`^html\\[data-lobby-theme="night"\\] (?:\\.teachin
 const outsideWorkspace = /\.auth-layout|\.boot-shell|\.pulse-lounge|#app\.boot/;
 
 test('every rule stays inside the workspace; only the island, the bead and the toast live on the page itself', () => {
-  const scope = /^(?:html\[data-lobby-theme="(?:paper|night)"\]\s+)?(?:\.app-shell)?\.synk-workspace\b|^body>\.wj-bead\b|^\.wj-island\b|^\.wj-spark-burst\b|^(?:html\[data-lobby-theme="night"\]\s+)?\.wj-net-(?:banner|title|body|retry|copy)\b|^(?:html\[data-lobby-theme="night"\]\s+)?body:has\(\.synk-workspace\)(?::has\(\.wj-net-banner\))? #toast$/;
+  const scope = /^(?:html\[data-lobby-theme="(?:paper|night)"\]\s+)?(?:\.app-shell)?\.synk-workspace\b|^body>\.wj-bead\b|^\.wj-island\b|^\.wj-spark-burst\b|^(?:html\[data-lobby-theme="night"\]\s+)?\.wj-net-(?:banner|title|body|retry|copy)\b|^(?:html\[data-lobby-theme="night"\]\s+)?body:has\(\.synk-workspace\)(?::has\(\.wj-net-banner\))? #toast$|^body:has\(\.synk-workspace\) #overlay \.ob-btn\b/;
   const selectors = selectorsOf(nightLayer.rest);
   assert.ok(selectors.length > 200, 'the parser found the rules: ' + selectors.length);
   for (const one of selectors) {
@@ -1273,4 +1273,265 @@ test('5-pillars screens (quick decisions, origin board, ops cockpit) get Mongle/
   const style = read('./public/style.css').replace(/\r\n/g, '\n');
   assert.match(style, /\.ws-motion-stage\[data-size="inline"\]\[data-actor="duo"\] \{ width: 46px; \}/);
   assert.match(style, /\.qd-line\.is-done\[data-wj-motion\] > \.qd-done-mark \{\s*display: none;\s*\}/);
+});
+
+test('F2: at night the small inline Solio and duo get a thicker, brighter moonlight rim, including the back-online banner duo', () => {
+  assert.ok(plain.includes('body:has(.synk-workspace) #overlay .ob-btn:is([aria-busy="true"],[data-wj-busy="1"])::after,.synk-workspace :is(.qd-btn,.ob-btn,.oc-btn):is([aria-busy="true"],[data-wj-busy="1"])::after{'));
+  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .ws-motion-stage[data-size="inline"] .ws-s-rim-ring,html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .ws-motion-stage[data-size="inline"] .ws-s-rim-ring{stroke:rgba(255,246,229,.52);stroke-width:2.6;filter:drop-shadow(0 0 3.5px rgba(255,246,229,.3))}'));
+  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .ws-motion-stage[data-size="inline"][data-actor="duo"] .ws-s-rim-ring,html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .ws-motion-stage[data-size="inline"][data-actor="duo"] .ws-s-rim-ring{stroke-width:4}'));
+  assert.ok(plain.includes('html[data-lobby-theme="night"] .wj-net-banner .ws-motion-stage[data-size="inline"][data-actor="duo"] .ws-s-rim-ring{stroke:rgba(255,246,229,.52);stroke-width:3.4;filter:drop-shadow(0 0 3.5px rgba(255,246,229,.3))}'));
+  // 큰 무대의 기본 달빛 테 규칙보다 뒤에 와야 이긴다
+  assert.ok(plain.indexOf('.ws-motion-stage[data-size="inline"] .ws-s-rim-ring{stroke:rgba(255,246,229,.52)') > plain.indexOf('#overlay .ws-s-rim-ring{stroke:rgba(255,246,229,.22)'));
+  assert.ok(plain.indexOf('.wj-net-banner .ws-motion-stage[data-size="inline"][data-actor="duo"]') > plain.indexOf('#overlay .ws-motion-stage[data-size="inline"][data-actor="duo"] .ws-s-rim-ring{stroke-width:4}'));
+});
+
+// F1: 결재판, 현황판, 조종석 스크립트를 가짜 문서 위에서 돌려 처리 중인 단추 하나에만 aria-busy가 붙는지 본다.
+const busyEscape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+function busyClient(file, expose) {
+  const pending = [];
+  const listeners = new Map();
+  let lastModal = '';
+  const ctx = {
+    document: {
+      activeElement: null, hidden: false, body: {},
+      addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); },
+      querySelector: () => null, querySelectorAll: () => [], getElementById: () => null,
+    },
+    state: { tab: 'home', user: { id: 'u1', role: 'admin' } }, isAdmin: () => true, isDemoMode: () => false, escape: busyEscape,
+    api: (path, body) => (body === undefined ? Promise.resolve({}) : new Promise(resolve => pending.push({ path, body, resolve }))),
+    notify() {}, refreshWorkspaceSummary: async () => {}, modal(title, sub, body) { lastModal = String(body || ''); }, closeModal() {},
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, location: { href: '' }, window: { scrollTo() {} },
+    workspaceInbox: { open: false }, queueMicrotask, setTimeout, clearTimeout, setInterval, clearInterval, Intl, Date, JSON, Math, Number, String, Array, Object, Map, Set, Promise, console,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${read('./public/' + file)}\n;globalThis.__t=${expose};`, ctx, { filename: file });
+  ctx.__pending = pending;
+  ctx.__listeners = listeners;
+  ctx.__lastModal = () => lastModal;
+  return ctx;
+}
+const busyButtons = html => [...html.matchAll(/<button\b[^>]*>/g)].map(m => m[0]).filter(tag => tag.includes('aria-busy="true"'));
+const settle = () => new Promise(done => setImmediate(done));
+
+test('F1: the 1-minute decision board marks only the pressed button busy, and clears it when done', async () => {
+  const ctx = busyClient('quick-decisions.js', '{state:qdState,inner:()=>qdInner(),decide:qdDecide,current:()=>qdCurrent()}');
+  const t = ctx.__t;
+  const item = (id, over = {}) => ({ key: `ops-approvals:${id}`, source: 'ops-approvals', kind: 'auto-patch', id, title: `카드 ${id}`, okLabel: '승인', noLabel: '반려',
+    decide: { method: 'POST', url: '/api/ops-approvals/decide', ok: { id, decision: 'approve' }, no: { id, decision: 'reject' } }, ...over });
+  const multi = item('m1', { multiChoice: true, choices: [{ index: 1, name: 'A', body: { id: 'm1', decision: 'choose', choiceIndex: 1 } }, { index: 2, name: 'B', body: { id: 'm1', decision: 'choose', choiceIndex: 2 } }] });
+  const preview = item('p1', { kind: 'preview-approval' });
+  const load = rows => Object.assign(t.state, { identity: 'u1:admin', data: { totalRemaining: rows.length, hasMore: false, bySource: {}, items: rows }, loading: false, loadedAt: Date.now(), collapsed: false, index: 0, busy: false, busyKey: '' });
+
+  load([item('a1'), item('a2')]);
+  assert.deepEqual(busyButtons(t.inner()), [], 'nothing busy at rest');
+  for (const [key, match] of [['ops-approvals:a1:approve', 'data-qd-action="approve"'], ['ops-approvals:a1:reject', 'data-qd-action="reject"']]) {
+    Object.assign(t.state, { busy: true, busyKey: key, index: 0 });
+    const busy = busyButtons(t.inner());
+    assert.equal(busy.length, 1, key);
+    assert.ok(busy[0].includes(match), key);
+  }
+  // 다른 카드로 전환(필터 전환 등)하면 첫 카드의 처리 중 점이 두 번째 카드에 번지지 않는다
+  Object.assign(t.state, { busy: true, busyKey: 'ops-approvals:a1:approve', index: 1 });
+  assert.deepEqual(busyButtons(t.inner()), [], 'switching to another card never leaks aria-busy from card a1');
+  load([multi]);
+  Object.assign(t.state, { busy: true, busyKey: 'ops-approvals:m1:choice:1' });
+  let busy = busyButtons(t.inner());
+  assert.equal(busy.length, 1);
+  assert.ok(busy[0].includes('data-qd-choice="1"'));
+  load([preview]);
+  Object.assign(t.state, { feedbackOpen: 'ops-approvals:p1', busy: true, busyKey: 'ops-approvals:p1:feedback-send' });
+  busy = busyButtons(t.inner());
+  assert.equal(busy.length, 1);
+  assert.ok(busy[0].includes('data-qd-action="feedback-send"'));
+  Object.assign(t.state, { busy: false, busyKey: 'ops-approvals:p1:feedback-send' });
+  assert.deepEqual(busyButtons(t.inner()), [], 'busy off means no dot even with a stale key');
+
+  // 실제 결정 흐름: 누른 단추의 열쇠가 서고, 끝나면 비워진다.
+  const flows = [
+    [[item('f1')], current => t.decide(current, 'approve'), 'data-qd-action="approve"'],
+    [[item('f2')], current => t.decide(current, 'reject'), 'data-qd-action="reject"'],
+    [[multi], current => t.decide(current, 'choose', { choiceIndex: 2 }), 'data-qd-choice="2"'],
+  ];
+  for (const [rows, run, match] of flows) {
+    load(JSON.parse(JSON.stringify(rows)));
+    Object.assign(t.state, { feedbackOpen: '', feedbackText: '' });
+    const done = run(t.current());
+    busy = busyButtons(t.inner());
+    assert.equal(busy.length, 1, match);
+    assert.ok(busy[0].includes(match), match);
+    ctx.__pending.shift().resolve({ ok: true });
+    await done;
+    await settle();
+    assert.equal(t.state.busy, false);
+    assert.equal(t.state.busyKey, '');
+    assert.deepEqual(busyButtons(t.inner()), []);
+  }
+  load([preview]);
+  Object.assign(t.state, { feedbackOpen: 'ops-approvals:p1', feedbackText: '더 짧게' });
+  const sent = t.decide(t.current(), 'reject', { feedback: '더 짧게' });
+  assert.equal(t.state.busyKey, 'ops-approvals:p1:feedback-send');
+  busy = busyButtons(t.inner());
+  assert.equal(busy.length, 1);
+  assert.ok(busy[0].includes('data-qd-action="feedback-send"'));
+  ctx.__pending.shift().resolve({ ok: true });
+  await sent;
+  await settle();
+  assert.equal(t.state.busyKey, '');
+});
+
+test('F1: the origin board marks only the pressed directive, decision or undo button busy, and the refresh and submit buttons while they run', async () => {
+  const ctx = busyClient('origin-command.js', '{state:obState,body:()=>obBody(),page:()=>originBoardPage(),openModal:openOriginDirectiveModal,decide:obDecide,cards:()=>obCards(),paint:obPaint}');
+  const t = ctx.__t;
+  const data = {
+    snapshot: { cards: [
+      { id: 'C1', title: '첫 설계', status: '유호님께', designFingerprint: 'f1' },
+      { id: 'C2', title: '둘째 설계', status: '유호님께', designFingerprint: 'f2' },
+      { id: 'C3', title: '되돌릴 설계', status: '설계중', designFingerprint: 'f3' },
+    ] },
+    directives: [{ id: 'D1', title: '지시 하나', status: 'queued', createdAt: '2026-12-08T01:00:00Z' }, { id: 'D2', title: '지시 둘', status: 'queued', createdAt: '2026-12-08T00:00:00Z' }],
+    cardActions: [{ cardId: 'C3', decision: 'hold' }],
+  };
+  Object.assign(t.state, { identity: 'u1:admin', data, loading: false, loadedAt: Date.now(), triedAt: Date.now(), busy: '' });
+  const check = (lane, key, match) => {
+    Object.assign(t.state, { lane, busy: key });
+    const busy = busyButtons(t.body());
+    assert.equal(busy.length, 1, key);
+    assert.ok(busy[0].includes(match), `${key}: ${busy[0]}`);
+  };
+  check('mine', 'directive:D1', 'data-ob-id="D1"');
+  check('review', 'card:C1:approve', 'data-ob-decision="approve" data-ob-card="C1"');
+  check('review', 'card:C1:hold', 'data-ob-decision="hold" data-ob-card="C1"');
+  t.state.reviseOpen = 'C1';
+  check('review', 'card:C1:revise', 'data-ob-action="revise-send" data-ob-card="C1"');
+  t.state.reviseOpen = '';
+  check('design', 'cancel-card:C3', 'data-ob-action="cancel-card" data-ob-card="C3"');
+  for (const lane of ['mine', 'review', 'design']) {
+    Object.assign(t.state, { lane, busy: '' });
+    assert.deepEqual(busyButtons(t.body()), [], lane + ' at rest');
+  }
+
+  // 실제 결정: 같은 장의 승인, 보류 가운데 누른 것만 점이 뜨고 끝나면 사라진다.
+  Object.assign(t.state, { lane: 'review', busy: '' });
+  const card = t.cards().find(row => row.id === 'C2');
+  const done = t.decide(card, 'hold');
+  assert.equal(t.state.busy, 'card:C2:hold');
+  const busy = busyButtons(t.body());
+  assert.equal(busy.length, 1);
+  assert.ok(busy[0].includes('data-ob-decision="hold" data-ob-card="C2"'));
+  ctx.__pending.shift().resolve({ ok: true });
+  await done;
+  await settle();
+  t.state.data = data;
+  assert.equal(t.state.busy, '');
+  assert.deepEqual(busyButtons(t.body()), []);
+
+  // 새로고침 단추: 자동·배경 로딩에는 aria-busy가 붙지 않고, 사용자가 새로고침을 눌렀을 때(refreshing)만 붙는다(CA4)
+  Object.assign(t.state, { loading: true, refreshing: false, submitting: false, submittingForm: '' });
+  let page = t.page();
+  assert.match(page, /data-ob-action="refresh" data-ob-focus="refresh" disabled>새로고침/);
+  assert.doesNotMatch(page, /data-ob-focus="refresh"[^>]*aria-busy/);
+  Object.assign(t.state, { loading: true, refreshing: true });
+  page = t.page();
+  assert.match(page, /data-ob-action="refresh" data-ob-focus="refresh" disabled aria-busy="true">새로고침/);
+
+  // 바 폼과 모달 폼 제출 구분: 누른 폼 단추에만 aria-busy가 붙고, 다른 폼 단추에는 disabled만 걸리며 완료 시 모달까지 모두 해제된다(A1, CA1)
+  Object.assign(t.state, { loading: false, refreshing: false, submitting: true, submittingForm: 'bar' });
+  assert.match(t.page(), /data-ob-submit disabled aria-busy="true">오리진에 등록/);
+  t.openModal();
+  assert.match(ctx.__lastModal(), /data-ob-submit disabled>오리진에 등록/);
+  assert.doesNotMatch(ctx.__lastModal(), /data-ob-submit[^>]*aria-busy/);
+
+  Object.assign(t.state, { submitting: true, submittingForm: 'modal' });
+  assert.match(t.page(), /data-ob-submit disabled>오리진에 등록/);
+  assert.doesNotMatch(t.page(), /data-ob-submit[^>]*aria-busy/);
+  t.openModal();
+  assert.match(ctx.__lastModal(), /data-ob-submit disabled aria-busy="true">오리진에 등록/);
+
+  Object.assign(t.state, { loading: false, refreshing: false, submitting: false, submittingForm: '' });
+  page = t.page();
+  assert.doesNotMatch(page, /data-ob-focus="refresh"[^>]*aria-busy/);
+  assert.doesNotMatch(page, /data-ob-submit[^>]*aria-busy/);
+
+  const fakeButton = formKind => {
+    const attrs = new Map();
+    return {
+      disabled: false, attrs,
+      closest: sel => (sel === '[data-ob-form]' && formKind ? { dataset: { obForm: formKind } } : null),
+      setAttribute: (k, v) => attrs.set(k, v),
+      removeAttribute: k => attrs.delete(k),
+    };
+  };
+  const refresh = fakeButton(null), barSubmit = fakeButton('bar'), modalSubmit = fakeButton('modal');
+  const root = { querySelector: sel => (sel.includes('refresh') ? refresh : null), querySelectorAll: sel => (sel.includes('data-ob-submit') ? [barSubmit] : []) };
+  ctx.document.querySelector = sel => (sel === '[data-ob-root]' ? root : null);
+  ctx.document.querySelectorAll = sel => (sel.includes('data-ob-submit') ? [barSubmit, modalSubmit] : []);
+
+  Object.assign(t.state, { loading: true, refreshing: false, submitting: true, submittingForm: 'modal' });
+  t.paint();
+  assert.equal(refresh.disabled, true);
+  assert.equal(refresh.attrs.has('aria-busy'), false, 'background loading never marks refresh busy');
+  assert.equal(barSubmit.disabled, true);
+  assert.equal(barSubmit.attrs.has('aria-busy'), false, 'modal submit never leaks aria-busy onto bar submit');
+  assert.equal(modalSubmit.disabled, true);
+  assert.equal(modalSubmit.attrs.get('aria-busy'), 'true', 'modal submit marks only modal button busy');
+
+  // 루트가 언마운트된 탭(예: 홈)에서 제출이 끝나도 열려 있던 모달 단추가 잠긴 채 남지 않는다(CA1)
+  ctx.document.querySelector = () => null;
+  Object.assign(t.state, { loading: false, refreshing: false, submitting: false, submittingForm: '' });
+  t.paint();
+  assert.equal(modalSubmit.disabled, false);
+  assert.equal(modalSubmit.attrs.has('aria-busy'), false);
+  assert.equal(barSubmit.disabled, false);
+  assert.equal(barSubmit.attrs.has('aria-busy'), false);
+
+  ctx.document.querySelector = sel => (sel === '[data-ob-root]' ? root : null);
+  Object.assign(t.state, { loading: true, refreshing: true, submitting: true, submittingForm: 'bar' });
+  t.paint();
+  assert.equal(refresh.attrs.get('aria-busy'), 'true');
+  assert.equal(barSubmit.attrs.get('aria-busy'), 'true');
+  assert.equal(modalSubmit.attrs.has('aria-busy'), false);
+  Object.assign(t.state, { loading: false, refreshing: false, submitting: false, submittingForm: '' });
+  t.paint();
+  assert.equal(refresh.attrs.has('aria-busy'), false);
+  assert.equal(barSubmit.attrs.has('aria-busy'), false);
+  assert.equal(modalSubmit.attrs.has('aria-busy'), false);
+  ctx.document.querySelector = () => null;
+  ctx.document.querySelectorAll = () => [];
+});
+
+test('F1: the ops cockpit history marks only the cancel button being sent as busy, including via the real click handler', async () => {
+  const ctx = busyClient('ops-cockpit.js', '{state:ocState,history:()=>ocHistory()}');
+  const t = ctx.__t;
+  t.state.identity = 'u1:admin';
+  t.state.data = { commands: [
+    { id: 'K1', action: 'worker-wake', status: 'queued', requestedAt: '2026-12-08T02:00:00Z' },
+    { id: 'K2', action: 'auto-check-health', status: 'queued', requestedAt: '2026-12-08T01:00:00Z' },
+  ] };
+  t.state.busy = '';
+  assert.deepEqual(busyButtons(t.history()), []);
+  // 실제 클릭 처리기를 통해 취소 단추를 눌렀을 때 ocState.busy가 cancel:K2로 서고 K2에만 aria-busy가 붙은 뒤 응답 후 해제된다(CA3)
+  const clickHandlers = ctx.__listeners.get('click') || [];
+  assert.ok(clickHandlers.length >= 1, 'ops-cockpit registers a click handler');
+  const cancelTarget = {
+    disabled: false,
+    dataset: { ocAction: 'cancel', ocId: 'K2' },
+    closest: sel => (sel === '[data-oc-action]' ? cancelTarget : sel === '[data-oc-root]' ? {} : null),
+  };
+  for (const fn of clickHandlers) fn({ target: cancelTarget });
+  assert.equal(t.state.busy, 'cancel:K2');
+  assert.equal(ctx.__pending.length, 1);
+  assert.equal(ctx.__pending[0].path, '/api/ops-cockpit/command/cancel');
+  assert.equal(ctx.__pending[0].body?.id, 'K2');
+  const busy = busyButtons(t.history());
+  assert.equal(busy.length, 1);
+  assert.ok(busy[0].includes('data-oc-id="K2"'));
+  ctx.__pending.shift().resolve({ ok: true });
+  await settle();
+  await settle();
+  assert.equal(t.state.busy, '');
+  assert.deepEqual(busyButtons(t.history()), []);
+  t.state.busy = 'worker-wake';
+  assert.deepEqual(busyButtons(t.history()), [], 'a command button press does not mark a cancel button');
+  t.state.busy = '';
+  assert.deepEqual(busyButtons(t.history()), []);
 });

@@ -1953,6 +1953,8 @@ html[data-lobby-theme="night"] body:has(.synk-workspace) #toast{color:#141414;ba
 /* ── 몽글 · 솔리오(12-08): 검정 바탕 위 솔리오는 아주 얇은 달빛 테로 윤곽을 드러낸다(종이에서는 보이지 않는다) ── */
 .synk-workspace .ws-s-rim-ring{stroke-opacity:0;transition:stroke-opacity .3s ease}
 html[data-lobby-theme="night"] .synk-workspace .ws-s-rim-ring,html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .ws-s-rim-ring{stroke:rgba(255,246,229,.22);stroke-opacity:1;filter:drop-shadow(0 0 3px rgba(255,246,229,.18))}
+html[data-lobby-theme="night"] .synk-workspace .ws-motion-stage[data-size="inline"] .ws-s-rim-ring,html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .ws-motion-stage[data-size="inline"] .ws-s-rim-ring{stroke:rgba(255,246,229,.52);stroke-width:2.6;filter:drop-shadow(0 0 3.5px rgba(255,246,229,.3))}
+html[data-lobby-theme="night"] .synk-workspace .ws-motion-stage[data-size="inline"][data-actor="duo"] .ws-s-rim-ring,html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .ws-motion-stage[data-size="inline"][data-actor="duo"] .ws-s-rim-ring{stroke-width:4}
 html[data-lobby-theme="night"] .synk-workspace .ws-m-shadow,html[data-lobby-theme="night"] .synk-workspace .ws-s-shadow{fill:#000;fill-opacity:.42}
 .synk-workspace .wj-blank .ws-motion-stage{margin:0 auto 2px}
 .synk-workspace .ws-dpad>.ws-motion-stage{margin:0 0 14px}
@@ -1971,8 +1973,8 @@ html[data-lobby-theme="night"] .synk-workspace .wj-top-bar::after{background:lin
 /* ── 처리 중 단추(12-08): 잠긴 단추 글 옆에 지금 글자색의 작은 점이 부드럽게 숨 쉰다(움직임은 style.css ws-btn-pulse) ── */
 .synk-workspace :is(.btn,.wj-act,.oa-choice,.crm-assist-btn,.ws-btn):is([aria-busy="true"],[data-wj-busy="1"])::after{content:"";display:inline-block;flex:none;align-self:center;width:6px;height:6px;margin-left:8px;border-radius:50%;background:currentColor;vertical-align:middle;opacity:.9;animation:ws-btn-pulse 1.1s ease-in-out infinite}
 .synk-workspace :is(.btn,.wj-act,.oa-choice,.crm-assist-btn,.ws-btn):is([aria-busy="true"],[data-wj-busy="1"]){cursor:progress}
-.synk-workspace :is(.qd-btn,.ob-btn,.oc-btn):is([aria-busy="true"],[data-wj-busy="1"])::after{content:"";display:inline-block;flex:none;align-self:center;width:6px;height:6px;margin-left:8px;border-radius:50%;background:currentColor;vertical-align:middle;opacity:.9;animation:ws-btn-pulse 1.1s ease-in-out infinite}
-.synk-workspace :is(.qd-btn,.ob-btn,.oc-btn):is([aria-busy="true"],[data-wj-busy="1"]){cursor:progress}
+body:has(.synk-workspace) #overlay .ob-btn:is([aria-busy="true"],[data-wj-busy="1"])::after,.synk-workspace :is(.qd-btn,.ob-btn,.oc-btn):is([aria-busy="true"],[data-wj-busy="1"])::after{content:"";display:inline-block;flex:none;align-self:center;width:6px;height:6px;margin-left:8px;border-radius:50%;background:currentColor;vertical-align:middle;opacity:.9;animation:ws-btn-pulse 1.1s ease-in-out infinite}
+body:has(.synk-workspace) #overlay .ob-btn:is([aria-busy="true"],[data-wj-busy="1"]),.synk-workspace :is(.qd-btn,.ob-btn,.oc-btn):is([aria-busy="true"],[data-wj-busy="1"]){cursor:progress}
 /* 승인 · 후보 고르기가 받아들여진 결정 줄은 한 번 부드럽게 들어선다 */
 .synk-workspace .oa-decided.oa-decided-fresh{animation:ws-decided-in .46s cubic-bezier(.22,1,.36,1) both}
 /* 작은 축하: 산호 · 버터골드 · 아이보리 점 여섯이 끝낸 자리에서 바깥으로 퍼진다(자리는 workspace-jelly.js가 left · top과 --wj-sx · --wj-sy로 준다) */
@@ -2010,6 +2012,7 @@ html[data-lobby-theme="night"] .wj-net-banner .wj-net-close{color:rgba(243,241,2
 html[data-lobby-theme="night"] .wj-net-banner .wj-net-close:hover{background:rgba(255,255,255,.12);color:#F3F1EC}
 html[data-lobby-theme="night"] .wj-net-banner .wj-net-close:focus-visible{outline-color:#F0806A}
 html[data-lobby-theme="night"] .wj-net-banner .ws-s-rim-ring{stroke:rgba(255,246,229,.22);stroke-opacity:1;filter:drop-shadow(0 0 3px rgba(255,246,229,.18))}
+html[data-lobby-theme="night"] .wj-net-banner .ws-motion-stage[data-size="inline"][data-actor="duo"] .ws-s-rim-ring{stroke:rgba(255,246,229,.52);stroke-width:3.4;filter:drop-shadow(0 0 3.5px rgba(255,246,229,.3))}
 html[data-lobby-theme="night"] .wj-net-banner .ws-m-shadow,html[data-lobby-theme="night"] .wj-net-banner .ws-s-shadow{fill:#000;fill-opacity:.42}
 html[data-lobby-theme="night"] .wj-net-retry:focus-visible{outline-color:#F0806A}
 @media (max-width:760px){
@@ -2027,6 +2030,6 @@ html[data-lobby-theme="night"] .wj-net-retry:focus-visible{outline-color:#F0806A
   .synk-workspace .wj-top-bar::after,.synk-workspace .wj-goo i::after{animation:none!important}
   .synk-workspace .wj-goo i::after{display:none}
   .synk-workspace :is(.btn,.wj-act,.oa-choice,.crm-assist-btn,.ws-btn):is([aria-busy="true"],[data-wj-busy="1"])::after,.synk-workspace .oa-decided.oa-decided-fresh,.wj-net-banner,.wj-net-banner.is-nudge{animation:none!important}
-  .synk-workspace :is(.qd-btn,.ob-btn,.oc-btn):is([aria-busy="true"],[data-wj-busy="1"])::after{animation:none!important}
+  body:has(.synk-workspace) #overlay .ob-btn:is([aria-busy="true"],[data-wj-busy="1"])::after,.synk-workspace :is(.qd-btn,.ob-btn,.oc-btn):is([aria-busy="true"],[data-wj-busy="1"])::after{animation:none!important}
   .wj-spark-burst{display:none}
 }

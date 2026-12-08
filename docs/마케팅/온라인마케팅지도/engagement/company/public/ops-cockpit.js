@@ -370,7 +370,7 @@ function ocHistory() {
           ${ocBadge(status)}
           <span class="oc-history-title">${escape(OC_ACTION_TARGET[row.action])}, ${escape(OC_ACTIONS[row.action])}</span>
           ${at ? `<span class="oc-history-time">${escape(at)}</span>` : ''}
-          ${canCancel ? `<button type="button" class="oc-btn oc-btn-ghost oc-btn-small" data-oc-action="cancel" data-oc-id="${escape(row.id)}" data-oc-focus="cancel:${escape(row.id)}"${ocState.busy ? ' disabled' : ''}>취소</button>` : ''}
+          ${canCancel ? `<button type="button" class="oc-btn oc-btn-ghost oc-btn-small" data-oc-action="cancel" data-oc-id="${escape(row.id)}" data-oc-focus="cancel:${escape(row.id)}"${ocState.busy ? ' disabled' : ''}${ocState.busy === `cancel:${row.id}` ? ' aria-busy="true"' : ''}>취소</button>` : ''}
         </div>
         ${result ? `<p class="oc-history-note">${escape(result)}</p>` : ''}
         ${error ? `<p class="oc-history-note is-error">${escape(error)}</p>` : ''}
