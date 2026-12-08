@@ -19,7 +19,7 @@
 <meta property="og:description" content="{{UI.description}}">
 <meta property="og:url" content="{{LOCALE.canonical}}">
 <meta property="og:locale" content="{{OG_LOCALE}}">
-<link rel="icon" href="data:,">
+<link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
 <!-- 서체는 정본(docs/브랜드_폰트)을 book.css의 @font-face로 싣는다. 빌드가 fonts/로 복사하고 주소를 바꾼다. 바깥 CDN은 부르지 않는다.
      이 틀 하나로 세 언어판(ko · en · mn)을 짓는다. en · mn 페이지는 한 칸 아래(/ai/book/en/)에 있어 빌드가 공용 자산 주소에 ../를 붙인다.
      {{LANGNAV}} · {{METHODS}} · {{PROOFS}} · {{TAXROWS}} 같은 큰 글자 자리는 빌드가 언어판 설정(LOCALE)과 문구 개수에 맞춰 만든다. -->
@@ -30,7 +30,7 @@
 <body data-locale="{{LOCALE.lang}}">
 <a class="skip" href="#main">{{UI.skip}}</a>
 <header class="b-nav">
-  <span class="b-logo">{{COPY.logo}}</span>
+  <a class="b-logo" href="/" aria-label="{{COPY.logo}}"><img src="assets/brand/synk-master-white.svg" alt="{{COPY.logo}}" height="22"></a>
   <div class="b-nav-right">
     {{LANGNAV}}
     <button type="button" class="b-nav-buy" data-open-checkout data-qa="nav-buy">{{COPY.navBuy}}</button>

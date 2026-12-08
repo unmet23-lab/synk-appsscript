@@ -70,7 +70,7 @@ const DICT = {
   tools: ['SYNK의 다른 체험', 'Other SYNK experiences'], official: ['공식 안내', 'Official links'], officialBadge: ['공식', 'Official'], demo: ['예시', 'Example'],
   checked: ['확인일', 'Checked'], openNew: ['새 탭에서 열기', 'opens in new tab'],
   exploreTitle: ['기회 둘러보기', 'Explore opportunities'], exploreT2: ['공고와 연습 예시를 구분해서 봐요.', 'Real postings and practice examples, kept apart.'],
-  exploreT2Study: ['대학이 공개한 요강으로 과정을 비교해요.', 'Compare programs using the guides universities publish.'],
+  exploreT2Study: ['대학이 공개한 모집요강으로 과정을 비교합니다.', 'Compare programs using the guides universities publish.'],
   all: ['전체', 'All'], filter: ['목표로 거르기', 'Filter by goal'], practice: ['연습 예시', 'Practice examples'],
   details: ['자세히', 'Details'], compareAdd: ['비교에 담기', 'Add to compare'], compareOn: ['비교 중', 'Comparing'], compareTitle: ['비교', 'Comparison'],
   compareMax: ['최대 3개까지 비교할 수 있어요.', 'You can compare up to 3.'], clearCompare: ['비교 비우기', 'Clear comparison'],

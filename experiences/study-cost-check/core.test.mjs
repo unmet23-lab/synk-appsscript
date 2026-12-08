@@ -88,7 +88,7 @@ test('확인일이 90일을 넘은 규칙과 과정은 자동 판정하지 않�
   assert.equal(r.groups.fit.length, 0);
   assert.ok(r.programs.every((x) => x.stale && !x.fit && x.financeOk === null));
   const text = buildSummary(r, 'ko');
-  assert.match(text, /확인이 필요해요/);
+  assert.match(text, /확인이 필요합니다/);
   assert.doesNotMatch(text, /재정 기준 맞음/);
   // 90일 안이면 판정한다.
   const inside = evaluate(ready({ topik: 6, fundsManwon: 5000 }), { now: addDays(checked, 89) });
@@ -176,7 +176,7 @@ test('상단 판의 차이는 내 준비금 − 공식 기준(지방 기본, 수
   assert.equal(r.hero.rule.id, 'finance-d2-local');
   assert.equal(r.proof.issuedWithinDays, 14);
   assert.equal(r.proof.heldDays, 30);
-  assert.match(buildSummary(r, 'ko'), /차이: −100만 원 \(기준까지 100만 원 더 필요해요\)/);
+  assert.match(buildSummary(r, 'ko'), /차이: −100만 원 \(기준까지 100만 원 더 필요합니다\)/);
   assert.match(buildSummary(r, 'en'), /Difference: −₩1,000,000/);
 });
 
@@ -210,7 +210,7 @@ test('생활비는 적었을 때만 따로 줄을 보이고, 환산은 1,000원�
   const jj = r.programs.find((x) => x.id === 'jj-ug');
   assert.equal(jj.livingYear, 9600000);
   assert.equal(jj.myTotal, jj.costs.total + 9600000);
-  assert.equal(livingLine(jj, 'ko'), `대학 공개 비용 ${jj.costs.total.toLocaleString('en-US')}원 + 내가 적은 12개월 생활비 9,600,000원 = 내 예상 합계 ${jj.myTotal.toLocaleString('en-US')}원`);
+  assert.equal(livingLine(jj, 'ko'), `대학 공개 비용 ${jj.costs.total.toLocaleString('en-US')}원 + 내가 입력한 12개월 생활비 9,600,000원 = 내 예상 합계 ${jj.myTotal.toLocaleString('en-US')}원`);
   assert.equal(none.fx, null);
   assert.equal(toLocal(1000000, null), null);
   assert.equal(toLocal(1000000, { currency: 'MNT', rate: 2.4 }), 2400);
@@ -296,7 +296,7 @@ test('협약 · 수수료 무료 · 합격 약속 · 매일 대조 같은 말을
   for (const bad of ['협력', '협약 대학', '수수료 무료', '합격', '매일 대조', 'partner', 'free of charge', 'guaranteed admission', 'хамтрагч', 'үнэгүй']) {
     assert.ok(!all.toLowerCase().includes(bad.toLowerCase()), bad);
   }
-  assert.match(t('ko', 'listPreface'), /한국어 급수와 비자 재정 기준만 견준 참고 결과/);
+  assert.match(t('ko', 'listPreface'), /한국어 급수와 비자 재정 기준만 비교한 참고 결과/);
   assert.equal(t('ko', 'copy'), '내 유학 조건표 복사하기');
   assert.equal(t('ko', 'openApp'), 'PATH 앱에서 대학 비교·서류 준비 열기');
   assert.equal(core.APP_URL, 'https://synk.im/path/app/');
@@ -432,7 +432,7 @@ test('[4] inCurrentGuide가 true가 아닌 재정 규칙은 상단 판과 과정
     assert.equal(x.fit, false, x.id);
   }
   const text = buildSummary(r, 'ko');
-  assert.match(text, /확인이 필요해요: 지금 공식 안내에서 같은 금액을 직접 확인하지 못해/);
+  assert.match(text, /확인이 필요합니다: 공식 안내에서 동일한 금액을 확인하지 못해/);
   assert.doesNotMatch(text, /차이:|재정 기준 맞음/);
   // 값이 없는(undefined) 규칙도 true가 아니므로 쓰지 않는다.
   const missing = data.RULES.map((r) => { if (r.id !== 'finance-d2-local') return r; const { inCurrentGuide, ...rest } = r; return rest; });
@@ -505,7 +505,7 @@ test('[8] 「접수 중인 과정만 보기」는 화면 목록과 복사표 모
   assert.equal(on.programs.find((x) => x.id === 'wku-ug').window.state, 'before');
   assert.equal(on.programs.find((x) => x.id === 'jbnu-ug').window.state, 'closed');
   assert.deepEqual(on.hidden, { total: 2, closed: 1, before: 1, unknown: 0 });
-  assert.equal(hiddenText(on, 'ko'), '접수 중이 아닌 과정 2개를 숨겼어요(마감 1개, 접수 전 1개).');
+  assert.equal(hiddenText(on, 'ko'), '접수 중이 아닌 과정 2개를 숨겼습니다(마감 1개, 접수 전 1개).');
   const text = buildSummary(on, 'ko');
   assert.match(text, /전주대학교/);
   assert.doesNotMatch(text, /원광대학교|전북대학교/);
@@ -558,8 +558,8 @@ test('[12] 결과 화면의 단일 고지는 상단 판과 복사 영역 바로 
 test('[3차 P1-1] KVAC 한국어 · 몽골어 안내대로: D-2는 은행 거래내역서, D-4는 한국어 은행잔고증명서 · 몽골어 거래내역서, 둘 다 발급일 기준 30일 이상 + 심사 끝까지', () => {
   const d2 = evaluate(ready(), { now: NOW }).proof;
   const d4 = evaluate(ready({ track: 'language' }), { now: NOW }).proof;
-  assert.equal(proofText(d2, 'ko'), '몽골 신청 시 비자 신청 전 14일 안에 발급한 은행 거래내역서가 필요하며, 발급일 기준 최소 30일 이상 예치하고 비자 심사가 끝날 때까지 출금하지 않고 유지해야 해요.');
-  assert.match(proofText(d4, 'ko'), /^몽골 신청 시 비자 신청 전 14일 안에 발급한 은행잔고증명서\(KVAC 몽골어 안내는 은행 거래내역서로 표기하며 최근 3개월 거래내역이 별도 항목으로 안내됨\)가 필요하며, 발급일 기준 최소 30일 이상 예치하고 비자 심사가 끝날 때까지 출금하지 않고 유지해야 해요\.$/);
+  assert.equal(proofText(d2, 'ko'), '몽골 신청 시 비자 신청 전 14일 안에 발급한 은행 거래내역서가 필요하며, 발급일 기준 최소 30일 이상 예치하고 비자 심사가 끝날 때까지 출금하지 않고 유지해야 합니다.');
+  assert.match(proofText(d4, 'ko'), /^몽골 신청 시 비자 신청 전 14일 안에 발급한 은행잔고증명서\(KVAC 몽골어 안내는 은행 거래내역서로 표기하며 최근 3개월 거래내역이 별도 항목으로 안내됨\)가 필요하며, 발급일 기준 최소 30일 이상 예치하고 비자 심사가 끝날 때까지 출금하지 않고 유지해야 합니다\.$/);
   assert.equal(proofText(d2, 'en'), 'Applying from Mongolia requires a bank statement issued within 14 days before applying, showing the minimum balance held for at least 30 days by the issue date and kept without withdrawal until visa review ends.');
   assert.match(proofText(d4, 'en'), /^Applying from Mongolia requires a bank balance certificate issued within 14 days before applying \(KVAC’s Mongolian checklist lists a bank account statement and separately lists a 3-month transaction history; check the KVAC guide\), showing the minimum balance held for at least 30 days by the issue date and kept without withdrawal until visa review ends\.$/);
   assert.equal(proofText(d2, 'mn'), MN_D2);
@@ -567,7 +567,7 @@ test('[3차 P1-1] KVAC 한국어 · 몽골어 안내대로: D-2는 은행 거래
   // [4차 P1-1] KVAC 원문대로 D-2 · D-4 모두 심사가 끝날 때까지 출금하지 않고 유지한다(세 언어 모두).
   for (const p of [d2, d4]) {
     assert.match(proofText(p, 'mn'), /банкны дансны хуулга[\s\S]*визийн шалгалт дуустал таталгүй хадгалсан/);
-    assert.match(proofText(p, 'ko'), /비자 심사가 끝날 때까지 출금하지 않고 유지해야 해요\.$/);
+    assert.match(proofText(p, 'ko'), /비자 심사가 끝날 때까지 출금하지 않고 유지해야 합니다\.$/);
     assert.match(proofText(p, 'en'), /kept without withdrawal until visa review ends\.$/);
   }
   // 복사표에도 같은 문구와 KVAC 주소가 실린다.
@@ -652,7 +652,7 @@ test('[2차 P1-5] 확인일이 90일을 넘은 과정은 장학금을 합계에�
   assert.equal(wku.costs.total, 6379000 + 1618000 + 100000);
   assert.equal(wku.costs.total, fresh.costs.total + 1624000);
   assert.deepEqual(wku.costs.scholarshipPending, { level: 3, won: 1624000 });
-  assert.equal(scholarshipPendingText(wku.costs, 'ko'), 'TOPIK 3급 장학금 1,624,000원: 확인 필요(90일 경과), 합계에서 빼지 않았어요');
+  assert.equal(scholarshipPendingText(wku.costs, 'ko'), 'TOPIK 3급 장학금 1,624,000원: 확인 필요(90일 경과), 합계에서 빼지 않았습니다');
   const text = buildSummary(r, 'ko');
   assert.doesNotMatch(text, /−1,624,000원/);
   assert.ok(text.includes('대학이 공개한 첫 해 비용: ' + (6379000 + 1618000 + 100000).toLocaleString('en-US') + '원'));
@@ -677,7 +677,7 @@ test('[2차 P2-3] 「접수 중만 보기」 숨김 안내는 일정 미확인�
   const on = evaluate(ready({ openOnly: true }), { programs, now: NOW });
   assert.equal(on.programs.find((x) => x.id === 'wku-ug').window.state, 'unknown');
   assert.deepEqual(on.hidden, { total: 2, closed: 1, before: 0, unknown: 1 });
-  assert.equal(hiddenText(on, 'ko'), '접수 중이 아닌 과정 2개를 숨겼어요(마감 1개, 일정 미확인 1개).');
+  assert.equal(hiddenText(on, 'ko'), '접수 중이 아닌 과정 2개를 숨겼습니다(마감 1개, 일정 미확인 1개).');
   assert.equal(hiddenText(on, 'en'), 'Programs not taking applications hidden: 2 (1 closed, 1 with unconfirmed dates).');
   assert.equal(hiddenText(on, 'mn'), 'Бүртгэл авахгүй байгаа 2 хөтөлбөрийг нуулаа (хаагдсан 1, хуваарь тодорхойгүй 1).');
   assert.ok(buildSummary(on, 'ko').includes(hiddenText(on, 'ko')));
@@ -690,7 +690,7 @@ test('[2차 P2-4] 월 생활비 0은 0원 생활비로 반영하고 다시 들�
   assert.equal(s.livingManwon, 0);
   const r = evaluate(s, { now: NOW });
   assert.ok(r.programs.every((x) => x.livingYear === 0 && x.myTotal === x.costs.total));
-  assert.ok(livingLine(r.programs[0], 'ko').includes('내가 적은 12개월 생활비 0원'));
+  assert.ok(livingLine(r.programs[0], 'ko').includes('내가 입력한 12개월 생활비 0원'));
   assert.match(buildSummary(r, 'ko'), /예상 월 생활비: 0원/);
   const map = new Map();
   const store = createStore(() => ({ setItem: (k, v) => map.set(k, v), getItem: (k) => map.get(k) ?? null, removeItem: (k) => map.delete(k) }));

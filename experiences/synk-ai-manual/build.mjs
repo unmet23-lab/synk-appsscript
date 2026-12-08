@@ -56,11 +56,11 @@ function sampleCard(w) {
     `          <p class="mn-sample-b">${esc(w.verdict.body)}</p>`,
     '          <dl class="mn-sample-dl">',
     // 헛돈 경보는 이유(why)를 싣는다. 대신할 일(instead)은 「아래 레시피로…」처럼 웹북의 다음 칸을 가리켜 샘플 카드에서는 말이 끊긴다
-    `            <div><dt>헛돈 경보</dt><dd><b>${esc(w.waste.name)}</b><span>${esc(w.waste.why)}</span></dd></div>`,
-    // 레시피는 제목과 쓰는 때만. 요청문 첫 문장(「아래는…」)은 뒤 칸 없이 끊기므로 싣지 않는다
+    `            <div><dt>결제 주의</dt><dd><b>${esc(w.waste.name)}</b><span>${esc(w.waste.why)}</span></dd></div>`,
+    // 레시피는 제목과 쓰는 때만. 프롬프트 첫 문장(「아래는…」)은 뒤 칸 없이 끊기므로 싣지 않는다
     `            <div><dt>레시피 맛보기</dt><dd><b>${esc(w.recipe.title)}</b><span class="mn-taste">${esc(w.recipe.when)}</span></dd></div>`,
     '          </dl>',
-    '          <p class="mn-sample-foot">책이 나오면 매주 월요일 이런 판결과 바로 복사해 쓰는 요청문 전체가 열립니다.</p>',
+    '          <p class="mn-sample-foot">도서 출간 후 매주 월요일, 실무 검증 판결과 바로 복사해 쓰는 프롬프트 전체가 웹북에 공개됩니다.</p>',
     '        </div>',
     '      </section>',
   ].join('\n') + '\n';
@@ -123,7 +123,7 @@ if (!PRE) {
 
 // 3) 쓰기
 fs.rmSync(ROOT, { recursive: true, force: true });
-for (const d of PRE ? ['assets'] : ['data', 'assets']) fs.mkdirSync(path.join(OUT, d), { recursive: true });
+for (const d of PRE ? ['assets', 'assets/brand'] : ['data', 'assets', 'assets/brand']) fs.mkdirSync(path.join(OUT, d), { recursive: true });
 const write = (rel, data) => { const f = path.join(OUT, rel); fs.writeFileSync(f, data); return f; };
 // 원천 주석(결정 경과 · 시안 경로 같은 내부 메모)은 공개 산출물에 싣지 않는다(검수 ai-manual-pre-1201 Fable F3)
 let css = lf(fs.readFileSync(path.join(SRC, 'manual.css'), 'utf8'));
@@ -138,6 +138,9 @@ css = css.replace(/\/\*[\s\S]*?\*\/\n?/g, '');
 write('manual.css', css);
 // 강의장 그림: 홈 v12 「AI 활용 강의」 칸과 같은 파일(공개본 assets/v12/home/hall.webp)을 이 쪽 원천에 두고 옮긴다. 홈 판이 바뀌어도 이 쪽은 깨지지 않는다.
 write('assets/hall.webp', fs.readFileSync(path.join(SRC, 'assets/hall.webp')));
+for (const bf of ['synk-master-white.svg', 'favicon.svg']) {
+  write(`assets/brand/${bf}`, fs.readFileSync(path.join(SRC, 'assets/brand', bf)));
+}
 let patchText = '', kitText = '', zipBytes = null, copy = '';
 if (PRE) {
   // 사전예약 접수 글. 원천 주석은 싣지 않는다(manual.css · index.html과 같다). 글꼴 글자 모으기에도 넣는다.
@@ -208,8 +211,10 @@ html = html
   .replace('url(assets/manual-sans.woff2)', `url(assets/manual-sans.woff2?v=${v('assets/manual-sans.woff2')})`)
   .replace('url(assets/manual-mono.woff2)', `url(assets/manual-mono.woff2?v=${v('assets/manual-mono.woff2')})`)
   .replace('href="manual.css"', `href="manual.css?v=${v('manual.css')}"`)
-  .replace('src="assets/hall.webp"', `src="assets/hall.webp?v=${v('assets/hall.webp')}"`);
-let refs = ['manual.css?v=', 'manual-sans.woff2?v=', 'manual-mono.woff2?v=', 'hall.webp?v='];
+  .replace('src="assets/hall.webp"', `src="assets/hall.webp?v=${v('assets/hall.webp')}"`)
+  .replace('src="assets/brand/synk-master-white.svg"', `src="assets/brand/synk-master-white.svg?v=${v('assets/brand/synk-master-white.svg')}"`)
+  .replace('href="assets/brand/favicon.svg"', `href="assets/brand/favicon.svg?v=${v('assets/brand/favicon.svg')}"`);
+let refs = ['manual.css?v=', 'manual-sans.woff2?v=', 'manual-mono.woff2?v=', 'hall.webp?v=', 'assets/brand/synk-master-white.svg?v=', 'assets/brand/favicon.svg?v='];
 if (PRE) {
   for (const f of ['book-blur.webp', 'peek-wide.webp', 'peek-tall.webp']) html = html.replace(new RegExp(`(src|srcset)="assets/${f.replace('.', '\\.')}"`, 'g'), (m, a) => `${a}="assets/${f}?v=${v(`assets/${f}`)}"`);
   html = html.replace('src="preorder.js"', `src="preorder.js?v=${v('preorder.js')}"`);

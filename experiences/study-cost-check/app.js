@@ -158,8 +158,10 @@ function seg(items, { label, className = 'seg', key }) {
 
 function langBar() {
   return el('header', { class: 'top' },
-    el('span', { class: 'brand' }, 'SYNK ', el('b', { text: 'PATH' })),
-    // 언어 전환은 평면 글자 탭이다(흰 젤리 알약은 본문 고르기 줄에만 쓴다).
+    el('a', { class: 'brand', href: '/path/', 'aria-label': 'SYNK PATH' },
+      el('img', { src: './assets/brand/synk-master-dark.svg', alt: 'SYNK', height: '20' }),
+      el('span', { class: 'brand-sub', text: 'PATH' })),
+    // 언어 전환은 평면 글자 탭이다.
     seg(LANGS.map((lang) => ({
       id: lang, pressed: state.lang === lang, kids: [el('span', { lang: HTML_LANG[lang], text: LANG_NAMES[lang] })],
       onClick: () => { resetCopy(); setState({ lang }); }

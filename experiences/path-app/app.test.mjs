@@ -704,7 +704,7 @@ test('실제 과정이 있으면 유학 첫 화면과 찾기는 연습 예시(�
   const app = await boot(t, { raw: studyGoalDocument(), publicWeb: false, programs: [...studyData.PROGRAMS.filter(program => program.example), real] });
   const home = pageText(app);
   assert.match(home, /대학을 둘러보고 과정 하나를 골라요/);
-  assert.match(home, /대학이 공개한 요강으로 과정을 비교해요/);
+  assert.match(home, /대학이 공개한 모집요강으로 과정을 비교합니다/);
   assert.doesNotMatch(home, /연습 예시|예시대학 [AB]/);
   assert.ok(app.root.querySelector('.home-grid.is-one'), '공식 안내 한 묶음만 남아 한 칸으로 편다');
   // 첫 걸음 단추(과정 비교하기)는 찾기의 연습 예시가 아니라 대학 탭으로 간다
@@ -717,7 +717,7 @@ test('실제 과정이 있으면 유학 첫 화면과 찾기는 연습 예시(�
   assert.equal(app.root.querySelector('details.practice'), null, '연습 예시 묶음이 없다');
   assert.ok(app.root.querySelector('button.sx-entry-btn'), '유학 입구 카드');
   // 머리글도 공고 · 연습 예시 대신 대학으로 잇는다(전체 거르기는 그대로)
-  assert.match(pageText(app), /대학이 공개한 요강으로 과정을 비교해요/);
+  assert.match(pageText(app), /대학이 공개한 모집요강으로 과정을 비교합니다/);
   assert.doesNotMatch(pageText(app), /공고와 연습 예시를 구분해서 봐요/);
   app.click('filter', '[data-id="all"]');
   assert.doesNotMatch(pageText(app), /예시대학 [AB]/);
@@ -791,7 +791,7 @@ test('오늘(유학): 제목과 도장은 바로 아래 내 길 카드와 같은
   assert.deepEqual(stamps(), ['done', 'done', 'now']);
   assert.equal(title(), '원서를 냈어요. 이제 발표와 다음 날짜를 직접 확인해요.');
   // 원서를 낸 뒤 지금인 셋째 도장의 설명은 다시 내라는 말이 아니라 공식 창구에서 확인하라는 말이다
-  assert.equal(app.root.querySelectorAll('li.stamp')[2].querySelector('p').textContent, '접수와 발표, 다음 날짜는 학교 공식 창구에서 직접 확인해요.');
+  assert.equal(app.root.querySelectorAll('li.stamp')[2].querySelector('p').textContent, '접수와 발표, 일정은 학교 공식 창구에서 직접 확인합니다.');
 });
 
 // ── 2단계: 채널과 다가오는 날 ──

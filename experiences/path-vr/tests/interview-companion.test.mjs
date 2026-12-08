@@ -120,7 +120,7 @@ test('1080x1350 면접 기록 카드 생성과 PNG 내려받기, 금지 표현 �
   const overflowLines = wrapLines(ctx, '하나 둘 셋 넷 다섯 여섯 일곱 여덟 아홉 열 열하나 열둘', 180, 2);
   assert.equal(overflowLines.length, 2);
   assert.equal(overflowLines[1].endsWith('…'), true, '두 줄을 넘으면 말줄임표');
-  assert.equal(COPY.ko.recordSaved, '면접 기록 카드를 저장했어요');
+  assert.equal(COPY.ko.recordSaved, '면접 기록 카드를 저장했습니다');
 
   const src = read('interview/film/rehearsal-companion.mjs');
   for (const bad of BANNED) assert.equal(src.includes(bad), false, `금지 표현: ${bad}`);
@@ -165,5 +165,5 @@ test('키오스크: 면접 화면도 처음 세운 언어(baseLang)를 지키고
   // 복귀 주소에는 손님이 고른 언어가 아니라 키오스크의 기본 언어를 싣는다
   assert.match(idle, /if \(boothKiosk\.baseLang && boothKiosk\.baseLang !== 'ko'\) q\.set\('lang', boothKiosk\.baseLang\);/);
   assert.doesNotMatch(idle, /q\.set\('lang', lang\)/);
-  assert.match(read('interview/film/rehearsal.html'), /src="\.\/rehearsal-companion\.mjs\?v=6"/);
+  assert.match(read('interview/film/rehearsal.html'), /src="\.\/rehearsal-companion\.mjs\?v=7"/);
 });

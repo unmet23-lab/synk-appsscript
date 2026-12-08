@@ -13,6 +13,17 @@ const crypto = require('node:crypto');
 const ROOT = path.resolve(__dirname, '..');
 const DEFAULT_SRC = path.join(ROOT, 'experiences', 'synk-go-hub', 'links.json');
 const DEFAULT_DIST = path.join(ROOT, 'experiences', 'synk-go-hub', 'dist');
+const BRAND_DIR = path.join(ROOT, 'experiences', 'synk-go-hub', 'assets', 'brand');
+const RAW_LOGO_SVG = fs.readFileSync(path.join(BRAND_DIR, 'synk-master-white.svg'), 'utf8').trim();
+const MASTER_LOGO_SVG = RAW_LOGO_SVG
+  .replace('<svg ', '<svg class="brand-svg" aria-hidden="true" ')
+  .replace(/fill="#FFFFFF"/gi, 'fill="currentColor"');
+if (!MASTER_LOGO_SVG.includes('fill="currentColor"')) {
+  throw new Error('synk-master-white.svg fill="#FFFFFF" → fill="currentColor" 치환 실패');
+}
+const FAVICON_DATA_URI =
+  'data:image/svg+xml,' +
+  encodeURIComponent(fs.readFileSync(path.join(BRAND_DIR, 'favicon.svg'), 'utf8').trim());
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const THEME_SET = new Set(['light', 'dark']);
@@ -200,78 +211,91 @@ function buildCss() {
 :root {
   --bg: #FFFFFF;
   --surface: #FFFFFF;
-  --surface-hover: #F4F4F5;
-  --ink: #000000;
-  --muted: #52525B;
-  --border: #E4E4E7;
-  --border-hover: #A1A1AA;
-  --brand-sub: #3D6BC9;
-  --pill-bg: #F4F4F5;
-  --pill-ink: #18181B;
-  --focus: #3D6BC9;
-  --feat-bg: #000000;
-  --feat-bg-hover: #18181B;
+  --surface-hover: #F5F5F5;
+  --ink: #0B0B0B;
+  --muted: #525252;
+  --border: #E5E5E5;
+  --border-hover: #0B0B0B;
+  --brand-sub: #525252;
+  --pill-bg: #F5F5F5;
+  --pill-ink: #0B0B0B;
+  --focus: #0B0B0B;
+  --accent: #FED027;
+  --feat-bg: #0B0B0B;
+  --feat-bg-hover: #171717;
   --feat-ink: #FFFFFF;
-  --feat-muted: #E4E4E7;
-  --feat-eyebrow-bg: rgba(255, 255, 255, 0.16);
+  --feat-muted: rgba(255, 255, 255, 0.72);
+  --feat-eyebrow-bg: rgba(255, 255, 255, 0.14);
   --feat-eyebrow-ink: #FFFFFF;
   --feat-border: transparent;
+  --feat-cta-hover: #FED027;
 }
 
 html.theme-dark,
 body.theme-dark {
-  --bg: #000000;
-  --surface: #0E0F12;
-  --surface-hover: #18191E;
+  --bg: #0A0A0A;
+  --surface: #111111;
+  --surface-hover: #1A1A1A;
   --ink: #FFFFFF;
-  --muted: #B4B4BC;
+  --muted: #A3A3A3;
   --border: rgba(255, 255, 255, 0.14);
-  --border-hover: rgba(255, 255, 255, 0.34);
-  --brand-sub: #FBB7A3;
-  --pill-bg: #16171C;
-  --pill-ink: #E4E4E7;
-  --focus: #FBB7A3;
+  --border-hover: rgba(255, 255, 255, 0.45);
+  --brand-sub: #A3A3A3;
+  --pill-bg: #171717;
+  --pill-ink: #E5E5E5;
+  --focus: #FED027;
 }
 
 body.accent-lapis {
-  --feat-bg: #3D6BC9;
-  --feat-bg-hover: #3159AD;
+  --feat-bg: #0B0B0B;
+  --feat-bg-hover: #171717;
   --feat-ink: #FFFFFF;
-  --feat-muted: #FFFFFF;
-  --feat-eyebrow-bg: rgba(0, 0, 0, 0.24);
+  --feat-muted: rgba(255, 255, 255, 0.74);
+  --feat-eyebrow-bg: rgba(255, 255, 255, 0.14);
   --feat-eyebrow-ink: #FFFFFF;
-  --focus: #3D6BC9;
+  --feat-cta-hover: #FED027;
+  --focus: #0B0B0B;
+}
+
+body.theme-dark.accent-lapis {
+  --feat-bg: #141414;
+  --feat-bg-hover: #1E1E1E;
+  --feat-border: rgba(255, 255, 255, 0.22);
+  --focus: #FED027;
 }
 
 body.accent-coral {
   --feat-bg: #FFFFFF;
-  --feat-bg-hover: #F4F4F5;
-  --feat-ink: #000000;
-  --feat-muted: #3F3F46;
-  --feat-eyebrow-bg: #FDECE7;
-  --feat-eyebrow-ink: #9A2820;
-  --feat-border: rgba(255, 255, 255, 0.2);
+  --feat-bg-hover: #F5F5F5;
+  --feat-ink: #0B0B0B;
+  --feat-muted: #525252;
+  --feat-eyebrow-bg: #0B0B0B;
+  --feat-eyebrow-ink: #FFFFFF;
+  --feat-border: rgba(255, 255, 255, 0.18);
+  --feat-cta-hover: #0B0B0B;
 }
 
 body.theme-light.accent-coral {
-  --feat-border: #E4E4E7;
-  --focus: #9A2820;
+  --feat-border: #E5E5E5;
+  --focus: #0B0B0B;
 }
 
 body.accent-black {
-  --feat-bg: #000000;
-  --feat-bg-hover: #18181B;
+  --feat-bg: #0B0B0B;
+  --feat-bg-hover: #171717;
   --feat-ink: #FFFFFF;
-  --feat-muted: #E4E4E7;
-  --feat-eyebrow-bg: rgba(255, 255, 255, 0.16);
+  --feat-muted: rgba(255, 255, 255, 0.74);
+  --feat-eyebrow-bg: rgba(255, 255, 255, 0.14);
   --feat-eyebrow-ink: #FFFFFF;
-  --focus: #000000;
+  --feat-cta-hover: #FED027;
+  --focus: #0B0B0B;
 }
 
 body.theme-dark.accent-black {
-  --feat-bg: #111216;
-  --feat-bg-hover: #1A1C22;
-  --feat-border: rgba(255, 255, 255, 0.24);
+  --feat-bg: #141414;
+  --feat-bg-hover: #1E1E1E;
+  --feat-border: rgba(255, 255, 255, 0.22);
+  --feat-cta-hover: #FED027;
   --focus: #FFFFFF;
 }
 
@@ -330,35 +354,38 @@ body {
 
 .brand {
   display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
   text-decoration: none;
   color: var(--ink);
 }
 
-.brand-mark {
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 1;
+.brand-svg {
+  display: block;
+  height: 20px;
+  width: auto;
+  flex: none;
 }
 
 .brand-sub {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   color: var(--brand-sub);
   line-height: 1;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
 }
 
 .handle {
   display: inline-flex;
   align-items: center;
-  padding: 6px 12px;
-  border-radius: 999px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
   background: var(--pill-bg);
   color: var(--pill-ink);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -401,7 +428,7 @@ main {
   flex-direction: column;
   gap: 10px;
   padding: 22px 22px 20px;
-  border-radius: 18px;
+  border-radius: 10px;
   background: var(--feat-bg);
   color: var(--feat-ink);
   border: 1px solid var(--feat-border);
@@ -414,6 +441,10 @@ main {
   transform: translateY(-1px);
 }
 
+.card-featured:hover .feat-cta {
+  color: var(--feat-cta-hover);
+}
+
 .card-featured:active {
   transform: translateY(0);
 }
@@ -422,13 +453,13 @@ main {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
+  padding: 4px 8px;
+  border-radius: 4px;
   background: var(--feat-eyebrow-bg);
   color: var(--feat-eyebrow-ink);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   line-height: 1.2;
 }
 
@@ -465,7 +496,7 @@ main {
   gap: 14px;
   min-height: 68px;
   padding: 16px 18px;
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--ink);
@@ -636,8 +667,7 @@ function renderPage(page, { baseUrl, ogImage, clarityId, cssHash, canonicalPath 
   <meta property="og:description" content="${escHtml(page.metaDescription)}">
   <meta property="og:image" content="${escHtml(pageOgImage)}">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-synk-20260919-16.png">
-  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png">
+  <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}">
   <link rel="preload" href="/assets/v11/synk-sans-v11.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/go/style.css?v=${escHtml(cssHash)}">
   ${renderClarity(clarityId)}
@@ -646,7 +676,7 @@ function renderPage(page, { baseUrl, ogImage, clarityId, cssHash, canonicalPath 
   <div class="shell">
     <header class="top">
       <div class="brand">
-        <span class="brand-mark">${escHtml(page.brandMark)}</span>${brandSubHtml}
+        ${MASTER_LOGO_SVG}<span class="sr-only">${escHtml(page.brandMark)}</span>${brandSubHtml}
       </div>
       <span class="handle">${escHtml(page.handle)}</span>
     </header>

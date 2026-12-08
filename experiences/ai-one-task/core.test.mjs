@@ -159,8 +159,8 @@ test('주소로 바로 열기: ?role=shop&task=adCopy는 그 일을, 잘못된 �
 test('쪽 아래 연결 두 줄과 직접 돌려 본 답이 없는 일의 상자 숨김', async () => {
   const fs = await import('node:fs');
   const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  assert.match(html, /<a href="\/ai\/manual\/"><span>매주 바뀌는 실전 AI 매뉴얼 사전예약<\/span><\/a>/);
-  assert.match(html, /<a href="\/studio\/fit\/"><span>직접 만들기 벅찬 신제품 광고 영상 무료 진단<\/span><\/a>/);
+  assert.match(html, /<a href="\/ai\/manual\/"><span>매주 업데이트되는 실전 AI 매뉴얼 사전예약<\/span><\/a>/);
+  assert.match(html, /<a href="\/studio\/fit\/"><span>직접 제작이 막막한 신제품 광고 영상 무료 진단<\/span><\/a>/);
   const app = fs.readFileSync(new URL('./app.js', import.meta.url), 'utf8');
   assert.match(app, /task\.tried \? h\('details', \{ class: 'tried-box' \}/);
   assert.match(app, /const asked = pickFromSearch\(location\.search\);/);

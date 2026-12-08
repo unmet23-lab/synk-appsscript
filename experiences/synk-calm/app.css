@@ -8,56 +8,53 @@
 
 @font-face {
   font-family: 'SUIT Variable';
-  src: url('../../docs/브랜드_폰트/SUIT/SUIT-Variable.woff2') format('woff2-variations'),
-       url('../../docs/브랜드_폰트/SUIT/SUIT-Variable.woff2') format('woff2');
+  src: url('./assets/fonts/SUIT-Variable.woff2') format('woff2-variations'),
+       url('./assets/fonts/SUIT-Variable.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Inter Tight';
-  src: url('../../docs/브랜드_폰트/플랫폼_웹/InterTight-Regular.woff2') format('woff2');
+  src: url('./assets/fonts/InterTight-Regular.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Inter Tight';
-  src: url('../../docs/브랜드_폰트/플랫폼_웹/InterTight-Medium.woff2') format('woff2');
+  src: url('./assets/fonts/InterTight-Medium.woff2') format('woff2');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Inter Tight';
-  src: url('../../docs/브랜드_폰트/플랫폼_웹/InterTight-SemiBold.woff2') format('woff2');
+  src: url('./assets/fonts/InterTight-SemiBold.woff2') format('woff2');
   font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'DM Mono';
-  src: url('../../docs/브랜드_폰트/플랫폼_웹/DMMono-Medium.woff2') format('woff2');
+  src: url('./assets/fonts/DMMono-Medium.woff2') format('woff2');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
-  /* 글자 색: 본문, 보조, 흐린 설명 */
-  --ink: #F5F3EE;
-  --ink-2: rgba(245, 243, 238, 0.80);
-  --ink-3: rgba(245, 243, 238, 0.62);
-  /* 판 */
-  --hair: rgba(255, 255, 255, 0.08);
+  /* 대표 홈페이지 순수 흑백 바닥선: 순백 글자, 1px 헤어라인, 브랜드 노랑(#FED027)은 포인트와 활성에만 절제 */
+  --ink: #FFFFFF;
+  --ink-2: rgba(255, 255, 255, 0.78);
+  --ink-3: rgba(255, 255, 255, 0.56);
+  --hair: rgba(255, 255, 255, 0.12);
   --well: rgba(255, 255, 255, 0.08);
-  --glass: rgba(22, 24, 30, 0.52);
-  --glass-panel: rgba(17, 19, 25, 0.72);
-  /* 먼저 할 일 하나 */
-  --ivory: #F3F1EC;
-  --ivory-ink: #0B0C10;
-  /* 켜짐 상태(장면 색) */
-  --accent: #6BA4FF;
+  --glass: rgba(11, 11, 11, 0.72);
+  --glass-panel: rgba(10, 10, 10, 0.88);
+  --ivory: #FFFFFF;
+  --ivory-ink: #0B0B0B;
+  --accent: #FED027;
 
   --spring-soft: linear(0, 0.0199 2.8%, 0.0718 5.6%, 0.1453 8.3%, 0.2321 11.1%, 0.3253 13.9%, 0.4198 16.7%, 0.5116 19.4%, 0.598 22.2%, 0.6771 25%, 0.7478 27.8%, 0.8096 30.6%, 0.8625 33.3%, 0.9068 36.1%, 0.9431 38.9%, 0.972 41.7%, 0.9945 44.4%, 1.0113 47.2%, 1.0233 50%, 1.0313 52.8%, 1.036 55.6%, 1.0381 58.3%, 1.0383 61.1%, 1.0369 63.9%, 1.0345 66.7%, 1.0314 69.4%, 1.0279 72.2%, 1.0243 75%, 1.0207 77.8%, 1.0173 80.6%, 1.0141 83.3%, 1.0112 86.1%, 1.0086 88.9%, 1.0064 91.7%, 1.0045 94.4%, 1.0029 97.2%, 1);
   --spring-jelly: linear(0, 0.0336 2.8%, 0.1198 5.6%, 0.2388 8.3%, 0.374 11.1%, 0.5123 13.9%, 0.6442 16.7%, 0.7629 19.4%, 0.8644 22.2%, 0.947 25%, 1.0104 27.8%, 1.056 30.6%, 1.0855 33.3%, 1.1016 36.1%, 1.1068 38.9%, 1.1037 41.7%, 1.0949 44.4%, 1.0824 47.2%, 1.0681 50%, 1.0533 52.8%, 1.0391 55.6%, 1.0263 58.3%, 1.0153 61.1%, 1.0063 63.9%, 0.9994 66.7%, 0.9943 69.4%, 0.9911 72.2%, 0.9892 75%, 0.9886 77.8%, 0.9889 80.6%, 0.9898 83.3%, 0.9911 86.1%, 0.9926 88.9%, 0.9942 91.7%, 0.9957 94.4%, 0.9971 97.2%, 1);
@@ -104,7 +101,7 @@ body { position: fixed; inset: 0; }
 button, input { font: inherit; color: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 :focus { outline: none; }
-:focus-visible { outline: 2px solid rgba(245, 243, 238, 0.92); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 #app { position: fixed; inset: 0; }
 
@@ -164,24 +161,30 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 
 .brand-mark {
-  font: 600 14px/1 var(--font-num);
-  letter-spacing: 0.005em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 13px/1 var(--font-num);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--ink);
-  padding: 10px 10px 10px 8px;
+  padding: 8px 10px 8px 4px;
   white-space: nowrap;
 }
+.brand-logo { display: block; height: 20px; width: auto; }
+.brand-sub { color: var(--ink-2); padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, 0.22); }
 
 .quiet-btn,
 .quiet-link {
   appearance: none;
-  border: 0;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--ink-2);
-  font: 500 13.5px/1 var(--font-ko);
-  letter-spacing: -0.005em;
-  height: 34px;
+  font: 600 13.5px/1 var(--font-ko);
+  letter-spacing: -0.01em;
+  height: 36px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -234,10 +237,10 @@ button { -webkit-tap-highlight-color: transparent; }
   filter: blur(6px);
 }
 
-/* 장면 이름표: 고른 작은 창 바로 위에 선다. 자리(--caption-x)는 글이 숨은 동안에만 옮긴다. */
+/* 장면 이름표: 화면 가운데, 장면 줄 바로 위에 선다. 고른 창을 따라 옮겨 다니지 않는다. */
 .home-caption {
   position: absolute;
-  left: var(--caption-x, 50%);
+  left: 50%;
   bottom: calc(var(--row-bottom) + var(--tile-h) + 22px);
   width: max-content;
   max-width: calc(100% - 32px);
@@ -280,14 +283,12 @@ button { -webkit-tap-highlight-color: transparent; }
   flex: 0 0 var(--tile-w);
   height: var(--tile-h);
   padding: 0;
-  border: 0;
-  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
   background: transparent;
   cursor: pointer;
-  transition: flex-basis 560ms var(--spring-soft), transform 420ms var(--spring-soft);
+  transition: flex-basis 560ms var(--spring-soft), transform 420ms var(--spring-soft), border-color 220ms var(--ease-out);
 }
-/* 고른 창 안의 흰 알약 「▶ 3분」: 누르면 그 시간만큼 바로 시작한다는 표시. 창이 넓어진 뒤에 떠오른다.
-   (맹검 쌍 비교에서 글만 얹은 표시보다 흰 알약이 시작 자리를 더 빨리 찾게 했다) */
 .tile-go {
   position: absolute;
   left: 10px;
@@ -295,20 +296,22 @@ button { -webkit-tap-highlight-color: transparent; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
-  padding: 0 10px 0 9px;
-  border-radius: 999px;
-  background: var(--ink);
-  color: #0B0C0E;
-  font: 600 12.5px/1 var(--font-ko);
-  letter-spacing: -0.005em;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: #FFFFFF;
+  color: #0B0B0B;
+  font: 700 12.5px/1 var(--font-ko);
+  letter-spacing: -0.01em;
   white-space: nowrap;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
   opacity: 0;
   transform: translateY(3px);
-  transition: opacity 160ms var(--ease-out), transform 420ms var(--spring-soft);
+  transition: opacity 160ms var(--ease-out), transform 420ms var(--spring-soft), background-color 200ms var(--ease-out);
   pointer-events: none;
 }
+.scene-tile.is-focused { flex-basis: var(--tile-w-focus); border-color: rgba(255, 255, 255, 0.42); }
+.scene-tile:hover .tile-go { background: var(--accent); }
 .scene-tile.is-focused .tile-go {
   opacity: 1;
   transform: none;
@@ -320,9 +323,8 @@ button { -webkit-tap-highlight-color: transparent; }
   background: currentColor;
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
-.scene-tile.is-focused { flex-basis: var(--tile-w-focus); }
 .scene-tile:active { transform: scale(0.965); }
-.scene-tile:focus-visible { outline-offset: 4px; border-radius: 18px; }
+.scene-tile:focus-visible { outline-offset: 4px; border-radius: 10px; }
 
 /* ------------------------------------------------------------------ 회복실 */
 .session-layer { touch-action: none; }
@@ -375,7 +377,10 @@ button { -webkit-tap-highlight-color: transparent; }
   letter-spacing: 0.04em;
   color: var(--ink-2);
   text-shadow: 0 1px 14px rgba(0, 0, 0, 0.5);
+  transition: opacity 640ms var(--ease-out);
 }
+/* 조작부가 물러나면 작은 단계 이름도 함께 물러나, 가운데에는 숨 안내만 남는다. 자리는 그대로라 글이 흔들리지 않는다. */
+.calm-app.is-ambient .guide-stage { opacity: 0; }
 .guide-primary {
   margin: 0;
   font: 500 clamp(30px, 4.5vw, 60px)/1.16 var(--font-ko);
@@ -402,7 +407,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .breath-fill {
   --fill: 1;
   --soft: 0.6em;
-  --text-floor: rgba(245, 243, 238, 0.80);
+  --text-floor: rgba(255, 255, 255, 0.78);
   color: transparent;
   text-shadow: none;
   background-image: linear-gradient(90deg,
@@ -427,7 +432,7 @@ button { -webkit-tap-highlight-color: transparent; }
   z-index: 4;
   margin: 0;
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--glass);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   backdrop-filter: blur(24px) saturate(160%);
@@ -503,26 +508,26 @@ button { -webkit-tap-highlight-color: transparent; }
 .btn-ivory,
 .btn-glass {
   appearance: none;
-  height: 44px;
+  height: 46px;
   padding: 0 22px;
-  border-radius: 22px;
-  font: 600 14.5px/1 var(--font-ko);
+  border-radius: 8px;
+  font: 700 14.5px/1 var(--font-ko);
   letter-spacing: -0.012em;
   white-space: nowrap;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 420ms var(--spring-soft), background-color 200ms var(--ease-out), border-color 200ms var(--ease-out);
+  transition: transform 420ms var(--spring-soft), background-color 200ms var(--ease-out), border-color 200ms var(--ease-out), color 200ms var(--ease-out);
 }
 .btn-ivory {
   min-width: 124px;
   border: 0;
-  background: var(--ivory);
-  color: var(--ivory-ink);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+  background: #FFFFFF;
+  color: #0B0B0B;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
 }
-.has-fine-pointer .btn-ivory:hover { background: #FFFFFF; }
+.has-fine-pointer .btn-ivory:hover { background: var(--accent); color: #0B0B0B; }
 .btn-glass {
   border: 1px solid rgba(255, 255, 255, 0.13);
   background: rgba(28, 30, 37, 0.46);
@@ -586,9 +591,9 @@ button { -webkit-tap-highlight-color: transparent; }
   display: grid;
   grid-template-columns: repeat(var(--n), minmax(0, 1fr));
   padding: 3px;
-  border-radius: 999px;
+  border-radius: 8px;
+  border: 1px solid var(--hair);
   background: var(--well);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
 }
 .jelly-thumb {
   position: absolute;
@@ -597,9 +602,9 @@ button { -webkit-tap-highlight-color: transparent; }
   bottom: 3px;
   left: calc(3px + var(--slot) * var(--idx));
   right: calc(3px + var(--slot) * (var(--n) - 1 - var(--idx)));
-  border-radius: 999px;
-  background: linear-gradient(180deg, #FFFFFF, #ECEAE4);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.06);
+  border-radius: 6px;
+  background: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
   opacity: 0;
   transition: left 460ms var(--spring-soft), right 460ms var(--spring-soft), opacity 200ms var(--ease-out);
 }
@@ -616,7 +621,7 @@ button { -webkit-tap-highlight-color: transparent; }
   background: transparent;
   height: 34px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: 6px;
   color: var(--ink-2);
   font: 500 13.5px/1 var(--font-ko);
   white-space: nowrap;
@@ -653,6 +658,7 @@ button { -webkit-tap-highlight-color: transparent; }
   opacity: 1;
   transform: none;
 }
+.home-menu { width: 208px; }
 .menu-jelly { margin: 4px; }
 .menu-jelly .jelly-btn { height: 32px; }
 .menu-sep {
@@ -806,12 +812,12 @@ button { -webkit-tap-highlight-color: transparent; }
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 24px;
+  border-radius: 12px;
   background: var(--glass-panel);
-  -webkit-backdrop-filter: blur(44px) saturate(170%);
-  backdrop-filter: blur(44px) saturate(170%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(44px) saturate(140%);
+  backdrop-filter: blur(44px) saturate(140%);
+  border: 1px solid var(--hair);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.56);
   transform: translate3d(calc(100% + 28px), 0, 0);
   transition: transform 560ms var(--settle);
   user-select: text;
@@ -901,7 +907,8 @@ button { -webkit-tap-highlight-color: transparent; }
   isolation: isolate;
   height: 46px;
   padding: 0 14px;
-  border-radius: 14px;
+  border-radius: 8px;
+  border: 1px solid var(--hair);
   background: var(--well);
   overflow: hidden;
   display: flex;
@@ -922,7 +929,8 @@ button { -webkit-tap-highlight-color: transparent; }
   bottom: 0;
   left: 0;
   width: var(--pct);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--tint) 30%, transparent), color-mix(in srgb, var(--tint) 54%, transparent));
+  /* 여섯 소리 모두 같은 한 색으로 찬다. 소리마다 색을 달리하지 않는다(색은 고른 것 한 가지 역할만). */
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.24));
   transition: width 180ms var(--ease-out);
 }
 .cc-slider.is-dragging .cc-fill { transition: none; }
@@ -983,7 +991,7 @@ button { -webkit-tap-highlight-color: transparent; }
   min-width: 0;
   height: 38px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
   color: var(--ink);
@@ -1102,18 +1110,17 @@ button { -webkit-tap-highlight-color: transparent; }
   font: 500 11px/16px var(--font-num);
   color: var(--ink-2);
 }
+/* 빈 날은 빈 상자를 세우지 않고 바닥 선 하나만 둔다. 막대는 그 선 위에 선다. */
 .bar-track {
   position: relative;
   display: flex;
   align-items: flex-end;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04);
-  overflow: hidden;
+  box-shadow: inset 0 -1px 0 var(--hair);
 }
 .bar-rect {
   width: 100%;
-  border-radius: 6px;
-  background: rgba(245, 243, 238, 0.34);
+  border-radius: 3px 3px 0 0;
+  background: rgba(255, 255, 255, 0.34);
 }
 .bar-col.is-today .bar-rect { background: var(--ink); }
 .bar-day {
@@ -1224,18 +1231,20 @@ button { -webkit-tap-highlight-color: transparent; }
     width: auto;
     top: calc(var(--safe-t) + 54px);
   }
+  /* 첫 화면 메뉴는 두 줄뿐이라 폭 전체로 펴지 않고 오른쪽 작은 판으로 둔다 */
+  .home-menu { left: auto; width: 208px; }
 
   .done-question { margin-top: 34px; }
   .rating-jelly {
     grid-template-columns: 1fr;
-    border-radius: 20px;
+    border-radius: 8px;
   }
   .rating-jelly .jelly-thumb {
     left: 3px;
     right: 3px;
     top: calc(3px + (100% - 6px) / 5 * var(--idx));
     bottom: calc(3px + (100% - 6px) / 5 * (4 - var(--idx)));
-    border-radius: 16px;
+    border-radius: 6px;
     transition: top 460ms var(--spring-soft), bottom 460ms var(--spring-soft), opacity 200ms var(--ease-out);
   }
   .rating-jelly[data-dir="fwd"] .jelly-thumb {
@@ -1244,7 +1253,7 @@ button { -webkit-tap-highlight-color: transparent; }
   .rating-jelly[data-dir="back"] .jelly-thumb {
     transition: top 380ms var(--spring-jelly), bottom 560ms var(--spring-soft) 50ms, opacity 200ms var(--ease-out);
   }
-  .rating-jelly .jelly-btn { height: 46px; border-radius: 16px; }
+  .rating-jelly .jelly-btn { height: 46px; border-radius: 6px; }
   .done-actions {
     flex-direction: column;
     align-items: stretch;

@@ -30,9 +30,9 @@ export const RESERVE_FROM = 'path-vr-hub';
 export const COPY = Object.freeze({
   ko: {
     htmlLang: 'ko',
-    heroDown: "여덟 개 실사 일터 보기",
+    heroDown: "8개 일터 체험 보기",
     nextTitle: "기관 도입 안내",
-    nextSub: "별도 VR 장비 없이 교실과 박람회에서 바로 여는 한국 일터 실사 회화",
+    nextSub: "별도 VR 장비 없이 교실과 박람회에서 바로 여는 한국 일터 실사 VR 회화",
     footAsk: "무엇이든 물어보세요",
     footPartners: "기관 안내",
     footReserve: "사전예약",
@@ -40,9 +40,9 @@ export const COPY = Object.freeze({
     title: 'SYNK PATH | 한국 일터 실사 VR',
     langLabel: '언어 선택',
     gridLabel: '일터 체험 목록',
-    tag: 'SYNK PATH 실전 일터 체험',
-    h1: '한국 일터의 첫 출근을 미리 겪어 보세요',
-    lead: '읽고 고르는 설문이 아니라 실제 사람이 연기한 손님, 바이어, 환자를 마주 보고 한국어로 직접 말하며 응대하는 실사 VR 체험입니다. 상단에서 모국어를 고르면 힌트 자막과 함께 체험할 수 있습니다.',
+    tag: 'SYNK PATH 일터 실사 VR 체험',
+    h1: '한국 일터의 첫 출근을 실전처럼 경험하세요',
+    lead: '객관식 설문이 아닌 실사 VR 회화입니다. 실제 출연진이 연기하는 고객, 바이어, 환자를 마주 보고 한국어로 직접 응대하세요. 상단에서 모국어를 선택하면 힌트 자막이 함께 제공됩니다.',
     qr: {
       openBtn: '현장 QR',
       title: '박람회 현장 접속 QR',
@@ -56,10 +56,10 @@ export const COPY = Object.freeze({
     },
     passport: {
       title: '내 한국 일터 체험 여권',
-      subEmpty: '실사 일터를 마칠 때마다 이 기기에 완료 도장이 자동으로 찍힙니다.',
-      subCareOnly: '요양보호사 지원 면접 도장을 받았습니다. 실사 일터 일곱 곳도 이어서 채워 보세요.',
-      subProgress: '{n}개 일터를 마쳤습니다. 일곱 일터를 모두 돌면 완주 여권이 완성됩니다.',
-      subFull: '한국 일터 실사 체험 일곱 곳을 모두 완주했습니다!',
+      subEmpty: '일터 체험을 완료할 때마다 이 기기에 완주 도장이 자동으로 찍힙니다.',
+      subCareOnly: '요양보호사 지원 면접 도장을 획득했습니다. 나머지 7개 일터 체험도 이어서 완주하세요.',
+      subProgress: '{n}개 일터를 완료했습니다. 7개 일터 체험을 모두 마치면 완주 여권이 완성됩니다.',
+      subFull: '7개 한국 일터 체험을 모두 완주했습니다!',
       chipsLabel: '일터 완주 도장',
       careTag: '면접',
       doneBadge: '체험 완료',
@@ -130,10 +130,10 @@ export const COPY = Object.freeze({
         cta: '면접 연습 열기'
       }
     },
-    bannerTitle: '2027년 2월 정식 출시를 가장 먼저 받아 보세요',
-    bannerDesc: '한국 유학 준비부터 실사 VR 일터 체험과 취업 연계까지, 이메일 한 줄로 출시 알림을 받으실 수 있습니다.',
+    bannerTitle: '2027년 2월 정식 출시 소식을 가장 먼저 받으세요',
+    bannerDesc: '한국 유학 준비부터 일터 실사 VR 체험, 취업 연계까지. 이메일을 등록하면 출시 즉시 안내합니다.',
     bannerCta: '2027년 2월 출시 사전예약',
-    notice: '체험 시안 | 2027년 2월 정식 출시 예정'
+    notice: '사전 체험판 | 2027년 2월 정식 출시 예정'
   },
   mn: {
     htmlLang: 'mn',

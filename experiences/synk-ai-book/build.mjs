@@ -100,7 +100,8 @@ if (IS_MAIN) {
     if (!fs.existsSync(src)) fail(`정본 서체가 없어요: docs/브랜드_폰트/${from}`);
     write(`fonts/${to}`, fs.readFileSync(src));
   }
-  for (const rel of ASSETS) {
+  const BRAND_ASSETS = ['assets/brand/synk-master-white.svg', 'assets/brand/favicon.svg'];
+  for (const rel of [...ASSETS, ...BRAND_ASSETS]) {
     const src = path.join(SRC, rel);
     if (!fs.existsSync(src)) fail(`그림이 없어요: src/${rel}`);
     write(rel, fs.readFileSync(src));
@@ -173,6 +174,8 @@ if (IS_MAIN) {
     swap('href="book.css"', `href="${up}book.css?v=${v('book.css')}"`);
     swap('src="book.mjs"', `src="${up}book.mjs?v=${v('book.mjs')}"`);
     swap('src="assets/book_obsidian.webp"', `src="${up}${cover}?v=${v(cover)}"`);
+    swap('src="assets/brand/synk-master-white.svg"', `src="${up}assets/brand/synk-master-white.svg?v=${v('assets/brand/synk-master-white.svg')}"`);
+    swap('href="assets/brand/favicon.svg"', `href="${up}assets/brand/favicon.svg?v=${v('assets/brand/favicon.svg')}"`);
     return page;
   }
   for (const L of LOCALES) write(path.join(L.dir, 'index.html'), renderPage(L));

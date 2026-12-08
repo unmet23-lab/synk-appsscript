@@ -56,56 +56,56 @@ const PHOTO_HOOK_DIRECTION = '첫눈에 시선을 붙잡는 구도와 제품 배
 const PHOTO_HOOK_DISPLAY = '첫눈에 시선을 붙잡는 구도와 제품 배치를 또렷하게 보여 주는 구성';
 const directionText = (main, feel) => (main === 'photo' && feel === 'hook' ? PHOTO_HOOK_DIRECTION : DIRECTION_TEXT[feel]);
 const REASON_TEXT = {
-  photo: '상세페이지와 배너에 바로 올릴 제품 사진 5장으로 부담 없이 시작하는 구성이에요.',
-  s15: '짧은 세로 영상 한 편으로 SNS 피드에서 제품 핵심 장점을 빠르게 전하는 구성이에요.',
-  d30: '제품이 필요한 이유부터 쓰는 장면까지 이야기 흐름을 담아 설득력을 높이는 구성이에요.',
-  p60: '브랜드 이야기나 시리즈 3편으로 기억에 오래 남기는 집중 캠페인 구성이에요.',
-  corp: '브랜드 신뢰와 핵심 메시지를 본편과 파생 편집본으로 묵직하게 전하는 구성이에요.',
-  photoOnly: '제품 광고 사진 5장은 제품 광고 전용이라, 영상으로 가장 가볍게 시작하는 15초 세로 광고를 골랐어요.',
+  photo: '상세페이지와 배너에 바로 올릴 제품 사진 5장으로 부담 없이 시작하는 구성입니다.',
+  s15: '짧은 세로 영상 1편으로 SNS 피드에서 제품의 핵심 장점을 빠르게 전달하는 구성입니다.',
+  d30: '제품이 필요한 이유부터 실제 사용 장면까지 스토리를 담아 설득력을 높이는 구성입니다.',
+  p60: '브랜드 스토리나 시리즈 3편으로 강한 인상을 남기는 집중 캠페인 구성입니다.',
+  corp: '브랜드 신뢰도와 핵심 메시지를 본편과 파생 편집본으로 깊이 있게 전달하는 구성입니다.',
+  photoOnly: '제품 광고 사진 5장은 제품 광고 전용 상품이므로, 가장 가볍게 시작하는 15초 세로 광고를 추천합니다.',
 };
 
 // 갈래별 이유 기대값(제품 광고는 REASON_TEXT 그대로). 숏폼이 아닌 곳에서 예산으로 15초가 먼저 나오면 까닭과 대안을 말한다.
 const CAT_REASON_TEXT = {
   space: {
-    s15: '짧은 세로 영상 한 편으로 SNS 피드에서 매장의 분위기와 방문 이유를 빠르게 전하는 구성이에요.',
-    d30: '매장을 찾을 이유부터 공간 안의 경험까지 이야기 흐름을 담아 가 보고 싶게 만드는 구성이에요.',
-    p60: '매장 이야기나 시리즈 3편으로 공간의 분위기를 오래 기억하게 하는 집중 캠페인 구성이에요.',
-    corp: '매장의 신뢰와 핵심 메시지를 본편과 파생 편집본으로 묵직하게 전하는 구성이에요.',
+    s15: '짧은 세로 영상 1편으로 SNS 피드에서 매장 분위기와 방문 이유를 빠르게 전달하는 구성입니다.',
+    d30: '매장을 찾을 이유부터 공간에서의 경험까지 스토리를 담아 방문을 이끄는 구성입니다.',
+    p60: '매장 스토리나 시리즈 3편으로 공간의 매력을 각인시키는 집중 캠페인 구성입니다.',
+    corp: '매장의 신뢰도와 핵심 메시지를 본편과 파생 편집본으로 깊이 있게 전달하는 구성입니다.',
   },
   app: {
-    s15: '짧은 세로 영상 한 편으로 SNS 피드에서 서비스 핵심 기능을 빠르게 전하는 구성이에요.',
-    d30: '서비스가 필요한 이유부터 실제로 쓰는 화면까지 이야기 흐름을 담아 설득력을 높이는 구성이에요.',
-    p60: '서비스 이야기나 시리즈 3편으로 쓰는 장면을 오래 기억하게 하는 집중 캠페인 구성이에요.',
-    corp: '서비스의 신뢰와 핵심 메시지를 본편과 파생 편집본으로 묵직하게 전하는 구성이에요.',
+    s15: '짧은 세로 영상 1편으로 SNS 피드에서 서비스 핵심 기능을 직관적으로 전달하는 구성입니다.',
+    d30: '서비스가 필요한 이유부터 실제 사용 화면까지 스토리를 담아 설득력을 높이는 구성입니다.',
+    p60: '서비스 스토리나 시리즈 3편으로 사용 장면을 선명하게 각인시키는 집중 캠페인 구성입니다.',
+    corp: '서비스의 신뢰도와 핵심 메시지를 본편과 파생 편집본으로 깊이 있게 전달하는 구성입니다.',
   },
   brand: {
-    s15: '짧은 세로 영상 한 편으로 SNS 피드에서 브랜드의 첫인상을 빠르게 전하는 구성이에요.',
-    d30: '회사가 풀려는 문제부터 일하는 모습까지 이야기 흐름을 담아 신뢰를 높이는 구성이에요.',
-    p60: '브랜드 이야기나 시리즈 3편으로 기억에 오래 남기는 집중 캠페인 구성이에요.',
-    corp: '브랜드 신뢰와 핵심 메시지를 본편과 파생 편집본으로 묵직하게 전하는 구성이에요.',
+    s15: '짧은 세로 영상 1편으로 SNS 피드에서 브랜드의 첫인상을 선명하게 전달하는 구성입니다.',
+    d30: '회사가 해결하려는 문제부터 일하는 모습까지 스토리를 담아 신뢰도를 높이는 구성입니다.',
+    p60: '브랜드 스토리나 시리즈 3편으로 오랜 여운을 남기는 집중 캠페인 구성입니다.',
+    corp: '브랜드 신뢰도와 핵심 메시지를 본편과 파생 편집본으로 무게감 있게 전달하는 구성입니다.',
   },
 };
 const TARGET_TEXT = { product: '제품의 핵심 장점', space: '매장의 핵심 매력', app: '서비스의 핵심 기능', brand: '브랜드의 첫인상' };
 // [올릴 곳][대안]: 대안이 고른 형식을 지원할 때만 「대안」으로 가리키고, 아니면 제공 가능한 구성을 말한다(GA1).
 const TAIL_TEXT = {
   wide: {
-    d30: '가로 16:9 비율이 꼭 필요하면 대안인 30초 광고와 편집본도 함께 봐 주세요.',
-    photo: '가로 16:9 영상이 꼭 필요하면 의뢰서에서 30초 광고와 편집본 구성으로 상담해 드려요.',
+    d30: '가로 16:9 비율이 필요하다면 대안인 30초 광고와 편집본을 함께 확인하세요.',
+    photo: '가로 16:9 영상이 필요하다면 의뢰서에서 30초 광고와 편집본 구성으로 상담할 수 있습니다.',
   },
   photo: {
-    photo: '사진이 꼭 필요하면 대안인 제품 광고 사진 5장도 함께 봐 주세요.',
-    d30: '사진 구성은 제품 광고 전용이라, 더 긴 영상이 필요하면 대안인 30초 광고와 편집본도 함께 봐 주세요.',
+    photo: '제품 사진이 필요하다면 대안인 제품 광고 사진 5장 구성을 함께 확인하세요.',
+    d30: '사진 구성은 제품 광고 전용입니다. 더 긴 영상이 필요하다면 대안인 30초 광고와 편집본을 함께 확인하세요.',
   },
   multi: {
-    d30: '여러 비율이 꼭 필요하면 대안인 30초 광고와 편집본으로 넓혀 볼 수 있어요.',
-    photo: '여러 비율 영상이 꼭 필요하면 의뢰서에서 30초 광고와 편집본 이상으로 상담해 드려요.',
+    d30: '여러 비율이 필요하다면 대안인 30초 광고와 편집본으로 활용 범위를 넓힐 수 있습니다.',
+    photo: '여러 비율 영상이 필요하다면 의뢰서에서 30초 광고와 편집본 이상의 구성으로 상담할 수 있습니다.',
   },
 };
 const PHOTO_PRODUCT_ONLY = '사진 구성은 제품 광고 전용';
 function expectedReason(cat, place, exp) {
   if (exp.notices.includes('photoOnly')) return REASON_TEXT.photoOnly;
   if (exp.main === 's15' && place !== 'short') {
-    return `고른 예산에 맞춰 ${TARGET_TEXT[cat]}을 가장 가볍게 시작하는 15초 세로 광고로 먼저 제안해요. ${TAIL_TEXT[place][exp.alt]}`;
+    return `고른 예산에 맞춰 ${TARGET_TEXT[cat]}을 가장 가볍게 시작하는 15초 세로 광고로 먼저 제안합니다. ${TAIL_TEXT[place][exp.alt]}`;
   }
   return cat === 'product' ? REASON_TEXT[exp.main] : CAT_REASON_TEXT[cat][exp.main];
 }
@@ -114,10 +114,10 @@ const FOOD_LINE = '식품·건강기능식품은 가상 전문가가 보증하�
 
 test('고를 거리는 판의 네 갈래 · 네 올릴 곳 · 여섯 예산 · 네 느낌 · 네 업종 그대로다', () => {
   assert.deepEqual(CATEGORIES.map((x) => x.label), ['제품 광고', '매장/공간', '앱/웹 서비스', '회사/브랜드 영상']);
-  assert.deepEqual(PLACES.map((x) => x.label), ['숏폼 9:16', '가로 영상 16:9', '상세페이지·배너 사진', '여러 비율 함께']);
+  assert.deepEqual(PLACES.map((x) => x.label), ['숏폼 9:16', '가로 영상 16:9', '상세페이지/배너 사진', '여러 비율 함께']);
   assert.deepEqual(BUDGETS.map((x) => x.label + (x.sub ? `(${x.sub})` : '')),
-    ['9.9만원부터(사진)', '29만원부터(15초)', '59만원부터(30초+편집본)', '149만원부터(60초·시리즈)', '250만원부터(기업 캠페인)', '아직 잘 모르겠어요']);
-  assert.deepEqual(FEELS.map((x) => x.label), ['이야기로 뭉클하게', '한눈에 시선 끌게', '웃으며 공유하게', '추천받고 싶어요']);
+    ['9.9만원부터(사진)', '29만원부터(15초)', '59만원부터(30초+편집본)', '149만원부터(60초, 시리즈)', '250만원부터(기업 캠페인)', '아직 정하지 못했습니다']);
+  assert.deepEqual(FEELS.map((x) => x.label), ['이야기로 뭉클하게', '한눈에 시선 끌게', '웃으며 공유하게', '추천 구성을 원합니다']);
   assert.deepEqual(INDUSTRIES.map((x) => x.label), ['식품/건강기능식품', '화장품/뷰티', '생활/가전', '기타']);
   assert.equal(STORE_KEY, 'synk.studioFit.v1');
   assert.equal(REQUEST_URL, 'https://workspace.synk.im/pulse-app/?start=request');
@@ -243,7 +243,7 @@ test('매장/공간 · 가로 16:9 · 29만원부터 · 한눈에 시선 끌게�
   const r = resultOf({ cat: 'space', place: 'wide', budget: 'b29', feel: 'hook' });
   assert.equal(r.main.code, 's15');
   assert.equal(r.alt.code, 'd30');
-  assert.equal(r.reason, '고른 예산에 맞춰 매장의 핵심 매력을 가장 가볍게 시작하는 15초 세로 광고로 먼저 제안해요. 가로 16:9 비율이 꼭 필요하면 대안인 30초 광고와 편집본도 함께 봐 주세요.');
+  assert.equal(r.reason, '고른 예산에 맞춰 매장의 핵심 매력을 가장 가볍게 시작하는 15초 세로 광고로 먼저 제안합니다. 가로 16:9 비율이 필요하다면 대안인 30초 광고와 편집본을 함께 확인하세요.');
   assert.match(r.reason, /예산/);
   assert.match(r.reason, /대안인 30초 광고와 편집본/);
   assert.ok(!r.reason.includes('제품') && !r.reason.includes('SNS 피드'));
@@ -258,7 +258,7 @@ test('GA1: 제품 광고 · 가로 16:9 · 29만원부터는 가로 영상이 �
   assert.equal(r.alt.code, 'photo');
   assert.ok(!r.reason.includes('대안'), r.reason);
   assert.ok(r.reason.includes('30초 광고와 편집본'), r.reason);
-  assert.equal(r.reason, '고른 예산에 맞춰 제품의 핵심 장점을 가장 가볍게 시작하는 15초 세로 광고로 먼저 제안해요. 가로 16:9 영상이 꼭 필요하면 의뢰서에서 30초 광고와 편집본 구성으로 상담해 드려요.');
+  assert.equal(r.reason, '고른 예산에 맞춰 제품의 핵심 장점을 가장 가볍게 시작하는 15초 세로 광고로 먼저 제안합니다. 가로 16:9 영상이 필요하다면 의뢰서에서 30초 광고와 편집본 구성으로 상담할 수 있습니다.');
   // 여러 비율도 같은 규칙
   const m = resultOf({ cat: 'product', place: 'multi', budget: 'b29', feel: 'hook' });
   assert.equal(m.alt.code, 'photo');
@@ -266,7 +266,7 @@ test('GA1: 제품 광고 · 가로 16:9 · 29만원부터는 가로 영상이 �
   // 사진 용도는 사진 대안을 가리킨다
   const ph = resultOf({ cat: 'product', place: 'photo', budget: 'b29', feel: 'hook' });
   assert.equal(ph.alt.code, 'photo');
-  assert.ok(ph.reason.endsWith('사진이 꼭 필요하면 대안인 제품 광고 사진 5장도 함께 봐 주세요.'), ph.reason);
+  assert.ok(ph.reason.endsWith('제품 사진이 필요하다면 대안인 제품 광고 사진 5장 구성을 함께 확인하세요.'), ph.reason);
 });
 
 test('GA1: 매장/공간 · 사진 · 29만원부터는 30초 영상을 사진 대안으로 안내하지 않고 사진이 제품 전용임을 밝힌다', () => {
@@ -274,8 +274,8 @@ test('GA1: 매장/공간 · 사진 · 29만원부터는 30초 영상을 사진 �
   assert.equal(r.main.code, 's15');
   assert.equal(r.alt.code, 'd30');
   assert.ok(r.reason.includes(PHOTO_PRODUCT_ONLY), r.reason);
-  assert.ok(!r.reason.includes('사진이 꼭 필요하면'), r.reason);
-  assert.equal(r.reason, '고른 예산에 맞춰 매장의 핵심 매력을 가장 가볍게 시작하는 15초 세로 광고로 먼저 제안해요. 사진 구성은 제품 광고 전용이라, 더 긴 영상이 필요하면 대안인 30초 광고와 편집본도 함께 봐 주세요.');
+  assert.ok(!r.reason.includes('제품 사진이 필요하다면'), r.reason);
+  assert.equal(r.reason, '고른 예산에 맞춰 매장의 핵심 매력을 가장 가볍게 시작하는 15초 세로 광고로 먼저 제안합니다. 사진 구성은 제품 광고 전용입니다. 더 긴 영상이 필요하다면 대안인 30초 광고와 편집본을 함께 확인하세요.');
 });
 
 test('GA1: 384조합 전수(업종 넷까지) 이유가 가리키는 대안이 고른 형식을 지원한다', () => {
@@ -290,7 +290,7 @@ test('GA1: 384조합 전수(업종 넷까지) 이유가 가리키는 대안이 �
       assert.ok(!/만원/.test(r.reason), tag);
       if (r.reason.includes('대안')) {
         // 「대안인 ○○」은 실제 대안 이름과 같아야 한다
-        const named = r.reason.match(/대안인 (.+?)(도|으로)/)?.[1];
+        const named = r.reason.match(/대안인 (.+?)(?: 구성을|을|를|도|으로)/)?.[1];
         assert.equal(named, r.alt.name, tag);
       }
       if (r.alt.code === 'photo') {
@@ -298,7 +298,7 @@ test('GA1: 384조합 전수(업종 넷까지) 이유가 가리키는 대안이 �
         assert.ok(!(r.reason.includes('대안') && (r.reason.includes('가로') || r.reason.includes('여러 비율'))), tag);
       } else if (p.id === 'photo') {
         // 사진이 필요한 손님에게 영상 대안을 사진 용도로 안내하지 않는다
-        assert.ok(!r.reason.includes('사진이 꼭 필요하면'), tag);
+        assert.ok(!r.reason.includes('제품 사진이 필요하다면'), tag);
         assert.ok(!/(상세페이지|배너|사진)[^.]*대안/.test(r.reason.replace(PHOTO_PRODUCT_ONLY, '')), tag);
         if (r.reason.includes('대안')) assert.ok(r.reason.includes(PHOTO_PRODUCT_ONLY), tag);
       }
@@ -323,7 +323,7 @@ test('준비 메모는 일곱 칸과 의뢰서 주소만 담는다', () => {
     '3. 꼭 넣을 제품 설명 한 줄과 판매 주소',
     `의뢰서: ${REQUEST_URL}`,
   ].join('\n'));
-  assert.equal(NOTICES.photoOnly, '제품 광고 사진 5장은 제품 광고 전용이라, 영상으로 가장 가볍게 시작하는 구성으로 안내해요.');
+  assert.equal(NOTICES.photoOnly, '제품 광고 사진 5장은 제품 광고 전용 상품이므로, 가장 가볍게 시작할 수 있는 영상 구성으로 안내합니다.');
 });
 
 test('식품/건강기능식품 주의 문구는 제품 광고에서만 붙고, 기본 안내에 제작 오류 수정과 답변 시간이 있다', () => {
@@ -410,8 +410,9 @@ test('공개 화면 소스에 런칭가 · 월 묶음 · 확정 약속 · 제작
   ];
   for (const f of files) {
     let text = fs.readFileSync(path.join(HERE, f), 'utf8');
-    // 진단서 규칙 표는 손님 글에서 「보장」 같은 표현을 찾아 알려 주는 쪽이라 그 낱말을 담는다. 그 밖의 금지 표현은 똑같이 막는다
+    // 진단서 규칙 표는 손님 글에서 「보장」 같은 표현을 찾아 알려 주는 쪽이라 그 낱말을 담는다. 공식 브랜드 SVG 로고·파비콘 파일 경로만 제외하고 고객 문구의 SVG 언급은 막는다
     if (f === 'audit.mjs') text = text.replace(/보장/g, '');
+    text = text.replace(/\.\/assets\/brand\/(?:synk-master-dark|favicon)\.svg/g, '').replace(/type="image\/svg\+xml"/g, '');
     for (const re of banned) assert.ok(!re.test(text), `${f}: ${re}`);
   }
   // 정가 숫자는 지금 판매가 다섯 가지 밖의 「만원」을 쓰지 않는다
@@ -622,15 +623,15 @@ test('CA7 · CA8 · CA10 · CA11 · CA12 · GA9 · CA14: 보내는 중 초점 ·
   assert.match(app, /if \(auditState\.busy\) return;/);
   assert.equal(app.match(/둘 중 하나 필수/g)?.length, 1);
   assert.equal(app.match(/need: 'one'/g)?.length, 2);
-  assert.ok(app.includes('고르신 내용은 이 창에만 남아요. 진단서를 신청하실 때는 고른 업종과 적어 주신 내용(동의 시 이메일 포함)만 보내요.'));
-  const ph = /\.audit-field input::placeholder, \.audit-field textarea::placeholder \{ color: rgba\(11, 27, 48, \.(\d+)\)/.exec(css);
+  assert.ok(app.includes('선택한 내용은 이 창에만 임시 저장됩니다. 진단서 신청 시 선택한 업종과 입력 내용(동의 시 이메일 포함)만 전송됩니다.'));
+  const ph = /\.audit-field input::placeholder, \.audit-field textarea::placeholder \{ color: rgba\(11, (?:27, 48|11, 11), \.(\d+)\)/.exec(css);
   assert.ok(ph && Number(`0.${ph[1]}`) >= 0.66, '흐린 안내 글 대비 4.5:1 이상');
   assert.match(css, /\.audit-privacy a \{[^}]*text-decoration: none;[^}]*\}/);
   assert.ok(!/\.audit-privacy a \{[^}]*border-bottom/.test(css));
   assert.match(css, /\.primary\[aria-disabled="true"\]/);
   assert.match(app, /raw\.textContent = text; raw\.hidden = false; selectNode\(raw\);/);
   for (const [f, text] of [['app.js', app], ['core.mjs', core]]) {
-    for (const m of text.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=3$/, `${f}: ${m[1]}`);
+    for (const m of text.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=4$/, `${f}: ${m[1]}`);
   }
   for (const word of ['조심할 표현', '강점 ']) assert.ok(!app.includes(word) && !buildLocalAudit({ productName: 'a', productText: '바삭해요 최고' }).summary.includes(word), word);
 });
@@ -672,9 +673,9 @@ test('진단서 글: 네 덩이와 면책 고지, 의뢰서용은 준비 메모�
 
 test('진단서 화면: 네 칸 · 선택 동의 · 숨은 칸 · 복사와 의뢰서 단추 · 서버가 막히면 이 화면 진단서', () => {
   const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
-  for (const text of ['내 제품 광고 진단서 한 장 받기', '제품이나 매장 이름', '제품 판매 페이지 주소', '제품 설명 직접 붙여 넣기',
-    '스마트스토어처럼 주소 자동 읽기가 막힌 페이지는 제품 특징 3~5줄을 그대로 붙여 넣어 주세요.',
-    '진단서를 메일로 보관하고 SYNK 광고 활용 소식을 받아 볼게요 (선택)', '진단서 복사하기', '이 내용으로 의뢰서 열기',
+  for (const text of ['내 제품 광고 진단서 1장 받기', '제품이나 매장 이름', '제품 판매 페이지 주소', '제품 설명 직접 붙여 넣기',
+    '스마트스토어처럼 주소 자동 읽기가 막힌 페이지는 제품 특징 3~5줄을 그대로 붙여 넣으세요.',
+    '진단서를 이메일로 보관하고 SYNK 광고 활용 소식을 받습니다 (선택)', '진단서 복사하기', '이 내용으로 의뢰서 열기',
     '소비자가 끌릴 핵심 매력 3가지', '주의할 광고 표현 점검', '첫 3초 시선 잡는 도입부 문장 3가지']) {
     assert.ok(app.includes(text), text);
   }
@@ -895,22 +896,22 @@ test('recommend(): 갈래 · 올릴 곳 · 예산만으로 결정표의 1순위 
   assert.equal(recommend(null), null);
 });
 
-test('캐시 버전 ?v=3: app.js는 core.mjs?v=3에서 예전 판 이름만 읽고, 승계 모듈 handoff.mjs?v=3을 정적으로 읽는다(변수 동적 import 없음)', () => {
+test('캐시 버전 ?v=4: app.js는 core.mjs?v=4에서 예전 판 이름만 읽고, 승계 모듈 handoff.mjs?v=4을 정적으로 읽는다(변수 동적 import 없음)', () => {
   const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
   const OLD_CORE = ['cleanPick', 'isComplete', 'isDimBudget', 'resultOf', 'memoOf', 'makeStore', 'whatLabel', 'labelOf', 'auditRequestText', 'requestUrlOf'];
-  const m = /import \{([^}]*)\} from '\.\/core\.mjs\?v=3';/.exec(app);
+  const m = /import \{([^}]*)\} from '\.\/core\.mjs\?v=4';/.exec(app);
   assert.ok(m);
   for (const name of m[1].split(',').map((x) => x.trim()).filter(Boolean)) assert.ok(OLD_CORE.includes(name), `예전 core.mjs에 없는 이름: ${name}`);
   assert.ok(!/HANDOFF_MODULE/.test(app) && !/import\(/.test(app), '변수 동적 import를 쓰지 않는다');
-  assert.match(app, /import \{[^}]*HANDOFF_REDEEM_URL[^}]*\} from '\.\/handoff\.mjs\?v=3';/);
+  assert.match(app, /import \{[^}]*HANDOFF_REDEEM_URL[^}]*\} from '\.\/handoff\.mjs\?v=4';/);
   assert.match(app, /window\.history\.replaceState\(window\.history\.state, '', cleanHandoffUrl\(snap\)\)/);
   assert.ok(!/pathname \+ window\.location\.hash/.test(app), '검색 칸 전체(utm_*)를 지우던 정리 방식은 쓰지 않는다');
   const mod = fs.readFileSync(path.join(HERE, 'handoff.mjs'), 'utf8');
-  assert.match(mod, /^import \* as core from '\.\/core\.mjs\?v=3';$/m);
+  assert.match(mod, /^import \* as core from '\.\/core\.mjs\?v=4';$/m);
   assert.ok(!/import \{[^}]*\} from '\.\/core\.mjs/.test(mod), 'core에서 이름을 꺼내 읽지 않는다(예전 판이면 SyntaxError)');
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
-  assert.match(html, /<link rel="stylesheet" href="\.\/style\.css\?v=3">/);
-  assert.match(html, /<script type="module" src="\.\/app\.js\?v=3"><\/script>/);
+  assert.match(html, /<link rel="stylesheet" href="\.\/style\.css\?v=4">/);
+  assert.match(html, /<script type="module" src="\.\/app\.js\?v=4"><\/script>/);
   assert.ok(!/(app\.js|style\.css)\?v=2/.test(html));
 });
 
@@ -1047,17 +1048,17 @@ test('8. 실제 공개사본.mjs로 /studio/fit/ 공개 사본을 임시 폴더�
   const 화면 = path.join(made, 'studio/fit');
   for (const f of ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'style.css', 'core-action.mjs']) assert.ok(fs.existsSync(path.join(화면, f)), f);
   assert.deepEqual(fs.readFileSync(path.join(화면, 'handoff.mjs')), fs.readFileSync(path.join(HERE, 'handoff.mjs')));
-  assert.match(fs.readFileSync(path.join(화면, 'index.html'), 'utf8'), /src="\.\/app\.js\?v=3"/);
+  assert.match(fs.readFileSync(path.join(화면, 'index.html'), 'utf8'), /src="\.\/app\.js\?v=4"/);
 });
 
-test('8. 캐시 ?v=3 일괄: index.html의 app.js · style.css, app.js · core.mjs · handoff.mjs의 모듈 주소가 모두 ?v=3', () => {
+test('8. 캐시 ?v=4 일괄: index.html의 app.js · style.css, app.js · core.mjs · handoff.mjs의 모듈 주소가 모두 ?v=4', () => {
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
-  for (const m of html.matchAll(/(?:src|href)="\.\/((?:app\.js|style\.css)[^"]*)"/g)) assert.match(m[1], /\?v=3$/, m[1]);
+  for (const m of html.matchAll(/(?:src|href)="\.\/((?:app\.js|style\.css)[^"]*)"/g)) assert.match(m[1], /\?v=4$/, m[1]);
   for (const f of ['app.js', 'core.mjs', 'handoff.mjs']) {
     const text = fs.readFileSync(path.join(HERE, f), 'utf8');
     const refs = [...text.matchAll(/from '(\.\/[^']+)'/g)].map((m) => m[1]);
     assert.ok(refs.length, f);
-    for (const r of refs) assert.match(r, /\?v=3$/, `${f}: ${r}`);
+    for (const r of refs) assert.match(r, /\?v=4$/, `${f}: ${r}`);
   }
 });
 

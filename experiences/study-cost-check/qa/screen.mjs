@@ -908,7 +908,7 @@ try {
     assert.equal(await page.locator('.hero').count(), 0);
     await page.locator('#funds').fill('1800');
     await page.locator('#funds').press('Enter');
-    await page.locator('.err[role=alert]').filter({ hasText: '먼저 골라' }).waitFor();
+    await page.locator('.err[role=alert]').filter({ hasText: '먼저 선택' }).waitFor();
     await page.locator('[data-key="track:undergraduate"]').click();
     await page.locator('[data-key="topik:4"]').click();
     await page.locator('#btn-copy').waitFor();
@@ -924,7 +924,7 @@ try {
     await page.goto(site.href);
     await page.locator('[data-key="track:undergraduate"]').click();
     await page.locator('[data-key="chip:1600"]').click();
-    await page.locator('.err[role=alert]').filter({ hasText: '먼저 골라' }).waitFor();
+    await page.locator('.err[role=alert]').filter({ hasText: '먼저 선택' }).waitFor();
     await page.locator('#funds').fill('1800');
     assert.equal(await page.locator('.seg.is-chips button[aria-pressed=true]').count(), 0, '직접 입력 뒤 칩 풀림');
     assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem('synk.studyCostCheck.v1')).fundsManwon), 1800, '적는 즉시 자금 값');
