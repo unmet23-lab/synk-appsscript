@@ -682,7 +682,7 @@ test('CA15 · GA17: 동봉 motif-node 심볼릭 링크 · 변조 해시 거부, 
   assert.throws(() => resolveReleaseMotifNode({ motifNodeDir: path.join(env.root, 'missing-dir') }, { platform: 'win32', arch: 'x64' }), /does not exist/);
   assert.throws(() => resolveReleaseMotifNode({ allowMissingMotifNode: 'maybe' }, { platform: 'win32', arch: 'x64' }), /allow-missing-motif-node/);
   const buildSource = fs.readFileSync(path.join(__dirname, '..', 'tools', 'build-platform-release.cjs'), 'utf8');
-  assert.match(buildSource, /asarUnpack:\[\.\.\.MOTIF_ASAR_UNPACK\]/);
+  assert.match(buildSource, /asarUnpack:\[\.\.\.MOTIF_ASAR_UNPACK(?:,[^\]]*)?\]/);
 });
 
 // ---- packaging (GC/CC/Carbon C) ----
