@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYNK 사전예약 — 2027년 2월 출시</title>
+<meta name="robots" content="noindex">
+<meta name="synk-visit-scope" content="excluded">
+<link rel="canonical" href="https://synk.im/reserve/">
+<meta http-equiv="refresh" content="0; url=/reserve/?from=lab-topik4&amp;notice=topik4">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png">
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var raw = String(q.get('from') || '').trim().toLowerCase();
+  var from = /^[a-z0-9][a-z0-9-]{0,39}$/.test(raw) ? ('topik4-' + raw).slice(0, 40).replace(/-+$/, '') : 'lab-topik4';
+  var out = new URLSearchParams();
+  out.set('from', from);
+  var lang = q.get('lang');
+  if (lang === 'ko' || lang === 'mn' || lang === 'en') {
+    out.set('lang', lang);
+  } else if (/-mn$/.test(raw)) {
+    out.set('lang', 'mn');
+  }
+  out.set('notice', 'topik4');
+  location.replace('/reserve/?' + out.toString());
+})();
+</script>
+<style>body{margin:0;padding:48px 24px;font:500 17px/1.6 system-ui,-apple-system,sans-serif;color:#1d1d1f;background:#ffffff;word-break:keep-all}main{max-width:560px;margin:0 auto}h1{font-size:22px;margin:0 0 12px}a{color:#1d1d1f;font-weight:700}</style>
+</head>
+<body>
+<main>
+<h1>SYNK 사전예약</h1>
+<p>TOPIK 4급 온라인 반은 열지 않기로 했습니다. 관심을 보내 주셔서 감사합니다. SYNK는 2027년 2월에 정식으로 문을 엽니다.</p>
+<p lang="mn">TOPIK 4-р түвшний онлайн ангийг нээхгүй байхаар шийдлээ. SYNK 2027 оны 2-р сард албан ёсоор нээгдэнэ.</p>
+<p><a href="/reserve/?from=lab-topik4&amp;notice=topik4">SYNK 사전예약 · Урьдчилан бүртгүүлэх →</a></p>
+</main>
+</body>
+</html>
