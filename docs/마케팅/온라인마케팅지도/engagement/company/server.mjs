@@ -405,20 +405,25 @@ export function createCompanyApp(options={}) {
     },
   }});
   // 메신저 구판(direct-task-service.mjs 미포함 배포판 포함)에서도 삭제 취소된 requestId의 뒤늦은 할 일 생성 자체를 410으로 차단한다.
-  // rawRemoveTask의 권한·형식·409(파일 첨부 등) 검사를 통과한 유효 호출에만 취소 영수증을 기록한다.
+  // UUID를 소문자로 정규화하고, company.sqlite BEGIN IMMEDIATE 거래로 생성·취소를 직렬화해 두 프로세스 경합을 막는다.
   const rawCreateTask=messenger.createTaskForCompanyUser,rawRemoveTask=messenger.removeTaskForCompanyUser;
-  const cancelKey=(companyUserId,requestId)=>typeof companyUserId==='string'&&companyUserId&&typeof requestId==='string'&&requestId?`${companyUserId}:${requestId}`:null;
-  messenger.removeTaskForCompanyUser=(companyUserId,input)=>{
+  const inCancelTx=fn=>store.db.isTransaction?fn():store.transaction(fn);
+  const cancelKey=(companyUserId,requestId)=>{
+    if(typeof companyUserId!=='string'||!companyUserId||typeof requestId!=='string')return null;
+    const norm=requestId.trim().toLowerCase();
+    return norm?`${companyUserId}:${norm}`:null;
+  };
+  messenger.removeTaskForCompanyUser=(companyUserId,input)=>inCancelTx(()=>{
     const res=rawRemoveTask(companyUserId,input);
     const key=cancelKey(companyUserId,input?.requestId);
     if(key)store.put('directTaskCancellations',key,{id:key,cancelledAt:clock()});
     return res;
-  };
-  messenger.createTaskForCompanyUser=(companyUserId,input)=>{
+  });
+  messenger.createTaskForCompanyUser=(companyUserId,input)=>inCancelTx(()=>{
     const key=cancelKey(companyUserId,input?.requestId);
     if(key&&store.get('directTaskCancellations',key))throw httpError('처음 등록한 업무가 지워졌거나 취소됐어요. 새 업무로 등록해 주세요.',410);
     return rawCreateTask(companyUserId,input);
-  };
+  });
   const legacyPort=options.legacyMessengerPort??integrationConfig.legacyMessengerPort;
   if(legacyPort!==undefined&&(!Number.isInteger(legacyPort)||legacyPort<1||legacyPort>65535||legacyPort===port))throw new Error('이전 메신저 연결 포트를 확인해 주세요.');
   const redirectServer=legacyPort===undefined?null:createServer((req,res)=>{
