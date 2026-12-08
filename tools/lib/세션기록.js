@@ -145,6 +145,70 @@ function 코덱스머리(파일, 조각) {
   } finally { fs.closeSync(fd); }
 }
 
+/**
+ * exec 머리인 Codex 기록이 정말 한 번 돈 exec인지 기록 전체를 줄 단위로 훑어 본다. 한 번 도는 exec는 turn_context 줄과
+ * event_msg의 task_started(새 판은 turn_started) 줄이 각각 하나뿐이고, 사람 표식이 선 사용자 줄(회고어댑터가 사람 줄로 고르는 두 꼴:
+ * event_msg의 user_message, event_msg item_completed의 UserMessage)도 꼴마다 하나(한 턴 몫)뿐이다. `codex resume`으로 사람이 이어
+ * 쓰면 턴이 늘어 이 줄들이 더 생긴다. 줄마다 JSON을 풀어 구조 칸만 보고 글은 보지 않는다.
+ * 턴 표식은 줄 수가 아니라 서로 다른 payload.turn_id 수로 센다(Codex는 한 턴 안에서 자동 압축 뒤 같은 턴의 turn_context를 다시 적는다).
+ *   turn_id가 없는 표식 줄은 줄마다 다른 턴으로 친다(보수 쪽).
+ * 돌려줌: 한 턴이면 { 끝 }(센 마지막 완결 줄의 끝 바이트 — 회고뽑기는 이 앞에서 시작한 줄만 프로그램 세션으로 센다. 판정한 뒤 덧붙은 줄은 말씀으로 읽는다),
+ *   넘으면 '이어씀', 풀지 못한 완결 줄이나 줄 상한(64MB)을 넘는 줄이 있으면 '못 셈'(둘 다 보수 쪽: 표시를 달지 않는다).
+ * 쓰이는 중인 끝 줄(줄바꿈이 아직 없는 꼬리)은 회고뽑기도 읽지 않으니 세지 않는다.
+ */
+function 코덱스한턴(파일, 조각, 크기) {
+  const 줄최대 = 64 * 1024 * 1024;
+  const 셈 = { user_message: 0, UserMessage: 0 };
+  const 턴 = { turn_context: new Set(), task_started: new Set(), turn_started: new Set() };
+  let 이름없는턴 = 0;
+  const 줄보기 = (줄) => {
+    let o;
+    try { o = JSON.parse(줄.toString('utf8')); } catch { return '못 셈'; }
+    const p = o && typeof o === 'object' ? o.payload : null;
+    let 칸 = null;
+    if (o?.type === 'turn_context') 칸 = 'turn_context';
+    else if (o?.type === 'event_msg' && p && typeof p === 'object') {
+      if (['task_started', 'turn_started', 'user_message'].includes(p.type)) 칸 = p.type;
+      else if (p.type === 'item_completed' && p.item?.type === 'UserMessage') 칸 = 'UserMessage';
+    }
+    if (칸 && 턴[칸]) {
+      const 턴id = p?.turn_id ?? p?.turn_attribution?.turn_id;
+      const id = typeof 턴id === 'string' && 턴id ? 턴id : `이름없음:${이름없는턴++}`;
+      턴[칸].add(id);
+      if (턴[칸].size > 1) return '이어씀';
+    } else if (칸 && ++셈[칸] > 1) return '이어씀';
+    return null;
+  };
+  const fd = fs.openSync(파일, 'r');
+  try {
+    let 모음 = [];
+    let 길이 = 0;
+    let 큼 = false;
+    let 끝 = 0;
+    for (let pos = 0; pos < 크기;) {
+      const n = fs.readSync(fd, 조각, 0, Math.min(조각.length, 크기 - pos), pos);
+      if (n <= 0) break;
+      pos += n;
+      let s = 0;
+      for (let e = 조각.indexOf(10, s); e !== -1 && e < n; s = e + 1, e = 조각.indexOf(10, s)) {
+        if (큼 || 길이 + (e - s) > 줄최대) return '못 셈';
+        const 줄 = 길이 ? Buffer.concat([...모음, 조각.subarray(s, e)]) : 조각.subarray(s, e);
+        모음 = [];
+        길이 = 0;
+        if (줄.length) {
+          const r = 줄보기(줄);
+          if (r) return r;
+        }
+        끝 = pos - n + e + 1;
+      }
+      if (s < n) {
+        if (길이 + (n - s) > 줄최대) { 큼 = true; 모음 = []; 길이 = 0; } else { 모음.push(Buffer.from(조각.subarray(s, n))); 길이 += n - s; }
+      }
+    }
+    return { 끝 };
+  } finally { fs.closeSync(fd); }
+}
+
 function 코덱스목록(홈, 소속, 이후, 결과, 못오름, 선택) {
   // 이 PC의 보통 머리말은 약 29 KB다. 목록 한 번에 하나의 읽기 버퍼를 재사용한다.
   const 머리버퍼 = Buffer.allocUnsafe(32 * 1024);
@@ -164,7 +228,18 @@ function 코덱스목록(홈, 소속, 이후, 결과, 못오름, 선택) {
           if (!st.isFile() || st.mtimeMs < 이후) continue;
           const m = 코덱스머리(파일, 머리버퍼);
           if ((m.source && typeof m.source === 'object' && Object.hasOwn(m.source, 'subagent')) || ['subagent', 'guardian_review'].includes(m.thread_source)) continue;
-          if (소속(m.cwd)) 결과.push(파일정보(파일, m.id, 'Codex', m.cwd, st));
+          if (!소속(m.cwd)) continue;
+          const 정보 = 파일정보(파일, m.id, 'Codex', m.cwd, st);
+          // 프로그램이 띄운 세션(codex exec): 첫 줄 session_meta의 구조 칸 두 값을 본다(글자 그대로 같을 때만. 대소문자 · 빈 값은 아니다).
+          // 그 머리여도 `codex resume`으로 사람이 이어 쓴 기록(턴이 둘 이상, 코덱스한턴)에는 표시를 달지 않고 프로그램이음만 단다(못 센 기록은 둘 다 달지 않는다).
+          // 그 기록의 사람 줄은 첫 exec 지시문까지 모두 말씀으로 읽힌다(사람이 끼어든 것으로 보는 보수 쪽).
+          // 세션을 빼지 않고 표시만 달아, 회고뽑기가 그 세션의 사람 줄을 줄마다 「프로그램 세션」 거르개로 센다.
+          if (m.source === 'exec' || m.originator === 'codex_exec') {
+            const 한턴 = 코덱스한턴(파일, 머리버퍼, st.size);
+            if (한턴 && typeof 한턴 === 'object') { 정보.프로그램 = true; 정보.프로그램끝 = 한턴.끝; }
+            else if (한턴 === '이어씀') 정보.프로그램이음 = true;
+          }
+          결과.push(정보);
         } catch (e) { 못오름추가(못오름, 파일, e); }
       }
     }

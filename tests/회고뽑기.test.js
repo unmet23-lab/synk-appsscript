@@ -2929,7 +2929,7 @@ test('대기가 합계 아래 드러내는 줄 일곱(사람 표식 줄 · 막�
   const d = 제이슨.드러냄;
   const 최근 = new Date(가시작 + 5 * 60000).toISOString();
   // 말씀 셋은 가의 둘과 늦은 기록 라의 하나다(라의 말은 닷새 넘게 전이라 최근은 그대로 가의 것이다).
-  assert.deepEqual(d.표식, { 수: 6, 말씀: 3, 자동말: 1, 지시문: 1, 빈글: 1, 최근, 물음답: 0, 고른답: 0, 답대신: 0 });
+  assert.deepEqual(d.표식, { 수: 6, 말씀: 3, 자동말: 1, 지시문: 1, 빈글: 1, 프로그램: 0, 최근, 물음답: 0, 고른답: 0, 답대신: 0 });
   const 라줄 = 제이슨.세션.find((x) => x.세션.startsWith('9d9d9d04'));
   assert.deepEqual([라줄.늦음, 라줄.무인, 라줄.사람말수, 라줄.시작바이트, 라줄.끝바이트], [true, false, 1, 첫줄끝, fs.statSync(라경로).size]);
   assert.deepEqual([d.막힘.세션, d.막힘.줄, d.막힘.까닭, d.막힘.이름, d.막힘.가장오래날], [1, 1, { 종류: 1 }, [{ 까닭: '종류', 이름: 'mystery-kind', 수: 1 }], 3]);
@@ -2945,7 +2945,7 @@ test('대기가 합계 아래 드러내는 줄 일곱(사람 표식 줄 · 막�
   // 사람이 읽는 줄은 --json과 같은 값이다.
   const KST글 = new Date(Date.parse(최근) + 9 * 시).toISOString().slice(0, 16).replace('T', ' ');
   const 줄들 = [
-    `  사람 표식 줄 ${d.표식.수}개(말씀 ${d.표식.말씀}, 자동말 ${d.표식.자동말}, 지시문 ${d.표식.지시문}, 빈 글 ${d.표식.빈글}) · 가장 최근 ${KST글} KST · 물음에 적으신 답 0 · 보기로 고르신 답 0`,
+    `  사람 표식 줄 ${d.표식.수}개(말씀 ${d.표식.말씀}, 자동말 ${d.표식.자동말}, 지시문 ${d.표식.지시문}, 빈 글 ${d.표식.빈글}, 프로그램 세션 ${d.표식.프로그램}) · 가장 최근 ${KST글} KST · 물음에 적으신 답 0 · 보기로 고르신 답 0`,
     `  막힌 세션 ${d.막힘.세션}개 · 모르는 줄 ${d.막힘.줄}줄(처음 보는 맨 위 type 1; 이름 종류 mystery-kind 1) · 가장 오래 막힌 날 ${d.막힘.가장오래날}일`,
     `  14일을 넘겨 읽지 않고 넘기는 말 ${d.옛말}개`,
     `  조용하지 않아 이번에 건너뛴 기록 ${d.안조용.기록}개 · 가장 오래 못 읽은 날 ${d.안조용.가장오래날}일 · 끊어 읽을 기록 ${d.안조용.늦음}개 · 가장 오래 기다린 말 ${d.안조용.말가장오래날}일`,
@@ -2973,7 +2973,7 @@ test('대기가 합계 아래 드러내는 줄 일곱(사람 표식 줄 · 막�
   const 빈돌림 = 가짜환경(빈뿌리, path.join(임시, 'state-quiet', '진행.json'));
   const 빈제이슨 = JSON.parse(빈돌림('대기', '--json').stdout).드러냄;
   assert.deepEqual(빈제이슨, {
-    표식: { 수: 1, 말씀: 1, 자동말: 0, 지시문: 0, 빈글: 0, 최근: new Date(가시작).toISOString(), 물음답: 0, 고른답: 0, 답대신: 0 },
+    표식: { 수: 1, 말씀: 1, 자동말: 0, 지시문: 0, 빈글: 0, 프로그램: 0, 최근: new Date(가시작).toISOString(), 물음답: 0, 고른답: 0, 답대신: 0 },
     막힘: { 세션: 0, 줄: 0, 까닭: {}, 이름: [], 가장오래날: null },
     옛말: 0,
     안조용: { 기록: 0, 가장오래날: null, 늦음: 0, 말가장오래날: null },
@@ -2988,7 +2988,7 @@ test('대기가 합계 아래 드러내는 줄 일곱(사람 표식 줄 · 막�
   const 빈줄 = 빈글.stdout.split(/\r?\n/);
   const 빈합계 = 빈줄.findIndex((x) => x.startsWith('  합계: '));
   assert.deepEqual(빈줄.slice(빈합계 + 1).filter(Boolean), [
-    `  사람 표식 줄 1개(말씀 1, 자동말 0, 지시문 0, 빈 글 0) · 가장 최근 ${new Date(가시작 + 9 * 시).toISOString().slice(0, 16).replace('T', ' ')} KST · 물음에 적으신 답 0 · 보기로 고르신 답 0`,
+    `  사람 표식 줄 1개(말씀 1, 자동말 0, 지시문 0, 빈 글 0, 프로그램 세션 0) · 가장 최근 ${new Date(가시작 + 9 * 시).toISOString().slice(0, 16).replace('T', ' ')} KST · 물음에 적으신 답 0 · 보기로 고르신 답 0`,
     '  회고가 가르친 종류 0개',
   ]);
 });
@@ -6715,6 +6715,207 @@ test('Codex와 Antigravity의 가상 원문을 같은 발췌로 뽑고 파일의
     assert.equal(항목.시작바이트, 첫.세션.find((x) => x.기록 === 항목.기록).끝바이트);
     assert.equal(항목.사람말수, 1);
   }
+});
+
+// Codex 기록 꾸미기(프로그램 세션 시험 둘이 함께 쓴다). 첫 줄 session_meta의 칸만 바꿔 쓴다.
+function 코덱스틀(t, 이름) {
+  const 임시 = 임시폴더(t, 이름);
+  const 옵션 = {
+    저장소: path.join(임시, '작업'), 기록뿌리: path.join(임시, 'claude'),
+    코덱스홈: path.join(임시, 'codex'), 제미나이홈: path.join(임시, 'gemini'),
+    진행경로: path.join(임시, 'state', '진행.json'), 출력: path.join(임시, 'out'), 조용: 0,
+  };
+  const 시각 = new Date(Date.now() - 3600000).toISOString();
+  const id = (n) => 'eeeeeeee-0000-0000-0000-' + String(n).padStart(12, '0');
+  const 사건 = (type, payload) => ({ timestamp: 시각, type, payload });
+  const 경로들 = {};
+  return {
+    임시, 옵션, id, 경로들,
+    사용자: (text, n) => 사건('event_msg', { type: 'item_completed', item: { type: 'UserMessage', id: 'turn-' + n, content: [{ type: 'text', text }] } }),
+    옛사용자: (message) => 사건('event_msg', { type: 'user_message', message }),
+    코덱스답: (text) => 사건('event_msg', { type: 'item_completed', item: { type: 'AgentMessage', content: [{ type: 'Text', text }] } }),
+    메타: (n, 칸) => 사건('session_meta', { id: id(n), cwd: 옵션.저장소, ...칸 }),
+    // 턴 표식: 한 번 도는 exec 기록에는 각각 하나뿐이다(codex resume으로 이어 쓰면 늘어난다).
+    턴맥락: () => 사건('turn_context', { cwd: 옵션.저장소, model: 'gpt' }),
+    턴시작: (type = 'task_started') => 사건('event_msg', { type }),
+    rollout(n, 머리, 행) {
+      const 파일 = path.join(옵션.코덱스홈, 'sessions', '2026', '12', '08', 'rollout-day-' + id(n) + '.jsonl');
+      fs.mkdirSync(path.dirname(파일), { recursive: true });
+      fs.writeFileSync(파일, [머리, ...행].map((o) => JSON.stringify(o)).join('\n') + '\n');
+      경로들[n] = 파일;
+      return 파일;
+    },
+  };
+}
+// 사람 세션과 프로그램 세션의 첫 말 글을 똑같이 둔다(낱말로 가르지 않는다는 것을 보인다).
+const 의뢰같은말 = '이 묶음을 검수해 줘. 의뢰문이다.';
+
+test('프로그램이 띄운 Codex 세션(첫 줄 session_meta의 source exec · originator codex_exec)의 사람 줄은 말씀 0, 「프로그램 세션」 거르개의 수로 세고 마침 --무인으로 넘긴다', (t) => {
+  const { 옵션, id, 경로들, 사용자, 옛사용자, 코덱스답, 메타, rollout } = 코덱스틀(t, 'codex-exec');
+  rollout(1, 메타(1, { source: 'exec', originator: 'codex_exec' }), [사용자(의뢰같은말, 1), 옛사용자(의뢰같은말), 코덱스답('검수했습니다.')]);
+  // 이웃 입력: 두 칸 가운데 하나만 맞아도 프로그램 세션이다. 대소문자가 다르거나 빈 값이면 알려진 표식이 아니라 사람 세션으로 읽는다.
+  rollout(3, 메타(3, { originator: 'codex_exec' }), [사용자('짧은 부탁', 1)]);
+  rollout(4, 메타(4, { source: 'exec', originator: 'Codex Desktop' }), [사용자('짧은 부탁', 1)]);
+  rollout(5, 메타(5, { source: 'EXEC', originator: 'Codex_Exec' }), [사용자('짧은 부탁', 1)]);
+  rollout(6, 메타(6, { source: '', originator: '' }), [사용자('짧은 부탁', 1)]);
+  // 첫 줄이 session_meta가 아니거나 payload가 없으면 지금처럼 목록에 올리지 못한 자리로 드러난다(조용히 어느 쪽으로도 읽지 않는다).
+  rollout(7, 사용자('머리 없는 기록', 1), [메타(7, { source: 'exec' })]);
+  rollout(8, { timestamp: new Date().toISOString(), type: 'session_meta' }, [사용자('payload 없는 머리', 1)]);
+
+  // 주 스레드와 일꾼 스레드가 같은 셈을 낸다.
+  for (const 일꾼 of [{}, { 일꾼: 2, 일꾼문턱: 0 }]) {
+    const 대기 = 회고.대기({ ...옵션, ...일꾼, 캐시쓰기: false });
+    const 셈 = Object.fromEntries(대기.세션.map((x) => [x.세션, [x.사람말수, x.걸러냄['프로그램 세션'] || 0, x.무인, Boolean(x.프로그램)]]));
+    assert.deepEqual(셈, {
+      [id(1)]: [0, 2, true, true],
+      [id(3)]: [0, 1, true, true],
+      [id(4)]: [0, 1, true, true],
+      [id(5)]: [1, 0, false, false],
+      [id(6)]: [1, 0, false, false],
+    });
+    assert.deepEqual([대기.드러냄.표식.프로그램, 대기.드러냄.표식.말씀, 대기.드러냄.표식.수], [4, 2, 6]);
+    assert.deepEqual(대기.못오름.map((x) => x.자리).sort(), [경로들[7], 경로들[8]].sort());
+    // 일꾼을 요청한 돌림은 기록 다섯을 모두 일꾼 스레드가 훑었는지 본다(주 스레드가 직접 훑고 같은 셈을 내도 지나가지 않게).
+    if (일꾼.일꾼) assert.deepEqual([대기.훑기.일꾼결과, 대기.훑기.직접], [5, 0], '일꾼 스레드로 훑지 않았다');
+  }
+  // 뽑기: --다음은 프로그램 세션을 고르지 않고, 경로로 직접 줘도 말씀 0이라 발췌가 없다.
+  assert.deepEqual(회고.뽑기({ ...옵션, 다음: 10 }).세션.map((x) => x.세션).sort(), [id(5), id(6)]);
+  const 직접 = 회고.뽑기({ ...옵션, 출력: path.join(옵션.출력, '..', '직접'), 세션들: [경로들[1]] });
+  assert.deepEqual(직접.세션.map((x) => [x.세션, x.사람말수, x.발췌.length]), [[id(1), 0, 0]]);
+  // 마침 --무인이 프로그램 세션을 끝까지 읽은 것으로 넘기고, 다음 대기에는 남지 않는다.
+  assert.deepEqual(회고.마침({ ...옵션, 무인: true, 실행: true }).바꿈.map((x) => x.세션).sort(), [id(1), id(3), id(4)]);
+  assert.deepEqual(회고.대기({ ...옵션, 캐시쓰기: false }).세션.map((x) => x.세션).sort(), [id(5), id(6)]);
+});
+
+test('Codex Desktop(originator Codex Desktop · source vscode)의 한 줄 세션은 프로그램 세션과 같은 글이어도 말씀 1로 뽑힌다', (t) => {
+  const { 옵션, id, 사용자, 코덱스답, 메타, rollout } = 코덱스틀(t, 'codex-desktop');
+  rollout(1, 메타(1, { source: 'exec', originator: 'codex_exec' }), [사용자(의뢰같은말, 1), 코덱스답('검수했습니다.')]);
+  rollout(2, 메타(2, { source: 'vscode', originator: 'Codex Desktop' }), [사용자(의뢰같은말, 1), 코덱스답('검수했습니다.')]);
+  const 대기 = 회고.대기({ ...옵션, 캐시쓰기: false });
+  const 셈 = Object.fromEntries(대기.세션.map((x) => [x.세션, [x.사람말수, x.걸러냄['프로그램 세션'] || 0, x.무인]]));
+  assert.deepEqual(셈, { [id(1)]: [0, 1, true], [id(2)]: [1, 0, false] });
+  const 첫 = 회고.뽑기({ ...옵션, 다음: 10 });
+  assert.deepEqual(첫.세션.map((x) => [x.세션, x.사람말수]), [[id(2), 1]]);
+  assert.ok(fs.readFileSync(path.join(옵션.출력, 첫.세션[0].발췌[0].이름), 'utf8').includes(의뢰같은말));
+});
+
+test('이어 쓴 exec 세션(codex resume으로 턴이 둘 이상)은 프로그램 표시를 달지 않아 첫 exec 지시문까지 사람 줄을 모두 말씀으로 센다: 턴 표식(turn_context · task_started · turn_started)이나 사람 줄(꼴마다)이 하나라도 둘이 되면 표시가 꺼진다(GPT 검수 GA1)', (t) => {
+  const { 옵션, id, 사용자, 옛사용자, 코덱스답, 메타, rollout, 턴맥락, 턴시작 } = 코덱스틀(t, 'codex-resume');
+  const exec = () => 메타(0, { source: 'exec', originator: 'codex_exec' });
+  const 머리 = (n) => ({ ...exec(), payload: { ...exec().payload, id: id(n) } });
+  const 첫턴 = [턴맥락(), 턴시작(), 사용자(의뢰같은말, 1), 옛사용자(의뢰같은말), 코덱스답('검수했습니다.')];
+  // 1: 한 번 돈 exec(턴 표식 하나씩, 사람 줄은 꼴마다 하나) — 지금처럼 프로그램 세션.
+  rollout(1, 머리(1), 첫턴);
+  // 2: 사람이 이어 쓴 두 번째 턴(turn_context + task_started + 사람 user_message) — 말씀 둘(첫 지시문 + 새 말).
+  rollout(2, 머리(2), [턴맥락(), 턴시작(), 사용자(의뢰같은말, 1), 코덱스답('검수했습니다.'), 턴맥락(), 턴시작(), 옛사용자('이어서 이것도 봐 줘'), 코덱스답('봤습니다.')]);
+  // 이웃 입력: 표식 하나씩만 늘어도 표시가 꺼진다(각 조건이 따로 막는지).
+  rollout(3, 머리(3), [...첫턴, 턴맥락()]);
+  rollout(4, 머리(4), [...첫턴, 턴시작()]);
+  rollout(5, 머리(5), [...첫턴, 턴시작('turn_started'), 턴시작('turn_started')]);
+  rollout(6, 머리(6), [...첫턴, 사용자('다음 말', 2)]);
+  rollout(7, 머리(7), [...첫턴, 옛사용자('다음 말')]);
+  for (const 일꾼 of [{}, { 일꾼: 2, 일꾼문턱: 0 }]) {
+    const 대기 = 회고.대기({ ...옵션, ...일꾼, 캐시쓰기: false });
+    if (일꾼.일꾼) assert.deepEqual([대기.훑기.일꾼결과, 대기.훑기.직접], [7, 0], '일꾼 스레드로 훑지 않았다');
+    const 셈 = Object.fromEntries(대기.세션.map((x) => [x.세션, [x.사람말수, x.걸러냄['프로그램 세션'] || 0, Boolean(x.프로그램), Boolean(x.프로그램이음)]]));
+    assert.deepEqual(셈, {
+      [id(1)]: [0, 2, true, false],
+      [id(2)]: [2, 0, false, true],
+      [id(3)]: [2, 0, false, true],
+      [id(4)]: [2, 0, false, true],
+      [id(5)]: [2, 0, false, true],
+      [id(6)]: [3, 0, false, true],
+      [id(7)]: [3, 0, false, true],
+    });
+  }
+});
+
+test('무인으로 넘긴 exec 세션에 사람이 두 번째 턴을 붙이면 다음 대기에서 새 사람 줄이 말씀 1로 잡히고 뽑기 --다음이 그 줄을 발췌한다(GPT 검수 GA1)', (t) => {
+  const { 옵션, id, 경로들, 사용자, 옛사용자, 코덱스답, 메타, rollout, 턴맥락, 턴시작 } = 코덱스틀(t, 'codex-resume-after');
+  rollout(1, 메타(1, { source: 'exec', originator: 'codex_exec' }), [턴맥락(), 턴시작(), 사용자(의뢰같은말, 1), 코덱스답('검수했습니다.')]);
+  const 첫 = 회고.대기({ ...옵션, 캐시쓰기: false });
+  assert.deepEqual(첫.세션.map((x) => [x.세션, x.사람말수, x.무인, Boolean(x.프로그램)]), [[id(1), 0, true, true]]);
+  assert.deepEqual(회고.마침({ ...옵션, 무인: true, 실행: true }).바꿈.map((x) => x.세션), [id(1)]);
+  assert.deepEqual(회고.대기({ ...옵션, 캐시쓰기: false }).세션, []);
+  const 새말 = '아까 그 검수 결과 다시 정리해 줘';
+  fs.appendFileSync(경로들[1], [턴맥락(), 턴시작(), 옛사용자(새말), 코덱스답('정리했습니다.')].map((o) => JSON.stringify(o)).join('\n') + '\n');
+  const 다음 = 회고.대기({ ...옵션, 캐시쓰기: false });
+  assert.deepEqual(다음.세션.map((x) => [x.세션, x.사람말수, x.걸러냄['프로그램 세션'] || 0, x.무인, Boolean(x.프로그램), Boolean(x.프로그램이음)]),
+    [[id(1), 1, 0, false, false, true]]);
+  const 뽑음 = 회고.뽑기({ ...옵션, 다음: 10 });
+  assert.deepEqual(뽑음.세션.map((x) => [x.세션, x.사람말수]), [[id(1), 1]]);
+  const 글 = fs.readFileSync(path.join(옵션.출력, 뽑음.세션[0].발췌[0].이름), 'utf8');
+  assert.ok(글.includes(새말), '새 말씀이 발췌에 없다');
+  assert.ok(!글.includes(의뢰같은말), '이미 넘긴 exec 지시문을 다시 실었다');
+});
+
+test('훑기 캐시 칸은 훑을 때의 프로그램 표시를 적고, exec 세션을 이어 써서 표시가 꺼지면 그 칸을 버리고 처음부터 다시 훑어 첫 지시문도 말씀으로 센다(GPT 검수 GA2)', (t) => {
+  const { 옵션, id, 경로들, 사용자, 옛사용자, 코덱스답, 메타, rollout, 턴맥락, 턴시작 } = 코덱스틀(t, 'codex-resume-cache');
+  rollout(1, 메타(1, { source: 'exec', originator: 'codex_exec' }), [턴맥락(), 턴시작(), 사용자(의뢰같은말, 1), 코덱스답('검수했습니다.')]);
+  const 첫 = 회고.대기(옵션);
+  assert.deepEqual(첫.세션.map((x) => [x.세션, x.사람말수, Boolean(x.프로그램)]), [[id(1), 0, true]]);
+  const 캐시 = JSON.parse(fs.readFileSync(path.join(path.dirname(옵션.진행경로), '훑기캐시.json'), 'utf8'));
+  const 칸 = 캐시.파일[경로들[1]];
+  assert.equal(칸.프로그램끝, fs.statSync(경로들[1]).size);
+  assert.equal(칸.끝바이트, fs.statSync(경로들[1]).size);
+  // 표시가 그대로면 캐시를 쓴다(다시 훑을 것이 없다).
+  assert.deepEqual([회고.대기(옵션).세션[0].사람말수, 회고.대기(옵션).훑기.직접 + 회고.대기(옵션).훑기.일꾼결과], [0, 0]);
+  fs.appendFileSync(경로들[1], [턴맥락(), 턴시작(), 옛사용자('이어서 이것도'), 코덱스답('네.')].map((o) => JSON.stringify(o)).join('\n') + '\n');
+  // 캐시 칸에서 이어 훑었다면 첫 지시문은 옛 판정(프로그램 세션) 그대로 남아 말씀 1이었다.
+  const 다음 = 회고.대기(옵션);
+  assert.deepEqual(다음.세션.map((x) => [x.세션, x.사람말수, x.걸러냄['프로그램 세션'] || 0, Boolean(x.프로그램)]), [[id(1), 2, 0, false]]);
+  const 새칸 = JSON.parse(fs.readFileSync(path.join(path.dirname(옵션.진행경로), '훑기캐시.json'), 'utf8')).파일[경로들[1]];
+  assert.deepEqual([새칸.시작, 새칸.프로그램끝, 새칸.끝바이트], [0, null, fs.statSync(경로들[1]).size]);
+});
+
+test('목록이 exec 한 턴으로 판정한 뒤 훑기 전에 재개 턴이 붙어도, 판정한 끝 바이트(프로그램끝) 뒤의 사람 줄은 말씀으로 읽어 마침 --무인이 넘기지 않고 뽑기가 그 줄만 싣는다(GPT 다시 검수 GA1 · GA4)', (t) => {
+  const { 옵션, id, 경로들, 사용자, 옛사용자, 코덱스답, 메타, rollout, 턴맥락, 턴시작 } = 코덱스틀(t, 'codex-resume-race');
+  const 머리 = rollout(1, 메타(1, { source: 'exec', originator: 'codex_exec' }), [턴맥락(), 턴시작(), 사용자(의뢰같은말, 1), 코덱스답('검수했습니다.')]);
+  const 판정크기 = fs.statSync(머리).size;
+  const 새말 = '방금 그 결과를 다시 정리해 줘';
+  const 이어쓰기 = () => fs.appendFileSync(경로들[1], [턴맥락(), 턴시작(), 옛사용자(새말), 코덱스답('정리했습니다.')].map((o) => JSON.stringify(o)).join('\n') + '\n');
+  // 목록(세션기록 코덱스목록)이 기록의 크기를 잰 바로 뒤에 재개 턴이 붙는 꼴: 그 stat이 돌아간 뒤에 덧붙인다.
+  const 원래 = fs.statSync;
+  let 붙임 = false;
+  t.mock.method(fs, 'statSync', function (p, ...나머지) {
+    const st = 원래.call(this, p, ...나머지);
+    if (!붙임 && path.resolve(String(p)) === path.resolve(경로들[1])) { 붙임 = true; 이어쓰기(); }
+    return st;
+  });
+  const r = 회고.대기({ ...옵션, 캐시쓰기: false });
+  assert.ok(붙임, '목록이 기록을 재지 않았다');
+  assert.deepEqual(r.세션.map((x) => [x.세션, x.사람말수, x.걸러냄['프로그램 세션'] || 0, x.무인, x.프로그램끝]),
+    [[id(1), 1, 1, false, 판정크기]]);
+  t.mock.restoreAll();
+  // 다음 목록은 이어 쓴 기록(턴 둘)을 보고 표시를 끈다. 어느 쪽이든 무인으로 넘기지 않는다.
+  assert.deepEqual(회고.마침({ ...옵션, 무인: true, 실행: true }).바꿈.map((x) => x.세션), []);
+  const 뽑음 = 회고.뽑기({ ...옵션, 다음: 10 });
+  const 글 = fs.readFileSync(path.join(옵션.출력, 뽑음.세션[0].발췌[0].이름), 'utf8');
+  assert.ok(글.includes(새말), '새 말씀이 발췌에 없다');
+});
+
+test('세션훑기도 프로그램끝 앞에서 시작한 줄만 프로그램 세션으로 거르고, 그 뒤의 줄은 말씀으로 싣는다(이웃 값: 0 · 파일 끝)', (t) => {
+  const { 옵션, 경로들, 사용자, 옛사용자, 코덱스답, 메타, rollout, 턴맥락, 턴시작 } = 코덱스틀(t, 'codex-program-end');
+  const 파일 = rollout(1, 메타(1, { source: 'exec', originator: 'codex_exec' }), [턴맥락(), 턴시작(), 사용자(의뢰같은말, 1), 코덱스답('검수했습니다.')]);
+  const 끝 = fs.statSync(파일).size;
+  fs.appendFileSync(경로들[1], [옛사용자('이어서 이것도 봐 줘'), 코덱스답('네.')].map((o) => JSON.stringify(o)).join('\n') + '\n');
+  const 훑기 = (프로그램끝) => 회고.세션훑기(파일, 0, { 이후ms: 0, 형식: 'Codex', 프로그램끝 });
+  const 수 = (프로그램끝) => 훑기(프로그램끝).토막들.length;
+  // 끝에서: exec 지시문만 걸러지고 이어 쓴 말 하나가 실린다. 0 · 없음: 아무 줄도 걸러지지 않는다. 파일 끝: 둘 다 걸러진다.
+  assert.deepEqual([수(끝), 수(0), 수(undefined), 수(fs.statSync(파일).size)], [1, 2, 2, 0]);
+});
+
+test('같은 turn_id로 다시 적은 turn_context(한 턴 안의 자동 압축)는 한 턴으로 세어 프로그램 세션이고, turn_id가 다른 둘째 턴이 붙으면 이어 쓴 세션으로 본다(GPT 다시 검수 GA2)', (t) => {
+  const { 옵션, id, 경로들, 사용자, 코덱스답, 메타, rollout } = 코덱스틀(t, 'codex-compact');
+  const 시각 = new Date(Date.now() - 3600000).toISOString();
+  const 맥락 = (turn_id) => ({ timestamp: 시각, type: 'turn_context', payload: { cwd: 옵션.저장소, turn_id } });
+  const 시작 = (turn_id) => ({ timestamp: 시각, type: 'event_msg', payload: { type: 'task_started', turn_attribution: { turn_id, turn_trigger: 'exec' } } });
+  rollout(1, 메타(1, { source: 'exec', originator: 'codex_exec' }), [시작('A'), 맥락('A'), 사용자(의뢰같은말, 1), 맥락('A'), 코덱스답('검수했습니다.')]);
+  const 첫 = 회고.대기({ ...옵션, 캐시쓰기: false });
+  assert.deepEqual(첫.세션.map((x) => [x.세션, x.사람말수, Boolean(x.프로그램), Boolean(x.프로그램이음)]), [[id(1), 0, true, false]]);
+  fs.appendFileSync(경로들[1], [시작('B'), 맥락('B')].map((o) => JSON.stringify(o)).join('\n') + '\n');
+  const 다음 = 회고.대기({ ...옵션, 캐시쓰기: false });
+  assert.deepEqual(다음.세션.map((x) => [x.세션, x.사람말수, Boolean(x.프로그램), Boolean(x.프로그램이음)]), [[id(1), 1, false, true]]);
 });
 
 test('회고 모듈만 달라져도 옛 목록과 캐시를 새 판독기로 넘기지 않는다', (t) => {
