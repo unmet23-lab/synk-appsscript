@@ -1,7 +1,8 @@
 'use strict';
 /**
  * SNS 댓글 자동 소통 — 개인정보 가림 · DM 소유 판별 · 사전 분류 · 출력 검증(2026-12-07, 설계 v3).
- * 외부 호출 없음(순수 함수). 사전 분류 순서는 고정이다: 자기 댓글 → 이미 답함 · 이미 분류됨 → 대댓글(긴급 위험은 escalate) → 강제 에스컬레이션 → SYNK-talk DM 소유 → 빈 댓글 · 스팸 → 72시간 창.
+ * 외부 호출 없음(순수 함수). 사전 분류 순서는 고정이다: 자기 댓글 → 이미 답함 · 이미 분류됨 → 강제 에스컬레이션(대댓글은 긴급만) → 명백한 스팸 · 광고(delete_spam)
+ *   → 대댓글 → SYNK-talk DM 소유 → 빈 댓글 · 약한 스팸 → 72시간 창.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -84,7 +85,7 @@ const hasPii = (text) => maskPii(text) !== 전각정규(text);
 
 // [category, urgent, 정규식] — 원문 다국어(한국어 · 영어 · 키릴 몽골어 · 라틴 몽골어 · 일본어 · 베트남어 · 스페인어 · 포르투갈어)
 const BASE_HARD_RULES = [
-  ['self_harm', true, /자살|죽고\s*싶|자해|살기\s*싫|suicid|kill\s*myself|self[-\s]?harm|want\s*to\s*die|амиа\s*хорло|үхмээр|amia\s*horlo|uhmeer|死にたい|自殺|tự\s*tử|muốn\s*chết|quiero\s*morir|quero\s*morrer|suic[ií]dio/i],
+  ['self_harm', true, /자살|죽고\s*싶|자해|살기\s*싫|suicid|kill\s*myself|self[-\s]?harm|want\s*to\s*die|don['’]?t\s+want\s+to\s+live|end\s+my\s+life|амиа\s*хорло|үхмээр|amia\s*horlo|uhmeer|死にたい|自殺|tự\s*tử|muốn\s*chết|quiero\s*morir|quero\s*morrer|suic[ií]dio/i],
   ['minor_safety', true, /미성년|아동\s*학대|그루밍|underage|child\s*abuse|grooming|насанд\s*хүрээгүй|хүүхдийн\s*хүчирхийлэл/i],
   ['legal_copyright', true, /저작권|무단\s*(사용|도용|복제)|도용|표절|신고(할|하겠|합니다|했)|고소(할|하겠|합니다|했|장|진행|당)|소송|법적\s*(조치|대응)|변호사|사기(꾼|당했|당함|치|쳤|치지|네|야|잖아|예요|에요|인가|입니다|임)|copyright|plagiari|stole\s*my|lawsuit|\bsue\b|lawyer|legal\s*action|\breport(ed|ing)?\s*(you|this)|\bscam|\bfraud|зохиогчийн\s*эрх|луйвар|хулгайл|luivar|hulgai|著作権|無断転載|詐欺|訴え|bản\s*quyền|lừa\s*đảo|(?<!sự\s)(?<!điều\s)\b(?:khởi\s*kiện|kiện\s*(?:tụng|ra\s*tòa|cáo))\b|derechos\s*de\s*autor|estafa|demanda\s*(?:legal|judicial)|(?:voy\s*a\s*)?demandar|denunciar|direitos\s*autorais|golpe|processar\s*(?:você|vocês|na\s*justiça|judicial)/i],
   ['dispute_anger', true, /실망|최악|(?<!영)화나|짜증|불만|항의|어이없|사과(하세요|해라|하라)|환장|\bworst\b|terrible|disappointed|unacceptable|ridiculous|angry|complain|хамгийн\s*муу|уурлаж|гомдол|gomdol|最悪|ひどい|がっかり|tệ\s*nhất|thất\s*vọng|pésimo|decepcionad|horrível|péssimo/i],
@@ -285,17 +286,141 @@ function findUrls(text) {
   }
   return out;
 }
-const SPAM_RE = /bit\.ly|t\.me\/|wa\.me\/|tinyurl|crypto|bitcoin|\bbtc\b|usdt|binance|forex|airdrop|casino|카지노|토토|바카라|도박|슬롯\s*사이트|onlyfans|\bporn|\bxxx\b|야동|19금\s*(채팅|만남)|조건\s*만남|dm\s*me\s*for|check\s*my\s*(bio|profile)|earn\s*\$?\d+.*(day|week)|investment.*profit/i;
+// 단축 · 메신저 주소는 도메인 경계에서만 본다(GB1) — 「about.me/…」 안의 「t.me/」는 메신저 광고가 아니다.
+// GE2 — 앞에 「/」가 붙은 경로 속 낱말(https://example.org/docs/t.me/overview)도 도메인이 아니다. 주소 꼴 문자열은 classifySpam · isSpam이
+// 먼저 호스트로 줄여(스팸규칙글) 검사하므로, 실제 단축 · 메신저 주소(https://bit.ly/x → 「 bit.ly/ 」)는 그대로 잡힌다.
+// GE4 — 뒤 경계(?=/|\s|$)로 bit.ly-alternatives.example 같은 접두사만 같은 일반 호스트 오탐 차단
+const 단축메신저 = String.raw`(?<![\w./-])(?:bit\.ly|t\.me|wa\.me|tinyurl\.com)(?=\/|\s|$)`;
+// 일상 말에도 쓰는 약한 낱말(AirDrop · crypto · BTC · xxx(키스) · бооцоо)은 여기서 빼고, 스팸 유도 신호와 함께일 때만 classifySpam이 본다(GB1)
+const SPAM_RE = new RegExp(String.raw`${단축메신저}|도박|(?:카지노|바카라|토토(?!로)|슬롯)\s*(?:사이트|가입|무료\s*(?:가입|체험|충전|포인트|머니|쿠폰|지급|스핀|게임)|보증|총판|코드|쿠폰|먹튀|배팅|베팅|바카라)|(?:online|free|live)\s*casino|casino\s*(?:bonus|site|bet|win|signup|register|promo|free)|onlyfans|\bporn(?:hub|o|ography|star|s)?\b|야동|19금\s*(채팅|만남)|조건\s*만남|dm\s*me\s*for|check\s*my\s*(bio|profile)|earn\s*\$?\d+.*(day|week)|investment.*profit`, 'i');
 
 function isSpam(text) {
   const s = String(text ?? '');
-  if (SPAM_RE.test(s)) return true;
   const urls = findUrls(s);
+  // GE2 — 주소는 호스트만 남겨 본다(경로 속 「…/t.me/…」 · 「…/casino/…」로 오발동하지 않게). 단축 · 메신저 호스트는 그 자체로 스팸이다.
+  if (urls.some(스팸주소인가)) return true;
+  if (SPAM_RE.test(스팸규칙글(s, urls))) return true;
   if (!urls.length) return false;
   let rest = s;
   for (const u of urls) rest = rest.replace(u, '');
   rest = rest.replace(/[\s\p{P}\p{S}\p{Extended_Pictographic}]+/gu, '');
   return rest.length === 0; // 주소만 있는 댓글
+}
+
+/**
+ * 스팸 · 광고 분류(12-08) → { isSpam, deletable, spamType, reasonKo }.
+ * deletable은 결정적으로 명백한 스팸 · 광고만 — 자동 삭제(SNS에서 되돌릴 수 없음) 대상이다.
+ * 우리 공식 도메인(synk.im)과 allowedLinks 주소만 있는 댓글은 절대 스팸으로 보지 않는다. 빈 댓글 · 이모지만 있는 댓글도 삭제 대상이 아니다.
+ * 오탐 방지: 「토토로」 같은 낱말은 도박으로 보지 않고, 「먹튀」는 도박 맥락(검증 · 사이트 · 보증)일 때만 본다.
+ */
+const SPAM_TYPES = Object.freeze(['ad_promo', 'scam_crypto', 'gambling_adult', 'bot_spam']);
+const SPAM_REASON_KO = Object.freeze({
+  scam_crypto: '코인 · 투자 · 수익 보장 사기성 광고', gambling_adult: '도박 · 성인 · 불법 광고',
+  ad_promo: '외부 메신저 · 홍보 유도 광고', bot_spam: '허용 밖 외부 주소만 남긴 봇 스팸',
+});
+// 단독으로도 명백한 스팸 · 광고(자동 삭제 대상). 단축 · 메신저 주소는 도메인 경계에서만(GB1).
+const HARD_SPAM_RULES = [
+  // GE1 · R7-GA1 — 「선물 거래」 · 「수익 보장」 · 「원금 보장」 · 「급등주」 단독은 뜻 질문에도 나오므로 약한 규칙으로 옮겼다. 리딩 · 시그널 · 방이 붙을 때만 단독 삭제.
+  ['scam_crypto', /earn\s*\$?\d+.*\b(day|week)|investment.*profit|코인\s*리딩|선물\s*거래\s*(?:리딩|시그널|방)/i],
+  // GE2 · GA2 · GA6 — 단어 끝 경계(\b) 없는 \bporn은 태국 이름 Pornthip을, 「온라인 도박」 · 「카지노 추천」은 예방 영상 · 드라마 추천을 오탐하므로 명백한 도박장 유입 조합만 단독 삭제.
+  ['gambling_adult', /(?:카지노|바카라|토토(?!로)|슬롯)\s*(?:사이트|가입|무료\s*(?:가입|체험|충전|포인트|머니|쿠폰|지급|스핀|게임)|보증|총판|코드|쿠폰|먹튀|배팅|베팅|바카라)|바카라\s*(?:무료|가입|사이트)|(?:online|free|live)\s*casino|casino\s*(?:bonus|site|bet|win|signup|register|promo|free)|먹튀\s*(?:검증|사이트|보증|커뮤)|onlyfans|\bporn(?:hub|o|ography|star|s)?\b|야동|19금\s*(?:채팅|만남)|조건\s*만남|출장\s*만남/i],
+  ['ad_promo', new RegExp(String.raw`${단축메신저}|(?<![\w./-])open\.kakao\.com(?=\/|\s|$)|dm\s*me\s*for|check\s*my\s*(bio|profile)|당일\s*대출|무직자\s*대출|зээл\s*олгоно|мөнгө\s*олох\s*арга`, 'i')],
+];
+// 일반 질문 · 일상 표현에도 나오는 약한 낱말 — 스팸 유도 신호와 함께일 때만 지운다(GB1: 「AirDrop으로 보낼 수 있나요?」 · 「Love it xxx」는 정상 댓글)
+const WEAK_SPAM_RULES = [
+  ['scam_crypto', /\bcrypto|bitcoin|\bbtc\b|\busdt\b|binance|\bforex\b|airdrop|에어드[랍롭]|비트코인|코인|선물\s*거래|급등주|수익\s*보장|원금\s*보장/i],
+  ['gambling_adult', /\bxxx\b|бооцоо|\bcasino\b|카지노|토토(?!로)|바카라|도박|казино/i],
+  // GC1 — 「팔로워 늘리기 팁 도움 됐어요!」 같은 감상 댓글은 정상. 유도 신호(외부 주소 · 연락처 · 수익 보장 · 프로필 · 링크 …)와 함께일 때만 지운다
+  ['ad_promo', /buy\s*followers|팔로워\s*늘리기|재택\s*부업/i],
+];
+// 명백한 스팸 유도 신호(허용 밖 주소 · 연락처는 classifySpam이 따로 본다): 수익 보장 · 가입 · 클릭 · DM · bio · 프로필 · 무료 지급 · 사이트 · 링크 유도
+const SPAM_LURE_RE = new RegExp([
+  String.raw`수익\s*(?:인증|공유|출금|실현)|고수익\s*(?:알바|부업|투자|보장)|guaranteed\s*(?:profit|return|income)|daily\s*income|passive\s*income|earn\s*(?:money|\$)|earn\s+(?:free\s+)?(?:crypto|bitcoin|btc|usdt|coins?|tokens?)|투자\s*(?:문의|방)|리딩방|орлого\s*олох|ашиг\s*олох`,
+  String.raw`가입\s*(?:하면|시|코드|링크|하세요|해|문의)|추천인\s*코드|referral|invite\s*code|sign\s*up\s*(?:now|here|with|using|today)|register\s*(?:now|here|today)|join\s*(?:now|here|my|our|us|today)|бүртгүүл`,
+  String.raw`클릭|click\s*(?:here|the|my|this|link|now)`,
+  String.raw`(?<![a-z])dm(?![a-z])|디엠|inbox\s*me|message\s*me|pm\s*me|쪽지\s*주세요|텔레그램|telegram|whatsapp|왓츠앱|카톡\s*(?:아이디|id|문의)|오픈\s*채팅|kakao`,
+  // GE1 — 「프로필」 · bio 단독(「프로필에서 AirDrop 사용법 영상도 볼 수 있나요?」)은 유도 신호가 아니다. 명확한 외부 유입 유도 문구만 본다.
+  String.raw`(?:프로필|profile|bio)\s*(?:링크|확인|방문|클릭|보세요|참고|로\s*(?:오|들어)|에\s*링크)|(?:링크|link)\s*(?:는|은|가|이)?\s*(?:프로필|bio|profile)|check\s*(?:out\s*)?(?:my|our)\s*(?:bio|profile)|in\s*my\s*(?:bio|profile)`,
+  String.raw`무료\s*(?:지급|증정|코인|에어드[랍롭]|이벤트)|지급\s*(?:이벤트|중|완료)|free\s*(?:btc|bitcoin|crypto|usdt|coins?|tokens?|money|gift|airdrop|bonus)|giveaway|claim\s*(?:now|your|free|here)|үнэгүй`,
+  String.raw`링크\s*(?:클릭|접속|타고|들어|확인|참고)|(?:가입|접속|방문|이벤트)\s*(?:링크|사이트)|사이트\s*(?:가입|접속|주소|방문|에서)|link\s*in\s*(?:my\s*)?(?:bio|profile)|(?:visit|check)\s*(?:out\s*)?(?:my|our|the|this)?\s*(?:site|website|link|page)|линк|холбоос`,
+].join('|'), 'i');
+const 연락처있음 = (s) => new RegExp(EMAIL_RE.source).test(s) || (String(s).match(PHONE_CANDIDATE_RE) || []).some((m) => { const n = 자리수(m); return n >= 9 && n <= 15; });
+const 주소호스트 = (url) => {
+  try { return new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; }
+};
+/**
+ * 스팸 판정용 우리 주소: synk.im(하위 도메인 포함) 전체, allowedLinks 항목은 경로 접두 일치(linkAllowed)가 기본이다(GC2).
+ * allowedLinks 항목이 경로 없는 뿌리 도메인(example.com)일 때만 같은 호스트 전체를 허용한다 —
+ * https://open.kakao.com/o/example을 허용해도 https://open.kakao.com/o/spam은 막는다.
+ */
+const 우리주소 = (url, allowedLinks = []) => {
+  const h = 주소호스트(url);
+  if (!h) return false;
+  if (h === 'synk.im' || h.endsWith('.synk.im')) return true;
+  if (linkAllowed(url, allowedLinks)) return true;
+  return allowedLinks.some((a) => { const x = 링크정규(a); return Boolean(x) && !x.includes('/') && 주소호스트(a) === h; });
+};
+// 명백한 단축 · 메신저 · 스팸 도메인 — 이 주소만 단 댓글은 지운다(GC3). 그 밖의 일반 외부 주소만 단 댓글(출처 공유)은 지우지 않는다.
+const 스팸주소도메인 = new Set(['bit.ly', 'tinyurl.com', 't.me', 'wa.me', 'open.kakao.com', 'rb.gy', 'cutt.ly', 'shorturl.at', 'is.gd', 'rebrand.ly']);
+const 스팸주소인가 = (url) => { const h = 주소호스트(url); return Boolean(h) && [...스팸주소도메인].some((d) => h === d || h.endsWith(`.${d}`)); };
+/**
+ * GE2 — 본문 스팸 정규식용 글: 주소 꼴 문자열을 「 호스트/ 」로 줄인다. 경로(https://example.org/docs/t.me/overview의 「t.me/」,
+ * …/casino/…)가 본문 규칙을 오발동시키지 않고, 단축 · 메신저 호스트(bit.ly · t.me · open.kakao.com)는 도메인 경계에서 그대로 잡힌다.
+ */
+function 스팸규칙글(s, urls = findUrls(s)) {
+  let out = String(s ?? '');
+  // GE4 — 일반 외부 주소(bit.ly-alternatives.example 등)는 호스트까지 공백 치환해 본문 규칙 오탐을 막고, 스팸 호스트만 남긴다
+  for (const u of urls) { const h = 스팸주소인가(u) ? 주소호스트(u) : null; out = out.split(u).join(h ? ` ${h}/ ` : ' '); }
+  return out;
+}
+// 글자 없는 댓글: 숫자 키캡 이모지(1️⃣ · #️⃣)와 이모지 변형 · 결합 문자를 먼저 지운다(GC5). 「100」 같은 일반 숫자는 글자로 남는다.
+const 글자없음 = (s) => !String(s ?? '')
+  .normalize('NFKC')
+  .replace(/[0-9#*]\uFE0E?\uFE0F?\u20E3/gu, '')
+  .replace(/[\s\p{P}\p{S}\p{Extended_Pictographic}\p{Emoji_Modifier}\u200D\uFE0E\uFE0F\u20E3]+/gu, '');
+/** 주소를 뺀 나머지가 비었는지 — 주소만 단 댓글 */
+const 주소만 = (s, urls) => { let rest = s; for (const u of urls) rest = rest.replace(u, ''); return 글자없음(rest); };
+/** 우리 공식 도메인 · allowedLinks 주소만 단독으로 있는 댓글(GB3 · GB9) */
+function 허용주소만인가(text, allowedLinks = []) {
+  const s = String(text ?? '').normalize('NFKC');
+  const urls = findUrls(s);
+  return urls.length > 0 && urls.every((u) => 우리주소(u, allowedLinks)) && 주소만(s, urls);
+}
+function classifySpam(text, { allowedLinks = [] } = {}) {
+  const 아님 = { isSpam: false, deletable: false, spamType: 'none', reasonKo: '' };
+  const s = String(text ?? '').normalize('NFKC');
+  // 빈 댓글 · 이모지 · 기호만 있는 댓글은 스팸이 아니다(절대 삭제하지 않는다)
+  if (글자없음(s)) return 아님;
+  // 우리 주소 · 허용 주소만 단 댓글은 어떤 규칙보다 먼저 보호한다(GC2 — 허용한 open.kakao.com/o/example)
+  if (허용주소만인가(s, allowedLinks)) return 아님;
+  const urls = findUrls(s);
+  const 바깥주소 = urls.filter((u) => !우리주소(u, allowedLinks));
+  const 삭제 = (spamType) => ({ isSpam: true, deletable: true, spamType, reasonKo: SPAM_REASON_KO[spamType] });
+  // 규칙 검사용 문자열: 허용 주소 자체의 글자(open.kakao.com · kakao)로 오탐하지 않게 우리 주소 · 허용 주소만 공백으로 바꾼다(GC2)
+  let 검사글 = s;
+  for (const u of urls) if (우리주소(u, allowedLinks)) 검사글 = 검사글.split(u).join(' ');
+  // GE2 · GE4 — 남은 바깥 주소 중 스팸 도메인만 호스트로 남기고 일반 외부 주소는 공백 치환(경로 · 접두사 오탐 차단)
+  검사글 = 스팸규칙글(검사글, 바깥주소);
+  const 스팸바깥주소 = 바깥주소.filter(스팸주소인가);
+  // 허용 주소가 섞여 있어도 본문의 명백한 스팸 · 광고 문구는 그대로 잡는다(GB9 — 「코인 리딩방 수익 보장 https://synk.im/mn/」)
+  // GA2 · GA6 · GA9 — 질문형으로 명백 규칙을 우회하지 않으며, 일반 출처 외부 링크(kcgp.or.kr · support.apple.com)는 유도 신호로 치지 않는다
+  // 종류 순서(코인 사기 → 도박 · 성인 → 홍보)마다 단독 명백 규칙, 그다음 약한 낱말 + 유도 신호를 본다
+  const 유도신호 = 스팸바깥주소.length > 0 || 연락처있음(검사글) || SPAM_LURE_RE.test(검사글);
+  for (const spamType of ['scam_crypto', 'gambling_adult', 'ad_promo']) {
+    if (HARD_SPAM_RULES.some(([t, re]) => t === spamType && re.test(검사글))) return 삭제(spamType);
+    if (유도신호 && WEAK_SPAM_RULES.some(([t, re]) => t === spamType && re.test(검사글))) return 삭제(spamType);
+  }
+  // GE2 — 단축 · 메신저 주소는 호스트로 판정한다: 주소만이면 봇 스팸, 글이 붙었으면 홍보 유도
+  if (바깥주소.some(스팸주소인가)) return 삭제(urls.length && 주소만(s, urls) ? 'bot_spam' : 'ad_promo');
+  // 주소만 단 댓글: 명백한 단축 · 메신저 · 스팸 도메인이면 봇 스팸으로 지우고, 일반 외부 주소(출처 공유)만이면 답하지 않되 지우지 않는다(GC3)
+  if (urls.length && 주소만(s, urls)) {
+    if (!바깥주소.length) return 아님;
+    if (바깥주소.some(스팸주소인가)) return 삭제('bot_spam');
+    return { isSpam: true, deletable: false, spamType: 'none', reasonKo: '외부 주소만 있는 댓글(자동 삭제 안 함)' };
+  }
+  // 옛 isSpam만 잡는 약한 신호(「도박」 등)는 답하지 않되 지우지도 않는다
+  if (isSpam(검사글)) return { isSpam: true, deletable: false, spamType: 'none', reasonKo: '스팸 의심' };
+  return 아님;
 }
 
 // ───────── SYNK-talk DM 소유 ─────────
@@ -458,27 +583,38 @@ function alreadyAnswered(row, ledgerEntry) {
 }
 
 /** 원장이 45일 뒤 지워져도 수신함 행 자체에 남은 처리 흔적(resolved · autoTriage)으로 다시 다루지 않는다(CC3) */
-const TRIAGED_STATES = new Set(['auto_replied', 'needs_human', 'hold', 'ignored', 'dm_owned']);
+const TRIAGED_STATES = new Set(['auto_replied', 'needs_human', 'hold', 'ignored', 'dm_owned', 'spam_deleted', 'spam_suspect']);
 function alreadyTriaged(row) {
   return row?.status === 'resolved' || TRIAGED_STATES.has(row?.autoTriage?.state);
 }
 
 /**
- * 사전 분류(순서 고정) → { action, reason, category?, urgent? }. action: ignore | skip | escalate | hold_stale | candidate
- * ctx: { channelHandles, officialHandles, dmIndex, ledgerEntry, now(ms), maxAgeHours }
+ * 사전 분류(순서 고정) → { action, reason, category?, urgent?, spamType?, reasonKo? }.
+ * action: ignore | skip | escalate | delete_spam | hold_stale | candidate
+ * 순서: 자기 댓글 → 이미 답함 → 이미 분류됨 → 강제 에스컬레이션(위험 댓글은 절대 지우지 않고 증거를 남긴다)
+ *   → DM 소유(원댓글만 — 게시물이 요청한 키워드 「팔로워 늘리기」를 스팸으로 지우지 않는다, GB2) → 명백한 스팸 · 광고(대댓글 포함, delete_spam)
+ *   → 일반 대댓글 → 빈 댓글 · 약한 스팸 신호 → 72시간 창.
+ * ctx: { channelHandles, officialHandles, dmIndex, ledgerEntry, now(ms), maxAgeHours, allowedLinks }
  */
 function preFilterComment(row, ctx = {}) {
   if (isSelfComment(row, ctx)) return { action: 'ignore', reason: 'self_comment' };
   if (alreadyAnswered(row, ctx.ledgerEntry)) return { action: 'skip', reason: 'already_answered' };
   if (alreadyTriaged(row)) return { action: 'skip', reason: 'already_triaged' };
-  // 위험 낱말은 대댓글 · DM 소유보다 먼저 본다(CB2) — 「한줄 안 와요 사기네」를 dm_owned로 숨기지 않는다
+  // 위험 낱말은 스팸 · 대댓글 · DM 소유보다 먼저 본다(CB2) — 「한줄 안 와요 사기네」를 dm_owned로 숨기지 않고, 위험 댓글은 지우지 않는다.
+  // 대댓글은 긴급일 때만 사람에게 올리고, 비긴급 위험 대댓글은 지우지도 답하지도 않는다(증거 보존).
   const hard = detectHardEscalation(row?.text);
-  const 올림 = () => ({ action: 'escalate', category: hard.category, urgent: hard.urgent, reason: hard.reason });
-  if (row?.parentExternalId) return hard?.urgent === true ? 올림() : { action: 'skip', reason: 'nested_reply' };
-  if (hard) return 올림();
-  if (isDmOwnedComment(row, ctx.dmIndex)) return { action: 'skip', reason: 'dm_owned' };
+  if (hard && (!row?.parentExternalId || hard.urgent === true)) return { action: 'escalate', category: hard.category, urgent: hard.urgent, reason: hard.reason };
   const text = String(row?.text ?? '');
-  if (!text.trim() || isSpam(text)) return { action: 'ignore', reason: 'empty_or_spam' };
+  // 대댓글은 DM 소유가 아니다 — 원댓글만 DM 키워드를 본다(대댓글 스팸 삭제는 그대로)
+  if (!hard && !row?.parentExternalId && isDmOwnedComment(row, ctx.dmIndex)) return { action: 'skip', reason: 'dm_owned' };
+  // GE7 · GA10 — 수신함에서 잘린(contentTruncated) 댓글은 뒷부분의 질문 어미 · 위험 문맥을 모르므로 자동 삭제도 무시도 하지 않고 사람 확인으로 넘긴다
+  if (row?.contentTruncated === true) return { action: 'hold_truncated', reason: 'content_truncated' };
+  if (!hard) {
+    const sp = classifySpam(text, { allowedLinks: ctx.allowedLinks || [] });
+    if (sp.deletable) return { action: 'delete_spam', reason: `hard_spam:${sp.spamType}`, spamType: sp.spamType, reasonKo: sp.reasonKo };
+  }
+  if (row?.parentExternalId) return { action: 'skip', reason: 'nested_reply' };
+  if (!text.trim() || classifySpam(text, { allowedLinks: ctx.allowedLinks || [] }).isSpam) return { action: 'ignore', reason: 'empty_or_spam' };
   const maxAgeHours = Number.isFinite(ctx.maxAgeHours) ? ctx.maxAgeHours : 72;
   // remoteCreatedAt 키가 있으면(값이 null · ''여도) 그것만 믿는다 — 가져온 시각(createdAt)으로 폴백하지 않는다(GB6)
   const rawAt = Object.prototype.hasOwnProperty.call(row || {}, 'remoteCreatedAt') ? row.remoteCreatedAt : row?.createdAt;
@@ -1050,8 +1186,12 @@ function 더높은위험(cat, hard) {
  * 부정문을 담으므로 보지 않는다(CB3).
  */
 function validateReplyOutput(output, ctx = {}) {
-  if (!output || typeof output !== 'object') return { action: 'hold', reason: 'invalid_output' };
-  const decision = String(output.decision || '');
+  if (!output || typeof output !== 'object' || Array.isArray(output)) return { action: 'hold', reason: 'invalid_output' };
+  // GE4 — 판정 칸은 문자열만 받는다. ["delete_spam"] 같은 배열 · 객체를 String()으로 풀어 통과시키지 않는다(fail-closed)
+  if (typeof output.decision !== 'string') return { action: 'hold', reason: 'invalid_output' };
+  if (output.escalationCategory != null && typeof output.escalationCategory !== 'string') return { action: 'hold', reason: 'invalid_output' };
+  if (output.commentKo != null && typeof output.commentKo !== 'string') return { action: 'hold', reason: 'invalid_output' };
+  const decision = output.decision;
   const minConfidence = ctx.config?.minConfidence ?? 0.8;
   const category = String(output.escalationCategory || '').trim();
   const hasCat = Boolean(category && category !== 'none');
@@ -1060,6 +1200,26 @@ function validateReplyOutput(output, ctx = {}) {
   if (decision === 'escalate') return 사람판단('model_escalate');
   // skip이라도 모델이 위험 분류를 달았거나 번역에 위험 낱말이 있으면 사람에게(GB8)
   if (decision === 'skip') return hasCat || hardKo ? 사람판단(hardKo && !hasCat ? `translated_${hardKo.reason}` : 'model_skip_flagged') : { action: 'skip', reason: 'model_skip' };
+  if (decision === 'delete_spam') {
+    // 위험 분류 · 번역본 · 원문 강제 에스컬레이션이 걸리면 지우지 않고 사람에게(증거 보존)
+    const hardRaw = detectHardEscalation(ctx.comment?.text);
+    if (hasCat || hardKo) return 사람판단(hardKo && !hasCat ? `translated_${hardKo.reason}` : 'model_spam_flagged');
+    if (hardRaw) return { action: 'escalate', reason: hardRaw.reason, category: hardRaw.category, urgent: hardRaw.urgent };
+    // 글자 없는 댓글(이모지 · 문장부호만)과 우리 주소 · 허용 주소만 단 댓글은 모델이 확신해도 절대 지우지 않는다(GB3)
+    const 원문 = ctx.comment?.text;
+    const 허용목록 = [...(ctx.allowedLinks || []), ...(ctx.persona?.allowedLinks || [])];
+    if (글자없음(원문) || 허용주소만인가(원문, 허용목록)) return { action: 'skip', reason: 'spam_protected_not_spam' };
+    // GE4 — 삭제는 위험 분류가 정확히 문자열 'none'이라고 밝힌 판정만. 누락 · null이면 위험 여부를 모르므로 지우지 않는다.
+    if (typeof output.escalationCategory !== 'string' || output.escalationCategory.trim() !== 'none') return { action: 'hold', reason: 'invalid_output' };
+    const c = output.confidence;
+    // 종류도 문자열 그대로만 인정한다(["bot_spam"] 금지) — 아니면 아래에서 광고 의심(spam_suspect)으로 강등
+    const spamType = typeof output.spamType === 'string' ? output.spamType : '';
+    if (typeof c === 'number' && Number.isFinite(c) && c >= 0.92 && c <= 1 && SPAM_TYPES.includes(spamType)) {
+      return { action: 'delete_spam', reason: 'model_spam', spamType, reasonKo: String(output.reasonKo || '명백한 스팸·광고 댓글') };
+    }
+    // 확신이 모자라거나 종류가 불명확하면 지우지 않고 사람 확인(광고 의심)
+    return { action: 'hold', reason: 'spam_suspect', reasonKo: String(output.reasonKo || '광고·스팸 의심 — 사람 확인 필요') };
+  }
   if (decision !== 'reply') return { action: 'hold', reason: 'invalid_decision' };
   if (hasCat) return 사람판단('model_category');
   if (hardKo) return { action: 'escalate', reason: `translated_${hardKo.reason}`, category: hardKo.category, urgent: hardKo.urgent };
@@ -1081,10 +1241,23 @@ function validateReplyOutput(output, ctx = {}) {
     return { action: 'hold', reason: 'unverified_comment_language', replyText };
   }
   const commentLangs = [output.detectedLanguage, ctx.commentLanguage].filter((x) => x && String(x).trim());
-  // 한글 밖 글자가 있는 댓글인데 번역기와 답글 모델이 둘 다 언어 코드를 비웠으면 언어를 확인할 수 없다 — fail-closed
+  // lab-mn 이름 릴스: 라틴 몽골어 · 한글로 적은 짧은 이름(「Hongorzul」)을 번역기 · 모델이 und · 빈 값 · 다른 라틴 언어로 오판해도,
+  // 몽골어 답글이 품질 검사를 통과하면 언어 미확인으로 떨어뜨리지 않는다(12-08). 데바나가리 · 태국 · 아랍 등 'other' 문자는 그대로 hold.
+  // GB6 · GC12 — 이 예외는 이름 요청 게시물(ctx.isNamePost)의 단일 고유명사형 짧은 댓글(40자 이하, 물음표 없는 1어절: Hongorzul · Nandin-Erdene ❤️)에만 쓴다. 독립 번역과 모델이 둘 다 같은
+  // 비허용 문장 언어(fr · de · ru …)로 본 댓글(「Comment avez-vous fait ça ?」)은 이름이 아니라 그 언어 문장이므로 예외가 아니다.
+  const 댓글문자 = guessLanguage(ctx.comment?.text);
   const 원문 = String(ctx.comment?.text ?? '');
-  if (commentLangs.length === 0 && /\p{L}/u.test(원문) && hasNonHangulLetters(원문)) return { action: 'hold', reason: 'unverified_comment_language', replyText };
-  if (commentLangs.some((x) => !commentLanguageAllowed(x, allowed)) || guessLanguage(ctx.comment?.text) === 'other') {
+  const 원댓글 = 원문.trim();
+  const 어절수 = 원댓글.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length;
+  // GE9 — 독립 번역과 모델이 둘 다 같은 언어로 봤고 그 언어가 실제 허용 설정(allowed) 밖이면 이름이 아니라 그 언어 문장이다
+  // (고정 목록 대신 allowed와 직접 비교 — 목록에 없던 af 「Dankie!」도 막는다). und · 불일치는 이름 예외를 그대로 둔다.
+  const 모델언어 = languageKey(output.detectedLanguage), 번역언어 = languageKey(ctx.commentLanguage);
+  const 같은비허용문장언어 = Boolean(모델언어) && !['und', 'unknown'].includes(모델언어) && 모델언어 === 번역언어 && !commentLanguageAllowed(모델언어, allowed);
+  const 이름짧은댓글 = persona?.id === 'lab-mn' && ctx.isNamePost === true && 댓글문자 && 댓글문자 !== 'other' && 글자수(원댓글) <= 40 && 어절수 === 1 && !/[?？]/.test(원댓글) && !같은비허용문장언어
+    && languageKey(output.replyLanguage || persona?.language) === 'mn' && checkReplyQuality(output.replyText, { ...ctx, replyLanguage: 'mn' }).ok;
+  // 한글 밖 글자가 있는 댓글인데 번역기와 답글 모델이 둘 다 언어 코드를 비웠으면 언어를 확인할 수 없다 — fail-closed
+  if (!이름짧은댓글 && commentLangs.length === 0 && /\p{L}/u.test(원문) && hasNonHangulLetters(원문)) return { action: 'hold', reason: 'unverified_comment_language', replyText };
+  if (!이름짧은댓글 && (commentLangs.some((x) => !commentLanguageAllowed(x, allowed)) || 댓글문자 === 'other')) {
     return { action: 'hold', reason: 'unverified_comment_language', replyText };
   }
   const lang = output.replyLanguage || persona?.language;
@@ -1098,8 +1271,8 @@ function validateReplyOutput(output, ctx = {}) {
 }
 
 module.exports = {
-  normalize, maskPii, hasPii, PII_MASK, detectHardEscalation, URGENT_CATEGORIES, isSpam,
+  normalize, maskPii, hasPii, PII_MASK, detectHardEscalation, URGENT_CATEGORIES, isSpam, classifySpam, SPAM_TYPES, TRIAGED_STATES,
   postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment,
-  isSelfComment, alreadyAnswered, alreadyTriaged, preFilterComment, commentLanguageAllowed, languageKey,
+  isSelfComment, alreadyAnswered, alreadyTriaged, preFilterComment, commentLanguageAllowed, languageKey, 허용주소만인가,
   SLOP_PHRASES, ZERO_WIDTH_RE, hasNonHangulLetters, guessLanguage, scriptCounts, scriptMismatch, jaccard, tooSimilar, linkAllowed, unverifiedPromise, normalizeMoney, findUrls, checkReplyQuality, validateReplyOutput,
 };

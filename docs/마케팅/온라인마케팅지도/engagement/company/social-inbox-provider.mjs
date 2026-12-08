@@ -91,9 +91,10 @@ function credentialIssue(channel,credentials,at,fresh=false){
 }
 
 /** Explicitly enabled, bounded imports. Graph responses never become executable URLs. */
-const COLLECTION_LIMIT=100,SCAN_REQUESTS=40;
-// Author fields added 2026-12-07: rows saved before then gain them on the next scan without a revision bump.
-const ADDED_FIELDS=new Set(['authorExternalId','isOwnComment']);
+// A scheduled scan starts with at least SCAN_HEADROOM requests left in collection's share and never plans more than what is left.
+const COLLECTION_LIMIT=160,SCAN_REQUESTS=40,SCAN_HEADROOM=15;
+// Author fields added 2026-12-07 and threadExternalId 2026-12-08: rows saved before gain them without a revision bump.
+const ADDED_FIELDS=new Set(['authorExternalId','isOwnComment','threadExternalId']);
 export function createSocialInboxProvider({store,getCredentials,fetchImpl=globalThis.fetch,clock=()=>new Date().toISOString()}={}){
   if(!store)throw new TypeError('store is required');
   const now=()=>new Date(clock()).toISOString(),inFlight=new Set(),controllers=new Set(),idleWaiters=[];let closed=false,scanning=false,scanTask=null;
@@ -115,7 +116,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
     // connection time (threads_publishing_limit, writeStatus 'verified'). A merely requested grant (older connections
     // saved writeStatus 'requested') or one a send saw revoked never replies.
     const replyReady=youtube?!reason:threads?!reason&&credentials?.capabilityVerification?.comments?.writeStatus==='verified'&&granted.has(THREADS_MANAGE_REPLIES_SCOPE)&&granted.has(THREADS_PUBLISH_SCOPE):false;
-    return {provider:youtube?'youtube':threads?'threads':'meta',mode:reason?'unavailable':'read-only',available:!reason,canSync:!reason,enabled:state?.enabled===true,kinds:['comment'],canReply:replyReady,...(youtube?{replyMode:reason?'unavailable':'reply',replyScope:YOUTUBE_FORCE_SSL}:threads?{replyMode:replyReady?'reply':'unavailable'}:{}),canReadMessages:false,reason:reason||'권한이 허용하는 최근 게시물의 댓글·답글을 읽어 와요. 지난 기록을 빠짐없이 가져오지는 못할 수 있어요.',requiredScopes:requiredScopes(channel,credentials),missingScopes:issue?.[2]||[],errorCode:reason?(issue?.[0]||state?.lastErrorCode||'NOT_ENABLED'):null,lastSyncedAt:state?.lastSyncedAt||null,lastAttemptAt:state?.lastAttemptAt||null,intervalMinutes:15,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,coverage:state?.coverage||null};
+    return {provider:youtube?'youtube':threads?'threads':'meta',mode:reason?'unavailable':'read-only',available:!reason,canSync:!reason,enabled:state?.enabled===true,kinds:['comment'],canReply:replyReady,...(youtube?{replyMode:reason?'unavailable':'reply',replyScope:YOUTUBE_FORCE_SSL}:threads?{replyMode:replyReady?'reply':'unavailable'}:{}),canReadMessages:false,reason:reason||'권한이 허용하는 최근 게시물의 댓글·답글을 읽어 와요. 지난 기록을 빠짐없이 가져오지는 못할 수 있어요.',requiredScopes:requiredScopes(channel,credentials),missingScopes:issue?.[2]||[],errorCode:reason?(issue?.[0]||state?.lastErrorCode||'NOT_ENABLED'):null,lastSyncedAt:state?.lastSyncedAt||null,lastAttemptAt:state?.lastAttemptAt||null,intervalMinutes:5,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,coverage:state?.coverage||null};
   }
   function settings(user){const live=store.get('users',user?.id);return {supports:{comments:true,directMessages:false,replies:false},channels:live?.active?store.all('channels').filter(c=>c.active!==false&&c.hidden!==true&&canReadChannel(live,c)).map(c=>{const cap=capability(c);return {channelId:c.id,...cap,canConfigure:SUPPORTED.includes(c.platform)&&canManageOwners(live,c),canSync:canWriteChannel(live,c)&&cap.canSync};}):[]};}
   function configure(user,input={},context={}){
@@ -126,15 +127,24 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
     const previous=store.get(SETTINGS,channel.id)||{},prevRev=Number.isSafeInteger(previous.progress?.revision)&&previous.progress.revision>0?previous.progress.revision:0;
     store.put(SETTINGS,channel.id,{...previous,id:channel.id,enabled:input.enabled,version:randomUUID(),connectionVersion:channel.connectionVersion||0,updatedBy:user.id,updatedAt:now(),lastError:null,lastErrorCode:null,progress:prevRev?{revision:prevRev}:null});return {channelId:channel.id,...capability(channel)};
   }
-  // Collection and replies share the 120 requests an hour in BUDGET; collection stops at 100 so replies always keep 20.
-  function reserveRequest(channelId){transaction(()=>{const at=Date.parse(now()),row=store.get(BUDGET,channelId)||{},times=(row.times||[]).filter(t=>t>at-3600000);if(times.length>=COLLECTION_LIMIT||row.retryAt>at)throw fail('RATE_LIMIT','댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(Math.max(row.retryAt||0,(times[0]||at)+3600000)).toISOString()});store.put(BUDGET,channelId,{times:[...times,at],retryAt:row.retryAt||null});});}
+  // Collection and replies share the 200 requests an hour in BUDGET; collection stops at 160 so replies always keep 40.
+  function reserveRequest(channelId){transaction(()=>{const at=Date.parse(now()),row=store.get(BUDGET,channelId)||{},times=(row.times||[]).filter(t=>t>at-3600000);if(times.length>=COLLECTION_LIMIT||row.retryAt>at)throw fail('RATE_LIMIT','댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(Math.max(row.retryAt||0,(times[0]||at)+3600000)).toISOString(),...(row.retryAt>at?{}:{localCollectionLimit:true})});store.put(BUDGET,channelId,{times:[...times,at],retryAt:row.retryAt||null});});}
   async function sync(user,input={},context={}){
     if(closed)throw fail('INBOX_STOPPED','댓글 수집기가 멈춰 있어 새 요청을 받지 않아요.',503);
     const initial=authorized(user,input.channelId,context),channel=initial.channel,state=store.get(SETTINGS,channel.id),ready=capability(channel);
     if(!ready.canSync)throw fail(ready.errorCode||'NOT_AVAILABLE',ready.reason);
     if(inFlight.has(channel.id))return {channelId:channel.id,status:'running',imported:0,updated:0};
-    const maxPosts=input.maxPosts??10,maxComments=input.maxComments??200;
+    const maxPosts=input.maxPosts??10,maxComments=input.maxComments??200,maxRequests=input.maxRequests??SCAN_REQUESTS;
     if(!Number.isInteger(maxPosts)||maxPosts<1||maxPosts>25||!Number.isInteger(maxComments)||maxComments<1||maxComments>1000)throw fail('INVALID_LIMIT','한 번에 게시물 1~25개, 댓글 1~1000개까지 확인할 수 있어요.',400);
+    if(!Number.isInteger(maxRequests)||maxRequests<1)throw fail('INVALID_LIMIT','한 번에 쓸 댓글 조회 요청 수를 확인해 주세요.',400);
+    // effectiveRequestLimit: a scheduled scan passes the hourly requests still left (maxRequests). Reaching it is a bounded,
+    // saved stop (partial, reason budget-headroom), never a RATE_LIMIT failure in the middle of a scan.
+    const effectiveRequestLimit=Math.min(SCAN_REQUESTS,maxRequests),youtubeLimit=Math.min(YOUTUBE_SCAN_REQUESTS,effectiveRequestLimit),budgetCapped=effectiveRequestLimit<SCAN_REQUESTS;
+    // YouTube plans at most YOUTUBE_SCAN_REQUESTS a run, so only a budget below that caps it (maxRequests 30 does not).
+    const youtubeBudgetCapped=maxRequests<YOUTUBE_SCAN_REQUESTS;
+    // Another reader (replies) can take the last of collection's hourly share after a scan started: once collection is
+    // under way that ends the scan as a saved partial result (budget-headroom), never a RATE_LIMIT failure.
+    const localLimit=error=>error?.code==='RATE_LIMIT'&&error.localCollectionLimit===true;
     const controller=new AbortController();controllers.add(controller);context={...context,signal:context.signal?AbortSignal.any([context.signal,controller.signal]):controller.signal};
     inFlight.add(channel.id);let tokenFingerprint,requests=0,partial=false,progress=null,recentStatus='not-polled',expectedRevision=state.progress?.revision||0;
     const partialReasons=new Set();
@@ -157,7 +167,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
     async function syncYouTube(credentials){
       const channelId=channel.externalId,origin='https://www.googleapis.com';
       async function api(path,params){
-        check();if(++requests>YOUTUBE_SCAN_REQUESTS)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true});reserveRequest(channel.id);
+        check();if(requests>=youtubeLimit)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true});reserveRequest(channel.id);requests++;
         const url=new URL('/youtube/v3/'+path,origin);for(const [key,value] of Object.entries(params))if(value!==undefined&&value!==null)url.searchParams.set(key,String(value));
         let response;try{response=await fetchImpl(url.href,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+credentials.accessToken,Accept:'application/json'},signal:context.signal?AbortSignal.any([context.signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});}catch{throw fail('PROVIDER_NETWORK','YouTube에서 댓글 조회 응답을 받지 못했어요.',502,{retryable:true});}check();
         let data;try{if(Number(response.headers?.get?.('content-length')||0)>2*1024*1024)throw Error();const body=await response.text();if(Buffer.byteLength(body)>2*1024*1024)throw Error();data=JSON.parse(body);}catch{throw fail('INVALID_RESPONSE','YouTube 댓글 응답을 읽을 수 없어요.',502);}check();
@@ -201,7 +211,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         const {hidden,...item}=raw,key=rowKey(item.externalId),old=store.get(ROWS,key);
         if(old&&old.channelId!==channel.id)throw fail('DUPLICATE_ACCOUNT','같은 SNS 댓글이 다른 채널에 연결돼 있어요.');
         const matches=published.get(item.nativePostId)||[],collector=collectors.get(item.nativePostId);
-        const postId=old?.postId||(matches.length===1?matches[0].postId:''),same=old&&Object.entries(item).every(([k,v])=>old[k]===v)&&old.postId===postId&&old.collectorPostId===(collector?.id||null);
+        const postId=old?.postId||(matches.length===1?matches[0].postId:''),same=old&&Object.entries(item).every(([k,v])=>old[k]===v||ADDED_FIELDS.has(k)&&old[k]===undefined)&&old.postId===postId&&old.collectorPostId===(collector?.id||null);
         const metaAccountReply=proof?{...(old?.metaAccountReply||{}),source:'youtube-read',connectionVersion:channel.connectionVersion||0,confirmed:!hidden,hidden,deleted:false}:old?.metaAccountReply||null;
         const proofChanged=Boolean(proof&&old&&['source','connectionVersion','confirmed','hidden','deleted'].some(k=>old.metaAccountReply?.[k]!==metaAccountReply[k]&&!(k==='deleted'&&old.metaAccountReply?.deleted===undefined)));
         const fresh=same&&!proofChanged;
@@ -260,16 +270,17 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       // Once comments.list answered, only its items form the reply list: the thread's older embedded copy is dropped, so a
       // reply deleted between the two requests cannot stay behind as ghost evidence. pageOf keeps the page token each
       // reply came from, so a thread cut by maxComments can resume exactly where its saved rows stop.
-      let requestLimit=YOUTUBE_SCAN_REQUESTS;
+      let requestLimit=youtubeLimit;
       async function allReplies(parent,embedded){
         const listed=new Map(),pageOf=new Map(),tokens=new Set();let pageToken,read=false;
         const replies=()=>read?[...listed.values()]:embedded;
         while(true){
           // nextPageToken is the page to read next (null: from the first page), so a reply cursor resumes exactly there.
-          if(requests>=requestLimit){limited('reply-budget-limit');return {replies:replies(),complete:false,pageOf,nextPageToken:read?(pageToken||null):null,gone:false};}
+          if(budgetOut||requests>=requestLimit){limited(budgetOut||youtubeBudgetCapped&&requests>=youtubeLimit?'budget-headroom':'reply-budget-limit');return {replies:replies(),complete:false,pageOf,nextPageToken:read?(pageToken||null):null,gone:false};}
           let result;
           try{result=await api('comments',{part:'snippet',parentId:parent.externalId,maxResults:100,textFormat:'plainText',pageToken});}
           catch(error){
+            if(localLimit(error)){budgetOut=true;limited('budget-headroom');return {replies:replies(),complete:false,pageOf,nextPageToken:read?(pageToken||null):null,gone:false};}
             // A parent deleted on YouTube ends only its own thread; the other threads on the page are still saved.
             if(error.code==='COMMENT_GONE'){warnings.push('답글을 읽던 원댓글이 YouTube에서 삭제돼 그 답글은 더 읽지 않아요.');return {replies:replies(),complete:false,pageOf,nextPageToken:null,gone:true};}
             if(error.code!=='CURSOR_REJECTED')throw error;limited('cursor-unavailable');warnings.push('답글 목록의 이어 읽기 위치가 만료돼 다음 확인에서 다시 읽어요.');return {replies:replies(),complete:false,pageOf,nextPageToken:null,gone:false};
@@ -303,7 +314,8 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         let saved=0;
         for(const cursor of [...(progress.replyCursors||[])]){
           if(saved>=limit){limited('reply-tail-limit');break;}
-          if(requests>=requestLimit){limited('reply-budget-limit');break;}
+          if(budgetOut)break;
+          if(requests>=requestLimit){limited(youtubeBudgetCapped&&requests>=youtubeLimit?'budget-headroom':'reply-budget-limit');break;}
           const parentRow=store.get(ROWS,rowKey(cursor.parentId));
           if(!parentRow||parentRow.channelId!==channel.id||parentRow.source!=='api:youtube'||parentRow.nativePostId!==cursor.videoId){checkpoint(()=>setReplyCursor(cursor.parentId,null));continue;}
           // The thread's video counts toward maxPosts like any other video read in this run (once per run, whichever lane).
@@ -338,10 +350,11 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         }
         while(true){
           if(saved>=limit){limited('reply-tail-limit');return saved;}
-          if(requests>=requestLimit){limited('reply-budget-limit');return saved;}
+          if(budgetOut||requests>=requestLimit){limited(budgetOut||youtubeBudgetCapped&&requests>=youtubeLimit?'budget-headroom':'reply-budget-limit');return saved;}
           const startedAt=now();let result;
           try{result=await api('comments',{part:'snippet',parentId:cursor.parentId,maxResults:100,textFormat:'plainText',pageToken:token||undefined});}
           catch(error){
+            if(localLimit(error)){budgetOut=true;limited('budget-headroom');if(firstStartedAt)checkpoint(()=>addPartial());return saved;}
             if(error.code==='COMMENT_GONE'){warnings.push('남은 답글을 이어 읽던 원댓글이 YouTube에서 삭제돼 그 답글은 더 읽지 않아요.');checkpoint(()=>setReplyCursor(cursor.parentId,null));return saved;}
             if(error.code!=='CURSOR_REJECTED')throw error;
             limited('cursor-unavailable');warnings.push('긴 답글 목록의 이어 읽기 위치가 만료돼 다음 확인에서 처음부터 다시 읽어요.');checkpoint(()=>{addPartial();setReplyCursor(cursor.parentId,{parentId:cursor.parentId,videoId:cursor.videoId,pageToken:null,seenIds:[]});});return saved;
@@ -386,28 +399,31 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       // laneVideos only feed the per-lane progress counts; maxPosts and postsChecked use visitedVideos, the distinct videos
       // of the whole run, so a video read by a reply tail and again by the newest pages costs one post, not two.
       // savedParentIds: top-level comments the newest pages (head or gaps) saved in this run; history passes over them.
-      let disabled=false;const laneVideos={recent:new Set(),history:new Set()},visitedVideos=new Set(),savedParentIds=new Set();
+      let disabled=false,budgetOut=false;const laneVideos={recent:new Set(),history:new Set()},visitedVideos=new Set(),savedParentIds=new Set();
       // One lane over the thread pages. Returns the cursor to resume from (null once the oldest page was read).
-      async function pass(lane,start,{postLimit,commentLimit,stopAtKnown=false,persist=false,requestBudget=YOUTUBE_SCAN_REQUESTS,gap=false}){
+      async function pass(lane,start,{postLimit,commentLimit,stopAtKnown=false,persist=false,requestBudget=youtubeLimit,gap=false}){
         let token=start.token,skip=new Set(start.skip),comments=0;const videos=new Set(),tokens=new Set();
         // Inside a gap only a comment first saved before the gap opened (firstSyncRevision below beforeRevision) closes it.
         // Every gap carries beforeRevision (a gap loaded without one is dropped as lost, see loadYouTubeProgress); should one
         // still lack it, no saved comment closes it (0), so it is read on to its end or limit rather than closed too early.
         const gapBefore=!gap?Infinity:Number.isSafeInteger(start.beforeRevision)&&start.beforeRevision>=0?start.beforeRevision:0;
         // postLimit is the number of videos this pass may add to the run; a video already read in this run is free.
-        const isNew=videoId=>!visitedVideos.has(videoId)&&!videos.has(videoId);let added=0;requestLimit=Math.min(YOUTUBE_SCAN_REQUESTS,requestBudget);
+        const isNew=videoId=>!visitedVideos.has(videoId)&&!videos.has(videoId);let added=0,fetched=0;requestLimit=Math.min(youtubeLimit,requestBudget);
         while(true){
           if(comments>=commentLimit){limited(lane+'-comment-limit');return {cursor:{token,skip:[...skip]},stopped:'limit'};}
-          if(requests>=requestLimit){limited(lane+'-request-limit');return {cursor:{token,skip:[...skip]},stopped:'limit'};}
+          if(budgetOut){limited('budget-headroom');return {cursor:fetched?{token,skip:[...skip]}:null,stopped:fetched?'limit':'budget-before-read'};}
+          if(requests>=requestLimit){limited(youtubeBudgetCapped&&requests>=youtubeLimit?'budget-headroom':lane+'-request-limit');return {cursor:fetched?{token,skip:[...skip]}:null,stopped:fetched?'limit':'budget-before-read'};}
           const startedAt=now();let result;
           try{result=await api('commentThreads',{part:'snippet,replies',allThreadsRelatedToChannelId:channelId,order:'time',textFormat:'plainText',maxResults:Math.min(50,commentLimit-comments+skip.size),pageToken:token||undefined});}
           catch(error){
+            if(localLimit(error)){budgetOut=true;limited('budget-headroom');return {cursor:fetched?{token,skip:[...skip]}:null,stopped:fetched?'limit':'budget-before-read'};}
             if(error.code!=='CURSOR_REJECTED')throw error;
             // The saved history page token expired: forget it (history restarts from the newest page next run) and warn.
             limited('cursor-unavailable');warnings.push(gap?'최근 댓글 사이에 남은 틈의 이어 읽기 위치가 만료돼 그 틈은 더 읽지 않아요.':'저장된 댓글 이어 읽기 위치가 만료돼 다음 확인에서 처음부터 다시 읽어요.');
             if(persist)checkpoint(()=>{progress.historyPending=true;progress.historyPageToken=null;progress.historySkipIds=[];progress.historyFullSweep=true;progress.gapResweepNeeded=false;});
             return {cursor:null,stopped:'cursor-rejected'};
           }
+          fetched++;
           if(result.commentsDisabled){disabled=true;limited('comments-disabled');warnings.push('댓글이 꺼진 채널이나 영상이 있어 그 댓글은 건너뛰었어요.');return {cursor:{token,skip:[...skip]},stopped:'disabled'};}
           if(!Array.isArray(result.items)||result.items.length>50)throw fail('INVALID_RESPONSE','YouTube 댓글 목록 응답이 올바르지 않아요.',502);
           const chosen=[],passed=[];let cut=false,metKnown=false;
@@ -415,6 +431,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
             const top=thread?.snippet?.topLevelComment,videoId=thread?.snippet?.videoId??top?.snippet?.videoId;
             if(!youtubeVideoId(videoId)||thread.snippet.channelId!==undefined&&thread.snippet.channelId!==channelId)throw fail('ACCOUNT_MISMATCH','연결한 채널의 영상 댓글인지 확인할 수 없어요.');
             const parent=normalize(top,videoId),embedded=Array.isArray(thread.replies?.comments)?thread.replies.comments:[];
+            if(youtubeCommentId(thread?.id))parent.threadExternalId=thread.id;
             if(embedded.length>100)throw fail('INVALID_RESPONSE','YouTube 답글 목록을 확인하지 못했어요.',502);
             const replies=embedded.map(reply=>normalize(reply,videoId,parent.externalId));
             if(skip.has(parent.externalId))continue;
@@ -519,12 +536,15 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         progress.smallTurn='recent';await pass('history',historyStart(),{postLimit:maxPosts,commentLimit:maxComments,persist:true});
       }else{
         progress.smallTurn='history';
-        requestLimit=Math.floor(YOUTUBE_SCAN_REQUESTS/2);if(progress.replyCursors?.length)tailSaved=await resumeReplies(tailCap);
+        // With history pending the newest pages get at most half the scan requests, so the history cursor never starves.
+        // GA1: reply tails share that half with the newest pages, so they stop 1~2 requests short of it and the newest
+        // comments are always read at least once (a small budget like 15 used to leave nothing for them).
+        const recentRequests=hadHistory?Math.floor(youtubeLimit/2):youtubeLimit,reserveForRecent=Math.min(2,Math.max(1,recentRequests-requests));
+        requestLimit=Math.max(requests,Math.min(Math.floor(youtubeLimit/2),recentRequests-reserveForRecent));if(progress.replyCursors?.length)tailSaved=await resumeReplies(tailCap);
         const recentComments=front-tailSaved,postsLeft=maxPosts-visitedVideos.size;let headDone=false;
         if(recentComments<1||postsLeft<1)limited(recentComments<1?'recent-comment-limit':'recent-post-limit');
         else{
-          // With history pending the newest pages get at most half the scan requests, so the history cursor never starves.
-          const recentRequests=hadHistory?Math.floor(YOUTUBE_SCAN_REQUESTS/2):YOUTUBE_SCAN_REQUESTS,postBudget=hadHistory?Math.min(recentPosts,postsLeft):postsLeft;
+          const postBudget=hadHistory?Math.min(recentPosts,postsLeft):postsLeft;
           const videosBefore=visitedVideos.size,commentsBefore=counts.recentComments,recentStartRevision=expectedRevision;
           const recent=await pass('recent',{token:null,skip:[]},{postLimit:postBudget,commentLimit:recentComments,stopAtKnown:hadHistory,persist:!hadHistory,requestBudget:recentRequests});
           headDone=['end','caught-up'].includes(recent.stopped);
@@ -544,7 +564,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
           // With no new video left, a gap is still read for comments on videos this run already visited (they are free).
           while(headDone&&progress.recentCatchup?.length&&!disabled){
             const commentsLeft=recentComments-(counts.recentComments-commentsBefore),postsFree=Math.max(0,Math.min(postBudget-(visitedVideos.size-videosBefore),maxPosts-visitedVideos.size));
-            if(commentsLeft<1||postsFree<1&&visitedVideos.size<1||requests>=Math.min(YOUTUBE_SCAN_REQUESTS,recentRequests))break;
+            if(commentsLeft<1||postsFree<1&&visitedVideos.size<1||requests>=Math.min(youtubeLimit,recentRequests))break;
             const waiting=progress.recentCatchup[0],filled=await pass('recent',waiting,{postLimit:postsFree,commentLimit:commentsLeft,stopAtKnown:true,requestBudget:recentRequests,gap:true});
             // An expired gap cursor is dropped but its gap was never filled: recentGapLost is saved and history restarts from
             // the newest page, so the lost gap is read again inside the history share. The newest comments stay limited until
@@ -555,16 +575,17 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
           }
         }
         const historyPosts=maxPosts-visitedVideos.size,historyComments=maxComments-tailSaved-counts.recentComments;
-        if(hadHistory&&!disabled&&historyPosts>=1&&historyComments>=1&&requests<YOUTUBE_SCAN_REQUESTS)
+        if(hadHistory&&!disabled&&historyPosts>=1&&historyComments>=1&&requests<youtubeLimit)
           await pass('history',historyStart(),{postLimit:historyPosts,commentLimit:historyComments,persist:true});
         // Judged after history: a history read that reached the oldest page may have cleared a lost gap in this run.
         if(progress.recentCatchup?.length)limited('recent-catchup-pending');
         if(progress.recentGapLost)limited('recent-gap-lost');
         recentStatus=headDone&&!progress.recentGapLost&&!progress.recentCatchup?.length?'complete':'limited';
       }
+      if(youtubeBudgetCapped&&requests>=youtubeLimit&&(partial||progress.historyPending||progress.replyCursors?.length||progress.recentCatchup?.length))limited('budget-headroom');
       if(progress.replyCursors?.length)limited('reply-tail-pending');
       const pending=progress.historyPending===true;
-      const coverage={scope:'recent-and-history',postLimit:maxPosts,commentLimit:maxComments,postsChecked:visitedVideos.size,commentsReceived:counts.recentComments+counts.historyComments,status:partial||pending?'partial':'scanned',partialReasons:[...new Set([...partialReasons,...(pending?['history-pending']:[])])],recentStatus,requestsUsed:requests,requestsLimit:YOUTUBE_SCAN_REQUESTS,includesReplies:true,includesMessages:false,completeHistory:false,commentsDisabled:disabled,progress:youtubeProgressView(progress,counts)};
+      const coverage={scope:'recent-and-history',postLimit:maxPosts,commentLimit:maxComments,postsChecked:visitedVideos.size,commentsReceived:counts.recentComments+counts.historyComments,status:partial||pending?'partial':'scanned',partialReasons:[...new Set([...partialReasons,...(pending?['history-pending']:[])])],recentStatus,requestsUsed:requests,requestsLimit:youtubeLimit,includesReplies:true,includesMessages:false,completeHistory:false,commentsDisabled:disabled,progress:youtubeProgressView(progress,counts)};
       check();checkpoint(at=>{const current=store.get(SETTINGS,channel.id);store.put(SETTINGS,channel.id,{...current,lastSyncedAt:at,lastStatus:coverage.status,lastError:null,lastErrorCode:null,coverage});});
       return {channelId:channel.id,status:coverage.status,imported,updated,unchanged,coverage,warnings:[...new Set(warnings)],outboundSent:false};
     }
@@ -573,8 +594,9 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
     // Only the hardcoded graph.threads.net origin is requested. paging.next is never followed: paging.cursors.after is
     // sent as a query value, and a repeated cursor ends the list at once.
     async function syncThreads(credentials){
+      let budgetStopped=false;
       async function api(path,params={}){
-        check();if(++requests>SCAN_REQUESTS)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true});reserveRequest(channel.id);
+        check();if(requests>=effectiveRequestLimit)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true});reserveRequest(channel.id);requests++;
         const url=new URL('/v1.0/'+path,THREADS_ORIGIN);for(const [key,value] of Object.entries(params))if(value!==undefined&&value!==null)url.searchParams.set(key,String(value));
         let response;try{response=await fetchImpl(url.href,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+credentials.accessToken,Accept:'application/json'},signal:context.signal?AbortSignal.any([context.signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});}catch{throw fail('PROVIDER_NETWORK','Threads에서 댓글 조회 응답을 받지 못했어요.',502,{retryable:true});}check();
         // GA5: a 5xx (JSON or not) is a temporary outage: the run stops and keeps its resume point instead of skipping the post.
@@ -636,10 +658,10 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         for(const parent of parents)for(const reply of ownCandidates.get(parent)||[]){
           if(!ownStatus.has(reply.id)){
             if(checkedStatusIds.has(reply.id))continue;
-            if(requests>=SCAN_REQUESTS){limited('own-reply-status-limit');cut=true;continue;}
+            if(requests>=effectiveRequestLimit){limited(budgetCapped?'budget-headroom':'own-reply-status-limit');cut=true;continue;}
             statusSnapshots.set(reply.id,snapshotOf(store.get(ROWS,rowKey(parent))));
             let detail;try{detail=await api(reply.id,{fields:'id,hide_status'});}
-            catch(error){if(!['PROVIDER_REJECTED','PROVIDER_UNAVAILABLE','INVALID_RESPONSE','PROVIDER_NETWORK'].includes(error.code))throw error;limited('own-reply-status-limit');ownStatus.set(reply.id,'unknown');continue;}
+            catch(error){if(localLimit(error)){budgetStopped=true;limited('budget-headroom');cut=true;break;}if(!['PROVIDER_REJECTED','PROVIDER_UNAVAILABLE','INVALID_RESPONSE','PROVIDER_NETWORK'].includes(error.code))throw error;limited('own-reply-status-limit');ownStatus.set(reply.id,'unknown');continue;}
             const status=detail?.hide_status;
             ownStatus.set(reply.id,detail?.id!==reply.id||typeof status!=='string'?'unknown':status==='NOT_HUSHED'||status==='UNHUSHED'?'visible':'hidden');
             if(ownStatus.get(reply.id)==='unknown')limited(detail?.id===reply.id?'own-reply-status-unknown':'own-reply-status-limit');
@@ -745,13 +767,14 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         const finishPost=()=>{cycle.done.add(post.id);cycle.current=null;};
         while(true){
           if(comments>=maxComments){limited('recent-comment-limit');return false;}
-          if(requests>=SCAN_REQUESTS){limited('recent-request-limit');return false;}
+          if(requests>=effectiveRequestLimit){limited(budgetCapped?'budget-headroom':'recent-request-limit');return false;}
           // R5: evidence snapshots of this post's stored comments right before the list request (a comment not stored yet
           // has the empty snapshot).
           const listSnapshots=new Map();for(const row of store.all(ROWS))if(row.channelId===channel.id&&row.nativePostId===post.id&&!row.parentExternalId)listSnapshots.set(row.externalId,snapshotOf(row));
           let result;
           try{result=await api(post.id+'/replies',{fields:'id,text,username,timestamp,permalink,is_reply,is_reply_owned_by_me,hide_status,replied_to,root_post,has_replies',limit:Math.min(50,maxComments-comments),after});}
           catch(error){
+            if(localLimit(error)){budgetStopped=true;limited('budget-headroom');return false;}
             if(error.code==='CURSOR_REJECTED'){limited('cursor-expired');warnings.push('Threads 답글 목록의 이어 읽기 위치가 만료돼 다음 확인에서 최근 게시물부터 다시 읽어요.');resetCycle=true;finishPost();return true;}
             // GA5: a temporary 5xx keeps the saved resume point (post and replies cursor): the next run continues there.
             if(error.code==='PROVIDER_UNAVAILABLE'){limited('provider-unavailable');warnings.push('Threads 서버가 일시적으로 응답하지 못해 다음 확인에서 이어서 읽어요.');return false;}
@@ -782,12 +805,12 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         if(!await readPost({id:savedCycle.resumePostId,permalink:sourceUrl(savedCycle.resumePostPermalink,'threads')},savedCycle.resumeReplyCursor||null))stopped=true;
       }
       let after=cycle.pageAfter||undefined;if(after)postCursors.add(after);
-      scan:while(!stopped&&!resetCycle){
+      scan:while(!stopped&&!resetCycle&&!budgetStopped){
         if(posts>=maxPosts){cycleComplete=true;break;}
-        if(requests>=SCAN_REQUESTS){limited('recent-request-limit');stopped=true;break;}
+        if(requests>=effectiveRequestLimit){limited(budgetCapped?'budget-headroom':'recent-request-limit');stopped=true;break;}
         let page;
         try{page=await api(accountId+'/threads',{fields:'id,text,timestamp,permalink,username,media_type,is_quote_post',limit:Math.min(25,Math.max(1,maxPosts-posts+cycle.done.size)),after});}
-        catch(error){if(error.code==='CURSOR_REJECTED'){limited('cursor-expired');warnings.push('Threads 게시물 목록의 이어 읽기 위치가 만료돼 다음 확인에서 최근 게시물부터 다시 읽어요.');resetCycle=true;break;}throw error;}
+        catch(error){if(localLimit(error)){budgetStopped=true;limited('budget-headroom');stopped=true;break;}if(error.code==='CURSOR_REJECTED'){limited('cursor-expired');warnings.push('Threads 게시물 목록의 이어 읽기 위치가 만료돼 다음 확인에서 최근 게시물부터 다시 읽어요.');resetCycle=true;break;}throw error;}
         if(!Array.isArray(page?.data)||page.data.length>25)throw fail('INVALID_RESPONSE','Threads 게시물 목록 응답이 올바르지 않아요.',502);
         cycle.pageAfter=after||null;
         for(const post of page.data){
@@ -806,10 +829,10 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         // The finished posts of earlier pages stay in skipPostIds; the page cursor moves on.
         transaction(()=>{check();cycle.pageAfter=next;persistCycle();});
       }
-      const pendingCycle=!resetCycle&&!cycleComplete&&stopped;
+      const pendingCycle=!resetCycle&&!cycleComplete&&(stopped||budgetStopped);
       if(pendingCycle)limited('recent-cycle-pending');
       recentStatus=partial?'limited':'complete';
-      const coverage={scope:'recent',postLimit:maxPosts,commentLimit:maxComments,postsChecked:counts.recentPosts,commentsReceived:counts.recentComments,status:partial?'partial':'scanned',partialReasons:[...partialReasons],recentStatus,requestsUsed:requests,requestsLimit:SCAN_REQUESTS,includesReplies:false,includesMessages:false,completeHistory:false,resumePending:pendingCycle};
+      const coverage={scope:'recent',postLimit:maxPosts,commentLimit:maxComments,postsChecked:counts.recentPosts,commentsReceived:counts.recentComments,status:partial?'partial':'scanned',partialReasons:[...partialReasons],recentStatus,requestsUsed:requests,requestsLimit:effectiveRequestLimit,includesReplies:false,includesMessages:false,completeHistory:false,resumePending:pendingCycle};
       check();const at=now();transaction(()=>{check();const current=store.get(SETTINGS,channel.id);store.put(SETTINGS,channel.id,{...current,progress:{...(current?.progress||{}),threads:pendingCycle?cycleValue():null},lastSyncedAt:at,lastStatus:coverage.status,lastError:null,lastErrorCode:null,coverage});});
       return {channelId:channel.id,status:coverage.status,imported,updated,unchanged,coverage,warnings:[...new Set(warnings)],outboundSent:false};
     }
@@ -822,7 +845,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       const version=credentials.apiVersion||'v26.0';if(!/^v\d{1,2}\.\d{1,2}$/.test(version))throw fail('INVALID_CONFIG','Meta API 버전 설정을 확인해 주세요.');
       const direct=channel.platform==='instagram'&&credentials.authType==='instagram-login',origin=direct?'https://graph.instagram.com':'https://graph.facebook.com';let token=credentials.accessToken;
       async function api(path,params={}){
-        check();if(++requests>SCAN_REQUESTS)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true});reserveRequest(channel.id);
+        check();if(requests>=effectiveRequestLimit)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true});reserveRequest(channel.id);requests++;
         const url=new URL('/'+version+'/'+path,origin);for(const [key,value] of Object.entries(params))if(value!==undefined)url.searchParams.set(key,String(value));
         let response;try{response=await fetchImpl(url.href,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:context.signal?AbortSignal.any([context.signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});}catch{throw fail('PROVIDER_NETWORK','Meta에서 댓글 조회 응답을 받지 못했어요.',502,{retryable:true});}check();
         let data;try{if(Number(response.headers?.get?.('content-length')||0)>2*1024*1024)throw Error();const body=await response.text();if(Buffer.byteLength(body)>2*1024*1024)throw Error();data=JSON.parse(body);}catch{throw fail('INVALID_RESPONSE','Meta 댓글 응답을 읽을 수 없어요.',502);}check();
@@ -831,16 +854,23 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         if(response.status<200||response.status>=300||data?.error){if(params.after&&code===100)throw fail('CURSOR_REJECTED','Meta의 이어받기 위치가 만료됐어요. 최근 목록부터 다시 확인해요.',502);throw fail('PROVIDER_REJECTED','Meta가 댓글 조회 요청을 거절했어요. 계정·권한·게시물 상태를 확인해 주세요.',502);}
         return data;
       }
+      // onRow returning true ends the walk at once (found). A list stopped with a next page still waiting (request
+      // headroom, page limit or an unusable cursor) reports truncated, so a missing row is never read as absent.
       async function pages(path,params,limit,onRow,firstAfter){
         let after=firstAfter,count=0;const cursors=new Set();
         do{const result=await api(path,{...params,limit:Math.min(50,limit-count),after});if(!Array.isArray(result.data))throw fail('INVALID_RESPONSE','Meta 목록 응답이 올바르지 않아요.',502);
-          for(const row of result.data){if(count>=limit){partial=true;break;}count++;await onRow(row);}
-          if(!result.paging?.next)break;const next=result.paging?.cursors?.after;if(typeof next!=='string'||!next||next.length>2000||/[\s\x00-\x1f\x7f]/.test(next)||cursors.has(next)){limited('cursor-unavailable');warnings.push('다음 목록을 이어서 불러오지 못했어요.');break;}if(count>=limit||requests>=39){limited('account-page-limit');break;}after=next;cursors.add(next);
+          for(const row of result.data){if(count>=limit){partial=true;break;}count++;if(await onRow(row)===true)return {truncated:false,reason:null,found:true};}
+          if(!result.paging?.next)return {truncated:false,reason:null};const next=result.paging?.cursors?.after;if(typeof next!=='string'||!next||next.length>2000||/[\s\x00-\x1f\x7f]/.test(next)||cursors.has(next)){limited('cursor-unavailable');warnings.push('다음 목록을 이어서 불러오지 못했어요.');return {truncated:true,reason:'cursor-unavailable'};}if(count>=limit||requests>=effectiveRequestLimit-1){const reason=budgetCapped&&requests>=effectiveRequestLimit-1?'budget-headroom':'account-page-limit';limited(reason);return {truncated:true,reason};}after=next;cursors.add(next);
         }while(true);
       }
       let account;
       if(channel.platform==='facebook'&&credentials.authType==='facebook-user'){
-        let matched;await pages('me/accounts',{fields:'id,access_token,tasks'},500,row=>{if(row.id===channel.externalId)matched=row;});
+        let matched;const list=await pages('me/accounts',{fields:'id,access_token,tasks'},500,row=>{if(row.id===channel.externalId){matched=row;return true;}});
+        // A page list cut before its end never proves the Page is missing: PAGE_ACCESS_REQUIRED would stop collection for good.
+        if(!matched&&list.truncated===true){
+          if(list.reason==='budget-headroom')throw fail('BUDGET_HEADROOM','요청 여유가 부족해 Facebook 페이지 목록을 끝까지 확인하지 못했어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true});
+          throw fail('PAGE_LIST_INCOMPLETE','Facebook 페이지 목록을 끝까지 확인하지 못했어요. 잠시 후 다시 확인해 주세요.',502,{retryable:true});
+        }
         if(!matched?.access_token||!Array.isArray(matched.tasks)||!matched.tasks.includes('MODERATE'))throw fail('PAGE_ACCESS_REQUIRED','연결한 페이지의 MODERATE 관리 권한과 페이지 토큰을 확인해 주세요.');token=matched.access_token;
       }
       account=await api(channel.platform==='instagram'&&!direct?(credentials.accountId||channel.externalId):'me',{fields:channel.platform==='instagram'?(direct?'id,user_id,username':'id,username'):'id,name'});
@@ -863,7 +893,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         for(const p of store.all('posts'))if(p.channelId===channel.id&&p.source==='api:'+channel.platform&&!collectors.has(p.externalId))collectors.set(p.externalId,p);
         for(const j of store.all('socialPublishJobs'))if(j.channelId===channel.id&&j.status==='published'){const key=comparableUrl(j.publicationUrl);if(!published.has(key))published.set(key,[]);published.get(key).push(j);}
         return {collectors,published};}
-      const coverage=()=>({scope:'recent-and-history',postLimit:maxPosts,commentLimit:maxComments,postsChecked:counts.recentPosts+counts.historyPosts,commentsReceived:counts.recentComments+counts.historyComments,status:partial||progress.history?.length?'partial':'scanned',partialReasons:[...new Set([...partialReasons,...(progress.history?.length?['history-pending']:[])])],recentStatus,requestsUsed:requests,requestsLimit:SCAN_REQUESTS,includesReplies:true,includesMessages:false,completeHistory:false,progress:inboxProgressView(progress,counts)});
+      const coverage=()=>({scope:'recent-and-history',postLimit:maxPosts,commentLimit:maxComments,postsChecked:counts.recentPosts+counts.historyPosts,commentsReceived:counts.recentComments+counts.historyComments,status:partial||progress.history?.length?'partial':'scanned',partialReasons:[...new Set([...partialReasons,...(progress.history?.length?['history-pending']:[])])],recentStatus,requestsUsed:requests,requestsLimit:effectiveRequestLimit,includesReplies:true,includesMessages:false,completeHistory:false,progress:inboxProgressView(progress,counts)});
       function normalize(comment,post,parentId=null){
         if(!id(comment?.id))throw fail('INVALID_RESPONSE','댓글 응답의 ID가 올바르지 않아요.',502);
         const body=typeof comment.text==='string'?comment.text:typeof comment.message==='string'?comment.message:'';
@@ -930,17 +960,17 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         });expectedRevision=progress.revision;
       }
       async function traverse(lane,start,{postLimit,commentLimit,requestLimit}){
-        const tasks=structuredClone(start),posts=new Set();let comments=0;
+        const tasks=structuredClone(start),posts=new Set(),capped=budgetCapped&&requestLimit>=effectiveRequestLimit;requestLimit=Math.min(requestLimit,effectiveRequestLimit);let comments=0;
         function drain(){
           const items=[],ends=[];
           while(tasks.length){const task=tasks[0];if(task.kind==='reply-end'){ends.push(tasks.shift());continue;}if(task.kind!=='item'||comments>=commentLimit)break;if(!posts.has(task.item.nativePostId)){if(posts.size>=postLimit)break;posts.add(task.item.nativePostId);counts[lane+'Posts']++;}items.push(tasks.shift());comments++;}
           counts[lane+'Comments']+=items.length;
           checkpoint(tasks,lane,{items,ends,done:!tasks.length});
         }
-        while(tasks.length){
+        while(tasks.length&&!budgetStopped){
           check();drain();if(!tasks.length)break;
           if(comments>=commentLimit){limited(lane+'-comment-limit');break;}
-          if(requests>=requestLimit){limited(lane+'-request-limit');break;}
+          if(requests>=requestLimit){limited(capped||budgetCapped&&requests>=effectiveRequestLimit?'budget-headroom':lane+'-request-limit');break;}
           const task=tasks[0];
           if(task.kind==='item'){limited(lane+'-post-limit');break;}
           if(task.kind!=='posts'&&!posts.has(task.post.id)){if(posts.size>=postLimit){limited(lane+'-post-limit');break;}posts.add(task.post.id);counts[lane+'Posts']++;}
@@ -948,7 +978,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
           const path=task.kind==='posts'?accountId+(channel.platform==='instagram'?'/media':'/posts'):task.kind==='comments'?task.post.id+'/comments':task.parentId+'/replies';
           const params=task.kind==='posts'?{fields:channel.platform==='instagram'?'id,permalink,timestamp':'id,permalink_url,created_time',limit:Math.min(25,postLimit-posts.size)}:{fields:task.kind==='replies'?replyFields:fields,limit:Math.min(50,commentLimit-comments),...(channel.platform==='facebook'&&task.kind==='comments'?{filter:'stream',order:'reverse_chronological'}:{})};
           // observedAt is the request start: a slow response must not look newer than a reply preview read meanwhile.
-          const requestStartedAt=now();let result;try{result=await api(path,{...params,after:task.after??undefined});}catch(error){if(error.code==='CURSOR_REJECTED'){tasks[0]={...task,after:null,cursors:[]};progress.resetReason='expired-cursor';limited('cursor-expired');checkpoint(tasks,lane);break;}throw error;}
+          const requestStartedAt=now();let result;try{result=await api(path,{...params,after:task.after??undefined});}catch(error){if(localLimit(error)){budgetStopped=true;limited('budget-headroom');break;}if(error.code==='CURSOR_REJECTED'){tasks[0]={...task,after:null,cursors:[]};progress.resetReason='expired-cursor';limited('cursor-expired');checkpoint(tasks,lane);break;}throw error;}
           if(!Array.isArray(result.data)||result.data.length>50)throw fail('INVALID_RESPONSE','Meta 목록 응답이 올바르지 않아요.',502);
           const next=nextInboxPage(result,task),expanded=[],observedAt=requestStartedAt;let identityComplete=task.identityComplete!==false;
           if(result.paging?.next&&!next.after){limited('cursor-unavailable');warnings.push('다음 목록 커서를 확인하지 못해 마지막 위치부터 다시 확인해요.');}
@@ -987,17 +1017,20 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       // Reserve half the bounded work for a fresh head poll before historical work.
       // A single-post/comment test remains useful; production defaults are 10/200.
       const recentPosts=Math.max(1,Math.floor(maxPosts/2)),recentComments=Math.max(1,Math.floor(maxComments/2));
-      const hadHistory=Boolean(progress.history?.length);
+      const hadHistory=Boolean(progress.history?.length);let budgetStopped=false;
       if(hadHistory&&(maxPosts===1||maxComments===1)&&progress.smallTurn!=='recent'){
         progress.smallTurn='recent';await traverse('history',progress.history,{postLimit:maxPosts,commentLimit:maxComments,requestLimit:40});
       }else{
         progress.smallTurn='history';
-        const recent=await traverse('recent',newInboxTraversal(),{postLimit:hadHistory?recentPosts:maxPosts,commentLimit:hadHistory?recentComments:maxComments,requestLimit:hadHistory?Math.min(20,requests+18):40});
+        // With history pending the newest pages get half of the requests still left, so history moves on a low budget too.
+        const remainingMeta=Math.max(0,effectiveRequestLimit-requests);
+        const recentRequestLimit=hadHistory?Math.min(20,requests+Math.max(1,Math.floor(remainingMeta/2))):effectiveRequestLimit;
+        const recent=await traverse('recent',newInboxTraversal(),{postLimit:hadHistory?recentPosts:maxPosts,commentLimit:hadHistory?recentComments:maxComments,requestLimit:recentRequestLimit});
         recentStatus=recent.length?'limited':'complete';
         if(recent.length)partial=true;
         if(!hadHistory){progress.history=recent;checkpoint(recent,'history',{done:!recent.length});}
-        else if(counts.recentPosts<maxPosts&&counts.recentComments<maxComments&&requests<40){
-          await traverse('history',progress.history,{postLimit:maxPosts-counts.recentPosts,commentLimit:maxComments-counts.recentComments,requestLimit:40});
+        else if(!budgetStopped&&counts.recentPosts<maxPosts&&counts.recentComments<maxComments&&requests<effectiveRequestLimit){
+          await traverse('history',progress.history,{postLimit:maxPosts-counts.recentPosts,commentLimit:maxComments-counts.recentComments,requestLimit:effectiveRequestLimit});
         }
       }
       check();const finalCoverage=coverage(),at=now();transaction(()=>{check();store.put(SETTINGS,channel.id,{...store.get(SETTINGS,channel.id),lastSyncedAt:at,lastStatus:finalCoverage.status,lastError:null,lastErrorCode:null,coverage:finalCoverage});});
@@ -1018,12 +1051,12 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         if(closed||joined.aborted)break;
         const channel=store.get('channels',saved.id),actor=store.get('users',saved.updatedBy),state=store.get(SETTINGS,saved.id);
         if(!state?.enabled||!channel||channel.active===false||channel.hidden===true||!actor?.active||!canWriteChannel(actor,channel)||inFlight.has(channel.id)||!capability(channel).canSync)continue;
-        if(state.lastAttemptAt&&Date.parse(state.lastAttemptAt)>Date.parse(now())-15*60000)continue;
+        if(state.lastAttemptAt&&Date.parse(state.lastAttemptAt)>Date.parse(now())-5*60000)continue;
         const budget=store.get(BUDGET,channel.id),hourAgo=Date.parse(now())-3600000;if(budget?.retryAt>Date.parse(now()))continue;
-        // A scheduled scan starts only when a whole scan fits in collection's share, instead of failing midway.
-        if((budget?.times||[]).filter(t=>t>hourAgo).length+SCAN_REQUESTS>COLLECTION_LIMIT)continue;
+        // A scheduled scan (every 5 minutes) starts only while at least SCAN_HEADROOM requests stay in collection's share.
+        const available=COLLECTION_LIMIT-(budget?.times||[]).filter(t=>t>hourAgo).length;if(available<SCAN_HEADROOM)continue;
         result.checked++;
-        try{const imported=await sync(actor,{channelId:channel.id},{signal:joined});result.imported+=imported.imported||0;result.updated+=imported.updated||0;}catch{result.failed++;}
+        try{const imported=await sync(actor,{channelId:channel.id,maxRequests:Math.min(SCAN_REQUESTS,available)},{signal:joined});result.imported+=imported.imported||0;result.updated+=imported.updated||0;}catch{result.failed++;}
       }
       return result;
     })();

@@ -33,7 +33,7 @@ const digest=value=>createHash('sha256').update(value).digest('hex');
 const safeAsset=row=>({...Object.fromEntries(['id','fileName','mimeType','byteSize','width','height','duration','sha256','createdAt','inspection','type','alt'].filter(key=>row[key]!==undefined).map(key=>[key,row[key]])),name:row.fileName||row.name,url:'/api/social/media/'+encodeURIComponent(row.id)});
 // Optional machine triage note written by the comment automation (tools/sns댓글소통). It never changes the collected
 // original; null clears it, undefined keeps the saved value.
-const TRIAGE_STATES=new Set(['auto_replied','needs_human','hold','ignored','dm_owned']);
+const TRIAGE_STATES=new Set(['auto_replied','needs_human','hold','ignored','dm_owned','spam_deleted','spam_suspect']);
 // Strict ISO-8601 instant with real calendar date and valid clock/offset; prevents Date.parse rollover (e.g. 02-30 or space separator).
 const ISO_INSTANT=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|([+-])(\d{2}):(\d{2}))$/i;
 function validIsoInstant(value){
@@ -45,12 +45,20 @@ function validIsoInstant(value){
   const date=new Date(0);date.setUTCFullYear(y,m-1,d);
   return date.getUTCFullYear()===y&&date.getUTCMonth()===m-1&&date.getUTCDate()===d&&Number.isFinite(Date.parse(value));
 }
-function triage(value,old,now){
+// GB1: a needs_human risk note is never replaced by a lower automatic state (spam_suspect, hold, ignored, dm_owned), because
+// that would lift the deletion protection (canDelete). Only an admin may clear it explicitly with null.
+const RISK_SUCCESSORS=new Set(['needs_human','auto_replied','spam_deleted']);
+const riskProtected=()=>Object.assign(fail('사람 확인이 필요한 댓글의 위험 분류는 다른 자동 분류로 덮어쓸 수 없어요.',409),{code:'RISK_PROTECTED'});
+function triage(value,old,now,{deleted=false,isAdmin=false,answered=false}={}){
   if(value===undefined)return old??null;
-  if(value===null)return null;
+  const risky=old?.state==='needs_human';
+  if(value===null){if(risky&&!isAdmin)throw riskProtected();return null;}
   if(!value||typeof value!=='object'||Array.isArray(value))throw fail('자동 분류 기록을 확인해 주세요.');
   const extra=Object.keys(value).filter(key=>!['state','reasonKo','commentKo','category','personaId','updatedAt'].includes(key));
   if(extra.length||JSON.stringify(value).length>6000||!TRIAGE_STATES.has(value.state))throw fail('자동 분류 기록을 확인해 주세요.');
+  if(risky&&(!RISK_SUCCESSORS.has(value.state)||value.state==='auto_replied'&&!answered))throw riskProtected();
+  // Only a comment really deleted on the platform (deleted: true, set by the moderation path) may carry spam_deleted.
+  if(value.state==='spam_deleted'&&!deleted)throw fail('SNS에서 실제로 삭제된 댓글만 스팸 삭제됨으로 기록할 수 있어요.',409);
   const category=clean(value.category,60),personaId=clean(value.personaId,100);
   if(category&&!/^[a-z0-9_-]{1,60}$/.test(category)||personaId&&!/^[A-Za-z0-9._:-]{1,100}$/.test(personaId))throw fail('자동 분류 기록을 확인해 주세요.');
   const updatedAt=value.updatedAt==null?now:clean(value.updatedAt,40);if(!validIsoInstant(updatedAt))throw fail('자동 분류 시각을 확인해 주세요.');
@@ -97,12 +105,17 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
     if(imported&&['text','author','url','kind','postId'].some(key=>input[key]!=null&&input[key]!==original[key]))throw fail('수집한 문의 원문은 바꿀 수 없어요. 담당자·처리 상태·답변 초안만 고쳐 주세요.');
     const assigneeId=clean(input.assigneeId??old?.assigneeId??user.id,100),assignee=store.get('users',assigneeId);
     if(!assignee?.active||!canWriteChannel(assignee,c))throw fail('이 계정을 담당할 수 있는 크루를 선택해 주세요.');
-    const status=input.status??old?.status??'open';if(!['open','assigned','resolved'].includes(status))throw fail('문의 상태를 확인해 주세요.');
+    // A comment deleted on the platform stays resolved: its status and reply draft can no longer change.
+    if(old?.deleted===true){
+      if(input.status!=null&&input.status!=='resolved')throw fail('이미 삭제된 댓글의 처리 상태는 바꿀 수 없어요.',409);
+      if(input.replyDraft!=null&&clean(input.replyDraft,10000)!==(old.replyDraft||''))throw fail('이미 삭제된 댓글에는 답변 초안을 저장할 수 없어요.',409);
+    }
+    const status=old?.deleted===true?'resolved':input.status??old?.status??'open';if(!['open','assigned','resolved'].includes(status))throw fail('문의 상태를 확인해 주세요.');
     const kind=input.kind??old?.kind??'comment';if(!['comment','message','mention'].includes(kind))throw fail('문의 종류를 확인해 주세요.');
     const text=clean(imported?old.text:input.text??old?.text,10000);if(!text&&!imported)throw fail('문의 내용을 입력해 주세요.');
     const postId=clean(input.postId??old?.postId,100);
     if(postId&&!imported){const post=store.get('socialPosts',postId);if(!post?.variants?.some(v=>v.channelId===c.id)||!post.variants.every(v=>{const target=store.get('channels',v.channelId);return target&&target.active!==false&&!target.hidden&&canReadChannel(user,target);}))throw fail('접근 가능한 이 계정의 게시물을 연결해 주세요.');}
-    const row={...old,id:old?.id||randomUUID(),revision:(old?.revision||0)+1,channelId:c.id,postId,kind,author:clean(imported?old.author:input.author??old?.author,120),text,url:href(input.url??old?.url),status,assigneeId,replyDraft:clean(input.replyDraft??old?.replyDraft,10000),...(input.autoTriage!==undefined||old?.autoTriage!=null?{autoTriage:triage(input.autoTriage,old?.autoTriage,clock())}:{}),source:old?.source||'manual',outboundSent:old?.outboundSent===true,createdBy:old?.createdBy||user.id,createdAt:old?.createdAt||clock(),updatedAt:clock()};
+    const row={...old,id:old?.id||randomUUID(),revision:(old?.revision||0)+1,channelId:c.id,postId,kind,author:clean(imported?old.author:input.author??old?.author,120),text,url:href(input.url??old?.url),status,assigneeId,replyDraft:clean(input.replyDraft??old?.replyDraft,10000),...(input.autoTriage!==undefined||old?.autoTriage!=null?{autoTriage:triage(input.autoTriage,old?.autoTriage,clock(),{deleted:old?.deleted===true,isAdmin:user.role==='admin',answered:old?.outboundSent===true})}:{}),source:old?.source||'manual',outboundSent:old?.outboundSent===true,...(old?.deleted===true?{deleted:true,deletedAt:old.deletedAt||null}:{}),createdBy:old?.createdBy||user.id,createdAt:old?.createdAt||clock(),updatedAt:clock()};
     store.put('socialInbox',row.id,row);return {item:inboxView(row)};
   }
   function clientReference(user,id){

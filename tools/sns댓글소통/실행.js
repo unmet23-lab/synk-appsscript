@@ -45,13 +45,26 @@ const 몽골이름문구 = Object.freeze([
   (r) => `${몽골이름표시(r)} ✨ Дарааллыг нь дагаад дэвтэртээ туршаад үзээрэй.`,
 ]);
 const 시간 = 3_600_000;
-const 종결 = new Set(['sending', 'sent', 'unknown', 'unknown_unresolved', 'escalated', 'hold', 'ignored', 'dm_owned']);
+/** 댓글 본문 지문(GC7) — deferred_safe 판정을 같은 본문에만 다시 쓴다 */
+const 본문해시 = (text) => crypto.createHash('sha256').update(String(text ?? '')).digest('hex').slice(0, 16);
+const 종결 = new Set(['sending', 'sent', 'unknown', 'unknown_unresolved', 'escalated', 'hold', 'ignored', 'dm_owned', 'spam_deleted', 'deleting_unknown_unresolved']);
 const 실패재시도상한 = 3;
 // unknown 재확인 상한: 6번 또는 24시간 넘게 결과를 모르면 종결(unknown_unresolved)하고 사람에게 한 번 알린다(CC2)
 const 재확인상한 = 6;
 const 재확인기한 = 24 * 3_600_000;
 // 초안 저장 실패 중 다시 해도 소용없는(사람이 이미 처리 · 쓸 것이 없음) 사유 — 나머지는 일시 실패로 보고 다음 회차에 다시 한다(GC8)
-const 초안저장_종결사유 = new Set(['human_draft_exists', 'already_handled', 'triage_only', 'empty_draft', 'nothing_to_save']);
+// already_needs_human(GE6) — 사람 확인으로 이미 올라간 행에 낮은 자동 분류를 덮어쓰지 않았다. 다시 해도 소용없으니 종결한다.
+const 초안저장_종결사유 = new Set(['human_draft_exists', 'already_handled', 'triage_only', 'empty_draft', 'nothing_to_save', 'already_needs_human']);
+// GE7 — 응답이 끊긴(unknown) 삭제는 서버 정착 대기(SETTLE 10분)가 지날 때까지 다시 묻지 않는다
+const 삭제정착대기 = 10 * 60_000;
+// GE3 · GE5 · GA8 — 주소를 뺀 본문이 자연어 문장인지(공백 어절 3개 이상, 또는 일본어 · 중국어 · 태국어 등 띄어쓰기 없는 문자 2자 이상)
+const 비공백문자_RE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/gu;
+const 자연어문장인가 = (text) => {
+  let rest = String(text ?? '');
+  for (const u of 검증.findUrls(rest)) rest = rest.split(u).join(' ');
+  if (rest.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length >= 3) return true;
+  return (rest.match(비공백문자_RE) || []).length >= 2;
+};
 const 초안일시실패 = (saved) => saved?.saved !== true && !초안저장_종결사유.has(saved?.reason);
 const 카테고리글 = {
   refund_billing: '환불, 결제', business_inquiry: '가격, 견적, 협업 문의', legal_copyright: '저작권, 신고, 법적 문제', dispute_anger: '강한 불만',
@@ -87,6 +100,9 @@ function 기본상태폴더(env = process.env) {
   return path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', 'sns-comment-auto');
 }
 
+/** 채널 원장 칸의 빈 꼴 — sentAt(답글) · deletedAt(스팸 삭제) · rateLimitHits */
+const 빈채널 = () => ({ sentAt: [], deletedAt: [], rateLimitHits: [] });
+
 function 빈원장() { return { schema: STATE_SCHEMA, items: {}, channels: {}, authors: {}, escalations: { day: null, count: 0 }, alerts: {}, nameQueue: {}, nameExport: { sha: null, updatedAt: null } }; }
 
 function 원장읽기(stateDir) {
@@ -118,10 +134,12 @@ function 다듬기(state, now) {
   const 창 = (arr, ms) => (Array.isArray(arr) ? arr.filter((t) => now - Date.parse(t) < ms) : []);
   for (const [k, ch] of Object.entries(state.channels)) {
     ch.sentAt = 창(ch.sentAt, 시간);
+    // 스팸 · 광고 삭제 시각(채널당 시간당 삭제 한도, 12-08)
+    ch.deletedAt = 창(ch.deletedAt, 시간);
     ch.rateLimitHits = 창(ch.rateLimitHits, 24 * 시간);
     ch.unavailableHits = 창(ch.unavailableHits, 시간);
     if (ch.pausedUntil && Date.parse(ch.pausedUntil) <= now) delete ch.pausedUntil;
-    if (!ch.sentAt.length && !ch.rateLimitHits.length && !ch.unavailableHits.length && !ch.pausedUntil) delete state.channels[k];
+    if (!ch.sentAt.length && !ch.deletedAt.length && !ch.rateLimitHits.length && !ch.unavailableHits.length && !ch.pausedUntil) delete state.channels[k];
   }
   for (const [k, arr] of Object.entries(state.authors)) { const v = 창(arr, 24 * 시간); if (v.length) state.authors[k] = v; else delete state.authors[k]; }
   // 원장 항목은 45일 보관(unknown · sending · 카드 대기는 남긴다)
@@ -152,13 +170,42 @@ function 이름요청키발급(state, existingId = null) {
 }
 
 /**
+ * 이름 한글 표기 게시물인가(12-08) — 다음 둘 중 하나일 때만 true(GB7):
+ *   1. 게시물 제목 · 본문에 이름 표기 요청 안내(「нэрийг солонгос…」 · 「нэрээ коммент」 · 「이름을 한글로」 · 「손글씨 이름」)가 있다.
+ *   2. 같은 게시물에 이 계정이 단 답글 중 「이름 변환 안내 문구」(Нэрсийн жагсаалтдаа · Гоё нэр байна · Хангылаар яг ингэж бичигддэг …)가 2건 이상이다.
+ * 「сайн уу → 안녕하세요」 같은 일반 표현 답글의 「→」 · 「Хангылаар」만으로는 이름 게시물이 아니다.
+ * 이름 게시물에서만 라틴 문자 단독 이름(「Hongorzul」)도 변환한다(몽골이름한글 이름게시물 옵션).
+ */
+// GC8 — 제목 · 본문 패턴은 모든 갈래에 이름 낱말(нэр · 이름)을 요구한다(「Энэ үгийг хангылаар бичвэл」은 일반 학습 게시물).
+// 답글 패턴은 이름 변환 전용 안내 문구만 본다(「Хангылаар 안녕하세요 гэж бичнэ」 같은 일반 학습 답글은 아니다).
+// GA3 · GA4 · GA11 · R7-GA3/GA4/GA7 — 시청자에게 이름을 남겨 달라는 요청·명령(어미 없는 үлдээ!/бич! 포함)·조건만 허용.
+// 「миний · түүний · найзынхаа」 같은 1·3인칭 소유격 서술과 과거형(харлаа · бичлээ · өгсөн)은 구조적으로 제외한다.
+const 이름게시물글_RE = /(?:(?:^|[^\p{L}])(?:таны\s+нэр(?:ийг|ээ)\s*[^\n]{0,25}(?:үлдээ(?:гээрэй|нэ\s*үү|ч)?|бич(?:ээрэй|ээч|нэ\s*үү|вэл)?|бичиж\s*өг(?:ье|нө|өөч|өөрэй))|(?<!(?:миний|чиний|түүний|тэрний|тэдний|найзын(?:хаа)?|аавын(?:хаа)?|ээжийн(?:хаа)?|багшийн)\s+)(?:нэрээ\s*[^\n]{0,25}(?:үлдээ(?:гээрэй|нэ\s*үү|ч)?|бич(?:ээрэй|ээч|нэ\s*үү|вэл)?)|нэрийг\s*[^\n]{0,25}(?:үлдээ(?:гээрэй|нэ\s*үү|ч)?|бич(?:ээрэй|ээч|нэ\s*үү|вэл))))(?![\p{L}])|(?:солонгос\s*үсгээр|хангылаар)\s*(?:бичвэл|бичиж\s*өг(?:ье|нө|өөч|өөрэй))(?![\p{L}])\s*[^\n]{0,20}(?:таны\s+нэр|нэрээ)|이름을\s*한글로|몽골\s*이름[^\n]*한글|몽골이름한글|손글씨\s*이름)/iu;
+const 이름안내답글_RE = /Нэрсийн\s*жагсаалтдаа|гар\s*бичмэлээр\s*хийх|Гоё\s*нэр\s*байна|Хангылаар\s*(?:яг\s*ингэж\s*бичигддэг|маш\s*эвтэйхэн)|Солонгос\s*найзууд\s*чинь\s*ингэж\s*дуудна|Солонгосоор\s*ингэж\s*бичдэг\s*шүү|Хадгалаад\s*аваад\s*өөрөө\s*бичээд|Энэ\s*дуудлагаараа\s*солонгосоор|Дарааллыг\s*нь\s*дагаад\s*дэвтэртээ|таны\s*нэр\s*хангылаар/i;
+const 게시물열쇠 = (row) => row?.post?.id || row?.post?.url || null;
+function 이름게시물인가(row, rows = [], cache = null) {
+  if (이름게시물글_RE.test(`${row?.post?.title || ''}\n${row?.post?.text || ''}`)) return true;
+  const pk = 게시물열쇠(row);
+  if (!pk) return false;
+  if (cache && cache.has(pk)) return cache.get(pk);
+  let n = 0;
+  for (const r of rows) {
+    if (게시물열쇠(r) !== pk || !(r.isOwnComment === true || r.isAccountReply === true)) continue;
+    if (이름안내답글_RE.test(String(r.text || ''))) n += 1;
+    if (n >= 2) break;
+  }
+  if (cache) cache.set(pk, n >= 2);
+  return n >= 2;
+}
+
+/**
  * lab-mn 몽골어 이름 요청 무LLM 결정적 답글 시도.
  * preFilterComment 이후(강제 에스컬레이션 · DM 소유 · 이미 답함 뒤)에만 부르며, 기존 품질 검사(checkReplyQuality)를
  * 반드시 통과한 문구만 채택한다. 10종 모두 떨어지거나 이름 요청이 아니면 null(기존 Claude 흐름으로 넘긴다).
  */
-function 몽골이름답글시도({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '' } = {}) {
+function 몽골이름답글시도({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '', 이름게시물 = false } = {}) {
   if (persona?.id !== 'lab-mn') return null;
-  const res = 변환하기(row?.text);
+  const res = 변환하기(row?.text, { 이름게시물: 이름게시물 === true });
   if (!res || res.허용 !== true) return null;
   const seed = Number.parseInt(String(keyHash || '0').slice(0, 8), 16);
   const start = Number.isFinite(seed) ? Math.abs(seed) % 몽골이름문구.length : 0;
@@ -274,7 +321,10 @@ async function run(opts, deps = {}) {
   const stateDir = deps.stateDir || 기본상태폴더(env);
   const notify = deps.notifyImpl || 기본알림(env);
   const doc = deps.personasDoc || 페르소나.loadPersonas();
-  const cfg = { ...doc.defaults, maxGenerationsPerRun: 15, maxStaleDraftsPerRun: 5, ...(deps.config || {}) };
+  const cfg = { ...doc.defaults, maxGenerationsPerRun: 25, maxStaleDraftsPerRun: 5, ...(deps.config || {}) };
+  // 명백한 스팸 · 광고 자동 삭제 킬 스위치(SYNK_SNS_SPAM_DELETE=off, 12-08)
+  const 스팸삭제켬 = String(env.SYNK_SNS_SPAM_DELETE || '').toLowerCase() !== 'off';
+  const sleep = deps.sleepImpl || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const dry = opts.mode === 'dry';
 
   let 잠금 = null;
@@ -348,7 +398,7 @@ async function run(opts, deps = {}) {
         delete it.pendingNameCandidate;
         // unknown 때 한도에 넣지 않은 옛 항목만 지금 보탠다(중복 산입 방지)
         if (!it.countedInRateLimit) {
-          const ch = state.channels[it.channelId] || (state.channels[it.channelId] = { sentAt: [], rateLimitHits: [] });
+          const ch = state.channels[it.channelId] || (state.channels[it.channelId] = 빈채널());
           ch.sentAt = [...(ch.sentAt || []), iso];
           if (it.authorKey) state.authors[it.authorKey] = [...(state.authors[it.authorKey] || []), iso];
           it.countedInRateLimit = true;
@@ -438,7 +488,16 @@ async function run(opts, deps = {}) {
       .sort((a, b) => (Date.parse(b.createdAt || 0) || 0) - (Date.parse(a.createdAt || 0) || 0));
     const dmIndex = deps.dmIndex || 검증.loadDmCampaignIndex(deps.dmIndexOptions || {});
     const 이번채널 = new Map();
-    let 생성수 = 0, 묵은초안수 = 0, 키소진 = false;
+    let 생성수 = 0, 묵은초안수 = 0, 키소진 = false, 쓰기수 = 0;
+    const 이름게시물캐시 = new Map();
+    // 이번 회차에 삭제 API가 속도 제한(429)을 돌려준 채널(GC13)
+    const 삭제일시중지채널 = new Set();
+    // 연속 SNS 쓰기(답글 · 삭제) 사이 안전 간격 — 두 번째 쓰기부터 replyDelayMs(기본 1.5초) 쉰다(12-08)
+    const 쓰기간격 = async () => {
+      const ms = Number(cfg.replyDelayMs ?? 1500);
+      if (쓰기수 > 0 && Number.isFinite(ms) && ms > 0) await sleep(ms);
+      쓰기수 += 1;
+    };
     const 이름후보항목만들기 = (row, g, existingId = null) => {
       if (!g?.nameCandidate) return null;
       const reqId = 이름요청키발급(state, existingId);
@@ -480,7 +539,7 @@ async function run(opts, deps = {}) {
       return 생성.generateReply({
         persona, comment: { text: row.text, author: row.author, createdAt: row.createdAt }, post: { url: row.post?.url || '', title: row.post?.title || '', text: row.post?.text || '' },
         recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), allowedLanguages: doc.autoAllowedLanguages, config: cfg,
-        callClaudeImpl: deps.callClaudeImpl, keyOptions: deps.keyOptions,
+        callClaudeImpl: deps.callClaudeImpl, keyOptions: deps.keyOptions, isNamePost: 이름게시물인가(row, rows, 이름게시물캐시),
       });
     };
     // 분류 메타(autoTriage)는 초안이 없거나 사람이 쓴 초안이 있어도 남긴다 — 사람이 수신함에서 왜 넘어왔는지 바로 본다.
@@ -521,6 +580,110 @@ async function run(opts, deps = {}) {
       세기('escalated');
     };
 
+    /**
+     * 스팸 · 광고 처리(12-08). 실제 삭제는 --실행 · 킬 스위치 켬 · 서버 canDelete가 false 아님 · 채널 시간당 삭제 한도(기본 30) 안일 때만.
+     * 그 밖(초안 모드 · 꺼짐 · 삭제 권한 없음)과 확신이 모자란 모델 판정(suspectOnly)은 지우지 않고 광고 의심(spam_suspect)으로 사람에게 남긴다(텔레그램 0).
+     * 삭제 한도를 넘으면 원장에 적지 않고 미뤄 다음 회차에 다시 본다. 보호 거절(자기 댓글 · 이미 답함)은 ignored로 끝내 다시 하지 않는다.
+     */
+    const 스팸처리 = async (key, row, persona, entry, info, 보고, suspectOnly = false) => {
+      const ch = state.channels[row.channelId] || (state.channels[row.channelId] = 빈채널());
+      const 까닭 = String(info.reasonKo || '').trim() || '스팸·광고 댓글 삭제';
+      const 의심 = async (why) => {
+        const saved = await 초안저장(row, '', 분류('spam_suspect', persona, { reasonKo: info.reasonKo || '광고·스팸 의심 — 사람 확인 필요', commentKo: info.commentKo || '', category: 'spam_ad' }));
+        보류(key, row, persona, entry, saved, { reason: 'spam_suspect', holdWhy: why, spamType: info.spamType || null, spamSource: info.source || null });
+      };
+      if (suspectOnly) return 의심('low_confidence');
+      // GE7 — 응답이 끊긴(unknown) 삭제는 서버의 정착 대기(10분) 동안 다시 묻지 않는다(서버가 canDelete:false를 내려줘도 spam_suspect로 덮지 않는다). 그 뒤에는 같은 요청 키로만 읽기 재확인한다.
+      const 결과모름 = entry?.status === 'deleting_unknown';
+      if (결과모름) {
+        if (row.deleted === true) {
+          기록(key, row, persona, { status: 'spam_deleted', reason: entry.reason || 'spam', spamType: entry.spamType || null, spamSource: entry.spamSource || null, deleteOutcome: 'already_deleted', attemptId: entry.attemptId || null, deletedAt: new Date(nowFn()).toISOString() });
+          보고('spam_deleted', 'already_deleted'); return;
+        }
+        if (opts.mode !== 'run') { 보고('defer', 'delete_unknown_wait'); return; }
+        // GE1 · GA3 — deleting_unknown은 전용 읽기 확인 경로(/moderation/recheck)로만 조회한다(새 DELETE 불가 · 구판 404).
+        // 그래서 킬 스위치(SYNK_SNS_SPAM_DELETE=off)나 페르소나 잠금 상태에서도 10분 뒤 답장 차단을 안전하게 해제할 수 있다.
+        const at = Date.parse(entry.unknownAt || '');
+        if (!Number.isFinite(at) || now - at < 삭제정착대기) { 보고('defer', 'delete_unknown_wait'); return; }
+      } else if (opts.mode !== 'run' || !스팸삭제켬 || !persona?.autoEnabled || row.replyPermission?.canDelete === false) {
+        // GE5 — 자동 처리가 꺼진(hold_only · autoEnabled false) 페르소나는 스팸도 지우지 않고 사람에게 남긴다
+        return 의심(opts.mode !== 'run' ? 'shadow_draft' : !스팸삭제켬 ? 'spam_delete_off' : !persona?.autoEnabled ? 'auto_disabled' : 'cannot_delete');
+      }
+      if (ch.pausedUntil && Date.parse(ch.pausedUntil) > now) { 보고('defer', 'channel_paused'); return; }
+      // 이번 회차에 삭제 API가 429(속도 제한)를 돌려준 채널은 더 지우지 않고 미룬다(GC13)
+      if (삭제일시중지채널.has(row.channelId)) { 보고('defer', 'spam_delete_rate_limited'); return; }
+      // 지난 회차가 삭제 요청 중(deleting)에 끊겼거나 결과를 모르면(deleting_unknown) 같은 요청 키로 다시 물어 서버 원장의 결과를 받는다
+      const 이어묻기 = ['deleting', 'deleting_unknown'].includes(entry?.status) && typeof entry.attemptId === 'string' && entry.attemptId ? entry.attemptId : null;
+      // GC4 — 이어묻기라도 그때 산입한 시각이 지금 시간창(ch.deletedAt)에 남아 있을 때만 한도 검사를 건너뛴다.
+      // 1시간이 지나 산입 기록이 정리됐으면 한도를 새로 보고 다시 산입한다(31번째 삭제 방지).
+      // GE7 — 결과모름(deleting_unknown)의 같은 키 재조회는 새 DELETE가 아니라 서버의 읽기 전용 확인이다 — 한도에 다시 넣지 않는다.
+      const 이미이번시간산입 = Boolean(이어묻기 && (결과모름 || (entry.deleteLimitCountedAt && Number.isFinite(Date.parse(entry.deleteLimitCountedAt)) && now - Date.parse(entry.deleteLimitCountedAt) < 시간 && (ch.deletedAt || []).includes(entry.deleteLimitCountedAt))));
+      if (!이미이번시간산입 && (ch.deletedAt || []).length >= (cfg.perChannelDeletePerHour || 30)) { 보고('defer', 'spam_delete_limit'); return; }
+      await 쓰기간격();
+      // GB4 — 실제 삭제 호출 직전에 한도(ch.deletedAt)에 먼저 넣고 원장에 deleting을 원자 저장한다. 응답이 끊기거나 프로세스가 멈춰도
+      // 이 삭제는 시간당 한도에 남는다(31번째 삭제 방지). 원격에 나가지 않은 것이 확실한 거절(보호 · 사전 4xx)만 되돌린다.
+      let 산입시각 = null;
+      const 산입되돌리기 = () => {
+        if (!산입시각) return;
+        const i = (ch.deletedAt || []).lastIndexOf(산입시각);
+        if (i >= 0) ch.deletedAt = [...ch.deletedAt.slice(0, i), ...ch.deletedAt.slice(i + 1)];
+        산입시각 = null;
+      };
+      const r = await 워크.deleteSpamSafely(client, row, {
+        reason: 까닭,
+        ...(이어묻기 ? { idempotencyKey: 이어묻기 } : {}),
+        ...(결과모름 ? { recheckOnly: true } : {}),
+        onBeforeDelete: async ({ attemptId }) => {
+          if (!이미이번시간산입) { 산입시각 = new Date(nowFn()).toISOString(); ch.deletedAt = [...(ch.deletedAt || []), 산입시각]; }
+          // 결과모름 재조회는 deleting_unknown 상태(unknownAt · recheckAttempts)를 그대로 두고 저장하지 않는다 — 끊겨도 다음 회차가 같은 키로 다시 묻는다
+          if (결과모름) return null;
+          기록(key, row, persona, { status: 'deleting', attemptId, countedInDeleteLimit: true, ...(산입시각 ? { deleteLimitCountedAt: 산입시각 } : {}), reason: info.reason || 'spam', spamType: info.spamType || null, spamSource: info.source || null, failures: entry?.failures || 0 });
+          return null;
+        },
+      });
+      const iso = new Date(nowFn()).toISOString();
+      if (r.outcome === 'deleted' || r.outcome === 'already_deleted') {
+        // 이미 지워져 있던 건(원격 404)은 삭제 호출이 없었다 — 한도에는 실제로 지운 것만 센다
+        if (r.outcome === 'already_deleted') 산입되돌리기();
+        기록(key, row, persona, { status: 'spam_deleted', reason: info.reason || 'spam', spamType: info.spamType || null, spamSource: info.source || null, deleteOutcome: r.outcome, attemptId: r.attemptId || null, deletedAt: r.deletedAt || iso });
+        보고('spam_deleted', info.reason || info.spamType || 'spam'); return;
+      }
+      if (r.outcome === 'protected') {
+        산입되돌리기();
+        기록(key, row, persona, { status: 'ignored', reason: `delete_protected:${r.errorCode || 'PROTECTED'}`, spamType: info.spamType || null });
+        보고('ignore', `delete_protected:${r.errorCode || 'PROTECTED'}`); return;
+      }
+      // 원격에 나가지 않은 것이 확실한 거절(사전 4xx · 삭제 경로 없음)만 한도에서 뺀다. unknown · 서버가 받은 뒤의 실패는 한도에 남긴다.
+      if (r.preAttempt === true) 산입되돌리기();
+      // GC13 — 삭제 API 속도 제한(429)이면 이번 회차의 이 채널 삭제를 멈추고, 임시 deleting 원장을 되돌려 실패로 세지 않고 미룬다
+      if (r.outcome === 'failed' && (r.httpStatus === 429 || /RATE_LIMIT|DAILY_LIMIT|HTTP_429/.test(String(r.errorCode || '')))) {
+        삭제일시중지채널.add(row.channelId);
+        산입되돌리기();
+        if (entry) state.items[key] = entry; else delete state.items[key];
+        저장();
+        보고('defer', r.errorCode || 'spam_delete_rate_limited'); return;
+      }
+      // GA1 — deleting_unknown 재확인 경로가 아직 없는 구판 서버(404 / DELETE_RECHECK_UNSUPPORTED)에서는 deleting_unknown 원장을 덮지 않고 미룬다
+      if (결과모름 && r.outcome === 'failed' && (r.httpStatus === 404 || r.errorCode === 'DELETE_RECHECK_UNSUPPORTED')) {
+        보고('defer', 'delete_recheck_unsupported'); return;
+      }
+      // 구판 서버(삭제 경로 없음 404) · 삭제 미지원 플랫폼(Threads 등)은 지우지 않고 사람에게 남긴다
+      if (r.outcome === 'failed' && (r.httpStatus === 404 || r.errorCode === 'UNSUPPORTED_PLATFORM')) return 의심('delete_unsupported');
+      // GE7 — 결과를 모르면(응답 끊김 · 서버 unknown) 실패로 세지 않고 deleting_unknown으로 같은 요청 키를 남긴다. 다음 회차는 10분 정착 대기 뒤
+      // 같은 키로만 다시 물어(새 DELETE · 한도 산입 없음) 서버의 already_deleted · DELETE_NOT_APPLIED 확정을 받는다. 재확인 상한에 닿으면 종결.
+      if (r.outcome === 'unknown') {
+        const recheckAttempts = (entry?.recheckAttempts || 0) + (이어묻기 ? 1 : 0);
+        const 상한 = 결과모름 && recheckAttempts >= 재확인상한;
+        기록(key, row, persona, { status: 상한 ? 'deleting_unknown_unresolved' : 'deleting_unknown', reason: info.reason || entry?.reason || 'spam', errorCode: r.errorCode || null,
+          spamType: info.spamType || entry?.spamType || null, spamSource: info.source || entry?.spamSource || null, attemptId: r.attemptId || 이어묻기 || null,
+          unknownAt: (결과모름 && entry?.unknownAt) || iso, recheckAttempts, deleteLimitCountedAt: 산입시각 || entry?.deleteLimitCountedAt || null, failures: entry?.failures || 0,
+          ...(상한 ? { unresolvedAt: iso } : {}) });
+        보고(상한 ? 'failed' : 'defer', 상한 ? 'delete_unknown_unresolved' : 'delete_unknown'); return;
+      }
+      기록(key, row, persona, { status: 'failed', reason: `spam_delete_${r.outcome}`, errorCode: r.errorCode || null, spamType: info.spamType || null, attemptId: r.attemptId || null, failures: (entry?.failures || 0) + 1 });
+      보고('failed', r.errorCode || `spam_delete_${r.outcome}`);
+    };
+
     const 한도산입 = (ch, authorKey, channelId, iso) => {
       ch.sentAt = [...(ch.sentAt || []), iso];
       if (authorKey) state.authors[authorKey] = [...(state.authors[authorKey] || []), iso];
@@ -535,9 +698,46 @@ async function run(opts, deps = {}) {
       const 보고 = (action, reason) => { report.items.push({ key, inboxId: row.id, channelId: row.channelId, personaId: persona?.id || null, action, reason }); 세기(action); };
       if (entry && (종결.has(entry.status) || (entry.status === 'failed' && (entry.failures || 0) >= 실패재시도상한))) { 보고('already_processed', entry.status); continue; }
       if (!persona) { 보고('skip', 'no_persona'); continue; }
-      const pre = 검증.preFilterComment(row, { channelHandles: [channel.handle, channel.name].filter(Boolean), officialHandles: doc.officialHandles || [], dmIndex, ledgerEntry: entry, now, maxAgeHours: opts.hours });
+      const pre = 검증.preFilterComment(row, { channelHandles: [channel.handle, channel.name].filter(Boolean), officialHandles: doc.officialHandles || [], dmIndex, ledgerEntry: entry, now, maxAgeHours: opts.hours, allowedLinks: persona.allowedLinks || [] });
       if (dry) { 보고(pre.action, pre.reason); continue; }
+      // GE7 — 결과를 모르는 삭제(deleting_unknown)는 다시 분류하지 않고 같은 요청 키 재조회(10분 정착 대기 뒤)로만 이어 간다
+      if (entry?.status === 'deleting_unknown') {
+        await 스팸처리(key, row, persona, entry, { reason: entry.reason || 'spam', spamType: entry.spamType || null, reasonKo: entry.reasonKo || '', source: entry.spamSource || 'rule' }, 보고);
+        continue;
+      }
 
+      if (pre.action === 'hold_truncated') {
+        const saved = await 초안저장(row, '', 분류('hold', persona, { reason: 'content_truncated', reasonKo: '원댓글이 길어 일부만 수집돼 자동으로 삭제하거나 답장하지 않고 사람 확인으로 남겼어요.' }));
+        보류(key, row, persona, entry, saved, { reason: 'content_truncated' });
+        continue;
+      }
+      if (pre.action === 'delete_spam') {
+        const info = { reason: pre.reason, spamType: pre.spamType, reasonKo: pre.reasonKo, source: 'rule' };
+        // GE3 — 외국어 자연어 문장(주소를 뺀 3어절 이상, 순수 주소 봇 스팸 아님)은 지우기 전에 독립 번역 · 위험 판정을 받는다.
+        // 「This casino ruined me. …」처럼 스팸 낱말이 든 위험 댓글을 지우지 않고 사람에게 올린다. 확인하지 못하면(예산 · 키 · 오류) 지우지 않고 미룬다(fail-closed).
+        if (pre.spamType !== 'bot_spam' && 검증.hasNonHangulLetters(row.text) && 자연어문장인가(row.text)) {
+          if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 'spam_translate_budget'); continue; }
+          생성수 += 1;
+          let t;
+          try {
+            t = await 생성.inspectForeignRisk({ text: row.text, callClaudeImpl: deps.callClaudeImpl, keyOptions: deps.keyOptions });
+          } catch (e) {
+            if (e?.code === '클로드키_모두소진') { 키소진 = true; 보고('defer', 'keys_exhausted'); } else 보고('defer', 'spam_translate_failed');
+            continue;
+          }
+          const hardKo = t.hard || 검증.detectHardEscalation(t.commentKo);
+          if (t.risk.length > 0 || hardKo) {
+            const cats = [...(hardKo ? [hardKo.category] : []), ...t.risk];
+            const category = cats.find((c) => 검증.URGENT_CATEGORIES.has(c)) || cats[0];
+            const urgent = 검증.URGENT_CATEGORIES.has(category) || (hardKo?.category === category && hardKo.urgent === true);
+            const reason = hardKo && hardKo.category === category ? `translated_${hardKo.reason}` : `translated_risk_${category}`;
+            await 에스컬레이션(key, row, persona, channel, { category, urgent, reason, commentKo: t.commentKo });
+            보고('escalate', reason); continue;
+          }
+          info.commentKo = t.commentKo;
+        }
+        await 스팸처리(key, row, persona, entry, info, 보고); continue;
+      }
       if (pre.action === 'ignore') { 기록(key, row, persona, { status: 'ignored', reason: pre.reason }); 보고('ignore', pre.reason); continue; }
       if (pre.action === 'skip') {
         if (pre.reason === 'dm_owned') 기록(key, row, persona, { status: 'dm_owned', reason: 'dm_owned' });
@@ -547,7 +747,7 @@ async function run(opts, deps = {}) {
       if (pre.action === 'hold_stale') {
         // 72시간 넘은 댓글은 자동 게시하지 않고 초안만(텔레그램 0). 무LLM 이름 초안도 회차당 묵은 초안 한도를 지킨다.
         if (묵은초안수 >= cfg.maxStaleDraftsPerRun) { 보고('defer', 'stale_budget'); continue; }
-        const 이름초안 = 몽골이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key) });
+        const 이름초안 = 몽골이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시) });
         if (이름초안) {
           묵은초안수 += 1;
           const saved = await 초안저장(row, 이름초안.replyText, 분류('hold', persona, { ...이름초안, reason: 'older_than_window', reasonKo: '72시간이 지난 댓글이라 자동으로 올리지 않고 초안만 남겼어요.' }));
@@ -561,6 +761,7 @@ async function run(opts, deps = {}) {
         if (g.action === 'error') { 기록(key, row, persona, { status: 'failed', reason: g.reason, failures: (entry?.failures || 0) + 1 }); 보고('error', g.reason); continue; }
         // 오래된 댓글이라도 후속 분류가 위험이면 사람에게 넘긴다
         if (g.action === 'escalate') { await 에스컬레이션(key, row, persona, channel, g); 보고('escalate', g.reason); continue; }
+        if (g.action === 'delete_spam' || g.reason === 'spam_suspect') { await 스팸처리(key, row, persona, entry, { ...g, source: 'model' }, 보고, g.action !== 'delete_spam'); continue; }
         const draftText = g.replyText || g.suggestedReply || '';
         const saved = await 초안저장(row, draftText, 분류('hold', persona, { ...g, reason: 'older_than_window', reasonKo: '72시간이 지난 댓글이라 자동으로 올리지 않고 초안만 남겼어요.' }));
         보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: draftText, category: g.category || null });
@@ -568,20 +769,27 @@ async function run(opts, deps = {}) {
       }
 
       // candidate
-      const ch = state.channels[row.channelId] || (state.channels[row.channelId] = { sentAt: [], rateLimitHits: [] });
+      const ch = state.channels[row.channelId] || (state.channels[row.channelId] = 빈채널());
       if (ch.pausedUntil && Date.parse(ch.pausedUntil) > now) { 보고('defer', 'channel_paused'); continue; }
       const authorKey = authorKeyOf(row);
       let 작성자한도 = false;
       let 채널한도 = null;
       if (opts.mode === 'run') {
-        // 채널 한도에 걸려도 생성 예산이 남으면 분류 · 번역은 한다 — 긴급 댓글은 바로 사람에게, 일반 답글만 게시 없이 defer(다음 회차에 게시, GC6)
+        // 채널 한도에 걸리면 생성 없이 바로 defer(다음 회차에 다시 본다, 12-08). 위험 댓글은 사전 분류가 이미 사람에게 넘겼다.
         if ((이번채널.get(row.channelId) || 0) >= cfg.perRunPerChannel) 채널한도 = 'per_run_limit';
         else if ((ch.sentAt || []).length >= cfg.perChannelPerHour) 채널한도 = 'per_hour_limit';
         // 작성자 한도에 걸려도 분류는 한다 — 긴급 에스컬레이션을 막지 않고, 일반 답글만 게시 없이 hold(GC6)
         작성자한도 = Boolean(authorKey) && (state.authors[authorKey] || []).length >= cfg.perAuthorPer24h;
       }
       // lab-mn 몽골어 이름 요청은 Claude 호출 없이 결정적으로 변환한다(키 소진 · 생성 예산 무관, 품질 검사 통과 시만)
-      const 이름결정 = 몽골이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key) });
+      const 이름결정 = 몽골이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시) });
+      // GB5 — 채널 한도(회차 · 시간)에 걸린 댓글:
+      //   ① 결정적 이름 요청(위험 아님)이거나 ② 이미 한 번 분류해 안전(deferred_safe)으로 적어 둔 댓글은 Claude 없이 바로 미룬다.
+      //   그 밖의 새 댓글은 생성 예산 안에서 한 번만 분류한다 — 사전 분류가 못 잡은 위험(「이 영상 제가 만든 거랑 똑같네요」)은 바로 사람에게 올리고,
+      //   스팸은 삭제 한도 안에서 지우고, 일반 답글은 deferred_safe로 적어 다음 회차에 Claude를 다시 부르지 않는다.
+      // GC7 — 안전 판정은 그때의 본문 · revision에만 유효하다. 편집으로 본문이 바뀌었으면 다시 분류한다.
+      const 안전미룸유효 = (entry?.status === 'deferred_safe' || Boolean(entry?.deferredSafeAt)) && entry?.deferredSafeTextHash === 본문해시(row.text) && (entry?.deferredSafeRevision == null || row.revision == null || entry.deferredSafeRevision === row.revision);
+      if (채널한도 && (이름결정 || 안전미룸유효)) { 보고('defer', 채널한도); continue; }
       let g = 이름결정;
       if (!g) {
         if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 채널한도 || (작성자한도 ? 'per_author_limit' : 키소진 ? 'keys_exhausted' : 'generation_budget')); continue; }
@@ -595,14 +803,19 @@ async function run(opts, deps = {}) {
       }
       if (g.action === 'skip') { 기록(key, row, persona, { status: 'ignored', reason: g.reason }); 보고('ignore', g.reason); continue; }
       if (g.action === 'escalate') { await 에스컬레이션(key, row, persona, channel, g); 보고('escalate', g.reason); continue; }
+      if (g.action === 'delete_spam' || (g.action === 'hold' && g.reason === 'spam_suspect')) { await 스팸처리(key, row, persona, entry, { ...g, source: 'model' }, 보고, g.action !== 'delete_spam'); continue; }
       if (g.action === 'hold') {
         const draftText = g.replyText || g.suggestedReply || '';
         const saved = await 초안저장(row, draftText, 분류('hold', persona, g));
         보류(key, row, persona, entry, saved, { reason: g.reason, replyText: draftText, issues: g.issues || null });
         continue;
       }
-      // g.action === 'reply' — 채널 한도면 hold로 끝내지 않고 미뤄 다음 회차에 자동 게시한다
-      if (채널한도) { 보고('defer', 채널한도); continue; }
+      // g.action === 'reply' — 채널 한도면 hold로 끝내지 않고 미뤄 다음 회차에 자동 게시한다. 안전 판정만 원장에 남기고(답글 문구는
+      // 캐시하지 않는다) 한도가 열린 회차에 정상 게시 경로로 다시 만든다(GB5).
+      if (채널한도) {
+        기록(key, row, persona, { status: 'deferred_safe', reason: 채널한도, deferredSafeAt: new Date(nowFn()).toISOString(), deferredSafeRevision: row.revision ?? null, deferredSafeTextHash: 본문해시(row.text), failures: entry?.failures || 0 });
+        보고('defer', 채널한도); continue;
+      }
       if (opts.mode === 'draft' || 작성자한도 || row.replyPermission?.canReply === false || !persona.autoEnabled) {
         const why = opts.mode === 'draft' ? 'shadow_draft' : 작성자한도 ? 'per_author_limit' : row.replyPermission?.canReply === false ? 'cannot_reply' : 'auto_disabled';
         const saved = await 초안저장(row, g.replyText, 분류('hold', persona, { ...g, reason: why, reasonKo: '' }));
@@ -620,8 +833,11 @@ async function run(opts, deps = {}) {
       };
       if (창넘김()) { await 창넘김보류(); continue; }
       const 보류이름후보 = 이름결정 ? 이름후보항목만들기(row, g, entry?.nameRequestId || entry?.pendingNameCandidate?.keyHash) : null;
+      await 쓰기간격();
       const sendResult = await 워크.sendReplySafely(client, row, g.replyText, {
         autoTriage: 분류('auto_replied', persona, { ...g, reasonKo: '' }),
+        // 서버가 검증하는 동안에도 창 마감을 지키도록 마감 시각을 넘긴다 — 넘기면 409 REPLY_WINDOW_EXPIRED → older_than_window(GC6)
+        deadlineAt: new Date(댓글시각 + opts.hours * 시간).toISOString(),
         onBeforeSend: async ({ attemptId }) => {
           // preview 뒤 send 직전에 창을 다시 본다 — 넘겼으면 sending을 적지 않고 멈춘다(GA19)
           if (창넘김()) return { abort: 'older_than_window' };
@@ -736,4 +952,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름답글시도, 이름후보내보내기 };
+module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름답글시도, 이름후보내보내기, 이름게시물인가 };

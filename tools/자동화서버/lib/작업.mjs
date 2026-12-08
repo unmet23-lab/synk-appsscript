@@ -974,7 +974,7 @@ export function 건강판정(units, runs, firstSeen = {}, now = Date.now(), sys 
 // ---------- SNS 댓글 자동 소통 ----------
 
 /**
- * 20분마다 리포의 tools/sns댓글소통/실행.js를 한 번 돌린다(12-07). 기본은 섀도(--초안만) — 답글은 워크스페이스 초안에만 쌓인다.
+ * 5분마다 리포의 tools/sns댓글소통/실행.js를 한 번 돌린다(12-07). 기본은 섀도(--초안만) — 답글은 워크스페이스 초안에만 쌓인다.
  * 실제 게시는 환경변수 SYNK_SNS_COMMENT_MODE=run 또는 /etc/synk-auto/sns-comment-mode 파일 내용 「run」일 때만 --실행으로 돈다(배포 직후 안전 가동).
  * 스위치 파일은 root만 쓰는 /etc/synk-auto(c.p.etc)에만 둔다 — 서비스 사용자들이 함께 쓰는 state/ 안의 mode 파일은 읽지 않는다(GC1 · CC4).
  * 키 묶음(claude-keys.json)은 PrivateTmp에 잠깐 펴서 무료 크레딧 키로만 부른다(CLI · 구독 폴백 없음). 킬 스위치 SYNK_SNS_COMMENT_AUTO=off는 그대로 넘긴다.
@@ -1010,6 +1010,8 @@ async function snsCommentAuto(c) {
     SYNK_CLAUDE_KEY_STATE: path.join(c.p.state, 'claude-key-state.json'),
     SYNK_CLAUDE_KEY_LEDGER: path.join(c.p.state, 'claude-key-ledger.jsonl'),
     ...(c.env.SYNK_SNS_COMMENT_AUTO ? { SYNK_SNS_COMMENT_AUTO: c.env.SYNK_SNS_COMMENT_AUTO } : {}),
+    // 스팸 · 광고 자동 삭제 킬 스위치(off) — 설정돼 있을 때만 넘긴다(12-08)
+    ...(c.env.SYNK_SNS_SPAM_DELETE ? { SYNK_SNS_SPAM_DELETE: c.env.SYNK_SNS_SPAM_DELETE } : {}),
   };
   return 키폴더로(keys, async (목록경로) => {
     const r = await 노드(c, c.p.repo, 'tools/sns댓글소통/실행.js', [모드, '--json'], { env: { ...env, SYNK_CLAUDE_KEYS: 목록경로 }, timeoutMs: 시한(c, 9, 1) });

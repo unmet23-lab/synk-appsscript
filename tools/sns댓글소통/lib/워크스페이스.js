@@ -6,11 +6,15 @@
  *   - 오류 본문은 {error}만 온다(코드 대부분이 빠진다) — HTTP 상태로 가른다.
  *   - reply/send는 시도가 생기면 늘 200 {attempt}다. attempt.status(sent · unknown · failed)를 반드시 본다.
  *   - preview는 2분 안에 send해야 하고, preview가 행 revision을 올릴 수 있어 저장 전에 늘 다시 읽는다.
+ *   - reply/quick(12-08)은 preview+send를 한 번에 하는 고속 경로다(같은 attempt 꼴). 구판 서버가 404면 preview+send로 물러난다.
+ *   - moderation/delete(12-08)는 남의 스팸 댓글 삭제다. 200 {moderation}(status deleted · already_deleted · failed · unknown),
+ *     보호 거절은 409 {code: OWN_COMMENT_PROTECTED · ALREADY_ANSWERED_PROTECTED · ALREADY_DELETED}.
  * 자격 값(이메일 · 비밀번호 · 쿠키)은 오류 글에 싣지 않는다.
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const crypto = require('node:crypto');
 
 const ORIGIN = 'https://workspace.synk.im';
 const deepLink = (inboxId) => `${ORIGIN}/?tab=social&section=inbox&inboxId=${encodeURIComponent(inboxId)}`;
@@ -98,6 +102,9 @@ class WorkspaceClient {
   syncProvider(channelId, { maxPosts = 10, maxComments = 200 } = {}) { return this.post('/api/social/inbox/provider/sync', { channelId, maxPosts, maxComments }); }
   preview(body) { return this.post('/api/social/inbox/reply/preview', body); }
   send(body) { return this.post('/api/social/inbox/reply/send', body); }
+  quickReply(body) { return this.post('/api/social/inbox/reply/quick', body); }
+  deleteComment(body) { return this.post('/api/social/inbox/moderation/delete', body); }
+  recheckDelete(body) { return this.post('/api/social/inbox/moderation/recheck', body); }
   recheck(attemptId) { return this.post('/api/social/inbox/reply/recheck', { attemptId }); }
   updateInbox(id, body) { return this.post(`/api/social/inbox/${encodeURIComponent(id)}`, body); }
 }
@@ -269,6 +276,7 @@ function normalizeRows(ws) {
         // 서버가 원댓글 작성자 id로 가린 자기 댓글(고정 댓글 포함, 2026-12-07). 없으면 핸들 대조로 가른다.
         isOwnComment: r.isOwnComment === true, authorExternalId: typeof r.authorExternalId === 'string' ? r.authorExternalId : null,
         autoTriage: r.autoTriage && typeof r.autoTriage === 'object' ? r.autoTriage : null,
+        deleted: r.deleted === true,
         outboundSent: r.outboundSent === true, alreadyAnswered: st.alreadyAnswered === true || r.alreadyAnswered === true,
         externalReplyEvidence: r.externalReplyEvidence || null, replyPermission: perm, replyDraft: r.replyDraft || '',
       };
@@ -301,9 +309,9 @@ async function enableReadyMetaChannels(client, ws, { log = () => {}, channelId =
 
 /**
  * 수신함 행의 자동 분류 메타(autoTriage). 서버(social-marketing.mjs saveInbox)의 검증 규칙에 맞춰 자르고 거른다.
- * state: auto_replied · needs_human · hold · ignored · dm_owned
+ * state: auto_replied · needs_human · hold · ignored · dm_owned · spam_deleted · spam_suspect
  */
-const TRIAGE_STATES = new Set(['auto_replied', 'needs_human', 'hold', 'ignored', 'dm_owned']);
+const TRIAGE_STATES = new Set(['auto_replied', 'needs_human', 'hold', 'ignored', 'dm_owned', 'spam_deleted', 'spam_suspect']);
 const 글자 = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max);
 function triageMeta(input, now = new Date()) {
   if (!input || typeof input !== 'object' || !TRIAGE_STATES.has(input.state)) return null;
@@ -338,34 +346,8 @@ async function markResolved(client, inboxId, { autoTriage = null } = {}) {
   return { saved: false, reason: 'conflict' };
 }
 
-/**
- * preview → (onBeforeSend로 원장에 sending을 적은 뒤) send → attempt.status 확인.
- *   sent → 최신 revision으로 resolved 저장 · { outcome: 'sent', remoteReplyId, attemptId }
- *   unknown(또는 응답을 못 받음) → { outcome: 'unknown', attemptId } — 절대 다시 보내지 않는다
- *   failed → { outcome: 'failed', errorCode, attemptId }
- *   preview 단계 실패 · onBeforeSend가 { abort } → { outcome: 'not_sent', reason }
- */
-async function sendReplySafely(client, row, text, { onBeforeSend = async () => {}, autoTriage = null } = {}) {
-  let pv;
-  try {
-    const body = { inboxId: row.id, revision: row.revision, text };
-    const ack = row.replyPermission?.observedReplyAcknowledgmentKey;
-    if (ack) body.observedReplyAcknowledgmentKey = ack;
-    pv = await client.preview(body);
-  } catch (e) { return { outcome: 'not_sent', reason: e.code || 'preview_failed', status: e.status || null }; }
-  const attemptId = pv?.idempotencyKey;
-  if (!pv?.preview?.id || !pv.confirmationToken || !attemptId) return { outcome: 'not_sent', reason: 'preview_incomplete' };
-  // preview가 오래 걸려 창(72시간)을 넘기는 등 보내면 안 되게 됐으면 onBeforeSend가 { abort }로 멈춘다 — sending 기록 · send 없음(GA19)
-  const pre = await onBeforeSend({ attemptId });
-  if (pre && pre.abort) return { outcome: 'not_sent', reason: pre.abort };
-  let attempt;
-  try {
-    attempt = (await client.send({ previewId: pv.preview.id, confirmationToken: pv.confirmationToken, idempotencyKey: attemptId }))?.attempt;
-  } catch (e) {
-    // 시도가 생기기 전 거절(409 · 429 · 503)만 보내지 않은 것이다. 응답을 못 받았거나 5xx는 결과를 모른다.
-    if (e.status && e.status >= 400 && e.status < 500) return { outcome: 'failed', errorCode: e.code || `HTTP_${e.status}`, httpStatus: e.status, attemptId, preAttempt: true };
-    return { outcome: 'unknown', attemptId, reason: e.code || 'no_response' };
-  }
+/** 보낸 attempt → 결과(sent면 최신 revision으로 resolved 저장) */
+async function attempt결과(client, row, attempt, attemptId, autoTriage) {
   if (attempt?.status === 'sent') {
     let resolved;
     try { resolved = await markResolved(client, row.id, { autoTriage: autoTriage ? { ...autoTriage, state: 'auto_replied' } : null }); } catch (e) { resolved = { saved: false, reason: e.code || 'error' }; }
@@ -373,6 +355,100 @@ async function sendReplySafely(client, row, text, { onBeforeSend = async () => {
   }
   if (attempt?.status === 'failed') return { outcome: 'failed', errorCode: attempt.errorCode || 'FAILED', message: attempt.message || null, attemptId: attempt.id || attemptId };
   return { outcome: 'unknown', attemptId: attempt?.id || attemptId };
+}
+/**
+ * 시도가 생기기 전 거절(409 · 429 등 4xx)만 보내지 않은 것이다. 응답을 못 받았거나 5xx는 결과를 모른다.
+ * 다만 서버가 본문에 preAttempt: true를 실어 보낸 5xx(reply/quick의 사전 GET이 SNS 503 등으로 실패)는 시도 기록도 POST도 없다고
+ * 서버가 보증한 것이다 — unknown으로 두면 recheck가 영영 REPLY_NOT_FOUND로 실패하므로 failed로 적는다(GB7).
+ * preAttempt 표시가 없는 5xx(프록시 502 · 네트워크 끊김)는 그대로 unknown — 중복 전송을 막는다.
+ */
+function 보내기오류(e, attemptId) {
+  if (e.preAttempt === true || e.data?.preAttempt === true) return { outcome: 'failed', errorCode: e.code || `HTTP_${e.status || 502}`, httpStatus: e.status || null, attemptId, preAttempt: true };
+  if (e.status && e.status >= 400 && e.status < 500) return { outcome: 'failed', errorCode: e.code || `HTTP_${e.status}`, httpStatus: e.status, attemptId, preAttempt: true };
+  return { outcome: 'unknown', attemptId, reason: e.code || 'no_response' };
+}
+
+/**
+ * 답글 안전 전송.
+ *   useQuick(기본)이고 client.quickReply가 있으면: idempotencyKey를 먼저 만들고 → onBeforeSend({ attemptId })로 원장에 sending을 적은 뒤
+ *     → reply/quick 한 번(서버가 검증 · 기존 답글 확인 · POST를 한 번에, 같은 attempt 꼴). 구판 서버가 404면 아래 preview → send로 물러난다.
+ *   아니면 preview → (onBeforeSend) → send → attempt.status 확인.
+ *   sent → 최신 revision으로 resolved 저장 · { outcome: 'sent', remoteReplyId, attemptId }
+ *   unknown(또는 응답을 못 받음) → { outcome: 'unknown', attemptId } — 절대 다시 보내지 않는다
+ *   failed → { outcome: 'failed', errorCode, attemptId }
+ *   preview 단계 실패 · onBeforeSend가 { abort } → { outcome: 'not_sent', reason }
+ *   deadlineAt(ISO, 선택)은 reply/quick · preview · send(GE8, Threads 컨테이너 발행 전까지)에 넘겨 서버가 검증 중 · POST 직전까지 창 마감을 본다. 409 REPLY_WINDOW_EXPIRED면
+ *     { outcome: 'not_sent', reason: 'older_than_window' }(POST 없음 · 시도 기록 없음)(GC6)
+ */
+async function sendReplySafely(client, row, text, { onBeforeSend = async () => {}, autoTriage = null, useQuick = true, deadlineAt = null } = {}) {
+  const ack = row.replyPermission?.observedReplyAcknowledgmentKey;
+  if (useQuick && row.platform !== 'threads' && typeof client.quickReply === 'function') {
+    const idempotencyKey = crypto.randomUUID();
+    const pre = await onBeforeSend({ attemptId: idempotencyKey });
+    if (pre && pre.abort) return { outcome: 'not_sent', reason: pre.abort };
+    let attempt;
+    let 구판 = false;
+    try {
+      attempt = (await client.quickReply({ inboxId: row.id, revision: row.revision, text, idempotencyKey, ...(ack ? { observedReplyAcknowledgmentKey: ack } : {}), ...(deadlineAt ? { deadlineAt } : {}) }))?.attempt;
+    } catch (e) {
+      // 서버가 검증하는 동안 답장 창이 닫혔다 — POST 없이 거절됐다(GC6)
+      if (e.status === 409 && e.code === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window' };
+      // 404(reply/quick 없는 구판 서버) 또는 409 QUICK_REPLY_UNSUPPORTED(Threads 등)는 시도 전 거절 — preview → send로 물러난다
+      if (e.status === 404 || (e.status === 409 && e.code === 'QUICK_REPLY_UNSUPPORTED')) 구판 = true; else return 보내기오류(e, idempotencyKey);
+    }
+    if (!구판) return attempt결과(client, row, attempt, idempotencyKey, autoTriage);
+  }
+  let pv;
+  try {
+    const body = { inboxId: row.id, revision: row.revision, text, ...(deadlineAt ? { deadlineAt } : {}) };
+    if (ack) body.observedReplyAcknowledgmentKey = ack;
+    pv = await client.preview(body);
+  } catch (e) {
+    // GE8 — preview에서 이미 답장 창이 지났다(POST · 시도 기록 없음)
+    if (e.status === 409 && e.code === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window' };
+    return { outcome: 'not_sent', reason: e.code || 'preview_failed', status: e.status || null };
+  }
+  const attemptId = pv?.idempotencyKey;
+  if (!pv?.preview?.id || !pv.confirmationToken || !attemptId) return { outcome: 'not_sent', reason: 'preview_incomplete' };
+  // preview가 오래 걸려 창(72시간)을 넘기는 등 보내면 안 되게 됐으면 onBeforeSend가 { abort }로 멈춘다 — sending 기록 · send 없음(GA19)
+  const pre = await onBeforeSend({ attemptId });
+  if (pre && pre.abort) return { outcome: 'not_sent', reason: pre.abort };
+  let attempt;
+  try {
+    attempt = (await client.send({ previewId: pv.preview.id, confirmationToken: pv.confirmationToken, idempotencyKey: attemptId, ...(deadlineAt ? { deadlineAt } : {}) }))?.attempt;
+  } catch (e) {
+    // GE8 — 서버가 발행(threads_publish) 전에 창 마감을 넘겨 멈췄다 — 게시되지 않았다
+    if (e.status === 409 && e.code === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window' };
+    return 보내기오류(e, attemptId);
+  }
+  if (attempt?.status === 'failed' && attempt?.errorCode === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window' };
+  return attempt결과(client, row, attempt, attemptId, autoTriage);
+}
+
+/**
+ * 남의 스팸 · 광고 댓글을 SNS에서 지운다(12-08). 서버가 자기 댓글 · 이미 답한 댓글을 막고, 감사 원장에 원문을 남기며 수신함 행을 spam_deleted로 바꾼다.
+ * → { outcome: 'deleted' | 'already_deleted' | 'protected' | 'failed' | 'unknown', attemptId, errorCode?, message?, httpStatus?, preAttempt? }
+ * 삭제는 다시 해도 안전하다(서버가 원격에서 이미 없으면 already_deleted로 마감) — unknown은 다음 회차에 다시 해도 된다.
+ */
+async function deleteSpamSafely(client, row, { reason = '', idempotencyKey = crypto.randomUUID(), recheckOnly = false, onBeforeDelete = async () => {} } = {}) {
+  const attemptId = idempotencyKey;
+  const fn = recheckOnly ? client.recheckDelete : client.deleteComment;
+  if (typeof fn !== 'function') return { outcome: 'failed', errorCode: recheckOnly ? 'DELETE_RECHECK_UNSUPPORTED' : 'DELETE_UNSUPPORTED', attemptId, preAttempt: true };
+  const pre = await onBeforeDelete({ attemptId });
+  if (pre && pre.abort) return { outcome: 'failed', errorCode: `ABORTED:${pre.abort}`, attemptId, preAttempt: true };
+  let m;
+  try {
+    m = (await fn.call(client, { inboxId: row.id, revision: row.revision, reason: String(reason || '').slice(0, 500), idempotencyKey: attemptId }))?.moderation;
+  } catch (e) {
+    if (e.status === 409 && /_PROTECTED$/.test(String(e.code || ''))) return { outcome: 'protected', errorCode: e.code, attemptId, httpStatus: 409 };
+    if (e.status === 409 && e.code === 'ALREADY_DELETED') return { outcome: 'already_deleted', errorCode: e.code, attemptId };
+    if (e.status && e.status >= 400 && e.status < 500) return { outcome: 'failed', errorCode: e.code || `HTTP_${e.status}`, httpStatus: e.status, attemptId, preAttempt: true };
+    return { outcome: 'unknown', errorCode: e.code || 'no_response', attemptId };
+  }
+  const id = m?.id || attemptId;
+  if (m?.status === 'deleted' || m?.status === 'already_deleted') return { outcome: m.status, attemptId: id, deletedAt: m.deletedAt || null };
+  if (m?.status === 'failed') return { outcome: 'failed', errorCode: m.errorCode || 'DELETE_FAILED', message: m.message || null, attemptId: id };
+  return { outcome: 'unknown', errorCode: m?.errorCode || null, attemptId: id };
 }
 
 /**
@@ -387,6 +463,8 @@ async function saveEscalationOrHoldDraft(client, inboxId, replyDraft, { knownRev
     const { row } = await latestRow(client, inboxId);
     if (!row) return { saved: false, reason: 'row_missing' };
     if (row.status === 'resolved' || row.outboundSent === true) return { saved: false, reason: 'already_handled' };
+    // GE6 — 최신 행이 이미 사람 확인(needs_human)이면 그보다 낮은 자동 분류(spam_suspect · hold …)로 덮어쓰지 않는다(오래된 판정의 위험 분류 덮어쓰기 금지)
+    if (row.autoTriage?.state === 'needs_human' && triage && triage.state !== 'needs_human') return { saved: false, reason: 'already_needs_human' };
     // 초안을 쓸지: 비어 있으면 쓰고, 사람이 쓴 다른 초안이 있으면 그대로 둔다(분류 메타만 남긴다).
     const human = Boolean(draft && row.replyDraft && row.replyDraft.trim() && row.replyDraft.trim() !== draft);
     const sameDraft = Boolean(draft && row.replyDraft && row.replyDraft.trim() === draft);
@@ -408,4 +486,4 @@ async function saveEscalationOrHoldDraft(client, inboxId, replyDraft, { knownRev
   return { saved: false, reason: 'conflict' };
 }
 
-module.exports = { ORIGIN, latestRow, deepLink, postUrlKey, credentialFile, readCredential, readWindowsCredential, WINDOWS_CREDENTIAL, triageMeta, WorkspaceClient, connect, buildChannels, normalizeRows, enableReadyMetaChannels, markResolved, sendReplySafely, saveEscalationOrHoldDraft };
+module.exports = { ORIGIN, latestRow, deepLink, postUrlKey, credentialFile, readCredential, readWindowsCredential, WINDOWS_CREDENTIAL, triageMeta, WorkspaceClient, connect, buildChannels, normalizeRows, enableReadyMetaChannels, markResolved, sendReplySafely, deleteSpamSafely, saveEscalationOrHoldDraft, TRIAGE_STATES };

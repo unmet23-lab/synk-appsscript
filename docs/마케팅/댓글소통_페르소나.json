@@ -43,8 +43,10 @@
     "shortCommentMaxReplyChars": 200,
     "similarityThreshold": 0.65,
     "recentRepliesWindow": 10,
-    "perRunPerChannel": 3,
-    "perChannelPerHour": 6,
+    "perRunPerChannel": 10,
+    "perChannelPerHour": 60,
+    "perChannelDeletePerHour": 30,
+    "replyDelayMs": 1500,
     "perAuthorPer24h": 2,
     "escalationsPerDay": 5,
     "pauseHoursOnPolicyBlock": 24

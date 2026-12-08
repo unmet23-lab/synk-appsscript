@@ -1,0 +1,513 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {Store} from './store.mjs';
+import {createSocialReplies} from './social-replies.mjs';
+import {createSocialMarketingService} from './social-marketing.mjs';
+
+// quickSend (one-step reply with cached account / post checks) and deleteComment (spam deletion with an audit ledger).
+const json=(body,status=200,headers={})=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json',...headers}});
+const empty=(status=204)=>new Response(null,{status});
+const pathOf=url=>new URL(url).pathname.replace(/^\/v[\d.]+\//,'');
+function fixture(t,{platform='instagram',authType=platform==='instagram'?'instagram-login':'facebook-page'}={}){
+  const directory=mkdtempSync(join(tmpdir(),'synk-social-fast-')),store=new Store(directory);t.after(()=>{store.close();rmSync(directory,{recursive:true,force:true});});
+  const member={id:'member',role:'member',active:true,teamId:'a'},other={id:'other',role:'member',active:true,teamId:'a'};for(const user of [member,other])store.put('users',user.id,user);
+  const channel={id:'channel',platform,externalId:'100',handle:'synk',displayName:'SYNK',ownerIds:[member.id,other.id],teamId:'a',active:true,connectionVersion:1};store.put('channels',channel.id,channel);
+  const credentials={accessToken:'synthetic-meta-secret',authType,apiVersion:'v26.0',scope:platform==='instagram'?'instagram_business_basic instagram_business_manage_comments':'pages_show_list pages_read_engagement pages_read_user_content pages_manage_engagement'};store.setSecret('channel:channel',credentials);
+  const ig=platform==='instagram',comments={};
+  const add=(id,fields={})=>{const externalId=ig?id:'200_'+id,row={id:'inbox-'+id,channelId:'channel',revision:1,kind:'comment',source:'api:'+platform,sourceAccountId:'100',externalId,nativePostId:ig?'200':'100_200',parentExternalId:null,text:'질문 '+id,author:'reader',url:ig?'https://www.instagram.com/p/ABC/':'https://www.facebook.com/100/posts/200',importedAt:'2026-10-13T00:00:00.000Z',status:'open',outboundSent:false,...fields};store.put('socialInbox',row.id,row);comments[externalId]={author:'900',replies:[],...comments[externalId]};return row;};
+  let at='2026-10-13T00:00:00.000Z',handler,posted=0;const calls=[];
+  const fetchImpl=async(url,init)=>{calls.push({url,init,path:pathOf(url),method:init.method});const path=pathOf(url),special=await handler?.(path,new URL(url),init);if(special)return special;
+    if(path==='me/accounts')return json({data:[{id:'100',access_token:'synthetic-page-secret',tasks:['MODERATE']}]});
+    if(path==='me'||path==='100')return json({id:'100',username:'synk',name:'SYNK'});
+    if(path==='200')return json({id:'200',owner:{id:'100'}});
+    if(path==='100_200')return json({id:'100_200',from:{id:'100'}});
+    const row=store.all('socialInbox').find(r=>r.externalId===path),replyPath=path.match(/^(.+)\/(replies|comments)$/);
+    if(row&&init.method==='DELETE')return json({success:true});
+    if(row&&init.method==='GET'){const remote=comments[path],parent=row.parentExternalId;return json(ig?{id:path,text:row.text,username:'reader',media:{id:'200'},from:{id:remote.author,username:'reader'},...(parent?{parent_id:parent}:{}),...(new URL(url).searchParams.get('fields').includes('replies')?{replies:{data:remote.replies}}:{})}:{id:path,message:row.text,from:{id:remote.author},object:{id:'100_200'},can_comment:true,...(parent?{parent:{id:parent}}:{})});}
+    if(replyPath&&init.method==='POST'){posted++;return json({id:String(800+posted)});}
+    if(replyPath&&init.method==='GET')return json({data:comments[replyPath[1]]?.replies||[]});
+    throw Error('Unexpected fake endpoint '+init.method+' '+path);
+  };
+  const service=createSocialReplies({store,fetchImpl,clock:()=>at});
+  const quick=(id,extra={},user=member)=>service.quickSend(user,{inboxId:'inbox-'+id,revision:store.get('socialInbox','inbox-'+id).revision,text:'고마워요 '+id,...extra});
+  const remove=(id,extra={},user=member)=>service.deleteComment(user,{inboxId:'inbox-'+id,revision:store.get('socialInbox','inbox-'+id).revision,reason:'광고 댓글',...extra});
+  const since=start=>calls.slice(start);
+  return {store,member,other,channel,credentials,comments,add,calls,service,quick,remove,since,setHandler:value=>handler=value,advance:ms=>at=new Date(Date.parse(at)+ms).toISOString()};
+}
+
+test('Instagram quickSend: after the cache warms one reply costs exactly 1 GET and 1 POST, with the same attempt contract as send',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');
+  const first=await f.quick('301');assert.equal(first.attempt.status,'sent');assert.equal(first.attempt.text,'고마워요 301');
+  assert.deepEqual(f.calls.map(c=>c.method+' '+c.path),['GET me','GET 301','GET 200','POST 301/replies'],'a cold call verifies the account and the post once');
+  const quickGet=new URL(f.calls[1].url).searchParams.get('fields');assert.equal(quickGet,'id,text,username,media,parent_id,hidden,replies.limit(10){id,from,user,parent_id,timestamp,hidden}');
+  const start=f.calls.length,second=await f.quick('302');assert.equal(second.attempt.status,'sent');
+  assert.deepEqual(f.since(start).map(c=>c.method+' '+c.path),['GET 302','POST 302/replies']);
+  const saved=f.store.get('socialReplyAttempts',second.attempt.id);assert.equal(saved.status,'sent');assert.equal(saved.createdBy,'member');assert.equal(saved.sourceHash.length,64);assert.equal(f.store.get('socialInbox','inbox-302').outboundSent,true);
+  assert.deepEqual(Object.keys(second.attempt).sort(),['channelId','createdAt','errorCode','id','inboxId','message','observedAt','remoteReplyId','retryable','sentAt','status','submittedAt','text'].sort());
+  // The same idempotency key answers the saved attempt with no remote call; another user cannot reuse it.
+  const again=f.calls.length,repeat=await f.quick('302',{idempotencyKey:second.attempt.id,revision:1});assert.equal(repeat.attempt.id,second.attempt.id);assert.equal(f.calls.length,again);
+  await assert.rejects(f.quick('302',{idempotencyKey:second.attempt.id},f.other),{code:'CONFIRMATION_REQUIRED'});assert.equal(f.calls.length,again);
+});
+
+test('quickSend cache misses when the connection generation changes',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');f.add('303');await f.quick('301');
+  f.store.setSecret('channel:channel',{...f.credentials,accessToken:'rotated-meta-secret'});
+  let start=f.calls.length;await f.quick('302');assert.deepEqual(f.since(start).map(c=>c.method+' '+c.path),['GET me','GET 302','GET 200','POST 302/replies']);assert.equal(f.since(start)[0].init.headers.Authorization,'Bearer rotated-meta-secret');
+  f.store.put('channels','channel',{...f.channel,connectionVersion:2});
+  start=f.calls.length;await f.quick('303');assert.deepEqual(f.since(start).map(c=>c.method+' '+c.path),['GET me','GET 303','GET 200','POST 303/replies'],'a reconnect (connectionVersion) also verifies again');
+});
+
+test('quickSend refuses an existing own reply without POST until it is acknowledged, and follows a reply list with more pages',async t=>{
+  const f=fixture(t);f.add('301');f.comments['301'].replies=[{id:'701',from:{id:'100'},parent_id:'301',timestamp:'2026-10-12T00:00:00+0000'}];
+  await assert.rejects(f.quick('301'),{code:'EXISTING_REPLY_REQUIRES_CONFIRMATION'});assert.equal(f.calls.filter(c=>c.method==='POST').length,0);assert.equal(f.store.all('socialReplyAttempts').length,0);
+  const item=f.service.workspace(f.member).items.find(r=>r.inboxId==='inbox-301');assert.ok(item.observedReplyAcknowledgmentKey);
+  const sent=await f.quick('301',{observedReplyAcknowledgmentKey:item.observedReplyAcknowledgmentKey});assert.equal(sent.attempt.status,'sent');assert.ok(f.store.get('socialReplyAttempts',sent.attempt.id).priorOwnReplyIds.includes('701'));
+  // GA9: the inline replies have a next page, /replies page 1 holds another person's reply and page 2 (after=p2) the
+  // account's own reply. quickSend reads to page 2 and refuses with no POST and no attempt saved.
+  f.add('302');f.add('303');
+  f.setHandler((path,url,init)=>{
+    const m=path.match(/^(30[23])(\/replies)?$/);if(!m||init.method!=='GET')return null;const id=m[1];
+    if(!m[2])return json({id,text:'질문 '+id,media:{id:'200'},replies:{data:[{id:id+'1',from:{id:'901'}}],paging:{next:'https://graph.instagram.com/more'}}});
+    if(url.searchParams.get('after')==='p2')return json({data:[{id:id+'3',from:{id:id==='302'?'100':'902'},parent_id:id,timestamp:'2026-10-12T00:00:00+0000'}]});
+    return json({data:[{id:id+'2',from:{id:'901'},parent_id:id,timestamp:'2026-10-12T00:00:00+0000'}],paging:{next:'https://graph.instagram.com/more',cursors:{after:'p2'}}});
+  });
+  let start=f.calls.length;await assert.rejects(f.quick('302'),{code:'EXISTING_REPLY_REQUIRES_CONFIRMATION'});
+  assert.deepEqual(f.since(start).map(c=>c.method+' '+c.path+(new URL(c.url).searchParams.get('after')?'?after='+new URL(c.url).searchParams.get('after'):'')),['GET 302','GET 302/replies','GET 302/replies?after=p2'],'the own reply on page 2 is read');
+  assert.equal(f.since(start).filter(c=>c.method==='POST').length,0);assert.equal(f.store.all('socialReplyAttempts').filter(a=>a.inboxId==='inbox-302').length,0);
+  // A comment whose page 2 holds only other people's replies is sent after both pages are read.
+  start=f.calls.length;const other=await f.quick('303');assert.equal(other.attempt.status,'sent');
+  assert.deepEqual(f.since(start).map(c=>c.method+' '+c.path+(new URL(c.url).searchParams.get('after')?'?after='+new URL(c.url).searchParams.get('after'):'')),['GET 303','GET 303/replies','GET 303/replies?after=p2','POST 303/replies'],'a reply list with another page is read in full first');
+});
+
+test('quickSend writes stop at 60 an hour and reads at 200 an hour, before an attempt is saved',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');await f.quick('301');const now=Date.parse('2026-10-13T00:00:00Z');
+  f.store.put('socialReplyRequests','channel',{times:Array(60).fill(now-60000),retryAt:null});const start=f.calls.length;
+  await assert.rejects(f.quick('302'),{code:'META_RATE_LIMIT',status:429});assert.equal(f.since(start).filter(c=>c.method==='POST').length,0);assert.equal(f.store.all('socialReplyAttempts').length,1);
+  f.store.put('socialReplyRequests','channel',{times:Array(59).fill(now-60000),retryAt:null});f.store.put('socialInboxRequests','channel',{times:Array(200).fill(now-60000),retryAt:null});
+  await assert.rejects(f.quick('302'),{code:'META_RATE_LIMIT'});
+  f.store.put('socialInboxRequests','channel',{times:Array(199).fill(now-60000),retryAt:null});assert.equal((await f.quick('302')).attempt.status,'sent');assert.equal(f.store.get('socialReplyRequests','channel').times.length,60);
+});
+
+test('deleteComment deletes an Instagram spam comment with DELETE, closes the row and keeps the audit ledger',async t=>{
+  const f=fixture(t);f.add('301',{autoTriage:{state:'spam_suspect',reasonKo:'',commentKo:'메모',category:'',personaId:'p1',updatedAt:'2026-10-13T00:00:00.000Z'}});
+  assert.equal(f.service.workspace(f.member).items[0].canDelete,true);
+  const result=await f.remove('301',{idempotencyKey:'del-1'});assert.equal(result.moderation.status,'deleted');assert.equal(result.moderation.id,'del-1');assert.ok(result.moderation.deletedAt);
+  const deletes=f.calls.filter(c=>c.method==='DELETE');assert.equal(deletes.length,1);assert.equal(new URL(deletes[0].url).href,'https://graph.instagram.com/v26.0/301');assert.equal(deletes[0].init.redirect,'error');
+  const row=f.store.get('socialInbox','inbox-301');assert.equal(row.deleted,true);assert.equal(row.status,'resolved');assert.equal(row.revision,2);assert.deepEqual({...row.autoTriage,updatedAt:null},{state:'spam_deleted',reasonKo:'광고 댓글',commentKo:'메모',category:'spam_ad',personaId:'p1',updatedAt:null});
+  const ledger=f.store.get('socialModerationAttempts','del-1');assert.equal(ledger.originalText,'질문 301');assert.equal(ledger.author,'reader');assert.equal(ledger.reason,'광고 댓글');assert.equal(ledger.action,'delete');assert.equal(ledger.createdBy,'member');assert.equal(ledger.status,'deleted');
+  const start=f.calls.length;assert.equal((await f.remove('301',{idempotencyKey:'del-1',revision:1})).moderation.status,'deleted');assert.equal(f.calls.length,start,'the same key answers the ledger without a remote call');
+  await assert.rejects(f.remove('301',{idempotencyKey:'del-2'}),{code:'ALREADY_DELETED',status:409});
+  const item=f.service.workspace(f.member).items[0];assert.equal(item.canDelete,false);assert.equal(item.moderations[0].status,'deleted');assert.equal(item.moderations[0].originalText,'질문 301');
+});
+
+test('deleteComment deletes a Facebook comment with the MODERATE Page token',async t=>{
+  const f=fixture(t,{platform:'facebook',authType:'facebook-user'});f.add('301');
+  const result=await f.remove('301');assert.equal(result.moderation.status,'deleted');
+  const del=f.calls.find(c=>c.method==='DELETE');assert.equal(new URL(del.url).href,'https://graph.facebook.com/v26.0/200_301');assert.equal(del.init.headers.Authorization,'Bearer synthetic-page-secret');
+  assert.equal(f.store.get('socialInbox','inbox-301').deleted,true);
+});
+
+test('deleteComment rejects a YouTube comment with setModerationStatus and accepts the 204 empty body',async t=>{
+  const directory=mkdtempSync(join(tmpdir(),'synk-youtube-delete-')),store=new Store(directory);t.after(()=>{store.close();rmSync(directory,{recursive:true,force:true});});
+  const YT='UC'+'q'.repeat(22),VIDEO='dQw4w9WgXcQ',member={id:'member',role:'member',active:true,teamId:'a'};store.put('users',member.id,member);
+  store.put('channels','yt',{id:'yt',platform:'youtube',externalId:YT,handle:'@synk',ownerIds:['member'],teamId:'a',active:true,connectionVersion:3});
+  store.setSecret('channel:yt',{accessToken:'synthetic-google-secret',refreshToken:'r',authType:'google-oauth',scope:'https://www.googleapis.com/auth/youtube.force-ssl',expiresAt:'2027-01-01T00:00:00.000Z'});
+  const row={id:'inbox',channelId:'yt',revision:1,kind:'comment',source:'api:youtube',sourceAccountId:YT,externalId:'UgxSPAMcomment01',nativePostId:VIDEO,parentExternalId:null,text:'무료 코인 받기',author:'Spammer',importedAt:'2026-12-07T00:00:00.000Z',status:'open',outboundSent:false};store.put('socialInbox',row.id,row);
+  let author='UC'+'s'.repeat(22);const calls=[];
+  const fetchImpl=async(url,init)=>{const parsed=new URL(url);calls.push({method:init.method,path:parsed.pathname,params:Object.fromEntries(parsed.searchParams),init});
+    if(parsed.pathname==='/youtube/v3/channels')return json({items:[{id:YT}]});
+    if(parsed.pathname==='/youtube/v3/comments'&&init.method==='GET'&&parsed.searchParams.get('parentId'))return json({items:[]});
+    if(parsed.pathname==='/youtube/v3/commentThreads'&&init.method==='GET')return json({items:[{id:row.externalId,snippet:{channelId:YT,videoId:VIDEO,totalReplyCount:0,topLevelComment:{id:row.externalId,snippet:{channelId:YT,textOriginal:row.text,textDisplay:row.text,authorChannelId:{value:author}}}}}]});
+    if(parsed.pathname==='/youtube/v3/comments/setModerationStatus'&&init.method==='POST')return empty(204);
+    throw Error('Unexpected '+parsed.pathname);};
+  const service=createSocialReplies({store,fetchImpl,clock:()=>'2026-12-07T01:00:00.000Z'});
+  author=YT;await assert.rejects(service.deleteComment(member,{inboxId:'inbox',revision:1}),{code:'OWN_COMMENT_PROTECTED',status:409});assert.equal(calls.filter(c=>c.method==='POST').length,0,'an own YouTube comment is never moderated');
+  author='UC'+'s'.repeat(22);const result=await service.deleteComment(member,{inboxId:'inbox',revision:1,reason:'광고'});assert.equal(result.moderation.status,'deleted');
+  const post=calls.find(c=>c.method==='POST');assert.equal(post.path,'/youtube/v3/comments/setModerationStatus');assert.deepEqual(post.params,{id:row.externalId,moderationStatus:'rejected'});assert.equal(post.init.body,undefined);
+  assert.equal(store.get('socialInbox','inbox').deleted,true);assert.equal(store.get('socialReplyYouTubeWrites','yt').times.length,1,'a YouTube deletion shares the daily write limit');assert.equal(store.get('socialReplyYouTubeWrites','__global__').times.length,1);
+});
+
+test('own comments are never deleted, locally or when the remote author is the account',async t=>{
+  const f=fixture(t);f.add('301',{isOwnComment:true});f.add('302',{isAccountReply:true,parentExternalId:'301'});f.add('303',{authorExternalId:'100'});f.add('304',{metaAccountReply:{confirmed:true}});f.add('305');
+  for(const id of ['301','302','303','304']){await assert.rejects(f.remove(id),{code:'OWN_COMMENT_PROTECTED',status:409});}
+  assert.equal(f.calls.length,0,'a local own-comment flag stops before any request');assert.equal(f.service.workspace(f.member).items.find(r=>r.inboxId==='inbox-301').canDelete,false);
+  f.comments['305'].author='100';await assert.rejects(f.remove('305'),{code:'OWN_COMMENT_PROTECTED',status:409});
+  assert.equal(f.calls.filter(c=>c.method==='DELETE').length,0);assert.equal(f.store.all('socialModerationAttempts').length,0);assert.equal(f.store.get('socialInbox','inbox-305').deleted,undefined);
+});
+
+// GC1: there is no request option that lifts the protection: allowAnswered / allowRisk in the body are ignored.
+test('GC1 answered comments are always protected, even with allowAnswered or allowRisk in the body, and another person nested spam reply can be deleted',async t=>{
+  const f=fixture(t);f.add('301',{outboundSent:true});f.add('302',{externalReplyEvidence:{replyCount:1}});f.add('303',{parentExternalId:'299'});
+  await assert.rejects(f.remove('301'),{code:'ALREADY_ANSWERED_PROTECTED',status:409});await assert.rejects(f.remove('302'),{code:'ALREADY_ANSWERED_PROTECTED',status:409});assert.equal(f.calls.length,0);
+  for(const extra of [{allowAnswered:true},{allowAnswered:true,allowRisk:true}])for(const id of ['301','302'])await assert.rejects(f.remove(id,extra),{code:'ALREADY_ANSWERED_PROTECTED',status:409});
+  assert.equal(f.calls.length,0,'no remote read and no DELETE');assert.equal(f.store.all('socialModerationAttempts').length,0);assert.equal(f.store.get('socialInbox','inbox-301').deleted,undefined);
+  const nested=await f.remove('303');assert.equal(nested.moderation.status,'deleted');assert.equal(nested.moderation.parentExternalId,'299');assert.ok(f.calls.some(c=>c.method==='DELETE'&&c.path==='303'));
+});
+
+test('a comment already gone on the platform closes as already_deleted without a delete call',async t=>{
+  const f=fixture(t);f.add('301');f.setHandler((path,url,init)=>path==='301'&&init.method==='GET'?json({error:{code:100,message:'Object does not exist'}},404):null);
+  const result=await f.remove('301');assert.equal(result.moderation.status,'already_deleted');assert.equal(f.calls.filter(c=>c.method==='DELETE').length,0);
+  const row=f.store.get('socialInbox','inbox-301');assert.equal(row.deleted,true);assert.ok(row.deletedAt);assert.equal(row.status,'resolved');assert.equal(f.store.get('socialModerationAttempts',result.moderation.id).originalText,'질문 301');
+});
+
+test('a failed or lost delete is recorded as failed or unknown and answered with the ledger record',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');let mode='reject';f.setHandler((path,url,init)=>init.method!=='DELETE'?null:mode==='reject'?json({error:{code:100,message:'no'}},400):Promise.reject(Error('lost')));
+  const failed=await f.remove('301');assert.equal(failed.moderation.status,'failed');assert.equal(failed.moderation.errorCode,'COMMENT_UNAVAILABLE');assert.equal(f.store.get('socialInbox','inbox-301').deleted,undefined);
+  // GB3: the ledger itself holds the outcome, not only the answer.
+  const failedSaved=f.store.get('socialModerationAttempts',failed.moderation.id);assert.equal(failedSaved.status,'failed');assert.equal(failedSaved.errorCode,'COMMENT_UNAVAILABLE');assert.equal(failedSaved.leaseUntil,null);assert.equal(failedSaved.originalText,'질문 301');
+  mode='lost';const unknown=await f.remove('302');assert.equal(unknown.moderation.status,'unknown');assert.equal(unknown.moderation.errorCode,'DELETE_RESULT_UNKNOWN');
+  const unknownSaved=f.store.get('socialModerationAttempts',unknown.moderation.id);assert.equal(unknownSaved.status,'unknown');assert.equal(unknownSaved.errorCode,'DELETE_RESULT_UNKNOWN');assert.equal(unknownSaved.leaseUntil,null);assert.ok(unknownSaved.submittedAt);assert.equal(f.store.get('socialInbox','inbox-302').deleted,undefined);
+});
+
+test('deletions stop at 30 an hour per channel before any delete call',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');const now=Date.parse('2026-10-13T00:00:00Z');
+  f.store.put('socialModerationRequests','channel',{id:'channel',times:Array(30).fill(now-60000)});
+  await assert.rejects(f.remove('301'),{code:'MODERATION_RATE_LIMIT',status:429});assert.equal(f.calls.filter(c=>c.method==='DELETE').length,0);assert.equal(f.store.all('socialModerationAttempts').length,0);
+  f.store.put('socialModerationRequests','channel',{id:'channel',times:Array(29).fill(now-60000)});assert.equal((await f.remove('301')).moderation.status,'deleted');
+  await assert.rejects(f.remove('302'),{code:'MODERATION_RATE_LIMIT'});f.advance(3600000);assert.equal((await f.remove('302')).moderation.status,'deleted');
+});
+
+// GA1: only the comment's own read proving it is gone closes as already_deleted; a post read or permission error fails.
+test('GA1 a permission error on the post read or the comment read is never already_deleted',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');f.add('303');
+  f.setHandler((path,url,init)=>init.method==='GET'&&path==='200'?json({error:{code:10,message:'Application does not have permission'}},400):null);
+  await assert.rejects(f.remove('301'),{code:'POST_UNAVAILABLE'});assert.equal(f.store.get('socialInbox','inbox-301').deleted,undefined);assert.equal(f.store.all('socialModerationAttempts').length,0);
+  f.setHandler((path,url,init)=>init.method==='GET'&&path==='302'?json({error:{code:10,message:'Permission'}},400):null);
+  await assert.rejects(f.remove('302'),error=>error.code==='COMMENT_UNAVAILABLE'&&error.commentGone!==true);assert.equal(f.store.get('socialInbox','inbox-302').deleted,undefined);
+  // GB3: Meta 400 code 100 / subcode 33 is also answered without read permission, so it is never already_deleted.
+  f.setHandler((path,url,init)=>init.method==='GET'&&path==='303'?json({error:{code:100,error_subcode:33,message:'Object does not exist'}},400):null);
+  await assert.rejects(f.remove('303'),error=>error.code==='COMMENT_UNAVAILABLE'&&error.commentGone!==true);
+  assert.equal(f.store.get('socialInbox','inbox-303').deleted,undefined);assert.equal(f.store.all('socialModerationAttempts').length,0);assert.equal(f.calls.filter(c=>c.method==='DELETE').length,0);
+  // Only a real HTTP 404 on the comment's own read closes it as already_deleted.
+  f.setHandler((path,url,init)=>init.method==='GET'&&path==='303'?json({error:{code:100,message:'Unsupported get request'}},404):null);
+  assert.equal((await f.remove('303')).moderation.status,'already_deleted');assert.equal(f.store.get('socialInbox','inbox-303').deleted,true);assert.equal(f.calls.filter(c=>c.method==='DELETE').length,0);
+});
+
+// GB3: YouTube comments.list answers an empty list for a comment held for review too: only a 404 commentNotFound is already_deleted.
+function youtubeFixture(t,{replies=[]}={}){
+  const directory=mkdtempSync(join(tmpdir(),'synk-youtube-gb-')),store=new Store(directory);t.after(()=>{store.close();rmSync(directory,{recursive:true,force:true});});
+  const YT='UC'+'q'.repeat(22),VIDEO='dQw4w9WgXcQ',member={id:'member',role:'member',active:true,teamId:'a'},other={id:'other',role:'member',active:true,teamId:'a'};for(const user of [member,other])store.put('users',user.id,user);
+  store.put('channels','yt',{id:'yt',platform:'youtube',externalId:YT,handle:'@synk',ownerIds:['member'],teamId:'a',active:true,connectionVersion:3});
+  store.setSecret('channel:yt',{accessToken:'synthetic-google-secret',refreshToken:'r',authType:'google-oauth',scope:'https://www.googleapis.com/auth/youtube.force-ssl',expiresAt:'2027-01-01T00:00:00.000Z'});
+  const row={id:'inbox',channelId:'yt',revision:1,kind:'comment',source:'api:youtube',sourceAccountId:YT,externalId:'UgxSPAMcomment01',nativePostId:VIDEO,parentExternalId:null,text:'무료 코인 받기',author:'Spammer',importedAt:'2026-12-07T00:00:00.000Z',status:'open',outboundSent:false};store.put('socialInbox',row.id,row);
+  const author='UC'+'s'.repeat(22),calls=[];let commentRead=null,onModerate=null;const state={replies,videos:{}};
+  // GC5: an original is read through commentThreads (with the thread's videoId), a reply through comments.list (no videoId)
+  // and then its parent thread. state.videos overrides the remote videoId of a thread; commentRead overrides any id read.
+  const remote=id=>store.all('socialInbox').find(r=>r.channelId==='yt'&&r.externalId===id);
+  const fetchImpl=async(url,init)=>{const parsed=new URL(url);calls.push({method:init.method,path:parsed.pathname,params:Object.fromEntries(parsed.searchParams),init});
+    if(parsed.pathname==='/youtube/v3/channels')return json({items:[{id:YT}]});
+    if(parsed.pathname==='/youtube/v3/comments'&&init.method==='GET'&&parsed.searchParams.get('parentId'))return json({items:state.replies});
+    if(parsed.pathname==='/youtube/v3/comments'&&init.method==='GET'){const special=commentRead?.(parsed);if(special)return special;const r=remote(parsed.searchParams.get('id'));if(!r)return json({items:[]});return json({items:[{id:r.externalId,snippet:{channelId:YT,...(r.parentExternalId?{parentId:r.parentExternalId}:{}),textOriginal:r.text,textDisplay:r.text,authorChannelId:{value:author}}}]});}
+    if(parsed.pathname==='/youtube/v3/commentThreads'&&init.method==='GET'){const special=commentRead?.(parsed);if(special)return special;const id=parsed.searchParams.get('id'),r=remote(id);if(!r||r.parentExternalId)return json({items:[]});return json({items:[{id,snippet:{channelId:YT,videoId:state.videos[id]??VIDEO,totalReplyCount:state.replies.length,topLevelComment:{id,snippet:{channelId:YT,textOriginal:r.text,textDisplay:r.text,authorChannelId:{value:author}}}},...(state.replies.length?{replies:{comments:state.replies.slice(0,5)}}:{})}]});}
+    if(parsed.pathname==='/youtube/v3/comments/setModerationStatus'&&init.method==='POST'){await onModerate?.();return empty(204);}
+    throw Error('Unexpected '+parsed.pathname);};
+  const service=createSocialReplies({store,fetchImpl,clock:()=>'2026-12-07T01:00:00.000Z'});
+  return {store,service,calls,member,other,row,YT,VIDEO,author,state,posts:()=>calls.filter(c=>c.method==='POST').length,setRead:value=>commentRead=value,setModerate:value=>onModerate=value,remove:(extra={},user=member)=>service.deleteComment(user,{inboxId:'inbox',revision:store.get('socialInbox','inbox').revision,reason:'광고',...extra})};
+}
+test('GB3 YouTube: an empty comments.list (held for review) is never already_deleted, only a 404 commentNotFound is',async t=>{
+  const f=youtubeFixture(t);f.setRead(()=>json({items:[]}));
+  await assert.rejects(f.remove(),error=>error.code==='COMMENT_UNAVAILABLE'&&error.commentGone!==true&&error.message==='YouTube에서 댓글을 확인하지 못해 삭제하지 않았어요. 검토 대기 상태이거나 이미 삭제됐을 수 있으니 YouTube에서 직접 확인해 주세요.');
+  assert.equal(f.posts(),0);assert.equal(f.store.get('socialInbox','inbox').deleted,undefined);assert.equal(f.store.all('socialModerationAttempts').length,0);
+  f.setRead(()=>json({error:{code:403,errors:[{reason:'forbidden'}]}},403));
+  await assert.rejects(f.remove(),error=>error.code==='COMMENT_UNAVAILABLE'&&error.commentGone!==true);assert.equal(f.posts(),0);assert.equal(f.store.get('socialInbox','inbox').deleted,undefined);
+  f.setRead(()=>json({error:{code:404,errors:[{reason:'commentNotFound'}]}},404));
+  const gone=await f.remove();assert.equal(gone.moderation.status,'already_deleted');assert.equal(f.posts(),0);assert.equal(f.store.get('socialInbox','inbox').deleted,true);
+});
+
+// GA2: an own reply posted on the platform after the last collection protects the original comment.
+test('GA2 a remote own reply after collection protects the comment (Instagram inline and Facebook list)',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');f.comments['301'].replies=[{id:'701',from:{id:'100'},parent_id:'301',timestamp:'2026-10-13T00:00:00+0000'}];
+  await assert.rejects(f.remove('301'),{code:'ALREADY_ANSWERED_PROTECTED',status:409});assert.equal(f.calls.filter(c=>c.method==='DELETE').length,0);
+  assert.equal(f.store.get('socialInbox','inbox-301').externalReplyEvidence.replyCount,1,'the observation is recorded');assert.equal(f.store.all('socialModerationAttempts').length,0);
+  f.comments['302'].replies=[{id:'702',from:{id:'901'},parent_id:'302'}];assert.equal((await f.remove('302')).moderation.status,'deleted','another person reply does not protect');
+  const g=fixture(t,{platform:'facebook',authType:'facebook-page'});g.add('301');g.comments['200_301'].replies=[{id:'801',from:{id:'100'},parent:{id:'200_301'},created_time:'2026-10-13T00:00:00+0000'}];
+  await assert.rejects(g.remove('301'),{code:'ALREADY_ANSWERED_PROTECTED'});assert.ok(g.calls.some(c=>c.path==='200_301/comments'&&c.method==='GET'));assert.equal(g.calls.filter(c=>c.method==='DELETE').length,0);
+});
+
+// GA3: replies and deletions of one comment exclude each other through the stored records.
+test('GA3 a pending deletion blocks preview / send / quickSend and a pending reply blocks deletion',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');const lease='2026-10-13T00:02:00.000Z';
+  // GB2: a preview made before the deletion started cannot be sent while the deletion is submitting.
+  const early=await f.service.preview(f.member,{inboxId:'inbox-301',revision:1,text:'먼저 만든 답'});
+  f.store.put('socialModerationAttempts','m1',{id:'m1',inboxId:'inbox-301',channelId:'channel',sourceAccountId:'100',externalId:'301',status:'submitting',leaseUntil:lease,createdBy:'member',createdAt:'2026-10-13T00:00:00.000Z'});
+  await assert.rejects(f.quick('301'),{code:'DELETE_PENDING'});await assert.rejects(f.service.preview(f.member,{inboxId:'inbox-301',revision:1,text:'답'}),{code:'DELETE_PENDING'});
+  await assert.rejects(f.service.send(f.member,{previewId:early.preview.id,confirmationToken:early.confirmationToken,idempotencyKey:early.idempotencyKey}),{code:'DELETE_PENDING'});
+  assert.equal(f.store.all('socialReplyAttempts').filter(a=>a.inboxId==='inbox-301').length,0,'the old preview leaves no attempt');
+  assert.equal(f.calls.filter(c=>c.method==='POST').length,0);assert.equal(f.service.workspace(f.member).items.find(r=>r.inboxId==='inbox-301').canReply,false);
+  f.store.put('socialModerationAttempts','m1',{...f.store.get('socialModerationAttempts','m1'),status:'unknown',leaseUntil:null});await assert.rejects(f.quick('301'),{code:'DELETE_PENDING'},'an unknown deletion still blocks replies');
+  f.store.put('socialReplyAttempts','a1',{id:'a1',inboxId:'inbox-302',channelId:'channel',sourceAccountId:'100',externalId:'302',status:'submitting',leaseUntil:lease,createdBy:'member',createdAt:'2026-10-13T00:00:00.000Z'});
+  await assert.rejects(f.remove('302'),{code:'REPLY_PENDING'});assert.equal(f.calls.filter(c=>c.method==='DELETE').length,0);assert.equal(f.service.workspace(f.member).items.find(r=>r.inboxId==='inbox-302').canDelete,false);
+  // Concurrent: a deletion stores preparing before its first remote read, so a quickSend started meanwhile is refused.
+  f.add('303');let release;const gate=new Promise(resolve=>release=resolve);f.setHandler(async(path,url,init)=>{if(path==='303'&&init.method==='GET'){await gate;}return null;});
+  const deleting=f.remove('303',{idempotencyKey:'del-303'});await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(f.store.get('socialModerationAttempts','del-303').status,'preparing');assert.ok(f.store.get('socialModerationAttempts','del-303').leaseUntil);
+  await assert.rejects(f.quick('303'),{code:'DELETE_PENDING'});release();assert.equal((await deleting).moderation.status,'deleted');
+  assert.equal(f.store.get('socialInbox','inbox-303').outboundSent,false);assert.equal(f.store.get('socialInbox','inbox-303').deleted,true);
+  // A previous unknown deletion is settled by a new deletion's fresh read.
+  f.add('304');f.store.put('socialModerationAttempts','old',{id:'old',inboxId:'inbox-304',channelId:'channel',sourceAccountId:'100',externalId:'304',status:'unknown',createdBy:'member',createdAt:'2026-10-12T00:00:00.000Z'});
+  assert.equal((await f.remove('304')).moderation.status,'deleted');assert.equal(f.store.get('socialModerationAttempts','old').status,'failed');
+});
+
+// GA4: a missing inline replies edge never erases local signs of a reply.
+test('GA4 Instagram quickSend reads the full reply list when inline replies are missing but a local reply trace exists',async t=>{
+  const f=fixture(t);f.add('301',{metaReplyProofIds:['701'],externalReplyEvidence:{source:'meta-read',sourceAccountId:'100',connectionVersion:1,replyCount:1,replyIds:['701']}});f.comments['301'].replies=[{id:'701',from:{id:'100'},parent_id:'301',timestamp:'2026-10-12T00:00:00+0000'}];
+  f.setHandler((path,url,init)=>path==='301'&&init.method==='GET'?json({id:'301',text:'질문 301',media:{id:'200'}}):null);
+  await assert.rejects(f.quick('301'),{code:'EXISTING_REPLY_REQUIRES_CONFIRMATION'});assert.ok(f.calls.some(c=>c.path==='301/replies'&&c.method==='GET'));assert.equal(f.calls.filter(c=>c.method==='POST').length,0);
+  assert.equal(f.store.get('socialInbox','inbox-301').externalReplyEvidence.replyCount,1,'the stored evidence is not overwritten with zero');
+  f.add('302');f.add('303',{parentExternalId:'302',author:'friend'});f.setHandler((path,url,init)=>path==='302'&&init.method==='GET'?json({id:'302',text:'질문 302',media:{id:'200'}}):null);
+  const start=f.calls.length;await f.quick('302');assert.ok(f.since(start).some(c=>c.path==='302/replies'&&c.method==='GET'),'a collected child row is a local trace too');
+});
+
+// GA5: Meta deletions fail closed without a remote author, and needs_human comments are protected.
+test('GA5 Meta deletion needs a remote author id and needs_human comments are RISK_PROTECTED',async t=>{
+  const f=fixture(t);f.add('301');f.comments['301'].author=undefined;
+  await assert.rejects(f.remove('301'),{code:'COMMENT_AUTHOR_UNVERIFIED',status:409});assert.equal(f.calls.filter(c=>c.method==='DELETE').length,0);
+  f.add('302',{autoTriage:{state:'needs_human'}});await assert.rejects(f.remove('302'),{code:'RISK_PROTECTED',status:409});assert.equal(f.service.workspace(f.member).items.find(r=>r.inboxId==='inbox-302').canDelete,false);
+  // GC1: allowRisk (and allowAnswered) in the body no longer lift the protection.
+  const before=f.calls.length;await assert.rejects(f.remove('302',{allowRisk:true}),{code:'RISK_PROTECTED',status:409});await assert.rejects(f.remove('302',{allowRisk:true,allowAnswered:true}),{code:'RISK_PROTECTED',status:409});
+  assert.equal(f.calls.length,before,'no remote call');assert.equal(f.calls.filter(c=>c.method==='DELETE').length,0);assert.equal(f.store.get('socialInbox','inbox-302').deleted,undefined);
+  const g=fixture(t,{platform:'facebook',authType:'facebook-user'});g.add('301');g.comments['200_301'].author='100';await assert.rejects(g.remove('301'),{code:'OWN_COMMENT_PROTECTED'},'a Page comment of a facebook-user connection is protected');
+});
+
+// GA6: Meta DELETE closes as deleted only on {"success": true}.
+test('GA6 a Meta DELETE without success:true is unknown, success:false is rejected',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');let body={};f.setHandler((path,url,init)=>init.method==='DELETE'?json(body):null);
+  const unknown=await f.remove('301');assert.equal(unknown.moderation.status,'unknown');assert.equal(unknown.moderation.errorCode,'DELETE_RESULT_UNKNOWN');assert.equal(f.store.get('socialInbox','inbox-301').deleted,undefined);
+  body={success:false};const rejected=await f.remove('302');assert.equal(rejected.moderation.status,'failed');assert.equal(rejected.moderation.errorCode,'DELETE_REJECTED');assert.equal(f.store.get('socialInbox','inbox-302').deleted,undefined);
+});
+
+// GB1: a YouTube reply without a readable author channel id could be the channel's own reply, so the deletion fails closed.
+test('GB1 YouTube deletion refuses with REPLY_HISTORY_INCOMPLETE when a reply has no author channel id',async t=>{
+  const f=youtubeFixture(t,{replies:[{id:'UgxREPLYnoauthor01',snippet:{parentId:'UgxSPAMcomment01',textOriginal:'답글',publishedAt:'2026-12-07T00:30:00Z'}}]});
+  await assert.rejects(f.remove(),{code:'REPLY_HISTORY_INCOMPLETE',status:409,message:'작성 채널을 확인할 수 없는 답글이 있어 이 계정이 이미 답장했는지 확정할 수 없어요. SNS에서 직접 확인해 주세요.'});
+  assert.equal(f.posts(),0);assert.equal(f.store.all('socialModerationAttempts').length,0);assert.equal(f.store.get('socialInbox','inbox').deleted,undefined);
+  assert.equal(f.store.get('socialInbox','inbox').externalReplyEvidence.complete,false);assert.equal(f.store.get('socialInbox','inbox').externalReplyEvidence.replyCount,0);
+  f.state.replies=[];assert.equal((await f.remove()).moderation.status,'deleted','a complete reply read deletes');assert.equal(f.posts(),1);
+});
+
+// GB2: Meta can omit Comment.object, then the post's comment list proves the comment belongs to the collected post.
+test('GB2 Facebook deletion without Comment.object proves post membership: another post comment is COMMENT_MISMATCH, A post original and reply pass',async t=>{
+  const f=fixture(t,{platform:'facebook',authType:'facebook-page'});
+  f.add('301');f.add('302',{parentExternalId:'200_301'});f.add('303',{externalId:'300_303'});f.add('304',{externalId:'300_304',parentExternalId:'300_399'});
+  f.comments['300_303']={author:'900',replies:[]};f.comments['300_304']={author:'900',replies:[]};
+  const lists=[];
+  f.setHandler((path,url,init)=>{
+    if(init.method!=='GET')return null;
+    if(path==='100_200/comments'){const filter=url.searchParams.get('filter');lists.push(filter);return json({data:filter==='stream'?[{id:'200_301',message:'질문 301'},{id:'200_302',message:'질문 302',parent:{id:'200_301'}}]:[{id:'200_301',message:'질문 301',is_hidden:true},{id:'200_305',message:'다른 댓글'}]});}
+    const row=f.store.all('socialInbox').find(r=>r.externalId===path);
+    if(row)return json({id:path,message:row.text,from:{id:'900'},can_comment:true,...(row.parentExternalId?{parent:{id:row.parentExternalId}}:{})});
+    return null;
+  });
+  await assert.rejects(f.remove('303'),{code:'COMMENT_MISMATCH'});await assert.rejects(f.remove('304'),{code:'COMMENT_MISMATCH'});
+  assert.equal(f.calls.filter(c=>c.method==='DELETE').length,0);assert.equal(f.store.all('socialModerationAttempts').length,0);assert.deepEqual(lists,['toplevel','stream']);
+  assert.equal((await f.remove('302')).moderation.status,'deleted','a reply under the A post original is proven in the stream list');
+  assert.equal((await f.remove('301')).moderation.status,'deleted','a hidden A post original spam comment still counts as a member');
+  assert.deepEqual(f.calls.filter(c=>c.method==='DELETE').map(c=>c.path),['200_302','200_301']);
+});
+
+// GB4: the channel is rechecked right before the answer, so a caller who lost it meanwhile never sees the original text or author.
+test('GB4 a channel handed to someone else during the remote deletion answers 403 without the ledger text',async t=>{
+  const f=fixture(t);f.add('301');
+  f.setHandler((path,url,init)=>{if(init.method!=='DELETE')return null;f.store.put('channels','channel',{...f.channel,ownerIds:['other']});return json({success:true});});
+  await assert.rejects(f.remove('301'),error=>error.status===403&&error.code==='CHANNEL_FORBIDDEN'&&error.originalText===undefined&&error.author===undefined&&!String(error.message).includes('질문 301'));
+  assert.equal(f.calls.filter(c=>c.method==='DELETE').length,1);
+  const y=youtubeFixture(t);y.setModerate(()=>y.store.put('channels','yt',{...y.store.get('channels','yt'),ownerIds:['other']}));
+  await assert.rejects(y.remove(),{status:403,code:'CHANNEL_FORBIDDEN'});assert.equal(y.posts(),1);
+});
+
+// GB5: an unknown deletion is never stuck: the same key reads the comment again without a new DELETE.
+test('GB5 the same key on an unknown deletion reads the comment again: alive is DELETE_NOT_APPLIED, 404 is already_deleted, no new DELETE',async t=>{
+  const f=fixture(t);for(const id of ['301','302','303'])f.add(id);let lost=true,read=null;
+  f.setHandler((path,url,init)=>init.method==='DELETE'&&lost?Promise.reject(Error('lost')):init.method==='GET'&&read?.(path)||null);
+  for(const id of ['301','302','303'])assert.equal((await f.remove(id,{idempotencyKey:'k'+id})).moderation.status,'unknown');
+  const deletes=()=>f.calls.filter(c=>c.method==='DELETE').length;assert.equal(deletes(),3);lost=false;
+  // GC3: within 10 minutes a comment still there proves nothing (the platform can apply the deletion late): it stays unknown,
+  // replies stay blocked and a new deletion key is refused, with no new DELETE.
+  const early=await f.remove('301',{idempotencyKey:'k301'});assert.equal(early.moderation.status,'unknown');assert.equal(early.moderation.message,'삭제 요청 후 10분이 지나기 전에는 반영 여부를 확정할 수 없어요. 잠시 후 다시 확인해 주세요.');
+  assert.equal(f.store.get('socialModerationAttempts','k301').status,'unknown');assert.equal(deletes(),3);
+  await assert.rejects(f.remove('301',{idempotencyKey:'other-301'}),{code:'DELETE_PENDING'});await assert.rejects(f.quick('301'),{code:'DELETE_PENDING'});
+  assert.equal(f.service.workspace(f.member).items.find(r=>r.inboxId==='inbox-301').canDelete,false);assert.equal(deletes(),3);assert.equal(f.calls.filter(c=>c.method==='POST').length,0);
+  f.advance(9*60000);assert.equal((await f.remove('301',{idempotencyKey:'k301'})).moderation.status,'unknown','9 minutes is still too early');
+  f.advance(2*60000);
+  const alive=await f.remove('301',{idempotencyKey:'k301'});assert.equal(alive.moderation.status,'failed');assert.equal(alive.moderation.errorCode,'DELETE_NOT_APPLIED');assert.equal(alive.moderation.message,'다시 확인해 보니 이 삭제 요청은 SNS에 반영되지 않았어요.');
+  assert.ok(f.calls.some(c=>c.method==='GET'&&c.path==='301'));assert.equal(deletes(),3,'the same key never sends a new DELETE');assert.equal(f.store.get('socialInbox','inbox-301').deleted,undefined);
+  read=path=>path==='302'?json({error:{code:100,message:'gone'}},404):null;
+  const gone=await f.remove('302',{idempotencyKey:'k302'});assert.equal(gone.moderation.status,'already_deleted');assert.equal(gone.moderation.message,'다시 확인해 보니 SNS에서 삭제된 댓글이에요.');assert.equal(f.store.get('socialInbox','inbox-302').deleted,true);assert.equal(deletes(),3);
+  read=path=>path==='303'?json({error:{code:10,message:'Permission'}},400):null;
+  assert.equal((await f.remove('303',{idempotencyKey:'k303'})).moderation.status,'unknown','a failed read keeps it unknown');assert.equal(deletes(),3);
+  read=null;assert.equal((await f.remove('301',{idempotencyKey:'new-301'})).moderation.status,'deleted','the settled record no longer blocks');
+});
+
+test('GB5 a different key settles the unknown deletion before ALREADY_ANSWERED_PROTECTED, so replies are no longer blocked',async t=>{
+  const f=fixture(t);f.add('304');let lost=true;f.setHandler((path,url,init)=>init.method==='DELETE'&&lost?Promise.reject(Error('lost')):null);
+  assert.equal((await f.remove('304',{idempotencyKey:'k4'})).moderation.status,'unknown');lost=false;
+  await assert.rejects(f.quick('304'),{code:'DELETE_PENDING'});
+  // GC3: a different key cannot settle the unknown deletion within 10 minutes; after that it can.
+  await assert.rejects(f.remove('304',{idempotencyKey:'k5'}),{code:'DELETE_PENDING'});assert.equal(f.store.get('socialModerationAttempts','k4').status,'unknown');assert.ok(!f.store.get('socialModerationAttempts','k5'));
+  f.advance(11*60000);
+  f.comments['304'].replies=[{id:'704',from:{id:'100'},parent_id:'304',timestamp:'2026-10-13T00:00:00+0000'}];
+  await assert.rejects(f.remove('304',{idempotencyKey:'k5'}),{code:'ALREADY_ANSWERED_PROTECTED'});
+  const old=f.store.get('socialModerationAttempts','k4');assert.equal(old.status,'failed');assert.equal(old.errorCode,'DELETE_NOT_APPLIED');assert.equal(old.leaseUntil,null);assert.ok(!f.store.get('socialModerationAttempts','k5'));
+  assert.equal(f.calls.filter(c=>c.method==='DELETE').length,1);
+  const item=f.service.workspace(f.member).items.find(r=>r.inboxId==='inbox-304');assert.equal(item.canReply,true);
+  assert.equal((await f.quick('304',{observedReplyAcknowledgmentKey:item.observedReplyAcknowledgmentKey})).attempt.status,'sent','the workspace deadlock is gone');
+});
+
+// GB6: rejecting a YouTube original hides its replies too, so the collected child replies close with it.
+test('GB6 deleting a YouTube original closes its collected replies (deleted, resolved, canDelete false) without spam triage',async t=>{
+  const f=youtubeFixture(t);const child={...f.row,id:'child',externalId:'UgxSPAMcomment01.reply01',parentExternalId:f.row.externalId,text:'좋은 답글',author:'Friend'};f.store.put('socialInbox',child.id,child);
+  const other={...child,id:'elsewhere',externalId:'UgxOTHERcomment1.reply01',parentExternalId:'UgxOTHERcomment1'};f.store.put('socialInbox',other.id,other);
+  assert.equal(f.service.workspace(f.member).items.find(r=>r.inboxId==='child').canDelete,true);
+  assert.equal((await f.remove()).moderation.status,'deleted');
+  const closed=f.store.get('socialInbox','child');assert.equal(closed.deleted,true);assert.equal(closed.status,'resolved');assert.equal(closed.revision,2);assert.ok(closed.deletedAt);assert.equal(closed.autoTriage,undefined);
+  assert.equal(f.service.workspace(f.member).items.find(r=>r.inboxId==='child').canDelete,false);assert.equal(f.store.get('socialInbox','elsewhere').deleted,undefined,'another thread stays open');
+});
+
+// GB7: a refusal before the attempt is saved says preAttempt; a POST that may have reached the platform stays an unknown attempt.
+test('GB7 quickSend: a 503 on the pre-send GET is preAttempt with no POST and no attempt; a 503 on the POST is an unknown attempt recheck can settle',async t=>{
+  const f=fixture(t);f.add('301');let mode='get';
+  f.setHandler((path,url,init)=>mode==='get'&&init.method==='GET'&&path==='301'?json({error:{message:'down'}},503):mode==='post'&&init.method==='POST'?json({error:{message:'down'}},503):null);
+  await assert.rejects(f.quick('301',{idempotencyKey:'q1'}),error=>error.code==='META_UNAVAILABLE'&&error.status===502&&error.preAttempt===true);
+  assert.equal(f.calls.filter(c=>c.method==='POST').length,0);assert.equal(f.store.all('socialReplyAttempts').length,0);
+  mode='post';const unknown=await f.quick('301',{idempotencyKey:'q2'});assert.equal(unknown.attempt.status,'unknown');assert.equal(unknown.attempt.id,'q2');assert.equal(f.store.get('socialReplyAttempts','q2').status,'unknown');
+  mode=null;f.advance(11*60000);const checked=await f.service.recheck(f.member,{attemptId:'q2'});assert.equal(checked.attempt.status,'failed');assert.equal(checked.attempt.errorCode,'REPLY_NOT_POSTED');
+});
+
+// GC6: the reply window deadline is checked again after the slow remote verification, before any attempt or POST.
+test('GC6 quickSend with deadlineAt refuses with REPLY_WINDOW_EXPIRED when verification passes the deadline, with no POST and no attempt',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');
+  // A 59m59s old comment under a 1-hour window: 1 second left, and the verification GET takes 2 seconds.
+  const deadlineAt=new Date(Date.parse('2026-10-13T00:00:00.000Z')+1000).toISOString();
+  f.setHandler((path,url,init)=>{if(init.method==='GET'&&path==='301')f.advance(2000);return null;});
+  await assert.rejects(f.quick('301',{deadlineAt}),error=>error.code==='REPLY_WINDOW_EXPIRED'&&error.status===409&&error.preAttempt===true&&error.message==='허용된 답장 시간 창이 지나 답장을 보내지 않았어요.');
+  assert.equal(f.calls.filter(c=>c.method==='POST').length,0);assert.equal(f.store.all('socialReplyAttempts').length,0);
+  await assert.rejects(f.quick('302',{deadlineAt:'내일 아침'}),{code:'INVALID_DEADLINE',status:400});
+  assert.equal((await f.quick('302',{deadlineAt:'2026-10-13T01:00:00Z'})).attempt.status,'sent');
+});
+
+// GB1: a needs_human risk note is never overwritten by a lower automatic state, so the deletion protection stays.
+test('GB1 a needs_human comment refuses spam_suspect / hold / ignored and a member null with 409 RISK_PROTECTED, keeping canDelete false',async t=>{
+  const f=fixture(t);f.add('301',{autoTriage:{state:'needs_human',reasonKo:'환불 문의',commentKo:'환불 되나요?',category:'refund_billing',personaId:'synk-ko',updatedAt:'2026-10-13T00:00:00.000Z'}});
+  const admin={id:'admin',role:'admin',active:true};f.store.put('users',admin.id,admin);
+  const marketing=createSocialMarketingService({store:f.store,performance:{list:()=>({entries:[],metricDefinitions:[]})},clock:()=>'2026-10-13T00:00:00.000Z'});
+  const lower=state=>({state,reasonKo:'스팸 의심',commentKo:'',category:'spam_ad',personaId:'synk-ko'});
+  for(const value of [lower('spam_suspect'),lower('hold'),lower('ignored'),lower('dm_owned'),null])
+    assert.throws(()=>marketing.saveInbox(f.member,{revision:1,autoTriage:value},'inbox-301'),error=>error.status===409&&error.code==='RISK_PROTECTED'&&error.message==='사람 확인이 필요한 댓글의 위험 분류는 다른 자동 분류로 덮어쓸 수 없어요.');
+  const row=f.store.get('socialInbox','inbox-301');assert.equal(row.revision,1);assert.equal(row.autoTriage.state,'needs_human');
+  assert.equal(f.service.workspace(f.member).items.find(r=>r.inboxId==='inbox-301').canDelete,false);await assert.rejects(f.remove('301'),{code:'RISK_PROTECTED'});assert.equal(f.calls.length,0);
+  // needs_human itself can be saved again, and an admin may clear it on purpose.
+  assert.equal(marketing.saveInbox(f.member,{revision:1,autoTriage:{...lower('needs_human'),reasonKo:'다시 확인'}},'inbox-301').item.autoTriage.state,'needs_human');
+  assert.equal(marketing.saveInbox(admin,{revision:2,autoTriage:null},'inbox-301').item.autoTriage,null);
+});
+
+// GC2: rejecting a YouTube original hides its replies, so a needs_human or own reply under it protects the original.
+test('GC2 a YouTube original with a needs_human or own collected reply is never moderated and its replies stay open',async t=>{
+  const f=youtubeFixture(t);const child={...f.row,id:'child',externalId:'UgxSPAMcomment01.reply01',parentExternalId:f.row.externalId,text:'환불해 주세요',author:'Friend',autoTriage:{state:'needs_human'}};f.store.put('socialInbox',child.id,child);
+  assert.equal(f.service.workspace(f.member).items.find(r=>r.inboxId==='inbox').canDelete,false);
+  await assert.rejects(f.remove(),{code:'RISK_PROTECTED',status:409,message:'사람이 확인해야 하는 답글이 달린 원댓글은 삭제하지 않아요. YouTube에서 직접 확인해 주세요.'});
+  assert.equal(f.posts(),0);assert.equal(f.calls.filter(c=>c.path.endsWith('setModerationStatus')).length,0);assert.equal(f.store.all('socialModerationAttempts').length,0);
+  assert.equal(f.store.get('socialInbox','child').deleted,undefined);assert.equal(f.store.get('socialInbox','inbox').deleted,undefined);
+  for(const own of [{isAccountReply:true},{isOwnComment:true},{authorExternalId:f.YT},{metaAccountReply:{confirmed:false}}]){
+    f.store.put('socialInbox','child',{...child,autoTriage:undefined,...own});
+    assert.equal(f.service.workspace(f.member).items.find(r=>r.inboxId==='inbox').canDelete,false);
+    await assert.rejects(f.remove(),{code:'ALREADY_ANSWERED_PROTECTED',status:409,message:'이 채널이 이미 답장한 답글이 달린 원댓글은 삭제하지 않아요. YouTube에서 직접 확인해 주세요.'});
+  }
+  assert.equal(f.posts(),0);assert.equal(f.store.get('socialInbox','child').deleted,undefined);
+  // The race path: a needs_human reply collected while the original is being read stops the deletion at the last check.
+  f.store.put('socialInbox','child',{...child,autoTriage:undefined});let raced=false;
+  f.setRead(parsed=>{if(!raced&&parsed.pathname==='/youtube/v3/commentThreads'){raced=true;f.store.put('socialInbox','child',{...child,autoTriage:{state:'needs_human'}});}return null;});
+  await assert.rejects(f.remove(),{code:'RISK_PROTECTED'});assert.ok(raced);assert.equal(f.posts(),0);assert.equal(f.store.all('socialModerationAttempts').length,0);
+});
+
+// GC4: an own reply held for review / hidden is not in replyCount but still protects the original from deletion.
+test('GC4 a held-for-review YouTube own reply or a hidden Instagram own reply (replyCount 0) is ALREADY_ANSWERED_PROTECTED',async t=>{
+  const f=youtubeFixture(t,{replies:[{id:'UgxSPAMcomment01.heldOwn01',snippet:{parentId:'UgxSPAMcomment01',authorChannelId:{value:'UC'+'q'.repeat(22)},moderationStatus:'heldForReview',textOriginal:'답장',publishedAt:'2026-12-07T00:30:00Z'}}]});
+  await assert.rejects(f.remove(),{code:'ALREADY_ANSWERED_PROTECTED',status:409});assert.equal(f.posts(),0);assert.equal(f.store.all('socialModerationAttempts').length,0);
+  assert.equal(f.store.get('socialInbox','inbox').externalReplyEvidence.replyCount,0,'the held reply is not public');assert.equal(f.store.get('socialInbox','inbox').deleted,undefined);
+  const g=fixture(t);g.add('301');g.comments['301'].replies=[{id:'701',from:{id:'100'},parent_id:'301',hidden:true,timestamp:'2026-10-13T00:00:00+0000'}];
+  await assert.rejects(g.remove('301'),{code:'ALREADY_ANSWERED_PROTECTED',status:409});assert.equal(g.calls.filter(c=>c.method==='DELETE').length,0);assert.equal(g.store.get('socialInbox','inbox-301').externalReplyEvidence.replyCount,0);
+  g.comments['301'].replies=[{id:'702',from:{id:'901'},parent_id:'301',hidden:true}];assert.equal((await g.remove('301')).moderation.status,'deleted','another person hidden reply does not protect');
+});
+
+// GC5: comments.list(id) has no videoId, so the video is proven through commentThreads for an original and for a reply's parent.
+test('GC5 YouTube deletion proves the video: another video original or reply in the same channel is COMMENT_MISMATCH, a same-video reply passes',async t=>{
+  const f=youtubeFixture(t);const OTHER='otherVideo1';
+  const reply={...f.row,id:'reply',externalId:'UgxSPAMcomment01.reply02',parentExternalId:f.row.externalId,text:'스팸 답글',author:'Spammer2'};
+  const misplaced={...reply,id:'misplaced',externalId:'UgxSPAMcomment01.reply03',nativePostId:OTHER,text:'다른 영상이라고 기록된 답글'};
+  const otherOriginal={...f.row,id:'otherOriginal',externalId:'UgxOTHERcomment1',nativePostId:OTHER,text:'다른 영상 원댓글'};
+  for(const row of [reply,misplaced,otherOriginal])f.store.put('socialInbox',row.id,row);
+  const remove=id=>f.service.deleteComment(f.member,{inboxId:id,revision:f.store.get('socialInbox',id).revision,reason:'광고'});
+  await assert.rejects(remove('otherOriginal'),{code:'COMMENT_MISMATCH'});
+  const original=f.calls.find(c=>c.path==='/youtube/v3/commentThreads'&&c.params.id==='UgxOTHERcomment1');assert.ok(original,'an original is read through commentThreads');assert.equal(original.params.part,'snippet,replies');
+  assert.ok(!f.calls.some(c=>c.path==='/youtube/v3/comments'&&c.params.id==='UgxOTHERcomment1'),'not through comments.list');
+  await assert.rejects(remove('misplaced'),{code:'COMMENT_MISMATCH'});
+  assert.ok(f.calls.some(c=>c.path==='/youtube/v3/comments'&&c.params.id===misplaced.externalId));assert.ok(f.calls.some(c=>c.path==='/youtube/v3/commentThreads'&&c.params.id===f.row.externalId),'the parent thread is read');
+  assert.equal(f.posts(),0);assert.equal(f.store.all('socialModerationAttempts').length,0);
+  // A parent thread that cannot be read is never already_deleted.
+  f.setRead(parsed=>parsed.pathname==='/youtube/v3/commentThreads'?json({error:{code:404,errors:[{reason:'commentNotFound'}]}},404):null);
+  await assert.rejects(remove('reply'),error=>error.code==='COMMENT_UNAVAILABLE'&&error.commentGone===false);
+  f.setRead(parsed=>parsed.pathname==='/youtube/v3/commentThreads'?json({items:[]}):null);
+  await assert.rejects(remove('reply'),error=>error.code==='COMMENT_UNAVAILABLE'&&error.commentGone===false);
+  assert.equal(f.store.get('socialInbox','reply').deleted,undefined);assert.equal(f.posts(),0);
+  // The thread answering another video for the collected original is a mismatch too.
+  f.setRead(null);f.state.videos[f.row.externalId]=OTHER;await assert.rejects(f.remove(),{code:'COMMENT_MISMATCH'});assert.equal(f.posts(),0);
+  delete f.state.videos[f.row.externalId];assert.equal((await remove('reply')).moderation.status,'deleted','a reply under the collected video passes');assert.equal(f.posts(),1);
+});
+
+test('R4 GB1/GC1/GC2/GC3/GC4/GC5/GE1 regressions',async t=>{
+  await t.test('GB1 needs_human refuses auto_replied when outboundSent is false',async t=>{
+    const f=fixture(t);f.add('301',{outboundSent:false,autoTriage:{state:'needs_human',reasonKo:'환불',category:'refund_billing',updatedAt:'2026-10-13T00:00:00.000Z'}});
+    const {createSocialMarketingService}=await import('./social-marketing.mjs');
+    const marketing=createSocialMarketingService({store:f.store,clock:()=>'2026-10-13T00:01:00.000Z'});
+    assert.throws(()=>marketing.saveInbox(f.member,{revision:1,autoTriage:{state:'auto_replied'}},'inbox-301'),{code:'RISK_PROTECTED',status:409});
+  });
+  await t.test('GC1/GC3 YouTube thread id mismatch, 404 commentThreads+alive comments, and edit during reply read',async t=>{
+    const f=youtubeFixture(t);
+    f.setRead(p=>p.pathname==='/youtube/v3/commentThreads'?json({items:[{id:'UgxTHREADdiff001',snippet:{channelId:f.YT,videoId:f.VIDEO,totalReplyCount:0,topLevelComment:{id:f.row.externalId,snippet:{channelId:f.YT,textOriginal:f.row.text,textDisplay:f.row.text,authorChannelId:{value:f.author}}}}}]}):null);
+    assert.equal((await f.remove()).moderation.status,'deleted');
+    // GA5/GA7: stored threadExternalId resolves directly in 1 call even when thread id differs from topLevelComment.id
+    const g=youtubeFixture(t);g.store.put('socialInbox','inbox',{...g.row,threadExternalId:'UgxTHREADstored9'});
+    g.setRead(p=>p.pathname==='/youtube/v3/commentThreads'&&p.searchParams.get('id')==='UgxTHREADstored9'?json({items:[{id:'UgxTHREADstored9',snippet:{channelId:g.YT,videoId:g.VIDEO,totalReplyCount:0,topLevelComment:{id:g.row.externalId,snippet:{channelId:g.YT,textOriginal:g.row.text,textDisplay:g.row.text,authorChannelId:{value:g.author}}}}}]}):null);
+    assert.equal((await g.remove()).moderation.status,'deleted');
+    const g2=youtubeFixture(t);
+    g2.setRead(p=>p.pathname==='/youtube/v3/commentThreads'&&p.searchParams.get('id')?json({error:{code:404}},404):p.pathname==='/youtube/v3/commentThreads'&&p.searchParams.get('videoId')?json({items:[]}):null);
+    await assert.rejects(g2.remove(),{code:'COMMENT_MISMATCH'});assert.equal(g2.store.get('socialInbox','inbox').deleted,undefined);
+    // R7-GA5: legacy row without threadExternalId past 4 pages fails closed with COMMENT_PROOF_INCOMPLETE (not COMMENT_MISMATCH)
+    const g3=youtubeFixture(t);let pg=0;
+    g3.setRead(p=>p.pathname==='/youtube/v3/commentThreads'&&p.searchParams.get('id')?json({error:{code:404}},404):p.pathname==='/youtube/v3/commentThreads'&&p.searchParams.get('videoId')?json({items:[],nextPageToken:'p'+(++pg)}):null);
+    await assert.rejects(g3.remove(),{code:'COMMENT_PROOF_INCOMPLETE',status:409});assert.equal(g3.posts(),0);
+    // R7-GA2: >5 replies (truncated embedded replies) refuses fail-closed without reopening an edit gap before POST
+    const sixReplies=Array.from({length:6},(_,i)=>({id:`UgxSPAMcomment01.r${i}`,snippet:{parentId:'UgxSPAMcomment01',authorChannelId:{value:'UC'+'x'.repeat(22)},textOriginal:`답글${i}`,publishedAt:'2026-12-07T00:10:00Z'}}));
+    const g4=youtubeFixture(t,{replies:sixReplies});
+    await assert.rejects(g4.remove(),{code:'REPLY_HISTORY_INCOMPLETE',status:409});assert.equal(g4.posts(),0);
+    // GA1/GA5: 1->1 reply swap (other reply gone, own reply posted) during second read aborts deletion
+    const h2=youtubeFixture(t,{replies:[{id:'UgxSPAMcomment01.other01',snippet:{parentId:'UgxSPAMcomment01',authorChannelId:{value:'UC'+'x'.repeat(22)},textOriginal:'남의 답글',publishedAt:'2026-12-07T00:10:00Z'}}]});let n2=0;
+    h2.setRead(p=>{if(p.pathname==='/youtube/v3/commentThreads'&&++n2>=2)return json({items:[{id:h2.row.externalId,snippet:{channelId:h2.YT,videoId:h2.VIDEO,totalReplyCount:1,topLevelComment:{id:h2.row.externalId,snippet:{channelId:h2.YT,textOriginal:h2.row.text,textDisplay:h2.row.text,authorChannelId:{value:h2.author}}}},replies:{comments:[{id:'UgxSPAMcomment01.ownNEW',snippet:{parentId:h2.row.externalId,authorChannelId:{value:h2.YT},textOriginal:'새 내 답글'}}]}}]});return null;});
+    await assert.rejects(h2.remove(),{code:'ALREADY_ANSWERED_PROTECTED'});assert.equal(h2.posts(),0);
+    const h=youtubeFixture(t);let reads=0;
+    h.setRead(p=>{if(p.pathname==='/youtube/v3/commentThreads'&&++reads>=2)return json({items:[{id:h.row.externalId,snippet:{channelId:h.YT,videoId:h.VIDEO,totalReplyCount:0,topLevelComment:{id:h.row.externalId,snippet:{channelId:h.YT,textOriginal:'일반 문의로 수정',textDisplay:'일반 문의로 수정',authorChannelId:{value:h.author}}}}}]});return null;});
+    await assert.rejects(h.remove(),{code:'COMMENT_CHANGED'});assert.equal(h.posts(),0);
+  });
+  await t.test('GC2/GC4/GE1 markDeleted preserves needs_human, foreign id mismatch stays unknown, recheckOnly never deletes',async t=>{
+    const f=fixture(t);f.add('301');f.add('302');f.add('303');
+    f.setHandler((p,u,init)=>{if(p==='301'&&init.method==='DELETE'){const r=f.store.get('socialInbox','inbox-301');f.store.put('socialInbox','inbox-301',{...r,autoTriage:{state:'needs_human',reasonKo:'안전',category:'self_harm',updatedAt:'2026-10-13T00:00:00Z'}});}return null;});
+    await f.remove('301');const r1=f.store.get('socialInbox','inbox-301');assert.equal(r1.autoTriage.state,'needs_human');assert.equal(r1.status,'open');
+    f.setHandler((p,u,init)=>p==='302'&&init.method==='DELETE'?Promise.reject(Error('lost')):null);
+    const unk=await f.remove('302',{idempotencyKey:'k-unk'});assert.equal(unk.moderation.status,'unknown');
+    f.advance(11*60000);f.setHandler((p,u,init)=>p==='302'&&init.method==='GET'?json({id:'99999',text:'other',media:{id:'200'},from:{id:'900'}}):null);
+    assert.equal((await f.remove('302',{idempotencyKey:'k-unk'})).moderation.status,'unknown');
+    f.setHandler(null);const start=f.calls.length;
+    const ro=await f.remove('303',{idempotencyKey:'missing-key',recheckOnly:true});
+    assert.equal(ro.moderation.status,'failed');assert.equal(ro.moderation.errorCode,'DELETE_NOT_FOUND');assert.equal(f.calls.length,start);
+  });
+  await t.test('GC5 concurrent quickSend with same idempotencyKey returns saved sent attempt',async t=>{
+    const f=fixture(t);f.add('301');let release,n=0;const gate=new Promise(r=>release=r);
+    f.setHandler(async(p,u,init)=>{if(p==='301'&&init.method==='GET'&&++n===2){await gate;}return null;});
+    const p1=f.quick('301',{idempotencyKey:'same-k'});const p2=f.quick('301',{idempotencyKey:'same-k'});
+    const r1=await p1;release();const r2=await p2;
+    assert.equal(r1.attempt.status,'sent');assert.equal(r2.attempt.status,'sent');assert.equal(r2.attempt.id,'same-k');assert.equal(f.calls.filter(c=>c.method==='POST').length,1);
+  });
+});

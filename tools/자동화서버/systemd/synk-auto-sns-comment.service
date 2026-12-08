@@ -1,4 +1,4 @@
-# 전 채널 SNS 댓글 자동 소통. KST 20분마다(:10 · :30 · :50). 목록.json에서 만든 단위다(tools/자동화서버/단위만들기.mjs).
+# 전 채널 SNS 댓글 자동 소통. KST 5분마다(:00~:55). 목록.json에서 만든 단위다(tools/자동화서버/단위만들기.mjs).
 [Unit]
 Description=SYNK auto sns-comment-auto
 Wants=network-online.target

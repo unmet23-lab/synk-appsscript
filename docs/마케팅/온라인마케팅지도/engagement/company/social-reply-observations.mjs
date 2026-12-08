@@ -33,6 +33,6 @@ export function inboxReplyState(row,channel){
   const evidence=observedReply(row,channel),proof=row.metaAccountReply;
   const isAccountReply=Boolean(channel&&row.source==='api:'+channel.platform&&contract(channel).valid(row.parentExternalId)&&row.sourceAccountId===channel.externalId&&proof?.connectionVersion===channel.connectionVersion&&proof.confirmed===true&&proof.hidden!==true&&proof.deleted!==true);
   const answered=row.outboundSent===true||Boolean(evidence)||isAccountReply;
-  return {alreadyAnswered:answered,isAccountReply,effectiveStatus:row.status==='resolved'?'resolved':answered?'answered':row.status||'open',
+  return {alreadyAnswered:answered,isAccountReply,effectiveStatus:row.deleted===true||row.status==='resolved'?'resolved':answered?'answered':row.status||'open',
     observedReply:evidence,observedReplyAcknowledgmentKey:observedReplyAcknowledgmentKey(row,channel)};
 }

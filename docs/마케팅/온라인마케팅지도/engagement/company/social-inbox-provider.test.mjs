@@ -255,7 +255,7 @@ test('opaque cursors stay private, malformed progress resets, expired provider c
 test('Meta scan has a hard forty-request cap and the hourly budget remains shared',async t=>{
   const f=fixture(t);f.enable();let number=0;f.setHandler(path=>path==='200/comments'?json({data:[{id:String(1000+number++),text:'paged',replies:{data:[]}}],paging:{next:'unused',cursors:{after:'cursor-'+number}}}):null);
   const first=await f.sync();assert.equal(f.calls.length,40);assert.equal(first.status,'partial');assert.ok(first.coverage.partialReasons.includes('recent-request-limit'));assert.equal(first.coverage.requestsUsed,40);assert.ok(first.coverage.progress.historyPending);
-  const state=f.store.get('socialInboxRequests','channel');f.store.put('socialInboxRequests','channel',{...state,times:Array(120).fill(Date.parse('2026-10-13T00:00:00Z'))});const before=f.calls.length;await assert.rejects(f.sync(),{code:'RATE_LIMIT'});assert.equal(f.calls.length,before);
+  const state=f.store.get('socialInboxRequests','channel');f.store.put('socialInboxRequests','channel',{...state,times:Array(200).fill(Date.parse('2026-10-13T00:00:00Z'))});const before=f.calls.length;await assert.rejects(f.sync(),{code:'RATE_LIMIT'});assert.equal(f.calls.length,before);
 });
 
 test('only an observed account author ID becomes external reply proof; no outbound ledger is forged',async t=>{
@@ -368,9 +368,9 @@ test('a comment that had replies is still asked on its replies edge when the fie
 
 test('collection leaves replies their share of the hourly budget and scheduled scans start only when a whole scan fits',async t=>{
   const now=Date.parse('2026-10-13T00:00:00Z'),fill=(f,n)=>f.store.put('socialInboxRequests','channel',{times:Array(n).fill(now-60000),retryAt:null});
-  {const f=fixture(t);f.enable();fill(f,100);const before=f.calls.length;await assert.rejects(f.sync(),{code:'RATE_LIMIT'});assert.equal(f.calls.length,before,'collection stops at 100 of 120');}
-  {const f=fixture(t);f.enable();fill(f,61);const result=await f.provider.scanDue();assert.equal(result.checked,0);assert.equal(f.calls.length,0);assert.equal(f.store.get('socialInboxConnections','channel').lastStatus,undefined,'a skipped scan records no error');}
-  {const f=fixture(t);f.enable();fill(f,60);const result=await f.provider.scanDue();assert.equal(result.checked,1);assert.equal(result.failed,0);assert.ok(f.calls.length>0);}
+  {const f=fixture(t);f.enable();fill(f,160);const before=f.calls.length;await assert.rejects(f.sync(),{code:'RATE_LIMIT'});assert.equal(f.calls.length,before,'collection stops at 160 of 200');}
+  {const f=fixture(t);f.enable();fill(f,146);const result=await f.provider.scanDue();assert.equal(result.checked,0);assert.equal(f.calls.length,0);assert.equal(f.store.get('socialInboxConnections','channel').lastStatus,undefined,'a skipped scan records no error');}
+  {const f=fixture(t);f.enable();fill(f,145);const result=await f.provider.scanDue();assert.equal(result.checked,1);assert.equal(result.failed,0);assert.ok(f.calls.length>0);}
 });
 
 test('the recent lane reads the first page of every new post before a busy post goes deeper',async t=>{
@@ -1364,6 +1364,23 @@ test('Fable P1-3: a sixth gap pushing out the oldest one marks it lost and a his
 });
 // ───────── 2026-12-08 GPT r4 review (GA1~GA6): one-run reply evidence, gaps without a lower edge, history starvation ─────────
 const legacyListing=at=>({fromStart:true,fullOwnIds:[],fullListedIds:[],fullUnverified:false,fullOverflow:false,fullStartedAt:at});
+// GA1: with history pending and only 15 requests, the reply tails used to take the whole newest share (channels 1 + tails 6 = 7)
+// and the newest comments were never read. The tails now stop short of it, so the newest page is read and saved.
+test('GA1: maxRequests 15 with history pending and a long reply tail still reads the newest comments at least once',async t=>{
+  const f=youtubeFixture(t);f.enable();const top='UgxGA1tail15thr',all=ytReplies(f,top,650);await longThreadFirstRun(f,top,all);
+  keepHistoryPending(f,'old-page-ga1');const seen=[];let replyReads=0;
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/commentThreads'){const token=url.searchParams.get('pageToken');seen.push(token);return token==='old-page-ga1'?json({items:[ytThread(f,'UgxGA1history001',{video:YT_VIDEO2})]}):json({items:[ytThread(f,'UgxGA1newest0001')]});}
+    // Reply pages of one reply each, so the tail could use every request it is allowed.
+    if(url.pathname==='/youtube/v3/comments'){replyReads++;const token=url.searchParams.get('pageToken'),start=token?Number(token.slice(3)):0;return json({items:all.slice(start,start+1),...(start+1<all.length?{nextPageToken:'rp-'+(start+1)}:{})});}
+    return null;});
+  const before=f.calls.length,result=await f.sync({maxComments:200,maxRequests:15});
+  assert.ok(seen.includes(null),'the newest page is read: '+JSON.stringify(seen));assert.ok(replyKey(f,'UgxGA1newest0001'),'the new comment is saved');
+  assert.ok(replyReads>=1,'the reply tail still moves');assert.ok(replyReads<=5,'the tail leaves requests for the newest page: '+replyReads);
+  assert.ok(f.calls.length-before<=15);assert.equal(result.status,'partial');
+  assert.deepEqual(cursorsOf(f).map(c=>c.parentId),[top],'the long tail keeps its place for the next run');
+});
+
 const putReplyCursors=(f,replyCursors)=>{const settings=f.store.get('socialInboxConnections','yt');f.store.put('socialInboxConnections','yt',{...settings,progress:{...settings.progress,replyCursors}});};
 
 test('GA1 (r4): an own reply a newest pass saves while a long tail is part-way records a new observedAt and is never removed by that tail',async t=>{
@@ -1500,6 +1517,92 @@ test('GA6 (r4): a reply cursor carrying an older listing start time loads withou
   assert.equal(deleted.metaAccountReply.confirmed,false);assert.equal(deleted.metaAccountReply.deleted,true);
   assert.deepEqual(parent.metaReplyProofIds,[]);assert.equal(parent.externalReplyEvidence.complete,true);
   assert.equal(inboxReplyState(parent,f.store.get('channels','yt')).alreadyAnswered,false);
+});
+
+// GA8: a scheduled scan plans only the requests still left this hour and stops there as a saved partial result.
+test('GA8 scanDue scans within the remaining hourly budget and saves a partial result instead of failing with RATE_LIMIT',async t=>{
+  for(const used of [135,145]){
+    const f=fixture(t),now=Date.parse('2026-10-13T00:00:00Z');f.enable();f.store.put('socialInboxRequests','channel',{times:Array(used).fill(now-60000),retryAt:null});let serial=0;
+    f.setHandler((path,url)=>{if(path==='100/media')return json({data:Array.from({length:10},(_,i)=>({id:String(200+i),permalink:'https://www.instagram.com/p/P'+i+'/',timestamp:'2026-10-13T00:00:00Z'}))});
+      const match=path.match(/^(2\d\d)\/comments$/);if(match){serial++;return json({data:[{id:String(5000+serial),text:'댓글 '+serial,timestamp:'2026-10-13T00:00:00Z',username:'reader',from:{id:'900'}}],paging:{next:'https://graph.instagram.com/next',cursors:{after:'cursor-'+serial}}});}return null;});
+    const result=await f.provider.scanDue();assert.equal(result.checked,1,String(used));assert.equal(result.failed,0,'no RATE_LIMIT failure in the middle of a scan');assert.ok(result.imported>0);
+    const saved=f.store.get('socialInboxConnections','channel'),limit=Math.min(40,160-used);
+    assert.equal(saved.lastStatus,'partial');assert.ok(saved.coverage.partialReasons.includes('budget-headroom'),JSON.stringify(saved.coverage.partialReasons));assert.equal(saved.coverage.requestsLimit,limit);assert.ok(saved.coverage.requestsUsed<=limit);
+    assert.ok(f.store.get('socialInboxRequests','channel').times.length<=160);assert.equal(f.calls.length,saved.coverage.requestsUsed);assert.ok(saved.progress?.revision>0,'the cursor is saved');
+  }
+});
+
+// GA1: a facebook-user Page list cut by the request headroom never stores PAGE_ACCESS_REQUIRED; the channel stays collectable.
+test('GA1: a Facebook page list cut at the 14th of 15 requests is retried after the hourly budget recovers, not stopped for good',async t=>{
+  const f=fixture(t,{platform:'facebook',authType:'facebook-user'}),now=Date.parse('2026-10-13T00:00:00Z');f.enable();
+  f.store.put('socialInboxRequests','channel',{times:Array(145).fill(now-60000),retryAt:null});
+  f.setHandler((path,url)=>{if(path!=='me/accounts')return null;const n=url.searchParams.get('after')?Number(url.searchParams.get('after').slice(5)):1;
+    return json({data:[n===15?{id:'100',access_token:'synthetic-meta-page-secret',tasks:['MODERATE']}:{id:String(900+n),access_token:'synthetic-other-secret',tasks:['MODERATE']}],paging:{next:'https://graph.facebook.com/next',cursors:{after:'page-'+(n+1)}}});});
+  const first=await f.provider.scanDue();assert.equal(first.checked,1);assert.equal(first.failed,1);
+  assert.equal(f.calls.length,14,'the list stops at the 14th response, one before the managed Page');
+  const saved=f.store.get('socialInboxConnections','channel');assert.notEqual(saved.lastErrorCode,'PAGE_ACCESS_REQUIRED');assert.equal(saved.lastErrorCode,'BUDGET_HEADROOM');
+  assert.equal(saved.lastError,'요청 여유가 부족해 Facebook 페이지 목록을 끝까지 확인하지 못했어요. 잠시 후 다시 확인해 주세요.');
+  assert.equal(f.provider.capability(f.channel).canSync,true);
+  f.advance(3600000+60000);const second=await f.provider.scanDue();assert.equal(second.checked,1);assert.equal(second.failed,0);assert.equal(second.imported,2);
+  assert.equal(f.provider.capability(f.channel).canSync,true);assert.equal(f.store.get('socialInboxConnections','channel').lastErrorCode,null);
+});
+
+test('GA1: a Page list cut by an unusable cursor fails as PAGE_LIST_INCOMPLETE and keeps the channel collectable',async t=>{
+  const f=fixture(t,{platform:'facebook',authType:'facebook-user'});f.enable();
+  f.setHandler(path=>path==='me/accounts'?json({data:[{id:'901',access_token:'synthetic-other-secret',tasks:['MODERATE']}],paging:{next:'https://graph.facebook.com/next'}}):null);
+  await assert.rejects(f.sync(),{code:'PAGE_LIST_INCOMPLETE',status:502,retryable:true,message:'Facebook 페이지 목록을 끝까지 확인하지 못했어요. 잠시 후 다시 확인해 주세요.'});
+  assert.equal(f.provider.capability(f.channel).canSync,true);
+  f.setHandler(path=>path==='me/accounts'?json({data:[{id:'901',access_token:'synthetic-other-secret',tasks:['MODERATE']}]}):null);
+  await assert.rejects(f.sync(),{code:'PAGE_ACCESS_REQUIRED'},'a list read to its end without the Page still needs access');
+  assert.equal(f.provider.capability(f.channel).canSync,false);
+});
+
+// GA2: a reply lookup taking the last request of collection's share mid-scan ends the scan as a saved partial result.
+test('GA2: scanDue at 145 used keeps 12 saved comments as partial when another reader takes one request mid-scan',async t=>{
+  const f=fixture(t),now=Date.parse('2026-10-13T00:00:00Z');f.enable();f.store.put('socialInboxRequests','channel',{times:Array(145).fill(now-60000),retryAt:null});let serial=0;
+  f.setHandler(path=>{
+    if(path==='me'){const row=f.store.get('socialInboxRequests','channel');f.store.put('socialInboxRequests','channel',{...row,times:[...row.times,now]});return null;}
+    if(path==='100/media')return json({data:Array.from({length:10},(_,i)=>({id:String(200+i),permalink:'https://www.instagram.com/p/P'+i+'/',timestamp:'2026-10-13T00:00:00Z'}))});
+    if(/^2\d\d\/comments$/.test(path)){serial++;return json({data:[{id:String(5000+serial),text:'댓글 '+serial,timestamp:'2026-10-13T00:00:00Z',username:'reader',from:{id:'900'}}],paging:{next:'https://graph.instagram.com/next',cursors:{after:'cursor-'+serial}}});}
+    return null;});
+  const result=await f.provider.scanDue();
+  assert.deepEqual(result,{checked:1,imported:12,updated:0,failed:0});assert.equal(f.calls.length,14);
+  const saved=f.store.get('socialInboxConnections','channel');assert.equal(saved.lastStatus,'partial');assert.equal(saved.lastError,null);assert.equal(saved.lastErrorCode,null);
+  assert.ok(saved.coverage.partialReasons.includes('budget-headroom'),JSON.stringify(saved.coverage.partialReasons));assert.equal(f.store.all('socialInbox').length,12);
+  assert.equal(f.store.get('socialInboxRequests','channel').times.length,160);
+});
+
+test('GA2: a YouTube scan whose reply share is taken mid-scan saves what it read as partial instead of RATE_LIMIT',async t=>{
+  const f=youtubeFixture(t),now=Date.parse(f.now());f.enable();f.store.put('socialInboxRequests','yt',{times:Array(145).fill(now-60000),retryAt:null});let page=0;
+  f.setHandler(url=>{if(url.pathname!=='/youtube/v3/commentThreads')return null;
+    if(page===2){const row=f.store.get('socialInboxRequests','yt');f.store.put('socialInboxRequests','yt',{...row,times:[...row.times,...Array(160-row.times.length).fill(now)]});}
+    const n=page++;return json({items:[{id:'UgxTHREADpage'+String(n).padStart(4,'0'),snippet:{channelId:YT_CHANNEL,videoId:YT_VIDEO,totalReplyCount:0,topLevelComment:f.comment('UgxTOPpage'+String(n).padStart(5,'0'),f.viewer,'댓글 '+n)}}],nextPageToken:'token-'+page});});
+  const result=await f.provider.scanDue();assert.equal(result.failed,0);assert.equal(result.imported,3);
+  const saved=f.store.get('socialInboxConnections','yt');assert.equal(saved.lastStatus,'partial');assert.equal(saved.lastErrorCode,null);assert.ok(saved.coverage.partialReasons.includes('budget-headroom'));
+});
+
+// GA3: with history pending and 16 requests left, the newest pages take half and history still moves on.
+test('GA3: with 16 requests left and history pending, both the newest pages and the history cursor move forward',async t=>{
+  const f=fixture(t);f.enable();let number=0;f.setHandler(path=>path==='200/comments'?json({data:[{id:String(1000+number++),text:'paged'}],paging:{next:'unused',cursors:{after:'cursor-'+number}}}):null);
+  const first=await f.sync();assert.ok(first.coverage.progress.historyPending);f.advance(1000);
+  // GB4: the history cursor actually saved by the first run (not just any after value) is the one the second run reads.
+  const savedCursor=f.store.get('socialInboxConnections','channel').progress.history?.[0]?.after;assert.equal(typeof savedCursor,'string');assert.ok(savedCursor);
+  const before=f.calls.length,second=await f.sync(undefined,{maxRequests:16});
+  assert.equal(f.calls.length-before,16);assert.ok(second.coverage.progress.recentCommentsReceived>0);assert.ok(second.coverage.progress.historyCommentsReceived>0,JSON.stringify(second.coverage.progress));
+  assert.ok(f.calls.slice(before).some(call=>new URL(call.url).pathname.endsWith('/200/comments')&&new URL(call.url).searchParams.get('after')===savedCursor),'the saved history cursor '+savedCursor+' is read');
+});
+
+// GA4: YouTube plans at most 20 requests, so maxRequests 30 that reads everything in 20 is a full scan.
+test('GA4: YouTube with maxRequests 30 that reads to the end in 20 requests is scanned, and cut at 15 is budget-headroom',async t=>{
+  for(const [maxRequests,status,reasons] of [[30,'scanned',[]],[15,'partial',['budget-headroom']]])await t.test(String(maxRequests),async t=>{
+    const f=youtubeFixture(t);f.enable();let page=0;
+    f.setHandler(url=>{if(url.pathname!=='/youtube/v3/commentThreads')return null;const n=page++;
+      return json({items:[{id:'UgxTHREADpage'+String(n).padStart(4,'0'),snippet:{channelId:YT_CHANNEL,videoId:YT_VIDEO,totalReplyCount:0,topLevelComment:f.comment('UgxTOPpage'+String(n).padStart(5,'0'),f.viewer,'댓글 '+n)}}],...(n<18?{nextPageToken:'token-'+page}:{})});});
+    const result=await f.sync({maxRequests});const saved=f.store.get('socialInboxConnections','yt');
+    assert.equal(result.status,status);assert.equal(saved.lastStatus,status);
+    if(status==='scanned'){assert.equal(result.coverage.requestsUsed,20);assert.deepEqual(saved.coverage.partialReasons,[]);}
+    else{assert.equal(result.coverage.requestsUsed,15);for(const reason of reasons)assert.ok(saved.coverage.partialReasons.includes(reason),JSON.stringify(saved.coverage.partialReasons));}
+  });
 });
 
 // ───────── Threads (graph.threads.net v1.0, read only) ─────────
@@ -1941,4 +2044,42 @@ test('GA2 (R4, R5): a HIDDEN status read before a preview stores 801 as public k
   });
   await f.sync();const row=f.row('501');
   assert.deepEqual(row.externalReplyEvidence,newer);assert.deepEqual(row.metaReplyProofIds,['801']);assert.equal(inboxReplyState(row,f.channel).alreadyAnswered,true);
+});
+
+test('Threads scanDue stops cleanly with budget-headroom and saves resume progress when hourly budget is low',async t=>{
+  const f=threadsFixture(t),now=Date.parse(f.now());f.enable();let serial=0;
+  f.store.put('socialInboxRequests','th',{times:Array(145).fill(now-60000),retryAt:null});
+  f.setHandler(path=>{
+    if(path===TID+'/replies')return json({data:[]});
+    if(path===TID+'/threads')return json({data:Array.from({length:10},(_,i)=>({id:String(401+i),permalink:'https://www.threads.net/@synk/post/P'+i}))});
+    const m=path.match(/^(4\d\d)\/replies$/);if(m){serial++;return json({data:[r3Comment({id:String(5000+serial),root_post:{id:m[1]},replied_to:{id:m[1]},has_replies:false})],paging:{next:'https://graph.threads.net/next',cursors:{after:'c-'+serial}}});}
+    return null;
+  });
+  const result=await f.provider.scanDue();assert.equal(result.checked,1);assert.equal(result.failed,0);assert.ok(result.imported>0);
+  const saved=f.store.get('socialInboxConnections','th');
+  assert.equal(saved.lastStatus,'partial');assert.equal(saved.lastErrorCode,null);assert.equal(saved.coverage.requestsLimit,15);assert.equal(saved.coverage.requestsUsed,15);
+  assert.ok(saved.coverage.partialReasons.includes('budget-headroom'),JSON.stringify(saved.coverage.partialReasons));assert.equal(saved.coverage.resumePending,true);
+  assert.equal(f.provider.capability(f.channel).intervalMinutes,5);
+  // GB5: the resume place itself is saved, and the next scan an hour later reads on from exactly that cursor.
+  const resume=saved.progress.threads;assert.notEqual(resume,null);assert.ok(resume.resumePostId,'resumePostId is saved');assert.ok(resume.resumeReplyCursor,'resumeReplyCursor is saved');
+  const firstRows=f.store.all('socialInbox').length;f.advance(3600000);const start=f.calls.length;
+  const next=await f.provider.scanDue();assert.equal(next.checked,1);assert.equal(next.failed,0);assert.ok(next.imported>0,'the rest of the comments are collected');
+  const resumed=f.calls.slice(start).find(call=>call.path===resume.resumePostId+'/replies'&&call.url.searchParams.get('after')===resume.resumeReplyCursor);
+  assert.ok(resumed,'the saved reply cursor '+resume.resumeReplyCursor+' of post '+resume.resumePostId+' is read');
+  assert.ok(f.store.all('socialInbox').length>firstRows);
+});
+
+test('R4-GA1 YouTube pass stopped by local budget before reading commentThreads keeps existing recentCatchup and historyPageToken',async t=>{
+  const f=youtubeFixture(t);f.enable();await f.sync();f.advance(6*60000);const now=Date.parse(f.now());
+  const cur=f.store.get('socialInboxConnections','yt');
+  const gaps=Array.from({length:5},(_,i)=>({token:'gap-'+i,skip:[],beforeRevision:cur.progress.revision}));
+  f.store.put('socialInboxConnections','yt',{...cur,progress:{...cur.progress,historyPending:true,historyPageToken:'hist-tok',historySkipIds:[],historyFullSweep:false,gapResweepNeeded:false,recentGapLost:false,recentCatchup:gaps,replyCursors:[]}});
+  f.store.put('socialInboxRequests','yt',{times:Array(145).fill(now-60000),retryAt:null});
+  f.setHandler(url=>{
+    if(url.pathname==='/youtube/v3/channels'){const row=f.store.get('socialInboxRequests','yt');f.store.put('socialInboxRequests','yt',{...row,times:[...row.times,...Array(160-row.times.length).fill(now)]});return json({items:[{id:YT_CHANNEL}]});}
+    return null;
+  });
+  const result=await f.provider.scanDue();assert.equal(result.failed,0);
+  const prog=f.store.get('socialInboxConnections','yt').progress;
+  assert.equal(prog.historyPageToken,'hist-tok','history cursor is not reset');assert.equal(prog.recentCatchup.length,5);assert.equal(prog.recentCatchup[0].token,'gap-0');
 });
