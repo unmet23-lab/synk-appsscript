@@ -177,9 +177,10 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
         store.put('socialInbox',id,{...row,revision:row.revision+1,updatedAt:at});
       }else{
         const privacyChanged=changePurpose&&((row.salesPurpose==='privacy')!==(input.decision==='privacy'));
-        // 최초 접수 메일 대기가 아직 남았으면 계승하되, 변경 자체는 updated:true로 넘겨 긴급 알림 기준 시각을 수정 시각으로 유지한다.
+        // 최초 접수 메일 대기가 아직 남았으면 계승하고, 긴급 경보 기준 시각(alertAt)은 용도 변경 시각(at)에 고정해 후속 초안·상태 수정과 분리한다.
         const pendingNeedsReceipt=row.csTriagePending?pendingFlags(row.csTriagePending).needsReceipt:false;
-        let next={...row,...patch,...(privacyChanged?{csTriaged:false,csTriagePending:{isUpdate:true,updated:true,needsReceipt:pendingNeedsReceipt,token:randomUUID()}}:{}),revision:row.revision+1,updatedAt:at};
+        const preservedPending=!privacyChanged&&row.csTriagePending&&!row.csTriagePending.alertAt?{csTriagePending:{...row.csTriagePending,alertAt:row.updatedAt}}:{};
+        let next={...row,...patch,...preservedPending,...(privacyChanged?{csTriaged:false,csTriagePending:{isUpdate:true,updated:true,needsReceipt:pendingNeedsReceipt,alertAt:at,token:randomUUID()}}:{}),revision:row.revision+1,updatedAt:at};
         // A reopened legacy inquiry stays editable until the manager closes it again.
         if(row.salesLegacyPending&&row.status==='closed'&&changePurpose&&input.decision){
           next=finalizeForm(next);scrubbed=true;
@@ -282,7 +283,9 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     if(!row.salesFinalized&&input.status==='closed'&&row.status!=='closed')row=finalizeForm(row);
     // 솔리오 글에는 답변 초안이 없다. 옛 화면이 빈 초안을 보내도 남기지 않는다.
     const edited=!fromSolio(row)&&input.replyDraft!==undefined,draft=edited?input.replyDraft.trim():row.replyDraft;
-    const next={...row,status:input.status||row.status,replyDraft:draft,draftEdited:row.draftEdited||edited,revision:row.revision+1,updatedAt:now()};
+    // 구판 대기 행(alertAt 없음)은 초안·상태 수정으로 updatedAt이 바뀌기 전의 원래 updatedAt을 alertAt에 고정해 후속 수정이 긴급 경보 시각을 덮지 않게 한다.
+    const preservedPending=row.csTriagePending&&!row.csTriagePending.alertAt?{csTriagePending:{...row.csTriagePending,alertAt:row.updatedAt}}:{};
+    const next={...row,...preservedPending,status:input.status||row.status,replyDraft:draft,draftEdited:row.draftEdited||edited,revision:row.revision+1,updatedAt:now()};
     store.put(ROWS,id,next);return next;
   }
   // Erasing one inquiry (a deletion request, or the end of a cohort) takes two calls. checkErase() states what
@@ -342,8 +345,11 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     // The task goes first. If a new task attaches or a pending task finishes linking before commit,
     // abort the delete transaction without erasing the row and re-run eraseTask() so any 409 keeps the inquiry whole.
     let task=eraseTask(row);
-    const cancelledPendingIds=new Set();
-    if(row.task?.state==='pending'&&task==='none')cancelledPendingIds.add(row.task.requestId);
+    const removedTaskIds=new Set(),cancelledPendingIds=new Set();
+    if(row.task?.requestId){
+      if(task==='removed')removedTaskIds.add(row.task.requestId);
+      else if(row.task.state==='pending'&&task==='none')cancelledPendingIds.add(row.task.requestId);
+    }
     const erasedAt=now();
     try{
       for(let attempt=0;attempt<3;attempt++){
@@ -363,17 +369,25 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
         if(tx.done)break;
         if(attempt===2)throw fail('INQUIRY_REVISION','그사이 문의의 후속 할 일이 바뀌었어요. 새로 읽어 주세요.',409);
         const retryStatus=eraseTask({task:tx.retryTask});
-        if(retryStatus==='removed')task='removed';
+        if(retryStatus==='removed'){task='removed';if(tx.retryTask?.requestId)removedTaskIds.add(tx.retryTask.requestId);}
         else if(task==='none')task=retryStatus;
-        if(tx.retryTask?.state==='pending'&&retryStatus==='none')cancelledPendingIds.add(tx.retryTask.requestId);
+        if(tx.retryTask?.state==='pending'&&retryStatus==='none'&&tx.retryTask?.requestId)cancelledPendingIds.add(tx.retryTask.requestId);
         row={...row,task:tx.retryTask};
       }
     }catch(error){
-      // The task is gone or its pending requestId was cancelled: mark unavailable only when no live linked task failed removal.
+      // 단일 SQL UPDATE(json_set)로 삭제 표식 부재와 실제 회수·취소한 requestId 일치를 원자적으로 확인해,
+      // 삭제된 원문 복원(INSERT 없음), 타 requestId 덮어쓰기, 읽기-쓰기 사이 경합을 원천 차단한다.
       try{
-        const latest=store.get(ROWS,id);
-        if(latest?.task&&(task==='removed'||(latest.task.state==='pending'&&cancelledPendingIds.has(latest.task.requestId))))
-          putRow(id,{...latest,task:{...latest.task,state:'unavailable'}});
+        secure(()=>{
+          for(const rid of removedTaskIds){
+            store.db.prepare("UPDATE documents SET body=json_set(body,'$.task.state','unavailable') WHERE kind=? AND id=? AND NOT EXISTS (SELECT 1 FROM documents WHERE kind=? AND id=?) AND json_extract(body,'$.task.requestId')=?")
+              .run(ROWS,id,ERASED,id,rid);
+          }
+          for(const rid of cancelledPendingIds){
+            store.db.prepare("UPDATE documents SET body=json_set(body,'$.task.state','unavailable') WHERE kind=? AND id=? AND NOT EXISTS (SELECT 1 FROM documents WHERE kind=? AND id=?) AND json_extract(body,'$.task.requestId')=? AND json_extract(body,'$.task.state')='pending'")
+              .run(ROWS,id,ERASED,id,rid);
+          }
+        });
       }catch{}
       throw error;
     }
@@ -415,13 +429,16 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       const priorFaqDraft=!!prior&&!prior.draftEdited&&FAQ_DRAFT_SET.has(prior.replyDraft);
       const sameCategory=prior?.classification?.category===classification.category;
       const needsTriage=!prior||!sameRoute||!sameCategory||prior.csTriaged!==true;
+      const at=now();
+      const contentChanged=!!prior&&(!sameRoute||!sameCategory);
       const pendingEntry=!prior
-        ?{isUpdate:false,updated:false,needsReceipt:true,token:randomUUID()}
-        :{isUpdate:true,updated:true,needsReceipt:prior.csTriagePending?pendingFlags(prior.csTriagePending).needsReceipt:false,token:randomUUID()};
+        ?{isUpdate:false,updated:false,needsReceipt:true,alertAt:data.createdAt,token:randomUUID()}
+        :{isUpdate:true,updated:true,needsReceipt:prior.csTriagePending?pendingFlags(prior.csTriagePending).needsReceipt:false,
+          alertAt:contentChanged?at:(prior.csTriagePending?.alertAt||data.createdAt),token:randomUUID()};
       const row={id,payload:store.encrypt(data),fingerprint,classification,replyDraft:prior?.draftEdited||keepReply||priorFaqDraft?prior.replyDraft:classification.draft,
         draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,
         ...(!needsTriage&&prior?.csTriaged===true?{csTriaged:true}:{csTriagePending:pendingEntry}),
-        ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),importedAt:prior?.importedAt||now(),updatedAt:now(),task:prior?.task||null};
+        ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),importedAt:prior?.importedAt||at,updatedAt:at,task:prior?.task||null};
       store.put(ROWS,id,row);
       return {row,shouldTriage:needsTriage,flags:pendingFlags(row.csTriagePending)};
     }));
@@ -520,12 +537,8 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     catch(error){
       if(store.get(ERASED,row.id)||!store.get(ROWS,row.id))return;
       if(error.status!==410)throw error;
-      store.transaction(()=>{
-        if(store.get(ERASED,row.id))return;
-        const latest=store.get(ROWS,row.id);
-        if(!latest)return;
-        putRow(row.id,{...latest,task:{...task,state:'unavailable'}});
-      });
+      secure(()=>store.db.prepare("UPDATE documents SET body=json_set(body,'$.task.state','unavailable') WHERE kind=? AND id=? AND NOT EXISTS (SELECT 1 FROM documents WHERE kind=? AND id=?) AND json_extract(body,'$.task.requestId')=?")
+        .run(ROWS,row.id,ERASED,row.id,task.requestId));
       return;
     }
     if(!result){
@@ -540,12 +553,8 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
           assigneeId:task.taskUserId,reviewerId:null,dueDate:null}));
       }catch(error){
         if(error.status===410){
-          store.transaction(()=>{
-            if(store.get(ERASED,row.id))return;
-            const latest=store.get(ROWS,row.id);
-            if(!latest)return;
-            putRow(row.id,{...latest,task:{...task,state:'unavailable'}});
-          });
+          secure(()=>store.db.prepare("UPDATE documents SET body=json_set(body,'$.task.state','unavailable') WHERE kind=? AND id=? AND NOT EXISTS (SELECT 1 FROM documents WHERE kind=? AND id=?) AND json_extract(body,'$.task.requestId')=?")
+            .run(ROWS,row.id,ERASED,row.id,task.requestId));
           return;
         }
         throw error;
