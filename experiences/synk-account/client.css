@@ -38,7 +38,7 @@
 .sc .sc-main{display:flex;flex-direction:column;width:100%;max-width:440px;min-width:0}
 .sc.account-open .sc-main,.sc .sc-main:has(>.classroom-connection:not([hidden])){max-width:880px}
 .sc .brand{display:inline-flex;align-items:center;align-self:flex-start;min-width:44px;min-height:44px;color:var(--ink);text-decoration:none}
-.sc .wordmark{display:block;width:64px;height:auto;fill:currentColor}
+.sc .wordmark{display:block;height:26px;width:auto;fill:currentColor}
 
 /* 머리: 제품 이름(회색 머리, SYNK ID 화면의 「SYNK ID」 자리) → 제목 하나 → 한 줄 */
 .sc .hero{display:grid;gap:8px;margin-top:16px}

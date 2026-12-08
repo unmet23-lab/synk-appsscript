@@ -55,7 +55,7 @@
 
 - **얼굴:** 유호님 얼굴은 실제 사진(인터뷰 원본 등)이나 2026-10-01 확정 얼굴 세트만 쓴다. 합성 얼굴 스티커(EP01 v2의 얼굴)는 쓰지 않는다. 키트에는 인터뷰 4K 원본 1:23.5의 정면 한 장(`assets/photo-yuho-interview-front.webp`)을 두었다.
 - **같은 색 위의 펠트:** 물건과 바탕이 구분되게 밝기·색 대비를 확보한다. 일반 펠트 물건은 `.k-object.diecut`을 쓸 수 있다. 새 마스코트 그림은 별도 누끼 대신 장면 생성 단계에서 바탕과 구도를 함께 정한다.
-- **로고:** 펠트 로고를 다른 색으로 칠하지 않는다. 검은 면에는 흰 펠트 synk(`logo-synk-paper`), 색 면에는 흰 라벨(`.k-logo-tag`) 위에 원본 로고를 얹는다.
+- **로고(2026-12-09 통합 정본 갱신):** `logo-synk.webp`, `logo-synk-paper.webp`, `logo-shift.webp`, `logo-pulse.webp`, `logo-entertainment.webp` 및 `-white.webp` 3종은 [브랜드 로고 정본](../브랜드로고_정본_20261209/README.md)(블레이드 패싯 심볼 + 퓨어 컷 워드마크)에서 무손실 알파 WebP로 생성한다. 임의로 다른 색을 입히지 않으며, 검은 면·짙은 색 면에는 흰색 판(`logo-synk-paper.webp`, `logo-{entertainment,shift,pulse}-white.webp`)을, 밝은 종이·흰 라벨(`.k-logo-tag`) 위에는 옵시디언 다크 판(`logo-{synk,entertainment,shift,pulse}.webp`)을 쓴다.
 
 ## 5. 판(형식)과 만드는 법
 

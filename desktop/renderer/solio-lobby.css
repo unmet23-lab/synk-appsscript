@@ -67,7 +67,7 @@
 #portal-entry [data-layer="ask"] .clip{position:absolute;left:50%;top:-15px;width:58px;height:30px;transform:translateX(-50%);border-radius:7px;background:linear-gradient(#D2CFC8,#8E8B85);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
 #portal-entry [data-layer="ask"] .badge-h{display:flex;justify-content:space-between;align-items:center}
 /* 사원증 머리는 영문 SYNK 로고다(유호님 11-26 「싱ㅋ 이것도 이제 별로야. 삭제시켜줘」) */
-#portal-entry [data-layer="ask"] .badge-h .badge-logo{display:block;height:40px;width:auto;margin:-6px 0 -6px -10px}
+#portal-entry [data-layer="ask"] .badge-h .badge-logo{display:block;height:22px;width:auto;margin:0}
 #portal-entry [data-layer="ask"] .badge-k{font:700 11px/1 'Inter Tight',var(--orb-sans);letter-spacing:.16em;color:var(--lobby-mute)}
 #portal-entry [data-layer="ask"] .badge-id{display:grid;grid-template-columns:82px minmax(0,1fr);gap:18px;align-items:end;margin-top:20px}
 #portal-entry [data-layer="ask"] .badge-face{position:relative;width:82px;height:102px;border-radius:12px;background:rgba(var(--lobby-ink-rgb),.06)}

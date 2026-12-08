@@ -138,7 +138,7 @@ function markup() {
       <div class="lanyard" aria-hidden="true"><i></i><i></i></div>
       <div class="badge rise" style="--i:1">
         <span class="clip" aria-hidden="true"></span>
-        <div class="badge-h"><img class="badge-logo" src="/assets/launcher/synk.svg" alt="SYNK" width="57" height="40"><span class="badge-k">SOLIO</span></div>
+        <div class="badge-h"><img class="badge-logo" src="/assets/launcher/synk.svg" alt="SYNK" width="88" height="22"><span class="badge-k">SOLIO</span></div>
         <div class="badge-id"><span class="badge-face" aria-hidden="true"></span><p class="badge-nm">아직 출근 전입니다<span>로그인하면 솔리오 사무실로 들어갑니다.</span></p></div>
         <p class="ask-unconf" data-ask-unconf hidden></p>
         <div class="ask-ways"><button class="way way-main" type="button" data-orb-act="signin" data-portal-action="signin">로그인</button></div>

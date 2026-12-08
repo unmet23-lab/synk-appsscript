@@ -22,6 +22,9 @@
 | SHIFT 가로·적층·엠블럼형 (1층) | `svg/synk-shift-{dark,white}.svg`, `svg/synk-shift-{stacked,emblem}-{dark,white}.svg`, `ai/SYNK-Shift-{Lockup,Stacked,Emblem}.ai` | SYNK SHIFT AI 제품·기술 총괄, 문서·포스터·키노트 |
 | PULSE 광고 스튜디오 (2층) | `svg/synk-pulse-{dark,white}.svg`, `ai/SYNK-Pulse-Lockup.ai` | PULSE 광고 의뢰 앱, 캐스팅북, 광고 영상 엔딩 크레딧 |
 | 앱 아이콘·파비콘 | `svg/favicon.svg`, `png/icon-192.png`, `png/icon-512.png`, `png/apple-touch-icon.png`, `png/favicon-32.png`, `png/favicon.ico` | 웹 파비콘, PWA·모바일·데스크톱 앱 아이콘 |
+| `synk.im` 전 사이트 파비콘 | `favicon-synk-im/favicon.ico`, `favicon-synk-im/assets/favicon-synk-20260919-{16,32,48}.png`, `favicon-synk-dark-20260919.svg` | `synk.im` 루트·전 페이지 브라우저 탭·다크모드 파비콘(미세 림 적용) |
+| 공식 SNS 프로필·채널 배너 | `social/profile-{synk,entertainment,shift,pulse}-{dark,light}.png`(1080²), `social/banner-x-linkedin-*.png`(1500×500), `social/banner-youtube-*.png`(2560×1440) | 인스타그램·유튜브·틱톡·스레드·X·링크드인·깃허브 공식 채널 아바타 및 헤더 |
+| 대외 실무 키트 (명함·서명·발표물) | `business/SYNK-BusinessCard-{Master,Entertainment,Shift}.ai` (+ `card-synk-*-preview.png`, `cards-svg/`), `business/email-signature.html` (+ `email-signature/email-sig-*.png`), `business/presentation-cover-template.html` | 인쇄용 90×50mm(+2mm 도련) 명함 원본, 원클릭 이메일 서명 생성기, 16:9 제안서·발표물 표지 정본 |
 
 ## 3. 사용 기준
 
