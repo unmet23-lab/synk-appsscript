@@ -10,6 +10,8 @@
  *   관심: 몽글 앱 · SYNK WORLD   (고른 앱. 솔리오 쪽은 「솔리오」)
  *   들어온 곳: <from> · 화면 언어 한국어|영어|몽골어
  *   다시 등록: …                 (이메일을 고쳐 다시 보낸 때만)
+ * 폼 상태: 새 접수 폼(form) · 이메일 정정 폼(fix) · 완료 판(done) 셋이고, 전환은 모두 enter() 하나를 거친다. 보내기 직전에는 요청이
+ *   접수 기록과 맞는지 다시 본다(설계 검토 reserve-live-final-20261209).
  * 기록: 이 기기에는 아무것도 남기지 않는다(화면 언어만 주소에 남긴다).
  * 솔리오 쪽(/reserve/solio/, <html data-page="solio"> — 11-30): 같은 폼 · 같은 동작에 copy.js SOLIO 글을 얹는다.
  *   관심은 고르기 칸 없이 「솔리오」 하나로 보내고, 화면 언어는 한국어 · 영어만 둔다(몽골어 기기는 영어로 연다).
@@ -166,8 +168,11 @@
     sendErr: '',
     share: null,
     done: null,
-    submitted: {}, // 앱 id별 접수 기록({ email, interests, pick }). 다른 앱을 보다가 이미 접수한 앱으로 돌아오면 그 완료 판을 되살린다(검수 GA2 · GA10)
+    // 앱 id별 접수 기록({ email, interests, pick }). 접수 하나가 기록 하나이고 「둘 다」는 두 앱이 같은 기록을 가리킨다. 정정은 기록을 통째로
+    // 갈아 끼워, 앱 하나가 늘 기록 하나에만 속한다. 다른 앱을 보다가 이미 접수한 앱으로 돌아오면 그 완료 판을 되살린다(검수 GA2 · GA4 · GA10)
+    submitted: {},
     resubmit: false,
+    resubmitTarget: null, // 이메일을 고치는 중인 접수 기록. 고치는 동안은 이 기록의 앱으로만 보낸다(검수 GA3 · GA7)
     prevEmail: '',
     userPicked: false, // 사람이 직접 앱을 골랐으면(칸 · 고르기 칸) 솔리오 추천이 그 고름을 바꾸지 않는다
   };
@@ -207,17 +212,84 @@
 
   function pickValue() { const r = $('input[name="app"]:checked'); return r ? r.value : ''; }
 
+  /** 폼 값. 이메일을 고치는 중이면 앱과 앞 이메일을 고치는 기록에서 가져온다. 라디오를 어떻게 건드려도 다른 앱으로 정정이 나가지 않는다(검수 GA3 · GA7). */
   function values() {
     const f = $('#form');
-    const pick = pickValue();
+    const fix = state.resubmit ? state.resubmitTarget : null;
+    const pick = fix ? fix.pick || '' : pickValue();
     return {
       email: f.elements.email.value,
       pick,
-      interests: interestsFor(PAGE, pick),
+      interests: fix ? fix.interests.slice() : interestsFor(PAGE, pick),
       needApp: PAGE === 'main',
       consent: f.elements.consent.checked,
-      from: state.from, lang: state.lang, resubmit: state.resubmit, prevEmail: state.prevEmail,
+      from: state.from, lang: state.lang, resubmit: state.resubmit, prevEmail: fix ? String(fix.email || '').trim() : state.prevEmail,
     };
+  }
+
+  /** 고를 수 있는 칸을 지금 상태에 맞춘다(설계 검토 3번 · 4번).
+   *  보내는 동안에는 앱 고르기 · 이메일 · 동의를 모두 잠그고, 다 보내면 풀린다(검수 GA2). 이메일을 고치는 동안에는 고치는 접수의 앱 하나만 남긴다(검수 GA3 · GA7).
+   *  새 접수 폼에서는 하나라도 접수했으면 「둘 다」를 잠근다. 이미 접수한 앱 칸은 열어 두고, 누르면 appPick이 그 완료 판으로 보낸다. */
+  function syncRadios() {
+    const fix = state.resubmit ? state.resubmitTarget : null;
+    const any = Object.keys(state.submitted).length > 0;
+    $$('input[name="app"]').forEach(r => { r.disabled = state.sending || (fix ? r.value !== fix.pick : r.value === 'both' && any); });
+    const f = $('#form');
+    if (f && f.elements) for (const k of ['email', 'consent']) if (f.elements[k]) f.elements[k].disabled = state.sending;
+  }
+
+  /** 화면 전환은 모두 여기 하나를 거친다(설계 검토 2번). done(기록)은 그 접수의 완료 판, fix(기록)는 그 접수의 이메일을 고치는 폼,
+   *  form(앱)은 아직 접수하지 않은 앱의 새 접수 폼이다. 폼 · 완료 판 숨김, 오류와 보내기 실패 안내, 친구에게 보내기 결과, 동의, 라디오 잠금,
+   *  정정 표시와 앞 이메일, 이메일 칸 값을 여기서 한꺼번에 정해 어느 입구로 들어와도 앞 화면의 것이 남지 않는다(검수 GA1 · GA5).
+   *  보내는 동안에는 아무것도 바꾸지 않는다(검수 GA2). */
+  function enter(view, target) {
+    if (state.sending) return;
+    const f = $('#form');
+    const se = $('#send-error');
+    if (view === 'done') {
+      if (!target) return;
+      Object.assign(state, { done: target, share: null, resubmit: false, resubmitTarget: null, prevEmail: '', sendErr: '', errors: {} });
+      f.hidden = true;
+      $('#done').hidden = false;
+      syncRadios();
+      showErrors();
+      showShare();
+      if (se) { se.textContent = ''; se.hidden = true; }
+      renderDone();
+      return;
+    }
+    if (view === 'fix') {
+      if (!target) return;
+      // 고치는 동안은 사람이 고른 것으로 잠가, 솔리오 추천이 앱 고름을 바꾸지 못하게 한다(검수 GA8).
+      Object.assign(state, { done: null, share: null, resubmit: true, resubmitTarget: target, prevEmail: String(target.email || '').trim(), userPicked: true, sendErr: '', errors: {} });
+      $('#done').hidden = true;
+      f.hidden = false;
+      // 이메일 칸에는 고치는 접수의 이메일을 되돌려 둔다. 다른 앱을 다른 이메일로 접수한 뒤에도 이 접수의 이메일이 보인다(검수 GA1).
+      if (f.elements && f.elements.email) f.elements.email.value = state.prevEmail;
+      if (f.elements && f.elements.consent) f.elements.consent.checked = false;
+      if (target.pick) { const r = $(`input[name="app"][value="${target.pick}"]`); if (r) r.checked = true; }
+      syncRadios();
+      state.openedAt = Date.now() - 2000;
+      render();
+      return;
+    }
+    // 새 접수 폼. 완료 판이나 정정 폼에서 왔으면 동의를 풀어, 앞 접수에 한 동의가 새 접수로 이어지지 않게 한다(검수 GA5). 이메일 칸 값은 그대로 둔다(검수 GC1).
+    const fresh = Boolean(state.done || state.resubmit);
+    Object.assign(state, { done: null, share: null, resubmit: false, resubmitTarget: null, prevEmail: '', sendErr: '', errors: {} });
+    $('#done').hidden = true;
+    f.hidden = false;
+    if (fresh && f.elements && f.elements.consent) f.elements.consent.checked = false;
+    syncRadios();
+    if (target) { const r = $(`input[name="app"][value="${target}"]`); if (r && !r.disabled) r.checked = true; }
+    // 잠긴 칸이나 이미 접수한 앱이 골라진 채로 새 접수 폼에 남지 않게 한다.
+    const cur = $('input[name="app"]:checked');
+    if (cur && (cur.disabled || interestsFor(PAGE, cur.value).some(id => state.submitted[id]))) cur.checked = false;
+    showErrors();
+    showShare();
+    if (se) { se.textContent = ''; se.hidden = true; }
+    const top = $('.rs-sign-say .rs-try');
+    if (top) top.hidden = false;
+    markPicked(true);
   }
 
   /** 고른 칸에 on을 달고, 젤리(회색 홈 안의 말랑한 흰 알약)를 그 칸 밑에 둔다. :has()를 못 쓰는 브라우저에서도 고른 칸이 보이게 클래스로도 단다.
@@ -307,50 +379,50 @@
       return;
     }
     if (Date.now() - state.openedAt < 2000) { state.sendErr = 'errTooFast'; render(); live(t.errTooFast); return; }
+    // 보내기 직전 관문(설계 검토 5번): 접수 기록과 어긋나는 요청은 보내지 않고 그 기록의 완료 판으로 돌린다. 어느 입구로 화면이 바뀌었든 마지막에 여기서 막는다.
+    const back = rec => { if (rec) { enter('done', rec); $('#done-title').focus(); } };
+    if (state.resubmit) {
+      // 정정: 고치는 기록과 관심이 똑같고, 그 기록이 아직 그 앱들의 접수 기록이며, 이메일이 실제로 바뀌었을 때만 보낸다.
+      const target = state.resubmitTarget;
+      const ids = target ? target.interests : [];
+      const intact = target && ids.length > 0 && v.interests.length === ids.length && ids.every((id, i) => v.interests[i] === id && state.submitted[id] === target);
+      if (!intact) { back(target && state.submitted[ids[0]]); return; }
+      const mail = s => String(s || '').trim().toLowerCase();
+      if (mail(v.email) === mail(target.email)) { back(target); return; } // 같은 이메일로는 다시 보내지 않는다(설계 검토 P2)
+    } else {
+      // 새 접수: 이미 접수한 앱과 겹치면(「둘 다」 포함) 보내지 않는다(설계 검토 P1).
+      const dup = v.interests.find(id => state.submitted[id]);
+      if (dup) { back(state.submitted[dup]); return; }
+    }
     state.sending = true;
+    syncRadios(); // 보내는 동안 앱 고르기 · 이메일 · 동의를 잠근다(검수 GA2)
     const btn = $('#f-submit');
     btn.disabled = true;
     btn.textContent = t.sending;
+    let done = null;
     try {
       await fetch(C.FORM.action, { method: 'POST', mode: 'no-cors', body: buildPayload(v) });
-      const done = { email: v.email, interests: v.interests.slice(), pick: v.pick };
-      state.done = done;
+      done = { email: String(v.email || '').trim(), interests: v.interests.slice(), pick: v.pick };
       for (const id of done.interests) state.submitted[id] = done;
-      state.resubmit = false;
-      state.prevEmail = '';
-      $('#form').hidden = true;
-      $('#done').hidden = false;
-      renderDone();
-      $('#done-title').focus();
     } catch (x) {
       state.sendErr = 'errSend';
-      render();
-      live(t.errSend);
     } finally {
       state.sending = false;
+      syncRadios();
       btn.disabled = false;
       btn.textContent = T().submit;
-      if (state.sendErr) btn.focus();
     }
+    // 잠금을 푼 뒤에 화면을 바꾼다(enter는 보내는 동안 아무것도 하지 않는다).
+    if (done) { enter('done', done); $('#done-title').focus(); return; }
+    render();
+    live(t.errSend);
+    btn.focus();
   }
 
-  /** 완료 판 → 다시 적기(이메일을 잘못 적었을 때). 실제로 보낸 앱을 다시 골라 두고 이메일 칸으로 간다.
-   * 고치는 동안은 사람이 고른 것으로 잠가, 솔리오 추천이 앱 고름을 바꾸지 못하게 한다(검수 GA8). */
+  /** 완료 판 → 다시 적기(이메일을 잘못 적었을 때). 그 접수의 앱만 고를 수 있는 정정 폼을 열고 이메일 칸으로 간다. */
   function again() {
-    if (state.done) {
-      state.prevEmail = String(state.done.email || '').trim();
-      if (state.done.pick) { const r = $(`input[name="app"][value="${state.done.pick}"]`); if (r) r.checked = true; }
-    }
-    state.done = null;
-    state.share = null;
-    state.userPicked = true;
-    state.resubmit = true;
-    $('#done').hidden = true;
-    const f = $('#form');
-    f.hidden = false;
-    f.elements.consent.checked = false;
-    state.openedAt = Date.now() - 2000;
-    render();
+    if (state.sending || !state.done) return;
+    enter('fix', state.done);
     $('#f-email').focus();
     $('#f-email').select();
   }
@@ -405,43 +477,41 @@
     const box = $('#signup');
     if (!r || !box) return;
     const go = el => { box.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); if (el) el.focus({ preventScroll: true }); };
-    const want = interestsFor(PAGE, pick);
-    // 이미 접수한 앱이면 완료 제목으로 간다. 지금 열린 완료 판이 그 앱이면 그대로 두고, 다른 앱의 완료 판이나 폼(이메일 정정 중 포함)을 보던 중이면
-    // 그 앱을 접수한 완료 판을 되살린다(검수 GA2 · GA10: WORLD 접수 뒤 몽글 칸을 눌렀다가 WORLD로 돌아오면 새 WORLD 폼이 열려 두 번 접수될 뻔했다).
-    if (state.done && want.length && want.every(x => (state.done.interests || []).includes(x))) { go($('#done-title')); return; }
-    const saved = want.length && want.every(x => state.submitted[x]) ? state.submitted[want[0]] : null;
-    if (saved && want.every(x => state.submitted[x].email === saved.email)) {
-      state.done = saved; state.share = null; state.resubmit = false; state.prevEmail = '';
-      $('#form').hidden = true;
-      $('#done').hidden = false;
-      renderDone();
-      showShare();
-      go($('#done-title'));
-      return;
-    }
-    if (state.done) {
-      // 아직 접수하지 않은 앱을 눌렀으면 완료 판을 닫고 그 앱으로 폼을 다시 연다(이메일 칸 값은 그대로 둔다, 검수 GC1).
-      state.done = null; state.share = null; state.resubmit = false; state.prevEmail = '';
-      $('#done').hidden = true;
-      $('#form').hidden = false;
-      $('#form').elements.consent.checked = false;
-      state.errors = {};
-      showErrors();
-      showShare();
-      const top = $('.rs-sign-say .rs-try');
-      if (top) top.hidden = false;
-    } else if (state.resubmit) {
-      // 이메일을 고치던 중에 아직 접수하지 않은 다른 앱으로 가면 고치던 등록과 짝이 끊기니 「다시 등록」 표시를 지운다.
-      state.resubmit = false; state.prevEmail = '';
-    }
-    r.checked = true;
+    // 보내는 동안에는 화면도 고름도 바꾸지 않고 폼으로 내려가기만 한다(검수 GA2).
+    if (state.sending) { go(null); return; }
+    // 이미 접수한 앱이 하나라도 들었으면 그 접수의 완료 판으로 간다. 판단은 늘 앱별 접수 기록으로 한다(검수 GA4). 다른 앱의 완료 판이나 폼
+    // (이메일 정정 중 포함)을 보던 중이어도 같다(검수 GA2 · GA10: WORLD 접수 뒤 몽글 칸을 눌렀다가 WORLD로 돌아오면 새 WORLD 폼이 열려 두 번 접수될 뻔했다).
+    const hit = interestsFor(PAGE, pick).find(x => state.submitted[x]);
+    if (hit) { enter('done', state.submitted[hit]); go($('#done-title')); return; }
+    // 아직 접수하지 않은 앱이면 그 앱으로 새 접수 폼을 연다. 이메일을 고치던 중이었으면 고치던 등록과 짝이 끊기니 정정 표시도 지운다.
+    enter('form', pick);
     // 솔리오의 「이 앱 소식 받기」는 추천을 받아들인 것이라 사람이 고른 것으로 치지 않는다. 「다시 물어보기」로 다른 앱을 추천받으면 폼도 따라간다
     // (12-07 화면 검수 카본 B1: 위에는 새 추천 표가 붙었는데 폼에는 첫 추천이 남아 다른 앱으로 등록될 뻔했다).
     state.userPicked = !byGuide;
-    if (state.errors.app) { state.errors = validate(values()); showErrors(); }
-    markPicked(true);
     const fine = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
     go(keyboard || fine ? $('#f-email') : $('#sign-t'));
+  }
+
+  /** 폼의 앱 고르기를 사람이 직접 눌렀을 때(누르기 · 화살표 · 스페이스). 사람이 고른 것으로 치고(솔리오 추천이 바꾸지 못하게, 검수 GB2),
+   *  새 접수 폼에서 이미 접수한 앱을 누르면 칸을 누를 때처럼 그 접수의 완료 판으로 간다(설계 검토 P1: 폼 라디오로 같은 앱을 두 번 접수할 뻔했다).
+   *  잠긴 칸이거나 보내는 중이면 아무것도 하지 않는다. 더 할 일이 없으면(완료 판으로 갔거나 막혔으면) true. */
+  function appPick(r) {
+    if (!r || r.name !== 'app' || state.sending || r.disabled) return true;
+    state.userPicked = true;
+    if (state.resubmit) return false;
+    const hit = interestsFor(PAGE, r.value).find(x => state.submitted[x]);
+    if (!hit) return false;
+    enter('done', state.submitted[hit]);
+    $('#done-title').focus();
+    return true;
+  }
+
+  /** 폼 안에서 무엇을 바꿀 때마다(입력 · 고르기). 앱 고르기면 appPick을 먼저 거친다.
+   *  오류가 난 뒤에는 입력하는 동안 다시 본다(고친 뒤 첫 클릭 순간 오류 줄이 사라지며 단추가 움직이지 않게). */
+  function formInput(e) {
+    if (e && e.target && e.target.name === 'app' && appPick(e.target)) return;
+    markPicked(true);
+    if (Object.keys(state.errors).length) { state.errors = validate(values()); showErrors(); }
   }
 
   /* ───────── 솔리오 안내(12-07 유호님 생각) ─────────
@@ -653,7 +723,8 @@
 
   function guideDone() {
     G.pick = guidePick(G.level);
-    if (!state.userPicked && !state.done && !state.sending && !state.resubmit) {
+    // 하나라도 접수한 뒤에는 추천이 폼의 고름을 건드리지 않는다(새 접수 폼은 enter가 정한다).
+    if (!state.userPicked && !state.done && !state.sending && !state.resubmit && !Object.keys(state.submitted).length) {
       const r = $(`input[name="app"][value="${G.pick}"]`);
       if (r) { r.checked = true; if (state.errors.app) { state.errors = validate(values()); showErrors(); } markPicked(false); }
     }
@@ -1025,8 +1096,21 @@
   }
   /** 안 보이거나 멈춘 동안 부른 기다림은 M.hold에 두었다가, 다시 보일 때 그만큼 머문다(휴대폰에서 날을 누르면 무대가 올라온 뒤에 보이므로). */
   function mGo(wait) { if (M.paused || !M.seen) { M.hold = wait; return; } M.run = true; M.hold = 0; mLater(mStep, wait); }
+  /** 몽글 무대 안에서 도는 움직임 모두: 걷기 · 폴짝 · 첫날 나타나기 · 간판 팝(스크립트)과 가게 둘레 빛 · 다 켜진 길(CSS 전환).
+   *  무대 하위를 한 번에 읽고(subtree), 그렇게 못 읽는 곳에서도 빠지지 않게 몽글 · 몽글 그림 · 간판을 따로 읽어 겹치지 않게 합친다. */
+  function mAnims() {
+    const all = new Set();
+    const add = list => { for (const a of list || []) all.add(a); };
+    if (M.ms && M.ms.getAnimations) { try { add(M.ms.getAnimations({ subtree: true })); } catch (x) { add(M.ms.getAnimations()); } }
+    for (const el of [M.mo, M.mo ? $('img', M.mo) : null, ...Object.values(M.lits)]) if (el && el.getAnimations) add(el.getAnimations());
+    return [...all];
+  }
+  /** CSS가 만든 전환 · 애니메이션. 날을 누를 때 끊지 않는다(끊으면 클래스나 값이 다시 바뀔 때까지 되살아나지 않는다). */
+  const mCss = a => 'animationName' in a || 'transitionProperty' in a;
+  /** mPause가 세운 움직임을 그 자리에서 잇는다. 끝난 것은 다시 틀지 않는다(끝난 것을 play()하면 처음으로 되감긴다). */
+  const mPlay = () => { for (const a of mAnims()) if (a.playState === 'paused' && a.play) a.play(); };
   /** 멈추기 · 화면 밖: 걷는 중이면 그 자리에 세우고 남은 시간을 적어 둔다. 이미 다 걸은 걷기(finished)는 건드리지 않는다
-   *  (끝난 걷기를 멈췄다 play()하면 처음 자리로 되감긴다). */
+   *  (끝난 걷기를 멈췄다 play()하면 처음 자리로 되감긴다). 걷기 밖의 첫날 나타나기 · 첫날 폴짝 · 간판 팝 · 가게 둘레 빛도 그 자리에 세운다(검수 GA6). */
   function mPause() {
     clearTimeout(M.t);
     M.run = false;
@@ -1037,6 +1121,7 @@
       if (w.anim && w.anim.pause && w.anim.playState !== 'finished') w.anim.pause();
       if (w.hop && w.hop.pause && w.hop.playState !== 'finished') w.hop.pause();
     }
+    for (const a of mAnims()) if (a.playState === 'running' && a.pause) a.pause();
   }
   /** 이어 보기 · 화면에 다시 보임: 걷다 멈춘 구간은 그 자리에서 남은 만큼 이어 걷고, 아니면 지금 날의 모습에서 다음 날로 간다.
    *  다음 날로 가기 전 기다림은 멈춘 동안 누른 날의 기다림(M.hold)이 먼저고, 일곱째 날은 다 켜진 길만큼, 그 밖의 날은 wait
@@ -1050,17 +1135,29 @@
       w.startedAt = Date.now();
       if (w.anim && w.anim.play && w.anim.playState === 'paused') w.anim.play();
       if (w.hop && w.hop.play && w.hop.playState === 'paused') w.hop.play();
+      mPlay();
       mLater(w.finish, w.left);
       return;
     }
+    if (!M.d) {
+      // 첫날 간판을 켜기 전에 멈췄으면 세워 둔 첫날 나타나기를 버리고 첫 아침부터 다시 시작한다(첫날 간판이 빠지지 않게).
+      mStop();
+      mPlay();
+      mSet(0);
+      mGo(M.hold || 500);
+      return;
+    }
+    // 세워 둔 첫날 폴짝 · 간판 팝은 그 자리에서 마저 움직인다. mSet은 간판 클래스만 다시 달 뿐 WAAPI 팝을 끊지 않는다.
+    mPlay();
     mSet(M.d);
-    mGo(M.hold || (M.d === 7 ? mHold(7) : M.d ? wait : 500));
+    mGo(M.hold || (M.d === 7 ? mHold(7) : wait));
   }
-  /** 날을 누르면 걷기 · 폴짝 WAAPI를 바로 끊는다. 끊지 않으면 걷기가 mPlace()의 인라인 자리를 덮어 누른 날로 가지 않는다(검수 GB3). */
+  /** 날을 누르면 무대의 스크립트 움직임을 바로 끊는다. 걷기를 끊지 않으면 걷기가 mPlace()의 인라인 자리를 덮어 누른 날로 가지 않고(검수 GB3),
+   *  간판 팝을 끊지 않으면 누르는 순간 꺼진 간판이 잠깐 켜져 보인다(설계 검토 P2). */
   function mStop() {
     clearTimeout(M.t);
     M.walk = null;
-    if (M.mo) { if (M.mo.getAnimations) M.mo.getAnimations().forEach(a => a.cancel()); const im = $('img', M.mo); if (im && im.getAnimations) im.getAnimations().forEach(a => a.cancel()); }
+    for (const a of mAnims()) if (!mCss(a) && a.cancel) a.cancel();
   }
   function walkMongle() {
     const box = $('#mongle-in');
@@ -1107,13 +1204,11 @@
     render();
     $$('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
     $('#form').addEventListener('submit', submit);
-    // 오류가 난 뒤에는 입력하는 동안 다시 본다(고친 뒤 첫 클릭 순간 오류 줄이 사라지며 단추가 움직이지 않게).
-    const recheck = e => { if (e && e.target && e.target.name === 'app') state.userPicked = true; markPicked(true); if (Object.keys(state.errors).length) { state.errors = validate(values()); showErrors(); } };
-    $('#form').addEventListener('input', recheck);
-    $('#form').addEventListener('change', recheck);
+    $('#form').addEventListener('input', formInput);
+    $('#form').addEventListener('change', formInput);
     // 추천으로 이미 골라진 칸을 사람이 다시 누르면 값이 같아 input · change가 나지 않는다. 누른 것만으로 사람이 고른 것으로 친다(검수 GB2).
     const apps = $('.rs-apps');
-    if (apps) apps.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('.rs-app')) state.userPicked = true; });
+    if (apps) apps.addEventListener('click', e => { const l = e.target && e.target.closest && e.target.closest('.rs-app'); if (l) appPick($('input', l)); });
     $('#share').addEventListener('click', share);
     $('#again').addEventListener('click', again);
     $$('[data-pick]').forEach(a => a.addEventListener('click', pickFromPanel));
