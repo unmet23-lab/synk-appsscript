@@ -213,11 +213,11 @@ test('5. 카드 결정 실제 반영 — 임시 판에서 수정 의견 · 보�
 
 test('6. 오리진 2단계 sync — 지시 기록 · 카드 결정 뒤 두 번째 sync로 ack와 결과를 회신하고, 다음 회차는 다시 보내지 않는다', async (t) => {
   const 자리 = 오리진자리(t);
-  const p = 자리.쓰기('261205-PULSE-reel', { 제목: '릴스 장', 상태: '유호님께', 부서: 'PULSE' });
+  const p = 자리.쓰기('261205-MARKETING-reel', { 제목: '릴스 장', 상태: '유호님께', 부서: 'MARKETING' });
   const did = 'dddddddd-4444-4444-8444-444444444444';
   const 서버 = 가짜오리진서버({
-    directives: [{ id: did, dept: 'PULSE', priority: '높음', title: '릴스 3편 더', body: '' }],
-    cardActions: [{ actionId: 'ca111111-1111-4111-8111-111111111111', cardId: '261205-PULSE-reel', decision: 'approve', designFingerprint: 지문(p) }],
+    directives: [{ id: did, dept: 'MARKETING', priority: '높음', title: '릴스 3편 더', body: '' }],
+    cardActions: [{ actionId: 'ca111111-1111-4111-8111-111111111111', cardId: '261205-MARKETING-reel', decision: 'approve', designFingerprint: 지문(p) }],
   });
   const 부름 = [];
   const r = await 오리진.동기화실행({ env: 자리.env, repoRoot: 자리.뿌리, connect: 서버.connect, dryRun: false, clock: 시계,
@@ -842,7 +842,7 @@ test('24-2. [카본 B1] 실제 createOriginBoardService.sync — ACK 전 같은 
   const service = createOriginBoardService({ store, clock: () => 고정시각.toISOString() });
   const admin = store.createUser({ email: 'origin-admin@example.test', name: 'Admin', role: 'admin' });
   const 자리 = 오리진자리(t);
-  const p = 자리.쓰기('261205-LAB-real', { 제목: '실서버 장', 상태: '유호님께', 부서: 'LAB' });
+  const p = 자리.쓰기('261205-ACADEMY-real', { 제목: '실서버 장', 상태: '유호님께', 부서: 'ACADEMY' });
   // 첫 sync로 판을 올린 뒤 관리자가 지시 · 카드 결정을 남긴다
   let 잃을차례 = new Set();
   let 차례 = 0;
@@ -854,8 +854,8 @@ test('24-2. [카본 B1] 실제 createOriginBoardService.sync — ACK 전 같은 
     return r;
   } });
   assert.equal((await 오리진동기(자리, { connect, runBoardCli: () => ({ status: 0 }) })).ok, true);
-  const 지시 = service.createDirective(admin, { dept: 'LAB', title: '실서버 지시', priority: '보통' }).directive;
-  const 결정 = service.decideCard(admin, { cardId: '261205-LAB-real', designFingerprint: 지문(p), decision: 'revise', note: '실서버 의견' }).action;
+  const 지시 = service.createDirective(admin, { dept: 'ACADEMY', title: '실서버 지시', priority: '보통' }).directive;
+  const 결정 = service.decideCard(admin, { cardId: '261205-ACADEMY-real', designFingerprint: 지문(p), decision: 'revise', note: '실서버 의견' }).action;
   const 부름 = [];
   const runBoardCli = (args) => { 부름.push(args); return { status: 0 }; };
   // 1회차: 반영은 했지만 두 번째(회신) 응답을 잃는다 → ACK 전이라 서버는 다음 회차에도 같은 지시 · 결정을 다시 내린다
@@ -1416,7 +1416,7 @@ test('45. [GPT GA1] 첫 수령 응답 유실 → ACK 없이 재요청 → 같은
   const service = createOriginBoardService({ store, clock: () => new Date(지금).toISOString() });
   const admin = store.createUser({ email: 'origin-ga1@example.test', name: 'Admin', role: 'admin' });
   const 자리 = 오리진자리(t);
-  const p = 자리.쓰기('261207-LAB-ga1', { 제목: 'GA1 장', 상태: '유호님께', 부서: 'LAB' });
+  const p = 자리.쓰기('261207-ACADEMY-ga1', { 제목: 'GA1 장', 상태: '유호님께', 부서: 'ACADEMY' });
   let 차례 = 0; let 잃을 = 0;
   const connect = async () => ({ post: async (경로, 몸) => {
     if (경로 === '/api/logout') return { ok: true };
@@ -1427,8 +1427,8 @@ test('45. [GPT GA1] 첫 수령 응답 유실 → ACK 없이 재요청 → 같은
   } });
   const 시계2 = () => new Date(지금);
   assert.equal((await 오리진동기(자리, { connect, clock: 시계2, runBoardCli: () => ({ status: 0 }) })).ok, true);
-  const 지시 = service.createDirective(admin, { dept: 'LAB', title: 'GA1 지시', priority: '보통' }).directive;
-  service.decideCard(admin, { cardId: '261207-LAB-ga1', designFingerprint: 지문(p), decision: 'approve' });
+  const 지시 = service.createDirective(admin, { dept: 'ACADEMY', title: 'GA1 지시', priority: '보통' }).directive;
+  service.decideCard(admin, { cardId: '261207-ACADEMY-ga1', designFingerprint: 지문(p), decision: 'approve' });
   const 부름 = [];
   const runBoardCli = (args) => { 부름.push(args); return { status: 0 }; };
   // 1회차: 서버는 지시 · 결정을 내줬지만(dispatchedAt) 첫 응답이 유실된다 — PC는 아무것도 받지 못했다
