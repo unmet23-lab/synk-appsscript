@@ -150,6 +150,7 @@ test('public images: example programs ship no image, real programs ship only app
     'assets/interview-study.webp',
     'assets/kbeauty-vr.webp',
     'assets/medical-vr.webp',
+    'assets/startup-vr.webp',
     'assets/trade-vr.webp',
   ]);
   const real = PROGRAMS.map(program => ({ ...program, example: false }));

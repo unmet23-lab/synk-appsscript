@@ -2,7 +2,7 @@
 // 옛 회원 혜택 주소 이음, 내 홈 솔리오 칸, 둘러보기 「솔리오와 회원 혜택」 묶음. 글은 PC와 같은 원천(desktop/renderer/solio.mjs)이다.
 // 웹은 이 PC의 AI 구독 사용량을 읽지 않는다 — AI 구독 관리는 소개와 PC 앱 여는 길만 둔다.
 // 공개본 묶음은 바뀐 조각만 얹으므로(qa/solio-20261113) 이 파일의 최상위 이름은 모두 solio로 시작한다.
-import { SOLIO, SOLIO_SECTIONS, SOLIO_SUBSCRIPTIONS, SOLIO_BACKUP, SOLIO_LEGACY_BENEFITS, solioSearch, solioSection } from '../../../desktop/renderer/solio.mjs';
+import { SOLIO, SOLIO_SECTIONS, SOLIO_SUBSCRIPTIONS, SOLIO_BACKUP, SOLIO_CALM, SOLIO_LEGACY_BENEFITS, solioSearch, solioSection } from '../../../desktop/renderer/solio.mjs';
 import { shelfItem, shelfColumns } from './platform-shelf.mjs';
 import { benefitItem } from './member-benefits.mjs';
 
@@ -25,7 +25,9 @@ function solioTabs(section) {
 function solioHome() {
   const rows = `<ul class="rows solio-rows">`
     + `<li class="row"><a class="row-main" href="#solio/subscriptions">${SOLIO_SUBSCRIPTIONS.name}</a><span class="solio-state">${solioDot('ok')}지금 써요 · PC 앱</span><p class="solio-row-text">${SOLIO_SUBSCRIPTIONS.headline}</p></li>`
-    + `<li class="row"><a class="row-main" href="#solio/backup">${SOLIO_BACKUP.name}</a><span class="solio-state">${solioDot('planned')}${SOLIO_BACKUP.statusLabel}</span><p class="solio-row-text">${SOLIO_BACKUP.headline}</p></li></ul>`;
+    + `<li class="row"><a class="row-main" href="#solio/backup">${SOLIO_BACKUP.name}</a><span class="solio-state">${solioDot('planned')}${SOLIO_BACKUP.statusLabel}</span><p class="solio-row-text">${SOLIO_BACKUP.headline}</p></li>`
+    // Calm은 계정 없이 여는 공개 앱이라 계정 확인 · 열기 기록(data-web) 없이 새 창으로만 연다
+    + `<li class="row"><a class="row-main" href="${SOLIO_CALM.url}" target="_blank" rel="noopener noreferrer">${SOLIO_CALM.name} ↗</a><span class="solio-state">${solioDot('ok')}${SOLIO_CALM.statusLabel}</span><p class="solio-row-text">${SOLIO_CALM.headline}</p></li></ul>`;
   return `<div class="detail solio-detail"><div class="detail-art"><div class="detail-stage"><img src="${solioArt(SOLIO.asset)}" alt="${solioEsc(SOLIO.alt)}"></div></div>`
     + `<div class="detail-text"><p class="aud">${SOLIO.tagline}</p><h1 id="solio-title">${SOLIO.menu}</h1><p class="sum">${SOLIO.summary}</p>`
     + `<div class="acts"><a class="sb-btn" href="#solio/subscriptions">AI 구독 관리 보기 ${solioArrow}</a></div>`

@@ -1,0 +1,19 @@
+{
+  "name": "SYNK Calm",
+  "short_name": "SYNK Calm",
+  "description": "과학적 근거가 확인된 호흡 리듬과 주파수 사운드로 과열된 뇌를 식히는 회복 공간",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "lang": "ko",
+  "orientation": "any",
+  "icons": [
+    { "src": "./assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

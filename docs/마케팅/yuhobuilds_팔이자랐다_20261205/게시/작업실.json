@@ -1,16 +1,16 @@
 {
   "도구": "tools/작업실예약.js",
   "작업실": "https://workspace.synk.im",
-  "시작": "2026-12-06T04:26:19.520Z",
+  "시작": "2026-12-08T11:30:33.218Z",
   "자산": {
-    "docs/마케팅/yuhobuilds_팔이자랐다_20261205/최종.mp4": "2abef34a-f300-42ec-b655-332c92527ae7",
-    "docs/마케팅/yuhobuilds_팔이자랐다_20261205/최종_게시글판.mp4": "46fa5299-19bd-4add-8b4b-c7d46e324e02"
+    "docs/마케팅/yuhobuilds_팔이자랐다_20261205/최종.mp4": "e81a0e5c-bcf7-498e-abaf-b1f558106cf7",
+    "docs/마케팅/yuhobuilds_팔이자랐다_20261205/최종_게시글판.mp4": "1195e09f-d9e0-4784-bd21-958c4159b5b1"
   },
   "판": [
     {
       "계정": "yuhobuilds-instagram",
       "채널": "8d6d4d37-5a44-47ce-a757-9411ed15523c",
-      "작업": "98282364ba26276340210acb57c588a64b085cd37beccf5ced42c72e6f3c26cb",
+      "작업": "032a7cf575beafe9be20b1030db66f6ae6e8320fe9bee233fbfebeaebf518c92",
       "시각": "2026-12-09T21:00+09:00",
       "영상": "docs/마케팅/yuhobuilds_팔이자랐다_20261205/최종.mp4",
       "지문": "ef05d1fdcb0a905d437874f106dac7e1d56f41334ab992ff4913d79edf6e803d"
@@ -18,13 +18,13 @@
     {
       "계정": "yuhobuilds-youtube",
       "채널": "452a3e17-7ec1-4f1e-8dbb-fe5d34380a9f",
-      "작업": "c3cc5c32e0ffed10d121a2c85a7e25f5bd996503456a8c5d57ea14316a21c8aa",
+      "작업": "2223b42cf991c3afbfc5066daf787cd35d053805d57d9454c1156920e04c51e7",
       "시각": "2026-12-09T21:00+09:00",
       "영상": "docs/마케팅/yuhobuilds_팔이자랐다_20261205/최종_게시글판.mp4",
       "지문": "d10250e9593faeea3632b36a88f45bdfaaf920c0999bbe95dded7de34aaed699"
     }
   ],
-  "postId": "301f7616-344e-4717-8777-79d8087a67b1",
+  "postId": "16e3d2a4-f5b7-4fda-9734-6d72d2fa3da9",
   "자동게시": true,
-  "끝": "2026-12-06T04:26:27.027Z"
+  "끝": "2026-12-08T11:30:43.981Z"
 }

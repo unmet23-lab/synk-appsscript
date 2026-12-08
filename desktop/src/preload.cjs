@@ -288,8 +288,8 @@ const OFFICE_FEATURE_ARGS={branding:officeBrandingArgs,homepage:officeHomepageAr
 // 솔리오 기본 6(보고 스타일 · 실행 권한 · 처음 안내), 유료 9(워크플로우 지도), 유료 3(직원 규칙 · MD): 정해진 값과 꼴만 새 객체로 건너간다. 계정 번호는 건너가지 않는다
 const SOLIO_REPORT_STYLES=['detailed','brief','ultrabrief'],SOLIO_PERMISSION_MODES=['readonly','confirm','auto_scoped'];
 const SOLIO_FEATURE_TUTORIALS=['office','competitors','market-demand','harness-clean','contests','pc-audit','workflows','export','employee-rules','auto-reply','branding','homepage'];
-// 솔리오 커스텀 메뉴(12-07): 손님이 고른 방과 도구의 차례. 정해진 27개 이름만, 겹침을 덜어 새 배열로 건너간다
-const SOLIO_CUSTOM_MENU_KEYS=['oneclick','pc','backup','subs','workflows','office-oneclick','todo','office','bizplan','health','visits','rsi','contests','competitors','market-demand','idea','branding','homepage','auto-reply','harness-clean','oss','motif','export','books','community','settings','account'];
+// 솔리오 커스텀 메뉴(12-07): 손님이 고른 방과 도구의 차례. 정해진 28개 이름만(12-08 SYNK Calm 추가), 겹침을 덜어 새 배열로 건너간다
+const SOLIO_CUSTOM_MENU_KEYS=['oneclick','pc','backup','subs','workflows','office-oneclick','todo','office','bizplan','health','visits','rsi','contests','competitors','market-demand','idea','branding','homepage','auto-reply','harness-clean','oss','motif','export','books','community','calm','settings','account'];
 const SOLIO_WORKFLOW_NODES=['writer','reviewPrimary','reviewFinal','collectDesign','collectOss','collectContests'];
 const SOLIO_WORKFLOW_MODELS=['claude-opus-5-5','claude-fable-5-2','claude-haiku-5-5','gpt-6.2-sol-max','gpt-6.2-astra','gpt-6-luna','gemini-4-neon','gemini-4-carbon-high'];
 const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','claude_lead'];
@@ -395,6 +395,7 @@ const officeSettings=input=>{if(!input||typeof input!=='object')return null;cons
 const pulseViewPlace=input=>input&&typeof input==='object'&&typeof input.visible==='boolean'&&typeof input.top==='number'&&Number.isFinite(input.top)&&input.top>=0&&input.top<=160?{visible:input.visible,top:input.top}:null;
 contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   openEstimate:()=>ipcRenderer.invoke('synk:open-estimate'),
+  openCalm:()=>ipcRenderer.invoke('synk:open-calm'),
   teacher:Object.freeze({
     getEnvironment:()=>ipcRenderer.invoke('synk:teacher-environment'),
     authStatus:()=>ipcRenderer.invoke('synk:teacher-auth-status'),

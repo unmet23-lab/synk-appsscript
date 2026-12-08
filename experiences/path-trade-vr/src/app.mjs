@@ -34,7 +34,7 @@ import {
   tr,
   voiceHintView,
   withLang
-} from './i18n_hints.mjs?v=2';
+} from './i18n_hints.mjs?v=3';
 import { buildRecordCardModel, downloadRecordCard, shareRecordCard, formatCardDate } from './record_card.mjs?v=2';
 
 const $ = (id) => document.getElementById(id);
@@ -694,10 +694,67 @@ async function boot() {
     btn.title = T(ui.muted ? '소리 켜기' : '소리 끄기');
   }
 
+  const BOOTH_SESSION_KEY = 'synk-path-vr-booth';
+  const boothKiosk = (() => {
+    const raw = String(params.get('booth') || '').trim().toLowerCase();
+    if (raw === '0' || raw === 'false' || raw === 'off') {
+      try { sessionStorage.removeItem(BOOTH_SESSION_KEY); } catch {}
+      return null;
+    }
+    if (raw === '1' || raw === 'true' || raw === 'on') {
+      const n = Number(params.get('idle'));
+      const idleSec = Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30;
+      try { sessionStorage.setItem(BOOTH_SESSION_KEY, JSON.stringify({ enabled: true, idleSec })); } catch {}
+      return { enabled: true, idleSec };
+    }
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(BOOTH_SESSION_KEY) || 'null');
+      if (saved && saved.enabled) {
+        const n = Number(saved.idleSec);
+        return { enabled: true, idleSec: Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30 };
+      }
+    } catch {}
+    return null;
+  })();
+
+  function withBoothQuery(href) {
+    if (!boothKiosk?.enabled || !href || /(?:^|[?&])booth=/.test(href)) return href;
+    const extra = boothKiosk.idleSec !== 30 ? `booth=1&idle=${boothKiosk.idleSec}` : 'booth=1';
+    return `${href}${href.includes('?') ? '&' : '?'}${extra}`;
+  }
+
+  if (boothKiosk?.enabled) {
+    let boothIdleTimer = null;
+    let lastMoveAt = 0;
+    const isMediaBusy = () => Boolean(ui.voiceListening || ui.voiceBusy || [...document.querySelectorAll('video')].some((v) => !v.paused && !v.ended && !v.loop));
+    const scheduleBoothReturn = () => {
+      clearTimeout(boothIdleTimer);
+      boothIdleTimer = setTimeout(() => {
+        if (isMediaBusy()) { scheduleBoothReturn(); return; }
+        try {
+          localStorage.removeItem(STAMP_STORAGE_KEY);
+          localStorage.removeItem('synk-path-vr-practiced');
+        } catch {}
+        const q = new URLSearchParams({ booth: '1', attract: '1' });
+        if (boothKiosk.idleSec !== 30) q.set('idle', String(boothKiosk.idleSec));
+        if (ui.lang && ui.lang !== 'ko') q.set('lang', ui.lang);
+        location.replace(`/path/vr/?${q.toString()}`);
+      }, boothKiosk.idleSec * 1000);
+    };
+    for (const ev of ['pointerdown', 'keydown', 'touchstart', 'wheel']) window.addEventListener(ev, scheduleBoothReturn, { passive: true });
+    window.addEventListener('pointermove', () => {
+      const now = Date.now();
+      if (now - lastMoveAt < 1000) return;
+      lastMoveAt = now;
+      scheduleBoothReturn();
+    }, { passive: true });
+    scheduleBoothReturn();
+  }
+
   // ---------- language hint mode ----------
   const LINKS = [...document.querySelectorAll('nav.job-switch a.job-tab'), $('btn-switch-hotel'), $('btn-other-jobs')];
   LINKS.forEach((a) => { a.dataset.href = a.getAttribute('href'); });
-  const JOB_TAB_KEY = { hub: 'hubTab', hotel: 'hotelTab', trade: 'tradeTab', medical: 'medicalTab', kbeauty: 'kbeautyTab', cafe: 'cafeTab' };
+  const JOB_TAB_KEY = { hub: 'hubTab', hotel: 'hotelTab', trade: 'tradeTab', medical: 'medicalTab', kbeauty: 'kbeautyTab', cafe: 'cafeTab', startup: 'startupTab' };
   const CHIP_NAMES = [...document.querySelectorAll('#progress-chips .chip-name')].map((el) => el.textContent);
 
   function applyLang(lang, { push = false } = {}) {
@@ -714,7 +771,7 @@ async function boot() {
     $('lang-switch').setAttribute('aria-label', T('언어 선택'));
     document.querySelectorAll('.job-tab[data-job]').forEach((el) => { el.textContent = common(L, JOB_TAB_KEY[el.dataset.job]); });
     document.querySelector('nav.job-switch').setAttribute('aria-label', T('직무 선택'));
-    LINKS.forEach((a) => a.setAttribute('href', withLang(a.dataset.href, L)));
+    LINKS.forEach((a) => a.setAttribute('href', withBoothQuery(withLang(a.dataset.href, L))));
     $('btn-reserve-path').setAttribute('href', `/reserve/path/?from=path-trade-vr&lang=${L}`);
     document.querySelector('.title-copy h1').textContent = common(L, 'tradeTab');
     document.querySelector('.title-copy p').textContent = T('서울 강남 수출 회사, 세 건의 실전 무역 업무');

@@ -55,7 +55,6 @@ body{display:flex;flex-direction:column;background:#f2f2f2;font-family:var(--kr)
     <button data-m="first" aria-pressed="false">첫 시안 네 판</button>
   </div>
   <div class="seg" id="pick" role="group" aria-label="쪽 고르기"></div>
-  <div class="seg" id="hv" role="group" aria-label="첫 문구" hidden></div>
   <div class="seg" id="size" role="group" aria-label="화면 폭">
     <button data-s="pc" aria-pressed="true">PC</button>
     <button data-s="m" aria-pressed="false">휴대폰</button>
@@ -83,7 +82,7 @@ body{display:flex;flex-direction:column;background:#f2f2f2;font-family:var(--kr)
     b: {
       name: 'Lando Norris', url: 'landonorris.com',
       proof: 'Awwwards 올해의 사이트 2025(심사 43표), 이용자 선택상(596표), 오늘의 사이트 평점 8.18.',
-      why: '선언문 안의 굵은 두 낱말이 그대로 좌우 두 문이 됩니다. 「재밌고」는 엔터테인먼트로, 「쉬워집니다」는 SHIFT로 이어지듯 둘로 나뉘는 이야기에 꼭 맞는 짜임입니다. 다만 회사가 아니라 선수 개인의 사이트라 짜임만 가져왔습니다.',
+      why: '화면을 채운 큰 선언문으로 회사가 믿는 것을 먼저 말하고, 바로 아래에서 엔터테인먼트와 SHIFT 두 문으로 갈라집니다. 한 가지 믿음에서 두 사업이 나오는 우리 이야기에 꼭 맞는 짜임입니다. 다만 회사가 아니라 선수 개인의 사이트라 짜임만 가져왔습니다.',
       take: ['화면을 가득 채운 선언문, 가는 글씨 속에 굵은 두 낱말', '선언문 아래에 SYNK가 실제로 만든 장면 다섯(본보기의 첫 화면이 얼굴과 헬멧 그림이라, 글만 두지 않았습니다)', '가운데에 두 이름을 맞대고 좌우 끝에 그림을 둔 두 문', '한쪽에 올리면 반대쪽이 물러나는 반응'],
       skip: ['3D 헬멧과 가로로 흐르는 큰 움직임(멀미가 날 수 있어 뺐습니다)', '형광 연두 바탕'],
       shots: [['lando-norris-0.jpg', '첫 화면'], ['lando-norris-2.jpg', '선언문'], ['lando-norris-x7.jpg', '좌우 두 문']],
@@ -106,33 +105,27 @@ body{display:flex;flex-direction:column;background:#f2f2f2;font-family:var(--kr)
     },
   };
   const P = {
-    home: { file: 'site/index.html', label: '홈', shell: 'b', here: '홈은 시안 나의 틀입니다. 첫 화면은 회사의 가치를 한마디로 보이는 문장과 실제로 만든 장면 다섯, 아래는 엔터테인먼트와 SHIFT로 가는 두 문입니다. 문을 누르면 이 창 안에서 그 줄기 쪽으로 넘어갑니다.' },
+    home: { file: 'site/index.html', label: '홈', shell: 'b', here: '홈은 시안 나의 틀입니다. 첫 화면은 회사가 믿는 것을 말하는 선언문과 받침 한 줄, 실제로 만든 장면 다섯, 아래는 엔터테인먼트와 SHIFT로 가는 두 문입니다. 문을 누르면 이 창 안에서 그 줄기 쪽으로 넘어갑니다.' },
     ent: { file: 'site/ent.html', label: '엔터테인먼트', shell: 'd', here: '엔터테인먼트 쪽은 시안 라의 틀입니다. 검정 첫 화면 가운데 액자에 아이돌, 몽글, 숏폼, 실사 체험이 차례로 지나가고, 아래로 다섯 부서가 화면 폭 큰 글 줄로 섭니다. 줄에 올리면 그 부서의 실제 작업이 나타납니다.' },
     shift: { file: 'site/shift.html', label: 'SHIFT', shell: 'c', here: 'SHIFT 쪽은 시안 다의 틀입니다. 첫 화면은 문장 하나, 아래로 솔리오, 숏폼 자동 제작, 모티프가 한 화면에 하나씩 같은 자리에 나옵니다. 오른쪽 위는 각 제품의 실제 화면입니다.' },
   };
   const FIRST = { a: '가 장면이 먼저', b: '나 선언문', c: '다 문장 하나', d: '라 큰 글 줄' };
-  // 홈 첫 문구 후보(12-08 카본과 두 번 주고받음). 번호는 site/index.html의 ?h= 차례다. 하나로 정해지면 이 단추 묶음을 지운다
-  const HV = [['1', '문구 가'], ['2', '문구 나'], ['3', '문구 다'], ['0', '앞 판 문구']];
-  const HV_NOTE = '첫 문구는 회사의 가치를 한마디로 보이도록 카본과 두 번 주고받아 고른 후보 셋입니다. 위의 「문구 가」, 「문구 나」, 「문구 다」 단추로 바꿔 보실 수 있고, 「앞 판 문구」는 지난번 문장입니다.';
   const $ = (s) => document.querySelector(s);
-  const frame = $('#frame'), side = $('#side'), view = $('#view'), solo = $('#solo'), pick = $('#pick'), hvBox = $('#hv');
+  const frame = $('#frame'), side = $('#side'), view = $('#view'), solo = $('#solo'), pick = $('#pick');
   const h = location.hash.slice(1);
   let mode = /^[abcd]$/.test(h) ? 'first' : 'site';
   let v = mode === 'first' ? h : ((h.match(/^site\/(home|ent|shift)$/) || [])[1] || 'home');
-  let hv = '1';
   const li = (arr) => arr.map((t) => `<li>${t}</li>`).join('');
-  const fileOf = () => (mode === 'site' ? P[v].file + (v === 'home' ? `?h=${hv}` : '') : v + '.html');
+  const fileOf = () => (mode === 'site' ? P[v].file : v + '.html');
   const drawPick = () => {
     const items = mode === 'site' ? Object.entries(P).map(([k, p]) => [k, p.label]) : Object.entries(FIRST);
     pick.innerHTML = items.map(([k, t]) => `<button data-v="${k}" aria-pressed="${k === v}">${t}</button>`).join('');
     document.querySelectorAll('#mode button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.m === mode));
-    hvBox.hidden = !(mode === 'site' && v === 'home');
-    hvBox.innerHTML = HV.map(([k, t]) => `<button data-h="${k}" aria-pressed="${k === hv}">${t}</button>`).join('');
   };
   const drawSide = () => {
     const shell = mode === 'site' ? P[v].shell : v;
     const d = D[shell];
-    const here = mode === 'site' ? `<p class="here"><b>이 쪽</b>${P[v].here}${v === 'home' ? `<br><br>${HV_NOTE}` : ''}</p>` : '';
+    const here = mode === 'site' ? `<p class="here"><b>이 쪽</b>${P[v].here}</p>` : '';
     side.innerHTML = `${here}<span class="kick">${mode === 'site' ? '틀을 가져온 사례' : '본보기 사례'}</span><h2>${d.name}</h2><span class="site">${d.url}</span><p class="proof">${d.proof}</p>
       <h3>왜 이 사례인가</h3><p class="proof" style="font-weight:500">${d.why}</p>
       <h3>가져온 것</h3><ul>${li(d.take)}</ul>
@@ -159,7 +152,6 @@ body{display:flex;flex-direction:column;background:#f2f2f2;font-family:var(--kr)
     mode = b.dataset.m; v = mode === 'site' ? 'home' : 'b'; draw();
   });
   pick.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { v = b.dataset.v; draw(); } });
-  hvBox.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.h !== hv) { hv = b.dataset.h; draw(); } });
   $('#size').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     document.querySelectorAll('#size button').forEach((x) => x.setAttribute('aria-pressed', x === b));

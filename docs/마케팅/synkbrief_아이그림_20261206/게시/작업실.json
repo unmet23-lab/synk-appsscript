@@ -1,15 +1,15 @@
 {
   "도구": "tools/작업실예약.js",
   "작업실": "https://workspace.synk.im",
-  "시작": "2026-12-06T00:33:18.004Z",
+  "시작": "2026-12-08T11:33:18.730Z",
   "자산": {
-    "docs/마케팅/synkbrief_아이그림_20261206/최종.mp4": "16b84b61-0b89-4b5b-9e6e-24c25bf9c795"
+    "docs/마케팅/synkbrief_아이그림_20261206/최종.mp4": "aa2f55e9-7bd7-4c81-ad0c-b4e82cb3b546"
   },
   "판": [
     {
       "계정": "synkbrief-instagram",
       "채널": "620ff779-b81c-4c04-81d4-e9e842cab6a8",
-      "작업": "2eeea571ecf3d3f113d6369d573afc2b8420edcd3f7acb3f0836da796bb6a5b4",
+      "작업": "ae37160e2834c4102472a9a0cbdc737c66bf8dc586b7d9bbbba473bcbbc7a27c",
       "시각": "2026-12-11T21:00:00+09:00",
       "영상": "docs/마케팅/synkbrief_아이그림_20261206/최종.mp4",
       "지문": "2d3dbf0350154da6f82625b83787e33aa00058d001f3b03db0cf2347798a688d"
@@ -17,13 +17,13 @@
     {
       "계정": "synkbrief-youtube",
       "채널": "cffc89eb-dcc4-472e-9b29-7b2013d25602",
-      "작업": "b08d2f6004d7f12cc56cfd67c9022ddbf140b431eedd52ccd7e292ac4726c2b4",
+      "작업": "49a9079f6b9193815d54cf841c4fb6c11315b6ef847f7dad39552f587dd0f4a0",
       "시각": "2026-12-11T21:00:00+09:00",
       "영상": "docs/마케팅/synkbrief_아이그림_20261206/최종.mp4",
       "지문": "2d3dbf0350154da6f82625b83787e33aa00058d001f3b03db0cf2347798a688d"
     }
   ],
-  "postId": "da126f9d-bf2b-4a70-b4b3-0560cbbffdb5",
+  "postId": "a742641a-da04-4fce-ac93-191edb3ae780",
   "자동게시": true,
-  "끝": "2026-12-06T00:33:25.615Z"
+  "끝": "2026-12-08T11:33:28.249Z"
 }

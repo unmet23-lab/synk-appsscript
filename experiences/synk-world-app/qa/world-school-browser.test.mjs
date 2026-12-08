@@ -1,6 +1,8 @@
-// 새솔대학교 학교 화면 × WORLD 본체 실제 브라우저 확인(12-04). 계정 모드 로컬 서버(임시 포트 · 임시 데이터 폴더)의 손님으로 두 입구를 연다:
-//   ① /world/?school=1(서울행 기록 없음)  ② 서울행을 끝낸 손님(stage:'left' — 주소 없이 홈이 학교)
-//   ③ 엄마 쪽지를 「나중에」로 미룬 손님 — 오늘의 하루의 쪽지 단추가 서울행 안의 실제 쪽지(#mom.on)를 연다
+// 새솔대학교 학교 화면 × WORLD 본체 실제 브라우저 확인(12-04). 계정 모드 로컬 서버(임시 포트 · 임시 데이터 폴더)의 손님으로 세 입구를 연다:
+//   ① /world/?school=1(서울행 기록 없음)
+//   ② 서울행을 끝낸 손님(stage:'left')이 주소 없이 들어온 판 — 12-08부터 누구나 링크마다 첫 장면이라(seoul-entry.mjs seoulDecision) 오프닝 → 서울행 첫 장면(앞 기록 없이)을
+//      지나고, 서울행을 마치면 앞 기록(left)이 그대로라 관문이 ?school=1 없이 학교를 홈으로 연다
+//   ③ 엄마 쪽지를 「나중에」로 미룬 손님(?school=1) — 오늘의 하루의 쪽지 단추가 서울행 안의 실제 쪽지(#mom.on)를 연다
 // 두 화면 크기(1440×900 · 390×844)에서 학교 틀이 실제 다리(SYNKSchoolHost, dev-host 아님)에 붙는지, 오늘의 하루 → 학생증 → 저녁 캠퍼스 → 자리(학생회관 · 도서관 · 국제처),
 // 도서관의 4급 문형 풀이와 「TOPIK 쓰기」(WORLD 시트가 학교 위에 뜨고 닫으면 학교가 다시 읽음), 국제처의 「계정 · 로그아웃」(로그인 시트), 언어 · 꿈 바꾸기,
 // 콘솔 · 페이지 오류 0, 같은 출처 HTTP 400+ 0, 가로 넘침 0을 본다. 형제 저장소 SYNK-talk과 Playwright가 없으면 건너뛴다.
@@ -25,9 +27,10 @@ const night=Date.parse('2026-12-01T12:00:00Z');
 const LEFT={version:1,stage:'left',dream:'idol',name:'볼로르',nameEn:'Bolor',call:'언니',from:'몽골',look:'mn_f',best:{s1e01:{n:3,t2:true,tr:false}},scenes:[{id:'s1e01.wrap',at:night,lines:4}],momAnswer:'fix',momAt:night,updatedAt:night};
 const CASES=[
  {tag:'force',query:'?school=1',arrival:null,full:true},
- {tag:'left',query:'',arrival:LEFT,full:false},
+ // 서울행을 끝낸 손님: 주소 없이 들어와 오프닝 → 서울행 첫 장면 → 서울행을 마친 뒤 관문이 연 학교를 그대로 본다(linkFirst).
+ {tag:'left',query:'',arrival:LEFT,full:false,linkFirst:true},
  // 「나중에」로 미룬 손님: 오늘의 하루의 엄마 쪽지 단추가 서울행 안의 실제 쪽지를 연다(F1). 이 손님은 쪽지까지만 본다.
- {tag:'later',query:'',arrival:{...LEFT,momAnswer:'later'},full:false,momOnly:true},
+ {tag:'later',query:'?school=1',arrival:{...LEFT,momAnswer:'later'},full:false,momOnly:true},
 ];
 const VIEWPORTS=[{width:1440,height:900},{width:390,height:844}];
 
@@ -61,8 +64,31 @@ test('학교 화면이 WORLD 본체에 붙어 돈다(?school=1 · 서울행 끝�
    page.on('pageerror',e=>problems.push(`${tag} pageerror: ${e.message}`));
    page.on('console',m=>{if(m.type()==='error')problems.push(`${tag} console: ${m.text()}`);});
    page.on('response',r=>{if(new URL(r.url()).origin===url&&r.status()>=400)problems.push(`${tag} HTTP ${r.status()} ${r.url()}`);});
-   await page.goto(url+'/world/'+c.query,{waitUntil:'domcontentloaded'});
+   if(c.linkFirst){
+    // 주소 없이 연 판: 이 탭에서 오프닝을 본 손님(초기 스크립트의 seen)이어도 오프닝이 다시 뜨고, 누르면 학교가 아니라 서울행이 앞 기록 없이 첫 장면부터 뜬다
+    await page.goto(url+'/world/'+c.query,{waitUntil:'domcontentloaded'});
+    await page.waitForSelector('dialog.synk-opening[open][data-stage="title"]',{timeout:40000});
+    assert.equal(await page.evaluate(()=>!!document.querySelector('dialog#school-layer[open]')),false,`${tag}: 오프닝 동안 학교가 열리지 않는다`);
+    // 실제 앱처럼 타이틀 아래에 미리 받은 서울행 틀이 준비된 뒤 누른다 — 누름(seoul-entry tap)이 곧바로 첫 장면을 잇는 길
+    await page.waitForFunction(()=>[...document.querySelectorAll('#seoul-layer iframe')].some(i=>i.contentWindow?.__seoulFrame),null,{timeout:40000});
+    await page.click('dialog.synk-opening .opening-enter');
+    await page.waitForFunction(()=>document.querySelector('#seoul-layer')?.matches(':modal'),null,{timeout:40000});
+    const seoulFirst=await (async()=>{for(let i=0;i<200;i++){const f=page.frames().find(x=>new URL(x.url(),url).pathname==='/world/seoul-arrival/');if(f)return f;await page.waitForTimeout(50);}throw Error(`${tag}: 서울행 틀이 없다`);})();
+    await seoulFirst.waitForFunction(()=>!!window.__seoulQA);
+    const first=await seoulFirst.evaluate(()=>({name:window.__seoulQA.state.name,dreamPicked:window.__seoulQA.state.dreamPicked,replay:!!window.__seoulQA.state.replayOf,path:document.querySelector('#s-path').classList.contains('on')}));
+    assert.deepEqual(first,{name:null,dreamPicked:false,replay:false,path:false},`${tag}: 서울행은 다시 보기나 내 길이 아니라 앞 기록 없이 첫 장면부터`);
+    assert.equal(await page.evaluate(()=>!!document.querySelector('dialog#school-layer[open]')),false,`${tag}: 서울행 동안 학교가 열리지 않는다`);
+    // 새 학생증 전 저장(꿈 고르기 · 이름)을 한 뒤 서울행을 마친다(틀이 부르는 부모 통로의 save · leave와 같은 길).
+    // 이 판은 새 학생증 전에 끝나 끝낸 손님 사본(left)이 그대로이고, 관문이 ?school=1 없이 학교를 홈으로 연다.
+    await page.evaluate(()=>{window.SYNKSeoulHost.save({stage:'dream',dream:'actor',name:'가'});window.SYNKSeoulHost.leave();});
+   }else{
+    await page.goto(url+'/world/'+c.query,{waitUntil:'domcontentloaded'});
+   }
    await page.waitForSelector('dialog#school-layer[open]',{timeout:40000});
+   if(c.linkFirst){
+    const kept=await page.evaluate(()=>{const g=JSON.parse(localStorage.getItem('synk.world.arrival.v1:guest')||'null');return {stage:g?.stage,name:g?.name,dream:g?.dream};});
+    assert.deepEqual(kept,{stage:'left',name:'볼로르',dream:'idol'},`${tag}: 서울행을 다시 지나도 새 학생증 전 저장은 앞 기록에 섞이지 않는다`);
+   }
    const frame=await (async()=>{for(let i=0;i<200;i++){const f=page.frames().find(x=>new URL(x.url(),url).pathname==='/world/school/');if(f)return f;await page.waitForTimeout(50);}throw Error(`${tag}: 학교 틀이 없다`);})();
    await frame.waitForSelector('#home.on');
    const linked=await frame.evaluate(()=>({kind:window.parent.SYNKSchoolHost?.kind,frozen:Object.isFrozen(window.parent.SYNKSchoolHost),audio:window.parent.SYNKSchoolHost?.audioBase}));

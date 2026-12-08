@@ -228,6 +228,8 @@ test('솔리오 관심 칸(11-30): 넷째 칸으로 보내고, 회사 서버가 
   assert.equal(solio.record, '솔리오');
   // 몽골어 화면은 새 낱말 없이 상표만 쓴다(몽골어 문구는 대조를 거친 뒤에만 더한다).
   assert.equal(solio.mn, 'SOLIO');
+  assert.equal(solio.mainHidden, true, '12-08: 메인 /reserve/ 관심 버튼에서는 숨긴다');
+  assert.deepEqual(A.visibleInterests().map(o => o.id), ['korean', 'study', 'job'], '메인 /reserve/ 관심 버튼은 세 개만 보인다');
   assert.equal(A.buildBody({ interests: ['solio'], from: 'ai-solio', lang: 'ko' }), '[SYNK 사전예약]\n관심: 솔리오\n들어온 곳: ai-solio · 화면 언어 한국어');
   assert.equal(A.interestRecord(['solio', 'korean', 'job', 'study']), '한국어 · 유학 · 취업 · 솔리오', '목록 순서를 따른다');
   const mod = path.join(__dirname, '../../docs/마케팅/온라인마케팅지도/engagement/company/website-inquiry-registration.mjs');

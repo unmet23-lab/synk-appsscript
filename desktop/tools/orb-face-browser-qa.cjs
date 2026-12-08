@@ -74,13 +74,14 @@ if(!process.versions.electron){
     const ONLY=String(process.env.ORB_QA_ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);const only=id=>!ONLY.length||ONLY.includes(id);
     Menu.setApplicationMenu(null);
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
-    async function open({width=1440,height=900,partition,cards=false,community=false}={}){
+    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
       if(!ses.__orbQa){ses.__orbQa=true;ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,cb)=>{blockedRequests.push(details.url);cb({cancel:true});});ses.protocol.handle('synk-desktop',createNativeContent({appRoot:root}));}
       const args=mode==='nowebgl'?['--orb-qa-no-webgl']:mode==='nocanvas'?['--orb-qa-no-canvas']:[];
       if(cards)args.push('--orb-qa-cards');
       if(community)args.push('--orb-qa-community');
+      if(calm)args.push('--orb-qa-calm');
       const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:args}});
       // 화면 없는 Linux(ozone headless)의 숨은 창은 1×1로 시작한다. 만든 크기를 한 번 더 준다(Windows · macOS에서는 이미 그 크기라 바뀌는 것이 없다)
       if(win.getContentSize().join('x')!==width+'x'+height)win.setContentSize(width,height);
@@ -235,6 +236,56 @@ if(!process.versions.electron){
             check('estimate waits for a click',!(await calls(w)).includes('openEstimate'));
             await click(w,selector);await wait(100);
             check('estimate click reaches the desktop bridge',(await calls(w)).filter(x=>x==='openEstimate').length===1);
+          }finally{w.win.destroy();}
+        }
+        if(only('calm')&&mode==='main'){
+          // SYNK Calm(12-08): 본체가 Calm 창 다리(openCalm)를 준 PC에서 커스텀 고르기의 「휴식」 묶음과 Ctrl+K 찾기가 그 다리를 부르고, 젤리 탭은 커스텀에 그대로다.
+          // 1440, 가장 작은 창을 150%로 확대한 640, 휴대폰 폭 390으로 찍는다
+          const errs0=consoleErrors.length,blocked0=blockedRequests.length;
+          const w=await open({calm:true});
+          try{
+            await boot(w,{subs:subsReady},{restore:signedIn('none'),fold:true});
+            const entered=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:15000});
+            check('calm enters the real Solio room',entered.ok,entered.state);
+            await wait(1200);
+            const cm=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0,txt=(n,s)=>((n.querySelector(s)||{}).textContent||'').trim(),room=q('[data-room=solio-custom]');
+              const groups=room?[...room.querySelectorAll('.cmenu-group-box')].filter(vis).map(g=>[txt(g,'.cmenu-gh'),[...g.querySelectorAll('.cmenu-prow')].map(b=>b.dataset.key+':'+txt(b,'.cmenu-t')+':'+b.getAttribute('aria-pressed'))]):[];
+              const rows=room?[...room.querySelectorAll('.cmenu-row')].filter(vis).map(b=>b.dataset.key+':'+txt(b,'.cmenu-t')+':'+txt(b,'.cmenu-group')):[];
+              const seg=[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-selected'));
+              return {room:vis(room),groups,rows,seg,prog:q('.orb-stage')?.dataset.prog||null};})()`);
+            const shots=async name=>{for(const [W,Hh] of [[1440,900],[640,453],[390,844]]){w.win.setContentSize(W,Hh);await wait(380);await capture(w,`${name}-${W}`);}w.win.setContentSize(1440,900);await wait(300);};
+            const PICK='#portal-entry [data-room=solio-custom] .cmenu-prow[data-key=calm]',ROW='#portal-entry [data-room=solio-custom] .cmenu-row[data-key=calm]';
+            const tab=await pressReachable(w,SEG_TAB('custom'));
+            const c0=await poll(cm,v=>v.room&&v.groups.length>0);
+            const rest=c0.groups.find(g=>g[0]==='휴식');
+            check('calm the empty 커스텀 picker has a 휴식 group holding only SYNK Calm, not chosen yet',tab&&!!rest&&JSON.stringify(rest[1])===JSON.stringify(['calm:SYNK Calm:false']),c0);
+            await w.js(`document.querySelector(${JSON.stringify(PICK)})?.scrollIntoView({block:'center'});true`);
+            await shots('calm-pick');
+            check('calm the SYNK Calm pick row is under the hand',await reachable(w,PICK));
+            check('calm seeing the picker opens nothing yet',!(await calls(w)).includes('openCalm'));
+            // 크기를 바꿔 찍는 동안 방이 스크롤됐을 수 있다. 누르기 전에 그 단추를 화면 가운데로 가져온다(머리 띠 밑에 숨지 않게)
+            const centre=sel=>w.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});b?.scrollIntoView({block:'center'});return !!b;})()`);
+            const DONE='#portal-entry [data-room=solio-custom] [data-cmenu="done"]';
+            await centre(PICK);const picked=await pressReachable(w,PICK);
+            await centre(DONE);const doneAt=await pointerAt(w,DONE);const done=await pressReachable(w,DONE);
+            const c1=await poll(cm,v=>v.rows.length===1);
+            check('calm after 편집 완료 the list shows SYNK Calm under 휴식 and still opens nothing',picked&&done&&JSON.stringify(c1.rows)===JSON.stringify(['calm:SYNK Calm:휴식'])&&!(await calls(w)).includes('openCalm'),{c1,picked,done,doneAt});
+            await shots('calm-list');
+            await centre(ROW);const rowPressed=await pressReachable(w,ROW);
+            const c2=await cm();
+            check('calm pressing the SYNK Calm row calls the desktop Calm window once and the 커스텀 tab stays',rowPressed&&(await calls(w)).filter(x=>x==='openCalm').length===1&&c2.room&&c2.seg.includes('custom:true'),c2);
+            // Ctrl+K: 「명상」으로 찾으면 SYNK Calm이 첫 줄이고, Enter가 같은 다리를 한 번 더 부른다
+            const pal=()=>w.js("(()=>{const h=document.querySelector('#portal-entry [data-command-palette]'),opts=[...h.querySelectorAll('[role=option]')];return {open:!h.hidden,options:opts.length,labels:opts.slice(0,4).map(o=>(o.querySelector('.cmdk-l')||{}).textContent||''),active:document.activeElement?.dataset?.cmdkInput!==undefined};})()");
+            await w.js("document.querySelector('#portal-entry [data-orb-seg] [data-orb-arg=custom]').focus()");
+            w.win.webContents.sendInputEvent({type:'keyDown',keyCode:'K',modifiers:['control']});w.win.webContents.sendInputEvent({type:'keyUp',keyCode:'K',modifiers:['control']});await wait(150);
+            await poll(pal,v=>v.open&&v.active);w.win.webContents.insertText('명상');
+            const k1=await poll(pal,v=>v.labels[0]==='SYNK Calm');
+            check('calm typing 명상 in Ctrl+K brings SYNK Calm first',k1.open&&k1.labels[0]==='SYNK Calm',k1);
+            await shots('calm-palette');
+            await key(w,'Return');
+            const k2=await poll(pal,v=>!v.open);const c3=await cm();
+            check('calm Enter on it calls the desktop Calm window again, closes the palette and keeps the 커스텀 tab',!k2.open&&(await calls(w)).filter(x=>x==='openCalm').length===2&&c3.room&&c3.seg.includes('custom:true'),{k2,c3});
+            check('calm leaves no console error and no outside request',consoleErrors.length===errs0&&blockedRequests.length===blocked0,{errors:consoleErrors.slice(errs0),blocked:blockedRequests.slice(blocked0)});
           }finally{w.win.destroy();}
         }
         if(only('1')){

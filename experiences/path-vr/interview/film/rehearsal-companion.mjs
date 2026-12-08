@@ -505,6 +505,70 @@ function mount() {
     }
   }
 
+  const BOOTH_SESSION_KEY = 'synk-path-vr-booth';
+  const boothKiosk = (() => {
+    const sp = new URLSearchParams(location.search || '');
+    const raw = String(sp.get('booth') || '').trim().toLowerCase();
+    if (raw === '0' || raw === 'false' || raw === 'off') {
+      try { sessionStorage.removeItem(BOOTH_SESSION_KEY); } catch {}
+      return null;
+    }
+    if (raw === '1' || raw === 'true' || raw === 'on') {
+      const n = Number(sp.get('idle'));
+      const idleSec = Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30;
+      try { sessionStorage.setItem(BOOTH_SESSION_KEY, JSON.stringify({ enabled: true, idleSec })); } catch {}
+      return { enabled: true, idleSec };
+    }
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(BOOTH_SESSION_KEY) || 'null');
+      if (saved && saved.enabled) {
+        const n = Number(saved.idleSec);
+        return { enabled: true, idleSec: Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30 };
+      }
+    } catch {}
+    return null;
+  })();
+
+  function lobbyHref(nextLang) {
+    let out = withLang('/path/vr/', nextLang);
+    if (boothKiosk?.enabled && !/(?:^|[?&])booth=/.test(out)) {
+      const extra = boothKiosk.idleSec !== 30 ? `booth=1&idle=${boothKiosk.idleSec}` : 'booth=1';
+      out = `${out}${out.includes('?') ? '&' : '?'}${extra}`;
+    }
+    return out;
+  }
+
+  if (boothKiosk?.enabled) {
+    let boothIdleTimer = null;
+    let lastMoveAt = 0;
+    const isBusy = () => Boolean(
+      document.body.dataset.phase === 'listening'
+      || [...document.querySelectorAll('video')].some((v) => !v.paused && !v.ended && !v.loop)
+    );
+    const scheduleBoothReturn = () => {
+      clearTimeout(boothIdleTimer);
+      boothIdleTimer = setTimeout(() => {
+        if (isBusy()) { scheduleBoothReturn(); return; }
+        try {
+          localStorage.removeItem(STAMP_STORAGE_KEY);
+          localStorage.removeItem('synk-path-vr-practiced');
+        } catch {}
+        const q = new URLSearchParams({ booth: '1', attract: '1' });
+        if (boothKiosk.idleSec !== 30) q.set('idle', String(boothKiosk.idleSec));
+        if (lang && lang !== 'ko') q.set('lang', lang);
+        location.replace(`/path/vr/?${q.toString()}`);
+      }, boothKiosk.idleSec * 1000);
+    };
+    for (const ev of ['pointerdown', 'keydown', 'touchstart', 'wheel']) window.addEventListener(ev, scheduleBoothReturn, { passive: true });
+    window.addEventListener('pointermove', () => {
+      const now = Date.now();
+      if (now - lastMoveAt < 1000) return;
+      lastMoveAt = now;
+      scheduleBoothReturn();
+    }, { passive: true });
+    scheduleBoothReturn();
+  }
+
   function applyLang(next, { push = false } = {}) {
     lang = normalizeLang(next);
     const t = COPY[lang];
@@ -523,7 +587,7 @@ function mount() {
     }
     if (elLobbyTop) {
       elLobbyTop.textContent = t.lobbyLink;
-      elLobbyTop.setAttribute('href', withLang('/path/vr/', lang));
+      elLobbyTop.setAttribute('href', lobbyHref(lang));
     }
     if (elTitle) {
       if (lang === 'ko') elTitle.innerHTML = origTitleHtml;
@@ -538,7 +602,7 @@ function mount() {
     }
     if (elResultLobby) {
       elResultLobby.textContent = t.backLobby;
-      elResultLobby.setAttribute('href', withLang('/path/vr/', lang));
+      elResultLobby.setAttribute('href', lobbyHref(lang));
     }
     syncQuestionHints();
   }

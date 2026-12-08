@@ -1,21 +1,21 @@
 {
   "도구": "tools/작업실예약.js",
   "작업실": "https://workspace.synk.im",
-  "시작": "2026-12-07T06:54:00.695Z",
+  "시작": "2026-12-08T11:32:51.972Z",
   "자산": {
-    "docs/마케팅/LAB_수고하세요_mn_20261109/게시/판본/UZ/video.mp4": "0ddb68c5-2da8-4c8a-87d6-3512bd78b39e"
+    "docs/마케팅/LAB_수고하세요_mn_20261109/게시/판본/UZ/video.mp4": "8f2b5a09-b5b9-4014-881b-cf2910cca70d"
   },
   "판": [
     {
       "계정": "lab-uz-youtube",
       "채널": "da2426a8-9193-4ed6-b705-1769b2c0ba5f",
-      "작업": "fc4fc5f4077f9a4d87c14d73de915143f1cda11fb40da44cab14bb0d7f57c153",
+      "작업": "31465987e4b4e3146bc1d2842ef97d417d942cf7f13f9c42bac784abdabd7d17",
       "시각": "2026-12-11T13:00:00+05:00",
       "영상": "docs/마케팅/LAB_수고하세요_mn_20261109/게시/판본/UZ/video.mp4",
       "지문": "ed38ddb2050e96a0ff344d19baf01088f7285df7b412bc8392ee8b1cfac729e3"
     }
   ],
-  "postId": "0fdbc2c8-3faa-48bb-b2e4-b30832bef4ad",
+  "postId": "fead4b10-6c91-4aac-8dca-678cd788f76e",
   "자동게시": true,
-  "끝": "2026-12-07T06:54:06.347Z"
+  "끝": "2026-12-08T11:33:03.936Z"
 }

@@ -229,7 +229,7 @@ function toolScore(item, q) {
    theme: 지금 테마(light · dark). communityOn: 커뮤니티를 열 수 있다.
    subsOn: 이 계정이 구독 방을 열 수 있다. 하위 탭 판이 아직 없어도 「구독과 정산」으로 가는 길을 둔다(GPT 검수 GA4).
    하위 탭이 이미 도구 묶음에 있는 곳(사업계획서 심사, 업무 폴더 백업, PC 보안 진단)을 같은 실행으로 연다면 줄을 둘 세우지 않고 그 도구 줄이 탭 이름으로도 찾힌다 */
-export function buildCommandPalette({ query = '', hub = null, seg = null, checkupSubnav = null, officeSubnav = null, theme = 'light', communityOn = false, subsOn = false, motifable = false } = {}) {
+export function buildCommandPalette({ query = '', hub = null, seg = null, checkupSubnav = null, officeSubnav = null, theme = 'light', communityOn = false, subsOn = false, motifable = false, calmOn = false } = {}) {
   const items = [];
   const add = (it, order) => items.push({ ...it, label: cleanText(it.label), hint: cleanText(it.hint || ''), order });
   const runSig = r => JSON.stringify([r?.kind, r?.key ?? r?.target ?? r?.feature ?? null, r?.focus ?? null]);
@@ -256,6 +256,10 @@ export function buildCommandPalette({ query = '', hub = null, seg = null, checku
   if (subsOn && !items.some(it => it.id === 'sub:subs')) add({ id: 'sub:subs', section: '점검실', label: SUBNAV_LABEL.subs, hint: '연결한 AI 구독과 결제', run: { kind: 'room', key: 'subs' }, keywords: SUBNAV_KEYWORDS.subs }, order++);
   if (motifable) {
     add({ id: 'tool:motif', section: '원클릭', label: '내 모티프', hint: '성격 카테고리, 나 설명서, AI 원클릭 연결', desc: '성격 카테고리, 나 설명서, AI 원클릭 연결을 관리합니다.', run: { kind: 'room', key: 'motif' }, keywords: ['모티프', '내모티프', '성격', '나설명서', 'mcp', 'ai연결', 'motif', 'persona'] }, order++);
+  }
+  // SYNK Calm(2026-12-08): 본체가 띄우는 Calm 전용 창. 그 다리가 있는 PC에서만 선다
+  if (calmOn) {
+    add({ id: 'calm', section: '휴식', label: 'SYNK Calm', hint: '호흡과 소리로 머리를 식힙니다', desc: '호흡 리듬과 소리로 과열된 머리를 식힙니다.', run: { kind: 'calm' }, keywords: ['calm', '캄', '명상', '호흡', '휴식', '쉼', '소리', '두통', '피로', '집중', '수면', 'meditation', 'breathing'] }, order++);
   }
   // 화면과 계정
   add({ id: 'theme', section: '화면', label: '화면 테마 바꾸기 (라이트/다크)', hint: theme === 'dark' ? '라이트로 바꿉니다' : '다크로 바꿉니다', run: { kind: 'theme-toggle' }, keywords: ['테마', '다크', '라이트', '어둡게', '밝게', 'theme', 'dark', 'light', 'mode'] }, order++);

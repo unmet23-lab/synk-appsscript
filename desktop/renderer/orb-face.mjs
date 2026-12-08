@@ -1630,6 +1630,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         ok = roomGo(run.key, { keepFocus });
       } else if (run.kind === 'office-feature' || run.kind === 'office-idea') {
         ok = oneclickRun({ ...run, deptId: ocDept || null });
+      } else if (run.kind === 'calm') {
+        // Calm은 따로 뜨는 창이다. 지금 보이는 커스텀 목록이나 커스텀에서 연 방과 그 하위 탭 활성은 그대로 둔다(카본 검수 A1)
+        ok = openCalm();
+        active = customAxis ? customActiveKey : 'custom';
       }
     } finally { customNav = false; }
     if (ok !== true) { render(); return false; }
@@ -1663,7 +1667,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     return !!o && ['ideaSnapshot', 'ideaStart', 'ideaCancel', 'ideaResume'].every(k => typeof o[k] === 'function');
   }
   /* 원클릭 허브와 Ctrl+K 팔레트의 실행(solio-oneclick-hub.mjs의 run). 연 곳이 있으면 true */
-  function oneclickRun(run) { return outsideCustom(() => oneclickRunHere(run)); }
+  function oneclickRun(run) {
+    // Ctrl+K의 「SYNK Calm」은 따로 뜨는 창이라 커스텀 탭과 거기서 연 방의 자리를 그대로 둔다
+    if (run?.kind === 'calm') return oneclickRunHere(run);
+    return outsideCustom(() => oneclickRunHere(run));
+  }
   function oneclickRunHere(run) {
     if (!run || typeof run !== 'object') return false;
     const state = machine.read();
@@ -1689,6 +1697,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         return segGo(run.target);
       }
       case 'theme-toggle': return view?.toggleTheme?.() === true;
+      // Ctrl+K의 「SYNK Calm」: 따로 뜨는 창이라 지금 방은 그대로다
+      case 'calm': return openCalm();
       // 콕핏 아래 「모든 도구 찾기」: 전역 찾기(Ctrl+K)
       case 'palette': return view?.openPalette?.() === true;
       // 두 원클릭 콕핏의 주 단추
@@ -2416,7 +2426,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const officeCockpit = member && state.accountKey ? officeCockpitOf(state, { scenes, programs, t, due, otherRunning: runningOf('checkup') ? 'checkup' : null }) : null;
       // 커스텀 목록: 이미 지은 두 콕핏 · 원클릭 허브 · 사무실 방 줄 · 사업계획서 판만 읽는다(새로 묻지 않는다)
       const customCan = { pc: !!pcBridge, backup: hasProg('backup'), workflows: hasProg('workflows'), office: hasProg('office'), health: hasProg('health'), visits: visitsOpen, rsi: hasProg('rsi'),
-        officeTasking: !!oneclick?.officeOn, idea: !!oneclick?.officeOn && ideaOn(), motif: motifable(state), export: exportable(state), books: shelfable(state), community: communityOn(state), account: !!rooms.hasAccount?.() };
+        officeTasking: !!oneclick?.officeOn, idea: !!oneclick?.officeOn && ideaOn(), motif: motifable(state), export: exportable(state), books: shelfable(state), community: communityOn(state), account: !!rooms.hasAccount?.(), calm: calmOn() };
       const custom = member && state.accountKey ? buildCustomMenuScene({ keys: customList, can: customCan, cockpit, officeCockpit, oneclick, officeOn, bizplan: mineRes('bizplan'), todo: t,
         departments: scenes.office?.departments, selectedDeptId: ocDept, edit: customMenuEdit, error: customMenuError }) : null;
       customVisible = new Set(custom ? custom.items.map(it => it.key) : []);
@@ -2432,7 +2442,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const side = solioSideRail({ member: memberShown(state), office: scenes.office, subs: sol.account === state.accountKey ? sol.snapshot : null,
         subsOpenable: subsOn, tasks: Array.isArray(offRes?.tasking?.tasks) ? offRes.tasking.tasks : null,
         backup: programs.some(p => p.key === 'backup'), pc: !!pcBridge, exportable: exportable(state), exclude: mainBizplan ? ['bizplan'] : [], now: now() });
-      return { space, account: member && state.accountKey ? state.accountKey : null, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, checkupSubnav, officeSubnav, customSubnav, subnav, custom, oneclick, cockpit, officeCockpit, runtimeBar, siteProbe, subsOn, motifable: motifable(state), communityOn: communityOn(state), bizplan, side, inbox: inboxOf(state, scenes, programs, at, t),
+      return { space, account: member && state.accountKey ? state.accountKey : null, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, checkupSubnav, officeSubnav, customSubnav, subnav, custom, oneclick, cockpit, officeCockpit, runtimeBar, siteProbe, subsOn, motifable: motifable(state), communityOn: communityOn(state), calmOn: calmOn(), bizplan, side, inbox: inboxOf(state, scenes, programs, at, t),
         canOpenEstimate: memberShown(state) && typeof options.onOpenEstimate === 'function', estimateError };
     }
     // 다른 공간으로 가면 알림함과 사업계획서 방을 닫는다(솔리오 안의 방이다)
@@ -3807,6 +3817,24 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (target === space) { if (switchOpen) closeSwitch(); else render(); return; }
     if (target === 'solio') { enterSpace('solio', { fromSwitch: true }); return; }
     void runOpenSpace(target);
+  }
+
+  /* SYNK Calm(2026-12-08): 본체가 띄우는 Calm 전용 창(desktop/src/calm-window.cjs)으로 연다. 계정과 상관없는 창이고 지금 방은 그대로다.
+     열지 못하면(인터넷이 끊겼거나 주소가 아직 없을 때) 그 까닭을 펼침에 말한다. 답이 오는 사이 다른 일이 시작됐거나 계정이 바뀌었으면 말하지 않는다 */
+  function calmOn() { return typeof options.onOpenCalm === 'function'; }
+  function openCalm() {
+    if (disposed || !calmOn()) return false;
+    // 누를 때의 곁방과 이동 차례도 적는다. 답을 기다리는 사이 곁방을 열고 닫았거나 다른 방으로 갔으면 말하지 않아 곁방과 펼침이 함께 서지 않는다(Fable F3).
+    // 곁방 위에서 Ctrl K로 연 경우는 그 곁방 그대로이면 말한다
+    const from = { space, account: machine.read().accountKey || null, aside, nav: navSeq };
+    void Promise.resolve().then(() => options.onOpenCalm()).catch(() => null).then(result => {
+      if (disposed || result?.ok) return;
+      const moved = legacyKind !== null || busyAction !== null || signingOut || space !== from.space || (machine.read().accountKey || null) !== from.account
+        || aside !== from.aside || navSeq !== from.nav;
+      if (moved) return;
+      sayInSwitch(faceSentence(result?.message) || 'Calm을 열지 못했습니다. 인터넷 연결을 확인한 뒤 다시 열어 주세요.');
+    });
+    return true;
   }
 
   /* PATH는 브라우저로 연다. 펼침을 닫고 지금 공간에 남는다. 열지 못하면 그 까닭을 펼침에 말한다 */

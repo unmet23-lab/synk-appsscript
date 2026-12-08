@@ -179,7 +179,7 @@ export const EXISTING_TOOLS = [
   {
     id: 'vr-hub',
     title: { ko: '일터 실사 VR 로비와 표현 수첩', en: 'Live VR workplace lobby and phrasebook' },
-    summary: { ko: '다섯 실사 일터와 요양보호사 면접 연습, 체험 장면 음성 표현 수첩을 한곳에서 엽니다.', en: 'Open all five live-action workplaces, care interview practice and the scene-voiced phrasebook in one lobby.' },
+    summary: { ko: '여섯 실사 일터와 요양보호사 면접 연습, 체험 장면 음성 표현 수첩을 한곳에서 엽니다.', en: 'Open all six live-action workplaces, care interview practice and the scene-voiced phrasebook in one lobby.' },
     url: 'https://synk.im/path/vr/'
   },
   {
@@ -213,6 +213,12 @@ export const EXISTING_TOOLS = [
     url: 'https://synk.im/path/cafe/'
   },
   {
+    id: 'startup-vr',
+    title: { ko: 'IT 스타트업 오피스 실사 VR', en: 'IT startup office live VR' },
+    summary: { ko: '서울 성수 프로덕트 스튜디오에서 스탠드업 확인과 배포 직전 오류 대응, 시연 준비를 말로 협업합니다.', en: 'Coordinate standup specs, pre-release bug holds and partner demo prep at a Seongsu tech studio.' },
+    url: 'https://synk.im/path/startup/'
+  },
+  {
     id: 'interview-study',
     title: { ko: '대학 입학 면접 연습', en: 'University admission interview practice' },
     summary: { ko: '실제 입학 면접 질문 여섯 가지를 면접관 앞에서 미리 연습합니다.', en: 'Rehearse six real admission interview questions in front of interviewers.' },
@@ -244,7 +250,7 @@ export const EXISTING_TOOLS = [
   }
 ];
 
-/** 시안 A 시네마 스테이지의 실사 장면 7종(히어로 4종 + 체험 카드 6종). 그림은 UI_IMAGES에만 있고 대학 과정 그림과 섞지 않는다. */
+/** 시안 A 시네마 스테이지의 실사 장면 8종(히어로 4종 + 체험 카드 7종). 그림은 UI_IMAGES에만 있고 대학 과정 그림과 섞지 않는다. */
 export const PATH_SCENES = [
   {
     id: 'hotel', stampId: 'hotel', langParam: true, hero: true, img: './assets/hotel-vr.webp', w: 1920, h: 1080, url: 'https://synk.im/path/workday/', card: true,
@@ -285,6 +291,14 @@ export const PATH_SCENES = [
     desc: { ko: '서울 연남동 카페에서 우유 알레르기 변경과 누락 주문 대처, 원두 포장을 체험합니다.', en: 'Handle oat-milk allergy swaps, missing orders and bean pickups at a Seoul roastery.' },
     tags: [{ ko: '실사 16편', en: '16 live clips' }, { ko: '음성 발화', en: 'Voice' }],
     cta: { ko: '카페 바리스타 실사 VR 체험', en: 'Try cafe barista VR' }
+  },
+  {
+    id: 'startup', stampId: 'startup', langParam: true, hero: false, img: './assets/startup-vr.webp', w: 1920, h: 1080, url: 'https://synk.im/path/startup/', card: true,
+    title: { ko: 'IT 스타트업 오피스 실사 VR', en: 'IT startup office live VR' },
+    place: { ko: '성수 프로덕트 스튜디오', en: 'Seongsu product studio' },
+    desc: { ko: '서울 성수 스타트업에서 스탠드업 스펙 확인과 배포 직전 오류 대응, 시연 준비를 체험합니다.', en: 'Handle standup spec checks, pre-release bug fixes and demo prep at a Seongsu studio.' },
+    tags: [{ ko: '실사 16편', en: '16 live clips' }, { ko: '음성 발화', en: 'Voice' }],
+    cta: { ko: 'IT 스타트업 오피스 VR 체험', en: 'Try IT startup office VR' }
   },
   {
     id: 'interview', stampId: null, langParam: false, hero: true, img: './assets/interview-study.webp', w: 1280, h: 960, url: 'https://synk.im/path/interview/study/', card: true,

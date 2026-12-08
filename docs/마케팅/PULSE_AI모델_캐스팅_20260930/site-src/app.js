@@ -26,12 +26,13 @@
   const BES_TYPES = ['브랜드 전용 AI 모델', '가게 전용 마스코트', '대표 또는 직원 전용 모델'];
   const BES_OLD = { '대표 직원 디지털 모델': '대표 또는 직원 전용 모델' };
   // 02 오리지널 캐릭터 5종(12-08 확정 정본 화보). 차례는 원고(template.html)의 data-i와 같고, 화보 라이트박스와 캐릭터 협업 문의 글이 함께 쓴다.
+  // video는 스튜디오 모션 루프다. 공개 후보 모음이 index.html에서 큰따옴표 경로를 잡으므로 큰따옴표로 적는다.
   const ORIG_CHARS = [
-    { id: 'mongle', name: '몽글', en: 'MONGLE', src: 'img/mongle-studio-169.webp', label: '자연광 스튜디오 받침 위에 놓인 산호색 양모 펠트 캐릭터 몽글' },
-    { id: 'solio', name: '솔리오', en: 'SOLIO', src: 'img/solio-studio-169.webp', label: '자연광 스튜디오 받침 위로 떠 있는 새틴 매트 블랙 구체 솔리오' },
-    { id: 'nero', name: '네로', en: 'NERO', src: 'img/nero-studio-169.webp', label: '자연광 스튜디오 받침 위의 미드나이트 인디고 벨벳 고양이 정령 네로' },
-    { id: 'yuzu', name: '유주', en: 'YUZU', src: 'img/yuzu-studio-169.webp', label: '자연광 스튜디오 받침 위의 유자빛 골지 니트 후드 요정 유주' },
-    { id: 'bito', name: '비토', en: 'BITO', src: 'img/bito-studio-169.webp', label: '자연광 스튜디오 받침 위의 스틸 블루 꼬마 우주비행사 캐릭터 비토' },
+    { id: 'mongle', name: '몽글', en: 'MONGLE', src: 'img/mongle-studio-169.webp', video: "video/char-mongle.mp4", label: '자연광 스튜디오 받침 위에 놓인 산호색 양모 펠트 캐릭터 몽글' },
+    { id: 'solio', name: '솔리오', en: 'SOLIO', src: 'img/solio-studio-169.webp', video: "video/char-solio.mp4", label: '자연광 스튜디오 받침 위로 떠 있는 새틴 매트 블랙 구체 솔리오' },
+    { id: 'nero', name: '네로', en: 'NERO', src: 'img/nero-studio-169.webp', video: "video/char-nero.mp4", label: '자연광 스튜디오 받침 위의 미드나이트 인디고 벨벳 고양이 정령 네로' },
+    { id: 'yuzu', name: '유주', en: 'YUZU', src: 'img/yuzu-studio-169.webp', video: "video/char-yuzu.mp4", label: '자연광 스튜디오 받침 위의 유자빛 골지 니트 후드 요정 유주' },
+    { id: 'bito', name: '비토', en: 'BITO', src: 'img/bito-studio-169.webp', video: "video/char-bito.mp4", label: '자연광 스튜디오 받침 위의 스틸 블루 꼬마 우주비행사 캐릭터 비토' },
   ];
   const charOf = (id) => ORIG_CHARS.find((c) => c.id === id);
   // 11-03 견본 목소리를 뺐다 — 모델 북의 목소리 자리는 안내 한 줄만
@@ -838,7 +839,9 @@
 
   /* ═════════ 라이트박스 ═════════ */
   const lb = { list: [], i: 0, title: '' };
+  const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   function openLb(list, i, title) {
+    stopCharMotion();
     Object.assign(lb, { list, i, title });
     drawLb();
     const d = $('#lightbox');
@@ -849,15 +852,82 @@
     const title = `${lb.title} ${noDot(s.label)}`, count = `${pad2(lb.i + 1)} / ${pad2(lb.list.length)}`;
     if (!$('.lb-top', d)) {
       d.innerHTML = `<div class="lb-top"><span class="t"></span><button type="button" class="vw-arrow" data-act="lb-prev" aria-label="이전">←</button><span class="vw-count num"></span><button type="button" class="vw-arrow" data-act="lb-next" aria-label="다음">→</button><button type="button" class="btn line sm" data-act="lb-close">닫기</button></div>
-        <div class="lb-body"><img></div>`;
+        <div class="lb-body"><img><video class="lb-vid" controls muted loop playsinline preload="metadata" hidden></video></div>`;
     }
     $('.lb-top .t', d).textContent = title;
     $('.lb-top .vw-count', d).textContent = count;
-    const img = $('.lb-body img', d);
-    img.src = P(s.l); img.alt = title;
+    const img = $('.lb-body img', d), vid = $('.lb-body video', d);
+    const showImg = () => { vid.hidden = true; img.hidden = false; img.src = P(s.l); img.alt = title; };
+    if (s.video) {
+      const want = P(s.video);
+      // 영상을 못 받으면 같은 항목의 화보로 돌아간다(다른 항목으로 넘어간 뒤 늦게 온 오류는 무시).
+      vid.onerror = () => { if (lb.list[lb.i] === s) showImg(); };
+      img.hidden = true;
+      vid.hidden = false; vid.poster = P(s.l);
+      vid.setAttribute('aria-label', title);
+      if (vid.getAttribute('src') !== want) vid.src = want;
+      try { vid.currentTime = 0; } catch { /* 아직 메타데이터 전 */ }
+      if (!reducedMotion()) vid.play().catch(() => {});
+    } else {
+      vid.onerror = null;
+      resetLbVid(vid);
+      showImg();
+    }
+  }
+  function resetLbVid(vid) {
+    if (!vid) return;
+    vid.pause(); vid.removeAttribute('src'); vid.load(); vid.hidden = true;
   }
   const lbStep = (k) => { lb.i = (lb.i + k + lb.list.length) % lb.list.length; drawLb(); };
-  const closeLb = () => { const d = $('#lightbox'); if (d.open) { if (d.close) d.close(); else d.removeAttribute('open'); } };
+  const closeLb = () => { const d = $('#lightbox'); resetLbVid($('.lb-body video', d)); if (d.open) { if (d.close) d.close(); else d.removeAttribute('open'); } };
+
+  /* ═════════ 오리지널 캐릭터 카드 모션 ═════════ */
+  // 영상은 처음 올려 두거나 초점이 닿을 때에야 만든다(첫 화면에서 받는 영상 0바이트).
+  function charMotionOn(btn) {
+    if (reducedMotion() || !btn.dataset.video || $('#lightbox').open) return;
+    btn._motionWant = true;
+    let vid = $('.char-vid', btn);
+    if (!vid) {
+      vid = document.createElement('video');
+      vid.className = 'char-vid';
+      vid.muted = true; vid.loop = true; vid.playsInline = true;
+      vid.setAttribute('muted', ''); vid.setAttribute('playsinline', ''); vid.setAttribute('aria-hidden', 'true');
+      vid.preload = 'none';
+      vid.onplaying = () => { if (btn._motionWant) btn.classList.add('playing'); else vid.pause(); };
+      vid.onerror = () => {
+        btn._motionWant = false;
+        btn.classList.remove('playing');
+        delete btn.dataset.video;
+        const tag = $('.char-motion-tag', btn);
+        if (tag) tag.hidden = true;
+        const lbl = btn.getAttribute('aria-label');
+        if (lbl) btn.setAttribute('aria-label', lbl.replace(' 모션과 화보', ' 화보'));
+        vid.remove();
+      };
+      const img = $('img', btn);
+      if (img) img.after(vid); else btn.appendChild(vid);
+      vid.src = P(btn.dataset.video);
+    }
+    vid.play().catch(() => {});
+  }
+  function charMotionOff(btn) {
+    btn._motionWant = false;
+    btn.classList.remove('playing');
+    const vid = $('.char-vid', btn);
+    if (vid && !vid.paused) vid.pause();
+  }
+  const isCharFocusVisible = (btn) => { try { return btn.matches(':focus-visible'); } catch { return document.activeElement === btn; } };
+  function stopCharMotion() { document.querySelectorAll('#character .char-shot[data-video]').forEach(charMotionOff); }
+  function bindCharMotion() {
+    document.querySelectorAll('#character .char-shot[data-video]').forEach((btn) => {
+      if (btn.dataset.motionBound) return;
+      btn.dataset.motionBound = '1';
+      btn.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') charMotionOn(btn); });
+      btn.addEventListener('focusin', () => { if (isCharFocusVisible(btn)) charMotionOn(btn); });
+      btn.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch' && !isCharFocusVisible(btn)) charMotionOff(btn); });
+      btn.addEventListener('focusout', () => { if (!btn.matches(':hover')) charMotionOff(btn); });
+    });
+  }
 
   /* ═════════ 라우팅 ═════════ */
   const VIEWS = ['roster', 'all', 'model', 'lineup', 'pkg'];
@@ -868,6 +938,7 @@
     const prev = document.body.dataset.view;
     if (prev && prev !== view && view === 'model' && (prev === 'roster' || prev === 'all' || prev === 'lineup')) savedScroll[prev] = scrollY;
     if (view !== 'pkg') { shared = null; sharedCode = ''; sharedRaw = ''; sharedMissing = []; sharedLead = ''; lastPkgKey = ''; } // 받은 조합은 그 화면에서만
+    if (view !== 'roster') stopCharMotion();
     VIEWS.forEach((k) => { $('#view-' + k).hidden = k !== view; });
     document.body.dataset.view = view;
     const navKey = view === 'roster' && opt.anchor === 'guide' ? 'guide' : view;
@@ -976,7 +1047,7 @@
         case 'vw-pick': vw.i = Number(t.dataset.i); vw.mode = 'one'; renderViewer(); break;
         case 'vw-mode': vw.mode = vw.mode === 'one' ? 'grid' : 'one'; renderViewer(); break;
         case 'vw-open': { const m = byCode(vw.code); const idx = t.dataset.i !== undefined ? Number(t.dataset.i) : vw.i; openLb(shotsOf(m, vw.tab), idx, m.name); break; }
-        case 'char-open': { const idx = Math.max(0, Math.min(Number(t.dataset.i) || 0, ORIG_CHARS.length - 1)); openLb(ORIG_CHARS.map((c) => ({ l: c.src, label: c.en })), idx, '오리지널 캐릭터'); break; }
+        case 'char-open': { const idx = Math.max(0, Math.min(Number(t.dataset.i) || 0, ORIG_CHARS.length - 1)); openLb(ORIG_CHARS.map((c) => ({ l: c.src, video: c.video, label: c.en })), idx, '오리지널 캐릭터'); break; }
         case 'hair': {
           selOf(vw.code).hair = Number(t.dataset.i); save();
           $$('.hair-opt').forEach((b) => b.setAttribute('aria-pressed', String(b === t)));
@@ -1026,6 +1097,9 @@
       e.preventDefault(); vwGo(vw.i + (e.key === 'ArrowRight' ? 1 : -1));
     });
     $('#lightbox').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeLb(); });
+    $('#lightbox').addEventListener('close', () => resetLbVid($('#lightbox .lb-body video')));
+    bindCharMotion();
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCharMotion(); const lv = $('#lightbox .lb-body video'); if (lv && !lv.paused) lv.pause(); } });
     addEventListener('hashchange', route);
     addEventListener('storage', (e) => {
       if (e.key !== KEY || !e.newValue) return;

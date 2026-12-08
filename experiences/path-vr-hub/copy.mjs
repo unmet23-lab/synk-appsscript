@@ -17,7 +17,8 @@ export const CARDS = Object.freeze([
   { id: 'medical', href: '/path/medical/', img: 'assets/cards/medical.webp', wide: false },
   { id: 'kbeauty', href: '/path/kbeauty/', img: 'assets/cards/kbeauty.webp', wide: false },
   { id: 'cafe', href: '/path/cafe/', img: 'assets/cards/cafe.webp', wide: false },
-  { id: 'care', href: '/path/interview/film/rehearsal.html', img: 'assets/cards/care.webp', wide: false }
+  { id: 'startup', href: '/path/startup/', img: 'assets/cards/startup.webp', wide: false },
+  { id: 'care', href: '/path/interview/film/rehearsal.html', img: 'assets/cards/care.webp', wide: true }
 ]);
 
 export const RESERVE_BASE = '/reserve/path/';
@@ -46,9 +47,9 @@ export const COPY = Object.freeze({
     passport: {
       title: '내 한국 일터 체험 여권',
       subEmpty: '실사 일터를 마칠 때마다 이 기기에 완료 도장이 자동으로 찍힙니다.',
-      subCareOnly: '요양보호사 지원 면접 도장을 받았습니다. 실사 일터 다섯 곳도 이어서 채워 보세요.',
-      subProgress: '{n}개 일터를 마쳤습니다. 다섯 일터를 모두 돌면 완주 여권이 완성됩니다.',
-      subFull: '한국 일터 실사 체험 다섯 곳을 모두 완주했습니다!',
+      subCareOnly: '요양보호사 지원 면접 도장을 받았습니다. 실사 일터 여섯 곳도 이어서 채워 보세요.',
+      subProgress: '{n}개 일터를 마쳤습니다. 여섯 일터를 모두 돌면 완주 여권이 완성됩니다.',
+      subFull: '한국 일터 실사 체험 여섯 곳을 모두 완주했습니다!',
       chipsLabel: '일터 완주 도장',
       careTag: '면접',
       doneBadge: '체험 완료',
@@ -59,7 +60,7 @@ export const COPY = Object.freeze({
       sharedToast: '일터 여권 카드를 공유했습니다',
       savedAndCopiedToast: '여권 카드를 저장하고 주소를 복사했습니다',
       cardTitle: '한국 일터 체험 여권',
-      cardFullTitle: '한국 일터 5종 완주 여권'
+      cardFullTitle: '한국 일터 6종 완주 여권'
     },
     cards: {
       hotel: {
@@ -97,6 +98,13 @@ export const COPY = Object.freeze({
         desc: '우유 알레르기 오트밀크 디카페인 주문 확인, 텀블러 할인 누락 재결제, 단골 원두 분쇄와 포장까지 직접 응대합니다.',
         cta: '카페 바리스타 체험하기'
       },
+      startup: {
+        badge: 'IT 프로덕트 팀',
+        title: 'IT 스타트업 오피스',
+        place: '서울 성수 프로덕트 스튜디오',
+        desc: '오전 스탠드업 API와 다국어 시안 확인, 배포 30분 전 결제 중복 클릭 오류 차단, 파트너 시연 준비까지 직접 협업합니다.',
+        cta: 'IT 스타트업 체험하기'
+      },
       care: {
         badge: '돌봄 면접',
         title: '요양보호사 지원 면접',
@@ -132,9 +140,9 @@ export const COPY = Object.freeze({
     passport: {
       title: 'Миний Солонгос ажлын туршлагын паспорт',
       subEmpty: 'Бодит ажлын байр бүрийг дуусгахад энэ төхөөрөмжид тамга автоматаар дарагдана.',
-      subCareOnly: 'Асрагчийн ярилцлагын тамга авлаа. Таван бодит ажлын байраа үргэлжлүүлэн дүүргээрэй.',
-      subProgress: '{n} ажлын байр дуусгалаа. Тавууланг нь дуусгавал бүрэн паспорт нээгдэнэ.',
-      subFull: 'Солонгосын таван бодит ажлын байрыг бүгдийг нь амжилттай дуусгалаа!',
+      subCareOnly: 'Асрагчийн ярилцлагын тамга авлаа. Зургаан бодит ажлын байраа үргэлжлүүлэн дүүргээрэй.',
+      subProgress: '{n} ажлын байр дуусгалаа. Зургааг нь дуусгавал бүрэн паспорт нээгдэнэ.',
+      subFull: 'Солонгосын зургаан бодит ажлын байрыг бүгдийг нь амжилттай дуусгалаа!',
       chipsLabel: 'Ажлын байрны тамга',
       careTag: 'ярилцлага',
       doneBadge: 'Дуусгасан',
@@ -145,7 +153,7 @@ export const COPY = Object.freeze({
       sharedToast: 'Ажлын паспортын картыг хуваалцлаа',
       savedAndCopiedToast: 'Паспортыг хадгалж, холбоосыг хууллаа',
       cardTitle: 'Солонгос ажлын туршлагын паспорт',
-      cardFullTitle: 'Солонгос 5 ажлын байрны бүрэн паспорт'
+      cardFullTitle: 'Солонгос 6 ажлын байрны бүрэн паспорт'
     },
     cards: {
       hotel: {
@@ -183,6 +191,13 @@ export const COPY = Object.freeze({
         desc: 'Сүүний харшлын овъёосны сүүтэй захиалга шалгах, хувийн аяганы хөнгөлөлт дахин тооцох, кофены үр нунтаглаж боох ажлыг өөрөө хийнэ.',
         cta: 'Кафе баристаг турших'
       },
+      startup: {
+        badge: 'IT бүтээгдэхүүний баг',
+        title: 'IT стартап оффис',
+        place: 'Сөүлийн Сонсү бүтээгдэхүүний студи',
+        desc: 'Өглөөний уулзалтын API ба олон хэлний загвар шалгах, гаргалтын өмнөх алдааг зогсоох, түншийн танилцуулга бэлдэх хамтын ажиллагааг өөрөө хийнэ.',
+        cta: 'IT стартап турших'
+      },
       care: {
         badge: 'Асаргааны ярилцлага',
         title: 'Асрагчийн ажлын ярилцлага',
@@ -218,9 +233,9 @@ export const COPY = Object.freeze({
     passport: {
       title: 'My Korean Workplace Passport',
       subEmpty: 'Each live shift you finish automatically stamps your passport on this device.',
-      subCareOnly: 'You earned the Care Worker Interview stamp. Try the five live workplaces next to fill your passport.',
-      subProgress: 'You completed {n} of 5 workplaces. Finish all five to complete your passport.',
-      subFull: 'You completed all five live Korean workplace shifts!',
+      subCareOnly: 'You earned the Care Worker Interview stamp. Try the six live workplaces next to fill your passport.',
+      subProgress: 'You completed {n} of 6 workplaces. Finish all six to complete your passport.',
+      subFull: 'You completed all six live Korean workplace shifts!',
       chipsLabel: 'Workplace completion stamps',
       careTag: 'Interview',
       doneBadge: 'Completed',
@@ -231,7 +246,7 @@ export const COPY = Object.freeze({
       sharedToast: 'Shared your workplace passport card',
       savedAndCopiedToast: 'Saved passport card and copied link',
       cardTitle: 'Korean Workplace Passport',
-      cardFullTitle: 'All 5 Korean Workplaces Completed'
+      cardFullTitle: 'All 6 Korean Workplaces Completed'
     },
     cards: {
       hotel: {
@@ -269,6 +284,13 @@ export const COPY = Object.freeze({
         desc: 'Confirm an oat-milk decaf allergy order, fix a missed tumbler discount and shot error, and grind and gift-wrap beans for a regular.',
         cta: 'Try cafe barista'
       },
+      startup: {
+        badge: 'IT Product Team',
+        title: 'IT Startup Office',
+        place: 'Product studio in Seongsu, Seoul',
+        desc: 'Sync morning standup API fields, halt a pre-release duplicate payment click bug, and lock in four-language demo prep with your team.',
+        cta: 'Try IT startup office'
+      },
       care: {
         badge: 'Care Interview',
         title: 'Care Worker Job Interview',
@@ -304,9 +326,9 @@ export const COPY = Object.freeze({
     passport: {
       title: 'Hộ chiếu trải nghiệm nơi làm việc Hàn Quốc',
       subEmpty: 'Mỗi ca thực cảnh hoàn thành sẽ tự động đóng dấu trên thiết bị này.',
-      subCareOnly: 'Bạn đã nhận dấu phỏng vấn điều dưỡng. Hãy tiếp tục trải nghiệm năm nơi làm việc thực cảnh nhé.',
-      subProgress: 'Bạn đã hoàn thành {n} trên 5 nơi làm việc. Hoàn thành cả năm để đủ dấu hộ chiếu.',
-      subFull: 'Bạn đã hoàn thành trọn vẹn cả năm nơi làm việc thực cảnh tại Hàn Quốc!',
+      subCareOnly: 'Bạn đã nhận dấu phỏng vấn điều dưỡng. Hãy tiếp tục trải nghiệm sáu nơi làm việc thực cảnh nhé.',
+      subProgress: 'Bạn đã hoàn thành {n} trên 6 nơi làm việc. Hoàn thành cả sáu để đủ dấu hộ chiếu.',
+      subFull: 'Bạn đã hoàn thành trọn vẹn cả sáu nơi làm việc thực cảnh tại Hàn Quốc!',
       chipsLabel: 'Dấu hoàn thành nơi làm việc',
       careTag: 'Phỏng vấn',
       doneBadge: 'Đã hoàn thành',
@@ -317,7 +339,7 @@ export const COPY = Object.freeze({
       sharedToast: 'Đã chia sẻ thẻ hộ chiếu trải nghiệm',
       savedAndCopiedToast: 'Đã lưu thẻ hộ chiếu và sao chép liên kết',
       cardTitle: 'Hộ chiếu trải nghiệm nơi làm việc',
-      cardFullTitle: 'Hoàn thành trọn vẹn 5 nơi làm việc'
+      cardFullTitle: 'Hoàn thành trọn vẹn 6 nơi làm việc'
     },
     cards: {
       hotel: {
@@ -354,6 +376,13 @@ export const COPY = Object.freeze({
         place: 'Quán cà phê đặc sản tại Yeonnam, Seoul',
         desc: 'Kiểm tra đơn sữa yến mạch decaf cho khách dị ứng sữa, xử lý sót giảm giá bình cá nhân và pha nhầm shot, xay hạt và gói quà cho khách quen.',
         cta: 'Trải nghiệm pha chế cà phê'
+      },
+      startup: {
+        badge: 'Đội ngũ sản phẩm IT',
+        title: 'Văn phòng IT Startup',
+        place: 'Studio sản phẩm tại Seongsu, Seoul',
+        desc: 'Kiểm tra trường API họp sáng, chặn lỗi bấm đúp thanh toán trước giờ phát hành và chốt chuẩn bị demo 4 ngôn ngữ cùng đồng đội.',
+        cta: 'Trải nghiệm IT Startup'
       },
       care: {
         badge: 'Phỏng vấn chăm sóc',

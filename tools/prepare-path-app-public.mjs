@@ -32,8 +32,8 @@ const FONTS = Object.freeze({
   'assets/DMMono-Medium.woff2': 'docs/브랜드_폰트/플랫폼_웹/DMMono-Medium.woff2',
   'assets/DMMono-LICENSE.txt': 'docs/브랜드_폰트/DM_Mono/OFL.txt',
 });
-/** 앱 히어로와 실사 체험 무대 전용 승인 실사 그림(2026-12-08 시안 A 시네마 스테이지 + 5일터 확장). 대학 과정 그림(publicImages)과 따로 둔다.
- *  출처: hotel-vr ← path-vr-expo, trade-vr ← path-trade-vr, medical-vr ← path-medical-vr, kbeauty-vr ← path-kbeauty-vr, cafe-vr ← path-cafe-vr, interview-study ← path-vr, campus-hero ← 승인 캠퍼스 그림.
+/** 앱 히어로와 실사 체험 무대 전용 승인 실사 그림(2026-12-08 시안 A 시네마 스테이지 + 6일터 확장). 대학 과정 그림(publicImages)과 따로 둔다.
+ *  출처: hotel-vr ← path-vr-expo, trade-vr ← path-trade-vr, medical-vr ← path-medical-vr, kbeauty-vr ← path-kbeauty-vr, cafe-vr ← path-cafe-vr, startup-vr ← path-startup-vr, interview-study ← path-vr, campus-hero ← 승인 캠퍼스 그림.
  *  서버와 공개 묶음이 이 목록 하나를 함께 읽는다. */
 export const UI_IMAGES = Object.freeze([
   'assets/cafe-vr.webp',
@@ -42,6 +42,7 @@ export const UI_IMAGES = Object.freeze([
   'assets/interview-study.webp',
   'assets/kbeauty-vr.webp',
   'assets/medical-vr.webp',
+  'assets/startup-vr.webp',
   'assets/trade-vr.webp',
 ]);
 /** 공개판에 싣는 과정이 쓰는 그림만 싣는다. 그림 이름은 자료의 승인 목록(IMAGE_IDS)에 있어야 한다. 예시 과정은 공개판에 없으므로 그 그림도 싣지 않는다. */

@@ -18,6 +18,7 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8'
 };
@@ -47,6 +48,29 @@ export function resolveRequestPath(urlPath) {
   return { full };
 }
 
+export function parseRange(header, size) {
+  if (!header || typeof header !== 'string') return null;
+  const trimmed = header.trim();
+  if (!trimmed.startsWith('bytes=')) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(trimmed);
+  if (!m) return null;
+  if (size <= 0) return 'invalid';
+  if (m[1] === '' && m[2] === '') return 'invalid';
+  let start;
+  let end;
+  if (m[1] === '') {
+    const suffix = Number(m[2]);
+    if (!Number.isFinite(suffix) || suffix <= 0) return 'invalid';
+    start = Math.max(0, size - suffix);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= size || start > end) return 'invalid';
+  return { start, end };
+}
+
 function handle(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     send(res, 405, 'Method not allowed', { Allow: 'GET, HEAD' });
@@ -64,9 +88,36 @@ function handle(req, res) {
   fs.stat(target.full, (err, stat) => {
     if (err || !stat.isFile()) return send(res, 404, 'Not found');
     const ext = path.extname(target.full).toLowerCase();
+    const mime = MIME[ext] || 'application/octet-stream';
+    const parsedRange = parseRange(req.headers.range, stat.size);
+    if (parsedRange === 'invalid') {
+      return send(res, 416, 'Range not satisfiable', {
+        'Content-Range': `bytes */${stat.size}`,
+        'Accept-Ranges': 'bytes',
+        'X-Content-Type-Options': 'nosniff'
+      });
+    }
+    if (parsedRange) {
+      const { start, end } = parsedRange;
+      res.writeHead(206, {
+        'Content-Type': mime,
+        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+        'Content-Length': String(end - start + 1),
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      if (req.method === 'HEAD') { res.end(); return; }
+      const stream = fs.createReadStream(target.full, { start, end });
+      stream.on('error', () => res.destroy());
+      res.on('close', () => stream.destroy());
+      stream.pipe(res);
+      return;
+    }
     res.writeHead(200, {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Content-Type': mime,
       'Content-Length': String(stat.size),
+      'Accept-Ranges': 'bytes',
       'Cache-Control': 'no-cache',
       'X-Content-Type-Options': 'nosniff'
     });

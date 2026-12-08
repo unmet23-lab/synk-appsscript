@@ -31,8 +31,8 @@
     { id: 'korean', record: '한국어', ko: '한국어 공부', en: 'Learning Korean', mn: 'Солонгос хэл сурах' },
     { id: 'study', record: '유학', ko: '한국 유학', en: 'Studying in Korea', mn: 'Солонгост суралцах' },
     { id: 'job', record: '취업', ko: '한국 취업', en: 'Working in Korea', mn: 'Солонгост ажиллах' },
-    // 11-30 유호님 「솔리오 관심칸도 만들면 좋지않을까」. 몽골어는 새 낱말 없이 상표만 쓴다(몽골어 문구는 대조를 거친 뒤에만 더한다).
-    { id: 'solio', record: '솔리오', ko: '솔리오 앱', en: 'SOLIO app', mn: 'SOLIO' },
+    // 11-30 추가 후 12-08 유호님 「지금 사전예약페이지에 솔리오 앱은 빼는게 낫지않나? 웅 빼줘」로 메인 /reserve/ 칩에서는 숨기고(/reserve/solio/ 전용 쪽 기록 매핑만 유지).
+    { id: 'solio', record: '솔리오', ko: '솔리오 앱', en: 'SOLIO app', mn: 'SOLIO', mainHidden: true },
   ];
 
   // 솔리오 전용 사전예약 쪽(/reserve/solio/ — 11-30 유호님 「솔리오도 사전예약 신청 받는 페이지」). 폼과 동작은 이 쪽과 같고,
