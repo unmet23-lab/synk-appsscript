@@ -20,8 +20,7 @@ test('오리지널5종은 정해진 다섯이고 순서도 고정이다(카피�
   assert.equal(자산.오리지널폴더, 'docs/캐릭터/오리지널5종_화보_20261208');
   assert.equal(자산.오리지널가이드, 'docs/캐릭터/오리지널5종_화보_20261208/가이드.md');
   assert.deepEqual(자산.오리지널목록().map((c) => c.id), 기대5종);
-  assert.deepEqual(자산.오리지널목록()[0], { id: 'mongle', 이름: '몽글', 영문명: 'MONGLE', 종류: ['화보', '누끼'] });
-  for (const c of 자산.오리지널목록().slice(1)) {
+  for (const c of 자산.오리지널목록()) {
     assert.deepEqual(c.종류, ['화보', '누끼', '턴어라운드', '표정시트']);
     assert.equal(c.영문명, c.id.toUpperCase());
   }
@@ -31,7 +30,7 @@ test('가이드와 5종 보유 자산이 모두 디스크에 있고 비어 있�
   const 가이드 = fs.statSync(path.join(루트, 자산.오리지널가이드));
   assert.ok(가이드.isFile() && 가이드.size > 0);
   const 목록 = 보유자산();
-  assert.equal(목록.length, 2 + 4 * 4);
+  assert.equal(목록.length, 5 * 4);
   for (const { id, 종류 } of 목록) {
     const 절대 = 자산.오리지널절대경로(id, 종류);
     assert.equal(절대, path.join(루트, 자산.오리지널경로(id, 종류)));
@@ -46,6 +45,8 @@ test('한글명 · 대소문자 · 앞뒤 공백을 같은 캐릭터로 읽는�
     assert.equal(자산.오리지널경로(이름), 자산.오리지널경로(id));
     assert.equal(자산.오리지널경로(이름, '누끼'), 자산.오리지널경로(id, '누끼'));
   }
+  assert.equal(자산.오리지널경로('몽글', '턴어라운드'), 'docs/캐릭터/오리지널5종_화보_20261208/기준시트/mongle-turnaround.webp');
+  assert.equal(자산.오리지널경로('MONGLE', '표정시트'), 'docs/캐릭터/오리지널5종_화보_20261208/기준시트/mongle-expressions.webp');
   assert.equal(자산.오리지널경로('SOLIO', '턴어라운드'), 'docs/캐릭터/오리지널5종_화보_20261208/기준시트/solio-turnaround.webp');
   assert.equal(자산.오리지널경로('bito', '표정시트'), 'docs/캐릭터/오리지널5종_화보_20261208/기준시트/bito-expressions.webp');
   assert.equal(자산.오리지널경로('  noya  '), 'docs/캐릭터/오리지널5종_화보_20261208/noya-studio-169.webp');
@@ -80,10 +81,15 @@ function webp청크읽기(buf, 파일표시) {
 
 test('공개 WebP 자산에 EXIF · XMP · C2PA · 도구 메타데이터 청크가 없다', () => {
   const 허용청크 = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH']);
-  const 웹피 = 보유자산()
+  const 기본웹피 = 보유자산()
     .map(({ id, 종류 }) => ({ id, 종류, 파일: 자산.오리지널절대경로(id, 종류) }))
     .filter(({ 파일 }) => 파일.endsWith('.webp'));
-  assert.equal(웹피.length, 5 + 4 + 4 + 4);   // 화보 5 · 턴어라운드 4 · 표정시트 4 · 누끼 4
+  const 표정컷웹피 = 기대5종.flatMap((id) =>
+    자산.오리지널표정컷(id).map((e) => ({ id, 종류: '표정컷', 파일: e.absPath })),
+  );
+  const 웹피 = [...기본웹피, ...표정컷웹피];
+  assert.equal(기본웹피.length, 5 + 5 + 5 + 4);   // 화보 5 · 턴어라운드 5 · 표정시트 5 · 누끼 4
+  assert.equal(표정컷웹피.length, 5 * 6);          // 개별 6표정 컷 30종
   for (const { 종류, 파일 } of 웹피) {
     const 표시 = path.relative(루트, 파일);
     const 청크들 = webp청크읽기(fs.readFileSync(파일), 표시);
@@ -106,15 +112,13 @@ test('공개 WebP 자산에 EXIF · XMP · C2PA · 도구 메타데이터 청크
   }
 });
 
-test('없는 캐릭터 · 몽글 미지원 종류 · 모르는 종류는 조용히 물러서지 않고 던진다', () => {
+test('없는 캐릭터 · 모르는 종류는 조용히 물러서지 않고 던진다', () => {
   for (const 틀림 of ['카피바라', 'capybara', '', '   ', null, undefined]) {
     assert.throws(() => 자산.오리지널경로(틀림), (e) => e instanceof Error && /정본에 없다/.test(e.message) && /솔리오/.test(e.message));
   }
-  for (const 종류 of ['턴어라운드', '표정시트']) {
-    assert.throws(() => 자산.오리지널경로('몽글', 종류), (e) => e instanceof Error && /경로/.test(e.message) && /감정경로/.test(e.message));
-  }
   assert.throws(() => 자산.오리지널경로('solio', '영상'), (e) => e instanceof Error && /종류/.test(e.message) && /표정시트/.test(e.message));
   assert.throws(() => 자산.오리지널절대경로('카피바라'), Error);
+  assert.throws(() => 자산.오리지널표정컷('카피바라'), Error);
 });
 
 test('오리지널목록 결과를 고쳐도 모듈 안은 그대로다', () => {

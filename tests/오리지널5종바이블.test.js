@@ -85,7 +85,7 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
   const 바이블 = fs.readFileSync(바이블경로, 'utf8');
   const 가이드 = fs.readFileSync(가이드경로, 'utf8');
 
-  assert.equal(시트.schemaVersion, '1.1');
+  assert.equal(시트.schemaVersion, '1.2');
   assert.equal(시트.dspTool, 'tools/캐릭터음성후처리.py');
   assert.deepEqual(시트.characters.map((c) => c.id), ['mongle', 'solio', 'noya', 'yuzu', 'bito']);
   assert.equal(시트.worldview.fiveLineRule.length, 5);
@@ -203,12 +203,33 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
     assert.equal(c.assets.cutout, 자산.오리지널경로(c.id, '누끼'));
     assert.ok(fs.statSync(path.join(루트, c.assets.hero)).size > 0, `${c.id} 화보 파일 누락`);
     assert.ok(fs.statSync(path.join(루트, c.assets.cutout)).size > 0, `${c.id} 누끼 파일 누락`);
-    const 시트종류목록 = c.id === 'mongle' ? ['화보'] : ['화보', '턴어라운드', '표정시트'];
+    const 시트종류목록 = ['화보', '턴어라운드', '표정시트'];
     assert.equal(c.assets.sheets.length, 시트종류목록.length);
     for (let i = 0; i < 시트종류목록.length; i++) {
       assert.equal(c.assets.sheets[i].path, 자산.오리지널경로(c.id, 시트종류목록[i]));
       assert.ok(fs.statSync(path.join(루트, c.assets.sheets[i].path)).size > 0, `${c.id} 시트 누락: ${c.assets.sheets[i].path}`);
     }
+    // 6표정 정본 사전(expressionCanon) 5종 x 6종 = 30종 완전성·경로 유일성·방어 복사 검증
+    assert.ok(Array.isArray(c.expressionCanon) && c.expressionCanon.length === 6, `${c.id} 6표정 정본 누락`);
+    const 컷키집합 = new Set();
+    const 컷경로집합 = new Set();
+    for (const expr of c.expressionCanon) {
+      assert.ok(expr.key && !컷키집합.has(expr.key), `${c.id} 표정 키 중복 또는 누락: ${expr.key}`);
+      컷키집합.add(expr.key);
+      assert.ok(expr.emotion && expr.eye && expr.body && expr.usage, `${c.id} 표정 설명 누락: ${expr.key}`);
+      const 기대경로 = `docs/캐릭터/오리지널5종_화보_20261208/기준시트/표정컷/${c.id}_${expr.key}.webp`;
+      assert.equal(expr.path, 기대경로, `${c.id} 개별 표정 컷 경로 규격 불일치: ${expr.path}`);
+      assert.ok(!컷경로집합.has(expr.path), `${c.id} 개별 표정 컷 경로 중복: ${expr.path}`);
+      컷경로집합.add(expr.path);
+      const 컷파일 = path.join(루트, expr.path);
+      assert.ok(fs.statSync(컷파일).size > 3000, `${c.id} 개별 표정 컷 누락: ${expr.path}`);
+      assert.ok(바이블.includes(expr.emotion), `캐릭터바이블_상세.md에 ${c.id} 표정 '${expr.emotion}' 미반영`);
+    }
+    const 조회컷 = 자산.오리지널표정컷(c.id);
+    assert.equal(조회컷.length, 6, `${c.id} 마스코트자산.오리지널표정컷 개수 불일치`);
+    assert.equal(new Set(조회컷.map((x) => x.path)).size, 6, `${c.id} 마스코트자산.오리지널표정컷 경로 중복`);
+    조회컷[0].path = 'tampered.webp';
+    assert.equal(자산.오리지널표정컷(c.id)[0].path, c.expressionCanon[0].path, `${c.id} 오리지널표정컷 방어 복사 실패`);
 
     const v = c.soundDesign.voice;
     assert.equal(v.status, 'locked');
