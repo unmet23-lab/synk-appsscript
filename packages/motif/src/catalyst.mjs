@@ -440,15 +440,15 @@ function collectEvidence(state) {
 export function countRecentCatalystProposals(state, now = new Date().toISOString()) {
   const nowMs = toMs(now) ?? Date.now();
   const proposals = Array.isArray(state?.catalyst?.proposals) ? state.catalyst.proposals : null;
-  if (!proposals) {
-    const stored = Number(state?.catalyst?.weekly_proposed_count);
-    return { count: Number.isFinite(stored) && stored > 0 ? stored : 0, template_ids: [] };
-  }
+  // GA13: 원장 접기가 센 값(근거 삭제로 파기된 catalyst_proposed까지 포함)을 우선 반영해 삭제 뒤 상한 우회를 막는다
+  const storedRaw = Number(state?.catalyst?.weekly_proposed_count);
+  const stored = Number.isFinite(storedRaw) && storedRaw > 0 ? Math.floor(storedRaw) : 0;
+  if (!proposals) return { count: stored, template_ids: [] };
   const recent = proposals.filter(p => {
     const ts = toMs(p?.proposed_at);
     return ts !== null && ts > nowMs - CATALYST_WINDOW_MS && ts <= nowMs + 60_000;
   });
-  return { count: recent.length, template_ids: [...new Set(recent.map(p => p.template_id).filter(Boolean))] };
+  return { count: Math.max(recent.length, stored), template_ids: [...new Set(recent.map(p => p.template_id).filter(Boolean))] };
 }
 
 /**
@@ -477,8 +477,10 @@ export function generateCatalystProposals({ state, now = new Date().toISOString(
   // 근거: 고위험 · 민감 원사실 · 금지선과 겹치는 선언은 매칭에서 뺀다
   const evidence = collectEvidence(state).filter(ev => {
     if (ev.sensitivity_tag === 'sensitive_raw' || ev.sensitivity_tag === 'sensitive_derived' || ev.sensitivity_tag === 'third_party') return false;
-    if (HEALTH_SENSITIVE_RAW_RE.test(ev.value)) return false;
-    if (runDeterministicGate({ text: ev.value, channel: 'web_voice', ageStatus }).blocked_high_risk === true) return false;
+    // GA3: NFD 자모 분해 우회를 막도록 NFKC로 정규화한 뒤 검사한다
+    const value = String(ev.value).normalize('NFKC');
+    if (HEALTH_SENSITIVE_RAW_RE.test(value)) return false;
+    if (runDeterministicGate({ text: value, channel: 'in_app', ageStatus }).blocked_high_risk === true) return false;
     if (hitsForbidden(ev.value, forbid)) return false;
     return true;
   });
@@ -596,6 +598,11 @@ export function buildPrebuiltDraft({ proposal, branchId, state, now = new Date()
   if (state?.compartment_id === 'company' && !COMPANY_ALLOWED_INTENTS.includes(t.intent_enum)) return { ok: false, code: 'INTENT_NOT_ALLOWED' };
   const b = t.branches.find(x => x.branch_id === branchId);
   if (!b) return { ok: false, code: 'BRANCH_NOT_FOUND' };
+  // GA14: 제안 뒤 새로 생긴 금지선(forbidden_lines · forbid_list · blocked_topics)과 제목 · 템플릿이 겹치면 초안을 만들지 않는다
+  const forbidNow = extractForbiddenKeywords(state);
+  if (hitsForbidden(proposal.title || '', forbidNow) || hitsForbidden(templateCorpus(t), forbidNow)) {
+    return { ok: false, code: 'FORBIDDEN_TOPIC_BLOCKED' };
+  }
 
   const modes = resolveRuleModes(state);
   const h = modes.honorific;
@@ -643,8 +650,7 @@ export function buildPrebuiltDraft({ proposal, branchId, state, now = new Date()
   lines.push(CATALYST_TEXT.catalystHumanNotice);
 
   // 금지선 원문 · 핵심어가 섞인 줄은 통째로 뺀다(사람 직접 실행 고지는 고정 문구라 유지)
-  const forbid = extractForbiddenKeywords(state);
-  const safeLines = lines.filter(line => line === CATALYST_TEXT.catalystHumanNotice || !line || !hitsForbidden(line, forbid));
+  const safeLines = lines.filter(line => line === CATALYST_TEXT.catalystHumanNotice || !line || !hitsForbidden(line, forbidNow));
   const body_text = safeLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
   const nowMs = toMs(now) ?? Date.now();
@@ -716,7 +722,9 @@ export function computeDraftEditMetrics(originalText, editedText) {
 export function validateCatalystDraftEdit({ editedText, trialTier = 'T1', ageStatus = 'unknown' } = {}) {
   const text = typeof editedText === 'string' ? editedText : String(editedText ?? '');
   if ([...text].length > CATALYST_DRAFT_MAX_CHARS) return { ok: false, code: 'DRAFT_TOO_LONG' };
-  if (runDeterministicGate({ text, channel: 'web_voice', ageStatus }).blocked_high_risk === true) return { ok: false, code: 'HIGH_RISK_BLOCKED' };
-  if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(text)) return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
+  // GA3: NFD로 자모를 풀어 쓴 우회 입력도 같은 글자로 보고 검사한다
+  const probe = text.normalize('NFKC');
+  if (runDeterministicGate({ text: probe, channel: 'in_app', ageStatus }).blocked_high_risk === true) return { ok: false, code: 'HIGH_RISK_BLOCKED' };
+  if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(probe)) return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
   return { ok: true, text };
 }

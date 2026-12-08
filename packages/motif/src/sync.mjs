@@ -882,6 +882,15 @@ export function mergeMotifCompartments({ local, remote, now = new Date().toISOSt
     const remoteEv = existing.ev;
     if (ev.purged === true || remoteEv.purged === true) {
       existing.ev = purgeEvent(ev.purged === true ? ev : remoteEv);
+    } else if (
+      ev.kind === 'catalyst_draft_edited' && remoteEv.kind === 'catalyst_draft_edited'
+      && (ev.payload?.compressed === true) !== (remoteEv.payload?.compressed === true)
+    ) {
+      // GA16: 한쪽이 이미 압축한 수정 사건이면 압축본을 채택해 오래된 중간 본문이 되살아나지 않게 한다
+      if (ev.payload?.compressed === true) {
+        existing.ev = ev;
+        existing.from = 'local';
+      }
     } else if (hasBody(ev) || !hasBody(remoteEv)) {
       existing.ev = ev;
       existing.from = 'local';

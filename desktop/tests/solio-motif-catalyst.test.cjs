@@ -436,7 +436,12 @@ test('main.cjs SOLIO_MOTIF_ACTIONS와 preload.cjs가 촉매 5종을 엄격하게
   await reject('acceptCatalyst', { proposalId: 'cat-1' }, '갈래 없음');
 
   await pass('editCatalystDraft', { proposalId: 'cat-1', draftId: 'draft-1', editedText: '가'.repeat(4000) }, { proposalId: 'cat-1', draftId: 'draft-1', editedText: '가'.repeat(4000) });
-  await reject('editCatalystDraft', { proposalId: 'cat-1', draftId: 'draft-1', editedText: '가'.repeat(4001) }, '4,000자 초과');
+  // A8 · GA15: preload는 UTF-16 길이 32,768까지만 거르고, 코드 포인트 4,000자 상한은 백엔드가 DRAFT_TOO_LONG으로 정확히 판정한다
+  const emoji4000 = '😀'.repeat(4000);
+  assert.equal(emoji4000.length, 8000);
+  await pass('editCatalystDraft', { proposalId: 'cat-1', draftId: 'draft-1', editedText: emoji4000 }, { proposalId: 'cat-1', draftId: 'draft-1', editedText: emoji4000 });
+  await pass('editCatalystDraft', { proposalId: 'cat-1', draftId: 'draft-1', editedText: '😀'.repeat(4001) }, { proposalId: 'cat-1', draftId: 'draft-1', editedText: '😀'.repeat(4001) });
+  await reject('editCatalystDraft', { proposalId: 'cat-1', draftId: 'draft-1', editedText: 'x'.repeat(32769) }, 'UTF-16 32,768 초과');
   await reject('editCatalystDraft', { proposalId: 'cat-1', draftId: 'draft-1', editedText: 42 }, '문자열 아님');
   await reject('editCatalystDraft', { proposalId: 'cat-1', draftId: 'd'.repeat(81), editedText: 'x' }, '초안 ID 80자 초과');
 
@@ -449,4 +454,136 @@ test('main.cjs SOLIO_MOTIF_ACTIONS와 preload.cjs가 촉매 5종을 엄격하게
   await pass('dismissCatalyst', { proposalId: 'cat-1', reason: '가'.repeat(160) }, { proposalId: 'cat-1', reason: '가'.repeat(160) });
   await reject('dismissCatalyst', { proposalId: 'cat-1', reason: '가'.repeat(161) }, '사유 160자 초과');
   await reject('dismissCatalyst', { proposalId: 'cat-1', reason: 3 }, '사유 문자열 아님');
+});
+
+// ═════════════════════════ 구획 A+B 백엔드 3자 교차 검수 회귀(데스크톱) ═════════════════════════
+
+test('R3 A8 · GA15: 이모지 4,000코드포인트 초안은 저장되고 4,001코드포인트는 백엔드가 DRAFT_TOO_LONG으로 거절한다', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    await motif.declareCore({ slotKey: 'recurring_tasks', value: '고객 견적 답장 작성' });
+    let snap = await motif.generateCatalyst({ maxCount: 1 });
+    const p = snap.catalyst.proposals[0];
+    snap = await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId: p.branches[0].branch_id });
+    const d = snap.catalyst.active_drafts[0];
+    const ok = await motif.editCatalystDraft({ proposalId: p.proposal_id, draftId: d.draft_id, editedText: '😀'.repeat(4000) });
+    assert.equal(ok.ok, true, JSON.stringify(ok).slice(0, 200));
+    const tooLong = await motif.editCatalystDraft({ proposalId: p.proposal_id, draftId: d.draft_id, editedText: '😀'.repeat(4001) });
+    assert.deepEqual(tooLong, { ok: false, code: 'DRAFT_TOO_LONG' });
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('R3 A10 · GA14: 금지선 때문에 초안 생성이 실패한 수락을 다시 눌러도 catalyst_accepted가 쌓이지 않고 초안 생성만 다시 시도한다', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    await motif.declareCore({ slotKey: 'recurring_tasks', value: '고객 견적 답장 작성' });
+    let snap = await motif.generateCatalyst({ maxCount: 1 });
+    const p = snap.catalyst.proposals[0];
+    assert.equal(p.template_id, 'quote_reply_kit');
+    // 제안 뒤에 금지선이 생긴다(GA14) → 초안 생성 실패
+    snap = await motif.declareCore({ slotKey: 'forbid_list', value: '견적 이야기는 먼저 꺼내지 마' });
+    assert.equal(snap.ok, true, JSON.stringify(snap).slice(0, 200));
+    const forbidId = (await h.readLedger()).find(e => e.kind === 'core_declared' && e.payload?.slot_key === 'forbid_list').id;
+    const branchId = p.branches[0].branch_id;
+    const first = await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId });
+    assert.equal(first.ok, false);
+    assert.equal(first.code, 'DRAFT_GENERATION_FAILED');
+    assert.equal(first.catalyst_result.code, 'FORBIDDEN_TOPIC_BLOCKED');
+    const retry = await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId });
+    assert.equal(retry.code, 'DRAFT_GENERATION_FAILED');
+    let ledger = await h.readLedger();
+    assert.equal(ledger.filter(e => e.kind === 'catalyst_accepted').length, 1, '재시도해도 수락은 1건');
+    assert.equal(ledger.filter(e => e.kind === 'catalyst_draft_generated').length, 0);
+    assert.ok(!JSON.stringify(first).includes('견적 이야기는 먼저 꺼내지 마'), '금지선 원문 비노출');
+
+    // 금지선을 지우면 재시도에서 초안만 새로 만든다
+    snap = await motif.deleteEvent({ eventId: forbidId });
+    assert.equal(snap.ok, true, JSON.stringify(snap).slice(0, 200));
+    const third = await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId });
+    assert.equal(third.ok, true, JSON.stringify(third).slice(0, 300));
+    assert.equal(third.catalyst_result.draft_generated, true);
+    ledger = await h.readLedger();
+    assert.equal(ledger.filter(e => e.kind === 'catalyst_accepted').length, 1);
+    assert.equal(ledger.filter(e => e.kind === 'catalyst_draft_generated').length, 1);
+    assert.equal(third.catalyst.funnel.accepted, 1);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('R3 CA8 · A7: 촉매 변경은 칸 잠금 안에서 동기화 상태를 dirty로 바꾸고 memory_version을 올리며, 사건에 불투명 ref ID 메타를 싣는다', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    let snap = await motif.declareCore({ slotKey: 'recurring_tasks', value: '고객 견적 답장 작성' });
+    const v0 = snap.memory_version;
+    const syncFile = path.join(motif.storeDir, subjectHashOf('user-cat'), 'personal', 'sync.json');
+    let doc = {};
+    try { doc = JSON.parse(await fsp.readFile(syncFile, 'utf8')); } catch { doc = {}; }
+    await fsp.writeFile(syncFile, JSON.stringify({ ...doc, v: 1, enabled: true, revision: 2, status: 'synced', last_synced_memory_version: v0, pending_cascade_ids: [] }));
+    snap = await motif.generateCatalyst({ maxCount: 1 });
+    assert.equal(snap.catalyst_result.generated, 1);
+    assert.ok(snap.memory_version > v0, `memory_version ${v0} → ${snap.memory_version}`);
+    const after = JSON.parse(await fsp.readFile(syncFile, 'utf8'));
+    assert.notEqual(after.status, 'synced');
+    assert.equal(after.last_synced_memory_version, null);
+
+    const p = snap.catalyst.proposals[0];
+    snap = await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId: p.branches[0].branch_id });
+    const ledger = await h.readLedger();
+    for (const e of ledger.filter(x => CATALYST_KINDS.includes(x.kind))) assert.equal(e.ref_proposal_id, p.proposal_id, e.kind);
+    const gen = ledger.find(e => e.kind === 'catalyst_draft_generated');
+    assert.equal(gen.ref_draft_id, snap.catalyst.active_drafts[0].draft_id);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('R3 GA1: 개인 원본 삭제로 회사 미러 사본이 지워지면 회사 칸 촉매 파생 사건도 함께 물리 파기 + 톰스톤된다', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    await motif.setCompanySync({ enabled: true });
+    let snap = await motif.declareCore({ slotKey: 'conclusion_order', value: '결론 먼저' });
+    const personalSrc = snap.universal_core.conclusion_order.event_id;
+    await motif.declareCore({ slotKey: 'answer_structure', value: '번호 목록으로 정리' });
+    snap = await motif.snapshot({ compartmentId: 'company' });
+    assert.ok(snap.universal_core.conclusion_order, '회사 칸에 미러 사본이 있다');
+    snap = await motif.generateCatalyst({ compartmentId: 'company', maxCount: 1 });
+    assert.equal(snap.catalyst_result.generated, 1, JSON.stringify(snap.catalyst_result));
+    const p = snap.catalyst.proposals[0];
+    snap = await motif.acceptCatalyst({ compartmentId: 'company', proposalId: p.proposal_id, branchId: p.branches[0].branch_id });
+    const d = snap.catalyst.active_drafts[0];
+    const secret = `${d.text}\n회사칸파기확인`;
+    snap = await motif.editCatalystDraft({ compartmentId: 'company', proposalId: p.proposal_id, draftId: d.draft_id, editedText: secret });
+    assert.equal(snap.ok, true);
+    const pre = (await h.readLedger('company')).filter(e => CATALYST_KINDS.includes(e.kind));
+    assert.equal(pre.length, 4, '제안 + 수락 + 초안 + 수정');
+
+    // 개인 칸으로 돌아가 원본 선언을 지운다
+    await motif.setCompartment({ compartmentId: 'personal' });
+    snap = await motif.deleteEvent({ eventId: personalSrc });
+    assert.equal(snap.ok, true, JSON.stringify(snap).slice(0, 200));
+
+    const post = await h.readLedger('company');
+    const byId = new Map(post.map(e => [e.id, e]));
+    const deletedTargets = new Set(post.filter(e => e.kind === 'event_deleted').map(e => e.payload.target_event_id));
+    for (const ev of pre) {
+      assert.equal(byId.get(ev.id).purged, true, `${ev.kind} purged`);
+      assert.equal(byId.get(ev.id).payload, null, `${ev.kind} payload null`);
+      assert.ok(deletedTargets.has(ev.id), `${ev.kind} 톰스톤`);
+    }
+    assert.ok(!JSON.stringify(post).includes('회사칸파기확인'), '회사 칸 수정 본문 0바이트');
+    const company = await motif.snapshot({ compartmentId: 'company' });
+    assert.deepEqual(company.catalyst.proposals, []);
+    assert.deepEqual(company.catalyst.active_drafts, []);
+    const meta = await h.readMeta('company');
+    for (const ev of pre) assert.ok(meta.tombstones.includes(ev.id), `${ev.kind} meta 톰스톤`);
+  } finally {
+    await h.cleanup();
+  }
 });

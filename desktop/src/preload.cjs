@@ -795,7 +795,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
         // 3단계 5단계 선제적 촉매: 식별자 길이 · 초안 4,000자 · 사람 직접 확인(true만) · 넘기기 사유 160자
         case 'generateCatalyst': return {...comp,...(o.maxCount===1||o.maxCount===2?{maxCount:o.maxCount}:{})};
         case 'acceptCatalyst': return str(o.proposalId,80)&&str(o.branchId,40)?{...comp,proposalId:o.proposalId,branchId:o.branchId}:null;
-        case 'editCatalystDraft': return str(o.proposalId,80)&&str(o.draftId,80)&&typeof o.editedText==='string'&&o.editedText.length<=4000?{...comp,proposalId:o.proposalId,draftId:o.draftId,editedText:o.editedText}:null;
+        case 'editCatalystDraft': return str(o.proposalId,80)&&str(o.draftId,80)&&typeof o.editedText==='string'&&o.editedText.length<=32768?{...comp,proposalId:o.proposalId,draftId:o.draftId,editedText:o.editedText}:null;
         case 'markCatalystUsed': return str(o.proposalId,80)&&str(o.draftId,80)&&o.humanConfirmed===true?{...comp,proposalId:o.proposalId,draftId:o.draftId,humanConfirmed:true}:null;
         case 'dismissCatalyst': return str(o.proposalId,80)&&(o.reason===undefined||(typeof o.reason==='string'&&o.reason.length<=160))?{...comp,proposalId:o.proposalId,...(o.reason!==undefined?{reason:o.reason}:{})}:null;
         case 'setCompanySync': return typeof o.enabled==='boolean'?{enabled:o.enabled}:null;

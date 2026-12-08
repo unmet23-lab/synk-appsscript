@@ -235,7 +235,8 @@ export function selectStrataRecommendations({
   if (vessel !== 'education') {
     return { allowed: false, reason: 'STRATA_EDUCATION_ONLY', items: [] };
   }
-  const targetLevel = Math.max(1, Math.min(6, Number(topikLevel) || 1));
+  // A11: 소수 급수(예: 2.9)는 내려 정수 급수로 본다
+  const targetLevel = Math.max(1, Math.min(6, Math.floor(Number(topikLevel) || 1)));
   const nodes = Array.isArray(strataMap?.nodes) ? strataMap.nodes : [];
   const edges = Array.isArray(strataMap?.edges) ? strataMap.edges : [];
   const byId = new Map(nodes.filter(n => n && typeof n.id === 'string').map(n => [n.id, n]));
@@ -262,7 +263,8 @@ export function selectStrataRecommendations({
     if (placed.has(id) || mastered.has(id) || visiting.has(id)) return;
     visiting.add(id);
     for (const pre of prereqsOf.get(id) || []) {
-      if (!mastered.has(pre)) place(pre, 'prerequisite', id);
+      // A11: 선행 노드 승격도 현재 급수 대역(fits) 안에 들 때만 올린다
+      if (!mastered.has(pre) && fits(byId.get(pre))) place(pre, 'prerequisite', id);
     }
     visiting.delete(id);
     if (placed.has(id)) return;

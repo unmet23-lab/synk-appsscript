@@ -1273,6 +1273,33 @@ function createDesktopSolioMotif({
   }
 
   // GB3: 항상 personal -> company 고정 중첩 락 안에서 최신 personal 원장을 직접 읽어 동기화(삭제된 본문 부활 0건!)
+  // GA1: 개인 원본 삭제로 회사 칸 미러 사본이 지워질 때, 그 사본을 근거로 회사 칸에 생긴 촉매 파생 사건 전이 폐포를
+  //      payload 물리 제거 + event_deleted 톰스톤으로 함께 파기한다(이미 톰스톤이 있는 사건은 다시 남기지 않는다)
+  function purgeCompanyCatalystCascade(core, who, cEvents, removedMirrorIds, cMeta) {
+    const seeds = Array.isArray(removedMirrorIds) ? removedMirrorIds.filter(id => typeof id === 'string') : [];
+    if (!seeds.length) return cEvents;
+    const ids = core.collectCascadeCatalystEventIds(cEvents, seeds);
+    if (!ids.length) return cEvents;
+    const tombstoned = new Set(cEvents
+      .filter(ev => ev && ev.kind === 'event_deleted' && typeof ev.payload?.target_event_id === 'string')
+      .map(ev => ev.payload.target_event_id));
+    const stripped = core.stripDeletedPayloads(cEvents, ids);
+    const epoch = Math.max(Number(cMeta?.wipe_epoch) || 0, finalizedEpochOf(cEvents));
+    for (const targetId of ids) {
+      if (tombstoned.has(targetId)) continue;
+      stripped.push(core.createEvent({
+        id: `ev-${randomUUID().slice(0, 12)}`,
+        ts: now(),
+        kind: 'event_deleted',
+        subject_id: who.id,
+        compartment_id: 'company',
+        wipe_epoch: epoch,
+        payload: { target_event_id: targetId },
+      }));
+    }
+    return stripped;
+  }
+
   async function syncCompanyFromPersonalLocked(core, who, { deletedPersonalEventIds = [], wipeAllPersonal = false, onlyIfPendingCascade = false } = {}) {
     return withFileLock(cLockOf(who.subjectHash, 'personal'), async () => {
       const pMeta = await readMeta(who.subjectHash, 'personal', who.initialAgeStatus);
@@ -1320,10 +1347,12 @@ function createDesktopSolioMotif({
         if (companyGuarded || cMeta.pending_wipe) {
           if (!cascadeOnly) return;
           const cur = await readEvents(who.subjectHash, 'company');
-          const pruned = core.cascadePersonalDeletionToCompany(cur, {
+          const cut = core.cascadePersonalDeletionToCompany(cur, {
             deletedPersonalEventIds,
             wipeAllPersonal: wipeAllPersonal || personalWiping,
-          }).events;
+          });
+          // GA1: 지운 개인 사본에서 파생된 회사 칸 촉매 사건(제안 · 수락 · 초안 · 수정 · 사용 · 기각)도 함께 물리 파기 + 톰스톤
+          const pruned = purgeCompanyCatalystCascade(core, who, cut.events, cut.purgedIds, cMeta);
           if (eventSignature(pruned) !== eventSignature(cur)) {
             const persisted = await persistDerivedState(core, who, 'company', pruned, cMeta);
             // 보호 상태 표식(meta에만 있는 연령 보호 · 격리 · 유예)은 사본 정리로 내려가지 않게 그대로 둔다
@@ -1340,8 +1369,10 @@ function createDesktopSolioMotif({
         }
         let cEvents = await readEvents(who.subjectHash, 'company');
 
-        if (wipeAllPersonal || deletedPersonalEventIds.length) {
-          cEvents = core.cascadePersonalDeletionToCompany(cEvents, { deletedPersonalEventIds, wipeAllPersonal }).events;
+        if (wipeAllPersonal || personalWiping || deletedPersonalEventIds.length) {
+          const cut = core.cascadePersonalDeletionToCompany(cEvents, { deletedPersonalEventIds, wipeAllPersonal: wipeAllPersonal || personalWiping });
+          // GA1: 지운 개인 사본에서 파생된 회사 칸 촉매 사건까지 같은 쓰기에서 물리 파기 + 톰스톤
+          cEvents = purgeCompanyCatalystCascade(core, who, cut.events, cut.purgedIds, cMeta);
         }
         // 기존 개인 미러 사본을 비우고 최신 personal 상태 기준으로 재계산
         cEvents = core.cascadePersonalDeletionToCompany(cEvents, { wipeAllPersonal: true }).events;
@@ -1704,7 +1735,7 @@ function createDesktopSolioMotif({
 
   // GB7/CB2: 공통 쓰기 게이트 — pending_wipe / pending_under_14_confirm / storage_frozen_under_14 / access_quarantined 원천 차단!
   // GA1 · A3: onBeforeLedgerFail은 원장 교체(writeEvents)가 성공하기 전에 실패했을 때만 같은 칸 잠금 안에서 부른다
-  async function appendEventsLocked(core, who, compartmentId, buildEventsFn, { allowDuringGuard = false, persistOpts = {}, onBeforeLedgerFail = null } = {}) {
+  async function appendEventsLocked(core, who, compartmentId, buildEventsFn, { allowDuringGuard = false, persistOpts = {}, onBeforeLedgerFail = null, markSyncDirty = false } = {}) {
     return withFileLock(cLockOf(who.subjectHash, compartmentId), async () => {
       if (!sameLogin(who)) return { ok: false, code: 'AUTH_CHANGED' };
       const meta = await readMeta(who.subjectHash, compartmentId, who.initialAgeStatus);
@@ -1746,6 +1777,8 @@ function createDesktopSolioMotif({
             if (typeof userCommitted === 'function') userCommitted();
           },
         });
+        // CA8: 촉매 변경은 같은 칸 잠금 안에서 동기화 상태를 '올릴 것 있음'으로 바꾼다(실패를 삼키지 않는다)
+        if (markSyncDirty) await markCatalystSyncDirtyLocked(who, compartmentId);
         return { ok: true, ...persisted, extra: built.extra || {} };
       } catch (err) {
         await failBeforeCommit();
@@ -2904,17 +2937,18 @@ function createDesktopSolioMotif({
     return res && res.ok === false && CATALYST_GUARD_CODES.has(res.code) ? { ok: false, code: 'MOTIF_LOCKED' } : res;
   }
 
-  // 클라우드 동기화가 켜져 있으면 촉매 사건(memory_version을 올리지 않는다)도 '올릴 것 있음'으로 표시한다
-  async function markCatalystSyncDirty(who, compartmentId) {
-    const sdoc = await readSync(who.subjectHash, compartmentId).catch(() => null);
+  // 클라우드 동기화가 켜져 있으면 촉매 사건도 '올릴 것 있음'으로 표시한다.
+  // CA8: appendEventsLocked의 칸 잠금 안에서만 부른다(잠금을 다시 잡지 않고, 실패를 삼키지 않는다)
+  async function markCatalystSyncDirtyLocked(who, compartmentId) {
+    const sdoc = await readSync(who.subjectHash, compartmentId);
     if (sdoc?.enabled !== true) return;
-    await updateSync(who.subjectHash, compartmentId, d => {
+    await updateSyncLocked(who.subjectHash, compartmentId, d => {
       if (d.enabled === true) {
         d.last_synced_memory_version = null;
         if (d.status === 'synced' || d.status === 'off') d.status = 'dirty';
       }
       return d;
-    }).catch(() => {});
+    });
   }
 
   function catalystEvent(core, who, compartmentId, curState, kind, payload) {
@@ -2926,13 +2960,15 @@ function createDesktopSolioMotif({
       compartment_id: compartmentId,
       sensitivity_tag: compartmentId === 'company' ? 'work_strength' : 'daily_taste',
       wipe_epoch: curState.wipe_epoch,
+      // A7 · GA2: payload가 지워져도 연쇄 파기를 따라가는 불투명 ID 메타(사용자 글 0바이트)
+      ref_proposal_id: typeof payload?.proposal_id === 'string' ? payload.proposal_id : null,
+      ref_draft_id: typeof payload?.draft_id === 'string' ? payload.draft_id : null,
       payload,
     });
   }
 
   async function finishCatalyst(core, who, compartmentId, res, extra = null) {
     if (!res.ok) return catalystLockedCode(res);
-    await markCatalystSyncDirty(who, compartmentId);
     const snap = await buildSnapshotFor(core, who, compartmentId);
     return extra && snap?.ok !== false ? { ...snap, catalyst_result: extra } : snap;
   }
@@ -2978,7 +3014,7 @@ function createDesktopSolioMotif({
             done_criteria: p.done_criteria,
           })),
         };
-      });
+      }, { markSyncDirty: true });
       // 새 제안 0건(상한 · 근거 없음)은 원장을 바꾸지 않고 현재 화면과 사유만 돌려준다
       if (res?.ok === true && res.noop === true) {
         const snap = await buildSnapshotFor(core, who, compartmentId);
@@ -2995,7 +3031,7 @@ function createDesktopSolioMotif({
       if (!CATALYST_ID_RE.test(proposalId) || !CATALYST_BRANCH_RE.test(branchId)) return { ok: false, code: 'VALUE' };
       if (await isCatalystE2eLocked(who, compartmentId)) return { ok: false, code: 'E2E_MODE_LOCKED' };
       let outcome = null;
-      const res = await appendEventsLocked(core, who, compartmentId, ({ curState, meta }) => {
+      const res = await appendEventsLocked(core, who, compartmentId, ({ events, curState, meta }) => {
         if (catalystGuardedMeta(meta) || core.isCatalystGuarded(curState)) return { error: { ok: false, code: 'MOTIF_LOCKED' } };
         const proposal = curState.catalyst.proposals.find(p => p.proposal_id === proposalId);
         if (!catalystActive(proposal)) return { error: { ok: false, code: 'PROPOSAL_NOT_FOUND' } };
@@ -3008,7 +3044,10 @@ function createDesktopSolioMotif({
           outcome = { accepted: true, draft_generated: true, draft_id: existing.draft_id, reused: true };
           return { error: { ok: true, noop: true } };
         }
-        const accepted = catalystEvent(core, who, compartmentId, curState, 'catalyst_accepted', {
+        // A10: 같은 (proposal_id, branch_id) 수락이 이미 원장에 있으면(초안 생성 실패 뒤 재시도) 수락을 다시 붙이지 않는다
+        const alreadyAccepted = events.some(ev => ev && ev.kind === 'catalyst_accepted' && ev.purged !== true && ev.payload
+          && ev.payload.proposal_id === proposalId && ev.payload.branch_id === branchId);
+        const accepted = alreadyAccepted ? null : catalystEvent(core, who, compartmentId, curState, 'catalyst_accepted', {
           proposal_id: proposal.proposal_id,
           template_id: proposal.template_id,
           branch_id: branchId,
@@ -3023,11 +3062,11 @@ function createDesktopSolioMotif({
         // 수락은 기록하되 초안 생성이 실패하면 draft_generated를 남기지 않는다(퍼널에서 수락과 초안 생성을 따로 센다)
         if (!draft || draft.ok !== true) {
           outcome = { accepted: true, draft_generated: false, code: draft?.code || 'DRAFT_GENERATION_FAILED' };
-          return { append: [accepted] };
+          return accepted ? { append: [accepted] } : { error: { ok: true, noop: true } };
         }
-        outcome = { accepted: true, draft_generated: true, draft_id: draft.draft_id };
+        outcome = { accepted: true, draft_generated: true, draft_id: draft.draft_id, ...(alreadyAccepted ? { accept_reused: true } : {}) };
         return {
-          append: [accepted, catalystEvent(core, who, compartmentId, curState, 'catalyst_draft_generated', {
+          append: [...(accepted ? [accepted] : []), catalystEvent(core, who, compartmentId, curState, 'catalyst_draft_generated', {
             proposal_id: proposal.proposal_id,
             branch_id: branchId,
             draft_id: draft.draft_id,
@@ -3035,9 +3074,12 @@ function createDesktopSolioMotif({
             draft_text: draft.body_text,
           })],
         };
-      });
+      }, { markSyncDirty: true });
       if (res?.ok === true && res.noop === true) {
         const snap = await buildSnapshotFor(core, who, compartmentId);
+        if (snap?.ok !== false && outcome && outcome.draft_generated === false) {
+          return { ...snap, catalyst_result: outcome, ok: false, code: 'DRAFT_GENERATION_FAILED' };
+        }
         return snap?.ok === false ? snap : { ...snap, catalyst_result: outcome };
       }
       const out = await finishCatalyst(core, who, compartmentId, res, outcome);
@@ -3103,7 +3145,7 @@ function createDesktopSolioMotif({
         });
         nextEvents.push(edited);
         return { nextEvents };
-      });
+      }, { markSyncDirty: true });
       if (res?.ok === true && res.noop === true) {
         const snap = await buildSnapshotFor(core, who, compartmentId);
         return snap?.ok === false ? snap : { ...snap, catalyst_result: outcome };
@@ -3133,7 +3175,7 @@ function createDesktopSolioMotif({
             human_confirmed: true,
           })],
         };
-      });
+      }, { markSyncDirty: true });
       return finishCatalyst(core, who, compartmentId, res, { used: true });
     }, { compartmentId: input?.compartmentId, mutate: true });
   }
@@ -3161,7 +3203,7 @@ function createDesktopSolioMotif({
             reason,
           })],
         };
-      });
+      }, { markSyncDirty: true });
       return finishCatalyst(core, who, compartmentId, res, { dismissed: true });
     }, { compartmentId: input?.compartmentId, mutate: true });
   }

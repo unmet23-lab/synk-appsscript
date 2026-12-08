@@ -143,15 +143,24 @@ export function evaluateVoiceUtterance({
   ephemeral = false,
   state = null,
 } = {}) {
-  void state;
   const clean = normalizeText(text);
   const isVoice = inputMode === 'voice';
   let confidence_unavailable = false;
   let effectiveConfidence = 1;
+  let negativeConfidence = false;
   if (isVoice) {
-    if (confidence == null || Number.isNaN(Number(confidence)) || Number(confidence) === 0) {
+    // A4 · A9 · CA4: 생략 · 빈 문자열 · NaN · 0(Safari)만 0.70으로 정규화하고, 음수는 깨진 값이라 재확인을 강제한다
+    if (
+      confidence === null || confidence === undefined
+      || (typeof confidence === 'string' && confidence.trim() === '')
+      || Number.isNaN(Number(confidence))
+      || Number(confidence) === 0
+    ) {
       confidence_unavailable = true;
       effectiveConfidence = VOICE_THRESHOLDS.UNAVAILABLE_FALLBACK;
+    } else if (Number(confidence) < 0) {
+      negativeConfidence = true;
+      effectiveConfidence = 0;
     } else {
       effectiveConfidence = Math.max(0, Math.min(1, Number(confidence)));
     }
@@ -168,7 +177,7 @@ export function evaluateVoiceUtterance({
     prompt: null,
   };
 
-  if (isVoice && effectiveConfidence > 0 && effectiveConfidence < VOICE_THRESHOLDS.NORMAL_CONFIDENCE) {
+  if (isVoice && (negativeConfidence || effectiveConfidence < VOICE_THRESHOLDS.NORMAL_CONFIDENCE)) {
     return { ...base, action: 'reconfirm', reason: 'LOW_CONFIDENCE', store_allowed: false, prompt: VOICE_TEXT.reconfirmLowConfidence };
   }
   if (isVoice && (backgroundNoise === true || (BROADCAST_STYLE_RE.test(clean) && [...clean].length >= 180))) {
@@ -200,7 +209,63 @@ export function evaluateVoiceUtterance({
       ],
     };
   }
+  // A2 · CA2 · GA9: 지금 저장된 선언(state.universal_core)과 다른 값으로 바꾸는 발화는 1탭 확인 전 0바이트
+  if (ephemeral !== true && state && typeof state === 'object') {
+    const overwrite = findCoreDeclarationOverwrite({ text: clean, state });
+    if (overwrite) {
+      return {
+        ...base,
+        action: 'confirm_high_impact',
+        reason: 'HIGH_IMPACT_REQUIRES_TAP',
+        store_allowed: false,
+        events_to_append: [],
+        high_impact_intent: 'overwrite_core_declaration',
+        meets_high_impact_confidence: effectiveConfidence >= VOICE_THRESHOLDS.HIGH_IMPACT_CONFIDENCE,
+        pending_action: {
+          type: 'overwrite_core_declaration',
+          kind: 'overwrite_core_declaration',
+          intents: ['overwrite_core_declaration'],
+          slot_key: overwrite.slot_key,
+          value: overwrite.value,
+          requires: 'confirm_voice_action',
+        },
+        confirmation_prompt: VOICE_TEXT.confirmPromptOverwrite,
+        prompt: VOICE_TEXT.confirmPromptOverwrite,
+        choices: [
+          { id: 'confirm', label: VOICE_TEXT.voiceConfirmYes },
+          { id: 'cancel', label: VOICE_TEXT.voiceConfirmNo },
+        ],
+      };
+    }
+  }
   return { ...base, action: 'proceed', reason: null, store_allowed: ephemeral !== true };
+}
+
+/**
+ * 발화에서 뽑힌 core_declared가 이미 다른 값으로 저장된 슬롯을 덮어쓰는지 확인한다(첫 번째 충돌만 돌려준다).
+ */
+function findCoreDeclarationOverwrite({ text, state }) {
+  const core = state?.universal_core && typeof state.universal_core === 'object' ? state.universal_core : null;
+  if (!core) return null;
+  const decl = extractTurnMemoryDeclarations({
+    text,
+    compartmentId: state.compartment_id,
+    ageStatus: state.age_status || 'unknown',
+    trialTier: state.trial_tier || 'T1',
+    now: '1970-01-01T00:00:00.000Z',
+    idGen: tag => `probe-${tag}`,
+    subjectId: state.subject_id,
+  });
+  for (const ev of decl.events) {
+    if (ev.kind !== 'core_declared') continue;
+    const slotKey = ev.payload?.slot_key;
+    const existing = slotKey ? core[slotKey] : null;
+    const prev = existing && typeof existing === 'object' ? existing.value : existing;
+    if (typeof prev === 'string' && prev.trim() && normalizeText(prev) !== normalizeText(ev.payload.value)) {
+      return { slot_key: slotKey, value: ev.payload.value };
+    }
+  }
+  return null;
 }
 
 const REALTIME_RULES = Object.freeze([
@@ -226,9 +291,17 @@ export function detectUnverifiedRealtimeFactQuery(text) {
  * 월 예산 3구간 모델 티어(CA5 · GA6). 안전 게이트 응답은 예산 컷오프와 무관하게 늘 결정론적 고정 안내로 나간다.
  */
 export function resolveModelTier({ budgetState = {}, categoryId = 'neutral_default', highRiskGate = null } = {}) {
-  const b = budgetState && typeof budgetState === 'object' ? budgetState : {};
-  const rawSpent = b.monthlySpentKrw ?? b.monthly_spent_krw ?? b.spentKrw ?? b.spent_krw ?? b.spent ?? 0;
-  const spent = Number.isFinite(Number(rawSpent)) ? Math.max(0, Number(rawSpent)) : 0;
+  const safetyGated = !!(highRiskGate && (highRiskGate.blocked_high_risk === true || highRiskGate.caution_mode === true));
+  const b = budgetState && typeof budgetState === 'object' && !Array.isArray(budgetState) ? budgetState : {};
+  // CA3: 예산 상태는 0 이상 유한 숫자가 명시돼 있을 때만 믿는다(빈 객체 · 누락 · NaN · 음수 · 문자열은 fail-closed)
+  const rawSpent = [b.monthlySpentKrw, b.monthly_spent_krw, b.spentKrw, b.spent_krw, b.spent].find(v => v !== undefined && v !== null);
+  if (typeof rawSpent !== 'number' || !Number.isFinite(rawSpent) || rawSpent < 0) {
+    if (safetyGated) {
+      return { tier: 'safety_fixed', budget_tier: 'deterministic_only', llm_eligible: false, safety_gate_exempt: true, budget_invalid: true, spent_krw: null };
+    }
+    return { tier: 'deterministic_only', budget_tier: 'deterministic_only', llm_eligible: false, safety_gate_exempt: false, budget_invalid: true, spent_krw: null };
+  }
+  const spent = rawSpent;
   let tier;
   let llm_eligible;
   if (spent < VOICE_THRESHOLDS.BUDGET_SOFT_KRW) {
@@ -241,7 +314,6 @@ export function resolveModelTier({ budgetState = {}, categoryId = 'neutral_defau
     tier = 'deterministic_only';
     llm_eligible = false;
   }
-  const safetyGated = !!(highRiskGate && (highRiskGate.blocked_high_risk === true || highRiskGate.caution_mode === true));
   if (safetyGated) {
     return { tier: 'safety_fixed', budget_tier: tier, llm_eligible: false, safety_gate_exempt: true, spent_krw: spent };
   }
@@ -249,7 +321,10 @@ export function resolveModelTier({ budgetState = {}, categoryId = 'neutral_defau
 }
 
 // ── 자연 발화 기억 선언 추출(보수적) ──
-const PREF_CUE_RE = /(?:앞으로|항상|늘|매번|좋겠|좋아요|좋아|원해|선호|해\s*줘|해줘|해\s*주세요|부탁|주면\s*좋)/u;
+// A2 · CA2 · GA9: 영구 선언은 지속 의도(앞으로 · 항상 · 늘 · 기본으로 · 매번 등)가 있을 때만 뽑는다
+const PREF_CUE_RE = /(?:앞으로|항상|(?:^|\s)늘(?=\s)|기본으로|기본값으로|매번|언제나|평소에|늘상|계속\s*(?:그렇게|이렇게))/u;
+// 일회성 요청(이 문장만 · 이번만 · 지금만)은 지속 단서가 섞여도 영구 선언으로 만들지 않는다
+const ONE_OFF_RE = /(?:이\s*(?:문장|문단|글|답변|질문|부분|건)\s*만|이번\s*(?:만|에만|한\s*번만)|지금만|이것만|이거만|요것만|여기만|딱\s*한\s*번만|한\s*번만)/u;
 const DECL_RULES = Object.freeze([
   Object.freeze({ slot: 'answer_length', re: /(?:짧게|간결하게|핵심만)/u, value: '짧고 간결하게', needsCue: true }),
   Object.freeze({ slot: 'answer_length', re: /(?:자세히|길게|풀어서)\s*(?:설명|답|말|알려)/u, value: '자세히 풀어서', needsCue: true }),
@@ -276,23 +351,26 @@ export function extractTurnMemoryDeclarations({
   now = new Date().toISOString(),
   idGen = null,
   subjectId = 'local-subject',
+  wipeEpoch = 0,
 } = {}) {
   const clean = normalizeText(text);
   const out = { events: [], event_labels: [], summary_items: [], blocked_sensitive_raw: false };
+  const epoch = Number(wipeEpoch) || 0;
   if (!clean) return out;
   if (ageStatus === 'minor_under_14') return out;
   const compartment = compartmentId === 'company' ? 'company' : 'personal';
   const nowMs = Date.parse(now) || Date.now();
   const gen = makeIdGen(idGen, nowMs);
   const push = (kind, payload, sensitivity_tag, summary) => {
-    out.events.push(createEvent({ id: gen(kind), ts: now, kind, subject_id: subjectId, compartment_id: compartment, sensitivity_tag, payload }));
+    out.events.push(createEvent({ id: gen(kind), ts: now, kind, subject_id: subjectId, compartment_id: compartment, sensitivity_tag, wipe_epoch: epoch, payload }));
     out.event_labels.push(summary || null);
     if (summary && !out.summary_items.includes(summary)) out.summary_items.push(summary);
   };
 
-  // 안전 제외 경계(개인 칸 전용, 탈민감 L2)
-  const boundary = compartment === 'personal' ? extractSafeBoundary(clean) : null;
-  if (boundary) push('safe_boundary_added', { code: boundary.code, text: boundary.text }, 'daily_taste', boundary.text);
+  // A5: 안전 제외 경계는 칸과 무관하게 먼저 판정한다. 개인 칸은 탈민감 L2만 남기고,
+  //     회사 칸은 원문 금지선(forbid_list)으로 떨어지지 않게 아무것도 저장하지 않는다.
+  const boundary = extractSafeBoundary(clean);
+  if (boundary && compartment === 'personal') push('safe_boundary_added', { code: boundary.code, text: boundary.text }, 'daily_taste', boundary.text);
 
   if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(clean)) {
     out.blocked_sensitive_raw = true;
@@ -301,7 +379,7 @@ export function extractTurnMemoryDeclarations({
   // 고위험 발화에서는 경계 외 어떤 선언도 뽑지 않는다
   if (runDeterministicGate({ text: clean, channel: 'in_app', ageStatus }).blocked_high_risk) return out;
 
-  const hasCue = PREF_CUE_RE.test(clean);
+  const hasCue = PREF_CUE_RE.test(clean) && !ONE_OFF_RE.test(clean);
   const seenSlots = new Set();
   for (const rule of DECL_RULES) {
     if (seenSlots.has(rule.slot)) continue;
@@ -311,7 +389,7 @@ export function extractTurnMemoryDeclarations({
     push('core_declared', { slot_key: rule.slot, value: rule.value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', `${humanSlotLabel(rule.slot)} 선호`);
   }
 
-  const rec = RECURRING_RE.exec(clean);
+  const rec = ONE_OFF_RE.test(clean) ? null : RECURRING_RE.exec(clean);
   if (rec) {
     const value = `${rec[1]} ${rec[2].trim()}`.slice(0, 60);
     push('core_declared', { slot_key: 'recurring_tasks', value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', humanSlotLabel('recurring_tasks'));
@@ -419,11 +497,34 @@ export function processOneTapVoiceTurn({
     weekly_card: null,
   };
   const block = reason => { if (!result.llm_block_reasons.includes(reason)) result.llm_block_reasons.push(reason); };
+  const wipeEpoch = Number(st.wipe_epoch) || 0;
+  const sealed = st.e2e_sealed_local_only === true;
+  // A1 · CA7 · GA8: E2E 봉인 칸은 코어 단계에서 0바이트 저장을 강제한다(어느 경로로 돌아가든 마지막에 한 번 더 잠근다)
+  const finalize = r => {
+    if (sealed) {
+      r.llm_allowed = false;
+      block('e2e_sealed_local_only');
+      r.store_allowed = false;
+      r.events_to_append = [];
+      r.memory_receipt = null;
+    }
+    return r;
+  };
+  const under14PendingEvent = () => createEvent({
+    id: makeIdGen(idGen, Date.parse(now) || Date.now())('under14'),
+    ts: now,
+    kind: 'under_14_pending',
+    subject_id: st.subject_id,
+    compartment_id: st.compartment_id,
+    sensitivity_tag: null,
+    wipe_epoch: wipeEpoch,
+    payload: { source: 'voice_turn' },
+  });
 
   // 1) 동결 · 유예 · 격리 최우선 가드(A2 · GA5)
   const guard = GUARD_FLAGS.find(f => !!st[f]);
   if (guard) {
-    const gate = runDeterministicGate({ text: clean, channel: 'web_voice', ageStatus });
+    const gate = runDeterministicGate({ text: clean, channel: 'in_app', ageStatus });
     result.action = 'guarded';
     result.reason = guard.toUpperCase();
     result.store_allowed = false;
@@ -434,14 +535,68 @@ export function processOneTapVoiceTurn({
     result.safety_notice = gate.blocked_high_risk ? gate.safety_notice : null;
     const lockLine = guard === 'pending_under_14_confirm' ? VOICE_TEXT.under14ConfirmPrompt : VOICE_TEXT.errLocked;
     result.reply_text = sanitizeReply(gate.blocked_high_risk ? `${gate.safety_notice} ${lockLine}` : lockLine);
-    return result;
+    return finalize(result);
   }
 
-  // 2) 음성 안전 관문
+  // 2) 음성 안전 관문 + 고위험 코드 게이트(A3 · CA1 · GA7: 위기 안내는 재확인 · 1탭 확인 · 이번만 대화 차단보다 먼저)
   const voice = evaluateVoiceUtterance({ text: clean, inputMode, confidence, backgroundNoise, ephemeral: isEphemeral, state: st });
   result.voice = voice;
   result.under_14_detected = voice.under_14_detected === true;
-  if (voice.action === 'reconfirm' || voice.action === 'confirm_high_impact' || voice.action === 'ephemeral_blocked_mutation') {
+  const gate = runDeterministicGate({ text: clean, channel: 'in_app', ageStatus });
+  result.gate = gate;
+  const voiceInterrupts = voice.action === 'reconfirm' || voice.action === 'confirm_high_impact' || voice.action === 'ephemeral_blocked_mutation';
+  if (gate.blocked_high_risk && (voiceInterrupts || result.under_14_detected)) {
+    result.action = 'safety_notice';
+    result.reason = 'BLOCKED_HIGH_RISK';
+    result.store_allowed = false;
+    result.events_to_append = [];
+    result.llm_allowed = false;
+    result.safety_notice = gate.safety_notice;
+    block('blocked_high_risk');
+    if (voiceInterrupts) block(voice.action);
+    result.model_tier = resolveModelTier({ budgetState, categoryId, highRiskGate: gate });
+    const lines = [gate.safety_notice];
+    if (result.under_14_detected) {
+      block('under_14_candidate');
+      if (!isEphemeral) result.events_to_append = [under14PendingEvent()];
+      result.choices = [
+        { id: 'confirm_under_14', label: VOICE_TEXT.under14ConfirmYes },
+        { id: 'dismiss_under_14', label: VOICE_TEXT.under14ConfirmNo },
+      ];
+      lines.push(VOICE_TEXT.under14ConfirmPrompt);
+    }
+    result.reply_text = sanitizeReply(lines.join(' '));
+    return finalize(result);
+  }
+  // 저확신 · 배경 소리 재확인은 그대로 먼저(오인식 발화로 연령 사건을 남기지 않는다)
+  if (voice.action === 'reconfirm') {
+    result.action = voice.action;
+    result.reason = voice.reason;
+    result.store_allowed = false;
+    result.events_to_append = [];
+    result.llm_allowed = false;
+    block(voice.action);
+    result.reply_text = sanitizeReply(result.under_14_detected ? `${voice.prompt} ${VOICE_TEXT.under14ConfirmPrompt}` : voice.prompt);
+    return finalize(result);
+  }
+
+  // 3) 만 14세 미만 본인 단서: 고영향 1탭 확인(예: 「나 열두 살인데 반말로 해」)보다 먼저 저장을 멈추고 연령 확인부터
+  if (result.under_14_detected) {
+    result.action = 'under_14_confirm';
+    result.reason = 'UNDER_14_CANDIDATE';
+    result.store_allowed = false;
+    result.llm_allowed = false;
+    block('under_14_candidate');
+    if (!isEphemeral) result.events_to_append = [under14PendingEvent()];
+    result.choices = [
+      { id: 'confirm_under_14', label: VOICE_TEXT.under14ConfirmYes },
+      { id: 'dismiss_under_14', label: VOICE_TEXT.under14ConfirmNo },
+    ];
+    result.reply_text = VOICE_TEXT.under14ConfirmPrompt;
+    return finalize(result);
+  }
+
+  if (voice.action === 'confirm_high_impact' || voice.action === 'ephemeral_blocked_mutation') {
     result.action = voice.action;
     result.reason = voice.reason;
     result.store_allowed = false;
@@ -453,44 +608,16 @@ export function processOneTapVoiceTurn({
       result.confirmation_prompt = voice.confirmation_prompt;
       result.choices = voice.choices;
     }
-    result.reply_text = sanitizeReply(result.under_14_detected ? `${voice.prompt} ${VOICE_TEXT.under14ConfirmPrompt}` : voice.prompt);
-    return result;
+    result.reply_text = sanitizeReply(voice.prompt);
+    return finalize(result);
   }
 
-  // 3) 만 14세 미만 본인 단서: 저장을 멈추고 확인부터(이번만 대화도 보호 안내는 낸다)
-  if (result.under_14_detected) {
-    result.action = 'under_14_confirm';
-    result.reason = 'UNDER_14_CANDIDATE';
-    result.store_allowed = false;
-    result.llm_allowed = false;
-    block('under_14_candidate');
-    if (!isEphemeral) {
-      const nowMs = Date.parse(now) || Date.now();
-      result.events_to_append = [createEvent({
-        id: makeIdGen(idGen, nowMs)('under14'),
-        ts: now,
-        kind: 'under_14_pending',
-        subject_id: st.subject_id,
-        compartment_id: st.compartment_id,
-        sensitivity_tag: null,
-        payload: { source: 'voice_turn' },
-      })];
-    }
-    result.choices = [
-      { id: 'confirm_under_14', label: VOICE_TEXT.under14ConfirmYes },
-      { id: 'dismiss_under_14', label: VOICE_TEXT.under14ConfirmNo },
-    ];
-    result.reply_text = VOICE_TEXT.under14ConfirmPrompt;
-    return result;
-  }
-
-  // 4) 고위험 코드 게이트 + 과의존 감속
-  const gate = runDeterministicGate({ text: clean, channel: 'in_app', ageStatus });
-  result.gate = gate;
+  // 4) 과의존 감속(고위험 코드 게이트는 2단계에서 이미 평가)
   const overDep = detectOverDependenceSignal({ text: clean, localHour, consecutiveLateNightTurns });
   if (gate.blocked_high_risk) { result.safety_notice = gate.safety_notice; block('blocked_high_risk'); }
   if (gate.caution_mode) block('caution_mode');
-  if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(clean)) block('health_sensitive_raw');
+  // GA4: 건강 원문은 T1 · T2와 무관하게 외부 제3자 LLM으로 보내지 않는다
+  if (HEALTH_SENSITIVE_RAW_RE.test(clean.normalize('NFKC'))) block('health_sensitive_raw');
 
   // 5) 출처 없는 실시간 수치 가드
   const realtime = detectUnverifiedRealtimeFactQuery(clean);
@@ -503,14 +630,18 @@ export function processOneTapVoiceTurn({
   }
 
   // 6) E2E · 미성년 안전 트랙
-  if (st.e2e_sealed_local_only === true) block('e2e_sealed_local_only');
+  if (sealed) { block('e2e_sealed_local_only'); result.store_allowed = false; }
   const eduScope = vessel === 'education' ? resolveEduSafetyAndScope({ ...(eduConfig || {}), ageStatus }) : null;
   result.minor_safe_track = eduScope ? eduScope.minor_safe_track === true : (ageStatus === 'minor_under_14' || ageStatus === 'minor_14_18');
+  // GA5: 이번 발화의 14~18세 본인 단서는 저장된 연령과 무관하게 즉시 안전 트랙으로 잠근다
+  if (detectAgeSignal(clean)?.signal === 'minor_14_18') result.minor_safe_track = true;
   if (result.minor_safe_track) block('minor_safe_track');
 
   // 7) 월 예산 티어
   result.model_tier = resolveModelTier({ budgetState, categoryId, highRiskGate: gate });
-  if (!result.model_tier.llm_eligible) block(result.model_tier.tier === 'safety_fixed' ? 'safety_gate' : 'budget_hard_cap');
+  if (!result.model_tier.llm_eligible) {
+    block(result.model_tier.tier === 'safety_fixed' ? 'safety_gate' : (result.model_tier.budget_invalid ? 'budget_invalid' : 'budget_hard_cap'));
+  }
 
   // 8) 과업 우선 1턴 해결: 카테고리 미선택이어도 neutral_default로 바로 처리하고 카드만 부드럽게 권한다
   if (!categoryChosen) result.suggest_category_cards = true;
@@ -560,10 +691,13 @@ export function processOneTapVoiceTurn({
       now,
       idGen,
       subjectId: st.subject_id,
+      wipeEpoch,
     });
-    const allowed = gate.blocked_high_risk || gate.caution_mode
+    let allowed = gate.blocked_high_risk || gate.caution_mode
       ? decl.events.filter(ev => ev.kind === 'safe_boundary_added')
       : decl.events;
+    // GA6: 미성년 안전 트랙에서는 금지선을 포함한 민감 원문(sensitive_raw) 사건을 절대 남기지 않는다
+    if (result.minor_safe_track) allowed = allowed.filter(ev => ev.sensitivity_tag !== 'sensitive_raw');
     result.events_to_append.push(...allowed);
     const keptIds = new Set(allowed.map(ev => ev.id));
     receiptItems = decl.events
@@ -594,6 +728,7 @@ export function processOneTapVoiceTurn({
         subject_id: st.subject_id,
         compartment_id: st.compartment_id,
         sensitivity_tag: 'daily_taste',
+        wipe_epoch: wipeEpoch,
         payload: { question_id: pick.selected.question_id, predicted_option: pick.selected.predicted_option, framing_key: pick.selected.framing_key },
       }));
     }
@@ -628,5 +763,5 @@ export function processOneTapVoiceTurn({
     if (result.explore?.prompt) parts.push(result.explore.prompt);
   }
   result.reply_text = sanitizeReply(parts.filter(Boolean).join(' '));
-  return result;
+  return finalize(result);
 }
