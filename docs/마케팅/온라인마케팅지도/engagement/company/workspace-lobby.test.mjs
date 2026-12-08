@@ -80,7 +80,7 @@ test('the workspace screens no longer show the 싱ㅋ letter logo', () => {
     assert.ok(!src.includes('/wordmark.svg'), rel);
     assert.ok(!src.includes('alt="싱ㅋ"'), rel);
   }
-  assert.ok(read('./public/workspace.js').includes('<img class="brand-logo" src="/brand-logo.svg" alt="" width="42" height="30"><span>Workspace</span>'));
+  assert.ok(read('./public/workspace.js').includes('<img class="brand-logo" src="/brand-logo.svg" alt="" width="88" height="22"><span>Workspace</span>'));
 });
 
 test('the office keeps its live hooks: clock, greeting, rooms, first item, the rest stacked behind it, and the status panel', () => {
@@ -165,7 +165,7 @@ test('each background keeps the text on it readable: words 7:1, quiet words and 
     '.synk-workspace .ws-side-link[aria-current="page"],.synk-workspace .ws-side-sublink[aria-current="page"]{background:var(--lobby-solid);color:var(--lobby-solid-fg)}',
     '.synk-workspace .ws-r-ctx{color:var(--lobby-fg2)}',
     'width:15px;height:62vh;background:var(--lobby-solid);',
-    '.synk-workspace .ws-side-brand .brand-logo{width:auto;height:30px;margin:-4px -2px -4px -8px;filter:var(--lobby-logo)}',
+    '.synk-workspace .ws-side-brand .brand-logo{width:auto;height:22px;margin:0;filter:var(--lobby-logo)}',
     '.synk-workspace .ws-row[aria-current="true"] .ws-r-title{color:var(--lobby-label)}',
     '.synk-workspace .ws-office-next .next-status,.synk-workspace .ws-office-next .next-asof{color:var(--lobby-mute)}',
     '.synk-workspace .ws-office-next .next-warning:not(.is-error){border-color:var(--lobby-line);border-left-color:var(--lobby-fg);background:var(--lobby-soft);color:var(--lobby-fg2)}',
@@ -275,7 +275,7 @@ test('the first loading card keeps its words inside the glass card, with the log
   // 12-08: 카드 안에 몽글 · 솔리오 무대(<div>)가 들어 있으니 카드는 #app의 닫는 줄까지 읽는다
   const card = /<div class="boot-card" role="status" aria-live="polite">([\s\S]*?)\n    <\/div>\n  <\/div>/.exec(html);
   assert.ok(card, 'boot card');
-  assert.ok(card[1].includes('<img src="/brand-logo.svg" alt="SYNK" class="brand-logo" width="68" height="48">'), 'logo at the 181:128 ratio');
+  assert.ok(card[1].includes('<img src="/brand-logo.svg" alt="SYNK" class="brand-logo" width="113" height="28">'), 'logo at the 539:134 ratio');
   assert.ok(card[1].includes('<p>워크스페이스를 불러오고 있어요.</p>'), 'the loading words stay as they are');
   assert.ok(card[1].includes('<span class="loading-line" aria-hidden="true"></span>'), 'loading line');
 
@@ -335,11 +335,11 @@ test('the first loading card stages Mongle and Solio above the logo, keeping the
   assert.ok(svg.includes('fill="#121212"'), 'black glass bead eyes');
   assert.match(svg, /<circle cx="126" cy="44" r="23" fill="url\(#ws-boot-solio-g\)">/, 'Solio floats up right');
   assert.doesNotMatch(svg, /\sstyle=/, 'no style attribute');
-  for (const keep of ['<img src="/brand-logo.svg" alt="SYNK" class="brand-logo" width="68" height="48">', '<p>워크스페이스를 불러오고 있어요.</p>', '<span class="loading-line" aria-hidden="true"></span>']) assert.ok(card.includes(keep), keep);
+  for (const keep of ['<img src="/brand-logo.svg" alt="SYNK" class="brand-logo" width="113" height="28">', '<p>워크스페이스를 불러오고 있어요.</p>', '<span class="loading-line" aria-hidden="true"></span>']) assert.ok(card.includes(keep), keep);
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(plain, /#app\.boot-shell \.boot-card\{width:min\(340px,calc\(100vw - 48px\)\);padding:28px 32px 26px;/);
   assert.match(plain, /#app\.boot-shell \.boot-card \.ws-motion-stage\{width:160px;height:96px;/);
-  assert.ok(plain.includes('#app.boot-shell .boot-card .brand-logo{width:auto;height:44px;margin:-10px 0 -6px;'));
+  assert.ok(plain.includes('#app.boot-shell .boot-card .brand-logo{width:auto;height:28px;margin:2px 0;'));
   assert.ok(plain.includes('#app.boot-shell .boot-card .loading-line{width:132px;max-width:100%;height:3px;border-radius:999px;background:linear-gradient(90deg,rgba(20,20,20,.08) 0%,rgba(230,110,86,.65) 45%,rgba(20,20,20,.45) 55%,rgba(20,20,20,.08) 100%);'));
   assert.doesNotMatch(plain, /@keyframes/, 'no keyframes in the lobby skin');
 });
@@ -439,7 +439,7 @@ test('the guest story page and the mentor page draw Mongle and Solio inline from
   assert.ok(ids(mr[1]).length && ids(mr[1]).every(id => id.startsWith('ws-mr-solio-')));
   assert.match(mr[1], /class="ws-s-rim-ring"[^>]*stroke="#FFF6E5" stroke-width="1" stroke-opacity="\.24"/, 'a moonlight rim on black');
   assert.ok(mentor.includes('<noscript><p class="mr-sub">이 화면은 JavaScript가 필요합니다. 브라우저 설정에서 JavaScript를 켠 뒤 다시 열어 주세요.</p></noscript>'));
-  for (const tag of ['<meta name="color-scheme" content="dark">', '<meta name="theme-color" content="#000000">', '<link rel="icon" href="/brand-logo.svg" type="image/svg+xml">']) assert.ok(mentor.split('</head>')[0].includes(tag), tag);
+  for (const tag of ['<meta name="color-scheme" content="dark">', '<meta name="theme-color" content="#000000">', '<link rel="icon" href="/favicon.svg" type="image/svg+xml">']) assert.ok(mentor.split('</head>')[0].includes(tag), tag);
   for (const svg of [loading[1], error[1], mr[1]]) {
     assert.doesNotMatch(svg, /\sstyle=/, 'no style attribute (CSP)');
     assert.doesNotMatch(svg, /\/>/, 'explicit end tags');

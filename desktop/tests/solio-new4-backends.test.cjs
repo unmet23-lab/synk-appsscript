@@ -117,7 +117,15 @@ test('prefs: prompt guidance follows the chosen style and permission and is sile
 
 test('prefs: the custom menu is saved per member, strictly checked, normalised on read and never marks the style or permission as chosen', async () => {
   const {CUSTOM_MENU_KEYS, normalise} = require('../src/solio-user-prefs.cjs');
-  assert.equal(CUSTOM_MENU_KEYS.length, 34, '12-08 디자인실 6방(브랜드 팩 포함) · SYNK Calm까지 34개');
+  assert.equal(CUSTOM_MENU_KEYS.length, 35, '12-08 디자인실 6방(브랜드 팩 포함) · SYNK Calm · 솔리오 치프까지 35개');
+  // GD9: 기존 34개를 하나도 빠뜨리지 않고 chief만 더했으며, 겹친 이름이 없다
+  const BEFORE_34 = ['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi',
+    'design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp', 'contests', 'competitors',
+    'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'calm', 'settings', 'account'];
+  assert.equal(new Set(BEFORE_34).size, 34);
+  for (const k of BEFORE_34) assert.ok(CUSTOM_MENU_KEYS.includes(k), '기존 키 ' + k);
+  assert.deepEqual(CUSTOM_MENU_KEYS.filter(k => !BEFORE_34.includes(k)), ['chief']);
+  assert.equal(new Set(CUSTOM_MENU_KEYS).size, CUSTOM_MENU_KEYS.length, '겹친 이름 0건');
   assert.ok(Object.isFrozen(CUSTOM_MENU_KEYS));
   const userData = temp(), a = auth();
   const prefs = createSolioUserPrefs({userData, getAuthState: a.get, now: () => 2000});

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import {
-  CUSTOM_MENU_CATALOG, CUSTOM_MENU_GROUPS, CUSTOM_MENU_KEYS, CUSTOM_MENU_TEXT, CUSTOM_MENU_ERROR, normalizeCustomMenu, toggleCustomMenuItem, moveCustomMenuItem,
+  CUSTOM_MENU_CATALOG, CUSTOM_MENU_MAX, CUSTOM_MENU_GROUPS, CUSTOM_MENU_KEYS, CUSTOM_MENU_TEXT, CUSTOM_MENU_ERROR, normalizeCustomMenu, toggleCustomMenuItem, moveCustomMenuItem,
   reorderCustomMenuItem, removeCustomMenuItem, clearCustomMenu, customMenuPicker, buildCustomMenuScene, customSubnavOf, customMenuLead, customMenuFanDesc, customMenuAvailable,
 } from '../renderer/solio-custom-menu.mjs';
 import { createOrbFaceController, SOLIO_CUSTOM_MENU_KEY } from '../renderer/orb-face.mjs';
@@ -21,10 +21,15 @@ async function settle(n = 12) { for (let i = 0; i < n; i++) { await tick(); if (
 const ALL_CAN = { pc: true, backup: true, workflows: true, office: true, health: true, visits: true, rsi: true, officeTasking: true, idea: true, motif: true, export: true, books: true, community: true, account: true };
 
 /* ── 1. 순수 모델 ── */
-test('model: 33 keys in six groups with the fixed names, the same list as the prefs store and the preload bridge (2026-12-08 디자인실 다섯 방 · SYNK Calm)', () => {
-  assert.equal(CUSTOM_MENU_CATALOG.length, 34);
+test('model: 35 keys in six groups with the fixed names, the same list as the prefs store and the preload bridge (2026-12-08 디자인실 6방 · SYNK Calm · 솔리오 치프)', () => {
+  assert.equal(CUSTOM_MENU_CATALOG.length, 35);
+  assert.ok(CUSTOM_MENU_CATALOG.length <= CUSTOM_MENU_MAX, '총 35개 <= CUSTOM_MENU_MAX(35)');
+  assert.equal(new Set(CUSTOM_MENU_KEYS).size, CUSTOM_MENU_KEYS.length, '키 중복 0건');
+  // 기존 34개 키는 이름 · 차례 그대로 남고, 솔리오 치프(chief) 하나만 사무실 묶음 끝에 더해진다(12-08)
+  const before34 = ['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp', 'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'calm', 'settings', 'account'];
+  assert.deepEqual(CUSTOM_MENU_KEYS.filter(k => k !== 'chief'), before34, '기존 34개 키와 차례 100% 보존');
   assert.deepEqual(CUSTOM_MENU_GROUPS.map(g => [g.key, g.label]), [['checkup', '점검실'], ['office', '사무실'], ['design', '디자인실'], ['tools', '실무 도구'], ['rest', '휴식'], ['app', '앱과 계정']]);
-  assert.deepEqual([...CUSTOM_MENU_KEYS], ['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp', 'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'calm', 'settings', 'account']);
+  assert.deepEqual([...CUSTOM_MENU_KEYS], ['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'chief', 'design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp', 'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'calm', 'settings', 'account']);
   const { CUSTOM_MENU_KEYS: stored } = require('../src/solio-user-prefs.cjs');
   assert.deepEqual([...stored], [...CUSTOM_MENU_KEYS], '본체 저장의 허용 목록과 같다');
   const preload = fs.readFileSync(new URL('../src/preload.cjs', import.meta.url), 'utf8');
@@ -48,6 +53,9 @@ test('model: 33 keys in six groups with the fixed names, the same list as the pr
   // SYNK Calm(12-08): 「휴식」 묶음의 하나뿐인 항목이다. 본체가 Calm 창 다리를 줄 때(can.calm)만 고를 수 있다
   assert.deepEqual([byKey.calm.group, byKey.calm.label, byKey.calm.desc, byKey.calm.run, byKey.calm.need], ['rest', 'SYNK Calm', '호흡 리듬과 소리로 과열된 머리를 식힙니다.', { kind: 'calm' }, 'calm']);
   assert.deepEqual([customMenuAvailable('calm', {}), customMenuAvailable('calm', { calm: true })], [false, true]);
+  // 솔리오 치프(12-08): 사무실 묶음의 방 하나. Calm처럼 본체가 치프 다리를 줄 때(can.chief)만 고를 수 있고 창은 orb-face.mjs가 연다(카본 검수 CB6)
+  assert.deepEqual({ ...byKey.chief, run: { ...byKey.chief.run }, keywords: [...byKey.chief.keywords] }, { key: 'chief', group: 'office', label: '솔리오 치프', desc: '목표 한 줄로 부서 실무 기능을 조합해 실행하고 결과를 한 장으로 정리합니다.', run: { kind: 'room', key: 'chief' }, need: 'chief', keywords: ['치프', 'chief', '목표', '요약', '실행'] });
+  assert.deepEqual([customMenuAvailable('chief', {}), customMenuAvailable('chief', { chief: true })], [false, true]);
   for (const c of CUSTOM_MENU_CATALOG) assert.ok(!BANNED.test(c.label + c.desc), c.key);
   for (const s of Object.values(CUSTOM_MENU_TEXT)) assert.ok(!BANNED.test(s), s);
   assert.deepEqual([CUSTOM_MENU_TEXT.tab, CUSTOM_MENU_TEXT.subnavLabel, CUSTOM_MENU_TEXT.subnavFirst, CUSTOM_MENU_TEXT.title], ['커스텀', '커스텀의 방', '커스텀 목록', '커스텀 목록']);
@@ -135,6 +143,7 @@ test('model: the scene shows only openable keys with live lines from the cockpit
   // 고르기: 열 수 있는 것만, 그룹별, 찾기 낱말로
   const pick = customMenuPicker(['pc'], { pc: true });
   assert.deepEqual(pick.groups.map(g => [g.label, g.items.map(i => [i.key, i.selected])]), [['점검실', [['oneclick', false], ['pc', true], ['subs', false]]], ['사무실', [['office-oneclick', false], ['todo', false], ['bizplan', false]]], ['디자인실', [['design-studio', false], ['design-canon', false], ['design-brand', false], ['design-refs', false], ['design-pack', false], ['design-mcp', false]]], ['앱과 계정', [['settings', false]]]]);
+  assert.deepEqual(customMenuPicker([], { chief: true }).groups.find(g => g.label === '사무실').items.map(i => i.key), ['office-oneclick', 'todo', 'bizplan', 'chief'], '치프 다리가 있을 때만 고르기에 선다');
   assert.deepEqual(customMenuPicker([], ALL_CAN, '공모').groups.flatMap(g => g.items.map(i => i.key)), ['contests']);
   assert.deepEqual(customMenuPicker([], ALL_CAN, '없는낱말zz').empty, true);
   assert.deepEqual(customMenuPicker([], { ...ALL_CAN, calm: true }, '명상').groups.map(g => [g.label, g.items.map(i => i.key)]), [['휴식', ['calm']]]);
@@ -156,6 +165,7 @@ function fakeView() {
     closeCommunity() { const was = !!view.cmOpen; view.cmOpen = false; return was; },
     communityOpen: () => !!view.cmOpen,
     openMotif() { view.log.push('motif'); return true; }, closeMotif() {},
+    openChief() { view.log.push('chief'); return true; }, closeChief() { view.log.push('chief-close'); },
     openBooks() { view.log.push('books'); return true; }, closeBooks() {},
     openExport() { view.log.push('export'); return true; }, closeExport() {}, closeFeedback() {},
     last: () => view.scenes.at(-1),
@@ -762,4 +772,49 @@ test('the real view: the 커스텀 tab mounts the list room, the sub tabs read �
   assert.ok(hub.includes('#portal-entry .orb-stage[data-seg][data-subnav] .room-custom:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 136px)}'));
   assert.ok(hub.includes('#portal-entry .orb-stage[data-custom] .todo-bar{display:none}'));
   assert.ok(hub.includes('@media (min-width:821px) and (max-width:960px){'), '821~960px에서 3탭이 오른쪽 단추와 겹치지 않게 좁힌다');
+});
+
+test('controller: 솔리오 치프(chief) opens the same window from the 커스텀 list and the 사무실 sub tab, closes on chief-navigate into the feature room, and stays shut without the bridge (2026-12-08)', async t => {
+  const prefs = prefsBridge({ customMenu: ['chief', 'todo'], updatedAt: 6 });
+  const solioChief = { snapshot: async () => ({ ok: true }) };
+  const h = await enter(t, rich(prefs, { solioChief }));
+  h.face.handle('seg', 'custom');
+  await settle();
+  let r = h.room();
+  assert.deepEqual(r.custom.items.map(i => [i.key, i.label]), [['chief', '솔리오 치프'], ['todo', '일감 확인']]);
+  assert.equal(act(h, { act: 'open', key: 'chief' }), true);
+  await settle();
+  assert.equal(h.view.log.filter(x => x === 'chief').length, 1, '커스텀 목록에서 치프 창을 연다');
+  r = h.room();
+  assert.deepEqual([r.prog, r.seg.on], ['custom', 'custom'], '창은 커스텀 목록 위에 뜨고 탭은 그대로다');
+  assert.equal(h.face.handle('feedback-closed'), true, '닫으면 창 자리를 비운다');
+  // 사무실 축 하위 탭에도 솔리오 치프가 서고, 누르면 같은 창을 연다
+  h.face.handle('seg', 'office');
+  await settle();
+  r = h.room();
+  assert.ok(r.subnav.items.some(i => i.key === 'chief' && i.label === '솔리오 치프'), '사무실 하위 탭의 솔리오 치프');
+  assert.equal(h.face.handle('subnav', 'chief'), true);
+  await settle();
+  assert.equal(h.view.log.filter(x => x === 'chief').length, 2);
+  // 결과물 방 이동: 창을 닫고 그 부서 기능 방을 연다
+  assert.equal(h.face.handle('chief-navigate', { capability: 'contests', departmentId: 'dplan' }), true);
+  await settle();
+  assert.ok(h.view.log.includes('chief-close'));
+  r = h.room();
+  assert.deepEqual([r.prog, r.office.feature?.kind], ['office', 'contests'], '창을 닫는 데서 그치지 않고 대상 부서의 기능 방까지 연다(카본 검수 CB5)');
+  assert.equal(h.face.handle('chief-navigate', { capability: 'Bad Cap', departmentId: 'dplan' }), false);
+});
+
+test('controller: without the chief bridge the item stays in the saved list but does not open and the 사무실 sub tab hides it', async t => {
+  const prefs = prefsBridge({ customMenu: ['chief', 'todo'], updatedAt: 6 });
+  const h = await enter(t, rich(prefs));
+  h.face.handle('seg', 'office');
+  await settle();
+  assert.ok(!h.room().subnav.items.some(i => i.key === 'chief'));
+  h.face.handle('seg', 'custom');
+  await settle();
+  const r = h.room();
+  assert.deepEqual([r.custom.items.map(i => i.key), r.custom.saved], [['todo'], ['chief', 'todo']], '다리가 없으면 눌러도 반응 없는 항목을 목록에 내지 않는다(원본은 그대로)');
+  assert.equal(act(h, { act: 'open', key: 'chief' }), false);
+  assert.ok(!h.view.log.includes('chief'));
 });

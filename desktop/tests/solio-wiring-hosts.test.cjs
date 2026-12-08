@@ -1671,9 +1671,10 @@ test('r2 Wave 1 regressions (GA1~GA10, GB1~GB4, GC10, GG14): account_changed/met
   const preloadSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');
   assert.match(preloadSrc, /Object\.hasOwn\(draft,'competitors'\)/, 'GA10: preload canonPatch가 competitors를 전달한다');
   assert.match(preloadSrc, /CANON_SOURCES=\['manual','imported','guided'\]/, 'GB11: preload save가 sourceKind를 검증·전달한다');
-  // GG14: solio-user-prefs.cjs 주석이 실제 34개(디자인실 6방 · SYNK Calm)와 일치
+  // GG14: solio-user-prefs.cjs 주석이 실제 CUSTOM_MENU_KEYS 길이(디자인실 6방 · SYNK Calm · 솔리오 치프 등)와 일치
   const prefsSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'solio-user-prefs.cjs'), 'utf8');
-  assert.match(prefsSrc, /34개 이하/);
+  const {CUSTOM_MENU_KEYS: prefKeys} = require('../src/solio-user-prefs.cjs');
+  assert.match(prefsSrc, new RegExp(prefKeys.length + '개 이하'));
 
   // r3 P1 (GA1, GB1~GB5): 결제 차단 회로, Gemini maxOutputTokens, 코드 울타리 제거 JSON 반환, request.out 누락 거절, 비지원 크기 거절, 빈 type 배열 거절
   assert.throws(() => prov.openai.text.prepare({prompt: 'x', schema: {type: []}}), /invalid_schema/, 'GB5: 빈 type 배열은 예약 전 거절');

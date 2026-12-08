@@ -1,0 +1,218 @@
+{
+  "ko": {
+    "lang": "ko",
+    "docTitle": "SYNK PULSE 브랜드 맞춤 전속 제작 제안서",
+    "metaDesc": "우리 브랜드에만 존재하는 전속 AI 모델과 마스코트, 전용 학습 LoRA 파일, 캐릭터 시트, 활용 가이드북과 10가지 실전 특전을 한 장으로 확인하세요.",
+    "canonical": "https://synk.im/pulse/casting/proposal/",
+    "altHref": "/en/pulse/casting/proposal/",
+    "altLabel": "EN",
+    "altAria": "영문 제안서로 전환",
+    "toolbar": {
+      "print": "PDF 저장 / 인쇄",
+      "demo": "10대 특전 체험하기",
+      "demoHref": "/pulse/casting/#bespoke-extras",
+      "inq": "전속 제작 문의하기",
+      "inqHref": "/pulse/casting/#bespoke",
+      "back": "캐스팅북으로",
+      "backHref": "/pulse/casting/"
+    },
+    "eyebrow": "SYNK ENTERTAINMENT / PULSE",
+    "location": "SYNK PULSE, SEOUL",
+    "headlineLight": "우리 브랜드에만 존재하는 전속 얼굴과 캐릭터,",
+    "headlineBold": "원본 파일까지 온전히 소유합니다.",
+    "headline": "우리 브랜드에만 존재하는 전속 얼굴과 캐릭터,\n원본 파일까지 온전히 소유합니다.",
+    "sub": "넷플릭스와 tvN 출연, 1,000만 뷰 웹드라마 주연 배우가 시선과 손끝, 제품 라벨 한 글자까지 직접 연출합니다. 완성 영상은 물론 학습된 전용 LoRA 파일, 캐릭터 시트, 활용 가이드북까지 브랜드 자산으로 드립니다.",
+    "trust": [
+      "배우 직접 연출 및 프레임 검수",
+      "제작 전 모든 컷 스틸 선승인 (불만족 전액 환불)",
+      "실제 제품 라벨과 로고 원본 100% 보존"
+    ],
+    "tracksK": "01 / THREE BESPOKE TRACKS",
+    "tracksH": "브랜드 목적에 맞춘 세 가지 전속 제작 방식",
+    "tracks": [
+      {
+        "no": "01",
+        "title": "브랜드 전용 AI 모델",
+        "desc": "다른 브랜드에는 절대 출연하지 않는 독점 얼굴을 처음부터 설계해, 제품 라벨 왜곡 없이 화보와 광고를 제작합니다.",
+        "img": "img/bespoke/brand-1.webp",
+        "pos": "50% 18%",
+        "alt": "브랜드 전용 AI 모델 화보 예시"
+      },
+      {
+        "no": "02",
+        "title": "3D 오리지널 IP와 마스코트",
+        "desc": "숏폼 영상부터 상세페이지, 패키지, 오프라인 굿즈까지 한눈에 브랜드가 떠오르는 입체 캐릭터를 제작합니다.",
+        "img": "media/ip-hero.webp",
+        "pos": "50% 45%",
+        "alt": "3D 오리지널 브랜드 마스코트 예시"
+      },
+      {
+        "no": "03",
+        "title": "대표와 직원 디지털 트윈",
+        "desc": "본인 동의를 거쳐 촬영장 없이도 같은 얼굴로 한국어, 영어, 일본어 글로벌 브리핑과 신제품 영상을 이어 갑니다.",
+        "img": "img/bespoke/founder-1.webp",
+        "pos": "50% 18%",
+        "alt": "대표 디지털 트윈 화보 예시"
+      }
+    ],
+    "handoverK": "02 / CORE ASSET HANDOVER",
+    "handoverH": "단발성 외주로 끝나지 않습니다. 브랜드 전용 원본 자산 3종을 함께 드립니다.",
+    "handover": [
+      {
+        "code": "A",
+        "title": "전용 학습 LoRA 파일",
+        "desc": "최종 승인한 모델의 전용 학습 모델 원본 파일을 인도해 다음 신제품과 시즌 캠페인에도 같은 얼굴을 그대로 이어 씁니다."
+      },
+      {
+        "code": "B",
+        "title": "정밀 캐릭터 시트",
+        "desc": "정면, 측면, 후면 턴어라운드와 핵심 표정 기준 시트를 정리해 사내 팀과 파트너 누구나 일관된 브랜드 톤을 유지합니다."
+      },
+      {
+        "code": "C",
+        "title": "실무 활용 가이드북",
+        "desc": "처음 다루는 담당자도 바로 신제품 컷을 만들 수 있도록 상황별 연출 규칙과 실전 사용법을 가이드북으로 제공합니다."
+      }
+    ],
+    "perksK": "03 / 10 EXCLUSIVE COMMERCIAL PERKS",
+    "perksH": "전속 제작 고객에게 함께 제공하는 10가지 실전 브랜드 팩",
+    "perks": [
+      { "no": "01", "title": "원클릭 촬영 프리셋 10종", "desc": "스튜디오, 야외, 계절별 조명과 구도 세팅으로 새 컷을 빠르게 뽑습니다." },
+      { "no": "02", "title": "첫 3초 훅 3종 A/B 팩", "desc": "시선을 잡는 도입부 3가지 버전으로 광고 효율 테스트를 바로 시작합니다." },
+      { "no": "03", "title": "전속 IP 안전 보증서", "desc": "독점 사용 범위와 초상권 안전 기준을 명문화해 사내 법무 결재를 돕습니다." },
+      { "no": "04", "title": "브랜드 시그니처 사운드", "desc": "짧은 징글과 효과음으로 영상 시작과 끝에 브랜드 각인을 남깁니다." },
+      { "no": "05", "title": "패키지 QR 앰배서더", "desc": "제품 박스 QR을 찍으면 전속 모델이 사용법과 안내를 직접 들려줍니다." },
+      { "no": "06", "title": "인쇄 굿즈 마스터 키트", "desc": "300DPI 고해상도 원본과 칼선 시트로 스티커, 배너, 박스를 바로 인쇄합니다." },
+      { "no": "07", "title": "CS와 카카오 스티커 16종", "desc": "주문 감사, 배송 안내, 리뷰 요청까지 매일 쓰는 고객 응대 이미지를 드립니다." },
+      { "no": "08", "title": "플랫폼 AI 표시 키트", "desc": "유튜브, 인스타, 틱톡 등 매체별 AI 고지 규정에 맞는 엔딩 자막을 챙겨 드립니다." },
+      { "no": "09", "title": "해외몰 3개국어 팩", "desc": "영어, 일본어, 중국어 상세 배너와 현지화 문구로 글로벌 확장을 준비합니다." },
+      { "no": "10", "title": "30일 룰북과 미세 튜닝", "desc": "외주나 사내 팀이 지켜야 할 사용 룰북과 납품 후 30일 미세 조정을 지원합니다." }
+    ],
+    "stepsK": "04 / PROCESS",
+    "steps": [
+      { "no": "01", "title": "사진 1장 접수", "desc": "제품 사진과 올릴 곳만 알려 주시면 바로 시작" },
+      { "no": "02", "title": "전 컷 스틸 선승인", "desc": "영상 전 모든 장면을 이미지로 먼저 확인" },
+      { "no": "03", "title": "연출 및 원본 합성", "desc": "라벨과 로고 왜곡 없이 본편 영상 완성" },
+      { "no": "04", "title": "원본 자산 일괄 납품", "desc": "영상, LoRA, 시트, 가이드북, 10대 특전 일괄 인도" }
+    ],
+    "footerAsk": "무엇이든 물어보세요 ›",
+    "footerCopy": "© 2026 SYNK PULSE",
+    "footerTitle": "제품 사진 한 장과 올릴 곳만 있으면 바로 시작할 수 있습니다",
+    "footerSub": "상세 견적과 10가지 특전 인터랙티브 체험은 아래 주소나 오른쪽 QR 코드로 바로 확인하세요.",
+    "contactEmail": "hello@synk.im",
+    "demoUrlText": "synk.im/pulse/casting/#bespoke-extras",
+    "demoUrlFull": "https://synk.im/pulse/casting/#bespoke-extras",
+    "studioUrlText": "synk.im/studio/",
+    "studioUrlFull": "https://synk.im/studio/",
+    "qrCaption": "휴대폰으로 스캔해\n10가지 특전 바로 체험하기",
+    "qrLabel": "SYNK PULSE 10가지 전속 특전 체험 페이지 QR 코드"
+  },
+  "en": {
+    "lang": "en",
+    "docTitle": "SYNK PULSE Bespoke Brand-Exclusive Production Proposal",
+    "metaDesc": "Create an exclusive virtual model or 3D mascot reserved solely for your brand, complete with trained LoRA file delivery, character sheets, usage guidebook, and 10 commercial perks.",
+    "canonical": "https://synk.im/en/pulse/casting/proposal/",
+    "altHref": "/pulse/casting/proposal/",
+    "altLabel": "KO",
+    "altAria": "한국어 제안서로 전환",
+    "toolbar": {
+      "print": "Save PDF / Print",
+      "demo": "Try 10 Interactive Perks",
+      "demoHref": "/en/pulse/casting/#bespoke-extras",
+      "inq": "Start Bespoke Inquiry",
+      "inqHref": "/en/pulse/casting/#bespoke",
+      "back": "Casting Book",
+      "backHref": "/en/pulse/casting/"
+    },
+    "eyebrow": "SYNK ENTERTAINMENT / PULSE",
+    "location": "SYNK PULSE, SEOUL",
+    "headlineLight": "An exclusive face and mascot for your brand,",
+    "headlineBold": "with full asset ownership included.",
+    "headline": "An exclusive face and mascot for your brand,\nwith full asset ownership included.",
+    "sub": "Directed beat by beat by an actor from Netflix and tvN productions, preserving every letter on your product label. Alongside your campaign films, we hand over your trained LoRA file, character sheet, and practical usage guidebook as your own brand asset.",
+    "trust": [
+      "Directed by a Seoul screen actor",
+      "Still-cut approval first (100% pre-video refund)",
+      "Real labels & logos preserved intact"
+    ],
+    "tracksK": "01 / THREE BESPOKE TRACKS",
+    "tracksH": "Three ways to build an exclusive brand identity",
+    "tracks": [
+      {
+        "no": "01",
+        "title": "Brand-Exclusive AI Model",
+        "desc": "A bespoke face created from scratch and reserved solely for your brand, composited cleanly with your real packaging.",
+        "img": "img/bespoke/brand-1.webp",
+        "pos": "50% 18%",
+        "alt": "Brand-exclusive AI model editorial sample"
+      },
+      {
+        "no": "02",
+        "title": "3D Original IP & Mascot",
+        "desc": "A tactile brand character built to stay consistent across short-form films, product pages, packaging, and physical goods.",
+        "img": "media/ip-hero.webp",
+        "pos": "50% 45%",
+        "alt": "3D original brand mascot showcase sample"
+      },
+      {
+        "no": "03",
+        "title": "Founder & Team Digital Twin",
+        "desc": "Consent-verified digital twin delivering natural Korean, English, and Japanese announcements without repeat shoots.",
+        "img": "img/bespoke/founder-1.webp",
+        "pos": "50% 18%",
+        "alt": "Founder digital twin editorial sample"
+      }
+    ],
+    "handoverK": "02 / CORE ASSET HANDOVER",
+    "handoverH": "Not a one-off campaign. You receive three core reusable brand assets.",
+    "handover": [
+      {
+        "code": "A",
+        "title": "Trained Exclusive LoRA File",
+        "desc": "Take ownership of your approved custom LoRA model file so future product launches keep the exact same face."
+      },
+      {
+        "code": "B",
+        "title": "Precision Character Sheet",
+        "desc": "Front, side, and back turnarounds plus core expression sheets so internal designers and partners stay on-model."
+      },
+      {
+        "code": "C",
+        "title": "Hands-On Usage Guidebook",
+        "desc": "Clear prompt rules, lighting formulas, and practical examples so any team member can create fresh cuts right away."
+      }
+    ],
+    "perksK": "03 / 10 EXCLUSIVE COMMERCIAL PERKS",
+    "perksH": "Ten practical brand assets delivered alongside your exclusive model",
+    "perks": [
+      { "no": "01", "title": "10 One-Click Shoot Presets", "desc": "Ready-to-use lighting and studio setups for seasonal and product drops." },
+      { "no": "02", "title": "3-Second A/B Hook Pack", "desc": "Three distinct opening hooks engineered for immediate paid-ad testing." },
+      { "no": "03", "title": "Exclusive IP Safety Certificate", "desc": "Clear commercial exclusivity and clearance sheet for legal sign-off." },
+      { "no": "04", "title": "Brand Sonic Identity Kit", "desc": "Signature audio jingle and cues that anchor recall across short-form." },
+      { "no": "05", "title": "Packaging QR Ambassador", "desc": "Scan-to-play interactive product intro hosted by your exclusive model." },
+      { "no": "06", "title": "Print-Ready 300DPI Goods Kit", "desc": "High-res artwork with cutlines ready for boxes, banners, and merch." },
+      { "no": "07", "title": "16 Customer-Care Stickers", "desc": "Daily reply graphics for order confirmations, shipping, and reviews." },
+      { "no": "08", "title": "Platform AI Compliance Kit", "desc": "End-card badges formatted for Meta, YouTube, Amazon, and TikTok." },
+      { "no": "09", "title": "Global Store Pack (EN/JP/ZH)", "desc": "Localized store banners and voice scripts for overseas market entry." },
+      { "no": "10", "title": "30-Day Rulebook & Tuning", "desc": "Brand guardrails for agencies plus 30 days of post-delivery refinement." }
+    ],
+    "stepsK": "04 / PROCESS",
+    "steps": [
+      { "no": "01", "title": "Send 1 Product Photo", "desc": "Share a product photo and where the campaign runs" },
+      { "no": "02", "title": "Approve Still Cuts First", "desc": "Review every frame as a still image before animation" },
+      { "no": "03", "title": "Direction & Compositing", "desc": "Produce motion with real labels and logos intact" },
+      { "no": "04", "title": "Full Asset Handover", "desc": "Deliver films, LoRA, character sheet, guidebook, and 10 perks" }
+    ],
+    "footerAsk": "Ask anything ›",
+    "footerCopy": "© 2026 SYNK PULSE",
+    "footerTitle": "One product photo and your target channel is all it takes to start",
+    "footerSub": "Try all 10 interactive commercial perks live or reach out directly by email.",
+    "contactEmail": "hello@synk.im",
+    "demoUrlText": "synk.im/en/pulse/casting/#bespoke-extras",
+    "demoUrlFull": "https://synk.im/en/pulse/casting/#bespoke-extras",
+    "studioUrlText": "synk.im/en/studio/",
+    "studioUrlFull": "https://synk.im/en/studio/",
+    "qrCaption": "Scan to try all 10\ninteractive perks live",
+    "qrLabel": "QR code for SYNK PULSE 10 exclusive perks interactive demo"
+  }
+}

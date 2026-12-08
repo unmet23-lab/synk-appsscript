@@ -8,7 +8,7 @@
 export const LANGS = Object.freeze(['ko', 'en', 'mn']);
 // 1화 끝 띠와 실패 안내의 글은 앱(seoul-entry.mjs TEXT)과 같다 — 시험이 글자를 대조한다.
 export const TEXT = Object.freeze({
-  title: { ko: '서울행 · SYNK WORLD', en: 'The trip to Seoul · SYNK WORLD', mn: '«Сөүл рүү хийх аялал» · SYNK WORLD' },
+  title: { ko: '나의 서울 드라마 1화 서울행', en: 'My Seoul Drama Episode 1: The trip to Seoul', mn: 'Миний Сөүлийн драм 1-р анги «Сөүл рүү хийх аялал»' },
   dramaTitle: { ko: '1화 · 개강 첫날', en: 'Episode 1 · First day of class', mn: '1-р анги · Хичээлийн эхний өдөр' },
   trialEnd: { ko: '체험은 여기까지예요', en: 'This is where the trial ends', mn: 'Туршилтын хэсэг үүгээр дууслаа' },
   trialMore: { ko: '더 많은 이야기는 2027년 2월에 열려요. 사전예약하면 가장 먼저 알려 드려요.', en: 'More episodes open in February 2027. Pre-register and we’ll tell you first.', mn: 'Дараагийн ангиуд 2027 оны 2‑р сард гарна. Урьдчилан бүртгүүлбэл танд хамгийн түрүүнд мэдэгдэнэ.' },

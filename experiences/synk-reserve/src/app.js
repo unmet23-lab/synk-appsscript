@@ -1,13 +1,13 @@
 /* SYNK 사전예약 — 화면 동작.
  * 원본: SYNK-appsscript/experiences/synk-reserve/src/app.js
- * 하는 일: 화면 언어 고르기(?lang → 기기 언어 → 영어), 들어온 곳(?from), 철수한 TOPIK 4급 반에서 온 사람에게 안내(?notice=topik4), 사전예약 보내기,
- *   아래 단락(11-26 「학생증」 판): 첫 화면 아래 끝의 「내 학생증 보기 ↓」, 꿈(아이돌 · 배우)을 고르면 학생증이 뒤집히고 꿈 무대 글과 그림이 바뀐다,
- *   실제 게임 화면 휴대폰 다섯 대(영상은 화면에 들어오면 재생하고 나가면 멈춘다), 학생증은 처음 보일 때 한 번 흔들린다(움직임 줄이기면 안 흔들고 영상도 자동 재생하지 않는다).
+ * 하는 일: 화면 언어 고르기(?lang → 기기 언어 → 영어), 들어온 곳(?from), 철수한 TOPIK 4급 반에서 온 사람에게 안내(?notice=topik4), 사전예약 보내기.
+ * 첫 화면(12-07 두 칸 판): 홈의 세 칸 짜임 그대로 SYNK WORLD · 몽글 앱 두 칸. 칸을 누르면 아래 폼으로 내려가며 그 앱이 골라진다.
+ *   몽글 칸의 간판 불은 화면에 보일 때만 켜지고, 움직임 줄이기면 다 켜진 모습만 둔다. WORLD 칸은 드라마 촬영 장면 한 장이다.
  * 보내기: 홈페이지 문의 구글 폼(copy.js FORM)의 formResponse에 바로 보낸다(no-cors라 응답을 못 읽는다 — 요청이 끝나면 접수로 본다).
  *   그래서 이메일은 폼보다 깐깐하게 미리 보고, 완료 판에 「다시 적기」와 문의 주소를 둔다.
- * 문의 내용(받는 쪽 website-inquiry-registration.mjs의 app-reserve가 이 꼴만 「사전예약」으로 센다):
+ * 문의 내용(받는 쪽 website-inquiry-registration.mjs의 app-reserve가 이 꼴만 「사전예약」으로 세고, 관심 줄의 앱 이름으로 앱마다 따로 센다):
  *   [SYNK 사전예약]
- *   관심: 한국어 · 유학          (안 골랐으면 「(안 고름)」)
+ *   관심: 몽글 앱 · SYNK WORLD   (고른 앱. 솔리오 쪽은 「솔리오」)
  *   들어온 곳: <from> · 화면 언어 한국어|영어|몽골어
  *   다시 등록: …                 (이메일을 고쳐 다시 보낸 때만)
  * 기록: 이 기기에는 아무것도 남기지 않는다(화면 언어만 주소에 남긴다).
@@ -60,17 +60,21 @@
   function pageLang(lang, page) { return page === 'solio' && lang === 'mn' ? 'en' : lang; }
   /** 화면 글: 솔리오 쪽은 그 언어 글 위에 SOLIO 글을 얹는다. */
   function copyFor(lang, page) { return page === 'solio' && C.SOLIO[lang] ? Object.assign({}, C[lang], C.SOLIO[lang]) : C[lang]; }
-  /** 보낼 관심: 솔리오 쪽은 늘 솔리오 하나, 사전예약 쪽은 고른 칸. */
-  function interestsFor(page, picked) { return page === 'solio' ? ['solio'] : (picked || []); }
+
+  /** 보낼 관심: 솔리오 쪽은 늘 솔리오 하나, 사전예약 쪽은 고른 칸(몽글 앱 · SYNK WORLD · 둘 다)의 앱들. */
+  function interestsFor(page, pick) { return page === 'solio' ? ['solio'] : Object.prototype.hasOwnProperty.call(C.PICKS, pick) ? C.PICKS[pick].slice() : []; }
+  /** 메인 사전예약 쪽(/reserve/)에 노출되는 관심 목록(12-08: 솔리오 앱 제외, 두 앱만 노출). */
+  function visibleInterests() { return C.INTERESTS.filter(o => !o.mainHidden); }
 
   function validate(v) {
     const err = {};
+    if (v.needApp && !(v.interests && v.interests.length)) err.app = 'errApp';
     if (!validEmail(v.email)) err.email = 'errEmail';
     if (v.consent !== true) err.consent = 'errConsent';
     return err;
   }
 
-  /** 고른 관심 → 「한국어 · 유학」. 목록 순서를 따르고 모르는 값은 버린다. 하나도 없으면 「(안 고름)」. */
+  /** 고른 관심 → 「몽글 앱 · SYNK WORLD」. 목록 순서를 따르고 모르는 값은 버린다. 하나도 없으면 「(안 고름)」. */
   function interestRecord(ids) {
     const set = new Set(ids || []);
     const picked = C.INTERESTS.filter(x => set.has(x.id)).map(x => x.record);
@@ -120,9 +124,30 @@
     return `/reserve/play/?${q}`;
   }
 
-  function visibleInterests() { return C.INTERESTS.filter(o => !o.mainHidden); }
+  /** 완료 글: 사전예약 쪽은 고른 앱에 맞춘 글, 솔리오 쪽은 doneBody. 이메일은 함수로 끼운다 — 문자열로 넘기면 이메일 속 $&·$$ 같은 글자가 치환 패턴으로 읽힌다(11-23 검수). */
+  function doneText(t, page, interests, email) {
+    const set = new Set(interests || []);
+    const key = page === 'solio' ? 'doneBody' : set.has('mongle') && set.has('world') ? 'doneBoth' : set.has('world') ? 'doneWorld' : 'doneMongle';
+    const e = String(email || '').trim();
+    return String(t[key] || '').replace('{email}', () => e);
+  }
 
-  const api = { pickLang, fromKey, validEmail, validate, interestRecord, visibleInterests, buildBody, buildPayload, shareUrl, playUrl, pageOf, pageLang, copyFor, interestsFor };
+  /** 솔리오 추천: TOPIK 4급 이상이면 SYNK WORLD, 아니면 몽글 앱(결정 12-07: WORLD는 회화와 재미로 4급 실력을 지키는 앱, 몽글 앱은 한글 첫 글자부터 4급까지 한 길). */
+  function guidePick(level) { return level === 't4' ? 'world' : 'mongle'; }
+  /** 추천 까닭 글(copy.js GUIDE.<언어>.why)의 열쇠. WORLD는 지내는 곳(한국 · 곧 한국 · 한국 밖), 몽글 앱은 수준(3급쯤이면 「다음은 SYNK WORLD」).
+   *  까닭 글은 앱 칸의 설명을 되풀이하지 않고 대답한 사람의 처지에 맞춘 한마디다(12-07 맹검: 솔리오 칸과 앱 칸이 같은 소개를 두 번 했다). */
+  function guideWhyKey(pick, level, place) {
+    if (pick === 'world') return place === 'soon' ? 'world-soon' : place === 'out' ? 'world-out' : 'world-kr';
+    return `mongle-${level === 't1' || level === 't3' ? level : 't0'}`;
+  }
+  /** 솔리오 안내를 켤지: 사전예약 첫 쪽에서만. 주소의 ?guide=0이면 끄고 ?guide=1이면 켠다(두 판을 견줄 때). 그 밖에는 copy.js GUIDE.on. */
+  function guideOn(search, page) {
+    if (page !== 'main') return false;
+    const q = new URLSearchParams(search || '').get('guide');
+    return q === '0' ? false : q === '1' ? true : Boolean(C.GUIDE && C.GUIDE.on);
+  }
+
+  const api = { pickLang, fromKey, validEmail, validate, interestRecord, buildBody, buildPayload, shareUrl, playUrl, pageOf, pageLang, copyFor, interestsFor, visibleInterests, doneText, guidePick, guideWhyKey, guideOn };
   if (typeof document === 'undefined') return api;
 
   /* ───────── 화면 ───────── */
@@ -130,6 +155,7 @@
   const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
   const params = new URLSearchParams(location.search);
   const PAGE = pageOf(document.documentElement.dataset.page);
+  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const state = {
     lang: pageLang(pickLang(location.search, navigator.languages || [navigator.language]), PAGE),
     from: fromKey(location.search),
@@ -140,12 +166,14 @@
     sendErr: '',
     share: null,
     done: null,
+    submitted: {}, // 앱 id별 접수 기록({ email, interests, pick }). 다른 앱을 보다가 이미 접수한 앱으로 돌아오면 그 완료 판을 되살린다(검수 GA2 · GA10)
     resubmit: false,
     prevEmail: '',
-    dream: 'idol',
+    userPicked: false, // 사람이 직접 앱을 골랐으면(칸 · 고르기 칸) 솔리오 추천이 그 고름을 바꾸지 않는다
   };
   const T = () => copyFor(state.lang, PAGE);
   const live = msg => { const el = $('#live'); if (el) { el.textContent = ''; setTimeout(() => { el.textContent = msg; }, 40); } };
+  const FIELDS = ['app', 'email', 'consent'];
 
   function render() {
     const t = T();
@@ -155,107 +183,110 @@
     if (desc) desc.setAttribute('content', t.description);
     $$('[data-t]').forEach(el => { const v = t[el.dataset.t]; if (typeof v === 'string') el.innerHTML = keep(v); });
     $$('[data-t-attr]').forEach(el => el.dataset.tAttr.split(',').forEach(pair => { const [attr, key] = pair.split(':'); if (t[key] != null) el.setAttribute(attr, t[key]); }));
+    $$('[data-app-name]').forEach(el => { const a = C.APPS.find(x => x.id === el.dataset.appName); if (a) el.textContent = a[state.lang]; });
+    fitNames();
+    // 앱 고르기 칸의 굵은 글 폭을 미리 잡는 글(reserve.css .rs-app>span::after)
+    $$('.rs-app > span').forEach(s => { s.dataset.label = s.textContent; });
     $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === state.lang)));
     const notice = $('#notice');
     if (notice) notice.hidden = !state.notice;
     $$('[data-world]').forEach(a => a.setAttribute('href', playUrl(state.lang, state.from)));
-    renderGame();
-
-    const picked = new Set($$('input[name="interest"]:checked').map(i => i.value));
-    const opts = $('#opt-interest');
-    if (opts) opts.innerHTML = visibleInterests().map(o =>
-      `<label class="rs-chip"><input type="checkbox" name="interest" value="${esc(o.id)}"${picked.has(o.id) ? ' checked' : ''}><span>${keep(o[state.lang])}</span></label>`).join('');
-    markChecked();
+    markPicked(false);
     showErrors();
     const se = $('#send-error');
     se.textContent = state.sendErr ? t[state.sendErr] : '';
     se.hidden = !state.sendErr;
     showShare();
+    const top = $('.rs-sign-say .rs-try');
+    if (top) top.hidden = false;
     if (state.done) renderDone();
+    bandsRender();
+    // 솔리오 안내는 지금 차례의 글을 새 언어로 바로 다시 쓴다(한 자씩 치지 않는다). 대답 직후 다음 차례로 넘어가는 중이면 그 차례를 바로 그린다.
+    if (G.on && G.step && G.step !== 'off') { topFree(); guideStep(G.next || G.step, true); }
   }
 
-  /* ───────── 아래 단락(11-26 「다」): 게임 학생증 · 휴대폰 다섯 대 · 꿈 무대 ───────── */
-  // 꿈을 고르면 학생증이 뒤집히고(html[data-my-dream]), 휴대폰 영상 · 꿈 무대 글과 사진이 그 꿈으로 바뀐다.
-  // 영상은 소리 없이 화면에 보일 때만 돌고, 움직임을 줄이라는 기기 설정이면 첫 장면 그림만 둔다.
-  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const clipBase = p => (p.one ? `clips/${state.lang}/${p.id}` : `clips/${state.lang}/${p.id}-${state.dream}`);
-  let phoneIo = null;
-
-  function renderGame() {
-    const t = T();
-    document.documentElement.dataset.myDream = state.dream;
-    $$('[data-dream]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dream === state.dream)));
-    // 뒤집혀 안 보이는 학생증 면은 화면 낭독기에서도 숨긴다(backface-visibility는 접근성 트리에서 숨기지 않는다 — 카본 reserve-da A2).
-    const front = $('.rs-front'), back = $('.rs-back');
-    if (front && back) { if (state.dream === 'idol') { front.removeAttribute('aria-hidden'); back.setAttribute('aria-hidden', 'true'); } else { back.removeAttribute('aria-hidden'); front.setAttribute('aria-hidden', 'true'); } }
-    const idol = state.dream === 'idol';
-    const big = $('.rs-stage-big');
-    if (big) big.innerHTML = keep(idol ? t.stageIdol : t.stageActor);
-    const body = $('.rs-stage-body');
-    if (body) body.innerHTML = `${keep(idol ? t.stageBodyIdol : t.stageBodyActor)} ${keep(t.stageFree)}`;
-    const pic = $('.rs-stage-pic');
-    if (pic) { pic.src = `img/stage-${state.dream}.webp`; pic.alt = idol ? t.stageAltIdol : t.stageAltActor; }
-    const list = $('#phones');
-    if (!list) return;
-    list.innerHTML = C.PHONES.map(p => {
-      const x = p[state.lang];
-      const s = state.dream === 'actor' && x.sActor ? x.sActor : x.s;
-      const media = p.still
-        ? `<img src="shots/${state.lang}/${p.id}.webp" alt="" width="600" height="1307" loading="lazy" decoding="async">`
-        : `<video muted playsinline loop preload="none" poster="${clipBase(p)}.webp" data-src="${clipBase(p)}.mp4" width="480" height="1046"></video>`;
-      return `<li class="rs-ph-item" data-id="${esc(p.id)}"><span class="rs-ph" aria-hidden="true"><span class="rs-ph-scr">${media}</span></span>`
-        + `<p>${keep(x.p)}<small>${p.soonS ? `<span class="rs-soon rs-ph-soon">${keep(t.soon)}</span> ` : ''}${keep(s)}</small></p></li>`;
-    }).join('');
-    if (phoneIo) { phoneIo.disconnect(); $$('#phones video').forEach(v => phoneIo.observe(v)); }
-    phonesTab();
-  }
-
-  // 휴대폰 목록은 옆으로 넘길 수 있을 때(좁은 화면)만 Tab으로 닿아 방향키로 넘기게 한다. 넓은 화면에서는 넘기지 않으니 Tab 자리를 두지 않는다.
-  function phonesTab() {
-    const list = $('#phones');
-    if (!list) return;
-    const can = /auto|scroll/.test(getComputedStyle(list).overflowX) && list.scrollWidth > list.clientWidth + 1;
-    if (can) list.setAttribute('tabindex', '0'); else list.removeAttribute('tabindex');
-  }
-
-  function setDream(d) {
-    if (!C.DREAMS.includes(d) || d === state.dream) return;
-    state.dream = d;
-    renderGame();
-  }
+  function pickValue() { const r = $('input[name="app"]:checked'); return r ? r.value : ''; }
 
   function values() {
     const f = $('#form');
+    const pick = pickValue();
     return {
       email: f.elements.email.value,
-      interests: interestsFor(PAGE, $$('input[name="interest"]:checked', f).map(i => i.value)),
+      pick,
+      interests: interestsFor(PAGE, pick),
+      needApp: PAGE === 'main',
       consent: f.elements.consent.checked,
       from: state.from, lang: state.lang, resubmit: state.resubmit, prevEmail: state.prevEmail,
     };
   }
 
-  /** 고른 칸에 on — :has()를 못 쓰는 브라우저에서도 고른 칸이 보이게. */
-  function markChecked() {
-    $$('.rs-chip').forEach(l => { const i = l.querySelector('input'); l.classList.toggle('on', Boolean(i && i.checked)); });
+  /** 고른 칸에 on을 달고, 젤리(회색 홈 안의 말랑한 흰 알약)를 그 칸 밑에 둔다. :has()를 못 쓰는 브라우저에서도 고른 칸이 보이게 클래스로도 단다.
+   * move면 앞쪽 끝이 먼저 닿고 뒤쪽 끝이 따라오며 옮겨 간다(synk.im AI 강의 솔리오 단락의 젤리 줄과 같은 움직임, 11-27). 움직임 줄이기면 바로 옮긴다. */
+  let jellyAt = null;
+  function markPicked(move) {
+    const seg = $('.rs-apps');
+    if (!seg) return;
+    let on = null;
+    $$('.rs-app', seg).forEach(l => { const c = Boolean(l.querySelector('input').checked); l.classList.toggle('on', c); if (c) on = l; });
+    seg.classList.toggle('picked', Boolean(on));
+    const post = $('.rs-post');
+    if (post) post.dataset.show = on ? on.querySelector('input').value : 'both';
+    const jelly = $('.jelly', seg);
+    if (!jelly || !on || !on.offsetWidth) { if (!on) jellyAt = null; return; }
+    const to = { x: on.offsetLeft, w: on.offsetWidth };
+    if (move && jellyAt && !reduceMotion && jelly.animate && (jellyAt.x !== to.x || jellyAt.w !== to.w)) {
+      const r = to.x > jellyAt.x, L = (a, c, k) => a + (c - a) * k;
+      const l = r ? L(jellyAt.x, to.x, 0.22) : L(jellyAt.x, to.x, 0.78);
+      const rr = r ? L(jellyAt.x + jellyAt.w, to.x + to.w, 0.78) : L(jellyAt.x + jellyAt.w, to.x + to.w, 0.22);
+      jelly.animate([
+        { transform: `translateX(${jellyAt.x}px) scaleY(1)`, width: `${jellyAt.w}px` },
+        { transform: `translateX(${l}px) scaleY(.88)`, width: `${rr - l}px`, offset: 0.45 },
+        { transform: `translateX(${to.x}px) scaleY(1.05)`, width: `${to.w}px`, offset: 0.78 },
+        { transform: `translateX(${to.x}px) scaleY(1)`, width: `${to.w}px` },
+      ], { duration: 480, easing: 'cubic-bezier(.3,.7,.25,1)' });
+    }
+    jelly.style.transform = `translateX(${to.x}px)`;
+    jelly.style.width = `${to.w}px`;
+    jellyAt = to;
   }
 
   function showErrors() {
     const t = T();
     const err = state.errors;
-    ['email', 'consent'].forEach(k => {
+    FIELDS.forEach(k => {
       const box = $(`#err-${k}`);
-      if (box) { box.textContent = err[k] ? t[err[k]] : ''; box.hidden = !err[k]; }
+      if (!box) return;
+      box.textContent = err[k] ? t[err[k]] : '';
+      box.hidden = !err[k];
       const field = $(`[data-field="${k}"]`);
       if (field) field.classList.toggle('bad', Boolean(err[k]));
-      const el = k === 'email' ? $('#f-email') : $('#f-consent');
-      if (err[k]) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+      // 앱 고르기는 묶음 상자(일반 div라 aria-invalid가 안 먹는다) 대신 라디오 단추마다 단다(12-07 화면 검수 카본 B4).
+      const els = k === 'app' ? $$('input[name="app"]') : [fieldEl(k)];
+      for (const el of els) if (el) { if (err[k]) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid'); }
     });
   }
+  function fieldEl(k) { return k === 'email' ? $('#f-email') : k === 'consent' ? $('#f-consent') : $('.rs-apps'); }
+  function focusField(k) { const el = k === 'app' ? ($('input[name="app"]:checked') || $('input[name="app"]')) : fieldEl(k); if (el) el.focus(); }
 
+  /** 완료 판. 이메일은 한 덩어리(.rs-mail)로 끼워 하이픈에서 꺾이지 않게 한다.
+   * WORLD를 고른 등록은 완료 판에 「1화 먼저 해 보기」가 뜨니 왼쪽의 같은 링크를 숨긴다(링크는 늘 하나만). */
   function renderDone() {
-    // 함수로 끼운다 — 문자열로 넘기면 이메일 속 $&·$$ 같은 글자가 치환 패턴으로 읽힌다(11-23 검수).
-    const email = String(state.done.email || '').trim();
-    $('#done-body').textContent = T().doneBody.replace('{email}', () => email);
+    const d = state.done;
+    const MARK = '\u0000';
+    const parts = doneText(T(), PAGE, d.interests, MARK).split(MARK);
+    const body = $('#done-body');
+    if (parts.length < 2) body.textContent = parts[0];
+    else {
+      const mail = document.createElement('span');
+      mail.className = 'rs-mail';
+      mail.textContent = String(d.email || '').trim();
+      body.replaceChildren(parts[0], mail, parts.slice(1).join(MARK));
+    }
+    const withGo = (d.interests || []).includes('world');
+    const go = $('#done-go');
+    if (go) go.hidden = !withGo;
+    const top = $('.rs-sign-say .rs-try');
+    if (top) top.hidden = Boolean(go) && withGo;
   }
 
   async function submit(e) {
@@ -269,9 +300,9 @@
     if (!err.email && !$('#f-email').checkValidity()) err.email = 'errEmail';
     state.errors = err;
     showErrors();
-    const first = Object.keys(err)[0];
+    const first = FIELDS.find(k => err[k]);
     if (first) {
-      (first === 'email' ? $('#f-email') : $('#f-consent')).focus();
+      focusField(first);
       live(t[err[first]]);
       return;
     }
@@ -282,7 +313,11 @@
     btn.textContent = t.sending;
     try {
       await fetch(C.FORM.action, { method: 'POST', mode: 'no-cors', body: buildPayload(v) });
-      state.done = { email: v.email };
+      const done = { email: v.email, interests: v.interests.slice(), pick: v.pick };
+      state.done = done;
+      for (const id of done.interests) state.submitted[id] = done;
+      state.resubmit = false;
+      state.prevEmail = '';
       $('#form').hidden = true;
       $('#done').hidden = false;
       renderDone();
@@ -299,11 +334,16 @@
     }
   }
 
-  /** 완료 판 → 다시 적기(이메일을 잘못 적었을 때). 고른 관심은 그대로 두고 이메일 칸으로 간다. */
+  /** 완료 판 → 다시 적기(이메일을 잘못 적었을 때). 실제로 보낸 앱을 다시 골라 두고 이메일 칸으로 간다.
+   * 고치는 동안은 사람이 고른 것으로 잠가, 솔리오 추천이 앱 고름을 바꾸지 못하게 한다(검수 GA8). */
   function again() {
-    if (state.done) state.prevEmail = String(state.done.email || '').trim();
+    if (state.done) {
+      state.prevEmail = String(state.done.email || '').trim();
+      if (state.done.pick) { const r = $(`input[name="app"][value="${state.done.pick}"]`); if (r) r.checked = true; }
+    }
     state.done = null;
     state.share = null;
+    state.userPicked = true;
     state.resubmit = true;
     $('#done').hidden = true;
     const f = $('#form');
@@ -349,40 +389,746 @@
     render();
   }
 
+  /** 칸을 누르면 그 앱을 고르고 폼으로 부드럽게 내려간다. */
+  function pickFromPanel(e) {
+    const a = e.currentTarget;
+    if (!$(`input[name="app"][value="${a.dataset.pick}"]`) || !$('#signup')) return;
+    e.preventDefault();
+    goPick(a.dataset.pick, e.detail === 0);
+  }
+
+  /** 그 앱을 고르고 폼으로 내려가며 초점도 폼으로 옮긴다. 키보드로 눌렀거나 마우스 기기면 이메일 칸(바로 쓸 수 있게),
+   * 터치 기기와 화면 낭독기는 폼 제목(가상 키보드가 갑자기 뜨지 않게). 등록을 마친 뒤에는 완료 제목으로 간다.
+   * (12-07 화면 검수 A1: 화면만 내려가고 초점이 위 칸 링크에 남아, 터치 기기의 키보드 사용자와 화면 낭독기가 폼을 놓쳤다.) */
+  function goPick(pick, keyboard, byGuide) {
+    const r = $(`input[name="app"][value="${pick}"]`);
+    const box = $('#signup');
+    if (!r || !box) return;
+    const go = el => { box.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); if (el) el.focus({ preventScroll: true }); };
+    const want = interestsFor(PAGE, pick);
+    // 이미 접수한 앱이면 완료 제목으로 간다. 지금 열린 완료 판이 그 앱이면 그대로 두고, 다른 앱의 완료 판이나 폼(이메일 정정 중 포함)을 보던 중이면
+    // 그 앱을 접수한 완료 판을 되살린다(검수 GA2 · GA10: WORLD 접수 뒤 몽글 칸을 눌렀다가 WORLD로 돌아오면 새 WORLD 폼이 열려 두 번 접수될 뻔했다).
+    if (state.done && want.length && want.every(x => (state.done.interests || []).includes(x))) { go($('#done-title')); return; }
+    const saved = want.length && want.every(x => state.submitted[x]) ? state.submitted[want[0]] : null;
+    if (saved && want.every(x => state.submitted[x].email === saved.email)) {
+      state.done = saved; state.share = null; state.resubmit = false; state.prevEmail = '';
+      $('#form').hidden = true;
+      $('#done').hidden = false;
+      renderDone();
+      showShare();
+      go($('#done-title'));
+      return;
+    }
+    if (state.done) {
+      // 아직 접수하지 않은 앱을 눌렀으면 완료 판을 닫고 그 앱으로 폼을 다시 연다(이메일 칸 값은 그대로 둔다, 검수 GC1).
+      state.done = null; state.share = null; state.resubmit = false; state.prevEmail = '';
+      $('#done').hidden = true;
+      $('#form').hidden = false;
+      $('#form').elements.consent.checked = false;
+      state.errors = {};
+      showErrors();
+      showShare();
+      const top = $('.rs-sign-say .rs-try');
+      if (top) top.hidden = false;
+    } else if (state.resubmit) {
+      // 이메일을 고치던 중에 아직 접수하지 않은 다른 앱으로 가면 고치던 등록과 짝이 끊기니 「다시 등록」 표시를 지운다.
+      state.resubmit = false; state.prevEmail = '';
+    }
+    r.checked = true;
+    // 솔리오의 「이 앱 소식 받기」는 추천을 받아들인 것이라 사람이 고른 것으로 치지 않는다. 「다시 물어보기」로 다른 앱을 추천받으면 폼도 따라간다
+    // (12-07 화면 검수 카본 B1: 위에는 새 추천 표가 붙었는데 폼에는 첫 추천이 남아 다른 앱으로 등록될 뻔했다).
+    state.userPicked = !byGuide;
+    if (state.errors.app) { state.errors = validate(values()); showErrors(); }
+    markPicked(true);
+    const fine = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+    go(keyboard || fine ? $('#f-email') : $('#sign-t'));
+  }
+
+  /* ───────── 솔리오 안내(12-07 유호님 생각) ─────────
+   * 묻는 동안은 솔리오 칸 하나가 첫 화면을 다 쓴다(같은 날 유호님 「아예 마스코트만 꽉 채워서」). 솔리오가 통통 떨어져 들어와 한국어 수준과
+   * 지내는 곳을 묻고, 답을 들으면 앱 하나를 추천한다. 추천하면 .tri에 data-pick이 붙어 솔리오 칸이 왼쪽(휴대폰은 맨 위)으로 좁아지고 앱 칸 둘이
+   * 열려, 추천한 앱 칸이 넓게 「너에겐 이게 맞아」 표를 달고 선다(칸 넓이는 reserve.css). 차례 사이는 morph()가 잇는다.
+   * 폼의 앱 고르기도 추천한 앱으로 미리 골라 둔다(사람이 이미 직접 골랐으면 그대로 둔다). 대답은 어디에도 보내거나 남기지 않는다.
+   * 움직임: 떨어져 눌렸다 튀어 오르기, 말하는 동안 살짝 출렁, 대답하면 폴짝, 생각할 때 갸웃, 가끔 눈 깜빡임, 눈은 마우스 쪽을 본다.
+   * 움직임 줄이기면 모두 빼고 글도 한 번에 보인다. 말풍선 글은 화면 낭독기가 #s-live로 한 번에 읽는다. */
+  const G = { on: false, step: '', next: '', level: '', place: '', pick: '', round: 0, timers: [], focusNext: false, topMin: 0 };
+  // 묻는 동안은 글 칸(.s-top)이 줄어들지 않게 한다. 대답 줄이 줄거나 사라지면(생각 차례) 남는 자리를 무대가 받아 휴대폰 솔리오가 커지며
+  // 내려앉았고, 넓은 화면은 글 묶음이 다시 가운데로 앉아 질문이 위아래로 흔들렸다(12-07 녹화). 지난 차례의 높이를 하한(--top-min)으로 잡는다.
+  // 대답을 누른 순간(다음 차례를 그리기 전)에 잰다. 창 크기나 언어가 바뀌면 글이 다르게 꺾이니 풀었다가 다음 대답부터 다시 잡는다.
+  function topHold(box) {
+    const top = box && $('.s-top', box);
+    if (!top || $('.tri').dataset.pick || top.offsetHeight <= G.topMin) return;
+    G.topMin = top.offsetHeight;
+    box.style.setProperty('--top-min', `${G.topMin}px`);
+  }
+  function topFree() {
+    G.topMin = 0;
+    const box = $('#guide');
+    if (box) box.style.removeProperty('--top-min');
+  }
+  const later = (fn, ms) => { const id = setTimeout(fn, ms); G.timers.push(id); return id; };
+  const clearLater = () => { G.timers.forEach(clearTimeout); G.timers = []; };
+  const gT = () => C.GUIDE[state.lang] || C.GUIDE.en;
+  // quiet(언어를 바꿀 때)는 읽어 주지 않고 글만 바꾼다. 화면 낭독기가 위에서부터 읽어도 바뀐 언어의 말이 단추보다 먼저 나온다(12-07 화면 검수 카본 B3).
+  // 앞서 건 60ms 타이머는 새로 부를 때 지운다: 언어를 바꾼 직후 옛 언어 글이 새 글을 덮지 않게(검수 GB5).
+  let sLiveT = 0;
+  const sLive = (msg, quiet) => {
+    const el = $('#s-live');
+    if (!el) return;
+    clearTimeout(sLiveT);
+    if (quiet) { el.setAttribute('aria-live', 'off'); el.textContent = msg; setTimeout(() => el.setAttribute('aria-live', 'polite'), 120); return; }
+    el.textContent = ''; sLiveT = setTimeout(() => { el.textContent = msg; }, 60);
+  };
+
+  // 말 글을 글자마다 감싼다 — 한 자씩 켜도 줄바꿈 자리가 처음부터 같아서 글이 밀리지 않는다. 숫자 · 라틴에 붙은 몽골어 어미는 한 덩어리로 둔다.
+  // 앱 이름(copy.js 이름표의 모든 언어 · 꼴)도 뒤에 붙은 조사 · 어미와 함께 한 덩어리다(좁은 솔리오 칸에서 「SYNK / WORLD야」로 갈렸다, 12-07 qa17).
+  // 이름을 바꿔도 여기는 그대로 둔다. 긴 이름부터 맞춰 보므로 한 이름이 다른 이름을 품어도 긴 쪽이 이긴다.
+  const NAME_FORMS = Object.values(C.NAMES)
+    .flatMap(n => [n.ko, n.en, ...(n.mn && typeof n.mn === 'object' ? Object.values(n.mn) : [n.mn])])
+    .filter(x => typeof x === 'string' && x)
+    .sort((a, b) => b.length - a.length);
+  const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const KEEP_NAME = new RegExp(`(?:${NAME_FORMS.map(reEsc).join('|')})(?:[가-힣]+|-[а-яёөүА-ЯЁӨҮ]+)?`);
+  /** 한 자씩 치지 않는 글(추천 까닭)에서는 이름 속 띄어쓰기를 줄바꿈 없는 칸으로 바꿔 이름이 두 줄로 갈리지 않게 한다. */
+  const keepNames = text => NAME_FORMS.reduce((t, n) => (n.includes(' ') ? t.split(n).join(n.replace(/ /g, ' ')) : t), text);
+  function charHtml(text) {
+    const wrap = s => Array.from(s).map(ch => (ch === ' ' ? ' ' : `<span class="c">${esc(ch)}</span>`)).join('');
+    const re = new RegExp(`${KEEP_NAME.source}|(?:\\d+|[A-Za-z]+)-[а-яёөүА-ЯЁӨҮ]+`, 'g');
+    let out = '', last = 0;
+    for (let m; (m = re.exec(text));) { out += wrap(text.slice(last, m.index)) + `<span class="nw">${wrap(m[0])}</span>`; last = m.index + m[0].length; }
+    return out + wrap(text.slice(last));
+  }
+
+  function guideText() {
+    const g = gT();
+    const lv = g.levels.find(x => x.id === G.level), pl = g.places.find(x => x.id === G.place);
+    if (G.step === 'level') return { say: G.round ? g.again : g.hello, opts: g.levels.map(x => ({ k: 'level', v: x.id, label: x.label })) };
+    if (G.step === 'place') return { say: `${lv ? `${lv.say} ` : ''}${g.where}`, opts: g.places.map(x => ({ k: 'place', v: x.id, label: x.label })) };
+    if (G.step === 'think') return { say: `${pl ? `${pl.say} ` : ''}${g.think}`, opts: [] };
+    return { say: g.found[G.pick], why: g.why[guideWhyKey(G.pick, G.level, G.place)], opts: [] };
+  }
+
+  /** 한 차례를 그린다. instant면(언어를 바꿀 때 · 움직임 줄이기) 글을 한 번에 보이고, 아니면 한 자씩 친 뒤 대답 칸을 띄운다. */
+  function guideStep(step, instant) {
+    const box = $('#guide');
+    if (!box) return;
+    clearLater();
+    G.step = step;
+    G.next = '';
+    $('.tri').dataset.step = step;
+    const now = Boolean(instant || reduceMotion);
+    const x = guideText();
+    const say = $('.s-say', box), why = $('.s-why', box), opts = $('.s-opts', box);
+    say.innerHTML = charHtml(x.say);
+    say.classList.toggle('all', now);
+    why.textContent = keepNames(x.why || '');
+    why.hidden = !x.why;
+    why.classList.toggle('on', now);
+    opts.innerHTML = (x.opts.length ? '<span class="s-jelly" aria-hidden="true"></span>' : '') + x.opts.map(o => `<button type="button" class="s-opt" data-k="${o.k}" data-v="${o.v}"><span class="s-opt-t">${keep(o.label)}</span></button>`).join('');
+    optAt = null;
+    opts.classList.remove('lit');
+    opts.hidden = !x.opts.length;
+    if (x.opts.length) opts.setAttribute('aria-label', x.say); else opts.removeAttribute('aria-label');
+    $('.s-skip', box).hidden = step === 'done';
+    $('.s-again', box).hidden = step !== 'done';
+    $$('.tri > .pn .pn-go').forEach(b => { b.hidden = !(step === 'done' && b.closest('.pn').classList.contains('rec')); });
+    sLive(x.why ? `${x.say} ${x.why}` : x.say, instant);
+    const after = () => {
+      say.classList.add('all');
+      why.classList.add('on');
+      opts.classList.remove('wait');
+      if (!now) $$('.s-opt', opts).forEach((b, i) => { if (b.animate) b.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 60, easing: 'cubic-bezier(.22,.8,.22,1)', fill: 'backwards' }); });
+      // 「음… 잠깐만」(think)에는 누를 것이 없으니 초점 옮기기를 추천 차례까지 아껴 둔다(12-07 화면 검수 카본 B2: 여기서 써 버려 초점이 맨 위로 빠졌다).
+      // 그 사이 사람이 안내 밖(예: 이메일 칸)으로 초점을 옮겼으면 빼앗지 않는다(검수 B2).
+      const ae = document.activeElement;
+      if (G.focusNext && ae && ae !== document.body && !box.contains(ae)) G.focusNext = false;
+      if (G.focusNext && step !== 'think') { G.focusNext = false; const f = step === 'done' ? $('.tri > .pn.rec .pn-go') : $('.s-opt', opts); if (f) f.focus({ preventScroll: true }); }
+      if (step === 'think') later(guideDone, reduceMotion ? 300 : 700);
+    };
+    if (now) { opts.classList.remove('wait'); after(); return; }
+    opts.classList.add('wait');
+    if (step === 'think') think();
+    typeIn(say, after);
+  }
+
+  /** 솔리오 대답 칸의 젤리: 마우스 · 초점이 간 대답 밑으로 흰 알약이 옮겨 간다(기억 jelly-tabs-not-pill-chips, 11-27 AI 강의 솔리오 단락의 젤리 줄). */
+  let optAt = null;
+  function optLight(b) {
+    const opts = b && b.parentNode, j = opts && $('.s-jelly', opts);
+    if (!j || !b.offsetHeight) return;
+    const to = { y: b.offsetTop, h: b.offsetHeight };
+    $$('.s-opt', opts).forEach(o => o.classList.toggle('lit', o === b));
+    if (optAt && opts.classList.contains('lit') && !reduceMotion && j.animate && optAt.y !== to.y) {
+      const down = to.y > optAt.y, L = (a, c, k) => a + (c - a) * k;
+      const top = down ? L(optAt.y, to.y, 0.22) : L(optAt.y, to.y, 0.78);
+      const bot = down ? L(optAt.y + optAt.h, to.y + to.h, 0.78) : L(optAt.y + optAt.h, to.y + to.h, 0.22);
+      j.animate([
+        { transform: `translateY(${optAt.y}px) scaleX(1)`, height: `${optAt.h}px` },
+        { transform: `translateY(${top}px) scaleX(.96)`, height: `${bot - top}px`, offset: 0.45 },
+        { transform: `translateY(${to.y}px) scaleX(1.02)`, height: `${to.h}px`, offset: 0.78 },
+        { transform: `translateY(${to.y}px) scaleX(1)`, height: `${to.h}px` },
+      ], { duration: 420, easing: 'cubic-bezier(.3,.7,.25,1)' });
+    }
+    j.style.transform = `translateY(${to.y}px)`;
+    j.style.height = `${to.h}px`;
+    opts.classList.add('lit');
+    optAt = to;
+  }
+  // 초점이 보이는 때(키보드로 옮겼을 때)만 젤리를 켠다. 마우스로 「다시 물어보기」를 누른 뒤 코드가 첫 대답으로 초점을 옮기면
+  // 첫 줄이 이미 골라진 것처럼 하얗게 켜졌다(12-07 다시 묻기 이음 캡처).
+  const focusShown = el => { try { return el.matches(':focus-visible'); } catch { return true; } };
+  function optDim(opts) {
+    if (!opts || $('.s-opt.chosen', opts) || (opts.contains(document.activeElement) && focusShown(document.activeElement)) || opts.matches(':hover')) return;
+    opts.classList.remove('lit');
+    $$('.s-opt', opts).forEach(o => o.classList.remove('lit'));
+  }
+
+  function typeIn(el, done) {
+    const cs = $$('.c', el);
+    const per = Math.max(14, Math.min(36, 1400 / Math.max(1, cs.length)));
+    talk(cs.length * per);
+    let i = 0;
+    const tick = () => { if (cs[i]) cs[i++].classList.add('on'); if (i < cs.length) later(tick, per); else later(done, 180); };
+    later(tick, 100);
+  }
+
+  function guideAnswer(e) {
+    const b = e.target.closest('.s-opt');
+    if (!b || b.disabled) return;
+    G.focusNext = e.detail === 0 || document.activeElement === b;
+    G[b.dataset.k] = b.dataset.v;
+    $$('.s-opt', b.parentNode).forEach(o => { o.disabled = true; o.classList.toggle('chosen', o === b); });
+    optLight(b);
+    hop();
+    topHold($('#guide'));
+    G.next = b.dataset.k === 'level' ? 'place' : 'think';
+    later(() => guideStep(G.next), reduceMotion ? 0 : 420);
+  }
+
+  /** 묻는 동안(솔리오 칸 하나가 첫 화면을 다 쓰는 동안)이면 html에 g-ask를 단다. 넓은 화면의 위 줄 언어 단추가 검은 칸 위에서 흰색이 된다. */
+  function syncAsk() {
+    const tri = $('.tri');
+    document.documentElement.classList.toggle('g-ask', Boolean(tri && tri.classList.contains('g') && !tri.dataset.pick));
+  }
+
+  /** 차례가 바뀔 때 화면을 잇는다(reserve.css .vt). kind는 done(추천) · again(다시 묻기) · skip(질문 없이 보기).
+   *  View Transitions가 있으면 바뀌기 전과 뒤를 찍어, 검은 솔리오 칸을 접거나 펼치고 앱 칸을 그 가장자리에 붙여 밀어 넣거나 빼며 솔리오를 날린다.
+   *  없거나 움직임 줄이기 · 숨은 탭이면 바로 바꾼다. after는 이음이 끝난 뒤(바로 바꾸면 곧바로) 할 일이다(폴짝 · 추천한 칸 보기).
+   *  이음이 겹쳐 앞의 것이 건너뛰어져도 콘솔에 오류가 남지 않게 약속을 모두 받는다. */
+  let vtN = 0;
+  const canMorph = () => !reduceMotion && typeof document.startViewTransition === 'function' && !document.hidden;
+  const rectOf = el => (el && el.getClientRects().length ? el.getBoundingClientRect() : null);
+  function morph(kind, change, after) {
+    const html = document.documentElement;
+    const done = () => { if (after) after(); };
+    if (!canMorph()) { html.classList.remove('vt-pre'); change(); done(); return; }
+    const tri = $('.tri'), s0 = rectOf($('#guide')), apps0 = $$('.tri > .pn-w, .tri > .pn-m').map(rectOf).filter(Boolean);
+    vtN++;
+    html.classList.add('vt', `vt-${kind}`);
+    const end = () => { vtN = Math.max(0, vtN - 1); if (!vtN) html.classList.remove('vt', 'vt-done', 'vt-again', 'vt-skip'); };
+    const update = () => {
+      html.classList.remove('vt-pre');
+      change();
+      tri.classList.add('vt-in');
+      // 앱 칸이 솔리오 칸 가장자리에 붙어 움직일 거리: 넓은 화면은 가로, 휴대폰 · 태블릿 세로는 세로. 들어올 때는 바뀌기 전 솔리오 칸 끝에서,
+      // 나갈 때(다시 묻기)는 바뀐 뒤 솔리오 칸 끝까지.
+      const wide = !(typeof matchMedia === 'function' && matchMedia('(max-width: 900px)').matches);
+      const s1 = rectOf($('#guide')), apps1 = $$('.tri > .pn-w, .tri > .pn-m').map(rectOf).filter(Boolean);
+      const edge = kind === 'again' ? s1 : s0, apps = kind === 'again' ? apps0 : apps1;
+      let dx = 0, dy = 0;
+      if (edge && apps.length) {
+        if (wide) dx = Math.round(edge.right + 10 - Math.min(...apps.map(r => r.left)));
+        else dy = Math.round(edge.bottom + 10 - Math.min(...apps.map(r => r.top)));
+      }
+      html.style.setProperty('--vt-dx', `${dx}px`);
+      html.style.setProperty('--vt-dy', `${dy}px`);
+    };
+    let t;
+    try { t = document.startViewTransition(update); } catch (e) { end(); update(); done(); return; }
+    const quiet = () => {};
+    if (t.ready) t.ready.catch(quiet);
+    if (t.updateCallbackDone) t.updateCallbackDone.catch(quiet);
+    t.finished.then(() => { end(); done(); }, () => { end(); done(); });
+  }
+
+  function guideDone() {
+    G.pick = guidePick(G.level);
+    if (!state.userPicked && !state.done && !state.sending && !state.resubmit) {
+      const r = $(`input[name="app"][value="${G.pick}"]`);
+      if (r) { r.checked = true; if (state.errors.app) { state.errors = validate(values()); showErrors(); } markPicked(false); }
+    }
+    const go = () => morph('done', () => {
+      $('.tri').dataset.pick = G.pick;
+      $$('.tri > .pn-w, .tri > .pn-m').forEach(pn => {
+        const rec = pn.classList.contains(G.pick === 'world' ? 'pn-w' : 'pn-m');
+        pn.classList.toggle('rec', rec);
+        const b = $('.pn-pick', pn);
+        if (b) b.hidden = !rec;
+      });
+      syncAsk();
+      guideStep('done');
+    }, () => {
+      // 자리를 잡으면 폴짝 뛰고 추천한 칸 쪽을 잠시 본다(옮겨 가는 동안 움직이면 날아가는 솔리오가 둘로 겹쳐 보였다, 12-07 vt1).
+      if (G.step !== 'done') return;
+      hop();
+      const rec = $(G.pick === 'world' ? '.tri > .pn-w' : '.tri > .pn-m');
+      if (rec) lookAt(rec, 2600);
+    });
+    // 앞 말(「음… 잠깐만」)을 먼저 지우고 옮겨 간다: 접히는 칸 사이로 앞 말이 비치지 않게.
+    if (canMorph()) { document.documentElement.classList.add('vt-pre'); later(go, 200); } else go();
+  }
+
+  function guideClearPick() {
+    delete $('.tri').dataset.pick;
+    $$('.tri > .pn').forEach(p => { p.classList.remove('rec'); const b = $('.pn-pick', p); if (b) b.hidden = true; const go = $('.pn-go', p); if (go) go.hidden = true; });
+  }
+
+  function guideAgain() {
+    G.level = G.place = G.pick = '';
+    G.round++;
+    G.focusNext = true;
+    gazeHold = 0;
+    eyesTo(0, 0);
+    morph('again', () => {
+      guideClearPick();
+      syncAsk();
+      guideStep('level');
+    }, () => { if (G.step === 'level') hop(); });
+  }
+
+  /** 「질문 없이 볼게」: 솔리오 칸이 왼쪽으로 접히며 사라지고 두 칸 판이 올라온다. 초점은 첫 앱 칸(WORLD)으로. */
+  function guideSkip() {
+    clearLater();
+    G.step = 'off';
+    const box = $('#guide'), tri = $('.tri');
+    morph('skip', () => {
+      box.hidden = true;
+      tri.classList.remove('g');
+      delete tri.dataset.step;
+      guideClearPick();
+      syncAsk();
+      const first = $('.pn-w .pn-in a');
+      if (first) first.focus({ preventScroll: true });
+    });
+  }
+
+  /* 솔리오의 움직임(WAAPI). 몸은 .s-orbw(떨어지기) > .s-bob(폴짝 · 출렁 · 갸웃) > svg, 눈은 .so-eyes(보는 쪽) > .so-eye(깜빡임). */
+  const orb = {};
+  const canMove = () => !reduceMotion && Boolean(orb.w && orb.w.animate);
+  function drop() {
+    if (!canMove()) return 0;
+    const fall = 'cubic-bezier(.5,0,.9,.45)';
+    orb.w.animate([
+      { transform: 'translateY(-160%) scale(.9,1.1)', opacity: 0, easing: fall },
+      { transform: 'translateY(-110%) scale(.92,1.08)', opacity: 1, offset: 0.2, easing: fall },
+      { transform: 'translateY(0) scale(1,1)', offset: 0.46, easing: 'cubic-bezier(.2,.8,.3,1)' },
+      { transform: 'translateY(0) scale(1.15,.84)', offset: 0.55, easing: 'cubic-bezier(.3,0,.5,1)' },
+      { transform: 'translateY(-14%) scale(.96,1.05)', offset: 0.71, easing: 'cubic-bezier(.5,0,.75,.45)' },
+      { transform: 'translateY(0) scale(1.05,.95)', offset: 0.85, easing: 'ease-out' },
+      { transform: 'translateY(0) scale(1,1)' },
+    ], { duration: 1200, delay: 300, fill: 'backwards' });
+    const shade = [
+      { opacity: 0, transform: 'scale(.35)' }, { opacity: 0.35, transform: 'scale(.55)', offset: 0.2 }, { opacity: 1, transform: 'scale(1)', offset: 0.46 },
+      { opacity: 1, transform: 'scale(1.12,1)', offset: 0.55 }, { opacity: 0.7, transform: 'scale(.86)', offset: 0.71 }, { opacity: 1, transform: 'scale(1.04,1)', offset: 0.85 },
+      { opacity: 1, transform: 'scale(1)' },
+    ];
+    [orb.pool, orb.contact].forEach(s => s && s.animate(shade, { duration: 1200, delay: 300, fill: 'backwards' }));
+    return 300 + 620;
+  }
+  function squint(ms) { orb.eye.forEach(e => e.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(.45)', offset: 0.25 }, { transform: 'scaleY(.45)', offset: 0.7 }, { transform: 'scaleY(1)' }], { duration: ms })); }
+  function hop() {
+    if (!canMove()) return;
+    orb.bob.animate([
+      { transform: 'translateY(0) scale(1,1)' },
+      { transform: 'translateY(0) scale(1.08,.9)', offset: 0.16 },
+      { transform: 'translateY(-15%) scale(.96,1.05)', offset: 0.46 },
+      { transform: 'translateY(0) scale(1.05,.95)', offset: 0.78 },
+      { transform: 'translateY(0) scale(1,1)' },
+    ], { duration: 560, easing: 'ease-in-out' });
+    squint(600);
+  }
+  function talk(ms) {
+    // 칸을 옮겨 가는 동안(.vt)은 출렁이지 않는다: 바뀌기 전 그림과 겹쳐 솔리오가 둘로 보인다
+    if (!canMove() || ms < 150 || document.documentElement.classList.contains('vt')) return;
+    orb.bob.animate([{ scale: '1 1' }, { scale: '1.018 .976' }, { scale: '1 1' }], { duration: 240, iterations: Math.max(1, Math.round(ms / 240)), easing: 'ease-in-out' });
+  }
+  function think() {
+    if (!canMove()) return;
+    orb.bob.animate([{ rotate: '0deg' }, { rotate: '-9deg', offset: 0.3 }, { rotate: '-9deg', offset: 0.75 }, { rotate: '0deg' }], { duration: 1300, easing: 'ease-in-out' });
+    look(-14, -10, 1100);
+  }
+  function blinkLoop() {
+    const blink = () => {
+      if (G.step === 'off') return;
+      if (!document.hidden) orb.eye.forEach(e => e.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(.1)', offset: 0.45 }, { transform: 'scaleY(1)' }], { duration: 170, easing: 'ease-in-out' }));
+      setTimeout(blink, 2600 + Math.random() * 2400);
+    };
+    setTimeout(blink, 2400);
+  }
+  // 눈이 보는 쪽: 마우스를 따라가다가, 생각하거나 추천할 때는 정한 쪽을 잠시 본다. 몸 안에서 가로 16 · 세로 9(그림 단위)까지만 움직인다.
+  let gazeHold = 0, gazeRaf = 0, gazeAt = null;
+  const eyesTo = (dx, dy) => { if (orb.eyes) orb.eyes.style.transform = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`; };
+  function look(dx, dy, ms) { gazeHold = Date.now() + ms; eyesTo(dx, dy); }
+  function lookAt(el, ms) {
+    if (!canMove()) return;
+    const r = el.getBoundingClientRect(), o = orb.w.getBoundingClientRect();
+    const dx = r.left + r.width / 2 - (o.left + o.width / 2), dy = r.top + Math.min(r.height / 2, 240) - (o.top + o.height * 0.65);
+    const d = Math.hypot(dx, dy) || 1;
+    look((dx / d) * 16, (dy / d) * 9, ms);
+  }
+  function follow(e) {
+    gazeAt = e;
+    if (gazeRaf) return;
+    gazeRaf = requestAnimationFrame(() => {
+      gazeRaf = 0;
+      if (Date.now() < gazeHold || G.step === 'off' || document.documentElement.classList.contains('vt')) return;
+      const o = orb.w.getBoundingClientRect();
+      if (!o.width) return;
+      const dx = gazeAt.clientX - (o.left + o.width / 2), dy = gazeAt.clientY - (o.top + o.height * 0.65);
+      const d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / (o.width * 1.4));
+      eyesTo((dx / d) * 16 * k, (dy / d) * 9 * k);
+    });
+  }
+
+  function guideStart() {
+    const box = $('#guide');
+    if (!box || !guideOn(location.search, PAGE)) return;
+    Object.assign(orb, { w: $('.s-orbw', box), bob: $('.s-bob', box), eyes: $('.so-eyes', box), eye: $$('.so-eye', box), pool: $('.s-pool', box), contact: $('.s-contact', box) });
+    G.on = true;
+    box.hidden = false;
+    $('.tri').classList.add('g');
+    syncAsk();
+    const opts = $('.s-opts', box);
+    opts.addEventListener('click', guideAnswer);
+    const lightFrom = e => { const b = e.target.closest('.s-opt'); if (b && !b.disabled && (e.type !== 'focusin' || focusShown(b))) optLight(b); };
+    opts.addEventListener('pointerover', lightFrom);
+    opts.addEventListener('focusin', lightFrom);
+    opts.addEventListener('pointerleave', () => setTimeout(() => optDim(opts), 0));
+    opts.addEventListener('focusout', () => setTimeout(() => optDim(opts), 0));
+    $('.s-skip', box).addEventListener('click', guideSkip);
+    $('.s-again', box).addEventListener('click', guideAgain);
+    // 키보드로 눌렀을 때만 이메일 칸으로 간다(e.detail === 0). 손가락으로 누르면 폼 제목으로 — 가상 키보드가 갑자기 뜨지 않게(검수 reserve-world-screen 카본 B1).
+    $$('.tri > .pn .pn-go').forEach(b => b.addEventListener('click', e => goPick(G.pick, e.detail === 0, true)));
+    const wait = drop();
+    if (wait) later(() => guideStep('level'), wait);
+    else guideStep('level');
+    if (canMove()) { addEventListener('pointermove', follow, { passive: true }); blinkLoop(); }
+    // 붙잡은 글 칸 높이는 폭이 바뀔 때만 푼다(휴대폰 주소창이 접히며 높이만 바뀔 때 풀면 솔리오가 스크롤 중에 움직인다)
+    let lastW = innerWidth;
+    addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; topFree(); } }, { passive: true });
+  }
+
+  /** 앱 칸마다 글 아래끝(칸 위에서 잰 px)을 --tb로 적는다(솔리오 판과 두 칸 판 모두). 칸 넓이가 바뀌어 글이 다시 꺾이면 다시 잰다.
+   *  두 칸 판에서 재지 않아 WORLD 그림이 칸 아래에만 붙고 두 배우와 조명이 글 뒤로 들어갔다(12-07 qa31).
+   *  reserve.css가 WORLD 두 배우와 몽글 간판을 이 아래에 놓는다(좁은 칸에서도 글이 그림의 주인공을 덮지 않게). 표(.pn-pick)는 칸 위끝에 따로 붙어 빼고 잰다. */
+  /** 칸 이름(.pn-in b)이 꺾쇠까지 한 줄에 들어갈 글자 크기를 CSS가 고르도록, 이름 폭이 글자 크기의 몇 배인지 재서 --fit에 둔다.
+   * 이름표나 화면 언어가 바뀌거나 글꼴을 받은 뒤에 다시 잰다(재기 전에는 CSS가 옛 이름 SYNK WORLD의 6.6을 쓴다). */
+  function fitNames() {
+    $$('.pn-in b').forEach(b => {
+      const size = parseFloat(getComputedStyle(b).fontSize);
+      if (!size) return;
+      const s = b.style, ws = s.whiteSpace, w = s.width;
+      s.whiteSpace = 'nowrap';
+      s.width = 'max-content';
+      const fit = b.getBoundingClientRect().width / size;
+      s.whiteSpace = ws;
+      s.width = w;
+      if (fit > 0) s.setProperty('--fit', (fit + 0.1).toFixed(2));
+    });
+  }
+
+  function watchTextBottom() {
+    const panels = $$('.tri > .pn-w, .tri > .pn-m');
+    if (!panels.length || typeof ResizeObserver !== 'function') return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      for (const p of panels) {
+        const top = p.getBoundingClientRect().top;
+        let b = 0;
+        for (const el of $$('.pn-in > :not(.pn-pick):not([hidden])', p)) b = Math.max(b, el.getBoundingClientRect().bottom - top);
+        if (b > 0) p.style.setProperty('--tb', `${Math.ceil(b)}px`);
+      }
+    };
+    const soon = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    const ro = new ResizeObserver(soon);
+    panels.forEach(p => { ro.observe(p); $$('.pn-in > *', p).forEach(el => ro.observe(el)); });
+  }
+
+  /** 두 칸의 움직임: 화면에 반쯤 보일 때만 몽글 칸에 불을 켠다(.run). 칸에 영상이 있으면 그때만 받아 돌린다. 움직임 줄이기면 그대로 둔다. */
+  function watchPanels() {
+    const panels = $$('.pn');
+    if (!panels.length) return;
+    if (reduceMotion || !('IntersectionObserver' in window)) { document.documentElement.classList.add('still'); return; }
+    const io = new IntersectionObserver(es => {
+      for (const x of es) {
+        const pn = x.target, v = $('video', pn);
+        pn.classList.toggle('run', x.isIntersecting);
+        if (!v) continue;
+        if (x.isIntersecting) { if (!v.getAttribute('src')) v.src = v.dataset.src; v.play().catch(() => {}); }
+        else if (!v.paused) v.pause();
+      }
+    }, { threshold: 0.45 });
+    panels.forEach(p => io.observe(p));
+  }
+
+  /* ───────── 두 앱 띠(12-07 유호님 「지금 좀 단촐하고 좀 뭔가 아쉬워」) ─────────
+   * 멈추기 단추: 5초 넘게 움직이는 것은 멈출 수 있어야 한다. 누르면 그 띠만 멈추고, 다시 누르면 잇는다. 움직임 줄이기면 단추가 숨은 채다. */
+  function pauseButton(btn, onToggle) {
+    if (!btn) return;
+    btn.hidden = false;
+    btn.addEventListener('click', () => {
+      const paused = btn.getAttribute('aria-pressed') !== 'true';
+      btn.setAttribute('aria-pressed', String(paused));
+      btn.setAttribute('aria-label', T()[paused ? 'bdPlay' : 'bdPause']);
+      onToggle(paused);
+    });
+  }
+
+  /** 좁은 화면에서는 줄 목록이 무대 아래에 있어, 줄을 누르면 바뀐 무대가 화면 밖일 수 있다. 무대가 60% 넘게 안 보이면 무대가 다 보이게 조금만 올린다. */
+  function showStage(el) {
+    const r = el.getBoundingClientRect(), seen = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+    if (seen < r.height * 0.6) el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+  }
+
+  /* WORLD 띠: 만들고 있는 앱을 녹화한 영상 넷(src/clips/<언어>/…, 11-26 판의 휴대폰 다섯 대에 쓰던 녹화)을 휴대폰 틀에서 차례로 돌린다.
+   * 휴대폰이 40% 넘게 보일 때만 받아서 돌리고(preload none), 영상이 끝나면 다음 단계로, 단계를 누르면 그 영상으로 간다.
+   * 지금 단계의 왼쪽 세로 줄이 영상 진행만큼 찬다(--p). 화면 언어를 바꾸면 그 언어의 녹화로 같은 단계를 다시 튼다.
+   * 움직임 줄이기면 영상을 틀지 않고 단계마다 첫 장면(포스터)만 바꿔 보인다. */
+  const TOUR = ['card-actor', 'talk', 'special', 'fans-actor'];
+  const W = { v: null, steps: [], i: 0, lang: '', seen: false, paused: false, raf: 0 };
+  const clip = (i, ext) => `clips/${state.lang}/${TOUR[i]}.${ext}`;
+  function tourMark() {
+    W.steps.forEach((b, k) => { if (k === W.i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); b.style.removeProperty('--p'); });
+  }
+  function tourTick() {
+    W.raf = 0;
+    const v = W.v, b = W.steps[W.i];
+    if (b && v.duration) b.style.setProperty('--p', Math.min(1, v.currentTime / v.duration).toFixed(4));
+    if (!v.paused && !v.ended) W.raf = requestAnimationFrame(tourTick);
+  }
+  function tourLoad(i) {
+    W.i = i;
+    W.lang = state.lang;
+    W.v.poster = clip(i, 'webp');
+    if (reduceMotion) W.v.removeAttribute('src');
+    else W.v.src = clip(i, 'mp4');
+    tourMark();
+  }
+  function tourPlay() {
+    if (reduceMotion || W.paused || !W.seen) return;
+    if (!W.v.getAttribute('src') || W.lang !== state.lang) tourLoad(W.i);
+    const p = W.v.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+  function tourWorld() {
+    const box = $('#world-in');
+    if (!box) return;
+    W.v = $('.wi-vid', box);
+    W.steps = $$('.wi-step', box);
+    W.lang = state.lang;
+    W.v.poster = clip(0, 'webp');
+    W.v.addEventListener('play', () => { if (!W.raf) W.raf = requestAnimationFrame(tourTick); });
+    W.v.addEventListener('ended', () => { tourLoad((W.i + 1) % TOUR.length); tourPlay(); });
+    // 단계를 누르면 그 녹화로 간다. 휴대폰이 화면 밖이면 보이게 올리고, 보이는 순간 관찰자가 튼다.
+    W.steps.forEach((b, k) => b.addEventListener('click', () => { tourLoad(k); showStage($('.wi-phone', box)); tourPlay(); }));
+    if (reduceMotion || !('IntersectionObserver' in window)) return;
+    pauseButton($('.bd-pause', box), paused => { W.paused = paused; if (paused) W.v.pause(); else tourPlay(); });
+    new IntersectionObserver(es => {
+      for (const x of es) { W.seen = x.isIntersecting; if (W.seen) tourPlay(); else W.v.pause(); }
+    }, { threshold: 0.4 }).observe($('.wi-phone', box));
+  }
+
+  /* 몽글 띠: 몽글 앱 첫 시안의 「나, 일주일 길」을 한 바퀴 보인다. 몽글이 하루에 한 가게씩 길을 따라 폴짝폴짝 오르고(그날 가게 둘레만 제 빛깔),
+   * 닿으면 그날 읽은 간판 글자가 버터색으로 켜진다. 일곱째 날 학교까지 켜지면 빛바랜 길 전체가 제 빛깔을 되찾고, 잠시 뒤 첫날로 돌아간다.
+   * 자리표는 시안 원고.html의 MG(몽글 발끝 · 크기) · ROAD(걷는 길) · LIT(그날 가게) 그대로다(panels/mongle-street.py 머리 참고).
+   * 날을 누르면 그날까지 읽은 모습으로 바로 가고 거기서 잇는다. 그림이 40% 넘게 보일 때만 돈다. 움직임 줄이기면 다 켜진 길(일곱째 날)이다. */
+  const MS = {
+    mg: [[33, 95.2, 1], [51, 73.8, 0.84], [46.6, 63.4, 0.74], [51, 54, 0.67], [51, 40.5, 0.6], [46.5, 33.4, 0.56], [74.5, 19.3, 0.5]],
+    road: {
+      2: [[33, 95.2], [42.5, 88.6], [48.8, 81.2], [51, 73.8]], 3: [[51, 73.8], [51.8, 69.8], [49.6, 66.3], [46.6, 63.4]],
+      4: [[46.6, 63.4], [47.6, 60.2], [49.4, 57], [51, 54]], 5: [[51, 54], [53, 49.6], [52.6, 45], [51, 40.5]],
+      6: [[51, 40.5], [49.8, 38.3], [47.8, 35.9], [46.5, 33.4]],
+      7: [[46.5, 33.4], [48.4, 30.4], [51, 27], [54.5, 23.6], [59, 21], [64.5, 19.8], [70, 19.4], [74.5, 19.3]],
+    },
+    at: [[79, 81.5], [26, 66], [77, 53], [26.5, 46], [76.5, 31], [30, 27], [76.5, 17.5]],
+  };
+  // walk: 걷는 중인 한 구간({ d, left, startedAt, anim, hop, paused, finish }). 멈추면 그 자리에 세웠다가 남은 시간(left)만큼 이어 걷는다.
+  const M = { ms: null, mo: null, days: [], lits: {}, d: 0, t: 0, seen: false, paused: false, run: false, hold: 0, walk: null };
+  /** 날을 누른 뒤 그 모습에 머무는 시간. 일곱째 날은 다 켜진 길을 저절로 돌 때만큼(3.8초) 보인다. */
+  const mHold = d => (d === 7 ? 3800 : 2600);
+  const mLater = (fn, ms) => { clearTimeout(M.t); M.t = setTimeout(fn, ms); };
+  function mPlace(d) {
+    const [x, y, s] = MS.mg[Math.max(1, d) - 1];
+    Object.assign(M.mo.style, { left: `${x}%`, top: `${y}%`, transform: `scale(${s})` });
+  }
+  function mSpot(d) {
+    const [x, y] = MS.at[Math.max(1, d) - 1];
+    M.ms.style.setProperty('--sx', `${x}%`);
+    M.ms.style.setProperty('--sy', `${y}%`);
+  }
+  function mMark(d) { M.days.forEach((b, k) => { if (k === d - 1) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); }
+  function mLight(d, pop) {
+    C.DAYS[d - 1].lit.forEach((k, i) => {
+      const el = M.lits[k];
+      if (!el) return;
+      el.classList.add('on');
+      if (pop && el.animate) el.animate([{ opacity: 0, transform: 'scale(1.18)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 420, delay: i * 260, fill: 'backwards', easing: 'cubic-bezier(.3,1.3,.5,1)' });
+    });
+  }
+  /** d일째까지 읽은 모습으로 바로 둔다(0이면 아직 아무것도 읽지 않은 첫 아침). */
+  function mSet(d) {
+    Object.values(M.lits).forEach(el => el.classList.remove('on'));
+    for (let k = 1; k <= d; k += 1) mLight(k, false);
+    M.ms.classList.toggle('all', d === 7);
+    mPlace(d); mSpot(d); mMark(d);
+    M.d = d;
+  }
+  function mHop(n, ms) {
+    const im = $('img', M.mo);
+    return im.animate ? im.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-11px)', offset: 0.5 }, { transform: 'translateY(0)' }], { duration: ms, iterations: n, easing: 'ease-in-out' }) : null;
+  }
+  function mStep() {
+    if (M.paused || !M.seen) { M.run = false; return; }
+    M.run = true;
+    const d = M.d >= 7 ? 1 : M.d + 1;
+    if (d === 1) {
+      // 새 한 주: 불을 끄고 몽글을 정류장에 다시 세운 뒤 첫날 간판을 켠다. 간판을 켜기 전까지는 M.d를 0으로 둬서,
+      // 그 사이에 멈췄다 이으면 첫 아침(mSet(0))부터 다시 시작해 첫날 간판이 빠지지 않고 켜진다.
+      mSet(0);
+      if (M.mo.animate) M.mo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500 });
+      mMark(1);
+      mLater(() => { M.d = 1; mLight(1, true); mHop(1, 420); mLater(mStep, 2200); }, 900);
+      return;
+    }
+    const R = MS.road[d], s0 = MS.mg[d - 2][2], s1 = MS.mg[d - 1][2], seg = 420, n = R.length - 1;
+    mMark(d); mSpot(d);
+    M.d = d;
+    // 도착 자리(mPlace)는 걷기가 끝난 뒤에 고정한다. 미리 두면 멈출 때 걷기를 끊는 순간 도착점으로 순간이동한다(검수 GA3 · GA9).
+    // 인라인 자리를 도착점에 둔 뒤에 걷기를 끊어야 깜빡이지 않고 그 자리에 머문다.
+    const finish = () => {
+      const w = M.walk;
+      M.walk = null;
+      mPlace(d);
+      if (w && w.anim && w.anim.cancel) w.anim.cancel();
+      if (w && w.hop && w.hop.cancel) w.hop.cancel();
+      mLight(d, true);
+      if (d < 7) { mLater(mStep, 1900); return; }
+      mLater(() => { M.ms.classList.add('all'); mLater(mStep, 3800); }, 900);
+    };
+    if (!M.mo.animate) { mPlace(d); mLater(finish, seg * n + 120); return; }
+    const dur = seg * n;
+    const anim = M.mo.animate(R.map((q, i) => ({ left: `${q[0]}%`, top: `${q[1]}%`, transform: `scale(${(s0 + (s1 - s0) * i / n).toFixed(3)})` })), { duration: dur, fill: 'forwards' });
+    const hop = mHop(n, seg);
+    M.walk = { d, left: dur + 120, startedAt: Date.now(), anim, hop, paused: false, finish };
+    mLater(finish, M.walk.left);
+  }
+  /** 안 보이거나 멈춘 동안 부른 기다림은 M.hold에 두었다가, 다시 보일 때 그만큼 머문다(휴대폰에서 날을 누르면 무대가 올라온 뒤에 보이므로). */
+  function mGo(wait) { if (M.paused || !M.seen) { M.hold = wait; return; } M.run = true; M.hold = 0; mLater(mStep, wait); }
+  /** 멈추기 · 화면 밖: 걷는 중이면 그 자리에 세우고 남은 시간을 적어 둔다. 이미 다 걸은 걷기(finished)는 건드리지 않는다
+   *  (끝난 걷기를 멈췄다 play()하면 처음 자리로 되감긴다). */
+  function mPause() {
+    clearTimeout(M.t);
+    M.run = false;
+    const w = M.walk;
+    if (w && !w.paused) {
+      w.left = Math.max(0, w.left - (Date.now() - w.startedAt));
+      w.paused = true;
+      if (w.anim && w.anim.pause && w.anim.playState !== 'finished') w.anim.pause();
+      if (w.hop && w.hop.pause && w.hop.playState !== 'finished') w.hop.pause();
+    }
+  }
+  /** 이어 보기 · 화면에 다시 보임: 걷다 멈춘 구간은 그 자리에서 남은 만큼 이어 걷고, 아니면 지금 날의 모습에서 다음 날로 간다.
+   *  다음 날로 가기 전 기다림은 멈춘 동안 누른 날의 기다림(M.hold)이 먼저고, 일곱째 날은 다 켜진 길만큼, 그 밖의 날은 wait
+   *  (멈추기를 풀면 700ms, 화면에 다시 보이면 900ms)다. */
+  function mResume(wait = 900) {
+    if (M.paused || !M.seen) return;
+    const w = M.walk;
+    if (w) {
+      M.run = true;
+      w.paused = false;
+      w.startedAt = Date.now();
+      if (w.anim && w.anim.play && w.anim.playState === 'paused') w.anim.play();
+      if (w.hop && w.hop.play && w.hop.playState === 'paused') w.hop.play();
+      mLater(w.finish, w.left);
+      return;
+    }
+    mSet(M.d);
+    mGo(M.hold || (M.d === 7 ? mHold(7) : M.d ? wait : 500));
+  }
+  /** 날을 누르면 걷기 · 폴짝 WAAPI를 바로 끊는다. 끊지 않으면 걷기가 mPlace()의 인라인 자리를 덮어 누른 날로 가지 않는다(검수 GB3). */
+  function mStop() {
+    clearTimeout(M.t);
+    M.walk = null;
+    if (M.mo) { if (M.mo.getAnimations) M.mo.getAnimations().forEach(a => a.cancel()); const im = $('img', M.mo); if (im && im.getAnimations) im.getAnimations().forEach(a => a.cancel()); }
+  }
+  function walkMongle() {
+    const box = $('#mongle-in');
+    if (!box) return;
+    M.ms = $('.ms', box);
+    M.mo = $('.ms-mo', box);
+    M.days = $$('.mi-day', box);
+    $$('.ms-lit', box).forEach(el => { M.lits[el.dataset.lit] = el; });
+    if (reduceMotion || !('IntersectionObserver' in window)) {
+      mSet(7);
+      M.days.forEach((b, k) => b.addEventListener('click', () => { mSet(k + 1); showStage(M.ms); }));
+      return;
+    }
+    mSet(0);
+    M.days.forEach((b, k) => b.addEventListener('click', () => { mStop(); mSet(k + 1); showStage(M.ms); mGo(mHold(k + 1)); }));
+    pauseButton($('.bd-pause', box), paused => { M.paused = paused; if (paused) mPause(); else mResume(700); });
+    new IntersectionObserver(es => {
+      for (const x of es) {
+        M.seen = x.isIntersecting;
+        if (!M.seen) mPause(); else if (!M.run && !M.paused) mResume();
+      }
+    }, { threshold: 0.4 }).observe(M.ms);
+  }
+
+  /** 화면 언어가 바뀌면 띠의 날 이름 · 낱말 뜻 · 멈추기 단추 이름을 그 언어로, WORLD 녹화도 그 언어로 바꾼다. */
+  function bandsRender() {
+    const t = T();
+    if (!t.miDay) return; // 솔리오 쪽은 띠가 없다
+    const gloss = t.miGloss && t.miGloss !== '-' ? t.miGloss.split('|') : [];
+    $$('.mi-day').forEach((b, k) => {
+      $('.mi-d', b).textContent = t.miDay.replace('{n}', String(k + 1));
+      $('.mi-g', b).textContent = gloss[k] || '';
+      $('.mi-nk', b).textContent = t.miNew;
+    });
+    $$('.bd-pause').forEach(b => b.setAttribute('aria-label', t[b.getAttribute('aria-pressed') === 'true' ? 'bdPlay' : 'bdPause']));
+    if (W.v && W.lang !== state.lang) {
+      const playing = !W.v.paused;
+      tourLoad(W.i);
+      if (playing) tourPlay();
+    }
+  }
+
   function start() {
     render();
     $$('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
     $('#form').addEventListener('submit', submit);
     // 오류가 난 뒤에는 입력하는 동안 다시 본다(고친 뒤 첫 클릭 순간 오류 줄이 사라지며 단추가 움직이지 않게).
-    const recheck = () => { markChecked(); if (Object.keys(state.errors).length) { state.errors = validate(values()); showErrors(); } };
+    const recheck = e => { if (e && e.target && e.target.name === 'app') state.userPicked = true; markPicked(true); if (Object.keys(state.errors).length) { state.errors = validate(values()); showErrors(); } };
     $('#form').addEventListener('input', recheck);
     $('#form').addEventListener('change', recheck);
+    // 추천으로 이미 골라진 칸을 사람이 다시 누르면 값이 같아 input · change가 나지 않는다. 누른 것만으로 사람이 고른 것으로 친다(검수 GB2).
+    const apps = $('.rs-apps');
+    if (apps) apps.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('.rs-app')) state.userPicked = true; });
     $('#share').addEventListener('click', share);
     $('#again').addEventListener('click', again);
-    $$('[data-dream]').forEach(b => b.addEventListener('click', () => setDream(b.dataset.dream)));
-    // 휴대폰 영상: 반쯤 보이면 처음부터 돌리고, 벗어나면 멈춘다.
-    if ('IntersectionObserver' in window && !reduceMotion) {
-      phoneIo = new IntersectionObserver(es => {
-        for (const e of es) {
-          const v = e.target;
-          if (e.isIntersecting) { if (!v.getAttribute('src')) v.src = v.dataset.src; v.play().catch(() => {}); }
-          else if (!v.paused) v.pause();
-        }
-      }, { threshold: 0.45 });
-      $$('#phones video').forEach(v => phoneIo.observe(v));
-    }
-    // 창 폭이 바뀌어 목록이 넘기게 되거나 멈추면 Tab 자리를 다시 정한다.
-    if ('ResizeObserver' in window && $('#phones')) new ResizeObserver(phonesTab).observe($('#phones'));
-    else addEventListener('resize', phonesTab, { passive: true });
-    // 학생증은 단락이 처음 보일 때 한 번만 가볍게 흔들리다 선다.
-    const hang = $('.rs-hang');
-    if (hang && 'IntersectionObserver' in window && !reduceMotion) {
-      const once = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { hang.classList.add('swing'); once.disconnect(); } }, { threshold: 0.35 });
-      once.observe(hang);
-    }
-    // 첫 화면 아래 끝의 표시: 학생증 단락으로 부드럽게 내린다.
-    const cue = $('.rs-cue');
-    if (cue) cue.addEventListener('click', e => { const me = $('#me'); if (!me) return; e.preventDefault(); me.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' }); });
+    $$('[data-pick]').forEach(a => a.addEventListener('click', pickFromPanel));
+    // 고르기 칸 폭은 창 폭 · 글꼴 받기 · 화면 언어에 따라 바뀐다. 바뀔 때마다 젤리를 제자리에 다시 둔다.
+    if ('ResizeObserver' in window) { const ro = new ResizeObserver(() => markPicked(false)); $$('.rs-app').forEach(l => ro.observe(l)); }
+    else addEventListener('resize', () => markPicked(false), { passive: true });
+    watchPanels();
+    watchTextBottom();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNames, () => {});
+    tourWorld();
+    walkMongle();
+    guideStart();
+    // 발의 큰 synk는 홈 v12처럼 칸이 20% 넘게 보일 때 아래에서 올라온다(그 전에는 숨겨, 폼 아래로 「k」 기둥만 검은 네모로 걸려 보이지 않게 — 12-07 맹검).
+    const mark = $('.rs-mark');
+    if (mark && !reduceMotion && 'IntersectionObserver' in window) { mark.classList.add('io'); new IntersectionObserver((es, o) => { if (es.some(x => x.isIntersecting)) { mark.classList.add('on'); o.disconnect(); } }, { threshold: 0.2 }).observe(mark); }
     document.documentElement.classList.add('js');
   }
 

@@ -384,3 +384,15 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .diag-back a:hover { border-bottom-color: var(--ink); }
 .diag-back p { margin: 0; }
 .diag-back .diag-note { margin: 0 0 6px; font-weight: 500; color: var(--ink); }
+
+/* 브랜드 맞춤 전속 제작 및 10대 특전 안내 카드 */
+.bespoke-fit { margin: 22px 0 0; padding: 20px 22px; border: 1px solid var(--hair); border-radius: 16px; background: rgba(255, 255, 255, .84); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
+.bespoke-fit-copy { flex: 1 1 320px; min-width: 0; }
+.bespoke-fit-k { margin: 0 0 6px; font: 700 11.5px/1.3 var(--sans); letter-spacing: .04em; color: #1d4f91; }
+.bespoke-fit h2 { margin: 0 0 6px; font: 700 16.5px/1.4 var(--sans); color: var(--ink); letter-spacing: -.02em; }
+.bespoke-fit-p { margin: 0; font: 400 13.5px/1.6 var(--sans); color: rgba(11, 27, 48, .78); text-wrap: pretty; }
+.bespoke-fit-acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.bespoke-fit-btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 15px; border-radius: 999px; border: 1px solid rgba(11, 27, 48, .22); background: #fff; color: var(--ink); font: 600 13px/1.2 var(--sans); text-decoration: none; transition: border-color .15s var(--ease), background-color .15s var(--ease); }
+.bespoke-fit-btn:hover { border-color: var(--ink); background: #f4f7fb; }
+.bespoke-fit-btn.primary-fit { background: var(--ink); border-color: var(--ink); color: #fff; }
+.bespoke-fit-btn.primary-fit:hover { background: #162e4f; border-color: #162e4f; }

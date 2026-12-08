@@ -1,0 +1,459 @@
+/* 솔리오 치프 방(body에 붙는 <dialog class="sc">, 또는 넘겨받은 자리에 붙는 방).
+   solio-motif-view.mjs와 같은 순흑 옵시디언 + 1px 헤어라인 + 젤리 알약 + 단일 아이보리 CTA 규칙을 따른다.
+   글은 모두 textContent로 넣고, 화면 문구는 solio-chief-model.mjs의 고정 문구만 쓴다.
+   확인 카드가 서면 기본 초점은 「이번엔 건너뛰기」이고, 누르는 즉시 두 단추를 잠가 두 번 처리되지 않게 한다 */
+
+import { createFeatureKit, safeCall } from './office-feature-kit.mjs';
+import { CHIEF_TEXT, buildChiefScene, chiefCodeSay, editMinutes } from './solio-chief-model.mjs';
+
+const rid = () => {
+  const c = globalThis.crypto;
+  if (c?.randomUUID) return 'r' + c.randomUUID().replace(/-/g, '').slice(0, 24);
+  return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+};
+const POLL_MS = 3000;
+/* 상태 갱신을 이어 받아야 하는 실행인가(진행 · 확인 · 결과 기다림, 그리고 결과 기다리는 단계가 남은 결과 미확정).
+   「이대로 실행」을 누르기 전의 계획 화면은 뒤에서 도는 일이 없으니 다시 그리지 않는다(초점을 지킨다) */
+const planOnly = (run, approved) => run.status === 'planning' && approved !== true && !(Array.isArray(run.steps) && run.steps.some(s => s?.status !== 'planning'));
+export const shouldPoll = (run, approved = false) => !!run && !planOnly(run, approved) && (['planning', 'running', 'awaiting_approval', 'awaiting_feature_result'].includes(run.status)
+  || (run.status === 'outcome_unknown' && Array.isArray(run.steps) && run.steps.some(s => s?.status === 'submitted')));
+const ACTIVE_RUN = Object.freeze(['planning', 'running', 'awaiting_approval']);
+
+export function mountSolioChief({ doc = globalThis.document, api = null, onClose = () => {}, onNavigateFeature = () => {}, host = null } = {}) {
+  const inRoom = !!host;
+  const frame = inRoom ? doc.createElement('section') : doc.createElement('dialog');
+  const shell = doc.createElement('div');
+  frame.className = 'sc' + (inRoom ? ' sc-room' : '');
+  shell.className = 'sc-shell';
+  frame.setAttribute('aria-label', CHIEF_TEXT.title);
+  frame.append(shell);
+
+  let closing = false;
+  let openFlag = false, gen = 0, seq = 0, back = null, unsub = null, poll = null, roomSessionId = '';
+  let focusedGate = '';
+  let authRetry = null;
+  let activity = []; // 완료 화면에서 실제 편집 활동(글 입력 · 키 누름)만
+  // 방을 닫았다 다시 열어도 남는 것: 결과물 방을 연 시각(수정 후 사용 시간)과 새 목표로 넘긴 실행(그때의 상태. 상태가 바뀌면 다시 보인다)
+  const openedAt = new Map();
+  const dismissedRuns = new Map();
+  let st = fresh();
+  function fresh() { return { compartment: 'company', snapshot: null, run: null, auth: false, busy: false, deciding: false, error: '', notice: '', wipeOpen: false, loading: true, approved: false, dismissed: null }; }
+
+  const kit = createFeatureKit(shell, e => void act(e), doc);
+  const { el, btn } = kit;
+
+  /* ── 그리기 ── */
+  const pill = (text, act, arg = '', disabled = false) => btn(text, act, arg, 'sc-pill', disabled);
+  const ghost = (text, act, arg = '', disabled = false) => btn(text, act, arg, 'sc-ghost', disabled);
+  function head(sc) {
+    const h = el('div', 'sc-head');
+    const left = el('div', 'sc-head-left');
+    left.append(kit.say([sc.title, sc.lead]));
+    h.append(left, ghost(CHIEF_TEXT.close, 'close', '', sc.deciding));
+    const area = el('div', 'sc-area');
+    area.append(el('span', 'sc-k', CHIEF_TEXT.areaLabel), kit.jelly(CHIEF_TEXT.areaLabel, sc.compartments.map(c => [c.label, c.id, null, sc.busy || ['progress', 'approval'].includes(sc.state)]), sc.compartment, 'area'));
+    return [h, area];
+  }
+  function stepList(sc) {
+    const ol = el('ol', 'sc-steps');
+    ol.setAttribute('aria-label', CHIEF_TEXT.planTitle);
+    for (const s of sc.steps) {
+      const li = el('li', 'sc-step');
+      li.dataset.status = s.status;
+      if (s.current) li.setAttribute('aria-current', 'step');
+      const top = el('div', 'sc-step-top');
+      top.append(el('span', 'sc-no fx-num', s.no), el('span', 'sc-step-t', s.title), el('span', 'sc-state', s.statusLabel));
+      const meta = el('div', 'sc-meta');
+      meta.append(el('span', 'sc-tag', s.place), el('span', 'sc-tag', s.sensitivity));
+      if (s.thirdParty) meta.append(el('span', 'sc-tag', CHIEF_TEXT.thirdParty));
+      if (s.approval) meta.append(el('span', 'sc-tag sc-tag-strong', '실행 전 확인'));
+      if (s.minutes != null) meta.append(el('span', 'sc-tag fx-num', `약 ${s.minutes}분`));
+      li.append(top, meta);
+      if (s.summary) li.append(el('p', 'sc-sum', s.summary));
+      if (s.error) li.append(el('p', 'sc-err', s.error));
+      ol.append(li);
+    }
+    return ol;
+  }
+  function goalForm(sc) {
+    const box = el('section', 'sc-sec');
+    const label = el('label', 'sc-h2', CHIEF_TEXT.goalLabel);
+    const input = el('textarea', 'sc-goal');
+    input.id = 'sc-goal-input';
+    label.setAttribute('for', input.id);
+    input.dataset.fxF = 'goal';
+    input.setAttribute('rows', '2');
+    input.setAttribute('maxlength', '1000');
+    input.setAttribute('placeholder', CHIEF_TEXT.goalPlaceholder);
+    input.setAttribute('aria-label', CHIEF_TEXT.goalLabel);
+    const row = el('div', 'sc-row');
+    row.append(pill(CHIEF_TEXT.makePlan, 'plan', '', sc.busy));
+    const quick = el('div', 'sc-quick');
+    quick.setAttribute('role', 'group');
+    quick.setAttribute('aria-label', CHIEF_TEXT.quickLabel);
+    for (const q of sc.quick) quick.append(btn(q.label, 'quick', q.id, 'sc-jelly', sc.busy));
+    box.append(label, input, row, el('p', 'sc-k', CHIEF_TEXT.quickLabel), quick);
+    return box;
+  }
+  function card(sc) {
+    const c = sc.card;
+    const sec = el('section', 'sc-card');
+    sec.setAttribute('role', 'group');
+    sec.setAttribute('aria-label', CHIEF_TEXT.approvalTitle);
+    sec.append(el('h3', 'sc-h2', CHIEF_TEXT.approvalTitle), el('p', 'sc-card-t', c.title));
+    const meta = el('div', 'sc-meta');
+    meta.append(el('span', 'sc-tag', c.sensitivity));
+    if (c.thirdParty) meta.append(el('span', 'sc-tag', CHIEF_TEXT.thirdParty));
+    sec.append(meta);
+    const dl = el('dl', 'sc-dl');
+    for (const r of c.rows) { const row = el('div', 'sc-dl-row'); row.append(el('dt', '', r.key), el('dd', 'sc-val', r.value)); dl.append(row); }
+    sec.append(dl);
+    if (c.body) { sec.append(el('p', 'sc-k', CHIEF_TEXT.mailBody)); const pre = el('pre', 'sc-pre', c.body); pre.tabIndex = 0; sec.append(pre); }
+    if (c.files.length) {
+      sec.append(el('p', 'sc-k', `${CHIEF_TEXT.filesList} ${c.files.length}개`));
+      const ul = el('ul', 'sc-files'); ul.tabIndex = 0;
+      for (const f of c.files) ul.append(el('li', 'sc-val', f));
+      sec.append(ul);
+    }
+    if (c.note) sec.append(el('p', 'sc-note', c.note));
+    const acts = el('div', 'sc-card-acts');
+    const skip = ghost(c.negative, 'gate', 'skip', sc.busy || sc.deciding);
+    skip.dataset.scSkip = '';
+    acts.append(skip, pill(c.positive, 'gate', 'approve', sc.busy || sc.deciding));
+    sec.append(acts);
+    return sec;
+  }
+  function links(list) {
+    const ul = el('ul', 'sc-links');
+    for (const a of list) { const li = el('li'); li.append(btn(a.label, 'nav', a.capability + '|' + a.departmentId, 'sc-link')); ul.append(li); }
+    return ul;
+  }
+  function body(sc) {
+    const out = [];
+    if (sc.error) { const p = el('p', 'sc-alert', sc.error); p.setAttribute('role', 'alert'); out.push(p); }
+    if (sc.notice) out.push(el('p', 'sc-notice', sc.notice));
+    if (sc.caution) out.push(el('p', 'sc-notice', CHIEF_TEXT.caution));
+    switch (sc.state) {
+      case 'loading': out.push(el('p', 'sc-k', CHIEF_TEXT.loading)); break;
+      case 'auth': out.push(el('h3', 'sc-h2', CHIEF_TEXT.authTitle), el('p', 'sc-note', CHIEF_TEXT.authLead)); break;
+      case 'empty': out.push(goalForm(sc)); break;
+      case 'plan': {
+        const sec = el('section', 'sc-sec');
+        sec.append(el('h3', 'sc-h2', CHIEF_TEXT.planTitle), el('p', 'sc-note', CHIEF_TEXT.planLead), stepList(sc));
+        const row = el('div', 'sc-row');
+        row.append(ghost(CHIEF_TEXT.cancel, 'cancel', '', sc.busy), pill(CHIEF_TEXT.runPlan, 'approve-plan', '', sc.busy));
+        sec.append(row);
+        out.push(sec);
+        break;
+      }
+      case 'progress': case 'approval': {
+        const sec = el('section', 'sc-sec');
+        // 승인 상태에서는 단계 목록 제목을 「진행 단계」로 두어 아래 확인 카드의 「실행 전 확인」과 중복 제목을 피한다(UI CA4)
+        sec.append(el('h3', 'sc-h2', sc.state === 'approval' ? CHIEF_TEXT.stepsTitle : CHIEF_TEXT.progressTitle), stepList(sc));
+        out.push(sec);
+        if (sc.card) out.push(card(sc));
+        const row = el('div', 'sc-row'); row.append(ghost(CHIEF_TEXT.cancel, 'cancel', '', sc.busy || sc.deciding)); out.push(row);
+        break;
+      }
+      case 'waiting': out.push(el('h3', 'sc-h2', CHIEF_TEXT.waiting), el('p', 'sc-note', CHIEF_TEXT.waitingLead), stepList(sc), rowNew(sc)); break;
+      case 'interrupted': {
+        out.push(el('h3', 'sc-h2', CHIEF_TEXT.interrupted), el('p', 'sc-note', CHIEF_TEXT.interruptedLead), stepList(sc));
+        if (sc.partial.length) out.push(el('p', 'sc-k', CHIEF_TEXT.partialArtifacts), links(sc.partial));
+        out.push(rowNew(sc));
+        break;
+      }
+      case 'outcome_unknown': {
+        out.push(el('h3', 'sc-h2', sc.unknownTitle || CHIEF_TEXT.unknownAnyTitle), el('p', 'sc-note', sc.unknownLead || CHIEF_TEXT.unknownAnyLead), stepList(sc));
+        const row = el('div', 'sc-row'); row.append(pill(CHIEF_TEXT.acknowledge, 'ack', '', sc.busy)); out.push(row);
+        break;
+      }
+      case 'completed': {
+        const sec = el('section', 'sc-brief');
+        // 완료 브리프에도 민감도와 다른 사람의 글 포함 표식을 함께 보인다
+        const meta = el('div', 'sc-meta');
+        if (sc.sensitivity) meta.append(el('span', 'sc-tag', sc.sensitivity));
+        if (sc.thirdParty) meta.append(el('span', 'sc-tag', CHIEF_TEXT.thirdParty));
+        sec.append(el('h3', 'sc-h2', CHIEF_TEXT.completedTitle), ...(meta.childNodes.length ? [meta] : []), el('p', 'sc-k', CHIEF_TEXT.conclusion), el('p', 'sc-conclusion', sc.brief?.conclusion || ''));
+        if (sc.brief?.artifacts.length) sec.append(el('p', 'sc-k', CHIEF_TEXT.artifacts), links(sc.brief.artifacts));
+        if (sc.brief?.checklist.length) { sec.append(el('p', 'sc-k', CHIEF_TEXT.checklist)); const ul = el('ul', 'sc-check'); for (const c of sc.brief.checklist) ul.append(el('li', '', c)); sec.append(ul); }
+        const row = el('div', 'sc-row');
+        if (!sc.adopted) row.append(ghost(CHIEF_TEXT.edited, 'edited', '', sc.busy), pill(CHIEF_TEXT.adopt, 'adopt', '', sc.busy));
+        else row.append(el('span', 'sc-k', CHIEF_TEXT.adopted));
+        sec.append(row);
+        if (sc.canExport) { const adv = el('div', 'sc-row sc-adv'); adv.append(btn(CHIEF_TEXT.exportLabel, 'export', '', 'sc-link', sc.busy)); sec.append(adv); }
+        out.push(sec, rowNew(sc));
+        break;
+      }
+      case 'failed': case 'cancelled': case 'acknowledged': {
+        const title = sc.state === 'failed' ? CHIEF_TEXT.failedTitle : sc.state === 'cancelled' ? CHIEF_TEXT.cancelledTitle : CHIEF_TEXT.acknowledgedTitle;
+        out.push(el('h3', 'sc-h2', title));
+        if (sc.state === 'failed') out.push(el('p', 'sc-note', CHIEF_TEXT.failedLead));
+        if (sc.note) out.push(el('p', 'sc-note', sc.note));
+        out.push(stepList(sc));
+        if (sc.partial.length) out.push(el('p', 'sc-k', CHIEF_TEXT.partialArtifacts), links(sc.partial));
+        out.push(rowNew(sc));
+        break;
+      }
+      default: break;
+    }
+    return out;
+  }
+  function rowNew(sc) { const row = el('div', 'sc-row'); row.append(pill(CHIEF_TEXT.newGoal, 'new', '', sc.busy)); return row; }
+  function foot(sc) {
+    const f = el('div', 'sc-foot');
+    f.append(el('span', 'sc-k fx-num', sc.foot.aggregates));
+    if (!sc.wipeOpen) f.append(btn(CHIEF_TEXT.wipeOpen, 'wipe-open', '', 'sc-link', sc.busy || sc.deciding));
+    else {
+      const box = el('div', 'sc-wipe');
+      box.append(el('p', 'sc-note', CHIEF_TEXT.wipeLead));
+      const row = el('div', 'sc-row');
+      const off = sc.busy || sc.deciding;
+      const closeWipe = ghost(CHIEF_TEXT.wipeClose, 'wipe-close', '', sc.deciding);
+      closeWipe.setAttribute('aria-label', '기록 지우기 닫기');
+      row.append(closeWipe, btn(CHIEF_TEXT.wipeArea, 'wipe', 'compartment', 'sc-danger', off), btn(CHIEF_TEXT.wipeAll, 'wipe', 'member', 'sc-danger', off));
+      box.append(row);
+      f.append(box);
+    }
+    return f;
+  }
+  function paint() {
+    if (!openFlag) return;
+    const sc = buildChiefScene(st);
+    kit.render({ ...sc, fieldSeq: st.fieldSeq || 0 }, s => [...head(s), ...body(s), ...(s.foot ? [foot(s)] : [])], 'sc-in sc-' + sc.state);
+    // 확인 카드가 새로 서면 기본 초점은 「이번엔 건너뛰기」
+    if (sc.card && sc.card.token !== focusedGate) {
+      focusedGate = sc.card.token;
+      shell.querySelector('[data-sc-skip]')?.focus();
+    }
+    if (!sc.card) focusedGate = '';
+    if (sc.state !== 'completed') activity = [];
+  }
+
+  /* ── 본체 부르기 ── */
+  /* 로그인이 바뀌었다: 이전 계정의 실행 · 판 · 알림을 모두 비우고, 안내대로 잠시 뒤 새 계정 기준으로 다시 연다 */
+  function authChanged() {
+    st.auth = true; st.run = null; st.snapshot = null; st.wipeOpen = false; st.error = ''; st.notice = ''; st.approved = false;
+    if (authRetry) return;
+    const g = gen;
+    authRetry = setTimeout(() => { authRetry = null; if (openFlag && g === gen) void load('enter_room'); }, 1200);
+  }
+  function apply(res, { keepRun = false } = {}) {
+    if (!res) return;
+    if (res.code === 'AUTH_CHANGED') { authChanged(); return; }
+    if (res.run) { st.run = res.run; if (!ACTIVE_RUN.includes(st.run.status)) st.approved = false; }
+    if (!res.ok) st.error = res.manual || chiefCodeSay(res);
+    else if (!keepRun) st.error = '';
+  }
+  async function load(reason = 'refresh') {
+    const g = gen, my = ++seq;
+    const res = await safeCall(api, 'snapshot', { compartment: st.compartment, reason, ...(reason === 'enter_room' ? { roomSessionId } : {}) });
+    if (g !== gen || my !== seq || !openFlag) return;
+    st.loading = false;
+    if (res?.code === 'AUTH_CHANGED') { authChanged(); paint(); return; }
+    if (!res?.ok) { st.error = chiefCodeSay(res); st.loadFailed = true; paint(); return; }
+    // 앞선 화면 읽기 실패 알림은 성공하면 걷는다(동작 실패 알림은 그대로 둔다)
+    if (st.loadFailed) { st.error = ''; st.loadFailed = false; }
+    st.auth = false;
+    st.snapshot = res;
+    const recent = res.recent || [];
+    const hidden = r => !!r && dismissedRuns.get(r.runId) === r.status;
+    let cur = res.active || recent.find(r => r.runId === st.run?.runId) || null;
+    // 방을 다시 열었을 때 진행 중인 실행이 없으면, 아직 채택을 적지 않은 가장 최근 완료 실행을 이어 보여 준다
+    if (!cur && !st.run && recent[0]?.status === 'completed' && !recent[0]?.metrics?.adopted) cur = recent[0];
+    st.run = cur && !hidden(cur) ? cur : st.run && !hidden(st.run) && recent.some(r => r.runId === st.run.runId) ? st.run : null;
+    if (!st.run || !ACTIVE_RUN.includes(st.run.status)) st.approved = false;
+    paint();
+    if (shouldPoll(st.run, st.approved) && !poll) schedulePoll();
+  }
+  async function call(name, input, after = 'refresh') {
+    if (st.busy) return null;
+    st.busy = true; st.error = ''; st.notice = ''; paint();
+    const g = gen;
+    const res = await safeCall(api, name, { compartment: st.compartment, requestId: rid(), ...input });
+    if (g !== gen || !openFlag) return null;
+    st.busy = false;
+    apply(res);
+    paint();
+    // 로그인이 바뀌었으면 잠시 뒤 다시 여는 안내를 바로 덮지 않는다
+    if (after && !st.auth) await load(after);
+    return res;
+  }
+
+  async function act(e) {
+    const a = e.act, arg = e.arg;
+    // 확인 카드를 처리하는 동안에는 닫기 · 취소 · 기록 지우기를 받지 않는다
+    if (st.deciding && ['close', 'cancel', 'wipe-open', 'wipe-close', 'wipe'].includes(a)) return;
+    switch (a) {
+      case 'close': close(); return;
+      case 'area':
+        if (arg !== st.compartment && ['personal', 'company'].includes(arg) && !st.busy) {
+          st.compartment = arg; st.run = null; st.snapshot = null; st.loading = true; st.error = ''; st.notice = ''; st.wipeOpen = false; st.dismissed = null; st.approved = false;
+          paint();
+          await load('enter_room');
+          if (shouldPoll(st.run, st.approved)) schedulePoll();
+        }
+        return;
+      case 'quick': { const r = await call('plan', { template: arg }); if (r?.ok) st.fieldSeq = (st.fieldSeq || 0) + 1; return; }
+      case 'plan': {
+        const goal = String(e.fields?.goal || '').trim();
+        if (!goal) { st.error = chiefCodeSay({ ok: false, code: 'CHIEF_GOAL_INVALID' }); paint(); return; }
+        const r = await call('plan', { goal });
+        if (r?.ok) { st.fieldSeq = (st.fieldSeq || 0) + 1; paint(); }
+        return;
+      }
+      case 'approve-plan': if (st.run) { st.approved = true; const r = await call('approvePlan', { runId: st.run.runId, planVersion: st.run.planVersion }, null); if (!r?.ok) { st.approved = false; paint(); } if (r && !st.auth) await load('refresh'); schedulePoll(); } return;
+      case 'cancel': if (st.run) { const r = await call('cancel', { runId: st.run.runId }); if (r?.ok && r.message) { st.notice = r.message; paint(); } } return;
+      case 'gate': {
+        const sc = buildChiefScene(st);
+        if (!sc.card || st.busy || st.deciding || !['approve', 'skip'].includes(arg)) return;
+        // 누르는 즉시 잠근다(두 번 눌러도 한 번만 처리)
+        st.deciding = true;
+        for (const b of shell.querySelectorAll('[data-fx-act="gate"]')) { b.disabled = true; b.setAttribute('aria-disabled', 'true'); }
+        paint();
+        const g = gen;
+        const res = await safeCall(api, 'decideGate', { compartment: st.compartment, requestId: rid(), runId: st.run.runId, stepId: sc.card.stepId, approvalToken: sc.card.token, decision: arg, planVersion: sc.card.planVersion });
+        if (g !== gen || !openFlag) return;
+        st.deciding = false;
+        apply(res);
+        paint();
+        if (!st.auth) await load('refresh');
+        schedulePoll();
+        return;
+      }
+      case 'ack': if (st.run) await call('acknowledgeOutcome', { runId: st.run.runId }); return;
+      case 'nav': {
+        const [capability, departmentId] = String(arg).split('|');
+        if (st.run && st.run.status === 'completed') {
+          if (!openedAt.has(st.run.runId)) openedAt.set(st.run.runId, Date.now());
+          void safeCall(api, 'recordReviewMetrics', { compartment: st.compartment, requestId: rid(), runId: st.run.runId, event: 'opened_artifact' });
+        }
+        close();
+        onNavigateFeature({ capability, departmentId });
+        return;
+      }
+      // 그대로 쓰기는 고치지 않고 쓴 것이라 사람 수정 시간은 0분이다(읽은 시간이나 누른 시각은 세지 않는다)
+      case 'adopt': if (st.run) await call('recordReviewMetrics', { runId: st.run.runId, event: 'adopted_without_edit', humanEditMinutes: 0 }); return;
+      case 'edited': if (st.run) await call('recordReviewMetrics', { runId: st.run.runId, event: 'edited', humanEditMinutes: editedMinutes(st.run.runId) }); return;
+      case 'export': {
+        if (!st.run) return;
+        const r = await call('exportBenchmarkDraft', { runId: st.run.runId }, null);
+        if (r?.ok && r.draft) { if (saveJson(r.draft)) st.notice = CHIEF_TEXT.exported; else st.error = chiefCodeSay({ ok: false, code: 'NOT_AVAILABLE' }); paint(); }
+        return;
+      }
+      case 'new': st.dismissed = st.run?.runId || null; if (st.dismissed) dismissedRuns.set(st.dismissed, st.run.status); st.run = null; st.error = ''; st.notice = ''; paint(); kit.focusHead(); return;
+      case 'wipe-open': st.wipeOpen = true; paint(); return;
+      case 'wipe-close': st.wipeOpen = false; paint(); return;
+      case 'wipe': {
+        const w = st.snapshot?.wipe;
+        const token = arg === 'member' ? w?.memberToken : w?.compartmentToken;
+        if (!token) return;
+        const r = await call('wipe', { scope: arg === 'member' ? 'member' : 'compartment', confirmToken: token }, null);
+        st.wipeOpen = false;
+        if (r?.ok) { st.run = null; st.notice = r.message ? CHIEF_TEXT.wiped + ' ' + r.message : CHIEF_TEXT.wiped; }
+        paint();
+        if (!st.auth) await load('refresh');
+        return;
+      }
+      default: return;
+    }
+  }
+  /* 수정 후 사용의 사람 수정 시간: 60초 넘는 무입력을 뺀 실제 편집 활동 구간. 결과물 방에 다녀온 시간은 활동 한 구간(최대 1분)으로만 센다(최소 0.01분, 하루 이내) */
+  function editedMinutes(runId) {
+    const typed = editMinutes(activity);
+    const since = openedAt.get(runId);
+    const away = Number.isFinite(since) ? Math.min(Math.max(0, Date.now() - since) / 60000, 1) : 0;
+    const m = Math.max(typed, Math.round(away * 100) / 100, 0.01);
+    return Math.min(Math.round(m * 100) / 100, 24 * 60);
+  }
+  function saveJson(obj) {
+    try {
+      const blob = new globalThis.Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+      const url = globalThis.URL.createObjectURL(blob);
+      const a = doc.createElement('a');
+      a.href = url; a.download = 'solio-chief-draft.json';
+      doc.body.append(a); a.click?.(); a.remove();
+      setTimeout(() => globalThis.URL.revokeObjectURL?.(url), 1000);
+      return true;
+    } catch { return false; } // 저장 창을 못 열면 오류 알림을 띄운다
+  }
+  function schedulePoll() {
+    if (poll || !openFlag) return;
+    const tickPoll = async () => {
+      poll = null;
+      if (!openFlag || !shouldPoll(st.run, st.approved)) return;
+      // 확인 카드가 서 있으면 다시 그리지 않고(초점을 지킨다) 기다리기만 한다
+      const cardUp = st.run?.status === 'awaiting_approval' && !!buildChiefScene(st).card;
+      if (!st.busy && !st.deciding && !cardUp) await load('poll');
+      if (openFlag && !poll && shouldPoll(st.run, st.approved)) { poll = setTimeout(tickPoll, POLL_MS); poll?.unref?.(); }
+    };
+    poll = setTimeout(tickPoll, POLL_MS);
+    poll?.unref?.();
+  }
+  // 자리 옮기기 키(Tab · Escape · 방향키 따위)는 편집 활동으로 세지 않는다
+  const NAV_KEYS = /^(?:Tab|Escape|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|Shift|Control|Alt|Meta|CapsLock)$/;
+  const onActivity = e => { if (e?.type === 'keydown' && NAV_KEYS.test(e.key || '')) return; if (openFlag && buildChiefScene(st).state === 'completed') activity.push(Date.now()); };
+  shell.addEventListener('keydown', onActivity);
+  shell.addEventListener('input', onActivity);
+
+  /* ── 열기 · 닫기 ── */
+  function close() {
+    if (!openFlag) return false;
+    openFlag = false;
+    closing = true;
+    gen++;
+    if (poll) { clearTimeout(poll); poll = null; }
+    if (authRetry) { clearTimeout(authRetry); authRetry = null; }
+    if (unsub) { try { unsub(); } catch { /* 무시 */ } unsub = null; }
+    st = fresh();
+    focusedGate = '';
+    activity = [];
+    kit.render(null);
+    if (!inRoom && frame.open) { try { frame.close(); } catch { /* 이미 닫힘 */ } }
+    closing = false;
+    if (inRoom) frame.remove();
+    const to = back;
+    back = null;
+    if (to?.isConnected) { try { to.focus({ preventScroll: true }); } catch { /* 무시 */ } }
+    onClose();
+    return true;
+  }
+  function open() {
+    if (openFlag || typeof api?.snapshot !== 'function') return false;
+    const a = doc.activeElement;
+    if (inRoom) host.append(frame);
+    else {
+      if (!frame.isConnected) doc.body.append(frame);
+      try { frame.showModal(); } catch { frame.setAttribute('open', ''); }
+    }
+    back = a && a !== doc.body ? a : null;
+    openFlag = true;
+    gen++;
+    st = fresh();
+    roomSessionId = rid();
+    if (typeof api.onProgress === 'function') {
+      try {
+        unsub = api.onProgress(p => {
+          if (!openFlag) return;
+          if (p?.status === 'auth_changed') { authChanged(); paint(); return; }
+          if (!p || p.compartment !== st.compartment || st.busy || st.deciding) return;
+          void load('poll');
+        });
+      } catch { unsub = null; }
+    }
+    paint();
+    void load('enter_room').then(() => schedulePoll());
+    kit.focusHead();
+    return true;
+  }
+  const onCancel = e => { e.preventDefault(); if (!st.deciding) close(); };
+  // 빠른 연속 Escape 등으로 cancel 없이 대화 상자가 닫혀도 정리(타이머 · 구독 · onClose)를 한 번만 한다
+  const onNativeClose = () => { if (openFlag && !closing) close(); };
+  if (!inRoom) { frame.addEventListener('cancel', onCancel); frame.addEventListener('close', onNativeClose); }
+  else frame.addEventListener('keydown', e => { if (e.key === 'Escape' && !st.deciding) { e.preventDefault?.(); close(); } });
+
+  return {
+    open, close, isOpen: () => openFlag, element: frame,
+    refresh: () => load('refresh'),
+    dispose() { back = null; close(); frame.removeEventListener('cancel', onCancel); frame.removeEventListener('close', onNativeClose); shell.removeEventListener('keydown', onActivity); shell.removeEventListener('input', onActivity); frame.remove(); },
+  };
+}

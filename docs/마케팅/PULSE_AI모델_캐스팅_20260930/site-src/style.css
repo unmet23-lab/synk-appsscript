@@ -1096,3 +1096,5 @@ textarea:focus{outline:2px solid var(--ink);outline-offset:0}
 
 /* WCAG AA 대비 보정: --surface(#F4F4F1) 위 보조 글자(--ink-3)를 5.8:1 이상으로 유지 */
 .bes-bridge,.bes-sim,.vs-a,.pf-matrix,.io-chip,.twin-con,.bx-spec,.bx-glb,.bx-check,.bx-amb,.bx-ratios,.bx-stk-board,.bx-chat{--ink-3:#57574F}
+.bes-go-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:24px}
+.bes-go-row .bes-go{margin-top:0}

@@ -115,9 +115,9 @@
       "featured": {
         "eyebrow": "CASTING BOOK",
         "title": "Explore the SYNK PULSE Casting Book",
-        "desc": "4 virtual idol groups (16 models across OPALIN, RIVET, SWELL, and NOCTIN), 5 original characters, and custom brand-exclusive talent.",
+        "desc": "4 virtual idol groups (16 artists led by RIVET and NOCTIN, plus OPALIN and SWELL), 5 original characters, and bespoke brand-exclusive talent with trained LoRA delivery.",
         "cta": "Open Casting Book",
-        "url": "https://synk.im/pulse/casting/?from=go-pulse",
+        "url": "https://synk.im/en/pulse/casting/?from=go-pulse",
         "external": false
       },
       "links": [
@@ -125,6 +125,12 @@
           "title": "AI Video Ads & Commercial Inquiries",
           "desc": "See how we approve every shot as a still image before motion begins, and request a film.",
           "url": "https://synk.im/en/studio/?from=go-pulse",
+          "external": false
+        },
+        {
+          "title": "10 Exclusive Perks & 1-Page Bespoke Proposal",
+          "desc": "Preview trained LoRA delivery, character sheets, guidebook, and 10 commercial perks, or save the 1-page PDF proposal.",
+          "url": "https://synk.im/en/pulse/casting/proposal/?from=go-pulse",
           "external": false
         },
         {

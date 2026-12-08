@@ -1,0 +1,89 @@
+{
+ "schema": "synk-pulse-finish-manifest/v1",
+ "generatedAt": "2026-12-08T18:16:59.744Z",
+ "profile": "delivery",
+ "mode": "ai-direct",
+ "colorSpec": {
+  "space": "bt709",
+  "primaries": "bt709",
+  "transfer": "bt709",
+  "range": "tv"
+ },
+ "colorVerified": true,
+ "title": "RIVET_INTRO_MN — After Effects 2027 AI 직결 32bpc 마감 + 정본 벡터 로고 엔드카드",
+ "comp": {
+  "name": "RIVET_INTRO_MN",
+  "width": 1080,
+  "height": 1920,
+  "fps": 24,
+  "frameCount": 591,
+  "duration": 24.625
+ },
+ "files": {
+  "master": {
+   "file": "RIVET_INTRO_AE.mov",
+   "bytes": 337228404,
+   "sha256": "0ab9fe0fbe74994fe62177f81655d748e0931b6c6627b0c256a612b6472e569d"
+  },
+  "deliveryMp4": {
+   "file": "RIVET_INTRO_AE_납품.mp4",
+   "bytes": 21840228,
+   "sha256": "fcf6628fca7dc9647a289645f7b1be452994d6dcc9c70f00b23d86c0c3699307",
+   "width": 1080,
+   "height": 1920,
+   "durationSec": 24.625,
+   "videoCodec": "h264",
+   "pixFmt": "yuv420p",
+   "color": {
+    "space": "bt709",
+    "primaries": "bt709",
+    "transfer": "bt709",
+    "range": "tv"
+   },
+   "audioSource": "final-audio"
+  },
+  "abSheet": {
+   "file": "마감_AB비교.jpg",
+   "bytes": 451673,
+   "sha256": "c78e2f4a11d91afb52d0dde763b271b9d150976e6a5e4d47252ec063f545f00f",
+   "frameCount": 4
+  }
+ },
+ "ae": {
+  "skipped": false,
+  "warningsCount": 0,
+  "warnings": [],
+  "rsTemplate": "최고 설정",
+  "omTemplate": "고품질"
+ },
+ "cacheGuard": {
+  "tempLabel": "LocalTemp/Adobe",
+  "mediaCacheLabels": [
+   "Roaming/Adobe/Common/Media Cache*"
+  ],
+  "cacheConfigured": true,
+  "tempFileCount": 193,
+  "tempBytes": 54532240,
+  "tempMb": 52,
+  "unreadableCount": 0,
+  "warnMb": 200,
+  "status": "ok",
+  "message": "Adobe 임시 캐시 52MB(파일 193개)로 기준 200MB 아래입니다."
+ },
+ "timings": {
+  "assembleSec": 17.5,
+  "renderSec": 148.1,
+  "encodeSec": 7.9,
+  "abSheetSec": 3.5,
+  "totalSec": 177.4
+ },
+ "frameIoChecklist": [
+  "H.264 yuv420p faststart 인코딩 확인",
+  "원판 대비 마감 A/B 비교 시트 육안 확인",
+  "브랜드 벡터 로고(.svg/.ai) 선명도 확인",
+  "SHA-256 해시 봉인 완료",
+  "C드라이브 Adobe 임시 캐시 0GB 수준 확인",
+  "BT.709 색 태그(ffprobe color_space · primaries · transfer · range) 확인"
+ ],
+ "readyForReview": true
+}

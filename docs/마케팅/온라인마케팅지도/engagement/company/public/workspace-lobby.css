@@ -62,7 +62,7 @@ body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 .app-shell.synk-workspace{background:var(--lobby-bg);color:var(--lobby-fg)}
 .synk-workspace .ws-side{background:transparent;border-right:0;padding:18px 12px 14px 16px}
 .synk-workspace .ws-side-brand{padding:6px 10px 22px;gap:8px;color:var(--lobby-fg)}
-.synk-workspace .ws-side-brand .brand-logo{width:auto;height:30px;margin:-4px -2px -4px -8px;filter:var(--lobby-logo)}
+.synk-workspace .ws-side-brand .brand-logo{width:auto;height:22px;margin:0;filter:var(--lobby-logo)}
 .synk-workspace .ws-side-brand span{padding:0;font:500 15px/1 var(--lobby-num);letter-spacing:-.01em;color:var(--lobby-fg)}
 .synk-workspace .ws-side-head{color:var(--lobby-mute)}
 .synk-workspace .ws-side-scope>span{color:var(--lobby-mute)}
@@ -345,18 +345,18 @@ body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 /* ── 들어오기 전: 목에 거는 사원증 ── */
 #app.boot-shell{background:var(--lobby-bg)}
 /* 수업 전용 틀의 머리 줄은 흰 판이라 로고를 뒤집지 않는다(흰 바탕 위 흰 로고였다) */
-.teaching-only-shell .teaching-only-bar img{filter:none;height:30px;width:auto}
+.teaching-only-shell .teaching-only-bar img{filter:none;height:22px;width:auto}
 /* 불러오기 실패 화면도 노랑 위 유리 판이다(Fable F2) */
 #app.boot-shell .initial-loading{background:transparent;min-height:0;padding:0;gap:16px}
 #app.boot-shell .initial-loading .ws-motion-stage{margin:0 auto -14px}
-#app.boot-shell .initial-loading .brand-logo{width:auto;height:44px;margin:-10px 0 -6px;filter:var(--lobby-logo)}
+#app.boot-shell .initial-loading .brand-logo{width:auto;height:28px;margin:2px 0;filter:var(--lobby-logo)}
 #app.boot-shell .initial-loading .empty{width:min(420px,calc(100vw - 48px));padding:28px 26px;border:0;border-radius:24px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label)}
 /* 첫 진입 카드: 글이 둥근 모서리 밖으로 새지 않게 안쪽 여백과 폭을 준다. 로고 SVG는 위 32% · 아래 26%가 빈 자리라 음수 여백으로 글과의 간격을 맞춘다 */
 #app.boot-shell .boot-card{width:min(340px,calc(100vw - 48px));padding:28px 32px 26px;gap:14px;border:0;border-radius:26px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label);text-align:center}
 /* 몽글 · 솔리오 듀오 무대(높이 96px) → 로고 → 글 → 시머 막대 */
 #app.boot-shell .boot-card .ws-motion-stage{width:160px;height:96px;margin:0 auto -2px}
 #app.boot-shell .boot-card .ws-motion-stage .ws-char-svg{width:100%;height:100%}
-#app.boot-shell .boot-card .brand-logo{width:auto;height:44px;margin:-10px 0 -6px;filter:var(--lobby-logo)}
+#app.boot-shell .boot-card .brand-logo{width:auto;height:28px;margin:2px 0;filter:var(--lobby-logo)}
 #app.boot-shell .boot-card p{margin:0;font:500 14px/1.5 var(--ws-sans);letter-spacing:-.015em;color:var(--lobby-label2);word-break:keep-all}
 #app.boot-shell .boot-card .loading-line{width:132px;max-width:100%;height:3px;border-radius:999px;background:linear-gradient(90deg,rgba(20,20,20,.08) 0%,rgba(230,110,86,.65) 45%,rgba(20,20,20,.45) 55%,rgba(20,20,20,.08) 100%);background-size:200% 100%}
 /* 동작 줄이기: 위 막대 규칙보다 뒤에 둬야 흐르는 바탕까지 멈춘 회색으로 덮인다 */
@@ -367,7 +367,7 @@ body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 /* 머리 줄은 쪽과 함께 올라가고(고정하지 않는다) 끈보다 앞에 선다(카본 A1) */
 .auth-layout .auth-brand-head{position:absolute;top:22px;left:32px;right:32px;z-index:2;padding:0}
 .auth-layout .auth-brand{gap:8px;color:var(--lobby-fg);font:500 15px/1 var(--lobby-num)}
-.auth-layout .auth-brand .brand-logo{width:auto;height:30px;margin:-4px -2px -4px -8px;filter:var(--lobby-logo)}
+.auth-layout .auth-brand .brand-logo{width:auto;height:22px;margin:0;filter:var(--lobby-logo)}
 .auth-layout .auth-brand-badge{border:0;background:var(--lobby-glass);box-shadow:var(--lobby-float);color:var(--lobby-label);padding:6px 12px;font:500 12px/1 var(--ws-sans)}
 /* 끈 둘과 집게가 사원증을 위에서 문다 */
 .auth-layout .auth-form-card{position:relative;z-index:1;margin-top:120px;padding:34px 30px 26px;border:0;border-radius:26px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label)}

@@ -1,8 +1,9 @@
 [
   {
     "id": "C01",
-    "file": "C01.mp4",
-    "frames": 84,
+    "kind": "hook",
+    "startFrame": 0,
+    "frames": 168,
     "member": "TAEHYUK",
     "role": "NOCTIN",
     "korean": "진짜",
@@ -11,13 +12,15 @@
       "Нэг үг, дөрвөн утга!",
       "Сайн сонсоорой."
     ],
-    "accent": "#E2E8F0",
+    "accent": "#93C5FD",
+    "voiceFile": "C01.wav",
     "sfx": "pop.wav"
   },
   {
     "id": "C02",
-    "file": "C02.mp4",
-    "frames": 69,
+    "kind": "lesson",
+    "startFrame": 168,
+    "frames": 138,
     "member": "DOHA",
     "role": "NOCTIN",
     "stepNum": 1,
@@ -27,12 +30,14 @@
       "Үнэн шүү."
     ],
     "accent": "#CBD5E1",
+    "voiceFile": "C02.wav",
     "sfx": "whoosh.wav"
   },
   {
     "id": "C03",
-    "file": "C03.mp4",
-    "frames": 78,
+    "kind": "lesson",
+    "startFrame": 306,
+    "frames": 156,
     "member": "KYLE",
     "role": "NOCTIN",
     "stepNum": 2,
@@ -42,12 +47,14 @@
       "Үнэн үү?"
     ],
     "accent": "#60A5FA",
+    "voiceFile": "C03.wav",
     "sfx": "whoosh.wav"
   },
   {
     "id": "C04",
-    "file": "C04.mp4",
-    "frames": 96,
+    "kind": "lesson",
+    "startFrame": 462,
+    "frames": 190,
     "member": "JAYDEN",
     "role": "NOCTIN",
     "stepNum": 3,
@@ -57,12 +64,14 @@
       "Нээрээ юу?!"
     ],
     "accent": "#38BDF8",
+    "voiceFile": "C04.wav",
     "sfx": "pop.wav"
   },
   {
     "id": "C05",
-    "file": "C05.mp4",
-    "frames": 86,
+    "kind": "lesson",
+    "startFrame": 652,
+    "frames": 172,
     "member": "TAEHYUK",
     "role": "NOCTIN",
     "stepNum": 4,
@@ -73,19 +82,22 @@
       "Ямар гоё юм бэ…"
     ],
     "accent": "#FDE68A",
+    "voiceFile": "C05.wav",
     "sfx": "whoosh.wav"
   },
   {
     "id": "C06",
-    "file": "C06.mp4",
-    "frames": 118,
+    "kind": "outro",
+    "startFrame": 824,
+    "frames": 234,
     "member": "NOCTIN",
     "role": "SYNK LAB",
     "lines": [
       "Аль нь танд хамгийн дотно вэ?",
       "1-4 сонголтоо хуваалцаарай!"
     ],
-    "accent": "#60A5FA",
+    "accent": "#7DD3FC",
+    "voiceFile": "C06.wav",
     "sfx": "sparkle.wav"
   }
 ]

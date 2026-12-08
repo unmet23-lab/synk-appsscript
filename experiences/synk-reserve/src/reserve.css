@@ -1,6 +1,6 @@
-/* SYNK 사전예약 — synk.im 새 홈(v11, assets/v11/detail.css)의 값과 그림을 잇는다.
+/* SYNK 사전예약 — 첫 쪽(/reserve/)은 synk.im 홈(v12 home.css)의 세 칸 짜임을 두 칸으로, 솔리오 쪽(/reserve/solio/)은 11-30 판 그대로.
  * 원본: SYNK-appsscript/experiences/synk-reserve/src/reserve.css
- * 글꼴: 한글 · 라틴은 SUIT를 이 쪽 글자만 줄인 판(v11 홈과 같다). 몽골어 화면은 키릴 · 라틴 · 숫자를 모두 Inter Tight로 쓴다 —
+ * 글꼴: 한글 · 라틴은 SUIT를 이 쪽 글자만 줄인 판. 몽골어 화면은 키릴 · 라틴 · 숫자를 모두 Inter Tight로 쓴다 —
  *   SUIT에는 키릴이 없고, 「SYNK-д」처럼 라틴과 키릴이 붙는 자리에서 두 글꼴의 굵기가 달라 보이지 않게(11-23 미리 보기). build.mjs가 굽는다. */
 @font-face{font-family:'Reserve Sans';src:url(assets/reserve-sans.woff2) format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Reserve Inter';src:url(assets/reserve-inter-500.woff2) format('woff2');font-weight:400 500;font-display:swap}
@@ -13,9 +13,11 @@
   --gut:clamp(20px,5vw,72px);
   --wide:max(var(--gut),calc((100vw - 1240px)/2));
   --shadow:0 26px 52px -34px rgba(40,30,20,.36);
-  --ease:cubic-bezier(.2,.7,.2,1);
-  --grey:#6f6963; /* 둘째 줄 · 장면 설명(미색 위 5.1:1) */
-  --foot:#08090c; /* 발 — synk.im 홈의 발과 같은 검정 */
+  --ease:cubic-bezier(.22,.8,.22,1);
+  --panel:#F6F4F1; /* 홈 v12의 옅은 판 */
+  --foot:#08090c; /* 솔리오 쪽 발 — synk.im 옛 홈의 발과 같은 검정 */
+  --mg-sky:#e19eb4; /* 몽글 칸 그림 맨 위 하늘 색 — 그림이 칸보다 짧을 때 위를 잇는다 */
+  --mg-ink:#2b1a22; /* 몽글 칸의 글(분홍 하늘 위 7:1 넘게) */
 }
 *,*::before,*::after{box-sizing:border-box}
 html{background:var(--paper);-webkit-text-size-adjust:100%}
@@ -34,24 +36,7 @@ img{display:block;max-width:100%}
 .nw{white-space:nowrap}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-/* 위 줄: 로고와 화면 언어 */
-.rs-bar{position:absolute;z-index:3;inset:0 0 auto 0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px var(--wide)}
-.rs-logo{font:800 24px/1 var(--sans);letter-spacing:-.03em;text-decoration:none}
-.rs-langs{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.72);-webkit-backdrop-filter:saturate(160%) blur(14px);backdrop-filter:saturate(160%) blur(14px)}
-.rs-langs button{height:32px;padding:0 12px;border-radius:999px;font:600 14px/1 var(--sans);color:var(--cap)}
-.rs-langs button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
-
-/* 첫 화면: 큰 그림 한 장 위에 문장 하나와 사전예약 칸 */
-.rs-hero{position:relative;isolation:isolate;min-height:100svh;display:flex;align-items:center;background:var(--warm);overflow:hidden}
-.rs-art{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover;object-position:72% 50%}
-.rs-hero::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,rgba(250,241,237,.97) 0%,rgba(250,241,237,.92) 30%,rgba(250,241,237,.45) 50%,rgba(250,241,237,0) 64%)}
-.rs-say{display:grid;gap:18px;justify-items:start;width:min(520px,100%);margin-left:var(--wide);padding:112px 0 64px}
-.rs-notice{padding:14px 18px;border-radius:14px;background:var(--paper);box-shadow:inset 0 0 0 1px var(--hair);font:500 15px/1.55 var(--sans)}
-.rs-tag{font:700 clamp(16px,1.3vw,19px)/1.2 var(--sans);color:var(--acc)}
-.rs-hero h1{font:700 clamp(44px,5.6vw,80px)/1.04 var(--sans);letter-spacing:-.045em}
-:lang(mn) .rs-hero h1{font-size:clamp(36px,4.2vw,60px);letter-spacing:-.02em}
-.rs-lead{font:600 clamp(17px,1.4vw,20px)/1.55 var(--sans);letter-spacing:-.01em;max-width:30em}
-
+/* ───────── 폼(두 쪽이 같이 쓴다) ───────── */
 .rs-card{width:100%;margin-top:6px;padding:clamp(22px,2.4vw,30px);border-radius:24px;background:var(--paper);box-shadow:var(--shadow),inset 0 0 0 1px rgba(29,29,31,.06)}
 .rs-card form,.rs-done{display:grid;gap:18px}
 .rs-card-title{font:700 clamp(19px,1.6vw,22px)/1.3 var(--sans)}
@@ -59,18 +44,16 @@ img{display:block;max-width:100%}
 .rs-field{display:grid;gap:8px}
 .rs-field label,.rs-field legend{font:700 15px/1.3 var(--sans)}
 .rs-field legend{margin-bottom:4px}
-.rs-hint{font:500 14px/1.5 var(--sans);color:var(--cap)}
 #f-email{width:100%;height:54px;padding:0 16px;border:1.5px solid var(--hair);border-radius:14px;background:var(--paper);color:var(--ink);font:500 17px/1 var(--sans);letter-spacing:0;transition:border-color .15s,box-shadow .15s}
 #f-email::placeholder{color:#9a9590}
 #f-email:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px rgba(29,29,31,.1)}
 .bad #f-email{border-color:var(--bad)}
 
-.rs-chips{display:flex;flex-wrap:wrap;gap:8px}
-.rs-chip{position:relative;display:inline-flex;align-items:center;height:42px;padding:0 16px;border:1.5px solid var(--hair);border-radius:999px;background:var(--paper);font:600 15px/1 var(--sans);cursor:pointer;transition:background .15s,color .15s,border-color .15s}
-.rs-chip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.rs-chip.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
-.rs-chip:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:3px}
-
+.rs-terms{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 14px;margin:0;font:500 14px/1.5 var(--sans);color:var(--cap)}
+.rs-terms>div{display:contents}
+.rs-terms dt{font-weight:700;color:var(--ink)}
+.rs-terms dd{margin:0}
+@media (max-width:480px){.rs-terms{grid-template-columns:minmax(0,1fr);gap:2px}.rs-terms>div+div>dt{margin-top:8px}}
 .rs-privacy{font:500 14px/1.55 var(--sans);color:var(--cap)}
 .rs-privacy a{color:var(--ink);font-weight:600;text-underline-offset:3px}
 .rs-check{display:flex;align-items:flex-start;gap:10px;font:600 15px/1.5 var(--sans);cursor:pointer}
@@ -85,91 +68,616 @@ img{display:block;max-width:100%}
 .rs-note{font:500 13.5px/1.5 var(--sans);color:var(--cap)}
 
 .rs-done-body{font:600 17px/1.55 var(--sans);overflow-wrap:anywhere}
+/* 이메일은 한 덩어리로(하이픈에서 꺾이지 않게). 한 줄보다 길 때만 안에서 꺾인다. */
+.rs-mail{display:inline-block;max-width:100%}
 .rs-done-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
 .rs-pill{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 22px;border-radius:999px;background:var(--ink);color:var(--paper);font:600 16px/1 var(--sans);text-decoration:none;transition:transform .2s var(--ease)}
 .rs-pill:hover{transform:translateY(-2px)}
 .rs-text{padding-bottom:3px;border-bottom:1.5px solid currentColor;font:600 15px/1.3 var(--sans)}
 
-/* 첫 화면 아래 끝의 표시(11-26 유호님 「아래로 내리라고 하는 뭔가의 마크」): 학생증 윗부분과 알약이 화면 아래 끝에 걸려 있다가
- * 첫 화면을 다 지나면 함께 올라간다. 첫 화면의 글과 칸은 11-23 판 그대로다. */
-.rs-top{position:relative}
-.rs-cue-rail{position:absolute;z-index:4;inset:0 0 0 auto;width:max(320px,min(46%,640px,calc(100% - var(--wide) - 540px)));pointer-events:none}
-.rs-cue{position:sticky;top:calc(100svh - 250px);height:250px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:16px;overflow:hidden;pointer-events:none;text-decoration:none;color:var(--ink)}
-.rs-cue-pill,.rs-cue img{pointer-events:auto}
-.rs-cue-pill{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 20px 0 22px;border-radius:999px;background:var(--ink);color:var(--paper);font:700 16px/1 var(--sans);box-shadow:0 18px 40px -18px rgba(0,0,0,.55)}
-.rs-cue-pill b{display:inline-block;animation:rs-nudge 1.8s var(--ease) infinite}
-@keyframes rs-nudge{0%,100%{transform:none}50%{transform:translateY(4px)}}
-.rs-cue img{flex:none;width:300px;height:auto;margin-bottom:-120px;transform:rotate(-4deg);filter:drop-shadow(0 24px 30px rgba(0,0,0,.35));transition:margin .5s var(--ease)}
-.rs-cue:hover img{margin-bottom:-100px}
-.rs-pill-w{background:var(--paper);color:var(--ink)}
+/* ───────── 사전예약 첫 쪽(12-07 두 칸 판) ─────────
+ * 홈 v12의 값 그대로: 둥근 칸 26px · 칸 사이 10px · 위 줄 68px · 작은 말 위에 큰 이름과 꺾쇠 · 마우스를 올린 칸이 조금 넓어진다.
+ * 왼쪽(휴대폰은 위) SYNK WORLD는 비에 젖은 저녁 골목의 드라마 촬영 장면 위 흰 글, 오른쪽 몽글 앱은 분홍 새벽 골목 그림 위 먹 글.
+ * 칸 전체가 링크다(이름 링크의 ::before가 칸을 덮는다). 누르면 아래 폼으로 내려가며 그 앱이 골라진다. */
+.rs-head{position:relative;z-index:5}
+.rs-head .rs-notice{margin:12px 12px 0;padding:12px 20px;border-radius:16px;background:var(--panel);font:600 15px/1.5 var(--sans);text-align:center;text-wrap:balance}
+/* 위 줄은 안내 띠가 있으면 그 아래, 없으면 칸 맨 위에 얹힌다(머리말 높이 = 안내 띠 높이) */
+.rs-nav{position:absolute;top:calc(100% + 12px);left:12px;right:12px;height:68px;padding:0 clamp(20px,2vw,34px);display:flex;align-items:center;gap:4px;color:#fff;pointer-events:none}
+.rs-nav>*{pointer-events:auto}
+.rs-nav .rs-logo{padding:10px 6px 10px 0;font:800 28px/1 var(--sans);letter-spacing:-.04em;text-decoration:none}
+.rs-where{padding:10px 0;font:600 16px/1 var(--sans);letter-spacing:-.01em;white-space:nowrap;pointer-events:none}
+.rs-nav .rs-langs{margin-left:auto;display:flex;gap:2px;padding:0;border-radius:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--mg-ink)}
+.rs-nav .rs-langs button{height:auto;padding:15px 8px;border-radius:0;background:none;font:500 14px/1 var(--sans);color:inherit;white-space:nowrap}
+.rs-nav .rs-langs button[aria-pressed="true"]{background:none;color:inherit;font-weight:800}
+.rs-nav .rs-langs button:hover{text-decoration:underline;text-underline-offset:5px}
+.rs-nav :focus-visible{outline-color:currentColor;outline-offset:-2px;border-radius:8px}
 
-/* 아래 단락(11-26 「다」, 흰 바탕): 큰 말 「나는 곧 / 한국으로 가요.」와 목걸이에 걸린 게임 학생증. 꿈을 누르면 학생증이 뒤집힌다.
- * 글자 역할: 큰 말 SUIT 700 · 설명 SUIT 600 · 게임 이름 줄 회색. 색: 바탕 흰색, 글과 단추 먹, 꿈 무대 띠만 검정. */
-.rs-me{--fs:clamp(64px,min(13.4vw,24svh),236px);position:relative;height:100svh;min-height:640px;overflow:hidden;background:var(--paper);color:#000}
-/* 영어 첫 줄(Soon I'm off, 글자 크기의 약 4.92배)이 학생증 왼쪽 끝(52%) 앞에서 끝나게 큰 글자에 상한을 둔다. */
-:lang(en) .rs-me{--fs:clamp(56px,min(10.4vw,20svh,calc((52vw - var(--wide) - 34px) / 4.92)),190px)}
-/* 몽골어 첫 줄(Би удахгүй, 글자 크기의 약 5배)이 학생증 왼쪽 끝(52%) 앞에서 끝나게 넓은 창에서는 글자를 더 키우지 않는다. */
-:lang(mn) .rs-me{--fs:clamp(48px,min(8.4vw,16svh,calc(.4vw + 118px)),150px)}
-.rs-me-l1,.rs-me-l2{position:absolute;left:var(--wide);margin:0;font:700 var(--fs)/1 var(--sans);letter-spacing:-.05em;white-space:nowrap}
-:lang(mn) .rs-me-l1,:lang(mn) .rs-me-l2{letter-spacing:-.02em}
-.rs-me-l2{bottom:clamp(36px,6svh,72px)}
-.rs-me-l1{bottom:calc(clamp(36px,6svh,72px) + var(--fs)*1.04)}
-.rs-me-row{position:absolute;z-index:3;left:var(--wide);top:clamp(48px,8svh,88px);display:grid;gap:16px;justify-items:start;max-width:min(520px,44vw)}
-.rs-me-id{font:600 15px/1.3 var(--sans);color:#5c5c5c}
-.rs-me-who{font:600 clamp(19px,1.6vw,24px)/1.4 var(--sans);letter-spacing:-.02em;white-space:pre-line}
-.rs-me-row .rs-pill{margin-top:6px}
-.rs-seg{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:#f1f1f1}
-.rs-seg button{height:44px;padding:0 18px;border-radius:999px;font:700 16px/1 var(--sans);color:#000;transition:background .2s,color .2s}
-.rs-seg button[aria-pressed="true"]{background:#000;color:#fff}
-.rs-hang{position:absolute;z-index:2;top:0;left:52%;width:clamp(260px,min(41vw,calc((87svh - var(--fs) * 1.14 - clamp(36px,6svh,72px) - 74px) / .63)),660px);display:grid;justify-items:center;transform-origin:50% 0}
-.rs-hang.swing{animation:rs-sway 3.2s var(--ease) both}
-@keyframes rs-sway{0%{transform:rotate(7deg)}30%{transform:rotate(-4deg)}55%{transform:rotate(2deg)}78%{transform:rotate(-.8deg)}100%{transform:rotate(0)}}
-.rs-strap{display:block;width:38px;height:13svh;background:#141414 repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,transparent 1px 4px)}
-.rs-clip{display:block;width:58px;height:28px;margin-top:-4px;border-radius:7px;background:linear-gradient(180deg,#9a9aa0 0,#e6e6ea 22%,#a4a4aa 55%,#5f5f66 100%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,.3)}
-.rs-idcard{position:relative;width:100%;aspect-ratio:1320/832;margin-top:-8px;transform-style:preserve-3d;transition:transform .9s cubic-bezier(.5,0,.2,1)}
-html[data-my-dream="actor"] .rs-idcard{transform:rotateY(180deg)}
-.rs-face{position:absolute;inset:0;width:100%;height:100%;-webkit-backface-visibility:hidden;backface-visibility:hidden;filter:drop-shadow(0 30px 34px rgba(0,0,0,.22)) drop-shadow(0 4px 8px rgba(0,0,0,.12))}
-.rs-back{transform:rotateY(180deg)}
-.rs-card-hint{margin-top:16px;font:500 14px/1.4 var(--sans);color:#6b6b6b;text-align:center}
+.tri{position:relative;display:flex;gap:10px;height:calc(100vh - 56px);height:calc(100svh - 56px);min-height:600px;max-height:1100px;padding:12px}
+.pn{position:relative;isolation:isolate;flex:1 1 0;min-width:0;border-radius:26px;overflow:hidden;background:#235a9d;color:#fff}
+.pn-m{background:var(--mg-sky);color:var(--mg-ink)}
+.sc{position:absolute;inset:0;overflow:hidden;container-type:size}
+/* WORLD 칸 그림(12-07 유호님 「한눈에 k드라마 주인공이되어서 … 영화도 찍는 이런 컨셉」): 비에 젖은 저녁 골목에서 드라마를 찍는 두 배우
+   (1296×1728, panels/README.md). 칸을 덮고 가운데를 맞춘다. 칸이 좁고 길면 폭은 칸의 1.25배까지만 키워 양옆의 슬레이트와 카메라가 반쯤 남게 하고,
+   아래에 붙인 뒤 위는 그림 맨 위 하늘 색(칸 바탕)으로 옅게 잇는다. 세로 자리는 그림에서 가장 높이 솟은 붐 마이크 머리의 위끝(그림 높이의 34%, --st)이
+   글 아래끝(--tb, app.js가 잰다)보다 12px(--sg) 아래에 오게 한다. 그 아래 왼쪽 끝의 밝은 촬영 조명 판(38%부터)도 함께 글 아래로 내려간다.
+   조명에 맞추면 날짜 글이 밝은 조명에 묻혔고(12-07 qa30), 마이크 머리가 글 아래끝보다 위로 솟아 긴 영어 · 몽골어 글의 끝줄에 붙었다(qa32).
+   그림 아래끝은 칸 아래끝에 닿고, 낮은 창에서도 두 사람은 가슴께까지 보이게(그림 높이의 72%까지) 한다.
+   넓이가 옮겨 가는 동안에도 크기와 자리가 이어서 변하도록 한 식으로 쓴다. 반 칸(휴대폰 솔리오 판)은 폭을 1.25배로 키워 조명이 칸 밖으로 빠지니
+   우산 위끝(46%)을 글 아래 18px에 맞춘다. 스크립트가 돌지 않으면 글 아래끝을 280px로 친다. */
+.pn-w{background:#184470}
+.pn-w-shot{--wi:clamp(100cqw,75cqh,125cqw);--wh:calc(var(--wi) * 4 / 3);--st:.34;--sg:12px;
+  --wt:clamp(100cqh - var(--wh),var(--tb,280px) + var(--sg) - var(--wh) * var(--st),100cqh - var(--wh) * .72);
+  position:absolute;left:calc((100cqw - var(--wi)) / 2);top:var(--wt);width:var(--wi);max-width:none;height:var(--wh);object-fit:cover;
+  -webkit-mask-image:linear-gradient(transparent,#000 clamp(0px,var(--wt),12%));mask-image:linear-gradient(transparent,#000 clamp(0px,var(--wt),12%))}
+/* 글 뒤 옅은 그늘: WORLD는 위에서 어둡게, 몽글은 왼쪽 위에서 밝게 */
+.pn-w::after{content:"";position:absolute;z-index:1;inset:0;background:linear-gradient(rgba(6,14,32,.48),rgba(6,14,32,0) 46%);pointer-events:none}
+/* WORLD 칸의 작은 글은 사진의 잔가지와 겹쳐도 읽히게 옅게 번진 그늘을 둔다(12-07 GPT 맹검 C014) */
+.pn-w .pn-in small,.pn-w .pn-say,.pn-w .pn-when{text-shadow:0 1px 2px rgba(6,14,32,.5),0 0 12px rgba(6,14,32,.55)}
+.pn-m::after{content:"";position:absolute;z-index:1;inset:0;background:radial-gradient(115% 64% at 0 0,rgba(244,196,208,.82),rgba(244,196,208,.5) 42%,rgba(244,196,208,0) 72%);pointer-events:none}
 
-/* 실제 게임 화면 휴대폰 다섯 대(가운데가 가장 크다). 휴대폰마다 아래에 끝나는 문장 한 줄과 작은 설명 한 줄. */
-.rs-phones{padding:clamp(56px,6svh,72px) var(--gut) clamp(56px,7svh,80px);background:var(--paper);overflow:hidden}
-#phones:focus-visible{outline:2px solid var(--ink);outline-offset:6px}
-#phones{display:flex;justify-content:center;align-items:flex-start;gap:clamp(14px,1.8vw,30px);margin:0;padding:0;list-style:none}
-.rs-ph-item{--w:clamp(140px,12.4vw,196px);display:grid;gap:22px;justify-items:start;flex:none}
-.rs-ph-item:nth-child(2),.rs-ph-item:nth-child(4){--w:clamp(156px,14vw,218px)}
-.rs-ph-item:nth-child(3){--w:clamp(180px,16.6vw,258px)}
-.rs-ph-item:nth-child(odd):not(:nth-child(3)){margin-top:clamp(40px,4.4vw,72px)}
-.rs-ph-item:nth-child(even){margin-top:clamp(18px,2vw,32px)}
-.rs-ph{display:block;width:var(--w);aspect-ratio:600/1307;padding:calc(var(--w)*.028);border-radius:calc(var(--w)*.15);background:#0c0c0d;box-shadow:inset 0 0 0 1.5px #3a3a3c,0 34px 60px -30px rgba(0,0,0,.45)}
-.rs-ph-scr{position:relative;display:block;height:100%;border-radius:calc(var(--w)*.125);overflow:hidden;background:#05050a}
-.rs-ph-scr img,.rs-ph-scr video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0}
-.rs-ph-item p{max-width:var(--w);font:700 clamp(19px,1.7vw,26px)/1.3 var(--sans);letter-spacing:-.03em}
-:lang(mn) .rs-ph-item p{font-size:clamp(16px,1.3vw,20px);letter-spacing:0}
-.rs-ph-item small{display:block;margin-top:6px;font:500 15px/1.45 var(--sans);letter-spacing:-.01em;color:#5c5c5c}
-/* 아직 앱에 없는 일을 말하는 작은 줄 앞의 「곧 열려요」 */
-.rs-ph-soon{height:22px;margin-right:2px;padding:0 9px;font-size:12px;color:var(--ink);vertical-align:1px}
-.rs-phones-go{display:flex;justify-content:center;margin-top:clamp(28px,3.4svh,40px)}
+/* 몽글 칸 그림(1024×1536)은 칸 폭에 맞춘다. 아래는 몽글이 잘리지 않을 만큼만(그림 높이의 11%까지) 자르고, 남는 만큼 위(하늘)를 자른다.
+ * 칸이 그림보다 길면(휴대폰) 위에 하늘 색이 이어진다. 넓고 낮은 칸(낮은 노트북 창 · 태블릿)에서는 간판 위가 잘리고 위 줄이 간판에 얹히니,
+ * 간판 판 위끝이 위 줄(76px) 아래에 오도록 그림을 줄여 오른쪽에 붙인다. 그림 왼쪽 끝은 하늘 색으로 옅게 사라진다.
+ * 간판 「가」 「방」 불과 몽글은 겹친 조각이다(panels/mongle-panel.py). */
+.mg{--wi:min(100cqw,(100cqh - 76px)*1.053);position:absolute;right:0;width:var(--wi);aspect-ratio:1024/1536;bottom:calc(-1*clamp(0px,1.5*var(--wi) - 100cqh,.165*var(--wi)))}
+.mg img{position:absolute;max-width:none;height:auto}
+/* 왼쪽 끝 흐림은 칸을 다 채울 때 7%, 그림이 줄어 왼쪽에 하늘이 비면 빈 폭만큼 길어진다(그림의 30%까지) */
+.mg .mg-base{--fade:max(7%,min(30%,(100cqw - var(--wi))*1.4));inset:0;width:100%;height:100%;
+  -webkit-mask-image:linear-gradient(transparent,#000 5%),linear-gradient(90deg,transparent,#000 var(--fade));-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(transparent,#000 5%),linear-gradient(90deg,transparent,#000 var(--fade));mask-composite:intersect}
+.mg-ga{left:59.961%;top:25.391%;width:17.871%}
+.mg-bang{left:77.832%;top:25.391%;width:16.992%}
+.mg-mo{left:16.016%;top:62.565%;width:33.984%}
 
-/* 꿈 무대(곧 열려요): 검정 띠 왼쪽에 말, 오른쪽에 장면 그림 */
-.rs-stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:#000;color:#fff}
-.rs-stage-say{display:grid;align-content:center;justify-items:start;gap:22px;padding:72px var(--gut) 72px var(--wide)}
-.rs-soon{display:inline-flex;align-items:center;height:30px;padding:0 12px;border-radius:999px;box-shadow:inset 0 0 0 1.5px currentColor;font:700 14px/1 var(--sans)}
-.rs-stage-big{font:700 clamp(40px,4.6vw,76px)/1.06 var(--sans);letter-spacing:-.05em;white-space:pre-line}
-:lang(mn) .rs-stage-big{font-size:clamp(32px,3.6vw,58px);letter-spacing:-.02em}
-.rs-stage-body{font:500 17px/1.6 var(--sans);color:rgba(255,255,255,.72);max-width:26em}
-.rs-stage-pic{width:100%;height:min(88svh,820px);object-fit:cover;object-position:50% 40%}
-.rs-stage :focus-visible{outline-color:#fff}
+.pn-in{position:absolute;z-index:2;inset:0;padding:calc(68px + clamp(8px,1vw,18px)) clamp(20px,2vw,34px) 0;pointer-events:none}
+.pn-in h2{font:inherit}
+.pn-in a{display:block;color:inherit;text-decoration:none;pointer-events:auto;outline:none}
+.pn-in a::before{content:"";position:absolute;inset:0;border-radius:26px}
+.pn-in a:focus-visible::before{outline:3px solid currentColor;outline-offset:-6px}
+.pn-in small{display:block;font:600 clamp(16px,1.25vw,21px)/1.3 var(--sans);letter-spacing:-.01em}
+.pn-in b{display:block;margin-top:8px;font:800 clamp(32px,3.4vw,60px)/1.1 var(--sans);letter-spacing:-.04em;text-wrap:balance} /* 이름이 길어 칸에 안 들어가면 넘치지 않고 고르게 두 줄로(12-07 「나의 서울 드라마」 · 「Монглийн нэг өдөр」). 화살표는 글 안에 붙어 둘째 줄 끝을 따라간다(flex면 두 줄일 때 칸 오른쪽 끝으로 떨어졌다, 12-08 qa42 mn-1920) */
+.pn-in b::after{content:"";display:inline-block;width:.24em;height:.24em;margin-left:.34em;vertical-align:.23em;border-right:.085em solid;border-top:.085em solid;transform:rotate(45deg);transition:translate .4s var(--ease)}
+.pn:hover .pn-in b::after{translate:.16em 0}
+.pn-say{max-width:min(24em,54%);margin-top:clamp(14px,1.4vw,22px);font:600 clamp(17px,1.32vw,22px)/1.45 var(--sans);letter-spacing:-.015em}
+.pn-when{margin-top:10px;font:600 clamp(14px,1vw,16px)/1.3 var(--sans);opacity:.86}
+:lang(mn) .pn-in b{letter-spacing:-.02em}
+:lang(mn) .pn-say{font-size:clamp(16px,1.2vw,20px)}
+/* 몽글 칸의 글은 간판(칸 폭의 56%쯤에서 시작) 왼쪽에만 둔다. 좁은 휴대폰은 글이 그림 위 하늘에 따로 놓여 상관없다. */
+@media (min-width:480px){.pn-m .pn-in small,.pn-m .pn-in b,.pn-m .pn-say,.pn-m .pn-when{max-width:50%}} /* 이름도 간판 앞에서 꺾인다(몽골어 이름이 「가방」 간판을 덮었다, 12-07 qa40) */
 
-/* 발 — synk.im 홈의 발과 같은 짜임(링크 줄과 화면 폭만큼 큰 synk) */
+/* 몽글 칸: 화면에 보이면(.run) 간판 「가」 「방」이 한 자씩 켜지고 몽글이 작게 뛴다. 움직임 줄이기(.still)와 JavaScript가 없으면 켜진 채로 둔다. */
+.js:not(.still) .pn-m:not(.run) .mg-ga,.js:not(.still) .pn-m:not(.run) .mg-bang{opacity:0}
+@media (prefers-reduced-motion:no-preference){
+  .pn-m.run .mg-ga{animation:mg-lit 7s .8s infinite both}
+  .pn-m.run .mg-bang{animation:mg-lit 7s 1.3s infinite both}
+  .pn-m.run .mg-mo{animation:mg-hop 7s .8s infinite both}
+}
+@keyframes mg-lit{0%{opacity:0}5%{opacity:1}66%{opacity:1}74%,100%{opacity:0}}
+@keyframes mg-hop{0%,14%,100%{translate:0 0}3%{translate:0 -2.2%}6.5%{translate:0 0}10%{translate:0 -1.1%}}
+
+/* 낮은 창(노트북): 칸 글을 조금 줄이고 사이를 좁혀 WORLD 두 배우와 몽글 위에 틈을 남긴다 */
+@media (min-width:900.02px) and (max-height:800px){
+  /* 낮은 창: 칸 글을 위 줄 바로 아래부터(74px에서 68px로). 추천된 WORLD 칸의 몽골어 설명 둘째 줄이 붐 마이크 머리 위 여유(6px) 안으로 들어갔다(12-08 qa44 mn-1366) */
+  .pn-in{padding-top:68px}
+  .pn-in b{margin-top:4px;font-size:clamp(30px,min(3.4vw,6.2vh),60px)}
+  .pn-say{margin-top:10px}
+  .pn-when{margin-top:6px}
+}
+
+@media (hover:hover) and (min-width:900.02px) and (prefers-reduced-motion:no-preference){
+  .pn{transition:flex-grow .7s var(--ease)}
+  .tri:not(.g):has(.pn:hover) .pn:not(:hover){flex-grow:.91}
+  .tri:not(.g) .pn:hover{flex-grow:1.18}
+  /* 솔리오 안내 중에는 앱 칸끼리만 넓어진다(묻고 답하는 솔리오 칸의 글이 마우스에 흔들리지 않게). 넓이는 지금 차례의 --g를 바탕으로 한다. */
+  .tri.g:has(.pn-w:hover,.pn-m:hover) :is(.pn-w,.pn-m):not(:hover){flex-grow:calc(var(--g) - .12)}
+  .tri.g :is(.pn-w,.pn-m):hover{flex-grow:calc(var(--g) + .12)}
+}
+@media (prefers-reduced-motion:no-preference){
+  .pn{animation:rs-rise .9s var(--ease) both}
+  .pn-m{animation-delay:.1s}
+  .tri.g .pn-w{animation-delay:.08s}
+  .tri.g .pn-m{animation-delay:.16s}
+}
+@keyframes rs-rise{from{translate:0 40px;opacity:0}}
+
+/* ───────── 솔리오 안내(12-07 유호님 생각) ─────────
+ * 켜지면(.tri.g) 묻는 동안은 솔리오 칸 하나가 첫 화면을 다 쓴다(아래 「묻는 동안은 솔리오 한 칸」). 솔리오가 통통 떨어져 들어와 한국어 수준과
+ * 지내는 곳을 묻고, 답을 들으면 솔리오 칸이 왼쪽(휴대폰은 맨 위)으로 좁아지며 앱 칸 둘이 열린다. 추천한 앱 칸이 넓고 「너에겐 이게 맞아」 표가
+ * 붙으며, 다른 앱 칸은 짧은 설명과 함께 옆에 남는다. 추천 뒤 칸 넓이는 칸마다 --g(flex-grow)로 정한다.
+ * 솔리오는 정본(새틴처럼 검은 구, 작고 부드러운 빛, 아래쪽에 가까이 붙은 빛나는 두 점 눈, 둘레는 검정으로 녹아든다)을 SVG로 그렸다. */
+.tri.g .pn{flex-grow:var(--g,1)}
+.tri.g .pn-s{--g:1.16}
+.tri.g .pn-w,.tri.g .pn-m{--g:.92}
+.tri.g[data-pick] .pn-s{--g:.5}
+.tri.g[data-pick="world"] .pn-w,.tri.g[data-pick="mongle"] .pn-m{--g:1.56}
+.tri.g[data-pick="world"] .pn-m,.tri.g[data-pick="mongle"] .pn-w{--g:.8}
+@media (prefers-reduced-motion:no-preference){
+  .tri.g .pn{transition:flex-grow .9s var(--ease),min-width .9s var(--ease),margin .9s var(--ease),opacity .45s}
+  /* 추천 뒤 앱 칸이 열릴 때는 추천한 칸이 먼저 올라온다 */
+  .tri.g[data-pick] .pn.rec{animation-delay:.1s}
+  .tri.g[data-pick] .pn:not(.rec):not(.pn-s){animation-delay:.24s}
+}
+
+.pn-s{display:flex;flex-direction:column;container-type:inline-size;background:radial-gradient(64% 40% at 50% 82%,rgba(255,224,186,.1),rgba(255,224,186,0) 72%),#0b0a0a;color:#fff}
+.s-top{position:relative;z-index:2;padding:calc(68px + clamp(8px,1vw,18px)) clamp(20px,2vw,34px) 0}
+.s-name{font:600 clamp(16px,1.25vw,21px)/1.3 var(--sans);letter-spacing:-.01em;opacity:.7}
+.s-say{margin-top:8px;font:800 clamp(26px,6.4cqi,46px)/1.17 var(--sans);letter-spacing:-.035em}
+:lang(mn) .s-say{font-size:clamp(22px,5.2cqi,38px);letter-spacing:-.015em}
+.s-say .c{opacity:0}
+.s-say .c.on,.s-say.all .c{opacity:1}
+.s-why{max-width:30em;margin-top:12px;font:600 clamp(15px,3.6cqi,19px)/1.5 var(--sans);letter-spacing:-.01em;opacity:0;transition:opacity .5s var(--ease)}
+.s-why.on{opacity:.86}
+.s-opts{position:relative;isolation:isolate;display:grid;gap:2px;max-width:30em;margin-top:clamp(18px,2vw,26px);padding:6px;border-radius:24px;background:rgba(255,255,255,.065);box-shadow:inset 0 1px 3px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.05)}
+.s-opts.wait .s-opt{visibility:hidden}
+/* 솔리오가 글을 치는 동안 빈 홈만 떠 있으면 덜 만든 화면처럼 보였다(12-07 다시 묻기 이음 캡처): 홈도 대답 줄과 함께 나타난다.
+   사라질 때는 바로 감춘다(흐려지는 동안 빈 홈이 남았다, 같은 날 녹화) */
+.s-opts{transition:background-color .35s var(--ease),box-shadow .35s var(--ease)}
+.s-opts.wait{background-color:transparent;box-shadow:inset 0 1px 3px transparent,inset 0 0 0 1px transparent;transition:none}
+.s-opt{position:relative;z-index:1;display:flex;align-items:center;justify-content:flex-start;min-height:44px;padding:9px 16px;border-radius:999px;background:transparent;box-shadow:none;color:rgba(255,255,255,.8);font:600 clamp(15px,1.1vw,16px)/1.25 var(--sans);text-align:left;-webkit-tap-highlight-color:transparent;transition:color .25s var(--ease),background-color .2s,box-shadow .2s}
+.s-opt.lit{color:#141414}
+.s-opt:disabled{cursor:default}
+.s-opt:disabled:not(.chosen){opacity:.4}
+.s-opt:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.s-opt.lit:focus-visible{outline-color:#141414;outline-offset:-5px}
+.s-jelly{position:absolute;z-index:0;top:0;left:6px;right:6px;height:0;border-radius:999px;pointer-events:none;opacity:0;transition:opacity .2s;transform-origin:50% 50%;
+  background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#efece6 100%);box-shadow:0 1px 1px rgba(0,0,0,.2),0 12px 22px -12px rgba(0,0,0,.8),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.07)}
+.s-jelly::before{content:"";position:absolute;left:12px;right:12px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
+.s-opts.lit .s-jelly{opacity:1}
+/* 대답 줄: 금과 꺾쇠를 단 목록은 설정 메뉴처럼(12-07 GPT 맹검 C016), 칸마다 옅은 테두리 알약을 둔 판은 상자 안에 알약을 또 넣은 설정 창처럼
+   읽혔다(같은 날 맹검). 승인된 젤리 줄(11-27 AI 강의 솔리오 단락, 「굿 훨씬 낫다」) 그대로 회색 홈 하나에 글만 두고,
+   마우스 · 키보드 초점 · 고른 대답 밑으로만 흰 젤리가 뜬다. */
+.s-opt{gap:12px}
+.s-opt-t{min-width:0}
+.pn-s :focus-visible{outline-color:#fff}
+
+/* 솔리오 자리: 칸 아래쪽 남는 자리 가운데에 선다. 크기는 남는 자리에 맞춘다(낮은 창에서는 작아진다). 발밑에 따뜻한 빛과 그늘. */
+.s-stage{position:relative;flex:1 1 0;min-height:110px;container-type:size;--os:min(64cqw,76cqh,300px);--ob:clamp(22px,10cqh,64px)}
+.s-orbw{position:absolute;left:50%;bottom:var(--ob);width:var(--os);aspect-ratio:1;translate:-50% 0;transform-origin:50% 100%}
+.s-bob{width:100%;height:100%;transform-origin:50% 100%}
+.s-orb{display:block;width:100%;height:100%;overflow:visible}
+.so-eyes{transition:transform .35s var(--ease)}
+.so-eye{transform-box:fill-box;transform-origin:center}
+.s-pool,.s-contact{position:absolute;left:50%;bottom:var(--ob);translate:-50% 50%;border-radius:50%;pointer-events:none}
+.s-pool{width:calc(var(--os) * 1.9);height:calc(var(--os) * .36);background:radial-gradient(closest-side,rgba(255,226,190,.13),rgba(255,226,190,0))}
+.s-contact{width:calc(var(--os) * .78);height:calc(var(--os) * .12);background:radial-gradient(closest-side,rgba(0,0,0,.9),rgba(0,0,0,0))}
+@media (prefers-reduced-motion:no-preference){.s-bob{animation:so-breathe 3.8s ease-in-out infinite}}
+@keyframes so-breathe{0%,100%{scale:1 1}50%{scale:1.012 .988}}
+
+.s-acts{position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding:0 clamp(20px,2vw,34px) clamp(20px,2.2vw,30px)}
+.pn-go{position:relative;z-index:3;display:inline-flex;align-items:center;gap:.45em;min-height:46px;margin-top:16px;padding:0 20px;border-radius:999px;background:#fff;color:#111;font:700 clamp(15px,1.1vw,16px)/1.2 var(--sans);text-align:left;pointer-events:auto;box-shadow:0 14px 28px -16px rgba(0,0,0,.6);transition:transform .2s var(--ease)}
+.pn-m .pn-go{background:var(--mg-ink);color:#fff}
+.pn-go:hover{transform:translateY(-2px)}
+.pn-go .arr{transition:translate .3s var(--ease)}
+.pn-go:hover .arr{translate:3px 0}
+.pn-go:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.pn-w .pn-go:focus-visible{outline-color:#fff}
+.pn-m .pn-go:focus-visible{outline-color:var(--mg-ink)} /* 흰 글자색 그대로면 분홍 바탕에서 대비 약 2:1(검수 reserve-world-screen 카본 C1) */
+.s-again,.s-skip{padding:8px 0;font:600 15px/1.3 var(--sans);color:rgba(255,255,255,.72);text-decoration:underline;text-decoration-color:rgba(255,255,255,.32);text-underline-offset:5px;transition:color .2s}
+.s-again:hover,.s-skip:hover{color:#fff;text-decoration-color:currentColor}
+/* 다시 물어보기는 각주가 아니라 누르는 단추로 보이게 옅은 고스트 알약(12-07 GPT 맹검 K56). 질문 없이 볼게는 조용한 글 링크 그대로. */
+.s-again{padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.08);color:rgba(255,255,255,.92);text-decoration:none;font-size:14px;transition:background-color .2s,border-color .2s,color .2s}
+.s-again:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.45);color:#fff}
+
+/* 추천한 앱 칸의 표: 어두운 유리 상태 표 안에 작은 솔리오 얼굴. 흰 알약은 소식 받기 단추 하나만 쓴다(12-07 GPT 맹검 K56: 표와 단추가 같은 흰 알약이라 눈이 갈렸다). */
+.pn-pick{display:inline-flex;align-items:center;gap:8px;margin:0 0 12px;padding:5px 14px 5px 5px;border-radius:999px;background:rgba(11,10,10,.72);color:#fff;border:1px solid rgba(255,255,255,.2);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font:700 clamp(14px,1vw,15px)/1.1 var(--sans);letter-spacing:-.01em;box-shadow:none}
+.pn-m .pn-pick{background:rgba(43,26,34,.88);color:#fff;border-color:rgba(255,255,255,.14)}
+.pn-pick-orb{position:relative;flex:none;width:26px;height:26px;border-radius:50%;background:#141210 url(img/solio-orb.webp) center/100% no-repeat}
+.pn-pick-orb::before,.pn-pick-orb::after{content:"";position:absolute;top:57%;width:4px;height:4px;border-radius:50%;background:#fffaf1;box-shadow:0 0 3px 1px rgba(255,236,206,.5)}
+.pn-pick-orb::before{left:33%}
+.pn-pick-orb::after{left:53%}
+@media (prefers-reduced-motion:no-preference){.pn.rec .pn-pick{animation:pn-pick .7s .6s var(--ease) both}}
+@keyframes pn-pick{0%{opacity:0;scale:.5}55%{opacity:1;scale:1.07}100%{scale:1}}
+
+/* 넓은 화면의 세 칸: 앱 칸이 좁아져도 두 배우 · 간판이 잘리거나 글에 닿지 않게 */
+@media (min-width:900.02px){
+  .tri.g[data-pick] .pn-s{min-width:clamp(250px,21vw,340px)}
+  /* 추천 뒤 「다시 물어보기」가 칸 맨 아래에 떨어져 추천 글과 멀었다(12-07 GPT 맹검 C016 · 유호님께 고치겠다고 말씀드림).
+     추천 글 바로 아래로 올리고, 솔리오는 그 아래 남는 자리에 선다. */
+  .tri.g[data-pick] .s-acts{order:1;padding-top:18px;padding-bottom:0}
+  .tri.g[data-pick] .s-stage{order:2}
+  .tri.g .pn-w,.tri.g .pn-m{container:pn / size}
+  /* 「너에겐 이게 맞아」 표는 칸 위끝(위 줄 높이)에 붙인다. 글이 아래로 밀리지 않아 그림과의 틈이 그대로다. */
+  .tri.g .pn-pick{position:absolute;top:16px;left:clamp(20px,2vw,34px);margin:0}
+  /* WORLD 설명은 칸 폭을 다 쓴다(줄 수가 줄어 두 배우와의 틈이 넓어진다) */
+  .tri.g .pn-w .pn-say{max-width:min(26em,100%)}
+  /* 앱 이름은 좁은 칸에서도 한 줄에 꺾쇠까지 들어가게 칸 폭에 맞춰 줄인다. 이름과 꺾쇠가 글자 크기의 몇 배인지는 app.js fitNames가 재서 --fit에 둔다
+     (재기 전 기본값 6.6은 옛 이름 「SYNK WORLD」의 값). 22px까지 줄여도 안 들어가면 두 줄로 꺾인다. */
+  .tri.g .pn-in b{font-size:clamp(22px,min(3.4vw,(100cqw - 64px) / var(--fit,6.6)),60px)}
+  /* 추천 뒤에는 대답 줄이 사라져 말과 솔리오 사이가 칸 높이의 3분의 1쯤 비었다(12-07 GPT 맹검): 솔리오가 말 바로 아래(56px)로 떠오른다.
+     낮은 창처럼 그만큼 자리가 없으면 제자리에 선다. */
+  .tri.g[data-pick] .s-stage{--ob:max(clamp(22px,10cqh,64px),calc(100cqh - var(--os) - 56px))}
+  /* WORLD 칸 위쪽 작은 글(대상 · 설명 · 날짜) 뒤로 사진의 나뭇가지가 지나가 날짜가 묻혔다(12-07 GPT 맹검 C014): 위 그늘을 조금 더 깊고 길게 */
+  .pn-w::after{background:linear-gradient(rgba(6,14,32,.56),rgba(6,14,32,.24) 34%,rgba(6,14,32,0) 58%)}
+}
+@media (min-width:900.02px) and (prefers-reduced-motion:no-preference){.s-orbw{transition:bottom .8s var(--ease)}.s-pool,.s-contact{transition:bottom .8s var(--ease),opacity .45s}}
+@media (min-width:900.02px) and (max-height:800px){
+  .tri.g .pn-in b{font-size:clamp(22px,min(3.4vw,6.2vh,(100cqw - 64px) / var(--fit,6.6)),60px)}
+  /* 낮은 창에서 추천된 WORLD 칸은 두 사람을 가슴께(그림 높이의 72%)까지 보이느라 그림이 더 내려갈 수 없어, 긴 몽골어 설명(세 줄)과 날짜가
+     붐 마이크 머리와 조명 판에 닿았다(12-08 qa42 mn-1366 추천). 넓어진 칸에서는 설명이 칸 폭을 다 써 두 줄로 끝나게 한다.
+     그림을 더 내리면 두 사람 턱이 칸 아래끝에 걸렸다(qa43). */
+  .tri.g .pn-w.rec .pn-say{max-width:none}
+}
+/* 좁고 긴 앱 칸: 몽글 칸 글도 칸 폭을 다 쓴다(그림이 칸 폭에 맞춰 아래로 내려가 간판이 글 아래에 온다).
+ * 낮은 창이라 칸 폭 그대로는 간판이 글에 걸리면, 간판 위끝(그림 아래끝에서 그림 폭의 1.119배 위)이 글 아래끝(--tb)보다 16px 아래에 오도록
+ * 그림을 줄여 오른쪽 아래에 붙인다. 아무리 줄여도 칸 폭의 42%보다 작게는 하지 않는다. */
+@container pn (max-aspect-ratio:3/4){
+  .tri.g .pn-m .pn-in small,.tri.g .pn-m .pn-in b,.tri.g .pn-m .pn-say,.tri.g .pn-m .pn-when{max-width:none}
+  .tri.g .pn-m .mg{--wi:min(100cqw,(100cqh - 76px) * 1.053,max(42cqw,(100cqh - var(--tb,0px) - 16px) / 1.119))}
+}
+/* 몽글 칸은 맨 오른쪽이라 위 줄에 언어 단추가 있다. 칸이 좁으면(900~1000px 창에서 몽글을 추천할 때) 표가 단추와 겹치지 않게 글 위로 내린다. */
+@container pn (max-width:470px){
+  .tri.g .pn-m .pn-pick{position:static;margin:0 0 10px}
+}
+
+/* ───────── 두 앱 띠(12-07 유호님 「지금 좀 단촐하고 좀 뭔가 아쉬워」) ─────────
+ * 첫 화면과 폼 사이에서 두 앱이 실제로 하는 일을 보인다. 넓은 화면은 큰 무대(휴대폰 · 동네 그림) 하나와 작은 줄(단계 · 날) 하나를
+ * 나란히 두고 WORLD는 무대가 오른쪽, 몽글은 왼쪽이다. 900px 아래는 제목, 무대, 줄, 단추 차례로 한 줄에 선다(.bd-say를 풀어 순서를 다시 잡는다).
+ * WORLD 띠는 드라마 장면 정본(docs/디자인/드라마_장면: 바탕 #060608, 글 #f4f5f8, 보라 #8b7bff, 하늘 #6fd3ff), 몽글 띠는 홈의 따뜻한 바탕. */
+.bd{padding:clamp(64px,8vw,132px) var(--wide)}
+.bd-in{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(36px,6vw,110px);align-items:center;max-width:1240px;margin:0 auto} /* 글과 무대를 반씩, 무대는 제 반의 가운데(한쪽 끝에 붙으면 가운데가 빈다) */
+.bd-say{min-width:0}
+.bd-app{font:700 clamp(15px,1.15vw,18px)/1.3 var(--sans);letter-spacing:-.01em}
+.bd-head h2{margin-top:10px;max-width:13em;font:800 clamp(30px,3.2vw,52px)/1.16 var(--sans);letter-spacing:-.04em}
+.bd-lead{margin-top:16px;max-width:30em;font:600 clamp(17px,1.25vw,19px)/1.6 var(--sans);letter-spacing:-.01em}
+.bd-foot{margin-top:30px}
+.bd-acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px}
+.bd-go{display:inline-flex;align-items:center;gap:.45em;min-height:50px;padding:0 24px;border-radius:999px;font:700 16px/1.2 var(--sans);text-decoration:none;transition:transform .2s var(--ease)}
+.bd-go .arr{transition:translate .3s var(--ease)}
+.bd-go:hover{transform:translateY(-2px)}
+.bd-go:hover .arr{translate:3px 0}
+.bd-note{margin-top:16px;font:500 14px/1.55 var(--sans)}
+.bd-stage{position:relative;justify-self:center}
+.bd-pause{position:absolute;z-index:4;right:14px;bottom:14px;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:rgba(12,12,16,.62);color:#fff;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background .2s}
+.bd-pause:hover{background:rgba(12,12,16,.82)}
+.bd-pause svg{width:18px;height:18px;fill:currentColor}
+.bd-pause .i-play,.bd-pause[aria-pressed="true"] .i-pause{display:none}
+.bd-pause[aria-pressed="true"] .i-play{display:inline}
+.bd-pause:focus-visible{outline:3px solid #fff;outline-offset:3px;box-shadow:0 0 0 6px rgba(12,12,16,.7)}
+
+/* WORLD 띠: 왼쪽 줄은 단계 넷(누르면 그 영상), 지금 단계는 왼쪽 세로 줄이 영상 진행만큼 찬다(app.js가 --p를 적는다). */
+.bd-w{background:#060608;color:#f4f5f8}
+.bd-w .bd-app{color:#b5abff}
+.bd-w .bd-lead{color:rgba(244,245,248,.74)}
+.bd-w .bd-note{color:rgba(244,245,248,.56)}
+.bd-w .bd-go{background:#f4f5f8;color:#060608}
+.bd-w .bd-go:focus-visible,.bd-w .rs-try:focus-visible{outline-color:#f4f5f8}
+.bd-w .rs-try{color:#f4f5f8}
+.wi-steps{list-style:none;margin:30px 0 0;padding:0;display:grid;gap:2px;max-width:34em}
+.wi-step{position:relative;display:grid;grid-template-columns:2.2em minmax(0,1fr);column-gap:10px;width:100%;padding:12px 0 12px 20px;text-align:left;color:rgba(244,245,248,.6);transition:color .3s}
+.wi-step:hover{color:rgba(244,245,248,.86)}
+.wi-step[aria-current="true"]{color:#f4f5f8}
+.wi-n{grid-row:1/3;padding-top:3px;font:700 14px/1.6 var(--sans);font-variant-numeric:tabular-nums;color:inherit}
+.wi-step[aria-current="true"] .wi-n{color:#b5abff}
+.wi-t{font:700 clamp(18px,1.35vw,21px)/1.4 var(--sans);letter-spacing:-.02em}
+.wi-s{margin-top:2px;font:500 15px/1.5 var(--sans);color:rgba(244,245,248,.56);text-wrap:pretty} /* 휴대폰에서 「나와요.」 한 낱말만 다음 줄로 떨어지지 않게 */
+.wi-step[aria-current="true"] .wi-s{color:rgba(244,245,248,.74)}
+.wi-step::before,.wi-bar{content:"";position:absolute;left:0;top:14px;bottom:14px;width:2px;border-radius:2px}
+.wi-step::before{background:rgba(244,245,248,.16)}
+.wi-bar{background:linear-gradient(#8b7bff,#6fd3ff);transform-origin:50% 0;transform:scaleY(0)}
+.wi-step[aria-current="true"] .wi-bar{transform:scaleY(var(--p,0))}
+.wi-step:focus-visible{outline:2px solid #f4f5f8;outline-offset:2px;border-radius:6px}
+.wi-phone{--ph:clamp(540px,78vh,760px);height:var(--ph);aspect-ratio:480/1046;padding:9px;border-radius:46px;background:#17171d;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 50px 90px -46px rgba(139,123,255,.55)}
+.wi-vid{display:block;width:100%;height:100%;border-radius:37px;object-fit:cover;background:#000}
+.wi-stage .bd-pause{right:auto;left:calc(100% + 18px);bottom:2px;background:rgba(244,245,248,.12)} /* 휴대폰 밖 오른쪽 아래: 녹화 속 앱 단추와 헷갈리지 않게 */
+.wi-stage .bd-pause:hover{background:rgba(244,245,248,.22)}
+
+/* .ms 폭은 높이(--mh)에서 셈하되 격자 칸 폭을 넘지 않는다(912×1368 · 960×1000 반쪽 창에서 칸 밖으로 넘쳤다, 검수 CC1 · C1). */
+/* 몽글 띠: 빛바랜 길(.ms-base) 위에 그날 가게 둘레만 제 빛깔(.ms-hi, 가면 자리 --sx · --sy), 읽은 간판은 버터색 조각(.ms-lit.on),
+ * 몽글은 발끝 한 점(.ms-mo — 시안 원고.html의 .mg와 같은 꼴)에 서서 길을 따라 올라간다. 일곱째 날을 마치면 길 전체가 제 빛깔(.all).
+ * 스크립트가 없거나 움직임 줄이기면 다 켜진 길이 그대로 보인다(끄는 규칙은 .js:not(.still)에만). */
+@property --sx{syntax:'<percentage>';inherits:true;initial-value:79%}
+@property --sy{syntax:'<percentage>';inherits:true;initial-value:81.5%}
+.bd-m{background:var(--warm);color:var(--mg-ink)}
+.bd-m .bd-app{color:var(--acc)}
+.bd-m .bd-lead{color:#4d3d43}
+.bd-m .bd-note{color:#6e5d63}
+.bd-m .bd-go{background:var(--mg-ink);color:#fff}
+.bd-m .bd-go:focus-visible{outline-color:var(--mg-ink)}
+.ms-stage{max-width:100%}
+.ms{--mh:clamp(540px,84vh,780px);position:relative;width:calc(var(--mh) * 900 / 1350);max-width:100%;height:auto;aspect-ratio:900/1350;border-radius:30px;overflow:hidden;isolation:isolate;container-type:inline-size;background:#e9d3c6;box-shadow:var(--shadow);transition:--sx .9s var(--ease),--sy .9s var(--ease)}
+.ms img{position:absolute;display:block;max-width:none}
+.ms-base,.ms-hi{inset:0;width:100%;height:100%}
+.ms-base{filter:saturate(.5) brightness(1.04) contrast(.94)}
+.ms-hi{-webkit-mask-image:radial-gradient(ellipse 30% 15% at var(--sx) var(--sy),#000 52%,transparent 100%);mask-image:radial-gradient(ellipse 30% 15% at var(--sx) var(--sy),#000 52%,transparent 100%);transition:opacity .6s}
+.ms::after{content:"";position:absolute;inset:0;z-index:1;background:url(img/ms-street.webp) center/100% 100%;opacity:0;transition:opacity 1.6s ease-in-out;pointer-events:none}
+.ms.all::after{opacity:1}
+.ms-lit{z-index:2;height:auto}
+.ms-mo{position:absolute;z-index:3;left:33%;top:95.2%;width:0;height:0;transform-origin:0 0}
+.ms-mo img{left:-7.715cqw;bottom:-1px;width:15.43cqw;height:auto}
+.ms-mo i{position:absolute;left:-10.15cqw;top:-2.43cqw;width:20.3cqw;height:4.4cqw;background:radial-gradient(closest-side,rgba(62,34,32,.62),rgba(62,34,32,.3) 55%,rgba(62,34,32,0))}
+.js:not(.still) .ms-lit:not(.on){opacity:0}
+.mi-days{list-style:none;margin:26px 0 0;padding:0;display:grid;gap:0;max-width:30em}
+.mi-day{position:relative;display:grid;grid-template-columns:5.2em minmax(0,10em) minmax(0,1fr);align-items:baseline;column-gap:12px;width:100%;padding:8px 0 8px 20px;text-align:left;color:#6e5d63;transition:color .3s}
+.mi-day:hover{color:#3d2d33}
+.mi-day[aria-current="true"]{color:var(--mg-ink)}
+.mi-d{font:600 14px/1.5 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mi-w{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;min-width:0}
+.mi-w b{font:800 clamp(20px,1.55vw,24px)/1.3 var(--sans);letter-spacing:-.02em}
+.mi-g{font:500 14px/1.4 var(--sans)}
+.mi-g:empty{display:none}
+.mi-new{font:500 14px/1.5 var(--sans)}
+.mi-new [lang="ko"]{font-weight:700;letter-spacing:.06em;white-space:nowrap} /* 「New letters」와 글자 조각 사이에서만 꺾인다(430px 영어에서 14px 넘쳤다, 12-07 qa41) */
+.mi-day::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:3px;background:var(--acc);transform:scaleY(0);transform-origin:50% 100%;transition:transform .45s var(--ease)}
+.mi-day[aria-current="true"]::before{transform:scaleY(1)}
+.mi-day:focus-visible{outline:2px solid var(--mg-ink);outline-offset:2px;border-radius:6px}
+
+@media (max-width:900px){
+  .bd{padding:clamp(52px,12vw,84px) var(--gut)}
+  .bd-in,.bd-m .bd-in{grid-template-columns:minmax(0,1fr);gap:0}
+  .bd-say{display:contents}
+  .bd-head{order:1}
+  .bd-stage{order:2;margin-top:30px}
+  .wi-steps,.mi-days{order:3;margin-top:26px;max-width:none}
+  .bd-foot{order:4}
+  .wi-phone{--ph:min(70svh,600px,calc((100vw - 2*var(--gut))*2.18))}
+  .ms-stage{width:min(100%,460px)} /* 격자 칸 기준 폭. .ms의 %는 내용 폭으로 줄어든 무대 칸을 따라 0이 됐다(12-07 qa 820) */
+  .ms{--mh:auto;height:auto;width:100%;max-width:none}
+  .wi-stage{padding-bottom:54px}
+  .wi-stage .bd-pause{left:auto;right:0;bottom:0} /* 좁은 화면은 휴대폰 곁에 자리가 없어 아래 오른쪽에 */
+}
+@media (max-width:420px){
+  .mi-day{grid-template-columns:4.4em minmax(0,8.5em) minmax(0,1fr);column-gap:8px;padding-left:16px}
+  .mi-new .mi-nk{display:none}
+}
+
+/* 폼: 왼쪽에 말, 오른쪽에 홈의 옅은 판 */
+.rs-sign{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:36px clamp(40px,6vw,120px);align-items:start;padding:clamp(56px,7vw,112px) var(--wide) clamp(72px,8vw,128px)}
+.rs-sign-say{display:grid;gap:16px;justify-items:start;padding-top:clamp(4px,1vw,16px)}
+.rs-sign-say h2{max-width:12em;font:800 clamp(30px,3.3vw,54px)/1.14 var(--sans);letter-spacing:-.04em}
+.rs-sign-say h2:focus{outline:none} /* 칸을 누르면 터치 기기 · 화면 낭독기는 이 제목으로 온다(app.js goPick) */
+:lang(mn) .rs-sign-say h2{font-size:clamp(28px,2.8vw,46px);letter-spacing:-.02em}
+.rs-sign-say p{max-width:26em;font:600 clamp(17px,1.3vw,20px)/1.55 var(--sans);letter-spacing:-.01em}
+.rs-try{display:inline-flex;align-items:center;gap:.45em;padding:6px 0;font:800 17px/1.3 var(--sans);letter-spacing:-.01em;text-decoration:none}
+.rs-try .arr{transition:translate .3s var(--ease)}
+.rs-try:hover{text-decoration:underline;text-underline-offset:5px}
+.rs-try:hover .arr{translate:4px 0}
+.rs-post{position:relative;width:min(100%,400px);aspect-ratio:1;margin-top:clamp(8px,1.4vw,22px);border-radius:26px;overflow:hidden;background:#184470;isolation:isolate}
+.rs-post>div{position:absolute;inset:0;overflow:hidden;transition:clip-path .7s var(--ease)}
+.rs-post-w img{width:100%;height:100%;object-fit:cover;object-position:50% 70%}
+.rs-post-m{background:var(--mg-sky)}
+.rs-post .mg-s{position:absolute;left:-2%;width:104%;aspect-ratio:1024/1536;bottom:-17%}
+.rs-post .mg-s img{position:absolute;max-width:none;height:auto}
+.rs-post .mg-s .mg-base{inset:0;width:100%;height:100%}
+.rs-post[data-show="both"] .rs-post-w{clip-path:inset(0 50% 0 0)}
+.rs-post[data-show="both"] .rs-post-m{clip-path:inset(0 0 0 50%)}
+.rs-post[data-show="world"] .rs-post-m{clip-path:inset(0 0 0 100%)}
+.rs-post[data-show="mongle"] .rs-post-w{clip-path:inset(0 100% 0 0)}
+.rs-post::after{content:"";position:absolute;z-index:2;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff;opacity:0;transition:opacity .3s}
+.rs-post[data-show="both"]::after{opacity:1}
+html[data-page="main"] .rs-card{margin:0;padding:clamp(24px,2.6vw,40px);border-radius:26px;background:var(--panel);box-shadow:none}
+html[data-page="main"] .rs-card form,html[data-page="main"] .rs-done{gap:22px}
+html[data-page="main"] .rs-done{justify-items:start}
+
+/* 앱 고르기: 회색 홈 하나 안에 고른 칸만 말랑한 흰 알약(젤리)이 뜬다(11-27 유호님 「굿 훨씬 낫다」). 칸 순서는 위 두 칸과 같다. */
+/* 칸 폭은 글 길이를 따른다. 고른 칸의 굵은 글 폭은 ::after로 미리 잡아 두어 골라도 폭이 흔들리지 않는다. */
+.rs-apps{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,auto);gap:2px;padding:5px;border-radius:999px;background:#e9e6e1;box-shadow:inset 0 1px 2px rgba(17,17,19,.09),inset 0 0 0 1px rgba(17,17,19,.04)}
+.rs-app{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;min-height:48px;padding:4px 10px;border-radius:999px;font:600 15px/1.2 var(--sans);color:#56565c;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .25s var(--ease)}
+.rs-app input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.rs-app>span{display:inline-flex;flex-direction:column;align-items:center}
+/* 앱 이름은 자리가 있으면 한 줄, 좁은 폰에서 세 칸이 안 들어가면 고르게 두 줄로 꺾인다(12-07 이름이 길어져 430px 창에서 14px 넘쳤다, qa40) */
+.rs-app>span[data-app-name]{text-wrap:balance}
+.rs-app>span::after{content:attr(data-label);height:0;overflow:hidden;visibility:hidden;font-weight:700;pointer-events:none;user-select:none}
+.rs-app:hover,.rs-app.on{color:var(--ink)}
+.rs-app.on{font-weight:700}
+.rs-app:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:-2px}
+.rs-apps .jelly{position:absolute;z-index:0;top:5px;bottom:5px;left:0;width:0;border-radius:999px;pointer-events:none;opacity:0;transition:opacity .2s;
+  background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);
+  box-shadow:0 1px 2px rgba(17,17,19,.08),0 4px 10px -4px rgba(17,17,19,.18),inset 0 1px 0 #fff,inset 0 -2px 4px rgba(17,17,19,.04)}
+.rs-apps .jelly::before{content:"";position:absolute;left:10px;right:10px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
+.rs-apps.picked .jelly{opacity:1}
+.bad .rs-apps{box-shadow:inset 0 0 0 1.5px var(--bad)}
+html:not(.js) .rs-app:has(input:checked){background:#fff}
+
+/* 발: 홈 v12와 같은 짜임(흰 바탕에 회색 링크 줄, 그 아래 화면 폭만큼 큰 검은 synk) */
+.rs-end{padding:clamp(18px,2vw,30px) var(--wide) clamp(8px,1vw,18px);font:500 14px/1.6 var(--sans);color:#56565b}
+.rs-end nav{display:flex;flex-wrap:wrap;gap:2px 24px}
+.rs-end nav>*{padding:6px 0}
+.rs-end a{text-decoration:none}
+.rs-end a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:5px}
+.rs-mark{position:relative;height:30.4vw;overflow:hidden}
+.rs-mark span{position:absolute;left:50%;top:-12.6vw;transform:translateX(-51%);font:800 46vw/1 'Reserve Sans','SUIT',system-ui,sans-serif;letter-spacing:-.07em;white-space:nowrap;color:#0b0b0c;user-select:none}
+@media (prefers-reduced-motion:no-preference){.rs-mark.io span{translate:0 22%;opacity:0;transition:translate 1s var(--ease),opacity .6s}.rs-mark.on span{translate:0 0;opacity:1}}
+
+@media (max-width:900px){
+  .rs-head .rs-notice{margin:10px 10px 0}
+  .rs-nav{top:calc(100% + 10px);left:10px;right:10px;height:60px;padding:0 18px}
+  .rs-nav .rs-logo{font-size:25px}
+  .rs-nav .rs-langs{gap:0;color:#fff}
+  .rs-nav .rs-langs button{padding:15px 6px}
+  .tri{flex-direction:column;height:auto;min-height:0;max-height:none;padding:10px}
+  /* 넓어짐 전환(flex-grow)은 900px 넘는 창에만 있다. 여기서도 grow를 1로 두어야 창을 넓힐 때(태블릿을 가로로 돌릴 때) 칸이 0에서 자라나지 않는다.
+     세로 줄의 높이는 글 높이대로라 남는 자리가 없어 grow는 아무 일도 하지 않는다. */
+  .pn{flex:1 0 auto}
+  /* WORLD는 두 배우가 글 아래에 보이게(좁은 폰은 아래 560px 줄), 몽글은 그림 위에 글 자리(하늘)가 남게.
+     몽글 하늘 자리는 몽골어 네 줄(소개 · 이름 · 설명 · 「지금 사전예약 받는 중」)이 360px 폰에서도 간판 위에서 끝나는 만큼(12-07 qa16: +60px로는 4px 틈) */
+  .pn-w{height:max(640px,86vw)}
+  .pn-m{height:min(calc(150vw + 80px),720px)}
+  .pn-in{padding:22px 20px 0}
+  .pn-w .pn-in{padding-top:72px}
+  .pn-say{max-width:none}
+  .rs-sign{grid-template-columns:minmax(0,1fr);gap:28px;padding:48px var(--gut) 64px}
+  .rs-post{display:none}
+  /* 솔리오 안내(휴대폰 · 태블릿 세로): 솔리오 칸이 맨 위에서 위 줄 아래 솔리오 → 말 → 대답 차례로 선다.
+     추천하면 솔리오 자리가 줄고 추천한 앱 칸이 솔리오 칸 바로 아래로 올라온다. WORLD 칸은 이제 위 줄 아래가 아니라 글이 위에서 시작한다. */
+  .pn-s{padding-top:60px}
+  .s-top{order:2;padding:2px 20px 0}
+  .s-stage{order:1;flex:none;height:150px;min-height:0}
+  .s-acts{order:3;padding:18px 20px 22px}
+  .tri.g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .tri.g .pn-s{grid-column:1 / -1}
+  .tri.g .s-stage{height:96px}
+  /* 추천 뒤 휴대폰: 솔리오 칸이 「다시 물어보기」로 끝나 추천을 읽은 눈이 소식 받기 단추보다 다시 묻기에 먼저 닿았다(12-07 GPT 맹검 K56).
+     그래서 칸은 추천 말에서 끝나 바로 아래 앱 칸의 소식 받기 단추로 이어지게 하고, 다시 묻기는 위로 뺐다. 솔리오 옆 가운데에 두었더니
+     추천 글과 떨어져 떠 보였다(같은 날 맹검 C016). 「솔리오」 이름 줄 오른쪽 끝(솔리오 자리 96px + 이름 줄)에 붙여 추천 글의 머리에 단다. */
+  .tri.g[data-pick] .s-top{padding-bottom:22px}
+  .tri.g[data-pick] .s-acts{position:absolute;top:60px;right:0;height:120px;padding:0 20px;align-items:flex-end;z-index:3;pointer-events:none}
+  /* 칸 밖으로 뺀(절대 위치) 줄은 그리는 차례가 order:0으로 쳐져 「솔리오」 이름 줄(order:2) 밑에 깔렸고, 단추가 눌리지 않았다(12-07 qa29).
+     한 단 위로 올리고, 단추 밖의 빈자리는 누름을 아래로 흘려보낸다. */
+  .tri.g[data-pick] .s-acts>*{pointer-events:auto}
+  /* 반 칸(앱 칸 둘이 나란히): 칸 높이는 글이 정한다. 그림은 칸 폭에 맞춰 아래에 붙고, 글 아래에는 그림 주인공(WORLD 두 배우 · 몽글 간판) 몫의 자리를
+     칸 폭의 비율로 남긴다(격자 칸의 padding %는 칸 폭 기준). 추천 표 · 소식 받기 단추 · 긴 몽골어로 글이 길어지면 칸이 위로 늘고 늘어난 자리는 하늘 색이 잇는다.
+     칸은 한 칸짜리 격자이고, 글(.pn-in)과 보이지 않는 받침(::before, 칸 폭의 125% = 4:5)이 같은 자리에 겹쳐 더 큰 쪽이 높이가 된다.
+     aspect-ratio를 쓰지 않는다: 줄 높이로 늘이면 폭이 높이를 따라 넓어져 가로로 넘쳤다(12-07 qa14). 한 줄의 두 칸은 줄 높이로 같아진다.
+     12-07 qa13: 추천 뒤 단추가 입체 글자에, 몽글 글이 간판에 닿았다. */
+  .tri.g .pn-w,.tri.g .pn-m{display:grid;grid-template-columns:minmax(0,1fr);height:auto}
+  .tri.g .pn-w::before,.tri.g .pn-m::before{content:"";grid-area:1 / 1;padding-top:125%}
+  .tri.g[data-pick="mongle"] .pn-m{order:1}
+  .tri.g[data-pick="mongle"] .pn-w{order:2}
+  .tri.g .pn-in{position:relative;inset:auto;grid-area:1 / 1;min-width:0;padding:16px 14px calc(65% + 16px)}
+  .tri.g .pn-m .pn-in{padding-bottom:calc(94% + 16px)}
+  /* 나란한 두 칸의 소개 줄 수가 달라(한 줄 · 두 줄) 앱 이름 높이가 어긋났다. 두 줄 자리를 잡고 아래에 붙여 이름 기준선을 맞춘다. */
+  .tri.g .pn-in small{display:flex;align-items:flex-end;min-height:2.6em;font-size:clamp(12px,3.3vw,16px)}
+  .tri.g .pn-in b{margin-top:4px;font-size:clamp(19px,5.6vw,30px)}
+  .tri.g .pn-say{max-width:none;margin-top:8px;font-size:clamp(13px,3.4vw,17px)}
+  .tri.g .pn-when{font-size:clamp(12px,3vw,14px)}
+  .tri.g .pn-pick{margin:0 0 8px;padding:4px 10px 4px 4px;gap:6px;font-size:12px}
+  .tri.g .pn-pick-orb{width:20px;height:20px}
+  .tri.g .pn-pick-orb::before,.tri.g .pn-pick-orb::after{width:3px;height:3px}
+  /* 추천 표가 추천 칸의 글을 아래로 밀어 옆 칸과 앱 이름 높이가 어긋났다(12-07 맹검 작은 지적). 옆 칸 위에도 표 높이(30px)와 아래 틈(8px)만큼 자리를 둔다. */
+  .tri.g[data-pick] .pn:not(.rec) .pn-in{padding-top:54px}
+  /* 반 칸의 소식 받기 단추는 칸 폭을 채우고, 긴 몽골어는 두 줄로 꺾여도 알약이 찌그러지지 않게 둥근 네모로 */
+  .tri.g .pn-go{display:flex;justify-content:space-between;width:100%;margin-top:10px;min-height:40px;padding:9px 12px;border-radius:16px;font-size:14px;line-height:1.25}
+  /* 반 칸의 그림: WORLD는 촬영 장면을 칸 폭의 1.25배로 키워 두 배우를 크게 보인다(양옆 슬레이트와 카메라는 반쯤). 자리는 위의 같은 식이 정한다.
+     몽글은 그림을 칸 폭에 맞춰 아래에 붙인다(아래로 그림 폭의 17.5%만 잘라 몽글이 다 보이게, 칸이 늘어도 같은 자리). */
+  .tri.g .pn-w-shot{--wi:125cqw;--st:.46;--sg:18px}
+  .tri.g .pn-m .mg{--wi:100cqw;bottom:-17.5cqw}
+  .tri.g .pn-m .pn-in small,.tri.g .pn-m .pn-in b,.tri.g .pn-m .pn-say,.tri.g .pn-m .pn-when{max-width:none}
+}
+/* 좁은 휴대폰의 WORLD 칸: 칸 높이는 폭의 1.25배에 글 자리를 더한 만큼이고, 촬영 장면은 위의 식대로 아래에 붙는다.
+ * 글이 길어도(몽골어 세 줄) 두 배우에 닿지 않는다. */
+@media (max-width:560px){
+  .pn-w{height:calc(125vw + 71px)}
+  /* 앱 이름은 칸 폭(창 폭에서 칸 바깥 10px와 안쪽 20px를 양쪽 뺀 폭)에 맞춰 26px까지 줄여 한 줄에 둔다. 몽골어 「Миний Сөүлийн драм」이 360px에서 두 줄로 꺾여
+     설명과 날짜가 붐 마이크 머리까지 내려왔다(12-08 qa42 mn-360). 이름과 꺾쇠가 글자 크기의 몇 배인지는 app.js fitNames가 --fit에 둔다. */
+  .tri:not(.g) .pn-in b{font-size:clamp(26px,(100vw - 60px) / var(--fit,6.6),32px)}
+  /* 두 칸 판 휴대폰: 설명 뒤로 사진이 비쳐 글이 흐렸다(12-07 GPT 맹검, 옛 저녁 거리 그림). 몽글 칸처럼 왼쪽 위에서 칸 바탕색이 번져 글 자리를 덮는다.
+     칸 가운데 아래의 두 배우에는 닿지 않는다. */
+  .tri:not(.g) .pn-w::after{background:radial-gradient(130% 62% at 0 0,rgba(24,68,112,.94),rgba(24,68,112,.7) 42%,rgba(24,68,112,0) 76%)}
+}
+@media (max-width:440px){.rs-where:lang(mn){display:none}}
+@media (max-width:640px){.tri.g .pn-say,.tri.g .pn-when{display:none}}
+/* 태블릿 세로(641~900px)의 반 칸은 설명과 날짜까지 보여 글이 칸 폭의 절반을 넘는다. 우산 위끝(46%)에 맞추면 붐 마이크 머리(가로 52~65%)가
+   날짜 끝에 붙어(12-07 qa33), 넓은 화면처럼 마이크 위끝(34%)을 글 아래 12px에 맞춘다. 휴대폰 반 칸은 이름만 보여 우산에 맞춘 그대로 둔다. */
+@media (min-width:640.02px) and (max-width:900px){.tri.g .pn-w-shot{--st:.34;--sg:12px}}
+@media (max-width:400px){
+  .rs-nav{padding:0 12px}
+  .rs-nav .rs-langs button{padding:15px 4px;font-size:13px}
+  html[data-page="main"] .rs-card{padding:24px 16px}
+  .rs-app{padding:4px 6px;font-size:14px}
+  /* 추천 뒤 솔리오 옆 「다시 물어보기」 알약: 360px에서 영어 알약이 솔리오 몸에 닿아(12-07 qa) 오른쪽으로 붙이고 조금 줄인다 */
+  .tri.g[data-pick] .s-acts{padding:0 12px}
+  .tri.g[data-pick] .s-again{padding:6px 11px;font-size:13px}
+}
+/* 아주 좁은 폰(320px): 칸 글을 한 단계 줄이고 그림 위 자리를 넓혀, 몽골어 긴 글도 두 배우와 간판에 닿지 않게 */
+@media (max-width:340px){
+  .rs-where{display:none}
+  .pn-w{height:calc(125vw + 112px)}
+  .pn-m{height:calc(150vw + 150px)}
+  .pn-in small{font-size:14px}
+  .pn-in b{font-size:28px}
+  .pn-say,:lang(mn) .pn-say{font-size:15px}
+  .pn-when{font-size:13px}
+  .rs-sign{padding-left:12px;padding-right:12px}
+  .rs-app{padding:4px;font-size:13px}
+}
+
+/* ───────── 묻는 동안은 솔리오 한 칸(12-07 유호님 「아예 마스코트만 꽉 채워서 넣는게 나으려나? … 한 화면이 3개로 분리되어있어서 시선분산이 좀 심한느낌」) ─────────
+ * 묻는 동안(.tri.g, 아직 data-pick 없음)은 앱 칸 둘을 숨기고 솔리오 칸이 첫 화면을 다 쓴다. 넓은 화면은 왼쪽에 말 · 대답 줄 · 「질문 없이 볼게」,
+ * 오른쪽에 큰 솔리오. 휴대폰 · 태블릿 세로는 위에 큰 솔리오, 아래에 말과 대답 줄. 대답을 마치면 앱 칸이 열려 추천한 앱이 크게, 남은 앱이 옆에 선다
+ * (위 세 칸 규칙 그대로). 「질문 없이 볼게」는 묻지 않고 두 칸 판으로 간다. 차례 사이의 이음은 아래 .vt(app.js morph). */
+.tri.g:not([data-pick]) .pn-w,.tri.g:not([data-pick]) .pn-m{display:none}
+/* 묻는 동안 글 칸은 앞 차례 높이 아래로 줄지 않는다(app.js topHold): 휴대폰 솔리오와 넓은 화면의 질문이 차례마다 흔들리지 않게 */
+.tri.g:not([data-pick]) .s-top{min-height:var(--top-min,0px)}
+.s-skip{display:inline-flex;align-items:center;gap:.4em}
+.s-skip .arr{transition:translate .3s var(--ease)}
+.s-skip:hover .arr{translate:3px 0}
+/* 건너뛰기는 대답 줄 바로 아래에 둔다. 밑줄 대신 꺾쇠로 누를 수 있는 글임을 보이고, 글은 조금 크고 밝게 */
+.tri.g:not([data-pick]) .s-skip{font-size:16px;color:rgba(255,255,255,.84);text-decoration:none}
+.tri.g:not([data-pick]) .s-skip:hover{color:#fff}
+@media (min-width:900.02px){
+  /* 넓은 화면: 칸을 두 열로 나눠 왼쪽 열 가운데에 말과 대답 줄을, 오른쪽 열 가운데에 솔리오를 세운다. 위 줄(68px)은 칸 위에 얹혀 있어 그만큼 띄운다. */
+  .tri.g:not([data-pick]) .pn-s{display:grid;grid-template:minmax(0,1fr) auto auto minmax(0,1.15fr) / minmax(0,1fr) minmax(0,1fr);padding-top:68px;
+    background:radial-gradient(34% 46% at 75% 58%,rgba(255,224,186,.11),rgba(255,224,186,0) 72%),#0b0a0a}
+  .tri.g:not([data-pick]) .s-top{grid-area:2 / 1;padding:0 24px 0 clamp(20px,2vw,34px)}
+  .tri.g:not([data-pick]) .s-acts{grid-area:3 / 1;padding:20px 24px 0 clamp(20px,2vw,34px)}
+  .tri.g:not([data-pick]) .s-stage{grid-area:1 / 2 / 5 / 3;--os:min(70cqw,62cqh,460px);--ob:calc((100cqh - var(--os)) * .46)}
+  .tri.g:not([data-pick]) .s-say{font-size:clamp(34px,3.9cqi,60px)}
+  :lang(mn) .tri.g:not([data-pick]) .s-say{font-size:clamp(28px,3cqi,46px)}
+  .tri.g:not([data-pick]) .s-opts{max-width:min(32em,100%);margin-top:clamp(22px,2.4vw,34px)}
+  .tri.g:not([data-pick]) .s-opt{min-height:52px;font-size:17px}
+  /* 언어 단추는 원래 오른쪽 몽글 칸(분홍) 위라 먹색이다. 솔리오 칸이 다 덮는 동안은 흰색 */
+  .g-ask .rs-nav .rs-langs{color:#fff}
+}
+@media (max-width:900px){
+  /* 휴대폰: 솔리오 칸이 첫 화면 높이를 채우고, 남는 자리만큼 솔리오가 커진다. 안내 띠가 있으면 그만큼 낮춘다.
+     솔리오 자리(크기 컨테이너)는 격자 줄로 높이를 받는다. 세로 flex로 늘이면 칸 높이가 정해지지 않은 채라 cqh가 0이 되어 구가 사라졌다(12-07 qa25). */
+  .tri.g:not([data-pick]) .pn-s{display:grid;grid-template:minmax(170px,1fr) auto auto / minmax(0,1fr);min-height:calc(100svh - 20px)}
+  .rs-head:has(.rs-notice:not([hidden])) + main .tri.g:not([data-pick]) .pn-s{min-height:calc(100svh - 140px)}
+  .tri.g:not([data-pick]) .s-stage{height:auto;min-height:170px;--os:min(64cqw,72cqh,380px)}
+  .tri.g:not([data-pick]) .s-acts{padding-top:14px}
+}
+
+/* 차례가 바뀔 때(대답을 마칠 때 · 다시 물어볼 때 · 질문 없이 볼 때)의 이음. app.js morph()가 html에 .vt와 .vt-<차례>를 붙이고 View Transitions를 연다.
+ * 검은 솔리오 칸은 불투명한 채 왼쪽(휴대폰은 위)으로 접히거나 펼쳐지고, 앱 칸은 그 가장자리에 10px 틈을 두고 붙어 함께 밀려 들어오거나 나간다
+ * (옮길 거리 --vt-dx · --vt-dy는 app.js가 잰다, 같은 빠르기 곡선이라 틈이 유지된다). 솔리오는 큰 자리와 작은 자리 사이를 앱 칸보다 위로 날아간다.
+ * 대답을 마칠 때는 앞 말을 먼저 지운다(.vt-pre): 접히는 칸 사이로 앞 말이 비치지 않게. 반투명으로 겹치면 흰 바탕에 회색 띠가 보였다(12-07 vt1).
+ * 이 기능이 없는 브라우저와 움직임 줄이기는 바로 바뀌고, 그때 앱 칸은 제 rs-rise로 올라온다(.vt-in이 없을 때만). */
+.vt .pn-s{view-transition-name:rs-solio}
+.vt .pn-w{view-transition-name:rs-world}
+.vt .pn-m{view-transition-name:rs-mongle}
+.vt .s-orbw{view-transition-name:rs-orb}
+.vt .rs-nav{view-transition-name:rs-nav}
+.vt .pn,.vt .s-orbw{transition:none!important}
+.vt .s-pool,.vt .s-contact{opacity:0;transition:none!important}
+.vt-pre .tri.g .s-top,.vt-pre .tri.g .s-acts,.vt-pre .s-pool,.vt-pre .s-contact{opacity:0;transition:opacity .18s!important}
+.tri.vt-in .pn{animation:none}
+@media (prefers-reduced-motion:no-preference){:where(.s-pool,.s-contact){transition:opacity .45s}}
+::view-transition-group(*){animation-duration:.85s;animation-timing-function:cubic-bezier(.22,.8,.22,1)}
+::view-transition-group(rs-solio),::view-transition-group(rs-world),::view-transition-group(rs-mongle){overflow:clip;border-radius:26px}
+::view-transition-old(rs-solio),::view-transition-new(rs-solio){width:100%;height:100%;object-fit:none;object-position:0 0;animation:none;mix-blend-mode:normal}
+::view-transition-old(rs-world),::view-transition-new(rs-world),::view-transition-old(rs-mongle),::view-transition-new(rs-mongle){animation:none}
+::view-transition-group(rs-orb){z-index:2}
+::view-transition-group(rs-nav){z-index:3}
+.vt-done::view-transition-group(rs-world),.vt-done::view-transition-group(rs-mongle),.vt-skip::view-transition-group(rs-world),.vt-skip::view-transition-group(rs-mongle){animation-name:rs-push-in;animation-fill-mode:both}
+.vt-again::view-transition-group(rs-world),.vt-again::view-transition-group(rs-mongle){animation-name:rs-push-out;animation-fill-mode:both}
+.vt-skip::view-transition-group(rs-solio){animation-name:rs-fold-x;animation-fill-mode:both}
+.vt-skip::view-transition-group(rs-orb){z-index:0}
+::view-transition-old(rs-orb):only-child{animation:rs-out .3s ease both}
+@media (max-width:900px){.vt-skip::view-transition-group(rs-solio){animation-name:rs-fold-y}}
+@keyframes rs-push-in{from{translate:var(--vt-dx,0px) var(--vt-dy,0px)}}
+@keyframes rs-push-out{to{translate:var(--vt-dx,0px) var(--vt-dy,0px)}}
+@keyframes rs-fold-x{to{width:0}}
+@keyframes rs-fold-y{to{height:0}}
+@keyframes rs-out{to{opacity:0}}
+
+/* ───────── 솔리오 사전예약 쪽(/reserve/solio/, 11-30 판) ───────── */
+/* 위 줄: 로고와 화면 언어 */
+.rs-bar{position:absolute;z-index:3;inset:0 0 auto 0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px var(--wide)}
+.rs-logo{font:800 24px/1 var(--sans);letter-spacing:-.03em;text-decoration:none}
+.rs-langs{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.72);-webkit-backdrop-filter:saturate(160%) blur(14px);backdrop-filter:saturate(160%) blur(14px)}
+.rs-langs button{height:32px;padding:0 12px;border-radius:999px;font:600 14px/1 var(--sans);color:var(--cap)}
+.rs-langs button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+/* 첫 화면: 큰 그림 한 장 위에 문장 하나와 사전예약 칸 */
+.rs-hero{position:relative;isolation:isolate;min-height:100svh;display:flex;align-items:center;background:var(--warm);overflow:hidden}
+.rs-art{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover;object-position:72% 50%}
+.rs-hero::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,rgba(250,241,237,.97) 0%,rgba(250,241,237,.92) 30%,rgba(250,241,237,.45) 50%,rgba(250,241,237,0) 64%)}
+.rs-say{display:grid;gap:18px;justify-items:start;width:min(520px,100%);margin-left:var(--wide);padding:112px 0 64px}
+.rs-tag{font:700 clamp(16px,1.3vw,19px)/1.2 var(--sans);color:var(--acc)}
+.rs-hero h1{font:700 clamp(44px,5.6vw,80px)/1.04 var(--sans);letter-spacing:-.045em}
+:lang(mn) .rs-hero h1{font-size:clamp(36px,4.2vw,60px);letter-spacing:-.02em}
+.rs-lead{font:600 clamp(17px,1.4vw,20px)/1.55 var(--sans);letter-spacing:-.01em;max-width:30em}
+/* 발 — 링크 줄과 화면 폭만큼 큰 synk */
 .rs-foot{background:var(--foot);color:#fafaf9;padding:clamp(40px,6svh,72px) var(--wide) 0;overflow:hidden}
 .rs-foot nav{display:flex;flex-wrap:wrap;gap:12px 28px;font:500 15px/1.5 var(--sans);color:rgba(250,250,249,.74)}
 .rs-foot a{color:inherit;text-decoration:none}
 .rs-foot a:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
 .rs-foot :focus-visible{outline-color:#fff}
 .rs-wm{font:800 clamp(120px,30vw,520px)/.8 'Reserve Sans','SUIT',system-ui,sans-serif;letter-spacing:-.06em;margin:clamp(28px,5svh,60px) 0 -.06em -.04em;pointer-events:none;user-select:none}
-
-/* 휴대폰 · 좁은 창: 그림이 위, 글과 칸이 아래 */
+/* 노랑 바탕과 솔리오 구(창업자 쪽 · AI 강의 쪽 출시 표와 같은 노랑). 꼬리표는 코랄 대신 먹색 — 노랑 위 코랄 글자는 대비가 모자란다 */
+html[data-page="solio"] .rs-hero{background:#FED027}
+html[data-page="solio"] .rs-art{object-position:70% 55%}
+html[data-page="solio"] .rs-hero::before{background:linear-gradient(90deg,rgba(254,208,39,.96) 0%,rgba(254,208,39,.88) 34%,rgba(254,208,39,.3) 52%,rgba(254,208,39,0) 62%)}
+html[data-page="solio"] .rs-tag{color:var(--ink)}
 @media (max-width:899px){
   .rs-hero{display:block;min-height:0}
   .rs-hero::before{display:none}
@@ -177,35 +685,11 @@ html[data-my-dream="actor"] .rs-idcard{transform:rotateY(180deg)}
   .rs-say{width:auto;margin:0;padding:6px var(--gut) 44px;gap:14px}
   .rs-hero h1{font-size:clamp(38px,10vw,56px)}
   :lang(mn) .rs-hero h1{font-size:clamp(30px,8vw,44px)}
-  .rs-cue-rail{inset:0 0 auto 0;width:auto;height:calc(100vw*.75)}
-  .rs-cue{position:absolute;inset:auto 0 0;top:auto;height:auto;padding-bottom:16px;overflow:visible}
-  .rs-cue img{display:none}
-  .rs-me{--fs:clamp(52px,17.6vw,96px);height:auto;min-height:0;padding:40px 0 64px;display:grid;overflow:visible}
-  :lang(en) .rs-me{--fs:clamp(44px,13vw,80px)}
-  :lang(mn) .rs-me{--fs:clamp(34px,10vw,60px)}
-  .rs-me-l1,.rs-me-l2,.rs-me-row{position:relative;inset:auto;left:auto;margin:0 var(--gut);max-width:none}
-  .rs-me-l2{margin-top:2px;white-space:normal}
-  .rs-hang{position:relative;order:3;left:auto;width:82vw;margin:8px auto 0}
-  .rs-strap{height:56px}
-  .rs-me-row{order:4;margin-top:28px}
-  #phones:focus-visible{outline-offset:-3px}
-  #phones{justify-content:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 var(--gut) 12px;margin:0 calc(var(--gut)*-1);scrollbar-width:none}
-  .rs-ph-item{scroll-snap-align:center;margin-top:0!important}
-  .rs-ph-item:nth-child(n){--w:58vw}
-  .rs-stage{grid-template-columns:1fr}
-  .rs-stage-pic{order:-1;height:56svh}
-  .rs-stage-say{padding:48px var(--gut) 64px}
+  html[data-page="solio"] .rs-art{object-position:74% 55%}
 }
 @media (max-width:420px){
   .rs-bar{padding:14px 16px}
-  .rs-langs button{padding:0 9px;font-size:13px}
+  .rs-bar .rs-langs button{padding:0 9px;font-size:13px}
   .rs-card{padding:20px 18px;border-radius:20px}
 }
-@media (prefers-reduced-motion:reduce){*{transition:none!important}.rs-cue-pill b,.rs-hang.swing{animation:none}}
-/* 솔리오 사전예약 쪽(/reserve/solio/, <html data-page="solio"> — 11-30): 첫 화면은 노랑 바탕과 솔리오 구(창업자 쪽 · AI 강의 쪽 출시 표와 같은 노랑).
-   꼬리표는 코랄 대신 먹색 — 노랑 위 코랄 글자는 대비가 모자란다 */
-html[data-page="solio"] .rs-hero{background:#FED027}
-html[data-page="solio"] .rs-art{object-position:70% 55%}
-html[data-page="solio"] .rs-hero::before{background:linear-gradient(90deg,rgba(254,208,39,.96) 0%,rgba(254,208,39,.88) 34%,rgba(254,208,39,.3) 52%,rgba(254,208,39,0) 62%)}
-html[data-page="solio"] .rs-tag{color:var(--ink)}
-@media (max-width:899px){html[data-page="solio"] .rs-art{object-position:74% 55%}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.pn{animation:none}}

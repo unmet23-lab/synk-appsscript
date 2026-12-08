@@ -288,8 +288,8 @@ const OFFICE_FEATURE_ARGS={branding:officeBrandingArgs,homepage:officeHomepageAr
 // 솔리오 기본 6(보고 스타일 · 실행 권한 · 처음 안내), 유료 9(워크플로우 지도), 유료 3(직원 규칙 · MD): 정해진 값과 꼴만 새 객체로 건너간다. 계정 번호는 건너가지 않는다
 const SOLIO_REPORT_STYLES=['detailed','brief','ultrabrief'],SOLIO_PERMISSION_MODES=['readonly','confirm','auto_scoped'];
 const SOLIO_FEATURE_TUTORIALS=['office','competitors','market-demand','harness-clean','contests','pc-audit','workflows','export','employee-rules','auto-reply','branding','homepage'];
-// 솔리오 커스텀 메뉴(12-07 · 12-08 디자인실 5방 · SYNK Calm 추가): 손님이 고른 방과 도구의 차례. 정해진 34개 이름만, 겹침을 덜어 새 배열로 건너간다
-const SOLIO_CUSTOM_MENU_KEYS=['oneclick','pc','backup','subs','workflows','office-oneclick','todo','office','bizplan','health','visits','rsi','design-studio','design-canon','design-brand','design-refs','design-pack','design-mcp','contests','competitors','market-demand','idea','branding','homepage','auto-reply','harness-clean','oss','motif','export','books','community','calm','settings','account'];
+// 솔리오 커스텀 메뉴(12-07 · 12-08 디자인실 6방 · SYNK Calm · 솔리오 치프 추가): 손님이 고른 방과 도구의 차례. 정해진 35개 이름만, 겹침을 덜어 새 배열로 건너간다
+const SOLIO_CUSTOM_MENU_KEYS=['oneclick','pc','backup','subs','workflows','office-oneclick','todo','office','bizplan','health','visits','rsi','chief','design-studio','design-canon','design-brand','design-refs','design-pack','design-mcp','contests','competitors','market-demand','idea','branding','homepage','auto-reply','harness-clean','oss','motif','export','books','community','calm','settings','account'];
 const SOLIO_WORKFLOW_NODES=['writer','reviewPrimary','reviewFinal','collectDesign','collectOss','collectContests'];
 const SOLIO_WORKFLOW_MODELS=['claude-opus-5-5','claude-fable-5-2','claude-haiku-5-5','gpt-6.2-sol-max','gpt-6.2-astra','gpt-6-luna','gemini-4-neon','gemini-4-carbon-high'];
 const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','claude_lead'];
@@ -994,6 +994,39 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       snapshot:input=>{const o=input==null?{}:obj(input);const comp=o?optComp(o):null;return comp===null?bad():ipcRenderer.invoke('synk:solio-motif-snapshot',comp);},
       act:(action,input)=>{if(typeof action!=='string')return bad();const p=rebuild(action,input);return p?go(action,p):bad();},
       onChanged:callback=>subscribe('synk:solio-motif-changed',callback),
+    });
+  })(),
+  // 솔리오 치프 1단계(12-08): 9개 채널만. 호출 칸(compartment)을 늘 받고, 정해진 칸만 새 객체로 건너간다. 경로는 오가지 않는다
+  solioChief:(()=>{
+    const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
+    const COMPS=['personal','company'];
+    const RID=/^[A-Za-z0-9_-]{8,80}$/,RUN=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,STEP=/^[A-Za-z0-9_-]{1,32}$/;
+    const TEMPLATES=['ch-morning-triage','ch-inquiry-draft','ch-research-brief'];
+    const pick=(input,keys)=>{
+      if(!input||typeof input!=='object'||Array.isArray(input)||!COMPS.includes(input.compartment))return null;
+      const out={compartment:input.compartment};
+      for(const k of keys)if(input[k]!==undefined)out[k]=input[k];
+      // 정규식 앞에서 글자인지부터 본다(['s1'] 같은 한 칸 배열이 글자로 바뀌어 지나가지 않게)
+      for(const k of ['requestId','runId','roomSessionId'])if(out[k]!==undefined&&typeof out[k]!=='string')return null;
+      if(out.stepId!==undefined&&out.stepId!==null&&typeof out.stepId!=='string')return null;
+      if(out.requestId!==undefined&&!RID.test(out.requestId))return null;
+      if(out.runId!==undefined&&!RUN.test(out.runId))return null;
+      if(out.stepId!==undefined&&out.stepId!==null&&!STEP.test(out.stepId))return null;
+      if(out.planVersion!==undefined&&!Number.isSafeInteger(out.planVersion))return null;
+      return out;
+    };
+    const go=(input,keys,ok,send)=>{const v=pick(input,keys);return v&&ok(v)?send(v):bad();};
+    return Object.freeze({
+      snapshot:input=>go(input,['reason','roomSessionId','requestId'],v=>v.reason===undefined||['enter_room','poll','refresh'].includes(v.reason),v=>ipcRenderer.invoke('synk:solio-chief-snapshot',v)),
+      plan:input=>go(input,['goal','template','requestId'],v=>(v.goal===undefined||(typeof v.goal==='string'&&v.goal.length<=4000))&&(v.template===undefined||v.template===null||TEMPLATES.includes(v.template)),v=>ipcRenderer.invoke('synk:solio-chief-plan',v)),
+      approvePlan:input=>go(input,['runId','planVersion','requestId'],()=>true,v=>ipcRenderer.invoke('synk:solio-chief-approve-plan',v)),
+      decideGate:input=>go(input,['runId','stepId','approvalToken','decision','planVersion','requestId'],v=>['approve','skip'].includes(v.decision)&&typeof v.approvalToken==='string'&&v.approvalToken.length<=200,v=>ipcRenderer.invoke('synk:solio-chief-decide-gate',v)),
+      acknowledgeOutcome:input=>go(input,['runId','stepId','requestId'],()=>true,v=>ipcRenderer.invoke('synk:solio-chief-acknowledge-outcome',v)),
+      cancel:input=>go(input,['runId','requestId'],()=>true,v=>ipcRenderer.invoke('synk:solio-chief-cancel',v)),
+      recordReviewMetrics:input=>go(input,['runId','event','humanEditMinutes','requestId'],v=>['opened_artifact','adopted_without_edit','edited'].includes(v.event)&&(v.humanEditMinutes===undefined||(typeof v.humanEditMinutes==='number'&&Number.isFinite(v.humanEditMinutes))),v=>ipcRenderer.invoke('synk:solio-chief-record-review-metrics',v)),
+      exportBenchmarkDraft:input=>go(input,['runId','requestId'],()=>true,v=>ipcRenderer.invoke('synk:solio-chief-export-benchmark-draft',v)),
+      wipe:input=>go(input,['scope','confirmToken','requestId'],v=>['compartment','member'].includes(v.scope)&&typeof v.confirmToken==='string'&&v.confirmToken.length<=2000,v=>ipcRenderer.invoke('synk:solio-chief-wipe',v)),
+      onProgress:callback=>subscribe('synk:solio-chief-progress',callback),
     });
   })(),
   // 솔리오 「PC 점검」(보안 · 시작 프로그램): 읽기만 하고, 고칠 곳은 정해진 설정 화면만 연다
