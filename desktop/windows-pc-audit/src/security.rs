@@ -50,9 +50,9 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use crate::win_util::{
-    expand_env_strings, from_wide_nul_terminated, reg_open_key, reg_read_json_value,
-    reg_read_string, reg_subkey_and_value_counts, strip_exe_suffix, system_directory, to_wide_null,
-    ComGuard, LocalAllocGuard, OwnedHandle,
+    expand_env_strings, from_wide_nul_terminated, reg_enum_subkeys, reg_open_key,
+    reg_read_json_value, reg_read_string, reg_subkey_and_value_counts, strip_exe_suffix,
+    system_directory, to_wide_null, ComGuard, LocalAllocGuard, OwnedHandle,
 };
 
 // GUID_SLEEP_SUBGROUP: 238c9fa8-0aad-41ed-83f4-97be242c8f20
@@ -400,8 +400,37 @@ fn check_local_policy_modify_state(state: NET_FW_MODIFY_STATE) -> Result<(), Str
     }
 }
 
+/// Fail-closed check for `HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\Mdm`.
+/// Windows 11 consumer machines create `DynamicKeywords` and `HyperVFirewallPolicy` under `Mdm`
+/// (neither controls host Domain/Private/Public `EnableFirewall` profile state). Any root value,
+/// any other subkey (e.g. `DomainProfile`, `PrivateProfile`, `StandardProfile`, `PublicProfile`,
+/// `Global`, or future Firewall CSP keys), or any query/enumeration error triggers fallback to
+/// PowerShell `ActiveStore`.
+fn check_firewall_mdm_store_absent(
+    open_result: Result<(Option<(u32, u32)>, Vec<String>), u32>,
+) -> Result<(), String> {
+    match open_result {
+        Err(code) if code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND => Ok(()),
+        Err(_) => Err("policy-store-fallback".to_owned()),
+        Ok((None, _)) => Err("policy-store-fallback".to_owned()),
+        Ok((Some((sub_count, val_count)), subkeys)) => {
+            if val_count > 0 || subkeys.len() != sub_count as usize {
+                return Err("policy-store-fallback".to_owned());
+            }
+            for name in &subkeys {
+                let benign = name.eq_ignore_ascii_case("DynamicKeywords")
+                    || name.eq_ignore_ascii_case("HyperVFirewallPolicy");
+                if !benign {
+                    return Err("policy-store-fallback".to_owned());
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
 fn ensure_no_firewall_policy_override() -> Result<(), String> {
-    // 1) GPO policy store: any subkey (DomainProfile/PrivateProfile/StandardProfile/PublicProfile/Mdm)
+    // 1) GPO policy store: any subkey (DomainProfile/PrivateProfile/StandardProfile/PublicProfile/etc.)
     //    or value or non-NOT_FOUND error triggers fail-closed fallback to PowerShell ActiveStore.
     let gpo_res = match reg_open_key(
         HKEY_LOCAL_MACHINE,
@@ -422,32 +451,21 @@ fn ensure_no_firewall_policy_override() -> Result<(), String> {
     .map(|_| ());
     check_policy_manager_store_absent(mdm_pm_res)?;
 
-    // 3) Intune/MDM Firewall CSP profile stores (`SharedAccess\Parameters\FirewallPolicy\Mdm\*Profile`):
-    //    Windows 11 creates empty `DynamicKeywords`/`HyperVFirewallPolicy` under `Mdm` by default,
-    //    so check the parent key for access errors and fail closed if any profile subkey exists
-    //    with values/subkeys or returns a non-NOT_FOUND error.
-    match reg_open_key(
+    // 3) Intune/MDM Firewall CSP store (`SharedAccess\Parameters\FirewallPolicy\Mdm`):
+    //    enumerate subkeys fail-closed so any profile or unknown MDM key falls back to ActiveStore.
+    let mdm_csp_res = match reg_open_key(
         HKEY_LOCAL_MACHINE,
         "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\Mdm",
         KEY_READ | KEY_WOW64_64KEY,
     ) {
-        Ok(_mdm_root) => {
-            for profile_key in [
-                "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\Mdm\\DomainProfile",
-                "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\Mdm\\PrivateProfile",
-                "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\Mdm\\StandardProfile",
-                "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\Mdm\\PublicProfile",
-            ] {
-                let res = match reg_open_key(HKEY_LOCAL_MACHINE, profile_key, KEY_READ | KEY_WOW64_64KEY) {
-                    Ok(key) => Ok(reg_subkey_and_value_counts(key.0)),
-                    Err(code) => Err(code),
-                };
-                check_gpo_policy_store_absent(res)?;
-            }
+        Ok(mdm_root) => {
+            let counts = reg_subkey_and_value_counts(mdm_root.0);
+            let subkeys = reg_enum_subkeys(mdm_root.0);
+            Ok((counts, subkeys))
         }
-        Err(ERROR_FILE_NOT_FOUND) | Err(ERROR_PATH_NOT_FOUND) => {}
-        Err(_) => return Err("policy-store-fallback".to_owned()),
-    }
+        Err(code) => Err(code),
+    };
+    check_firewall_mdm_store_absent(mdm_csp_res)?;
 
     Ok(())
 }
@@ -462,7 +480,8 @@ pub fn security_firewall() -> Result<JsonValue, String> {
         unsafe { CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER) }
             .map_err(|e| format!("fw-com-create-failed:{}", e.code().0))?;
 
-    // 3) Verify ActiveStore == LocalStore via LocalPolicyModifyState == NET_FW_MODIFY_STATE_OK.
+    // 4) Auxiliary COM signal: if LocalPolicyModifyState reports GPO override or inbound-blocked
+    //    on the active profile, fall back to PowerShell ActiveStore as well.
     let modify_state = unsafe { policy.LocalPolicyModifyState() }
         .map_err(|_| "policy-store-fallback".to_owned())?;
     check_local_policy_modify_state(modify_state)?;
@@ -682,6 +701,56 @@ mod tests {
         );
         assert_eq!(
             check_local_policy_modify_state(NET_FW_MODIFY_STATE(2)).unwrap_err(),
+            "policy-store-fallback"
+        );
+
+        // FirewallPolicy\Mdm CSP store: missing or only benign Win11 default keys -> OK;
+        // any profile/unknown subkey, root value, count mismatch, or error -> fail-closed fallback.
+        assert!(check_firewall_mdm_store_absent(Err(ERROR_FILE_NOT_FOUND)).is_ok());
+        assert!(check_firewall_mdm_store_absent(Ok((Some((0, 0)), vec![]))).is_ok());
+        assert!(check_firewall_mdm_store_absent(Ok((
+            Some((2, 0)),
+            vec![
+                "DynamicKeywords".to_owned(),
+                "HyperVFirewallPolicy".to_owned(),
+            ]
+        )))
+        .is_ok());
+        assert_eq!(
+            check_firewall_mdm_store_absent(Ok((
+                Some((3, 0)),
+                vec![
+                    "DynamicKeywords".to_owned(),
+                    "HyperVFirewallPolicy".to_owned(),
+                    "PublicProfile".to_owned(),
+                ]
+            )))
+            .unwrap_err(),
+            "policy-store-fallback"
+        );
+        assert_eq!(
+            check_firewall_mdm_store_absent(Ok((
+                Some((1, 0)),
+                vec!["FutureUnknownCspKey".to_owned()]
+            )))
+            .unwrap_err(),
+            "policy-store-fallback"
+        );
+        assert_eq!(
+            check_firewall_mdm_store_absent(Ok((Some((0, 1)), vec![]))).unwrap_err(),
+            "policy-store-fallback"
+        );
+        assert_eq!(
+            check_firewall_mdm_store_absent(Ok((Some((2, 0)), vec!["DynamicKeywords".to_owned()])))
+                .unwrap_err(),
+            "policy-store-fallback"
+        );
+        assert_eq!(
+            check_firewall_mdm_store_absent(Ok((None, vec![]))).unwrap_err(),
+            "policy-store-fallback"
+        );
+        assert_eq!(
+            check_firewall_mdm_store_absent(Err(5)).unwrap_err(),
             "policy-store-fallback"
         );
     }

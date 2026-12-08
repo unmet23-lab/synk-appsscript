@@ -10,7 +10,7 @@ use std::{
     ptr,
     sync::{
         atomic::{AtomicUsize, Ordering},
-        OnceLock,
+        Arc, Mutex, OnceLock,
     },
     thread,
 };
@@ -55,7 +55,6 @@ const MAX_INFLIGHT: usize = 8;
 const NAPI_TSFN_BLOCKING: i32 = 1;
 const NAPI_TSFN_RELEASE: i32 = 0;
 const NAPI_TSFN_ABORT: i32 = 1;
-const NAPI_CLOSING: i32 = 21;
 
 static INFLIGHT: AtomicUsize = AtomicUsize::new(0);
 
@@ -205,6 +204,7 @@ unsafe extern "C" fn dispatch_sync(env: Env, info: Info) -> Value {
 struct TsfnContext {
     deferred: Deferred,
     resolved: bool,
+    closed: Arc<Mutex<bool>>,
 }
 
 /// Runs on the JS main thread when the dedicated OS worker posts its JSON result.
@@ -244,14 +244,23 @@ unsafe extern "C" fn tsfn_call_js(
     }
 }
 
-/// Guaranteed by Node-API to run exactly once after all queued `tsfn_call_js` callbacks finish.
+/// Runs once when Node-API tears down the TSFN handle (either after normal release or
+/// during Node/Electron environment teardown). Marks the shared gate closed before Node
+/// frees the TSFN so any late worker skips `call_tsfn`/`release_tsfn` without touching a
+/// freed handle. Note: during env teardown/abort, queued items may still be drained to
+/// `tsfn_call_js(env = null, ...)` after finalize; `tsfn_call_js` checks `env.is_null()`
+/// before touching `context`.
 unsafe extern "C" fn tsfn_finalize(
     _env: Env,
     finalize_data: *mut c_void,
     _finalize_hint: *mut c_void,
 ) {
     if !finalize_data.is_null() {
-        drop(Box::from_raw(finalize_data as *mut TsfnContext));
+        let ctx = Box::from_raw(finalize_data as *mut TsfnContext);
+        let mut closed = ctx.closed.lock().unwrap_or_else(|e| e.into_inner());
+        *closed = true;
+        drop(closed);
+        drop(ctx);
     }
 }
 
@@ -293,9 +302,11 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
         return promise;
     }
 
+    let closed_gate = Arc::new(Mutex::new(false));
     let ctx_ptr = Box::into_raw(Box::new(TsfnContext {
         deferred,
         resolved: false,
+        closed: Arc::clone(&closed_gate),
     }));
 
     let mut tsfn: ThreadsafeFunction = ptr::null_mut();
@@ -321,6 +332,7 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
     }
 
     let tsfn_addr = tsfn as usize;
+    let worker_closed = closed_gate;
     let spawn_res = thread::Builder::new()
         .name("synk-pc-audit".to_owned())
         .spawn(move || {
@@ -329,24 +341,30 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
                 Ok(json) => json,
                 Err(_) => r#"{"ok":false,"error":"internal-panic"}"#.to_owned(),
             };
-            if let Some(Some(api)) = API.get() {
-                if let Some(async_api) = &api.async_api {
-                    let tsfn_ptr = tsfn_addr as ThreadsafeFunction;
-                    let payload_ptr = Box::into_raw(Box::new(output));
-                    let rc = (async_api.call_tsfn)(tsfn_ptr, payload_ptr.cast(), NAPI_TSFN_BLOCKING);
-                    if rc != 0 {
-                        // Host environment is closing/aborted; reclaim unqueued payload.
-                        drop(Box::from_raw(payload_ptr));
-                    }
-                    // Only release the TSFN handle when call_tsfn succeeded (0). When rc is
-                    // napi_closing (21) or another error, Node is already tearing down the handle,
-                    // so releasing again risks a use-after-free on Electron/Node exit.
-                    if rc == 0 {
-                        let _ = (async_api.release_tsfn)(tsfn_ptr, NAPI_TSFN_RELEASE);
-                    } else if rc != NAPI_CLOSING {
-                        let _ = (async_api.release_tsfn)(tsfn_ptr, NAPI_TSFN_ABORT);
+            // Hold the shared lifecycle gate across call_tsfn + release_tsfn so
+            // tsfn_finalize cannot complete (and Node cannot delete the TSFN) while
+            // the worker still holds tsfn_ptr, and late workers exit cleanly after teardown.
+            let mut closed = worker_closed.lock().unwrap_or_else(|e| e.into_inner());
+            if !*closed {
+                if let Some(Some(api)) = API.get() {
+                    if let Some(async_api) = &api.async_api {
+                        let tsfn_ptr = tsfn_addr as ThreadsafeFunction;
+                        let payload_ptr = Box::into_raw(Box::new(output));
+                        let rc = (async_api.call_tsfn)(
+                            tsfn_ptr,
+                            payload_ptr.cast(),
+                            NAPI_TSFN_BLOCKING,
+                        );
+                        if rc == 0 {
+                            let _ = (async_api.release_tsfn)(tsfn_ptr, NAPI_TSFN_RELEASE);
+                        } else {
+                            // Host environment is closing/aborted (e.g. napi_closing = 16);
+                            // reclaim the unqueued payload and never touch tsfn_ptr again.
+                            drop(Box::from_raw(payload_ptr));
+                        }
                     }
                 }
+                *closed = true;
             }
         });
 

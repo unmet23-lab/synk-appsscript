@@ -156,20 +156,42 @@ function runPowerShellUtf8(script) {
   });
 }
 
-function 예약전환({ 실행 = false, exe = 설치경로() } = {}) {
+const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
+
+function 전환인자추출(args) {
+  const m = /숨김실행\.py["']?\s+(.*)$/.exec(String(args || ''));
+  return m ? m[1].trim() : null;
+}
+
+function 안전파일명(task) {
+  return String(task).replace(/^[\\]+/, '').replace(/[\\/:*?"<>|]+/g, '__') || 'task';
+}
+
+function 기본백업폴더() {
+  const base = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return path.join(base, 'synk', 'ops', '예약백업', `before-hidden-run-${stamp}`);
+}
+
+function 예약전환({ 실행 = false, exe = 설치경로(), 백업폴더 = null } = {}) {
   if (process.platform !== 'win32') throw Error('--예약전환은 Windows에서만 지원합니다.');
   if (!fs.existsSync(exe)) throw Error(`설치된 실행 파일이 없습니다: ${exe}`);
   const psInspect = `
 $ErrorActionPreference = 'Stop'
-$tasks = Get-ScheduledTask | Where-Object {
-  $_.Actions | Where-Object { $_.Arguments -like '*숨김실행.py*' }
-}
+$tasks = @(Get-ScheduledTask | Where-Object {
+  @($_.Actions | Where-Object { $_.Arguments -like '*숨김실행.py*' }).Count -gt 0
+})
 $out = foreach ($t in $tasks) {
-  foreach ($a in $t.Actions) {
+  for ($idx = 0; $idx -lt $t.Actions.Count; $idx++) {
+    $a = $t.Actions[$idx]
     if ($a.Arguments -like '*숨김실행.py*') {
       [PSCustomObject]@{
         TaskPath = $t.TaskPath
         TaskName = $t.TaskName
+        ActionIndex = $idx
+        ActionsCount = $t.Actions.Count
         Execute = $a.Execute
         Arguments = $a.Arguments
         WorkingDirectory = $a.WorkingDirectory
@@ -177,7 +199,7 @@ $out = foreach ($t in $tasks) {
     }
   }
 }
-$out | ConvertTo-Json -Depth 4
+@($out) | ConvertTo-Json -Depth 4
 `;
   const r = runPowerShellUtf8(psInspect);
   if (r.error || r.status !== 0) {
@@ -186,10 +208,13 @@ $out | ConvertTo-Json -Depth 4
   const parsed = r.stdout.trim() ? JSON.parse(r.stdout) : [];
   const items = Array.isArray(parsed) ? parsed : [parsed];
   const plans = items.map((item) => {
-    const m = /숨김실행\.py["']?\s+(.*)$/.exec(item.Arguments || '');
-    const nextArgs = m ? m[1].trim() : null;
+    const nextArgs = 전환인자추출(item.Arguments);
     return {
       task: `${item.TaskPath}${item.TaskName}`,
+      taskPath: item.TaskPath,
+      taskName: item.TaskName,
+      actionIndex: item.ActionIndex,
+      actionsCount: item.ActionsCount,
       before: { execute: item.Execute, arguments: item.Arguments, workingDirectory: item.WorkingDirectory },
       after: nextArgs ? { execute: exe, arguments: nextArgs, workingDirectory: item.WorkingDirectory } : null,
     };
@@ -197,20 +222,59 @@ $out | ConvertTo-Json -Depth 4
   if (!실행) {
     return { 모드: 'dry-run', 대상수: plans.length, 전환가능수: plans.filter((p) => p.after).length, 안내: '실제 변경은 --예약전환 --실행 을 명시해야 수행합니다.', plans };
   }
+  const targets = plans.filter((p) => p.after);
+  if (targets.length === 0) {
+    return { 모드: 'applied', 전환수: 0, 백업폴더: null, applied: [] };
+  }
+  const backupDir = 백업폴더 ? path.resolve(백업폴더) : 기본백업폴더();
+  fs.mkdirSync(backupDir, { recursive: true });
+  const uniqueTasks = [...new Map(targets.map((p) => [p.task, p])).values()];
+  const backupLines = ['$ErrorActionPreference = \'Stop\''];
+  const backupFiles = [];
+  for (const t of uniqueTasks) {
+    const outXml = path.join(backupDir, `${안전파일명(t.task)}.xml`);
+    backupFiles.push(outXml);
+    backupLines.push(
+      `$xml = Export-ScheduledTask -TaskPath ${psQuote(t.taskPath)} -TaskName ${psQuote(t.taskName)}`,
+      `[System.IO.File]::WriteAllText(${psQuote(outXml)}, $xml, [System.Text.UTF8Encoding]::new($false))`
+    );
+  }
+  const b = runPowerShellUtf8(backupLines.join('\n'));
+  if (b.error || b.status !== 0) {
+    throw Error(`예약 XML 백업 실패(전환 중단): ${b.error?.message || b.stderr}`);
+  }
+  for (const f of backupFiles) {
+    if (!fs.existsSync(f) || fs.statSync(f).size === 0) {
+      throw Error(`예약 XML 백업 파일이 비어 있어 전환을 중단합니다: ${f}`);
+    }
+  }
   const applied = [];
-  for (const plan of plans) {
-    if (!plan.after) continue;
+  const byTask = new Map();
+  for (const plan of targets) {
+    if (!byTask.has(plan.task)) byTask.set(plan.task, []);
+    byTask.get(plan.task).push(plan);
+  }
+  for (const [taskKey, taskPlans] of byTask.entries()) {
+    const { taskPath, taskName } = taskPlans[0];
+    const replaceCases = taskPlans.map((p) => {
+      const wdArg = p.after.workingDirectory ? ` -WorkingDirectory ${psQuote(p.after.workingDirectory)}` : '';
+      return `  if ($idx -eq ${p.actionIndex}) { $nextActions += (New-ScheduledTaskAction -Execute ${psQuote(p.after.execute)} -Argument ${psQuote(p.after.arguments)}${wdArg}); continue }`;
+    }).join('\n');
     const psApply = `
 $ErrorActionPreference = 'Stop'
-$t = Get-ScheduledTask -TaskPath ${JSON.stringify(plan.task.slice(0, plan.task.lastIndexOf('\\') + 1))} -TaskName ${JSON.stringify(plan.task.slice(plan.task.lastIndexOf('\\') + 1))}
-$newAction = New-ScheduledTaskAction -Execute ${JSON.stringify(plan.after.execute)} -Argument ${JSON.stringify(plan.after.arguments)}${plan.after.workingDirectory ? ` -WorkingDirectory ${JSON.stringify(plan.after.workingDirectory)}` : ''}
-Set-ScheduledTask -InputObject $t -Action $newAction | Out-Null
+$t = Get-ScheduledTask -TaskPath ${psQuote(taskPath)} -TaskName ${psQuote(taskName)}
+$nextActions = @()
+for ($idx = 0; $idx -lt $t.Actions.Count; $idx++) {
+${replaceCases}
+  $nextActions += $t.Actions[$idx]
+}
+Set-ScheduledTask -TaskPath ${psQuote(taskPath)} -TaskName ${psQuote(taskName)} -Action $nextActions | Out-Null
 `;
     const u = runPowerShellUtf8(psApply);
-    if (u.error || u.status !== 0) throw Error(`예약 전환 실패(${plan.task}): ${u.error?.message || u.stderr}`);
-    applied.push(plan.task);
+    if (u.error || u.status !== 0) throw Error(`예약 전환 실패(${taskKey}): ${u.error?.message || u.stderr}`);
+    applied.push(taskKey);
   }
-  return { 모드: 'applied', 전환수: applied.length, applied };
+  return { 모드: 'applied', 전환수: applied.length, 백업폴더: backupDir, applied };
 }
 
 if (require.main === module) {
@@ -219,7 +283,9 @@ if (require.main === module) {
     if (args.includes('--경로')) {
       console.log(설치경로());
     } else if (args.includes('--예약전환')) {
-      console.log(JSON.stringify(예약전환({ 실행: args.includes('--실행') }), null, 2));
+      const backupIdx = args.indexOf('--백업폴더');
+      const 백업폴더 = backupIdx >= 0 ? args[backupIdx + 1] : null;
+      console.log(JSON.stringify(예약전환({ 실행: args.includes('--실행'), 백업폴더 }), null, 2));
     } else {
       console.log(JSON.stringify(install(args.filter((a) => a !== '--build')), null, 2));
     }
@@ -229,4 +295,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { build, install, 예약전환, 설치경로, 산출물경로, 실행검증, peSubsystem };
+module.exports = { build, install, 예약전환, 설치경로, 산출물경로, 실행검증, peSubsystem, psQuote, 전환인자추출 };

@@ -113,3 +113,19 @@ setTimeout(() => {}, 60000);
   }
   assert.equal(alive, false, `손자 프로세스(PID ${grandchildPid})가 고아로 남아 있으면 안 된다`);
 });
+
+test('hidden-run install: PowerShell 단일 따옴표 이스케이프 및 예약 인자 추출', () => {
+  assert.equal(
+    installer.psQuote('--한도 900 "C:\\Users\\q1212\\ops\\tools\\운영사본.js" $HOME \'x\''),
+    "'--한도 900 \"C:\\Users\\q1212\\ops\\tools\\운영사본.js\" $HOME ''x'''"
+  );
+  assert.equal(
+    installer.전환인자추출('-X utf8 -B "C:\\ops\\tools\\숨김실행.py" --한도 180 "C:\\ops\\tools\\동기.js" --저장소 "C:\\repo"'),
+    '--한도 180 "C:\\ops\\tools\\동기.js" --저장소 "C:\\repo"'
+  );
+  assert.equal(
+    installer.전환인자추출('-X utf8 -B C:\\ops\\tools\\숨김실행.py "C:\\ops\\tools\\받기.cjs"'),
+    '"C:\\ops\\tools\\받기.cjs"'
+  );
+  assert.equal(installer.전환인자추출('unrelated.exe --flag'), null);
+});
