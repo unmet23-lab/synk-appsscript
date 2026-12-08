@@ -156,7 +156,6 @@ import { createEntryDestinations, createNativeBearerIdentity } from './entry-des
 import { createSolioBizplanReview, SOLIO_BIZPLAN_REVIEW_PATH } from './solio-bizplan-review.mjs';
 import { createSolioFeedback, SOLIO_FEEDBACK_PATH } from './solio-feedback.mjs';
 import { createSolioMotifSync, isSolioMotifPath } from './solio-motif-sync.mjs';
-import { createSolioMotifPhase3, isSolioMotifPhase3Path } from './solio-motif-phase3.mjs';
 import { createBookStore } from './book-store.mjs';
 import { createBookStoreRoutes, isBookStorePath } from './book-store-routes.mjs';
 import { createSolioMentorOps, createMentorGateway } from './solio-mentor-ops.mjs';
@@ -222,14 +221,24 @@ const createStaffStories=staffStoryModules?.[0].createStaffStories;
 const createStaffStoryRoutes=staffStoryModules?.[1].createStaffStoryRoutes;
 // 3단 고객응대관 · 동의 핸드오프(Wave 3C): 회사 서버에 아직 싣지 않은 판에서는 통째로 생략하고, 일부 파일만 있으면 시작하지 않는다.
 const csTriageHandoffModules=await loadOptionalFeature('csTriageHandoffModules',[
-  {file:'./cs-triage.mjs',exports:['createCsTriageService','createReceiptMailLimiter']},
+  {file:'./cs-triage.mjs',exports:['createCsTriageService','createReceiptMailLimiter','buildWebsiteTriageEvent']},
   {file:'./customer-handoff.mjs',exports:['createCustomerHandoffService']},
   {file:'./cs-handoff-routes.mjs',exports:['createCsHandoffRoutes']},
 ]);
 const createCsTriageService=csTriageHandoffModules?.[0].createCsTriageService;
 const createReceiptMailLimiter=csTriageHandoffModules?.[0].createReceiptMailLimiter;
+const buildWebsiteTriageEvent=csTriageHandoffModules?.[0].buildWebsiteTriageEvent;
 const createCustomerHandoffService=csTriageHandoffModules?.[1].createCustomerHandoffService;
 const createCsHandoffRoutes=csTriageHandoffModules?.[2].createCsHandoffRoutes;
+// 모티프 3단계(solio-motif-phase3.mjs): 회사 서버에 아직 싣지 않은 판에서는 통째로 생략하고, 일부 파일만 있으면 시작하지 않는다.
+const solioMotifPhase3Modules=await loadOptionalFeature('solioMotifPhase3Modules',[
+  {file:'./solio-motif-phase3.mjs',exports:['createSolioMotifPhase3','isSolioMotifPhase3Path']},
+  {file:'./public/motif/index.html',kind:'asset'},
+  {file:'./public/motif/app.js',kind:'asset'},
+  {file:'./public/motif/style.css',kind:'asset'},
+]);
+const createSolioMotifPhase3=solioMotifPhase3Modules?.[0].createSolioMotifPhase3;
+const isSolioMotifPhase3Path=solioMotifPhase3Modules?.[0].isSolioMotifPhase3Path;
 const STAFF_STORY_CSP="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
 const here=dirname(fileURLToPath(import.meta.url));
@@ -755,13 +764,7 @@ export function createCompanyApp(options={}) {
     // Google 양식 응답: 새 응답은 분류하고 접수 확인을 보낸다. 원문이 바뀐 수정(isUpdate)은 메일 없이 다시 분류만 한다(일반 → 긴급 승격).
     // 24시간 지난 옛 응답에는 접수 확인 메일도 텔레그램 긴급 경보도 보내지 않는다(처음 연결해 모두 다시 읽을 때 몰아 보내지 않게).
     // 수정(isUpdate)으로 일반 → 긴급이 된 응답은 최근성을 수정 시각(row.updatedAt, 곧 지금)으로 본다(옛 응답의 수정이라도 긴급 경보를 막지 않는다).
-    onImported:({id,row,data,isUpdate=false,waitlistOnly,isAlive})=>{
-      const within=at=>{const time=Date.parse(at);return Number.isFinite(time)&&Date.parse(clock())-time<=86400000;};
-      const recent=within(data.createdAt),alertRecent=isUpdate===true?within(row?.updatedAt||clock()):recent;
-      return csTriage?.onInquiryReceived({inquiryId:id,source:'website-form',message:data.message,type:data.type,category:row.classification?.category||'',
-        createdAt:data.createdAt,confirmedPrivacy:row.classification?.category==='privacy',isTest:row.classification?.isTest===true,idempotencyKey:'website-form:'+id,
-        recipientEmail:!waitlistOnly&&recent?data.email:undefined,reclassifyOnly:isUpdate===true,suppressExternalAlerts:!alertRecent,isAlive});
-    },
+    onImported:event=>csTriage&&buildWebsiteTriageEvent?csTriage.onInquiryReceived(buildWebsiteTriageEvent({...event,now:clock})):undefined,
     onErased:id=>csTriage?.onInquiryErased(id),
     tasks:{
     options:u=>messenger.taskOptionsForCompanyUser(u.id),
@@ -873,10 +876,10 @@ export function createCompanyApp(options={}) {
     now:()=>Date.parse(clock()),send:writeResponse,stopping:()=>stopRequested,clientAddress});
   // 모티프 3단계(solio-motif-phase3.mjs): 웹 1길 /api/customer/motif/*(고객 SYNK ID 세션)와 솔리오 /api/native/solio/motif/phase3/*(Bearer).
   // 원장 · 삭제 저널은 solioMotif.phase3Bridge 한 관문으로만 읽고 쓴다. 외부 LLM은 SYNK_MOTIF_AI_ENABLED=1과 주소 · 열쇠 · 모델이 모두 있을 때만 켠다.
-  const solioMotifPhase3=createSolioMotifPhase3({motif:solioMotif,customerIdentity,store,origin,send:writeResponse,stopping:()=>stopRequested,clientAddress,
+  const solioMotifPhase3=createSolioMotifPhase3?createSolioMotifPhase3({motif:solioMotif,customerIdentity,store,origin,send:writeResponse,stopping:()=>stopRequested,clientAddress,
     nativeIdentity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
     now:()=>Date.parse(clock()),env:options.solioMotifPhase3Env??process.env,aiConfig:options.solioMotifAiConfig??null,aiFetch:options.solioMotifAiFetch??null,
-    wipeGraceMs:options.solioMotifWipeGraceMs??30_000});
+    wipeGraceMs:options.solioMotifWipeGraceMs??30_000}):null;
   // SYNK 1호 도서 자체결제(홈페이지 + 솔리오 앱 공용, book-store.mjs). 값은 서버 원장만 믿고, 솔리오 서재는 같은 PC 앱 로그인 토큰 확인, 관리자는 회사 관리자 세션 + CSRF다.
   const bookStore=createBookStore({store,env:options.bookStoreEnv??process.env,fetcher:options.bookStorePgFetcher??globalThis.fetch,clock});
   const bookStoreRoutes=createBookStoreRoutes({books:bookStore,
@@ -1456,7 +1459,7 @@ export function createCompanyApp(options={}) {
     if(path===SOLIO_BIZPLAN_REVIEW_PATH&&await solioBizplanReview(req,res,url))return;
     if(path===SOLIO_FEEDBACK_PATH&&await solioFeedback(req,res,url))return;
     if(isSolioMotifPath(path)&&await solioMotif(req,res,url))return;
-    if(isSolioMotifPhase3Path(path)&&path.startsWith('/api/native/')&&await solioMotifPhase3(req,res,url))return;
+    if(solioMotifPhase3&&isSolioMotifPhase3Path(path)&&path.startsWith('/api/native/')&&await solioMotifPhase3(req,res,url))return;
     if(isBookStorePath(path)&&await bookStoreRoutes(req,res,url))return;
     if(designTemplatesRoutes&&path==='/api/native/solio/design-templates'&&await designTemplatesRoutes(req,res,{url}))return;
     if((path==='/mentor-review'||path==='/mentor-review.js'||path==='/mentor-review.css'||path.startsWith('/api/admin/solio-mentor/')||path.startsWith('/api/mentor-portal/'))&&await solioMentorOps(req,res,url))return;
@@ -1796,7 +1799,7 @@ export function createCompanyApp(options={}) {
     if(staffStoryRoutes&&path.startsWith('/story/')&&await staffStoryRoutes.publicRoutes(req,res,{url}))return;
     if(aiMarketRoutes&&(path==='/api/customer/ai-market'||path.startsWith('/api/customer/ai-market/'))&&await aiMarketRoutes(req,res,url))return;
     if((path==='/api/customer/pulse'||path.startsWith('/api/customer/pulse/'))&&await pulseMemberRoutes(req,res,url))return;
-    if(isSolioMotifPhase3Path(path)&&path.startsWith('/api/customer/')&&await solioMotifPhase3(req,res,url))return;
+    if(solioMotifPhase3&&isSolioMotifPhase3Path(path)&&path.startsWith('/api/customer/')&&await solioMotifPhase3(req,res,url))return;
     if(csHandoffRoutes?.customerRoutes&&path==='/api/customer/handoff'&&await csHandoffRoutes.customerRoutes(req,res,{url}))return;
     if(await customerRoutes(req,res,url))return;
     const identityControl=['/api/logout','/api/synk-id/renew','/api/synk-id/status'].includes(path);
@@ -3230,10 +3233,12 @@ export function createCompanyApp(options={}) {
       files['/ai-market/assets/SUIT-Variable.woff2']=['../../../../브랜드_폰트/SUIT/SUIT-Variable.woff2','font/woff2'];
     }
     // 모티프 3단계 웹 1길(https://workspace.synk.im/motif/): 화면 파일은 public/motif/에 있고 API는 /api/customer/motif/*다.
-    if(path==='/motif'&&['GET','HEAD'].includes(method)){res.writeHead(302,{Location:'/motif/'});return res.end();}
-    files['/motif/']=['public/motif/index.html','text/html; charset=utf-8'];
-    files['/motif/app.js']=['public/motif/app.js','text/javascript; charset=utf-8'];
-    files['/motif/style.css']=['public/motif/style.css','text/css; charset=utf-8'];
+    if(solioMotifPhase3Modules){
+      if(path==='/motif'&&['GET','HEAD'].includes(method)){res.writeHead(302,{Location:'/motif/'});return res.end();}
+      files['/motif/']=['public/motif/index.html','text/html; charset=utf-8'];
+      files['/motif/app.js']=['public/motif/app.js','text/javascript; charset=utf-8'];
+      files['/motif/style.css']=['public/motif/style.css','text/css; charset=utf-8'];
+    }
     if(path==='/consultation'&&['GET','HEAD'].includes(method)){res.writeHead(302,{Location:'/consultation/'});return res.end();}
     files['/consultation/']=['public/customer-computer.html','text/html; charset=utf-8'];
     for(const file of ['customer-computer.js','customer-computer-state.mjs','customer-computer-view.mjs','customer-computer.css'])files['/consultation/'+file]=['public/'+file,file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'];

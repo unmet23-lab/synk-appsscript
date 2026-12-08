@@ -14,14 +14,19 @@ const 키값 = 끝 => `sk-ant-api03-test-${끝}`;
 // 실제 키 꼴(sk-ant- 뒤에 글자) — 서버 조각의 키 형식 검사 정규식(sk-ant-[…])은 키가 아니다.
 const 키꼴 = /sk-ant-[A-Za-z0-9]/;
 
-function 키판(t, 키들, { 위 = {} } = {}) {
+function 키판(t, 키들, { 위 = {}, 프로모 = null } = {}) {
   const d = 방(t, 'credit-keys');
   const 항목 = 키들.map(({ 이름, 만료더할일 }) => {
     fs.writeFileSync(path.join(d, `${이름}.txt`), 키값(이름));
     return { 이름, 키파일: `${이름}.txt`, 갱신일: null, 만료일: 지역날(만료더할일), 결제수단없음확인: kst오늘(), 키지문: 크레딧.키지문계산(키값(이름)) };
   });
   fs.writeFileSync(path.join(d, 'card.txt'), 키값('card'));
-  fs.writeFileSync(path.join(d, '목록.json'), JSON.stringify({ ...위, 키: 항목, 한도키: [{ 이름: 'card', 키파일: 'card.txt', 갱신일: null, 한도USD: 50, 결제수단없음확인: kst오늘(), 키지문: 크레딧.키지문계산(키값('card')) }] }));
+  const 프로모항목 = 프로모 && 프로모.map(({ 이름, 만료더할일 = 5, ...덮기 }) => {
+    fs.writeFileSync(path.join(d, `${이름}.txt`), 키값(이름));
+    return { 이름, 키파일: `${이름}.txt`, 만료일: 지역날(만료더할일), 자동충전꺼짐확인: kst오늘(), 구매잔액0확인: kst오늘(), 한도USD: 100,
+      한도시작: new Date(Date.now() - 하루).toISOString(), 키지문: 크레딧.키지문계산(키값(이름)), ...덮기 };
+  });
+  fs.writeFileSync(path.join(d, '목록.json'), JSON.stringify({ ...위, 키: 항목, ...(프로모항목 ? { 프로모소진키: 프로모항목 } : {}), 한도키: [{ 이름: 'card', 키파일: 'card.txt', 갱신일: null, 한도USD: 50, 결제수단없음확인: kst오늘(), 키지문: 크레딧.키지문계산(키값('card')) }] }));
   const 경로 = { 목록경로: path.join(d, '목록.json'), 상태경로: path.join(d, '상태.json'), 기록경로: path.join(d, '기록.jsonl') };
   return { 경로, env: { SYNK_CLAUDE_KEYS: 경로.목록경로, SYNK_CLAUDE_KEY_STATE: 경로.상태경로, SYNK_CLAUDE_KEY_LEDGER: 경로.기록경로 },
     상태: () => (fs.existsSync(경로.상태경로) ? JSON.parse(fs.readFileSync(경로.상태경로, 'utf8')) : {}),
@@ -182,6 +187,7 @@ function got(m) {
   // claude의 Bash 도구가 환경의 키를 일반 파일에 남긴 꼴(SCRUB 없이 생길 수 있다).
   for (const f of plan.writeKey || []) fs.writeFileSync(f, 'diag\\nANTHROPIC_API_KEY=' + process.env.ANTHROPIC_API_KEY + '\\n');
   out({ type: 'assistant', message: { content: [{ type: 'text', text: who + ' works' }, { type: 'tool_use', name: 'Edit', input: {} }] } });
+  if (plan.budget) { out({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, total_cost_usd: 0.031, errors: ['Reached maximum budget'] }); process.exitCode = 1; process.stdin.destroy(); return; }
   const bad = plan.creditLow ? 'API Error: 400 Your credit balance is too low to access the Anthropic API.' : null;
   out({ type: 'result', subtype: bad ? 'error_during_execution' : 'success', is_error: Boolean(bad), result: bad || 'done:' + who, total_cost_usd: 0.031 });
   process.exitCode = bad ? 1 : 0;
@@ -189,11 +195,11 @@ function got(m) {
 }
 `;
 
-function 크레딧무대(t, 키들) {
+function 크레딧무대(t, 키들, { 프로모 = null } = {}) {
   const 판 = 무대(t);
   fs.renameSync(path.join(판.빈, 'fake.js'), path.join(판.빈, 'fake-sub.js'));
   fs.writeFileSync(path.join(판.빈, 'fake.js'), 크레딧가짜);
-  판.키 = 키판(t, 키들);
+  판.키 = 키판(t, 키들, { 프로모 });
   판.사전 = [];
   판.크돌기 = (계획, { 인자 = ['--로컬대체'], 환경 = {}, 덧 = {} } = {}) => 판.돌기(계획, { 인자, 환경: { ...판.키.env, ...환경 }, 덧: { fetch: 사전fetch(판.사전), ...덧 } });
   return 판;
@@ -624,4 +630,89 @@ test('CC1 · --점검 글 모드도 무료 API 크레딧을 쓰지 않는 까닭
   const r = await 조용히(() => 원격.실행(['--점검'], { SYNK_OPUS_WORKER_STATE: 상태파일 }, { 열쇠있음: () => true, 일꾼서버: { 주소얻기: async () => null } }));
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^무료 API 크레딧: 쓰지 않음\(시험 중이라 키 목록 경로\(세 개\)를 받지 못했다\)$/m);
+});
+
+// ── 「프로모소진키」(2026-12-09) — 서버에서도 남은 상한을 --max-budget-usd로 건다 ───────────────────────
+test('사전 길이 검사 · 프로모 실행의 --max-budget-usd까지 붙인 크레딧 명령도 길이 제한 안에 든다', () => {
+  const 바탕 = { 작업ID: 'c-0000000000000-00000000', 앞길: '', 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-5' };
+  const 길이검사 = { 프로모소진: true, 남은한도USD: 99999.99, 전달상한USD: 99999.99 };
+  const 글 = 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길: [] }, 길이검사) }));
+  assert.match(글, /'--verbose' '--max-budget-usd' '99999\.99'$/);
+  // 부른 쪽 값이 더 작으면 그 값을 한 번만 남긴다.
+  const 글2 = 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길: ['--max-budget-usd', '500'] }, 길이검사) }));
+  assert.match(글2, /'--verbose' '--max-budget-usd' '500\.00'$/);
+  assert.equal(글2.split('--max-budget-usd').length, 2, '부른 쪽 --max-budget-usd를 떼지 않았다');
+});
+
+test('끝까지 · 프로모소진키를 서버에서 --max-budget-usd 남은한도로 돌리고 비용을 장부에 남긴다', 끝까지, async t => {
+  const 판 = 크레딧무대(t, [], { 프로모: [{ 이름: 'promo', 만료더할일: 3, 한도USD: 30 }] });
+  fs.writeFileSync(판.키.경로.기록경로, `${JSON.stringify({ 시각: new Date().toISOString(), 키이름: 'promo', 추정USD: 5 })}\n`);
+  const r = await 판.크돌기({});
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout, 'done:key-promo\n');
+  assert.deepEqual(판.사전, ['promo']);
+  const 실행 = 판.기록().find(x => x.run);
+  const 자리 = 실행.args.indexOf('--max-budget-usd');
+  assert.ok(자리 >= 0, `--max-budget-usd가 없다: ${실행.args.join(' ')}`);
+  const 상한 = Number(실행.args[자리 + 1]);
+  assert.ok(상한 <= 24.5 && 상한 >= 24.48, `상한 ${상한}`); // 남은한도에서 여유 $0.50을 뺀 값(GA4)
+  assert.ok(!판.기록().some(x => x.who === 'aaa' || x.who === 'bbb'), '프로모 키로 끝났는데 구독 계정을 서버에 보냈다');
+  const 비용 = 판.키.기록().find(x => x.용도 === 'opus-worker:remote');
+  assert.deepEqual([비용.키이름, 비용.추정USD, 비용.키지문], ['promo', 0.031, 크레딧.키지문계산(키값('promo'))]);
+  키샘없음(판, r);
+});
+
+test('끝까지 · 프로모소진키가 서버에서 남은 상한에 닿으면(error_max_budget_usd) 만료일까지 소진 표시하고 구독 계정이 이어 한다', 끝까지, async t => {
+  const 판 = 크레딧무대(t, [], { 프로모: [{ 이름: 'promo', 만료더할일: 3, 한도USD: 5 }] });
+  const r = await 판.크돌기({ 'key-promo': { budget: true }, aaa: {} });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout, 'done:aaa\n');
+  assert.deepEqual(판.기록().filter(x => x.prompt).map(x => x.who), ['key-promo', 'aaa']);
+  const 표시 = 판.키.상태().promo;
+  const 오늘 = new Date();
+  assert.equal(표시.상태, '소진');
+  assert.equal(표시.풀림, new Date(오늘.getFullYear(), 오늘.getMonth(), 오늘.getDate() + 4).toISOString());
+  assert.equal(판.키.기록().find(x => x.용도 === 'opus-worker:remote').추정USD, 0.031);
+  키샘없음(판, r);
+});
+
+// ── promo-drain-20261209 교차 검수 GA9 ─────────────────────────────────────────
+test('GA9 · 사전 명령 길이 검사는 쓸 프로모 후보가 있을 때만 --max-budget-usd 붙은 꼴로 보고, 없으면 일반 크레딧 명령 길이로 본다', async t => {
+  const 상태파일 = path.join(방(t, 'state'), 'pin.sqlite');
+  const 바탕 = { 작업ID: 'c-0000000000000-00000000', 앞길: '', 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-5' };
+  const 길이 = { 프로모소진: true, 남은한도USD: 99999.99, 전달상한USD: 99999.99 };
+  let 글 = null;
+  for (let n = 1000; n < 12000 && !글; n += 4) {
+    const 넘길 = ['--append-system-prompt', 'a'.repeat(n)];
+    let 일반됨 = true, 프로모됨 = true;
+    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길 }) })); } catch { 일반됨 = false; }
+    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길 }, 길이) })); } catch { 프로모됨 = false; }
+    if (일반됨 && !프로모됨) 글 = 'a'.repeat(n);
+  }
+  assert.ok(글, '일반 크레딧 명령만 들어가는 길이를 찾지 못했다');
+  const 돌기 = env => 조용히(() => 원격.실행(['--점검', '--json', '--크레딧', '--model', 'claude-opus-5-5', '--', '--append-system-prompt', 글], { SYNK_OPUS_WORKER_STATE: 상태파일, ...env },
+    { 열쇠있음: () => true, 일꾼서버: { 주소얻기: async () => null } }));
+  const 키만 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }]);
+  assert.notEqual((await 돌기(키만.env)).code, 2, '프로모 후보가 없는데 프로모 명령 길이로 거절했다');
+  const 프로모있음 = 키판(t, [], { 프로모: [{ 이름: 'promo' }] });
+  assert.equal((await 돌기(프로모있음.env)).code, 2, '프로모 후보가 있는데 --max-budget-usd 붙은 길이를 보지 않았다');
+});
+
+test('r2 GA5 · 프로모 후보만 있을 때는 중복 --max-budget-usd가 합쳐진 실제 프로모 명령 길이만 본다', async t => {
+  const 상태파일 = path.join(방(t, 'state'), 'pin.sqlite');
+  const 바탕 = { 작업ID: 'c-0000000000000-00000000', 앞길: '', 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-5' };
+  const 길이 = { 프로모소진: true, 남은한도USD: 99999.99, 전달상한USD: 99999.99 };
+  let 글 = null;
+  for (let n = 1000; n < 12000 && !글; n += 4) {
+    const 넘길 = ['--max-budget-usd', '10', '--max-budget-usd', '20', '--append-system-prompt', 'a'.repeat(n)];
+    let 일반됨 = true, 프로모됨 = true;
+    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길 }) })); } catch { 일반됨 = false; }
+    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길 }, 길이) })); } catch { 프로모됨 = false; }
+    if (!일반됨 && 프로모됨) 글 = 'a'.repeat(n);
+  }
+  assert.ok(글, '프로모 명령만 들어가는 길이를 찾지 못했다');
+  const 프로모만 = 키판(t, [], { 프로모: [{ 이름: 'promo' }] });
+  const r = await 조용히(() => 원격.실행(['--점검', '--json', '--크레딧', '--model', 'claude-opus-5-5', '--', '--max-budget-usd', '10', '--max-budget-usd', '20', '--append-system-prompt', 글],
+    { SYNK_OPUS_WORKER_STATE: 상태파일, ...프로모만.env }, { 열쇠있음: () => true, 일꾼서버: { 주소얻기: async () => null } }));
+  assert.notEqual(r.code, 2, '프로모 후보만 있는데 일반 크레딧 명령 길이로 거절했다');
 });

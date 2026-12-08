@@ -1,9 +1,9 @@
 // 1080x1350 PNG generators for the Workplace Phrasebook summary sheet and Offline Booth QR poster.
 // Pure browser Canvas 2D, zero network calls, zero external dependencies.
-import { PHRASES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=5';
-import { COPY, pickLang } from './copy.mjs?v=5';
-import { drawQrToCanvas } from './qr_svg.mjs?v=5';
-import { wrapLines } from './canvas_text.mjs?v=5';
+import { PHRASES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=6';
+import { COPY, pickLang } from './copy.mjs?v=6';
+import { drawQrToCanvas } from './qr_svg.mjs?v=6';
+import { wrapLines } from './canvas_text.mjs?v=6';
 
 export const SHEET_W = 1080;
 export const SHEET_H = 1350;
@@ -96,39 +96,39 @@ export function renderPhraseSheetCanvas(model, doc = globalThis.document) {
   const innerW = W - L * 2;
 
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, '#13100d');
-  grad.addColorStop(1, '#1f1812');
+  grad.addColorStop(0, '#0b0b0b');
+  grad.addColorStop(1, '#0a0a0a');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
   roundRect(ctx, 34, 34, W - 68, H - 68, 34);
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.44)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
   // Header
-  ctx.fillStyle = 'rgba(232, 198, 128, 0.14)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
   roundRect(ctx, L, 76, 196, 44, 22);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.65)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
   ctx.lineWidth = 1.8;
   ctx.stroke();
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   ctx.font = `700 20px ${LATIN}`;
   ctx.textAlign = 'center';
   ctx.fillText(model.pill, L + 98, 105);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#d9cdb8';
+  ctx.fillStyle = '#d4d4d4';
   ctx.font = `600 20px ${LATIN}`;
   ctx.fillText(model.dateText, W - L, 105);
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#f6efe2';
+  ctx.fillStyle = '#ffffff';
   fitFont(ctx, model.title, 800, 48, 30, FONT, innerW);
   ctx.fillText(model.title, L, 186);
 
-  ctx.fillStyle = '#d9cdb8';
+  ctx.fillStyle = '#d4d4d4';
   fitFont(ctx, model.sub, 500, 24, 18, FONT, innerW);
   ctx.fillText(model.sub, L, 226);
 
@@ -140,26 +140,26 @@ export function renderPhraseSheetCanvas(model, doc = globalThis.document) {
 
   for (const item of model.items) {
     roundRect(ctx, L, y, innerW, cardH, 18);
-    ctx.fillStyle = item.practiced ? 'rgba(156, 219, 209, 0.07)' : 'rgba(255, 255, 255, 0.035)';
+    ctx.fillStyle = item.practiced ? 'rgba(254, 208, 39, 0.08)' : 'rgba(255, 255, 255, 0.035)';
     ctx.fill();
-    ctx.strokeStyle = item.practiced ? 'rgba(156, 219, 209, 0.45)' : 'rgba(232, 198, 128, 0.28)';
+    ctx.strokeStyle = item.practiced ? 'rgba(254, 208, 39, 0.55)' : 'rgba(255, 255, 255, 0.16)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
     const padX = L + 24;
     const textW = innerW - 48;
-    ctx.fillStyle = '#e8c680';
+    ctx.fillStyle = '#fed027';
     ctx.font = `700 ${count <= 3 ? 18 : 16}px ${FONT}`;
     ctx.fillText(item.badge, padX, y + (count <= 3 ? 34 : 28));
     if (item.practiced && model.practicedBadge) {
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#9cdbd1';
+      ctx.fillStyle = '#ffffff';
       ctx.font = `700 ${count <= 3 ? 17 : 15}px ${FONT}`;
       ctx.fillText(`✓ ${model.practicedBadge}`, W - L - 24, y + (count <= 3 ? 34 : 28));
       ctx.textAlign = 'left';
     }
 
-    ctx.fillStyle = '#f6efe2';
+    ctx.fillStyle = '#ffffff';
     const koSize = count <= 3 ? 27 : 19;
     ctx.font = `800 ${koSize}px ${FONT}`;
     const koLines = wrapLines(ctx, item.ko, textW, count <= 3 ? 2 : 1);
@@ -169,7 +169,7 @@ export function renderPhraseSheetCanvas(model, doc = globalThis.document) {
       cy += count <= 3 ? 36 : 24;
     }
 
-    ctx.fillStyle = '#d9cdb8';
+    ctx.fillStyle = '#d4d4d4';
     const meanSize = count <= 3 ? 21 : 15;
     ctx.font = `500 ${meanSize}px ${FONT}`;
     const meanLines = wrapLines(ctx, item.meaning, textW, count <= 3 ? 2 : 1);
@@ -180,7 +180,7 @@ export function renderPhraseSheetCanvas(model, doc = globalThis.document) {
     }
 
     if (count <= 3 && item.tip) {
-      ctx.fillStyle = '#9cdbd1';
+      ctx.fillStyle = '#ffffff';
       ctx.font = `600 19px ${FONT}`;
       const tipLines = wrapLines(ctx, item.tip, textW, 2);
       cy += 10;
@@ -194,18 +194,18 @@ export function renderPhraseSheetCanvas(model, doc = globalThis.document) {
   }
 
   // Footer
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.24)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(L, H - 134);
   ctx.lineTo(W - L, H - 134);
   ctx.stroke();
 
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   ctx.font = `700 22px ${FONT}`;
   ctx.fillText(model.footer[0], L, H - 94, innerW);
 
-  ctx.fillStyle = '#bdb2a0';
+  ctx.fillStyle = '#a8a8a8';
   ctx.font = `500 19px ${FONT}`;
   ctx.fillText(model.footer[1], L, H - 60, innerW);
 
@@ -234,34 +234,34 @@ export function renderQrPosterCanvas({ url, title, sub, scanHint, notice, lang =
   const H = SHEET_H;
 
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, '#13100d');
-  grad.addColorStop(1, '#201912');
+  grad.addColorStop(0, '#0b0b0b');
+  grad.addColorStop(1, '#0a0a0a');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
   roundRect(ctx, 40, 40, W - 80, H - 80, 38);
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.6)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
   ctx.lineWidth = 3;
   ctx.stroke();
 
   // Brand pill
-  ctx.fillStyle = 'rgba(232, 198, 128, 0.14)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
   roundRect(ctx, W / 2 - 115, 96, 230, 50, 25);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.72)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
   ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   ctx.font = `800 22px ${LATIN}`;
   ctx.textAlign = 'center';
   ctx.fillText('SYNK PATH', W / 2, 129);
 
   // Title & sub
-  ctx.fillStyle = '#f6efe2';
+  ctx.fillStyle = '#ffffff';
   fitFont(ctx, title, 800, 54, 34, FONT, W - 180);
   ctx.fillText(title, W / 2, 232);
 
-  ctx.fillStyle = '#d9cdb8';
+  ctx.fillStyle = '#d4d4d4';
   fitFont(ctx, sub, 500, 26, 18, FONT, W - 180);
   ctx.fillText(sub, W / 2, 286);
 
@@ -272,22 +272,22 @@ export function renderQrPosterCanvas({ url, title, sub, scanHint, notice, lang =
   roundRect(ctx, qrX - 24, qrY - 24, qrBox + 48, qrBox + 48, 32);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
-  drawQrToCanvas(ctx, url, qrX, qrY, qrBox, { margin: 2, dark: '#110e0b', light: '#ffffff' });
+  drawQrToCanvas(ctx, url, qrX, qrY, qrBox, { margin: 2, dark: '#0a0a0a', light: '#ffffff' });
 
   // Scan hint + URL + languages
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   fitFont(ctx, scanHint, 700, 30, 20, FONT, W - 160);
   ctx.fillText(scanHint, W / 2, 1004);
 
-  ctx.fillStyle = '#f6efe2';
+  ctx.fillStyle = '#ffffff';
   fitFont(ctx, url, 700, 26, 18, LATIN, W - 160);
   ctx.fillText(url, W / 2, 1062);
 
-  ctx.fillStyle = '#d9cdb8';
+  ctx.fillStyle = '#d4d4d4';
   ctx.font = `700 22px ${LATIN}`;
   ctx.fillText(`KO   MN   EN   VI   (${String(lang).toUpperCase()})`, W / 2, 1138);
 
-  ctx.fillStyle = '#bdb2a0';
+  ctx.fillStyle = '#a8a8a8';
   ctx.font = `500 22px ${FONT}`;
   ctx.fillText(notice, W / 2, H - 84);
 

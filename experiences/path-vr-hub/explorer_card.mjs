@@ -1,9 +1,9 @@
 // 1080x1350 "My Korea First-Day Card" PNG generator for the 30-second workplace explorer.
 // Pure browser Canvas 2D, zero network calls, embeds a scannable live QR code.
-import { COPY, pickLang } from './copy.mjs?v=5';
-import { EXPLORER_COPY, EXPLORER_QUESTIONS, matchWorkplaces } from './explorer_data.mjs?v=5';
-import { drawQrToCanvas } from './qr_svg.mjs?v=5';
-import { wrapLines } from './canvas_text.mjs?v=5';
+import { COPY, pickLang } from './copy.mjs?v=6';
+import { EXPLORER_COPY, EXPLORER_QUESTIONS, matchWorkplaces } from './explorer_data.mjs?v=6';
+import { drawQrToCanvas } from './qr_svg.mjs?v=6';
+import { wrapLines } from './canvas_text.mjs?v=6';
 
 export const CARD_W = 1080;
 export const CARD_H = 1350;
@@ -94,51 +94,51 @@ export function renderExplorerCardCanvas(model, doc = globalThis.document) {
   const innerW = W - L * 2;
 
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, '#120f0c');
-  grad.addColorStop(1, '#1e1712');
+  grad.addColorStop(0, '#0b0b0b');
+  grad.addColorStop(1, '#0a0a0a');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
   const glow = ctx.createRadialGradient(W * 0.84, H * 0.12, 30, W * 0.84, H * 0.12, W * 0.72);
-  glow.addColorStop(0, 'rgba(232, 198, 128, 0.20)');
-  glow.addColorStop(1, 'rgba(232, 198, 128, 0)');
+  glow.addColorStop(0, 'rgba(255, 255, 255, 0.06)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
 
   roundRect(ctx, 34, 34, W - 68, H - 68, 34);
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.45)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
   // Top badge & date
-  ctx.fillStyle = 'rgba(232, 198, 128, 0.14)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
   roundRect(ctx, L, 76, 196, 44, 22);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.65)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
   ctx.lineWidth = 1.8;
   ctx.stroke();
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   ctx.font = `700 20px ${LATIN}`;
   ctx.textAlign = 'center';
   ctx.fillText(model.pill, L + 98, 105);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#d9cdb8';
+  ctx.fillStyle = '#d4d4d4';
   ctx.font = `600 20px ${LATIN}`;
   ctx.fillText(model.dateText, W - L, 105);
 
   // Title & subtitle
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#f6efe2';
+  ctx.fillStyle = '#ffffff';
   fitFont(ctx, model.title, 800, 50, 32, FONT, innerW);
   ctx.fillText(model.title, L, 194);
 
-  ctx.fillStyle = '#d9cdb8';
+  ctx.fillStyle = '#d4d4d4';
   fitFont(ctx, model.sub, 500, 24, 18, FONT, innerW);
   ctx.fillText(model.sub, L, 236);
 
   // Section 1: Matched 2 workplaces
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   ctx.font = `700 20px ${FONT}`;
   ctx.fillText(model.picksHead, L, 294);
 
@@ -146,27 +146,27 @@ export function renderExplorerCardCanvas(model, doc = globalThis.document) {
   for (const pick of model.picks) {
     const boxH = 224;
     roundRect(ctx, L, y, innerW, boxH, 24);
-    ctx.fillStyle = pick.rank === 1 ? 'rgba(232, 198, 128, 0.10)' : 'rgba(255, 255, 255, 0.04)';
+    ctx.fillStyle = pick.rank === 1 ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.04)';
     ctx.fill();
-    ctx.strokeStyle = pick.rank === 1 ? 'rgba(232, 198, 128, 0.60)' : 'rgba(156, 219, 209, 0.36)';
+    ctx.strokeStyle = pick.rank === 1 ? 'rgba(255, 255, 255, 0.38)' : 'rgba(255, 255, 255, 0.24)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
     const padX = L + 30;
     const textW = innerW - 60;
-    ctx.fillStyle = pick.rank === 1 ? '#e8c680' : '#9cdbd1';
+    ctx.fillStyle = pick.rank === 1 ? '#fed027' : '#ffffff';
     ctx.font = `700 19px ${FONT}`;
     ctx.fillText(`0${pick.rank}  ${pick.badge}`, padX, y + 42);
 
-    ctx.fillStyle = '#f6efe2';
+    ctx.fillStyle = '#ffffff';
     fitFont(ctx, pick.title, 800, 34, 24, FONT, textW);
     ctx.fillText(pick.title, padX, y + 90);
 
-    ctx.fillStyle = '#bdb2a0';
+    ctx.fillStyle = '#a8a8a8';
     ctx.font = `600 20px ${FONT}`;
     ctx.fillText(pick.place, padX, y + 124);
 
-    ctx.fillStyle = '#d9cdb8';
+    ctx.fillStyle = '#d4d4d4';
     ctx.font = `500 20px ${FONT}`;
     const rLines = wrapLines(ctx, pick.reason, textW, 2);
     let ry = y + 162;
@@ -182,7 +182,7 @@ export function renderExplorerCardCanvas(model, doc = globalThis.document) {
   const qrBoxSize = 230;
   const leftW = innerW - qrBoxSize - 32;
 
-  ctx.fillStyle = '#9cdbd1';
+  ctx.fillStyle = '#ffffff';
   ctx.font = `700 20px ${FONT}`;
   ctx.fillText(model.choicesHead, L, bottomY + 22);
 
@@ -191,10 +191,10 @@ export function renderExplorerCardCanvas(model, doc = globalThis.document) {
     roundRect(ctx, L, cy, leftW, 56, 16);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(232, 198, 128, 0.24)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1.4;
     ctx.stroke();
-    ctx.fillStyle = '#f6efe2';
+    ctx.fillStyle = '#ffffff';
     fitFont(ctx, ch, 600, 20, 15, FONT, leftW - 36);
     ctx.fillText(ch, L + 18, cy + 35);
     cy += 68;
@@ -206,14 +206,14 @@ export function renderExplorerCardCanvas(model, doc = globalThis.document) {
   roundRect(ctx, qrX, qrY, qrBoxSize, qrBoxSize, 22);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
-  drawQrToCanvas(ctx, model.qrUrl, qrX + 16, qrY + 16, qrBoxSize - 32, { dark: '#110e0b', light: '#ffffff' });
+  drawQrToCanvas(ctx, model.qrUrl, qrX + 16, qrY + 16, qrBoxSize - 32, { dark: '#0a0a0a', light: '#ffffff' });
 
   // Footer
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#bdb2a0';
+  ctx.fillStyle = '#a8a8a8';
   ctx.font = `600 18px ${FONT}`;
   ctx.fillText(model.footer[0], L, H - 96);
-  ctx.fillStyle = '#8f8474';
+  ctx.fillStyle = '#a8a8a8';
   ctx.font = `500 16px ${FONT}`;
   ctx.fillText(model.footer[1], L, H - 66);
 

@@ -57,6 +57,7 @@ const obState = {
   identity: '',
   data: null,
   loading: false,
+  refreshing: false,
   inflight: null,
   error: '',
   request: 0,
@@ -65,6 +66,7 @@ const obState = {
   lane: '',
   busy: '',
   submitting: false,
+  submittingForm: '',
   reviseOpen: '',
   reviseText: '',
   focus: '',
@@ -118,6 +120,7 @@ function originBoardReset() {
     identity: obIdentity(),
     data: null,
     loading: false,
+    refreshing: false,
     inflight: null,
     error: '',
     request: obState.request + 1,
@@ -126,6 +129,7 @@ function originBoardReset() {
     lane: '',
     busy: '',
     submitting: false,
+    submittingForm: '',
     reviseOpen: '',
     reviseText: '',
     focus: '',
@@ -202,7 +206,10 @@ function obDefaultLane() {
 /* ── 읽기 ── */
 async function obLoad() {
   obSyncIdentity();
-  if (!obAllowed()) return;
+  if (!obAllowed()) {
+    obState.refreshing = false;
+    return;
+  }
   const request = ++obState.request;
   const identity = obState.identity;
   obState.loading = true;
@@ -231,14 +238,16 @@ async function obLoad() {
         void ensureOriginBoard({ force: true });
       } else {
         obState.queuedForce = false;
+        obState.refreshing = false;
         obPaint();
       }
     }
   }
 }
-function ensureOriginBoard({ force = false } = {}) {
+function ensureOriginBoard({ force = false, fromRefresh = false } = {}) {
   obSyncIdentity();
   if (!obAllowed()) return Promise.resolve();
+  if (fromRefresh) obState.refreshing = true;
   if (obState.inflight) {
     if (!force) return obState.inflight;
     obState.queuedForce = true;
@@ -303,7 +312,7 @@ function openOriginDirectiveModal() {
         <textarea class="ob-textarea" name="body" rows="4" maxlength="${OB_BODY_MAX}"></textarea>
       </label>
       <div class="ob-modal-actions">
-        <button type="submit" class="ob-btn ob-btn-primary" data-ob-submit>오리진에 등록</button>
+        <button type="submit" class="ob-btn ob-btn-primary" data-ob-submit${obState.submitting ? ' disabled' : ''}${obState.submitting && obState.submittingForm === 'modal' ? ' aria-busy="true"' : ''}>오리진에 등록</button>
         <a class="ob-link" href="/?tab=origin-board" data-ob-action="go-board">진행 현황판 보기</a>
       </div>
     </form>`;
@@ -334,6 +343,7 @@ function obLaneTabs() {
     return `<button type="button" class="ob-lane${on ? ' is-on' : ''}" role="tab" aria-selected="${on}" data-ob-action="lane" data-ob-lane="${id}" data-ob-focus="lane:${id}">${escape(label)}${n ? ` <span class="ob-lane-n">${obCount(n)}</span>` : ''}</button>`;
   }).join('')}</div>`;
 }
+const obBtnBusy = key => (obState.busy === key ? ' aria-busy="true"' : '');
 function obDirectiveCard(row) {
   const status = OB_DIRECTIVE_STATUS[row.status] || ['확인 중', 'is-muted'];
   const busy = obState.busy === `directive:${row.id}`;
@@ -352,7 +362,7 @@ function obDirectiveCard(row) {
       ${note ? `<p class="ob-card-note">${escape(note)}</p>` : ''}
       <div class="ob-card-foot">
         ${meta.length ? `<span class="ob-meta">${escape(meta.join(', '))}</span>` : '<span></span>'}
-        ${canCancel ? `<button type="button" class="ob-btn ob-btn-ghost" data-ob-action="cancel-directive" data-ob-id="${escape(row.id)}" data-ob-focus="cancel-directive:${escape(row.id)}"${busy || obState.busy ? ' disabled' : ''}>취소</button>` : ''}
+        ${canCancel ? `<button type="button" class="ob-btn ob-btn-ghost" data-ob-action="cancel-directive" data-ob-id="${escape(row.id)}" data-ob-focus="cancel-directive:${escape(row.id)}"${busy || obState.busy ? ' disabled' : ''}${obBtnBusy(`directive:${row.id}`)}>취소</button>` : ''}
       </div>
     </article>`;
 }
@@ -360,7 +370,7 @@ function obDecisionButtons(card) {
   const disabled = obState.busy ? ' disabled' : '';
   const id = escape(card.id);
   const approve = card.status === '유호님께'
-    ? `<button type="button" class="ob-btn ob-btn-primary" data-ob-action="decide" data-ob-decision="approve" data-ob-card="${id}" data-ob-focus="approve:${id}"${disabled}>${OB_DECISION_LABELS.approve}</button>`
+    ? `<button type="button" class="ob-btn ob-btn-primary" data-ob-action="decide" data-ob-decision="approve" data-ob-card="${id}" data-ob-focus="approve:${id}"${disabled}${obBtnBusy(`card:${card.id}:approve`)}>${OB_DECISION_LABELS.approve}</button>`
     : '';
   const revising = obState.reviseOpen === card.id;
   const revise = revising
@@ -368,14 +378,14 @@ function obDecisionButtons(card) {
         <label class="ob-sr" for="ob-revise-${id}">수정 의견</label>
         <textarea id="ob-revise-${id}" class="ob-textarea" rows="3" maxlength="${OB_NOTE_MAX}" data-ob-revise-input data-ob-focus="revise-input:${id}">${escape(obState.reviseText)}</textarea>
         <div class="ob-row">
-          <button type="button" class="ob-btn ob-btn-primary" data-ob-action="revise-send" data-ob-card="${id}" data-ob-focus="revise-send:${id}"${disabled}>의견 보내기</button>
+          <button type="button" class="ob-btn ob-btn-primary" data-ob-action="revise-send" data-ob-card="${id}" data-ob-focus="revise-send:${id}"${disabled}${obBtnBusy(`card:${card.id}:revise`)}>의견 보내기</button>
           <button type="button" class="ob-btn ob-btn-ghost" data-ob-action="revise-cancel" data-ob-card="${id}" data-ob-focus="revise-cancel:${id}"${disabled}>그만두기</button>
         </div>
       </div>`
     : '';
   return `<div class="ob-row">
       ${approve}
-      <button type="button" class="ob-btn" data-ob-action="decide" data-ob-decision="hold" data-ob-card="${id}" data-ob-focus="hold:${id}"${disabled}>${OB_DECISION_LABELS.hold}</button>
+      <button type="button" class="ob-btn" data-ob-action="decide" data-ob-decision="hold" data-ob-card="${id}" data-ob-focus="hold:${id}"${disabled}${obBtnBusy(`card:${card.id}:hold`)}>${OB_DECISION_LABELS.hold}</button>
       <button type="button" class="ob-btn" data-ob-action="revise-open" data-ob-card="${id}" data-ob-focus="revise-open:${id}" aria-expanded="${revising}"${disabled}>${OB_DECISION_LABELS.revise}</button>
     </div>${revise}`;
 }
@@ -399,7 +409,7 @@ function obActionBlock(card, action) {
       <div class="ob-row">
         ${obStatusBadge(dispatched ? ['PC가 받아 감', 'is-info'] : ['PC 동기화 대기', 'is-wait'])}
         <span class="ob-decision-label">${escape(label)}</span>
-        ${dispatched ? '' : `<button type="button" class="ob-btn ob-btn-ghost" data-ob-action="cancel-card" data-ob-card="${escape(card.id)}" data-ob-focus="cancel-card:${escape(card.id)}"${busy}>되돌리기</button>`}
+        ${dispatched ? '' : `<button type="button" class="ob-btn ob-btn-ghost" data-ob-action="cancel-card" data-ob-card="${escape(card.id)}" data-ob-focus="cancel-card:${escape(card.id)}"${busy}${obBtnBusy(`cancel-card:${card.id}`)}>되돌리기</button>`}
       </div>
       ${note ? `<p class="ob-card-note">${escape(note)}</p>` : ''}
     </div>`;
@@ -456,7 +466,7 @@ function originBoardPage() {
           <p class="ob-desc">모바일과 웹에서 보낸 지시와 오리진 기획, 구현, 검수 진행 상황을 한눈에 봐요.</p>
         </div>
         <div class="ob-head-actions">
-          <button type="button" class="ob-btn" data-ob-action="refresh" data-ob-focus="refresh"${obState.loading ? ' disabled' : ''}>새로고침</button>
+          <button type="button" class="ob-btn" data-ob-action="refresh" data-ob-focus="refresh"${obState.loading ? ' disabled' : ''}${obState.loading && obState.refreshing ? ' aria-busy="true"' : ''}>새로고침</button>
         </div>
       </header>
       <form class="ob-bar" data-ob-form="bar" novalidate>
@@ -466,22 +476,41 @@ function originBoardPage() {
         <select id="ob-bar-priority" class="ob-select" name="priority">${obPriorityOptions(obState.bar.priority)}</select>
         <label class="ob-sr" for="ob-bar-title">제목</label>
         <input id="ob-bar-title" class="ob-input ob-bar-title" name="title" type="text" required maxlength="${OB_TITLE_MAX}" autocomplete="off" placeholder="${escape(OB_TITLE_PLACEHOLDER)}" value="${escape(obState.bar.title)}">
-        <button type="submit" class="ob-btn ob-btn-primary" data-ob-submit>오리진에 등록</button>
+        <button type="submit" class="ob-btn ob-btn-primary" data-ob-submit${obState.submitting ? ' disabled' : ''}${obState.submitting && obState.submittingForm !== 'modal' ? ' aria-busy="true"' : ''}>오리진에 등록</button>
       </form>
       <div class="ob-body" data-ob-body>${obBody()}</div>
     </section>`;
 }
+function obSyncSubmitButtons(root = null, extraForm = null) {
+  const buttons = new Set();
+  if (typeof document !== 'undefined') {
+    for (const button of document.querySelectorAll?.('[data-ob-form] [data-ob-submit]') || []) buttons.add(button);
+  }
+  for (const button of root?.querySelectorAll?.('[data-ob-form="bar"] [data-ob-submit]') || []) buttons.add(button);
+  for (const button of extraForm?.querySelectorAll?.('[data-ob-submit]') || []) buttons.add(button);
+  for (const button of buttons) {
+    button.disabled = obState.submitting;
+    const formKind = button.closest?.('[data-ob-form]')?.dataset?.obForm || (extraForm?.contains?.(button) ? extraForm.dataset?.obForm : '') || 'bar';
+    const busyHere = obState.submitting && (formKind === 'modal' ? obState.submittingForm === 'modal' : obState.submittingForm !== 'modal');
+    if (busyHere) button.setAttribute('aria-busy', 'true');
+    else button.removeAttribute('aria-busy');
+  }
+}
 function obPaint() {
   obPaintBadges();
   const root = typeof document !== 'undefined' ? document.querySelector?.('[data-ob-root]') : null;
+  obSyncSubmitButtons(root);
   if (!root) return;
   if (!obAllowed()) {
     root.innerHTML = '';
     return;
   }
   const refresh = root.querySelector('.ob-head-actions [data-ob-action="refresh"]');
-  if (refresh) refresh.disabled = obState.loading;
-  for (const button of root.querySelectorAll('[data-ob-form="bar"] [data-ob-submit]')) button.disabled = obState.submitting;
+  if (refresh) {
+    refresh.disabled = obState.loading;
+    if (obState.loading && obState.refreshing) refresh.setAttribute('aria-busy', 'true');
+    else refresh.removeAttribute('aria-busy');
+  }
   const body = root.querySelector('[data-ob-body]');
   if (!body) return;
   const active = document.activeElement;
@@ -518,7 +547,8 @@ async function obSubmitDirective(form) {
   }
   const identity = obState.identity;
   obState.submitting = true;
-  for (const button of form.querySelectorAll('[data-ob-submit]')) button.disabled = true;
+  obState.submittingForm = kind === 'modal' ? 'modal' : 'bar';
+  obSyncSubmitButtons(null, form);
   if (errorBox) errorBox.textContent = '';
   try {
     await api('/api/origin-board/directives', { dept, priority, title, ...(body ? { body } : {}) });
@@ -541,7 +571,8 @@ async function obSubmitDirective(form) {
   } finally {
     if (identity === obIdentity()) {
       obState.submitting = false;
-      for (const button of form.querySelectorAll('[data-ob-submit]')) button.disabled = false;
+      obState.submittingForm = '';
+      obSyncSubmitButtons(null, form);
       obPaint();
     }
   }
@@ -596,7 +627,7 @@ async function obDecide(card, decision, note) {
   if (!['approve', 'hold', 'revise'].includes(decision) || !['유호님께', '설계중'].includes(card.status)) return;
   const body = { cardId: card.id, designFingerprint: card.fingerprint, decision };
   if (note) body.note = note;
-  const ok = await obWrite(`card:${card.id}`, '/api/origin-board/cards/decide', body, '결정을 남겼어요. 다음 PC 동기화에서 오리진 판에 반영돼요.', `cancel-card:${card.id}`);
+  const ok = await obWrite(`card:${card.id}:${decision}`, '/api/origin-board/cards/decide', body, '결정을 남겼어요. 다음 PC 동기화에서 오리진 판에 반영돼요.', `cancel-card:${card.id}`);
   if (ok && decision === 'revise') {
     obState.reviseOpen = '';
     obState.reviseText = '';
@@ -634,7 +665,7 @@ document.addEventListener('click', event => {
   if (action === 'refresh') {
     obState.error = '';
     obState.focus = target.dataset.obFocus || 'refresh';
-    void ensureOriginBoard({ force: true });
+    void ensureOriginBoard({ force: true, fromRefresh: target.dataset.obFocus === 'refresh' });
     return;
   }
   if (action === 'lane') {
@@ -701,7 +732,7 @@ document.addEventListener('click', event => {
   if (action === 'cancel-card') {
     const pending = obActions().get(card.id);
     if (!pending || pending.appliedStatus || pending.dispatchedAt) return;
-    void obWrite(`card:${card.id}`, '/api/origin-board/cards/cancel', { cardId: card.id, ...(pending.actionId ? { actionId: pending.actionId } : {}) }, '결정을 되돌렸어요.', `hold:${card.id}`);
+    void obWrite(`cancel-card:${card.id}`, '/api/origin-board/cards/cancel', { cardId: card.id, ...(pending.actionId ? { actionId: pending.actionId } : {}) }, '결정을 되돌렸어요.', `hold:${card.id}`);
   }
 });
 // 수정 의견은 화면을 다시 그리지 않고 글만 적어 둔다(커서를 잃지 않게).

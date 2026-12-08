@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' blob: https://storage.googleapis.com/synk-path-media/path/; object-src 'none'; base-uri 'none'" />
   <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#16110e" />
+  <meta name="theme-color" content="#0a0a0a" />
   <meta name="synk-visit-scope" content="excluded" />
   <meta name="description" content="서울 연남동 스페셜티 카페에서 우유 알레르기 오트밀크 디카페인 주문 확인, 텀블러 할인 누락과 샷 착오 항의 수습, 단골 원두 분쇄와 선물 포장까지 세 건의 바리스타 응대를 보고 듣고 직접 말하며 먼저 겪어 보는 SYNK PATH 실사 VR 체험입니다." />
   <meta property="og:type" content="website" />
@@ -15,8 +15,8 @@
   <meta property="og:image" content="https://synk.im/path/vr/assets/og/og-cafe.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <title>SYNK PATH | 카페 바리스타 실사 VR</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316110e'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23e2a86b' stroke-width='2.4'/%3E%3Cpath d='M12 14h8v4a4 4 0 0 1-8 0z' fill='%238fc7ad'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=2" />
+  <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="style.css?v=3" />
   <link rel="preload" href="assets/cinema/poster_siwoo.webp" as="image" />
 </head>
 <body class="phase-title">
@@ -68,7 +68,7 @@
       <a class="job-tab" href="/path/airport/">인천공항 체크인</a>
     </nav>
     <div class="title-copy">
-      <span class="brand-badge">SYNK PATH</span>
+      <div class="brand-lockup"><img class="brand-logo-svg" src="assets/brand/synk-master-white.svg" alt="" height="20" /><span class="brand-badge"><span class="sr-only">SYNK </span>PATH</span></div>
       <h1>카페 바리스타</h1>
       <p>서울 연남동 스페셜티 카페, 세 건의 실전 바리스타 응대</p>
       <p id="lang-help" class="lang-help" aria-live="polite"></p>
@@ -131,6 +131,6 @@
   </section>
   </main>
 
-  <script type="module" src="src/app.mjs?v=4"></script>
+  <script type="module" src="src/app.mjs?v=5"></script>
 </body>
 </html>

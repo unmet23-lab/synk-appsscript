@@ -643,12 +643,17 @@ mod tests {
     }
     impl Fixture {
         fn new() -> Self {
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static SEQ: AtomicU64 = AtomicU64::new(0);
             let nonce = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
                 .as_nanos();
-            let root =
-                std::env::temp_dir().join(format!("synk-history-{}-{nonce}", std::process::id()));
+            let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+            let root = std::env::temp_dir().join(format!(
+                "synk-history-{}-{nonce}-{seq}",
+                std::process::id()
+            ));
             Repository::init(&root).unwrap();
             Self { root }
         }

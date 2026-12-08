@@ -17,7 +17,7 @@ const kst날 = (더할일 = 0, 기준 = new Date()) => new Date(기준.getTime()
 const 키값 = 끝 => `sk-ant-api03-test-${끝}`;
 
 /** 키 목록 판 — 키들: [{ 이름, 끝, 만료더할일, ...덮기 }]. 한도키는 늘 하나 둔다(쓰이면 안 된다). */
-function 키판(t, 키들, { 위 = {}, 한도키 = true } = {}) {
+function 키판(t, 키들, { 위 = {}, 한도키 = true, 프로모 = null } = {}) {
   const d = 방(t, 'keys');
   const 항목 = 키들.map(k => {
     const 파일 = `${k.이름}.txt`;
@@ -26,7 +26,16 @@ function 키판(t, 키들, { 위 = {}, 한도키 = true } = {}) {
     return { 이름: k.이름, 키파일: 파일, 갱신일: null, 만료일: 만료더할일 == null ? null : 지역날(만료더할일), 결제수단없음확인: kst날(0), 키지문: 크레딧.키지문계산(키값(끝 || k.이름)), ...덮기 };
   });
   fs.writeFileSync(path.join(d, 'card.txt'), `${키값('card')}\n`);
-  const 목록 = { ...위, 키: 항목, ...(한도키 ? { 한도키: [{ 이름: 'card', 키파일: 'card.txt', 갱신일: null, 한도USD: 50, 결제수단없음확인: kst날(0), 키지문: 크레딧.키지문계산(키값('card')) }] } : {}) };
+  const 프로모항목 = 프로모 && 프로모.map(k => {
+    if (k == null) return k;
+    const 파일 = '키파일' in k ? k.키파일 : `${k.이름}.txt`;
+    if (!('키파일' in k)) fs.writeFileSync(path.join(d, 파일), `${키값(k.끝 || k.이름)}
+`);
+    const { 끝, 만료더할일 = 5, ...덮기 } = k;
+    return { 이름: k.이름, 키파일: 파일, 만료일: 만료더할일 == null ? undefined : 지역날(만료더할일), 자동충전꺼짐확인: kst날(0), 구매잔액0확인: kst날(0),
+      한도USD: 100, 한도시작: new Date(Date.now() - 하루).toISOString(), 키지문: 크레딧.키지문계산(키값(끝 || k.이름)), ...덮기 };
+  });
+  const 목록 = { ...위, 키: 항목, ...(프로모항목 ? { 프로모소진키: 프로모항목 } : {}), ...(한도키 ? { 한도키: [{ 이름: 'card', 키파일: 'card.txt', 갱신일: null, 한도USD: 50, 결제수단없음확인: kst날(0), 키지문: 크레딧.키지문계산(키값('card')) }] } : {}) };
   fs.writeFileSync(path.join(d, '목록.json'), JSON.stringify(목록));
   const 경로 = { 목록경로: path.join(d, '목록.json'), 상태경로: path.join(d, '상태.json'), 기록경로: path.join(d, '기록.jsonl') };
   return { d, 경로, env: { SYNK_CLAUDE_KEYS: 경로.목록경로, SYNK_CLAUDE_KEY_STATE: 경로.상태경로, SYNK_CLAUDE_KEY_LEDGER: 경로.기록경로, NODE_TEST_CONTEXT: 'child' },
@@ -531,7 +540,7 @@ function 받기(m) {
     const 처음바꿈 = JSON.parse(process.env.FAKE_INIT_EDIT || '{}')[누구];
     if (처음바꿈) {
       const 목록 = JSON.parse(fs.readFileSync(process.env.SYNK_CLAUDE_KEYS, 'utf8'));
-      for (const [이름, 값] of Object.entries(처음바꿈)) Object.assign(목록.키.find(k => k.이름 === 이름), 값);
+      for (const [이름, 값] of Object.entries(처음바꿈)) Object.assign([...(목록.키 || []), ...(목록.프로모소진키 || [])].find(k => k.이름 === 이름), 값);
       fs.writeFileSync(process.env.SYNK_CLAUDE_KEYS, JSON.stringify(목록));
     }
     const account = 키 ? { apiKeySource: 계획 === 'wrong-source' ? 'none' : 'ANTHROPIC_API_KEY', apiProvider: 'firstParty', tokenSource: 'none' }
@@ -572,6 +581,7 @@ function 받기(m) {
     error: 'something broke',
     'tool-401': 'Tool error: HTTP 401 Unauthorized at line 401 · http 429 from target',
   }[계획];
+  if (계획 === 'budget') { out({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, total_cost_usd: 1.25, errors: ['Reached maximum budget'] }); process.exit(1); }
   out({ type: 'result', subtype: 결과 ? 'error_during_execution' : 'success', is_error: Boolean(결과), result: 결과 || ('done:' + 누구), total_cost_usd: 0.0125 });
   if (계획 === 'tool-401') process.stderr.write('curl: (22) The requested URL returned error: 401 Unauthorized\\nhttp 429 from target\\n');
   process.exit(결과 ? (계획 === 'error' ? 5 : 1) : 0);
@@ -601,8 +611,8 @@ globalThis.fetch = async (url, init) => {
 };
 `;
 
-function 로컬판(t, 키들, { 폴더들 = ['claude-aaa'], 보드사용률 = 10 } = {}) {
-  const 키 = 키판(t, 키들);
+function 로컬판(t, 키들, { 폴더들 = ['claude-aaa'], 보드사용률 = 10, 프로모 = null } = {}) {
+  const 키 = 키판(t, 키들, { 프로모 });
   const d = 방(t, 'local');
   const subs = path.join(d, 'subs');
   for (const f of 폴더들) fs.mkdirSync(path.join(subs, 'accounts', f), { recursive: true });
@@ -1131,4 +1141,480 @@ test('[r4 병합 P1-3] 크레딧 워커가 작업 파일에 키를 남기고 429
   assert.match(r.stderr, /계정 claude-aaa 실행은 끝났지만 작업 폴더 파일에 앞서 넘긴 API 키가 들어 있다 · .*leak\.txt/);
   assert.equal(r.stdout, '', '키가 남은 채 구독 결과를 냈다');
   키샘없음(r);
+});
+
+// ── 「프로모소진키」(2026-12-09) — 자동 충전 꺼짐 · 구매 잔액 0 확인 + 장부 누적 상한 + --max-budget-usd ──────────
+const 장부쓰기 = (판, 줄들) => fs.writeFileSync(판.경로.기록경로, 줄들.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join('\n') + '\n');
+
+test('프로모소진키 · 형식 · 날짜 확인 · 만료 · 한도USD · 한도시작 · 한도키 충돌 · 이름 중복 · 지문을 fail-closed로 거르고, 통과한 키는 남은한도USD를 담는다', t => {
+  const 지금 = new Date();
+  const 판 = 키판(t, [{ 이름: 'dup', 만료더할일: 2 }, { 이름: 'free', 만료더할일: 4 }], { 프로모: [
+    { 이름: 'promo', 만료더할일: 3 },
+    { 이름: 'dup' },
+    { 이름: 'noAuto', 자동충전꺼짐확인: undefined },
+    { 이름: 'oldAuto', 자동충전꺼짐확인: kst날(-40) },
+    { 이름: 'futureAuto', 자동충전꺼짐확인: kst날(2) },
+    { 이름: 'noZero', 구매잔액0확인: undefined },
+    { 이름: 'oldZero', 구매잔액0확인: kst날(-40) },
+    { 이름: 'futureZero', 구매잔액0확인: kst날(2) },
+    { 이름: 'noExpiry', 만료더할일: null },
+    { 이름: 'expired', 만료더할일: -1 },
+    { 이름: 'noLimit', 한도USD: undefined },
+    { 이름: 'zeroLimit', 한도USD: 0 },
+    { 이름: 'textLimit', 한도USD: '100' },
+    { 이름: 'noStart', 한도시작: undefined },
+    { 이름: 'badStart', 한도시작: 'nope' },
+    { 이름: 'card' },
+    { 이름: 'cardFile', 키파일: 'card.txt', 키지문: 크레딧.키지문계산(키값('card')) },
+    { 이름: 'cardPrint', 끝: 'card' },
+    { 이름: 'excluded', 워커제외: true },
+    { 이름: 'badPrint', 키지문: '0000000000000000' },
+    { 이름: 'noFile', 키파일: '' },
+    null,
+  ] });
+  const 풀 = 크레딧.무료키후보조회(판.env, { 지금, 임박일수: 10 });
+  assert.equal(풀.사용, true);
+  // 「키」의 free와 프로모 promo가 함께 끝 차례로 줄 선다.
+  assert.deepEqual(풀.임박.map(k => k.이름), ['promo', 'free']);
+  const promo = 풀.임박[0];
+  assert.deepEqual([promo.프로모소진, promo.한도USD, promo.남은한도USD], [true, 100, 100]);
+  assert.equal(풀.임박[1].프로모소진, undefined, '「키」 후보에 프로모 표시가 붙었다');
+  const 까닭 = Object.fromEntries(풀.건너뜀.map(x => [x.이름, x.까닭]));
+  // 「키」와 이름이 겹치면 양쪽 다 뺀다.
+  assert.deepEqual(풀.건너뜀.filter(x => x.이름 === 'dup').map(x => x.까닭), ['이름이 겹친다', '프로모소진키 이름이 겹친다']);
+  assert.match(까닭.noAuto, /^프로모소진키 자동충전꺼짐확인 날짜 없음$/);
+  assert.match(까닭.oldAuto, /자동충전꺼짐확인 40일 지남/);
+  assert.match(까닭.futureAuto, /자동충전꺼짐확인이 미래 날짜/);
+  assert.match(까닭.noZero, /구매잔액0확인 날짜 없음/);
+  assert.match(까닭.oldZero, /구매잔액0확인 40일 지남/);
+  assert.match(까닭.futureZero, /구매잔액0확인이 미래 날짜/);
+  assert.match(까닭.noExpiry, /만료일 없음/);
+  assert.match(까닭.expired, /만료$/);
+  for (const n of ['noLimit', 'zeroLimit', 'textLimit']) assert.match(까닭[n], /한도USD 없음/, n);
+  for (const n of ['noStart', 'badStart']) assert.match(까닭[n], /한도시작 없음/, n);
+  assert.match(까닭.card, /한도키와 이름이 겹친다/);
+  assert.match(까닭.cardFile, /한도키와 키 파일이 겹친다/);
+  assert.match(까닭.cardPrint, /한도키와 키 값\(지문\)이 겹친다/);
+  assert.match(까닭.excluded, /워커제외/);
+  assert.match(까닭.badPrint, /키 파일이 없거나 키지문이 맞지 않는다/);
+  assert.match(까닭.noFile, /키파일 없음/);
+  assert.match(까닭['프로모 22번'], /항목 꼴이 틀렸다/);
+  assert.ok(!JSON.stringify(풀).includes('sk-ant'));
+  // 하루 뒤(KST)까지의 확인 날짜는 받는다.
+  const 판2 = 키판(t, [], { 프로모: [{ 이름: 'edge', 자동충전꺼짐확인: kst날(1), 구매잔액0확인: kst날(-39) }] });
+  assert.deepEqual(크레딧.무료키후보조회(판2.env, { 지금 }).임박.map(k => k.이름), ['edge']);
+});
+
+test('프로모소진키 · 배열이 아니면 풀 전체를 닫고, 없으면 기존 「키」 동작 그대로다', t => {
+  const 판 = 키판(t, [{ 이름: 'free', 만료더할일: 2 }], { 위: { 프로모소진키: { 이름: 'x' } } });
+  const 풀 = 크레딧.무료키후보조회(판.env);
+  assert.deepEqual([풀.사용, 풀.까닭], [false, '키 목록의 「프로모소진키」 형식이 틀렸다']);
+  const 판2 = 키판(t, [{ 이름: 'free', 만료더할일: 2 }], { 위: { 프로모소진키: null } });
+  assert.deepEqual(크레딧.무료키후보조회(판2.env).임박.map(k => k.이름), ['free']);
+});
+
+test('프로모소진키 · 장부는 한도시작 이전 줄을 무시하고 이후 추정USD만 빼며, 남은 상한이 $0.50 밑이면 안전상한 도달로 뺀다', t => {
+  const 시작 = new Date(Date.now() - 3600 * 1000);
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'promo', 한도시작: 시작.toISOString(), 한도USD: 100 }, { 이름: 'spent', 한도시작: 시작.toISOString(), 한도USD: 10 }] });
+  const 앞 = new Date(시작.getTime() - 1000).toISOString(), 뒤 = new Date(시작.getTime() + 1000).toISOString();
+  장부쓰기(판, [
+    { 시각: 앞, 키이름: 'promo', 추정USD: 80 },
+    { 시각: 뒤, 키이름: 'promo', 추정USD: 12.5 },
+    { 시각: 뒤, 키이름: 'promo', 추정USD: 0.01 },
+    { 시각: 뒤, 키이름: 'promo', 추정USD: null },
+    { 시각: 뒤, 키이름: 'promo', 추정USD: -5 },
+    { 시각: 'bad', 키이름: 'promo', 추정USD: 7 },
+    { 시각: 뒤, 키이름: 'other', 추정USD: 40 },
+    '',
+    { 시각: 뒤, 키이름: 'spent', 추정USD: 9.6 },
+  ]);
+  const 풀 = 크레딧.무료키후보조회(판.env);
+  assert.deepEqual(풀.임박.map(k => [k.이름, k.남은한도USD]), [['promo', 87.49]]);
+  assert.match(풀.건너뜀.find(x => x.이름 === 'spent').까닭, /안전상한 도달/);
+  assert.equal(크레딧.프로모최소잔액USD, 0.5);
+  // 점검 요약 · 표시에 남은 상한이 나온다(키 값 · 경로 없음).
+  const 요약 = 크레딧.크레딧점검요약(판.env);
+  assert.deepEqual(요약.임박[0], { 이름: 'promo', 남은일: 요약.임박[0].남은일, 끝: 요약.임박[0].끝, 프로모소진: true, 남은한도USD: 87.49 });
+  assert.ok(!JSON.stringify(요약).includes(판.d));
+  assert.match(크레딧.크레딧표시(풀.임박[0]), /^API promo\(D-\d+ · 상한\$87\.49\)$/);
+  assert.match(크레딧.크레딧표시({ 이름: 'free', 남은일: 2.5 }), /^API free\(D-3\)$/);
+});
+
+test('프로모소진키 · 깨진 장부 줄이나 읽을 수 없는 장부면 그 프로모 키만 빼고 「키」는 그대로 쓴다', t => {
+  const 판 = 키판(t, [{ 이름: 'free', 만료더할일: 2 }], { 프로모: [{ 이름: 'promo' }] });
+  장부쓰기(판, [{ 시각: new Date().toISOString(), 키이름: 'promo', 추정USD: 1 }, '{"깨진']);
+  const 풀 = 크레딧.무료키후보조회(판.env);
+  assert.deepEqual(풀.임박.map(k => k.이름), ['free']);
+  assert.match(풀.건너뜀.find(x => x.이름 === 'promo').까닭, /사용 기록 형식이 깨졌다/);
+  // 기록 경로가 폴더(읽기 실패)여도 fail-closed다.
+  const 폴더 = path.join(판.d, 'ledger-dir');
+  fs.mkdirSync(폴더);
+  const 풀2 = 크레딧.무료키후보조회({ ...판.env, SYNK_CLAUDE_KEY_LEDGER: 폴더 });
+  assert.match(풀2.건너뜀.find(x => x.이름 === 'promo').까닭, /사용 기록을 읽지 못했다/);
+  assert.deepEqual(풀2.임박.map(k => k.이름), ['free']);
+  // 장부 파일이 아예 없으면 누적 0이다.
+  fs.rmSync(판.경로.기록경로, { force: true });
+  assert.equal(크레딧.무료키후보조회(판.env).임박.find(k => k.이름 === 'promo').남은한도USD, 100);
+});
+
+test('크레딧인자 · 후보가 없거나 남은한도가 없으면 예전과 같고, 프로모면 --max-budget-usd를 남은한도에서 여유를 뺀 값으로 좁혀 부른 쪽 인자 앞에 건다(큰 호출자 값은 내리고 작은 값은 둔다)', () => {
+  const 바탕 = ['-p', '--model', 'm', '--permission-mode', 'auto', '--setting-sources', 'user', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose'];
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--x'] }), [...바탕, '--x']);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--max-budget-usd', '3'] }, null), [...바탕, '--max-budget-usd', '3']);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm' }, { 이름: 'free' }), 바탕);
+  const 프로모 = { 프로모소진: true, 남은한도USD: 170.609 };
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--x'] }, 프로모), [...바탕, '--max-budget-usd', '170.10', '--x']);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--max-budget-usd', '500', '--x'] }, 프로모), [...바탕, '--max-budget-usd', '170.10', '--x']);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--max-budget-usd=5', '--x', '--max-budget-usd', '900'] }, 프로모), [...바탕, '--max-budget-usd', '5.00', '--x']);
+  // 0 이하 · 수가 아닌 · 값 없는 --max-budget-usd는 크레딧 실행이 거부한다.
+  for (const 넘길 of [['--max-budget-usd', '0'], ['--max-budget-usd=-1'], ['--max-budget-usd', 'abc'], ['--max-budget-usd'], ['--max-budget-usd', 'Infinity']]) {
+    assert.match(크레딧.크레딧넘길까닭(넘길), /--max-budget-usd/, 넘길.join(' '));
+  }
+  assert.equal(크레딧.크레딧넘길까닭(['--max-budget-usd', '2.5']), null);
+  assert.equal(크레딧.크레딧막힘종류({ is_error: true, code: 1, 예산초과: true }), '소진');
+  assert.equal(크레딧.크레딧막힘종류({ is_error: true, code: 1, 예산초과: false, 결과: 'x' }), null);
+});
+
+test('한번돌리기크레딧 · 프로모 남은 상한이 부족하면 띄우지 않고, error_max_budget_usd는 남은한도가 상한을 정했을 때만 예산초과다', async t => {
+  let 띄움 = 0;
+  const 부족 = await 크레딧.한번돌리기크레딧({ 띄우기: () => { 띄움++; throw new Error('띄우면 안 된다'); }, 지시문: 'x', 옵션: { model: 'm', 넘길: [] }, 후보: { 프로모소진: true, 남은한도USD: 0.3 } });
+  assert.deepEqual([띄움, 부족.code, 부족.막힘, 부족.막힘사유], [0, 1, '확인실패', '프로모소진키 남은 안전상한 부족']);
+  const 없음 = await 크레딧.한번돌리기크레딧({ 띄우기: () => { 띄움++; throw new Error('x'); }, 지시문: 'x', 옵션: { model: 'm', 넘길: [] }, 후보: { 프로모소진: true } });
+  assert.deepEqual([띄움, 없음.막힘사유], [0, '프로모소진키 남은 안전상한 부족']);
+  const d = 방(t, 'budget');
+  const 대본 = path.join(d, 'b.js');
+  fs.writeFileSync(대본, `
+const out = o => process.stdout.write(JSON.stringify(o) + '\\n');
+require('fs').writeFileSync(process.argv[2], JSON.stringify(process.argv.slice(3)));
+let buf = '';
+process.stdin.on('data', x => { buf += x; let i; while ((i = buf.indexOf('\\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) got(JSON.parse(l)); } });
+function got(m) {
+  if (m.type === 'control_request') return out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { account: { apiKeySource: 'ANTHROPIC_API_KEY', apiProvider: 'firstParty' }, current_permission_mode: 'auto' } } });
+  out({ type: 'system', subtype: 'init', apiKeySource: 'ANTHROPIC_API_KEY', permissionMode: 'auto', model: 'm', session_id: 's' });
+  out({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, total_cost_usd: 2.5, errors: [] });
+  process.exit(1);
+}
+`);
+  const 인자파일 = path.join(d, 'args.json');
+  const { spawn } = require('node:child_process');
+  const 돌기 = (넘길, 후보) => {
+    const 원래 = process.stderr.write;
+    process.stderr.write = () => true;
+    return 크레딧.한번돌리기크레딧({ 띄우기: (args, stdio) => spawn(process.execPath, [대본, 인자파일, ...args], { stdio }), 지시문: 'x', 옵션: { model: 'm', 넘길 }, 후보 })
+      .finally(() => { process.stderr.write = 원래; });
+  };
+  const 묶음 = await 돌기([], { 프로모소진: true, 남은한도USD: 2.5 });
+  assert.deepEqual([묶음.예산초과, 묶음.비용USD, 크레딧.크레딧막힘종류(묶음)], [true, 2.5, '소진']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(인자파일, 'utf8')).slice(-2), ['--max-budget-usd', '2.00']);
+  // 부른 쪽 예산(1)이 더 작으면 그 예산이 다한 것이다 — 키 소진으로 보지 않는다.
+  const 호출자 = await 돌기(['--max-budget-usd', '1'], { 프로모소진: true, 남은한도USD: 2.5 });
+  assert.deepEqual([호출자.예산초과, 크레딧.크레딧막힘종류(호출자)], [false, null]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(인자파일, 'utf8')).slice(-2), ['--max-budget-usd', '1.00']);
+  // 「키」 후보는 예전처럼 인자를 바꾸지 않고 예산 초과를 소진으로 보지 않는다.
+  const 키 = await 돌기([], { 이름: 'free' });
+  assert.deepEqual([키.예산초과, 크레딧.크레딧막힘종류(키)], [false, null]);
+  assert.ok(!JSON.parse(fs.readFileSync(인자파일, 'utf8')).includes('--max-budget-usd'));
+});
+
+test('키표시 · 프로모소진키의 소진은 만료일 다음 0시까지(적어도 내일까지) 풀리지 않고, 키오류 표시도 남는다', t => {
+  const 지금 = new Date();
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'promo', 만료더할일: 5 }, { 이름: 'today', 만료더할일: 0 }, { 이름: 'bad', 만료더할일: 5 }] });
+  const 풀 = 크레딧.무료키후보조회(판.env, { 지금 });
+  const 찾기 = n => 풀.임박.find(k => k.이름 === n);
+  assert.equal(크레딧.키표시(찾기('promo'), '소진', 판.경로, { 지금 }), true);
+  assert.equal(크레딧.키표시(찾기('today'), '소진', 판.경로, { 지금 }), true);
+  assert.equal(크레딧.키표시(찾기('bad'), '키오류', 판.경로, { 지금 }), true);
+  const 상태 = 판.상태();
+  const 만료다음 = new Date(지금.getFullYear(), 지금.getMonth(), 지금.getDate() + 6);
+  assert.equal(상태.promo.풀림, 만료다음.toISOString());
+  assert.ok(new Date(상태.today.풀림).getTime() >= 지금.getTime() + 하루, '오늘 만료 키를 하루 안에 다시 풀었다');
+  assert.equal(상태.bad.상태, '키오류');
+  const 다시 = 크레딧.무료키후보조회(판.env, { 지금 });
+  assert.deepEqual(다시.임박, []);
+  // 지문이 다른 후보로는 표시하지 않는다.
+  assert.equal(크레딧.키표시({ ...찾기('promo'), 지문: '0000000000000000' }, '소진', 판.경로, { 지금 }), false);
+});
+
+test('1단계 · 프로모소진키를 구독보다 먼저 --max-budget-usd 남은한도로 돌리고 비용을 장부에 남긴다', t => {
+  const 판 = 로컬판(t, [], { 프로모: [{ 이름: 'promo', 만료더할일: 3, 한도USD: 50 }] });
+  장부쓰기(판.키, [{ 시각: new Date().toISOString(), 키이름: 'promo', 추정USD: 10 }]);
+  const r = 판.돌기();
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout.trim(), 'done:key-promo');
+  assert.deepEqual(r.인증, [], '프로모 키로 끝났는데 구독 auth status를 봤다');
+  const args = r.실행[0].args;
+  const 자리 = args.indexOf('--max-budget-usd');
+  assert.ok(자리 >= 0, `--max-budget-usd가 없다: ${args.join(' ')}`);
+  const 상한 = Number(args[자리 + 1]);
+  // 남은한도(약 $39.99)에서 CLI 초과분 여유 $0.50을 뺀 값을 넘긴다(GA4).
+  assert.ok(상한 <= 39.5 && 상한 >= 39.48, `상한 ${상한}`);
+  assert.match(r.stderr, /API promo\(D-\d+ · 상한\$(?:40\.00|39\.9\d)\)/);
+  const 비용 = 판.키.기록().find(x => x.용도 === 'opus-worker:local');
+  assert.deepEqual([비용.키이름, 비용.추정USD, 비용.키지문], ['promo', 0.0125, 크레딧.키지문계산(키값('promo'))]);
+  키샘없음(r);
+});
+
+test('프로모소진키가 실행 중 남은 상한(error_max_budget_usd)에 닿으면 비용을 남기고 만료일까지 소진 표시한 뒤 구독이 이어 받는다', t => {
+  const 판 = 로컬판(t, [], { 프로모: [{ 이름: 'promo', 만료더할일: 3, 한도USD: 5 }] });
+  const r = 판.돌기({ 계획: { 'key-promo': 'budget' } });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.지시.map(x => x.누구), ['key-promo', 'claude-aaa']);
+  assert.ok(r.지시[1].prompt.startsWith('앞 워커가'));
+  const 표시 = 판.키.상태().promo;
+  const 오늘 = new Date();
+  assert.equal(표시.상태, '소진');
+  assert.equal(표시.풀림, new Date(오늘.getFullYear(), 오늘.getMonth(), 오늘.getDate() + 4).toISOString());
+  assert.equal(판.키.기록().find(x => x.용도 === 'opus-worker:local').추정USD, 1.25);
+  assert.match(r.stderr, /API promo 크레딧 소진/);
+  키샘없음(r);
+});
+
+test('「키」 후보 실행 인자에는 --max-budget-usd가 붙지 않는다(기존 계약 그대로)', t => {
+  const 판 = 로컬판(t, [{ 이름: 'soon', 만료더할일: 3 }]);
+  const r = 판.돌기();
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(!r.실행[0].args.includes('--max-budget-usd'));
+});
+
+// ── promo-drain-20261209 교차 검수 GA1~GA9 ───────────────────────────────────
+test('GA1 · 프로모 누적은 이름이 달라도 같은 키지문 줄을 더하고, 「키」에 프로모와 같은 파일 · 같은 키 값을 넣으면 그 「키」 항목을 빼며, 프로모끼리 겹치면 양쪽 다 뺀다', t => {
+  const 지문 = 끝 => 크레딧.키지문계산(키값(끝));
+  const 판 = 키판(t, [
+    { 이름: 'sameFile', 키파일: 'promo.txt', 끝: 'promo', 만료더할일: 2 },
+    { 이름: 'sameValue', 끝: 'promo', 만료더할일: 2 },
+    { 이름: 'free', 만료더할일: 2 },
+  ], { 프로모: [
+    { 이름: 'promo' },
+    { 이름: 'p1' }, { 이름: 'p2', 키파일: 'p1.txt', 끝: 'p1' },
+    { 이름: 'p3', 끝: 'same' }, { 이름: 'p4', 끝: 'same' },
+  ] });
+  장부쓰기(판, [
+    { 시각: new Date().toISOString(), 키이름: 'renamed', 키지문: 지문('promo').toUpperCase(), 추정USD: 30 },
+    { 시각: new Date().toISOString(), 키이름: 'other', 키지문: 지문('free'), 추정USD: 50 },
+  ]);
+  const 풀 = 크레딧.무료키후보조회(판.env);
+  assert.deepEqual(풀.임박.map(k => [k.이름, k.남은한도USD ?? null]), [['free', null], ['promo', 70]]);
+  const 까닭 = Object.fromEntries(풀.건너뜀.map(x => [x.이름, x.까닭]));
+  assert.equal(까닭.sameFile, '프로모소진키와 키 파일/지문이 겹친다');
+  assert.equal(까닭.sameValue, '프로모소진키와 키 파일/지문이 겹친다');
+  for (const n of ['p1', 'p2', 'p3', 'p4']) assert.equal(까닭[n], '프로모소진키 서로 키 파일/지문이 겹친다', n);
+  // 키지문 없이 실제 파일 값만 같은 「키」 항목도 뺀다(파일에서 계산한 지문).
+  const 판2 = 키판(t, [{ 이름: 'hidden', 끝: 'promo', 키지문: 지문('promo'), 만료더할일: 2 }], { 프로모: [{ 이름: 'promo', 키지문: 지문('promo') }] });
+  assert.equal(크레딧.무료키후보조회(판2.env).건너뜀.find(x => x.이름 === 'hidden').까닭, '프로모소진키와 키 파일/지문이 겹친다');
+});
+
+test('GA1 · 크레딧비용기록 · 키사전확인 기록에 키지문이 함께 남는다', async t => {
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'promo' }] });
+  assert.equal(크레딧.크레딧비용기록(판.경로, { 키이름: 'promo', 키지문: 'ABCDEF0123456789', model: 'm', 비용USD: 1 }), true);
+  assert.equal(크레딧.크레딧비용기록(판.경로, { 키이름: 'x', 키지문: 'nope', model: 'm', 비용USD: 1 }), true);
+  const 후보 = 크레딧.무료키후보조회(판.env).임박[0];
+  const 확인 = await 크레딧.키사전확인(후보, 판.경로, { fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ usage: { input_tokens: 8, output_tokens: 1 } }) }) });
+  assert.equal(확인.됨, true, 확인.사유);
+  const 줄 = 판.기록();
+  assert.equal(줄[0].키지문, 'abcdef0123456789');
+  assert.equal('키지문' in 줄[1], false, '꼴이 틀린 키지문을 적었다');
+  assert.equal(줄.find(x => x.용도 === '키확인:opus-worker').키지문, 후보.지문);
+});
+
+test('GA2 · 지시문 직전 재확인은 「키」가 프로모소진키로 바뀌었거나 프로모 남은 상한이 줄었으면 거절하고, 사전 확인 자신의 1토큰 비용으로는 거절하지 않는다', async t => {
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'promo' }] });
+  const 후보 = 크레딧.무료키후보조회(판.env).임박[0];
+  // 「키」 후보로 띄웠는데 지금은 프로모다 — 예산 인자 없이 띄운 실행이다.
+  const 키였던 = { ...후보 }; delete 키였던.프로모소진; delete 키였던.남은한도USD; delete 키였던.전달상한USD;
+  assert.match(크레딧.지시문직전키확인(키였던, 판.경로).사유, /키가 프로모소진키로 바뀌어 예산 인자 없이 보낼 수 없다/);
+  assert.match(크레딧.지시문직전키확인({ ...후보, 남은한도USD: undefined }, 판.경로).사유, /프로모소진키 남은 안전상한이 줄어들어 다시 준비해야 한다/);
+  // 사전 확인 뒤 다시 읽은 후보(확인 비용을 뺀 남은한도)로는 통과한다 — 비용이 4자리 반올림에 묻히지 않게 사용량을 키운다.
+  const 확인 = await 크레딧.키사전확인(후보, 판.경로, { fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ usage: { input_tokens: 200000, output_tokens: 1 } }) }) });
+  assert.equal(확인.됨, true, 확인.사유);
+  assert.ok(확인.후보.남은한도USD < 후보.남은한도USD, '1토큰 확인 비용이 남은한도에 빠지지 않았다');
+  assert.equal(크레딧.지시문직전키확인(확인.후보, 판.경로), null);
+  // 그 뒤 다른 실행이 같은 키를 썼으면 남은 상한이 줄었다 — 걸어 둔 --max-budget-usd가 낡았다.
+  fs.appendFileSync(판.경로.기록경로, `${JSON.stringify({ 시각: new Date().toISOString(), 키이름: 'promo', 추정USD: 2 })}\n`);
+  const 걸림 = 크레딧.지시문직전키확인(확인.후보, 판.경로);
+  assert.equal(걸림.종류, '확인실패');
+  assert.match(걸림.사유, /프로모소진키 남은 안전상한이 줄어들어 다시 준비해야 한다/);
+});
+
+test('GA2 · 두 워커 모두 지시문 직전 확인에 실제 스폰에 넘긴 후보(확인.후보)를 넘긴다', () => {
+  const 로컬 = fs.readFileSync(path.join(__dirname, '..', 'tools', '오푸스워커.js'), 'utf8');
+  assert.match(로컬, /const 띄울후보 = 확인\.후보 \|\| 후보;/);
+  assert.match(로컬, /지시문직전키확인\(띄울후보, 계획\.경로\)/);
+  assert.match(로컬, /한번돌리기크레딧\(\{[^}]*후보: 띄울후보/);
+  const 원격글 = fs.readFileSync(path.join(__dirname, '..', 'tools', '원격오푸스워커.js'), 'utf8');
+  assert.match(원격글, /지시문직전키확인\(확인\.후보 \|\| 계정\.크레딧, 계획\.경로\)/);
+});
+
+test('GA3 · r2 GA1/GA8 · bare -- 뒤나 --append-system-prompt -- 뒤의 --max-budget-usd · --agents도 끝까지 검사·정리하고, 프로모 예산은 -- 앞에 건다', () => {
+  const 바탕 = ['-p', '--model', 'm', '--permission-mode', 'auto', '--setting-sources', 'user', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose'];
+  const 프로모 = { 프로모소진: true, 남은한도USD: 10 };
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--append-system-prompt', '--', '--max-budget-usd', '50'] }, 프로모),
+    [...바탕, '--max-budget-usd', '9.50', '--append-system-prompt', '--']);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--x', '--', '--max-budget-usd', '999'] }, 프로모),
+    [...바탕, '--max-budget-usd', '9.50', '--x', '--']);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--max-budget-usd', '3', '--', '--max-budget-usd=50'] }, 프로모),
+    [...바탕, '--max-budget-usd', '3.00', '--']);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--', '--'] }, 프로모),
+    [...바탕, '--max-budget-usd', '9.50', '--', '--']);
+  assert.match(크레딧.크레딧넘길까닭(['--append-system-prompt', '--', '--max-budget-usd', '0']), /--max-budget-usd/);
+  assert.match(크레딧.크레딧넘길까닭(['--append-system-prompt', '--', '--agents', '{}']), /--agents/);
+  assert.match(크레딧.크레딧넘길까닭(['--agents', '{}', '--']), /--agents/);
+});
+
+test('GA4 · 프로모는 남은 $1.00 이상일 때만 쓰고, --max-budget-usd에는 여유 $0.50을 뺀 전달상한을 넘긴다', async t => {
+  assert.equal(크레딧.프로모예산여유USD, 0.5);
+  const 시작 = new Date(Date.now() - 3600 * 1000).toISOString();
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'edge', 한도USD: 5, 한도시작: 시작 }, { 이름: 'short', 한도USD: 5, 한도시작: 시작 }] });
+  장부쓰기(판, [{ 시각: new Date().toISOString(), 키이름: 'edge', 추정USD: 4 }, { 시각: new Date().toISOString(), 키이름: 'short', 추정USD: 4.01 }]);
+  const 풀 = 크레딧.무료키후보조회(판.env);
+  assert.deepEqual(풀.임박.map(k => [k.이름, k.남은한도USD, k.전달상한USD]), [['edge', 1, 0.5]]);
+  assert.match(풀.건너뜀.find(x => x.이름 === 'short').까닭, /안전상한 도달\(남은 \$0\.99\)/);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: [] }, 풀.임박[0]).slice(-2), ['--max-budget-usd', '0.50']);
+  // 전달상한USD가 없으면 남은한도에서 여유를 빼 계산한다.
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: [] }, { 프로모소진: true, 남은한도USD: 3.333 }).slice(-2), ['--max-budget-usd', '2.83']);
+  let 띄움 = 0;
+  const r = await 크레딧.한번돌리기크레딧({ 띄우기: () => { 띄움++; throw new Error('띄우면 안 된다'); }, 지시문: 'x', 옵션: { model: 'm', 넘길: [] }, 후보: { 프로모소진: true, 남은한도USD: 0.99 } });
+  assert.deepEqual([띄움, r.막힘사유], [0, '프로모소진키 남은 안전상한 부족']);
+});
+
+test('GA5 · 한도시작 뒤 그 키(이름 또는 지문)의 claude -p 실행 줄에 비용이 없으면 그 프로모 키를 빼고, 한도시작 앞 줄이나 다른 출처는 막지 않는다', t => {
+  const 시작 = new Date(Date.now() - 3600 * 1000);
+  const 지문 = 끝 => 크레딧.키지문계산(키값(끝));
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'byName', 한도시작: 시작.toISOString() }, { 이름: 'byPrint', 한도시작: 시작.toISOString() }, { 이름: 'old', 한도시작: 시작.toISOString() }] });
+  const 뒤 = new Date(시작.getTime() + 1000).toISOString(), 앞 = new Date(시작.getTime() - 1000).toISOString();
+  장부쓰기(판, [
+    { 시각: 뒤, 키이름: 'byName', 출처: 'claude-p', 추정USD: null },
+    { 시각: 뒤, 키이름: 'renamed', 키지문: 지문('byPrint'), 출처: 'claude-p' },
+    { 시각: 앞, 키이름: 'old', 출처: 'claude-p', 추정USD: null },
+    { 시각: 뒤, 키이름: 'old', 추정USD: null },
+  ]);
+  const 풀 = 크레딧.무료키후보조회(판.env);
+  assert.deepEqual(풀.임박.map(k => k.이름), ['old']);
+  for (const n of ['byName', 'byPrint']) assert.equal(풀.건너뜀.find(x => x.이름 === n).까닭, '프로모소진키 비용 미확인 실행 이력이 있어 안전상한을 알 수 없다', n);
+});
+
+test('GA5 · 로컬 워커는 신호 종료를 보기 전에 크레딧 비용(모르면 null)을 먼저 남긴다', () => {
+  const 글 = fs.readFileSync(path.join(__dirname, '..', 'tools', '오푸스워커.js'), 'utf8').split('\r\n').join('\n');
+  const 실행 = 글.indexOf('await 한번돌리기크레딧({ 값: 확인.값');
+  assert.ok(실행 > 0);
+  const 기록 = 글.indexOf('무료크레딧.크레딧비용기록(', 실행), 신호 = 글.indexOf('if (임대.신호종료중) return 1;', 실행);
+  assert.ok(기록 > 0 && 신호 > 0 && 기록 < 신호, '신호 종료 검사가 비용 기록보다 앞선다');
+  assert.match(글.slice(기록, 신호), /키지문: 후보\.지문/);
+});
+
+test('GA6 · 프로모 한도시작이 미래 시각이면 뺀다', t => {
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'future', 한도시작: new Date(Date.now() + 3600 * 1000).toISOString() }, { 이름: 'ok' }] });
+  const 풀 = 크레딧.무료키후보조회(판.env);
+  assert.deepEqual(풀.임박.map(k => k.이름), ['ok']);
+  assert.equal(풀.건너뜀.find(x => x.이름 === 'future').까닭, '프로모소진키 한도시작이 미래 시각');
+});
+
+test('GA7 · 0.01 밑의 --max-budget-usd는 거절하고, 예산은 내림만 해 호출자 값을 올리지 않는다', () => {
+  for (const v of ['0.005', '0.0099', '.001']) {
+    assert.equal(크레딧.크레딧넘길까닭(['--max-budget-usd', v]), '--max-budget-usd 값은 0.01 이상이어야 한다', v);
+    assert.equal(크레딧.크레딧넘길까닭([`--max-budget-usd=${v}`]), '--max-budget-usd 값은 0.01 이상이어야 한다', v);
+  }
+  assert.equal(크레딧.크레딧넘길까닭(['--max-budget-usd', '0.01']), null);
+  const 프로모 = { 프로모소진: true, 남은한도USD: 10 };
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--max-budget-usd', '0.01'] }, 프로모).slice(-2), ['--max-budget-usd', '0.01']);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--max-budget-usd', '0.019'] }, 프로모).slice(-2), ['--max-budget-usd', '0.01']);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--max-budget-usd', '0.29'] }, 프로모).slice(-2), ['--max-budget-usd', '0.29']);
+});
+
+test('GA8 · 프로모소진키에 갱신일이 적혀 있어도 소진 풀림은 갱신일이 아니라 만료일 다음 0시다', t => {
+  const 지금 = new Date();
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'promo', 만료더할일: 20, 갱신일: ((지금.getDate() + 1) % 28) + 1 }] });
+  const 후보 = 크레딧.무료키후보조회(판.env, { 지금, 임박일수: 30 }).임박[0];
+  assert.equal(후보.이름, 'promo');
+  assert.equal(크레딧.키표시(후보, '소진', 판.경로, { 지금 }), true);
+  assert.equal(판.상태().promo.풀림, new Date(지금.getFullYear(), 지금.getMonth(), 지금.getDate() + 21).toISOString());
+});
+
+// ── promo-drain-20261209-r2 재검수 회귀 시험 ───────────────────────────────────
+test('r2 GA2 · GA11 · 센트 경계 바로 아래의 예산은 부동소수점 보정으로 올림되지 않고 정확히 내림된다', () => {
+  const 프로모 = { 프로모소진: true, 남은한도USD: 10 };
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--max-budget-usd', String(0.3 - 0.1)] }, 프로모).slice(-2), ['--max-budget-usd', '0.19']);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--max-budget-usd', '0.289999999999'] }, 프로모).slice(-2), ['--max-budget-usd', '0.28']);
+  assert.deepEqual(크레딧.크레딧인자({ model: 'm', 넘길: ['--max-budget-usd', '0.29'] }, 프로모).slice(-2), ['--max-budget-usd', '0.29']);
+  assert.match(크레딧.크레딧넘길까닭(['--max-budget-usd', '0.009999999999999999']), /--max-budget-usd/);
+});
+
+test('r2 GA3 · 스폰 전 키사전확인은 잔액이 $10에서 $8로 줄어도 새 상한으로 통과하고, $1 밑으로 떨어지면 거절한다', async t => {
+  const 시작 = new Date(Date.now() - 3600 * 1000).toISOString();
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'promo', 한도USD: 10, 한도시작: 시작 }] });
+  const 후보 = 크레딧.무료키후보조회(판.env).임박[0];
+  assert.equal(후보.남은한도USD, 10);
+  // 다른 워커가 $2를 써서 남은한도가 $8이 된 상태에서 스폰 전 사전 확인은 통과하고 최신 상한($8)을 돌려준다.
+  장부쓰기(판, [{ 시각: new Date().toISOString(), 키이름: 'promo', 키지문: 후보.지문, 추정USD: 2 }]);
+  const ok = await 크레딧.키사전확인(후보, 판.경로, { fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ usage: { input_tokens: 8, output_tokens: 1 } }) }) });
+  assert.equal(ok.됨, true, ok.사유);
+  assert.ok(ok.후보.남은한도USD <= 8 && ok.후보.남은한도USD > 7.99, `남은한도 ${ok.후보.남은한도USD}`);
+  // 반면 스폰 뒤 지시문직전키확인은 여전히 상한 감소를 거절한다.
+  assert.match(크레딧.지시문직전키확인(후보, 판.경로).사유, /남은 안전상한이 줄어들어/);
+  // 잔액이 $9.5 소비돼 $0.5만 남으면 스폰 전 사전 확인도 거절한다.
+  장부쓰기(판, [{ 시각: new Date().toISOString(), 키이름: 'promo', 키지문: 후보.지문, 추정USD: 9.5 }]);
+  const no = await 크레딧.키사전확인(후보, 판.경로, { fetch: async () => { throw new Error('호출하면 안 된다'); } });
+  assert.equal(no.됨, false);
+  assert.match(no.사유, /안전상한 도달/);
+});
+
+test('r2 GA4 · 행에 키지문이 적혀 있으면 이름이 같아도 다른 지문(옛 키)의 비용·미확인 이력이 새 키를 막지 않는다', t => {
+  const 시작 = new Date(Date.now() - 3600 * 1000).toISOString();
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'promo', 끝: 'new-key', 한도USD: 10, 한도시작: 시작 }] });
+  const 옛지문 = 크레딧.키지문계산(키값('old-key'));
+  장부쓰기(판, [
+    { 시각: new Date().toISOString(), 키이름: 'promo', 키지문: 옛지문, 출처: 'claude-p', 추정USD: null },
+    { 시각: new Date().toISOString(), 키이름: 'promo', 키지문: 옛지문, 추정USD: 9.8 },
+  ]);
+  const 풀 = 크레딧.무료키후보조회(판.env);
+  assert.deepEqual(풀.임박.map(k => [k.이름, k.남은한도USD]), [['promo', 10]]);
+});
+
+test('r2 GA7 · 초기화·실행 중 한도USD를 $2에서 $10으로 올린 뒤 옛 상한($1.50) 예산초과에 닿으면 영구 소진 표시하지 않는다', t => {
+  const 시작 = new Date(Date.now() - 3600 * 1000).toISOString();
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'promo', 한도USD: 2, 한도시작: 시작 }] });
+  const 띄울후보 = 크레딧.무료키후보조회(판.env).임박[0];
+  // 한도를 $10으로 올리고 실행 비용 $1.51 기록 — $8.49가 남았으므로 소진 표시하지 않는다.
+  const 목록 = JSON.parse(fs.readFileSync(판.경로.목록경로, 'utf8'));
+  목록.프로모소진키[0].한도USD = 10;
+  fs.writeFileSync(판.경로.목록경로, JSON.stringify(목록));
+  장부쓰기(판, [{ 시각: new Date().toISOString(), 키이름: 'promo', 키지문: 띄울후보.지문, 출처: 'claude-p', 추정USD: 1.51 }]);
+  assert.equal(크레딧.예산초과소진표시인가(띄울후보, 판.경로), false);
+  // 로컬 end-to-end: 초기화 중 한도USD를 $2 → $10으로 올리고 budget(error_max_budget_usd)이 나도 상태 파일에 소진을 적지 않는다.
+  const 로컬 = 로컬판(t, [], { 프로모: [{ 이름: 'promo', 만료더할일: 3, 한도USD: 2 }] });
+  const r = 로컬.돌기({
+    계획: { 'key-promo': 'budget' },
+    처음바꿈: { 'key-promo': { promo: { 한도USD: 10 } } },
+  });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(로컬.키.상태().promo, undefined, '한도 상향 뒤 옛 예산 초과에 영구 소진 표시를 남겼다');
+  assert.match(r.stderr, /한도 상향으로 소진 표시 생략/);
+});
+
+test('r2 GA10 · 프로모 실행 전 예약 줄은 정산 시 풀리고, 사후 기록이 누락되거나 실패하면 다음 실행을 fail-closed로 막으며 예약 쓰기 실패 시 지시문을 보내지 않는다', t => {
+  const 시작 = new Date(Date.now() - 3600 * 1000).toISOString();
+  const 판 = 키판(t, [], { 프로모: [{ 이름: 'promo', 한도USD: 10, 한도시작: 시작 }] });
+  const 후보 = 크레딧.무료키후보조회(판.env).임박[0];
+  // ① 실행 전 예약만 남고 사후 기록이 누락(SIGKILL · 타임아웃 · 쓰기 실패)되면 다음 조회가 자동 차단된다.
+  assert.equal(크레딧.프로모실행예약(판.경로, { 키이름: 'promo', 키지문: 후보.지문, model: 'm', 어디: 'local', 실행ID: 'run-1' }), true);
+  let 풀 = 크레딧.무료키후보조회(판.env);
+  assert.deepEqual(풀.임박, []);
+  assert.match(풀.건너뜀.find(x => x.이름 === 'promo').까닭, /비용 미확인 실행 이력/);
+  // ② 같은 실행ID로 사후 비용($7)이 정산되면 미정산 상태가 풀리고 남은한도 $3으로 이어진다.
+  assert.equal(크레딧.크레딧비용기록(판.경로, { 키이름: 'promo', 키지문: 후보.지문, model: 'm', 비용USD: 7, 어디: 'local', 실행ID: 'run-1' }), true);
+  풀 = 크레딧.무료키후보조회(판.env);
+  assert.deepEqual(풀.임박.map(k => [k.이름, k.남은한도USD]), [['promo', 3]]);
+  // ③ 실행 전 예약 기록 자체가 실패하면 false를 돌려 지시문을 보내지 못하게 한다.
+  const 폴더 = path.join(판.d, 'ledger-is-dir');
+  fs.mkdirSync(폴더);
+  assert.equal(크레딧.프로모실행예약({ ...판.경로, 기록경로: 폴더 }, { 키이름: 'promo', 키지문: 후보.지문, model: 'm', 어디: 'local', 실행ID: 'run-2' }), false);
+  // ④ 로컬 정상 실행은 pending 예약 줄과 같은 실행ID의 정산 줄을 모두 남기고 다음 조회가 정상 통과한다.
+  const 로컬 = 로컬판(t, [], { 프로모: [{ 이름: 'promo', 만료더할일: 3, 한도USD: 20 }] });
+  const r = 로컬.돌기();
+  assert.equal(r.code, 0, r.stderr);
+  const 줄들 = 로컬.키.기록();
+  const 예약줄 = 줄들.find(x => x.용도 === 'opus-worker:local:pending');
+  const 정산줄 = 줄들.find(x => x.용도 === 'opus-worker:local');
+  assert.ok(예약줄?.실행ID && 예약줄.진행중 === true && 예약줄.추정USD === null);
+  assert.equal(정산줄.실행ID, 예약줄.실행ID);
+  assert.equal(크레딧.무료키후보조회(로컬.키.env).임박[0].이름, 'promo');
 });

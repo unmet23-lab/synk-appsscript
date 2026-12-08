@@ -3,7 +3,7 @@
 // with commute auto-play & blind listening drill, mobile one-tap sharing, offline expo print kit,
 // booth QR modal, expo booth kiosk mode (?booth=1), today's 5-minute shift mission with a 7-day
 // streak card, and a classroom pack (big-screen presentation and A4 worksheets) in six languages.
-import { COPY, CARDS, LANGS, pickLang, withLang, reserveHref, lobbySearch } from './copy.mjs?v=5';
+import { COPY, CARDS, LANGS, pickLang, withLang, reserveHref, lobbySearch } from './copy.mjs?v=6';
 import {
   readStamps,
   passportSummary,
@@ -12,21 +12,21 @@ import {
   buildPassportCardModel,
   renderPassportCardBlob,
   downloadPassportCard,
-} from './passport_card.mjs?v=5';
-import { PHRASES, PHRASE_WORKPLACES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=5';
-import { buildPhraseSheetModel, renderPhraseSheetBlob, renderQrPosterBlob } from './phrase_card.mjs?v=5';
-import { renderQrSvg } from './qr_svg.mjs?v=5';
-import { sharePngOrLink, copyTextSafe, triggerBlobDownload, SHARE_LABELS } from './share_kit.mjs?v=5';
+} from './passport_card.mjs?v=6';
+import { PHRASES, PHRASE_WORKPLACES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=6';
+import { buildPhraseSheetModel, renderPhraseSheetBlob, renderQrPosterBlob } from './phrase_card.mjs?v=6';
+import { renderQrSvg } from './qr_svg.mjs?v=6';
+import { sharePngOrLink, copyTextSafe, triggerBlobDownload, SHARE_LABELS } from './share_kit.mjs?v=6';
 import {
   normalizeSpeed,
   readPracticed,
   markPracticed,
   createShadowRecorder,
-} from './shadow_recorder.mjs?v=5';
-import { EXPLORER_QUESTIONS, EXPLORER_COPY, matchWorkplaces } from './explorer_data.mjs?v=5';
-import { buildExplorerCardModel, renderExplorerCardBlob } from './explorer_card.mjs?v=5';
-import { BOOTH_SLIDES, BOOTH_COPY, parseBoothConfig, resetBoothStorage, withBoothParams } from './booth_mode.mjs?v=5';
-import { AUTOPLAY_GAP_MS, QUIZ_COPY, buildQuizRound, evaluateQuizPick } from './phrase_quiz.mjs?v=5';
+} from './shadow_recorder.mjs?v=6';
+import { EXPLORER_QUESTIONS, EXPLORER_COPY, matchWorkplaces } from './explorer_data.mjs?v=6';
+import { buildExplorerCardModel, renderExplorerCardBlob } from './explorer_card.mjs?v=6';
+import { BOOTH_SLIDES, BOOTH_COPY, parseBoothConfig, resetBoothStorage, withBoothParams } from './booth_mode.mjs?v=6';
+import { AUTOPLAY_GAP_MS, QUIZ_COPY, buildQuizRound, evaluateQuizPick } from './phrase_quiz.mjs?v=6';
 import {
   KIT_COPY,
   KIT_IDLE_PRESETS,
@@ -35,7 +35,7 @@ import {
   renderA4PosterBlob,
   buildMiniCardModel,
   renderMiniCardBlob,
-} from './expo_kit.mjs?v=5';
+} from './expo_kit.mjs?v=6';
 import {
   DAILY_COPY,
   syncDailyAuto,
@@ -44,7 +44,7 @@ import {
   buildDailyCardModel,
   renderDailyCardBlob,
   dailyLobbyUrl,
-} from './daily_mission.mjs?v=5';
+} from './daily_mission.mjs?v=6';
 import {
   CLASSROOM_COPY,
   pickWeek,
@@ -52,7 +52,7 @@ import {
   buildWeekWorksheetModel,
   renderWeekWorksheetBlob,
   partnersHref,
-} from './classroom_kit.mjs?v=5';
+} from './classroom_kit.mjs?v=6';
 
 const ALL_PHRASE_IDS = PHRASES.map((p) => p.id);
 
@@ -1155,7 +1155,7 @@ function boot() {
   }
 
   function setBackgroundInert(flag) {
-    document.querySelectorAll('header.hub-top, main.hub-main').forEach((el) => {
+    document.querySelectorAll('header.hub-top, main.hub-main, footer.foot').forEach((el) => {
       if ('inert' in el) el.inert = flag;
       if (flag) el.setAttribute('aria-hidden', 'true');
       else el.removeAttribute('aria-hidden');

@@ -1,9 +1,9 @@
 // Offline Expo & Language School Print Kit (A4 Stand Poster + Pocket Mini QR Card)
 // and Booth Kiosk Staff Configurator. Pure browser Canvas 2D, zero server calls.
-import { COPY, pickLang } from './copy.mjs?v=5';
-import { DEFAULT_BOOTH_IDLE_SEC, MIN_BOOTH_IDLE_SEC, MAX_BOOTH_IDLE_SEC } from './booth_mode.mjs?v=5';
-import { drawQrToCanvas } from './qr_svg.mjs?v=5';
-import { wrapLines, fitWrappedLines } from './canvas_text.mjs?v=5';
+import { COPY, pickLang } from './copy.mjs?v=6';
+import { DEFAULT_BOOTH_IDLE_SEC, MIN_BOOTH_IDLE_SEC, MAX_BOOTH_IDLE_SEC } from './booth_mode.mjs?v=6';
+import { drawQrToCanvas } from './qr_svg.mjs?v=6';
+import { wrapLines, fitWrappedLines } from './canvas_text.mjs?v=6';
 
 export const A4_W = 1240;
 export const A4_H = 1754;
@@ -303,29 +303,29 @@ export function renderA4PosterCanvas(model, doc = globalThis.document) {
   const innerW = W - L * 2;
 
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#120f0c');
+  bg.addColorStop(0, '#0b0b0b');
   bg.addColorStop(0.5, '#191410');
   bg.addColorStop(1, '#100d0a');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
   const glow = ctx.createRadialGradient(W * 0.5, 160, 40, W * 0.5, 160, 620);
-  glow.addColorStop(0, 'rgba(232, 198, 128, 0.24)');
-  glow.addColorStop(1, 'rgba(232, 198, 128, 0)');
+  glow.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, 680);
 
   roundRect(ctx, 34, 34, W - 68, H - 68, 30);
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.36)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   ctx.font = `700 24px ${LATIN}`;
   ctx.fillText(model.kicker, L, 114);
 
-  ctx.fillStyle = '#f6efe2';
+  ctx.fillStyle = '#ffffff';
   const headFit = fitWrappedLines(ctx, model.headline, 800, 54, 34, FONT, innerW, 2);
   const headStep = Math.round(headFit.px * 1.26);
   let y = 186;
@@ -335,7 +335,7 @@ export function renderA4PosterCanvas(model, doc = globalThis.document) {
     y += headStep;
   }
 
-  ctx.fillStyle = '#d9cdb8';
+  ctx.fillStyle = '#d4d4d4';
   ctx.font = `500 24px ${FONT}`;
   const subLines = wrapLines(ctx, model.sub, innerW, 2);
   y += 6;
@@ -357,15 +357,15 @@ export function renderA4PosterCanvas(model, doc = globalThis.document) {
     roundRect(ctx, x, ry, colW, rowH, 18);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(232, 198, 128, 0.28)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = '#f6efe2';
+    ctx.fillStyle = '#ffffff';
     fitFont(ctx, job.title, 700, 24, 18, FONT, colW - 36);
     ctx.fillText(job.title, x + 18, ry + 38);
 
-    ctx.fillStyle = '#bdb2a0';
+    ctx.fillStyle = '#a8a8a8';
     fitFont(ctx, job.place, 500, 17, 13, FONT, colW - 36);
     ctx.fillText(job.place, x + 18, ry + 68);
   });
@@ -375,7 +375,7 @@ export function renderA4PosterCanvas(model, doc = globalThis.document) {
   const qrBox = 390;
   const leftW = innerW - qrBox - 38;
 
-  ctx.fillStyle = '#9cdbd1';
+  ctx.fillStyle = '#ffffff';
   ctx.font = `700 24px ${FONT}`;
   ctx.fillText(model.stepsHead, L, botY + 28);
 
@@ -387,7 +387,7 @@ export function renderA4PosterCanvas(model, doc = globalThis.document) {
     ctx.strokeStyle = 'rgba(156, 219, 209, 0.28)';
     ctx.lineWidth = 1.4;
     ctx.stroke();
-    ctx.fillStyle = '#f6efe2';
+    ctx.fillStyle = '#ffffff';
     ctx.font = `600 22px ${FONT}`;
     const sLines = wrapLines(ctx, st, leftW - 36, 2);
     let ly = sy + (sLines.length === 1 ? 54 : 38);
@@ -402,18 +402,18 @@ export function renderA4PosterCanvas(model, doc = globalThis.document) {
   roundRect(ctx, qrX, botY + 12, qrBox, qrBox + 68, 28);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
-  drawQrToCanvas(ctx, model.qrUrl, qrX + 24, botY + 34, qrBox - 48, { dark: '#110e0b', light: '#ffffff' });
+  drawQrToCanvas(ctx, model.qrUrl, qrX + 24, botY + 34, qrBox - 48, { dark: '#0a0a0a', light: '#ffffff' });
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#110e0b';
+  ctx.fillStyle = '#0a0a0a';
   fitFont(ctx, model.scanLabel, 700, 21, 15, FONT, qrBox - 32);
   ctx.fillText(model.scanLabel, qrX + qrBox / 2, botY + qrBox + 46);
 
   // Footer
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   ctx.font = `700 22px ${LATIN}`;
   ctx.fillText(model.qrUrl, L, H - 96);
-  ctx.fillStyle = '#9f9484';
+  ctx.fillStyle = '#a8a8a8';
   ctx.font = `500 18px ${FONT}`;
   ctx.fillText(model.notice, L, H - 62);
 
@@ -464,11 +464,11 @@ export function renderMiniCardCanvas(model, doc = globalThis.document) {
   const leftW = qrX - 96;
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   ctx.font = `700 22px ${LATIN}`;
   ctx.fillText(model.kicker, 64, 108);
 
-  ctx.fillStyle = '#f6efe2';
+  ctx.fillStyle = '#ffffff';
   const titleFit = fitWrappedLines(ctx, model.title, 800, 44, 28, FONT, leftW, 2);
   const titleStep = Math.round(titleFit.px * 1.28);
   let y = 176;
@@ -478,7 +478,7 @@ export function renderMiniCardCanvas(model, doc = globalThis.document) {
     y += titleStep;
   }
 
-  ctx.fillStyle = '#d9cdb8';
+  ctx.fillStyle = '#d4d4d4';
   ctx.font = `500 22px ${FONT}`;
   const sLines = wrapLines(ctx, model.sub, leftW, 3);
   y += 14;
@@ -487,19 +487,19 @@ export function renderMiniCardCanvas(model, doc = globalThis.document) {
     y += 32;
   }
 
-  ctx.fillStyle = '#9cdbd1';
+  ctx.fillStyle = '#ffffff';
   ctx.font = `700 20px ${LATIN}`;
   ctx.fillText(model.qrUrl, 64, H - 104);
-  ctx.fillStyle = '#9f9484';
+  ctx.fillStyle = '#a8a8a8';
   ctx.font = `500 16px ${FONT}`;
   ctx.fillText(model.notice, 64, H - 68);
 
   roundRect(ctx, qrX, qrY, qrSize, qrSize + 56, 24);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
-  drawQrToCanvas(ctx, model.qrUrl, qrX + 20, qrY + 20, qrSize - 40, { dark: '#110e0b', light: '#ffffff' });
+  drawQrToCanvas(ctx, model.qrUrl, qrX + 20, qrY + 20, qrSize - 40, { dark: '#0a0a0a', light: '#ffffff' });
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#110e0b';
+  ctx.fillStyle = '#0a0a0a';
   fitFont(ctx, model.scanLabel, 700, 19, 14, FONT, qrSize - 24);
   ctx.fillText(model.scanLabel, qrX + qrSize / 2, qrY + qrSize + 36);
 

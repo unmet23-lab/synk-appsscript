@@ -130,17 +130,21 @@ function 중복합치기(나옴) {
 
 // 레거시(구조화 track이 없는 옛 보고서) 비영상 폴백: 제목만 보고 SHIFT 커리어 여부를 판별한다.
 // 새 보고서는 수집기의 닫힌 구조화 사실(트랙: SHIFT | 영상 | 일반 → grok_contest.track)로 결정적으로 분류한다.
+// 12-09 유호님 지시: 개발·코딩 해커톤은 AI 활용 공모전과 성격이 달라 SHIFT 폴백에서 제외한다.
+const 해커톤제목 = /해커톤|hackathons?/i;
 const SHIFT제외제목 = /포스터|캐릭터|슬로건|로고|음악|보컬|음원|노래|작곡|디카시|시\s*문학|영상문학|웹툰|만화|미술|일러스트|그림|사진|낚시|(?<![가-힣])춤|댄스|영화제|film\s*festival|music\s*video/i;
-const SHIFT면제제목 = /에이전트|(?<![a-z])(?:agents?|mcp|ax|llms?|chatbots?|prompts?|hackathons?)(?![a-z])|자동화|아이디어|기획|정책|행정|수기|에세이|칼럼|서비스|창업|교육|강의|해커톤|데이터|분석|개발|챗봇|프롬프트|바이브\s*코딩|에듀테크/i;
-const SHIFT직격 = /에이전트|(?<![a-z])(?:agents?|mcp|ax|llms?|chatbots?|prompts?|vibe\s*coding|edutech|workflow\s*automation|ai\s*(?:전환|교육|강의|활용|혁신|아이디어|기획|서비스|창업|정책|행정|수기|글쓰기|에세이|칼럼|박람회|해커톤|경진|자동화|에이전트|hackathons?|automation|workflow|transformation|education|essays?|writing|policy|ideas?|startups?|services?|solutions?)|generative\s*ai\s*(?:hackathons?|agents?|essays?|ideas?))(?![a-z])|업무\s*자동화|프로세스\s*자동화|프롬프트|챗봇|바이브\s*코딩|에듀테크|디지털\s*전환|공공\s*데이터\s*[\w가-힣\s·,-]{0,16}(?:아이디어|기획|활용|경진|해커톤)|(?:행정|업무)\s*혁신\s*[\w가-힣\s·,-]{0,16}(?:아이디어|기획|경진|해커톤|공모)|인공지능\s*(?:전환|활용|혁신|아이디어|기획|정책|행정|교육|수기|서비스|경진|해커톤|자동화|에이전트)/i;
+const SHIFT면제제목 = /에이전트|(?<![a-z])(?:agents?|mcp|ax|llms?|chatbots?|prompts?)(?![a-z])|자동화|아이디어|기획|정책|행정|수기|에세이|칼럼|서비스|창업|교육|강의|데이터|분석|개발|챗봇|프롬프트|바이브\s*코딩|에듀테크/i;
+const SHIFT직격 = /에이전트|(?<![a-z])(?:agents?|mcp|ax|llms?|chatbots?|prompts?|vibe\s*coding|edutech|workflow\s*automation|ai\s*(?:전환|교육|강의|활용|혁신|아이디어|기획|서비스|창업|정책|행정|수기|글쓰기|에세이|칼럼|박람회|경진|자동화|에이전트|automation|workflow|transformation|education|essays?|writing|policy|ideas?|startups?|services?|solutions?)|generative\s*ai\s*(?:agents?|essays?|ideas?))(?![a-z])|업무\s*자동화|프로세스\s*자동화|프롬프트|챗봇|바이브\s*코딩|에듀테크|디지털\s*전환|공공\s*데이터\s*[\w가-힣\s·,-]{0,16}(?:아이디어|기획|활용|경진)|(?:행정|업무)\s*혁신\s*[\w가-힣\s·,-]{0,16}(?:아이디어|기획|경진|공모)|인공지능\s*(?:전환|활용|혁신|아이디어|기획|정책|행정|교육|수기|서비스|경진|자동화|에이전트)/i;
 const SHIFT_AI문맥 = /(?<![a-z])(?:ai|openai|anthropic|claude|gemini|chatgpt|gpt)(?![a-z])|생성형|인공지능/i;
-const SHIFT주제축 = /아이디어|기획서|제안서|정책\s*제안|행정\s*혁신|공공\s*데이터|빅데이터|데이터\s*분석|수기|에세이|칼럼|사업계획|창업|스타트업|서비스|솔루션|부업\s*상품|교육|강의안|커리큘럼|해커톤|경진대회|(?<![a-z])(?:hackathons?|essays?|writing|policy|ideas?|proposals?|curriculum|education|startups?|services?|solutions?|automation|workflows?|prototypes?|agents?|builders?)(?![a-z])/i;
+const SHIFT주제축 = /아이디어|기획서|제안서|정책\s*제안|행정\s*혁신|공공\s*데이터|빅데이터|데이터\s*분석|수기|에세이|칼럼|사업계획|창업|스타트업|서비스|솔루션|부업\s*상품|교육|강의안|커리큘럼|경진대회|(?<![a-z])(?:essays?|writing|policy|ideas?|proposals?|curriculum|education|startups?|services?|solutions?|automation|workflows?|prototypes?|agents?|builders?)(?![a-z])/i;
 
 /** 레거시(track 없는 비영상) 공모가 SYNK SHIFT 커리어에 맞는지 제목만으로 단순 판별한다. */
 function SHIFT공모인가(o) {
   if (!o || typeof o !== 'object') return false;
   const 제목 = String(o.title || o.전체이름 || o.이름 || '').trim();
+  const 최신제목 = String(o.grok_contest?.title || '').trim();
   if (!제목) return false;
+  if (해커톤제목.test(제목) || (최신제목 && 해커톤제목.test(최신제목))) return false;
   if (SHIFT제외제목.test(제목) && !SHIFT면제제목.test(제목)) return false;
   if (SHIFT직격.test(제목)) return true;
   return SHIFT_AI문맥.test(제목) && SHIFT주제축.test(제목);
@@ -206,8 +210,10 @@ function 열린영상(통합, 현황, 기준일, 지금, 자격판정 = null, �
     const 허용 = { allowed: '허용', conditional: '조건부 허용', unconfirmed: '확인 필요' }[그록공고?.ai?.status] || '확인 필요';
     const 영상값 = 허용 === '허용' || 허용 === '조건부 허용' ? 'AI 영상' : '영상';
     // 불변식 2: 구조화 track이 있으면 그대로 분류하고, 없는 레거시 보고서만 video 트랙 + 비영상 제목 폴백으로 분류한다.
+    // 비영상 개발 해커톤은 구조화 track이 있거나 합쳐진 최신 제목(grok_contest.title)에만 해커톤이 있어도 PC 공모 지도에서 제외한다(12-09).
     const 트랙 = 그록공고?.track;
     const 영상 = 그록공고?.video ?? ['AI 영상', '영상'].includes(기존값);
+    if (!영상 && 트랙 !== 'video' && (해커톤제목.test(o.title || '') || 해커톤제목.test(그록공고?.title || ''))) continue;
     const 값 = 그록공고
       ? (트랙 === 'shift' ? 'SHIFT · AI'
         : 트랙 === 'video' ? 영상값

@@ -47,6 +47,10 @@ const { pathToFileURL } = require('node:url');
 const { acquireLock } = require('../lib/backup-primitives.cjs');
 const { 공용작업본 } = require('../lib/공용작업본.js');
 const { 글병합 } = require('./lib/장부병합.cjs');
+let 원격고속엔진 = null;
+try { 원격고속엔진 = require('../lib/원격고속엔진.cjs'); } catch { /* 부분 사본·미설치 시 기존 ssh 폴백 */ }
+
+const 기본실행표시 = Symbol('기본실행');
 
 const 저장소 = path.resolve(__dirname, '..', '..');
 const 기본 = Object.freeze({ 상한바이트: 24 * 1024 * 1024, 파일상한: 8 * 1024 * 1024, 파일수상한: 2000, 시한ms: 240000 });
@@ -141,6 +145,7 @@ function 설정(옵션 = {}) {
     주소: 옵션.주소 || (() => 자동화노드주소()),
     열쇠: 옵션.열쇠 || (() => PULL_KEY),
     실행: 옵션.실행 || spawnSync, // 시험: ssh 대신
+    [기본실행표시]: !옵션.실행,
     알려진: 옵션.알려진 || (() => KNOWN),
     별칭: 옵션.별칭 || (() => ALIAS),
   };
@@ -159,8 +164,28 @@ function 원격(c, 주소, 짐) {
   if (c.읽기) return c.읽기(짐);
   const [열쇠, 알려진, 별칭] = [c.열쇠(), c.알려진(), c.별칭()];
   for (const f of [열쇠, 알려진]) need(fs.existsSync(f), 'SSH_FILE_MISSING', true);
-  const p = c.실행('ssh', ssh인자(주소, { 열쇠, 알려진, 별칭 }),
-    { input: 원격요청(짐), encoding: 'utf8', timeout: 기본.시한ms, windowsHide: true, maxBuffer: Math.ceil(기본.상한바이트 * 1.4) + 8 * 1024 * 1024 });
+  const 인자 = ssh인자(주소, { 열쇠, 알려진, 별칭 });
+  const 입력 = 원격요청(짐);
+  const 최대버퍼 = Math.ceil(기본.상한바이트 * 1.4) + 8 * 1024 * 1024;
+  let p = null;
+  // 시험에서 옵션.실행·옵션.읽기를 주입하지 않은 기본 실제 SSH 경로에서만 Go 정적 바이너리를 우선 사용하고, 미설치·오류 시 기존 spawnSync로 안전 폴백한다.
+  if (원격고속엔진 && c[기본실행표시] && c.실행 === spawnSync) {
+    const r = 원격고속엔진.pullRpc({
+      sshBin: 'ssh', sshArgs: 인자, input: 입력, timeoutMs: 기본.시한ms,
+      maxStdoutBytes: 최대버퍼, maxStderrBytes: 1024 * 1024,
+      keyFile: 열쇠, knownHostsFile: 알려진,
+    });
+    if (r) {
+      if (r.errorCode === 'SSH_FILE_MISSING') throw new 받기오류('SSH_FILE_MISSING', true);
+      if (r.errorCode === 'SSH_ARGS_INVALID' || r.errorCode === 'SSH_START_FAILED' || r.errorCode === 'SSH_TIMEOUT' || r.errorCode === 'OUTPUT_LIMIT') {
+        throw new 받기오류('SSH_START_FAILED', true);
+      }
+      p = { error: null, status: r.exitCode, stdout: r.stdout, stderr: r.stderr };
+    }
+  }
+  if (!p) {
+    p = c.실행('ssh', 인자, { input: 입력, encoding: 'utf8', timeout: 기본.시한ms, windowsHide: true, maxBuffer: 최대버퍼 });
+  }
   need(!p.error, 'SSH_START_FAILED', true);
   need(p.status === 0, p.status === 255 ? 'SSH_FAILED' : 'REMOTE_EXIT', true);
   let v;

@@ -747,9 +747,10 @@ test('GPT-GB7: a collected row whose thread id differs from its top-level commen
   await assert.rejects(f.preview(),{code:'COMMENT_UNAVAILABLE'});
 });
 
-// HTTP contract of reply/quick and moderation/delete with the automation client (tools/sns댓글소통/lib/워크스페이스.js).
+// HTTP contract of reply/quick and moderation/delete (self-contained in the company release candidate, with optional tools/ client check in the monorepo).
 async function httpFixture(t,handler){
-  const {createCompanyApp}=await import('./server.mjs'),{createRequire}=await import('node:module'),workspace=createRequire(import.meta.url)('../../../../../tools/sns댓글소통/lib/워크스페이스.js');
+  const {createCompanyApp}=await import('./server.mjs'),{createRequire}=await import('node:module');
+  let workspace=null;try{workspace=createRequire(import.meta.url)('../../../../../tools/sns댓글소통/lib/워크스페이스.js');}catch{}
   const directory=mkdtempSync(join(tmpdir(),'synk-social-replies-http-')),calls=[];let at='2026-10-13T00:00:00.000Z';
   const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
   const metaFetch=async(url,init)=>{const parsed=new URL(url),path=parsed.pathname.split('/').slice(2).join('/');calls.push(init.method+' '+path);const special=await handler(path,init,parsed,{advance:ms=>at=new Date(Date.parse(at)+ms).toISOString()});if(special)return special;
@@ -765,30 +766,46 @@ async function httpFixture(t,handler){
   app.store.setSecret('channel:ig',{accessToken:'synthetic-http-meta-token',expiresAt:'2099-01-01T00:00:00.000Z',authType:'instagram-login',apiVersion:'v26.0',scope:'instagram_business_basic instagram_business_manage_comments'});
   for(const id of ['301','302','303','304'])app.store.put('socialInbox','inbox-'+id,{id:'inbox-'+id,channelId:'ig',revision:1,kind:'comment',source:'api:instagram',sourceAccountId:'100',externalId:id,nativePostId:'200',text:'원댓글 '+id,author:'reader',url:'https://www.instagram.com/p/HTTP/',importedAt:'2026-10-13T00:00:00Z',updatedAt:'2026-10-13T00:00:00Z',outboundSent:false});
   const token=app.store.mint('session',writer.id,{csrfToken:'http-csrf'},60);await app.start();const base='http://127.0.0.1:'+app.server.address().port;
-  const client=new workspace.WorkspaceClient({origin:app.origin,base,fetchImpl:globalThis.fetch});client.cookie='synk_company_session='+token;client.csrf='http-csrf';
-  return {app,calls,client,workspace,row:id=>({id:'inbox-'+id,revision:app.store.get('socialInbox','inbox-'+id).revision}),posts:()=>calls.filter(c=>c.startsWith('POST')).length,advance:ms=>at=new Date(Date.parse(at)+ms).toISOString()};
+  const headers=(extra={})=>({cookie:'synk_company_session='+token,'x-csrf-token':'http-csrf',origin:app.origin,...extra});
+  const postJson=async(path,body)=>{const res=await fetch(base+path,{method:'POST',headers:headers({'content-type':'application/json'}),body:JSON.stringify(body)});return {status:res.status,body:await res.json()};};
+  const client=workspace?Object.assign(new workspace.WorkspaceClient({origin:app.origin,base,fetchImpl:globalThis.fetch}),{cookie:'synk_company_session='+token,csrf:'http-csrf'}):{base,headers};
+  return {app,calls,client,workspace,base,headers,postJson,row:id=>({id:'inbox-'+id,revision:app.store.get('socialInbox','inbox-'+id).revision}),posts:()=>calls.filter(c=>c.startsWith('POST')).length,advance:ms=>at=new Date(Date.parse(at)+ms).toISOString()};
 }
 
 test('GB7 HTTP reply/quick: a pre-send SNS 503 answers 502 with code and preAttempt, and the client records failed instead of unknown',async t=>{
   let mode='get';const f=await httpFixture(t,(path,init)=>mode==='get'&&path==='301'&&init.method==='GET'||mode==='post'&&init.method==='POST'?new Response('{"error":{"message":"down"}}',{status:503,headers:{'Content-Type':'application/json'}}):null);
-  const raw=await fetch(f.client.base+'/api/social/inbox/reply/quick',{method:'POST',headers:f.client.headers({'content-type':'application/json'}),body:JSON.stringify({inboxId:'inbox-301',revision:1,text:'답장',idempotencyKey:'raw-1'})});
-  assert.equal(raw.status,502);const body=await raw.json();assert.equal(body.code,'META_UNAVAILABLE');assert.equal(body.preAttempt,true);assert.ok(body.error);
-  const result=await f.workspace.sendReplySafely(f.client,f.row('301'),'답장');
-  assert.equal(result.outcome,'failed');assert.equal(result.preAttempt,true);assert.equal(result.errorCode,'META_UNAVAILABLE');assert.equal(result.httpStatus,502);
+  const raw=await f.postJson('/api/social/inbox/reply/quick',{inboxId:'inbox-301',revision:1,text:'답장',idempotencyKey:'raw-1'});
+  assert.equal(raw.status,502);assert.equal(raw.body.code,'META_UNAVAILABLE');assert.equal(raw.body.preAttempt,true);assert.ok(raw.body.error);
+  if(f.workspace){
+    const result=await f.workspace.sendReplySafely(f.client,f.row('301'),'답장');
+    assert.equal(result.outcome,'failed');assert.equal(result.preAttempt,true);assert.equal(result.errorCode,'META_UNAVAILABLE');assert.equal(result.httpStatus,502);
+  }
   assert.equal(f.posts(),0);assert.equal(f.app.store.all('socialReplyAttempts').length,0,'no attempt exists, so there is nothing for recheck to miss');
   // A POST that answered 503 may have reached the platform: 200 unknown attempt, and recheck finds it.
-  mode='post';const unknown=await f.workspace.sendReplySafely(f.client,f.row('302'),'답장');assert.equal(unknown.outcome,'unknown');assert.ok(unknown.attemptId);
-  assert.equal(f.app.store.get('socialReplyAttempts',unknown.attemptId).status,'unknown');assert.equal(f.posts(),1);
-  mode=null;f.advance(11*60000);const checked=await f.client.recheck(unknown.attemptId);assert.equal(checked.attempt.id,unknown.attemptId);assert.equal(checked.attempt.status,'failed');assert.equal(checked.attempt.errorCode,'REPLY_NOT_POSTED');
+  mode='post';
+  let attemptId;
+  if(f.workspace){
+    const unknown=await f.workspace.sendReplySafely(f.client,f.row('302'),'답장');assert.equal(unknown.outcome,'unknown');attemptId=unknown.attemptId;
+  }else{
+    const res=await f.postJson('/api/social/inbox/reply/quick',{inboxId:'inbox-302',revision:1,text:'답장',idempotencyKey:'post-503-1'});
+    assert.equal(res.status,200);assert.equal(res.body.attempt.status,'unknown');attemptId=res.body.attempt.id;
+  }
+  assert.ok(attemptId);assert.equal(f.app.store.get('socialReplyAttempts',attemptId).status,'unknown');assert.equal(f.posts(),1);
+  mode=null;f.advance(11*60000);
+  const checked=await f.postJson('/api/social/inbox/reply/recheck',{attemptId});
+  assert.equal(checked.status,200);assert.equal(checked.body.attempt.id,attemptId);assert.equal(checked.body.attempt.status,'failed');assert.equal(checked.body.attempt.errorCode,'REPLY_NOT_POSTED');
 });
 
 test('GC6 HTTP reply/quick: a deadline passed during verification answers 409 REPLY_WINDOW_EXPIRED and the client holds it as older_than_window',async t=>{
   const f=await httpFixture(t,(path,init,url,{advance})=>{if(path==='301'&&init.method==='GET')advance(2000);return null;});
-  const deadlineAt=new Date(Date.parse('2026-10-13T00:00:00.000Z')+1000).toISOString();let before=0;
-  const result=await f.workspace.sendReplySafely(f.client,f.row('301'),'답장',{deadlineAt,onBeforeSend:async()=>{before++;return null;}});
-  assert.deepEqual(result,{outcome:'not_sent',reason:'older_than_window'});assert.equal(before,1);assert.equal(f.posts(),0);assert.equal(f.app.store.all('socialReplyAttempts').length,0);
-  const raw=await fetch(f.client.base+'/api/social/inbox/reply/quick',{method:'POST',headers:f.client.headers({'content-type':'application/json'}),body:JSON.stringify({inboxId:'inbox-301',revision:1,text:'답장',deadlineAt})});
-  assert.equal(raw.status,409);const body=await raw.json();assert.equal(body.code,'REPLY_WINDOW_EXPIRED');assert.equal(body.error,'허용된 답장 시간 창이 지나 답장을 보내지 않았어요.');assert.equal(body.preAttempt,true);
+  const deadlineAt=new Date(Date.parse('2026-10-13T00:00:00.000Z')+1000).toISOString();
+  if(f.workspace){
+    let before=0;
+    const result=await f.workspace.sendReplySafely(f.client,f.row('301'),'답장',{deadlineAt,onBeforeSend:async()=>{before++;return null;}});
+    assert.deepEqual(result,{outcome:'not_sent',reason:'older_than_window'});assert.equal(before,1);assert.equal(f.posts(),0);assert.equal(f.app.store.all('socialReplyAttempts').length,0);
+  }
+  const raw=await f.postJson('/api/social/inbox/reply/quick',{inboxId:'inbox-301',revision:1,text:'답장',deadlineAt});
+  assert.equal(raw.status,409);assert.equal(raw.body.code,'REPLY_WINDOW_EXPIRED');assert.equal(raw.body.error,'허용된 답장 시간 창이 지나 답장을 보내지 않았어요.');assert.equal(raw.body.preAttempt,true);assert.equal(f.posts(),0);assert.equal(f.app.store.all('socialReplyAttempts').length,0);
 });
 
 test('GB1 HTTP moderation/delete keeps the REPLY_HISTORY_INCOMPLETE code in the 409 body',async t=>{
@@ -796,8 +813,8 @@ test('GB1 HTTP moderation/delete keeps the REPLY_HISTORY_INCOMPLETE code in the 
     if(path==='303'&&init.method==='GET')return new Response(JSON.stringify({id:'303',text:'원댓글 303',media:{id:'200'},from:{id:'900'},username:'reader',replies:{data:[],paging:{next:'https://graph.instagram.com/more'}}}),{status:200,headers:{'Content-Type':'application/json'}});
     if(path==='303/replies'&&init.method==='GET')return new Response(JSON.stringify({data:[],paging:{next:'https://graph.instagram.com/more'}}),{status:200,headers:{'Content-Type':'application/json'}});
     return null;});
-  const result=await f.client.deleteComment({inboxId:'inbox-303',revision:1,reason:'광고'}).catch(error=>error);
-  assert.equal(result.status,409);assert.equal(result.code,'REPLY_HISTORY_INCOMPLETE');assert.equal(f.calls.filter(c=>c.startsWith('DELETE')).length,0);
+  const res=await f.postJson('/api/social/inbox/moderation/delete',{inboxId:'inbox-303',revision:1,reason:'광고'});
+  assert.equal(res.status,409);assert.equal(res.body.code,'REPLY_HISTORY_INCOMPLETE');assert.equal(f.calls.filter(c=>c.startsWith('DELETE')).length,0);
 });
 
 // ───────── Threads (graph.threads.net v1.0): two-step container publish, write-ahead creationId, container recheck ─────────
@@ -1302,6 +1319,6 @@ test('GE8 HTTP reply/preview and reply/send answer 409 REPLY_WINDOW_EXPIRED with
 
 test('GC6 HTTP moderation/delete keeps the REPLY_AUTHOR_UNVERIFIED code in the 409 body',async t=>{
   const f=await httpFixture(t,(path,init)=>path==='304'&&init.method==='GET'?new Response(JSON.stringify({id:'304',text:'원댓글 304',media:{id:'200'},from:{id:'900'},username:'reader',replies:{data:[{id:'801',parent_id:'304'}]}}),{status:200,headers:{'Content-Type':'application/json'}}):null);
-  const result=await f.client.deleteComment({inboxId:'inbox-304',revision:1,reason:'광고'}).catch(error=>error);
-  assert.equal(result.status,409);assert.equal(result.code,'REPLY_AUTHOR_UNVERIFIED');assert.equal(f.calls.filter(c=>c.startsWith('DELETE')).length,0);
+  const res=await f.postJson('/api/social/inbox/moderation/delete',{inboxId:'inbox-304',revision:1,reason:'광고'});
+  assert.equal(res.status,409);assert.equal(res.body.code,'REPLY_AUTHOR_UNVERIFIED');assert.equal(f.calls.filter(c=>c.startsWith('DELETE')).length,0);
 });

@@ -1,42 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920">
-  <!-- Pure-path vector RIVET metallic wordmark + rivet stud emblem for Adobe After Effects 2027 finish rail (top clean sky headroom, zero face/hand overlap) -->
-  <defs>
-    <linearGradient id="steelFace" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#F8FAFC"/>
-      <stop offset="48%" stop-color="#CBD5E1"/>
-      <stop offset="52%" stop-color="#94A3B8"/>
-      <stop offset="100%" stop-color="#E2E8F0"/>
-    </linearGradient>
-    <radialGradient id="rivetStud" cx="35%" cy="30%" r="65%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="45%" stop-color="#CBD5E1"/>
-      <stop offset="85%" stop-color="#475569"/>
-      <stop offset="100%" stop-color="#1E293B"/>
-    </radialGradient>
-  </defs>
-  <g id="rivet-wordmark" transform="translate(540 356)">
-    <!-- Subtle dark atmospheric plate behind sky wordmark for contrast on bright afternoon sky -->
-    <path d="M-310 -78 L310 -78 L310 78 L-310 78 Z" fill="#0B0F17" fill-opacity="0.34"/>
-    <!-- Left and right hairline rules with micro-rivets -->
-    <path d="M-310 -78 L310 -78" stroke="#E2E8F0" stroke-width="1.8" stroke-opacity="0.72"/>
-    <path d="M-310 78 L310 78" stroke="#E2E8F0" stroke-width="1.8" stroke-opacity="0.72"/>
-    <circle cx="-296" cy="0" r="4" fill="url(#rivetStud)"/>
-    <circle cx="296" cy="0" r="4" fill="url(#rivetStud)"/>
-
-    <!-- Letter R -->
-    <path d="M-240 -36 L-188 -36 C-164 -36 -152 -24 -152 -6 C-152 8 -160 18 -174 22 L-148 54 L-172 54 L-194 24 L-220 24 L-220 54 L-240 54 Z M-220 -20 L-220 8 L-190 8 C-178 8 -172 2 -172 -6 C-172 -14 -178 -20 -190 -20 Z" fill="url(#steelFace)" stroke="#0F172A" stroke-width="2.5" stroke-linejoin="miter"/>
-
-    <!-- Letter I + Signature Rivet Stud Dot -->
-    <circle cx="-112" cy="-53" r="11" fill="url(#rivetStud)" stroke="#0F172A" stroke-width="2"/>
-    <path d="M-122 -36 L-102 -36 L-102 54 L-122 54 Z" fill="url(#steelFace)" stroke="#0F172A" stroke-width="2.5"/>
-
-    <!-- Letter V -->
-    <path d="M-74 -36 L-52 -36 L-22 32 L8 -36 L30 -36 L-12 54 L-32 54 Z" fill="url(#steelFace)" stroke="#0F172A" stroke-width="2.5" stroke-linejoin="miter"/>
-
-    <!-- Letter E -->
-    <path d="M56 -36 L132 -36 L132 -19 L76 -19 L76 0 L124 0 L124 16 L76 16 L76 37 L134 37 L134 54 L56 54 Z" fill="url(#steelFace)" stroke="#0F172A" stroke-width="2.5" stroke-linejoin="miter"/>
-
-    <!-- Letter T -->
-    <path d="M156 -36 L242 -36 L242 -19 L209 -19 L209 54 L189 54 L189 -19 L156 -19 Z" fill="url(#steelFace)" stroke="#0F172A" stroke-width="2.5" stroke-linejoin="miter"/>
+  <!-- Pure matte-white geometric vector RIVET wordmark for After Effects 2027 32bpc finish rail (zero box, zero stroke, zero dot over I, centered cleanly in twilight sky headroom) -->
+  <g id="rivet-wordmark" transform="translate(540 388) scale(0.86)">
+    <!-- R -->
+    <path fill="#FFFFFF" d="M-244 -48 L-184 -48 C-156 -48 -142 -34 -142 -12 C-142 6 -152 18 -169 22 L-138 52 L-164 52 L-191 25 L-223 25 L-223 52 L-244 52 Z M-223 -31 L-223 8 L-186 8 C-171 8 -163 1 -163 -11.5 C-163 -24 -171 -31 -186 -31 Z"/>
+    <!-- I (clean capital I without Turkish dot) -->
+    <rect x="-102" y="-48" width="21" height="100" fill="#FFFFFF"/>
+    <!-- V -->
+    <path fill="#FFFFFF" d="M-46 -48 L-23 -48 L12 31 L47 -48 L70 -48 L23 52 L1 52 Z"/>
+    <!-- E -->
+    <path fill="#FFFFFF" d="M104 -48 L184 -48 L184 -31 L125 -31 L125 -8 L176 -8 L176 9 L125 9 L125 35 L186 35 L186 52 L104 52 Z"/>
+    <!-- T -->
+    <path fill="#FFFFFF" d="M214 -48 L302 -48 L302 -31 L268.5 -31 L268.5 52 L247.5 52 L247.5 -31 L214 -31 Z"/>
   </g>
 </svg>

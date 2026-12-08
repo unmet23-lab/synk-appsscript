@@ -614,11 +614,11 @@ test('오프라인 표준 QR 인코더, 부스 QR 포스터, 모바일 바로 �
   assert.match(appSrc, /if \(activeAudio === audio\)/, 'D5: Audio 인스턴스 가드');
   assert.match(appSrc, /setBackgroundInert\(true\)/, 'D6: QR 모달 배경 inert');
   assert.match(appSrc, /header\.hub-top, main\.hub-main/, 'F3: QR 모달 배경 header.hub-top 포함');
-  assert.match(appSrc, /from '\.\/copy\.mjs\?v=5'/, 'F1: 하위 모듈 캐시 갱신 토큰 v=5');
-  assert.match(appSrc, /from '\.\/phrase_quiz\.mjs\?v=5'/, '블라인드 퀴즈 모듈 캐시 토큰 v=5');
-  assert.match(appSrc, /from '\.\/expo_kit\.mjs\?v=5'/, '현장 키트 모듈 캐시 토큰 v=5');
-  assert.match(appSrc, /from '\.\/daily_mission\.mjs\?v=5'/, '출근 미션 모듈 캐시 토큰 v=5');
-  assert.match(appSrc, /from '\.\/classroom_kit\.mjs\?v=5'/, '교실 수업 모듈 캐시 토큰 v=5');
+  assert.match(appSrc, /from '\.\/copy\.mjs\?v=6'/, 'F1: 하위 모듈 캐시 갱신 토큰 v=6');
+  assert.match(appSrc, /from '\.\/phrase_quiz\.mjs\?v=6'/, '블라인드 퀴즈 모듈 캐시 토큰 v=6');
+  assert.match(appSrc, /from '\.\/expo_kit\.mjs\?v=6'/, '현장 키트 모듈 캐시 토큰 v=6');
+  assert.match(appSrc, /from '\.\/daily_mission\.mjs\?v=6'/, '출근 미션 모듈 캐시 토큰 v=6');
+  assert.match(appSrc, /from '\.\/classroom_kit\.mjs\?v=6'/, '교실 수업 모듈 캐시 토큰 v=6');
   assert.match(appSrc, /e\.key === 'Tab'/, 'D6: QR 모달 포커스 트랩');
   assert.match(appSrc, /filterBox\.setAttribute\('aria-label', pb\.filterAriaLabel\)/, 'D7: 필터 aria-label 다국어');
   assert.equal(appSrc.includes("playBtn.setAttribute('aria-pressed'"), false, 'D8: 멈추기 토글 이중부정 제거');
@@ -724,17 +724,17 @@ test('?lang= 전파: 한국어는 깨끗한 주소, 다른 언어는 8카드와 
   assert.equal(lobbySearch('?lang=vi', 'mn'), '?lang=mn');
 });
 
-test('CSP media-src/blob 허용, 버전 토큰 ?v=5, 인라인 스크립트와 스타일 없음, 글자 대비 4.5:1', () => {
+test('CSP media-src/blob 허용, 버전 토큰 ?v=6, 인라인 스크립트와 스타일 없음, 글자 대비 4.5:1', () => {
   const html = read('index.html');
   assert.match(html, /img-src 'self' data: blob:/);
   assert.match(html, /media-src 'self' blob:/);
-  assert.match(html, /href="style\.css\?v=5"/);
-  assert.match(html, /src="app\.mjs\?v=5"/);
-  assert.doesNotMatch(html, /\?v=[0-46-9]/, 'index.html에 옛 토큰 없음');
+  assert.match(html, /href="style\.css\?v=6"/);
+  assert.match(html, /src="app\.mjs\?v=6"/);
+  assert.doesNotMatch(html, /\?v=[0-57-9]/, 'index.html에 옛 토큰 없음');
   for (const file of fs.readdirSync(ROOT).filter((f) => f.endsWith('.mjs') && f !== 'server.mjs')) {
     const src = read(file);
     const rel = [...src.matchAll(/(?:from|import)\s*\(?\s*'(\.\/[^']+)'/g)].map((m) => m[1]);
-    for (const spec of rel) assert.match(spec, /\.mjs\?v=5$/, `${file}: ${spec} 토큰 v=5`);
+    for (const spec of rel) assert.match(spec, /\.mjs\?v=6$/, `${file}: ${spec} 토큰 v=6`);
   }
   assert.match(read('style.css'), /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/, 'CSS display가 HTML hidden 속성을 덮지 못하게 보호');
   assert.match(html, /<meta name="synk-visit-scope" content="excluded"/);
@@ -746,18 +746,18 @@ test('CSP media-src/blob 허용, 버전 토큰 ?v=5, 인라인 스크립트와 �
   const lum = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b); };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   for (const [fg, bg, what] of [
-    ['#f6efe2', '#110e0b', '본문'],
-    ['#d9cdb8', '#1b1612', '카드 설명'],
-    ['#bdb2a0', '#1b1612', '카드 장소'],
-    ['#e8c680', '#1b1612', '배지'],
-    ['#1a140c', '#e8c680', '버튼'],
-    ['#f5e0ad', '#241c14', '완료 칩'],
-    ['#cef0ea', '#1b1612', 'QR/공유 버튼'],
-    ['#0e1918', '#9cdbd1', '키오스크 배지'],
-    ['#1a140c', '#e8c680', '교실 수업 버튼'],
-    ['#fffaf0', '#0b0907', '발표 대사'],
-    ['#f5e0ad', '#0b0907', '발표 번역'],
-    ['#0e1918', '#9cdbd1', '출근 단계 완료']
+    ['#ffffff', '#0b0b0b', '검정 무대 제목'],
+    ['#a8a8a8', '#0b0b0b', '검정 무대 받침'],
+    ['#0a0a0a', '#ffffff', '흰 지면 본문'],
+    ['#2b2b2b', '#ffffff', '카드 설명'],
+    ['#595959', '#ffffff', '카드 장소'],
+    ['#ffffff', '#0a0a0a', '순흑 버튼'],
+    ['#0a0a0a', '#fed027', '포인트 반전 버튼'],
+    ['#fed027', '#0a0a0a', '완료 도장과 발표 번역'],
+    ['#0a0a0a', '#f5f5f5', '연회 지면 본문'],
+    ['#595959', '#f5f5f5', '연회 지면 보조'],
+    ['#8f1d1d', '#fff3f3', '오답 안내'],
+    ['#ffffff', '#0b0b0b', '발표 대사']
   ]) assert.ok(ratio(fg, bg) >= 4.5, `${what} 대비 ${ratio(fg, bg).toFixed(2)}`);
 });
 

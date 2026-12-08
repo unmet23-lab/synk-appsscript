@@ -7,16 +7,16 @@ export const RECORD_H = 1350;
 
 // Seongsu IT startup palette: deep obsidian indigo, electric periwinkle, crisp mint.
 export const RECORD_COLORS = Object.freeze({
-  bgTop: '#0f121e',
-  bgBottom: '#181d30',
-  panel: 'rgba(15, 18, 30, 0.90)',
-  ink: '#eef1fa',
-  soft: '#c8cfe2',
+  bgTop: '#0a0a0a',
+  bgBottom: '#0b0b0b',
+  panel: 'rgba(11, 11, 11, 0.90)',
+  ink: '#ffffff',
+  soft: '#d4d4d4',
   faint: '#9fa8c2',
-  gold: '#9aa8ff',
-  mint: '#80d9c3',
-  line: 'rgba(154, 168, 255, 0.44)',
-  caseLine: 'rgba(128, 217, 195, 0.28)'
+  gold: '#fed027',
+  mint: '#ffffff',
+  line: 'rgba(255, 255, 255, 0.44)',
+  caseLine: 'rgba(255, 255, 255, 0.28)'
 });
 
 const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
@@ -130,8 +130,8 @@ export function drawRecordCard(g, spec) {
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
   const glow = g.createRadialGradient(W * 0.82, H * 0.08, 20, W * 0.82, H * 0.08, W * 0.7);
-  glow.addColorStop(0, 'rgba(154, 168, 255, 0.18)');
-  glow.addColorStop(1, 'rgba(154, 168, 255, 0)');
+  glow.addColorStop(0, 'rgba(255, 255, 255, 0.18)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
   g.fillStyle = glow;
   g.fillRect(0, 0, W, H);
 
@@ -217,7 +217,7 @@ export function drawRecordCard(g, spec) {
       by += 62;
     }
     roundRect(g, bx, by, cw, 50, 25);
-    g.fillStyle = 'rgba(154, 168, 255, 0.15)';
+    g.fillStyle = 'rgba(255, 255, 255, 0.15)';
     g.fill();
     g.strokeStyle = C.gold;
     g.lineWidth = 2;
@@ -233,7 +233,7 @@ export function drawRecordCard(g, spec) {
     g.fillText(spec.langLine, L, H - 132);
   }
 
-  g.strokeStyle = 'rgba(154, 168, 255, 0.22)';
+  g.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   g.lineWidth = 1;
   g.beginPath();
   g.moveTo(L, H - 108);

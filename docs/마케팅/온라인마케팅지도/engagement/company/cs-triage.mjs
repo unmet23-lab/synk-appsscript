@@ -276,6 +276,31 @@ const triageView=meta=>({tier:meta.tier,dept:meta.dept,urgentReasons:[...(meta.u
   shouldNotifyTelegram:meta.tier==='urgent',draft:draftFor(meta),...(meta.tier==='ignored'?{}:{draftOnly:true})});
 const HANDOFF_CODE=/^SYNK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 
+// 홈페이지 양식(website-inquiry-service) → 고객응대관(cs-triage) 연결 계약 단일 정본.
+// 서버(server.mjs)와 시험 픽스처가 같은 함수를 써서 메일 필요 여부 · 재분류 허용 · 긴급 경보 기준 시각의 불일치를 막는다.
+export function buildWebsiteTriageEvent({id,row,data,isUpdate=false,needsReceipt,waitlistOnly=false,isAlive=null,now}){
+  const nowIso=typeof now==='function'?now():now;
+  const nowMs=Date.parse(nowIso);
+  const within=at=>{const time=Date.parse(at);return Number.isFinite(time)&&Number.isFinite(nowMs)&&nowMs-time<=86400000;};
+  const recent=within(data?.createdAt);
+  const privacyConfirmed=row?.salesPurpose==='privacy';
+  const createdMs=Date.parse(data?.createdAt),submittedMs=Date.parse(data?.submittedAt);
+  const submittedLater=Number.isFinite(createdMs)&&Number.isFinite(submittedMs)&&submittedMs>createdMs;
+  const pendingAlertAt=row?.csTriagePending?.alertAt||null;
+  const legacyEdited=(row?.revision||0)>1&&!!row?.csTriagePending&&row.csTriagePending.updated===undefined;
+  const hasUpdate=isUpdate===true||privacyConfirmed||submittedLater||legacyEdited;
+  // 긴급 경보 기준 시각: (1) 대기 표식에 고정된 alertAt(초안·상태 수정과 격리), (2) 구판 원문 수정은 submittedAt, (3) 그 외 변경은 updatedAt, (4) 최초 접수는 createdAt.
+  const alertSource=pendingAlertAt||(submittedLater&&!privacyConfirmed?data.submittedAt:hasUpdate?(row?.updatedAt||nowIso):data?.createdAt);
+  const alertRecent=within(alertSource);
+  const reclassifyOnly=needsReceipt===undefined?isUpdate===true:needsReceipt!==true;
+  return {
+    inquiryId:id,source:'website-form',message:data?.message||'',type:data?.type||'',category:row?.classification?.category||'',
+    createdAt:data?.createdAt,confirmedPrivacy:row?.classification?.category==='privacy',isTest:row?.classification?.isTest===true,
+    idempotencyKey:'website-form:'+id,recipientEmail:!waitlistOnly&&recent?data?.email:undefined,
+    reclassifyOnly,reclassify:hasUpdate,suppressExternalAlerts:!alertRecent,isAlive,
+  };
+}
+
 export function createCsTriageService({store,origin='',websiteInquiries=null,socialInquiries=null,ownerAlerts=null,onUrgentAlert=null,sendReceiptMail=null,handoff=null,deliveryHealth=null,clock=()=>new Date().toISOString()}={}){
   if(!store)throw new TypeError('store is required');
   const base=String(origin||'').replace(/\/+$/,'');
@@ -383,7 +408,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
   }
 
   function onInquiryReceived({inquiryId,receiptNo,source='',message='',type='',category='',locale='ko',createdAt,confirmedPrivacy=false,isTest=false,idempotencyKey,recipientEmail,
-    handoffCode,reclassifyOnly=false,suppressExternalAlerts=false,isAlive=null}={}){
+    handoffCode,reclassifyOnly=false,reclassify=false,suppressExternalAlerts=false,isAlive=null}={}){
     if(typeof inquiryId!=='string'||!inquiryId||inquiryId.length>200)throw fail('CS_TRIAGE_INVALID','문의 번호를 확인해 주세요.');
     const aliveNow=()=>!store.get(WEBSITE_ERASED,inquiryId)&&(typeof isAlive!=='function'||isAlive());
     if(!aliveNow())return null;
@@ -392,7 +417,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     const number=prior?.receiptNo||(typeof receiptNo==='string'&&RECEIPT_NO.test(receiptNo)?receiptNo:receiptNumberFor(inquiryId,created));
     const test=isTest===true||TEST_MARKER.test(String(message||''));
     const link=handoffLink(handoffCode);
-    let meta=prior,reclassified=false,dispatched=null;
+    let meta=prior,reclassified=false,dispatched=null,skippedExisting=false;
     if(reclassifyOnly){
       // 분류 전용 호출(원문 수정 · 관리자 용도 확정): 기존 메타가 없어도 접수 확인 메일을 보내지 않고 메타만 생성 · 갱신한다.
       const saved=inTransaction(store,()=>{
@@ -405,9 +430,10 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
           const priorReasons=latestPrior.tier==='urgent'?latestPrior.urgentReasons||[]:[];
           const newAlert=fresh.tier==='urgent'&&(latestPrior.tier!=='urgent'||fresh.urgentReasons.some(reason=>!priorReasons.includes(reason)));
           const reset=newAlert?{alertGeneration:(latestPrior.alertGeneration||0)+1,urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,telegramInFlightAt:null,telegramClaimId:null,telegramSuppressedAt:null}:{};
-          nextMeta={...latestPrior,...fresh,...reset,source:latestPrior.source||fresh.source,triagedAt:latestPrior.triagedAt,...(reclassified?{reclassifiedAt:now()}:{})};
+          const allowExt=newAlert?!suppressExternalAlerts:(fresh.tier==='urgent'&&!suppressExternalAlerts?true:latestPrior.externalAlertsAllowed);
+          nextMeta={...latestPrior,...fresh,...reset,...(allowExt!==undefined?{externalAlertsAllowed:allowExt}:{}),source:latestPrior.source||fresh.source,triagedAt:latestPrior.triagedAt,...(reclassified?{reclassifiedAt:now()}:{})};
         }else{
-          nextMeta={...fresh,triagedAt:now(),urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,escalatedAt:null};
+          nextMeta={...fresh,externalAlertsAllowed:!suppressExternalAlerts,triagedAt:now(),urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,escalatedAt:null};
         }
         store.put(META,inquiryId,nextMeta);
         return nextMeta;
@@ -420,17 +446,36 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
       dispatched=dispatchFixedReceipt({store,inquiryId,receiptNo:number,receivedAt:created,locale,idempotencyKey:idempotencyKey||`${source||'inquiry'}:${inquiryId}`,
         sendMail:test?null:sendReceiptMail,recipientEmail,retryFailed:!!prior,isAlive:aliveNow,clock:now});
       if(!dispatched)return null;
-      if(!meta){
-        meta=inTransaction(store,()=>{
-          if(!aliveNow())return null;
-          const existing=store.get(META,inquiryId);
-          if(existing)return existing;
-          const fresh={...triageMeta({inquiryId,source,number,created,message,type,category,locale,confirmedPrivacy,test}),triagedAt:now(),urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,escalatedAt:null};
-          store.put(META,inquiryId,fresh);
-          return fresh;
-        });
-        if(!meta)return null;
-      }
+      meta=inTransaction(store,()=>{
+        if(!aliveNow())return null;
+        const existing=store.get(META,inquiryId);
+        const fresh=triageMeta({inquiryId,source:existing?.source||source,number:existing?.receiptNo||number,created:existing?.createdAt||created,message,type,category,locale,confirmedPrivacy,test});
+        if(!existing){
+          const createdMeta={...fresh,externalAlertsAllowed:!suppressExternalAlerts,triagedAt:now(),urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,escalatedAt:null};
+          store.put(META,inquiryId,createdMeta);
+          return createdMeta;
+        }
+        // 일반 접수 재시도(reclassify!==true)는 이미 확정된 분류(예: 관리자 privacy urgent)를 덮지 않는다.
+        if(!reclassify){skippedExisting=true;return existing;}
+        const changed=fresh.tier!==existing.tier||fresh.dept!==existing.dept||fresh.faqId!==(existing.faqId||null)||String(fresh.urgentReasons)!==String(existing.urgentReasons||[]);
+        if(!changed){
+          if(fresh.tier==='urgent'&&!suppressExternalAlerts&&existing.externalAlertsAllowed!==true){
+            const upgraded={...existing,externalAlertsAllowed:true};
+            store.put(META,inquiryId,upgraded);
+            return upgraded;
+          }
+          return existing;
+        }
+        reclassified=true;
+        const priorReasons=existing.tier==='urgent'?existing.urgentReasons||[]:[];
+        const newAlert=fresh.tier==='urgent'&&(existing.tier!=='urgent'||fresh.urgentReasons.some(reason=>!priorReasons.includes(reason)));
+        const reset=newAlert?{alertGeneration:(existing.alertGeneration||0)+1,urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,telegramInFlightAt:null,telegramClaimId:null,telegramSuppressedAt:null}:{};
+        const allowExt=newAlert?!suppressExternalAlerts:(fresh.tier==='urgent'&&!suppressExternalAlerts?true:existing.externalAlertsAllowed);
+        const nextMeta={...existing,...fresh,...reset,...(allowExt!==undefined?{externalAlertsAllowed:allowExt}:{}),source:existing.source||fresh.source,triagedAt:existing.triagedAt,reclassifiedAt:now()};
+        store.put(META,inquiryId,nextMeta);
+        return nextMeta;
+      });
+      if(!meta)return null;
     }
     if(link.handoffLinked&&!meta.handoffCode){
       const linkedMeta=inTransaction(store,()=>{
@@ -444,7 +489,11 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
       if(!linkedMeta)return null;
       meta=linkedMeta;
     }
-    const alerted=notifyUrgent(meta,{suppressExternalAlerts});meta=alerted.meta;
+    // 일반 중복 재시도가 기존 urgent 메타를 그대로 돌려줄 때: 이미 외부 경보가 허용된 메타면 옛 suppressExternalAlerts로 억제하지 않고 텔레그램·작업실 모두 재시도하고,
+    // 원래 억제된 옛 문의라면 suppressExternalAlerts를 유지해 작업실 알림만 재시도한다.
+    const existingAllowsExternal=meta.externalAlertsAllowed===true||(meta.externalAlertsAllowed===undefined&&!!meta.reclassifiedAt&&!meta.telegramSuppressedAt);
+    const effectiveSuppress=skippedExisting&&existingAllowsExternal?false:suppressExternalAlerts;
+    const alerted=notifyUrgent(meta,{suppressExternalAlerts:effectiveSuppress});meta=alerted.meta;
     const receipt=dispatched?{...dispatched.receipt,mailStatus:dispatched.record.mailStatus,duplicate:dispatched.duplicate}:null;
     // 앞서 이은 코드도 지금 다시 본다(그사이 철회 · 만료된 코드는 이어졌다고 하지 않는다).
     const linkedNow=!!meta.handoffCode&&(meta.handoffCode===link.handoffCode?link.handoffLinked:handoffLink(meta.handoffCode).handoffLinked);

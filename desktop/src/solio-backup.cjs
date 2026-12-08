@@ -26,6 +26,7 @@ const oneclickFiles = require('./solio-oneclick.cjs');
 // 한 몸(11-26, experiences/solo-backup-rust/SOLIO_ONE_CLIENT.md): HOST_MIN 이상 엔진은 호스트를 띄워 방 안에 엔진 화면을 연다(door).
 // 그 아래 판은 지금의 열기 주소 길과 setup 요청 · 취소 표식 길을 그대로 쓴다(4장 「넘어오는 길」)
 const { hostCapable, compareVersion, runUpdateInstall, openEmergencyWindow, HOST_MIN } = require('./solio-backup-host.cjs');
+const { readUninstallKeyAsync } = require('./pc-audit-native.cjs');
 
 const FORMAT = 1;
 const STATUS_MAX = 64 * 1024;
@@ -188,7 +189,12 @@ function runPowerShell(script, { env = {}, timeout = 15000 } = {}) {
 }
 
 async function readEngine({ run = runPowerShell, fsImpl = fsp } = {}) {
-  const out = await run(ENGINE_SCRIPT, { env: { SWB_UNINSTALL_KEY: UNINSTALL_KEY } });
+  let out = null;
+  if (run === runPowerShell && process.platform === 'win32') {
+    const native = await readUninstallKeyAsync(UNINSTALL_KEY, { timeoutMs: 15000 });
+    if (native && typeof native === 'object' && !Array.isArray(native)) out = JSON.stringify(native);
+  }
+  if (out == null) out = await run(ENGINE_SCRIPT, { env: { SWB_UNINSTALL_KEY: UNINSTALL_KEY } });
   if (out == null) return { installed: false, version: null, error: true };
   let value;
   try { value = JSON.parse(String(out).trim() || '{}'); } catch { return { installed: false, version: null, error: true }; }

@@ -1,6 +1,13 @@
 'use strict';
 // 서버에 접속하거나 보호 설정을 바꾸지 않고, 현재 사용자에게 보이는 운영체제 값만 읽는다.
 const { readCommand, powershellCommand } = require('./pc-audit-report.cjs');
+const {
+  readSecurityPortsAsync,
+  readSecurityScreenLockAsync,
+  readSecuritySleepAsync,
+  readSecurityFirewallAsync,
+  readSecurityEncryptionAsync,
+} = require('./pc-audit-native.cjs');
 
 const TITLES = {
   firewall: '방화벽', encryption: '시스템 디스크 보호', updates: '보안 업데이트',
@@ -329,6 +336,13 @@ function macOwners(raw) {
 }
 async function collectPorts(opts, mac) {
   if (!mac) {
+    if (!opts.runner) {
+      const native = await readSecurityPortsAsync({ timeoutMs: opts.timeoutMs || 20000 });
+      if (Array.isArray(native)) {
+        try { return winPorts(JSON.stringify(native), opts.redact || opts.redaction); }
+        catch {}
+      }
+    }
     const reply = await readCommand(opts, powershellCommand('ports', WINDOWS.ports));
     if (!reply.ok) return portResult([], false, false, reply.reason);
     try { return winPorts(reply.stdout, opts.redact || opts.redaction); }
@@ -364,16 +378,35 @@ async function collectSecurityAudit(options = {}) {
     if (!reply.ok) return unknown(id, reply.reason);
     try { return parse(reply.stdout); } catch { return unknown(id); }
   }
+  const nativeTimeoutMs = options.timeoutMs || 20000;
+  async function runWin(id, nativeFn, parse) {
+    if (!options.runner && typeof nativeFn === 'function') {
+      const native = await nativeFn({ timeoutMs: nativeTimeoutMs });
+      if (native != null) {
+        try {
+          const raw = id === 'sleep' && typeof native?.raw === 'string'
+            ? native.raw
+            : typeof native === 'string' ? native : JSON.stringify(native);
+          const result = parse(raw);
+          if ((result && result.status !== 'unknown') || id === 'screenLock') return result;
+        } catch {}
+      }
+    }
+    return run(id, null, null, parse);
+  }
   const checks = await Promise.all([
-    mac ? run('firewall', '/usr/libexec/ApplicationFirewall/socketfilterfw', ['--getglobalstate'], parseMacFirewall) : run('firewall', null, null, parseWinFirewall),
-    run('encryption', mac ? '/usr/bin/fdesetup' : null, mac ? ['status'] : null, raw => parseEncryption(raw, mac)),
+    mac ? run('firewall', '/usr/libexec/ApplicationFirewall/socketfilterfw', ['--getglobalstate'], parseMacFirewall)
+      : runWin('firewall', readSecurityFirewallAsync, parseWinFirewall),
+    mac ? run('encryption', '/usr/bin/fdesetup', ['status'], raw => parseEncryption(raw, true))
+      : runWin('encryption', readSecurityEncryptionAsync, raw => parseEncryption(raw, false)),
     mac ? macUpdates(options, now) : run('updates', null, null, raw => {
       const state = JSON.parse(raw);
       return updateCheck(state?.pending, state?.scannedAt, now);
     }),
     collectPorts(options, mac),
-    mac ? macLock(options) : run('screenLock', null, null, winLock),
-    run('sleep', mac ? '/usr/bin/pmset' : null, mac ? ['-g', 'custom'] : null, raw => parseSleep(raw, mac)),
+    mac ? macLock(options) : runWin('screenLock', readSecurityScreenLockAsync, winLock),
+    mac ? run('sleep', '/usr/bin/pmset', ['-g', 'custom'], raw => parseSleep(raw, true))
+      : runWin('sleep', readSecuritySleepAsync, raw => parseSleep(raw, false)),
   ]);
   const { check, ports, portsComplete } = checks[3];
   checks[3] = check;

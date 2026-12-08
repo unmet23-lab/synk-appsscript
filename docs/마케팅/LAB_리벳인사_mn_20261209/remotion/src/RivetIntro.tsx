@@ -12,23 +12,23 @@ import {
 } from 'remotion';
 import cutsData from './cuts.json';
 
-export const FPS = 24;
+export const FPS = 48;
 
 export interface CutItem {
   id: string;
-  file: string;
+  kind: 'hook' | 'lesson' | 'outro';
+  startFrame: number;
   frames: number;
   member: string;
   role: string;
   stepNum?: number;
   korean?: string;
   pron?: string;
-  zoomScale?: number;
-  lightPlate?: boolean;
-  isCta?: boolean;
-  isHeroWave?: boolean;
+  noFadeIn?: boolean;
+  noFadeOut?: boolean;
   lines: string[];
   accent: string;
+  voiceFile: string;
   sfx?: string;
 }
 
@@ -36,15 +36,37 @@ export const CUTS: CutItem[] = cutsData as CutItem[];
 export const TOTAL_FRAMES = CUTS.reduce((sum, c) => sum + c.frames, 0);
 
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
-const FONT_FAMILY = "'InterTightMN', 'SUITMN', 'Segoe UI', sans-serif";
-const KO_FONT = "'SUITMN', 'InterTightMN', 'Malgun Gothic', sans-serif";
+const FONT_KR_SERIF = "'NotoSerifKRMN', 'SUITMN', serif";
+const FONT_SANS = "'InterTightMN', 'SUITMN', sans-serif";
+const FONT_MONO = "'DMMonoMN', 'InterTightMN', monospace";
+
+const EDITORIAL_SHADOW = '0 2px 14px rgba(10, 8, 16, 0.94), 0 6px 32px rgba(10, 8, 16, 0.78)';
+const SUBTLE_SHADOW = '0 2px 12px rgba(10, 8, 16, 0.94), 0 4px 24px rgba(10, 8, 16, 0.74)';
 
 const FontStyle: React.FC = () => (
   <style>{`
     @font-face {
+      font-family: 'NotoSerifKRMN';
+      src: url('${staticFile('fonts/NotoSerifKR-VF.ttf')}') format('truetype');
+      font-weight: 200 900;
+      font-style: normal;
+    }
+    @font-face {
       font-family: 'InterTightMN';
       src: url('${staticFile('fonts/InterTight-Bold.ttf')}') format('truetype');
       font-weight: 700 900;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'InterTightMN';
+      src: url('${staticFile('fonts/InterTight-SemiBold.ttf')}') format('truetype');
+      font-weight: 600;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'InterTightMN';
+      src: url('${staticFile('fonts/InterTight-Medium.ttf')}') format('truetype');
+      font-weight: 400 500;
       font-style: normal;
     }
     @font-face {
@@ -53,269 +75,362 @@ const FontStyle: React.FC = () => (
       font-weight: 100 900;
       font-style: normal;
     }
+    @font-face {
+      font-family: 'DMMonoMN';
+      src: url('${staticFile('fonts/DMMono-Medium.ttf')}') format('truetype');
+      font-weight: 500;
+      font-style: normal;
+    }
   `}</style>
 );
 
-const CutScene: React.FC<{ cut: CutItem; index: number }> = ({ cut, index }) => {
+const CutOverlay: React.FC<{ cut: CutItem; index: number }> = ({ cut, index }) => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const enter = spring({ frame: f, fps, config: { damping: 16, stiffness: 220, mass: 0.6 } });
-  const pop = spring({ frame: Math.max(0, f - 4), fps, config: { damping: 12, stiffness: 260, mass: 0.55 } });
-  const subOpacity = 1;
 
-  const isCta = Boolean(cut.isCta);
-  const isHeroWave = Boolean(cut.isHeroWave);
-  const isLightPlate = Boolean(cut.lightPlate);
-  const isLesson = typeof cut.stepNum === 'number';
-  const zoom = cut.zoomScale || 1.0;
-  const cardTop = isCta ? 1246 : isLesson ? 1176 : 1226;
-  const koFontSize = cut.korean && cut.korean.length > 9 ? 50 : cut.korean && cut.korean.length > 6 ? 56 : 60;
+  const enter = cut.noFadeIn ? 1 : spring({ frame: f, fps, config: { damping: 20, stiffness: 195, mass: 0.7 } });
+  const subEnter = cut.noFadeIn ? 1 : spring({ frame: Math.max(0, f - 7), fps, config: { damping: 20, stiffness: 180, mass: 0.75 } });
+  const fadeIn = cut.noFadeIn ? 1 : interpolate(f, [0, 10], [0, 1], clamp);
+  const exitOpacity = cut.noFadeOut ? 1 : interpolate(f, [cut.frames - 10, cut.frames], [1, 0], clamp);
+  const opacity = fadeIn * exitOpacity;
+  const subOpacity = (cut.noFadeIn ? 1 : interpolate(f, [6, 16], [0, 1], clamp)) * exitOpacity;
+  const lineWidth = cut.noFadeIn ? 64 : interpolate(enter, [0, 1], [0, 64], clamp);
+  const microScale = cut.noFadeIn ? 1.01 : interpolate(f, [0, cut.frames], [1, 1.018], clamp);
+
+  const koFontSize = cut.korean && cut.korean.length > 9 ? 58 : cut.korean && cut.korean.length > 6 ? 64 : 70;
 
   return (
-    <AbsoluteFill style={{ backgroundColor: '#121826', overflow: 'hidden' }}>
-      <OffthreadVideo
-        src={staticFile(`cuts/${cut.file}`)}
+    <AbsoluteFill>
+      {/* 상단 소프트 비네트 — 알약 박스 없이 골든아워 하늘 위 텍스트 가독성 확보 */}
+      <div
         style={{
-          width: 1080,
-          height: 1920,
-          objectFit: 'cover',
-          transform: zoom !== 1 ? `scale(${zoom})` : undefined,
-          transformOrigin: isHeroWave ? '50% 42%' : '50% 35%',
-          filter: isHeroWave
-            ? 'brightness(1.13) contrast(1.03) saturate(1.18) sepia(0.08)'
-            : isLightPlate
-            ? 'brightness(1.12) contrast(1.03) saturate(1.16) sepia(0.07)'
-            : 'brightness(1.06) contrast(1.02) saturate(1.12) sepia(0.04)',
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: 0,
+          height: 440,
+          background:
+            'linear-gradient(to bottom, rgba(12, 10, 20, 0.68) 0%, rgba(12, 10, 20, 0.34) 56%, rgba(12, 10, 20, 0) 100%)',
+          pointerEvents: 'none',
         }}
-        volume={1.08}
       />
 
-      {/* RIVET 골든아워 루프탑 전용 상단 웜 실버 광택 (NOCTIN 야간 다크 무대와 시각 톤 완전 분리) */}
-      {(isLightPlate || isHeroWave) ? (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: isHeroWave
-              ? 'linear-gradient(180deg, rgba(254, 243, 199, 0.16) 0%, rgba(255, 255, 255, 0) 34%, rgba(251, 113, 133, 0.08) 100%)'
-              : 'linear-gradient(180deg, rgba(254, 240, 215, 0.18) 0%, rgba(255, 255, 255, 0) 32%, rgba(15, 23, 42, 0.05) 100%)',
-            pointerEvents: 'none',
-          }}
-        />
-      ) : null}
+      {/* 하단 소프트 그라디언트 스크림 — 검은 카드 박스 없는 에디토리얼 타이포 대비 */}
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 820,
+          background:
+            'linear-gradient(to top, rgba(10, 8, 18, 0.88) 0%, rgba(10, 8, 18, 0.58) 48%, rgba(10, 8, 18, 0.14) 78%, rgba(10, 8, 18, 0) 100%)',
+          pointerEvents: 'none',
+        }}
+      />
 
-      {/* 상단 멤버 배지 — C01은 브러시드 아이보리 시그니처 필, 솔로 컷은 다크 슬레이트 필, C06은 AE 정본 RIVET 워드마크 전용 */}
-      {!isCta ? (
+      {/* 상단 에디토리얼 크레딧 (C06은 AE 순백 무광 벡터 RIVET 워드마크 단독 노출을 위해 생략) */}
+      {cut.kind === 'hook' && (
         <div
           style={{
             position: 'absolute',
-            left: isLightPlate ? 116 : 84,
-            top: 284,
-            display: 'inline-flex',
+            left: 82,
+            top: 290,
+            display: 'flex',
             alignItems: 'center',
-            gap: 18,
-            padding: isLightPlate ? '22px 44px 23px' : '24px 38px 25px',
-            borderRadius: isLightPlate ? 999 : 16,
-            background: isLightPlate ? 'rgba(248, 250, 252, 0.94)' : '#000000',
-            border: isLightPlate ? '2px solid rgba(251, 113, 133, 0.65)' : '2px solid #000000',
-            boxShadow: '0 12px 30px rgba(0, 0, 0, 0.38)',
-            transform: `translateY(${(1 - enter) * -10}px) scale(${0.94 + 0.06 * enter})`,
-            opacity: interpolate(enter, [0, 0.5], [0, 1], clamp),
+            gap: 16,
+            opacity,
+            transform: `translateY(${(1 - enter) * -10}px)`,
           }}
         >
           <span
             style={{
-              width: 13,
-              height: 13,
-              transform: 'rotate(45deg)',
-              background: cut.accent,
-              borderRadius: 2,
-            }}
-          />
-          <span
-            style={{
-              fontFamily: FONT_FAMILY,
+              fontFamily: FONT_SANS,
               fontWeight: 800,
-              fontSize: 30,
-              letterSpacing: 3.0,
-              color: isLightPlate ? '#0F172A' : '#F8FAFC',
-              textShadow: isLightPlate ? undefined : '0 0 3px #000000',
-              lineHeight: 1,
+              fontSize: 28,
+              letterSpacing: 5.5,
+              color: '#FFFFFF',
+              textShadow: SUBTLE_SHADOW,
             }}
           >
             {cut.member}
           </span>
+          <span style={{ width: 1.5, height: 22, background: 'rgba(251, 113, 133, 0.88)' }} />
           <span
             style={{
-              fontFamily: FONT_FAMILY,
+              fontFamily: FONT_SANS,
               fontWeight: 700,
-              fontSize: 24,
-              letterSpacing: 2.2,
-              color: isLightPlate ? '#475569' : '#94A3B8',
-              lineHeight: 1,
+              fontSize: 22,
+              letterSpacing: 4.0,
+              color: '#FDA4AF',
+              textShadow: SUBTLE_SHADOW,
             }}
           >
             {cut.role}
           </span>
         </div>
-      ) : null}
+      )}
 
-      {/* 상단 오른쪽 4단계 응원 진행 게이지(L11: УРАМ n/4) */}
-      {isLesson && cut.stepNum ? (
+      {cut.kind === 'lesson' && cut.stepNum && (
+        <>
+          <div
+            style={{
+              position: 'absolute',
+              left: 82,
+              top: 284,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-start',
+              gap: 8,
+              opacity,
+              transform: `translateY(${(1 - enter) * -10}px)`,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}>
+              <span
+                style={{
+                  fontFamily: FONT_MONO,
+                  fontWeight: 500,
+                  fontSize: 34,
+                  letterSpacing: 1,
+                  color: cut.accent,
+                  textShadow: SUBTLE_SHADOW,
+                  lineHeight: 1,
+                }}
+              >
+                0{cut.stepNum}
+              </span>
+              <span
+                style={{
+                  fontFamily: FONT_SANS,
+                  fontWeight: 800,
+                  fontSize: 28,
+                  letterSpacing: 4.5,
+                  color: '#FFFFFF',
+                  textShadow: SUBTLE_SHADOW,
+                  lineHeight: 1,
+                }}
+              >
+                {cut.member}
+              </span>
+            </div>
+            <div style={{ width: lineWidth, height: 1.5, background: cut.accent }} />
+          </div>
+
+          <div
+            style={{
+              position: 'absolute',
+              right: 172,
+              top: 292,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-end',
+              gap: 8,
+              opacity,
+              transform: `translateY(${(1 - enter) * -10}px)`,
+            }}
+          >
+            <span
+              style={{
+                fontFamily: FONT_MONO,
+                fontWeight: 500,
+                fontSize: 24,
+                letterSpacing: 2.2,
+                color: '#F8FAFC',
+                textShadow: SUBTLE_SHADOW,
+                lineHeight: 1,
+              }}
+            >
+              УРАМ {cut.stepNum}/4
+            </span>
+            <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
+              {[1, 2, 3, 4].map((n) => (
+                <span
+                  key={n}
+                  style={{
+                    width: n === cut.stepNum ? 24 : 9,
+                    height: 9,
+                    borderRadius: 999,
+                    background: n <= cut.stepNum! ? cut.accent : 'rgba(255, 255, 255, 0.30)',
+                    boxShadow: n === cut.stepNum ? `0 0 10px ${cut.accent}` : undefined,
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 하단 박스 없는 에디토리얼 타이포 — 전 컷 하단 끝 y <= 1405px (1428px 안전선 엄수) */}
+      {cut.kind === 'hook' && (
         <div
           style={{
             position: 'absolute',
-            left: 552,
-            top: 284,
-            display: 'inline-flex',
+            left: 72,
+            width: 834,
+            top: 1216,
+            display: 'flex',
+            flexDirection: 'column',
             alignItems: 'center',
-            gap: 14,
-            padding: '22px 30px 23px',
-            borderRadius: 16,
-            background: '#000000',
-            border: `2px solid ${cut.accent}88`,
-            boxShadow: '0 12px 30px rgba(0, 0, 0, 0.45)',
-            transform: `translateY(${(1 - enter) * -10}px)`,
-            opacity: interpolate(enter, [0, 0.5], [0, 1], clamp),
-          }}
-        >
-          <span
-            style={{
-              fontFamily: FONT_FAMILY,
-              fontWeight: 800,
-              fontSize: 28,
-              color: '#FFFFFF',
-              letterSpacing: 1.4,
-              lineHeight: 1,
-            }}
-          >
-            УРАМ {cut.stepNum}/4
-          </span>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            {[1, 2, 3, 4].map((n) => (
-              <span
-                key={n}
-                style={{
-                  width: n === cut.stepNum ? 24 : 11,
-                  height: 11,
-                  borderRadius: 999,
-                  background: n <= cut.stepNum! ? cut.accent : 'rgba(255,255,255,0.22)',
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      {/* 하단 카드 — 아래 안전선(<=1428px) 엄수, 단색 흰색/먹색 통일(#61 노란색 0%) */}
-      <div
-        style={{
-          position: 'absolute',
-          left: 58,
-          width: 844,
-          top: cardTop,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          opacity: subOpacity,
-          transform: `translateY(${(1 - enter) * 10}px)`,
-        }}
-      >
-        <div
-          style={{
-            background: isHeroWave ? 'rgba(248, 250, 252, 0.94)' : '#000000',
-            border: isHeroWave
-              ? '2px solid rgba(251, 113, 133, 0.72)'
-              : `2px solid ${isLesson ? cut.accent + '88' : 'rgba(226, 232, 240, 0.34)'}`,
-            borderRadius: 24,
-            padding: isLesson ? '22px 42px 24px' : '22px 38px 24px',
-            boxShadow: '0 16px 36px rgba(0, 0, 0, 0.45)',
-            maxWidth: 844,
-            minWidth: 590,
             textAlign: 'center',
+            gap: 12,
+            opacity,
+            transform: `translateY(${(1 - enter) * 16}px) scale(${microScale})`,
           }}
         >
-          {cut.korean ? (
-            <div style={{ marginBottom: 6, transform: `scale(${0.92 + 0.08 * pop})` }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 22,
-                }}
-              >
-                {isLesson && cut.stepNum ? (
-                  <span
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 999,
-                      background: '#000000',
-                      border: `3px solid ${cut.accent}`,
-                      color: cut.accent,
-                      fontFamily: FONT_FAMILY,
-                      fontWeight: 900,
-                      fontSize: 26,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {cut.stepNum}
-                  </span>
-                ) : null}
-                <span
-                  style={{
-                    fontFamily: KO_FONT,
-                    fontWeight: 900,
-                    fontSize: koFontSize,
-                    lineHeight: 1.08,
-                    color: '#FFFFFF',
-                    textShadow: '0 0 3px #000000',
-                    letterSpacing: -0.6,
-                  }}
-                >
-                  {cut.korean}
-                </span>
-              </div>
-              {cut.pron ? (
-                <div
-                  style={{
-                    fontFamily: FONT_FAMILY,
-                    fontWeight: 700,
-                    fontSize: 30,
-                    lineHeight: 1.2,
-                    color: '#E2E8F0',
-                    textShadow: '0 0 3px #000000',
-                    letterSpacing: 0.4,
-                    marginTop: 5,
-                  }}
-                >
-                  [{cut.pron}]
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
           {cut.lines.map((line, i) => (
             <div
               key={i}
+              data-synk-line={`hook-${i}`}
               style={{
-                fontFamily: FONT_FAMILY,
+                fontFamily: FONT_SANS,
                 fontWeight: 800,
-                fontSize: line.length > 32 ? 34 : isLesson ? 40 : 38,
-                lineHeight: 1.24,
-                color: isHeroWave ? '#0F172A' : '#FFFFFF',
-                letterSpacing: -0.2,
+                fontSize: i === 0 ? 50 : 35,
+                lineHeight: 1.22,
+                color: i === 0 ? '#FFFFFF' : '#FDA4AF',
+                letterSpacing: -0.3,
+                textShadow: EDITORIAL_SHADOW,
+                opacity: i === 0 ? 1 : subOpacity,
+                transform: i === 0 ? undefined : `translateY(${(1 - subEnter) * 8}px)`,
               }}
             >
               {line}
             </div>
           ))}
         </div>
-      </div>
+      )}
+
+      {cut.kind === 'lesson' && (
+        <div
+          style={{
+            position: 'absolute',
+            left: 72,
+            width: 834,
+            top: 1196,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            textAlign: 'center',
+            gap: 10,
+            opacity,
+            transform: `translateY(${(1 - enter) * 16}px) scale(${microScale})`,
+          }}
+        >
+          <div
+            data-synk-line={`lesson-${cut.stepNum}-ko`}
+            style={{
+              fontFamily: FONT_KR_SERIF,
+              fontWeight: 700,
+              fontSize: koFontSize,
+              lineHeight: 1.12,
+              color: '#FFFFFF',
+              letterSpacing: -0.8,
+              textShadow: EDITORIAL_SHADOW,
+            }}
+          >
+            {cut.korean}
+          </div>
+          {cut.pron && (
+            <div
+              style={{
+                fontFamily: FONT_SANS,
+                fontWeight: 700,
+                fontSize: 29,
+                lineHeight: 1.2,
+                color: cut.accent,
+                letterSpacing: 0.4,
+                textShadow: EDITORIAL_SHADOW,
+                opacity: subOpacity,
+                transform: `translateY(${(1 - subEnter) * 6}px)`,
+              }}
+            >
+              [{cut.pron}]
+            </div>
+          )}
+          {cut.lines.map((line, i) => (
+            <div
+              key={i}
+              data-synk-line={`lesson-${cut.stepNum}-mn`}
+              style={{
+                fontFamily: FONT_SANS,
+                fontWeight: 800,
+                fontSize: line.length > 26 ? 35 : 40,
+                lineHeight: 1.22,
+                color: '#FFFFFF',
+                letterSpacing: -0.1,
+                textShadow: EDITORIAL_SHADOW,
+                opacity: subOpacity,
+                transform: `translateY(${(1 - subEnter) * 8}px)`,
+              }}
+            >
+              {line}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {cut.kind === 'outro' && (
+        <div
+          style={{
+            position: 'absolute',
+            left: 60,
+            width: 860,
+            top: 1216,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            textAlign: 'center',
+            gap: 11,
+            opacity,
+            transform: `translateY(${(1 - enter) * 16}px) scale(${microScale})`,
+          }}
+        >
+          <div
+            style={{
+              fontFamily: FONT_SANS,
+              fontWeight: 800,
+              fontSize: 25,
+              letterSpacing: 0.3,
+              color: '#F8FAFC',
+              textShadow: EDITORIAL_SHADOW,
+              display: 'flex',
+              gap: 12,
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexWrap: 'nowrap',
+            }}
+          >
+            <span><span style={{ color: '#FB7185', fontFamily: FONT_MONO }}>1</span> 할 수 있어!</span>
+            <span style={{ opacity: 0.45 }}>|</span>
+            <span><span style={{ color: '#38BDF8', fontFamily: FONT_MONO }}>2</span> 괜찮아</span>
+            <span style={{ opacity: 0.45 }}>|</span>
+            <span><span style={{ color: '#C4B5FD', fontFamily: FONT_MONO }}>3</span> 파이팅!</span>
+            <span style={{ opacity: 0.45 }}>|</span>
+            <span><span style={{ color: '#FDA4AF', fontFamily: FONT_MONO }}>4</span> 네 편이야.</span>
+          </div>
+          {cut.lines.map((line, i) => (
+            <div
+              key={i}
+              data-synk-line={`outro-${i}`}
+              style={{
+                fontFamily: FONT_SANS,
+                fontWeight: 800,
+                fontSize: i === 0 ? 39 : 34,
+                lineHeight: 1.22,
+                color: i === 0 ? '#FFFFFF' : '#FDA4AF',
+                letterSpacing: -0.2,
+                textShadow: EDITORIAL_SHADOW,
+                opacity: subOpacity,
+              }}
+            >
+              {line}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 원본 발화 싱크 마스터 보컬 WAV */}
+      <Audio src={staticFile(`vo/${cut.voiceFile}`)} volume={1.08} />
 
       {/* 컷 전환 RIVET 록 SFX */}
       {cut.sfx ? (
@@ -326,20 +441,21 @@ const CutScene: React.FC<{ cut: CutItem; index: number }> = ({ cut, index }) => 
 };
 
 export const RivetIntro: React.FC = () => {
-  let cursor = 0;
-  const spans = CUTS.map((cut, index) => {
-    const start = cursor;
-    cursor += cut.frames;
-    return { cut, index, start };
-  });
-  const c06Span = spans.find((s) => s.cut.id === 'C06a') || spans[spans.length - 1];
+  const c06a = CUTS.find((c) => c.id === 'C06a') || CUTS[CUTS.length - 1];
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#121826' }}>
       <FontStyle />
-      {spans.map(({ cut, index, start }) => (
-        <Sequence key={cut.id} from={start} durationInFrames={cut.frames}>
-          <CutScene cut={cut} index={index} />
+      {/* AE 2027 48fps Pixel Motion Optical Flow + 32bpc 등급 + 순백 무광 벡터 RIVET 워드마크 마스터 */}
+      <OffthreadVideo
+        src={staticFile('ae48_master.mp4')}
+        style={{ width: 1080, height: 1920, objectFit: 'cover' }}
+        muted
+      />
+
+      {CUTS.map((cut, index) => (
+        <Sequence key={cut.id} from={cut.startFrame} durationInFrames={cut.frames}>
+          <CutOverlay cut={cut} index={index} />
         </Sequence>
       ))}
 
@@ -347,15 +463,15 @@ export const RivetIntro: React.FC = () => {
       <Audio
         src={staticFile('bgm.wav')}
         volume={(f) => {
-          const fadeIn = interpolate(f, [0, 8], [0.45, 1], clamp);
-          const fadeOut = interpolate(f, [TOTAL_FRAMES - 18, TOTAL_FRAMES], [1, 0], clamp);
+          const fadeIn = interpolate(f, [0, 16], [0.45, 1], clamp);
+          const fadeOut = interpolate(f, [TOTAL_FRAMES - 36, TOTAL_FRAMES], [1, 0], clamp);
           return 0.19 * fadeIn * fadeOut;
         }}
       />
 
-      {/* 마지막 엔딩 RIVET 메탈릭 워드마크 등장 리벳 임팩트 */}
-      {c06Span ? (
-        <Sequence from={c06Span.start + 4} durationInFrames={60}>
+      {/* 마지막 엔딩 RIVET 워드마크 등장 리벳 임팩트 */}
+      {c06a ? (
+        <Sequence from={c06a.startFrame + 8} durationInFrames={120}>
           <Audio src={staticFile('sfx/rivet_impact.wav')} volume={0.22} />
         </Sequence>
       ) : null}

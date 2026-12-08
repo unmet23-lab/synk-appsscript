@@ -9,7 +9,7 @@
  *   다시 등록: ...   (이메일을 고쳐 다시 보낸 때만)
  * 기록: 이 기기에는 아무것도 남기지 않는다.
  */
-import { FORM, INTERESTS, LANGS, COPY } from './copy.mjs';
+import { FORM, INTERESTS, LANGS, COPY } from './copy.mjs?v=2';
 
 export const PUBLIC_URL = 'https://synk.im/reserve/path/';
 export const DEFAULT_FROM = 'path-reserve';

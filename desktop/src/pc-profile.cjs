@@ -10,6 +10,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { candidatePaths } = require('./subscription-common.cjs');
 const { pickDrives } = require('./solio-oneclick.cjs');
+const { readProfileLightAsync, readProfileSlowAsync } = require('./pc-audit-native.cjs');
 
 const FORMAT = 1;
 const GB = 1024 ** 3;
@@ -204,7 +205,28 @@ function createPcProfile({
     const prev = store?.profile || null;
     const slowDue = full || !prev?.slowAt || now() - Date.parse(prev.slowAt) >= SLOW_AGE || Date.parse(prev.slowAt) > now() + 5 * 60000;
     const win = platform === 'win32';
-    const [lightOut, slowOut] = await Promise.all([win ? run(LIGHT_SCRIPT) : null, win && slowDue ? run(SLOW_SCRIPT) : null]);
+    const useNative = win && run === runPowerShell;
+    const measureLight = async () => {
+      if (useNative) {
+        const native = await readProfileLightAsync({ env, platform, timeoutMs: 20000 });
+        if (native) {
+          const text = JSON.stringify(native);
+          if (parseLight(text)) return text;
+        }
+      }
+      return run(LIGHT_SCRIPT);
+    };
+    const measureSlow = async () => {
+      if (useNative) {
+        const native = await readProfileSlowAsync({ env, platform, timeoutMs: 20000 });
+        if (native) {
+          const text = JSON.stringify(native);
+          if (parseSlow(text)) return text;
+        }
+      }
+      return run(SLOW_SCRIPT);
+    };
+    const [lightOut, slowOut] = await Promise.all([win ? measureLight() : null, win && slowDue ? measureSlow() : null]);
     const light = win ? parseLight(lightOut) : null, slow = win && slowDue ? parseSlow(slowOut) : null;
     const cpus = safe(() => osImpl.cpus()) || [];
     const parallel = Number(safe(() => osImpl.availableParallelism?.()));

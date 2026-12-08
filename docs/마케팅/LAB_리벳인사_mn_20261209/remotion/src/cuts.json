@@ -1,22 +1,24 @@
 [
   {
     "id": "C01",
-    "file": "C01.mp4",
-    "frames": 94,
+    "kind": "hook",
+    "startFrame": 0,
+    "frames": 184,
     "member": "RIVET",
     "role": "SYNK LAB",
-    "lightPlate": true,
     "lines": [
       "Сайн уу! Бид RIVET!",
       "Анхны мэнд · Урам өгөх 4 үг!"
     ],
     "accent": "#FB7185",
+    "voiceFile": "C01.wav",
     "sfx": "amp_hit.wav"
   },
   {
     "id": "C02",
-    "file": "C02.mp4",
-    "frames": 92,
+    "kind": "lesson",
+    "startFrame": 184,
+    "frames": 180,
     "member": "REA",
     "role": "RIVET",
     "stepNum": 1,
@@ -26,72 +28,84 @@
       "Чи чадна аа!"
     ],
     "accent": "#FB7185",
+    "voiceFile": "C02.wav",
     "sfx": "whoosh_rock.wav"
   },
   {
     "id": "C03a",
-    "file": "C03a.mp4",
-    "frames": 46,
+    "kind": "lesson",
+    "startFrame": 364,
+    "frames": 88,
     "member": "RUI",
     "role": "RIVET",
     "stepNum": 2,
     "korean": "괜찮아, 잘 될 거야.",
     "pron": "gwaenchana, jal doel geoya",
+    "noFadeOut": true,
     "lines": [
       "Зүгээр ээ, бүх юм сайхан болно."
     ],
     "accent": "#38BDF8",
+    "voiceFile": "C03a.wav",
     "sfx": "whoosh_rock.wav"
   },
   {
     "id": "C03b",
-    "file": "C03b.mp4",
-    "frames": 43,
+    "kind": "lesson",
+    "startFrame": 452,
+    "frames": 82,
     "member": "RUI",
     "role": "RIVET",
     "stepNum": 2,
     "korean": "괜찮아, 잘 될 거야.",
     "pron": "gwaenchana, jal doel geoya",
-    "zoomScale": 1.08,
+    "noFadeIn": true,
     "lines": [
       "Зүгээр ээ, бүх юм сайхан болно."
     ],
-    "accent": "#38BDF8"
+    "accent": "#38BDF8",
+    "voiceFile": "C03b.wav"
   },
   {
     "id": "C04a",
-    "file": "C04a.mp4",
-    "frames": 55,
+    "kind": "lesson",
+    "startFrame": 534,
+    "frames": 106,
     "member": "BONI",
     "role": "RIVET",
     "stepNum": 3,
     "korean": "오늘도 파이팅!",
     "pron": "oneuldo paiting!",
+    "noFadeOut": true,
     "lines": [
       "Өнөөдөр ч бас амжилт!"
     ],
-    "accent": "#A78BFA",
+    "accent": "#C4B5FD",
+    "voiceFile": "C04a.wav",
     "sfx": "whoosh_rock.wav"
   },
   {
     "id": "C04b",
-    "file": "C04b.mp4",
-    "frames": 44,
+    "kind": "lesson",
+    "startFrame": 640,
+    "frames": 84,
     "member": "BONI",
     "role": "RIVET",
     "stepNum": 3,
     "korean": "오늘도 파이팅!",
     "pron": "oneuldo paiting!",
-    "zoomScale": 1.05,
+    "noFadeIn": true,
     "lines": [
       "Өнөөдөр ч бас амжилт!"
     ],
-    "accent": "#A78BFA"
+    "accent": "#C4B5FD",
+    "voiceFile": "C04b.wav"
   },
   {
     "id": "C05",
-    "file": "C05.mp4",
-    "frames": 90,
+    "kind": "lesson",
+    "startFrame": 724,
+    "frames": 176,
     "member": "KARIN",
     "role": "RIVET",
     "stepNum": 4,
@@ -100,36 +114,39 @@
     "lines": [
       "Би чиний талд шүү."
     ],
-    "accent": "#E2E8F0",
+    "accent": "#FDA4AF",
+    "voiceFile": "C05.wav",
     "sfx": "whoosh_rock.wav"
   },
   {
     "id": "C06a",
-    "file": "C06a.mp4",
-    "frames": 94,
+    "kind": "outro",
+    "startFrame": 900,
+    "frames": 184,
     "member": "RIVET",
     "role": "SYNK LAB",
-    "isCta": true,
+    "noFadeOut": true,
     "lines": [
       "Өнөөдөр аль үг нь хэрэгтэй вэ?",
       "1-4 дугаараа бичээрэй!"
     ],
-    "accent": "#E2E8F0",
+    "accent": "#FDA4AF",
+    "voiceFile": "C06a.wav",
     "sfx": "whoosh_rock.wav"
   },
   {
     "id": "C06b",
-    "file": "C06b.mp4",
-    "frames": 35,
+    "kind": "outro",
+    "startFrame": 1084,
+    "frames": 66,
     "member": "RIVET",
     "role": "SYNK LAB",
-    "zoomScale": 1.1,
-    "isCta": true,
-    "isHeroWave": true,
+    "noFadeIn": true,
     "lines": [
       "Өнөөдөр аль үг нь хэрэгтэй вэ?",
       "1-4 дугаараа бичээрэй!"
     ],
-    "accent": "#E2E8F0"
+    "accent": "#FDA4AF",
+    "voiceFile": "C06b.wav"
   }
 ]

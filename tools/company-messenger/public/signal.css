@@ -1392,6 +1392,7 @@ html[data-lobby-theme="night"] #modal::backdrop{background:rgba(0,0,0,.62)}
 html[data-lobby-theme="night"] .sheet-scrim{background:rgba(0,0,0,.62)}
 html[data-lobby-theme="night"] .boot img,html[data-lobby-theme="night"] .auth-brand .brand-logo,html[data-lobby-theme="night"] .auth-wordmark{filter:brightness(0) invert(1)}
 html[data-lobby-theme="night"] .cm-s-rim-ring{stroke:rgba(255,246,229,.22);stroke-opacity:1;filter:drop-shadow(0 0 3px rgba(255,246,229,.18))}
+html[data-lobby-theme="night"] .cm-motion-stage[data-size="inline"] .cm-s-rim-ring{stroke:rgba(255,246,229,.52);stroke-width:2.6;filter:drop-shadow(0 0 3.5px rgba(255,246,229,.3))}
 html[data-lobby-theme="night"] .cm-m-shadow,html[data-lobby-theme="night"] .cm-s-shadow{fill:#000;fill-opacity:.42}
 html[data-lobby-theme="night"] .cm-loading-line{background:rgba(255,255,255,.1)}
 html[data-lobby-theme="night"] .cm-loading-line::after{background:linear-gradient(90deg,rgba(240,128,106,0),rgba(240,128,106,.9) 45%,rgba(255,246,229,.82) 78%,rgba(255,246,229,0))}

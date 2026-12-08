@@ -633,9 +633,8 @@ test('맡은 세션 없는 7일 안쪽 AI 영상 공고는 「마감 임박」�
   assert.match(html, /마감 임박 · 맡은 세션 없음/);
 });
 
-test('SHIFT공모인가(레거시 제목 폴백): AI 에이전트 · MCP · AX · 글쓰기 · 기획 · 교육 · 공공데이터 · 영문 해커톤 제목은 참, 순수 포스터 · 음악 · 문학 · AI 조항 인용문 · 주최자명 · 제출물 제작도구는 거짓이다(12-08)', () => {
+test('SHIFT공모인가(레거시 제목 폴백): AI 활용 글쓰기 · 기획 · 교육 · 공공데이터 · 업무자동화 공모전은 참, 개발 해커톤 · 순수 포스터 · 음악 · 문학 · AI 조항 인용문 · 주최자명 · 제출물 제작도구는 거짓이다(12-09)', () => {
   for (const ok of [
-    { title: '2026 AI 에이전트 해커톤' },
     { title: 'MCP 기반 업무자동화 경진대회' },
     { title: '공공기관 AX 전환 아이디어 공모전' },
     { title: '[대구광역시 남구] AI 행정혁신 경진대회' },
@@ -645,17 +644,19 @@ test('SHIFT공모인가(레거시 제목 폴백): AI 에이전트 · MCP · AX �
     { title: '인공지능 교육 강의안 · 커리큘럼 공모전' },
     { title: '제1회 선봄 AI 박람회 — AI로 만든 서비스·부업 상품 공모전' },
     { title: '매경 AladdinX AI 창업경진대회' },
-    { title: 'AI 캐릭터를 활용한 에이전트 개발 해커톤' },
     { title: '소상공인 맞춤형 AI 활용 경진대회' },
     { title: '국민 맞춤형 AI 챗봇 공모전' },
     { title: 'AI 기반 사진 데이터 분석 경진대회' },
-    { title: 'OpenAI Agents Hackathon 2026' },
-    { title: 'AI Agents Hackathon' },
-    { title: 'OpenAI Hackathon 2026' },
   ]) {
     assert.strictEqual(지도.SHIFT공모인가(ok), true, ok.title);
   }
   for (const no of [
+    { title: '2026 AI 에이전트 해커톤' },
+    { title: 'AI 캐릭터를 활용한 에이전트 개발 해커톤' },
+    { title: 'OpenAI Agents Hackathon 2026' },
+    { title: 'AIHackathon: AI Agents Challenge 2026' },
+    { title: 'AI Agents Hackathon' },
+    { title: 'OpenAI Hackathon 2026' },
     { title: '밀양아리랑대축제 AI 포스터 공모전' },
     { title: '2026 생성형 AI 활용 포스터 공모전', grok_contest: { deliverables: { items: ['생성형 AI 챗봇으로 제작한 포스터 JPG 1점'] } } },
     { title: 'AI 활용 웹툰 공모전' },
@@ -727,9 +728,9 @@ test('SHIFT 커리어 공고는 결정적 불변식(prohibited/accepting 최우�
       },
       {
         id: 'shift-track-video-analysis',
-        title: 'AI 영상 분석 해커톤',
+        title: 'AI 영상 분석 활용 아이디어 공모전',
         grok_contest: {
-          title: 'AI 영상 분석 해커톤',
+          title: 'AI 영상 분석 활용 아이디어 공모전',
           organizer: 'NIA',
           video: false,
           track: 'shift',
@@ -737,14 +738,44 @@ test('SHIFT 커리어 공고는 결정적 불변식(prohibited/accepting 최우�
           discoveryUrl: 'https://example.org/shift-va',
           ai: { status: 'unconfirmed' },
           deadline: { date: '2026-12-18', kst: '' },
-          deliverables: { items: ['영상 분석 모델 코드', '2분 시연 영상'] },
+          deliverables: { items: ['활용 기획서', '2분 시연 영상'] },
+        },
+      },
+      {
+        id: 'shift-track-hackathon-excluded',
+        title: '공공 AX 자동화 해커톤',
+        grok_contest: {
+          title: '공공 AX 자동화 해커톤',
+          organizer: '가상기관',
+          video: false,
+          track: 'shift',
+          officialUrl: 'https://example.org/shift-hack',
+          discoveryUrl: 'https://example.org/shift-hack',
+          ai: { status: 'allowed' },
+          deadline: { date: '2026-12-18', kst: '' },
+          deliverables: { items: ['개발 결과물'] },
+        },
+      },
+      {
+        id: 'shift-track-hackathon-merged-title',
+        title: '비 마이 에이전트',
+        grok_contest: {
+          title: '비 마이 에이전트 해커톤',
+          organizer: '가상기관',
+          video: false,
+          track: 'shift',
+          officialUrl: 'https://example.org/shift-hack-merged',
+          discoveryUrl: 'https://example.org/shift-hack-merged',
+          ai: { status: 'allowed' },
+          deadline: { date: '2026-12-18', kst: '' },
+          deliverables: { items: ['개발 결과물'] },
         },
       },
       {
         id: 'shift-prohibited',
-        title: 'AX 업무자동화 해커톤',
+        title: 'AX 업무자동화 아이디어 공모전',
         grok_contest: {
-          title: 'AX 업무자동화 해커톤',
+          title: 'AX 업무자동화 아이디어 공모전',
           organizer: '가상협회',
           video: false,
           track: 'shift',
@@ -847,6 +878,8 @@ test('SHIFT 커리어 공고는 결정적 불변식(prohibited/accepting 최우�
   assert.strictEqual(byId['shift-direct-writing'].급함, true, '7일 안쪽 SHIFT 공고는 마감 임박');
   assert.strictEqual(byId['shift-track-photo-ml'].값, 'SHIFT · AI', '구조화 track: shift는 제목에 사진이 있어도 SHIFT · AI');
   assert.strictEqual(byId['shift-track-video-analysis'].값, 'SHIFT · AI', '구조화 track: shift는 제목에 영상이 있어도 SHIFT · AI');
+  assert.strictEqual(byId['shift-track-hackathon-excluded'], undefined, '비영상 해커톤은 구조화 track: shift여도 열린 공모에서 제외한다');
+  assert.strictEqual(byId['shift-track-hackathon-merged-title'], undefined, '보고서 합치기 뒤 grok_contest.title에만 해커톤이 있어도 제외한다');
   assert.strictEqual(byId['shift-prohibited'], undefined, '불변식 1: prohibited는 track이 shift여도 최우선 제외한다');
   assert.strictEqual(byId['video-agent-track'].값, 'AI 영상', '구조화 track: video는 제목에 에이전트가 있어도 AI 영상');
   assert.strictEqual(byId['general-track'].값, '기타 공모', '구조화 track: general은 기타 공모');
@@ -1109,23 +1142,23 @@ test('12-08 검수 보강(GA3·GA5·GA6·GA9·A2·A3 · r2 GA1·GA3·GA6): 보�
   // r2 GA1 · r2 GA6: 합치기가 acceptingAt을 싣고, 옛 보고서(12-06)는 12-08 조기마감을 뒤집지 못하며, 새 재개 보고서(12-10, 마감 12-20)는 옛 마감(12-08)과 조기마감을 해제한다
   const 합친옛 = 그록.합치기({ items: [] }, [{
     reportId: '2026-12-06_0900-sol', importedAt: '2026-12-06T00:00:00Z',
-    items: [{ title: '닫힌 AI 해커톤', organizer: '기관', video: false, track: 'shift', accepting: true, officialUrl: 'https://example.org/closed', discoveryUrl: 'https://example.org/closed', ai: { status: 'allowed' }, deadline: { date: '2026-12-20', kst: '' }, deliverables: { items: ['기획서'] } }],
+    items: [{ title: '닫힌 AI 공모전', organizer: '기관', video: false, track: 'shift', accepting: true, officialUrl: 'https://example.org/closed', discoveryUrl: 'https://example.org/closed', ai: { status: 'allowed' }, deadline: { date: '2026-12-20', kst: '' }, deliverables: { items: ['기획서'] } }],
   }]);
   const 합친새 = 그록.합치기({ items: [] }, [{
     reportId: '2026-12-10_0900-sol', importedAt: '2026-12-10T00:00:00Z',
-    items: [{ title: '접수 재개 AI 해커톤', organizer: '기관', video: false, track: 'shift', accepting: true, officialUrl: 'https://example.org/reopened', discoveryUrl: 'https://example.org/reopened', ai: { status: 'allowed' }, deadline: { date: '2026-12-20', kst: '' }, deliverables: { items: ['기획서'] } }],
+    items: [{ title: '접수 재개 AI 공모전', organizer: '기관', video: false, track: 'shift', accepting: true, officialUrl: 'https://example.org/reopened', discoveryUrl: 'https://example.org/reopened', ai: { status: 'allowed' }, deadline: { date: '2026-12-20', kst: '' }, deliverables: { items: ['기획서'] } }],
   }]);
   const 판정 = {
     schema: 'synk-contest-eligibility-v1',
     items: {
-      [자격열쇠('닫힌 AI 해커톤')]: {
-        title: '닫힌 AI 해커톤', status: '안 됨', reason: '선착순 조기 마감 또는 접수 종료된 공고다', by: '카본',
+      [자격열쇠('닫힌 AI 공모전')]: {
+        title: '닫힌 AI 공모전', status: '안 됨', reason: '선착순 조기 마감 또는 접수 종료된 공고다', by: '카본',
         checkedAt: '2026-12-08T00:00:00Z',
         제한: { 누구나: true, 지역: [], 학생만: false, 직장인만: false, 단체만: false, 소속만: '', 최소나이: null, 최대나이: null, 현장지역: [] },
         공고: { 마감: '2026-12-08', 조기마감: true, 조기마감quote: '선착순 마감되었습니다' },
       },
-      [자격열쇠('접수 재개 AI 해커톤')]: {
-        title: '접수 재개 AI 해커톤', status: '안 됨', reason: '선착순 조기 마감 또는 접수 종료된 공고다', by: '카본',
+      [자격열쇠('접수 재개 AI 공모전')]: {
+        title: '접수 재개 AI 공모전', status: '안 됨', reason: '선착순 조기 마감 또는 접수 종료된 공고다', by: '카본',
         checkedAt: '2026-12-08T00:00:00Z',
         제한: { 누구나: true, 지역: [], 학생만: false, 직장인만: false, 단체만: false, 소속만: '', 최소나이: null, 최대나이: null, 현장지역: [] },
         공고: { 마감: '2026-12-08', 조기마감: true, 조기마감quote: '선착순 마감되었습니다' },
@@ -1141,8 +1174,8 @@ test('12-08 검수 보강(GA3·GA5·GA6·GA9·A2·A3 · r2 GA1·GA3·GA6): 보�
   const 시각판정 = {
     schema: 'synk-contest-eligibility-v1',
     items: {
-      [자격열쇠('접수 재개 AI 해커톤')]: {
-        ...판정.items[자격열쇠('접수 재개 AI 해커톤')],
+      [자격열쇠('접수 재개 AI 공모전')]: {
+        ...판정.items[자격열쇠('접수 재개 AI 공모전')],
         공고: { 마감: '2026-12-20 17:00', 조기마감: true, 조기마감quote: '선착순 마감되었습니다' },
       },
     },

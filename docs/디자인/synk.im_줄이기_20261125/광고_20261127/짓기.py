@@ -22,7 +22,9 @@ from fontTools.ttLib import TTFont
 from PIL import Image
 
 sys.stdout.reconfigure(encoding='utf-8')
-OUT, LIVE, IMG = sys.argv[1:4]
+EN_ONLY = '--en-only' in sys.argv[1:]
+ARGS = [a for a in sys.argv[1:] if a != '--en-only']
+OUT, LIVE, IMG = ARGS[:3]
 DAY = '20261127'
 TOUR = ('entry', 'pick', 'files', 'date', 'model', 'scenes')
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -109,7 +111,11 @@ def build(lang):
 
 
 os.makedirs(V11, exist_ok=True)
-text = build('ko') + build('en')
+if EN_ONLY:
+    ko_body = rd(os.path.join(HERE, '본문_ko.html'))
+    text = html.unescape(re.sub(r'<[^>]+>', ' ', ko_body)) + build('en')
+else:
+    text = build('ko') + build('en')
 for src, dst in (('광고.css', 'pulse-y.css'), ('광고.js', 'pulse-y.js'), ('광고_하늘.css', 'pulse-s.css')):
     shutil.copyfile(os.path.join(HERE, src), os.path.join(V11, dst))
 for n in ('pulse-sky.webp', 'pulse-night.webp', 'pulse-card-dodam-y.webp', 'pulse-card-opalin-y.webp', 'pulse-card-bridge-y.webp', 'pulse-card-kkenoni-y.webp'):
@@ -136,8 +142,9 @@ CAST = 'docs/마케팅/PULSE_AI모델_캐스팅_20260930'
 CHAR = 'docs/캐릭터/오리지널5종_화보_20261208'
 ROSTER = {
     'yuho-context.webp': 'docs/디자인/synk.im_PULSE로스터개편_시안_20261208/img/yuho-context.webp',
-    **{f'roster-{k.lower()}.webp': f'{CAST}/site/img/groups/{k}/1.webp' for k in ('OPALIN', 'RIVET', 'SWELL', 'NOCTIN')},
-    **{f'logo-{k.lower()}.webp': f'{CAST}/그룹로고/{k}.webp' for k in ('OPALIN', 'RIVET', 'SWELL', 'NOCTIN')},
+    'roster-solo.webp': 'docs/디자인/synk.im_PULSE로스터개편_시안_20261208/img/roster-solo.webp',
+    **{f'roster-{k.lower()}.webp': f'{CAST}/site/img/groups/{k}/1.webp' for k in ('RIVET', 'NOCTIN')},
+    **{f'logo-{k.lower()}.webp': f'{CAST}/그룹로고/{k}.webp' for k in ('RIVET', 'NOCTIN')},
     **{f'char-{k}.webp': f'{CHAR}/{k}-studio-169.webp' for k in ('mongle', 'solio', 'noya', 'yuzu', 'bito')},
 }
 ROSTER_DIR = os.path.join(V11, 'roster')
@@ -210,7 +217,7 @@ for css in ('pulse-y.css', 'pulse-s.css'):
     assert n >= 2, (css, n)
     with open(p, 'w', encoding='utf-8', newline='') as f:
         f.write(s)
-for path in ('studio/index.html', 'en/studio/index.html'):
+for path in (('en/studio/index.html',) if EN_ONLY else ('studio/index.html', 'en/studio/index.html')):
     p = os.path.join(OUT, path)
     s = rd(p)
     for name in ('pulse-y.css', 'pulse-s.css', 'pulse-y.js'):

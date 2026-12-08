@@ -68,6 +68,10 @@ const { acquireLock, atomicJson } = require('../lib/backup-primitives.cjs');
 const { 공용작업본 } = require('../lib/공용작업본.js');
 const 그록 = require('../lib/grok-contests.cjs');
 const { 스냅샷파일식, 스냅샷표식, 오리진스냅샷검사 } = require('../lib/오리진스냅샷.cjs');
+let 원격고속엔진 = null;
+try { 원격고속엔진 = require('../lib/원격고속엔진.cjs'); } catch { /* 부분 사본·미설치 시 기존 ssh 폴백 */ }
+
+const 기본SSH표시 = Symbol('기본SSH');
 
 const 저장소 = path.resolve(__dirname, '..', '..');
 const 기본 = Object.freeze({
@@ -277,6 +281,7 @@ function 설정(옵션 = {}) {
     열쇠: 옵션.열쇠 || 신원().KEY,
     알려진: 옵션.알려진 || 신원().KNOWN,
     별칭: 옵션.별칭 || 신원().ALIAS,
+    [기본SSH표시]: !옵션.ssh,
   };
   need(Number.isSafeInteger(c.상한바이트) && c.상한바이트 > 0 && Number.isSafeInteger(c.파일상한) && c.파일상한 > 0 && c.파일상한 <= c.상한바이트, 'LIMIT_INVALID');
   return c;
@@ -288,10 +293,30 @@ function 원격(c, 주소, 짐) {
   const 인자 = [...(c.ssh.앞인자 || []), '-i', c.열쇠, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
     '-o', 'UserKnownHostsFile=' + c.알려진.replaceAll('\\', '/'), '-o', 'HostKeyAlias=' + c.별칭, '-o', 'CheckHostIP=no',
     '-o', 'ConnectTimeout=10', `${기본.사용자}@${주소}`, 기본.원격명령];
-  const p = spawnSync(c.ssh.명령, 인자, {
-    input: 원격원문(짐), encoding: 'utf8', timeout: c.시한ms, windowsHide: true,
-    maxBuffer: Math.ceil(c.상한바이트 * 1.4) + 8 * 1024 * 1024,
-  });
+  const 입력 = 원격원문(짐);
+  const 최대버퍼 = Math.ceil(c.상한바이트 * 1.4) + 8 * 1024 * 1024;
+  let p = null;
+  // 시험에서 옵션.ssh를 주입하지 않은 기본 실제 SSH 경로에서만 Go 정적 바이너리를 우선 사용하고, 미설치·오류 시 기존 spawnSync로 안전 폴백한다.
+  if (원격고속엔진 && c[기본SSH표시] && c.ssh.명령 === 'ssh' && !(c.ssh.앞인자 && c.ssh.앞인자.length)) {
+    const r = 원격고속엔진.pullRpc({
+      sshBin: c.ssh.명령, sshArgs: 인자, input: 입력, timeoutMs: c.시한ms,
+      maxStdoutBytes: 최대버퍼, maxStderrBytes: 1024 * 1024,
+      keyFile: c.열쇠, knownHostsFile: c.알려진,
+    });
+    if (r) {
+      if (r.errorCode === 'SSH_FILE_MISSING') throw new 받기오류('SSH_FILE_MISSING', true);
+      if (r.errorCode === 'SSH_ARGS_INVALID' || r.errorCode === 'SSH_START_FAILED' || r.errorCode === 'SSH_TIMEOUT' || r.errorCode === 'OUTPUT_LIMIT') {
+        throw new 받기오류('SSH_START_FAILED', true);
+      }
+      p = { error: null, status: r.exitCode, stdout: r.stdout, stderr: r.stderr };
+    }
+  }
+  if (!p) {
+    p = spawnSync(c.ssh.명령, 인자, {
+      input: 입력, encoding: 'utf8', timeout: c.시한ms, windowsHide: true,
+      maxBuffer: 최대버퍼,
+    });
+  }
   need(!p.error, 'SSH_START_FAILED', true);
   need(p.status === 0, p.status === 255 ? 'SSH_FAILED' : 'REMOTE_EXIT_' + (Number.isInteger(p.status) ? p.status : 'SIGNAL'), true);
   let v;
