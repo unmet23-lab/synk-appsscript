@@ -79,7 +79,8 @@ test('확정 문구표 핵심 문구와 링크가 각 허브 HTML에 정확히 �
   assert.match(pulse, /property="og:image" content="https:\/\/synk\.im\/assets\/v11\/og\/studio-en\.jpg"/);
   assert.match(pulse, /AI models can look real\. We make them act\./);
   assert.match(pulse, /Explore the SYNK PULSE Casting Book/);
-  assert.match(pulse, /https:\/\/synk\.im\/pulse\/casting\/\?from=go-pulse/);
+  assert.match(pulse, /https:\/\/synk\.im\/en\/pulse\/casting\/\?from=go-pulse/);
+  assert.match(pulse, /https:\/\/synk\.im\/en\/pulse\/casting\/proposal\/\?from=go-pulse/);
   assert.match(pulse, /https:\/\/www\.youtube\.com\/shorts\/EOUr1dv8cgg/);
   assert.match(pulse, /href="https:\/\/synk\.im\/studio\/fit\/\?from=go-pulse" lang="ko"/);
   assert.match(pulse, /body class="theme-dark accent-coral"/);
