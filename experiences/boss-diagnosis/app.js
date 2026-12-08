@@ -47,7 +47,8 @@ function show(...nodes) { app.replaceChildren(...nodes); }
 
 function top() {
   return h('header', { class: 'top' },
-    h('a', { class: 'brand', href: '/' }, COPY.brand),
+    h('a', { class: 'brand', href: '/', 'aria-label': 'SYNK' },
+      h('img', { src: '/assets/v13/img/synk-master-dark.svg', alt: 'SYNK', width: '97', height: '24', decoding: 'async' })),
     h('a', { class: 'top-link', href: '/studio/fit/' }, COPY.quoteLink));
 }
 
