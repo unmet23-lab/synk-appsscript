@@ -408,20 +408,21 @@ export function createCompanyApp(options={}) {
   // UUID를 소문자로 정규화하고, company.sqlite BEGIN IMMEDIATE 거래로 생성·취소를 직렬화해 두 프로세스 경합을 막는다.
   const rawCreateTask=messenger.createTaskForCompanyUser,rawRemoveTask=messenger.removeTaskForCompanyUser;
   const inCancelTx=fn=>store.db.isTransaction?fn():store.transaction(fn);
-  const cancelKey=(companyUserId,requestId)=>{
-    if(typeof companyUserId!=='string'||!companyUserId||typeof requestId!=='string')return null;
-    const norm=requestId.trim().toLowerCase();
-    return norm?`${companyUserId}:${norm}`:null;
-  };
+  const normReqId=requestId=>{if(typeof requestId!=='string')return null;const norm=requestId.trim().toLowerCase();return norm||null;};
+  const isTaskCancelled=(companyUserId,norm)=>Boolean(
+    store.get('directTaskCancellations',`${companyUserId}:${norm}`)||
+    store.db.prepare("SELECT 1 FROM documents WHERE kind='directTaskCancellations' AND substr(id,1,?)=? AND LOWER(substr(id,?))=? LIMIT 1")
+      .get(companyUserId.length+1,`${companyUserId}:`,companyUserId.length+2,norm)
+  );
   messenger.removeTaskForCompanyUser=(companyUserId,input)=>inCancelTx(()=>{
     const res=rawRemoveTask(companyUserId,input);
-    const key=cancelKey(companyUserId,input?.requestId);
-    if(key)store.put('directTaskCancellations',key,{id:key,cancelledAt:clock()});
+    const norm=typeof companyUserId==='string'&&companyUserId?normReqId(input?.requestId):null;
+    if(norm)store.put('directTaskCancellations',`${companyUserId}:${norm}`,{id:`${companyUserId}:${norm}`,cancelledAt:clock()});
     return res;
   });
   messenger.createTaskForCompanyUser=(companyUserId,input)=>inCancelTx(()=>{
-    const key=cancelKey(companyUserId,input?.requestId);
-    if(key&&store.get('directTaskCancellations',key))throw httpError('처음 등록한 업무가 지워졌거나 취소됐어요. 새 업무로 등록해 주세요.',410);
+    const norm=typeof companyUserId==='string'&&companyUserId?normReqId(input?.requestId):null;
+    if(norm&&isTaskCancelled(companyUserId,norm))throw httpError('처음 등록한 업무가 지워졌거나 취소됐어요. 새 업무로 등록해 주세요.',410);
     return rawCreateTask(companyUserId,input);
   });
   const legacyPort=options.legacyMessengerPort??integrationConfig.legacyMessengerPort;
