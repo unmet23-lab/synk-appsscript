@@ -1,12 +1,13 @@
 {
   "version": 1,
   "mode": "ai-direct",
-  "title": "RIVET_INTRO_MN — After Effects 2027 AI 직결 32bpc 마감 + 정본 벡터 로고 엔드카드",
+  "title": "RIVET_INTRO_MN_48FPS — AE 2027 Linear 9씬 분할 48fps 마감 + 순백 무광 벡터 RIVET 워드마크",
   "comp": {
-    "name": "RIVET_INTRO_MN",
+    "name": "RIVET_INTRO_48FPS",
     "width": 1080,
     "height": 1920,
-    "fps": 24,
+    "fps": 48,
+    "bitsPerChannel": 32,
     "bgColor": [
       0.03,
       0.04,
@@ -15,26 +16,76 @@
   },
   "clips": [
     {
-      "id": "MAIN",
-      "file": "../remotion/out/assembled_raw.mp4",
+      "id": "C01",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_리벳인사_mn_20261209\\cfr48\\C01_cfr48.mp4",
       "inSec": 0,
-      "durationSec": 24.625
+      "durationSec": 3.833333,
+      "opticalFlow": false
+    },
+    {
+      "id": "C02",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_리벳인사_mn_20261209\\cfr48\\C02_cfr48.mp4",
+      "inSec": 0,
+      "durationSec": 3.75,
+      "opticalFlow": false
+    },
+    {
+      "id": "C03a",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_리벳인사_mn_20261209\\cfr48\\C03a_cfr48.mp4",
+      "inSec": 0,
+      "durationSec": 1.833333,
+      "opticalFlow": false
+    },
+    {
+      "id": "C03b",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_리벳인사_mn_20261209\\cfr48\\C03b_cfr48.mp4",
+      "inSec": 0,
+      "durationSec": 1.708333,
+      "opticalFlow": false
+    },
+    {
+      "id": "C04a",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_리벳인사_mn_20261209\\cfr48\\C04a_cfr48.mp4",
+      "inSec": 0,
+      "durationSec": 2.208333,
+      "opticalFlow": false
+    },
+    {
+      "id": "C04b",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_리벳인사_mn_20261209\\cfr48\\C04b_cfr48.mp4",
+      "inSec": 0,
+      "durationSec": 1.75,
+      "opticalFlow": false
+    },
+    {
+      "id": "C05",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_리벳인사_mn_20261209\\cfr48\\C05_cfr48.mp4",
+      "inSec": 0,
+      "durationSec": 3.666667,
+      "opticalFlow": false
+    },
+    {
+      "id": "C06a",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_리벳인사_mn_20261209\\cfr48\\C06a_cfr48.mp4",
+      "inSec": 0,
+      "durationSec": 3.833333,
+      "opticalFlow": false
+    },
+    {
+      "id": "C06b",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_리벳인사_mn_20261209\\cfr48\\C06b_cfr48.mp4",
+      "inSec": 0,
+      "durationSec": 1.375,
+      "opticalFlow": false
     }
   ],
-  "background": null,
-  "texts": [],
   "endcard": {
     "file": "../에셋/rivet_endcard.svg",
-    "startSec": 19.48,
+    "startSec": 18.95,
     "fadeInSec": 0.45,
     "scalePct": 100,
     "threeD": false,
-    "collapseTransformation": true,
-    "glow": {
-      "threshold": 86,
-      "radius": 8,
-      "intensity": 0.05
-    }
+    "collapseTransformation": true
   },
   "effects": {
     "glow": {
@@ -45,13 +96,8 @@
     },
     "vignette": {
       "enabled": true,
-      "amount": 0.08,
+      "amount": 0.07,
       "featherPx": 460
     }
-  },
-  "output": {
-    "file": "RIVET_INTRO_AE.mov",
-    "renderSettingsTemplate": "Best Settings",
-    "outputModuleTemplate": "High Quality"
   }
 }
