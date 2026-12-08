@@ -106,7 +106,7 @@ test('CA16: 서버 게이트 사본과 packages/motif gate.mjs가 46개 문장 �
       regexCounts[file]++;
     }
   }
-  assert.deepEqual(regexCounts, { 'gate.mjs': 16, 'compiler.mjs': 2, 'mcp-handler.mjs': 2 }, JSON.stringify(regexCounts));
+  assert.deepEqual(regexCounts, { 'gate.mjs': 25, 'compiler.mjs': 2, 'mcp-handler.mjs': 2 }, JSON.stringify(regexCounts));
   assert.ok(Array.isArray(SOLIO_MOTIF_GATE_SOURCES.safeBoundaryRules) && SOLIO_MOTIF_GATE_SOURCES.safeBoundaryRules.length >= 7);
   assert.equal(SERVER_HEALTH_RE.source, HEALTH_SENSITIVE_RAW_RE.source);
   // C2: 플래그(i · u 등)가 다르면 같은 원문이어도 판정이 달라진다

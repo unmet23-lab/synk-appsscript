@@ -215,12 +215,21 @@ export function compactLedgerEvents(
   const vStart = start < list.length ? vIndex[start] : virtualEnd(list, vIndex);
   const vEnd = end < list.length ? vIndex[end] : virtualEnd(list, vIndex);
 
-  // 삭제 목록(foldLedger와 같은 기준: event_deleted 대상)과 사건 ID 중복 집계
+  // 삭제 목록(foldLedger와 같은 기준: event_deleted 대상 · 삭제 시각)과 사건 ID 중복 집계
   const deletedIds = new Set();
+  const deletedAtMsById = new Map();
   const idCount = new Map();
   for (const ev of list) {
     if (!isObject(ev)) continue;
-    if (ev.kind === 'event_deleted' && ev.payload?.target_event_id) deletedIds.add(ev.payload.target_event_id);
+    if (ev.kind === 'event_deleted' && ev.payload?.target_event_id) {
+      const targetId = ev.payload.target_event_id;
+      deletedIds.add(targetId);
+      const delMs = Date.parse(ev.ts || '');
+      if (Number.isFinite(delMs)) {
+        const prevMs = deletedAtMsById.get(targetId);
+        if (prevMs === undefined || delMs > prevMs) deletedAtMsById.set(targetId, delMs);
+      }
+    }
     if (typeof ev.id === 'string') idCount.set(ev.id, (idCount.get(ev.id) || 0) + 1);
   }
 
@@ -297,10 +306,11 @@ export function compactLedgerEvents(
           ts: ev.ts,
           mode: ev.payload?.mode || null,
           proposal_id: ev.payload?.proposal_id || ev.ref_proposal_id || null,
-          // GC2: 파기된 초안의 draft_id · branch_id 참조도 압축 앵커에 보존해 오프라인 중복 초안 연쇄 파기를 유지한다
+          // GC2 · srv4 GB1: 파기된 초안의 draft_id · branch_id · 삭제 시각(deleted_at_ms)을 압축 앵커에 보존해 압축 뒤 재생성 초안을 살리면서 오프라인 중복 초안만 파기한다
           ...(ev.kind === 'catalyst_draft_generated' ? {
             draft_id: ev.payload?.draft_id || ev.ref_draft_id || null,
             branch_id: ev.payload?.branch_id || ev.ref_branch_id || null,
+            ...(deletedAtMsById.has(ev.id) ? { deleted_at_ms: deletedAtMsById.get(ev.id) } : {}),
           } : {}),
           class: cls, // F1: 병합 시 흡수 사유(dead | superseded) 판별용
         };

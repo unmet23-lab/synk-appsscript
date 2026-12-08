@@ -396,20 +396,21 @@ export function extractForbiddenKeywords(state) {
   else if (Array.isArray(coreForbid)) for (const v of coreForbid) if (typeof v === 'string') raws.push(v);
   const blocked = state?.blocked_topics;
   const topicPaths = Array.isArray(blocked) ? blocked : Object.keys(blocked && typeof blocked === 'object' ? blocked : {});
+  const topicLeaves = [];
   for (const tp of topicPaths) {
     const pathText = typeof tp === 'string' ? tp : tp?.topic_path;
-    // B1 · CB1: 3단 주제 경로('창작>초안>완성속도', '학습>오답>교정방식')는 상위 분류가 아니라 마지막 잎(소분류)만 금지어로 쓴다
+    // B1 · CB1 · srv4 GB5: 3단 주제 경로는 마지막 잎(소분류)만 쓰되, 다단어 잎('출근 시간')은 모든 핵심어가 함께 나올 때만 차단하는 AND 구절 그룹으로 보존한다
     if (typeof pathText === 'string') {
       const leaf = pathText.split('>').pop()?.trim();
-      if (leaf) raws.push(leaf);
+      if (leaf) topicLeaves.push(leaf);
     }
   }
   const isHangul = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3; };
   const hasBatchim = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3 && ((cp - 0xAC00) % 28) !== 0; };
-  const keywords = new Set();
-  const singleKeywords = new Set();
-  for (const raw of raws) {
-    for (const tok of String(raw).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+  const tokenizeLine = line => {
+    const kw = [];
+    const sk = [];
+    for (const tok of String(line).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
       if (!tok || FORBID_STOPWORDS.has(tok)) continue;
       const chars = [...tok];
       let word = tok;
@@ -426,6 +427,8 @@ export function extractForbiddenKeywords(state) {
           const isExtraParticle = !TWO_CHAR_PRESERVE_NOUNS.has(tok)
             && (last === '도' || last === '만' || (b && last === '이') || (!b && last === '가'));
           if ((isCoreParticle || isExtraParticle) && !FORBID_STOPWORDS.has(prev)) {
+            // srv4 CB2: 목록 밖 2글자 명사('여가'·'효도'·'외도')가 1글자로 줄어도 경계+조사 매칭으로 원래 2글자 명사를 함께 잡는다
+            if (isExtraParticle && !FORBID_STOPWORDS.has(tok)) sk.push(tok);
             word = prev;
           }
         }
@@ -437,14 +440,38 @@ export function extractForbiddenKeywords(state) {
         }
       }
       if (FORBID_STOPWORDS.has(word)) continue;
-      if ([...word].length >= 2) keywords.add(word);
-      else if ([...word].length === 1 && /\p{L}/u.test(word)) singleKeywords.add(word);
+      if ([...word].length >= 2) kw.push(word);
+      else if ([...word].length === 1 && /\p{L}/u.test(word)) sk.push(word);
+    }
+    return { kw, sk };
+  };
+  const keywords = new Set();
+  const singleKeywords = new Set();
+  const phraseGroups = [];
+  for (const raw of raws) {
+    const { kw, sk } = tokenizeLine(raw);
+    for (const k of kw) keywords.add(k);
+    for (const s of sk) singleKeywords.add(s);
+  }
+  const singleLeafRaws = [];
+  for (const leaf of topicLeaves) {
+    const { kw, sk } = tokenizeLine(leaf);
+    const terms = [...new Set([...kw, ...sk])];
+    if (terms.length >= 2) {
+      phraseGroups.push(terms);
+    } else if (terms.length === 1) {
+      if (kw.length) keywords.add(kw[0]);
+      else singleKeywords.add(sk[0]);
+      singleLeafRaws.push(leaf);
+    } else {
+      singleLeafRaws.push(leaf);
     }
   }
   return {
     keywords: [...keywords],
     single_keywords: [...singleKeywords],
-    raw_lines: raws.map(r => String(r).normalize('NFKC').trim()).filter(Boolean),
+    phrase_groups: phraseGroups,
+    raw_lines: [...raws, ...singleLeafRaws].map(r => String(r).normalize('NFKC').trim()).filter(Boolean),
   };
 }
 
@@ -461,12 +488,18 @@ function templateCorpus(t) {
 const hitsForbidden = (text, forbid) => {
   const norm = String(text ?? '').normalize('NFKC').toLowerCase();
   if (!norm) return false;
-  if (forbid.keywords.some(k => norm.includes(k))) return true;
   // GB3 · CB2 · GD10 · GE7 · GB8 · srv3 GB5: 한 글자 금지 주제('돈', '술', '살', '빚')는 앞/뒤 기호(둥근 따옴표·대괄호·슬래시·콜론 포함) + 한국어 조사 호응으로 매칭한다
-  if (Array.isArray(forbid.single_keywords) && forbid.single_keywords.some(ch => {
-    const escaped = ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hitSingle = ch => {
+    const escaped = String(ch).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp(`(?:^|[\\s,.!?("'\\u201C\\u201D\\u2018\\u2019·•\\[<「『/:-])${escaped}${SINGLE_CHAR_PARTICLE_TAIL}(?=$|[\\s,.!?)"'\\u201C\\u201D\\u2018\\u2019·•\\]>」』/:-])`, 'iu').test(norm);
-  })) return true;
+  };
+  if (forbid.keywords.some(k => norm.includes(k))) return true;
+  if (Array.isArray(forbid.single_keywords) && forbid.single_keywords.some(hitSingle)) return true;
+  // srv4 GB5: 다단어 차단 주제('출근 시간')는 그룹 안 모든 핵심어가 동시에 나타날 때만 차단한다
+  if (Array.isArray(forbid.phrase_groups) && forbid.phrase_groups.some(group =>
+    Array.isArray(group) && group.length > 0 && group.every(tok => ([...tok].length >= 2 ? norm.includes(tok) : hitSingle(tok))))) {
+    return true;
+  }
   return forbid.raw_lines.some(r => r.length >= 2 && norm.includes(r.toLowerCase()));
 };
 
@@ -494,7 +527,7 @@ function collectEvidence(state) {
 export function isProposalBlockedByForbid(proposal, state) {
   if (!proposal || !state || typeof state !== 'object') return false;
   const forbid = extractForbiddenKeywords(state);
-  if (!forbid.keywords.length && !forbid.single_keywords?.length && !forbid.raw_lines.length) return false;
+  if (!forbid.keywords.length && !forbid.single_keywords?.length && !forbid.phrase_groups?.length && !forbid.raw_lines.length) return false;
   const t = getCatalystTemplate(proposal.template_id);
   if (hitsForbidden(proposal.title || '', forbid)) return true;
   if (t && hitsForbidden(templateCorpus(t), forbid)) return true;
@@ -508,7 +541,7 @@ export function isProposalBlockedByForbid(proposal, state) {
 export function isTextBlockedByForbid(text, state) {
   if (!text || !state || typeof state !== 'object') return false;
   const forbid = extractForbiddenKeywords(state);
-  if (!forbid.keywords.length && !forbid.single_keywords?.length && !forbid.raw_lines.length) return false;
+  if (!forbid.keywords.length && !forbid.single_keywords?.length && !forbid.phrase_groups?.length && !forbid.raw_lines.length) return false;
   const userPortion = String(text).replaceAll(CATALYST_TEXT.catalystHumanNotice, ' ').trim();
   if (!userPortion) return false;
   return hitsForbidden(userPortion, forbid);
@@ -587,7 +620,8 @@ export function generateCatalystProposals({ state, now = new Date().toISOString(
     for (const ev of evidence) {
       let s = 0;
       if (t.slot_keys.includes(ev.slot_key)) s += 1;
-      if (t.keywords.test(ev.value)) s += 2;
+      // srv4 GB6: NFD 자모 분해 한글 선언도 NFKC 정규화 후 템플릿 핵심어에 매칭한다
+      if (t.keywords.test(String(ev.value).normalize('NFKC'))) s += 2;
       if (s > 0) {
         score += s;
         if (ev.event_id) sourceIds.push(ev.event_id);
@@ -663,8 +697,8 @@ const RULE_MATCHERS = Object.freeze({
   ],
 });
 
-// GB16 · GB4 · B9 · CB2 · srv3 GB6 · CB5: RULE_MATCHERS 어간 전체의 부정 구절을 걷어내고 '불릿으로 빠뜨리지 말고 정리해 주세요' 같은 긍정 선호는 지킨다
-const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|한\s*줄|단답|자세(?:히|하게|한)?|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운)[^,.!?]{0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|(?<!지\s*)(?:말고|말아|아니라)))/gu;
+// GB16 · GB4 · B9 · CB2 · srv3 GB6 · CB5 · srv4 GB7: RULE_MATCHERS 어간 전체('상세/구체' 포함)의 부정 구절을 걷어내고 '불릿으로 빠뜨리지 말고 정리해 주세요' 같은 긍정 선호는 지킨다
+const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하|상세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|한\s*줄|단답|자세(?:히|하게|한)?|상세(?:하게|히|한)?|구체(?:적으로|적)?|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운)[^,.!?]{0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|(?<!지\s*)(?:말고|말아|아니라)))/gu;
 
 function resolveRuleModes(state) {
   const core = state?.universal_core || {};

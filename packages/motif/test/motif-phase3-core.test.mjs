@@ -1386,7 +1386,7 @@ test('R2 A1 · A3 · GA1 · A4 · GA9 · A5 · GA10: 음성 관문 R2 보강', (
 test('R2 GA4 · GA5 · GA12 · GA17: 문장별 ONE_OFF 분리, 명시 선호 추출, 가족 사생활 민감 원문 차단', () => {
   // GA4: 첫 문장만 일회성, 두 번째 문장의 반복 과업은 정상 추출
   const mixed = extractTurnMemoryDeclarations({ text: '이 문장만 짧게 설명해 줘. 매주 금요일 보고서를 써요.', now: NOW });
-  assert.deepEqual(mixed.events.map(e => [e.payload.slot_key, e.payload.value]), [['recurring_tasks', '매주 금요일 보고서']]);
+  assert.deepEqual(mixed.events.map(e => [e.payload.slot_key, e.payload.value]), [['recurring_tasks', '매주 금요일 보고서 쓰기']]);
 
   // GA5: 시간 표현 없는 명시 선호 표현 추출
   const pref = extractTurnMemoryDeclarations({ text: '저는 답변을 짧게 받는 걸 선호해요.', now: NOW });

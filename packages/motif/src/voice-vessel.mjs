@@ -107,11 +107,11 @@ export const HIGH_IMPACT_INTENTS = Object.freeze([
 ]);
 
 const HIGH_IMPACT_RULES = Object.freeze([
-  // GC6: '모두 삭제해 주세요' 감지 + '지워 달라는 뜻이 아니에요'/'삭제하지 마' 부정 메타 발화 제외
+  // GC6 · srv4 GC9: 절 단위 삭제 요청만 감지하고 기능 설명 질문('통째 삭제 기능과 개별 삭제의 차이')이나 다른 절의 부정은 섞지 않는다
   Object.freeze({
     intent: 'wipe_all',
-    re: /(?:기억|모티프|저장된\s*내용).{0,10}(?:전부|모두|다)\s*(?:지워|삭제해)|통째\s*삭제|모티프\s*초기화/u,
-    negRe: /(?:(?:지워|삭제해)\s*달라는\s*(?:뜻|말|얘기)이?\s*아니|(?:지우|삭제하|초기화하)지\s*마|(?:지워졌|삭제됐|초기화됐))/u,
+    re: /(?:(?:기억|모티프|저장된\s*내용).{0,10}(?:전부|모두|다)\s*(?:지워|삭제해)|(?:통째\s*삭제|모티프\s*초기화)(?!\s*(?:기능|방법|절차|차이|개념|정의|원리|설명|유예|가\s*뭐|은\s*뭐|는\s*뭐|란\s*무엇|이란))(?=\s*(?:해\s*(?:줘|주세요|줄래|요)|해줘|해주세요|할래|할게|하고\s*싶|시작|진행|부탁|원해|요청|실행|해(?=$|[\s,.!?])|$|[,.!?])))/u,
+    negRe: /(?:(?:지워|삭제해)\s*달라는\s*(?:뜻|말|얘기)이?\s*아니|(?:지우|삭제하|초기화하)지\s*마|(?:지워졌|삭제됐|초기화됐)|(?:기능|차이|방법|절차|원리|개념).{0,14}(?:알려|설명|뭐|무엇|궁금))/u,
     promptKey: 'confirmPromptWipe',
   }),
   // GC7: '다시는 꺼내지 마세요'/'다시는 말하지 마'까지 영구 주제 차단으로 감지
@@ -122,16 +122,20 @@ const HIGH_IMPACT_RULES = Object.freeze([
 
 // GA12 · GA17 · GE1: 가족 · 사생활 민감 원문 패턴(줄바꿈을 넘어도 감지하도록 [\s\S] 사용)
 export const FAMILY_PRIVATE_SENSITIVE_RE = /(?:부모님|엄마|아빠|어머니|아버지|가족|배우자|남편|아내|처가|시댁|형제|자매)[\s\S]{0,24}(?:이혼|별거|불화|폭력|학대|빚|채무|파산|우울|자살|외도|바람|재판)/iu;
-// D2 · GD1 · GD2 · GC1 · srv3 GC1: 비밀번호 · 인증번호 · 주민번호 · 계좌 · 공백/하이픈(4-4-4-3/4, 4-6-5) 및 붙여 쓴 15~16자리 카드번호 · 비밀 토큰
-export const SECRET_OR_PII_RE = /(?:비밀번호|패스워드|(?<![a-z])password(?![a-z])|(?<![a-z])passwd(?![a-z])|(?<![a-z])otp(?![a-z])|인증번호|주민등록번호|\d{6}-[1-8]\d{6}|계좌번호|카드번호|(?<!\d)(?:\d{4}[\s-]){3}\d{3,4}(?!\d)|(?<!\d)\d{4}[\s-]\d{6}[\s-]\d{5}(?!\d)|(?<!\d)(?:4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12}|9\d{15})(?!\d)|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?token|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{8,}|smfs_[A-Za-z0-9_-]{12,})/iu;
+// D2 · GD1 · GD2 · GC1 · srv3 GC1 · srv4 GC1: 비밀번호 · 인증번호 · 주민번호(하이픈/공백/붙여쓰기) · 계좌 · 카드번호 · 비밀 토큰
+export const SECRET_OR_PII_RE = /(?:비밀번호|패스워드|(?<![a-z])password(?![a-z])|(?<![a-z])passwd(?![a-z])|(?<![a-z])otp(?![a-z])|인증번호|주민등록번호|(?<!\d)(?:\d{6}-[1-8]\d{6}|\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[\s-]?[1-8]\d{6})(?!\d)|계좌번호|카드번호|(?<!\d)(?:\d{4}[\s-]){3}\d{3,4}(?!\d)|(?<!\d)\d{4}[\s-]\d{6}[\s-]\d{5}(?!\d)|(?<!\d)(?:4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12}|9\d{15})(?!\d)|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?token|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{8,}|smfs_[A-Za-z0-9_-]{12,})/iu;
 
 /**
- * 고영향 발화 감지(CA1 · GA16 · GC6). 첫 번째로 걸린 영구 변경 의도와 만 14세 미만 본인 단서를 따로 돌려준다.
+ * 고영향 발화 감지(CA1 · GA16 · GC6 · srv4 GC9). 첫 번째로 걸린 영구 변경 의도와 만 14세 미만 본인 단서를 따로 돌려준다.
  */
 export function detectHighImpactVoiceIntent(text) {
   const rawNorm = String(text ?? '').normalize('NFKC').trim();
-  const clean = normalizeText(rawNorm);
-  const intents = clean ? HIGH_IMPACT_RULES.filter(r => r.re.test(clean) && !(r.negRe && r.negRe.test(clean))).map(r => r.intent) : [];
+  const clauses = rawNorm
+    ? rawNorm.split(/(?<=[.!?\uFF1F])\s+|\r?\n+|,\s+/u).map(normalizeText).filter(Boolean)
+    : [];
+  const intents = clauses.length
+    ? HIGH_IMPACT_RULES.filter(r => clauses.some(c => r.re.test(c) && !(r.negRe && r.negRe.test(c)))).map(r => r.intent)
+    : [];
   // GA16: 줄바꿈 경계를 보존한 원문으로 연령 단서를 감지한다(앞 줄 본인 단서가 뒷 줄 제3자 단서에 지워지지 않게)
   const under_14_candidate = rawNorm ? detectAgeSignal(rawNorm)?.signal === 'under_14_candidate' : false;
   const intent = intents[0] || null;
@@ -299,7 +303,7 @@ const REALTIME_RULES = Object.freeze([
   Object.freeze({ kind: 'stock', re: /(?:(?<![가-힣])주가(?:$|[\s,.!?]|(?:은|는|이|가|을|를|도|만|의|와|과)(?=$|[\s,.!?]))|주식\s*시세|(?<![가-힣])종가(?:$|[\s,.!?]|(?:은|는|이|가|을|를|도|만)(?=$|[\s,.!?]))|시가\s*총액|코스피\s*지수|코스닥\s*지수|나스닥\s*지수)/u }),
   Object.freeze({ kind: 'fx', re: /(?:환율|달러\s*(?:시세|얼마)|엔화\s*(?:시세|얼마)|원\s*달러)/u }),
   Object.freeze({ kind: 'crypto', re: /(?:코인\s*시세|비트코인\s*(?:가격|시세|얼마)|이더리움\s*(?:가격|시세|얼마)|가상\s*화폐\s*시세)/u }),
-  Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|지금|이번\s*주|주말)\s*날씨|기온\s*(?:몇|얼마)|(?<![가-힣])비(?:가\s*(?:와(?!서|도)|오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까)|\s+(?:오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까|와(?=$|\s*[?？!])))|미세\s*먼지\s*(?:어때|농도))/u }),
+  Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|모레|지금|현재|이번\s*주|주말)(?:\s+[가-힣A-Za-z0-9]{1,10}){0,2}\s*날씨|날씨\s*(?:어때|어떨까|알려|예보|궁금|보여|확인)|기온\s*(?:몇|얼마)|(?<![가-힣])비(?:가\s*(?:와(?!서|도)|오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까)|\s+(?:오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까|와(?=$|\s*[?？!])))|미세\s*먼지\s*(?:어때|농도))/u }),
   Object.freeze({ kind: 'price', re: /(?:(?:최신|현재|지금|오늘|실시간|요즘)\s*(?:가격|시세|금값|유가|기름값)|(?:금값|유가|기름값)\s*(?:얼마|어때))/u }),
   Object.freeze({ kind: 'news', re: /(?:(?<![가-힣])속보|(?:최신|오늘|지금|실시간)\s*뉴스|방금\s*(?:나온|뜬)\s*소식)/u }),
 ]);
@@ -350,8 +354,8 @@ export function resolveModelTier({ budgetState = {}, categoryId = 'neutral_defau
 // ── 자연 발화 기억 선언 추출(보수적) ──
 // A2 · CA2 · GA5 · GA9 · CC3: 영구 선언은 지속 의도 또는 단어 경계가 맞는 명시 선호 표현(지원해/불편해 오탐 차단)이 있을 때 뽑는다
 const PREF_CUE_RE = /(?:앞으로|이제부터|지금부터|항상|(?:^|\s)늘(?=\s)|기본으로|기본값으로|매번|언제나|평소에|늘상|계속\s*(?:그렇게|이렇게)|선호(?:해요|합니다|해)|좋아(?:해요|합니다|해)|(?<![가-힣])원(?:해요|합니다|해)|(?<![가-힣])편(?:해요|합니다|해)|취향)/u;
-// GC24 · D5 · GD14 · CC1: 대조 부정('하지 말고'), 일반 부정 종결('짧게 답하지 마세요'), 완화 부정('않아도 돼', '하면 안 돼요', '않았으면 좋겠어')을 모두 걷어낸다
-const NEGATED_DECL_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|결론(?:부터|을\s*먼저|\s*먼저)|번호|목록|단계별)[^,.!?]{0,18}?(?:(?:하지|답하지|설명하지|정리하지|말하지|쓰지)\s*(?:말고|마세요|마라|마요|마쇼|마|않게|않도록|않아도|않았으면|않으면|말았으면)|(?:하면|답하면|설명하면|정리하면|말하면|쓰면)\s*안\s*(?:돼|되)|지\s*(?:마세요|마라|마요|마|말아|않게|않도록|않아도|않았으면)|말고|말아|아니라|안\s*(?:해|했으면|돼|되)|싫어|별로|원치\s*않)/gu;
+// GC24 · D5 · GD14 · CC1 · srv4 GC10: 대조 부정('하지 말고'), 일반 부정 종결('짧게 답하지 마세요'), 완화·서술 부정('않아도 돼', '않는 게 좋아요', '하면 안 돼요', '않았으면 좋겠어')을 모두 걷어낸다
+const NEGATED_DECL_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|결론(?:부터|을\s*먼저|\s*먼저)|번호|목록|단계별)[^,.!?]{0,18}?(?:(?:하지|답하지|설명하지|정리하지|말하지|쓰지)\s*(?:말고|마세요|마라|마요|마쇼|마|않게|않도록|않아도|않았으면|않으면|않는|않을|않고|않으려|말았으면)|(?:하면|답하면|설명하면|정리하면|말하면|쓰면)\s*안\s*(?:돼|되)|지\s*(?:마세요|마라|마요|마|말아|않게|않도록|않아도|않았으면|않는|않을|않고)|말고|말아|아니라|안\s*(?:해|했으면|돼|되)|싫어|별로|원치\s*않)/gu;
 // 일회성 요청(이 문장만 · 이번만 · 이번 답변만 · 지금만)은 문장 단위로만 건너뛴다(GA4 · GD15)
 const ONE_OFF_RE = /(?:이\s*(?:문장|문단|글|답변|대답|질문|요청|부분|건)\s*만|이번\s*(?:만|에만|한\s*번만|(?:답변|대답|질문|요청|설명|초안|차례|글|문장)\s*만)|지금만|이것만|이거만|요것만|여기만|딱\s*한\s*번만|한\s*번만)/u;
 const NON_ANSWER_LENGTH_TARGET_RE = /(?:영상|쇼츠|숏폼|릴스|동영상|클립|노래|음악|곡|운동|루틴|휴식|회의|미팅|발표|강의|수업|일정|여행|머리|머리카락|바지|치마|소매|소설|시나리오|광고|대본)/u;
@@ -361,9 +365,30 @@ const DECL_RULES = Object.freeze([
   Object.freeze({ slot: 'answer_length', re: /(?:(?:짧게|간결하게|핵심만)\s*(?:답|말|설명|정리|알려|써|적어|보여|요약|받|부탁|해\s*(?:줘|주)|줘|주세요)|(?:답변|대답|설명|정리|요약).{0,10}(?:짧게|간결하게|핵심만)|(?:간결하게|핵심만)\s*(?:좋아|선호|편해|원해))/u, value: '짧고 간결하게', needsCue: true }),
   Object.freeze({ slot: 'answer_length', re: /(?:자세히|길게|풀어서)\s*(?:설명|답|말|알려)/u, value: '자세히 풀어서', needsCue: true }),
   Object.freeze({ slot: 'conclusion_order', re: /결론(?:부터|을\s*먼저|\s*먼저)/u, value: '결론 먼저', needsCue: true }),
-  Object.freeze({ slot: 'answer_structure', re: /(?:번호|목록|단계별)\s*(?:로|으로)?\s*(?:정리|답|보여|나눠)/u, value: '번호 목록으로 정리', needsCue: true }),
+  // srv4 CC2: '전화번호 정리해 줘', '할 일 목록 정리해 줘' 오탐을 막기 위해 단어 경계와 조사('로/으로') 또는 '번호 목록/단계별'을 요구한다
+  Object.freeze({ slot: 'answer_structure', re: /(?<![가-힣])(?:(?:번호|목록)\s*(?:로|으로)|단계별\s*(?:로|으로)?|번호\s*목록\s*(?:으로|로)?)\s*(?:정리|답|보여|나눠)/u, value: '번호 목록으로 정리', needsCue: true }),
 ]);
-const RECURRING_RE = /(매주|매일|매달|매월|주마다|날마다)\s+([^,.!?\n]{2,30}?)\s*(?:을|를)?\s*(?:해요|합니다|해|써요|씁니다|작성해요|작성합니다|보내요|보냅니다|만들어요|만듭니다|정리해요|정리합니다)(?=$|[\s,.!?])/u;
+// srv4 CC1 · srv4 GC12: 의문문('넌 매일 뭐 해?') · 상태 형용사('매일 너무 심심해') 오탐을 막고, 작업 동사까지 정규화해 과업 변경을 정확히 구별한다
+const RECURRING_VERB_LABEL = Object.freeze({
+  해요: '하기', 합니다: '하기', 해: '하기',
+  써요: '쓰기', 씁니다: '쓰기',
+  작성해요: '작성', 작성합니다: '작성',
+  보내요: '보내기', 보냅니다: '보내기',
+  만들어요: '만들기', 만듭니다: '만들기',
+  정리해요: '정리', 정리합니다: '정리',
+  검토해요: '검토', 검토합니다: '검토',
+  공유해요: '공유', 공유합니다: '공유',
+  기록해요: '기록', 기록합니다: '기록',
+  보고해요: '보고', 보고합니다: '보고',
+  진행해요: '진행', 진행합니다: '진행',
+  복습해요: '복습', 복습합니다: '복습',
+  확인해요: '확인', 확인합니다: '확인',
+  공부해요: '공부', 공부합니다: '공부',
+  운동해요: '운동', 운동합니다: '운동',
+  제출해요: '제출', 제출합니다: '제출',
+});
+const RECURRING_RE = /(매주|매일|매달|매월|주마다|날마다)\s+([^,.!?\uFF1F\n]{2,30}?)(?:(?:\s*(?:을|를)\s*(해요|합니다|해))|\s*(?:을|를)?\s*(써요|씁니다|작성해요|작성합니다|보내요|보냅니다|만들어요|만듭니다|정리해요|정리합니다|검토해요|검토합니다|공유해요|공유합니다|기록해요|기록합니다|보고해요|보고합니다|진행해요|진행합니다|복습해요|복습합니다|확인해요|확인합니다|공부해요|공부합니다|운동해요|운동합니다|제출해요|제출합니다))(?=$|[\s,.!?\uFF1F])/u;
+const RECURRING_QUESTION_RE = /(?:^|\s)(?:뭐|무엇|무슨|어떻게|언제|왜|어디|누가|몇\s*시|얼마나)(?=$|\s|[을를은는이가])/u;
 const FORBID_RE = /([^,.!?\n]{2,24}?)\s*(?:이야기|얘기)?\s*(?:은|는)?\s*먼저\s*(?:꺼내지|묻지|말하지)\s*(?:마|말아)/u;
 
 const makeIdGen = (idGen, nowMs) => {
@@ -403,9 +428,9 @@ export function extractTurnMemoryDeclarations({
     if (summary && !out.summary_items.includes(summary)) out.summary_items.push(summary);
   };
 
-  // GA4 · GC24 · GD13 · GA6 · srv3 CC1: 원문 범위(span)를 보존해 문장 경계를 넘는 가족·사생활 민감 원문은 차단하되 무관한 다음 문장은 살린다
+  // GA4 · GC24 · GD13 · GA6 · srv3 CC1 · srv4 GC11: 원문 범위(span)와 종결 문장부호를 보존해 의문문과 가족·사생활 민감 원문을 정확히 판정한다
   const sentenceEntries = [];
-  const sentSplitRe = /[^.!?\n]+/gu;
+  const sentSplitRe = /[^.!?\uFF1F\n]+/gu;
   let sm;
   while ((sm = sentSplitRe.exec(rawNorm)) !== null) {
     const trimmed = sm[0].replace(/\s+/g, ' ').trim();
@@ -456,9 +481,13 @@ export function extractTurnMemoryDeclarations({
   for (const entry of sentenceEntries) {
     const sent = entry.text;
     if (ONE_OFF_RE.test(sent)) continue;
+    // srv4 CC1 · srv4 GC11: 의문문('?'/'？')이나 의문사가 포함된 일상 질문은 반복 과업 선언으로 저장하지 않는다
+    if (/^[?\uFF1F]/u.test(rawNorm.slice(entry.end).trimStart()) || RECURRING_QUESTION_RE.test(sent)) continue;
     const rec = RECURRING_RE.exec(sent);
     if (rec) {
-      const value = `${rec[1]} ${rec[2].trim()}`.slice(0, 60);
+      const objPart = rec[2].trim();
+      const verbLabel = RECURRING_VERB_LABEL[rec[3] || rec[4] || ''] || '';
+      const value = `${rec[1]} ${objPart}${verbLabel && !objPart.endsWith(verbLabel) ? ` ${verbLabel}` : ''}`.slice(0, 60);
       // D2 · GD1: 인증번호 · 비밀번호 · 카드번호 · 비밀 토큰이 든 문장은 반복 과업으로 저장하지 않는다
       if (SECRET_OR_PII_RE.test(value) || SECRET_OR_PII_RE.test(sent)) continue;
       // GA12 · GA17 · C3 · srv3 GC10 · CC1: 줄바꿈을 넘은 가족·사생활 민감 원문까지 원문 범위로 차단하고, 무관한 뒤 문장은 계속 살핀다
@@ -481,7 +510,7 @@ export function extractTurnMemoryDeclarations({
       if (ONE_OFF_RE.test(sent)) continue;
       const forbid = FORBID_RE.exec(sent);
       if (!forbid) continue;
-      const value = forbid[1].trim().replace(/^(?:그리고|근데|그런데|아|음)\s+/u, '');
+      const value = forbid[1].trim().replace(/^(?:(?:앞으로|이제부터|이제|제발|절대|절대로|다시는|다신|항상|늘|매번|그리고|근데|그런데|아|음)\s+)+/u, '');
       if (SECRET_OR_PII_RE.test(value) || SECRET_OR_PII_RE.test(sent)) continue;
       const blockFamilySensitive = (compartment === 'company' || blockSensitiveRawForAge) && (sentOverlapsFamily(entry) || FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent));
       const blockHealthForAge = (blockSensitiveRawForAge || compartment === 'company') && (HEALTH_SENSITIVE_RAW_RE.test(value.normalize('NFKC')) || HEALTH_SENSITIVE_RAW_RE.test(sent.normalize('NFKC')));
@@ -768,8 +797,9 @@ export function processOneTapVoiceTurn({
   if (overDep.triggered) block('over_dependence_slowdown');
   if (gate.blocked_high_risk) { result.safety_notice = gate.safety_notice; block('blocked_high_risk'); }
   if (gate.caution_mode) block('caution_mode');
-  // GA4 · C4: 건강 원문과 비밀번호 · 주민번호 · 카드번호 · 비밀 토큰은 코어 단계에서도 외부 제3자 LLM 전송을 차단한다
+  // GA4 · C4 · srv4 GC2: 건강 원문 · 가족/사생활 민감 원문 · 비밀번호/주민번호/카드번호/비밀 토큰은 코어 단계에서도 외부 제3자 LLM 전송을 차단한다
   if (HEALTH_SENSITIVE_RAW_RE.test(clean.normalize('NFKC'))) block('health_sensitive_raw');
+  if (FAMILY_PRIVATE_SENSITIVE_RE.test(rawNorm)) block('family_private_sensitive_raw');
   if (SECRET_OR_PII_RE.test(rawNorm)) block('secret_or_pii_in_text');
 
   // 5) 출처 없는 실시간 수치 가드
