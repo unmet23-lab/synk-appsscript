@@ -72,7 +72,7 @@ export default {
  'opening.soundOn':{ko:'소리 켜기',en:'Turn sound on',mn:'Дууг асаах'},
  'opening.soundOff':{ko:'소리 끄기',en:'Turn sound off',mn:'Дууг унтраах'},
  // 11-02 펠트 안녕 콘서트 타이틀(opening.mjs): 사진 설명 · 로고 아래 한 줄 · 왼쪽 위 언어 단추. 한 줄은 11-01 입구 판에서 쓰던 문장을 그대로 옮겼다.
- 'opening.concert.alt':{ko:'한강 둔치 콘서트 무대에 선 커다란 펠트 글자 「안녕」 앞에서 공연하는 다섯 사람과 응원봉을 든 관객',en:'Five performers in front of giant felt letters that say annyeong (hello) on a Han River concert stage, with a crowd holding lightsticks',mn:'Хан мөрний эрэг дээр концерт болж байна. Тайзан дээр солонгосоор «сайн уу» гэж бичсэн том эсгий үсгүүдийн өмнө таван хүн үзүүлбэр үзүүлж, үзэгчид гэрэлт саваа барьж байна'},
+ 'opening.concert.alt':{ko:'강 건너 도심 불빛과 남산서울타워가 보이는 밤의 한강 둔치 무대에서 조명 아래 춤추며 공연하는 여성 네 명과 응원봉을 든 관객',en:'Four women dancing under light beams on a nighttime Han River stage, with city lights and Namsan Seoul Tower across the water and a crowd holding lightsticks',mn:'Хан мөрний эрэг дээр шөнийн концерт болж, цаана нь хотын гэрэлтсэн барилгууд болон Намсан цамхаг харагдана. Тайзан дээр гэрлийн цацраг дор дөрвөн эмэгтэй бүжиглэн үзүүлбэр үзүүлж, үзэгчид гэрэлт саваа барьж байна'},
  'opening.concert.line':{ko:'드라마 속 유학생이 되어 한국어로 말해요',en:'Be the international student in the drama and speak Korean',mn:'Драмын гадаад оюутан болж, солонгос хэлээр ярина'},
  'opening.concert.lang':{ko:'화면 언어 바꾸기. 지금 언어: {lang}',en:'Change screen language. Current: {lang}',mn:'Дэлгэцийн хэл солих. Одоогийн хэл: {lang}'},
 

@@ -458,6 +458,26 @@
       "width": 1916,
       "height": 821,
       "transform": "WebP quality 84 · method 6, v1과 같은 크기(1916x821) — GPT 출력은 1915x821이라 가로 1px 늘려(PIL LANCZOS) 맞춤. 원본은 GPT 이미지 2.5(ChatGPT 구독 Codex 편집 굽기, 11-07) — v1 판을 Image 1로 넣고 ㅕ만 옆 글자와 같은 크림 펠트로 바꿈(지시문 .tmp/title-cream-20261107/land-지시문-a.txt), 유호님 「크림색으로 다시」 · 「이 판으로 바꿔」(11-07). v1은 펠트 안녕 콘서트 타이틀(결정 11-02, kfelt-v3)"
+    },
+    {
+      "file": "assets/world-title-concert-port-v3.webp",
+      "source": ".tmp/noletter-20261208/원본/title-b_2.png (공용 작업본 · git 밖)",
+      "sourceSha256": "c4c430cb5b556cb6af44984e87fd3681cfea440e718b661c63848198fb684bd6",
+      "sha256": "966cf8486272810fa3ba471cf311e97b70d8f94202332f7a31d910a005a99418",
+      "bytes": 103316,
+      "width": 941,
+      "height": 1672,
+      "transform": "WebP quality 84 · method 6, 1080x1920을 v2와 같은 941x1672로 줄임(PIL LANCZOS). 원본은 드리미나 Seedream 5.5(12-08) — 한강 둔치 밤 무대에서 PULSE 오팔린 네 명이 공연하는 장면이고 글자 소품이 없다(유호님 「데뷔나 안녕 이런 글씨로 뽑아준 사진들 싹다 없애」). 지시문 .tmp/noletter-20261208/지시문/title-b.txt"
+    },
+    {
+      "file": "assets/world-title-concert-land-v3.webp",
+      "source": ".tmp/noletter-20261208/원본/title-land_2.png (공용 작업본 · git 밖)",
+      "sourceSha256": "f7ee312cbdb99320e47aba46b78bc1505fb65c6d388c77dc1f8ad576eb492f26",
+      "sha256": "0a71765e777e064463eec9410bcbd7350f237b785580892c854bef32d0fceecd",
+      "bytes": 109264,
+      "width": 1916,
+      "height": 821,
+      "transform": "WebP quality 84 · method 6, 3024x1296을 v2와 같은 1916x821로 줄임(PIL LANCZOS). 원본은 드리미나 Seedream 5.5(12-08) — 한강 둔치 밤 무대에서 PULSE 오팔린 네 명이 공연하는 장면이고 글자 소품이 없다(유호님 「데뷔나 안녕 이런 글씨로 뽑아준 사진들 싹다 없애」). 지시문 .tmp/noletter-20261208/지시문/title-land.txt(세로판을 무대 · 의상 참고로 넣음)"
     }
   ],
   "titleArtwork": {
@@ -481,9 +501,10 @@
     "userDirection": "Correct earthquake-like background and mascot deformation while preserving approved art."
   },
   "concertTitle": {
-    "version": 1,
-    "date": "2026-11-02",
-    "scope": "Title photograph of a staged concert set (felt Hangul letters), not a real event or real people",
+    "version": 2,
+    "date": "2026-12-08",
+    "scope": "Title photograph of a staged riverside concert performed by the PULSE group OPALIN (AI models owned by SYNK), no lettering props, not a real event or real people",
+    "previous": "v1-v2 (2026-11-02 ~ 11-07): staged concert set with felt Hangul letters, retired 2026-12-08",
     "comparison": "https://claude.ai/artifact/5GWH4jFgaksoLceiWVwsm7"
   }
 }

@@ -28,6 +28,7 @@
     "/reserve/",
     "/reserve/play/",
     "/reserve/path/",
+    "/reserve/solio/",
     "/path/vr/",
     "/path/workday/",
     "/path/trade/",
@@ -43,7 +44,8 @@
     "/terms/",
     "/data-deletion/",
     "/solio/community/",
-    "/id/"
+    "/id/",
+    "/account/platform.html"
   ],
   "retiredMeasured": [
     {

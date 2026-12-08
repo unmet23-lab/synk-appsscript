@@ -3,12 +3,12 @@ import {motionOn,spring,ink} from './world-motion.mjs';
 import {t,setLang,currentLang,onLang,LANG_NAMES} from './world-lang.mjs';
 const SEEN='synk.brand-opening.v1.seen';
 const asset=name=>new URL(`./assets/${name}`,import.meta.url).href;
-// 11-02 펠트 안녕 콘서트(유호님 「B 펠트 콘서트」, 결정 11-02): 한강 둔치 무대의 크림 펠트 「안녕」을 구운 사진 한 장.
-// 사진 안 비율로 적은 값 — lx 글자 가로 범위 · ly 글자 가운데 높이 · crowd 관객 시작 줄 · lights 빔이 나오는 자리 · sky 사진 맨 위 색.
-// 빔은 글자 바깥(양옆)과 글자 윗선에서만 나와 펠트 위를 긋지 않는다.
+// 12-08 글자 없는 한강 콘서트(유호님 「데뷔나 안녕 이런 글씨로 뽑아준 사진들 싹다 없애」, 결정 12-08): 한강 둔치 무대에서 PULSE 오팔린 네 명이 공연하는 사진 한 장.
+// 사진 안 비율로 적은 값 — lx 공연하는 사람들의 가로 범위 · ly 그 가운데 높이 · crowd 관객 시작 줄 · lights 빔이 나오는 자리 · sky 사진 맨 위 색.
+// 빔은 공연하는 사람들 바깥(양옆 무대 끝과 위 조명틀)에서 나와 사람 위를 긋지 않는다.
 const SCENES={
- port:{src:'world-title-concert-port-v2.webp',w:941,h:1672,lx:[.14,.86],ly:.64,crowd:.78,lights:[[.05,.62],[.95,.62],[.3,.52],[.7,.52]],sky:'#040b1a'},
- land:{src:'world-title-concert-land-v2.webp',w:1916,h:821,lx:[.53,.92],ly:.46,crowd:.76,lights:[[.5,.5],[.97,.5],[.62,.2],[.82,.2]],sky:'#0f1324'}
+ port:{src:'world-title-concert-port-v3.webp',w:941,h:1672,lx:[.33,.67],ly:.69,crowd:.76,lights:[[.06,.64],[.94,.64],[.31,.69],[.73,.69]],sky:'#0b1021'},
+ land:{src:'world-title-concert-land-v3.webp',w:1916,h:821,lx:[.6,.83],ly:.66,crowd:.75,lights:[[.47,.5],[.98,.5],[.58,.25],[.87,.21]],sky:'#121427'}
 };
 const LANG_ORDER=['ko','en','mn'];
 const BEAT=.5,DROP=.5;
