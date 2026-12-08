@@ -178,9 +178,11 @@ const S = {
   drawerReturn: null,
   userEphemeral: false,
   draftEdits: new Map(),
+  draftInputs: new Map(),
   pickedBranches: new Map(),
   noticeSig: '',
   loginFailed: false,
+  loggingOut: false,
   refreshSeq: 0,
   authEpoch: 0,
   pendingFocus: null,
@@ -244,9 +246,20 @@ function errorText(err) {
 function day1Key() {
   return `motif.day1:${S.user?.id || 'anon'}:${S.compartment}`;
 }
+function draftInputKey(comp = S.compartment) {
+  return `${S.user?.id || 'anon'}:${comp}`;
+}
+function clearPanelDom() {
+  for (const id of ['catalyst', 'edu', 'notices', 'categories', 'drawerBody']) {
+    if ($(id)) $(id).replaceChildren();
+  }
+}
 function resetCompartmentView() {
   abortListening();
   clearStreams();
+  clearPanelDom();
+  setPendingWipe(null);
+  S.state = null;
   S.edu = null;
   S.catalyst = null;
   S.draftEdits.clear();
@@ -261,6 +274,7 @@ function resetSessionState() {
   closeDrawer();
   setPendingWipe(null);
   clearStreams();
+  clearPanelDom();
   if ($('textInput')) $('textInput').value = '';
   S.state = null;
   S.edu = null;
@@ -269,19 +283,32 @@ function resetSessionState() {
   S.userEphemeral = false;
   S.showCategories = false;
   S.draftEdits.clear();
+  S.draftInputs.clear();
   S.pickedBranches.clear();
   S.noticeSig = '';
   S.pendingFocus = null;
   const box = $('ephemeral');
   if (box) { box.checked = false; box.disabled = false; }
 }
-async function handleError(err) {
+async function handleError(err, { inBoot = false } = {}) {
   toast(errorText(err));
   const code = err?.code || '';
-  if (err?.status === 401 || code === 'AUTH_REQUIRED' || code === 'CSRF_REJECTED') { await boot(); return; }
+  if (err?.status === 401 || code === 'AUTH_REQUIRED' || code === 'CSRF_REJECTED') {
+    if (inBoot) {
+      resetSessionState();
+      S.user = null;
+      show('login');
+      $('loginNote').textContent = T.errAuth;
+      $('loginBtn').disabled = false;
+      return;
+    }
+    await boot();
+    return;
+  }
   if (code === 'COMPANY_ACCESS_REVOKED') {
     S.compartment = 'personal';
     resetCompartmentView();
+    if ($('textInput')) $('textInput').value = S.draftInputs.get(draftInputKey('personal')) || '';
     await refresh().catch(() => { renderAll(); });
     return;
   }
@@ -289,8 +316,9 @@ async function handleError(err) {
 }
 // 같은 단추를 두 번 눌러 겹치지 않게 한 번에 하나만 보낸다(A8: 비활성화 직전 포커스 키 기록)
 async function run(task, button = null) {
-  if (S.busy) return null;
+  if (S.busy) { toast(UI.errBusy); return null; }
   S.busy = true;
+  let ok = false;
   if (button) {
     const key = button.dataset?.focusKey || button.id || null;
     if (key) {
@@ -299,7 +327,15 @@ async function run(task, button = null) {
     }
     button.disabled = true;
   }
-  try { return await task(); } catch (err) { await handleError(err); return null; } finally {
+  try {
+    const res = await task();
+    ok = true;
+    return res;
+  } catch (err) {
+    await handleError(err);
+    return null;
+  } finally {
+    if (!ok) S.pendingFocus = null;
     S.busy = false;
     if (button && button.isConnected) button.disabled = false;
   }
@@ -347,6 +383,7 @@ async function boot() {
     S.user = null;
     show('login');
     $('loginNote').textContent = errorText(err);
+    $('loginBtn').disabled = false;
     return;
   }
   // CA15: 비인증 세션이어도 서버가 준 csrfToken은 보존한다
@@ -361,7 +398,7 @@ async function boot() {
     $('loginBtn').disabled = session?.loginAvailable === false;
     return;
   }
-  // A2: 다른 계정으로 전환되었으면 이전 계정의 대화, 초안, 삭제 타이머를 즉시 초기화한다
+  // A2: 다른 계정으로 전환되었으면 이전 계정의 대화, 초안 DOM, 삭제 타이머를 즉시 초기화한다
   const nextUser = session.user || null;
   if (S.user && S.user.id !== nextUser?.id) resetSessionState();
   S.loginFailed = false;
@@ -375,8 +412,8 @@ async function boot() {
       S.compartment = 'personal';
       resetCompartmentView();
       toast(T.errCompanyRevoked);
-      await refresh().catch(handleError);
-    } else await handleError(err);
+      await refresh().catch(e => handleError(e, { inBoot: true }));
+    } else await handleError(err, { inBoot: true });
   }
   // A2: 초기 조회 중 401 등으로 로그아웃, 재기동되었으면 앱 화면을 덮어쓰지 않는다
   if (epoch !== S.authEpoch || !S.user) return;
@@ -407,14 +444,26 @@ async function login(event) {
     button.disabled = false;
   }
 }
-async function logout() {
+async function logout(event) {
+  if (S.loggingOut) return;
+  S.loggingOut = true;
+  const button = event?.currentTarget || null;
+  if (button) button.disabled = true;
   abortListening();
-  await run(async () => {
+  S.authEpoch += 1;
+  S.refreshSeq += 1;
+  try {
     await post('/auth/logout', {});
     resetSessionState();
     S.user = null;
+    S.busy = false;
     await boot();
-  });
+  } catch (err) {
+    await handleError(err);
+  } finally {
+    S.loggingOut = false;
+    if (button && button.isConnected) button.disabled = false;
+  }
 }
 
 // ── 상태 ──
@@ -422,11 +471,16 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
   const seq = ++S.refreshSeq;
   const epoch = S.authEpoch;
   const reqComp = S.compartment;
-  const data = await api(`/state?compartment=${encodeURIComponent(reqComp)}&vessel=${vessel}`);
-  // GA1, A7: 칸 전환이나 로그아웃, 더 최신 조회가 먼저 반영됐으면 늦게 온 옛 응답은 버린다
-  if (seq !== S.refreshSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
-  applyState(data);
-  return data;
+  try {
+    const data = await api(`/state?compartment=${encodeURIComponent(reqComp)}&vessel=${vessel}`);
+    // GA1, A7: 칸 전환이나 로그아웃, 더 최신 조회가 먼저 반영됐으면 늦게 온 옛 응답은 버린다
+    if (seq !== S.refreshSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
+    applyState(data);
+    return data;
+  } catch (err) {
+    if (seq !== S.refreshSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
+    throw err;
+  }
 }
 function applyState(data) {
   if (!data || data.ok !== true) return;
@@ -588,6 +642,7 @@ function toggleListening() {
   rec.interimResults = true;
   rec.maxAlternatives = 1;
   S.finals = [];
+  const finalsByIndex = new Map();
   rec.onresult = event => {
     if (S.abortedRec || session !== S.recSession) return;
     let interim = '';
@@ -595,9 +650,10 @@ function toggleListening() {
       const r = event.results[i];
       const alt = r[0];
       if (!alt) continue;
-      if (r.isFinal) S.finals.push({ text: alt.transcript, confidence: alt.confidence });
+      if (r.isFinal) finalsByIndex.set(i, { text: alt.transcript, confidence: alt.confidence });
       else interim += alt.transcript;
     }
+    S.finals = [...finalsByIndex.entries()].sort((a, b) => a[0] - b[0]).map(x => x[1]);
     $('textInput').value = (S.finals.map(f => f.text).join(' ') + ' ' + interim).trim();
   };
   rec.onerror = event => {
@@ -674,9 +730,13 @@ function scrollToEnd(node) { node.lastElementChild?.scrollIntoView({ block: 'nea
 async function sendTurn(text, { inputMode = 'text', confidence = null, restoreInput = false } = {}) {
   const value = String(text || '').trim();
   if (!value) return;
+  const epoch = S.authEpoch;
+  const reqComp = S.compartment;
+  const vessel = S.vessel === 'education' ? 'education' : 'voice';
   if (!S.state && !S.busy) {
-    await run(() => refresh());
+    await run(() => refresh(vessel));
   }
+  if (epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
   // A9, CA5, A6, GA5: 요청 중이거나 상태가 없으면 말풍선을 추가하지 않고 입력창 발화를 지킨다
   if (S.busy || !S.state) {
     if (restoreInput && $('textInput') && !$('textInput').value) $('textInput').value = value;
@@ -684,17 +744,20 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, restoreIn
     return;
   }
   if (restoreInput) $('textInput').value = '';
-  const vessel = S.vessel === 'education' ? 'education' : 'voice';
   const stream = streamOf(vessel);
   const userBubble = bubble('user', value);
   stream.append(userBubble);
   renderComposer();
   scrollToEnd(stream);
   const ephemeral = $('ephemeral').checked || S.state.e2e_sealed_local_only === true;
-  if (!ephemeral) localStorage.setItem(day1Key(), 'seen');
-  const body = { compartment: S.compartment, text: value, inputMode, vessel, ephemeral, localHour: new Date().getHours() };
+  if (!ephemeral) { try { localStorage.setItem(day1Key(), 'seen'); } catch { /* 저장소 용량 초과 무시 */ } }
+  const body = { compartment: reqComp, text: value, inputMode, vessel, ephemeral, localHour: new Date().getHours() };
   if (inputMode === 'voice' && typeof confidence === 'number') body.confidence = confidence;
   const data = await run(() => post('/turn', body));
+  if (epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) {
+    userBubble.remove();
+    return;
+  }
   if (!data) {
     // A9, CA5: 전송 실패 시 방금 붙인 사용자 말풍선을 되돌리고 입력창 텍스트를 복원한다
     userBubble.remove();
@@ -857,6 +920,7 @@ function renderCatalyst() {
 async function catalystAction(body, button) {
   const data = await run(() => post('/catalyst', { compartment: S.compartment, ...body }), button);
   if (!data) return null;
+  S.refreshSeq += 1;
   if (data.catalyst) S.catalyst = data.catalyst;
   renderCatalyst();
   return data;
@@ -1029,18 +1093,24 @@ function draftBlock(p, d) {
   }, 'btn');
   const used = btn(C.catalystMarkUsedBtn, async e => {
     const sentText = area.value;
-    // CA4: 반영하지 않은 수정본이 있으면 먼저 저장한 뒤 사용 완료를 기록해 수정본 유실을 막는다
-    if (S.draftEdits.has(d.draft_id) && sentText !== String(d.text || '')) {
-      if ([...sentText].length > DRAFT_MAX) { toast(T.errDraftTooLong); return; }
-      const saved = await catalystAction({ action: 'edit', proposal_id: p.proposal_id, draft_id: d.draft_id, edited_text: sentText }, e.currentTarget);
-      if (!saved) return;
-      if (S.draftEdits.get(d.draft_id) === sentText) S.draftEdits.delete(d.draft_id);
-    }
-    // human_confirmed: true는 서버가 이 단추를 누른 사람 확인으로 기록한다
-    const data = await catalystAction({ action: 'mark_used', proposal_id: p.proposal_id, draft_id: d.draft_id }, e.currentTarget);
-    if (data) {
-      if (!S.draftEdits.has(d.draft_id) || S.draftEdits.get(d.draft_id) === sentText) S.draftEdits.delete(d.draft_id);
-      toast(data.notice || C.catalystUsedDone);
+    const button = e.currentTarget;
+    area.disabled = true;
+    try {
+      // CA4: 반영하지 않은 수정본이 있으면 먼저 저장한 뒤 사용 완료를 기록해 수정본 유실을 막는다
+      if (S.draftEdits.has(d.draft_id) && sentText !== String(d.text || '')) {
+        if ([...sentText].length > DRAFT_MAX) { toast(T.errDraftTooLong); return; }
+        const saved = await catalystAction({ action: 'edit', proposal_id: p.proposal_id, draft_id: d.draft_id, edited_text: sentText }, button);
+        if (!saved) return;
+        if (S.draftEdits.get(d.draft_id) === sentText) S.draftEdits.delete(d.draft_id);
+      }
+      // human_confirmed: true는 서버가 이 단추를 누른 사람 확인으로 기록한다
+      const data = await catalystAction({ action: 'mark_used', proposal_id: p.proposal_id, draft_id: d.draft_id }, button);
+      if (data) {
+        if (!S.draftEdits.has(d.draft_id) || S.draftEdits.get(d.draft_id) === sentText) S.draftEdits.delete(d.draft_id);
+        toast(data.notice || C.catalystUsedDone);
+      }
+    } finally {
+      if (area.isConnected) area.disabled = false;
     }
   }, 'btn', { disabled: d.used === true });
   return el('section', { class: 'draft' },
@@ -1099,16 +1169,12 @@ async function finalizeWipe(button) {
   if (!S.pendingWipe || remainingSeconds() > 0) return;
   const data = await run(() => post('/wipe', { action: 'finalize', compartment: S.compartment, wipe_id: S.pendingWipe.wipe_id }), button);
   if (!data) return;
-  setPendingWipe(null);
-  clearStreams();
-  S.edu = null;
-  S.catalyst = null;
-  S.draftEdits.clear();
-  S.pickedBranches.clear();
-  S.noticeSig = '';
+  resetCompartmentView();
+  S.draftInputs.delete(draftInputKey());
+  if ($('textInput')) $('textInput').value = '';
+  toast(UI.done);
   await refresh().catch(handleError);
   renderDrawer();
-  toast(UI.done);
 }
 
 // ── 맞춤 설정 서랍 ──
@@ -1149,7 +1215,7 @@ function renderDrawer() {
       if (data) { applyState(data); toast(UI.done); }
     }, UI.sectionTone, 'tone')));
 
-  if (st.age_status === 'adult' || st.age_status === 'unknown') {
+  if (st.age_status === 'adult' || (st.age_status === 'unknown' && !st.under_14_pending && !st.locked)) {
     const on = st.age_status === 'adult';
     body.append(el('section', { class: 'section' },
       el('h3', { class: 'section-title', text: UI.sectionAdult }),
@@ -1193,19 +1259,23 @@ async function switchCompartment(next, button) {
   abortListening();
   await run(async () => {
     // GA7: 새 칸 접근 권한과 상태를 먼저 확인한 뒤 성공할 때만 기존 칸의 대화와 미저장 초안을 비운다
+    const prevComp = S.compartment;
     const vessel = S.vessel === 'education' ? 'education' : 'voice';
     const seq = ++S.refreshSeq;
     const epoch = S.authEpoch;
     try {
       const data = await api(`/state?compartment=${encodeURIComponent(next)}&vessel=${vessel}`);
       if (seq !== S.refreshSeq || epoch !== S.authEpoch) return;
+      if ($('textInput')) S.draftInputs.set(draftInputKey(prevComp), $('textInput').value);
       S.compartment = next;
       clearStreams();
+      clearPanelDom();
       S.edu = null;
       S.catalyst = null;
       S.draftEdits.clear();
       S.pickedBranches.clear();
       S.noticeSig = '';
+      if ($('textInput')) $('textInput').value = S.draftInputs.get(draftInputKey(next)) || '';
       applyState(data);
     } catch (err) {
       if (err?.code === 'COMPANY_ACCESS_REVOKED') toast(T.errCompanyRevoked); else toast(errorText(err));
@@ -1264,15 +1334,18 @@ function wire() {
     if (!S.state?.e2e_sealed_local_only) S.userEphemeral = Boolean(event.currentTarget.checked);
   });
   $('largeTextBtn').addEventListener('click', () => {
-    localStorage.setItem('motif.largeText', document.documentElement.dataset.largeText === '1' ? '0' : '1');
+    try { localStorage.setItem('motif.largeText', document.documentElement.dataset.largeText === '1' ? '0' : '1'); } catch { /* ignore */ }
     applyLook();
     if (S.vessel === 'catalyst') renderCatalyst();
     saveLook();
   });
   $('themeBtn').addEventListener('click', () => {
-    localStorage.setItem('motif.theme', document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+    try { localStorage.setItem('motif.theme', document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'); } catch { /* ignore */ }
     applyLook();
     saveLook();
+  });
+  window.addEventListener('pageshow', () => {
+    if ($('loginBtn') && !$('login').hidden) $('loginBtn').disabled = false;
   });
   $('settingsBtn').addEventListener('click', () => openDrawer());
   $('settingsBtn').setAttribute('aria-expanded', 'false');
