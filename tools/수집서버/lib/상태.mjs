@@ -51,14 +51,18 @@ export function 상태문서(뿌리, { 목록, now, 칸목록 = 칸들, 한도 =
   for (const job of 목록) {
     const s = 줄상태[job.lane];
     const 처음 = Date.parse(s.startedAt || '') || now;
+    const 등록 = typeof job.addedAt === 'string' && Number.isFinite(Date.parse(job.addedAt)) ? Date.parse(job.addedAt) : 0;
+    const 시작기준 = Math.max(처음, 등록);
+    const run = s.runs?.[job.id];
+    const 기준회차 = Date.parse(run?.baselineSlot || (run?.baseline ? run.lastSlot : '') || '') || null;
     const 기록 = new Map();
     for (const h of s.history || []) if (h.job === job.id) 기록.set(h.slot, h);
-    for (const t of 회차들(job, Math.max(어제, 처음 - 1), now)) {
+    for (const t of 회차들(job, Math.max(어제, 시작기준 - 1), now)) {
       const slot = iso(t);
       const h = 기록.get(slot);
       const 마감 = 마감시각(job, t);
-      // 설치 전 회차(기록 없음)는 싣지 않는다 — 다음 정규 회차부터 돈다.
-      if (!h && t < 처음) continue;
+      // 설치 · 작업 등록(addedAt · baselineSlot) 전 회차(기록 없음)는 싣지 않는다 — 다음 정규 회차부터 돈다.
+      if (!h && (t < 시작기준 || (기준회차 != null && t <= 기준회차))) continue;
       const result = h && 결과들.has(h.result) ? h.result : now < 마감 ? 'pending' : 'late';
       jobs.push({
         id: job.id, section: job.section, who: job.who, scheduledAt: slot, deadlineAt: iso(마감),

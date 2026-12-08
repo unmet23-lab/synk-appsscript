@@ -994,3 +994,39 @@ test('선별: muse 줄이 쓴 편지도 다른 줄처럼 집어 원문을 raw/<�
   const 내보낸 = fs.existsSync(path.join(p.뿌리, 'exports')) ? fs.readdirSync(path.join(p.뿌리, 'exports'), { recursive: true }) : [];
   assert.deepEqual(내보낸.map((n) => String(n).replace(/\\/g, '/')).filter((n) => /\.(json|md)$/.test(n)), ['contest/report-20261203-1330-server-muse.json'], 'contest-muse는 contest-report로 PC 공모 지도에 내보낸다');
 });
+
+test('운영 중인 muse 줄에 새 작업(benchmark-product-muse)을 추가해도 등록 전 회차가 late로 집계되지 않고, addedAt 이후 미실행은 정상 late 감지되며 첫 정규 회차 이후에도 어제 회차가 late로 부활하지 않는다(12-09 GA5 · r2 A2)', async (t) => {
+  const { 상태문서 } = await 부르기('lib/상태.mjs');
+  const p = await 판(t);
+  p.계정('muse1');
+  p.도구설정({ answer: 답() });
+  const 기존목록 = p.목록;
+  const 새일 = { id: 'benchmark-product-muse', section: 'benchmark', who: 'muse', lane: 'muse', schedule: { times: ['10:00'], weekdays: null }, deadlineMin: 120, timeoutMin: 30, prompt: '요청문/benchmark-product-muse.md', export: 'none', addedAt: '2026-12-09T05:00:00+09:00' };
+  // 12-03에 기존 muse 줄이 가동된 상태
+  p.때('2026-12-03', '12:00');
+  await p.돌리기({ 목록: 기존목록 });
+  p.때('2026-12-03', '13:31');
+  await p.돌리기({ 목록: 기존목록 });
+  const 확장목록 = [...기존목록, 새일];
+  // (1) 12-09 05:30(addedAt 이후, 첫 10:00 전): 줄이 아직 baseline을 찍기 전에도 어제(12-08 10:00)는 소급 late로 찍지 않는다.
+  p.때('2026-12-09', '05:30');
+  assert.deepEqual(상태문서(p.뿌리, { 목록: 확장목록, now: p.지금() }).jobs.filter((j) => j.id === 'benchmark-product-muse'), [], 'addedAt 이전(12-08 10:00)은 소급 late로 찍지 않는다');
+  // (2) 12-09 13:00(addedAt 이후 10:00 + deadlineMin 120 경과, 줄이 한 번도 새 작업을 등록 못 한 상태): 무기한 침묵하지 않고 12-09 10:00만 late로 감지한다(12-08은 제외).
+  p.때('2026-12-09', '13:00');
+  const 미실행 = 상태문서(p.뿌리, { 목록: 확장목록, now: p.지금() }).jobs.filter((j) => j.id === 'benchmark-product-muse');
+  assert.deepEqual(미실행.map((j) => [j.scheduledAt, j.result]), [[iso(p.b.서울에서('2026-12-09', '10:00')), 'late']], 'addedAt 이후 마감 지난 미실행 회차는 정상 late 감지');
+  // (3) 줄이 12-09 13:00에 깨어나 baselineSlot(12-09 10:00)을 찍은 뒤에는 12-08/12-09 10:00은 더 이상 late가 아니다.
+  await p.돌리기({ 목록: 확장목록 });
+  assert.equal(p.상태().runs['benchmark-product-muse'].baselineSlot, iso(p.b.서울에서('2026-12-09', '10:00')));
+  const 기준뒤 = 상태문서(p.뿌리, { 목록: 확장목록, now: p.지금() });
+  assert.deepEqual(기준뒤.jobs.filter((j) => j.id === 'benchmark-product-muse'), [], 'baselineSlot(12-09 10:00) 이하 회차는 late로 나오지 않는다');
+  // (4) 다음 날 12-10 10:01 첫 정규 회차가 정상 실행되고, 기록 뒤에도 baselineSlot이 유지돼 12-09 10:00이 late로 부활하지 않는다.
+  p.도구설정({ answer: 답([카드(1, { section: 'benchmark' })]) });
+  p.때('2026-12-10', '10:01');
+  const 첫실행 = await p.돌리기({ 목록: 확장목록 });
+  assert.deepEqual([첫실행.job, 첫실행.result], ['benchmark-product-muse', 'ok']);
+  assert.equal(p.상태().runs['benchmark-product-muse'].baselineSlot, iso(p.b.서울에서('2026-12-09', '10:00')));
+  const 다음날 = 상태문서(p.뿌리, { 목록: 확장목록, now: p.지금() });
+  const 벤치회차 = 다음날.jobs.filter((j) => j.id === 'benchmark-product-muse');
+  assert.deepEqual(벤치회차.map((j) => [j.scheduledAt, j.result]), [[iso(p.b.서울에서('2026-12-10', '10:00')), 'ok']]);
+});

@@ -72,8 +72,12 @@ const 상태쓰기 = (뿌리, 줄, s) => { 폴더(path.join(뿌리, 'state')); �
 /** 회차 기록(줄마다 50개) — 상태 문서가 오늘 · 어제 회차를 여기서 읽는다. */
 function 기록(s, e) {
   const 앞 = s.runs[e.job];
+  const 기준 = 앞?.baselineSlot || (앞?.baseline ? 앞.lastSlot : null);
   const attempts = 앞 && 앞.lastSlot === e.slot && e.result !== 'skipped' ? (앞.attempts || 1) + 1 : 1;
-  s.runs[e.job] = { lastSlot: e.slot, startedAt: e.startedAt ?? null, finishedAt: e.finishedAt ?? null, result: e.result, code: e.code ?? null, attempts };
+  s.runs[e.job] = {
+    lastSlot: e.slot, ...(기준 ? { baselineSlot: 기준 } : {}),
+    startedAt: e.startedAt ?? null, finishedAt: e.finishedAt ?? null, result: e.result, code: e.code ?? null, attempts,
+  };
   s.history.push(e);
   if (s.history.length > 50) s.history.splice(0, s.history.length - 50);
 }
@@ -146,7 +150,7 @@ function 때된일(ctx, s, now) {
     const latest = 최근회차(job, now);
     if (latest == null) continue;
     const run = s.runs[job.id];
-    if (!run) { s.runs[job.id] = { lastSlot: iso(latest), startedAt: null, finishedAt: null, result: null, code: null, attempts: 0, baseline: true }; continue; }
+    if (!run) { s.runs[job.id] = { lastSlot: iso(latest), baselineSlot: iso(latest), startedAt: null, finishedAt: null, result: null, code: null, attempts: 0, baseline: true }; continue; }
     const last = Date.parse(run.lastSlot);
     if (latest > last) {
       // 그 사이에 돌지 못한 회차는 건너뜀으로 적는다(이틀 안만).

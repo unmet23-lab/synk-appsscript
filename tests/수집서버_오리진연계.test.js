@@ -777,3 +777,28 @@ test('[Astra r4 P1-1] 호스트명에 든 하이픈 없는 주민번호 꼴도 �
     assert.equal(안전한공개주소(u), u, u);
   }
 });
+
+test('benchmark-product-muse 카드(6부서 · GitHub 대표 출처 검증 수치)가 오리진 스냅샷에서 확인됨 · 수치확인됨으로 정상 포함된다(12-09 CA4)', async () => {
+  const { 오리진스냅샷만들기 } = await 부르기('lib/오리진연계.mjs');
+  const repo = 'https://github.com/synk-qa/awesome-open-voice';
+  const museCard = 카드(99, {
+    title: 'Awesome Open Voice 로컬 음성 에이전트',
+    url: repo,
+    officialUrl: repo,
+    foundBy: ['muse'],
+    facts: [
+      사실('대상 부서', 'SHIFT, ACADEMY'),
+      사실('핵심 흐름', '설치 → 모델 내려받기 → 로컬 음성 대화'),
+      사실('첫 가치 체감', '첫 실행 1분 만에 오프라인 음성 응답', '확인됨', { sourceUrl: repo }),
+      사실('전환·재방문 장치', 'CLI 한 줄 확장 플러그인 생태계', '확인됨', { sourceUrl: repo }),
+      사실('검증 수치', 'GitHub Stars 4,200개', '확인됨', { sourceUrl: repo }),
+      사실('한계·주의', 'Apache-2.0 라이선스 · 8GB VRAM 필요'),
+    ],
+  });
+  const r = 오리진스냅샷만들기(모음(museCard));
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].dept, 'SHIFT');
+  assert.deepEqual(r.items[0].depts, ['SHIFT', 'ACADEMY']);
+  assert.equal(r.items[0].근거상태, '확인됨');
+  assert.equal(r.items[0].수치확인됨, true);
+});

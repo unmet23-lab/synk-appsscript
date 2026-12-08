@@ -23,17 +23,11 @@ const 글 = (v, n = 220) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' 
 const 사실 = (card, 이름) => card.facts?.find((f) => 사실이름(f.name) === 이름) || null;
 const 칸 = (f) => ({ url: 글(f?.sourceUrl, 600), quote: 글(f?.quote, 240) });
 
-/** 공모전만 지도로 간다(정부 지원사업 · 입찰 · 액셀러레이터 · 크레딧은 워크스페이스에만). 갈래가 없으면 공모전으로 본다.
- *  「정부 지원사업 공모」처럼 공모라는 말이 함께 붙어도 워크스페이스 전용 갈래면 먼저 뺀다. */
-const 지도밖갈래 = /지원\s*사업|지원금|입찰|용역|액셀러레이터|엑셀러레이터|크레딧|accelerator|credit|grant|tender/i;
-export const 공모전인가 = (card) => {
-  const 갈래 = 사실(card, '갈래')?.value || '';
-  return !갈래 || (!지도밖갈래.test(갈래) && /공모|대회|영화제|해커톤|경진|챌린지|어워드|contest|competition|award|festival|hackathon|challenge/i.test(갈래));
-};
-
 const 닫힌값정규 = (v) => 글(v, 40).normalize('NFKC').replace(/^[`'"「『]+|[`'"」』.。\s]+$/g, '').replace(/\s+/g, ' ').toLowerCase();
 const 접수닫힘값 = new Set(['마감', '조기 마감', '접수 마감', '접수 취소', '취소', '종료', '닫힘', 'closed']);
 const 접수재개값 = new Set(['재개', '접수 재개', '모집 재개']);
+const 영상참값 = new Set(['예', '네', 'yes', 'true', '영상', 'ai 영상', 'video']);
+const 영상거짓값 = new Set(['아니오', '아니요', '아니', 'no', 'false']);
 
 /** 구조화 사실 '접수 상태'의 닫힌 값(마감/취소 계열 · 재개 계열)만 결정적으로 읽는다. 자유문장이나 '접수 중' · '마감 연장' 등은 null(상태 불변). */
 function 접수상태판정(card) {
@@ -52,6 +46,47 @@ function 트랙판정(card) {
   return null;
 }
 
+/** 구조화 사실 '영상'의 닫힌 값만 결정적으로 읽는다(「예」 등 낫표 정규화 · '영상은 데모만' 같은 자유문장 오탐 차단). */
+function 영상사실판정(card) {
+  const 값 = 닫힌값정규(사실(card, '영상')?.value || '');
+  if (영상참값.has(값)) return true;
+  if (영상거짓값.has(값)) return false;
+  return null;
+}
+
+/** 공모전만 지도로 간다(정부 지원사업 · 입찰 · 액셀러레이터 · 크레딧과 비영상 개발 해커톤 · 개발자 경진대회는 제외). 갈래가 없으면 공모전으로 본다.
+ *  「정부 지원사업 공모」처럼 공모라는 말이 함께 붙어도 지도 밖 갈래면 먼저 뺀다.
+ *  제목이나 갈래에 해커톤이 붙더라도 영상 출품작(트랙: 영상 또는 영상: 예)인 AI 영화제 · 단편영상 행사는 유지하고,
+ *  이미 수집된 공고의 마감 정정(접수 상태: 마감)은 PC 지도의 accepting:false 동기화를 위해 통과시킨다(12-09). */
+const 지도밖갈래 = /지원\s*사업|지원금|입찰|용역|액셀러레이터|엑셀러레이터|크레딧|accelerator|credit|grant|tender/i;
+const 해커톤식 = /해커톤|hackathons?/i;
+const 개발플랫폼식 = /(?:^|\.)(?:devpost\.com|kaggle\.com|dacon\.io|aifactory\.space|aihub\.or\.kr)$/i;
+const 개발경진제목식 = /(?:개발자|(?<!노\s*)코딩|알고리즘|프로그래밍|소프트웨어\s*개발|SW\s*개발)\s*(?:경진|대회|챌린지|공모)/i;
+const 개발제출물식 = /소스\s*코드|모델\s*가중치|가중치\s*파일|추론\s*코드|학습\s*코드|(?<![a-z])(?:github|gitlab)\s*(?:저장소|리포|repo)|pull\s*request|\.(?:ipynb|onnx|pt|pth|ckpt|safetensors)(?![a-z])|(?<![a-z])weights?(?![a-z])\s*파일/i;
+const 영상카드인가 = (card) => {
+  const track = 트랙판정(card);
+  if (track) return track === 'video';
+  return 영상사실판정(card) === true;
+};
+const 개발플랫폼인가 = (card) => [card?.officialUrl, card?.url].some((u) => {
+  if (typeof u !== 'string' || !u.trim()) return false;
+  try { return 개발플랫폼식.test(new URL(u.trim()).hostname.toLowerCase()); } catch { return false; }
+});
+const 개발경진인가 = (card, 갈래, 제목) => {
+  if (해커톤식.test(갈래) || 해커톤식.test(제목)) return true;
+  if (개발플랫폼인가(card)) return true;
+  if (개발경진제목식.test(제목)) return true;
+  const 제출물 = 글(사실(card, '제출물')?.value || '', 300);
+  return Boolean(제출물 && 개발제출물식.test(제출물));
+};
+export const 공모전인가 = (card) => {
+  const 갈래 = 사실(card, '갈래')?.value || '';
+  if (지도밖갈래.test(갈래)) return false;
+  const 제목 = 글(card?.title || '', 220);
+  if (접수상태판정(card) !== false && !영상카드인가(card) && 개발경진인가(card, 갈래, 제목)) return false;
+  return !갈래 || /공모|대회|영화제|해커톤|경진|챌린지|어워드|contest|competition|award|festival|hackathon|challenge/i.test(갈래);
+};
+
 /** 원문 하나(공모) → synk-grok-contests-v1 보고서. */
 export function 공모보고서(raw) {
   const slot = Date.parse(raw.slot);
@@ -62,15 +97,13 @@ export function 공모보고서(raw) {
     const 공식 = 그록.주소(card.officialUrl || ''), 찾음 = 그록.주소(card.url || '');
     const title = 글(card.title);
     if (!title || (!공식 && !찾음)) continue;
-    const 마감 = 사실(card, '마감'), ai = 사실(card, 'AI 조항'), 제출 = 사실(card, '제출물'), 영상 = 사실(card, '영상');
+    const 마감 = 사실(card, '마감'), ai = 사실(card, 'AI 조항'), 제출 = 사실(card, '제출물');
     const 접수 = 접수상태판정(card);
     const track = 트랙판정(card);
     const date = 그록.날짜(card.deadline || '');
     const kst = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\+09:00$/.test(마감?.value || '') ? 그록.한국마감(마감.value, date) : '';
-    const 영상값 = 글(영상?.value || '', 20);
     // 구조화 트랙이 있으면 트랙에서 video를 일관되게 도출해 '트랙: SHIFT + 영상: 예' 같은 모순을 막는다.
-    const video = track ? track === 'video'
-      : (/^(예|네|yes|true|영상)/i.test(영상값) ? true : /^(아니|no|false)/i.test(영상값) ? false : null);
+    const video = track ? track === 'video' : 영상사실판정(card);
     items.push({
       title, organizer: 글(card.organizer || ''), edition: 글(card.round || '', 80), noticeId: 글(사실(card, '공고번호')?.value || '', 80),
       video,

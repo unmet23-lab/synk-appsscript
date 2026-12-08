@@ -1,5 +1,5 @@
 {
-  "설명": "수집 서버 예약표(설계 docs/수집서버_24시간_설계.md 6-2). 시각은 한국 시각, weekdays는 월=1 … 일=7(null이면 매일). deadlineMin은 회차 시각부터 카드가 워크스페이스에 서야 하는 때까지의 분이고, 주 노드 감시가 이것으로 안 돈 회차를 잡는다. 시각마다 마감이 다른 일은 일을 나눴다. docs 줄의 일은 Gemini 앱 태스크가 쓴 문서를 10분마다 읽기만 하므로 timeoutMin은 문서 읽기 한도다. muse 줄의 공식 게시판 훑기 일 중 info-muse는 워크스페이스에만 싣고 PC로 내보내지 않으며, contest-muse는 contest-report로 PC 공모 지도에 내보낸다. content-radio-* 일은 synkbrief 롱폼 라디오 소재(토론 칸이 찬 카드)를 모으고 PC 라디오 제작이 받아 가도록 radio-md(exports/radio/, PC .tmp/라디오소재/)로 내보낸다. pulse-briefs-grok(PULSE 해외 수주 브리프) · engine-news-grok(AI 영상 엔진 속보)은 radar-json(exports/radar/, PC .tmp/레이더/)으로 내보내고 PC 레이더 후속 처리가 영문 제안 초안과 공식 속보 큐를 만든다.",
+  "설명": "수집 서버 예약표(설계 docs/수집서버_24시간_설계.md 6-2). 시각은 한국 시각, weekdays는 월=1 … 일=7(null이면 매일). deadlineMin은 회차 시각부터 카드가 워크스페이스에 서야 하는 때까지의 분이고, 주 노드 감시가 이것으로 안 돈 회차를 잡는다. 시각마다 마감이 다른 일은 일을 나눴다. docs 줄의 일은 Gemini 앱 태스크가 쓴 문서를 10분마다 읽기만 하므로 timeoutMin은 문서 읽기 한도다. muse 줄은 글로벌 AI 영화제 · 공식 공모전 훑기(contest-muse, contest-report로 PC 공모 지도 내보냄), 유학 정보 공식 게시판 훑기(info-muse, 워크스페이스 전용), synkbrief 롱폼 라디오 소재(content-radio-muse, radio-md), 오픈소스 · 해외 제품 벤치마킹(benchmark-product-muse, 워크스페이스 및 오리진 연계)을 돈다. content-radio-* 일은 synkbrief 롱폼 라디오 소재(토론 칸이 찬 카드)를 모으고 PC 라디오 제작이 받아 가도록 radio-md(exports/radio/, PC .tmp/라디오소재/)로 내보낸다. pulse-briefs-grok(PULSE 해외 수주 브리프) · engine-news-grok(AI 영상 엔진 속보)은 radar-json(exports/radar/, PC .tmp/레이더/)으로 내보내고 PC 레이더 후속 처리가 영문 제안 초안과 공식 속보 큐를 만든다.",
   "jobs": [
     {
       "id": "contest-gpt",
@@ -47,7 +47,7 @@
       "timeoutMin": 30,
       "prompt": "요청문/contest-muse.md",
       "export": "contest-report",
-      "readers": "워크스페이스 공모전 칸, PC 공모 지도 갱신 15:30 · 21:00 · 다음 날 09:30(공식 게시판 훑기 포함)"
+      "readers": "워크스페이스 공모전 칸, PC 공모 지도 갱신 15:30 · 21:00 · 다음 날 09:30(글로벌 AI 영화제 · 공식 게시판 훑기 포함)"
     },
     {
       "id": "pulse-briefs-grok",
@@ -288,6 +288,19 @@
       "prompt": "요청문/benchmark-product-grok.md",
       "export": "none",
       "readers": "워크스페이스 벤치마킹 칸, 오리진 기획 회차(4부서 제품 벤치마킹)"
+    },
+    {
+      "id": "benchmark-product-muse",
+      "section": "benchmark",
+      "who": "muse",
+      "lane": "muse",
+      "schedule": { "times": ["10:00"], "weekdays": null },
+      "deadlineMin": 120,
+      "timeoutMin": 30,
+      "prompt": "요청문/benchmark-product-muse.md",
+      "export": "none",
+      "addedAt": "2026-12-09T05:00:00+09:00",
+      "readers": "워크스페이스 벤치마킹 칸, 오리진 기획 회차(오픈소스 및 해외 제품 벤치마킹)"
     }
   ]
 }
