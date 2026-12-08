@@ -10,6 +10,9 @@
  * - ~/SYNK_보안/클로드_키목록.json의 「키」 배열만 읽는다. 「한도키」(카드가 붙은 조직)와 한도USD가 있는 항목은 어떤 경우에도 쓰지 않는다.
  * - 항목마다 결제수단없음확인(YYYY-MM-DD · 확인유효일수(7~90, 기본 40) 안 · 미래 1일 초과 거부)과 키지문(키 값 SHA-256 앞 16자)이 맞아야 하고,
  *   결제수단있음: true · 워커제외: true면 뺀다. 키 값은 실행 직전에 파일에서 다시 읽고 지문을 다시 본다(후보 객체에 키 값을 담지 않는다).
+ * - 선택 배열 「프로모소진키」(2026-12-09)는 카드가 붙어 있어도 Console에서 자동 충전 꺼짐 · 구매 잔액 $0을 확인한 조직의 만료 예정 프로모션 크레딧만 쓴다.
+ *   자동충전꺼짐확인 · 구매잔액0확인(결제수단없음확인과 같은 날짜 규칙) · 만료일 · 한도USD · 한도시작이 모두 있어야 하고,
+ *   사용 기록의 한도시작 뒤 누적 추정USD를 뺀 남은한도USD가 $1.00(최소 잔액 $0.50 + CLI 초과 여유 $0.50) 이상일 때만 쓰며, 실행마다 claude -p --max-budget-usd로 전달상한(남은한도 - $0.50)을 넘지 않게 한다.
  * - claude-fable-* 모델은 API 크레딧으로 돌리지 않는다.
  * - 실행은 initialize에서 apiProvider firstParty · apiKeySource ANTHROPIC_API_KEY · 권한 auto를 확인한 뒤에만 지시문을 보내고,
  *   system/init의 apiKeySource · permissionMode가 어긋나거나 rate_limit_event가 종량제(isUsingOverage)면 곧바로 끊는다.
@@ -26,6 +29,14 @@ const 클로드키 = require('./클로드키.js');
 const 하루ms = 24 * 3600 * 1000;
 const 기본임박일 = 10;
 const 기본확인유효일수 = 40;
+// 「프로모소진키」의 남은 안전상한이 이보다 적으면 쓰지 않는다(장부 누락 · 반올림 여유).
+const 프로모최소잔액USD = 0.5;
+// CLI의 --max-budget-usd는 마지막 요청이 끝난 뒤에야 멈추므로 조금 넘길 수 있다 — 남은한도에서 이만큼 빼고 넘긴다(GA4).
+// 그래서 진입 조건은 남은한도USD >= 프로모최소잔액USD + 프로모예산여유USD($1.00)다.
+const 프로모예산여유USD = 0.5;
+/** 「프로모소진키」 후보의 CLI 전달 상한 — 후보.전달상한USD, 없으면 남은한도USD에서 여유를 뺀 값. */
+const 전달상한 = 후보 => (typeof 후보?.전달상한USD === 'number' && Number.isFinite(후보.전달상한USD)
+  ? 후보.전달상한USD : Number((후보.남은한도USD - 프로모예산여유USD).toFixed(4)));
 const 확인주소 = 'https://api.anthropic.com/v1/messages';
 const 확인본문 = Object.freeze({ model: 'claude-haiku-5-5', max_tokens: 1, messages: [{ role: 'user', content: '.' }] });
 const 크레딧모드들 = new Set(['auto', 'only', 'fallback', 'off']);
@@ -43,23 +54,59 @@ const 넘길플래그맞음 = (a, f) => a === f || a.startsWith(`${f}=`);
  * --agent는 프로젝트 · 사용자 에이전트 정의(model: fable일 수 있다)로 본 세션을 돌린다.
  */
 function 크레딧넘길걸림(넘길 = []) {
-  let 예비모델 = null, 예비모델있음 = false, 에이전트 = false;
+  let 예비모델 = null, 예비모델있음 = false, 에이전트 = false, 예산틀림 = false;
   for (let i = 0; i < 넘길.length; i++) {
     const a = String(넘길[i]);
-    if (넘길플래그맞음(a, '--fallback-model')) {
+    // bare --에서 멈추지 않는다(r2 GA1 · GA8) — 앞 옵션의 값으로 `--`가 쓰인 뒤(예: --append-system-prompt -- --max-budget-usd 50)
+    // 따라오는 플래그까지 놓치지 않고 끝까지 검사한다. 프로모 예산은 크레딧인자가 부른 쪽 인자 앞에 건다.
+    if (넘길플래그맞음(a, '--max-budget-usd')) {
+      const v = a.includes('=') ? a.slice(a.indexOf('=') + 1) : 넘길[i + 1];
+      if (!a.includes('=')) i++;
+      if (예산센트(v) == null) 예산틀림 = true;
+    } else if (넘길플래그맞음(a, '--fallback-model')) {
       예비모델있음 = true;
       const v = a.includes('=') ? a.slice(a.indexOf('=') + 1) : 넘길[i + 1];
       if (!a.includes('=')) i++;
       if (예비모델 == null || 페이블인가(v)) 예비모델 = v == null ? '' : String(v);
     } else if (넘길플래그맞음(a, '--agents') || 넘길플래그맞음(a, '--agent')) 에이전트 = true;
   }
-  return { 예비모델, 예비모델있음, 에이전트 };
+  return { 예비모델, 예비모델있음, 에이전트, 예산틀림 };
 }
 
-/** 크레딧 실행이 거부할 -- 뒤 인자 까닭(없으면 null) — --fallback-model(모델과 상관없이) · --agents · --agent. */
+/**
+ * 양수 달러 값(글 또는 유한한 수)을 센트 정수(내림)로 바꾼다 — 부동소수점 곱셈 반올림과 +1e-9 올림을 없앤다(r2 GA2 · GA11).
+ * 0.01 USD(1센트) 미만이거나 형식이 틀리거나 안전 정수 범위 밖이면 null.
+ */
+function 예산센트(v) {
+  let s;
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v) || v < 0.01 || v > 9e13) return null;
+    s = String(v);
+  } else {
+    s = v == null ? '' : String(v).trim();
+  }
+  if (!/^\d+(?:\.\d+)?$|^\.\d+$/.test(s)) return null;
+  const [정수글 = '0', 소수글 = ''] = s.split('.');
+  const 정수 = Number(정수글 || '0');
+  const 소수 = Number((소수글 + '00').slice(0, 2));
+  const 센트 = 정수 * 100 + 소수;
+  return Number.isSafeInteger(센트) && 센트 >= 1 ? 센트 : null;
+}
+
+const 센트글 = 센트 => `${Math.floor(센트 / 100)}.${String(센트 % 100).padStart(2, '0')}`;
+
+/** --max-budget-usd 값 — 0.01 이상의 유한한 수면 그 수, 아니면 null(0.01 밑을 받으면 소수 둘째 자리로 올려 호출자 예산을 키우게 된다 · GA7 · r2 GA2/GA11). */
+function 예산값(v) {
+  if (예산센트(v) == null) return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0.01 ? n : null;
+}
+
+/** 크레딧 실행이 거부할 -- 뒤 인자 까닭(없으면 null) — --fallback-model(모델과 상관없이) · --agents · --agent · 0 이하이거나 수가 아닌 --max-budget-usd. */
 function 크레딧넘길까닭(넘길 = []) {
   const g = 크레딧넘길걸림(넘길);
   if (g.에이전트) return '--agents · --agent(에이전트 정의)는 API 크레딧 실행에 넘기지 않는다';
+  if (g.예산틀림) return '--max-budget-usd 값은 0.01 이상이어야 한다';
   if (g.예비모델있음) return `--fallback-model${페이블인가(g.예비모델) ? '(Fable)' : ''}은 API 크레딧 실행에 넘기지 않는다`;
   return null;
 }
@@ -142,6 +189,58 @@ function 키값읽기(후보) {
 }
 
 /**
+ * 사용 기록(JSONL)을 읽는다 — { 줄들 } 또는 { 까닭 }. 파일이 없으면 빈 기록, 읽지 못하거나 비지 않은 줄이 깨졌으면 까닭(fail-closed).
+ */
+function 사용기록읽기(기록경로) {
+  let 글;
+  try { 글 = fs.readFileSync(기록경로, 'utf8'); } catch (e) { return e?.code === 'ENOENT' ? { 줄들: [] } : { 까닭: '사용 기록을 읽지 못했다' }; }
+  const 줄들 = [];
+  for (const l of 글.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (!l.trim()) continue;
+    let o;
+    try { o = JSON.parse(l); } catch { return { 까닭: '사용 기록 형식이 깨졌다' }; }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return { 까닭: '사용 기록 형식이 깨졌다' };
+    줄들.push(o);
+  }
+  return { 줄들 };
+}
+
+/**
+ * 그 키의 한도시작 뒤 누적 추정USD — { 합USD, 미확인비용 }.
+ * 행에 키지문이 적혀 있으면 지문이 일치하는 줄만 센다(같은 이름으로 새 키를 교체했을 때 옛 키 지문 이력이 새 키를 막지 않게 · r2 GA4).
+ * 키지문이 없는 옛 장부 줄은 키이름이 같은 줄을 센다(이름을 바꿔도 키지문이 있는 새 줄은 놓치지 않는다 · GA1).
+ * 유한한 0 이상 수만 더하고, claude -p 실행 줄(출처 claude-p)에 미정산 예약(진행중: true · 실행ID)이나 비용 없음(null)이 남으면 미확인비용(GA5 · r2 GA10).
+ */
+function 프로모누적USD(줄들, 이름, 지문, 시작Ms) {
+  let 합USD = 0, 미확인비용 = false;
+  const 찾을지문 = typeof 지문 === 'string' && 지문 ? 지문.toLowerCase() : null;
+  const 미정산 = new Set();
+  const 정산됨 = new Set();
+  for (const o of 줄들) {
+    const 줄지문 = typeof o.키지문 === 'string' && o.키지문.trim() ? o.키지문.trim().toLowerCase() : null;
+    if (줄지문) {
+      if (!찾을지문 || 줄지문 !== 찾을지문) continue;
+    } else if (o.키이름 !== 이름) continue;
+    const t = Date.parse(o.시각);
+    if (!(Number.isFinite(t) && t >= 시작Ms)) continue;
+    const id = typeof o.실행ID === 'string' && o.실행ID.trim() ? o.실행ID.trim() : null;
+    const v = o.추정USD;
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+      if (v > 0) 합USD += v;
+      if (id && o.출처 === 'claude-p' && o.진행중 !== true) { 정산됨.add(id); 미정산.delete(id); }
+    } else if (o.출처 === 'claude-p') {
+      if (id && o.진행중 === true) {
+        if (!정산됨.has(id)) 미정산.add(id);
+      } else {
+        미확인비용 = true;
+      }
+    }
+  }
+  if (미정산.size > 0) 미확인비용 = true;
+  return { 합USD, 미확인비용 };
+}
+
+/**
  * 소진 · 키오류 표시로 지금 쓰지 않는 까닭(쓸 수 있으면 null) — 클로드키.js 뺄까닭과 같은 표시를 읽는다.
  * 표시에 키지문이 적혀 있는데 지금 키의 지문(현재지문)과 다르면 교체 전 옛 키의 낡은 표시다 — 새 키를 막지 않는다.
  */
@@ -188,6 +287,7 @@ function 한도키묶음읽기(목록, 목록폴더) {
 /**
  * 무료 키 후보 — { 사용, 경로, 임박: [후보], 나머지: [후보], 건너뜀: [{ 이름, 까닭 }], 확인유효일수, 임박일수, 까닭 }.
  * 후보: { 이름, 키파일, 지문, 갱신일, 만료일, 끝(Date|null), 남은일(수|null), 결제수단없음확인 } — 키 값은 담지 않는다.
+ * 「프로모소진키」 후보는 { 프로모소진: true, 한도USD, 남은한도USD }를 더 담는다(장부의 한도시작 뒤 누적 추정USD를 뺀 값).
  * 끝은 다음 갱신일과 만료 가운데 이른 쪽이다. 남은일 ≤ 임박일수면 임박, 아니면(모르면 포함) 나머지. 각 묶음은 끝이 이른 차례(모르면 뒤, 같으면 목록 차례).
  */
 function 무료키후보조회(env = process.env, { 지금 = new Date(), 임박일수 = undefined, 경로 = undefined } = {}) {
@@ -209,11 +309,32 @@ function 무료키후보조회(env = process.env, { 지금 = new Date(), 임박�
   const 한도 = 한도키묶음읽기(목록, 목록폴더);
   if (한도.틀림) return { ...빈(한도.틀림), 경로: 자리, 확인유효일수: 유효일수, 임박일수: 기준임박일 };
   const { 이름들: 한도키이름, 파일들: 한도키파일, 지문들: 한도키지문 } = 한도;
+  if (목록.프로모소진키 != null && !Array.isArray(목록.프로모소진키)) return { ...빈('키 목록의 「프로모소진키」 형식이 틀렸다'), 경로: 자리, 확인유효일수: 유효일수, 임박일수: 기준임박일 };
   const 건너뜀 = [], 좋은 = [];
   // 이름이 겹치는 항목은 첫째까지 모두 뺀다 — 같은키항목(표시 · 재확인)이 어느 쪽인지 모르는 이름을 쓰지 않게 한다.
   const 항목이름 = (항목, 순번) => (typeof 항목?.이름 === 'string' && 항목.이름.trim() ? 항목.이름 : `${순번 + 1}번`);
   const 이름수 = new Map();
   목록.키.forEach((항목, 순번) => { if (항목 && typeof 항목 === 'object') { const n = 항목이름(항목, 순번); 이름수.set(n, (이름수.get(n) || 0) + 1); } });
+  // 「프로모소진키」도 같은 이름 칸에서 센다 — 「키」와 이름이 겹치면 양쪽 다 뺀다.
+  const 프로모들 = 목록.프로모소진키 ?? [];
+  프로모들.forEach(항목 => { if (항목 && typeof 항목 === 'object' && typeof 항목.이름 === 'string' && 항목.이름.trim()) 이름수.set(항목.이름, (이름수.get(항목.이름) || 0) + 1); });
+  // 「프로모소진키」의 키 파일과 키지문(적힌 값 + 실제 파일에서 계산한 값)을 미리 센다(GA1) — 같은 키를 「키」에 다른 이름으로 넣어
+  // 프로모 장부 누적 상한을 비껴가지 못하게 그 「키」 항목을 빼고, 프로모소진키끼리 같은 파일 · 지문이 겹치면 양쪽 다 뺀다.
+  const 프로모파일 = new Map(), 프로모지문 = new Map();
+  const 프로모키들 = 프로모들.map(항목 => {
+    const 파일 = 항목 && typeof 항목 === 'object' && typeof 항목.키파일 === 'string' && 항목.키파일.trim() ? 경로열쇠(항목.키파일) : null;
+    const 지문들 = new Set();
+    if (항목 && typeof 항목 === 'object' && typeof 항목.키지문 === 'string' && 항목.키지문.trim()) 지문들.add(항목.키지문.trim().toLowerCase());
+    if (파일) {
+      try {
+        const 값 = fs.readFileSync(path.resolve(목록폴더, 항목.키파일), 'utf8').replace(/^\uFEFF/, '').trim();
+        if (/^sk-ant-[A-Za-z0-9_-]+$/.test(값)) 지문들.add(키지문계산(값));
+      } catch { /* 읽지 못하면 적힌 지문만 센다 */ }
+      프로모파일.set(파일, (프로모파일.get(파일) || 0) + 1);
+    }
+    for (const x of 지문들) 프로모지문.set(x, (프로모지문.get(x) || 0) + 1);
+    return { 파일, 지문들 };
+  });
   목록.키.forEach((항목, 순번) => {
     const 이름 = 항목이름(항목, 순번);
     const 뺌 = 까닭 => 건너뜀.push({ 이름: 가리기(이름), 까닭 });
@@ -223,6 +344,8 @@ function 무료키후보조회(env = process.env, { 지금 = new Date(), 임박�
     if (한도키이름.has(이름)) return 뺌('한도키와 이름이 겹친다');
     if (typeof 항목.키파일 === 'string' && 항목.키파일 && 한도키파일.has(경로열쇠(항목.키파일))) return 뺌('한도키와 키 파일이 겹친다');
     if (typeof 항목.키지문 === 'string' && 한도키지문.has(항목.키지문.trim().toLowerCase())) return 뺌('한도키와 키 값(지문)이 겹친다');
+    if ((typeof 항목.키파일 === 'string' && 항목.키파일 && 프로모파일.has(경로열쇠(항목.키파일)))
+      || (typeof 항목.키지문 === 'string' && 프로모지문.has(항목.키지문.trim().toLowerCase()))) return 뺌('프로모소진키와 키 파일/지문이 겹친다');
     if (항목.한도USD != null) return 뺌('한도USD가 있는 키(카드가 붙은 조직)');
     if (항목.결제수단있음 === true) return 뺌('결제수단있음');
     if (항목.워커제외 === true) return 뺌('워커제외');
@@ -244,10 +367,64 @@ function 무료키후보조회(env = process.env, { 지금 = new Date(), 임박�
     const 읽은값 = 키값읽기(후보);
     if (!읽은값) return 뺌('키 파일이 없거나 키지문이 맞지 않는다');
     if (한도키지문.has(키지문계산(읽은값))) return 뺌('한도키와 키 값(지문)이 겹친다');
+    if (프로모지문.has(키지문계산(읽은값))) return 뺌('프로모소진키와 키 파일/지문이 겹친다');
     const 다음 = 클로드키.다음갱신(갱신일, 지금);
     const 끝값 = Math.min(다음?.getTime() ?? Infinity, 만료?.getTime() ?? Infinity);
     후보.끝 = Number.isFinite(끝값) ? new Date(끝값) : null;
     후보.남은일 = 후보.끝 ? (후보.끝.getTime() - 지금.getTime()) / 하루ms : null;
+    좋은.push(후보);
+  });
+  // 「프로모소진키」 — 카드는 붙어 있지만 Console에서 자동 충전 꺼짐 · 구매 잔액 0을 확인한 조직의 만료 예정 프로모션 크레딧.
+  // Console 확인 · 로컬 장부 누적 상한 · claude -p --max-budget-usd 세 겹으로 막는다. 하나라도 어긋나면 그 항목만 뺀다(fail-closed).
+  let 기록 = null;
+  프로모들.forEach((항목, i) => {
+    const 이름 = 항목 && typeof 항목 === 'object' && typeof 항목.이름 === 'string' && 항목.이름.trim() ? 항목.이름 : `프로모 ${i + 1}번`;
+    const 뺌 = 까닭 => 건너뜀.push({ 이름: 가리기(이름), 까닭: `프로모소진키 ${까닭}` });
+    if (!항목 || typeof 항목 !== 'object' || Array.isArray(항목)) return 뺌('항목 꼴이 틀렸다');
+    if (typeof 항목.이름 !== 'string' || !항목.이름.trim()) return 뺌('이름 없음');
+    if (키원문꼴.test(이름)) return 뺌('이름에 API 키 원문이 들어 있다');
+    if ((이름수.get(이름) || 0) > 1) return 뺌('이름이 겹친다');
+    if (한도키이름.has(이름)) return 뺌('한도키와 이름이 겹친다');
+    if (typeof 항목.키파일 === 'string' && 항목.키파일 && 한도키파일.has(경로열쇠(항목.키파일))) return 뺌('한도키와 키 파일이 겹친다');
+    if (typeof 항목.키지문 === 'string' && 한도키지문.has(항목.키지문.trim().toLowerCase())) return 뺌('한도키와 키 값(지문)이 겹친다');
+    const 내것 = 프로모키들[i];
+    if ((내것.파일 && 프로모파일.get(내것.파일) > 1) || [...내것.지문들].some(x => 프로모지문.get(x) > 1)) return 뺌('서로 키 파일/지문이 겹친다');
+    if (항목.워커제외 === true) return 뺌('워커제외');
+    if (typeof 항목.키파일 !== 'string' || !항목.키파일.trim()) return 뺌('키파일 없음');
+    if (typeof 항목.키지문 !== 'string' || !/^[0-9a-f]{16}$/i.test(항목.키지문)) return 뺌('키지문 없음');
+    for (const 칸 of ['자동충전꺼짐확인', '구매잔액0확인']) {
+      if (!날짜꼴(항목[칸])) return 뺌(`${칸} 날짜 없음`);
+      const 경과 = 날차(오늘, 항목[칸]);
+      if (경과 < -1) return 뺌(`${칸}이 미래 날짜`);
+      if (경과 >= 유효일수) return 뺌(`${칸} ${유효일수}일 지남`);
+    }
+    if (!날짜꼴(항목.만료일)) return 뺌('만료일 없음');
+    const 만료 = 만료시각(항목.만료일);
+    if (!만료) return 뺌('만료일 꼴이 틀렸다');
+    if (지금 >= 만료) return 뺌('만료');
+    const 한도USD = 항목.한도USD;
+    if (!(typeof 한도USD === 'number' && Number.isFinite(한도USD) && 한도USD > 0)) return 뺌('한도USD 없음');
+    const 시작Ms = typeof 항목.한도시작 === 'string' ? Date.parse(항목.한도시작) : NaN;
+    if (!Number.isFinite(시작Ms)) return 뺌('한도시작 없음');
+    // 미래 한도시작은 그 사이의 사용을 장부 누적에서 빼 버린다(GA6).
+    if (시작Ms > 지금.getTime()) return 뺌('한도시작이 미래 시각');
+    const 까닭 = 표시까닭(상태[이름], 지금, 항목.키지문);
+    if (까닭) return 뺌(까닭);
+    const 후보 = { 이름, 키파일: path.resolve(목록폴더, 항목.키파일), 지문: 항목.키지문.toLowerCase(), 갱신일: null, 만료일: 항목.만료일,
+      결제수단없음확인: null, 자동충전꺼짐확인: 항목.자동충전꺼짐확인, 구매잔액0확인: 항목.구매잔액0확인, 순번: 목록.키.length + i };
+    const 읽은값 = 키값읽기(후보);
+    if (!읽은값) return 뺌('키 파일이 없거나 키지문이 맞지 않는다');
+    if (한도키지문.has(키지문계산(읽은값))) return 뺌('한도키와 키 값(지문)이 겹친다');
+    if (!기록) 기록 = 사용기록읽기(자리.기록경로);
+    if (기록.까닭) return 뺌(기록.까닭);
+    const 누적 = 프로모누적USD(기록.줄들, 이름, 후보.지문, 시작Ms);
+    if (누적.미확인비용) return 뺌('비용 미확인 실행 이력이 있어 안전상한을 알 수 없다');
+    const 남은한도USD = Number((한도USD - 누적.합USD).toFixed(4));
+    if (!(남은한도USD >= 프로모최소잔액USD + 프로모예산여유USD)) return 뺌(`안전상한 도달(남은 $${Math.max(0, 남은한도USD).toFixed(2)})`);
+    후보.끝 = 만료;
+    후보.남은일 = (만료.getTime() - 지금.getTime()) / 하루ms;
+    // 남은한도USD는 실제 남은 한도, 전달상한USD는 CLI 초과분 여유를 뺀 --max-budget-usd 값이다(GA4).
+    Object.assign(후보, { 프로모소진: true, 한도USD, 남은한도USD, 전달상한USD: Number((남은한도USD - 프로모예산여유USD).toFixed(4)) });
     좋은.push(후보);
   });
   좋은.sort((a, b) => ((a.끝?.getTime() ?? Infinity) - (b.끝?.getTime() ?? Infinity)) || (a.순번 - b.순번));
@@ -262,8 +439,12 @@ function 무료키후보조회(env = process.env, { 지금 = new Date(), 임박�
  */
 function 같은키항목(목록, 후보, 목록경로) {
   if (!목록 || !Array.isArray(목록.키) || !후보?.이름 || !후보.지문) return null;
-  const 맞는 = 목록.키.filter((x, i) => x && typeof x === 'object'
-    && (typeof x.이름 === 'string' && x.이름.trim() ? x.이름 : `${i + 1}번`) === 후보.이름);
+  if (목록.프로모소진키 != null && !Array.isArray(목록.프로모소진키)) return null;
+  const 맞는 = [
+    ...목록.키.filter((x, i) => x && typeof x === 'object'
+      && (typeof x.이름 === 'string' && x.이름.trim() ? x.이름 : `${i + 1}번`) === 후보.이름),
+    ...(목록.프로모소진키 || []).filter(x => x && typeof x === 'object' && typeof x.이름 === 'string' && x.이름.trim() && x.이름 === 후보.이름),
+  ];
   if (맞는.length !== 1) return null;
   const 항목 = 맞는[0];
   if (typeof 항목.키지문 !== 'string' || 항목.키지문.trim().toLowerCase() !== 후보.지문) return null;
@@ -285,13 +466,22 @@ function 키표시(후보, 종류, 경로, { 지금 = new Date() } = {}) {
   try { 잠금 = 클로드키.상태잠금(경로.상태경로); } catch { return false; }
   if (!잠금) return false;
   try {
-    const 항목 = 같은키항목(JSON읽기(경로.목록경로, null), 후보, 경로.목록경로);
+    const 목록 = JSON읽기(경로.목록경로, null);
+    const 항목 = 같은키항목(목록, 후보, 경로.목록경로);
     if (!항목) return false;
     const 상태 = JSON읽기(경로.상태경로, {}) || {};
     if (typeof 상태 !== 'object' || Array.isArray(상태)) return false;
-    // 풀림은 잠금 안에서 다시 읽은 목록의 지금 갱신일로 센다(후보를 뽑은 뒤 갱신일을 고쳤을 수 있다).
-    const 갱신일 = Number.isInteger(항목.갱신일) && 항목.갱신일 >= 1 && 항목.갱신일 <= 31 ? 항목.갱신일 : null;
-    const 다음 = 클로드키.다음갱신(갱신일, 지금);
+    // 「프로모소진키」는 갱신이 없다 — 갱신일이 적혀 있어도 무시하고 소진이면 만료일까지(적어도 내일까지) 다시 시도하지 않는다(GA8).
+    const 프로모임 = Array.isArray(목록.프로모소진키) && 목록.프로모소진키.includes(항목);
+    let 다음;
+    if (프로모임) {
+      const 프로모만료 = 만료시각(항목.만료일 ?? null);
+      다음 = new Date(Math.max(프로모만료 ? 프로모만료.getTime() : 0, 지금.getTime() + 하루ms));
+    } else {
+      // 풀림은 잠금 안에서 다시 읽은 목록의 지금 갱신일로 센다(후보를 뽑은 뒤 갱신일을 고쳤을 수 있다).
+      const 갱신일 = Number.isInteger(항목.갱신일) && 항목.갱신일 >= 1 && 항목.갱신일 <= 31 ? 항목.갱신일 : null;
+      다음 = 클로드키.다음갱신(갱신일, 지금);
+    }
     // 키지문을 함께 적는다 — 키를 바꾼 뒤에는 표시까닭 · 클로드키.js 뺄까닭이 이 표시를 옛 키의 것으로 보고 무시한다.
     상태[후보.이름] = 종류 === '키오류'
       ? { 상태: '키오류', 표시: 지금.toISOString(), http: 401, 키지문: 후보.지문 }
@@ -305,7 +495,7 @@ function 키표시(후보, 종류, 경로, { 지금 = new Date() } = {}) {
  * 후보가 지금도 쓸 수 있는 무료 키인가 — 목록 · 상태를 지금 다시 읽어 같은 이름 · 같은 지문의 후보를 준다(아니면 { 까닭 }).
  * 실행 도중 결제수단있음 · 워커제외 · 한도키 이동 · 만료 · 확인 기한 경과 · 소진/키오류 표시 · 키 교체가 생겼으면 쓰지 않는다.
  */
-function 단일후보재확인(후보, 경로, { 지금 = new Date() } = {}) {
+function 단일후보재확인(후보, 경로, { 지금 = new Date(), 허용USD = 0, 상한감소허용 = false } = {}) {
   if (!경로) return { 까닭: '키 목록 경로가 없다' };
   const 풀 = 무료키후보조회(process.env, { 지금, 경로 });
   if (!풀.사용) return { 까닭: `키 목록을 다시 확인하지 못했다(${풀.까닭})` };
@@ -315,9 +505,27 @@ function 단일후보재확인(후보, 경로, { 지금 = new Date() } = {}) {
     return { 까닭: `지금은 쓸 수 있는 무료 키 목록에 없다${뺀 ? `(${뺀.까닭})` : ''}` };
   }
   if (지금후보.지문 !== 후보.지문) return { 까닭: '키 목록의 키지문이 바뀌었다' };
+  // 스폰 당시 후보와 대조한다(GA2) — 그 사이 「프로모소진키」로 옮겨졌으면 예산 인자 없이 띄운 실행이고,
+  // 스폰 뒤(상한감소허용 false)에 남은 상한이 줄었으면 걸어 둔 --max-budget-usd가 낡았다.
+  // 스폰 전 사전 확인(상한감소허용 true)에서는 아직 claude를 띄우기 전이라 줄어든 새 상한을 채택할 수 있다(r2 GA3).
+  if (!후보.프로모소진 && 지금후보.프로모소진) return { 까닭: '키가 프로모소진키로 바뀌어 예산 인자 없이 보낼 수 없다' };
+  if (!상한감소허용 && 지금후보.프로모소진 && (후보.남은한도USD == null || 지금후보.남은한도USD < 후보.남은한도USD - 허용USD)) return { 까닭: '프로모소진키 남은 안전상한이 줄어들어 다시 준비해야 한다' };
   return { 후보: 지금후보 };
 }
 const 후보재확인 = 단일후보재확인;
+
+/**
+ * error_max_budget_usd(예산초과) 뒤 이 프로모 키를 만료일까지 소진 표시해도 되는가(r2 GA7).
+ * 실행 도중 한도USD를 올려 지금 남은 안전상한이 여전히 진입 기준 이상이면 옛 상한에 닿은 실행 하나로 영구 소진 표시하지 않는다.
+ */
+function 예산초과소진표시인가(후보, 경로, { 지금 = new Date() } = {}) {
+  if (!후보?.프로모소진 || !경로) return true;
+  const 다시 = 단일후보재확인(후보, 경로, { 지금, 상한감소허용: true });
+  if (!다시.후보) return true;
+  if (typeof 후보.한도USD === 'number' && typeof 다시.후보.한도USD === 'number' && 다시.후보.한도USD > 후보.한도USD) return false;
+  if (typeof 후보.남은한도USD === 'number' && typeof 다시.후보.남은한도USD === 'number' && 다시.후보.남은한도USD > 후보.남은한도USD) return false;
+  return true;
+}
 
 /** 지시문 보내기 직전 확인 — 한번돌리기크레딧의 지시문보내기직전에 넘긴다. 그 키를 지금도 쓸 수 있으면 null, 아니면 { 종류: '확인실패', 사유 }(그 키만 건너뛴다). */
 function 지시문직전키확인(후보, 경로, 덧 = {}) {
@@ -343,7 +551,8 @@ function 삼단계후보조회(계획, { 지금 = new Date(), 뺄이름 = new Se
  */
 async function 키사전확인(후보, 경로, { fetch: 보낼것 = globalThis.fetch, 지금 = new Date(), 시간제한 = 30000 } = {}) {
   // 1토큰 요청 직전에 목록 · 상태를 다시 본다 — 계획 뒤 결제수단이 붙었거나 한도키로 옮겼거나 키가 바뀌었으면 요청을 보내지 않는다.
-  const 다시 = 후보재확인(후보, 경로, { 지금 });
+  // 아직 claude를 띄우기 전이라 다른 워커가 잔액을 조금 줄였어도 진입 기준 이상이면 최신 상한으로 이어 간다(r2 GA3).
+  const 다시 = 후보재확인(후보, 경로, { 지금, 상한감소허용: true });
   if (!다시.후보) return { 됨: false, 종류: '확인실패', 사유: 다시.까닭 };
   const 값 = 키값읽기(다시.후보);
   if (!값) return { 됨: false, 종류: '확인실패', 사유: '키 파일이 없거나 키지문이 맞지 않는다' };
@@ -359,15 +568,20 @@ async function 키사전확인(후보, 경로, { fetch: 보낼것 = globalThis.f
     return { 됨: false, 종류: '확인실패', 사유: `사전 확인 연결 실패(${가리기(e?.message || e, [값]).slice(0, 120)})` };
   }
   if (응답.ok) {
+    const 확인비용 = 클로드키.추정USD(확인본문.model, body?.usage);
     try {
-      클로드키.기록남기기({ 키이름: 가리기(후보.이름), 용도: '키확인:opus-worker', model: 확인본문.model, http: 응답.status,
-        usage: body?.usage ?? null, 추정USD: 클로드키.추정USD(확인본문.model, body?.usage) }, { ...경로, 지금 });
+      클로드키.기록남기기({ 키이름: 가리기(후보.이름), 키지문: 다시.후보.지문, 용도: '키확인:opus-worker', model: 확인본문.model, http: 응답.status,
+        usage: body?.usage ?? null, 추정USD: 확인비용 }, { ...경로, 지금 });
     } catch { /* 기록 실패로 실행을 막지 않는다 */ }
     // 응답을 기다리는 사이 결제수단있음 · 한도키 이동 · 워커제외 · 만료 · 키 교체가 생겼을 수 있다 — 키를 넘기기 전에 한 번 더 본다.
-    const 뒤 = 단일후보재확인(후보, 경로);
+    // 「프로모소진키」의 남은 상한은 이 1토큰 확인 비용만큼은 줄어도 된다(그 밖에 줄었으면 다른 실행이 쓴 것이다).
+    const 비용 = typeof 확인비용 === 'number' && Number.isFinite(확인비용) && 확인비용 > 0 ? 확인비용 : 0;
+    const 기준 = 다시.후보.남은한도USD == null ? 다시.후보 : { ...다시.후보, 남은한도USD: 다시.후보.남은한도USD - 비용 };
+    const 뒤 = 단일후보재확인(기준, 경로, { 지금, 허용USD: 0.0002, 상한감소허용: true });
     if (!뒤.후보) return { 됨: false, 종류: '확인실패', 사유: `사전 확인 응답 뒤 다시 본 키 목록에서 쓸 수 없다(${뒤.까닭})` };
     if (키값읽기(뒤.후보) !== 값) return { 됨: false, 종류: '확인실패', 사유: '사전 확인 응답 뒤 키 파일이 바뀌었다' };
-    return { 됨: true, 값 };
+    // 후보는 응답 뒤 다시 읽은 것이다(「프로모소진키」면 1토큰 확인 비용까지 뺀 남은한도USD).
+    return { 됨: true, 값, 후보: 뒤.후보 };
   }
   if (클로드키.크레딧부족(응답.status, body)) { 키표시(후보, '소진', 경로, { 지금 }); return { 됨: false, 종류: '소진', 사유: '크레딧 부족(credit balance is too low)' }; }
   if (응답.status === 401) { 키표시(후보, '키오류', 경로, { 지금 }); return { 됨: false, 종류: '키오류', 사유: '인증 실패(401)' }; }
@@ -452,6 +666,8 @@ function 크레딧초기화점검(m) {
  */
 function 크레딧막힘종류(r) {
   if (!(r.is_error || r.code !== 0)) return null;
+  // 「프로모소진키」의 남은 안전상한(--max-budget-usd)에 닿아 끝났다 — 비용을 기록하고 소진으로 보아 다음 후보 · 구독으로 잇는다.
+  if (r.예산초과 === true) return '소진';
   const 글 = [r.결과 || '', r.오류배열 || '', r.남은글 || ''].join('\n');
   if (/credit balance is too low/i.test(글)) return '소진';
   if (/(?:API Error:\s*401\b|invalid x-api-key|authentication_error|invalid api key)/i.test(글)) return '키오류';
@@ -475,12 +691,32 @@ function 구독속도제한인가(r) {
   return 속도제한문구.test(글) && !구독소진문구.test(글.replace(서비스제한구, ' '));
 }
 
+/**
+ * 「프로모소진키」에 지시문을 보내기 직전 장부에 미정산 예약 줄(진행중: true · 추정USD: null)을 먼저 남긴다(r2 GA10).
+ * 사후 비용 기록이 실패하거나 프로세스가 강제 종료 · 시간 초과로 끊겨도 이 줄이 남아 다음 실행이 안전상한을 알 수 없음(fail-closed)으로 막힌다.
+ * 쓰지 못하면 false — 부르는 쪽은 지시문을 보내지 않는다.
+ */
+function 프로모실행예약(경로, { 키이름, 키지문 = null, model, 어디 = 'local', 실행ID, 지금 = new Date() }) {
+  if (!경로 || typeof 실행ID !== 'string' || !실행ID.trim()) return false;
+  try {
+    클로드키.기록남기기({
+      키이름: 가리기(키이름),
+      ...(typeof 키지문 === 'string' && /^[0-9a-f]{16}$/i.test(키지문) ? { 키지문: 키지문.toLowerCase() } : {}),
+      용도: `opus-worker:${어디}:pending`, model, http: null, usage: null, 추정USD: null,
+      출처: 'claude-p', 실행ID: 실행ID.trim(), 진행중: true,
+    }, { ...경로, 지금 });
+    return true;
+  } catch { return false; }
+}
+
 /** 지시문을 보낸 크레딧 실행의 비용(result.total_cost_usd)을 사용 기록에 남긴다. 키 값은 받지 않는다. */
-function 크레딧비용기록(경로, { 키이름, model, 비용USD, 어디 = 'local', 지금 = new Date() }) {
+function 크레딧비용기록(경로, { 키이름, 키지문 = null, model, 비용USD, 어디 = 'local', 실행ID = null, 지금 = new Date() }) {
   if (!경로) return false;
   try {
-    클로드키.기록남기기({ 키이름: 가리기(키이름), 용도: `opus-worker:${어디}`, model, http: null, usage: null,
-      추정USD: typeof 비용USD === 'number' && Number.isFinite(비용USD) && 비용USD >= 0 ? 비용USD : null, 출처: 'claude-p' }, { ...경로, 지금 });
+    // 키지문을 함께 적는다 — 이름을 바꿔도 프로모 누적 상한이 같은 키의 사용액을 센다(GA1). 실행ID가 있으면 앞의 진행중 예약을 정산한다(r2 GA10).
+    클로드키.기록남기기({ 키이름: 가리기(키이름), ...(typeof 키지문 === 'string' && /^[0-9a-f]{16}$/i.test(키지문) ? { 키지문: 키지문.toLowerCase() } : {}), 용도: `opus-worker:${어디}`, model, http: null, usage: null,
+      추정USD: typeof 비용USD === 'number' && Number.isFinite(비용USD) && 비용USD >= 0 ? 비용USD : null, 출처: 'claude-p',
+      ...(typeof 실행ID === 'string' && 실행ID.trim() ? { 실행ID: 실행ID.trim() } : {}) }, { ...경로, 지금 });
     return true;
   } catch { return false; }
 }
@@ -564,13 +800,19 @@ function 삼단계막는까닭(구독걸림) {
 /** --점검용 요약 — 키 이름 · 남은 날 · 건너뛴 까닭만 낸다(키 값 · 파일 경로 없음). */
 function 크레딧점검요약(env = process.env, { 지금 = new Date(), 옵션 = {} } = {}) {
   const 풀 = 무료키후보조회(env, { 지금, 임박일수: 명시임박일수(옵션, env) });
-  const 줄 = k => ({ 이름: 가리기(k.이름), 남은일: k.남은일 == null ? null : Math.ceil(k.남은일), 끝: k.끝 ? k.끝.toISOString().slice(0, 10) : null });
+  const 줄 = k => ({ 이름: 가리기(k.이름), 남은일: k.남은일 == null ? null : Math.ceil(k.남은일), 끝: k.끝 ? k.끝.toISOString().slice(0, 10) : null,
+    ...(k.프로모소진 ? { 프로모소진: true, 남은한도USD: Number(k.남은한도USD.toFixed(2)) } : {}) });
   return { 사용: 풀.사용, 모드: 크레딧모드(옵션, env), 임박일수: 풀.임박일수, 확인유효일수: 풀.확인유효일수,
     임박: 풀.임박.map(줄), 나머지: 풀.나머지.map(줄), 건너뜀: 풀.건너뜀.map(x => ({ 이름: 가리기(x.이름), 까닭: x.까닭 })), ...(풀.까닭 ? { 까닭: 풀.까닭 } : {}) };
 }
 
-/** 후보 표시 — 「API 이름(D-n)」. */
-const 크레딧표시 = k => `API ${가리기(k.이름)}${k.남은일 != null ? `(D-${Math.max(0, Math.ceil(k.남은일))})` : ''}`;
+/** 후보 표시 — 「API 이름(D-n)」, 「프로모소진키」는 「API 이름(D-n · 상한$x.xx)」. */
+const 크레딧표시 = k => {
+  const 칸 = [];
+  if (k.남은일 != null) 칸.push(`D-${Math.max(0, Math.ceil(k.남은일))}`);
+  if (k.남은한도USD != null) 칸.push(`상한$${Number(k.남은한도USD).toFixed(2)}`);
+  return `API ${가리기(k.이름)}${칸.length ? `(${칸.join(' · ')})` : ''}`;
+};
 
 const 짧게 = (s, n = 160) => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
 
@@ -592,8 +834,36 @@ function 자식끄기(child) {
  * 작업 폴더의 .claude/settings.json · settings.local.json · .claude/agents/*.md를 읽지 않아
  * ANTHROPIC_API_KEY · ANTHROPIC_BASE_URL · apiKeyHelper 덮어쓰기와 프로젝트 model: fable 에이전트를 막는다.
  */
-const 크레딧인자 = 옵션 => ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--setting-sources', 'user',
-  '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...(옵션.넘길 || [])];
+const 크레딧인자 = (옵션, 후보 = null) => {
+  const 앞 = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--setting-sources', 'user',
+    '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose'];
+  if (후보 == null || 후보.남은한도USD == null) return [...앞, ...(옵션.넘길 || [])];
+  const 예산 = 예산나누기(옵션.넘길 || [], 전달상한(후보));
+  // 부른 쪽 인자 앞에 건다(GA3) — 넘길에 bare --가 있어도 그 뒤로 밀려 위치 인자가 되지 않는다.
+  return [...앞, '--max-budget-usd', 예산.상한글, ...예산.넘길];
+};
+
+/**
+ * 「프로모소진키」 실행의 예산 — 부른 쪽 --max-budget-usd(분리형 · =형)를 모두 떼고, 그 가운데 양수 값과 남은한도USD 가운데 작은 값을 상한으로 쓴다.
+ * { 넘길(뗀 나머지), 상한글(소수 둘째 자리 내림), 후보묶음(남은한도가 상한을 정했나) }.
+ */
+function 예산나누기(넘길, 남은한도USD) {
+  const 남은 = [], 값센트들 = [];
+  for (let i = 0; i < 넘길.length; i++) {
+    const a = String(넘길[i]);
+    // bare --에서 멈추지 않는다(r2 GA1 · GA8) — 앞 옵션의 값으로 `--`가 쓰인 뒤 따라오는 --max-budget-usd도 모두 떼어 워커 상한을 덮지 못하게 한다.
+    if (넘길플래그맞음(a, '--max-budget-usd')) {
+      const v = a.includes('=') ? a.slice(a.indexOf('=') + 1) : 넘길[i + 1];
+      if (!a.includes('=')) i++;
+      const c = 예산센트(v);
+      if (c != null) 값센트들.push(c);
+    } else 남은.push(넘길[i]);
+  }
+  // 문자열 기반 센트 정수 내림만 써서 0.289999999999 · 0.19999999999999998이 +1e-9로 올림되지 않게 한다(r2 GA2 · GA11).
+  const 후보센트 = 예산센트(남은한도USD) ?? 1;
+  const 상한센트 = Math.min(...값센트들, 후보센트);
+  return { 넘길: 남은, 상한글: 센트글(상한센트), 후보묶음: 값센트들.every(c => c >= 후보센트) };
+}
 
 /**
  * 키 값이 섞였을 수 있는 오류를 가려 같은 오류 객체로 돌려준다 — 클래스(원격차단오류 등)와 붙은 속성을 그대로 둔다.
@@ -626,14 +896,21 @@ function 오류가리기(e, 값들 = []) {
  * 띄우기(args, stdio)가 claude 자식(이 PC는 spawn, 서버는 SSH)을 준다. initialize만 확인하고(구독 한도 get_usage · auth status는 보지 않는다)
  * 지시문보내기직전()이 까닭 글을 돌려주거나 던지면 지시문을 보내지 않고 '차단'으로, { 종류, 사유 }를 돌려주면 그 종류(예: 그 키만 건너뛸 '확인실패')로 끝낸다. 진행 글과 남은글은 가리기를 거친다.
  */
-function 한번돌리기크레딧({ 띄우기, 지시문, 옵션, 지시문보내기직전 = () => null, 지시문보냄직후 = () => {}, 비밀들 = [] }) {
+function 한번돌리기크레딧({ 띄우기, 지시문, 옵션, 후보 = null, 지시문보내기직전 = () => null, 지시문보냄직후 = () => {}, 비밀들 = [] }) {
   return new Promise(resolve => {
     const 상태 = { 결과: null, is_error: false, 오류배열: '', 도구수: 0, 마지막글: '', session_id: null, 남은글: '', 막힘: null, 막힘사유: null,
-      지시문시도: false, 지시문보냄: false, 비용USD: null };
+      지시문시도: false, 지시문보냄: false, 비용USD: null, 예산초과: false };
     if (페이블인가(옵션.model)) { resolve({ ...상태, code: 2, 막힘: '확인실패', 막힘사유: 'Fable 모델은 API 크레딧으로 돌리지 않는다' }); return; }
     const 넘길까닭 = 크레딧넘길까닭(옵션.넘길 || []);
     if (넘길까닭) { resolve({ ...상태, code: 2, 막힘: '확인실패', 막힘사유: 넘길까닭 }); return; }
-    const args = 크레딧인자(옵션);
+    const 프로모 = 후보?.프로모소진 === true;
+    if (프로모 && !(typeof 후보.남은한도USD === 'number' && Number.isFinite(후보.남은한도USD) && 후보.남은한도USD >= 프로모최소잔액USD + 프로모예산여유USD
+      && 전달상한(후보) >= 프로모최소잔액USD)) {
+      resolve({ ...상태, code: 1, 막힘: '확인실패', 막힘사유: '프로모소진키 남은 안전상한 부족' }); return;
+    }
+    const args = 크레딧인자(옵션, 후보);
+    // 남은한도가 상한을 정했을 때만 예산 초과를 그 키의 소진으로 본다 — 부른 쪽이 더 작은 --max-budget-usd를 줬으면 부른 쪽 예산이 다한 것이라 다음 후보로 잇지 않는다.
+    const 후보예산묶음 = 후보?.남은한도USD != null && 예산나누기(옵션.넘길 || [], 전달상한(후보)).후보묶음;
     let child;
     try { child = 띄우기(args, ['pipe', 'pipe', 'pipe']); } catch (e) { resolve({ ...상태, code: 1, 남은글: 가리기(e?.message || e, 비밀들) }); return; }
     const initId = `init-${process.pid}-${Date.now()}`;
@@ -711,6 +988,7 @@ function 한번돌리기크레딧({ 띄우기, 지시문, 옵션, 지시문보�
         if (Array.isArray(m.errors)) 상태.오류배열 = 가리기(m.errors.map(e => (typeof e === 'string' ? e : JSON.stringify(e))).join('\n'), 비밀들);
         상태.is_error = Boolean(m.is_error) || Boolean(m.subtype && m.subtype !== 'success');
         if (typeof m.total_cost_usd === 'number' && Number.isFinite(m.total_cost_usd)) 상태.비용USD = m.total_cost_usd;
+        상태.예산초과 = m.subtype === 'error_max_budget_usd' && 후보예산묶음;
         if (m.session_id) 상태.session_id = m.session_id;
       }
     };
@@ -734,7 +1012,8 @@ function 한번돌리기크레딧({ 띄우기, 지시문, 옵션, 지시문보�
 
 module.exports = {
   기본임박일, 기본확인유효일수, 크레딧경로, 가리기, 키지문계산, 무료키후보조회, 키값읽기, 키표시, 키사전확인, 크레딧설정폴더준비,
-  크레딧초기화점검, 크레딧막힘종류, 크레딧비용기록, 크레딧모드, 크레딧모드검사, 임박일수읽기, 목록임박일수읽기, 임박일값, 크레딧계획, 크레딧점검요약, 크레딧표시,
+  크레딧초기화점검, 크레딧막힘종류, 크레딧비용기록, 프로모실행예약, 크레딧모드, 크레딧모드검사, 임박일수읽기, 목록임박일수읽기, 임박일값, 크레딧계획, 크레딧점검요약, 크레딧표시,
   한번돌리기크레딧, 페이블인가, 크레딧넘길걸림, 크레딧넘길까닭, 구독막힌종류, 삼단계막는까닭,
-  후보재확인, 단일후보재확인, 지시문직전키확인, 한도키묶음읽기, 표시까닭, 삼단계후보조회, 구독속도제한인가, 크레딧자식환경, 표식파일이름, 크레딧인자, 오류가리기,
+  후보재확인, 단일후보재확인, 지시문직전키확인, 예산초과소진표시인가, 한도키묶음읽기, 표시까닭, 삼단계후보조회, 구독속도제한인가, 크레딧자식환경, 표식파일이름, 크레딧인자, 오류가리기,
+  프로모최소잔액USD, 프로모예산여유USD,
 };
