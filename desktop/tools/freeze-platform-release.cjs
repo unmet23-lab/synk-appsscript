@@ -3,8 +3,8 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {sourceHash}=require('./source-hash.cjs');
 const assert=(value,message)=>{if(!value)throw Error(message);};
-// GA27: packages/motif/src/index.mjs가 내보내는 9개 모듈 + index.mjs 자신(10개) 전부
-const MOTIF_CORE_REQUIRED=Object.freeze(['index.mjs','constants.mjs','gate.mjs','persona.mjs','ledger.mjs','compiler.mjs','explore.mjs','mcp-handler.mjs','sync.mjs','eval-phase0.mjs']);
+// GA27 · GA10: packages/motif/src/index.mjs가 내보내는 12개 모듈 + index.mjs 자신(13개) 전부(3단계 catalyst · edu-adapter · voice-vessel 포함)
+const MOTIF_CORE_REQUIRED=Object.freeze(['index.mjs','constants.mjs','gate.mjs','persona.mjs','ledger.mjs','compiler.mjs','explore.mjs','mcp-handler.mjs','sync.mjs','eval-phase0.mjs','catalyst.mjs','edu-adapter.mjs','voice-vessel.mjs']);
 const digest=data=>crypto.createHash('sha256').update(data).digest('hex');
 function inventory(root,relative='') { return fs.readdirSync(path.join(root,relative),{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name,'en')).flatMap(entry=>{const name=path.posix.join(relative,entry.name),file=path.join(root,name);assert(!entry.isSymbolicLink(),'Source links are forbidden');return entry.isDirectory()?inventory(root,name):[{path:name,bytes:fs.statSync(file).size,sha256:digest(fs.readFileSync(file))}];}); }
 function audit(root,files) {
