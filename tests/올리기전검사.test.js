@@ -1806,3 +1806,333 @@ test('⑦ run · 작업실예약 연결(GA1 · GA4 · CA2): 2026-12-09 오팔린
     assert.equal(plannedNull.reasons.filter((r) => /「AI표시」 칸이 없다/.test(r)).length, 1);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+// 프레임 끊김(12-08) — Seedance VFR→CFR 오디코드(24fps 12fps 교대 · 48fps 12fps 4장 반복)를 프레임 시각 연속 주기 구간으로 잰다.
+const 끊김프레임 = (초들, fps, 값) => {
+  const frames = [];
+  for (const s of 초들) for (let i = 0; i < fps; i++) frames.push([s + i / fps, 값(i, fps)]);
+  return frames;
+};
+test('프레임 끊김 — 24fps 안 12fps 교대 · 위상 이동(0.5~2.58초) · 48fps 4장 반복 12fps 모두 고칠 것(frame-stutter)', () => {
+  const frames = 끊김프레임([0, 1, 2], 24, (i) => (i % 2 ? 0.01 : 2.0));
+  const r = 정지.analyzeFrames(frames);
+  assert.equal(r.stutter.pass, false);
+  assert.ok(r.stutter.seconds >= 2.8, String(r.stutter.seconds));
+  assert.equal(r.stutter.worstFps, 12);
+  assert.equal(r.stutter.worstDupRatio, 0.5);
+  assert.equal(r.stutter.segments.length, 1);
+  const f = 검사.stutterFinding(r, { 끊김: '' });
+  assert.equal(`${f.level}:${f.code}`, `${규칙.FIX}:frame-stutter`);
+  assert.match(f.message, /12fps/);
+  assert.match(f.message, /trim=start_frame=<시작>:end_frame=<끝>/);
+  assert.match(검사.stutterSummary(r, f), /고칠 것$/);
+  // 정수 초 경계를 반 초 비켜 시작한 2.08초 끊김(12..61번 장)도 놓치지 않는다(GPT P1-1)
+  const shifted = Array.from({ length: 96 }, (_, i) => [i / 24, (i >= 12 && i <= 61 && i % 2 === 1) ? 0.01 : 2.0]);
+  const rShift = 정지.analyzeStutter(shifted);
+  assert.equal(rShift.pass, false);
+  assert.ok(Math.abs(rShift.seconds - 2.08) < 0.05, String(rShift.seconds));
+  // 반대로 1.33초(8..40번 장)를 정수 초 경계 탓에 2초로 과집계하지 않는다
+  const shortSpan = Array.from({ length: 72 }, (_, i) => [i / 24, (i >= 8 && i < 40 && i % 2 === 1) ? 0.01 : 2.0]);
+  const rShort = 정지.analyzeStutter(shortSpan);
+  assert.equal(rShort.pass, true);
+  assert.ok(Math.abs(rShort.seconds - 1.33) < 0.05, String(rShort.seconds));
+  // 48fps 최종본에 광학 흐름 없이 12fps가 4장씩 반복된 끊김도 잡는다(GPT P1-2)
+  const repeat48 = Array.from({ length: 144 }, (_, i) => [i / 48, i % 4 === 0 ? 2.0 : 0.01]);
+  const r48 = 정지.analyzeStutter(repeat48);
+  assert.equal(r48.pass, false);
+  assert.equal(r48.worstFps, 12);
+  assert.equal(r48.worstDupRatio, 0.75);
+  // 24fps 4주기(1/3초) 끊김 6곳 합 = 정확히 2.0초 — pts_time 소수 6자리 잘림(1.999998초)에도 표시값(2초)과 판정이 일치한다(GPT r2/r3 P1-1)
+  const sixThirds = [];
+  for (let g = 0; g < 6; g++) {
+    const base = g * 24;
+    for (let i = 0; i < 9; i++) sixThirds.push([Number(((base + i) / 24).toFixed(6)), i % 2 === 1 ? 0.01 : 2.0]);
+    for (let i = 9; i < 24; i++) sixThirds.push([Number(((base + i) / 24).toFixed(6)), 1.5]);
+  }
+  const rSix = 정지.analyzeStutter(sixThirds);
+  assert.equal(rSix.pass, false, '소수 6자리 pts_time 잘림(1.999998초)에서도 2초 끊김을 놓치지 않는다');
+  assert.equal(rSix.seconds, 2);
+  // 정상 1초 뒤 영상 끝 마지막 96프레임(48fps 4장 반복 = 정확히 2.0초) + 끝에 동일 장 1장 더 붙어도 잡는다(GPT r2/r3 P1-2·P1-3)
+  const eof48 = [
+    ...Array.from({ length: 48 }, (_, i) => [i / 48, 1.5]),
+    ...Array.from({ length: 96 }, (_, i) => [(48 + i) / 48, i % 4 === 0 ? 2.0 : 0.01]),
+  ];
+  const rEof = 정지.analyzeStutter(eof48);
+  assert.equal(rEof.pass, false, '영상 끝 96프레임(정확히 2.0초)도 잡는다');
+  assert.equal(rEof.seconds, 2);
+  const rEofExtra = 정지.analyzeStutter([...eof48, [144 / 48, 0.01]]);
+  assert.equal(rEofExtra.pass, false, '끝에 동일 장 1장이 더 붙어도 보정이 사라지지 않는다');
+  assert.equal(rEofExtra.seconds, 2.02);
+  const rEofHold = 정지.analyzeStutter([...eof48, [144 / 48, 0.01], [145 / 48, 0.01]]);
+  assert.equal(rEofHold.pass, false, '끝에 정지가 더 길게 붙어도 1주기(2.00초)만 세고 과집계하지 않는다');
+  assert.equal(rEofHold.seconds, 2);
+  // 영상 첫 장부터 48fps 4장 반복 96프레임(2.0초) — 실제 tblend 출력(95개, 1/48초 시작 · index 3 첫 움직임)도 앞 첫 주기까지 세어 잡는다(GPT r4 P1-1)
+  const tblendFromZero48 = Array.from({ length: 95 }, (_, idx) => [(idx + 1) / 48, (idx + 1) % 4 === 0 ? 2.0 : 0.01]);
+  const rTblendZero = 정지.analyzeFrames(tblendFromZero48);
+  assert.equal(rTblendZero.stutter.pass, false, '실제 tblend 출력(95프레임, 0번 장 없음)의 첫 2초 끊김도 잡는다');
+  assert.equal(rTblendZero.stutter.seconds, 2);
+  assert.equal(rTblendZero.allPass, false, '종합 판정 allPass는 정지·끊김을 함께 반영한다(GPT r4 P2-2)');
+  // 끊김 2.0초(1~3초) 직후 0.5초 정지 화면(3.0~3.5초) 뒤 정상 움직임 재개에도 마지막 주기가 빠지지 않는다(GPT r4 P1-2)
+  const holdThenMove48 = [
+    ...Array.from({ length: 48 }, (_, i) => [i / 48, 1.5]),
+    ...Array.from({ length: 96 }, (_, i) => [(48 + i) / 48, i % 4 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 24 }, (_, i) => [(144 + i) / 48, 0.01]),
+    ...Array.from({ length: 48 }, (_, i) => [(168 + i) / 48, 1.5]),
+  ];
+  const rHoldMove = 정지.analyzeStutter(holdThenMove48);
+  assert.equal(rHoldMove.pass, false, '끊김 뒤 정지 후 움직임 재개에도 마지막 주기를 잃지 않는다');
+  assert.equal(rHoldMove.seconds, 2);
+  // 영상 끝 정확히 4주기(24fps 8프레임: 0,2,4,6 움직임 · 관측 간격 3개 + 끝 보정 1개 = 4주기)도 버려지지 않는다(GPT r4 P1-3)
+  const sixWithEofFour = [];
+  for (let g = 0; g < 5; g++) {
+    const base = g * 24;
+    for (let i = 0; i < 9; i++) sixWithEofFour.push([Number(((base + i) / 24).toFixed(6)), i % 2 === 1 ? 0.01 : 2.0]);
+    for (let i = 9; i < 24; i++) sixWithEofFour.push([Number(((base + i) / 24).toFixed(6)), 1.5]);
+  }
+  for (let i = 0; i < 8; i++) sixWithEofFour.push([Number(((120 + i) / 24).toFixed(6)), i % 2 === 1 ? 0.01 : 2.0]);
+  const rSixEof = 정지.analyzeStutter(sixWithEofFour);
+  assert.equal(rSixEof.pass, false, '영상 끝 정확히 4주기(8장) 구간도 minSteps 전 보정으로 잡는다');
+  assert.equal(rSixEof.seconds, 2);
+  // VFR 긴 정지(1.33초 뒤 마지막 중복 장이 3.0초)는 maxDt 초과라 끊김 시간으로 부풀리지 않는다(GPT r3 P1-4)
+  const vfrTailFreeze = [
+    ...Array.from({ length: 24 }, (_, i) => [i / 24, 1.5]),
+    ...Array.from({ length: 9 }, (_, i) => [1 + i / 24, i % 2 === 1 ? 0.01 : 2.0]),
+    [3.0, 0.01],
+  ];
+  const rVfr = 정지.analyzeStutter(vfrTailFreeze);
+  assert.equal(rVfr.pass, true, 'VFR 긴 정지 꼬리를 끊김으로 부풀리지 않는다');
+  assert.ok(rVfr.seconds < 0.5, String(rVfr.seconds));
+  // 30fps 2-3 풀다운 12fps 60프레임(tblend 59개: 2,5,7,10... 움직임, 정확히 2.00초)도 잡는다(GPT r5 P1-1)
+  const pulldown30 = Array.from({ length: 59 }, (_, idx) => {
+    const f = idx + 1;
+    const isMove = f % 5 === 2 || f % 5 === 0;
+    return [f / 30, isMove ? 2.0 : 0.01];
+  });
+  const rPull = 정지.analyzeStutter(pulldown30);
+  assert.equal(rPull.pass, false, '30fps 2-3 풀다운 12fps 2.00초도 잡는다');
+  assert.equal(rPull.seconds, 2);
+  // 48fps에서 3장 간격 → 5장 간격으로 주기가 바뀔 때 경계 프레임을 두 번 세지 않는다(GPT r5 P1-2)
+  const stepJump48 = [
+    ...Array.from({ length: 48 }, (_, i) => [i / 48, 1.5]),
+    ...Array.from({ length: 45 }, (_, i) => [(48 + i) / 48, i % 3 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 50 }, (_, i) => [(93 + i) / 48, i % 5 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 24 }, (_, i) => [(143 + i) / 48, 1.5]),
+  ];
+  const rJump = 정지.analyzeStutter(stepJump48);
+  assert.equal(rJump.pass, true, '주기 변경 경계 1.98초를 중복 집계해 2.04초로 차단하지 않는다');
+  assert.ok(rJump.seconds < 2, String(rJump.seconds));
+  // 48fps 끝 미완성 반주기(0,4,8,12 움직임 + 13번 1장 중복 끝)는 온전한 4주기로 올려 집계하지 않는다(GPT r5 P1-3)
+  const halfTail48 = [
+    ...Array.from({ length: 84 }, (_, i) => [i / 48, i % 4 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 24 }, (_, i) => [(84 + i) / 48, 1.5]),
+    ...Array.from({ length: 14 }, (_, i) => [(108 + i) / 48, i % 4 === 0 ? 2.0 : 0.01]),
+  ];
+  assert.equal(정지.analyzeStutter(halfTail48).pass, true, '끝 미완성 반주기를 4주기로 올려 1.75초를 2.04초로 부풀리지 않는다');
+  // 24주기 × 0.0832초 = 1.9968초(실제 2초 미만)는 반올림으로 차단하지 않고 1.99초 통과로 표시한다(GPT r5 P1-4)
+  const nearTwo = [];
+  for (let i = 0; i < 49; i++) nearTwo.push([i * 0.0416, i % 2 === 0 ? 2.0 : 0.01]);
+  const rNear = 정지.analyzeStutter(nearTwo);
+  assert.equal(rNear.pass, true, '1.9968초는 2초 미만이라 통과한다');
+  assert.equal(rNear.seconds, 1.99, '통과 시 표시값도 2.00으로 올림하지 않는다');
+  // 30fps 2-3 풀다운 2.00초 뒤에 정지 화면(60~74)과 정상 움직임(75~)이 이어져도 3프레임 주기를 줄여 세지 않는다(GPT r6 P1-1)
+  const pullThenFreeze = [
+    ...Array.from({ length: 60 }, (_, f) => [f / 30, (f % 5 === 0 || f % 5 === 2) ? 2.0 : 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [(60 + i) / 30, 0.01]),
+    ...Array.from({ length: 20 }, (_, i) => [(75 + i) / 30, 1.5]),
+  ];
+  const rPullFreeze = 정지.analyzeStutter(pullThenFreeze);
+  assert.equal(rPullFreeze.pass, false, '30fps 2-3 풀다운 2초 뒤 정지 화면이 이어져도 2.00초로 차단한다');
+  assert.equal(rPullFreeze.seconds, 2);
+  // 48fps 2.00초 끊김 뒤 중복 2장(96~97) + 움직임 재개(98~): 버려질 1스텝 후보(92→98)가 앞 구간 끝 보정을 막지 않는다(GPT r6 P1-2)
+  const extraTwoDups48 = [
+    ...Array.from({ length: 96 }, (_, i) => [i / 48, i % 4 === 0 ? 2.0 : 0.01]),
+    [96 / 48, 0.01], [97 / 48, 0.01],
+    ...Array.from({ length: 24 }, (_, i) => [(98 + i) / 48, 1.5]),
+  ];
+  const rExtraTwo = 정지.analyzeStutter(extraTwoDups48);
+  assert.equal(rExtraTwo.pass, false, '버려진 1스텝 후보 뒤에서도 앞 구간 마지막 주기를 보존한다');
+  assert.equal(rExtraTwo.seconds, 2);
+  // 48fps 끝 남은 2장(0.0417초 < minDt 0.0571초)은 4번째 주기로 인정하지 않는다(GPT r6 P1-3)
+  const shortTailMinDt = [
+    ...Array.from({ length: 87 }, (_, i) => [i / 48, i % 3 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 24 }, (_, i) => [(87 + i) / 48, 1.5]),
+    ...Array.from({ length: 11 }, (_, i) => [(111 + i) / 48, i % 3 === 0 ? 2.0 : 0.01]),
+  ];
+  const rShortTail = 정지.analyzeStutter(shortTailMinDt);
+  assert.equal(rShortTail.pass, true, 'minDt 미만의 끝 미완성 주기는 4번째 주기로 인정하지 않는다');
+  assert.equal(rShortTail.seconds, 1.81);
+  // 50fps 7장 간격(정확히 0.14초) 반복: 부동소수점 0.14000000000000012 오차로 끊김을 놓치지 않는다(GPT r6 P1-4)
+  const exactMaxDt50 = Array.from({ length: 140 }, (_, i) => [i / 50, i % 7 === 0 ? 2.0 : 0.01]);
+  const rExact50 = 정지.analyzeStutter(exactMaxDt50);
+  assert.equal(rExact50.pass, false, '50fps 7장(0.14초) 부동소수 오차에서도 2.80초 끊김을 잡는다');
+  assert.equal(rExact50.seconds, 2.8);
+  // FFmpeg signalstats %g 지수 표기(YAVG=7.71605e-06)와 pts_time:N/A를 정확히 파싱한다(GPT r6 P1-5)
+  const sciLines = [
+    'frame:0    pts:0    pts_time:N/A',
+    'lavfi.signalstats.YAVG=9.5',
+    ...Array.from({ length: 72 }, (_, i) => [
+      `frame:${i + 1}    pts:${i}    pts_time:${(i / 24).toFixed(6)}`,
+      `lavfi.signalstats.YAVG=${i % 2 === 0 ? '2' : '7.71605e-06'}`,
+    ]).flat(),
+  ].join('\n');
+  const parsedSci = 정지.parseFrameDiffs(sciLines);
+  assert.equal(parsedSci.length, 72);
+  assert.ok(parsedSci[1][1] < 1e-4, String(parsedSci[1][1]));
+  const rSci = 정지.analyzeStutter(parsedSci);
+  assert.equal(rSci.pass, false, '지수 표기 YAVG=7.71605e-06을 중복 프레임으로 읽어 3.00초 끊김을 잡는다');
+  assert.equal(rSci.seconds, 3);
+  // 30fps 안 11fps([..., 3, 3, 2, 3]) 2.00초 뒤 정지 화면이 이어져도 3프레임 마지막 주기를 유지한다(GPT r7 P1-1)
+  let prevSrc11 = -1;
+  const fps11ThenFreeze = [
+    ...Array.from({ length: 60 }, (_, f) => {
+      const src = Math.floor((11 * f + 6) / 30);
+      const move = src !== prevSrc11;
+      prevSrc11 = src;
+      return [f / 30, move ? 2.0 : 0.01];
+    }),
+    ...Array.from({ length: 15 }, (_, i) => [(60 + i) / 30, 0.01]),
+    ...Array.from({ length: 20 }, (_, i) => [(75 + i) / 30, 1.5]),
+  ];
+  const r11Freeze = 정지.analyzeStutter(fps11ThenFreeze);
+  assert.equal(r11Freeze.pass, false, '30fps 안 11fps 2초 뒤 정지 화면이 붙어도 2.00초로 차단한다');
+  assert.equal(r11Freeze.seconds, 2);
+  // 가변 프레임률(48fps 78장 3장 간격 → 30fps 12장 2장 간격 + 정지): 마지막 주기 길이를 끝 프레임 간격으로 재어 2.025초를 잡는다(GPT r7 P1-2)
+  const mixedFpsFreeze = [
+    ...Array.from({ length: 78 }, (_, i) => [i / 48, i % 3 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 12 }, (_, i) => [78 / 48 + i / 30, i % 2 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [78 / 48 + (12 + i) / 30, 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [78 / 48 + (27 + i) / 30, 1.5]),
+  ];
+  const rMixed = 정지.analyzeStutter(mixedFpsFreeze);
+  assert.equal(rMixed.pass, false, '48fps→30fps 가변 프레임률 2.025초 뒤 정지 화면에서도 마지막 주기를 놓치지 않는다');
+  assert.equal(rMixed.seconds, 2.03);
+  // 24fps 안 10fps([2, 2, 3, 2, 3] × 4 = 48장 2.00초) 뒤 정지: 최장 접미사 주기 예측으로 마지막 3장을 보존한다(GPT r8 P1-1)
+  const pat10 = [2, 2, 3, 2, 3];
+  const move10 = new Set([0]);
+  let acc10 = 0;
+  for (let c = 0; c < 4; c++) for (const step of pat10) { acc10 += step; if (acc10 < 48) move10.add(acc10); }
+  const fps10Freeze = [
+    ...Array.from({ length: 48 }, (_, i) => [i / 24, move10.has(i) ? 2.0 : 0.01]),
+    ...Array.from({ length: 12 }, (_, i) => [(48 + i) / 24, 0.01]),
+    ...Array.from({ length: 12 }, (_, i) => [(60 + i) / 24, 1.5]),
+  ];
+  const r10Freeze = 정지.analyzeStutter(fps10Freeze);
+  assert.equal(r10Freeze.pass, false, '24fps 안 10fps [2,2,3,2,3]×4 뒤 정지 화면도 2.00초로 차단한다');
+  assert.equal(r10Freeze.seconds, 2);
+  // 30fps 3장 간격 2초 tblend 출력에서 1번 프레임 시각만 1/48초로 앞당겨도 0번 누락 보정이 유지된다(GPT r8 P1-2)
+  const headJitter30 = Array.from({ length: 59 }, (_, idx) => {
+    const f = idx + 1;
+    return [f === 1 ? 1 / 48 : f / 30, f % 3 === 0 ? 2.0 : 0.01];
+  });
+  const rHeadJitter = 정지.analyzeStutter(headJitter30);
+  assert.equal(rHeadJitter.pass, false, '1번 프레임 시각 흔들림에도 0번 누락 보정으로 2.00초를 잡는다');
+  assert.equal(rHeadJitter.seconds, 2);
+  // 30fps 3장 간격 2초에서 58번 프레임 시각만 1.95초로 늦추고 60번부터 정지해도 다음 프레임 시각(2.00초)을 보존한다(GPT r8 P1-3)
+  const tailJitter30 = [
+    ...Array.from({ length: 60 }, (_, f) => [f === 58 ? 1.95 : f / 30, f % 3 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [(60 + i) / 30, 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [(75 + i) / 30, 1.5]),
+  ];
+  const rTailJitter = 정지.analyzeStutter(tailJitter30);
+  assert.equal(rTailJitter.pass, false, '58번 프레임 시각 흔들림 뒤 정지에서도 60번 시각(2.00초)을 놓치지 않는다');
+  assert.equal(rTailJitter.seconds, 2);
+  // 30fps 안 11fps 위상 offset=10(주기 11스텝) + 정지: 접미사 상한 32로 마지막 3프레임을 보존한다(GPT r9 P1-1)
+  let prev11Phase = -1;
+  const fps11Phase10 = [
+    ...Array.from({ length: 60 }, (_, f) => {
+      const s = Math.floor((11 * f + 10) / 30);
+      const m = s !== prev11Phase; prev11Phase = s;
+      return [f / 30, m ? 2.0 : 0.01];
+    }),
+    ...Array.from({ length: 15 }, (_, i) => [(60 + i) / 30, 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [(75 + i) / 30, 1.5]),
+  ];
+  const r11Phase10 = 정지.analyzeStutter(fps11Phase10);
+  assert.equal(r11Phase10.pass, false, '30fps 안 11fps 위상 offset=10 뒤 정지도 2.00초로 차단한다');
+  assert.equal(r11Phase10.seconds, 2);
+  // 30fps tblend 출력 3번 프레임 시각 흔들림(7/60초)에서도 0초 시작을 복원한다(GPT r9 P1-2)
+  const f3Jitter30 = Array.from({ length: 59 }, (_, idx) => {
+    const f = idx + 1;
+    return [f === 3 ? 7 / 60 : f / 30, f % 3 === 0 ? 2.0 : 0.01];
+  });
+  const rF3Jitter = 정지.analyzeStutter(f3Jitter30);
+  assert.equal(rF3Jitter.pass, false, '3번 프레임 시각 흔들림에도 0초 시작 복원으로 2.00초를 잡는다');
+  assert.equal(rF3Jitter.seconds, 2);
+  // 30fps 끝 54번 프레임 시각 흔들림(109/60초) + 59번 EOF에서도 마지막 프레임 간격(1/30초)을 유지한다(GPT r9 P1-3)
+  const f54JitterEof = Array.from({ length: 60 }, (_, f) => [f === 54 ? 109 / 60 : f / 30, f % 3 === 0 ? 2.0 : 0.01]);
+  const rF54Eof = 정지.analyzeStutter(f54JitterEof);
+  assert.equal(rF54Eof.pass, false, '54번 프레임 흔들림 EOF에서도 마지막 간격(1/30초)으로 2.00초를 잡는다');
+  assert.equal(rF54Eof.seconds, 2);
+  // 30fps 4프레임 간격 2초 tblend 출력의 시작 PTS가 +10ms 밀려도 중앙 간격 복원으로 첫 주기를 보존한다(GPT r10 P1-2)
+  const ptsOffset30 = Array.from({ length: 59 }, (_, idx) => {
+    const f = idx + 1;
+    return [0.01 + f / 30, f % 4 === 0 ? 2.0 : 0.01];
+  });
+  const rPtsOff = 정지.analyzeStutter(ptsOffset30);
+  assert.equal(rPtsOff.pass, false, '+10ms 시작 PTS 오프셋에서도 첫 주기를 0.133초로 복원해 2.00초를 잡는다');
+  assert.equal(rPtsOff.seconds, 2);
+  // 30fps 58번 프레임만 1.95초로 흔들린 59번 EOF에서도 중앙 간격(1/30초)으로 2.00초를 잡는다(GPT r10 P1-3)
+  const f58JitterEof = Array.from({ length: 60 }, (_, f) => [f === 58 ? 1.95 : f / 30, f % 3 === 0 ? 2.0 : 0.01]);
+  const rF58Eof = 정지.analyzeStutter(f58JitterEof);
+  assert.equal(rF58Eof.pass, false, '58번 흔들림 EOF에서도 끝 중앙 간격(1/30초)으로 2.00초를 잡는다');
+  assert.equal(rF58Eof.seconds, 2);
+});
+test('프레임 끊김 — 부드러운 24fps · 48fps · 48fps 안 24fps 2배 반복은 통과', () => {
+  for (const fps of [24, 48]) {
+    const r = 정지.analyzeFrames(끊김프레임([0, 1, 2, 3], fps, () => 1.5));
+    assert.equal(r.stutter.pass, true, `${fps}fps`);
+    assert.equal(r.allPass, true, `${fps}fps`);
+    assert.equal(r.stutter.seconds, 0, `${fps}fps`);
+    assert.equal(r.stutter.worstFps, null);
+    assert.equal(검사.stutterFinding(r, null), null);
+  }
+  const smooth24in48 = Array.from({ length: 144 }, (_, i) => [i / 48, i % 2 === 0 ? 2.0 : 0.01]);
+  assert.equal(정지.analyzeStutter(smooth24in48).pass, true, '24fps-in-48fps는 실효 24fps라 통과');
+});
+test('프레임 끊김 — 초마다 앞 0.5초 멈춤 + 뒤 0.5초 움직임과 UI 타이핑·화면녹화 정지 묶음(30fps)은 끊김이 아니다', () => {
+  const r = 정지.analyzeStutter(끊김프레임([0, 1, 2], 24, (i, fps) => (i < fps / 2 ? 0.01 : 2.0)));
+  assert.equal(r.pass, true);
+  assert.equal(r.seconds, 0);
+  // synkbrief 포스트잇인증 · yuhobuilds 방문1039 실측 패턴: 30fps에서 3~4프레임 정지 묶음 뒤 1~2프레임 UI 갱신 반복
+  const uiTyping = 끊김프레임([0, 1, 2, 3], 30, (i) => (i % 5 < 3 ? 0.0 : 5.0));
+  const rUi = 정지.analyzeStutter(uiTyping);
+  assert.equal(rUi.pass, true, 'UI 타이핑·화면녹화 묶음 정지는 오탐하지 않는다');
+  assert.equal(rUi.seconds, 0);
+});
+test('프레임 끊김 — 1초만 단발 끊김은 기록하되 통과 · 요약은 소수 둘째 자리로 표시', () => {
+  const frames = [...끊김프레임([0], 24, (i) => (i % 2 ? 0.01 : 2.0)), ...끊김프레임([1, 2], 24, () => 1.5)];
+  const r = 정지.analyzeStutter(frames);
+  assert.equal(r.pass, true);
+  assert.ok(r.seconds > 0.8 && r.seconds < 1.2, String(r.seconds));
+  assert.equal(검사.stutterFinding({ stutter: r }, null), null);
+  assert.equal(검사.stutterSummary({ stutter: { pass: true, seconds: 1.98 } }, null), '1.98초 통과', '1.98초를 2.0초로 반올림해 모순 표시하지 않는다(GPT r4 P2-1)');
+  // 음수 · 유한하지 않은 시각과 너무 짧은 클립(18장 미만)은 무시한다
+  assert.equal(정지.analyzeStutter([[-1, 2], [NaN, 0.01], ...끊김프레임([5], 10, (i) => (i % 2 ? 0.01 : 2.0))]).seconds, 0);
+  assert.equal(정지.STUTTER.minSeconds, 2.0);
+});
+test('프레임 끊김 — 「프레임끊김판단」 까닭이 있으면 요약까지 확인할 것으로 일치시키고 와일드카드·NFD+변형선택자·홀로자모·짧은 글은 거절한다', () => {
+  assert.equal(검사.stutterReason({ 프레임끊김판단: '  스톱모션 연출  ' }), '스톱모션 연출');
+  assert.equal(검사.stutterReason({ 프레임끊김판단: 'สต็อปโมชัน' }), 'สต็อปโมชัน', '정상 외국어 결합 부호는 보존한다(GPT r6 P2)');
+  assert.equal(검사.stutterReason({}), '');
+  assert.equal(검사.stutterReason(null), '');
+  assert.equal(검사.stutterReason({ 프레임끊김판단: 3 }), '');
+  const nfdWithZws = '전체'.normalize('NFD').split('').join('\u200B');
+  const nfdWithVs16 = '전체'.normalize('NFD').split('').join('\uFE0F');
+  for (const bad of ['*', '**', '＊', '컷*', 'all', 'ALL', 'ａｌｌ', '전체', '전체'.normalize('NFD'), nfdWithZws, nfdWithVs16, 'ㄱㄴㄷㄹ', '전체\u200B\u200B', '\u3164'.repeat(4), '\uFEFF\u200B\u200B\u200B\u200B', '???', '짧음', 'ab']) {
+    assert.equal(검사.stutterReason({ 프레임끊김판단: bad }), '', bad);
+  }
+  // 6곳으로 갈린 끊김(중간에 정상 1초 끼움) → 앞 5곳 + 「외 1곳」
+  const multi = [];
+  for (let g = 0; g < 6; g++) {
+    const base = g * 2;
+    multi.push(...끊김프레임([base], 24, (i) => (i % 2 ? 0.01 : 2.0)));
+    multi.push(...끊김프레임([base + 1], 24, () => 1.5));
+  }
+  const r = 정지.analyzeFrames(multi);
+  assert.equal(r.stutter.pass, false);
+  const f = 검사.stutterFinding(r, { 끊김: 검사.stutterReason({ 프레임끊김판단: '스톱모션 연출' }) });
+  assert.equal(`${f.level}:${f.code}`, `${규칙.LOOK}:frame-stutter`);
+  assert.match(f.message, /「프레임끊김판단」: 스톱모션 연출/);
+  assert.match(f.message, / 외 1곳/);
+  assert.match(검사.stutterSummary(r, f), /확인할 것$/, '파일 요약도 확인할 것으로 일치한다(GPT P2-1)');
+});

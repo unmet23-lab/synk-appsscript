@@ -326,9 +326,13 @@ ${칸표.줄.map((k) => `| ${k.번호} | ${k.초} | ${k.길이} | ${k.크기} ·
 
 - [ ] 이미지지시문/C0n.txt → Seedream 시작 그림(${멤버} 정본 얼굴 · 착장 일치)
 - [ ] 영상지시문/C0n.txt → Seedance 립싱크(대사 앞뒤 0.35초 무음 여백)
+- [ ] Seedance 1:1 무손실 CFR 디코드: \`-ss\`를 \`-i\` 앞에 두거나 \`fps=24\` 필터를 쓰지 않는다. 반드시 \`trim=start_frame=<시작>:end_frame=<끝>,setpts=N/(24*TB)\` + \`-fps_mode cfr -r 24\`로 뽑는다(예: \`trim=start_frame=24:end_frame=72,setpts=N/(24*TB)\` · VFR 60Hz 타임베이스를 그냥 자르면 한 장 건너 중복 장이 끼어 12fps로 끊긴다)
+- [ ] AE 2027 32bpc 48fps 광학 흐름(Pixel Motion) 보간 · 흰 블러 광채 없는 매트 벡터 로고 엔드카드 · 반투명 검정 박스 없는 에디토리얼 자막(박스 없는 자막)
+- [ ] 첫 2초 비주얼 훅 + 실전 한국어 표현 하나 + 저마찰 댓글 참여 장치(\`1~4\` 번호 투표 · 상황 고르기 · 다음 표현 신청) · 캡션 첫 줄은 인사말 금지, 가치 훅부터
 - [ ] 입모양 검사(저장소 뿌리에서): \`python -X utf8 tools/입모양검사.py ${편길}/게시/01-ig-fb-mn/video.mp4 --종류 말 --밖 ${편길}/게시/01-ig-fb-mn/video_입모양\` — 걸림 0
 - [ ] AE 마감(저장소 뿌리에서): \`node tools/vfx/마감레일.mjs ${편길}/vfx_계획.json --밖 ${편길}/vfx_마감 --편 ${편길} --음량마감 --입모양 --학습갱신\` (엔드카드 \`${편길}/에셋/opalin_endcard.svg\`)
 - [ ] 음량 -14.5 LUFS · 원어민 몽골어 검문(\`tools/몽골어대조.js\`) · \`node tools/올리기전검사.js ${편길}\`
+- [ ] 최종 \`node tools/올리기전검사.js ${편길}\`에서 \`frame-stutter\`(프레임 끊김) 0건 확인
 `;
 }
 
@@ -354,6 +358,7 @@ NOT: No text, no subtitles, no watermark, no extra hands or fingers, no mouth ji
 
 function 대본글({ 멤버, 포맷, 칸표 }) {
   return `# 오팔린실사 대본 초안(몽골어) — 원어민 검문 전 · 출연 ${멤버} · 포맷 ${포맷}
+# 캡션 첫 줄은 인사말 대신 가치 훅으로 열고, 끝에 저마찰 댓글 참여 장치(1~4 번호 투표 · 상황 고르기 · 다음 표현 신청)를 하나 둔다
 ${칸표.줄.map((k) => `[${k.컷} ${k.초}초] (${k.일}) — `).join('\n')}
 [끝] ${기본CTA}
 `;
@@ -367,7 +372,8 @@ function 준비글({ 편폴더, 멤버, 포맷, 주제, 날짜, 슬롯 }) {
   const 판 = 계정들.map((계정) => {
     // Seedream · Seedance로 만든 실사 AI 인물이 나오므로 네 판 모두 AI 표시를 켠다(GA5 · CA7)
     if (계정 === 'lab-youtube') return { 계정, 파일: 영상, 시각, 게시글: 경로('게시/02-youtube-mn/게시문안.txt'), 표지, AI표시: true, 원고: 경로('게시/02-youtube-mn/원고.json') };
-    return { 계정, 파일: 영상, 시각, 게시글: 경로(`게시/01-ig-fb-mn/캡션_mn_${계정.replace(/^lab-/, '')}.txt`), 첫댓글: 경로('게시/01-ig-fb-mn/첫댓글_mn.txt'), 표지, AI표시: true };
+    // 몽골어 판이라 캡션 속 한국어 예시 낱말(「오늘」 등)을 상대 날짜로 잘못 보지 않게 판 언어를 적는다(12-08)
+    return { 계정, 파일: 영상, 시각, 게시글: 경로(`게시/01-ig-fb-mn/캡션_mn_${계정.replace(/^lab-/, '')}.txt`), 첫댓글: 경로('게시/01-ig-fb-mn/첫댓글_mn.txt'), 표지, AI표시: true, 언어: 'mn' };
   });
   return {
     브랜드: 'LAB',

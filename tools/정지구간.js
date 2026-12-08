@@ -12,6 +12,7 @@
  * 끝 화면(10-21, 올리기 전 검사): 마지막 12초 안에서 화면 전체가 바뀐 마지막 프레임(차이 18 이상 — 컷·지우개 전환)부터
  * 끝까지를 잰다. v2 §2-4 「끝 화면은 4초 안팎」. 서서히 겹치는 전환은 컷으로 못 잡아 길게 잴 수 있다.
  * require('./정지구간.js').analyze(file)는 같은 셈을 돌려준다(tools/올리기전검사.js가 쓴다).
+ * 프레임 끊김(12-08, analyzeStutter): 프레임 시각 기준으로 움직임 장 사이 간격(step ≥ 2 · dt 0.057~0.14초 · 인접 스텝 차 ≤ 1 · 4주기 이상)이 이어지는 연속 주기 끊김 합이 2.0초 이상이면 고칠 것.
  * 한계(11-16 흠 장부): 0.5초 칸 평균이라 칸 경계에 걸친 멈춤은 앞뒤 칸을 잃고, tblend가 내는 한 장짜리 튐(실제 장은 같다)에 칸 평균이 뛴다.
  * yuhobuilds 한도인수인계 5.30~7.40초 2.10초 멈춤을 1.5초로 재 지나갔다. 그 꼴은 tools/최종본검사.py 「화면멈춤」(장 단위, 확인할 것)이 잰다.
  * 이 셈을 장 단위로 바꾸면 지금 지나가는 옛 편(synkbrief 옛사진복원 11.7~13.6초 1.87초)이 고칠 것이 되어 여기는 그대로 둔다.
@@ -24,6 +25,43 @@ const { spawnSync } = require('node:child_process');
 const CUT = 18;
 const END_WINDOW = 12;
 
+// 프레임 끊김(12-08): Seedance VFR(60Hz 타임베이스) 영상을 -ss 앞배치 · fps=24로 디코드하면 한 장 건너 중복 장이 끼어
+// 실효 12fps로 뚝뚝 끊긴다(LAB_오팔린인사_mn_20261207 6.1초, LAB_녹틴진짜_mn_20261208 2.8초, PULSE_NOCTIN_데뷔티저 3.6초).
+// 48fps 출력에 12fps 원본을 광학 흐름 없이 4장씩 반복한 판도 같은 끊김이다.
+// 0.5초 칸 평균은 이 꼴을 정지 0%로 넘기고, 정수 1초 칸 집계는 구간 시작 위상에 따라 누락·과집계가 생긴다.
+// 그래서 프레임 시각 기준으로 움직임 장(YAVG ≥ dupYavg) 사이의 간격(step ≥ 2, dt ∈ [minDt, maxDt], 인접 스텝 차 ≤ 1)이
+// 일정 주기로 minSteps 이상 이어지는 연속 끊김 구간(segments)을 재어 총 길이가 minSeconds 이상이면 차단한다.
+// 24fps→48fps 단순 2배 반복(dt ≈ 0.042s < minDt), UI 타이핑·화면 녹화의 불규칙 정지 묶음(step=1 연타 또는 스텝 급변),
+// 네이티브 저프레임 컨테이너(step=1)는 오탐하지 않는다.
+const STUTTER = Object.freeze({
+  dupYavg: 0.12,        // 앞 프레임과 사실상 동일한 중복 장 기준(YAVG)
+  minFrames: 18,        // 지나치게 짧은 클립 제외
+  minMotionYavg: 0.6,   // 정지 구간이 아니라 실제로 움직이는 구간인지 확인
+  minDt: 1 / 17.5,      // 실효 프레임률 17.5fps 미만(24fps-in-48fps 0.042s는 제외)
+  maxDt: 0.14,          // ~7.1fps 초과의 주기 끊김 범위(12fps 0.083s · 30fps 풀다운 0.067~0.100s 포함, 저속 슬라이드 제외)
+  maxStepJitter: 1,     // 연속 움직임 프레임 간격의 허용 흔들림(2-3 풀다운 허용, UI 불규칙 묶음 배제)
+  minSteps: 4,          // 최소 4회 이상 연속된 주기 끊김 구간만 집계(약 0.33초 이상)
+  minSeconds: 2.0,      // 총 끊김 길이 2.0초 이상이면 fail
+});
+
+function parseFrameDiffs(text) {
+  const frames = [];
+  let t = null;
+  for (const line of String(text || '').split(/\r?\n/)) {
+    if (line.includes('pts_time:')) {
+      const m = line.match(/pts_time:([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/);
+      const parsedT = m ? Number(m[1]) : NaN;
+      t = Number.isFinite(parsedT) ? parsedT : null;
+    }
+    const v = line.match(/YAVG=([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/);
+    if (v && t != null) {
+      const parsedV = Number(v[1]);
+      if (Number.isFinite(parsedV)) frames.push([t, parsedV]);
+    }
+  }
+  return frames;
+}
+
 // 프레임마다 [시각, 앞 프레임과의 밝기 차이 평균]을 읽는다. 실패하면 오류.
 function frameDiffs(file) {
   // ffmpeg 필터 인자 안의 「C:」 콜론을 피하려고 임시 폴더에서 상대 경로로 쓴다.
@@ -34,18 +72,185 @@ function frameDiffs(file) {
       `scale=270:-1,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=${out}`,
       '-an', '-f', 'null', '-'], { cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
     if (r.status !== 0) throw new Error('ffmpeg 실패: ' + String(r.stderr || '').trim().split('\n').slice(-2).join(' '));
-    const frames = [];
-    let t = null;
-    for (const line of fs.readFileSync(path.join(dir, out), 'utf8').split('\n')) {
-      const m = line.match(/pts_time:([\d.]+)/);
-      if (m) t = Number(m[1]);
-      const v = line.match(/YAVG=([\d.]+)/);
-      if (v && t != null) frames.push([t, Number(v[1])]);
-    }
-    return frames;
+    return parseFrameDiffs(fs.readFileSync(path.join(dir, out), 'utf8'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function medianGap(valid, fromIdx, toIdx, fallback) {
+  const gaps = [];
+  for (let i = Math.max(1, fromIdx); i <= Math.min(valid.length - 1, toIdx); i++) {
+    const g = valid[i][0] - valid[i - 1][0];
+    if (g > 0) gaps.push(g);
+  }
+  if (!gaps.length) return fallback;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+
+function analyzeStutter(frames, opts = {}) {
+  const o = { ...STUTTER, ...opts };
+  const valid = [];
+  for (const pair of frames || []) {
+    if (!Array.isArray(pair) || pair.length < 2) continue;
+    const [t, v] = pair;
+    if (!Number.isFinite(t) || !Number.isFinite(v) || t < 0) continue;
+    valid.push([t, v]);
+  }
+  if (valid.length < o.minFrames) {
+    return { pass: true, seconds: 0, worstFps: null, worstDupRatio: 0, segments: [] };
+  }
+  valid.sort((a, b) => a[0] - b[0]);
+  const motionIdx = [];
+  for (let i = 0; i < valid.length; i++) if (valid[i][1] >= o.dupYavg) motionIdx.push(i);
+  const rawRuns = [];
+  let cur = null;
+  for (let k = 1; k < motionIdx.length; k++) {
+    const i0 = motionIdx[k - 1];
+    const i1 = motionIdx[k];
+    const step = i1 - i0;
+    const dt = valid[i1][0] - valid[i0][0];
+    const yavg = valid[i1][1];
+    const isStutterStep = step >= 2 && dt >= o.minDt - 1e-6 && dt <= o.maxDt + 1e-6;
+    if (isStutterStep) {
+      if (cur && Math.abs(step - cur.lastStep) <= o.maxStepJitter) {
+        cur.endIdx = i1;
+        cur.endT = valid[i1][0];
+        cur.steps++;
+        cur.lastStep = step;
+        cur.stepList.push(step);
+        if (yavg > cur.maxYavg) cur.maxYavg = yavg;
+      } else {
+        if (cur) rawRuns.push(cur);
+        cur = {
+          startIdx: i0, endIdx: i1,
+          startT: valid[i0][0], endT: valid[i1][0],
+          steps: 1, firstStep: step, lastStep: step,
+          stepList: [step],
+          maxYavg: Math.max(valid[i0][1], yavg),
+        };
+      }
+    } else if (cur) {
+      rawRuns.push(cur);
+      cur = null;
+    }
+  }
+  if (cur) rawRuns.push(cur);
+  let rawTotalSec = 0;
+  const segments = [];
+  let nextKeptStartIdx = -1;
+  for (let ri = rawRuns.length - 1; ri >= 0; ri--) {
+    const r = rawRuns[ri];
+    let startIdx = r.startIdx;
+    let startT = r.startT;
+    let endIdx = r.endIdx;
+    let endT = r.endT;
+    let steps = r.steps;
+    let totalFrames = endIdx - startIdx;
+    let duration = endT - startT;
+    if (r.maxYavg < o.minMotionYavg || duration <= 0 || totalFrames <= 0) continue;
+    const frameDur = duration / totalFrames;
+    // 영상 첫 장부터 주기 반복이 시작될 때 앞 첫 주기 보정(30fps 2-3 풀다운 포함):
+    // 실제 tblend 출력은 0번 장이 없어 leadFrames = startIdx + 1, 합성 입력은 leadFrames = startIdx.
+    if (startIdx > 0 && ri === 0) {
+      let allLeadDup = true;
+      for (let j = 0; j < startIdx; j++) if (valid[j][1] >= o.dupYavg) { allLeadDup = false; break; }
+      if (allLeadDup) {
+        const leadDur = medianGap(valid, 1, 5, frameDur);
+        const leadIsTblend = valid[0][0] > leadDur * 0.5;
+        const leadFrames = leadIsTblend ? startIdx + 1 : startIdx;
+        const leadStartT = leadIsTblend ? Math.max(0, valid[0][0] - leadDur) : valid[0][0];
+        const leadDt = startT - leadStartT;
+        if (leadFrames >= 2 && Math.abs(leadFrames - r.firstStep) <= o.maxStepJitter
+          && leadDt >= o.minDt - 1e-6 && leadDt <= o.maxDt + 1e-6) {
+          startT = leadStartT;
+          duration = endT - startT;
+          steps += 1;
+          totalFrames += leadFrames;
+        }
+      }
+    }
+    // 구간 바로 뒤가 중복 장으로 이어질 때 마지막 주기 1스텝 보정:
+    // 실제로 채택된 다음 구간이 같은 endIdx에서 곧바로 시작할 때만 중복 집계를 막기 위해 보정을 건너뛴다(버려진 1스텝 후보는 무시).
+    // 정지 직전 보폭(holdStep)은 구간 안의 주기 반복(2-3 풀다운 · 10fps@24fps · 11fps@30fps 등)을 최장 접미사 일치로 예측한다.
+    const nextSharesEnd = nextKeptStartIdx === endIdx;
+    if (!nextSharesEnd) {
+      let holdStep = r.lastStep;
+      const sl = r.stepList;
+      const maxSuffix = Math.min(32, sl.length - 1);
+      suffixSearch:
+      for (let len = maxSuffix; len >= 1; len--) {
+        for (let pos = sl.length - 2; pos >= len - 1; pos--) {
+          let match = true;
+          for (let j = 0; j < len; j++) {
+            if (sl[pos - j] !== sl[sl.length - 1 - j]) { match = false; break; }
+          }
+          if (match) {
+            holdStep = sl[pos + 1];
+            break suffixSearch;
+          }
+        }
+      }
+      const tailCap = r.lastStep + o.maxStepJitter - 1;
+      let maxTail = 0;
+      while (endIdx + 1 + maxTail < valid.length && maxTail < tailCap && valid[endIdx + 1 + maxTail][1] < o.dupYavg) {
+        maxTail++;
+      }
+      const reachesEof = endIdx + maxTail === valid.length - 1;
+      const followedByHold = !reachesEof && maxTail >= holdStep - 1 && (
+        maxTail >= Math.max(r.lastStep, holdStep)
+        || (endIdx + 1 + maxTail < valid.length && valid[endIdx + 1 + maxTail][1] < o.dupYavg)
+      );
+      const useTail = reachesEof ? maxTail : (followedByHold ? Math.min(maxTail, holdStep - 1) : 0);
+      if (useTail > 0) {
+        const tailEndIdx = endIdx + useTail;
+        const tailDt = valid[tailEndIdx][0] - endT;
+        const fallbackDur = medianGap(valid, tailEndIdx - 4, tailEndIdx, frameDur);
+        const nextGap = tailEndIdx + 1 < valid.length ? valid[tailEndIdx + 1][0] - valid[tailEndIdx][0] : NaN;
+        const lastFrameDur = (Number.isFinite(nextGap) && nextGap > 0)
+          ? (tailDt + nextGap <= o.maxDt + 1e-6 ? nextGap : fallbackDur)
+          : fallbackDur;
+        const tailFullDt = tailDt + lastFrameDur;
+        const tailFrames = useTail + 1;
+        const fullTailStep = tailFrames >= Math.max(2, r.lastStep - o.maxStepJitter);
+        if (tailDt >= 0 && tailFullDt >= o.minDt - 1e-6 && tailFullDt <= o.maxDt + 1e-6 && (!reachesEof || fullTailStep)) {
+          endIdx = tailEndIdx;
+          endT = valid[endIdx][0] + lastFrameDur;
+          duration = endT - startT;
+          steps += 1;
+          totalFrames += tailFrames;
+        }
+      }
+    }
+    if (steps < o.minSteps) continue;
+    nextKeptStartIdx = startIdx;
+    rawTotalSec += duration;
+    const effFps = Math.round((steps / duration) * 10) / 10;
+    const dupRatio = Math.round(((totalFrames - steps) / totalFrames) * 1000) / 1000;
+    segments.push({
+      start: Math.round(startT * 100) / 100,
+      end: Math.round(endT * 100) / 100,
+      duration: Math.round(duration * 100) / 100,
+      frames: totalFrames,
+      steps,
+      effFps,
+      dupRatio,
+    });
+  }
+  segments.reverse();
+  // 6자리 pts_time 잘림 오차(1e-4초)만 허용하고 표시 반올림과 판정 경계를 분리한다
+  const pass = rawTotalSec < o.minSeconds - 1e-4;
+  const seconds = pass
+    ? Math.floor(rawTotalSec * 100 + 1e-9) / 100
+    : Math.round(rawTotalSec * 100) / 100;
+  return {
+    pass,
+    seconds,
+    worstFps: segments.length ? Math.min(...segments.map((s) => s.effFps)) : null,
+    worstDupRatio: segments.length ? Math.max(...segments.map((s) => s.dupRatio)) : 0,
+    segments,
+  };
 }
 
 function analyzeFrames(frames, threshold = 0.15) {
@@ -76,8 +281,9 @@ function analyzeFrames(frames, threshold = 0.15) {
   const last = frames.length ? frames[frames.length - 1][0] : 0;
   const cut = [...frames].reverse().find(([t, v]) => v >= CUT && t >= last - END_WINDOW);
   const end = cut ? { start: cut[0], length: last - cut[0] + (frames.length > 1 ? last - frames[frames.length - 2][0] : 0) } : null;
+  const stutter = analyzeStutter(frames);
   return { length, still, ratio: length ? still / length : 0, longest: Math.max(0, ...runs.map((x) => x.end - x.start)),
-    runs: long.map((x) => ({ ...x, endCard: endCard(x) })), pass, end };
+    runs: long.map((x) => ({ ...x, endCard: endCard(x) })), pass, allPass: pass && stutter.pass, end, stutter };
 }
 
 function analyze(file, { threshold = 0.15 } = {}) {
@@ -100,13 +306,23 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  if (args.includes('--json')) { console.log(JSON.stringify(report, null, 2)); return; }
-  console.log(`${path.basename(file)} · ${report.length.toFixed(1)}초 중 거의 멈춘 시간 ${report.still.toFixed(1)}초(${Math.round(report.ratio * 100)}%) · 가장 긴 정지 ${report.longest.toFixed(1)}초 · ${report.pass ? '통과' : '고칠 것 있음'}`);
+  const failed = report.allPass === false || !report.pass || (report.stutter && !report.stutter.pass);
+  if (args.includes('--json')) {
+    console.log(JSON.stringify(report, null, 2));
+    if (failed) process.exitCode = 3;
+    return;
+  }
+  console.log(`${path.basename(file)} · ${report.length.toFixed(1)}초 중 거의 멈춘 시간 ${report.still.toFixed(1)}초(${Math.round(report.ratio * 100)}%) · 가장 긴 정지 ${report.longest.toFixed(1)}초 · ${failed ? '고칠 것 있음' : '통과'}`);
   for (const x of report.runs) console.log(`  ${x.start.toFixed(1)}~${x.end.toFixed(1)}초 (${(x.end - x.start).toFixed(1)}초)${x.endCard ? ' · 끝 화면' : ''}`);
   console.log(report.end ? `  끝 화면 ${report.end.length.toFixed(1)}초(${report.end.start.toFixed(1)}초 컷부터)` : `  끝 화면: 마지막 ${END_WINDOW}초 안에 화면 전체가 바뀌는 컷이 없어 재지 못함`);
-  if (!report.pass) process.exitCode = 3;
+  if (report.stutter && report.stutter.seconds > 0) {
+    const 구간 = report.stutter.segments.slice(0, 5).map((s) => `${s.start.toFixed(2)}~${s.end.toFixed(2)}초(${s.effFps}fps)`).join(', ')
+      + (report.stutter.segments.length > 5 ? ` 외 ${report.stutter.segments.length - 5}곳` : '');
+    console.log(`  프레임 끊김: ${report.stutter.seconds.toFixed(2)}초(최저 실효 ${report.stutter.worstFps}fps · 중복 ${Math.round(report.stutter.worstDupRatio * 100)}% · 구간 ${구간}) · ${report.stutter.pass ? '주의' : '고칠 것 있음'}`);
+  }
+  if (failed) process.exitCode = 3;
 }
 
 if (require.main === module) main();
 
-module.exports = { analyze, analyzeFrames, CUT, END_WINDOW };
+module.exports = { analyze, analyzeFrames, analyzeStutter, parseFrameDiffs, STUTTER, CUT, END_WINDOW };

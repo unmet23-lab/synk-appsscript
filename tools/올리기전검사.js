@@ -9,6 +9,7 @@
  * 묶은 검사(게시/준비.json의 판마다, 같은 영상 파일은 한 번):
  *   ① 영상사전검사(tools/영상사전검사.mjs) — 디코드·프레임 시각·소리 길이, 올림 화질(1080 이상이면 8Mbps·H.264·yuv420p, v2 §2-4)
  *   ② 정지 구간(tools/정지구간.js) — 거의 멈춘 시간 15% 이하, 끝 화면 말고 1.5초 넘는 정지 없음
+ *      12-08 프레임 끊김(frame-stutter) — Seedance VFR→CFR 오디코드(24fps 안 12fps 교대 · 48fps 안 12fps 반복)로 연속 주기 끊김 합이 2.0초 이상이면 고칠 것(준비.json 「프레임끊김판단」에 까닭이 있으면 확인할 것)
  *   ③ 끝 화면 길이 — 마지막 컷부터 끝까지 2.5~6초(v2 §2-4 「끝 화면은 4초 안팎」)
  *   ④ 음량 — 공용 기준(tools/음량마감.mjs DEFAULTS) −14.5 LUFS ±0.5 · 최대 −1.2 dBFS
  *   ⑤ 글자·안전 영역 — 영상 0.5초마다와 표지를 윈도우 글자 인식(tools/lib/글자인식.js)으로 읽어, SNS 키트 cover916 안전 영역
@@ -225,6 +226,46 @@ const inShot = (times, ranges) => times.length > 0 && times.every((t) => ranges.
 function landscapeReason(prep) {
   const v = prep ? prep.가로판 : undefined;
   return typeof v === 'string' ? v.trim() : '';
+}
+// 「프레임끊김판단」(12-08): "<까닭>" — 일부러 둔 저프레임 연출(스톱모션 등)만 프레임 끊김을 확인할 것으로 내린다(검증은 NFKC·결합문자 제거·와일드카드/홀로 선 자모 차단, 표시는 외국어 결합 부호를 보존한 NFC).
+function stutterReason(prep) {
+  const v = prep ? prep.프레임끊김판단 : undefined;
+  if (typeof v !== 'string') return '';
+  const display = v
+    .replace(/[\p{Cf}\p{Cc}\u115F\u1160\u3164\uFFA0\u2800]/gu, '')
+    .normalize('NFC')
+    .trim();
+  const check = v
+    .normalize('NFKC')
+    .replace(/[\p{Cf}\p{Cc}\p{Mn}\p{Me}\u115F\u1160\u3164\uFFA0\u2800]/gu, '')
+    .normalize('NFKC')
+    .trim();
+  if (!display || !check || /\*/.test(check) || /^(?:all|전체)$/i.test(check)) return '';
+  const visible = check.replace(/[\u1100-\u11FF\u3130-\u318F\uA960-\uA97F\uD7B0-\uD7FF]/g, '').match(/[\p{L}\p{N}]/gu) || [];
+  if (visible.length < 4) return '';
+  return display;
+}
+// 프레임 끊김 판정(순수) — 정지구간.analyze 결과의 stutter를 받아 걸림 하나(또는 null)를 낸다.
+function stutterFinding(still, framing) {
+  if (!still || !still.stutter || still.stutter.pass) return null;
+  const segs = Array.isArray(still.stutter.segments) ? still.stutter.segments : [];
+  const 구간 = segs.length
+    ? segs.slice(0, 5).map((s) => (Number.isFinite(s.start) && Number.isFinite(s.end) ? `${s.start.toFixed(2)}~${s.end.toFixed(2)}초(${s.effFps}fps)` : `${s.second}초(${s.effFps}fps)`)).join(', ')
+      + (segs.length > 5 ? ` 외 ${segs.length - 5}곳` : '')
+    : '구간 미상';
+  const 판단 = framing && framing.끊김 ? framing.끊김 : '';
+  return {
+    level: 판단 ? LOOK : FIX,
+    code: 'frame-stutter',
+    message: `프레임 끊김 ${Number(still.stutter.seconds).toFixed(2)}초(최저 실효 ${still.stutter.worstFps}fps · 중복 ${Math.round(still.stutter.worstDupRatio * 100)}% · ${구간}) — Seedance VFR→CFR 오디코드(12fps 끊김) 의심 · -ss 앞배치·fps=24 대신 trim=start_frame=<시작>:end_frame=<끝>,setpts=N/(24*TB)와 -fps_mode cfr -r 24 또는 AE 48fps 광학 흐름으로 다시 렌더한다`
+      + (판단 ? ` · 「프레임끊김판단」: ${판단}` : ''),
+  };
+}
+function stutterSummary(still, sf) {
+  if (!still || !still.stutter) return null;
+  const sec = Number(still.stutter.seconds).toFixed(2);
+  if (still.stutter.pass) return `${sec}초 통과`;
+  return `${sec}초(최저 ${still.stutter.worstFps}fps) ${sf ? sf.level : FIX}`;
 }
 function compositionRanges(prep) {
   const v = prep ? prep.한구성판단 : undefined;
@@ -488,6 +529,8 @@ async function checkVideo(file, out, { skipOcr, repo, allowHan, label = path.bas
     add(원본도 ? LOOK : FIX, 'still', `거의 멈춘 시간 ${still.still.toFixed(1)}초(${Math.round(still.ratio * 100)}%)${long.length ? ` · 1.5초 넘는 정지 ${long.join(', ')}` : ''} — 기준 15% 이하·끝 화면 말고 1.5초 넘는 정지 없음(v2 §2-4)`
       + (원본도 ? ` · 원본도 ${Math.round(homage.orig.멈춤.비율 * 100)}%가 멈췄고 나란히가 맞아 확인할 것으로 둔다(원본처럼 멈춘 칸마다 새 것이 나오는지 본다)` : ''));
   }
+  const sf = stutterFinding(still, framing);
+  if (sf) add(sf.level, sf.code, sf.message);
   const 구성 = 한구성.analyze(file);
   for (const s of 구성.long) {
     const 원본도 = homage && compositionLikeOriginal(s, homage.orig, 구성.segments.length ? 구성.segments[구성.segments.length - 1].end : s.end);
@@ -519,6 +562,7 @@ async function checkVideo(file, out, { skipOcr, repo, allowHan, label = path.bas
     summary: { 바이트: stat.size, 수정: new Date(stat.mtimeMs).toISOString(), sha256: video.sha256, 길이: Math.round(m.duration * 10) / 10,
       해상도: `${m.width}×${m.height}`, 평균Mbps: stream, 오디오비트레이트: m.audioBitrates, 음량: loud?.integratedLufs ?? null, 봉우리: loud?.truePeakDbfs ?? null,
       정지: `${Math.round(still.ratio * 100)}%${still.pass ? ' 통과' : ' 고칠 것'}`, 끝화면: still.end ? Math.round(still.end.length * 10) / 10 : null,
+      끊김: stutterSummary(still, sf),
       한구성: Math.round(구성.longest * 100) / 100,
       ...(gap ? { 소리빈자리: { 합: Math.round(gap.total * 100) / 100, 최장: Math.round(gap.longest * 100) / 100, 자리: gap.gaps.length } } : {}),
       사전검사: path.relative(repo, report.reportPath).split(path.sep).join('/') },
@@ -1479,7 +1523,7 @@ async function run(dir, opts = {}) {
   const screenTexts = [];
   const shots = shotRanges(bundle.prep);
   if (shots.error) add(LOOK, 'shot-ranges', '준비.json', shots.error);
-  const framing = { 가로: landscapeReason(bundle.prep), 한구성: compositionRanges(예외.펼침(bundle.prep, bundle.판지문)) };
+  const framing = { 가로: landscapeReason(bundle.prep), 한구성: compositionRanges(예외.펼침(bundle.prep, bundle.판지문)), 끊김: stutterReason(bundle.prep) };
   if (framing.한구성.error) add(LOOK, 'composition-ranges', '준비.json', framing.한구성.error);
   // 파일마다 한 번 — 건너뛸 파일 · 가벼운 검사 · 두 쪽 판을 합친 「판」은 videoChecks가 정한다
   for (const { file, light, allowHan, 판 } of videoChecks(groups, { posted })) {
@@ -1624,7 +1668,7 @@ async function main() {
   if (opts.json) console.log(JSON.stringify({ ...record, 항목: findings }, null, 2));
   else {
     console.log(`올리기 전 검사 · ${bundle.name} · ${record.결과}${opts.noSave ? '' : ' (준비.json 「검사」에 남김)'}`);
-    for (const f of record.파일) console.log(`  영상 ${f.경로.split('/').slice(-2).join('/')} · ${f.길이}초 · ${f.해상도} · 평균 ${f.평균Mbps}Mbps · ${f.음량} LUFS / ${f.봉우리} dBFS · 정지 ${f.정지} · 끝 화면 ${f.끝화면 ?? '모름'}초 · 가장 긴 한 구성 ${f.한구성}초 · 소리 빈자리 ${f.소리빈자리 ? `${f.소리빈자리.합}초(최장 ${f.소리빈자리.최장}초)` : '모름'}`);
+    for (const f of record.파일) console.log(`  영상 ${f.경로.split('/').slice(-2).join('/')} · ${f.길이}초 · ${f.해상도} · 평균 ${f.평균Mbps}Mbps · ${f.음량} LUFS / ${f.봉우리} dBFS · 정지 ${f.정지}${f.끊김 ? ` · 끊김 ${f.끊김}` : ''} · 끝 화면 ${f.끝화면 ?? '모름'}초 · 가장 긴 한 구성 ${f.한구성}초 · 소리 빈자리 ${f.소리빈자리 ? `${f.소리빈자리.합}초(최장 ${f.소리빈자리.최장}초)` : '모름'}`);
     if (record.목소리) console.log(`  목소리 줄 ${record.목소리.줄}개 · 최고 음높이 ${record.목소리.최고음높이 ?? '모름'}Hz · 잘린 줄 ${record.목소리.잘림}`);
     if (musicAuto && musicAuto.ok) console.log('  배경음 층: 만료/누락 감지 → 음악층 자동 갱신 후 검사 완료');
     else if (musicAuto && musicAuto.attempted) console.log(`  배경음 층: 자동 갱신 실패(${musicAuto.reason || '모름'}) — 기존 판정 유지`);
@@ -1640,7 +1684,7 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
-module.exports = { run, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
+module.exports = { run, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
   scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록,
   visualDiversityFindings, resourcePdfFindings, 시각다양성안전, 자료PDF안전, 시각다양성끔, 자료PDF끔,
   AI_LABEL_PLATFORMS, AI_POLICY_FIX_FROM, bundleDateInfo, bundleDateYmd, aiEvidenceItems, aiEvidenceOf, aiLabelReason, reasonCoversEvidence, aiLabelFindings, aiLabelBlock,
