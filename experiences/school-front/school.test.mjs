@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {existsSync,readFileSync,readdirSync,statSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {BANK_FILE,FORBIDDEN,bodyProblem,buildBank,bankCurrent,bankText,readSources,reviewProblem,tagProblem} from '../../tools/build-school-topik4.mjs';
+import {BANK_FILE,DREAM_SCENES,FORBIDDEN,bodyProblem,buildBank,bankCurrent,bankText,readSources,reviewProblem,tagProblem} from '../../tools/build-school-topik4.mjs';
 import {contentHash} from '../topik-items/validate.mjs';
 import * as P from './school-people-lines.mjs';
 import * as D from './school-data.mjs';
@@ -52,10 +52,38 @@ test('은행: 같은 입력이면 같은 바이트이고, 모자라거나 안 �
  assert.throws(()=>buildBank(stale),/문형 표가 없어요/);
 });
 test('은행: 꿈 장면 ④~⑦의 열여섯 문형에 두 꿈의 말이 세 언어로 붙는다',()=>{
- const want={formal:['S466','S436','S426','S446'],schedule:['S454','S451','S420','S424'],interview:['S408','S428','S449','S462'],stage:['S411','S429','S416','S442']};
+ // ⑦은 무대 인사에 맞는 입말 넷(S429 -을수록 · S465 -을 뻔하다 · S453 -나 싶다 · S459 -어서인지, TOPIK 4급 설계 5-1절 · WORLD 그룹 합류 설계 5절)
+ const want={formal:['S466','S436','S426','S446'],schedule:['S454','S451','S420','S424'],interview:['S408','S428','S449','S462'],stage:['S429','S465','S453','S459']};
  assert.deepEqual(Object.fromEntries(bank.scenes.map(s=>[s.id,s.forms])),want);
  assert.equal(bank.forms.filter(f=>f.dream).length,16);
  for(const f of bank.forms.filter(f=>f.dream))for(const side of ['idol','actor'])for(const lang of ['ko','en','mn'])assert.ok(f.dream[side][lang]);
+});
+test('그룹 합류: ⑦에서 푼 글말 셋은 꿈 장면에 묶이지 않고, ④⑤⑥의 묶음은 그대로이며, 한 문형은 한 장면에만 묶인다',()=>{
+ for(const id of ['S411','S416','S442']){const f=bank.forms.find(x=>x.id===id);assert.equal(f.dream,null,id);assert.ok(!bank.scenes.some(s=>s.forms.includes(id)),id);}
+ const scene=id=>bank.scenes.find(s=>s.id===id).forms;
+ assert.deepEqual([scene('formal'),scene('schedule'),scene('interview')],[['S466','S436','S426','S446'],['S454','S451','S420','S424'],['S408','S428','S449','S462']]);
+ const bound=bank.scenes.flatMap(s=>s.forms);assert.equal(bound.length,16);assert.equal(new Set(bound).size,16);
+ for(const s of bank.scenes)for(const id of s.forms)assert.equal(bank.forms.find(f=>f.id===id).dream.scene,s.id,id);
+ // 원본 표에서도 같은 문형이 두 장면에 들어가지 않는다(은행은 먼저 찾은 장면만 싣기 때문에 원본을 본다).
+ const src=DREAM_SCENES.flatMap(s=>Object.keys(s.forms));assert.equal(new Set(src).size,src.length);
+});
+test('그룹 합류: ④⑤⑥은 두 꿈이 같은 장면 글을 쓰고, ⑦은 가을 축제 무대와 1화 상영 뒤 인사다',()=>{
+ const s=id=>bank.scenes.find(x=>x.id===id);
+ for(const id of ['formal','schedule','interview'])assert.deepEqual(s(id).idol,s(id).actor,id);
+ assert.match(s('formal').idol.ko,/축제 위원장 저녁 자리/);assert.match(s('schedule').idol.ko,/위원회가 보낸 촬영 일정 초안이 오전 수업과 겹치는/);assert.match(s('interview').idol.ko,/학교 방송국 라디오 부스/);
+ assert.match(s('stage').idol.ko,/가을 축제 첫 무대와 1화 상영 뒤/);assert.match(s('stage').actor.ko,/1화 상영 뒤에 무대 인사/);
+ // ⑤에는 꿈판 줄이 없어 두 꿈의 예문도 같다. ④⑥은 꿈마다 맡은 일(새 멤버와 주연 · 주연)이 다른 말만 따로 적는다.
+ for(const id of s('schedule').forms){const d=bank.forms.find(f=>f.id===id).dream;assert.deepEqual(d.idol,d.actor,id);}
+ // 무대 인사는 입말이다(WORLD 그룹 합류 설계 3-9 쓰는 법 2): 합쇼체로 끝나지 않고 글말 문형을 넣지 않는다.
+ for(const id of s('stage').forms)for(const side of ['idol','actor']){const ko=bank.forms.find(f=>f.id===id).dream[side].ko;assert.doesNotMatch(ko,/니다[.!?]?$|으로서|로서|고자|따름/,`${id} ${side}`);}
+ assert.equal(bank.forms.find(f=>f.id==='S453').dream.idol.ko,'처음엔 제가 이 무대에 서도 되나 싶었어요.');
+});
+test('그룹 합류: 꿈 장면 글과 예문, 꿈 방의 공고 말에 남은 옛 설정 낱말이 없다(세 언어, 뜻으로도)',()=>{
+ const OLD={ko:/쇼케이스|영화제|시사회|티저|수민|계약|정산|출연료|숙소/,en:/showcase|premiere|film festival|teaser|sumin|contract|settlement|appearance fee|dorm|lodging/i,mn:/шоу|нээлт|наадам|тизер|сумин|гэрээ|тооцоо|хөлс|дотуур байр/i};
+ const texts=[...bank.scenes.flatMap(s=>[s.title,s.idol,s.actor]),...bank.forms.filter(f=>f.dream).flatMap(f=>[f.dream.idol,f.dream.actor])];
+ for(const dream of ['idol','actor'])texts.push(D.roomOf('stage',dream).items.find(it=>it.key==='stage-0').say);
+ assert.equal(texts.length,4*3+16*2+2);
+ for(const text of texts)for(const lang of ['ko','en','mn'])assert.doesNotMatch(text[lang],OLD[lang],`${lang}: ${text[lang]}`);
 });
 
 // ── B. 사람 말 ──
@@ -232,7 +260,8 @@ test('4급 지키기: 세 구간과 만료, 윤년, 잘못된 날짜',()=>{
  for(const bad of ['','2026-02-30','어제',null])assert.equal(T.computeKeepLevel4(bad,'2026-12-04').error,'date');
  assert.equal(T.KEEP_PHASES.usual.amount.ko,'하루 10분');assert.equal(T.KEEP_PHASES.check.amount.ko,'한 달에 한 번 35분');assert.equal(T.KEEP_PHASES.prepare.amount.ko,'한 주에 60~90분');
 });
-const form=bank.forms.find(f=>f.id==='S411'),[i1,i2]=form.itemIds;
+// ⑦ 무대 인사에 묶인 입말 문형(-나 싶다). 그룹 합류 전에는 ⑦의 글말 문형 S411(으로서)을 썼다.
+const form=bank.forms.find(f=>f.id==='S453'),[i1,i2]=form.itemIds;
 const ans=(itemId,ok,at,more={})=>{const it=bank.items.find(x=>x.id===itemId);return {itemId,choice:ok?it.answer:(it.answer+1)%4,at,day:TODAY,aided:false,...more};};
 test('문형 상태: 혼자 낸 답만 세고, 해설 · 장면을 본 답은 세지 않는다',()=>{
  const st=rows=>T.formStatus(form,T.cleanAnswers(rows,bank),bank);
@@ -245,7 +274,9 @@ test('문형 상태: 혼자 낸 답만 세고, 해설 · 장면을 본 답은 �
 });
 test('틀린 뒤: 같은 문형의 다른 문항과 고른 꿈의 장면',()=>{
  for(const f of bank.forms)for(const id of f.itemIds){const n=T.nextAfterWrong(bank,id);assert.equal(n.formId,f.id);assert.notEqual(n.itemId,id);assert.ok(f.itemIds.includes(n.itemId));assert.equal(!!n.scene,!!f.dream);}
- assert.equal(T.nextAfterWrong(bank,i1,{dream:'idol'}).scene.line.ko,'신인으로서 처음 인사드립니다.');assert.equal(T.nextAfterWrong(bank,i1,{dream:'actor'}).scene.line.ko,'신인 배우로서 처음 인사드립니다.');
+ assert.equal(T.nextAfterWrong(bank,i1,{dream:'idol'}).scene.line.ko,'처음엔 제가 이 무대에 서도 되나 싶었어요.');assert.equal(T.nextAfterWrong(bank,i1,{dream:'actor'}).scene.line.ko,'처음엔 제가 주연을 맡아도 되나 싶었어요.');
+ assert.equal(T.nextAfterWrong(bank,i1,{dream:'actor'}).scene.context.ko,'1화 상영 뒤에 무대 인사를 해요.');
+ const plain=bank.forms.find(f=>f.id==='S411');assert.equal(T.nextAfterWrong(bank,plain.itemIds[0],{dream:'idol'}).scene,null,'⑦에서 푼 글말 문형은 장면 없이 다른 문항만 낸다');
  assert.equal(T.nextAfterWrong(bank,'없음'),null);assert.equal(T.pickItem(form,[ans(i1,true,5)],bank).id,i2);
 });
 test('거르기와 시험처럼 풀기, 듣기 소리 파일',()=>{
@@ -276,6 +307,10 @@ test('두 꿈은 같은 무게: 방은 다르고 기능은 같다',()=>{
  assert.notEqual(a.photo,b.photo);assert.notEqual(a.name.ko,b.name.ko);
  assert.deepEqual(a.items.map(i=>[i.name.ko,JSON.stringify(i.route)]),b.items.map(i=>[i.name.ko,JSON.stringify(i.route)]));
  for(const dream of ['idol','actor'])assert.equal(D.computeCampusLights({dream}).stage,true);
+ // 2화의 공고는 하나다(학교 축제 신인 공개 오디션 · 「안녕, 서울」 주연 한 명). 「꿈 장면」 자리의 말은 두 방이 같은 공고를 가리킨다.
+ const poster=room=>room.items.find(i=>i.key==='stage-0').say;
+ assert.deepEqual(poster(a),poster(b));assert.match(poster(a).ko,/^축제 신인 오디션 공고 봤어\?/);assert.doesNotMatch(poster(a).ko,/주연 오디션/);
+ for(const lang of ['ko','en','mn'])assert.ok(poster(a)[lang],lang);
 });
 test('자물쇠 없음: 안 만난 놀이도 「먼저 해 볼래요」로 열린다',()=>{
  let n=0;
@@ -371,7 +406,10 @@ test('GC1 은행: 표시만 ai-reviewed이고 검수가 없거나 내용이 바�
  reject(it=>{it.review[0].model='';},/꼴이 맞지 않아요/);
 });
 test('GC2 · GC3 은행: -더니는 남을 본 말이고, 금지어는 낱말로 본다',()=>{
- assert.equal(bank.forms.find(f=>f.id==='S426').dream.actor.ko,'하린이 첫날에는 대본만 보더니 이제는 먼저 눈을 맞춰요.');
+ // 그룹 합류 뒤 ④는 축제 위원장 저녁 자리 한 판이다. -더니 앞 절의 주어는 두 꿈 모두 내가 지켜본 남(멤버들 · 같이 찍는 분들)이다.
+ const d=bank.forms.find(f=>f.id==='S426').dream;
+ assert.equal(d.actor.ko,'처음에는 같이 찍는 분들이 엄하시더니 요즘은 제 밥부터 챙겨 주세요.');
+ for(const side of ['idol','actor'])assert.doesNotMatch(d[side].ko.split('더니')[0],/제가|저희|우리|다섯이|내가|나는/,side);
  for(const ok of ['octopus','opuses','carbonated','Argonne'])assert.equal(FORBIDDEN.exec(ok),null,ok);
  for(const bad of ['Opus','claude-opus-5-5','GPT-6','gpt6','Opus가','"argon"'])assert.ok(FORBIDDEN.exec(bad),bad);
  assert.throws(()=>{const s=readSources(),g=structuredClone(s.grammar);g.points.find(p=>p[3]===4&&p[4]==='표현')[4]='조사';buildBank({...s,grammar:g});},/조사가 13개가 아니라 14개|표현이 26개가 아니라 25개/);
@@ -518,18 +556,22 @@ test('2차 GD2 은행: 문형 표도 검수 기록이 있고 해설이 말하는
  let caught=0,total=0;for(const it of all)for(const p of points)if(src.tags[key(it)].units[0]!==`ko.grammar.${p[0]}`){total++;if(tagProblem({...src.tags[key(it)],units:[`ko.grammar.${p[0]}`]},it,points))caught++;}
  assert.ok(caught/total>.98,`${caught}/${total}`);
 });
-test('2차 GD3 · CD1 · CD3 꿈 장면 글: 옮기다 · 남을 본 -더니 · 사람 이름 하린',()=>{
- const raw=readFileSync(BANK_FILE,'utf8');assert.doesNotMatch(raw.slice(raw.indexOf('"scenes"'),raw.indexOf('"items"')),/хойшлуул/);assert.match(bank.scenes.find(s=>s.id==='schedule').actor.mn,/өөрчлөх/);
- const line=id=>bank.forms.find(f=>f.id===id).dream;assert.match(line('S420').actor.mn,/^Өдрөө өөрчилсөн ч/);
- assert.equal(line('S426').idol.ko,'처음에는 멤버들이 다 다르게 움직이더니 이제는 발이 맞아요.');assert.equal(line('S426').idol.en,'At first the members moved differently, and now their steps match.');
- assert.match(line('S426').actor.mn,/^Жүжигчин найз Харин /);
+test('2차 GD3 · CD1 · CD3 꿈 장면 글: 일정의 방향을 몽골어에서 바꾸지 않음 · 남을 본 -더니 · 몽골어 하린 표기',()=>{
+ // GD3: 한국어가 미룬다고 하지 않은 일정을 몽골어가 「미루다(хойшлуулах)」로 옮기지 않는다. 그룹 합류 뒤 ⑤는 촬영 일정 안이 수업과 「겹치는」 일이다.
+ const line=id=>bank.forms.find(f=>f.id===id).dream,dreamMn=bank.forms.filter(f=>f.dream).flatMap(f=>[f.dream.idol.mn,f.dream.actor.mn]);
+ const raw=readFileSync(BANK_FILE,'utf8');assert.doesNotMatch(raw.slice(raw.indexOf('"scenes"'),raw.indexOf('"items"')),/хойшлуул/);for(const mn of dreamMn)assert.doesNotMatch(mn,/хойшлуул/,mn);
+ assert.match(bank.scenes.find(s=>s.id==='schedule').actor.mn,/давхц/);assert.match(line('S454').actor.mn,/өөрчлөгдсөнөөс болж/);
+ // CD1: -더니는 남을 지켜본 말이다(1인칭 주어로 익히지 않게).
+ assert.equal(line('S426').idol.ko,'처음에는 멤버들이 엄하더니 요즘은 제 밥부터 챙겨 줘요.');assert.equal(line('S426').idol.en,'At first the members were strict, and now they’re the first to check I’ve eaten.');
+ // CD3: 몽골어 「Харин」은 접속사(그러나)와 글자가 같아 문장 첫머리에 이름만 두지 않는다.
+ for(const mn of [...dreamMn,...bank.scenes.flatMap(s=>[s.idol.mn,s.actor.mn])])assert.doesNotMatch(mn,/^Харин\s/,mn);
 });
 test('2차 GB5~GB7 · GB10 추천 듣기 · 섞인 문형 · 거르기 안의 다음 문형',()=>{
  const items=D.roomOf('library').items,at=sel=>items[D.itemOfRoute(sel)].route.section;
  for(const route of ['topik4','practice']){assert.equal(at({route,skillId:'ko2.listening.grammar'}),'listening');assert.equal(at({route,skillId:'ko2.reading.grammar'}),'reading');assert.equal(at({route}),'reading');}
  const mix=structuredClone(bank),f=mix.forms[0];mix.items.find(i=>i.id===f.itemIds[0]).section='listening';mix.items.find(i=>i.id===f.itemIds[1]).section='reading';
  for(const section of ['reading','listening'])assert.ok(T.filterForms(mix,[],{section}).some(x=>x.id===f.id),section);
- const one=T.cleanAnswers([ans(i1,false,1)],bank);assert.equal(T.nextFormIn(bank,one,{status:'again'},'S411'),null,'거르기에 하나뿐이면 밖으로 나가지 않는다');
+ const one=T.cleanAnswers([ans(i1,false,1)],bank);assert.equal(T.nextFormIn(bank,one,{status:'again'},form.id),null,'거르기에 하나뿐이면 밖으로 나가지 않는다');
  const dream=T.filterForms(bank,[],{dream:true}).map(x=>x.id);assert.equal(T.nextFormIn(bank,[],{dream:true},dream.at(-1)).id,dream[0]);assert.ok(dream.includes(T.nextFormIn(bank,[],{dream:true},'S401').id));
  assert.equal(T.nextFormIn(bank,[],{},'S401').id,'S402');
 });

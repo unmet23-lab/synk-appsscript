@@ -1,0 +1,13 @@
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+const [root, n, which] = process.argv.slice(2);
+const ep = (await import(pathToFileURL(path.join(root, `experiences/drama/s1/ep0${n}.mjs`)).href)).default;
+const d = ep.촬영일.find(x => x.꿈 && (!which || x.이름.includes(which)));
+console.log('꿈 키', Object.keys(d.꿈));
+for (const [k, p] of Object.entries(d.꿈.판)) console.log('판', k, Object.keys(p).join(','), '줄', (p.줄 || []).length);
+console.log('--- day.줄 앞');
+for (const r of d.줄.slice(0, 15)) console.log(JSON.stringify(r).slice(0, 220));
+const p = Object.values(d.꿈.판)[0];
+console.log('--- 판 줄 앞');
+for (const r of (p.줄 || []).slice(0, 6)) console.log(JSON.stringify(r).slice(0, 220));
+for (const k of Object.keys(p)) if (k !== '줄') console.log('판칸', k, JSON.stringify(p[k]).slice(0, 200));

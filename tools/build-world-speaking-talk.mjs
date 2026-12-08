@@ -16,13 +16,21 @@
 //   lines_version으로 보낸다. 칸 명세는 AI 2중 검수를 통과해야 학습 근거로 쓴다(기획 §4-1) — 대본 줄에 검수:'passed'와 그 내용의 검수지문
 //   (tools/lib/drama-spec-review-unit.mjs — 검수 도구 tools/topik-review.mjs --드라마가 단다)이 함께 있고 지문이 지금 내용과 같을 때만 passed로,
 //   아니면 draft로 실어 함수가 리허설(WORLD_SPEAKING_DRAFT_ITEMS=true)에서만 연다. 검수 뒤 고친 줄은 통과가 풀린다(빌드가 알린다).
+// · 부르는 말 표가 있는 줄(12-08, WORLD 그룹 합류 설계 5절 판정기 줄): 원문 줄을 그대로 싣지 않는다. 판정기의 칸 여덟(CALL_CELLS — 문 idol · actor와
+//   addr · team 짝 넷)마다 칸 펼치기(expandCallCell)로 펴서 항목 하나씩 싣는다. 상대 이름은 그 칸 팀의 인물표(experiences/drama/s1/인물표.mjs)에서
+//   명세의 상대(멤버 자리 키 하나)로 찾는다. 원문 줄 id는 은행에 없어 서버가 그 줄을 판정하지 않는다. 검수 상태는 원문 줄의 것을 따른다.
+//   칸 항목 id는 「<줄 id>:<문>.<addr 로마자>.<team>」이다(callCellId — addr는 언니 eonni · 형 hyeong · 선배 seonbae).
+//   예: s1e05-r2:idol.eonni.opalin, s1e05-r2:actor.seonbae.swell. 글자는 학습 기록과 WORLD 화면이 받는 줄 id 글자([a-zA-Z0-9_.:-], 120자까지)만
+//   쓰고, 빌더가 어긋나면 멈춘다(talk 함수는 받은 line_id를 은행 항목 id와 글자 그대로 견줄 뿐이다). 항목의 spec.id도 칸 항목 id다.
+//   재생 화면은 판정을 보낼 때 학생 칸의 항목 id를 보내고, 학습 기록과 엔진에는 지금처럼 원문 줄 id를 적는다.
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {syllables} from './lib/말하기피드백.mjs';
-import {checkSpec,DRAMA_JUDGE_VERSION} from './lib/드라마판정.mjs';
+import {CALL_CELLS,callCellId,checkSpec,DRAMA_JUDGE_VERSION,expandCallCell} from './lib/드라마판정.mjs';
 import {dramaReviewRows,dramaReviewStatus,dramaSpecOf} from './lib/drama-spec-review-unit.mjs';
+import {멤버자리,자리사람} from '../experiences/drama/s1/인물표.mjs';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 export const BANK_FILE=join(root,'experiences/synk-world-app/world-speaking-items.json');
@@ -76,22 +84,39 @@ export async function checkJudgeExports(generated=judgeModule()){
 /** 녹음 상한 초(대사마다) — 학습자가 1초에 2음절쯤 말한다고 보고 시작 머뭇거림 4초를 더한다. 8~30초. 함수는 여기에 5초를 더 받는다. */
 export const answerSecOf=line=>Math.min(30,Math.max(8,Math.ceil(syllables(line)/2)+4));
 export async function readEpisodes(files=EPISODE_FILES){const out=[];for(const file of files)out.push((await import(pathToFileURL(file).href)).default);return out;}
+// 칸 항목 id가 쓰는 글자(학습 기록 · WORLD 화면의 줄 id 글자와 같다).
+const CELL_ID=/^[a-zA-Z0-9_.:-]{1,120}$/;
 /**
  * 대사 은행 — 학생 줄(scene, 장면 대사 · 연습)과 처음 보는 대사(unseen). 판정 명세는 대본 그대로 {id, line, ...명세}이고 처음 보는 대사는 free
  * (dramaSpecOf — 빠진 말 노트를 주지 않는다). review.status는 검수지문이 지금 내용과 같을 때만 passed다.
- * onStale(id): 검수:'passed'인데 지문이 다른 줄(검수 뒤 고침) — draft로 싣는다.
+ * 부르는 말 표가 있는 줄은 원문 대신 칸 여덟을 펼친 항목(id는 callCellId, 대사와 명세는 그 칸의 것)으로 싣는다(머리말).
+ * onStale(id): 검수:'passed'인데 지문이 다른 줄(검수 뒤 고침) — draft로 싣는다. 표가 있는 줄은 원문 줄 id로 한 번 알린다.
  */
 export function dramaLines(episodes,{onStale=()=>{}}={}){
  const lines=[],seen=new Set();
+ const claim=id=>{if(seen.has(id))throw new Error(`대사 id가 겹친다: ${id}`);seen.add(id);};
  for(const episode of episodes)for(const entry of dramaReviewRows(episode)){
   const {row,kind}=entry,spec=dramaSpecOf(entry);
   const problems=checkSpec(spec);
   if(problems.length)throw new Error(`대사 ${row.id} 칸 명세 문제 — ${problems.join(' · ')}`);
-  if(seen.has(row.id))throw new Error(`대사 id가 겹친다: ${row.id}`);
-  seen.add(row.id);
+  claim(row.id);
   const review=dramaReviewStatus(entry,episode.id);
   if(review.stale)onStale(row.id);
-  lines.push({id:row.id,episode:episode.id,kind,to:spec.to,line:row.말,spec,answerSec:answerSecOf(row.말),review:{status:review.status}});
+  if(spec.부르는말==null){
+   lines.push({id:row.id,episode:episode.id,kind,to:spec.to,line:row.말,spec,answerSec:answerSecOf(row.말),review:{status:review.status}});
+   continue;
+  }
+  if(typeof spec.상대!=='string'||!멤버자리.includes(spec.상대))
+   throw new Error(`대사 ${row.id}: 부르는 말 표는 상대가 멤버 자리 키 하나(${멤버자리.join(', ')})인 줄에만 둔다 — 상대 ${JSON.stringify(spec.상대??null)}`);
+  for(const cell of CALL_CELLS){
+   const id=callCellId(row.id,cell);
+   if(!CELL_ID.test(id))throw new Error(`칸 항목 id가 줄 id 글자([a-zA-Z0-9_.:-], 120자까지)를 벗어난다: ${id}`);
+   claim(id);
+   const cellSpec={...expandCallCell(spec,{...cell,name:자리사람(cell.team,spec.상대).이름}),id};
+   const cellProblems=checkSpec(cellSpec);
+   if(cellProblems.length)throw new Error(`대사 ${id} 칸 명세 문제 — ${cellProblems.join(' · ')}`);
+   lines.push({id,episode:episode.id,kind,to:cellSpec.to,line:cellSpec.line,spec:cellSpec,answerSec:answerSecOf(cellSpec.line),review:{status:review.status}});
+  }
  }
  return lines;
 }

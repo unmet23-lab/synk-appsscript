@@ -18,7 +18,8 @@ const PHASES = ['scene', 'retake', 'transfer', 'review'];
 // 판정된 시도의 갈래(choice, drama-lines.mjs JUDGED) — 실수 읽기(review)는 이것만 센다. hold · unclear는 판정 보류라 건너뛴다.
 // explanation: 장면이 끝난 뒤 그 줄에 준 코치 노트(11-03, 몽골 시범 §7 ①). 노트 종류는 그 줄 마지막 판정 시도의 choice가 말한다.
 const HELPS = ['text', 'answer', 'explanation'];
-const NOTE_KINDS = ['ending', 'length', 'missing'];
+// call-wrong · call-unheard: 부르는 말 노트(12-08, WORLD 그룹 합류 설계 5절). 새 길 atlas-next-play.mjs의 NOTE_KINDS와 같다(시험이 견준다).
+const NOTE_KINDS = ['ending', 'length', 'missing', 'call-wrong', 'call-unheard'];
 const identifier = value => typeof value === 'string' && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value);
 
 function findHost(win) {
@@ -32,9 +33,9 @@ function findHost(win) {
 // 「혼자 해 봄」은 검수 통과 명세 · 모범을 보기 전 · 첫 판정 · 규칙이 확신한 것뿐이라 명세를 아는 서버가 정한다(기획 §3-5).
 // 받아쓰기를 끈 녹음 · 서버 사정은 연습 시도(판정 없음), 소리가 안 들린 테이크는 대답 없음으로 남긴다.
 // 판정 종류(11-03, 몽골 시범 §7 ①): 받아 적힌 테이크는 규칙 판정의 갈래를 choice의 고른 칸에 남긴다 — pass · note-ending · note-length ·
-// note-missing · hold(판정 보류) · unclear(글은 받아 적혔지만 한국어인지 · 말 빠르기를 가리지 못함). 장면 · 테이크 2는 그대로 판정 없음
-// (unassessed — 결정 10-31 ②)이고, 갈래는 Trail이 받는 기존 칸(choice는 고른 칸 · 맞는 칸 id만)이라 학습 기록 꼴이 바뀌지 않는다.
-// 받아 적은 글 · 빠진 낱말(note.word)은 넣지 않는다.
+// note-missing · note-call-wrong · note-call-unheard(12-08 부르는 말) · hold(판정 보류) · unclear(글은 받아 적혔지만 한국어인지 · 말 빠르기를
+// 가리지 못함). 장면 · 테이크 2는 그대로 판정 없음(unassessed — 결정 10-31 ②)이고, 갈래는 Trail이 받는 기존 칸(choice는 고른 칸 · 맞는 칸
+// id만)이라 학습 기록 꼴이 바뀌지 않는다. 받아 적은 글 · 빠진 낱말(note.word) · 들린 호칭(note.got)은 넣지 않는다.
 function judgedAs(data) {
   if (data?.status === 'ok') {
     const o = data.observation;

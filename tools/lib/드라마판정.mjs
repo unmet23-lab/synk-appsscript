@@ -5361,6 +5361,149 @@ function numericPostscript(pairs,line,models){
  const correct=Math.abs((to-from)-sign*Number(amount[1]))<1e-8;
  return {line:body,missing:correct?null:pairLabel(pairs[target])};
 }
+
+// ── 부르는 말(2026-12-08, WORLD 그룹 합류 설계 docs/WORLD_그룹합류_설계_20261207.md 5절 판정기 줄 · 7절 「부르는 말 판정」) ──
+// 위의 열쇠말 길은 말이 받아 적은 답 어디에 들어 있기만 하면 말한 것으로 본다(findIn). 그래서 「선배」 자리의 「대선배님」, 「형」 자리의
+// 「형광펜」도 붙는다. 부르는 말은 열쇠말에 넣지 않고 이 검사가 따로 본다. 열쇠말 · 통째 닮음 · 끝맺음 · nextTake 길은 그대로다.
+// · 멤버 한 사람에게 하는 학생 줄은 원문 명세 안에 부르는 말 표를 둔다(대본 원문이라 검수 지문에 든다 — 한 칸이나 규칙판을 바꾸면 다시 검수).
+//     부르는말: {규칙판:'call-rules-1', 아이돌|배우: {opalin|swell: {언니|형|선배: {calls:[받는 말], wrongCalls:[받지 않는 말]}}}}
+//   칸은 문마다 넷(언니와 opalin, 형과 swell, 선배와 opalin, 선배와 swell)이고, 두 칸에 없는 호칭은 어느 쪽도 아니다.
+//   받는 말이 있는 줄의 모범 대사와 허용 변형은 호칭을 글자로 적지 않고 맨 앞에 호칭 자리 하나({호칭}, 바로 뒤에 쉼표, 조사 없음)를 둔다.
+//   받는 말이 없는 칸(막내)의 줄에는 호칭 자리가 없다.
+// · 칸 펼치기(expandCallCell)가 학생의 문 · addr · team과 상대 이름으로 그 칸을 편다. 표가 있는 명세를 펼치지 않고 judgeLine에 넣으면
+//   판정하지 않고 던진다(표를 모르는 쪽이 표를 건너뛰고 틀린 호칭을 붙이지 않게).
+// · 부르는 말 검사(callCheck)는 숫자 읽기 · 자모 바꾸기 전의 받아 적은 글을 띄어쓰기와 문장 부호로 나눈 어절로 본다. 어절이 호칭 그대로이거나,
+//   호칭 뒤에 조사 하나만 붙었거나, 그 상대의 이름 바로 뒤에 호칭이 붙은 꼴(윤슬언니, 뒤에 조사 하나까지)이면 그 호칭을 부른 것으로 센다.
+//   받지 않는 말을 하나라도 불렀으면 call-wrong, 그렇지 않은데 받는 말이 있고 하나도 부르지 않았으면 call-unheard 노트를 통째 닮음과
+//   다른 노트보다 먼저 준다. call-unheard는 받아 적기가 호칭을 놓친 답도 받는다(짧은 열쇠말을 단정하지 않는 규칙의 예외 — 배울 것이 호칭이라서).
+// · 두 칸(calls · wrongCalls)도 표도 없는 명세는 이 검사를 건너뛰어 판정이 그대로다. 그래서 DRAMA_JUDGE_VERSION을 올리지 않는다(1화 검수 지문 그대로).
+//   어절 나누기 · 조사 목록 · 이름이 붙은 꼴 · 노트 차례를 바꾸면 CALL_RULES의 이름을 바꾼다. 옛 이름을 적은 표는 checkSpec이 문제로 낸다.
+export const CALL_RULES='call-rules-1';
+/** 여섯 호칭(설계 3-5 원칙 표). 표의 칸에는 이 가운데서만 고른다. */
+export const CALL_WORDS=Object.freeze(['언니','형','누나','오빠','선배','선배님']);
+// 호칭 뒤에 이 가운데 하나만 붙으면 그 호칭을 부른 것으로 센다(「언니한테는」처럼 둘이 붙거나 「언니들 · 형이야」처럼 다른 말이 붙으면 세지 않는다).
+const CALL_PARTICLES=Object.freeze(['아','야','이','가','은','는','을','를','도','께','께서','한테','에게','랑','이랑','하고','요']);
+const CALL_SLOT='{호칭}';
+// 학생의 문(door 값)과 표의 문 키.
+const CALL_DOORS=Object.freeze({idol:'아이돌',actor:'배우'});
+// addr와 team의 짝(설계 3-2): 언니는 늘 오팔린, 형은 늘 스웰, 선배만 두 팀에 있다. id는 talk 은행 칸 항목 id에 쓰는 로마자다.
+const CALL_PAIRS=Object.freeze([
+ Object.freeze({addr:'언니',team:'opalin',id:'eonni'}),Object.freeze({addr:'형',team:'swell',id:'hyeong'}),
+ Object.freeze({addr:'선배',team:'opalin',id:'seonbae'}),Object.freeze({addr:'선배',team:'swell',id:'seonbae'})
+]);
+/** 부르는 말 표의 칸 여덟(문 둘과 addr · team 짝 넷). talk 은행 빌더가 이 차례로 펼친다. */
+export const CALL_CELLS=Object.freeze(Object.keys(CALL_DOORS).flatMap(door=>CALL_PAIRS.map(({addr,team})=>Object.freeze({door,addr,team}))));
+const CALL_TABLE_ERROR='부르는말 표가 있는 명세는 칸 펼치기(expandCallCell)로 학생 칸을 펼친 뒤에 판정한다';
+const hasCallTable=spec=>spec?.부르는말!=null;
+const callPair=(addr,team)=>CALL_PAIRS.find(pair=>pair.addr===addr&&pair.team===team)||null;
+const callList=value=>Array.isArray(value)?value.filter(word=>typeof word==='string'&&word):[];
+/** talk 은행에서 부르는 말 표가 있는 줄의 칸 항목 id: 줄 id 뒤에 「:문.addr.team」(addr는 로마자 eonni · hyeong · seonbae). 예 s1e05-r2:idol.eonni.opalin. */
+export function callCellId(lineId,{door,addr,team}={}){
+ const pair=callPair(addr,team);
+ if(!Object.hasOwn(CALL_DOORS,door)||!pair)throw new TypeError(`부르는말 표에 없는 칸: ${door} ${team} ${addr}`);
+ return `${lineId}:${door}.${pair.id}.${team}`;
+}
+/**
+ * 칸 펼치기 — 원문 명세(drama-spec-review-unit.mjs dramaSpecOf가 낸 꼴)를 학생의 칸으로 편다. 셈하지 않는다.
+ * door: 'idol'|'actor', addr: '언니'|'형'|'선배', team: 'opalin'|'swell', name: 그 상대의 이름(부르는 쪽이 명세의 상대로 인물표에서 찾아 넘긴다.
+ * 원문에 없는 값이라 검수 지문에 들지 않는다). 그 칸의 calls · wrongCalls를 넣고, 상대 이름을 names와 callName에 넣고, line과 variants의
+ * {호칭}을 calls의 첫 호칭으로 채우고, 표는 뺀다. 표가 없는 명세는 그대로 돌려주고, 표에 그 칸이 없으면 던진다.
+ */
+export function expandCallCell(spec,{door,addr,team,name}={}){
+ if(!hasCallTable(spec))return spec;
+ const table=spec.부르는말,cell=Object.hasOwn(CALL_DOORS,door)&&callPair(addr,team)?table?.[CALL_DOORS[door]]?.[team]?.[addr]:null;
+ if(!cell||typeof cell!=='object')throw new TypeError(`부르는말 표에 없는 칸: ${door} ${team} ${addr}`);
+ const calls=Array.isArray(cell.calls)?[...cell.calls]:[],wrongCalls=Array.isArray(cell.wrongCalls)?[...cell.wrongCalls]:[];
+ const fill=value=>typeof value==='string'&&calls.length?value.split(CALL_SLOT).join(calls[0]):value;
+ const {부르는말:_table,...rest}=spec,callee=typeof name==='string'&&name.trim()?name.trim():null;
+ return {...rest,line:fill(spec.line),...(Array.isArray(spec.variants)?{variants:spec.variants.map(fill)}:{}),calls,wrongCalls,
+  ...(callee?{callName:callee,names:[...new Set([...(Array.isArray(spec.names)?spec.names:[]),callee])]}:{})};
+}
+// 어절: 띄어쓰기와 문장 부호(글자 · 숫자 밖의 모든 것)로 나눈 덩어리.
+const callChunks=value=>String(value??'').normalize('NFC').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+// 어절 하나가 부른 호칭(없으면 null). words는 긴 것부터 — 「선배님」은 「선배」 + 「님」이 아니다(님은 조사 목록에 없다).
+function calledIn(chunk,words,name){
+ const bodies=name&&chunk.length>name.length&&chunk.startsWith(name)?[chunk,chunk.slice(name.length)]:[chunk];
+ for(const body of bodies)for(const word of words)
+  if(body===word||(body.startsWith(word)&&CALL_PARTICLES.includes(body.slice(word.length))))return word;
+ return null;
+}
+function heardCalls(said,words,name){
+ const list=[...new Set(callList(words))].sort((a,b)=>b.length-a.length);
+ return list.length?callChunks(said).map(chunk=>calledIn(chunk,list,name)).filter(Boolean):[];
+}
+/**
+ * 부르는 말 검사(CALL_RULES). 명세에 calls도 wrongCalls도 없으면 null이다(판정에 들지 않는다). said는 숫자 읽기 전의 받아 적은 글이다.
+ * 돌려주는 것: {heard:[어절 차례로 센 호칭], note:null | {kind:'call-wrong', got:들린 받지 않는 말, want:받는 말의 첫 호칭(없으면 null)}
+ * | {kind:'call-unheard', want:받는 말의 첫 호칭}}.
+ */
+export function callCheck(spec,said){
+ if(!Array.isArray(spec?.calls)&&!Array.isArray(spec?.wrongCalls))return null;
+ const calls=callList(spec.calls),wrongCalls=callList(spec.wrongCalls);
+ const heard=heardCalls(said,[...calls,...wrongCalls],typeof spec.callName==='string'?spec.callName:'');
+ const wrong=heard.find(word=>wrongCalls.includes(word));
+ if(wrong)return {heard,note:{kind:'call-wrong',got:wrong,want:calls[0]??null}};
+ if(calls.length&&!heard.some(word=>calls.includes(word)))return {heard,note:{kind:'call-unheard',want:calls[0]}};
+ return {heard,note:null};
+}
+// 펼친 명세(calls · wrongCalls가 있는 명세)의 부르는 말 점검.
+function callFieldProblems(spec){
+ const listed=value=>Array.isArray(value)&&value.every(word=>CALL_WORDS.includes(word))&&new Set(value).size===value.length;
+ if(!listed(spec.calls)||!listed(spec.wrongCalls))return [`calls와 wrongCalls는 여섯 호칭(${CALL_WORDS.join(', ')}) 가운데서 고른 목록이어야 함`];
+ const problems=[],{calls,wrongCalls}=spec,name=typeof spec.callName==='string'?spec.callName:'';
+ const both=calls.filter(word=>wrongCalls.includes(word));
+ if(both.length)problems.push(`받는 말과 받지 않는 말이 겹침: ${both.join(', ')}`);
+ const models=[spec.line,...(Array.isArray(spec.variants)?spec.variants:[])].map(model=>String(model??''));
+ if(calls.length&&!callChunks(models[0]).includes(calls[0]))problems.push(`모범 대사에 받는 말의 첫 호칭(${calls[0]})이 한 어절로 없음: ${models[0]}`);
+ for(const model of models){
+  if(model.includes(CALL_SLOT))problems.push(`호칭 자리(${CALL_SLOT})가 채워지지 않음: ${model}`);
+  const wrong=heardCalls(model,calls.length?wrongCalls:CALL_WORDS,name);
+  if(wrong.length)problems.push(`${calls.length?'받지 않는 말':'받는 말이 없는 줄에 호칭'}(${wrong[0]})이 모범 대사나 허용 변형에 있음: ${model}`);
+ }
+ return problems;
+}
+// 원문 명세(부르는 말 표가 있는 명세)의 점검: 표의 꼴 → 호칭 자리 → 칸마다 펼친 명세(checkSpec 그대로).
+function checkCallTable(spec){
+ const problems=[],table=spec.부르는말;
+ if(!spec.id)problems.push('id 없음');
+ if(!syllables(spec.line))return [...problems,'대사 없음'];
+ if(typeof table!=='object'||Array.isArray(table))return [...problems,'부르는말 표는 {규칙판, 아이돌, 배우} 꼴이어야 함'];
+ if(table.규칙판!==CALL_RULES)problems.push(`부르는말 표의 규칙판(${table.규칙판??'없음'})이 판정기의 규칙판(${CALL_RULES})과 다름`);
+ if(typeof spec.상대!=='string'||!spec.상대.trim())problems.push('부르는말 표가 있는 줄의 상대는 한 사람(자리 키 하나)이어야 함');
+ const doors=Object.values(CALL_DOORS),shape=[],cells=[];
+ for(const key of Object.keys(table))if(key!=='규칙판'&&!doors.includes(key))shape.push(`부르는말 표에 모르는 문: ${key}`);
+ for(const door of Object.keys(CALL_DOORS)){
+  const label=CALL_DOORS[door],byTeam=table[label];
+  if(!byTeam||typeof byTeam!=='object'){shape.push(`부르는말 표에 ${label} 문이 없음`);continue;}
+  for(const [team,byAddr] of Object.entries(byTeam))for(const addr of Object.keys(byAddr&&typeof byAddr==='object'?byAddr:{}))
+   if(!callPair(addr,team))shape.push(`부르는말 표에 없는 칸: ${label} ${team} ${addr}`);
+  for(const {addr,team} of CALL_PAIRS){
+   const cell=byTeam[team]?.[addr];
+   if(!cell||typeof cell!=='object')shape.push(`부르는말 표에 칸이 빠짐: ${label} ${team} ${addr}`);
+   else cells.push({door,addr,team,filled:Array.isArray(cell.calls)&&cell.calls.length>0});
+  }
+ }
+ if(shape.length)return [...problems,...shape];
+ // 호칭 자리: 받는 말이 빈 칸과 있는 칸이 섞이지 않고, 받는 말이 있는 줄은 문장마다 맨 앞에 쉼표가 뒤따르는 {호칭} 하나, 막내 줄에는 없다.
+ const models=[spec.line,...(Array.isArray(spec.variants)?spec.variants:[])].map(model=>String(model??''));
+ const filled=cells.filter(cell=>cell.filled).length,slots=[];
+ if(filled&&filled<cells.length)slots.push('부르는말 표에 받는 말이 빈 칸과 있는 칸이 섞임');
+ else if(filled){
+  for(const model of models){
+   const count=model.split(CALL_SLOT).length-1;
+   if(count!==1)slots.push(`받는 말이 있는 줄은 문장마다 호칭 자리(${CALL_SLOT})가 꼭 하나여야 함(${count}개): ${model}`);
+   else if(!model.startsWith(CALL_SLOT+','))slots.push(`호칭 자리(${CALL_SLOT})는 문장 맨 앞에 두고 바로 뒤에 쉼표를 둔다: ${model}`);
+  }
+ }else for(const model of models)if(model.includes(CALL_SLOT))slots.push(`받는 말이 없는 줄(막내)에는 호칭 자리(${CALL_SLOT})를 두지 않는다: ${model}`);
+ if(slots.length)return [...problems,...slots];
+ const seen=new Set(problems);
+ for(const cell of cells)for(const problem of checkSpec({...expandCallCell(spec,cell),id:spec.id||'call-cell'})){
+  const labeled=`${CALL_DOORS[cell.door]} ${cell.team} ${cell.addr} 칸: ${problem}`;
+  if(!seen.has(labeled)){seen.add(labeled);problems.push(labeled);}
+ }
+ return problems;
+}
+
 // 한글 밖의 글자 — 어느 문자권이든(로마자·키릴·가나·한자·버마·타이…) 글자면 센다(GPT 2차 검수 GA2: 몇 문자권만 세면 버마어가 0으로 빠졌다).
 const OTHER_LETTERS=/(?!\p{Script=Hangul})\p{L}/gu;
 /**
@@ -5381,18 +5524,26 @@ export function gate({transcript,seconds=0,language=''}={}){
  * 대사 한 줄의 판정. spec: 칸 명세 {id, line, to, ending?, keys:[{word, alts?}], names?(장면에 나오는 사람 이름 모두 — 학습자 배역 포함), variants?, minSyllables?,
  * orderedPairs?(절 순서대로 [기준, 값]. 각 자리는 표면형 문자열 또는 같은 뜻의 문자열 배열),
  * pairColumn?(순서쌍을 읽을 표의 열 이름 {target, others:[다른 열 이름], subjects?:[행의 비교 지표 표현], subjectEvents?:[지표 앞에 붙는 행사명], answerDocument?:학습자가 답을 적는 문서 이름, answerDocumentAliases?:같은 문서의 다른 이름들, recruiterNames?:[모집 대화에 등장하는 배역의 이름·별칭]}),
- * free?(학습자가 스스로 만드는 말 — 일반 핵심 말의 누락만으로 노트를 주지 않는다)}.
+ * free?(학습자가 스스로 만드는 말 — 일반 핵심 말의 누락만으로 노트를 주지 않는다),
+ * calls? · wrongCalls? · callName?(부르는 말 표를 칸 펼치기로 편 명세의 받는 말 · 받지 않는 말 · 상대 이름 — callCheck)}.
+ * 부르는 말 표(부르는말)가 남은 명세는 판정하지 않고 TypeError를 던진다(expandCallCell로 학생 칸을 먼저 편다).
  * heard: {transcript, seconds?(녹음 길이), speechSeconds?(실제로 말한 시간), language?}.
- * 돌려주는 것: {status:'ok'|'no_speech'|'not_korean'|'too_fast'|'unclear', verdict:'pass'|'note'|null, note:null|{kind:'ending'|'length'|'missing',…}, sure, checks}
+ * 돌려주는 것: {status:'ok'|'no_speech'|'not_korean'|'too_fast'|'unclear', verdict:'pass'|'note'|null,
+ * note:null|{kind:'call-wrong'|'call-unheard'|'ending'|'length'|'missing',…}, sure, checks}
  * — sure는 노트 없이 통과했고 모든 칸이 확실할 때만 true다(혼자 해냄으로 셀 수 있는 통과).
  * — unclear는 오래 말했는데 받아 적은 말이 짧아 받아 적기가 놓친 것으로 보이는 경우다(「잘 안 들렸어요」, 세지 않음).
+ * — 부르는 말 노트(call-wrong · call-unheard)는 통째 닮음과 다른 노트보다 먼저다. calls · wrongCalls가 없는 명세에서는 판정이 그대로다.
  */
 export function judgeLine(spec,heard={},{whole=true}={}){
+ if(hasCallTable(spec))throw new TypeError(CALL_TABLE_ERROR);
  heard??={};
  const transcript=text(heard.transcript,1200),status=gate({...heard,transcript});
  if(status!=='ok')return {status,verdict:null,note:null,sure:false,checks:null};
  const n=syllables(transcript),min=minSyllablesOf(spec),speech=Number(heard.speechSeconds)||0;
  if(n<min&&speech>0&&n/speech<MIN_SYLLABLES_PER_SPEECH_SECOND)return {status:'unclear',verdict:null,note:null,sure:false,checks:null};
+ const call=callCheck(spec,transcript);
+ if(call?.note)return {status,verdict:'note',note:call.note,sure:false,checks:{whole:false,calls:call}};
+ const calls=call?{calls:call}:{};
  const ending=endingCheck(spec,transcript);
  const spoken=withoutIdleOne(spec,transcript),read=numberReader(spec,spoken),normalized=read(spoken);
  const models=[spec.line,...(spec.variants||[])].map(read);
@@ -5422,7 +5573,7 @@ export function judgeLine(spec,heard={},{whole=true}={}){
   &&[key.word,...(key.alts||[])].some(w=>said(w,comparison.line,read)));
  const matchedVariant=exactVariant||(comparison?.matched===true&&!lostSharedKey);
  if(whole&&ending.state!=='off'&&!flipped&&(!keys.missing.length||matchedVariant)&&(matchedVariant||models.some(v=>similarEnough(jamo(v),jamo(normalized),WHOLE))))
-  return {status,verdict:'pass',note:null,sure:counts!==countIncomplete&&ending.state==='ok'&&(matchedVariant||!keys.unsure.length),checks:{whole:true,ending,keys,exactVariant,flipped,numbers}};
+  return {status,verdict:'pass',note:null,sure:counts!==countIncomplete&&ending.state==='ok'&&(matchedVariant||!keys.unsure.length),checks:{whole:true,ending,keys,exactVariant,flipped,numbers,...calls}};
  const length={state:n>=min?'ok':'short',min,got:n};
  let note=null;
  if(ending.state==='off')note={kind:'ending',want:ending.want,got:ending.got,at:ending.at};
@@ -5430,7 +5581,7 @@ export function judgeLine(spec,heard={},{whole=true}={}){
  else if(pair||contrary)note={kind:'missing',word:pair||contrary};
  else if(keys.missing.length)note={kind:'missing',word:keys.missing[0]};
  const sure=!note&&counts!==countIncomplete&&ending.state==='ok'&&length.state==='ok'&&!keys.unsure.length&&!flipped;
- return {status,verdict:note?'note':'pass',note,sure,checks:{whole:false,ending,length,keys,flipped,numbers}};
+ return {status,verdict:note?'note':'pass',note,sure,checks:{whole:false,ending,length,keys,flipped,numbers,...calls}};
 }
 
 /**
@@ -5449,8 +5600,14 @@ export function nextTake({result,attempt=1,unheard=1}={}){
  return {action:'pass_through',note:null,assisted:true,counted:true,again:true,recognition:true};
 }
 
-/** 칸 명세 점검(대사 틀 검수 앞): 모범 대사와 허용 변형이 자기 명세를 통과하는지, 핵심 말이 대사에 있는지, 이름이 핵심 말에 섞이지 않았는지. 문제 목록을 돌려준다. */
+/**
+ * 칸 명세 점검(대사 틀 검수 앞): 모범 대사와 허용 변형이 자기 명세를 통과하는지, 핵심 말이 대사에 있는지, 이름이 핵심 말에 섞이지 않았는지. 문제 목록을 돌려준다.
+ * 부르는 말 표가 있는 원문 명세는 표의 꼴과 규칙판, 호칭 자리(받는 말이 빈 칸과 있는 칸이 섞이지 않음, 받는 말이 있는 줄은 문장마다 맨 앞에
+ * 쉼표가 뒤따르는 {호칭} 하나, 막내 줄에는 없음)를 본 뒤 칸 여덟을 펼쳐 칸마다 이 점검을 그대로 한다. 펼친 명세(calls · wrongCalls)는
+ * 두 칸이 겹치지 않는지, 모범 대사에 받는 말의 첫 호칭이 한 어절로 있는지, 받지 않는 말(받는 말이 없으면 여섯 호칭)이 어느 어절에도 없는지도 본다.
+ */
 export function checkSpec(spec){
+ if(hasCallTable(spec))return checkCallTable(spec);
  const problems=[];
  if(!spec?.id)problems.push('id 없음');
  if(!syllables(spec?.line))return [...problems,'대사 없음'];
@@ -5473,6 +5630,7 @@ export function checkSpec(spec){
   if(names.some(n=>n&&words.some(w=>w.includes(n))))problems.push(`이름이 핵심 말에 섞임: ${key.word}`);
  }
  if(Number.isInteger(spec.minSyllables)&&spec.minSyllables>syllables(spec.line))problems.push('최소 길이가 대사보다 김');
+ if(spec.calls!==undefined||spec.wrongCalls!==undefined)problems.push(...callFieldProblems(spec));
  const self=judgeLine(spec,{transcript:spec.line},{whole:false});
  if(self.verdict!=='pass'||!self.sure)problems.push('모범 대사가 자기 명세를 확실히 통과하지 못함');
  // 허용 변형은 핵심 말 일부를 다르게 말하는 통째 대사라 통째 닮음으로 본다 — 그래도 끝맺음이 틀린 변형은 걸린다.
