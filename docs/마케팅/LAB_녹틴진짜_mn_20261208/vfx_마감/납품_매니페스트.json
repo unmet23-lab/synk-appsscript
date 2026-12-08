@@ -1,6 +1,6 @@
 {
  "schema": "synk-pulse-finish-manifest/v1",
- "generatedAt": "2026-12-08T14:39:09.462Z",
+ "generatedAt": "2026-12-08T17:18:47.318Z",
  "profile": "delivery",
  "mode": "ai-direct",
  "colorSpec": {
@@ -10,28 +10,36 @@
   "range": "tv"
  },
  "colorVerified": true,
- "title": "NOCTIN_JINJJA_MN — After Effects 2027 AI 직결 32bpc 마감 + 정본 벡터 로고 엔드카드",
+ "opticalFlowCuts": [
+  "C01",
+  "C02",
+  "C03",
+  "C04",
+  "C05",
+  "C06"
+ ],
+ "title": "NOCTIN_JINJJA_MN_48FPS — After Effects 2027 32bpc 48fps Optical Flow + 정본 벡터 로고 엔드카드",
  "comp": {
-  "name": "NOCTIN_JINJJA_MN",
+  "name": "NOCTIN_JINJJA_48FPS",
   "width": 1080,
   "height": 1920,
-  "fps": 24,
-  "frameCount": 530,
-  "duration": 22.083334
+  "fps": 48,
+  "frameCount": 1058,
+  "duration": 22.041667
  },
  "files": {
   "master": {
-   "file": "NOCTIN_JINJJA_AE.mov",
-   "bytes": 306041684,
-   "sha256": "03230fd8821095c505807cc53569d83bec733703299e048e253b767741cef4f8"
+   "file": "NOCTIN_JINJJA_AE48.mov",
+   "bytes": 610068532,
+   "sha256": "6670f7f0113dfab06336781176ef7e8f4fbe3b941de87fe7ab6bc9f72d8add4d"
   },
   "deliveryMp4": {
-   "file": "NOCTIN_JINJJA_AE_납품.mp4",
-   "bytes": 16543762,
-   "sha256": "26166311acd1548e21777ba7669514e6e9ffee94afdbeb36fdcd9bd41489c02e",
+   "file": "NOCTIN_JINJJA_AE48_납품.mp4",
+   "bytes": 14348969,
+   "sha256": "a43d5fa1f330141591498cf0c6392b8743f48c5eaabe4aae2dae322707c1c011",
    "width": 1080,
    "height": 1920,
-   "durationSec": 22.083333,
+   "durationSec": 22.041667,
    "videoCodec": "h264",
    "pixFmt": "yuv420p",
    "color": {
@@ -40,19 +48,26 @@
     "transfer": "bt709",
     "range": "tv"
    },
-   "audioSource": "final-audio"
+   "audioSource": "none"
   },
   "abSheet": {
    "file": "마감_AB비교.jpg",
-   "bytes": 391761,
-   "sha256": "cd7e36b37ab5783d3f67a537fd0b3f74daf8b6645ad9ccefddf7f15eff5a2701",
+   "bytes": 394843,
+   "sha256": "3ed2184d8e3832d77b1e6173825be14a15218a4696c2d80a31d6e70d92f079aa",
    "frameCount": 4
   }
  },
  "ae": {
   "skipped": false,
-  "warningsCount": 0,
-  "warnings": [],
+  "warningsCount": 6,
+  "warnings": [
+   "opticalFlow 활성 컷(C01): AI 경계 왜곡 여부를 반드시 육안 확인하세요",
+   "opticalFlow 활성 컷(C02): AI 경계 왜곡 여부를 반드시 육안 확인하세요",
+   "opticalFlow 활성 컷(C03): AI 경계 왜곡 여부를 반드시 육안 확인하세요",
+   "opticalFlow 활성 컷(C04): AI 경계 왜곡 여부를 반드시 육안 확인하세요",
+   "opticalFlow 활성 컷(C05): AI 경계 왜곡 여부를 반드시 육안 확인하세요",
+   "opticalFlow 활성 컷(C06): AI 경계 왜곡 여부를 반드시 육안 확인하세요"
+  ],
   "rsTemplate": "최고 설정",
   "omTemplate": "고품질"
  },
@@ -62,20 +77,20 @@
    "Roaming/Adobe/Common/Media Cache*"
   ],
   "cacheConfigured": true,
-  "tempFileCount": 134,
-  "tempBytes": 31643237,
-  "tempMb": 30.2,
+  "tempFileCount": 184,
+  "tempBytes": 47010879,
+  "tempMb": 44.8,
   "unreadableCount": 0,
   "warnMb": 200,
   "status": "ok",
-  "message": "Adobe 임시 캐시 30.2MB(파일 134개)로 기준 200MB 아래입니다."
+  "message": "Adobe 임시 캐시 44.8MB(파일 184개)로 기준 200MB 아래입니다."
  },
  "timings": {
-  "assembleSec": 14.5,
-  "renderSec": 91.3,
-  "encodeSec": 7.1,
+  "assembleSec": 10.9,
+  "renderSec": 161.3,
+  "encodeSec": 8.5,
   "abSheetSec": 2.6,
-  "totalSec": 115.8
+  "totalSec": 184.5
  },
  "frameIoChecklist": [
   "H.264 yuv420p faststart 인코딩 확인",
@@ -83,7 +98,13 @@
   "브랜드 벡터 로고(.svg/.ai) 선명도 확인",
   "SHA-256 해시 봉인 완료",
   "C드라이브 Adobe 임시 캐시 0GB 수준 확인",
-  "BT.709 색 태그(ffprobe color_space · primaries · transfer · range) 확인"
+  "BT.709 색 태그(ffprobe color_space · primaries · transfer · range) 확인",
+  "Optical Flow 컷(C01) AI 경계 왜곡 육안 확인",
+  "Optical Flow 컷(C02) AI 경계 왜곡 육안 확인",
+  "Optical Flow 컷(C03) AI 경계 왜곡 육안 확인",
+  "Optical Flow 컷(C04) AI 경계 왜곡 육안 확인",
+  "Optical Flow 컷(C05) AI 경계 왜곡 육안 확인",
+  "Optical Flow 컷(C06) AI 경계 왜곡 육안 확인"
  ],
- "readyForReview": true
+ "readyForReview": false
 }

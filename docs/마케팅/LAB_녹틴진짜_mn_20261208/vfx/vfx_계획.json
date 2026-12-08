@@ -1,40 +1,70 @@
 {
   "version": 1,
   "mode": "ai-direct",
-  "title": "NOCTIN_JINJJA_MN — After Effects 2027 AI 직결 32bpc 마감 + 정본 벡터 로고 엔드카드",
+  "title": "NOCTIN_JINJJA_MN_48FPS — After Effects 2027 32bpc 48fps Optical Flow + 정본 벡터 로고 엔드카드",
   "comp": {
-    "name": "NOCTIN_JINJJA_MN",
+    "name": "NOCTIN_JINJJA_48FPS",
     "width": 1080,
     "height": 1920,
-    "fps": 24,
+    "fps": 48,
+    "bitsPerChannel": 32,
     "bgColor": [
+      0.02,
       0.03,
-      0.04,
-      0.07
+      0.05
     ]
   },
   "clips": [
     {
-      "id": "MAIN",
-      "file": "../remotion/out/assembled_raw.mp4",
+      "id": "C01",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_녹틴진짜_mn_20261208\\cfr24\\C01_cfr24.mp4",
       "inSec": 0,
-      "durationSec": 22.041667
+      "durationSec": 3.5,
+      "opticalFlow": true
+    },
+    {
+      "id": "C02",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_녹틴진짜_mn_20261208\\cfr24\\C02_cfr24.mp4",
+      "inSec": 0,
+      "durationSec": 2.875,
+      "opticalFlow": true
+    },
+    {
+      "id": "C03",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_녹틴진짜_mn_20261208\\cfr24\\C03_cfr24.mp4",
+      "inSec": 0,
+      "durationSec": 3.25,
+      "opticalFlow": true
+    },
+    {
+      "id": "C04",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_녹틴진짜_mn_20261208\\cfr24\\C04_cfr24.mp4",
+      "inSec": 0,
+      "durationSec": 3.958333,
+      "opticalFlow": true
+    },
+    {
+      "id": "C05",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_녹틴진짜_mn_20261208\\cfr24\\C05_cfr24.mp4",
+      "inSec": 0,
+      "durationSec": 3.583333,
+      "opticalFlow": true
+    },
+    {
+      "id": "C06",
+      "file": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\LAB_녹틴진짜_mn_20261208\\cfr24\\C06_cfr24.mp4",
+      "inSec": 0,
+      "durationSec": 4.875,
+      "opticalFlow": true
     }
   ],
-  "background": null,
-  "texts": [],
   "endcard": {
     "file": "../에셋/noctin_endcard.svg",
-    "startSec": 18.74,
+    "startSec": 17.42,
     "fadeInSec": 0.45,
     "scalePct": 100,
     "threeD": false,
-    "collapseTransformation": true,
-    "glow": {
-      "threshold": 84,
-      "radius": 9,
-      "intensity": 0.06
-    }
+    "collapseTransformation": true
   },
   "effects": {
     "glow": {
@@ -45,12 +75,12 @@
     },
     "vignette": {
       "enabled": true,
-      "amount": 0.09,
+      "amount": 0.07,
       "featherPx": 460
     }
   },
   "output": {
-    "file": "NOCTIN_JINJJA_AE.mov",
+    "file": "NOCTIN_JINJJA_AE48.mov",
     "renderSettingsTemplate": "Best Settings",
     "outputModuleTemplate": "High Quality"
   }
