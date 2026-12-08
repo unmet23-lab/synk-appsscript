@@ -127,8 +127,8 @@ html[data-lobby-theme="night"] .synk-workspace{
   html[data-lobby-theme="night"] .synk-workspace .ws-side-find::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent)}
 
   /* 메뉴 줄: 그림 위, 짧은 이름 아래. 고른 칸 밑에는 젤리 알약이 깔린다 */
-  .synk-workspace .ws-side-scroll{position:relative;flex:1 1 auto;min-height:0;width:100%;margin:14px 0 0;padding:8px 8px 18px;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;
-    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 8px,#000 calc(100% - 20px),transparent);mask-image:linear-gradient(to bottom,transparent,#000 8px,#000 calc(100% - 20px),transparent)}
+  .synk-workspace .ws-side-scroll{position:relative;flex:1 1 auto;min-height:0;width:100%;margin:14px 0 0;padding:8px 8px 34px;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;
+    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 8px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to bottom,transparent,#000 8px,#000 calc(100% - 28px),transparent)}
   .synk-workspace .ws-side-scroll::-webkit-scrollbar{display:none}
   .synk-workspace .ws-side-list{position:static;display:flex;flex-direction:column;align-items:center;gap:4px;width:64px;margin:0 auto;padding:0}
   .synk-workspace .ws-side-list>li{position:static;width:100%}
@@ -176,14 +176,15 @@ html[data-lobby-theme="night"] .synk-workspace{
   .synk-workspace .ws-side-more .ws-admin-count[hidden]{display:none}
   /* 메뉴 줄이 독보다 길면 줄 아래 가장자리에 「아래에 더 있어요」 화살표를 띄운다. 누르면 남은 칸 쪽으로 내린다(Fable F3) */
   .synk-workspace .ws-side-down{display:block;position:relative;z-index:2;width:100%;height:0}
-  .synk-workspace .ws-side-down>span{position:absolute;left:50%;bottom:4px;display:grid;place-items:center;width:30px;height:20px;margin-left:-15px;border-radius:999px;cursor:pointer;color:var(--lobby-fg);
-    background:rgba(255,255,255,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 0 0 .5px rgba(var(--lobby-shade),.14),0 4px 10px -6px rgba(var(--lobby-shade),.5);
+  /* 아래 화살표는 맨 아래 메뉴 글 위가 아니라 34px 여백 안의 선명한 서리 유리 알약이다(라이브 겹침 수정 12-08) */
+  .synk-workspace .ws-side-down>span{position:absolute;left:50%;bottom:6px;display:grid;place-items:center;width:30px;height:20px;margin-left:-15px;border-radius:999px;cursor:pointer;color:var(--lobby-fg);
+    -webkit-backdrop-filter:blur(12px) saturate(160%);backdrop-filter:blur(12px) saturate(160%);background:rgba(255,254,250,.92);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 0 0 .5px rgba(var(--lobby-shade),.14),0 4px 10px -6px rgba(var(--lobby-shade),.5);
     opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .2s,transform .3s var(--wj-soft,cubic-bezier(.2,.8,.2,1)),background-color .2s}
   .synk-workspace .ws-side[data-more-down] .ws-side-down>span{opacity:1;pointer-events:auto;transform:none}
-  .synk-workspace .ws-side-down>span:hover{background:rgba(255,255,255,.85)}
+  .synk-workspace .ws-side-down>span:hover{background:#FFFFFF}
   .synk-workspace .ws-side-down svg{width:16px;height:16px}
-  html[data-lobby-theme="night"] .synk-workspace .ws-side-down>span{background:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 0 .5px rgba(255,255,255,.1)}
-  html[data-lobby-theme="night"] .synk-workspace .ws-side-down>span:hover{background:rgba(255,255,255,.24)}
+  html[data-lobby-theme="night"] .synk-workspace .ws-side-down>span{background:rgba(34,37,45,.92);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 0 .5px rgba(255,255,255,.1)}
+  html[data-lobby-theme="night"] .synk-workspace .ws-side-down>span:hover{background:rgba(48,52,62,.96)}
   .synk-workspace .ws-side-more:hover{color:var(--lobby-fg)}
   .synk-workspace .ws-side-more:is([aria-expanded="true"],[data-here="1"]){color:var(--lobby-label);background:var(--wj-pill);box-shadow:var(--wj-pill-shadow);--gf:rgba(22,22,24,.22);--gh:rgba(255,255,255,.96);--gb:#141414;--go:.62}
 
@@ -228,7 +229,7 @@ html[data-lobby-theme="night"] .synk-workspace{
 /* 창 높이가 1040 이하이면 메뉴 칸을 조금 좁혀 관리자 메뉴 열한 칸이 900 높이 창에도 다 들어가게 한다(Fable F3) */
 @media (min-width:761px) and (max-height:1040px){
   .synk-workspace .ws-side-link{min-height:52px;gap:3px;padding-top:5px;padding-bottom:5px}
-  .synk-workspace .ws-side-scroll{padding-bottom:14px}
+  .synk-workspace .ws-side-scroll{padding-bottom:34px}
   .synk-workspace .ws-side-list{gap:2px}
   .synk-workspace .ws-side-find{margin-top:8px;height:34px}
   .synk-workspace .ws-side-scroll{margin-top:8px}
@@ -238,7 +239,7 @@ html[data-lobby-theme="night"] .synk-workspace{
 /* 820 이하에서는 칸을 한 번 더 줄인다. 그래도 넘치는 칸은 줄 아래 화살표로 알린다 */
 @media (min-width:761px) and (max-height:820px){
   .synk-workspace .ws-side-me{height:62px;padding-top:8px}
-  .synk-workspace .ws-side-scroll{padding-bottom:12px}
+  .synk-workspace .ws-side-scroll{padding-bottom:32px}
   .synk-workspace .ws-side-link{min-height:46px;gap:3px;padding-top:4px;padding-bottom:4px;font-size:10.5px}
   .synk-workspace .ws-side-ic,.synk-workspace .ws-side-ic svg.ws-gi{width:22px;height:22px}
   .synk-workspace .ws-room-ic{width:22px;height:22px}
@@ -1594,6 +1595,9 @@ html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([
 .collected .cl-run.is-wait{color:var(--ws-ink-muted)}
 .collected .cl-check.is-ok{background-color:var(--ws-ok-bg);color:var(--ws-ok)}
 .collected .cl-check.is-warn{border-color:var(--ws-warn-line);background-color:var(--ws-warn-bg);color:var(--ws-warn)}
+.collected .cl-map-badge.is-warn{border-color:var(--ws-warn-line);background-color:var(--ws-warn-bg);color:var(--ws-warn)}
+.collected .cl-map-badge.is-danger{color:var(--ws-danger)}
+.collected .cl-map-badge.is-ok{background-color:var(--ws-ok-bg);color:var(--ws-ok)}
 /* workflow-board.css */
 .wfb{--wfb-track:#21242E;--wfb-paper:#1A1D24;--wfb-yellow:#FED027;--wfb-yellow-soft:#484122}
 .wfb .wfb-tab{background-image:none}
@@ -1912,15 +1916,35 @@ html[data-lobby-theme="night"] .synk-workspace:not([data-view="home"]):not([data
 /* 끝낸 카드 줄로 날아가는 회사 색 구슬 */
 body>.wj-bead{position:fixed;z-index:50;left:0;top:0;width:14px;height:14px;border-radius:50%;pointer-events:none;background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.8),rgba(255,255,255,0) 42%),var(--wj-c,#141414);box-shadow:0 4px 10px -2px rgba(90,64,0,.5)}
 /* 알림 글도 알림 섬과 같은 먹 유리 알약이다 */
-body:has(.synk-workspace) #toast{border:0;border-radius:22px;padding:12px 20px;color:#FED027;font:600 13.5px/1.45 var(--ws-sans);
+body:has(.synk-workspace) #toast{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:22px;padding:12px 20px;color:#FED027;font:600 13.5px/1.45 var(--ws-sans);
   background:linear-gradient(180deg,rgba(40,40,40,.92),rgba(16,16,16,.95));-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 0 .5px rgba(0,0,0,.4),0 16px 40px -12px rgba(0,0,0,.5)}
 html[data-lobby-theme="night"] body:has(.synk-workspace) #toast{color:#141414;background:linear-gradient(180deg,rgba(255,255,254,.96),rgba(255,252,244,.94));box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(0,0,0,.3),0 16px 40px -12px rgba(0,0,0,.6)}
 @media (max-width:760px){body:has(.synk-workspace) #toast{bottom:calc(98px + env(safe-area-inset-bottom))}}
+
+/* ── 몽글 · 솔리오(12-08): 검정 바탕 위 솔리오는 아주 얇은 달빛 테로 윤곽을 드러낸다(종이에서는 보이지 않는다) ── */
+.synk-workspace .ws-s-rim-ring{stroke-opacity:0;transition:stroke-opacity .3s ease}
+html[data-lobby-theme="night"] .synk-workspace .ws-s-rim-ring,html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .ws-s-rim-ring{stroke:rgba(255,246,229,.22);stroke-opacity:1;filter:drop-shadow(0 0 3px rgba(255,246,229,.18))}
+html[data-lobby-theme="night"] .synk-workspace .ws-m-shadow,html[data-lobby-theme="night"] .synk-workspace .ws-s-shadow{fill:#000;fill-opacity:.42}
+.synk-workspace .wj-blank .ws-motion-stage{margin:0 auto 2px}
+.synk-workspace .ws-dpad>.ws-motion-stage{margin:0 0 14px}
+@media (max-width:760px){.synk-workspace .wj-blank .ws-motion-stage[data-actor="duo"]{width:96px}}
+/* 상단 초슬림 진행 띠: 기다리는 표시가 보일 때만 켜지고 옅게 꺼진다 */
+.synk-workspace .wj-top-bar{position:fixed;top:0;left:0;right:0;z-index:85;height:2.5px;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .45s ease;animation:none}
+.synk-workspace .wj-top-bar::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(230,110,86,0),rgba(230,110,86,.85) 40%,rgba(20,20,20,.75) 70%,rgba(20,20,20,0));transform:translateX(-100%);animation:ws-top-bar 1.4s cubic-bezier(.4,0,.2,1) infinite}
+html[data-lobby-theme="night"] .synk-workspace .wj-top-bar::after{background:linear-gradient(90deg,rgba(240,128,106,0),rgba(240,128,106,.9) 40%,rgba(255,246,229,.8) 70%,rgba(255,246,229,0))}
+.synk-workspace .wj-top-bar[data-on="1"]{opacity:1;transition-duration:.2s}
+.synk-workspace .wj-top-bar[data-on="0"]::after{animation-play-state:paused}
+/* 끝낸 카드 줄: 조각 위 은은한 광택과, 새 조각이 붙을 때 한 번 스치는 빛 */
+.synk-workspace .wj-goo i{background-image:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,0) 62%);overflow:hidden}
+.synk-workspace .wj-goo i::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.55),rgba(255,255,255,0));animation:ws-goo-sheen .9s cubic-bezier(.22,1,.36,1) .25s both;pointer-events:none}
+.synk-workspace .wj-goo.is-melt i::after{display:none}
 
 /* ── 움직임 줄이기: 모든 움직임을 끝 모습으로 바로 옮긴다 ── */
 @media (prefers-reduced-motion:reduce){
   .synk-workspace :is(.ws-side,.ws-tabbar,.ws-subnav,.wj-office) *,.synk-workspace :is(.ws-side,.ws-tabbar,.ws-subnav,.wj-office) *::before,.synk-workspace :is(.ws-side,.ws-tabbar,.ws-subnav,.wj-office) *::after,
   .synk-workspace :is(.ws-side,.ws-side-foot),.wj-island,.wj-island *,body>.wj-bead{transition-duration:0s!important;transition-delay:0s!important;animation-duration:0s!important;animation-delay:0s!important}
   .synk-workspace .ws-side-me:hover{transform:none}
+  .synk-workspace .wj-top-bar::after,.synk-workspace .wj-goo i::after{animation:none!important}
+  .synk-workspace .wj-goo i::after{display:none}
 }

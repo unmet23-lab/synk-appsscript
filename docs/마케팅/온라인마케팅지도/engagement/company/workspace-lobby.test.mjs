@@ -272,7 +272,8 @@ test('night office lower panel: hovered buttons and error lines keep their text 
 // 카드는 폭 · 안쪽 여백 · 가운데 맞춤을 갖고, 로고는 실제 SVG 비율(181:128)로 자리를 잡고, 불러오는 줄이 움직임을 보인다.
 test('the first loading card keeps its words inside the glass card, with the logo at its real ratio and a quiet loading line', () => {
   const html = read('./public/index.html').replace(/\r\n/g, '\n');
-  const card = /<div class="boot-card" role="status" aria-live="polite">([\s\S]*?)<\/div>/.exec(html);
+  // 12-08: 카드 안에 몽글 · 솔리오 무대(<div>)가 들어 있으니 카드는 #app의 닫는 줄까지 읽는다
+  const card = /<div class="boot-card" role="status" aria-live="polite">([\s\S]*?)\n    <\/div>\n  <\/div>/.exec(html);
   assert.ok(card, 'boot card');
   assert.ok(card[1].includes('<img src="/brand-logo.svg" alt="SYNK" class="brand-logo" width="68" height="48">'), 'logo at the 181:128 ratio');
   assert.ok(card[1].includes('<p>워크스페이스를 불러오고 있어요.</p>'), 'the loading words stay as they are');
@@ -294,7 +295,7 @@ test('the first loading card keeps its words inside the glass card, with the log
   };
   const boot = rule('#app.boot-shell .boot-card');
   roomy('#app.boot-shell .boot-card', boot, 24);
-  assert.match(boot, /(?:^|;)width:min\(320px,calc\(100vw - 48px\)\)/, 'card width respects 24px shell padding on both sides');
+  assert.match(boot, /(?:^|;)width:min\(340px,calc\(100vw - 48px\)\)/, 'card width respects 24px shell padding on both sides');
   assert.match(boot, /(?:^|;)border-radius:\d+px/, 'card corners');
   assert.match(boot, /(?:^|;)text-align:center(?:;|$)/, 'centred words');
   assert.match(rule('#app.boot-shell .boot-card .brand-logo'), /height:\d+px/);
@@ -316,3 +317,56 @@ test('the first loading card keeps its words inside the glass card, with the log
   assert.match(shell[1], /gap: 16px;/);
   assert.match(style, /@media \(prefers-reduced-motion: reduce\) \{\s*\.loading-line \{ animation: none; \}\s*\}/);
 });
+
+// 12-08 유호님 「몽글이나 솔리오가 나와서 … 기다리는 시간조차도 따분하지 않게」: 첫 진입 카드의 듀오 무대, 앱 진입 뒤 정렬 맥락 리셋(Release 133 Fable F1),
+// 로그인 사원증의 솔리오(비밀번호 칸에서는 두 눈을 짧은 가로선으로 감는다)
+test('the first loading card stages Mongle and Solio above the logo, keeping the logo, the words and the line', () => {
+  const html = read('./public/index.html').replace(/\r\n/g, '\n');
+  const card = /<div class="boot-card" role="status" aria-live="polite">([\s\S]*?)\n    <\/div>\n  <\/div>/.exec(html)[1];
+  const stage = /<div class="ws-motion-stage" data-actor="duo"[^>]*aria-hidden="true">([\s\S]*?)<\/div>/.exec(card);
+  assert.ok(stage, 'duo stage');
+  assert.ok(card.indexOf('ws-motion-stage') < card.indexOf('class="brand-logo"'), 'the stage sits above the logo');
+  const svg = stage[1];
+  assert.match(svg, /<svg class="ws-char-svg" viewBox="0 0 180 108" aria-hidden="true" focusable="false">/);
+  for (const id of ['ws-boot-mongle-g', 'ws-boot-solio-g', 'ws-boot-solio-rim', 'ws-boot-eye-glow']) assert.ok(svg.includes(`id="${id}"`), id);
+  for (const part of ['ws-m-wrap', 'ws-m-shadow', 'ws-m-eyes', 'ws-s-wrap', 'ws-s-shadow', 'ws-s-eyes', 'ws-duo-sparks']) assert.ok(svg.includes(`class="${part}"`), part);
+  assert.match(svg, /stroke="#F0E8DA" stroke-width="1\.8" stroke-linecap="round" stroke-dasharray="3\.2 4\.2"/, 'cream hand stitches on the hem');
+  assert.ok(svg.includes('fill="#FFF6E5"'), 'warm ivory dot eyes');
+  assert.ok(svg.includes('fill="#121212"'), 'black glass bead eyes');
+  assert.match(svg, /<circle cx="126" cy="44" r="23" fill="url\(#ws-boot-solio-g\)">/, 'Solio floats up right');
+  assert.doesNotMatch(svg, /\sstyle=/, 'no style attribute');
+  for (const keep of ['<img src="/brand-logo.svg" alt="SYNK" class="brand-logo" width="68" height="48">', '<p>워크스페이스를 불러오고 있어요.</p>', '<span class="loading-line" aria-hidden="true"></span>']) assert.ok(card.includes(keep), keep);
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(plain, /#app\.boot-shell \.boot-card\{width:min\(340px,calc\(100vw - 48px\)\);padding:28px 32px 26px;/);
+  assert.match(plain, /#app\.boot-shell \.boot-card \.ws-motion-stage\{width:160px;height:96px;/);
+  assert.ok(plain.includes('#app.boot-shell .boot-card .brand-logo{width:auto;height:44px;margin:-10px 0 -6px;'));
+  assert.ok(plain.includes('#app.boot-shell .boot-card .loading-line{width:132px;max-width:100%;height:3px;border-radius:999px;background:linear-gradient(90deg,rgba(20,20,20,.08) 0%,rgba(230,110,86,.65) 45%,rgba(20,20,20,.45) 55%,rgba(20,20,20,.08) 100%);'));
+  assert.doesNotMatch(plain, /@keyframes/, 'no keyframes in the lobby skin');
+});
+
+test('style.css resets the entered #app grid (F1) and stops every character motion when motion is reduced', () => {
+  const style = read('./public/style.css').replace(/\r\n/g, '\n');
+  const reset = /\n\.boot-shell:has\(> \.synk-workspace, > \.auth-layout, > \.teaching-only-shell\) \{([^}]*)\}/.exec(style);
+  assert.ok(reset, 'entered shell reset');
+  assert.match(reset[1], /align-content: normal;/);
+  assert.match(reset[1], /gap: 0;/);
+  for (const name of ['ws-mongle-hop', 'ws-mongle-curious', 'ws-solio-float', 'ws-solio-scan', 'ws-solio-glance', 'ws-shadow-breathe', 'ws-eye-blink', 'ws-spark-pulse', 'ws-view-in', 'ws-modal-in', 'ws-drawer-in', 'ws-backdrop-in', 'ws-top-bar']) assert.match(style, new RegExp(`@keyframes ${name} \\{`), name);
+  const still = /@media \(prefers-reduced-motion: reduce\) \{\s*\.ws-motion-stage \*,\s*\.ws-loader \*,\s*\.ws-loader-inline \*,\s*\.ws-view-enter,\s*\.ws-top-progress \{\s*animation: none !important;\s*transition: none !important;/.exec(style);
+  assert.ok(still, 'reduced motion stops the characters');
+  // 캐릭터 색은 SVG 속성에만 둔다: 공용 모션 규칙에는 색 속성이 없다(검정 색 층이 뒤집지 않게)
+  const block = style.slice(style.indexOf('.ws-motion-stage {'), style.indexOf('@keyframes ws-mongle-hop'));
+  assert.doesNotMatch(block, /(?:^|[\s;{])(?:color|background(?:-color)?|fill|stroke|border-color):/m, 'no colour declarations in the motion rules');
+});
+
+test('the sign-in card carries a small Solio that looks at the fields and closes its eyes for the password', () => {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(plain, /\.auth-layout \.ws-auth-solio\{position:absolute;top:-6px;right:-6px;width:46px;height:46px;/);
+  assert.match(plain, /\.auth-layout \.auth-card-head:has\(\.ws-auth-solio\) \.eyebrow,[^{]*h1,[^{]*h2\{padding-right:52px\}/, 'the title steps aside for the orb');
+  assert.ok(plain.includes('.auth-layout .ws-auth-solio[data-pose="shy"] .ws-s-blink{animation:none;opacity:0}'));
+  assert.ok(plain.includes('.auth-layout .ws-auth-solio[data-pose="shy"] .ws-s-lids{opacity:1}'));
+  assert.ok(plain.includes('.auth-layout .ws-auth-solio[data-pose="look"] .ws-s-eyes{'));
+  assert.ok(plain.includes('.auth-layout .ws-auth-solio[data-pose="scan"] .ws-s-eyes{animation:ws-solio-scan'));
+  assert.ok(plain.includes('body:has(.synk-workspace) #toast::before{content:"";width:7px;height:7px;border-radius:50%;flex:none;background:currentColor}'), 'the toast dot follows the toast ink without idle animation');
+  assert.ok(plain.includes('body:has(.synk-workspace) #toast.visible::before,body:has(.synk-workspace) #toast.show::before{animation:ws-spark-pulse 1.8s ease-in-out infinite}'), 'the toast dot pulses only when visible');
+});
+

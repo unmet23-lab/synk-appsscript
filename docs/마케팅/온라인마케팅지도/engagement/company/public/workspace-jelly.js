@@ -616,6 +616,191 @@ function wjBind(){
   const refit=()=>{wjDockEdge();if(document.getElementById('ws-office'))wjOfficeLayout();};
   document.fonts?.ready?.then?.(refit);
   document.fonts?.addEventListener?.('loadingdone',refit);
+  wjWatchWaits();
+}
+
+// ── 몽글 · 솔리오 무언 연기(12-08 유호님 「기다리는 시간조차도 따분하지 않게」) ──
+// 그림은 0ms 첫 프레임에 바로 그려지는 인라인 SVG이고, 색은 모두 SVG 그라데이션과 fill · stroke 속성에 둔다(검정 색 층이 CSS 색을 뒤집지 않게).
+// 움직임은 style.css의 @keyframes(ws-*)가 맡는다. 조형 정본: docs/캐릭터/오리지널5종_화보_20261208/가이드.md
+//  - 몽글: 산호 코랄 양모 펠트 종, 4물결 밑단과 크림 실땀, 까만 유리 구슬 눈 둘. 입 · 팔다리 · 눈웃음 없음.
+//  - 솔리오: 무광 새틴 블랙 구, 왼쪽 위 창광 한 점, 아이보리 두 점 눈. 시선을 피할 때는 짧은 가로선.
+// 같은 화면에 여러 장이 떠도 그라데이션 id가 겹치지 않게 부를 때마다 새 번호를 붙인다.
+let wjMotionSeq=0;
+const WJ_ACTORS=['solio','mongle','duo'];
+const WJ_MOODS=['scan','curious','happy','calm','shy'];
+// 몽글 본체(종)와 밑단 실땀. 바닥은 y=99, 가운데는 x=56
+const WJ_MONGLE_BODY='M56 36C74 36 84 52 85 70C86 80 87 87 88 92Q80 99 72 93Q64 99 56 93Q48 99 40 93Q32 99 24 92C25 87 26 80 27 70C28 52 38 36 56 36Z';
+const WJ_MONGLE_STITCH='M83 86.5Q78 92 72 88Q64 92.5 56 88Q48 92.5 40 88Q34 92 29 86.5';
+function wjMongleSvg(id){
+  return `<ellipse class="ws-m-shadow" cx="56" cy="99.5" rx="27" ry="3.6" fill="#5A4000" fill-opacity=".2"></ellipse>`
+    +`<g class="ws-m-wrap"><path d="${WJ_MONGLE_BODY}" fill="url(#${id}mongle-g)"></path>`
+    +`<path d="${WJ_MONGLE_BODY}" fill="url(#${id}mongle-hi)"></path>`
+    +`<path d="${WJ_MONGLE_STITCH}" fill="none" stroke="#F0E8DA" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="3.2 4.2"></path>`
+    +`<g class="ws-m-eyes"><circle cx="48" cy="63" r="3.7" fill="#121212"></circle><circle cx="64" cy="63" r="3.7" fill="#121212"></circle>`
+    +`<circle cx="46.8" cy="61.7" r="1.05" fill="#FFFFFF"></circle><circle cx="62.8" cy="61.7" r="1.05" fill="#FFFFFF"></circle></g></g>`;
+}
+// 솔리오: 가운데 (cx, cy), 반지름 r, 그림자 높이 floor
+function wjSolioSvg(id,cx,cy,r,floor){
+  const f=n=>+n.toFixed(2),k=r/23,ex=6.6*k,ey=cy+1.6*k,lw=f(3.4*k);
+  return `<ellipse class="ws-s-shadow" cx="${cx}" cy="${floor}" rx="${f(r*.72)}" ry="${f(Math.max(2.2,3.2*k))}" fill="#2A1E00" fill-opacity=".16"></ellipse>`
+    +`<g class="ws-s-wrap"><circle class="ws-s-rim-ring" cx="${cx}" cy="${cy}" r="${f(r+.7)}" fill="none" stroke="#FFF6E5" stroke-width="1" stroke-opacity="0"></circle>`
+    +`<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}solio-g)"></circle>`
+    +`<ellipse cx="${f(cx-r*.38)}" cy="${f(cy-r*.46)}" rx="${f(r*.4)}" ry="${f(r*.24)}" transform="rotate(-32 ${f(cx-r*.38)} ${f(cy-r*.46)})" fill="url(#${id}solio-rim)"></ellipse>`
+    +`<g class="ws-s-eyes"><g class="ws-s-blink"><circle cx="${f(cx-ex)}" cy="${f(ey)}" r="${f(4.6*k)}" fill="url(#${id}eye-glow)"></circle><circle cx="${f(cx+ex)}" cy="${f(ey)}" r="${f(4.6*k)}" fill="url(#${id}eye-glow)"></circle>`
+    +`<ellipse cx="${f(cx-ex)}" cy="${f(ey)}" rx="${f(2.4*k)}" ry="${f(3.1*k)}" fill="#FFF6E5"></ellipse><ellipse cx="${f(cx+ex)}" cy="${f(ey)}" rx="${f(2.4*k)}" ry="${f(3.1*k)}" fill="#FFF6E5"></ellipse></g>`
+    +`<path class="ws-s-lids" d="M${f(cx-ex-lw)} ${f(ey+.6*k)}h${f(lw*2)}M${f(cx+ex-lw)} ${f(ey+.6*k)}h${f(lw*2)}" fill="none" stroke="#FFF6E5" stroke-width="${f(2*k)}" stroke-linecap="round" opacity="0"></path></g></g>`;
+}
+function wjCharDefs(id){
+  return `<defs><linearGradient id="${id}mongle-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F28973"></stop><stop offset=".55" stop-color="#E66E56"></stop><stop offset="1" stop-color="#C24E3A"></stop></linearGradient>`
+    +`<radialGradient id="${id}mongle-hi" cx="38%" cy="30%" r="62%"><stop offset="0" stop-color="#FFE9DF" stop-opacity=".34"></stop><stop offset=".6" stop-color="#FFE9DF" stop-opacity="0"></stop><stop offset="1" stop-color="#7A2A1C" stop-opacity=".16"></stop></radialGradient>`
+    +`<radialGradient id="${id}solio-g" cx="35%" cy="28%" r="78%"><stop offset="0" stop-color="#48474D"></stop><stop offset=".55" stop-color="#1E1E22"></stop><stop offset="1" stop-color="#0E0E11"></stop></radialGradient>`
+    +`<radialGradient id="${id}solio-rim" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFFAF2" stop-opacity=".22"></stop><stop offset="1" stop-color="#FFFAF2" stop-opacity="0"></stop></radialGradient>`
+    +`<radialGradient id="${id}eye-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFF6E5" stop-opacity=".38"></stop><stop offset="1" stop-color="#FFF6E5" stop-opacity="0"></stop></radialGradient></defs>`;
+}
+// 둘 사이 호를 따라 숨 쉬는 산호 · 크림 점 셋
+const WJ_SPARKS='<g class="ws-duo-sparks"><circle cx="90" cy="54" r="1.9" fill="#F0806A"></circle><circle cx="97.5" cy="46" r="1.5" fill="#F0E8DA"></circle><circle cx="105" cy="40.5" r="1.7" fill="#F0806A"></circle></g>';
+// actor: solio · mongle · duo, mood: scan · curious · happy · calm · shy. 돌려주는 글은 브라우저가 innerHTML로 다시 적어도 글자 그대로 같다(닫는 태그를 모두 적는다)
+function wjCharSvg(actor,mood){
+  const who=WJ_ACTORS.includes(actor)?actor:'solio',how=WJ_MOODS.includes(mood)?mood:'calm';
+  const id=`ws-c${++wjMotionSeq}-`;
+  let box='0 0 64 64',body='';
+  if(who==='mongle'){box='18 26 76 80';body=wjMongleSvg(id);}
+  else if(who==='duo'){box='0 0 180 108';body=wjMongleSvg(id)+WJ_SPARKS+wjSolioSvg(id,126,44,23,99.5);}
+  else body=wjSolioSvg(id,32,27,20,58.5);
+  return `<span class="ws-motion-stage" data-actor="${who}" data-mood="${how}" aria-hidden="true"><svg class="ws-char-svg" viewBox="${box}" aria-hidden="true" focusable="false">${wjCharDefs(id)}${body}</svg></span>`;
+}
+
+// ── 기다리는 자리 자동 승격: 이미 있는 대기 · 불러오기 · 연결 확인 글 앞에 몽글 · 솔리오를 끼운다(글과 role="status"는 그대로) ──
+// size: stage(카드 · 섹션 가운데), inline(상태 줄 앞 작은 아이콘), boot(입구 · 연결 확인 카드 위 듀오)
+const WJ_WAIT_TEXT=/(?:불러오고\s*있|불러오는\s*중|확인하고\s*있|확인하는\s*중|준비하고\s*있|준비\s*중|읽고\s*있|읽는\s*중)/;
+const WJ_WAIT_SKIP=/못했|실패|오류|다시\s*(?:시도|불러|확인)/;
+const wjIsWaitText=text=>{const s=String(text||'');return WJ_WAIT_TEXT.test(s)&&!WJ_WAIT_SKIP.test(s);};
+const WJ_WAIT=[
+  {sel:'.loading-panel',actor:'solio',mood:'scan',size:'stage',line:true},
+  {sel:'.wr-loading,.mt-loading',actor:'mongle',mood:'curious',size:'stage'},
+  {sel:'.hub-loading,.crm-empty[role="status"],.grants-feedback[role="status"],.community-feedback[role="status"],.directory-feedback[role="status"],.admin-status-box.is-loading,.next-status[role="status"]',actor:'solio',mood:'scan',size:'inline',text:true},
+  {sel:'#app.boot-shell .initial-loading,.synk-id-mask-note',actor:'duo',mood:'calm',size:'boot'},
+];
+function wjEnhanceWaitStates(root){
+  const host=root||(wjHas?document:null);
+  if(!host||typeof host.querySelectorAll!=='function')return 0;
+  let added=0;
+  for(const rule of WJ_WAIT){
+    for(const el of host.querySelectorAll(rule.sel)){
+      const existing=el.querySelector?.('.ws-motion-stage')||null;
+      if(rule.text&&!wjIsWaitText(el.textContent)){
+        if(existing){existing.remove?.();if(el.dataset)delete el.dataset.wjMotion;}
+        continue;
+      }
+      if(existing)continue;
+      const art=wjCharSvg(rule.actor,rule.mood).replace('class="ws-motion-stage"',`class="ws-motion-stage" data-size="${rule.size}"`);
+      const line=rule.line?el.querySelector?.(':scope>.loading-line'):null;
+      if(line)line.insertAdjacentHTML('beforebegin',art);else el.insertAdjacentHTML('afterbegin',art);
+      if(el.dataset)el.dataset.wjMotion='1';
+      added++;
+    }
+  }
+  return added;
+}
+
+// ── 로그인 사원증의 솔리오: 입력칸을 따라 보고, 비밀번호 칸에서는 두 눈을 짧은 가로선으로 감아 시선을 피한다 ──
+const wjIsField=node=>Boolean(node)&&/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName||'')&&!/^(hidden|checkbox|radio|submit|button)$/i.test(node.type||'');
+const wjIsSecret=node=>wjIsField(node)&&String(node.type||'').toLowerCase()==='password';
+function wjAuthPose(card,pose){
+  const solio=card?.querySelector?.('.ws-auth-solio');if(!solio)return '';
+  const busy=Boolean(card.querySelector?.('button[type="submit"]:disabled'));
+  const next=busy?'scan':pose;
+  if(solio.dataset.pose!==next)solio.dataset.pose=next;
+  return next;
+}
+function wjAuthSyncFocus(card){
+  const a=card?.ownerDocument?.activeElement;
+  return wjAuthPose(card,wjIsField(a)&&card.contains?.(a)?(wjIsSecret(a)?'shy':'look'):'idle');
+}
+function wjEnhanceAuth(root){
+  const host=root||(wjHas?document:null);
+  if(!host||typeof host.querySelectorAll!=='function')return 0;
+  let added=0;
+  for(const card of host.querySelectorAll('.auth-layout .auth-form-card')){
+    const head=card.querySelector('.auth-card-head');
+    if(head&&!card.querySelector('.ws-auth-solio')){
+      head.insertAdjacentHTML('afterbegin',`<span class="ws-auth-solio" data-pose="idle" aria-hidden="true">${wjCharSvg('solio','calm')}</span>`);
+      added++;
+    }
+    if(!card._wjAuth){
+      card._wjAuth=true;
+      card.addEventListener('focusin',event=>{const t=event.target;if(wjIsField(t))wjAuthPose(card,wjIsSecret(t)?'shy':'look');});
+      card.addEventListener('focusout',event=>{const next=event.relatedTarget;if(wjIsField(next)&&card.contains?.(next))return;wjAuthPose(card,'idle');});
+      card.addEventListener('submit',()=>{
+        const solio=card.querySelector('.ws-auth-solio');if(solio)solio.dataset.pose='scan';
+        // 인라인 검증 실패로 단추가 잠기지 않으면 다음 프레임에 현재 초점 자세로 되돌린다(Fable F4)
+        const sync=()=>{if(!card.querySelector?.('button[type="submit"]:disabled'))wjAuthSyncFocus(card);};
+        if(typeof requestAnimationFrame==='function')requestAnimationFrame(sync);else if(typeof setTimeout==='function')setTimeout(sync,0);
+      });
+      // 보내는 동안 단추가 잠기고 풀리는 것만 본다
+      if(typeof MutationObserver==='function'){
+        new MutationObserver(()=>{if(card.querySelector('.ws-auth-solio'))wjAuthSyncFocus(card);}).observe(card,{subtree:true,attributes:true,attributeFilter:['disabled']});
+      }
+    }
+    wjAuthSyncFocus(card);
+  }
+  return added;
+}
+
+// ── 상단 초슬림 진행 띠: 화면 안에 기다리는 표시가 하나라도 보이면 켜고, 모두 사라지면 옅게 끈다(fetch는 건드리지 않고 DOM만 본다) ──
+const WJ_BUSY='.loading-panel,.wr-loading,.hub-loading,.mt-loading,.admin-status-box.is-loading,[aria-busy="true"]';
+const wjShown=node=>Boolean(node)&&(node.offsetParent!==null||(typeof node.getClientRects==='function'&&node.getClientRects().length>0));
+let wjTopBarRaf=0,wjTopBarBusy=false;
+function wjTopProgress(){
+  if(!wjHas)return;
+  const shell=document.querySelector('.app-shell.synk-workspace');if(!shell)return;
+  let busy=false;
+  for(const node of document.querySelectorAll(`#app ${WJ_BUSY.split(',').join(',#app ')},#overlay .loading-panel`))if(wjShown(node)){busy=true;break;}
+  if(!busy)for(const node of document.querySelectorAll('#app .next-status[role="status"]'))if(wjShown(node)&&wjIsWaitText(node.textContent)){busy=true;break;}
+  wjTopBarBusy=busy;
+  if(wjTopBarRaf&&typeof cancelAnimationFrame==='function'){cancelAnimationFrame(wjTopBarRaf);wjTopBarRaf=0;}
+  let bar=shell.querySelector(':scope>.wj-top-bar');
+  if(!bar){if(!busy)return;bar=document.createElement('div');bar.className='wj-top-bar ws-top-progress';bar.setAttribute('aria-hidden','true');bar.dataset.on='0';shell.prepend(bar);}
+  const on=busy?'1':'0';
+  if(bar.dataset.on!==on){
+    if(busy&&typeof requestAnimationFrame==='function'){wjTopBarRaf=requestAnimationFrame(()=>{wjTopBarRaf=0;if(wjTopBarBusy&&bar.isConnected!==false)bar.dataset.on='1';});}
+    else bar.dataset.on=on;
+  }
+}
+
+// ── 화면 전환: 다른 화면으로 옮겼을 때만 본문이 한 번 옅게 들어선다(같은 화면의 폴링 다시 그리기에서는 깜빡이지 않는다) ──
+let wjViewKey=null;
+function wjViewEnter(shell){
+  const main=shell?.querySelector('.workspace-main');if(!main)return;
+  const sub=shell.querySelector('.ws-subnav-tab[aria-current="page"]');
+  const key=[shell.dataset.view||'',shell.dataset.homeSection||'',sub?wjTargetKey(sub):''].join('|');
+  const moved=wjViewKey!==null&&key!==wjViewKey;wjViewKey=key;
+  if(!moved||wjReduced())return;
+  main.classList.remove('ws-view-enter');void main.offsetWidth;main.classList.add('ws-view-enter');
+  main.addEventListener('animationend',()=>main.classList.remove('ws-view-enter'),{once:true});
+}
+
+// ── 지켜보기: #app · #overlay · body에 새로 그려진 기다리는 자리만 한 프레임에 한 번 모아 맞춘다 ──
+// 이미 승격한 자리(data-wj-motion, .ws-motion-stage)는 건너뛰므로 끼워 넣기가 다시 지켜보기를 부르지 않는다.
+let wjWaitRaf=0;
+function wjWaitTick(){
+  wjWaitRaf=0;
+  wjEnhanceWaitStates(document);wjEnhanceAuth(document);wjTopProgress();
+}
+function wjOnMutate(records){
+  // 열린 창 안을 새 창으로 갈아 끼울 때(불러오는 창 → 내용 창)는 등장 움직임을 다시 쓰지 않는다
+  for(const record of records){
+    if(record.target?.id!=='overlay'||!record.addedNodes.length||!record.removedNodes.length)continue;
+    const had=[...record.removedNodes].some(node=>node.classList?.contains('modal-backdrop'));
+    if(had)for(const node of record.addedNodes)if(node.classList?.contains('modal-backdrop'))node.dataset.wjSwap='1';
+  }
+  if(wjWaitRaf||typeof requestAnimationFrame!=='function')return;
+  wjWaitRaf=requestAnimationFrame(wjWaitTick);
+}
+function wjWatchWaits(){
+  if(!wjHas||typeof MutationObserver!=='function'||!document.body)return;
+  new MutationObserver(wjOnMutate).observe(document.body,{childList:true,subtree:true});
+  wjWaitTick();
 }
 
 // ── 화면을 새로 그린 뒤(workspace.js의 syncWorkspaceToolsDrawer 끝에서 부른다) ──
@@ -626,6 +811,7 @@ function wjAfterRender(){
   wjPillsSync(shell);
   wjFootSync(shell);
   wjDockReveal();wjDockEdge();
+  wjViewEnter(shell);wjEnhanceWaitStates(shell);wjTopProgress();
   const office=document.getElementById('ws-office');
   if(office&&!office._wj&&typeof workspaceTurnModel==='function'){
     let model=null;try{model=workspaceTurnModel();}catch{}

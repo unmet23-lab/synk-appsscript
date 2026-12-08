@@ -616,15 +616,24 @@ function wsCardInner(item,model){
     +`<div class="wj-bd"><div class="wj-tx">`
     +`<p class="wj-flag${item.rank<2?'':' is-calm'}"><i aria-hidden="true"></i><span>${escape(wsFlagText(item,model.today)||room.job)}</span></p><h2 class="wj-title">${escape(item.title)}</h2>${body?`<p class="wj-body">${escape(body)}</p>`:''}${wsCardLinks(item)}${wsCardActsHtml(item)}</div></div>`;
 }
+// 빈 자리의 무언 연기(12-08): 확인 중은 솔리오가 살피고, 못 불러오면 몽글이 갸웃하고, 다 끝내면 둘이 반긴다.
+// workspace-jelly.js가 없는 곳(시험 · Node)에서는 빈 글이다. 같은 자리는 같은 그림 글을 다시 써서 다시 그리기 비교가 흔들리지 않는다
+const wsCharArtCache=new Map();
+function wsCharArt(slot,actor,mood){
+  if(typeof wjCharSvg!=='function')return '';
+  const key=`${slot}:${actor}:${mood}`;
+  if(!wsCharArtCache.has(key))wsCharArtCache.set(key,wjCharSvg(actor,mood));
+  return wsCharArtCache.get(key);
+}
 // 넘길 카드가 없을 때: 확인 중 · 못 불러옴은 그 까닭을, 오늘 끝낸 카드가 있으면 그 카드가 꽂힌 유리 지갑을, 아무것도 없으면 빈 자리 안내를 둔다
 function wsDeckBlankHtml(model){
   const room=wsOfficeRoom(),groups=room?WS_ROOM_GROUPS[room]:WS_TURN_GROUPS,{failed,loading}=wsTurnState(model,groups),done=wsDoneList(room);
-  if(loading.length||failed.length)return `<li class="wj-blank"><p class="wj-blank-t">${escape(wsEmptyText(model,groups,Boolean(room)))}</p><p class="wj-blank-d">${loading.length?escape(wsWaitText(loading)):'「다시」를 눌러 불러와 주세요. 0개라는 뜻이 아니에요.'}</p></li>`;
+  if(loading.length||failed.length)return `<li class="wj-blank">${loading.length?wsCharArt('deck','solio','scan'):wsCharArt('deck','mongle','curious')}<p class="wj-blank-t">${escape(wsEmptyText(model,groups,Boolean(room)))}</p><p class="wj-blank-d">${loading.length?escape(wsWaitText(loading)):'「다시」를 눌러 불러와 주세요. 0개라는 뜻이 아니에요.'}</p></li>`;
   if(done.length){
     const shown=done.slice(-12);
     return `<li class="wj-wallet" aria-label="${room?'이 방에서 ':'오늘 '}끝낸 카드 ${done.length}장"><ul class="wj-fan" data-n="${shown.length}" aria-hidden="true">${shown.map((entry,i)=>`<li data-room="${escape(entry.room)}" data-i="${i}"><span class="wj-fan-card"><i class="wj-dot" data-room="${escape(entry.room)}" aria-hidden="true"></i><span class="wj-fan-code">${escape(WS_ROOMS.find(r=>r.id===entry.room)?.job||'')}</span><span class="wj-fan-lines" aria-hidden="true"><i></i><i></i></span></span></li>`).join('')}</ul><div class="wj-wallet-tx"><p>새 일이 오면 맨 앞에 한 장이 놓여요.</p></div></li>`;
   }
-  return `<li class="wj-blank is-clear"><p class="wj-blank-t">${room?'이 방에는 지금 손댈 일이 없어요':'지금 손댈 일이 없어요'}</p><p class="wj-blank-d">새 일이 오면 여기에 맨 앞 카드로 놓여요.</p></li>`;
+  return `<li class="wj-blank is-clear">${wsCharArt('deck','duo','happy')}<p class="wj-blank-t">${room?'이 방에는 지금 손댈 일이 없어요':'지금 손댈 일이 없어요'}</p><p class="wj-blank-d">새 일이 오면 여기에 맨 앞 카드로 놓여요.</p></li>`;
 }
 function wsOfficeOpsApprovalLine(){
   if(wsOfficeRoom()||typeof isDemoMode==='function'&&isDemoMode())return '';
@@ -842,7 +851,8 @@ function wsDetailEmptyHtml(model){
   const room=workspaceInbox.room,groups=room?WS_ROOM_GROUPS[room]:WS_TURN_GROUPS,{failed,loading}=wsTurnState(model,groups);
   const title=loading.length?wsLoadingTitle(loading):failed.length?'불러오지 못한 일이 있어요':room?'이 방에는 지금 손댈 일이 없어요':'다 끝냈어요';
   const lead=loading.length?wsWaitText(loading):failed.length?'왼쪽 목록에서 「다시」를 눌러 주세요. 0개라는 뜻이 아니에요.':'새로 들어오면 여기에 바로 열려요.';
-  return `<div class="ws-dpad"><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${title}</h2><p class="ws-d-lead">${lead}</p>${room||loading.length||failed.length?'':'<div class="ws-acts"><a class="ws-btn ws-btn-line" href="/?tab=home" data-action="ws-office">사무실로</a></div>'}</div>`;
+  const art=loading.length?wsCharArt('detail','solio','scan'):failed.length?wsCharArt('detail','mongle','curious'):wsCharArt('detail','duo','happy');
+  return `<div class="ws-dpad">${art}<h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${title}</h2><p class="ws-d-lead">${lead}</p>${room||loading.length||failed.length?'':'<div class="ws-acts"><a class="ws-btn ws-btn-line" href="/?tab=home" data-action="ws-office">사무실로</a></div>'}</div>`;
 }
 function wsDetailHtml(item,model){
   if(!item)return wsDetailEmptyHtml(model);
