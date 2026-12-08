@@ -390,7 +390,7 @@ const unsubscribe = window.synkDesktop.onClientsChanged(clients => {});
 
 플랫폼 렌더러는 외부 네트워크 연결과 iframe을 허용하지 않으며 계정·설치 기능은 허용된 main-process 브리지를 사용한다. WORLD의 연결된 학습 기록은 같은 origin의 `application/json` Blob 및 정해진 파일 이름으로 **최대 32 MiB**까지 저장할 수 있다. 메신저 첨부파일 저장과 마이크·카메라 권한은 아직 별도 허용 흐름을 구현하지 않았다. OAuth는 기본 브라우저와 일회성 loopback 콜백을 사용하며 운영자 공개 설정·클라이언트 등록이 필요하다.
 
-아이콘은 기존 승인 자산을 색·모양 변경 없이 흰 바탕에 배치해 PNG·ICO·ICNS로 변환했다. [원본 경로·해시 기록](assets/sources.json), [변환 도구](tools/icons.cjs)에 재현 방법이 있다. 플랫폼은 SYNK 로고, WORLD는 책, 메신저는 노트북 자산을 사용한다.
+아이콘은 [원본 경로·해시 기록](assets/sources.json)과 [변환 도구](tools/icons.cjs)로 PNG·ICO·ICNS를 생성한다. 플랫폼은 솔리오 검정 구(점 눈), WORLD와 메신저는 2026-12-09 블레이드 패싯 옵시디언 정본 SVG(`docs/디자인/브랜드로고_정본_20261209/desktop-icons/`)를 사용한다.
 
 ## 2026-10-02 개발판 재현과 Mac 빌드 이력
 
