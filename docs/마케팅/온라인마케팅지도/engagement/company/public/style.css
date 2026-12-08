@@ -315,8 +315,8 @@ textarea:disabled {
 
 .brand-logo {
   display: block;
-  width: 52px;
-  height: auto;
+  width: auto;
+  height: 24px;
 }
 
 /* Boot shell */

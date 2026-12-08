@@ -35,8 +35,8 @@
   color: var(--ws-ink);
 }
 .ws-side-brand .brand-logo {
-  width: 46px;
-  height: auto;
+  width: auto;
+  height: 22px;
 }
 .ws-side-brand span {
   padding-top: 4px;
@@ -899,7 +899,8 @@
   }
 
   .ws-side-brand .brand-logo {
-    width: 40px;
+    width: 52px;
+    height: auto;
   }
 
   .ws-side-brand span,
