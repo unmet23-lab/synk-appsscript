@@ -10,13 +10,14 @@
 <style>
 /* 홈: 시안 나(Lando Norris, Awwwards 올해의 사이트 2025)의 짜임 — 화면을 채운 선언문과 장면 띠, 아래 두 이름이 좌우 두 문 */
 .say{position:relative;min-height:100vh;background:#0b0b0b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:110px 48px 120px;text-align:center}
-/* 첫 문구는 유호님이 직접 주신 두 줄 선언문과 받침 한 줄이다(12-08 밤 「이걸로 바꿔줘」). 주신 줄 바꿈을 지키도록 줄마다 블록으로 두고,
-   두 줄이 첫 화면을 채우도록 글자를 키운다. 높이가 낮은 노트북 화면에서도 장면 띠까지 첫 화면에 들도록 높이(vh)로도 묶는다.
-   휴대폰에서는 둘째 줄이 「가장 빠르게 / 흡수됩니다.」로 한 번 더 나뉜다 */
-.say h1{font-family:var(--kr);font-weight:300;font-size:clamp(44px,min(8.2vw,13vh),132px);line-height:1.08;letter-spacing:-.05em}
-.say h1>span{display:block;text-wrap:balance}
-.say h1 b{font-weight:800;white-space:nowrap}
-.say .sub{font-family:var(--kr);font-size:clamp(17px,1.75vw,26px);font-weight:500;line-height:1.4;letter-spacing:-.02em;color:rgba(255,255,255,.72);margin-top:clamp(18px,3.2vh,34px)}
+/* 첫 문구는 유호님이 직접 주신 두 줄 선언문과 받침 한 줄이다(12-08 밤). 유호님 수정 요청대로 선언문은 PC와 휴대폰 모두 두 줄로 고정하고
+   첫 줄은 가는 흰 글씨, 둘째 줄은 굵은 흰 글씨로 무게를 싣는다. 받침은 확실히 작은 연회색 한 줄로 충분히 띄운다.
+   둘째 줄이 어느 폭에서도 한 줄에 들도록 글자 크기를 화면 폭에서 좌우 여백을 뺀 값으로도 묶고, 낮은 노트북 화면을 위해 높이(vh)로도 묶는다 */
+.say h1{font-family:var(--kr);font-size:min(8.2vw,13vh,132px);line-height:1.12;letter-spacing:-.05em;color:#fff}
+.say h1>span{display:block;white-space:nowrap}
+.say h1 .l1{font-weight:300}
+.say h1 .l2{font-weight:700}
+.say .sub{font-family:var(--kr);font-size:clamp(17px,1.7vw,26px);font-weight:400;line-height:1.4;letter-spacing:-.02em;color:#a8a8a8;white-space:nowrap;margin-top:clamp(30px,5.2vh,56px)}
 .reel{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:100%;max-width:1344px;margin-top:52px;text-align:left}
 .reel a{display:block}
 .reel img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:6px;outline:1px solid rgba(255,255,255,.1);outline-offset:-1px;transition:opacity .3s}
@@ -63,8 +64,9 @@
   .reel{display:flex;overflow-x:auto;margin:36px -22px 0;padding:0 22px;width:auto;max-width:none;align-self:stretch;scrollbar-width:none}
   .reel::-webkit-scrollbar{display:none}
   .reel figure{flex:none;width:58vw}
-  .say h1{font-size:13vw;line-height:1.1}
-  .say .sub{font-size:clamp(16px,4.6vw,24px);margin-top:20px}
+  /* 둘째 줄(굵게)은 글자 크기의 약 8.9배 폭이다. 좌우 여백 44px을 뺀 폭에 여유를 두고 맞춘다 */
+  .say h1{font-size:calc((100vw - 44px) / 9.3)}
+  .say .sub{font-size:min(4.8vw,22px);margin-top:28px}
   .gate{display:flex;flex-direction:column;height:auto;min-height:0}
   .side{height:46vh;min-height:280px}
   .side.l{order:1}
@@ -85,7 +87,7 @@
     <a class="logo" href="index.html" aria-label="synk 홈">synk</a>
     <nav><a href="ent.html">엔터테인먼트</a><a href="shift.html">SHIFT</a><a href="#">SYNK 소개</a><span class="lang"><b>한글</b><a href="#">ENG</a><a href="#">MN</a></span></nav>
   </header>
-  <h1 data-copy="A"><span><b>즐거울 때,</b></span> <span>가장 빠르게 <b>흡수됩니다</b>.</span></h1>
+  <h1 data-copy="A"><span class="l1">즐거울 때,</span> <span class="l2">가장 빠르게 흡수됩니다.</span></h1>
   <p class="sub" data-copy="A2">지식을 경험으로, 경험을 체화로.</p>
   <div class="reel" aria-label="SYNK가 만든 장면">
     <figure><a href="ent.html#artist"><img src="../img/ent-opalin.webp" alt="돌계단에 선 버추얼 아이돌 오팔린 네 사람"></a><figcaption>버추얼 아이돌 오팔린</figcaption></figure>
