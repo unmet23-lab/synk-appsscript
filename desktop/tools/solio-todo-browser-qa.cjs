@@ -71,7 +71,7 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
 
     // 0. 첫 화면은 원클릭 콕핏이다(다크 기본이라 로비 덮개 없이 순흑 무대 위). 카드는 아직 서지 않고, 젤리 탭은 원클릭 · 사무실 둘이다
     let s = await settle(x => x.cockpit && x.seg);
-    check('first 0 Solio opens on 점검실 원클릭 with the 점검실 · 사무실 · 커스텀 groove, only the 점검실 sub tabs and no card yet', s.cockpit && !s.card && !s.bar && s.lobby === '' && s.seg?.join('|') === '*점검실|사무실|커스텀' && s.sub?.[0] === '*점검실 원클릭' && !s.sub.includes('일감 확인') && s.rooms.join('|') === 'solio-oneclick', s);
+    check('first 0 Solio opens on 점검실 원클릭 with the 점검실 · 사무실 · 디자인실 · 커스텀 groove, only the 점검실 sub tabs and no card yet', s.cockpit && !s.card && !s.bar && s.lobby === '' && s.seg?.join('|') === '*점검실|사무실|디자인실|커스텀' && s.sub?.[0] === '*점검실 원클릭' && !s.sub.includes('일감 확인') && s.rooms.join('|') === 'solio-oneclick', s);
     // 1. 머리의 「사무실」을 누르면 처음에는 하위 탭 「일감 확인」이 열리고 1순위 카드가 선다. 오른쪽에 오늘 끝낸 일, 카드 위에 사무실 하위 탭 줄. 「그만하기」는 없다
     const g1 = await goRoom(w, 'todo', 'first 1');
     s = await settle(x => x.card && x.say.startsWith('한가람') && x.done && x.seg && x.sub);
@@ -81,7 +81,7 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
       && s.acts.join('|') === '*메일에 넣어 열기|초안 복사|사무실에서 보기' && s.backs === 1 && !s.stop
       // 뒤 카드는 한 장만 선다(solio-lobby.css, 시안 A · B). 일하는 AI 직원 수는 오른쪽 「지금 돌아가는 내 팀」 카드가 말하고 끝낸 일 칸의 같은 줄은 접는다(카본 맹검 V1)
       && s.done && s.doneN === '8' && s.doneRows.length === 6 && s.doneAll === '끝낸 일 모두 보기8' && s.doneAi === '' && /^AI 직원 .+ 일하고 있습니다/.test(s.team)
-      && s.seg?.join('|') === '점검실|*사무실|커스텀' && s.sub?.join('|') === SUB_TODO
+      && s.seg?.join('|') === '점검실|*사무실|디자인실|커스텀' && s.sub?.join('|') === SUB_TODO
       && s.subBox && s.cardBox && s.cardBox.t >= s.subBox.b, { g1, s });
     check('first 1b the finished list runs latest first and the card sits left of it at 1440', s.doneBox && s.cardBox && s.doneBox.l >= s.cardBox.r + 40 && s.doneBox.t <= s.cardBox.t + 4
       && s.doneRows.map(r => r.slice(0, 5)).every((t, i, a) => i === 0 || a[i - 1] >= t) && s.doneRows.some(r => r.includes('구독 계정 3개의 남은 양을 읽었습니다.')), s);
@@ -127,7 +127,7 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     await click(w, q('.here-name'));
     s = await settle(x => x.fanRooms.length > 0 && x.lobby === '');
     await wait(500);
-    const want = ['점검실', '*사무실', '커스텀'];
+    const want = ['점검실', '*사무실', '디자인실', '커스텀'];
     check('first 6 the fan lists Solio’s axes with 사무실 marked, and the lobby steps aside', s.fanRooms.join('|') === want.join('|') && s.lobby === '' && !s.card, s);
     await capture(w, 'first-fan-1440');
     // 7. 사업계획서: 모든 회원의 원클릭 방이 열린다(12-02). 12-06부터 사무실 하위 탭 「사업계획서」가 입구다. 사무실 계정이어도 기획부 작업 화면이 아니고,
@@ -135,24 +135,24 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     const g7 = await goRoom(w, 'bizplan', 'todo 7');
     s = await settle(x => x.biz && x.bizKind === 'empty');
     check('first 7 the 사업계획서 sub tab opens the one-click plan room, not the office plan screen, under the sub tabs with the focus kept on the tab',
-      JSON.stringify(g7.path) === '["subnav:bizplan"]' && s.biz && s.bizKind === 'empty' && s.rooms.join('|') === 'solio-bizplan' && !s.feature && !s.card && s.seg?.join('|') === '점검실|*사무실|커스텀'
+      JSON.stringify(g7.path) === '["subnav:bizplan"]' && s.biz && s.bizKind === 'empty' && s.rooms.join('|') === 'solio-bizplan' && !s.feature && !s.card && s.seg?.join('|') === '점검실|*사무실|디자인실|커스텀'
       && s.sub?.join('|') === SUB_OF('사업계획서') && s.subFocus === 'bizplan' && s.lobby === '' && s.heading === '사업계획서' && !s.bizBack && s.bizBox && s.subBox && s.bizBox.t >= s.subBox.b, { g7, s });
     await capture(w, 'first-bizplan-1440');
     // 8. 하위 탭: 일감 확인 → 카드, AI 직원 → 지금 사무실 방 그대로. 머리의 원클릭 → 콕핏, 다시 사무실 → 마지막에 본 하위 탭(AI 직원)
     await pressReachable(w, SUB('todo'));
     s = await settle(x => x.card && x.lobby === 'todo');
-    check('first 8 일감 확인 in the sub tabs comes back to the card and keeps the focus on the tab', s.card && s.lobby === 'todo' && s.seg?.join('|') === '점검실|*사무실|커스텀' && s.sub?.join('|') === SUB_TODO && s.subFocus === 'todo' && s.say === '「주간 보고 쓰기」 일이 멈춰 있습니다.', s);
+    check('first 8 일감 확인 in the sub tabs comes back to the card and keeps the focus on the tab', s.card && s.lobby === 'todo' && s.seg?.join('|') === '점검실|*사무실|디자인실|커스텀' && s.sub?.join('|') === SUB_TODO && s.subFocus === 'todo' && s.say === '「주간 보고 쓰기」 일이 멈춰 있습니다.', s);
     await pressReachable(w, SUB('office'));
     s = await settle(x => x.rooms.includes('solio-office') && !x.feature);
     s = await settle(x => x.jelly === true, 30, 60);
-    check('first 8b AI 직원 opens today’s office room as it is, the jelly pill sits under 사무실 and 다음 일 waits in the header', s.rooms.includes('solio-office') && !s.card && s.seg?.join('|') === '점검실|*사무실|커스텀' && s.sub?.join('|') === SUB_OF('AI 직원') && s.subFocus === 'office' && s.jelly === true && s.lobby === '' && s.bar && s.go === '다음 일', s);
+    check('first 8b AI 직원 opens today’s office room as it is, the jelly pill sits under 사무실 and 다음 일 waits in the header', s.rooms.includes('solio-office') && !s.card && s.seg?.join('|') === '점검실|*사무실|디자인실|커스텀' && s.sub?.join('|') === SUB_OF('AI 직원') && s.subFocus === 'office' && s.jelly === true && s.lobby === '' && s.bar && s.go === '다음 일', s);
     await capture(w, 'first-office-1440');
     await pressReachable(w, SEG('oneclick'));
     s = await settle(x => x.cockpit && x.sub?.[0] === '*점검실 원클릭' && x.jelly === true);
-    check('first 8c 점검실 in the groove shows the cockpit and swaps in the 점검실 sub tabs', s.cockpit && !s.card && s.seg?.join('|') === '*점검실|사무실|커스텀' && s.sub?.[0] === '*점검실 원클릭' && !s.sub.includes('일감 확인') && s.jelly === true, s);
+    check('first 8c 점검실 in the groove shows the cockpit and swaps in the 점검실 sub tabs', s.cockpit && !s.card && s.seg?.join('|') === '*점검실|사무실|디자인실|커스텀' && s.sub?.[0] === '*점검실 원클릭' && !s.sub.includes('일감 확인') && s.jelly === true, s);
     await pressReachable(w, SEG('office'));
     s = await settle(x => x.rooms.includes('solio-office') && x.sub);
-    check('first 8d 사무실 again comes back to the last sub tab (AI 직원)', s.rooms.includes('solio-office') && !s.cockpit && s.seg?.join('|') === '점검실|*사무실|커스텀' && s.sub?.join('|') === SUB_OF('AI 직원'), s);
+    check('first 8d 사무실 again comes back to the last sub tab (AI 직원)', s.rooms.includes('solio-office') && !s.cockpit && s.seg?.join('|') === '점검실|*사무실|디자인실|커스텀' && s.sub?.join('|') === SUB_OF('AI 직원'), s);
     // 8e. 커스텀(셋째 머리 탭, 12-07): 일감 확인을 담아 열면 카드가 서도 커스텀 탭과 「커스텀의 방」 하위 탭이 남고, 사무실은 커스텀 전의 하위 탭(AI 직원)을 기억한다
     const CM = k => `#portal-entry [data-room="solio-custom"] [data-cmenu="${k}"]`;
     await pressReachable(w, SEG('custom'));
@@ -161,13 +161,13 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     await pressReachable(w, '#portal-entry [data-room="solio-custom"] .cmenu-prow[data-key="todo"]');
     await pressReachable(w, CM('done'));
     s = await settle(x => x.rooms.includes('solio-custom') && x.sub?.[0] === '*커스텀 목록');
-    check('first 8e 커스텀 shows only the picked 일감 확인 with the sub tabs 커스텀 목록 · 일감 확인', s.seg?.join('|') === '점검실|사무실|*커스텀' && s.sub?.join('|') === '*커스텀 목록|일감 확인' && !s.card && !s.cockpit, s);
+    check('first 8e 커스텀 shows only the picked 일감 확인 with the sub tabs 커스텀 목록 · 일감 확인', s.seg?.join('|') === '점검실|사무실|디자인실|*커스텀' && s.sub?.join('|') === '*커스텀 목록|일감 확인' && !s.card && !s.cockpit, s);
     await pressReachable(w, '#portal-entry [data-room="solio-custom"] .cmenu-row[data-key="todo"]');
     s = await settle(x => x.card && x.lobby === 'todo');
-    check('first 8f a 커스텀 row opens the card at once and the 커스텀 tab and sub tabs stay', s.card && s.seg?.join('|') === '점검실|사무실|*커스텀' && s.sub?.join('|') === '커스텀 목록|*일감 확인', s);
+    check('first 8f a 커스텀 row opens the card at once and the 커스텀 tab and sub tabs stay', s.card && s.seg?.join('|') === '점검실|사무실|디자인실|*커스텀' && s.sub?.join('|') === '커스텀 목록|*일감 확인', s);
     await pressReachable(w, SEG('office'));
     s = await settle(x => x.rooms.includes('solio-office') && x.sub);
-    check('first 8g 사무실 after 커스텀 still comes back to AI 직원, not the card opened inside 커스텀', s.rooms.includes('solio-office') && !s.card && s.seg?.join('|') === '점검실|*사무실|커스텀' && s.sub?.join('|') === SUB_OF('AI 직원'), s);
+    check('first 8g 사무실 after 커스텀 still comes back to AI 직원, not the card opened inside 커스텀', s.rooms.includes('solio-office') && !s.card && s.seg?.join('|') === '점검실|*사무실|디자인실|커스텀' && s.sub?.join('|') === SUB_OF('AI 직원'), s);
     await pressReachable(w, SEG('custom'));
     s = await settle(x => x.rooms.includes('solio-custom'));
     await pressReachable(w, CM('edit')); await pressReachable(w, CM('clear'));

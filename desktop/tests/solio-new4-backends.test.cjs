@@ -117,7 +117,7 @@ test('prefs: prompt guidance follows the chosen style and permission and is sile
 
 test('prefs: the custom menu is saved per member, strictly checked, normalised on read and never marks the style or permission as chosen', async () => {
   const {CUSTOM_MENU_KEYS, normalise} = require('../src/solio-user-prefs.cjs');
-  assert.equal(CUSTOM_MENU_KEYS.length, 28, '12-08 SYNK Calm까지 28개');
+  assert.equal(CUSTOM_MENU_KEYS.length, 34, '12-08 디자인실 6방(브랜드 팩 포함) · SYNK Calm까지 34개');
   assert.ok(Object.isFrozen(CUSTOM_MENU_KEYS));
   const userData = temp(), a = auth();
   const prefs = createSolioUserPrefs({userData, getAuthState: a.get, now: () => 2000});

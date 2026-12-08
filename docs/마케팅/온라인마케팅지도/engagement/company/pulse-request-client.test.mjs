@@ -454,7 +454,7 @@ test('F5: with brand custom picked, the idol and character tabs show their own l
     assert.equal(host.dataset.step,'model');
     const caption=()=>mon.innerHTML.match(/data-portrait-name aria-hidden="true">([^<]*)</)?.[1];
     click('casttab','idol');
-    assert.equal(caption(),'미아 · 햇살 머금은 혼혈 하이틴 보컬');assert.doesNotMatch(mon.innerHTML,/data-portrait-name aria-hidden="true">맞춤 인물/);
+    assert.equal(caption(),'보니 · 히피 컬리펌과 주근깨의 4차원 막내');assert.doesNotMatch(mon.innerHTML,/data-portrait-name aria-hidden="true">맞춤 인물/);
     click('casttab','character');
     assert.equal(caption(),'노야 · 시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드');
     // 고름이 바뀌어 큰 사진을 다시 맞춰도(showChoice) 이 탭의 대표가 남고, 왼쪽 이름 칸만 맞춤 인물을 말한다.

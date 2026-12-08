@@ -273,6 +273,7 @@ function fakeDom() {
   const doc = { activeElement: null, defaultView: { navigator: { clipboard } } };
   doc.body = new El(doc, 'body');
   doc.createElement = t => new El(doc, t);
+  doc.createElementNS = (_ns, t) => { const n = new El(doc, t); n.namespaceURI = _ns; return n; };
   doc.querySelectorAll = sel => doc.body.querySelectorAll(sel);
   doc.querySelector = sel => doc.body.querySelector(sel);
   return { doc, clipboard };
@@ -1130,5 +1131,428 @@ test('FA2: 개인 칸에서 복구 암호를 치던 중 회사 칸으로 바꾸�
   assert.equal(m.dialog.querySelector('.sm-pass-main').value, '', '다른 칸으로 복구 암호가 넘어가지 않는다');
   assert.equal(m.dialog.querySelector('.sm-pass-confirm').value, '');
   assert.doesNotMatch(m.dialog.innerHTML || '', new RegExp(PASS));
+  m.view.dispose();
+});
+
+// ── 3단계 구획 B: 제안과 초안 탭(설계서 5-1절) ──
+
+const PHASE3_FIXED = {
+  tabCatalyst: '제안과 초안',
+  catalystHeading: '먼저 준비한 제안과 초안',
+  catalystNote: '자주 하시는 일과 확정된 선호를 바탕으로 바로 쓸 수 있는 3갈래 계획과 첫 초안을 미리 준비합니다.',
+  catalystRefreshBtn: '맞춤 제안 확인',
+  catalystReasonLabel: '준비한 이유',
+  catalystMetaLabel: '예상 시간과 비용',
+  catalystDoneLabel: '완료 기준',
+  catalystMapPrompt: '마음에 드는 갈래 하나를 고르면 바로 쓸 수 있는 초안 1장을 만들어 드립니다.',
+  catalystAcceptBtn: '이 갈래로 초안 만들기',
+  catalystDismissBtn: '이번에는 넘기기',
+  catalystDraftHeading: '선완성 초안',
+  catalystSaveEditBtn: '수정 내용 반영',
+  catalystCopyDraftBtn: '초안 복사',
+  catalystMarkUsedBtn: '실제로 사용했어요',
+  catalystHumanNotice: '새 결제, 한도 초과 작업, 대외 발송, 공개 게시는 내용을 직접 확인한 뒤 실행해 주세요.',
+  catalystEmpty: '반복 과업이나 작업 선호를 한두 가지 적어 두시면 바로 쓸 수 있는 제안과 초안을 준비해 드립니다.',
+  catalystWeeklyCap: '이번 주 맞춤 제안을 모두 준비해 두었습니다. 아래 제안에서 갈래를 골라 이어서 써 보세요.',
+  catalystWeeklyCapEmpty: '이번 주 맞춤 제안 2건을 모두 확인했습니다. 다음 주에 새 제안을 준비해 드립니다.',
+  catalystGuarded: '현재 보호 또는 삭제 유예 상태라 새 제안을 만들지 않습니다.',
+  catalystCopied: '초안을 클립보드에 복사했습니다.',
+  catalystUsedDone: '실제 사용 기록을 반영했습니다.',
+};
+
+const emptyCatalyst = () => ({
+  proposals: [],
+  active_drafts: [],
+  weekly_proposed_count: 0,
+  weekly_cap_reached: false,
+  funnel: { proposed: 0, accepted: 0, draft_generated: 0, edited: 0, used: 0, dismissed: 0, avg_edit_ratio: 0 },
+  l4_strengths: [],
+});
+
+const sampleProposal = (over = {}) => ({
+  proposal_id: 'cat-aaa',
+  template_id: 'quote_reply_kit',
+  intent_enum: 'work_biz',
+  title: '고객 견적 안내 첫 답장 초안',
+  reason_line: '저장하신 업무 반복 과업과 답변 선호를 바탕으로 준비했습니다.',
+  source_event_ids: ['ev-1'],
+  branches: [
+    { branch_id: 'scope_first', label: '범위 먼저 안내', summary: '포함 범위와 제외 항목을 먼저 밝혀 오해를 줄이는 답장', steps: ['포함 범위 확인', '제외 항목 한 줄 정리', '금액과 회신 기한 채우기'] },
+    { branch_id: 'fast_reply', label: '빠른 첫 회신', summary: '상세 견적 전에 문의 확인과 전달 일정부터 알리는 답장', steps: ['문의 받은 사실 알리기', '상세 견적 전달 날짜 약속', '추가로 필요한 정보 묻기'] },
+    { branch_id: 'option_compare', label: '선택지 비교형', summary: '두 가지 선택지를 나란히 보여 주는 답장', steps: ['기본안 정리', '확장안 정리', '고를 기준 안내'] },
+  ],
+  estimated_time_min: 10,
+  estimated_cost_note: '추가 비용 없음',
+  done_criteria: '핵심 범위와 제외 항목이 담긴 첫 답장 1통을 직접 확인한 뒤 보낼 수 있게 정리합니다.',
+  status: 'proposed',
+  accepted_branch_id: null,
+  proposed_at: '2026-12-08T09:00:00.000Z',
+  event_id: 'ev-p1',
+  ...over,
+});
+
+const sampleDraft = (over = {}) => ({
+  draft_id: 'draft-aaa',
+  proposal_id: 'cat-aaa',
+  template_id: 'quote_reply_kit',
+  branch_id: 'fast_reply',
+  title: '고객 견적 안내 첫 답장 초안 (빠른 첫 회신)',
+  original_text: '안녕하세요, [직접 입력: 대상]님.',
+  text: '안녕하세요, [직접 입력: 대상]님.',
+  edits: [],
+  used: false,
+  generated_at: '2026-12-08T09:01:00.000Z',
+  event_id: 'ev-d1',
+  ...over,
+});
+
+const catalystSnap = (catalyst, over = {}) => phase2Snapshot({ catalyst: { ...emptyCatalyst(), ...catalyst }, ...over });
+
+test('3단계: 4번째 탭 「제안과 초안」이 추가되고 기존 3탭 순서와 키는 그대로다', () => {
+  assert.deepEqual(MOTIF_TABS.map(t => t.key), ['persona', 'guide', 'connect', 'catalyst']);
+  assert.deepEqual(MOTIF_TABS.map(t => t.label), ['성격과 카테고리', '나 설명서', 'AI 연결', '제안과 초안']);
+  assert.ok(Object.isFrozen(MOTIF_TABS[3]));
+});
+
+test('3단계 5-1절 확정 문구 21개는 원문 그대로이고, 촉매 오류 문구까지 가운뎃점 줄표 Claude Code가 0건이다', async () => {
+  const { MOTIF_PHASE3_TEXT, MOTIF_CODE_TEXT } = await import('../renderer/solio-motif-model.mjs');
+  assert.equal(Object.keys(MOTIF_PHASE3_TEXT).length, 21);
+  assert.deepEqual({ ...MOTIF_PHASE3_TEXT }, PHASE3_FIXED);
+  assert.ok(Object.isFrozen(MOTIF_PHASE3_TEXT));
+  for (const v of Object.values(MOTIF_PHASE3_TEXT)) assert.doesNotMatch(v, BANNED_UI);
+  // 코어(catalyst.mjs) 확정 문구와도 한 글자까지 같다
+  const core = await import('../../packages/motif/src/catalyst.mjs');
+  assert.deepEqual({ ...MOTIF_PHASE3_TEXT }, { ...core.CATALYST_TEXT });
+  assert.equal(MOTIF_CODE_TEXT.DRAFT_TOO_LONG, '초안은 4,000자 이하로 입력해 주세요.');
+  assert.equal(MOTIF_CODE_TEXT.PROPOSAL_NOT_FOUND, '선택한 제안을 찾을 수 없습니다.');
+  assert.equal(MOTIF_CODE_TEXT.HUMAN_CONFIRM_REQUIRED, '직접 확인한 뒤 실제 사용을 표시해 주세요.');
+  for (const code of ['DRAFT_TOO_LONG', 'PROPOSAL_NOT_FOUND', 'HUMAN_CONFIRM_REQUIRED', 'BRANCH_NOT_FOUND', 'DRAFT_ALREADY_USED', 'DRAFT_GENERATION_FAILED', 'SENSITIVE_RAW_BLOCKED_T1', 'HIGH_RISK_BLOCKED']) {
+    assert.ok(MOTIF_CODE_TEXT[code], code);
+    assert.doesNotMatch(MOTIF_CODE_TEXT[code], BANNED_UI);
+  }
+});
+
+test('buildCatalystScene: 보호 잠금, 주간 상한 두 갈래(제안 있음과 없음), 빈 상태, 갈래 선택, 활성 초안, 사람 확인 고지', async () => {
+  const { buildCatalystScene } = await import('../renderer/solio-motif-model.mjs');
+  // 빈 상태
+  const empty = buildCatalystScene(catalystSnap({}));
+  assert.equal(empty.empty, true);
+  assert.equal(empty.bannerKey, 'catalystEmpty');
+  assert.equal(empty.bannerText, PHASE3_FIXED.catalystEmpty);
+  assert.equal(empty.canRefresh, true);
+  assert.equal(empty.showHumanNotice, false);
+  // 주간 상한 + 활성 제안 있음
+  const capItems = buildCatalystScene(catalystSnap({ proposals: [sampleProposal()], weekly_cap_reached: true, weekly_proposed_count: 2 }));
+  assert.equal(capItems.weeklyCapWithItems, true);
+  assert.equal(capItems.weeklyCapEmpty, false);
+  assert.equal(capItems.bannerText, PHASE3_FIXED.catalystWeeklyCap);
+  assert.equal(capItems.canRefresh, false);
+  assert.equal(capItems.proposals.length, 1);
+  // 주간 상한 + 모두 넘김 또는 사용 완료
+  const capEmpty = buildCatalystScene(catalystSnap({
+    proposals: [sampleProposal({ status: 'dismissed' }), sampleProposal({ proposal_id: 'cat-bbb', status: 'used' })],
+    weekly_cap_reached: true,
+  }));
+  assert.equal(capEmpty.weeklyCapEmpty, true);
+  assert.equal(capEmpty.weeklyCapWithItems, false);
+  assert.equal(capEmpty.bannerText, PHASE3_FIXED.catalystWeeklyCapEmpty);
+  assert.equal(capEmpty.proposals.length, 0);
+  // 보호 잠금은 제안을 숨기고 새 제안 단추를 막는다
+  for (const flag of [{ pending_wipe: { wipe_id: 'w' } }, { access_quarantined: true }, { storage_frozen_under_14: true }, { pending_under_14_confirm: true }]) {
+    const g = buildCatalystScene(catalystSnap({ proposals: [sampleProposal()] }, flag));
+    assert.equal(g.guarded, true);
+    assert.equal(g.bannerText, PHASE3_FIXED.catalystGuarded);
+    assert.equal(g.canRefresh, false);
+    assert.equal(g.proposals.length, 0);
+  }
+  // 갈래: 초안이 있으면 그 갈래, 사용자가 고르면 그 갈래
+  const withDraft = buildCatalystScene(catalystSnap({ proposals: [sampleProposal({ status: 'drafted', accepted_branch_id: 'fast_reply' })], active_drafts: [sampleDraft()] }));
+  const p = withDraft.proposals[0];
+  assert.equal(p.selectedBranchId, 'fast_reply');
+  assert.equal(p.canAccept, false, '이미 초안이 있는 갈래는 다시 만들지 않는다');
+  assert.equal(p.metaLine, '10분 안팎, 추가 비용 없음');
+  assert.equal(p.draft.draftId, 'draft-aaa');
+  assert.equal(p.draft.dirty, false);
+  assert.equal(withDraft.showHumanNotice, true);
+  assert.equal(withDraft.humanNotice, PHASE3_FIXED.catalystHumanNotice);
+  const picked = buildCatalystScene(catalystSnap({ proposals: [sampleProposal()] }), { catalystBranch: { 'cat-aaa': 'option_compare' } });
+  assert.equal(picked.proposals[0].selectedBranchId, 'option_compare');
+  assert.equal(picked.proposals[0].branches.filter(b => b.selected).length, 1);
+  const edited = buildCatalystScene(catalystSnap({ proposals: [sampleProposal({ status: 'drafted' })], active_drafts: [sampleDraft()] }), { catalystEdits: { 'draft-aaa': '새 본문' } });
+  assert.equal(edited.proposals[0].draft.text, '새 본문');
+  assert.equal(edited.proposals[0].draft.dirty, true);
+  const long = buildCatalystScene(catalystSnap({ proposals: [sampleProposal({ status: 'drafted' })], active_drafts: [sampleDraft()] }), { catalystEdits: { 'draft-aaa': '가'.repeat(4001) } });
+  assert.equal(long.proposals[0].draft.tooLong, true);
+  // 장면 전체에 금지 문자가 없다
+  assert.doesNotMatch(JSON.stringify([empty, capItems, capEmpty, withDraft]), BANNED_UI);
+  // 스냅샷에 catalyst가 없어도 안전하다
+  const none = buildCatalystScene(phase2Snapshot());
+  assert.equal(none.empty, true);
+  assert.equal(buildCatalystScene(null).canRefresh, false);
+});
+
+async function goCatalyst(m) { await m.click(m.findBtn('제안과 초안')); }
+
+test('뷰: 제안과 초안 탭은 제목, 설명, 단일 CTA, 3갈래 SVG 마인드맵, 갈래 선택, 수락, 넘기기를 그리고 액션을 부른다', async () => {
+  let cur = catalystSnap({});
+  const m = await mountMotif({
+    snapshot: cur,
+    act: async (action, input, now) => {
+      if (action === 'generateCatalyst') {
+        return { ...now, catalyst: { ...emptyCatalyst(), proposals: [sampleProposal()], weekly_proposed_count: 1 }, catalyst_result: { generated: 1, blocked_reason: null, weekly_cap_reached: false } };
+      }
+      if (action === 'acceptCatalyst') {
+        return { ...now, catalyst: { ...now.catalyst, proposals: [sampleProposal({ status: 'drafted', accepted_branch_id: input.branchId })], active_drafts: [sampleDraft({ branch_id: input.branchId })] }, catalyst_result: { accepted: true, draft_generated: true } };
+      }
+      if (action === 'dismissCatalyst') {
+        return { ...now, catalyst: { ...now.catalyst, proposals: [sampleProposal({ status: 'dismissed' })], active_drafts: [], weekly_cap_reached: true } };
+      }
+      return { ok: false, code: 'VALUE' };
+    },
+  });
+  await goCatalyst(m);
+  let txt = m.text();
+  for (const s of [PHASE3_FIXED.catalystHeading, PHASE3_FIXED.catalystNote, PHASE3_FIXED.catalystRefreshBtn, PHASE3_FIXED.catalystEmpty]) assert.ok(txt.includes(s), s);
+  assert.equal(m.dialog.querySelector('[data-cat-banner]').getAttribute('data-cat-banner'), 'catalystEmpty');
+  assert.doesNotMatch(txt, BANNED_UI);
+
+  await m.click(m.findBtn(PHASE3_FIXED.catalystRefreshBtn));
+  assert.deepEqual(m.calls.at(-1), { action: 'generateCatalyst', input: { compartmentId: 'personal' } });
+  txt = m.text();
+  for (const s of ['고객 견적 안내 첫 답장 초안', PHASE3_FIXED.catalystReasonLabel, PHASE3_FIXED.catalystMetaLabel, '10분 안팎, 추가 비용 없음', PHASE3_FIXED.catalystDoneLabel, PHASE3_FIXED.catalystMapPrompt, PHASE3_FIXED.catalystAcceptBtn, PHASE3_FIXED.catalystDismissBtn]) {
+    assert.ok(txt.includes(s), s);
+  }
+  // 3갈래 SVG 마인드맵: 중심 노드 1 + 갈래 노드 3 + 1px 곡선 3
+  const svg = m.dialog.querySelector('svg');
+  assert.ok(svg, 'svg 마인드맵');
+  assert.equal(svg.namespaceURI, 'http://www.w3.org/2000/svg');
+  assert.match(svg.getAttribute('viewBox'), /^0 0 \d+ \d+$/);
+  assert.equal(svg.querySelectorAll('.sm-cat-node').length, 4);
+  assert.equal(svg.querySelectorAll('.sm-cat-node.center').length, 1);
+  const edges = svg.querySelectorAll('path');
+  assert.equal(edges.length, 3);
+  for (const e of edges) { assert.match(e.getAttribute('d'), /^M[\d.]+ [\d.]+ C/); assert.equal(e.getAttribute('vector-effect'), 'non-scaling-stroke'); }
+  assert.ok(svg.textContent.includes('범위 먼저 안내'));
+  // 갈래 고르기 → 그 갈래로 초안 만들기
+  const pick = m.findBtn('3. 선택지 비교형');
+  assert.equal(pick.getAttribute('aria-pressed'), 'false');
+  await m.click(pick);
+  assert.equal(m.findBtn('3. 선택지 비교형').getAttribute('aria-pressed'), 'true');
+  assert.ok(m.text().includes('두 가지 선택지를 나란히 보여 주는 답장'));
+  assert.equal(m.dialog.querySelectorAll('.sm-cat-node.on').length, 1);
+  await m.click(m.findBtn(PHASE3_FIXED.catalystAcceptBtn));
+  assert.deepEqual(m.calls.at(-1), { action: 'acceptCatalyst', input: { proposalId: 'cat-aaa', branchId: 'option_compare', compartmentId: 'personal' } });
+  assert.ok(m.text().includes(PHASE3_FIXED.catalystDraftHeading));
+  // 넘기기 → 주간 상한(모두 넘김) 안내
+  await m.click(m.findBtn(PHASE3_FIXED.catalystDismissBtn));
+  assert.deepEqual(m.calls.at(-1), { action: 'dismissCatalyst', input: { proposalId: 'cat-aaa', compartmentId: 'personal' } });
+  assert.ok(m.text().includes(PHASE3_FIXED.catalystWeeklyCapEmpty));
+  assert.equal(m.findBtn(PHASE3_FIXED.catalystRefreshBtn).disabled, true);
+  assert.doesNotMatch(m.text(), BANNED_UI);
+  m.view.dispose();
+});
+
+test('뷰: 주간 상한 안내는 활성 제안이 있으면 catalystWeeklyCap, 보호 상태면 catalystGuarded로 갈린다', async () => {
+  const m = await mountMotif({ snapshot: catalystSnap({ proposals: [sampleProposal()], weekly_cap_reached: true }) });
+  await goCatalyst(m);
+  assert.ok(m.text().includes(PHASE3_FIXED.catalystWeeklyCap));
+  assert.ok(!m.text().includes(PHASE3_FIXED.catalystWeeklyCapEmpty));
+  assert.ok(m.text().includes('고객 견적 안내 첫 답장 초안'));
+  m.view.dispose();
+
+  const g = await mountMotif({ snapshot: catalystSnap({ proposals: [sampleProposal()] }, { pending_wipe: { wipe_id: 'w1', grace_until: 'x' } }) });
+  await goCatalyst(g);
+  assert.ok(g.text().includes(PHASE3_FIXED.catalystGuarded));
+  assert.equal(g.findBtn(PHASE3_FIXED.catalystRefreshBtn).disabled, true);
+  assert.ok(!g.dialog.querySelector('svg'), '보호 상태에서는 제안 카드를 그리지 않는다');
+  g.view.dispose();
+});
+
+test('뷰: 선완성 초안 편집, 4,000자 안내, 수정 반영, 복사 라이브 안내, 실제 사용(humanConfirmed true), 하단 고지 1줄', async () => {
+  const draftSnap = catalystSnap({ proposals: [sampleProposal({ status: 'drafted', accepted_branch_id: 'fast_reply' })], active_drafts: [sampleDraft()], weekly_proposed_count: 1 });
+  const m = await mountMotif({
+    snapshot: draftSnap,
+    act: async (action, input, now) => {
+      if (action === 'editCatalystDraft') {
+        if (input.editedText.includes('당뇨')) return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
+        const d = { ...now.catalyst.active_drafts[0], text: input.editedText, edits: [{ edit_ratio: 0.1 }] };
+        return { ...now, catalyst: { ...now.catalyst, active_drafts: [d] }, catalyst_result: { edited: true } };
+      }
+      if (action === 'markCatalystUsed') {
+        const d = { ...now.catalyst.active_drafts[0], used: true };
+        return { ...now, catalyst: { ...now.catalyst, proposals: [sampleProposal({ status: 'used' })], active_drafts: [d], funnel: { ...now.catalyst.funnel, used: 1 } } };
+      }
+      return { ok: false, code: 'VALUE' };
+    },
+  });
+  await goCatalyst(m);
+  let txt = m.text();
+  for (const s of [PHASE3_FIXED.catalystDraftHeading, PHASE3_FIXED.catalystSaveEditBtn, PHASE3_FIXED.catalystCopyDraftBtn, PHASE3_FIXED.catalystMarkUsedBtn, '/ 4,000자']) assert.ok(txt.includes(s), s);
+  const notices = m.dialog.querySelectorAll('.sm-cat-notice');
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].textContent, PHASE3_FIXED.catalystHumanNotice);
+  const ta = m.dialog.querySelector('textarea');
+  assert.ok(ta, '수정 가능한 초안 칸');
+  assert.equal(ta.value, '안녕하세요, [직접 입력: 대상]님.');
+  // A1 · CA3: UTF-16 maxLength=4000을 두지 않고 코드 포인트 4,000자 기준으로만 검증한다
+  assert.notEqual(ta.maxLength, 4000);
+
+  // 바뀐 것이 없으면 보내지 않는다
+  const before = m.calls.length;
+  await m.click(m.findBtn(PHASE3_FIXED.catalystSaveEditBtn));
+  assert.equal(m.calls.length, before);
+
+  // 민감 원사실 거부는 오류 문구로 보이고 입력은 남는다
+  ta.value = '안녕하세요, 당뇨 이야기';
+  ta.dispatch('input', {});
+  await m.click(m.findBtn(PHASE3_FIXED.catalystSaveEditBtn));
+  assert.equal(m.calls.at(-1).action, 'editCatalystDraft');
+  assert.ok(m.text().includes('민감한 상세 내용'));
+  assert.equal(m.dialog.querySelector('textarea').value, '안녕하세요, 당뇨 이야기');
+
+  // 4,000자 초과는 본체로 보내지 않고 안내한다
+  const ta2 = m.dialog.querySelector('textarea');
+  ta2.value = '가'.repeat(4001);
+  ta2.dispatch('input', {});
+  assert.ok(m.dialog.querySelector('.sm-draft-count').textContent.startsWith('4,001'));
+  const n2 = m.calls.length;
+  await m.click(m.findBtn(PHASE3_FIXED.catalystSaveEditBtn));
+  assert.equal(m.calls.length, n2);
+  assert.ok(m.text().includes('초안은 4,000자 이하로 입력해 주세요.'));
+
+  // 정상 수정 반영
+  const ta3 = m.dialog.querySelector('textarea');
+  ta3.value = '안녕하세요, [직접 입력: 대상]님. 감사합니다.';
+  ta3.dispatch('input', {});
+  await m.click(m.findBtn(PHASE3_FIXED.catalystSaveEditBtn));
+  assert.deepEqual(m.calls.at(-1), { action: 'editCatalystDraft', input: { proposalId: 'cat-aaa', draftId: 'draft-aaa', editedText: '안녕하세요, [직접 입력: 대상]님. 감사합니다.', compartmentId: 'personal' } });
+  assert.ok(m.text().includes('수정 내용을 반영했습니다.'));
+
+  // 복사 → 클립보드 + 확정 라이브 안내
+  await m.click(m.findBtn(PHASE3_FIXED.catalystCopyDraftBtn));
+  assert.equal(m.clipboard.writes.at(-1), '안녕하세요, [직접 입력: 대상]님. 감사합니다.');
+  assert.ok(m.text().includes(PHASE3_FIXED.catalystCopied));
+
+  // 실제 사용: 반영 안 한 수정본이 있으면 먼저 반영하고, humanConfirmed true를 보낸다
+  const ta4 = m.dialog.querySelector('textarea');
+  ta4.value = '최종 본문';
+  ta4.dispatch('input', {});
+  await m.click(m.findBtn(PHASE3_FIXED.catalystMarkUsedBtn));
+  const tail = m.calls.slice(-2);
+  assert.equal(tail[0].action, 'editCatalystDraft');
+  assert.equal(tail[0].input.editedText, '최종 본문');
+  assert.deepEqual(tail[1], { action: 'markCatalystUsed', input: { proposalId: 'cat-aaa', draftId: 'draft-aaa', humanConfirmed: true, compartmentId: 'personal' } });
+  txt = m.text();
+  assert.ok(txt.includes(PHASE3_FIXED.catalystUsedDone));
+  assert.ok(!m.dialog.querySelector('textarea'), '사용 완료한 초안은 활성 목록에서 빠진다');
+  assert.doesNotMatch(txt, BANNED_UI);
+  m.view.dispose();
+});
+
+test('뷰: 보호 잠금으로 거절된 촉매 동작은 catalystGuarded 문구로 안내하고, 칸을 바꾸면 고른 갈래와 수정본을 비운다', async () => {
+  const m = await mountMotif({
+    snapshot: catalystSnap({ proposals: [sampleProposal()] }),
+    act: async (action, input, now) => {
+      if (action === 'acceptCatalyst') return { ok: false, code: 'MOTIF_LOCKED' };
+      if (action === 'setCompartment') return { ...now, compartment_id: input.compartmentId, catalyst: emptyCatalyst() };
+      return { ok: false, code: 'VALUE' };
+    },
+  });
+  await goCatalyst(m);
+  await m.click(m.findBtn('2. 빠른 첫 회신'));
+  await m.click(m.findBtn(PHASE3_FIXED.catalystAcceptBtn));
+  assert.equal(m.calls.at(-1).input.branchId, 'fast_reply');
+  assert.ok(m.text().includes(PHASE3_FIXED.catalystGuarded));
+  await m.click(m.findBtn('회사'));
+  assert.equal(m.calls.at(-1).action, 'setCompartment');
+  assert.ok(m.text().includes(PHASE3_FIXED.catalystEmpty));
+  m.view.dispose();
+});
+
+test('뷰 원천과 CSS: 제안과 초안 구역은 1px 헤어라인, 글로우 0, 흰 바탕 0, SVG 가로 넘침 0 규칙을 따른다', () => {
+  const css = fs.readFileSync(new URL('../renderer/solio-motif.css', import.meta.url), 'utf8');
+  const block = css.slice(css.indexOf('3단계: 제안과 초안'));
+  assert.ok(block.length > 100);
+  assert.match(block, /\.sm-cat-map\{[^}]*width:100%[^}]*max-width:100%[^}]*height:auto/);
+  assert.match(block, /stroke-width:1/);
+  assert.match(block, /\.sm-draft\{[^}]*background:#000/);
+  assert.doesNotMatch(block, /box-shadow/);
+  assert.doesNotMatch(block, /background:\s*(?:#fff|#ffffff|white|var\(--paper\))/i);
+  assert.doesNotMatch(block, /filter:\s*drop-shadow/);
+  const viewSrc = fs.readFileSync(new URL('../renderer/solio-motif-view.mjs', import.meta.url), 'utf8');
+  assert.match(viewSrc, /createElementNS/);
+  assert.match(viewSrc, /humanConfirmed: true/);
+  // 뷰 원천에서 화면 문구로 쓰는 따옴표 안 문자열에 금지 문자가 없다(주석은 제외)
+  const literals = viewSrc.split('\n').filter(l => !l.trim().startsWith('//') && !l.trim().startsWith('/*') && !l.trim().startsWith('*')).join('\n').match(/'[^'\n]*'|`[^`\n]*`/g) || [];
+  for (const lit of literals) assert.doesNotMatch(lit, BANNED_UI, lit);
+});
+
+test('R2 데스크톱 UI: 이모지 4,000자 통과(A1/CA3), 기존 제안 0건 추가 안내(A2/CA1), 저장 중 입력 보존(A3/CA2), 좁은 폭 세로 SVG(CA4), 칸 전환 실패 보존(CA6)', async () => {
+  let resolveEdit = null;
+  const draftSnap = catalystSnap({ proposals: [sampleProposal({ status: 'drafted', accepted_branch_id: 'fast_reply' })], active_drafts: [sampleDraft()], weekly_proposed_count: 1 });
+  const m = await mountMotif({
+    snapshot: draftSnap,
+    act: async (action, input, now) => {
+      if (action === 'generateCatalyst') {
+        return { ...now, catalyst_result: { generated: 0, blocked_reason: 'no_match', weekly_cap_reached: false } };
+      }
+      if (action === 'editCatalystDraft') {
+        if (input.editedText === '전송중초안') {
+          await new Promise(r => { resolveEdit = r; });
+        }
+        const d = { ...now.catalyst.active_drafts[0], text: input.editedText };
+        return { ...now, catalyst: { ...now.catalyst, active_drafts: [d] }, catalyst_result: { edited: true } };
+      }
+      if (action === 'setCompartment') {
+        return { ok: false, code: 'COMPANY_ACCESS_REVOKED' };
+      }
+      return { ok: false, code: 'VALUE' };
+    },
+  });
+  await goCatalyst(m);
+
+  // A2 · CA1: 이미 활성 제안이 있을 때 generated=0이면 빈 상태 대신 추가 제안 없음 안내
+  await m.click(m.findBtn(PHASE3_FIXED.catalystRefreshBtn));
+  assert.ok(m.text().includes('지금은 새로 추가할 맞춤 제안이 없습니다.'));
+  assert.ok(!m.text().includes(PHASE3_FIXED.catalystEmpty));
+
+  // A1 · CA3: 이모지 4,000 코드포인트(UTF-16 8,000)는 정상 전송되고, 4,001은 차단
+  const ta = m.dialog.querySelector('textarea');
+  ta.value = '😀'.repeat(4000);
+  ta.dispatch('input', {});
+  await m.click(m.findBtn(PHASE3_FIXED.catalystSaveEditBtn));
+  assert.equal(m.calls.at(-1).action, 'editCatalystDraft');
+  assert.equal(m.calls.at(-1).input.editedText, '😀'.repeat(4000));
+
+  const taOver = m.dialog.querySelector('textarea');
+  taOver.value = '😀'.repeat(4001);
+  taOver.dispatch('input', {});
+  const beforeOver = m.calls.length;
+  await m.click(m.findBtn(PHASE3_FIXED.catalystSaveEditBtn));
+  assert.equal(m.calls.length, beforeOver);
+  assert.ok(m.text().includes('초안은 4,000자 이하로 입력해 주세요.'));
+
+  // A3 · CA2: 비동기 저장 요청 도중 추가 타이핑한 내용이 응답 후 덮어써지지 않는다
+  const taRace = m.dialog.querySelector('textarea');
+  taRace.value = '전송중초안';
+  taRace.dispatch('input', {});
+  const savePromise = m.click(m.findBtn(PHASE3_FIXED.catalystSaveEditBtn));
+  const taDuring = m.dialog.querySelector('textarea');
+  taDuring.value = '전송중초안 추가입력';
+  taDuring.dispatch('input', {});
+  resolveEdit();
+  await savePromise;
+  assert.equal(m.dialog.querySelector('textarea').value, '전송중초안 추가입력');
+
+  // CA6: setCompartment 실패 시 작성 중이던 수정본이 날아가지 않는다
+  await m.click(m.findBtn('회사'));
+  assert.equal(m.calls.at(-1).action, 'setCompartment');
+  assert.equal(m.dialog.querySelector('textarea').value, '전송중초안 추가입력');
+
+  // CA4: 좁은 폭(390px)에서는 세로 배치 SVG viewBox(340)로 전환된다
+  m.doc.defaultView.innerWidth = 390;
+  await m.click(m.findBtn('3. 선택지 비교형'));
+  const narrowSvg = m.dialog.querySelector('svg');
+  assert.ok(narrowSvg.getAttribute('viewBox').startsWith('0 0 340 '));
   m.view.dispose();
 });

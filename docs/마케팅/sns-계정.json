@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-08",
+  "updatedAt": "2026-12-09",
   "registrationStatus": "계정_가입현황.md",
   "labInternationalSetup": "온라인마케팅지도/youtube-setup-20260920.json",
   "labInternationalSocialSetup": "온라인마케팅지도/intl-social/execution-20260920.json",
@@ -2016,7 +2016,9 @@
       "loginIdentityRef": "meta-main",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "profileAudit20261118": "11-19 02:47 소개를 새 방향 원고(builds-ig-bio)로 바꾸고 로그인하지 않은 공개 화면에서 네 줄 같음을 확인 — ego Profile 20 「IG yuhobuilds」(이 계정 전용) · docs/마케팅/프로필점검_20261118/README.md",
-      "egoProfile": "Profile 20"
+      "egoProfile": "Profile 20",
+      "recommendedBioLink": "https://synk.im/go/yuho/",
+      "bioLinkHubNote": "2026-12-09 synk.im/go/yuho/ 고정 링크 허브 라이브 공개 완료(synk-policy ba80f39). 휴대폰 인스타 앱에서 프로필 링크를 한 번만 이 주소로 바꾸면 이후 링크·콘텐츠 변경은 experiences/synk-go-hub/links.json으로 AI가 자동 갱신한다."
     },
     "yuhobuilds-tiktok": {
       "brand": "SHIFT",
@@ -2073,7 +2075,9 @@
       "loginIdentityRef": "meta-main",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "profileAudit20261118": "11-18 23:44 소개를 새 방향 원고(brief-ig-bio)로 바꾸고 로그인하지 않은 공개 화면에서 네 줄 같음을 확인 — ego Profile 19 「IG synkbrief」(이 계정 전용) · docs/마케팅/프로필점검_20261118/README.md",
-      "egoProfile": "Profile 19"
+      "egoProfile": "Profile 19",
+      "recommendedBioLink": "https://synk.im/go/brief/",
+      "bioLinkHubNote": "2026-12-09 synk.im/go/brief/ 고정 링크 허브 라이브 공개 완료(synk-policy ba80f39). 휴대폰 인스타 앱에서 프로필 링크를 한 번만 이 주소로 바꾸면 매주 주간 AI 레이더 최신호 등 링크 변경은 experiences/synk-go-hub/links.json으로 AI가 자동 갱신한다."
     },
     "synkbrief-tiktok": {
       "brand": "SHIFT",
@@ -2470,7 +2474,7 @@
       "decision": "approved-2026-09-11; pulse-english-account-2026-11-17(유호님 「x는 이미 유호빌드로 가입되어있는데 이걸 변경해도 되」)",
       "publisher": "blocked-no-x-adapter",
       "connection": "account-confirmed-no-api",
-      "profileStatus": "pulse-english-2026-11-17: handle-@synk_pulse-name-SYNK-PULSE-bio-two-lines-approved-pulse-square-logo-32acfe983ac4-saved-and-profile-page-reread; name-badge-shows-Under-review-after-save-then-cleared-blue-check-shown-by-0920; banner-X-C-등불-saved-2026-11-18-and-public-profile-reread(Claude 판단 — 11-18 유호님 「전부 자율주행으로해주고」; docs/마케팅/PULSE_해외타깃_20261111/배너커버_시안_20261117); 13-old-korean-posts-deleted-2026-11-18(유호님 「x옛글 13개 지워줘」; 사본 docs/마케팅/PULSE_해외타깃_20261111/X옛글_보관_20261118.json; profile-0-posts-reread); x-archive-request-clicked-2026-11-18-after-yuho-entered-code(준비 알림 확인 안 함); old-x.com/yuhobuilds-shows-account-doesnt-exist",
+      "profileStatus": "pulse-english-2026-11-17: handle-@synk_pulse-name-SYNK-PULSE-bio-two-lines-approved-pulse-square-logo-32acfe983ac4-saved-and-profile-page-reread; name-badge-shows-Under-review-after-save-then-cleared-blue-check-shown-by-0920; banner-X-C-등불-saved-2026-11-18-and-public-profile-reread(Claude 판단 — 11-18 유호님 「전부 자율주행으로해주고」; docs/마케팅/PULSE_해외타깃_20261111/배너커버_시안_20261117); 13-old-korean-posts-deleted-2026-11-18(유호님 「x옛글 13개 지워줘」; 사본 docs/마케팅/PULSE_해외타깃_20261111/X옛글_보관_20261118.json; profile-0-posts-reread); x-archive-request-clicked-2026-11-18-after-yuho-entered-code(준비 알림 확인 안 함); old-x.com/yuhobuilds-shows-account-doesnt-exist; 2026-12-08-pinned-rivet-debut-teaser-2130293678984110376-verified",
       "websiteUrl": "https://synk.im/en/pulse?from=x",
       "websiteStatus": "profile-website-set-2026-11-17-profile-shows-synk.im/en/pulse?from=x(t.co); destination-200",
       "contentStatus": "yuhobuilds-plates-withdrawn-2026-11-17(예약 다섯 거둠); pulse-english-posts-from-2026-11-20-each-after-yuho-approval",
@@ -2750,7 +2754,7 @@
       "connection": "needs-oauth-verification",
       "loginVerifiedAt": "2026-11-09",
       "dailyOff": "PULSE 채널이라 매일 판이 아니다. 11-09의 게시 · 예약 금지는 11-17에 풀었다(유호님 「유튜브 게시 금지 풀어. 낡은 규칙이야」). PULSE 영어 편을 주 2편 올린다. 게시 연결은 아직 검증 전",
-      "profileStatus": "owner-verified; approved-logo-current-bio-homepage-saved; banner-C-lamp-applied-20261118; phone-verification-deferred; english-first-description-and-link-en-20261113",
+      "profileStatus": "owner-verified; approved-logo-current-bio-homepage-saved; banner-C-lamp-applied-20261118; phone-verification-deferred; english-first-description-and-link-en-20261113; 2026-12-08-description-updated-to-3axis-roster(4팀-16명·오리지널-5종·브랜드-맞춤)+casting-book-link-added-and-public-reread-verified",
       "profileEvidence": "프로필설정_20261108/README.md",
       "loginIdentityRef": "unmet23",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
@@ -2772,7 +2776,9 @@
       "loginIdentityRef": "meta-main",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "profileAudit20261118": "11-19 02:47 소개 셋째 줄 띄어쓰기(「AI 광고 영상」)를 고치고 로그인하지 않은 공개 화면에서 같음을 확인 — ego Profile 21 「IG synkpulse」(이 계정 전용)",
-      "egoProfile": "Profile 21"
+      "egoProfile": "Profile 21",
+      "recommendedBioLink": "https://synk.im/go/pulse/",
+      "bioLinkHubNote": "2026-12-09 synk.im/go/pulse/ 고정 링크 허브 라이브 공개 완료(synk-policy ba80f39). 휴대폰 인스타 앱에서 프로필 링크를 한 번만 이 주소로 바꾸면 캐스팅북·신규 티저·문의 링크 변경은 experiences/synk-go-hub/links.json으로 AI가 자동 갱신한다."
     },
     "pulse-facebook": {
       "brand": "PULSE",

@@ -16,8 +16,11 @@ const REL = 'docs/마케팅/PULSE_AI모델_캐스팅_20260930';
 const DIR = path.join(ROOT, REL);
 const CHAR_DIR = path.join(ROOT, 'docs/캐릭터/오리지널5종_화보_20261208');
 // 02 오리지널 캐릭터 5종: 원고 차례와 이름, 영문(문의 글과 메일 제목이 이 이름을 쓴다)
-// 합성 시험용 16×16 0.1초 무음 H.264 MP4(1.5KB) — git에 없는 char-*.mp4를 원격·CI 클린 체크아웃에서도 HTTP 200으로 재생 검증한다
+// 합성 시험용 16×16 0.1초 무음 H.264 MP4(1.5KB) — git에 없는 char-*.mp4 · media/*.mp4를 원격·CI 클린 체크아웃에서도 HTTP 200으로 재생 검증한다
 const TINY_MP4 = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMUbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAGQAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAj90cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAGQAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAABkAAAAAAABAAAAAAG3bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAABABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABYm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAASJzdGJsAAAAvnN0c2QAAAAAAAAAAQAAAK5hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFExhdmM2My4xLjEwMiBsaWJ4MjY0AAAAAAAAAAAAAAAAGP//AAAANGF2Y0MBZAAK/+EAF2dkAAqs2V7ARAAAAwAEAAADAFA8SJZYAQAGaOvjyyLA/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAN2QAAAAAAAAABhzdHRzAAAAAAAAAAEAAAABAAAEAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAQAAAAEAAAAUc3RzegAAAAAAAALFAAAAAQAAABRzdGNvAAAAAAAAAAEAAANEAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2My4xLjEwMgAAAAhmcmVlAAACzW1kYXQAAAKuBgX//6rcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY1IHIzMjIzIDA0ODBjYjAgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDI1IC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MyBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgzOjB4MTEzIG1lPWhleCBzdWJtZT03IHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0xIDh4OGRjdD0xIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTMgYl9weXJhbWlkPTIgYl9hZGFwdD0xIGJfYmlhcz0wIGRpcmVjdD0xIHdlaWdodGI9MSBvcGVuX2dvcD0wIHdlaWdodHA9MiBrZXlpbnQ9MjUwIGtleWludF9taW49MTAgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAPZYiEADf//vbw/gU2VgTB', 'base64');
+// 합성 시험용 1×1 무해 WebP · 무음 MP3 프레임 — git 밖(마케팅 편 미디어 제외) bespoke-media가 없는 원격·CI에서도 HTTP 200으로 검증한다
+const TINY_WEBP = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=', 'base64');
+const TINY_MP3 = Buffer.from('//uQxAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAACAAABIADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD/////////////////////////////////////////////////////////////////', 'base64');
 const CHARS = [['mongle', '몽글', 'MONGLE'], ['solio', '솔리오', 'SOLIO'], ['noya', '노야', 'NOYA'], ['yuzu', '유주', 'YUZU'], ['bito', '비토', 'BITO']];
 const charsReady = CHARS.every(([id]) => fs.existsSync(path.join(CHAR_DIR, `${id}-studio-169.webp`)));
 const read = file => fs.readFileSync(path.join(DIR, file), 'utf8');
@@ -28,7 +31,7 @@ const L = require(path.join(DIR, 'site-src/casting-logic.js'));
 const sharedHash = '#p-F08.1.0~F12.0.2';
 const reshared = '#p-F08.1.0~F12.0.0';
 const sharedInq = reshared + '-inq';
-const TEAMS = ['OPALIN', 'RIVET', 'SWELL', 'NOCTIN'];
+const TEAMS = ['RIVET', 'NOCTIN', 'OPALIN', 'SWELL'];
 const membersOf = id => catalog.groups.find(g => g.id === id).members.map(x => x.code);
 const MEMBERS = catalog.groups.flatMap(g => g.members.map(x => x.code));
 const nameOf = code => roster.find(m => m.code === code).name;
@@ -59,7 +62,8 @@ function fixture() {
     return { id: g.id, name: g.name, nameKo: g.nameKo || '', hanja: g.hanja || '', kind: c.kind, kindEn: c.kindEn, stagePos: c.stagePos, line: c.line, why: c.why, look: c.look,
       logo: g.id === 'RIVET' ? '' : logo, members, cuts: (g.cuts || []).map((x, i) => ({ s: wide, l: wide, place: x.place || '', label: x.label || `${i + 1}` })) };
   });
-  const models = roster.filter(m => memberOf[m.code]).map(m => {
+  const groupRank = new Map(groups.flatMap(g => g.members.map(x => x.code)).map((code, i) => [code, i]));
+  const models = roster.filter(m => memberOf[m.code]).sort((a, b) => groupRank.get(a.code) - groupRank.get(b.code)).map(m => {
     const extra = (catalog.models || {})[m.code] || {};
     const pub = { ...m, hair: m.hair.map(h => ({ label: h.label })), looks: m.looks.map(l => ({ label: l.label })),
       hero: { s: image, l: image, label: '기본', en: 'NEUTRAL' }, alt: null, shots: Object.fromEntries(shots.map(k => [k, { s: image, l: image, label: k, en: k.toUpperCase() }])),
@@ -75,6 +79,86 @@ function fixture() {
     STYLE: read('site-src/style.css'), FONTS: '', FAVICON: image, LOGO: logo };
   return { data, html: '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     read('site-src/template.html').replace(/@@([A-Z]+)@@/g, (_, key) => rep[key]) + '</html>' };
+}
+
+// 영문판(12-08): build-site.cjs의 영문판 경로 묶음(EN_ASSET · enAssetPaths · enStylePaths · enHtmlOpen)을 그대로 읽는다.
+function enTables() {
+  const src = read('build-site.cjs');
+  const a = src.indexOf('const EN_ASSET'), b = src.indexOf('// 영문판 경로 끝');
+  assert.ok(a > 0 && b > a, 'build-site.cjs의 영문판 경로 묶음');
+  return new Function(src.slice(a, b) + '; return { EN_ASSET, enAssetPaths, enStylePaths, enHtmlOpen };')();
+}
+// 영문판 시험 문서: 한국어판 시험 자료에 고정 문구표(i18n-en.json)를 싣고 template-en.html 원고를 빌드와 같은 경로 규칙으로 채운다.
+function fixtureEn(fx) {
+  const { enAssetPaths, enStylePaths, enHtmlOpen } = enTables();
+  const i18n = JSON.parse(read('site-src/i18n-en.json'));
+  const data = { ...fx.data, shareBase: 'https://synk.im/en/pulse/casting/', i18n };
+  const svg = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="30" height="40"><rect width="30" height="40" fill="#ddd"/></svg>');
+  const rep = { DATA: JSON.stringify(data).replace(/</g, '\\u003c'), LOGIC: read('site-src/casting-logic.js'), APP: read('site-src/app.js'),
+    STYLE: enStylePaths(read('site-src/style.css')), FONTS: '', FAVICON: svg, LOGO: svg };
+  return { data, i18n, html: '<!doctype html>' + enHtmlOpen + '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    enAssetPaths(read('site-src/template-en.html')).replace(/@@([A-Z]+)@@/g, (_, key) => rep[key]) + '</html>' };
+}
+// 영문 검색어 → 한국어 추천 낱말(app.js enBrief와 같은 규칙: 긴 별칭부터 한 번씩)
+function enBriefOf(q, aliases) {
+  let rest = ' ' + String(q).toLowerCase().replace(/\s+/g, ' ') + ' ';
+  const out = [];
+  for (const k of Object.keys(aliases).sort((a, b) => b.length - a.length)) {
+    const key = k.toLowerCase();
+    if (key && rest.includes(key)) { out.push(aliases[k]); rest = rest.split(key).join(' '); }
+  }
+  return out.length ? `${out.join(' ')} ${q}` : q;
+}
+
+// 미디어 요청(문서 기준 상대 경로 /img · /media · /video · /assets)을 돌려준다. built면 site/ 파일, 아니면 원고 시험용 정본 · 합성 스텁.
+function serveMedia(pathname, res, built) {
+  const types = { '.webp': 'image/webp', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.png': 'image/png', '.jpg': 'image/jpeg' };
+  if (built) {
+    const file = path.resolve(DIR, 'site', '.' + pathname);
+    if (file.startsWith(path.join(DIR, 'site') + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) {
+      res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(res); return true;
+    }
+  } else {
+    // 원고의 오리지널 캐릭터 5종 화보(빌드가 정본 폴더에서 site/img로 복사하는 파일)
+    const hit = pathname.match(/^\/img\/((?:mongle|solio|noya|yuzu|bito)-studio-169\.webp)$/);
+    if (hit) {
+      const file = path.join(CHAR_DIR, hit[1]);
+      const alt = hit[1] === 'noya-studio-169.webp' ? path.join(CHAR_DIR, 'nero-studio-169.webp') : '';
+      const picked = fs.existsSync(file) ? file : (alt && fs.existsSync(alt) ? alt : '');
+      if (picked) { res.writeHead(200, { 'content-type': 'image/webp' }); fs.createReadStream(picked).pipe(res); return true; }
+      res.writeHead(200, { 'content-type': 'image/webp', 'content-length': TINY_WEBP.length }); res.end(TINY_WEBP); return true;
+    }
+    // 03 브랜드 맞춤 전속 프로덕션 & 10대 특전 미디어(bespoke-media/, CI 등 git 밖 미디어 부재 시 합성 스텁)
+    const bmHit = pathname.match(/^\/media\/([^/]+\.(webp|mp4|mp3))$/);
+    if (bmHit) {
+      const bmFile = path.resolve(DIR, 'bespoke-media', bmHit[1]);
+      const ext = '.' + bmHit[2];
+      if (bmFile.startsWith(path.join(DIR, 'bespoke-media') + path.sep) && fs.existsSync(bmFile) && fs.statSync(bmFile).isFile()) {
+        res.writeHead(200, { 'content-type': types[ext], 'content-length': fs.statSync(bmFile).size });
+        fs.createReadStream(bmFile).pipe(res); return true;
+      }
+      const stub = ext === '.mp4' ? TINY_MP4 : ext === '.mp3' ? TINY_MP3 : TINY_WEBP;
+      res.writeHead(200, { 'content-type': types[ext], 'content-length': stub.length });
+      res.end(stub); return true;
+    }
+    const biHit = pathname.match(/^\/img\/bespoke\/([^/]+\.webp)$/);
+    if (biHit) {
+      const biFile = path.resolve(DIR, 'bespoke-media', 'bespoke', biHit[1]);
+      if (biFile.startsWith(path.join(DIR, 'bespoke-media', 'bespoke') + path.sep) && fs.existsSync(biFile) && fs.statSync(biFile).isFile()) {
+        res.writeHead(200, { 'content-type': 'image/webp', 'content-length': fs.statSync(biFile).size });
+        fs.createReadStream(biFile).pipe(res); return true;
+      }
+      res.writeHead(200, { 'content-type': 'image/webp', 'content-length': TINY_WEBP.length });
+      res.end(TINY_WEBP); return true;
+    }
+    const vhit = pathname.match(/^\/video\/(char-(?:mongle|solio|noya|yuzu|bito)\.mp4)$/);
+    if (vhit) {
+      const localMp4 = [path.join(DIR, 'wall', vhit[1]), path.join(DIR, 'site/video', vhit[1])].find(p => fs.existsSync(p));
+      if (localMp4) { res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': fs.statSync(localMp4).size }); fs.createReadStream(localMp4).pipe(res); return true; }
+      res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': TINY_MP4.length }); res.end(TINY_MP4); return true;
+    }
+  }
+  return false;
 }
 
 async function launch(chromium) {
@@ -107,24 +191,7 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://local').pathname;
     if (pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(html); }
-    const types = { '.webp': 'image/webp', '.mp4': 'video/mp4', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.png': 'image/png', '.jpg': 'image/jpeg' };
-    if (built) {
-      const file = path.resolve(DIR, 'site', '.' + pathname);
-      if (file.startsWith(path.join(DIR, 'site') + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) {
-        res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' }); return fs.createReadStream(file).pipe(res);
-      }
-    } else {
-      // 원고의 오리지널 캐릭터 5종 화보(빌드가 정본 폴더에서 site/img로 복사하는 파일)
-      const hit = pathname.match(/^\/img\/((?:mongle|solio|noya|yuzu|bito)-studio-169\.webp)$/);
-      const file = hit && path.join(CHAR_DIR, hit[1]);
-      if (file && fs.existsSync(file)) { res.writeHead(200, { 'content-type': 'image/webp' }); return fs.createReadStream(file).pipe(res); }
-      const vhit = pathname.match(/^\/video\/(char-(?:mongle|solio|noya|yuzu|bito)\.mp4)$/);
-      if (vhit) {
-        const localMp4 = [path.join(DIR, 'wall', vhit[1]), path.join(DIR, 'site/video', vhit[1])].find(p => fs.existsSync(p));
-        if (localMp4) { res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': fs.statSync(localMp4).size }); return fs.createReadStream(localMp4).pipe(res); }
-        res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': TINY_MP4.length }); return res.end(TINY_MP4);
-      }
-    }
+    if (serveMedia(pathname, res, built)) return;
     res.writeHead(404); res.end();
   });
   let browser;
@@ -239,7 +306,7 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
         assert.match(await page.locator('#stage-cap').innerText(), new RegExp(data.groups.find(g => g.id === id).kind));
       }
       await page.locator('#cut-pick button[data-v="1"]').click();
-      assert.deepEqual(await page.locator('.stage-ph.on').evaluateAll(els => els.map(el => el.dataset.g + ':' + el.dataset.i)), ['NOCTIN:1'], '화보 2');
+      assert.deepEqual(await page.locator('.stage-ph.on').evaluateAll(els => els.map(el => el.dataset.g + ':' + el.dataset.i)), ['SWELL:1'], '화보 2');
       assert.equal(await page.locator('#cut-pick button[data-v="1"]').getAttribute('aria-pressed'), 'true');
       await page.locator('#teams .team[data-team="RIVET"]').click();
       assert.equal(await page.locator('#cut-pick button[data-v="0"]').getAttribute('aria-pressed'), 'true', '팀을 바꾸면 화보 1부터');
@@ -250,8 +317,9 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await page.screenshot({ path: path.join(run.out, 'roster-desktop.png') });
     });
     for (const [hash, id] of [['#g-RIVET', 'RIVET'], ['#g-NOCTIN', 'NOCTIN'], ['#g-SWELL', 'SWELL'], ['#g-OPALIN', 'OPALIN'], ['#g-O' + 'FALIN', 'OPALIN'], ['#g-O' + 'PALINE', 'OPALIN']]) await withPage([], async page => {
-      await page.goto(url + '#g-RIVET');
-      await page.locator('#teams .team[data-team="RIVET"][aria-pressed="true"]').waitFor();
+      const startTeam = id === 'SWELL' ? 'RIVET' : 'SWELL';
+      await page.goto(url + '#g-' + startTeam);
+      await page.locator(`#teams .team[data-team="${startTeam}"][aria-pressed="true"]`).waitFor();
       await page.goto(url + hash);
       await page.locator(`#teams .team[data-team="${id}"][aria-pressed="true"]`).waitFor();
       assert.equal(await page.evaluate(() => document.body.dataset.view), 'roster', hash);
@@ -419,18 +487,23 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await page.locator('#bt-mascot').click();
       assert.equal(await page.locator('#bt-mascot').getAttribute('aria-selected'), 'true');
       assert.ok(await page.locator('#bp-mascot').isVisible());
-      assert.ok(!(await page.locator('#bp-model').isVisible()));
+      assert.ok(!(await page.locator('#bp-brand').isVisible()));
       await page.locator('#bt-mascot').focus();
       await page.keyboard.press('ArrowLeft');
-      assert.equal(await page.locator('#bt-model').getAttribute('aria-selected'), 'true', '방향키로 탭을 옮긴다');
-      assert.ok(await page.locator('#bp-model').isVisible());
+      assert.equal(await page.locator('#bt-brand').getAttribute('aria-selected'), 'true', '방향키로 탭을 옮긴다');
+      assert.ok(await page.locator('#bp-brand').isVisible());
+      // 10대 특전 체험 탭 10개 확인 및 마지막 탭 전환
+      assert.equal(await page.locator('#bespoke-extras .bx-tabs [role="tab"]').count(), 10, '10대 특전 탭 10개');
+      await page.locator('#bxt-rulebook').click();
+      assert.equal(await page.locator('#bxt-rulebook').getAttribute('aria-selected'), 'true');
+      assert.ok(await page.locator('#bxp-rulebook').isVisible());
       await page.locator('#bt-mascot').click();
       await page.locator('.bes-go').click();
       await page.waitForFunction(() => location.hash === '#pkg-inq');
       await inquiryVisible(page);
       inquiry = await page.locator('#inq-text').inputValue();
-      assert.match(inquiry, /\[브랜드 맞춤 전속 제작\]\n유형: 가게 전용 마스코트/);
-      assert.equal((await stored(page)).besType, '가게 전용 마스코트');
+      assert.match(inquiry, /\[브랜드 맞춤 전속 프로덕션 문의\]\n- 업종: .+\n- 희망 구성: 3D 오리지널 IP와 마스코트/);
+      assert.equal((await stored(page)).besType, '3D 오리지널 IP와 마스코트');
     });
     // 옛 「다음 캐릭터 준비 중」 칸 주소(#next-ip)는 오리지널 캐릭터 구역으로 열리고 목차도 그 구역을 가리킨다
     await withPage([], async page => {
@@ -542,5 +615,293 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       const inquiry = await page.locator('#inq-text').inputValue();
       assert.doesNotMatch(inquiry, /F08|윤슬/, '내 목록 모델이 미조회 공유 문의에 섞이지 않는다');
     });
+  });
+});
+
+// 12-08 영문판: /en/pulse/casting/(site/en/index.html 또는 원고 조립본)이 /pulse/casting/의 그림 · 영상 · 소리를 함께 쓰며
+// 화면 문구를 고정 문구표(i18n-en.json) 그대로 보이는지, 한/영 전환 링크와 10대 특전 · 찾기 · 문의 글까지 실제 Chrome으로 돈다.
+test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { timeout: 180_000 * CPU }, async t => {
+  const { chromium } = require(require.resolve('playwright', { paths: [ROOT, path.join(os.homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules')] }));
+  const built = process.env.PULSE_QA_PAGE === 'index.html' && fs.existsSync(path.join(DIR, 'site/en/index.html')) ? 'index.html' : '';
+  const fx = fixture(), fe = fixtureEn(fx);
+  const koHtml = built ? read('site/index.html') : fx.html;
+  const enHtml = built ? read('site/en/index.html') : fe.html;
+  const data = built ? JSON.parse(enHtml.match(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/)[1]) : fe.data;
+  const I = fe.i18n;
+  const TAX = { industries: data.industries, moods: data.moods, genderWords: data.genderWords };
+  const HANGUL = /[가-힣ㄱ-ㅎ]/;
+  const run = createQaRun({ root: ROOT, label: 'pulse-casting-browser-en',
+    sources: [REL + '/site-src', REL + '/roster-v2.json', REL + '/catalog.json', REL + '/build-site.cjs', 'tests/pulse-casting-browser.test.cjs', ...(built ? [REL + '/site/en/index.html'] : [])],
+    target: { product: 'PULSE casting (en)', page: built ? 'site/en/index.html' : 'current source with inert media' }, synthetic: true });
+  const checks = [], mediaHits = [];
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url, 'http://local').pathname;
+    const page = pathname === '/pulse/casting/' ? koHtml : pathname === '/en/pulse/casting/' ? enHtml : null;
+    if (page) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
+    // 영문판 폴더에는 문서 한 장만 — 그림 · 영상 · 소리 · 글꼴은 /pulse/casting/ 아래에서만 받는다
+    if (pathname.startsWith('/pulse/casting/')) { mediaHits.push(pathname); if (serveMedia(pathname.slice('/pulse/casting'.length), res, built)) return; }
+    res.writeHead(404); res.end();
+  });
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    run.finish({ ok: checks.length > 0 && checks.every(check => check.ok), checks });
+    console.log('PULSE 영문 브라우저 근거: ' + path.relative(ROOT, run.manifestPath));
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const enUrl = origin + '/en/pulse/casting/', koUrl = origin + '/pulse/casting/';
+  browser = await launch(chromium);
+  run.update({ target: { url: enUrl }, runtime: { browser: browser.version() } });
+
+  async function withPage(fn, options = {}, pkg = []) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'no-preference', ...options });
+    const page = await context.newPage(), errors = [];
+    page.setDefaultTimeout(5000 * CPU);
+    if (CPU > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: CPU });
+    page.on('pageerror', error => errors.push('pageerror ' + error.message));
+    page.on('requestfailed', req => {
+      if (req.url().startsWith(origin) && !(req.resourceType() === 'media' && req.failure()?.errorText === 'net::ERR_ABORTED')) errors.push(`requestfailed ${req.url()}: ${req.failure()?.errorText || ''}`);
+    });
+    page.on('response', res => { if (res.url().startsWith(origin) && res.status() >= 400) errors.push(`http ${res.status()} ${res.url()}`); });
+    page.on('console', msg => { if (msg.type() === 'error') errors.push('console ' + msg.text()); });
+    await context.route('**/*', route => route.request().url().startsWith(origin) || route.request().url().startsWith('data:') ? route.continue() : route.abort());
+    await page.addInitScript(({ pkg }) => {
+      if (!sessionStorage.getItem('qa-seeded')) { localStorage.setItem('pulse-casting-v3', JSON.stringify({ pkg, sel: {} })); sessionStorage.setItem('qa-seeded', '1'); }
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.__copied = text; } } });
+    }, { pkg });
+    try { await fn(page); assert.deepEqual(errors, [], '콘솔 오류 · 페이지 오류 · 실패한 요청이 없어야 한다'); }
+    finally { await context.close(); }
+  }
+  async function check(name, fn) {
+    await t.test(name, async () => {
+      try { await fn(); checks.push({ name, ok: true }); }
+      catch (error) { checks.push({ name, ok: false, error: error.message }); throw error; }
+    });
+  }
+  const inquiryVisible = page => page.waitForFunction(() => { const el = document.querySelector('#inq'), r = el && el.getBoundingClientRect(); return !!r && !!el.offsetParent && r.top < innerHeight; });
+  const brokenImages = page => page.evaluate(() => [...document.images].filter(img => img.getAttribute('src') && img.complete && img.naturalWidth === 0).map(img => img.getAttribute('src')));
+  const visibleText = page => page.evaluate(() => document.body.innerText);
+  const overflow = page => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth);
+
+  await check('영문판 첫 화면: lang · data-asset-base, KO 전환 링크, 영문 그룹 문구, 깨진 그림 0, 미디어는 /pulse/casting/에서만', async () => {
+    await withPage(async page => {
+      await page.goto(enUrl);
+      await page.locator('#teams .team').first().waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.assetBase), '/pulse/casting/');
+      assert.equal(await page.locator('.hd-lang').getAttribute('href'), '/pulse/casting/');
+      assert.equal((await page.locator('.hd-lang').innerText()).trim(), 'KO');
+      // 그룹 머리: 영문 kind만(한국어 그룹 이름 중복 없음)
+      for (const g of data.groups) {
+        await page.locator(`#teams .team[data-team="${g.id}"]`).click();
+        assert.equal((await page.locator('#stage-cap .cap-kind').innerText()).trim(), I.groups[g.id].kind, g.id);
+        assert.equal((await page.locator('#stage-cap .cap-line').innerText()).trim(), I.groups[g.id].line, g.id);
+        assert.deepEqual(await page.locator('#team-grid .pf b').allInnerTexts(), membersOf(g.id).map(c => I.models[c].name), g.id + ' 영문 이름');
+      }
+      assert.equal((await page.locator('[data-act="team-add"]').innerText()).trim(), I.ui.teamAdd);
+      // 끝까지 내려 지연 그림을 다 부른 뒤 깨진 그림이 없는지 (영상 Range 스트리밍이 있는 실빌드에서 networkidle이 5초를 넘길 수 있어 보이는 그림 완료로 잰다)
+      const h = await page.evaluate(() => document.documentElement.scrollHeight);
+      for (let y = 0; y < h; y += 700) { await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y); await page.waitForTimeout(40); }
+      await page.waitForFunction(() => [...document.images].filter(i => i.getAttribute('src') && i.offsetParent !== null).every(i => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
+      assert.deepEqual(await brokenImages(page), [], '깨진 그림 0');
+      assert.ok(mediaHits.length > 0 && mediaHits.every(p => p.startsWith('/pulse/casting/')), '미디어는 한국어판 폴더에서 받는다');
+      assert.doesNotMatch(await visibleText(page), HANGUL, '영문 첫 화면에 한글이 보이지 않는다');
+      await page.screenshot({ path: path.join(run.out, 'en-roster-desktop.png') });
+    });
+  });
+
+  await check('한/영 전환: 한국어판 EN 링크는 /en/pulse/casting/, 영문판 KO 링크는 /pulse/casting/으로 오간다', async () => {
+    await withPage(async page => {
+      await page.goto(koUrl);
+      await page.locator('#teams .team').first().waitFor();
+      assert.equal(await page.locator('.hd-lang').getAttribute('href'), '/en/pulse/casting/');
+      assert.equal(await page.locator('.hd-lang').getAttribute('lang'), 'en');
+      assert.equal((await page.locator('.hd-lang').innerText()).trim(), 'EN');
+      await page.locator('.hd-lang').click();
+      await page.waitForURL(enUrl);
+      await page.locator('#teams .team').first().waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+      await page.locator('.hd-lang').click();
+      await page.waitForURL(koUrl);
+      await page.locator('#teams .team').first().waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.lang), 'ko');
+    });
+  });
+
+  await check('10대 특전(영문): 탭 10개 전환, 스티커 응대 문구, 컴플라이언스 4매체, 해외몰 3개 언어, 트윈 기본 영어', async () => {
+    await withPage(async page => {
+      await page.goto(enUrl + '#bespoke');
+      await page.locator('#bespoke-extras .bx-tabs [role="tab"]').first().waitFor();
+      const TABS = ['preset', 'hooks', 'cert', 'sound', 'ambassador', 'goods', 'stickers', 'compliance', 'global', 'rulebook'];
+      assert.deepEqual(await page.locator('#bespoke-extras .bx-tabs [role="tab"]').evaluateAll(els => els.map(el => el.id)), TABS.map(k => 'bxt-' + k));
+      for (const k of TABS) {
+        await page.locator('#bxt-' + k).click();
+        assert.equal(await page.locator('#bxt-' + k).getAttribute('aria-selected'), 'true', k);
+        assert.ok(await page.locator('#bxp-' + k).isVisible(), k + ' 패널');
+      }
+      // QR 앰배서더 기본 질문은 영어 응답(q3)
+      assert.equal(await page.locator('[data-amb="q3"]').getAttribute('aria-pressed'), 'true');
+      // 스티커: 누르면 상담 창 말풍선이 그 문구로
+      await page.locator('#bxt-stickers').click();
+      const stickers = page.locator('#bespoke-extras .bx-stk-b');
+      const n = await stickers.count();
+      assert.ok(n >= 12);
+      for (const i of [3, n - 1]) {
+        await stickers.nth(i).click();
+        assert.equal(await page.locator('#bx-chat-say').innerText(), await stickers.nth(i).getAttribute('data-say'));
+        assert.equal(await stickers.nth(i).getAttribute('aria-pressed'), 'true');
+      }
+      // 컴플라이언스: 매체마다 배지 위치, 점검표, 고지 문구
+      await page.locator('#bxt-compliance').click();
+      assert.deepEqual(await page.locator('#bespoke-extras [data-media]').evaluateAll(els => els.map(el => el.dataset.media)), ['meta', 'youtube', 'amazon', 'tiktok']);
+      for (const k of ['meta', 'youtube', 'amazon', 'tiktok']) {
+        await page.locator(`[data-media="${k}"]`).click();
+        const m = I.media[k];
+        assert.equal(await page.locator('#bx-cp-name').innerText(), m.name + I.ui.checkSuffix, k);
+        assert.equal(await page.locator('#bx-end').getAttribute('data-pos'), m.pos, k);
+        assert.deepEqual(await page.locator('#bx-cp-list li').allInnerTexts(), m.list, k);
+        assert.equal(await page.locator('#bx-cp-notice').innerText(), m.notice, k);
+      }
+      // 해외몰: 언어마다 카드 · 메모, 중국어는 음성 칸 숨김
+      await page.locator('#bxt-global').click();
+      for (const k of ['jp', 'zh', 'en']) {
+        await page.locator(`[data-glb="${k}"]`).click();
+        const g = I.glb[k];
+        assert.equal(await page.locator('#bx-glb-mk').innerText(), g.mk, k);
+        assert.equal(await page.locator('#bx-glb-title').innerText(), g.title, k);
+        assert.equal(await page.locator('#bx-glb-memo').innerText(), g.memo, k);
+        assert.equal(await page.locator('#bespoke-extras .bx-glb-ctl').isVisible(), !!g.audio, k + ' 음성 칸');
+      }
+      assert.equal(await page.locator('#glb-audio').getAttribute('src'), '/pulse/casting/' + I.glb.en.audio);
+      // 다국어 트윈(대표님 트윈 탭): 영문판은 영어부터, 보조 설명은 고정 문구표
+      await page.locator('#bt-founder').click();
+      await page.locator('#twin').waitFor();
+      assert.equal(await page.locator('[data-twin-lang="en"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#twin-tr').innerText(), I.twin.founder.en);
+      assert.match(await page.locator('#twin-audio').getAttribute('src'), /^\/pulse\/casting\/media\/voice-founder-en\.mp3$/);
+      await page.locator('[data-twin-speaker="model"]').click();
+      assert.equal(await page.locator('#twin-tr').innerText(), I.twin.model.en);
+      assert.equal(await page.locator('#twin-video').getAttribute('src'), '/pulse/casting/media/model-twin.mp4');
+      // 3초 맞춤 찾기: 업종을 고르면 고정 문구표의 추천 한 줄
+      await page.locator(`[data-sim-ind="${I.besInds[1]}"]`).click();
+      assert.equal(await page.locator('#bes-sim-msg').innerText(), I.besNotes.mascot['1']);
+      assert.deepEqual(await brokenImages(page), []);
+    });
+  });
+
+  await check('영문 찾기: 칩과 영어 검색어(Luxury fragrance · perfume · coffee …)로 추천이 앞에 서고 사유에 한글이 없다', async () => {
+    await withPage(async page => {
+      await page.goto(enUrl);
+      await page.locator('#teams .team').first().waitFor();
+      await page.locator('#find-toggle').click();
+      await page.waitForFunction(() => document.querySelector('#brief').classList.contains('open'));
+      for (const chip of ['Summer drink launch', 'Luxury fragrance', 'Streetwear', 'Tech & app']) {
+        await page.locator(`.chip[data-chip="${chip}"]`).click();
+        await page.waitForFunction(q => location.hash === '#all' && JSON.parse(localStorage.getItem('pulse-casting-v3')).q === q && document.querySelector('#view-all .grid .pf'), chip);
+        await page.waitForFunction(() => document.querySelector('#brief-res').textContent.length > 0);
+        const recs = L.recommend(data.models, { product: enBriefOf(chip, I.briefAliases), industry: '', moods: [] }, TAX, data.models.length).map(r => r.model.code);
+        assert.ok(recs.length > 0, chip + ' 추천이 있다');
+        const order = await page.locator('#view-all .grid .pf').evaluateAll(els => els.map(el => [el.dataset.code, el.classList.contains('dim'), (el.querySelector('.pf-why') || {}).textContent || '']));
+        assert.deepEqual(order.slice(0, recs.length).map(x => x[0]), recs, chip + ' 추천 순서');
+        assert.ok(order.slice(0, recs.length).every(x => !x[1] && x[2] && !HANGUL.test(x[2])), chip + ' 영문 사유');
+        assert.equal(await page.locator('#brief-res').innerText(), I.ui.briefFound.replace('{count}', recs.length).replace('{words}', chip));
+        assert.equal(await page.locator(`.chip[data-chip="${chip}"]`).getAttribute('aria-pressed'), 'true');
+      }
+      for (const q of ['perfume', 'coffee']) {
+        await page.locator('#brief-q').fill(q);
+        await page.waitForFunction(q => JSON.parse(localStorage.getItem('pulse-casting-v3')).q === q && document.querySelector('#view-all .v-note'), q);
+        const recs = L.recommend(data.models, { product: enBriefOf(q, I.briefAliases), industry: '', moods: [] }, TAX, data.models.length).map(r => r.model.code);
+        assert.ok(recs.length > 0, q + ' 추천이 있다');
+        const order = await page.locator('#view-all .grid .pf').evaluateAll(els => els.map(el => el.dataset.code));
+        assert.deepEqual(order.slice(0, recs.length), recs, q);
+      }
+      assert.doesNotMatch(await visibleText(page), HANGUL, '찾기 결과 화면에 한글이 없다');
+    });
+  });
+
+  await check('영문 상세 북 · 담은 모델 · 문의 글: 영문 이름 · 헤어 · 메모, 캐릭터 협업, 맞춤 프로덕션(LoRA) 문의가 영어로', async () => {
+    await withPage(async page => {
+      await page.goto(enUrl + '#m-F08');
+      await page.locator('.vw-spread').waitFor();
+      assert.equal(await page.locator('.mb-name').innerText(), I.models.F08.name);
+      assert.equal(await page.locator('.mb-tag').innerText(), I.models.F08.tagline);
+      assert.match(await page.locator('#mbt-digital').innerText(), new RegExp(I.ui.tabDigital));
+      await page.locator('#mbt-hair').click();
+      assert.deepEqual((await page.locator('.hair-opt').allInnerTexts()).map(s => s.replace(/^\d+\s*/, '').trim()), I.models.F08.hair);
+      await page.locator('.hair-opt[data-i="1"]').click();
+      await page.locator('#memo').fill('Lighter bangs');
+      await page.locator('#mbt-height').click();
+      await page.locator('#mb-lu .lu-fig').first().waitFor();
+      assert.doesNotMatch(await visibleText(page), HANGUL, '모델 북에 한글이 없다');
+      await page.locator('[data-act="artist-inq"]').click();
+      await page.waitForFunction(() => location.hash === '#pkg-inq');
+      await inquiryVisible(page);
+      let inquiry = await page.locator('#inq-text').inputValue();
+      assert.ok(inquiry.startsWith(I.ui.hello), '영문 인사');
+      assert.match(inquiry, /SYNK PULSE Casting Book/);
+      assert.match(inquiry, new RegExp(`F08 ${I.models.F08.name}`));
+      assert.match(inquiry, new RegExp(`Hair: 02 ${I.models.F08.hair[1]}`));
+      assert.match(inquiry, /Notes: Lighter bangs/);
+      assert.doesNotMatch(inquiry, HANGUL, '문의 글에 한글이 없다');
+      assert.match(decodeURIComponent(await page.locator('#inq-mail').getAttribute('href')), new RegExp(`subject=\\[SYNK PULSE\\] Casting Inquiry ${I.models.F08.name}&body=`));
+      assert.equal(await page.locator('#view-pkg .cc').count(), 1);
+      assert.doesNotMatch(await visibleText(page), HANGUL, '담은 모델 · 문의 화면에 한글이 없다');
+      await page.locator('[data-role="pk-mode"] button[data-v="cards"]').waitFor();
+      await page.locator('[data-act="share-link"]').click();
+      assert.equal(await page.evaluate(() => new URL(window.__copied).hash), '#p-F08.1.0');
+      // 캐릭터 협업 문의
+      await page.goto(enUrl + '?c#character');
+      await page.locator('#character [data-inq="mongle"]').click();
+      await page.waitForFunction(() => location.hash === '#pkg-inq');
+      await inquiryVisible(page);
+      inquiry = await page.locator('#inq-text').inputValue();
+      assert.equal(inquiry.split('\n\n')[0], I.ui.hello);
+      assert.match(inquiry, /\[MONGLE Collaboration Inquiry\]\nCharacter: MONGLE/);
+      assert.doesNotMatch(inquiry, HANGUL);
+      assert.equal(await page.locator('.inq-p').innerText(), I.ui.inqDescChar.replace('{name}', 'MONGLE'));
+      // 캐릭터 라이트박스: 영상 · 화보는 /pulse/casting/에서
+      await page.goto(enUrl + '?lb#character');
+      await page.locator('#character .char-shot[data-i="1"]').click();
+      await page.waitForFunction(() => document.querySelector('#lightbox').open);
+      assert.equal(await page.locator('#lightbox .lb-top .t').innerText(), `${I.ui.charLightbox} SOLIO`);
+      assert.equal(await page.locator('#lightbox .lb-body video').getAttribute('src'), '/pulse/casting/video/char-solio.mp4');
+      await page.keyboard.press('Escape');
+      // 브랜드 맞춤 프로덕션 문의(LoRA 납품 포함)
+      await page.goto(enUrl + '?b#bespoke');
+      await page.locator('#bt-mascot').click();
+      await page.locator('.bes-go').click();
+      await page.waitForFunction(() => location.hash === '#pkg-inq');
+      await inquiryVisible(page);
+      inquiry = await page.locator('#inq-text').inputValue();
+      assert.match(inquiry, /^Hello, I am reaching out via the SYNK PULSE Casting Book\./);
+      assert.match(inquiry, /LoRA/);
+      assert.match(inquiry, new RegExp(`- Package: ${I.besTypes[1]}`));
+      assert.doesNotMatch(inquiry, HANGUL);
+      assert.match(decodeURIComponent(await page.locator('#inq-mail').getAttribute('href')), /subject=\[SYNK PULSE\] Bespoke Exclusive Production Inquiry&body=/);
+      assert.equal((await page.locator('[data-act="copy-inq"]').innerText()).trim(), I.ui.inqCopy);
+      await page.locator('[data-act="copy-inq"]').click();
+      assert.equal(await page.locator('#toast').innerText(), I.ui.toastInqCopied);
+    });
+  });
+
+  const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+  await check('휴대폰(390×844): 영문판과 한국어판 머리 막대(KO · EN 전환 포함)에 가로 넘침이 없다', async () => {
+    for (const u of [enUrl, koUrl]) await withPage(async page => {
+      await page.goto(u);
+      await page.locator('#teams .team').first().waitFor();
+      assert.equal(await overflow(page), 0, u + ' 가로 넘침');
+      const box = await page.locator('.hd-lang').boundingBox(), cta = await page.locator('.hd-cta').boundingBox();
+      assert.ok(box && cta && box.x >= 0 && cta.x + cta.width <= 390 && box.x + box.width <= cta.x, u + ' 전환 링크와 섭외 문의가 화면 안에 나란히');
+      assert.ok(box.height >= 38 && box.width >= 38, u + ' 전환 링크 누르기 크기');
+      if (u === enUrl) await page.screenshot({ path: path.join(run.out, 'en-roster-mobile.png') });
+      for (const hash of ['#m-F08', '#pkg', '#all']) {
+        await page.goto(u + '?m' + hash);
+        await page.waitForFunction(() => document.body.dataset.view !== 'roster');
+        await page.waitForTimeout(120);
+        assert.equal(await overflow(page), 0, u + hash + ' 가로 넘침');
+      }
+    }, phone, ['F08']);
   });
 });

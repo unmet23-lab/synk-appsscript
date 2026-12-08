@@ -1,0 +1,750 @@
+// SYNK 모티프 3단계 Pillar 1 — 5단계 선제적 촉매(외부 패키지 무의존 순수 ESM).
+// - 정적 단방향 공개 수요 목록 10종(내부 오리진 · 실측 원문 0바이트)
+// - 제안 카드 + 3갈래 마인드맵 + 선완성 초안 1장 + 4단계 분리 계측(원장 사건 6종은 ledger.mjs가 접는다)
+// - fail-closed 가드: 삭제 유예 · 격리 · 만 14세 미만 동결/확인 대기, 회사 칸 의도 제한, 고위험 근거 제외,
+//   금지선(forbidden_lines · universal_core.forbid_list · blocked_topics) 필터, 최근 7일 주 2회 상한
+// 설계 정본: docs/오리진/SYNK_모티프_3단계_확장설계.md 2절 · 5-1절 · 5-3절
+
+import { COMPANY_ALLOWED_INTENTS, PACKET_INTENTS, humanSlotLabel } from './constants.mjs';
+import { HEALTH_SENSITIVE_RAW_RE, runDeterministicGate } from './gate.mjs';
+
+export const CATALYST_WEEKLY_CAP = 2;
+export const CATALYST_DRAFT_MAX_CHARS = 4000;
+export const CATALYST_L4_EDIT_RATIO_MAX = 0.35;
+export const CATALYST_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+// 설계서 5-1절 확정 문구(원문 고정)
+export const CATALYST_TEXT = Object.freeze({
+  tabCatalyst: '제안과 초안',
+  catalystHeading: '먼저 준비한 제안과 초안',
+  catalystNote: '자주 하시는 일과 확정된 선호를 바탕으로 바로 쓸 수 있는 3갈래 계획과 첫 초안을 미리 준비합니다.',
+  catalystRefreshBtn: '맞춤 제안 확인',
+  catalystReasonLabel: '준비한 이유',
+  catalystMetaLabel: '예상 시간과 비용',
+  catalystDoneLabel: '완료 기준',
+  catalystMapPrompt: '마음에 드는 갈래 하나를 고르면 바로 쓸 수 있는 초안 1장을 만들어 드립니다.',
+  catalystAcceptBtn: '이 갈래로 초안 만들기',
+  catalystDismissBtn: '이번에는 넘기기',
+  catalystDraftHeading: '선완성 초안',
+  catalystSaveEditBtn: '수정 내용 반영',
+  catalystCopyDraftBtn: '초안 복사',
+  catalystMarkUsedBtn: '실제로 사용했어요',
+  catalystHumanNotice: '새 결제, 한도 초과 작업, 대외 발송, 공개 게시는 내용을 직접 확인한 뒤 실행해 주세요.',
+  catalystEmpty: '반복 과업이나 작업 선호를 한두 가지 적어 두시면 바로 쓸 수 있는 제안과 초안을 준비해 드립니다.',
+  catalystWeeklyCap: '이번 주 맞춤 제안을 모두 준비해 두었습니다. 아래 제안에서 갈래를 골라 이어서 써 보세요.',
+  catalystWeeklyCapEmpty: '이번 주 맞춤 제안 2건을 모두 확인했습니다. 다음 주에 새 제안을 준비해 드립니다.',
+  catalystGuarded: '현재 보호 또는 삭제 유예 상태라 새 제안을 만들지 않습니다.',
+  catalystCopied: '초안을 클립보드에 복사했습니다.',
+  catalystUsedDone: '실제 사용 기록을 반영했습니다.',
+});
+
+export const CATALYST_PLACEHOLDERS = Object.freeze({
+  amount: '[직접 입력: 금액]',
+  date: '[직접 입력: 날짜]',
+  target: '[직접 입력: 대상]',
+});
+
+const ph = CATALYST_PLACEHOLDERS;
+const branch = (branch_id, label, summary, steps, draft) =>
+  Object.freeze({ branch_id, label, summary, steps: Object.freeze([...steps]), draft: Object.freeze([...draft]) });
+const template = def =>
+  Object.freeze({
+    ...def,
+    estimated_cost_note: '추가 비용 없음',
+    slot_keys: Object.freeze([...def.slot_keys]),
+    branches: Object.freeze([...def.branches]),
+  });
+
+// 5-3절 확정 제목 · 이유 · 완료 기준(원문 고정). 초안 틀은 세 자리표시자만 쓰고 출처 없는 숫자 · 가격을 만들지 않는다.
+export const PUBLIC_DEMAND_CATALOG = Object.freeze([
+  template({
+    template_id: 'quote_reply_kit',
+    intent_enum: 'work_biz',
+    title: '고객 견적 안내 첫 답장 초안',
+    reason_line: '저장하신 업무 반복 과업과 답변 선호를 바탕으로 준비했습니다.',
+    done_criteria: '핵심 범위와 제외 항목이 담긴 첫 답장 1통을 직접 확인한 뒤 보낼 수 있게 정리합니다.',
+    estimated_time_min: 10,
+    slot_keys: ['recurring_tasks', 'recurring_work', 'customer_segment', 'deliverable_style', 'industry'],
+    keywords: /견적|답장|문의|고객|상담|회신/iu,
+    branches: [
+      branch('scope_first', '범위 먼저 안내', '포함 범위와 제외 항목을 먼저 밝혀 오해를 줄이는 답장', ['포함 범위 확인', '제외 항목 한 줄 정리', '금액과 회신 기한 채우기'], [
+        `안녕하세요, ${ph.target}님. 문의 주신 내용 잘 받았습니다.`,
+        '이번 견적에는 요청하신 핵심 작업이 포함되며, 범위 밖 작업과 추가 수정은 따로 협의드리겠습니다.',
+        `말씀해 주신 범위를 기준으로 한 예상 비용은 ${ph.amount}입니다.`,
+        `${ph.date}까지 회신 주시면 일정에 맞춰 바로 준비하겠습니다. 감사합니다.`,
+      ]),
+      branch('fast_reply', '빠른 첫 회신', '상세 견적 전에 문의 확인과 전달 일정부터 알리는 답장', ['문의 받은 사실 알리기', '상세 견적 전달 날짜 약속', '추가로 필요한 정보 묻기'], [
+        `안녕하세요, ${ph.target}님. 보내 주신 문의 잘 받았습니다.`,
+        `정확한 견적은 ${ph.date}까지 정리해 다시 보내 드리겠습니다.`,
+        '그 전에 원하시는 일정과 꼭 들어가야 할 내용을 알려 주시면 더 정확하게 준비하겠습니다.',
+        '편하게 회신 주세요. 감사합니다.',
+      ]),
+      branch('option_compare', '선택지 비교형', '기본안과 확장안 두 가지로 나눠 고르기 쉽게 만든 답장', ['기본안 범위 정리', '확장안 추가 항목 정리', '두 안의 금액 자리 채우기'], [
+        `안녕하세요, ${ph.target}님. 문의 주신 내용을 바탕으로 두 가지 안을 준비했습니다.`,
+        `기본안은 요청하신 핵심 작업만 담았고 예상 비용은 ${ph.amount}입니다.`,
+        `확장안은 기본안에 추가 작업을 더한 구성이며 예상 비용은 ${ph.amount}입니다.`,
+        `원하시는 안을 ${ph.date}까지 알려 주시면 바로 진행하겠습니다. 감사합니다.`,
+      ]),
+    ],
+  }),
+  template({
+    template_id: 'weekly_priority_brief',
+    intent_enum: 'work_biz',
+    title: '이번 주 핵심 과업 3선 정리',
+    reason_line: '우선순위 기준과 업무 선호를 바탕으로 이번 주 집중 순서를 잡았습니다.',
+    done_criteria: '이번 주 반드시 끝낼 일 3개와 보류할 일을 한 장으로 확정합니다.',
+    estimated_time_min: 15,
+    slot_keys: ['priority_rule', 'decision_style', 'recurring_tasks', 'time_budget', 'decision_bottleneck'],
+    keywords: /우선순위|이번\s*주|주간|핵심\s*과업|마감|할\s*일|일정/iu,
+    branches: [
+      branch('deadline_first', '마감 순서', '마감이 가까운 일부터 세 가지를 고르는 정리', ['마감 날짜 모으기', '가까운 순서 세 가지 고르기', '나머지 보류 표시'], [
+        `1순위: ${ph.date} 마감 과업`,
+        `2순위: ${ph.date} 마감 과업`,
+        `3순위: ${ph.date} 마감 과업`,
+        '보류: 이번 주에 하지 않아도 되는 일',
+      ]),
+      branch('impact_first', '영향 큰 일 먼저', '결과에 가장 큰 영향을 주는 일부터 세 가지를 고르는 정리', ['이번 주 성과에 직결되는 일 찾기', '영향 큰 순서 세 가지 고르기', '나머지 보류 표시'], [
+        '1순위: 이번 주 결과를 가장 크게 바꾸는 일',
+        '2순위: 다른 일의 막힘을 푸는 일',
+        `3순위: ${ph.target}에게 약속한 일`,
+        '보류: 영향은 작고 시간이 많이 드는 일',
+      ]),
+      branch('energy_fit', '시간대 맞춤', '집중이 잘 되는 시간대에 무거운 일을 배치하는 정리', ['집중 잘 되는 시간대 확인', '무거운 일 세 가지 배치', '가벼운 일은 자투리 시간으로'], [
+        '집중 시간: 가장 무거운 과업 1개',
+        '두 번째 집중 시간: 다음으로 무거운 과업 1개',
+        `${ph.date}: 마무리 점검이 필요한 과업 1개`,
+        '자투리 시간: 답장과 정리 같은 가벼운 일',
+      ]),
+    ],
+  }),
+  template({
+    template_id: 'client_followup_nudge',
+    intent_enum: 'work_biz',
+    title: '미회신 고객 정중한 확인 메시지',
+    reason_line: '고객 응대 선호와 간결한 전달 방식을 반영해 준비했습니다.',
+    done_criteria: '부담 주지 않으면서 다음 일정을 묻는 짧은 확인 메시지 1통을 완성합니다.',
+    estimated_time_min: 5,
+    slot_keys: ['customer_segment', 'recurring_work', 'recurring_tasks', 'deliverable_style'],
+    keywords: /고객|회신|후속|연락|팔로업|거래처|미팅/iu,
+    branches: [
+      branch('soft_check', '가볍게 안부', '안부와 함께 가볍게 진행 여부를 묻는 메시지', ['안부 한 줄', '지난 제안 상기', '편한 회신 요청'], [
+        `안녕하세요, ${ph.target}님. 잘 지내고 계신지요.`,
+        '지난번 말씀 나눈 내용이 어떻게 정리되고 있는지 궁금해 연락드렸습니다.',
+        '편하실 때 짧게라도 회신 주시면 다음 준비에 큰 도움이 됩니다.',
+      ]),
+      branch('schedule_ask', '다음 일정 묻기', '다음 미팅이나 결정 일정을 구체적으로 묻는 메시지', ['지난 대화 요약', '가능한 날짜 제안', '회신 방법 안내'], [
+        `안녕하세요, ${ph.target}님. 지난번 논의 이어서 연락드립니다.`,
+        `혹시 ${ph.date} 즈음 다음 일정을 잡을 수 있을지 여쭙고 싶습니다.`,
+        '편한 시간을 알려 주시면 그에 맞추겠습니다.',
+      ]),
+      branch('value_reminder', '도움 되는 정보와 함께', '고객에게 도움 되는 정보 한 가지를 곁들인 메시지', ['고객에게 맞는 정보 한 가지 고르기', '정보와 함께 안부', '부담 없는 회신 요청'], [
+        `안녕하세요, ${ph.target}님. 지난번 이야기와 관련해 참고하실 만한 내용이 있어 함께 전해 드립니다.`,
+        '필요하시면 자세한 내용도 정리해 드리겠습니다.',
+        '진행 여부는 편하실 때 알려 주세요.',
+      ]),
+    ],
+  }),
+  template({
+    template_id: 'meeting_action_memo',
+    intent_enum: 'work_biz',
+    title: '회의 결론과 할 일 1장 요약',
+    reason_line: '결론 우선 정리 선호를 반영해 회의 직후 바로 공유할 틀을 준비했습니다.',
+    done_criteria: '결정 사항과 담당자, 기한이 드러나는 요약본 1장을 마무리합니다.',
+    estimated_time_min: 10,
+    slot_keys: ['conclusion_order', 'recurring_tasks', 'recurring_work', 'deliverable_style', 'answer_structure'],
+    keywords: /회의|미팅|회의록|요약|결론|공유/iu,
+    branches: [
+      branch('decision_list', '결정 사항 중심', '정해진 것과 남은 것을 먼저 보여 주는 요약', ['결정 사항 모으기', '남은 쟁점 표시', '담당과 기한 붙이기'], [
+        '오늘 정한 것: 회의에서 합의한 결정 사항',
+        '아직 남은 것: 다음 회의에서 다룰 쟁점',
+        `할 일: ${ph.target} 담당, ${ph.date}까지`,
+      ]),
+      branch('owner_table', '담당자별 정리', '사람마다 맡은 일과 기한을 한눈에 보여 주는 요약', ['참석자 이름 적기', '사람별 할 일 한 줄', '기한 붙이기'], [
+        `${ph.target}: 맡은 일 한 줄, ${ph.date}까지`,
+        `${ph.target}: 맡은 일 한 줄, ${ph.date}까지`,
+        `다음 회의: ${ph.date}`,
+      ]),
+      branch('share_message', '바로 보내는 공유 메시지', '참석자에게 바로 보낼 짧은 공유 메시지', ['결론 한 줄', '할 일과 담당 세 줄', '다음 회의 날짜'], [
+        '오늘 회의 결론 공유드립니다.',
+        `결정: 회의에서 합의한 내용 한 줄`,
+        `할 일: ${ph.target} 담당, ${ph.date}까지`,
+        '빠진 내용이 있으면 편하게 말씀해 주세요.',
+      ]),
+    ],
+  }),
+  template({
+    template_id: 'shortform_hook_draft',
+    intent_enum: 'writing_shortform',
+    title: '숏폼 첫 3초 도입과 구성 초안',
+    reason_line: '창작 분야와 선호하는 호흡을 바탕으로 첫 문장 틀을 준비했습니다.',
+    done_criteria: '시선을 잡는 첫 문장과 3단 전개 뼈대 1편을 완성합니다.',
+    estimated_time_min: 15,
+    slot_keys: ['creative_genre', 'hook_preference', 'reference_tone', 'audience_feel', 'draft_format', 'recurring_tasks'],
+    keywords: /숏폼|릴스|쇼츠|틱톡|영상|도입|훅|콘텐츠/iu,
+    branches: [
+      branch('question_hook', '질문으로 시작', '보는 사람에게 질문을 던지며 시작하는 구성', ['궁금증을 여는 질문 한 줄', '답을 보여 주는 장면', '마무리 한 줄'], [
+        `첫 문장: ${ph.target}라면 이 상황에서 어떻게 하시겠어요?`,
+        '전개: 문제 상황을 짧게 보여 주기',
+        '해결: 내가 찾은 방법 한 가지',
+        '마무리: 다음 편을 기대하게 하는 한 줄',
+      ]),
+      branch('result_first', '결과 먼저 보여 주기', '완성된 결과를 먼저 보여 주고 과정을 되짚는 구성', ['결과 장면 먼저', '과정 핵심 세 컷', '따라 하기 한 줄'], [
+        '첫 장면: 완성된 결과를 먼저 보여 주기',
+        '전개: 그 결과까지 간 과정 세 단계',
+        '포인트: 가장 중요했던 한 가지',
+        '마무리: 직접 해 보라는 한 줄',
+      ]),
+      branch('contrast_hook', '전후 비교', '바뀌기 전과 후를 나란히 보여 주는 구성', ['바뀌기 전 장면', '바뀐 계기 한 줄', '바뀐 뒤 장면'], [
+        '첫 장면: 바뀌기 전 모습',
+        '전환: 무엇이 달라지게 했는지 한 줄',
+        '결과: 바뀐 뒤 모습',
+        `마무리: ${ph.target}에게 건네는 한 마디`,
+      ]),
+    ],
+  }),
+  template({
+    template_id: 'notice_post_draft',
+    intent_enum: 'writing_shortform',
+    title: '공지와 안내문 1장 초안',
+    reason_line: '읽는 사람이 바로 이해할 수 있는 간결한 글쓰기 선호를 반영했습니다.',
+    done_criteria: '핵심 안내와 일정, 문의 방법을 빠짐없이 담은 안내문 1통을 완성합니다.',
+    estimated_time_min: 10,
+    slot_keys: ['deliverable_style', 'draft_format', 'recurring_tasks', 'answer_structure'],
+    keywords: /공지|안내문|안내|게시|알림/iu,
+    branches: [
+      branch('essential_three', '핵심 세 줄', '무엇을, 언제, 어디로 문의하는지 세 줄로 담은 안내', ['무엇을 알리는지 한 줄', '일정 한 줄', '문의 방법 한 줄'], [
+        `${ph.target} 여러분께 안내드립니다.`,
+        '안내 내용: 이번에 바뀌거나 새로 시작하는 일',
+        `일정: ${ph.date}`,
+        '문의: 궁금한 점은 담당 창구로 연락해 주세요.',
+      ]),
+      branch('change_notice', '변경 안내', '무엇이 어떻게 바뀌는지 전후를 나눠 알리는 안내', ['바뀌기 전 내용', '바뀐 뒤 내용', '적용 날짜'], [
+        `${ph.target} 여러분께 변경 사항을 안내드립니다.`,
+        '기존: 지금까지의 방식',
+        `변경: ${ph.date}부터 적용되는 새 방식`,
+        '불편을 드려 죄송하며, 문의는 담당 창구로 부탁드립니다.',
+      ]),
+      branch('friendly_post', '친근한 게시글', '부드러운 말투로 쉽게 읽히는 게시글', ['인사 한 줄', '안내 내용 풀어 쓰기', '마무리 인사'], [
+        `안녕하세요, ${ph.target} 여러분.`,
+        `${ph.date}에 있을 소식을 미리 알려 드리려고 합니다.`,
+        '자세한 내용은 아래를 확인해 주시고, 궁금한 점은 언제든 물어봐 주세요.',
+        '늘 함께해 주셔서 감사합니다.',
+      ]),
+    ],
+  }),
+  template({
+    template_id: 'intro_three_lines',
+    intent_enum: 'writing_shortform',
+    title: '내 일 3줄 소개문 다듬기',
+    reason_line: '전달하고 싶은 핵심 가치와 말투 선호를 바탕으로 준비했습니다.',
+    done_criteria: '누구에게 어떤 도움을 주는지 한눈에 읽히는 3줄 소개문을 완성합니다.',
+    estimated_time_min: 10,
+    slot_keys: ['industry', 'customer_segment', 'reference_tone', 'recurring_tasks'],
+    keywords: /소개|프로필|자기소개|브랜드|한\s*줄/iu,
+    branches: [
+      branch('who_what_why', '누구에게 무엇을', '돕는 대상과 하는 일, 이유를 차례로 담은 소개', ['돕는 대상 한 줄', '하는 일 한 줄', '이 일을 하는 이유 한 줄'], [
+        `${ph.target}을 돕습니다.`,
+        '제가 하는 일은 그분들의 가장 번거로운 일을 덜어 드리는 것입니다.',
+        '더 많은 시간을 중요한 일에 쓰시도록 돕고 싶습니다.',
+      ]),
+      branch('result_proof', '결과 중심', '고객이 얻는 결과를 앞세운 소개', ['고객이 얻는 결과 한 줄', '일하는 방식 한 줄', '함께하자는 한 줄'], [
+        `${ph.target}이 원하는 결과를 함께 만듭니다.`,
+        '처음부터 끝까지 같은 사람이 책임지고 챙깁니다.',
+        '편하게 먼저 이야기 걸어 주세요.',
+      ]),
+      branch('story_line', '이야기형', '이 일을 시작한 계기로 여는 소개', ['시작한 계기 한 줄', '지금 하는 일 한 줄', '앞으로의 약속 한 줄'], [
+        '제가 겪었던 불편함에서 이 일을 시작했습니다.',
+        `지금은 ${ph.target}의 같은 고민을 함께 풀고 있습니다.`,
+        '한 분 한 분에게 맞춘 방법을 계속 찾아가겠습니다.',
+      ]),
+    ],
+  }),
+  template({
+    template_id: 'topik_weak_review',
+    intent_enum: 'study',
+    title: '취약 문법과 표현 10분 복습표',
+    reason_line: '학습 목표와 자주 헷갈리는 영역을 바탕으로 짧은 복습표를 준비했습니다.',
+    done_criteria: '핵심 표현 3개와 짧은 예문 복습을 10분 안에 마칩니다.',
+    estimated_time_min: 10,
+    slot_keys: ['target_exam', 'weak_area', 'current_level', 'review_rhythm'],
+    keywords: /토픽|topik|문법|표현|한국어|복습|시험/iu,
+    branches: [
+      branch('grammar_focus', '문법 집중', '헷갈리는 문법 세 가지를 예문으로 다시 익히는 복습', ['헷갈리는 문법 세 가지 고르기', '문법마다 예문 한 줄 쓰기', '소리 내어 읽기'], [
+        '표현 1: 헷갈리는 문법 하나와 예문 한 줄',
+        '표현 2: 헷갈리는 문법 하나와 예문 한 줄',
+        '표현 3: 헷갈리는 문법 하나와 예문 한 줄',
+        `다음 복습: ${ph.date}`,
+      ]),
+      branch('expression_focus', '표현 집중', '자주 쓰는 표현 세 가지를 상황 속에서 익히는 복습', ['자주 쓰는 표현 세 가지 고르기', '쓰이는 상황 떠올리기', '짧은 대화문 만들기'], [
+        '표현 1: 자주 쓰는 표현과 쓰이는 상황',
+        '표현 2: 자주 쓰는 표현과 쓰이는 상황',
+        '표현 3: 자주 쓰는 표현과 쓰이는 상황',
+        `대화 상대 가정: ${ph.target}`,
+      ]),
+      branch('mistake_note', '틀린 문제 되짚기', '최근 틀린 문제에서 표현 세 가지를 뽑아 되짚는 복습', ['최근 틀린 문제 다시 보기', '헷갈린 표현 세 가지 뽑기', '바른 예문으로 고쳐 쓰기'], [
+        '틀린 표현 1: 바른 예문으로 고쳐 쓰기',
+        '틀린 표현 2: 바른 예문으로 고쳐 쓰기',
+        '틀린 표현 3: 바른 예문으로 고쳐 쓰기',
+        `다시 풀어 볼 날짜: ${ph.date}`,
+      ]),
+    ],
+  }),
+  template({
+    template_id: 'study_session_plan',
+    intent_enum: 'study',
+    title: '오늘 20분 학습 순서표',
+    reason_line: '선호하는 학습 시간대와 복습 리듬에 맞춰 오늘 순서를 잡았습니다.',
+    done_criteria: '복습, 핵심 연습, 마무리 점검까지 20분 분량 계획을 확정합니다.',
+    estimated_time_min: 20,
+    slot_keys: ['study_window', 'review_rhythm', 'target_exam', 'time_budget', 'explanation_style'],
+    keywords: /공부|학습|복습|시간표|계획|진도/iu,
+    branches: [
+      branch('review_heavy', '복습 위주', '지난 내용을 탄탄히 다지는 순서', ['지난 내용 복습', '핵심 연습 한 가지', '마무리 점검'], [
+        '처음: 지난번 배운 내용 다시 보기',
+        '가운데: 가장 헷갈린 부분 연습',
+        '마지막: 오늘 익힌 것 한 줄로 정리',
+      ]),
+      branch('new_topic', '새 진도 위주', '새 내용을 익히고 짧게 확인하는 순서', ['짧은 복습', '새 내용 익히기', '확인 문제 풀기'], [
+        '처음: 짧은 복습으로 몸풀기',
+        '가운데: 새 내용 하나 익히기',
+        '마지막: 확인 문제로 점검',
+      ]),
+      branch('exam_drill', '시험 대비', '시험 형식에 맞춰 문제를 풀어 보는 순서', ['시험 유형 하나 고르기', '시간 재고 문제 풀기', '틀린 문제 되짚기'], [
+        '처음: 오늘 연습할 시험 유형 고르기',
+        '가운데: 시간 재고 문제 풀기',
+        `마지막: 틀린 문제 정리, 시험일 ${ph.date}`,
+      ]),
+    ],
+  }),
+  template({
+    template_id: 'daily_routine_reset',
+    intent_enum: 'routine_life',
+    title: '오늘 10분 가벼운 생활 루틴 재시작',
+    reason_line: '저장하신 생활 리듬과 안전 제외 범위를 지켜 부담 없는 시작안을 준비했습니다.',
+    done_criteria: '무리 없는 10분 실행 항목 1가지를 골라 오늘 바로 시작합니다.',
+    estimated_time_min: 10,
+    slot_keys: ['routine_time_window', 'weekly_target', 'drop_trigger', 'motivation_cue', 'daily_interest', 'recurring_tasks'],
+    keywords: /루틴|생활|아침|저녁|기상|습관|정리/iu,
+    branches: [
+      branch('tidy_space', '주변 정리', '눈에 보이는 공간 한 곳을 정리하며 시작하기', ['정리할 곳 한 곳 고르기', '필요 없는 것 치우기', '정리 끝난 모습 확인'], [
+        '오늘 할 일: 책상이나 가방 한 곳 정리',
+        '시작 시각: 하루 중 편한 때',
+        '끝나면: 정리된 모습을 한 번 바라보기',
+      ]),
+      branch('plan_tomorrow', '내일 준비', '내일 할 일을 미리 적어 두며 리듬을 되찾기', ['내일 할 일 세 가지 적기', '가장 먼저 할 일 표시', '준비물 챙기기'], [
+        '오늘 할 일: 내일 할 일 세 가지 적기',
+        '가장 먼저 할 일에 표시하기',
+        `내일 꼭 챙길 것: ${ph.target} 관련 준비물`,
+      ]),
+      branch('quiet_break', '잠깐 쉬어 가기', '좋아하는 일로 짧게 기분을 바꾸며 시작하기', ['좋아하는 노래나 글 하나 고르기', '조용히 즐기기', '오늘 기분 한 줄 적기'], [
+        '오늘 할 일: 좋아하는 노래나 글 하나 즐기기',
+        '즐긴 뒤: 오늘 기분을 한 줄로 적기',
+        `다음에 이어 갈 날: ${ph.date}`,
+      ]),
+    ],
+  }),
+]);
+
+const CATALOG_BY_ID = new Map(PUBLIC_DEMAND_CATALOG.map(t => [t.template_id, t]));
+
+export function getCatalystTemplate(templateId) {
+  return CATALOG_BY_ID.get(templateId) || null;
+}
+
+const toMs = value => {
+  const n = Date.parse(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+export function isCatalystGuarded(state) {
+  return !!(state && (state.pending_wipe || state.access_quarantined || state.storage_frozen_under_14 || state.pending_under_14_confirm));
+}
+
+// ── 금지선 핵심어 추출(원문은 비교에만 쓰고 어떤 출력에도 싣지 않는다) ──
+const FORBID_STOPWORDS = new Set([
+  '먼저', '꺼내지', '꺼내', '말아', '말아줘', '말고', '마세요', '마', '하지', '하지마', '제안', '제안하지', '금지', '절대', '이야기', '얘기',
+  '주제', '대화', '관련', '싫어', '싫어요', '않기', '하기', '하는', '마라', '줘', '주세요', '앞으로', '다시', '묻지', '물어보지', '언급',
+  '언급하지', '내용', '것', '거', '추천', '추천하지', '하지말', '않게', '않도록', '해줘', '해주세요', '나에게', '저에게', '제게', '나한테',
+]);
+const PARTICLE_TAIL_RE = /(?:으로는|에서는|에게는|이라도|까지는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|은|는|이|가|을|를|에|도|만|의|로|와|과|랑)$/u;
+
+export function extractForbiddenKeywords(state) {
+  const raws = [];
+  for (const line of Array.isArray(state?.forbidden_lines) ? state.forbidden_lines : []) {
+    if (line && typeof line.text === 'string') raws.push(line.text);
+    else if (typeof line === 'string') raws.push(line);
+  }
+  const coreForbid = state?.universal_core?.forbid_list;
+  if (coreForbid && typeof coreForbid.value === 'string') raws.push(coreForbid.value);
+  else if (Array.isArray(coreForbid)) for (const v of coreForbid) if (typeof v === 'string') raws.push(v);
+  const blocked = state?.blocked_topics;
+  const topicPaths = Array.isArray(blocked) ? blocked : Object.keys(blocked && typeof blocked === 'object' ? blocked : {});
+  for (const tp of topicPaths) {
+    const pathText = typeof tp === 'string' ? tp : tp?.topic_path;
+    if (typeof pathText === 'string') raws.push(pathText.split('>').join(' '));
+  }
+  const keywords = new Set();
+  for (const raw of raws) {
+    for (const tok of String(raw).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+      if (!tok) continue;
+      const stem = tok.replace(PARTICLE_TAIL_RE, '');
+      const word = stem.length >= 2 ? stem : tok;
+      if ([...word].length < 2 || FORBID_STOPWORDS.has(word) || FORBID_STOPWORDS.has(tok)) continue;
+      keywords.add(word);
+    }
+  }
+  return { keywords: [...keywords], raw_lines: raws.map(r => String(r).normalize('NFKC').trim()).filter(Boolean) };
+}
+
+function templateCorpus(t) {
+  return [
+    t.title,
+    t.reason_line,
+    t.done_criteria,
+    ...t.branches.flatMap(b => [b.label, b.summary, ...b.steps, ...b.draft]),
+    t.keywords.source,
+  ].join(' ').normalize('NFKC').toLowerCase();
+}
+
+const hitsForbidden = (text, forbid) => {
+  const norm = String(text ?? '').normalize('NFKC').toLowerCase();
+  if (!norm) return false;
+  if (forbid.keywords.some(k => norm.includes(k))) return true;
+  return forbid.raw_lines.some(r => r.length >= 2 && norm.includes(r.toLowerCase()));
+};
+
+function collectEvidence(state) {
+  const out = [];
+  const core = state?.universal_core && typeof state.universal_core === 'object' ? state.universal_core : {};
+  for (const [slotKey, entry] of Object.entries(core)) {
+    if (!entry || typeof entry !== 'object' || slotKey === 'forbid_list') continue;
+    if (typeof entry.value !== 'string' || !entry.value.trim()) continue;
+    if (entry.status && entry.status !== 'confirmed') continue;
+    out.push({ slot_key: slotKey, value: entry.value, event_id: entry.event_id || null, sensitivity_tag: entry.sensitivity_tag || null, guide_domain: null });
+  }
+  const overlays = state?.domain_overlays && typeof state.domain_overlays === 'object' ? state.domain_overlays : {};
+  for (const [gd, bucket] of Object.entries(overlays)) {
+    if (!bucket || typeof bucket !== 'object' || gd === 'relation_values') continue;
+    for (const [slotKey, entry] of Object.entries(bucket)) {
+      if (!entry || typeof entry.value !== 'string' || !entry.value.trim()) continue;
+      if (entry.status && entry.status !== 'confirmed') continue;
+      out.push({ slot_key: slotKey, value: entry.value, event_id: entry.event_id || null, sensitivity_tag: entry.sensitivity_tag || null, guide_domain: gd });
+    }
+  }
+  return out;
+}
+
+export function isProposalBlockedByForbid(proposal, state) {
+  if (!proposal || !state || typeof state !== 'object') return false;
+  const forbid = extractForbiddenKeywords(state);
+  if (!forbid.keywords.length && !forbid.raw_lines.length) return false;
+  const t = getCatalystTemplate(proposal.template_id);
+  if (hitsForbidden(proposal.title || '', forbid)) return true;
+  if (t && hitsForbidden(templateCorpus(t), forbid)) return true;
+  return false;
+}
+
+/**
+ * 최근 7일(rolling) 제안 수. 기각 · 사용 완료 · 삭제된 제안 시각까지 모두 호출 시점 now 기준으로 센다(A2 · GA7).
+ */
+export function countRecentCatalystProposals(state, now = new Date().toISOString()) {
+  if (state && typeof state === 'object' && 'state' in state && !('catalyst' in state)) {
+    now = state.now ?? now;
+    state = state.state;
+  }
+  const nowMs = toMs(now) ?? Date.now();
+  const inWindow = ts => ts !== null && ts > nowMs - CATALYST_WINDOW_MS && ts <= nowMs + 60_000;
+  const proposals = Array.isArray(state?.catalyst?.proposals) ? state.catalyst.proposals : null;
+  const recent = proposals ? proposals.filter(p => inWindow(toMs(p?.proposed_at))) : [];
+  const template_ids = [...new Set(recent.map(p => p.template_id).filter(Boolean))];
+  // A2 · GA7: 원장 접기가 보관한 현재 에포크 전체 제안 시각을 호출 시점 now 기준 7일로 실시간 필터링한다
+  const timestamps = Array.isArray(state?.catalyst?.weekly_proposed_timestamps) ? state.catalyst.weekly_proposed_timestamps : null;
+  if (timestamps) {
+    const recentTs = timestamps.filter(t => inWindow(toMs(t))).length;
+    return { count: Math.max(recent.length, recentTs), template_ids };
+  }
+  if (!proposals) {
+    const storedRaw = Number(state?.catalyst?.weekly_proposed_count);
+    const stored = Number.isFinite(storedRaw) && storedRaw > 0 ? Math.floor(storedRaw) : 0;
+    return { count: stored, template_ids: [] };
+  }
+  return { count: recent.length, template_ids };
+}
+
+/**
+ * 제안 생성. 반환 제안은 catalyst_proposed 사건 payload로 그대로 쓸 수 있다.
+ */
+export function generateCatalystProposals({ state, now = new Date().toISOString(), maxCount = 2, idGen = null } = {}) {
+  const recent = countRecentCatalystProposals(state, now);
+  const weekly_proposed_count = recent.count;
+  const remaining_slots = Math.max(0, CATALYST_WEEKLY_CAP - weekly_proposed_count);
+  if (!state || typeof state !== 'object' || isCatalystGuarded(state)) {
+    return { proposals: [], blocked_reason: 'guarded', weekly_cap_reached: false, weekly_proposed_count, remaining_slots };
+  }
+  if (remaining_slots === 0) {
+    return { proposals: [], blocked_reason: 'weekly_cap', weekly_cap_reached: true, weekly_proposed_count, remaining_slots };
+  }
+  const limit = Math.min(Math.max(0, Math.floor(Number(maxCount) || 0)), remaining_slots);
+  if (limit === 0) {
+    return { proposals: [], blocked_reason: null, weekly_cap_reached: false, weekly_proposed_count, remaining_slots };
+  }
+
+  const allowedIntents = state.compartment_id === 'company' ? COMPANY_ALLOWED_INTENTS : PACKET_INTENTS;
+  const forbid = extractForbiddenKeywords(state);
+  const ageStatus = state.age_status || 'unknown';
+  const recentTemplates = new Set(recent.template_ids);
+
+  // 근거: 고위험 · 민감 원사실 · 금지선과 겹치는 선언은 매칭에서 뺀다
+  const evidence = collectEvidence(state).filter(ev => {
+    if (ev.sensitivity_tag === 'sensitive_raw' || ev.sensitivity_tag === 'sensitive_derived' || ev.sensitivity_tag === 'third_party') return false;
+    // GA3: NFD 자모 분해 우회를 막도록 NFKC로 정규화한 뒤 검사한다
+    const value = String(ev.value).normalize('NFKC');
+    if (HEALTH_SENSITIVE_RAW_RE.test(value)) return false;
+    if (runDeterministicGate({ text: value, channel: 'in_app', ageStatus }).blocked_high_risk === true) return false;
+    if (hitsForbidden(ev.value, forbid)) return false;
+    return true;
+  });
+  const strengths = Array.isArray(state.catalyst?.l4_strengths) ? state.catalyst.l4_strengths : [];
+
+  const scored = [];
+  PUBLIC_DEMAND_CATALOG.forEach((t, order) => {
+    if (!allowedIntents.includes(t.intent_enum)) return;
+    if (recentTemplates.has(t.template_id)) return;
+    if (hitsForbidden(templateCorpus(t), forbid)) return;
+    let score = 0;
+    const sourceIds = [];
+    const basis = [];
+    for (const ev of evidence) {
+      let s = 0;
+      if (t.slot_keys.includes(ev.slot_key)) s += 1;
+      if (t.keywords.test(ev.value)) s += 2;
+      if (s > 0) {
+        score += s;
+        if (ev.event_id) sourceIds.push(ev.event_id);
+        const label = humanSlotLabel(ev.slot_key);
+        if (!basis.includes(label)) basis.push(label);
+      }
+    }
+    for (const st of strengths) {
+      if (!st || typeof st !== 'object') continue;
+      const ids = Array.isArray(st.evidence_event_ids) ? st.evidence_event_ids.filter(id => typeof id === 'string') : [];
+      if (st.template_id === t.template_id) score += 3 + Math.min(3, Number(st.score) || 0);
+      else if (st.intent_enum === t.intent_enum) score += 1;
+      else continue;
+      sourceIds.push(...ids);
+      if (!basis.includes('실제 사용 기록')) basis.push('실제 사용 기록');
+    }
+    const uniqueSources = [...new Set(sourceIds)];
+    if (score < 2 || uniqueSources.length === 0) return;
+    scored.push({ t, score, order, sourceIds: uniqueSources, basis });
+  });
+  scored.sort((a, b) => b.score - a.score || a.order - b.order);
+
+  const nowMs = toMs(now) ?? Date.now();
+  const proposals = scored.slice(0, limit).map(({ t, score, sourceIds, basis }, i) => ({
+    proposal_id: typeof idGen === 'function' ? idGen('catalyst') : `cat-${t.template_id}-${nowMs}-${i}`,
+    template_id: t.template_id,
+    intent_enum: t.intent_enum,
+    title: t.title,
+    reason_line: t.reason_line,
+    reason_basis: basis,
+    source_event_ids: sourceIds,
+    branches: t.branches.map(b => ({ branch_id: b.branch_id, label: b.label, summary: b.summary, steps: [...b.steps] })),
+    estimated_time_min: t.estimated_time_min,
+    estimated_cost_note: t.estimated_cost_note,
+    done_criteria: t.done_criteria,
+    score,
+    proposed_at: now,
+    requires_human_action: true,
+    human_action_notice: CATALYST_TEXT.catalystHumanNotice,
+  }));
+
+  return {
+    proposals,
+    blocked_reason: proposals.length ? null : 'no_match',
+    weekly_cap_reached: false,
+    weekly_proposed_count,
+    remaining_slots,
+  };
+}
+
+// ── 선완성 초안 ──
+const RULE_MATCHERS = Object.freeze({
+  answer_length: [
+    { re: /짧|간결|핵심만|요약|한\s*줄|단답/u, mode: 'short' },
+    { re: /자세|길게|풀어|구체|상세|차근차근/u, mode: 'detailed' },
+  ],
+  conclusion_order: [
+    { re: /결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞)|두괄|결론\s*우선/u, mode: 'conclusion_first' },
+    { re: /결론\s*(?:을|은)?\s*(?:나중|마지막|끝)|미괄/u, mode: 'conclusion_last' },
+  ],
+  answer_structure: [
+    { re: /목록|번호|단계|글머리|항목|표로|불릿/u, mode: 'numbered' },
+    { re: /문단|서술|줄글|이어서|자연스럽게/u, mode: 'prose' },
+  ],
+  assertiveness: [
+    { re: /단정|확실|분명|딱\s*잘라|명확/u, mode: 'assertive' },
+    { re: /부드럽|조심|여지|완곡|열어\s*두/u, mode: 'soft' },
+  ],
+  decision_style: [
+    { re: /빠르|즉시|바로|신속|빨리|만회/u, mode: 'fast' },
+    { re: /신중|비교|검토|따져|여유|가볍게|무리하지/u, mode: 'careful' },
+  ],
+});
+
+function resolveRuleModes(state) {
+  const core = state?.universal_core || {};
+  const modes = {};
+  for (const [slot, matchers] of Object.entries(RULE_MATCHERS)) {
+    const value = core[slot]?.value;
+    if (typeof value !== 'string' || !value.trim()) continue;
+    const hit = matchers.find(m => m.re.test(value));
+    if (hit) modes[slot] = hit.mode;
+  }
+  // 반말은 본인 명시 요청으로 persona.honorific이 casual로 바뀐 경우에만 쓴다(foldLedger가 보장)
+  modes.honorific = state?.persona?.honorific === 'casual' ? 'casual' : 'polite';
+  return modes;
+}
+
+const say = (honorific, polite, casual) => (honorific === 'casual' ? casual : polite);
+
+/**
+ * 고른 갈래 1개로 되돌릴 수 있는 선완성 초안 1장을 만든다. 금지선 원문은 절대 싣지 않는다.
+ */
+export function buildPrebuiltDraft({ proposal, branchId, state, now = new Date().toISOString(), idGen = null } = {}) {
+  if (isCatalystGuarded(state)) return { ok: false, code: 'GUARDED' };
+  const t = getCatalystTemplate(proposal?.template_id);
+  if (!t || !proposal?.proposal_id) return { ok: false, code: 'PROPOSAL_NOT_FOUND' };
+  if (state?.compartment_id === 'company' && !COMPANY_ALLOWED_INTENTS.includes(t.intent_enum)) return { ok: false, code: 'INTENT_NOT_ALLOWED' };
+  const b = t.branches.find(x => x.branch_id === branchId);
+  if (!b) return { ok: false, code: 'BRANCH_NOT_FOUND' };
+  // GA14 · GA18: 제안 뒤 새로 생긴 금지선(forbidden_lines · forbid_list · blocked_topics)과 제목 · 템플릿이 겹치면 초안을 만들지 않는다
+  const forbidNow = extractForbiddenKeywords(state);
+  if (isProposalBlockedByForbid(proposal, state)) {
+    return { ok: false, code: 'FORBIDDEN_TOPIC_BLOCKED' };
+  }
+
+  const modes = resolveRuleModes(state);
+  const h = modes.honorific;
+  const applied_rules = [];
+  for (const slot of ['answer_length', 'conclusion_order', 'answer_structure', 'assertiveness', 'decision_style']) {
+    if (modes[slot]) applied_rules.push({ slot_key: slot, label: humanSlotLabel(slot), mode: modes[slot] });
+  }
+  applied_rules.push({ slot_key: 'honorific', label: humanSlotLabel('honorific'), mode: h });
+
+  const lines = [];
+  lines.push(`${t.title} (${b.label})`);
+  const conclusion = say(h, `먼저 결론부터 말씀드리면, 이번 초안의 방향은 ${b.summary}입니다.`, `결론부터 말하면, 이번 초안 방향은 ${b.summary}야.`);
+  if (modes.conclusion_order !== 'conclusion_last') lines.push(conclusion);
+  else lines.push(say(h, '고르신 갈래에 맞춰 바로 쓸 수 있는 초안을 준비했습니다.', '고른 갈래에 맞춰 바로 쓸 수 있는 초안을 준비했어.'));
+
+  if (modes.answer_length !== 'short') {
+    if (modes.answer_structure === 'prose') {
+      lines.push(say(h, `${b.steps.join(', ')} 순서로 진행하시면 됩니다.`, `${b.steps.join(', ')} 순서로 하면 돼.`));
+    } else {
+      lines.push(say(h, '진행 순서', '진행 순서'));
+      b.steps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
+    }
+    if (modes.answer_length === 'detailed') {
+      lines.push(say(h, '단계마다 끝나면 아래 완료 기준과 맞는지 한 번씩 확인해 주세요.', '단계마다 끝나면 아래 완료 기준과 맞는지 한 번씩 확인해 봐.'));
+    }
+  }
+
+  lines.push('');
+  lines.push(say(h, '초안', '초안'));
+  for (const d of b.draft) lines.push(modes.answer_structure === 'numbered' ? `- ${d}` : d);
+  lines.push('');
+
+  lines.push(`${CATALYST_TEXT.catalystDoneLabel}: ${t.done_criteria}`);
+  if (modes.assertiveness === 'assertive') {
+    lines.push(say(h, '자리표시자만 채우면 완성되는 구성입니다.', '자리표시자만 채우면 완성돼.'));
+  } else if (modes.assertiveness === 'soft') {
+    lines.push(say(h, '상황에 맞게 표현을 조금씩 다듬어 보셔도 좋습니다.', '상황에 맞게 표현을 조금씩 다듬어 봐도 좋아.'));
+  }
+  if (modes.decision_style === 'fast') {
+    lines.push(say(h, `지금 바로 할 일은 ${b.steps[0]}입니다.`, `지금 바로 할 일은 ${b.steps[0]}이야.`));
+  } else if (modes.decision_style === 'careful') {
+    lines.push(say(h, '쓰기 전에 다른 갈래와 견줘 빠진 내용이 없는지 확인해 보세요.', '쓰기 전에 다른 갈래와 견줘 빠진 내용이 없는지 확인해 봐.'));
+  }
+  if (modes.conclusion_order === 'conclusion_last') lines.push(conclusion);
+  lines.push(CATALYST_TEXT.catalystHumanNotice);
+
+  // 금지선 원문 · 핵심어가 섞인 줄은 통째로 뺀다(사람 직접 실행 고지는 고정 문구라 유지)
+  const safeLines = lines.filter(line => line === CATALYST_TEXT.catalystHumanNotice || !line || !hitsForbidden(line, forbidNow));
+  const body_text = safeLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
+  const nowMs = toMs(now) ?? Date.now();
+  return {
+    ok: true,
+    draft_id: typeof idGen === 'function' ? idGen('draft') : `draft-${proposal.proposal_id}-${b.branch_id}-${nowMs}`,
+    proposal_id: proposal.proposal_id,
+    template_id: t.template_id,
+    branch_id: b.branch_id,
+    title: `${t.title} (${b.label})`,
+    body_text,
+    applied_rules,
+    generated_at: now,
+    requires_human_action: true,
+    human_action_notice: CATALYST_TEXT.catalystHumanNotice,
+  };
+}
+
+// ── 수정 계측 ──
+const codePointsOf = text => Array.from(String(text ?? '').normalize('NFC'), ch => ch.codePointAt(0));
+
+function levenshteinSeq(a, b) {
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+  const A = a.slice(start, endA);
+  const B = b.slice(start, endB);
+  if (!A.length) return B.length;
+  if (!B.length) return A.length;
+  let prev = new Int32Array(B.length + 1);
+  let cur = new Int32Array(B.length + 1);
+  for (let j = 0; j <= B.length; j++) prev[j] = j;
+  for (let i = 1; i <= A.length; i++) {
+    cur[0] = i;
+    const ai = A[i - 1];
+    for (let j = 1; j <= B.length; j++) {
+      const sub = prev[j - 1] + (ai === B[j - 1] ? 0 : 1);
+      const del = prev[j] + 1;
+      const ins = cur[j - 1] + 1;
+      cur[j] = sub < del ? (sub < ins ? sub : ins) : (del < ins ? del : ins);
+    }
+    const tmp = prev; prev = cur; cur = tmp;
+  }
+  return prev[B.length];
+}
+
+/**
+ * 결정론적 수정 거리. 글자(코드 포인트) 레벤슈타인과 어절 레벤슈타인을 함께 낸다. edit_ratio는 글자 기준 0..1.
+ */
+export function computeDraftEditMetrics(originalText, editedText) {
+  const a = codePointsOf(originalText);
+  const b = codePointsOf(editedText);
+  const edit_distance = levenshteinSeq(a, b);
+  const units = Math.max(a.length, b.length);
+  const edit_ratio = units > 0 ? Math.min(1, Math.round((edit_distance / units) * 10000) / 10000) : 0;
+  const tokA = String(originalText ?? '').normalize('NFC').split(/\s+/u).filter(Boolean);
+  const tokB = String(editedText ?? '').normalize('NFC').split(/\s+/u).filter(Boolean);
+  const token_distance = levenshteinSeq(tokA, tokB);
+  const tokenUnits = Math.max(tokA.length, tokB.length);
+  const token_ratio = tokenUnits > 0 ? Math.min(1, Math.round((token_distance / tokenUnits) * 10000) / 10000) : 0;
+  return { edit_distance, edit_ratio, units, token_distance, token_ratio };
+}
+
+/**
+ * 초안 수정 저장 전 검증(CA6 · A4): 4,000자 상한 → 고위험 차단 → T1 건강 원사실 차단.
+ */
+export function validateCatalystDraftEdit({ editedText, trialTier = 'T1', ageStatus = 'unknown' } = {}) {
+  const text = typeof editedText === 'string' ? editedText : String(editedText ?? '');
+  if ([...text].length > CATALYST_DRAFT_MAX_CHARS) return { ok: false, code: 'DRAFT_TOO_LONG' };
+  // GA3: NFD로 자모를 풀어 쓴 우회 입력도 같은 글자로 보고 검사한다
+  const probe = text.normalize('NFKC');
+  if (runDeterministicGate({ text: probe, channel: 'in_app', ageStatus }).blocked_high_risk === true) return { ok: false, code: 'HIGH_RISK_BLOCKED' };
+  if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(probe)) return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
+  return { ok: true, text };
+}

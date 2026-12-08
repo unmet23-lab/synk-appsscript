@@ -34,7 +34,7 @@ import {
   tr,
   voiceHintView,
   withLang
-} from './i18n_hints.mjs?v=3';
+} from './i18n_hints.mjs?v=4';
 import { buildRecordCardModel, downloadRecordCard, shareRecordCard, formatCardDate } from './record_card.mjs?v=2';
 
 const $ = (id) => document.getElementById(id);
@@ -43,6 +43,7 @@ const FAST = params.get('fast') === '1';
 const NO_VIDEO = FAST || params.get('novideo') === '1';
 const PATIENCE_TICK_MS = 400;
 const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
+const ALL_HINT_LANG_KEYS = ['synk-path-airport-hint-lang', 'synk-path-medical-hint-lang', 'synk-path-kbeauty-hint-lang', 'synk-path-cafe-hint-lang', 'synk-path-startup-hint-lang'];
 
 function recordCompletionStamp(jobId, meta = {}) {
   try {
@@ -60,6 +61,8 @@ async function boot() {
   const pilot = await (await fetch('data/trade_pilot.json', { cache: 'no-cache' })).json();
   const state = createTradeState(pilot);
   const sfx = createVrSfx();
+
+  let touchBoothIdle = () => {};
 
   const ui = {
     captions: false,
@@ -82,7 +85,8 @@ async function boot() {
     rushPhoneRung: {},
     lang: langFromSearch(location.search),
     saveTimer: 0,
-    recordView: null
+    recordView: null,
+    xrPresenting: false
   };
   const T = (ko) => tr(ui.lang, ko);
 
@@ -101,6 +105,8 @@ async function boot() {
       btn.setAttribute('aria-pressed', presenting ? 'true' : 'false');
       btn.title = presenting ? '헤드셋 보기 마치기' : '헤드셋으로 보기';
       if (stage) syncXrPanel(state.snapshot());
+      ui.xrPresenting = Boolean(presenting);
+      touchBoothIdle();
     }
   });
 
@@ -515,6 +521,7 @@ async function boot() {
   }
 
   function handleProp(id) {
+    touchBoothIdle();
     const res = state.triggerProp(id);
     if (res.sound === 'phone') sfx.playPhoneClick();
     else if (res.sound === 'stamp') sfx.playStamp();
@@ -663,6 +670,7 @@ async function boot() {
   }
 
   function handleXrAction(id) {
+    touchBoothIdle();
     if (id === 'start') start();
     else if (id === 'mode-standard') setMode('standard');
     else if (id === 'mode-rush') setMode('rush');
@@ -701,17 +709,22 @@ async function boot() {
       try { sessionStorage.removeItem(BOOTH_SESSION_KEY); } catch {}
       return null;
     }
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(BOOTH_SESSION_KEY) || 'null'); } catch {}
     if (raw === '1' || raw === 'true' || raw === 'on') {
       const n = Number(params.get('idle'));
       const idleSec = Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30;
-      try { sessionStorage.setItem(BOOTH_SESSION_KEY, JSON.stringify({ enabled: true, idleSec })); } catch {}
-      return { enabled: true, idleSec };
+      // Keep the kiosk's own language; a visitor arriving with ?lang= must not replace it.
+      const baseLang = saved?.enabled && saved?.baseLang
+        ? normalizeLang(saved.baseLang)
+        : normalizeLang(params.get('lang') || params.get('hint') || 'ko');
+      try { sessionStorage.setItem(BOOTH_SESSION_KEY, JSON.stringify({ enabled: true, idleSec, baseLang })); } catch {}
+      return { enabled: true, idleSec, baseLang };
     }
     try {
-      const saved = JSON.parse(sessionStorage.getItem(BOOTH_SESSION_KEY) || 'null');
       if (saved && saved.enabled) {
         const n = Number(saved.idleSec);
-        return { enabled: true, idleSec: Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30 };
+        return { enabled: true, idleSec: Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30, baseLang: normalizeLang(saved.baseLang || 'ko') };
       }
     } catch {}
     return null;
@@ -726,7 +739,7 @@ async function boot() {
   if (boothKiosk?.enabled) {
     let boothIdleTimer = null;
     let lastMoveAt = 0;
-    const isMediaBusy = () => Boolean(ui.voiceListening || ui.voiceBusy || [...document.querySelectorAll('video')].some((v) => !v.paused && !v.ended && !v.loop));
+    const isMediaBusy = () => Boolean(ui.xrPresenting || ui.voiceListening || ui.voiceBusy || [...document.querySelectorAll('video')].some((v) => !v.paused && !v.ended && !v.loop));
     const scheduleBoothReturn = () => {
       clearTimeout(boothIdleTimer);
       boothIdleTimer = setTimeout(() => {
@@ -734,10 +747,11 @@ async function boot() {
         try {
           localStorage.removeItem(STAMP_STORAGE_KEY);
           localStorage.removeItem('synk-path-vr-practiced');
+          for (const key of ALL_HINT_LANG_KEYS) localStorage.removeItem(key);
         } catch {}
         const q = new URLSearchParams({ booth: '1', attract: '1' });
         if (boothKiosk.idleSec !== 30) q.set('idle', String(boothKiosk.idleSec));
-        if (ui.lang && ui.lang !== 'ko') q.set('lang', ui.lang);
+        if (boothKiosk.baseLang && boothKiosk.baseLang !== 'ko') q.set('lang', boothKiosk.baseLang);
         location.replace(`/path/vr/?${q.toString()}`);
       }, boothKiosk.idleSec * 1000);
     };
@@ -749,12 +763,13 @@ async function boot() {
       scheduleBoothReturn();
     }, { passive: true });
     scheduleBoothReturn();
+    touchBoothIdle = scheduleBoothReturn;
   }
 
   // ---------- language hint mode ----------
   const LINKS = [...document.querySelectorAll('nav.job-switch a.job-tab'), $('btn-switch-hotel'), $('btn-other-jobs')];
   LINKS.forEach((a) => { a.dataset.href = a.getAttribute('href'); });
-  const JOB_TAB_KEY = { hub: 'hubTab', hotel: 'hotelTab', trade: 'tradeTab', medical: 'medicalTab', kbeauty: 'kbeautyTab', cafe: 'cafeTab', startup: 'startupTab' };
+  const JOB_TAB_KEY = { hub: 'hubTab', hotel: 'hotelTab', trade: 'tradeTab', medical: 'medicalTab', kbeauty: 'kbeautyTab', cafe: 'cafeTab', startup: 'startupTab', airport: 'airportTab' };
   const CHIP_NAMES = [...document.querySelectorAll('#progress-chips .chip-name')].map((el) => el.textContent);
 
   function applyLang(lang, { push = false } = {}) {

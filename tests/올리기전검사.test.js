@@ -1420,3 +1420,719 @@ test('㉘ · ㉙ run 연결: 오팔린 멤버 잇달음은 확인할 것, 깨진
     assert.ok(꺼짐.record.건너뜀.includes('자료 PDF') && 꺼짐.record.건너뜀.includes('시각 다양성'));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('⑦ AI 표시 정책 보강(2026-12-08): 틱톡 누락 2026-12-09부터 고칠 것 · AI표시 false 오기재 교차 검사 · 구조화 AI표시판단 예외 · 1·2차 교차 검수 전수 반영', () => {
+  const 경고정리 = require('../tools/lib/경고정리.js');
+  const plate = (platform, ai, account = `acc-${platform}`, time = null) => ({ account, platform, blog: false, video: { path: 'v.mp4', exists: true, reduced: false }, ai, time, index: 0 });
+  // 1. 날짜 해석(A1 · GA4 · GA6): 단일 날짜·시각만 채택, 범위 문자열(20261208~20261209)은 거절해 다음 출처(슬롯)로 넘김, 미확인 날짜는 fail-closed
+  assert.equal(검사.bundleDateYmd({ name: 'LAB_녹틴인사_mn_20261208', prep: { 슬롯: '2026-12-09' } }), '20261208');
+  assert.equal(검사.bundleDateYmd({ name: 'LAB_오팔린억양_mn_20261209', prep: { 슬롯: '2026-12-08' } }), '20261209');
+  assert.equal(검사.bundleDateYmd({ name: 'promo-20261210', prep: {} }), '20261210');
+  assert.equal(검사.bundleDateYmd({ name: 'promo_20261210_v2', prep: {} }), '20261210');
+  assert.equal(검사.bundleDateYmd({ name: '20261211_special', prep: {} }), '20261211');
+  assert.equal(검사.bundleDateYmd({ name: 'bad_20260230', prep: { 날짜: '2026-12-09 13:00' } }), '20261209');
+  assert.equal(검사.bundleDateYmd({ name: 'undated', prep: { 슬롯: '20261210' } }), '20261210');
+  // GA6: 날짜 범위(20261208~20261209 · 2026-12-08~2026-12-09)는 시작일로 확정하지 않고 다음 유효 출처(슬롯)로 넘긴다
+  assert.equal(검사.bundleDateYmd({ name: 'undated', prep: { 날짜: '20261208~20261209', 슬롯: '2026-12-09' } }), '20261209');
+  assert.equal(검사.bundleDateYmd({ name: 'undated', prep: { 날짜: '2026-12-08~2026-12-09', 슬롯: '2026-12-09' } }), '20261209');
+  assert.equal(검사.bundleDateYmd({ name: 'undated', prep: { 슬롯: '2026-12-32' } }, [plate('tiktok', null, 'acc-tiktok', '2026-12-12T14:00:00+09:00')]), '20261212');
+  assert.equal(검사.bundleDateYmd({ name: 'undated', prep: {} }), null);
+  // 날짜 미확인 편도 fail-closed(고칠 것)
+  const undatedNull = 검사.aiLabelFindings({ name: 'PULSE_무날짜', prep: { 브랜드: 'PULSE', 슬롯: '2026-12-32' } }, [plate('tiktok', null), plate('youtube', false)]);
+  assert.deepEqual(undatedNull.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '고칠 것:ai-label:acc-tiktok',
+    '고칠 것:ai-label-mismatch:acc-youtube',
+  ]);
+  // GA6: 날짜 범위 + 2026-12-09 슬롯 틱톡 누락은 고칠 것
+  assert.deepEqual(
+    검사.aiLabelFindings({ name: 'undated', prep: { 날짜: '20261208~20261209', 슬롯: '2026-12-09' } }, [plate('tiktok', null)]).map((f) => `${f.level}:${f.code}`),
+    ['고칠 것:ai-label'],
+  );
+
+  // 2. 틱톡 AI표시 누락: 확인된 구판(<= 2026-12-08)은 확인할 것, 2026-12-09부터는 고칠 것. 유튜브·인스타·페북은 늘 고칠 것, 샤오홍수는 늘 확인할 것
+  const oldNull = 검사.aiLabelFindings({ name: 'LAB_시험_20261208', prep: { 브랜드: 'LAB' } }, [
+    plate('youtube', null), plate('tiktok', null), plate('xiaohongshu', null),
+  ]);
+  assert.deepEqual(oldNull.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '고칠 것:ai-label:acc-youtube',
+    '확인할 것:ai-label:acc-tiktok',
+    '확인할 것:ai-label:acc-xiaohongshu',
+  ]);
+  const newNull = 검사.aiLabelFindings({ name: 'LAB_시험_20261209', prep: { 브랜드: 'LAB' } }, [
+    plate('youtube', null), plate('instagram', null), plate('facebook', null), plate('tiktok', null), plate('xiaohongshu', null),
+  ]);
+  assert.deepEqual(newNull.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '고칠 것:ai-label:acc-youtube',
+    '고칠 것:ai-label:acc-instagram',
+    '고칠 것:ai-label:acc-facebook',
+    '고칠 것:ai-label:acc-tiktok',
+    '확인할 것:ai-label:acc-xiaohongshu',
+  ]);
+  assert.match(newNull.find((f) => f.where === 'acc-tiktok').message, /C2PA/);
+  // CA3: 영상 없는 판(plate.video === null)은 기존 run() 루프의 `if (!plate.video) continue`와 동일하게 건너뛴다
+  assert.deepEqual(검사.aiLabelFindings({ name: 'LAB_시험_20261209', prep: { 브랜드: 'LAB' } }, [
+    { account: 'acc-ig', platform: 'instagram', blog: false, video: null, ai: null, index: 0 },
+  ]), []);
+
+  // 3. 실사 AI 인물(GA2 · A3): LAB은 편형식판정과 통일, 브랜드 공백·대소문자 정규화 및 LAB_ 접두사 폴백
+  const realOld = 검사.aiLabelFindings(
+    { name: 'LAB_녹틴인사_mn_20261208', prep: { 브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-09' } },
+    [plate('youtube', false), plate('tiktok', false)],
+  );
+  assert.deepEqual(realOld.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '확인할 것:ai-label-mismatch:acc-youtube',
+    '확인할 것:ai-label-mismatch:acc-tiktok',
+  ]);
+  const opalinEn = 검사.aiLabelFindings(
+    { name: 'LAB_OPALIN_hello_20261209', prep: { 브랜드: 'LAB' } },
+    [plate('youtube', false, 'lab-youtube')],
+  );
+  assert.deepEqual(opalinEn.map((f) => `${f.level}:${f.code}:${f.where}`), ['고칠 것:ai-label-mismatch:lab-youtube']);
+  assert.deepEqual(검사.aiLabelFindings(
+    { name: 'LAB_오팔린이름_20261210', prep: { 브랜드: 'LAB', 형식: '손글씨이름' } },
+    [plate('youtube', false, 'lab-youtube')],
+  ), []);
+  assert.deepEqual(검사.aiLabelFindings(
+    { name: 'campaign_20261209', prep: { 브랜드: ' pulse ' } },
+    [plate('instagram', false)],
+  ).map((f) => `${f.level}:${f.code}`), ['고칠 것:ai-label-mismatch']);
+  for (const b of [{ name: 'LAB_계란달걀_20261209', prep: { 브랜드: 'lab' } }, { name: 'LAB_계란달걀_20261209', prep: { 브랜드: 'LAB ' } }, { name: 'LAB_계란달걀_20261209', prep: {} }]) {
+    assert.deepEqual(검사.aiLabelFindings(b, [plate('youtube', false), plate('tiktok', false)], { voiceList: [{ wav: 'a.wav' }] }), []);
+  }
+  assert.deepEqual(검사.aiLabelFindings({ name: 'LAB_오팔린틀', prep: { 브랜드: 'LAB' } }, [plate('youtube', false)]), []);
+  assert.deepEqual(검사.aiLabelFindings(
+    { name: 'LAB_오팔린억양_mn_20261209', prep: { 브랜드: 'LAB', 형식: '오팔린실사' } },
+    [plate('youtube', true), plate('tiktok', true)],
+  ), []);
+
+  // 4. 비-LAB(synkbrief · yuhobuilds) AI 나레이션 음성 근거
+  const sbVoice = 검사.aiLabelFindings(
+    { name: 'synkbrief_테스트_20261209', prep: { 브랜드: 'synkbrief' } },
+    [plate('instagram', false), plate('tiktok', false)],
+    { voiceList: [{ wav: 'n1.wav' }] },
+  );
+  assert.deepEqual(sbVoice.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '고칠 것:ai-label-mismatch:acc-instagram',
+    '고칠 것:ai-label-mismatch:acc-tiktok',
+  ]);
+  assert.deepEqual(검사.aiLabelFindings(
+    { name: 'synkbrief_무음화면녹화_20261209', prep: { 브랜드: 'synkbrief' } },
+    [plate('instagram', false)],
+    { voiceList: [] },
+  ), []);
+
+  // 5. 엄격 열거형 AI표시판단 예외(설계 검토 2C · r1 A2/GA3/GA5 · r2 GA1/GA7 · r3 GA6):
+  //   - 자유 문자열, 까닭 키 포함(TTS 자백 문장 포함), 알 수 없는 키, 잘못된 열거형 값, 와일드카드는 모두 거절(GA6 원천 소멸)
+  const badReasons = [
+    '', '짧음', '*', '전체', '*****', '-----', '가가가가가', '전체 예외입니다', 'all plates exempt', 123,
+    '직접 촬영 없이 실사 AI 영상으로 만들었고 사람 목소리 대신 TTS를 사용했다',
+    { 근거: { 시각: '직접촬영', 음성: '직접녹음' }, 까닭: '직접 촬영 없이 실사 AI 영상으로 만들었고 사람 목소리 대신 TTS를 사용했다' },
+    { 근거: { 시각: '직접촬영' }, 까닭: '직접 촬영한 카메라 원본 영상' },
+    { 근거: { 시각: '직접촬영', 기타: 'x' } },
+    { 근거: { 시각: ['직접촬영'] } },
+    { 근거: { 시각: 'AI영상' } },
+    { 근거: {} },
+  ];
+  for (const bad of badReasons) {
+    const rejected = 검사.aiLabelFindings(
+      { name: 'PULSE_광고_20261209', prep: { 브랜드: 'PULSE', AI표시판단: bad } },
+      [plate('youtube', false)],
+    );
+    assert.deepEqual(rejected.map((f) => `${f.level}:${f.code}`), [
+      '확인할 것:ai-label-reason',
+      '고칠 것:ai-label-mismatch',
+    ], `bad=${JSON.stringify(bad)}`);
+  }
+  //   - GA3: 준비.json 명시 AI 표식(AI음성: true 등)은 자기 모순이라 엄격 열거형 AI표시판단으로도 완화 불가
+  const hardConflict = 검사.aiLabelFindings(
+    { name: 'synkbrief_모순_20261209', prep: { 브랜드: 'synkbrief', AI음성: true, AI표시판단: { 근거: { 시각: '직접촬영', 음성: '직접녹음' } } } },
+    [plate('youtube', false)],
+  );
+  assert.deepEqual(hardConflict.map((f) => `${f.level}:${f.code}`), ['고칠 것:ai-label-mismatch']);
+  assert.match(hardConflict[0].message, /모순되어/);
+  //   - GA3: 실사 시각 + 음성 근거가 둘 다 있는데 시각 근거만 채우면 음성 근거 미해소로 고칠 것 유지
+  const partialReason = 검사.aiLabelFindings(
+    { name: 'PULSE_혼합_20261209', prep: { 브랜드: 'PULSE', AI표시판단: { 근거: { 시각: '직접촬영' } } } },
+    [plate('youtube', false)],
+    { voiceList: [{ wav: 'v.wav' }] },
+  );
+  assert.deepEqual(partialReason.map((f) => `${f.level}:${f.code}`), ['고칠 것:ai-label-mismatch']);
+  assert.match(partialReason[0].message, /AI 나레이션 음성 파일/);
+  //   - GA3 · GA5 · GA7 · 2C: 모든 추론 축을 엄격 열거형으로 선언한 판만 완화, 경고 본문은 true 강제 대신 확인 안내 + enum 고정 문구, 경고정리 호환
+  const scoped = 검사.aiLabelFindings(
+    { name: 'PULSE_실사촬영_20261209', prep: { 브랜드: 'PULSE', AI표시판단: {
+      'pulse-yt': { 근거: { 시각: '직접촬영', 음성: '직접녹음' } },
+      '*': { 근거: { 시각: '직접촬영', 음성: '직접녹음' } },
+    } } },
+    [plate('youtube', false, 'pulse-yt'), plate('tiktok', false, 'pulse-tt'), plate('tiktok', null, 'pulse-tt-null')],
+    { voiceList: [{ wav: 'v.wav' }] },
+  );
+  assert.deepEqual(scoped.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '확인할 것:ai-label-reason:준비.json',
+    '확인할 것:ai-label-mismatch:pulse-yt',
+    '고칠 것:ai-label-mismatch:pulse-tt',
+    '고칠 것:ai-label:pulse-tt-null',
+  ]);
+  const excusedItem = scoped.find((f) => f.where === 'pulse-yt');
+  assert.match(excusedItem.message, /현재 AI 표시와 비AI 제작 근거를 확인한다 · 「AI표시판단」: 시각=직접촬영 · 음성=직접녹음$/);
+  assert.doesNotMatch(excusedItem.message, /true로 고친다/);
+  assert.match(경고정리.이력글(excusedItem), /^「AI표시판단」: 시각=직접촬영 · 음성=직접녹음 · pulse-yt · /);
+  const folded = 경고정리.경고분류([excusedItem], new Set());
+  assert.equal(folded.접힘.length, 1);
+  assert.equal(folded.새로뜸.length, 0);
+});
+
+test('⑦ 단일 음성 수집기 · 세 진입점 패리티(설계 검토 1A · r2 A2/GA2/GA5 · r3 GA1/GA2/GA3/GA7 · E1~E5)', async () => {
+  const 작업실예약 = require('../tools/작업실예약.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai음성탐색-'));
+  const mainRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai공용본-'));
+  try {
+    fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'docs', '마케팅'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify({ accounts: {
+      'synkbrief-youtube': { platform: 'youtube', madeForKids: false, handle: '@synkbrief' },
+    } }));
+    const prepBase = (more = {}) => ({
+      브랜드: 'synkbrief', 슬롯: '2026-12-09',
+      판: [{ 계정: 'synkbrief-youtube', 파일: '게시/01/video.mp4', 시각: '2099-12-09T14:00:00+09:00', 게시글: '게시/01/게시문안.txt', 원고: '게시/01/원고.json', AI표시: false }],
+      ...more,
+    });
+    const baseFiles = {
+      '게시/01/video.mp4': 'x',
+      '게시/01/원고.json': JSON.stringify({ title: 'T', caption: 'D', language: 'ko', audioLanguage: 'ko', madeForKids: false }),
+      '게시/01/게시문안.txt': '[제목]\nT\n\n[설명]\nD',
+    };
+    const ytChannel = { channels: [{ id: 'ch-sb', name: 'synkbrief', platform: 'youtube', active: true, canPublish: true, capability: { canPublish: true, mode: 'automatic', connection: { profile: 'synkbrief' }, options: ['language', 'audioLanguage', 'madeWithAi'] } }] };
+    const runOpts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+
+    const checkParity = (dir, { withMain = false, expectBlocked, label }) => {
+      const b = withMain ? { ...묶음.load(dir), mediaRoot: mainRoot } : 묶음.load(dir);
+      const direct = 검사.aiLabelFindings(b, 묶음.plates(b)).filter((f) => f.level === '고칠 것' && f.code === 'ai-label-mismatch');
+      const planned = 작업실예약.planBundle(b, ytChannel)[0];
+      const planBlocked = planned.reasons.some((r) => /AI 나레이션 음성 파일/.test(r));
+      assert.equal(direct.length > 0, expectBlocked, `[aiLabelFindings] ${label}`);
+      assert.equal(planBlocked, expectBlocked, `[작업실예약.planBundle] ${label}`);
+      return b;
+    };
+
+    // 1. r2 A2-①: 준비.json 「목소리」 오타 경로 뒤에도 remotion/public/vo/*.wav 폴백 검출
+    const typoDir = 편만들기(root, 'synkbrief_오타목소리_20261209', prepBase({ 목소리: ['없는폴더/vo'] }), { ...baseFiles, 'remotion/public/vo/n1.wav': 'wav' });
+    checkParity(typoDir, { expectBlocked: true, label: 'A2 오타 목소리 폴백' });
+
+    // 2. r2 A2-②: remotion/public/vo/vo.json에 .wav 없이 lines: []만 있으면 오탐 0건
+    const emptyVoDir = 편만들기(root, 'synkbrief_빈vo_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [] }) });
+    checkParity(emptyVoDir, { expectBlocked: false, label: 'A2 빈 vo.json' });
+
+    // 3. r2 GA5 + 2C: WAV 삭제 후 vo.json(lines 1개 이상)만 남아도 검출되고 나레이션굽기 매니페스트라 AI표시판단으로 완화 불가
+    const voOnlyDir = 편만들기(root, 'synkbrief_vo만남김_20261209', prepBase({ AI표시판단: { 근거: { 음성: '직접녹음' } } }), { ...baseFiles, '음성/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [{ id: 'n1', src: 'n1.wav' }] }) });
+    assert.equal(검사.voiceFiles(묶음.load(voOnlyDir)).length, 0);
+    const voOnlyB = checkParity(voOnlyDir, { expectBlocked: true, label: 'GA5 삭제된 WAV + vo.json(강한 근거)' });
+    assert.match(검사.aiLabelFindings(voOnlyB, 묶음.plates(voOnlyB))[0].message, /모순되어/);
+
+    // 4. r3 GA1: 준비.json 「목소리」에 직접 지정한 n1.mp3를 올리기전검사.run과 작업실예약.planBundle 모두 동일 차단
+    const mp3Dir = 편만들기(root, 'synkbrief_직접mp3_20261209', prepBase({ 목소리: ['음성/n1.mp3'] }), { ...baseFiles, '음성/n1.mp3': 'mp3' });
+    checkParity(mp3Dir, { expectBlocked: true, label: 'GA1 직접 지정 n1.mp3' });
+    const mp3Run = await 검사.run(mp3Dir, runOpts);
+    assert.ok(mp3Run.findings.some((f) => f.level === '고칠 것' && f.code === 'ai-label-mismatch'));
+
+    // 5. r3 GA2 · GA7 · E4: 깊이 6 경로 remotion/public/vo/ko/voice/v2/n1.wav 및 vo.json 단독 모두 검출
+    const deepWavDir = 편만들기(root, 'synkbrief_깊은wav_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/ko/voice/v2/n1.wav': 'wav' });
+    checkParity(deepWavDir, { expectBlocked: true, label: 'GA2 깊이 6 wav' });
+    const deepVoDir = 편만들기(root, 'synkbrief_깊은vo_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/ko/voice/v2/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [{ id: 'n1', src: 'n1.wav' }] }) });
+    checkParity(deepVoDir, { expectBlocked: true, label: 'GA7 깊이 6 vo.json' });
+
+    // 6. r2 GA2: 운영 사본에 wav가 없고 공용 작업본(mainRoot)에만 remotion/public/vo/n1.wav가 있으면 차단
+    const wtDir = 편만들기(root, 'synkbrief_공용음성_20261209', prepBase(), baseFiles);
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_공용음성_20261209', 'remotion', 'public', 'vo'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_공용음성_20261209', 'remotion', 'public', 'vo', 'n1.wav'), 'wav');
+    checkParity(wtDir, { withMain: true, expectBlocked: true, label: 'GA2 공용 작업본 fallback wav' });
+
+    // 7. r3 GA3: 운영 사본의 음성/vo.json이 lines: []이면 공용 작업본(mainRoot)의 옛 음성/vo.json을 섀도우해 오차단하지 않는다
+    const shadowDir = 편만들기(root, 'synkbrief_섀도우_20261209', prepBase(), { ...baseFiles, '음성/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [] }) });
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_섀도우_20261209', '음성'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_섀도우_20261209', '음성', 'vo.json'), JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [{ id: 'old', src: 'old.wav' }] }));
+    checkParity(shadowDir, { withMain: true, expectBlocked: false, label: 'GA3 primary 빈 vo.json이 fallback vo.json 섀도우' });
+
+    // 8. E1 매니페스트 권위: 운영 사본의 remotion/public/vo/vo.json이 lines: []이면 공용 작업본의 옛 remotion/public/vo/n1.wav도 억제한다
+    const authDir = 편만들기(root, 'synkbrief_매니페스트권위_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [] }) });
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_매니페스트권위_20261209', 'remotion', 'public', 'vo'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_매니페스트권위_20261209', 'remotion', 'public', 'vo', 'n1.wav'), 'old-wav');
+    checkParity(authDir, { withMain: true, expectBlocked: false, label: 'E1 빈 vo.json이 fallback 잔여 wav 억제' });
+
+    // 9. E2 fail-closed: 손상된 vo.json은 근거 있음으로 안전 차단
+    const corruptDir = 편만들기(root, 'synkbrief_손상vo_20261209', prepBase(), { ...baseFiles, '음성/vo.json': '{broken-json' });
+    checkParity(corruptDir, { expectBlocked: true, label: 'E2 손상 vo.json fail-closed' });
+
+    // 10. E3 + E8: remotion/public/sfx/boom.mp3 · bgm/track.mp3 · 빈 음성/계획.json은 과차단하지 않는다
+    const cleanDir = 편만들기(root, 'synkbrief_효과음만_20261209', prepBase(), {
+      ...baseFiles,
+      'remotion/public/sfx/boom.mp3': 'sfx',
+      'bgm/track.mp3': 'bgm',
+      '음성/계획.json': JSON.stringify({ lines: [] }),
+    });
+    checkParity(cleanDir, { expectBlocked: false, label: 'E3/E8 sfx·bgm·빈 계획 오탐 없음' });
+
+    // 11. r4 GA1-①: 공용 작업본에만 빈 vo.json과 n1.wav가 함께 있으면 fallback 빈 vo.json이 fallback wav를 억제하지 않는다
+    const fbBothDir = 편만들기(root, 'synkbrief_공용빈vo와wav_20261209', prepBase(), baseFiles);
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_공용빈vo와wav_20261209', 'remotion', 'public', 'vo'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_공용빈vo와wav_20261209', 'remotion', 'public', 'vo', 'vo.json'), JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [] }));
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_공용빈vo와wav_20261209', 'remotion', 'public', 'vo', 'n1.wav'), 'wav');
+    checkParity(fbBothDir, { withMain: true, expectBlocked: true, label: 'r4 GA1 fallback 빈 vo.json은 fallback wav 미억제' });
+
+    // 12. r4 GA1-②: 운영 사본 상위 remotion/public/vo/vo.json이 lines: []이면 공용 작업본 하위 ko/vo.json도 억제된다
+    const subShadowDir = 편만들기(root, 'synkbrief_상위빈vo하위공용_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [] }) });
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_상위빈vo하위공용_20261209', 'remotion', 'public', 'vo', 'ko'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_상위빈vo하위공용_20261209', 'remotion', 'public', 'vo', 'ko', 'vo.json'), JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [{ id: 'old', src: 'old.wav' }] }));
+    checkParity(subShadowDir, { withMain: true, expectBlocked: false, label: 'r4 GA1 상위 primary 빈 vo.json이 하위 fallback vo.json 억제' });
+
+    // 13. r4 GA2: 운영 사본 vo.json에 lines가 문자열이거나 누락되면 손상(fail-closed)으로 처리해 fallback wav를 억제하지 않는다
+    const badLinesDir = 편만들기(root, 'synkbrief_손상lines_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: 'not-array' }) });
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_손상lines_20261209', 'remotion', 'public', 'vo'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_손상lines_20261209', 'remotion', 'public', 'vo', 'n1.wav'), 'wav');
+    checkParity(badLinesDir, { withMain: true, expectBlocked: true, label: 'r4 GA2 비배열 lines 손상 fail-closed' });
+
+    // 14. r4 GA3: 음성/계획.json의 배열 versions([{ lines: [...] }])도 나레이션굽기 로더와 동일하게 근거로 검출한다
+    const arrVerDir = 편만들기(root, 'synkbrief_배열versions_20261209', prepBase(), {
+      ...baseFiles,
+      '음성/계획.json': JSON.stringify({ versions: [{ lines: [{ id: 'n1', text: '한 줄 해설입니다.' }] }] }),
+    });
+    checkParity(arrVerDir, { expectBlocked: true, label: 'r4 GA3 배열 versions 계획.json 검출' });
+
+    // 15. r4 GA4: 공용 작업본에 편 미러 폴더가 없어도 목소리 저장소 기준 공용 경로(docs/shared/n1.wav)를 조회한다
+    const sharedDir = 편만들기(root, 'synkbrief_공용직접경로_20261209', prepBase({ 목소리: ['docs/shared/n1.wav'] }), baseFiles);
+    fs.mkdirSync(path.join(mainRoot, 'docs', 'shared'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', 'shared', 'n1.wav'), 'shared-wav');
+    checkParity(sharedDir, { withMain: true, expectBlocked: true, label: 'r4 GA4 미러 폴더 없는 mediaRoot 저장소 기준 목소리' });
+
+    // 16. r5 GA1: versions를 쓰는 계획.json에서는 사용하지 않는 상위 lines를 읽지 않아 빈 versions가 오차단되지 않는다
+    const verOnlyDir = 편만들기(root, 'synkbrief_버전상위무시_20261209', prepBase(), {
+      ...baseFiles,
+      '음성/계획.json': JSON.stringify({ versions: { ko: { lines: [] } }, lines: [{ id: 'n1', text: '이전 해설' }] }),
+    });
+    checkParity(verOnlyDir, { expectBlocked: false, label: 'r5 GA1 versions 계획의 미사용 상위 lines 무시' });
+
+    // 17. r5 GA2: 단일 판 계획.json의 배열 variants는 강한 음성 근거(nonEmpty)로 남아 AI표시판단으로 완화할 수 없다
+    const arrVarDir = 편만들기(root, 'synkbrief_배열variants_20261209', prepBase({ AI표시판단: { 근거: { 음성: '직접녹음' } } }), {
+      ...baseFiles,
+      '음성/계획.json': JSON.stringify({ lines: [], variants: [{ text: '한 줄 해설입니다.' }] }),
+    });
+    const arrVarB = checkParity(arrVarDir, { expectBlocked: true, label: 'r5 GA2 배열 variants 강한 근거 유지' });
+    assert.match(검사.aiLabelFindings(arrVarB, 묶음.plates(arrVarB))[0].message, /모순되어/);
+
+    // 18. r5 GA3: versions.en의 미사용 segments 오류가 versions.ko의 확인된 강한 음성 근거를 지우지 않는다
+    const multiVerDir = 편만들기(root, 'synkbrief_판혼합오류_20261209', prepBase({ AI표시판단: { 근거: { 음성: '직접녹음' } } }), {
+      ...baseFiles,
+      '음성/계획.json': JSON.stringify({ versions: { ko: { lines: [{ id: 'n1', text: '한 줄' }] }, en: { lines: [], segments: '이전 계획' } } }),
+    });
+    const multiVerB = checkParity(multiVerDir, { expectBlocked: true, label: 'r5 GA3 ko 강한 근거 보존' });
+    assert.match(검사.aiLabelFindings(multiVerB, 묶음.plates(multiVerB))[0].message, /모순되어/);
+
+    // 19. r6 GA1: {"lines":false}처럼 유효한 lines·segments가 없는 손상 계획.json은 empty가 아니라 unreadable(fail-closed)로 차단한다
+    const falseLinesDir = 편만들기(root, 'synkbrief_손상linesFalse_20261209', prepBase(), {
+      ...baseFiles,
+      '음성/계획.json': JSON.stringify({ lines: false }),
+    });
+    checkParity(falseLinesDir, { expectBlocked: true, label: 'r6 GA1 lines:false 손상 계획 fail-closed' });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(mainRoot, { recursive: true, force: true });
+  }
+});
+
+test('⑦ run · 작업실예약 연결(GA1 · GA4 · CA2): 2026-12-09 오팔린실사 편 차단, 잘못된 슬롯 2026-12-32 차단, 검사 후 AI표시 false 변조·누락 시 작업실예약 차단', async () => {
+  const 작업실예약 = require('../tools/작업실예약.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai표시정책-'));
+  const mkt = path.join(root, 'docs', '마케팅');
+  fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
+  fs.mkdirSync(mkt, { recursive: true });
+  fs.writeFileSync(path.join(mkt, 'sns-계정.json'), JSON.stringify({ accounts: {
+    'lab-youtube': { platform: 'youtube', madeForKids: false, handle: '@synkmn' },
+    'lab-tiktok': { platform: 'tiktok', handle: '@synkmn' },
+  } }));
+  try {
+    const dir = 편만들기(root, 'LAB_오팔린억양_mn_20261209', {
+      브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-09', 출연멤버: '세린',
+      판: [
+        { 계정: 'lab-youtube', 파일: '게시/01-yt/video.mp4', 시각: '2026-12-09T14:00:00+09:00', 게시글: '게시/01-yt/게시문안.txt', 원고: '게시/01-yt/원고.json', AI표시: false },
+        { 계정: 'lab-tiktok', 파일: '게시/02-tt/upload_10MB.mp4', 시각: '2026-12-09T14:00:00+09:00', 게시글: '게시/02-tt/캡션.txt' },
+      ],
+    }, {
+      '게시/01-yt/video.mp4': 'x',
+      '게시/01-yt/원고.json': JSON.stringify({ title: 'Title', caption: 'Desc', language: 'mn', audioLanguage: 'ko', madeForKids: false }),
+      '게시/01-yt/게시문안.txt': '[제목]\nTitle\n\n[설명]\nDesc',
+      '게시/02-tt/upload_10MB.mp4': 'x',
+      '게시/02-tt/캡션.txt': 'Caption',
+    });
+    const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+    const { findings } = await 검사.run(dir, opts);
+    const list = findings.map((f) => `${f.level}:${f.code}:${f.where}`);
+    assert.ok(list.includes('고칠 것:ai-label-mismatch:lab-youtube'), list.join('\n'));
+    assert.ok(list.includes('고칠 것:ai-label:lab-tiktok'), list.join('\n'));
+    assert.ok(list.includes('확인할 것:reduced-copy:lab-tiktok'), list.join('\n'));
+
+    // GA4: 존재하지 않는 달력 슬롯(2026-12-32)은 slot 고칠 것으로 잡히고 날짜 없는 PULSE 틱톡 판도 고칠 것 유지
+    const badSlotDir = 편만들기(root, 'PULSE_잘못된슬롯', {
+      브랜드: 'PULSE', 슬롯: '2026-12-32',
+      판: [{ 계정: 'lab-tiktok', 파일: '게시/01/video.mp4', 시각: '2026-12-12T14:00:00+09:00', 게시글: '게시/01/캡션.txt' }],
+    }, { '게시/01/video.mp4': 'x', '게시/01/캡션.txt': 'Caption' });
+    const badSlotRes = await 검사.run(badSlotDir, opts);
+    const badList = badSlotRes.findings.map((f) => `${f.level}:${f.code}:${f.where}`);
+    assert.ok(badList.includes('고칠 것:slot:준비.json'), badList.join('\n'));
+    assert.ok(badList.includes('고칠 것:ai-label:lab-tiktok'), badList.join('\n'));
+
+    // GA1 · CA2: 검사 통과 뒤 AI표시 false 변조와 AI표시 삭제(null) 모두 작업실예약.planBundle이 중복 메시지 없이 차단한다
+    const vFile = path.join(dir, '게시', '01-yt', 'video.mp4');
+    const st = fs.statSync(vFile);
+    const sha = require('node:crypto').createHash('sha256').update(fs.readFileSync(vFile)).digest('hex');
+    const prepPath = path.join(dir, '게시', '준비.json');
+    const prep = JSON.parse(fs.readFileSync(prepPath, 'utf8'));
+    prep.판[0].시각 = '2099-12-09T14:00:00+09:00';
+    prep.검사 = {
+      도구: 'tools/올리기전검사.js', 시각: '2026-12-08T12:00:00+09:00', 결과: '통과',
+      고칠것: [], 확인할것: [],
+      파일: [{ 경로: 'docs/마케팅/LAB_오팔린억양_mn_20261209/게시/01-yt/video.mp4', 바이트: st.size, 수정: new Date(st.mtimeMs).toISOString(), sha256: sha }],
+    };
+    fs.writeFileSync(prepPath, JSON.stringify(prep, null, 2));
+    const ws = { channels: [{ id: 'ch-yt', name: 'synkmn', platform: 'youtube', active: true, canPublish: true, capability: { canPublish: true, mode: 'automatic', connection: { profile: 'synkmn' }, options: ['language', 'audioLanguage', 'madeWithAi'] } }] };
+    const planned = 작업실예약.planBundle(묶음.load(dir), ws);
+    const ytRow = planned.find((r) => r.account === 'lab-youtube');
+    assert.equal(ytRow.eligible, false);
+    assert.ok(ytRow.reasons.some((r) => /「AI표시」가 false지만 AI 생성 근거/.test(r)), ytRow.reasons.join('\n'));
+
+    delete prep.판[0].AI표시;
+    fs.writeFileSync(prepPath, JSON.stringify(prep, null, 2));
+    const plannedNull = 작업실예약.planBundle(묶음.load(dir), ws).find((r) => r.account === 'lab-youtube');
+    assert.equal(plannedNull.eligible, false);
+    assert.equal(plannedNull.reasons.filter((r) => /「AI표시」 칸이 없다/.test(r)).length, 1);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+// 프레임 끊김(12-08) — Seedance VFR→CFR 오디코드(24fps 12fps 교대 · 48fps 12fps 4장 반복)를 프레임 시각 연속 주기 구간으로 잰다.
+const 끊김프레임 = (초들, fps, 값) => {
+  const frames = [];
+  for (const s of 초들) for (let i = 0; i < fps; i++) frames.push([s + i / fps, 값(i, fps)]);
+  return frames;
+};
+test('프레임 끊김 — 24fps 안 12fps 교대 · 위상 이동(0.5~2.58초) · 48fps 4장 반복 12fps 모두 고칠 것(frame-stutter)', () => {
+  const frames = 끊김프레임([0, 1, 2], 24, (i) => (i % 2 ? 0.01 : 2.0));
+  const r = 정지.analyzeFrames(frames);
+  assert.equal(r.stutter.pass, false);
+  assert.ok(r.stutter.seconds >= 2.8, String(r.stutter.seconds));
+  assert.equal(r.stutter.worstFps, 12);
+  assert.equal(r.stutter.worstDupRatio, 0.5);
+  assert.equal(r.stutter.segments.length, 1);
+  const f = 검사.stutterFinding(r, { 끊김: '' });
+  assert.equal(`${f.level}:${f.code}`, `${규칙.FIX}:frame-stutter`);
+  assert.match(f.message, /12fps/);
+  assert.match(f.message, /trim=start_frame=<시작>:end_frame=<끝>/);
+  assert.match(검사.stutterSummary(r, f), /고칠 것$/);
+  // 정수 초 경계를 반 초 비켜 시작한 2.08초 끊김(12..61번 장)도 놓치지 않는다(GPT P1-1)
+  const shifted = Array.from({ length: 96 }, (_, i) => [i / 24, (i >= 12 && i <= 61 && i % 2 === 1) ? 0.01 : 2.0]);
+  const rShift = 정지.analyzeStutter(shifted);
+  assert.equal(rShift.pass, false);
+  assert.ok(Math.abs(rShift.seconds - 2.08) < 0.05, String(rShift.seconds));
+  // 반대로 1.33초(8..40번 장)를 정수 초 경계 탓에 2초로 과집계하지 않는다
+  const shortSpan = Array.from({ length: 72 }, (_, i) => [i / 24, (i >= 8 && i < 40 && i % 2 === 1) ? 0.01 : 2.0]);
+  const rShort = 정지.analyzeStutter(shortSpan);
+  assert.equal(rShort.pass, true);
+  assert.ok(Math.abs(rShort.seconds - 1.33) < 0.05, String(rShort.seconds));
+  // 48fps 최종본에 광학 흐름 없이 12fps가 4장씩 반복된 끊김도 잡는다(GPT P1-2)
+  const repeat48 = Array.from({ length: 144 }, (_, i) => [i / 48, i % 4 === 0 ? 2.0 : 0.01]);
+  const r48 = 정지.analyzeStutter(repeat48);
+  assert.equal(r48.pass, false);
+  assert.equal(r48.worstFps, 12);
+  assert.equal(r48.worstDupRatio, 0.75);
+  // 24fps 4주기(1/3초) 끊김 6곳 합 = 정확히 2.0초 — pts_time 소수 6자리 잘림(1.999998초)에도 표시값(2초)과 판정이 일치한다(GPT r2/r3 P1-1)
+  const sixThirds = [];
+  for (let g = 0; g < 6; g++) {
+    const base = g * 24;
+    for (let i = 0; i < 9; i++) sixThirds.push([Number(((base + i) / 24).toFixed(6)), i % 2 === 1 ? 0.01 : 2.0]);
+    for (let i = 9; i < 24; i++) sixThirds.push([Number(((base + i) / 24).toFixed(6)), 1.5]);
+  }
+  const rSix = 정지.analyzeStutter(sixThirds);
+  assert.equal(rSix.pass, false, '소수 6자리 pts_time 잘림(1.999998초)에서도 2초 끊김을 놓치지 않는다');
+  assert.equal(rSix.seconds, 2);
+  // 정상 1초 뒤 영상 끝 마지막 96프레임(48fps 4장 반복 = 정확히 2.0초) + 끝에 동일 장 1장 더 붙어도 잡는다(GPT r2/r3 P1-2·P1-3)
+  const eof48 = [
+    ...Array.from({ length: 48 }, (_, i) => [i / 48, 1.5]),
+    ...Array.from({ length: 96 }, (_, i) => [(48 + i) / 48, i % 4 === 0 ? 2.0 : 0.01]),
+  ];
+  const rEof = 정지.analyzeStutter(eof48);
+  assert.equal(rEof.pass, false, '영상 끝 96프레임(정확히 2.0초)도 잡는다');
+  assert.equal(rEof.seconds, 2);
+  const rEofExtra = 정지.analyzeStutter([...eof48, [144 / 48, 0.01]]);
+  assert.equal(rEofExtra.pass, false, '끝에 동일 장 1장이 더 붙어도 보정이 사라지지 않는다');
+  assert.equal(rEofExtra.seconds, 2.02);
+  const rEofHold = 정지.analyzeStutter([...eof48, [144 / 48, 0.01], [145 / 48, 0.01]]);
+  assert.equal(rEofHold.pass, false, '끝에 정지가 더 길게 붙어도 1주기(2.00초)만 세고 과집계하지 않는다');
+  assert.equal(rEofHold.seconds, 2);
+  // 영상 첫 장부터 48fps 4장 반복 96프레임(2.0초) — 실제 tblend 출력(95개, 1/48초 시작 · index 3 첫 움직임)도 앞 첫 주기까지 세어 잡는다(GPT r4 P1-1)
+  const tblendFromZero48 = Array.from({ length: 95 }, (_, idx) => [(idx + 1) / 48, (idx + 1) % 4 === 0 ? 2.0 : 0.01]);
+  const rTblendZero = 정지.analyzeFrames(tblendFromZero48);
+  assert.equal(rTblendZero.stutter.pass, false, '실제 tblend 출력(95프레임, 0번 장 없음)의 첫 2초 끊김도 잡는다');
+  assert.equal(rTblendZero.stutter.seconds, 2);
+  assert.equal(rTblendZero.allPass, false, '종합 판정 allPass는 정지·끊김을 함께 반영한다(GPT r4 P2-2)');
+  // 끊김 2.0초(1~3초) 직후 0.5초 정지 화면(3.0~3.5초) 뒤 정상 움직임 재개에도 마지막 주기가 빠지지 않는다(GPT r4 P1-2)
+  const holdThenMove48 = [
+    ...Array.from({ length: 48 }, (_, i) => [i / 48, 1.5]),
+    ...Array.from({ length: 96 }, (_, i) => [(48 + i) / 48, i % 4 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 24 }, (_, i) => [(144 + i) / 48, 0.01]),
+    ...Array.from({ length: 48 }, (_, i) => [(168 + i) / 48, 1.5]),
+  ];
+  const rHoldMove = 정지.analyzeStutter(holdThenMove48);
+  assert.equal(rHoldMove.pass, false, '끊김 뒤 정지 후 움직임 재개에도 마지막 주기를 잃지 않는다');
+  assert.equal(rHoldMove.seconds, 2);
+  // 영상 끝 정확히 4주기(24fps 8프레임: 0,2,4,6 움직임 · 관측 간격 3개 + 끝 보정 1개 = 4주기)도 버려지지 않는다(GPT r4 P1-3)
+  const sixWithEofFour = [];
+  for (let g = 0; g < 5; g++) {
+    const base = g * 24;
+    for (let i = 0; i < 9; i++) sixWithEofFour.push([Number(((base + i) / 24).toFixed(6)), i % 2 === 1 ? 0.01 : 2.0]);
+    for (let i = 9; i < 24; i++) sixWithEofFour.push([Number(((base + i) / 24).toFixed(6)), 1.5]);
+  }
+  for (let i = 0; i < 8; i++) sixWithEofFour.push([Number(((120 + i) / 24).toFixed(6)), i % 2 === 1 ? 0.01 : 2.0]);
+  const rSixEof = 정지.analyzeStutter(sixWithEofFour);
+  assert.equal(rSixEof.pass, false, '영상 끝 정확히 4주기(8장) 구간도 minSteps 전 보정으로 잡는다');
+  assert.equal(rSixEof.seconds, 2);
+  // VFR 긴 정지(1.33초 뒤 마지막 중복 장이 3.0초)는 maxDt 초과라 끊김 시간으로 부풀리지 않는다(GPT r3 P1-4)
+  const vfrTailFreeze = [
+    ...Array.from({ length: 24 }, (_, i) => [i / 24, 1.5]),
+    ...Array.from({ length: 9 }, (_, i) => [1 + i / 24, i % 2 === 1 ? 0.01 : 2.0]),
+    [3.0, 0.01],
+  ];
+  const rVfr = 정지.analyzeStutter(vfrTailFreeze);
+  assert.equal(rVfr.pass, true, 'VFR 긴 정지 꼬리를 끊김으로 부풀리지 않는다');
+  assert.ok(rVfr.seconds < 0.5, String(rVfr.seconds));
+  // 30fps 2-3 풀다운 12fps 60프레임(tblend 59개: 2,5,7,10... 움직임, 정확히 2.00초)도 잡는다(GPT r5 P1-1)
+  const pulldown30 = Array.from({ length: 59 }, (_, idx) => {
+    const f = idx + 1;
+    const isMove = f % 5 === 2 || f % 5 === 0;
+    return [f / 30, isMove ? 2.0 : 0.01];
+  });
+  const rPull = 정지.analyzeStutter(pulldown30);
+  assert.equal(rPull.pass, false, '30fps 2-3 풀다운 12fps 2.00초도 잡는다');
+  assert.equal(rPull.seconds, 2);
+  // 48fps에서 3장 간격 → 5장 간격으로 주기가 바뀔 때 경계 프레임을 두 번 세지 않는다(GPT r5 P1-2)
+  const stepJump48 = [
+    ...Array.from({ length: 48 }, (_, i) => [i / 48, 1.5]),
+    ...Array.from({ length: 45 }, (_, i) => [(48 + i) / 48, i % 3 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 50 }, (_, i) => [(93 + i) / 48, i % 5 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 24 }, (_, i) => [(143 + i) / 48, 1.5]),
+  ];
+  const rJump = 정지.analyzeStutter(stepJump48);
+  assert.equal(rJump.pass, true, '주기 변경 경계 1.98초를 중복 집계해 2.04초로 차단하지 않는다');
+  assert.ok(rJump.seconds < 2, String(rJump.seconds));
+  // 48fps 끝 미완성 반주기(0,4,8,12 움직임 + 13번 1장 중복 끝)는 온전한 4주기로 올려 집계하지 않는다(GPT r5 P1-3)
+  const halfTail48 = [
+    ...Array.from({ length: 84 }, (_, i) => [i / 48, i % 4 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 24 }, (_, i) => [(84 + i) / 48, 1.5]),
+    ...Array.from({ length: 14 }, (_, i) => [(108 + i) / 48, i % 4 === 0 ? 2.0 : 0.01]),
+  ];
+  assert.equal(정지.analyzeStutter(halfTail48).pass, true, '끝 미완성 반주기를 4주기로 올려 1.75초를 2.04초로 부풀리지 않는다');
+  // 24주기 × 0.0832초 = 1.9968초(실제 2초 미만)는 반올림으로 차단하지 않고 1.99초 통과로 표시한다(GPT r5 P1-4)
+  const nearTwo = [];
+  for (let i = 0; i < 49; i++) nearTwo.push([i * 0.0416, i % 2 === 0 ? 2.0 : 0.01]);
+  const rNear = 정지.analyzeStutter(nearTwo);
+  assert.equal(rNear.pass, true, '1.9968초는 2초 미만이라 통과한다');
+  assert.equal(rNear.seconds, 1.99, '통과 시 표시값도 2.00으로 올림하지 않는다');
+  // 30fps 2-3 풀다운 2.00초 뒤에 정지 화면(60~74)과 정상 움직임(75~)이 이어져도 3프레임 주기를 줄여 세지 않는다(GPT r6 P1-1)
+  const pullThenFreeze = [
+    ...Array.from({ length: 60 }, (_, f) => [f / 30, (f % 5 === 0 || f % 5 === 2) ? 2.0 : 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [(60 + i) / 30, 0.01]),
+    ...Array.from({ length: 20 }, (_, i) => [(75 + i) / 30, 1.5]),
+  ];
+  const rPullFreeze = 정지.analyzeStutter(pullThenFreeze);
+  assert.equal(rPullFreeze.pass, false, '30fps 2-3 풀다운 2초 뒤 정지 화면이 이어져도 2.00초로 차단한다');
+  assert.equal(rPullFreeze.seconds, 2);
+  // 48fps 2.00초 끊김 뒤 중복 2장(96~97) + 움직임 재개(98~): 버려질 1스텝 후보(92→98)가 앞 구간 끝 보정을 막지 않는다(GPT r6 P1-2)
+  const extraTwoDups48 = [
+    ...Array.from({ length: 96 }, (_, i) => [i / 48, i % 4 === 0 ? 2.0 : 0.01]),
+    [96 / 48, 0.01], [97 / 48, 0.01],
+    ...Array.from({ length: 24 }, (_, i) => [(98 + i) / 48, 1.5]),
+  ];
+  const rExtraTwo = 정지.analyzeStutter(extraTwoDups48);
+  assert.equal(rExtraTwo.pass, false, '버려진 1스텝 후보 뒤에서도 앞 구간 마지막 주기를 보존한다');
+  assert.equal(rExtraTwo.seconds, 2);
+  // 48fps 끝 남은 2장(0.0417초 < minDt 0.0571초)은 4번째 주기로 인정하지 않는다(GPT r6 P1-3)
+  const shortTailMinDt = [
+    ...Array.from({ length: 87 }, (_, i) => [i / 48, i % 3 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 24 }, (_, i) => [(87 + i) / 48, 1.5]),
+    ...Array.from({ length: 11 }, (_, i) => [(111 + i) / 48, i % 3 === 0 ? 2.0 : 0.01]),
+  ];
+  const rShortTail = 정지.analyzeStutter(shortTailMinDt);
+  assert.equal(rShortTail.pass, true, 'minDt 미만의 끝 미완성 주기는 4번째 주기로 인정하지 않는다');
+  assert.equal(rShortTail.seconds, 1.81);
+  // 50fps 7장 간격(정확히 0.14초) 반복: 부동소수점 0.14000000000000012 오차로 끊김을 놓치지 않는다(GPT r6 P1-4)
+  const exactMaxDt50 = Array.from({ length: 140 }, (_, i) => [i / 50, i % 7 === 0 ? 2.0 : 0.01]);
+  const rExact50 = 정지.analyzeStutter(exactMaxDt50);
+  assert.equal(rExact50.pass, false, '50fps 7장(0.14초) 부동소수 오차에서도 2.80초 끊김을 잡는다');
+  assert.equal(rExact50.seconds, 2.8);
+  // FFmpeg signalstats %g 지수 표기(YAVG=7.71605e-06)와 pts_time:N/A를 정확히 파싱한다(GPT r6 P1-5)
+  const sciLines = [
+    'frame:0    pts:0    pts_time:N/A',
+    'lavfi.signalstats.YAVG=9.5',
+    ...Array.from({ length: 72 }, (_, i) => [
+      `frame:${i + 1}    pts:${i}    pts_time:${(i / 24).toFixed(6)}`,
+      `lavfi.signalstats.YAVG=${i % 2 === 0 ? '2' : '7.71605e-06'}`,
+    ]).flat(),
+  ].join('\n');
+  const parsedSci = 정지.parseFrameDiffs(sciLines);
+  assert.equal(parsedSci.length, 72);
+  assert.ok(parsedSci[1][1] < 1e-4, String(parsedSci[1][1]));
+  const rSci = 정지.analyzeStutter(parsedSci);
+  assert.equal(rSci.pass, false, '지수 표기 YAVG=7.71605e-06을 중복 프레임으로 읽어 3.00초 끊김을 잡는다');
+  assert.equal(rSci.seconds, 3);
+  // 30fps 안 11fps([..., 3, 3, 2, 3]) 2.00초 뒤 정지 화면이 이어져도 3프레임 마지막 주기를 유지한다(GPT r7 P1-1)
+  let prevSrc11 = -1;
+  const fps11ThenFreeze = [
+    ...Array.from({ length: 60 }, (_, f) => {
+      const src = Math.floor((11 * f + 6) / 30);
+      const move = src !== prevSrc11;
+      prevSrc11 = src;
+      return [f / 30, move ? 2.0 : 0.01];
+    }),
+    ...Array.from({ length: 15 }, (_, i) => [(60 + i) / 30, 0.01]),
+    ...Array.from({ length: 20 }, (_, i) => [(75 + i) / 30, 1.5]),
+  ];
+  const r11Freeze = 정지.analyzeStutter(fps11ThenFreeze);
+  assert.equal(r11Freeze.pass, false, '30fps 안 11fps 2초 뒤 정지 화면이 붙어도 2.00초로 차단한다');
+  assert.equal(r11Freeze.seconds, 2);
+  // 가변 프레임률(48fps 78장 3장 간격 → 30fps 12장 2장 간격 + 정지): 마지막 주기 길이를 끝 프레임 간격으로 재어 2.025초를 잡는다(GPT r7 P1-2)
+  const mixedFpsFreeze = [
+    ...Array.from({ length: 78 }, (_, i) => [i / 48, i % 3 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 12 }, (_, i) => [78 / 48 + i / 30, i % 2 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [78 / 48 + (12 + i) / 30, 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [78 / 48 + (27 + i) / 30, 1.5]),
+  ];
+  const rMixed = 정지.analyzeStutter(mixedFpsFreeze);
+  assert.equal(rMixed.pass, false, '48fps→30fps 가변 프레임률 2.025초 뒤 정지 화면에서도 마지막 주기를 놓치지 않는다');
+  assert.equal(rMixed.seconds, 2.03);
+  // 24fps 안 10fps([2, 2, 3, 2, 3] × 4 = 48장 2.00초) 뒤 정지: 최장 접미사 주기 예측으로 마지막 3장을 보존한다(GPT r8 P1-1)
+  const pat10 = [2, 2, 3, 2, 3];
+  const move10 = new Set([0]);
+  let acc10 = 0;
+  for (let c = 0; c < 4; c++) for (const step of pat10) { acc10 += step; if (acc10 < 48) move10.add(acc10); }
+  const fps10Freeze = [
+    ...Array.from({ length: 48 }, (_, i) => [i / 24, move10.has(i) ? 2.0 : 0.01]),
+    ...Array.from({ length: 12 }, (_, i) => [(48 + i) / 24, 0.01]),
+    ...Array.from({ length: 12 }, (_, i) => [(60 + i) / 24, 1.5]),
+  ];
+  const r10Freeze = 정지.analyzeStutter(fps10Freeze);
+  assert.equal(r10Freeze.pass, false, '24fps 안 10fps [2,2,3,2,3]×4 뒤 정지 화면도 2.00초로 차단한다');
+  assert.equal(r10Freeze.seconds, 2);
+  // 30fps 3장 간격 2초 tblend 출력에서 1번 프레임 시각만 1/48초로 앞당겨도 0번 누락 보정이 유지된다(GPT r8 P1-2)
+  const headJitter30 = Array.from({ length: 59 }, (_, idx) => {
+    const f = idx + 1;
+    return [f === 1 ? 1 / 48 : f / 30, f % 3 === 0 ? 2.0 : 0.01];
+  });
+  const rHeadJitter = 정지.analyzeStutter(headJitter30);
+  assert.equal(rHeadJitter.pass, false, '1번 프레임 시각 흔들림에도 0번 누락 보정으로 2.00초를 잡는다');
+  assert.equal(rHeadJitter.seconds, 2);
+  // 30fps 3장 간격 2초에서 58번 프레임 시각만 1.95초로 늦추고 60번부터 정지해도 다음 프레임 시각(2.00초)을 보존한다(GPT r8 P1-3)
+  const tailJitter30 = [
+    ...Array.from({ length: 60 }, (_, f) => [f === 58 ? 1.95 : f / 30, f % 3 === 0 ? 2.0 : 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [(60 + i) / 30, 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [(75 + i) / 30, 1.5]),
+  ];
+  const rTailJitter = 정지.analyzeStutter(tailJitter30);
+  assert.equal(rTailJitter.pass, false, '58번 프레임 시각 흔들림 뒤 정지에서도 60번 시각(2.00초)을 놓치지 않는다');
+  assert.equal(rTailJitter.seconds, 2);
+  // 30fps 안 11fps 위상 offset=10(주기 11스텝) + 정지: 접미사 상한 32로 마지막 3프레임을 보존한다(GPT r9 P1-1)
+  let prev11Phase = -1;
+  const fps11Phase10 = [
+    ...Array.from({ length: 60 }, (_, f) => {
+      const s = Math.floor((11 * f + 10) / 30);
+      const m = s !== prev11Phase; prev11Phase = s;
+      return [f / 30, m ? 2.0 : 0.01];
+    }),
+    ...Array.from({ length: 15 }, (_, i) => [(60 + i) / 30, 0.01]),
+    ...Array.from({ length: 15 }, (_, i) => [(75 + i) / 30, 1.5]),
+  ];
+  const r11Phase10 = 정지.analyzeStutter(fps11Phase10);
+  assert.equal(r11Phase10.pass, false, '30fps 안 11fps 위상 offset=10 뒤 정지도 2.00초로 차단한다');
+  assert.equal(r11Phase10.seconds, 2);
+  // 30fps tblend 출력 3번 프레임 시각 흔들림(7/60초)에서도 0초 시작을 복원한다(GPT r9 P1-2)
+  const f3Jitter30 = Array.from({ length: 59 }, (_, idx) => {
+    const f = idx + 1;
+    return [f === 3 ? 7 / 60 : f / 30, f % 3 === 0 ? 2.0 : 0.01];
+  });
+  const rF3Jitter = 정지.analyzeStutter(f3Jitter30);
+  assert.equal(rF3Jitter.pass, false, '3번 프레임 시각 흔들림에도 0초 시작 복원으로 2.00초를 잡는다');
+  assert.equal(rF3Jitter.seconds, 2);
+  // 30fps 끝 54번 프레임 시각 흔들림(109/60초) + 59번 EOF에서도 마지막 프레임 간격(1/30초)을 유지한다(GPT r9 P1-3)
+  const f54JitterEof = Array.from({ length: 60 }, (_, f) => [f === 54 ? 109 / 60 : f / 30, f % 3 === 0 ? 2.0 : 0.01]);
+  const rF54Eof = 정지.analyzeStutter(f54JitterEof);
+  assert.equal(rF54Eof.pass, false, '54번 프레임 흔들림 EOF에서도 마지막 간격(1/30초)으로 2.00초를 잡는다');
+  assert.equal(rF54Eof.seconds, 2);
+  // 30fps 4프레임 간격 2초 tblend 출력의 시작 PTS가 +10ms 밀려도 중앙 간격 복원으로 첫 주기를 보존한다(GPT r10 P1-2)
+  const ptsOffset30 = Array.from({ length: 59 }, (_, idx) => {
+    const f = idx + 1;
+    return [0.01 + f / 30, f % 4 === 0 ? 2.0 : 0.01];
+  });
+  const rPtsOff = 정지.analyzeStutter(ptsOffset30);
+  assert.equal(rPtsOff.pass, false, '+10ms 시작 PTS 오프셋에서도 첫 주기를 0.133초로 복원해 2.00초를 잡는다');
+  assert.equal(rPtsOff.seconds, 2);
+  // 30fps 58번 프레임만 1.95초로 흔들린 59번 EOF에서도 중앙 간격(1/30초)으로 2.00초를 잡는다(GPT r10 P1-3)
+  const f58JitterEof = Array.from({ length: 60 }, (_, f) => [f === 58 ? 1.95 : f / 30, f % 3 === 0 ? 2.0 : 0.01]);
+  const rF58Eof = 정지.analyzeStutter(f58JitterEof);
+  assert.equal(rF58Eof.pass, false, '58번 흔들림 EOF에서도 끝 중앙 간격(1/30초)으로 2.00초를 잡는다');
+  assert.equal(rF58Eof.seconds, 2);
+});
+test('프레임 끊김 — 부드러운 24fps · 48fps · 48fps 안 24fps 2배 반복은 통과', () => {
+  for (const fps of [24, 48]) {
+    const r = 정지.analyzeFrames(끊김프레임([0, 1, 2, 3], fps, () => 1.5));
+    assert.equal(r.stutter.pass, true, `${fps}fps`);
+    assert.equal(r.allPass, true, `${fps}fps`);
+    assert.equal(r.stutter.seconds, 0, `${fps}fps`);
+    assert.equal(r.stutter.worstFps, null);
+    assert.equal(검사.stutterFinding(r, null), null);
+  }
+  const smooth24in48 = Array.from({ length: 144 }, (_, i) => [i / 48, i % 2 === 0 ? 2.0 : 0.01]);
+  assert.equal(정지.analyzeStutter(smooth24in48).pass, true, '24fps-in-48fps는 실효 24fps라 통과');
+});
+test('프레임 끊김 — 초마다 앞 0.5초 멈춤 + 뒤 0.5초 움직임과 UI 타이핑·화면녹화 정지 묶음(30fps)은 끊김이 아니다', () => {
+  const r = 정지.analyzeStutter(끊김프레임([0, 1, 2], 24, (i, fps) => (i < fps / 2 ? 0.01 : 2.0)));
+  assert.equal(r.pass, true);
+  assert.equal(r.seconds, 0);
+  // synkbrief 포스트잇인증 · yuhobuilds 방문1039 실측 패턴: 30fps에서 3~4프레임 정지 묶음 뒤 1~2프레임 UI 갱신 반복
+  const uiTyping = 끊김프레임([0, 1, 2, 3], 30, (i) => (i % 5 < 3 ? 0.0 : 5.0));
+  const rUi = 정지.analyzeStutter(uiTyping);
+  assert.equal(rUi.pass, true, 'UI 타이핑·화면녹화 묶음 정지는 오탐하지 않는다');
+  assert.equal(rUi.seconds, 0);
+});
+test('프레임 끊김 — 1초만 단발 끊김은 기록하되 통과 · 요약은 소수 둘째 자리로 표시', () => {
+  const frames = [...끊김프레임([0], 24, (i) => (i % 2 ? 0.01 : 2.0)), ...끊김프레임([1, 2], 24, () => 1.5)];
+  const r = 정지.analyzeStutter(frames);
+  assert.equal(r.pass, true);
+  assert.ok(r.seconds > 0.8 && r.seconds < 1.2, String(r.seconds));
+  assert.equal(검사.stutterFinding({ stutter: r }, null), null);
+  assert.equal(검사.stutterSummary({ stutter: { pass: true, seconds: 1.98 } }, null), '1.98초 통과', '1.98초를 2.0초로 반올림해 모순 표시하지 않는다(GPT r4 P2-1)');
+  // 음수 · 유한하지 않은 시각과 너무 짧은 클립(18장 미만)은 무시한다
+  assert.equal(정지.analyzeStutter([[-1, 2], [NaN, 0.01], ...끊김프레임([5], 10, (i) => (i % 2 ? 0.01 : 2.0))]).seconds, 0);
+  assert.equal(정지.STUTTER.minSeconds, 2.0);
+});
+test('프레임 끊김 — 「프레임끊김판단」 까닭이 있으면 요약까지 확인할 것으로 일치시키고 와일드카드·NFD+변형선택자·홀로자모·짧은 글은 거절한다', () => {
+  assert.equal(검사.stutterReason({ 프레임끊김판단: '  스톱모션 연출  ' }), '스톱모션 연출');
+  assert.equal(검사.stutterReason({ 프레임끊김판단: 'สต็อปโมชัน' }), 'สต็อปโมชัน', '정상 외국어 결합 부호는 보존한다(GPT r6 P2)');
+  assert.equal(검사.stutterReason({}), '');
+  assert.equal(검사.stutterReason(null), '');
+  assert.equal(검사.stutterReason({ 프레임끊김판단: 3 }), '');
+  const nfdWithZws = '전체'.normalize('NFD').split('').join('\u200B');
+  const nfdWithVs16 = '전체'.normalize('NFD').split('').join('\uFE0F');
+  for (const bad of ['*', '**', '＊', '컷*', 'all', 'ALL', 'ａｌｌ', '전체', '전체'.normalize('NFD'), nfdWithZws, nfdWithVs16, 'ㄱㄴㄷㄹ', '전체\u200B\u200B', '\u3164'.repeat(4), '\uFEFF\u200B\u200B\u200B\u200B', '???', '짧음', 'ab']) {
+    assert.equal(검사.stutterReason({ 프레임끊김판단: bad }), '', bad);
+  }
+  // 6곳으로 갈린 끊김(중간에 정상 1초 끼움) → 앞 5곳 + 「외 1곳」
+  const multi = [];
+  for (let g = 0; g < 6; g++) {
+    const base = g * 2;
+    multi.push(...끊김프레임([base], 24, (i) => (i % 2 ? 0.01 : 2.0)));
+    multi.push(...끊김프레임([base + 1], 24, () => 1.5));
+  }
+  const r = 정지.analyzeFrames(multi);
+  assert.equal(r.stutter.pass, false);
+  const f = 검사.stutterFinding(r, { 끊김: 검사.stutterReason({ 프레임끊김판단: '스톱모션 연출' }) });
+  assert.equal(`${f.level}:${f.code}`, `${규칙.LOOK}:frame-stutter`);
+  assert.match(f.message, /「프레임끊김판단」: 스톱모션 연출/);
+  assert.match(f.message, / 외 1곳/);
+  assert.match(검사.stutterSummary(r, f), /확인할 것$/, '파일 요약도 확인할 것으로 일치한다(GPT P2-1)');
+});

@@ -2,7 +2,7 @@ import {esc,safeUrl,stamp} from './api.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {rosterWith,modelLooks,isOriginalCharacter} from './casting-catalog.mjs';
 import {MODEL_PICKS,sceneSet,REVISION_BOUNDARY,MODEL_USE,RESPONSE_TIME} from './request-data.mjs';
-import {ROOM_STAGES,ROOM_COPY,CONFIRM_OF,PAY_TURN,modelCard,roomTab,lookOf,lookLine,ADDON_CATALOG,ADDON_OPEN} from './room-view.mjs';
+import {ROOM_STAGES,ROOM_COPY,CONFIRM_OF,PAY_TURN,modelCard,roomTab,lookOf,lookLine,ADDON_CATALOG,ADDON_OPEN,ADDON_LIMITS} from './room-view.mjs';
 import {FINISHED_FILMS,filmNote,filmTitle} from './films-view.mjs';
 import {revealWords,riseAll,play,reduced} from './motion.mjs';
 import {arrow,slowData,pageLoaded} from './film-home.mjs';
@@ -747,6 +747,11 @@ const ADDON_CANCELABLE=['sent','reviewing','quoted'];
 export function addonsCard(p,{openAddon='',compact=false}={}){
   if(!p?.canAddon)return '';
   const list=Array.isArray(p.addons)?p.addons:[];
+  const openCount=list.filter(r=>ADDON_OPEN.includes(r?.status)).length;
+  // 누적 기록 20건 한도(GA2)가 동시 진행 4건 한도보다 우선한다 — 20건이 차면 취소·마무리해도 새 요청을 보낼 수 없다.
+  const atTotalLimit=list.length>=ADDON_LIMITS.requests;
+  const atOpenLimit=!atTotalLimit&&openCount>=ADDON_LIMITS.open;
+  const atLimit=atTotalLimit||atOpenLimit;
   const latestOf=id=>{
     const hits=list.filter(r=>r.addonId===id);
     if(!hits.length)return null;
@@ -758,12 +763,12 @@ export function addonsCard(p,{openAddon='',compact=false}={}){
   const storeDefault=typeof p.storeUrl==='string'&&/^https:\/\//i.test(p.storeUrl.trim())?p.storeUrl.trim():'';
   const cards=ADDON_CATALOG.map(item=>{
     const req=latestOf(item.id),isOpen=req&&ADDON_OPEN.includes(req.status),isDone=req&&req.status==='done',isClosed=req&&req.status==='closed';
-    const expanded=!isOpen&&openAddon===item.id;
+    const expanded=!isOpen&&!atLimit&&openAddon===item.id;
     const statusText=req&&ADDON_STATUS[req.status]?t(ADDON_STATUS[req.status]):'';
     const canCancel=isOpen&&ADDON_CANCELABLE.includes(req.status);
     const actBtns=[
       canCancel?`<button type="button" class="sx-quiet" data-room-do="addon-cancel" data-id="${esc(req.id)}" data-name="${esc(t(item.name))}" data-mutate>${esc(t('요청 취소'))}</button>`:'',
-      !isOpen&&!expanded?`<button type="button" class="sx-go is-solid sx-addon-go" data-room-do="addon-open" data-addon="${esc(item.id)}" aria-expanded="false"><span>${esc(isDone||isClosed?t('다시 요청하기'):t('요청하기'))}</span></button>`:'',
+      !isOpen&&!atLimit&&!expanded?`<button type="button" class="sx-go is-solid sx-addon-go" data-room-do="addon-open" data-addon="${esc(item.id)}" aria-expanded="false"><span>${esc(isDone||isClosed?t('다시 요청하기'):t('요청하기'))}</span></button>`:'',
     ].filter(Boolean).join('');
     const metaLines=req?[
       Number.isSafeInteger(req.amount)?`<p class="sx-small"><b>${esc(t('안내 금액'))}</b> ${esc(addonAmount(req.amount))}</p>`:'',
@@ -773,7 +778,7 @@ export function addonsCard(p,{openAddon='',compact=false}={}){
     return `<article class="sx-addon-card${isOpen?' is-open':isDone?' is-done':isClosed?' is-closed':''}" data-addon-card="${esc(item.id)}">
       <div class="sx-addon-top"><span class="sx-addon-badge">${esc(t(item.badge))}</span>${statusText?`<span class="sx-addon-status is-${esc(req.status)}">${esc(statusText)}</span>`:`<span class="sx-addon-price">${esc(t(item.priceHint))}</span>`}</div>
       <h3 class="sx-addon-name">${esc(t(item.name))}</h3>
-      <p class="sx-small sx-addon-sum">${esc(t(item.summary))}</p>
+      <p class="sx-addon-sum">${esc(t(item.summary))}</p>
       ${metaLines?`<div class="sx-addon-meta">${metaLines}</div>`:''}
       ${actBtns?`<div class="sx-addon-act">${actBtns}</div>`:''}
       ${expanded?`<form class="sx-addon-form" data-form="addon-request" data-id="${esc(item.id)}" data-addon="${esc(item.id)}">
@@ -783,8 +788,9 @@ export function addonsCard(p,{openAddon='',compact=false}={}){
       </form>`:''}
     </article>`;
   }).join('');
+  const limitNote=atTotalLimit?t('이 방의 추가 서비스 요청 20건이 모두 찼어요. 담당자에게 알려 주세요.'):atOpenLimit?t('진행 중인 추가 서비스 요청 4건이 모두 찼어요. 기존 요청이 마무리되면 새 서비스를 요청하실 수 있어요.'):'';
   return `<section class="sx-addons${compact?' is-compact':''}" data-addons data-room-in aria-labelledby="room-addons-h">
-    <div class="sx-addons-head"><h2 id="room-addons-h">${esc(t('이 광고로 손님 더 부르기'))}</h2><p class="sx-small">${esc(t('납품 뒤에도 판매 추적부터 전환 보강, 채널 확산까지 한 방에서 이어서 맡기실 수 있어요.'))}</p></div>
+    <div class="sx-addons-head"><h2 id="room-addons-h">${esc(t('이 광고로 손님 더 부르기'))}</h2><p class="sx-small">${esc(t('납품 뒤에도 판매 추적부터 전환 보강, 채널 확산까지 한 방에서 이어서 맡기실 수 있어요.'))}</p>${limitNote?`<p class="sx-addon-limit" role="status">${esc(limitNote)}</p>`:''}</div>
     <div class="sx-addon-grid">${cards}</div>
   </section>`;
 }

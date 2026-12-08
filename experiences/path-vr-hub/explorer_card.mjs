@@ -1,8 +1,8 @@
-// 1080x1350 "My Seoul First-Day Card" PNG generator for the 30-second workplace explorer.
+// 1080x1350 "My Korea First-Day Card" PNG generator for the 30-second workplace explorer.
 // Pure browser Canvas 2D, zero network calls, embeds a scannable live QR code.
-import { COPY, pickLang } from './copy.mjs?v=3';
-import { EXPLORER_COPY, EXPLORER_QUESTIONS, matchWorkplaces } from './explorer_data.mjs?v=3';
-import { drawQrToCanvas } from './qr_svg.mjs?v=3';
+import { COPY, pickLang } from './copy.mjs?v=4';
+import { EXPLORER_COPY, EXPLORER_QUESTIONS, matchWorkplaces } from './explorer_data.mjs?v=4';
+import { drawQrToCanvas } from './qr_svg.mjs?v=4';
 
 export const CARD_W = 1080;
 export const CARD_H = 1350;

@@ -288,8 +288,8 @@ const OFFICE_FEATURE_ARGS={branding:officeBrandingArgs,homepage:officeHomepageAr
 // 솔리오 기본 6(보고 스타일 · 실행 권한 · 처음 안내), 유료 9(워크플로우 지도), 유료 3(직원 규칙 · MD): 정해진 값과 꼴만 새 객체로 건너간다. 계정 번호는 건너가지 않는다
 const SOLIO_REPORT_STYLES=['detailed','brief','ultrabrief'],SOLIO_PERMISSION_MODES=['readonly','confirm','auto_scoped'];
 const SOLIO_FEATURE_TUTORIALS=['office','competitors','market-demand','harness-clean','contests','pc-audit','workflows','export','employee-rules','auto-reply','branding','homepage'];
-// 솔리오 커스텀 메뉴(12-07): 손님이 고른 방과 도구의 차례. 정해진 28개 이름만(12-08 SYNK Calm 추가), 겹침을 덜어 새 배열로 건너간다
-const SOLIO_CUSTOM_MENU_KEYS=['oneclick','pc','backup','subs','workflows','office-oneclick','todo','office','bizplan','health','visits','rsi','contests','competitors','market-demand','idea','branding','homepage','auto-reply','harness-clean','oss','motif','export','books','community','calm','settings','account'];
+// 솔리오 커스텀 메뉴(12-07 · 12-08 디자인실 5방 · SYNK Calm 추가): 손님이 고른 방과 도구의 차례. 정해진 34개 이름만, 겹침을 덜어 새 배열로 건너간다
+const SOLIO_CUSTOM_MENU_KEYS=['oneclick','pc','backup','subs','workflows','office-oneclick','todo','office','bizplan','health','visits','rsi','design-studio','design-canon','design-brand','design-refs','design-pack','design-mcp','contests','competitors','market-demand','idea','branding','homepage','auto-reply','harness-clean','oss','motif','export','books','community','calm','settings','account'];
 const SOLIO_WORKFLOW_NODES=['writer','reviewPrimary','reviewFinal','collectDesign','collectOss','collectContests'];
 const SOLIO_WORKFLOW_MODELS=['claude-opus-5-5','claude-fable-5-2','claude-haiku-5-5','gpt-6.2-sol-max','gpt-6.2-astra','gpt-6-luna','gemini-4-neon','gemini-4-carbon-high'];
 const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','claude_lead'];
@@ -584,6 +584,174 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     act:(action,args)=>['prepare','submit','resume','reconcile','cancel','delete','fetch','decide','suggest','apply','rate','dispute'].includes(action)?ipcRenderer.invoke('synk:solio-mentor-act',action,args&&typeof args==='object'&&!Array.isArray(args)?args:{}):Promise.resolve({ok:false,code:'VALUE'}),
     onChanged:callback=>subscribe('synk:solio-mentor-changed',callback),
   }),
+  // 솔리오 사업계획서 정본(12-08): 정해진 동작과 값만 건너간다. 정본 내용은 본체(solio-canon.cjs)가 칸마다 다시 거르고 비밀값을 막는다
+  solioCanon:(()=>{
+    const ver=v=>Number.isSafeInteger(v)&&v>=0;
+    const go=(action,value)=>ipcRenderer.invoke('synk:solio-canon-act',action,value);
+    const plainDeep=(v,depth=0)=>depth<6&&(v===null||typeof v==='boolean'||typeof v==='string'&&v.length<=4000||typeof v==='number'&&Number.isFinite(v)
+      ||Array.isArray(v)&&v.length<=40&&v.every(x=>plainDeep(x,depth+1))
+      ||solioPlain(v)&&(Object.getPrototypeOf(v)===null||Object.getPrototypeOf(Object.getPrototypeOf(v))===null)&&Object.keys(v).length<=40&&Object.values(v).every(x=>plainDeep(x,depth+1)));
+    // 정본 네 칸(본체 solio-canon.cjs SECTIONS와 같은 이름). stage만 정해진 낱말, visualKeywords만 글 목록이다
+    const CANON_SECTIONS={identity:['brandName','oneLiner','industry','stage'],essence:['problem','solution','products','pricing','differentiators','proof'],
+      audience:['targetCustomers','customerPain','conversionGoal','channels'],taste:['brandMood','voiceTone','visualKeywords','avoidStyle','avoidColors','referenceNotes']};
+    const CANON_STAGES=['','idea','early','operating','growth'];
+    const CANON_SOURCES=['manual','imported','guided'];
+    const canonText=v=>typeof v==='string'&&v.length<=4000;
+    // 아직 저장하지 않은 화면 편집 내용(GA8 · GA10): 네 칸과 경쟁사(competitors)를 정해진 이름만 골라 새 객체로 다시 짓는다. 꼴이 틀린 값이 있으면 통째로 거절(null)
+    const canonPatch=draft=>{
+      if(!solioPlain(draft)||!plainDeep(draft))return null;
+      const out={};
+      for(const [section,fields] of Object.entries(CANON_SECTIONS)){
+        if(!Object.hasOwn(draft,section)||draft[section]===undefined)continue;
+        const from=draft[section];if(!solioPlain(from))return null;
+        const into={};
+        for(const field of fields){
+          if(!Object.hasOwn(from,field)||from[field]===undefined)continue;
+          const v=from[field];
+          if(field==='visualKeywords'){if(!Array.isArray(v)||v.length>40||!v.every(canonText))return null;into[field]=v.map(String);}
+          else if(field==='stage'){if(!CANON_STAGES.includes(v))return null;into[field]=v;}
+          else if(canonText(v))into[field]=String(v);
+          else return null;
+        }
+        out[section]=into;
+      }
+      if(Object.hasOwn(draft,'competitors')&&draft.competitors!==undefined){
+        if(!Array.isArray(draft.competitors)||draft.competitors.length>20)return null;
+        const rows=[];
+        for(const row of draft.competitors){
+          if(!solioPlain(row))return null;
+          const name=row.name===undefined?'':row.name, url=row.url===undefined?'':row.url, note=row.note===undefined?'':row.note;
+          if(typeof name!=='string'||name.length>200||typeof url!=='string'||url.length>512||typeof note!=='string'||note.length>400)return null;
+          rows.push({name,url,note});
+        }
+        out.competitors=rows;
+      }
+      let size=0;try{size=JSON.stringify(out).length;}catch{return null;}
+      return size<=120000?out:null;
+    };
+    // r6 A1 · GA1: 전역 lastCanonStamp 폴백을 두지 않고 화면이 읽은 스냅샷의 sessionStamp를 모든 정본 변경 요청에 필수로 실어 보낸다
+    const STAMP_RE=/^[0-9a-f]{32}$/;
+    const reqStamp=input=>solioPlain(input)&&typeof input.sessionStamp==='string'&&STAMP_RE.test(input.sessionStamp)?input.sessionStamp:null;
+    return Object.freeze({
+      snapshot:()=>ipcRenderer.invoke('synk:solio-canon-snapshot'),
+      save:input=>{
+        const st=reqStamp(input);
+        if(!st||!ver(input.expectedVersion)||!solioPlain(input.canon)||!plainDeep(input.canon))return solioInvalid();
+        if(input.sourceKind!==undefined&&!CANON_SOURCES.includes(input.sourceKind))return solioInvalid();
+        let size=0;try{size=JSON.stringify(input.canon).length;}catch{return solioInvalid();}
+        return size<=120000?go('save',{canon:input.canon,expectedVersion:input.expectedVersion,sessionStamp:st,...(input.sourceKind!==undefined?{sourceKind:input.sourceKind}:{})}):solioInvalid();
+      },
+      importBizplan:input=>{
+        const st=reqStamp(input);
+        if(!st||!['fill-empty','overwrite'].includes(input.mode??'fill-empty')||!ver(input.expectedVersion))return solioInvalid();
+        return go('importBizplan',{mode:input.mode??'fill-empty',expectedVersion:input.expectedVersion,sessionStamp:st});
+      },
+      guideDraft:input=>{
+        const st=reqStamp(input);
+        if(!st||!ver(input.expectedVersion))return solioInvalid();
+        if(input.draft===undefined)return go('guideDraft',{expectedVersion:input.expectedVersion,sessionStamp:st});
+        const draft=canonPatch(input.draft);
+        return draft?go('guideDraft',{expectedVersion:input.expectedVersion,sessionStamp:st,draft}):solioInvalid();
+      },
+      strengthen:input=>{
+        const st=reqStamp(input);
+        if(!st||!['all','identity','essence','audience','taste'].includes(input.section??'all')||!ver(input.expectedVersion))return solioInvalid();
+        return go('strengthen',{section:input.section??'all',expectedVersion:input.expectedVersion,sessionStamp:st});
+      },
+      revert:input=>{
+        const st=reqStamp(input);
+        if(!st||typeof input.historyId!=='string'||!/^\d{8}T\d{6}Z-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(input.historyId)||!ver(input.expectedVersion))return solioInvalid();
+        return go('revert',{historyId:input.historyId,expectedVersion:input.expectedVersion,sessionStamp:st});
+      },
+      exportMarkdown:()=>go('exportMarkdown',{}),
+      sendToBizplan:input=>{const st=reqStamp(input);return st?go('sendToBizplan',{sessionStamp:st}):solioInvalid();},
+      onChanged:callback=>subscribe('synk:solio-canon-changed',callback),
+    });
+  })(),
+  // 솔리오 디자인실(12-08): 형식 · 공급자 · 호스트는 정해진 낱말만, 글은 길이와 제어 글자를 보고, 주소는 https만 건너간다. 파일 경로는 받지도 보내지도 않는다
+  solioDesign:(()=>{
+    const go=(action,value)=>ipcRenderer.invoke('synk:solio-design-act',action,value);
+    const FORMATS=['landing','webapp','mobile','slides'];
+    const PROVIDERS=['auto','claude','codex','byok','byok:claude','byok:openai','byok:gemini'];
+    const PREFS=['auto','claude','codex','byok'];
+    const HOSTS=['claude_cli','claude_desktop','codex','cursor','gemini_cli'];
+    const PACKS=['dark_tech','editorial_saas','modern_studio','warm_craft'];
+    const ABOUT=['brandName','work','target','audienceMood','avoidColors'];
+    const COLORS=['primary','secondary','accent','surface','ink'];
+    const STAMP_RE=/^[0-9a-f]{32}$/;
+    const reqStamp=input=>solioPlain(input)&&typeof input.sessionStamp==='string'&&STAMP_RE.test(input.sessionStamp)?input.sessionStamp:null;
+    const id=v=>typeof v==='string'&&/^[a-z0-9][a-z0-9-]{7,63}$/.test(v);
+    const text=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v);
+    const line=(v,max)=>text(v,max)&&!/[\r\n\t]/.test(v);
+    const bool=v=>typeof v==='boolean';
+    const opt=(v,test)=>v===undefined||test(v);
+    const only=(o,keys)=>solioPlain(o)&&Object.keys(o).every(k=>keys.includes(k));
+    const provider=v=>v===undefined||v===null||PROVIDERS.includes(v);
+    const none=input=>input===undefined||only(input,[]);
+    const bytes=v=>{let n=0;for(const ch of v){const c=ch.codePointAt(0);n+=c<0x80?1:c<0x800?2:c<0x10000?3:4;if(n>204800)break;}return n;};
+    const custom=c=>c===undefined||c===null||only(c,['tagline','voice','palette'])&&opt(c.tagline,v=>line(v,200))&&opt(c.voice,v=>line(v,200))
+      &&opt(c.palette,p=>only(p,COLORS)&&Object.values(p).every(x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x)));
+    const PACK_MODULES=['presets','hooks','certificate','sound','ambassador','goods','stickers','compliance','localization','rulebook'];
+    const PACK_EXPORTS=['presets-json','presets-md','hooks-md','certificate-html','sound-md','ambassador-html','ambassador-qr-svg',
+      'goods-html','goods-diecut-svg','goods-stamp-svg','stickers-html','stickers-json','compliance-html','compliance-md','localization-md','localization-json','rulebook-html','rulebook-md'];
+    const PACK_FIELDS={presets:['subjectName','loraTrigger','loraWeight','studioUrl'],hooks:['productFocus','campaignGoal','aspect'],
+      certificate:['brandName','modelName','exclusiveId','loraHash','assetScope','mediaScope','similarityChecked','exclusiveLocked'],
+      sound:['soundMood','tempoBpm','keySignature','instruments'],ambassador:['personaName','roleLine','greeting','targetUrl','voiceTone','faqs'],
+      goods:['itemName','productTypes','stickerShape','bleedMm','stampInk'],stickers:['characterName','speechStyle','channels'],
+      compliance:['brandName','adChannels','aiUsageScope','disclosureStyle','hasHealthClaim'],localization:['brandName','heroProduct','keyBenefit','pricePoint','activeLang'],
+      rulebook:['brandName','modelName','allowedAngles','forbiddenLook','captionRule','tuningIncluded']};
+    const PACK_BOOL=['similarityChecked','exclusiveLocked','hasHealthClaim','tuningIncluded'];
+    // 새 다섯 모듈(12-08): 고르는 칸은 정해진 낱말만, 스탬프 색은 #RRGGBB, 도련은 2~5 정수, 여러 줄 칸은 줄바꿈까지 받는다
+    const PACK_CHOICE={stickerShape:['round','rounded','arch','diecut'],speechStyle:['friendly','polite'],disclosureStyle:['minimal','standard','detailed'],activeLang:['en','ja','zh']};
+    const PACK_MULTI=['keyBenefit','allowedAngles','forbiddenLook','captionRule'];
+    const faqs=v=>Array.isArray(v)&&v.length>=1&&v.length<=5&&v.every(x=>only(x,['q','a'])&&line(x.q??'',120)&&text(x.a??'',320));
+    const packPatch=(mod,p)=>only(p,PACK_FIELDS[mod])&&Object.keys(p).length>0&&Object.entries(p).every(([k,v])=>PACK_BOOL.includes(k)?bool(v)
+      :k==='faqs'?faqs(v):k==='tempoBpm'||k==='loraWeight'?(typeof v==='number'&&Number.isFinite(v))||line(v,8)
+      :k==='bleedMm'?Number.isInteger(v)&&v>=2&&v<=5:k==='stampInk'?typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)
+      :Object.prototype.hasOwnProperty.call(PACK_CHOICE,k)?PACK_CHOICE[k].includes(v):PACK_MULTI.includes(k)?text(v,512):line(v,512));
+    return Object.freeze({
+      snapshot:()=>ipcRenderer.invoke('synk:solio-design-snapshot'),
+      generate:input=>{
+        const st=reqStamp(input);
+        if(!st||!only(input,['format','brief','useCanon','useBrand','useRefs','slopCheck','includeImages','provider','sessionStamp'])||!FORMATS.includes(input.format)||!opt(input.brief,v=>text(v,2000))
+          ||![input.useCanon,input.useBrand,input.useRefs,input.slopCheck,input.includeImages].every(v=>opt(v,bool))||!provider(input.provider))return solioInvalid();
+        return go('generate',{format:input.format,brief:input.brief??'',useCanon:input.useCanon??true,useBrand:input.useBrand??true,useRefs:input.useRefs??true,
+          slopCheck:input.slopCheck??true,includeImages:input.includeImages??false,provider:input.provider??null,sessionStamp:st});
+      },
+      selectDraft:input=>{const st=reqStamp(input);return st&&only(input,['runId','draftId','sessionStamp'])&&id(input.runId)&&['A','B'].includes(input.draftId)?go('selectDraft',{runId:input.runId,draftId:input.draftId,sessionStamp:st}):solioInvalid();},
+      revise:input=>{const st=reqStamp(input);return st&&only(input,['revisionId','instruction','slopCheck','provider','sessionStamp'])&&id(input.revisionId)&&text(input.instruction,2000)&&input.instruction.trim()&&opt(input.slopCheck,bool)&&provider(input.provider)
+        ?go('revise',{revisionId:input.revisionId,instruction:input.instruction,slopCheck:input.slopCheck??true,provider:input.provider??null,sessionStamp:st}):solioInvalid();},
+      revert:input=>{const st=reqStamp(input);return st&&only(input,['revisionId','targetRevisionId','expectedHead','sessionStamp'])&&opt(input.revisionId,id)&&opt(input.targetRevisionId,id)&&opt(input.expectedHead,id)&&(input.revisionId||input.targetRevisionId)
+        ?go('revert',{...(input.revisionId?{revisionId:input.revisionId}:{}),...(input.targetRevisionId?{targetRevisionId:input.targetRevisionId}:{}),...(input.expectedHead?{expectedHead:input.expectedHead}:{}),sessionStamp:st}):solioInvalid();},
+      exportHtml:input=>only(input,['revisionId'])&&id(input.revisionId)?go('exportHtml',{revisionId:input.revisionId}):solioInvalid(),
+      exportReact:input=>only(input,['revisionId','save'])&&id(input.revisionId)&&opt(input.save,bool)?go('exportReact',{revisionId:input.revisionId,save:input.save??false}):solioInvalid(),
+      checkSlop:input=>only(input,['html','format'])&&typeof input.html==='string'&&input.html.length<=200*1024&&bytes(input.html)<=200*1024&&opt(input.format,v=>FORMATS.includes(v))
+        ?go('checkSlop',{html:input.html,format:input.format??'landing'}):solioInvalid(),
+      setPreference:input=>{const st=reqStamp(input);return st&&only(input,['preferredProvider','allowMcpImages','sessionStamp'])&&(input.preferredProvider!==undefined||input.allowMcpImages!==undefined)&&opt(input.preferredProvider,v=>PREFS.includes(v))&&opt(input.allowMcpImages,bool)
+        ?go('setPreference',{...(input.preferredProvider!==undefined?{preferredProvider:input.preferredProvider}:{}),...(input.allowMcpImages!==undefined?{allowMcpImages:input.allowMcpImages}:{}),sessionStamp:st}):solioInvalid();},
+      brandGenerate:input=>{const st=reqStamp(input);return st&&only(input,['about','sessionStamp'])&&only(input.about,ABOUT)&&Object.values(input.about).every(v=>line(v,400))?go('brandGenerate',{about:{...input.about},sessionStamp:st}):solioInvalid();},
+      brandConfirm:input=>{const st=reqStamp(input);return st&&only(input,['readId','optionId','custom','sessionStamp'])&&id(input.readId)&&typeof input.optionId==='string'&&/^[a-f0-9]{12}$/.test(input.optionId)&&custom(input.custom)
+        ?go('brandConfirm',{readId:input.readId,optionId:input.optionId,custom:input.custom?JSON.parse(JSON.stringify(input.custom)):null,sessionStamp:st}):solioInvalid();},
+      brandImportOffice:input=>{const st=reqStamp(input);return st&&only(input,['sessionStamp'])?go('brandImportOffice',{sessionStamp:st}):solioInvalid();},
+      refsSelect:input=>{const st=reqStamp(input);return st&&only(input,['ids','sessionStamp'])&&Array.isArray(input.ids)&&input.ids.length<=4&&input.ids.every(v=>line(v,40))?go('refsSelect',{ids:[...input.ids],sessionStamp:st}):solioInvalid();},
+      refsApplyPreset:input=>{const st=reqStamp(input);return st&&only(input,['packId','sessionStamp'])&&PACKS.includes(input.packId)?go('refsApplyPreset',{packId:input.packId,sessionStamp:st}):solioInvalid();},
+      refsAutoPick:input=>{const st=reqStamp(input);return st&&only(input,['sessionStamp'])?go('refsAutoPick',{sessionStamp:st}):solioInvalid();},
+      refsAdd:input=>{const st=reqStamp(input);return st&&only(input,['url','label','sessionStamp'])&&line(input.url,512)&&/^https:\/\/[^\s/]+/i.test(input.url)&&opt(input.label,v=>line(v,80))?go('refsAdd',{url:input.url,label:input.label??'',sessionStamp:st}):solioInvalid();},
+      refsRemove:input=>{const st=reqStamp(input);return st&&only(input,['id','sessionStamp'])&&typeof input.id==='string'&&/^url-[0-9a-f]{12}$/.test(input.id)?go('refsRemove',{id:input.id,sessionStamp:st}):solioInvalid();},
+      // 브랜드 팩(12-08 6번째 방): 모듈 이름과 칸 이름을 정해진 것만 받고, 경로나 여분 칸은 건너지 않는다
+      packGenerate:input=>{const st=reqStamp(input);return st&&only(input,['module','useAi','sessionStamp'])&&opt(input.module,v=>PACK_MODULES.includes(v)||v==='all')&&opt(input.useAi,bool)
+        ?go('packGenerate',{module:input.module??'all',useAi:input.useAi??false,sessionStamp:st}):solioInvalid();},
+      packUpdate:input=>{const st=reqStamp(input);return st&&only(input,['module','patch','sessionStamp'])&&PACK_MODULES.includes(input.module)&&packPatch(input.module,input.patch)
+        ?go('packUpdate',{module:input.module,patch:JSON.parse(JSON.stringify(input.patch)),sessionStamp:st}):solioInvalid();},
+      packExport:input=>only(input,['format'])&&PACK_EXPORTS.includes(input.format)?go('packExport',{format:input.format}):solioInvalid(),
+      mcpConnect:input=>{const st=reqStamp(input);return st&&only(input,['hostId','sessionStamp'])&&HOSTS.includes(input.hostId)?go('mcpConnect',{hostId:input.hostId,sessionStamp:st}):solioInvalid();},
+      mcpDisconnect:input=>{const st=reqStamp(input);return st&&only(input,['hostId','sessionStamp'])&&HOSTS.includes(input.hostId)?go('mcpDisconnect',{hostId:input.hostId,sessionStamp:st}):solioInvalid();},
+      mcpRotateToken:input=>{const st=reqStamp(input);return st&&only(input,['hostId','sessionStamp'])&&HOSTS.includes(input.hostId)?go('mcpRotateToken',{hostId:input.hostId,sessionStamp:st}):solioInvalid();},
+      mcpSkillText:input=>none(input)?go('mcpSkillText',{}):solioInvalid(),
+      mcpSaveSkill:input=>none(input)?go('mcpSaveSkill',{}):solioInvalid(),
+      onChanged:callback=>subscribe('synk:solio-design-changed',callback),
+    });
+  })(),
   // 솔리오 「피드백 · 문의」(12-02): 앱 판과 계정 번호를 받고, 보낼 때는 번호 · 종류 · 글 · 화면이 보인 계정 번호만 건넌다(본체 solio-feedback.cjs가 다시 거른다)
   solioFeedback:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:solio-feedback-snapshot'),
@@ -793,6 +961,12 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
         case 'cancelWipe':
         case 'finalizeWipe':
         case 'recordCopiedCard': return {...comp};
+        // 3단계 5단계 선제적 촉매: 식별자 길이 · 초안 4,000자 · 사람 직접 확인(true만) · 넘기기 사유 160자
+        case 'generateCatalyst': return {...comp,...(o.maxCount===1||o.maxCount===2?{maxCount:o.maxCount}:{})};
+        case 'acceptCatalyst': return str(o.proposalId,80)&&str(o.branchId,40)?{...comp,proposalId:o.proposalId,branchId:o.branchId}:null;
+        case 'editCatalystDraft': return str(o.proposalId,80)&&str(o.draftId,80)&&typeof o.editedText==='string'&&o.editedText.length<=32768?{...comp,proposalId:o.proposalId,draftId:o.draftId,editedText:o.editedText}:null;
+        case 'markCatalystUsed': return str(o.proposalId,80)&&str(o.draftId,80)&&o.humanConfirmed===true?{...comp,proposalId:o.proposalId,draftId:o.draftId,humanConfirmed:true}:null;
+        case 'dismissCatalyst': return str(o.proposalId,80)&&(o.reason===undefined||(typeof o.reason==='string'&&o.reason.length<=160))?{...comp,proposalId:o.proposalId,...(o.reason!==undefined?{reason:o.reason}:{})}:null;
         case 'setCompanySync': return typeof o.enabled==='boolean'?{enabled:o.enabled}:null;
         case 'previewBrief': return INTENTS.includes(o.intentEnum)&&str(o.taskSummary??'',600)&&(o.destinationId===undefined||DESTS.includes(o.destinationId))?{...comp,intentEnum:o.intentEnum,taskSummary:o.taskSummary??'',...(o.destinationId?{destinationId:o.destinationId}:{})}:null;
         case 'bindMcp':

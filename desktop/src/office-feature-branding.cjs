@@ -378,4 +378,6 @@ async function run(spec, hooks, tools) {
 const ATTACH = Object.freeze(['디자인부', '기획부', '마케팅부']);
 module.exports = {id, name: '브랜딩 시안', tier: 'paid', attach: dept => ATTACH.includes(dept?.name), ATTACH, snapshot, act, run, latestBrandKit, validKit, fresh,
   // 시험용
-  contrastOf, contrastFor, takePalette, takeOptions, brandingPrompt, cssOf, summaryOf, handoffText, emptyList, FALLBACK, LIMIT, COLORS, SCHEMA};
+  contrastOf, contrastFor, takePalette, takeOptions, brandingPrompt, cssOf, summaryOf, handoffText, emptyList, FALLBACK, LIMIT, COLORS, SCHEMA,
+  // 솔리오 디자인실 브랜드 키트(solio-design-brand.cjs)가 같은 WCAG 계산을 쓴다
+  contrastRaw, validOption, ABOUT_KEYS};

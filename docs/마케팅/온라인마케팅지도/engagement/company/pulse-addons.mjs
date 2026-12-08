@@ -37,6 +37,41 @@ export const ADDON_CATALOG=Object.freeze([
     summary:'반응 좋은 영상의 앞 3초 변형본을 매달 만들고 판매 숫자를 함께 점검해요.',
     priceHint:'월간 협의',
   }),
+  Object.freeze({
+    id:'goods-print-kit',
+    name:'실물 굿즈와 패키지 마스터 키트',
+    badge:'굿즈 인쇄',
+    summary:'컵홀더, 택배 박스, 스티커 인쇄소에서 반려되지 않도록 1도 단색 스탬프 실루엣, 칼선 SVG와 300DPI 인쇄판을 함께 드려요.',
+    priceHint:'협의 안내',
+  }),
+  Object.freeze({
+    id:'cs-sticker-pack',
+    name:'CS와 SNS 전용 브랜드 스티커 12종 팩',
+    badge:'고객 접점',
+    summary:'카카오톡 채널, 네이버 톡톡, 채널톡과 인스타 스토리에 바로 쓰는 12가지 상황 투명 스티커와 움직이는 GIF를 제작해 드려요.',
+    priceHint:'협의 안내',
+  }),
+  Object.freeze({
+    id:'ai-compliance-kit',
+    name:'2026 AI 기본법과 매체 심의 안심 키트',
+    badge:'안심 심의',
+    summary:'광고 감도를 해치지 않는 미니멀 AI 표시 엔딩과 상세페이지 고지 문구, 메타와 네이버, 유튜브, 쿠팡 심사 체크리스트를 챙겨 드려요.',
+    priceHint:'협의 안내',
+  }),
+  Object.freeze({
+    id:'global-localization-pack',
+    name:'영, 일, 중 다국어 현지화 캠페인 팩',
+    badge:'해외 진출',
+    summary:'승인된 전속 모델이나 대표님 얼굴 그대로 영어, 일본어, 중국어 원어민 음성과 현지 문구, 해외몰 상세 카피까지 한 번에 확장해 드려요.',
+    priceHint:'언어별 안내',
+  }),
+  Object.freeze({
+    id:'brand-rulebook-tuning',
+    name:'브랜드 모델 운영 룰북과 30일 튜닝 보장',
+    badge:'품질 관리',
+    summary:'외주와 새 담당자에게 10초 만에 넘기는 Do와 Don\'t 룰북 한 장과 첫 집행 30일 안 실제 반응 반영 1회 무료 튜닝을 묶어 드려요.',
+    priceHint:'협의 안내',
+  }),
 ]);
 export const ADDON_IDS=Object.freeze(ADDON_CATALOG.map(item=>item.id));
 export const ADDON_STATUSES=Object.freeze(['sent','reviewing','quoted','active','done','closed']);
@@ -171,7 +206,8 @@ export function applyAddonAction({studio,row,input,staff,stamp,locale='ko'}){
 }
 
 export function addonRequestsView(studio,{staff=false}={}){
-  const list=addonsOf(studio).filter(item=>object(item)&&typeof item.id==='string'&&ADDON_IDS.includes(item.addonId)&&ADDON_STATUSES.includes(item.status));
+  // 카탈로그 밖 저장 요청(GA1·GA3)도 직원·고객 보기 모두 유지해 서버의 동시 4건·누적 20건 집계와 고객 화면 카운트가 어긋나지 않게 한다(고객 화면 카드는 ADDON_CATALOG 9종만 렌더).
+  const list=addonsOf(studio).filter(item=>object(item)&&typeof item.id==='string'&&typeof item.addonId==='string'&&ADDON_STATUSES.includes(item.status));
   if(!list.length)return undefined;
   if(staff)return {requests:list.map(item=>structuredClone(item))};
   return {requests:list.map(item=>{

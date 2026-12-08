@@ -156,6 +156,7 @@ import { createEntryDestinations, createNativeBearerIdentity } from './entry-des
 import { createSolioBizplanReview, SOLIO_BIZPLAN_REVIEW_PATH } from './solio-bizplan-review.mjs';
 import { createSolioFeedback, SOLIO_FEEDBACK_PATH } from './solio-feedback.mjs';
 import { createSolioMotifSync, isSolioMotifPath } from './solio-motif-sync.mjs';
+import { createSolioMotifPhase3, isSolioMotifPhase3Path } from './solio-motif-phase3.mjs';
 import { createBookStore } from './book-store.mjs';
 import { createBookStoreRoutes, isBookStorePath } from './book-store-routes.mjs';
 import { createSolioMentorOps, createMentorGateway } from './solio-mentor-ops.mjs';
@@ -868,8 +869,14 @@ export function createCompanyApp(options={}) {
   // 솔리오 「내 모티프」 2단계 서버 정본 동기화와 원격 HTTPS MCP(solio-motif-sync.mjs). 같은 로그인 토큰 확인을 쓰고, 회사 칸은 회사 계정 연결이 살아 있을 때만 연다.
   const solioMotif=createSolioMotifSync({store,origin,trialTier:options.solioMotifTrialTier,
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
-    hasCompanyAccess:synkUserId=>synkIdentity.hasActiveCompanyAccount(synkUserId),
+    hasCompanyAccess:typeof options.solioMotifCompanyAccess==='function'?options.solioMotifCompanyAccess:synkUserId=>synkIdentity.hasActiveCompanyAccount(synkUserId),
     now:()=>Date.parse(clock()),send:writeResponse,stopping:()=>stopRequested,clientAddress});
+  // 모티프 3단계(solio-motif-phase3.mjs): 웹 1길 /api/customer/motif/*(고객 SYNK ID 세션)와 솔리오 /api/native/solio/motif/phase3/*(Bearer).
+  // 원장 · 삭제 저널은 solioMotif.phase3Bridge 한 관문으로만 읽고 쓴다. 외부 LLM은 SYNK_MOTIF_AI_ENABLED=1과 주소 · 열쇠 · 모델이 모두 있을 때만 켠다.
+  const solioMotifPhase3=createSolioMotifPhase3({motif:solioMotif,customerIdentity,store,origin,send:writeResponse,stopping:()=>stopRequested,clientAddress,
+    nativeIdentity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
+    now:()=>Date.parse(clock()),env:options.solioMotifPhase3Env??process.env,aiConfig:options.solioMotifAiConfig??null,aiFetch:options.solioMotifAiFetch??null,
+    wipeGraceMs:options.solioMotifWipeGraceMs??30_000});
   // SYNK 1호 도서 자체결제(홈페이지 + 솔리오 앱 공용, book-store.mjs). 값은 서버 원장만 믿고, 솔리오 서재는 같은 PC 앱 로그인 토큰 확인, 관리자는 회사 관리자 세션 + CSRF다.
   const bookStore=createBookStore({store,env:options.bookStoreEnv??process.env,fetcher:options.bookStorePgFetcher??globalThis.fetch,clock});
   const bookStoreRoutes=createBookStoreRoutes({books:bookStore,
@@ -1449,6 +1456,7 @@ export function createCompanyApp(options={}) {
     if(path===SOLIO_BIZPLAN_REVIEW_PATH&&await solioBizplanReview(req,res,url))return;
     if(path===SOLIO_FEEDBACK_PATH&&await solioFeedback(req,res,url))return;
     if(isSolioMotifPath(path)&&await solioMotif(req,res,url))return;
+    if(isSolioMotifPhase3Path(path)&&path.startsWith('/api/native/')&&await solioMotifPhase3(req,res,url))return;
     if(isBookStorePath(path)&&await bookStoreRoutes(req,res,url))return;
     if(designTemplatesRoutes&&path==='/api/native/solio/design-templates'&&await designTemplatesRoutes(req,res,{url}))return;
     if((path==='/mentor-review'||path==='/mentor-review.js'||path==='/mentor-review.css'||path.startsWith('/api/admin/solio-mentor/')||path.startsWith('/api/mentor-portal/'))&&await solioMentorOps(req,res,url))return;
@@ -1788,6 +1796,7 @@ export function createCompanyApp(options={}) {
     if(staffStoryRoutes&&path.startsWith('/story/')&&await staffStoryRoutes.publicRoutes(req,res,{url}))return;
     if(aiMarketRoutes&&(path==='/api/customer/ai-market'||path.startsWith('/api/customer/ai-market/'))&&await aiMarketRoutes(req,res,url))return;
     if((path==='/api/customer/pulse'||path.startsWith('/api/customer/pulse/'))&&await pulseMemberRoutes(req,res,url))return;
+    if(isSolioMotifPhase3Path(path)&&path.startsWith('/api/customer/')&&await solioMotifPhase3(req,res,url))return;
     if(await customerRoutes(req,res,url))return;
     const identityControl=['/api/logout','/api/synk-id/renew','/api/synk-id/status'].includes(path);
     // SYNK 세션을 쓰는 요청은 응답이 닫힐 때까지 쓰는 중으로 적는다. 열린 메신저 연결 · 긴 업로드 동안 확인 타이머가 지금처럼 그 세션을 확인한다.
@@ -3219,6 +3228,11 @@ export function createCompanyApp(options={}) {
       for(const file of ['app.mjs','style.css'])files['/ai-market/'+file]=['../../../../../experiences/ai-market/'+file,file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'];
       files['/ai-market/assets/SUIT-Variable.woff2']=['../../../../브랜드_폰트/SUIT/SUIT-Variable.woff2','font/woff2'];
     }
+    // 모티프 3단계 웹 1길(https://workspace.synk.im/motif/): 화면 파일은 public/motif/에 있고 API는 /api/customer/motif/*다.
+    if(path==='/motif'&&['GET','HEAD'].includes(method)){res.writeHead(302,{Location:'/motif/'});return res.end();}
+    files['/motif/']=['public/motif/index.html','text/html; charset=utf-8'];
+    files['/motif/app.js']=['public/motif/app.js','text/javascript; charset=utf-8'];
+    files['/motif/style.css']=['public/motif/style.css','text/css; charset=utf-8'];
     if(path==='/consultation'&&['GET','HEAD'].includes(method)){res.writeHead(302,{Location:'/consultation/'});return res.end();}
     files['/consultation/']=['public/customer-computer.html','text/html; charset=utf-8'];
     for(const file of ['customer-computer.js','customer-computer-state.mjs','customer-computer-view.mjs','customer-computer.css'])files['/consultation/'+file]=['public/'+file,file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'];

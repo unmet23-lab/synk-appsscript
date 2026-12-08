@@ -1,4 +1,4 @@
-// 21 authentic Korean workplace phrases across all 7 SYNK PATH VR workplaces.
+// 24 authentic Korean workplace phrases across all 8 SYNK PATH VR workplaces.
 // Every audio clip is extracted directly from live-action PULSE cast videos (real scene audio only).
 
 export const PHRASE_WORKPLACES = Object.freeze([
@@ -9,6 +9,7 @@ export const PHRASE_WORKPLACES = Object.freeze([
   'kbeauty',
   'cafe',
   'startup',
+  'airport',
   'care',
 ]);
 
@@ -385,6 +386,68 @@ export const PHRASES = Object.freeze([
     },
   },
 
+  // ── Incheon Airport Check-in (3) ──
+  {
+    id: 'airport_01',
+    workplace: 'airport',
+    speaker: { ko: '강유찬 승객', mn: 'Зорчигч Кан Юүчан', en: 'Passenger Kang Yuchan', vi: 'Hành khách Kang Yuchan' },
+    audio: './assets/phrases/airport_01.mp3',
+    ko: '안녕하세요, 강유찬입니다. 도쿄행 체크인하려는데 캐리어가 25킬로그램이고 안에 보조배터리가 들어 있어요. 그냥 위탁해도 될까요?',
+    keyTerm: '캐리어가 25킬로그램이고 안에 보조배터리가 들어 있어요.',
+    meaning: {
+      ko: '국제선 체크인 시 위탁 수하물 무게 초과와 리튬 보조배터리 기내 분리 규정을 확인하는 표현입니다.',
+      mn: 'Олон улсын бүртгэл дээр тээшний жин ба зөөврийн цэнэглэгчийг гар тээшинд гаргах дүрэм асуух хэллэг.',
+      en: 'Hello, I am checking in for Tokyo. My suitcase is 25 kg with a power bank inside. Can I check it in as is?',
+      vi: 'Xin chào, tôi làm thủ tục đi Tokyo. Vali nặng 25 kg và có pin dự phòng bên trong, gửi ký gửi luôn được không ạ?',
+    },
+    tip: {
+      ko: '응대 예시: 보조배터리는 안전상 반드시 기내로 직접 들고 타셔야 하고, 2킬로그램 무게는 무료로 조정해 드리겠습니다.',
+      mn: 'Хариулах жишээ: Зөөврийн цэнэглэгчийг заавал гар тээшинд авч орно уу, 2 кг жинг үнэгүй тохируулж өгье.',
+      en: 'Reply tip: Always ask passengers to remove lithium power banks for carry-on before tagging the suitcase.',
+      vi: 'Gợi ý đáp: Luôn nhắc hành khách lấy pin dự phòng ra xách tay trước khi dán thẻ hành lý ký gửi.',
+    },
+  },
+  {
+    id: 'airport_02',
+    workplace: 'airport',
+    speaker: { ko: '박제이든 승객', mn: 'Зорчигч Пак Жэйдэн', en: 'Passenger Park Jayden', vi: 'Hành khách Park Jayden' },
+    audio: './assets/phrases/airport_02.mp3',
+    ko: '실례합니다, 박제이든인데요. 환승 편으로 넘어오면서 제 음향 장비 기내 취급주의 태그랑 우선 탑승이 전부 빠졌어요. 게이트 마감 전인데 어떡하실 건가요?',
+    keyTerm: '기내 취급주의 태그랑 우선 탑승이 전부 빠졌어요.',
+    meaning: {
+      ko: '환승 과정에서 특수 장비 취급주의 태그와 우선 탑승 혜택이 누락돼 다급하게 항의하는 상황입니다.',
+      mn: 'Дамжин нисэх үед эмзэг төхөөрөмжийн шошго болон түрүүлж суух эрх орхигдсон тул яаралтай гомдоллох хэллэг.',
+      en: 'My fragile cabin equipment tag and priority boarding both dropped on transfer, and the gate closes soon!',
+      vi: 'Khi nối chuyến thẻ hàng dễ vỡ cho thiết bị âm thanh và ưu tiên lên máy bay đều bị thiếu, mà sắp đóng cổng rồi!',
+    },
+    tip: {
+      ko: '응대 예시: 불편을 드려 정말 죄송합니다. 지금 바로 우선 탑승을 복원하고 기내 취급주의 태그를 발급해 드리겠습니다.',
+      mn: 'Хариулах жишээ: Үнэхээр уучлаарай. Одоо шууд түрүүлж суух эрхийг сэргээж, эмзэг шошго хэвлэж өгье.',
+      en: 'Reply tip: Apologize first, then confirm both priority boarding restoration and the fragile cabin tag.',
+      vi: 'Gợi ý đáp: Xin lỗi trước rồi xác nhận khôi phục ưu tiên lên máy bay và in ngay thẻ hàng dễ vỡ.',
+    },
+  },
+  {
+    id: 'airport_03',
+    workplace: 'airport',
+    speaker: { ko: '한카일 VIP 승객', mn: 'VIP зорчигч Хан Кайл', en: 'VIP Passenger Han Kyle', vi: 'Hành khách VIP Han Kyle' },
+    audio: './assets/phrases/airport_03.mp3',
+    ko: '안녕하세요, 런던행 탑승하는 한카일입니다. 이번에도 비즈니스 라운지 초대권이랑 우선 수하물 태그, 두 가지 모두 챙겨 주실 수 있을까요?',
+    keyTerm: '비즈니스 라운지 초대권이랑 우선 수하물 태그, 두 가지 모두',
+    meaning: {
+      ko: '장거리 VIP 승객이 라운지 이용권과 우선 수하물 태그 두 가지 혜택을 함께 확인 요청하는 표현입니다.',
+      mn: 'VIP зорчигч бизнес амралтын урилга ба түрүү тээшний шошго хоёуланг нь хамт бэлдүүлэх хэллэг.',
+      en: 'Hello, I am departing for London. Could you prepare both the business lounge pass and priority baggage tag?',
+      vi: 'Xin chào, tôi bay đi London. Bạn chuẩn bị giúp tôi cả phiếu mời phòng chờ thương gia lẫn thẻ hành lý ưu tiên nhé?',
+    },
+    tip: {
+      ko: '응대 예시: 네, 비즈니스 라운지 초대권 발급과 우선 수하물 태그 부착까지 두 가지 모두 깔끔하게 준비해 드렸습니다.',
+      mn: 'Хариулах жишээ: Тийм ээ, бизнес амралтын урилга болон түрүү тээшний шошго хоёуланг нь нямбай бэлдлээ.',
+      en: 'Reply tip: Confirm both VIP perks aloud as you hand over the boarding pass and lounge invitation.',
+      vi: 'Gợi ý đáp: Xác nhận rõ cả hai quyền lợi VIP khi trao lại thẻ lên máy bay và phiếu phòng chờ.',
+    },
+  },
+
   // ── Care Worker Interview (3) ──
   {
     id: 'care_01',
@@ -452,9 +515,9 @@ export const PHRASEBOOK_COPY = Object.freeze({
   ko: {
     eyebrow: '체험 장면 음성으로 듣고 따라 말하는 복습 수첩',
     title: '일터 표현 수첩',
-    sub: '일곱 일터 체험 장면에서 나온 핵심 한국어 21문장을 0.8배속으로 천천히 듣고, 내 목소리로 따라 말하며 바로 비교해 보세요.',
+    sub: '여덟 일터 체험 장면에서 나온 핵심 한국어 24문장을 0.8배속으로 천천히 듣고, 내 목소리로 따라 말하며 바로 비교해 보세요.',
     filterAriaLabel: '일터별 표현 필터',
-    filterAll: '전체 21문장',
+    filterAll: '전체 24문장',
     speedLabel: '재생 속도',
     speedNormal: '1.0배속',
     speedSlow: '0.8배속 천천히',
@@ -488,15 +551,16 @@ export const PHRASEBOOK_COPY = Object.freeze({
       kbeauty: 'K-뷰티 어드바이저',
       cafe: '카페 바리스타',
       startup: 'IT 스타트업 오피스',
+      airport: '인천공항 체크인',
       care: '요양보호사 지원 면접',
     },
   },
   mn: {
     eyebrow: 'Туршлагын дууг сонсоод дагаж хэлэх дэвтэр',
     title: 'Ажлын байрны хэллэгийн дэвтэр',
-    sub: 'Долоон ажлын байрны 21 чухал солонгос өгүүлбэрийг 0.8 хурдаар удаан сонсоод, өөрийн хоолойгоор дагаж хэлж харьцуулаарай.',
+    sub: 'Найман ажлын байрны 24 чухал солонгос өгүүлбэрийг 0.8 хурдаар удаан сонсоод, өөрийн хоолойгоор дагаж хэлж харьцуулаарай.',
     filterAriaLabel: 'Ажлын байрны хэллэг шүүх',
-    filterAll: 'Бүх 21 өгүүлбэр',
+    filterAll: 'Бүх 24 өгүүлбэр',
     speedLabel: 'Тоглуулах хурд',
     speedNormal: '1.0x энгийн',
     speedSlow: '0.8x удаан',
@@ -530,15 +594,16 @@ export const PHRASEBOOK_COPY = Object.freeze({
       kbeauty: 'K-Beauty зөвлөх',
       cafe: 'Кафе бариста',
       startup: 'IT стартап оффис',
+      airport: 'Инчон нисэх буудлын бүртгэл',
       care: 'Асрагчийн ажлын ярилцлага',
     },
   },
   en: {
     eyebrow: 'Listen and shadow with scene voice clips',
     title: 'Workplace Phrasebook',
-    sub: 'Listen to 21 real Korean lines across all seven workplace scenes at normal or 0.8x speed, then record and compare your own voice.',
+    sub: 'Listen to 24 real Korean lines across all eight workplace scenes at normal or 0.8x speed, then record and compare your own voice.',
     filterAriaLabel: 'Filter phrases by workplace',
-    filterAll: 'All 21 lines',
+    filterAll: 'All 24 lines',
     speedLabel: 'Playback speed',
     speedNormal: '1.0x Normal',
     speedSlow: '0.8x Slow',
@@ -572,15 +637,16 @@ export const PHRASEBOOK_COPY = Object.freeze({
       kbeauty: 'K-Beauty Advisor',
       cafe: 'Cafe Barista',
       startup: 'IT Startup Office',
+      airport: 'Incheon Airport Check-in',
       care: 'Care Worker Job Interview',
     },
   },
   vi: {
     eyebrow: 'Nghe và nói theo bằng âm thanh tình huống',
     title: 'Sổ tay câu nói công sở',
-    sub: 'Nghe 21 câu tiếng Hàn từ cả bảy tình huống trải nghiệm ở tốc độ thường hoặc 0.8x, rồi tự ghi âm nói theo để so sánh trực tiếp.',
+    sub: 'Nghe 24 câu tiếng Hàn từ cả tám tình huống trải nghiệm ở tốc độ thường hoặc 0.8x, rồi tự ghi âm nói theo để so sánh trực tiếp.',
     filterAriaLabel: 'Lọc câu nói theo nơi làm việc',
-    filterAll: 'Tất cả 21 câu',
+    filterAll: 'Tất cả 24 câu',
     speedLabel: 'Tốc độ phát',
     speedNormal: '1.0x Thường',
     speedSlow: '0.8x Chậm',
@@ -614,6 +680,7 @@ export const PHRASEBOOK_COPY = Object.freeze({
       kbeauty: 'Cố vấn K-Beauty',
       cafe: 'Nhân viên pha chế cà phê',
       startup: 'Văn phòng IT Startup',
+      airport: 'Quầy thủ tục sân bay Incheon',
       care: 'Phỏng vấn điều dưỡng chăm sóc',
     },
   },

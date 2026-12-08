@@ -1,0 +1,1171 @@
+// SYNK 모티프 웹 1길 (/motif/). 화면은 textContent와 createElement로만 짓는다(사용자 발화에 innerHTML 금지).
+// API 계약: solio-motif-phase3.mjs 웹 8길(/api/customer/motif/*). 모든 POST에 X-CSRF-Token을 싣는다.
+// 화면 문구는 docs/오리진/SYNK_모티프_3단계_확장설계.md 5-1절과 5-2절 원문 그대로다.
+
+const API = '/api/customer/motif';
+
+// 5-2절 확정 문구(원문 고정)
+const T = Object.freeze({
+  webTitle: 'SYNK 모티프',
+  webSubtitle: '말 한마디로 시작하고 쓸수록 나에게 맞춰지는 AI 파트너',
+  loginHeading: '로그인하고 내 모티프를 이어 쓰세요',
+  loginNote: '휴대폰과 PC 어디서나 같은 기억과 말투로 바로 대화를 이어 갈 수 있습니다.',
+  loginBtn: 'SYNK ID로 시작하기',
+  logoutBtn: '로그아웃',
+  compartmentPersonal: '개인',
+  compartmentCompany: '회사',
+  vesselVoice: '일상과 업무',
+  vesselEdu: '한국어 학습',
+  vesselCatalyst: '제안과 초안',
+  voiceIdlePrompt: '버튼을 누르고 편하게 말씀해 주세요',
+  voiceListening: '잘 듣고 있어요. 말씀이 끝나면 한 번 더 눌러 주세요',
+  voiceUnsupported: '이 브라우저에서는 음성 인식을 지원하지 않아 아래 입력창으로 바로 대화할 수 있습니다.',
+  ephemeralToggle: '이번만 대화 (기억에 남기지 않음)',
+  largeTextToggle: '큰 글씨',
+  themeToggleLight: '밝은 바탕',
+  themeToggleDark: '어두운 바탕',
+  settingsBtn: '맞춤 설정',
+  day1Notice: '대화를 나누며 자주 쓰는 말투와 선호를 기억해 다음 답변을 더 편하게 맞춥니다. 원하지 않는 기억은 언제든 지울 수 있습니다.',
+  receiptPrefix: '방금 그건 기억해 둘게요',
+  receiptUndoBtn: '기억 취소',
+  reconfirmLowConfidence: '조금 작게 들렸어요. 다시 한 번 말씀해 주시거나 글로 적어 주실래요?',
+  reconfirmNoise: '주변 소리가 함께 들린 것 같아요. 방금 하신 말씀을 한 번만 다시 확인해 주실래요?',
+  voiceConfirmYes: '네, 그렇게 할게요',
+  voiceConfirmNo: '아니요, 그대로 둘게요',
+  confirmPromptWipe: '현재 칸의 모티프 기억을 모두 삭제하는 유예 절차를 시작할까요? 30초 안에 언제든 취소할 수 있습니다.',
+  confirmPromptBlock: '이 주제를 앞으로 다시 묻지 않도록 영구 차단할까요?',
+  confirmPromptCasual: '앞으로 편하게 반말로 대화할까요?',
+  confirmPromptOverwrite: '기존에 저장해 둔 선호를 방금 말씀하신 내용으로 바꿀까요?',
+  adultConfirmChip: '성인 맞춤 대화와 관계, 가치관 기억 켜기',
+  under14ConfirmPrompt: '만 14세 미만 학습자이신가요? 확인 전까지 새 기억 저장을 잠시 멈추고 있습니다.',
+  under14ConfirmYes: '만 14세 미만입니다',
+  under14ConfirmNo: '만 14세 이상입니다',
+  weeklyDriftPrompt: '최근 대화 흐름에 맞춰 말투가 조금 달라졌습니다. 지금 느낌이 편하신가요?',
+  weeklyDriftKeep: '딱 좋아요',
+  weeklyDriftRollback: '원래대로',
+  weeklyDriftAdjust: '직접 조절',
+  e2eWebNotice: '솔리오에서 종단간 암호화가 켜져 있어 웹에서는 이번만 대화로만 이용할 수 있습니다.',
+  eduTutorHeading: '함께 공부할 튜터를 골라 보세요',
+  eduStrataHeading: '지금 급수에 맞는 다음 복습',
+  eduLevelLabel: '현재 한국어 급수',
+  eduNativeLangLabel: '설명 보조 언어',
+  eduMinorNotice: '학습과 진로, 교우 중심으로 안전하게 대화합니다.',
+  autoModelNote: '질문에 가장 잘 맞는 모델을 자동으로 골라 답합니다.',
+  textInputPlaceholder: '말로 하거나 여기에 편하게 적어 주세요',
+  sendBtn: '보내기',
+  wipeRequestBtn: '이 칸 기억 통째 삭제',
+  wipeCancelBtn: '삭제 취소',
+  wipeFinalizeBtn: '30초 후 삭제 확정',
+  wipeGraceNotice: '통째 삭제 유예가 진행 중입니다. 30초 안에 취소할 수 있습니다.',
+  errAuth: '로그인 상태를 다시 확인해 주세요.',
+  errCompanyRevoked: '회사 칸 접근 권한이 없어 개인 칸으로 전환합니다.',
+  errE2eSealed: '솔리오에서 종단간 암호화가 켜져 있어 웹에서는 기억을 저장할 수 없습니다.',
+  errLocked: '통째 삭제 유예나 연령 보호 상태라 기억을 저장할 수 없습니다.',
+  errRateLimit: '요청이 잠시 몰렸습니다. 조금 뒤에 다시 시도해 주세요.',
+  errUnavailable: '서버를 잠시 점검 중입니다. 잠시 후 다시 시도해 주세요.',
+  errConflict: '다른 기기에서 기억이 바뀌었습니다. 최신 상태를 불러온 뒤 다시 시도해 주세요.',
+  errDraftTooLong: '초안은 4,000자 이하로 입력해 주세요.',
+  errSensitiveT1: '건강이나 질병 같은 민감한 상세 내용은 저장할 수 없습니다.',
+});
+
+// 5-1절 확정 문구(원문 고정)
+const C = Object.freeze({
+  tabCatalyst: '제안과 초안',
+  catalystHeading: '먼저 준비한 제안과 초안',
+  catalystNote: '자주 하시는 일과 확정된 선호를 바탕으로 바로 쓸 수 있는 3갈래 계획과 첫 초안을 미리 준비합니다.',
+  catalystRefreshBtn: '맞춤 제안 확인',
+  catalystReasonLabel: '준비한 이유',
+  catalystMetaLabel: '예상 시간과 비용',
+  catalystDoneLabel: '완료 기준',
+  catalystMapPrompt: '마음에 드는 갈래 하나를 고르면 바로 쓸 수 있는 초안 1장을 만들어 드립니다.',
+  catalystAcceptBtn: '이 갈래로 초안 만들기',
+  catalystDismissBtn: '이번에는 넘기기',
+  catalystDraftHeading: '선완성 초안',
+  catalystSaveEditBtn: '수정 내용 반영',
+  catalystCopyDraftBtn: '초안 복사',
+  catalystMarkUsedBtn: '실제로 사용했어요',
+  catalystHumanNotice: '새 결제, 한도 초과 작업, 대외 발송, 공개 게시는 내용을 직접 확인한 뒤 실행해 주세요.',
+  catalystEmpty: '반복 과업이나 작업 선호를 한두 가지 적어 두시면 바로 쓸 수 있는 제안과 초안을 준비해 드립니다.',
+  catalystWeeklyCap: '이번 주 맞춤 제안을 모두 준비해 두었습니다. 아래 제안에서 갈래를 골라 이어서 써 보세요.',
+  catalystWeeklyCapEmpty: '이번 주 맞춤 제안 2건을 모두 확인했습니다. 다음 주에 새 제안을 준비해 드립니다.',
+  catalystGuarded: '현재 보호 또는 삭제 유예 상태라 새 제안을 만들지 않습니다.',
+  catalystCopied: '초안을 클립보드에 복사했습니다.',
+  catalystUsedDone: '실제 사용 기록을 반영했습니다.',
+});
+
+// 이 화면에서만 쓰는 보조 문구(가운뎃점과 줄표 없이)
+const UI = Object.freeze({
+  you: '나',
+  motif: '모티프',
+  loading: '모티프를 불러오는 중입니다.',
+  loginUnavailable: '지금은 로그인을 열 수 없습니다. 잠시 후 다시 시도해 주세요.',
+  loginFailed: '로그인을 완료하지 못했습니다. 다시 시도해 주세요.',
+  errNetwork: '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
+  errBusy: '잠시 뒤 다시 보내 주세요.',
+  micDenied: '마이크 권한이 꺼져 있습니다. 브라우저 설정에서 마이크를 허용하거나 아래 입력창을 이용해 주세요.',
+  micNoSpeech: '목소리가 들리지 않았습니다. 다시 눌러 말씀해 주세요.',
+  micDevice: '마이크 연결이나 인터넷 상태를 확인한 뒤 다시 시도해 주세요.',
+  wipeFinalizeNow: '지금 삭제 확정',
+  wipeGraceExpired: '30초 유예가 끝났습니다. 지금 삭제를 확정하거나 취소할 수 있습니다.',
+  done: '반영했습니다.',
+  undone: '방금 기억을 취소했습니다.',
+  close: '닫기',
+  tutorPulse: 'PULSE 튜터',
+  tutorNone: '튜터 없이 공부하기',
+  tutorNoneNote: '기본 말투로 함께 공부합니다.',
+  reviewDone: '복습 완료',
+  reviewEmpty: '이 급수에서 지금 볼 복습을 모두 마쳤습니다. 급수를 올려 다음 단계를 열어 보세요.',
+  reasonWeak: '헷갈렸던 곳',
+  reasonPre: '먼저 다질 곳',
+  reasonFit: '급수 맞춤',
+  levelStart: '처음 시작',
+  sectionCompartment: '기억 칸',
+  sectionTone: '말투',
+  polite: '존댓말',
+  casual: '반말',
+  sectionAdult: '성인 맞춤',
+  adultOn: '성인 맞춤 대화가 켜져 있습니다.',
+  sectionModel: '답변 모델',
+  sectionWipe: '기억 삭제',
+  sectionAccount: '계정',
+  remaining: '남은 시간',
+  seconds: '초',
+  minutes: '분',
+  draftCount: '자',
+  branchPick: '갈래 고르기',
+});
+
+const TUTORS = Object.freeze([
+  { id: 'kkamong', name: '까몽' },
+  { id: 'marin', name: '마린' },
+  { id: 'mongle', name: '몽글' },
+]);
+const NATIVE_LANGS = Object.freeze([
+  { id: 'ko', label: '한국어' },
+  { id: 'en', label: '영어' },
+  { id: 'mn', label: '몽골어' },
+  { id: 'vi', label: '베트남어' },
+  { id: 'ja', label: '일본어' },
+]);
+const DRAFT_MAX = 4000;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+// 서버가 준 꼬리표의 가운뎃점과 줄표는 화면에 그릴 때만 정제한다(원본은 바꾸지 않는다, A6/CA7)
+const clean = value => String(value ?? '').replace(/\s*\u00B7\s*/g, ', ').replace(/\s*\u2014\s*/g, ', ');
+
+const S = {
+  csrf: '',
+  user: null,
+  compartment: 'personal',
+  vessel: 'voice',
+  state: null,
+  edu: null,
+  catalyst: null,
+  pendingWipe: null,
+  wipeDeadline: 0,
+  wipeTimer: 0,
+  showCategories: false,
+  rec: null,
+  recSession: 0,
+  recOrigin: null,
+  abortedRec: false,
+  listening: false,
+  finals: [],
+  busy: false,
+  drawerReturn: null,
+  userEphemeral: false,
+  draftEdits: new Map(),
+  pickedBranches: new Map(),
+  noticeSig: '',
+  loginFailed: false,
+};
+
+const $ = id => document.getElementById(id);
+function el(tag, attrs = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = v;
+    else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+    else if (k in node && typeof v !== 'string') node[k] = v;
+    else node.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) node.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return node;
+}
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs = {}) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  return node;
+}
+const btn = (label, onclick, cls = 'btn', extra = {}) => el('button', { type: 'button', class: cls, text: label, onclick, ...extra });
+
+// ── 요청 ──
+class MotifError extends Error {
+  constructor(status, code, data) { super(code); this.status = status; this.code = code; this.data = data; }
+}
+async function api(path, { method = 'GET', body } = {}) {
+  const init = { method, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } };
+  if (body !== undefined) {
+    init.headers['Content-Type'] = 'application/json';
+    init.headers['X-CSRF-Token'] = S.csrf;
+    init.body = JSON.stringify(body);
+  }
+  let res;
+  try { res = await fetch(API + path, init); } catch { throw new MotifError(0, 'NETWORK', null); }
+  let data = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (!res.ok) throw new MotifError(res.status, data?.error?.code || 'TEMPORARY_UNAVAILABLE', data);
+  return data;
+}
+const post = (path, body) => api(path, { method: 'POST', body });
+
+function errorText(err) {
+  const code = err?.code || '';
+  if (err?.status === 0 || code === 'NETWORK') return UI.errNetwork;
+  if (err?.status === 401 || code === 'AUTH_REQUIRED' || code === 'CSRF_REJECTED') return T.errAuth;
+  if (code === 'COMPANY_ACCESS_REVOKED') return T.errCompanyRevoked;
+  if (code === 'E2E_SEALED_LOCAL_ONLY') return T.errE2eSealed;
+  if (code === 'MOTIF_LOCKED' || code === 'WIPE_GRACE_ACTIVE') return T.errLocked;
+  if (code === 'RATE_LIMITED' || err?.status === 429) return T.errRateLimit;
+  if (code === 'DRAFT_TOO_LONG') return T.errDraftTooLong;
+  if (code.includes('SENSITIVE')) return T.errSensitiveT1;
+  if (err?.status === 409) return T.errConflict;
+  return T.errUnavailable;
+}
+async function handleError(err) {
+  toast(errorText(err));
+  const code = err?.code || '';
+  if (err?.status === 401 || code === 'AUTH_REQUIRED' || code === 'CSRF_REJECTED') { await boot(); return; }
+  if (code === 'COMPANY_ACCESS_REVOKED') { S.compartment = 'personal'; await refresh(); return; }
+  if (err?.status === 409) await refresh().catch(() => {});
+}
+// 같은 단추를 두 번 눌러 겹치지 않게 한 번에 하나만 보낸다
+async function run(task, button = null) {
+  if (S.busy) return null;
+  S.busy = true;
+  if (button) button.disabled = true;
+  try { return await task(); } catch (err) { await handleError(err); return null; } finally {
+    S.busy = false;
+    if (button && button.isConnected) button.disabled = false;
+  }
+}
+
+let toastTimer = 0;
+function toast(message) {
+  const node = $('toast');
+  node.textContent = message;
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { node.hidden = true; }, 4200);
+}
+
+// ── 바탕과 글씨 ──
+function applyLook() {
+  const root = document.documentElement;
+  const theme = localStorage.getItem('motif.theme') === 'light' ? 'light' : 'dark';
+  const large = localStorage.getItem('motif.largeText') === '1';
+  root.dataset.theme = theme;
+  if (large) root.dataset.largeText = '1'; else delete root.dataset.largeText;
+  $('themeBtn').textContent = theme === 'light' ? T.themeToggleDark : T.themeToggleLight;
+  $('largeTextBtn').setAttribute('aria-pressed', String(large));
+}
+function saveLook() {
+  if (!S.state || S.state.locked || S.state.e2e_sealed_local_only) return;
+  const settings = { theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', largeText: document.documentElement.dataset.largeText === '1' };
+  post('/action', { type: 'update_settings', compartment: S.compartment, settings }).catch(() => {});
+}
+
+// ── 시작 ──
+function show(id) {
+  for (const key of ['boot', 'login', 'app']) $(key).hidden = key !== id;
+  const inApp = id === 'app';
+  $('tabs').hidden = !inApp;
+  $('settingsBtn').hidden = !inApp;
+}
+async function boot() {
+  show('boot');
+  abortListening();
+  closeDrawer();
+  let session;
+  try { session = await api('/session'); } catch (err) {
+    show('login');
+    $('loginNote').textContent = errorText(err);
+    return;
+  }
+  // CA15: 비인증 세션이어도 서버가 준 csrfToken은 보존한다
+  S.csrf = typeof session?.csrfToken === 'string' ? session.csrfToken : '';
+  if (!session?.authenticated) {
+    S.user = null;
+    show('login');
+    $('loginNote').textContent = S.loginFailed
+      ? UI.loginFailed
+      : (session?.loginAvailable === false ? UI.loginUnavailable : T.loginNote);
+    $('loginBtn').disabled = session?.loginAvailable === false;
+    return;
+  }
+  S.loginFailed = false;
+  S.user = session.user || null;
+  show('app');
+  try {
+    await refresh();
+  } catch (err) {
+    if (err?.code === 'COMPANY_ACCESS_REVOKED') { S.compartment = 'personal'; toast(T.errCompanyRevoked); await refresh().catch(handleError); } else await handleError(err);
+  }
+  setVessel(S.vessel, false, true);
+  if (S.pendingWipe) openDrawer();
+}
+
+async function login(event) {
+  const button = event.currentTarget;
+  S.loginFailed = false;
+  button.disabled = true;
+  try {
+    const data = await post('/auth/start', {});
+    const target = data?.authorizationUrl || data?.url;
+    if (typeof target === 'string' && /^https:\/\//.test(target)) window.location.assign(target);
+    else throw new MotifError(503, 'TEMPORARY_UNAVAILABLE', null);
+  } catch (err) {
+    toast(errorText(err));
+    button.disabled = false;
+  }
+}
+async function logout() {
+  abortListening();
+  await run(async () => {
+    await post('/auth/logout', {});
+    S.state = null; S.edu = null; S.catalyst = null; S.pendingWipe = null;
+    S.userEphemeral = false;
+    S.draftEdits.clear();
+    S.pickedBranches.clear();
+    S.noticeSig = '';
+    const box = $('ephemeral');
+    if (box) { box.checked = false; box.disabled = false; }
+    clearStreams();
+    await boot();
+  });
+}
+
+// ── 상태 ──
+async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice') {
+  const data = await api(`/state?compartment=${encodeURIComponent(S.compartment)}&vessel=${vessel}`);
+  applyState(data);
+  return data;
+}
+function applyState(data) {
+  if (!data || data.ok !== true) return;
+  if (typeof data.compartment === 'string') S.compartment = data.compartment;
+  S.state = data;
+  if (data.edu) S.edu = data.edu;
+  if (data.catalyst !== undefined) S.catalyst = data.catalyst;
+  setPendingWipe(data.pending_wipe || null);
+  renderAll();
+}
+function renderAll() {
+  renderNotices();
+  renderComposer();
+  renderCategories();
+  if (S.vessel === 'education') renderEdu();
+  if (S.vessel === 'catalyst') renderCatalyst();
+  if (!$('drawer').hidden) renderDrawer();
+}
+
+// ── 기능 탭 ──
+function setVessel(vessel, load = true, force = false) {
+  // A1, A4, CA1: 이미 선택된 탭을 다시 누르면 불필요한 재렌더를 건너뛴다
+  if (!force && S.vessel === vessel && !$(`panel-${vessel}`).hidden) return;
+  // A1, A2, CA1: 탭이 바뀌면 마이크를 무조건 강제 중단하고 취소 발화는 전송하지 않는다
+  if (!force || S.listening) abortListening();
+  S.vessel = vessel;
+  for (const tab of document.querySelectorAll('.tab')) {
+    const on = tab.dataset.vessel === vessel;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+  }
+  for (const key of ['voice', 'education', 'catalyst']) $(`panel-${key}`).hidden = key !== vessel;
+  $('dock').hidden = vessel === 'catalyst';
+  renderAll();
+  if (load && S.state) {
+    refresh(vessel === 'education' ? 'education' : 'voice').catch(handleError);
+  }
+}
+function onTabKey(event) {
+  const tabs = [...document.querySelectorAll('.tab')];
+  const i = tabs.indexOf(event.currentTarget);
+  let next = -1;
+  if (event.key === 'ArrowRight') next = (i + 1) % tabs.length;
+  else if (event.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
+  else if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = tabs.length - 1;
+  if (next < 0) return;
+  event.preventDefault();
+  tabs[next].focus();
+  setVessel(tabs[next].dataset.vessel);
+}
+
+// ── 알림 줄(첫날 고지, E2E, 잠금, 만 14세, 주간 카드, 삭제 유예) ──
+function renderNotices() {
+  const box = $('notices');
+  const st = S.state;
+  if (!st) { box.replaceChildren(); S.noticeSig = ''; return; }
+  const expired = S.pendingWipe ? remainingSeconds() <= 0 : false;
+  const sig = JSON.stringify([
+    !!st.e2e_sealed_local_only,
+    S.pendingWipe?.wipe_id || '',
+    expired,
+    !!(st.under_14_pending || st.lock_reason === 'pending_under_14_confirm'),
+    !!st.locked,
+    !!(st.weekly_card?.needed && !st.locked && S.vessel !== 'catalyst'),
+    S.vessel === 'voice' && localStorage.getItem('motif.day1') !== 'seen' && !st.e2e_sealed_local_only,
+  ]);
+  // A12, CA9: 알림 내용이 실제로 바뀔 때만 다시 그려 스크린리더 반복 낭독을 막는다
+  if (sig === S.noticeSig) return;
+  S.noticeSig = sig;
+  box.replaceChildren();
+  if (st.e2e_sealed_local_only) box.append(el('div', { class: 'note note-strong' }, el('p', { class: 'note-text', text: st.e2e_notice || T.e2eWebNotice })));
+  if (S.pendingWipe) {
+    box.append(el('div', { class: 'note note-alert' },
+      el('p', { class: 'note-text', 'data-wipe-notice': '1', text: expired ? UI.wipeGraceExpired : T.wipeGraceNotice }),
+      el('p', { class: 'countdown', 'data-countdown': '1', 'aria-live': 'off', text: countdownText() }),
+      el('div', { class: 'btn-row' }, btn(T.wipeCancelBtn, e => cancelWipe(e.currentTarget), 'btn btn-strong'))));
+  } else if (st.under_14_pending || st.lock_reason === 'pending_under_14_confirm') {
+    box.append(el('div', { class: 'note note-strong' },
+      el('p', { class: 'note-text', text: T.under14ConfirmPrompt }),
+      el('div', { class: 'btn-row' },
+        btn(T.under14ConfirmYes, e => ageAction('confirm_under_14', e.currentTarget), 'btn btn-strong'),
+        btn(T.under14ConfirmNo, e => ageAction('dismiss_under_14', e.currentTarget), 'btn btn-strong'))));
+  } else if (st.locked) {
+    box.append(el('div', { class: 'note' }, el('p', { class: 'note-text', text: T.errLocked })));
+  }
+  const card = st.weekly_card;
+  if (card?.needed && !st.locked && S.vessel !== 'catalyst') {
+    box.append(el('div', { class: 'note' },
+      el('p', { class: 'note-text', text: T.weeklyDriftPrompt }),
+      el('div', { class: 'btn-row' },
+        btn(T.weeklyDriftKeep, e => weeklyDecision('keep', card, e.currentTarget), 'btn btn-strong'),
+        btn(T.weeklyDriftRollback, e => weeklyDecision('rollback', card, e.currentTarget), 'btn btn-strong'),
+        btn(T.weeklyDriftAdjust, () => openDrawer('tone'), 'btn'))));
+  }
+  if (S.vessel === 'voice' && localStorage.getItem('motif.day1') !== 'seen' && !st.e2e_sealed_local_only) {
+    box.append(el('p', { class: 'note note-quiet', text: st.day1_notice || T.day1Notice }));
+  }
+}
+async function ageAction(type, button) {
+  const data = await run(() => post('/action', { type, compartment: S.compartment }), button);
+  if (data) { applyState(data); toast(UI.done); }
+}
+async function weeklyDecision(decision, card, button) {
+  // CAS 3토큰(wipe_epoch, confirm_seq, card_checkpoint_id)을 서버가 준 그대로 돌려보낸다
+  const body = { type: 'weekly_card', compartment: S.compartment, decision, wipe_epoch: card.wipe_epoch, confirm_seq: card.confirm_seq, card_checkpoint_id: card.card_checkpoint_id };
+  const data = await run(() => post('/action', body), button);
+  if (data) { applyState(data); toast(UI.done); }
+}
+
+// ── 원버튼 음성과 입력 ──
+function renderComposer() {
+  const st = S.state;
+  const sealed = st?.e2e_sealed_local_only === true;
+  const box = $('ephemeral');
+  // A3: E2E 봉인 칸에서 일반 칸으로 돌아오면 사용자가 직접 설정한 S.userEphemeral을 복원한다
+  if (sealed) { box.checked = true; box.disabled = true; } else { box.disabled = false; box.checked = S.userEphemeral; }
+  const prompt = $('orbPrompt');
+  if (!SR) {
+    prompt.textContent = T.voiceUnsupported;
+    prompt.classList.add('is-muted');
+    $('orb').disabled = true;
+  } else {
+    prompt.textContent = S.listening ? T.voiceListening : T.voiceIdlePrompt;
+    prompt.classList.remove('is-muted');
+  }
+  $('orb').setAttribute('aria-pressed', String(S.listening));
+  const stream = $(`stream-${S.vessel === 'education' ? 'education' : 'voice'}`);
+  $('dock').classList.toggle('is-hero', S.vessel === 'voice' && stream.childElementCount === 0);
+}
+function toggleListening() {
+  if (!SR) { toast(T.voiceUnsupported); $('textInput').focus(); return; }
+  if (S.listening) { stopListening(); return; }
+  const rec = new SR();
+  const session = ++S.recSession;
+  const origin = { compartment: S.compartment, vessel: S.vessel };
+  S.recOrigin = origin;
+  S.abortedRec = false;
+  rec.lang = 'ko-KR';
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  S.finals = [];
+  rec.onresult = event => {
+    if (S.abortedRec || session !== S.recSession) return;
+    let interim = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const r = event.results[i];
+      const alt = r[0];
+      if (!alt) continue;
+      if (r.isFinal) S.finals.push({ text: alt.transcript, confidence: alt.confidence });
+      else interim += alt.transcript;
+    }
+    $('textInput').value = (S.finals.map(f => f.text).join(' ') + ' ' + interim).trim();
+  };
+  rec.onerror = event => {
+    if (S.abortedRec || session !== S.recSession) return;
+    // CA3: 권한 거부, 무음, 마이크 장치 오류를 정직하게 분리 안내한다
+    const code = event?.error || '';
+    if (code === 'not-allowed' || code === 'service-not-allowed') toast(UI.micDenied);
+    else if (code === 'no-speech') toast(UI.micNoSpeech);
+    else if (code === 'audio-capture' || code === 'network') toast(UI.micDevice);
+  };
+  rec.onend = () => {
+    const aborted = S.abortedRec || session !== S.recSession || S.compartment !== origin.compartment || S.vessel !== origin.vessel;
+    const finals = S.finals;
+    if (S.rec === rec) S.rec = null;
+    if (session === S.recSession) {
+      S.listening = false;
+      S.finals = [];
+      S.abortedRec = false;
+      S.recOrigin = null;
+      renderComposer();
+    }
+    // A2: 강제 취소되었거나 칸, 탭이 바뀌었으면 발화를 절대 전송하지 않는다
+    if (aborted) return;
+    const text = finals.map(f => String(f.text || '').trim()).filter(Boolean).join(' ');
+    if (!text) return;
+    $('textInput').value = '';
+    // 브라우저가 준 확신도를 그대로 보낸다. Safari처럼 0을 주면 0 그대로 보내 서버가 0.70으로 정규화한다.
+    const raw = finals.map(f => f.confidence);
+    let confidence = null;
+    if (raw.some(c => typeof c === 'number' && Number.isFinite(c))) {
+      confidence = raw.some(c => !(typeof c === 'number' && c > 0)) ? 0 : raw.reduce((a, c) => a + c, 0) / raw.length;
+      confidence = Math.min(1, Math.max(0, confidence));
+    }
+    sendTurn(text, { inputMode: 'voice', confidence });
+  };
+  try {
+    rec.start();
+    S.rec = rec;
+    S.listening = true;
+  } catch {
+    S.rec = null;
+    S.listening = false;
+    toast(UI.micDevice);
+  }
+  renderComposer();
+}
+function stopListening() {
+  if (S.rec) { try { S.rec.stop(); } catch { /* 이미 멈춤 */ } }
+}
+// A2: 탭, 칸 전환, 로그아웃, 재기동 시 음성 인식을 강제 취소하고 onend 전송을 차단한다
+function abortListening() {
+  S.recSession += 1;
+  S.abortedRec = true;
+  S.finals = [];
+  S.listening = false;
+  S.recOrigin = null;
+  const rec = S.rec;
+  S.rec = null;
+  if (rec) {
+    try { if (typeof rec.abort === 'function') rec.abort(); else rec.stop(); } catch { /* 이미 멈춤 */ }
+  }
+  if ($('orb')) renderComposer();
+}
+
+function streamOf(vessel) { return $(`stream-${vessel === 'education' ? 'education' : 'voice'}`); }
+function clearStreams() { streamOf('voice').replaceChildren(); streamOf('education').replaceChildren(); }
+function bubble(who, text) {
+  return el('div', { class: `bubble bubble-${who}` }, el('span', { class: 'bubble-meta', text: who === 'user' ? UI.you : UI.motif }), el('span', { text }));
+}
+function scrollToEnd(node) { node.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+
+async function sendTurn(text, { inputMode = 'text', confidence = null, restoreInput = false } = {}) {
+  const value = String(text || '').trim();
+  if (!value) return;
+  // A9, CA5: 요청 중이거나 상태가 없으면 말풍선을 추가하지 않고 정직히 안내한다
+  if (S.busy || !S.state) { toast(UI.errBusy); return; }
+  if (restoreInput) $('textInput').value = '';
+  const vessel = S.vessel === 'education' ? 'education' : 'voice';
+  const stream = streamOf(vessel);
+  const userBubble = bubble('user', value);
+  stream.append(userBubble);
+  renderComposer();
+  scrollToEnd(stream);
+  localStorage.setItem('motif.day1', 'seen');
+  const ephemeral = $('ephemeral').checked || S.state.e2e_sealed_local_only === true;
+  const body = { compartment: S.compartment, text: value, inputMode, vessel, ephemeral, localHour: new Date().getHours() };
+  if (inputMode === 'voice' && typeof confidence === 'number') body.confidence = confidence;
+  const data = await run(() => post('/turn', body));
+  if (!data) {
+    // A9, CA5: 전송 실패 시 방금 붙인 사용자 말풍선을 되돌리고 입력창 텍스트를 복원한다
+    userBubble.remove();
+    if (restoreInput && !$('textInput').value) $('textInput').value = value;
+    renderComposer();
+    return;
+  }
+  stream.append(bubble('motif', data.reply_text || ''));
+  if (data.memory_receipt?.event_ids?.length) stream.append(receiptRow(data.memory_receipt));
+  if (data.action === 'confirm_high_impact' && data.pending_action?.type) stream.append(confirmCard(data, value));
+  if (data.suggest_category_cards && !S.state?.persona?.category_chosen) S.showCategories = true;
+  scrollToEnd(stream);
+  // 저장이나 보호 상태가 바뀐 턴만 서버 정본을 다시 받는다(계정당 분당 요청 상한을 아낀다)
+  if (data.stored_event_ids?.length || data.under_14_detected || data.weekly_card?.needed) refresh(vessel).catch(() => {});
+  else renderAll();
+}
+function receiptRow(receipt) {
+  const prefix = receipt.prefix || T.receiptPrefix;
+  const text = el('span', { class: 'receipt-text', text: `${prefix}: ${clean(receipt.summary_line)}` });
+  const row = el('div', { class: 'receipt' }, text);
+  const undo = btn(receipt.undo_label || T.receiptUndoBtn, async e => {
+    const data = await run(() => post('/action', { type: 'undo_receipt', compartment: S.compartment, event_ids: receipt.event_ids }), e.currentTarget);
+    if (!data) return;
+    row.classList.add('is-undone');
+    text.textContent = UI.undone;
+    undo.remove();
+    applyState(data);
+  }, 'btn');
+  row.append(undo);
+  return row;
+}
+function confirmCard(data, text) {
+  const intent = data.pending_action.type;
+  const card = el('div', { class: 'confirm', role: 'group' }, el('p', { class: 'confirm-text', text: data.confirmation_prompt || '' }));
+  const decide = async (decision, button) => {
+    const body = { type: 'confirm_voice_action', compartment: S.compartment, intent, decision };
+    if (intent !== 'wipe_all' && intent !== 'switch_casual_honorific') body.text = text;
+    const res = await run(() => post('/action', body), button);
+    if (!res) return;
+    row.remove();
+    applyState(res);
+    if (decision === 'confirm') {
+      if (intent === 'wipe_all') { toast(res.notice || T.wipeGraceNotice); openDrawer('wipe'); } else toast(UI.done);
+    }
+  };
+  const row = el('div', { class: 'btn-row' },
+    btn(T.voiceConfirmYes, e => decide('confirm', e.currentTarget), 'btn btn-strong'),
+    btn(T.voiceConfirmNo, e => decide('cancel', e.currentTarget), 'btn'));
+  card.append(row);
+  return card;
+}
+
+function renderCategories() {
+  const box = $('categories');
+  const st = S.state;
+  const visible = S.showCategories && S.vessel === 'voice' && st && !st.persona?.category_chosen && !st.locked && !st.e2e_sealed_local_only;
+  box.hidden = !visible;
+  if (!visible) return;
+  box.replaceChildren(...(st.categories || []).slice(0, 6).map(cat => btn(clean(cat.label), async e => {
+    const data = await run(() => post('/action', { type: 'select_category', compartment: S.compartment, categoryId: cat.id }), e.currentTarget);
+    if (data) { S.showCategories = false; applyState(data); toast(UI.done); }
+  }, 'chip')));
+}
+
+// ── 한국어 학습 ──
+function renderEdu() {
+  const box = $('edu');
+  const edu = S.edu;
+  // A8, CA10: 재렌더 전 교육 영역 안 포커스 요소 키를 기억해 복원한다
+  const active = document.activeElement;
+  const focusKey = box.contains(active) ? (active?.dataset?.focusKey || active?.id || null) : null;
+  box.replaceChildren();
+  if (!edu) return;
+  const profile = edu.profile || {};
+  if (edu.minor_notice || edu.scope?.minor_safe_track) {
+    box.append(el('div', { class: 'note note-strong' }, el('p', { class: 'note-text', text: T.eduMinorNotice })));
+  }
+  const pick = patch => async e => {
+    const data = await run(() => post('/action', { type: 'update_edu_profile', compartment: S.compartment, profile: patch }), e?.currentTarget);
+    if (data) applyState(data);
+    // A11: 실패 시 서버 실제 프로필 값으로 드롭다운을 되돌리고 성공 시 최신 반영
+    renderEdu();
+  };
+  const tutors = (Array.isArray(edu.tutors) && edu.tutors.length ? edu.tutors : TUTORS).map(t => {
+    const on = profile.tutorId === t.id;
+    return el('button', { type: 'button', class: 'tutor', 'aria-pressed': String(on), 'data-focus-key': `tutor-${t.id}`, onclick: pick({ tutorId: t.id }) },
+      el('span', { class: 'tutor-name', text: clean(t.name) }), el('span', { class: 'tutor-desc', text: UI.tutorPulse }));
+  });
+  tutors.push(el('button', { type: 'button', class: 'tutor', 'aria-pressed': String(!profile.tutorId), 'data-focus-key': 'tutor-none', onclick: pick({ tutorId: null }) },
+    el('span', { class: 'tutor-name', text: UI.tutorNone }), el('span', { class: 'tutor-desc', text: UI.tutorNoneNote })));
+  box.append(el('section', { class: 'section' }, el('h2', { class: 'section-title', text: T.eduTutorHeading }), el('div', { class: 'tutors' }, tutors)));
+
+  const level = el('select', { class: 'select', id: 'eduLevel', 'data-focus-key': 'eduLevel' });
+  for (let n = 0; n <= 6; n++) level.append(el('option', { value: String(n), text: n === 0 ? UI.levelStart : `TOPIK ${n}급` }));
+  level.value = String(Number.isInteger(profile.topikLevel) ? profile.topikLevel : 0);
+  // A11: select 이벤트 객체를 전달해 요청 중 비활성화한다
+  level.addEventListener('change', e => pick({ topikLevel: Number(level.value) })(e));
+  const lang = el('select', { class: 'select', id: 'eduLang', 'data-focus-key': 'eduLang' });
+  for (const l of NATIVE_LANGS) lang.append(el('option', { value: l.id, text: l.label }));
+  lang.value = NATIVE_LANGS.some(l => l.id === profile.nativeLang) ? profile.nativeLang : 'ko';
+  lang.addEventListener('change', e => pick({ nativeLang: lang.value, nativeAssistAvailable: lang.value !== 'ko' })(e));
+  box.append(el('section', { class: 'section' }, el('div', { class: 'fields' },
+    el('label', { class: 'field', for: 'eduLevel' }, el('span', { class: 'field-label', text: T.eduLevelLabel }), level),
+    el('label', { class: 'field', for: 'eduLang' }, el('span', { class: 'field-label', text: T.eduNativeLangLabel }), lang))));
+
+  const items = Array.isArray(edu.strata?.items) ? edu.strata.items.slice(0, 3) : [];
+  const list = el('ul', { class: 'reviews' });
+  for (const item of items) {
+    // CA16: band minLevel, maxLevel 정수 검증으로 0급, undefined 표시를 원천 차단한다
+    let band = '';
+    if (item.band && Number.isInteger(item.band.minLevel) && Number.isInteger(item.band.maxLevel)) {
+      if (item.band.minLevel < 1) band = UI.levelStart;
+      else band = item.band.minLevel === item.band.maxLevel ? `TOPIK ${item.band.minLevel}급` : `TOPIK ${item.band.minLevel}~${item.band.maxLevel}급`;
+    }
+    const why = item.reason === 'weak' ? UI.reasonWeak : item.reason === 'prerequisite' ? UI.reasonPre : UI.reasonFit;
+    list.append(el('li', { class: 'review' },
+      el('div', { class: 'review-main' }, el('span', { class: 'review-label', text: clean(item.label_ko) }), el('span', { class: 'review-meta', text: [band, why].filter(Boolean).join('  ') })),
+      btn(UI.reviewDone, async e => {
+        const data = await run(() => post('/action', { type: 'record_edu_progress', compartment: S.compartment, nodeId: item.node_id, result: 'mastered' }), e.currentTarget);
+        if (data) { applyState(data); renderEdu(); toast(UI.done); }
+      }, 'btn btn-strong', { 'data-focus-key': `review-${item.node_id}` })));
+  }
+  box.append(el('section', { class: 'section' }, el('h2', { class: 'section-title', text: T.eduStrataHeading }),
+    items.length ? list : el('p', { class: 'section-note', text: UI.reviewEmpty })));
+  if (focusKey) {
+    const target = box.querySelector(`[data-focus-key="${CSS.escape ? CSS.escape(focusKey) : focusKey}"]`) || $(focusKey);
+    if (target && typeof target.focus === 'function') target.focus();
+  }
+}
+
+// ── 제안과 초안 ──
+function catalystNotice(snap) {
+  // 서버 catalystSnapshot과 같은 분기: 보호 잠금 > 주간 상한(제안 있음 / 모두 확인) > 빈 상태
+  if (!snap) return null;
+  const active = (snap.proposals || []).filter(p => p.status !== 'dismissed' && p.status !== 'used');
+  if (snap.guarded) return C.catalystGuarded;
+  if (snap.weekly_cap_reached) return active.length ? C.catalystWeeklyCap : C.catalystWeeklyCapEmpty;
+  if (!(snap.proposals || []).length) return C.catalystEmpty;
+  return null;
+}
+function renderCatalyst() {
+  const box = $('catalyst');
+  box.replaceChildren();
+  const snap = S.catalyst;
+  const sealed = S.state?.e2e_sealed_local_only === true;
+  const active = (snap?.proposals || []).filter(p => p.status !== 'dismissed' && p.status !== 'used');
+  const refreshBtn = btn(C.catalystRefreshBtn, e => catalystAction({ action: 'refresh' }, e.currentTarget), active.length ? 'btn btn-strong' : 'cta',
+    { disabled: sealed || snap?.guarded === true });
+  box.append(el('div', { class: 'cat-head' },
+    el('h2', { class: 'cat-title', text: C.catalystHeading }),
+    el('p', { class: 'section-note', text: C.catalystNote }),
+    refreshBtn));
+  if (sealed) { box.append(el('div', { class: 'note note-strong' }, el('p', { class: 'note-text', text: T.errE2eSealed }))); return; }
+  const notice = catalystNotice(snap);
+  if (notice) box.append(el('div', { class: 'note' }, el('p', { class: 'note-text', text: notice })));
+  // 제안마다 선완성 초안은 가장 최근 1장만 보인다
+  for (const p of active) box.append(proposalCard(p, (snap.active_drafts || []).filter(d => d.proposal_id === p.proposal_id).slice(-1)));
+}
+async function catalystAction(body, button) {
+  const data = await run(() => post('/catalyst', { compartment: S.compartment, ...body }), button);
+  if (!data) return null;
+  if (data.catalyst) S.catalyst = data.catalyst;
+  renderCatalyst();
+  return data;
+}
+function proposalCard(p, drafts) {
+  const card = el('article', { class: 'proposal', 'aria-label': clean(p.title) });
+  card.append(el('h3', { class: 'proposal-title', text: clean(p.title) }));
+  const minutes = Number.isFinite(p.estimated_time_min) ? `${p.estimated_time_min}${UI.minutes}` : '';
+  card.append(el('dl', { class: 'facts' },
+    el('dt', { text: C.catalystReasonLabel }), el('dd', { text: clean(p.reason_line) }),
+    el('dt', { text: C.catalystMetaLabel }), el('dd', { text: [minutes, clean(p.estimated_cost_note)].filter(Boolean).join(', ') }),
+    el('dt', { text: C.catalystDoneLabel }), el('dd', { text: clean(p.done_criteria) })));
+  card.append(el('p', { class: 'map-prompt', text: C.catalystMapPrompt }));
+  const branches = (p.branches || []).slice(0, 3);
+  // A4, CA6: 재렌더 시 사용자가 고른 갈래 선택(S.pickedBranches)을 유지한다
+  const savedBranch = S.pickedBranches.get(p.proposal_id);
+  let selected = branches.some(b => b.branch_id === savedBranch)
+    ? savedBranch
+    : (branches.some(b => b.branch_id === p.accepted_branch_id) ? p.accepted_branch_id : null);
+  const detail = el('div', { class: 'branch-detail', 'aria-live': 'polite' });
+  const accept = btn(C.catalystAcceptBtn, e => catalystAction({ action: 'accept', proposal_id: p.proposal_id, branch_id: selected }, e.currentTarget), 'btn btn-strong', { disabled: !selected });
+  const map = mindmap(p, branches, selected, id => {
+    selected = id;
+    S.pickedBranches.set(p.proposal_id, id);
+    accept.disabled = false;
+    paintDetail();
+  });
+  function paintDetail() {
+    const b = branches.find(x => x.branch_id === selected);
+    detail.replaceChildren();
+    if (!b) return;
+    detail.append(el('p', { class: 'note-text', text: clean(b.summary) }));
+    if (Array.isArray(b.steps) && b.steps.length) detail.append(el('ol', {}, b.steps.map(s => el('li', { text: clean(s) }))));
+  }
+  paintDetail();
+  card.append(map, detail, el('div', { class: 'btn-row' }, accept,
+    btn(C.catalystDismissBtn, async e => {
+      const data = await catalystAction({ action: 'dismiss', proposal_id: p.proposal_id, reason: 'not_now' }, e.currentTarget);
+      if (data) S.pickedBranches.delete(p.proposal_id);
+    }, 'btn')));
+  for (const d of drafts) card.append(draftBlock(p, d));
+  return card;
+}
+function wrapWords(text, max, lines) {
+  const words = clean(text).split(/\s+/).filter(Boolean);
+  const out = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) cur = w;
+    else if ([...(cur + ' ' + w)].length <= max) cur += ' ' + w;
+    else { out.push(cur); cur = w; }
+  }
+  if (cur) out.push(cur);
+  // 공백 없는 긴 단어도 최대 폭 안에서 잘라 넘침을 막는다(A7, CA11)
+  const clipped = out.map(line => {
+    const chars = [...line];
+    return chars.length > max ? chars.slice(0, Math.max(1, max - 1)).join('') + '…' : line;
+  });
+  if (clipped.length > lines) {
+    clipped.length = lines;
+    const last = [...clipped[lines - 1]];
+    clipped[lines - 1] = last.slice(0, Math.max(1, max - 1)).join('') + '…';
+  }
+  return clipped;
+}
+// 3갈래 시각 마인드맵: 넓은 화면은 가운데 노드에서 오른쪽으로, 좁은 화면은 위에서 아래로 뻗는다. 큰 글씨(A7)에서도 알약 넘침이 없다.
+function mindmap(p, branches, selected, onPick) {
+  const wide = window.matchMedia('(min-width: 640px)').matches;
+  const large = document.documentElement.dataset.largeText === '1';
+  const lineH = large ? 23 : 20;
+  const titleLines = wrapWords(p.title, wide ? (large ? 8 : 9) : (large ? 14 : 18), 3);
+  const nodes = [];
+  const links = [];
+  let root;
+  if (wide) {
+    const h = large ? 64 : 56;
+    const step = large ? 78 : 72;
+    const W = 560, H = Math.max(216, 16 + branches.length * step), cw = 172, ch = Math.max(76, titleLines.length * lineH + 28), cy = H / 2;
+    root = svg('svg', { class: 'mindmap', viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': UI.branchPick });
+    const center = svg('g', { class: 'mm-center' });
+    center.append(svg('rect', { x: 1, y: cy - ch / 2, width: cw, height: ch, rx: 14 }));
+    titleLines.forEach((line, i) => { const t = svg('text', { x: 1 + cw / 2, y: cy - ((titleLines.length - 1) * lineH) / 2 + i * lineH + 6, 'text-anchor': 'middle' }); t.textContent = line; center.append(t); });
+    branches.forEach((b, i) => {
+      const y = 8 + i * step, x = 286;
+      links.push(svg('path', { class: 'mm-link', d: `M${1 + cw} ${cy} C ${230} ${cy}, ${240} ${y + h / 2}, ${x} ${y + h / 2}` }));
+      nodes.push({ b, x, y, w: W - x - 1, h });
+    });
+    links.forEach(l => root.append(l));
+    root.append(center);
+  } else {
+    const h = large ? 62 : 52;
+    const step = large ? 74 : 64;
+    const W = 340, cw = W - 2, ch = titleLines.length * lineH + 24, top = 1;
+    const H = top + ch + 20 + branches.length * step;
+    root = svg('svg', { class: 'mindmap', viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': UI.branchPick });
+    const center = svg('g', { class: 'mm-center' });
+    center.append(svg('rect', { x: 1, y: top, width: cw, height: ch, rx: 14 }));
+    titleLines.forEach((line, i) => { const t = svg('text', { x: W / 2, y: top + 12 + i * lineH + (large ? 17 : 15), 'text-anchor': 'middle' }); t.textContent = line; center.append(t); });
+    branches.forEach((b, i) => {
+      const y = top + ch + 20 + i * step, x = 36;
+      links.push(svg('path', { class: 'mm-link', d: `M18 ${top + ch} V ${y + h / 2 - 10} Q 18 ${y + h / 2}, 28 ${y + h / 2} H ${x}` }));
+      nodes.push({ b, x, y, w: W - x - 1, h });
+    });
+    links.forEach(l => root.append(l));
+    root.append(center);
+  }
+  const labelMax = wide ? (large ? 11 : 14) : (large ? 12 : 16);
+  const groups = nodes.map(({ b, x, y, w, h }, i) => {
+    const g = svg('g', { class: 'mm-node', tabindex: 0, role: 'button', 'aria-pressed': String(b.branch_id === selected), 'aria-label': clean(b.label) });
+    g.append(svg('rect', { x, y, width: w, height: h, rx: h / 2 }));
+    const labelLines = wrapWords(b.label, labelMax, 2);
+    const bLineH = large ? 21 : 18;
+    labelLines.forEach((line, li) => {
+      const t = svg('text', { x: x + 20, y: y + h / 2 - ((labelLines.length - 1) * bLineH) / 2 + li * bLineH + 6 });
+      t.textContent = line;
+      g.append(t);
+    });
+    const choose = () => {
+      groups.forEach((other, j) => {
+        const on = j === i;
+        other.classList.toggle('is-on', on);
+        other.setAttribute('aria-pressed', String(on));
+        links[j].classList.toggle('is-on', on);
+      });
+      onPick(b.branch_id);
+    };
+    g.addEventListener('click', choose);
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
+    if (b.branch_id === selected) { g.classList.add('is-on'); links[i].classList.add('is-on'); }
+    root.append(g);
+    return g;
+  });
+  return root;
+}
+function draftBlock(p, d) {
+  const id = `draft-${String(d.draft_id).replace(/[^A-Za-z0-9_-]/g, '')}`;
+  const area = el('textarea', { id, spellcheck: 'false' });
+  // A4, CA6: 재렌더 시 미저장 초안 편집본(S.draftEdits)을 복원한다
+  area.value = S.draftEdits.has(d.draft_id) ? S.draftEdits.get(d.draft_id) : String(d.text || '');
+  const count = el('span', { class: 'draft-count' });
+  const paintCount = () => {
+    const n = [...area.value].length;
+    count.textContent = `${n.toLocaleString('ko-KR')} / ${DRAFT_MAX.toLocaleString('ko-KR')}${UI.draftCount}`;
+    count.classList.toggle('is-over', n > DRAFT_MAX);
+  };
+  area.addEventListener('input', () => {
+    S.draftEdits.set(d.draft_id, area.value);
+    paintCount();
+  });
+  paintCount();
+  const save = btn(C.catalystSaveEditBtn, async e => {
+    const sentText = area.value;
+    if ([...sentText].length > DRAFT_MAX) { toast(T.errDraftTooLong); return; }
+    const data = await catalystAction({ action: 'edit', proposal_id: p.proposal_id, draft_id: d.draft_id, edited_text: sentText }, e.currentTarget);
+    if (data && S.draftEdits.get(d.draft_id) === sentText) {
+      S.draftEdits.delete(d.draft_id);
+      renderCatalyst();
+    }
+  }, 'btn btn-strong');
+  const copy = btn(C.catalystCopyDraftBtn, async () => {
+    try { await navigator.clipboard.writeText(area.value); } catch {
+      area.select();
+      document.execCommand('copy');
+    }
+    toast(C.catalystCopied);
+  }, 'btn');
+  const used = btn(C.catalystMarkUsedBtn, async e => {
+    const sentText = area.value;
+    // human_confirmed: true는 서버가 이 단추를 누른 사람 확인으로 기록한다
+    const data = await catalystAction({ action: 'mark_used', proposal_id: p.proposal_id, draft_id: d.draft_id }, e.currentTarget);
+    if (data) {
+      if (!S.draftEdits.has(d.draft_id) || S.draftEdits.get(d.draft_id) === sentText) S.draftEdits.delete(d.draft_id);
+      toast(data.notice || C.catalystUsedDone);
+    }
+  }, 'btn', { disabled: d.used === true });
+  return el('section', { class: 'draft' },
+    el('label', { class: 'draft-title', for: id, text: `${C.catalystDraftHeading}: ${clean(d.title || p.title)}` }),
+    area, count,
+    el('div', { class: 'btn-row' }, save, copy, used),
+    el('p', { class: 'human-notice', text: C.catalystHumanNotice }));
+}
+
+// ── 통째 삭제(2단계 30초 유예) ──
+function setPendingWipe(pw) {
+  S.pendingWipe = pw && pw.wipe_id ? pw : null;
+  clearInterval(S.wipeTimer);
+  S.wipeTimer = 0;
+  if (!S.pendingWipe) return;
+  const remaining = Number.isFinite(pw.remaining_ms) ? pw.remaining_ms : Math.max(0, Date.parse(pw.grace_until) - Date.now());
+  S.wipeDeadline = Date.now() + Math.max(0, remaining || 0);
+  S.wipeTimer = setInterval(tickWipe, 250);
+}
+function remainingSeconds() { return Math.max(0, Math.ceil((S.wipeDeadline - Date.now()) / 1000)); }
+function countdownText() { return `${UI.remaining} ${String(remainingSeconds()).padStart(2, '0')}${UI.seconds}`; }
+function tickWipe() {
+  const left = remainingSeconds();
+  for (const node of document.querySelectorAll('[data-countdown]')) node.textContent = countdownText();
+  // CA13: 30초 만료 시 삭제 확정 단추와 유예 안내 문구를 즉시 전환한다
+  for (const node of document.querySelectorAll('[data-finalize]')) {
+    node.disabled = left > 0;
+    node.textContent = left > 0 ? T.wipeFinalizeBtn : UI.wipeFinalizeNow;
+  }
+  for (const node of document.querySelectorAll('[data-wipe-notice]')) {
+    node.textContent = left > 0 ? T.wipeGraceNotice : UI.wipeGraceExpired;
+  }
+  if (left <= 0) { clearInterval(S.wipeTimer); S.wipeTimer = 0; }
+}
+async function requestWipe(button) {
+  const data = await run(() => post('/wipe', { action: 'request', compartment: S.compartment }), button);
+  if (!data) return;
+  setPendingWipe(data.pending_wipe);
+  // A10: 서랍을 닫아도 잠금, 보호 상태가 즉시 보이게 로컬 잠금을 반영하고 서버 상태를 재조회한다
+  if (S.state) S.state.locked = true;
+  if (S.catalyst) S.catalyst.guarded = true;
+  toast(data.notice || T.wipeGraceNotice);
+  renderAll();
+  renderDrawer();
+  await refresh().catch(() => {});
+}
+async function cancelWipe(button) {
+  if (!S.pendingWipe) return;
+  const data = await run(() => post('/wipe', { action: 'cancel', compartment: S.compartment, wipe_id: S.pendingWipe.wipe_id }), button);
+  if (!data) return;
+  setPendingWipe(null);
+  await refresh().catch(handleError);
+  renderDrawer();
+}
+async function finalizeWipe(button) {
+  if (!S.pendingWipe || remainingSeconds() > 0) return;
+  const data = await run(() => post('/wipe', { action: 'finalize', compartment: S.compartment, wipe_id: S.pendingWipe.wipe_id }), button);
+  if (!data) return;
+  setPendingWipe(null);
+  clearStreams();
+  S.edu = null;
+  S.draftEdits.clear();
+  S.pickedBranches.clear();
+  await refresh().catch(handleError);
+  renderDrawer();
+  toast(UI.done);
+}
+
+// ── 맞춤 설정 서랍 ──
+function renderDrawer() {
+  const drawer = $('drawer');
+  const body = $('drawerBody');
+  const st = S.state;
+  // A8, CA10: 서랍 재렌더 전 포커스 키를 기억해 재렌더 뒤 초점을 복원한다
+  const hadFocus = !drawer.hidden && drawer.contains(document.activeElement);
+  const focusKey = hadFocus ? (document.activeElement?.dataset?.focusKey || document.activeElement?.id || null) : null;
+  body.replaceChildren();
+  if (!st) return;
+  const seg = (items, current, onPick, label, prefix) => el('div', { class: 'seg', role: 'group', 'aria-label': label },
+    items.map(([value, text]) => btn(text, e => onPick(value, e.currentTarget), '', { 'aria-pressed': String(current === value), 'data-focus-key': `${prefix}-${value}` })));
+
+  body.append(el('section', { class: 'section', id: 'drawer-compartment' },
+    el('h3', { class: 'section-title', text: UI.sectionCompartment }),
+    seg([['personal', T.compartmentPersonal], ['company', T.compartmentCompany]], S.compartment, switchCompartment, UI.sectionCompartment, 'comp')));
+
+  const honorific = st.persona?.honorific === 'casual' ? 'casual' : 'polite';
+  body.append(el('section', { class: 'section', id: 'drawer-tone' },
+    el('h3', { class: 'section-title', text: UI.sectionTone }),
+    seg([['polite', UI.polite], ['casual', UI.casual]], honorific, async (mode, button) => {
+      if (mode === honorific) return;
+      // 반말 전환은 이 단추를 직접 누른 명시 요청으로만 보낸다
+      const data = await run(() => post('/action', { type: 'set_honorific', compartment: S.compartment, mode, explicit_user_request: true }), button);
+      if (data) { applyState(data); toast(UI.done); }
+    }, UI.sectionTone, 'tone')));
+
+  if (st.age_status === 'adult' || st.age_status === 'unknown') {
+    const on = st.age_status === 'adult';
+    body.append(el('section', { class: 'section' },
+      el('h3', { class: 'section-title', text: UI.sectionAdult }),
+      on ? el('p', { class: 'section-note', text: UI.adultOn })
+        : el('div', { class: 'btn-row' }, btn(T.adultConfirmChip, async e => {
+          const data = await run(() => post('/action', { type: 'confirm_adult', compartment: S.compartment }), e.currentTarget);
+          if (data) { applyState(data); toast(UI.done); }
+        }, 'chip', { 'aria-pressed': 'false', 'data-focus-key': 'adult-confirm' }))));
+  }
+
+  body.append(el('section', { class: 'section' },
+    el('h3', { class: 'section-title', text: UI.sectionModel }),
+    el('p', { class: 'section-note', text: T.autoModelNote })));
+
+  const wipe = el('section', { class: 'section', id: 'drawer-wipe' }, el('h3', { class: 'section-title', text: UI.sectionWipe }));
+  if (S.pendingWipe) {
+    const expired = remainingSeconds() <= 0;
+    const fin = btn(expired ? UI.wipeFinalizeNow : T.wipeFinalizeBtn, e => finalizeWipe(e.currentTarget), 'btn danger', { 'data-finalize': '1', 'data-focus-key': 'wipe-finalize', disabled: !expired });
+    wipe.append(el('p', { class: 'note-text', 'data-wipe-notice': '1', text: expired ? UI.wipeGraceExpired : T.wipeGraceNotice }),
+      el('p', { class: 'countdown', 'data-countdown': '1', 'aria-live': 'off', text: countdownText() }),
+      el('div', { class: 'btn-row' }, btn(T.wipeCancelBtn, e => cancelWipe(e.currentTarget), 'btn btn-strong', { 'data-focus-key': 'wipe-cancel' }), fin));
+  } else {
+    wipe.append(el('div', { class: 'btn-row' }, btn(T.wipeRequestBtn, e => requestWipe(e.currentTarget), 'btn danger', { 'data-focus-key': 'wipe-request' })));
+  }
+  body.append(wipe);
+
+  body.append(el('section', { class: 'section' },
+    el('h3', { class: 'section-title', text: UI.sectionAccount }),
+    el('div', { class: 'btn-row' }, btn(T.logoutBtn, logout, 'btn btn-strong', { 'data-focus-key': 'logout' }))));
+
+  if (hadFocus) {
+    const target = (focusKey && (drawer.querySelector(`[data-focus-key="${CSS.escape ? CSS.escape(focusKey) : focusKey}"]`) || $(focusKey)))
+      || drawer.querySelector('[data-focus-key="wipe-cancel"]')
+      || $('drawerClose');
+    if (target && !target.disabled && typeof target.focus === 'function') target.focus();
+    else $('drawerClose').focus();
+  }
+}
+async function switchCompartment(next, button) {
+  if (next === S.compartment) return;
+  const prev = S.compartment;
+  abortListening();
+  await run(async () => {
+    S.compartment = next;
+    try {
+      clearStreams();
+      S.edu = null;
+      S.draftEdits.clear();
+      S.pickedBranches.clear();
+      await refresh();
+      if (S.vessel === 'education') renderEdu();
+      if (S.vessel === 'catalyst') renderCatalyst();
+    } catch (err) {
+      S.compartment = err?.code === 'COMPANY_ACCESS_REVOKED' ? 'personal' : prev;
+      if (err?.code === 'COMPANY_ACCESS_REVOKED') toast(T.errCompanyRevoked); else toast(errorText(err));
+      await refresh().catch(() => {});
+    }
+  }, button);
+  renderDrawer();
+}
+function openDrawer(focusSection = null) {
+  if (!S.state) return;
+  S.drawerReturn = document.activeElement;
+  renderDrawer();
+  $('drawer').hidden = false;
+  $('scrim').hidden = false;
+  $('settingsBtn').setAttribute('aria-expanded', 'true');
+  const target = focusSection ? $(`drawer-${focusSection}`) : null;
+  if (target) target.scrollIntoView({ block: 'start' });
+  $('drawerClose').focus();
+}
+function closeDrawer() {
+  if ($('drawer').hidden) return;
+  $('drawer').hidden = true;
+  $('scrim').hidden = true;
+  $('settingsBtn').setAttribute('aria-expanded', 'false');
+  const back = S.drawerReturn;
+  S.drawerReturn = null;
+  if (back && back.isConnected && typeof back.focus === 'function') back.focus();
+}
+function trapDrawer(event) {
+  if ($('drawer').hidden) return;
+  if (event.key === 'Escape') { event.preventDefault(); closeDrawer(); return; }
+  if (event.key !== 'Tab') return;
+  const items = [...$('drawer').querySelectorAll('button:not([disabled]), select, textarea, input, [tabindex="0"]')];
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  // A8, CA10: 초점이 서랍 바깥에 있더라도 Tab 입력을 서랍 안으로 가둔다
+  if (!$('drawer').contains(document.activeElement)) { event.preventDefault(); (event.shiftKey ? last : first).focus(); return; }
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+}
+
+// ── 묶기 ──
+function wire() {
+  applyLook();
+  // GA1: /motif/?login=failed 복귀 시 로그인 실패 안내를 표시하고 주소를 정리한다
+  if (new URLSearchParams(window.location.search).get('login') === 'failed') {
+    S.loginFailed = true;
+    try { window.history.replaceState(null, '', '/motif/'); } catch { /* ignore */ }
+  }
+  $('ephemeral').addEventListener('change', event => {
+    if (!S.state?.e2e_sealed_local_only) S.userEphemeral = Boolean(event.currentTarget.checked);
+  });
+  $('largeTextBtn').addEventListener('click', () => {
+    localStorage.setItem('motif.largeText', document.documentElement.dataset.largeText === '1' ? '0' : '1');
+    applyLook();
+    if (S.vessel === 'catalyst') renderCatalyst();
+    saveLook();
+  });
+  $('themeBtn').addEventListener('click', () => {
+    localStorage.setItem('motif.theme', document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+    applyLook();
+    saveLook();
+  });
+  $('settingsBtn').addEventListener('click', () => openDrawer());
+  $('settingsBtn').setAttribute('aria-expanded', 'false');
+  $('drawerClose').addEventListener('click', closeDrawer);
+  $('scrim').addEventListener('click', closeDrawer);
+  document.addEventListener('keydown', trapDrawer);
+  $('loginBtn').addEventListener('click', login);
+  for (const tab of document.querySelectorAll('.tab')) {
+    tab.addEventListener('click', () => setVessel(tab.dataset.vessel));
+    tab.addEventListener('keydown', onTabKey);
+  }
+  $('orb').addEventListener('click', toggleListening);
+  $('composer').addEventListener('submit', event => {
+    event.preventDefault();
+    const input = $('textInput');
+    const text = input.value;
+    if (!text.trim()) return;
+    sendTurn(text, { inputMode: 'text', restoreInput: true });
+  });
+  $('textInput').addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('composer').requestSubmit(); }
+  });
+  let wasWide = window.matchMedia('(min-width: 640px)').matches;
+  window.addEventListener('resize', () => {
+    const wide = window.matchMedia('(min-width: 640px)').matches;
+    if (wide !== wasWide) { wasWide = wide; if (S.vessel === 'catalyst') renderCatalyst(); }
+  });
+  boot();
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();

@@ -8,11 +8,16 @@ import {
   MOTIF_DOMAINS,
   MOTIF_GUIDE_DOMAINS,
   MOTIF_INTENT_LABELS,
+  MOTIF_CATALYST_DRAFT_MAX,
+  MOTIF_CODE_TEXT,
+  MOTIF_PHASE3_TEXT,
   MOTIF_TABS,
+  buildCatalystScene,
   buildMotifScene,
   isMotifIssuedCredAlive,
   motifCategoryLabel,
   motifCleanText,
+  motifCatalystSay,
   motifCodeSay,
   motifPassphraseIssue,
   motifOverlaySlotLabel,
@@ -75,6 +80,8 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       syncing: false,
       remoteDest: 'gemini_web',
       remoteIssued: null, // 시크릿이 없는 표시용 정보만(서버 주소, 클라이언트 ID, 시크릿 보유 여부)
+      catalystBranch: {}, // 제안별로 고른 갈래(proposalId -> branchId)
+      catalystEdits: {}, // 아직 반영하지 않은 초안 수정본(draftId -> text)
       snapshot: null,
       busy: false,
       fail: '',
@@ -672,6 +679,264 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     return frag;
   }
 
+  // ── 3단계: 제안과 초안 탭(설계서 2-3절, 5-1절) ──
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs = {}) {
+    const n = typeof doc.createElementNS === 'function' ? doc.createElementNS(SVG_NS, tag) : doc.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    return n;
+  }
+  const clipText = (text, max) => {
+    const chars = [...String(text || '')];
+    return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
+  };
+
+  // CA4: 좁은 폭(< 520px)에서는 세로 배치 마인드맵 viewBox로 전환해 14px 가독 글자를 지킨다
+  const narrowMql = typeof doc.defaultView?.matchMedia === 'function' ? doc.defaultView.matchMedia('(max-width: 520px)') : null;
+  const isNarrowMap = () => (narrowMql ? Boolean(narrowMql.matches) : (Number(doc.defaultView?.innerWidth) > 0 && Number(doc.defaultView.innerWidth) < 520));
+  const onNarrowChange = () => { if (openFlag && st.tab === 'catalyst') paint(); };
+  if (narrowMql && typeof narrowMql.addEventListener === 'function') narrowMql.addEventListener('change', onNarrowChange);
+
+  // 중심 제안 노드 1개와 3갈래 노드를 1px 헤어라인 곡선으로 잇는다. viewBox 기준으로 줄어들어 가로 넘침이 없다
+  function buildCatalystMap(p) {
+    const rows = p.branches.length ? p.branches : [];
+    if (isNarrowMap()) {
+      const W = 340;
+      const H = 96 + Math.max(1, rows.length) * 60 + 8;
+      const svg = svgEl('svg', {
+        class: 'sm-cat-map sm-cat-map-narrow',
+        viewBox: `0 0 ${W} ${H}`,
+        preserveAspectRatio: 'xMidYMid meet',
+        role: 'img',
+        'aria-label': `${p.title} 3갈래 계획`,
+        focusable: 'false',
+      });
+      const cx = 12;
+      const cy = 10;
+      const cw = 316;
+      const ch = 52;
+      const bx = 28;
+      const bw = 300;
+      const bh = 48;
+      rows.forEach((b, i) => {
+        const y = 96 + i * 60 + bh / 2;
+        svg.append(svgEl('path', {
+          class: `sm-cat-edge${b.selected ? ' on' : ''}`,
+          d: `M20 ${cy + ch} C20 ${y} 20 ${y} ${bx} ${y}`,
+          fill: 'none',
+          'vector-effect': 'non-scaling-stroke',
+        }));
+      });
+      const center = svgEl('g', { class: 'sm-cat-node center' });
+      center.append(svgEl('rect', { x: cx, y: cy, width: cw, height: ch, rx: 12, 'vector-effect': 'non-scaling-stroke' }));
+      const ct = svgEl('text', { x: cx + cw / 2, y: cy + ch / 2 + 5, 'text-anchor': 'middle' });
+      ct.textContent = clipText(p.title, 20);
+      center.append(ct);
+      svg.append(center);
+      rows.forEach((b, i) => {
+        const y = 96 + i * 60 + bh / 2;
+        const g = svgEl('g', { class: `sm-cat-node${b.selected ? ' on' : ''}` });
+        g.append(svgEl('rect', { x: bx, y: y - bh / 2, width: bw, height: bh, rx: 10, 'vector-effect': 'non-scaling-stroke' }));
+        const t = svgEl('text', { x: bx + 14, y: y + 5 });
+        t.textContent = `${i + 1}. ${clipText(b.label, 18)}`;
+        g.append(t);
+        svg.append(g);
+      });
+      return svg;
+    }
+    const W = 640;
+    const H = 204;
+    const svg = svgEl('svg', {
+      class: 'sm-cat-map',
+      viewBox: `0 0 ${W} ${H}`,
+      preserveAspectRatio: 'xMidYMid meet',
+      role: 'img',
+      'aria-label': `${p.title} 3갈래 계획`,
+      focusable: 'false',
+    });
+    const cx = 16;
+    const cw = 212;
+    const ch = 60;
+    const cy = H / 2 - ch / 2;
+    const bx = 392;
+    const bw = 232;
+    const bh = 48;
+    const ys = rows.map((_, i) => (rows.length === 1 ? H / 2 : 30 + i * ((H - 60) / Math.max(1, rows.length - 1))));
+    rows.forEach((b, i) => {
+      const y = ys[i];
+      svg.append(svgEl('path', {
+        class: `sm-cat-edge${b.selected ? ' on' : ''}`,
+        d: `M${cx + cw} ${H / 2} C${(cx + cw + bx) / 2} ${H / 2} ${(cx + cw + bx) / 2} ${y} ${bx} ${y}`,
+        fill: 'none',
+        'vector-effect': 'non-scaling-stroke',
+      }));
+    });
+    const center = svgEl('g', { class: 'sm-cat-node center' });
+    center.append(
+      svgEl('rect', { x: cx, y: cy, width: cw, height: ch, rx: 12, 'vector-effect': 'non-scaling-stroke' }),
+    );
+    const ct = svgEl('text', { x: cx + cw / 2, y: H / 2 + 5, 'text-anchor': 'middle' });
+    ct.textContent = clipText(p.title, 15);
+    center.append(ct);
+    svg.append(center);
+    rows.forEach((b, i) => {
+      const y = ys[i];
+      const g = svgEl('g', { class: `sm-cat-node${b.selected ? ' on' : ''}` });
+      g.append(svgEl('rect', { x: bx, y: y - bh / 2, width: bw, height: bh, rx: 10, 'vector-effect': 'non-scaling-stroke' }));
+      const t = svgEl('text', { x: bx + 16, y: y + 5 });
+      t.textContent = `${i + 1}. ${clipText(b.label, 13)}`;
+      g.append(t);
+      svg.append(g);
+    });
+    return svg;
+  }
+
+  function buildCatalystDraft(p, cv, sc) {
+    const d = p.draft;
+    const box = el('div', 'sm-cat-draft');
+    box.append(el('h3', 'sm-h3', cv.labels.draftHeading), el('p', 'sm-dim', d.title));
+    const ta = doc.createElement('textarea');
+    ta.className = 'sm-draft';
+    ta.value = d.text;
+    // A1 · CA3: UTF-16 단위 maxLength는 이모지 4,000자를 자르므로 설정하지 않고 코드 포인트 기준으로만 검증한다
+    ta.rows = 10;
+    ta.spellcheck = false;
+    ta.setAttribute('aria-label', `${cv.labels.draftHeading} 편집`);
+    ta.dataset.fxF = `catalyst-draft-${d.draftId}`;
+    const count = el('span', `sm-dim sm-draft-count${d.tooLong ? ' block' : ''}`, d.countLine);
+    ta.addEventListener('input', () => {
+      // 입력 중에는 다시 그리지 않는다(커서 보존). 수정본과 글자 수만 바로 맞춘다
+      st.catalystEdits = { ...st.catalystEdits, [d.draftId]: ta.value };
+      const n = [...ta.value].length;
+      count.textContent = `${n.toLocaleString('en-US')} / 4,000자`;
+      count.className = `sm-dim sm-draft-count${n > MOTIF_CATALYST_DRAFT_MAX ? ' block' : ''}`;
+    });
+    const foot = el('div', 'sm-draft-foot');
+    foot.append(count);
+    if (d.editCount > 0) foot.append(el('span', 'sm-dim', `수정 ${d.editCount}회 반영`));
+    const acts = el('div', 'sm-row-acts');
+    acts.append(
+      btn(cv.labels.saveEdit, 'catalyst-save', d.draftId, 'sm-ghost', !d.canSave),
+      btn(cv.labels.copyDraft, 'catalyst-copy', d.draftId, 'sm-ghost', !d.canCopy),
+      btn(cv.labels.markUsed, 'catalyst-used', d.draftId, 'sm-ghost', !d.canMarkUsed),
+    );
+    box.append(ta, foot, acts, el('p', 'sm-cat-notice', cv.humanNotice));
+    return box;
+  }
+
+  function buildCatalystTab(sc) {
+    const frag = el('div', 'sm-body');
+    const cv = sc.catalystView || buildCatalystScene(sc.snap, st);
+    const head = el('section', 'sm-sec');
+    const headRow = el('div', 'sm-sec-head');
+    headRow.append(el('h2', 'sm-h2', cv.heading), btn(cv.refreshLabel, 'catalyst-refresh', '', 'sm-pill-sm', !cv.canRefresh));
+    head.append(headRow, el('p', 'sm-note', cv.note));
+    if (cv.bannerText) {
+      const bar = el('div', `sm-banner${cv.bannerWarn ? ' warn' : ''}`);
+      bar.dataset.catBanner = cv.bannerKey;
+      bar.append(el('p', 'sm-banner-t', cv.bannerText));
+      head.append(bar);
+    }
+    frag.append(head);
+
+    for (const p of cv.proposals) {
+      const sec = el('section', 'sm-sec sm-cat-card');
+      sec.dataset.proposalId = p.proposalId;
+      sec.append(el('h2', 'sm-h2', p.title));
+      const facts = el('dl', 'sm-cat-facts');
+      const fact = (k, v) => { if (!v) return; facts.append(el('dt', 'sm-key', k), el('dd', 'sm-val', v)); };
+      fact(cv.labels.reason, p.reasonLine);
+      fact(cv.labels.meta, p.metaLine);
+      fact(cv.labels.done, p.doneCriteria);
+      sec.append(facts, el('p', 'sm-note', cv.mapPrompt), buildCatalystMap(p));
+
+      const pick = el('div', 'sm-cat-branches');
+      pick.setAttribute('role', 'group');
+      pick.setAttribute('aria-label', `${p.title} 갈래 선택`);
+      p.branches.forEach((b, i) => {
+        const bb = btn(`${i + 1}. ${b.label}`, 'catalyst-branch', `${p.proposalId}|${b.branchId}`, `sm-chip sm-wrap${b.selected ? ' active' : ''}`, sc.busy);
+        bb.setAttribute('aria-pressed', String(b.selected));
+        pick.append(bb);
+      });
+      sec.append(pick);
+      const chosen = p.branches.find(b => b.selected);
+      if (chosen) {
+        const detail = el('div', 'sm-cat-branch');
+        detail.append(el('p', 'sm-prompt', chosen.summary));
+        if (chosen.steps.length) {
+          const ol = el('ol', 'sm-cat-steps');
+          for (const step of chosen.steps) ol.append(el('li', '', step));
+          detail.append(ol);
+        }
+        sec.append(detail);
+      }
+      const acts = el('div', 'sm-row-acts');
+      acts.append(
+        btn(cv.labels.accept, 'catalyst-accept', p.proposalId, 'sm-ghost', !p.canAccept),
+        btn(cv.labels.dismiss, 'catalyst-dismiss', p.proposalId, 'sm-link', !p.canDismiss),
+      );
+      sec.append(acts);
+      if (p.draft) sec.append(buildCatalystDraft(p, cv, sc));
+      frag.append(sec);
+    }
+    return frag;
+  }
+
+  function findCatalystDraft(draftId) {
+    const cv = buildCatalystScene(st.snapshot, st);
+    for (const p of cv.proposals) if (p.draft && p.draft.draftId === draftId) return { proposal: p, draft: p.draft };
+    return null;
+  }
+
+  // 수정본이 있으면 반영한다. 성공 또는 바꿀 것이 없으면 true
+  async function saveCatalystDraft(draftId, { note = true } = {}) {
+    const hit = findCatalystDraft(draftId);
+    if (!hit) { st.live = MOTIF_CODE_TEXT.PROPOSAL_NOT_FOUND; paint(); return false; }
+    const text = hit.draft.text;
+    if (!hit.draft.dirty) {
+      if (note) { st.live = '바뀐 내용이 없습니다.'; paint(); }
+      return true;
+    }
+    // A1 · CA3: 코드 포인트 기준으로만 4,000자 상한을 검사한다(이모지 포함 4,000자 정상 통과)
+    if ([...text].length > MOTIF_CATALYST_DRAFT_MAX) {
+      st.live = MOTIF_CODE_TEXT.DRAFT_TOO_LONG;
+      paint();
+      return false;
+    }
+    const r = await callAct('editCatalystDraft', { proposalId: hit.proposal.proposalId, draftId, editedText: text }, {
+      successNote: note ? '수정 내용을 반영했습니다.' : '',
+      say: motifCatalystSay,
+    });
+    if (r?.ok) {
+      // A3 · CA2: 요청 도중 사용자가 추가로 입력한 내용이 있으면 덮어 지우지 않고 보존한다
+      if (st.catalystEdits[draftId] === text) {
+        const { [draftId]: _done, ...rest } = st.catalystEdits;
+        st.catalystEdits = rest;
+      }
+      paint();
+      return true;
+    }
+    return false;
+  }
+
+  async function copyCatalystDraft(draftId) {
+    const hit = findCatalystDraft(draftId);
+    if (!hit) return;
+    const g = gen;
+    const clip = doc.defaultView?.navigator?.clipboard;
+    const writeText = clip?.writeText;
+    if (typeof writeText !== 'function') {
+      st.live = '이 환경에서는 자동 복사가 지원되지 않습니다. 초안 칸에서 직접 복사해 주세요.';
+      paint();
+      return;
+    }
+    let ok = false;
+    try { await writeText.call(clip, hit.draft.text); ok = true; } catch { ok = false; }
+    if (g !== gen || !openFlag) return;
+    st.live = ok ? MOTIF_PHASE3_TEXT.catalystCopied : '복사하지 못했습니다. 다시 눌러 주세요.';
+    paint();
+  }
+
   function buildSyncSection(sc) {
     const sv = sc.syncView;
     const ev = sc.encryptionView;
@@ -870,7 +1135,9 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       ? buildGuideTab(sc)
       : sc.tab === 'connect'
         ? buildConnectTab(sc)
-        : buildPersonaTab(sc);
+        : sc.tab === 'catalyst'
+          ? buildCatalystTab(sc)
+          : buildPersonaTab(sc);
 
     return [header, tabBar, ...banners, body, acts];
   }
@@ -883,7 +1150,8 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
   const paint = () => {
     if (!openFlag) return;
     const active = doc.activeElement;
-    const scene = buildMotifScene(st);
+    const baseScene = buildMotifScene(st);
+    const scene = st.tab === 'catalyst' ? { ...baseScene, narrowMap: isNarrowMap() } : baseScene;
     const mode = scene?.encryptionView?.mode ?? null;
     const comp = st.snapshot?.compartment_id ?? null;
     // FA2: 모드가 같아도(둘 다 enable) 칸이 바뀌면 다른 칸의 복구 암호가 넘어가지 않게 비운다
@@ -971,7 +1239,7 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     return r?.ok === true;
   }
 
-  async function callAct(action, payload, { successNote = '', clearField = null } = {}) {
+  async function callAct(action, payload, { successNote = '', clearField = null, say = motifCodeSay } = {}) {
     const g = gen;
     const seq = ++reqSeq;
     // GA3: 별도 compartmentId가 없으면 현재 화면이 확인 중인 칸을 명시 전달해 칸 어긋남 0건 보장!
@@ -1025,7 +1293,7 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       if (clearField) st[clearField] = '';
       if (successNote) st.live = successNote;
     } else {
-      st.live = motifCodeSay(r);
+      st.live = say(r);
       // 동기화 실패 응답에도 최신 스냅샷이 함께 오면 상태 표시(동기화 오류 등)를 갱신한다
       if (r && r.compartment_id && r.sync_state && r.compartment_id === st.snapshot?.compartment_id) {
         const { ok: _ok, code: _code, message: _msg, ...rest } = r;
@@ -1065,6 +1333,68 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       return;
     }
     if (a === 'domain') { st.domainId = arg; paint(); return; }
+    // 3단계: 제안과 초안
+    if (a === 'catalyst-refresh') {
+      const r = await callAct('generateCatalyst', {}, { say: motifCatalystSay });
+      if (r?.ok) {
+        const res = r.catalyst_result || {};
+        const T = MOTIF_PHASE3_TEXT;
+        const hasProposals = buildCatalystScene(st.snapshot, st).proposals.length > 0;
+        // A2 · CA1: 이미 활성 제안이 있는데 새로 생성된 건이 0이면 빈 상태 안내 대신 추가 제안 없음 안내를 낸다
+        st.live = res.generated > 0
+          ? `맞춤 제안 ${res.generated}건을 준비했습니다.`
+          : res.weekly_cap_reached
+            ? (hasProposals ? T.catalystWeeklyCap : T.catalystWeeklyCapEmpty)
+            : (hasProposals ? '지금은 새로 추가할 맞춤 제안이 없습니다.' : T.catalystEmpty);
+        paint();
+      }
+      return;
+    }
+    if (a === 'catalyst-branch') {
+      const [pid, bid] = String(arg).split('|');
+      if (pid && bid) { st.catalystBranch = { ...st.catalystBranch, [pid]: bid }; paint(); }
+      return;
+    }
+    if (a === 'catalyst-accept') {
+      const p = buildCatalystScene(st.snapshot, st).proposals.find(x => x.proposalId === arg);
+      if (!p || !p.selectedBranchId) { st.live = MOTIF_CODE_TEXT.PROPOSAL_NOT_FOUND; paint(); return; }
+      await callAct('acceptCatalyst', { proposalId: p.proposalId, branchId: p.selectedBranchId }, {
+        successNote: '고른 갈래로 초안을 만들었습니다.',
+        say: motifCatalystSay,
+      });
+      return;
+    }
+    if (a === 'catalyst-dismiss') {
+      const r = await callAct('dismissCatalyst', { proposalId: arg }, { successNote: '이번 제안은 넘겼습니다.', say: motifCatalystSay });
+      if (r?.ok) {
+        const { [arg]: _drop, ...rest } = st.catalystBranch;
+        st.catalystBranch = rest;
+        paint();
+      }
+      return;
+    }
+    if (a === 'catalyst-save') { await saveCatalystDraft(arg); return; }
+    if (a === 'catalyst-copy') { await copyCatalystDraft(arg); return; }
+    if (a === 'catalyst-used') {
+      const hit = findCatalystDraft(arg);
+      if (!hit) { st.live = MOTIF_CODE_TEXT.PROPOSAL_NOT_FOUND; paint(); return; }
+      // 반영하지 않은 수정본이 있으면 먼저 반영한 뒤 실제 사용을 기록한다(사람이 직접 누른 확인만 보낸다)
+      if (hit.draft.dirty && !(await saveCatalystDraft(arg, { note: false }))) return;
+      const sentEdit = st.catalystEdits[arg];
+      const r = await callAct('markCatalystUsed', { proposalId: hit.proposal.proposalId, draftId: arg, humanConfirmed: true }, {
+        successNote: MOTIF_PHASE3_TEXT.catalystUsedDone,
+        say: motifCatalystSay,
+      });
+      if (r?.ok) {
+        // A3 · CA2: 응답 대기 중 새 입력이 생겼으면 보존한다
+        if (st.catalystEdits[arg] === sentEdit) {
+          const { [arg]: _done, ...rest } = st.catalystEdits;
+          st.catalystEdits = rest;
+        }
+        paint();
+      }
+      return;
+    }
     if (a === 'guide-domain') { st.guideDomain = arg; paint(); return; }
     if (a === 'preview-intent') { st.previewIntent = arg; st.previewResult = null; paint(); return; }
     if (a === 'open-wipe-confirm') { st.wipeConfirmOpen = true; paint(); return; }
@@ -1093,10 +1423,15 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       st.overlayValue = '';
       st.directText = '';
       st.previewSummary = '';
-      // P2-1: 시크릿은 미리 지우지 않는다. 전환이 성공하면 syncSelectionsToSnapshot이 칸 불일치로 지우고, 실패하면 그대로 둔다
+      // P2-1 · CA6: 시크릿과 촉매 갈래 · 수정본은 전환 성공 뒤에만 비운다(실패 시 작업 중이던 수정본 보존)
       const r = await callAct('setCompartment', { compartmentId: arg });
-      // P1-2(F1): AI 연결 탭 안에서 칸을 바꾸면 그 칸의 원격 목록을 조용히 다시 읽는다
-      if (r?.ok && st.tab === 'connect') await refreshRemoteQuietly();
+      if (r?.ok) {
+        st.catalystBranch = {};
+        st.catalystEdits = {};
+        paint();
+        // P1-2(F1): AI 연결 탭 안에서 칸을 바꾸면 그 칸의 원격 목록을 조용히 다시 읽는다
+        if (st.tab === 'connect') await refreshRemoteQuietly();
+      }
       return;
     }
     if (a === 'pick-category') {
@@ -1471,6 +1806,7 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       back = null;
       close();
       unwatch();
+      if (narrowMql && typeof narrowMql.removeEventListener === 'function') narrowMql.removeEventListener('change', onNarrowChange);
       dialog.removeEventListener('cancel', onCancel);
       dialog.remove();
     },

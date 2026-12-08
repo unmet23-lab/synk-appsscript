@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "mode": "ai-direct",
+  "title": "NOCTIN 첫 데뷔 티저 — After Effects 2027 32bpc Linear 블루아워 시네마 마감",
+  "comp": {
+    "name": "NOCTIN_DEBUT_TEASER",
+    "width": 1080,
+    "height": 1920,
+    "fps": 24,
+    "bgColor": [
+      0.03,
+      0.04,
+      0.06
+    ]
+  },
+  "clips": [
+    {
+      "id": "NOCTIN_MASTER",
+      "file": "../remotion/out/assembled_raw.mp4",
+      "inSec": 0,
+      "outSec": 21.803
+    }
+  ],
+  "texts": [],
+  "endcard": null,
+  "effects": {
+    "vignette": {
+      "enabled": true,
+      "amount": 0.08,
+      "featherPx": 460
+    }
+  },
+  "output": {
+    "file": "NOCTIN_TEASER_AE.mov",
+    "renderSettingsTemplate": "Best Settings",
+    "outputModuleTemplate": "High Quality"
+  }
+}

@@ -811,7 +811,8 @@ test('CA15 · GA17: 동봉 motif-node 심볼릭 링크 · 변조 해시 거부, 
     write('assets/synthetic.txt', 'asset');
     const core = path.join(dir, 'packages', 'motif', 'src');
     fs.mkdirSync(core, { recursive: true });
-    for (const name of ['index.mjs', 'constants.mjs', 'gate.mjs', 'persona.mjs', 'ledger.mjs', 'explore.mjs', 'mcp-handler.mjs', 'sync.mjs', 'eval-phase0.mjs']) {
+    // GA10: MOTIF_CORE_REQUIRED 13파일(3단계 catalyst · edu-adapter · voice-vessel 포함). compiler.mjs는 아래에서 따로 쓴다
+    for (const name of ['index.mjs', 'constants.mjs', 'gate.mjs', 'persona.mjs', 'ledger.mjs', 'explore.mjs', 'mcp-handler.mjs', 'sync.mjs', 'eval-phase0.mjs', 'catalyst.mjs', 'edu-adapter.mjs', 'voice-vessel.mjs']) {
       fs.writeFileSync(path.join(core, name), 'export {};\n');
     }
     fs.writeFileSync(path.join(core, 'compiler.mjs'), 'export const synthetic = 1;\n');

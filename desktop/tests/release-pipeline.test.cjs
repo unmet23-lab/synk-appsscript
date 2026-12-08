@@ -60,10 +60,10 @@ test('incomplete or mismatched Signal results cannot produce a release artifact'
   for(const [name,mutate]of cases)await t.test(name,t=>{const f=signalFixture(t);mutate(f);assert.throws(f.verify,/Signal /);});
 });
 
-// ── 3회차 검수 회귀(GA27 모티프 코어 10개 전수 동결 · GA26 · CA10 공식 Node 아카이브 자동 준비) ──
-const MOTIF_CORE_FILES=['index.mjs','constants.mjs','gate.mjs','persona.mjs','ledger.mjs','compiler.mjs','explore.mjs','mcp-handler.mjs','sync.mjs','eval-phase0.mjs'];
+// ── 3회차 검수 회귀(GA27 · GA10 모티프 코어 13개 전수 동결 · GA26 · CA10 공식 Node 아카이브 자동 준비) ──
+const MOTIF_CORE_FILES=['index.mjs','constants.mjs','gate.mjs','persona.mjs','ledger.mjs','compiler.mjs','explore.mjs','mcp-handler.mjs','sync.mjs','eval-phase0.mjs','catalyst.mjs','edu-adapter.mjs','voice-vessel.mjs'];
 function motifFixture(t,{omit=null}={}){const f=fixture(t),core=path.join(f.source,'..','packages','motif','src');fs.mkdirSync(core,{recursive:true});fs.writeFileSync(path.join(f.source,'src','solio-motif-mcp-server.cjs'),'// synthetic server\n');for(const name of MOTIF_CORE_FILES)if(name!==omit)fs.writeFileSync(path.join(core,name),'export const synthetic = 1;\n');return f;}
-test('GA27: 동결은 index.mjs가 내보내는 eval-phase0.mjs까지 모티프 코어 10개 파일이 모두 있어야 한다',t=>{
+test('GA27 · GA10: 동결은 index.mjs가 내보내는 eval-phase0.mjs와 3단계 catalyst · edu-adapter · voice-vessel까지 모티프 코어 13개 파일이 모두 있어야 한다',t=>{
   const {MOTIF_CORE_REQUIRED}=require('../tools/freeze-platform-release.cjs');
   assert.deepEqual([...MOTIF_CORE_REQUIRED].sort(),[...MOTIF_CORE_FILES].sort());
   // D3: 상수끼리만 비교하지 않는다. 실제 packages/motif/src의 .mjs 전체 목록과 동결 필수 목록이 같아야 한다
@@ -77,6 +77,12 @@ test('GA27: 동결은 index.mjs가 내보내는 eval-phase0.mjs까지 모티프 
   assert.equal(fs.existsSync(missing.output),false,'출력 폴더를 만들기 전에 멈춘다');
   const ok=motifFixture(t);freeze(ok);
   assert.ok(fs.existsSync(path.join(ok.output,'source','src','motif-core','eval-phase0.mjs')));
+  assert.equal(MOTIF_CORE_REQUIRED.length,13);
+  for(const name of ['catalyst.mjs','edu-adapter.mjs','voice-vessel.mjs']){
+    const lacking=motifFixture(t,{omit:name});
+    assert.throws(()=>freeze(lacking),new RegExp('missing '+name.replace('.','\\.')));
+    assert.ok(fs.existsSync(path.join(ok.output,'source','src','motif-core',name)),name+' must be frozen into motif-core');
+  }
 });
 function tarEntry(name,data){const header=Buffer.alloc(512,0);header.write(name,0,100,'utf8');header.write('0000755\0',100);header.write('0000000\0',108);header.write('0000000\0',116);header.write(data.length.toString(8).padStart(11,'0')+'\0',124);header.write('00000000000\0',136);header.write('        ',148);header.write('0',156);header.write('ustar\0',257);header.write('00',263);let sum=0;for(const b of header)sum+=b;header.write(sum.toString(8).padStart(6,'0')+'\0 ',148);return Buffer.concat([header,data,Buffer.alloc((512-(data.length%512))%512,0)]);}
 test('GA26 · CA10: --motif-node-archive 없이도 공식 핀 아카이브를 out 아래로 내려받아 핀 대조 · 단일 바이너리 추출 · 검증 뒤 동봉한다',async t=>{

@@ -1,5 +1,5 @@
 // PULSE AI 모델 고르기(캐스팅북)를 만든다. 사용: node build-site.cjs
-// 결과: site/index.html(홈페이지용 전체 문서), site/artifact.html(claude.ai 보기용), site/img, site/video
+// 결과: site/index.html(홈페이지용 전체 문서), site/en/index.html(영문판, 미디어는 /pulse/casting/ 공유), site/artifact.html(claude.ai 보기용), site/img, site/video
 // 원본: roster-v2.json(모델) · catalog.json(고르기 설정·모델별 추가 자료) · 명세서/<코드>_<이름>.json(완성 명세서)
 // 원본 사진(raw/)이 없는 PC에서는 이미 만든 site/img 파일을 그대로 쓴다. 둘 다 없으면 그 컷만 빠진다.
 // 견본 목소리는 11-03부터 사이트에 싣지 않는다(유호님 「둘 다 전부 빼기」 — 실제 광고 목소리는 장면마다 연기로 따로 만들어
@@ -59,22 +59,22 @@ const EN_NAME = {
   F12: 'KARIN', F13: 'REA', F14: 'RUI', F15: 'BONNIE', M11: 'TAEHYUK', M12: 'KYLE', M13: 'JAYDEN', M14: 'DOHA',
 };
 const CLEAN_GROUPS = {
-  OPALIN: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 22%',
-    line: '맑은 빛과 네 가지 색이 어우러진 4인조 걸그룹',
-    why: '윤슬을 리더로 실버 라벤더 톤의 세린, 햇살 같은 글로벌 보컬 미아, 트윈 브레이드 막내 소이가 모인 영 팝 걸그룹입니다. 펄 화이트와 아이스 블루, 작은 오팔 포인트로 팀을 묶고 네 사람의 얼굴과 실루엣을 또렷하게 나눴습니다.',
-    look: '펄 화이트와 아이스 블루 쿨 스트리트, 오팔 포인트, 4인 4색 실루엣' },
   RIVET: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 24%',
     line: '한눈에 시선을 고정하는 서울 록 스트리트 걸크러시 4인조',
     why: '아이스 백금발 냉미녀 카린, 혼혈 록 디바 레아, 칠흑 울프컷 무쌍 루이, 히피 컬리펌 주근깨 막내 보니로 구성한 걸그룹입니다. 생지 데님과 블랙 레더, 실버 메탈 리벳 포인트로 뚜렷한 네 가지 온도를 대비시킵니다.',
     look: '블랙 레더와 생지 데님, 실버 메탈 리벳, 네 가지 상반된 헤어와 무드' },
-  SWELL: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 22%',
-    line: '밀려오는 스무 살의 파도, 네 색이 부딪쳐 커지는 청춘 팝 크루',
-    why: '스웰 블루와 워시드 데님, 크림 톤을 바탕으로 각자의 개성과 실루엣을 또렷하게 세운 보이그룹입니다. 글로벌 하이틴 리더 노아부터 장발 비주얼 시우, 무쌍 래퍼 재윤, 안경 프로듀서 유찬까지 한눈에 구분됩니다.',
-    look: '스웰 블루와 워시드 데님, 멤버마다 완전히 다른 실루엣과 헤어' },
   NOCTIN: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 20%',
     line: '밤의 공기를 닮은 4인조 하이패션 보이그룹',
     why: '깊은 밤빛과 절제된 실루엣으로 선명한 어른미를 완성한 보이그룹입니다. 클래식한 리더 태혁부터 혼혈 비주얼 카일, 백금발 래퍼 제이든, 은테 안경 프로듀서 도하까지 하이엔드 화보와 럭셔리 캠페인에 맞춰 네 멤버의 인상을 서로 다르게 설계했습니다.',
     look: '딥 옵시디언과 문라이트 실버, 미니멀 테일러드 수트와 하이패션 레더' },
+  OPALIN: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 22%',
+    line: '맑은 빛과 네 가지 색이 어우러진 4인조 걸그룹',
+    why: '윤슬을 리더로 실버 라벤더 톤의 세린, 햇살 같은 글로벌 보컬 미아, 트윈 브레이드 막내 소이가 모인 영 팝 걸그룹입니다. 펄 화이트와 아이스 블루, 작은 오팔 포인트로 팀을 묶고 네 사람의 얼굴과 실루엣을 또렷하게 나눴습니다.',
+    look: '펄 화이트와 아이스 블루 쿨 스트리트, 오팔 포인트, 4인 4색 실루엣' },
+  SWELL: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 22%',
+    line: '밀려오는 스무 살의 파도, 네 색이 부딪쳐 커지는 청춘 팝 크루',
+    why: '스웰 블루와 워시드 데님, 크림 톤을 바탕으로 각자의 개성과 실루엣을 또렷하게 세운 보이그룹입니다. 글로벌 하이틴 리더 노아부터 장발 비주얼 시우, 무쌍 래퍼 재윤, 안경 프로듀서 유찬까지 한눈에 구분됩니다.',
+    look: '스웰 블루와 워시드 데님, 멤버마다 완전히 다른 실루엣과 헤어' },
 };
 const noDot = (s) => String(s ?? '').replace(/\s*·\s*/g, ', ');
 
@@ -217,6 +217,8 @@ data.wallFirst = wallBook.first;
 // 12-08 리디자인: 29명 전원의 사진 굽기와 모델 벽 검사를 마친 뒤, 웹 캐스팅북에 보일 사람을 4팀 16명으로 정한다.
 // (그룹 밖 열세 명의 사진 · 영상은 site/에 그대로 남아 PULSE 고객 앱이 받는다 — 화면 자료와 공유 그림만 16명)
 data.models = data.models.filter((m) => m.group);
+const groupRank = new Map(data.groups.flatMap((g) => g.members.map((x) => x.code)).map((code, i) => [code, i]));
+data.models.sort((a, b) => groupRank.get(a.code) - groupRank.get(b.code));
 data.wallOrder = data.wallOrder.filter((c) => data.models.some((m) => m.code === c));
 if (data.models.length !== Object.keys(memberOf).length) throw Error('화면 명단이 그룹 멤버 수와 다르다');
 // 오리지널 캐릭터 5종: 한 장이라도 없으면 빈 칸으로 공개되지 않게 다 확인한 뒤에 옮긴다
@@ -234,6 +236,25 @@ for (const f of CHAR_VIDEOS) {
   if (!fs.existsSync(outRel(rel))) charVideoMissing.push(f);
 }
 if (charVideoMissing.length) throw Error('오리지널 캐릭터 모션 영상이 없다(wall/char-*.mp4 또는 site/video): ' + charVideoMissing.join(', '));
+// 03 브랜드 맞춤 전속 프로덕션 & 10대 특전 미디어(bespoke-media/ → site/media/, bespoke-media/bespoke/ → site/img/bespoke/)
+const bespokeDir = path.join(here, 'bespoke-media');
+if (fs.existsSync(bespokeDir)) {
+  fs.mkdirSync(path.join(out, 'media'), { recursive: true });
+  for (const ent of fs.readdirSync(bespokeDir, { withFileTypes: true })) {
+    if (ent.isFile()) {
+      const src = path.join(bespokeDir, ent.name), dst = outRel('media/' + ent.name);
+      if (!fs.existsSync(dst) || fs.statSync(dst).size !== fs.statSync(src).size) fs.copyFileSync(src, dst);
+    }
+  }
+  const bespokeImgDir = path.join(bespokeDir, 'bespoke');
+  if (fs.existsSync(bespokeImgDir)) {
+    fs.mkdirSync(path.join(out, 'img/bespoke'), { recursive: true });
+    for (const f of fs.readdirSync(bespokeImgDir)) {
+      const src = path.join(bespokeImgDir, f), dst = outRel('img/bespoke/' + f);
+      if (fs.statSync(src).isFile() && (!fs.existsSync(dst) || fs.statSync(dst).size !== fs.statSync(src).size)) fs.copyFileSync(src, dst);
+    }
+  }
+}
 
 // 글꼴: SUIT(한글) + SYNK Latin(Inter Tight, 영문·숫자) + DM Mono(영문 라벨). PULSE 고객 앱과 같은 파일을 쓴다.
 // claude.ai 판은 한 파일이라 심고(data:), 홈페이지판은 같은 폴더 assets/의 파일로 싣는다 — 심으면 index.html이 1.4MB가 돼
@@ -363,7 +384,9 @@ for (const [rel, buf] of Object.entries(homeFiles)) { fs.mkdirSync(path.dirname(
 execFileSync('python', [path.join(here, 'make-og.py'), path.join(out, 'assets/og.jpg'), ...data.models.map((m) => path.join(out, m.hero.l || m.hero.s))], { stdio: 'inherit' });
 const ogToken = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(out, 'assets/og.jpg'))).digest('hex').slice(0, 12);
 const desc = (template.match(/<meta name="description" content="([^"]*)">/) || [])[1] || '';
-const homeMeta = `<link rel="canonical" href="${HOME_URL}">`
+const EN_URL = 'https://synk.im/en/pulse/casting/';
+const hreflang = `<link rel="alternate" hreflang="ko" href="${HOME_URL}"><link rel="alternate" hreflang="en" href="${EN_URL}"><link rel="alternate" hreflang="x-default" href="${HOME_URL}">`;
+const homeMeta = `<link rel="canonical" href="${HOME_URL}">${hreflang}`
   + `<meta property="og:type" content="website"><meta property="og:url" content="${HOME_URL}"><meta property="og:title" content="SYNK PULSE 캐스팅북">`
   + `<meta property="og:description" content="${desc}"><meta property="og:image" content="${HOME_URL}assets/og.jpg?v=${ogToken}">`
   + '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">'
@@ -372,16 +395,55 @@ const homeMeta = `<link rel="canonical" href="${HOME_URL}">`
 const homeLic = `\n<!-- Font licenses (assets/fonts)\n${licenses}\n-->`;
 const homeHtml = withData(`<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${homeMeta}${homeHead}${homeLic}</head>\n<body>${homeBody}</body></html>\n`);
 // 공개 페이지라 글 전체에서 만든 도구 이름·작업 자리 경로를 한 번 더 본다(공개 도구·배포 점검도 보지만 빌드에서 먼저 멈춘다)
-const homeLeak = homeHtml.match(/claude|chat ?gpt|\bgpt|codex|openai|gemini|typecast|타입캐스트|higgsfield|힉스필드|fable|페이블|아르곤|\bargon|\blora\b|comfy|minimax|seedance|\bkling|nano ?banana|지피티|클로드|제미나이|synk-vendor|\.tmp\/|SYNK-LoRA|[A-Z]:[\\/]Users/i);
+// 12-08 유호님 승인: 브랜드 맞춤 전속 제작의 고객사 납품 자산 표기 「LoRA」는 허용하되, 내부 식별자 SYNK-LoRA와 모든 외부 제작 도구명은 차단 유지
+const leakOf = (h) => h.match(/claude|chat ?gpt|\bgpt|codex|openai|gemini|typecast|타입캐스트|higgsfield|힉스필드|fable|페이블|아르곤|\bargon|comfy|minimax|seedance|\bkling|nano ?banana|지피티|클로드|제미나이|synk-vendor|\.tmp\/|SYNK-LoRA|[A-Z]:[\\/]Users/i);
+const homeLeak = leakOf(homeHtml);
 if (homeLeak) throw Error('홈페이지판에 만든 도구 이름·작업 경로가 있다: ' + homeLeak[0]);
-// 11-03 견본 목소리를 뺐다 — 두 판 어디에도 소리 파일 · 듣기 단추 · 문장 듣기 주소가 다시 들어가지 않게 여기서 멈춘다
-const voiceHits = (h) => h.match(/"voice\/[^"]+"|\.(?:mp3|wav|m4a)"|data-act="(?:voice|vsel|say)"|\/api\/say/g) || [];
+// 11-03 모델별 견본 목소리(voice/ · say)는 뺐다 — 모델별 견본 목소리 경로와 단추가 다시 들어가지 않게 멈춘다(맞춤 제작 데모 media/*.mp3 제외)
+const voiceHits = (h) => h.match(/"voice\/[^"]+"|data-act="(?:voice|vsel|say)"|\/api\/say/g) || [];
 const voiceLeft = [...voiceHits(homeHtml), ...voiceHits(fs.readFileSync(path.join(out, 'artifact.html'), 'utf8'))];
 if (voiceLeft.length) throw Error('견본 목소리는 11-03에 뺐는데 페이지에 남아 있다: ' + [...new Set(voiceLeft)].slice(0, 5).join(', '));
 // 줄끝은 LF로 — 공개본(synk-policy)이 LF라, Windows 작업본의 CRLF 원고를 그대로 쓰면 다시 올릴 때마다 파일 전체가 바뀐 것으로 잡힌다(10-23 Fable P3)
 fs.writeFileSync(path.join(out, 'index.html'), homeHtml.replace(/\r\n/g, '\n'));
+
+// 영문판(site/en/index.html) — 공개 주소 synk.im/en/pulse/casting/. 영문 카피와 원고는 네온이 쓴 i18n-en.json · template-en.html 그대로(12-07 확정)
+// 화면 자료는 한국어판과 같은 data에 고정 문구표(i18n)만 더 싣고, 그림 · 영상 · 소리 · 글꼴은 /pulse/casting/의 파일을 함께 쓴다.
+// (tests/pulse-casting-browser.test.cjs가 이 묶음을 그대로 읽어 영문판 시험 문서를 만든다 — 끝 표시 줄까지)
+const EN_ASSET = '/pulse/casting/';
+const enAssetPaths = (html) => html.replace(/(?<![\w-])(src|poster|data-src|data-poster|data-video|data-audio|data-a|data-b)="(img|media|video)\//g, `$1="${EN_ASSET}$2/`);
+const enStylePaths = (css) => css.replace(/url\((['"]?)(img|media|video|assets)\//g, `url($1${EN_ASSET}$2/`);
+const enHtmlOpen = `<html lang="en" data-asset-base="${EN_ASSET}">`;
+// 영문판 경로 끝
+const i18nEn = JSON.parse(fs.readFileSync(path.join(here, 'site-src/i18n-en.json'), 'utf8'));
+const templateEn = enAssetPaths(fs.readFileSync(path.join(here, 'site-src/template-en.html'), 'utf8'));
+const enFonts = fontCss(`@font-face{font-family:'SUIT Variable';font-weight:100 900;font-display:swap;src:url(${EN_ASSET}assets/fonts/SUIT-Variable.woff2) format('woff2');}`,
+  (file) => `${EN_ASSET}assets/fonts/${file}`);
+let enPage = templateEn;
+for (const [k, v] of Object.entries({ ...rep, FAVICON: `${EN_ASSET}assets/favicon-32.png`, LOGO: `${EN_ASSET}assets/brand-pulse.webp`, FONTS: enFonts, STYLE: enStylePaths(rep.STYLE), APP: appHome })) if (k !== 'DATA') enPage = enPage.replace(`@@${k}@@`, () => v);
+if (/@@(?!DATA@@)\w+@@/.test(enPage)) throw Error('영문판 원고에 채우지 못한 자리표시가 있다');
+enPage = enPage.replace(/<meta name="claude:[^>]*>\r?\n?/, '');
+const descEn = (templateEn.match(/<meta name="description" content="([^"]*)">/) || [])[1] || i18nEn.description || '';
+const enMeta = `<link rel="canonical" href="${EN_URL}">${hreflang}`
+  + `<meta property="og:type" content="website"><meta property="og:url" content="${EN_URL}"><meta property="og:title" content="SYNK PULSE Casting Book">`
+  + `<meta property="og:description" content="${descEn}"><meta property="og:image" content="${HOME_URL}assets/og.jpg?v=${ogToken}">`
+  + '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">'
+  + `<link rel="preload" href="${EN_ASSET}assets/fonts/SYNKLatin-Regular.woff2" as="font" type="font/woff2" crossorigin>`
+  + `<link rel="preload" href="${EN_ASSET}assets/fonts/NotoSerifKR-300.woff2" as="font" type="font/woff2" crossorigin>\n`;
+const [enHead, enBody] = split(enPage);
+const enData = { ...data, shareBase: EN_URL, i18n: i18nEn };
+const enHomeHtml = withData(`<!doctype html>\n${enHtmlOpen}<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${enMeta}${enHead}${homeLic}</head>\n<body>${enBody}</body></html>\n`, enData);
+const enLeak = leakOf(enHomeHtml);
+if (enLeak) throw Error('영문판에 만든 도구 이름·작업 경로가 있다: ' + enLeak[0]);
+const enVoice = voiceHits(enHomeHtml);
+if (enVoice.length) throw Error('영문판에 견본 목소리가 남아 있다: ' + [...new Set(enVoice)].slice(0, 5).join(', '));
+// site/en/에는 index.html만 둔다(미디어는 /pulse/casting/을 함께 쓴다) — 지난 빌드가 남긴 다른 파일이 있으면 멈춘다
+const enDir = path.join(out, 'en');
+fs.mkdirSync(enDir, { recursive: true });
+const enExtra = fs.readdirSync(enDir).filter((f) => f !== 'index.html');
+if (enExtra.length) throw Error('site/en/에는 index.html만 둔다(미디어 복사 금지): ' + enExtra.join(', '));
+fs.writeFileSync(path.join(enDir, 'index.html'), enHomeHtml.replace(/\r\n/g, '\n'));
 const size = (p) => (fs.statSync(path.join(out, p)).size / 1024 / 1024).toFixed(2) + 'MB';
 console.log('모델', data.models.map((m) => `${m.code} ${m.name} 컷${m.shotCount} 장면${m.scenes.length}${m.loop ? ' 움직임' : ''}${m.spec ? ' 명세서' : ''}`).join(' / '), `· 견본 목소리 ${voiceLeft.length}(11-03 뺌)`);
 if (missing.length) console.log('빠진 것', missing.join(', '));
-console.log('index.html', size('index.html'), '· artifact.html', size('artifact.html'), `· claude.ai 판 파일 ${refs.length}개`);
+console.log('index.html', size('index.html'), '· en/index.html', size('en/index.html'), '· artifact.html', size('artifact.html'), `· claude.ai 판 파일 ${refs.length}개`);
 if (refs.length > 511) console.log('경고: claude.ai 판 파일이 한 판 한도 511개를 넘는다');

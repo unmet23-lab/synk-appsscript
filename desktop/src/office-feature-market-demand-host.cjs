@@ -40,9 +40,22 @@ async function latestPlanSnapshot(ctx) {
     const at = readTime(snap.read);
     if (!best || at > best.at) best = {at, profile, snap, departmentId: dept.id};
   }
-  return best;
+  // 사업계획서 정본(2026-12-08 설계 2.1): 정본 → 원클릭 심사본 → 부서 계획서 순으로 칸 단위 보충. 반환 꼴 {at, profile, snap, departmentId}는 그대로다.
+  // 정본과 원클릭 심사본이 모두 없으면 부서 결과를 그대로 돌려준다(파일이 없는 것은 resolveMergedPlan 안에서 정상 보충한다).
+  // GA14: 병합 중 실제 예외(읽기 · 파싱 오류 등)는 조용히 부서 판으로 덮지 않는다. canonError로 드러내 부른 쪽이 구분하게 한다
+  let merged = null;
+  try { merged = await require('./solio-canon.cjs').resolveMergedPlan({userData: ctx.userData, member: ctx.member, store: ctx.store, io: ctx.io, current: ctx.current, departmentBest: best}); }
+  catch { return {...(best || {at: 0, profile: null, snap: null, departmentId: null}), canonError: true}; }
+  if (!merged || (!merged.sources?.canon && !merged.sources?.oneclick)) return best;
+  return {at: merged.at, profile: merged.profile, snap: merged.snap, departmentId: merged.departmentId};
 }
 async function latestPlanProfile(ctx) { return (await latestPlanSnapshot(ctx))?.profile ?? null; }
+/* 조사(run)용: 정본 병합이 실패했으면 반쪽 계획서로 조사하지 않고 CANON_ERROR로 알린다 */
+async function planProfileForRun(ctx) {
+  const best = await latestPlanSnapshot(ctx);
+  if (best?.canonError) throw fail('CANON_ERROR');
+  return best?.profile ?? null;
+}
 
 const files = ctx => ctx.store.dir(ctx.member, id, ctx.dept.id);
 const engineOf = ctx => createMarketDemand({root: path.join(files(ctx), 'surveys'), now: ctx.now || Date.now,
@@ -89,7 +102,7 @@ async function snapshot(ctx) {
   let gaps = [];
   try { gaps = planGaps(best?.snap); } catch { gaps = []; }
   return {countries, plan: {ready: !!profile && known(profile, 'industry').length > 0 && known(profile, 'targetCustomers').length > 0,
-    industries: known(profile, 'industry'), targets: known(profile, 'targetCustomers'), gaps, planFingerprint: planFingerprint(gaps)},
+    industries: known(profile, 'industry'), targets: known(profile, 'targetCustomers'), gaps, planFingerprint: planFingerprint(gaps), ...(best?.canonError ? {canonError: true} : {})},
     latest, broken, readerReady: typeof ctx.readCountry === 'function', running: running.has(ctx.member + '/' + ctx.dept.id)};
 }
 
@@ -112,7 +125,7 @@ async function act(ctx) {
     if (typeof ctx.readCountry !== 'function') throw fail('NOT_CONFIGURED');
     const {countries} = await settings(ctx);
     if (!countries.length) throw fail('COUNTRIES_REQUIRED');
-    const profile = await latestPlanProfile(ctx);
+    const profile = await planProfileForRun(ctx);
     if (!profile) throw fail('NO_PLAN');
     const key = ctx.member + '/' + ctx.dept.id;
     if (running.has(key)) throw fail('BUSY');

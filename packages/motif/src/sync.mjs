@@ -16,7 +16,11 @@ export const SYNC_LIMITS = Object.freeze({
   keepRecent: 300,
 });
 
-// foldLedger와 같은 판 번호 증가 사건표(삭제된 사건도 리플레이 시 판 번호를 올린다)
+// foldLedger와 같은 판 번호 증가 사건표(삭제된 사건도 리플레이 시 판 번호를 올린다 — GA6: 촉매 6종 포함)
+const CATALYST_COMPACT_KINDS = new Set([
+  'catalyst_proposed', 'catalyst_accepted', 'catalyst_draft_generated',
+  'catalyst_draft_edited', 'catalyst_used', 'catalyst_dismissed',
+]);
 const VERSION_BUMPING_KINDS = new Set([
   'category_selected', 'category_switched', 'category_switch_cancelled',
   'core_declared', 'overlay_upserted', 'overlay_deleted',
@@ -26,6 +30,7 @@ const VERSION_BUMPING_KINDS = new Set([
   'topic_blocked', 'topic_unblocked',
   'quarantine_approved', 'consent_updated', 'adult_verified', 'minor_relocked',
   'company_sync_toggled', 'under_14_confirmed',
+  ...CATALYST_COMPACT_KINDS,
 ]);
 
 // 순서에 의존하는 confirm_seq · 전환 · 파기 · 연령 · 동의 사건은 삭제되었더라도 절대 접지 않는다.
@@ -291,10 +296,10 @@ export function compactLedgerEvents(
           index: vIndex[i],
           ts: ev.ts,
           mode: ev.payload?.mode || null,
-          proposal_id: ev.payload?.proposal_id || null,
+          proposal_id: ev.payload?.proposal_id || ev.ref_proposal_id || null,
           class: cls, // F1: 병합 시 흡수 사유(dead | superseded) 판별용
         };
-        if (deletedIds.has(ev.id) && VERSION_BUMPING_KINDS.has(ev.kind)) {
+        if ((deletedIds.has(ev.id) || (CATALYST_COMPACT_KINDS.has(ev.kind) && isDead(ev))) && VERSION_BUMPING_KINDS.has(ev.kind)) {
           bumps += 1;
           compactedMeta[ev.id].bumped = true; // 병합 시 다른 기기 앵커와 판 번호 증가분을 정확히 합치기 위한 표시
         }
@@ -371,6 +376,15 @@ export function compactLedgerEvents(
   return unchanged(grewBytes ? 'compaction_grows_bytes' : 'no_equivalent_compaction');
 }
 
+function payloadHasHealthRaw(value) {
+  if (typeof value === 'string') return HEALTH_SENSITIVE_RAW_RE.test(value.normalize('NFKC'));
+  if (Array.isArray(value)) return value.some(payloadHasHealthRaw);
+  if (isObject(value)) return Object.values(value).some(payloadHasHealthRaw);
+  return false;
+}
+
+const SYSTEM_META_KINDS = new Set(['event_deleted', 'wipe_header', 'wipe_finalized', 'compacted_checkpoint']);
+
 function stripPacketMap(packets, { compartmentId, tombstones, trialTier, dropRelation = false }) {
   if (!isObject(packets)) return {};
   const wrapped = isObject(packets.packets);
@@ -382,14 +396,14 @@ function stripPacketMap(packets, { compartmentId, tombstones, trialTier, dropRel
     if (!isObject(pkt)) continue;
     const items = toArray(pkt.items).filter(it => isObject(it)
       && !(it.event_id && tombstones.has(it.event_id))
-      && !(trialTier !== 'T2' && it.sensitivity_tag === 'sensitive_raw'));
+      && !(trialTier !== 'T2' && (it.sensitivity_tag === 'sensitive_raw' || payloadHasHealthRaw(it))));
     out[intent] = { ...pkt, items };
   }
   return wrapped ? { ...packets, packets: out } : out;
 }
 
 /**
- * 서버(또는 E2E 봉인) 업로드 직전 꾸러미 준비(CA10 · CA11).
+ * 서버(또는 E2E 봉인) 업로드 직전 꾸러미 준비(CA10 · CA11 · GA15).
  */
 export function prepareSyncPayload({ state = null, events = [], meta = {}, packets = {}, effectiveTrialTier = 'T1' } = {}) {
   const baseMeta = isObject(meta) ? meta : {};
@@ -406,7 +420,7 @@ export function prepareSyncPayload({ state = null, events = [], meta = {}, packe
       outEvents.push(purgeEvent(ev));
       continue;
     }
-    if (tier !== 'T2' && ev.sensitivity_tag === 'sensitive_raw' && ev.payload != null) {
+    if (tier !== 'T2' && ev.payload != null && (ev.sensitivity_tag === 'sensitive_raw' || (!SYSTEM_META_KINDS.has(ev.kind) && payloadHasHealthRaw(ev.payload)))) {
       strippedT1 += 1;
       outEvents.push({ ...metaOnly(ev), payload: null, payload_stripped_t1: true });
       continue;
@@ -582,7 +596,7 @@ export function mergeAgeStatus(a, b) {
 // GD5: 원격 검역소 제안 민감도 분류 — 질환 · 진단 · 수술 · 복약 · 재무 원사실이면 sensitive_raw(T1 업로드 시 본문 자동 스트립)
 const PROPOSAL_SENSITIVE_RAW_RE = /(?:진단(?:을|를)?\s*받|진단\s*결과|확진|투병|입원|수술(?:을|를)?\s*받|수술\s*(?:이력|예정|후)|처방(?:을|를)?\s*받|처방약|복용\s*중|약을?\s*먹(?:고|는)|정신과|항암|장애\s*(?:등급|판정)|대출|빚|부채|채무|연체|파산|개인\s*회생|신용\s*(?:점수|등급|불량)|연봉\s*\d|월급\s*\d|소득\s*\d|통장\s*잔고|자산\s*\d|\d+\s*(?:억|천만|백만)\s*원?\s*(?:빚|대출|적자|손실))/iu;
 export function classifyProposalSensitivity(claim, evidence = '') {
-  const text = `${typeof claim === 'string' ? claim : ''}\n${typeof evidence === 'string' ? evidence : ''}`;
+  const text = `${typeof claim === 'string' ? claim : ''}\n${typeof evidence === 'string' ? evidence : ''}`.normalize('NFKC');
   return HEALTH_SENSITIVE_RAW_RE.test(text) || PROPOSAL_SENSITIVE_RAW_RE.test(text) ? 'sensitive_raw' : 'daily_taste';
 }
 
@@ -882,6 +896,15 @@ export function mergeMotifCompartments({ local, remote, now = new Date().toISOSt
     const remoteEv = existing.ev;
     if (ev.purged === true || remoteEv.purged === true) {
       existing.ev = purgeEvent(ev.purged === true ? ev : remoteEv);
+    } else if (
+      ev.kind === 'catalyst_draft_edited' && remoteEv.kind === 'catalyst_draft_edited'
+      && (ev.payload?.compressed === true) !== (remoteEv.payload?.compressed === true)
+    ) {
+      // GA16: 한쪽이 이미 압축한 수정 사건이면 압축본을 채택해 오래된 중간 본문이 되살아나지 않게 한다
+      if (ev.payload?.compressed === true) {
+        existing.ev = ev;
+        existing.from = 'local';
+      }
     } else if (hasBody(ev) || !hasBody(remoteEv)) {
       existing.ev = ev;
       existing.from = 'local';

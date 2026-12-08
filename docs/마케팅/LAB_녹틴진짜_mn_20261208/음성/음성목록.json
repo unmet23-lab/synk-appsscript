@@ -1,0 +1,124 @@
+[
+  {
+    "id": "C01_taehyuk_hook",
+    "voice": "Charon",
+    "parts": [
+      {
+        "lang": "mn-MN",
+        "text": "Нэг үг, дөрвөн утга! Сайн сонсоорой.",
+        "dur": 3.242
+      }
+    ],
+    "gapSec": 0,
+    "speechStart": 0.35,
+    "speechEnd": 3.592,
+    "durSpeech": 3.242,
+    "durTotal": 3.942,
+    "text": "Нэг үг, дөрвөн утга! Сайн сонсоорой."
+  },
+  {
+    "id": "C02_doha_calm",
+    "voice": "Umbriel",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "진짜.",
+        "dur": 1.322
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Үнэн шүү.",
+        "dur": 1.322
+      }
+    ],
+    "gapSec": 0.28,
+    "speechStart": 0.35,
+    "speechEnd": 3.273,
+    "durSpeech": 2.923,
+    "durTotal": 3.623,
+    "text": "진짜. — Үнэн шүү."
+  },
+  {
+    "id": "C03_kyle_curious",
+    "voice": "Enceladus",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "진짜?",
+        "dur": 1.242
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Үнэн үү?",
+        "dur": 1.122
+      }
+    ],
+    "gapSec": 0.28,
+    "speechStart": 0.35,
+    "speechEnd": 2.993,
+    "durSpeech": 2.643,
+    "durTotal": 3.343,
+    "text": "진짜? — Үнэн үү?"
+  },
+  {
+    "id": "C04_jayden_shock",
+    "voice": "Orus",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "진짜?!",
+        "dur": 1.122
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Нээрээ юу?!",
+        "dur": 1.282
+      }
+    ],
+    "gapSec": 0.25,
+    "speechStart": 0.35,
+    "speechEnd": 3.003,
+    "durSpeech": 2.653,
+    "durTotal": 3.353,
+    "text": "진짜?! — Нээрээ юу?!"
+  },
+  {
+    "id": "C05_taehyuk_moved",
+    "voice": "Charon",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "진짜…",
+        "dur": 1.562
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Ямар гоё юм бэ…",
+        "dur": 2.162
+      }
+    ],
+    "gapSec": 0.3,
+    "speechStart": 0.35,
+    "speechEnd": 4.373,
+    "durSpeech": 4.023,
+    "durTotal": 4.723,
+    "text": "진짜… — Ямар гоё юм бэ…"
+  },
+  {
+    "id": "C06_taehyuk_cta",
+    "voice": "Charon",
+    "parts": [
+      {
+        "lang": "mn-MN",
+        "text": "Та алийг нь хамгийн их хэрэглэдэг вэ? Дугаарыг нь сэтгэгдэлд бичээрэй!",
+        "dur": 3.202
+      }
+    ],
+    "gapSec": 0,
+    "speechStart": 0.35,
+    "speechEnd": 3.552,
+    "durSpeech": 3.202,
+    "durTotal": 3.902,
+    "text": "Та алийг нь хамгийн их хэрэглэдэг вэ? Дугаарыг нь сэтгэгдэлд бичээрэй!"
+  }
+]

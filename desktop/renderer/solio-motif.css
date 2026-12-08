@@ -126,3 +126,32 @@ dialog.sm .sm-win [data-maximized="true"] .when-normal,dialog.sm .sm-win [data-m
   dialog.sm .sm-sec .sm-ghost,dialog.sm .sm-sec .sm-chip,dialog.sm .sm-sec .sm-pill-sm{white-space:normal;height:auto;min-height:34px;padding-top:7px;padding-bottom:7px;line-height:1.3}
   dialog.sm .sm-remote .oss-track button{padding:8px 11px}
 }
+
+/* 3단계: 제안과 초안 탭(같은 1px 헤어라인 구역, 글로우 0, 흰 박스 0, 가로 넘침 0) */
+dialog.sm .sm-h3{margin:0;font:600 14px/1.35 var(--orb-sans);color:var(--paper)}
+dialog.sm .sm-cat-card{min-width:0}
+dialog.sm .sm-cat-facts{display:grid;grid-template-columns:minmax(96px,max-content) minmax(0,1fr);gap:6px 14px;margin:0}
+dialog.sm .sm-cat-facts dt{min-width:0}
+dialog.sm .sm-cat-facts dd{margin:0;min-width:0}
+dialog.sm .sm-cat-map{display:block;width:100%;max-width:100%;height:auto;overflow:hidden}
+dialog.sm .sm-cat-map .sm-cat-edge{stroke:var(--hair-strong);stroke-width:1}
+dialog.sm .sm-cat-map .sm-cat-edge.on{stroke:var(--paper)}
+dialog.sm .sm-cat-map .sm-cat-node rect{fill:none;stroke:var(--hair-strong);stroke-width:1}
+dialog.sm .sm-cat-map .sm-cat-node.center rect{stroke:rgba(243,241,236,.45)}
+dialog.sm .sm-cat-map .sm-cat-node.on rect{fill:rgba(243,241,236,.08);stroke:var(--paper)}
+dialog.sm .sm-cat-map text{fill:var(--soft);font:500 14px/1 var(--orb-sans)}
+dialog.sm .sm-cat-map .sm-cat-node.center text,dialog.sm .sm-cat-map .sm-cat-node.on text{fill:var(--paper);font-weight:600}
+dialog.sm .sm-cat-branches{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+dialog.sm .sm-cat-branch{display:flex;flex-direction:column;gap:6px;padding-left:12px;border-left:1px solid var(--hair-strong);min-width:0}
+dialog.sm .sm-cat-steps{margin:0;padding-left:20px;font-size:13px;color:var(--soft)}
+dialog.sm .sm-cat-draft{display:flex;flex-direction:column;gap:10px;padding-top:14px;border-top:1px solid var(--hair);min-width:0}
+dialog.sm .sm-draft{display:block;width:100%;max-width:100%;min-height:200px;padding:12px 14px;border:1px solid var(--hair-strong);border-radius:10px;background:#000;color:var(--paper);font:400 13px/1.65 var(--orb-sans);resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere}
+dialog.sm .sm-draft:focus-visible{outline:1px solid rgba(243,241,236,.55);outline-offset:2px}
+dialog.sm .sm-draft-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px}
+dialog.sm .sm-draft-count{font-family:var(--num);font-variant-numeric:tabular-nums}
+dialog.sm .sm-draft-count.block{color:var(--block)}
+dialog.sm .sm-cat-notice{margin:0;padding-top:8px;border-top:1px solid var(--hair);font-size:12.5px;color:var(--soft)}
+@media (max-width:560px){
+  dialog.sm .sm-cat-facts{grid-template-columns:1fr}
+  dialog.sm .sm-cat-branches .sm-chip{flex:1 1 100%}
+}

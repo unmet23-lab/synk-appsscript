@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  ONECLICK_TOOLS, ONECLICK_GROUPS, ONECLICK_TITLE, ONECLICK_NEED_DEPT, OFFICE_AXIS_PROGS, OFFICE_SUBNAV_LABEL, AXIS, AXIS_TABS, CHECKUP_AXIS_PROGS, OFFICE_ROOM_PROGS, SUBNAV_LABEL,
+  ONECLICK_TOOLS, ONECLICK_GROUPS, ONECLICK_TITLE, ONECLICK_NEED_DEPT, OFFICE_AXIS_PROGS, OFFICE_SUBNAV_LABEL, AXIS, AXIS_TABS, CHECKUP_AXIS_PROGS, OFFICE_ROOM_PROGS, DESIGN_AXIS_PROGS, SUBNAV_LABEL,
   buildOneclickHub, filterOneclickHub, buildCommandPalette, bizplanStatus, backupStatus, normalizeQuery, cleanText,
 } from '../renderer/solio-oneclick-hub.mjs';
 
@@ -14,16 +14,21 @@ const keys = hub => hub.groups.flatMap(g => g.items.map(i => i.key));
 const strings = v => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(strings) : v && typeof v === 'object' ? Object.entries(v).filter(([k]) => k !== 'keywords' && k !== 'run').flatMap(([, x]) => strings(x)) : []);
 const BANNED = /[·—]|Claude Code/;
 
-test('13 tools in three groups, each tied to a real run the controller knows', () => {
-  assert.equal(ONECLICK_TOOLS.length, 13);
+test('15 tools in three groups, each tied to a real run the controller knows (2026-12-08 디자인실 둘 추가)', () => {
+  assert.equal(ONECLICK_TOOLS.length, 15);
   assert.deepEqual(ONECLICK_GROUPS.map(g => [g.key, g.label]), [['plan', '사업 기획'], ['brand', '브랜드와 고객'], ['pc', '내 PC와 안전']]);
   assert.deepEqual(ONECLICK_TOOLS.map(t => [t.group, t.key]), [
     ['plan', 'bizplan'], ['plan', 'contests'], ['plan', 'competitors'], ['plan', 'market-demand'], ['plan', 'idea'],
-    ['brand', 'branding'], ['brand', 'homepage'], ['brand', 'auto-reply'],
+    ['brand', 'design-studio'], ['brand', 'design-canon'], ['brand', 'branding'], ['brand', 'homepage'], ['brand', 'auto-reply'],
     ['pc', 'backup'], ['pc', 'pc'], ['pc', 'harness-clean'], ['pc', 'oss'], ['pc', 'export'],
   ]);
   const byKey = Object.fromEntries(ONECLICK_TOOLS.map(t => [t.key, t]));
   assert.deepEqual(byKey.bizplan.run, { kind: 'room', key: 'bizplan' });
+  // 디자인실 둘(설계 3.1절 확정 문구 그대로, 설치판 모든 회원)
+  assert.deepEqual([byKey['design-studio'].name, byKey['design-studio'].desc, byKey['design-studio'].need, byKey['design-studio'].run],
+    ['디자인 스튜디오', '사업계획서 정본을 바탕으로 화면 시안 둘을 짓습니다.', 'member', { kind: 'room', key: 'design-studio' }]);
+  assert.deepEqual([byKey['design-canon'].name, byKey['design-canon'].desc, byKey['design-canon'].need, byKey['design-canon'].run],
+    ['사업계획서 정본', '모든 솔리오 기능이 함께 보는 기준 문서를 채우고 보강합니다.', 'member', { kind: 'room', key: 'design-canon' }]);
   assert.deepEqual(byKey.backup.run, { kind: 'room', key: 'backup' });
   assert.deepEqual(byKey.export.run, { kind: 'room', key: 'export' });
   assert.deepEqual(byKey.pc.run, { kind: 'aside', key: 'pc' });
@@ -52,8 +57,8 @@ test('13 tools in three groups, each tied to a real run the controller knows', (
 test('the full hub: every tool, live status lines, departments and the first department by default', () => {
   const hub = buildOneclickHub({ ...FULL, next: '백업 부품 새 판 0.8.0' });
   assert.equal(hub.title, ONECLICK_TITLE);
-  assert.equal(hub.count, 13);
-  assert.equal(hub.lead, '13가지를 한 곳에 모았습니다');
+  assert.equal(hub.count, 15);
+  assert.equal(hub.lead, '15가지를 한 곳에 모았습니다');
   assert.deepEqual(hub.departments, [{ id: 'd1', name: '개발부' }, { id: 'd2', name: '기획부' }]);
   assert.equal(hub.activeDeptId, 'd1');
   assert.equal(hub.next, '백업 부품 새 판 0.8.0');
@@ -74,13 +79,13 @@ test('the full hub: every tool, live status lines, departments and the first dep
 
 test('tools the account may not open are left out honestly, and an empty group hides', () => {
   const plain = buildOneclickHub({ programs: [{ key: 'subs' }] });
-  assert.deepEqual(keys(plain), ['bizplan']);
-  assert.deepEqual(plain.groups.map(g => g.key), ['plan'], '브랜드와 내 PC 묶음은 숨는다');
+  assert.deepEqual(keys(plain), ['bizplan', 'design-studio', 'design-canon'], '디자인실 둘은 모든 회원에게 열린다');
+  assert.deepEqual(plain.groups.map(g => g.key), ['plan', 'brand'], '내 PC 묶음은 숨는다');
   assert.equal(plain.deptNeeded, false);
-  assert.deepEqual(keys(buildOneclickHub({ programs: [{ key: 'backup' }], pcOn: true })), ['bizplan', 'backup', 'pc']);
-  assert.deepEqual(keys(buildOneclickHub({ exportable: true })), ['bizplan', 'export']);
+  assert.deepEqual(keys(buildOneclickHub({ programs: [{ key: 'backup' }], pcOn: true })), ['bizplan', 'design-studio', 'design-canon', 'backup', 'pc']);
+  assert.deepEqual(keys(buildOneclickHub({ exportable: true })), ['bizplan', 'design-studio', 'design-canon', 'export']);
   // 사무실은 있지만 일 맡기기가 꺼진 판이면 부서 기능을 열 수 없다
-  assert.deepEqual(keys(buildOneclickHub({ office: office(undefined, { tasking: false }) })), ['bizplan']);
+  assert.deepEqual(keys(buildOneclickHub({ office: office(undefined, { tasking: false }) })), ['bizplan', 'design-studio', 'design-canon']);
   // 아이디어 띵킹 다리가 없으면 아이디어 정리가 없다
   assert.ok(!keys(buildOneclickHub({ office: office(undefined, { idea: false }) })).includes('idea'));
   assert.ok(!keys(buildOneclickHub({ office: { visible: false } })).includes('contests'));
@@ -177,7 +182,10 @@ test('search filters by name, Korean and English synonyms, and hides empty group
   const none = filterOneclickHub(hub, '없는낱말');
   assert.equal(none.empty, true);
   assert.deepEqual(none.groups, []);
-  assert.equal(filterOneclickHub(hub, '').count, 13);
+  assert.equal(filterOneclickHub(hub, '').count, 15);
+  assert.deepEqual(q('디자인 스튜디오'), ['design-studio']);
+  assert.deepEqual(q('정본')[0], 'design-canon');
+  assert.deepEqual(q('브랜딩'), ['branding'], '「랜딩 페이지」 낱말이 브랜딩 찾기에 끼지 않는다');
   assert.deepEqual(keys(buildOneclickHub({ ...FULL, query: '백업' })), ['backup'], 'query를 넘기면 바로 거른다');
   assert.equal(normalizeQuery(' Auto Reply '), 'autoreply');
 });
@@ -189,7 +197,7 @@ test('command palette: tools, the two axes and community, both axes sub rooms, t
   const officeSubnav = { axis: 'office', items: ['office-oneclick', 'todo', 'office', 'bizplan'].map(key => ({ key, label: SUBNAV_LABEL[key] })), on: null };
   const all = buildCommandPalette({ hub, seg, checkupSubnav, officeSubnav, theme: 'light', communityOn: true, subsOn: true });
   const ids = all.items.map(i => i.id);
-  assert.equal(ids.filter(i => i.startsWith('tool:')).length, 13);
+  assert.equal(ids.filter(i => i.startsWith('tool:')).length, 15);
   assert.deepEqual(ids.filter(i => i.startsWith('nav:')), ['nav:oneclick', 'nav:office', 'nav:community']);
   assert.deepEqual(all.items.filter(i => i.id.startsWith('nav:')).map(i => i.label), ['점검실', '사무실', '커뮤니티']);
   // 같은 곳을 여는 도구(내 PC 진단 = PC 보안 진단, 업무 백업 = 업무 폴더 백업, 사업계획서 = 사업계획서 심사)는 줄을 둘 세우지 않는다
@@ -211,7 +219,7 @@ test('command palette: tools, the two axes and community, both axes sub rooms, t
   // 사무실 축이 없고 커뮤니티 길이 없으면 그 이동은 없다
   const plain = buildCommandPalette({ hub: buildOneclickHub({}), seg: { tabs: ['oneclick', 'office'], on: 'oneclick' } });
   assert.deepEqual(plain.items.filter(i => i.id.startsWith('nav:')).map(i => i.id), ['nav:oneclick', 'nav:office']);
-  assert.deepEqual(buildCommandPalette({ hub: buildOneclickHub({}) }).items.filter(i => i.id.startsWith('nav:')).map(i => i.id), ['nav:oneclick', 'nav:office', 'nav:custom'], '탭을 모르면 3축 기본(2026-12-07 커스텀)');
+  assert.deepEqual(buildCommandPalette({ hub: buildOneclickHub({}) }).items.filter(i => i.id.startsWith('nav:')).map(i => i.id), ['nav:oneclick', 'nav:office', 'nav:design', 'nav:custom'], '탭을 모르면 4축 기본(2026-12-08 디자인실)');
   // 팔레트의 「커스텀」은 커스텀 목록으로 간다
   const custom = buildCommandPalette({ query: '커스텀', hub: buildOneclickHub({}) }).items[0];
   assert.deepEqual([custom.id, custom.label, custom.run], ['nav:custom', '커스텀', { kind: 'nav', target: 'custom' }]);
@@ -248,13 +256,43 @@ test('command palette: tools, the two axes and community, both axes sub rooms, t
   assert.equal(buildCommandPalette({ hub, theme: 'dark' }).items.find(i => i.id === 'theme').hint, '라이트로 바꿉니다');
 });
 
+test('command palette: 디자인실 is an axis, its five rooms are found, and the two hub tools stand in for their sub tabs (2026-12-08)', () => {
+  const hub = buildOneclickHub(FULL);
+  const seg = { tabs: [...AXIS_TABS], on: 'design' };
+  const designSubnav = { axis: 'design', items: DESIGN_AXIS_PROGS.map(key => ({ key, label: SUBNAV_LABEL[key] })), on: 'design-studio' };
+  const pal = buildCommandPalette({ hub, seg, designSubnav });
+  const ids = pal.items.map(i => i.id);
+  assert.deepEqual(ids.filter(i => i.startsWith('nav:')), ['nav:oneclick', 'nav:office', 'nav:design', 'nav:custom']);
+  const nav = pal.items.find(i => i.id === 'nav:design');
+  assert.deepEqual([nav.label, nav.hint, nav.run], ['디자인실', '지금 여기', { kind: 'nav', target: 'design' }]);
+  // 디자인 스튜디오와 사업계획서 정본은 원클릭 도구 줄이 같은 방을 연다. 나머지 셋은 디자인실 하위 방 줄이다
+  assert.deepEqual(ids.filter(i => i.startsWith('sub:design')), ['sub:design-brand', 'sub:design-refs', 'sub:design-pack', 'sub:design-mcp']);
+  for (const id of ['sub:design-brand', 'sub:design-refs', 'sub:design-pack', 'sub:design-mcp']) assert.equal(pal.items.find(i => i.id === id).section, '디자인실');
+  assert.deepEqual(pal.items.find(i => i.id === 'sub:design-mcp').run, { kind: 'room', key: 'design-mcp' });
+  const first = q => buildCommandPalette({ query: q, hub, seg, designSubnav }).items[0]?.id;
+  assert.equal(first('디자인실'), 'nav:design');
+  assert.equal(first('디자인 스튜디오'), 'tool:design-studio');
+  assert.equal(first('사업계획서 정본'), 'tool:design-canon');
+  assert.equal(first('브랜드 키트'), 'sub:design-brand');
+  assert.equal(first('참고 디자인'), 'sub:design-refs');
+  assert.equal(first('브랜드 팩'), 'sub:design-pack');
+  assert.equal(first('앰배서더'), 'sub:design-pack');
+  assert.equal(first('외부 도구 연결'), 'sub:design-mcp');
+  // mcp는 디자인실 축의 찾기 낱말이기도 하다(설계 지시). 축과 외부 도구 연결이 함께 걸린다
+  assert.deepEqual(buildCommandPalette({ query: 'mcp', hub, seg, designSubnav }).items.map(i => i.id).slice(0, 2).sort(), ['nav:design', 'sub:design-mcp']);
+  // 하위 탭 판을 넘겨받지 못한 화면(팔레트 뷰)도 머리 탭에 디자인실이 서 있으면 다섯 방을 찾는다
+  const bare = buildCommandPalette({ hub, seg });
+  assert.deepEqual(bare.items.filter(i => i.id.startsWith('sub:design')).map(i => i.id), ['sub:design-brand', 'sub:design-refs', 'sub:design-pack', 'sub:design-mcp']);
+  assert.equal(buildCommandPalette({ hub, seg: { tabs: ['oneclick', 'office'] } }).items.some(i => i.id.startsWith('sub:design')), false, '디자인실 탭이 없으면 길도 없다');
+});
+
 test('no screen string carries a middle dot, an em dash or the words Claude Code', () => {
   const hub = buildOneclickHub({ ...FULL, office: office([{ id: 'x', name: 'Claude Code · 개발 — 부' }]), next: '할 일 · 하나' });
   // 사람이 지은 부서 이름은 우리 글이 아니라 원문 그대로 둔다(GPT 검수 GB6). 그 칸만 빼고 본다
   const ours = v => (Array.isArray(v) ? v.map(ours) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !['departments', 'activeDeptName', 'deptName'].includes(k)).map(([k, x]) => [k, ours(x)])) : v);
   for (const s of strings(ours(hub))) assert.ok(!BANNED.test(s), s);
   assert.equal(hub.activeDeptName, 'Claude Code · 개발 — 부');
-  const pal = buildCommandPalette({ hub, seg: { tabs: ['oneclick', 'office'] }, checkupSubnav: { items: CHECKUP_AXIS_PROGS.map(key => ({ key })) }, officeSubnav: { items: OFFICE_AXIS_PROGS.map(key => ({ key })) }, communityOn: true, subsOn: true });
+  const pal = buildCommandPalette({ hub, seg: { tabs: [...AXIS_TABS] }, checkupSubnav: { items: CHECKUP_AXIS_PROGS.map(key => ({ key })) }, officeSubnav: { items: OFFICE_AXIS_PROGS.map(key => ({ key })) }, designSubnav: { items: DESIGN_AXIS_PROGS.map(key => ({ key })) }, communityOn: true, subsOn: true });
   for (const it of pal.items) for (const s of [it.label, it.hint, it.section]) assert.ok(!BANNED.test(s), s);
   for (const t of ONECLICK_TOOLS) for (const s of [t.name, t.desc]) assert.ok(!BANNED.test(s), s);
   for (const a of AXIS) assert.ok(!BANNED.test(a.label));
@@ -533,8 +571,8 @@ test('command palette view: the chosen row is kept by its id when late tools reb
   const pk = createCommandPaletteView(host, { doc, model: () => ({ theme: 'light', hub }), run: r => { ran.push(r); return true; } });
   pk.open();
   const input = host.children[0].children[0].children.find(c => c.dataset.cmdkInput !== undefined);
-  // 「설정」(이동 셋과 화면 테마 다음, 다섯째 줄)을 고른다
-  for (let i = 0; i < 4; i++) dispatch(input, 'keydown', { key: 'ArrowDown' });
+  // 「설정」(이동 넷과 화면 테마 다음, 여섯째 줄)을 고른다
+  for (let i = 0; i < 5; i++) dispatch(input, 'keydown', { key: 'ArrowDown' });
   const list = host.children[0].children.find(c => c.dataset.cmdkList !== undefined);
   assert.equal(list.children.find(li => li.attrs['aria-selected'] === 'true').children[0].textContent, '설정');
   // 도구가 늦게 와 목록 앞에 13줄이 생겨도 고른 줄은 「설정」이다
@@ -1435,9 +1473,13 @@ function inspectOk(now, over = {}) {
   };
 }
 
-test('2축 상수: 점검실과 사무실의 하위 방이 섞이지 않고, 탭 이름에 가운뎃점이 없다(설계 0절 P1-4 · P2-1)', () => {
-  assert.deepEqual(AXIS.map(a => [a.key, a.label]), [['oneclick', '점검실'], ['office', '사무실'], ['custom', '커스텀'], ['community', '커뮤니티']]);
-  assert.deepEqual(AXIS_TABS, ['oneclick', 'office', 'custom'], '머리 젤리 탭은 3축이다(2026-12-07)');
+test('4축 상수: 점검실, 사무실, 디자인실의 하위 방이 섞이지 않고, 탭 이름에 가운뎃점이 없다(설계 0절 P1-4 · P2-1, 2026-12-08 디자인실)', () => {
+  assert.deepEqual(AXIS.map(a => [a.key, a.label]), [['oneclick', '점검실'], ['office', '사무실'], ['design', '디자인실'], ['custom', '커스텀'], ['community', '커뮤니티']]);
+  assert.deepEqual(AXIS_TABS, ['oneclick', 'office', 'design', 'custom'], '머리 젤리 탭은 4축이다(2026-12-08)');
+  assert.deepEqual(DESIGN_AXIS_PROGS, ['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
+  assert.deepEqual(DESIGN_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['디자인 스튜디오', '사업계획서 정본', '브랜드 키트', '참고 디자인', '브랜드 팩', '외부 도구 연결']);
+  for (const w of ['디자인실', '디자인', '스튜디오', '브랜드', '시안', '정본', 'design', 'studio', 'brand', 'mcp']) assert.ok(AXIS[2].keywords.includes(w), w);
+  assert.ok(!DESIGN_AXIS_PROGS.some(k => CHECKUP_AXIS_PROGS.includes(k) || OFFICE_AXIS_PROGS.includes(k)), '디자인실 방은 다른 축과 섞이지 않는다');
   assert.equal(SUBNAV_LABEL.custom, '커스텀 목록');
   for (const w of ['점검실', '원클릭', 'pc', 'ai세팅', '최적화']) assert.ok(AXIS[0].keywords.includes(w), w);
   assert.deepEqual(CHECKUP_AXIS_PROGS, ['oneclick', 'pc', 'backup', 'subs', 'workflows']);

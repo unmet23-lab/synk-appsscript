@@ -176,7 +176,11 @@ body.y main{overflow-x:clip}
 .y-bes{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px clamp(40px,5vw,88px);margin-top:clamp(72px,8vw,120px);padding-top:clamp(32px,3.4vw,48px);border-top:1px solid var(--hair-y)}
 .y-bes-h{margin:16px 0 0;font:300 clamp(28px,2.8vw,42px)/1.25 var(--serif);letter-spacing:-.03em}
 .y-bes-p{margin:18px 0 0;max-width:440px;font:500 15.5px/1.7 var(--sans);color:var(--mute);text-wrap:pretty}
+.y-bes-acts{margin-top:28px;display:flex;flex-wrap:wrap;gap:10px}
+.y-bes-acts .y-bes-go{margin-top:0}
 .y-bes-go{margin-top:28px;display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;border:1px solid var(--ink);border-radius:0;color:var(--ink);font:600 15px/1 var(--sans);transition:background-color .25s var(--ease)}
+.y-bes-go-sub{background:var(--ink);color:#fff}
+.y-bes-go-sub:hover{background:#1b3252}
 .y-bes-go:hover{background:rgba(11,27,48,.06)}
 .y-bes-go:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .y-bes-list{list-style:none;margin:0;padding:0}

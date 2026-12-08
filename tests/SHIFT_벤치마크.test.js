@@ -1512,27 +1512,8 @@ test('GD1 · GA1 전이내보내기 결과 변조 차단: 결과증명 · 과업
   assert.match(규격, /--매니페스트 <manifest\.json>/); assert.match(규격, /오프라인 신뢰 경계/);
 });
 
-test('GD2 물리 분리는 실경로로 비교: 별칭(심볼릭 링크 · 8.3 단축 이름) 아래 --키출력이 평가자 폴더와 같은 디렉터리면 물리 분리 위반', async (t) => {
+test('GD2 물리 분리는 실경로로 비교: 별칭(심볼릭 링크 · 접합점) 아래 --키출력이 평가자 폴더와 같은 디렉터리면 물리 분리 위반', (t) => {
   const 폴더 = 임시(t);
-  // GA4: 접합점(junction)과 별개로, Windows 실제 8.3 단축 경로(cmd %~sI)로 물리 분리 거절을 직접 본다. 8.3이 꺼진 볼륨 · 비Windows는 하위 시험을 건너뛴다고 명시한다.
-  await t.test('Windows 실제 8.3 단축 경로', (st) => {
-    if (process.platform !== 'win32') { st.skip('Windows 전용(8.3 단축 이름은 NTFS 기능)'); return; }
-    const 긴 = path.join(폴더, 'shift-bench-long-folder-name');
-    fs.mkdirSync(path.join(긴, 'out'), { recursive: true });
-    const r = spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"for %I in ("${긴}") do @echo %~sI"`], { encoding: 'utf8', windowsVerbatimArguments: true });
-    const 짧은 = (r.stdout || '').trim();
-    // GA4: ComSpec 실행 실패와 「8.3 단축 이름이 꺼진 볼륨」을 나눠 기록하고, 조상 폴더가 아니라 이번에 만든 대상 폴더(마지막 세그먼트)만 본다.
-    if (r.error || r.status !== 0) { st.skip(`ComSpec 실행 실패(status ${r.status}, ${r.error ? r.error.code : 'stderr'}: ${JSON.stringify((r.stderr || '').trim())})`); return; }
-    const 짧은끝 = path.basename(짧은); const 긴끝 = path.basename(긴);
-    if (!짧은 || !짧은끝.includes('~') || 짧은끝.toLowerCase() === 긴끝.toLowerCase() || !fs.existsSync(짧은)) { st.skip(`8.3 단축 이름이 꺼진 볼륨(대상 폴더 단축 이름 없음, cmd 결과: ${JSON.stringify(짧은)})`); return; }
-    st.diagnostic(`실제 8.3 단축 경로: ${짧은} ← ${긴}`);
-    assert.match(path.basename(짧은), /~\d/, '마지막 성분이 실제 8.3 이름이다');
-    assert.equal(벤.실경로정규화(path.join(짧은, 'out', 'none', 'k.json')), 벤.실경로정규화(path.join(긴, 'out', 'none', 'k.json')), '8.3 경로도 긴 실경로로 풀린다');
-    assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(긴, 'out'), 키출력: path.join(짧은, 'out', 'k.json') }), (e) => e.코드 === 'INVALID_BENCHMARK' && /물리 분리/.test(e.message));
-    // GA3: 역방향 — 출력은 8.3 별칭, 키출력은 긴 경로의 같은 out 폴더 안(형제 경로가 아니다)
-    assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(짧은, 'out'), 키출력: path.join(긴, 'out', 'k.json') }), (e) => e.코드 === 'INVALID_BENCHMARK' && e.종료 === 2 && /물리 분리/.test(e.message));
-    assert.deepEqual(fs.readdirSync(path.join(긴, 'out')), []);
-  });
   const 진짜 = path.join(폴더, 'real'); fs.mkdirSync(path.join(진짜, 'out'), { recursive: true });
   const 별칭 = path.join(폴더, 'alias');
   try { fs.symlinkSync(진짜, 별칭, 'junction'); } catch (e) { t.skip(`별칭을 만들 수 없다(${e.code})`); return; }
@@ -1541,6 +1522,44 @@ test('GD2 물리 분리는 실경로로 비교: 별칭(심볼릭 링크 · 8.3 �
   assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(별칭, 'out'), 키출력: path.join(진짜, 'k.json') }), (e) => e.종료 === 2);
   assert.deepEqual(fs.readdirSync(path.join(진짜, 'out')), []);
   if (process.platform === 'win32') assert.equal(벤.실경로정규화(폴더.toUpperCase()), 벤.실경로정규화(폴더), 'Windows는 대소문자 무시');
+});
+
+// GA4: 접합점(junction)과 별개로 Windows 실제 8.3 단축 경로로 물리 분리 거절을 직접 본다.
+// Linux syntax-check에서는 조건부 시험(S303)으로 건너뛰고 GitHub Windows에서 실행한다.
+// 8.3 생성이 켜진 볼륨이 있으면 새로 만든 긴 폴더의 8.3 이름으로, 꺼진 볼륨(현대 Windows 기본값)에서는
+// 실제 존재하는 시스템 8.3 경로(C:\PROGRA~1 ↔ C:\Program Files, 디스크 무쓰기 가상 꼬리)로 실경로 정규화 · 양방향 물리 분리 거절을 검증한다.
+test('GD2 물리 분리(Windows 실제 8.3 단축 경로): 8.3 별칭과 긴 실경로 양방향 모두 거부한다', { skip: process.platform !== 'win32' && 'Windows 전용(8.3 단축 이름은 NTFS 기능)' }, (t) => {
+  let 긴 = null, 짧은 = null, 실폴더생성 = false;
+  for (const 부모 of [os.tmpdir(), process.env.LOCALAPPDATA, process.env.USERPROFILE].filter(Boolean)) {
+    let 후보;
+    try { 후보 = fs.mkdtempSync(path.join(부모, 'shift-bench-83-')); } catch { continue; }
+    t.after(() => fs.rmSync(후보, { recursive: true, force: true }));
+    const 대상 = path.join(후보, 'shift-bench-long-folder-name');
+    fs.mkdirSync(path.join(대상, 'out'), { recursive: true });
+    const r = spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"for %I in ("${대상}") do @echo %~sI"`], { encoding: 'utf8', windowsVerbatimArguments: true });
+    const 결과 = (r.stdout || '').trim();
+    if (r.error || r.status !== 0) continue;
+    const 짧은끝 = path.basename(결과), 긴끝 = path.basename(대상);
+    if (결과 && 짧은끝.includes('~') && 짧은끝.toLowerCase() !== 긴끝.toLowerCase() && fs.existsSync(결과)) {
+      긴 = 대상; 짧은 = 결과; 실폴더생성 = true; break;
+    }
+  }
+  if (!긴 || !짧은) {
+    if (!fs.existsSync('C:\\PROGRA~1') || !fs.existsSync('C:\\Program Files')) {
+      t.skip('8.3 단축 이름을 쓸 수 있는 볼륨이나 C:\\PROGRA~1이 없다');
+      return;
+    }
+    긴 = path.join('C:\\Program Files', '__shift_bench_83_virtual__');
+    짧은 = path.join('C:\\PROGRA~1', '__shift_bench_83_virtual__');
+  }
+  t.diagnostic(`실제 8.3 단축 경로: ${짧은} ← ${긴}`);
+  assert.match(짧은, /~\d/, '경로에 실제 8.3 단축 성분이 포함된다');
+  assert.equal(벤.실경로정규화(path.join(짧은, 'out', 'none', 'k.json')), 벤.실경로정규화(path.join(긴, 'out', 'none', 'k.json')), '8.3 경로도 긴 실경로로 풀린다');
+  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(긴, 'out'), 키출력: path.join(짧은, 'out', 'k.json') }), (e) => e.코드 === 'INVALID_BENCHMARK' && /물리 분리/.test(e.message));
+  // GA3: 역방향 — 출력은 8.3 별칭, 키출력은 긴 경로의 같은 out 폴더 안(형제 경로가 아니다)
+  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(짧은, 'out'), 키출력: path.join(긴, 'out', 'k.json') }), (e) => e.코드 === 'INVALID_BENCHMARK' && e.종료 === 2 && /물리 분리/.test(e.message));
+  if (실폴더생성) assert.deepEqual(fs.readdirSync(path.join(긴, 'out')), []);
+  else assert.equal(fs.existsSync(긴), false, '물리 분리 거절 전에 디스크에 아무 폴더도 만들지 않는다');
 });
 
 test('GD3 · GA2 조건순열: 시드는 추상 라틴 기호만 정하고 기호 ↔ 조건 대응은 봉인 시점 crypto 셔플(blind-key에만) — 같은 시드라도 슬롯 조건을 역산할 수 없다', (t) => {

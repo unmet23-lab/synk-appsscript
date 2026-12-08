@@ -1,4 +1,4 @@
-/* 솔리오 「커스텀」 축(2026-12-07, 3축: 점검실 | 사무실 | 커스텀)의 순수 모델. DOM이 없다.
+/* 솔리오 「커스텀」 축(2026-12-07, 2026-12-08부터 4축: 점검실 | 사무실 | 디자인실 | 커스텀)의 순수 모델. DOM이 없다.
    손님이 고른 방과 도구만 세로 목록 한 장에 모으고, 컨트롤러(orb-face.mjs)가 이미 가진 장면(점검실 콕핏, 사무실 콕핏, 원클릭 허브, 사무실 방 줄, 사업계획서 판)에서
    실시간 한 줄과 상태 낱말을 채운다. 새로 묻지 않는다.
    저장된 열쇠 배열은 손님의 원본이다. 지금 이 계정 · 이 PC에서 잠시 열리지 않는 항목(아직 읽는 중인 사무실 판, 다른 PC의 백업 방 따위)은
@@ -22,6 +22,7 @@ export const CUSTOM_MENU_TEXT = Object.freeze({
 export const CUSTOM_MENU_GROUPS = Object.freeze([
   Object.freeze({ key: 'checkup', label: '점검실' }),
   Object.freeze({ key: 'office', label: '사무실' }),
+  Object.freeze({ key: 'design', label: '디자인실' }),
   Object.freeze({ key: 'tools', label: '실무 도구' }),
   Object.freeze({ key: 'rest', label: '휴식' }),
   Object.freeze({ key: 'app', label: '앱과 계정' }),
@@ -40,6 +41,13 @@ export const CUSTOM_MENU_CATALOG = Object.freeze([
   item('office', 'health', 'SNS 상태', '운영 중인 SNS 계정의 진단 상태를 확인합니다.', { kind: 'room', key: 'health' }, 'health', ['sns', '계정', 'health']),
   item('office', 'visits', '방문자와 사이트', '내 사이트 생존 상태와 방문자 유입을 확인합니다.', { kind: 'room', key: 'visits' }, 'visits', ['방문자', '사이트', 'visits']),
   item('office', 'rsi', '시스템 건강', '자동화 시스템 가동 상태와 승인 대기 제안을 봅니다.', { kind: 'room', key: 'rsi' }, 'rsi', ['시스템', 'rsi']),
+  // 디자인실(2026-12-08, docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md 3.1절): 설치판 모든 회원에게 열린다
+  item('design', 'design-studio', '디자인 스튜디오', '사업계획서 정본으로 랜딩, 웹 앱, 모바일과 슬라이드 시안을 만듭니다.', { kind: 'room', key: 'design-studio' }, 'member', ['디자인', '스튜디오', '시안', 'design', 'studio']),
+  item('design', 'design-canon', '사업계획서 정본', '전 기능이 참고하는 사업 본질과 브랜드 취향을 정리합니다.', { kind: 'room', key: 'design-canon' }, 'member', ['정본', '사업계획서', '기준', 'canon']),
+  item('design', 'design-brand', '브랜드 키트', '정본을 바탕으로 브랜드 색, 글꼴과 말투를 확정합니다.', { kind: 'room', key: 'design-brand' }, 'member', ['브랜드', '키트', '색', '글꼴', 'brand']),
+  item('design', 'design-refs', '참고 디자인', '사업 결에 맞는 참고 사이트와 최신 트렌드를 고릅니다.', { kind: 'room', key: 'design-refs' }, 'member', ['참고', '레퍼런스', '트렌드', 'refs']),
+  item('design', 'design-pack', '브랜드 팩', '원클릭 촬영 프리셋, 첫 3초 훅, 전속 보증서, 시그니처 사운드와 QR 앰배서더를 한곳에서 만듭니다.', { kind: 'room', key: 'design-pack' }, 'member', ['브랜드팩', '프리셋', '훅', '보증서', '사운드', '앰배서더', 'qr', 'pack']),
+  item('design', 'design-mcp', '외부 도구 연결', '외부 코딩 도구에서 솔리오 디자인실을 바로 불러 씁니다.', { kind: 'room', key: 'design-mcp' }, 'member', ['외부', '도구', '연결', 'mcp', '스킬']),
   item('tools', 'contests', '공모전 조사관', '사업에 맞는 공모전과 지원사업을 마감 순으로 찾습니다.', { kind: 'office-feature', feature: 'contests' }, 'officeTasking', ['공모전', '지원사업', 'contest']),
   item('tools', 'competitors', '경쟁사', '경쟁사의 가격, 조건, 새 글 변화를 확인합니다.', { kind: 'office-feature', feature: 'competitors' }, 'officeTasking', ['경쟁사', '경쟁', 'competitor']),
   item('tools', 'market-demand', '시장 수요 조사', '공개 통계와 검색 흐름으로 시장 크기를 확인합니다.', { kind: 'office-feature', feature: 'market-demand' }, 'officeTasking', ['시장', '수요', 'market']),

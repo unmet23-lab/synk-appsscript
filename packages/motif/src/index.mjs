@@ -7,3 +7,6 @@ export * from './explore.mjs';
 export * from './mcp-handler.mjs';
 export * from './sync.mjs';
 export * from './eval-phase0.mjs';
+export * from './catalyst.mjs';
+export * from './edu-adapter.mjs';
+export * from './voice-vessel.mjs';

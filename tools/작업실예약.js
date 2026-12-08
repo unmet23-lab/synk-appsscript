@@ -57,6 +57,7 @@ const { createHash } = require('node:crypto');
 const { probeUploadTracks, probeUploadProblemSync, uploadBitrateProblem, hasInspectionHash } = require('./lib/upload-audio-bitrate.cjs');
 const 묶음 = require('./lib/게시묶음.js');
 const 최종확인 = require('./lib/최종확인.js');
+const { aiLabelFindings } = require('./lib/AI표시관문.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const 헤르메스 = require('./lib/헤르메스보내기.js');
 const 실패알림 = require('./lib/등록실패알림.js');
@@ -283,7 +284,16 @@ function planBundle(bundle, workspace, opts = {}) {
   const finalProblem = 최종확인.problem(bundle);
   let results = [], resultsProblem = null;
   try { results = resultRows(bundle); } catch (error) { resultsProblem = error.message; }
-  for (const plate of 묶음.plates(bundle)) {
+  const allPlates = 묶음.plates(bundle);
+  // 2026-12-08 GA1 · CA2: 검사 통과 뒤 영상은 그대로 두고 준비.json의 AI표시만 false로 바꾸거나 누락한 편을 등록 전 다시 차단한다.
+  const aiFixByWhere = new Map();
+  for (const f of aiLabelFindings(bundle, allPlates)) {
+    if (f.level !== '고칠 것') continue;
+    const list = aiFixByWhere.get(f.where) || [];
+    list.push(f);
+    aiFixByWhere.set(f.where, list);
+  }
+  for (const plate of allPlates) {
     const row = { account: plate.account, platform: plate.platform, time: plate.time, eligible: false, reasons: [], notes: [], plate };
     rows.push(row);
     if (!FORMAT[plate.platform]) { row.reasons.push('서버가 받지 않는 판 — 크롬'); continue; }
@@ -308,6 +318,9 @@ function planBundle(bundle, workspace, opts = {}) {
     const unchecked = fileChecks.get(rel);
     if (unchecked) row.reasons.push(unchecked);
     if (finalProblem) row.reasons.push(finalProblem);
+    const aiFixes = aiFixByWhere.get(plate.account || `판 ${plate.index + 1}`) || [];
+    if (aiFixes.length) row.reasons.push(...aiFixes.map((f) => f.message));
+    const hasAiNullFix = aiFixes.some((f) => f.code === 'ai-label');
     const at = Date.parse(plate.time || '');
     if (!Number.isFinite(at)) row.reasons.push('시각이 없다');
     else if (at < Date.now() + MIN_SCHEDULE_LEAD_MS) row.reasons.push('시각이 10분 안이거나 지났다 — 슬롯을 옮긴다');
@@ -318,7 +331,7 @@ function planBundle(bundle, workspace, opts = {}) {
       if (!t.title) row.reasons.push('유튜브 제목이 없다');
       Object.assign(options, { privacy: 'public', madeForKids: false, notifySubscribers: true });
       if (plate.kids !== false) row.reasons.push(plate.kids === true ? '아동용으로 적혀 있다 — 자동 등록하지 않는다' : '「아동용」 칸이 없다');
-      if (plate.ai === null) row.reasons.push('「AI표시」 칸이 없다'); else options.madeWithAi = plate.ai;
+      if (plate.ai === null) { if (!hasAiNullFix) row.reasons.push('「AI표시」 칸이 없다'); } else options.madeWithAi = plate.ai;
       const langs = { language: plate.language, audioLanguage: plate.audioLanguage };
       if (!LANG.test(langs.language || '') || !LANG.test(langs.audioLanguage || '')) row.reasons.push('유튜브 언어·영상 언어 칸이 없다');
       else if (supported.has('language') && supported.has('audioLanguage')) Object.assign(options, langs);
@@ -330,7 +343,7 @@ function planBundle(bundle, workspace, opts = {}) {
       if (plate.cover) row.notes.push('유튜브 표지 그림은 서버가 못 올린다 — 첫 화면이 표지');
     } else {
       options.shareToFeed = true;
-      if (plate.ai === null) row.reasons.push('「AI표시」 칸이 없다');
+      if (plate.ai === null) { if (!hasAiNullFix) row.reasons.push('「AI표시」 칸이 없다'); }
       else if (plate.ai === true) {
         if (supported.has('madeWithAi')) options.madeWithAi = true;
         else if (opts.withoutAiLabel) row.notes.push('AI 정보 표시는 서버가 아직 못 켠다 — 표시 없이 올라간다(--AI표시없이)');

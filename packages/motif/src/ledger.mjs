@@ -4,6 +4,8 @@
 // - 개별 삭제(memory_version +1, confirm_seq 유지, 관련 체크포인트만 무효화, 개인->회사 계보 연쇄 삭제)
 // - 유예 기반 통째 삭제(wipe_requested -> wipe_cancelled | wipe_finalized, wipe_epoch +1)
 // - 사후 미성년 재잠금(minor_relocked) 및 만 14세 미만 확인->격리/저장 중단(under_14_*)
+// - 3단계 5단계 선제적 촉매 6사건(제안 · 수락 · 초안 생성 · 수정 · 실제 사용 · 넘기기) 4단계 퍼널과 L4 강점 접기,
+//   개별 삭제 시 파생 촉매 사건 전이 폐포 무효화(GA4 · CA6), 통째 삭제 시 촉매 상태 100% 초기화
 
 import {
   CATEGORY_CATALOG,
@@ -16,6 +18,12 @@ import {
   koreanRoParticle,
 } from './constants.mjs';
 import { HEALTH_SENSITIVE_RAW_RE } from './gate.mjs';
+import {
+  CATALYST_L4_EDIT_RATIO_MAX,
+  CATALYST_WEEKLY_CAP,
+  CATALYST_WINDOW_MS,
+  computeDraftEditMetrics,
+} from './catalyst.mjs';
 import {
   applyDirectionalFeedback,
   applySlowLearningSignal,
@@ -30,6 +38,17 @@ import {
   switchCategory,
 } from './persona.mjs';
 
+const CATALYST_REF_KINDS = new Set([
+  'catalyst_proposed',
+  'catalyst_accepted',
+  'catalyst_draft_generated',
+  'catalyst_draft_edited',
+  'catalyst_used',
+  'catalyst_dismissed',
+]);
+const REF_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
+const safeRefId = v => (typeof v === 'string' && REF_ID_RE.test(v) ? v : null);
+
 export function createEvent({
   id,
   ts,
@@ -40,10 +59,16 @@ export function createEvent({
   memory_version = 1,
   wipe_epoch = 0,
   source_personal_event_id = null,
+  ref_proposal_id = null,
+  ref_draft_id = null,
   payload = {},
 }) {
   if (!id || typeof id !== 'string') throw new TypeError('Event id is required');
   if (!kind || typeof kind !== 'string') throw new TypeError('Event kind is required');
+  // A7 · GA2: 촉매 사건은 payload가 물리 제거된 뒤에도 연쇄 파기를 따라갈 수 있게 불투명 ID 메타만 따로 싣는다(사용자 글 0바이트)
+  const isCatalyst = CATALYST_REF_KINDS.has(kind);
+  const refProposal = isCatalyst ? safeRefId(ref_proposal_id) || safeRefId(payload?.proposal_id) : null;
+  const refDraft = isCatalyst ? safeRefId(ref_draft_id) || safeRefId(payload?.draft_id) : null;
   return {
     id,
     ts: ts || new Date().toISOString(),
@@ -54,6 +79,8 @@ export function createEvent({
     memory_version: Number(memory_version) || 1,
     wipe_epoch: Number(wipe_epoch) || 0,
     ...(source_personal_event_id ? { source_personal_event_id } : {}),
+    ...(refProposal ? { ref_proposal_id: refProposal } : {}),
+    ...(refDraft ? { ref_draft_id: refDraft } : {}),
     payload: payload && typeof payload === 'object' ? payload : {},
   };
 }
@@ -91,6 +118,81 @@ export function purgeForWipe({ subjectId, compartmentId, wipeEpoch, wipedAt, sto
       payload: { storage_frozen_under_14: !!storageFrozenUnder14 },
     },
   ];
+}
+
+export const CATALYST_EVENT_KINDS = Object.freeze([
+  'catalyst_proposed',
+  'catalyst_accepted',
+  'catalyst_draft_generated',
+  'catalyst_draft_edited',
+  'catalyst_used',
+  'catalyst_dismissed',
+]);
+
+// 전이 폐포로 함께 물리 파기하는 파생 촉매 사건 6종(설계서 1절 5항 GA4 · CA6, 기각 사유 포함)
+const CATALYST_CASCADE_KINDS = new Set([
+  'catalyst_proposed',
+  'catalyst_accepted',
+  'catalyst_draft_generated',
+  'catalyst_draft_edited',
+  'catalyst_used',
+  'catalyst_dismissed',
+]);
+
+export function createEmptyCatalystState() {
+  return {
+    proposals: [],
+    active_drafts: [],
+    weekly_proposed_count: 0,
+    weekly_proposed_timestamps: [],
+    weekly_cap_reached: false,
+    funnel: { proposed: 0, accepted: 0, draft_generated: 0, edited: 0, used: 0, dismissed: 0, avg_edit_ratio: 0 },
+    l4_strengths: [],
+  };
+}
+
+/**
+ * 삭제 대상 사건 ID 집합에서 파생된 촉매 사건 ID 전이 폐포(GA4 · CA6).
+ * - 삭제된 사건을 source_event_ids로 참조하거나 그 자신이 삭제된 catalyst_proposed
+ * - 그 proposal_id에 매달린 catalyst_accepted · catalyst_draft_generated · catalyst_draft_edited · catalyst_used
+ * - 삭제된(또는 폐포에 든) catalyst_draft_generated의 draft_id에 매달린 수정 · 사용 사건
+ * 파생 사건이 또 다른 제안의 근거(L4 강점 등)로 쓰였으면 그 제안까지 따라간다. 입력 ID 자체는 결과에서 뺀다.
+ */
+export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
+  const list = Array.isArray(events) ? events : [];
+  const seed = deletedIds instanceof Set ? deletedIds : new Set(Array.isArray(deletedIds) ? deletedIds : []);
+  const dead = new Set(seed);
+  const deadProposals = new Set();
+  const deadDrafts = new Set();
+  const out = new Set();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const ev of list) {
+      if (!ev || typeof ev !== 'object' || !CATALYST_CASCADE_KINDS.has(ev.kind) || !ev.id) continue;
+      const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
+      // A7 · GA2: payload가 지워진 사건도 불변 메타(ref_proposal_id · ref_draft_id)로 따라간다
+      const proposalId = p.proposal_id || ev.ref_proposal_id || null;
+      const draftId = p.draft_id || ev.ref_draft_id || null;
+      const alreadyPurged = ev.purged === true || ev.payload === null;
+      let hit = dead.has(ev.id);
+      if (ev.kind === 'catalyst_proposed') {
+        const sources = Array.isArray(p.source_event_ids) ? p.source_event_ids : [];
+        if (!hit && sources.some(id => dead.has(id))) hit = true;
+        if (!hit && proposalId && deadProposals.has(proposalId)) hit = true;
+        // 이미 물리 파기된(purged) 제안 사건은 그 자체로 죽은 제안이다(뒤늦게 도착한 오프라인 파생 사건까지 잡는다)
+        if ((hit || alreadyPurged) && proposalId && !deadProposals.has(proposalId)) { deadProposals.add(proposalId); changed = true; }
+      } else {
+        if (!hit && proposalId && deadProposals.has(proposalId)) hit = true;
+        if (!hit && draftId && deadDrafts.has(draftId)) hit = true;
+        if ((hit || alreadyPurged) && ev.kind === 'catalyst_draft_generated' && draftId && !deadDrafts.has(draftId)) { deadDrafts.add(draftId); changed = true; }
+      }
+      if (hit && !dead.has(ev.id)) { dead.add(ev.id); changed = true; }
+      // D2: 이미 물리 파기된 촉매 사건 6종은 전파(deadProposals · deadDrafts)만 유지하고 out에서는 제외해 반복 방출을 막는다
+      if (hit && !seed.has(ev.id) && !alreadyPurged) out.add(ev.id);
+    }
+  }
+  return [...out];
 }
 
 function defaultOverlayMap() {
@@ -385,6 +487,203 @@ export function foldLedger(
     card_copied_at: null,
     persona,
     character_envelope: characterEnvelope,
+    catalyst: createEmptyCatalystState(),
+  };
+
+  // GA4 · CA6: 개별 삭제된 사건에서 파생된 촉매 사건 전이 폐포(물리 삭제 전 원장도 접을 때 함께 무효화)
+  const catalystCascade = new Set(collectCascadeCatalystEventIds(
+    list.filter(ev => ev && typeof ev === 'object' && (!ev.subject_id || ev.subject_id === subjectId) && (!ev.compartment_id || ev.compartment_id === compartmentId)),
+    deletedIds,
+  ));
+  // 파생 촉매 사건도 톰스톤에 함께 실어 동기화 · 디스크 쓰기에서 payload가 물리 제거되게 한다
+  for (const id of catalystCascade) if (!state.tombstones.includes(id)) state.tombstones.push(id);
+  const catalystEditRatios = [];
+  const l4ByTemplate = new Map();
+  const bumpL4 = (proposal, eventId, ts, amount, field) => {
+    if (!proposal?.template_id) return;
+    const cur = l4ByTemplate.get(proposal.template_id) || {
+      template_id: proposal.template_id,
+      intent_enum: proposal.intent_enum || null,
+      score: 0,
+      low_edit_count: 0,
+      used_count: 0,
+      evidence_event_ids: [],
+      last_at: null,
+    };
+    cur.score += amount;
+    cur[field] += 1;
+    if (eventId && !cur.evidence_event_ids.includes(eventId)) cur.evidence_event_ids.push(eventId);
+    cur.last_at = ts || cur.last_at;
+    l4ByTemplate.set(proposal.template_id, cur);
+  };
+  // GA11: 의존 대상이 아직 접히지 않은 촉매 사건 대기열 · GA12: 같은 (proposal_id, branch_id) 보조 초안 → 정본 초안
+  const parkedCatalyst = [];
+  const draftAlias = new Map();
+  // GA13: 현재 에포크의 제안 시각(개별 삭제로 파기된 제안 포함, proposal_id 기준 1건)
+  const weeklyProposedTs = new Map();
+  const resetCatalyst = () => {
+    state.catalyst = createEmptyCatalystState();
+    catalystEditRatios.length = 0;
+    l4ByTemplate.clear();
+    parkedCatalyst.length = 0;
+    draftAlias.clear();
+    weeklyProposedTs.clear();
+  };
+  const findProposal = id => state.catalyst.proposals.find(x => x.proposal_id === id) || null;
+  const resolveDraft = (proposalId, draftId) => {
+    const canonical = draftAlias.get(draftId) || draftId;
+    return state.catalyst.active_drafts.find(d => d.draft_id === canonical && d.proposal_id === proposalId) || null;
+  };
+  const storedMetricOk = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+  /**
+   * 촉매 사건 1건을 접는다. 의존 대상(제안 · 초안)이 아직 없으면 false(미룸), 반영했거나 영구히 무시할 사건이면 true.
+   * 유효 변경이 일어나면 memory_version을 올린다(CA8).
+   */
+  const applyCatalystEvent = (cev, p) => {
+    switch (cev.kind) {
+      case 'catalyst_proposed': {
+        if (!p.proposal_id || !p.template_id) return true;
+        if (findProposal(p.proposal_id)) return true;
+        const sources = Array.isArray(p.source_event_ids) ? p.source_event_ids.filter(id => typeof id === 'string') : [];
+        state.catalyst.proposals.push({
+          proposal_id: p.proposal_id,
+          template_id: p.template_id,
+          intent_enum: p.intent_enum || null,
+          title: p.title || '',
+          reason_line: p.reason_line || '',
+          source_event_ids: sources,
+          branches: Array.isArray(p.branches) ? p.branches : [],
+          estimated_time_min: Number.isFinite(Number(p.estimated_time_min)) ? Number(p.estimated_time_min) : null,
+          estimated_cost_note: p.estimated_cost_note || '',
+          done_criteria: p.done_criteria || '',
+          status: 'proposed',
+          accepted_branch_id: null,
+          proposed_at: cev.ts,
+          event_id: cev.id,
+        });
+        state.catalyst.funnel.proposed += 1;
+        state.memory_version += 1;
+        return true;
+      }
+      case 'catalyst_accepted': {
+        const prop = findProposal(p.proposal_id);
+        if (!prop) return !p.proposal_id;
+        if (prop.status === 'dismissed') return true;
+        prop.status = prop.status === 'proposed' ? 'accepted' : prop.status;
+        prop.accepted_branch_id = p.branch_id || prop.accepted_branch_id;
+        state.catalyst.funnel.accepted += 1;
+        state.memory_version += 1;
+        return true;
+      }
+      case 'catalyst_draft_generated': {
+        const prop = findProposal(p.proposal_id);
+        if (!prop) return !p.proposal_id;
+        if (prop.status === 'dismissed' || !p.draft_id || typeof p.draft_text !== 'string') return true;
+        if (state.catalyst.active_drafts.some(d => d.draft_id === p.draft_id) || draftAlias.has(p.draft_id)) return true;
+        const branchId = p.branch_id || prop.accepted_branch_id || null;
+        // GA3 · GA12: 두 기기가 같은 갈래 초안을 따로 만들었으면 먼저 접힌 1개를 정본으로 두고 보조 ID는 alias_draft_ids에도 남긴다
+        const twin = branchId ? state.catalyst.active_drafts.find(d => d.proposal_id === p.proposal_id && d.branch_id === branchId) : null;
+        if (twin) {
+          draftAlias.set(p.draft_id, twin.draft_id);
+          if (!Array.isArray(twin.alias_draft_ids)) twin.alias_draft_ids = [];
+          if (!twin.alias_draft_ids.includes(p.draft_id)) twin.alias_draft_ids.push(p.draft_id);
+          return true;
+        }
+        state.catalyst.active_drafts.push({
+          draft_id: p.draft_id,
+          alias_draft_ids: [],
+          proposal_id: p.proposal_id,
+          template_id: prop.template_id,
+          branch_id: branchId,
+          title: p.draft_title || prop.title,
+          original_text: p.draft_text,
+          text: p.draft_text,
+          edits: [],
+          used: false,
+          generated_at: cev.ts,
+          event_id: cev.id,
+        });
+        if (prop.status === 'proposed' || prop.status === 'accepted') prop.status = 'drafted';
+        state.catalyst.funnel.draft_generated += 1;
+        state.memory_version += 1;
+        return true;
+      }
+      case 'catalyst_draft_edited': {
+        const draft = resolveDraft(p.proposal_id, p.draft_id);
+        if (!draft) {
+          const prop = findProposal(p.proposal_id);
+          return !p.proposal_id || !p.draft_id || prop?.status === 'dismissed';
+        }
+        // GA2: 사용 완료(used === true)된 초안에는 다른 기기의 뒤늦은 수정 사건이 병합돼도 확정 본문을 덮지 않는다
+        if (draft.used) return true;
+        // CA5: 저장된 수정 거리가 있으면 그대로 쓰고(0..1 클램핑), 없을 때만 다시 계산한다
+        const stored = storedMetricOk(p.edit_distance) && storedMetricOk(p.edit_ratio)
+          ? { edit_distance: Math.max(0, Number(p.edit_distance)), edit_ratio: Math.min(1, Math.max(0, Number(p.edit_ratio))) }
+          : null;
+        let metrics;
+        if (typeof p.edited_text === 'string') {
+          // A4 · CA6 · GA3: T1에서는 건강 원사실이 든 수정본을 접지 않는다(NFD 자모 분해 우회도 NFKC로 정규화해 검사)
+          if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(p.edited_text.normalize('NFKC'))) return true;
+          metrics = stored || computeDraftEditMetrics(draft.original_text, p.edited_text);
+          draft.text = p.edited_text;
+        } else if (p.compressed === true && stored) {
+          metrics = stored;
+        } else {
+          return true;
+        }
+        draft.edits.push({ event_id: cev.id, ts: cev.ts, edit_distance: metrics.edit_distance, edit_ratio: metrics.edit_ratio, ...(p.compressed === true ? { compressed: true } : {}) });
+        if (draft.edits.length > 10) draft.edits = draft.edits.slice(-10);
+        catalystEditRatios.push(metrics.edit_ratio);
+        state.catalyst.funnel.edited += 1;
+        state.memory_version += 1;
+        if (metrics.edit_ratio <= CATALYST_L4_EDIT_RATIO_MAX) {
+          bumpL4(findProposal(draft.proposal_id), cev.id, cev.ts, 1, 'low_edit_count');
+        }
+        return true;
+      }
+      case 'catalyst_used': {
+        if (p.human_confirmed !== true) return true;
+        const prop = findProposal(p.proposal_id);
+        const draft = resolveDraft(p.proposal_id, p.draft_id);
+        if (!draft || !prop) return !p.proposal_id || !p.draft_id || prop?.status === 'dismissed';
+        if (draft.used) return true;
+        draft.used = true;
+        draft.used_at = cev.ts;
+        prop.status = 'used';
+        state.catalyst.funnel.used += 1;
+        state.memory_version += 1;
+        bumpL4(prop, cev.id, cev.ts, 2, 'used_count');
+        return true;
+      }
+      case 'catalyst_dismissed': {
+        const prop = findProposal(p.proposal_id);
+        if (!prop) return !p.proposal_id;
+        if (prop.status === 'used' || prop.status === 'dismissed') return true;
+        prop.status = 'dismissed';
+        prop.dismissed_at = cev.ts;
+        // A6: 기각된 제안의 초안은 즉시 활성 목록에서 뺀다
+        state.catalyst.active_drafts = state.catalyst.active_drafts.filter(d => d.proposal_id !== p.proposal_id);
+        state.catalyst.funnel.dismissed += 1;
+        state.memory_version += 1;
+        return true;
+      }
+      default:
+        return true;
+    }
+  };
+  const drainParkedCatalyst = () => {
+    let progressed = true;
+    while (progressed && parkedCatalyst.length) {
+      progressed = false;
+      for (let k = 0; k < parkedCatalyst.length; k++) {
+        const item = parkedCatalyst[k];
+        if (applyCatalystEvent(item.ev, item.p)) {
+          parkedCatalyst.splice(k, 1);
+          k--;
+          progressed = true;
+        }
+      }
+    }
   };
 
   // finalWipeIndex 이후 사건부터 순차 접기
@@ -396,10 +695,23 @@ export function foldLedger(
     if (ev.subject_id && ev.subject_id !== subjectId) continue;
     if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
 
+    // GA13: 현재 에포크의 제안은 개별 삭제로 파기됐어도 주간 상한 집계에 남긴다(통째 삭제 · 만 14세 미만 파기에서만 초기화)
+    if (ev.kind === 'catalyst_proposed') {
+      const key = ev.payload?.proposal_id || ev.ref_proposal_id || ev.id;
+      if (key && !weeklyProposedTs.has(key)) weeklyProposedTs.set(key, ev.ts);
+    }
+
     if (ev.kind === 'compacted_checkpoint') {
       // 압축된 (삭제 대상) 판 번호 증가분은 순서와 무관한 합이므로 앵커에서 한 번에 복원한다.
       const bumps = Number(ev.payload?.memory_version_bumps);
       if (Number.isSafeInteger(bumps) && bumps > 0) state.memory_version += bumps;
+      // A2 · GA6 · GA7: 압축 앵커에 흡수된 파기 catalyst_proposed의 시각도 주간 상한 집계에 복원한다
+      for (const [cid, m] of Object.entries(ev.payload?.compacted_meta || {})) {
+        if (m && typeof m === 'object' && m.kind === 'catalyst_proposed' && typeof m.ts === 'string') {
+          const key = m.proposal_id || cid;
+          if (key && !weeklyProposedTs.has(key)) weeklyProposedTs.set(key, m.ts);
+        }
+      }
       continue;
     }
 
@@ -407,6 +719,7 @@ export function foldLedger(
       state.wipe_epoch = Math.max(state.wipe_epoch, Number(ev.wipe_epoch) || 0);
       state.pending_wipe = null;
       if (ev.payload?.storage_frozen_under_14) state.storage_frozen_under_14 = true;
+      resetCatalyst();
       state.persona = createInitialPersonaState({
         subjectId,
         compartmentId,
@@ -432,6 +745,7 @@ export function foldLedger(
         state.safe_boundaries = [];
         state.quarantine = [];
         state.recent_receipts = [];
+        resetCatalyst();
         state.persona = createInitialPersonaState({
           subjectId,
           compartmentId,
@@ -515,8 +829,14 @@ export function foldLedger(
     }
 
     // D1/GD4/GD5: 삭제된 본문 사건을 건너뛰더라도 과거 판 번호·confirm_seq 단조 증가분을 유지해 캐시 충돌 및 후속 CAS 붕괴를 방지!
+    if (catalystCascade.has(ev.id)) {
+      // CA8: 파기된 촉매 사건도 판 번호 단조 증가를 지킨다
+      state.memory_version += 1;
+      continue;
+    }
     if (ev.purged === true || deletedIds.has(ev.id) || ev.payload === null) {
-      if (deletedIds.has(ev.id)) {
+      if (CATALYST_REF_KINDS.has(ev.kind)) state.memory_version += 1;
+      else if (deletedIds.has(ev.id)) {
         if (VERSION_BUMPING_KINDS.has(ev.kind)) state.memory_version += 1;
         if (CONFIRM_SEQ_BUMPING_KINDS.has(ev.kind) || (ev.kind === 'category_switched' && ev.payload?.mode !== 'B')) {
           state.persona.confirm_seq += 1;
@@ -1070,6 +1390,19 @@ export function foldLedger(
         break;
       }
 
+      // ── 3단계 5단계 선제적 촉매 4단계 퍼널(CA12 · GA13) ──
+      // GA11: 의존 대상(제안 · 초안)이 아직 없으면 같은 에포크 안에서 대상이 접힐 때까지 미뤄 둔다(기기 시계 역전 내성)
+      case 'catalyst_proposed':
+      case 'catalyst_accepted':
+      case 'catalyst_draft_generated':
+      case 'catalyst_draft_edited':
+      case 'catalyst_used':
+      case 'catalyst_dismissed': {
+        if (applyCatalystEvent(ev, p)) drainParkedCatalyst();
+        else parkedCatalyst.push({ ev, p });
+        break;
+      }
+
       default:
         break;
     }
@@ -1086,6 +1419,22 @@ export function foldLedger(
       }
     }
   }
+
+  // 촉매 요약: 최근 7일 제안 수(기각 · 사용 포함), 상한 도달, 평균 수정 비율, L4 강점
+  const foldNowMs = Date.parse(now);
+  const weekRef = Number.isFinite(foldNowMs) ? foldNowMs : Date.now();
+  // A2 · GA7 · GA13: 현재 에포크의 전체 제안 시각(파기 포함)을 보관하고, fold 시점 기준 최근 7일 수를 함께 낸다
+  const allProposedTs = [...weeklyProposedTs.values()].filter(t => typeof t === 'string' && Number.isFinite(Date.parse(t)));
+  state.catalyst.weekly_proposed_timestamps = allProposedTs;
+  state.catalyst.weekly_proposed_count = allProposedTs.filter(t => {
+    const ts = Date.parse(t);
+    return Number.isFinite(ts) && ts > weekRef - CATALYST_WINDOW_MS && ts <= weekRef + 60_000;
+  }).length;
+  state.catalyst.weekly_cap_reached = state.catalyst.weekly_proposed_count >= CATALYST_WEEKLY_CAP;
+  state.catalyst.funnel.avg_edit_ratio = catalystEditRatios.length
+    ? Math.round((catalystEditRatios.reduce((a, b) => a + b, 0) / catalystEditRatios.length) * 10000) / 10000
+    : 0;
+  state.catalyst.l4_strengths = [...l4ByTemplate.values()].sort((a, b) => b.score - a.score || a.template_id.localeCompare(b.template_id));
 
   state.recent_receipts = state.recent_receipts.slice(-30);
   return state;

@@ -138,11 +138,16 @@ function mentorEntry(doc) {
     h(doc, 'p', {}, `AI 심사와 따로, 계획서 심사 경험이 있는 사람 멘토의 의견을 받습니다. 한 건 ${MENTOR_PRICE.amountKrw.toLocaleString('ko-KR')}원이고, 보내기 전에 가린 글을 보여 드리고 한 건마다 따로 여쭙니다.`));
 }
 
-export function renderSolioBizplan(doc, sc, { onBack = null, mentor = false } = {}) {
+export function renderSolioBizplan(doc, sc, { onBack = null, mentor = false, canon = false } = {}) {
   // 동의 칸이나 설정 칸이 서 있는 동안 뒤의 머리와 본문은 누를 수도, Tab으로 닿을 수도 없다(검수 B6)
   const under = sc.consent || sc.settings ? true : null;
+  // 디자인실의 사업계획서 정본과 이어진다(2026-12-08, docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md 3.1절).
+  // 지금 방(파일 심사)과 정본 편집을 고르는 젤리 한 줄이다. 정본 편집을 누르면 디자인실의 사업계획서 정본 방으로 간다
+  const ways = canon ? h(doc, 'div', { class: 'sbz-ways', role: 'group', 'aria-label': '사업계획서' },
+    h(doc, 'span', { class: 'sbz-way on', 'aria-current': 'page' }, '파일 심사'),
+    h(doc, 'button', { type: 'button', class: 'sbz-way', 'data-act': 'open-canon' }, '사업계획서 정본 편집')) : null;
   const top = h(doc, 'header', { class: 'sbz-top', inert: under }, h(doc, 'span', { class: 'sbz-brand' }, orb(doc), h(doc, 'span', { class: 'sbz-brand-t' }, '사업계획서')),
-    sc.kind === 'closed' || sc.kind === 'loading' ? null : link(doc, '심사 설정', 'settings'));
+    ways, sc.kind === 'closed' || sc.kind === 'loading' ? null : link(doc, '심사 설정', 'settings'));
   const col = h(doc, 'main', { class: 'sbz-col', 'data-kind': sc.kind, inert: under });
   if (sc.kind === 'loading') col.append(h(doc, 'p', { class: 'sbz-sub' }, '불러오는 중입니다.'));
   else if (sc.kind === 'closed') col.append(...headOf(doc, { head: sc.head, sub: sc.say }));
@@ -157,7 +162,7 @@ export function renderSolioBizplan(doc, sc, { onBack = null, mentor = false } = 
   return [top, col, live, ...layers];
 }
 
-export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.solioBizplan || null, mentorApi = globalThis.window?.synkDesktop?.solioMentor || null, onBack = null, doc = globalThis.document } = {}) {
+export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.solioBizplan || null, mentorApi = globalThis.window?.synkDesktop?.solioMentor || null, onBack = null, onOpenCanon = null, doc = globalThis.document } = {}) {
   host.classList.add('sbz');
   let risen = new Set(), dragDepth = 0, lastKind = '', lastLayer = '', lastLine = null;
   // 사람 멘토 흐름(열렸을 때만). 열린 동안은 이 방의 자리를 그 흐름이 쓴다
@@ -184,7 +189,7 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
     const keep = host.scrollTop;
     // 다시 그려도 초점은 같은 자리(누른 단추, 맨 위 문장)에 둔다. 판이 늦게 와 다시 그릴 때 초점이 body로 빠지지 않게 한다
     const a = doc.activeElement, was = a && a !== host && host.contains(a) ? (a.classList?.contains('sbz-h') ? { head: true } : { act: a.dataset?.act || null, arg: a.dataset?.arg ?? null }) : null;
-    host.replaceChildren(...renderSolioBizplan(doc, sc, { onBack, mentor: !!mentorApi }));
+    host.replaceChildren(...renderSolioBizplan(doc, sc, { onBack, mentor: !!mentorApi, canon: typeof onOpenCanon === 'function' }));
     host.dataset.busy = sc.acting ? 'true' : 'false';
     // 결과는 한 번 올라온다(12초 무대 대신). 움직임을 줄인 설정이면 그대로 둔다
     const t = host.querySelector('.sbz-tally[data-rise]');
@@ -213,6 +218,7 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
     if (!b || !host.contains(b) || b.disabled) return;
     const act = b.dataset.act;
     if (act === 'leave') { onBack?.(); return; }
+    if (act === 'open-canon') { onOpenCanon?.(); return; }
     if (act === 'mentor-open') { openMentor(); return; }
     void room.act(act, b.dataset.arg);
   };
