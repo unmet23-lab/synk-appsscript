@@ -6,6 +6,7 @@ import { join, resolve, sep } from 'node:path';
 import { request } from 'node:http';
 import { createHash } from 'node:crypto';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import vm from 'node:vm';
 import { createCompanyApp } from './server.mjs';
 import { createStaticResponder, publicScriptAndStylePaths } from './static-response.mjs';
 import { createMessenger } from '../../../../../tools/company-messenger/server.mjs';
@@ -26,9 +27,24 @@ test('both no-store entry documents version their public scripts and styles; exa
     const response=await wire(base,path);assert.equal(response.status,200);assert.equal(response.headers['cache-control'],'no-store');assert.equal(response.headers.etag,undefined);
     const urls=links(response.body,new URL(path,base));
     if(path==='/'){
-      const expected=[...publicScriptAndStylePaths(await readFile(new URL('./public/index.html',import.meta.url)),path)].sort();
-      assert.deepEqual(urls.map(url=>url.pathname).sort(),expected);
-      for(const added of ['/website-inquiries.js','/website-inquiries.css'])assert.ok(expected.includes(added),added);
+      // 첫 화면은 묶음 둘(/ws-bundle.css · /ws-bundle.js)과 <head>의 테마 스크립트만 바로 싣고, 두 <template>의 지연 자산 16개는 하나씩 버전을 단다.
+      const source=(await readFile(new URL('./public/index.html',import.meta.url))).toString();
+      const deferred=[...publicScriptAndStylePaths([...source.matchAll(/<template\b[\s\S]*?<\/template>/g)].map(match=>match[0]).join('\n'),path)];
+      assert.equal(deferred.length,16);
+      const expected=['/ws-bundle.css','/ws-bundle.js','/workspace-theme.js',...deferred].sort();
+      assert.deepEqual(urls.map(url=>url.pathname).sort(),expected);assert.equal(urls.length,19);
+      const html=response.body.toString();
+      assert.ok(html.indexOf('/workspace-theme.js?v=')<html.indexOf('</head>'),'the theme script stays in <head> before the first paint');
+      assert.ok(html.indexOf('/ws-bundle.css?v=')<html.indexOf('</head>'));
+      assert.ok(html.lastIndexOf('</template>')<html.indexOf('/ws-bundle.js?v=')&&html.indexOf('/ws-bundle.js?v=')<html.indexOf('</body>'),'the script bundle takes the last script place');
+      const bundle=async name=>decoded(await wire(base,urls.find(url=>url.pathname===name).pathname+urls.find(url=>url.pathname===name).search,{headers:{'Accept-Encoding':'br'}})).toString();
+      const css=await bundle('/ws-bundle.css'),js=await bundle('/ws-bundle.js');
+      for(const name of ['/style.css','/pages.css','/dialogs.css','/website-inquiries.css','/workspace-lobby.css','/workspace-jelly.css'])assert.ok(css.includes('/* '+name+' '),name);
+      assert.doesNotMatch(css,/@import\s+url\(\s*['"]?\/(?:pages|dialogs)\.css/,'style.css imports are inlined');
+      assert.ok(css.indexOf('/* /pages.css ')<css.indexOf('/* /content.css */'),'an import sits where style.css named it');
+      for(const name of ['/benchmark.js','/website-inquiries.js','/workspace-jelly.js','/app.js'])assert.ok(js.includes('/* '+name+' */\n'),name);
+      for(const name of deferred)assert.ok(!css.includes('/* '+name+' ')&&!js.includes('/* '+name+' '),name+' stays deferred');
+      assert.doesNotThrow(()=>new vm.Script(js,{filename:'ws-bundle.js'}),'the bundle compiles as one classic script');
       expectedCount+=expected.length;
     }else{
       const expected=['app.js','signal.css','messenger-state.js','messenger-session.js','messenger-shell.js','messenger-task-model.js'].map(file=>'/messenger/'+file).sort();
@@ -36,16 +52,24 @@ test('both no-store entry documents version their public scripts and styles; exa
     }
     for(const url of urls){const asset=await wire(base,url.pathname+url.search,{headers:{'Accept-Encoding':'br'}});assert.equal(asset.status,200,url.pathname);assert.equal(asset.headers['cache-control'],'public, max-age=31536000, immutable',url.pathname);assert.equal(hash(decoded(asset)),url.searchParams.get('v'),url.pathname);count++;}
   }
-  assert.equal(count,expectedCount);assert.ok(count>100);
+  assert.equal(count,expectedCount);assert.equal(count,25);
 });
 
 test('wrong, truncated, duplicate, extra and unversioned queries retain revalidation; HEAD and representation-specific 304 remain correct',async t=>{
-  const {base}=await companyFixture(t),html=await wire(base,'/'),url=links(html.body,base).find(url=>url.pathname==='/app.js'),digest=url.searchParams.get('v');
-  for(const suffix of ['', '?v=bad', '?v='+digest.slice(0,42), '?v='+digest+'&v='+digest, '?v='+digest+'&other=1']){const response=await wire(base,'/app.js'+suffix);assert.equal(response.status,200);assert.equal(response.headers['cache-control'],'public, max-age=0, must-revalidate');}
+  const {base}=await companyFixture(t),html=await wire(base,'/');
+  // 묶음(/ws-bundle.js)과 그 안에 든 개별 파일(/app.js) 모두 같은 규칙을 따른다
+  const bundleUrl=links(html.body,base).find(url=>url.pathname==='/ws-bundle.js'),appDigest=hash(await readFile(new URL('./public/app.js',import.meta.url)));
+  for(const url of [bundleUrl,new URL('/app.js?v='+appDigest,base)]){
+  const digest=url.searchParams.get('v');
+  for(const suffix of ['', '?v=bad', '?v='+digest.slice(0,42), '?v='+digest+'&v='+digest, '?v='+digest+'&other=1']){const response=await wire(base,url.pathname+suffix);assert.equal(response.status,200);assert.equal(response.headers['cache-control'],'public, max-age=0, must-revalidate');}
   const br=await wire(base,url.pathname+url.search,{headers:{'Accept-Encoding':'br'}});assert.equal(br.headers.etag,'"'+digest+'.br"');
   const again=await wire(base,url.pathname+url.search,{headers:{'Accept-Encoding':'br','If-None-Match':br.headers.etag}});assert.equal(again.status,304);assert.equal(again.body.length,0);assert.equal(again.headers['cache-control'],'public, max-age=31536000, immutable');
   const gzip=await wire(base,url.pathname+url.search,{headers:{'Accept-Encoding':'gzip','If-None-Match':br.headers.etag}});assert.equal(gzip.status,200);assert.equal(gzip.headers.etag,'"'+digest+'.gzip"');assert.deepEqual(decoded(gzip),decoded(br));
   const head=await wire(base,url.pathname+url.search,{method:'HEAD',headers:{'Accept-Encoding':'gzip'}});assert.equal(head.status,200);assert.equal(head.body.length,0);assert.equal(head.headers.etag,gzip.headers.etag);assert.equal(Number(head.headers['content-length']),gzip.body.length);
+  assert.equal(hash(decoded(br)),digest,url.pathname);
+  }
+  const missingBundle=await wire(base,'/ws-bundle.js?v='+'z'.repeat(43));
+  assert.equal(missingBundle.status,404);assert.equal(missingBundle.headers['cache-control'],'no-store');
 });
 
 test('workers, dynamic modules, fonts, HTML, APIs, protected attachments and rejected assets never gain immutable policy',async t=>{

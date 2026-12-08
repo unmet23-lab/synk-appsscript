@@ -430,7 +430,14 @@ test('the real company server serves the board API and screen files to an admin 
         const r=await fetch(base+path,{headers:{Cookie:tool.cookie}});assert.equal(r.status,200,path);assert.match(r.headers.get('content-type'),new RegExp(type));await r.arrayBuffer();
       }
       const page=await (await fetch(base+'/',{headers:{Cookie:tool.cookie}})).text();
-      assert.match(page,/<link rel="stylesheet" href="\/workflow-board\.css(?:\?v=[^"]+)?">/);assert.match(page,/<script src="\/workflow-board\.js(?:\?v=[^"]+)?"><\/script>/);
+      // 첫 화면은 스타일 · 스크립트를 /ws-bundle.css · /ws-bundle.js 두 묶음으로 싣는다. 작업 흐름판 파일이 그 안에 그대로 들어 있어야 한다.
+      const bundle=async kind=>{const link=new RegExp(`(?:src|href)="(/ws-bundle\\.${kind}\\?v=[A-Za-z0-9_-]{43})"`).exec(page);assert.ok(link,'ws-bundle.'+kind);const r=await fetch(base+link[1],{headers:{Cookie:tool.cookie}});assert.equal(r.status,200);return r.text();};
+      // 이 본문은 따로 띄운 node -e에서 돌므로 파일은 넘겨받은 server.mjs 주소를 기준으로 읽는다
+      const {readFileSync:readSource}=await import('node:fs'),source=file=>readSource(new URL('./public/'+file,process.argv[1]),'utf8');
+      const [pageCss,pageJs]=await Promise.all([bundle('css'),bundle('js')]);
+      assert.ok(pageCss.includes('/* /workflow-board.css */\n'+source('workflow-board.css')),'board styles are in the CSS bundle');
+      assert.ok(pageJs.includes('/* /workflow-board.js */\n'+source('workflow-board.js')),'board script is in the JS bundle');
+      assert.doesNotMatch(page,/<link rel="stylesheet" href="\/workflow-board\.css|<script src="\/workflow-board\.js/,'no separate tags once bundled');
       assert.equal(existsSync(hostMessenger),false,'the host messenger folder is never opened');
       assert.ok(existsSync(messengerDataDir),'the messenger keeps its data inside the test folder');
       console.log('workflow board api verified');

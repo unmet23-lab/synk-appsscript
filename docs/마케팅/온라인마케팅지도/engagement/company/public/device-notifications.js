@@ -1,3 +1,5 @@
+'use strict';
+// 첫 화면 묶음(/ws-bundle.js)은 모든 파일이 파일 첫머리에서 엄격 모드일 때만 엄격 모드로 묶인다. 이 파일은 통째로 아래 엄격 모드 함수 하나라 뜻은 그대로다.
 (function(){
   'use strict';
   const API='/api/device-notifications',WORKER='/notification-sw.js';

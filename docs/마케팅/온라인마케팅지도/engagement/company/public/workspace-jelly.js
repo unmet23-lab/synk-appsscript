@@ -633,7 +633,7 @@ function wjBind(){
 // 그림은 0ms 첫 프레임에 바로 그려지는 인라인 SVG이고, 색은 모두 SVG 그라데이션과 fill · stroke 속성에 둔다(검정 색 층이 CSS 색을 뒤집지 않게).
 // 움직임은 style.css의 @keyframes(ws-*)가 맡는다. 조형 정본: docs/캐릭터/오리지널5종_화보_20261208/가이드.md
 //  - 몽글: 산호 코랄 양모 펠트 종, 4물결 밑단과 크림 실땀, 까만 유리 구슬 눈 둘. 입 · 팔다리 · 눈웃음 없음.
-//  - 솔리오: 무광 새틴 블랙 구, 왼쪽 위 창광 한 점, 아이보리 두 점 눈. 시선을 피할 때는 짧은 가로선.
+//  - 솔리오: 무광 새틴 블랙 구, 왼쪽 위 창광 한 점, 아이보리 11도트 LED 눈 둘(1-3-3-3-1 마름모). 시선을 피할 때는 가로 4도트 LED 줄.
 // 같은 화면에 여러 장이 떠도 그라데이션 id가 겹치지 않게 부를 때마다 새 번호를 붙인다.
 let wjMotionSeq=0;
 const WJ_ACTORS=['solio','mongle','duo'];
@@ -649,23 +649,29 @@ function wjMongleSvg(id){
     +`<g class="ws-m-eyes"><circle cx="48" cy="63" r="3.7" fill="#121212"></circle><circle cx="64" cy="63" r="3.7" fill="#121212"></circle>`
     +`<circle cx="46.8" cy="61.7" r="1.05" fill="#FFFFFF"></circle><circle cx="62.8" cy="61.7" r="1.05" fill="#FFFFFF"></circle></g></g>`;
 }
-// 솔리오: 가운데 (cx, cy), 반지름 r, 그림자 높이 floor
+// 솔리오: 가운데 (cx, cy), 반지름 r, 그림자 높이 floor. 축척 k = r / 23
+// 2026-12-08 정본(docs/캐릭터/오리지널5종_화보_20261208/가이드.md): 눈은 양쪽 모두 11도트 LED 매트릭스(1-3-3-3-1 마름모),
+// 시선을 피하거나 비밀번호 칸에서 눈을 감을 때는 양쪽 모두 가로 4도트 LED 줄(표정 시트 4번째)로 바뀐다.
+// 배율 1 모니터에서도 도트가 뭉치거나 어두워지지 않도록 도트 지름(64px 솔리오 약 1.25px)과 간격, 눈 후광을 조금 키웠다.
+const WJ_SOLIO_EYE=[[0,-2],[-1,-1],[0,-1],[1,-1],[-1,0],[0,0],[1,0],[-1,1],[0,1],[1,1],[0,2]];
+const WJ_SOLIO_LID=[-1.5,-.5,.5,1.5];
 function wjSolioSvg(id,cx,cy,r,floor){
-  const f=n=>+n.toFixed(2),k=r/23,ex=6.6*k,ey=cy+1.6*k,lw=f(3.4*k);
+  const f=n=>+n.toFixed(2),k=r/23,ex=7.4*k,ey=cy+1.6*k,sx=2.05*k,sy=1.85*k,dr=f(.72*k),eyes=[cx-ex,cx+ex];
+  const glow=eyes.map(ecx=>`<circle cx="${f(ecx)}" cy="${f(ey)}" r="${f(5.5*k)}" fill="url(#${id}eye-glow)"></circle>`).join('');
+  const dots=eyes.map(ecx=>WJ_SOLIO_EYE.map(([col,row])=>`<circle cx="${f(ecx+col*sx)}" cy="${f(ey+row*sy)}" r="${dr}" fill="#FFF6E5"></circle>`).join('')).join('');
+  const lids=eyes.map(ecx=>WJ_SOLIO_LID.map(step=>`<circle cx="${f(ecx+step*1.62*k)}" cy="${f(ey+.6*k)}" r="${dr}" fill="#FFF6E5"></circle>`).join('')).join('');
   return `<ellipse class="ws-s-shadow" cx="${cx}" cy="${floor}" rx="${f(r*.72)}" ry="${f(Math.max(2.2,3.2*k))}" fill="#2A1E00" fill-opacity=".16"></ellipse>`
     +`<g class="ws-s-wrap"><circle class="ws-s-rim-ring" cx="${cx}" cy="${cy}" r="${f(r+.7)}" fill="none" stroke="#FFF6E5" stroke-width="1" stroke-opacity="0"></circle>`
     +`<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}solio-g)"></circle>`
     +`<ellipse cx="${f(cx-r*.38)}" cy="${f(cy-r*.46)}" rx="${f(r*.4)}" ry="${f(r*.24)}" transform="rotate(-32 ${f(cx-r*.38)} ${f(cy-r*.46)})" fill="url(#${id}solio-rim)"></ellipse>`
-    +`<g class="ws-s-eyes"><g class="ws-s-blink"><circle cx="${f(cx-ex)}" cy="${f(ey)}" r="${f(4.6*k)}" fill="url(#${id}eye-glow)"></circle><circle cx="${f(cx+ex)}" cy="${f(ey)}" r="${f(4.6*k)}" fill="url(#${id}eye-glow)"></circle>`
-    +`<ellipse cx="${f(cx-ex)}" cy="${f(ey)}" rx="${f(2.4*k)}" ry="${f(3.1*k)}" fill="#FFF6E5"></ellipse><ellipse cx="${f(cx+ex)}" cy="${f(ey)}" rx="${f(2.4*k)}" ry="${f(3.1*k)}" fill="#FFF6E5"></ellipse></g>`
-    +`<path class="ws-s-lids" d="M${f(cx-ex-lw)} ${f(ey+.6*k)}h${f(lw*2)}M${f(cx+ex-lw)} ${f(ey+.6*k)}h${f(lw*2)}" fill="none" stroke="#FFF6E5" stroke-width="${f(2*k)}" stroke-linecap="round" opacity="0"></path></g></g>`;
+    +`<g class="ws-s-eyes"><g class="ws-s-blink">${glow}${dots}</g><g class="ws-s-lids" opacity="0">${lids}</g></g></g>`;
 }
 function wjCharDefs(id){
   return `<defs><linearGradient id="${id}mongle-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F28973"></stop><stop offset=".55" stop-color="#E66E56"></stop><stop offset="1" stop-color="#C24E3A"></stop></linearGradient>`
     +`<radialGradient id="${id}mongle-hi" cx="38%" cy="30%" r="62%"><stop offset="0" stop-color="#FFE9DF" stop-opacity=".34"></stop><stop offset=".6" stop-color="#FFE9DF" stop-opacity="0"></stop><stop offset="1" stop-color="#7A2A1C" stop-opacity=".16"></stop></radialGradient>`
     +`<radialGradient id="${id}solio-g" cx="35%" cy="28%" r="78%"><stop offset="0" stop-color="#48474D"></stop><stop offset=".55" stop-color="#1E1E22"></stop><stop offset="1" stop-color="#0E0E11"></stop></radialGradient>`
     +`<radialGradient id="${id}solio-rim" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFFAF2" stop-opacity=".22"></stop><stop offset="1" stop-color="#FFFAF2" stop-opacity="0"></stop></radialGradient>`
-    +`<radialGradient id="${id}eye-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFF6E5" stop-opacity=".38"></stop><stop offset="1" stop-color="#FFF6E5" stop-opacity="0"></stop></radialGradient></defs>`;
+    +`<radialGradient id="${id}eye-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFF6E5" stop-opacity=".46"></stop><stop offset="1" stop-color="#FFF6E5" stop-opacity="0"></stop></radialGradient></defs>`;
 }
 // 둘 사이 호를 따라 숨 쉬는 산호 · 크림 점 셋
 const WJ_SPARKS='<g class="ws-duo-sparks"><circle cx="90" cy="54" r="1.9" fill="#F0806A"></circle><circle cx="97.5" cy="46" r="1.5" fill="#F0E8DA"></circle><circle cx="105" cy="40.5" r="1.7" fill="#F0806A"></circle></g>';
@@ -742,7 +748,7 @@ function wjEnhanceWaitStates(root){
   return added;
 }
 
-// ── 로그인 사원증의 솔리오: 입력칸을 따라 보고, 비밀번호 칸에서는 두 눈을 짧은 가로선으로 감아 시선을 피한다 ──
+// ── 로그인 사원증의 솔리오: 입력칸을 따라 보고, 비밀번호 칸에서는 두 눈을 가로 4도트 LED 줄로 감아 시선을 피한다 ──
 const wjIsField=node=>Boolean(node)&&/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName||'')&&!/^(hidden|checkbox|radio|submit|button)$/i.test(node.type||'');
 const wjIsSecret=node=>wjIsField(node)&&String(node.type||'').toLowerCase()==='password';
 function wjAuthPose(card,pose){

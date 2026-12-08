@@ -672,9 +672,13 @@ test('기능 3 · 5 실제 회사 서버 HTTP: 오리진 현황판과 조종석�
       // 화면 파일과 첫 화면 연결
       for(const path of ['/origin-command.js','/origin-command.css','/ops-cockpit.js','/ops-cockpit.css']){const r=await fetch(base+path,{headers:{Cookie:admin.cookie}});assert.equal(r.status,200,path);await r.arrayBuffer();}
       const page=await (await fetch(base+'/',{headers:{Cookie:admin.cookie}})).text();
+      const cssUrl=page.match(/<link rel="stylesheet" href="(\/ws-bundle\.css\?v=[A-Za-z0-9_-]{43})">/)?.[1];
+      const jsUrl=page.match(/<script src="(\/ws-bundle\.js\?v=[A-Za-z0-9_-]{43})"><\/script>/)?.[1];
+      assert.ok(cssUrl&&jsUrl,'GET / serves both workspace bundles');
+      const [cssBundle,jsBundle]=await Promise.all([fetch(base+cssUrl).then(r=>r.text()),fetch(base+jsUrl).then(r=>r.text())]);
       for(const name of ['quick-decisions','origin-command','ops-cockpit']){
-        assert.match(page,new RegExp(`<link rel="stylesheet" href="/${name}\\.css(?:\\?v=[^"]+)?">`),name);
-        assert.match(page,new RegExp(`<script src="/${name}\\.js(?:\\?v=[^"]+)?"></script>`),name);
+        assert.ok(cssBundle.includes(`/* /${name}.css */`),name+' css bundled');
+        assert.ok(jsBundle.includes(`/* /${name}.js */`),name+' js bundled');
       }
       console.log('5pillars origin and cockpit verified');
     }finally{

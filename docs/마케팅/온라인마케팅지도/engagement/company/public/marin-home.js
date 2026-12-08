@@ -131,9 +131,10 @@ let omittedStaffTpl=null;
 function isOmittedStaffStories(urls){
   const hasV=/^[^?]*\?(?:[^&]*&)*v(?:[=&]|$)/;
   if(!urls||hasV.test(urls.css)||hasV.test(urls.js))return false;
-  const app=typeof document!=='undefined'?document.querySelector?.('script[src^="/app.js?v="]'):null;
+  // 서버가 첫 화면 스크립트를 한 묶음(/ws-bundle.js)으로 내면 app.js는 그 안에 들어 있으므로 둘 다 본다.
+  const app=typeof document!=='undefined'?document.querySelector?.('script[src^="/ws-bundle.js?v="], script[src^="/app.js?v="]'):null;
   const src=typeof app?.getAttribute==='function'?app.getAttribute('src'):app?.src;
-  return typeof src==='string'&&/^\/app\.js\?v=[A-Za-z0-9_-]{43}$/.test(src);
+  return typeof src==='string'&&/^\/(?:ws-bundle|app)\.js\?v=[A-Za-z0-9_-]{43}$/.test(src);
 }
 let staffStoriesRetrySlot=null;
 function staffStoriesPlaceholderHtml(){

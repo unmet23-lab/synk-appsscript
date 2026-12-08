@@ -78,6 +78,11 @@ test('서버는 지도 스크립트 · 스타일 · 자료를 내고, 첫 화면
     if (path.endsWith('.json')) assert.equal(JSON.parse(body).schema, 'synk-marketing-map/v1');
   }
   const html = await (await fetch(base + '/')).text();
-  assert.match(html, /\/marketing-map\.js\?v=/);
-  assert.match(html, /\/marketing-map\.css\?v=/);
+  // 첫 화면은 지도 스크립트 · 스타일을 /ws-bundle.js · /ws-bundle.css 묶음 안에 싣는다.
+  for (const [kind, file] of [['js', 'marketing-map.js'], ['css', 'marketing-map.css']]) {
+    const link = new RegExp(`(?:src|href)="(/ws-bundle\\.${kind}\\?v=[A-Za-z0-9_-]{43})"`).exec(html);
+    assert.ok(link, 'ws-bundle.' + kind);
+    const bundled = await (await fetch(base + link[1])).text();
+    assert.ok(bundled.includes(`/* /${file} */\n` + readFileSync(new URL('./public/' + file, import.meta.url), 'utf8')), file);
+  }
 });

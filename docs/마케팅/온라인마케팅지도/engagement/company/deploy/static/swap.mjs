@@ -18,11 +18,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { bundleSectionMatches, canonicalWorkspaceEntry, parseWorkspaceEntry, scanOpenTags } from '../../workspace-bundle.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url)),repository=resolve(here,'../../../../../../..');
 export const policy=JSON.parse(readFileSync(join(here,'policy.json'),'utf8'));
 const nodeScript=readFileSync(join(here,'static-set-node.py'),'utf8');
 const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
+const sha256url=bytes=>createHash('sha256').update(bytes).digest('base64url');
 const ORIGIN='https://workspace.synk.im';
 
 const globPattern=glob=>new RegExp('^'+glob.split('**').map(part=>part.split('*').map(text=>text.replace(/[.+?^${}()|[\]\\]/g,'\\$&')).join('[^/]*')).join('.*')+'$');
@@ -93,6 +95,18 @@ export async function plan({commits,remote,read=show,changed=commit=>changedPath
   }
   const result={schema:'synk-company-static-swap-plan/v2',base:status.current,commits,expectId:canonicalId(files),changes,changed:Object.keys(changes).sort(),origins:Object.fromEntries([...origins].sort()),imageOnly:[...imageOnly].sort(),skipped};
   if(!result.changed.length)throw Error('NOTHING_TO_SWAP');
+  // 루트 company CSS/JS가 포함되면 현재/계획 입구 문서(index.html)의 번들 대상 목록을 기록해, checkPublic이 마커 누락을 검출할 수 있게 한다(r4 GA10·GA16).
+  if(result.changed.some(p=>ROOT_COMPANY_ASSET.test(p))){
+    let entryBytes=current.get(COMPANY_INDEX)??null;
+    if(!entryBytes){
+      const served=(await remote({op:'served',paths:[COMPANY_INDEX]})).files?.[COMPANY_INDEX];
+      if(typeof served?.base64==='string')entryBytes=Buffer.from(served.base64,'base64');
+    }
+    if(entryBytes){
+      const parsed=parseWorkspaceEntry(entryBytes);
+      result.entryAssets={css:parsed.headCss.map(r=>r.urlPath),js:parsed.bodyJs.map(r=>r.urlPath)};
+    }
+  }
   return result;
 }
 
@@ -106,6 +120,94 @@ export function publicPath(path){
   if(path.startsWith(messenger)&&!/\.(?:html|css)$/.test(path))return '/messenger/'+path.slice(messenger.length);
   return null;
 }
+// GET / bundles the entry's styles and classic scripts into /ws-bundle.css and /ws-bundle.js.
+// Then the page matches when both documents agree byte for byte once the stylesheet links and the
+// body scripts each collapse to one placeholder (workspace-bundle.mjs canonicalWorkspaceEntry), and
+// every bundle the page names answers 200 with bytes whose SHA-256 is its ?v= digest.
+const BUNDLE_EXACT_URL=/^\/ws-bundle\.(css|js)\?v=([A-Za-z0-9_-]{43})$/;
+const BUNDLE_MARKER=ext=>new RegExp('^\\/\\* (\\/[^*\\s\\n]+\\.'+ext+') \\*\\/$','gm');
+const TEMPLATE_RE=/<template\b[^>]*>[\s\S]*?<\/template>/gi;
+const COMPANY_INDEX='docs/마케팅/온라인마케팅지도/engagement/company/public/index.html';
+const ROOT_COMPANY_ASSET=/^docs\/마케팅\/온라인마케팅지도\/engagement\/company\/public\/([^/]+\.(?:css|js))$/;
+const sameList=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+// 실제 서버(transformEntryHTML)는 urlPath마다 resolveAsset으로 번들 포함 여부를 결정한다.
+// 따라서 같은 urlPath가 번들과 미번들에 동시에 존재할 수 없고, 계획의 각 위치가 번들/미번들 어느 쪽인지 유일하게 정해지며,
+// CSS는 첫 묶인 자리에·JS는 마지막 묶인 자리에 번들이 치환된 결과와 servedList가 정확히 일치해야 한다(r5 GA2·GA7).
+function bundleMembersMatch(markers,servedList,plannedList,bundlePath,anchor){
+  if(!markers.length)return false;
+  let bundleCount=0;const unbundledSet=new Set();
+  for(const p of servedList)if(p===bundlePath)bundleCount++;else unbundledSet.add(p);
+  if(bundleCount!==1)return false;
+  const markerSet=new Set(markers);
+  for(const p of unbundledSet)if(markerSet.has(p))return false;
+  const expectedMarkers=[],bundledIndexes=[];
+  for(let i=0;i<plannedList.length;i++){
+    if(!unbundledSet.has(plannedList[i])){expectedMarkers.push(plannedList[i]);bundledIndexes.push(i);}
+  }
+  if(!sameList(markers,expectedMarkers))return false;
+  const anchorIdx=anchor==='first'?bundledIndexes[0]:bundledIndexes.at(-1);
+  const expectedServed=[];
+  for(let i=0;i<plannedList.length;i++){
+    if(unbundledSet.has(plannedList[i]))expectedServed.push(plannedList[i]);
+    else if(i===anchorIdx)expectedServed.push(bundlePath);
+  }
+  return sameList(servedList,expectedServed);
+}
+async function fetchEntryBundles(rawHtml,{fetch,origin}){
+  // 주석·<template> 밖의 실제 <link rel="stylesheet">와 <script src>만 센다(<link rel="preload" as="script"> 중복 오탐과 주석 오탐 모두 방지, r5 GA4·GA5·GA12).
+  const html=rawHtml.toString('utf8').replace(TEMPLATE_RE,'');
+  const cssUrls=[],jsUrls=[];
+  for(const t of scanOpenTags(html,new Set(['link','script']))){
+    if(t.tag==='link'&&/\bstylesheet\b/i.test(t.attrs.get('rel')||'')){
+      const href=t.attrs.get('href')||'';
+      const m=BUNDLE_EXACT_URL.exec(href);
+      if(m&&m[1]==='css')cssUrls.push(href);
+    }else if(t.tag==='script'){
+      const src=t.attrs.get('src')||'';
+      const m=BUNDLE_EXACT_URL.exec(src);
+      if(m&&m[1]==='js')jsUrls.push(src);
+    }
+  }
+  const fetched={css:null,js:null,ok:true};
+  if(cssUrls.length>1||jsUrls.length>1){fetched.ok=false;return fetched;}
+  for(const url of [...cssUrls,...jsUrls]){
+    const response=await fetch(origin+url,{headers:{'accept-encoding':'identity'},cache:'no-store',signal:AbortSignal.timeout(60000)});
+    const bytes=Buffer.from(await response.arrayBuffer());
+    if(response.status!==200||sha256url(bytes)!==url.slice(url.indexOf('?v=')+3)){fetched.ok=false;return fetched;}
+    fetched[url.startsWith('/ws-bundle.css')?'css':'js']=bytes.toString('utf8');
+  }
+  return fetched;
+}
+async function entryMatches(body,planned,fetched){
+  if(!fetched.ok||(fetched.css===null&&fetched.js===null))return false;
+  const html=body.toString('utf8');
+  const cssBundled=fetched.css!==null,jsBundled=fetched.js!==null;
+  const plannedEntry=parseWorkspaceEntry(planned),servedEntry=parseWorkspaceEntry(html.replace(/\?v=[A-Za-z0-9_-]{43}/g,''));
+  // 먼저 번들 태그 출현 횟수(정확히 1회)와 미번들 태그의 상대 위치·개수·순서를 확인한다(r5 GA2·GA7).
+  if(cssBundled){
+    const markers=[...fetched.css.matchAll(BUNDLE_MARKER('css'))].map(m=>m[1]);
+    if(!bundleMembersMatch(markers,servedEntry.headCss.map(r=>r.urlPath),plannedEntry.headCss.map(r=>r.urlPath),'/ws-bundle.css','first'))return false;
+  }
+  if(jsBundled){
+    const markers=[...fetched.js.matchAll(BUNDLE_MARKER('js'))].map(m=>m[1]);
+    if(!bundleMembersMatch(markers,servedEntry.bodyJs.map(r=>r.urlPath),plannedEntry.bodyJs.map(r=>r.urlPath),'/ws-bundle.js','last'))return false;
+  }
+  // 실제로 묶인 쪽만 자리표시자로 접어 비교한다. 묶이지 않은 쪽은 개별 태그 목록이 그대로 바이트 대조된다(A1·CA1·GA3).
+  if(sha256(Buffer.from(canonicalWorkspaceEntry(body,{css:cssBundled,js:jsBundled})))!==sha256(Buffer.from(canonicalWorkspaceEntry(planned,{css:cssBundled,js:jsBundled}))))return false;
+  return true;
+}
+// GET / HTML(주석 제외)의 <link>/<script> 태그를 속성 따옴표('>' 포함)까지 정확히 파싱해 src/href(data-src 제외)의 ?v= 해시를 대조한다(r5 A2·GA3·GA9).
+function verifyDirectEntryAssetVersion(entryHtml,urlPath,expectedDigest){
+  const found=[];
+  for(const t of scanOpenTags(entryHtml,new Set(['link','script']))){
+    const raw=t.tag==='link'?t.attrs.get('href'):t.attrs.get('src');
+    if(!raw||/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(raw))continue;
+    let parsed;try{parsed=new URL(raw,'https://example.invalid/');}catch{continue;}
+    if(parsed.origin==='https://example.invalid'&&parsed.pathname===urlPath)found.push(parsed.search==='?v='+expectedDigest);
+  }
+  if(!found.length)return null;
+  return found.every(Boolean);
+}
 // The server rereads `current` at most once a second, so a just-flipped id may need a moment.
 export async function checkPublic(result,{fetch=globalThis.fetch,origin=ORIGIN,attempts=6,pause=1200,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
   let live;
@@ -114,12 +216,54 @@ export async function checkPublic(result,{fetch=globalThis.fetch,origin=ORIGIN,a
     if((live.set===result.expectId&&live.mode==='host')||attempt>=attempts)break;
     await sleep(pause);
   }
+  let entryState=null;
+  async function loadEntry(){
+    if(entryState)return entryState;
+    const response=await fetch(origin+'/',{headers:{'accept-encoding':'identity'},cache:'no-store',signal:AbortSignal.timeout(60000)});
+    const raw=Buffer.from(await response.arrayBuffer());
+    const fetched=response.status===200?await fetchEntryBundles(raw,{fetch,origin}):{css:null,js:null,ok:false};
+    entryState={status:response.status,raw,fetched};
+    return entryState;
+  }
   const checks=[];
   for(const path of result.changed){
     const url=publicPath(path);if(!url){checks.push({path,result:'unmapped'});continue;}
-    const response=await fetch(origin+url,{headers:{'accept-encoding':'identity'},cache:'no-store',signal:AbortSignal.timeout(60000)});
-    let body=Buffer.from(await response.arrayBuffer());if(url==='/')body=Buffer.from(body.toString('utf8').replace(/\?v=[A-Za-z0-9_-]{43}/g,''));
-    checks.push({path,url,status:response.status,result:response.status===200&&sha256(body)===result.changes[path].sha256?'match':'differs'});
+    let status,raw;
+    if(url==='/'){
+      const entry=await loadEntry();status=entry.status;raw=entry.raw;
+    }else{
+      const response=await fetch(origin+url,{headers:{'accept-encoding':'identity'},cache:'no-store',signal:AbortSignal.timeout(60000)});
+      status=response.status;raw=Buffer.from(await response.arrayBuffer());
+    }
+    const body=url==='/'?Buffer.from(raw.toString('utf8').replace(/\?v=[A-Za-z0-9_-]{43}/g,'')):raw;
+    let same=status===200&&sha256(body)===result.changes[path].sha256;
+    // A server from before the bundle, or one that fell back to single tags, still matches above.
+    if(!same&&url==='/'&&status===200&&typeof result.changes[path].base64==='string'){
+      const planned=Buffer.from(result.changes[path].base64,'base64');
+      const entry=await loadEntry();
+      same=sha256(planned)===result.changes[path].sha256&&await entryMatches(raw,planned,entry.fetched);
+    }
+    // GA2·A5: 워크스페이스 루트 CSS/JS가 바뀌면 GET /가 가리키는 실제 번들 안의 섹션 바이트 또는 HTML의 직접 ?v= 버전을 모두 대조한다.
+    const rootAsset=same&&ROOT_COMPANY_ASSET.exec(path);
+    if(rootAsset&&typeof result.changes[path].base64==='string'){
+      const entry=await loadEntry(),kind=rootAsset[1].endsWith('.css')?'css':'js',bundleText=entry.fetched[kind];
+      const urlPath='/'+rootAsset[1],planned=Buffer.from(result.changes[path].base64,'base64');
+      if(entry.status!==200||!entry.fetched.ok){same=false;}
+      else{
+        let expectedInEntry=Boolean(result.entryAssets?.[kind]?.includes(urlPath));
+        if(!expectedInEntry&&typeof result.changes[COMPANY_INDEX]?.base64==='string'){
+          const parsed=parseWorkspaceEntry(Buffer.from(result.changes[COMPANY_INDEX].base64,'base64'));
+          expectedInEntry=(kind==='css'?parsed.headCss:parsed.bodyJs).some(r=>r.urlPath===urlPath);
+        }
+        const directCheck=verifyDirectEntryAssetVersion(entry.raw.toString('utf8'),urlPath,sha256url(planned));
+        if(directCheck===false){same=false;}
+        else if(bundleText!==null){
+          const matched=bundleSectionMatches(kind,bundleText,urlPath,planned);
+          if(matched===false||(matched===null&&directCheck===null&&expectedInEntry))same=false;
+        }else if(directCheck===null&&expectedInEntry){same=false;}
+      }
+    }
+    checks.push({path,url,status,result:same?'match':'differs'});
   }
   return {set:live.set,mode:live.mode,expected:result.expectId,matches:live.set===result.expectId&&live.mode==='host'&&checks.every(check=>check.result!=='differs'),checks};
 }

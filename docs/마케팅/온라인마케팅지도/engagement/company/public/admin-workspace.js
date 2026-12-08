@@ -44,13 +44,15 @@ const ADMIN_PULSE_STAGES = [
   ['archived', '보관']
 ];
 
+// 첫 화면 묶음(/ws-bundle.js)에서는 app.js의 const가 이 파일보다 뒤에 있어 처음 읽을 때 아직 초기화 전이다.
+// 그때는 typeof도 ReferenceError를 던지므로 감싸고, 따로 읽던 때처럼 아래 대체 계산으로 간다.
 function adminTodayDate() {
-  if (typeof dateToday === 'function') return dateToday();
+  try { if (typeof dateToday === 'function') return dateToday(); } catch {}
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
 function adminShiftDate(base, offset) {
-  if (typeof shiftDate === 'function') return shiftDate(base, offset);
+  try { if (typeof shiftDate === 'function') return shiftDate(base, offset); } catch {}
   return new Date(Date.parse(`${base}T00:00:00Z`) + offset * 86400000).toISOString().slice(0, 10);
 }
 
