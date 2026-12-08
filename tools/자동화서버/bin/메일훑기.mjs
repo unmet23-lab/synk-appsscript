@@ -18,6 +18,29 @@ export const 건수만계정 = 'founder@synk.im';
 export const 겹침초 = 600, 최대초 = 7 * 86_400, 처음초 = 86_400, 백로그최대초 = 14 * 86_400;
 export const 한번에 = 150, 요약건수 = 150;
 const 쪽상한 = 40, 동시 = 6, 기본예산ms = 16 * 60_000;
+// 1단계 요약(첫 요약과 축소 재시도 모두)이 기본예산 뒤에 함께 쓰는 꼬리 시간이다. 기본 요약마감은 시작 + 19분이라 systemd 20분 제한보다 60초 앞선다(GPT GA1).
+const 기본요약여유ms = 3 * 60_000;
+const 예산오류 = () => Object.assign(new Error('TIME_BUDGET'), { code: 'TIME_BUDGET' });
+// 요청마다 끝시각까지 남은 시간을 다시 재는 fetch를 만든다. 클로드키.js는 키를 바꿀 때마다 시간제한을 새로 재므로, 키 순환 전체와 응답 본문 읽기가 끝시각 5초 전을 넘지 않게 한다(GA5 · GA7 · GPT GA1).
+// 응답 본문을 읽는 동안에도 끊기도록 타이머는 호출이 끝날 때 정리()로 지운다. 요청이 실패하면 그 요청의 타이머는 바로 지운다.
+function 예산fetch만들기(끝시각, fetch, 시계) {
+  // 클로드키.js가 예산 오류를 「결과 모름」으로 감싸므로, 예산으로 막았는지는 따로 적는다.
+  let 막힘 = false;
+  const 타이머 = new Set();
+  const 정리 = () => { for (const t of 타이머) clearTimeout(t); 타이머.clear(); };
+  const 예산fetch = (url, init = {}) => {
+    const 남은 = 끝시각 - 시계() - 5_000;
+    if (남은 < 5_000) { 막힘 = true; return Promise.reject(예산오류()); }
+    const ac = new AbortController();
+    const timer = setTimeout(() => { 타이머.delete(timer); 막힘 = true; ac.abort(Object.assign(new Error('TIME_BUDGET'), { name: 'TimeoutError', code: 'TIME_BUDGET' })); }, 남은);
+    timer.unref?.();
+    타이머.add(timer);
+    const 하나정리 = () => { clearTimeout(timer); 타이머.delete(timer); };
+    const signal = init?.signal ? AbortSignal.any([init.signal, ac.signal]) : ac.signal;
+    try { return Promise.resolve(fetch(url, { ...init, signal })).catch((e) => { 하나정리(); throw e; }); } catch (e) { 하나정리(); return Promise.reject(e); }
+  };
+  return { fetch: 예산fetch, 막혔나: () => 막힘, 정리 };
+}
 const 빼기 = '-in:sent -in:drafts -in:spam -in:trash -category:promotions -category:social';
 
 /**
@@ -934,27 +957,44 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
   let 풀린 = null;
   try {
     if (자료.length) {
-      const 부르기 = 요약 || ((입력) => 클로드API요약({ credFile: path.join(p.cred, 'claude-keys.json'), stateDir: dir, system: 지시, 입력, 용도: 'mail-sweep', fetch, tmpRoot: process.env.TMPDIR || undefined }));
+      // 첫 요약과 축소 재시도는 모두 같은 요약마감 안에서 끝나야 한다(GPT GA1).
+      const 요약마감 = 마감 + 기본요약여유ms;
+      const 부르기 = 요약 || ((입력, o) => 클로드API요약({ credFile: path.join(p.cred, 'claude-keys.json'), stateDir: dir, system: 지시, 입력, maxTokens: 8000, effort: 'medium', 용도: 'mail-sweep', fetch: o.fetch, tmpRoot: process.env.TMPDIR || undefined, timeoutMs: o.timeoutMs }));
       // 번호는 모델에 준 목록 안의 차례(1부터)다. 답장필요는 이 번호로 고른다.
-      const 묻기 = async (목록) => 요약파싱(await 부르기(JSON.stringify(목록.map(({ 계정, 보낸곳, 제목, 앞글 }, idx) => ({ 번호: idx + 1, 계정, 보낸곳, 제목, 앞글 })))));
+      // 부를 때마다 남은 시간을 재고, 모자라면 부르지 않고 TIME_BUDGET으로 끝낸다. 키 요청과 응답 본문 읽기도 요약마감 5초 전에 끊는다.
+      const 묻기 = async (목록) => {
+        const 남은ms = 요약마감 - 시계();
+        if (남은ms < 15_000) throw 예산오류();
+        const timeoutMs = Math.min(180_000, 남은ms - 5_000);
+        const 묶음 = 예산fetch만들기(요약마감, fetch, 시계);
+        let 답;
+        try { 답 = await 부르기(JSON.stringify(목록.map(({ 계정, 보낸곳, 제목, 앞글 }, idx) => ({ 번호: idx + 1, 계정, 보낸곳, 제목, 앞글 }))), { timeoutMs, fetch: 묶음.fetch }); }
+        catch (e) { if (묶음.막혔나()) throw 예산오류(); throw e; }
+        finally { 묶음.정리(); }
+        return 요약파싱(답);
+      };
       // 빈 요약이나 깨진 JSON으로 커서를 올리면 그 편지들이 조용히 빠진다(CC3). 요약파싱이 던지면 다음 회차가 다시 읽는다.
       // 형식 오류 횟수는 모델에 준 편지(일반 계정)만으로 센다. founder에 새 메일이 와도 횟수가 처음부터 다시 세지지 않는다(GPT GA3).
       const 모델열쇠 = 회차열쇠(고른.map((m) => `${m.계정}:${m.id}`));
       // 형식 오류가 아닌 실패가 끼면 연속이 끊긴 것이다. 비연속 형식 오류가 두 번으로 합쳐지지 않게 횟수를 지운다(GPT GA3).
       const 횟수지우기 = () => { const counts = 요약실패읽기(dir); if (모델열쇠 in counts) { delete counts[모델열쇠]; 요약실패쓰기(dir, counts); } };
+      // 잘린 답(SUMMARY_TRUNCATED)도 형식 오류처럼 다룬다. 진짜 빈 요약(EMPTY_SUMMARY)은 비연속 실패로 둔다(GPT GA3).
+      const 요약형식오류 = (e) => e?.code === 'SUMMARY_INVALID' || e?.code === 'SUMMARY_TRUNCATED';
       try { 풀린 = await 묻기(고른); } catch (e) {
-        if (e?.code !== 'SUMMARY_INVALID') { 횟수지우기(); throw e; }
-        // 큰 묶음은 답이 잘렸을 수 있다. 같은 회차에 한 번만 절반으로 줄여 다시 묻는다. 나머지는 커서가 안 올라가 다음 회차가 읽는다.
-        if (고른.length > 10) {
-          const 반 = 고른.slice(0, Math.ceil(고른.length / 2));
-          try { 풀린 = await 묻기(반); 정하기(반); } catch (e2) { if (e2?.code !== 'SUMMARY_INVALID') { 횟수지우기(); throw e2; } }
+        if (!요약형식오류(e)) { 횟수지우기(); throw e; }
+        // 큰 묶음은 답이 잘렸을 수 있다. 절반으로 줄여 다시 묻는다(잘림이면 두 번까지, 150→75→38). 나머지는 커서가 안 올라가 다음 회차가 읽는다.
+        // 요약마감이 모자라면 묻기가 TIME_BUDGET을 던지고, 형식 오류가 아니라 횟수를 쌓지 않은 채 커서를 그대로 둔다(GPT GA1).
+        let 마지막오류 = e, 후보 = 고른;
+        for (let 줄임 = 0; !풀린 && 후보.length > 10 && 줄임 < (마지막오류?.code === 'SUMMARY_TRUNCATED' ? 2 : 1); 줄임 += 1) {
+          후보 = 후보.slice(0, Math.ceil(후보.length / 2));
+          try { 풀린 = await 묻기(후보); 정하기(후보); } catch (e2) { if (!요약형식오류(e2)) { 횟수지우기(); throw e2; } 마지막오류 = e2; }
         }
         if (!풀린) {
           // 같은 묶음이 두 번 연속 형식 오류면 더 기다리지 않고 커서를 올리되, 텔레그램으로 메일함을 직접 보라고 알린다(Fable #3).
           const counts = 요약실패읽기(dir);
           const 새횟수 = (counts[모델열쇠] || 0) + 1;
           delete counts[모델열쇠];
-          if (새횟수 < 2) { counts[모델열쇠] = 새횟수; 요약실패쓰기(dir, counts); throw e; }
+          if (새횟수 < 2) { counts[모델열쇠] = 새횟수; 요약실패쓰기(dir, counts); throw 마지막오류; }
           요약실패쓰기(dir, counts);
           detail.summaryInvalidFallback = true;
           // 실제로 요약한 편지는 없다(GPT GA8).
@@ -1026,25 +1066,8 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
   } else fs.rmSync(예고, { force: true });
 
   // 2단계: 답장이 필요하다고 고른 편지(많아야 3통)만 본문을 읽어 초안을 쓴다. 실패해도 1단계는 이미 확정되어 있다.
-  // 시간 예산: 클로드키.js는 키를 바꿀 때마다 시간제한을 새로 재므로, 요청마다 남은 예산을 다시 재는 fetch로 감싸 2단계 전체가 마감 5초 전을 넘지 않게 한다(GA5).
-  const 예산오류 = () => Object.assign(new Error('TIME_BUDGET'), { code: 'TIME_BUDGET' });
-  // 클로드키.js가 이 오류를 「결과 모름」으로 감싸므로, 예산으로 막았는지는 따로 적어 draftError를 TIME_BUDGET으로 남긴다.
-  let 예산막힘 = false;
-  // 응답 본문을 읽는 동안에도 마감이 걸리도록 타이머는 초안 호출이 끝날 때(아래 finally)까지 둔다. 요청이 실패하면 바로 정리한다.
-  const 예산타이머 = new Set();
-  const 예산타이머정리 = () => { for (const t of 예산타이머) clearTimeout(t); 예산타이머.clear(); };
-  const 예산fetch = (url, init = {}) => {
-    const 남은 = 마감 - 시계() - 5_000;
-    if (남은 < 5_000) { 예산막힘 = true; return Promise.reject(예산오류()); }
-    // 요청 도중 마감에 걸려 끊을 때도 예산막힘을 찍는다. 클로드키.js가 「결과 모름」으로 감싸도 draftError가 TIME_BUDGET으로 남는다(GA7).
-    const ac = new AbortController();
-    const timer = setTimeout(() => { 예산타이머.delete(timer); 예산막힘 = true; ac.abort(Object.assign(new Error('TIME_BUDGET'), { name: 'TimeoutError', code: 'TIME_BUDGET' })); }, 남은);
-    timer.unref?.();
-    예산타이머.add(timer);
-    const 정리 = () => { clearTimeout(timer); 예산타이머.delete(timer); };
-    const signal = init?.signal ? AbortSignal.any([init.signal, ac.signal]) : ac.signal;
-    try { return Promise.resolve(fetch(url, { ...init, signal })).catch((e) => { 정리(); throw e; }); } catch (e) { 정리(); return Promise.reject(e); }
-  };
+  // 시간 예산: 요청마다 남은 예산을 다시 재는 fetch로 감싸 2단계 전체(키 순환과 응답 본문 읽기 포함)가 마감 5초 전을 넘지 않게 한다(GA5 · GA7).
+  const 초안묶음 = 예산fetch만들기(마감, fetch, 시계);
   let 초안 = [], 초안실패 = false;
   if (풀린?.답장필요무시) detail.draftSelectionInvalid = true;
   const 번호들 = (풀린?.답장필요 || []).filter((n) => n >= 1 && n <= 고른.length).slice(0, 초안상한);
@@ -1074,10 +1097,10 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
           detail.draftError = 'TIME_BUDGET';
         } else {
           const timeoutMs = Math.min(180_000, 남은ms - 5_000);
-          const 초안부르기 = 초안생성 || ((입력, o) => 클로드API요약({ credFile: path.join(p.cred, 'claude-keys.json'), stateDir: dir, system: 초안지시, 입력, maxTokens: 2400, 용도: 'mail-draft', fetch: o.fetch, tmpRoot: process.env.TMPDIR || undefined, timeoutMs: o.timeoutMs }));
+          const 초안부르기 = 초안생성 || ((입력, o) => 클로드API요약({ credFile: path.join(p.cred, 'claude-keys.json'), stateDir: dir, system: 초안지시, 입력, maxTokens: 8000, effort: 'medium', 용도: 'mail-draft', fetch: o.fetch, tmpRoot: process.env.TMPDIR || undefined, timeoutMs: o.timeoutMs }));
           let 답;
-          try { 답 = await 초안부르기(JSON.stringify(후보들.map(({ 번호, 계정, 보낸곳, 제목, 본문 }) => ({ 번호, 계정, 보낸곳, 제목, 본문 }))), { timeoutMs, fetch: 예산fetch }); }
-          finally { 예산타이머정리(); }
+          try { 답 = await 초안부르기(JSON.stringify(후보들.map(({ 번호, 계정, 보낸곳, 제목, 본문 }) => ({ 번호, 계정, 보낸곳, 제목, 본문 }))), { timeoutMs, fetch: 초안묶음.fetch }); }
+          finally { 초안묶음.정리(); }
           초안 = 초안파싱(답, new Map(후보들.map((h) => [h.번호, h]))).map(({ 번호: _n, ...d }) => d);
           // 고른 편지가 있는데 쓸 만한 초안이 0건이면 조용히 넘기지 않는다(GA8).
           if (!초안.length) { 초안실패 = true; detail.draftError = 'EMPTY_DRAFT'; }
@@ -1086,7 +1109,7 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
     } catch (e) {
       초안 = [];
       초안실패 = true;
-      detail.draftError = 예산막힘 || e?.name === 'TimeoutError' ? 'TIME_BUDGET' : 가리기(e?.code || e?.message || 'DRAFT_FAILED', 100);
+      detail.draftError = 초안묶음.막혔나() || e?.name === 'TimeoutError' ? 'TIME_BUDGET' : 가리기(e?.code || e?.message || 'DRAFT_FAILED', 100);
     }
   }
   detail.drafts = 초안.length;
