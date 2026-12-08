@@ -1,0 +1,99 @@
+{
+  "schema": "synk-pulse-finish-manifest/v1",
+  "generatedAt": "2026-12-08T01:08:10.100Z",
+  "profile": "delivery",
+  "mode": "blender",
+  "colorSpec": {
+    "space": "bt709",
+    "primaries": "bt709",
+    "transfer": "bt709",
+    "range": "tv"
+  },
+  "colorVerified": true,
+  "title": "RIVET 첫 데뷔 티저 — 브러시드 플래티넘 RIVET 워드마크 시네마 마감",
+  "comp": {
+    "name": "RIVET_DEBUT_TEASER",
+    "width": 1080,
+    "height": 1920,
+    "fps": 24,
+    "frameCount": 479,
+    "duration": 19.958333333333332
+  },
+  "files": {
+    "master": {
+      "file": "RIVET_TEASER_AE.mov",
+      "bytes": 277529038,
+      "sha256": "026f6f3585274a42aef8273218e49154bdd80287cfba2585769aae0af8889c95"
+    },
+    "deliveryMp4": {
+      "file": "RIVET_TEASER_AE_납품.mp4",
+      "bytes": 16593711,
+      "sha256": "ea33f66bd3dc7723540315cacc6fe740f570117dde63b286194ad5893200844c",
+      "width": 1080,
+      "height": 1920,
+      "durationSec": 19.958333,
+      "videoCodec": "h264",
+      "pixFmt": "yuv420p",
+      "color": {
+        "space": "bt709",
+        "primaries": "bt709",
+        "transfer": "bt709",
+        "range": "tv"
+      },
+      "audioSource": "none"
+    },
+    "abSheet": {
+      "file": "마감_AB비교.jpg",
+      "bytes": 384199,
+      "sha256": "dbcf839f424128ea59ca2ccdabb8881aa4d4876c4be30768be62dbce9008c9da",
+      "frameCount": 4
+    },
+    "publishedVideo": {
+      "path": "게시/01-pulse-teaser/video.mp4",
+      "bytes": 28598352,
+      "sha256": "b9c13c07fdf74cd7a915296cb204fc6f3fe40a7a949131edbc4ee6107771bca8",
+      "durationSec": 19.958,
+      "loudnessLufs": -14.7,
+      "truePeakDbfs": -1.5
+    }
+  },
+  "ae": {
+    "skipped": true,
+    "warningsCount": 1,
+    "warnings": [
+      "패스에 depth · mask가 없어 해당 레이어를 빼고 조립합니다."
+    ],
+    "rsTemplate": null,
+    "omTemplate": null
+  },
+  "cacheGuard": {
+    "tempLabel": "LocalTemp/Adobe",
+    "mediaCacheLabels": [
+      "Roaming/Adobe/Common/Media Cache*"
+    ],
+    "cacheConfigured": true,
+    "tempFileCount": 57,
+    "tempBytes": 2983821,
+    "tempMb": 2.8,
+    "unreadableCount": 0,
+    "warnMb": 200,
+    "status": "ok",
+    "message": "Adobe 임시 캐시 2.8MB(파일 57개)로 기준 200MB 아래입니다."
+  },
+  "timings": {
+    "assembleSec": 0,
+    "renderSec": 0,
+    "encodeSec": 5.6,
+    "abSheetSec": 55.3,
+    "totalSec": 61.2
+  },
+  "frameIoChecklist": [
+    "H.264 yuv420p faststart 인코딩 확인",
+    "원판 대비 마감 A/B 비교 시트 육안 확인",
+    "브랜드 벡터 로고(.svg/.ai) 선명도 확인",
+    "SHA-256 해시 봉인 완료",
+    "C드라이브 Adobe 임시 캐시 0GB 수준 확인",
+    "BT.709 색 태그(ffprobe color_space · primaries · transfer · range) 확인"
+  ],
+  "readyForReview": false
+}
