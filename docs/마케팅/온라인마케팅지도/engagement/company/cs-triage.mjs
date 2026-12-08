@@ -383,7 +383,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
   }
 
   function onInquiryReceived({inquiryId,receiptNo,source='',message='',type='',category='',locale='ko',createdAt,confirmedPrivacy=false,isTest=false,idempotencyKey,recipientEmail,
-    handoffCode,reclassifyOnly=false,suppressExternalAlerts=false,isAlive=null}={}){
+    handoffCode,reclassifyOnly=false,reclassify=false,suppressExternalAlerts=false,isAlive=null}={}){
     if(typeof inquiryId!=='string'||!inquiryId||inquiryId.length>200)throw fail('CS_TRIAGE_INVALID','문의 번호를 확인해 주세요.');
     const aliveNow=()=>!store.get(WEBSITE_ERASED,inquiryId)&&(typeof isAlive!=='function'||isAlive());
     if(!aliveNow())return null;
@@ -429,6 +429,8 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
           store.put(META,inquiryId,createdMeta);
           return createdMeta;
         }
+        // 일반 접수 재시도(reclassify!==true)는 이미 확정된 분류(예: 관리자 privacy urgent)를 덮지 않는다.
+        if(!reclassify)return existing;
         const changed=fresh.tier!==existing.tier||fresh.dept!==existing.dept||fresh.faqId!==(existing.faqId||null)||String(fresh.urgentReasons)!==String(existing.urgentReasons||[]);
         if(!changed)return existing;
         reclassified=true;

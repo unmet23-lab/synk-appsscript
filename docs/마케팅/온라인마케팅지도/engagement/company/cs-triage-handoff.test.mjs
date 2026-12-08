@@ -834,11 +834,12 @@ async function websiteFixture(t,{items}){
     readPage:async({after}={})=>{const cutoff=after?Date.parse(after):NaN;const filtered=Number.isFinite(cutoff)?list.filter(item=>Date.parse(item.submittedAt||item.createdAt)>=cutoff):list;return {items:structuredClone(filtered),nextPageToken:null,questionMap:{}};},responseState:async()=>'present'};
   let triage=null;
   const service=createWebsiteInquiryService({store:f.store,reader,tasks,origin:'https://workspace.example.test',clock:f.clock,walRetryMs:[20],
-    onImported:({id,row,data,isUpdate=false,waitlistOnly,isAlive})=>{const within=at=>Date.parse(f.clock())-Date.parse(at)<=86400000;
+    onImported:({id,row,data,isUpdate=false,needsReceipt,waitlistOnly,isAlive})=>{const within=at=>Date.parse(f.clock())-Date.parse(at)<=86400000;
       const recent=within(data.createdAt),alertRecent=isUpdate===true?within(row?.updatedAt||f.clock()):recent;
+      const reclassifyOnly=needsReceipt===undefined?isUpdate===true:needsReceipt!==true;
       return triage.onInquiryReceived({inquiryId:id,source:'website-form',message:data.message,type:data.type,category:row.classification?.category||'',createdAt:data.createdAt,
         confirmedPrivacy:row.classification?.category==='privacy',isTest:row.classification?.isTest===true,idempotencyKey:'website-form:'+id,
-        recipientEmail:!waitlistOnly&&recent?data.email:undefined,reclassifyOnly:isUpdate===true,suppressExternalAlerts:!alertRecent,isAlive});},
+        recipientEmail:!waitlistOnly&&recent?data.email:undefined,reclassifyOnly,reclassify:isUpdate===true,suppressExternalAlerts:!alertRecent,isAlive});},
     onErased:id=>triage.onInquiryErased(id)});
   triage=createCsTriageService({store:f.store,clock:f.clock,sendReceiptMail:mail=>{mails.push(mail);return {ok:true};},onUrgentAlert:event=>{alerts.push(event);return {ok:true};}});
   t.after(()=>service.close());
@@ -1532,7 +1533,7 @@ test('R4 · R5 · R6: 삭제 후 linkTask 복원 차단, 거래 내부 검사, �
   assert.equal(fInit.mails.length,0);
   assert.equal(createdTaskCount,0,'삭제된 문의에 후속 할 일을 만들지 않는다');
 
-  // R6 GA6: triage가 최신 행을 반환한 직후(linkTask 진입 직전) 삭제되어도 linkTask 거래가 원문 복원·할 일 생성을 차단한다
+  // R6 GA6 · R7 GA4: (a) 예약 전 삭제, (b) 예약 완료 뒤 2차 대상 조회 중 실제 erase() 삭제 모두 tasks.create 0건 · 원문 0건
   const fLink=await websiteFixture(t,{items:[formItem({responseId:'r6-ga6-link',message:'안녕하세요 문의드립니다',createdAt:'2026-12-07T00:30:00.000Z',submittedAt:'2026-12-07T00:30:00.000Z'})]});
   let linkTaskCreated=0;
   const origLinkCreate=fLink.tasks.create;
@@ -1540,7 +1541,7 @@ test('R4 · R5 · R6: 삭제 후 linkTask 복원 차단, 거래 내부 검사, �
   const origOptions=fLink.tasks.options;
   let erasedBeforeLink=false;
   fLink.tasks.options=u=>{
-    // scan()의 최초 personalTarget(actor) 통과 뒤, linkTask()의 personalTarget(user) 시점 직전 삭제 재현
+    // scan()의 최초 personalTarget(actor) 통과 뒤, linkTask() 예약 전 personalTarget 시점 삭제 재현
     const rows=fLink.store.all('websiteInquiries');
     if(!erasedBeforeLink&&rows.length===1&&rows[0].csTriaged===true){
       erasedBeforeLink=true;
@@ -1553,6 +1554,46 @@ test('R4 · R5 · R6: 삭제 후 linkTask 복원 차단, 거래 내부 검사, �
   assert.equal(erasedBeforeLink,true);
   assert.equal(fLink.store.all('websiteInquiries').length,0,'linkTask 예약 거래에서 삭제 표식을 확인해 원문을 복원하지 않는다');
   assert.equal(linkTaskCreated,0,'삭제된 문의에 tasks.create를 호출하지 않는다');
+
+  // R7 GA4: pending 예약 완료 뒤 tasks.create 직전 대상 조회 중 삭제 완료 시 tasks.create 0건 · 원문 0건
+  const fLinkPost=await websiteFixture(t,{items:[formItem({responseId:'r7-ga4-post-reserve',message:'안녕하세요 문의드립니다',createdAt:'2026-12-07T00:30:00.000Z',submittedAt:'2026-12-07T00:30:00.000Z'})]});
+  let postCreated=0,postRemoved=0;
+  const origPostCreate=fLinkPost.tasks.create,origPostRemove=fLinkPost.tasks.remove,origPostOptions=fLinkPost.tasks.options;
+  fLinkPost.tasks.create=(...a)=>{postCreated++;return origPostCreate(...a);};
+  fLinkPost.tasks.remove=(...a)=>{postRemoved++;return origPostRemove(...a);};
+  let erasedAfterReserve=false;
+  fLinkPost.tasks.options=u=>{
+    const rows=fLinkPost.store.all('websiteInquiries');
+    if(!erasedAfterReserve&&rows.length===1&&rows[0].task?.state==='pending'){
+      erasedAfterReserve=true;
+      const cur=rows[0];
+      // 실제 삭제 경로와 동일하게 대기 할 일 회수 + 원문 삭제 + 삭제 표식 기록
+      fLinkPost.tasks.remove(u,{requestId:cur.task.requestId});
+      fLinkPost.store.transaction(()=>{fLinkPost.store.remove('websiteInquiries',cur.id);fLinkPost.store.put('websiteInquiryErasures',cur.id,{id:cur.id,erasedAt:fLinkPost.clock()});fLinkPost.triage.onInquiryErased(cur.id);});
+    }
+    return origPostOptions(u);
+  };
+  await fLinkPost.service.tick({force:true});
+  assert.equal(erasedAfterReserve,true);
+  assert.equal(fLinkPost.store.all('websiteInquiries').length,0,'예약 뒤 삭제된 문의 원문이 복원되지 않는다');
+  assert.equal(fLinkPost.store.all('websiteInquiryErasures').length,1);
+  assert.equal(postCreated,0,'예약 뒤 2차 대상 조회 중 삭제가 완료되면 tasks.create를 호출하지 않는다');
+  assert.equal(postRemoved,1);
+
+  // R7 GA4 보강: tasks.create 호출 직후 삭제가 끼어들어도 연결을 버리고 방금 만든 고아 할 일을 즉시 회수한다
+  const fOrphan=await websiteFixture(t,{items:[formItem({responseId:'r7-ga4-orphan',message:'안녕하세요 문의드립니다',createdAt:'2026-12-07T00:30:00.000Z',submittedAt:'2026-12-07T00:30:00.000Z'})]});
+  let orphanRemoved=0;
+  const origOrphanCreate=fOrphan.tasks.create,origOrphanRemove=fOrphan.tasks.remove;
+  fOrphan.tasks.remove=(...a)=>{orphanRemoved++;return origOrphanRemove(...a);};
+  fOrphan.tasks.create=(u,input)=>{
+    const res=origOrphanCreate(u,input);
+    const cur=fOrphan.store.all('websiteInquiries')[0];
+    if(cur)fOrphan.store.transaction(()=>{fOrphan.store.remove('websiteInquiries',cur.id);fOrphan.store.put('websiteInquiryErasures',cur.id,{id:cur.id,erasedAt:fOrphan.clock()});fOrphan.triage.onInquiryErased(cur.id);});
+    return res;
+  };
+  await fOrphan.service.tick({force:true});
+  assert.equal(fOrphan.store.all('websiteInquiries').length,0,'tasks.create 직후 삭제된 원문을 복원하지 않는다');
+  assert.equal(orphanRemoved,1,'연결을 버린 고아 할 일을 즉시 회수한다');
 
   // 2) 실제 tick 복구 루프 직후 삭제 + 발송 예약 거래 내부(isTransaction===true) 삭제 검사 검증 (R4 GA1 · R5 GA3 · R6 GA3)
   const f1=await websiteFixture(t,{items:[formItem({responseId:'r4-ga1',message:'AI 강의 문의드립니다',createdAt:'2026-12-07T00:30:00.000Z',submittedAt:'2026-12-07T00:30:00.000Z'}),formItem({responseId:'r4-ga1-wm',message:'안녕하세요 일반 문의입니다',createdAt:'2026-12-07T00:35:00.000Z',submittedAt:'2026-12-07T00:35:00.000Z'})]});
@@ -1599,7 +1640,9 @@ test('R4 · R5 · R6: 삭제 후 linkTask 복원 차단, 거래 내부 검사, �
   assert.equal(fTx.store.all('csReceiptDispatches').length,0);
   assert.equal(txMailCalls,0);
 
-  // 3) R6 GA1: 최초 접수 메일을 예약하기 전에 관리자가 privacy를 확정해도 urgent 분류 완료 + 최초 접수 메일 1건 발송된다
+  // 3) R6 GA1 · R7 GA1 · R7 GA2: (a) 최근 문의 최초 메일 전 privacy 확정 → urgent + 메일 1건 + 경보 1건,
+  //    (b) 옛(12-01) 문의 최초 분류 도중 12-07 privacy 확정 → urgent + 텔레그램 경보 1건(telegramSuppressedAt 없음),
+  //    (c) privacy 재분류 뒤 isAlive 없는 일반 접수 중복 재시도 → duplicate:true · urgent 유지
   const fMail=await websiteFixture(t,{items:[formItem({responseId:'r6-ga1-mail',message:'안녕하세요 일반 문의입니다',createdAt:'2026-12-07T00:30:00.000Z',submittedAt:'2026-12-07T00:30:00.000Z'})]});
   const realMailOn=fMail.triage.onInquiryReceived;
   let injectedPrivacy=false;
@@ -1618,7 +1661,39 @@ test('R4 · R5 · R6: 삭제 후 linkTask 복원 차단, 거래 내부 검사, �
   assert.equal(mailRow.csTriaged,true);
   assert.equal(fMail.store.get('csTriageMeta',mailRow.id).tier,'urgent');
   assert.equal(fMail.mails.length,1,'최초 접수 메일 전 privacy 확정 시에도 접수 메일이 누락되지 않고 1건 발송된다');
+  assert.equal(fMail.alerts.length,1,'최초 메일 전 privacy 확정 시에도 긴급 경보가 발송된다');
   assert.equal(fMail.store.all('csReceiptDispatches').length,1);
+
+  // R7 GA1: 12-01 옛 문의의 최초 분류 도중 12-07 관리자가 privacy를 확정해도 수정 시각 기준으로 텔레그램 경보 1건이 발송된다
+  const fOldPriv=await websiteFixture(t,{items:[formItem({responseId:'r7-ga1-old-priv',message:'안녕하세요 옛 문의입니다',createdAt:'2026-12-01T00:30:00.000Z',submittedAt:'2026-12-01T00:30:00.000Z'})]});
+  const realOldOn=fOldPriv.triage.onInquiryReceived;
+  let injectedOldPriv=false;
+  fOldPriv.triage.onInquiryReceived=arg=>{
+    if(!injectedOldPriv){
+      injectedOldPriv=true;
+      const cur=fOldPriv.store.get('websiteInquiries',arg.inquiryId);
+      fOldPriv.service.sales({id:'admin'},cur.id,{revision:cur.revision,decision:'privacy'},{},true);
+    }
+    return realOldOn(arg);
+  };
+  await fOldPriv.service.tick({force:true});
+  const oldRow=fOldPriv.store.all('websiteInquiries')[0];
+  const oldMeta=fOldPriv.store.get('csTriageMeta',oldRow.id);
+  assert.equal(oldMeta.tier,'urgent');
+  assert.equal(fOldPriv.alerts.length,1,'옛 응답의 최초 분류 중 관리자가 오늘 privacy를 확정하면 텔레그램 경보를 보낸다');
+  assert.equal(oldMeta.telegramSuppressedAt??null,null,'수정 시각 기준 최근성이므로 억제 표식을 찍지 않는다');
+  assert.ok(oldMeta.telegramNotifiedAt);
+
+  // R7 GA2: 일반 접수 → privacy 재분류(urgent) → isAlive 없는 호출자의 동일 멱등 키 일반 접수 재시도 시 urgent를 normal로 되돌리지 않는다
+  const fDup=storeFixture(t);
+  const dupSvc=createCsTriageService({store:fDup.store,clock:fDup.clock});
+  dupSvc.onInquiryReceived({inquiryId:'inq-r7-ga2',source:'website-form',message:'안녕하세요 일반 문의입니다',idempotencyKey:'website-form:inq-r7-ga2'});
+  assert.equal(fDup.store.get('csTriageMeta','inq-r7-ga2').tier,'normal');
+  dupSvc.onInquiryReceived({inquiryId:'inq-r7-ga2',source:'website-form',message:'안녕하세요 일반 문의입니다',confirmedPrivacy:true,reclassifyOnly:true});
+  assert.equal(fDup.store.get('csTriageMeta','inq-r7-ga2').tier,'urgent');
+  const dupRetry=dupSvc.onInquiryReceived({inquiryId:'inq-r7-ga2',source:'website-form',message:'안녕하세요 일반 문의입니다',idempotencyKey:'website-form:inq-r7-ga2'});
+  assert.equal(dupRetry.receipt.duplicate,true);
+  assert.equal(fDup.store.get('csTriageMeta','inq-r7-ga2').tier,'urgent','일반 접수 중복 재시도가 확정된 urgent 분류를 normal로 되돌리지 않는다');
 
   // 4) R6 GA4: 기존 문의의 일반 재분류(reclassifyOnly:true) 도중 관리자 privacy 재분류가 urgent로 완료돼도 이전 콜백이 메타를 덮지 못한다
   const dir=mkdtempSync(join(tmpdir(),'synk-r4-ga3-'));
@@ -1654,7 +1729,24 @@ test('R4 · R5 · R6: 삭제 후 linkTask 복원 차단, 거래 내부 검사, �
   assert.equal(observedStaleAlive,false,'재분류 경합 중 이전 일반 콜백의 isAlive가 false다');
   assert.equal(s1.get('csTriageMeta',rowId).tier,'urgent','reclassifyOnly:true 이전 일반 콜백이 최신 urgent 메타를 normal로 덮지 않는다');
 
-  // 5) R6 GA5 · GA7: 구판 대기 행(token 없음) 분류 도중 새 분류가 완료(FAQ 초안 저장, csTriagePending 삭제)돼도 이전 콜백이 초안을 덮지 않는다
+  // 5a) R7 GA3: 구판 대기 행(token 없음) 분류 도중 새 분류가 실패해 새 토큰이 대기 중이면 이전 콜백이 새 대기 표식을 지우지 못한다
+  const legacyPendingBase=s1.get('websiteInquiries',rowId);
+  s1.put('websiteInquiries',rowId,{...legacyPendingBase,salesPurpose:'product',csTriaged:false,csTriagePending:{isUpdate:true},replyDraft:'기본 초안',draftEdited:false});
+  let observedPendingAlive=null;
+  const svcLegacyPending=createWebsiteInquiryService({store:s1,reader:{...reader,readPage:async()=>({items:[],nextPageToken:null,questionMap:{}})},tasks,origin:'https://workspace.example.test',clock,walRetryMs:[20],onImported:({id,isAlive})=>{
+    const cur=s2.get('websiteInquiries',id);
+    s2.put('websiteInquiries',id,{...cur,salesPurpose:'product',csTriaged:false,csTriagePending:{isUpdate:true,updated:true,needsReceipt:false,token:'new-token-after-legacy'},revision:cur.revision+1});
+    observedPendingAlive=isAlive();
+    return {triage:{tier:'normal',draft:''}};
+  }});
+  t.after(()=>svcLegacyPending.close());
+  time='2026-12-07T01:10:00.000Z';
+  await svcLegacyPending.tick({force:true});
+  assert.equal(observedPendingAlive,false,'구판(null 토큰) 대비 새 토큰이 대기 중이면 isAlive는 false다');
+  assert.equal(s1.get('websiteInquiries',rowId).csTriaged,false,'구판 콜백이 새 대기 행을 완료로 덮지 않는다');
+  assert.equal(s1.get('websiteInquiries',rowId).csTriagePending?.token,'new-token-after-legacy','새 대기 토큰이 보존돼 다음 복구 루프가 실행된다');
+
+  // 5b) R6 GA5 · GA7: 구판 대기 행(token 없음) 분류 도중 새 분류가 완료(FAQ 초안 저장, csTriagePending 삭제)돼도 이전 콜백이 초안을 덮지 않는다
   const legacyBase=s1.get('websiteInquiries',rowId);
   s1.put('websiteInquiries',rowId,{...legacyBase,salesPurpose:'product',csTriaged:false,csTriagePending:{isUpdate:true},replyDraft:'기본 초안',draftEdited:false});
   let observedLegacyAlive=null;
