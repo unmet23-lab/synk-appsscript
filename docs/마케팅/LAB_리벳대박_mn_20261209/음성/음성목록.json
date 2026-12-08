@@ -1,0 +1,130 @@
+[
+  {
+    "id": "C01",
+    "file": "C01_karin_hook.mp3",
+    "wav": "C01_karin_hook.wav",
+    "speaker": "카린",
+    "voice": "Kore",
+    "parts": [
+      {
+        "lang": "mn-MN",
+        "text": "Нэг л солонгос үг «대박»! Дөрвөн өөр утгатай шүү!",
+        "dur": 3.42
+      }
+    ],
+    "speechStart": 0.35,
+    "speechEnd": 3.77,
+    "durSpeech": 3.42,
+    "durTotal": 4.12
+  },
+  {
+    "id": "C02",
+    "file": "C02_rea_shock.mp3",
+    "wav": "C02_rea_shock.wav",
+    "speaker": "레아",
+    "voice": "Aoede",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "대박! 진짜야?!",
+        "dur": 1.72
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Гайхалтай! Нээрээ юу?!",
+        "dur": 1.36
+      }
+    ],
+    "speechStart": 0.35,
+    "speechEnd": 3.67,
+    "durSpeech": 3.32,
+    "durTotal": 4.02
+  },
+  {
+    "id": "C03",
+    "file": "C03_boni_tasty.mp3",
+    "wav": "C03_boni_tasty.wav",
+    "speaker": "보니",
+    "voice": "Leda",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "와, 이거 대박 맛있다!",
+        "dur": 2.26
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Хөөх, энэ тасархай амттай юм аа!",
+        "dur": 2.1
+      }
+    ],
+    "speechStart": 0.35,
+    "speechEnd": 4.95,
+    "durSpeech": 4.6,
+    "durTotal": 5.3
+  },
+  {
+    "id": "C04",
+    "file": "C04_rui_luck.mp3",
+    "wav": "C04_rui_luck.wav",
+    "speaker": "루이",
+    "voice": "Despina",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "완전 대박 났네!",
+        "dur": 1.96
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Жинхэнэ аз таарлаа шүү!",
+        "dur": 1.62
+      }
+    ],
+    "speechStart": 0.35,
+    "speechEnd": 4.17,
+    "durSpeech": 3.82,
+    "durTotal": 4.52
+  },
+  {
+    "id": "C05",
+    "file": "C05_karin_speechless.mp3",
+    "wav": "C05_karin_speechless.wav",
+    "speaker": "카린",
+    "voice": "Kore",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "와... 진짜 대박이다.",
+        "dur": 2.36
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Хөөх... ямар ч үг алга.",
+        "dur": 2.28
+      }
+    ],
+    "speechStart": 0.35,
+    "speechEnd": 5.23,
+    "durSpeech": 4.88,
+    "durTotal": 5.58
+  },
+  {
+    "id": "C06",
+    "file": "C06_karin_cta.mp3",
+    "wav": "C06_karin_cta.wav",
+    "speaker": "카린",
+    "voice": "Kore",
+    "parts": [
+      {
+        "lang": "mn-MN",
+        "text": "Та аль «대박»-ийг хамгийн их хэрэглэдэг вэ? Нэгээс дөрөв хүртэл бичээрэй!",
+        "dur": 4.06
+      }
+    ],
+    "speechStart": 0.35,
+    "speechEnd": 4.41,
+    "durSpeech": 4.06,
+    "durTotal": 4.76
+  }
+]
