@@ -90,7 +90,8 @@
 // v84(12-08): AI 모델 29명 4팀 전면 개편(OPALIN v5 · RIVET · SWELL · NOCTIN) — 새 대표 사진 8장(f12~f15 · m11~m14) 셸 추가 · 6x5 격자 · 글꼴 · 문구 반영.
 // v85(12-08): 3축 로스터 — 첫 화면 · 의뢰서에서 예전 일반 모델 열세 명을 빼고 버추얼 아이돌 4팀(대표 OPALIN · SWELL, 더보기 RIVET · NOCTIN) · 오리지널 캐릭터 5종 · 브랜드 맞춤 전속 제작을 세웠다. 캐릭터 스튜디오 그림 다섯 장을 셸에 더했다.
 // v86(12-08): 3축 로스터 후속 마감 — 고객 방 멈춘 복도를 현행 출연진 21명(윤슬 F08 중심)으로 통일하고, 걷는 영상 주소를 실서버 -wall.mp4로 맞추며, 오리지널 캐릭터 5종 개별 세로 띠 초점과 의뢰서 칩 이어 쓰기 단계 유지를 보강했다.
-const CACHE = 'synk-pulse-shell-v86-hall-polish-20261208';
+// v87(12-08): 오리지널 캐릭터 3종(솔리오 11도트 LED · 유주 꿀빛 초승달 · 비토 아이스블루 LCD) 새 정본 화보 바이트 교체 — 목록은 그대로이고 셸 캐시를 새로 받게 판만 올린다.
+const CACHE = 'synk-pulse-shell-v87-orig5-eyes-20261208';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m01.webp','assets/casting/f01.webp','assets/casting/f02.webp','assets/casting/f03.webp','assets/casting/m02.webp','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 FILES.push(BASE+'assets/casting/f04.webp');
