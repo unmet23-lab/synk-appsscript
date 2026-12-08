@@ -14,10 +14,10 @@ import {createOpsApprovalsService,normalizeOpsApprovalSnapshot,OPS_APPROVAL_KIND
 import {createOpsApprovalRoutes} from './ops-approval-routes.mjs';
 import {serveStudioMedia,commitStudioMedia,discardStudioMedia} from './studio-media.mjs';
 import {workspaceMediaNames} from './workspace-media.mjs';
-import {createHitFollowupService,HIT_FOLLOWUP_KIND,hitFollowupFingerprint} from './hit-followup.mjs';
+import {createHitFollowupService,HIT_FOLLOWUP_KIND,hitFollowupFingerprint,hitFollowupId} from './hit-followup.mjs';
 import {createQuickDecisionsService} from './quick-decisions.mjs';
 import {createOriginBoardService,normalizeOriginBoardSync} from './origin-board.mjs';
-import {createOpsCockpitService,normalizeOpsCockpitSync,OPS_COCKPIT_ACTIONS,assertNoSecrets} from './ops-cockpit.mjs';
+import {createOpsCockpitService,normalizeOpsCockpitSync,OPS_COCKPIT_ACTIONS,assertNoSecrets,opsCockpitSecretLike} from './ops-cockpit.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const repoRoot=resolve(here,'../../../../..');
@@ -65,8 +65,14 @@ test('기능 1: meta.media는 4건까지, 형식과 종류가 맞고 원본 파�
   bad({media:[1,2,3,4,5].map(n=>media(n))});
   bad({media:[media(1,'image',{mimeType:'video/mp4'})]});
   bad({media:[media(1,'image',{mimeType:'image/gif'})]});
-  bad({media:[media(1,'image',{label:'최종_포스터_v3.png'})]});
-  bad({media:[media(1,'image',{label:'C:\\Users\\yuho\\시안'})]});
+  // 이름표는 꼴만 본다(r4). 파일 이름 · 경로가 와도 판을 거절하지 않고 서버가 만든 중립 이름표로 바꾼다.
+  for(const label of ['최종_포스터_v3.png','C:\\Users\\yuho\\시안']){
+    const row=normalizeOpsApprovalSnapshot({version:1,generatedAt:new Date(NOW).toISOString(),channel:'workspace',items:[previewItem({meta:{media:[media(1,'image',{label})]}})]},{now:NOW});
+    assert.equal(row.items[0].meta.media[0].label,'시안 1');
+    assert.doesNotMatch(JSON.stringify(row),/최종_포스터|yuho/);
+  }
+  bad({media:[media(1,'image',{label:'시안\n1'})]});
+  bad({media:[media(1,'image',{label:'가'.repeat(81)})]});
   bad({media:[media(1,'image',{id:'../../etc/passwd'})]});
   bad({media:[media(1),media(1)]});
   bad({media:[media(1,'image',{byteSize:25*1024*1024+1})]});
@@ -89,7 +95,7 @@ test('기능 1: 저장한 시안 문서는 관리자만 읽고, sync는 없거�
   assert.doesNotMatch(JSON.stringify(f.store.all('opsApprovalMedia')),/fileName|label/);
 });
 
-test('기능 1: 14일 동안 판이 가리키지 않은 시안은 deletedAt 표식만 찍혀 백업 목록에서 빠지고, 24시간 뒤 문서가 정리된다(GA5)',t=>{
+test('기능 1: 14일 동안 판이 가리키지 않은 시안은 deletedAt 표식만 찍혀 백업 목록에서 빠지고, 24시간 뒤 파일을 지운 다음 문서가 정리된다(GA5 · GA11)',async t=>{
   const f=fixture(t);
   saveMedia(f,1);saveMedia(f,2,'video/mp4');
   // 시안 캐시는 전용 폴더(ops-approval-cache)에 두고 백업 목록에 넣지 않는다(GB2, workspace-media.mjs는 바꾸지 않는다)
@@ -108,7 +114,11 @@ test('기능 1: 14일 동안 판이 가리키지 않은 시안은 deletedAt 표�
   // 표식된 시안을 다시 가리키면 PC가 새로 올리도록 missingMediaIds에 싣는다(되살리지 않는다)
   const back=f.ops.sync(f.robot,snap(f,[previewItem({meta:{media:[media(1),media(2,'video')]}})]));
   assert.deepEqual(back.missingMediaIds,[uuid(2)]);
-  f.advance(DAY);f.ops.sync(f.robot,snap(f,[keep]));
+  f.advance(DAY);
+  const due=f.ops.sync(f.robot,snap(f,[keep]));
+  assert.deepEqual(due.purgeMedia.map(e=>e.id),[uuid(2)],'표식 24시간 뒤 지울 대상으로 고른다');
+  assert.ok(f.store.get('opsApprovalMedia',uuid(2)),'파일을 지우기 전에는 문서를 남긴다(GA11)');
+  assert.deepEqual((await f.ops.purgeMedia(due.purgeMedia)).purged,[uuid(2)],'파일이 없으면(ENOENT) 지운 것으로 본다');
   assert.equal(f.store.get('opsApprovalMedia',uuid(2)),null,'표식 24시간 뒤 문서 정리');
   assert.ok(f.store.get('opsApprovalMedia',uuid(1)));
 });
@@ -235,6 +245,9 @@ test('기능 1 · 4 · 2 실제 회사 서버 HTTP: 시안 PNG · MP4 올리기�
       const onlyCollected=await call(boss,'/api/ops-quick-decisions?source=collected');
       assert.equal(onlyCollected.status,200);assert.deepEqual([...new Set(onlyCollected.body.items.map(card=>card.source))],['collected']);
       assert.equal(onlyCollected.body.items.length,2);assert.equal(onlyCollected.body.totalRemaining,8);assert.deepEqual(onlyCollected.body.bySource,deck.body.bySource);
+      assert.equal(onlyCollected.body.hasMore,false,'고른 출처를 다 받았으면 hasMore는 false(GB2)');
+      // 오픈소스 적용 판단(take 객체)이 읽을 수 있는 요약으로 실린다(GB3)
+      assert.deepEqual(onlyCollected.body.items.map(card=>card.summary),['검수 도구, 작게 시험, 반나절','검수 도구, 작게 시험, 반나절']);
       const poster=deck.body.items.find(card=>card.id==='preview-approval:poster:1');
       assert.equal(poster.multiChoice,true);assert.equal(poster.decide.ok,null,'다중 후보는 Y 승인이 없다');
       assert.deepEqual(poster.choices.map(choice=>choice.mediaId),[image.body.media.id,video.body.media.id]);
@@ -245,8 +258,10 @@ test('기능 1 · 4 · 2 실제 회사 서버 HTTP: 시안 PNG · MP4 올리기�
       const again=await call(boss,'/api/ops-quick-decisions');
       assert.equal(again.version.split(':').slice(0,2).join(':'),deck.version.split(':').slice(0,2).join(':'));
       // 카드에 실린 decide · choices[].body를 그대로 정본 POST로 보내면 모두 200
+      // 시안 한 장 카드는 「다시 요청」(decide.no)에 고칠 점(feedback)을 붙여 보낸다(GB5)
       for(const card of deck.body.items){
-        const decision=card.multiChoice?card.choices[0].body:(card.source==='rsiHealth'||card.source==='collected')&&card.id.endsWith('beta')||card.id==='a1b2c3d4e5f60719'?card.decide.no:card.decide.ok;
+        const decision=card.id==='preview-approval:reels:2'?{...card.decide.no,feedback:'3초 자막이 너무 빨라요'}
+          :card.multiChoice?card.choices[0].body:(card.source==='rsiHealth'||card.source==='collected')&&card.id.endsWith('beta')||card.id==='a1b2c3d4e5f60719'?card.decide.no:card.decide.ok;
         const r=await call(boss,card.decide.url,card.decide.method,decision);
         assert.equal(r.status,200,`${card.source} ${card.id}: ${JSON.stringify(r.body)}`);
       }
@@ -255,7 +270,8 @@ test('기능 1 · 4 · 2 실제 회사 서버 HTTP: 시안 PNG · MP4 올리기�
       // 결정은 각 정본 저장소에 남았다
       const approvals=await call(boss,'/api/ops-approvals');
       assert.deepEqual(approvals.body.items.filter(item=>item.pendingDecision).map(item=>[item.id,item.pendingDecision.decision,item.pendingDecision.choiceIndex]).sort(),
-        [['auto-patch:origin-plan:1','approve',null],['preview-approval:poster:1','choose',1],['preview-approval:reels:2','approve',null]]);
+        [['auto-patch:origin-plan:1','approve',null],['preview-approval:poster:1','choose',1],['preview-approval:reels:2','reject',null]]);
+      assert.equal(approvals.body.items.find(item=>item.id==='preview-approval:reels:2').pendingDecision.feedback,'3초 자막이 너무 빨라요');
       // 화면 파일
       for(const path of ['/quick-decisions.js','/quick-decisions.css']){const r=await fetch(base+path,{headers:{Cookie:boss.cookie}});assert.equal(r.status,200,path);await r.arrayBuffer();}
       console.log('5pillars media and quick decisions verified');
@@ -278,7 +294,8 @@ test('기능 2: 결재판은 네 출처를 합쳐 상한 전 실제 남은 수(t
   opsItems.push({id:'decided',kind:'auto-patch',title:'이미 결정',status:'pending',fingerprint:'fp-d',meta:{},pendingDecision:{decisionId:uuid(1)},pcReceived:false});
   const service=createQuickDecisionsService({opsApprovals:{workspace:()=>({items:opsItems})},
     tipShares:{workspace:(user,ctx)=>({canDecide:!!ctx.session,rows:[{row:3,postId:'p',stage:'시안 나옴',summary:'팁'},{row:4,postId:'q',stage:'적용 중'}]})},
-    collected:{view:(user,section)=>({section,canDecide:true,rows:section==='contest'?[{id:'c1',title:'공모',deadline:'2026-12-20'},{id:'c2',title:'지난',screen:{status:'expired'}}]:[]})},
+    // 실제 수집 자료 서비스처럼 사람 세션(ctx.session)이 있어야 결정을 받는다(GB4, ctx 전달 회귀를 잡는다)
+    collected:{view:(user,section,ctx)=>({section,canDecide:Boolean(ctx?.session),rows:section==='contest'?[{id:'c1',title:'공모',deadline:'2026-12-20'},{id:'c2',title:'지난',screen:{status:'expired'}}]:[]})},
     rsiHealth:{view:()=>({canDecide:true,proposals:[{id:'r1',title:'제안'},{id:'r2',title:'끝난 제안',decision:{status:'승인'}}]})},clock:()=>NOW});
   assert.throws(()=>service.workspace({id:'m',role:'member'}),{status:403});
   const out=service.workspace({id:'a',role:'admin'},{session:'s',expiresAt:new Date(NOW+DAY).toISOString()});
@@ -292,7 +309,9 @@ test('기능 2: 결재판은 네 출처를 합쳐 상한 전 실제 남은 수(t
   assert.equal(out.items.find(card=>card.id==='auto-patch:p:0').noLabel,'반려');
   assert.ok(!out.items.some(card=>card.id==='decided'));
   // 사람 세션(ctx)이 없으면 공유 팁 · 수집 자료는 결정을 받지 않는다
-  assert.equal(service.workspace({id:'a',role:'admin'}).bySource.tipShares,0);
+  const anonymous=service.workspace({id:'a',role:'admin'});
+  assert.equal(anonymous.bySource.tipShares,0);assert.equal(anonymous.bySource.collected,0,'수집 자료도 세션 없이는 결정 카드가 없다(GB4)');
+  assert.ok(!anonymous.items.some(card=>card.source==='collected'||card.source==='tipShares'));
   // 한 출처가 실패해도 나머지는 보이고 partial로 알린다
   const partial=createQuickDecisionsService({opsApprovals:{workspace:()=>{throw Object.assign(new Error('x'),{status:500});}},rsiHealth:{view:()=>({canDecide:true,proposals:[{id:'r1',title:'제안'}]})}}).workspace({id:'a',role:'admin'});
   assert.equal(partial.partial,true);assert.equal(partial.totalRemaining,1);
@@ -387,7 +406,7 @@ test('기능 3: 「유호님께」 카드만 설계 승인되고 「설계중」
   f.advance(1000);
   const out=originSync(f,[originCard()]);
   assert.deepEqual(out.pendingCardActions.map(a=>[a.actionId,a.decision]),[[approved.actionId,'approve']]);
-  assert.throws(()=>f.origin.cancelCardAction(f.admin,{cardId:'261207-SHIFT-quote-calc'}),{status:409,code:'SYNK_ORIGIN_RECEIVED'});
+  assert.throws(()=>f.origin.cancelCardAction(f.admin,{cardId:'261207-SHIFT-quote-calc',actionId:approved.actionId}),{status:409,code:'SYNK_ORIGIN_RECEIVED'});
   f.advance(1000);
   const done=originSync(f,[originCard({status:'기획됨'})],{actionResults:[{actionId:approved.actionId,status:'applied',resultNote:'설계를 승인해 기획됨으로 옮겼어요.'}]});
   assert.deepEqual(done.results,[{actionId:approved.actionId,accepted:true}]);
@@ -516,17 +535,19 @@ test('기능 5: PC가 받아 간 명령은 취소 409(GA10), 미수령 2시간�
   f.advance(1000);cockpitSync(f,{pullCommands:false,commandUpdates:[{id:b.id,status:'running'}]});
   f.advance(10*60000);
   const read=f.cockpit.workspace(f.admin).commands;
-  assert.equal(read.find(x=>x.id===a.id).status,'timed_out');assert.equal(read.find(x=>x.id===b.id).status,'timed_out');
+  // a는 받아 간 뒤 10분 회신이 없어 시간 초과, b는 실행 중이라 시계만으로는 닫지 않는다(r5)
+  assert.equal(read.find(x=>x.id===a.id).status,'timed_out');assert.equal(read.find(x=>x.id===b.id).status,'running');
   assert.equal(f.cockpit.requestCommand(f.admin,{action:'worker-wake'}).command.status,'queued','시간 초과 뒤 새 복구 명령');
   f.advance(2*3600000);
   assert.equal(f.cockpit.workspace(f.admin).commands.find(x=>x.id===d.id).status,'expired');
   assert.equal(f.cockpit.requestCommand(f.admin,{action:'auto-check-health'}).command.status,'queued');
   assert.equal(f.store.get('opsCockpitCommands',d.id).status,'expired','쓰기 경로가 만료를 확정');
-  // 시간 초과로 닫힌 뒤 늦게 온 실제 결과는 받아 적는다
+  assert.equal(f.store.get('opsCockpitCommands',b.id).status,'running','PC의 종료 확인이나 유휴 동기화 없이는 running을 닫지 않는다(r5)');
+  // 시간 초과로 닫힌 뒤 늦게 온 회신은 덮어쓰지 않는다(GA5, 그 사이 같은 복구 명령이 새로 나갔다)
   f.advance(1000);
   const late=cockpitSync(f,{pullCommands:false,commandUpdates:[{id:a.id,status:'done',resultSummary:'켰어요'}]});
-  assert.deepEqual(late.updated,[{id:a.id,accepted:true}]);
-  assert.equal(f.cockpit.workspace(f.admin).commands.find(x=>x.id===a.id).status,'done');
+  assert.deepEqual(late.updated,[{id:a.id,accepted:false}]);
+  assert.equal(f.cockpit.workspace(f.admin).commands.find(x=>x.id===a.id).status,'timed_out');
 });
 
 test('기능 5: fuel · servers · resultSummary · errorSummary 어디든(열쇠 이름까지 재귀) 이메일 · API 키 · 로컬 경로가 있으면 400 SYNK_COCKPIT_SECRET_BLOCKED(GA1)',t=>{
@@ -671,6 +692,9 @@ test('화면: 새 화면 코드는 인라인 style과 onclick을 쓰지 않고, 
   // 검사기 자체도 세 꼴과 단독 구분자를 잡는다
   const probe=uiStringLiterals("const a = ' · '; const b = \"가·나\"; const c = `${x}—끝`; // 주석 · 제외\nconst r = /[·—]/g; const d = '보통 글';");
   assert.deepEqual(probe,[' · ','가·나','${}—끝','보통 글']);
+  // 유니코드 · 16진 이스케이프로 쓴 가운뎃점 · 줄표도 풀어서 본다(GB7). 이스케이프한 역빗금(\\u00B7)은 글자로 풀지 않는다.
+  assert.deepEqual(uiStringLiterals("const a = '\\u00B7'; const b = \"\\u2014\"; const c = `\\xB7`; const d = '\\u{B7}'; const e = '\\\\u00B7';"),['·','—','·','·','\\\\u00B7']);
+  for(const literal of uiStringLiterals("const x = '\\u00b7 \\u{2014}';"))assert.match(literal,/[·—]/);
   // 템플릿 안 식의 문자열(중첩 템플릿 포함)도 본다
   assert.deepEqual(uiStringLiterals("const h = `<b>${on ? `켜짐 · ${n}` : \"꺼짐—\"}</b>`;"),['켜짐 · ${}','꺼짐—','<b>${}</b>']);
 });
@@ -717,7 +741,15 @@ function uiStringLiterals(source){
     return i;
   }
   code(0,false);
-  return out;
+  // JS 이스케이프(\u00B7, \u{B7}, \xB7)는 실제 글자로 풀어 돌려준다(GB7). 그래야 이스케이프로 쓴 가운뎃점 · 줄표도 검사에 걸린다.
+  return out.map(decodeJsEscapes);
+}
+function decodeJsEscapes(text){
+  return text.replace(/\\(?:u\{([0-9a-fA-F]{1,6})\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|([\s\S]))/g,(all,brace,four,two,other)=>{
+    const hex=brace||four||two;
+    if(hex){const code=parseInt(hex,16);return code<=0x10ffff?String.fromCodePoint(code):all;}
+    return all;
+  });
 }
 
 const tick=()=>new Promise(done=>setImmediate(done));
@@ -747,7 +779,7 @@ function quickDecisionsClient(){
   vm.createContext(ctx);
   vm.runInContext(`${source}\n;globalThis.__qd={state:qdState,current:()=>qdCurrent(),reset:quickDecisionsReset,inner:()=>qdInner()};`,ctx,{filename:'quick-decisions.js'});
   ctx.__posts=posts;ctx.__gets=gets;ctx.__storage=storage;ctx.__overlay=overlay;
-  ctx.__keydown=event=>{for(const fn of listeners.keydown||[])fn(event);};
+  ctx.__keydown=event=>{for(const fn of listeners.keydown||[])fn(event);};ctx.__listeners=listeners;
   ctx.__load=items=>{ctx.__qd.reset();Object.assign(ctx.__qd.state,{data:{totalRemaining:items.length,hasMore:false,bySource:{},items},loading:false,loadedAt:Date.now(),collapsed:false});root.innerHTML=ctx.__qd.inner();};
   ctx.__labels=()=>[...ctx.__qd.inner().matchAll(/data-qd-action="(?:approve|reject|snooze)"[^>]*>([^<]+)</g)].map(m=>m[1]);
   return ctx;
@@ -854,10 +886,11 @@ test('GA4: 한 요청의 actionResults에 같은 actionId가 두 번 오면 400,
   f.advance(1000);
   assert.throws(()=>originSync(f,[originCard()],{actionResults:[{actionId:action.actionId,status:'applied'},{actionId:action.actionId,status:'failed'}]}),{status:400});
   assert.equal(f.store.get('originCardActions',originCard().id).appliedStatus,null,'거절된 요청은 아무것도 확정하지 않는다');
-  const ok=originSync(f,[originCard()],{actionResults:[{actionId:action.actionId,status:'applied'}]});
+  // 승인을 반영한 PC는 카드를 「기획됨」으로 옮긴 판과 함께 결과를 보낸다
+  const ok=originSync(f,[originCard({status:'기획됨'})],{actionResults:[{actionId:action.actionId,status:'applied'}]});
   assert.deepEqual(ok.results,[{actionId:action.actionId,accepted:true}]);
   f.advance(1000);
-  assert.deepEqual(originSync(f,[originCard()],{actionResults:[{actionId:action.actionId,status:'failed'}]}).results,[{actionId:action.actionId,accepted:false}]);
+  assert.deepEqual(originSync(f,[originCard({status:'기획됨'})],{actionResults:[{actionId:action.actionId,status:'failed'}]}).results,[{actionId:action.actionId,accepted:false}]);
   assert.equal(f.store.get('originCardActions',originCard().id).appliedStatus,'applied');
 });
 
@@ -890,14 +923,17 @@ test('A4: 새 설계 지문 · 단계 변경 · 카드 사라짐이면 미전달
   const board=f.origin.workspace(f.admin);
   assert.deepEqual(board.cards.find(c=>c.id===originCard().id).decisions,['approve','hold','revise']);
   assert.equal(f.origin.badgeCount(f.admin).pending,1);
-  // PC가 이미 받아 간 결정은 정리하지 않지만, 지문이 다르면 새 설계의 결재를 막지 않는다
+  // PC가 이미 받아 간 결정은 지우지 않고 서버가 stale_fingerprint로 닫아(r4) 새 설계의 결재를 막지 않는다
   const sent=f.origin.decideCard(f.admin,{cardId:originCard().id,designFingerprint:'ffff00001111',decision:'approve'}).action;
   f.advance(1000);assert.deepEqual(originSync(f,[originCard({designFingerprint:'ffff00001111'})]).pendingCardActions.map(a=>a.actionId),[sent.actionId]);
   f.advance(1000);originSync(f,[originCard({designFingerprint:'9999aaaabbbb'})],{pullPending:false});
-  assert.equal(f.store.get('originCardActions',originCard().id).actionId,sent.actionId,'받아 간 결정은 결과가 올 때까지 남는다');
+  const closed=f.store.get('originCardActions',originCard().id);
+  assert.equal(closed.actionId,sent.actionId,'받아 간 결정은 지우지 않는다');
+  assert.equal(closed.appliedStatus,'stale_fingerprint','서버가 낡은 결정으로 닫는다');assert.equal(closed.closedBy,'server');
   const view=f.origin.workspace(f.admin);
   const card=view.cards.find(c=>c.id===originCard().id);
-  assert.equal(card.action,null);assert.deepEqual(card.decisions,['approve','hold','revise']);
+  assert.equal(card.action.appliedStatus,'stale_fingerprint');assert.equal(card.action.pending,false);assert.equal('closedBy' in card.action,false);
+  assert.deepEqual(card.decisions,['approve','hold','revise']);
   assert.equal(view.counts.waitingUndecided,1);assert.equal(f.origin.badgeCount(f.admin).pending,1);
   const fresh=f.origin.decideCard(f.admin,{cardId:originCard().id,designFingerprint:'9999aaaabbbb',decision:'approve'}).action;
   assert.notEqual(fresh.actionId,sent.actionId);
@@ -946,11 +982,14 @@ test('GA6: 승인 지문은 링크 · 제목 · 형식 · 비교 지표 · 후�
     channel:hitCard('e5',{channelName:'다른 채널'}),
     baseline:hitCard('e5',{facts:[{id:'views',label:'조회수',value:1200,unit:'count',comparison:{status:'ready',median:300,deltaPercent:300,sampleCount:4,standing:{label:'top25',sampleCount:4}}}]}),
     delta:hitCard('e5',{facts:[{id:'views',label:'조회수',value:1200,unit:'count',comparison:{status:'ready',median:400,deltaPercent:201,sampleCount:4,standing:{label:'top25',sampleCount:4}}}]}),
+    // 중앙값만 바뀌고 변화율 · 저장 지표 · 나머지는 그대로(GB6)
+    medianOnly:hitCard('e5',{facts:hitCard('e5').facts.map(fact=>fact.id==='views'?{...fact,comparison:{...fact.comparison,median:401}}:fact)}),
   };
   const seen=new Set([base]);
   for(const [name,card] of Object.entries(variants)){const fp=fpOf(card);assert.ok(!seen.has(fp),name);seen.add(fp);}
   // 함수 자체도 후속 기획안(followup)을 지문에 담는다
   const metrics=[{id:'views',value:1,median:1,deltaPercent:0}];
+  assert.notEqual(hitFollowupFingerprint('e',null,metrics),hitFollowupFingerprint('e',null,[{...metrics[0],median:2}]),'중앙값 하나만 달라도 지문이 바뀐다(GB6)');
   assert.notEqual(hitFollowupFingerprint('e',null,metrics,{followup:{slots:[1]}}),hitFollowupFingerprint('e',null,metrics,{followup:{slots:[2]}}));
 });
 
@@ -1053,11 +1092,12 @@ test('GB2 · GB3: 문서가 있어도 캐시 파일이 없으면 missingMediaIds
   f.advance(OPS_APPROVAL_LIMITS.mediaPurgeMs);
   const purged=ops.sync(f.robot,snap(f,[]));
   assert.deepEqual([...purged.purgedDiskNames].sort(),[`${uuid(1)}.png`,`${uuid(2)}.png`]);
-  assert.ok(!Object.keys(purged).includes('purgedDiskNames'),'응답 JSON에는 싣지 않는다');
+  assert.ok(!Object.keys(purged).includes('purgedDiskNames')&&!Object.keys(purged).includes('purgeMedia'),'응답 JSON에는 싣지 않는다');
   assert.doesNotMatch(JSON.stringify(purged),/\.png/);
-  assert.equal(f.store.get('opsApprovalMedia',uuid(1)),null);
+  assert.ok(f.store.get('opsApprovalMedia',uuid(1)),'파일을 지우기 전에는 문서를 남긴다(GA11)');
   assert.ok(existsSync(join(mediaDir,`${uuid(1)}.png`)),'파일은 거래 뒤에 지운다');
-  assert.deepEqual(await ops.purgeMediaFiles(purged.purgedDiskNames),{removed:2,failed:0});
+  assert.deepEqual(await ops.purgeMedia(purged.purgeMedia),{removed:2,failed:0,purged:[uuid(1),uuid(2)].sort()});
+  assert.equal(f.store.get('opsApprovalMedia',uuid(1)),null);
   assert.ok(!existsSync(join(mediaDir,`${uuid(1)}.png`))&&!existsSync(join(mediaDir,`${uuid(2)}.png`)));
   assert.deepEqual(await ops.purgeMediaFiles(purged.purgedDiskNames),{removed:0,failed:0},'ENOENT는 넘긴다');
   assert.deepEqual(await ops.purgeMediaFiles(['../../etc/passwd','x.png']),{removed:0,failed:0},'꼴이 틀린 이름은 건드리지 않는다');
@@ -1162,12 +1202,13 @@ test('GA10 · B2: 결재판은 40장 안에서 네 출처를 차례로 섞어 �
   assert.deepEqual(all.bySource,{opsApprovals:45,tipShares:3,collected:12,rsiHealth:2});
   assert.equal(all.totalRemaining,62);assert.equal(all.hasMore,true);
   const count=list=>list.reduce((out,card)=>({...out,[card.source]:(out[card.source]||0)+1}),{});
-  assert.deepEqual(count(all.items),{opsApprovals:27,tipShares:3,collected:8,rsiHealth:2},'운영 승인 45건이 있어도 다른 출처가 모두 함께 실린다');
+  assert.deepEqual(count(all.items),{opsApprovals:23,tipShares:3,collected:12,rsiHealth:2},'운영 승인 45건이 있어도 다른 출처가 모두 함께 실린다(수집 자료 9~12번째 카드도, B1)');
   assert.deepEqual(all.items.slice(0,4).map(card=>card.source),['opsApprovals','tipShares','collected','rsiHealth'],'차례로 한 장씩');
   assert.equal(all.items[0].id,'auto-patch:p:0','출처 안의 순서는 그대로');
-  for(const [param,name,length] of [['ops-approvals','opsApprovals',40],['tip-shares','tipShares',3],['collected','collected',8],['rsi-health','rsiHealth',2]]){
+  for(const [param,name,length,more] of [['ops-approvals','opsApprovals',40,true],['tip-shares','tipShares',3,false],['collected','collected',12,false],['rsi-health','rsiHealth',2,false]]){
     const only=service.workspace(user,ctx,{source:param});
     assert.equal(only.items.length,length,param);assert.ok(only.items.every(card=>card.source===name),param);
+    assert.equal(only.hasMore,more,`${param}: hasMore는 고른 출처 기준(GB2)`);
     assert.equal(only.totalRemaining,62);assert.deepEqual(only.bySource,all.bySource);
   }
   assert.equal(service.workspace(user,ctx,{source:''}).items.length,40);
@@ -1263,4 +1304,1387 @@ test('GB5 실제 회사 서버 HTTP: 실제 게시 성과와 링크를 넣으면
   };
   const result=await runServerScript(run);
   assert.match(result.stdout,/5pillars real hit scan verified/);
+});
+
+// ── 2차 교차 검수 ws-5pillars-server-r2-20261207 회귀(GPT GA1~GA12 · GB1~GB7, 카본 A1~A3 · B1~B2) ──
+
+test('r2 GA1: 이미 내려보낸 결정도 지금 카드의 단계 · 지문에 맞을 때만 다시 내려보낸다',t=>{
+  const f=fixture(t);
+  const other=originCard({id:'261207-LAB-hold',status:'설계중',designFingerprint:'0123456789ab'});
+  originSync(f,[originCard(),other]);
+  const approve=f.origin.decideCard(f.admin,{cardId:originCard().id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+  const hold=f.origin.decideCard(f.admin,{cardId:other.id,designFingerprint:'0123456789ab',decision:'hold',note:'다음 주'}).action;
+  f.advance(1000);
+  const first=originSync(f,[originCard(),other]);
+  assert.deepEqual(first.pendingCardActions.map(a=>a.actionId).sort(),[approve.actionId,hold.actionId].sort());
+  // 응답이 사라진 사이 카드가 「설계중」으로 돌아오고, 다른 카드는 설계가 바뀌었다
+  f.advance(1000);
+  const second=originSync(f,[originCard({status:'설계중'}),{...other,designFingerprint:'fedcba987654'}]);
+  assert.deepEqual(second.pendingCardActions,[],'설계중 카드에 approve를, 지문이 바뀐 카드에 hold를 다시 싣지 않는다');
+  // 살아 있지 않게 된 기전달 결정은 서버가 곧바로 stale_fingerprint로 닫아 교착이 없다(r4)
+  for(const id of [originCard().id,other.id]){const doc=f.store.get('originCardActions',id);assert.equal(doc.appliedStatus,'stale_fingerprint');assert.equal(doc.closedBy,'server');}
+  assert.deepEqual(f.origin.workspace(f.admin).cards.find(c=>c.id===originCard().id).decisions,['hold','revise']);
+  // 같은 단계 · 같은 지문으로 돌아와도 옛 결정은 되살아나지 않고 새 결정을 남길 수 있다(r4)
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[originCard(),other]).pendingCardActions,[]);
+  const again=f.origin.decideCard(f.admin,{cardId:originCard().id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+  assert.notEqual(again.actionId,approve.actionId);
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[originCard(),other]).pendingCardActions.map(a=>a.actionId),[again.actionId]);
+});
+
+test('r2 GA2: 한 번도 내려보내지 않은 지시의 ACK와 결정의 결과는 받지 않는다',t=>{
+  const f=fixture(t);
+  originSync(f,[originCard()]);
+  const d=f.origin.createDirective(f.admin,{dept:'LAB',title:'미전달 지시'}).directive;
+  const action=f.origin.decideCard(f.admin,{cardId:originCard().id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+  f.advance(1000);
+  const early=originSync(f,[originCard()],{pullPending:false,ackDirectiveIds:[d.id],actionResults:[{actionId:action.actionId,status:'applied'}]});
+  assert.deepEqual(early.acked,[]);assert.deepEqual(early.results,[{actionId:action.actionId,accepted:false}]);
+  const doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.status,'queued');assert.equal(doc.syncedAt,null);assert.equal(doc.dispatchedAt,null);
+  assert.equal(f.store.get('originCardActions',originCard().id).appliedStatus,null);
+  assert.equal(f.origin.workspace(f.admin).directives.find(x=>x.id===d.id).canCancel,true,'아직 PC가 받지 않아 취소할 수 있다');
+  // 내려보낸 뒤에는 정상으로 받는다
+  f.advance(1000);
+  const pulled=originSync(f,[originCard()]);
+  assert.deepEqual(pulled.pendingDirectives.map(x=>x.id),[d.id]);assert.deepEqual(pulled.pendingCardActions.map(x=>x.actionId),[action.actionId]);
+  f.advance(1000);
+  const acked=originSync(f,[originCard()],{ackDirectiveIds:[d.id],actionResults:[{actionId:action.actionId,status:'applied'}]});
+  assert.deepEqual(acked.acked,[d.id]);assert.deepEqual(acked.results,[{actionId:action.actionId,accepted:true}]);
+  assert.equal(f.store.get('originDirectives',d.id).status,'synced');
+});
+
+test('r2 GA3: ACK 없이 온 진행 갱신은 syncedAt을 채우거나 queued 밖으로 옮기지 않아 지시를 계속 내려보낸다',t=>{
+  const f=fixture(t);
+  const d=f.origin.createDirective(f.admin,{dept:'SHIFT',title:'견적 계산기'}).directive;
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[]).pendingDirectives.map(x=>x.id),[d.id]);
+  f.advance(1000);
+  const noAck=originSync(f,[],{directiveUpdates:[{id:d.id,status:'building',linkedCardId:'261207-SHIFT-quote-calc'}]});
+  assert.deepEqual(noAck.updated,[]);
+  assert.deepEqual(noAck.pendingDirectives.map(x=>x.id),[d.id],'ACK 전이라 다시 내려보낸다');
+  const still=f.store.get('originDirectives',d.id);
+  assert.equal(still.status,'queued');assert.equal(still.syncedAt,null);assert.equal(still.linkedCardId,'');
+  // 같은 요청에서 ACK가 먼저 처리되면 진행 갱신도 반영된다
+  f.advance(1000);
+  const both=originSync(f,[],{ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'building',linkedCardId:'261207-SHIFT-quote-calc'}]});
+  assert.deepEqual(both.acked,[d.id]);assert.deepEqual(both.updated,[d.id]);assert.deepEqual(both.pendingDirectives,[]);
+  const doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.status,'building');assert.ok(doc.syncedAt);assert.equal(doc.linkedCardId,'261207-SHIFT-quote-calc');
+});
+
+test('r2 GA4: 카드 결정 되돌리기는 actionId가 꼭 있어야 하고, 다른 관리자가 새로 남긴 결정은 지우지 않는다',t=>{
+  const f=fixture(t);
+  originSync(f,[originCard()]);
+  const first=f.origin.decideCard(f.admin,{cardId:originCard().id,designFingerprint:'abcdef123456',decision:'hold',note:'잠깐'}).action;
+  assert.throws(()=>f.origin.cancelCardAction(f.admin,{cardId:originCard().id}),{status:400,code:'SYNK_ORIGIN_INVALID'});
+  assert.throws(()=>f.origin.cancelCardAction(f.admin,{cardId:originCard().id,actionId:'not-a-uuid'}),{status:400});
+  assert.equal(f.origin.cancelCardAction(f.admin,{cardId:originCard().id,actionId:first.actionId}).cancelled,true);
+  const second=f.origin.decideCard(f.robot,{cardId:originCard().id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+  // 첫 결정을 본 낡은 화면이 다시 되돌리기를 눌러도 새 결정은 남는다
+  assert.throws(()=>f.origin.cancelCardAction(f.admin,{cardId:originCard().id,actionId:first.actionId}),{status:404});
+  assert.equal(f.store.get('originCardActions',originCard().id).actionId,second.actionId);
+});
+
+test('r2 GA10: 설계 지문이 비어 있는 카드는 결재 단추도, 결재 대기 집계도 주지 않는다',t=>{
+  const f=fixture(t);
+  originSync(f,[originCard({designFingerprint:null}),originCard({id:'261207-LAB-draft',status:'설계중',designFingerprint:''}),originCard({id:'261207-LAB-ok'})]);
+  const board=f.origin.workspace(f.admin);
+  assert.deepEqual(board.cards.map(c=>[c.id,c.decisions]),[['261207-SHIFT-quote-calc',[]],['261207-LAB-draft',[]],['261207-LAB-ok',['approve','hold','revise']]]);
+  assert.equal(board.counts.waitingUndecided,1);assert.equal(board.counts.waiting,2,'단계 집계는 그대로');
+  assert.equal(f.origin.badgeCount(f.admin).pending,1);
+  assert.throws(()=>f.origin.decideCard(f.admin,{cardId:'261207-SHIFT-quote-calc',designFingerprint:'abcdef123456',decision:'approve'}),{status:409});
+});
+
+test('r2 GA5: 시간 초과 · 취소 · 완료로 닫힌 명령에 늦게 온 running · done · failed는 덮어쓰지 않는다(DB 확정 전이어도)',t=>{
+  const f=fixture(t);
+  const a=f.cockpit.requestCommand(f.admin,{action:'worker-wake'}).command;
+  const b=f.cockpit.requestCommand(f.admin,{action:'refresh-fuel'}).command;
+  f.advance(1000);cockpitSync(f);
+  // b는 끝났다고 알렸다
+  f.advance(1000);
+  assert.deepEqual(cockpitSync(f,{pullCommands:false,commandUpdates:[{id:b.id,status:'done',resultSummary:'새로 읽었어요.'}]}).updated,[{id:b.id,accepted:true}]);
+  // a는 10분이 지나 읽기에서는 timed_out인데 DB는 아직 queued다
+  f.advance(10*60000);
+  assert.equal(f.store.get('opsCockpitCommands',a.id).status,'queued');
+  assert.equal(f.cockpit.workspace(f.admin).commands.find(x=>x.id===a.id).status,'timed_out');
+  const late=cockpitSync(f,{pullCommands:false,commandUpdates:[{id:a.id,status:'running'},{id:b.id,status:'failed',errorSummary:'뒤늦은 실패'}]});
+  assert.deepEqual(late.updated,[{id:a.id,accepted:false},{id:b.id,accepted:false}]);
+  assert.equal(f.store.get('opsCockpitCommands',a.id).status,'timed_out','늦은 running이 되살리지 않는다');
+  assert.equal(f.store.get('opsCockpitCommands',b.id).status,'done');assert.equal(f.store.get('opsCockpitCommands',b.id).errorSummary,'');
+  // 같은 복구 명령을 새로 보낸 뒤 옛 명령의 늦은 완료가 와도 둘 다 엉키지 않는다
+  const again=f.cockpit.requestCommand(f.admin,{action:'worker-wake'}).command;
+  f.advance(1000);cockpitSync(f);
+  f.advance(1000);
+  assert.deepEqual(cockpitSync(f,{pullCommands:false,commandUpdates:[{id:a.id,status:'done',resultSummary:'켰어요'}]}).updated,[{id:a.id,accepted:false}]);
+  assert.equal(f.store.get('opsCockpitCommands',a.id).status,'timed_out');
+  assert.equal(f.store.get('opsCockpitCommands',again.id).status,'queued');
+  assert.throws(()=>f.cockpit.requestCommand(f.admin,{action:'worker-wake'}),{status:409,code:'SYNK_COCKPIT_DUPLICATE'},'새 명령이 살아 있는 동안 같은 명령은 막힌다');
+  // 실행 중 보고가 반복돼도 상태는 running 하나로 남는다
+  f.advance(1000);
+  assert.deepEqual(cockpitSync(f,{pullCommands:false,commandUpdates:[{id:again.id,status:'running'}]}).updated,[{id:again.id,accepted:true}]);
+  const started=f.store.get('opsCockpitCommands',again.id).startedAt;
+  f.advance(1000);
+  assert.deepEqual(cockpitSync(f,{pullCommands:false,commandUpdates:[{id:again.id,status:'running'}]}).updated,[{id:again.id,accepted:true}]);
+  assert.equal(f.store.get('opsCockpitCommands',again.id).startedAt,started);
+  // 취소된 명령은 받지 않는다(받아 간 적도 없다)
+  const c=f.cockpit.requestCommand(f.admin,{action:'auto-check-health'}).command;
+  f.cockpit.cancelCommand(f.admin,{id:c.id});
+  f.advance(1000);
+  assert.deepEqual(cockpitSync(f,{pullCommands:false,commandUpdates:[{id:c.id,status:'done'}]}).updated,[{id:c.id,accepted:false}]);
+  assert.equal(f.store.get('opsCockpitCommands',c.id).status,'cancelled');
+});
+
+test('r2 GA8: 유닉스 절대 경로(/mnt · /opt · /var · /tmp · /etc 등)는 400으로 막고, 주소 · 화면 경로 · 나눗셈 · 한글 문장은 받는다',t=>{
+  const f=fixture(t);
+  const blocked=['/mnt/shared/홍길동/계약서.pdf','/opt/synk/keys.json 못 읽음','경로 /var/log/syslog 확인','cfg=/etc/passwd','(/tmp/a.txt)','"/srv/data/x"','/Users/yuho/Desktop','/home/runner/work','/root/.ssh/id_rsa','/media/usb/백업','경로:/run/user/1000/x','저장 위치 /Volumes/백업/a'];
+  for(const value of blocked)assert.throws(()=>assertNoSecrets({note:value}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'},value);
+  const allowed=['https://example.com/opt/x/y','http://host.test/var/tmp/z','/api/ops-cockpit','2 / 8','슬롯 2/8 사용 중','정상 동작 중이에요.','a/var/b','타이머 3개 중 1개 멈춤 (collect.timer)'];
+  for(const value of allowed)assert.doesNotThrow(()=>assertNoSecrets({note:value}),value);
+  f.advance(1000);
+  assert.throws(()=>cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:'/mnt/shared/홍길동/계약서.pdf 백업 중'}]}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'});
+  assert.equal(f.cockpit.workspace(f.admin).hasSnapshot,false,'막힌 판은 저장하지 않는다');
+});
+
+test('r2 GA9 · A2: 화면의 크레딧 남은 날(fuel.expiringCredits[].daysLeft)은 경보와 같은 조회 시각 기준으로 다시 계산한다',t=>{
+  const f=fixture(t);
+  cockpitSync(f,{fuel:{providers:[],expiringCredits:[
+    {alias:'닷새 남음',expiresAt:new Date(f.now()+5*DAY+60000).toISOString(),daysLeft:9,status:'warn'},
+    {alias:'날짜 없음',daysLeft:7,status:'ok'}]}});
+  const days=()=>f.cockpit.workspace(f.admin).fuel.expiringCredits.map(c=>[c.alias,c.daysLeft]);
+  assert.deepEqual(days(),[['닷새 남음',5],['날짜 없음',7]]);
+  assert.equal(f.cockpit.workspace(f.admin).alerts.credits,0);
+  f.advance(3*DAY);
+  assert.deepEqual(days(),[['닷새 남음',2],['날짜 없음',7]],'올린 뒤 시간이 지나도 화면 숫자가 경보와 맞는다');
+  assert.equal(f.cockpit.workspace(f.admin).alerts.credits,1);
+  assert.equal(f.store.get('opsCockpitSnapshot','latest').fuel.expiringCredits[0].daysLeft,9,'저장본은 바꾸지 않는다(읽기 전용)');
+});
+
+test('r2 A3: 아직 확정 전인 시간 초과 · 만료 명령도 화면에는 종료 시각과 사유를 채워 보이고, 확정 뒤에도 같은 값이다',t=>{
+  const f=fixture(t);
+  const a=f.cockpit.requestCommand(f.admin,{action:'worker-wake'}).command;
+  f.advance(1000);
+  const dispatchedAt=cockpitSync(f).pendingCommands[0].dispatchedAt;
+  const d=f.cockpit.requestCommand(f.admin,{action:'auto-check-health'}).command;
+  f.cockpit.cancelCommand(f.admin,{id:d.id});
+  const e=f.store.get('opsCockpitCommands',d.id);assert.equal(e.status,'cancelled');
+  f.advance(10*60000+5000);
+  const view=f.cockpit.workspace(f.admin).commands.find(x=>x.id===a.id);
+  assert.equal(view.status,'timed_out');
+  assert.equal(view.finishedAt,new Date(Date.parse(dispatchedAt)+10*60000).toISOString());
+  assert.match(view.errorSummary,/10분 안에 결과를 알리지 않아/);
+  assert.equal(f.store.get('opsCockpitCommands',a.id).finishedAt,null,'읽기는 쓰지 않는다');
+  // 받아 가지 않은 명령의 만료
+  const q=f.cockpit.requestCommand(f.admin,{action:'refresh-fuel'}).command;
+  f.advance(2*3600000);
+  const expired=f.cockpit.workspace(f.admin).commands.find(x=>x.id===q.id);
+  assert.equal(expired.status,'expired');assert.match(expired.errorSummary,/2시간 안에 명령을 받아 가지 않아/);
+  assert.equal(expired.finishedAt,new Date(Date.parse(q.requestedAt)+2*3600000).toISOString());
+  // 쓰기 경로가 확정해도 화면 값은 같다
+  f.cockpit.requestCommand(f.admin,{action:'auto-run-collect'});
+  const stored=f.store.get('opsCockpitCommands',a.id);
+  assert.equal(stored.status,'timed_out');assert.equal(stored.finishedAt,view.finishedAt);assert.equal(stored.errorSummary,view.errorSummary);
+  assert.equal(f.store.get('opsCockpitCommands',q.id).finishedAt,expired.finishedAt);
+});
+
+test('r2 GA6 · A1: PC에 한 번도 내려보내지 않은 상위 25% 결정은 ackIds · invalidAckIds로 닫지 않고, 빈 목록 인자도 오류 없이 넘긴다',t=>{
+  const f=fixture(t,{cards:[hitCard('g1'),hitCard('g2')]});
+  const items=f.ops.workspace(f.admin).items,byId=id=>items.find(i=>i.id===id);
+  const one=f.ops.decide(f.admin,{id:'hit:g1',fingerprint:byId('hit:g1').fingerprint,decision:'approve'}).decision;
+  const two=f.ops.decide(f.admin,{id:'hit:g2',fingerprint:byId('hit:g2').fingerprint,decision:'reject'}).decision;
+  // ACK 확인 전용 요청(받아 가지 않음)에 미리 ACK · 무효가 와도 닫지 않는다
+  f.advance(1000);f.ops.sync(f.robot,snap(f,[],{pullDecisions:false,ackIds:[one.decisionId],invalidAckIds:[two.decisionId]}));
+  const doc1=f.store.get(HIT_FOLLOWUP_KIND,'hit:g1'),doc2=f.store.get(HIT_FOLLOWUP_KIND,'hit:g2');
+  assert.equal(doc1.status,'pending');assert.equal(doc1.decision.decisionId,one.decisionId);assert.equal(doc1.decision.dispatchedAt,null);
+  assert.equal(doc2.decision.decisionId,two.decisionId,'무효 회신도 미전달 결정을 지우지 않는다');
+  // 직접 불러도 같다(null · undefined 목록은 빈 목록)
+  assert.deepEqual(f.hitFollowup.applyAck(f.admin,null,[two.decisionId]),{ok:true,acked:[],invalidated:[]});
+  assert.deepEqual(f.hitFollowup.applyAck(f.admin,[one.decisionId],undefined),{ok:true,acked:[],invalidated:[]});
+  // 내려보낸 뒤에는 닫는다
+  f.advance(1000);
+  assert.deepEqual(f.ops.sync(f.robot,snap(f,[])).pendingDecisions.filter(d=>d.kind==='hit-followup').map(d=>d.decisionId).sort(),[one.decisionId,two.decisionId].sort());
+  const invalid=f.hitFollowup.applyAck(f.admin,null,[two.decisionId]);
+  assert.deepEqual(invalid.invalidated.map(x=>x.decisionId),[two.decisionId],'null ackIds여도 TypeError 없이 무효를 처리한다');
+  f.advance(1000);f.ops.sync(f.robot,snap(f,[],{ackIds:[one.decisionId]}));
+  assert.equal(f.store.get(HIT_FOLLOWUP_KIND,'hit:g1').status,'done');
+});
+
+test('r2 GA12: 원문 entryId가 해시 꼴(h-…)이면 해시 경로로 보내 원문 ID와 해시 ID가 겹치지 않는다',()=>{
+  const hashLike='h-'+'a'.repeat(40);
+  assert.equal(hitFollowupId('e1'),'hit:e1');
+  const id=hitFollowupId(hashLike);
+  assert.notEqual(id,`hit:${hashLike}`);assert.match(id,/^hit:h-[0-9a-f]{40}$/);
+  assert.equal(hitFollowupId(hashLike),id,'결정적');
+  // 해시로 간 다른 원문이 우연히 같은 꼴의 원문 ID를 빼앗지 않는다
+  const viaHash=hitFollowupId('긴 한글 ID 원문');
+  assert.match(viaHash,/^hit:h-/);
+  assert.notEqual(hitFollowupId(viaHash.slice(4)),viaHash);
+  assert.notEqual(hitFollowupId('H-'+'b'.repeat(40)),'hit:H-'+'b'.repeat(40));
+});
+
+test('r2 GA7 · r4 GA2 · GA8: 미디어 이름표는 꼴만 보고 늘 서버가 만든 「시안 N」으로 저장 · 응답한다(파일 이름 · 인명 원문은 어디에도 없다)',t=>{
+  const check=label=>normalizeOpsApprovalSnapshot({version:1,generatedAt:new Date(NOW).toISOString(),channel:'workspace',items:[previewItem({meta:{media:[media(1,'image',{label})]}})]},{now:NOW});
+  const labels=['홍길동-시안.png (원본)','홍길동-시안.png(원본)','홍길동-시안.png_원본','홍길동-시안','C:\\Users\\홍길동\\a.png','시안 v1.20 (B안)','12.07 시안','컷 3.50'];
+  for(const label of labels)assert.equal(check(label).items[0].meta.media[0].label,'시안 1',label);
+  // 꼴이 틀린 값(문자열 아님 · 80자 초과 · 줄바꿈 · 탭 · 제어 문자)만 400이다
+  for(const label of [12,'가'.repeat(81),'시안\n1','시안\t1','시안\u202e1'])
+    assert.throws(()=>check(label),{status:400,code:'SYNK_OPS_INVALID'},String(label));
+  // 이름표가 없어도 서버가 중립 이름표를 붙인다
+  assert.equal(check(undefined).items[0].meta.media[0].label,'시안 1');
+  // 서비스 저장 · 화면 응답에도 원문 없이 「시안 1」 「시안 2」만 남고 판 전체가 200으로 저장된다
+  const f=fixture(t);
+  for(let k=0;k<labels.length;k+=2){
+    f.advance(1000);
+    const item=previewItem({meta:{media:[media(1,'image',{label:labels[k]}),media(2,'video',{label:labels[k+1]})],choices:[{index:1,name:'A안',mediaId:uuid(1)},{index:2,name:'B안',mediaId:uuid(2)}]}});
+    assert.equal(f.ops.sync(f.robot,snap(f,[item])).ok,true,labels[k]);
+    const stored=JSON.stringify(f.store.all('opsApprovals'));
+    const shown=f.ops.workspace(f.admin).items.find(row=>row.id===item.id);
+    assert.deepEqual(shown.meta.media.map(m=>m.label),['시안 1','시안 2']);
+    for(const raw of [labels[k],labels[k+1]]){
+      assert.ok(!stored.includes(raw)&&!stored.includes(JSON.stringify(raw).slice(1,-1)),raw);
+      assert.ok(!JSON.stringify(shown).includes(JSON.stringify(raw).slice(1,-1)),raw);
+    }
+    assert.doesNotMatch(stored+JSON.stringify(shown),/홍길동/);
+  }
+});
+
+test('r2 GA11: 캐시 파일 삭제가 잠깐 실패하면 시안 문서를 남겨 다음 sync에서 다시 지운다(서비스 직접 · 라우트 모두)',async t=>{
+  const r=routeFixture(t);
+  const id=uuid(90),file=join(r.mediaDir,`${id}.png`);
+  writeFileSync(file,'png');
+  r.f.store.put('opsApprovalMedia',id,{id,diskName:`${id}.png`,mimeType:'image/png',byteSize:3,uploadedAt:r.f.iso(-20*DAY),uploadedBy:r.f.admin.id,referencedAt:null,orphanedAt:r.f.iso(-16*DAY),deletedAt:r.f.iso(-2*DAY)});
+  const failing=async()=>{throw Object.assign(new Error('busy'),{code:'EBUSY'});};
+  // 서비스 직접: 실패하면 문서와 파일이 남는다
+  const first=r.service.sync(r.f.robot,snap(r.f,[]));
+  assert.deepEqual(first.purgeMedia,[{id,diskName:`${id}.png`}]);
+  assert.deepEqual(await r.service.purgeMedia(first.purgeMedia,{unlink:failing}),{removed:0,failed:1,purged:[]});
+  assert.ok(r.f.store.get('opsApprovalMedia',id).deletedAt,'문서가 남아 다시 시도할 수 있다');
+  assert.ok(existsSync(file));
+  assert.equal(r.service.getMedia(r.f.admin,id),null,'남은 문서도 표식이라 내려주지 않는다');
+  // 라우트: 다음 sync에서도 실패하면 200으로 답하되 문서를 남긴다
+  r.state.plan=()=>({hash:'h1',user:r.f.admin,body:{csrfToken:'tok'}});
+  const original=r.service.purgeMedia;
+  r.service.purgeMedia=(entries)=>original(entries,{unlink:failing});
+  const post=async()=>{r.f.advance(1000);r.state.input=snap(r.f,[]);r.state.calls=0;
+    await r.routes({method:'POST',headers:{origin:r.origin,'x-csrf-token':'tok'}},r.res(),{url:new URL(r.origin+'/api/ops-approvals/sync')});return r.state.sent.at(-1);};
+  const [failedStatus,failedBody]=await post();
+  assert.equal(failedStatus,200);assert.ok(!('purgeMedia' in failedBody));
+  assert.ok(r.f.store.get('opsApprovalMedia',id));assert.ok(existsSync(file));
+  // 다시 정상이 되면 다음 sync에서 지운다
+  r.service.purgeMedia=original;
+  const [okStatus]=await post();
+  assert.equal(okStatus,200);
+  assert.equal(r.f.store.get('opsApprovalMedia',id),null);assert.ok(!existsSync(file));
+  // 문서 정리 확인은 표식 24시간이 지난 문서만 지운다
+  const fresh=uuid(91);
+  r.f.store.put('opsApprovalMedia',fresh,{id:fresh,diskName:`${fresh}.png`,mimeType:'image/png',byteSize:3,uploadedAt:r.f.iso(-20*DAY),uploadedBy:r.f.admin.id,referencedAt:null,orphanedAt:r.f.iso(-15*DAY),deletedAt:r.f.iso(-3600000)});
+  assert.deepEqual(r.service.confirmMediaPurged([fresh,'../x']),{removed:[]});
+  assert.ok(r.f.store.get('opsApprovalMedia',fresh));
+});
+
+test('r2 B1 · GB1 · GB2 · B2: 실제 결재판 서비스는 ?source=collected · rsi-health에서 8장을 넘겨 40장까지 주고, hasMore는 고른 출처 기준이다',()=>{
+  const ops=Array.from({length:45},(_,i)=>({id:`auto-patch:p:${i}`,kind:'auto-patch',title:`패치 ${i}`,status:'pending',fingerprint:`fp-${i}`,createdAt:new Date(NOW+i*1000).toISOString(),meta:{},pendingDecision:null,pcReceived:false}));
+  const make=(collectedCount,rsiCount)=>createQuickDecisionsService({opsApprovals:{workspace:()=>({items:ops})},
+    collected:{view:(user,section,ctx)=>({section,canDecide:Boolean(ctx?.session),rows:section==='opensource'?Array.from({length:collectedCount},(_,i)=>({id:`gh:${i}`,title:`도구 ${i}`,firstSeenAt:new Date(NOW-i*60000).toISOString()})):[]})},
+    rsiHealth:{view:()=>({canDecide:true,proposals:Array.from({length:rsiCount},(_,i)=>({id:`r${i}`,title:`제안 ${i}`,seenAt:`2026-12-${String(30-i).padStart(2,'0')}`}))})},clock:()=>NOW});
+  const user={id:'a',role:'admin'},ctx={session:'s'};
+  const service=make(12,12);
+  const collected=service.workspace(user,ctx,{source:'collected'});
+  assert.equal(collected.items.length,12);assert.deepEqual(collected.items.map(c=>c.id),Array.from({length:12},(_,i)=>`gh:${i}`));
+  assert.equal(collected.hasMore,false);assert.equal(collected.bySource.collected,12);assert.equal(collected.totalRemaining,69);
+  const rsi=service.workspace(user,ctx,{source:'rsi-health'});
+  assert.equal(rsi.items.length,12);assert.equal(rsi.hasMore,false);
+  const opsOnly=service.workspace(user,ctx,{source:'ops-approvals'});
+  assert.equal(opsOnly.items.length,40);assert.equal(opsOnly.hasMore,true);
+  // 기본 조회: 40장 안에서 돌려 뽑아 수집 자료 9~12번째 카드도 들어온다
+  const all=service.workspace(user,ctx);
+  assert.equal(all.items.length,40);assert.equal(all.hasMore,true);
+  for(const id of ['gh:8','gh:9','gh:10','gh:11'])assert.ok(all.items.some(c=>c.id===id),id);
+  assert.equal(all.items.filter(c=>c.source==='rsiHealth').length,12);
+  // 40장을 넘는 출처는 40장까지 주고 그 출처에 더 있다고 알린다
+  const big=make(55,3);
+  const bigOnly=big.workspace(user,ctx,{source:'collected'});
+  assert.equal(bigOnly.items.length,40);assert.equal(bigOnly.hasMore,true);assert.equal(bigOnly.bySource.collected,55);
+  // 세션이 없으면 수집 자료는 결정을 받지 않는다(ctx 전달, GB4)
+  assert.equal(big.workspace(user,{} ,{source:'collected'}).items.length,0);
+});
+
+test('r2 B2 화면: 실제 서비스 응답 모양 그대로 ?source=rsi-health를 받아 합쳐 기본 덱에서 잘린 시스템 제안을 모두 보여 준다',async()=>{
+  const ops=Array.from({length:30},(_,i)=>({id:`auto-patch:p:${i}`,kind:'auto-patch',title:`패치 ${i}`,status:'pending',fingerprint:`fp-${i}`,createdAt:new Date(NOW+i*1000).toISOString(),meta:{},pendingDecision:null,pcReceived:false}));
+  const service=createQuickDecisionsService({opsApprovals:{workspace:()=>({items:ops})},
+    rsiHealth:{view:()=>({canDecide:true,proposals:Array.from({length:30},(_,i)=>({id:`r${i}`,title:`제안 ${i}`,seenAt:`2026-12-${String(30-i).padStart(2,'0')}`}))})},clock:()=>NOW});
+  const user={id:'a',role:'admin'};
+  const first=JSON.parse(JSON.stringify(service.workspace(user,{session:'s'})));
+  assert.equal(first.items.filter(c=>c.source==='rsiHealth').length,20);assert.equal(first.hasMore,true);
+  const ctx=quickDecisionsClient();
+  ctx.__load(first.items);
+  Object.assign(ctx.__qd.state.data,{totalRemaining:first.totalRemaining,hasMore:first.hasMore,bySource:first.bySource});
+  ctx.__getResponse=path=>{
+    assert.equal(path,'/api/ops-quick-decisions?source=rsi-health');
+    return JSON.parse(JSON.stringify(service.workspace(user,{session:'s'},{source:'rsi-health'})));
+  };
+  await ctx.qdFetchSource('rsi-health');
+  assert.deepEqual([...ctx.__gets],['/api/ops-quick-decisions?source=rsi-health']);
+  const keys=ctx.__qd.state.data.items.map(card=>card.key);
+  assert.equal(keys.filter(key=>key.startsWith('rsi:')).length,30,'잘렸던 10장이 합쳐진다');
+  assert.equal(new Set(keys).size,keys.length,'겹친 카드가 없다');
+  assert.equal(ctx.__qd.state.data.hasMore,true,'운영 승인은 아직 더 있다(전체 기준)');
+  await ctx.qdFetchSource('rsi-health');assert.equal(ctx.__gets.length,1);
+});
+
+test('r2 GB3: 수집 자료 적용 판단(take)이 객체면 글 값을 쉼표로 이어 요약에 싣고, 요약 · 글 take는 그대로 쓴다',()=>{
+  const rows=[
+    {id:'o1',title:'도구 1',take:{where:'검수 도구',how:'작게 시험',gain:'',cost:'반나절',risk:''},firstSeenAt:new Date(NOW).toISOString()},
+    {id:'o2',title:'도구 2',take:{target:'홈 첫 화면',method:'포인트 색 · 하나만',cost:'적음 — 1시간'},firstSeenAt:new Date(NOW-1000).toISOString()},
+    {id:'o3',title:'도구 3',summary:'직접 쓴 요약',take:{where:'무시'},firstSeenAt:new Date(NOW-2000).toISOString()},
+    {id:'o4',title:'도구 4',take:'글로 쓴 판단',firstSeenAt:new Date(NOW-3000).toISOString()},
+    {id:'o5',title:'도구 5',take:{where:'',how:''},firstSeenAt:new Date(NOW-4000).toISOString()},
+  ];
+  const service=createQuickDecisionsService({collected:{view:(user,section,ctx)=>({section,canDecide:Boolean(ctx?.session),rows:section==='opensource'?rows:[]})},clock:()=>NOW});
+  const out=service.workspace({id:'a',role:'admin'},{session:'s'},{source:'collected'});
+  assert.deepEqual(out.items.map(c=>c.summary),['검수 도구, 작게 시험, 반나절','홈 첫 화면, 포인트 색 하나만, 적음 - 1시간','직접 쓴 요약','글로 쓴 판단','']);
+  for(const card of out.items)assert.doesNotMatch(card.summary,/[·—]/);
+});
+
+test('r2 GB5 화면: 시안 한 장 카드는 N으로 다시 요청 칸을 열고, 적은 고칠 점을 decide.no 본문에 붙여 보내며 운영 승인함이 그대로 받는다',async t=>{
+  const f=fixture(t);
+  f.ops.sync(f.robot,snap(f,[previewItem({id:'preview-approval:reels:7',fingerprint:'fp-r7',meta:{}})]));
+  const card=createQuickDecisionsService({opsApprovals:f.ops,clock:f.now}).workspace(f.admin,{}).items.find(c=>c.id==='preview-approval:reels:7');
+  assert.equal(card.multiChoice,false);assert.deepEqual(card.decide.no,{id:'preview-approval:reels:7',fingerprint:'fp-r7',decision:'reject'});
+  const ctx=quickDecisionsClient();
+  ctx.__load([JSON.parse(JSON.stringify(card))]);
+  const key=(k,over={})=>ctx.__keydown({key:k,repeat:false,isComposing:false,keyCode:k.toUpperCase().charCodeAt(0),ctrlKey:false,metaKey:false,altKey:false,target:{matches:()=>false},preventDefault(){},...over});
+  key('n');await tick();
+  assert.equal(ctx.__posts.length,0,'N은 먼저 고칠 점 칸을 연다');
+  assert.equal(ctx.__qd.state.feedbackOpen,card.key);
+  const field={matches:selector=>selector==='[data-qd-feedback-input]',value:'3초 자막이 너무 빨라요'};
+  for(const fn of ctx.__listeners.input||[])fn({target:field});
+  ctx.__keydown({key:'Enter',repeat:false,isComposing:false,keyCode:13,ctrlKey:false,metaKey:false,altKey:false,target:field,preventDefault(){}});
+  await tick();
+  const [url,body]=JSON.parse(JSON.stringify(ctx.__posts.shift()));
+  assert.equal(url,'/api/ops-approvals/decide');
+  assert.deepEqual(body,{...card.decide.no,feedback:'3초 자막이 너무 빨라요'});
+  // 화면이 보낸 본문을 운영 승인함이 그대로 받아 사유까지 남긴다
+  const saved=f.ops.decide(f.admin,body).decision;
+  assert.equal(saved.decision,'reject');assert.equal(saved.feedback,'3초 자막이 너무 빨라요');
+});
+
+// ── 4차 설계 검토 ws-5pillars-server-r3-20261207 확정안(Fable 5.2) 회귀(GPT GA1~GA9, 카본 A1~A6) ──
+
+test('r4 GA1: hitFollowupId는 예전 h-series-1을 그대로 두고, 해시 ID와 똑같은 꼴(h-와 16진수 40자)만 해시 경로로 보낸다',()=>{
+  assert.equal(hitFollowupId('h-series-1'),'hit:h-series-1');
+  assert.equal(hitFollowupId('H-Series-2'),'hit:H-Series-2');
+  assert.equal(hitFollowupId('e3'),'hit:e3');
+  const hashed=hitFollowupId('긴 원문 ID 공백 포함');
+  assert.match(hashed,/^hit:h-[0-9a-f]{40}$/);
+  // 원문이 해시 ID 꼴 그대로면 해시를 다시 걸어 다른 원문의 해시 ID와 겹치지 않는다
+  const raw=hashed.slice('hit:'.length);
+  assert.notEqual(hitFollowupId(raw),hashed);
+  assert.match(hitFollowupId(raw),/^hit:h-[0-9a-f]{40}$/);
+  assert.notEqual(hitFollowupId(raw.toUpperCase()),`hit:${raw.toUpperCase()}`,'대문자 해시 꼴도 해시 경로');
+  assert.equal(hitFollowupId(`h-${'a'.repeat(39)}`),`hit:h-${'a'.repeat(39)}`,'39자리는 해시 꼴이 아니다');
+});
+
+test('r4 GA3 · GA9 · A6: 유닉스 절대 경로는 두 단 파서로 우회 없이 막고(전각 · 홈 축약 · $HOME · 점 없는 주소), 일반 웹 주소 · 내부 API · 상대 표기는 받는다',t=>{
+  const f=fixture(t);
+  const blocked=['//home/홍길동/계약서.pdf','/data/shared/홍길동/계약서.pdf','/données/x/y','실패./mnt/shared/홍길동/계약서.pdf','오류/home/홍길동/계약서.pdf',
+    'https:///home/홍길동/x','https://home/홍길동/x','~/secret','~\\secret','$HOME/x','${HOME}/x','\uff0fhome\uff0f홍길동\uff0fa','오류-/data/a/b',
+    '//api/ops-cockpit','/api/../etc/passwd','/api/홍길동/a.pdf','값=/etc/passwd','(/opt/x/y)','http://localhost/opt/x'];
+  for(const value of blocked)assert.throws(()=>assertNoSecrets({note:value}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'},value);
+  const allowed=['https://example.com/opt/x/y','https://example.com:8443/home/a/b.','/api/ops-cockpit','/api/ops-cockpit.','/api/ops-cockpit/sync','a/var/b','수집/분석/게시','2 / 8',
+    '슬롯 2/8 사용 중','2026/12/07 점검','정상 동작 중이에요.','타이머 3개 중 1개 멈춤 (collect.timer)','task-runner ~ 대기','물결~표시'];
+  for(const value of allowed)assert.doesNotThrow(()=>assertNoSecrets({note:value}),value);
+  // 정규식 상태(lastIndex)가 남지 않아 같은 값을 거듭 검사해도 결과가 같다
+  for(let k=0;k<3;k++){
+    assert.throws(()=>assertNoSecrets({note:'/data/shared/홍길동/계약서.pdf'}),{status:400});
+    assert.doesNotThrow(()=>assertNoSecrets({note:'/api/ops-cockpit'}));
+  }
+  f.advance(1000);
+  assert.throws(()=>cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:'\uff0fhome\uff0f홍길동\uff0fa 백업'}]}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'});
+  assert.equal(f.cockpit.workspace(f.admin).hasSnapshot,false);
+});
+
+test('r4 GA4 · GA7 · A4: 받아 간 뒤 10분을 넘겨 온 실제 완료는 후속 명령이 없으면 받고, 끝난 시각은 범위 안일 때만 믿는다',t=>{
+  const f=fixture(t);
+  const a=f.cockpit.requestCommand(f.admin,{action:'worker-wake'}).command;
+  f.advance(1000);
+  const dispatchedAt=cockpitSync(f).pendingCommands[0].dispatchedAt;
+  // 9분 50초에 PC에서 끝났지만 회신은 10분 1초에 도착했다
+  const finishedAt=new Date(Date.parse(dispatchedAt)+9*60000+50000).toISOString();
+  f.advance(10*60000+1000);
+  assert.equal(f.cockpit.workspace(f.admin).commands.find(x=>x.id===a.id).status,'timed_out');
+  const late=cockpitSync(f,{pullCommands:false,commandUpdates:[{id:a.id,status:'done',finishedAt,resultSummary:'켰어요'}]});
+  assert.deepEqual(late.updated,[{id:a.id,accepted:true}]);
+  const doc=f.store.get('opsCockpitCommands',a.id);
+  assert.equal(doc.status,'done');assert.equal(doc.finishedAt,finishedAt);assert.equal(doc.errorSummary,'');assert.equal(doc.resultSummary,'켰어요');
+  // 이미 끝난 명령에 다시 온 회신은 받지 않는다
+  f.advance(1000);
+  assert.deepEqual(cockpitSync(f,{pullCommands:false,commandUpdates:[{id:a.id,status:'failed',errorSummary:'x'}]}).updated,[{id:a.id,accepted:false}]);
+  // DB에 timed_out으로 확정된 뒤 온 실패도 실제 결과로 받는다. 범위 밖 끝난 시각(미래 10분, 받아 간 때 이전)은 서버 시각으로 바꾼다
+  for(const [action,offset] of [['refresh-fuel',10*60000],['auto-check-health',-60000]]){
+    const c=f.cockpit.requestCommand(f.admin,{action}).command;
+    f.advance(1000);
+    const sent=cockpitSync(f).pendingCommands.find(x=>x.id===c.id).dispatchedAt;
+    f.advance(11*60000);cockpitSync(f,{pullCommands:false});
+    assert.equal(f.store.get('opsCockpitCommands',c.id).status,'timed_out');
+    f.advance(1000);
+    const bogus=new Date((offset>0?f.now():Date.parse(sent))+offset).toISOString();
+    assert.deepEqual(cockpitSync(f,{pullCommands:false,commandUpdates:[{id:c.id,status:'failed',finishedAt:bogus,errorSummary:'연결 실패'}]}).updated,[{id:c.id,accepted:true}]);
+    const row=f.store.get('opsCockpitCommands',c.id);
+    assert.equal(row.status,'failed');assert.equal(row.finishedAt,f.iso());assert.equal(row.errorSummary,'연결 실패');
+  }
+});
+
+test('r5 GA5 · GA8: running은 시계만으로 닫지 않는다. 생존 신호가 오면 몇 시간이든 running이고, 소식이 없어도 종료 확인 없이는 중복 발행을 막으며, 생존 시각은 화면에 싣지 않는다',t=>{
+  const f=fixture(t);
+  const a=f.cockpit.requestCommand(f.admin,{action:'auto-run-collect'}).command;
+  f.advance(1000);
+  const dispatchedAt=cockpitSync(f).pendingCommands[0].dispatchedAt;
+  f.advance(1000);
+  // PC가 미래 startedAt을 보내도 저장하는 생존 시각은 서버 시각이다
+  assert.deepEqual(cockpitSync(f,{pullCommands:false,commandUpdates:[{id:a.id,status:'running',startedAt:f.iso(4*60000)}]}).updated,[{id:a.id,accepted:true}]);
+  const first=f.store.get('opsCockpitCommands',a.id);
+  assert.equal(first.lastHeartbeatAt,f.iso());
+  const view=()=>f.cockpit.workspace(f.admin).commands.find(x=>x.id===a.id);
+  assert.equal('lastHeartbeatAt' in view(),false,'생존 시각은 화면 응답에 없다');
+  // GA5: 생존 신호를 25분마다 보내면 받아 간 때부터 2시간 · 3시간이 지나도 running이고 같은 명령은 409다
+  let last=first.lastHeartbeatAt;
+  while(f.now()<Date.parse(dispatchedAt)+3*3600000+60000){
+    f.advance(25*60000);
+    assert.equal(view().status,'running');
+    assert.throws(()=>f.cockpit.requestCommand(f.admin,{action:'auto-run-collect'}),{status:409,code:'SYNK_COCKPIT_DUPLICATE'});
+    // 유휴 회차(새 판 + pullCommands)여도 이번 회차에 실행 중 보고가 있으면 닫지 않는다
+    assert.deepEqual(cockpitSync(f,{commandUpdates:[{id:a.id,status:'running'}]}).updated,[{id:a.id,accepted:true}]);
+    const doc=f.store.get('opsCockpitCommands',a.id);
+    assert.equal(doc.status,'running');assert.ok(doc.lastHeartbeatAt>last);last=doc.lastHeartbeatAt;
+    assert.equal(doc.startedAt,first.startedAt);
+  }
+  assert.ok(f.now()-Date.parse(dispatchedAt)>3*3600000);
+  // GA8: 마지막 running 보고 뒤 sync가 없으면 31분 · 2시간이 지나도 running이고 종료 확인 없는 중복 발행은 409다
+  const b=f.cockpit.requestCommand(f.admin,{action:'worker-check-health'}).command;
+  f.advance(1000);cockpitSync(f);
+  f.advance(1000);cockpitSync(f,{pullCommands:false,commandUpdates:[{id:b.id,status:'running'}]});
+  for(const wait of [31*60000,2*3600000-31*60000]){
+    f.advance(wait);
+    assert.equal(f.cockpit.workspace(f.admin).commands.find(x=>x.id===b.id).status,'running');
+    assert.throws(()=>f.cockpit.requestCommand(f.admin,{action:'worker-check-health'}),{status:409,code:'SYNK_COCKPIT_DUPLICATE'});
+    assert.equal(f.store.get('opsCockpitCommands',b.id).status,'running');
+  }
+  // 받아 간 뒤 회신이 없는 queued는 여전히 10분 문구다
+  const c=f.cockpit.requestCommand(f.admin,{action:'worker-stop'}).command;
+  f.advance(1000);cockpitSync(f,{commandUpdates:[{id:a.id,status:'running'},{id:b.id,status:'running'}]});
+  f.advance(10*60000);
+  assert.equal(f.cockpit.workspace(f.admin).commands.find(x=>x.id===c.id).errorSummary,'PC가 10분 안에 결과를 알리지 않아 시간 초과로 닫았어요.');
+});
+
+test('r6 GA8 · GA11: running은 시간이 지나도, pullCommands 새 판이 와도 종료 확인 없이는 running이고 409로 중복을 막으며, done · failed 회신으로만 닫힌 뒤 새 명령을 받는다',t=>{
+  const f=fixture(t);
+  for(const [action,final] of [['worker-wake','done'],['auto-run-collect','failed']]){
+    const a=f.cockpit.requestCommand(f.admin,{action}).command;
+    f.advance(1000);cockpitSync(f);
+    f.advance(1000);cockpitSync(f,{pullCommands:false,commandUpdates:[{id:a.id,status:'running'}]});
+    // 실행 중 보고 없는 새 판(pullCommands)이 10분 · 1시간 · 3시간 뒤에 와도 닫지 않는다
+    for(const wait of [10*60000+1000,3600000,2*3600000]){
+      f.advance(wait);
+      const out=cockpitSync(f);
+      assert.equal(out.stored,true);assert.deepEqual(out.pendingCommands,[]);
+      assert.equal(f.store.get('opsCockpitCommands',a.id).status,'running',action);
+      assert.equal(f.cockpit.workspace(f.admin).commands.find(x=>x.id===a.id).status,'running',action);
+      assert.throws(()=>f.cockpit.requestCommand(f.admin,{action}),{status:409,code:'SYNK_COCKPIT_DUPLICATE'},action);
+    }
+    // PC의 명시적 종료 회신으로만 닫힌다
+    f.advance(1000);
+    assert.deepEqual(cockpitSync(f,{pullCommands:false,commandUpdates:[{id:a.id,status:final,resultSummary:'끝났어요',errorSummary:final==='failed'?'실패했어요':undefined}]}).updated,[{id:a.id,accepted:true}]);
+    const doc=f.store.get('opsCockpitCommands',a.id);
+    assert.equal(doc.status,final);assert.equal(doc.errorSummary,final==='failed'?'실패했어요':'');
+    assert.equal(f.cockpit.requestCommand(f.admin,{action}).command.status,'queued',action);
+  }
+});
+
+test('r4 GA4 · GA7: 시간 초과 뒤 같은 명령을 새로 보냈으면 옛 명령의 늦은 완료는 받지 않는다',t=>{
+  const f=fixture(t);
+  const a=f.cockpit.requestCommand(f.admin,{action:'worker-wake'}).command;
+  f.advance(1000);cockpitSync(f);
+  // 받아 간 뒤 회신 없는 queued는 10분 뒤 timed_out으로 풀린다(running은 이렇게 닫히지 않는다, r6)
+  f.advance(10*60000+1000);
+  const again=f.cockpit.requestCommand(f.admin,{action:'worker-wake'}).command;
+  assert.equal(f.store.get('opsCockpitCommands',a.id).status,'timed_out');
+  f.advance(1000);
+  assert.deepEqual(cockpitSync(f,{pullCommands:false,commandUpdates:[{id:a.id,status:'done',resultSummary:'켰어요'}]}).updated,[{id:a.id,accepted:false}]);
+  assert.equal(f.store.get('opsCockpitCommands',a.id).status,'timed_out');
+  assert.equal(f.store.get('opsCockpitCommands',again.id).status,'queued');
+  // 다른 종류의 명령이 새로 나간 것은 막지 않는다
+  const b=f.cockpit.requestCommand(f.admin,{action:'refresh-fuel'}).command;
+  f.advance(1000);cockpitSync(f);
+  f.advance(11*60000);
+  f.cockpit.requestCommand(f.admin,{action:'auto-check-health'});
+  f.advance(1000);
+  assert.deepEqual(cockpitSync(f,{pullCommands:false,commandUpdates:[{id:b.id,status:'done'}]}).updated,[{id:b.id,accepted:true}]);
+});
+
+test('r4 GA5: ACK 전에 온 진행 갱신은 무시하고, 같은 generatedAt으로 ACK와 함께 다시 오면 반영하며, 검수 반려(reviewing에서 building)도 받는다',t=>{
+  const f=fixture(t);
+  originSync(f,[]);
+  const d=f.origin.createDirective(f.admin,{dept:'LAB',title:'반려 흐름'}).directive;
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[]).pendingDirectives.map(x=>x.id),[d.id]);
+  f.advance(1000);
+  const generatedAt=f.iso();
+  const early=f.origin.sync(f.robot,{version:1,generatedAt,cards:[],directiveUpdates:[{id:d.id,status:'building'}]});
+  assert.deepEqual(early.updated,[]);assert.equal(f.store.get('originDirectives',d.id).status,'queued');
+  // 응답이 사라져 PC가 같은 판(같은 generatedAt)을 ACK와 함께 다시 보낸다
+  f.advance(1000);
+  const retry=f.origin.sync(f.robot,{version:1,generatedAt,cards:[],ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'building'}]});
+  assert.equal(retry.stored,false);assert.equal(retry.reason,'older');
+  assert.deepEqual(retry.acked,[d.id]);assert.deepEqual(retry.updated,[d.id]);
+  assert.equal(f.store.get('originDirectives',d.id).status,'building');
+  // 같은 시각 판이 또 와도 중복 반영하지 않는다
+  f.advance(1000);
+  assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt,cards:[],directiveUpdates:[{id:d.id,status:'reviewing'}]}).updated,[]);
+  // 검수에 올렸다가 반려되어 다시 만드는 흐름
+  f.advance(1000);originSync(f,[],{directiveUpdates:[{id:d.id,status:'reviewing'}]});
+  assert.equal(f.store.get('originDirectives',d.id).status,'reviewing');
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[],{directiveUpdates:[{id:d.id,status:'building',resultNote:'검수 반려로 다시 만드는 중'}]}).updated,[d.id]);
+  assert.equal(f.store.get('originDirectives',d.id).status,'building');
+  // 엄격히 과거 판의 진행 갱신은 통째로 무시한다
+  const past=new Date(f.now()-60000).toISOString();
+  assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:past,cards:[],directiveUpdates:[{id:d.id,status:'done'}]}).updated,[]);
+  assert.equal(f.store.get('originDirectives',d.id).status,'building');
+});
+
+test('r4 GA6 · A2 · A3: 응답이 사라진 approve는 설계중 복귀 때 서버가 닫고, 늦은 PC 결과는 한 번만 덮으며, 결재 단계 재진입 때 지난 applied가 단추를 잠그지 않는다',t=>{
+  const f=fixture(t);
+  const id=originCard().id;
+  originSync(f,[originCard()]);
+  const approve=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[originCard()]).pendingCardActions.map(a=>a.actionId),[approve.actionId]);
+  // 응답 유실 뒤 카드가 「설계중」으로 돌아왔다(교착 없음)
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[originCard({status:'설계중'})]).pendingCardActions,[]);
+  let doc=f.store.get('originCardActions',id);
+  assert.equal(doc.appliedStatus,'stale_fingerprint');assert.equal(doc.closedBy,'server');
+  let card=f.origin.workspace(f.admin).cards.find(c=>c.id===id);
+  assert.deepEqual(card.decisions,['hold','revise']);assert.equal('closedBy' in card.action,false);
+  // 같은 지문으로 「유호님께」에 돌아와도 옛 approve는 되살아나지 않고 새 approve를 남길 수 있다
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[originCard()]).pendingCardActions,[]);
+  assert.equal(f.origin.badgeCount(f.admin).pending,1);
+  // 늦게 온 PC 실제 결과는 서버가 닫은 건을 한 번 덮어쓴다(카드가 결재 단계 밖으로 나간 판과 함께 왔다)
+  f.advance(1000);
+  const late=originSync(f,[originCard({status:'기획됨'})],{pullPending:false,actionResults:[{actionId:approve.actionId,status:'applied',resultNote:'기획됨으로 옮겼어요.'}]});
+  assert.deepEqual(late.results,[{actionId:approve.actionId,accepted:true}]);
+  doc=f.store.get('originCardActions',id);
+  assert.equal(doc.appliedStatus,'applied');assert.equal(doc.closedBy,'pc');
+  assert.ok(f.origin.workspace(f.admin).cardActions.every(a=>!('closedBy' in a)));
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[originCard({status:'기획됨'})],{pullPending:false,actionResults:[{actionId:approve.actionId,status:'failed'}]}).results,[{actionId:approve.actionId,accepted:false}],'두 번째 덮어쓰기는 거절');
+  // 카드가 「기획됨」에 있다가 같은 지문으로 「유호님께」에 다시 들어오면 지난 applied를 정리해 화면과 배지가 맞는다
+  assert.equal(f.store.get('originCardActions',id).appliedStatus,'applied','결재 단계 밖에서는 그대로 둔다');
+  f.advance(1000);originSync(f,[originCard()]);
+  assert.equal(f.store.get('originCardActions',id),null,'재진입 때 지난 applied를 정리');
+  card=f.origin.workspace(f.admin).cards.find(c=>c.id===id);
+  assert.equal(card.action,null);assert.deepEqual(card.decisions,['approve','hold','revise']);
+  assert.equal(f.origin.badgeCount(f.admin).pending,1);assert.equal(f.origin.workspace(f.admin).counts.waitingUndecided,1);
+  const fresh=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+  assert.notEqual(fresh.actionId,approve.actionId);
+  // 「설계중」에 머무르는 revise 결과는 건드리지 않는다
+  const draft=originCard({id:'261207-LAB-draft',status:'설계중',designFingerprint:'0123456789ab'});
+  f.advance(1000);originSync(f,[originCard(),draft]);
+  const revise=f.origin.decideCard(f.admin,{cardId:draft.id,designFingerprint:'0123456789ab',decision:'revise',note:'색을 바꿔 주세요'}).action;
+  f.advance(1000);originSync(f,[originCard(),draft]);
+  f.advance(1000);originSync(f,[originCard(),draft],{actionResults:[{actionId:revise.actionId,status:'applied'}]});
+  f.advance(1000);originSync(f,[originCard(),draft]);
+  assert.equal(f.store.get('originCardActions',draft.id).appliedStatus,'applied');
+});
+
+test('응답 유실 뒤 PC가 같은 done을 다시 보내면 DB는 건드리지 않고(updated: [] · updatedAt 그대로) confirmedDone으로 알려 재전송을 멈추게 한다',t=>{
+  const f=fixture(t);
+  const d=f.origin.createDirective(f.admin,{dept:'SHIFT',title:'견적 계산기'}).directive;
+  const e=f.origin.createDirective(f.admin,{dept:'LAB',title:'관용구 화면'}).directive;
+  f.advance(1000);originSync(f,[]);
+  // ACK 전(syncedAt 없음) done은 받지도, 확인해 주지도 않는다
+  f.advance(1000);
+  const early=originSync(f,[],{directiveUpdates:[{id:e.id,status:'done'}]});
+  assert.deepEqual(early.updated,[]);assert.deepEqual(early.confirmedDone,[]);
+  assert.equal(f.store.get('originDirectives',e.id).status,'queued');
+  // done 첫 반영
+  f.advance(1000);
+  const firstAt=f.iso();
+  const first=originSync(f,[],{ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'done',resultNote:'반영했어요.'}]});
+  assert.deepEqual(first.updated,[d.id]);
+  const done=f.store.get('originDirectives',d.id);
+  assert.equal(done.status,'done');
+  // 응답이 사라져 PC가 같은 판(같은 generatedAt)을 그대로 다시 보낸다(statusUpdatedMs 가드에 걸린다)
+  f.advance(1000);
+  const sameAt=f.origin.sync(f.robot,{version:1,generatedAt:firstAt,cards:[],directiveUpdates:[{id:d.id,status:'done',resultNote:'반영했어요.'}]});
+  assert.deepEqual(sameAt.updated,[]);assert.deepEqual(sameAt.confirmedDone,[d.id]);
+  assert.equal(f.store.get('originDirectives',d.id).updatedAt,done.updatedAt);
+  // 새 판으로 같은 done을 다시 보낸다(무변경)
+  f.advance(1000);
+  const again=originSync(f,[],{directiveUpdates:[{id:d.id,status:'done',resultNote:'반영했어요.'}]});
+  assert.deepEqual(again.updated,[]);assert.deepEqual(again.confirmedDone,[d.id]);
+  assert.equal(f.store.get('originDirectives',d.id).updatedAt,done.updatedAt,'updatedAt은 바뀌지 않는다');
+  // ACK 전 지시는 여전히 확인해 주지 않는다
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[],{directiveUpdates:[{id:e.id,status:'done'}]}).confirmedDone,[]);
+});
+
+// ── r5 회귀 시험 ──
+
+test('r5 GA1 · GA6 · GA9: 웹 주소의 쿼리 · 조각 안 로컬 경로와 첫 디렉터리에 공백이 든 절대 경로는 400, 일반 웹 주소와 나눗셈 · 상대 표기는 받는다',t=>{
+  const f=fixture(t);
+  const blocked=['https://example.com/view?file=/home/홍길동/계약서.pdf','https://example.com/a#/data/홍길동/x','/공유 자료/홍길동/계약서.pdf','/data 공유/홍길동/계약서.pdf',
+    '//My Drive/유호/계약서.pdf','실패: /공유 자료/홍길동/계약서.pdf 확인','(/공유 자료/홍길동/계약서.pdf).'];
+  for(const value of blocked)assert.throws(()=>assertNoSecrets({note:value}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'},value);
+  const allowed=['https://example.com/opt/x/y','https://example.com/search?q=a','2 / 8','슬롯 2/8 사용 중','타이머 3개 중 1개 멈춤 (collect.timer)','a/var/b','수집/분석/게시',
+    '/api/ops-cockpit','/api/ops-cockpit.','A / B 비교 / 결과','수집 /분석 결과'];
+  for(const value of allowed)assert.doesNotThrow(()=>assertNoSecrets({note:value}),value);
+  f.advance(1000);
+  assert.throws(()=>cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:'백업 https://example.com/view?file=/home/홍길동/계약서.pdf'}]}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'});
+  assert.throws(()=>cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:'/data 공유/홍길동/계약서.pdf 백업 중'}]}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'});
+  assert.equal(f.cockpit.workspace(f.admin).hasSnapshot,false);
+});
+
+test('r5 GA7: ACK 전에 버려진 진행 갱신은 그사이 더 새 판이 저장돼도 ACK와 함께 다시 오면 반영하고, 이미 진행 갱신을 받은 지시의 과거 판은 막는다',t=>{
+  const f=fixture(t);
+  originSync(f,[]);
+  const d=f.origin.createDirective(f.admin,{dept:'LAB',title:'첫 진행'}).directive;
+  const e=f.origin.createDirective(f.admin,{dept:'LAB',title:'이미 진행 중'}).directive;
+  f.advance(1000);originSync(f,[]);
+  // e는 먼저 ACK와 진행 갱신을 받는다
+  f.advance(1000);originSync(f,[],{ackDirectiveIds:[e.id],directiveUpdates:[{id:e.id,status:'building'}]});
+  assert.ok(Number.isFinite(f.store.get('originDirectives',e.id).statusUpdatedMs));
+  // T1: ACK 없이 온 d의 진행 갱신은 버려진다
+  f.advance(1000);
+  const t1=f.iso();
+  assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:t1,cards:[],directiveUpdates:[{id:d.id,status:'building',linkedCardId:'261207-LAB-first'}]}).updated,[]);
+  // 그사이 더 새 판 T2가 저장된다
+  f.advance(1000);assert.equal(originSync(f,[]).stored,true);
+  // T1 판이 ACK와 함께 다시 온다
+  f.advance(1000);
+  const retry=f.origin.sync(f.robot,{version:1,generatedAt:t1,cards:[],ackDirectiveIds:[d.id],
+    directiveUpdates:[{id:d.id,status:'building',linkedCardId:'261207-LAB-first'},{id:e.id,status:'reviewing'}]});
+  assert.equal(retry.reason,'older');assert.deepEqual(retry.acked,[d.id]);assert.deepEqual(retry.updated,[d.id]);
+  const doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.status,'building');assert.equal(doc.linkedCardId,'261207-LAB-first');assert.equal(doc.statusUpdatedMs,Date.parse(t1));
+  assert.equal(f.store.get('originDirectives',e.id).status,'building','이미 진행 갱신을 받은 지시의 과거 판은 막는다');
+  // 반영 뒤에도 더 새 판의 갱신은 막히지 않는다
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[],{directiveUpdates:[{id:d.id,status:'reviewing'}]}).updated,[d.id]);
+  // 같은 T1 판이 또 와도(ACK는 이미 끝남) 되돌리지 않는다
+  f.advance(1000);
+  assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:t1,cards:[],ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'building'}]}).updated,[]);
+  assert.equal(f.store.get('originDirectives',d.id).status,'reviewing');
+});
+
+test('r5 GA3 · GA4: 과거 판이어도 서버와 똑같은 done이면 confirmedDone으로 알리고, 연결 카드나 결과 글이 달라진 done은 확인해 주지 않는다',t=>{
+  const f=fixture(t);
+  originSync(f,[]);
+  const d=f.origin.createDirective(f.admin,{dept:'SHIFT',title:'끝난 지시'}).directive;
+  f.advance(1000);originSync(f,[]);
+  f.advance(1000);
+  const first=originSync(f,[],{ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'done',resultNote:'반영했어요.'}]});
+  assert.deepEqual(first.updated,[d.id]);
+  const saved=f.store.get('originDirectives',d.id);
+  f.advance(1000);originSync(f,[]);
+  // 엄격히 과거인 판에 같은 done(GA3)
+  const past=new Date(f.now()-60000).toISOString();
+  const same=f.origin.sync(f.robot,{version:1,generatedAt:past,cards:[],directiveUpdates:[{id:d.id,status:'done',resultNote:'반영했어요.'}]});
+  assert.deepEqual(same.updated,[]);assert.deepEqual(same.confirmedDone,[d.id]);
+  assert.equal(f.store.get('originDirectives',d.id).updatedAt,saved.updatedAt);
+  // 연결 카드나 결과 글이 새로 다른 done은 확인해 주지 않는다(GA4), 과거 판이라 저장도 하지 않는다
+  for(const extra of [{linkedCardId:'261207-SHIFT-new'},{resultNote:'다른 결과'}]){
+    f.advance(1000);
+    const diff=f.origin.sync(f.robot,{version:1,generatedAt:past,cards:[],directiveUpdates:[{id:d.id,status:'done',resultNote:'반영했어요.',...extra}]});
+    assert.deepEqual(diff.confirmedDone,[]);assert.deepEqual(diff.updated,[]);
+  }
+  // 새 판이면 달라진 연결 카드를 반영하고, 그다음 같은 값은 확인해 준다
+  f.advance(1000);
+  const fresh=originSync(f,[],{directiveUpdates:[{id:d.id,status:'done',linkedCardId:'261207-SHIFT-new'}]});
+  assert.deepEqual(fresh.updated,[d.id]);assert.deepEqual(fresh.confirmedDone,[]);
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[],{directiveUpdates:[{id:d.id,status:'done',linkedCardId:'261207-SHIFT-new'}]}).confirmedDone,[d.id]);
+});
+
+test('r5 카본 A2 · r6: 유호님께 카드의 활성 슬롯에 남은 옛 applied는 판에서 빠졌다 돌아오거나, 지문이 바뀌거나, older 판 결과 뒤 새 판이 오거나, 같은 sync에 approve 결과와 같은 지문으로 돌아오면 비우고 이력은 남긴다',t=>{
+  const applied=(f,status='기획됨')=>{
+    const id=originCard().id;
+    originSync(f,[originCard()]);
+    const act=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+    f.advance(1000);originSync(f,[originCard()]);
+    f.advance(1000);originSync(f,[originCard({status})],{actionResults:[{actionId:act.actionId,status:'applied'}]});
+    return act;
+  };
+  const unlocked=(f,label)=>{
+    assert.equal(f.store.get('originCardActions',originCard().id),null,label);
+    const card=f.origin.workspace(f.admin).cards.find(c=>c.id===originCard().id);
+    assert.equal(card.action,null,label);assert.deepEqual(card.decisions,['approve','hold','revise'],label);
+  };
+  // ① 판에서 빠졌다가 유호님께로 돌아옴
+  {
+    const f=fixture(t);applied(f);
+    assert.equal(f.store.get('originCardActions',originCard().id).appliedStatus,'applied');
+    f.advance(1000);originSync(f,[]);
+    assert.equal(f.store.get('originCardActions',originCard().id).appliedStatus,'applied');
+    f.advance(1000);originSync(f,[originCard()]);
+    unlocked(f,'빠졌다 돌아옴');
+  }
+  // ② 유호님께 상태에서 지문이 바뀜(같은 sync에 결과가 오지 않은 옛 applied)
+  {
+    const f=fixture(t);
+    const id=originCard().id;
+    originSync(f,[originCard()]);
+    const act=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+    f.advance(1000);originSync(f,[originCard()]);
+    // older 판으로 결과만 오면 이력에는 applied를 남기되, 새 판에서 재상정이 확인될 때까지 슬롯을 유지한다(r7 GA2)
+    f.advance(1000);
+    f.origin.sync(f.robot,{version:1,generatedAt:new Date(f.now()-60000).toISOString(),cards:[originCard()],actionResults:[{actionId:act.actionId,status:'applied'}]});
+    assert.equal(f.store.get('originCardActions',id).appliedStatus,'applied','older 판 결과는 슬롯 유지');
+    assert.equal(f.store.get('originCardActionHistory',act.actionId).appliedStatus,'applied');
+    f.advance(1000);originSync(f,[originCard()]);
+    assert.equal(f.store.get('originCardActions',id),null,'새 판 재상정 확인 뒤 열림');
+    f.advance(1000);originSync(f,[originCard({designFingerprint:'fedcba654321'})]);
+    assert.equal(f.store.get('originCardActions',id),null,'지문이 바뀌어도 열린 채');
+    assert.equal(f.store.get('originCardActionHistory',act.actionId).appliedStatus,'applied','이력은 그대로');
+    const card=f.origin.workspace(f.admin).cards.find(c=>c.id===id);
+    assert.equal(card.action,null);assert.deepEqual(card.decisions,['approve','hold','revise']);
+  }
+  // ③ 한 sync 안에 approve applied 결과와 같은 지문의 유호님께 판이 함께 옴
+  {
+    const f=fixture(t);const act=applied(f,'유호님께');
+    unlocked(f,'같은 sync 재상정');
+    assert.equal(f.store.get('originCardActionHistory',act.actionId).appliedStatus,'applied');
+  }
+  // ① · ③ 모두 이력은 actionId로 남는다
+  {
+    const f=fixture(t);const act=applied(f);
+    f.advance(1000);originSync(f,[]);
+    f.advance(1000);originSync(f,[originCard()]);
+    assert.equal(f.store.get('originCardActionHistory',act.actionId).appliedStatus,'applied');
+  }
+});
+
+// r6: 결정 이력(originCardActionHistory, actionId)과 지금 결재 슬롯(originCardActions, cardId)을 나눈다.
+const originHistory=(f,actionId)=>f.store.get('originCardActionHistory',actionId);
+const originOpen=(f,label,id=originCard().id)=>{
+  assert.equal(f.store.get('originCardActions',id),null,label);
+  const card=f.origin.workspace(f.admin).cards.find(c=>c.id===id);
+  assert.equal(card.action,null,label);assert.deepEqual(card.decisions,['approve','hold','revise'],label);
+  assert.equal(f.origin.badgeCount(f.admin).pending,1,label);
+};
+
+test('r6 GA1 · A1 · A4: 설계중 revise applied와 같은 지문 유호님께 승격이 한 sync로 오면 이력에 applied를 영구 보존하고 활성 슬롯은 비워 결재 단추를 연다',t=>{
+  const f=fixture(t);
+  const draft=originCard({id:'261207-LAB-draft',status:'설계중',designFingerprint:'0123456789ab'});
+  originSync(f,[draft]);
+  const revise=f.origin.decideCard(f.admin,{cardId:draft.id,designFingerprint:'0123456789ab',decision:'revise',note:'색을 바꿔 주세요'}).action;
+  assert.equal(originHistory(f,revise.actionId).dispatchedAt,null);
+  f.advance(1000);originSync(f,[draft]);
+  assert.ok(originHistory(f,revise.actionId).dispatchedAt,'처음 내려보낼 때 이력에도 dispatchedAt을 적는다');
+  assert.equal(originHistory(f,revise.actionId).dispatchedAt,f.store.get('originCardActions',draft.id).dispatchedAt);
+  f.advance(1000);
+  const out=originSync(f,[{...draft,status:'유호님께'}],{actionResults:[{actionId:revise.actionId,status:'applied',resultNote:'색을 바꿨어요.'}]});
+  assert.deepEqual(out.results,[{actionId:revise.actionId,accepted:true}]);
+  const history=originHistory(f,revise.actionId);
+  assert.equal(history.appliedStatus,'applied');assert.equal(history.decision,'revise');assert.equal(history.closedBy,'pc');assert.equal(history.resultNote,'색을 바꿨어요.');
+  originOpen(f,'승격 한 sync',draft.id);
+  const ws=f.origin.workspace(f.admin);
+  const row=ws.actionHistory.find(a=>a.actionId===revise.actionId);
+  assert.equal(row.appliedStatus,'applied');assert.equal('closedBy' in row,false);
+  assert.ok(ws.cardActions.every(a=>a.actionId!==revise.actionId));
+  // 다음 판이 와도 이력은 남는다
+  f.advance(1000);originSync(f,[{...draft,status:'유호님께'}]);
+  assert.equal(originHistory(f,revise.actionId).appliedStatus,'applied');
+});
+
+test('r6 GA2 · GA5 · A1 · A2: 서버가 닫은 결정의 늦은 applied는 같은 지문 · 새 지문 재상정 모두(older 판 · 최신 판) 이력에 실제 applied로 남고 활성 슬롯은 잠그지 않는다',t=>{
+  for(const fingerprint of ['abcdef123456','fedcba654321'])for(const mode of ['current','older']){
+    const label=`${fingerprint} ${mode}`;
+    const f=fixture(t);
+    const id=originCard().id;
+    originSync(f,[originCard()]);
+    const approve=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+    f.advance(1000);originSync(f,[originCard()]);
+    f.advance(1000);originSync(f,[originCard({status:'설계중'})]);
+    assert.equal(f.store.get('originCardActions',id).closedBy,'server',label);
+    assert.equal(originHistory(f,approve.actionId).appliedStatus,'stale_fingerprint',label);
+    assert.equal(originHistory(f,approve.actionId).closedBy,'server',label);
+    f.advance(1000);originSync(f,[originCard({designFingerprint:fingerprint})]);
+    f.advance(1000);
+    const body={version:1,generatedAt:mode==='older'?new Date(f.now()-60000).toISOString():f.iso(),cards:[originCard({designFingerprint:fingerprint})],pullPending:false,
+      actionResults:[{actionId:approve.actionId,status:'applied',resultNote:'기획됨으로 옮겼어요.'}]};
+    const late=f.origin.sync(f.robot,body);
+    assert.equal(late.stored,mode==='current',label);
+    assert.deepEqual(late.results,[{actionId:approve.actionId,accepted:true}],label);
+    const history=originHistory(f,approve.actionId);
+    assert.equal(history.appliedStatus,'applied',label);assert.equal(history.closedBy,'pc',label);assert.equal(history.resultNote,'기획됨으로 옮겼어요.',label);
+    assert.equal(f.store.get('originCardActions',id),null,label);
+    const card=f.origin.workspace(f.admin).cards.find(c=>c.id===id);
+    assert.equal(card.action,null,label);assert.deepEqual(card.decisions,['approve','hold','revise'],label);
+    assert.equal(f.origin.badgeCount(f.admin).pending,1,label);
+    // 같은 actionId 재덮어쓰기는 막힌다
+    f.advance(1000);
+    assert.deepEqual(originSync(f,[originCard({designFingerprint:fingerprint})],{pullPending:false,actionResults:[{actionId:approve.actionId,status:'failed'}]}).results,[{actionId:approve.actionId,accepted:false}],label);
+    assert.equal(originHistory(f,approve.actionId).appliedStatus,'applied',label);
+    assert.notEqual(f.origin.decideCard(f.admin,{cardId:id,designFingerprint:fingerprint,decision:'approve'}).action.actionId,approve.actionId);
+  }
+  // 그사이 새 결정이 슬롯에 들어왔으면 슬롯은 그대로 두고 이력에만 옛 결정의 실제 결과를 적는다
+  const f=fixture(t);
+  const id=originCard().id;
+  originSync(f,[originCard()]);
+  const old=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+  f.advance(1000);originSync(f,[originCard()]);
+  f.advance(1000);originSync(f,[originCard({status:'설계중'})]);
+  f.advance(1000);originSync(f,[originCard()]);
+  const fresh=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision:'hold'}).action;
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[originCard()],{pullPending:false,actionResults:[{actionId:old.actionId,status:'applied'}]}).results,[{actionId:old.actionId,accepted:true}]);
+  assert.equal(originHistory(f,old.actionId).appliedStatus,'applied');
+  const slot=f.store.get('originCardActions',id);
+  assert.equal(slot.actionId,fresh.actionId);assert.equal(slot.appliedStatus,null);
+  assert.equal(f.origin.workspace(f.admin).cards.find(c=>c.id===id).action.actionId,fresh.actionId);
+  assert.deepEqual(new Set(f.origin.workspace(f.admin).actionHistory.map(a=>a.actionId)),new Set([old.actionId,fresh.actionId]));
+});
+
+test('r6 GA3 · A3 · GA6: 유호님께에서 유호님께로 같은 지문인 approve · hold applied는 이력에 보존하고 활성 슬롯을 비워 결재 단추를 연다',t=>{
+  for(const decision of ['approve','hold','revise']){
+    const f=fixture(t);
+    const id=originCard().id;
+    originSync(f,[originCard()]);
+    const act=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision,note:decision==='revise'?'고쳐 주세요':undefined}).action;
+    f.advance(1000);originSync(f,[originCard()]);
+    f.advance(1000);
+    assert.deepEqual(originSync(f,[originCard()],{actionResults:[{actionId:act.actionId,status:'applied'}]}).results,[{actionId:act.actionId,accepted:true}]);
+    assert.equal(originHistory(f,act.actionId).appliedStatus,'applied',decision);
+    assert.equal(originHistory(f,act.actionId).decision,decision);
+    originOpen(f,decision);
+    assert.equal(f.origin.workspace(f.admin).actionHistory[0].actionId,act.actionId);
+  }
+});
+
+test('r6 GA7 · A4: 이전 지문 revise applied 뒤 새 지문으로 재상정되고 다음 판이 와도 이력은 actionId로 영구 보존된다',t=>{
+  const f=fixture(t);
+  const draft=originCard({id:'261207-LAB-draft',status:'설계중',designFingerprint:'0123456789ab'});
+  originSync(f,[draft]);
+  const revise=f.origin.decideCard(f.admin,{cardId:draft.id,designFingerprint:'0123456789ab',decision:'revise',note:'색을 바꿔 주세요'}).action;
+  f.advance(1000);originSync(f,[draft]);
+  f.advance(1000);originSync(f,[draft],{actionResults:[{actionId:revise.actionId,status:'applied'}]});
+  assert.equal(f.store.get('originCardActions',draft.id).appliedStatus,'applied','설계중에서는 슬롯에 결과를 보여 준다');
+  f.advance(1000);originSync(f,[{...draft,status:'유호님께',designFingerprint:'aaaabbbbcccc'}]);
+  originOpen(f,'새 지문 재상정',draft.id);
+  for(let k=0;k<3;k++){f.advance(1000);originSync(f,[{...draft,status:'유호님께',designFingerprint:'aaaabbbbcccc'}]);}
+  const history=originHistory(f,revise.actionId);
+  assert.equal(history.appliedStatus,'applied');assert.equal(history.designFingerprint,'0123456789ab');
+  assert.equal(f.origin.workspace(f.admin).actionHistory.find(a=>a.actionId===revise.actionId).appliedStatus,'applied');
+  // 새 결정을 남기고 되돌리면(미전달) 슬롯과 이력에서 함께 지운다
+  const fresh=f.origin.decideCard(f.admin,{cardId:draft.id,designFingerprint:'aaaabbbbcccc',decision:'approve'}).action;
+  assert.ok(originHistory(f,fresh.actionId));
+  f.origin.cancelCardAction(f.admin,{cardId:draft.id,actionId:fresh.actionId});
+  assert.equal(originHistory(f,fresh.actionId),null);assert.equal(f.store.get('originCardActions',draft.id),null);
+  assert.equal(originHistory(f,revise.actionId).appliedStatus,'applied');
+  // 미전달 결정이 카드 변경으로 정리되면 이력에서도 지운다
+  const gone=f.origin.decideCard(f.admin,{cardId:draft.id,designFingerprint:'aaaabbbbcccc',decision:'hold'}).action;
+  f.advance(1000);originSync(f,[{...draft,status:'기획됨',designFingerprint:'aaaabbbbcccc'}],{pullPending:false});
+  assert.equal(originHistory(f,gone.actionId),null);
+});
+
+test('r6 GA10 · A6: ACK 전 진행 갱신은 보류해 두었다가 다음 sync에 ACK만 와도 반영하고, 새 판이 ACK만 먼저 확정한 뒤 과거 판 재시도가 와도 첫 진행 갱신을 반영한다',t=>{
+  const f=fixture(t);
+  originSync(f,[]);
+  const d=f.origin.createDirective(f.admin,{dept:'SHIFT',title:'보류 갱신'}).directive;
+  f.advance(1000);
+  assert.deepEqual(originSync(f,[]).pendingDirectives.map(x=>x.id),[d.id]);
+  // ACK 전 building + linkedCardId: queued 유지 · 재전달(r2 GA3), updated에는 싣지 않는다
+  f.advance(1000);
+  const t1=f.iso();
+  const early=originSync(f,[],{directiveUpdates:[{id:d.id,status:'building',linkedCardId:'261207-SHIFT-quote-calc'}]});
+  assert.deepEqual(early.updated,[]);assert.deepEqual(early.pendingDirectives.map(x=>x.id),[d.id]);
+  let doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.status,'queued');assert.equal(doc.syncedAt,null);assert.equal(doc.linkedCardId,'');
+  const view=f.origin.workspace(f.admin).directives.find(x=>x.id===d.id);
+  assert.equal(view.status,'queued');assert.equal('stagedUpdate' in view,false);
+  // 다음 sync에 ackDirectiveIds만 와도 보류한 갱신이 반영된다
+  f.advance(1000);
+  const ack=originSync(f,[],{ackDirectiveIds:[d.id]});
+  assert.deepEqual(ack.acked,[d.id]);assert.deepEqual(ack.updated,[d.id]);assert.deepEqual(ack.pendingDirectives,[]);
+  doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.status,'building');assert.equal(doc.linkedCardId,'261207-SHIFT-quote-calc');assert.ok(doc.syncedAt);
+  assert.equal(doc.statusUpdatedMs,Date.parse(t1));assert.equal('stagedUpdate' in doc,false);
+  // 보류된 판보다 과거 판이 다시 와도 되돌리지 않는다
+  f.advance(1000);
+  assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:new Date(Date.parse(t1)-1000).toISOString(),cards:[],directiveUpdates:[{id:d.id,status:'planned'}]}).updated,[]);
+  assert.equal(f.store.get('originDirectives',d.id).status,'building');
+
+  // 새 판 T2가 ACK만 먼저 확정한 뒤 과거 판 T1의 ACK + 진행 갱신 재시도가 온다
+  const e=f.origin.createDirective(f.admin,{dept:'LAB',title:'재시도 갱신'}).directive;
+  f.advance(1000);originSync(f,[]);
+  f.advance(1000);
+  const p1=f.iso();
+  f.advance(1000);
+  const t2=originSync(f,[],{ackDirectiveIds:[e.id]});
+  assert.deepEqual(t2.acked,[e.id]);assert.deepEqual(t2.updated,[]);
+  assert.equal(f.store.get('originDirectives',e.id).status,'synced');
+  f.advance(1000);
+  const retry=f.origin.sync(f.robot,{version:1,generatedAt:p1,cards:[],ackDirectiveIds:[e.id],directiveUpdates:[{id:e.id,status:'building',linkedCardId:'261207-LAB-retry'}]});
+  assert.equal(retry.reason,'older');assert.deepEqual(retry.acked,[]);assert.deepEqual(retry.updated,[e.id]);
+  doc=f.store.get('originDirectives',e.id);
+  assert.equal(doc.status,'building');assert.equal(doc.linkedCardId,'261207-LAB-retry');assert.equal(doc.statusUpdatedMs,Date.parse(p1));
+  // 한 번 반영된 뒤의 과거 판은 다시 막힌다
+  f.advance(1000);
+  assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:p1,cards:[],directiveUpdates:[{id:e.id,status:'planned'}]}).updated,[]);
+  assert.equal(f.store.get('originDirectives',e.id).status,'building');
+});
+
+test('r6 GA4 · GA9 · GA12 · A5 · A7: 쿼리의 &에서 끝나는 내부 API 주소는 받고, 디렉터리 이름에 공백이 든 절대 경로는 몇 단이든 400이다',t=>{
+  const f=fixture(t);
+  const allowed=['https://example.com/view?next=/api/ops-cockpit&mode=summary','http://host.test/var/tmp/z','/api/ops-cockpit','/api/ops-cockpit.','2 / 8','슬롯 2/8 사용 중',
+    '정상 동작 중이에요.','a/var/b','수집/분석/게시','타이머 3개 중 1개 멈춤 (collect.timer)','https://example.com/opt/x/y'];
+  for(const value of allowed)assert.doesNotThrow(()=>assertNoSecrets({note:value}),value);
+  const blocked=['/공유 자료/홍길동 계약서.pdf','/공유 자료/홍길동_계약서.pdf','/공유 자료/홍길동 폴더/계약서.pdf','/data 공유/홍길동_계약서.pdf',
+    '/data 공유/팀 자료/홍길동/계약서.pdf','/data 공유/고객 자료/홍길동 계약서.pdf','//My Drive/Shared Drives/유호/계약서.pdf',
+    'https://example.com/view?file=/home/홍길동/계약서.pdf','https://example.com/a#/data/홍길동/x','https://example.com/view?next=/api/ops-cockpit&file=/data 공유/홍길동_계약서.pdf'];
+  for(const value of blocked)assert.throws(()=>assertNoSecrets({note:value}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'},value);
+  f.advance(1000);
+  assert.equal(cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:'요약 https://example.com/view?next=/api/ops-cockpit&mode=summary'}]}).stored,true);
+  f.advance(1000);
+  for(const value of blocked.slice(0,7))assert.throws(()=>cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:value}]}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'},value);
+});
+
+test('r7 A1 · GA4: 내부 API 주소 뒤에 문장부호와 경로가 이어지면 앞부분만 가리지 않고 400, 끝맺는 문장부호 · 괄호 · 쿼리의 &는 받는다',t=>{
+  const f=fixture(t);
+  const allowed=['/api/ops-cockpit','/api/ops-cockpit.','(/api/ops-cockpit)','https://example.com/view?next=/api/ops-cockpit&mode=summary',
+    '확인: /api/ops-cockpit, 그리고 /api/ops-cockpit/status!'];
+  for(const value of allowed)assert.doesNotThrow(()=>assertNoSecrets({note:value}),value);
+  const blocked=['/api/v1.0/홍길동/계약서.pdf','/api/reports.backup/홍길동/계약서.pdf','/api/ops-cockpit.bak/홍길동/계약서.pdf','/api/v1)/홍길동_계약서.pdf'];
+  for(const value of blocked)assert.throws(()=>assertNoSecrets({note:value}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'},value);
+  f.advance(1000);
+  for(const value of blocked)assert.throws(()=>cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:value}]}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'},value);
+  assert.equal(cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:'(/api/ops-cockpit)'}]}).stored,true);
+});
+
+test('r7 GA1 · GA7 · GA11: 이력 없이 구판 슬롯에만 남은 applied는 유호님께 새 판이 오면 비우기 전에 이력으로 옮겨 보존한다',t=>{
+  for(const fingerprint of ['0123456789ab','aaaabbbbcccc']){
+    const f=fixture(t);
+    const draft=originCard({id:'261207-LAB-legacy',status:'설계중',designFingerprint:'0123456789ab'});
+    originSync(f,[draft]);
+    const actionId='11111111-2222-4333-8444-555555555555';
+    // r5 이전 판: originCardActions 슬롯에만 결과가 있고 originCardActionHistory에는 없다
+    const legacy={actionId,cardId:draft.id,cardTitle:draft.title,cardStatus:'설계중',designFingerprint:'0123456789ab',decision:'revise',note:'색을 바꿔 주세요',
+      decidedAt:f.iso(),decidedBy:f.admin.id,dispatchedAt:f.iso(),appliedStatus:'applied',appliedAt:f.iso(),resultNote:'색을 바꿨어요.'};
+    f.store.put('originCardActions',draft.id,legacy);
+    assert.equal(originHistory(f,actionId),null,fingerprint);
+    f.advance(1000);originSync(f,[{...draft,status:'유호님께',designFingerprint:fingerprint}]);
+    const history=originHistory(f,actionId);
+    assert.ok(history,fingerprint);
+    assert.equal(history.appliedStatus,'applied',fingerprint);assert.equal(history.decision,'revise',fingerprint);
+    assert.equal(history.resultNote,'색을 바꿨어요.',fingerprint);assert.equal(history.designFingerprint,'0123456789ab',fingerprint);
+    originOpen(f,fingerprint,draft.id);
+    assert.equal(f.origin.workspace(f.admin).actionHistory.find(a=>a.actionId===actionId).appliedStatus,'applied',fingerprint);
+    // 다음 판이 와도 이력은 남는다
+    f.advance(1000);originSync(f,[{...draft,status:'유호님께',designFingerprint:fingerprint}]);
+    assert.equal(originHistory(f,actionId).appliedStatus,'applied',fingerprint);
+  }
+  // 이미 이력이 있으면 덮어쓰지 않는다
+  const f=fixture(t);
+  const id=originCard().id;
+  originSync(f,[originCard()]);
+  const act=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+  f.advance(1000);originSync(f,[originCard()]);
+  f.advance(1000);originSync(f,[originCard({status:'기획됨'})],{actionResults:[{actionId:act.actionId,status:'applied',resultNote:'PC 결과'}]});
+  f.store.put('originCardActions',id,{...f.store.get('originCardActions',id),resultNote:'슬롯 사본'});
+  f.advance(1000);originSync(f,[originCard()]);
+  assert.equal(f.store.get('originCardActions',id),null);
+  assert.equal(originHistory(f,act.actionId).resultNote,'PC 결과');
+});
+
+test('r7 GA2: 현재 회차 결정의 applied가 older 판으로만 오면 이력에 남기고 슬롯도 지켜 같은 회차 중복 결재를 막고, 새 판 재상정 확인 뒤에 연다',t=>{
+  for(const decision of ['approve','hold']){
+    const f=fixture(t);
+    const id=originCard().id;
+    originSync(f,[originCard()]);
+    const act=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision}).action;
+    f.advance(1000);
+    assert.deepEqual(originSync(f,[originCard()]).pendingCardActions.map(a=>a.actionId),[act.actionId],decision);
+    f.advance(1000);
+    const late=f.origin.sync(f.robot,{version:1,generatedAt:new Date(f.now()-60000).toISOString(),cards:[originCard()],pullPending:false,
+      actionResults:[{actionId:act.actionId,status:'applied',resultNote:'반영했어요.'}]});
+    assert.equal(late.stored,false,decision);assert.equal(late.reason,'older',decision);
+    assert.deepEqual(late.results,[{actionId:act.actionId,accepted:true}],decision);
+    const history=originHistory(f,act.actionId);
+    assert.equal(history.appliedStatus,'applied',decision);assert.equal(history.closedBy,'pc',decision);assert.equal(history.resultNote,'반영했어요.',decision);
+    const slot=f.store.get('originCardActions',id);
+    assert.equal(slot.actionId,act.actionId,decision);assert.equal(slot.appliedStatus,'applied',decision);
+    const card=f.origin.workspace(f.admin).cards.find(c=>c.id===id);
+    assert.equal(card.action.actionId,act.actionId,decision);assert.equal(card.action.appliedStatus,'applied',decision);
+    // 같은 결과를 다시 보내도 받지 않는다
+    f.advance(1000);
+    assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:new Date(f.now()-60000).toISOString(),cards:[originCard()],pullPending:false,
+      actionResults:[{actionId:act.actionId,status:'applied'}]}).results,[{actionId:act.actionId,accepted:false}],decision);
+    assert.equal(f.store.get('originCardActions',id).appliedStatus,'applied',decision);
+    // 새 판에서 유호님께 재상정이 확인되면 이력을 지킨 채 슬롯을 비운다
+    f.advance(1000);originSync(f,[originCard()]);
+    originOpen(f,decision);
+    assert.equal(originHistory(f,act.actionId).appliedStatus,'applied',decision);
+  }
+  // 서버가 닫은 결정의 늦은 applied는 older 판이어도 슬롯을 비운다
+  const f=fixture(t);
+  const id=originCard().id;
+  originSync(f,[originCard()]);
+  const act=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+  f.advance(1000);originSync(f,[originCard()]);
+  f.advance(1000);originSync(f,[originCard({status:'설계중'})]);
+  assert.equal(f.store.get('originCardActions',id).closedBy,'server');
+  f.advance(1000);originSync(f,[originCard()]);
+  f.advance(1000);
+  const late=f.origin.sync(f.robot,{version:1,generatedAt:new Date(f.now()-60000).toISOString(),cards:[originCard()],pullPending:false,
+    actionResults:[{actionId:act.actionId,status:'applied'}]});
+  assert.equal(late.reason,'older');assert.deepEqual(late.results,[{actionId:act.actionId,accepted:true}]);
+  assert.equal(originHistory(f,act.actionId).appliedStatus,'applied');
+  originOpen(f,'서버가 닫은 결정');
+});
+
+test('r7 GA3 · GA9 · GA13: ACK 때 보류 갱신과 같은 요청의 진행 갱신을 시각 순으로 합치고, 보류 시각보다 새 과거 판 재시도는 반영하되 정식 갱신 뒤 과거 판은 막는다',t=>{
+  // ① T 판 ACK 없이 building → 같은 T 판에 ACK + linkedCardId 재시도
+  {
+    const f=fixture(t);
+    originSync(f,[]);
+    const d=f.origin.createDirective(f.admin,{dept:'SHIFT',title:'같은 판 재시도'}).directive;
+    f.advance(1000);originSync(f,[]);
+    f.advance(1000);
+    const T=f.iso();
+    assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:T,cards:[],directiveUpdates:[{id:d.id,status:'building'}]}).updated,[]);
+    assert.equal(f.store.get('originDirectives',d.id).stagedUpdate.status,'building');
+    f.advance(1000);
+    const retry=f.origin.sync(f.robot,{version:1,generatedAt:T,cards:[],ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,linkedCardId:'261207-SHIFT-quote-calc'}]});
+    assert.deepEqual(retry.acked,[d.id]);assert.deepEqual(retry.updated,[d.id]);
+    const doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.status,'building');assert.equal(doc.linkedCardId,'261207-SHIFT-quote-calc');assert.ok(doc.syncedAt);
+    assert.equal(doc.statusUpdatedMs,Date.parse(T));assert.equal('stagedUpdate' in doc,false);
+    const view=f.origin.workspace(f.admin).directives.find(x=>x.id===d.id);
+    assert.equal(view.status,'building');assert.equal(view.linkedCardId,'261207-SHIFT-quote-calc');
+    assert.equal('statusUpdatedFromStaged' in view,false);assert.equal('stagedUpdate' in view,false);
+  }
+  // ② 같은 요청의 진행 갱신이 보류값보다 과거면 보류값이 위에 남는다
+  {
+    const f=fixture(t);
+    originSync(f,[]);
+    const d=f.origin.createDirective(f.admin,{dept:'SHIFT',title:'시각 순 병합'}).directive;
+    f.advance(1000);originSync(f,[]);
+    f.advance(1000);const T0=f.iso();
+    f.advance(1000);const T1=f.iso();
+    f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,status:'reviewing'}]});
+    f.advance(1000);
+    const out=f.origin.sync(f.robot,{version:1,generatedAt:T0,cards:[],ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'building',linkedCardId:'261207-SHIFT-old'}]});
+    assert.deepEqual(out.updated,[d.id]);
+    const doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.status,'reviewing');assert.equal(doc.linkedCardId,'261207-SHIFT-old');assert.equal(doc.statusUpdatedMs,Date.parse(T1));
+  }
+  // ③ T0 보류 → T2 ACK만 확정 → T1 재시도 반영 → T2 정식 done 뒤 T1 과거 판 차단
+  {
+    const f=fixture(t);
+    originSync(f,[]);
+    const d=f.origin.createDirective(f.admin,{dept:'LAB',title:'보류 출처 재시도'}).directive;
+    f.advance(1000);originSync(f,[]);
+    f.advance(1000);const T0=f.iso();
+    f.origin.sync(f.robot,{version:1,generatedAt:T0,cards:[],directiveUpdates:[{id:d.id,status:'building'}]});
+    f.advance(1000);const T1=f.iso();
+    f.advance(1000);const T2=f.iso();
+    const ack=f.origin.sync(f.robot,{version:1,generatedAt:T2,cards:[],ackDirectiveIds:[d.id]});
+    assert.deepEqual(ack.acked,[d.id]);assert.deepEqual(ack.updated,[d.id]);
+    let doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.status,'building');assert.equal(doc.statusUpdatedMs,Date.parse(T0));assert.equal(doc.statusUpdatedFromStaged,true);
+    f.advance(1000);
+    const retry=f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'building',linkedCardId:'261207-LAB-retry'}]});
+    assert.equal(retry.reason,'older');assert.deepEqual(retry.updated,[d.id]);
+    doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.status,'building');assert.equal(doc.linkedCardId,'261207-LAB-retry');assert.equal(doc.statusUpdatedMs,Date.parse(T1));
+    // 보류값보다 과거인 판은 여전히 막힌다
+    f.advance(1000);
+    assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:T0,cards:[],directiveUpdates:[{id:d.id,status:'planned'}]}).updated,[]);
+    // T2 정식 done
+    f.advance(1000);
+    const done=f.origin.sync(f.robot,{version:1,generatedAt:T2,cards:[],directiveUpdates:[{id:d.id,status:'done',resultNote:'끝냈어요.'}]});
+    assert.deepEqual(done.updated,[d.id]);
+    doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.status,'done');assert.equal(doc.statusUpdatedMs,Date.parse(T2));assert.equal(doc.statusUpdatedFromStaged,false);
+    // 정식 갱신 뒤 T1 과거 판은 되돌리지 못한다
+    f.advance(1000);
+    assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,status:'building',linkedCardId:'261207-LAB-retry'}]}).updated,[]);
+    doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.status,'done');assert.equal(doc.resultNote,'끝냈어요.');
+  }
+});
+
+// ── r8: 회사 서버 6건 ──
+
+// 지시 하나를 만들고 PC가 받아 간(dispatchedAt) 상태까지 만든다.
+const r8Directive=(f,title)=>{
+  originSync(f,[]);
+  const d=f.origin.createDirective(f.admin,{dept:'LAB',title}).directive;
+  f.advance(1000);originSync(f,[]);
+  return d;
+};
+// 앞으로 쓸 판 시각을 미리 정하고 그 뒤로 시계를 옮겨 모두 과거 시각이 되게 한다.
+const r8Times=(f,n)=>{const out=[];for(let i=0;i<n;i++){f.advance(1000);out.push(f.iso());}f.advance(1000);return out;};
+
+test('r8 GA1: 반영할 진행 필드가 없는 갱신 행(status:synced만)은 최초 ACK에 거짓 진행 시각을 찍지 않고, 보류값도 만들지 않는다',t=>{
+  const f=fixture(t);
+  const d=r8Directive(f,'빈 갱신 행');
+  const [T0,T1,T2]=r8Times(f,3);
+  // ACK 전 빈 갱신은 보류하지 않는다
+  assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:T0,cards:[],directiveUpdates:[{id:d.id,status:'synced'}]}).updated,[]);
+  assert.equal('stagedUpdate' in f.store.get('originDirectives',d.id),false);
+  const ack=f.origin.sync(f.robot,{version:1,generatedAt:T2,cards:[],ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'synced'}]});
+  assert.deepEqual(ack.acked,[d.id]);assert.deepEqual(ack.updated,[]);
+  let doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.status,'synced');assert.ok(doc.syncedAt);
+  assert.equal(Number.isFinite(doc.statusUpdatedMs),false);assert.equal('statusUpdatedAt' in doc,false);
+  // 거짓 시각이 없으니 더 새 판이 ACK만 먼저 확정한 뒤 온 과거 판 첫 진행 갱신이 반영된다
+  f.advance(1000);
+  const late=f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,status:'building'}]});
+  assert.equal(late.reason,'older');assert.deepEqual(late.updated,[d.id]);
+  doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.status,'building');assert.equal(doc.statusUpdatedMs,Date.parse(T1));
+});
+
+test('r8 GA2: syncedAt 없는 구판 문서가 이미 진행 시각을 가졌으면 그보다 과거인 요청 갱신 · 보류값으로 덮지 않고 syncedAt만 확정한다',t=>{
+  // ① 과거 요청 갱신과 과거 보류값은 무시한다
+  {
+    const f=fixture(t);
+    const d=r8Directive(f,'구판 진행 시각');
+    const [T0,T1,T2]=r8Times(f,3);
+    const legacy={...f.store.get('originDirectives',d.id),status:'reviewing',linkedCardId:'261207-LAB-keep',resultNote:'',
+      statusUpdatedAt:T2,statusUpdatedMs:Date.parse(T2),stagedUpdate:{status:'planned',generatedAt:T0,generatedMs:Date.parse(T0)}};
+    delete legacy.syncedAt;
+    f.store.put('originDirectives',d.id,legacy);
+    const out=f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'building',linkedCardId:'261207-LAB-old'}]});
+    assert.deepEqual(out.acked,[d.id]);assert.deepEqual(out.updated,[]);
+    const doc=f.store.get('originDirectives',d.id);
+    assert.ok(doc.syncedAt);assert.equal(doc.status,'reviewing');assert.equal(doc.linkedCardId,'261207-LAB-keep');
+    assert.equal(doc.statusUpdatedMs,Date.parse(T2));assert.equal(doc.statusUpdatedAt,T2);assert.equal('stagedUpdate' in doc,false);
+  }
+  // ② 같은 시각 요청도 기존 연결을 지키고, 더 새 요청은 반영한다
+  for(const [label,offset,expectStatus,expectLink] of [['같은 시각',0,'reviewing','261207-LAB-keep'],['더 새 판',1000,'done','261207-LAB-new']]){
+    const f=fixture(t);
+    const d=r8Directive(f,'구판 진행 시각 '+label);
+    const [T0]=r8Times(f,1);
+    const legacy={...f.store.get('originDirectives',d.id),status:'reviewing',linkedCardId:'261207-LAB-keep',statusUpdatedAt:T0,statusUpdatedMs:Date.parse(T0)};
+    delete legacy.syncedAt;
+    f.store.put('originDirectives',d.id,legacy);
+    const at=new Date(Date.parse(T0)+offset).toISOString();
+    f.origin.sync(f.robot,{version:1,generatedAt:at,cards:[],ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'done',linkedCardId:'261207-LAB-new'}]});
+    const doc=f.store.get('originDirectives',d.id);
+    assert.ok(doc.syncedAt,label);assert.equal(doc.status,expectStatus,label);assert.equal(doc.linkedCardId,expectLink,label);
+    assert.equal(doc.statusUpdatedMs,Date.parse(at),label);
+  }
+});
+
+test('r8 GA3 · 카본 A1: 보류 시각에 머문 지시를 최신 판이 같은 값으로 확인하면(sameDone · 바뀐 값 없음) 시각만 확정해 그 사이 늦은 과거 판의 역행을 막는다',t=>{
+  for(const [label,stagedStatus,lateStatus] of [['sameDone','done','building'],['바뀐 값 없음','building','reviewing']]){
+    const f=fixture(t);
+    const d=r8Directive(f,'최신 판 확인 '+label);
+    const [T0,T1,T2,T3]=r8Times(f,4);
+    const stagedUpd={id:d.id,status:stagedStatus,...(stagedStatus==='done'?{resultNote:'끝냈어요.'}:{})};
+    f.origin.sync(f.robot,{version:1,generatedAt:T0,cards:[],directiveUpdates:[stagedUpd]});
+    f.origin.sync(f.robot,{version:1,generatedAt:T2,cards:[],ackDirectiveIds:[d.id]});
+    let doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.status,stagedStatus,label);assert.equal(doc.statusUpdatedMs,Date.parse(T0),label);assert.equal(doc.statusUpdatedFromStaged,true,label);
+    const updatedAt=doc.updatedAt;
+    f.advance(1000);
+    const confirm=f.origin.sync(f.robot,{version:1,generatedAt:T3,cards:[],directiveUpdates:[stagedUpd]});
+    assert.deepEqual(confirm.updated,[],label);
+    assert.deepEqual(confirm.confirmedDone,stagedStatus==='done'?[d.id]:[],label);
+    doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.updatedAt,updatedAt,label);
+    assert.equal(doc.statusUpdatedMs,Date.parse(T3),label);assert.equal(doc.statusUpdatedAt,T3,label);assert.equal(doc.statusUpdatedFromStaged,false,label);
+    // T0 < T1 < T3 늦은 과거 판은 되돌리지 못한다
+    f.advance(1000);
+    const late=f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,status:lateStatus}]});
+    assert.equal(late.reason,'older',label);assert.deepEqual(late.updated,[],label);
+    assert.equal(f.store.get('originDirectives',d.id).status,stagedStatus,label);
+  }
+  // 보류 출처가 아닌(정식) 진행 시각은 같은 값 확인으로 다시 쓰지 않는다
+  const f=fixture(t);
+  const d=r8Directive(f,'정식 시각');
+  const [T0,T1]=r8Times(f,2);
+  f.origin.sync(f.robot,{version:1,generatedAt:T0,cards:[],ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'building'}]});
+  const before=f.store.get('originDirectives',d.id);
+  assert.equal(before.statusUpdatedFromStaged,false);
+  f.advance(1000);
+  f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,status:'building'}]});
+  assert.deepEqual(f.store.get('originDirectives',d.id),before);
+});
+
+test('r8 GA4: 정상 내부 API 주소 뒤 ?쿼리 시작은 경계로 받아 200이고, 쿼리 안의 로컬 경로는 그대로 400이다',t=>{
+  const f=fixture(t);
+  const allowed=['/api/creative-research?includeArchived=1','/api/ops-cockpit','/api/ops-cockpit.','(/api/ops-cockpit)',
+    'https://example.com/view?next=/api/ops-cockpit&mode=summary','확인: /api/creative-research?includeArchived=1&limit=20 끝'];
+  for(const value of allowed)assert.doesNotThrow(()=>assertNoSecrets({note:value}),value);
+  const blocked=['/api/creative-research?file=/home/홍길동/계약서.pdf','/api/creative-research?file=/data 공유/홍길동_계약서.pdf',
+    '/api/v1.0/홍길동/계약서.pdf','/api/reports.backup/홍길동/계약서.pdf','/api/v1)/홍길동_계약서.pdf','/api/ops-cockpit?/home/홍길동/계약서.pdf'];
+  for(const value of blocked)assert.throws(()=>assertNoSecrets({note:value}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'},value);
+  f.advance(1000);
+  assert.equal(cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:'조회 /api/creative-research?includeArchived=1'}]}).stored,true);
+  for(const value of blocked){f.advance(1000);assert.throws(()=>cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:value}]}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'},value);}
+});
+
+test('r8 GA5: older 판 applied로 슬롯에 남은 같은 설계 카드는 API로 다시 결재하면 409, 새 판 재상정 뒤에는 열리고 설계중 revise 뒤 hold는 그대로 된다',t=>{
+  for(const decision of ['approve','hold']){
+    const f=fixture(t);
+    const id=originCard().id;
+    originSync(f,[originCard()]);
+    const act=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision}).action;
+    f.advance(1000);originSync(f,[originCard()]);
+    f.advance(1000);
+    const late=f.origin.sync(f.robot,{version:1,generatedAt:new Date(f.now()-60000).toISOString(),cards:[originCard()],pullPending:false,
+      actionResults:[{actionId:act.actionId,status:'applied'}]});
+    assert.equal(late.reason,'older',decision);
+    for(const again of ['approve','hold','revise'])
+      assert.throws(()=>f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision:again,note:'다시'}),
+        {status:409,code:'SYNK_ORIGIN_ALREADY_DECIDED',message:'이미 결정을 남긴 카드예요. 새 현황이 올라온 뒤 다시 확인해 주세요.'},`${decision}:${again}`);
+    assert.equal(f.store.get('originCardActions',id).actionId,act.actionId,decision);
+    f.advance(1000);originSync(f,[originCard()]);
+    originOpen(f,decision);
+    const next=f.origin.decideCard(f.admin,{cardId:id,designFingerprint:'abcdef123456',decision:'approve'}).action;
+    assert.notEqual(next.actionId,act.actionId,decision);
+  }
+  // 설계중 카드: revise applied 뒤 hold는 막지 않는다
+  const f=fixture(t);
+  const draft=originCard({status:'설계중'});
+  originSync(f,[draft]);
+  const rev=f.origin.decideCard(f.admin,{cardId:draft.id,designFingerprint:'abcdef123456',decision:'revise',note:'색을 바꿔 주세요'}).action;
+  f.advance(1000);originSync(f,[draft]);
+  f.advance(1000);originSync(f,[draft],{actionResults:[{actionId:rev.actionId,status:'applied'}]});
+  assert.equal(f.store.get('originCardActions',draft.id).appliedStatus,'applied');
+  assert.equal(f.origin.decideCard(f.admin,{cardId:draft.id,designFingerprint:'abcdef123456',decision:'hold'}).action.decision,'hold');
+});
+
+test('r8 GA6 · 카본 A2: T1 보류 뒤 T2 ACK만 먼저 확정되면, 같은 T1 판 재시도는 비어 있던 연결 카드 · 결과 글만 보충하고 채워진 값은 덮지 않는다',t=>{
+  const f=fixture(t);
+  const d=r8Directive(f,'같은 시각 보충');
+  const [T1,T2]=r8Times(f,2);
+  f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,status:'building'}]});
+  const ack=f.origin.sync(f.robot,{version:1,generatedAt:T2,cards:[],ackDirectiveIds:[d.id]});
+  assert.deepEqual(ack.acked,[d.id]);
+  let doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.status,'building');assert.equal(doc.statusUpdatedMs,Date.parse(T1));assert.equal(doc.statusUpdatedFromStaged,true);
+  assert.equal(doc.linkedCardId??'','');
+  f.advance(1000);
+  const fill=f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,status:'planned',linkedCardId:'261207-LAB-fill',resultNote:'초안 링크'}]});
+  assert.equal(fill.reason,'older');assert.deepEqual(fill.updated,[d.id]);
+  doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.status,'building');assert.equal(doc.linkedCardId,'261207-LAB-fill');assert.equal(doc.resultNote,'초안 링크');
+  assert.equal(doc.statusUpdatedMs,Date.parse(T1));
+  // 이미 채워진 값은 같은 시각 판이 다시 와도 바꾸지 않는다
+  f.advance(1000);
+  assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,linkedCardId:'261207-LAB-other',resultNote:'다른 글'}]}).updated,[]);
+  doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.linkedCardId,'261207-LAB-fill');assert.equal(doc.resultNote,'초안 링크');
+});
+
+test('r9 GA1: T0 보류 뒤 T2 ACK로 확정된 지시에 T3 한 요청이 같은 id 두 행(status · 연결 카드)을 보내면 병합해 연결 카드까지 저장한다',t=>{
+  const f=fixture(t);
+  const d=r8Directive(f,'같은 id 다중 행');
+  const [T0,T2,T3]=r8Times(f,3);
+  f.origin.sync(f.robot,{version:1,generatedAt:T0,cards:[],directiveUpdates:[{id:d.id,status:'building'}]});
+  assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:T2,cards:[],ackDirectiveIds:[d.id]}).acked,[d.id]);
+  let doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.status,'building');assert.equal(doc.statusUpdatedMs,Date.parse(T0));assert.equal(doc.statusUpdatedFromStaged,true);
+  const out=f.origin.sync(f.robot,{version:1,generatedAt:T3,cards:[],directiveUpdates:[{id:d.id,status:'building'},{id:d.id,linkedCardId:'261207-LAB-multi'}]});
+  assert.ok(out.updated.includes(d.id));
+  doc=f.store.get('originDirectives',d.id);
+  assert.equal(doc.status,'building');assert.equal(doc.linkedCardId,'261207-LAB-multi');
+  assert.equal(doc.statusUpdatedMs,Date.parse(T3));assert.equal(doc.statusUpdatedFromStaged,false);
+});
+
+test('r9 GA4: 같은 시각 재시도의 같은 id 두 행(결과 글 · 연결 카드)은 둘 다 보충하고, 보류값에 상태가 없었으면 같은 시각 재시도가 상태도 채운다',t=>{
+  // ① T1 보류 → T1 ACK 단독 확정 → 같은 T1 재시도
+  {
+    const f=fixture(t);
+    const d=r8Directive(f,'같은 시각 두 행');
+    const [T1]=r8Times(f,1);
+    f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,status:'building'}]});
+    assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],ackDirectiveIds:[d.id]}).acked,[d.id]);
+    let doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.status,'building');assert.equal(doc.statusUpdatedMs,Date.parse(T1));assert.equal(doc.statusUpdatedFromStaged,true);
+    f.advance(1000);
+    const out=f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,resultNote:'결과 메모'},{id:d.id,linkedCardId:'261207-LAB-pair'}]});
+    assert.deepEqual(out.updated,[d.id]);
+    doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.status,'building');assert.equal(doc.resultNote,'결과 메모');assert.equal(doc.linkedCardId,'261207-LAB-pair');
+    assert.equal(doc.statusUpdatedMs,Date.parse(T1));
+  }
+  // ② T1 보류가 연결 카드만 → T2 ACK → 같은 T1 재시도의 status 보충
+  {
+    const f=fixture(t);
+    const d=r8Directive(f,'상태 보충');
+    const [T1,T2]=r8Times(f,2);
+    f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,linkedCardId:'261207-LAB-only'}]});
+    f.origin.sync(f.robot,{version:1,generatedAt:T2,cards:[],ackDirectiveIds:[d.id]});
+    let doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.status,'synced');assert.equal(doc.linkedCardId,'261207-LAB-only');assert.equal(doc.statusUpdatedFromStaged,true);
+    f.advance(1000);
+    const out=f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,status:'building'}]});
+    assert.deepEqual(out.updated,[d.id]);
+    doc=f.store.get('originDirectives',d.id);
+    assert.equal(doc.status,'building');assert.equal(doc.linkedCardId,'261207-LAB-only');assert.equal(doc.statusUpdatedMs,Date.parse(T1));
+    // 이미 진행 상태가 있으면 같은 시각 재시도가 덮지 않는다
+    f.advance(1000);
+    assert.deepEqual(f.origin.sync(f.robot,{version:1,generatedAt:T1,cards:[],directiveUpdates:[{id:d.id,status:'planned'}]}).updated,[]);
+    assert.equal(f.store.get('originDirectives',d.id).status,'building');
+  }
+});
+
+test('r9 GA2: syncedAt 없는 구판 문서와 같은 시각의 첫 ACK는 빈 칸(synced 상태)만 보충하고, 이미 같은 done이면 confirmedDone으로 알린다',t=>{
+  {
+    const f=fixture(t);
+    const d=r8Directive(f,'구판 같은 시각 보충');
+    const [T]=r8Times(f,1);
+    const legacy={...f.store.get('originDirectives',d.id),status:'queued',linkedCardId:'261207-LAB-legacy',statusUpdatedAt:T,statusUpdatedMs:Date.parse(T)};
+    delete legacy.syncedAt;
+    f.store.put('originDirectives',d.id,legacy);
+    const out=f.origin.sync(f.robot,{version:1,generatedAt:T,cards:[],ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'building'}]});
+    assert.deepEqual(out.acked,[d.id]);assert.deepEqual(out.updated,[d.id]);
+    const doc=f.store.get('originDirectives',d.id);
+    assert.ok(doc.syncedAt);assert.equal(doc.status,'building');assert.equal(doc.linkedCardId,'261207-LAB-legacy');
+    assert.equal(doc.statusUpdatedMs,Date.parse(T));
+  }
+  {
+    const f=fixture(t);
+    const d=r8Directive(f,'구판 같은 done');
+    const [T]=r8Times(f,1);
+    const legacy={...f.store.get('originDirectives',d.id),status:'done',statusUpdatedAt:T,statusUpdatedMs:Date.parse(T)};
+    delete legacy.syncedAt;
+    f.store.put('originDirectives',d.id,legacy);
+    const out=f.origin.sync(f.robot,{version:1,generatedAt:T,cards:[],ackDirectiveIds:[d.id],directiveUpdates:[{id:d.id,status:'done'}]});
+    assert.deepEqual(out.acked,[d.id]);assert.deepEqual(out.updated,[]);assert.deepEqual(out.confirmedDone,[d.id]);
+    const doc=f.store.get('originDirectives',d.id);
+    assert.ok(doc.syncedAt);assert.equal(doc.status,'done');
+  }
+});
+
+test('r9 GA3 · GA1: 내부 API 주소 뒤 ? · & · # 다음에 경로가 이어지면 가리지 않아 400이고, 깨끗한 쿼리 · 조각 · 끝맺는 ?는 받는다',t=>{
+  const f=fixture(t);
+  const blocked=['/api/reports?draft/홍길동/계약서.pdf','/api/reports?draft foo/홍길동/계약서.pdf','/api/reports?a=1/홍길동/계약서.pdf',
+    '/api/reports#draft/홍길동/계약서.pdf','/api/reports&draft/홍길동/계약서.pdf',
+    '/api/reports?path=C:/Users/홍길동/a.pdf','/api/reports?url=https:///home/홍길동/a.pdf',
+    '/api/ops-cockpit#section:/home/홍길동/계약서.pdf','/api/ops-cockpit#section:draft/홍길동/계약서.pdf',
+    '/api/ops-cockpit?a=1):draft/홍길동/계약서.pdf','/api/ops-cockpit#sec.draft/홍길동/계약서.pdf'];
+  for(const value of blocked)assert.throws(()=>assertNoSecrets({note:value}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'},value);
+  const allowed=['/api/creative-research?includeArchived=1#top','(/api/creative-research?includeArchived=1)','혹시 /api/ops-cockpit?',
+    '/api/ops-cockpit#section','확인: /api/creative-research?includeArchived=1&limit=20 끝','https://example.com/view?next=/api/ops-cockpit&mode=summary','/api/ops-cockpit.',
+    '/api/creative-research?includeArchived=1&since=2026-12-07T09:00:00Z','/api/creative-research?includeArchived=1&since=2026-12-07T09:00:00+09:00',
+    '/api/ops-cockpit#section: 서버 상태','/api/creative-research?includeArchived=1#top: 정상','(/api/creative-research?includeArchived=1): 정상',
+    '/api/ops-cockpit?host=::1 정상','/api/ops-cockpit?prefix=job:&limit=20 정상','(/api/ops-cockpit?a=1). 정상','/api/ops-cockpit#section. 정상'];
+  for(const value of allowed)assert.doesNotThrow(()=>assertNoSecrets({note:value}),value);
+  for(const value of allowed){f.advance(1000);assert.equal(cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:value}]}).stored,true,value);}
+  for(const value of blocked){f.advance(1000);assert.throws(()=>cockpitSync(f,{servers:[{id:'synk-auto-1',status:'running',summary:value}]}),{status:400,code:'SYNK_COCKPIT_SECRET_BLOCKED'},value);}
+  // r11 GA1 · GA2 · A1 · A2: 쿼리 값과 꼬리 문장부호가 콜론을 나눠 먹지 않아 연속 콜론도 선형 시간에 끝난다.
+  const started=performance.now();
+  assert.equal(opsCockpitSecretLike('/api/ops-cockpit?x='+':'.repeat(20000)+'/a'),true);
+  const elapsed=performance.now()-started;
+  assert.ok(elapsed<200,`연속 콜론 2만 개 검사가 ${elapsed.toFixed(1)}ms 걸렸다`);
 });

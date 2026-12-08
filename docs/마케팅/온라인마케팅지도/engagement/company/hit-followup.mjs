@@ -44,12 +44,15 @@ const clip=(value,max)=>{const out=String(value??'');return out.length>max?out.s
 const unitText=unit=>unit==='percent'?'%':unit==='seconds'?'초':'회';
 const valueText=(value,unit)=>typeof value==='number'&&Number.isFinite(value)?`${value}${unitText(unit)}`:'기록 없음';
 
+const HASH_ENTRY_RE=/^h-[0-9a-f]{40}$/i;
 // 결정적 ID. entryId가 ID 꼴(영문 · 숫자 · ._:/-)이고 짧으면 그대로, 아니면 해시로 안전하게 줄인다(충돌 방지를 위해 바꿀 때는 원문 전체의 해시).
 export function hitFollowupId(entryId){
   const raw=String(entryId??'');
   if(!raw)invalid('entryId');
   const direct=`hit:${raw}`;
-  if(ID_RE.test(direct))return direct;
+  // 원문이 해시 ID와 똑같은 꼴(h-와 16진수 40자)일 때만 해시 경로로 보내 원문 ID와 해시 ID 공간이 겹치지 않게 한다(GA12).
+  // h-series-1 같은 예전 ID는 그대로 hit:h-series-1이다(r4 GA1 하위 호환).
+  if(!HASH_ENTRY_RE.test(raw)&&ID_RE.test(direct))return direct;
   return `hit:h-${createHash('sha256').update(raw).digest('hex').slice(0,40)}`;
 }
 
@@ -310,7 +313,7 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
   function applyAck(user,ackIds=[],invalidAckIds=[]){
     admin(user);
     const list=(value,field)=>{
-      if(value===undefined||value===null)return [];
+      if(value===undefined||value===null)return new Set();
       if(!Array.isArray(value)||value.length>HIT_FOLLOWUP_LIMITS.ackIds)invalid(field);
       return new Set(value.map((id,i)=>{if(typeof id!=='string'||!UUID_RE.test(id))invalid(`${field}[${i}]`);return id.toLowerCase();}));
     };
@@ -320,10 +323,11 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
       const nowIso=new Date(nowMs()).toISOString(),acked=[],invalidated=[];
       for(const doc of docs()){
         const decision=plain(doc.decision)?doc.decision:null;
-        if(!decision||doc.status!=='pending')continue;
+        // PC에 한 번도 내려보내지 않은 결정(dispatchedAt 없음)은 ACK · 무효 회신으로 닫지 않는다(GA6).
+        if(!decision||doc.status!=='pending'||!decision.dispatchedAt)continue;
         if(ack.has(decision.decisionId)){
           const status=decision.decision==='approve'?'done':'done_rejected';
-          store.put(HIT_FOLLOWUP_KIND,doc.id,{...doc,status,decision:{...decision,dispatchedAt:decision.dispatchedAt||nowIso},settledAt:nowIso,settledDecisionId:decision.decisionId,updatedAt:nowIso});
+          store.put(HIT_FOLLOWUP_KIND,doc.id,{...doc,status,decision,settledAt:nowIso,settledDecisionId:decision.decisionId,updatedAt:nowIso});
           acked.push({id:doc.id,decisionId:decision.decisionId,status});
         }else if(gone.has(decision.decisionId)){
           store.put(HIT_FOLLOWUP_KIND,doc.id,{...doc,decision:null,updatedAt:nowIso});

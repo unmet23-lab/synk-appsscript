@@ -618,9 +618,17 @@ async function 보내기(o = {}) {
     let 자동파일 = false;
     let 워크스페이스첨부 = '';
     let 파일검사 = null;
+    let 워크스페이스첨부해시 = '';
     if ((채널 === 'workspace' || 채널 === 'both') && 파일있음) {
-      파일검사 = require('./lib/워크스페이스승인동기.js').미디어파일검사(String(o.파일));
-      if (파일검사.ok) 워크스페이스첨부 = 파일검사.경로;
+      const 동기 = require('./lib/워크스페이스승인동기.js');
+      파일검사 = 동기.미디어파일검사(String(o.파일));
+      if (파일검사.ok) {
+        // 등록 때의 첨부 내용(SHA-256)을 state에 함께 적는다 — 첫 동기화 전에 파일이 바뀌면 동기화가 알아보고 바뀐 시안을 올리지 않는다(GPT GD1)
+        try { 워크스페이스첨부해시 = crypto.createHash('sha256').update(동기.미디어읽기판(파일검사.경로).버퍼).digest('hex'); } catch (e) {
+          return { ok: false, 코드: 2, error: '시안 파일(--파일)이 읽는 사이 바뀌었거나 읽을 수 없어요. 잠시 뒤 다시 보내 주세요.', reason: e?.reason || 'READ_ERROR' };
+        }
+        워크스페이스첨부 = 파일검사.경로;
+      }
     }
     if (채널 === 'workspace' && 파일있음 && !워크스페이스첨부) {
       if (채널정보.explicit) {
@@ -660,7 +668,7 @@ async function 보내기(o = {}) {
       ...(첨부보냄 && !워크스페이스첨부 ? { 첨부이름: path.basename(path.resolve(String(o.파일))).slice(0, 120), 첨부전달: 'telegram' } : {}),
       ...(첨부보냄 && 워크스페이스첨부 ? { 첨부전달: 'both' } : {}),
       // 워크스페이스로 올릴 시안 파일은 절대 경로만 로컬 state에 남긴다(서버에는 동기화가 올린 media id와 중립 라벨만 간다, CA8)
-      ...(워크스페이스첨부 ? { 첨부경로: 워크스페이스첨부 } : {}),
+      ...(워크스페이스첨부 ? { 첨부경로: 워크스페이스첨부, 첨부해시: [워크스페이스첨부해시] } : {}),
       ...(파일있음 && !워크스페이스첨부 ? { hasFile: true } : {}) };
     if (채널 === 'workspace') {
       // 텔레그램 0회 — OS 잠금 안에서 곧바로 pending으로 저장하고 같은 묶음의 앞선 대기는 superseded로 닫는다
@@ -1444,11 +1452,12 @@ function 예약받기동기({ 시간제한ms = 예약한도ms, env = process.env
 
 /**
  * 워크스페이스에 올리는 시안 지문 — 토큰 · 묶음 · 후보 · 예약 번호가 같을 때만 같은 지문이다.
- * 첨부해시들(로컬 첨부 파일 내용의 SHA-256 목록)을 주면 정렬해 함께 섞는다 — 같은 경로의 파일을 A에서 B로 바꾸면 지문이 달라져
+ * 첨부해시들(로컬 첨부 파일 내용의 SHA-256 목록)을 주면 첨부 순서 그대로 함께 섞는다(정렬하지 않는다 — [A, B]와 [B, A]는 후보 i ↔ 파일 i
+ * 대응이 달라 다른 지문이다, GD1 · GE1 · D1). 같은 경로의 파일을 A에서 B로 바꾸면 지문이 달라져
  * 서버가 옛 A 승인을 B 카드에 적용하지 못한다(GC1). 첨부가 없는 시안은 예전 지문 그대로다
  */
 function 시안지문(it, 첨부해시들) {
-  const 해시 = Array.isArray(첨부해시들) && 첨부해시들.length ? ['\u0002media', ...첨부해시들.map((x) => String(x ?? '')).sort()] : [];
+  const 해시 = Array.isArray(첨부해시들) && 첨부해시들.length ? ['\u0002media', ...첨부해시들.map((x) => String(x ?? ''))] : [];
   return `pv:${crypto.createHash('sha256').update([it?.token, it?.묶음, ...(Array.isArray(it?.후보) ? it.후보 : []), it?.seq ?? '', ...해시].map((x) => String(x ?? '')).join('\u0001')).digest('hex').slice(0, 40)}`;
 }
 /** 시안 항목에 워크스페이스로 올린 로컬 첨부가 있는가 */
@@ -1512,15 +1521,24 @@ async function 외부결정적용({ token, decision, choiceIndex, feedback, fing
     const it = ctx.상태.items[token];
     if (!it) return (결과 = { ok: false, skipped: true, reason: 'NOT_FOUND' });
     if (it.decisionId && it.decisionId === decisionId) return (결과 = { ok: true, alreadyApplied: true, status: it.status });
+    // 이미 닫힌 시안은 첨부를 해시하지 않고 곧바로 건너뛴다(카본 D1)
+    if (it.status !== 'pending') return (결과 = { ok: false, skipped: true, reason: 'NOT_PENDING', status: it.status });
     // 첨부 시안은 판에 올린 지문과 같은 규칙(첨부 내용 해시)으로 대조한다 — 파일을 바꿨으면 FINGERPRINT_MISMATCH(GC1)
     let 지금지문 = 시안지문(it);
     if (첨부있음(it)) {
+      // 첨부 시안은 지문 없는 결정을 받지 않는다 — 어떤 첨부 내용을 보고 내린 결정인지 확인할 수 없다(GF4)
+      if (fingerprint === undefined || fingerprint === null || fingerprint === '') return (결과 = { ok: false, skipped: true, reason: 'FINGERPRINT_MISMATCH' });
       const 해시들 = typeof _첨부해시들 === 'function' ? _첨부해시들(it)
         : require('./lib/워크스페이스승인동기.js').시안첨부해시들(it, { env: 원래env, ...(미디어캐시파일 ? { cacheFile: 미디어캐시파일 } : {}) });
+      // 첨부 파일이 있는데 지금 읽을 수 없으면(0바이트 덮어쓰기 중 · 읽는 사이 바뀜 · 잠김) 옛 해시로 대조하지도, 무효로 확정하지도 않고
+      // 다음 동기화로 미룬다(GPT GC1 · 카본 C2). 원본이 옮겨지고 경로 기록도 없어 missing:만 남은 첨부도 같은 까닭으로
+      // FINGERPRINT_MISMATCH로 영구 무효화하지 않고 미룬다(고아무효인가와 같은 규칙, R4-P2-1)
+      if (Array.isArray(해시들) && 해시들.some((h) => String(h).startsWith('unreadable:') || String(h).startsWith('missing:'))) {
+        return (결과 = { ok: false, reason: 'MEDIA_BUSY', error: '시안 첨부 파일을 지금 읽을 수 없어 다음 동기화로 미뤘다' });
+      }
       if (Array.isArray(해시들) && 해시들.length) 지금지문 = 시안지문(it, 해시들);
     }
     if (fingerprint !== undefined && fingerprint !== null && fingerprint !== 지금지문) return (결과 = { ok: false, skipped: true, reason: 'FINGERPRINT_MISMATCH' });
-    if (it.status !== 'pending') return (결과 = { ok: false, skipped: true, reason: 'NOT_PENDING', status: it.status });
     const 후보 = Array.isArray(it.후보) ? it.후보 : [];
     const 지적 = String(feedback ?? '').trim().slice(0, 600);
     let d;

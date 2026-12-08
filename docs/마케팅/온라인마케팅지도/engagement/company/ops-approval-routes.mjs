@@ -7,7 +7,7 @@
 // storeDirectory는 전용 캐시 루트(<dataDir>/ops-approval-cache)다. 파일은 그 아래 studio-media/<uuid>.<ext>에 놓인다(GB2).
 // 올리기는 commit과 해시 계산(비동기 파일 작업)이 끝난 뒤 saveMedia 바로 전에 권한을 한 번 더 보고, 틀리면 커밋한 파일을 지운다(GA2).
 // 조회는 serveStudioMedia가 받아 놓기(ensureLocalMedia) 전에 한 번, 응답 머리를 쓰기 바로 전에 한 번 더 권한을 본다(GB1).
-// sync가 정리한 시안 문서의 캐시 파일은 거래가 커밋된 뒤 지운다(GB3).
+// sync가 고른 지울 시안의 캐시 파일은 거래가 커밋된 뒤 지우고, 지운 것만 문서를 정리한다(GB3 · GA11).
 import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {resolve} from 'node:path';
@@ -119,9 +119,10 @@ export function createOpsApprovalRoutes({service,body,send,session,origin,isStop
     const input=await body(req,action==='sync'?SYNC_BODY:SMALL_BODY);
     const user=recheckWriter(req,auth,demoRequest);
     const result=service[action](user,input);
-    // sync가 정리한 시안 문서의 캐시 파일은 거래가 커밋된 뒤 지운다(GB3, mediaCloud가 꺼져 있어도 디스크가 새지 않게).
-    if(action==='sync'&&Array.isArray(result?.purgedDiskNames)&&result.purgedDiskNames.length&&typeof service.purgeMediaFiles==='function')
-      await service.purgeMediaFiles(result.purgedDiskNames).catch(()=>{});
+    // sync가 고른 지울 시안(표식 24시간 지남)의 캐시 파일은 거래가 커밋된 뒤 지우고(GB3, mediaCloud가 꺼져 있어도 디스크가 새지 않게),
+    // 지운 것(ENOENT 포함)만 문서를 정리한다. 실패한 문서는 남아 다음 sync에서 다시 시도한다(GA11).
+    if(action==='sync'&&Array.isArray(result?.purgeMedia)&&result.purgeMedia.length&&typeof service.purgeMedia==='function')
+      await service.purgeMedia(result.purgeMedia).catch(()=>{});
     send(res,200,result);
     return true;
   };

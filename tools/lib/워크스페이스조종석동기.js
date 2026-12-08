@@ -11,7 +11,8 @@
  *   await 안전명령실행(command, { handlers, env, repoRoot, 원격실행, 도구실행, signal, 남은ms, onBeforeExecute })
  *     → { id, action, status: 'done'|'failed', resultSummary, errorSummary, started, aborted?, … }
  *     onBeforeExecute는 실제 원격 · 도구 프로세스(또는 주입 처리기)를 띄우기 직전에 한 번만 불린다. 그 전에 중단되면 부르지 않는다(GD7 · 카본 D3)
- *   await 동기화실행({ env, repoRoot, connect, dryRun = true, … }) · await 비차단동기화(옵션)(10초 마감)
+ *   await 동기화실행({ env, repoRoot, connect, dryRun = true, 명령받기 = true, 뒤로명령기동 = false, 뒤로기동, … }) · await 비차단동기화(옵션)(10초 마감)
+ *     명령받기: false는 첫 sync를 pullCommands:false로 보내 명령을 받지 않고, 뒤로명령기동: true는 잠금을 잡고 상태 파일이 멀쩡하면(첫 sync 성패와 무관) 명령 전용 뒤 프로세스를 띄운다(비차단동기화 기본 명령받기: false)
  *
  * 안전: 시험 자리(NODE_TEST_CONTEXT)에서는 connect · probe · handlers · 원격실행을 주입하지 않으면 네트워크 · SSH · ~/SYNK_보안 · AppData 0회다.
  *       올리는 모든 글은 마스킹글 뒤에 회사 서버의 SYNK_COCKPIT_SECRET_BLOCKED 검사(@ · sk- · ya29. · AIza · ghp_ · 절대 경로)를
@@ -27,7 +28,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 
-const { 마스킹글, 시험자리인가 } = require('./워크스페이스승인동기.js');
+const { 마스킹글, 시험자리인가, 로컬앱데이터 } = require('./워크스페이스승인동기.js');
 
 const 뿌리 = path.resolve(__dirname, '..', '..');
 const 경로들 = Object.freeze({ sync: '/api/ops-cockpit/sync', logout: '/api/logout' });
@@ -50,9 +51,14 @@ const 시험막음글 = '시험 자리에서는 실제 서버 명령을 실행�
 
 // 자동화 서버에 보내는 원격 명령(고정 글 — 사용자 글이 들어가지 않는다)
 const 자동화원격 = Object.freeze({
-  'auto-check-health': "systemctl is-system-running 2>/dev/null; echo failed=$(systemctl --failed --no-legend --plain 'synk-auto-*' 2>/dev/null | wc -l); uptime -p",
+  // systemctl list-units --failed가 D-Bus 오류 등으로 실패하면 failed=0으로 거짓 성공하지 않고 오류 글과 함께 종료 1로 끝난다(GPT GC9).
+  // 「systemctl --failed <패턴>」은 list-units 동사가 빠져 패턴을 단위 이름으로 오해할 수 있어 동사를 밝혀 쓴다(GC1)
+  'auto-check-health': "systemctl is-system-running 2>/dev/null; out=$(systemctl list-units --failed --no-legend --plain 'synk-auto-*' 2>&1) && echo \"failed=$(printf '%s\\n' \"$out\" | sed '/^$/d' | wc -l)\" || { echo \"failed_check_error=$out\"; exit 1; }; uptime -p",
   'auto-run-collect': 'sudo -n systemctl start --no-block synk-auto-tip-sync.service && echo started',
-  'auto-restart-timers': "sudo -n systemctl restart 'synk-auto-*.timer' && echo timers=$(systemctl list-timers --no-legend --plain 'synk-auto-*' 2>/dev/null | wc -l)",
+  // 「restart 'synk-auto-*.timer'」 글롭은 이미 올라온(loaded) 단위만 잡아 멈추거나 내려간 타이머를 놓친다. 설치된 타이머 파일을
+  // list-unit-files로 먼저 읽어 하나 이상일 때만 다시 켠다. 목록 읽기 실패 · 0개는 종료 1이다(GC2).
+  // --state=enabled로 켜 둔 타이머만 고른다 — 일부러 꺼 둔(disabled) 타이머를 다시 켜지 않는다(R4-P2-2)
+  'auto-restart-timers': "raw=$(systemctl list-unit-files --state=enabled 'synk-auto-*.timer' --no-legend --plain 2>&1) || { echo \"timers_list_error=$raw\"; exit 1; }; units=$(printf '%s\\n' \"$raw\" | awk 'NF {print $1}'); [ -n \"$units\" ] || { echo timers_not_found; exit 1; }; sudo -n systemctl restart $units && echo \"timers=$(printf '%s\\n' \"$units\" | wc -l | tr -d ' ')\"",
 });
 
 // 일꾼 서버 작업 잠금(일꾼서버.js의 클로드잠금뿌리 · 클로드슬롯잠금뿌리와 같은 자리)
@@ -66,17 +72,28 @@ const 일꾼잠금들 = Object.freeze([
  * 잠금 9개를 비차단 배타로 하나씩 잡아 fd를 열어 둔 채 모두 잡았을 때만 끈다. 하나라도 사용 중이면 BUSY_SLOTS로 곧바로 끝난다.
  * sudo -n poweroff가 성공한 뒤에만 POWEROFF_ISSUED를 찍고(실행 전 SSH 끊김을 끈 것으로 오판하지 않게), sleep 60으로 커널이 내려갈 때까지
  * 잠금 fd를 쥔 채 기다린다 — 끄는 도중 새 작업이 슬롯 잠금을 잡는 틈이 없다. 끄기가 실패하면 POWEROFF_FAILED로 끝난다(잠금은 풀린다).
- * 슬롯 폴더가 아예 없는 자리(그 슬롯을 만들지 않은 서버)는 그 슬롯에 일이 있을 수 없어 건너뛴다.
+ * 슬롯 폴더가 없으면 만들고 잠금을 잡는다 — 건너뛰면 끄는 도중 새 작업이 그 슬롯 폴더를 만들고 잠금을 잡는 틈이 생긴다.
+ * 폴더를 만들지 못하면 LOCK_DIR_FAILED · 종료 3으로 끄지 않는다(GC3).
  */
 const 일꾼정지스크립트 = [
   'set -u',
   `for f in ${일꾼잠금들.join(' ')}; do`,
   '  d=$(dirname "$f")',
-  '  [ -d "$d" ] || continue',
+  '  [ -d "$d" ] || mkdir -p "$d" || { echo LOCK_DIR_FAILED; exit 3; }',
   '  exec {fd}>>"$f" || { echo LOCK_OPEN_FAILED; exit 3; }',
   '  flock -n "$fd" || { echo BUSY_SLOTS; exit 75; }',
   'done',
   'echo LOCKS_HELD',
+  // 잠금을 잡지 않고 SSH 세션 안에서 도는 시험 · 점검 작업을 끊지 않는다(쉬면끄기.sh의 any_session과 같은 규칙, R4-P1-2).
+  // 자기 사용자의 sshd 세션이 이 연결 하나(0~1개)일 때만 끈다. 2개 이상이거나 pgrep 조회 오류면 BUSY_SESSIONS · 종료 75(fail-closed)
+  'pids=$(pgrep -u "$(id -u)" -x \'sshd|sshd-session\' 2>/dev/null)',
+  'rc=$?',
+  'if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then echo BUSY_SESSIONS; exit 75; fi',
+  'cnt=$(printf \'%s\\n\' "$pids" | awk \'NF{n++} END{print n+0}\')',
+  // awk 출력이 비었거나 정수가 아니면 세션 수를 모르는 것이라 끄지 않는다(fail-closed, GE6)
+  'case "$cnt" in ""|*[!0-9]*) echo BUSY_SESSIONS; exit 75;; esac',
+  // runner는 일반 사용자 권한(sudo -n poweroff만 허용, tools/일꾼서버.js:149 쉬면끄기.sh와 같은 경계)이라 sshd를 먼저 멈출 수 없어, 잠금 9개를 잡은 직후 이 최종 세션 확인 뒤 끈다
+  'if [ "$cnt" -gt 1 ]; then echo BUSY_SESSIONS; exit 75; fi',
   'if sudo -n poweroff; then echo POWEROFF_ISSUED; sleep 60; else echo POWEROFF_FAILED; exit 1; fi',
   '',
 ].join('\n');
@@ -84,17 +101,62 @@ const 일꾼정지원격 = 'bash -s';
 
 // ── 마스킹(GA1 · CA4) ─────────────────────────────────────────────────────
 
-/** 마스킹글 뒤에 서버 방어선(SYNK_COCKPIT_SECRET_BLOCKED)이 거부하는 꼴을 한 번 더 걷어 낸다 */
+// 회사 서버 opsCockpitSecretLike(ops-cockpit.mjs)의 유닉스 절대 경로 2단 파서와 같은 식(r4 · Fable P1). 한쪽만 바뀌면
+// PC가 가리지 못한 글을 서버가 400으로 거절해 회신이 영구히 막히므로(독약 회신) 시험이 실제 서버 함수로 교차 검증한다.
+// 웹 주소는 경로까지만 보존하고 ?쿼리 · #조각은 경로 검사에 넘긴다(r5 GA1).
+const 웹주소식 = /\bhttps?:\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::\d{1,5})?(?:\/[^\s"'<>?#]*)?/gi;
+const 절대경로식 = /(?<![A-Za-z0-9_가-힣/])\/+[^\s/"'<>]+\/[^\s"'<>]+/g;
+// 첫 디렉터리 이름에 공백이 든 세 단 이상 절대 경로(「/공유 자료/홍길동/계약서.pdf」, r5 GA6 · GA9). 서버 UNIX_SPACED_ABS_RE와 같은 식.
+const 공백절대경로식 = /(?<![A-Za-z0-9_가-힣/])\/+[^\s/"'<>](?:[^\s/"'<>]| (?=[^\s/"'<>]))*\/[^\s/"'<>]+\/[^\s"'<>]+/g;
+// 마지막 파일명 구간에 공백이 든 확장자 경로(「/home/runner/계약 김민수.pdf」 · 「/data 공유/보고서 최종.docx」)는 통째로 가린다(GF1)
+// 구간 문자에서 : ; ( ) , ? ! [ ] { } 를 빼고 파일 확장자(2~5자 영문 · 숫자 든 미디어 확장자)로 끝날 때만 본다 — API 오류 문구 ·
+// 「경로: 설명」을 문장 끝까지 먹지 않게(r6 A2 · GA6). 「(김민수 최종)」 같은 괄호 구간과 끝 문장부호 . ] } 는 받는다 — O(n)(r7 GA1 · A1)
+const 파일확장자 = '(?:[A-Za-z][A-Za-z0-9]{1,7}|7z)';
+const 공백구간 = '(?:\\([^\\r\\n/"\'<>&#:;?!()]{1,40}\\)|[^\\s/"\'<>&#:;(),?!\\[\\]{}])+';
+const 공백파일식 = new RegExp(`(?<![A-Za-z0-9_가-힣/])\\/+(?:${공백구간}(?: ${공백구간}){0,3}\\/)+${공백구간}(?: ${공백구간}){0,3}\\.${파일확장자}(?=(?::\\d+)*[.,;:!?\\)\\]}]*(?:[\\s"'<>]|$))`, 'gi');
+const 안전API시작 = /^\/api\/[a-z0-9-]+(?:\/[a-z0-9-]+){0,2}(?=\s)/;
+const 안전API경로식 = /^\/api\/[a-z0-9-]+(?:\/[a-z0-9-]+){0,2}$/;
+const 알려진루트식 = /(?<![A-Za-z0-9._~%-])\/+(?:Users|home|root|mnt|opt|var|tmp|etc|srv|media|proc|sys|dev|run|Volumes|private|usr)\/[^\s"'<>]+/gi;
+
+/** 점 있는 호스트의 일반 웹 주소는 그대로 두고, 나머지 조각의 유닉스 절대 경로를 [가림]으로 바꾼다 */
+function 경로가림(글, 공백만 = false) {
+  const 경로바꿈 = (m) => {
+    const 끝 = /[.,;:!?)\]}]+$/.exec(m)?.[0] || '';
+    const 몸 = 끝 ? m.slice(0, -끝.length) : m;
+    return 안전API경로식.test(몸) ? m : `[가림]${끝}`;
+  };
+  const 파일바꿈 = (m) => (안전API시작.test(m) ? m : 경로바꿈(m));
+  const 조각가림 = (조각) => 공백만 ? 조각.replace(공백파일식, 파일바꿈).replace(공백절대경로식, 경로바꿈) : 조각
+    .replace(공백파일식, 파일바꿈)
+    .replace(공백절대경로식, 경로바꿈)
+    .replace(절대경로식, 경로바꿈)
+    .replace(알려진루트식, '[가림]');
+  let 나온 = ''; let 앞 = 0;
+  for (const m of 글.matchAll(웹주소식)) {
+    나온 += 조각가림(글.slice(앞, m.index)) + m[0];
+    앞 = m.index + m[0].length;
+  }
+  return 나온 + 조각가림(글.slice(앞));
+}
+
+/** 마스킹글 뒤에 서버 방어선(SYNK_COCKPIT_SECRET_BLOCKED)이 거부하는 꼴을 한 번 더 걷어 낸다(서버와 같은 NFKC 기준, r4) */
 function 조종석글(s, 최대 = 한도.summary) {
-  let 글 = 마스킹글(String(s ?? ''));
+  // 공백 든 경로는 마스킹글이 앞 조각(「/data」)만 가려 뒤 이름이 남지 않게 먼저 통째로 가린다(r5 GA6 · GA9)
+  let 글 = 마스킹글(경로가림(String(s ?? '').normalize('NFKC'), true)).normalize('NFKC');
   글 = 글
     .replace(/\S*@\S*/g, '[가림]')
-    .replace(/(?:sk-|ya29\.|AIza|ghp_)\S*/gi, '[가림]')
+    .replace(/(?<![A-Za-z0-9])(?:sk-|ya29\.|AIza|ghp_|gho_|github_pat_|hf_|AKIA|GOCSPX-)\S*/gi, '[가림]')
+    .replace(/\bBearer\s+\S*/gi, '[가림]')
     .replace(/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/g, '[가림]')
+    .replace(/file:\/\/\S*/gi, '[가림]')
     .replace(/(?<![A-Za-z0-9])[A-Za-z]:[\\/]\S*/g, '[가림]')
-    .replace(/(?<![\w.~])(?:~|\$HOME|%USERPROFILE%)[\\/]?\S*/gi, '[가림]')
-    .replace(/(?<![\w.:/\\-])\/[A-Za-z0-9._-]+\/\S*/g, '[가림]');
-  return 글.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 최대).trim();
+    .replace(/\\\\[A-Za-z0-9.$_-]+\\\S*/g, '[가림]')
+    .replace(/%(?:LOCALAPPDATA|APPDATA|USERPROFILE|HOMEPATH)%\S*/gi, '[가림]')
+    .replace(/\$\{?HOME\b\}?\S*/gi, '[가림]')
+    .replace(/(?<![A-Za-z0-9._~-])~[\\/]\S*/g, '[가림]');
+  글 = 경로가림(글).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 최대).trim();
+  // 자르기로 주소 꼬리가 잘려 새 경로 꼴이 드러날 수 있어 한 번 더 지난다(늘어나면 다시 자른다)
+  return 경로가림(글).slice(0, 최대).trim();
 }
 
 /** 올리는 판의 모든 문자열을 재귀로 조종석글에 통과시킨다(마지막 방어선) */
@@ -233,10 +295,17 @@ const GCE상태 = (s) => ({ RUNNING: 'running', TERMINATED: 'stopped', STOPPED: 
 
 async function 자동화모듈() { return import(pathToFileURL(path.join(뿌리, 'tools', '자동화서버', '노드.mjs')).href); }
 
-async function 기본자동화탐지() {
-  const 노드 = await 자동화모듈();
-  const tok = await 노드.토큰();
-  const s = await 노드.서버(tok);
+/** signal이 중단되면 기다리던 단계를 곧바로 거절한다(GC14) */
+const 중단확인 = (signal) => { if (signal?.aborted) throw Object.assign(new Error('중단됐어요(다음 동기화에 다시).'), { 중단: true }); };
+const 중단까지 = (약속, signal) => (signal ? 마감걸기(() => 약속, 2 ** 31 - 1, '시간 초과', signal) : 약속);
+async function 기본자동화탐지({ signal } = {}) {
+  중단확인(signal);
+  const 노드 = await 중단까지(자동화모듈(), signal);
+  중단확인(signal);
+  const tok = await 중단까지(노드.토큰(), signal);
+  중단확인(signal);
+  const s = await 중단까지(노드.서버(tok), signal);
+  중단확인(signal);
   if (!s) return { status: 'unknown', summary: '서버를 찾지 못했어요.' };
   return { status: GCE상태(s.status), summary: `GCE ${String(s.status || '').toUpperCase() || '모름'}` };
 }
@@ -260,8 +329,9 @@ function 마감걸기(일, ms, 글, signal) {
   return Promise.race([Promise.resolve().then(일), 늦음]).finally(() => { clearTimeout(타이머); if (중단) signal.removeEventListener?.('abort', 중단); });
 }
 
-/** 두 서버 상태를 timeoutMs 안에 모은다. 실패 · 시간 초과 · 시험 자리(probe 미주입)는 status: 'unknown'으로 안전 저하한다 */
-async function 서버상태수집({ env = process.env, probeAuto, probeWorker, timeoutMs = 기본시간ms, clock = () => new Date() } = {}) {
+/** 두 서버 상태를 timeoutMs 안에 모은다. 실패 · 시간 초과 · 중단(signal) · 시험 자리(probe 미주입)는 status: 'unknown'으로 안전 저하한다.
+ *  signal은 탐지기 자체의 중단 신호와 마감 타이머에 함께 걸린다(카본 C3) */
+async function 서버상태수집({ env = process.env, probeAuto, probeWorker, timeoutMs = 기본시간ms, clock = () => new Date(), signal } = {}) {
   const 시험 = 시험자리인가(env);
   const probes = { auto: probeAuto || (시험 ? null : 기본자동화탐지), worker: probeWorker || (시험 ? null : 기본일꾼탐지) };
   return Promise.all(서버표.map(async (s) => {
@@ -269,15 +339,17 @@ async function 서버상태수집({ env = process.env, probeAuto, probeWorker, t
     const probe = probes[s.열쇠];
     const 지금 = () => new Date(clock()).toISOString();
     if (!probe) return 서버줄(기본, { message: '시험 자리라 서버를 보지 않았어요.', checkedAt: 지금() });
+    const ac = new AbortController();
+    const 바깥중단 = () => ac.abort();
+    if (signal?.aborted) ac.abort(); else signal?.addEventListener?.('abort', 바깥중단, { once: true });
     try {
-      const ac = new AbortController();
-      const r = await 마감걸기(() => probe({ env, signal: ac.signal }), timeoutMs, `${Math.round(timeoutMs / 1000)}초 안에 응답이 없어요.`).catch((e) => { ac.abort(); throw e; });
+      const r = await 마감걸기(() => probe({ env, signal: ac.signal }), timeoutMs, `${Math.round(timeoutMs / 1000)}초 안에 응답이 없어요.`, signal).catch((e) => { ac.abort(); throw e; });
       // 탐지기는 옛 꼴(status · summary · busySlots · totalSlots)도, 서버 꼴(state · message · slotsBusy · slotsTotal)도 낼 수 있다
       return 서버줄(기본, { state: 서버상태옮김(r?.state ?? r?.status), message: r?.message ?? r?.summary ?? '', checkedAt: 지금(),
         slotsBusy: r?.slotsBusy ?? r?.busySlots, slotsTotal: r?.slotsTotal ?? r?.totalSlots });
     } catch (e) {
       return 서버줄(기본, { message: `상태를 확인하지 못했어요: ${e?.message || e}`, checkedAt: 지금() });
-    }
+    } finally { signal?.removeEventListener?.('abort', 바깥중단); }
   }));
 }
 
@@ -364,7 +436,11 @@ const 마지막줄 = (s) => String(s || '').trim().split(/\r?\n/).filter(Boolean
 function 정지판정(r) {
   if (r?.offline) return { ok: true, summary: '32코어 작업 서버는 이미 꺼져 있어요.' };
   const out = String(r?.stdout || '');
-  if (r?.code === 75 || /\bBUSY_SLOTS\b/.test(out)) return { ok: false, busy: true, error: 바쁨글 };
+  if (r?.code === 75 || /\bBUSY_SLOTS\b|\bBUSY_SESSIONS\b/.test(out)) {
+    if (/\bBUSY_SESSIONS\b/.test(out)) return { ok: false, busy: true, error: '열려 있는 작업 세션이 있어 서버를 끄지 않았어요.' };
+    return { ok: false, busy: true, error: 바쁨글 };
+  }
+  if (/\bLOCK_DIR_FAILED\b/.test(out)) return { ok: false, error: '작업 잠금 폴더를 만들지 못해 서버를 끄지 않았어요.' };
   if (/\bLOCK_OPEN_FAILED\b/.test(out)) return { ok: false, error: '작업 잠금을 열지 못해 서버를 끄지 않았어요.' };
   if (/\bPOWEROFF_FAILED\b/.test(out)) return { ok: false, error: `끄기 명령이 거절돼 서버를 끄지 않았어요: ${마지막줄(r?.stderr) || `종료 코드 ${r?.code}`}` };
   if (/\bPOWEROFF_ISSUED\b/.test(out) && (r?.code === 0 || r?.code === 255 || r?.code === null)) return { ok: true, summary: '모든 작업 슬롯이 비어 있어 32코어 작업 서버를 껐어요.' };
@@ -429,11 +505,22 @@ async function 안전명령실행(command, { handlers, env = process.env, repoRo
   const id = typeof command?.id === 'string' ? command.id.slice(0, 80) : '';
   const action = typeof command?.action === 'string' ? command.action : '';
   const 시작 = new Date(clock()).toISOString();
-  let 시작됨 = false;
-  const 알림 = () => { if (시작됨) return; 시작됨 = true; try { onBeforeExecute?.(); } catch { /* 기록 실패는 실행을 막지 않는다 */ } };
+  let 시작됨 = false; let 기록실패 = null;
+  // 실행 직전 「실행함」 기록(onBeforeExecute)이 실패하면 예외를 삼키지 않는다 — 실행기가 그 예외로 멈춰 원격 명령 · 도구를 띄우지 않고,
+  // 이 명령은 skipped(서버에 failed로 닫지 않음)로 돌아가 다음 회차에 다시 받는다. 중복 실행 방어 없이 명령이 나가지 않게 한다(GPT GC3)
+  const 알림 = () => {
+    if (시작됨) return;
+    if (기록실패) throw 기록실패;
+    try { onBeforeExecute?.(); } catch (e) {
+      기록실패 = Object.assign(new Error(`실행 기록을 남기지 못해 명령을 실행하지 않았어요: ${e?.message || e}`), { 기록실패: true });
+      throw 기록실패;
+    }
+    시작됨 = true;
+  };
   const 끝 = (status, 덧 = {}) => ({ id, action: Object.hasOwn(명령들, action) ? action : 조종석글(action, 40), status, startedAt: 시작, finishedAt: new Date(clock()).toISOString(),
     resultSummary: 조종석글(덧.resultSummary || '', 한도.summary), errorSummary: 조종석글(덧.errorSummary || '', 한도.summary), started: 시작됨,
-    ...(덧.aborted ? { aborted: true } : {}), ...(덧.fuel ? { fuel: 덧.fuel } : {}) });
+    ...(덧.aborted ? { aborted: true } : {}), ...(덧.fuel ? { fuel: 덧.fuel } : {}), ...(덧.stateWriteFailed ? { stateWriteFailed: true } : {}) });
+  const 기록실패끝 = () => 끝('skipped', { errorSummary: 기록실패?.message || '실행 기록을 남기지 못해 명령을 실행하지 않았어요.', aborted: true, stateWriteFailed: true });
   if (!Object.hasOwn(명령들, action)) return 끝('failed', { errorSummary: 허용안됨글 });
   const 주입 = handlers && typeof handlers[action] === 'function' ? handlers[action] : null;
   if (!주입 && 시험자리인가(env) && action !== 'refresh-fuel') {
@@ -446,37 +533,85 @@ async function 안전명령실행(command, { handlers, env = process.env, repoRo
   const 처리 = 주입 ? (o) => { 알림(); return 주입(o); }
     : 기본처리기들({ env, repoRoot, ...(원격실행 ? { 원격실행 } : {}), ...(도구 ? { 도구실행: 도구 } : {}), 연료옵션 })[action];
   try {
-    const r = await 마감걸기(() => 처리({ env, repoRoot, action, id, 실행옵션 }), 마감ms, '제어 명령이 시간 안에 끝나지 않았어요.', signal);
+    // 바깥 마감은 실행기(프로세스실행 · 주소 조회)의 마감보다 여유를 둔다 — 실행기가 마감 · 중단에 자식을 정리하며 모은 stdout
+    // (예: worker-stop의 POWEROFF_ISSUED)을 먼저 돌려줄 수 있게. 바깥 마감이 먼저 끊으면 끈 서버를 실패로 회신한다(GPT GC4 · 카본 C1)
+    const r = await 여유마감걸기(() => 처리({ env, repoRoot, action, id, 실행옵션 }), 마감ms + 실행여유ms, '제어 명령이 시간 안에 끝나지 않았어요.', signal, 실행여유ms);
+    if (기록실패 && !시작됨) return 기록실패끝();
     if (r?.ok) return 끝('done', { resultSummary: r.summary || `${명령들[action]}을 마쳤어요.`, fuel: r.fuel });
-    return 끝('failed', { errorSummary: r?.busy ? 바쁨글 : (r?.error || '명령이 실패했어요.'), aborted: Boolean(r?.notStarted && !시작됨) });
+    return 끝('failed', { errorSummary: r?.error || (r?.busy ? 바쁨글 : '명령이 실패했어요.'), aborted: Boolean(r?.notStarted && !시작됨) });
   } catch (e) {
+    if (기록실패 && !시작됨) return 기록실패끝();
     // 실제 실행 전(주소 조회 등)에 마감 · 중단으로 멈췄으면 aborted — 부르는 쪽이 「실행함」으로 기록하지 않고 다음 회차에 다시 받는다
     return 끝('failed', { errorSummary: e?.message || e, aborted: !시작됨 && Boolean(signal?.aborted || e?.중단 || e?.마감) });
   }
 }
 
+// 바깥 마감 · 중단이 실행기 안쪽 마감보다 늦게 끊는 여유(GPT GC4 · 카본 C1)
+const 실행여유ms = 1500;
+/** 마감걸기와 같지만 signal이 중단되면 곧바로 거절하지 않고 여유ms 동안 일이 스스로 정리하며 돌아오기를 기다린다 */
+function 여유마감걸기(일, ms, 글, signal, 여유ms = 실행여유ms) {
+  let 타이머; let 여유타이머; let 중단;
+  const 늦음 = new Promise((_, rej) => {
+    타이머 = setTimeout(() => rej(Object.assign(new Error(글), { 마감: true })), ms); 타이머.unref?.();
+    if (signal) {
+      중단 = () => { 여유타이머 = setTimeout(() => rej(Object.assign(new Error('중단됐어요(다음 동기화에 다시).'), { 중단: true })), 여유ms); 여유타이머.unref?.(); };
+      if (signal.aborted) 중단(); else signal.addEventListener?.('abort', 중단, { once: true });
+    }
+  });
+  return Promise.race([Promise.resolve().then(일), 늦음]).finally(() => { clearTimeout(타이머); clearTimeout(여유타이머); if (중단) signal.removeEventListener?.('abort', 중단); });
+}
+
 // ── 동기화 ────────────────────────────────────────────────────────────────
 
+/** 운영 상태 폴더 — SYNK_OPS_STATE_DIR 다음, LOCALAPPDATA보다 먼저 시험 자리 격리를 본다(카본 C4, 승인동기의 로컬앱데이터와 같은 규칙) */
 function 상태폴더(env = process.env) {
   if (env?.SYNK_OPS_STATE_DIR) return path.resolve(env.SYNK_OPS_STATE_DIR);
-  if (env?.LOCALAPPDATA) return path.join(env.LOCALAPPDATA, 'synk', 'ops');
+  const L = 로컬앱데이터(env);
+  if (L) return path.join(L, 'synk', 'ops');
   if (시험자리인가(env)) throw new Error('TEST_NO_STATE_DIR: 시험 자리에서는 LOCALAPPDATA나 SYNK_OPS_STATE_DIR를 주어야 해요.');
   return path.join(os.homedir(), 'AppData', 'Local', 'synk', 'ops');
 }
 
 function 원자쓰기(파일, 글) {
   fs.mkdirSync(path.dirname(파일), { recursive: true });
-  const 임시 = `${파일}.${process.pid}.${Date.now()}.tmp`;
+  const 임시 = `${파일}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
   fs.writeFileSync(임시, 글, 'utf8');
-  fs.renameSync(임시, 파일);
+  try { fs.renameSync(임시, 파일); } catch (e) { try { fs.rmSync(임시, { force: true }); } catch { /* 무시 */ } throw e; }
 }
+/**
+ * 상태 파일을 읽는다. 파일이 없을 때(ENOENT)만 빈 기본값이고, 그 밖의 읽기 오류 · JSON 파싱 오류는 그대로 던진다 —
+ * 부르는 쪽이 기존 파일(이미 실행한 명령 기록)을 빈 판으로 덮어쓰지 않고 멈추게(GPT GC5)
+ */
 function 상태읽기(파일) {
-  try {
-    const v = JSON.parse(fs.readFileSync(파일, 'utf8'));
-    return { updates: Array.isArray(v?.updates) ? v.updates.filter((x) => x && typeof x.id === 'string') : [],
-      done: v?.done && typeof v.done === 'object' ? v.done : {}, lastGeneratedAt: typeof v?.lastGeneratedAt === 'string' ? v.lastGeneratedAt : null };
-  } catch { return { updates: [], done: {}, lastGeneratedAt: null }; }
+  let 글;
+  try { 글 = fs.readFileSync(파일, 'utf8'); } catch (e) {
+    if (e?.code === 'ENOENT') return { updates: [], done: {}, lastGeneratedAt: null };
+    throw Object.assign(new Error(`조종석 상태 파일을 읽지 못했어요: ${e?.code || e?.message || e}`), { 상태못읽음: true });
+  }
+  let v;
+  // UTF-8 BOM은 걷고 읽는다(GE4)
+  try { v = JSON.parse(글.charCodeAt(0) === 0xFEFF ? 글.slice(1) : 글); } catch (e) { throw Object.assign(new Error('조종석 상태 파일이 깨져 있어요(JSON).'), { 상태못읽음: true }); }
+  const 일반 = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+  if (!일반(v)) throw Object.assign(new Error('조종석 상태 파일 꼴이 맞지 않아요.'), { 상태못읽음: true });
+  // 필수 칸 꼴이 틀리면 빈 배열 · 빈 기록으로 덮어쓰지 않고 멈춘다 — 이미 실행한 명령(done)을 잃어 다시 돌리지 않게(GE4)
+  if ((v.updates !== undefined && !Array.isArray(v.updates)) || (v.done !== undefined && !일반(v.done))) {
+    throw Object.assign(new Error('조종석 상태 파일의 updates · done 꼴이 맞지 않아요.'), { 상태못읽음: true });
+  }
+  // done 값 · updates 줄 하나라도 꼴이 틀리면 걸러 내지 않고 멈춘다(GF2). done은 ISO 시각, status는 허용 3종만 받는다(r6 GA15)
+  // 실제 달력 날짜까지 본다(2026-02-30 거절) — 서버 ops-cockpit.mjs의 ISO 검사와 같다(r7 GA12)
+  const 시각꼴 = (s) => {
+    if (typeof s !== 'string' || s.length > 40 || !/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,9})?)?(?:Z|[+-]\d\d:\d\d)$/.test(s)) return false;
+    const d = s.slice(0, 10), t = Date.parse(`${d}T00:00:00Z`);
+    return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d && Number.isFinite(Date.parse(s));
+  };
+  if ((v.done !== undefined && !Object.values(v.done).every(시각꼴))
+    || (v.updates !== undefined && v.updates.some((x) => !일반(x) || typeof x.id !== 'string' || !x.id.trim() || !['running', 'done', 'failed'].includes(x.status)))) {
+    throw Object.assign(new Error('조종석 상태 파일의 updates · done 항목 꼴이 맞지 않아요.'), { 상태못읽음: true });
+  }
+  return { updates: Array.isArray(v?.updates) ? v.updates.filter((x) => x && typeof x.id === 'string') : [],
+    done: v?.done && typeof v.done === 'object' && !Array.isArray(v.done) ? v.done : {}, lastGeneratedAt: typeof v?.lastGeneratedAt === 'string' ? v.lastGeneratedAt : null };
 }
+const 상태못읽음글 = '상태 파일을 읽지 못해 명령 동기화를 보류했어요.';
 function 상태쓰기(파일, 판) {
   // 실행한 명령 id는 최근 200개만 남긴다(같은 명령을 두 번 돌리지 않는 데 쓴다)
   const done = Object.fromEntries(Object.entries(판.done || {}).sort((a, b) => String(b[1]).localeCompare(String(a[1]))).slice(0, 200));
@@ -560,8 +695,25 @@ function 스냅샷짓기({ fuel, servers, commandUpdates = [], 생성ms, clock =
  *   실행: 잠금 → 연료통 · 서버 상태 → 로그인 → sync(밀린 commandUpdates 포함) → pendingCommands 실행(이미 실행한 id는 다시 돌리지 않음) →
  *   결과를 상태 파일에 원자 저장 → 두 번째 sync(결과 + 새 텔레메트리) → finally 로그아웃.
  */
-async function 동기화실행({ env = process.env, repoRoot = 뿌리, connect, dryRun = true, boardFile, creditFn, probeAuto, probeWorker, handlers, 원격실행, 도구실행: 도구,
-  stateFile, 운영상태폴더, clock = () => new Date(), signal, 시간제한ms, timeoutMs = 기본시간ms, logout = !(env || process.env).SYNK_WORKSPACE_SESSION } = {}) {
+/**
+ * 한 번 동기화한다(아래 동기화실행안 참고). 시간제한ms만 주고 바깥 signal이 없으면 안쪽 AbortController로 마감을 걸어
+ * 로그인 · POST · 원격 · 도구 실행기를 실제로 멈춘다 — CLI의 5분 마감 · 분리 실행이 마감 뒤에도 계속 돌지 않게(GE3 · E2)
+ */
+async function 동기화실행(옵션 = {}) {
+  const { signal, 시간제한ms, dryRun = true } = 옵션 || {};
+  if (dryRun || signal || !(Number(시간제한ms) > 0)) return 동기화실행안(옵션);
+  const 안쪽 = new AbortController();
+  const 타이머 = setTimeout(() => 안쪽.abort(), Number(시간제한ms));
+  타이머.unref?.();
+  try { return await 동기화실행안({ ...옵션, signal: 안쪽.signal }); } finally { clearTimeout(타이머); }
+}
+async function 동기화실행안({ env = process.env, repoRoot = 뿌리, connect, dryRun = true, boardFile, creditFn, probeAuto, probeWorker, handlers, 원격실행, 도구실행: 도구,
+  stateFile, 운영상태폴더, clock = () => new Date(), signal, 시간제한ms, timeoutMs = 기본시간ms, logout = !(env || process.env).SYNK_WORKSPACE_SESSION,
+  명령받기 = true, 뒤로명령기동 = false, 뒤로기동 } = {}) {
+  // 명령받기: false — 첫 sync를 pullCommands:false로 보내 판과 밀린 updates만 올린다. 새 원격 명령은 받지도(dispatchedAt 없음) 실행하지도 않는다.
+  //   운영사본.js의 10초 비차단 동기화가 worker-wake 같은 긴 명령을 마감에 잘라 먹지 않게 한다(카본 C1 · GPT GD2)
+  // 뒤로명령기동: true(명령받기: false와 함께) — 잠금을 잡았고 상태 파일이 멀쩡하면(첫 sync 성패와 무관) finally에서 잠금을 푼 뒤 명령 전용 실행(node tools/워크스페이스조종석동기.js --실행, 5분 마감)을
+  //   분리된 뒤 프로세스로 한 번 띄운다. 같은 상태 파일의 OS 잠금이 중복 실행을 막는다. 시험 자리에서는 뒤로기동을 주입했을 때만 부른다
   const 마감 = Number(시간제한ms) > 0 ? Date.now() + Number(시간제한ms) : null;
   const 중단됨 = () => Boolean(signal?.aborted || (마감 !== null && Date.now() >= 마감));
   const 연료옵션 = { ...(boardFile !== undefined ? { boardFile } : {}), ...(creditFn ? { creditFn } : {}), clock };
@@ -576,19 +728,22 @@ async function 동기화실행({ env = process.env, repoRoot = 뿌리, connect, 
     const 판 = 스냅샷짓기({ fuel: 연료(), servers: 서버들, clock });
     return { ok: true, sent: false, bytes: 판.bytes, snapshot: 판.snapshot };
   }
-  if (시험자리인가(env) && typeof connect !== 'function' && String(env?.SYNK_OPS_COCKPIT_SYNC_ALLOW_TEST || '') !== '1') {
+  if (시험자리인가(env) && typeof connect !== 'function') {
     return { ok: false, skipped: true, reason: 'TEST_NO_CONNECT' };
   }
   // stateFile을 주지 않았으면 운영사본.js가 넘긴 운영상태폴더를 먼저 쓴다(카본 D4)
-  const 상태파일 = path.resolve(stateFile || path.join(운영상태폴더 ? path.resolve(운영상태폴더) : 상태폴더(env), 'ws-cockpit-sync.json'));
+  // 뒤 명령 실행 프로세스는 SYNK_OPS_COCKPIT_STATE_FILE로 부른 쪽과 같은 상태 파일(같은 잠금 · done 기록)을 쓴다
+  const 상태파일 = path.resolve(stateFile || (운영상태폴더 ? path.join(path.resolve(운영상태폴더), 'ws-cockpit-sync.json')
+    : env?.SYNK_OPS_COCKPIT_STATE_FILE ? env.SYNK_OPS_COCKPIT_STATE_FILE : path.join(상태폴더(env), 'ws-cockpit-sync.json')));
   const { OS잠금 } = require('./OS잠금.js');
   fs.mkdirSync(path.dirname(상태파일), { recursive: true });
   const 잠금 = OS잠금(상태파일.replace(/\.json$/i, '') + '.lock.sqlite', { 기다림ms: 2000 });
   if (잠금.busy) return { ok: false, skipped: true, reason: 'BUSY' };
-  let ws = null;
+  let ws = null; let 상태손상 = false;
+  let 보냄 = false;   // 첫 /sync가 응답을 받고 수락됐을 때만 true(F1)
   let 직전ms = 0;
   const 다음ms = () => { const 지금 = new Date(clock()).getTime(); const ms = 직전ms && 직전ms - 지금 < 4 * 60_000 ? Math.max(지금, 직전ms + 1) : 지금; 직전ms = ms; return ms; };
-  const 시간끝 = (단계) => ({ ok: false, timeout: true, sent: Boolean(ws), 단계, error: '서버 조종석 동기화 시간제한에 걸려 멈췄어요(다음 동기화에 이어서).' });
+  const 시간끝 = (단계) => ({ ok: false, timeout: true, sent: 보냄, 단계, error: '서버 조종석 동기화 시간제한에 걸려 멈췄어요(다음 동기화에 이어서).' });
   let 연료판 = null; let 서버들 = null;
   // 끌기: false — 결과 회신 전용 두 번째 sync는 pullCommands:false로 보내 그 사이 들어온 새 명령이 실행되지 않은 채
   //   dispatchedAt으로 잠기지 않게 한다(GD4)
@@ -605,19 +760,23 @@ async function 동기화실행({ env = process.env, repoRoot = 뿌리, connect, 
     상태쓰기(상태파일, { ...s, updates: s.updates.filter((x) => !보냄.has(x.id)) });
   };
   try {
-    const 처음 = 상태읽기(상태파일);
+    let 처음;
+    // 상태 파일을 읽지 못하면(ENOENT 밖의 오류 · 깨진 JSON) 무엇도 쓰지 않고 멈춘다 — 이미 실행한 명령 기록을 덮어쓰지 않게(GPT GC5)
+    try { 처음 = 상태읽기(상태파일); } catch (e) { 상태손상 = true; return { ok: false, sent: false, stateUnreadable: true, error: 상태못읽음글, detail: 조종석글(e?.message || e, 200) }; }
     직전ms = Date.parse(처음.lastGeneratedAt) || 0;
     연료판 = 연료();
-    서버들 = await 서버상태수집({ env, probeAuto, probeWorker, timeoutMs, clock });
+    서버들 = await 서버상태수집({ env, probeAuto, probeWorker, timeoutMs, clock, ...(signal ? { signal } : {}) });
     if (중단됨()) return 시간끝('로그인 전');
-    const open = connect || ((o) => require('../작업실예약.js').connect({ ...(signal ? { fetchImpl: (u, i = {}) => fetch(u, { ...i, signal }) } : {}), ...o }));
+    const open = connect || ((o) => require('../작업실예약.js').connect({ ...(signal ? { fetchImpl: 신호fetch(signal) } : {}), ...o }));
     ws = await open(signal ? { signal } : {});
     if (중단됨()) return 시간끝('로그인 뒤');
-    const 첫 = await 보내기(처음.updates);
+    const 첫 = await 보내기(처음.updates, { 끌기: 명령받기 !== false });
     if (!첫.r || 첫.r.ok !== true) throw new Error('서버 조종석 동기화 응답을 확인하지 못했어요.');
+    보냄 = true;
     덜기(첫.판);
-    const 명령목록 = Array.isArray(첫.r.pendingCommands) ? 첫.r.pendingCommands : [];
-    const 실행결과 = [];
+    // 명령받기: false면 서버가 무엇을 돌려줘도 이 회차에는 명령을 실행하지 않는다(뒤 프로세스가 받는다)
+    const 명령목록 = 명령받기 !== false && Array.isArray(첫.r.pendingCommands) ? 첫.r.pendingCommands : [];
+    const 실행결과 = []; const 보류명령 = [];
     for (const c of 명령목록) {
       if (중단됨()) return 시간끝('명령 실행 중');
       if (!c || typeof c.id !== 'string' || !c.id) continue;
@@ -627,68 +786,127 @@ async function 동기화실행({ env = process.env, repoRoot = 뿌리, connect, 
       let 표시함 = false;
       const onBeforeExecute = () => {
         if (표시함) return;
-        표시함 = true;
         const 때 = new Date(clock()).toISOString();
         const s = 상태읽기(상태파일);
         상태쓰기(상태파일, { ...s, done: { ...s.done, [c.id]: 때 },
           updates: [...s.updates.filter((x) => x.id !== c.id), 갱신정리({ id: c.id, status: 'failed', startedAt: 때, finishedAt: 때, errorSummary: '명령을 실행하던 중 PC 동기화가 끊겨 결과를 확인하지 못했어요. 서버 상태를 다시 확인해 주세요.' })] });
+        // 기록이 디스크에 남은 뒤에만 「실행함」이다 — 쓰기가 실패하면 예외가 안전명령실행으로 올라가 실행을 막는다(GPT GC3)
+        표시함 = true;
       };
-      const 남은ms = 마감 === null ? undefined : Math.max(1, 마감 - Date.now());
+      // 실행기 마감은 동기화 마감보다 여유(실행여유ms)만큼 앞에 둔다 — 결과(stdout)를 모아 상태 파일에 남길 시간을 남긴다(GPT GC4 · 카본 C1)
+      const 남은ms = 마감 === null ? undefined : Math.max(1, 마감 - Date.now() - (마감 - Date.now() > 3 * 실행여유ms ? 실행여유ms : 0));
       const r = await 안전명령실행(c, { handlers, env, repoRoot, 원격실행, 도구실행: 도구, 연료옵션, clock, ...(signal ? { signal } : {}), ...(남은ms ? { 남은ms } : {}), onBeforeExecute });
       if (r.fuel) 연료판 = r.fuel;
-      const { fuel: _f, started: _s, aborted: _a, ...갱신 } = r;
+      const { fuel: _f, started: _s, aborted: _a, stateWriteFailed: _w, ...갱신 } = r;
+      // 실행 기록을 남기지 못해 실행하지 않은 명령은 서버에 failed로 닫지 않고 아무것도 남기지 않는다 — 다음 회차가 다시 받는다(GPT GC3)
+      if (r.stateWriteFailed) { 보류명령.push({ id: 갱신.id, action: 갱신.action, status: 'skipped', errorSummary: 갱신.errorSummary }); continue; }
       // 실행하기 전에 멈춘 명령은 아무것도 남기지 않는다 — 서버가 회신 전까지 다시 내려보낸다
       if (!표시함 && r.aborted) { if (중단됨()) return 시간끝('명령 실행 전'); continue; }
-      if (!표시함) { const s0 = 상태읽기(상태파일); 상태쓰기(상태파일, { ...s0, done: { ...s0.done, [c.id]: new Date(clock()).toISOString() } }); }
       실행결과.push(갱신);
+      // done 표시와 결과(updates)를 한 번의 원자 쓰기로 남긴다 — 둘 사이에 끊겨 done만 남고 결과가 사라지지 않게(GC13)
       const s2 = 상태읽기(상태파일);
-      상태쓰기(상태파일, { ...s2, updates: [...s2.updates.filter((x) => x.id !== 갱신.id), 갱신정리(갱신)] });
+      상태쓰기(상태파일, { ...s2, done: 표시함 ? s2.done : { ...s2.done, [c.id]: new Date(clock()).toISOString() },
+        updates: [...s2.updates.filter((x) => x.id !== 갱신.id), 갱신정리(갱신)] });
     }
-    let r2 = null;
+    let r2 = null; let 둘째시도 = false;
     const 남은 = 상태읽기(상태파일).updates;
     if (실행결과.length || 남은.length) {
       if (중단됨()) return 시간끝('두 번째 동기화 전');
-      if (실행결과.some((x) => /^(auto|worker)-/.test(x.action))) 서버들 = await 서버상태수집({ env, probeAuto, probeWorker, timeoutMs, clock });
+      // 2차 상태 수집은 남은 마감 안에서만(2초는 회신 POST 몫으로 남긴다) · 같은 signal로 — 회신이 마감에 먹히지 않게(카본 C3)
+      if (실행결과.some((x) => /^(auto|worker)-/.test(x.action))) {
+        const 남은ms = 마감 === null ? Infinity : 마감 - Date.now();
+        서버들 = await 서버상태수집({ env, probeAuto, probeWorker, timeoutMs: Math.min(timeoutMs, Math.max(1000, 남은ms - 2000)), clock, ...(signal ? { signal } : {}) });
+      }
+      둘째시도 = true;
       try {
         const 둘 = await 보내기(남은, { 끌기: false });
         r2 = 둘.r;
         if (r2?.ok === true) 덜기(둘.판);
       } catch (e) { r2 = { ok: false, error: 조종석글(e?.message || e, 200) }; }
     }
-    // 두 번째(결과 회신) sync가 실패하면 결과는 상태 파일에 남아 다음 회차에 회신되지만, 이번 회차는 실패로 알린다(GD8 · 카본 D7)
+    // 두 번째(결과 회신) sync가 실패하면 결과는 상태 파일에 남아 다음 회차에 회신되지만, 이번 회차는 실패로 알린다(GD8 · 카본 D7).
+    // 응답이 비었으면(null) 회신을 확인하지 못한 것이라 실패다(GPT GC8)
     const second = r2?.error ? r2 : 응답요약(r2);
-    const 둘째실패 = Boolean(r2 && (r2.ok !== true || r2.error));
-    return { ok: !둘째실패, sent: true, bytes: 첫.판.bytes, first: 응답요약(첫.r), second, executed: 실행결과,
+    const 둘째실패 = 둘째시도 && (!r2 || r2.ok !== true || Boolean(r2.error));
+    return { ok: !둘째실패, sent: true, bytes: 첫.판.bytes, first: 응답요약(첫.r), second, executed: 실행결과, ...(보류명령.length ? { deferred: 보류명령 } : {}),
       ...(둘째실패 ? { secondFailed: true, error: `결과 회신(두 번째 동기화)이 실패했어요: ${조종석글(r2?.error || r2?.reason || '응답을 확인하지 못했어요.', 200)} 결과는 다음 동기화에 다시 보내요.` } : {}) };
   } catch (e) {
+    if (e?.상태못읽음) 상태손상 = true;
+    if (e?.상태못읽음) return { ok: false, sent: 보냄, stateUnreadable: true, error: 상태못읽음글, detail: 조종석글(e?.message || e, 200) };
     if (중단됨()) return 시간끝('응답 대기');
-    return { ok: false, sent: Boolean(ws), error: 조종석글(e?.message || e, 300) };
+    return { ok: false, sent: 보냄, error: 조종석글(e?.message || e, 300) };
   } finally {
-    if (ws && logout) { try { await ws.post(경로들.logout, {}); } catch { /* 세션은 서버 기한에 끝난다 */ } }
+    // 로그아웃은 이미 중단됐을 수 있는 동기화 signal을 쓰지 않고 따로 2초 마감으로 보낸다(카본 B1)
+    if (ws && logout) { try { await ws.post(경로들.logout, {}, { signal: AbortSignal.timeout(2000) }); } catch { /* 세션은 서버 기한에 끝난다 */ } }
     잠금.풀기();
+    // 잠금을 푼 뒤에 명령 전용 뒤 프로세스를 한 번 띄운다(카본 C1 · GPT GD2). 실패해도 이 회차 결과는 바꾸지 않는다.
+    // 첫 sync 성공에 묶지 않는다 — 마감 · 네트워크 오류로 첫 sync가 실패해도 5분 마감의 뒤 프로세스가 명령을 받게 한다(R4-P2-3).
+    // 잠금을 잡지 못했으면(BUSY) 여기 오지 않고, 상태 파일을 읽지 못했으면(손상) 뒤 프로세스도 같은 파일에서 멈추므로 띄우지 않는다.
+    // 이 회차가 직접 명령을 받았으면(명령받기 !== false) 띄우지 않는다
+    if (뒤로명령기동 === true && 명령받기 === false && !상태손상 && (typeof 뒤로기동 === 'function' || !시험자리인가(env))) {
+      try { (typeof 뒤로기동 === 'function' ? 뒤로기동 : 기본뒤로기동)({ env, repoRoot, stateFile: 상태파일 }); } catch { /* 다음 회차가 다시 띄운다 */ }
+    }
   }
 }
+
+/** 명령 전용 실행의 전체 마감(worker-wake처럼 긴 명령도 넉넉히 끝나게) */
+const 뒤로마감ms = 5 * 60_000;
+/**
+ * 명령 전용 뒤 프로세스 — node tools/워크스페이스조종석동기.js --실행(CLI가 5분 마감을 건다)을 분리(detached)해 띄우고 기다리지 않는다.
+ * 같은 상태 파일을 쓰게 SYNK_OPS_COCKPIT_STATE_FILE을 넘긴다 — 그 파일의 OS 잠금이 겹친 실행을 BUSY로 막는다
+ */
+function 기본뒤로기동({ env = process.env, repoRoot = 뿌리, stateFile, spawnImpl = spawn } = {}) {
+  const 저장소도구 = path.join(repoRoot, 'tools', '워크스페이스조종석동기.js');
+  const 도구 = fs.existsSync(저장소도구) ? 저장소도구 : path.join(뿌리, 'tools', '워크스페이스조종석동기.js');
+  const 자식 = spawnImpl(process.execPath, [도구, '--실행'], {
+    cwd: path.dirname(path.dirname(도구)), detached: true, stdio: 'ignore', windowsHide: true, shell: false,
+    env: { ...(env || process.env), ...(stateFile ? { SYNK_OPS_COCKPIT_STATE_FILE: stateFile } : {}) },
+  });
+  자식.on?.('error', () => {});
+  자식.unref?.();
+  return { pid: 자식.pid ?? null };
+}
+
+/** 작업실 연결용 fetch — 동기화 마감 signal을 잇되, 로그아웃(/api/logout)은 이미 중단된 그 signal을 다시 쓰지 않고 따로 2초 마감을 건다(카본 B1) */
+const 신호fetch = (signal, fetchImpl = (u, i) => fetch(u, i)) => (u, i = {}) => fetchImpl(u, {
+  ...i, signal: /\/api\/logout(?:[?#]|$)/.test(String(u)) ? AbortSignal.timeout(2000) : signal,
+});
 const 응답요약 = (r) => (r && typeof r === 'object' ? { ok: r.ok === true, stored: r.stored === true, reason: r.reason || '', revision: r.revision ?? null } : null);
 
+/** 시간 초과로 멈춤 신호를 보낸 뒤 안쪽 실행이 잠금을 풀 때까지 기다리는 최대 시간 */
+// /api/logout 2초 마감보다 길게 기다린다(C2)
+const 정리대기ms = 2500;
 /** 운영사본.js 앞뒤에서 부르는 동기화 — 예외를 내지 않고 시간제한ms(기본 10초) 안에 돌아온다 */
-async function 비차단동기화({ env = process.env, 시간제한ms = 10_000, ...옵션 } = {}) {
+async function 비차단동기화({ env = process.env, 시간제한ms = 10_000, 명령받기 = false, 뒤로명령기동 = false, ...옵션 } = {}) {
   try {
     if (String(env?.SYNK_OPS_COCKPIT_SYNC || '').trim().toLowerCase() === 'off') return { ok: true, skipped: true, reason: 'OFF' };
-    if (시험자리인가(env) && typeof 옵션.connect !== 'function' && String(env?.SYNK_OPS_COCKPIT_SYNC_ALLOW_TEST || '') !== '1') return { ok: false, skipped: true, reason: 'TEST_NO_CONNECT' };
+    if (시험자리인가(env) && typeof 옵션.connect !== 'function') return { ok: false, skipped: true, reason: 'TEST_NO_CONNECT' };
     const ac = new AbortController();
-    let 타이머;
+    let 타이머; let 늦었음 = false;
+    const 실행 = 동기화실행({ env, dryRun: false, ...옵션, 명령받기, 뒤로명령기동, signal: ac.signal, 시간제한ms }).catch((e) => ({ ok: false, error: 조종석글(e?.message || e, 300) }));
     const 늦음 = new Promise((res) => {
-      타이머 = setTimeout(() => { ac.abort(); res({ ok: false, timeout: true, error: `서버 조종석 동기화가 ${Math.round(시간제한ms / 1000)}초 안에 끝나지 않았어요.` }); }, 시간제한ms);
+      타이머 = setTimeout(() => { 늦었음 = true; ac.abort(); res({ ok: false, timeout: true, error: `서버 조종석 동기화가 ${Math.round(시간제한ms / 1000)}초 안에 끝나지 않았어요.` }); }, 시간제한ms);
       타이머.unref?.();
     });
     try {
-      return await Promise.race([동기화실행({ env, dryRun: false, ...옵션, signal: ac.signal, 시간제한ms }).catch((e) => ({ ok: false, error: 조종석글(e?.message || e, 300) })), 늦음]);
+      const 먼저 = await Promise.race([실행, 늦음]);
+      if (!늦었음) return 먼저;
+      // 멈춤 신호를 보낸 뒤 곧바로 돌아가지 않고 안쪽 실행이 finally에서 OS 잠금을 풀 때까지 잠깐(정리대기ms) 기다린다(r4).
+      // 그래야 다음 호출이 BUSY로 막히지 않고, Windows에서 잠금 파일이 열린 채 상태 폴더를 지우다 EPERM이 나지 않는다.
+      // 그 안에 끝나면 안쪽 결과를, 아니면 시간 초과 결과를 돌려준다.
+      let 정리타이머;
+      const 정리끝 = new Promise((res) => { 정리타이머 = setTimeout(() => res(null), 정리대기ms); 정리타이머.unref?.(); });
+      try {
+        const 안쪽 = await Promise.race([실행, 정리끝]);
+        return 안쪽 ?? 먼저;
+      } finally { clearTimeout(정리타이머); }
     } finally { clearTimeout(타이머); }
   } catch (e) { return { ok: false, error: 조종석글(e?.message || e, 300) }; }
 }
 
 module.exports = {
   연료통수집, 서버상태수집, 안전명령실행, 동기화실행, 비차단동기화, 스냅샷짓기, 조종석글, 깊이가림, 정지판정, 기본처리기들, 기본원격실행, 도구실행, 프로세스실행,
-  숫자읽기, 남은비율, 보드줄들, 시험막음글, 도구명령들, 일꾼정지원격,
+  기본자동화탐지, 기본뒤로기동, 뒤로마감ms, 신호fetch,
+  숫자읽기, 남은비율, 보드줄들, 시험막음글, 도구명령들, 일꾼정지원격, 상태폴더, 상태읽기, 상태못읽음글, 실행여유ms, 여유마감걸기,
   명령들, 일꾼잠금들, 일꾼정지스크립트, 자동화원격, 경로들, 한도, 바쁨글, 허용안됨글, 서버열쇠, 서버상태옮김, 서버꼴연료, 서버꼴서버들,
 };

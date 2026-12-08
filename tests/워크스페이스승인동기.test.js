@@ -2186,8 +2186,9 @@ test('77. [기능 1] 심볼릭 링크 · 25 MiB 초과 · 빈 파일 · 비지�
 test('78. [기능 4] hit:<entryId> 승인은 후속3편대기.jsonl에 마스킹된 한 줄로 멱등 기록하고, 반려는 파일을 건드리지 않고 확정한다', async (t) => {
   const 판 = 자리(t);
   const 후속 = path.join(판.폴더, 'repo', 'docs', '마케팅', '기획장부', '후속3편대기.jsonl');
+  // 승인은 서버가 3편 기획안(followup.slots)을 실어 보낸 완전한 응답이다(GPT GC7)
   const 결정 = (id, decision, decisionId, feedback = '') => ({ decisionId, id, kind: 'hit-followup', fingerprint: 'f', decision, choiceIndex: null, feedback,
-    decidedAt: '2026-12-07T01:02:03.000Z', decidedBy: 'admin' });
+    decidedAt: '2026-12-07T01:02:03.000Z', decidedBy: 'admin', followup: { title: '원본', slots: [{ slot: 1, label: '1편' }, { slot: 2, label: '2편' }, { slot: 3, label: '3편' }] } });
   // 직접 반영 — 승인 · 중복 승인 · 반려 · 잘못된 결정
   const a = 동기.후속결정반영(결정('hit:post-1', 'approve', 'aaaaaaaa-0000-4000-8000-000000000001', '자막 더 크게 yuho.test@example.com 010-1234-5678'), { env: 판.env, 후속장부: 후속 });
   assert.deepEqual(a, { ok: true, applied: true, status: 'queued' });
@@ -2378,9 +2379,13 @@ test('83. [GC10] 첫 /sync를 먼저 보내 다른 결재를 주고받은 뒤 �
   서버.ws.request = async (method, 경로, o) => { if (method === 'POST') { 사건.push(`upload(결정=${액션항목(판, 가.token).status})`); await new Promise((r) => setTimeout(r, 150)); } return 원래요청(method, 경로, o); };
   const r = await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.deepEqual(사건, ['sync', 'upload(결정=approved)', 'sync:ack'], '첫 sync와 결정 반영이 업로드보다 먼저다');
-  assert.equal(판의시안(서버.syncs[0], 나.token), undefined); assert.equal(판의시안(서버.syncs[1], 나.token).meta.media.length, 1);
+  // 결정 ACK는 업로드를 기다리지 않고 먼저 가고(GD6), 업로드 뒤 미디어를 붙인 판이 한 번 더 간다
+  assert.deepEqual(사건, ['sync', 'sync:ack', 'upload(결정=approved)', 'sync:ack'], '첫 sync · 결정 반영 · ACK가 업로드보다 먼저다');
+  assert.deepEqual(서버.syncs[1].ackIds, ['83838383-0000-4000-8000-000000000001']);
+  assert.equal(판의시안(서버.syncs[0], 나.token), undefined); assert.equal(판의시안(서버.syncs[1], 나.token), undefined);
+  assert.equal(판의시안(서버.syncs[2], 나.token).meta.media.length, 1);
   assert.deepEqual(r.acked, ['83838383-0000-4000-8000-000000000001']);
+  assert.equal(r.second.ok, true); assert.equal(r.third.ok, true);
   // 마감까지 2초 미만이면 업로드를 다음 회차로 미룬다(첫 sync는 그대로 간다)
   const 판2 = 자리(t);
   const 그림2 = path.join(판2.폴더, '미룸.png'); fs.writeFileSync(그림2, 그림바이트('미룸'));
@@ -2437,4 +2442,1064 @@ test('84. [GC3 · GC4] hit: 승인은 원본 entryId(해시로 줄인 id가 아�
   assert.equal(r.ok, true, JSON.stringify(r)); assert.deepEqual(r.acked, ['84848484-0000-4000-8000-000000000004']);
   assert.ok(require('../tools/운영사본.js').남은장부읽기(운영상태2)['docs/마케팅/기획장부/후속3편대기.jsonl']);
   assert.deepEqual(줄들(후속).map((x) => x.entryId), [긴entry, 'post-x']);
+});
+
+// ── 2차 교차 검수(ws-5pillars-pcsync-r2-20261207) 회귀 — 시안 미디어 ─────────────────────────────
+
+test('85. [GPT GC1 · 카본 C2] 첨부 해시는 파일이 없을 때(MISSING)만 경로 기록으로 폴백한다 — 0바이트 · 너무 큼 · 링크는 옛 해시를 쓰지 않는다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '폴백.png'); fs.writeFileSync(그림, 그림바이트('폴백 A'));
+  const 가 = await 시안보내기(판, 'fb1', 그림);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  const 카드 = 판의시안(서버.syncs.at(-1), 가.token);
+  const 캐시판 = () => 동기.미디어캐시읽기(미디어캐시(판));
+  const 기록sha = Object.values(캐시판().paths)[0].sha256;
+  assert.equal(동기.첨부해시하나(그림, 캐시판()), 기록sha);
+  // ① 0바이트로 덮어쓰는 중 — 옛 해시가 아니라 unreadable 표식, 승인 대조는 미룬다(무효로 확정하지 않는다)
+  fs.writeFileSync(그림, '');
+  const 빈 = 동기.첨부해시하나(그림, 캐시판());
+  assert.match(빈, /^unreadable:[0-9a-f]{32}:EMPTY$/); assert.notEqual(빈, 기록sha);
+  const 미룸 = await 승인.외부결정적용({ token: 가.token, decision: 'approve', fingerprint: 카드.fingerprint, decisionId: 'gc1-empty' }, { env: 판.env, 장부: 판.장부 });
+  assert.deepEqual([미룸.ok, 미룸.reason], [false, 'MEDIA_BUSY']);
+  assert.equal(동기.고아무효인가({ id: `pv:${가.token}`, fingerprint: 카드.fingerprint }, { env: 판.env, 시안상태파일: 판.시안상태 }), false);
+  const 서버2 = 가짜미디어서버({ 응답들: [{ pendingDecisions: [{ decisionId: '85858585-0000-4000-8000-000000000001', id: `pv:${가.token}`, kind: 'preview-approval', fingerprint: 카드.fingerprint, decision: 'approve', decidedAt: new Date().toISOString() }] }] });
+  const s2 = await 동기.동기화실행(동기옵션(판, { connect: 서버2.connect }));
+  assert.deepEqual([s2.acked, s2.invalidAcked, s2.deferred.length], [[], [], 1], JSON.stringify(s2));
+  assert.ok(!판의시안(서버2.syncs[0], 가.token), '읽을 수 없는 첨부의 옛 미리보기를 새 지문과 섞어 올리지 않는다');
+  // ② 25 MiB 초과 · 심볼릭 링크 — invalid 표식(옛 승인과 맞지 않는다)
+  fs.truncateSync(그림, 25 * 1024 * 1024 + 1);
+  assert.match(동기.첨부해시하나(그림, 캐시판()), /^invalid:[0-9a-f]{32}:TOO_LARGE$/);
+  if (process.platform !== 'win32') {
+    const 진짜 = path.join(판.폴더, '진짜.png'); fs.writeFileSync(진짜, 그림바이트('폴백 A'));
+    fs.rmSync(그림); fs.symlinkSync(진짜, 그림);
+    assert.match(동기.첨부해시하나(그림, 캐시판()), /^invalid:[0-9a-f]{32}:SYMLINK$/);
+  }
+  // ③ 파일이 디스크에 없을 때만 경로 기록(마지막으로 올린 내용)의 해시를 쓴다
+  fs.rmSync(그림);
+  assert.equal(동기.첨부해시하나(그림, 캐시판()), 기록sha);
+  assert.match(동기.첨부해시하나(path.join(판.폴더, '모르는.png'), 캐시판()), /^missing:/);
+  // ④ 같은 파일을 되살리면 옛 승인이 다시 맞는다
+  fs.writeFileSync(그림, 그림바이트('폴백 A'));
+  const 됨 = await 승인.외부결정적용({ token: 가.token, decision: 'approve', fingerprint: 카드.fingerprint, decisionId: 'gc1-back' }, { env: 판.env, 장부: 판.장부 });
+  assert.equal(됨.ok, true, JSON.stringify(됨));
+});
+
+test('86. [GPT GC1] 올린 미디어(미리보기)와 지문은 같은 바이트 — 업로드 뒤 A → B로 바뀌면 그 판에서 빼고 B를 다시 올릴 대상으로 알린다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '바뀜.png'); fs.writeFileSync(그림, 그림바이트('업로드 A'));
+  const 가 = await 시안보내기(판, 'ab1', 그림);
+  const 서버 = 가짜미디어서버();
+  // 업로드는 파일을 한 번 읽어 그 바이트로 해시 · 업로드 · 경로 기록(fstat 판)을 확정한다
+  const 준비 = await 동기.시안미디어준비({ env: 판.env, 시안상태파일: 판.시안상태, connect: 서버.ws });
+  const 표 = 준비.표;
+  const shaA = require('node:crypto').createHash('sha256').update(그림바이트('업로드 A')).digest('hex');
+  assert.equal(표.get(가.token)[0].sha256, shaA); assert.equal(서버.올림[0].sha, shaA);
+  const 기록 = Object.values(동기.미디어캐시읽기(미디어캐시(판)).paths)[0];
+  const st = fs.statSync(그림);
+  assert.deepEqual([기록.sha256, 기록.size, 기록.mtimeMs, 기록.ctimeMs], [shaA, st.size, st.mtimeMs, st.ctimeMs]);
+  // 업로드 직후 같은 경로가 B로 바뀌었다 — 옛 A 미리보기 + 새 B 지문을 싣지 않는다
+  fs.writeFileSync(그림, 그림바이트('업로드 뒤 바뀐 B'));
+  const 짓기 = (미디어표) => 동기.스냅샷짓기({ env: 판.env, 시안상태파일: 판.시안상태, 전환점검포함: false, 미디어표 });
+  const 섞임 = 짓기(표);
+  assert.equal(섞임.snapshot.items.some((x) => x.id === `pv:${가.token}`), false);
+  assert.deepEqual(섞임.mediaStale, [가.token]);
+  // A가 /sync로 게시된 뒤(GE3 posted) 다시 준비하면 B를 올리고 B의 미리보기 · B의 지문이 함께 오른다
+  동기.토큰게시표시(미디어캐시(판), new Map([[가.token, 표.get(가.token)]]));
+  const 다시 = await 동기.시안미디어준비({ env: 판.env, 시안상태파일: 판.시안상태, connect: 서버.ws });
+  const 맞음 = 짓기(다시.표);
+  const 카드 = 맞음.snapshot.items.find((x) => x.id === `pv:${가.token}`);
+  const shaB = require('node:crypto').createHash('sha256').update(그림바이트('업로드 뒤 바뀐 B')).digest('hex');
+  assert.equal(서버.올림.at(-1).sha, shaB);
+  assert.equal(카드.meta.media[0].id, 서버.올림.at(-1).id);
+  assert.equal(카드.fingerprint, 승인.시안지문(시안항목(판, 가.token), [shaB]));
+  assert.deepEqual(맞음.mediaStale, []);
+  // 동기화 길: 불일치 시안이 남은 채 업로드할 시간이 없으면 미업로드로 센다
+  fs.writeFileSync(그림, 그림바이트('또 바뀐 C'));
+  const 서버2 = 가짜미디어서버();
+  const 기동들 = [];
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 서버2.connect, 시간제한ms: 1500, 트리거: true, 기동: (인자, 옵션) => { 기동들.push({ 인자, 옵션 }); return { unref() {} }; } }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(!판의시안(서버2.syncs[0], 가.token), 'C를 옛 미디어와 섞어 올리지 않는다');
+  assert.equal(기동들.length, 1, '못 올린 C는 백그라운드 업로드로 넘긴다');
+});
+
+test('87. [GPT GB8] 같은 크기 · 같은 수정 시각으로 내용만 바꾼 시안 — 지문이 바뀌고 옛 승인은 막힌다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '같은크기.png');
+  const A = 그림바이트('내용 AAAA'); const B = 그림바이트('내용 BBBB');
+  assert.equal(A.length, B.length);
+  const 고정때 = 1796000000; // 초 단위 — utimes는 밀리초 아래를 잘라 같은 값으로 되돌릴 수 있게 정수로 박는다
+  fs.writeFileSync(그림, A); fs.utimesSync(그림, 고정때, 고정때);
+  const 가 = await 시안보내기(판, 'gb8', 그림);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  const 지문A = 판의시안(서버.syncs.at(-1), 가.token).fingerprint;
+  const 앞 = fs.statSync(그림);
+  fs.writeFileSync(그림, B);
+  fs.utimesSync(그림, 고정때, 고정때);
+  const 뒤 = fs.statSync(그림);
+  assert.deepEqual([뒤.size, 뒤.mtimeMs], [앞.size, 앞.mtimeMs], '크기 · 수정 시각이 같다');
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  const 카드B = 판의시안(서버.syncs.at(-1), 가.token);
+  assert.notEqual(카드B.fingerprint, 지문A, '내용이 바뀌면 지문도 바뀐다');
+  assert.equal(서버.올림.length, 2, 'B를 새로 올렸다');
+  assert.equal(서버.올림[1].sha, require('node:crypto').createHash('sha256').update(B).digest('hex'));
+  const 옛 = await 승인.외부결정적용({ token: 가.token, decision: 'approve', fingerprint: 지문A, decisionId: 'gb8-old' }, { env: 판.env, 장부: 판.장부 });
+  assert.deepEqual([옛.ok, 옛.reason], [false, 'FINGERPRINT_MISMATCH']);
+  assert.equal(시안항목(판, 가.token).status, 'pending');
+});
+
+test('88. [GPT GB9] 실제 작업실 연결 꼴(headers() + fetch) — 바이너리 POST · HEAD에 세션 쿠키 · origin · CSRF 머리를 싣는다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '연결.png'); const 바이트 = 그림바이트('작업실 연결');
+  fs.writeFileSync(그림, 바이트);
+  const 부름 = [];
+  // tools/작업실예약.js의 연결 객체와 같은 꼴: base · origin · cookie · csrf · headers(extra) · fetch(url, init)
+  const ws = {
+    base: 'https://company.example.test', origin: 'https://company.example.test', cookie: 'synk_company_session=세션값', csrf: 'csrf-토큰',
+    headers(extra = {}) { return { cookie: this.cookie, origin: this.origin, 'x-csrf-token': this.csrf || '', ...extra }; },
+    fetch: async (url, init) => {
+      부름.push({ url, method: init.method, headers: { ...init.headers }, body: init.body, redirect: init.redirect, signal: init.signal });
+      if (init.method === 'HEAD') return { status: 200, text: async () => '' };
+      return { status: 201, text: async () => JSON.stringify({ ok: true, media: { id: '88888888-0000-4000-8000-000000000001', kind: 'image', mimeType: 'image/png', byteSize: 바이트.length } }) };
+    },
+  };
+  const 캐시 = path.join(판.폴더, 'cache.json');
+  let 지금 = Date.parse('2026-12-07T03:00:00Z');
+  const r = await 동기.시안미디어올리기(그림, { connect: ws, cacheFile: 캐시, env: 판.env, now: () => 지금 });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.uploaded, true);
+  const 올림 = 부름[0];
+  assert.equal(올림.url, 'https://company.example.test/api/ops-approvals/media'); assert.equal(올림.method, 'POST'); assert.equal(올림.redirect, 'error');
+  assert.deepEqual([올림.headers.cookie, 올림.headers.origin, 올림.headers['x-csrf-token'], 올림.headers['content-type'], 올림.headers['x-file-name']],
+    ['synk_company_session=세션값', 'https://company.example.test', 'csrf-토큰', 'image/png', 'preview.png']);
+  assert.ok(Buffer.isBuffer(올림.body) && 올림.body.equals(바이트), '파일 바이트를 그대로 보낸다');
+  assert.ok(올림.signal, '마감 신호가 붙는다');
+  // 7일이 지나면 HEAD로 살아 있는지 본다 — 같은 인증 머리
+  지금 += 8 * 24 * 3600_000;
+  const h = await 동기.시안미디어올리기(그림, { connect: ws, cacheFile: 캐시, env: 판.env, now: () => 지금 });
+  assert.deepEqual([h.ok, h.cached, h.checked], [true, true, true]);
+  const 머리 = 부름[1];
+  assert.equal(머리.method, 'HEAD'); assert.equal(머리.url, 'https://company.example.test/api/ops-approvals/media/88888888-0000-4000-8000-000000000001');
+  assert.deepEqual([머리.headers.cookie, 머리.headers['x-csrf-token']], ['synk_company_session=세션값', 'csrf-토큰']);
+  assert.equal(머리.body, undefined);
+});
+
+test('89. [GPT GC2] 10초 비차단 회차에서 못 올린 첨부는 미디어만 올리는 detached 자식으로 넘긴다 — 중복 기동은 잠금으로 막는다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '큰시안.png'); fs.writeFileSync(그림, 그림바이트('큰 시안'));
+  const 가 = await 시안보내기(판, 'bg1', 그림);
+  const 기동들 = [];
+  const 기동 = (인자, 옵션) => { 기동들.push({ 인자, 옵션 }); return { on() {}, unref() {} }; };
+  // ① 마감까지 2초가 안 남아 업로드를 건너뛴 회차(dryRun false · 트리거) → 한 번 띄운다
+  const 서버 = 가짜미디어서버();
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 서버.connect, 시간제한ms: 1500, 트리거: true, 기동 }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(서버.올림.length, 0); assert.equal(r.media.remaining, 1);
+  assert.equal(기동들.length, 1); assert.deepEqual(r.media.background, { ok: true, started: true });
+  const { 인자, 옵션 } = 기동들[0];
+  assert.equal(path.basename(인자[0]), '워크스페이스승인동기.js'); assert.ok(인자.includes('--실행') && 인자.includes('--미디어만'));
+  assert.equal(옵션.detached, true); assert.equal(옵션.shell, false); assert.equal(옵션.stdio, 'ignore');
+  // ② 트리거가 아니거나(직접 CLI) 시간이 넉넉하면 띄우지 않는다
+  기동들.length = 0;
+  await 동기.동기화실행(동기옵션(판, { connect: 가짜미디어서버().connect, 시간제한ms: 1500, 기동 }));
+  assert.equal(기동들.length, 0, '트리거가 아니면 띄우지 않는다');
+  // ③ 다른 자식이 미디어 잠금을 쥐고 있으면 띄우지 않는다
+  const ack = 동기.기본ack경로(판.env);
+  const { OS잠금 } = require('../tools/lib/OS잠금.js');
+  const 잠금 = OS잠금(path.join(path.dirname(ack), 'ws-media-upload.lock.sqlite'), { 기다림ms: 0 });
+  assert.deepEqual(동기.미디어뒤로기동({ env: 판.env, ack경로: ack, 기동 }), { ok: true, started: false, reason: 'ALREADY_RUNNING' });
+  assert.equal(기동들.length, 0);
+  assert.equal((await 동기.동기화실행(동기옵션(판, { connect: 가짜미디어서버().connect, 미디어만: true }))).reason, 'BUSY', '자식끼리도 겹치지 않는다');
+  잠금.풀기();
+  // ④ 자식(미디어만): /sync 없이 첨부만 끝까지 올려 캐시에 기록한다 → 다음 회차는 캐시로 바로 카드를 싣는다
+  const 서버2 = 가짜미디어서버();
+  const m = await 동기.동기화실행(동기옵션(판, { connect: 서버2.connect, 미디어만: true, 시간제한ms: 120_000 }));
+  assert.deepEqual([m.ok, m.mediaOnly, m.uploaded, m.remaining], [true, true, 1, 0], JSON.stringify(m));
+  assert.equal(서버2.syncs.length, 0, '판 · 결정은 주고받지 않는다');
+  const 서버3 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버3.connect, 시간제한ms: 1500 }));
+  assert.equal(서버3.올림.length, 0); assert.ok(판의시안(서버3.syncs[0], 가.token)?.meta.media.length === 1, '캐시로 첫 판에 실린다');
+  // 입구: 미리보기(--실행 없음)는 네트워크 0회, 모르는 옵션은 거절
+  assert.equal((await 동기.미디어만입구(['--미디어만', '--ack파일', ack])).reason, 'DRY_RUN');
+  await assert.rejects(() => 동기.미디어만입구(['--실행']), /--미디어만/);
+  await assert.rejects(() => 동기.미디어만입구(['--미디어만', '--모름']), /모르는 옵션/);
+  // 시험 자리에서는 기동 주입 없이 실제 자식을 띄우지 않는다
+  const 서버4 = 가짜미디어서버();
+  fs.writeFileSync(그림, 그림바이트('다시 바뀐 큰 시안'));
+  const r4 = await 동기.동기화실행(동기옵션(판, { connect: 서버4.connect, 시간제한ms: 1500, 트리거: true }));
+  assert.equal(r4.media.background, undefined);
+});
+
+test('90. [GPT GC6] dryRun 미리보기는 미디어 캐시 · 경로 기록을 한 번도 쓰지 않는다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '미리.png'); fs.writeFileSync(그림, 그림바이트('미리보기'));
+  await 시안보내기(판, 'dry1', 그림);
+  await 동기.동기화실행(동기옵션(판, { connect: 가짜미디어서버().connect }));
+  // 경로 기록을 지우고 확인 시각을 낡게 만든다 — 예전에는 미리보기가 경로 기록을 다시 썼다
+  const 캐시 = JSON.parse(fs.readFileSync(미디어캐시(판), 'utf8'));
+  캐시.paths = {};
+  for (const x of Object.values(캐시.entries)) x.checkedAt = '2026-01-01T00:00:00.000Z';
+  fs.writeFileSync(미디어캐시(판), JSON.stringify(캐시));
+  const 앞 = fs.readFileSync(미디어캐시(판), 'utf8'); const 앞때 = fs.statSync(미디어캐시(판)).mtimeMs;
+  const 쓰기 = [];
+  const 원래 = fs.renameSync;
+  t.mock.method(fs, 'renameSync', function (a, b) { if (String(b) === 미디어캐시(판)) 쓰기.push(b); return 원래.call(this, a, b); });
+  const r = await 동기.동기화실행({ env: 판.env, 전환점검포함: false });
+  assert.equal(r.sent, false);
+  assert.ok(r.snapshot.items.length >= 1);
+  assert.deepEqual(쓰기, [], '캐시 파일을 바꿔 끼우지 않았다');
+  assert.equal(fs.readFileSync(미디어캐시(판), 'utf8'), 앞); assert.equal(fs.statSync(미디어캐시(판)).mtimeMs, 앞때);
+});
+
+test('91. [GPT GC7] hit: 후속 승인은 followup.slots가 비었으면 대기열에 적지도 ACK하지도 않고 보류한다', async (t) => {
+  const 판 = 자리(t);
+  const 후속 = path.join(판.폴더, 'repo', 'docs', '마케팅', '기획장부', '후속3편대기.jsonl');
+  const 결정 = (followup) => ({ decisionId: '91919191-0000-4000-8000-000000000001', id: 'hit:post-91', kind: 'hit-followup', fingerprint: 'f', decision: 'approve',
+    decidedAt: '2026-12-07T01:02:03.000Z', decidedBy: 'admin', ...(followup === undefined ? {} : { followup }) });
+  for (const f of [undefined, null, {}, { slots: [] }, { slots: [null, 'x'] }]) {
+    const r = 동기.후속결정반영(결정(f), { env: 판.env, 후속장부: 후속 });
+    assert.deepEqual([r.ok, r.reason], [false, 'FOLLOWUP_INCOMPLETE'], JSON.stringify(f));
+  }
+  assert.equal(fs.existsSync(후속), false);
+  // 동기화 길: 불완전한 응답은 deferred(ack 없음) → 다음 응답에 slots가 오면 기록 · ACK
+  let 차례 = 0; const 받은 = [];
+  const connect = async () => ({ post: async (경로, 몸) => {
+    if (경로 === '/api/logout') return { ok: true };
+    받은.push(JSON.parse(JSON.stringify(몸))); 차례 += 1;
+    if (몸.pullDecisions === false) return { ok: true, stored: true, pendingDecisions: [] };
+    return { ok: true, stored: true, pendingDecisions: [결정(차례 === 1 ? { title: '원본' } : { title: '원본', slots: [{ slot: 1, label: '1편' }, { slot: 2, label: '2편' }, { slot: 3, label: '3편' }] })] };
+  } });
+  const 옵션 = 동기옵션(판, { connect, 후속장부: 후속 });
+  const r1 = await 동기.동기화실행(옵션);
+  assert.deepEqual([r1.acked, r1.deferred.length], [[], 1], JSON.stringify(r1));
+  assert.equal(fs.existsSync(후속), false);
+  const r2 = await 동기.동기화실행(옵션);
+  assert.deepEqual(r2.acked, ['91919191-0000-4000-8000-000000000001']);
+  assert.deepEqual(줄들(후속).map((x) => x.slots.length), [3]);
+});
+
+// ── 공식 교차 검수(GPT GC4~GC9 · GD1 · 카본 C2 · C3 · D1) 회귀 ─────────────────────────────
+
+const 내용해시 = (b) => require('node:crypto').createHash('sha256').update(b).digest('hex');
+/** 시안 항목 칸을 고쳐 쓴다(시험용) */
+function 시안고치기(판, token, 고침) {
+  const 상태 = JSON.parse(fs.readFileSync(판.시안상태, 'utf8'));
+  고침(상태.items[token]);
+  fs.writeFileSync(판.시안상태, JSON.stringify(상태));
+}
+
+test('92. [GPT GC4] 첨부 [A, B]가 [B, A]로 맞바뀌면 순서대로 대조해 그 판에서 뺀다', async (t) => {
+  const 판 = 자리(t);
+  const a = path.join(판.폴더, '첫.png'); const b = path.join(판.폴더, '둘.png');
+  fs.writeFileSync(a, 그림바이트('A 시안')); fs.writeFileSync(b, 그림바이트('B 시안'));
+  const 가 = await 시안보내기(판, 'sw1', a);
+  시안고치기(판, 가.token, (it) => { it.첨부목록 = [a, b]; delete it.첨부해시; });
+  const 서버 = 가짜미디어서버();
+  const 준비 = await 동기.시안미디어준비({ env: 판.env, 시안상태파일: 판.시안상태, connect: 서버.ws });
+  assert.deepEqual(준비.표.get(가.token).map((m) => m.sha256), [내용해시(그림바이트('A 시안')), 내용해시(그림바이트('B 시안'))]);
+  const 짓기 = (표) => 동기.스냅샷짓기({ env: 판.env, 시안상태파일: 판.시안상태, 전환점검포함: false, 미디어표: 표 });
+  assert.ok(짓기(준비.표).snapshot.items.some((x) => x.id === `pv:${가.token}`));
+  // 내용을 맞바꾼다 — 정렬하면 같은 집합이라 예전에는 옛 미리보기 순서를 그대로 실었다
+  fs.writeFileSync(a, 그림바이트('B 시안')); fs.writeFileSync(b, 그림바이트('A 시안'));
+  const 바뀜 = 짓기(준비.표);
+  assert.equal(바뀜.snapshot.items.some((x) => x.id === `pv:${가.token}`), false);
+  assert.deepEqual(바뀜.mediaStale, [가.token]);
+});
+
+test('93. [GPT GC5] 첨부가 [A, A, B]로 겹쳐도 choices[i].mediaId는 원래 자리 파일의 media를 가리키고 서버 정규화를 통과한다', async (t) => {
+  const 판 = 자리(t);
+  const s = await 서버(t);
+  const a = path.join(판.폴더, 'a.png'); const a2 = path.join(판.폴더, 'a2.png'); const b = path.join(판.폴더, 'b.png');
+  fs.writeFileSync(a, 그림바이트('같은 A')); fs.copyFileSync(a, a2); fs.writeFileSync(b, 그림바이트('다른 B'));
+  const 가 = await 시안보내기(판, 'dup5', a);
+  시안고치기(판, 가.token, (it) => { it.첨부목록 = [a, a2, b]; it.후보 = ['A', 'B', 'C']; delete it.첨부해시; });
+  const 미디어서버 = 가짜미디어서버();
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 미디어서버.connect }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(미디어서버.올림.length, 2, '같은 내용은 한 번만 올린다');
+  const idA = 미디어서버.올림.find((x) => x.sha === 내용해시(그림바이트('같은 A'))).id;
+  const idB = 미디어서버.올림.find((x) => x.sha === 내용해시(그림바이트('다른 B'))).id;
+  const 판몸 = 미디어서버.syncs.at(-1);
+  const 카드 = 판의시안(판몸, 가.token);
+  assert.deepEqual(카드.meta.choices.map((c) => [c.index, c.mediaId]), [[0, idA], [1, idA], [2, idB]]);
+  assert.deepEqual(카드.meta.media.map((m) => [m.id, m.label]), [[idA, '시안 1'], [idB, '시안 3']]);
+  const 정규 = s.normalize(판몸, { now: Date.now() });
+  const 정규카드 = 정규.items.find((x) => x.id === `pv:${가.token}`);
+  assert.deepEqual(정규카드.meta.choices.map((c) => c.mediaId), [idA, idA, idB]);
+  // 후보 수와 첨부 수가 다르면 mediaId를 잇지 않는다
+  const 표 = new Map([[가.token, [{ id: idA, kind: 'image', mimeType: 'image/png' }, { id: idA, kind: 'image', mimeType: 'image/png' }, { id: idB, kind: 'image', mimeType: 'image/png' }]]]);
+  const 둘 = 동기.시안항목({ ...시안항목(판, 가.token), 후보: ['A', 'B'] }, { 미디어표: 표 });
+  assert.ok(둘.meta.choices.every((c) => c.mediaId === undefined));
+});
+
+test('94. [GPT GC6] 미디어읽기판 — 링크는 열기 전에 거절하고, 열기 · 읽기 사이 경로 바꿔치기(TOCTOU)는 CHANGED로 막는다', (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '진짜.png'); fs.writeFileSync(그림, 그림바이트('진짜'));
+  const 딴 = path.join(판.폴더, '딴.png');
+  assert.equal(동기.미디어읽기판(그림).버퍼.equals(그림바이트('진짜')), true);
+  // ① 심볼릭 링크(만들 수 없는 환경이면 건너뛴다)
+  const 링크 = path.join(판.폴더, '링크.png');
+  let 링크됨 = true;
+  try { fs.symlinkSync(그림, 링크); } catch { 링크됨 = false; }
+  if (링크됨) {
+    let 오류 = null; const 원래열기 = fs.openSync; let 열림 = 0;
+    fs.openSync = (...a) => { 열림++; return 원래열기(...a); };
+    try { 동기.미디어읽기판(링크); } catch (e) { 오류 = e; } finally { fs.openSync = 원래열기; }
+    assert.equal(오류?.reason, 'SYMLINK'); assert.equal(열림, 0, '링크는 열지도 않는다');
+  } else t.diagnostic('심볼릭 링크를 만들 수 없어 링크 거절 확인은 건너뛴다');
+  // ② lstat 뒤 · 열기 전에 다른 파일로 바꿔치기 → fstat(dev · ino)가 lstat와 달라 CHANGED
+  const 바꿔치기 = (이름, 동작) => {
+    const 원래 = fs[이름]; let 한번 = false;
+    fs[이름] = (...a) => { if (!한번) { 한번 = true; if (이름 === 'readSync') { const n = 원래(...a); 동작(); return n; } 동작(); } return 원래(...a); };
+    return () => { fs[이름] = 원래; };
+  };
+  fs.writeFileSync(딴, 그림바이트('진짜')); // 같은 크기 · 같은 내용이어도 다른 inode
+  let 되돌림 = 바꿔치기('openSync', () => fs.renameSync(딴, 그림));
+  try { assert.throws(() => 동기.미디어읽기판(그림), (e) => e.reason === 'CHANGED'); } finally { 되돌림(); }
+  // ③ 다 읽은 직후 경로를 다른 파일(또는 링크)로 바꿔치기 → 읽은 뒤 lstat가 달라 CHANGED
+  fs.writeFileSync(딴, 그림바이트('가짜'));
+  if (process.platform !== 'win32') {
+    되돌림 = 바꿔치기('readSync', () => fs.renameSync(딴, 그림));
+    try { assert.throws(() => 동기.미디어읽기판(그림), (e) => e.reason === 'CHANGED'); } finally { 되돌림(); }
+    if (링크됨) {
+      const 원본 = path.join(판.폴더, '원본.png'); fs.writeFileSync(원본, 그림바이트('원본'));
+      fs.writeFileSync(그림, 그림바이트('진짜'));
+      되돌림 = 바꿔치기('readSync', () => { fs.rmSync(그림); fs.symlinkSync(원본, 그림); });
+      try { assert.throws(() => 동기.미디어읽기판(그림), (e) => e.reason === 'CHANGED'); } finally { 되돌림(); }
+    }
+  } else {
+    // Windows는 fd가 열린 파일 위로 rename하면 EPERM이라, 읽은 직후 다음 lstat(그림) 한 번만 가로채 사후 lstat 분기를 본다.
+    const 원래lstat = fs.lstatSync; const 원래read = fs.readSync;
+    const 읽은뒤lstat = (가짜) => {
+      let 무장 = false; let 씀 = false;
+      fs.readSync = (...a) => { const n = 원래read(...a); 무장 = true; return n; };
+      fs.lstatSync = (경로, ...a) => {
+        if (무장 && !씀 && path.resolve(String(경로)) === path.resolve(그림)) { 씀 = true; return 가짜(); }
+        return 원래lstat(경로, ...a);
+      };
+      return () => { fs.lstatSync = 원래lstat; fs.readSync = 원래read; return 씀; };
+    };
+    // 다른 파일(다른 inode)로 바뀜
+    되돌림 = 읽은뒤lstat(() => 원래lstat(딴));
+    let 씀 = false;
+    try { assert.throws(() => 동기.미디어읽기판(그림), (e) => e.reason === 'CHANGED'); } finally { 씀 = 되돌림(); }
+    assert.equal(씀, true, '읽은 뒤 lstat를 가로챘다');
+    // 링크로 바뀜
+    되돌림 = 읽은뒤lstat(() => { const 진짜 = 원래lstat(그림); return Object.assign(Object.create(Object.getPrototypeOf(진짜)), 진짜, { isSymbolicLink: () => true }); });
+    try { assert.throws(() => 동기.미디어읽기판(그림), (e) => e.reason === 'CHANGED'); } finally { 씀 = 되돌림(); }
+    assert.equal(씀, true, '읽은 뒤 lstat를 가로챘다');
+    assert.equal(동기.미디어읽기판(그림).버퍼.length > 0, true, '복구 뒤에는 다시 읽힌다');
+  }
+});
+
+test('95. [GPT GC7 · 카본 C2] 시안미디어준비는 미디어만올리기와 같은 OS 잠금을 쥔다 — 바쁘면 올리지도 캐시를 쓰지도 않고, 캐시는 최신 판과 합쳐 쓴다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '잠금.png'); fs.writeFileSync(그림, 그림바이트('잠금 시안'));
+  const 가 = await 시안보내기(판, 'lk1', 그림);
+  const { OS잠금 } = require('../tools/lib/OS잠금.js');
+  const ack = 동기.기본ack경로(판.env);
+  const 잠금 = OS잠금(path.join(path.dirname(ack), 'ws-media-upload.lock.sqlite'), { 기다림ms: 0 });
+  assert.equal(잠금.busy, undefined);
+  const 서버 = 가짜미디어서버();
+  try {
+    const 바쁨 = await 동기.시안미디어준비({ env: 판.env, 시안상태파일: 판.시안상태, connect: 서버.ws });
+    assert.equal(바쁨.busy, true); assert.equal(서버.올림.length, 0); assert.equal(fs.existsSync(미디어캐시(판)), false, '캐시를 쓰지 않는다');
+    // 동기화 길도 같은 잠금을 본다 — 백그라운드 자식이 올리는 동안 겹쳐 올리지 않는다
+    const r = await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+    assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(서버.올림.length, 0);
+    assert.equal(fs.existsSync(미디어캐시(판)), false);
+  } finally { 잠금.풀기(); }
+  const 풀림 = await 동기.시안미디어준비({ env: 판.env, 시안상태파일: 판.시안상태, connect: 서버.ws });
+  assert.equal(풀림.busy, undefined); assert.equal(서버.올림.length, 1); assert.equal(풀림.표.get(가.token).length, 1);
+  // 캐시 합치기: 옛 사본으로 쓰더라도 그 사이 다른 프로세스가 적은 기록을 지우지 않고, 더 늦은 확인 시각이 이긴다
+  const 캐시 = 미디어캐시(판);
+  const 옛 = 동기.미디어캐시읽기(캐시);
+  const [sha0] = Object.keys(옛.entries);
+  const 남 = 동기.미디어캐시읽기(캐시);
+  const 새sha = 'b'.repeat(64);
+  남.entries[새sha] = { id: '95959595-0000-4000-8000-000000000001', kind: 'image', mimeType: 'image/png', byteSize: 3, uploadedAt: '2099-01-01T00:00:00.000Z', checkedAt: '2099-01-01T00:00:00.000Z' };
+  남.entries[sha0].checkedAt = '2099-01-01T00:00:00.000Z';
+  동기.미디어캐시쓰기(캐시, 남);
+  const 내sha = 'c'.repeat(64);
+  옛.entries[내sha] = { id: '95959595-0000-4000-8000-000000000002', kind: 'image', mimeType: 'image/png', byteSize: 4, uploadedAt: '2098-01-01T00:00:00.000Z', checkedAt: '2098-01-01T00:00:00.000Z' };
+  동기.미디어캐시쓰기(캐시, 옛);
+  const 합 = 동기.미디어캐시읽기(캐시);
+  assert.ok(합.entries[새sha] && 합.entries[내sha], '양쪽 기록이 모두 남는다');
+  assert.equal(합.entries[sha0].checkedAt, '2099-01-01T00:00:00.000Z', '더 늦은 확인 시각이 이긴다');
+  assert.equal(Object.keys(합.paths).length, 1, '경로 기록도 잃지 않는다');
+  // 일부러 뺀 기록은 합칠 때 되살리지 않는다
+  assert.equal(동기.미디어캐시빼기(캐시, ['95959595-0000-4000-8000-000000000001']), 1);
+  assert.equal(동기.미디어캐시읽기(캐시).entries[새sha], undefined);
+});
+
+test('96. [카본 C3] 운영상태폴더를 주고 미디어캐시파일을 빼면 캐시는 그 폴더의 ws-media-cache.json이고 백그라운드 자식에도 같은 경로를 넘긴다', async (t) => {
+  const 판 = 자리(t);
+  const 운영 = path.join(판.폴더, '운영상태');
+  const 그림 = path.join(판.폴더, '운영.png'); fs.writeFileSync(그림, 그림바이트('운영 시안'));
+  const 가 = await 시안보내기(판, 'c3a', 그림);
+  const 서버 = 가짜미디어서버();
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 서버.connect, 운영상태폴더: 운영 }));
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(서버.올림.length, 1);
+  const 캐시 = path.join(운영, 'ws-media-cache.json');
+  assert.equal(fs.existsSync(캐시), true); assert.equal(fs.existsSync(미디어캐시(판)), false, '기본 AppData 캐시로 떨어지지 않는다');
+  assert.ok(Object.keys(동기.미디어캐시읽기(캐시).paths).length === 1);
+  // 업로드할 시간이 없는 트리거 회차 → 백그라운드 자식 인자에 같은 캐시 경로
+  const 나그림 = path.join(판.폴더, '운영2.png'); fs.writeFileSync(나그림, 그림바이트('운영 시안 둘'));
+  await 시안보내기(판, 'c3b', 나그림);
+  const 기동들 = [];
+  const 기동 = (인자, 옵션) => { 기동들.push({ 인자, 옵션 }); return { on() {}, unref() {} }; };
+  await 동기.동기화실행(동기옵션(판, { connect: 가짜미디어서버().connect, 운영상태폴더: 운영, 시간제한ms: 1500, 트리거: true, 기동 }));
+  assert.equal(기동들.length, 1);
+  const 인자 = 기동들[0].인자;
+  assert.equal(인자[인자.indexOf('--미디어캐시') + 1], path.resolve(캐시));
+  void 가;
+});
+
+test('97. [GPT GC8] 경로 기록 열쇠는 NFC로 바꾸지 않는다 — NFD 이름과 NFC 이름은 서로 다른 파일이다', async (t) => {
+  if (process.platform === 'darwin') { t.skip('macOS는 파일 시스템이 이름을 정규화한다'); return; }
+  const 판 = 자리(t);
+  const NFD = path.join(판.폴더, '각.png');  // 「각」 NFD(자모 셋)
+  const NFC = NFD.normalize('NFC');
+  assert.notEqual(NFD, NFC);
+  fs.writeFileSync(NFD, 그림바이트('자모 이름')); fs.writeFileSync(NFC, 그림바이트('완성형 이름'));
+  const 가 = await 시안보내기(판, 'nfd1', NFD);
+  const 서버 = 가짜미디어서버();
+  const 준비 = await 동기.시안미디어준비({ env: 판.env, 시안상태파일: 판.시안상태, connect: 서버.ws });
+  assert.equal(준비.표.get(가.token).length, 1);
+  const 열쇠들 = Object.keys(동기.미디어캐시읽기(미디어캐시(판)).paths);
+  // Windows의 경로열쇠는 드라이브 · 경로 대소문자만 소문자로 맞추고 NFD를 NFC로 바꾸지 않는다
+  const 기대열쇠 = process.platform === 'win32' ? path.resolve(NFD).toLowerCase() : path.resolve(NFD);
+  const nfc열쇠 = process.platform === 'win32' ? path.resolve(NFC).toLowerCase() : path.resolve(NFC);
+  assert.deepEqual(열쇠들, [기대열쇠]);
+  assert.notEqual(열쇠들[0], nfc열쇠);
+  // NFC 이름의 파일을 지워도 NFD 시안의 해시는 NFD 파일 그대로다
+  fs.rmSync(NFC);
+  assert.deepEqual(동기.시안첨부해시들(시안항목(판, 가.token), { env: 판.env }), [내용해시(그림바이트('자모 이름'))]);
+});
+
+test('98. [GPT GC9] 첨부가 옮겨지고 경로 기록도 없어 missing: 표식만 남으면 고아 결정을 무효로 확정하지 않는다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '옮김.png'); fs.writeFileSync(그림, 그림바이트('옮길 시안'));
+  const 가 = await 시안보내기(판, 'gc9', 그림);
+  const 지문 = 동기.시안카드지문(시안항목(판, 가.token), { env: 판.env });
+  const d = { id: `pv:${가.token}`, kind: 'preview-approval', fingerprint: 지문, decisionId: '98989898-0000-4000-8000-000000000001' };
+  const 옵션 = { env: 판.env, 시안상태파일: 판.시안상태 };
+  assert.equal(동기.고아무효인가(d, 옵션), false, '같은 파일이면 무효가 아니다');
+  fs.renameSync(그림, path.join(판.폴더, '다른곳.png'));
+  assert.ok(동기.시안첨부해시들(시안항목(판, 가.token), { env: 판.env })[0].startsWith('missing:'));
+  assert.equal(동기.고아무효인가(d, 옵션), false, '옮겨졌을 뿐 바꿔치기 증거가 없다');
+  // 같은 경로에 다른 내용이 있으면(바꿔치기) 여전히 무효다
+  fs.writeFileSync(그림, 그림바이트('바꿔친 시안'));
+  assert.equal(동기.고아무효인가(d, 옵션), true);
+});
+
+test('99. [GPT GD1] --파일 등록 때 첨부 해시를 state에 적고, 첫 동기화 전에 파일이 바뀌었으면 바뀐 시안을 올리지 않는다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '등록.png'); fs.writeFileSync(그림, 그림바이트('등록 A'));
+  const 가 = await 시안보내기(판, 'gd1', 그림);
+  assert.equal(가.ok, true, JSON.stringify(가));
+  assert.deepEqual(시안항목(판, 가.token).첨부해시, [내용해시(그림바이트('등록 A'))]);
+  // 첫 동기화 전에 같은 경로를 B로 바꿨다
+  fs.writeFileSync(그림, 그림바이트('바꿔친 B'));
+  const 서버 = 가짜미디어서버();
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(서버.올림.length, 0, '바뀐 시안은 올리지 않는다');
+  assert.ok(서버.syncs.every((몸) => !판의시안(몸, 가.token)), '판에도 싣지 않는다');
+  assert.ok(r.media.failed.some((x) => x.token === 가.token && x.reason === 'HASH_MISMATCH'), JSON.stringify(r.media));
+  // 등록 때 내용으로 돌려놓으면 올라간다
+  fs.writeFileSync(그림, 그림바이트('등록 A'));
+  const 서버2 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버2.connect }));
+  assert.equal(서버2.올림.length, 1); assert.equal(서버2.올림[0].sha, 내용해시(그림바이트('등록 A')));
+  assert.ok(판의시안(서버2.syncs.at(-1), 가.token)?.meta.media.length === 1);
+});
+
+test('100. [카본 D1] 외부결정적용 — 이미 닫힌 시안은 첨부를 해시하지 않고 곧바로 NOT_PENDING', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '닫힘.png'); fs.writeFileSync(그림, 그림바이트('닫힌 시안'));
+  const 가 = await 시안보내기(판, 'd1', 그림);
+  시안고치기(판, 가.token, (it) => { it.status = 'closed'; it.closedAt = new Date().toISOString(); });
+  let 해시함 = 0;
+  const r = await 승인.외부결정적용({ token: 가.token, decision: 'approve', fingerprint: 'pv:틀린지문', decisionId: 'd1-closed' },
+    { env: 판.env, 장부: 판.장부, _첨부해시들: () => { 해시함++; return ['x'.repeat(64)]; } });
+  assert.deepEqual([r.ok, r.skipped, r.reason, r.status], [false, true, 'NOT_PENDING', 'closed']);
+  assert.equal(해시함, 0, '첨부를 해시하지 않았다');
+});
+
+// ── 4차 설계 검토(Fable 5.2 R4) 회귀 ─────────────────────────────
+
+test('101. [R4-P1-1] 앞선 시안이 같은 경로로 올린 기록이 있어도, 반려 뒤 같은 경로로 재등록한 새 시안의 첫 동기화는 등록 해시와 대조한다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '같은자리.png'); fs.writeFileSync(그림, 그림바이트('시안 A'));
+  const 가 = await 시안보내기(판, 'r4a', 그림);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  assert.equal(서버.올림.length, 1, 'A를 올려 경로 기록이 남았다');
+  const 기록at = Date.parse(Object.values(동기.미디어캐시읽기(미디어캐시(판)).paths)[0].at);
+  assert.ok(Number.isFinite(기록at));
+  // A는 오래전에 반려돼 닫혔다(이 동기화의 미디어 대상이 아니다)
+  const 옛때 = new Date(Date.now() - 30 * 24 * 3600_000).toISOString();
+  시안고치기(판, 가.token, (it) => { it.status = 'closed'; it.closedAt = 옛때; it.decidedAt = 옛때; });
+  // 같은 경로를 B로 바꿔 --파일로 재등록 — 등록 시각(sentAt)은 A 업로드 기록보다 늦다
+  fs.writeFileSync(그림, 그림바이트('시안 B'));
+  const 나 = await 시안보내기(판, 'r4b', 그림);
+  assert.equal(나.ok, true, JSON.stringify(나));
+  시안고치기(판, 나.token, (it) => { it.sentAt = new Date(기록at + 1000).toISOString(); });
+  assert.deepEqual(시안항목(판, 나.token).첨부해시, [내용해시(그림바이트('시안 B'))]);
+  // 첫 동기화 전에 같은 경로를 C로 바꿨다 → HASH_MISMATCH로 막고 C를 올리지 않는다
+  fs.writeFileSync(그림, 그림바이트('바꿔친 C'));
+  const 서버2 = 가짜미디어서버();
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 서버2.connect }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(r.media.failed.some((x) => x.token === 나.token && x.reason === 'HASH_MISMATCH'), JSON.stringify(r.media));
+  assert.ok(!서버2.올림.some((x) => x.sha === 내용해시(그림바이트('바꿔친 C'))), 'C를 올리지 않는다');
+  assert.ok(서버2.syncs.every((몸) => !판의시안(몸, 나.token)), '판에도 싣지 않는다');
+  // 동기화 경고에 다시 등록하라는 안내가 실린다(R4-P2-4)
+  assert.match(동기.동기화경고('시험', r), /시안 파일이 등록 뒤 바뀌어 올리지 않았어요\(1건\)\. 새 시안으로 다시 등록해 주세요\./);
+  // B로 돌려놓으면 정상으로 올라가 판에 실린다
+  fs.writeFileSync(그림, 그림바이트('시안 B'));
+  const 서버3 = 가짜미디어서버();
+  const r3 = await 동기.동기화실행(동기옵션(판, { connect: 서버3.connect }));
+  assert.equal(r3.ok, true, JSON.stringify(r3));
+  assert.ok(!r3.media.failed.length, JSON.stringify(r3.media));
+  assert.deepEqual(서버3.올림.map((x) => x.sha), [내용해시(그림바이트('시안 B'))]);
+  assert.ok(판의시안(서버3.syncs.at(-1), 나.token)?.meta.media.length === 1);
+  assert.equal(동기.동기화경고('시험', r3), '');
+});
+
+test('101-2. [R4-P1-1 · GD2] 이 시안 토큰이 그 자리를 올린 기록(tokens)이 있으면 대조를 생략하고(지문 · 재업로드 규칙이 맡는다), 토큰 기록이 없으면 경로 기록 시각과 상관없이 대조한다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '시각.png'); fs.writeFileSync(그림, 그림바이트('시각 A'));
+  const 가 = await 시안보내기(판, 'r4t', 그림);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  assert.equal(서버.올림.length, 1);
+  // 등록 뒤 이미 한 번 올린 경로 — 그 뒤의 변경은 등록 해시로 막지 않는다
+  fs.writeFileSync(그림, 그림바이트('시각 B'));
+  const 서버2 = 가짜미디어서버();
+  const r2 = await 동기.동기화실행(동기옵션(판, { connect: 서버2.connect }));
+  assert.ok(!r2.media.failed.some((x) => x.reason === 'HASH_MISMATCH'), JSON.stringify(r2.media));
+  assert.equal(서버2.올림.length, 1, '첫 게시 뒤 바뀐 내용은 다시 올린다');
+  // 토큰 기록이 없으면(경로 기록이 최신이어도) 생략하지 않고 대조한다 — 경로 기록 시각은 판정에 쓰지 않는다
+  const 캐시 = 미디어캐시(판); const 날것 = JSON.parse(fs.readFileSync(캐시, 'utf8'));
+  assert.ok(날것.tokens?.[가.token]?.['0'], '토큰 기록이 남았다');
+  for (const v of Object.values(날것.paths)) v.at = new Date(Date.now() + 3600_000).toISOString();
+  delete 날것.tokens;
+  fs.writeFileSync(캐시, JSON.stringify(날것));
+  // ack 상태의 게시 기록(r6 GA3)도 없앤다
+  const ack = 동기.기본ack경로(판.env); const 날ack = JSON.parse(fs.readFileSync(ack, 'utf8'));
+  assert.ok(날ack.postedTokens?.[가.token]?.['0']); delete 날ack.postedTokens; fs.writeFileSync(ack, JSON.stringify(날ack));
+  fs.writeFileSync(그림, 그림바이트('시각 C'));
+  const 서버3 = 가짜미디어서버();
+  const r3 = await 동기.동기화실행(동기옵션(판, { connect: 서버3.connect }));
+  assert.ok(r3.media.failed.some((x) => x.token === 가.token && x.reason === 'HASH_MISMATCH'), JSON.stringify(r3.media));
+});
+
+test('102. [R4-P2-1] 원본이 옮겨지고 경로 기록도 없어 missing:만 남은 시안에 웹 결정이 오면 FINGERPRINT_MISMATCH로 무효화하지 않고 다음 동기화로 미룬다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '옮겨질.png'); fs.writeFileSync(그림, 그림바이트('옮겨질 시안'));
+  const 가 = await 시안보내기(판, 'r4m', 그림);
+  const 지문 = 동기.시안카드지문(시안항목(판, 가.token), { env: 판.env });
+  fs.renameSync(그림, path.join(판.폴더, '딴데.png'));
+  assert.ok(동기.시안첨부해시들(시안항목(판, 가.token), { env: 판.env })[0].startsWith('missing:'));
+  const 미룸 = await 승인.외부결정적용({ token: 가.token, decision: 'approve', fingerprint: 지문, decisionId: 'r4m-1' }, { env: 판.env, 장부: 판.장부 });
+  assert.deepEqual([미룸.ok, 미룸.reason, Boolean(미룸.skipped)], [false, 'MEDIA_BUSY', false]);
+  assert.equal(시안항목(판, 가.token).status, 'pending', '시안은 그대로 대기다');
+  // 동기화 길: ack도 무효 ack도 아니고 보류된다
+  const 서버 = 가짜미디어서버({ 응답들: [{ pendingDecisions: [{ decisionId: '10210210-0000-4000-8000-000000000001', id: `pv:${가.token}`, kind: 'preview-approval', fingerprint: 지문, decision: 'approve', decidedAt: new Date().toISOString() }] }] });
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  assert.deepEqual([r.acked, r.invalidAcked, r.deferred.length], [[], [], 1], JSON.stringify(r));
+  assert.ok(!(서버.syncs.at(-1).invalidAckIds || []).includes('10210210-0000-4000-8000-000000000001'));
+});
+
+test('103. [R4-P2-4] 동기화경고 — HASH_MISMATCH(미디어만 올리기 결과 포함)는 다시 등록 안내를 한 줄 남기고, 다른 경고와 함께면 이어 붙인다', () => {
+  const 실패 = [{ token: 'a', reason: 'HASH_MISMATCH' }, { token: 'b', reason: 'HASH_MISMATCH' }, { token: 'c', reason: 'UPLOAD_FAILED' }];
+  const 안내 = '시안 파일이 등록 뒤 바뀌어 올리지 않았어요(2건). 새 시안으로 다시 등록해 주세요.';
+  assert.equal(동기.동기화경고('앞', { ok: true, media: { failed: 실패 } }), 안내);
+  assert.equal(동기.동기화경고('앞', { ok: true, mediaOnly: true, failed: 실패 }), 안내);
+  assert.equal(동기.동기화경고('앞', { ok: true, first: { stored: false, reason: 'X' }, media: { failed: 실패 } }), `운영 승인함 동기화(앞): 서버가 판을 저장하지 않았다(X) / ${안내}`);
+  assert.equal(동기.동기화경고('앞', { ok: true, media: { failed: [{ reason: 'UPLOAD_FAILED' }] } }), '');
+  assert.equal(동기.동기화경고('앞', { skipped: true, media: { failed: 실패 } }), '');
+});
+
+test('104. [R4-P2-4] 비차단동기화 — 마감에 걸리면 안쪽 실행이 잠금을 풀 때까지 잠깐(정리대기) 기다린 뒤 돌아온다(다른 두 동기화와 같은 꼴)', async (t) => {
+  const 판 = 자리(t);
+  let 정리됨 = false;
+  const connect = async (o) => ({ post: async (경로, _몸, i) => {
+    // 로그아웃은 안쪽 실행의 finally(잠금 풀기 바로 앞)에서 불린다 — 정리가 끝났다는 표식으로 쓴다
+    if (경로 === '/api/logout') { 정리됨 = true; return { ok: true }; }
+    const signal = i?.signal || o?.signal;
+    // 멈춤 신호를 받고도 조금 늦게(150ms) 끝나는 연결 — 그 사이 잠금은 안쪽 실행이 쥐고 있다
+    return new Promise((_res, rej) => { signal?.addEventListener('abort', () => setTimeout(() => rej(new Error('aborted')), 150), { once: true }); });
+  } });
+  const 시작 = Date.now();
+  const r = await 동기.비차단동기화({ ...동기옵션(판, { connect }), 시간제한ms: 200 });
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.ok(Date.now() - 시작 < 2500, '정리대기 안에 돌아온다');
+  assert.equal(정리됨, true, '안쪽 실행이 finally 정리(로그아웃 · 잠금 풀기)를 마친 뒤에 돌아온다');
+  // 돌아온 즉시 동기화 잠금을 기다림 없이 다시 잡을 수 있다
+  const { OS잠금 } = require('../tools/lib/OS잠금.js');
+  const 다시 = OS잠금(동기.기본ack경로(판.env).replace(/\.json$/i, '') + '.lock.sqlite', { 기다림ms: 0 });
+  assert.ok(!다시.busy, '비차단동기화가 돌아온 뒤 잠금이 이미 풀려 있다');
+  다시.풀기();
+});
+
+// ── 5대 기능 교차 검수(GD · GE · D · B) 회귀 ─────────────────────────────
+
+test('105. [GD1 · GE1 · D1] 첨부 해시 순서를 보존한다 — [A, B]와 [B, A]는 다른 지문이고, 시안첨부해시들은 첨부 순서 그대로다', async (t) => {
+  const 판 = 자리(t);
+  const a = path.join(판.폴더, '가.png'); const b = path.join(판.폴더, '나.png');
+  fs.writeFileSync(a, 그림바이트('순서 A')); fs.writeFileSync(b, 그림바이트('순서 B'));
+  const it = { token: '0123456789', 묶음: 'o1', 후보: ['A=가', 'B=나'], seq: 1 };
+  const [hA, hB] = [내용해시(그림바이트('순서 A')), 내용해시(그림바이트('순서 B'))];
+  assert.notEqual(승인.시안지문(it, [hA, hB]), 승인.시안지문(it, [hB, hA]), '맞바뀐 순서는 다른 지문이다');
+  assert.equal(승인.시안지문(it, [hA, hB]), 승인.시안지문(it, [hA, hB]));
+  assert.deepEqual(동기.시안첨부해시들({ ...it, 첨부목록: [b, a] }, { env: 판.env }), [hB, hA]);
+  assert.notEqual(동기.시안카드지문({ ...it, 첨부목록: [a, b] }, { env: 판.env }), 동기.시안카드지문({ ...it, 첨부목록: [b, a] }, { env: 판.env }));
+});
+
+test('106. [GD2] 반려된 A와 같은 경로로 재등록한 B — 등록 뒤 C로 바뀌면 닫힌 A가 C를 올리거나 경로 기록을 덮지 않고, B는 HASH_MISMATCH로 막는다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '공용자리.png'); fs.writeFileSync(그림, 그림바이트('시안 A'));
+  const 가 = await 시안보내기(판, 'gd2a', 그림);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  assert.equal(서버.올림.length, 1);
+  // A는 방금(14일 안) 반려됐다 — 닫힌 시안이라도 최근이면 판에 실리는 대상이다
+  const 지금 = new Date().toISOString();
+  시안고치기(판, 가.token, (it) => { it.status = 'closed'; it.판정 = '반려'; it.closedAt = 지금; it.decidedAt = 지금; });
+  fs.writeFileSync(그림, 그림바이트('시안 B'));
+  const 나 = await 시안보내기(판, 'gd2b', 그림);
+  fs.writeFileSync(그림, 그림바이트('바꿔친 C'));
+  const 서버2 = 가짜미디어서버();
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 서버2.connect }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(서버2.올림.length, 0, '닫힌 A도, 바뀐 B도 C를 올리지 않는다');
+  assert.ok(r.media.failed.some((x) => x.token === 나.token && x.reason === 'HASH_MISMATCH'), JSON.stringify(r.media));
+  const 캐시 = 동기.미디어캐시읽기(미디어캐시(판));
+  assert.deepEqual(Object.values(캐시.paths).map((x) => x.sha256), [내용해시(그림바이트('시안 A'))], '경로 기록은 A 그대로다');
+  assert.equal(캐시.tokens[나.token], undefined);
+  assert.ok(캐시.tokens[가.token]?.['0'], 'A는 자기 토큰 기록만 지닌다');
+});
+
+test('107. [GD3 · D2] B가 첫 업로드 전에 사라지면 같은 경로의 옛 A 미디어(H_A · M_A)를 B에 붙이지 않는다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '사라질자리.png'); fs.writeFileSync(그림, 그림바이트('시안 A'));
+  const 가 = await 시안보내기(판, 'gd3a', 그림);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  const A미디어 = 서버.올림[0].id;
+  const 옛때 = new Date(Date.now() - 30 * 24 * 3600_000).toISOString();
+  시안고치기(판, 가.token, (it) => { it.status = 'closed'; it.closedAt = 옛때; it.decidedAt = 옛때; });
+  fs.writeFileSync(그림, 그림바이트('시안 B'));
+  const 나 = await 시안보내기(판, 'gd3b', 그림);
+  fs.rmSync(그림);
+  const 캐시판 = 동기.미디어캐시읽기(미디어캐시(판));
+  const B = 시안항목(판, 나.token);
+  assert.ok(동기.시안첨부해시들(B, { 캐시판 })[0].startsWith('missing:'), 'H_A를 B의 해시로 쓰지 않는다');
+  assert.equal(동기.워크스페이스시안인가(B, { 캐시판 }), false);
+  const 서버2 = 가짜미디어서버();
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 서버2.connect }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(서버2.syncs.every((몸) => !판의시안(몸, 나.token)), 'B 카드는 판에 오르지 않는다');
+  assert.ok(!JSON.stringify(서버2.syncs).includes(A미디어), 'A 미디어를 어디에도 붙이지 않는다');
+  // 구형 시안(등록 해시 없음)은 경로 기록 폴백을 그대로 쓴다
+  assert.equal(동기.사라진첨부기록(캐시판, 그림, { token: 나.token, 자리: 0, 등록: null })?.media.id, A미디어);
+  assert.equal(동기.사라진첨부기록(캐시판, 그림, { token: 나.token, 자리: 0, 등록: [내용해시(그림바이트('시안 B'))] }), null);
+});
+
+test('108. [D3] 첫 게시가 캐시 히트였던 시안도 토큰 기록이 남아, 그 뒤 파일을 고치면 등록 해시로 막지 않고 다시 올린다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, '캐시자리.png'); fs.writeFileSync(그림, 그림바이트('같은 내용 X'));
+  const 가 = await 시안보내기(판, 'd3a', 그림);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  const 옛때 = new Date(Date.now() - 30 * 24 * 3600_000).toISOString();
+  시안고치기(판, 가.token, (it) => { it.status = 'closed'; it.closedAt = 옛때; it.decidedAt = 옛때; });
+  const 나 = await 시안보내기(판, 'd3b', 그림);
+  const 서버2 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버2.connect }));
+  assert.equal(서버2.올림.length, 0, '같은 내용이라 캐시 히트로 게시했다');
+  assert.ok(동기.미디어캐시읽기(미디어캐시(판)).tokens[나.token]?.['0'], '캐시 히트도 토큰 기록을 남긴다');
+  fs.writeFileSync(그림, 그림바이트('고친 Y'));
+  const 서버3 = 가짜미디어서버();
+  const r3 = await 동기.동기화실행(동기옵션(판, { connect: 서버3.connect }));
+  assert.ok(!r3.media.failed.some((x) => x.reason === 'HASH_MISMATCH'), JSON.stringify(r3.media));
+  assert.deepEqual(서버3.올림.map((x) => x.sha), [내용해시(그림바이트('고친 Y'))]);
+  assert.equal(판의시안(서버3.syncs.at(-1), 나.token)?.meta.media[0].id, 서버3.올림[0].id);
+});
+
+test('109. [GD4] 미디어캐시빼기 — 미디어 업로드 잠금이 바쁘면 지우지 않고(0), 풀리면 내용 · 경로 · 토큰 기록을 모두 지운다', (t) => {
+  const 판 = 자리(t);
+  const 캐시 = 미디어캐시(판);
+  const id = '10910910-0000-4000-8000-000000000001';
+  const media = { id, kind: 'image', mimeType: 'image/png', byteSize: 3 };
+  const sha = 'a'.repeat(64);
+  const 때 = new Date().toISOString();
+  동기.미디어캐시쓰기(캐시, { entries: { [sha]: { ...media, uploadedAt: 때, checkedAt: 때 } },
+    paths: { [path.join(판.폴더, 'x.png').toLowerCase()]: { sha256: sha, size: 3, mtimeMs: 1, ctimeMs: 1, ino: '1', media, at: 때 } } });
+  동기.토큰기록쓰기(캐시, 'abcdef0123', 0, { sha256: sha, media });
+  const 잠금경로 = path.join(판.폴더, 'ws-media-upload.lock.sqlite');
+  const { OS잠금 } = require('../tools/lib/OS잠금.js');
+  const 쥠 = OS잠금(잠금경로, { 기다림ms: 0 });
+  assert.ok(!쥠.busy);
+  try {
+    assert.equal(동기.미디어캐시빼기(캐시, [id], { 잠금경로 }), 0, '잠금이 바쁘면 건너뛴다');
+    assert.ok(JSON.stringify(동기.미디어캐시읽기(캐시)).includes(id));
+  } finally { 쥠.풀기(); }
+  assert.equal(동기.미디어캐시빼기(캐시, [id], { 잠금경로 }), 3);
+  const 뒤 = 동기.미디어캐시읽기(캐시);
+  assert.ok(!JSON.stringify(뒤).includes(id));
+  assert.deepEqual(뒤.tokens, {});
+});
+
+test('110. [GD5] 사전 조회 — 1 MiB 넘는 캐시 파일은 같은 판이면 다시 읽지 않고, 자체 예산이 끝나면 멈춘다', async (t) => {
+  const 판 = 자리(t);
+  const 큰 = path.join(판.폴더, '큰그림.png'); fs.writeFileSync(큰, Buffer.concat([PNG머리, Buffer.alloc(1024 * 1024 + 10, 7)]));
+  const 가 = await 시안보내기(판, 'gd5a', 큰);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  assert.equal(서버.올림.length, 1);
+  const 원래열기 = fs.openSync; let 큰열기 = 0;
+  fs.openSync = function (p, ...남) { if (path.resolve(String(p)) === path.resolve(큰)) 큰열기++; return 원래열기.call(this, p, ...남); };
+  try {
+    const r = await 동기.시안미디어준비({ env: 판.env, 쓰기안함: true });
+    assert.equal(r.표.get(가.token)?.[0]?.id, 서버.올림[0].id);
+    assert.equal(큰열기, 0, '큰 파일을 다시 읽지 않았다');
+  } finally { fs.openSync = 원래열기; }
+  // 캐시에 없는 시안이 여럿이고 읽기가 느려도 예산(40ms)이 끝나면 멈춰 남은 시안을 「남음」으로 센다
+  for (const n of [1, 2, 3, 4]) { const p = path.join(판.폴더, `느림${n}.png`); fs.writeFileSync(p, 그림바이트(`느림 ${n}`)); await 시안보내기(판, `gd5s${n}`, p); }
+  fs.openSync = function (p, ...남) { if (/느림\d\.png$/.test(String(p))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30); return 원래열기.call(this, p, ...남); };
+  try {
+    const 시작 = Date.now();
+    const r = await 동기.시안미디어준비({ env: 판.env, 쓰기안함: true, 사전예산ms: 40 });
+    assert.ok(Date.now() - 시작 < 1000);
+    assert.ok(r.남음 >= 1, JSON.stringify({ 남음: r.남음 }));
+  } finally { fs.openSync = 원래열기; }
+});
+
+test('111. [GD6 · D4] 업로드가 없어도 미디어표가 첫 판과 달라지면(백그라운드 완료 · 캐시 히트) 바뀐 판을 한 번 더 보낸다', async (t) => {
+  const 판 = 자리(t);
+  const 바이트들 = 그림바이트('뒤에서 올린 시안');
+  const 그림 = path.join(판.폴더, '뒤에서끝남.png'); fs.writeFileSync(그림, 바이트들);
+  const 가 = await 시안보내기(판, 'd4a', 그림);
+  const 미리id = '11111111-0000-4000-8000-000000000001';
+  // 첫 sync 응답이 오기 전 백그라운드 자식이 업로드를 마쳐 캐시에 적었다(흉내)
+  const 서버 = 가짜미디어서버({ 응답들: [() => {
+    const 때 = new Date().toISOString();
+    동기.미디어캐시쓰기(미디어캐시(판), { entries: { [내용해시(바이트들)]: { id: 미리id, kind: 'image', mimeType: 'image/png', byteSize: 바이트들.length, uploadedAt: 때, checkedAt: 때 } }, paths: {} });
+    return {};
+  }] });
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(서버.올림.length, 0, '새로 올린 것은 없다(캐시 히트)');
+  assert.equal(서버.syncs.length, 2, '표가 바뀌어 두 번째 판을 보냈다');
+  assert.equal(판의시안(서버.syncs[0], 가.token), undefined);
+  assert.equal(판의시안(서버.syncs[1], 가.token)?.meta.media[0].id, 미리id);
+  // 바뀐 것이 없으면 더 보내지 않는다
+  const 서버2 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버2.connect }));
+  assert.equal(서버2.syncs.length, 1);
+});
+
+test('112. [GD7] 후속 3편 — slots가 정확히 3개이고 번호 1 · 2 · 3과 기획 본문이 모두 있을 때만 queued로 기록한다', (t) => {
+  const 판 = 자리(t);
+  const 후속 = path.join(판.폴더, 'repo', 'docs', '마케팅', '기획장부', '후속3편대기.jsonl');
+  const 결정 = (n, slots) => ({ decisionId: `11211211-0000-4000-8000-00000000000${n}`, id: `hit:gd7-${n}`, kind: 'hit-followup', decision: 'approve', followup: { title: '원본', slots } });
+  const 안됨 = [
+    [{ slot: 1, title: '1편' }, { slot: 2, title: '2편' }],
+    [{ slot: 1, title: '1편' }, { slot: 1, title: '또 1편' }, { slot: 2, title: '2편' }],
+    [{ slot: 1, title: '1편' }, { slot: 2, hook: '훅' }, { slot: 3 }],
+    [{ slot: 1, title: '1편' }, { slot: 2, title: '2편' }, { slot: 3, title: '3편' }, { slot: 4, title: '4편' }],
+    [{ title: '1편' }, { title: '2편' }, { title: '3편' }],
+  ];
+  안됨.forEach((slots, i) => {
+    const r = 동기.후속결정반영(결정(i + 1, slots), { env: 판.env, 후속장부: 후속 });
+    assert.deepEqual([r.ok, r.deferred, r.reason], [false, true, 'FOLLOWUP_INCOMPLETE'], `${i}: ${JSON.stringify(r)}`);
+  });
+  assert.equal(fs.existsSync(후속) ? fs.readFileSync(후속, 'utf8') : '', '');
+  const 됨 = 동기.후속결정반영(결정(9, [{ slot: 2, hook: '질문 훅' }, { slot: 1, title: '1편 제목' }, { slot: 3, angle: '대비 각도' }]), { env: 판.env, 후속장부: 후속 });
+  assert.deepEqual(됨, { ok: true, applied: true, status: 'queued' });
+  assert.equal(줄들(후속).length, 1);
+});
+
+test('R5-1. [GE1 · GF4 · E6] 빈 slots queued 줄은 3슬롯 재전달로 복구 · 첨부 시안 지문 누락은 FINGERPRINT_MISMATCH · 세 번째 판 미저장 경고', async (t) => {
+  const 판 = 자리(t);
+  const 후속 = path.join(판.폴더, 'repo', '후속3편대기.jsonl'); fs.mkdirSync(path.dirname(후속), { recursive: true });
+  fs.writeFileSync(후속, `${JSON.stringify({ entryId: 'post-9', hitId: 'hit:post-9', status: 'queued', slots: [] })}\n`);
+  const d = { decisionId: 'aaaaaaaa-0000-4000-8000-0000000000e1', id: 'hit:post-9', decision: 'approve',
+    followup: { title: '원본', slots: [{ slot: 1, title: '1편' }, { slot: 2, title: '2편' }, { slot: 3, title: '3편' }] } };
+  assert.deepEqual(동기.후속결정반영(d, { env: 판.env, 후속장부: 후속 }), { ok: true, applied: true, status: 'queued', repaired: true });
+  assert.deepEqual(줄들(후속).map((x) => x.slots.length), [3]);
+  assert.equal(동기.후속결정반영(d, { env: 판.env, 후속장부: 후속 }).alreadyApplied, true);
+  const 그림 = path.join(판.폴더, 'f.png'); fs.writeFileSync(그림, 그림바이트('지문 없음'));
+  const 가 = await 시안보내기(판, 'gf4', 그림);
+  for (const fingerprint of [undefined, null, '']) {
+    assert.equal((await 승인.외부결정적용({ token: 가.token, decision: 'approve', fingerprint, decisionId: 'gf4' }, { env: 판.env, 장부: 판.장부 })).reason, 'FINGERPRINT_MISMATCH');
+  }
+  assert.match(동기.동기화경고('t', { ok: true, third: { ok: true, stored: false, reason: 'X' } }), /미디어 판을 서버가 저장하지 않았다/);
+});
+
+test('R5-2. [GE2 · GE3] 올리기만 한 시안은 게시 전 B 변조를 막고, /sync 게시 뒤에는 missingMediaIds로 미디어가 빠져도 posted가 남아 B를 다시 올린다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, 'p.png'); fs.writeFileSync(그림, 그림바이트('게시 A'));
+  const 가 = await 시안보내기(판, 'ge3', 그림);
+  const 서버 = 가짜미디어서버();
+  const 준비 = () => 동기.시안미디어준비({ env: 판.env, 시안상태파일: 판.시안상태, connect: 서버.ws });
+  const 토큰칸 = () => 동기.미디어캐시읽기(미디어캐시(판)).tokens[가.token]?.['0'];
+  await 준비();   // --미디어만과 같은 업로드만 — 아직 게시 전
+  assert.equal(토큰칸().posted, false);
+  fs.writeFileSync(그림, 그림바이트('게시 전 B'));
+  assert.deepEqual((await 준비()).실패.map((x) => x.reason), ['HASH_MISMATCH']);
+  fs.writeFileSync(그림, 그림바이트('게시 A'));
+  assert.equal((await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }))).ok, true);
+  assert.ok(판의시안(서버.syncs[0], 가.token)?.meta.media.length); assert.equal(토큰칸().posted, true);
+  assert.ok(동기.미디어캐시빼기(미디어캐시(판), [토큰칸().media.id]));
+  assert.deepEqual(Object.keys(토큰칸()).sort(), ['at', 'posted', 'sha256'], '게시한 자리는 표시와 해시만 남긴다(r6 GA1)');
+  fs.writeFileSync(그림, 그림바이트('게시 뒤 B'));
+  assert.deepEqual((await 준비()).실패, []);
+  assert.equal(서버.올림.at(-1).sha, 내용해시(그림바이트('게시 뒤 B'))); assert.equal(토큰칸().posted, true);
+});
+
+test('R5-3. [GE4 · E1 · E2] 닫힌 시안 A는 같은 경로를 B가 덮어써도 동결 미디어로 남고, 게시 전 닫힌 시안에는 B 이미지를 붙이지 않는다', async (t) => {
+  const 판 = 자리(t);
+  const p = path.join(판.폴더, 'same.png'); const q = path.join(판.폴더, 'other.png');
+  fs.writeFileSync(p, 그림바이트('닫힐 A')); fs.writeFileSync(q, 그림바이트('안 올린 N'));
+  const 가 = await 시안보내기(판, 'ge4a', p); const 나 = await 시안보내기(판, 'ge4n', q);
+  const 닫기 = (token) => 시안고치기(판, token, (it) => { it.status = 'closed'; it.판정 = '반려'; it.closedAt = new Date().toISOString(); });
+  닫기(나.token);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  const A = 판의시안(서버.syncs.at(-1), 가.token);
+  assert.ok(A?.meta.media.length); assert.equal(서버.올림.length, 1);
+  닫기(가.token);
+  fs.writeFileSync(p, 그림바이트('덮어쓴 B')); fs.writeFileSync(q, 그림바이트('덮어쓴 B'));
+  const 다 = await 시안보내기(판, 'ge4b', p);
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  const 끝 = 서버.syncs.at(-1);
+  assert.ok(판의시안(끝, 다.token)?.meta.media.length, 'B 시안은 새로 올라간다');
+  assert.equal(판의시안(끝, 가.token)?.meta.media[0].id, A.meta.media[0].id, '닫힌 A 카드는 A 미디어 그대로');
+  assert.equal(판의시안(끝, 가.token).fingerprint, A.fingerprint);
+  assert.equal(판의시안(끝, 나.token), undefined, '게시 전 닫힌 시안에 B 이미지를 붙이지 않는다');
+});
+
+test('R5-4. [GE5 · E3 · GE6] 사전 예산이 앞쪽 미캐시 파일에 소진돼도 기게시 시안은 남고, 결재와 missingMediaIds가 함께 오면 결재 ACK가 먼저다', async (t) => {
+  const 판 = 자리(t);
+  const 큰 = path.join(판.폴더, 'big.png'); const 작은 = path.join(판.폴더, 'small.png');
+  const 신규 = await (fs.writeFileSync(큰, 그림바이트('x'.repeat(4 << 20))), 시안보내기(판, 'ge5n', 큰));
+  fs.renameSync(큰, `${큰}.bak`);   // 업로드 회차에는 신규 파일이 없어 기존 시안만 올라간다
+  // 기존 시안은 같은 판 큰 파일(무읽기 1단계)이라 사전 예산과 상관없이 남는다 — 작은 파일은 읽어야 해 예산을 지킨다(r6 GA4)
+  fs.writeFileSync(작은, 그림바이트(`기존 시안${'y'.repeat(2 << 20)}`)); const 기존 = await 시안보내기(판, 'ge5o', 작은);
+  const 서버 = 가짜미디어서버();
+  await 동기.시안미디어준비({ env: 판.env, 시안상태파일: 판.시안상태, connect: 서버.ws });
+  fs.renameSync(`${큰}.bak`, 큰);
+  const 사전 = await 동기.시안미디어준비({ env: 판.env, 시안상태파일: 판.시안상태, 사전예산ms: 1, 쓰기안함: true });
+  assert.ok(사전.표.has(기존.token)); assert.ok(!사전.표.has(신규.token)); assert.ok(사전.남음 >= 1);
+  // GE6
+  fs.rmSync(큰); const 다 = await 액션하나(판); const 결정id = 'abababab-0000-4000-8000-000000000006';
+  const 옛id = 서버.올림[0].id;
+  const 서버2 = 가짜미디어서버({ 응답들: [{ missingMediaIds: [옛id], pendingDecisions: [{ decisionId: 결정id, id: `act:${다.token}`, kind: 'reels-dm', fingerprint: 'plan-1', decision: 'approve' }] }] });
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 서버2.connect }));
+  assert.deepEqual(r.acked, [결정id]); assert.equal(r.media.reuploaded, true);
+  assert.deepEqual(서버2.syncs[1].ackIds, [결정id]);
+  assert.equal(판의시안(서버2.syncs[1], 기존.token)?.meta.media[0].id, 옛id, 'ACK 판은 미디어 재조회 전에 나간다');
+  assert.notEqual(판의시안(서버2.syncs[2], 기존.token).meta.media[0].id, 옛id);
+});
+
+const 닫기 = (판, token) => 시안고치기(판, token, (it) => { it.status = 'closed'; it.판정 = '반려'; it.closedAt = new Date().toISOString(); });
+
+test('R6-1. [GA1 · GA2 · GA5] 게시한 B 미디어만 빠진 닫힌 시안은 A로 되돌아가지 않고, posted 없는 구판 토큰은 미정(undefined)으로 읽고, 구형 닫힌 시안은 옛 paths A를 훔치지 않는다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, 'ga1.png'); fs.writeFileSync(그림, 그림바이트('등록 A'));
+  const 가 = await 시안보내기(판, 'r6ga1', 그림);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  fs.writeFileSync(그림, 그림바이트('게시 B'));
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  assert.equal(서버.올림.length, 2);
+  const [A, B] = 서버.올림;
+  닫기(판, 가.token);
+  assert.ok(동기.미디어캐시빼기(미디어캐시(판), [B.id]));
+  assert.equal(동기.미디어캐시읽기(미디어캐시(판)).tokens[가.token]['0'].sha256, B.sha);
+  assert.equal((await 동기.시안미디어준비({ env: 판.env, 쓰기안함: true })).표.has(가.token), false, '등록 해시 A로 되돌아가지 않는다');
+  // GA2(r7 GA3): posted 칸이 없는 구판 온전 항목은 undefined로 두고 등록 해시 대조로 가린다, 명시적 false는 미게시
+  const 캐시 = 미디어캐시(판); const 날것 = JSON.parse(fs.readFileSync(캐시, 'utf8'));
+  const media = { id: A.id, kind: 'image', mimeType: 'image/png', byteSize: 1 };
+  날것.tokens = { aaaaaaaaaa: { 0: { sha256: A.sha, media } }, bbbbbbbbbb: { 0: { sha256: A.sha, media, posted: false } } };
+  fs.writeFileSync(캐시, JSON.stringify(날것));
+  const 읽음 = 동기.미디어캐시읽기(캐시).tokens;
+  assert.deepEqual([읽음.aaaaaaaaaa['0'].posted, 읽음.bbbbbbbbbb['0'].posted], [undefined, false]);
+  // GA5: 등록 해시 · 토큰 기록이 없는 구형 닫힌 시안 B는 지금 파일을 해시한다 — 같은 경로의 옛 paths A를 붙이지 않는다
+  const q = path.join(판.폴더, 'ga5.png'); fs.writeFileSync(q, 그림바이트('구형 B'));
+  const 나 = await 시안보내기(판, 'r6ga5', q);
+  시안고치기(판, 나.token, (it) => { delete it.첨부해시; });
+  닫기(판, 나.token);
+  동기.미디어캐시쓰기(캐시, { paths: { [path.resolve(q)]: { sha256: A.sha, size: 1, mtimeMs: 1, ctimeMs: 1, ino: '1', media, at: new Date().toISOString() } } });
+  assert.equal((await 동기.시안미디어준비({ env: 판.env, 쓰기안함: true })).표.has(나.token), false);
+  fs.writeFileSync(q, 그림바이트('등록 A'));
+  assert.equal((await 동기.시안미디어준비({ env: 판.env, 쓰기안함: true })).표.get(나.token)?.[0]?.id, A.id, '지금 파일이 A면 A 캐시를 쓴다');
+});
+
+test('R6-2. [GA3 · GA11 · GA13] 미디어 잠금이 바빠도 첫 sync 직후 ack 상태 postedTokens로 게시를 바로 확정하고 결재를 기다리게 하지 않는다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, 'ga3.png'); fs.writeFileSync(그림, 그림바이트('게시 A'));
+  const 가 = await 시안보내기(판, 'r6ga3', 그림);
+  await 동기.시안미디어준비({ env: 판.env, connect: 가짜미디어서버().ws });   // 올리기만(게시 전)
+  const ack = 동기.기본ack경로(판.env);
+  const 쥠 = require('../tools/lib/OS잠금.js').OS잠금(동기.미디어잠금경로(ack), { 기다림ms: 0 });
+  assert.ok(!쥠.busy);
+  try {
+    const 다 = await 액션하나(판); const 결정id = 'abababab-0000-4000-8000-0000000000a3';
+    const 서버 = 가짜미디어서버({ 응답들: [{ pendingDecisions: [{ decisionId: 결정id, id: `act:${다.token}`, kind: 'reels-dm', fingerprint: 'plan-1', decision: 'approve' }] }] });
+    const 시작 = Date.now();
+    const r = await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+    assert.ok(Date.now() - 시작 < 900, '미디어 잠금을 기다리지 않는다');
+    assert.deepEqual(r.acked, [결정id]);
+    assert.ok(판의시안(서버.syncs[0], 가.token)?.meta.media.length);
+    assert.ok(동기.ack판읽기(ack).postedTokens[가.token]['0'], '게시를 ack 상태에 확정했다');
+    assert.equal(동기.미디어캐시읽기(미디어캐시(판)).tokens[가.token]['0'].posted, false, '캐시 미러는 잠금이 풀린 뒤로 미룬다');
+  } finally { 쥠.풀기(); }
+  // ack 게시 기록만으로도 게시 뒤 B는 등록 해시 대조 없이 다시 올린다
+  fs.writeFileSync(그림, 그림바이트('게시 뒤 B'));
+  assert.deepEqual((await 동기.시안미디어준비({ env: 판.env, connect: 가짜미디어서버().ws, ack파일: ack })).실패, []);
+});
+
+test('R6-3. [GA4 · GA7 · GA12 · A1 · A3 · A5] 옛 paths · 토큰 기록이 있어도 덮어써 다시 읽어야 하는 파일은 사전 예산에서 멈춘다', async (t) => {
+  const 판 = 자리(t);
+  const 파일들 = [1, 2, 3, 4].map((n) => path.join(판.폴더, `덮음${n}.png`));
+  for (const [i, p] of 파일들.entries()) { fs.writeFileSync(p, 그림바이트(`처음 ${i}`)); await 시안보내기(판, `r6ga4${i}`, p); }
+  await 동기.시안미디어준비({ env: 판.env, connect: 가짜미디어서버().ws });
+  for (const [i, p] of 파일들.entries()) fs.writeFileSync(p, 그림바이트(`덮어씀 ${i}`));
+  const 원래열기 = fs.openSync;
+  fs.openSync = function (p, ...남) { if (/덮음\d\.png$/.test(String(p))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30); return 원래열기.call(this, p, ...남); };
+  try {
+    const r = await 동기.시안미디어준비({ env: 판.env, 쓰기안함: true, 사전예산ms: 40 });
+    assert.ok(r.남음 >= 1, JSON.stringify({ 남음: r.남음 }));
+  } finally { fs.openSync = 원래열기; }
+});
+
+test('R6-4. [GA10] 슬롯 번호가 [1, 1, 1]인 기존 queued 줄은 불완전으로 보고 정상 [1, 2, 3] 재전달로 복구한다', (t) => {
+  const 판 = 자리(t);
+  const 후속 = path.join(판.폴더, 'repo', '후속3편대기.jsonl'); fs.mkdirSync(path.dirname(후속), { recursive: true });
+  fs.writeFileSync(후속, `${JSON.stringify({ entryId: 'post-r6', hitId: 'hit:post-r6', status: 'queued', slots: [1, 1, 1].map((slot, i) => ({ slot, title: `${i}편` })) })}\n`);
+  const d = (번호) => ({ decisionId: 'aaaaaaaa-0000-4000-8000-0000000000aa', id: 'hit:post-r6', decision: 'approve', followup: { title: '원본', slots: 번호.map((slot) => ({ slot, title: `${slot}편` })) } });
+  assert.equal(동기.후속결정반영(d([1, 1, 2]), { env: 판.env, 후속장부: 후속 }).reason, 'FOLLOWUP_INCOMPLETE');
+  assert.equal(동기.후속결정반영(d([1, 2, 3]), { env: 판.env, 후속장부: 후속 }).repaired, true);
+  assert.deepEqual(줄들(후속).map((x) => x.slots.map((s) => s.slot)), [[1, 2, 3]]);
+});
+
+test('R7-1. [GA2 · GA7] 미디어 잠금이 바빠 캐시 미러를 건너뛰어도 닫힌 시안은 게시한 B로 남고, missingMediaIds 뒤에도 ack 게시 기록이 B 해시를 지킨다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, 'r7ga2.png'); fs.writeFileSync(그림, 그림바이트('등록 A'));
+  const 가 = await 시안보내기(판, 'r7ga2', 그림);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  fs.writeFileSync(그림, 그림바이트('게시 B'));
+  await 동기.시안미디어준비({ env: 판.env, connect: 서버.ws, ack파일: 동기.기본ack경로(판.env) });   // B 올리기만
+  const ack = 동기.기본ack경로(판.env); const B = 서버.올림.at(-1);
+  const 쥠 = require('../tools/lib/OS잠금.js').OS잠금(동기.미디어잠금경로(ack), { 기다림ms: 0 });
+  try { await 동기.동기화실행(동기옵션(판, { connect: 서버.connect })); } finally { 쥠.풀기(); }
+  const 칸 = () => 동기.ack판읽기(ack).postedTokens[가.token]['0'];
+  assert.deepEqual([칸().sha256, 칸().media.id], [B.sha, B.id], 'ack에 { at, sha256, media }를 남긴다');
+  // 캐시 토큰 기록을 옛 A 게시로 되돌려도(미러 건너뜀) 더 늦은 ack 게시 B를 쓴다
+  const 캐시 = 미디어캐시(판); const 날것 = JSON.parse(fs.readFileSync(캐시, 'utf8'));
+  const A = 서버.올림[0]; 날것.tokens[가.token]['0'] = { sha256: A.sha, media: { id: A.id, kind: 'image', mimeType: 'image/png', byteSize: 1 }, at: '2026-01-01T00:00:00.000Z', posted: true };
+  fs.writeFileSync(캐시, JSON.stringify(날것));
+  닫기(판, 가.token);
+  const 표 = async () => (await 동기.시안미디어준비({ env: 판.env, 쓰기안함: true, ack파일: ack })).표.get(가.token)?.[0];
+  assert.deepEqual([(await 표())?.id, (await 표())?.sha256], [B.id, B.sha], '닫힌 시안이 A로 되돌아가지 않는다');
+  // 서버가 B를 잃었다 — 잠금이 바빠 캐시는 못 고쳐도 ack에서 media만 빼고 B 해시는 남긴다
+  const 쥠2 = require('../tools/lib/OS잠금.js').OS잠금(동기.미디어잠금경로(ack), { 기다림ms: 0 });
+  try { await 동기.동기화실행(동기옵션(판, { connect: 가짜미디어서버({ 응답들: [{ missingMediaIds: [B.id] }] }).connect })); } finally { 쥠2.풀기(); }
+  assert.deepEqual([칸().sha256, 칸().media], [B.sha, undefined]);
+  assert.notEqual((await 표())?.id, A.id, '미디어가 빠져도 A로 되돌아가지 않는다');
+});
+
+test('R7-2. [GA3 · GA10] posted 없는 구판 --미디어만 A 캐시는 게시가 아니라 B 변조를 HASH_MISMATCH로 막고, 구판 B 게시 캐시는 통과한다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, 'r7ga3.png'); fs.writeFileSync(그림, 그림바이트('등록 A'));
+  const 가 = await 시안보내기(판, 'r7ga3', 그림);
+  const 서버 = 가짜미디어서버();
+  await 동기.시안미디어준비({ env: 판.env, connect: 서버.ws });
+  const 캐시 = 미디어캐시(판); const 구판으로 = (sha) => {
+    const 날것 = JSON.parse(fs.readFileSync(캐시, 'utf8')); const x = 날것.tokens[가.token]['0'];
+    delete x.posted; x.sha256 = sha; fs.writeFileSync(캐시, JSON.stringify(날것));
+  };
+  구판으로(내용해시(그림바이트('등록 A')));
+  fs.writeFileSync(그림, 그림바이트('변조 B'));
+  assert.deepEqual((await 동기.시안미디어준비({ env: 판.env, connect: 서버.ws })).실패.map((x) => x.reason), ['HASH_MISMATCH']);
+  구판으로(내용해시(그림바이트('구판 게시 B')));   // 구판에서 등록 A와 다른 B를 올린 기록 = 게시한 B
+  assert.deepEqual((await 동기.시안미디어준비({ env: 판.env, connect: 서버.ws })).실패, []);
+});
+
+test('R7-3. [GA4 · GA5 · GA6 · A2] 1단계는 캐시를 한 번만 읽고, 앞쪽 느린 수정본이 있어도 변경 없는 1 MiB 이하 기게시 · --미디어만 시안을 무읽기로 확보한다', async (t) => {
+  const 판 = 자리(t);
+  const 파일 = (n, 덧) => { const p = path.join(판.폴더, `r7a2-${n}.png`); fs.writeFileSync(p, 그림바이트(덧)); return p; };
+  const 느림 = 파일('slow', '느린 A'); const 느린시안 = await 시안보내기(판, 'r7a2s', 느림);
+  const 게시들 = []; for (let i = 0; i < 4; i++) 게시들.push(await 시안보내기(판, `r7a2p${i}`, 파일(`p${i}`, `기게시 ${i}`)));
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  const 올림만 = await 시안보내기(판, 'r7a2m', 파일('m', '미디어만'));
+  await 동기.시안미디어준비({ env: 판.env, connect: 서버.ws });
+  assert.equal(동기.미디어캐시읽기(미디어캐시(판)).tokens[올림만.token]['0'].posted, false);
+  fs.writeFileSync(느림, 그림바이트('느린 수정본 B'));
+  const 캐시 = 미디어캐시(판); let 캐시읽음 = 0;
+  const 원래 = { open: fs.openSync, read: fs.readFileSync };
+  fs.openSync = function (p, ...남) { if (String(p) === 느림) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60); return 원래.open.call(this, p, ...남); };
+  fs.readFileSync = function (p, ...남) { if (String(p) === 캐시) 캐시읽음++; return 원래.read.call(this, p, ...남); };
+  let r;
+  try { r = await 동기.시안미디어준비({ env: 판.env, 쓰기안함: true, 사전예산ms: 20, ack파일: 동기.기본ack경로(판.env) }); } finally { Object.assign(fs, { openSync: 원래.open, readFileSync: 원래.read }); }
+  for (const x of [...게시들, 올림만]) assert.ok(r.표.has(x.token), x.token);
+  assert.ok(!r.표.has(느린시안.token));
+  assert.ok(캐시읽음 <= 3, `캐시 읽기 ${캐시읽음}회`);
+});
+
+test('R8-1. [GA11 · GA15] B 게시 뒤 --미디어만이 옛 A를 더 늦은 시각으로 캐시에 적어도 닫힌 시안은 ack 게시 B를 지키고, B 미디어가 빠져도 A로 되돌아가지 않는다', async (t) => {
+  const 판 = 자리(t);
+  const 그림 = path.join(판.폴더, 'r8ga11.png'); fs.writeFileSync(그림, 그림바이트('등록 A'));
+  const 가 = await 시안보내기(판, 'r8ga11', 그림);
+  const 서버 = 가짜미디어서버();
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  fs.writeFileSync(그림, 그림바이트('게시 B'));
+  const ack = 동기.기본ack경로(판.env);
+  await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
+  const A = 서버.올림[0]; const B = 서버.올림.at(-1); assert.notEqual(A.sha, B.sha);
+  const 칸 = () => 동기.ack판읽기(ack).postedTokens[가.token]['0'];
+  assert.equal(칸().sha256, B.sha);
+  // --미디어만이 옛 A를 ack보다 늦은 시각으로 캐시 토큰 기록에 적었다
+  const 캐시 = 미디어캐시(판); const 날것 = JSON.parse(fs.readFileSync(캐시, 'utf8'));
+  날것.tokens[가.token]['0'] = { sha256: A.sha, media: { id: A.id, kind: 'image', mimeType: 'image/png', byteSize: 1 }, at: '2099-01-01T00:00:00.000Z', posted: false };
+  fs.writeFileSync(캐시, JSON.stringify(날것));
+  닫기(판, 가.token);
+  const 표 = async () => (await 동기.시안미디어준비({ env: 판.env, 쓰기안함: true, ack파일: ack })).표.get(가.token)?.[0];
+  assert.deepEqual([(await 표())?.id, (await 표())?.sha256], [B.id, B.sha], '늦은 캐시 A가 ack 게시 B를 덮지 않는다');
+  const 쥠 = require('../tools/lib/OS잠금.js').OS잠금(동기.미디어잠금경로(ack), { 기다림ms: 0 });
+  try { await 동기.동기화실행(동기옵션(판, { connect: 가짜미디어서버({ 응답들: [{ missingMediaIds: [B.id] }] }).connect })); } finally { 쥠.풀기(); }
+  assert.deepEqual([칸().sha256, 칸().media], [B.sha, undefined]);
+  const 뒤 = await 표();
+  assert.notEqual(뒤?.id, A.id, 'B 미디어가 빠져도 캐시의 옛 A로 되돌아가지 않는다');
+  if (뒤) assert.equal(뒤.sha256, B.sha);
+});
+
+test('R8-2. [GA4] 2단계는 기게시 시안을 올리기만 한 큰 수정본보다 먼저 본다 — 수정본이 사전 예산을 먼저 쓰지 못한다', async (t) => {
+  const 판 = 자리(t);
+  const 파일 = (n, 덧) => { const p = path.join(판.폴더, `r8ga4-${n}.png`); fs.writeFileSync(p, 그림바이트(덧)); return p; };
+  const 큰 = 파일('m', '올리기만 A'); const 올림만 = await 시안보내기(판, 'r8ga4m', 큰);   // 상태 순서상 앞
+  const 작은 = 파일('p', '기게시'); const 게시 = await 시안보내기(판, 'r8ga4p', 작은);
+  const 서버 = 가짜미디어서버();
+  await 동기.시안미디어준비({ env: 판.env, connect: 서버.ws });
+  const 캐시 = 미디어캐시(판); const 날것 = JSON.parse(fs.readFileSync(캐시, 'utf8'));
+  날것.tokens[게시.token]['0'].posted = true; fs.writeFileSync(캐시, JSON.stringify(날것));
+  assert.equal(동기.미디어캐시읽기(캐시).tokens[올림만.token]['0'].posted, false);
+  // 둘 다 1단계에서 읽어야 한다 — 기게시는 내용 그대로 시각만, 올리기만 한 쪽은 2 MiB 수정본
+  const 뒤시각 = new Date(Date.now() + 5000); fs.utimesSync(작은, 뒤시각, 뒤시각);
+  fs.writeFileSync(큰, 그림바이트(`수정본 B${'z'.repeat(2 << 20)}`));
+  const 원래 = fs.openSync;
+  fs.openSync = function (p, ...남) { if (String(p) === 큰) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 80); return 원래.call(this, p, ...남); };
+  let r;
+  try { r = await 동기.시안미디어준비({ env: 판.env, 쓰기안함: true, 사전예산ms: 30 }); } finally { fs.openSync = 원래; }
+  assert.ok(r.표.has(게시.token), '기게시 시안이 먼저 처리돼 남는다');
+  assert.ok(!r.표.has(올림만.token));
 });

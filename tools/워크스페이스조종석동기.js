@@ -4,7 +4,7 @@
  * 워크스페이스 「AI 연료통과 서버 조종석」 동기화(2026-12-07, 설계 docs/설계_워크스페이스_5대생산성_20261207.md 5절).
  *
  *   node tools/워크스페이스조종석동기.js [--미리보기]   올릴 연료통 판만 만들어 보인다(기본, 로그인 · 네트워크 · 서버 탐지 0회)
- *   node tools/워크스페이스조종석동기.js --실행         연료통 · 서버 상태를 올리고 받은 제어 명령(닫힌 7종)을 실행해 결과를 회신한다
+ *   node tools/워크스페이스조종석동기.js --실행         연료통 · 서버 상태를 올리고 받은 제어 명령(닫힌 7종)을 실행해 결과를 회신한다(전체 5분 마감)
  *   공통: --json
  * 끝 코드: 0 됨(건너뜀 포함) · 1 실패 · 2 쓰는 법
  */
@@ -40,7 +40,8 @@ function 사람글(r, o) {
 async function main(argv = process.argv.slice(2), { out = console.log, err = console.error, 동기화 = 동기.동기화실행 } = {}) {
   let o;
   try { o = 인자(argv); } catch (e) { err(e.message); return 2; }
-  const r = await 동기화({ dryRun: !o.실행 });
+  // --실행은 전체 5분 마감을 건다 — 운영사본.js가 띄운 명령 전용 뒤 프로세스가 worker-wake 같은 긴 명령도 끝까지 돌리되 끝없이 매달리지 않게
+  const r = await 동기화({ dryRun: !o.실행, ...(o.실행 ? { 시간제한ms: 동기.뒤로마감ms } : {}) });
   out(o.json ? JSON.stringify(r, null, 2) : 사람글(r, o));
   return (r.ok && !r.secondFailed) || r.skipped ? 0 : 1;
 }

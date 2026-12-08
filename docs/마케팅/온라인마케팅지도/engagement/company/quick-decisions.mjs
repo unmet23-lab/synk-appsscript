@@ -14,7 +14,8 @@
 //   다중 후보 시안은 choose 본문을 choices[].body로 싣는다.
 
 export const QUICK_DECISION_SOURCES=Object.freeze(['opsApprovals','tipShares','collected','rsiHealth']);
-export const QUICK_DECISION_LIMITS=Object.freeze({items:40,collected:8,rsiHealth:8,title:200,summary:500,detail:1500});
+// 수집 자료 · 시스템 제안도 덱 상한(40장)까지 후보를 뽑는다(B1 · GB1). 기본 조회는 40장 안에서 라운드 로빈하고, ?source=로 콕 집으면 40장까지 준다.
+export const QUICK_DECISION_LIMITS=Object.freeze({items:40,collected:40,rsiHealth:40,title:200,summary:500,detail:1500});
 // 화면 · 주소(?source=)의 짧은 이름과 서버 출처 이름.
 export const QUICK_DECISION_SOURCE_PARAMS=Object.freeze({'ops-approvals':'opsApprovals','tip-shares':'tipShares',collected:'collected','rsi-health':'rsiHealth'});
 const SOURCE_HREF=Object.freeze({opsApprovals:'/?tab=ops-approvals',tipShares:'/?tab=tips',collected:'/?tab=collected',rsiHealth:'/?tab=rsi'});
@@ -26,6 +27,16 @@ export const quickDecisionError=(message,status,code)=>Object.assign(new Error(m
 const plain=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const str=(value,max)=>{const out=typeof value==='string'?value:'';return out.length>max?out.slice(0,max-3)+'...':out;};
 const timeOf=value=>{const ms=Date.parse(typeof value==='string'?value:'');return Number.isFinite(ms)?ms:null;};
+// 수집 자료의 적용 판단(take)은 글이거나 { where, how, cost } · { target, method, cost } 같은 객체다(GB3).
+// 객체면 안의 글 값을 쉼표로 이어 읽을 수 있게 만든다(가운뎃점 · 줄표는 쓰지 않는다).
+const TAKE_ORDER=['target','where','method','how','gain','cost','risk','note'];
+function takeText(take){
+  if(typeof take==='string')return take;
+  if(!plain(take))return '';
+  const keys=[...TAKE_ORDER.filter(key=>Object.hasOwn(take,key)),...Object.keys(take).filter(key=>!TAKE_ORDER.includes(key))];
+  return keys.map(key=>take[key]).filter(value=>typeof value==='string'||typeof value==='number')
+    .map(value=>String(value).replace(/[·•∙⋅]/g,' ').replace(/[—–―]/g,'-').replace(/\s+/g,' ').trim()).filter(Boolean).join(', ');
+}
 
 // 운영 승인함의 부정 결정 라벨을 숨기지 않고 실제 결과로 적는다(GA2 · CA2).
 function opsNoLabel(item){
@@ -77,7 +88,7 @@ function fromTipShares(data){
 }
 
 // 수집 자료: 판단 전이고 걸러짐 · 지남이 아닌 줄. 공모전 마감이 오늘 이후인 줄을 마감 임박순으로 먼저, 나머지는 새로 들어온 순.
-function fromCollected(views,todayKst){
+function fromCollected(views,todayKst,limit=QUICK_DECISION_LIMITS.collected){
   const rows=[];
   for(const view of views){
     if(!view?.canDecide)continue;
@@ -95,11 +106,11 @@ function fromCollected(views,todayKst){
     if(!da&&db)return 1;
     return seenOf(b)-seenOf(a);
   });
-  const cards=rows.slice(0,QUICK_DECISION_LIMITS.collected).map(({section,row})=>{
+  const cards=rows.slice(0,limit).map(({section,row})=>{
     const base={section,id:row.id};
     const facts=Array.isArray(row.facts)?row.facts.filter(plain).slice(0,6).map(fact=>`${fact.label||''}: ${fact.value||''}`):[];
     const card={key:`collected:${section}:${row.id}`,source:'collected',kind:section,id:row.id,title:str(row.title,QUICK_DECISION_LIMITS.title),
-      summary:str(row.summary||row.take||'',QUICK_DECISION_LIMITS.summary),detail:str(facts.join('\n'),QUICK_DECISION_LIMITS.detail),
+      summary:str((typeof row.summary==='string'&&row.summary)||takeText(row.take),QUICK_DECISION_LIMITS.summary),detail:str(facts.join('\n'),QUICK_DECISION_LIMITS.detail),
       badge:COLLECTED_LABELS[section]||'수집 자료',href:`${SOURCE_HREF.collected}&section=${encodeURIComponent(section)}`,
       okLabel:'써 볼 것',noLabel:'안 씀',multiChoice:false,payload:base,
       decide:{method:'POST',url:`/api/collected/${encodeURIComponent(section)}/decision`,ok:{id:row.id,status:'써 볼 것'},no:{id:row.id,status:'안 씀'}}};
@@ -110,12 +121,12 @@ function fromCollected(views,todayKst){
   return {total:rows.length,cards};
 }
 
-// 시스템 건강: 판단 전 제안. 최근에 본 제안부터 8건.
-function fromRsiHealth(data){
+// 시스템 건강: 판단 전 제안. 최근에 본 제안부터 limit건(기본 40, B1).
+function fromRsiHealth(data,limit=QUICK_DECISION_LIMITS.rsiHealth){
   if(!data?.canDecide)return {total:0,cards:[]};
   const proposals=(Array.isArray(data.proposals)?data.proposals:[]).filter(item=>plain(item)&&!item.decision);
   proposals.sort((a,b)=>String(b.seenAt||'').localeCompare(String(a.seenAt||'')));
-  const cards=proposals.slice(0,QUICK_DECISION_LIMITS.rsiHealth).map(item=>{
+  const cards=proposals.slice(0,limit).map(item=>{
     const base={id:item.id};
     return {key:`rsi:${item.id}`,source:'rsiHealth',kind:'rsi-proposal',id:item.id,title:str(item.title,QUICK_DECISION_LIMITS.title),
       summary:str(item.question||item.gain||'',QUICK_DECISION_LIMITS.summary),
@@ -158,6 +169,9 @@ export function createQuickDecisionsService({opsApprovals,tipShares,collected,rs
   function workspace(user,ctx={},options={}){
     admin(user);
     const only=sourceOf(options?.source);
+    // 한 출처만 콕 집으면 그 출처를 덱 상한까지, 아니면 출처별 상한까지 뽑는다(둘 다 40장, B1 · GB1).
+    const collectedLimit=only==='collected'?QUICK_DECISION_LIMITS.items:Math.min(QUICK_DECISION_LIMITS.collected,QUICK_DECISION_LIMITS.items);
+    const rsiLimit=only==='rsiHealth'?QUICK_DECISION_LIMITS.items:Math.min(QUICK_DECISION_LIMITS.rsiHealth,QUICK_DECISION_LIMITS.items);
     const errors=[];
     // 출처마다 따로 감싼다. 서비스가 없으면(선택 기능이 꺼짐) 빈 출처로 두고 partial로 치지 않는다.
     const read=(name,service,fn)=>{
@@ -178,15 +192,17 @@ export function createQuickDecisionsService({opsApprovals,tipShares,collected,rs
           try{views.push(collected.view(user,section,ctx));}
           catch(error){errors.push({source:'collected',section,status:Number(error?.status)||500,code:typeof error?.code==='string'?error.code:'SYNK_QD_SOURCE'});}
         }
-        return fromCollected(views,kstDay(nowMs()));
+        return fromCollected(views,kstDay(nowMs()),collectedLimit);
       }),
-      rsiHealth:read('rsiHealth',rsiHealth,()=>fromRsiHealth(rsiHealth.view(user))),
+      rsiHealth:read('rsiHealth',rsiHealth,()=>fromRsiHealth(rsiHealth.view(user),rsiLimit)),
     };
     const bySource=Object.fromEntries(QUICK_DECISION_SOURCES.map(name=>[name,sources[name].total]));
     const totalRemaining=QUICK_DECISION_SOURCES.reduce((sum,name)=>sum+sources[name].total,0);
     const items=only?sources[only].cards.slice(0,QUICK_DECISION_LIMITS.items)
       :roundRobin(QUICK_DECISION_SOURCES.map(name=>sources[name].cards),QUICK_DECISION_LIMITS.items);
-    return {totalRemaining,hasMore:totalRemaining>items.length,partial:errors.length>0,
+    // 출처를 골랐으면 더 남았는지는 그 출처 기준으로 본다(GB2). totalRemaining · bySource는 늘 네 출처 전체 기준이다.
+    const hasMore=only?sources[only].total>items.length:totalRemaining>items.length;
+    return {totalRemaining,hasMore,partial:errors.length>0,
       ...(errors.length?{errors}:{}),...(only?{source:only}:{}),bySource,items};
   }
 
