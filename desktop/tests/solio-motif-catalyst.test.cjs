@@ -587,3 +587,126 @@ test('R3 GA1: 개인 원본 삭제로 회사 미러 사본이 지워지면 회�
     await h.cleanup();
   }
 });
+
+test('R2 GA3 · GA18: 동시 생성 보조 draft_id로 수정 · 사용 가능, 금지선 추가 후 기존 초안 재사용 차단 및 스냅샷 필터링', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    await motif.declareCore({ slotKey: 'recurring_tasks', value: '고객 견적 답장 작성' });
+    let snap = await motif.generateCatalyst({ maxCount: 1 });
+    const p = snap.catalyst.proposals[0];
+    const branchId = p.branches[0].branch_id;
+    snap = await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId });
+    const canonicalId = snap.catalyst.active_drafts[0].draft_id;
+    // 다른 기기에서 같은 갈래로 동시에 만든 보조 초안 사건(draft-twin-b)을 원장에 직접 추가
+    const ledgerPath = path.join(motif.storeDir, subjectHashOf('user-cat'), 'personal', 'ledger.jsonl');
+    const twinEv = {
+      id: 'ev-twin-b',
+      ts: '2026-12-08T09:05:00.000Z',
+      kind: 'catalyst_draft_generated',
+      subject_id: 'user-cat',
+      compartment_id: 'personal',
+      sensitivity_tag: 'daily_taste',
+      memory_version: 1,
+      wipe_epoch: 0,
+      ref_proposal_id: p.proposal_id,
+      ref_draft_id: 'draft-twin-b',
+      payload: { proposal_id: p.proposal_id, branch_id: branchId, draft_id: 'draft-twin-b', draft_title: 't', draft_text: '보조 초안' },
+    };
+    await fsp.appendFile(ledgerPath, JSON.stringify(twinEv) + '\n', 'utf8');
+
+    // GA3: 보조 ID로 수정 요청해도 정본 초안으로 정상 반영
+    const edited = await motif.editCatalystDraft({ proposalId: p.proposal_id, draftId: 'draft-twin-b', editedText: '보조 ID로 수정한 본문' });
+    assert.equal(edited.ok, true, JSON.stringify(edited).slice(0, 200));
+    assert.equal(edited.catalyst.active_drafts[0].draft_id, canonicalId);
+    assert.equal(edited.catalyst.active_drafts[0].text, '보조 ID로 수정한 본문');
+
+    // GA18: 금지선 추가 후 스냅샷에서 차단된 제안 · 초안이 숨겨지고, acceptCatalyst도 reused: true 대신 FORBIDDEN_TOPIC_BLOCKED 반환
+    const afterForbid = await motif.declareCore({ slotKey: 'forbid_list', value: '견적 이야기는 먼저 꺼내지 마' });
+    assert.equal(afterForbid.ok, true);
+    assert.equal(afterForbid.catalyst.proposals.length, 0);
+    assert.equal(afterForbid.catalyst.active_drafts.length, 0);
+    const blockedAccept = await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId });
+    assert.deepEqual(blockedAccept, { ok: false, code: 'FORBIDDEN_TOPIC_BLOCKED' });
+
+    // 금지선 삭제 후 보조 ID로 실제 사용 완료
+    const forbidId = (await h.readLedger()).find(e => e.kind === 'core_declared' && e.payload?.slot_key === 'forbid_list').id;
+    await motif.deleteEvent({ eventId: forbidId });
+    const used = await motif.markCatalystUsed({ proposalId: p.proposal_id, draftId: 'draft-twin-b', humanConfirmed: true });
+    assert.equal(used.ok, true, JSON.stringify(used).slice(0, 200));
+    assert.equal(used.catalyst.active_drafts[0].used, true);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('R2 GA13 · GA14: 원격 personalDeletedSourceEventIds 수신과 병합 직후 파생 · 고아 촉매 사건이 로컬 원장에서 즉시 물리 파기된다', async () => {
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'motif-cat-sync-'));
+  const userData = path.join(root, 'userData');
+  const homeDir = path.join(root, 'home');
+  const appDataDir = path.join(root, 'appData');
+  for (const d of [userData, homeDir, appDataDir]) await fsp.mkdir(d, { recursive: true });
+  let remoteCompany = { status: 'empty', revision: 0, wipeEpoch: 0, lastWipeId: null, mode: 'server_encrypted', bundle: null, personalDeletedSourceEventIds: [] };
+  let lastPushBody = null;
+  const motif = createDesktopSolioMotif({
+    userData,
+    homeDir,
+    appDataDir,
+    platform: process.platform,
+    getAuthState: () => ({ signedIn: true, sessionGeneration: 1, account: { synk_user_id: 'user-sync-cat', is_adult_verified: true } }),
+    getAccessToken: async () => 'tok-test-sync',
+    now: () => '2026-12-08T10:00:00.000Z',
+    fetcher: async (url, init = {}) => {
+      const u = String(url);
+      const method = (init.method || 'GET').toUpperCase();
+      const respond = obj => ({ ok: true, status: 200, text: async () => JSON.stringify({ version: 1, ...obj }) });
+      if (u.includes('/mcp-token')) return respond({ compartmentId: 'company', items: [] });
+      if (method === 'GET' && u.includes('/sync')) {
+        const isComp = u.includes('compartment=company');
+        return respond(isComp
+          ? { compartmentId: 'company', ...remoteCompany }
+          : { compartmentId: 'personal', status: 'empty', revision: 0, wipeEpoch: 0, lastWipeId: null, mode: 'server_encrypted', bundle: null });
+      }
+      if (method === 'POST' && u.includes('/sync')) {
+        lastPushBody = JSON.parse(String(init.body || '{}'));
+        return respond({ compartmentId: lastPushBody.compartmentId, mode: lastPushBody.mode, revision: (lastPushBody.expectedRevision || 0) + 1 });
+      }
+      return respond({ compartmentId: 'company', revision: 1 });
+    },
+  });
+  try {
+    await motif.setCompanySync({ enabled: true });
+    const pSnap = await motif.declareCore({ slotKey: 'conclusion_order', value: '결론 먼저' });
+    const personalSrcId = pSnap.universal_core.conclusion_order.event_id;
+    await motif.declareCore({ slotKey: 'answer_structure', value: '번호 목록으로 정리' });
+    await motif.generateCatalyst({ compartmentId: 'company', maxCount: 1 });
+    let cSnap = await motif.snapshot({ compartmentId: 'company' });
+    const prop = cSnap.catalyst.proposals[0];
+    cSnap = await motif.acceptCatalyst({ compartmentId: 'company', proposalId: prop.proposal_id, branchId: prop.branches[0].branch_id });
+    const draft = cSnap.catalyst.active_drafts[0];
+    await motif.editCatalystDraft({ compartmentId: 'company', proposalId: prop.proposal_id, draftId: draft.draft_id, editedText: `${draft.text}\n원격삭제파기검증` });
+    await motif.setCloudSync({ compartmentId: 'company', enabled: true });
+
+    // 원격 서버가 personalDeletedSourceEventIds로 개인 원본 삭제를 알려 준다(GA13 · GA14)
+    remoteCompany = {
+      status: 'active',
+      revision: 1,
+      wipeEpoch: 0,
+      lastWipeId: null,
+      mode: 'server_encrypted',
+      bundle: { meta: { tombstones: [] }, events: [] },
+      personalDeletedSourceEventIds: [personalSrcId],
+    };
+    const synced = await motif.syncNow({ compartmentId: 'company' });
+    assert.equal(synced.ok, true, JSON.stringify(synced).slice(0, 300));
+    const ledgerPath = path.join(motif.storeDir, subjectHashOf('user-sync-cat'), 'company', 'ledger.jsonl');
+    const rawLedger = await fsp.readFile(ledgerPath, 'utf8');
+    assert.ok(!rawLedger.includes('원격삭제파기검증'), '로컬 회사 원장에서 파생 초안 수정 본문 즉시 제거');
+    assert.ok(!JSON.stringify(lastPushBody || {}).includes('원격삭제파기검증'), '업로드 꾸러미에서도 수정 본문 0바이트');
+    assert.equal(synced.catalyst.proposals.length, 0);
+    assert.equal(synced.catalyst.active_drafts.length, 0);
+  } finally {
+    motif.dispose();
+    await fsp.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

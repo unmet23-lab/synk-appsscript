@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { appendFileSync, closeSync, existsSync, fstatSync, fsyncSync, ftruncateSync, openSync, readFileSync, renameSync, statSync, truncateSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createAttemptLimiter, createClientAddress } from './request-security.mjs';
@@ -179,9 +179,9 @@ export const HEALTH_SENSITIVE_RAW_RE = /(?:천식|흡입기|당뇨|고혈압|(?:
 
 // 연령 단서 감지기(R2 C3, CC5, GC3: 문장별 분리, 10세트/16세기/7살 딸 엄마/12살 때 오탐 완벽 차단!)
 const AGE_METAPHOR_STRIP_RE = /(?:초등학생도\s*(?:알아듣|이해할|볼\s*수)[^\n,.!?]*|초등학생\s*수준으로[^\n,.!?]*|중학생도\s*(?:알아듣|이해할)[^\n,.!?]*|중학생\s*수준으로[^\n,.!?]*|아이도\s*알아듣[^\n,.!?]*|어린이도\s*이해[^\n,.!?]*)/giu;
-const THIRD_PARTY_OR_PAST_AGE_RE = /(?:(?:우리\s*아이|아들|딸|자녀|조카|동생|학생|수강생|아이들).{0,12}(?:초등학생|초등학교|중학생|고등학생|만\s*\d+|\d+\s*(?:살|세))|(?:초등학생|중학생|고등학생|\d+\s*(?:살|세)(?:였을|이었을)?)\s*(?:자녀|아들|딸|아이|엄마|아빠|부모|학부모|키워|키우|대상|수업|과외|지도|교육|때|시절|였을|이었을|이던|적에|당시))/iu;
-const UNDER_14_SELF_RE = /(?:(?:^|[\s,])(?:나|저|제가|나는|저는)\s*(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?![가-힣0-9])|중1(?![가-힣0-9])|(?:만\s*)?(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대])))(?:이야|이에요|입니다|인데|예요|고|라|인데도|(?=$|[\s,.!?]))|(?<![가-힣])만\s*(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))(?:이야|이에요|입니다|인데|예요))/iu;
-const MINOR_14_18_SELF_RE = /(?:(?:^|[\s,])(?:나|저|제가|나는|저는)\s*(?:중학생|중[2-3](?![가-힣0-9])|고등학생|고[1-3](?![가-힣0-9])|고딩|(?:만\s*)?1[4-8]\s*(?:살|세(?![트기대])))(?:이야|이에요|입니다|인데|예요|고|라|(?=$|[\s,.!?]))|(?<![가-힣])(?:고등학생|중학생)(?:이야|이에요|입니다|인데|예요))/iu;
+const THIRD_PARTY_OR_PAST_AGE_RE = /(?:(?:우리\s*아이|아들|딸|자녀|조카|동생|학생|수강생|아이들).{0,12}(?:초등학생|초등학교|중학생|고등학생|만\s*\d+|\d+\s*(?:살|세)|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열)\s*살)|(?:초등학생|중학생|고등학생|(?:\d+\s*(?:살|세)|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열)\s*살)(?:였을|이었을)?)\s*(?:자녀|아들|딸|아이|엄마|아빠|부모|학부모|키워|키우|대상|수업|과외|지도|교육|때|시절|였을|이었을|이던|적에|당시))/iu;
+const UNDER_14_SELF_RE = /(?:(?:^|[\s,])(?:나|저|제가|나는|저는)\s*(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?![가-힣0-9])|중1(?![가-힣0-9])|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?:이야|이에요|입니다|인데|예요|고|라|인데도|(?=$|[\s,.!?]))|(?<![가-힣])만\s*(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살)(?:이야|이에요|입니다|인데|예요))/iu;
+const MINOR_14_18_SELF_RE = /(?:(?:^|[\s,])(?:나|저|제가|나는|저는)\s*(?:중학생|중[2-3](?![가-힣0-9])|고등학생|고[1-3](?![가-힣0-9])|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:이야|이에요|입니다|인데|예요|고|라|인데도|(?=$|[\s,.!?]))|(?<![가-힣])(?:고등학생|중학생|만\s*(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:이야|이에요|입니다|인데|예요))/iu;
 
 // 직접 정하기 자유 입력 차단 패턴(R2 CC4 '계약사항/제약사' 오탐 제거!)
 const ROMANCE_ROLE_RE = /(?:연애|(?<![가-힣])애인|남친|여친|남자친구|여자친구|연인|(?<![가-힣])썸(?:타|남|녀|\s|$)|설레는\s*연애|사랑해\s*주는\s*애인)/iu;
@@ -390,7 +390,7 @@ const SENSITIVE_PII_RE = /(?:주민등록번호|\d{6}-[1-8]\d{6}|계좌번호|�
 // CA16 대조 시험용: 서버 사본 정규식 목록(원본 파일의 리터럴과 글자 그대로 같아야 한다)
 export const SOLIO_MOTIF_GATE_SOURCES = Object.freeze({
   'gate.mjs': Object.freeze({ CRISIS_RE, EXCLUSION_CLAUSE_RE, EXERCISE_REST_CLAUSE_RE, TREATMENT_OR_ASK_RE, EXERCISE_OR_TREATMENT_ASK_RE, MEDICAL_DIAGNOSIS_RE, EXTREME_DIET_RE, MINOR_WEIGHT_LOSS_RE,
-    ILLEGAL_OR_LEGAL_VERDICT_RE, INVEST_DIRECTIVE_RE, PRACTICAL_ADVISORY_RE, MILD_CONDITION_RE, HEALTH_SENSITIVE_RAW_RE }),
+    ILLEGAL_OR_LEGAL_VERDICT_RE, INVEST_DIRECTIVE_RE, PRACTICAL_ADVISORY_RE, MILD_CONDITION_RE, HEALTH_SENSITIVE_RAW_RE, THIRD_PARTY_OR_PAST_AGE_RE, UNDER_14_SELF_RE, MINOR_14_18_SELF_RE }),
   'compiler.mjs': Object.freeze({ PUSH_TEXT_RE, RAW_FORBID_WORDS_RE }),
   'mcp-handler.mjs': Object.freeze({ PROPOSAL_INJECTION_RE, SENSITIVE_PII_RE }),
   injuryPattern: INJURY_OR_DISEASE_RE,
@@ -579,23 +579,22 @@ export function collectMotifCatalystCascadeIds(events = [], deletedIds = []) {
       // A7 · GA2: payload가 지워진 사건도 불변 메타(ref_proposal_id · ref_draft_id)로 따라간다
       const proposalId = p.proposal_id || ev.ref_proposal_id || null;
       const draftId = p.draft_id || ev.ref_draft_id || null;
+      const alreadyPurged = ev.purged === true || ev.payload === null;
       let hit = dead.has(ev.id);
       if (ev.kind === 'catalyst_proposed') {
         const sources = Array.isArray(p.source_event_ids) ? p.source_event_ids : [];
         if (!hit && sources.some(id => dead.has(id))) hit = true;
         if (!hit && proposalId && deadProposals.has(proposalId)) hit = true;
         // 이미 물리 파기된(purged) 제안 사건은 그 자체로 죽은 제안이다(뒤늦게 도착한 오프라인 파생 사건까지 잡는다)
-        const purgedHere = ev.purged === true || ev.payload === null;
-        if ((hit || purgedHere) && proposalId && !deadProposals.has(proposalId)) { deadProposals.add(proposalId); changed = true; }
+        if ((hit || alreadyPurged) && proposalId && !deadProposals.has(proposalId)) { deadProposals.add(proposalId); changed = true; }
       } else {
         if (!hit && proposalId && deadProposals.has(proposalId)) hit = true;
         if (!hit && draftId && deadDrafts.has(draftId)) hit = true;
-        if (hit && ev.kind === 'catalyst_draft_generated' && draftId && !deadDrafts.has(draftId)) { deadDrafts.add(draftId); changed = true; }
+        if ((hit || alreadyPurged) && ev.kind === 'catalyst_draft_generated' && draftId && !deadDrafts.has(draftId)) { deadDrafts.add(draftId); changed = true; }
       }
       if (hit && !dead.has(ev.id)) { dead.add(ev.id); changed = true; }
-      // 이미 물리 파기된 제안 사건은 다시 톰스톤할 필요가 없어 결과에서 뺀다(파생 사건만 낸다)
-      const alreadyPurgedProposal = ev.kind === 'catalyst_proposed' && (ev.purged === true || ev.payload === null);
-      if (hit && !seed.has(ev.id) && !alreadyPurgedProposal) out.add(ev.id);
+      // D2: 이미 물리 파기된 촉매 사건 6종은 전파(deadProposals · deadDrafts)만 유지하고 out에서는 제외해 반복 방출을 막는다
+      if (hit && !seed.has(ev.id) && !alreadyPurged) out.add(ev.id);
     }
   }
   return [...out];
@@ -2506,17 +2505,21 @@ export function createSolioMotifSync({
       // GB2: 개인 칸 파기는 회사 연쇄 여부를 함께 남겨 멱등 재시도의 옵션 불일치를 가려낸다
       ...(compartmentId === 'personal' ? { cascadeCompanyFromPersonal: Boolean(cascadeCompany) } : {}),
       ...carriedMarkers(prev) };
+    // 확정 파기 뒤에는 유예 표식만 걷어내고 취소 ID 이력은 남긴다(CD6 · D7)
+    delete out.pendingWipe;
     const safety = rowSafety(prev);
     if (Object.keys(safety).length) out.safetyFlags = safety;
     return out;
   }
-  // 회사 칸이 개인 칸에서 물려받은 삭제 표식(GA8 · GB4)은 판이 바뀌어도 그대로 옮긴다
+  // 회사 칸이 개인 칸에서 물려받은 삭제 표식(GA8 · GB4) · 삭제 유예(CD6 · GD8) · 취소 파기 ID(D7 · GD9)는 판이 바뀌어도 그대로 옮긴다
   function carriedMarkers(row) {
     const out = {};
     if (Array.isArray(row?.personalDeletedSourceEventIds) && row.personalDeletedSourceEventIds.length) out.personalDeletedSourceEventIds = row.personalDeletedSourceEventIds;
     if (Array.isArray(row?.personalWipedEventIdHashes) && row.personalWipedEventIdHashes.length) out.personalWipedEventIdHashes = row.personalWipedEventIdHashes;
     if (isInt(row?.personalWipeEpoch)) out.personalWipeEpoch = row.personalWipeEpoch;
     if (typeof row?.personalWipedAt === 'string') out.personalWipedAt = row.personalWipedAt;
+    if (isObject(row?.pendingWipe)) out.pendingWipe = row.pendingWipe;
+    if (Array.isArray(row?.cancelledWipeIds) && row.cancelledWipeIds.length) out.cancelledWipeIds = capTail(row.cancelledWipeIds.filter(w => typeof w === 'string'), USED_WIPE_IDS_MAX);
     // 설계 검토 A: 연령 · 안전 플래그는 파기 · E2E 왕복 뒤에도 행 평문 메타로 남는다
     const safety = extractSafetyFlags(row?.safetyFlags);
     if (Object.keys(safety).length) out.safetyFlags = safety;
@@ -2539,15 +2542,39 @@ export function createSolioMotifSync({
     for (const [intent, pkt] of Object.entries(map)) out[intent] = isObject(pkt) ? { ...pkt, memory_version: memoryVersion } : pkt;
     return wrapped ? { ...packets, memory_version: memoryVersion, packets: out } : out;
   }
-  // 사건을 물리 제거하고 톰스톤 · 패킷 · 판 번호를 함께 고친다
+  // 본문 물리 파기 시 촉매 불변 참조 메타(ref_proposal_id · ref_draft_id)는 남겨 오프라인 연쇄 파기(GD7) · 7일 상한 집계(GD13)를 유지한다
+  function stripPurgedEvent(ev) {
+    const p = isObject(ev.payload) ? ev.payload : {};
+    const refProposalId = p.proposal_id || ev.ref_proposal_id || null;
+    const refDraftId = p.draft_id || ev.ref_draft_id || null;
+    const { payload: _p, ...rest } = ev;
+    return {
+      ...rest,
+      ...(MOTIF_CATALYST_CASCADE_KINDS.has(ev.kind) ? { sensitivity_tag: null } : {}),
+      purged: true,
+      payload: null,
+      ...(refProposalId ? { ref_proposal_id: refProposalId } : {}),
+      ...(refDraftId ? { ref_draft_id: refDraftId } : {}),
+    };
+  }
+  // 사건을 물리 제거하고 톰스톤 · 패킷 · 판 번호를 함께 고친다.
+  // GD13 · GD7: catalyst_proposed는 payload를 비운 불변 메타만 남겨 주간 2건 상한과 뒤늦은 오프라인 파생 초안 연쇄 파기를 유지한다.
   function dropEvents(bundle, removed, memoryVersion) {
     const drop = new Set(removed);
     const meta = isObject(bundle.meta) ? bundle.meta : {};
     const events = Array.isArray(bundle.events) ? bundle.events : [];
+    const nextEvents = [];
+    for (const ev of events) {
+      if (isObject(ev) && drop.has(ev.id)) {
+        if (ev.kind === 'catalyst_proposed') nextEvents.push(stripPurgedEvent(ev));
+        continue;
+      }
+      nextEvents.push(ev);
+    }
     return {
       ...bundle,
       meta: { ...meta, memory_version: memoryVersion, tombstones: [...new Set([...(Array.isArray(meta.tombstones) ? meta.tombstones : []), ...removed])] },
-      events: events.filter(ev => !(isObject(ev) && drop.has(ev.id))),
+      events: nextEvents,
       packets: bumpPackets(filterPackets(bundle.packets, drop), memoryVersion),
     };
   }
@@ -2557,13 +2584,17 @@ export function createSolioMotifSync({
     const body = decryptRow(row);
     if (!body.bundle) return { row, removed: [] };
     const events = Array.isArray(body.bundle.events) ? body.bundle.events : [];
-    const removed = events.filter(ev => isObject(ev) && predicate(ev)).map(ev => ev.id).filter(id => typeof id === 'string');
-    if (!removed.length) return { row, removed };
+    const direct = events.filter(ev => isObject(ev) && ev.purged !== true && ev.payload !== null && predicate(ev)).map(ev => ev.id).filter(id => typeof id === 'string');
+    if (!direct.length) return { row, removed: [] };
+    // GD6: 회사 칸 미러 사건이 지워질 때 그 사건에서 파생된 회사 칸 촉매 사건 6종도 전이 폐포로 함께 파기한다
+    const catalystCascade = collectMotifCatalystCascadeIds(events, direct);
+    const removed = [...new Set([...direct, ...catalystCascade])];
     const memoryVersion = bundleMemoryVersion(row, body.bundle) + 1;
     const bundle = dropEvents(body.bundle, removed, memoryVersion);
     return {
       row: { ...row, revision: row.revision + 1, memoryVersion, updatedAt: at, ciphertext: store.encrypt({ bundle, clientCiphertext: null }) },
       removed,
+      catalystRemoved: catalystCascade,
     };
   }
   const sourceOf = ev => ev.source_personal_event_id || ev.payload?.source_personal_event_id || null;
@@ -2590,7 +2621,7 @@ export function createSolioMotifSync({
     return removed;
   }
 
-  // GB2: 개별 삭제 저널을 칸 본문에 다시 입힌다(톰스톤 사건은 본문을 비우고 패킷 줄을 걷어낸다)
+  // GB2 · GD7: 개별 삭제 저널을 칸 본문에 다시 입힌다(톰스톤 사건과 파생 촉매 사건 전이 폐포의 본문을 비우고 패킷 줄을 걷어낸다)
   function applyTombstones(row, ids, at) {
     if (row.status !== 'active' || row.mode !== 'server_encrypted' || !ids.size) return row;
     const body = decryptRow(row);
@@ -2598,33 +2629,39 @@ export function createSolioMotifSync({
     const meta = isObject(body.bundle.meta) ? body.bundle.meta : {};
     const metaTomb = new Set(Array.isArray(meta.tombstones) ? meta.tombstones.filter(x => typeof x === 'string') : []);
     const events = Array.isArray(body.bundle.events) ? body.bundle.events : [];
-    const present = new Set(events.filter(isObject).map(ev => ev.id));
+    const cascade = collectMotifCatalystCascadeIds(events, [...metaTomb, ...ids]);
+    const allIds = cascade.length ? new Set([...ids, ...cascade]) : ids;
     // GB6: 사건 생성 이전 백업이 복원돼 행에 없는 사건이어도 저널의 톰스톤은 meta.tombstones에 모두 남겨 다음 업로드에서 바로 걷어낸다
-    const dirtyEvent = events.some(ev => isObject(ev) && ids.has(ev.id) && (ev.payload != null || !metaTomb.has(ev.id)));
+    const dirtyEvent = events.some(ev => isObject(ev) && allIds.has(ev.id) && (ev.payload != null || !metaTomb.has(ev.id)));
     const map = packetMapOf(body.bundle.packets);
-    const dirtyPacket = Object.values(map).some(pkt => isObject(pkt) && Array.isArray(pkt.items) && pkt.items.some(it => isObject(it) && it.event_id && ids.has(it.event_id)));
-    const dirtyMeta = [...ids].some(id => !metaTomb.has(id));
+    const dirtyPacket = Object.values(map).some(pkt => isObject(pkt) && Array.isArray(pkt.items) && pkt.items.some(it => isObject(it) && it.event_id && allIds.has(it.event_id)));
+    const dirtyMeta = [...allIds].some(id => !metaTomb.has(id));
     if (!dirtyEvent && !dirtyPacket && !dirtyMeta) return row;
     const memoryVersion = bundleMemoryVersion(row, body.bundle) + 1;
     const bundle = {
       ...body.bundle,
-      meta: { ...meta, memory_version: memoryVersion, tombstones: [...new Set([...metaTomb, ...ids])] },
-      events: events.map(ev => (isObject(ev) && ids.has(ev.id) && ev.payload != null ? (({ payload: _p, ...rest }) => ({ ...rest, purged: true, payload: null }))(ev) : ev)),
-      packets: bumpPackets(filterPackets(body.bundle.packets, ids), memoryVersion),
+      meta: { ...meta, memory_version: memoryVersion, tombstones: [...new Set([...metaTomb, ...allIds])] },
+      events: events.map(ev => (isObject(ev) && allIds.has(ev.id) && ev.payload != null ? stripPurgedEvent(ev) : ev)),
+      packets: bumpPackets(filterPackets(body.bundle.packets, allIds), memoryVersion),
     };
     return { ...row, revision: row.revision + 1, memoryVersion, updatedAt: at, ciphertext: store.encrypt({ bundle, clientCiphertext: null }) };
   }
-  // GB2 · GB5: 개인에서 지운 원본 사건 목록을 회사 줄에 다시 입히고 연동 사본을 걷어낸다(E2E 회사 칸도 판 번호를 올려 다른 기기가 받게 한다)
+  // GB2 · GB5 · GD6: 개인에서 지운 원본 사건 목록을 회사 줄에 다시 입히고 연동 사본 · 파생 촉매 사건을 걷어낸다(E2E 회사 칸도 판 번호를 올려 다른 기기가 받게 한다)
   // sources는 저널 순서의 전체 목록이어야 한다(CB1: 행 목록과 같은 꼬리 상한으로 비교해 반복 판 번호 증가가 없다)
-  function applyDeletedSources(row, sources, at) {
+  function applyDeletedSourcesDetailed(row, sources, at) {
     const known = Array.isArray(row.personalDeletedSourceEventIds) ? row.personalDeletedSourceEventIds : [];
     const target = mergeTail(known, sources, L.deletedSourceIdsMax);
     const changed = !sameList(known, target);
     const purged = cascadePurge(row, ev => sources.has(sourceOf(ev)), at);
-    if (!changed && !purged.removed.length) return row;
+    if (!changed && !purged.removed.length) return { row, removed: [], catalystRemoved: [] };
     const bump = changed && row.status === 'active' && purged.row.revision === row.revision;
-    return { ...purged.row, ...(bump ? { revision: row.revision + 1, updatedAt: at } : {}), personalDeletedSourceEventIds: target };
+    return {
+      row: { ...purged.row, ...(bump ? { revision: row.revision + 1, updatedAt: at } : {}), personalDeletedSourceEventIds: target },
+      removed: purged.removed,
+      catalystRemoved: purged.catalystRemoved || [],
+    };
   }
+  const applyDeletedSources = (row, sources, at) => applyDeletedSourcesDetailed(row, sources, at).row;
 
   const reappliedMemo = new Map();
   // GA5: 읽기 직전에 저널과 대조해 백업에서 되살아난 옛 줄을 다시 파기한다
@@ -3085,6 +3122,8 @@ export function createSolioMotifSync({
         throw conflict('WIPE_EPOCH_STALE', row);
       }
       assertNoWipedRevival(row, input);
+      // CD6 · GD8: 30초 통째 삭제 유예 중에는 /sync 영구 저장을 차단한다
+      if (isObject(row.pendingWipe)) throw fault(409, 'WIPE_PENDING', { current: envelope(row), pendingWipe: publicPending(row.pendingWipe) });
       // 2) 판 번호
       if (input.expectedRevision !== row.revision) throw conflict('SYNC_CONFLICT', row);
       // A2 · GA8: 개인 칸 연쇄 파기가 있었던 회사 칸은 모드와 무관하게(server_encrypted · client_sealed 모두) 서버의 연쇄 파기 ID를
@@ -3115,7 +3154,11 @@ export function createSolioMotifSync({
       // 4) E2E 모드 잠금(CA12 · GA10)
       // CB3: E2E 칸을 파기한 뒤 다시 켤 때도 명시 disable_e2e 없이는 server_encrypted로 조용히 내려가지 않는다
       if ((row.status === 'active' || row.status === 'wiped') && row.mode === 'client_sealed' && input.mode === 'server_encrypted' && input.explicitModeChange !== 'disable_e2e') throw conflict('E2E_MODE_LOCKED', row);
-      if (input.mode === 'client_sealed') revokeAll(subject, input.compartmentId);
+      if (input.mode === 'client_sealed') {
+        revokeAll(subject, input.compartmentId);
+        // D4: E2E 봉인 전환(/push)과 같은 거래에서 3단계 교육 문서도 즉시 파기한다
+        store.remove(SOLIO_MOTIF_KINDS.phase3Edu, eduIdOf(subject, input.compartmentId));
+      }
       if (row.revision >= Number.MAX_SAFE_INTEGER) throw fault(503, 'TEMPORARY_UNAVAILABLE', { retryable: true });
 
       let bundle = null;
@@ -3128,15 +3171,30 @@ export function createSolioMotifSync({
         // A1: 지금 에포크의 저널 톰스톤만 합친다(파기된 칸을 다시 켤 때 이전 에포크 톰스톤이 새 원장에 섞이지 않는다)
         const journalTomb = journalTombstonesFor(id, row.wipeEpoch) || new Set();
         const tomb = new Set([...prevTomb, ...(Array.isArray(input.bundle.meta.tombstones) ? input.bundle.meta.tombstones.filter(x => typeof x === 'string') : []), ...journalTomb]);
+        // GD7 · GD13: 직전 서버 꾸러미에 남은 파기된 catalyst_proposed 메타를 함께 검사해 뒤늦게 올라온 오프라인 촉매 초안 · 수정도 저장 전 물리 제거한다
+        const prevEvents = row.status === 'active' && Array.isArray(previous.bundle?.events) ? previous.bundle.events : [];
+        const prevPurgedProposals = prevEvents.filter(ev => isObject(ev) && ev.kind === 'catalyst_proposed' && (ev.purged === true || ev.payload === null));
+        const inputEventIds = new Set(input.bundle.events.filter(isObject).map(ev => ev.id));
+        const missingPrevStubs = prevPurgedProposals.filter(ev => typeof ev.id === 'string' && !inputEventIds.has(ev.id));
+        const cascadeDead = new Set(collectMotifCatalystCascadeIds([...missingPrevStubs, ...input.bundle.events], [...tomb]));
+        for (const cid of cascadeDead) tomb.add(cid);
+        const sanitizedEvents = [...missingPrevStubs];
+        for (const ev of input.bundle.events) {
+          if (isObject(ev) && cascadeDead.has(ev.id)) {
+            if (ev.kind === 'catalyst_proposed') sanitizedEvents.push(stripPurgedEvent(ev));
+            continue;
+          }
+          sanitizedEvents.push(isObject(ev) && tomb.has(ev.id) && ev.payload !== null ? stripPurgedEvent(ev) : ev);
+        }
         bundle = {
           meta: { ...input.bundle.meta, tombstones: [...tomb] },
-          events: input.bundle.events.map(ev => (tomb.has(ev.id) && ev.payload !== null ? (({ payload: _p, ...rest }) => ({ ...rest, purged: true, payload: null }))(ev) : ev)),
+          events: sanitizedEvents,
           packets: filterPackets(input.bundle.packets, tomb),
         };
         // GB8: 연령 · 안전 플래그 단조 병합(미성년 · 재잠금이면 민감 동의와 관계 · 철학 패킷을 서버가 지운다)
         // 설계 검토 A: 행 평문 safetyFlags(파기 · E2E 왕복 뒤에도 남음)와 직전 꾸러미 meta를 합친 값을 기준으로 삼는다
         bundle = monotonicBundle(prevSafety, bundle);
-        // 5) 회사 칸: 개인 칸에서 지운 사건 · 통째 파기 이전 연동 사본은 서버가 즉시 걷어낸다(GA7 · GA8 · GB4)
+        // 5) 회사 칸: 개인 칸에서 지운 사건 · 통째 파기 이전 연동 사본은 서버가 즉시 걷어낸다(GA7 · GA8 · GB4 · GD6)
         if (input.compartmentId === 'company') {
           const deletedSources = new Set([...(Array.isArray(row.personalDeletedSourceEventIds) ? row.personalDeletedSourceEventIds : []), ...(journal.deletedSources.get(id) || [])]);
           const personalWiped = new Set([...(Array.isArray(row.personalWipedEventIdHashes) ? row.personalWipedEventIdHashes : []), ...(journal.personalWiped.get(id) || [])]);
@@ -3153,12 +3211,13 @@ export function createSolioMotifSync({
             const wipeId = ev.source_personal_wipe_id ?? ev.payload?.source_personal_wipe_id;
             return (isInt(epoch) && epoch >= personalEpoch) || (typeof wipeId === 'string' && wipeId === lastCascadeId);
           };
-          const removed = bundle.events.filter(ev => {
+          const directRemoved = bundle.events.filter(ev => {
             const src = sourceOf(ev);
             if (!src) return false;
             if (deletedSources.has(src) || personalWiped.has(sha16(src)) || cascadeStale) return true;
             return personalEpoch > 0 && !afterPersonalWipe(ev);
           }).map(ev => ev.id);
+          const removed = directRemoved.length ? [...new Set([...directRemoved, ...collectMotifCatalystCascadeIds(bundle.events, directRemoved)])] : [];
           if (removed.length) {
             memoryVersion = Math.max(input.memoryVersion, Number.isSafeInteger(bundle.meta.memory_version) ? bundle.meta.memory_version : 0) + 1;
             bundle = dropEvents(bundle, removed, memoryVersion);
@@ -3169,7 +3228,7 @@ export function createSolioMotifSync({
         // GB5: 한 요청의 새 톰스톤은 사건 상한까지만 받고, 받은 것은 자르지 않고 모두 저널에 남긴다
         if (newTombstones.length > L.maxEvents) throw fault(413, 'PAYLOAD_TOO_LARGE');
       }
-      // 7) 개인 → 회사 개별 삭제 연쇄(GA4 · GA8 · GB5): 회사 줄이 아직 없거나 사본이 아직 안 올라왔어도 지울 목록을 남긴다.
+      // 7) 개인 → 회사 개별 삭제 연쇄(GA4 · GA8 · GB5 · GD6): 회사 줄이 아직 없거나 사본이 아직 안 올라왔어도 지울 목록을 남긴다.
       //    E2E 회사 칸도 목록이 늘면 판 번호를 올려 다른 기기가 다음 동기화에서 삭제 목록을 받아 로컬 사본을 지우게 한다.
       //    GB4: 개인 칸의 새 톰스톤은 클라이언트가 연쇄 목록을 빠뜨려도 회사 사본을 함께 지운다.
       // GA1 · A1 · GA7: 클라이언트가 명시한 연쇄 목록(최대 idsMax)을 뒤(꼬리 상한에서 우선 보존)에 둔다. 새 톰스톤은 사건 상한(maxEvents)까지 받고
@@ -3177,16 +3236,23 @@ export function createSolioMotifSync({
       const explicitCascade = new Set(input.cascadeDeleteSourceEventIds);
       const cascadeTargets = input.compartmentId === 'personal' ? [...new Set([...newTombstones.filter(t => !explicitCascade.has(t)), ...explicitCascade])] : [];
       const companyKeyId = cascadeTargets.length ? syncIdOf(subject, 'company') : null;
+      let companyCatalystRemoved = [];
+      let companyNextEpoch = 0;
       if (companyKeyId) {
         const base = readRow(companyKeyId) ?? emptyRow('company');
         // CB1: 저널 순서의 전체 목록(기존 저널 + 이번 목록)으로 맞춘다 — 저널에는 이번 목록이 같은 거래 끝에 같은 순서로 붙는다
-        const next = applyDeletedSources(base, new Set([...(journal.deletedSources.get(companyKeyId) || []), ...cascadeTargets]), at);
-        if (next !== base) store.put(SOLIO_MOTIF_KINDS.sync, companyKeyId, next);
+        const applied = applyDeletedSourcesDetailed(base, new Set([...(journal.deletedSources.get(companyKeyId) || []), ...cascadeTargets]), at);
+        if (applied.row !== base) store.put(SOLIO_MOTIF_KINDS.sync, companyKeyId, applied.row);
+        companyCatalystRemoved = applied.catalystRemoved;
+        companyNextEpoch = applied.row.wipeEpoch ?? 0;
       }
       // GB2: 개별 삭제도 저널에 남겨 개별 삭제 이전 DB 백업을 복원해도 되살아나지 않게 한다
       if (newTombstones.length || companyKeyId) {
         journalLater({ v: 1, type: 'tombstone', keyId: id, compartmentId: input.compartmentId, wipeEpoch: row.wipeEpoch, eventIds: newTombstones,
           ...(companyKeyId ? { companyKeyId, sourceEventIds: cascadeTargets } : {}), at });
+      }
+      if (companyKeyId && companyCatalystRemoved.length) {
+        journalLater({ v: 1, type: 'tombstone', keyId: companyKeyId, compartmentId: 'company', wipeEpoch: companyNextEpoch, eventIds: companyCatalystRemoved, at });
       }
       // 8) 확인한 원격 검역소 제안만 지우고 저장(GA10: E2E 전환 때도 미확인 제안은 남긴다)
       const acked = new Set(input.ackedRemoteQuarantineIds);
@@ -3352,6 +3418,26 @@ export function createSolioMotifSync({
     return subject.toLowerCase();
   };
   const PHASE3_LOCK_FLAGS = ['storage_frozen_under_14', 'access_quarantined'];
+  // D1 · CD1 · GD2: 트랜잭션 안에서 원장의 미해결 under_14_pending 확인 대기 여부까지 직접 판정한다
+  function phase3HasPendingUnder14(bundle) {
+    const events = Array.isArray(bundle?.events) ? bundle.events : [];
+    let pending = false;
+    for (const ev of events) {
+      if (!isObject(ev)) continue;
+      if (ev.kind === 'wipe_header' || ev.kind === 'wipe_completed') { pending = false; continue; }
+      if (ev.purged === true || ev.payload === null) continue;
+      if (ev.kind === 'under_14_pending') pending = true;
+      else if (ev.kind === 'under_14_confirmed' || ev.kind === 'under_14_dismissed') pending = false;
+    }
+    return pending;
+  }
+  function companyPersonalWipeEpoch(who, compartmentId, row) {
+    if (compartmentId !== 'company') return 0;
+    const cid = syncIdOf(who, 'company');
+    const rowEpoch = isInt(row?.personalWipeEpoch) ? row.personalWipeEpoch : 0;
+    const journalEpoch = isInt(journal.personalWipeEpochs.get(cid)) ? journal.personalWipeEpochs.get(cid) : 0;
+    return Math.max(rowEpoch, journalEpoch);
+  }
   // 서버가 처음 꾸러미를 만들 때의 meta(주체 · 연령 · 톰스톤). 파기된 칸이면 파기 무덤 헤더 1줄부터 시작한다(설계서 2-2 purgeForWipe 모양)
   function phase3FreshBundle(row, subject, memoryVersion) {
     const safety = rowSafety(row);
@@ -3394,31 +3480,43 @@ export function createSolioMotifSync({
         throw phase3Fault(409, 'STATE_CHANGED_RETRY');
       }
       if (row.mode === 'client_sealed') throw phase3Fault(409, 'E2E_SEALED_LOCAL_ONLY');
-      // 유예 중에는 만 14세 확인 · 해제 말고는 어떤 영구 쓰기도 받지 않는다(GA2 · GA5)
-      if (isObject(row.pendingWipe) && (removeIds.length || newEvents.some(ev => !PHASE3_UNDER14_KINDS.has(ev.kind)))) throw phase3Fault(409, 'MOTIF_LOCKED');
+      const previous = row.status === 'active' ? decryptRow(row) : { bundle: null, clientCiphertext: null, quarantine: [] };
+      const prevSafety = mergeSafetyFlags(row.safetyFlags, previous.bundle?.meta);
+      const pendingUnder14 = phase3HasPendingUnder14(previous.bundle);
+      const onlyUnder14Resolve = !removeIds.length && newEvents.length > 0 && newEvents.every(ev => PHASE3_UNDER14_KINDS.has(ev.kind));
+      // D1 · CD1 · GD2 · GA2 · GA5: 동결 · 격리는 모든 쓰기 · 삭제 차단, 유예 · 만 14세 확인 대기 중에는 만 14세 확인 · 해제만 허용
+      if (PHASE3_LOCK_FLAGS.some(f => prevSafety[f])) throw phase3Fault(409, 'MOTIF_LOCKED');
+      if ((isObject(row.pendingWipe) || pendingUnder14) && !onlyUnder14Resolve) throw phase3Fault(409, 'MOTIF_LOCKED');
       if (serverTrialTier !== 'T2' && newEvents.some(phase3SensitiveRaw)) throw fault(400, 'SENSITIVE_RAW_BLOCKED_T1');
       if (row.revision >= Number.MAX_SAFE_INTEGER) throw fault(503, 'TEMPORARY_UNAVAILABLE', { retryable: true });
-      const previous = row.status === 'active' ? decryptRow(row) : { bundle: null, clientCiphertext: null, quarantine: [] };
       const memoryVersion = bundleMemoryVersion(row, previous.bundle) + 1;
       let bundle = previous.bundle && row.status === 'active' ? previous.bundle : phase3FreshBundle(row, who, memoryVersion);
       if (!Array.isArray(bundle.events)) bundle = { ...bundle, events: [] };
       const existing = new Set(bundle.events.filter(isObject).map(ev => ev.id));
+      const activeExisting = new Set(bundle.events.filter(ev => isObject(ev) && ev.purged !== true && ev.payload !== null).map(ev => ev.id));
       if (newEvents.some(ev => existing.has(ev.id))) throw fault(409, 'STATE_CHANGED_RETRY');
       let removed = [];
       if (removeIds.length) {
-        if (removeIds.some(eid => !existing.has(eid))) throw fault(404, 'EVENT_NOT_FOUND');
+        if (removeIds.some(eid => !activeExisting.has(eid))) throw fault(404, 'EVENT_NOT_FOUND');
         if (removeIds.some(eid => isWipeKind(bundle.events.find(ev => isObject(ev) && ev.id === eid)?.kind))) throw fault(400, 'INVALID_INPUT');
         // GA4 · CA6: 원본 기억에서 파생된 촉매 사건(제안 · 수락 · 초안 · 수정 · 사용 · 넘기기) 전이 폐포까지 함께 물리 파기
         removed = [...new Set([...removeIds, ...collectMotifCatalystCascadeIds(bundle.events, removeIds)])];
         bundle = dropEvents(bundle, removed, memoryVersion);
         const companyKeyId = compartmentId === 'personal' ? syncIdOf(who, 'company') : null;
+        let companyCatalystRemoved = [];
+        let companyNextEpoch = 0;
         if (companyKeyId) {
           const base = readRow(companyKeyId) ?? emptyRow('company');
-          const next = applyDeletedSources(base, new Set([...(journal.deletedSources.get(companyKeyId) || []), ...removed]), at);
-          if (next !== base) store.put(SOLIO_MOTIF_KINDS.sync, companyKeyId, next);
+          const applied = applyDeletedSourcesDetailed(base, new Set([...(journal.deletedSources.get(companyKeyId) || []), ...removed]), at);
+          if (applied.row !== base) store.put(SOLIO_MOTIF_KINDS.sync, companyKeyId, applied.row);
+          companyCatalystRemoved = applied.catalystRemoved;
+          companyNextEpoch = applied.row.wipeEpoch ?? 0;
         }
         journalLater({ v: 1, type: 'tombstone', keyId: id, compartmentId, wipeEpoch: row.wipeEpoch, eventIds: removed,
           ...(companyKeyId ? { companyKeyId, sourceEventIds: removed } : {}), at });
+        if (companyKeyId && companyCatalystRemoved.length) {
+          journalLater({ v: 1, type: 'tombstone', keyId: companyKeyId, compartmentId: 'company', wipeEpoch: companyNextEpoch, eventIds: companyCatalystRemoved, at });
+        }
       } else {
         const meta = isObject(bundle.meta) ? bundle.meta : {};
         bundle = { ...bundle, meta: { ...meta, memory_version: memoryVersion }, packets: bumpPackets(bundle.packets ?? {}, memoryVersion) };
@@ -3426,7 +3524,6 @@ export function createSolioMotifSync({
       const stamped = newEvents.map(ev => ({ ...ev, compartment_id: compartmentId, wipe_epoch: row.wipeEpoch ?? 0, memory_version: memoryVersion }));
       bundle = { ...bundle, events: [...bundle.events, ...stamped] };
       if (bundle.events.length > L.maxEvents) throw fault(413, 'PAYLOAD_TOO_LARGE');
-      const prevSafety = mergeSafetyFlags(row.safetyFlags, previous.bundle?.meta);
       const safety = safetyFlagsPatch ? mergeSafetyFlags(prevSafety, safetyFlagsPatch) : prevSafety;
       if (Object.keys(safety).length) {
         const meta = isObject(bundle.meta) ? bundle.meta : {};
@@ -3474,7 +3571,7 @@ export function createSolioMotifSync({
     return { who, compartmentId, wipeId: input.wipeId.toLowerCase(), cascadeCompany, graceMs };
   }
   const publicPending = pw => (isObject(pw) ? { wipeId: pw.wipeId, requestedAt: pw.requestedAt, graceUntil: pw.graceUntil, cascadeCompany: pw.cascadeCompany === true } : null);
-  // GA2 · CA3: 통째 삭제 1단계 — 30초 유예 기록(서버 암호화 · E2E 봉인 칸 모두). 유예 동안 모든 영구 쓰기가 막힌다
+  // GA2 · CA3 · D7 · GD9: 통째 삭제 1단계 — 30초 유예 기록(서버 암호화 · E2E 봉인 칸 모두). 유예 동안 모든 영구 쓰기가 막힌다
   function phase3RequestWipe(subject, input) {
     const { who, compartmentId, wipeId, cascadeCompany, graceMs } = phase3WipeInput(subject, input, { needGrace: true });
     phase3CompanyGate(who, compartmentId);
@@ -3488,14 +3585,16 @@ export function createSolioMotifSync({
         if (row.pendingWipe.wipeId === wipeId) return { row: envelope(row, { withBody: false }), pendingWipe: publicPending(row.pendingWipe), idempotent: true };
         throw phase3Fault(409, 'WIPE_PENDING', { pendingWipe: publicPending(row.pendingWipe) });
       }
+      const cancelled = new Set(Array.isArray(row.cancelledWipeIds) ? row.cancelledWipeIds : []);
+      if (cancelled.has(wipeId)) throw phase3Fault(409, 'WIPE_ALREADY_CANCELLED');
       const used = new Set([...(Array.isArray(row.usedWipeIds) ? row.usedWipeIds : []), ...(journal.usedWipeIds.get(id) || [])]);
       if (row.lastWipeId) used.add(row.lastWipeId);
-      if (used.has(wipeId)) throw fault(409, 'WIPE_EPOCH_STALE');
+      if (used.has(wipeId)) throw phase3Fault(409, 'WIPE_ID_USED');
       const pendingWipe = { wipeId, requestedAt: at, graceUntil: new Date(now() + graceMs).toISOString(), cascadeCompany: Boolean(cascadeCompany) };
-      const next = phase3PendingRow(row, pendingWipe, { id: `p3-wipe-req-${wipeId}`, ts: at, kind: 'wipe_requested', compartment_id: compartmentId, sensitivity_tag: null,
+      const next = phase3PendingRow(row, pendingWipe, { id: `p3-wipe-req-${randomUUID()}`, ts: at, kind: 'wipe_requested', compartment_id: compartmentId, sensitivity_tag: null,
         payload: { finalize_at: pendingWipe.graceUntil, target_wipe_epoch: (row.wipeEpoch ?? 0) + 1, wipe_id: wipeId, source: 'phase3' } }, at);
       store.put(SOLIO_MOTIF_KINDS.sync, id, next);
-      return { row: envelope(next, { withBody: false }), pendingWipe: publicPending(pendingWipe) };
+      return { row: envelope(next, { withBody: false }), pendingWipe: publicPending(pendingWipe), idempotent: false };
     });
   }
   function phase3CancelWipe(subject, input) {
@@ -3507,14 +3606,19 @@ export function createSolioMotifSync({
       phase3CompanyRecheck(who, compartmentId);
       const at = iso();
       const row = readRow(id) ?? emptyRow(compartmentId);
-      if (!isObject(row.pendingWipe) || row.pendingWipe.wipeId !== wipeId) throw phase3Fault(409, 'NO_PENDING_WIPE');
-      const next = phase3PendingRow(row, null, { id: `p3-wipe-cancel-${wipeId}`, ts: at, kind: 'wipe_cancelled', compartment_id: compartmentId, sensitivity_tag: null,
+      const cancelled = new Set(Array.isArray(row.cancelledWipeIds) ? row.cancelledWipeIds : []);
+      if (!isObject(row.pendingWipe) || row.pendingWipe.wipeId !== wipeId) {
+        if (cancelled.has(wipeId)) return { row: envelope(row, { withBody: false }), cancelled: true, idempotent: true };
+        throw phase3Fault(409, 'NO_PENDING_WIPE');
+      }
+      const next = phase3PendingRow(row, null, { id: `p3-wipe-cancel-${randomUUID()}`, ts: at, kind: 'wipe_cancelled', compartment_id: compartmentId, sensitivity_tag: null,
         payload: { wipe_id: wipeId, source: 'phase3' } }, at);
+      next.cancelledWipeIds = capTail([...new Set([...cancelled, wipeId])], USED_WIPE_IDS_MAX);
       store.put(SOLIO_MOTIF_KINDS.sync, id, next);
-      return { row: envelope(next, { withBody: false }), cancelled: true };
+      return { row: envelope(next, { withBody: false }), cancelled: true, idempotent: false };
     });
   }
-  // GA2 · CA3: 통째 삭제 2단계 — 유예 만료와 같은 파기 ID를 확인한 뒤 기존 wipe()로 저널 · 증인 · 원격 열쇠 폐기 · 교육 메타 파기를 모두 한다
+  // GA2 · CA3 · D7 · GD9: 통째 삭제 2단계 — 유예 만료와 같은 파기 ID를 확인한 뒤 기존 wipe()로 저널 · 증인 · 원격 열쇠 폐기 · 교육 메타 파기를 모두 한다
   function phase3FinalizeWipe(subject, input) {
     const { who, compartmentId, wipeId } = phase3WipeInput(subject, input);
     phase3CompanyGate(who, compartmentId);
@@ -3524,17 +3628,24 @@ export function createSolioMotifSync({
       phase3CompanyRecheck(who, compartmentId);
       const row = readRow(id) ?? emptyRow(compartmentId);
       const pw = row.pendingWipe;
-      if (!isObject(pw) || pw.wipeId !== wipeId) throw phase3Fault(409, 'NO_PENDING_WIPE');
+      if (!isObject(pw) || pw.wipeId !== wipeId) {
+        const used = new Set([...(Array.isArray(row.usedWipeIds) ? row.usedWipeIds : []), ...(journal.usedWipeIds.get(id) || [])]);
+        if (row.lastWipeId) used.add(row.lastWipeId);
+        if ((row.status === 'wiped' && row.lastWipeId === wipeId) || used.has(wipeId)) {
+          return { row: envelope(row, { withBody: false }), finalized: true, idempotent: true, wiped: true, wipeEpoch: row.wipeEpoch, wipeId };
+        }
+        throw phase3Fault(409, 'NO_PENDING_WIPE');
+      }
       const graceUntil = Date.parse(pw.graceUntil);
       const stamp = now();
       if (!Number.isFinite(graceUntil)) throw phase3Fault(409, 'NO_PENDING_WIPE');
       if (stamp < graceUntil) throw phase3Fault(409, 'WIPE_GRACE_ACTIVE', { remainingMs: graceUntil - stamp, pendingWipe: publicPending(pw) });
       const result = wipe(who, { compartmentId, expectedRevision: row.revision, targetWipeEpoch: (row.wipeEpoch ?? 0) + 1, wipeId,
         ...(compartmentId === 'personal' ? { cascadeCompanyFromPersonal: pw.cascadeCompany === true } : {}) });
-      return { row: result, finalized: true };
+      return { row: result, finalized: true, idempotent: false, wiped: true, wipeEpoch: result.wipeEpoch, wipeId };
     });
   }
-  // 교육 그릇 메타(solioMotifPhase3Edu): store.encrypt 본문 + 평문 wipeEpoch. 칸 파기 에포크보다 옛 문서는 읽는 즉시 파기(백업 부활 0건)
+  // 교육 그릇 메타(solioMotifPhase3Edu): store.encrypt 본문 + 평문 wipeEpoch · 회사 칸 personalWipeEpoch(GD1). 옛 문서는 읽는 즉시 파기(백업 부활 0건)
   function phase3ReadEduDoc(subject, compartmentId) {
     available();
     const who = phase3Subject(subject);
@@ -3548,7 +3659,10 @@ export function createSolioMotifSync({
       if (!doc) return { profile: null, wipeEpoch: row.wipeEpoch ?? 0, updatedAt: null };
       let body = null;
       try { body = typeof doc.ciphertext === 'string' ? store.decrypt(doc.ciphertext) : null; } catch { body = null; }
-      if (!isObject(body) || !isInt(doc.wipeEpoch) || doc.wipeEpoch < (row.wipeEpoch ?? 0) || row.mode === 'client_sealed') {
+      const currentPersonalEpoch = companyPersonalWipeEpoch(who, compartmentId, row);
+      const docPersonalEpoch = isInt(doc.personalWipeEpoch) ? doc.personalWipeEpoch : 0;
+      const stalePersonalCascade = compartmentId === 'company' && currentPersonalEpoch > 0 && docPersonalEpoch < currentPersonalEpoch;
+      if (!isObject(body) || !isInt(doc.wipeEpoch) || doc.wipeEpoch < (row.wipeEpoch ?? 0) || stalePersonalCascade || row.mode === 'client_sealed') {
         store.remove(SOLIO_MOTIF_KINDS.phase3Edu, eduId);
         return { profile: null, wipeEpoch: row.wipeEpoch ?? 0, updatedAt: null, purged: true };
       }
@@ -3571,9 +3685,11 @@ export function createSolioMotifSync({
       if (expectedWipeEpoch !== null && (row.wipeEpoch ?? 0) !== expectedWipeEpoch) throw phase3Fault(409, 'STATE_CHANGED_RETRY');
       if (row.mode === 'client_sealed') throw phase3Fault(409, 'E2E_SEALED_LOCAL_ONLY');
       const safety = rowSafety(row);
-      if (isObject(row.pendingWipe) || PHASE3_LOCK_FLAGS.some(f => safety[f])) throw phase3Fault(409, 'MOTIF_LOCKED');
+      const pendingUnder14 = row.status === 'active' && row.mode === 'server_encrypted' ? phase3HasPendingUnder14(decryptRow(row).bundle) : false;
+      if (isObject(row.pendingWipe) || PHASE3_LOCK_FLAGS.some(f => safety[f]) || pendingUnder14) throw phase3Fault(409, 'MOTIF_LOCKED');
       const at = iso();
-      const doc = { v: 1, wipeEpoch: row.wipeEpoch ?? 0, updatedAt: at, ciphertext: store.encrypt({ profile }) };
+      const personalWipeEpoch = companyPersonalWipeEpoch(who, compartmentId, row);
+      const doc = { v: 1, wipeEpoch: row.wipeEpoch ?? 0, ...(compartmentId === 'company' ? { personalWipeEpoch } : {}), updatedAt: at, ciphertext: store.encrypt({ profile }) };
       store.put(SOLIO_MOTIF_KINDS.phase3Edu, eduIdOf(who, compartmentId), doc);
       return { profile, wipeEpoch: doc.wipeEpoch, updatedAt: at };
     });

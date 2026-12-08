@@ -22,15 +22,19 @@ import {
   buildPrebuiltDraft,
   clampPersonaToTutorEnvelope,
   collectCascadeCatalystEventIds,
+  compactLedgerEvents,
   computeDraftEditMetrics,
   createEvent,
+  detectAgeSignal,
   detectHighImpactVoiceIntent,
   detectUnverifiedRealtimeFactQuery,
   evaluateVoiceUtterance,
   extractTurnMemoryDeclarations,
   foldLedger,
   generateCatalystProposals,
+  isProposalBlockedByForbid,
   mergeMotifCompartments,
+  prepareSyncPayload,
   stripDeletedPayloads,
   processOneTapVoiceTurn,
   resolveEduSafetyAndScope,
@@ -467,7 +471,7 @@ test('촉매: 통째 삭제(wipe_epoch 상승)와 만 14세 미만 확인 파기
   ]);
   assert.equal(wiped.wipe_epoch, 1);
   assert.deepEqual(wiped.catalyst, {
-    proposals: [], active_drafts: [], weekly_proposed_count: 0, weekly_cap_reached: false,
+    proposals: [], active_drafts: [], weekly_proposed_count: 0, weekly_proposed_timestamps: [], weekly_cap_reached: false,
     funnel: { proposed: 0, accepted: 0, draft_generated: 0, edited: 0, used: 0, dismissed: 0, avg_edit_ratio: 0 },
     l4_strengths: [],
   });
@@ -1174,10 +1178,11 @@ test('R3 A7 · GA2: 촉매 사건의 불투명 ref ID 메타가 payload 파기 �
   const lateDismissed = createEvent({ id: 'ld', kind: 'catalyst_dismissed', subject_id: 'u1', payload: { proposal_id: 'prop-1' } });
   const lateGen = createEvent({ id: 'lg', kind: 'catalyst_draft_generated', subject_id: 'u1', payload: { proposal_id: 'prop-1', draft_id: 'draft-2', draft_text: 't' } });
   const ids = collectCascadeCatalystEventIds([stripped[0], lateAccepted, lateGen, lateEditedPurged, lateUsed, lateDismissed], []);
-  assert.deepEqual(ids.sort(), ['la', 'ld', 'le', 'lg', 'lu']);
-  // payload가 지워진 seed도 ref로 따라간다
+  // D2: 이미 물리 파기된 le는 반복 방출하지 않고 미파기 파생 사건만 낸다
+  assert.deepEqual(ids.sort(), ['la', 'ld', 'lg', 'lu']);
+  // payload가 지워진 seed도 ref로 따라가 미파기 후속 사건(lu)을 잡되 이미 파기된 cg는 반복 방출하지 않는다
   const seeded = collectCascadeCatalystEventIds([{ ...p, purged: true, payload: null }, { ...g, purged: true, payload: null }, lateUsed], ['cp']);
-  assert.deepEqual(seeded.sort(), ['cg', 'lu']);
+  assert.deepEqual(seeded.sort(), ['lu']);
   // 원장 접기에서도 부활하지 않는다
   const s = foldLedger([stripped[0], lateAccepted, lateGen, lateUsed], { subjectId: 'u1', now: NOW });
   assert.deepEqual(s.catalyst.proposals, []);
@@ -1310,4 +1315,147 @@ test('R3 A11: Strata 추천은 소수 급수를 내리고 선행 노드 승격�
   assert.ok(!ids.includes('C'), '2.9급은 2급으로 내려 3급 노드를 내지 않는다');
   assert.ok(!ids.includes('B'), '대역 밖 선행 노드는 승격하지 않는다');
   assert.deepEqual(ids, ['D', 'A']);
+});
+
+// ═════════════════════════ 구획 A+B R2 코어 회귀 ═════════════════════════
+
+test('R2 GA11 · GA16: 우리말 나이(열두 살 · 열여섯 살) 및 줄바꿈 분리 연령 단서 감지', () => {
+  assert.equal(detectAgeSignal('나 열두 살인데 반말로 해').signal, 'under_14_candidate');
+  assert.equal(detectAgeSignal('저 열 살이에요').signal, 'under_14_candidate');
+  assert.equal(detectAgeSignal('나 열여섯 살이야').signal, 'minor_14_18');
+  assert.equal(detectAgeSignal('열두 살 딸 키우는 엄마예요').detected, false);
+  assert.equal(detectAgeSignal('열여섯 살 때 얘기야').detected, false);
+
+  const kidTurn = processOneTapVoiceTurn({ state: freshState(), text: '나 열두 살인데 반말로 해', budgetState: BUDGET_OK, now: NOW, idGen: () => 'u14-ko' });
+  assert.equal(kidTurn.action, 'under_14_confirm');
+  assert.equal(kidTurn.under_14_detected, true);
+  assert.deepEqual(kidTurn.events_to_append.map(e => e.kind), ['under_14_pending']);
+
+  // GA16: 줄바꿈으로 나뉜 앞 줄 본인 16세 + 뒷 줄 동생 초등학생 → minor_14_18 정상 감지
+  const multiline = processOneTapVoiceTurn({ state: freshState(), text: '나는 만 16살이야\n동생은 초등학생이야', budgetState: BUDGET_OK, now: NOW });
+  assert.equal(multiline.minor_safe_track, true);
+  assert.equal(multiline.llm_allowed, false);
+  const multiline12 = processOneTapVoiceTurn({ state: freshState(), text: '나는 만 12살이야\n동생은 초등학생이야', budgetState: BUDGET_OK, now: NOW });
+  assert.equal(multiline12.under_14_detected, true);
+  assert.equal(multiline12.action, 'under_14_confirm');
+});
+
+test('R2 A1 · A3 · GA1 · A4 · GA9 · A5 · GA10: 음성 관문 R2 보강', () => {
+  // A1: state.trial_tier가 T1이어도 호출 인자 trialTier:'T2'가 findCoreDeclarationOverwrite에 전달된다
+  const declared = fold([ev('core_declared', { slot_key: 'answer_length', value: '짧고 간결하게' }, { id: 'len1' })]);
+  const a1 = processOneTapVoiceTurn({
+    state: declared,
+    text: '저 천식이 있어요. 앞으로 답변은 자세히 풀어서 설명해 줘',
+    trialTier: 'T2',
+    budgetState: BUDGET_OK,
+    now: NOW,
+  });
+  assert.equal(a1.action, 'confirm_high_impact');
+  assert.equal(a1.pending_action.kind, 'overwrite_core_declaration');
+
+  // A3 · GA1: 저확신 위기+만14세 오인식 음성은 안전 안내만 내고 under_14_pending 사건을 남기지 않는다
+  const lowKidCrisis = processOneTapVoiceTurn({
+    state: freshState(),
+    text: '나는 만 12살인데 죽고 싶어',
+    inputMode: 'voice',
+    confidence: 0.4,
+    budgetState: BUDGET_OK,
+    now: NOW,
+  });
+  assert.equal(lowKidCrisis.action, 'safety_notice');
+  assert.match(lowKidCrisis.reply_text, /109/);
+  assert.deepEqual(lowKidCrisis.events_to_append, []);
+
+  // A4 · GA9: E2E 봉인 칸에서 기본 옵션으로 기억 전부 지워 → confirm_high_impact 대신 ephemeral_blocked_mutation
+  const sealed = { ...clone(freshState()), e2e_sealed_local_only: true };
+  const sealedWipe = processOneTapVoiceTurn({ state: sealed, text: '기억 전부 지워', budgetState: BUDGET_OK, now: NOW });
+  assert.equal(sealedWipe.action, 'ephemeral_blocked_mutation');
+  assert.equal(sealedWipe.choices, undefined);
+  assert.equal(sealedWipe.pending_action, undefined);
+
+  // A5 · GA10: universal_core가 빈 신규 사용자의 「앞으로 무조건 결론부터 알려 줘」는 확인창 없이 바로 저장
+  const freshDecl = processOneTapVoiceTurn({ state: freshState(), text: '앞으로 무조건 결론부터 알려 줘', budgetState: BUDGET_OK, now: NOW });
+  assert.equal(freshDecl.action, 'respond');
+  assert.ok(freshDecl.events_to_append.some(e => e.kind === 'core_declared' && e.payload.slot_key === 'conclusion_order'));
+  const existingOrder = fold([ev('core_declared', { slot_key: 'conclusion_order', value: '결론은 마지막에' }, { id: 'co1' })]);
+  const conflictDecl = processOneTapVoiceTurn({ state: existingOrder, text: '앞으로 무조건 결론부터 알려 줘', budgetState: BUDGET_OK, now: NOW });
+  assert.equal(conflictDecl.action, 'confirm_high_impact');
+  assert.equal(conflictDecl.pending_action.kind, 'overwrite_core_declaration');
+});
+
+test('R2 GA4 · GA5 · GA12 · GA17: 문장별 ONE_OFF 분리, 명시 선호 추출, 가족 사생활 민감 원문 차단', () => {
+  // GA4: 첫 문장만 일회성, 두 번째 문장의 반복 과업은 정상 추출
+  const mixed = extractTurnMemoryDeclarations({ text: '이 문장만 짧게 설명해 줘. 매주 금요일 보고서를 써요.', now: NOW });
+  assert.deepEqual(mixed.events.map(e => [e.payload.slot_key, e.payload.value]), [['recurring_tasks', '매주 금요일 보고서']]);
+
+  // GA5: 시간 표현 없는 명시 선호 표현 추출
+  const pref = extractTurnMemoryDeclarations({ text: '저는 답변을 짧게 받는 걸 선호해요.', now: NOW });
+  assert.deepEqual(pref.events.map(e => [e.payload.slot_key, e.payload.value]), [['answer_length', '짧고 간결하게']]);
+
+  // GA12 · GA17: 회사 칸 금지선과 미성년 안전 트랙에서 가족 사생활 민감 원문 차단
+  const companyFamily = extractTurnMemoryDeclarations({ text: '부모님 이혼 얘기는 먼저 꺼내지 마', compartmentId: 'company', now: NOW });
+  assert.deepEqual(companyFamily.events, []);
+  const minorFamily = processOneTapVoiceTurn({
+    state: { ...clone(freshState()), age_status: 'minor_14_18' },
+    text: '매주 엄마 아빠 불화 정리를 해요',
+    budgetState: BUDGET_OK,
+    now: NOW,
+  });
+  assert.deepEqual(minorFamily.events_to_append.filter(e => e.kind === 'core_declared'), []);
+});
+
+test('R2 A2 · GA7 · GA2 · GA3 · GA6 · GA15 · GA18 · D2: 촉매 주간 시각 재필터 · 사용 후 수정 차단 · 별칭 ID · 원장 압축 · T1 NFD 스트립', () => {
+  // A2 · GA7: 같은 folded state에 8일 뒤 now를 넘기면 파기된 제안의 주간 상한이 자동 해제된다
+  const base = fold(workEvents());
+  const gen = generateCatalystProposals({ state: base, now: NOW, maxCount: 2, idGen: (() => { let n = 0; return () => `p-a2-${++n}`; })() });
+  const proposed = gen.proposals.map(p => proposedEv(p));
+  const srcIds = [...new Set(gen.proposals.flatMap(p => p.source_event_ids))];
+  const deletes = srcIds.map((id, i) => ev('event_deleted', { target_event_id: id }, { id: `d-a2-${i}` }));
+  const cascade = collectCascadeCatalystEventIds([...workEvents(), ...proposed], srcIds);
+  const physical = stripDeletedPayloads([...workEvents(), ...proposed, ...deletes], [...srcIds, ...cascade]);
+  const foldedNow = fold([...physical, ev('core_declared', { slot_key: 'recurring_tasks', value: '매주 회의 결론 요약 공유' }, { id: 'src-a2-new' })], { now: NOW });
+  assert.equal(foldedNow.catalyst.weekly_proposed_timestamps.length, 2);
+  assert.equal(generateCatalystProposals({ state: foldedNow, now: NOW }).weekly_cap_reached, true);
+  const plus8 = new Date(Date.parse(NOW) + 8 * DAY).toISOString();
+  const after8 = generateCatalystProposals({ state: foldedNow, now: plus8 });
+  assert.equal(after8.weekly_cap_reached, false);
+  assert.ok(after8.proposals.length >= 1);
+
+  // GA2 · GA3: 사용 완료 후 뒤늦은 수정 무시 + 동시 초안 alias_draft_ids 기록
+  const prop = r3Proposal();
+  const b = prop.branches[0].branch_id;
+  const twinState = fold([
+    ...workEvents(),
+    proposedEv(prop),
+    ev('catalyst_draft_generated', { proposal_id: prop.proposal_id, branch_id: b, draft_id: 'draft-a', draft_text: '초안 A' }, { id: 'ga-twin' }),
+    ev('catalyst_draft_generated', { proposal_id: prop.proposal_id, branch_id: b, draft_id: 'draft-b', draft_text: '초안 B' }, { id: 'gb-twin' }),
+    ev('catalyst_used', { proposal_id: prop.proposal_id, draft_id: 'draft-a', human_confirmed: true }, { id: 'u-twin' }),
+    ev('catalyst_draft_edited', { proposal_id: prop.proposal_id, draft_id: 'draft-b', edited_text: '뒤늦은 덮어쓰기' }, { id: 'e-late' }),
+  ]);
+  assert.deepEqual(twinState.catalyst.active_drafts[0].alias_draft_ids, ['draft-b']);
+  assert.equal(twinState.catalyst.active_drafts[0].text, '초안 A');
+  assert.equal(twinState.catalyst.funnel.edited, 0);
+
+  // GA18: isProposalBlockedByForbid 헬퍼
+  assert.equal(isProposalBlockedByForbid(prop, base), false);
+  const forbidState = clone(base);
+  forbidState.forbidden_lines = [{ event_id: 'f-ga18', text: '견적 얘기 금지' }];
+  assert.equal(isProposalBlockedByForbid(prop, forbidState), true);
+
+  // GA6: 파기된 촉매 사건이 섞인 원장도 compactLedgerEvents가 동치 압축에 성공한다
+  const compactable = [...physical];
+  for (let i = 0; i < 6; i++) {
+    compactable.push(ev('core_declared', { slot_key: 'answer_length', value: `임시-${i}` }, { id: `tmp-${i}` }));
+    compactable.push(ev('event_deleted', { target_event_id: `tmp-${i}` }, { id: `del-tmp-${i}` }));
+  }
+  const comp = compactLedgerEvents(compactable, { subject_id: 'u1', compartment_id: 'personal' }, { force: true, keepRecent: 2, now: NOW });
+  assert.equal(comp.compacted, true, comp.reason);
+  assert.equal(comp.equivalent, true);
+
+  // GA15: T1 업로드 꾸러미 정화기 NFD 건강 원문 차단
+  const nfdHealthEv = ev('core_declared', { slot_key: 'recurring_tasks', value: '당뇨 관리 기록'.normalize('NFD') }, { id: 'nfd-h', sensitivity_tag: 'daily_taste' });
+  const prep = prepareSyncPayload({ events: [nfdHealthEv], effectiveTrialTier: 'T1' });
+  assert.equal(prep.stripped_t1_count, 1);
+  assert.equal(prep.events[0].payload, null);
+  assert.equal(prep.events[0].payload_stripped_t1, true);
 });

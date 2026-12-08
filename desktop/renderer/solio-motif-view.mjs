@@ -691,8 +691,59 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
   };
 
+  // CA4: 좁은 폭(< 520px)에서는 세로 배치 마인드맵 viewBox로 전환해 14px 가독 글자를 지킨다
+  const narrowMql = typeof doc.defaultView?.matchMedia === 'function' ? doc.defaultView.matchMedia('(max-width: 520px)') : null;
+  const isNarrowMap = () => (narrowMql ? Boolean(narrowMql.matches) : (Number(doc.defaultView?.innerWidth) > 0 && Number(doc.defaultView.innerWidth) < 520));
+  const onNarrowChange = () => { if (openFlag && st.tab === 'catalyst') paint(); };
+  if (narrowMql && typeof narrowMql.addEventListener === 'function') narrowMql.addEventListener('change', onNarrowChange);
+
   // 중심 제안 노드 1개와 3갈래 노드를 1px 헤어라인 곡선으로 잇는다. viewBox 기준으로 줄어들어 가로 넘침이 없다
   function buildCatalystMap(p) {
+    const rows = p.branches.length ? p.branches : [];
+    if (isNarrowMap()) {
+      const W = 340;
+      const H = 96 + Math.max(1, rows.length) * 60 + 8;
+      const svg = svgEl('svg', {
+        class: 'sm-cat-map sm-cat-map-narrow',
+        viewBox: `0 0 ${W} ${H}`,
+        preserveAspectRatio: 'xMidYMid meet',
+        role: 'img',
+        'aria-label': `${p.title} 3갈래 계획`,
+        focusable: 'false',
+      });
+      const cx = 12;
+      const cy = 10;
+      const cw = 316;
+      const ch = 52;
+      const bx = 28;
+      const bw = 300;
+      const bh = 48;
+      rows.forEach((b, i) => {
+        const y = 96 + i * 60 + bh / 2;
+        svg.append(svgEl('path', {
+          class: `sm-cat-edge${b.selected ? ' on' : ''}`,
+          d: `M20 ${cy + ch} C20 ${y} 20 ${y} ${bx} ${y}`,
+          fill: 'none',
+          'vector-effect': 'non-scaling-stroke',
+        }));
+      });
+      const center = svgEl('g', { class: 'sm-cat-node center' });
+      center.append(svgEl('rect', { x: cx, y: cy, width: cw, height: ch, rx: 12, 'vector-effect': 'non-scaling-stroke' }));
+      const ct = svgEl('text', { x: cx + cw / 2, y: cy + ch / 2 + 5, 'text-anchor': 'middle' });
+      ct.textContent = clipText(p.title, 20);
+      center.append(ct);
+      svg.append(center);
+      rows.forEach((b, i) => {
+        const y = 96 + i * 60 + bh / 2;
+        const g = svgEl('g', { class: `sm-cat-node${b.selected ? ' on' : ''}` });
+        g.append(svgEl('rect', { x: bx, y: y - bh / 2, width: bw, height: bh, rx: 10, 'vector-effect': 'non-scaling-stroke' }));
+        const t = svgEl('text', { x: bx + 14, y: y + 5 });
+        t.textContent = `${i + 1}. ${clipText(b.label, 18)}`;
+        g.append(t);
+        svg.append(g);
+      });
+      return svg;
+    }
     const W = 640;
     const H = 204;
     const svg = svgEl('svg', {
@@ -710,7 +761,6 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     const bx = 392;
     const bw = 232;
     const bh = 48;
-    const rows = p.branches.length ? p.branches : [];
     const ys = rows.map((_, i) => (rows.length === 1 ? H / 2 : 30 + i * ((H - 60) / Math.max(1, rows.length - 1))));
     rows.forEach((b, i) => {
       const y = ys[i];
@@ -748,7 +798,7 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     const ta = doc.createElement('textarea');
     ta.className = 'sm-draft';
     ta.value = d.text;
-    ta.maxLength = MOTIF_CATALYST_DRAFT_MAX;
+    // A1 · CA3: UTF-16 단위 maxLength는 이모지 4,000자를 자르므로 설정하지 않고 코드 포인트 기준으로만 검증한다
     ta.rows = 10;
     ta.spellcheck = false;
     ta.setAttribute('aria-label', `${cv.labels.draftHeading} 편집`);
@@ -847,7 +897,8 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       if (note) { st.live = '바뀐 내용이 없습니다.'; paint(); }
       return true;
     }
-    if (text.length > MOTIF_CATALYST_DRAFT_MAX || [...text].length > MOTIF_CATALYST_DRAFT_MAX) {
+    // A1 · CA3: 코드 포인트 기준으로만 4,000자 상한을 검사한다(이모지 포함 4,000자 정상 통과)
+    if ([...text].length > MOTIF_CATALYST_DRAFT_MAX) {
       st.live = MOTIF_CODE_TEXT.DRAFT_TOO_LONG;
       paint();
       return false;
@@ -857,8 +908,11 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       say: motifCatalystSay,
     });
     if (r?.ok) {
-      const { [draftId]: _done, ...rest } = st.catalystEdits;
-      st.catalystEdits = rest;
+      // A3 · CA2: 요청 도중 사용자가 추가로 입력한 내용이 있으면 덮어 지우지 않고 보존한다
+      if (st.catalystEdits[draftId] === text) {
+        const { [draftId]: _done, ...rest } = st.catalystEdits;
+        st.catalystEdits = rest;
+      }
       paint();
       return true;
     }
@@ -1096,7 +1150,8 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
   const paint = () => {
     if (!openFlag) return;
     const active = doc.activeElement;
-    const scene = buildMotifScene(st);
+    const baseScene = buildMotifScene(st);
+    const scene = st.tab === 'catalyst' ? { ...baseScene, narrowMap: isNarrowMap() } : baseScene;
     const mode = scene?.encryptionView?.mode ?? null;
     const comp = st.snapshot?.compartment_id ?? null;
     // FA2: 모드가 같아도(둘 다 enable) 칸이 바뀌면 다른 칸의 복구 암호가 넘어가지 않게 비운다
@@ -1284,11 +1339,13 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       if (r?.ok) {
         const res = r.catalyst_result || {};
         const T = MOTIF_PHASE3_TEXT;
+        const hasProposals = buildCatalystScene(st.snapshot, st).proposals.length > 0;
+        // A2 · CA1: 이미 활성 제안이 있는데 새로 생성된 건이 0이면 빈 상태 안내 대신 추가 제안 없음 안내를 낸다
         st.live = res.generated > 0
           ? `맞춤 제안 ${res.generated}건을 준비했습니다.`
           : res.weekly_cap_reached
-            ? (buildCatalystScene(st.snapshot, st).proposals.length ? T.catalystWeeklyCap : T.catalystWeeklyCapEmpty)
-            : T.catalystEmpty;
+            ? (hasProposals ? T.catalystWeeklyCap : T.catalystWeeklyCapEmpty)
+            : (hasProposals ? '지금은 새로 추가할 맞춤 제안이 없습니다.' : T.catalystEmpty);
         paint();
       }
       return;
@@ -1323,13 +1380,17 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       if (!hit) { st.live = MOTIF_CODE_TEXT.PROPOSAL_NOT_FOUND; paint(); return; }
       // 반영하지 않은 수정본이 있으면 먼저 반영한 뒤 실제 사용을 기록한다(사람이 직접 누른 확인만 보낸다)
       if (hit.draft.dirty && !(await saveCatalystDraft(arg, { note: false }))) return;
+      const sentEdit = st.catalystEdits[arg];
       const r = await callAct('markCatalystUsed', { proposalId: hit.proposal.proposalId, draftId: arg, humanConfirmed: true }, {
         successNote: MOTIF_PHASE3_TEXT.catalystUsedDone,
         say: motifCatalystSay,
       });
       if (r?.ok) {
-        const { [arg]: _done, ...rest } = st.catalystEdits;
-        st.catalystEdits = rest;
+        // A3 · CA2: 응답 대기 중 새 입력이 생겼으면 보존한다
+        if (st.catalystEdits[arg] === sentEdit) {
+          const { [arg]: _done, ...rest } = st.catalystEdits;
+          st.catalystEdits = rest;
+        }
         paint();
       }
       return;
@@ -1362,12 +1423,15 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       st.overlayValue = '';
       st.directText = '';
       st.previewSummary = '';
-      st.catalystBranch = {};
-      st.catalystEdits = {};
-      // P2-1: 시크릿은 미리 지우지 않는다. 전환이 성공하면 syncSelectionsToSnapshot이 칸 불일치로 지우고, 실패하면 그대로 둔다
+      // P2-1 · CA6: 시크릿과 촉매 갈래 · 수정본은 전환 성공 뒤에만 비운다(실패 시 작업 중이던 수정본 보존)
       const r = await callAct('setCompartment', { compartmentId: arg });
-      // P1-2(F1): AI 연결 탭 안에서 칸을 바꾸면 그 칸의 원격 목록을 조용히 다시 읽는다
-      if (r?.ok && st.tab === 'connect') await refreshRemoteQuietly();
+      if (r?.ok) {
+        st.catalystBranch = {};
+        st.catalystEdits = {};
+        paint();
+        // P1-2(F1): AI 연결 탭 안에서 칸을 바꾸면 그 칸의 원격 목록을 조용히 다시 읽는다
+        if (st.tab === 'connect') await refreshRemoteQuietly();
+      }
       return;
     }
     if (a === 'pick-category') {
@@ -1742,6 +1806,7 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       back = null;
       close();
       unwatch();
+      if (narrowMql && typeof narrowMql.removeEventListener === 'function') narrowMql.removeEventListener('change', onNarrowChange);
       dialog.removeEventListener('cancel', onCancel);
       dialog.remove();
     },

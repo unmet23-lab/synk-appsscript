@@ -76,21 +76,25 @@ export function buildMotifPhase3CoreMirror({ root = ROOT } = {}) {
 }
 
 export function extractMotifPhase3CoreMirror(text) {
-  const start = text.indexOf(MOTIF_CORE_MIRROR_BEGIN);
-  const end = text.indexOf(MOTIF_CORE_MIRROR_END);
+  const norm = String(text ?? '').replace(/\r\n/g, '\n');
+  const start = norm.indexOf(MOTIF_CORE_MIRROR_BEGIN);
+  const end = norm.indexOf(MOTIF_CORE_MIRROR_END);
   if (start < 0 || end < start) return null;
-  return text.slice(start, end + MOTIF_CORE_MIRROR_END.length);
+  return norm.slice(start, end + MOTIF_CORE_MIRROR_END.length);
 }
 
 function main(argv) {
   const write = argv.includes('--write');
-  const target = readFileSync(MOTIF_CORE_MIRROR_TARGET, 'utf8');
+  const rawTarget = readFileSync(MOTIF_CORE_MIRROR_TARGET, 'utf8');
+  const hasCrlf = rawTarget.includes('\r\n');
+  const target = rawTarget.replace(/\r\n/g, '\n');
   const current = extractMotifPhase3CoreMirror(target);
   if (current === null) { console.error('서버 파일에서 사본 구간 표식을 찾지 못했습니다.'); return 2; }
   const next = buildMotifPhase3CoreMirror();
   if (current === next) { console.log('모티프 3단계 서버 사본이 정본과 같습니다.'); return 0; }
   if (!write) { console.error('모티프 3단계 서버 사본이 정본과 다릅니다. --write로 다시 만드세요.'); return 1; }
-  writeFileSync(MOTIF_CORE_MIRROR_TARGET, target.replace(current, () => next));
+  const updated = target.replace(current, () => next);
+  writeFileSync(MOTIF_CORE_MIRROR_TARGET, hasCrlf ? updated.replace(/\n/g, '\r\n') : updated);
   console.log('모티프 3단계 서버 사본을 새로 썼습니다.');
   return 0;
 }

@@ -43,8 +43,8 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: var(--fs); line-height: 1.6;
-  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overflow-x: hidden; }
-body { margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--ink); overflow-x: hidden;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overflow-x: clip; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--ink); overflow-x: clip;
   font-feature-settings: "ss01"; word-break: keep-all; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
 h1, h2, h3, p { margin: 0; }
@@ -193,7 +193,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .facts dt { font-weight: 800; }
 .facts dd { margin: 0; min-width: 0; }
 .map-prompt { font-size: .9375rem; font-weight: 600; }
-.mindmap { display: block; width: 100%; max-width: 560px; height: auto; overflow: visible; }
+.mindmap { display: block; width: 100%; max-width: 560px; height: auto; overflow: hidden; }
 .mm-link { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
 .mm-link.is-on { stroke: var(--ink); stroke-width: 2; }
 .mm-center rect { fill: var(--ink); }
@@ -207,6 +207,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .mm-node.is-on rect { fill: var(--ink); stroke: var(--ink); }
 .mm-node.is-on text { fill: var(--bg); }
 .mindmap text { font-family: var(--font); font-size: 15px; }
+:root[data-large-text="1"] .mindmap text { font-size: 18px; }
 .branch-detail { display: flex; flex-direction: column; gap: 6px; font-size: .9375rem; }
 .branch-detail ol { margin: 0; padding-left: 1.3em; }
 .draft { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }

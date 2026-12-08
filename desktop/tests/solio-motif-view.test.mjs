@@ -1394,7 +1394,8 @@ test('뷰: 선완성 초안 편집, 4,000자 안내, 수정 반영, 복사 라�
   const ta = m.dialog.querySelector('textarea');
   assert.ok(ta, '수정 가능한 초안 칸');
   assert.equal(ta.value, '안녕하세요, [직접 입력: 대상]님.');
-  assert.equal(ta.maxLength, 4000);
+  // A1 · CA3: UTF-16 maxLength=4000을 두지 않고 코드 포인트 4,000자 기준으로만 검증한다
+  assert.notEqual(ta.maxLength, 4000);
 
   // 바뀐 것이 없으면 보내지 않는다
   const before = m.calls.length;
@@ -1484,4 +1485,74 @@ test('뷰 원천과 CSS: 제안과 초안 구역은 1px 헤어라인, 글로우 
   // 뷰 원천에서 화면 문구로 쓰는 따옴표 안 문자열에 금지 문자가 없다(주석은 제외)
   const literals = viewSrc.split('\n').filter(l => !l.trim().startsWith('//') && !l.trim().startsWith('/*') && !l.trim().startsWith('*')).join('\n').match(/'[^'\n]*'|`[^`\n]*`/g) || [];
   for (const lit of literals) assert.doesNotMatch(lit, BANNED_UI, lit);
+});
+
+test('R2 데스크톱 UI: 이모지 4,000자 통과(A1/CA3), 기존 제안 0건 추가 안내(A2/CA1), 저장 중 입력 보존(A3/CA2), 좁은 폭 세로 SVG(CA4), 칸 전환 실패 보존(CA6)', async () => {
+  let resolveEdit = null;
+  const draftSnap = catalystSnap({ proposals: [sampleProposal({ status: 'drafted', accepted_branch_id: 'fast_reply' })], active_drafts: [sampleDraft()], weekly_proposed_count: 1 });
+  const m = await mountMotif({
+    snapshot: draftSnap,
+    act: async (action, input, now) => {
+      if (action === 'generateCatalyst') {
+        return { ...now, catalyst_result: { generated: 0, blocked_reason: 'no_match', weekly_cap_reached: false } };
+      }
+      if (action === 'editCatalystDraft') {
+        if (input.editedText === '전송중초안') {
+          await new Promise(r => { resolveEdit = r; });
+        }
+        const d = { ...now.catalyst.active_drafts[0], text: input.editedText };
+        return { ...now, catalyst: { ...now.catalyst, active_drafts: [d] }, catalyst_result: { edited: true } };
+      }
+      if (action === 'setCompartment') {
+        return { ok: false, code: 'COMPANY_ACCESS_REVOKED' };
+      }
+      return { ok: false, code: 'VALUE' };
+    },
+  });
+  await goCatalyst(m);
+
+  // A2 · CA1: 이미 활성 제안이 있을 때 generated=0이면 빈 상태 대신 추가 제안 없음 안내
+  await m.click(m.findBtn(PHASE3_FIXED.catalystRefreshBtn));
+  assert.ok(m.text().includes('지금은 새로 추가할 맞춤 제안이 없습니다.'));
+  assert.ok(!m.text().includes(PHASE3_FIXED.catalystEmpty));
+
+  // A1 · CA3: 이모지 4,000 코드포인트(UTF-16 8,000)는 정상 전송되고, 4,001은 차단
+  const ta = m.dialog.querySelector('textarea');
+  ta.value = '😀'.repeat(4000);
+  ta.dispatch('input', {});
+  await m.click(m.findBtn(PHASE3_FIXED.catalystSaveEditBtn));
+  assert.equal(m.calls.at(-1).action, 'editCatalystDraft');
+  assert.equal(m.calls.at(-1).input.editedText, '😀'.repeat(4000));
+
+  const taOver = m.dialog.querySelector('textarea');
+  taOver.value = '😀'.repeat(4001);
+  taOver.dispatch('input', {});
+  const beforeOver = m.calls.length;
+  await m.click(m.findBtn(PHASE3_FIXED.catalystSaveEditBtn));
+  assert.equal(m.calls.length, beforeOver);
+  assert.ok(m.text().includes('초안은 4,000자 이하로 입력해 주세요.'));
+
+  // A3 · CA2: 비동기 저장 요청 도중 추가 타이핑한 내용이 응답 후 덮어써지지 않는다
+  const taRace = m.dialog.querySelector('textarea');
+  taRace.value = '전송중초안';
+  taRace.dispatch('input', {});
+  const savePromise = m.click(m.findBtn(PHASE3_FIXED.catalystSaveEditBtn));
+  const taDuring = m.dialog.querySelector('textarea');
+  taDuring.value = '전송중초안 추가입력';
+  taDuring.dispatch('input', {});
+  resolveEdit();
+  await savePromise;
+  assert.equal(m.dialog.querySelector('textarea').value, '전송중초안 추가입력');
+
+  // CA6: setCompartment 실패 시 작성 중이던 수정본이 날아가지 않는다
+  await m.click(m.findBtn('회사'));
+  assert.equal(m.calls.at(-1).action, 'setCompartment');
+  assert.equal(m.dialog.querySelector('textarea').value, '전송중초안 추가입력');
+
+  // CA4: 좁은 폭(390px)에서는 세로 배치 SVG viewBox(340)로 전환된다
+  m.doc.defaultView.innerWidth = 390;
+  await m.click(m.findBtn('3. 선택지 비교형'));
+  const narrowSvg = m.dialog.querySelector('svg');
+  assert.ok(narrowSvg.getAttribute('viewBox').startsWith('0 0 340 '));
+  m.view.dispose();
 });

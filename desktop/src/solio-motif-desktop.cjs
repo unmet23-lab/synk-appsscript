@@ -1691,8 +1691,19 @@ function createDesktopSolioMotif({
       packet_summary: Object.fromEntries(
         Object.entries(compiled.packets).map(([k, p]) => [k, { total_tokens: p.total_tokens, count: p.items.length }]),
       ),
-      // 3단계 Pillar 1: 제안 · 초안 · 4단계 퍼널 · L4 강점(빈 원장도 createEmptyCatalystState 모양 그대로)
-      catalyst: state.catalyst && typeof state.catalyst === 'object' ? state.catalyst : core.createEmptyCatalystState(),
+      // 3단계 Pillar 1: 제안 · 초안 · 4단계 퍼널 · L4 강점(GA18: 금지선 · 차단 주제와 충돌하는 제안 · 초안은 활성 표시에서 제외)
+      catalyst: (() => {
+        const rawCat = state.catalyst && typeof state.catalyst === 'object' ? state.catalyst : core.createEmptyCatalystState();
+        const blockedIds = new Set(
+          (rawCat.proposals || []).filter(p => core.isProposalBlockedByForbid(p, state)).map(p => p.proposal_id),
+        );
+        if (!blockedIds.size) return rawCat;
+        return {
+          ...rawCat,
+          proposals: (rawCat.proposals || []).filter(p => !blockedIds.has(p.proposal_id)),
+          active_drafts: (rawCat.active_drafts || []).filter(d => !blockedIds.has(d.proposal_id)),
+        };
+      })(),
     };
   }
 
@@ -1777,8 +1788,11 @@ function createDesktopSolioMotif({
             if (typeof userCommitted === 'function') userCommitted();
           },
         });
-        // CA8: 촉매 변경은 같은 칸 잠금 안에서 동기화 상태를 '올릴 것 있음'으로 바꾼다(실패를 삼키지 않는다)
-        if (markSyncDirty) await markCatalystSyncDirtyLocked(who, compartmentId);
+        // CA8 · GA8: 촉매 변경은 같은 칸 잠금 안에서 동기화 상태를 '올릴 것 있음'으로 바꾸되,
+        // 원장 저장이 이미 끝난 뒤 sync.json 일시 오류(EBUSY 등)가 성공 응답을 예외로 뒤집지 않게 한다
+        if (markSyncDirty) {
+          try { await markCatalystSyncDirtyLocked(who, compartmentId); } catch { /* memory_version 차이로 다음 조회에 자동 dirty 판정 */ }
+        }
         return { ok: true, ...persisted, extra: built.extra || {} };
       } catch (err) {
         await failBeforeCommit();
@@ -3039,8 +3053,12 @@ function createDesktopSolioMotif({
           return { error: { ok: false, code: 'BRANCH_NOT_FOUND' } };
         }
         // 같은 갈래 초안이 이미 있으면 다시 만들지 않는다(두 번 눌러도 퍼널이 부풀지 않게)
+        // GA18: 금지선이 나중에 추가된 제안은 기존 초안이 있어도 reused: true로 재사용하지 않고 차단한다
         const existing = curState.catalyst.active_drafts.find(d => d.proposal_id === proposalId && d.branch_id === branchId);
         if (existing) {
+          if (core.isProposalBlockedByForbid(proposal, curState)) {
+            return { error: { ok: false, code: 'FORBIDDEN_TOPIC_BLOCKED' } };
+          }
           outcome = { accepted: true, draft_generated: true, draft_id: existing.draft_id, reused: true };
           return { error: { ok: true, noop: true } };
         }
@@ -3101,9 +3119,13 @@ function createDesktopSolioMotif({
       const res = await appendEventsLocked(core, who, compartmentId, ({ events, curState, meta }) => {
         if (catalystGuardedMeta(meta) || core.isCatalystGuarded(curState)) return { error: { ok: false, code: 'MOTIF_LOCKED' } };
         const proposal = curState.catalyst.proposals.find(p => p.proposal_id === proposalId);
-        const draft = curState.catalyst.active_drafts.find(d => d.draft_id === draftId && d.proposal_id === proposalId);
+        // GA3: 두 기기 동시 초안 병합 시 보조 ID(alias_draft_ids)로 들어온 요청도 정본 초안으로 이어 준다
+        const draft = curState.catalyst.active_drafts.find(d => d.proposal_id === proposalId
+          && (d.draft_id === draftId || (Array.isArray(d.alias_draft_ids) && d.alias_draft_ids.includes(draftId))));
         if (!draft || !proposal || proposal.status === 'dismissed') return { error: { ok: false, code: 'PROPOSAL_NOT_FOUND' } };
         if (draft.used) return { error: { ok: false, code: 'DRAFT_ALREADY_USED' } };
+        const canonicalDraftId = draft.draft_id;
+        const knownDraftIds = new Set([canonicalDraftId, ...(Array.isArray(draft.alias_draft_ids) ? draft.alias_draft_ids : [])]);
         const valid = core.validateCatalystDraftEdit({
           editedText: input.editedText,
           trialTier: meta.trial_tier || curState.trial_tier || 'T1',
@@ -3118,14 +3140,14 @@ function createDesktopSolioMotif({
         outcome = { edited: true, edit_distance: metrics.edit_distance, edit_ratio: metrics.edit_ratio };
         const edited = catalystEvent(core, who, compartmentId, curState, 'catalyst_draft_edited', {
           proposal_id: proposalId,
-          draft_id: draftId,
+          draft_id: canonicalDraftId,
           edited_text: valid.text,
           edit_distance: metrics.edit_distance,
           edit_ratio: metrics.edit_ratio,
         });
         // 같은 초안의 수정 사건이 10건을 넘으면 오래된 중간 본문은 메타와 비율만 남기고 압축한다
         const prior = events.filter(ev => ev && ev.kind === 'catalyst_draft_edited' && ev.purged !== true
-          && ev.payload && ev.payload.draft_id === draftId && typeof ev.payload.edited_text === 'string');
+          && ev.payload && knownDraftIds.has(ev.payload.draft_id) && typeof ev.payload.edited_text === 'string');
         const overflow = prior.length + 1 - CATALYST_EDIT_KEEP;
         if (overflow <= 0) return { append: [edited] };
         const compressIds = new Set(prior.slice(0, overflow).map(ev => ev.id));
@@ -3165,13 +3187,15 @@ function createDesktopSolioMotif({
       const res = await appendEventsLocked(core, who, compartmentId, ({ curState, meta }) => {
         if (catalystGuardedMeta(meta) || core.isCatalystGuarded(curState)) return { error: { ok: false, code: 'MOTIF_LOCKED' } };
         const proposal = curState.catalyst.proposals.find(p => p.proposal_id === proposalId);
-        const draft = curState.catalyst.active_drafts.find(d => d.draft_id === draftId && d.proposal_id === proposalId);
+        // GA3: 보조 ID(alias_draft_ids)도 정본 초안으로 찾아 기록한다
+        const draft = curState.catalyst.active_drafts.find(d => d.proposal_id === proposalId
+          && (d.draft_id === draftId || (Array.isArray(d.alias_draft_ids) && d.alias_draft_ids.includes(draftId))));
         if (!draft || !proposal || proposal.status === 'dismissed') return { error: { ok: false, code: 'PROPOSAL_NOT_FOUND' } };
         if (draft.used || proposal.status === 'used') return { error: { ok: false, code: 'DRAFT_ALREADY_USED' } };
         return {
           append: [catalystEvent(core, who, compartmentId, curState, 'catalyst_used', {
             proposal_id: proposalId,
-            draft_id: draftId,
+            draft_id: draft.draft_id,
             human_confirmed: true,
           })],
         };
@@ -3601,17 +3625,33 @@ function createDesktopSolioMotif({
         const deletedSourceIds = compartmentId === 'company' && Array.isArray(remote.personalDeletedSourceEventIds)
           ? remote.personalDeletedSourceEventIds.filter(id => typeof id === 'string' && SAFE_REMOTE_ID.test(id))
           : [];
-        // GA11 · GA23: 정리 전 원격 원장을 보존해 두고(재봉인 판단용), 걷어낸 사본 ID는 톰스톤으로 남긴다
+        // GA11 · GA23 · GA13: 정리 전 원격 원장을 보존해 두고(재봉인 판단용), 걷어낸 사본 ID와 파생 회사 촉매 사건까지 톰스톤으로 남긴다
         const rawRemoteEvents = Array.isArray(remoteBundle?.events) ? remoteBundle.events : [];
         const cascadePurgedIds = new Set();
         if (deletedSourceIds.length) {
           const localCascade = core.cascadePersonalDeletionToCompany(events, { deletedPersonalEventIds: deletedSourceIds });
           events = localCascade.events;
           for (const id of localCascade.purgedIds || []) cascadePurgedIds.add(id);
+          // GA13: 지워진 회사 미러 사본에서 파생된 회사 칸 촉매 사건도 함께 물리 파기 + 톰스톤
+          if (localCascade.purgedIds?.length) {
+            const localCat = core.collectCascadeCatalystEventIds(events, localCascade.purgedIds);
+            if (localCat.length) {
+              events = core.stripDeletedPayloads(events, localCat);
+              for (const id of localCat) cascadePurgedIds.add(id);
+            }
+          }
           if (remoteBundle && Array.isArray(remoteBundle.events)) {
             const remoteCascade = core.cascadePersonalDeletionToCompany(remoteBundle.events, { deletedPersonalEventIds: deletedSourceIds });
             for (const id of remoteCascade.purgedIds || []) cascadePurgedIds.add(id);
-            remoteBundle = { ...remoteBundle, events: remoteCascade.events };
+            let nextRemoteEv = remoteCascade.events;
+            if (remoteCascade.purgedIds?.length) {
+              const remoteCat = core.collectCascadeCatalystEventIds(nextRemoteEv, remoteCascade.purgedIds);
+              if (remoteCat.length) {
+                nextRemoteEv = core.stripDeletedPayloads(nextRemoteEv, remoteCat);
+                for (const id of remoteCat) cascadePurgedIds.add(id);
+              }
+            }
+            remoteBundle = { ...remoteBundle, events: nextRemoteEv };
           }
         }
 
@@ -3684,6 +3724,59 @@ function createDesktopSolioMotif({
           for (const id of mergedCascade.purgedIds || []) cascadePurgedIds.add(id);
         }
         if (cascadePurgedIds.size) m.tombstones = [...new Set([...(m.tombstones || []), ...cascadePurgedIds])];
+
+        // GA13 · GA14: 병합 직후 로컬 원장 저장 · 업로드 꾸러미 생성 전에 파생 촉매 사건과 고아 촉매 사건을 즉시 물리 파기한다
+        {
+          const deadSeed = new Set([...(m.tombstones || []), ...(m.cascade_purged_event_ids || [])]);
+          for (const ev of m.events) {
+            if (ev && ev.kind === 'event_deleted' && typeof ev.payload?.target_event_id === 'string') deadSeed.add(ev.payload.target_event_id);
+          }
+          const catPurge = new Set(core.collectCascadeCatalystEventIds(m.events, deadSeed));
+          // 현재 에포크(마지막 파기 헤더 이후)에 tombstoned/missing 제안이 있으면 활성 catalyst_proposed가 없는 고아 촉매 사건도 정화한다
+          let lastWipePos = -1;
+          for (let i = 0; i < m.events.length; i++) {
+            if (m.events[i] && WIPE_HEADER_KINDS.has(m.events[i].kind)) lastWipePos = i;
+          }
+          const curEpochEvents = m.events.slice(lastWipePos + 1);
+          const presentIds = new Set(curEpochEvents.filter(e => e && typeof e.id === 'string').map(e => e.id));
+          const hasDeadProposalOrMissingTombstone = curEpochEvents.some(e => e && e.kind === 'catalyst_proposed' && (e.purged === true || e.payload === null || deadSeed.has(e.id)))
+            || [...deadSeed].some(id => !presentIds.has(id));
+          if (hasDeadProposalOrMissingTombstone) {
+            const liveProposalIds = new Set();
+            for (const ev of curEpochEvents) {
+              if (!ev || ev.kind !== 'catalyst_proposed' || ev.purged === true || ev.payload === null || deadSeed.has(ev.id) || catPurge.has(ev.id)) continue;
+              const pid = ev.payload?.proposal_id || ev.ref_proposal_id;
+              if (pid) liveProposalIds.add(pid);
+            }
+            const childCatKinds = new Set(['catalyst_accepted', 'catalyst_draft_generated', 'catalyst_draft_edited', 'catalyst_used', 'catalyst_dismissed']);
+            for (const ev of curEpochEvents) {
+              if (!ev || !childCatKinds.has(ev.kind) || ev.purged === true || ev.payload === null) continue;
+              const pid = ev.payload?.proposal_id || ev.ref_proposal_id;
+              if (pid && !liveProposalIds.has(pid)) catPurge.add(ev.id);
+            }
+          }
+          if (catPurge.size > 0) {
+            const purgeArr = [...catPurge];
+            m.events = core.stripDeletedPayloads(m.events, purgeArr);
+            m.tombstones = [...new Set([...(m.tombstones || []), ...purgeArr])];
+            const existingDeletes = new Set(m.events
+              .filter(ev => ev && ev.kind === 'event_deleted' && typeof ev.payload?.target_event_id === 'string')
+              .map(ev => ev.payload.target_event_id));
+            const curEpochNum = Math.max(Number(meta?.wipe_epoch) || 0, finalizedEpochOf(m.events));
+            for (const tid of purgeArr) {
+              if (existingDeletes.has(tid)) continue;
+              m.events.push(core.createEvent({
+                id: `ev-${randomUUID().slice(0, 12)}`,
+                ts: now(),
+                kind: 'event_deleted',
+                subject_id: who.id,
+                compartment_id: compartmentId,
+                wipe_epoch: curEpochNum,
+                payload: { target_event_id: tid },
+              }));
+            }
+          }
+        }
 
         const nextMeta = {
           ...meta,

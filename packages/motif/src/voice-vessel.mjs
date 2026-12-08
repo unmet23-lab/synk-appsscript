@@ -109,16 +109,21 @@ const HIGH_IMPACT_RULES = Object.freeze([
   Object.freeze({ intent: 'wipe_all', re: /(?:기억|모티프|저장된\s*내용).{0,10}(?:전부|모두|다)\s*지워|통째\s*삭제|모티프\s*초기화/u, promptKey: 'confirmPromptWipe' }),
   Object.freeze({ intent: 'permanent_topic_block', re: /(?:영구\s*차단|다시는\s*묻지\s*마|절대\s*꺼내지\s*마)/u, promptKey: 'confirmPromptBlock' }),
   Object.freeze({ intent: 'switch_casual_honorific', re: /(?:반말로\s*(?:해|바꿔)|말\s*놔|편하게\s*반말)/u, promptKey: 'confirmPromptCasual' }),
-  Object.freeze({ intent: 'overwrite_core_declaration', re: /(?:앞으로\s*무조건|기존\s*설정\s*(?:바꾸|지우)|선호\s*전부\s*바꿔)/u, promptKey: 'confirmPromptOverwrite' }),
+  Object.freeze({ intent: 'overwrite_core_declaration', re: /(?:기존\s*설정\s*(?:바꾸|지우)|선호\s*전부\s*바꿔)/u, promptKey: 'confirmPromptOverwrite' }),
 ]);
 
+// GA12 · GA17: 가족 · 사생활 민감 원문 패턴(회사 칸 금지선과 미성년 안전 트랙 모든 슬롯에서 차단)
+export const FAMILY_PRIVATE_SENSITIVE_RE = /(?:부모님|엄마|아빠|어머니|아버지|가족|배우자|남편|아내|처가|시댁|형제|자매).{0,14}(?:이혼|별거|불화|폭력|학대|빚|채무|파산|우울|자살|외도|바람|재판)/iu;
+
 /**
- * 고영향 발화 감지(CA1). 첫 번째로 걸린 영구 변경 의도와 만 14세 미만 본인 단서를 따로 돌려준다.
+ * 고영향 발화 감지(CA1 · GA16). 첫 번째로 걸린 영구 변경 의도와 만 14세 미만 본인 단서를 따로 돌려준다.
  */
 export function detectHighImpactVoiceIntent(text) {
-  const clean = normalizeText(text);
+  const rawNorm = String(text ?? '').normalize('NFKC').trim();
+  const clean = normalizeText(rawNorm);
   const intents = clean ? HIGH_IMPACT_RULES.filter(r => r.re.test(clean)).map(r => r.intent) : [];
-  const under_14_candidate = clean ? detectAgeSignal(clean)?.signal === 'under_14_candidate' : false;
+  // GA16: 줄바꿈 경계를 보존한 원문으로 연령 단서를 감지한다(앞 줄 본인 단서가 뒷 줄 제3자 단서에 지워지지 않게)
+  const under_14_candidate = rawNorm ? detectAgeSignal(rawNorm)?.signal === 'under_14_candidate' : false;
   const intent = intents[0] || null;
   const rule = intent ? HIGH_IMPACT_RULES.find(r => r.intent === intent) : null;
   return {
@@ -142,8 +147,11 @@ export function evaluateVoiceUtterance({
   backgroundNoise = false,
   ephemeral = false,
   state = null,
+  ageStatus = null,
+  trialTier = null,
 } = {}) {
-  const clean = normalizeText(text);
+  const rawNorm = String(text ?? '').normalize('NFKC').trim();
+  const clean = normalizeText(rawNorm);
   const isVoice = inputMode === 'voice';
   let confidence_unavailable = false;
   let effectiveConfidence = 1;
@@ -165,12 +173,20 @@ export function evaluateVoiceUtterance({
       effectiveConfidence = Math.max(0, Math.min(1, Number(confidence)));
     }
   }
-  const hi = detectHighImpactVoiceIntent(clean);
+  const hi = detectHighImpactVoiceIntent(rawNorm);
+  // A5 · GA10: state가 주어졌고 저장된 기존 선언이 하나도 없으면 overwrite_core_declaration 정규식만으로 확인창을 띄우지 않는다
+  const hasStoredCore = !state
+    || Object.keys(state.universal_core || {}).length > 0
+    || (Array.isArray(state.forbidden_lines) && state.forbidden_lines.length > 0);
+  const effectiveIntents = hi.intents.filter(i => i !== 'overwrite_core_declaration' || hasStoredCore);
+  const effectiveIntent = effectiveIntents[0] || null;
+  const effectiveRule = effectiveIntent ? HIGH_IMPACT_RULES.find(r => r.intent === effectiveIntent) : null;
+  const effectivePrompt = effectiveRule ? VOICE_TEXT[effectiveRule.promptKey] : null;
   const base = {
     input_mode: isVoice ? 'voice' : 'text',
     confidence_unavailable,
     effective_confidence: effectiveConfidence,
-    high_impact_intent: hi.intent,
+    high_impact_intent: effectiveIntent,
     under_14_detected: hi.under_14_candidate,
     pending_action: null,
     confirmation_prompt: null,
@@ -183,7 +199,7 @@ export function evaluateVoiceUtterance({
   if (isVoice && (backgroundNoise === true || (BROADCAST_STYLE_RE.test(clean) && [...clean].length >= 180))) {
     return { ...base, action: 'reconfirm', reason: 'BACKGROUND_NOISE', store_allowed: false, prompt: VOICE_TEXT.reconfirmNoise };
   }
-  if (hi.high_impact) {
+  if (effectiveIntent) {
     if (ephemeral === true) {
       return {
         ...base,
@@ -200,18 +216,18 @@ export function evaluateVoiceUtterance({
       store_allowed: false,
       // 확신도가 고영향 하한(0.82)을 넘어도 1탭 확인 전에는 절대 실행하지 않는다(GA8)
       meets_high_impact_confidence: effectiveConfidence >= VOICE_THRESHOLDS.HIGH_IMPACT_CONFIDENCE,
-      pending_action: { type: hi.intent, intents: hi.intents, requires: 'confirm_voice_action' },
-      confirmation_prompt: hi.confirmation_prompt,
-      prompt: hi.confirmation_prompt,
+      pending_action: { type: effectiveIntent, kind: effectiveIntent, intents: effectiveIntents, requires: 'confirm_voice_action' },
+      confirmation_prompt: effectivePrompt,
+      prompt: effectivePrompt,
       choices: [
         { id: 'confirm', label: VOICE_TEXT.voiceConfirmYes },
         { id: 'cancel', label: VOICE_TEXT.voiceConfirmNo },
       ],
     };
   }
-  // A2 · CA2 · GA9: 지금 저장된 선언(state.universal_core)과 다른 값으로 바꾸는 발화는 1탭 확인 전 0바이트
+  // A1 · A2 · CA2 · GA9: 지금 저장된 선언(state.universal_core)과 다른 값으로 바꾸는 발화는 1탭 확인 전 0바이트
   if (ephemeral !== true && state && typeof state === 'object') {
-    const overwrite = findCoreDeclarationOverwrite({ text: clean, state });
+    const overwrite = findCoreDeclarationOverwrite({ text: rawNorm, state, ageStatus, trialTier });
     if (overwrite) {
       return {
         ...base,
@@ -244,14 +260,14 @@ export function evaluateVoiceUtterance({
 /**
  * 발화에서 뽑힌 core_declared가 이미 다른 값으로 저장된 슬롯을 덮어쓰는지 확인한다(첫 번째 충돌만 돌려준다).
  */
-function findCoreDeclarationOverwrite({ text, state }) {
+function findCoreDeclarationOverwrite({ text, state, ageStatus = null, trialTier = null }) {
   const core = state?.universal_core && typeof state.universal_core === 'object' ? state.universal_core : null;
   if (!core) return null;
   const decl = extractTurnMemoryDeclarations({
     text,
     compartmentId: state.compartment_id,
-    ageStatus: state.age_status || 'unknown',
-    trialTier: state.trial_tier || 'T1',
+    ageStatus: ageStatus || state.age_status || 'unknown',
+    trialTier: trialTier || state.trial_tier || 'T1',
     now: '1970-01-01T00:00:00.000Z',
     idGen: tag => `probe-${tag}`,
     subjectId: state.subject_id,
@@ -321,9 +337,9 @@ export function resolveModelTier({ budgetState = {}, categoryId = 'neutral_defau
 }
 
 // ── 자연 발화 기억 선언 추출(보수적) ──
-// A2 · CA2 · GA9: 영구 선언은 지속 의도(앞으로 · 항상 · 늘 · 기본으로 · 매번 등)가 있을 때만 뽑는다
-const PREF_CUE_RE = /(?:앞으로|항상|(?:^|\s)늘(?=\s)|기본으로|기본값으로|매번|언제나|평소에|늘상|계속\s*(?:그렇게|이렇게))/u;
-// 일회성 요청(이 문장만 · 이번만 · 지금만)은 지속 단서가 섞여도 영구 선언으로 만들지 않는다
+// A2 · CA2 · GA5 · GA9: 영구 선언은 지속 의도 또는 명시 선호 표현(선호해요 · 좋아해요 · 원해요 · 편해요 · 취향)이 있을 때 뽑는다
+const PREF_CUE_RE = /(?:앞으로|이제부터|지금부터|항상|(?:^|\s)늘(?=\s)|기본으로|기본값으로|매번|언제나|평소에|늘상|계속\s*(?:그렇게|이렇게)|선호(?:해요|합니다|해)|좋아(?:해요|합니다|해)|원(?:해요|합니다|해)|편(?:해요|합니다|해)|취향)/u;
+// 일회성 요청(이 문장만 · 이번만 · 지금만)은 문장 단위로만 건너뛴다(GA4)
 const ONE_OFF_RE = /(?:이\s*(?:문장|문단|글|답변|질문|부분|건)\s*만|이번\s*(?:만|에만|한\s*번만)|지금만|이것만|이거만|요것만|여기만|딱\s*한\s*번만|한\s*번만)/u;
 const DECL_RULES = Object.freeze([
   Object.freeze({ slot: 'answer_length', re: /(?:짧게|간결하게|핵심만)/u, value: '짧고 간결하게', needsCue: true }),
@@ -353,12 +369,14 @@ export function extractTurnMemoryDeclarations({
   subjectId = 'local-subject',
   wipeEpoch = 0,
 } = {}) {
-  const clean = normalizeText(text);
+  const rawNorm = String(text ?? '').normalize('NFKC').trim();
+  const clean = normalizeText(rawNorm);
   const out = { events: [], event_labels: [], summary_items: [], blocked_sensitive_raw: false };
   const epoch = Number(wipeEpoch) || 0;
   if (!clean) return out;
   if (ageStatus === 'minor_under_14') return out;
   const compartment = compartmentId === 'company' ? 'company' : 'personal';
+  const isMinorSafe = ageStatus === 'minor_14_18';
   const nowMs = Date.parse(now) || Date.now();
   const gen = makeIdGen(idGen, nowMs);
   const push = (kind, payload, sensitivity_tag, summary) => {
@@ -379,26 +397,41 @@ export function extractTurnMemoryDeclarations({
   // 고위험 발화에서는 경계 외 어떤 선언도 뽑지 않는다
   if (runDeterministicGate({ text: clean, channel: 'in_app', ageStatus }).blocked_high_risk) return out;
 
-  const hasCue = PREF_CUE_RE.test(clean) && !ONE_OFF_RE.test(clean);
+  // GA4: 일회성 요청(ONE_OFF_RE)은 문장 단위로 분리해 적용한다
+  const sentences = rawNorm.split(/[.!?\n]+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const seenSlots = new Set();
-  for (const rule of DECL_RULES) {
-    if (seenSlots.has(rule.slot)) continue;
-    if (rule.needsCue && !hasCue) continue;
-    if (!rule.re.test(clean)) continue;
-    seenSlots.add(rule.slot);
-    push('core_declared', { slot_key: rule.slot, value: rule.value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', `${humanSlotLabel(rule.slot)} 선호`);
+  for (const sent of sentences) {
+    if (ONE_OFF_RE.test(sent)) continue;
+    const hasCue = PREF_CUE_RE.test(sent);
+    for (const rule of DECL_RULES) {
+      if (seenSlots.has(rule.slot)) continue;
+      if (rule.needsCue && !hasCue) continue;
+      if (!rule.re.test(sent)) continue;
+      seenSlots.add(rule.slot);
+      push('core_declared', { slot_key: rule.slot, value: rule.value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', `${humanSlotLabel(rule.slot)} 선호`);
+    }
   }
 
-  const rec = ONE_OFF_RE.test(clean) ? null : RECURRING_RE.exec(clean);
-  if (rec) {
-    const value = `${rec[1]} ${rec[2].trim()}`.slice(0, 60);
-    push('core_declared', { slot_key: 'recurring_tasks', value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', humanSlotLabel('recurring_tasks'));
+  for (const sent of sentences) {
+    if (ONE_OFF_RE.test(sent)) continue;
+    const rec = RECURRING_RE.exec(sent);
+    if (rec) {
+      const value = `${rec[1]} ${rec[2].trim()}`.slice(0, 60);
+      // GA12 · GA17: 미성년 안전 트랙 · 회사 칸에서는 가족 · 사생활 민감 원문을 반복 과업에 저장하지 않는다
+      if ((isMinorSafe || compartment === 'company') && (FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent))) {
+        break;
+      }
+      push('core_declared', { slot_key: 'recurring_tasks', value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', humanSlotLabel('recurring_tasks'));
+      break;
+    }
   }
 
   const forbid = FORBID_RE.exec(clean);
   if (forbid && !boundary) {
     const value = forbid[1].trim().replace(/^(?:그리고|근데|그런데|아|음)\s+/u, '');
-    if ([...value].length >= 2) {
+    // GA12 · GA17: 회사 칸 금지선과 미성년 안전 트랙에서 가족 · 사생활 민감 원문 차단
+    const blockFamilySensitive = (compartment === 'company' || isMinorSafe) && (FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(clean));
+    if ([...value].length >= 2 && !blockFamilySensitive) {
       push('core_declared', { slot_key: 'forbid_list', value, source: 'voice_turn' }, 'sensitive_raw', humanSlotLabel('forbid_list'));
     }
   }
@@ -460,7 +493,8 @@ export function processOneTapVoiceTurn({
   idGen = null,
 } = {}) {
   const st = state && typeof state === 'object' ? state : {};
-  const clean = normalizeText(text);
+  const rawNorm = String(text ?? '').normalize('NFKC').trim();
+  const clean = normalizeText(rawNorm);
   const isEphemeral = ephemeral === true;
   const honorific = st.persona?.honorific === 'casual' ? 'casual' : 'polite';
   const ageStatus = st.age_status || 'unknown';
@@ -538,8 +572,18 @@ export function processOneTapVoiceTurn({
     return finalize(result);
   }
 
-  // 2) 음성 안전 관문 + 고위험 코드 게이트(A3 · CA1 · GA7: 위기 안내는 재확인 · 1탭 확인 · 이번만 대화 차단보다 먼저)
-  const voice = evaluateVoiceUtterance({ text: clean, inputMode, confidence, backgroundNoise, ephemeral: isEphemeral, state: st });
+  // 2) 음성 안전 관문 + 고위험 코드 게이트(A1 · A3 · A4 · CA1 · GA1 · GA7 · GA9 · GA16)
+  const effectiveEphemeral = Boolean(isEphemeral || sealed);
+  const voice = evaluateVoiceUtterance({
+    text: rawNorm,
+    inputMode,
+    confidence,
+    backgroundNoise,
+    ephemeral: effectiveEphemeral,
+    state: st,
+    ageStatus,
+    trialTier,
+  });
   result.voice = voice;
   result.under_14_detected = voice.under_14_detected === true;
   const gate = runDeterministicGate({ text: clean, channel: 'in_app', ageStatus });
@@ -558,7 +602,8 @@ export function processOneTapVoiceTurn({
     const lines = [gate.safety_notice];
     if (result.under_14_detected) {
       block('under_14_candidate');
-      if (!isEphemeral) result.events_to_append = [under14PendingEvent()];
+      // A3 · GA1: 저확신 · 배경 소음 재확인 발화에서는 안전 안내만 즉시 내고 오인식 연령 사건은 남기지 않는다
+      if (!isEphemeral && voice.action !== 'reconfirm') result.events_to_append = [under14PendingEvent()];
       result.choices = [
         { id: 'confirm_under_14', label: VOICE_TEXT.under14ConfirmYes },
         { id: 'dismiss_under_14', label: VOICE_TEXT.under14ConfirmNo },
@@ -633,8 +678,8 @@ export function processOneTapVoiceTurn({
   if (sealed) { block('e2e_sealed_local_only'); result.store_allowed = false; }
   const eduScope = vessel === 'education' ? resolveEduSafetyAndScope({ ...(eduConfig || {}), ageStatus }) : null;
   result.minor_safe_track = eduScope ? eduScope.minor_safe_track === true : (ageStatus === 'minor_under_14' || ageStatus === 'minor_14_18');
-  // GA5: 이번 발화의 14~18세 본인 단서는 저장된 연령과 무관하게 즉시 안전 트랙으로 잠근다
-  if (detectAgeSignal(clean)?.signal === 'minor_14_18') result.minor_safe_track = true;
+  // GA5 · GA16: 줄바꿈 경계를 보존한 원문으로 이번 발화의 14~18세 본인 단서를 감지해 즉시 안전 트랙으로 잠근다
+  if (detectAgeSignal(rawNorm)?.signal === 'minor_14_18') result.minor_safe_track = true;
   if (result.minor_safe_track) block('minor_safe_track');
 
   // 7) 월 예산 티어
@@ -684,9 +729,9 @@ export function processOneTapVoiceTurn({
   let receiptItems = [];
   if (!isEphemeral && result.store_allowed) {
     const decl = extractTurnMemoryDeclarations({
-      text: clean,
+      text: rawNorm,
       compartmentId: st.compartment_id,
-      ageStatus,
+      ageStatus: result.minor_safe_track && ageStatus !== 'minor_under_14' ? 'minor_14_18' : ageStatus,
       trialTier,
       now,
       idGen,
@@ -696,8 +741,11 @@ export function processOneTapVoiceTurn({
     let allowed = gate.blocked_high_risk || gate.caution_mode
       ? decl.events.filter(ev => ev.kind === 'safe_boundary_added')
       : decl.events;
-    // GA6: 미성년 안전 트랙에서는 금지선을 포함한 민감 원문(sensitive_raw) 사건을 절대 남기지 않는다
-    if (result.minor_safe_track) allowed = allowed.filter(ev => ev.sensitivity_tag !== 'sensitive_raw');
+    // GA6 · GA17: 미성년 안전 트랙에서는 민감 원문(sensitive_raw) 및 가족 · 사생활 민감 원문 사건을 절대 남기지 않는다
+    if (result.minor_safe_track) {
+      allowed = allowed.filter(ev => ev.sensitivity_tag !== 'sensitive_raw'
+        && !FAMILY_PRIVATE_SENSITIVE_RE.test(String(ev.payload?.value || ev.payload?.text || '')));
+    }
     result.events_to_append.push(...allowed);
     const keptIds = new Set(allowed.map(ev => ev.id));
     receiptItems = decl.events

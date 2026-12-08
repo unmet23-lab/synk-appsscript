@@ -91,6 +91,21 @@ test('건강 원문 정규식과 촉매 전이 폐포(서버 sync 사본 포함)
     assert.deepEqual(M.collectCascadeCatalystEventIds(events, deleted), expected, deleted.join());
     assert.deepEqual(collectMotifCatalystCascadeIds(events, deleted), expected, `sync 사본 ${deleted.join()}`);
   }
+  // D2: 이미 purged된 촉매 사건 6종은 out에서 제외하면서 파생 오프라인 사건 전파는 유지한다
+  const purgedEvents = [
+    { id: 'p-purged', kind: 'catalyst_proposed', purged: true, payload: null, ref_proposal_id: 'P9' },
+    { id: 'd-purged', kind: 'catalyst_draft_generated', purged: true, payload: null, ref_proposal_id: 'P9', ref_draft_id: 'D9' },
+    { id: 'e-purged', kind: 'catalyst_draft_edited', purged: true, payload: null, ref_proposal_id: 'P9', ref_draft_id: 'D9' },
+    { id: 'e-late', kind: 'catalyst_draft_edited', payload: { proposal_id: 'P9', draft_id: 'D9', edited_text: '지연 편집' } },
+  ];
+  const purgedExpected = ledger.collectCascadeCatalystEventIds(purgedEvents, []);
+  assert.deepEqual(purgedExpected, ['e-late']);
+  assert.deepEqual(M.collectCascadeCatalystEventIds(purgedEvents, []), purgedExpected);
+  assert.deepEqual(collectMotifCatalystCascadeIds(purgedEvents, []), purgedExpected);
+  // D9 · CD4 · GD14: CRLF 체크아웃에서도 사본 추출이 LF와 같다
+  const lfText = readFileSync(MOTIF_CORE_MIRROR_TARGET, 'utf8').replace(/\r\n/g, '\n');
+  const crlfText = lfText.replace(/\n/g, '\r\n');
+  assert.equal(extractMotifPhase3CoreMirror(crlfText), extractMotifPhase3CoreMirror(lfText));
 });
 
 test('원버튼 음성 그릇: 대표 발화 묶음에서 processOneTapVoiceTurn 출력이 정본과 같다', () => {

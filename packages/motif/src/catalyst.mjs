@@ -434,21 +434,41 @@ function collectEvidence(state) {
   return out;
 }
 
+export function isProposalBlockedByForbid(proposal, state) {
+  if (!proposal || !state || typeof state !== 'object') return false;
+  const forbid = extractForbiddenKeywords(state);
+  if (!forbid.keywords.length && !forbid.raw_lines.length) return false;
+  const t = getCatalystTemplate(proposal.template_id);
+  if (hitsForbidden(proposal.title || '', forbid)) return true;
+  if (t && hitsForbidden(templateCorpus(t), forbid)) return true;
+  return false;
+}
+
 /**
- * 최근 7일(rolling) 제안 수. 기각 · 사용 완료 제안까지 모두 센다(넘기기 + 새로고침으로 상한 돌파 차단).
+ * 최근 7일(rolling) 제안 수. 기각 · 사용 완료 · 삭제된 제안 시각까지 모두 호출 시점 now 기준으로 센다(A2 · GA7).
  */
 export function countRecentCatalystProposals(state, now = new Date().toISOString()) {
+  if (state && typeof state === 'object' && 'state' in state && !('catalyst' in state)) {
+    now = state.now ?? now;
+    state = state.state;
+  }
   const nowMs = toMs(now) ?? Date.now();
+  const inWindow = ts => ts !== null && ts > nowMs - CATALYST_WINDOW_MS && ts <= nowMs + 60_000;
   const proposals = Array.isArray(state?.catalyst?.proposals) ? state.catalyst.proposals : null;
-  // GA13: 원장 접기가 센 값(근거 삭제로 파기된 catalyst_proposed까지 포함)을 우선 반영해 삭제 뒤 상한 우회를 막는다
-  const storedRaw = Number(state?.catalyst?.weekly_proposed_count);
-  const stored = Number.isFinite(storedRaw) && storedRaw > 0 ? Math.floor(storedRaw) : 0;
-  if (!proposals) return { count: stored, template_ids: [] };
-  const recent = proposals.filter(p => {
-    const ts = toMs(p?.proposed_at);
-    return ts !== null && ts > nowMs - CATALYST_WINDOW_MS && ts <= nowMs + 60_000;
-  });
-  return { count: Math.max(recent.length, stored), template_ids: [...new Set(recent.map(p => p.template_id).filter(Boolean))] };
+  const recent = proposals ? proposals.filter(p => inWindow(toMs(p?.proposed_at))) : [];
+  const template_ids = [...new Set(recent.map(p => p.template_id).filter(Boolean))];
+  // A2 · GA7: 원장 접기가 보관한 현재 에포크 전체 제안 시각을 호출 시점 now 기준 7일로 실시간 필터링한다
+  const timestamps = Array.isArray(state?.catalyst?.weekly_proposed_timestamps) ? state.catalyst.weekly_proposed_timestamps : null;
+  if (timestamps) {
+    const recentTs = timestamps.filter(t => inWindow(toMs(t))).length;
+    return { count: Math.max(recent.length, recentTs), template_ids };
+  }
+  if (!proposals) {
+    const storedRaw = Number(state?.catalyst?.weekly_proposed_count);
+    const stored = Number.isFinite(storedRaw) && storedRaw > 0 ? Math.floor(storedRaw) : 0;
+    return { count: stored, template_ids: [] };
+  }
+  return { count: recent.length, template_ids };
 }
 
 /**
@@ -598,9 +618,9 @@ export function buildPrebuiltDraft({ proposal, branchId, state, now = new Date()
   if (state?.compartment_id === 'company' && !COMPANY_ALLOWED_INTENTS.includes(t.intent_enum)) return { ok: false, code: 'INTENT_NOT_ALLOWED' };
   const b = t.branches.find(x => x.branch_id === branchId);
   if (!b) return { ok: false, code: 'BRANCH_NOT_FOUND' };
-  // GA14: 제안 뒤 새로 생긴 금지선(forbidden_lines · forbid_list · blocked_topics)과 제목 · 템플릿이 겹치면 초안을 만들지 않는다
+  // GA14 · GA18: 제안 뒤 새로 생긴 금지선(forbidden_lines · forbid_list · blocked_topics)과 제목 · 템플릿이 겹치면 초안을 만들지 않는다
   const forbidNow = extractForbiddenKeywords(state);
-  if (hitsForbidden(proposal.title || '', forbidNow) || hitsForbidden(templateCorpus(t), forbidNow)) {
+  if (isProposalBlockedByForbid(proposal, state)) {
     return { ok: false, code: 'FORBIDDEN_TOPIC_BLOCKED' };
   }
 
