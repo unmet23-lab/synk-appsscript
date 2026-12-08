@@ -272,6 +272,8 @@ export function applyDirectionalFeedback(
         source_event_ids: [eventId],
         domain_id: d,
         axis,
+        dir,
+        applied_alpha: computePriorDecay(next.domain_interactions?.[d] || 0),
         delta: Math.round((newDelta - oldDelta) * 10000) / 10000,
         kind: 'directional_feedback',
         confirmed_at_seq: next.confirm_seq,
@@ -289,9 +291,17 @@ export function applyDirectionalFeedback(
   };
 }
 
-export function setAxisHardLock(state, { scope = 'global', axis, value, locked = true } = {}) {
+function driftKeyOf(st) {
+  return checkWeeklyDriftCard(st).drifts
+    .map(x => `${x.domain_id}:${x.axis}:${x.diff >= 0 ? '+' : '-'}`)
+    .sort()
+    .join(',');
+}
+
+export function setAxisHardLock(state, { scope = 'global', axis, value, locked = true, eventId = null } = {}) {
   if (!PERSONA_AXES.includes(axis)) return { ok: false, code: 'INVALID_AXIS', state };
   if (scope !== 'global' && !PERSONA_DOMAINS.includes(scope)) return { ok: false, code: 'INVALID_SCOPE', state };
+  const beforeDriftKey = driftKeyOf(state);
   const next = clonePersonaState(state);
   const targets = scope === 'global' ? PERSONA_DOMAINS : [scope];
 
@@ -374,6 +384,15 @@ export function setAxisHardLock(state, { scope = 'global', axis, value, locked =
   if (next.last_confirmed_checkpoint) {
     next.last_confirmed_checkpoint.p_long_snapshot = snapshotPLong(next);
   }
+  const afterDriftKey = driftKeyOf(next);
+  const prevShownKey = next.last_shown_drift_key || beforeDriftKey || '';
+  if (prevShownKey && prevShownKey !== afterDriftKey) {
+    const suffix = String(eventId || `${scope}_${axis}`).replace(/[^A-Za-z0-9_-]/g, '').slice(-24);
+    const reissued = `ckpt-${next.wipe_epoch}-${next.confirm_seq}-l${suffix}`;
+    next.card_checkpoint_id = reissued;
+    if (next.last_confirmed_checkpoint) next.last_confirmed_checkpoint.card_checkpoint_id = reissued;
+  }
+  next.last_shown_drift_key = afterDriftKey || null;
   return { ok: true, state: next };
 }
 
@@ -486,7 +505,9 @@ export function applySlowLearningSignal(
   // n_d 증가 후:
   // 1) 신호 없는 타 축들은 P_base 변화분만큼 Δ를 상쇄 보정해 실효 이동 0 유지(GD4!)
   // 2) 대상 축은 정확히 desiredLong이 되도록 Δ를 설정해 신호 방향과 상한을 100% 보장(GD4!)
+  const beforeAlpha = computePriorDecay(next.domain_interactions[domainId] || 0);
   next.domain_interactions[domainId] = (next.domain_interactions[domainId] || 0) + 1;
+  const afterAlpha = computePriorDecay(next.domain_interactions[domainId] || 0);
   const afterBase = computeEffectivePersona(next, { domainId }).p_base;
   for (const a of PERSONA_AXES) {
     if (next.locked[domainId]?.[a] || next.locked.global?.[a]) continue;
@@ -497,8 +518,28 @@ export function applySlowLearningSignal(
       next.deltas[domainId][a] = Math.round(((next.deltas[domainId][a] || 0) - baseShift) * 10000) / 10000;
     }
   }
+  // srv3 GA4: n_d 증가로 alpha가 바뀔 때 이 도메인의 전역 직접 피드백 기여 delta도 새 alpha 기준으로 재정렬한다
+  if (Math.abs(afterAlpha - beforeAlpha) > 1e-9 && Array.isArray(next.delta_contributions)) {
+    const pShiftByEvAxis = new Map();
+    for (const c of next.delta_contributions) {
+      if (c.kind === 'directional_feedback' && c.scope === 'global' && c.event_id && typeof c.p_core_shift === 'number' && c.p_core_shift !== 0) {
+        const k = `${c.event_id}:${c.axis}`;
+        pShiftByEvAxis.set(k, (pShiftByEvAxis.get(k) || 0) + c.p_core_shift);
+      }
+    }
+    for (const c of next.delta_contributions) {
+      if (c.kind === 'directional_feedback' && c.scope === 'global' && c.domain_id === domainId && c.event_id) {
+        const pShift = pShiftByEvAxis.get(`${c.event_id}:${c.axis}`) || 0;
+        if (pShift !== 0) {
+          const prevA = typeof c.applied_alpha === 'number' ? c.applied_alpha : beforeAlpha;
+          c.delta = Math.round(((c.delta || 0) + (afterAlpha - prevA) * pShift) * 10000) / 10000;
+          c.applied_alpha = afterAlpha;
+        }
+      }
+    }
+  }
 
-  const beforeDriftKey = checkWeeklyDriftCard(state).drifts.map(x => `${x.domain_id}:${x.axis}`).sort().join(',');
+  const beforeDriftKey = driftKeyOf(state);
   next.auto_deltas[domainId][axis] = Math.round(((next.auto_deltas[domainId][axis] || 0) + actualMove) * 10000) / 10000;
   next.session_delta_used[sKey] = Math.round((usedSession + Math.abs(actualMove)) * 10000) / 10000;
   next.weekly_delta_used[wKey] = Math.round((usedWeekly + Math.abs(actualMove)) * 10000) / 10000;
@@ -515,16 +556,16 @@ export function applySlowLearningSignal(
     session_id: String(sessionId),
     kind: 'slow_learning',
   });
-  // GA5 · GA2: 새 축이 주간 드리프트 카드에 추가되거나, 직전에 노출된 카드(last_shown_drift_key)와 다른 축 구성으로 바뀌면 card_checkpoint_id를 재발급해 예전 카드의 확정·되돌리기를 CAS로 막는다
-  const afterDriftKey = checkWeeklyDriftCard(next).drifts.map(x => `${x.domain_id}:${x.axis}`).sort().join(',');
+  // GA5 · GA2 · srv3 GA3 · CA8: 주간 드리프트 카드의 표시 여부 · 축 구성 · 방향이 바뀌면(카드 소멸 포함) 뒤쪽 고유 식별자로 card_checkpoint_id를 재발급한다
+  const afterDriftKey = driftKeyOf(next);
   const prevShownKey = next.last_shown_drift_key || beforeDriftKey || '';
-  if (afterDriftKey && prevShownKey && prevShownKey !== afterDriftKey) {
-    const suffix = String(eventId || next.delta_contributions.length).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
+  if (prevShownKey && prevShownKey !== afterDriftKey) {
+    const suffix = String(eventId || next.delta_contributions.length).replace(/[^A-Za-z0-9_-]/g, '').slice(-24);
     const reissued = `ckpt-${next.wipe_epoch}-${next.confirm_seq}-d${suffix}`;
     next.card_checkpoint_id = reissued;
     if (next.last_confirmed_checkpoint) next.last_confirmed_checkpoint.card_checkpoint_id = reissued;
   }
-  if (afterDriftKey) next.last_shown_drift_key = afterDriftKey;
+  next.last_shown_drift_key = afterDriftKey || null;
 
   const afterLong = computeEffectivePersona(next, { domainId }).p_long[axis];
   return { ok: true, applied: true, actualMove, beforeLong, afterLong, state: next };
@@ -735,11 +776,15 @@ export function rollbackWeeklyCard(
   // GD5 + GD7: 되돌리기 전 각 축의 실효 P_long에서 미확인 자동 학습분(curAuto - savedAuto)만 정확히 차감해
   // Prior Decay 변화로 인해 사용자의 직접 피드백(+/-0.20)까지 함께 되돌려지는 현상을 완벽히 차단한다!
   const beforePLong = snapshotPLong(next);
+  const oldAlphaByDomain = {};
+  for (const d of PERSONA_DOMAINS) oldAlphaByDomain[d] = computePriorDecay(next.domain_interactions?.[d] || 0);
   if (ckpt.domain_interactions) {
     next.domain_interactions = { ...ckpt.domain_interactions };
   }
+  const newAlphaByDomain = {};
   for (const d of PERSONA_DOMAINS) {
     const newAlpha = computePriorDecay(next.domain_interactions[d] || 0);
+    newAlphaByDomain[d] = newAlpha;
     for (const axis of PERSONA_AXES) {
       if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
       const curAuto = next.auto_deltas?.[d]?.[axis] ?? 0;
@@ -754,8 +799,26 @@ export function rollbackWeeklyCard(
       next.auto_deltas[d][axis] = baseAuto;
     }
   }
-  // CD2: 되돌려진 미확인 slow_learning 기여 내역은 제거해 추후 개별 삭제 시 중복 차감 방지
+  // CD2 · srv3 GA4: 되돌려진 미확인 slow_learning 기여 내역을 제거하고, 남은 전역 직접 피드백 기여는 복원된 alpha에 맞춰 delta를 재계산한다
   next.delta_contributions = (next.delta_contributions || []).filter(c => c.kind !== 'slow_learning' || c.confirmed_at_seq !== undefined);
+  const rbShiftByEvAxis = new Map();
+  for (const c of next.delta_contributions) {
+    if (c.kind === 'directional_feedback' && c.scope === 'global' && c.event_id && typeof c.p_core_shift === 'number' && c.p_core_shift !== 0) {
+      const k = `${c.event_id}:${c.axis}`;
+      rbShiftByEvAxis.set(k, (rbShiftByEvAxis.get(k) || 0) + c.p_core_shift);
+    }
+  }
+  for (const c of next.delta_contributions) {
+    if (c.kind === 'directional_feedback' && c.scope === 'global' && c.event_id) {
+      const pShift = rbShiftByEvAxis.get(`${c.event_id}:${c.axis}`) || 0;
+      const oldA = typeof c.applied_alpha === 'number' ? c.applied_alpha : (oldAlphaByDomain[c.domain_id] ?? 0);
+      const newA = newAlphaByDomain[c.domain_id] ?? oldA;
+      if (pShift !== 0 && Math.abs(newA - oldA) > 1e-9) {
+        c.delta = Math.round(((c.delta || 0) + (newA - oldA) * pShift) * 10000) / 10000;
+        c.applied_alpha = newA;
+      }
+    }
+  }
   next.pending_signals = {};
 
   const nextSeq = next.confirm_seq + 1;
@@ -828,8 +891,34 @@ export function cancelCategorySwitch(
       }
     }
   }
-  next.delta_contributions = JSON.parse(JSON.stringify(snap.previous_contributions || []))
-    .filter(c => !(next.locked[c.domain_id]?.[c.axis] || next.locked.global?.[c.axis]));
+  // srv3 GA5: 전환 취소 중 단일 도메인 핀으로 제외되는 항목의 p_core_shift는 전역 잠금이 아닌 한 같은 event_id의 남은 형제 도메인 기여로 이관한다
+  const prevContribs = JSON.parse(JSON.stringify(snap.previous_contributions || []));
+  const keptContribs = [];
+  const orphanedShifts = new Map();
+  for (const c of prevContribs) {
+    const lockedGlobal = Boolean(next.locked.global?.[c.axis]);
+    const lockedDomain = Boolean(next.locked[c.domain_id]?.[c.axis]);
+    if (lockedGlobal || lockedDomain) {
+      if (!lockedGlobal && c.kind === 'directional_feedback' && typeof c.p_core_shift === 'number' && c.p_core_shift !== 0 && c.event_id) {
+        const k = `${c.event_id}:${c.axis}`;
+        orphanedShifts.set(k, (orphanedShifts.get(k) || 0) + c.p_core_shift);
+      }
+    } else {
+      keptContribs.push(c);
+    }
+  }
+  if (orphanedShifts.size) {
+    for (const c of keptContribs) {
+      if (c.kind === 'directional_feedback' && c.event_id) {
+        const k = `${c.event_id}:${c.axis}`;
+        if (orphanedShifts.has(k)) {
+          c.p_core_shift = Math.round(((c.p_core_shift || 0) + orphanedShifts.get(k)) * 10000) / 10000;
+          orphanedShifts.delete(k);
+        }
+      }
+    }
+  }
+  next.delta_contributions = keptContribs;
   next.pending_signals = {};
 
   const nextSeq = next.confirm_seq + 1;
@@ -884,16 +973,25 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
     }
   }
 
+  // A4: 전역 피드백 삭제 시 p_core 복원으로 인해 별도 슬라이더 조정된 타 도메인의 p_base가 흔들리지 않게 사전 p_base를 스냅샷한다
+  const beforeBaseByDomain = {};
+  for (const d of PERSONA_DOMAINS) {
+    beforeBaseByDomain[d] = computeEffectivePersona(next, { domainId: d }).p_base;
+  }
+  const pCoreRevertedAxes = new Set();
+  const deletedDomainAxes = new Set();
   const deletedGuardPairs = new Set();
   for (const item of next.delta_contributions || []) {
     const ids = Array.isArray(item.source_event_ids) ? item.source_event_ids : (item.event_id ? [item.event_id] : []);
     if (ids.includes(deletedEventId)) {
       touchedDelta = true;
       if (!next.locked[item.domain_id]?.[item.axis] && !next.locked.global?.[item.axis]) {
+        deletedDomainAxes.add(`${item.domain_id}:${item.axis}`);
         if (item.kind === 'directional_feedback') {
           // A3 · GA4: 직접 피드백 삭제 시 p_core 이동분을 원복하고, 가드는 남은 피드백을 기준으로 루프 뒤에서 재계산한다
           if (item.scope === 'global' && typeof item.p_core_shift === 'number' && item.p_core_shift !== 0 && !next.locked.global?.[item.axis]) {
             next.p_core[item.axis] = clamp01((next.p_core[item.axis] ?? 0.5) - item.p_core_shift);
+            pCoreRevertedAxes.add(item.axis);
           }
           deletedGuardPairs.add(`${item.domain_id}:${item.axis}`);
         }
@@ -918,7 +1016,24 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
     }
   }
   next.delta_contributions = remaining;
-  // GA4: 중간 방향 피드백 삭제 시 옛 prev_guard를 그대로 덮어 후속 피드백이 풀어 둔 상한/하한을 되걸지 않도록 남은 마지막 피드백 기준으로 가드를 재정렬한다
+  // A4: 삭제된 전역 피드백 기여가 이미 다른 슬라이더 조정으로 정리된 도메인은 p_core 원복에 따른 p_base 변화분을 delta로 상쇄해 기존 지정 값을 보존한다
+  for (const axis of pCoreRevertedAxes) {
+    for (const d of PERSONA_DOMAINS) {
+      if (deletedDomainAxes.has(`${d}:${axis}`)) continue;
+      if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
+      const afterBase = computeEffectivePersona(next, { domainId: d }).p_base[axis];
+      const baseShift = afterBase - (beforeBaseByDomain[d]?.[axis] ?? afterBase);
+      if (Math.abs(baseShift) > 1e-9) {
+        next.deltas[d][axis] = Math.round(((next.deltas[d][axis] || 0) - baseShift) * 10000) / 10000;
+        if (next.last_confirmed_checkpoint?.deltas?.[d]) {
+          next.last_confirmed_checkpoint.deltas[d][axis] = Math.round(
+            ((next.last_confirmed_checkpoint.deltas[d][axis] || 0) - baseShift) * 10000,
+          ) / 10000;
+        }
+      }
+    }
+  }
+  // GA4 · A5: 중간 방향 피드백 삭제 시 남은 마지막 피드백의 원래 방향(dir)을 기준으로 가드를 재정렬한다
   for (const pair of deletedGuardPairs) {
     const [d, axis] = pair.split(':');
     if (!next.guards?.floor?.[d] || !next.guards?.ceil?.[d]) continue;
@@ -928,7 +1043,8 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
     if (remFeedbacks.length) {
       const lastFb = remFeedbacks[remFeedbacks.length - 1];
       const curVal = computeEffectivePersona(next, { domainId: d }).p_long[axis];
-      if ((lastFb.delta || 0) >= 0) {
+      const lastDir = typeof lastFb.dir === 'number' ? lastFb.dir : ((lastFb.delta || 0) >= 0 ? 1 : -1);
+      if (lastDir > 0) {
         next.guards.floor[d][axis] = Math.min(curVal, 0.55);
       } else {
         next.guards.ceil[d][axis] = Math.max(curVal, 0.45);

@@ -364,14 +364,26 @@ export function isCatalystGuarded(state) {
 
 // ── 금지선 핵심어 추출(원문은 비교에만 쓰고 어떤 출력에도 싣지 않는다) ──
 const FORBID_STOPWORDS = new Set([
-  '먼저', '꺼내지', '꺼내', '말아', '말아줘', '말고', '마세요', '마', '하지', '하지마', '제안', '제안하지', '금지', '절대', '이야기', '얘기',
-  '주제', '대화', '관련', '싫어', '싫어요', '않기', '하기', '하는', '마라', '줘', '주세요', '앞으로', '다시', '묻지', '물어보지', '언급',
+  '먼저', '꺼내지', '꺼내', '말아', '말아줘', '말고', '마세요', '마', '하지', '하지마', '제안', '제안하지', '금지', '절대', '절대로', '이야기', '얘기',
+  '주제', '대화', '관련', '싫어', '싫어요', '않기', '하기', '하는', '마라', '줘', '주세요', '앞으로', '다시', '다시는', '묻지', '물어보지', '언급',
   '언급하지', '내용', '것', '거', '추천', '추천하지', '하지말', '않게', '않도록', '해줘', '해주세요', '나에게', '저에게', '제게', '나한테',
-  '나', '내', '저', '제', '우리', '요즘', '최근', '대한', '관한',
+  '나', '내', '저', '제', '우리', '나는', '내가', '저는', '제가', '우리는', '우리가', '요즘', '최근', '대한', '대해', '대해서', '관한', '관해', '관해서',
+  '그냥', '정말', '진짜', '너무', '계속', '자꾸', '전혀', '아예', '전엔', '전에', '말하기', '이', '그', '저',
 ]);
 // B4: 한국어 접속·복합 보조사(이나/나/에는/에도/와는/과는)까지 벗겨 금지선 핵심어 누락을 막는다
 const PARTICLE_TAIL_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)$/u;
 const SINGLE_CHAR_PARTICLE_TAIL = '(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)?';
+// srv3 GB4: 끝 글자가 '도/만/이/가'인 2글자 보통명사는 1글자로 자르지 않는다
+const TWO_CHAR_PRESERVE_NOUNS = new Set([
+  '포도', '지도', '온도', '속도', '강도', '정도', '각도', '제도', '태도', '의도', '용도', '기도', '파도', '보도', '인도',
+  '검도', '유도', '당도', '염도', '농도', '순도', '탁도', '점도', '조도', '휘도', '경도', '위도', '고도', '저도', '중도',
+  '한도', '연도', '년도', '별도', '편도', '수도', '철도', '심도', '진도', '빈도', '척도', '측도', '구도', '추도', '애도',
+  '선도', '주도', '과도', '도도', '매도', '습도', '밀도', '명도', '채도', '휴가', '국가', '평가', '물가', '주가', '유가',
+  '단가', '원가', '정가', '특가', '시가', '대가', '작가', '화가', '추가', '참가', '허가', '불가', '전가', '생가', '처가',
+  '고가', '저가', '반가', '호가', '인가', '민가', '농가', '상가', '종가', '본가', '분가', '외가', '친가', '요가', '나이',
+  '아이', '차이', '사이', '종이', '놀이', '높이', '깊이', '넓이', '길이', '풀이', '구이', '오이', '불만', '비만', '자만',
+  '교만', '거만', '고만', '오만', '원만', '미만', '대만', '낭만', '기만', '충만', '야만', '천만', '백만', '일만', '수만',
+]);
 
 export function extractForbiddenKeywords(state) {
   const raws = [];
@@ -402,18 +414,27 @@ export function extractForbiddenKeywords(state) {
       const chars = [...tok];
       let word = tok;
       if (chars.length === 2) {
-        // CB1: 2글자 명사('사랑', '휴가', '평가', '진로', '아이', '회의')의 끝 글자를 조사로 오잘라 1글자 금지어로 망가뜨리지 않도록 받침 호응이 맞는 은/을/는/를만 뗀다
+        // CB1 · srv3 GB4: 2글자 보통명사('사랑', '휴가', '평가', '포도', '아이')는 보존하되, 1글자 명사+조사('술도', '술만', '돈이', '차가')와 불용어+조사('저는', '나도')는 정확히 처리한다
         const prev = chars[0];
         const last = chars[1];
         if (isHangul(prev)) {
           const b = hasBatchim(prev);
-          if (((b && (last === '은' || last === '을')) || (!b && (last === '는' || last === '를'))) && !FORBID_STOPWORDS.has(prev)) {
+          const isStopParticle = FORBID_STOPWORDS.has(prev)
+            && (last === '도' || last === '만' || (b && (last === '은' || last === '을' || last === '이')) || (!b && (last === '는' || last === '를' || last === '가')));
+          if (isStopParticle) continue;
+          const isCoreParticle = (b && (last === '은' || last === '을')) || (!b && (last === '는' || last === '를'));
+          const isExtraParticle = !TWO_CHAR_PRESERVE_NOUNS.has(tok)
+            && (last === '도' || last === '만' || (b && last === '이') || (!b && last === '가'));
+          if ((isCoreParticle || isExtraParticle) && !FORBID_STOPWORDS.has(prev)) {
             word = prev;
           }
         }
       } else if (chars.length >= 3) {
         const stem = tok.replace(PARTICLE_TAIL_RE, '');
-        if ([...stem].length >= 1 && !FORBID_STOPWORDS.has(stem)) word = stem;
+        if ([...stem].length >= 1) {
+          if (FORBID_STOPWORDS.has(stem)) continue;
+          word = stem;
+        }
       }
       if (FORBID_STOPWORDS.has(word)) continue;
       if ([...word].length >= 2) keywords.add(word);
@@ -441,10 +462,10 @@ const hitsForbidden = (text, forbid) => {
   const norm = String(text ?? '').normalize('NFKC').toLowerCase();
   if (!norm) return false;
   if (forbid.keywords.some(k => norm.includes(k))) return true;
-  // GB3 · CB2 · GD10 · GE7 · GB8: 한 글자 금지 주제('돈', '술', '살', '빚')는 앞/뒤 기호(·/대괄호/슬래시/콜론 포함) + 한국어 조사 호응으로 매칭해 '술·안주'/'[술]'/'돈으로'는 잡고 '돈가스/예술'은 오탐하지 않는다
+  // GB3 · CB2 · GD10 · GE7 · GB8 · srv3 GB5: 한 글자 금지 주제('돈', '술', '살', '빚')는 앞/뒤 기호(둥근 따옴표·대괄호·슬래시·콜론 포함) + 한국어 조사 호응으로 매칭한다
   if (Array.isArray(forbid.single_keywords) && forbid.single_keywords.some(ch => {
     const escaped = ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`(?:^|[\\s,.!?("'·•\\[<「『/:-])${escaped}${SINGLE_CHAR_PARTICLE_TAIL}(?=$|[\\s,.!?)"'·•\\]>」』/:-])`, 'iu').test(norm);
+    return new RegExp(`(?:^|[\\s,.!?("'\\u201C\\u201D\\u2018\\u2019·•\\[<「『/:-])${escaped}${SINGLE_CHAR_PARTICLE_TAIL}(?=$|[\\s,.!?)"'\\u201C\\u201D\\u2018\\u2019·•\\]>」』/:-])`, 'iu').test(norm);
   })) return true;
   return forbid.raw_lines.some(r => r.length >= 2 && norm.includes(r.toLowerCase()));
 };
@@ -642,8 +663,8 @@ const RULE_MATCHERS = Object.freeze({
   ],
 });
 
-// GB16 · GB4 · B9: 부정 구절('요약하지 말고', '불릿으로 쓰지 말고', '두괄식으로 쓰지 말고', '결론을 먼저 쓰지 말고', '단정하지 말고', '짧게 답하지 마세요')을 걷어낸 뒤 긍정 선호를 판별한다
-const NEGATED_PREF_CLAUSE_RE = /(?:짧게|짧은|간결하게|핵심만|요약|한\s*줄|단답|자세히|길게|풀어서|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실히|분명하게|명확|딱\s*잘라|빠르게|즉시|바로|빨리|신속하게|신중하게|부드럽게)[^,.!?]{0,16}?(?:(?:하지|쓰지|말하지|답하지|정리하지|설명하지)\s*(?:말고|마세요|마라|마요|마|않게)|말고|말아|아니라)/gu;
+// GB16 · GB4 · B9 · CB2 · srv3 GB6 · CB5: RULE_MATCHERS 어간 전체의 부정 구절을 걷어내고 '불릿으로 빠뜨리지 말고 정리해 주세요' 같은 긍정 선호는 지킨다
+const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|한\s*줄|단답|자세(?:히|하게|한)?|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운)[^,.!?]{0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|(?<!지\s*)(?:말고|말아|아니라)))/gu;
 
 function resolveRuleModes(state) {
   const core = state?.universal_core || {};
@@ -654,10 +675,10 @@ function resolveRuleModes(state) {
     if (entry?.status && entry.status !== 'confirmed') continue;
     const value = entry?.value;
     if (typeof value !== 'string' || !value.trim()) continue;
-    // GB10: 절 경계('두고/하고/는데/지만/,') 단위로 먼저 나눈 뒤 각 절 안에서만 부정 구절을 제거해 앞 절의 긍정 선호('결론은 마지막에 두고')를 지킨다
+    // GB10 · srv3 CB5: 절 경계('두고/하고/주고/하되/쓰고/는데/지만/,') 단위로 먼저 나눈 뒤 각 절 안에서만 부정 구절을 제거해 앞 절의 긍정 선호를 지킨다
     const positiveValue = value
       .normalize('NFKC')
-      .split(/(?:[,.;!?\n]+|(?<=두고|하고|는데|지만)\s+)/u)
+      .split(/(?:[,.;!?\n]+|(?<=두고|하고|주고|하되|쓰고|는데|지만)\s+)/u)
       .map(clause => clause.replace(NEGATED_PREF_CLAUSE_RE, ' '))
       .join(' ');
     const hit = matchers.find(m => m.re.test(positiveValue));

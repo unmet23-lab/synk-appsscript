@@ -111,19 +111,19 @@ const HIGH_IMPACT_RULES = Object.freeze([
   Object.freeze({
     intent: 'wipe_all',
     re: /(?:기억|모티프|저장된\s*내용).{0,10}(?:전부|모두|다)\s*(?:지워|삭제해)|통째\s*삭제|모티프\s*초기화/u,
-    negRe: /(?:(?:지워|삭제해)\s*달라는\s*(?:뜻|말|얘기)이?\s*아니|(?:지우|삭제하|초기화하)지\s*마)/u,
+    negRe: /(?:(?:지워|삭제해)\s*달라는\s*(?:뜻|말|얘기)이?\s*아니|(?:지우|삭제하|초기화하)지\s*마|(?:지워졌|삭제됐|초기화됐))/u,
     promptKey: 'confirmPromptWipe',
   }),
   // GC7: '다시는 꺼내지 마세요'/'다시는 말하지 마'까지 영구 주제 차단으로 감지
   Object.freeze({ intent: 'permanent_topic_block', re: /(?:영구\s*차단|다시는\s*(?:묻지|꺼내지|말하지|얘기하지)\s*마|절대\s*(?:꺼내지|묻지)\s*마)/u, promptKey: 'confirmPromptBlock' }),
-  Object.freeze({ intent: 'switch_casual_honorific', re: /(?:반말로\s*(?:해|바꿔)|말\s*놔|편하게\s*반말)/u, promptKey: 'confirmPromptCasual' }),
+  Object.freeze({ intent: 'switch_casual_honorific', re: /(?:반말로\s*(?:해|바꿔)|(?<![가-힣])말\s*놔|편하게\s*반말)/u, promptKey: 'confirmPromptCasual' }),
   Object.freeze({ intent: 'overwrite_core_declaration', re: /(?:기존\s*설정\s*(?:바꾸|지우)|선호\s*전부\s*바꿔)/u, promptKey: 'confirmPromptOverwrite' }),
 ]);
 
 // GA12 · GA17 · GE1: 가족 · 사생활 민감 원문 패턴(줄바꿈을 넘어도 감지하도록 [\s\S] 사용)
 export const FAMILY_PRIVATE_SENSITIVE_RE = /(?:부모님|엄마|아빠|어머니|아버지|가족|배우자|남편|아내|처가|시댁|형제|자매)[\s\S]{0,24}(?:이혼|별거|불화|폭력|학대|빚|채무|파산|우울|자살|외도|바람|재판)/iu;
-// D2 · GD1 · GD2 · GC1: 비밀번호 · 인증번호 · 주민번호 · 계좌 · 공백/하이픈 및 붙여 쓴 15~16자리 카드번호 · 비밀 토큰(반복 과업 저장 · 외부 LLM 전송 모두 차단)
-export const SECRET_OR_PII_RE = /(?:비밀번호|패스워드|(?<![a-z])password(?![a-z])|(?<![a-z])passwd(?![a-z])|(?<![a-z])otp(?![a-z])|인증번호|주민등록번호|\d{6}-[1-8]\d{6}|계좌번호|카드번호|(?<!\d)(?:\d{4}[\s-]){3}\d{3,4}(?!\d)|(?<!\d)(?:4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12}|9\d{15})(?!\d)|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?token|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{8,}|smfs_[A-Za-z0-9_-]{12,})/iu;
+// D2 · GD1 · GD2 · GC1 · srv3 GC1: 비밀번호 · 인증번호 · 주민번호 · 계좌 · 공백/하이픈(4-4-4-3/4, 4-6-5) 및 붙여 쓴 15~16자리 카드번호 · 비밀 토큰
+export const SECRET_OR_PII_RE = /(?:비밀번호|패스워드|(?<![a-z])password(?![a-z])|(?<![a-z])passwd(?![a-z])|(?<![a-z])otp(?![a-z])|인증번호|주민등록번호|\d{6}-[1-8]\d{6}|계좌번호|카드번호|(?<!\d)(?:\d{4}[\s-]){3}\d{3,4}(?!\d)|(?<!\d)\d{4}[\s-]\d{6}[\s-]\d{5}(?!\d)|(?<!\d)(?:4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12}|9\d{15})(?!\d)|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?token|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{8,}|smfs_[A-Za-z0-9_-]{12,})/iu;
 
 /**
  * 고영향 발화 감지(CA1 · GA16 · GC6). 첫 번째로 걸린 영구 변경 의도와 만 14세 미만 본인 단서를 따로 돌려준다.
@@ -299,7 +299,7 @@ const REALTIME_RULES = Object.freeze([
   Object.freeze({ kind: 'stock', re: /(?:(?<![가-힣])주가(?:$|[\s,.!?]|(?:은|는|이|가|을|를|도|만|의|와|과)(?=$|[\s,.!?]))|주식\s*시세|(?<![가-힣])종가(?:$|[\s,.!?]|(?:은|는|이|가|을|를|도|만)(?=$|[\s,.!?]))|시가\s*총액|코스피\s*지수|코스닥\s*지수|나스닥\s*지수)/u }),
   Object.freeze({ kind: 'fx', re: /(?:환율|달러\s*(?:시세|얼마)|엔화\s*(?:시세|얼마)|원\s*달러)/u }),
   Object.freeze({ kind: 'crypto', re: /(?:코인\s*시세|비트코인\s*(?:가격|시세|얼마)|이더리움\s*(?:가격|시세|얼마)|가상\s*화폐\s*시세)/u }),
-  Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|지금|이번\s*주|주말)\s*날씨|기온\s*(?:몇|얼마)|(?<![가-힣])비(?:가\s*(?:와|오나|올까|내리)|\s+(?:오나|올까|내리|와(?=$|\s*[?？!])))|미세\s*먼지\s*(?:어때|농도))/u }),
+  Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|지금|이번\s*주|주말)\s*날씨|기온\s*(?:몇|얼마)|(?<![가-힣])비(?:가\s*(?:와(?!서|도)|오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까)|\s+(?:오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까|와(?=$|\s*[?？!])))|미세\s*먼지\s*(?:어때|농도))/u }),
   Object.freeze({ kind: 'price', re: /(?:(?:최신|현재|지금|오늘|실시간|요즘)\s*(?:가격|시세|금값|유가|기름값)|(?:금값|유가|기름값)\s*(?:얼마|어때))/u }),
   Object.freeze({ kind: 'news', re: /(?:(?<![가-힣])속보|(?:최신|오늘|지금|실시간)\s*뉴스|방금\s*(?:나온|뜬)\s*소식)/u }),
 ]);
@@ -350,10 +350,12 @@ export function resolveModelTier({ budgetState = {}, categoryId = 'neutral_defau
 // ── 자연 발화 기억 선언 추출(보수적) ──
 // A2 · CA2 · GA5 · GA9 · CC3: 영구 선언은 지속 의도 또는 단어 경계가 맞는 명시 선호 표현(지원해/불편해 오탐 차단)이 있을 때 뽑는다
 const PREF_CUE_RE = /(?:앞으로|이제부터|지금부터|항상|(?:^|\s)늘(?=\s)|기본으로|기본값으로|매번|언제나|평소에|늘상|계속\s*(?:그렇게|이렇게)|선호(?:해요|합니다|해)|좋아(?:해요|합니다|해)|(?<![가-힣])원(?:해요|합니다|해)|(?<![가-힣])편(?:해요|합니다|해)|취향)/u;
-// GC24 · D5 · GD14: 대조 부정('하지 말고')과 일반 부정 종결('짧게 답하지 마세요', '번호로 정리하지 마', '길게 설명하지 마')을 모두 걷어낸다
-const NEGATED_DECL_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|결론(?:부터|을\s*먼저|\s*먼저)|번호|목록|단계별)[^,.!?]{0,16}?(?:(?:하지|답하지|설명하지|정리하지|말하지|쓰지)\s*(?:말고|마세요|마라|마요|마쇼|마|않게|않도록)|지\s*(?:마세요|마라|마요|마|말아|않게|않도록)|말고|말아|아니라|안\s*(?:해|했으면)|싫어|별로|원치\s*않)/gu;
+// GC24 · D5 · GD14 · CC1: 대조 부정('하지 말고'), 일반 부정 종결('짧게 답하지 마세요'), 완화 부정('않아도 돼', '하면 안 돼요', '않았으면 좋겠어')을 모두 걷어낸다
+const NEGATED_DECL_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|결론(?:부터|을\s*먼저|\s*먼저)|번호|목록|단계별)[^,.!?]{0,18}?(?:(?:하지|답하지|설명하지|정리하지|말하지|쓰지)\s*(?:말고|마세요|마라|마요|마쇼|마|않게|않도록|않아도|않았으면|않으면|말았으면)|(?:하면|답하면|설명하면|정리하면|말하면|쓰면)\s*안\s*(?:돼|되)|지\s*(?:마세요|마라|마요|마|말아|않게|않도록|않아도|않았으면)|말고|말아|아니라|안\s*(?:해|했으면|돼|되)|싫어|별로|원치\s*않)/gu;
 // 일회성 요청(이 문장만 · 이번만 · 이번 답변만 · 지금만)은 문장 단위로만 건너뛴다(GA4 · GD15)
 const ONE_OFF_RE = /(?:이\s*(?:문장|문단|글|답변|대답|질문|요청|부분|건)\s*만|이번\s*(?:만|에만|한\s*번만|(?:답변|대답|질문|요청|설명|초안|차례|글|문장)\s*만)|지금만|이것만|이거만|요것만|여기만|딱\s*한\s*번만|한\s*번만)/u;
+const NON_ANSWER_LENGTH_TARGET_RE = /(?:영상|쇼츠|숏폼|릴스|동영상|클립|노래|음악|곡|운동|루틴|휴식|회의|미팅|발표|강의|수업|일정|여행|머리|머리카락|바지|치마|소매|소설|시나리오|광고|대본)/u;
+const ANSWER_LENGTH_CONTEXT_RE = /(?:답변|대답|응답|설명|정리|요약|브리핑|피드백|말투|대화|말해|말씀|알려|답해)/u;
 const DECL_RULES = Object.freeze([
   // CC2: 일상 동사('머리를 짧게 자를 거야') 오탐을 막기 위해 답변·설명·정리·받기 문맥이 함께 있을 때만 answer_length로 추출한다
   Object.freeze({ slot: 'answer_length', re: /(?:(?:짧게|간결하게|핵심만)\s*(?:답|말|설명|정리|알려|써|적어|보여|요약|받|부탁|해\s*(?:줘|주)|줘|주세요)|(?:답변|대답|설명|정리|요약).{0,10}(?:짧게|간결하게|핵심만)|(?:간결하게|핵심만)\s*(?:좋아|선호|편해|원해))/u, value: '짧고 간결하게', needsCue: true }),
@@ -401,8 +403,22 @@ export function extractTurnMemoryDeclarations({
     if (summary && !out.summary_items.includes(summary)) out.summary_items.push(summary);
   };
 
-  // GA4 · GC24 · GD13 · GA6: 문장 단위로 일회성 요청(ONE_OFF_RE)을 먼저 건너뛴 뒤 모든 안전 제외 경계와 선호 선언을 추출한다
-  const sentences = rawNorm.split(/[.!?\n]+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  // GA4 · GC24 · GD13 · GA6 · srv3 CC1: 원문 범위(span)를 보존해 문장 경계를 넘는 가족·사생활 민감 원문은 차단하되 무관한 다음 문장은 살린다
+  const sentenceEntries = [];
+  const sentSplitRe = /[^.!?\n]+/gu;
+  let sm;
+  while ((sm = sentSplitRe.exec(rawNorm)) !== null) {
+    const trimmed = sm[0].replace(/\s+/g, ' ').trim();
+    if (trimmed) sentenceEntries.push({ text: trimmed, start: sm.index, end: sm.index + sm[0].length });
+  }
+  const sentences = sentenceEntries.map(s => s.text);
+  const familySpans = [];
+  const familyGlobalRe = new RegExp(FAMILY_PRIVATE_SENSITIVE_RE.source, 'giu');
+  let fm;
+  while ((fm = familyGlobalRe.exec(rawNorm)) !== null) {
+    familySpans.push([fm.index, fm.index + fm[0].length]);
+  }
+  const sentOverlapsFamily = entry => familySpans.some(([a, b]) => a < entry.end && b > entry.start);
   const seenBoundaryCodes = new Set();
   for (const sent of sentences) {
     if (ONE_OFF_RE.test(sent)) continue;
@@ -430,41 +446,45 @@ export function extractTurnMemoryDeclarations({
       if (seenSlots.has(rule.slot)) continue;
       if (rule.needsCue && !hasCue) continue;
       if (!rule.re.test(positiveSent)) continue;
+      // srv3 GC9: '앞으로 소개 영상은 짧게 해 주세요'처럼 답변 길이가 아닌 작업 대상(영상·회의·운동 등)의 길이 요청은 answer_length로 오인하지 않는다
+      if (rule.slot === 'answer_length' && NON_ANSWER_LENGTH_TARGET_RE.test(positiveSent) && !ANSWER_LENGTH_CONTEXT_RE.test(positiveSent)) continue;
       seenSlots.add(rule.slot);
       push('core_declared', { slot_key: rule.slot, value: rule.value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', `${humanSlotLabel(rule.slot)} 선호`);
     }
   }
 
-  for (const sent of sentences) {
+  for (const entry of sentenceEntries) {
+    const sent = entry.text;
     if (ONE_OFF_RE.test(sent)) continue;
     const rec = RECURRING_RE.exec(sent);
     if (rec) {
       const value = `${rec[1]} ${rec[2].trim()}`.slice(0, 60);
       // D2 · GD1: 인증번호 · 비밀번호 · 카드번호 · 비밀 토큰이 든 문장은 반복 과업으로 저장하지 않는다
       if (SECRET_OR_PII_RE.test(value) || SECRET_OR_PII_RE.test(sent)) continue;
-      // GA12 · GA17 · C3: 미성년 · 성인 미확정(fail-closed) · 회사 칸에서는 가족 · 사생활 민감 원문을 반복 과업에 저장하지 않는다
-      if ((blockSensitiveRawForAge || compartment === 'company') && (FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent))) {
-        break;
+      // GA12 · GA17 · C3 · srv3 GC10 · CC1: 줄바꿈을 넘은 가족·사생활 민감 원문까지 원문 범위로 차단하고, 무관한 뒤 문장은 계속 살핀다
+      if ((blockSensitiveRawForAge || compartment === 'company') && (sentOverlapsFamily(entry) || FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent))) {
+        continue;
       }
-      // GC8 · C3: T2 대화에서 뽑은 건강 원사실 반복 과업은 성인 확정 전에는 저장하지 않고, 성인 T2는 반드시 sensitive_raw로 태깅한다
+      // GC8 · C3 · srv3 GC2 · GC10: 건강 원사실 반복 과업은 성인 미확정뿐 아니라 회사 칸에서도 차단하고 다음 문장으로 넘긴다
       const isHealthRaw = HEALTH_SENSITIVE_RAW_RE.test(value.normalize('NFKC')) || HEALTH_SENSITIVE_RAW_RE.test(sent.normalize('NFKC'));
-      if (isHealthRaw && blockSensitiveRawForAge) break;
+      if (isHealthRaw && (blockSensitiveRawForAge || compartment === 'company')) continue;
       const tag = isHealthRaw ? 'sensitive_raw' : (compartment === 'company' ? 'work_strength' : 'daily_taste');
       push('core_declared', { slot_key: 'recurring_tasks', value, source: 'voice_turn' }, tag, humanSlotLabel('recurring_tasks'));
       break;
     }
   }
 
-  // GC23 · GA6 · C3: 안전 경계가 이미 추출된 경우 중복 금지선을 뽑지 않고, 금지선 추출에서도 성인 미확정/회사 칸 가족·건강 민감 원문을 차단한다
+  // GC23 · GA6 · C3 · srv3 GC2 · CC1 · CC2: 안전 경계가 이미 추출된 경우 중복 금지선을 뽑지 않고, 비밀·PII·가족·건강 민감 원문을 차단한다
   if (seenBoundaryCodes.size === 0) {
-    for (const sent of sentences) {
+    for (const entry of sentenceEntries) {
+      const sent = entry.text;
       if (ONE_OFF_RE.test(sent)) continue;
       const forbid = FORBID_RE.exec(sent);
       if (!forbid) continue;
       const value = forbid[1].trim().replace(/^(?:그리고|근데|그런데|아|음)\s+/u, '');
-      // GA12 · GA17 · C3: 회사 칸 · 미성년 · 성인 미확정(fail-closed)에서 가족 · 사생활 · 건강 민감 원문 금지선 차단
-      const blockFamilySensitive = (compartment === 'company' || blockSensitiveRawForAge) && (FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent));
-      const blockHealthForAge = blockSensitiveRawForAge && (HEALTH_SENSITIVE_RAW_RE.test(value.normalize('NFKC')) || HEALTH_SENSITIVE_RAW_RE.test(sent.normalize('NFKC')));
+      if (SECRET_OR_PII_RE.test(value) || SECRET_OR_PII_RE.test(sent)) continue;
+      const blockFamilySensitive = (compartment === 'company' || blockSensitiveRawForAge) && (sentOverlapsFamily(entry) || FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent));
+      const blockHealthForAge = (blockSensitiveRawForAge || compartment === 'company') && (HEALTH_SENSITIVE_RAW_RE.test(value.normalize('NFKC')) || HEALTH_SENSITIVE_RAW_RE.test(sent.normalize('NFKC')));
       if ([...value].length >= 2 && !blockFamilySensitive && !blockHealthForAge && !isMinorSafe) {
         push('core_declared', { slot_key: 'forbid_list', value, source: 'voice_turn' }, 'sensitive_raw', humanSlotLabel('forbid_list'));
         break;
@@ -708,12 +728,19 @@ export function processOneTapVoiceTurn({
   }
 
   if (voice.action === 'confirm_high_impact' || voice.action === 'ephemeral_blocked_mutation') {
-    result.action = voice.action;
-    result.reason = voice.reason;
+    const blockedByCaution = voice.action === 'confirm_high_impact'
+      && gate.caution_mode === true
+      && voice.pending_action?.type !== 'wipe_all';
+    result.action = blockedByCaution ? 'respond' : voice.action;
+    result.reason = blockedByCaution ? 'CAUTION_MODE_BLOCKED_MUTATION' : voice.reason;
     result.store_allowed = false;
     result.events_to_append = [];
     result.llm_allowed = false;
     block(voice.action);
+    if (blockedByCaution) {
+      block('caution_mode');
+      result.model_tier = resolveModelTier({ budgetState, categoryId, highRiskGate: gate });
+    }
     if (detectedMinor1418) {
       result.minor_safe_track = true;
       result.minor_14_18_detected = true;
@@ -722,12 +749,16 @@ export function processOneTapVoiceTurn({
         result.events_to_append = [buildMinorRelockEvent()];
       }
     }
-    if (voice.action === 'confirm_high_impact') {
+    if (voice.action === 'confirm_high_impact' && !blockedByCaution) {
       result.pending_action = voice.pending_action;
       result.confirmation_prompt = voice.confirmation_prompt;
       result.choices = voice.choices;
     }
-    result.reply_text = sanitizeReply(voice.prompt);
+    result.reply_text = sanitizeReply(blockedByCaution
+      ? say(honorific,
+        '지금은 컨디션이 좋지 않거나 주의가 필요한 상태라 영구 차단이나 설정 변경은 잠시 멈추고 가볍게 맞춰 드릴게요.',
+        '지금은 컨디션이 좋지 않거나 주의가 필요한 상태라 영구 차단이나 설정 변경은 잠시 멈추고 가볍게 맞춰 줄게.')
+      : voice.prompt);
     return finalize(result);
   }
 
@@ -845,9 +876,9 @@ export function processOneTapVoiceTurn({
     };
   }
 
-  // 13) EVI 탐색 1문항(이번만 대화 · 고위험 · 주의 · 과의존 · 명시 거부 시 생략)
+  // 13) EVI 탐색 1문항(이번만 대화 · E2E 봉인 · 고위험 · 주의 · 과의존 · 명시 거부 시 생략 — srv3 CC5)
   const explicitRejectNow = result.language_barrier?.explicit_rejected === true || EXPLICIT_REJECT_RE.test(clean);
-  if (!isEphemeral && !gate.blocked_high_risk && !gate.caution_mode && !overDep.suppressExplore && !explicitRejectNow && !result.minor_safe_track) {
+  if (!effectiveEphemeral && result.store_allowed && !gate.blocked_high_risk && !gate.caution_mode && !overDep.suppressExplore && !explicitRejectNow && !result.minor_safe_track) {
     const pick = selectNextExploration({ state: st, recentTurns: Array.isArray(st.recent_turns) ? st.recent_turns : [], now });
     if (pick?.selected) {
       result.explore = pick.selected;
