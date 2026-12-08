@@ -701,10 +701,10 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
         assert.deepEqual(await page.locator('#team-grid .pf b').allInnerTexts(), membersOf(g.id).map(c => I.models[c].name), g.id + ' 영문 이름');
       }
       assert.equal((await page.locator('[data-act="team-add"]').innerText()).trim(), I.ui.teamAdd);
-      // 끝까지 내려 지연 그림을 다 부른 뒤 깨진 그림이 없는지
+      // 끝까지 내려 지연 그림을 다 부른 뒤 깨진 그림이 없는지 (영상 Range 스트리밍이 있는 실빌드에서 networkidle이 5초를 넘길 수 있어 보이는 그림 완료로 잰다)
       const h = await page.evaluate(() => document.documentElement.scrollHeight);
       for (let y = 0; y < h; y += 700) { await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y); await page.waitForTimeout(40); }
-      await page.waitForLoadState('networkidle');
+      await page.waitForFunction(() => [...document.images].filter(i => i.getAttribute('src') && i.offsetParent !== null).every(i => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
       assert.deepEqual(await brokenImages(page), [], '깨진 그림 0');
       assert.ok(mediaHits.length > 0 && mediaHits.every(p => p.startsWith('/pulse/casting/')), '미디어는 한국어판 폴더에서 받는다');
       assert.doesNotMatch(await visibleText(page), HANGUL, '영문 첫 화면에 한글이 보이지 않는다');
