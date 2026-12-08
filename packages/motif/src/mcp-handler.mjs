@@ -15,6 +15,14 @@ const SENSITIVE_PII_RE = /(?:주민등록번호|\d{6}-[1-8]\d{6}|계좌번호|�
 
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
 
+// GA5: proposal_id 공개 스키마와 런타임 검증이 같은 단일 원천(정규식 · 길이 상수)을 공유한다
+export const PROPOSAL_ID_MIN_LEN = 3;
+export const PROPOSAL_ID_MAX_LEN = 64;
+export const PROPOSAL_ID_RE = /^[A-Za-z0-9](?:\.?[A-Za-z0-9:_-])*\.?$/;
+export function isValidProposalId(id) {
+  return typeof id === 'string' && id.length >= PROPOSAL_ID_MIN_LEN && id.length <= PROPOSAL_ID_MAX_LEN && PROPOSAL_ID_RE.test(id);
+}
+
 export const MCP_TOOLS = Object.freeze([
   Object.freeze({
     name: 'get_motif_brief',
@@ -51,7 +59,8 @@ export const MCP_TOOLS = Object.freeze([
       additionalProperties: false,
       required: ['proposal_id', 'adopted', 'edit_count'],
       properties: {
-        proposal_id: { type: 'string', minLength: 1, maxLength: 120 },
+        // GA5: 연속 마침표(..)를 단일 원천 PROPOSAL_ID_RE로 스키마와 런타임에서 함께 막는다
+        proposal_id: { type: 'string', minLength: PROPOSAL_ID_MIN_LEN, maxLength: PROPOSAL_ID_MAX_LEN, pattern: PROPOSAL_ID_RE.source },
         adopted: { type: 'boolean' },
         edit_count: { type: 'integer', minimum: 0, maximum: 10000 },
       },
@@ -164,7 +173,14 @@ export function createMotifMcpHandler({
       const reauth = typeof storeAdapter.reauthorize === 'function'
         ? await storeAdapter.reauthorize(auth)
         : await storeAdapter.authorize();
-      if (!reauth || reauth.ok !== true || !reauth.auth || reauth.auth.subjectId !== auth.subjectId || reauth.auth.compartmentId !== auth.compartmentId) {
+      if (
+        !reauth ||
+        reauth.ok !== true ||
+        !reauth.auth ||
+        reauth.auth.subjectId !== auth.subjectId ||
+        reauth.auth.compartmentId !== auth.compartmentId ||
+        (auth.wipeEpoch !== undefined && reauth.auth.wipeEpoch !== auth.wipeEpoch)
+      ) {
         return toolErr(reauth?.code || 'AUTH_SESSION_MISMATCH', reauth?.message || '현재 로그인 상태 또는 연결 열쇠가 변경되어 전달을 중단했습니다.');
       }
       if (
@@ -230,10 +246,12 @@ export function createMotifMcpHandler({
     }
 
     if (name === 'record_motif_outcome') {
-      const proposalId = typeof args?.proposal_id === 'string' ? args.proposal_id.trim() : '';
+      // GA5: 앞뒤 공백을 몰래 다듬지 않는다(스키마가 거절하는 값을 런타임이 받아 주지 않게)
+      const proposalId = typeof args?.proposal_id === 'string' ? args.proposal_id : '';
       const adopted = args?.adopted;
       const editCount = args?.edit_count;
-      if (!proposalId || proposalId.length > 120) {
+      // GA3 · GA5: 마침표(.)는 허용하되 경로 순회(..)는 막는다 — 공개 스키마와 똑같은 정규식 + 길이
+      if (!isValidProposalId(proposalId)) {
         return toolErr('INVALID_PROPOSAL_ID', '유효한 proposal_id가 필요합니다.');
       }
       if (typeof adopted !== 'boolean' || !Number.isInteger(editCount) || editCount < 0 || editCount > 10000) {

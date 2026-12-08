@@ -5,3 +5,5 @@ export * from './ledger.mjs';
 export * from './compiler.mjs';
 export * from './explore.mjs';
 export * from './mcp-handler.mjs';
+export * from './sync.mjs';
+export * from './eval-phase0.mjs';

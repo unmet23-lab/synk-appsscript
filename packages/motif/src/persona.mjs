@@ -525,7 +525,9 @@ export function switchCategory(
 
   const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${next.wipe_epoch}-${next.confirm_seq + 1}`;
   const nowMs = Date.parse(now) || Date.now();
-  const expiresAt = new Date(nowMs + graceDays * 24 * 60 * 60 * 1000).toISOString();
+  // r10 GA2: grace_days가 '7일' 같은 비정수 문자열 · 범위 밖이어도 RangeError로 죽지 않게 0~365일로 정규화(기본 7일) — 서버 사본과 동치
+  const safeGraceDays = Number.isFinite(Number(graceDays)) && Number(graceDays) >= 0 && Number(graceDays) <= 365 ? Number(graceDays) : 7;
+  const expiresAt = new Date(nowMs + safeGraceDays * 24 * 60 * 60 * 1000).toISOString();
   const nextSeq = next.confirm_seq + 1;
   const switchId = genId('switch');
   const newCardId = genId('ckpt');

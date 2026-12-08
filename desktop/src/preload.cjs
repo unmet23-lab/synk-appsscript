@@ -698,6 +698,12 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     const INTENTS=['work_biz','writing_shortform','study','routine_life','relation_philosophy'];
     const HOSTS=['claude_cli','claude_desktop','codex','gemini_cli'];
     const DESTS=[...HOSTS,'card_copy'];
+    // 2단계 원격 목적지(CA4 · GA8): 웹 원격 MCP 열쇠마다 목적지별 민감 동의를 따로 받는다
+    const REMOTE_DEST=/^remote_mcp:(?:gemini_web|claude_web|mobile_web|custom:[A-Za-z0-9_-]{4,64})$/;
+    const destOk=v=>DESTS.includes(v)||(typeof v==='string'&&REMOTE_DEST.test(v));
+    const REMOTE_LABELS=['gemini_web','claude_web','mobile_web','custom'];
+    // GA5: 화면 · 호스트와 같은 규칙(NFC 정규화 뒤 코드포인트 12자 이상 512자 이하)
+    const pass=v=>{if(typeof v!=='string'||v.length>8192)return false;const norm=v.normalize('NFC');const cpLen=[...norm].length;return cpLen>=12&&cpLen<=512;};
     const go=(action,payload)=>ipcRenderer.invoke('synk:solio-motif-act',action,payload);
     const rebuild=(action,input)=>{
       const o=obj(input)||{};
@@ -724,7 +730,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
         case 'updateConsent': {
           const out={...comp};let has=false;
           if(typeof o.sensitiveDerivedConsent==='boolean'){out.sensitiveDerivedConsent=o.sensitiveDerivedConsent;has=true;}
-          if(DESTS.includes(o.destinationId)&&typeof o.destinationConsented==='boolean'){out.destinationId=o.destinationId;out.destinationConsented=o.destinationConsented;has=true;}
+          if(destOk(o.destinationId)&&typeof o.destinationConsented==='boolean'){out.destinationId=o.destinationId;out.destinationConsented=o.destinationConsented;has=true;}
           if(['unknown','minor_under_14','minor_14_18','adult'].includes(o.ageStatus)){out.ageStatus=o.ageStatus;has=true;}
           return has?out:null;
         }
@@ -739,6 +745,21 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
         case 'bindMcp':
         case 'unbindMcp':
         case 'rotateToken': return HOSTS.includes(o.hostId)?{...comp,hostId:o.hostId}:null;
+        case 'setCloudSync': return typeof o.enabled==='boolean'?{...comp,enabled:o.enabled}:null;
+        case 'syncNow':
+        case 'rotateEncryptionKey':
+        case 'disableE2eSync': return {...comp};
+        case 'enableE2eSync':
+        case 'unlockE2eSync': return pass(o.passphrase)?{...comp,passphrase:o.passphrase}:null;
+        case 'manageRemoteMcp': {
+          if(o.action==='list')return {...comp,action:'list'};
+          if(o.action==='issue')return REMOTE_LABELS.includes(o.label)?{...comp,action:'issue',label:o.label}:null;
+          if(o.action==='revoke'){
+            if(o.all===true)return {...comp,action:'revoke',all:true};
+            return typeof o.tokenId==='string'&&/^[A-Za-z0-9_-]{4,64}$/.test(o.tokenId)?{...comp,action:'revoke',tokenId:o.tokenId}:null;
+          }
+          return null;
+        }
         default: return null;
       }
     };

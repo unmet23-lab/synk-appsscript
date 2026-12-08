@@ -144,7 +144,258 @@ export const MOTIF_CODE_TEXT = Object.freeze({
   EXPLICIT_REQUEST_REQUIRED: '반말 전환은 본인의 명시적 확인이 필요합니다.',
   VALUE: '입력 값을 다시 확인해 주세요.',
   NOT_AVAILABLE: '지금 이 기능을 불러올 수 없습니다.',
+  // 2단계 서버 동기화, 암호화, 원격 연결 오류(설계서 2-3절 CA17 오류 매핑)
+  LOGIN: '로그인 후 사용할 수 있습니다.',
+  ACCOUNT_CHANGED: '계정이 바뀌어 작업을 중단했습니다. 다시 열어 주세요.',
+  COMPANY_ACCESS_REVOKED: '회사 칸 접근 권한이 없어져 회사 칸 동기화를 멈췄습니다.',
+  WIPE_EPOCH_STALE: '다른 기기에서 기억을 통째 삭제해 이 기기 기억을 새로 맞춰야 합니다. 지금 동기화를 다시 눌러 주세요.',
+  SYNC_CONFLICT: '다른 기기의 변경과 겹쳤습니다. 지금 동기화를 다시 눌러 주세요.',
+  CONFIRM_SEQ_STALE: '다른 기기에서 먼저 확인한 변화가 있습니다. 최신 상태를 불러온 뒤 다시 확인해 주세요.',
+  CONFIRM_SEQ_CONFLICT: '다른 기기와 확인 순서가 겹쳤습니다. 최신 상태를 불러온 뒤 다시 확인해 주세요.',
+  E2E_SEALED_LOCAL_ONLY: '종단간 암호화가 켜져 있어 웹 원격 MCP를 사용할 수 없습니다.',
+  E2E_MODE_LOCKED: '서버 기억이 종단간 암호화로 잠겨 있습니다. 먼저 복구 암호로 잠금을 해제하거나 종단간 암호화를 꺼 주세요.',
+  E2E_PASSPHRASE_REQUIRED: '이 기기에서 종단간 암호화 기억을 이어 쓰려면 복구 암호로 잠금을 해제해 주세요.',
+  E2E_PASSPHRASE_TOO_SHORT: '복구 암호 12자 이상을 입력해 주세요.',
+  E2E_PASSPHRASE_TOO_LONG: '복구 암호는 512자 이하로 입력해 주세요.',
+  E2E_PASSPHRASE_MISMATCH: '복구 암호가 서로 다릅니다. 다시 입력해 주세요.',
+  E2E_PASSPHRASE_INVALID: '복구 암호가 맞지 않습니다. 다시 입력해 주세요.',
+  E2E_NOT_ENABLED: '서버에 종단간 암호화로 잠긴 기억이 없습니다.',
+  SYNC_REQUIRED: '먼저 서버 동기화를 켜고 한 번 동기화하면 원격 연결 정보를 발급할 수 있습니다.',
+  SENSITIVE_RAW_BLOCKED_T1: '건강이나 질병 같은 민감한 상세 내용은 저장하거나 동기화할 수 없습니다.',
+  PAYLOAD_TOO_LARGE: '동기화할 기억이 너무 커서 보내지 못했습니다. 오래된 기억을 정리한 뒤 다시 시도해 주세요.',
+  SECURE_STORAGE_UNAVAILABLE: '이 기기의 보안 저장소를 쓸 수 없어 암호화 기능을 켤 수 없습니다.',
+  MOTIF_LOCKED: '통째 삭제 유예나 연령 보호 상태라 원격 연결을 사용할 수 없습니다.',
+  TEMPORARY_UNAVAILABLE: '서버가 잠시 점검 중입니다. 잠시 후 다시 시도해 주세요.',
+  RATE_LIMITED: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
+  NETWORK: '서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
 });
+
+// 설계서 6절 네온 확정 문구표(원문 고정, 한 글자도 바꾸지 않는다)
+export const MOTIF_PHASE2_TEXT = Object.freeze({
+  syncHeading: '서버 동기화와 암호화',
+  syncNote: '다른 기기에서도 같은 모티프를 이어 쓰고, 이 기기의 기억을 안전하게 잠급니다.',
+  syncToggle: '서버 동기화 켜기',
+  syncNowBtn: '지금 동기화',
+  syncSynced: '동기화 완료',
+  syncSyncing: '동기화 중',
+  syncDirty: '동기화 대기 중',
+  syncOff: '동기화 꺼짐',
+  syncError: '동기화 오류',
+  encOsSolo: '기기 암호화 단독 잠금',
+  encOsDelegated: '기기 암호화 잠금 (연결된 로컬 AI에 복호화 열쇠 위임)',
+  encE2e: '종단간 암호화 동기화',
+  encBasic: '로컬 기본 보호',
+  rotateKeyBtn: '암호화 키 다시 발급',
+  e2eEnableBtn: '종단간 암호화 켜기',
+  e2eDisableBtn: '종단간 암호화 끄기',
+  e2eUnlockBtn: '복구 암호로 잠금 해제',
+  e2ePlaceholder: '복구 암호 12자 이상을 입력해 주세요',
+  e2eNotice: '종단간 암호화를 켜면 서버에서도 기억 내용을 읽지 못하며, 웹 원격 MCP 연결은 자동으로 꺼집니다.',
+  remoteMcpHeading: '웹 AI 원격 MCP 연결',
+  remoteMcpNote: 'Gemini 웹 커넥터 같은 원격 AI에 아래 주소와 OAuth 클라이언트 정보를 한 번 등록하면 바로 연결됩니다.',
+  remoteDestGemini: 'Gemini 웹',
+  remoteDestClaude: 'Claude 웹',
+  remoteDestMobile: '모바일 웹',
+  remoteDestCustom: '직접 연결',
+  remoteDestConsent: '이 원격 AI에 관계와 가치관 전달 허용',
+  remoteIssueBtn: '원격 연결 정보 발급',
+  remoteCopyUrlBtn: '서버 주소 복사',
+  remoteCopyIdBtn: '클라이언트 ID 복사',
+  remoteCopySecretBtn: '시크릿 복사',
+  remoteRevokeBtn: '원격 연결 끄기',
+  remoteE2eOff: '종단간 암호화가 켜져 있어 웹 원격 MCP를 사용할 수 없습니다.',
+  remoteNeedSync: '먼저 서버 동기화를 켜고 한 번 동기화하면 원격 연결 정보를 발급할 수 있습니다.',
+  runtimeBundled: '실행 환경: 솔리오 내장 Node 런타임 사용 중',
+  runtimeSystem: '실행 환경: 이 PC의 Node.js 사용 중',
+  runtimeDev: '실행 환경: 개발용 Electron 런타임 사용 중',
+  runtimeMissing: '실행 환경: Node.js가 없어 브리프 카드 복사를 안내합니다.',
+});
+
+export const MOTIF_REMOTE_DESTS = Object.freeze([
+  Object.freeze({ id: 'gemini_web', label: MOTIF_PHASE2_TEXT.remoteDestGemini }),
+  Object.freeze({ id: 'claude_web', label: MOTIF_PHASE2_TEXT.remoteDestClaude }),
+  Object.freeze({ id: 'mobile_web', label: MOTIF_PHASE2_TEXT.remoteDestMobile }),
+  Object.freeze({ id: 'custom', label: MOTIF_PHASE2_TEXT.remoteDestCustom }),
+]);
+
+const REMOTE_DEST_KEY_RE = /^remote_mcp:(?:gemini_web|claude_web|mobile_web|custom:[A-Za-z0-9_-]{4,64})$/;
+// 복구 암호 길이(설계서 3절 5항: NFC 정규화 뒤 코드 포인트 기준 12자 이상 512자 이하).
+// 본체(암호화 모듈과 preload)도 똑같은 규칙으로 다시 검사한다.
+export const MOTIF_E2E_MIN_PASSPHRASE = 12;
+export const MOTIF_E2E_MAX_PASSPHRASE = 512;
+
+// 통과면 null, 아니면 오류 코드(E2E_PASSPHRASE_TOO_SHORT 또는 E2E_PASSPHRASE_TOO_LONG)
+export function motifPassphraseIssue(passphrase) {
+  if (typeof passphrase !== 'string') return 'E2E_PASSPHRASE_TOO_SHORT';
+  const norm = passphrase.normalize('NFC');
+  const cpLen = [...norm].length;
+  if (cpLen < MOTIF_E2E_MIN_PASSPHRASE) return 'E2E_PASSPHRASE_TOO_SHORT';
+  if (cpLen > MOTIF_E2E_MAX_PASSPHRASE) return 'E2E_PASSPHRASE_TOO_LONG';
+  return null;
+}
+
+export function motifPassphraseOk(passphrase) {
+  return motifPassphraseIssue(passphrase) === null;
+}
+
+export function motifRuntimeLabel(runtimeStatus) {
+  const source = runtimeStatus && typeof runtimeStatus === 'object' ? runtimeStatus.source : null;
+  if (source === 'bundled') return MOTIF_PHASE2_TEXT.runtimeBundled;
+  if (source === 'system' || source === 'injected') return MOTIF_PHASE2_TEXT.runtimeSystem;
+  if (source === 'electron_dev') return MOTIF_PHASE2_TEXT.runtimeDev;
+  if (source === 'missing') return MOTIF_PHASE2_TEXT.runtimeMissing;
+  return '';
+}
+
+export function buildMotifSyncView(snap, { syncing = false } = {}) {
+  const s = snap?.sync_state;
+  if (!s || typeof s !== 'object') return null;
+  const T = MOTIF_PHASE2_TEXT;
+  const enabled = s.enabled === true;
+  const raw = syncing ? 'syncing' : enabled ? String(s.status || 'dirty') : 'off';
+  const state = raw === 'synced' ? 'synced'
+    : raw === 'syncing' ? 'syncing'
+      : raw === 'off' ? 'off'
+        : raw === 'error' || raw === 'e2e_passphrase_required' ? 'error'
+          : 'dirty';
+  const statusText = { synced: T.syncSynced, syncing: T.syncSyncing, dirty: T.syncDirty, off: T.syncOff, error: T.syncError }[state];
+  const errCode = raw === 'e2e_passphrase_required' ? 'E2E_PASSPHRASE_REQUIRED' : state === 'error' ? s.last_error : null;
+  const errorText = errCode
+    ? (MOTIF_CODE_TEXT[errCode] || '동기화를 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    : (state === 'error' ? '동기화를 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.' : '');
+  const blocked = !!(snap.pending_wipe || snap.storage_frozen_under_14 || snap.access_quarantined);
+  return {
+    heading: T.syncHeading,
+    note: T.syncNote,
+    // 확정 문구(syncToggle)는 그대로 두고, 켜진 상태에서는 상태를 말하는 문구로 보인다
+    toggleLabel: enabled ? '서버 동기화 켜짐' : T.syncToggle,
+    nowLabel: T.syncNowBtn,
+    enabled,
+    state,
+    statusText,
+    errorText,
+    canToggle: !syncing,
+    canSyncNow: enabled && !syncing && !blocked && raw !== 'e2e_passphrase_required',
+  };
+}
+
+export function buildMotifEncryptionView(snap) {
+  const e = snap?.encryption;
+  if (!e || typeof e !== 'object') return null;
+  const T = MOTIF_PHASE2_TEXT;
+  const status = ['os_solo', 'os_delegated', 'e2e', 'basic'].includes(e.status) ? e.status : 'basic';
+  const statusText = { os_solo: T.encOsSolo, os_delegated: T.encOsDelegated, e2e: T.encE2e, basic: T.encBasic }[status];
+  const e2eEnabled = e.e2e_enabled === true;
+  const e2eLocked = e.e2e_locked === true || snap?.sync_state?.status === 'e2e_passphrase_required';
+  const encryptionOn = status !== 'basic';
+  // 기기 암호화 상태와 종단간 상태가 함께 켜져 있으면 두 줄로 모두 정직하게 보인다
+  const lines = [statusText];
+  if (e2eEnabled && status !== 'e2e') lines.push(T.encE2e);
+  const mode = e2eLocked ? 'unlock' : e2eEnabled ? 'disable' : 'enable';
+  return {
+    status,
+    statusText,
+    lines,
+    encryptionOn,
+    e2eEnabled,
+    e2eLocked,
+    mode,
+    rotateLabel: T.rotateKeyBtn,
+    canRotate: encryptionOn && !snap?.pending_wipe,
+    passPlaceholder: T.e2ePlaceholder,
+    showPassInput: mode !== 'disable',
+    actionLabel: mode === 'unlock' ? T.e2eUnlockBtn : mode === 'disable' ? T.e2eDisableBtn : T.e2eEnableBtn,
+    actionKey: mode === 'unlock' ? 'e2e-unlock' : mode === 'disable' ? 'e2e-disable' : 'e2e-enable',
+    canAct: encryptionOn && !snap?.pending_wipe,
+    notice: mode === 'enable' ? T.e2eNotice : '',
+  };
+}
+
+export function motifRemoteDestLabel(label) {
+  return MOTIF_REMOTE_DESTS.find(d => d.id === label)?.label || MOTIF_PHASE2_TEXT.remoteDestCustom;
+}
+
+// CA4/GA8: 목적지별 민감 동의는 개인 칸 + 성인 + 민감 파생 동의가 모두 켜졌을 때만 고를 수 있다
+export function motifCanDestConsent(snap) {
+  return !!snap && snap.compartment_id !== 'company' && snap.age_status === 'adult' && !snap.minor_relocked && snap.sensitive_derived_consent === true;
+}
+
+// P2-2: 1회성 원격 시크릿의 생존 판정은 이 함수 하나로만 한다(화면 묶음과 view의 시크릿 소거가 같은 기준을 쓴다)
+export function isMotifIssuedCredAlive(snap, issued) {
+  if (!snap || typeof snap !== 'object' || !issued || typeof issued !== 'object') return false;
+  const r = snap.remote_mcp;
+  if (!r || typeof r !== 'object' || r.available !== true || !Array.isArray(r.items)) return false;
+  if (snap.pending_wipe || snap.storage_frozen_under_14 || snap.access_quarantined) return false;
+  const compId = snap.compartment_id === 'company' ? 'company' : 'personal';
+  if (issued.compartmentId !== compId) return false;
+  if (typeof issued.tokenId !== 'string' || issued.tokenId.length === 0) return false;
+  return r.items.some(it => it && typeof it.tokenId === 'string' && it.tokenId === issued.tokenId);
+}
+
+export function buildMotifRemoteMcpView(snap, { dest = 'gemini_web', issued = null } = {}) {
+  const r = snap?.remote_mcp;
+  if (!r || typeof r !== 'object') return null;
+  const T = MOTIF_PHASE2_TEXT;
+  const selected = MOTIF_REMOTE_DESTS.some(d => d.id === dest) ? dest : 'gemini_web';
+  const blockedReason = r.available === true
+    ? null
+    : (r.blocked_reason === 'e2e' ? 'e2e' : r.blocked_reason === 'locked' ? 'locked' : 'sync_required');
+  const blockedText = blockedReason === 'e2e'
+    ? T.remoteE2eOff
+    : blockedReason === 'locked'
+      ? MOTIF_CODE_TEXT.MOTIF_LOCKED
+      : blockedReason === 'sync_required'
+        ? T.remoteNeedSync
+        : '';
+  const consentAllowed = motifCanDestConsent(snap);
+  const rawItems = Array.isArray(r.items) ? r.items : [];
+  const items = rawItems
+    .filter(it => it && typeof it.tokenId === 'string')
+    .map(it => {
+      const destinationKey = typeof it.destinationKey === 'string' && REMOTE_DEST_KEY_RE.test(it.destinationKey) ? it.destinationKey : null;
+      return {
+        tokenId: it.tokenId,
+        label: motifRemoteDestLabel(it.label),
+        clientId: typeof it.clientId === 'string' ? it.clientId : '',
+        destinationKey,
+        consented: !!destinationKey && snap?.destination_sensitive_consents?.[destinationKey]?.consented === true,
+        consentEnabled: consentAllowed && !!destinationKey,
+      };
+    });
+  const locked = !!(snap.pending_wipe || snap.storage_frozen_under_14 || snap.access_quarantined);
+  const issuedAlive = isMotifIssuedCredAlive(snap, issued);
+  const issuedView = issuedAlive
+    ? {
+      tokenId: issued.tokenId,
+      label: motifRemoteDestLabel(issued.label),
+      mcpUrl: typeof issued.mcpUrl === 'string' ? issued.mcpUrl : '',
+      clientId: typeof issued.clientId === 'string' ? issued.clientId : '',
+      hasSecret: issued.hasSecret === true,
+    }
+    : null;
+  const canIssue = blockedReason === null && !locked && items.length < 5;
+  return {
+    heading: T.remoteMcpHeading,
+    note: T.remoteMcpNote,
+    destinations: MOTIF_REMOTE_DESTS.map(d => ({ ...d, active: d.id === selected })),
+    selectedDest: selected,
+    available: blockedReason === null,
+    blockedText,
+    canIssue,
+    items,
+    consentLabel: T.remoteDestConsent,
+    issued: issuedView,
+    // F5: 5개를 채워 발급이 막히면 이유를 한 줄로 알린다
+    limitText: !canIssue && items.length >= 5 ? '원격 연결은 최대 5개까지 발급할 수 있습니다.' : '',
+    labels: {
+      issue: T.remoteIssueBtn,
+      copyUrl: T.remoteCopyUrlBtn,
+      copyId: T.remoteCopyIdBtn,
+      copySecret: T.remoteCopySecretBtn,
+      revoke: T.remoteRevokeBtn,
+    },
+  };
+}
 
 export function motifCleanText(value) {
   return String(value ?? '')
@@ -237,5 +488,12 @@ export function buildMotifScene(uiState = {}) {
     previewResult: uiState.previewResult || null,
     wipeConfirmOpen: uiState.wipeConfirmOpen === true,
     hosts,
+    connectedCount,
+    rotateConfirmOpen: uiState.rotateConfirmOpen === true,
+    // 2단계: 순수 파생 모델(설계서 6절 확정 문구표). 원격 시크릿과 복구 암호 평문은 장면에 넣지 않는다.
+    syncView: buildMotifSyncView(snap, { syncing: uiState.syncing === true }),
+    encryptionView: buildMotifEncryptionView(snap),
+    runtimeLabel: motifRuntimeLabel(snap?.runtime_status),
+    remoteMcpView: buildMotifRemoteMcpView(snap, { dest: uiState.remoteDest, issued: uiState.remoteIssued }),
   };
 }

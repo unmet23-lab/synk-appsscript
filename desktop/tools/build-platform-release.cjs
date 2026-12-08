@@ -7,6 +7,8 @@ const {createRequire}=require('node:module');
 const {sourceHash}=require('./source-hash.cjs');
 const {verifyArchive}=require('./archive-verification.cjs');
 const {inventory,audit}=require('./freeze-platform-release.cjs');
+// GE3: 동결된 unified/tools에 motif-node-runtime.cjs가 없어도(격리 적재 시험 등) 모듈 적재 자체는 죽지 않도록 쓸 때 읽는다
+const motifRuntime=()=>require('./motif-node-runtime.cjs');
 const assert=(value,message)=>{if(!value)throw Error(message);};
 // 플랫폼이 싣는 하위 앱 설치 파일. 따로 설치하는 Workspace 앱(messenger)은 11-23에 거뒀다(4단계 구현 설계 14절).
 // 고정 바탕 설치본에는 아직 Workspace 설치 파일이 있어도 옮겨 싣지 않고, 실행 정보의 판 목록에서도 Workspace 줄을 모두 뺀다
@@ -45,6 +47,46 @@ function mailSendFromEnv(env=process.env){
   if(!blank(mid)){assert(typeof mid==='string'&&MAIL_SEND_MS_ID.test(mid),'SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID has an invalid format');result.outlook={clientId:mid};}
   return result;
 }
+// 출시 판의 동봉 Node 런타임(설계서 4절 · GA17): --motif-node-dir 또는 기본 .stage/motif-node/<platform>-<arch>를 핀 · 해시로 검증한다
+function resolveReleaseMotifNode(options={},{platform,arch,root=path.resolve(__dirname,'..'),pins,version}={}){
+  assert(options.allowMissingMotifNode===undefined||options.allowMissingMotifNode==='true','Use --allow-missing-motif-node=true only when a release must ship without the bundled runtime.');
+  return motifRuntime().resolveMotifNodeBundle({root,platform,arch,...(pins?{pins}:{}),...(version?{version}:{}),motifNodeDir:options.motifNodeDir?path.resolve(options.motifNodeDir):null,required:true,allowMissing:options.allowMissingMotifNode==='true',archivePath:options.motifNodeArchive?path.resolve(options.motifNodeArchive):null});
+}
+// GA26 · CA10: --motif-node-dir · --motif-node-archive도 없고 기본 .stage/motif-node/<platform>-<arch>도 없으면
+// 서명된 핀(motif-node-pins.cjs)의 공식 nodejs.org 아카이브를 out 아래로 내려받아 핀 SHA-256 대조 · 단일 바이너리 추출 뒤 검증한다.
+// --allow-missing-motif-node=true면 내려받지 않는다. downloader(url, file)는 시험에서 바꿔 끼울 수 있다(기본은 curl)
+function defaultMotifNodeDownloader(url,file){command(process.platform==='win32'?'curl.exe':'curl',['--fail','--location','--retry','2','--output',file,url]);}
+async function prepareReleaseMotifNode(options={},{platform,arch,out,downloader=defaultMotifNodeDownloader,root=path.resolve(__dirname,'..'),pins,version}={}){
+  const runtime=motifRuntime(),defaultDir=path.join(root,'.stage','motif-node',platform+'-'+arch);
+  const auto=options.allowMissingMotifNode!=='true'&&!options.motifNodeDir&&!options.motifNodeArchive&&!fs.existsSync(defaultDir);
+  if(!auto)return resolveReleaseMotifNode(options,{platform,arch,root,pins,version});
+  // GG2 · G1: 호출자가 준 판 · 핀(동결본 source/src/motif-node-pins.cjs)이 있으면 그것만 쓰고, 없을 때만 도구 옆 핀을 읽는다
+  const loaded=pins&&version?null:runtime.loadMotifNodePins(),nodeVersion=version||loaded.MOTIF_NODE_VERSION,pin=(pins||loaded.MOTIF_NODE_ARCHIVE_PINS)[platform+'-'+arch];
+  assert(pin&&typeof pin.file==='string'&&/^node-v[0-9.]+-[a-z0-9-]+\.(?:zip|tar\.gz)$/.test(pin.file),'No pinned official Node archive for this target');
+  assert(typeof out==='string'&&out,'Build output directory required');
+  const downloads=path.join(out,'motif-node-archive');fs.mkdirSync(downloads,{recursive:true});
+  const archivePath=path.join(downloads,pin.file),destDir=path.join(out,'motif-node');
+  await downloader('https://nodejs.org/dist/'+nodeVersion+'/'+pin.file,archivePath);
+  runtime.stageBundledNodeRuntime({platform,arch,archivePath,destDir,...(pins?{pins}:{}),...(version?{version}:{})});
+  return resolveReleaseMotifNode({...options,motifNodeDir:destDir,motifNodeArchive:archivePath},{platform,arch,root,pins,version});
+}
+// GG2 · G1: validateSnapshot으로 검증한 동결본의 핀 파일에서 판 · 아카이브 핀을 읽는다(require 캐시를 거치지 않고 매번 새로 읽는다)
+function readFrozenMotifNodePins(root){
+  const file=path.join(path.resolve(root),'source','src','motif-node-pins.cjs');
+  assert(fs.existsSync(file)&&fs.lstatSync(file).isFile(),'Frozen motif-node pins missing');
+  delete require.cache[require.resolve(file)];
+  const loaded=require(file);delete require.cache[require.resolve(file)];
+  assert(typeof loaded?.MOTIF_NODE_VERSION==='string'&&/^v\d+\.\d+\.\d+$/.test(loaded.MOTIF_NODE_VERSION)&&loaded.MOTIF_NODE_ARCHIVE_PINS&&typeof loaded.MOTIF_NODE_ARCHIVE_PINS==='object','Frozen motif-node pins invalid');
+  return {version:loaded.MOTIF_NODE_VERSION,pins:loaded.MOTIF_NODE_ARCHIVE_PINS};
+}
+// 빌드 직후 최종 산출물의 resources/motif-node/node(.exe)가 runtime.json에 실은 motifNodeSha256과 같은지 대조한다(GC2 · CC1).
+// 재서명 · 교체가 있었다면 여기서 멈춘다. motifNode가 없으면(--allow-missing-motif-node=true) 동봉본이 없어야 한다
+function verifyDeliveredRuntime({resources,platform,motifNode,runtimeFile}){
+  const runtime=JSON.parse(fs.readFileSync(runtimeFile,'utf8'));
+  if(!motifNode){assert(runtime.motifNodeSha256===undefined&&!fs.existsSync(path.join(resources,'motif-node')),'Delivered motif-node runtime was not verified');return null;}
+  assert(runtime.motifNodeSha256===motifNode.binarySha256,'Delivered runtime.json motif-node pin differs');
+  return motifRuntime().verifyDeliveredMotifNode({resourcesDir:resources,platform,binarySha256:motifNode.binarySha256,licenseSha256:motifNode.licenseSha256});
+}
 function command(exe,args,options={}){const result=cp.spawnSync(exe,args,{encoding:'utf8',windowsHide:true,maxBuffer:16<<20,timeout:600000,...options});assert(result.status===0,'Command failed: '+exe+' '+(result.error?.message||result.stderr||result.stdout));return result.stdout;}
 function validateSnapshot(root){const spec=JSON.parse(fs.readFileSync(path.join(root,'release-input.json'))),source=path.join(root,'source');assert(spec.schemaVersion===1&&spec.product==='platform'&&spec.channel==='preview','Unsupported release');assert(spec.releaseId==='platform-preview-'+spec.version&&/^\d+\.\d+\.\d+$/.test(spec.version)&&/^\d{8}\.\d+$/.test(spec.buildId),'Invalid release identity');assert(JSON.stringify(inventory(source))===JSON.stringify(spec.sourceFiles),'Frozen source changed');audit(source,spec.sourceFiles);assert(sourceHash(source)===spec.sourceHash,'Frozen source hash changed');return spec;}
 
@@ -67,7 +109,17 @@ async function buildTarget(options){
   assert(platform!=='win32'||arch==='x64','Windows target is x64');
   assert(!process.env.CSC_LINK&&!process.env.CSC_KEY_PASSWORD&&!process.env.APPLE_ID&&!process.env.APPLE_API_KEY,'Preview builds must not receive signing credentials');
   assert(!fs.existsSync(out),'Immutable build target already exists');const spec=validateSnapshot(root),pin=spec.baselines.find(row=>row.platform===platform&&row.arch===arch);assert(pin,'Target baseline missing');
-  fs.mkdirSync(out,{recursive:true});const deps=createRequire(path.join(builder,'package.json'));assert(deps('electron-builder/package.json').version==='26.15.3','Pinned builder required');const asar=deps('@electron/asar');
+  // 동봉 Node 런타임(GA17): 출시 판은 검증된 motif-node 없이 만들지 않는다(--allow-missing-motif-node=true만 예외)
+  // GA26 · CA10: out을 먼저 만들고, 동봉본이 준비돼 있지 않으면 공식 핀 아카이브를 그 아래로 내려받아 검증한다(실패하면 만든 out을 지운다)
+  // GG2 · G1: 동봉 Node 판 · 핀은 검증된 동결본(source/src/motif-node-pins.cjs)에서 읽는다(살아 있는 저장소 핀을 쓰지 않는다)
+  const frozenPins=readFrozenMotifNodePins(root);
+  // GG3: out은 배타적으로 만든다(부모만 recursive). 동시에 같은 --out으로 들어온 다른 빌드는 여기서 EEXIST로 멈추고,
+  // 실패 때 지우는 것도 이 실행이 실제로 만든 out뿐이다
+  fs.mkdirSync(path.dirname(out),{recursive:true});fs.mkdirSync(out);let motifNode;
+  try{motifNode=await prepareReleaseMotifNode(options,{platform,arch,out,version:frozenPins.version,pins:frozenPins.pins,root:path.join(root,'source'),...(typeof options.motifNodeDownloader==='function'?{downloader:options.motifNodeDownloader}:{})});}
+  catch(error){fs.rmSync(out,{recursive:true,force:true});throw error;}
+  const {MOTIF_ASAR_UNPACK,MOTIF_NODE_MAC_SIGN_IGNORE,deliverMotifNode,verifyDeliveredMotifNode}=motifRuntime();
+  const deps=createRequire(path.join(builder,'package.json'));assert(deps('electron-builder/package.json').version==='26.15.3','Pinned builder required');const asar=deps('@electron/asar');
   const baseline=options.baseline?path.resolve(options.baseline):path.join(out,'baseline'+(platform==='win32'?'.exe':'.dmg'));
   if(!fs.existsSync(baseline))command(platform==='win32'?'curl.exe':'curl',['--fail','--location','--retry','2','--output',baseline,pin.url]);
   assert(fs.statSync(baseline).size===pin.bytes&&sha(baseline)===pin.sha256,'Baseline download digest mismatch');
@@ -98,20 +150,23 @@ async function buildTarget(options){
     if(!same)runtime.releases.push(legacy);
   }
   runtime.update={manifestUrl:spec.manifestUrl,channel:spec.channel,releaseId:spec.releaseId,buildId:spec.buildId};
+  delete runtime.motifNodeSha256;if(motifNode)runtime.motifNodeSha256=motifNode.binarySha256;
   runtime.auth=removeRetiredAuthClients(runtime.auth);
   {const mailSend=mailSendFromEnv(process.env);delete runtime.mailSend;if(mailSend)runtime.mailSend=mailSend;}
   require(path.join(stage,'src/auth-config.cjs')).configuration(runtime.auth,runtime.clientId,runtime.mode);
   json(path.join(stage,'runtime.json'),runtime);json(path.join(stage,'package.json'),{name:'synk-platform-preview',version:spec.version,description:'SYNK Platform desktop client',author:'SYNK',main:'src/main.cjs'});
   const metadata={clientId:'platform',mode:'development',appId:'im.synk.platform.preview',version:spec.version,arch,platform,sourceHash:spec.sourceHash,releaseId:spec.releaseId,buildId:spec.buildId,channel:spec.channel};json(path.join(stage,'synk-install.json'),metadata);
-  const dist=path.join(out,'dist'),config={appId:metadata.appId,productName:'SYNK Platform Preview',executableName:'SYNKPlatformPreview',electronVersion:spec.electronVersion,asar:true,npmRebuild:false,forceCodeSigning:false,directories:{app:stage,output:dist,buildResources:path.join(stage,'assets')},files:['package.json','runtime.json','src/**','renderer/**','assets/**'],extraResources:[{from:path.join(stage,'synk-install.json'),to:'synk-install.json'},...children.map(child=>({from:path.join(out,'children',child.installer.relativePath),to:'clients/'+child.installer.relativePath}))],artifactName:'SYNK-Platform-Preview-'+spec.version+'-Signal-'+(platform==='win32'?'win':'mac')+'-'+arch+'.${ext}',publish:null,
-    // 업무 백업 호스트의 부모라 실행 파일로 임의 스크립트를 돌리는 두 길을 끈다. package.cjs의 PLATFORM_FUSES와 같아야 한다(SOLIO_ONE_CLIENT.md 2.3, 시험 solio-launch.test.cjs)
-    electronFuses:{runAsNode:false,enableNodeOptionsEnvironmentVariable:false}};
+  const dist=path.join(out,'dist'),config={appId:metadata.appId,productName:'SYNK Platform Preview',executableName:'SYNKPlatformPreview',electronVersion:spec.electronVersion,asar:true,npmRebuild:false,forceCodeSigning:false,directories:{app:stage,output:dist,buildResources:path.join(stage,'assets')},files:['package.json','runtime.json','src/**','renderer/**','assets/**'],extraResources:[{from:path.join(stage,'synk-install.json'),to:'synk-install.json'},...children.map(child=>({from:path.join(out,'children',child.installer.relativePath),to:'clients/'+child.installer.relativePath}))],artifactName:'SYNK-Platform-Preview-'+spec.version+'-Signal-'+(platform==='win32'?'win':'mac')+'-'+arch+'.${ext}',publish:null,asarUnpack:[...MOTIF_ASAR_UNPACK],
+    // 업무 백업 호스트의 부모라 실행 파일로 임의 스크립트를 돌리는 두 길을 끄고 ASAR 무결성 · app.asar 전용 기동을 켠다. package.cjs의 PLATFORM_FUSES와 같아야 한다(SOLIO_ONE_CLIENT.md 2.3 · GJ1, 시험 solio-launch.test.cjs)
+    electronFuses:{runAsNode:false,enableNodeOptionsEnvironmentVariable:false,enableEmbeddedAsarIntegrityValidation:true,onlyLoadAppFromAsar:true}};
   if(platform==='win32'){
     config.win={target:[{target:'dir',arch:['x64']}],signExecutable:false,icon:path.join(stage,'assets/platform.ico')};
     if(options.electronChecksums){const name='electron-v'+spec.electronVersion+'-win32-x64.zip',line=fs.readFileSync(options.electronChecksums,'utf8').split(/\r?\n/).find(row=>row.endsWith(' '+name)||row.endsWith(' *'+name));assert(line,'Electron official checksum missing');const expected=line.split(/\s+/)[0],cache=path.join(process.env.LOCALAPPDATA,'electron/Cache'),zips=fs.readdirSync(cache).map(dir=>path.join(cache,dir,name)).filter(file=>fs.existsSync(file));assert(zips.length&&zips.every(file=>sha(file)===expected),'Cached Electron checksum mismatch');config.electronDownload={isVerifyChecksum:false};}
   }else{
     const background=path.resolve(options.background||path.join(builder,'mac-dmg-signal/background.png'));assert(fs.existsSync(background),'Signal background required');
     config.mac={target:[{target:'dmg',arch:[arch]}],icon:path.join(stage,'assets/platform.icns'),category:'public.app-category.productivity',minimumSystemVersion:'13.0',identity:'-',hardenedRuntime:false,preAutoEntitlements:false,gatekeeperAssess:false,strictVerify:true,notarize:false,signIgnore:['/Contents/Resources/clients/world\\.dmg$']};
+    // 동봉 공식 Node(이미 Apple 공증됨)는 다시 서명하지 않는다(GC2)
+    config.mac.signIgnore.push(MOTIF_NODE_MAC_SIGN_IGNORE);
     config.dmg={format:'UDZO',sign:false,writeUpdateInfo:false,title:'SYNK Platform Preview '+spec.version+' '+arch,background,icon:path.join(stage,'assets/platform.icns'),window:{width:660,height:448},iconSize:112,iconTextSize:13,contents:[{x:180,y:200,type:'file'},{x:480,y:200,type:'link',path:'/Applications'}]};
     if(arch==='x64')config.afterPack=context=>{const source=path.join(builder,'native-libs/x64'),provenance=JSON.parse(fs.readFileSync(path.join(source,'provenance.json'))),library=path.join(source,'libvulkan.dylib');assert(sha(library)===provenance.sha256,'Intel graphics loader mismatch');const app=path.join(context.appOutDir,'SYNKPlatformPreview.app');fs.copyFileSync(library,path.join(app,'Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libvulkan.dylib'));const notices=path.join(app,'Contents/Resources/Vulkan-Loader');fs.mkdirSync(notices,{recursive:true});for(const name of ['provenance.json','Vulkan-Loader-LICENSE.txt','LICENSES'])fs.cpSync(path.join(source,name),path.join(notices,name),{recursive:true});};
   }
@@ -129,9 +184,14 @@ async function buildTarget(options){
     children=childReports.map(report=>report.release);runtime.releases.unshift(...children);json(path.join(stage,'runtime.json'),runtime);
     config.extraResources=[{from:path.join(stage,'synk-install.json'),to:'synk-install.json'},...children.map(child=>({from:path.join(childDirectory,child.installer.relativePath),to:'clients/'+child.installer.relativePath}))];
   }
+  // GE2: motif-node는 extraResources로 넘기지 않고(Windows .exe 자동 재서명 노출 차단) afterPack에서 검증된 준비 폴더로부터 직접 복사한다.
+  // macOS는 signIgnore로 Apple 공증 서명을 보존하고 0o755를 보장하며, 복사 직후 해시 · 실행 비트를 대조한다
+  if(motifNode){const previousAfterPack=config.afterPack||null;config.afterPack=async context=>{if(previousAfterPack)await previousAfterPack(context);deliverMotifNode({appOutDir:context.appOutDir,platform,productFilename:'SYNKPlatformPreview',sourceDir:motifNode.dir,binarySha256:motifNode.binarySha256});};}
   const {build,Platform,Arch}=deps('electron-builder');const built=await build({projectDir:builder,targets:(platform==='win32'?Platform.WINDOWS:Platform.MAC).createTarget(platform==='win32'?'dir':'dmg',arch==='arm64'?Arch.arm64:Arch.x64),config,publish:'never'});
   const app=platform==='win32'?path.join(dist,'win-unpacked'):path.join(dist,arch==='arm64'?'mac-arm64':'mac','SYNKPlatformPreview.app'),resources=platform==='win32'?path.join(app,'resources'):path.join(app,'Contents/Resources'),archive=path.join(resources,'app.asar');const memberCount=verifyArchive(asar,stage,archive);
   assert(JSON.stringify(JSON.parse(fs.readFileSync(path.join(resources,'synk-install.json'))))===JSON.stringify(metadata),'Delivered metadata differs');for(const child of children)assert(sha(path.join(resources,'clients',child.installer.relativePath))===child.installer.sha256,'Delivered child changed');
+  verifyDeliveredRuntime({resources,platform,motifNode,runtimeFile:path.join(stage,'runtime.json')});
+  motifRuntime().verifyPlatformAsarIntegrityAndFuses({appPath:app,platform,productFilename:'SYNKPlatformPreview',asar,resedit:platform==='win32'?deps('resedit'):null,plist:platform==='darwin'?deps('plist'):null});
   let artifact;
   if(platform==='win32'){
     const files=inventory(app),inventoryFile=path.join(out,'payload-files.json'),pinFile=path.join(out,'payload-pin.json'),payloadPin={source:'unified-reviewed-payload',bytes:files.reduce((sum,file)=>sum+file.bytes,0),sha256:crypto.createHash('sha256').update(JSON.stringify(files)).digest('hex'),asarSHA256:sha(archive),executableSHA256:sha(path.join(app,'SYNKPlatformPreview.exe'))};json(inventoryFile,files);json(pinFile,payloadPin);
@@ -140,7 +200,7 @@ async function buildTarget(options){
     // Require its final success evidence and unchanged bytes before publishing a build report.
     artifact=verifySignalPackage({signalOut,version:spec.version,pin:payloadPin,files,payload:app});
   }else{
-    command('codesign',['--verify','--deep','--strict','--verbose=2',app]);assert(command('lipo',['-archs',path.join(app,'Contents/MacOS/SYNKPlatformPreview')]).trim()===arch.replace('x64','x86_64'),'CPU mismatch');artifact=built.find(file=>file.endsWith('.dmg'));assert(artifact,'Missing DMG');command('hdiutil',['verify',artifact]);const mount=path.join(out,'verify-dmg');fs.mkdirSync(mount);try{command('hdiutil',['attach','-readonly','-nobrowse','-noautoopen','-mountpoint',mount,artifact]);const delivered=path.join(mount,'SYNKPlatformPreview.app');assert(sha(path.join(delivered,'Contents/Resources/app.asar'))===sha(archive),'Mounted DMG differs');command('codesign',['--verify','--deep','--strict',delivered]);assert(fs.readlinkSync(path.join(mount,'Applications'))==='/Applications','DMG Applications link missing');}finally{command('hdiutil',['detach',mount]);}
+    command('codesign',['--verify','--deep','--strict','--verbose=2',app]);assert(command('lipo',['-archs',path.join(app,'Contents/MacOS/SYNKPlatformPreview')]).trim()===arch.replace('x64','x86_64'),'CPU mismatch');artifact=built.find(file=>file.endsWith('.dmg'));assert(artifact,'Missing DMG');command('hdiutil',['verify',artifact]);const mount=path.join(out,'verify-dmg');fs.mkdirSync(mount);try{command('hdiutil',['attach','-readonly','-nobrowse','-noautoopen','-mountpoint',mount,artifact]);const delivered=path.join(mount,'SYNKPlatformPreview.app');assert(sha(path.join(delivered,'Contents/Resources/app.asar'))===sha(archive),'Mounted DMG differs');if(motifNode)verifyDeliveredMotifNode({resourcesDir:path.join(delivered,'Contents/Resources'),platform,binarySha256:motifNode.binarySha256,licenseSha256:motifNode.licenseSha256});motifRuntime().verifyPlatformAsarIntegrityAndFuses({appPath:delivered,platform:'darwin',productFilename:'SYNKPlatformPreview',asar,plist:deps('plist')});command('codesign',['--verify','--deep','--strict',delivered]);assert(fs.readlinkSync(path.join(mount,'Applications'))==='/Applications','DMG Applications link missing');}finally{command('hdiutil',['detach',mount]);}
   }
   const descriptor={platform,arch,url:'https://github.com/unmet23-lab/synk-policy/releases/download/'+spec.releaseId+'/'+path.basename(artifact),bytes:fs.statSync(artifact).size,sha256:sha(artifact),asarSHA256:sha(archive)};
   if(platform==='darwin'){
@@ -152,4 +212,4 @@ async function buildTarget(options){
   const report={ok:true,schemaVersion:1,product:'platform',channel:spec.channel,version:spec.version,releaseId:spec.releaseId,buildId:spec.buildId,builtAt:new Date().toISOString(),sourceHash:spec.sourceHash,artifact:descriptor,artifactFile:artifact,memberCount,bundled:children.map(child=>({id:child.id,version:child.version,platform:child.platform,arch:child.arch,installer:child.installer,asarSHA256:child.asarSHA256})),metadata,unsignedPreview:platform==='win32',adHocSigned:platform==='darwin',notarized:false,installedStateTouched:false,published:false};json(path.join(out,'build-report.json'),report);json(path.join(out,'artifact.json'),descriptor);fs.writeFileSync(path.join(out,'SHA256SUMS.txt'),descriptor.sha256+'  '+path.basename(artifact)+'\n');validateSnapshot(root);return report;
 }
 if(require.main===module){const options={};for(const arg of process.argv.slice(2)){const match=/^--([a-z-]+)=(.+)$/.exec(arg);assert(match,'Unsupported argument');options[match[1].replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase())]=match[2];}buildTarget(options).then(report=>console.log(JSON.stringify(report))).catch(error=>{console.error(error.stack);process.exitCode=1;});}
-module.exports={buildTarget,mailSendFromEnv,validateSnapshot,verifyArchive,verifySignalPackage,removeRetiredAuthClients,selectBundledChildren,BUNDLED_CHILDREN,sha,command};
+module.exports={buildTarget,readFrozenMotifNodePins,resolveReleaseMotifNode,prepareReleaseMotifNode,verifyDeliveredRuntime,mailSendFromEnv,validateSnapshot,verifyArchive,verifySignalPackage,removeRetiredAuthClients,selectBundledChildren,BUNDLED_CHILDREN,sha,command};

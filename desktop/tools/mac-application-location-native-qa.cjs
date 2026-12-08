@@ -31,7 +31,7 @@ async function run(options){
   const out=path.resolve(options.out),builder=path.resolve(options.builder||'.'),config=JSON.parse(fs.readFileSync(path.resolve(options.config),'utf8')),bundle=config.bundles.platform;
   assert(!out.split(path.sep).includes('Applications'),'Fixture source must be outside every Applications directory');
   assert(!fs.existsSync(out),'Output must be new');fs.mkdirSync(out,{recursive:true});
-  const asar=createRequire(path.join(builder,'package.json'))('@electron/asar'),originalArchive=fs.readFileSync(bundle.archive),sourceSHA256=sha(originalArchive),helper=asar.extractFile(bundle.archive,'src/mac-application-location.cjs'),helperSHA256=sha(helper);
+  const builderRequire=createRequire(path.join(builder,'package.json')),asar=builderRequire('@electron/asar'),plistMod=builderRequire('plist'),originalArchive=fs.readFileSync(bundle.archive),sourceSHA256=sha(originalArchive),helper=asar.extractFile(bundle.archive,'src/mac-application-location.cjs'),helperSHA256=sha(helper);
   fs.accessSync('/Applications',fs.constants.W_OK);
   const runId=crypto.randomBytes(8).toString('hex'),results=[],checks=[];
   const check=(name,ok,detail)=>{checks.push({name,ok:!!ok,...(detail===undefined?{}:{detail})});assert(ok,name);};
@@ -52,7 +52,11 @@ async function run(options){
       // Preserve CFBundleName: Electron locates its existing Helper bundles by
       // this name before JavaScript starts. The .app path and ID remain unique.
       command('/usr/libexec/PlistBuddy',['-c','Set :CFBundleIdentifier im.synk.locationqa.'+runId+'.'+scenario.name,plist]);
-      cp.spawnSync('/usr/libexec/PlistBuddy',['-c','Delete :ElectronAsarIntegrity',plist],{encoding:'utf8'});
+      // GJ1: enableEmbeddedAsarIntegrityValidation이 켜진 플랫폼 앱이므로 픽스처 app.asar의 헤더 SHA-256으로 ElectronAsarIntegrity를 갱신한다.
+      const fixtureAsarHeaderSha=sha(asar.getRawHeader(path.join(resources,'app.asar')).headerString);
+      const parsedPlist=plistMod.parse(fs.readFileSync(plist,'utf8'));
+      parsedPlist.ElectronAsarIntegrity={'Resources/app.asar':{algorithm:'SHA256',hash:fixtureAsarHeaderSha}};
+      fs.writeFileSync(plist,plistMod.build(parsedPlist));
       command('/usr/bin/codesign',['--force','--deep','--sign','-',fixture]);
       if(scenario.existing){command('/bin/cp',['-cR',fixture,destination]);fs.writeFileSync(path.join(destination,'Contents/Resources/previous-version-marker'),'keep until confirmed');}
       const previousArchive=scenario.existing?sha(fs.readFileSync(path.join(destination,'Contents/Resources/app.asar'))):null;

@@ -104,6 +104,169 @@ function isUnderTopicPath(candidatePath, blockedPath) {
   return candidatePath === blockedPath || candidatePath.startsWith(`${blockedPath}>`);
 }
 
+/**
+ * 2단계 CA13/GA15: compacted_checkpoint 앵커가 있는 원장의 각 사건을 압축 전 원래 위치(가상 색인)로 되돌린다.
+ * - 앵커 앞 사건: 차례대로 0, 1, 2…
+ * - (GD3 · CD3 · Carbon D1) 앵커에 kept_index_by_id { 사건ID: 가상색인 } 맵이 있으면 물리 위치와 무관하게
+ *   ID로 정확한 가상 색인을 부여한다. 보존 블록(맵에 든 마지막 사건까지) 사이에 끼어든 오프라인 사건은
+ *   직전 사건 색인과 다음 정수 사이의 소수 색인(prev + g/(g+1))을 받아 순서는 지키되 보존 사건 색인을 밀지 않는다.
+ *   블록 뒤 사건은 앵커의 v_end부터 차례대로 이어진다.
+ * - (구판 호환) 맵이 없으면 앵커 바로 뒤 kept_indices.length개를 위치 순서대로 그 색인으로 두고,
+ *   그 뒤 사건은 압축 구간 길이(original_count)만큼 보정한다.
+ * 앵커가 없으면 모든 사건의 가상 색인은 i 그대로다(1차 원장 100% 호환).
+ */
+export function resolveVirtualIndices(events = []) {
+  const list = Array.isArray(events) ? events : [];
+  const out = new Array(list.length);
+  const isAnchor = ev => ev && typeof ev === 'object' && ev.kind === 'compacted_checkpoint' && ev.payload && typeof ev.payload === 'object';
+  let next = 0;
+  let i = 0;
+  while (i < list.length) {
+    const ev = list[i];
+    if (!isAnchor(ev)) {
+      out[i] = next;
+      next += 1;
+      i++;
+      continue;
+    }
+    const p = ev.payload;
+    const kept = Array.isArray(p.kept_indices) ? p.kept_indices : [];
+    const originalCount = Number.isSafeInteger(p.original_count) ? p.original_count : kept.length;
+    const byId = p.kept_index_by_id && typeof p.kept_index_by_id === 'object' && !Array.isArray(p.kept_index_by_id)
+      ? p.kept_index_by_id
+      : null;
+    if (byId) {
+      const base = Number.isFinite(p.v_start) ? p.v_start : next;
+      const vEnd = Number.isFinite(p.v_end) ? p.v_end : base + originalCount;
+      out[i] = base;
+      // 보존 블록 끝: 다음 앵커 전까지 맵에 든 마지막 사건 위치
+      let blockEnd = i;
+      for (let j = i + 1; j < list.length && !isAnchor(list[j]); j++) {
+        const id = list[j]?.id;
+        if (typeof id === 'string' && Object.prototype.hasOwnProperty.call(byId, id) && Number.isFinite(byId[id])) blockEnd = j;
+      }
+      // A1 · GA3: 압축된(흡수된) 사건의 원래 위치 · 시각을 블록 시작 직후에 읽어 보존 사이 구간과 꼬리 구간 양쪽에서 쓴다.
+      const compactedMarks = [];
+      const cm = p.compacted_meta && typeof p.compacted_meta === 'object' && !Array.isArray(p.compacted_meta) ? p.compacted_meta : {};
+      for (const m of Object.values(cm)) {
+        if (!m || typeof m !== 'object' || !Number.isFinite(m.index)) continue;
+        const mts = Date.parse(m.ts || '');
+        if (Number.isFinite(mts) && m.index < vEnd) compactedMarks.push({ index: m.index, ts: mts });
+      }
+      // A1 · A5 · GA3 · GA11: 사건 j의 원래 시각으로 (lo, up) 구간을 잡는다.
+      //   up = 그보다 늦은 첫 압축 사건 색인(없으면 hiLimit), lo = up 앞 압축 사건 가운데 그보다 이르거나 같은 마지막 색인(없으면 baseLo).
+      //   늘 baseLo <= lo < up. up을 못 정하면(꼬리에서 늦은 압축 사건 없음) null.
+      const boundsFor = (j, baseLo, hiLimit) => {
+        const xts = Date.parse(list[j]?.ts || '');
+        if (!Number.isFinite(xts)) return null;
+        let upComp = null;
+        for (const m of compactedMarks) {
+          if (m.index > baseLo && (hiLimit === null || m.index < hiLimit) && m.ts > xts && (upComp === null || m.index < upComp)) upComp = m.index;
+        }
+        const effUp = upComp !== null ? upComp : hiLimit;
+        if (effUp === null) return null;
+        let loComp = null;
+        for (const m of compactedMarks) {
+          if (m.index > baseLo && m.index < effUp && m.ts <= xts && (loComp === null || m.index > loComp)) loComp = m.index;
+        }
+        const effLo = loComp !== null ? Math.max(baseLo, loComp) : baseLo;
+        return { lo: effLo, up: effUp };
+      };
+      const sameBounds = (a, b) => a !== null && b !== null && a.lo === b.lo && a.up === b.up;
+      // GF5: 보존 색인 prev와 다음 보존 색인 next(예: 10과 10.5) 사이 미등록 사건 gapCount개는
+      //      prev + (next - prev)(k + 1)/(gapCount + 1)로 나눠 어떤 소수 간격에서도 prev < idx_0 < … < next를 지킨다.
+      const keptAt = j => {
+        const id = list[j]?.id;
+        return typeof id === 'string' && Object.prototype.hasOwnProperty.call(byId, id) && Number.isFinite(byId[id]);
+      };
+      let prev = base;
+      for (let j = i + 1; j <= blockEnd;) {
+        if (keptAt(j)) {
+          out[j] = byId[list[j].id];
+          prev = out[j];
+          j++;
+          continue;
+        }
+        let k = j;
+        while (k <= blockEnd && !keptAt(k)) k++;
+        const gapCount = k - j;
+        // 상한은 min(next, prev + 1): 끼어든 사건이 사이에 접힌(흡수된) 사건의 원래 색인보다 뒤로 밀리지 않게 한다.
+        const rawNext = k <= blockEnd ? byId[list[k].id] : null;
+        // A1 · GA3: (prev, rawNext) 사이에 압축 사건이 있으면 원래 시각으로 그 사이 알맞은 (lo, up) 구간에 둔다.
+        if (rawNext !== null && rawNext > prev && compactedMarks.some(m => m.index > prev && m.index < rawNext)) {
+          let cur = j;
+          while (cur < k) {
+            const b = boundsFor(cur, prev, rawNext);
+            if (!b) {
+              // 시각이 비유한하면 기존처럼 직전 색인 바로 뒤(다음 압축 사건 · rawNext · prev + 1 가운데 가장 가까운 곳 앞)에 둔다.
+              let up = Math.min(rawNext, prev + 1);
+              for (const m of compactedMarks) if (m.index > prev && m.index < up) up = m.index;
+              out[cur] = prev + (up - prev) / 2;
+              prev = out[cur];
+              cur++;
+              continue;
+            }
+            let e = cur + 1;
+            while (e < k && sameBounds(boundsFor(e, prev, rawNext), b)) e++;
+            const n = e - cur;
+            for (let g = 0; g < n; g++) out[cur + g] = b.lo + ((b.up - b.lo) * (g + 1)) / (n + 1);
+            prev = out[e - 1];
+            cur = e;
+          }
+          j = k;
+          continue;
+        }
+        const nextIdx = rawNext !== null && rawNext > prev ? Math.min(rawNext, prev + 1) : null;
+        // GA34: 첫 보존 사건 앞 구간에서 첫 보존 색인이 v_start 이하(예: 둘 다 10)이면 그 바로 아래 (rawNext - 1, rawNext)에 둔다.
+        // CA2: 순서 어긋난 옛 원장(rawNext <= prev)이거나 다음 보존 색인이 없으면 prev + 정수가 아니라
+        //      (prev, prev + 1) 안 소수로 두어 v_end나 다른 보존 색인과 겹치지 않게 한다.
+        const firstGap = j === i + 1;
+        // A5: 앞 블록 마지막 색인 out[i - 1]보다 작아지지 않게 하한을 잡는다(out[i - 1] < out[j] < rawNext 단조 증가).
+        const prevBlockIdx = i > 0 && Number.isFinite(out[i - 1]) ? out[i - 1] : null;
+        const floorBound = prevBlockIdx !== null && rawNext !== null ? Math.max(rawNext - 1, prevBlockIdx) : (rawNext !== null ? rawNext - 1 : null);
+        const useFloor = firstGap && rawNext !== null && rawNext <= prev;
+        if (useFloor && floorBound < rawNext) out[i] = Math.min(out[i], floorBound);
+        for (let g = 0; g < gapCount; g++) {
+          const frac = (g + 1) / (gapCount + 1);
+          if (nextIdx !== null) out[j + g] = prev + (nextIdx - prev) * frac;
+          else if (useFloor && floorBound < rawNext) out[j + g] = floorBound + (rawNext - floorBound) * frac;
+          else if (useFloor) out[j + g] = rawNext - 1 + frac;
+          else out[j + g] = prev + frac;
+        }
+        j = k;
+      }
+      // GA1 · A1: 블록 끝 뒤 사건(병합으로 들어온 다른 기기 사건 등) 가운데 원래 시각이 압축된(흡수된) 사건보다 앞선 것은
+      //      v_end 뒤로 밀지 않고 (그보다 이른 마지막 압축 사건 색인, 그보다 늦은 첫 압축 사건 색인) 안 소수 색인에 둬 압축 전 순서를 지킨다.
+      //      (예: 전환 S가 압축 피드백 D1(색인 8)보다 늦고 흡수 사건 D2(색인 9)보다 이르면 8 < S < 9)
+      let t = blockEnd + 1;
+      if (compactedMarks.length) {
+        while (t < list.length && !isAnchor(list[t])) {
+          const b = boundsFor(t, prev, null);
+          if (!b) break;
+          let k = t + 1;
+          while (k < list.length && !isAnchor(list[k]) && sameBounds(boundsFor(k, prev, null), b)) k++;
+          const n = k - t;
+          for (let g = 0; g < n; g++) out[t + g] = b.lo + ((b.up - b.lo) * (g + 1)) / (n + 1);
+          prev = out[k - 1];
+          t = k;
+        }
+      }
+      next = Math.max(vEnd, Math.floor(prev) + 1);
+      i = t;
+      continue;
+    }
+    const base = next;
+    out[i] = base;
+    let j = 0;
+    for (; j < kept.length && i + 1 + j < list.length; j++) {
+      out[i + 1 + j] = Number.isFinite(kept[j]) ? kept[j] : base + 1 + j;
+    }
+    i = i + 1 + j;
+    next = base + originalCount;
+  }
+  return out;
+}
+
 export function foldLedger(
   events = [],
   {
@@ -116,6 +279,8 @@ export function foldLedger(
   } = {},
 ) {
   const list = Array.isArray(events) ? events : [];
+  // CA13/GA15: 압축 앵커가 있으면 사건별 원래 위치(가상 색인)를 복원해 전환 복원 지점 비교가 압축 전과 같게 한다.
+  const vIndex = resolveVirtualIndices(list);
 
   // 먼저 통째 삭제 완료 헤더(wipe_header / wipe_finalized) 중 가장 높은 wipe_epoch와 개별 삭제 목록 및 불변 메타 색인 파악
   let highestFinalWipeEpoch = 0;
@@ -128,10 +293,24 @@ export function foldLedger(
     if (!ev || typeof ev !== 'object') continue;
     if (ev.subject_id && ev.subject_id !== subjectId) continue;
     if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
+    if (ev.kind === 'compacted_checkpoint') {
+      // 압축으로 원장에서 빠진 사건들의 불변 메타(kind · 원래 위치 · mode · proposal_id)를 투명하게 되살린다.
+      for (const [cid, m] of Object.entries(ev.payload?.compacted_meta || {})) {
+        if (!m || typeof m !== 'object' || metaById.has(cid)) continue;
+        metaById.set(cid, {
+          kind: m.kind,
+          index: Number.isFinite(m.index) ? m.index : vIndex[i],
+          ts: m.ts,
+          mode: m.mode || null,
+          proposal_id: m.proposal_id || null,
+        });
+      }
+      continue;
+    }
     if (ev.id) {
       metaById.set(ev.id, {
         kind: ev.kind,
-        index: i,
+        index: vIndex[i],
         ts: ev.ts,
         mode: ev.payload?.mode || null,
         proposal_id: ev.payload?.proposal_id || null,
@@ -217,6 +396,13 @@ export function foldLedger(
     if (ev.subject_id && ev.subject_id !== subjectId) continue;
     if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
 
+    if (ev.kind === 'compacted_checkpoint') {
+      // 압축된 (삭제 대상) 판 번호 증가분은 순서와 무관한 합이므로 앵커에서 한 번에 복원한다.
+      const bumps = Number(ev.payload?.memory_version_bumps);
+      if (Number.isSafeInteger(bumps) && bumps > 0) state.memory_version += bumps;
+      continue;
+    }
+
     if (ev.kind === 'wipe_header' || ev.kind === 'wipe_finalized') {
       state.wipe_epoch = Math.max(state.wipe_epoch, Number(ev.wipe_epoch) || 0);
       state.pending_wipe = null;
@@ -282,7 +468,7 @@ export function foldLedger(
     }
 
     // D1/GD5: 현재 사건의 고유 ID에 고정된 idGen을 사용해 앞선 사건 삭제가 뒤 사건의 switch_id·ckpt_id를 밀지 못하게 함!
-    const evIdGen = tag => `${tag}-${highestFinalWipeEpoch}-${ev.id || i}`;
+    const evIdGen = tag => `${tag}-${highestFinalWipeEpoch}-${ev.id || vIndex[i]}`;
 
     if (ev.kind === 'wipe_cancelled') {
       state.pending_wipe = null;
@@ -398,7 +584,7 @@ export function foldLedger(
           state.persona = res.state;
           // CD3: 옵션 B 전환 시 기존 옵션 A 체크포인트의 _switch_event_index를 덮어쓰지 않는다!
           if (switchMode === 'A' && state.persona.pre_switch_checkpoint) {
-            state.persona.pre_switch_checkpoint._switch_event_index = i;
+            state.persona.pre_switch_checkpoint._switch_event_index = vIndex[i];
           }
           state.memory_version += 1;
           const catName = p.next_category_id === 'neutral_default' ? '기본 파트너' : CATEGORY_CATALOG[p.next_category_id].label;

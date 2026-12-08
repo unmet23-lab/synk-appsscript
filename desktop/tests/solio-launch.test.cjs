@@ -54,9 +54,14 @@ test('main.cjs: the workbackup-ui and workflow-board-ui schemes before ready, th
   assert.match(MAIN, /app\.on\('before-quit',\(\)=>\{try\{solioDoorService\?\.dispose\(\);\}catch\{\}\}\);/, 'bye on quit, never a kill');
 });
 
-test('package.cjs: the platform package turns off RunAsNode and NODE_OPTIONS; other clients keep their builds', () => {
+test('package.cjs: the platform package turns off RunAsNode and NODE_OPTIONS and turns on ASAR integrity fuses; other clients keep their builds', () => {
   const { configFor, PLATFORM_FUSES } = require('../tools/package.cjs');
-  assert.deepEqual(PLATFORM_FUSES, { runAsNode: false, enableNodeOptionsEnvironmentVariable: false });
+  assert.deepEqual(PLATFORM_FUSES, {
+    runAsNode: false,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
+  });
   for (const mode of ['development', 'release']) {
     assert.deepEqual(configFor('platform', { mode }).electronFuses, PLATFORM_FUSES, mode);
     assert.equal(configFor('world', { mode }).electronFuses, undefined, 'world keeps its packaged smoke tools');

@@ -6,18 +6,31 @@
 // - CA3: .motif.lock 교차 프로세스 락 아래 Read-Modify-Write + wipe_epoch 재확인
 // - CA11: 공유 rate-limits.json으로 30분 버킷 3건 · KST 일일 10건 통합 레이트 리밋 강제
 // - stderr에 사용자 기억 평문 절대 출력 금지(오류 코드만)
+// - 2단계 CA8 · GA11 · GA12: 토큰 기록의 wrapped_dek를 HKDF(rawToken)로 메모리에서만 풀어 SYNK-MOTIF-ENC-1 원장을 투명하게 읽고 쓴다.
+//   wrapped_dek 없는 1차 토큰으로 암호화 파일에 닿으면 크래시 대신 ENCRYPTION_UPGRADE_REBIND_REQUIRED를 돌려준다.
 
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const {
   atomicWriteFile,
   readJsonSafe,
   sha256Hex,
   withFileLock,
 } = require('./solio-motif-lock.cjs');
+const motifCrypto = require('./solio-motif-crypto.cjs');
+
+const ENCRYPTED_FILES = Object.freeze([['ledger', 'ledger.jsonl'], ['state', 'state.json'], ['packets', 'packets.json']]);
+const REBIND_MESSAGE = '솔리오 기억이 기기 암호화로 잠겨 이 연결은 다시 연결이 필요합니다. 솔리오에서 다시 연결해 주세요.';
+// auth 객체에 붙이는 복호화 열쇠는 열거되지 않게 둔다(응답 · 로그로 새지 않게)
+const KEY_SLOT = Symbol('synk-motif-dek');
+const keyOf = auth => (auth && auth[KEY_SLOT]) || null;
+
+async function readRawIfExists(filePath) {
+  try { return await fsp.readFile(filePath, 'utf8'); } catch (err) { if (err?.code === 'ENOENT') return null; throw err; }
+}
 
 let motifModulePromise = null;
 function loadMotifCore() {
@@ -44,24 +57,48 @@ function sessionBucketKey(hostId, isoNow, windowMs = 30 * 60 * 1000) {
   return `${hostId || 'external'}:${bucket}`;
 }
 
-async function readLedgerEvents(ledgerPath) {
-  try {
-    const raw = await fsp.readFile(ledgerPath, 'utf8');
-    const out = [];
-    for (const line of raw.split(/\r?\n/)) {
-      if (!line.trim()) continue;
-      try { out.push(JSON.parse(line)); } catch { /* ignore malformed trailing line */ }
-    }
-    return out;
-  } catch (err) {
-    if (err?.code === 'ENOENT') return [];
-    throw err;
-  }
+function encCtx(auth, fileKind) {
+  return { subjectHash: auth.subjectHash, compartmentId: auth.compartmentId, fileKind };
 }
 
-async function writeLedgerEvents(ledgerPath, events, rootBoundary) {
+async function readPlainFile(filePath, auth, fileKind) {
+  const raw = await readRawIfExists(filePath);
+  if (raw === null) return null;
+  const key = keyOf(auth);
+  if (!motifCrypto.isEncryptedContent(raw)) {
+    // GE1: 래핑 DEK가 있는(암호화 승격이 끝난) 칸에서 평문 파일이 보이면 바꿔치기로 보고 읽지 않는다
+    if (key) throw Object.assign(new Error('ENCRYPTION_REQUIRED'), { code: 'ENCRYPTION_REQUIRED' });
+    return raw;
+  }
+  // E1: 열쇠가 없거나 키 회전 직후 다른 kid로 봉인된 파일이면 인가 때와 같은 재연결 안내로 거절한다
+  if (!key || motifCrypto.envelopeKid(raw) !== key.kid) {
+    throw Object.assign(new Error('ENCRYPTION_UPGRADE_REBIND_REQUIRED'), { code: 'ENCRYPTION_UPGRADE_REBIND_REQUIRED', userMessage: REBIND_MESSAGE });
+  }
+  return motifCrypto.decryptMotifContent(raw, key, encCtx(auth, fileKind)).plaintext;
+}
+
+async function readLedgerEvents(ledgerPath, auth) {
+  const raw = await readPlainFile(ledgerPath, auth, 'ledger');
+  if (raw === null) return [];
+  const out = [];
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try { out.push(JSON.parse(line)); } catch { /* ignore malformed trailing line */ }
+  }
+  return out;
+}
+
+async function writeLedgerEvents(ledgerPath, events, rootBoundary, auth) {
   const body = events.map(e => JSON.stringify(e)).join('\n') + (events.length ? '\n' : '');
-  await atomicWriteFile(ledgerPath, body, { mode: 0o600, rootBoundary });
+  const key = keyOf(auth);
+  const data = key ? motifCrypto.encryptMotifContent(body, key, encCtx(auth, 'ledger')) : body;
+  await atomicWriteFile(ledgerPath, data, { mode: 0o600, rootBoundary });
+}
+
+async function readEncryptedJson(filePath, auth, fileKind, fallback = null) {
+  const raw = await readPlainFile(filePath, auth, fileKind);
+  if (raw === null) return fallback;
+  try { return JSON.parse(raw); } catch { return fallback; }
 }
 
 function createDiskStoreAdapter({ storeDir, rawToken, now = () => new Date().toISOString() }) {
@@ -112,24 +149,47 @@ function createDiskStoreAdapter({ storeDir, rawToken, now = () => new Date().toI
       return { ok: false, code: 'UNDER_14_QUARANTINED', message: '연령 보호 확인 또는 격리 상태라 접근이 제한됩니다.' };
     }
 
-    return {
-      ok: true,
-      auth: {
-        subjectId: matched.subject_id,
-        subjectHash: matched.subject_hash,
-        compartmentId: matched.compartment_id,
-        hostId: matched.host_id,
-        wipeEpoch: currentWipeEpoch,
-        trialTier: meta?.trial_tier || 'T1',
-      },
+    // CA8 · GA11: 이 토큰에 래핑된 칸 DEK만 메모리에서 푼다(원시 DEK는 디스크에 없다)
+    let keyEntry = null;
+    if (matched.wrapped_dek) {
+      try {
+        keyEntry = motifCrypto.unwrapDekWithToken({
+          rawToken,
+          tokenId: matched.token_id,
+          subjectHash: matched.subject_hash,
+          compartmentId: matched.compartment_id,
+          wrapped: matched.wrapped_dek,
+        });
+      } catch {
+        return { ok: false, code: 'ENCRYPTION_UPGRADE_REBIND_REQUIRED', message: REBIND_MESSAGE };
+      }
+    }
+    // GA12 · 카본 A7: 암호화된 파일에 열쇠 없는(1차) 토큰이나 회전 전 열쇠로 닿으면 크래시 대신 재연결을 안내한다
+    for (const [, name] of ENCRYPTED_FILES) {
+      const raw = await readRawIfExists(path.join(cDir, name));
+      if (raw === null || !motifCrypto.isEncryptedContent(raw)) continue;
+      if (!keyEntry || motifCrypto.envelopeKid(raw) !== keyEntry.kid) {
+        return { ok: false, code: 'ENCRYPTION_UPGRADE_REBIND_REQUIRED', message: REBIND_MESSAGE };
+      }
+    }
+
+    const auth = {
+      subjectId: matched.subject_id,
+      subjectHash: matched.subject_hash,
+      compartmentId: matched.compartment_id,
+      hostId: matched.host_id,
+      wipeEpoch: currentWipeEpoch,
+      trialTier: meta?.trial_tier || 'T1',
     };
+    if (keyEntry) Object.defineProperty(auth, KEY_SLOT, { value: keyEntry, enumerable: false });
+    return { ok: true, auth };
   }
 
   async function readState(auth) {
     const core = await loadMotifCore();
     const cDir = compartmentDir(auth.subjectHash, auth.compartmentId);
     const meta = await readJsonSafe(path.join(cDir, 'meta.json'), {});
-    const events = await readLedgerEvents(path.join(cDir, 'ledger.jsonl'));
+    const events = await readLedgerEvents(path.join(cDir, 'ledger.jsonl'), auth);
     const state = core.foldLedger(events, {
       subjectId: auth.subjectId,
       compartmentId: auth.compartmentId,
@@ -141,7 +201,7 @@ function createDiskStoreAdapter({ storeDir, rawToken, now = () => new Date().toI
     if (meta?.pending_wipe) state.pending_wipe = meta.pending_wipe;
     if (meta?.storage_frozen_under_14) state.storage_frozen_under_14 = true;
     if (meta?.access_quarantined) state.access_quarantined = true;
-    const compiledPackets = await readJsonSafe(path.join(cDir, 'packets.json'), null);
+    const compiledPackets = await readEncryptedJson(path.join(cDir, 'packets.json'), auth, 'packets', null);
     return { state, compiledPackets };
   }
 
@@ -165,7 +225,7 @@ function createDiskStoreAdapter({ storeDir, rawToken, now = () => new Date().toI
     if (recheck.auth.subjectHash !== auth.subjectHash || recheck.auth.compartmentId !== auth.compartmentId || recheck.auth.wipeEpoch !== auth.wipeEpoch) {
       return { ok: false, code: 'AUTH_SESSION_MISMATCH', message: '인증 상태가 변경되어 저장을 중단했습니다.' };
     }
-    return { ok: true };
+    return { ok: true, auth: recheck.auth };
   }
 
   async function submitQuarantineProposal(auth, { slot_key, claim, evidence, now: ts }) {
@@ -202,9 +262,10 @@ function createDiskStoreAdapter({ storeDir, rawToken, now = () => new Date().toI
         return { ok: false, code: 'DAILY_RATE_LIMIT', message: '하루 최대 10건까지만 검역소에 제안할 수 있습니다.' };
       }
 
+      const lockedAuth = stillValid.auth;
       const proposalId = `mcp-prop-${randomUUID().slice(0, 12)}`;
       const ledgerPath = path.join(cDir, 'ledger.jsonl');
-      const events = await readLedgerEvents(ledgerPath);
+      const events = await readLedgerEvents(ledgerPath, lockedAuth);
       const ev = core.createEvent({
         id: `ev-${randomUUID().slice(0, 12)}`,
         ts,
@@ -223,7 +284,7 @@ function createDiskStoreAdapter({ storeDir, rawToken, now = () => new Date().toI
         },
       });
       events.push(ev);
-      await writeLedgerEvents(ledgerPath, events, rootDir);
+      await writeLedgerEvents(ledgerPath, events, rootDir, lockedAuth);
 
       rl.windows = rl.windows || {};
       rl.daily = rl.daily || {};
@@ -261,8 +322,9 @@ function createDiskStoreAdapter({ storeDir, rawToken, now = () => new Date().toI
         return { ok: true, duplicate: true, recorded_at: ts };
       }
 
+      const lockedAuth = stillValid.auth;
       const ledgerPath = path.join(cDir, 'ledger.jsonl');
-      const events = await readLedgerEvents(ledgerPath);
+      const events = await readLedgerEvents(ledgerPath, lockedAuth);
       // GB21: 500건 캐시 밖의 오래된 proposal_id도 원장에서 재확인해 영구 멱등성 보장!
       if (events.some(e => e && e.kind === 'outcome_recorded' && e.payload?.proposal_id === proposal_id)) {
         return { ok: true, duplicate: true, recorded_at: ts };
@@ -278,7 +340,7 @@ function createDiskStoreAdapter({ storeDir, rawToken, now = () => new Date().toI
         wipe_epoch: auth.wipeEpoch,
         payload: { proposal_id, adopted, edit_count },
       }));
-      await writeLedgerEvents(ledgerPath, events, rootDir);
+      await writeLedgerEvents(ledgerPath, events, rootDir, lockedAuth);
 
       rl.outcome_ids.push(proposal_id);
       if (rl.outcome_ids.length > 500) rl.outcome_ids = rl.outcome_ids.slice(-500);
@@ -288,7 +350,61 @@ function createDiskStoreAdapter({ storeDir, rawToken, now = () => new Date().toI
     }, { rootBoundary: rootDir });
   }
 
-  return { authorize, reauthorize: authorize, readState, recordBriefDelivery, submitQuarantineProposal, recordOutcome };
+  // GE1 · E1: 저장 경로에서 암호화 거절이 나면 내부 오류 대신 같은 코드와 안내 문구로 돌려준다
+  const cryptoRefusal = fn => async (...args) => {
+    try {
+      return await fn(...args);
+    } catch (err) {
+      if (err?.code === 'ENCRYPTION_UPGRADE_REBIND_REQUIRED' || err?.code === 'ENCRYPTION_REQUIRED') {
+        return { ok: false, code: err.code, message: REBIND_MESSAGE };
+      }
+      throw err;
+    }
+  };
+  return {
+    authorize,
+    reauthorize: authorize,
+    readState,
+    recordBriefDelivery,
+    submitQuarantineProposal: cryptoRefusal(submitQuarantineProposal),
+    recordOutcome: cryptoRefusal(recordOutcome),
+  };
+}
+
+/**
+ * GA2: 바인더가 동봉 런타임 핀(SYNK_MOTIF_NODE_SHA256)을 넘겼으면 토큰 · 기억에 손대기 전에
+ * 지금 실행 중인 Node 바이너리(process.execPath)의 실제 바이트 해시를 대조한다.
+ */
+function sha256File(file) {
+  const hash = createHash('sha256');
+  const buffer = Buffer.allocUnsafe(1 << 20);
+  const fd = fs.openSync(file, 'r');
+  try {
+    let count;
+    while ((count = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) hash.update(buffer.subarray(0, count));
+  } finally {
+    fs.closeSync(fd);
+  }
+  return hash.digest('hex');
+}
+
+// P1-1: 솔리오 동봉 런타임(…/motif-node/node[.exe])으로 떠 있으면 핀이 비어 있어도 통과시키지 않는다(fail-closed)
+const BUNDLED_NODE_PATH_RE = /(?:^|[\\/])motif-node[\\/]node(?:\.exe)?$/i;
+
+function isBundledNodePath(execPath) {
+  return typeof execPath === 'string' && BUNDLED_NODE_PATH_RE.test(execPath);
+}
+
+function verifyRunningNodeBinary({ env = process.env, execPath = process.execPath } = {}) {
+  const expected = env?.SYNK_MOTIF_NODE_SHA256;
+  if (expected === undefined || expected === null || expected === '') {
+    if (isBundledNodePath(execPath)) return { ok: false, code: 'MOTIF_NODE_HASH_MISMATCH' };
+    return { ok: true, checked: false };
+  }
+  if (typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)) return { ok: false, code: 'MOTIF_NODE_HASH_MISMATCH' };
+  let digest;
+  try { digest = sha256File(execPath); } catch { return { ok: false, code: 'MOTIF_NODE_HASH_MISMATCH' }; }
+  return digest === expected ? { ok: true, checked: true } : { ok: false, code: 'MOTIF_NODE_HASH_MISMATCH' };
 }
 
 /**
@@ -300,7 +416,14 @@ async function startStdioServer({
   stdin = process.stdin,
   stdout = process.stdout,
   stderr = process.stderr,
+  env = process.env,
+  execPath = process.execPath,
 } = {}) {
+  const pin = verifyRunningNodeBinary({ env, execPath });
+  if (!pin.ok) {
+    stderr.write(`[synk-motif-mcp] BOOT_ERROR ${pin.code}\n`);
+    throw Object.assign(new Error(pin.code), { code: pin.code });
+  }
   const core = await loadMotifCore();
   const storeAdapter = createDiskStoreAdapter({ storeDir: storeDir || '', rawToken: rawToken || '' });
   const handler = core.createMotifMcpHandler({ storeAdapter });
@@ -402,6 +525,7 @@ async function startStdioServer({
 
 if (require.main === module) {
   startStdioServer().catch(err => {
+    if (err?.code === 'MOTIF_NODE_HASH_MISMATCH') process.exit(1); // 즉시 종료(토큰 · 기억 접근 차단)
     process.stderr.write(`[synk-motif-mcp] BOOT_ERROR ${err?.code || 'UNKNOWN'}\n`);
     process.exitCode = 1;
   });
@@ -410,4 +534,6 @@ if (require.main === module) {
 module.exports = {
   createDiskStoreAdapter,
   startStdioServer,
+  verifyRunningNodeBinary,
+  isBundledNodePath,
 };

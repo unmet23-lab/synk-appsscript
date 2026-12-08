@@ -1080,3 +1080,51 @@ test('auto-reply mail send: the task runtime builds a separate send host from th
   rt.accountChanged(null);
   assert.deepEqual(heard, [null]);
 });
+
+test('motif phase 2: main allows the seven new actions and passes the secure options; preload rebuilds them and remote destinations strictly', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');
+  const actions = ['setCloudSync', 'syncNow', 'rotateEncryptionKey', 'enableE2eSync', 'disableE2eSync', 'unlockE2eSync', 'manageRemoteMcp'];
+  const set = main.match(/const SOLIO_MOTIF_ACTIONS=new Set\(\[([^\]]*)\]\);/)?.[1] || '';
+  for (const action of actions) {
+    assert.ok(set.includes(`'${action}'`), action);
+    assert.ok(preload.includes(`case '${action}'`), action);
+  }
+  assert.match(main, /createDesktopSolioMotif\(\{[^\n]*\n\s*safeStorage,getAccessToken:\(\)=>auth\.getAccessToken\(\),fetcher:[^\n]*resourcesPath:process\.resourcesPath,motifNodeSha256:runtime\.motifNodeSha256\|\|null\}\)/);
+  assert.ok(preload.includes(String.raw`/^remote_mcp:(?:gemini_web|claude_web|mobile_web|custom:[A-Za-z0-9_-]{4,64})$/`));
+  const { REMOTE_DEST_RE } = require('../src/solio-motif-desktop.cjs');
+  for (const ok of ['remote_mcp:gemini_web', 'remote_mcp:claude_web', 'remote_mcp:mobile_web', 'remote_mcp:custom:smt_0123456789abcdef']) assert.ok(REMOTE_DEST_RE.test(ok), ok);
+  for (const bad of ['remote_mcp:custom:', 'remote_mcp:other', 'remote_mcp:custom:../x', 'card_copy']) assert.equal(REMOTE_DEST_RE.test(bad), false, bad);
+});
+
+test('GC6: 실제 preload 다리가 remote_mcp:gemini_web 동의는 통과시키고 remote_mcp:bad · 잘못된 복구 암호는 IPC 전에 거부한다', async () => {
+  const preloadSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');
+  const exposed = [];
+  const calls = [];
+  const ipcRenderer = {
+    invoke: async (...a) => { calls.push(a); return { ok: true }; },
+    send: () => {},
+    on: () => {},
+    removeListener: () => {},
+  };
+  vm.runInNewContext(preloadSource, { require: () => ({ contextBridge: { exposeInMainWorld: (name, value) => exposed.push([name, value]) }, ipcRenderer, webUtils: { getPathForFile: () => '' } }), process: { argv: [] } });
+  const motif = exposed.find(([name]) => name === 'synkDesktop')[1].solioMotif;
+  const ok = await motif.act('updateConsent', { destinationId: 'remote_mcp:gemini_web', destinationConsented: true });
+  assert.equal(ok.ok, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'synk:solio-motif-act');
+  assert.equal(calls[0][1], 'updateConsent');
+  assert.equal(JSON.stringify(calls[0][2]), JSON.stringify({ destinationId: 'remote_mcp:gemini_web', destinationConsented: true }));
+  for (const bad of ['remote_mcp:bad', 'remote_mcp:custom:../x', 'remote_mcp:']) {
+    const r = await motif.act('updateConsent', { destinationId: bad, destinationConsented: true });
+    assert.notEqual(r?.ok, true, bad);
+  }
+  assert.equal(calls.length, 1, '잘못된 목적지는 본체로 가지 않는다');
+  // GA5: NFC 정규화 뒤 코드포인트 12자 이상 512자 이하만 본체로 보낸다
+  assert.notEqual((await motif.act('unlockE2eSync', { passphrase: '가'.normalize('NFD').repeat(11) }))?.ok, true);
+  assert.equal(calls.length, 1);
+  assert.equal((await motif.act('unlockE2eSync', { passphrase: '가'.normalize('NFD').repeat(12) })).ok, true);
+  assert.notEqual((await motif.act('enableE2eSync', { passphrase: '😀'.repeat(513) }))?.ok, true);
+  assert.equal((await motif.act('enableE2eSync', { passphrase: '😀'.repeat(512) })).ok, true);
+  assert.equal(calls.length, 3);
+});

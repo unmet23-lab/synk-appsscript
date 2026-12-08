@@ -8,9 +8,13 @@ const root=path.resolve(__dirname,'../..'),candidate=path.resolve(args.candidate
 for(const value of [candidate,out])if(!path.relative(root,value).startsWith('.tmp'+path.sep))throw Error('Candidate and output must remain within workspace .tmp');
 const basename=client==='messenger'?'SYNKMessengerPreview':'SYNKPlatformPreview',installed=path.join(process.env.LOCALAPPDATA,'Programs',basename),native=path.join(out,client+'-native');
 if(fs.existsSync(native))throw Error('Refusing to overwrite a smoke package');fs.mkdirSync(native,{recursive:true});
-function copyRuntime(source,destination){for(const item of fs.readdirSync(source,{withFileTypes:true})){if(item.name==='clients'||item.name==='app.asar'||item.name==='synk-install.json')continue;const from=path.join(source,item.name),to=path.join(destination,item.name);if(item.isDirectory()){fs.mkdirSync(to,{recursive:true});copyRuntime(from,to);}else if(item.isFile())fs.copyFileSync(from,to);}}
+// GH1 · H1: the candidate's own EXE, app.asar.unpacked and motif-node win over the installed base.
+const runtimeTools=require('./motif-node-runtime.cjs'),candidateExe=path.join(candidate,basename+'.exe'),hasCandidateExe=fs.existsSync(candidateExe),candidateOwned=new Set(runtimeTools.smokeCandidateOwnedDirs(candidate,{client,hasCandidateExe}).map(name=>path.join('resources',name)));
+function copyRuntime(source,destination){for(const item of fs.readdirSync(source,{withFileTypes:true})){if(item.name==='clients'||item.name==='app.asar'||item.name==='synk-install.json')continue;const from=path.join(source,item.name),to=path.join(destination,item.name);if(candidateOwned.has(path.relative(installed,from))||(hasCandidateExe&&path.relative(installed,from)===basename+'.exe'))continue;if(item.isDirectory()){fs.mkdirSync(to,{recursive:true});copyRuntime(from,to);}else if(item.isFile())fs.copyFileSync(from,to);}}
 copyRuntime(installed,native);for(const file of ['app.asar','synk-install.json'])fs.copyFileSync(path.join(candidate,'resources',file),path.join(native,'resources',file));
 const archive=path.join(native,'resources/app.asar'),runtime=JSON.parse(asar.extractFile(archive,'runtime.json')),sha=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'),before=sha(archive);
+// GH1: applySmokeCandidate verifies candidate EXE/motif-node first, copies as-is (or re-stamps ASAR-only base EXE), and re-verifies the assembled native copy.
+runtimeTools.applySmokeCandidate({candidate,native,client,basename,asar});
 const isolation=path.join(out,client+'-isolated');for(const name of ['Roaming','Local','Temp'])fs.mkdirSync(path.join(isolation,name),{recursive:true});
 const configuration={appData:path.join(isolation,'Roaming'),entry:runtime.entry,archive,client,prefix:'SYNK_WORKSPACE_CONNECT '};
 function observe(config){

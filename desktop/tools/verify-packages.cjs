@@ -36,6 +36,8 @@ function verify(){
     const installer=path.join(output,c.productName+'-'+metadata.version+'-win-'+arch+'.exe');
     const entry={clientId:id,platform:'win32',arch,mode:'development',version:metadata.version,appId:c.appId,sourceHash,authConfigured:!!runtime.auth,installer:{path:installer,bytes:fs.statSync(installer).size,sha256:fileHash(installer),modifiedAt:fs.statSync(installer).mtime.toISOString(),executed:false},executable:{path:executable,sha256:sha(binary),machine:'0x'+machine.toString(16),icon},asar:{path:archive,sha256:fileHash(archive),sourceMatches:true,version:packagedMetadata.version,authBridgeIncluded:asar.extractFile(archive,'src/preload.cjs').toString().includes('authSignIn')},trustedClients:[]};
     if(id==='platform'){
+      const integrity=require('./motif-node-runtime.cjs').verifyPlatformAsarIntegrityAndFuses({appPath:unpacked,platform:'win32',productFilename:c.executableName,asar,resedit:{NtExecutable,NtExecutableResource}});
+      entry.asarIntegrityVerified=integrity.ok;
       assert(runtime.releases.filter(r=>r.installer).length===2,'Platform must include exactly two current client installers');
       for(const target of ['world','messenger']){
         const child=packages.find(p=>p.arch===arch&&p.clientId===target),pin=runtime.releases.find(r=>r.id===target&&r.version===child.version);
