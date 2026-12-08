@@ -415,11 +415,11 @@ test('F2: a saved draft that picked an original character on the cast step reope
     const {flow,host,mon,slate}=mount({...emptyAnswers(),kind:'food',models:['IP03'],modelChoice:''},{step:'model',customExclusive:false});
     assert.equal(host.dataset.step,'model','the cast step stays in the flow and the draft opens on it');
     assert.match(mon.innerHTML,/<button type="button" class="sx-cast is-on" aria-pressed="true"[^>]*data-do="model" data-id="IP03">/,'IP03 stays picked on the board');
-    assert.equal(slate()['모델'],'네로','the slate keeps the model line');
+    assert.equal(slate()['모델'],'노야','the slate keeps the model line');
     flow.unmount?.();
     const rev=mount({...emptyAnswers(),kind:'food',models:['IP03'],modelChoice:''},{step:'review',customExclusive:false});
     assert.equal(rev.host.dataset.step,'review');
-    assert.match(rev.form.innerHTML,/네로/,'the review screen itself renders the picked character');
+    assert.match(rev.form.innerHTML,/노야/,'the review screen itself renders the picked character');
     assert.match(rev.form.innerHTML,/data-do="goto" data-id="model"/,'the review screen lets the customer jump back to the cast step');
     rev.flow.unmount?.();
   });
@@ -456,10 +456,10 @@ test('F5: with brand custom picked, the idol and character tabs show their own l
     click('casttab','idol');
     assert.equal(caption(),'미아 · 햇살 머금은 혼혈 하이틴 보컬');assert.doesNotMatch(mon.innerHTML,/data-portrait-name aria-hidden="true">맞춤 인물/);
     click('casttab','character');
-    assert.equal(caption(),'네로 · 시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드');
+    assert.equal(caption(),'노야 · 시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드');
     // 고름이 바뀌어 큰 사진을 다시 맞춰도(showChoice) 이 탭의 대표가 남고, 왼쪽 이름 칸만 맞춤 인물을 말한다.
     click('personakind','virtual');
-    assert.equal(named['[data-portrait-name]'].textContent,'네로 · 시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드');
+    assert.equal(named['[data-portrait-name]'].textContent,'노야 · 시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드');
     assert.equal(named['[data-cast-name]'].textContent,'맞춤 인물');
     flow.unmount?.();
   });

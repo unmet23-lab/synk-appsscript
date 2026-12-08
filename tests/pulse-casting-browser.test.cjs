@@ -18,7 +18,7 @@ const CHAR_DIR = path.join(ROOT, 'docs/캐릭터/오리지널5종_화보_2026120
 // 02 오리지널 캐릭터 5종: 원고 차례와 이름, 영문(문의 글과 메일 제목이 이 이름을 쓴다)
 // 합성 시험용 16×16 0.1초 무음 H.264 MP4(1.5KB) — git에 없는 char-*.mp4를 원격·CI 클린 체크아웃에서도 HTTP 200으로 재생 검증한다
 const TINY_MP4 = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMUbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAGQAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAj90cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAGQAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAABkAAAAAAABAAAAAAG3bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAABABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABYm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAASJzdGJsAAAAvnN0c2QAAAAAAAAAAQAAAK5hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFExhdmM2My4xLjEwMiBsaWJ4MjY0AAAAAAAAAAAAAAAAGP//AAAANGF2Y0MBZAAK/+EAF2dkAAqs2V7ARAAAAwAEAAADAFA8SJZYAQAGaOvjyyLA/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAN2QAAAAAAAAABhzdHRzAAAAAAAAAAEAAAABAAAEAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAQAAAAEAAAAUc3RzegAAAAAAAALFAAAAAQAAABRzdGNvAAAAAAAAAAEAAANEAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2My4xLjEwMgAAAAhmcmVlAAACzW1kYXQAAAKuBgX//6rcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY1IHIzMjIzIDA0ODBjYjAgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDI1IC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MyBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgzOjB4MTEzIG1lPWhleCBzdWJtZT03IHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0xIDh4OGRjdD0xIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTMgYl9weXJhbWlkPTIgYl9hZGFwdD0xIGJfYmlhcz0wIGRpcmVjdD0xIHdlaWdodGI9MSBvcGVuX2dvcD0wIHdlaWdodHA9MiBrZXlpbnQ9MjUwIGtleWludF9taW49MTAgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAPZYiEADf//vbw/gU2VgTB', 'base64');
-const CHARS = [['mongle', '몽글', 'MONGLE'], ['solio', '솔리오', 'SOLIO'], ['nero', '네로', 'NERO'], ['yuzu', '유주', 'YUZU'], ['bito', '비토', 'BITO']];
+const CHARS = [['mongle', '몽글', 'MONGLE'], ['solio', '솔리오', 'SOLIO'], ['noya', '노야', 'NOYA'], ['yuzu', '유주', 'YUZU'], ['bito', '비토', 'BITO']];
 const charsReady = CHARS.every(([id]) => fs.existsSync(path.join(CHAR_DIR, `${id}-studio-169.webp`)));
 const read = file => fs.readFileSync(path.join(DIR, file), 'utf8');
 const roster = JSON.parse(read('roster-v2.json')).models;
@@ -115,10 +115,10 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       }
     } else {
       // 원고의 오리지널 캐릭터 5종 화보(빌드가 정본 폴더에서 site/img로 복사하는 파일)
-      const hit = pathname.match(/^\/img\/((?:mongle|solio|nero|yuzu|bito)-studio-169\.webp)$/);
+      const hit = pathname.match(/^\/img\/((?:mongle|solio|noya|yuzu|bito)-studio-169\.webp)$/);
       const file = hit && path.join(CHAR_DIR, hit[1]);
       if (file && fs.existsSync(file)) { res.writeHead(200, { 'content-type': 'image/webp' }); return fs.createReadStream(file).pipe(res); }
-      const vhit = pathname.match(/^\/video\/(char-(?:mongle|solio|nero|yuzu|bito)\.mp4)$/);
+      const vhit = pathname.match(/^\/video\/(char-(?:mongle|solio|noya|yuzu|bito)\.mp4)$/);
       if (vhit) {
         const localMp4 = [path.join(DIR, 'wall', vhit[1]), path.join(DIR, 'site/video', vhit[1])].find(p => fs.existsSync(p));
         if (localMp4) { res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': fs.statSync(localMp4).size }); return fs.createReadStream(localMp4).pipe(res); }
@@ -370,7 +370,7 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
         return { y: r.top + scrollY, w: r.width, btn: b.bottom + scrollY, radius: cs.borderRadius, shadow: getComputedStyle(el).boxShadow + cs.boxShadow };
       }));
       assert.ok(near(box[0].y, box[1].y), '몽글과 솔리오는 같은 줄');
-      assert.ok(box[2].y > box[0].y && near(box[2].y, box[3].y) && near(box[3].y, box[4].y), '네로, 유주, 비토는 아랫줄 한 줄');
+      assert.ok(box[2].y > box[0].y && near(box[2].y, box[3].y) && near(box[3].y, box[4].y), '노야, 유주, 비토는 아랫줄 한 줄');
       assert.ok(box[0].w > box[2].w * 1.3, '대표 둘이 더 넓다');
       assert.ok(near(box[0].btn, box[1].btn) && near(box[2].btn, box[3].btn) && near(box[3].btn, box[4].btn), '같은 줄의 문의 단추는 바닥 선이 같다');
       assert.ok(box.every(x => x.radius === '0px' && x.shadow === 'nonenone'), '각진 사진, 그림자 0');
@@ -396,9 +396,9 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await page.waitForFunction(() => !document.querySelector('#lightbox').open);
       await page.locator('#character .char-shot[data-i="2"]').click();
       await page.waitForFunction(() => document.querySelector('#lightbox').open);
-      assert.equal(await page.locator('#lightbox .vw-count').innerText(), '03 / 05', '네로 화보는 네로부터');
-      assert.equal(await lbPoster(), 'img/nero-studio-169.webp');
-      assert.equal(await lbVid(), 'video/char-nero.mp4');
+      assert.equal(await page.locator('#lightbox .vw-count').innerText(), '03 / 05', '노야 화보는 노야부터');
+      assert.equal(await lbPoster(), 'img/noya-studio-169.webp');
+      assert.equal(await lbVid(), 'video/char-noya.mp4');
       await page.locator('#lightbox [data-act="lb-close"]').click();
       await page.waitForFunction(() => !document.querySelector('#lightbox').open);
       // 다섯 캐릭터의 협업 문의: 문의 글과 메일 제목이 그 캐릭터 이름으로

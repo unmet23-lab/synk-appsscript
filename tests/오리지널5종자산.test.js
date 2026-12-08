@@ -8,7 +8,7 @@ const path = require('path');
 const 자산 = require('../tools/lib/마스코트자산');
 
 const 루트 = path.join(__dirname, '..');
-const 기대5종 = ['mongle', 'solio', 'nero', 'yuzu', 'bito'];
+const 기대5종 = ['mongle', 'solio', 'noya', 'yuzu', 'bito'];
 
 function 보유자산() {
   return 자산.오리지널목록().flatMap((c) => c.종류.map((종류) => ({ id: c.id, 종류 })));
@@ -41,14 +41,14 @@ test('가이드와 5종 보유 자산이 모두 디스크에 있고 비어 있�
 });
 
 test('한글명 · 대소문자 · 앞뒤 공백을 같은 캐릭터로 읽는다', () => {
-  const 한글 = { 몽글: 'mongle', 솔리오: 'solio', 네로: 'nero', 유주: 'yuzu', 비토: 'bito' };
+  const 한글 = { 몽글: 'mongle', 솔리오: 'solio', 노야: 'noya', 유주: 'yuzu', 비토: 'bito' };
   for (const [이름, id] of Object.entries(한글)) {
     assert.equal(자산.오리지널경로(이름), 자산.오리지널경로(id));
     assert.equal(자산.오리지널경로(이름, '누끼'), 자산.오리지널경로(id, '누끼'));
   }
   assert.equal(자산.오리지널경로('SOLIO', '턴어라운드'), 'docs/캐릭터/오리지널5종_화보_20261208/기준시트/solio-turnaround.webp');
   assert.equal(자산.오리지널경로('bito', '표정시트'), 'docs/캐릭터/오리지널5종_화보_20261208/기준시트/bito-expressions.webp');
-  assert.equal(자산.오리지널경로('  nero  '), 'docs/캐릭터/오리지널5종_화보_20261208/nero-studio-169.webp');
+  assert.equal(자산.오리지널경로('  noya  '), 'docs/캐릭터/오리지널5종_화보_20261208/noya-studio-169.webp');
   assert.equal(자산.오리지널경로(' 유주 ', '누끼'), 'docs/캐릭터/오리지널5종_화보_20261208/누끼/yuzu-cutout.webp');
   assert.equal(자산.오리지널경로('MONGLE'), 'docs/캐릭터/오리지널5종_화보_20261208/mongle-studio-169.webp');
   for (const { id, 종류 } of 보유자산()) assert.ok(!자산.오리지널경로(id, 종류).includes('\\'));

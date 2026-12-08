@@ -48,11 +48,11 @@ const assetsDir = path.join(root, 'docs/디자인/synk.im_PULSE로스터개편_�
 const serifFile = path.join(assetsDir, 'fonts/NotoSerifKR-300.woff2');
 // 02 오리지널 캐릭터 5종 정본 화보(12-08 확정, 1400×788): 원고(template.html)가 img/<id>-studio-169.webp로 부른다
 const charDir = path.join(root, 'docs/캐릭터/오리지널5종_화보_20261208');
-const CHAR_FILES = ['mongle', 'solio', 'nero', 'yuzu', 'bito'].map((id) => `${id}-studio-169.webp`);
+const CHAR_FILES = ['mongle', 'solio', 'noya', 'yuzu', 'bito'].map((id) => `${id}-studio-169.webp`);
 // 오리지널 캐릭터 스튜디오 모션 루프(카드에 올리면 돌고 라이트박스에서도 돈다).
 // 모델 벽 영상(wall/*.mp4)과 같은 자리(wall/char-*.mp4)를 먼저 보고, 없으면 로컬 보관함(모션/웹)에서 옮긴다.
 // 셋(wall · 보관함 · 기존 site/video) 중 어디에도 없으면 빈 MOTION 배지가 나가지 않게 빌드를 멈춘다.
-const CHAR_VIDEOS = ['mongle', 'solio', 'nero', 'yuzu', 'bito'].map((id) => `char-${id}.mp4`);
+const CHAR_VIDEOS = ['mongle', 'solio', 'noya', 'yuzu', 'bito'].map((id) => `char-${id}.mp4`);
 const charVideoArchiveDir = path.join(require('node:os').homedir(), 'Documents', 'SYNK-보관함', '캐릭터', '오리지널5종_정본_20261208', '모션', '웹');
 const EN_NAME = {
   F08: 'YUNSEUL', F09: 'SERIN', F10: 'MIA', F11: 'SOI', M07: 'NOAH', M08: 'SIWOO', M09: 'JAEYOON', M10: 'YUCHAN',

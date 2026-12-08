@@ -30,7 +30,7 @@
   const ORIG_CHARS = [
     { id: 'mongle', name: '몽글', en: 'MONGLE', src: 'img/mongle-studio-169.webp', video: "video/char-mongle.mp4", label: '자연광 스튜디오 받침 위에 놓인 산호색 양모 펠트 캐릭터 몽글' },
     { id: 'solio', name: '솔리오', en: 'SOLIO', src: 'img/solio-studio-169.webp', video: "video/char-solio.mp4", label: '자연광 스튜디오 받침 위로 떠 있는 새틴 매트 블랙 구체 솔리오' },
-    { id: 'nero', name: '네로', en: 'NERO', src: 'img/nero-studio-169.webp', video: "video/char-nero.mp4", label: '자연광 스튜디오 받침 위의 미드나이트 인디고 벨벳 고양이 정령 네로' },
+    { id: 'noya', name: '노야', en: 'NOYA', src: 'img/noya-studio-169.webp', video: "video/char-noya.mp4", label: '자연광 스튜디오 받침 위의 미드나이트 인디고 벨벳 고양이 정령 노야' },
     { id: 'yuzu', name: '유주', en: 'YUZU', src: 'img/yuzu-studio-169.webp', video: "video/char-yuzu.mp4", label: '자연광 스튜디오 받침 위의 유자빛 골지 니트 후드 요정 유주' },
     { id: 'bito', name: '비토', en: 'BITO', src: 'img/bito-studio-169.webp', video: "video/char-bito.mp4", label: '자연광 스튜디오 받침 위의 스틸 블루 꼬마 우주비행사 캐릭터 비토' },
   ];

@@ -2711,7 +2711,7 @@ export default {
   "시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드":"Chic indigo velvet cat spirit for cafes and trendy shorts",
   "포근한 유자빛 니트 요정, 웰니스와 감성 리빙 무드":"Cozy yuzu-knit hood spirit for wellness and soft living",
   "스틸 블루 우주복 탐험가, IT와 가전 테크 무드":"Steel-blue space explorer for IT, apps, and tech stories",
-  [`model${C}몽글`]:'MONGLE',[`model${C}솔리오`]:'SOLIO',[`model${C}네로`]:'NERO',[`model${C}유주`]:'YUZU',[`model${C}비토`]:'BITO',
+  [`model${C}몽글`]:'MONGLE',[`model${C}솔리오`]:'SOLIO',[`model${C}노야`]:'NOYA',[`model${C}유주`]:'YUZU',[`model${C}비토`]:'BITO',
   // 문구표 밖 짧은 말(작업 보고에 따로 적음): 캐릭터 사진 이름표 · 맞춤 제작 탭의 세 갈래(확정 설명 문구의 낱말).
   "스튜디오 정본":"Studio key visual",
   "브랜드 전용 AI 모델":"Dedicated AI model",
