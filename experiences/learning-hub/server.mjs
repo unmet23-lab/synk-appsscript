@@ -39,7 +39,7 @@ const accountPublic = new Set(['index.html', 'client.html', 'teacher.html', 'tea
   'dist/app.js', 'dist/client.js', 'dist/teacher.js', 'dist/preview.js', 'dist/platform.js',
   'assets/SUIT-Variable.woff2', 'assets/InterTight-700.woff2', 'assets/scrapbook.css', 'assets/sticker-book.webp',
   'assets/thread-shift.webp', 'assets/slab-coral-long.webp', 'assets/slab-cream-long.webp', 'assets/chip-blush-long.webp', 'assets/badge-cream.webp', 'assets/badge-check.webp',
-  'assets/tex-blush.webp', 'assets/laptop-felt.webp', 'assets/sticker-search.webp', 'assets/sticker-person.webp', 'assets/synk-logo.svg',
+  'assets/tex-blush.webp', 'assets/laptop-felt.webp', 'assets/sticker-search.webp', 'assets/sticker-person.webp', 'assets/synk-logo.svg', 'assets/favicon.svg',
   'assets/InterTight-Regular.ttf', 'assets/InterTight-Medium.ttf', 'assets/DMMono-Medium.ttf']);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.webmanifest': 'application/manifest+json',

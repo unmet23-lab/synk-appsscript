@@ -98,7 +98,7 @@ textarea{resize:vertical}
 
 /* ── 처음 여는 화면 · 몽글과 솔리오 모션 · 알림 쪽지 ── */
 .boot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:100dvh;padding:24px;background:var(--paper);color:var(--ink3);font-size:14px;text-align:center}
-.boot img{width:56px;height:auto}
+.boot img{height:28px;width:auto}
 .boot .page-error{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:360px;text-align:center}
 .boot .page-error h2{font-size:18px;font-weight:600;line-height:1.4;color:var(--ink)}
 .boot .page-error #retry-boot{margin-top:6px}
@@ -503,7 +503,7 @@ body:not(.integrated-module) .shell{height:100dvh;margin:0;border-radius:0}
 /* ── 창 · 오늘 할 일 · 할 일 상세 · 로그인 · 저장소 · 프로젝트 · 알림 칸 줄 ── */
 .auth-page{min-height:100dvh;padding:32px 48px;display:flex;flex-direction:column;background:var(--paper)}
 .auth-brand{display:flex;align-items:center;gap:20px}
-.auth-brand .brand-logo{width:52px}
+.auth-brand .brand-logo{height:22px;width:auto}
 .auth-brand>span{border-left:1px solid var(--line);padding-left:20px;color:var(--muted);font-size:13px}
 .auth-layout{display:grid;grid-template-columns:1.15fr 1fr;gap:110px;align-items:center;max-width:1020px;width:100%;margin:auto;padding:64px 0 80px}
 .auth-story{max-width:450px}
@@ -1132,7 +1132,7 @@ body:not(.integrated-module) .shell{height:100dvh;margin:0;border-radius:0}
 }
 @media(max-width:560px){
 .auth-page{padding:25px 26px}
-.auth-brand .brand-logo{width:49px}
+.auth-brand .brand-logo{height:20px;width:auto}
 .auth-layout{display:flex;flex-direction:column;align-items:stretch;gap:30px;margin:35px auto 25px;padding:0;max-width:400px}
 .auth-story{display:none}
 .auth-card{max-width:none;padding:12px 0 20px}

@@ -65,7 +65,8 @@ for (const id of ['gift', 'insight', 'subscriptions', 'care', 'fortune']) output
 // 솔리오(2026-11-13): 펠트 공구 바구니. 원본은 혜택물건/원판/solio-object.jpg, 데스크톱 앱은 혜택물건/solio-object.webp(960×1000)를 쓴다.
 output('assets/member/solio-object.webp', fs.readFileSync(path.join(sourceRoot, 'docs/디자인/플랫폼_시그널/웹그림/solio-object.webp')));
 for (const file of ['laptop-felt.webp', 'sticker-search.webp', 'sticker-person.webp']) output(`assets/${file}`, fs.readFileSync(path.join(sourceRoot, 'docs/마케팅/맞춤도구/assets', file)));
-output('assets/synk-logo.svg', fs.readFileSync(path.join(sourceRoot, 'docs/홍보물/마케팅실행_20260909/브랜드킷/SYNK-Ink-정밀.svg')));
+output('assets/synk-logo.svg', fs.readFileSync(path.join(sourceRoot, 'docs/디자인/브랜드로고_정본_20261209/svg/synk-master-dark.svg')));
+output('assets/favicon.svg', fs.readFileSync(path.join(sourceRoot, 'docs/디자인/브랜드로고_정본_20261209/svg/favicon.svg')));
 // 다운로드 화면 「플랫폼」 포스터의 흰 펠트 synk(홈페이지 다운로드 창·설치 창과 같은 그림).
 output('assets/brand-synk-paper.webp', fs.readFileSync(path.join(sourceRoot, 'docs/디자인/SNS키트/assets/logo-synk-paper.webp')));
 for (const id of ['platform', 'world']) output(`assets/app-${id}.png`, fs.readFileSync(path.join(sourceRoot, `desktop/assets/${id}.png`)));

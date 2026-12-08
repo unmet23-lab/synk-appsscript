@@ -18,6 +18,7 @@ from PIL import Image, ImageEnhance
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'docs', '디자인', 'SNS키트', 'assets')
+BRAND_MASTER_PNG = os.path.join(ROOT, 'docs', '디자인', '브랜드로고_정본_20261209', 'png')
 WEB = os.path.join(os.path.dirname(ROOT), 'SYNK-website', 'dist', 'assets')
 TOOL = os.path.join(ROOT, 'docs', '마케팅', '맞춤도구', 'assets')
 MASCOT = os.path.join(ROOT, 'docs', '캐릭터', '정본_4K')
@@ -34,11 +35,7 @@ COPY = [
     (TOOL, 'sticker-search.webp', 'sticker-search.webp'),
     (TOOL, 'sticker-time.webp', 'sticker-time.webp'),
     (TOOL, 'laptop-felt.webp', 'felt-laptop.webp'),
-    (WEB, 'brand-synk.webp', 'logo-synk.webp'),
-    (WEB, 'brand-synk-paper.webp', 'logo-synk-paper.webp'),
     (WEB, 'brand-lab.webp', 'logo-lab.webp'),
-    (WEB, 'brand-shift.webp', 'logo-shift.webp'),
-    (WEB, 'brand-pulse.webp', 'logo-pulse.webp'),
     (WEB, 'brand-path.webp', 'logo-path.webp'),
     (WEB, 'embroidered-lab-20260918.webp', 'stitch-lab.webp'),
     (WEB, 'embroidered-shift-20260918.webp', 'stitch-shift.webp'),
@@ -150,9 +147,41 @@ def threads():
         print('실땀', name)
 
 
+MASTER_LOGOS = [
+    ('synk-master-dark.png', 'logo-synk.webp'),
+    ('synk-master-white.png', 'logo-synk-paper.webp'),
+    ('synk-shift-dark.png', 'logo-shift.webp'),
+    ('synk-shift-white.png', 'logo-shift-white.webp'),
+    ('synk-pulse-dark.png', 'logo-pulse.webp'),
+    ('synk-pulse-white.png', 'logo-pulse-white.webp'),
+    ('synk-entertainment-dark.png', 'logo-entertainment.webp'),
+    ('synk-entertainment-white.png', 'logo-entertainment-white.webp'),
+]
+
+
+def master_logos():
+    for src_name, dest_name in MASTER_LOGOS:
+        src_path = os.path.join(BRAND_MASTER_PNG, src_name)
+        if not os.path.exists(src_path):
+            sys.exit(f'정본 로고 원본이 없다: {src_path}')
+        im = Image.open(src_path).convert('RGBA')
+        bbox = im.getchannel('A').getbbox()
+        if bbox:
+            im = im.crop(bbox)
+        target_h, pad = 312, 24
+        nw = int(round(im.width * (target_h / im.height)))
+        resized = im.resize((nw, target_h), Image.LANCZOS)
+        canvas = Image.new('RGBA', (nw + pad * 2, target_h + pad * 2), (0, 0, 0, 0))
+        canvas.alpha_composite(resized, (pad, pad))
+        dest = os.path.join(OUT, dest_name)
+        canvas.save(dest, format='WEBP', lossless=True, quality=100, method=6)
+        print('정본 로고', dest_name, canvas.size)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     copy_assets()
+    master_logos()
     mascots()
     interview_portrait()
     threads()

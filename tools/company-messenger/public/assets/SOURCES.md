@@ -4,8 +4,9 @@
 
 모든 파일은 기존 승인 원본을 변형 없이 복사했다. 웹 외부 요청 없이 제공한다.
 
-- `logo.svg`: `docs/홍보물/마케팅실행_20260909/브랜드킷/SYNK-Ink-정밀.svg`
-- `logo-felt.png`: 같은 브랜드킷 `배치용/SYNK-Ink.png` (09-10 무실땀 SYNK)
+- `logo.svg`: `docs/디자인/브랜드로고_정본_20261209/svg/synk-master-dark.svg` (2026-12-09 블레이드 패싯 통합 정본으로 교체)
+- `favicon.svg`: `docs/디자인/브랜드로고_정본_20261209/svg/favicon.svg` (2026-12-09 추가)
+- `logo-felt.png`: `docs/디자인/브랜드로고_정본_20261209/png/synk-master-dark.png` (2026-12-09 블레이드 패싯 통합 정본으로 교체)
 - `synk-ko.svg`: `C:/Users/q1212/Documents/SYNK-website/compose-sites.mjs`의 `.hangul-wordmark` 인라인 SVG. 2026-09-27 사용자 요청으로 메신저에 적용한 ‘싱ㅋ’ 워드마크. 원본 4개 path·viewBox 560×328·색 #090a09 유지. 이전 두 영문 로고 파일은 보존하되 새 화면은 이 파일을 쓴다.
 - `SUIT-Variable.woff2`: `docs/브랜드_폰트/SUIT/` · 한글, 함께 둔 SUIT-OFL.txt
 - `InterTight-Medium.ttf`, `InterTight-Bold.ttf`: `docs/브랜드_폰트/InterTight/` · 라틴, 함께 둔 InterTight-OFL.txt

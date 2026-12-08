@@ -34,7 +34,7 @@
 .sid .sid-main:has(>#google-onboarding:not([hidden])),.sid .sid-main:has(>#consent:not([hidden])),.sid .sid-main:has(>#connection-restart:not([hidden])){max-width:440px}
 .sid .sid-main:has(>#account-profile:not([hidden])){max-width:640px}
 .sid .brand{display:inline-flex;align-items:center;align-self:flex-start;min-width:44px;min-height:44px;color:var(--ink);text-decoration:none}
-.sid .wordmark{display:block;width:64px;height:auto;fill:currentColor}
+.sid .wordmark{display:block;height:26px;width:auto;fill:currentColor}
 /* 「SYNK ID」 회색 머리 — 모든 장면에서 같은 자리(장면마다 머리가 생겼다 사라지면 제목과 단추가 오르내린다) */
 .sid .id-kicker{margin-top:16px;font-size:var(--t17);font-weight:600;line-height:1.4;color:var(--ink-3)}
 .sid .sid-preview{align-self:flex-start;margin-top:12px;padding:4px 12px;border:1px solid var(--line-2);border-radius:999px;font-size:var(--t13);font-weight:600;color:var(--ink-2)}
