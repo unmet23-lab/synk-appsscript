@@ -50,8 +50,8 @@ export const T2_BLOCKED_KEY_RE={test:value=>t2Blocked(value)};
 const MINOR_KEY_LOOSE=/e_?mail|phone|mobile|contact|birth|addr|marketing|ad_?track|third_?party|resident|이메일|메일|전화|연락처|휴대폰|핸드폰|생년월일|주소|주민|마케팅|광고/u;
 const MINOR_KEY_TOKEN=/(?:^|_)(?:mail(?:_?addr(?:ess)?)?|cell(?:_?phone)?|tel(?:_?(?:no|num(?:ber)?|phone))?|dob|ssn|rrn)(?:_|$)/u;
 export const MINOR_BLOCKED_FIELDS=new Set(['email','phone','contact','marketingOptIn','adTracking','thirdPartyShare','address','birthDate','ssn']);
-// 값: 이메일 · 한국 휴대폰(앞 0이 빠진 숫자형 포함) · 국제 번호 · 지역 번호 · 몽골 8자리 번호 · 이어 쓴 8~11자리 전화 번호.
-const MINOR_VALUE_RE=[/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,/01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/,/\+\d{1,3}[-\s.]?\d{2,4}[-\s.]?\d{3,4}[-\s.]?\d{3,4}/,/0\d{1,2}[-\s.]\d{3,4}[-\s.]\d{4}/,
+// 값: 이메일 · 한국 휴대폰(앞 0이 빠진 숫자형 포함) · 국제 번호(괄호 지역번호 포함) · 북미식/지역 번호 · 몽골 8자리 번호 · 이어 쓴 8~11자리 전화 번호.
+const MINOR_VALUE_RE=[/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,/01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/,/\+\d{1,3}[-\s.]*(?:\(\d{1,4}\)|\d{1,4})[-\s.]?\d{2,4}[-\s.]?\d{3,4}/,/(?:\(\d{2,4}\)|0\d{1,2})[-\s.]?\d{3,4}[-\s.]\d{4}/,/\b\d{3}[-\s.]\d{3}[-\s.]\d{4}\b/,
   /\b[6789]\d{3}[-\s.]?\d{4}\b/,/(?<!\d)(?:0\d{7,10}|1[016789]\d{7,8}|[6789]\d{7}|976[6789]\d{7}|8210\d{7,8})(?!\d)/];
 const FORBIDDEN_KEYS=new Set(['__proto__','constructor','prototype']);
 const FIELD=/^[a-zA-Z0-9_.-]{1,64}$/,IDEMPOTENCY=/^[a-zA-Z0-9_-]{8,128}$/,CODE=/^SYNK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/,HEX64=/^[a-f0-9]{64}$/i;
@@ -78,7 +78,11 @@ const minorKey=key=>{
   const words=String(key).normalize('NFKC').replace(/([a-z0-9])([A-Z])/g,'$1_$2').toLowerCase().replace(/[^a-z0-9가-힣]+/gu,'_');
   return MINOR_KEY_LOOSE.test(words)||MINOR_KEY_TOKEN.test(words);
 };
-const minorValue=value=>{const text=String(value).normalize('NFKC');return MINOR_VALUE_RE.some(pattern=>pattern.test(text));};
+const minorValue=value=>{
+  const text=String(value).normalize('NFKC');
+  const unwrapped=text.replace(/[()]/g,' ').replace(/\s+/g,' ');
+  return MINOR_VALUE_RE.some(pattern=>pattern.test(text)||pattern.test(unwrapped));
+};
 
 const plain=value=>!!value&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;
 // 키 순서와 상관없이 같은 내용이면 같은 글이 되는 JSON(스냅숏 해시용).
@@ -339,8 +343,9 @@ export function createCustomerHandoffService({store,clock=()=>new Date().toISOSt
       if(!row.encryptedPayload)throw fail('CONSENT_WITHDRAWN','동의가 철회되어 내용을 넘길 수 없습니다.',410);
       const payload=store.decrypt(row.encryptedPayload);
       if(canonicalSnapshotHash(payload)!==row.snapshotHash)throw fail('HANDOFF_UNAVAILABLE','넘길 내용을 확인하지 못했습니다. 다시 동의를 받아 주세요.',409);
-      // 꺼내기 직전 한 번 더 경계를 본다(저장 뒤 규칙이 바뀌었거나 옛 행이어도 SHIFT로 새지 않게).
+      // 꺼내기 직전 한 번 더 경계를 본다(저장 뒤 규칙이 바뀌었거나 옛 행이어도 SHIFT · 미성년자 보호로 새지 않게).
       if(SHIFT_TARGETS.has(row.targetService))assertShiftBoundary({sourceService:row.sourceService,allowedFields:row.allowedFields,payload,filteredPayload:payload});
+      if(row.minorSafeTrack===true)walk(payload,(text,kind)=>{if(kind==='key'?minorKey(text):minorValue(text))throw fail('MINOR_SAFE_FIELD_BLOCKED','미성년자 보호 과정에서는 연락처 · 마케팅 동의 항목을 넘길 수 없습니다.');});
       // 소비와 같은 거래 안에서 원문을 지운다.
       store.put(HANDOFFS,row.id,{...row,status:'consumed',consumedAt:at,encryptedPayload:null});
       const ledger=store.get(LEDGER,row.consentId);if(ledger)store.put(LEDGER,ledger.id,{...ledger,consumedAt:at});
@@ -366,11 +371,12 @@ export function createCustomerHandoffService({store,clock=()=>new Date().toISOSt
         for(const other of store.all(HANDOFFS))if(other.id!==current.id&&other.customerKeyVerified===true&&other.customerKey===current.customerKey&&other.purpose===current.purpose&&Date.parse(other.createdAt)<=cutoff)targets.push(other);
       }
       let cascaded=0;
+      const scope=cascade&&current.customerKey&&current.customerKeyVerified===true?'customer':'single';
       for(const item of targets){
         const changed=item.encryptedPayload||item.status!=='withdrawn';
         store.put(HANDOFFS,item.id,{...item,encryptedPayload:null,status:'withdrawn',withdrawnAt:item.withdrawnAt||withdrawnAt});
         const ledger=store.get(LEDGER,item.consentId);
-        if(ledger&&ledger.status!=='withdrawn')store.put(LEDGER,ledger.id,{...ledger,status:'withdrawn',withdrawnAt:ledger.withdrawnAt||item.withdrawnAt||withdrawnAt,withdrawReason:ledger.withdrawReason||reason});
+        if(ledger&&ledger.status!=='withdrawn')store.put(LEDGER,ledger.id,{...ledger,status:'withdrawn',withdrawnAt:ledger.withdrawnAt||item.withdrawnAt||withdrawnAt,withdrawReason:ledger.withdrawReason||reason,withdrawScope:ledger.withdrawScope||scope});
         if(item!==current&&changed)cascaded++;
       }
       return {ok:true,withdrawn:true,already,consentId:current.consentId,withdrawnAt,cascaded};
@@ -398,14 +404,14 @@ export function createCustomerHandoffService({store,clock=()=>new Date().toISOSt
     if(reason!==undefined&&(typeof reason!=='string'||reason.length>200||/[\u0000-\u001f\u007f]/.test(reason)))throw fail('HANDOFF_INVALID','철회 사유는 200자 안으로 적어 주세요.');
     const ledger=store.get(LEDGER,consentId),row=ledger&&store.get(HANDOFFS,ledger.handoffId);
     if(!row)throw fail('HANDOFF_NOT_FOUND','동의 기록을 찾을 수 없습니다.',404);
-    return erase(row,reason?.trim()?'staff:'+reason.trim().slice(0,180):'staff',{cascade:cascadeCustomer===true||row.customerKeyVerified===true});
+    return erase(row,reason?.trim()?'staff:'+reason.trim().slice(0,180):'staff',{cascade:cascadeCustomer===true&&row.customerKeyVerified===true});
   }
-  // 두 종류를 한 번씩만 읽어 잇는다(O(N)). 옛 자료를 위해 고객 · 목적별 마지막 인증 철회 시각도 미리 센다.
+  // 두 종류를 한 번씩만 읽어 잇는다(O(N)). 옛 자료를 위해 고객 · 목적별 마지막 인증 일괄 철회 시각도 미리 센다(단건 철회 single은 다른 동의에 번지지 않는다).
   function listLedger(user){
     admin(user);
     const now=Date.parse(nowIso()),counts={total:0,active:0,consumed:0,expired:0,withdrawn:0};
     const handoffs=new Map(store.all(HANDOFFS).map(row=>[row.id,row])),ledgers=store.all(LEDGER),latestWithdrawal=new Map();
-    for(const ledger of ledgers)if(ledger.status==='withdrawn'&&ledger.customerKey&&ledger.customerKeyVerified===true){
+    for(const ledger of ledgers)if(ledger.status==='withdrawn'&&ledger.customerKey&&ledger.customerKeyVerified===true&&ledger.withdrawScope!=='single'){
       const key=ledger.customerKey+'\0'+ledger.purpose,time=Date.parse(ledger.withdrawnAt);
       if(Number.isFinite(time)&&!(latestWithdrawal.get(key)>=time))latestWithdrawal.set(key,time);
     }

@@ -69,9 +69,10 @@ export function createSocialInquiries({store,tracking,clock=()=>new Date().toISO
     if(input.handoffCode!==undefined&&(typeof input.handoffCode!=='string'||!HANDOFF_CODE.test(input.handoffCode)))throw fail('문의 입력 항목을 확인해 주세요.');
     const reqId=requestId(input.requestId),id='web-'+hash(reqId);
     const value={name:text(input.name||'',120),email:text(input.email||'',254),message:text(input.message||'',4000)};
-    // 새 칸(type · locale)은 보냈을 때만 원문 비밀값에 함께 둔다. 예전 접수의 중복 비교는 그대로다.
+    // 새 칸(type · locale · handoffCode)은 보냈을 때만 원문 비밀값에 함께 둔다. 예전 접수의 중복 비교는 그대로다.
     if(input.type!==undefined){const type=text(input.type,200);if(type)value.type=type;}
     if(input.locale!==undefined)value.locale=input.locale;
+    if(input.handoffCode!==undefined)value.handoffCode=input.handoffCode;
     if(input.consent!==true||!value.message||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email)||input.website)throw fail('답장 받을 이메일·문의 내용·수집 동의를 확인해 주세요.');
     const existing=store.get(RECEIPTS,id);
     if(existing){
@@ -80,7 +81,7 @@ export function createSocialInquiries({store,tracking,clock=()=>new Date().toISO
         // 기본 한국어(locale 없음)와 「ko」를 명시한 재시도는 같은 접수다.
         if(!sameValue(old,value))throw fail('같은 접수 번호의 내용이 달라요. 새 문의로 접수해 주세요.',409);
         confirm(id);
-        const result={...receipt(existing),duplicate:true,...triaged(id,old,existing.createdAt,input.handoffCode)};
+        const result={...receipt(existing),duplicate:true,...triaged(id,old,existing.createdAt,old?.handoffCode)};
         // 같은 접수의 재시도에서도 붙인 연결 코드가 지금 이을 수 있는지 다시 본다(그사이 철회 · 만료됐으면 false).
         if(input.handoffCode!==undefined&&typeof handoffCheck==='function'){
           let found=null;try{found=handoffCheck(input.handoffCode);}catch{found=null;}
