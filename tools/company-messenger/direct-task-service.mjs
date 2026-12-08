@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 // transaction; task and ordinary chat notifications are durable together.
 export function createDirectTaskService({ db, assert, textField, validateRequestId, now, requirePosting, channelShape, channelMembers, readChannelList, collaboration, messageShape, publish = () => {}, onPublishError = () => {} }) {
   const { unitOfWork } = collaboration;
+  db.exec('CREATE TABLE IF NOT EXISTS direct_task_cancellations (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, request_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id, request_id))');
   const one = (sql, ...args) => db.prepare(sql).get(...args);
   const fields = new Set(['requestId', 'channelId', 'title', 'body', 'assigneeId', 'reviewerId', 'dueDate']);
   function options(userId) {
@@ -35,8 +36,9 @@ export function createDirectTaskService({ db, assert, textField, validateRequest
       // Namespace and actor-wide lookup also reject a reused UUID with a
       // different room, while ordinary message UUIDs remain independent.
       const prior = one('SELECT * FROM message_send_requests WHERE user_id=? AND request_id=?', userId, receiptId);
+      const cancelled = one('SELECT 1 FROM direct_task_cancellations WHERE user_id=? AND request_id=?', userId, receiptId);
+      assert(!cancelled && prior?.state !== 'cancelled', 410, '처음 등록한 업무가 지워졌거나 취소됐어요. 새 업무로 등록해 주세요.');
       if (prior) {
-        assert(prior.state !== 'cancelled', 410, '처음 등록한 업무가 지워졌거나 취소됐어요. 새 업무로 등록해 주세요.');
         assert(prior.payload_hash === fingerprint, 409, '다른 업무와 등록 정보가 겹쳐 등록하지 않았어요. 새로고침한 뒤 다시 등록해 주세요.');
         const message = prior.state === 'sent' && prior.message_id && one('SELECT * FROM messages WHERE id=?', prior.message_id);
         const task = message && collaboration.productivity.getTask(String(message.id), userId);
@@ -63,16 +65,11 @@ export function createDirectTaskService({ db, assert, textField, validateRequest
       const receipt = one('SELECT * FROM message_send_requests WHERE user_id=? AND request_id=?', userId, receiptId);
       const message = receipt?.state === 'sent' && receipt.message_id ? one('SELECT * FROM messages WHERE id=?', receipt.message_id) : null;
       if (!message) {
-        // 아직 메신저에 저장되기 전 대기 requestId도 삭제 시 취소 영수증(cancelled)을 남겨 뒤늦은 create() 생성 자체를 DB 원자성으로 거절한다.
+        // 대화방 소속 여부와 무관하게 전용 취소 표에 (user_id, request_id)를 원자 기록해 뒤늦은 create()를 410으로 차단한다.
         // 반환 모양은 기존 계약({ removed: false })을 그대로 유지한다.
-        if (receipt) {
-          if (receipt.state !== 'cancelled') db.prepare("UPDATE message_send_requests SET state='cancelled',message_id=NULL WHERE user_id=? AND request_id=?").run(userId, receiptId);
-          return { removed: false };
-        }
-        const cancelRoom = one("SELECT c.id FROM channels c JOIN memberships m ON m.channel_id=c.id WHERE m.user_id=? ORDER BY CASE WHEN c.kind='self' THEN 0 ELSE 1 END, c.created_at, c.id LIMIT 1", userId);
-        if (cancelRoom) {
-          db.prepare("INSERT OR IGNORE INTO message_send_requests(user_id,channel_id,request_id,payload_hash,message_id,state,created_at) VALUES(?,?,?,'cancelled',NULL,'cancelled',?)")
-            .run(userId, cancelRoom.id, receiptId, now());
+        db.prepare('INSERT OR IGNORE INTO direct_task_cancellations(user_id,request_id,created_at) VALUES(?,?,?)').run(userId, receiptId, now());
+        if (receipt && receipt.state !== 'cancelled') {
+          db.prepare("UPDATE message_send_requests SET state='cancelled',message_id=NULL WHERE user_id=? AND request_id=?").run(userId, receiptId);
         }
         return { removed: false };
       }
@@ -80,6 +77,7 @@ export function createDirectTaskService({ db, assert, textField, validateRequest
       assert(!one('SELECT 1 FROM files WHERE message_id=? LIMIT 1', message.id), 409, '파일이 붙은 업무라 저절로 지우지 않았어요. 메신저에서 그 업무를 직접 지워 주세요.');
       collaboration.productivity.assertMessageMutable(message.id);
       db.prepare('DELETE FROM messages WHERE id=?').run(message.id);
+      db.prepare('INSERT OR IGNORE INTO direct_task_cancellations(user_id,request_id,created_at) VALUES(?,?,?)').run(userId, receiptId, now());
       db.prepare("UPDATE message_send_requests SET state='cancelled',message_id=NULL WHERE user_id=? AND request_id=?").run(userId, receiptId);
       afterCommit(() => publish('message', message.channel_id));
       return { removed: true, messageId: String(message.id) };

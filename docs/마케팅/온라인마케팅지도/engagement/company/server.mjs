@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { Store, now, today, token, hash, publicUser, passwordMatches, passwordHashAsync } from './store.mjs';
 import {createJsonCompressor,acceptsGzip} from './json-compression.mjs';
@@ -309,7 +309,8 @@ export function defaultCsReceiptMail(pulseMail,{store,env=process.env,clock=()=>
     if(!now.ready)return {ok:false,mailStatus:now.reason};
     let ticket;try{ticket=limiter.reserve(to,inquiryId);}catch{return {ok:false,mailStatus:'failed'};}
     if(!ticket?.ok)return {ok:false,mailStatus:'rate_limited'};
-    const key=('cs-receipt:'+(typeof inquiryId==='string'&&inquiryId?inquiryId:receiptNo)).slice(0,160);
+    const rawId=typeof inquiryId==='string'&&inquiryId?inquiryId:String(receiptNo||'');
+    const key=rawId.length>140?'cs-receipt:h:'+createHash('sha256').update(rawId).digest('hex'):'cs-receipt:'+rawId;
     try{
       const verdict=await pulseMail.sendDirect({key,to,subject,body:text});
       if(verdict?.kind==='sent')return {ok:true,mailStatus:'sent'};
