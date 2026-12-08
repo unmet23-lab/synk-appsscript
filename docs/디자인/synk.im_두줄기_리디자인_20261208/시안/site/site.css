@@ -2,8 +2,10 @@
 .top nav a[aria-current="page"]{font-weight:800}
 .top nav a:not([aria-current]){opacity:.78}
 .top nav a:not([aria-current]):hover{opacity:.5}
-.top .logo{transition:opacity .2s}
+.top .logo{display:inline-flex;align-items:center;transition:opacity .2s}
+.top .logo img{display:block;height:26px;width:auto}
 .top .logo:hover{opacity:.6}
+@media (max-width:760px){.top .logo img{height:22px}}
 
 /* 다음 줄기: 사례 사이트의 「다음 작업」 띠를 그대로 쓴다. 아래 바닥과 사이에 선 하나 */
 .next{display:block;position:relative;padding:76px 48px 84px;border-top:1px solid var(--line);background:#fff;color:#0a0a0a}
