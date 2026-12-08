@@ -417,12 +417,24 @@ test('기능 3: 「유호님께」 카드만 설계 승인되고 「설계중」
 });
 
 test('기능 3 · 5 PC 정합: tools/lib의 실제 PC 판(오리진 카드 · 조종석 연료통과 서버)을 회사 서버가 그대로 받는다',async t=>{
-  const orig=require(join(repoRoot,'tools/lib/오리진워크스페이스동기.js'));
-  const cock=require(join(repoRoot,'tools/lib/워크스페이스조종석동기.js'));
+  const origPath=join(repoRoot,'tools/lib/오리진워크스페이스동기.js');
+  const cockPath=join(repoRoot,'tools/lib/워크스페이스조종석동기.js');
+  const boardDir=join(repoRoot,'docs/오리진/판');
+  const hasPcRepo=existsSync(origPath)&&existsSync(cockPath)&&existsSync(boardDir);
   const env={NODE_TEST_CONTEXT:'child'};
   const dir=mkdtempSync(join(tmpdir(),'synk-5pillars-pc-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
-  const {snapshot:pcBoard}=orig.스냅샷짓기({env,boardDir:join(repoRoot,'docs/오리진/판'),directivesFile:join(dir,'d.jsonl'),
-    directiveUpdates:[{id:uuid(5),status:'planned',linkedCardId:null},{id:uuid(6),status:'cancelled'}],actionResults:[{actionId:uuid(7),status:'failed',resultNote:'x'}]});
+  const nowIso=new Date().toISOString();
+  let pcBoard;
+  if(hasPcRepo){
+    const orig=require(origPath);
+    pcBoard=orig.스냅샷짓기({env,boardDir,directivesFile:join(dir,'d.jsonl'),
+      directiveUpdates:[{id:uuid(5),status:'planned',linkedCardId:null},{id:uuid(6),status:'cancelled'}],actionResults:[{actionId:uuid(7),status:'failed',resultNote:'x'}]}).snapshot;
+  }else{
+    // 격리 배포 후보 컨테이너에는 저장소 루트 tools/lib · docs/오리진/판이 없으므로 PC 동기화기와 동일한 계약 스냅샷으로 정합을 검증한다(실제 PC 모듈 종단 시험은 tests/워크스페이스5대동기.test.js).
+    pcBoard={version:1,generatedAt:nowIso,
+      cards:[originCard({id:'261207-SHIFT-quote-calc',status:'유호님께',ownerNote:'보일 것: 확인',priority:1}),originCard({id:'261207-SHIFT-null-state',status:null,priority:null})],
+      directiveUpdates:[{id:uuid(5),status:'planned',linkedCardId:null}],actionResults:[{actionId:uuid(7),status:'failed',resultNote:'x'}]};
+  }
   assert.ok(pcBoard.cards.length>0);
   const board=normalizeOriginBoardSync(pcBoard,{now:Date.now()+1000});
   assert.equal(board.cards.length,pcBoard.cards.filter(c=>c.status).length);
@@ -435,17 +447,32 @@ test('기능 3 · 5 PC 정합: tools/lib의 실제 PC 판(오리진 카드 · �
   const loose=normalizeOriginBoardSync({version:1,generatedAt:new Date(NOW).toISOString(),cards:[originCard({status:null,id:'x-1'}),originCard({size:null,updatedAt:null,priority:null})]},{now:NOW});
   assert.deepEqual(loose.cards.map(c=>[c.id,c.size,c.updatedAt,c.order]),[['261207-SHIFT-quote-calc','','',null]]);
 
-  const boardFile=join(dir,'board.json');
-  require('node:fs').writeFileSync(boardFile,JSON.stringify({rows:[{service:'claude',live:{weekly:{usedPercent:30}}},{service:'gpt',state:'needs-login'}]}));
-  const fuel=cock.연료통수집({env,boardFile,creditFn:()=>({임박:[{남은일:2}],나머지:[{남은일:9}],임박일수:10})});
-  const servers=await cock.서버상태수집({env,probeAuto:async()=>({status:'running',summary:'켜져 있어요'}),probeWorker:async()=>({status:'idle',summary:'쉬는 중',busySlots:1,totalSlots:8})});
-  const {snapshot:pcCockpit}=cock.스냅샷짓기({fuel,servers,commandUpdates:[{id:uuid(8),status:'done',resultSummary:'마쳤어요'}]});
+  let pcCockpit,withError;
+  if(hasPcRepo){
+    const cock=require(cockPath);
+    const boardFile=join(dir,'board.json');
+    writeFileSync(boardFile,JSON.stringify({rows:[{service:'claude',live:{weekly:{usedPercent:30}}},{service:'gpt',state:'needs-login'}]}));
+    const fuel=cock.연료통수집({env,boardFile,creditFn:()=>({임박:[{남은일:2}],나머지:[{남은일:9}],임박일수:10})});
+    const servers=await cock.서버상태수집({env,probeAuto:async()=>({status:'running',summary:'켜져 있어요'}),probeWorker:async()=>({status:'idle',summary:'쉬는 중',busySlots:1,totalSlots:8})});
+    pcCockpit=cock.스냅샷짓기({fuel,servers,commandUpdates:[{id:uuid(8),status:'done',resultSummary:'마쳤어요'}]}).snapshot;
+    withError=cock.연료통수집({env,boardFile,creditFn:()=>{throw new Error('크레딧 파일을 읽지 못했어요');}});
+  }else{
+    const fuel={collectedAt:nowIso,providers:[
+      {id:'claude',alias:'Claude',status:'ok',totalAccounts:1,activeAccounts:1,remainingPct:70,usedPct:30,note:''},
+      {id:'gpt',alias:'GPT',status:'empty',totalAccounts:1,activeAccounts:0,remainingPct:0,usedPct:100,note:''},
+      {id:'gemini',alias:'Gemini',status:'unknown',totalAccounts:0,activeAccounts:0,remainingPct:null,usedPct:null,note:''}],
+      expiringCredits:[{alias:'무료 크레딧 #1',daysLeft:2,status:'danger'},{alias:'무료 크레딧 #2',daysLeft:9,status:'warn'}]};
+    const servers=[
+      {id:'synk-auto-1',label:'24시간 자동화 서버',status:'online',summary:'켜져 있어요',checkedAt:nowIso},
+      {id:'synk-worker-1',label:'32코어 작업 서버',status:'idle',summary:'쉬는 중',busySlots:1,totalSlots:8,checkedAt:nowIso}];
+    pcCockpit={version:1,generatedAt:nowIso,fuel,servers,commandUpdates:[{id:uuid(8),status:'done',resultSummary:'마쳤어요'}]};
+    withError={...fuel,creditError:'크레딧 파일을 읽지 못했어요'};
+  }
   const parsed=normalizeOpsCockpitSync(pcCockpit,{now:Date.now()+1000});
   assert.deepEqual(parsed.fuel.providers.map(p=>[p.id,p.alias,p.status,p.totalAccounts,p.activeAccounts]),[['claude','Claude','ok',1,1],['gpt','GPT','empty',1,0],['gemini','Gemini','unknown',0,0]]);
   assert.deepEqual(parsed.fuel.expiringCredits.map(c=>[c.alias,c.daysLeft,c.status]),[['무료 크레딧 #1',2,'danger'],['무료 크레딧 #2',9,'warn']]);
   assert.ok(parsed.fuel.collectedAt);
   assert.deepEqual(parsed.servers.map(s=>[s.id,s.state,s.message,s.slotsBusy,s.slotsTotal]),[['synk-auto-1','online','켜져 있어요',null,null],['synk-worker-1','idle','쉬는 중',1,8]]);
-  const withError=cock.연료통수집({env,boardFile,creditFn:()=>{throw new Error('크레딧 파일을 읽지 못했어요');}});
   assert.ok(normalizeOpsCockpitSync({...pcCockpit,fuel:withError},{now:Date.now()+1000}).fuel.creditError);
 });
 
