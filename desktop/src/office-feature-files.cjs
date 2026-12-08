@@ -8,7 +8,9 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
-const {hasSecret, CONTROL, sameKey, sameFile} = require('./solio-member-file.cjs');
+const {hasSecret: baseHasSecret, CONTROL, sameKey, sameFile} = require('./solio-member-file.cjs');
+const {GEMINI_AQ_PATTERN} = require('./byok-fallback-vault.cjs');
+const hasSecret = text => baseHasSecret(text) || (typeof text === 'string' && GEMINI_AQ_PATTERN.test(text));
 
 const fail = code => Object.assign(new Error(code), {code});
 const STOP = new Set(['LIMIT', 'LOGIN', 'NO_CLI', 'CANCELLED', 'AUTH_CHANGED', 'NATIVE']);
@@ -183,11 +185,16 @@ async function ask(turn, prompt, schema, {provider, model, effort, timeoutMs, si
 
 // ───────────── 사업계획서 ─────────────
 
-/* 최신 사업계획서의 확인된 값만. 비밀값 꼴이 든 값은 AI에 보내지 않는다 */
+/* 최신 사업계획서의 확인된 값만. 비밀값 꼴이 든 값은 AI에 보내지 않는다.
+   latestPlanSnapshot이 정본 → 원클릭 심사본 → 부서 계획서를 칸 단위로 보충한 프로필을 주므로 여섯 키 평면 꼴(validPlan)은 그대로다 */
 async function planBrief(ctx) {
   const {latestPlanSnapshot} = require('./office-feature-market-demand-host.cjs');
   let best = null;
   try { best = await latestPlanSnapshot(ctx); } catch { best = null; }
+  // GA7: 정본 병합 오류(canonError)가 있으면 부서 과거 프로필을 정상 정본처럼 돌려주지 않는다
+  if (best?.canonError) {
+    return {ready: false, canonError: true, title: [], industry: [], targetCustomers: [], differentiators: [], products: []};
+  }
   const known = field => [...new Set((best?.profile?.fields?.[field] || []).filter(f => f?.status === 'known').map(f => clean(f.value, 200)).filter(v => v && !hasSecret(v)))].slice(0, 6);
   return {ready: !!best?.profile, title: known('title'), industry: known('industry'), targetCustomers: known('targetCustomers'), differentiators: known('differentiators'), products: known('products')};
 }
