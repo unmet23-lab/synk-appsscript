@@ -82,6 +82,25 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .main { max-width: var(--maxw); margin: 0 auto; padding: var(--gap) max(16px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); outline: none; }
 .boot { padding: 30vh 0; text-align: center; }
 .boot-line { font-size: 1rem; color: var(--ink-soft); }
+body.session-masked > :not(#main),
+body.session-masked #main > :not(#boot) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.session-masked #boot {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  padding: 24px;
+  background: var(--bg);
+  overscroll-behavior: contain;
+  touch-action: none;
+}
 
 .login { min-height: 62vh; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; padding: 8vh 0; }
 .login-heading { font-size: clamp(1.75rem, 6vw, 2.75rem); font-weight: 800; line-height: 1.25; letter-spacing: -.02em; }

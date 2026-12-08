@@ -135,6 +135,8 @@ const UI = Object.freeze({
   branchPick: '갈래 고르기',
   retryLoad: '다시 불러오기',
   retrySend: '다시 보내기',
+  retrySession: '다시 확인',
+  sessionCheckFailed: '로그인 상태를 확인하지 못했습니다.',
   sendFailed: '보내지 못했습니다.',
   loadFailed: '상태를 불러오지 못했습니다. 다시 시도해 주세요.',
   copyFailed: '복사하지 못했습니다. 직접 선택해 복사해 주세요.',
@@ -193,6 +195,9 @@ const S = {
   sessionSyncAt: 0,
   sessionSyncing: false,
   sessionSyncQueued: false,
+  sessionSyncGen: 0,
+  sessionMasked: false,
+  preMaskFocus: null,
   eduLoadFailed: false,
   pendingFocus: null,
 };
@@ -311,7 +316,7 @@ function resetSessionState() {
   S.catalyst = null;
   S.cancellingWipeSet.clear();
   S.sessionSyncAt = 0;
-  S.sessionSyncQueued = false;
+  if (!S.sessionSyncing) S.sessionSyncQueued = false;
   S.compartment = 'personal';
   S.userEphemeral = false;
   S.showCategories = false;
@@ -406,18 +411,53 @@ function saveLook() {
 }
 
 // ── 시작 ──
+function setSessionMask(on, { failed = false } = {}) {
+  const next = Boolean(on);
+  if (next && !S.sessionMasked) {
+    S.preMaskFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  S.sessionMasked = next;
+  document.body.classList.toggle('session-masked', next);
+  const main = $('main');
+  const bootEl = $('boot');
+  for (const child of document.body.children) {
+    if (child !== main) child.inert = next;
+  }
+  if (main) {
+    for (const child of main.children) {
+      if (child !== bootEl) child.inert = next;
+    }
+  }
+  if (bootEl) {
+    bootEl.replaceChildren(el('p', { class: 'boot-line', text: next && failed ? UI.sessionCheckFailed : UI.loading }));
+    if (next && failed) {
+      const retryBtn = btn(UI.retrySession, () => checkSessionSync({ force: true, mask: true }), 'btn btn-strong');
+      bootEl.append(retryBtn);
+      retryBtn.focus();
+    }
+  }
+  if (!next) {
+    const back = S.preMaskFocus;
+    S.preMaskFocus = null;
+    if (back && back.isConnected && !back.disabled && typeof back.focus === 'function') {
+      try { back.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }
+  }
+}
 function show(id) {
   for (const key of ['boot', 'login', 'app']) $(key).hidden = key !== id;
   const inApp = id === 'app';
   $('tabs').hidden = !inApp;
   $('settingsBtn').hidden = !inApp;
+  if (id === 'login') setSessionMask(false);
 }
 async function boot() {
-  show('boot');
+  if (!S.sessionMasked) show('boot');
   abortListening();
   closeDrawer();
   let session;
   try { session = await api('/session'); } catch (err) {
+    S.sessionSyncQueued = false;
     resetSessionState();
     S.user = null;
     show('login');
@@ -428,6 +468,7 @@ async function boot() {
   // CA15: 비인증 세션이어도 서버가 준 csrfToken은 보존한다
   S.csrf = typeof session?.csrfToken === 'string' ? session.csrfToken : '';
   if (!session?.authenticated) {
+    S.sessionSyncQueued = false;
     resetSessionState();
     S.user = null;
     show('login');
@@ -445,6 +486,7 @@ async function boot() {
   S.sessionSyncAt = Date.now();
   const epoch = S.authEpoch;
   show('app');
+  if (!S.sessionSyncQueued) setSessionMask(false);
   try {
     await refresh();
   } catch (err) {
@@ -459,6 +501,10 @@ async function boot() {
   if (epoch !== S.authEpoch || !S.user) return;
   setVessel(S.vessel, false, true);
   if (S.pendingWipe) openDrawer();
+  if (!S.sessionSyncing && S.sessionSyncQueued && S.user && !S.loggingOut) {
+    S.sessionSyncQueued = false;
+    checkSessionSync({ force: true, mask: true });
+  }
 }
 
 async function login(event) {
@@ -485,7 +531,7 @@ async function login(event) {
   }
 }
 async function logout(event) {
-  if (S.loggingOut) return;
+  if (S.loggingOut || S.sessionMasked) return;
   S.loggingOut = true;
   const button = event?.currentTarget || null;
   if (button) button.disabled = true;
@@ -494,6 +540,7 @@ async function logout(event) {
   S.refreshSeq += 1;
   try {
     await post('/auth/logout', {});
+    S.sessionSyncQueued = false;
     resetSessionState();
     S.user = null;
     S.busy = false;
@@ -503,6 +550,9 @@ async function logout(event) {
   } finally {
     S.loggingOut = false;
     if (button && button.isConnected) button.disabled = false;
+    if ((S.sessionMasked || (document.visibilityState === 'visible' && S.sessionSyncAt === 0)) && S.user) {
+      checkSessionSync({ force: true, mask: true });
+    }
   }
 }
 
@@ -532,34 +582,52 @@ function applyState(data) {
   if (typeof data.compartment === 'string' && data.compartment !== S.compartment) return;
   S.refreshSeq += 1;
   S.state = data;
-  if (data.edu !== undefined) {
-    S.edu = data.edu;
+  // GA2, Fable 설계 검토: /action의 vessel:'voice', edu:null 응답이 학습 탭의 S.edu를 지우지 않게 하고, 보호나 격리 상태일 때만 명시적으로 비운다
+  const sf = data.safety_flags || {};
+  const eduQuarantined = Boolean(data.e2e_sealed_local_only || sf.storage_frozen_under_14 || sf.access_quarantined || data.age_status === 'minor_under_14');
+  if (eduQuarantined) {
+    S.edu = null;
+    S.eduLoadFailed = false;
+  } else if (data.vessel === 'education' || data.edu != null) {
+    S.edu = data.edu ?? null;
     S.eduLoadFailed = false;
   }
   if (data.catalyst !== undefined) S.catalyst = data.catalyst;
   setPendingWipe(data.pending_wipe || null);
   renderAll();
 }
-// GA1, A1, A2, GA7: 탭 숨김 뒤 복귀나 bfcache 복원 시 이전 계정 대화를 먼저 가리고 즉시 세션을 대조한다
+// GA1, GA3, GA4, GA5, GA8, Fable 설계 검토: 레이아웃 보존 고정 덮개 + inert + 세대 번호 + fail-closed 자동 1회 재시도
 async function checkSessionSync({ force = false, mask = false } = {}) {
   if (!S.user || S.loggingOut) return;
   if (S.sessionSyncing) {
-    if (force) S.sessionSyncQueued = true;
+    if (force) {
+      S.sessionSyncQueued = true;
+      if (mask && !$('app').hidden) setSessionMask(true);
+    }
     return;
   }
   const now = Date.now();
   if (!force && S.sessionSyncAt > 0 && now - S.sessionSyncAt < 3000) return;
   S.sessionSyncing = true;
   S.sessionSyncAt = now;
+  const gen = ++S.sessionSyncGen;
   const prevUserId = S.user.id;
   const epoch = S.authEpoch;
-  const masked = Boolean(mask && !$('app').hidden);
-  if (masked) show('boot');
+  if (mask && !$('app').hidden) setSessionMask(true);
   try {
-    const session = await api('/session', { timeoutMs: 10_000 });
+    let session;
+    try {
+      session = await api('/session', { timeoutMs: 10_000 });
+    } catch (firstErr) {
+      if (firstErr?.status === 401 || firstErr?.code === 'AUTH_REQUIRED') throw firstErr;
+      await new Promise(r => setTimeout(r, 600));
+      if (epoch !== S.authEpoch || !S.user || S.loggingOut) return;
+      session = await api('/session', { timeoutMs: 10_000 });
+    }
     if (epoch !== S.authEpoch) return;
     if (typeof session?.csrfToken === 'string') S.csrf = session.csrfToken;
     if (!session?.authenticated) {
+      S.sessionSyncQueued = false;
       resetSessionState();
       S.user = null;
       show('login');
@@ -571,9 +639,24 @@ async function checkSessionSync({ force = false, mask = false } = {}) {
       await boot();
       return;
     }
-    if (masked && S.user) show('app');
-  } catch {
-    if (masked && epoch === S.authEpoch && S.user) show('app');
+    if (gen === S.sessionSyncGen && !S.sessionSyncQueued && S.user) {
+      setSessionMask(false);
+    }
+  } catch (err) {
+    if (epoch !== S.authEpoch || !S.user) return;
+    if (err?.status === 401 || err?.code === 'AUTH_REQUIRED') {
+      S.sessionSyncQueued = false;
+      resetSessionState();
+      S.user = null;
+      show('login');
+      $('loginNote').textContent = T.errAuth;
+      $('loginBtn').disabled = false;
+      return;
+    }
+    if (S.sessionMasked && gen === S.sessionSyncGen && !S.sessionSyncQueued) {
+      // fail-closed: 계정 확인 실패 시 이전 계정 대화를 다시 열지 않고 재확인 안내를 유지한다
+      setSessionMask(true, { failed: true });
+    }
   } finally {
     S.sessionSyncing = false;
     if (S.sessionSyncQueued && S.user && !S.loggingOut) {
@@ -645,12 +728,15 @@ function renderNotices() {
   const card = st.weekly_card;
   const showCard = !!(card?.needed && !st.locked && S.vessel !== 'catalyst');
   const showDay1 = S.vessel === 'voice' && storeGet(day1Key()) !== 'seen' && !st.e2e_sealed_local_only;
+  const wipeCancelKey = S.pendingWipe?.wipe_id ? `${S.compartment}:${S.pendingWipe.wipe_id}` : '';
+  const cancellingWipeNow = Boolean(wipeCancelKey && S.cancellingWipeSet.has(wipeCancelKey));
   // A4, GA4, CA1: 주간 카드의 CAS 3토큰과 칸, 계정을 서명에 포함해 갱신된 토큰이 항상 단추에 반영되게 한다
   const sig = JSON.stringify([
     S.user?.id || '',
     S.compartment,
     !!st.e2e_sealed_local_only,
     S.pendingWipe?.wipe_id || '',
+    cancellingWipeNow,
     expired,
     !!(st.under_14_pending || st.lock_reason === 'pending_under_14_confirm'),
     !!st.locked,
@@ -669,7 +755,7 @@ function renderNotices() {
     box.append(el('div', { class: 'note note-alert' },
       el('p', { class: 'note-text', 'data-wipe-notice': '1', text: expired ? UI.wipeGraceExpired : T.wipeGraceNotice }),
       el('p', { class: 'countdown', 'data-countdown': '1', 'aria-live': 'off', text: countdownText() }),
-      el('div', { class: 'btn-row' }, btn(T.wipeCancelBtn, e => cancelWipe(e.currentTarget), 'btn btn-strong'))));
+      el('div', { class: 'btn-row' }, btn(T.wipeCancelBtn, e => cancelWipe(e.currentTarget), 'btn btn-strong', { disabled: cancellingWipeNow }))));
   } else if (st.under_14_pending || st.lock_reason === 'pending_under_14_confirm') {
     box.append(el('div', { class: 'note note-strong' },
       el('p', { class: 'note-text', text: T.under14ConfirmPrompt }),
@@ -857,8 +943,8 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
   if (!isEphemeral) storeSet(day1Key(), 'seen');
   const body = { compartment: reqComp, text: value, inputMode, vessel, ephemeral: isEphemeral, localHour: new Date().getHours() };
   if (inputMode === 'voice' && typeof confidence === 'number') body.confidence = confidence;
-  // GA4: 외부 모델 턴은 서버 재인증 3회와 모델 응답(12초)을 합쳐도 여유 있게 기다린다
-  const data = await run(() => post('/turn', body, { timeoutMs: 40_000 }));
+  // GA4, GA7: 외부 모델 턴은 서버 최악 인증 4회(30초)와 모델 응답(12초)을 합쳐도 여유 있게 기다린다
+  const data = await run(() => post('/turn', body, { timeoutMs: 50_000 }));
   if (epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) {
     userBubble.remove();
     return;
@@ -1301,11 +1387,13 @@ async function requestWipe(button) {
 }
 async function cancelWipe(button) {
   const reqComp = S.compartment;
-  if (!S.pendingWipe || S.cancellingWipeSet.has(reqComp)) return;
-  // CA1, GA2, GA3, GA6, A3, CA3: 칸별 독립 취소 전송, 이전 칸 오류 격리, safety_flags 기반 잠금 복원
+  const wipeId = S.pendingWipe?.wipe_id;
+  if (!wipeId) return;
+  const cancelKey = `${reqComp}:${wipeId}`;
+  if (S.cancellingWipeSet.has(cancelKey)) return;
+  // CA1, GA2, GA3, GA6, A3, CA3: 칸+wipe_id 단위 독립 취소 전송, 이전 응답 wipe_id 대조, 이전 칸 오류 격리, safety_flags 기반 잠금 복원
   const epoch = S.authEpoch;
-  const wipeId = S.pendingWipe.wipe_id;
-  S.cancellingWipeSet.add(reqComp);
+  S.cancellingWipeSet.add(cancelKey);
   if (button) button.disabled = true;
   let data = null;
   try {
@@ -1317,10 +1405,10 @@ async function cancelWipe(button) {
     }
     return;
   } finally {
-    S.cancellingWipeSet.delete(reqComp);
+    S.cancellingWipeSet.delete(cancelKey);
     if (button && button.isConnected) button.disabled = false;
   }
-  if (!data || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
+  if (!data || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user || S.pendingWipe?.wipe_id !== wipeId) return;
   setPendingWipe(null);
   if (S.state) {
     S.state.pending_wipe = null;
@@ -1414,9 +1502,10 @@ function renderDrawer() {
   if (S.pendingWipe) {
     const expired = remainingSeconds() <= 0;
     const fin = btn(expired ? UI.wipeFinalizeNow : T.wipeFinalizeBtn, e => finalizeWipe(e.currentTarget), 'btn danger', { 'data-finalize': '1', 'data-focus-key': 'wipe-finalize', disabled: !expired });
+    const cancelKey = `${S.compartment}:${S.pendingWipe.wipe_id}`;
     wipe.append(el('p', { class: 'note-text', 'data-wipe-notice': '1', text: expired ? UI.wipeGraceExpired : T.wipeGraceNotice }),
       el('p', { class: 'countdown', 'data-countdown': '1', 'aria-live': 'off', text: countdownText() }),
-      el('div', { class: 'btn-row' }, btn(T.wipeCancelBtn, e => cancelWipe(e.currentTarget), 'btn btn-strong', { 'data-focus-key': 'wipe-cancel' }), fin));
+      el('div', { class: 'btn-row' }, btn(T.wipeCancelBtn, e => cancelWipe(e.currentTarget), 'btn btn-strong', { 'data-focus-key': 'wipe-cancel', disabled: S.cancellingWipeSet.has(cancelKey) }), fin));
   } else {
     wipe.append(el('div', { class: 'btn-row' }, btn(T.wipeRequestBtn, e => requestWipe(e.currentTarget), 'btn danger', { 'data-focus-key': 'wipe-request' })));
   }
@@ -1497,7 +1586,7 @@ function closeDrawer() {
   if (back && back.isConnected && typeof back.focus === 'function') back.focus();
 }
 function trapDrawer(event) {
-  if ($('drawer').hidden) return;
+  if (S.sessionMasked || $('drawer').hidden) return;
   if (event.key === 'Escape') { event.preventDefault(); closeDrawer(); return; }
   if (event.key !== 'Tab') return;
   const items = [...$('drawer').querySelectorAll('button:not([disabled]), select, textarea, input, [tabindex="0"]')];
@@ -1538,6 +1627,11 @@ function wire() {
       checkSessionSync({ force: true, mask: Boolean(event?.persisted) });
     }
   });
+  window.addEventListener('online', () => {
+    if (S.sessionMasked && S.user && !S.loggingOut) {
+      checkSessionSync({ force: true, mask: true });
+    }
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       S.sessionSyncAt = 0;
@@ -1563,6 +1657,7 @@ function wire() {
   $('orb').addEventListener('click', toggleListening);
   $('composer').addEventListener('submit', event => {
     event.preventDefault();
+    if (S.sessionMasked) return;
     const input = $('textInput');
     const text = input.value;
     // A5, GA6: 녹음 중 보내기 제출 시 음성 인식을 먼저 강제 중단해 중복 전송을 차단한다
