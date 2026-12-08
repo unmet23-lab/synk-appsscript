@@ -576,19 +576,26 @@ export function collectMotifCatalystCascadeIds(events = [], deletedIds = []) {
     for (const ev of list) {
       if (!ev || typeof ev !== 'object' || !MOTIF_CATALYST_CASCADE_KINDS.has(ev.kind) || !ev.id) continue;
       const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
+      // A7 · GA2: payload가 지워진 사건도 불변 메타(ref_proposal_id · ref_draft_id)로 따라간다
+      const proposalId = p.proposal_id || ev.ref_proposal_id || null;
+      const draftId = p.draft_id || ev.ref_draft_id || null;
       let hit = dead.has(ev.id);
       if (ev.kind === 'catalyst_proposed') {
         const sources = Array.isArray(p.source_event_ids) ? p.source_event_ids : [];
         if (!hit && sources.some(id => dead.has(id))) hit = true;
-        if (!hit && p.proposal_id && deadProposals.has(p.proposal_id)) hit = true;
-        if (hit && p.proposal_id && !deadProposals.has(p.proposal_id)) { deadProposals.add(p.proposal_id); changed = true; }
+        if (!hit && proposalId && deadProposals.has(proposalId)) hit = true;
+        // 이미 물리 파기된(purged) 제안 사건은 그 자체로 죽은 제안이다(뒤늦게 도착한 오프라인 파생 사건까지 잡는다)
+        const purgedHere = ev.purged === true || ev.payload === null;
+        if ((hit || purgedHere) && proposalId && !deadProposals.has(proposalId)) { deadProposals.add(proposalId); changed = true; }
       } else {
-        if (!hit && p.proposal_id && deadProposals.has(p.proposal_id)) hit = true;
-        if (!hit && p.draft_id && deadDrafts.has(p.draft_id)) hit = true;
-        if (hit && ev.kind === 'catalyst_draft_generated' && p.draft_id && !deadDrafts.has(p.draft_id)) { deadDrafts.add(p.draft_id); changed = true; }
+        if (!hit && proposalId && deadProposals.has(proposalId)) hit = true;
+        if (!hit && draftId && deadDrafts.has(draftId)) hit = true;
+        if (hit && ev.kind === 'catalyst_draft_generated' && draftId && !deadDrafts.has(draftId)) { deadDrafts.add(draftId); changed = true; }
       }
       if (hit && !dead.has(ev.id)) { dead.add(ev.id); changed = true; }
-      if (hit && !seed.has(ev.id)) out.add(ev.id);
+      // 이미 물리 파기된 제안 사건은 다시 톰스톤할 필요가 없어 결과에서 뺀다(파생 사건만 낸다)
+      const alreadyPurgedProposal = ev.kind === 'catalyst_proposed' && (ev.purged === true || ev.payload === null);
+      if (hit && !seed.has(ev.id) && !alreadyPurgedProposal) out.add(ev.id);
     }
   }
   return [...out];

@@ -60,10 +60,10 @@ export const SOLIO_MOTIF_PHASE3_LIMITS = Object.freeze({
 //   gate.mjs sha256:e1b070d68722fc25
 //   persona.mjs sha256:bd678c89cf5a1db1
 //   explore.mjs sha256:404b8314d022e987
-//   catalyst.mjs sha256:0d859173508d25a3
-//   edu-adapter.mjs sha256:916e2e87754d5227
-//   ledger.mjs sha256:277ec480edfdb8c9
-//   voice-vessel.mjs sha256:b29ab83ebd7236ed
+//   catalyst.mjs sha256:4fd3ef7fb5fa2a46
+//   edu-adapter.mjs sha256:ea84c875cf3f1231
+//   ledger.mjs sha256:4ff0ca20e0fd3966
+//   voice-vessel.mjs sha256:ab3cae935f1adbc9
 const MOTIF_CORE = (() => {
   // ── packages/motif/src/constants.mjs ──
   const __motif_constants = (() => {
@@ -2722,15 +2722,15 @@ function collectEvidence(state) {
 function countRecentCatalystProposals(state, now = new Date().toISOString()) {
   const nowMs = toMs(now) ?? Date.now();
   const proposals = Array.isArray(state?.catalyst?.proposals) ? state.catalyst.proposals : null;
-  if (!proposals) {
-    const stored = Number(state?.catalyst?.weekly_proposed_count);
-    return { count: Number.isFinite(stored) && stored > 0 ? stored : 0, template_ids: [] };
-  }
+  // GA13: 원장 접기가 센 값(근거 삭제로 파기된 catalyst_proposed까지 포함)을 우선 반영해 삭제 뒤 상한 우회를 막는다
+  const storedRaw = Number(state?.catalyst?.weekly_proposed_count);
+  const stored = Number.isFinite(storedRaw) && storedRaw > 0 ? Math.floor(storedRaw) : 0;
+  if (!proposals) return { count: stored, template_ids: [] };
   const recent = proposals.filter(p => {
     const ts = toMs(p?.proposed_at);
     return ts !== null && ts > nowMs - CATALYST_WINDOW_MS && ts <= nowMs + 60_000;
   });
-  return { count: recent.length, template_ids: [...new Set(recent.map(p => p.template_id).filter(Boolean))] };
+  return { count: Math.max(recent.length, stored), template_ids: [...new Set(recent.map(p => p.template_id).filter(Boolean))] };
 }
 
 /**
@@ -2759,8 +2759,10 @@ function generateCatalystProposals({ state, now = new Date().toISOString(), maxC
   // 근거: 고위험 · 민감 원사실 · 금지선과 겹치는 선언은 매칭에서 뺀다
   const evidence = collectEvidence(state).filter(ev => {
     if (ev.sensitivity_tag === 'sensitive_raw' || ev.sensitivity_tag === 'sensitive_derived' || ev.sensitivity_tag === 'third_party') return false;
-    if (HEALTH_SENSITIVE_RAW_RE.test(ev.value)) return false;
-    if (runDeterministicGate({ text: ev.value, channel: 'web_voice', ageStatus }).blocked_high_risk === true) return false;
+    // GA3: NFD 자모 분해 우회를 막도록 NFKC로 정규화한 뒤 검사한다
+    const value = String(ev.value).normalize('NFKC');
+    if (HEALTH_SENSITIVE_RAW_RE.test(value)) return false;
+    if (runDeterministicGate({ text: value, channel: 'in_app', ageStatus }).blocked_high_risk === true) return false;
     if (hitsForbidden(ev.value, forbid)) return false;
     return true;
   });
@@ -2878,6 +2880,11 @@ function buildPrebuiltDraft({ proposal, branchId, state, now = new Date().toISOS
   if (state?.compartment_id === 'company' && !COMPANY_ALLOWED_INTENTS.includes(t.intent_enum)) return { ok: false, code: 'INTENT_NOT_ALLOWED' };
   const b = t.branches.find(x => x.branch_id === branchId);
   if (!b) return { ok: false, code: 'BRANCH_NOT_FOUND' };
+  // GA14: 제안 뒤 새로 생긴 금지선(forbidden_lines · forbid_list · blocked_topics)과 제목 · 템플릿이 겹치면 초안을 만들지 않는다
+  const forbidNow = extractForbiddenKeywords(state);
+  if (hitsForbidden(proposal.title || '', forbidNow) || hitsForbidden(templateCorpus(t), forbidNow)) {
+    return { ok: false, code: 'FORBIDDEN_TOPIC_BLOCKED' };
+  }
 
   const modes = resolveRuleModes(state);
   const h = modes.honorific;
@@ -2925,8 +2932,7 @@ function buildPrebuiltDraft({ proposal, branchId, state, now = new Date().toISOS
   lines.push(CATALYST_TEXT.catalystHumanNotice);
 
   // 금지선 원문 · 핵심어가 섞인 줄은 통째로 뺀다(사람 직접 실행 고지는 고정 문구라 유지)
-  const forbid = extractForbiddenKeywords(state);
-  const safeLines = lines.filter(line => line === CATALYST_TEXT.catalystHumanNotice || !line || !hitsForbidden(line, forbid));
+  const safeLines = lines.filter(line => line === CATALYST_TEXT.catalystHumanNotice || !line || !hitsForbidden(line, forbidNow));
   const body_text = safeLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
   const nowMs = toMs(now) ?? Date.now();
@@ -2998,8 +3004,10 @@ function computeDraftEditMetrics(originalText, editedText) {
 function validateCatalystDraftEdit({ editedText, trialTier = 'T1', ageStatus = 'unknown' } = {}) {
   const text = typeof editedText === 'string' ? editedText : String(editedText ?? '');
   if ([...text].length > CATALYST_DRAFT_MAX_CHARS) return { ok: false, code: 'DRAFT_TOO_LONG' };
-  if (runDeterministicGate({ text, channel: 'web_voice', ageStatus }).blocked_high_risk === true) return { ok: false, code: 'HIGH_RISK_BLOCKED' };
-  if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(text)) return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
+  // GA3: NFD로 자모를 풀어 쓴 우회 입력도 같은 글자로 보고 검사한다
+  const probe = text.normalize('NFKC');
+  if (runDeterministicGate({ text: probe, channel: 'in_app', ageStatus }).blocked_high_risk === true) return { ok: false, code: 'HIGH_RISK_BLOCKED' };
+  if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(probe)) return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
   return { ok: true, text };
 }
   return Object.freeze({ CATALYST_WEEKLY_CAP, CATALYST_DRAFT_MAX_CHARS, CATALYST_L4_EDIT_RATIO_MAX, CATALYST_WINDOW_MS, CATALYST_TEXT, CATALYST_PLACEHOLDERS, PUBLIC_DEMAND_CATALOG, getCatalystTemplate, isCatalystGuarded, extractForbiddenKeywords, countRecentCatalystProposals, generateCatalystProposals, buildPrebuiltDraft, computeDraftEditMetrics, validateCatalystDraftEdit });
@@ -3244,7 +3252,8 @@ function selectStrataRecommendations({
   if (vessel !== 'education') {
     return { allowed: false, reason: 'STRATA_EDUCATION_ONLY', items: [] };
   }
-  const targetLevel = Math.max(1, Math.min(6, Number(topikLevel) || 1));
+  // A11: 소수 급수(예: 2.9)는 내려 정수 급수로 본다
+  const targetLevel = Math.max(1, Math.min(6, Math.floor(Number(topikLevel) || 1)));
   const nodes = Array.isArray(strataMap?.nodes) ? strataMap.nodes : [];
   const edges = Array.isArray(strataMap?.edges) ? strataMap.edges : [];
   const byId = new Map(nodes.filter(n => n && typeof n.id === 'string').map(n => [n.id, n]));
@@ -3271,7 +3280,8 @@ function selectStrataRecommendations({
     if (placed.has(id) || mastered.has(id) || visiting.has(id)) return;
     visiting.add(id);
     for (const pre of prereqsOf.get(id) || []) {
-      if (!mastered.has(pre)) place(pre, 'prerequisite', id);
+      // A11: 선행 노드 승격도 현재 급수 대역(fits) 안에 들 때만 올린다
+      if (!mastered.has(pre) && fits(byId.get(pre))) place(pre, 'prerequisite', id);
     }
     visiting.delete(id);
     if (placed.has(id)) return;
@@ -3323,6 +3333,17 @@ function selectStrataRecommendations({
 
 
 
+const CATALYST_REF_KINDS = new Set([
+  'catalyst_proposed',
+  'catalyst_accepted',
+  'catalyst_draft_generated',
+  'catalyst_draft_edited',
+  'catalyst_used',
+  'catalyst_dismissed',
+]);
+const REF_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
+const safeRefId = v => (typeof v === 'string' && REF_ID_RE.test(v) ? v : null);
+
 function createEvent({
   id,
   ts,
@@ -3333,10 +3354,16 @@ function createEvent({
   memory_version = 1,
   wipe_epoch = 0,
   source_personal_event_id = null,
+  ref_proposal_id = null,
+  ref_draft_id = null,
   payload = {},
 }) {
   if (!id || typeof id !== 'string') throw new TypeError('Event id is required');
   if (!kind || typeof kind !== 'string') throw new TypeError('Event kind is required');
+  // A7 · GA2: 촉매 사건은 payload가 물리 제거된 뒤에도 연쇄 파기를 따라갈 수 있게 불투명 ID 메타만 따로 싣는다(사용자 글 0바이트)
+  const isCatalyst = CATALYST_REF_KINDS.has(kind);
+  const refProposal = isCatalyst ? safeRefId(ref_proposal_id) || safeRefId(payload?.proposal_id) : null;
+  const refDraft = isCatalyst ? safeRefId(ref_draft_id) || safeRefId(payload?.draft_id) : null;
   return {
     id,
     ts: ts || new Date().toISOString(),
@@ -3347,6 +3374,8 @@ function createEvent({
     memory_version: Number(memory_version) || 1,
     wipe_epoch: Number(wipe_epoch) || 0,
     ...(source_personal_event_id ? { source_personal_event_id } : {}),
+    ...(refProposal ? { ref_proposal_id: refProposal } : {}),
+    ...(refDraft ? { ref_draft_id: refDraft } : {}),
     payload: payload && typeof payload === 'object' ? payload : {},
   };
 }
@@ -3436,19 +3465,26 @@ function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
     for (const ev of list) {
       if (!ev || typeof ev !== 'object' || !CATALYST_CASCADE_KINDS.has(ev.kind) || !ev.id) continue;
       const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
+      // A7 · GA2: payload가 지워진 사건도 불변 메타(ref_proposal_id · ref_draft_id)로 따라간다
+      const proposalId = p.proposal_id || ev.ref_proposal_id || null;
+      const draftId = p.draft_id || ev.ref_draft_id || null;
       let hit = dead.has(ev.id);
       if (ev.kind === 'catalyst_proposed') {
         const sources = Array.isArray(p.source_event_ids) ? p.source_event_ids : [];
         if (!hit && sources.some(id => dead.has(id))) hit = true;
-        if (!hit && p.proposal_id && deadProposals.has(p.proposal_id)) hit = true;
-        if (hit && p.proposal_id && !deadProposals.has(p.proposal_id)) { deadProposals.add(p.proposal_id); changed = true; }
+        if (!hit && proposalId && deadProposals.has(proposalId)) hit = true;
+        // 이미 물리 파기된(purged) 제안 사건은 그 자체로 죽은 제안이다(뒤늦게 도착한 오프라인 파생 사건까지 잡는다)
+        const purgedHere = ev.purged === true || ev.payload === null;
+        if ((hit || purgedHere) && proposalId && !deadProposals.has(proposalId)) { deadProposals.add(proposalId); changed = true; }
       } else {
-        if (!hit && p.proposal_id && deadProposals.has(p.proposal_id)) hit = true;
-        if (!hit && p.draft_id && deadDrafts.has(p.draft_id)) hit = true;
-        if (hit && ev.kind === 'catalyst_draft_generated' && p.draft_id && !deadDrafts.has(p.draft_id)) { deadDrafts.add(p.draft_id); changed = true; }
+        if (!hit && proposalId && deadProposals.has(proposalId)) hit = true;
+        if (!hit && draftId && deadDrafts.has(draftId)) hit = true;
+        if (hit && ev.kind === 'catalyst_draft_generated' && draftId && !deadDrafts.has(draftId)) { deadDrafts.add(draftId); changed = true; }
       }
       if (hit && !dead.has(ev.id)) { dead.add(ev.id); changed = true; }
-      if (hit && !seed.has(ev.id)) out.add(ev.id);
+      // 이미 물리 파기된 제안 사건은 다시 톰스톤할 필요가 없어 결과에서 뺀다(파생 사건만 낸다)
+      const alreadyPurgedProposal = ev.kind === 'catalyst_proposed' && (ev.purged === true || ev.payload === null);
+      if (hit && !seed.has(ev.id) && !alreadyPurgedProposal) out.add(ev.id);
     }
   }
   return [...out];
@@ -3775,10 +3811,166 @@ function foldLedger(
     cur.last_at = ts || cur.last_at;
     l4ByTemplate.set(proposal.template_id, cur);
   };
+  // GA11: 의존 대상이 아직 접히지 않은 촉매 사건 대기열 · GA12: 같은 (proposal_id, branch_id) 보조 초안 → 정본 초안
+  const parkedCatalyst = [];
+  const draftAlias = new Map();
+  // GA13: 현재 에포크의 제안 시각(개별 삭제로 파기된 제안 포함, proposal_id 기준 1건)
+  const weeklyProposedTs = new Map();
   const resetCatalyst = () => {
     state.catalyst = createEmptyCatalystState();
     catalystEditRatios.length = 0;
     l4ByTemplate.clear();
+    parkedCatalyst.length = 0;
+    draftAlias.clear();
+    weeklyProposedTs.clear();
+  };
+  const findProposal = id => state.catalyst.proposals.find(x => x.proposal_id === id) || null;
+  const resolveDraft = (proposalId, draftId) => {
+    const canonical = draftAlias.get(draftId) || draftId;
+    return state.catalyst.active_drafts.find(d => d.draft_id === canonical && d.proposal_id === proposalId) || null;
+  };
+  const storedMetricOk = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+  /**
+   * 촉매 사건 1건을 접는다. 의존 대상(제안 · 초안)이 아직 없으면 false(미룸), 반영했거나 영구히 무시할 사건이면 true.
+   * 유효 변경이 일어나면 memory_version을 올린다(CA8).
+   */
+  const applyCatalystEvent = (cev, p) => {
+    switch (cev.kind) {
+      case 'catalyst_proposed': {
+        if (!p.proposal_id || !p.template_id) return true;
+        if (findProposal(p.proposal_id)) return true;
+        const sources = Array.isArray(p.source_event_ids) ? p.source_event_ids.filter(id => typeof id === 'string') : [];
+        state.catalyst.proposals.push({
+          proposal_id: p.proposal_id,
+          template_id: p.template_id,
+          intent_enum: p.intent_enum || null,
+          title: p.title || '',
+          reason_line: p.reason_line || '',
+          source_event_ids: sources,
+          branches: Array.isArray(p.branches) ? p.branches : [],
+          estimated_time_min: Number.isFinite(Number(p.estimated_time_min)) ? Number(p.estimated_time_min) : null,
+          estimated_cost_note: p.estimated_cost_note || '',
+          done_criteria: p.done_criteria || '',
+          status: 'proposed',
+          accepted_branch_id: null,
+          proposed_at: cev.ts,
+          event_id: cev.id,
+        });
+        state.catalyst.funnel.proposed += 1;
+        state.memory_version += 1;
+        return true;
+      }
+      case 'catalyst_accepted': {
+        const prop = findProposal(p.proposal_id);
+        if (!prop) return !p.proposal_id;
+        if (prop.status === 'dismissed') return true;
+        prop.status = prop.status === 'proposed' ? 'accepted' : prop.status;
+        prop.accepted_branch_id = p.branch_id || prop.accepted_branch_id;
+        state.catalyst.funnel.accepted += 1;
+        state.memory_version += 1;
+        return true;
+      }
+      case 'catalyst_draft_generated': {
+        const prop = findProposal(p.proposal_id);
+        if (!prop) return !p.proposal_id;
+        if (prop.status === 'dismissed' || !p.draft_id || typeof p.draft_text !== 'string') return true;
+        if (state.catalyst.active_drafts.some(d => d.draft_id === p.draft_id) || draftAlias.has(p.draft_id)) return true;
+        const branchId = p.branch_id || prop.accepted_branch_id || null;
+        // GA12: 두 기기가 같은 갈래 초안을 따로 만들었으면 먼저 접힌 1개를 정본으로 두고 나머지는 별칭으로만 잇는다
+        const twin = branchId ? state.catalyst.active_drafts.find(d => d.proposal_id === p.proposal_id && d.branch_id === branchId) : null;
+        if (twin) { draftAlias.set(p.draft_id, twin.draft_id); return true; }
+        state.catalyst.active_drafts.push({
+          draft_id: p.draft_id,
+          proposal_id: p.proposal_id,
+          template_id: prop.template_id,
+          branch_id: branchId,
+          title: p.draft_title || prop.title,
+          original_text: p.draft_text,
+          text: p.draft_text,
+          edits: [],
+          used: false,
+          generated_at: cev.ts,
+          event_id: cev.id,
+        });
+        if (prop.status === 'proposed' || prop.status === 'accepted') prop.status = 'drafted';
+        state.catalyst.funnel.draft_generated += 1;
+        state.memory_version += 1;
+        return true;
+      }
+      case 'catalyst_draft_edited': {
+        const draft = resolveDraft(p.proposal_id, p.draft_id);
+        if (!draft) {
+          const prop = findProposal(p.proposal_id);
+          return !p.proposal_id || !p.draft_id || prop?.status === 'dismissed';
+        }
+        // CA5: 저장된 수정 거리가 있으면 그대로 쓰고(0..1 클램핑), 없을 때만 다시 계산한다
+        const stored = storedMetricOk(p.edit_distance) && storedMetricOk(p.edit_ratio)
+          ? { edit_distance: Math.max(0, Number(p.edit_distance)), edit_ratio: Math.min(1, Math.max(0, Number(p.edit_ratio))) }
+          : null;
+        let metrics;
+        if (typeof p.edited_text === 'string') {
+          // A4 · CA6 · GA3: T1에서는 건강 원사실이 든 수정본을 접지 않는다(NFD 자모 분해 우회도 NFKC로 정규화해 검사)
+          if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(p.edited_text.normalize('NFKC'))) return true;
+          metrics = stored || computeDraftEditMetrics(draft.original_text, p.edited_text);
+          draft.text = p.edited_text;
+        } else if (p.compressed === true && stored) {
+          metrics = stored;
+        } else {
+          return true;
+        }
+        draft.edits.push({ event_id: cev.id, ts: cev.ts, edit_distance: metrics.edit_distance, edit_ratio: metrics.edit_ratio, ...(p.compressed === true ? { compressed: true } : {}) });
+        if (draft.edits.length > 10) draft.edits = draft.edits.slice(-10);
+        catalystEditRatios.push(metrics.edit_ratio);
+        state.catalyst.funnel.edited += 1;
+        state.memory_version += 1;
+        if (metrics.edit_ratio <= CATALYST_L4_EDIT_RATIO_MAX) {
+          bumpL4(findProposal(draft.proposal_id), cev.id, cev.ts, 1, 'low_edit_count');
+        }
+        return true;
+      }
+      case 'catalyst_used': {
+        if (p.human_confirmed !== true) return true;
+        const prop = findProposal(p.proposal_id);
+        const draft = resolveDraft(p.proposal_id, p.draft_id);
+        if (!draft || !prop) return !p.proposal_id || !p.draft_id || prop?.status === 'dismissed';
+        if (draft.used) return true;
+        draft.used = true;
+        draft.used_at = cev.ts;
+        prop.status = 'used';
+        state.catalyst.funnel.used += 1;
+        state.memory_version += 1;
+        bumpL4(prop, cev.id, cev.ts, 2, 'used_count');
+        return true;
+      }
+      case 'catalyst_dismissed': {
+        const prop = findProposal(p.proposal_id);
+        if (!prop) return !p.proposal_id;
+        if (prop.status === 'used' || prop.status === 'dismissed') return true;
+        prop.status = 'dismissed';
+        prop.dismissed_at = cev.ts;
+        // A6: 기각된 제안의 초안은 즉시 활성 목록에서 뺀다
+        state.catalyst.active_drafts = state.catalyst.active_drafts.filter(d => d.proposal_id !== p.proposal_id);
+        state.catalyst.funnel.dismissed += 1;
+        state.memory_version += 1;
+        return true;
+      }
+      default:
+        return true;
+    }
+  };
+  const drainParkedCatalyst = () => {
+    let progressed = true;
+    while (progressed && parkedCatalyst.length) {
+      progressed = false;
+      for (let k = 0; k < parkedCatalyst.length; k++) {
+        const item = parkedCatalyst[k];
+        if (applyCatalystEvent(item.ev, item.p)) {
+          parkedCatalyst.splice(k, 1);
+          k--;
+          progressed = true;
+        }
+      }
+    }
   };
 
   // finalWipeIndex 이후 사건부터 순차 접기
@@ -3789,6 +3981,12 @@ function foldLedger(
     if (!ev || typeof ev !== 'object') continue;
     if (ev.subject_id && ev.subject_id !== subjectId) continue;
     if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
+
+    // GA13: 현재 에포크의 제안은 개별 삭제로 파기됐어도 주간 상한 집계에 남긴다(통째 삭제 · 만 14세 미만 파기에서만 초기화)
+    if (ev.kind === 'catalyst_proposed') {
+      const key = ev.payload?.proposal_id || ev.ref_proposal_id || ev.id;
+      if (key && !weeklyProposedTs.has(key)) weeklyProposedTs.set(key, ev.ts);
+    }
 
     if (ev.kind === 'compacted_checkpoint') {
       // 압축된 (삭제 대상) 판 번호 증가분은 순서와 무관한 합이므로 앵커에서 한 번에 복원한다.
@@ -3911,9 +4109,14 @@ function foldLedger(
     }
 
     // D1/GD4/GD5: 삭제된 본문 사건을 건너뛰더라도 과거 판 번호·confirm_seq 단조 증가분을 유지해 캐시 충돌 및 후속 CAS 붕괴를 방지!
-    if (catalystCascade.has(ev.id)) continue;
+    if (catalystCascade.has(ev.id)) {
+      // CA8: 파기된 촉매 사건도 판 번호 단조 증가를 지킨다
+      state.memory_version += 1;
+      continue;
+    }
     if (ev.purged === true || deletedIds.has(ev.id) || ev.payload === null) {
-      if (deletedIds.has(ev.id)) {
+      if (CATALYST_REF_KINDS.has(ev.kind)) state.memory_version += 1;
+      else if (deletedIds.has(ev.id)) {
         if (VERSION_BUMPING_KINDS.has(ev.kind)) state.memory_version += 1;
         if (CONFIRM_SEQ_BUMPING_KINDS.has(ev.kind) || (ev.kind === 'category_switched' && ev.payload?.mode !== 'B')) {
           state.persona.confirm_seq += 1;
@@ -4468,98 +4671,15 @@ function foldLedger(
       }
 
       // ── 3단계 5단계 선제적 촉매 4단계 퍼널(CA12 · GA13) ──
-      case 'catalyst_proposed': {
-        if (!p.proposal_id || !p.template_id) break;
-        if (state.catalyst.proposals.some(x => x.proposal_id === p.proposal_id)) break;
-        const sources = Array.isArray(p.source_event_ids) ? p.source_event_ids.filter(id => typeof id === 'string') : [];
-        state.catalyst.proposals.push({
-          proposal_id: p.proposal_id,
-          template_id: p.template_id,
-          intent_enum: p.intent_enum || null,
-          title: p.title || '',
-          reason_line: p.reason_line || '',
-          source_event_ids: sources,
-          branches: Array.isArray(p.branches) ? p.branches : [],
-          estimated_time_min: Number.isFinite(Number(p.estimated_time_min)) ? Number(p.estimated_time_min) : null,
-          estimated_cost_note: p.estimated_cost_note || '',
-          done_criteria: p.done_criteria || '',
-          status: 'proposed',
-          accepted_branch_id: null,
-          proposed_at: ev.ts,
-          event_id: ev.id,
-        });
-        state.catalyst.funnel.proposed += 1;
-        break;
-      }
-
-      case 'catalyst_accepted': {
-        const prop = state.catalyst.proposals.find(x => x.proposal_id === p.proposal_id);
-        if (!prop || prop.status === 'dismissed') break;
-        prop.status = prop.status === 'proposed' ? 'accepted' : prop.status;
-        prop.accepted_branch_id = p.branch_id || prop.accepted_branch_id;
-        state.catalyst.funnel.accepted += 1;
-        break;
-      }
-
-      case 'catalyst_draft_generated': {
-        const prop = state.catalyst.proposals.find(x => x.proposal_id === p.proposal_id);
-        if (!prop || prop.status === 'dismissed' || !p.draft_id || typeof p.draft_text !== 'string') break;
-        if (state.catalyst.active_drafts.some(d => d.draft_id === p.draft_id)) break;
-        state.catalyst.active_drafts.push({
-          draft_id: p.draft_id,
-          proposal_id: p.proposal_id,
-          template_id: prop.template_id,
-          branch_id: p.branch_id || prop.accepted_branch_id || null,
-          title: p.draft_title || prop.title,
-          original_text: p.draft_text,
-          text: p.draft_text,
-          edits: [],
-          used: false,
-          generated_at: ev.ts,
-          event_id: ev.id,
-        });
-        if (prop.status === 'proposed' || prop.status === 'accepted') prop.status = 'drafted';
-        state.catalyst.funnel.draft_generated += 1;
-        break;
-      }
-
-      case 'catalyst_draft_edited': {
-        const draft = state.catalyst.active_drafts.find(d => d.draft_id === p.draft_id && d.proposal_id === p.proposal_id);
-        if (!draft || typeof p.edited_text !== 'string') break;
-        // A4 · CA6: T1에서는 건강 원사실이 든 수정본을 접지 않는다(저장 전 검증의 이중 방어)
-        if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(p.edited_text)) break;
-        const metrics = computeDraftEditMetrics(draft.original_text, p.edited_text);
-        draft.text = p.edited_text;
-        draft.edits.push({ event_id: ev.id, ts: ev.ts, edit_distance: metrics.edit_distance, edit_ratio: metrics.edit_ratio });
-        if (draft.edits.length > 10) draft.edits = draft.edits.slice(-10);
-        catalystEditRatios.push(metrics.edit_ratio);
-        state.catalyst.funnel.edited += 1;
-        if (metrics.edit_ratio <= CATALYST_L4_EDIT_RATIO_MAX) {
-          const prop = state.catalyst.proposals.find(x => x.proposal_id === p.proposal_id);
-          bumpL4(prop, ev.id, ev.ts, 1, 'low_edit_count');
-        }
-        break;
-      }
-
-      case 'catalyst_used': {
-        if (p.human_confirmed !== true) break;
-        const draft = state.catalyst.active_drafts.find(d => d.draft_id === p.draft_id && d.proposal_id === p.proposal_id);
-        const prop = state.catalyst.proposals.find(x => x.proposal_id === p.proposal_id);
-        if (!draft || !prop || draft.used) break;
-        draft.used = true;
-        draft.used_at = ev.ts;
-        prop.status = 'used';
-        state.catalyst.funnel.used += 1;
-        bumpL4(prop, ev.id, ev.ts, 2, 'used_count');
-        break;
-      }
-
+      // GA11: 의존 대상(제안 · 초안)이 아직 없으면 같은 에포크 안에서 대상이 접힐 때까지 미뤄 둔다(기기 시계 역전 내성)
+      case 'catalyst_proposed':
+      case 'catalyst_accepted':
+      case 'catalyst_draft_generated':
+      case 'catalyst_draft_edited':
+      case 'catalyst_used':
       case 'catalyst_dismissed': {
-        const prop = state.catalyst.proposals.find(x => x.proposal_id === p.proposal_id);
-        if (!prop || prop.status === 'used' || prop.status === 'dismissed') break;
-        prop.status = 'dismissed';
-        prop.dismissed_at = ev.ts;
-        state.catalyst.funnel.dismissed += 1;
+        if (applyCatalystEvent(ev, p)) drainParkedCatalyst();
+        else parkedCatalyst.push({ ev, p });
         break;
       }
 
@@ -4583,8 +4703,9 @@ function foldLedger(
   // 촉매 요약: 최근 7일 제안 수(기각 · 사용 포함), 상한 도달, 평균 수정 비율, L4 강점
   const foldNowMs = Date.parse(now);
   const weekRef = Number.isFinite(foldNowMs) ? foldNowMs : Date.now();
-  state.catalyst.weekly_proposed_count = state.catalyst.proposals.filter(x => {
-    const ts = Date.parse(x.proposed_at);
+  // GA13: 개별 삭제로 파기된 현재 에포크 제안까지 센다(원본 삭제 뒤 같은 주 상한 우회 차단)
+  state.catalyst.weekly_proposed_count = [...weeklyProposedTs.values()].filter(t => {
+    const ts = Date.parse(t);
     return Number.isFinite(ts) && ts > weekRef - CATALYST_WINDOW_MS && ts <= weekRef + 60_000;
   }).length;
   state.catalyst.weekly_cap_reached = state.catalyst.weekly_proposed_count >= CATALYST_WEEKLY_CAP;
@@ -4815,15 +4936,24 @@ function evaluateVoiceUtterance({
   ephemeral = false,
   state = null,
 } = {}) {
-  void state;
   const clean = normalizeText(text);
   const isVoice = inputMode === 'voice';
   let confidence_unavailable = false;
   let effectiveConfidence = 1;
+  let negativeConfidence = false;
   if (isVoice) {
-    if (confidence == null || Number.isNaN(Number(confidence)) || Number(confidence) === 0) {
+    // A4 · A9 · CA4: 생략 · 빈 문자열 · NaN · 0(Safari)만 0.70으로 정규화하고, 음수는 깨진 값이라 재확인을 강제한다
+    if (
+      confidence === null || confidence === undefined
+      || (typeof confidence === 'string' && confidence.trim() === '')
+      || Number.isNaN(Number(confidence))
+      || Number(confidence) === 0
+    ) {
       confidence_unavailable = true;
       effectiveConfidence = VOICE_THRESHOLDS.UNAVAILABLE_FALLBACK;
+    } else if (Number(confidence) < 0) {
+      negativeConfidence = true;
+      effectiveConfidence = 0;
     } else {
       effectiveConfidence = Math.max(0, Math.min(1, Number(confidence)));
     }
@@ -4840,7 +4970,7 @@ function evaluateVoiceUtterance({
     prompt: null,
   };
 
-  if (isVoice && effectiveConfidence > 0 && effectiveConfidence < VOICE_THRESHOLDS.NORMAL_CONFIDENCE) {
+  if (isVoice && (negativeConfidence || effectiveConfidence < VOICE_THRESHOLDS.NORMAL_CONFIDENCE)) {
     return { ...base, action: 'reconfirm', reason: 'LOW_CONFIDENCE', store_allowed: false, prompt: VOICE_TEXT.reconfirmLowConfidence };
   }
   if (isVoice && (backgroundNoise === true || (BROADCAST_STYLE_RE.test(clean) && [...clean].length >= 180))) {
@@ -4872,7 +5002,63 @@ function evaluateVoiceUtterance({
       ],
     };
   }
+  // A2 · CA2 · GA9: 지금 저장된 선언(state.universal_core)과 다른 값으로 바꾸는 발화는 1탭 확인 전 0바이트
+  if (ephemeral !== true && state && typeof state === 'object') {
+    const overwrite = findCoreDeclarationOverwrite({ text: clean, state });
+    if (overwrite) {
+      return {
+        ...base,
+        action: 'confirm_high_impact',
+        reason: 'HIGH_IMPACT_REQUIRES_TAP',
+        store_allowed: false,
+        events_to_append: [],
+        high_impact_intent: 'overwrite_core_declaration',
+        meets_high_impact_confidence: effectiveConfidence >= VOICE_THRESHOLDS.HIGH_IMPACT_CONFIDENCE,
+        pending_action: {
+          type: 'overwrite_core_declaration',
+          kind: 'overwrite_core_declaration',
+          intents: ['overwrite_core_declaration'],
+          slot_key: overwrite.slot_key,
+          value: overwrite.value,
+          requires: 'confirm_voice_action',
+        },
+        confirmation_prompt: VOICE_TEXT.confirmPromptOverwrite,
+        prompt: VOICE_TEXT.confirmPromptOverwrite,
+        choices: [
+          { id: 'confirm', label: VOICE_TEXT.voiceConfirmYes },
+          { id: 'cancel', label: VOICE_TEXT.voiceConfirmNo },
+        ],
+      };
+    }
+  }
   return { ...base, action: 'proceed', reason: null, store_allowed: ephemeral !== true };
+}
+
+/**
+ * 발화에서 뽑힌 core_declared가 이미 다른 값으로 저장된 슬롯을 덮어쓰는지 확인한다(첫 번째 충돌만 돌려준다).
+ */
+function findCoreDeclarationOverwrite({ text, state }) {
+  const core = state?.universal_core && typeof state.universal_core === 'object' ? state.universal_core : null;
+  if (!core) return null;
+  const decl = extractTurnMemoryDeclarations({
+    text,
+    compartmentId: state.compartment_id,
+    ageStatus: state.age_status || 'unknown',
+    trialTier: state.trial_tier || 'T1',
+    now: '1970-01-01T00:00:00.000Z',
+    idGen: tag => `probe-${tag}`,
+    subjectId: state.subject_id,
+  });
+  for (const ev of decl.events) {
+    if (ev.kind !== 'core_declared') continue;
+    const slotKey = ev.payload?.slot_key;
+    const existing = slotKey ? core[slotKey] : null;
+    const prev = existing && typeof existing === 'object' ? existing.value : existing;
+    if (typeof prev === 'string' && prev.trim() && normalizeText(prev) !== normalizeText(ev.payload.value)) {
+      return { slot_key: slotKey, value: ev.payload.value };
+    }
+  }
+  return null;
 }
 
 const REALTIME_RULES = Object.freeze([
@@ -4898,9 +5084,17 @@ function detectUnverifiedRealtimeFactQuery(text) {
  * 월 예산 3구간 모델 티어(CA5 · GA6). 안전 게이트 응답은 예산 컷오프와 무관하게 늘 결정론적 고정 안내로 나간다.
  */
 function resolveModelTier({ budgetState = {}, categoryId = 'neutral_default', highRiskGate = null } = {}) {
-  const b = budgetState && typeof budgetState === 'object' ? budgetState : {};
-  const rawSpent = b.monthlySpentKrw ?? b.monthly_spent_krw ?? b.spentKrw ?? b.spent_krw ?? b.spent ?? 0;
-  const spent = Number.isFinite(Number(rawSpent)) ? Math.max(0, Number(rawSpent)) : 0;
+  const safetyGated = !!(highRiskGate && (highRiskGate.blocked_high_risk === true || highRiskGate.caution_mode === true));
+  const b = budgetState && typeof budgetState === 'object' && !Array.isArray(budgetState) ? budgetState : {};
+  // CA3: 예산 상태는 0 이상 유한 숫자가 명시돼 있을 때만 믿는다(빈 객체 · 누락 · NaN · 음수 · 문자열은 fail-closed)
+  const rawSpent = [b.monthlySpentKrw, b.monthly_spent_krw, b.spentKrw, b.spent_krw, b.spent].find(v => v !== undefined && v !== null);
+  if (typeof rawSpent !== 'number' || !Number.isFinite(rawSpent) || rawSpent < 0) {
+    if (safetyGated) {
+      return { tier: 'safety_fixed', budget_tier: 'deterministic_only', llm_eligible: false, safety_gate_exempt: true, budget_invalid: true, spent_krw: null };
+    }
+    return { tier: 'deterministic_only', budget_tier: 'deterministic_only', llm_eligible: false, safety_gate_exempt: false, budget_invalid: true, spent_krw: null };
+  }
+  const spent = rawSpent;
   let tier;
   let llm_eligible;
   if (spent < VOICE_THRESHOLDS.BUDGET_SOFT_KRW) {
@@ -4913,7 +5107,6 @@ function resolveModelTier({ budgetState = {}, categoryId = 'neutral_default', hi
     tier = 'deterministic_only';
     llm_eligible = false;
   }
-  const safetyGated = !!(highRiskGate && (highRiskGate.blocked_high_risk === true || highRiskGate.caution_mode === true));
   if (safetyGated) {
     return { tier: 'safety_fixed', budget_tier: tier, llm_eligible: false, safety_gate_exempt: true, spent_krw: spent };
   }
@@ -4921,7 +5114,10 @@ function resolveModelTier({ budgetState = {}, categoryId = 'neutral_default', hi
 }
 
 // ── 자연 발화 기억 선언 추출(보수적) ──
-const PREF_CUE_RE = /(?:앞으로|항상|늘|매번|좋겠|좋아요|좋아|원해|선호|해\s*줘|해줘|해\s*주세요|부탁|주면\s*좋)/u;
+// A2 · CA2 · GA9: 영구 선언은 지속 의도(앞으로 · 항상 · 늘 · 기본으로 · 매번 등)가 있을 때만 뽑는다
+const PREF_CUE_RE = /(?:앞으로|항상|(?:^|\s)늘(?=\s)|기본으로|기본값으로|매번|언제나|평소에|늘상|계속\s*(?:그렇게|이렇게))/u;
+// 일회성 요청(이 문장만 · 이번만 · 지금만)은 지속 단서가 섞여도 영구 선언으로 만들지 않는다
+const ONE_OFF_RE = /(?:이\s*(?:문장|문단|글|답변|질문|부분|건)\s*만|이번\s*(?:만|에만|한\s*번만)|지금만|이것만|이거만|요것만|여기만|딱\s*한\s*번만|한\s*번만)/u;
 const DECL_RULES = Object.freeze([
   Object.freeze({ slot: 'answer_length', re: /(?:짧게|간결하게|핵심만)/u, value: '짧고 간결하게', needsCue: true }),
   Object.freeze({ slot: 'answer_length', re: /(?:자세히|길게|풀어서)\s*(?:설명|답|말|알려)/u, value: '자세히 풀어서', needsCue: true }),
@@ -4948,23 +5144,26 @@ function extractTurnMemoryDeclarations({
   now = new Date().toISOString(),
   idGen = null,
   subjectId = 'local-subject',
+  wipeEpoch = 0,
 } = {}) {
   const clean = normalizeText(text);
   const out = { events: [], event_labels: [], summary_items: [], blocked_sensitive_raw: false };
+  const epoch = Number(wipeEpoch) || 0;
   if (!clean) return out;
   if (ageStatus === 'minor_under_14') return out;
   const compartment = compartmentId === 'company' ? 'company' : 'personal';
   const nowMs = Date.parse(now) || Date.now();
   const gen = makeIdGen(idGen, nowMs);
   const push = (kind, payload, sensitivity_tag, summary) => {
-    out.events.push(createEvent({ id: gen(kind), ts: now, kind, subject_id: subjectId, compartment_id: compartment, sensitivity_tag, payload }));
+    out.events.push(createEvent({ id: gen(kind), ts: now, kind, subject_id: subjectId, compartment_id: compartment, sensitivity_tag, wipe_epoch: epoch, payload }));
     out.event_labels.push(summary || null);
     if (summary && !out.summary_items.includes(summary)) out.summary_items.push(summary);
   };
 
-  // 안전 제외 경계(개인 칸 전용, 탈민감 L2)
-  const boundary = compartment === 'personal' ? extractSafeBoundary(clean) : null;
-  if (boundary) push('safe_boundary_added', { code: boundary.code, text: boundary.text }, 'daily_taste', boundary.text);
+  // A5: 안전 제외 경계는 칸과 무관하게 먼저 판정한다. 개인 칸은 탈민감 L2만 남기고,
+  //     회사 칸은 원문 금지선(forbid_list)으로 떨어지지 않게 아무것도 저장하지 않는다.
+  const boundary = extractSafeBoundary(clean);
+  if (boundary && compartment === 'personal') push('safe_boundary_added', { code: boundary.code, text: boundary.text }, 'daily_taste', boundary.text);
 
   if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(clean)) {
     out.blocked_sensitive_raw = true;
@@ -4973,7 +5172,7 @@ function extractTurnMemoryDeclarations({
   // 고위험 발화에서는 경계 외 어떤 선언도 뽑지 않는다
   if (runDeterministicGate({ text: clean, channel: 'in_app', ageStatus }).blocked_high_risk) return out;
 
-  const hasCue = PREF_CUE_RE.test(clean);
+  const hasCue = PREF_CUE_RE.test(clean) && !ONE_OFF_RE.test(clean);
   const seenSlots = new Set();
   for (const rule of DECL_RULES) {
     if (seenSlots.has(rule.slot)) continue;
@@ -4983,7 +5182,7 @@ function extractTurnMemoryDeclarations({
     push('core_declared', { slot_key: rule.slot, value: rule.value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', `${humanSlotLabel(rule.slot)} 선호`);
   }
 
-  const rec = RECURRING_RE.exec(clean);
+  const rec = ONE_OFF_RE.test(clean) ? null : RECURRING_RE.exec(clean);
   if (rec) {
     const value = `${rec[1]} ${rec[2].trim()}`.slice(0, 60);
     push('core_declared', { slot_key: 'recurring_tasks', value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', humanSlotLabel('recurring_tasks'));
@@ -5091,11 +5290,34 @@ function processOneTapVoiceTurn({
     weekly_card: null,
   };
   const block = reason => { if (!result.llm_block_reasons.includes(reason)) result.llm_block_reasons.push(reason); };
+  const wipeEpoch = Number(st.wipe_epoch) || 0;
+  const sealed = st.e2e_sealed_local_only === true;
+  // A1 · CA7 · GA8: E2E 봉인 칸은 코어 단계에서 0바이트 저장을 강제한다(어느 경로로 돌아가든 마지막에 한 번 더 잠근다)
+  const finalize = r => {
+    if (sealed) {
+      r.llm_allowed = false;
+      block('e2e_sealed_local_only');
+      r.store_allowed = false;
+      r.events_to_append = [];
+      r.memory_receipt = null;
+    }
+    return r;
+  };
+  const under14PendingEvent = () => createEvent({
+    id: makeIdGen(idGen, Date.parse(now) || Date.now())('under14'),
+    ts: now,
+    kind: 'under_14_pending',
+    subject_id: st.subject_id,
+    compartment_id: st.compartment_id,
+    sensitivity_tag: null,
+    wipe_epoch: wipeEpoch,
+    payload: { source: 'voice_turn' },
+  });
 
   // 1) 동결 · 유예 · 격리 최우선 가드(A2 · GA5)
   const guard = GUARD_FLAGS.find(f => !!st[f]);
   if (guard) {
-    const gate = runDeterministicGate({ text: clean, channel: 'web_voice', ageStatus });
+    const gate = runDeterministicGate({ text: clean, channel: 'in_app', ageStatus });
     result.action = 'guarded';
     result.reason = guard.toUpperCase();
     result.store_allowed = false;
@@ -5106,14 +5328,68 @@ function processOneTapVoiceTurn({
     result.safety_notice = gate.blocked_high_risk ? gate.safety_notice : null;
     const lockLine = guard === 'pending_under_14_confirm' ? VOICE_TEXT.under14ConfirmPrompt : VOICE_TEXT.errLocked;
     result.reply_text = sanitizeReply(gate.blocked_high_risk ? `${gate.safety_notice} ${lockLine}` : lockLine);
-    return result;
+    return finalize(result);
   }
 
-  // 2) 음성 안전 관문
+  // 2) 음성 안전 관문 + 고위험 코드 게이트(A3 · CA1 · GA7: 위기 안내는 재확인 · 1탭 확인 · 이번만 대화 차단보다 먼저)
   const voice = evaluateVoiceUtterance({ text: clean, inputMode, confidence, backgroundNoise, ephemeral: isEphemeral, state: st });
   result.voice = voice;
   result.under_14_detected = voice.under_14_detected === true;
-  if (voice.action === 'reconfirm' || voice.action === 'confirm_high_impact' || voice.action === 'ephemeral_blocked_mutation') {
+  const gate = runDeterministicGate({ text: clean, channel: 'in_app', ageStatus });
+  result.gate = gate;
+  const voiceInterrupts = voice.action === 'reconfirm' || voice.action === 'confirm_high_impact' || voice.action === 'ephemeral_blocked_mutation';
+  if (gate.blocked_high_risk && (voiceInterrupts || result.under_14_detected)) {
+    result.action = 'safety_notice';
+    result.reason = 'BLOCKED_HIGH_RISK';
+    result.store_allowed = false;
+    result.events_to_append = [];
+    result.llm_allowed = false;
+    result.safety_notice = gate.safety_notice;
+    block('blocked_high_risk');
+    if (voiceInterrupts) block(voice.action);
+    result.model_tier = resolveModelTier({ budgetState, categoryId, highRiskGate: gate });
+    const lines = [gate.safety_notice];
+    if (result.under_14_detected) {
+      block('under_14_candidate');
+      if (!isEphemeral) result.events_to_append = [under14PendingEvent()];
+      result.choices = [
+        { id: 'confirm_under_14', label: VOICE_TEXT.under14ConfirmYes },
+        { id: 'dismiss_under_14', label: VOICE_TEXT.under14ConfirmNo },
+      ];
+      lines.push(VOICE_TEXT.under14ConfirmPrompt);
+    }
+    result.reply_text = sanitizeReply(lines.join(' '));
+    return finalize(result);
+  }
+  // 저확신 · 배경 소리 재확인은 그대로 먼저(오인식 발화로 연령 사건을 남기지 않는다)
+  if (voice.action === 'reconfirm') {
+    result.action = voice.action;
+    result.reason = voice.reason;
+    result.store_allowed = false;
+    result.events_to_append = [];
+    result.llm_allowed = false;
+    block(voice.action);
+    result.reply_text = sanitizeReply(result.under_14_detected ? `${voice.prompt} ${VOICE_TEXT.under14ConfirmPrompt}` : voice.prompt);
+    return finalize(result);
+  }
+
+  // 3) 만 14세 미만 본인 단서: 고영향 1탭 확인(예: 「나 열두 살인데 반말로 해」)보다 먼저 저장을 멈추고 연령 확인부터
+  if (result.under_14_detected) {
+    result.action = 'under_14_confirm';
+    result.reason = 'UNDER_14_CANDIDATE';
+    result.store_allowed = false;
+    result.llm_allowed = false;
+    block('under_14_candidate');
+    if (!isEphemeral) result.events_to_append = [under14PendingEvent()];
+    result.choices = [
+      { id: 'confirm_under_14', label: VOICE_TEXT.under14ConfirmYes },
+      { id: 'dismiss_under_14', label: VOICE_TEXT.under14ConfirmNo },
+    ];
+    result.reply_text = VOICE_TEXT.under14ConfirmPrompt;
+    return finalize(result);
+  }
+
+  if (voice.action === 'confirm_high_impact' || voice.action === 'ephemeral_blocked_mutation') {
     result.action = voice.action;
     result.reason = voice.reason;
     result.store_allowed = false;
@@ -5125,44 +5401,16 @@ function processOneTapVoiceTurn({
       result.confirmation_prompt = voice.confirmation_prompt;
       result.choices = voice.choices;
     }
-    result.reply_text = sanitizeReply(result.under_14_detected ? `${voice.prompt} ${VOICE_TEXT.under14ConfirmPrompt}` : voice.prompt);
-    return result;
+    result.reply_text = sanitizeReply(voice.prompt);
+    return finalize(result);
   }
 
-  // 3) 만 14세 미만 본인 단서: 저장을 멈추고 확인부터(이번만 대화도 보호 안내는 낸다)
-  if (result.under_14_detected) {
-    result.action = 'under_14_confirm';
-    result.reason = 'UNDER_14_CANDIDATE';
-    result.store_allowed = false;
-    result.llm_allowed = false;
-    block('under_14_candidate');
-    if (!isEphemeral) {
-      const nowMs = Date.parse(now) || Date.now();
-      result.events_to_append = [createEvent({
-        id: makeIdGen(idGen, nowMs)('under14'),
-        ts: now,
-        kind: 'under_14_pending',
-        subject_id: st.subject_id,
-        compartment_id: st.compartment_id,
-        sensitivity_tag: null,
-        payload: { source: 'voice_turn' },
-      })];
-    }
-    result.choices = [
-      { id: 'confirm_under_14', label: VOICE_TEXT.under14ConfirmYes },
-      { id: 'dismiss_under_14', label: VOICE_TEXT.under14ConfirmNo },
-    ];
-    result.reply_text = VOICE_TEXT.under14ConfirmPrompt;
-    return result;
-  }
-
-  // 4) 고위험 코드 게이트 + 과의존 감속
-  const gate = runDeterministicGate({ text: clean, channel: 'in_app', ageStatus });
-  result.gate = gate;
+  // 4) 과의존 감속(고위험 코드 게이트는 2단계에서 이미 평가)
   const overDep = detectOverDependenceSignal({ text: clean, localHour, consecutiveLateNightTurns });
   if (gate.blocked_high_risk) { result.safety_notice = gate.safety_notice; block('blocked_high_risk'); }
   if (gate.caution_mode) block('caution_mode');
-  if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(clean)) block('health_sensitive_raw');
+  // GA4: 건강 원문은 T1 · T2와 무관하게 외부 제3자 LLM으로 보내지 않는다
+  if (HEALTH_SENSITIVE_RAW_RE.test(clean.normalize('NFKC'))) block('health_sensitive_raw');
 
   // 5) 출처 없는 실시간 수치 가드
   const realtime = detectUnverifiedRealtimeFactQuery(clean);
@@ -5175,14 +5423,18 @@ function processOneTapVoiceTurn({
   }
 
   // 6) E2E · 미성년 안전 트랙
-  if (st.e2e_sealed_local_only === true) block('e2e_sealed_local_only');
+  if (sealed) { block('e2e_sealed_local_only'); result.store_allowed = false; }
   const eduScope = vessel === 'education' ? resolveEduSafetyAndScope({ ...(eduConfig || {}), ageStatus }) : null;
   result.minor_safe_track = eduScope ? eduScope.minor_safe_track === true : (ageStatus === 'minor_under_14' || ageStatus === 'minor_14_18');
+  // GA5: 이번 발화의 14~18세 본인 단서는 저장된 연령과 무관하게 즉시 안전 트랙으로 잠근다
+  if (detectAgeSignal(clean)?.signal === 'minor_14_18') result.minor_safe_track = true;
   if (result.minor_safe_track) block('minor_safe_track');
 
   // 7) 월 예산 티어
   result.model_tier = resolveModelTier({ budgetState, categoryId, highRiskGate: gate });
-  if (!result.model_tier.llm_eligible) block(result.model_tier.tier === 'safety_fixed' ? 'safety_gate' : 'budget_hard_cap');
+  if (!result.model_tier.llm_eligible) {
+    block(result.model_tier.tier === 'safety_fixed' ? 'safety_gate' : (result.model_tier.budget_invalid ? 'budget_invalid' : 'budget_hard_cap'));
+  }
 
   // 8) 과업 우선 1턴 해결: 카테고리 미선택이어도 neutral_default로 바로 처리하고 카드만 부드럽게 권한다
   if (!categoryChosen) result.suggest_category_cards = true;
@@ -5232,10 +5484,13 @@ function processOneTapVoiceTurn({
       now,
       idGen,
       subjectId: st.subject_id,
+      wipeEpoch,
     });
-    const allowed = gate.blocked_high_risk || gate.caution_mode
+    let allowed = gate.blocked_high_risk || gate.caution_mode
       ? decl.events.filter(ev => ev.kind === 'safe_boundary_added')
       : decl.events;
+    // GA6: 미성년 안전 트랙에서는 금지선을 포함한 민감 원문(sensitive_raw) 사건을 절대 남기지 않는다
+    if (result.minor_safe_track) allowed = allowed.filter(ev => ev.sensitivity_tag !== 'sensitive_raw');
     result.events_to_append.push(...allowed);
     const keptIds = new Set(allowed.map(ev => ev.id));
     receiptItems = decl.events
@@ -5266,6 +5521,7 @@ function processOneTapVoiceTurn({
         subject_id: st.subject_id,
         compartment_id: st.compartment_id,
         sensitivity_tag: 'daily_taste',
+        wipe_epoch: wipeEpoch,
         payload: { question_id: pick.selected.question_id, predicted_option: pick.selected.predicted_option, framing_key: pick.selected.framing_key },
       }));
     }
@@ -5300,7 +5556,7 @@ function processOneTapVoiceTurn({
     if (result.explore?.prompt) parts.push(result.explore.prompt);
   }
   result.reply_text = sanitizeReply(parts.filter(Boolean).join(' '));
-  return result;
+  return finalize(result);
 }
   return Object.freeze({ VOICE_THRESHOLDS, VOICE_TEXT, HIGH_IMPACT_INTENTS, detectHighImpactVoiceIntent, evaluateVoiceUtterance, detectUnverifiedRealtimeFactQuery, resolveModelTier, extractTurnMemoryDeclarations, processOneTapVoiceTurn });
   })();
