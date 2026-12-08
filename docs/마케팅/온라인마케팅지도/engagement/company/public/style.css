@@ -940,6 +940,21 @@ input[type="radio"] {
 :is(.oc-history-empty, .ob-inline-error, .oc-inline-error)[data-wj-motion] > .ws-motion-stage[data-size="inline"] {
   margin: 0;
 }
+.messenger-module-loading[data-wj-motion] > .ws-motion-stage { margin: 0 auto 10px; }
+.team-comparison-loading[data-wj-motion] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.team-comparison-loading[data-wj-motion] > .ws-motion-stage { margin: 0 auto 2px; }
+:is(.cd-loading, .work-loading, .device-notifications-loading)[data-wj-motion] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+:is(.cd-loading, .work-loading, .device-notifications-loading)[data-wj-motion] > .ws-motion-stage[data-size="inline"] { margin: 0; }
 .ws-loader {
   display: flex;
   flex-direction: column;

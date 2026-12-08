@@ -526,9 +526,17 @@ html.sx .notice{position:fixed;left:50%;top:calc(var(--sx-m) - 8px);bottom:auto;
 html.sx .notice[hidden]{display:none}
 /* 끊김 안내(맨 위)가 떠 있는 동안 알림은 아래로 — 같은 자리에 겹쳐 안내 첫 줄을 덮던 것(11-11 판 6 시나리오 12: 끊긴 채 다시 연 앱에서 「연결하지 못했어요」가 「인터넷 연결이 끊겼어요」를 가림). */
 html.sx body:has(#connection-banner:not([hidden])) .notice{top:auto;bottom:calc(var(--sx-m) - 8px)}
-html.sx .loading{min-height:100vh;min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:12px;font-size:13px;color:var(--sx-dim);background:#000;margin:0;padding:0;border:0;box-shadow:none}
-html.sx .loading-mark{display:block;width:44px;height:1px;background:var(--sx-ink);border:0;border-radius:0;animation:sx-load 1.4s var(--sx-io) infinite;transform-origin:left}
-@keyframes sx-load{0%{transform:scaleX(0)}50%{transform:scaleX(1)}100%{transform:scaleX(0);transform-origin:right}}
+/* 첫 로딩: 순수 흑백 시네마 부팅 무대. 대문자 서명 한 줄과 1px 빛 흐름 레일만 둔다(DOM과 글은 그대로). */
+html.sx .loading{min-height:100vh;min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;font-size:13.5px;letter-spacing:-.01em;color:var(--sx-dim);text-align:center;background:#0a0a0a;margin:0;border:0;box-shadow:none}
+html.sx .loading::before{content:"SYNK PULSE";display:block;font-family:var(--sx-sans);font-size:11px;font-weight:700;letter-spacing:.28em;color:var(--sx-ink);opacity:.92}
+html.sx .loading-mark{position:relative;display:block;width:min(136px,40vw);height:1px;overflow:hidden;background:rgba(244,241,234,.18);border:0;border-radius:0}
+html.sx .loading-mark::after{content:"";position:absolute;inset:0 auto 0 0;width:44%;background:linear-gradient(90deg,transparent,var(--sx-ink) 50%,transparent);animation:sx-load 1.55s var(--sx-io) infinite}
+@keyframes sx-load{0%{transform:translateX(-120%)}100%{transform:translateX(260%)}}
+html.sx.has-room-head:not(.is-staff) #main>.loading{color:rgba(255,255,255,.92)}
+html.sx.has-room-head:not(.is-staff) #main>.loading::before{color:#fff}
+html.sx.has-room-head:not(.is-staff) #main>.loading .loading-mark{background:rgba(255,255,255,.32)}
+html.sx.has-room-head:not(.is-staff) #main>.loading .loading-mark::after{background:linear-gradient(90deg,transparent,#fff 50%,transparent)}
+@media (prefers-reduced-motion:reduce){html.sx .loading-mark::after{animation:none;left:24%;width:52%;opacity:.75}}
 
 /* ── 단계 낱말 줄 ── */
 .sx-steps{display:flex;align-items:baseline;justify-content:space-between;gap:10px 18px;flex-wrap:wrap}

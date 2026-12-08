@@ -1287,7 +1287,7 @@ test('F2: at night the small inline Solio and duo get a thicker, brighter moonli
 
 // F1: 결재판, 현황판, 조종석 스크립트를 가짜 문서 위에서 돌려 처리 중인 단추 하나에만 aria-busy가 붙는지 본다.
 const busyEscape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-function busyClient(file, expose) {
+function busyClient(file, expose, { holdGets = false } = {}) {
   const pending = [];
   const listeners = new Map();
   let lastModal = '';
@@ -1298,7 +1298,7 @@ function busyClient(file, expose) {
       querySelector: () => null, querySelectorAll: () => [], getElementById: () => null,
     },
     state: { tab: 'home', user: { id: 'u1', role: 'admin' } }, isAdmin: () => true, isDemoMode: () => false, escape: busyEscape,
-    api: (path, body) => (body === undefined ? Promise.resolve({}) : new Promise(resolve => pending.push({ path, body, resolve }))),
+    api: (path, body) => (body === undefined && !holdGets ? Promise.resolve({}) : new Promise((resolve, reject) => pending.push({ path, body, resolve, reject }))),
     notify() {}, refreshWorkspaceSummary: async () => {}, modal(title, sub, body) { lastModal = String(body || ''); }, closeModal() {},
     sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, location: { href: '' }, window: { scrollTo() {} },
     workspaceInbox: { open: false }, queueMicrotask, setTimeout, clearTimeout, setInterval, clearInterval, Intl, Date, JSON, Math, Number, String, Array, Object, Map, Set, Promise, console,
@@ -1534,4 +1534,178 @@ test('F1: the ops cockpit history marks only the cancel button being sent as bus
   assert.deepEqual(busyButtons(t.history()), [], 'a command button press does not mark a cancel button');
   t.state.busy = '';
   assert.deepEqual(busyButtons(t.history()), []);
+});
+
+// 12-09 남은 대기 자리 5곳: 메신저 칸, 팀별 현황, 고객 관리, 업무 카드 창, 기기 알림도 같은 무대를 쓰고 끝나면 걷힌다
+test('the messenger slot, team comparison, client desk, work card and device notice waits get a character, and drop it when hidden or failed', () => {
+  const ctx = jellyContext();
+  const messenger = new FakeEl('.messenger-module-loading:not([hidden])', '메신저를 불러오고 있어요.', { line: true });
+  const team = new FakeEl('.team-comparison-loading', '팀별 성과를 불러오고 있어요.');
+  const desk = new FakeEl('.cd-loading', '프로젝트를 불러오고 있어요.');
+  const work = new FakeEl('.work-loading', '내 업무 카드를 불러오고 있어요.');
+  const device = new FakeEl('.device-notifications-loading', '이 기기의 알림 연결을 확인하고 있어요.');
+  const all = [messenger, team, desk, work, device];
+  ctx.root = {
+    querySelectorAll: sel => {
+      if (sel === '[data-wj-motion]') return all.filter(el => el.dataset.wjMotion);
+      const list = sel.split(',').map(one => one.trim());
+      return all.filter(el => el.sels.some(one => list.includes(one)));
+    },
+  };
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 5);
+  assert.equal(messenger.line.before.length, 1, 'the duo stands right above the loading line');
+  assert.equal(messenger.line.before[0][0], 'beforebegin');
+  assert.match(messenger.line.before[0][1], /data-size="stage" data-actor="duo" data-mood="calm"/);
+  assert.match(team.html[0][1], /data-size="stage" data-actor="solio" data-mood="scan"/);
+  for (const el of [desk, work, device]) {
+    assert.equal(el.html[0][0], 'afterbegin');
+    assert.match(el.html[0][1], /data-size="inline" data-actor="solio" data-mood="scan"/);
+  }
+  for (const el of all) assert.equal(el.dataset.wjMotion, '1');
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 0, 'a second pass adds nothing');
+
+  // hidden이 붙은 메신저 칸, 사라진 팀 대기 칸, 오류나 완료 글로 바뀐 상태 줄은 무대를 걷는다
+  messenger.sels = ['.messenger-module-loading'];
+  team.sels = ['.team-comparison-error'];
+  desk.textContent = '프로젝트를 불러오지 못했어요.';
+  work.textContent = '업무 카드를 불러오지 못했어요. 다시 시도해 주세요.';
+  device.textContent = '이 기기에서 알림을 받고 있어요.';
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 0);
+  for (const el of all) {
+    assert.equal(el.html.length + (el.line?.before.length || 0), 0, el.sel);
+    assert.equal(el.dataset.wjMotion, undefined, el.sel);
+    assert.equal(el.dataset.wjRule, undefined, el.sel);
+  }
+
+  // 상단 진행 띠도 같은 자리를 보고, 창(#overlay) 안의 업무 카드 대기도 센다
+  const busyList = vm.runInContext('WJ_BUSY', ctx).split(',');
+  for (const sel of ['.messenger-module-loading:not([hidden])', '.cd-loading', '.work-loading', '.device-notifications-loading', '.team-comparison-loading']) assert.ok(busyList.includes(sel), sel);
+  assert.match(jelly, /#overlay \.loading-panel,#overlay \.work-loading`\)/);
+  const styleCss = read('./public/style.css');
+  for (const rule of ['.messenger-module-loading[data-wj-motion] > .ws-motion-stage { margin: 0 auto 10px; }', '.team-comparison-loading[data-wj-motion] > .ws-motion-stage { margin: 0 auto 2px; }', ':is(.cd-loading, .work-loading, .device-notifications-loading)[data-wj-motion] > .ws-motion-stage[data-size="inline"] { margin: 0; }']) assert.ok(styleCss.includes(rule), rule);
+});
+
+// 페이블 5.2 P2: 실제 클릭 처리기로 새로고침을 눌렀을 때만 새로고침 단추가 처리 중이 되고, 쓰기가 끼어든 재읽기 동안에도 유지된다
+test('P2: the origin board refresh click marks the refresh button busy until the last read, while retry and post-decision reads never do', async () => {
+  const ctx = busyClient('origin-command.js', '{state:obState,decide:obDecide,cards:()=>obCards()}', { holdGets: true });
+  const t = ctx.__t;
+  const data = { snapshot: { cards: [{ id: 'C1', title: '첫 설계', status: '유호님께', designFingerprint: 'f1' }] }, directives: [], cardActions: [] };
+  Object.assign(t.state, { identity: 'u1:admin', data, loading: false, loadedAt: Date.now(), triedAt: Date.now(), busy: '', refreshing: false, queuedForce: false, inflight: null });
+  const attrs = new Map();
+  const refreshBtn = { disabled: false, setAttribute: (k, v) => attrs.set(k, v), removeAttribute: k => attrs.delete(k) };
+  const root = {
+    querySelector: sel => (sel === '.ob-head-actions [data-ob-action="refresh"]' ? refreshBtn : null),
+    querySelectorAll: () => [],
+  };
+  ctx.document.querySelector = sel => (sel === '[data-ob-root]' ? root : null);
+  const clicks = ctx.__listeners.get('click') || [];
+  assert.ok(clicks.length >= 1, 'the origin board listens for clicks on document');
+  const press = focus => {
+    const target = { disabled: false, dataset: { obAction: 'refresh', obFocus: focus }, closest: sel => (sel === '[data-ob-action]' ? target : sel === '[data-ob-root]' ? root : null) };
+    for (const fn of clicks) fn({ target });
+  };
+  const nextGet = async () => {
+    for (let i = 0; i < 5 && !ctx.__pending.some(row => row.body === undefined); i++) await settle();
+    const at = ctx.__pending.findIndex(row => row.body === undefined);
+    assert.ok(at >= 0, 'a GET is waiting');
+    const row = ctx.__pending.splice(at, 1)[0];
+    assert.equal(row.path, '/api/origin-board');
+    return row;
+  };
+
+  // 1) 새로고침: 누르면 refreshing과 aria-busy가 서고, 응답이 오면 둘 다 내려간다
+  press('refresh');
+  assert.equal(t.state.refreshing, true);
+  let get = await nextGet();
+  assert.equal(t.state.loading, true);
+  assert.equal(attrs.get('aria-busy'), 'true');
+  assert.equal(refreshBtn.disabled, true);
+  get.resolve(data);
+  await settle(); await settle();
+  assert.equal(t.state.refreshing, false);
+  assert.equal(t.state.loading, false);
+  assert.equal(attrs.has('aria-busy'), false);
+  assert.equal(refreshBtn.disabled, false);
+
+  // 2) 읽는 사이 쓰기가 끼어들면 첫 응답 뒤 다시 읽는 동안에도 refreshing이 남고, 마지막 응답 뒤에 내려간다
+  press('refresh');
+  get = await nextGet();
+  t.state.queuedForce = true;
+  get.resolve(data);
+  await settle(); await settle();
+  assert.equal(t.state.refreshing, true, 'the follow-up read keeps the refresh busy');
+  get = await nextGet();
+  assert.equal(attrs.get('aria-busy'), 'true');
+  get.resolve(data);
+  await settle(); await settle();
+  assert.equal(t.state.refreshing, false);
+  assert.equal(attrs.has('aria-busy'), false);
+
+  // 3) 다시 시도와 결정 뒤 자동 재조회는 머리 새로고침 단추를 처리 중으로 만들지 않는다
+  press('retry');
+  assert.equal(t.state.refreshing, false);
+  get = await nextGet();
+  assert.equal(t.state.loading, true);
+  assert.equal(attrs.has('aria-busy'), false, 'retry never marks the head refresh button');
+  get.resolve(data);
+  await settle(); await settle();
+  assert.equal(t.state.refreshing, false);
+
+  const decided = t.decide(t.cards().find(card => card.id === 'C1'), 'hold');
+  const write = ctx.__pending.find(row => row.body !== undefined);
+  assert.equal(write.path, '/api/origin-board/cards/decide');
+  ctx.__pending.splice(ctx.__pending.indexOf(write), 1);
+  write.resolve({ ok: true });
+  await decided;
+  get = await nextGet();
+  assert.equal(t.state.loading, true);
+  assert.equal(t.state.refreshing, false);
+  assert.equal(attrs.has('aria-busy'), false, 'the read after a decision never marks the head refresh button');
+  get.resolve(data);
+  await settle(); await settle();
+  assert.equal(t.state.refreshing, false);
+  assert.equal(attrs.has('aria-busy'), false);
+  ctx.document.querySelector = () => null;
+});
+
+// 12-09 하위 앱 첫 로딩: PULSE · 내 수업 · AI 마켓은 SYNK 대표 홈페이지처럼 순수 흑백 대문자 서명과 1px 빛 흐름 레일만 쓴다
+test('PULSE, teacher world and AI market first loads are monochrome editorial boot stages with a 1px light rail, still under reduced motion, and keep their words', () => {
+  const repo = rel => fs.readFileSync(new URL(`../../../../../${rel}`, import.meta.url), 'utf8');
+  const strip = text => text.replace(/\/\*[\s\S]*?\*\//g, '');
+  const film = strip(read('./public/pulse-app/film.css'));
+  assert.match(film, /html\.sx \.loading\{[^}]*gap:18px;padding:24px;font-size:13\.5px;letter-spacing:-\.01em;color:var\(--sx-dim\);text-align:center;background:#0a0a0a;/);
+  assert.match(film, /html\.sx \.loading::before\{content:"SYNK PULSE";[^}]*letter-spacing:\.28em;color:var\(--sx-ink\)/);
+  assert.match(film, /html\.sx \.loading-mark\{position:relative;display:block;width:min\(136px,40vw\);height:1px;overflow:hidden;background:rgba\(244,241,234,\.18\);border:0;border-radius:0\}/);
+  assert.match(film, /html\.sx \.loading-mark::after\{[^}]*linear-gradient\(90deg,transparent,var\(--sx-ink\) 50%,transparent\);animation:sx-load 1\.55s var\(--sx-io\) infinite\}/);
+  assert.match(film, /@keyframes sx-load\{0%\{transform:translateX\(-120%\)\}100%\{transform:translateX\(260%\)\}\}/);
+  assert.match(film, /html\.sx\.has-room-head:not\(\.is-staff\) :is\(body,#main>\.loading\)\{background:none\}/, 'the sky room keeps its see-through loading');
+  assert.ok(film.includes('html.sx.has-room-head:not(.is-staff) #main>.loading{color:rgba(255,255,255,.92)}'));
+  assert.ok(film.includes('html.sx.has-room-head:not(.is-staff) #main>.loading::before{color:#fff}'));
+  assert.ok(film.includes('html.sx.has-room-head:not(.is-staff) #main>.loading .loading-mark{background:rgba(255,255,255,.32)}'));
+  assert.ok(film.includes('html.sx.has-room-head:not(.is-staff) #main>.loading .loading-mark::after{background:linear-gradient(90deg,transparent,#fff 50%,transparent)}'));
+  assert.ok(film.includes('@media (prefers-reduced-motion:reduce){html.sx .loading-mark::after{animation:none;left:24%;width:52%;opacity:.75}}'));
+  const pulseHtml = read('./public/pulse-app/index.html');
+  assert.ok(pulseHtml.includes('<div class="loading" role="status"><span class="loading-mark"></span>프로젝트를 확인하고 있어요.</div>'), 'PULSE loading DOM and words stay');
+
+  const teacherHtml = repo('experiences/teacher-world/index.html');
+  assert.ok(teacherHtml.includes('<div id="loading" class="empty" role="status" aria-live="polite">수업을 불러오고 있어요.</div>'));
+  const teacher = strip(repo('experiences/teacher-world/signal.css'));
+  const boot = 'html[data-teacher-app]:not([data-ready]) #loading:not(:has(#retry))';
+  assert.ok(teacher.includes(`${boot}{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:40px 24px;text-align:center;color:var(--sg-ink-2);font-size:14px;letter-spacing:-.01em}`));
+  assert.ok(teacher.includes(`${boot}::before{content:"SYNK WORKSPACE";`));
+  assert.match(teacher, /html\[data-teacher-app\]:not\(\[data-ready\]\) #loading:not\(:has\(#retry\)\)::after\{[^}]*height:1px;[^}]*animation:sg-load-sweep 1\.55s var\(--sg-ease\) infinite\}/);
+  assert.ok(teacher.includes('@keyframes sg-load-sweep{0%{background-position:140% 0}100%{background-position:-60% 0}}'));
+  assert.match(teacher, /@media\(prefers-reduced-motion:reduce\)\{html\[data-teacher-app\] \*,html\[data-teacher-app\] \*::before,html\[data-teacher-app\] \*::after\{transition:none!important;animation:none!important\}\}/);
+
+  const market = strip(repo('experiences/ai-market/style.css'));
+  assert.match(market, /\.loading\{max-width:440px;margin:48px auto;padding:56px 24px;border:1px solid var\(--line\);background:#fff;[^}]*\}/);
+  assert.ok(market.includes('.loading::before{content:"SYNK AI MARKET";display:block;font-size:11px;font-weight:700;letter-spacing:.24em;color:#0a0a0a}'));
+  assert.match(market, /\.loading::after\{[^}]*height:1px;[^}]*animation:am-load-sweep 1\.55s cubic-bezier\(\.4,0,\.2,1\) infinite\}/);
+  assert.ok(market.includes('@keyframes am-load-sweep{0%{background-position:140% 0}100%{background-position:-60% 0}}'));
+  assert.ok(market.includes('@media(prefers-reduced-motion:reduce){.loading::after{animation:none;background:rgba(10,10,10,.35)}}'));
+  assert.match(market, /@media\(max-width:720px\)\{[^{}]*\{[^}]*\}\.loading\{margin:28px 16px;padding:44px 20px\}/);
+  const marketHtml = repo('experiences/ai-market/index.html'), marketApp = repo('experiences/ai-market/app.mjs');
+  assert.ok(marketHtml.includes('<div class="loading" role="status">마켓을 불러오고 있습니다.</div>'));
+  assert.ok(marketApp.includes(`'<div class="loading" role="status">불러오는 중입니다.</div>'`));
+  for (const html of [pulseHtml, teacherHtml, marketHtml]) assert.doesNotMatch(html, /\sstyle=|\sonclick=/i, 'no inline style or handlers under the strict CSP');
 });
