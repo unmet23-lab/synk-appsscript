@@ -273,9 +273,10 @@
       render();
       return;
     }
-    // 새 접수 폼. 완료 판이나 정정 폼에서 왔으면 동의를 풀어, 앞 접수에 한 동의가 새 접수로 이어지지 않게 한다(검수 GA5). 이메일 칸 값은 그대로 둔다(검수 GC1).
+    // 새 접수 폼. 완료 판이나 정정 폼에서 왔으면 오류 · 동의를 풀어, 앞 접수의 상태가 새 접수로 이어지지 않게 한다(검수 GA5).
+    // 같은 폼 안에서 앱만 골랐을 때는 아직 고치지 않은 이메일 · 동의 오류를 유지한다(검수 r4 GA2). 이메일 칸 값은 그대로 둔다(검수 GC1).
     const fresh = Boolean(state.done || state.resubmit);
-    Object.assign(state, { done: null, share: null, resubmit: false, resubmitTarget: null, prevEmail: '', sendErr: '', errors: {} });
+    Object.assign(state, { done: null, share: null, resubmit: false, resubmitTarget: null, prevEmail: '', sendErr: '', errors: fresh ? {} : state.errors });
     $('#done').hidden = true;
     f.hidden = false;
     if (fresh && f.elements && f.elements.consent) f.elements.consent.checked = false;
@@ -284,6 +285,10 @@
     // 잠긴 칸이나 이미 접수한 앱이 골라진 채로 새 접수 폼에 남지 않게 한다.
     const cur = $('input[name="app"]:checked');
     if (cur && (cur.disabled || interestsFor(PAGE, cur.value).some(id => state.submitted[id]))) cur.checked = false;
+    if (!fresh && state.errors.app && $('input[name="app"]:checked')) {
+      state.errors = Object.assign({}, state.errors);
+      delete state.errors.app;
+    }
     showErrors();
     showShare();
     if (se) { se.textContent = ''; se.hidden = true; }
@@ -1140,9 +1145,9 @@
       return;
     }
     if (!M.d) {
-      // 첫날 간판을 켜기 전에 멈췄으면 세워 둔 첫날 나타나기를 버리고 첫 아침부터 다시 시작한다(첫날 간판이 빠지지 않게).
-      mStop();
+      // 첫날 간판을 켜기 전에 멈췄으면 세워 둔 CSS 전환은 이어 주고, 첫날 나타나기만 버린 뒤 첫 아침부터 다시 시작한다(첫날 간판이 빠지지 않게).
       mPlay();
+      mStop();
       mSet(0);
       mGo(M.hold || 500);
       return;
@@ -1152,12 +1157,19 @@
     mSet(M.d);
     mGo(M.hold || (M.d === 7 ? mHold(7) : wait));
   }
-  /** 날을 누르면 무대의 스크립트 움직임을 바로 끊는다. 걷기를 끊지 않으면 걷기가 mPlace()의 인라인 자리를 덮어 누른 날로 가지 않고(검수 GB3),
-   *  간판 팝을 끊지 않으면 누르는 순간 꺼진 간판이 잠깐 켜져 보인다(설계 검토 P2). */
+  /** 날을 누르면 무대의 스크립트 움직임을 바로 끊고, 멈춰 있던 유한 CSS 전환(가게 둘레 빛 --sx · --sy 등)은 끝내 그날 자리에 맞춘다.
+   *  걷기를 끊지 않으면 걷기가 mPlace()의 인라인 자리를 덮어 누른 날로 가지 않고(검수 GB3), 간판 팝을 끊지 않으면 누르는 순간 꺼진 간판이 잠깐 켜져 보이며(설계 검토 P2),
+   *  멈춘 CSS 전환을 두면 같은 날을 눌렀을 때 조명이 이동 중간에 굳는다(검수 r4 GA1). */
   function mStop() {
     clearTimeout(M.t);
     M.walk = null;
-    for (const a of mAnims()) if (!mCss(a) && a.cancel) a.cancel();
+    for (const a of mAnims()) {
+      if (!mCss(a)) { if (a.cancel) a.cancel(); continue; }
+      if (a.playState === 'paused') {
+        if (a.finish && (!a.effect || !a.effect.getTiming || a.effect.getTiming().iterations !== Infinity)) a.finish();
+        else if (a.play) a.play();
+      }
+    }
   }
   function walkMongle() {
     const box = $('#mongle-in');

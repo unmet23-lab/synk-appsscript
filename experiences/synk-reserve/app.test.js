@@ -513,7 +513,8 @@ test('3자 교차 검수(reserve-live-final-20261209) 회귀: 보내는 중 추�
   const stop = fn('mStop');
   assert.match(stop, /clearTimeout\(M\.t\)/);
   assert.match(stop, /M\.walk = null;/);
-  assert.match(stop, /for \(const a of mAnims\(\)\) if \(!mCss\(a\) && a\.cancel\) a\.cancel\(\);/);
+  assert.match(stop, /if \(!mCss\(a\)\) \{ if \(a\.cancel\) a\.cancel\(\); continue; \}/);
+  assert.match(stop, /if \(a\.playState === 'paused'\)/);
   const walk = fn('walkMongle');
   assert.match(walk, /b\.addEventListener\('click', \(\) => \{ mStop\(\); mSet\(k \+ 1\)/, '날 누르기');
   assert.match(walk, /if \(paused\) mPause\(\); else mResume\(700\);/, '멈추기');
@@ -536,7 +537,8 @@ test('3자 교차 검수(reserve-live-final-20261209) 회귀: 보내는 중 추�
   // enter: 보내는 동안은 아무것도 바꾸지 않고, 화면마다 실패 안내 · 오류 · 정정 표시를 한꺼번에 정하며, 접수 뒤 새 폼은 동의를 푼다.
   const ent = fn('enter');
   assert.match(ent, /^function enter\(view, target\) \{\n    if \(state\.sending\) return;/);
-  assert.equal((ent.match(/sendErr: '', errors: \{\}/g) || []).length, 3, '세 화면 모두 실패 안내와 오류를 지운다');
+  assert.equal((ent.match(/sendErr: ''/g) || []).length, 3, '세 화면 모두 실패 안내를 지운다');
+  assert.ok(ent.includes('errors: fresh ? {} : state.errors'), '새 폼 전환 시 앞 화면에서 왔으면 오류를 지우고 같은 폼이면 남은 오류를 유지한다');
   assert.ok(ent.includes('if (fresh && f.elements && f.elements.consent) f.elements.consent.checked = false;'), '새 폼의 동의 풀기');
   assert.ok(ent.includes('f.elements.email.value = state.prevEmail;'), '정정 폼의 이메일 칸');
   assert.match(fn('again'), /if \(state\.sending \|\| !state\.done\) return;\n    enter\('fix', state\.done\);/);
@@ -1120,8 +1122,12 @@ function mongleBand() {
   const { M, MS } = new Function(...names, `${src}\nwalkMongle();\nreturn { M, MS };`)(...names.map(k => deps[k]));
   const litOn = d => C.DAYS[d - 1].lit.every(k => lits.find(e => e.dataset.lit === k).cls.has('on'));
   const at = d => `${MS.mg[Math.max(1, d) - 1][0]}%`;
-  /** CSS 전환 하나(가게 둘레 빛 같은)를 무대에 둔다. 브라우저의 CSSTransition처럼 transitionProperty가 있다. */
-  const cssAnim = (owner, prop) => { const a = { owner, transitionProperty: prop, playState: 'running', pause() { this.playState = 'paused'; }, play() { this.playState = 'running'; }, cancel() { this.playState = 'idle'; } }; anims.push(a); return a; };
+  /** CSS 전환 하나(가게 둘레 빛 같은)를 무대에 둔다. 브라우저의 CSSTransition처럼 transitionProperty와 finish가 있다. */
+  const cssAnim = (owner, prop, iterations = 1) => {
+    const a = { owner, transitionProperty: prop, effect: { getTiming: () => ({ iterations }) }, playState: 'running', pause() { this.playState = 'paused'; }, play() { this.playState = 'running'; }, finish() { this.playState = 'finished'; }, cancel() { this.playState = 'idle'; } };
+    anims.push(a);
+    return a;
+  };
   return { M, MS, clock, mo, ms, img, lits, days, anims, cssAnim, litOn, at, pause: p => toggle(p), see: v => io([{ isIntersecting: v }]) };
 }
 
@@ -1271,6 +1277,37 @@ test('설계 검토(reserve-live-final-20261209) GA6: 몽글 띠를 멈추면 �
   assert.deepEqual(live(), [spot], '날을 누르면 스크립트 움직임이 남지 않는다');
   assert.equal(M.d, 5);
   assert.ok([1, 2, 3, 4, 5].every(h.litOn));
+});
+
+test('재검수(reserve-live-final-20261209-r4) GA1 · GA2: 멈춘 채 같은 날을 누르면 멈춰 있던 둘레 빛 전환이 풀리고, 같은 폼에서 앱만 고르면 이메일 · 동의 오류가 남는다', async () => {
+  // GA1: 둘째 날로 걷는 중 멈추고 둘째 날을 누르면 --sx CSS 전환이 paused에 굳지 않고 끝난다(무한 반복 CSS는 play로 안전하게 푼다).
+  const h = mongleBand();
+  const { M, clock } = h;
+  const spot = h.cssAnim(h.ms, '--sx', 1);
+  const inf = h.cssAnim(h.ms, '--pulse', Infinity);
+  h.see(true);
+  clock.tick(500 + 900 + 2200 + 300); // 둘째 날 걷기 중간
+  assert.equal(M.walk.d, 2);
+  h.pause(true);
+  assert.deepEqual([spot.playState, inf.playState], ['paused', 'paused']);
+  h.days[1].click(); // 2일째 다시 클릭
+  assert.equal(M.walk, null);
+  assert.equal(M.d, 2);
+  assert.ok(h.litOn(2));
+  assert.equal(h.mo.style.left, h.at(2));
+  assert.equal(spot.playState, 'finished', '멈춰 있던 유한 CSS 전환은 끝내 2일째 조명에 맞춘다');
+  assert.equal(inf.playState, 'running', '무한 CSS 애니메이션은 finish 대신 play로 안전하게 푼다');
+
+  // GA2: 앱 미선택 + 잘못된 이메일 + 미동의로 보내기를 누른 뒤 WORLD 칸을 누르면 app 오류만 풀리고 email · consent 오류는 남는다.
+  const f = formFlow();
+  f.fill('not-an-email', false);
+  await f.send();
+  assert.deepEqual(Object.keys(f.state.errors).sort(), ['app', 'consent', 'email']);
+  f.run.goPick('world', true);
+  assert.equal(f.checked(), 'world');
+  assert.equal(f.state.errors.app, undefined);
+  assert.equal(f.state.errors.email, 'errEmail');
+  assert.equal(f.state.errors.consent, 'errConsent');
 });
 
 test('재검수(reserve-live-final-20261209-r2) GA1 · GA5: 빌드에 필요한 새 그림 16장과 화면 점검 스크립트 둘이 모두 존재하고 Git에 추적된다', () => {
