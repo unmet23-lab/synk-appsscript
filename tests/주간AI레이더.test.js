@@ -51,7 +51,7 @@ test('1호 데이터.json은 검증을 오류 없이 통과하고 8장 · 24종 
 test('1호 확정 post.html과 같은 마크업을 낸다(주석 · 06장 제목 줄바꿈만 다를 수 있다)', () => {
   const 정본 = path.join(일호폴더, 'post.html');
   const 원본 = fs.existsSync(path.join(일호폴더, 'post.손본본.html')) ? path.join(일호폴더, 'post.손본본.html') : 정본;
-  const 깨끗 = (s) => s.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, '').replace(/<meta name="generator"[^>]*>\n/, '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const 깨끗 = (s) => s.replace(/\r\n/g, '\n').replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, '').replace(/<meta name="generator"[^>]*>\n/, '').split('\n').map((l) => l.trim()).filter(Boolean);
   const a = 깨끗(fs.readFileSync(원본, 'utf8'));
   const b = 깨끗(틀.html렌더(일호()));
   const 다름 = a.filter((l, i) => l !== b[i] && !/소리까지 한 번에 만드는/.test(l));
