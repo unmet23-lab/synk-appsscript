@@ -1,0 +1,183 @@
+{
+  "schema": "mongle-day/1",
+  "day": 3,
+  "place": {
+    "ko": "꽃",
+    "mn_draft": "Цэцгийн дэлгүүр"
+  },
+  "sign": {
+    "word": "꽃",
+    "read": "꽃"
+  },
+  "new_letters": [
+    "ko.hangul.v-o",
+    "ko.hangul.c-kk"
+  ],
+  "order": [
+    "morning",
+    "scene",
+    "homework",
+    "night"
+  ],
+  "morning": {
+    "chosen_by": "engine",
+    "settings": [
+      "street_sign",
+      "shop_greeting",
+      "text_message"
+    ]
+  },
+  "scene": [
+    {
+      "kind": "meet",
+      "arm": "host",
+      "ko": "첫날 배운 ㅏ를 누르면 바닥에 누워 ㅗ가 된다",
+      "units": [
+        "ko.hangul.v-a",
+        "ko.hangul.v-o"
+      ]
+    },
+    {
+      "kind": "meet",
+      "arm": "host",
+      "ko": "글자 아래의 ㅊ을 만난다(거꾸로 매달아 말리는 꽃 두 송이). 지도에 없는 받침이라 꽃 안에서 읽기만 한다",
+      "units": [
+        "ko.hangul.v-o",
+        "ko.hangul.c-kk"
+      ]
+    },
+    {
+      "kind": "build",
+      "arm": "host",
+      "ko": "화분 상자에 공을 만들고 ㄱ을 하나 더 붙이고 받침을 ㅊ으로 바꿔 꽃을 만든다",
+      "units": [
+        "ko.hangul.c-g",
+        "ko.hangul.v-o",
+        "ko.hangul.f-ng",
+        "ko.hangul.c-kk",
+        "ko.word.w0477",
+        "ko.word.w0049"
+      ]
+    },
+    {
+      "kind": "errand",
+      "arm": "host",
+      "ko": "내가 꽃집에 꽃을 주문하는 문자를 조각으로 지어 보낸다(실수 고치기 대신, 시안 제안)",
+      "units": [
+        "ko.hangul.c-kk",
+        "ko.hangul.v-o",
+        "ko.word.w0049"
+      ]
+    },
+    {
+      "kind": "sign_read",
+      "arm": "host",
+      "ko": "간판 꽃을 스스로 읽는다",
+      "options": [
+        "꽃",
+        "공"
+      ],
+      "cue": "sign",
+      "units": [
+        "ko.hangul.c-kk",
+        "ko.hangul.v-o",
+        "ko.word.w0049"
+      ]
+    }
+  ],
+  "homework": {
+    "must": [
+      {
+        "word": "꽃빵",
+        "where": "빵집 메뉴판",
+        "read_only_finals": [
+          "ㅊ"
+        ],
+        "units": [
+          "ko.hangul.c-kk",
+          "ko.hangul.v-o",
+          "ko.hangul.c-pp",
+          "ko.hangul.v-a",
+          "ko.hangul.f-ng"
+        ]
+      },
+      {
+        "word": "바나나빵",
+        "where": "빵집 메뉴판",
+        "units": [
+          "ko.hangul.c-b",
+          "ko.hangul.v-a",
+          "ko.hangul.c-n",
+          "ko.hangul.c-pp",
+          "ko.hangul.f-ng"
+        ]
+      },
+      {
+        "word": "공방",
+        "where": "골목의 가죽 공방 간판",
+        "units": [
+          "ko.hangul.c-g",
+          "ko.hangul.v-o",
+          "ko.hangul.f-ng",
+          "ko.hangul.c-b",
+          "ko.hangul.v-a"
+        ]
+      },
+      {
+        "word": "공",
+        "where": "체육사 진열장 가격표",
+        "units": [
+          "ko.hangul.c-g",
+          "ko.hangul.v-o",
+          "ko.hangul.f-ng",
+          "ko.word.w0477"
+        ]
+      },
+      {
+        "word": "강",
+        "where": "버스 정류장 노선도",
+        "units": [
+          "ko.hangul.c-g",
+          "ko.hangul.v-a",
+          "ko.hangul.f-ng",
+          "ko.word.w0048"
+        ]
+      }
+    ],
+    "more": [
+      {
+        "word": "꽃",
+        "where": "같은 거리의 꽃 그림 간판 속에서 꽃 찾기",
+        "read_only_finals": [
+          "ㅊ"
+        ],
+        "units": [
+          "ko.hangul.c-kk",
+          "ko.hangul.v-o",
+          "ko.word.w0049"
+        ]
+      }
+    ]
+  },
+  "night": {
+    "missed_from": "engine",
+    "preview": {
+      "next_day": 4,
+      "word": "커피",
+      "mn_draft": "Маргааш кофе шоп. 커피."
+    }
+  },
+  "units": [
+    "ko.hangul.v-o",
+    "ko.hangul.c-kk",
+    "ko.hangul.v-a",
+    "ko.hangul.c-g",
+    "ko.hangul.f-ng",
+    "ko.word.w0477",
+    "ko.word.w0049",
+    "ko.hangul.c-pp",
+    "ko.hangul.c-b",
+    "ko.hangul.c-n",
+    "ko.word.w0048"
+  ]
+}

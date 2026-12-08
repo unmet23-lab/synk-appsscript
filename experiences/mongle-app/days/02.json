@@ -1,0 +1,177 @@
+{
+  "schema": "mongle-day/1",
+  "day": 2,
+  "place": {
+    "ko": "빵",
+    "mn_draft": "Талх нарийн боовны газар"
+  },
+  "sign": {
+    "word": "빵",
+    "read": "빵"
+  },
+  "new_letters": [
+    "ko.hangul.c-b",
+    "ko.hangul.c-pp",
+    "ko.hangul.f-ng"
+  ],
+  "order": [
+    "morning",
+    "scene",
+    "homework",
+    "night"
+  ],
+  "morning": {
+    "chosen_by": "engine",
+    "settings": [
+      "street_sign",
+      "shop_greeting",
+      "text_message"
+    ]
+  },
+  "scene": [
+    {
+      "kind": "meet",
+      "arm": "host",
+      "ko": "ㅂ(바구니)과 글자 아래의 ㅇ(공)을 만난다",
+      "units": [
+        "ko.hangul.c-b",
+        "ko.hangul.f-ng"
+      ]
+    },
+    {
+      "kind": "build",
+      "arm": "host",
+      "ko": "빵집 글자판에 방을 만들고 ㅂ을 하나 더 붙여 빵으로 바꾼다",
+      "units": [
+        "ko.hangul.c-b",
+        "ko.hangul.v-a",
+        "ko.hangul.f-ng",
+        "ko.hangul.c-pp",
+        "ko.word.w0291",
+        "ko.word.w0008"
+      ]
+    },
+    {
+      "kind": "listen_pick",
+      "arm": "host",
+      "ko": "휴지로 방과 빵의 차이를 보고 듣고 고른다",
+      "options": [
+        "방",
+        "빵"
+      ],
+      "cue": "sound",
+      "units": [
+        "ko.hangul.c-b",
+        "ko.hangul.c-pp",
+        "ko.hangul.v-a",
+        "ko.hangul.f-ng",
+        "ko.word.w0291",
+        "ko.word.w0008"
+      ]
+    },
+    {
+      "kind": "fix_story",
+      "arm": "host",
+      "ko": "빵을 달랬다가 방 열쇠를 받은 몽글을 도와준다(이 주에 남기는 실수 고치기 하루)",
+      "units": [
+        "ko.hangul.c-pp",
+        "ko.hangul.c-b",
+        "ko.word.w0008"
+      ]
+    },
+    {
+      "kind": "sign_read",
+      "arm": "host",
+      "ko": "간판 빵을 스스로 읽는다. 길로 돌아오면 가방까지 켜진다",
+      "options": [
+        "빵",
+        "방"
+      ],
+      "cue": "sign",
+      "units": [
+        "ko.hangul.c-pp",
+        "ko.hangul.v-a",
+        "ko.hangul.f-ng",
+        "ko.word.w0008"
+      ]
+    }
+  ],
+  "homework": {
+    "must": [
+      {
+        "word": "가방",
+        "where": "첫날 가방 가게 간판(이제 두 글자 다 읽힌다)",
+        "units": [
+          "ko.hangul.c-g",
+          "ko.hangul.v-a",
+          "ko.hangul.c-b",
+          "ko.hangul.f-ng",
+          "ko.word.w0023"
+        ]
+      },
+      {
+        "word": "바나나",
+        "where": "과일 가게 가격표",
+        "units": [
+          "ko.hangul.c-b",
+          "ko.hangul.v-a",
+          "ko.hangul.c-n",
+          "ko.word.w0002"
+        ]
+      },
+      {
+        "word": "강",
+        "where": "버스 정류장 노선도의 강",
+        "units": [
+          "ko.hangul.c-g",
+          "ko.hangul.v-a",
+          "ko.hangul.f-ng",
+          "ko.word.w0048"
+        ]
+      },
+      {
+        "word": "방",
+        "where": "부동산 창에 붙은 방 광고",
+        "units": [
+          "ko.hangul.c-b",
+          "ko.hangul.v-a",
+          "ko.hangul.f-ng",
+          "ko.word.w0291"
+        ]
+      }
+    ],
+    "more": [
+      {
+        "word": "빵",
+        "where": "빵집 봉투 도장",
+        "units": [
+          "ko.hangul.c-pp",
+          "ko.hangul.v-a",
+          "ko.hangul.f-ng",
+          "ko.word.w0008"
+        ]
+      }
+    ]
+  },
+  "night": {
+    "missed_from": "engine",
+    "preview": {
+      "next_day": 3,
+      "word": "꽃",
+      "mn_draft": "Маргааш цэцгийн дэлгүүр. 꽃."
+    }
+  },
+  "units": [
+    "ko.hangul.c-b",
+    "ko.hangul.c-pp",
+    "ko.hangul.f-ng",
+    "ko.hangul.v-a",
+    "ko.word.w0291",
+    "ko.word.w0008",
+    "ko.hangul.c-g",
+    "ko.word.w0023",
+    "ko.hangul.c-n",
+    "ko.word.w0002",
+    "ko.word.w0048"
+  ]
+}
