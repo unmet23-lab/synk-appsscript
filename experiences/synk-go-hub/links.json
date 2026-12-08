@@ -115,7 +115,7 @@
       "featured": {
         "eyebrow": "CASTING BOOK",
         "title": "Explore the SYNK PULSE Casting Book",
-        "desc": "4 virtual idol groups (16 artists led by RIVET and NOCTIN, plus OPALIN and SWELL), 5 original characters, and bespoke brand-exclusive talent with trained LoRA delivery.",
+        "desc": "2 virtual idol groups (8 artists across RIVET and NOCTIN), 3 exclusive solo models (Yunseul, Noah, and Siwoo), 5 original characters, and bespoke brand-exclusive talent with trained LoRA delivery.",
         "cta": "Open Casting Book",
         "url": "https://synk.im/en/pulse/casting/?from=go-pulse",
         "external": false
@@ -135,7 +135,7 @@
         },
         {
           "title": "Watch RIVET Debut Teaser (Shorts)",
-          "desc": "20-second alternative rock debut teaser for our second virtual girl group, directed like a live set.",
+          "desc": "20-second alternative rock debut teaser for our flagship virtual girl group, directed like a live set.",
           "url": "https://www.youtube.com/shorts/EOUr1dv8cgg",
           "external": true
         },

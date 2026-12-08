@@ -125,7 +125,7 @@
 
   // 연출의 로스터 무대(12-08 시안): 아래 두 줄 목록을 누르거나 방향키로 고르면 그 팀이나 캐릭터로 바로 바뀐다.
   // 윗줄을 지나 무대 안 링크로 갈 때 선택이 풀리지 않게 호버가 아니라 클릭과 키보드로만 전환한다.
-  // 왼쪽과 오른쪽 방향키, Home과 End는 아홉 칸을 한 줄처럼 돈다.
+  // 왼쪽과 오른쪽 방향키, Home과 End는 여덟 칸을 한 줄처럼 돈다.
   const roster = $('.y-roster');
   if (roster) {
     const items = $$('.y-roster-idx button', roster), pics = $$('.y-stage-ph', roster), caps = $$('.y-stage-cap', roster);
