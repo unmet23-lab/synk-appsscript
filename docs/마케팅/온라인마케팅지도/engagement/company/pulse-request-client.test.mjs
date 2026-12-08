@@ -312,9 +312,9 @@ test('the desk shows staff what to do at each stage and never reaches the custom
   assert.match(headerCrumb({project:project(request())}),/crumb-no/);
 });
 test('staff and customer dialogs for the request flow are complete',()=>{
-  // 12-08 3축 개편: 고객의 「다른 모델로 바꾸기」는 버추얼 아이돌 16명 + 오리지널 캐릭터 5종(21)만 — 예전 일반 모델은 내놓지 않는다.
-  assert.match(dialogContent('recast'),/data-form="recast"/);assert.equal(dialogContent('recast').split('name="modelId"').length-1,ACTIVE_ROSTER_MODELS.length);assert.equal(ACTIVE_ROSTER_MODELS.length,21);
-  for(const id of ['M01','F01','F07','M06'])assert.doesNotMatch(dialogContent('recast'),new RegExp(`value="${id}"`),id);
+  // 12-08 3축 개편 · 12-09 2팀 + 솔로 3인: 고객의 「다른 모델로 바꾸기」는 아이돌 8명 · 전속 솔로 모델 3명 + 오리지널 캐릭터 5종(16)만 — 예전 일반 모델과 퇴역한 다섯 명은 내놓지 않는다.
+  assert.match(dialogContent('recast'),/data-form="recast"/);assert.equal(dialogContent('recast').split('name="modelId"').length-1,ACTIVE_ROSTER_MODELS.length);assert.equal(ACTIVE_ROSTER_MODELS.length,16);
+  for(const id of ['M01','F01','F07','M06','F09','F10','F11','M09','M10'])assert.doesNotMatch(dialogContent('recast'),new RegExp(`value="${id}"`),id);
   assert.match(dialogContent('desk-ask',{suggested:'로고 파일'}),/로고 파일/);
   const propose=dialogContent('desk-propose',{kind:'food',modelId:'M06'});assert.match(propose,/value="M06" selected/);assert.match(propose,/이 업종에 맞음/);
   assert.match(dialogContent('desk-send',{count:2,kind:'images',oneLine:'한 문장'}),/data-form="desk-send"/);
@@ -454,7 +454,8 @@ test('F5: with brand custom picked, the idol and character tabs show their own l
     assert.equal(host.dataset.step,'model');
     const caption=()=>mon.innerHTML.match(/data-portrait-name aria-hidden="true">([^<]*)</)?.[1];
     click('casttab','idol');
-    assert.equal(caption(),'보니 · 히피 컬리펌과 주근깨의 4차원 막내');assert.doesNotMatch(mon.innerHTML,/data-portrait-name aria-hidden="true">맞춤 인물/);
+    // 12-09 음료 · 식품 추천 넷의 첫 사람은 전속 솔로 모델 윤슬이다 — 솔로 모델도 아이돌 탭의 큰 칸에 선다.
+    assert.equal(caption(),'윤슬 · 시크하고 맑은 칼단발 솔로 모델');assert.doesNotMatch(mon.innerHTML,/data-portrait-name aria-hidden="true">맞춤 인물/);
     click('casttab','character');
     assert.equal(caption(),'노야 · 시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드');
     // 고름이 바뀌어 큰 사진을 다시 맞춰도(showChoice) 이 탭의 대표가 남고, 왼쪽 이름 칸만 맞춤 인물을 말한다.
@@ -462,5 +463,40 @@ test('F5: with brand custom picked, the idol and character tabs show their own l
     assert.equal(named['[data-portrait-name]'].textContent,'노야 · 시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드');
     assert.equal(named['[data-cast-name]'].textContent,'맞춤 인물');
     flow.unmount?.();
+  });
+});
+
+test('GA1 · F1: public drafts drop retired models on open while submitted project requests preserve legacy picks until edited',async()=>{
+  await withFlow(async mount=>{
+    // 공개 초안 길(personaPhotos:true): 여는 순간 퇴역 모델(F09)을 걸러 내고, 활성 모델 추가 시 기존 활성 선택을 지킨다.
+    const answers={...emptyAnswers(),kind:'beauty',models:['F12','F09'],modelChoice:''};
+    const {flow,host,click,slate}=mount(answers,{step:'model',customExclusive:false,personaPhotos:true});
+    assert.equal(host.dataset.step,'model');
+    assert.deepEqual(answers.models,['F12'],'공개 초안에서는 퇴역한 F09가 열 때 즉시 제외된다');
+    click('model','F13');
+    assert.deepEqual(answers.models,['F12','F13'],'레아(F13)를 눌러도 카린(F12)이 밀리지 않고 둘이 함께 남는다');
+    assert.equal(slate()['모델'],'카린, 레아');
+    flow.unmount?.();
+    const onlyRetired={...emptyAnswers(),kind:'beauty',models:['F09'],modelChoice:''};
+    const r2=mount(onlyRetired,{step:'review',customExclusive:false,personaPhotos:true});
+    assert.deepEqual(onlyRetired.models,[]);
+    assert.match(r2.form.innerHTML,/data-do="goto" data-id="model"/,'퇴역 모델만 담겼던 공개 초안도 출연진 단계로 돌아가 다시 고를 수 있다');
+    r2.flow.unmount?.();
+    // 방 안 의뢰서 길(personaPhotos:false): 열기만 해서는 예전 선택을 지우거나 save를 부르지 않는다(Fable F1).
+    let projSaves=0;
+    const proj={...emptyAnswers(),kind:'beauty',models:['M01','F09'],modelChoice:''};
+    const p1=mount(proj,{step:'review',customExclusive:false,personaPhotos:false,save(){projSaves++;return Promise.resolve();}});
+    await new Promise(r=>setTimeout(r,650));
+    assert.deepEqual(proj.models,['M01','F09'],'방 안 의뢰서는 열기만 해서는 예전 선택을 지우지 않는다');
+    assert.equal(projSaves,0,'방 안 의뢰서는 열기만 해서는 자동 저장하지 않는다');
+    p1.flow.unmount?.();
+    assert.equal(projSaves,0,'닫을 때도 변경이 없으면 저장하지 않는다');
+    // 방 안 의뢰서에서도 손님이 새 모델을 직접 누르면 퇴역 ID가 걸러지고 활성 선택끼리 조합된다.
+    const projEdit={...emptyAnswers(),kind:'beauty',models:['F12','F09'],modelChoice:''};
+    const p2=mount(projEdit,{step:'model',customExclusive:false,personaPhotos:false});
+    assert.deepEqual(projEdit.models,['F12','F09'],'고치기 전에는 그대로 유지');
+    p2.click('model','F13');
+    assert.deepEqual(projEdit.models,['F12','F13'],'새 모델을 누르면 퇴역 ID가 정리되고 카린과 레아가 함께 남는다');
+    p2.flow.unmount?.();
   });
 });

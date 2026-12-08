@@ -31,50 +31,58 @@ const L = require(path.join(DIR, 'site-src/casting-logic.js'));
 const sharedHash = '#p-F08.1.0~F12.0.2';
 const reshared = '#p-F08.1.0~F12.0.0';
 const sharedInq = reshared + '-inq';
-const TEAMS = ['RIVET', 'NOCTIN', 'OPALIN', 'SWELL'];
+const TEAMS = ['RIVET', 'NOCTIN'];
+const SOLOS = (catalog.solos || []).map(s => s.code);
+const RETIRED = ['F09', 'F10', 'F11', 'M09', 'M10'];
 const membersOf = id => catalog.groups.find(g => g.id === id).members.map(x => x.code);
-const MEMBERS = catalog.groups.flatMap(g => g.members.map(x => x.code));
+const MEMBERS = [...catalog.groups.flatMap(g => g.members.map(x => x.code)), ...SOLOS];
 const nameOf = code => roster.find(m => m.code === code).name;
 const VOICE_LINE = '목소리는 캠페인 장면과 언어에 맞춰 연기로 제작하며 시안 단계에서 직접 확인하실 수 있습니다.';
 // PULSE_QA_CPU=<배율>(예: 6)이면 CDP로 브라우저 CPU를 그만큼 늦춰 돌고, 시간 제한도 그 배율만큼 늘린다(11-15, 현장 노트 「page.goto가 #만 바꾸면」).
 const CPU = Math.max(1, Number(process.env.PULSE_QA_CPU) || 1);
 
-// 빌드(build-site.cjs)의 정제 표(EN_NAME · CLEAN_GROUPS)를 그대로 읽는다 — 시험 자료가 빌드와 따로 놀지 않게.
+// 빌드(build-site.cjs)의 정제 표(EN_NAME · CLEAN_GROUPS · CLEAN_SOLOS)를 그대로 읽는다 — 시험 자료가 빌드와 따로 놀지 않게.
 function buildTables() {
   const src = read('build-site.cjs');
   const a = src.indexOf('const EN_NAME'), b = src.indexOf('const noDot');
-  assert.ok(a > 0 && b > a, 'build-site.cjs의 EN_NAME · CLEAN_GROUPS');
-  return new Function(src.slice(a, b) + '; return { EN_NAME, CLEAN_GROUPS };')();
+  assert.ok(a > 0 && b > a, 'build-site.cjs의 EN_NAME · CLEAN_GROUPS · CLEAN_SOLOS');
+  return new Function(src.slice(a, b) + '; return { EN_NAME, CLEAN_GROUPS, CLEAN_SOLOS };')();
 }
 
-// 원고 그대로 실행한다. build-site.cjs가 만드는 자료 꼴(4팀 16명 + 정제 칸)을 따르되 사진은 무해한 SVG로 바꾸고, 실제 계정 · 바깥 주소는 쓰지 않는다.
+// 원고 그대로 실행한다. build-site.cjs가 만드는 자료 꼴(2팀 8명 + 솔로 3명 = 11명 + 정제 칸)을 따르되 사진은 무해한 SVG로 바꾸고, 실제 계정 · 바깥 주소는 쓰지 않는다.
 function fixture() {
   const wallBook = JSON.parse(read('wall.json'));
-  const { EN_NAME, CLEAN_GROUPS } = buildTables();
+  const { EN_NAME, CLEAN_GROUPS, CLEAN_SOLOS } = buildTables();
   const noDot = s => String(s ?? '').replace(/\s*·\s*/g, ', ');
   const svg = (w, h, fill) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${fill}"/></svg>`);
   const image = svg(30, 40, '#ddd'), wide = svg(160, 90, '#bbb'), logo = svg(120, 24, '#fff');
   const shots = ['hero', 'angle-front', 'angle-left', 'angle-right', 'angle-back', 'exp-smile', 'exp-angry', 'exp-surprised', 'hair-1', 'hair-2', 'hair-3', 'fullbody', 'look-1', 'look-2', 'skin', 'hands', 'context'];
-  const memberOf = {};
+  const memberOf = {}, soloOf = {};
   const groups = catalog.groups.map(g => {
     const c = CLEAN_GROUPS[g.id];
     const members = g.members.map(({ code, position, color, hex }) => { memberOf[code] = { group: g.id, position, memberColor: { label: color, hex } }; return { code, position, color, hex, positionClean: noDot(position) }; });
     return { id: g.id, name: g.name, nameKo: g.nameKo || '', hanja: g.hanja || '', kind: c.kind, kindEn: c.kindEn, stagePos: c.stagePos, line: c.line, why: c.why, look: c.look,
       logo: g.id === 'RIVET' ? '' : logo, members, cuts: (g.cuts || []).map((x, i) => ({ s: wide, l: wide, place: x.place || '', label: x.label || `${i + 1}` })) };
   });
-  const groupRank = new Map(groups.flatMap(g => g.members.map(x => x.code)).map((code, i) => [code, i]));
-  const models = roster.filter(m => memberOf[m.code]).sort((a, b) => groupRank.get(a.code) - groupRank.get(b.code)).map(m => {
+  const solos = (catalog.solos || []).map(s => {
+    const c = CLEAN_SOLOS[s.code];
+    soloOf[s.code] = { solo: true, position: c.role || s.role, memberColor: { label: s.color, hex: s.hex }, soloTagline: c.tagline };
+    return { code: s.code, role: c.role || s.role, color: s.color, hex: s.hex };
+  });
+  const rosterRank = new Map([...groups.flatMap(g => g.members.map(x => x.code)), ...solos.map(s => s.code)].map((code, i) => [code, i]));
+  const models = roster.filter(m => memberOf[m.code] || soloOf[m.code]).sort((a, b) => rosterRank.get(a.code) - rosterRank.get(b.code)).map(m => {
     const extra = (catalog.models || {})[m.code] || {};
-    const pub = { ...m, hair: m.hair.map(h => ({ label: h.label })), looks: m.looks.map(l => ({ label: l.label })),
+    const sm = soloOf[m.code] || null;
+    const pub = { ...m, tagline: (sm && sm.soloTagline) || m.tagline || '', hair: m.hair.map(h => ({ label: h.label })), looks: m.looks.map(l => ({ label: l.label })),
       hero: { s: image, l: image, label: '기본', en: 'NEUTRAL' }, alt: null, shots: Object.fromEntries(shots.map(k => [k, { s: image, l: image, label: k, en: k.toUpperCase() }])),
       scenes: [], loop: null, stand: { src: image, ratio: 0.36 }, body: { heads: 8.2 }, colors: [{ label: '머리', hex: '#222222' }, { label: '피부', hex: '#E8C4A8' }, { label: '입술', hex: '#C46A6A' }],
       tagged: [], face: extra.face || null, direction: extra.direction || null, bodyNote: extra.bodyNote || '', spec: false, shotCount: shots.length - 1,
-      ...memberOf[m.code], nameEn: EN_NAME[m.code], positionClean: noDot(memberOf[m.code].position), fitsClean: (m.fits || []).map(noDot), rolesClean: (m.roles || []).map(noDot),
+      ...(memberOf[m.code] || (sm ? { solo: true, position: sm.position, memberColor: sm.memberColor } : {})), nameEn: EN_NAME[m.code], positionClean: noDot((memberOf[m.code] || sm).position), fitsClean: (m.fits || []).map(noDot), rolesClean: (m.roles || []).map(noDot),
       wall: { src: null, poster: image, line: wallBook.lines[m.code] || '' } };
     return Object.assign(pub, L.tagModel(pub, catalog));
   });
   const data = { updated: catalog.updated, industries: catalog.industries, moods: catalog.moods, genderWords: catalog.genderWords || {}, compareShots: catalog.compareShots,
-    shareBase: '', groups, models, wallOrder: wallBook.order.filter(c => memberOf[c]), wallFirst: wallBook.first };
+    shareBase: '', groups, solos, models, wallOrder: wallBook.order.filter(c => memberOf[c] || soloOf[c]), wallFirst: wallBook.first };
   const rep = { DATA: JSON.stringify(data).replace(/</g, '\\u003c'), LOGIC: read('site-src/casting-logic.js'), APP: read('site-src/app.js'),
     STYLE: read('site-src/style.css'), FONTS: '', FAVICON: image, LOGO: logo };
   return { data, html: '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -268,7 +276,8 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await page.locator('#sl-link').click();
       // hashchange는 클릭 뒤 따로 온다 — 받은 조합 표시(가져오기 단추)가 사라질 때까지
       await page.waitForFunction(() => location.hash === '#pkg' && !document.querySelector('[data-act="take-share"]'));
-      assert.deepEqual(await cards(page), ['F08'], '16명 밖 옛 코드(M01)는 내 목록에서 걸러진다');
+      assert.deepEqual(await cards(page), ['F08'], '11명 밖 옛 코드(M01)는 내 목록에서 걸러진다');
+      assert.match(await page.locator('.pk-sub').innerText(), /종료된 코드\(M01\)는 담은 목록에서 제외했습니다/);
       assert.equal(await page.locator('.hd-cta').getAttribute('href'), '#pkg-inq');
       await page.locator('[data-act="share-link"]').click();
       assert.equal(await copiedHash(page), '#p-F08.2.0');
@@ -292,11 +301,13 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
     });
   });
 
-  await check('4팀 스위처 · 화보 1/2 전환 · 팀 4명 담기, 구판 #g-<팀> 주소는 로스터의 그 팀으로 연다', async () => {
+  await check('2팀 스위처 · 화보 1/2 전환 · 솔로 3인 섹션 · 팀 4명 담기, 해체 팀 #g-OPALIN/#g-SWELL은 안전하게 로스터로 연다', async () => {
     await withPage([], async page => {
       await page.goto(url);
       await page.locator('#teams .team').first().waitFor();
       assert.deepEqual(await page.locator('#teams .team').allInnerTexts(), TEAMS);
+      assert.deepEqual(await page.locator('#solo-grid .pf').evaluateAll(els => els.map(el => el.dataset.code)), SOLOS, '솔로 모델 3인');
+      for (const r of RETIRED) assert.equal(await page.locator(`.pf[data-code="${r}"]`).count(), 0, `${r} 퇴역 모델 미노출`);
       assert.equal(await page.evaluate(() => document.body.dataset.view), 'roster');
       for (const id of TEAMS) {
         await page.locator(`#teams .team[data-team="${id}"]`).click();
@@ -306,7 +317,7 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
         assert.match(await page.locator('#stage-cap').innerText(), new RegExp(data.groups.find(g => g.id === id).kind));
       }
       await page.locator('#cut-pick button[data-v="1"]').click();
-      assert.deepEqual(await page.locator('.stage-ph.on').evaluateAll(els => els.map(el => el.dataset.g + ':' + el.dataset.i)), ['SWELL:1'], '화보 2');
+      assert.deepEqual(await page.locator('.stage-ph.on').evaluateAll(els => els.map(el => el.dataset.g + ':' + el.dataset.i)), ['NOCTIN:1'], '화보 2');
       assert.equal(await page.locator('#cut-pick button[data-v="1"]').getAttribute('aria-pressed'), 'true');
       await page.locator('#teams .team[data-team="RIVET"]').click();
       assert.equal(await page.locator('#cut-pick button[data-v="0"]').getAttribute('aria-pressed'), 'true', '팀을 바꾸면 화보 1부터');
@@ -316,8 +327,8 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       assert.equal(await page.locator('[data-act="team-add"]').innerText(), '담은 모델에서 비교');
       await page.screenshot({ path: path.join(run.out, 'roster-desktop.png') });
     });
-    for (const [hash, id] of [['#g-RIVET', 'RIVET'], ['#g-NOCTIN', 'NOCTIN'], ['#g-SWELL', 'SWELL'], ['#g-OPALIN', 'OPALIN'], ['#g-O' + 'FALIN', 'OPALIN'], ['#g-O' + 'PALINE', 'OPALIN']]) await withPage([], async page => {
-      const startTeam = id === 'SWELL' ? 'RIVET' : 'SWELL';
+    for (const [hash, id] of [['#g-RIVET', 'RIVET'], ['#g-NOCTIN', 'NOCTIN']]) await withPage([], async page => {
+      const startTeam = id === 'NOCTIN' ? 'RIVET' : 'NOCTIN';
       await page.goto(url + '#g-' + startTeam);
       await page.locator(`#teams .team[data-team="${startTeam}"][aria-pressed="true"]`).waitFor();
       await page.goto(url + hash);
@@ -325,7 +336,29 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       assert.equal(await page.evaluate(() => document.body.dataset.view), 'roster', hash);
       assert.deepEqual(await page.locator('#team-grid .pf').evaluateAll(els => els.map(el => el.dataset.code)), membersOf(id), hash);
     });
-    for (const [hash, view] of [['#board', 'roster'], ['#swipe', 'roster'], ['#row', 'all'], ['#row-F09', 'model']]) await withPage([], async page => {
+    // 해체된 팀(#g-OPALIN · #g-SWELL)은 솔로 구역(#solo)으로 안내 토스트와 함께 열고, 퇴역 코드(#m-F09 · #m-F10)는 로스터로 안전 폴백
+    for (const hash of ['#g-OPALIN', '#g-SWELL', '#g-O' + 'FALIN', '#g-O' + 'PALINE']) await withPage([], async page => {
+      await page.goto(url + hash);
+      await page.waitForFunction(() => document.body.dataset.view === 'roster' && !document.querySelector('#view-roster').hidden);
+      await page.waitForFunction(() => document.querySelector('#toast')?.classList.contains('on'));
+      assert.match(await page.locator('#toast').innerText(), /전속 솔로 모델\(윤슬, 노아, 시우\)/, hash + ' 개편 안내 토스트');
+      assert.equal(await page.locator('.rail [data-rail="idol"]').getAttribute('aria-current'), 'true', hash + ' 레일 강조');
+    });
+    for (const hash of ['#m-F09', '#m-F10']) await withPage([], async page => {
+      await page.goto(url + hash);
+      await page.waitForFunction(() => document.body.dataset.view === 'roster' && !document.querySelector('#view-roster').hidden);
+    });
+    // 담은 목록에 퇴역 모델(F09 세린)이 있던 손님이 로스터에서 팀을 바꾼 뒤 새로고침해도 #pkg 방문 전까지 제외 안내가 유지된다
+    await withPage(['F09', 'F12'], async page => {
+      await page.goto(url);
+      await page.locator('#teams .team[data-team="NOCTIN"]').click();
+      await page.reload();
+      await page.goto(url + '#pkg');
+      await page.locator('#view-pkg .cc').first().waitFor();
+      assert.deepEqual(await cards(page), ['F12']);
+      assert.match(await page.locator('.pk-sub').innerText(), /종료된 코드\(F09 세린\)는 담은 목록에서 제외했습니다/);
+    });
+    for (const [hash, view] of [['#board', 'roster'], ['#swipe', 'roster'], ['#row', 'all'], ['#row-F08', 'model'], ['#row-F09', 'all']]) await withPage([], async page => {
       await page.goto(url + hash);
       await page.waitForFunction(view => document.body.dataset.view === view && !document.querySelector('#view-' + view).hidden, view);
     });
@@ -390,10 +423,10 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       assert.equal(await page.locator('.voice p:not(.field-lab)').innerText(), VOICE_LINE);
       await page.locator('#mbt-height').click();
       assert.match(await page.locator('#mbt-height').innerText(), /키 비교/);
-      assert.equal(await page.locator('#mb-lu .lu-fig').count(), 4, '같은 팀 4명');
+      assert.equal(await page.locator('#mb-lu .lu-fig').count(), 3, '솔로 모델 3명');
       assert.equal(await page.locator('#mb-lu .lu-fig.on').count(), 1);
       await page.locator('[data-role="mb-lu"] button[data-v="all"]').click();
-      assert.deepEqual(await page.locator('#mb-lu .lu-fig').evaluateAll(els => els.map(el => el.getAttribute('href').slice(3)).sort()), [...MEMBERS].sort(), '전체 16명 코드 일치');
+      assert.deepEqual(await page.locator('#mb-lu .lu-fig').evaluateAll(els => els.map(el => el.getAttribute('href').slice(3)).sort()), [...MEMBERS].sort(), '전체 11명 코드 일치');
       await page.locator('#mbt-photo').click();
       await page.locator('.vw-frame').first().click();
       await page.waitForFunction(() => document.querySelector('#lightbox').open);
@@ -531,7 +564,7 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await inquiryVisible(page);
       assert.equal(await hashOf(page), '#pkg-inq');
     });
-    await withPage(['F09'], async page => {
+    await withPage(['M11'], async page => {
       await page.goto(url + sharedHash);
       await page.locator('#view-pkg .cc').first().waitFor();
       await imagesDone(page);
@@ -540,13 +573,13 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await inquiryVisible(page);
       assert.equal(await hashOf(page), sharedHash, '받은 조합 화면 안에서 문의 글로 내려간다');
       let inquiry = await page.locator('#inq-text').inputValue();
-      assert.match(inquiry, /F08/); assert.match(inquiry, /F12/); assert.doesNotMatch(inquiry, /F09/);
+      assert.match(inquiry, /F08/); assert.match(inquiry, /F12/); assert.doesNotMatch(inquiry, /M11/);
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
       await page.locator('.hd-cta').click();
       await inquiryVisible(page);
       assert.equal(await hashOf(page), sharedHash);
       inquiry = await page.locator('#inq-text').inputValue();
-      assert.match(inquiry, /F08/); assert.match(inquiry, /F12/); assert.doesNotMatch(inquiry, /F09/);
+      assert.match(inquiry, /F08/); assert.match(inquiry, /F12/); assert.doesNotMatch(inquiry, /M11/);
       await page.screenshot({ path: path.join(run.out, 'inquiry-shared.png') });
       // 받은 조합의 문의 글 주소를 새로 열어도 그 조합 — 다른 화면으로 나가면 상단 섭외 문의는 내 문의 글로 돌아온다
       await page.goto(url + '?fresh' + sharedInq);
@@ -560,7 +593,7 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await page.locator('.hd-cta').click();
       await inquiryVisible(page);
       inquiry = await page.locator('#inq-text').inputValue();
-      assert.match(inquiry, /F09/); assert.doesNotMatch(inquiry, /F08|F12/);
+      assert.match(inquiry, /M11/); assert.doesNotMatch(inquiry, /F08|F12/);
     });
   });
 
@@ -579,6 +612,9 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       const firstPf = await page.locator('#team-grid .pf').first().boundingBox();
       assert.ok(firstPf && firstPf.y < 844, '첫 멤버 카드가 첫 화면 뷰포트와 겹친다');
       await page.screenshot({ path: path.join(run.out, 'roster-mobile.png') });
+      await page.locator('#solo').scrollIntoViewIfNeeded();
+      await imagesDone(page);
+      await page.locator('#solo').screenshot({ path: path.join(run.out, 'solo-mobile.png') });
       await page.locator('.m-filter button[data-v="character"]').click();
       assert.ok(await page.locator('#character').isVisible());
       assert.ok(!(await page.locator('#idol').isVisible()));
@@ -609,7 +645,7 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await page.keyboard.press('Enter');
       assert.equal(await page.evaluate(() => document.body.dataset.view), 'all', 'skip 클릭이 홈으로 이탈하지 않는다');
       assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'main');
-      await page.goto(url + '#p-M01.0.0');
+      await page.goto(url + '#p-F09.0.0~M01.0.0');
       await page.getByRole('heading', { name: '조회할 수 없는 공유 조합입니다' }).waitFor();
       assert.equal(await page.locator('#view-pkg .cc').count(), 0);
       const inquiry = await page.locator('#inq-text').inputValue();
@@ -700,6 +736,7 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
         assert.equal((await page.locator('#stage-cap .cap-line').innerText()).trim(), I.groups[g.id].line, g.id);
         assert.deepEqual(await page.locator('#team-grid .pf b').allInnerTexts(), membersOf(g.id).map(c => I.models[c].name), g.id + ' 영문 이름');
       }
+      assert.deepEqual(await page.locator('#solo-grid .pf b').allInnerTexts(), SOLOS.map(c => I.models[c].name), '솔로 3인 영문 이름');
       assert.equal((await page.locator('[data-act="team-add"]').innerText()).trim(), I.ui.teamAdd);
       // 끝까지 내려 지연 그림을 다 부른 뒤 깨진 그림이 없는지 (영상 Range 스트리밍이 있는 실빌드에서 networkidle이 5초를 넘길 수 있어 보이는 그림 완료로 잰다)
       const h = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -851,6 +888,11 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
       await page.locator('[data-role="pk-mode"] button[data-v="cards"]').waitFor();
       await page.locator('[data-act="share-link"]').click();
       assert.equal(await page.evaluate(() => new URL(window.__copied).hash), '#p-F08.1.0');
+      // 영문판 부분 퇴역 공유 링크(#p-F08.1.0~F09.0.0): F09 제외 사유를 명시하고 상단 문의 링크에도 F09를 보존
+      await page.goto(enUrl + '?pm#p-F08.1.0~F09.0.0');
+      await page.locator('#view-pkg .cc').first().waitFor();
+      assert.match(await page.locator('.pk-sub').innerText(), /Excluded unavailable codes no longer on the active roster: F09 Serin\./);
+      assert.equal(await page.locator('.hd-cta').getAttribute('href'), '#p-F08.1.0~F09.0.0-inq');
       // 캐릭터 협업 문의
       await page.goto(enUrl + '?c#character');
       await page.locator('#character [data-inq="mongle"]').click();

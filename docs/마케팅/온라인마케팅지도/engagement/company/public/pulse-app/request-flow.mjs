@@ -1,7 +1,7 @@
 import {esc,dropSrcset,aboutDay} from './api.mjs';
 import {t,k,locale,intlLocale,htmlLang} from './i18n.mjs';
 import {localeMenu,offeredLocales,LOCALE_EVENT} from './locale-menu.mjs';
-import {ACTIVE_ROSTER_MODELS,IDOL_TEAMS,ORIGINAL_CHARACTERS,isOriginalCharacter} from './casting-catalog.mjs';
+import {ACTIVE_ROSTER_MODELS,IDOL_TEAMS,ACTIVE_SOLO_MODELS,ORIGINAL_CHARACTERS,isOriginalCharacter} from './casting-catalog.mjs';
 import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet,hasPage,needOf,pageLinkOk} from './request-data.mjs';
 import * as reqData from './request-data.mjs';
 const trustItems=({real=false}={})=>typeof reqData.trustGuideFor==='function'?reqData.trustGuideFor({real}):[];
@@ -109,20 +109,23 @@ const choiceText=a=>a.modelChoice==='ask'?{name:t('추천해 주세요'),line:t(
 // 그때 큰 사진 자리에는 한 사람 대신 고른 업종의 작품 그림을 둔다(B7과 같은 그림, 판 4 화면 검수 F4). 내 모델은 그 인물의 기준 얼굴.
 const choiceShot=a=>a.modelChoice==='custom'&&personaPhoto(a)?.src||a.modelChoice==='persona'&&a.personaPick?.image||kindOf(a)?.shot||FIRST_SHOT.shot;
 // 출연진 무대(12-08 3축 개편): 탭 셋(버추얼 아이돌 · 오리지널 캐릭터 · 브랜드 맞춤 제작). 예전 일반 모델 열세 명은 어디에도 서지 않는다.
-// 아이돌 탭은 큰 칸 + 대표 팀(OPALIN · SWELL), 「다른 팀 더보기」를 누르면 추가 팀(RIVET · NOCTIN)이 펼쳐진다. 캐릭터 탭은 큰 칸 + 다섯 칸,
-// 맞춤 제작 탭은 브랜드 맞춤 전속 제작 안내다. ui: {tab, more} — 화면에만 있는 값(서버로 보내지 않는다).
-const CAST_TABS=Object.freeze([{id:'idol',label:k('버추얼 아이돌')},{id:'character',label:k('오리지널 캐릭터')},{id:'custom',label:k('브랜드 맞춤 제작')}]);
+// 아이돌 탭은 큰 칸 + 대표 팀(RIVET · NOCTIN)과 그 바로 아래 펼친 전속 솔로 모델 세 명(윤슬 · 노아 · 시우, 12-09 2팀 + 솔로 3인 체제 — 접는 칸 없음).
+// 캐릭터 탭은 큰 칸 + 다섯 칸, 맞춤 제작 탭은 브랜드 맞춤 전속 제작 안내다. ui: {tab} — 화면에만 있는 값(서버로 보내지 않는다).
+const CAST_TABS=Object.freeze([{id:'idol',label:k('아이돌과 솔로 모델')},{id:'character',label:k('오리지널 캐릭터')},{id:'custom',label:k('브랜드 맞춤 제작')}]);
+const ACTIVE_MODEL_IDS=new Set(ACTIVE_ROSTER_MODELS.map(item=>item.id));
+export const cleanSelectableModels=models=>Array.isArray(models)?models.filter(id=>ACTIVE_MODEL_IDS.has(id)):[];
 const castTabsFor=ctx=>ctx?.flags?.request?CAST_TABS:CAST_TABS.filter(item=>item.id!=='custom');
-const MORE_IDOLS=k('다른 팀 더보기 (+2팀)'),LESS_IDOLS=k('추가 팀 접기');
+// 솔로 묶음은 팀 칸과 같은 꼴로 선다: 이름 줄은 SOLO(팀 이름처럼 옮기지 않는다)와 쓰임 한 줄, 아래에 세 칸.
+const SOLO=Object.freeze({id:'SOLO',name:'SOLO',label:k('전속 솔로 모델 3인'),tagline:k('음료, 카페, 뷰티, 라이프스타일 광고 모델')});
 // 브랜드 맞춤 전속 제작의 세 갈래와 설명(스위치 real에 따라 실제 인물 안내를 가린다).
 const CUSTOM_KINDS_VIRTUAL=Object.freeze([k('브랜드 전용 AI 모델'),k('가게 마스코트'),k('내 광고 방 보관과 시리즈 재사용')]);
 const CUSTOM_KINDS_REAL=Object.freeze([k('브랜드 전용 AI 모델'),k('가게 마스코트'),k('대표나 직원 디지털 모델')]);
 const CUSTOM_DESC_VIRTUAL=k('브랜드 전용 AI 모델과 가게 마스코트를 새로 제작해 드려요. 승인 후 내 광고 방에 저장되어 시리즈로 계속 쓸 수 있어요.');
 const CUSTOM_DESC_REAL=k('브랜드 전용 AI 모델, 가게 마스코트, 대표나 직원 디지털 모델을 새로 제작해 드려요. 승인 후 내 광고 방에 저장되어 시리즈로 계속 쓸 수 있어요.');
-const MODEL_LEAD_CUSTOM=k('버추얼 아이돌, 오리지널 캐릭터 5종, 브랜드 맞춤 전속 제작 가운데 고르실 수 있어요. 출연진은 두 명까지 함께 고를 수 있어요.');
-const MODEL_LEAD_ROSTER=k('버추얼 아이돌과 오리지널 캐릭터 5종 가운데 고르실 수 있어요. 출연진은 두 명까지 함께 고를 수 있어요.');
+const MODEL_LEAD_CUSTOM=k('버추얼 아이돌 2팀, 전속 솔로 모델 3인, 오리지널 캐릭터 5종, 브랜드 맞춤 전속 제작 가운데 고르실 수 있어요. 출연진은 두 명까지 함께 고를 수 있어요.');
+const MODEL_LEAD_ROSTER=k('버추얼 아이돌 2팀, 전속 솔로 모델 3인, 오리지널 캐릭터 5종 가운데 고르실 수 있어요. 출연진은 두 명까지 함께 고를 수 있어요.');
 const fitOf=(a,item)=>!!MODEL_LINES[item.id]?.fits.includes(a.kind);
-const extraTeamOn=a=>IDOL_TEAMS.some(team=>!team.featured&&team.members.some(id=>a.models.includes(id)));
+// 솔로 모델(사람)은 아이돌 탭에 선다 — 캐릭터만 캐릭터 탭이다.
 export const castTabOf=(a,ctx={})=>a.modelChoice==='custom'&&ctx?.flags?.request!==false?'custom':isOriginalCharacter(a.models[0])?'character':'idol';
 // 큰 칸에 먼저 서는 사람: 고른 사람이 이 탭에 있으면 그 사람, 아니면 업종 추천 넷 가운데 이 탭의 첫 사람, 없으면 탭의 첫 사람.
 const leadOf=(a,tab)=>{const inTab=item=>!!item&&(tab==='character')===isOriginalCharacter(item.id);return a.models.map(modelOf).find(inTab)||picksOf(a).find(inTab)||(tab==='character'?ORIGINAL_CHARACTERS[0]:modelOf(IDOL_TEAMS[0].members[0]));};
@@ -130,12 +133,12 @@ const tabChoice=(a,tab)=>a.modelChoice==='custom'&&tab!=='custom'?null:choiceTex
 const castLead=(a,lead,tab='idol')=>{const c=tabChoice(a,tab);return `<figure class="sx-casting-lead" role="presentation">${portraitImg(c?choiceShot(a):bigScene(lead))}<video data-portrait-film muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true"></video><figcaption class="sx-small" data-portrait-name aria-hidden="true">${esc(c?c.caption:`${nameOf(lead)} · ${castLine(lead)}`)}</figcaption>${holdButton('lead',false)}</figure>`;};
 const castTeam=(a,team)=>`<div class="sx-cast-team" role="group" aria-label="${esc(team.name)}"><p class="sx-cast-team-head"><b>${esc(team.name)}</b><span class="sx-small">${esc(t(team.tagline))}</span></p><div class="sx-cast-row">${team.members.map(modelOf).filter(Boolean).map(item=>castTile(a,item,fitOf(a,item))).join('')}</div></div>`;
 const castTabs=(tab,ctx={})=>`<div class="sx-cast-tabs" role="tablist" aria-label="${esc(t('광고에 나올 출연진'))}">${castTabsFor(ctx).map(item=>`<button type="button" role="tab" id="cast-tab-${item.id}" aria-controls="cast-panel" aria-selected="${tab===item.id?'true':'false'}" tabindex="${tab===item.id?'0':'-1'}" data-do="casttab" data-id="${item.id}">${esc(t(item.label))}</button>`).join('')}</div>`;
-const idolBoard=(a,more)=>{
+const castSolos=a=>`<div class="sx-cast-team is-solos" role="group" aria-label="${esc(t(SOLO.label))}"><p class="sx-cast-team-head"><b>${esc(SOLO.name)}</b><span class="sx-small">${esc(t(SOLO.tagline))}</span></p><div class="sx-cast-row is-solos">${ACTIVE_SOLO_MODELS.map(item=>castTile(a,item,fitOf(a,item))).join('')}</div></div>`;
+const idolBoard=a=>{
   const lead=leadOf(a,'idol');
   return `<div class="sx-casting is-roster is-idols" id="cast-panel" role="tabpanel" aria-labelledby="cast-tab-idol">${castLead(a,lead,'idol')}<div class="sx-cast-list">`+
-    `<p class="sx-cast-group sx-small">${esc(t('대표 팀'))}</p>${IDOL_TEAMS.filter(team=>team.featured).map(team=>castTeam(a,team)).join('')}`+
-    `<button type="button" class="sx-small sx-link sx-cast-more" data-do="moreidols" aria-expanded="${more?'true':'false'}" aria-controls="cast-more-teams">${esc(t(more?LESS_IDOLS:MORE_IDOLS))}</button>`+
-    `<div class="sx-cast-extra" id="cast-more-teams" data-cast-extra${more?'':' hidden'}><p class="sx-cast-group sx-small">${esc(t('추가 팀'))}</p>${IDOL_TEAMS.filter(team=>!team.featured).map(team=>castTeam(a,team)).join('')}</div></div></div>`;
+    `<p class="sx-cast-group sx-small">${esc(t('대표 팀'))}</p>${IDOL_TEAMS.map(team=>castTeam(a,team)).join('')}`+
+    `<p class="sx-cast-group sx-small">${esc(t(SOLO.label))}</p>${castSolos(a)}</div></div>`;
 };
 const charBoard=a=>{
   const lead=leadOf(a,'character');
@@ -150,7 +153,7 @@ const customBoard=(a,ctx={})=>{
 };
 const castStage=(a,ui,ctx={})=>{
   const tabs=castTabsFor(ctx),tab=tabs.some(item=>item.id===ui.tab)?ui.tab:'idol';
-  return `<div class="sx-cast-stage" data-cast-tab="${tab}">${castTabs(tab,ctx)}${tab==='custom'?customBoard(a,ctx):tab==='character'?charBoard(a):idolBoard(a,ui.more)}</div>`;
+  return `<div class="sx-cast-stage" data-cast-tab="${tab}">${castTabs(tab,ctx)}${tab==='custom'?customBoard(a,ctx):tab==='character'?charBoard(a):idolBoard(a)}</div>`;
 };
 // 의뢰서 왼쪽 판의 브랜드 맞춤 전속 제작 카드(맞춤 인물 스위치가 켜졌을 때만): 누르면 고르고, 다시 누르면 푼다.
 const customAppeal=(a,ctx={})=>{const on=a.modelChoice==='custom',desc=ctx.flags?.real?CUSTOM_DESC_REAL:CUSTOM_DESC_VIRTUAL;return `<div class="sx-custom-appeal${on?' is-on':''}" data-custom-appeal data-in><span class="sx-custom-appeal-badge" data-custom-badge>${esc(on?t('브랜드 맞춤 전속 제작 선택됨'):t('전속 제작'))}</span><b class="sx-custom-appeal-title">${esc(t('우리 브랜드만의 전속 모델이나 마스코트가 필요하신가요?'))}</b><p class="sx-small">${esc(t(desc))}</p><button type="button" class="sx-custom-appeal-go${on?' is-on':''}" aria-pressed="${on?'true':'false'}" data-do="modelchoice" data-id="custom">${esc(t('브랜드 맞춤 전속 제작 신청'))}</button></div>`;};
@@ -213,7 +216,7 @@ const whenBlock=(a,ctx={})=>{const rec=recDay(a),open=ctx.calOpen||!!a.date&&a.d
     `<details class="sx-q-cal" data-cal-box${open?' open':''}><summary class="sx-small">${esc(t('달력에서 고르기'))}</summary>${calendarView(a,ctx.page||0)}</details>`+
     `<p class="sx-small sx-q-advice" data-date-advice role="status"></p>`+
     (ctx.seat?`<p class="sx-small sx-q-seat">${esc(seatText(ctx.seat))}</p>`:'')+`</div>`;};
-const reviewRows=(a,hasModel)=>briefRows(a).filter(item=>(REVIEW_KEYS.includes(item.key)||(item.key===k('무엇으로')&&!!a.win)||(item.key===k('남길 것')&&!!a.oneThing))&&(item.key!==k('모델')||hasModel&&(a.modelChoice||a.models.length)));
+const reviewRows=(a,hasModel,hadInactive=false)=>briefRows(a).filter(item=>(REVIEW_KEYS.includes(item.key)||(item.key===k('무엇으로')&&!!a.win)||(item.key===k('남길 것')&&!!a.oneThing))&&(item.key!==k('모델')||hasModel&&(a.modelChoice||a.models.length||hadInactive)));
 // 단계의 그림(12-04 하늘 한 벌 — docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md): 모든 단계의 바탕은 하늘 사진 한 장이다.
 // 고르기 단계 왼쪽에는 남긴 작품 「시스루」의 한 장면(11-26 결정: 내린 작품은 쓰지 않는다), 보내기 단계에는 고른 날이 선다. 11-26 세 막의 솔리오와 문 장면은 걷었다.
 const EXAMPLE_AD='./assets/request/still-opalin.webp';
@@ -329,7 +332,7 @@ const views={
       contactLocaleView(a));
   },
   review(a,step,i,n,ctx={}){
-    const rows=withPersonaRow(a,[...reviewRows(a,ctx.hasModel),...contactLocaleRow(a)],ctx);
+    const rows=withPersonaRow(a,[...reviewRows(a,ctx.hasModel,ctx.hadInactiveModels),...contactLocaleRow(a)],ctx);
     return ask(step,i,n,t('이대로 보낼까요?'),pkgOf(a)?.photo?t('보내 주시면 저희가 내용을 확인하고 첫 장을 먼저 보내 드려요. 첫 장으로 방향을 맞춘 뒤 나머지 사진을 만들어요.'):t('보내 주시면 저희가 내용을 확인하고 방향 두 안과 값 · 받으실 날을 보내 드려요. 영상을 만들기 전에 방향 · 글 콘티 · 컷마다 장면 이미지를 먼저 보여 드리고, 확인하시기 전에는 영상을 만들지 않아요.'),
       `<div class="sx-q-brief" data-in>${rows.map(item=>`<div class="sx-brief-row ${item.missing?'is-missing':''}"><span class="sx-small">${esc(t(item.key))}</span><span class="sx-brief-val"${item.lang?` lang="${item.lang}"`:''}>${item.missing?`<em>${esc(t(item.missing))}</em>`:esc(item.value)}</span><button type="button" class="sx-small sx-brief-edit" data-do="goto" data-id="${item.step}" aria-label="${esc(t('{label} 고치기',{label:t(item.key)}))}">${esc(t('고치기'))}</button></div>`).join('')}</div>`+
       whenBlock(a,ctx)+
@@ -340,7 +343,7 @@ const views={
 };
 // 시험이 단계 화면을 그려 보는 창(읽기 전용). 앱은 쓰지 않는다.
 export const stepView=(id,...args)=>views[id](...args);
-// 시험이 출연진 무대(탭 셋)를 그려 보는 창(읽기 전용). ui: {tab:'idol' | 'character' | 'custom', more}.
+// 시험이 출연진 무대(탭 셋)를 그려 보는 창(읽기 전용). ui: {tab:'idol' | 'character' | 'custom'}.
 export const castStageView=(a,ui,ctx={})=>castStage(a,ui,ctx);
 // 모델 칸 아래: 고른 사람 · 고른 길(추천 · 사람 없이)의 설명. 맞춤 인물을 고르면 그 자리가 요청 칸으로 바뀐다(판 3).
 function modelDetail(a,ctx={}){
@@ -437,10 +440,14 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   a.personaPick=a.modelChoice==='persona'?backend.personaPick||null:null;
   if(ctx.flags.request&&a.personaRequest.kind==='real'&&!ctx.flags.real)a.personaRequest.kind='virtual';
   // 세 막(11-26): 모델 단계는 내 모델 · 맞춤 인물로 들어온 의뢰서만 보인다(11-25 결정). 옛 단계 이름으로 저장된 초안은 새 단계에서 연다.
+  // 12-09 2팀 + 솔로 3인 체제(GA1 · 최종 검수 F1): 공개 초안(ctx.photos)만 여는 순간 퇴역 · 구 모델 ID를 걸러 낸다.
+  // 방 안 의뢰서(이미 보낸 의뢰서 「고치기」, ctx.photos===false)는 기존 선택을 보존하고, 손님이 새 모델을 누를 때만 model(el)의 cleanSelectableModels로 정리한다.
+  const hadInactiveModels=ctx.photos&&Array.isArray(a.models)&&a.models.some(id=>!ACTIVE_MODEL_IDS.has(id));
+  if(hadInactiveModels)a.models=cleanSelectableModels(a.models);
   // 12-08: 첫 화면 「맞춤 전속 제작으로 의뢰하기」로 열면(backend.customExclusive) 출연진 단계를 세우고, 스위치가 켜져 있으면 브랜드 맞춤 전속 제작을 고른 채 시작한다(쓰던 고름이 있으면 그대로).
   if(backend.customExclusive&&ctx.flags.request&&!a.modelChoice&&!a.models.length)a.modelChoice='custom';
   const savedStep=OLD_STEPS[backend.step]||backend.step;
-  const steps=STEPS.filter(item=>item.id!=='model'||!!a.modelChoice||(Array.isArray(a.models)&&a.models.length>0)||savedStep==='model'||!!backend.customExclusive),hasModel=steps.some(item=>item.id==='model');
+  const steps=STEPS.filter(item=>item.id!=='model'||!!a.modelChoice||(Array.isArray(a.models)&&a.models.length>0)||hadInactiveModels||savedStep==='model'||!!backend.customExclusive),hasModel=steps.some(item=>item.id==='model');
   let index=Math.max(0,steps.findIndex(step=>step.id===savedStep));
   // 제작 자리 한 줄은 이번에 열어 처음 서는 단계에 — 쓰던 의뢰서는 저장된 단계에서 열린다(6-B 화면 최종 검수 F2).
   const seatAt=index;
@@ -508,7 +515,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(s.id==='who'||s.id==='review')defaultContactLocale();
     if(s.id==='files')view.hadPage=hasPage(a);
     host.dataset.act=String(s.act||1);
-    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
+    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,hadInactiveModels,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
     // 제작 자리 한 줄: 확인 화면은 받고 싶은 날 아래에 그 줄이 있어(whenBlock) 머리에 다시 얹지 않는다.
     if(index===seatAt&&backend.seat&&s.id!=='review')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-q-seat" data-seat data-in>${esc(seatText(backend.seat))}</p>`);
     if(index===0&&backend.fitApplied)(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-fit-banner" data-fit-banner data-in>${esc(t('60초 진단 결과를 미리 채워 두었어요. 자유롭게 바꾸실 수 있어요.'))}</p>`);
@@ -549,11 +556,11 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     [...mon.children].forEach(child=>play(child,[{opacity:0},{opacity:1}],{duration:520}));
     return old;
   }
-  // 출연진 무대의 탭 · 추가 팀 펼침(화면에만). 단계를 다시 열면 고른 것에 맞는 탭에서, 추가 팀 사람을 골랐으면 펼친 채 선다.
-  let castTab=castTabOf(a,ctx),moreIdols=extraTeamOn(a);
+  // 출연진 무대의 탭(화면에만). 단계를 다시 열면 고른 것에 맞는 탭에서 선다.
+  let castTab=castTabOf(a,ctx);
   function renderMonitor(id){
-    if(id!=='model'){castTab=castTabOf(a,ctx);moreIdols=extraTeamOn(a);}
-    if(id==='model'){monSwap(castStage(a,{tab:castTab,more:moreIdols},ctx));if(castTab!=='custom'&&!tabChoice(a,castTab))leadFilm(leadOf(a,castTab));stage();return;}
+    if(id!=='model')castTab=castTabOf(a,ctx);
+    if(id==='model'){monSwap(castStage(a,{tab:castTab},ctx));if(castTab!=='custom'&&!tabChoice(a,castTab))leadFilm(leadOf(a,castTab));stage();return;}
     monSwap('');stage();
   }
   function stage(){skyDate();}
@@ -648,8 +655,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     refpoint(el){const ref=a.refs[0];toggleIn(ref.points,el.dataset.id);setChip(el,ref.points.includes(el.dataset.id));saved();},
     // 출연진 탭(12-08): 탭 이동은 둘러보기 전용이라 기존 선택(내 모델 · 아이돌 · 캐릭터)을 건드리지 않는다. 아직 아무것도 안 골랐으면 왼쪽 소개도 새 탭 대표에 맞춘다.
     casttab(el){const id=el.dataset.id;if(!castTabsFor(ctx).some(item=>item.id===id))return;castTab=id;renderMonitor('model');if(!choiceText(a)&&!a.models.length&&id!=='custom')showModel(leadOf(a,id)?.id);$(`[data-do="casttab"][data-id="${id}"]`)?.focus({preventScroll:true});},
-    moreidols(el){moreIdols=!moreIdols;const box=$('[data-cast-extra]');if(box)box.hidden=!moreIdols;el.setAttribute('aria-expanded',moreIdols?'true':'false');el.textContent=t(moreIdols?LESS_IDOLS:MORE_IDOLS);if(moreIdols&&box)rise(box,{y:6});},
-    model(el){toggleIn(a.models,el.dataset.id,2);a.modelChoice='';dropPick();swapDetail();if(isOriginalCharacter(a.models[0]))a.hair=a.outfit='';syncAppeal();host.querySelectorAll('[data-do="model"]').forEach(item=>{const on=a.models.includes(item.dataset.id);item.classList.toggle('is-on',on);item.setAttribute('aria-pressed',on?'true':'false');const mark=item.querySelector('.sx-cast-mark');if(mark)mark.textContent=on?String(a.models.indexOf(item.dataset.id)+1):'';});form.querySelectorAll('[data-do="modelchoice"]').forEach(item=>setChip(item,false));showModel(el.dataset.id);renderSlate();saved();},
+    model(el){a.models=cleanSelectableModels(a.models);toggleIn(a.models,el.dataset.id,2);a.modelChoice='';dropPick();swapDetail();if(isOriginalCharacter(a.models[0]))a.hair=a.outfit='';syncAppeal();host.querySelectorAll('[data-do="model"]').forEach(item=>{const on=a.models.includes(item.dataset.id);item.classList.toggle('is-on',on);item.setAttribute('aria-pressed',on?'true':'false');const mark=item.querySelector('.sx-cast-mark');if(mark)mark.textContent=on?String(a.models.indexOf(item.dataset.id)+1):'';});form.querySelectorAll('[data-do="modelchoice"]').forEach(item=>setChip(item,false));showModel(el.dataset.id);renderSlate();saved();},
     // 붙인 「내 모델」 칩은 다시 눌러도 꺼지지 않는다 — 끄면 붙임이 풀려 의뢰서 안에서는 되돌릴 길이 없다(판 4 화면 최종 검수 F1). 다른 칩 · 모델을 고를 때만 푼다.
     modelchoice(el){if(el.dataset.id==='persona'&&a.modelChoice==='persona')return;a.modelChoice=a.modelChoice===el.dataset.id?'':el.dataset.id;a.models=[];if(a.modelChoice!=='persona')dropPick();if(a.modelChoice==='none'&&a.voice==='model')a.voice='';host.querySelectorAll('[data-do="model"]').forEach(item=>{item.classList.remove('is-on');item.setAttribute('aria-pressed','false');item.querySelector('.sx-cast-mark').textContent='';});syncChoice();swapDetail();if(a.modelChoice==='custom'||castTab==='custom'){if(a.modelChoice==='custom'&&ctx.flags.request)castTab='custom';renderMonitor('model');}showChoice();renderSlate();saved();},
     // 맞춤 인물 요청 칸(판 3). 종류를 바꾸면 묻는 칸이 달라져 그 칸만 다시 그리고 누른 단추에 초점을 둔다.
@@ -905,6 +911,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   };
   trap();addEventListener('popstate',onPop);
   render(1);
+  if(hadInactiveModels){saved();if(typeof host.append==='function')toast(t('종료된 모델 선택을 비워 두었어요. 현재 출연진에서 다시 골라 주세요.'));}
   return {answers:a,goto:id=>{const to=steps.findIndex(item=>item.id===(OLD_STEPS[id]||id));if(to>=0){index=to;render(1);}},receipt:showReceipt,
     unmount(){closed=true;removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);if(saveTimer)writeNow();clearTimeout(slateTimer);clearTimeout(toastTimer);blobs.forEach(url=>URL.revokeObjectURL(url));blobs.clear();}};
 }

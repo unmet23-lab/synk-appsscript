@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 globalThis.location??=new URL('http://localhost/pulse-app/');
 const {entryView}=await import('./public/pulse-app/film-home.mjs');
 const {hallItems,hallView,inHall}=await import('./public/pulse-app/hall.mjs');
-const {ACTIVE_ROSTER_MODELS,ACTIVE_IDOL_MODELS,ORIGINAL_CHARACTERS}=await import('./public/pulse-app/casting-catalog.mjs');
+const {ACTIVE_ROSTER_MODELS,ACTIVE_IDOL_MODELS,ACTIVE_SOLO_MODELS,ORIGINAL_CHARACTERS}=await import('./public/pulse-app/casting-catalog.mjs');
 const {FINISHED_FILMS}=await import('./public/pulse-app/films-view.mjs');
 const {startUrlOf}=await import('./public/pulse-app/request-data.mjs');
 const appDir=new URL('./public/pulse-app/',import.meta.url);
@@ -84,12 +84,14 @@ test('쪽 번호는 모든 쪽에서 제목 열 왼쪽 끝에 서서 오른쪽 �
   assert.match(css,/@media \(min-width:821px\) and \(min-aspect-ratio:1001\/1000\)\{\r?\n  \.sx-door\{max-height:calc\(100vh - clamp\(84px,11vh,104px\) - clamp\(20px,3\.4vh,36px\)\);overflow-y:auto;/);
 });
 
-test('복도: 현행 출연진 21명(버추얼 아이돌 16명 · 오리지널 캐릭터 5종)과 세로 완성 광고, 현행 출연진은 앱 내 정본 사진, 세 벌 중 가운데 벌만 화면 읽기에',()=>{
+test('복도: 현행 출연진 16종(버추얼 아이돌 8명 · 전속 솔로 모델 3명 · 오리지널 캐릭터 5종)과 세로 완성 광고, 현행 출연진은 앱 내 정본 사진, 세 벌 중 가운데 벌만 화면 읽기에',()=>{
   const items=hallItems(),models=items.filter(item=>item.kind==='model'),films=items.filter(item=>item.kind==='film');
-  assert.deepEqual(models.map(item=>item.id).sort(),ACTIVE_ROSTER_MODELS.map(item=>item.id).sort(),'현행 21명(아이돌 16 + 오리지널 캐릭터 5) — 예전 일반 모델 없음');
+  assert.deepEqual(models.map(item=>item.id).sort(),ACTIVE_ROSTER_MODELS.map(item=>item.id).sort(),'현행 16종(아이돌 8 + 솔로 3 + 오리지널 캐릭터 5) — 예전 일반 모델 · 퇴역한 다섯 명 없음');
+  assert.equal(models.length,16);
+  for(const id of ['F09','F10','F11','M09','M10'])assert.ok(!models.some(item=>item.id===id),`${id} retired`);
   assert.equal(inHall('M03'),false);assert.equal(inHall('IP01'),false);assert.equal(inHall('F08'),false,'현행 아이돌은 앱 내 정본 사진 사용(외부 wall.webp 누락 · 무정지 자동재생 방지)');assert.equal(inHall('F02'),true,'기존 레거시 방 호환(MOVING_MODELS)');
   assert.equal(models[0].id,'F12','대표 걸그룹 리더 카린부터');
-  const idolIds=new Set(ACTIVE_IDOL_MODELS.map(item=>item.id)),charIds=new Set(ORIGINAL_CHARACTERS.map(item=>item.id));
+  const idolIds=new Set([...ACTIVE_IDOL_MODELS,...ACTIVE_SOLO_MODELS].map(item=>item.id)),charIds=new Set(ORIGINAL_CHARACTERS.map(item=>item.id));
   for(const item of models){
     if(idolIds.has(item.id)){assert.equal(item.still,`./assets/casting/${item.id.toLowerCase()}.webp`);assert.equal(item.walk,'');assert.equal(item.char,false);}
     else{assert.ok(charIds.has(item.id),item.id);assert.match(item.still,/^\.\/assets\/casting\/ip\/[a-z]+-studio-169\.webp$/);assert.equal(item.walk,'');assert.equal(item.char,true);}

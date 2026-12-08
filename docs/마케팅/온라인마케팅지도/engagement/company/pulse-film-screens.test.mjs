@@ -44,7 +44,7 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-kkenoni'","'kkenoni-wake'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v91-main-rivet-noctin-20261209';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v92-2teams-3solos-20261209';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
   const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
   assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
@@ -228,7 +228,7 @@ test('12-04 하늘: the first draft is one list — each row carries its picture
 // 맹검 6차: 21명 얼굴 격자는 「판매 목록」으로 읽혔다. 첫 판은 제작사가 고른 넷이고 전체(12-08부터 29명)는 손님이 열 때만 펼친다.
 test('every kind offers four hand-picked models who fit that kind, and the whole cast stays one press away',async()=>{
   const {MODEL_PICKS,MODEL_LINES,KINDS}=await import('./public/pulse-app/request-data.mjs');
-  const {ACTIVE_ROSTER_MODELS,IDOL_TEAMS,ORIGINAL_CHARACTERS}=await import('./public/pulse-app/casting-catalog.mjs');
+  const {ACTIVE_ROSTER_MODELS,IDOL_TEAMS,ACTIVE_SOLO_MODELS,ORIGINAL_CHARACTERS}=await import('./public/pulse-app/casting-catalog.mjs');
   // 12-08 3축 개편: 추천 넷은 지금 내놓는 출연진(버추얼 아이돌 · 오리지널 캐릭터)에서만 고른다.
   for(const kind of KINDS){
     const picks=MODEL_PICKS[kind.id];
@@ -236,13 +236,13 @@ test('every kind offers four hand-picked models who fit that kind, and the whole
     for(const id of picks){assert.ok(ACTIVE_ROSTER_MODELS.some(model=>model.id===id),id);assert.ok(MODEL_LINES[id].fits.includes(kind.id),`${id} fits ${kind.id}`);}
   }
   const flow=read('request-flow.mjs');
-  // 전체 출연진은 탭 셋 가운데 하나를 누르면 바로 보인다: 아이돌은 대표 두 팀 + 「다른 팀 더보기」 한 번에 네 팀 열여섯 명, 캐릭터는 다섯 종 전부.
-  assert.ok(flow.includes("monSwap(castStage(a,{tab:castTab,more:moreIdols},ctx))"));
-  assert.ok(flow.includes("${IDOL_TEAMS.filter(team=>team.featured).map(team=>castTeam(a,team)).join('')}"),'the featured teams');
-  assert.ok(flow.includes("${IDOL_TEAMS.filter(team=>!team.featured).map(team=>castTeam(a,team)).join('')}"),'the extra teams, one press away');
+  // 전체 출연진은 탭 셋 가운데 하나를 누르면 바로 보인다(12-09 2팀 + 솔로 3인): 아이돌 탭은 두 팀 여덟 명과 그 아래 펼친 전속 솔로 모델 세 명, 캐릭터는 다섯 종 전부. 접는 칸은 없다.
+  assert.ok(flow.includes("monSwap(castStage(a,{tab:castTab},ctx))"));
+  assert.ok(flow.includes("${IDOL_TEAMS.map(team=>castTeam(a,team)).join('')}"),'both teams');
+  assert.ok(flow.includes("${ACTIVE_SOLO_MODELS.map(item=>castTile(a,item,fitOf(a,item))).join('')}"),'the three solo models, open under the teams');
+  assert.doesNotMatch(flow,/moreidols|data-cast-extra|MORE_IDOLS|LESS_IDOLS|extraTeamOn/,'no fold left');
   assert.ok(flow.includes("${ORIGINAL_CHARACTERS.map(item=>castTile(a,item,fitOf(a,item))).join('')}"),'all five characters');
-  assert.equal(IDOL_TEAMS.flatMap(team=>team.members).length+ORIGINAL_CHARACTERS.length,ACTIVE_ROSTER_MODELS.length);
-  const {t}=await import('./public/pulse-app/i18n.mjs');assert.equal(t('다른 팀 더보기 (+2팀)'),'다른 팀 더보기 (+2팀)');
+  assert.equal(IDOL_TEAMS.flatMap(team=>team.members).length+ACTIVE_SOLO_MODELS.length+ORIGINAL_CHARACTERS.length,ACTIVE_ROSTER_MODELS.length);
 });
 test('a customer is not shown empty scene fields, staff still are',()=>{
   const scene={id:'s1',title:'한 장면',description:'설명',duration:3,visibility:'customer',narration:'없음',screenText:''};

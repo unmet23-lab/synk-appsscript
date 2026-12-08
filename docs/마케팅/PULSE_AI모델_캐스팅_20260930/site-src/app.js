@@ -104,8 +104,9 @@
     cuts: Array.isArray(g.cuts) ? g.cuts : [], members: (g.members || []).map((x) => ({ ...x, positionClean: x.positionClean || noDot(x.position) })) }));
   const groupByMember = new Map();
   D.groups.forEach((g) => g.members.forEach((x) => { if (x && x.code) groupByMember.set(x.code, g.id); }));
-  D.models = (Array.isArray(D.models) ? D.models : []).map((m) => (m && !m.group && groupByMember.has(m.code) ? { ...m, group: groupByMember.get(m.code) } : m))
-    .filter((m) => m && D.groups.some((g) => g.id === m.group)).map((m) => {
+  const soloSet = new Set((Array.isArray(D.solos) ? D.solos : []).map((s) => s && s.code).filter(Boolean));
+  D.models = (Array.isArray(D.models) ? D.models : []).map((m) => (m && !m.group && groupByMember.has(m.code) ? { ...m, group: groupByMember.get(m.code) } : m && !m.solo && soloSet.has(m.code) ? { ...m, solo: true } : m))
+    .filter((m) => m && (m.solo || D.groups.some((g) => g.id === m.group))).map((m) => {
     const shots = m.shots && typeof m.shots === 'object' ? m.shots : {};
     return { ...m, nameEn: m.nameEn || String(m.code), positionClean: m.positionClean || noDot(m.position), fitsClean: Array.isArray(m.fitsClean) ? m.fitsClean : (m.fits || []).map(noDot),
       rolesClean: Array.isArray(m.rolesClean) ? m.rolesClean : (m.roles || []).map(noDot), tagline: m.tagline || '', build: m.build || '', sizes: m.sizes || {}, body: m.body || {}, colors: m.colors || [],
@@ -145,7 +146,7 @@
         v = { pkg: pkg2, sel: v2.sel && typeof v2.sel === 'object' ? v2.sel : {}, q: typeof v2.ask === 'string' ? v2.ask : '' };
       }
     }
-    const o = Object.assign({ pkg: [], sel: {}, q: '', lead: '', team: '', inqMode: 'artist', besType: BES_TYPES[0], besInd: BES_INDS[0], allF: 'all', pkgMode: 'cards', cmpShot: 'hero', luF: 'all' }, v && typeof v === 'object' ? v : {});
+    const o = Object.assign({ pkg: [], droppedPkg: [], sel: {}, q: '', lead: '', team: '', inqMode: 'artist', besType: BES_TYPES[0], besInd: BES_INDS[0], allF: 'all', pkgMode: 'cards', cmpShot: 'hero', luF: 'all' }, v && typeof v === 'object' ? v : {});
     if (typeof o.ask === 'string' && !o.q) o.q = o.ask; // 구판의 광고 내용 칸(ask)은 찾기 바(q)로 이어받는다
     delete o.ask; delete o.format;
     if (typeof o.q !== 'string') o.q = '';
@@ -155,10 +156,21 @@
   const save = () => { try { const out = { ...state }; delete out._migrated; localStorage.setItem(KEY, JSON.stringify(out)); } catch { /* 저장 안 됨 */ } };
   const byCode = (c) => D.models.find((m) => m.code === c);
   const groupOf = (id) => D.groups.find((g) => g.id === id);
-  const teamMembers = (g) => g.members.map((x) => byCode(x.code)).filter(Boolean);
+  const teamMembers = (g) => (g ? g.members.map((x) => byCode(x.code)).filter(Boolean) : []);
+  const soloModels = () => D.models.filter((m) => m.solo);
+  const groupTagOf = (m) => { const g = groupOf(m.group); return g ? g.name : ''; };
+  const RETIRED_NAMES = EN
+    ? { F09: 'Serin', F10: 'Mia', F11: 'Soi', M09: 'Jaeyoon', M10: 'Yuchan' }
+    : { F09: '세린', F10: '미아', F11: '소이', M09: '재윤', M10: '유찬' };
+  const formatMissing = (codes) => codes.map((c) => (RETIRED_NAMES[c] ? `${c} ${RETIRED_NAMES[c]}` : c)).join(', ');
+  let shownDroppedPkg = [];
   function cleanState() {
-    // 화면 명단(4팀 16명) 밖의 옛 코드는 담은 모델에서 거른다. 저장된 헤어 · 메모만 남긴다(11-03 목소리 번호 · 문장은 버림).
-    state.pkg = (Array.isArray(state.pkg) ? state.pkg : []).filter((c, i, a) => a.indexOf(c) === i).filter(byCode);
+    // 화면 명단(2팀 8명 + 솔로 3명) 밖의 옛 코드는 담은 모델에서 거른다. 빠진 코드는 #pkg 안내 전까지 저장값에 유지한다.
+    const rawPkg = (Array.isArray(state.pkg) ? state.pkg : []).filter((c, i, a) => a.indexOf(c) === i);
+    const prevDropped = (Array.isArray(state.droppedPkg) ? state.droppedPkg : []).filter((c) => typeof c === 'string' && !byCode(c));
+    const removed = rawPkg.filter((c) => !byCode(c));
+    state.droppedPkg = [...new Set([...prevDropped, ...removed])];
+    state.pkg = rawPkg.filter(byCode);
     if (!state.sel || typeof state.sel !== 'object') state.sel = {};
     for (const [c, x] of Object.entries(state.sel)) state.sel[c] = { hair: Number((x && x.hair) || 0), memo: String((x && x.memo) || '') };
     if (!groupOf(state.team)) state.team = '';
@@ -288,7 +300,7 @@
     return `<li class="pf${opt.dim ? ' dim' : ''}" data-code="${E(m.code)}">
       <a class="pf-a" href="#m-${E(m.code)}">
         <div class="pf-ph"><img src="${E(P(m.hero.s))}" alt="" loading="lazy">${m.alt && m.alt.s ? `<img class="alt" src="${E(P(m.alt.s))}" alt="" loading="lazy">` : ''}</div>
-        <div class="pf-cap"><b>${E(m.name)}</b><span class="num">${E(m.height)}cm</span><span class="pf-pos">${opt.group ? `<span class="lat">${E(m.group)}</span>` : ''}${E(m.positionClean)}</span>${opt.why ? `<span class="pf-why">${E(opt.why)}</span>` : ''}</div>
+        <div class="pf-cap"><b>${E(m.name)}</b><span class="num">${E(m.height)}cm</span><span class="pf-pos">${opt.group && groupTagOf(m) ? `<span class="lat">${E(groupTagOf(m))}</span>` : ''}${E(m.positionClean)}</span>${opt.why ? `<span class="pf-why">${E(opt.why)}</span>` : ''}</div>
       </a>
       <button type="button" class="pf-tag${on ? ' in' : ''}" data-act="toggle" data-code="${E(m.code)}" aria-pressed="${on}" aria-label="${E(m.name)} ${on ? ADDED() : ADD()}">${on ? ADDED() : ADD()}</button>
     </li>`;
@@ -358,6 +370,12 @@
       save(); syncBes();
     }));
     syncBes();
+    const sg = $('#solo-grid'), solos = soloModels();
+    if (sg) {
+      sg.innerHTML = solos.map((m) => pfHTML(m)).join('');
+      const ssec = $('#solo');
+      if (ssec) ssec.hidden = !solos.length;
+    }
     showTeam(groupOf(state.team) ? state.team : D.groups[0].id, true);
     // 레일: 화면에 지금 보이는 구역 표시
     let railLock = 0;
@@ -411,7 +429,7 @@
   }
   function showTeam(id, first) {
     const g = groupOf(id); if (!g) return;
-    state.team = id; save();
+    state.team = id; if (!first) save();
     $$('#teams .team').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.team === id)));
     cutBar.set(cutBar.by('0'), { silent: true, move: !first });
     stageCut(0);
@@ -501,7 +519,7 @@
     const v = $('#view-all'), body = $('#all-body', v);
     if (!body) return;
     const f = state.allF || 'all';
-    const list = D.models.filter((m) => f === 'all' || (f === 'girl' ? m.gender === '여' : f === 'boy' ? m.gender === '남' : m.group === f));
+    const list = D.models.filter((m) => f === 'all' || (f === 'girl' ? m.gender === '여' : f === 'boy' ? m.gender === '남' : f === 'solo' ? !!m.solo : m.group === f));
     const b = briefRun();
     const recOf = new Map(b.recs.map((r) => [r.model.code, r]));
     const matched = list.filter((m) => recOf.has(m.code));
@@ -511,8 +529,8 @@
   }
   function renderAll() {
     const v = $('#view-all');
-    const girls = D.models.filter((m) => m.gender === '여').length, boys = D.models.filter((m) => m.gender === '남').length;
-    const F = [['all', `${E(tx('allLabel', '전체'))} <span class="num">${D.models.length}</span>`], ['girl', `${E(tx('girlLabel', '걸그룹'))} <span class="num">${girls}</span>`], ['boy', `${E(tx('boyLabel', '보이그룹'))} <span class="num">${boys}</span>`], ...D.groups.map((g) => [g.id, `<span class="lat">${E(g.name)}</span>`])];
+    const girls = D.models.filter((m) => m.gender === '여').length, boys = D.models.filter((m) => m.gender === '남').length, solos = soloModels().length;
+    const F = [['all', `${E(tx('allLabel', '전체'))} <span class="num">${D.models.length}</span>`], ['girl', `${E(tx('girlLabel', '여성'))} <span class="num">${girls}</span>`], ['boy', `${E(tx('boyLabel', '남성'))} <span class="num">${boys}</span>`], ...D.groups.map((g) => [g.id, `<span class="lat">${E(g.name)}</span>`]), ...(solos ? [['solo', `${E(tx('soloLabel', '솔로'))} <span class="num">${solos}</span>`]] : [])];
     const f = F.some(([k]) => k === state.allF) ? state.allF : 'all';
     state.allF = f;
     if (!$('#all-body', v)) {
@@ -531,8 +549,11 @@
     const col = (label) => (m.colors || []).find((c) => c.label === label);
     const sw = (label) => { const c = col(label); return c ? `<span class="sw"><i style="background:${E(c.hex)}"></i><span class="num">${E(String(c.hex).toUpperCase())}</span></span>` : ''; };
     const topShort = String(m.sizes.top || '').split(' ')[0];
+    const groupHtml = g
+      ? (EN ? `<span class="lat">${E(g.name)}</span>` : `<span class="lat">${E(g.name)}</span> ${E(g.nameKo)}`)
+      : E(tx('soloGroupName', 'SYNK PULSE 전속 솔로'));
     const rows = [
-      [E(tx('specGroup', '소속')), EN ? `<span class="lat">${E(g.name)}</span>` : `<span class="lat">${E(g.name)}</span> ${E(g.nameKo)}`],
+      [E(tx('specGroup', '소속')), groupHtml],
       [E(tx('specPos', '포지션')), E(m.positionClean)],
       [E(tx('specBuild', '체형')), E(noDot(m.build))],
       [E(tx('specBottomShoe', '하의 / 신발')), `${E(m.sizes.bottom)} / ${E(m.sizes.shoe)}mm`],
@@ -561,7 +582,10 @@
     const on = inPkg(code);
     const nP = shotsOf(m, 'photo').length, nD = shotsOf(m, 'digital').length;
     const tabs = [['photo', `${E(tx('tabPhoto', '화보'))}<span class="num">${nP}</span>`], ['digital', `${E(tx('tabDigital', '표정과 각도'))}<span class="num">${nD}</span>`], ['hair', `${E(tx('tabHair', '헤어 시안'))}<span class="num">${m.hair.length}</span>`], ['height', E(tx('tabHeight', '키 비교'))]];
-    v.innerHTML = `<div class="mb-bar"><a class="mb-back" href="#roster" data-team="${E(g.id)}">← ${EN ? `${E(tx('backTo', ''))} ${E(g.name)}` : `${E(g.name)} 전체 보기`}</a>
+    const backLink = g
+      ? `<a class="mb-back" href="#roster" data-team="${E(g.id)}">← ${EN ? `${E(tx('backTo', ''))} ${E(g.name)}` : `${E(g.name)} 전체 보기`}</a>`
+      : `<a class="mb-back" href="#solo">← ${E(tx('backToSolo', '솔로 모델 전체 보기'))}</a>`;
+    v.innerHTML = `<div class="mb-bar">${backLink}
         <div class="mb-acts"><button type="button" class="btn line mb-toggle${on ? ' on' : ''}" data-act="toggle" data-code="${E(code)}" aria-pressed="${on}">${on ? ADDED() : E(tx('addModel', '모델 담기'))}</button><button type="button" class="btn ink" data-act="artist-inq" data-code="${E(code)}">${E(tx('inquireModel', '이 모델로 문의'))} <span aria-hidden="true">→</span></button></div></div>
       <header class="mb-head"><div class="mb-id"><div class="mb-title-row"><h1 class="mb-name">${E(m.name)}</h1><span class="mb-en">${E(m.nameEn)}</span></div><p class="mb-tag">${E(noDot(m.tagline))}</p></div>
         <div class="mb-tabs seg-bar" role="tablist" aria-label="${E(m.name)}"><span class="seg-ind" aria-hidden="true"></span>${tabs.map(([k, html]) => `<button type="button" role="tab" id="mbt-${k}" data-v="${k}" aria-controls="mb-panel" aria-selected="${vw.tab === k}" tabindex="${vw.tab === k ? 0 : -1}">${html}</button>`).join('')}</div></header>
@@ -585,15 +609,17 @@
       if (EN) { const vb = $('.voice', el); if (vb) { vb.children[0].textContent = tx('voiceLabel', ''); vb.children[1].textContent = tx('voiceLine', VOICE_LINE); } }
       $('#memo', el).addEventListener('input', (e) => { selOf(m.code).memo = e.target.value; save(); });
     } else {
+      const peers = g ? teamMembers(g) : soloModels();
+      const peerLabel = g ? E(tx('luTeam', '같은 팀 4명')) : E(tx('luSolo', '솔로 모델 3명'));
       const drawMbLu = () => {
-        const list = vw.lu === 'all' ? D.models : teamMembers(g);
+        const list = vw.lu === 'all' ? D.models : peers;
         const box = $('#mb-lu', el);
         if (!box) return;
         box.innerHTML = lineupHTML(list, { current: m.code, maxH: 350, minK: vw.lu === 'all' ? 1 : 0 });
         watchLineups(box);
       };
       el.innerHTML = `<div class="lu-head"><div><h2 class="lu-h">${E(tx('luTitle', '실측 키 비교'))}</h2><p class="lu-p">${E(tx('luSub', '정수리부터 신발 바닥까지 같은 눈금으로 정렬한 실측 비율입니다. 아티스트를 누르면 상세 북으로 이동합니다.'))}</p></div>
-        ${bar(vw.lu, [['team', E(tx('luTeam', '같은 팀 4명'))], ['all', E(tx('luAll', '전체 아티스트 16명'))]], { role: 'mb-lu', label: tx('luTitle', '실측 키 비교') })}</div>
+        ${bar(vw.lu, [['team', peerLabel], ['all', E(tx('luAll', `전체 아티스트 ${D.models.length}명`))]], { role: 'mb-lu', label: tx('luTitle', '실측 키 비교') })}</div>
         <div id="mb-lu"></div>`;
       jelly($('[data-role="mb-lu"]', el), (k) => { vw.lu = k; drawMbLu(); });
       drawMbLu();
@@ -655,13 +681,14 @@
     const v = $('#view-lineup'), box = $('#lu-body', v);
     if (!box) return;
     const f = state.luF || 'all';
-    const list = f === 'all' ? D.models : D.models.filter((m) => m.group === f);
+    const list = f === 'all' ? D.models : f === 'solo' ? soloModels() : D.models.filter((m) => m.group === f);
     box.innerHTML = lineupHTML(list, { maxH: 440, minK: f === 'all' ? 1 : 0 });
     watchLineups(box);
   }
   function renderLineup() {
     const v = $('#view-lineup');
-    const F = [['all', `${E(tx('allLabel', '전체'))} <span class="num">${D.models.length}</span>`], ...D.groups.map((g) => [g.id, `<span class="lat">${E(g.name)}</span>`])];
+    const solos = soloModels().length;
+    const F = [['all', `${E(tx('allLabel', '전체'))} <span class="num">${D.models.length}</span>`], ...D.groups.map((g) => [g.id, `<span class="lat">${E(g.name)}</span>`]), ...(solos ? [['solo', `${E(tx('soloLabel', '솔로'))} <span class="num">${solos}</span>`]] : [])];
     const f = F.some(([k]) => k === state.luF) ? state.luF : 'all';
     state.luF = f;
     if (!$('#lu-body', v)) {
@@ -705,7 +732,8 @@
     const side = [m.shots['exp-smile'] || m.shots['look-1'], m.shots.fullbody || m.shots['look-2']].filter(Boolean);
     const col = (label) => (m.colors || []).find((c) => c.label === label);
     const sw = (label) => { const c = col(label); return c ? `<span class="sw"><i style="background:${E(c.hex)}"></i><span class="num">${E(String(c.hex).toUpperCase())}</span></span>` : ''; };
-    const cells = [[tx('specGroup', '소속'), `<span class="lat">${E(g.name)}</span>`], [tx('specPos', '포지션'), E(m.positionClean)], [tx('specHeight', '키'), `<span class="num">${E(m.height)}cm</span>`], [tx('specRatio', '등신'), `<span class="num">${E(m.body.heads)}</span>`],
+    const gName = g ? `<span class="lat">${E(g.name)}</span>` : E(tx('soloGroupName', 'SYNK PULSE 전속 솔로'));
+    const cells = [[tx('specGroup', '소속'), gName], [tx('specPos', '포지션'), E(m.positionClean)], [tx('specHeight', '키'), `<span class="num">${E(m.height)}cm</span>`], [tx('specRatio', '등신'), `<span class="num">${E(m.body.heads)}</span>`],
       [tx('specTop', '상의'), mono(m.sizes.top)], [BOTTOM(), mono(m.sizes.bottom)], [SHOE(), mono(m.sizes.shoe)], [tx('specSkin', '피부'), sw('피부')], [tx('specHair', '헤어'), sw('머리')], [tx('specLip', '입술'), sw('입술')], [tx('specBuild', '체형'), E(noDot(m.build))]].map(([k, v]) => [E(k), v]);
     return `<article class="cc" data-code="${E(m.code)}">
       <div class="cc-photos"><img src="${E(P(main.l))}" alt="${E(m.name)} ${E(noDot(main.label))}" loading="lazy">${side.map((s) => `<img src="${E(P(s.s))}" alt="" loading="lazy">`).join('')}</div>
@@ -748,32 +776,41 @@
       shared = null; sharedCode = ''; sharedRaw = ''; sharedMissing = []; sharedLead = '';
     }
     const isShared = shared !== null;
+    if (!isShared && state.droppedPkg.length) {
+      shownDroppedPkg = [...new Set([...shownDroppedPkg, ...state.droppedPkg])];
+      state.droppedPkg = [];
+      save();
+    }
     const items = itemsNow(), n = items.length;
-    const inqHref = isShared ? `#p-${sharedCode}-inq` : '#pkg-inq';
+    const shareInqToken = sharedMissing.length ? sharedRaw : sharedCode;
+    const inqHref = isShared ? `#p-${shareInqToken}-inq` : '#pkg-inq';
     let body = '';
     if (EN && !n && isShared) {
-      body = `<section class="pk-head"><div><h1 class="pk-h">${E(UI.sharedTitle || '')}<span class="num">0</span></h1><p class="pk-sub"><span class="num">${E(sharedMissing.join(', ') || sharedRaw)}</span></p></div></section>
+      body = `<section class="pk-head"><div><h1 class="pk-h">${E(UI.sharedTitle || '')}<span class="num">0</span></h1><p class="pk-sub"><span class="num">${E(formatMissing(sharedMissing) || sharedRaw)}</span></p></div></section>
         <section class="empty"><h2>${E(UI.sharedEmptyTitle || '')}</h2><p>${E(UI.sharedEmptyDesc || '')}</p>
           <div class="pk-acts"><a class="btn line" href="#roster">${E(UI.browseRoster || '')} <span aria-hidden="true">→</span></a><a class="btn line" href="#pkg">${E(UI.viewMyShortlist || '')} <span aria-hidden="true">→</span></a></div></section>`;
     } else if (EN && !n) {
-      body = `<section class="pk-head"><div><h1 class="pk-h">${E(UI.shortlistTitle || '')}<span class="num">0</span></h1><p class="pk-sub">${E(UI.shortlistSub || '')}</p></div></section>
+      const ownMiss = shownDroppedPkg.length ? ` ${E(tx('ownMissingNote', 'Removed unavailable codes no longer on the active roster from your shortlist: {codes}.', { codes: formatMissing(shownDroppedPkg) }))}` : '';
+      body = `<section class="pk-head"><div><h1 class="pk-h">${E(UI.shortlistTitle || '')}<span class="num">0</span></h1><p class="pk-sub">${E(UI.shortlistSub || '')}${ownMiss}</p></div></section>
         <section class="empty"><h2>${E(UI.emptyTitle || '')}</h2><p>${E(UI.emptyDesc || '')}</p>
           <div class="pk-acts"><a class="btn line" href="#roster">${E(UI.browseRoster || '')} <span aria-hidden="true">→</span></a><a class="btn line" href="#bespoke">${E(UI.browseBespoke || '')} <span aria-hidden="true">→</span></a></div></section>`;
     } else if (!n && isShared) {
-      body = `<section class="pk-head"><div><h1 class="pk-h">공유받은 모델<span class="num">0</span></h1><p class="pk-sub">공유 링크에 포함된 모델(${E(sharedMissing.join(', ') || sharedRaw)})은 현재 캐스팅북 로스터에 없어 불러올 수 없습니다. 아래에서 현재 아티스트를 둘러보거나 내 담은 모델로 이동해 주세요.</p></div></section>
+      body = `<section class="pk-head"><div><h1 class="pk-h">공유받은 모델<span class="num">0</span></h1><p class="pk-sub">공유 링크에 포함된 모델(${E(formatMissing(sharedMissing) || sharedRaw)})은 현재 캐스팅북 로스터에 없어 불러올 수 없습니다. 아래에서 현재 아티스트를 둘러보거나 내 담은 모델로 이동해 주세요.</p></div></section>
         <section class="empty"><h2>조회할 수 없는 공유 조합입니다</h2><p>현재 로스터에 없는 모델만 포함된 링크입니다. 내 담은 모델과 섞이지 않도록 비워 두었습니다.</p>
           <div class="pk-acts"><a class="btn line" href="#roster">아티스트 둘러보기 <span aria-hidden="true">→</span></a><a class="btn line" href="#pkg">내 담은 모델 보기 <span aria-hidden="true">→</span></a></div></section>`;
     } else if (!n) {
-      body = `<section class="pk-head"><div><h1 class="pk-h">담은 모델<span class="num">0</span></h1><p class="pk-sub">선택한 아티스트를 한 장짜리 컴프 카드로 저장하거나 나란히 비교하고, 정리된 문의 글로 바로 전달할 수 있습니다.</p></div></section>
+      const ownMiss = shownDroppedPkg.length ? ` 현재 로스터에서 종료된 코드(${E(formatMissing(shownDroppedPkg))})는 담은 목록에서 제외했습니다.` : '';
+      body = `<section class="pk-head"><div><h1 class="pk-h">담은 모델<span class="num">0</span></h1><p class="pk-sub">선택한 아티스트를 한 장짜리 컴프 카드로 저장하거나 나란히 비교하고, 정리된 문의 글로 바로 전달할 수 있습니다.${ownMiss}</p></div></section>
         <section class="empty"><h2>아직 담은 모델이 없습니다</h2><p>아티스트 목록이나 상세 북에서 담기를 누르면 이곳에서 컴프 카드 저장, 나란히 비교, 문의 글 작성을 한 번에 진행할 수 있습니다.</p>
           <div class="pk-acts"><a class="btn line" href="#roster">아티스트 둘러보기 <span aria-hidden="true">→</span></a><a class="btn line" href="#bespoke">브랜드 맞춤 제작 보기 <span aria-hidden="true">→</span></a></div></section>`;
     } else {
       const mode = state.pkgMode === 'compare' && n > 1 ? 'compare' : 'cards';
-      const missNote = !sharedMissing.length ? '' : EN ? ` (<span class="num">${E(sharedMissing.join(', '))}</span>)` : ` 현재 로스터에 없는 코드(${E(sharedMissing.join(', '))})는 제외하고 표시합니다.`;
+      const missNote = !sharedMissing.length ? '' : EN ? ` ${E(tx('sharedMissingNote', 'Excluded unavailable codes no longer on the active roster: {codes}.', { codes: formatMissing(sharedMissing) }))}` : ` 현재 로스터에 없는 코드(${E(formatMissing(sharedMissing))})는 제외하고 표시합니다.`;
+      const ownMiss = !isShared && shownDroppedPkg.length ? (EN ? ` ${E(tx('ownMissingNote', 'Removed unavailable codes no longer on the active roster from your shortlist: {codes}.', { codes: formatMissing(shownDroppedPkg) }))}` : ` 현재 로스터에서 종료된 코드(${E(formatMissing(shownDroppedPkg))})는 담은 목록에서 제외했습니다.`) : '';
       const pkTitle = EN ? E(isShared ? UI.sharedTitle || '' : UI.shortlistTitle || '') : '담은 모델';
       const pkSub = EN ? E(isShared ? UI.sharedSub || '' : UI.shortlistSub || '') : isShared ? '공유받은 아티스트 조합입니다. 내 목록으로 가져와 수정하거나 이대로 문의할 수 있습니다.' : '선택한 아티스트를 한 장짜리 컴프 카드로 저장하거나 나란히 비교하고, 정리된 문의 글로 바로 전달할 수 있습니다.';
       body = `<section class="pk-head"><div><h1 class="pk-h">${pkTitle}<span class="num">${n}</span></h1>
-          <p class="pk-sub">${isShared ? `${pkSub}${missNote}` : pkSub}</p></div>
+          <p class="pk-sub">${isShared ? `${pkSub}${missNote}` : `${pkSub}${ownMiss}`}</p></div>
         <div class="pk-acts">${isShared ? `<button type="button" class="btn line" data-act="take-share">${E(tx('takeShare', '내 목록으로 가져오기'))}</button>` : ''}<button type="button" class="btn line" data-act="save-sheet">${E(tx('saveSheet', '한 장으로 저장'))}</button><button type="button" class="btn line" data-act="share-link">${E(tx('copyShare', '공유 링크 복사'))}</button><a class="btn line" href="${E(inqHref)}" data-inq="artist">${E(tx('goInq', '문의 글로 이동'))} <span aria-hidden="true">→</span></a></div></section>
         <div class="pk-mode">${bar(mode, [['cards', E(tx('modeCards', '컴프 카드'))], ['compare', E(tx('modeCompare', '나란히 비교')), n < 2]], { role: 'pk-mode', label: tx('shortlistTitle', '담은 모델') })}</div>
         <div id="pk-body">${mode === 'compare' ? compareHTML(items) : items.map(ccHTML).join('')}</div>`;
@@ -829,7 +866,7 @@
     const chosen = first ? [first, ...found.filter((y) => y !== first)] : found;
     const lineOf = (y, i) => {
       const g = groupOf(y.m.group);
-      const b = [`${i}. ${y.m.code} ${y.m.name} (${[g && g.name, y.m.height && y.m.height + 'cm'].filter(Boolean).join(', ')})`, `   Hair: ${hairLabel(y.m, y.x)}`];
+      const b = [`${i}. ${y.m.code} ${y.m.name} (${[(g ? g.name : (y.m.solo ? tx('soloGroupName', 'SYNK PULSE Solo') : '')), y.m.height && y.m.height + 'cm'].filter(Boolean).join(', ')})`, `   Hair: ${hairLabel(y.m, y.x)}`];
       if (y.x.memo) b.push(`   Notes: ${String(y.x.memo).replace(/\s+/g, ' ').trim()}`);
       return b.join('\n');
     };
@@ -939,7 +976,7 @@
     y += 30 * wrap(ctx, noDot(m.tagline), X, y, `500 21px ${F_SANS}`, TW, 30, '#454540', 2);
     y += 10; line(ctx, X, y, TW, 1, '#1C1C1A');
     const col = (label) => ((m.colors || []).find((cc) => cc.label === label) || {}).hex;
-    const cells = [[tx('specGroup', '소속'), g.name], [tx('specHeight', '키'), `${m.height}cm`], [tx('specRatio', '등신'), String(m.body.heads)], [tx('specTop', '상의'), m.sizes.top], [BOTTOM(), m.sizes.bottom], [SHOE(), m.sizes.shoe], [tx('specSkin', '피부'), col('피부'), 1], [tx('specHair', '헤어'), col('머리'), 1], [tx('specLip', '입술'), col('입술'), 1]];
+    const cells = [[tx('specGroup', '소속'), g ? g.name : tx('soloGroupName', 'SYNK PULSE 전속 솔로')], [tx('specHeight', '키'), `${m.height}cm`], [tx('specRatio', '등신'), String(m.body.heads)], [tx('specTop', '상의'), m.sizes.top], [BOTTOM(), m.sizes.bottom], [SHOE(), m.sizes.shoe], [tx('specSkin', '피부'), col('피부'), 1], [tx('specHair', '헤어'), col('머리'), 1], [tx('specLip', '입술'), col('입술'), 1]];
     const cw = TW / 3;
     cells.forEach(([k, val, tone], i) => {
       const cx = X + (i % 3) * cw, cy = y + Math.floor(i / 3) * 84;
@@ -974,7 +1011,7 @@
     txt(ctx, 'SYNK PULSE  CASTING BOOK', PD, PD + 24, `600 22px ${F_LAT}`, '#0F0F0F');
     txt(ctx, pad2(n), W - PD, PD + 24, `400 22px ${F_MONO}`, '#76766E', 0, 'right');
     items.forEach((x, i) => {
-      const m = byCode(x.code), gn = (groupOf(m.group) || {}).name || m.group, X = PD + i * (colW + gap), Y = PD + 70;
+      const m = byCode(x.code), gn = (groupOf(m.group) || {}).name || (m.solo ? tx('soloLabel', '솔로') : m.group || ''), X = PD + i * (colW + gap), Y = PD + 70;
       cover(ctx, imgs[i], X, Y, colW, imgH);
       let y = Y + imgH + 64;
       txt(ctx, m.name, X, y, `300 52px ${F_SERIF}`, '#0F0F0F', colW - 90);
@@ -1601,13 +1638,13 @@
 
   /* ═════════ 라우팅 ═════════ */
   const VIEWS = ['roster', 'all', 'model', 'lineup', 'pkg'];
-  const ROSTER_ANCHORS = { idol: 'idol', character: 'character', 'next-ip': 'character', bespoke: 'bespoke', 'bespoke-proof': 'bespoke', 'bespoke-lineup': 'bespoke', 'bespoke-extras': 'bespoke', guide: '' };
+  const ROSTER_ANCHORS = { idol: 'idol', solo: 'idol', character: 'character', 'next-ip': 'character', bespoke: 'bespoke', 'bespoke-proof': 'bespoke', 'bespoke-lineup': 'bespoke', 'bespoke-extras': 'bespoke', guide: '' };
   let lastPkgKey = '';
   const savedScroll = {};
   function show(view, opt = {}) {
     const prev = document.body.dataset.view;
     if (prev && prev !== view && view === 'model' && (prev === 'roster' || prev === 'all' || prev === 'lineup')) savedScroll[prev] = scrollY;
-    if (view !== 'pkg') { shared = null; sharedCode = ''; sharedRaw = ''; sharedMissing = []; sharedLead = ''; lastPkgKey = ''; } // 받은 조합은 그 화면에서만
+    if (view !== 'pkg') { shared = null; sharedCode = ''; sharedRaw = ''; sharedMissing = []; sharedLead = ''; shownDroppedPkg = []; lastPkgKey = ''; } // 받은 조합은 그 화면에서만
     if (view !== 'roster') { stopCharMotion(); hushAll('film'); }
     VIEWS.forEach((k) => { $('#view-' + k).hidden = k !== view; });
     document.body.dataset.view = view;
@@ -1629,13 +1666,20 @@
       else renderPkg(opt);
     }
     // 상단 「섭외 문의」: 받은 조합 화면에서는 그 조합의 문의 글(Ctrl · ⌘ 클릭 새 탭도 같은 조합), 다른 화면에서는 내 문의 글
-    $('.hd-cta').setAttribute('href', shared !== null ? `#p-${sharedCode}-inq` : '#pkg-inq');
+    const hdInqToken = sharedMissing.length ? sharedRaw : sharedCode;
+    $('.hd-cta').setAttribute('href', shared !== null ? `#p-${hdInqToken}-inq` : '#pkg-inq');
     mediaRefresh();
     fitAll();
     requestAnimationFrame(() => {
       // 옛 「다음 캐릭터 준비 중」 칸 주소(#next-ip)는 그 칸이 빠졌으므로 오리지널 캐릭터 구역으로 연다
       const el = opt.anchor && document.getElementById(opt.anchor === 'next-ip' ? 'character' : opt.anchor);
-      if (el) { if (view === 'roster' && ROSTER_ANCHORS[opt.anchor] !== undefined) markRail(opt.anchor === 'next-ip' ? 'character' : /^bespoke/.test(opt.anchor) ? 'bespoke' : opt.anchor); el.scrollIntoView({ behavior: prev === view ? smooth : 'auto', block: 'start' }); }
+      if (el) {
+        if (view === 'roster' && ROSTER_ANCHORS[opt.anchor] !== undefined) {
+          const railKey = opt.anchor === 'next-ip' ? 'character' : opt.anchor === 'solo' ? 'idol' : /^bespoke/.test(opt.anchor) ? 'bespoke' : opt.anchor;
+          markRail(railKey);
+        }
+        el.scrollIntoView({ behavior: prev === view ? smooth : 'auto', block: 'start' });
+      }
       else if (prev === 'model' && savedScroll[view] !== undefined) { const y = savedScroll[view]; delete savedScroll[view]; scrollTo({ top: y, behavior: 'auto' }); }
       else if (!opt.keep) scrollTo({ top: 0, behavior: 'auto' });
       if (prev !== view && !$('#brief').contains(document.activeElement)) $('#main').focus({ preventScroll: true });
@@ -1654,16 +1698,25 @@
     // 구판 「영상으로 보기」(#row · #row-<code>)
     let m = h.match(/^row(?:-([A-Z]\d\d))?$/);
     if (m) return m[1] && byCode(m[1]) ? show('model', { code: m[1] }) : show('all');
-    // 구판 그룹 페이지(#g-<팀>) — 영문 표기 변경 전 옛 주소도 OPALIN으로 잇는다
+    // 구판 그룹 페이지(#g-<팀>) — 영문 표기 변경 전 옛 주소도 OPALIN으로 잇는다. 해체된 팀(OPALIN · SWELL)은 솔로 모델 구역(#solo)으로 안내한다.
     m = h.match(/^g-(.+)$/);
-    if (m) { const id = m[1].replace(/^O[PF]ALINE?$/, 'OPALIN'); return groupOf(id) ? show('roster', { team: id }) : show('roster'); }
+    if (m) {
+      const id = m[1].replace(/^O[PF]ALINE?$/, 'OPALIN');
+      if (groupOf(id)) return show('roster', { team: id });
+      if (id === 'OPALIN' || id === 'SWELL') {
+        show('roster', { anchor: 'solo' });
+        toast(tx('toastDisbandedSolo', 'OPALIN과 SWELL은 전속 솔로 모델(윤슬, 노아, 시우)로 개편되었습니다.'));
+        return;
+      }
+      return show('roster');
+    }
     m = h.match(/^m-([A-Z]\d\d)(?:-([a-z]+))?$/) || h.match(/^([A-Z]\d\d)$/);
     if (m && byCode(m[1])) return show('model', { code: m[1], tab: m[2] || '' });
     m = h.match(/^p-(.+?)(-inq)?$/);
     if (m) return show('pkg', { share: m[1], anchor: m[2] ? 'inq' : '' });
     return show('roster');
   }
-  const goInq = () => { const h = shared !== null && document.body.dataset.view === 'pkg' ? `#p-${sharedCode}-inq` : '#pkg-inq'; if (location.hash === h) route(); else location.hash = h; };
+  const goInq = () => { const tok = sharedMissing.length ? sharedRaw : sharedCode; const h = shared !== null && document.body.dataset.view === 'pkg' ? `#p-${tok}-inq` : '#pkg-inq'; if (location.hash === h) route(); else location.hash = h; };
   // 받은 조합 화면 안에서 그 조합의 문의 글로: 주소는 그대로 두고 문의 글까지 부드럽게 내려간다
   function toSharedInq(modeBefore) {
     if (modeBefore !== state.inqMode) renderPkg({ share: sharedRaw || sharedCode }); else wireInq();
@@ -1699,7 +1752,8 @@
         const before = state.inqMode;
         state.inqMode = inq.dataset.inq; save();
         if (inq.tagName !== 'A') { goInq(); return; }
-        if (shared !== null && document.body.dataset.view === 'pkg' && inq.getAttribute('href') === `#p-${sharedCode}-inq` && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); toSharedInq(before); return; }
+        const curInqHref = `#p-${sharedMissing.length ? sharedRaw : sharedCode}-inq`;
+        if (shared !== null && document.body.dataset.view === 'pkg' && inq.getAttribute('href') === curInqHref && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); toSharedInq(before); return; }
       }
       const back = e.target.closest('.mb-back[data-team]');
       if (back) nextTeam = back.dataset.team;

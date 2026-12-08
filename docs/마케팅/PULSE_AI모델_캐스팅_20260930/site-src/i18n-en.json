@@ -1,7 +1,7 @@
 {
   "lang": "en",
   "title": "SYNK PULSE Casting Book",
-  "description": "Explore SYNK PULSE's 4 virtual idol groups (16 artists), 5 original characters, and bespoke brand-exclusive production with trained LoRA delivery, character sheets, and 10 interactive commercial perks.",
+  "description": "Explore SYNK PULSE's 2 virtual idol groups (8 artists), 3 exclusive solo models, 5 original characters, and bespoke brand-exclusive production with trained LoRA delivery, character sheets, and 10 interactive commercial perks.",
   "groups": {
     "RIVET": {
       "name": "RIVET",
@@ -23,28 +23,6 @@
       "cuts": [
         { "place": "Blue-Hour Marble Colonnade", "label": "Deep sapphire midnight high-fashion quartet editorial" },
         { "place": "Seoul Night Concrete Studio", "label": "Restrained tailoring, crisp four-member contrast" }
-      ]
-    },
-    "OPALIN": {
-      "name": "OPALIN",
-      "kind": "4-Member Girl Group",
-      "line": "Four radiant hues coming together in clear light",
-      "why": "A fifth-generation young-pop girl group uniting chic bob-cut leader Yunseul, silver-lavender ethereal center Serin, sunlit global vocalist Mia, and twin-braid dancer Soi. Pearl white, ice blue, and subtle opal accents tie four distinct visuals together.",
-      "look": "Pearl white and ice-blue cool street styling, signature opal accents, and four distinct silhouettes",
-      "cuts": [
-        { "place": "Sunlit Studio", "label": "Pearl white and ice blue editorial" },
-        { "place": "Clean Loft", "label": "Four-color young pop chemistry" }
-      ]
-    },
-    "SWELL": {
-      "name": "SWELL",
-      "kind": "4-Member Boy Group",
-      "line": "Youthful pop crew riding bright sunlit energy",
-      "why": "A four-member boy group anchored in swell blue, washed denim, and cream tones with sharp individual identities: sunlit global leader Noah, long-haired visual center Siwoo, playful monolid rapper Jaeyoon, and horn-rimmed producer Yuchan.",
-      "look": "Swell blue and washed denim highlights with four completely distinct silhouettes and hairstyles",
-      "cuts": [
-        { "place": "Coastal Daylight Set", "label": "Washed denim and bright sunlit crew editorial" },
-        { "place": "Urban Studio", "label": "Four distinct youth-pop silhouettes" }
       ]
     }
   },
@@ -115,67 +93,27 @@
     },
     "F08": {
       "name": "YUNSEUL",
-      "position": "Leader, Lead Vocal",
-      "tagline": "Crisp chin-length bob leader with clear modern poise",
+      "position": "Exclusive Solo Model",
+      "tagline": "Crisp chin-length bob solo model with clear modern poise",
       "build": "Slim build with delicate shoulders",
       "fits": ["Beverages & Cafes", "Apps & Telecom", "Travel", "Casual Fashion", "Music & Entertainment"],
       "hair": ["Default, Chin-Length Blunt Bob", "Tucked-Back Bob", "Small Top Half-Up"]
     },
-    "F09": {
-      "name": "SERIN",
-      "position": "Visual Center, Vocal",
-      "tagline": "Ethereal silver-lavender opal fairy visual",
-      "build": "Slender, elongated model proportions",
-      "fits": ["Beauty & Skincare", "Fragrance", "Fashion & Jewelry", "Music & Entertainment"],
-      "hair": ["Default, Silver-Lavender Long", "Low Twisted Bun", "One-Shoulder S-Waves"]
-    },
-    "F10": {
-      "name": "MIA",
-      "position": "Main Vocal, Global",
-      "tagline": "Sunlit mixed-heritage young-pop vocalist",
-      "build": "Healthy, athletic slim proportions",
-      "fits": ["Beverages & Desserts", "Travel & Airlines", "Skincare", "Casual Fashion", "Music & Entertainment"],
-      "hair": ["Default, Honey-Brown Waves", "High Ponytail", "Natural Half-Up"]
-    },
-    "F11": {
-      "name": "SOI",
-      "position": "Youngest, Main Dancer",
-      "tagline": "Trendy twin-braid dancer with upbeat street energy",
-      "build": "Petite, agile dancer build",
-      "fits": ["Apps & Games", "Beverages & Desserts", "Dance & Fitness", "Casual Fashion", "Music & Entertainment"],
-      "hair": ["Default, Twin-Braid Long", "High Twin Space Buns", "Sleek Tucked Straight Black"]
-    },
     "M07": {
       "name": "NOAH",
-      "position": "Leader, Lead Vocal",
-      "tagline": "Sunlit mixed-heritage youth leader",
+      "position": "Exclusive Solo Model",
+      "tagline": "Sunlit mixed-heritage commercial solo model",
       "build": "Slim, athletic proportions",
       "fits": ["Coffee & Beverages", "Desserts", "Travel & Airlines", "Casual Fashion", "Men's Grooming"],
       "hair": ["Default, Ash-Brown Waves", "Open-Forehead Parted Cut", "Soft Curly Perm"]
     },
     "M08": {
       "name": "SIWOO",
-      "position": "Visual Center, Main Vocal",
-      "tagline": "Long-haired visual center with signature under-eye mole",
+      "position": "Exclusive Solo Model",
+      "tagline": "Long-haired editorial solo model with signature under-eye mole",
       "build": "Tall, balanced editorial build",
       "fits": ["Beauty & Skincare", "Fragrance", "Fashion", "Cafes & Desserts"],
       "hair": ["Default, Jet-Black Hush Long Hair", "Half-Up Long Hair", "Slicked-Back Long Hair"]
-    },
-    "M09": {
-      "name": "JAEYOON",
-      "position": "Main Rapper, Performer",
-      "tagline": "Playful monolid rapper with crisp street presence",
-      "build": "Agile dancer build",
-      "fits": ["Sneakers & Streetwear", "Beverages & Snacks", "Sports", "Apps & Games"],
-      "hair": ["Default, Blue-Black Short Shag", "Half-Lifted Leaf Cut", "Clean Down Crop"]
-    },
-    "M10": {
-      "name": "YUCHAN",
-      "position": "Youngest, Producer",
-      "tagline": "Horn-rimmed creative prodigy and music producer",
-      "build": "Light, slim build",
-      "fits": ["Apps & Games", "Beverages & Desserts", "Casual Fashion", "Music & Entertainment", "Tech & Gadgets"],
-      "hair": ["Default, Ash-Brown Textured Cut", "Open-Forehead Comma Cut", "Round Frames Curly Perm"]
     }
   },
   "chars": [
@@ -380,9 +318,12 @@
     "allTitle": "All Artists",
     "allSub": "Compare real-scale heights",
     "allLabel": "All",
-    "girlLabel": "Girl Groups",
-    "boyLabel": "Boy Groups",
+    "girlLabel": "Female",
+    "boyLabel": "Male",
+    "soloLabel": "Solo",
+    "soloGroupName": "SYNK PULSE Solo",
     "backTo": "Back to",
+    "backToSolo": "Back to Solo Models",
     "inquireModel": "Inquire for this model",
     "tabPhoto": "Editorial",
     "tabDigital": "Angles & Expressions",
@@ -409,7 +350,8 @@
     "luTitle": "Real-Scale Height Comparison",
     "luSub": "Aligned to the same scale from crown to sole. Click any artist to open their full book.",
     "luTeam": "Same Group (4)",
-    "luAll": "All Artists (16)",
+    "luSolo": "Solo Models (3)",
+    "luAll": "All 11 Artists",
     "shotsUnit": "cuts",
     "viewSpread": "Spread View",
     "viewGrid": "Contact Sheet",
@@ -421,6 +363,8 @@
     "sharedTitle": "Shared Shortlist",
     "shortlistSub": "Export selected artists as comp cards, compare them side by side, or send a structured casting inquiry.",
     "sharedSub": "This is a shared artist lineup. Import it into your own shortlist to edit, or send the inquiry right away.",
+    "sharedMissingNote": "Excluded unavailable codes no longer on the active roster: {codes}.",
+    "ownMissingNote": "Removed unavailable codes no longer on the active roster from your shortlist: {codes}.",
     "sharedEmptyTitle": "Shared lineup unavailable",
     "sharedEmptyDesc": "The codes in this link are no longer on the active roster. Browse the current lineup below.",
     "emptyTitle": "Your shortlist is empty",
@@ -453,6 +397,7 @@
     "toastAdded": "Added {name} to your shortlist.",
     "toastRemoved": "Removed {name} from your shortlist.",
     "toastTeamAdded": "Added all 4 members of {name} to your shortlist.",
+    "toastDisbandedSolo": "OPALIN and SWELL have transitioned to exclusive solo models (Yunseul, Noah, Siwoo).",
     "toastCopyFail": "Automatic copy was blocked. Please select and copy the text manually.",
     "toastShareCopied": "Copied share link.",
     "toastInqCopied": "Copied inquiry text.",

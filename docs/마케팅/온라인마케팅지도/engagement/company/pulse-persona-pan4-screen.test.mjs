@@ -132,7 +132,7 @@ test('의뢰서: 내 모델 고름은 붙인 초안에서만 칩이 서고, 풀�
   assert.doesNotMatch(flow,/t\('내 모델 · \{name\}',\{name:pickedName\(a\)\}\)[^;]*t\('내 모델 · \{name\}'/,'이름 자리에 「내 모델」을 다시 넣지 않는다');
   assert.match(flow,/if\(ctx\.photos&&a\.modelChoice==='persona'&&!ctx\.flags\.models\)a\.modelChoice='';/,'스위치를 끄면 공개 초안의 내 모델 고름을 비운다');
   assert.match(flow,/modelchoice\(el\)\{if\(el\.dataset\.id==='persona'&&a\.modelChoice==='persona'\)return;a\.modelChoice=a\.modelChoice===el\.dataset\.id\?'':el\.dataset\.id;a\.models=\[\];if\(a\.modelChoice!=='persona'\)dropPick\(\);/);
-  assert.match(flow,/model\(el\)\{toggleIn\(a\.models,el\.dataset\.id,2\);a\.modelChoice='';dropPick\(\);/);
+  assert.match(flow,/model\(el\)\{a\.models=cleanSelectableModels\(a\.models\);toggleIn\(a\.models,el\.dataset\.id,2\);a\.modelChoice='';dropPick\(\);/);
   const a={...emptyAnswers(),modelChoice:'persona',personaPick:{name:'하루',image:''}};
   assert.equal(briefRows(a).find(row=>row.key==='모델').value,'내 모델 · 하루');
   assert.equal(briefRows({...emptyAnswers(),modelChoice:'persona'}).find(row=>row.key==='모델').value,'내 모델 다시 쓰기','서버 답만 있으면(고객 방 · 직원) 이름 없이');
@@ -239,7 +239,7 @@ test('보관 규칙 화면 최종 검수 F1 ~ F3(11-11): 의뢰서 인물 안내
 test('묶음: 손님 오프라인 목록에 내 모델 모듈(직원 브랜드 데스크는 빼고), 서버가 두 모듈을 내준다',()=>{
   const sw=read('sw.js');
   assert.match(sw,/FILES\.push\(BASE\+'my-models\.mjs'\);/);assert.doesNotMatch(sw,/'brand-desk-view\.mjs'/);
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v91-main-rivet-noctin-20261209';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v92-2teams-3solos-20261209';/);
   const server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8');
   assert.match(server,/'persona-view\.mjs','my-models\.mjs','brand-desk-view\.mjs','boot-locale\.js'\]\)files\['\/pulse-app\/'\+file\]/);
 });

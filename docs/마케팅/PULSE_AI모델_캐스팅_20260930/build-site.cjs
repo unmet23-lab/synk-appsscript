@@ -40,9 +40,8 @@ function pair(src, base) {
   return ok ? { s, l } : null;
 }
 
-// 12-08 캐스팅북 리디자인(화면 승인 시안: docs/디자인/PULSE_캐스팅북_리디자인_20261208): 웹 캐스팅북은 3축 로스터
-// (버추얼 아이돌 4팀 16명 · 오리지널 캐릭터 5종 · 브랜드 맞춤 전속 제작)만 보인다. 사진 굽기와 모델 벽 검사는 지금처럼 29명 전원으로 하고
-// (PULSE 고객 앱이 같은 site/img · site/video를 받는다), 화면 자료(data.models)만 마지막에 그룹 멤버 16명으로 줄인다.
+// 12-09 메인 2팀(RIVET · NOCTIN 8명) + 전속 솔로 모델 3인(F08 윤슬 · M07 노아 · M08 시우) 확정(OPALIN · SWELL 해체, F09 · F10 · F11 · M09 · M10 퇴역):
+// 사진 굽기와 모델 벽 검사는 지금처럼 29명 전원으로 하고(PULSE 고객 앱이 같은 site/img · site/video를 받는다), 화면 자료(data.models)만 마지막에 2팀 8명 + 솔로 3명 = 11명으로 줄인다.
 // 공통 명조 서체(NotoSerifKR-300.woff2) 원본은 docs/디자인/synk.im_PULSE로스터개편_시안_20261208에 있다.
 const assetsDir = path.join(root, 'docs/디자인/synk.im_PULSE로스터개편_시안_20261208');
 const serifFile = path.join(assetsDir, 'fonts/NotoSerifKR-300.woff2');
@@ -55,8 +54,9 @@ const CHAR_FILES = ['mongle', 'solio', 'noya', 'yuzu', 'bito'].map((id) => `${id
 const CHAR_VIDEOS = ['mongle', 'solio', 'noya', 'yuzu', 'bito'].map((id) => `char-${id}.mp4`);
 const charVideoArchiveDir = path.join(require('node:os').homedir(), 'Documents', 'SYNK-보관함', '캐릭터', '오리지널5종_정본_20261208', '모션', '웹');
 const EN_NAME = {
-  F08: 'YUNSEUL', F09: 'SERIN', F10: 'MIA', F11: 'SOI', M07: 'NOAH', M08: 'SIWOO', M09: 'JAEYOON', M10: 'YUCHAN',
-  F12: 'KARIN', F13: 'REA', F14: 'RUI', F15: 'BONNIE', M11: 'TAEHYUK', M12: 'KYLE', M13: 'JAYDEN', M14: 'DOHA',
+  F12: 'KARIN', F13: 'REA', F14: 'RUI', F15: 'BONNIE',
+  M11: 'TAEHYUK', M12: 'KYLE', M13: 'JAYDEN', M14: 'DOHA',
+  F08: 'YUNSEUL', M07: 'NOAH', M08: 'SIWOO',
 };
 const CLEAN_GROUPS = {
   RIVET: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 24%',
@@ -67,19 +67,16 @@ const CLEAN_GROUPS = {
     line: '밤의 공기를 닮은 4인조 하이패션 보이그룹',
     why: '깊은 밤빛과 절제된 실루엣으로 선명한 어른미를 완성한 보이그룹입니다. 클래식한 리더 태혁부터 혼혈 비주얼 카일, 백금발 래퍼 제이든, 은테 안경 프로듀서 도하까지 하이엔드 화보와 럭셔리 캠페인에 맞춰 네 멤버의 인상을 서로 다르게 설계했습니다.',
     look: '딥 옵시디언과 문라이트 실버, 미니멀 테일러드 수트와 하이패션 레더' },
-  OPALIN: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 22%',
-    line: '맑은 빛과 네 가지 색이 어우러진 4인조 걸그룹',
-    why: '윤슬을 리더로 실버 라벤더 톤의 세린, 햇살 같은 글로벌 보컬 미아, 트윈 브레이드 막내 소이가 모인 영 팝 걸그룹입니다. 펄 화이트와 아이스 블루, 작은 오팔 포인트로 팀을 묶고 네 사람의 얼굴과 실루엣을 또렷하게 나눴습니다.',
-    look: '펄 화이트와 아이스 블루 쿨 스트리트, 오팔 포인트, 4인 4색 실루엣' },
-  SWELL: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 22%',
-    line: '밀려오는 스무 살의 파도, 네 색이 부딪쳐 커지는 청춘 팝 크루',
-    why: '스웰 블루와 워시드 데님, 크림 톤을 바탕으로 각자의 개성과 실루엣을 또렷하게 세운 보이그룹입니다. 글로벌 하이틴 리더 노아부터 장발 비주얼 시우, 무쌍 래퍼 재윤, 안경 프로듀서 유찬까지 한눈에 구분됩니다.',
-    look: '스웰 블루와 워시드 데님, 멤버마다 완전히 다른 실루엣과 헤어' },
+};
+const CLEAN_SOLOS = {
+  F08: { role: '전속 솔로 모델', tagline: '시크하고 맑은 칼단발 솔로 모델' },
+  M07: { role: '전속 솔로 모델', tagline: '햇살처럼 밝은 혼혈 솔로 모델' },
+  M08: { role: '전속 솔로 모델', tagline: '눈 밑 매력점이 돋보이는 감성 장발 솔로 모델' },
 };
 const noDot = (s) => String(s ?? '').replace(/\s*·\s*/g, ', ');
 
 // 화면의 브리프 추천이 제품 설명 속 낱말을 찾으므로 words는 같이 보낸다(fits·match는 빌드에서 모델에 붙인다)
-const data = { updated: catalog.updated, industries: catalog.industries.map(({ id, label, hint, words, sub }) => ({ id, label, hint, words, sub })), moods: catalog.moods.map(({ id, label, words }) => ({ id, label, words })), genderWords: catalog.genderWords || {}, compareShots: catalog.compareShots, shareBase: catalog.artifactUrl || '', groups: [], models: [] };
+const data = { updated: catalog.updated, industries: catalog.industries.map(({ id, label, hint, words, sub }) => ({ id, label, hint, words, sub })), moods: catalog.moods.map(({ id, label, words }) => ({ id, label, words })), genderWords: catalog.genderWords || {}, compareShots: catalog.compareShots, shareBase: catalog.artifactUrl || '', groups: [], solos: [], models: [] };
 
 // 그룹(11-02 아이돌 두 팀): 주소가 #g-<id>라 id는 영문 대문자·숫자만(「-」 없이), 모델 코드 꼴([A-Z]\d\d)과 겹치지 않게.
 // 단체 컷은 원본(src)을 img/groups/<id>/<n>(-s).webp로 굽는다. 단체 컷이 아직 없는 팀은 화면이 멤버 대표 사진을 이어 붙여 대신한다.
@@ -110,9 +107,22 @@ for (const g of catalog.groups || []) {
 }
 for (const code of Object.keys(memberOf)) if (!models.some((m) => m.code === code)) throw Error(`그룹 멤버 ${code}가 명단(roster-v2.json)에 없다`);
 for (const code of Object.keys(memberOf)) if (!EN_NAME[code]) throw Error(`그룹 멤버 ${code}의 영문 이름(EN_NAME)이 없다`);
+const soloOf = {};
+for (const s of catalog.solos || []) {
+  if (!/^#[0-9A-F]{6}$/.test(s.hex)) throw Error(`솔로 ${s.code} 색은 대문자 HEX: ${s.hex}`);
+  if (memberOf[s.code]) throw Error(`솔로 ${s.code}가 그룹 멤버와 겹친다`);
+  if (soloOf[s.code]) throw Error(`솔로 ${s.code}가 중복이다`);
+  if (!models.some((m) => m.code === s.code)) throw Error(`솔로 ${s.code}가 명단(roster-v2.json)에 없다`);
+  if (!EN_NAME[s.code]) throw Error(`솔로 ${s.code}의 영문 이름(EN_NAME)이 없다`);
+  const clean = CLEAN_SOLOS[s.code];
+  if (!clean) throw Error(`솔로 ${s.code}의 정제 문구(CLEAN_SOLOS)가 없다`);
+  soloOf[s.code] = { solo: true, position: clean.role || s.role, memberColor: { label: s.color, hex: s.hex }, soloTagline: clean.tagline };
+  data.solos.push({ code: s.code, role: clean.role || s.role, color: s.color, hex: s.hex });
+}
 
 for (const m of models) {
-  const code = m.code, extra = (catalog.models || {})[code] || {}, spec = specs[code];
+  const code = m.code, extra = (catalog.models || {})[code] || {}, spec = specs[code], soloMeta = soloOf[code] || null;
+  const cleanSoloLook = (s) => (soloMeta ? String(s || '').replace(/스웰 블루/g, '코발트 블루') : String(s || ''));
   const shots = {};
   for (const [key, label, en] of SHOTS) {
     // 1차 확장(10-21)부터는 캐스팅 세트를 raw/로 옮기지 않고 catalog의 set.dir(<코드>_<컷>.jpg)에서 바로 읽는다. 대표 사진은 절대 경로도 받는다
@@ -122,7 +132,7 @@ for (const m of models) {
     if (!p) { missing.push(`${code} ${key}`); continue; }
     let lab = label;
     if (key === 'hair-2' || key === 'hair-3') lab = `헤어 ${key.slice(-1)} · ${m.hair[Number(key.slice(-1)) - 1].label}`;
-    if (key === 'look-1' || key === 'look-2') lab = m.looks[Number(key.slice(-1)) - 1].label;
+    if (key === 'look-1' || key === 'look-2') lab = cleanSoloLook(m.looks[Number(key.slice(-1)) - 1].label);
     if ((extra.shotLabels || {})[key]) lab = extra.shotLabels[key];
     shots[key] = { ...p, label: lab, en };
   }
@@ -174,15 +184,15 @@ for (const m of models) {
   ];
 
   const pub = {
-    code, name: m.name, gender: m.gender, ageBand: m.ageBand || '', age: m.age || '', concept: m.concept, impression: m.impression, fits: m.fits,
-    tagline: m.tagline || '', roles: m.roles || [], // 한 줄 캐릭터·맡는 역할(로드맵 2절 4). avoid는 제작용이라 화면에 내지 않고 연출 「피하는」 문장으로 보인다
+    code, name: m.name, gender: m.gender, ageBand: m.ageBand || '', age: m.age || '', concept: soloMeta ? '전속 솔로 모델' : m.concept, impression: m.impression, fits: m.fits,
+    tagline: (soloMeta && soloMeta.soloTagline) || m.tagline || '', roles: m.roles || [], // 한 줄 캐릭터·맡는 역할(로드맵 2절 4). avoid는 제작용이라 화면에 내지 않고 연출 「피하는」 문장으로 보인다
     height: m.height || null, weightKg: m.weightKg || null, build: m.build || '', sizes: m.sizes || {}, skin: m.skin || '', eyes: m.eyes || '', hairBase: m.hairBase || '',
-    realPerson: !!m.realPerson, hair: m.hair.map((h) => ({ label: h.label })), looks: m.looks.map((l) => ({ label: l.label })),
+    realPerson: !!m.realPerson, hair: m.hair.map((h) => ({ label: h.label })), looks: m.looks.map((l) => ({ label: cleanSoloLook(l.label) })),
     hero: shots.hero || null, alt, shots, scenes, stand, body, colors, loop, tagged, // 11-03 견본 목소리(voices · script)는 뺐다. 10-22 모델별 참고 영상(움직임 탭·하린 5초 샘플)은 거뒀다 — 루프는 보드의 움직이는 사진
     face: extra.face || null, bodyNote: extra.bodyNote || '', direction: extra.direction || null, spec: !!spec && scenes.length > 0, // 「상세 프로필」 꼬리표: 명세서에 장면 사진까지 갖춘 모델
-    ...(memberOf[code] || {}), // 그룹 멤버면 group(id) · position · memberColor{label, hex}
+    ...(memberOf[code] || (soloMeta ? { solo: true, position: soloMeta.position, memberColor: soloMeta.memberColor } : {})), // 그룹 멤버면 group(id) · position · memberColor, 솔로면 solo:true
     // 12-08 리디자인 화면 칸: 영문 이름과 「·」를 쉼표로 바꾼 포지션 · 협업 · 역할
-    nameEn: EN_NAME[code] || code, positionClean: noDot((memberOf[code] || {}).position), fitsClean: (m.fits || []).map(noDot), rolesClean: (m.roles || []).map(noDot),
+    nameEn: EN_NAME[code] || code, positionClean: noDot((memberOf[code] || soloMeta || {}).position), fitsClean: (m.fits || []).map(noDot), rolesClean: (m.roles || []).map(noDot),
   };
   Object.assign(pub, logic.tagModel(pub, catalog));
   pub.shotCount = Object.keys(shots).filter((k) => k !== 'hair-1').length;
@@ -214,13 +224,14 @@ for (const m of data.models) {
 }
 data.wallOrder = wallBook.order;
 data.wallFirst = wallBook.first;
-// 12-08 리디자인: 29명 전원의 사진 굽기와 모델 벽 검사를 마친 뒤, 웹 캐스팅북에 보일 사람을 4팀 16명으로 정한다.
-// (그룹 밖 열세 명의 사진 · 영상은 site/에 그대로 남아 PULSE 고객 앱이 받는다 — 화면 자료와 공유 그림만 16명)
-data.models = data.models.filter((m) => m.group);
-const groupRank = new Map(data.groups.flatMap((g) => g.members.map((x) => x.code)).map((code, i) => [code, i]));
-data.models.sort((a, b) => groupRank.get(a.code) - groupRank.get(b.code));
+// 12-09 메인 2팀 8명 + 전속 솔로 모델 3명 = 11명 확정(OPALIN · SWELL 해체, 퇴역 5명 화면 제외):
+// (그룹 · 솔로 밖 모델의 사진 · 영상은 site/에 그대로 남아 PULSE 고객 앱 옛 방 호환을 지킨다 — 화면 자료와 공유 그림만 11명)
+data.models = data.models.filter((m) => m.group || m.solo);
+const rosterOrder = [...data.groups.flatMap((g) => g.members.map((x) => x.code)), ...data.solos.map((s) => s.code)];
+const rosterRank = new Map(rosterOrder.map((code, i) => [code, i]));
+data.models.sort((a, b) => rosterRank.get(a.code) - rosterRank.get(b.code));
 data.wallOrder = data.wallOrder.filter((c) => data.models.some((m) => m.code === c));
-if (data.models.length !== Object.keys(memberOf).length) throw Error('화면 명단이 그룹 멤버 수와 다르다');
+if (data.models.length !== Object.keys(memberOf).length + Object.keys(soloOf).length) throw Error('화면 명단이 그룹 · 솔로 인원 수와 다르다');
 // 오리지널 캐릭터 5종: 한 장이라도 없으면 빈 칸으로 공개되지 않게 다 확인한 뒤에 옮긴다
 const charMissing = CHAR_FILES.filter((f) => !fs.existsSync(path.join(charDir, f)));
 if (charMissing.length) throw Error('오리지널 캐릭터 화보가 없다: ' + charMissing.join(', '));
@@ -336,7 +347,7 @@ const SLIM_ORDER = ['scene:concept', 'fullbody', 'look-1', 'exp-smile', 'look-2'
     const live = refsOf({ shots, scenes });
     return { ...m, shots, scenes, tagged: m.tagged.filter((t) => live.has(t.l)) };
   };
-  const members = slim.models.filter((m) => m.group);
+  const members = slim.models.filter((m) => m.group || m.solo);
   for (const m of members) kept.set(m.code, new Set());
   const total = () => refsOf({ ...slim, models: slim.models.map(view) }).size;
   let n = total();
