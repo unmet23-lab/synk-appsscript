@@ -1,5 +1,5 @@
 {
-  "설명": "고객 화면(experiences/)에서 브라우저나 기기의 기본 읽기 음성(speechSynthesis, SpeechSynthesisUtterance)을 불러도 되는 파일이다. 갈래는 「녹음 뒤 대체」, 「기기 음성만」, 「손님이 고른 읽어주기」 가운데 하나이고 까닭은 파일을 읽고 쓴 한 문장이다. 녹음해 둔 목소리를 먼저 쓰고, 꼭 기기 음성이 필요할 때만 여기 더한다. 지키는 시험은 tests/기기음성지킴이.test.js, 찾는 도구는 tools/기기음성찾기.js다(오리진 판 261206-전체-device-voice-guard).",
+  "설명": "고객 화면(experiences/)에서 브라우저나 기기의 기본 읽기 음성(speechSynthesis, SpeechSynthesisUtterance)을 불러도 되는 파일이다. 갈래는 「녹음 뒤 대체」, 「기기 음성만」, 「손님이 고른 읽어주기」 가운데 하나이고 까닭은 파일을 읽고 쓴 한 문장이다. 녹음해 둔 목소리를 먼저 쓰고, 꼭 기기 음성이 필요할 때만 여기 더한다. 지키는 시험은 tests/기기음성지킴이.test.js, 찾는 도구는 tools/기기음성찾기.js다(오리진 판 261206-ALL-device-voice-guard).",
   "파일": [
     {
       "파일": "experiences/20260909/accessibility/a11y.js",

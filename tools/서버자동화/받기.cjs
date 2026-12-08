@@ -243,6 +243,8 @@ function 자격합치기(로컬, 서버) {
     if (!sv || typeof sv !== 'object') continue;
     const lv = items[k];
     if (lv && lv.by === '수동') continue;
+    // 서버의 카본 실패 기록(확인 필요 · retry)은 시각이 더 새것이어도 PC의 확정 판정(됨 · 안 됨)을 덮지 않는다(12-08 GA1).
+    if (lv && (lv.status === '됨' || lv.status === '안 됨') && sv.status === '확인 필요' && sv.retry === true) continue;
     const st = Date.parse(sv.checkedAt || ''), lt = Date.parse(lv?.checkedAt || '');
     if (!lv || (Number.isFinite(st) && (!Number.isFinite(lt) || st > lt))) {
       if (JSON.stringify(lv) !== JSON.stringify(sv)) { items[k] = sv; 바뀜 += 1; }

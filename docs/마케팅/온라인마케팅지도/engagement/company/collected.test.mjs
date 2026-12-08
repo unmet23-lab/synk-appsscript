@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {Store,hash} from './store.mjs';
-import {createCollectedService,collectedRow,collectedLink,collectedPushSource,collectedPushPlace,collectedPushFileDoc,collectedStatusDoc,COLLECTED_PUSH_BUNDLED,COLLECTED_KINDS,COLLECTED_LIMITS,COLLECTED_PUSH_FILE,COLLECTED_PUSH_FILE_BYTES} from './collected.mjs';
+import {createCollectedService,contestMapDoc,collectedRow,collectedLink,collectedPushSource,collectedPushPlace,collectedPushFileDoc,collectedStatusDoc,COLLECTED_PUSH_BUNDLED,COLLECTED_KINDS,COLLECTED_LIMITS,COLLECTED_PUSH_FILE,COLLECTED_PUSH_FILE_BYTES,designMetaOf} from './collected.mjs';
 import {createCollectedRoutes} from './collected-routes.mjs';
 
 const ORIGIN='https://workspace.example.test';
@@ -26,6 +26,7 @@ function fixture(t,{push}={}){
   const ctxOf=user=>({session:`s-${user?.id||'none'}`,expiresAt:new Date(now+7*24*3600000).toISOString()});
   const service={sections:(user,ctx)=>raw.sections(user,ctx??ctxOf(user)),view:(user,section,ctx)=>raw.view(user,section,ctx??ctxOf(user)),
     decide:(user,section,input,ctx)=>raw.decide(user,section,input,ctx??ctxOf(user)),snapshot:(user,section,input,ctx)=>raw.snapshot(user,section,input,ctx??ctxOf(user)),
+    contestMap:raw.contestMap,saveContestMap:(user,input,ctx)=>raw.saveContestMap(user,input,ctx??ctxOf(user)),
     pushEnabled:raw.pushEnabled,authenticatePush:raw.authenticatePush,pushBoard:raw.pushBoard,pushDecisions:raw.pushDecisions,pushStatus:raw.pushStatus};
   const admin=store.createUser({email:'admin@example.test',name:'Admin',role:'admin'}),robot=store.createUser({email:'robot@example.test',name:'Automation',role:'admin'}),member=store.createUser({email:'member@example.test',name:'Member',role:'member'});
   t.after(()=>{store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
@@ -35,7 +36,8 @@ const row=(overrides={})=>({id:'github:huggingface/smolagents',title:'smolagents
   collectedAt:'2026-12-02',firstSeenAt:'2026-11-26',facts:[{label:'라이선스',value:'Apache-2.0'},{label:'마지막 올림',value:'2026-11-30'}],
   readme:{quote:'pip install smolagents',url:'https://github.com/huggingface/smolagents#readme',matched:true},
   take:{where:'검수 도구',how:'작은 에이전트 고리로 묶음 검수 시험',gain:'',cost:'반나절',risk:''},reviewers:['카본','SOL'],localPath:'',...overrides});
-const push=(f,section,rows,generatedAt=f.iso(),who=f.robot)=>f.service.snapshot(who,section,{version:1,generatedAt,rows});
+// 디자인 참고 칸은 지금 제외 목록 번호(expectedExclusionsSeq)를 함께 보내야 판이 커밋된다(공동 템플릿 설계 5.2)
+const push=(f,section,rows,generatedAt=f.iso(),who=f.robot)=>f.service.snapshot(who,section,{version:1,generatedAt,rows,...(section==='design'?{expectedExclusionsSeq:designMetaOf(f.store).exclusionsSeq}:{})});
 // 2판 줄(수집 서버가 올리는 공모 카드)
 const card=(overrides={})=>({id:'contest:k-startup-2027',title:'2027 예비창업패키지',url:'https://www.k-startup.go.kr/notice/1',source:'K-Startup',
   collectedAt:'2026-12-02',firstSeenAt:'2026-12-01',
@@ -139,21 +141,21 @@ test('a person records a decision; the pushing session cannot, and the PC gets e
 test('pushing sessions stay blocked until they end and a full list refuses new pushers',t=>{
   const f=fixture(t);
   const ctx=n=>({session:'push-'+n,expiresAt:new Date(Date.parse(f.iso())+86400000).toISOString()});
-  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[]},ctx(1));
+  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[],expectedExclusionsSeq:0},ctx(1));
   assert.equal(f.service.view(f.admin,'design',ctx(1)).canDecide,false);
   // 끝난 세션은 등록 때 빠진다
   f.dead.add('push-1');f.advance(1000);
-  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[]},ctx(2));
+  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[],expectedExclusionsSeq:0},ctx(2));
   assert.deepEqual(f.store.get(COLLECTED_KINDS.snapshot,'pushers').sessions.map(s=>s.hash),['push-2']);
   // 세션이 8일보다 오래 살아 있어도 8일 동안은 막고 그 뒤에 풀린다(GPT collected-backend GA6)
   const longCtx={session:'push-long',expiresAt:new Date(Date.parse(f.iso())+30*86400000).toISOString()};
-  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[]},longCtx);
+  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[],expectedExclusionsSeq:0},longCtx);
   f.advance(COLLECTED_LIMITS.pusherSessionMs-60000);
   assert.equal(f.service.view(f.admin,'design',longCtx).canDecide,false);
   f.advance(120000);
   assert.equal(f.service.view(f.admin,'design',longCtx).canDecide,true);
   f.store.put(COLLECTED_KINDS.snapshot,'pushers',{sessions:Array.from({length:COLLECTED_LIMITS.pushers},(_,i)=>({hash:'live-'+i,until:new Date(Date.parse(f.iso())+86400000).toISOString(),at:f.iso()}))});
-  assert.throws(()=>f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[]},ctx(3)),{code:'SYNK_COLLECTED_PUSHERS_FULL'});
+  assert.throws(()=>f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[],expectedExclusionsSeq:0},ctx(3)),{code:'SYNK_COLLECTED_PUSHERS_FULL'});
 });
 
 test('a session is fixed by its first act: one that decided (even only cleared) cannot push, one that pushed cannot decide (Fable 판단 모델 검토 · GPT collected-backend c GA1 ~ GA4)',t=>{
@@ -235,12 +237,13 @@ test('a 1판 board and decisions already on the server read the same, keep their
   assert.deepEqual([design.ready,design.count,design.undecided,design.label],[true,2,1,'디자인 참고']);
   const view=f.service.view(f.admin,'design');
   assert.deepEqual(view.rows.map(r=>r.decision),[null,{status:'써 볼 것',note:'홈 첫 화면에 써 보기',decidedAt:'2026-12-01T10:00:00.000Z'}]);
-  assert.deepEqual(view.rows.map(({decision,...rest})=>rest),stored,'rows come back as they were stored');
+  assert.deepEqual(view.rows.map(({decision,curation,deleted,...rest})=>rest),stored,'rows come back as they were stored');
+  assert.deepEqual(view.rows.map(r=>[r.curation,r.deleted]),[[null,false],[null,false]],'design rows carry the template summary and the deleted flag');
   // 같은 줄을 PC가 다시 올리면(손질 전 꼴 그대로) 해시가 같아 바뀌지 않았다고 본다
   const raw=[row(),row({id:'site:example',title:'  Example  ',url:'https://Example.test',facts:[{label:' 제목 글꼴 ',value:'Inter 72px 700'}],readme:null,reviewers:[' SOL ']})];
   f.advance(1000);
   const again=push(f,'design',raw);
-  assert.deepEqual(again,{stored:true,changed:false,decisions:[{id:'site:example',status:'써 볼 것'}]},'the PC reply keeps its 1판 shape');
+  assert.deepEqual(again,{stored:true,changed:false,decisions:[{id:'site:example',status:'써 볼 것'}],deletedSourceIds:[],skippedSourceIds:[],exclusionsSeq:0},'the PC reply keeps its 1판 shape and adds the full exclusion lists');
   assert.equal(f.store.get(COLLECTED_KINDS.snapshot,'design').contentHash,V1_HASH);
   // 수집 서버 길은 같은 판단을 메모와 함께 읽는다
   assert.deepEqual(f.service.pushDecisions(TOKEN,'design'),{section:'design',decisions:[{id:'site:example',status:'써 볼 것',note:'홈 첫 화면에 써 보기',decidedAt:'2026-12-01T10:00:00.000Z'}]});
@@ -803,7 +806,7 @@ test('the real company server serves the collected API to an admin login with it
       assert.equal((await call(person,'/api/collected')).body.sections.length,6);
       const item={id:'site:example',title:'Example studio',url:'https://example.test/',source:'Awwwards',collectedAt:'2026-12-02',firstSeenAt:'2026-12-02',
         facts:[{label:'제목 글꼴',value:'Inter 72px 700'}],readme:null,take:{where:'홈 첫 화면',how:'',gain:'',cost:'',risk:''},reviewers:['SOL'],localPath:''};
-      const pushed=await call(tool,'/api/collected/design/snapshot','POST',{version:1,generatedAt:new Date().toISOString(),rows:[item]});
+      const pushed=await call(tool,'/api/collected/design/snapshot','POST',{version:1,generatedAt:new Date().toISOString(),rows:[item],expectedExclusionsSeq:0});
       assert.equal(pushed.status,200);assert.equal(pushed.body.stored,true);
       // 올린 세션은 고르지 못하고, 같은 계정의 다른 로그인은 브라우저 화면에서 고른다
       assert.equal((await call(tool,'/api/collected/design/decision','POST',{id:item.id,status:'안 씀'})).status,403);
@@ -987,7 +990,7 @@ test('the real session check drops a pushing login that ended or never existed, 
   const robot=store.createUser({email:'robot@example.test',name:'Automation',role:'admin'});
   const until=new Date(Date.now()+3600000).toISOString();
   const ended=store.mint('session',robot.id,{},60),live=store.mint('session',robot.id,{},60),next=store.mint('session',robot.id,{},60);
-  const board=()=>({version:1,generatedAt:new Date().toISOString(),rows:[]});
+  const board=()=>({version:1,generatedAt:new Date().toISOString(),rows:[],expectedExclusionsSeq:0});
   // 살아 있는 세션을 먼저 올린다 — 「최근 둘만 남기기」 같은 회귀가 이 시험을 통과하지 못하게(GPT collected-backend-p2 GA2)
   service.snapshot(robot,'design',board(),{session:hash(live),expiresAt:until});
   service.snapshot(robot,'design',board(),{session:hash(ended),expiresAt:until});
@@ -1001,4 +1004,136 @@ test('the real session check drops a pushing login that ended or never existed, 
   service.snapshot(robot,'design',board(),{session:hash(next),expiresAt:until});
   // 다음 등록 때 토큰 표에 없는 세션도 빠지고, 살아 있는 둘만 남는다
   assert.deepEqual(store.get(COLLECTED_KINDS.snapshot,'pushers').sessions.map(item=>item.hash).sort(),[hash(live),hash(next)].sort());
+});
+
+// 공모 지도(2026-12-07): 자동화 서버가 올리는 한 판
+const MAP_PATH='/api/collected/contest-map';
+const mapPick=(over={})=>({id:'pick:ai-film',name:'AI 영상 공모',fullName:'2027 AI 영상 공모전',track:'AI 영상',deadline:'2026-12-20',deadlineText:'12월 20일 마감',
+  url:'https://contest.example.test/ai-film',score:88,reasons:['무료 도구로 가능','상금이 큼'],summary:'1분 AI 영상을 받는 공모예요.',prizeManwon:1000,awardCount:12,
+  participationReward:false,eligibility:'됨',urgent:true,...over});
+const mapBoard=(over={})=>({id:'board:a',name:'A 공모',fullName:'A 공모 전체 이름',stage:'준비 중',kind:'영상',aiVideo:true,deadline:'2026-12-10 18:00',owner:'유호',
+  result:null,next:{date:'2026-12-08',text:'편집본 확인'},...over});
+const mapOpen=(over={})=>({id:'open:a',name:'열린 공모',fullName:'열린 공모 전체 이름',track:'SHIFT · AI',deadline:'',deadlineText:'상시',url:'https://open.example.test/a',
+  unverified:false,eligibility:'확인 필요',foundBy:['gpt','grok'],score:71,recommended:true,urgent:false,reasons:['기획 글'],basis:'원문 둘째 문단.\n지원 자격.',
+  paidToolRequired:false,onsiteRequired:false,prizeManwon:null,awardCount:null,participationReward:true,entryLimit:3,...over});
+const contestMapInput=(f,over={})=>({version:1,generatedAt:f.iso(),asOf:'12월 2일 14시 기준',today:'2026-12-02',
+  summary:{prep:2,wait:3,win:1,end:4,overdue:1,open:20,aiVideo:8,shift:5,recommended:6},topPicks:[mapPick()],board:[mapBoard(),mapBoard({id:'board:b',stage:'결과 기다림',deadline:'2026-12-01',result:{date:'',text:'1월 발표'},next:null})],
+  open:[mapOpen(),mapOpen({id:'open:b',track:'기타 공모',deadlineChanged:'12월 15일에서 늘어남',paidToolQuote:'유료 요금제 필수',paidToolRequired:true})],...over});
+
+test('the contest map shape is strict: known keys, http(s) links, real days, bounded counts and one id once',()=>{
+  const f={iso:()=>'2026-12-02T05:00:00.000Z'},now=Date.parse('2026-12-02T05:00:00.000Z');
+  const ok=contestMapDoc(contestMapInput(f),{now});
+  assert.equal(ok.open[1].deadlineChanged,'12월 15일에서 늘어남');assert.equal(ok.board[0].deadline,'2026-12-10 18:00');
+  const bad=[
+    ['unknown top key',{...contestMapInput(f),extra:1}],
+    ['missing top key',(({open,...rest})=>rest)(contestMapInput(f))],
+    ['version',contestMapInput(f,{version:2})],
+    ['future time',contestMapInput(f,{generatedAt:new Date(now+COLLECTED_LIMITS.futureSkewMs+60000).toISOString()})],
+    ['non Z time',contestMapInput(f,{generatedAt:'2026-12-02T14:00:00+09:00'})],
+    ['empty asOf',contestMapInput(f,{asOf:'  '})],
+    ['long asOf',contestMapInput(f,{asOf:'가'.repeat(41)})],
+    ['bad today',contestMapInput(f,{today:'2026-02-30'})],
+    ['summary key',contestMapInput(f,{summary:{...contestMapInput(f).summary,more:1}})],
+    ['summary range',contestMapInput(f,{summary:{...contestMapInput(f).summary,open:100001}})],
+    ['javascript pick',contestMapInput(f,{topPicks:[mapPick({url:'javascript:alert(1)'})]})],
+    ['pick track',contestMapInput(f,{topPicks:[mapPick({track:'영상'})]})],
+    ['pick score',contestMapInput(f,{topPicks:[mapPick({score:101})]})],
+    ['pick eligibility newline',contestMapInput(f,{topPicks:[mapPick({eligibility:'제한\n없음'})]})],
+    ['pick unknown key',contestMapInput(f,{topPicks:[{...mapPick(),paidToolRequired:true}]})],
+    ['too many picks',contestMapInput(f,{topPicks:Array.from({length:11},(_,i)=>mapPick({id:'p'+i}))})],
+    ['board stage',contestMapInput(f,{board:[mapBoard({stage:'끝남'})]})],
+    ['board deadline',contestMapInput(f,{board:[mapBoard({deadline:'2026-12-10 25:00'})]})],
+    ['board result',contestMapInput(f,{board:[mapBoard({result:{date:'12월',text:''}})]})],
+    ['board duplicate',contestMapInput(f,{board:[mapBoard(),mapBoard()]})],
+    ['open duplicate',contestMapInput(f,{open:[mapOpen(),mapOpen()]})],
+    ['open eligibility',contestMapInput(f,{open:[mapOpen({eligibility:'안 됨'})]})],
+    ['open data url',contestMapInput(f,{open:[mapOpen({url:'data:text/html,x'})]})],
+    ['open two lines',contestMapInput(f,{open:[mapOpen({name:'두\n줄'})]})],
+    ['open awards zero',contestMapInput(f,{open:[mapOpen({awardCount:0})]})],
+    ['open entry limit',contestMapInput(f,{open:[mapOpen({entryLimit:1001})]})],
+    ['open finders',contestMapInput(f,{open:[mapOpen({foundBy:['a','b','c','d','e','f','g']})]})],
+    ['open flag',contestMapInput(f,{open:[mapOpen({urgent:'yes'})]})],
+    ['open deadline time',contestMapInput(f,{open:[mapOpen({deadline:'2026-12-10 18:00'})]})],
+  ];
+  for(const [label,input] of bad)assert.throws(()=>contestMapDoc(input,{now}),{status:400,code:'SYNK_COLLECTED_INVALID'},label);
+});
+
+test('contest map routes: login, admin, no demo, empty at first, then stored, read back and older or rival boards refused',async t=>{
+  const {f,call}=routeHarness(t);
+  assert.equal((await call({who:'nobody',path:MAP_PATH})).error.status,401);
+  assert.equal((await call({who:'member',path:MAP_PATH})).error.status,403);
+  assert.equal((await call({path:MAP_PATH,headers:{'x-synk-demo':'1'}})).error.code,'SYNK_COLLECTED_DEMO');
+  assert.equal((await call({path:MAP_PATH,search:'?x=1'})).error.status,400);
+  assert.equal((await call({path:MAP_PATH,headers:{'content-length':'3'}})).error.status,400);
+  assert.equal((await call({path:MAP_PATH,method:'DELETE'})).error.status,405);
+  const empty=await call({path:MAP_PATH});
+  assert.equal(empty.status,200);assert.equal(empty.cache,'no-store');
+  assert.deepEqual(empty.payload,{ready:false,generatedAt:null,receivedAt:null,map:null});
+  const first=contestMapInput(f);
+  const saved=await call({who:'robot',method:'POST',path:MAP_PATH,payload:first});
+  assert.equal(saved.status,200);assert.equal(saved.limits.maxBytes,COLLECTED_LIMITS.bytes);
+  assert.deepEqual([saved.payload.stored,saved.payload.changed,saved.payload.receivedAt],[true,true,f.iso()]);
+  assert.match(saved.payload.contentHash,/^[0-9a-f]{64}$/);
+  const read=await call({path:MAP_PATH});
+  assert.equal(read.payload.ready,true);assert.equal(read.payload.generatedAt,first.generatedAt);assert.equal(read.payload.receivedAt,f.iso());
+  assert.deepEqual(read.payload.map.topPicks,first.topPicks);assert.deepEqual(read.payload.map.open[1].paidToolQuote,'유료 요금제 필수');
+  assert.equal(f.store.get(COLLECTED_KINDS.contestMap,'latest').receivedBy,f.robot.id);
+  // 같은 판을 다시 보내면 받되 바뀐 것은 없다
+  f.advance(1000);
+  const again=await call({who:'robot',method:'POST',path:MAP_PATH,payload:first});
+  assert.deepEqual([again.payload.stored,again.payload.changed,again.payload.contentHash],[true,false,saved.payload.contentHash]);
+  // 같은 시각에 내용이 다른 판은 받지 않는다
+  const rival=await call({who:'robot',method:'POST',path:MAP_PATH,payload:{...first,asOf:'다른 판'}});
+  assert.deepEqual([rival.payload.stored,rival.payload.changed,rival.payload.contentHash],[false,false,saved.payload.contentHash]);
+  // 새 판은 받고, 그 뒤에 온 옛 판은 받지 않는다
+  f.advance(60000);
+  const newer=await call({who:'robot',method:'POST',path:MAP_PATH,payload:contestMapInput(f,{asOf:'새 판'})});
+  assert.deepEqual([newer.payload.stored,newer.payload.changed],[true,true]);
+  const older=await call({who:'robot',method:'POST',path:MAP_PATH,payload:first});
+  assert.deepEqual([older.payload.stored,older.payload.changed,older.payload.contentHash],[false,false,newer.payload.contentHash]);
+  assert.equal((await call({path:MAP_PATH})).payload.map.asOf,'새 판');
+});
+
+test('contest map uploads refuse bad shapes, missing CSRF, other origins, a session lost while reading, deciding sessions; the uploading session cannot decide',async t=>{
+  const {f,call,revoke}=routeHarness(t);
+  const post=(payload,extra={})=>call({who:'robot',method:'POST',path:MAP_PATH,payload,...extra});
+  for(const payload of [contestMapInput(f,{topPicks:[mapPick({url:'javascript:alert(1)'})]}),{...contestMapInput(f),extra:true},contestMapInput(f,{today:'2026-13-01'}),
+    contestMapInput(f,{open:[mapOpen({deadline:'12/20'})]}),contestMapInput(f,{board:[mapBoard({result:{date:'2026-02-30',text:''}})]})]){
+    const refused=await post(payload);assert.equal(refused.error.status,400);assert.equal(refused.error.code,'SYNK_COLLECTED_INVALID');
+  }
+  assert.equal((await post(contestMapInput(f),{headers:{'x-csrf-token':undefined}})).error.code,'SYNK_COLLECTED_CSRF');
+  const noCsrf=await post(contestMapInput(f),{headers:{'x-csrf-token':'wrong'}});assert.equal(noCsrf.error.status,403);assert.equal(noCsrf.limits,undefined,'refused before reading the body');
+  assert.equal((await post(contestMapInput(f),{headers:{origin:'https://evil.example'}})).error.code,'SYNK_COLLECTED_CSRF');
+  assert.equal((await call({who:'member',method:'POST',path:MAP_PATH,payload:contestMapInput(f)})).error.status,403);
+  assert.equal((await call({path:MAP_PATH})).payload.ready,false,'nothing stored yet');
+  // 판단을 남긴 세션(h-admin)은 지도를 올리지 못한다
+  push(f,'opensource',[row()]);
+  assert.equal((await call({method:'POST',path:'/api/collected/opensource/decision',payload:{id:row().id,status:'보류'}})).status,200);
+  const decider=await call({method:'POST',path:MAP_PATH,payload:contestMapInput(f)});
+  assert.equal(decider.error.status,403);assert.equal(decider.error.code,'SYNK_COLLECTED_DECIDER');
+  // 지도를 올린 세션(h-robot)은 판단을 쓰지 못한다
+  assert.equal((await post(contestMapInput(f))).payload.stored,true);
+  const pusher=await call({who:'robot',method:'POST',path:'/api/collected/opensource/decision',payload:{id:row().id,status:'써 볼 것'}});
+  assert.equal(pusher.error.status,403);assert.equal(pusher.error.code,'SYNK_COLLECTED_PUSHER');
+  // 본문을 읽는 사이에 로그아웃되면 받지 않는다
+  f.advance(60000);
+  revoke();
+  assert.equal((await post(contestMapInput(f,{asOf:'늦은 판'}))).error.status,401);
+  assert.notEqual(f.store.get(COLLECTED_KINDS.contestMap,'latest').map.asOf,'늦은 판');
+  // 새 관리자 세션이 옛 판을 보내 stored:false여도 snapshot과 동일하게 자동화 업로더로 고정돼 판단을 쓰지 못한다
+  const nowMs=Date.parse(f.iso());
+  const staleCtx={session:'h-stale-uploader',expiresAt:new Date(nowMs+3600000).toISOString()};
+  const staleRes=f.service.saveContestMap(f.robot,contestMapInput(f,{generatedAt:new Date(nowMs-120000).toISOString(),asOf:'아주 옛 판'}),staleCtx);
+  assert.equal(staleRes.stored,false);
+  assert.throws(()=>f.service.decide(f.robot,'opensource',{id:row().id,status:'써 볼 것'},staleCtx),{status:403,code:'SYNK_COLLECTED_PUSHER'});
+});
+
+test('contest map service checks admins and session on its own',t=>{
+  const f=fixture(t);
+  assert.throws(()=>f.service.contestMap(null),{status:401});
+  assert.throws(()=>f.service.contestMap(f.member),{status:403});
+  assert.throws(()=>f.service.saveContestMap(f.member,contestMapInput(f)),{status:403});
+  assert.throws(()=>f.service.saveContestMap(f.robot,contestMapInput(f),{session:''}),{status:401});
+  assert.equal(f.service.saveContestMap(f.robot,contestMapInput(f)).stored,true);
+  assert.equal(f.service.contestMap(f.admin).map.summary.recommended,6);
 });

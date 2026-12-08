@@ -22,9 +22,11 @@ export const ONECLICK_NEED_DEPT = '부서를 먼저 만듭니다';
 export const AXIS = Object.freeze([
   Object.freeze({ key: 'oneclick', label: '점검실', keywords: ['점검실', '점검', '원클릭', 'oneclick', 'pc', 'ai세팅', '세팅', '최적화', '한번에', '홈', 'home', '도구', 'tools', 'checkup'] }),
   Object.freeze({ key: 'office', label: '사무실', keywords: ['사무실', 'office', '직원', '부서', '팀'] }),
+  // 셋째 칸 「커스텀」(2026-12-07): 손님이 고른 방과 도구만 모은 목록(solio-custom-menu.mjs)
+  Object.freeze({ key: 'custom', label: '커스텀', keywords: ['커스텀', '커스텀목록', '내목록', '즐겨찾기', '바로가기', 'custom', 'favorites'] }),
   Object.freeze({ key: 'community', label: '커뮤니티', keywords: ['커뮤니티', 'community', '게시판', '글'] }),
 ]);
-export const AXIS_TABS = Object.freeze(['oneclick', 'office']);
+export const AXIS_TABS = Object.freeze(['oneclick', 'office', 'custom']);
 
 /* 두 축의 하위 방(설계 0절 P1-4). 축마다 목록을 따로 두어 협업 흐름(workflows)이 사무실 길에 섞이지 않게 한다.
    OFFICE_ROOM_PROGS는 사무실 축 가운데 그 방을 열 수 있는 계정에만 서는 운영 방이다. 화면의 하위 탭 줄과 팔레트가 같은 이름을 쓴다 */
@@ -34,6 +36,7 @@ export const OFFICE_AXIS_PROGS = Object.freeze(['office-oneclick', 'todo', 'offi
 export const SUBNAV_LABEL = Object.freeze({
   oneclick: '점검실 원클릭', pc: '내 PC 진단', backup: '업무 백업', subs: '구독과 정산', workflows: '협업 흐름',
   'office-oneclick': '사무실 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강',
+  custom: '커스텀 목록',
 });
 // 예전 이름. 하위 호환으로 같은 표를 내보낸다
 export const OFFICE_SUBNAV_LABEL = SUBNAV_LABEL;
@@ -50,6 +53,7 @@ const SUBNAV_KEYWORDS = Object.freeze({
   visits: ['방문자와사이트', '방문자', '사이트', '링크', '생존', 'visits', 'site', 'analytics'],
   health: ['sns', 'sns상태', '계정건강', 'health'],
   rsi: ['시스템건강', '시스템', 'system', 'rsi'],
+  custom: ['커스텀목록', '커스텀', '내목록', 'custom'],
 });
 /* 하위 탭 하나가 여는 곳. 내 PC 진단은 곁방이고 나머지는 솔리오 방이다 */
 export const subnavRun = key => (key === 'pc' ? { kind: 'aside', key: 'pc' } : { kind: 'room', key });
@@ -614,7 +618,7 @@ export function cockpitRuntime({ inspect = null, workflowMap = null, workflowBoa
    sweep: 한 번에 점검의 상태. reduced: 움직임 줄이기 */
 export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = false, backupOn = false, backup = null, backupRaw = null, subs = null, subsOn = false,
   update = null, version = '', exportable = false, motifable = false, sweep = null, paletteOn = true, subsError = false, subsLive = true, firstrunDue = false,
-  inspect = null, billing = null, card = null, workflowMap = null, workflowBoard = null, workflowsOn = false, workflowsMapOn = false, otherRunning = null, now = Date.now() } = {}) {
+  inspect = null, billing = null, card = null, workflowMap = null, workflowBoard = null, workflowsOn = false, workflowsMapOn = false, otherRunning = null, unifiedUpdating = false, unifiedMode = null, now = Date.now() } = {}) {
   const sw = isObj(sweep) ? sweep : { phase: 'idle' };
   const phase = ['running', 'done'].includes(sw.phase) ? sw.phase : 'idle';
   const results = isObj(sw.results) ? sw.results : {};
@@ -801,11 +805,28 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     const feedFailed = engineWatch && ['error', 'missing', 'invalid'].includes(raw?.feed?.state);
     const feedUnknown = engineWatch && (!feedVer || raw?.feed?.state === 'unknown');
     const failed = ust === 'error' || feedFailed;
-    const tone = appNew || partNew ? 'warn' : failed ? 'warn' : checking ? 'run' : ust === 'current' && !feedUnknown ? 'ok' : 'idle';
-    const word = appNew || partNew ? '업데이트 필요' : failed ? '확인 실패' : checking ? '확인 중' : ust === 'current' && !feedUnknown ? '최신' : ust === 'disabled' ? '직접 관리' : '확인 전';
-    const parts = [appNew ? `PC 앱 새 판${latest ? ` ${latest}` : ''} 있음` : ust === 'error' ? '업데이트 확인 실패' : cur ? `PC 앱 ${cur}${ust === 'current' ? ' 최신' : ''}` : '',
-      partNew ? `자동 백업 새 판 ${feedVer} 있음` : feedFailed ? `자동 백업 ${engineVer}, 새 판 확인 실패` : feedUnknown ? `자동 백업 ${engineVer}, 새 판 확인 전` : engineWatch ? `자동 백업 ${engineVer}` : ''].filter(Boolean);
-    rows.push({ key: 'update', tone, word, value: cur, unit: cur ? '현재 판' : '', line: cleanText(parts.join(', ') || '솔리오와 자동 백업의 새 판을 확인합니다'), gauge: null,
+    // 한 번에 업데이트(설정 → 업데이트)가 돌거나 솔리오 · 자동 백업이 올라가는 중이면 실제로 올리는 대상만 한 줄로 말한다(카본 A3)
+    const bkRunning = ['running', 'installing'].includes(raw?.update?.phase);
+    const appRunning = ['downloading', 'opening'].includes(ust);
+    const uMode = unifiedMode === 'both' || unifiedMode === 'app' || unifiedMode === 'backup' ? unifiedMode : null;
+    const updatingNow = uMode !== null || unifiedUpdating === true || bkRunning || appRunning;
+    const tone = updatingNow ? 'run' : appNew || partNew ? 'warn' : failed ? 'warn' : checking ? 'run' : ust === 'current' && !feedUnknown ? 'ok' : 'idle';
+    const word = updatingNow ? '업데이트 중' : appNew || partNew ? '업데이트 필요' : failed ? '확인 실패' : checking ? '확인 중' : ust === 'current' && !feedUnknown ? '최신' : ust === 'disabled' ? '직접 관리' : '확인 전';
+    const parts = [ust === 'error' ? '업데이트 확인 실패' : cur ? `솔리오 ${cur}${ust === 'current' ? ' 최신' : ''}` : '',
+      feedFailed ? `자동 백업 ${engineVer}, 새 판 확인 실패` : feedUnknown ? `자동 백업 ${engineVer}, 새 판 확인 전` : engineWatch ? `자동 백업 ${engineVer}` : ''].filter(Boolean);
+    const appBusy = appRunning || uMode === 'app' || uMode === 'both';
+    const bkBusy = bkRunning || uMode === 'backup' || uMode === 'both';
+    const updateLine = (appBusy && bkBusy) || (unifiedUpdating === true && !uMode && engineWatch) ? '솔리오와 자동 백업을 업데이트하고 있습니다'
+      : bkBusy && !appBusy ? '자동 백업을 업데이트하고 있습니다'
+        : '솔리오를 업데이트하고 있습니다';
+    // 솔리오와 자동 백업을 따로 말하지 않고 한 업데이트로 말한다. 원클릭 판 04 줄과 같은 글이다(Fable solio-unified-update-v4-20261207 F4)
+    const line = updatingNow ? updateLine
+      : appNew && partNew ? '새 업데이트가 있습니다 (솔리오 ' + (latest || '새 판') + ', 자동 백업 ' + feedVer + ', 설정에서 한 번에 설치)'
+        : appNew ? '새 업데이트가 있습니다 (솔리오 ' + (latest || '새 판') + ', 설정에서 업데이트)'
+          : partNew ? '새 업데이트가 있습니다 (자동 백업 ' + feedVer + ', 설정에서 업데이트)'
+            : ust === 'current' && !feedUnknown && !failed ? (engineWatch ? '솔리오 ' + cur + ' 최신 (자동 백업 ' + engineVer + ' 포함)' : cur ? '솔리오 ' + cur + ' 최신' : '솔리오와 자동 백업의 새 판을 확인합니다')
+              : parts.join(', ') || '솔리오와 자동 백업의 새 판을 확인합니다';
+    rows.push({ key: 'update', tone, word, value: cur, unit: cur ? '현재 판' : '', line: cleanText(line), gauge: null,
       open: { kind: 'aside', key: 'settings', focus: 'update' } });
   }
 

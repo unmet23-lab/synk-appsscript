@@ -44,9 +44,10 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-kkenoni'","'kkenoni-wake'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v82-room-pan2-20261127';/);
-  // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24).
-  assert.doesNotMatch(sw,/-loop\.mp4|wall\.webp/,'the corridor media are not stored on the device');
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v87-orig5-eyes-20261208';/);
+  // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
+  const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
+  assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
 });
 test('the seven home pages stand on one sky picture and the last one on the same field at night, with sky colour before the picture arrives',()=>{
   // 12-04 하늘 2판: 쪽마다 다른 그림을 깔던 무대가 하늘 한 장(의뢰서와 같은 그림)과 끝 쪽의 밤 한 장이 됐다.
@@ -224,21 +225,24 @@ test('12-04 하늘: the first draft is one list — each row carries its picture
   for(const hook of ['data-head','data-tc','data-cut-no','data-cut-line','data-draft-do="shut"'])assert.ok(pictures.includes(hook),hook);
   assert.match(pictures,/<section class="sx-room-a" data-stage="cuts">/);
 });
-// 맹검 6차: 21명 얼굴 격자는 「판매 목록」으로 읽혔다. 첫 판은 제작사가 고른 넷이고 21명은 손님이 열 때만 펼친다.
+// 맹검 6차: 21명 얼굴 격자는 「판매 목록」으로 읽혔다. 첫 판은 제작사가 고른 넷이고 전체(12-08부터 29명)는 손님이 열 때만 펼친다.
 test('every kind offers four hand-picked models who fit that kind, and the whole cast stays one press away',async()=>{
   const {MODEL_PICKS,MODEL_LINES,KINDS}=await import('./public/pulse-app/request-data.mjs');
-  const {CASTING_MODELS}=await import('./public/pulse-app/casting-catalog.mjs');
+  const {ACTIVE_ROSTER_MODELS,IDOL_TEAMS,ORIGINAL_CHARACTERS}=await import('./public/pulse-app/casting-catalog.mjs');
+  // 12-08 3축 개편: 추천 넷은 지금 내놓는 출연진(버추얼 아이돌 · 오리지널 캐릭터)에서만 고른다.
   for(const kind of KINDS){
     const picks=MODEL_PICKS[kind.id];
     assert.equal(picks?.length,4,kind.id);assert.equal(new Set(picks).size,4,kind.id);
-    for(const id of picks){assert.ok(CASTING_MODELS.some(model=>model.id===id),id);assert.ok(MODEL_LINES[id].fits.includes(kind.id),`${id} fits ${kind.id}`);}
+    for(const id of picks){assert.ok(ACTIVE_ROSTER_MODELS.some(model=>model.id===id),id);assert.ok(MODEL_LINES[id].fits.includes(kind.id),`${id} fits ${kind.id}`);}
   }
   const flow=read('request-flow.mjs');
-  // 다국어 판 1(11-09): 단추 글은 번역 틀을 지나고 인원수는 카탈로그에서 센다. 한국어 화면의 글자는 그대로 「21명 모두 보기」다.
-  assert.ok(flow.includes("data-do=\"allmodels\">${esc(t('{count}명 모두 보기',{count:CASTING_MODELS.length}))}"));assert.ok(flow.includes("data-do=\"allmodels\">${esc(t('넷만 보기'))}"));
-  const {t}=await import('./public/pulse-app/i18n.mjs');assert.equal(t('{count}명 모두 보기',{count:CASTING_MODELS.length}),'21명 모두 보기');
-  assert.ok(flow.includes('monSwap(allModels?allWall(a):wall(a))'));
-  assert.ok(flow.includes(`CASTING_MODELS.filter(fit),...CASTING_MODELS.filter(item=>!fit(item))`),'the full wall still holds all 21');
+  // 전체 출연진은 탭 셋 가운데 하나를 누르면 바로 보인다: 아이돌은 대표 두 팀 + 「다른 팀 더보기」 한 번에 네 팀 열여섯 명, 캐릭터는 다섯 종 전부.
+  assert.ok(flow.includes("monSwap(castStage(a,{tab:castTab,more:moreIdols},ctx))"));
+  assert.ok(flow.includes("${IDOL_TEAMS.filter(team=>team.featured).map(team=>castTeam(a,team)).join('')}"),'the featured teams');
+  assert.ok(flow.includes("${IDOL_TEAMS.filter(team=>!team.featured).map(team=>castTeam(a,team)).join('')}"),'the extra teams, one press away');
+  assert.ok(flow.includes("${ORIGINAL_CHARACTERS.map(item=>castTile(a,item,fitOf(a,item))).join('')}"),'all five characters');
+  assert.equal(IDOL_TEAMS.flatMap(team=>team.members).length+ORIGINAL_CHARACTERS.length,ACTIVE_ROSTER_MODELS.length);
+  const {t}=await import('./public/pulse-app/i18n.mjs');assert.equal(t('다른 팀 더보기 (+2팀)'),'다른 팀 더보기 (+2팀)');
 });
 test('a customer is not shown empty scene fields, staff still are',()=>{
   const scene={id:'s1',title:'한 장면',description:'설명',duration:3,visibility:'customer',narration:'없음',screenText:''};
@@ -354,4 +358,44 @@ test('while the offline banner is up, the notice moves to the bottom so the two 
   assert.match(css,/html\.sx body:has\(#connection-banner:not\(\[hidden\]\)\) \.notice\{top:auto;bottom:calc\(var\(--sx-m\) - 8px\)\}/,'with the banner up, the notice goes to the bottom');
   const html=read('index.html');
   assert.ok(html.indexOf('id="connection-banner"')>0&&html.indexOf('id="notice"')>0,'both live in the shell page');
+});
+
+// 화면 최종 검수(pulse-roster3axis-fe-20261208) F1 · F4: 고객 방 모델 제안 복도는 지금 출연진(+ 제안 · 고른 모델)만 두고, 오리지널 캐릭터는 그 사실을 적는다.
+test('the model proposal corridor centres the proposed original character, marks it as ours, and keeps an older proposed model',async()=>{
+  const {emptyAnswers}=await import('./public/pulse-app/request-data.mjs');
+  const {hallOne}=await import('./public/pulse-app/hall.mjs');
+  const room=modelId=>projectView({mode:'customer',tab:'overview',live:{},project:{id:'p',title:'오미톡',stage:'received',versions:[],studio:{assets:[],scenes:[],request:{number:'P-1',status:'submitted',answers:{...emptyAnswers(),models:[]},files:[],asks:[],notes:[],rounds:[],modelProposal:{modelId,status:'open',note:''}},strategy:{data:{}}}}});
+  const centre=html=>{const first=html.match(/<div class="sx-hall" data-hall data-first="(\d+)" data-hall-key="models:/)?.[1];assert.ok(first,'a model corridor');return html.match(new RegExp(`data-hall-i="${first}" data-hall-id="([^"]+)"`))?.[1];};
+  const ip=room('IP01');
+  assert.match(ip,/data-hall-key="models:IP01:"/);
+  assert.equal(centre(ip),'IP01','the proposed character stands in the middle');
+  assert.match(ip,/data-hall-id="IP01"[^>]*><img class="is-char-img" src="/,'character art keeps its own framing');
+  assert.match(ip,/<p class="sx-hall-note sx-small" data-hall-note>저희가 만든 오리지널 캐릭터예요<\/p>/);
+  assert.doesNotMatch(ip,/AI로 만든 가상 인물이에요<\/p>/);
+  assert.doesNotMatch(ip,/data-hall-id="M01"/,'retired models stay out of the corridor');
+  const old=room('M01');
+  assert.match(old,/data-hall-key="models:M01:"/);
+  assert.equal(centre(old),'M01','a room that was offered an older model keeps it, in the middle');
+  assert.doesNotMatch(old,/data-hall-id="M01"[^>]*><img class="is-char-img"/);
+  const one=hallOne('IP02');
+  assert.match(one,/^<div class="sx-hall is-one" data-hall-one data-hall-key="one:IP02" role="img"/);
+  assert.match(one,/<img class="is-char-img" src="[^"]+" alt="" decoding="async">/);
+  assert.doesNotMatch(one,/data-walk=/,'original characters do not carry a walking video URL');
+  assert.match(one,/<p class="sx-hall-note sx-small">저희가 만든 오리지널 캐릭터예요<\/p><\/div>$/);
+  const css=read('film.css');
+  assert.ok(css.includes('.sx-hall-strip>img.is-char-img{object-position:56% 48%}'));
+  for(const [id,pos] of [['IP01','59% 50%'],['IP02','60% 48%'],['IP03','59% 48%'],['IP04','50% 48%'],['IP05','60% 48%']])
+    assert.ok(css.includes(`.sx-hall-strip[data-hall-id="${id}"]>img.is-char-img{object-position:${pos}}`),`${id} vertical strip focal point`);
+  // 멈춘 복도(의뢰서 쓰기 · 모델 없는 방)도 현행 출연진(F08 중심, 아이돌 16 + 캐릭터 5)으로 통일되고 예전 일반 모델은 서지 않는다.
+  const writing=projectView({mode:'customer',tab:'overview',live:{},project:{id:'p2',title:'오미톡',stage:'received',versions:[],studio:{assets:[],scenes:[],request:{number:'P-2',status:'writing',answers:{...emptyAnswers(),models:[]},files:[],asks:[],notes:[],rounds:[]},strategy:{data:{}}}}});
+  const stoppedFirst=writing.match(/<div class="sx-hall" data-hall data-first="(\d+)" data-hall-key="stopped"/)?.[1];
+  assert.ok(stoppedFirst,'stopped hall renders');
+  assert.equal(writing.match(new RegExp(`data-hall-i="${stoppedFirst}" data-hall-id="([^"]+)"`))?.[1],'F08','stopped hall centres on OPALIN leader F08');
+  assert.doesNotMatch(writing,/data-hall-id="(F02|M01)"/,'stopped hall excludes retired stock models');
+  for(const id of ['IP01','IP02','IP03','IP04','IP05'])assert.ok(writing.includes(`data-hall-id="${id}"`),`stopped hall includes ${id}`);
+  // 현행 아이돌(F08)은 앱 내 정본 사진을 쓰고(외부 wall.webp · 자동 반복 영상 없음), 레거시 호환 12명(F02) 걷는 영상은 404인 -loop.mp4 대신 실서버 200인 -wall.mp4를 쓴다.
+  const oneF08=hallOne('F08');
+  assert.match(oneF08,/src="\.\/assets\/casting\/f08\.webp"/);
+  assert.doesNotMatch(oneF08,/data-walk=/,'active idols do not depend on omitted external wall video or unpausable autoplay');
+  assert.match(hallOne('F02'),/data-walk="https:\/\/synk\.im\/pulse\/casting\/video\/F02-wall\.mp4"/);
 });

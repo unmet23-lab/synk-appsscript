@@ -81,7 +81,7 @@ const SUB_KEYS = r => r.officeSubnav?.items.map(i => i.key) || [];
 test('2축: every member gets 점검실 · 사무실, Solio opens on 점검실 원클릭, and 사무실 opens 사무실 원클릭 first with its sub tabs standing', async t => {
   const h = await enter(t, { office: officeApi(board()).api });
   let r = h.room();
-  assert.deepEqual([r.seg.tabs, r.seg.on, r.prog, r.todo.open], [['oneclick', 'office'], 'oneclick', 'oneclick', false], '점검실 원클릭이 첫 화면이다');
+  assert.deepEqual([r.seg.tabs, r.seg.on, r.prog, r.todo.open], [['oneclick', 'office', 'custom'], 'oneclick', 'oneclick', false], '점검실 원클릭이 첫 화면이다');
   assert.ok(r.cockpit?.visible, '콕핏 장면');
   assert.deepEqual(r.cockpit.rows.map(x => [x.no, x.key]), [['01', 'pc'], ['02', 'backup'], ['03', 'ai'], ['04', 'runtime'], ['05', 'update']]);
   assert.deepEqual(SUB_KEYS(r), ['office-oneclick', 'todo', 'office', 'bizplan']);
@@ -90,7 +90,7 @@ test('2축: every member gets 점검실 · 사무실, Solio opens on 점검실 �
   assert.deepEqual([r.subnav.axis, r.subnav.on, r.subnav.items.map(i => i.key)], ['oneclick', 'oneclick', ['oneclick', 'subs']], '점검실 하위 탭 줄이 선다(진단 · 백업 · 협업 흐름 다리가 없는 회원)');
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(x => [x.key, x.label]), [['oneclick', '점검실'], ['office', '사무실']]);
+  assert.deepEqual(h.view.last().fan.rooms.map(x => [x.key, x.label]), [['oneclick', '점검실'], ['office', '사무실'], ['custom', '커스텀']]);
   h.face.handle('close-switch');
   // 사무실: 처음에는 사무실 원클릭이다(설계 0절 P1-1). 그 아래 하위 탭으로 일감 확인 · AI 직원 · 사업계획서를 오간다
   assert.equal(h.face.handle('seg', 'office'), true);
@@ -134,7 +134,7 @@ test('2축: every member gets 점검실 · 사무실, Solio opens on 점검실 �
 test('2축: a plain member gets both tabs too, and every old room-go key still answers', async t => {
   const h = await enter(t);
   const r = h.room();
-  assert.deepEqual(r.seg.tabs, ['oneclick', 'office']);
+  assert.deepEqual(r.seg.tabs, ['oneclick', 'office', 'custom']);
   assert.deepEqual(SUB_KEYS(r), ['office-oneclick', 'todo', 'bizplan'], '사무실 원클릭, 일감 확인, 사업계획서는 모든 회원이 쓴다');
   assert.equal(h.face.handle('seg', 'office'), true, '사무실 칸은 모든 회원에게 열린다');
   await settle();
@@ -272,7 +272,7 @@ test('Ctrl+K and command-menu: the main process opens the palette, and palette r
   assert.equal(h.room().communityOn, true);
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(x => x.key), ['oneclick', 'office', 'community'], '커뮤니티 길이 있으면 끝에 선다');
+  assert.deepEqual(h.view.last().fan.rooms.map(x => x.key), ['oneclick', 'office', 'custom', 'community'], '커뮤니티 길이 있으면 끝에 선다');
   h.face.handle('close-switch');
   await settle();
   assert.equal(h.face.handle('oneclick-run', { kind: 'theme-toggle' }), true);
@@ -364,7 +364,7 @@ test('the real view: two jelly tabs, the cockpit on the Solio black (no lobby co
   await until(() => face.clientMode() === 'app' && stage.dataset.ui === 'app' && !appLayer.inert, 'the signed-in app layer');
   const tab = arg => root.querySelector(`[data-orb-seg] [data-orb-arg="${arg}"]`);
   await until(() => shown(tab('office')), 'the 사무실 tab');
-  assert.deepEqual([...root.querySelectorAll('[data-orb-seg] [role="tab"]')].map(b => b.textContent.replace(/\s+/g, '')), ['점검실', '사무실']);
+  assert.deepEqual([...root.querySelectorAll('[data-orb-seg] [role="tab"]')].map(b => b.textContent.replace(/\s+/g, '')), ['점검실', '사무실', '커스텀']);
   // 첫 화면: 콕핏. 다크에서는 로비 덮개를 쓰지 않는다
   const ck = await until(() => { const r = root.querySelector('[data-room="solio-oneclick"]'); return shown(r) && r.querySelector('[data-ck-open]') ? r : null; }, 'the one-click cockpit');
   assert.ok(!('lobby' in stage.dataset), '순흑 솔리오 무대 위에 바로 선다');
@@ -453,7 +453,7 @@ test('2축: a plain member finds 「구독과 정산」 under 점검실 and an e
   h.face.handle('open-switch');
   await settle();
   const rooms = h.view.last().fan.rooms;
-  assert.deepEqual(rooms.map(x => [x.key, x.label]), [['oneclick', '점검실'], ['office', '사무실']]);
+  assert.deepEqual(rooms.map(x => [x.key, x.label]), [['oneclick', '점검실'], ['office', '사무실'], ['custom', '커스텀']]);
   assert.ok(h.room().checkupSubnav.items.some(i => i.key === 'subs' && i.label === '구독과 정산'), '구독과 정산은 점검실의 하위 탭이다');
   assert.ok(rooms.every(x => !/[·—]/.test(x.label + x.desc)));
   h.face.handle('close-switch');
@@ -577,7 +577,7 @@ test('한 번에 점검: warnings end on 점검 완료 with each row in 확인 �
   assert.equal(c.headline, '확인이 필요한 영역이 3곳 남아 있습니다');
   assert.match(c.rows[0].line, /보안 항목 1건 확인 필요, 무거운 시작 앱 1개/);
   assert.deepEqual(c.rows[2].gauge.items.map(i => [i.name, i.pct, i.relogin, i.low]), [['Claude', 5, false, true], ['Codex', null, true, false]]);
-  assert.match(c.rows[4].line, /PC 앱 새 판 0\.6\.3 있음/);
+  assert.equal(c.rows[4].line, '새 업데이트가 있습니다 (솔리오 0.6.3, 설정에서 업데이트)', 'PC 앱과 자동 백업을 한 업데이트로 말한다');
   for (const r of c.rows) assert.ok(!/[·—]|Claude Code/.test(r.line + r.word + r.title + r.aria), r.aria);
 });
 
@@ -1104,7 +1104,7 @@ test('r3 GB8: a sweep warning on 04 is lifted once a fresh check in settings ans
   for (const fn of [...listeners]) fn(cur);
   await settle();
   c = h.room().cockpit;
-  assert.deepEqual([c.rows[4].tone, c.rows[4].word, c.rows[4].line], ['ok', '최신', 'PC 앱 0.6.2 최신, 자동 백업 1.4.0'], '지난 점검의 경고가 새 최신 판을 덮지 않는다');
+  assert.deepEqual([c.rows[4].tone, c.rows[4].word, c.rows[4].line], ['ok', '최신', '솔리오 0.6.2 최신 (자동 백업 1.4.0 포함)'], '지난 점검의 경고가 새 최신 판을 덮지 않는다');
   assert.equal(c.stage, '모두 최신');
   assert.equal(c.warns, 0);
 });
@@ -1318,9 +1318,11 @@ test('the real view: the cockpit 「최신 유지」 line opens settings → 업
   const open = await until(() => { const b = root.querySelector('[data-room="solio-oneclick"] [data-ck-open="update"]'); return shown(b) ? b : null; }, 'the cockpit update line');
   open.click();
   const set = await until(() => { const r = root.querySelector('[data-room="settings"]'); return shown(r) ? r : null; }, 'the settings room');
-  const btn = await until(() => { const b = set.querySelector('[data-room-act="backup-engine-update"]'); return shown(b) ? b : null; }, 'the backup engine button inside the open update row');
-  assert.equal(btn.textContent.trim(), '자동 백업 0.9.1 업데이트');
-  assert.ok(/자동 백업 새 판\(v0\.9\.1\)이 나왔습니다\./.test(set.textContent), 'the room says the backup has a new version');
+  const btn = await until(() => { const b = set.querySelector('[data-room-act="update-all"]'); return shown(b) ? b : null; }, 'the single update button inside the open update row');
+  assert.equal(btn.textContent.trim(), '지금 업데이트');
+  assert.equal(set.querySelectorAll('[data-room-act="update-all"]').length, 1, '업데이트 단추는 하나뿐이다');
+  assert.equal(set.querySelectorAll('[data-room-act="backup-engine-update"]').length, 0, '따로 선 자동 백업 단추가 없다');
+  assert.ok(/새 판\(자동 백업 v0\.9\.1\)이 나왔습니다\./.test(set.textContent), 'the room says the backup has a new version');
   btn.click();
   await until(() => calls.some(c => c[0] === 'update'), 'solioBackup.update()');
   assert.deepEqual(window.__errors || [], [], '화면 오류 0');

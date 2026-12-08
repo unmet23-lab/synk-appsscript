@@ -40,7 +40,7 @@ const at=(r,now=NOW)=>{const realNow=Date.now;Date.now=()=>now;try{return r();}f
 
 test('중계: 서명한 ping은 판 번호와 남은 몫을 돌려준다',()=>{
   const r=relay();const answer=at(()=>r.post(request({op:'ping'})));
-  assert.deepEqual(answer,{ok:true,status:'ok',remaining:100,version:1,protocol:2,capabilities:['ad-kr','en','ad-en']},'GD1(v3): 판 번호 1 · 새 기능은 protocol · capabilities');
+  assert.deepEqual(answer,{ok:true,status:'ok',remaining:100,version:1,protocol:2,capabilities:['ad-kr','en','ad-en','cs-receipt']},'GD1(v3): 판 번호 1 · 새 기능은 protocol · capabilities');
 });
 
 test('중계: 서명한 메일은 한 번만 보내고, 보낼 이름 · 답장 주소는 중계가 박는다',()=>{
@@ -92,7 +92,7 @@ test('중계: 받는 사람 하나 · 제목 머리 · 제어 문자 · 길이�
 
 test('중계: 보내다 끊긴 열쇠는 unknown, 보내기 예외는 열쇠를 지워 다시 보낼 수 있다',()=>{
   const r=relay();r.props.set('k:p1:preview_ready:0123456789ab','sending:'+(NOW-1000));
-  assert.deepEqual(at(()=>r.post(request({key:'p1:preview_ready:0123456789ab'}))),{ok:false,status:'unknown',code:'interrupted',version:1,protocol:2,capabilities:['ad-kr','en','ad-en']});
+  assert.deepEqual(at(()=>r.post(request({key:'p1:preview_ready:0123456789ab'}))),{ok:false,status:'unknown',code:'interrupted',version:1,protocol:2,capabilities:['ad-kr','en','ad-en','cs-receipt']});
   const failing=relay({mailFails:true});
   assert.equal(at(()=>failing.post(request())).status,'failed');
   assert.equal(failing.props.has('k:p1:direction_proposed:0123456789ab'),false);
@@ -101,7 +101,7 @@ test('중계: 보내다 끊긴 열쇠는 unknown, 보내기 예외는 열쇠를 
 
 test('중계: 하루 상한 · 잠금 실패는 busy(서버가 나중에 같은 열쇠로 다시)',()=>{
   const r=relay();r.props.set('d:20261108','200');
-  assert.deepEqual(at(()=>r.post(request())),{ok:false,status:'busy',code:'cap',version:1,protocol:2,capabilities:['ad-kr','en','ad-en']});
+  assert.deepEqual(at(()=>r.post(request())),{ok:false,status:'busy',code:'cap',version:1,protocol:2,capabilities:['ad-kr','en','ad-en','cs-receipt']});
   assert.equal(at(()=>relay({quota:0}).post(request())).code,'cap');
   assert.equal(at(()=>relay({lock:false}).post(request())).code,'lock');
   assert.equal(r.props.has('k:p1:direction_proposed:0123456789ab'),false);

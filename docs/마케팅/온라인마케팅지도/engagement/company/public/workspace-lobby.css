@@ -347,9 +347,20 @@ body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 /* 수업 전용 틀의 머리 줄은 흰 판이라 로고를 뒤집지 않는다(흰 바탕 위 흰 로고였다) */
 .teaching-only-shell .teaching-only-bar img{filter:none;height:30px;width:auto}
 /* 불러오기 실패 화면도 노랑 위 유리 판이다(Fable F2) */
-#app.boot-shell .initial-loading{background:transparent;min-height:0;padding:0}
-#app.boot-shell .initial-loading .empty{border:0;border-radius:22px;background:var(--lobby-glass);box-shadow:var(--lobby-lift);color:var(--lobby-label)}
-#app.boot-shell .boot-card{background:var(--lobby-glass);border:0;border-radius:22px;box-shadow:var(--lobby-lift);color:var(--lobby-label)}
+#app.boot-shell .initial-loading{background:transparent;min-height:0;padding:0;gap:16px}
+#app.boot-shell .initial-loading .ws-motion-stage{margin:0 auto -14px}
+#app.boot-shell .initial-loading .brand-logo{width:auto;height:44px;margin:-10px 0 -6px;filter:var(--lobby-logo)}
+#app.boot-shell .initial-loading .empty{width:min(420px,calc(100vw - 48px));padding:28px 26px;border:0;border-radius:24px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label)}
+/* 첫 진입 카드: 글이 둥근 모서리 밖으로 새지 않게 안쪽 여백과 폭을 준다. 로고 SVG는 위 32% · 아래 26%가 빈 자리라 음수 여백으로 글과의 간격을 맞춘다 */
+#app.boot-shell .boot-card{width:min(340px,calc(100vw - 48px));padding:28px 32px 26px;gap:14px;border:0;border-radius:26px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label);text-align:center}
+/* 몽글 · 솔리오 듀오 무대(높이 96px) → 로고 → 글 → 시머 막대 */
+#app.boot-shell .boot-card .ws-motion-stage{width:160px;height:96px;margin:0 auto -2px}
+#app.boot-shell .boot-card .ws-motion-stage .ws-char-svg{width:100%;height:100%}
+#app.boot-shell .boot-card .brand-logo{width:auto;height:44px;margin:-10px 0 -6px;filter:var(--lobby-logo)}
+#app.boot-shell .boot-card p{margin:0;font:500 14px/1.5 var(--ws-sans);letter-spacing:-.015em;color:var(--lobby-label2);word-break:keep-all}
+#app.boot-shell .boot-card .loading-line{width:132px;max-width:100%;height:3px;border-radius:999px;background:linear-gradient(90deg,rgba(20,20,20,.08) 0%,rgba(230,110,86,.65) 45%,rgba(20,20,20,.45) 55%,rgba(20,20,20,.08) 100%);background-size:200% 100%}
+/* 동작 줄이기: 위 막대 규칙보다 뒤에 둬야 흐르는 바탕까지 멈춘 회색으로 덮인다 */
+@media (prefers-reduced-motion:reduce){#app.boot-shell .boot-card .loading-line{animation:none;background:rgba(20,20,20,.18)}}
 .auth-layout{position:relative;overflow:hidden;background:var(--lobby-bg);color:var(--lobby-fg);padding:96px 18px 120px}
 .auth-layout::after{content:"Workspace" / "";position:absolute;left:clamp(20px,3.4vw,52px);bottom:-.16em;font:300 clamp(96px,13.5vw,200px)/1 'WS Display','Noto Serif Display',Georgia,serif;letter-spacing:-.05em;color:var(--lobby-fg);pointer-events:none;white-space:nowrap;z-index:0}
 .auth-layout .auth-shell-inner{position:static;max-width:420px;gap:0}
@@ -369,6 +380,17 @@ body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 .auth-layout .auth-card-head .eyebrow{font:700 11px/1 var(--ws-sans);letter-spacing:.08em;color:var(--lobby-label3)}
 .auth-layout .auth-card-head h1,.auth-layout .auth-card-head h2{margin-top:6px;font:300 30px/1.28 var(--lobby-serif);letter-spacing:-.02em;color:var(--lobby-label)}
 .auth-layout .auth-card-head p{font-size:14px;color:var(--lobby-label2)}
+/* 사원증 위 솔리오(12-08): 머리 오른쪽 위에 떠 있고, 제목 · 집게와 겹치지 않게 머리 글은 그 폭만큼 비켜 선다 */
+.auth-layout .auth-card-head:has(.ws-auth-solio) .eyebrow,.auth-layout .auth-card-head:has(.ws-auth-solio) h1,.auth-layout .auth-card-head:has(.ws-auth-solio) h2{padding-right:52px}
+.auth-layout .ws-auth-solio{position:absolute;top:-6px;right:-6px;width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 50% 46%,rgba(255,255,255,.7),rgba(255,255,255,0) 70%);pointer-events:none}
+.auth-layout .ws-auth-solio .ws-motion-stage{width:46px;margin:0}
+.auth-layout .ws-auth-solio .ws-s-eyes{animation:none}
+.auth-layout .ws-auth-solio[data-pose="look"] .ws-s-eyes{transform:translate(-1.2px,2.6px)}
+.auth-layout .ws-auth-solio[data-pose="shy"] .ws-s-eyes{transform:translate(1.4px,1.6px)}
+.auth-layout .ws-auth-solio[data-pose="shy"] .ws-s-blink{animation:none;opacity:0}
+.auth-layout .ws-auth-solio[data-pose="shy"] .ws-s-lids{opacity:1}
+.auth-layout .ws-auth-solio[data-pose="scan"] .ws-s-eyes{animation:ws-solio-scan 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.auth-layout .ws-auth-solio *{animation:none!important;transition:none!important}}
 .auth-layout .auth-company-disclosure,.auth-layout .auth-secondary-actions{border-top:.5px solid var(--lobby-hair)}
 .auth-layout .auth-company-disclosure>summary{color:var(--lobby-label)}
 .auth-layout .auth-company-disclosure>summary::after{color:var(--lobby-label3)}
@@ -387,3 +409,7 @@ body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
   .auth-layout::after{display:none}
 }
 @media (max-height:700px){.auth-layout::after{display:none}}
+/* 알림 글 앞 살아 있는 작은 상태 점: 보일 때만 숨 쉬고, 글 색(종이 #FED027 · 검정 #141414)을 그대로 따른다 */
+body:has(.synk-workspace) #toast::before{content:"";width:7px;height:7px;border-radius:50%;flex:none;background:currentColor}
+body:has(.synk-workspace) #toast.visible::before,body:has(.synk-workspace) #toast.show::before{animation:ws-spark-pulse 1.8s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){body:has(.synk-workspace) #toast.visible::before,body:has(.synk-workspace) #toast.show::before{animation:none}}

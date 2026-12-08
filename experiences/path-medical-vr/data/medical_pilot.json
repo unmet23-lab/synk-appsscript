@@ -1,0 +1,687 @@
+{
+  "schemaVersion": 2,
+  "id": "medical-coordinator-cinema-shift",
+  "notice": "체험 시안 | 2027년 2월 정식 출시 예정",
+  "room": {
+    "width": 3.2,
+    "height": 1.8,
+    "depth": 3.2,
+    "center": [
+      0,
+      1.42,
+      0
+    ]
+  },
+  "basePoster": "jiyu",
+  "posters": {
+    "jiyu": "assets/cinema/poster_jiyu.webp",
+    "harin": "assets/cinema/poster_harin.webp",
+    "hangyeol": "assets/cinema/poster_hangyeol.webp",
+    "chaewon": "assets/cinema/poster_chaewon.webp"
+  },
+  "walls": {
+    "front": "assets/cinema/poster_jiyu.webp",
+    "left": "assets/cinema/wall_left.webp",
+    "right": "assets/cinema/wall_right.webp",
+    "rear": "assets/cinema/wall_rear.webp"
+  },
+  "props": {
+    "emr": {
+      "u": 0.155,
+      "v": 0.6,
+      "w": 0.25,
+      "h": 0.42,
+      "label": "진료 차트"
+    },
+    "chart": {
+      "u": 0.405,
+      "v": 0.885,
+      "w": 0.28,
+      "h": 0.18,
+      "label": "환자 접수표"
+    },
+    "card": {
+      "u": 0.735,
+      "v": 0.79,
+      "w": 0.12,
+      "h": 0.16,
+      "label": "진료 안내 카드"
+    },
+    "phone": {
+      "u": 0.905,
+      "v": 0.815,
+      "w": 0.17,
+      "h": 0.22,
+      "label": "원장실 내선 전화"
+    }
+  },
+  "languages": [
+    {
+      "id": "ko",
+      "label": "한국어",
+      "short": "KO"
+    },
+    {
+      "id": "mn",
+      "label": "Монгол",
+      "short": "MN"
+    },
+    {
+      "id": "en",
+      "label": "English",
+      "short": "EN"
+    },
+    {
+      "id": "vi",
+      "label": "Tiếng Việt",
+      "short": "VI"
+    }
+  ],
+  "clips": {
+    "m01_orient": {
+      "src": "assets/cinema/m01_orient.mp4",
+      "poster": "jiyu",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "출근 첫날 환영해요. 책상 위 환자 차트와 접수표를 먼저 보고, 오른쪽 내선 전화기부터 한 번 눌러 볼까요?",
+      "captions": {
+        "ko": "출근 첫날 환영해요. 책상 위 환자 차트와 접수표를 먼저 보고, 오른쪽 내선 전화기부터 한 번 눌러 볼까요?",
+        "mn": "Анхны ажлын өдөр тавтай морил. Ширээн дээрх өвчтөний бүртгэл ба чартыг хараад баруун талын дотуур утсыг нэг дарж үзэх үү?",
+        "en": "Welcome to your first day. Look over the patient chart and intake form on the desk, then press the clinic phone on your right.",
+        "vi": "Chào mừng ngày làm việc đầu tiên. Hãy xem biểu mẫu và hồ sơ bệnh nhân trên bàn, rồi bấm thử điện thoại nội bộ bên phải nhé."
+      }
+    },
+    "m02_handover": {
+      "src": "assets/cinema/m02_handover.mp4",
+      "poster": "jiyu",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "좋아요. 마침 열 시 시술 예약으로 이하린 환자분이 오시네요. 알레르기 기록이 맞는지 꼭 확인하고 안내해 주세요.",
+      "captions": {
+        "ko": "좋아요. 마침 열 시 시술 예약으로 이하린 환자분이 오시네요. 알레르기 기록이 맞는지 꼭 확인하고 안내해 주세요.",
+        "mn": "Сайн байна. Яг 10 цагийн эмчилгээний захиалгатай И Харин өвчтөн ирж байна. Харшлын тэмдэглэл зөв эсэхийг заавал шалгаад чиглүүлээрэй.",
+        "en": "Great. Patient Lee Harin is arriving for her 10 AM treatment. Make sure her allergy record is accurate before guiding her.",
+        "vi": "Tốt lắm. Bệnh nhân Lee Harin đang tới cho lịch điều trị lúc 10 giờ. Nhớ kiểm tra kỹ ghi chú dị ứng trước khi hướng dẫn nhé."
+      }
+    },
+    "m03_harin_in": {
+      "src": "assets/cinema/m03_harin_in.mp4",
+      "poster": "harin",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "안녕하세요, 열 시 예약한 이하린입니다. 오늘 마취 크림 알레르기 때문에 꼭 확인해 달라고 했는데, 바로 들어갈 수 있을까요?",
+      "captions": {
+        "ko": "안녕하세요, 열 시 예약한 이하린입니다. 오늘 마취 크림 알레르기 때문에 꼭 확인해 달라고 했는데, 바로 들어갈 수 있을까요?",
+        "mn": "Сайн байна уу, 10 цагт захиалга өгсөн И Харин байна. Мэдээ алдуулах тосны харшилтай тул заавал шалгаж өгөөрэй гэсэн, шууд орж болох уу?",
+        "en": "Hello, I am Lee Harin for my 10 AM appointment. I asked to double-check my numbing cream allergy. Can I head right in?",
+        "vi": "Xin chào, tôi là Lee Harin đặt hẹn lúc 10 giờ. Tôi có dặn kiểm tra dị ứng kem gây tê, giờ tôi vào luôn được không?"
+      }
+    },
+    "m03b_harin_listen": {
+      "src": "assets/cinema/m03b_harin_listen.mp4",
+      "poster": "harin",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": {
+        "ko": "",
+        "mn": "",
+        "en": "",
+        "vi": ""
+      }
+    },
+    "c1_impatient": {
+      "src": "assets/cinema/c1_impatient.mp4",
+      "poster": "harin",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "죄송한데, 시술 시간이 다 되어 가서요! 예약과 알레르기 확인 조금만 서둘러 주실 수 있을까요?",
+      "captions": {
+        "ko": "죄송한데, 시술 시간이 다 되어 가서요! 예약과 알레르기 확인 조금만 서둘러 주실 수 있을까요?",
+        "mn": "Уучлаарай, эмчилгээний цаг дөхөж байна! Захиалга болон харшлын шалгалтаа жаахан хурдасгаж болох уу?",
+        "en": "Excuse me, it is almost time for my treatment! Could you check my booking and allergy record a little faster?",
+        "vi": "Xin lỗi, sắp đến giờ làm thủ thuật rồi! Bạn kiểm tra lịch hẹn và dị ứng nhanh hơn một chút được không?"
+      }
+    },
+    "m03w_harin_warn": {
+      "src": "assets/cinema/m03w_harin_warn.mp4",
+      "poster": "harin",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "어, 잠깐만요! 그건 제 시술 기록이 아닌 것 같은데요? 알레르기 표시도 빠졌어요. 차트 다시 확인해 주세요!",
+      "captions": {
+        "ko": "어, 잠깐만요! 그건 제 시술 기록이 아닌 것 같은데요? 알레르기 표시도 빠졌어요. 차트 다시 확인해 주세요!",
+        "mn": "Хүлээгээрэй! Тэр миний эмчилгээний бүртгэл биш юм шиг байна? Харшлын тэмдэглэгээ ч алга. Чартаа дахиад шалгаарай!",
+        "en": "Wait a second! That does not look like my treatment chart, and my allergy alert is missing. Please check again!",
+        "vi": "Khoan đã! Hình như đó không phải hồ sơ của tôi, mục cảnh báo dị ứng cũng bị thiếu. Làm ơn kiểm tra lại giúp tôi!"
+      }
+    },
+    "m04_harin_happy": {
+      "src": "assets/cinema/m04_harin_happy.mp4",
+      "poster": "harin",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "와, 알레르기 기록까지 꼼꼼하게 잡아 주셔서 안심이 돼요! 안내 카드 감사합니다. 마음 편히 시술받고 올게요!",
+      "captions": {
+        "ko": "와, 알레르기 기록까지 꼼꼼하게 잡아 주셔서 안심이 돼요! 안내 카드 감사합니다. 마음 편히 시술받고 올게요!",
+        "mn": "Хөөх, харшлын бүртгэл хүртэл нямбай шалгаж өгсөнд санаа амарлаа! Заавар картанд баярлалаа. Тайван эмчилгээндээ ороод ирье!",
+        "en": "Thank you for carefully catching my allergy record! I feel so relieved. Thanks for the care card, I will head in peacefully!",
+        "vi": "Cảm ơn bạn đã kiểm tra cẩn thận cả ghi chú dị ứng! Tôi thấy rất yên tâm. Cảm ơn thẻ hướng dẫn nhé!"
+      }
+    },
+    "c2_in": {
+      "src": "assets/cinema/c2_in.mp4",
+      "poster": "hangyeol",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "저기요, 예약 시간보다 사십 분이나 지났는데 통역 안내도 없잖아요! 이럴 거면 다른 병원으로 갈게요!",
+      "captions": {
+        "ko": "저기요, 예약 시간보다 사십 분이나 지났는데 통역 안내도 없잖아요! 이럴 거면 다른 병원으로 갈게요!",
+        "mn": "Хөөе, захиалсан цагаас 40 минут өнгөрчихлөө, орчуулгын тайлбар ч алга байна шүү дээ! Ингэх байсан бол өөр эмнэлэг рүү явлаа!",
+        "en": "Excuse me, it is already 40 minutes past my appointment and nobody arranged an interpreter! I might as well go to another clinic!",
+        "vi": "Này, quá giờ hẹn tận 40 phút rồi mà chẳng có ai hướng dẫn phiên dịch cả! Thế này tôi sang phòng khám khác mất!"
+      }
+    },
+    "c2_listen": {
+      "src": "assets/cinema/c2_listen.mp4",
+      "poster": "hangyeol",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": {
+        "ko": "",
+        "mn": "",
+        "en": "",
+        "vi": ""
+      }
+    },
+    "c2_impatient": {
+      "src": "assets/cinema/c2_impatient.mp4",
+      "poster": "hangyeol",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "지금 제 말 듣고 계신 건가요? 비행기 일정도 빠듯하니까 언제 들어갈 수 있는지 빨리 말씀해 주세요.",
+      "captions": {
+        "ko": "지금 제 말 듣고 계신 건가요? 비행기 일정도 빠듯하니까 언제 들어갈 수 있는지 빨리 말씀해 주세요.",
+        "mn": "Та миний хэлснийг сонсож байна уу? Нислэгийн цаг давчуу байгаа тул хэзээ орохоо хурдан хэлнэ үү.",
+        "en": "Are you listening to me? My flight schedule is tight, so please tell me right now when I can go in.",
+        "vi": "Bạn có đang nghe tôi nói không? Lịch bay của tôi rất gấp, hãy nói ngay bao giờ tôi được vào khám."
+      }
+    },
+    "c2_happy": {
+      "src": "assets/cinema/c2_happy.mp4",
+      "poster": "hangyeol",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "바로 사과하시고 우선 진료실이랑 통역까지 연결해 주시니 마음이 놓입니다. 신경 써 주셔서 감사합니다!",
+      "captions": {
+        "ko": "바로 사과하시고 우선 진료실이랑 통역까지 연결해 주시니 마음이 놓입니다. 신경 써 주셔서 감사합니다!",
+        "mn": "Шууд уучлалт гуйгаад тэргүүн ээлжийн өрөө, орчуулагчтай холбож өгсөнд сэтгэл тайвширлаа. Анхаарал тавьсанд баярлалаа!",
+        "en": "Apologizing right away and connecting me with the priority consultation room and interpreter puts me at ease. Thank you!",
+        "vi": "Xin lỗi ngay và xếp phòng khám ưu tiên cùng phiên dịch viên khiến tôi rất yên tâm. Cảm ơn bạn đã quan tâm!"
+      }
+    },
+    "c2_cold": {
+      "src": "assets/cinema/c2_cold.mp4",
+      "poster": "hangyeol",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "일단 알겠습니다. 하지만 다음 예약 때도 이렇게 기다리게 하시면 정말 곤란합니다.",
+      "captions": {
+        "ko": "일단 알겠습니다. 하지만 다음 예약 때도 이렇게 기다리게 하시면 정말 곤란합니다.",
+        "mn": "За ойлголоо. Гэхдээ дараагийн захиалга дээр дахиад ингэж хүлээлгэвэл үнэхээр хэцүү шүү.",
+        "en": "Understood for now. However, making me wait like this on my next appointment would really be unacceptable.",
+        "vi": "Tạm thời tôi hiểu rồi. Nhưng lần hẹn sau mà vẫn để chờ thế này thì thật sự rất phiền."
+      }
+    },
+    "c3_in": {
+      "src": "assets/cinema/c3_in.mp4",
+      "poster": "chaewon",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "안녕하세요, 김채원입니다. 오늘 경과 확인 마치고, 영문 처방 안내서와 다음 방문 예약까지 꼭 챙겨 주세요.",
+      "captions": {
+        "ko": "안녕하세요, 김채원입니다. 오늘 경과 확인 마치고, 영문 처방 안내서와 다음 방문 예약까지 꼭 챙겨 주세요.",
+        "mn": "Сайн байна уу, Ким Чэвон байна. Өнөөдрийн явцын үзлэг дуусаад англи жорын заавар болон дараагийн цагийн захиалгыг заавал бэлдээд өгөөрэй.",
+        "en": "Hello, I am Kim Chaewon. After today's follow-up check, please make sure I get the English prescription guide and my next appointment.",
+        "vi": "Xin chào, tôi là Kim Chaewon. Sau buổi kiểm tra tiến triển hôm nay, nhớ chuẩn bị giúp tôi hướng dẫn đơn thuốc tiếng Anh và lịch tái khám nhé."
+      }
+    },
+    "c3_listen": {
+      "src": "assets/cinema/c3_listen.mp4",
+      "poster": "chaewon",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": {
+        "ko": "",
+        "mn": "",
+        "en": "",
+        "vi": ""
+      }
+    },
+    "c3_happy": {
+      "src": "assets/cinema/c3_happy.mp4",
+      "poster": "chaewon",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "역시 여기는 늘 세심하네요. 영문 처방 안내서와 다음 예약까지 챙겨 주셔서 감사합니다. 조심히 돌아갈게요!",
+      "captions": {
+        "ko": "역시 여기는 늘 세심하네요. 영문 처방 안내서와 다음 예약까지 챙겨 주셔서 감사합니다. 조심히 돌아갈게요!",
+        "mn": "Энд үнэхээр үргэлж нямбай байдаг шүү. Англи жорын заавар болон дараагийн захиалга хүртэл анхаарч өгсөнд баярлалаа. Сайн яваад ирье!",
+        "en": "This clinic is always so attentive. Thank you for preparing both the English prescription guide and my next booking. Take care!",
+        "vi": "Ở đây lúc nào cũng chu đáo thật. Cảm ơn bạn đã chuẩn bị đủ hướng dẫn đơn thuốc tiếng Anh và lịch hẹn tới. Tôi xin phép về!"
+      }
+    },
+    "m05_debrief": {
+      "src": "assets/cinema/m05_debrief.mp4",
+      "poster": "jiyu",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "첫 실전 근무 정말 잘해 주셨어요! 환자의 불안과 급한 상황도 차분하게 챙기는 게 진짜 의료 코디네이터의 시작입니다.",
+      "captions": {
+        "ko": "첫 실전 근무 정말 잘해 주셨어요! 환자의 불안과 급한 상황도 차분하게 챙기는 게 진짜 의료 코디네이터의 시작입니다.",
+        "mn": "Анхны бодит ээлжээ маш сайн дуусгалаа! Өвчтөний сандрал ба яаралтай нөхцөлийг тайван зохицуулах нь жинхэнэ эмнэлгийн зохицуулагчийн эхлэл юм.",
+        "en": "Wonderful work on your first live shift! Caring calmly for anxious or rushed patients is where a true medical coordinator begins.",
+        "vi": "Bạn đã làm rất tốt ca thực chiến đầu tiên! Bình tĩnh chăm sóc bệnh nhân lo lắng hay vội vã chính là khởi đầu của điều phối viên y tế."
+      }
+    }
+  },
+  "modes": {
+    "standard": {
+      "label": "기본 근무",
+      "patienceSec": 22,
+      "phone": false
+    },
+    "rush": {
+      "label": "오전 진료 러시",
+      "patienceSec": 13,
+      "phone": true,
+      "phoneCases": [
+        "c2",
+        "c3"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "c1",
+      "name": "이하린 환자",
+      "nameLatin": "LEE HARIN",
+      "poster": "harin",
+      "situation": "오전 10시 시술 전 예약 및 마취 크림 알레르기 차트 대조",
+      "clips": {
+        "speak": "m03_harin_in",
+        "listen": "m03b_harin_listen",
+        "impatient": "c1_impatient",
+        "warn": "m03w_harin_warn",
+        "happy": "m04_harin_happy"
+      },
+      "docCard": {
+        "tag": "PATIENT INTAKE",
+        "title": "환자 접수표와 동의서",
+        "rows": [
+          [
+            "환자 성명",
+            "이하린  LEE HARIN"
+          ],
+          [
+            "예약 번호",
+            "MD-2104"
+          ],
+          [
+            "예약 시술",
+            "오전 10시 피부 진정 레이저"
+          ],
+          [
+            "알레르기 주의",
+            "마취 크림(리도카인) 주의 필수"
+          ],
+          [
+            "담당 진료실",
+            "3번 시술실"
+          ]
+        ],
+        "confirm": "접수표 확인"
+      },
+      "orders": [
+        {
+          "no": "MD-2101",
+          "status": "진료 완료",
+          "note": "오전 9시 종료",
+          "selectable": false,
+          "reason": "오전 9시에 이미 시술이 끝난 기록이에요"
+        },
+        {
+          "no": "MD-2102",
+          "status": "알레르기 누락",
+          "note": "동명이인 구 차트",
+          "selectable": true,
+          "warn": true,
+          "reason": "마취 크림 알레르기 표시가 빠진 다른 차트예요"
+        },
+        {
+          "no": "MD-2103",
+          "status": "취소된 예약",
+          "note": "일정 변경",
+          "selectable": false,
+          "reason": "이미 일정이 변경되어 취소된 예약이에요"
+        },
+        {
+          "no": "MD-2104",
+          "status": "차트 일치",
+          "note": "리도카인 알레르기 주의, 3번실",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        }
+      ],
+      "voice": {
+        "minHangul": 4,
+        "keywords": [
+          "2104",
+          "이일공사",
+          "알레르기",
+          "마취",
+          "크림",
+          "리도카인",
+          "확인",
+          "차트",
+          "안내",
+          "카드",
+          "3번",
+          "시술",
+          "진행",
+          "이하린",
+          "환자",
+          "감사",
+          "바로",
+          "드릴게요"
+        ],
+        "target": "2104",
+        "wrongOrders": [
+          "2101",
+          "2102",
+          "2103"
+        ],
+        "voicePrompt": "MD-2104 알레르기 확인과 시술실 안내를 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 안내 카드 건네기",
+        "tip": "이하린 님, MD-2104 차트에 마취 크림 알레르기 주의 표시까지 정확히 확인했습니다. 안내 카드 드릴 테니 3번 시술실로 편하게 들어가세요.",
+        "tipTranslations": {
+          "mn": "И Харин хатагтай, MD-2104 чартад мэдээ алдуулах тосны харшлын анхааруулгыг хүртэл нягт шалгалаа. Заавар картаа өгье, 3-р эмчилгээний өрөө рүү тайван ороорой.",
+          "en": "Ms. Lee, I have confirmed chart MD-2104, including the numbing cream allergy alert. Here is your care card, please go right into treatment room 3.",
+          "vi": "Chị Lee Harin, tôi đã kiểm tra kỹ hồ sơ MD-2104, kể cả cảnh báo dị ứng kem gây tê. Đây là thẻ hướng dẫn, mời chị vào phòng thủ thuật số 3."
+        },
+        "sayHint": "MD-2104 차트 알레르기 확인했습니다. 3번 시술실로 안내해 드릴게요.",
+        "sayHintTranslations": {
+          "mn": "MD-2104 чартын харшлыг шалгалаа. 3-р өрөө рүү дагуулъя.",
+          "en": "I checked the allergy on chart MD-2104. Let me guide you to room 3.",
+          "vi": "Tôi đã kiểm tra dị ứng trong hồ sơ MD-2104. Mời chị sang phòng số 3."
+        },
+        "reactionLabels": {
+          "happy": "불안함에서 안심으로"
+        }
+      }
+    },
+    {
+      "id": "c2",
+      "name": "송한결 환자",
+      "nameLatin": "SONG HANGYEOL",
+      "poster": "hangyeol",
+      "situation": "40분 대기 지연과 통역 누락에 대한 해외 방문 환자의 강한 항의",
+      "clips": {
+        "speak": "c2_in",
+        "listen": "c2_listen",
+        "impatient": "c2_impatient",
+        "happy": "c2_happy",
+        "cold": "c2_cold"
+      },
+      "apologyPrompt": "먼저 오래 기다리게 해 드려 죄송하다고 진심을 담아 사과해 주세요",
+      "apologySkip": "마이크 없이 사과 전하기",
+      "apology": {
+        "keywords": [
+          "죄송",
+          "사과",
+          "미안",
+          "유감",
+          "송구",
+          "사죄",
+          "죄송합니다",
+          "죄송해요"
+        ],
+        "sayHint": "오래 기다리게 해 드려 정말 죄송합니다.",
+        "sayHintTranslations": {
+          "mn": "Удаан хүлээлгэсэнд үнэхээр уучлаарай.",
+          "en": "I am truly sorry for keeping you waiting so long.",
+          "vi": "Thành thật xin lỗi vì đã để anh chờ lâu."
+        }
+      },
+      "orders": [
+        {
+          "no": "MD-2200",
+          "status": "지연 원예약",
+          "note": "40분 대기 초과",
+          "selectable": false,
+          "reason": "대기가 40분 넘게 밀려 항의가 들어온 기존 예약이에요"
+        },
+        {
+          "no": "MD-2201",
+          "status": "일반 대기실 배정",
+          "note": "30분 추가 대기",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        },
+        {
+          "no": "MD-2202",
+          "status": "우선 진료실 즉시 연결",
+          "note": "원장님 진료, 전담 통역 배정",
+          "selectable": true,
+          "correct": true,
+          "upgrade": true,
+          "reason": ""
+        }
+      ],
+      "voice": {
+        "minHangul": 4,
+        "keywords": [
+          "2201",
+          "2202",
+          "우선",
+          "진료실",
+          "즉시",
+          "통역",
+          "연결",
+          "원장",
+          "죄송",
+          "사과",
+          "배정",
+          "안내",
+          "확인",
+          "바로",
+          "모시",
+          "들어",
+          "감사"
+        ],
+        "wrongOrders": [
+          "2200"
+        ],
+        "voicePrompt": "선택한 진료실 연결과 통역 안내를 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 안내 카드 건네기",
+        "tip": "오래 기다리게 해 드려 정말 죄송합니다. 바로 MD-2202 원장님 우선 진료실과 전담 통역을 연결해 두었으니 지금 바로 모시겠습니다.",
+        "tipTranslations": {
+          "mn": "Удаан хүлээлгэсэнд үнэхээр уучлаарай. MD-2202 эрхлэгч эмчийн тэргүүн ээлжийн өрөө болон тусгай орчуулагчийг холбосон тул одоо шууд дагуулъя.",
+          "en": "I am truly sorry for the long wait. I have connected you to the director's priority room MD-2202 with a dedicated interpreter, so let me take you in now.",
+          "vi": "Thành thật xin lỗi vì đã để anh chờ lâu. Tôi đã kết nối phòng khám ưu tiên của viện trưởng MD-2202 cùng phiên dịch viên riêng, mời anh vào ngay."
+        },
+        "sayHint": "MD-2202 우선 진료실과 통역 연결해 두었습니다. 바로 모시겠습니다.",
+        "sayHintTranslations": {
+          "mn": "MD-2202 тэргүүн ээлжийн өрөө, орчуулагчийг холбосон. Одоо дагуулъя.",
+          "en": "Priority room MD-2202 and an interpreter are ready. Let me take you in now.",
+          "vi": "Phòng ưu tiên MD-2202 và phiên dịch đã sẵn sàng. Mời anh vào ngay."
+        },
+        "sayHintByOrder": {
+          "MD-2201": {
+            "ko": "MD-2201 일반 대기실로 안내해 드리겠습니다. 순번이 되는 대로 모시겠습니다.",
+            "mn": "MD-2201 энгийн хүлээлгийн өрөө рүү чиглүүлье. Ээлж болохоор шууд дагуулъя.",
+            "en": "Let me guide you to the general waiting room under MD-2201. We will call you as soon as it is your turn.",
+            "vi": "Xin mời anh sang phòng chờ thường theo mã MD-2201. Đến lượt chúng tôi sẽ mời anh vào ngay."
+          },
+          "MD-2202": {
+            "ko": "MD-2202 우선 진료실과 통역 연결해 두었습니다. 바로 모시겠습니다.",
+            "mn": "MD-2202 тэргүүн ээлжийн өрөө, орчуулагчийг холбосон. Одоо дагуулъя.",
+            "en": "Priority room MD-2202 and an interpreter are ready. Let me take you in now.",
+            "vi": "Phòng ưu tiên MD-2202 và phiên dịch đã sẵn sàng. Mời anh vào ngay."
+          }
+        },
+        "reactionLabels": {
+          "happy": "강한 항의에서 신뢰로",
+          "cold": "강한 항의에서 아쉬운 수긍으로"
+        }
+      }
+    },
+    {
+      "id": "c3",
+      "name": "김채원 환자",
+      "nameLatin": "KIM CHAEWON",
+      "poster": "chaewon",
+      "situation": "경과 확인 후 영문 처방 안내서와 다음 방문 예약을 요청한 재방문 환자",
+      "clips": {
+        "speak": "c3_in",
+        "listen": "c3_listen",
+        "happy": "c3_happy"
+      },
+      "docCard": {
+        "tag": "FOLLOW UP",
+        "title": "재방문 환자 요청표",
+        "rows": [
+          [
+            "환자 성명",
+            "김채원  KIM CHAEWON"
+          ],
+          [
+            "예약 번호",
+            "MD-2302"
+          ],
+          [
+            "필수 요청",
+            "영문 처방 안내서, 다음 방문 예약 확정"
+          ],
+          [
+            "방문 구분",
+            "정기 경과 확인"
+          ]
+        ],
+        "confirm": "요청표 확인"
+      },
+      "orders": [
+        {
+          "no": "MD-2301",
+          "status": "초진 일반 접수",
+          "note": "재방문 이력 미연동",
+          "selectable": true,
+          "reason": "재방문 경과 기록이 연결되지 않은 초진 접수예요"
+        },
+        {
+          "no": "MD-2302",
+          "status": "재방문 경과 확정",
+          "note": "기존 시술 이력 연동",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        },
+        {
+          "no": "MD-2303",
+          "status": "타 환자 차트",
+          "note": "진료 중",
+          "selectable": false,
+          "reason": "다른 환자분의 진료가 진행 중인 차트예요"
+        }
+      ],
+      "perks": [
+        {
+          "id": "rx_en",
+          "label": "영문 처방 안내서"
+        },
+        {
+          "id": "next_visit",
+          "label": "경과 예약 확정"
+        }
+      ],
+      "perkHint": "영문 처방 안내서와 경과 예약 확정 두 가지 모두 챙겨 주세요",
+      "voice": {
+        "minHangul": 4,
+        "keywords": [
+          "2302",
+          "재방문",
+          "경과",
+          "영문",
+          "처방",
+          "안내서",
+          "다음",
+          "예약",
+          "확정",
+          "확인",
+          "챙겨",
+          "감사",
+          "김채원",
+          "준비",
+          "완료",
+          "안내"
+        ],
+        "target": "2302",
+        "wrongOrders": [
+          "2301",
+          "2303"
+        ],
+        "voicePrompt": "MD-2302 재방문 확정과 두 가지 안내 준비를 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 안내 카드 건네기",
+        "tip": "방문해 주셔서 감사합니다. MD-2302 경과 기록에 맞춰 영문 처방 안내서와 다음 방문 예약까지 모두 확정해 두었습니다.",
+        "tipTranslations": {
+          "mn": "Ирсэнд баярлалаа. MD-2302 явцын бүртгэлд тулгуурлан англи жорын заавар болон дараагийн цагийн захиалгыг бүгдийг нь баталгаажуулсан.",
+          "en": "Thank you for visiting. Based on follow-up record MD-2302, your English prescription guide and next appointment are both confirmed.",
+          "vi": "Cảm ơn chị đã đến. Theo hồ sơ tiến triển MD-2302, hướng dẫn đơn thuốc tiếng Anh và lịch tái khám đều đã được xác nhận."
+        },
+        "sayHint": "MD-2302 재방문 확정했고, 영문 처방 안내서와 다음 예약도 준비했습니다.",
+        "sayHintTranslations": {
+          "mn": "MD-2302 давтан үзлэгийг баталгаажуулж, англи жорын заавар ба дараагийн цагийг бэлдлээ.",
+          "en": "Follow-up MD-2302 is confirmed, with the English prescription guide and next booking ready.",
+          "vi": "Đã xác nhận tái khám MD-2302, hướng dẫn đơn thuốc tiếng Anh và lịch hẹn tới cũng đã sẵn sàng."
+        },
+        "reactionLabels": {
+          "happy": "세심한 요청에서 만족으로"
+        }
+      }
+    }
+  ],
+  "badges": {
+    "cleanChart": "차트 정확",
+    "quickFix": "신속 정정",
+    "trustRestored": "신뢰 회복",
+    "followupPerfect": "재방문 완벽",
+    "voiceGuide": "직접 안내",
+    "rushFinish": "오전 러시 완주"
+  },
+  "complete": {
+    "title": "첫 국제진료실 실전 근무를 마쳤습니다",
+    "methodVoice": "직접 음성 안내",
+    "methodHand": "안내 카드 직접 전달",
+    "notice": "체험 시안 | 2027년 2월 정식 출시 예정"
+  }
+}

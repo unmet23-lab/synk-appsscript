@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SYNK SHIFT — 시안(세 쪽 이어 보기)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../base.css">
+<link rel="stylesheet" href="site.css">
+<style>
+/* SHIFT: 시안 다(Floema, Awwwards 이달의 사이트 2026-05)의 짜임 — 첫 화면은 문장 하나, 아래로 한 화면에 제품 하나씩 같은 자리 같은 틀 */
+.one{position:relative;height:80vh;min-height:520px;display:grid;place-items:center;padding:0 32px;text-align:center;background:#fff}
+.one h1{font-family:var(--kr);font-weight:500;font-size:clamp(30px,4.2vw,62px);letter-spacing:-.04em;line-height:1.2;text-wrap:balance;max-width:17em;margin:0 auto}
+.one h1 b{font-weight:800}
+.nw{white-space:nowrap}
+.one .lead{font-family:var(--kr);font-size:19px;font-weight:500;line-height:1.6;letter-spacing:-.02em;margin:20px auto 0;max-width:28em;text-wrap:balance}
+.one .hint{position:absolute;left:48px;bottom:36px;font-family:var(--kr);font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+.one .hint i{font-style:normal;display:inline-block;animation:nudge 2.4s var(--ease) infinite}
+@keyframes nudge{0%,60%,100%{transform:none}30%{transform:translateY(5px)}}
+
+/* 제품 한 화면: 왼쪽 같은 자리에 번호와 이름, 오른쪽 위에 실제 화면, 오른쪽 아래에 하는 일 카드 */
+.stage{position:relative;height:100vh;min-height:660px;overflow:hidden}
+.p-solio{background:#ffcf27;color:#0a0a0a}
+.p-short{background:#0a0a0a;color:#fff}
+.p-motif{background:#fff;color:#0a0a0a;border-top:1px solid var(--line)}
+.slot{position:absolute;left:0;top:50%;display:grid;grid-template-columns:15vw minmax(0,30em);align-items:start;padding:0 48px;z-index:3}
+.slot .no{font-family:var(--mix);font-size:15px;font-weight:600;letter-spacing:.02em;padding-top:8px;display:flex;flex-direction:column;gap:10px}
+.slot .no small{font-family:var(--kr);font-size:13px;font-weight:500;opacity:.8;letter-spacing:-.01em}
+.tag{display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 10px;border-radius:999px;font-family:var(--mix);font-size:14px;font-weight:700;letter-spacing:-.01em}
+.tag::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.p-solio .tag{background:#0a0a0a;color:#ffcf27}
+.p-short .tag{background:#fff;color:#0a0a0a}
+.p-motif .tag{background:#0a0a0a;color:#fff}
+.slot h2{font-family:var(--kr);font-weight:500;font-size:clamp(24px,2.4vw,34px);line-height:1.28;letter-spacing:-.035em;margin:18px 0 26px;max-width:13em;text-wrap:balance}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:11px 18px 11px 14px;border-radius:999px;font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em}
+.btn i{font-style:normal;transition:transform .3s var(--ease)}
+.btn:hover i{transform:translateX(5px)}
+.p-solio .btn,.p-motif .btn{background:#0a0a0a;color:#fff}
+.p-short .btn{background:#fff;color:#0a0a0a}
+
+.vis{position:absolute;right:48px;top:max(96px,11vh);height:min(540px,calc(100vh - 362px));display:flex;justify-content:flex-end;align-items:flex-start}
+.vis .cap{position:absolute;left:0;right:0;top:100%;margin-top:10px;font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em;text-align:right;opacity:.86}
+
+/* 솔리오: 앱 바탕이 같은 노랑이라 카드만 떠 있는 것처럼 보인다. 폭은 모티프 판과 맞추고, 왼쪽 문장과 넉넉히 떨어지게 화면 높이에 맞춰 줄인다 */
+.p-solio .vis{height:auto}
+.p-solio .vis img{display:block;width:min(46vw,680px,calc((100vh - 362px) * 1.489));height:auto}
+
+/* 숏폼: 한 편이 세 나라 말로 나온 표지 셋 */
+.phones{aspect-ratio:650/570}
+.phones figure{position:absolute;top:50%;transform:translateY(-50%);height:86%;aspect-ratio:9/16;border-radius:18px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.5);background:#222}
+.phones figure img{width:100%;height:100%;object-fit:cover}
+.phones .f1{left:0}
+.phones .f3{right:0}
+.phones .f2{left:50%;height:100%;transform:translate(-50%,-50%);z-index:2;box-shadow:0 24px 70px rgba(0,0,0,.6)}
+.phones .lang{position:absolute;left:0;right:0;bottom:0;padding:34px 14px 12px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.62));font-family:var(--kr);font-size:13px;font-weight:700;letter-spacing:-.01em;color:#fff}
+.phones .f1 .lang{text-align:left}
+.phones .f3 .lang{text-align:right}
+.phones .f2 .lang{text-align:center}
+
+/* 모티프: 앱의 「나 설명서」를 읽히는 크기로. 화면 이름은 판 바로 아래에 붙인다 */
+.p-motif .vis{height:auto}
+.mui{width:min(46vw,640px);background:#000;color:#ececec;border:1px solid #2b2b2b;border-radius:16px;padding:30px 32px 26px;font-family:var(--kr);box-shadow:0 26px 70px rgba(0,0,0,.22);letter-spacing:-.01em}
+.mui .mh{display:flex;justify-content:space-between;align-items:center}
+.mui .mh b{font-size:28px;font-weight:400;letter-spacing:-.03em}
+.mui .seg,.mui .tabs{display:inline-flex;gap:2px;padding:4px;border:1px solid #2f2f2f;border-radius:999px;background:#0c0c0c;font-size:13px}
+.mui .seg i,.mui .tabs i{font-style:normal;padding:6px 13px;border-radius:999px;color:#bdbdbd}
+.mui .seg i.on,.mui .tabs i.on{background:#2b2b2b;color:#fff;font-weight:700}
+.mui .ms{font-size:14px;color:#cfcfcf;margin-top:8px}
+.mui .tabs{margin-top:18px}
+.mui h4{font-size:16px;font-weight:700;margin-top:24px}
+.mui .md{font-size:13.5px;color:#a9a9a9;margin-top:8px;line-height:1.5}
+.mui dl{margin-top:14px;border-top:1px solid #222}
+.mui dl div{display:grid;grid-template-columns:8.6em 1fr;gap:12px;padding:13px 0;border-bottom:1px solid #222;font-size:15px;line-height:1.45}
+.mui dt{font-weight:700;color:#fff}
+.mui dd{color:#dcdcdc}
+
+.list{position:absolute;right:48px;bottom:40px;width:392px;background:#fff;color:#0a0a0a;border-radius:10px;padding:16px 18px 6px;z-index:3}
+.p-motif .list{background:#f3f3f3}
+.list small{display:block;font-family:var(--kr);font-size:13px;font-weight:600;color:#666;margin-bottom:8px}
+.list ul{list-style:none}
+.list li{display:flex;justify-content:space-between;gap:14px;white-space:nowrap;padding:9px 0;border-top:1px solid var(--line);font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;line-height:1.35}
+.list li span{font-weight:500;color:#555;text-align:right}
+
+/* 높이가 낮은 노트북 화면: 모티프 판의 설명 한 줄을 빼고 줄 간격을 좁혀, 아래 목록 카드와 부딪히지 않게 한다 */
+@media (max-height:820px) and (min-width:861px){
+  .mui{padding:22px 26px 14px}
+  .mui .tabs{margin-top:14px}
+  .mui h4{margin-top:16px}
+  .mui .md{display:none}
+  .mui dl{margin-top:10px}
+  .mui dl div{padding:10px 0}
+}
+@media (max-width:1100px) and (min-width:861px){
+  .slot{grid-template-columns:9vw minmax(0,26em)}
+  .vis{height:min(520px,calc(100vh - 360px))}
+}
+@media (max-width:860px){
+  .one{height:84svh}
+  .one .lead{font-size:16px}
+  .one h1{font-size:8.4vw}
+  .one .hint{left:20px;bottom:24px}
+  .stage{height:auto;min-height:0;display:flex;flex-direction:column;padding:64px 0 28px}
+  .vis{position:relative;right:auto;top:auto;height:auto;order:1;margin:0 20px;flex-direction:column;align-items:stretch;justify-content:flex-start}
+  .vis .cap{position:static;margin-top:10px;text-align:left}
+  .p-solio .vis img{width:100%;height:auto}
+  /* 휴대폰에서는 겹치지 않고 셋을 나란히 — 세 나라 말이 한눈에 보이게 */
+  .phones{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;aspect-ratio:auto}
+  .phones figure,.phones .f2{position:relative;top:auto;left:auto;right:auto;transform:none;height:auto;width:100%;border-radius:12px;box-shadow:none}
+  .phones .lang,.phones .f1 .lang,.phones .f3 .lang{text-align:center;padding:24px 6px 8px;font-size:12px}
+  .mui{width:100%;padding:22px 18px 16px}
+  .mui .mh b{font-size:22px}
+  .mui .tabs{font-size:12px;white-space:nowrap}
+  .mui .tabs i{padding:6px 10px}
+  .mui dl div{grid-template-columns:6.6em 1fr;font-size:14px}
+  .slot{position:relative;top:auto;order:2;display:block;padding:0 20px;margin-top:34px}
+  .slot .no{flex-direction:row;gap:12px;align-items:baseline;margin-bottom:14px}
+  .list{position:relative;right:auto;bottom:auto;width:auto;order:3;margin:28px 20px 0}
+  .p-solio .list,.p-short .list{background:#fff}
+  .list li{display:block;white-space:normal}
+  .list li span{display:block;text-align:left;margin-top:3px;font-size:14px}
+}
+</style>
+</head>
+<body>
+<section class="one" aria-label="SYNK SHIFT">
+  <header class="top">
+    <a class="logo" href="index.html" aria-label="synk 홈">synk</a>
+    <nav><a href="ent.html">엔터테인먼트</a><a href="shift.html" aria-current="page">SHIFT</a><a href="#">SYNK 소개</a><span class="lang"><b>한글</b><a href="#">ENG</a><a href="#">MN</a></span></nav>
+  </header>
+  <div><h1 data-copy="G1">큰 틀만 정하면 실무가 돌아갑니다.</h1><p class="lead" data-copy="G2">견적 답장 초안부터 짧은 영상 제작, <span class="nw">내 맥락 기억까지</span> AI 도구가 나눠 맡습니다.</p></div>
+  <a class="hint" href="#solio"><span data-copy="J4">아래로 이어집니다</span> <i aria-hidden="true">↓</i></a>
+</section>
+
+<section class="stage p-solio" id="solio" aria-label="솔리오">
+  <div class="vis">
+    <img src="../img/shift-todo-card.webp" alt="솔리오 앱 화면. 1순위 카드에 「한가람님의 견적 문의에 보낼 답장 초안이 있습니다」와 초안 복사 단추가 있고, 뒤로 「주간 보고 쓰기」 카드가 한 장 겹쳐 있다">
+    <span class="cap">솔리오 앱 화면</span>
+  </div>
+  <div class="slot">
+    <div class="no">01<small>/ 03</small></div>
+    <div>
+      <span class="tag">솔리오</span>
+      <h2 data-copy="H1">견적 답장과 오늘 할 일<br>먼저 끝내는 AI 사무실</h2>
+      <a class="btn" href="#"><span data-copy="J5">솔리오 보기</span> <i aria-hidden="true">→</i></a>
+    </div>
+  </div>
+  <div class="list">
+    <small data-copy="J6">솔리오가 하는 일</small>
+    <ul data-copy="I1">
+      <li>견적 답장 초안<span>손님 문의 답장을 미리 작성</span></li>
+      <li>AI 발표 심사<span>심사위원 셋이 항목마다 채점</span></li>
+      <li>AI 구독 알림<span>구독 바닥 시점을 미리 알림</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="stage p-short" id="short" aria-label="숏폼 자동 제작">
+  <div class="vis phones" role="img" aria-label="한국어 표현을 알려 주는 숏폼 세 편의 표지. 배를 뜻하는 세 낱말을 중국어로, 「숙제님이 계셔?!」를 몽골어로, 「괜찮아요」를 미얀마어로 풀었다">
+    <figure class="f1"><img src="../img/lab-bae-cn.webp" alt=""><figcaption class="lang">중국어</figcaption></figure>
+    <figure class="f2"><img src="../img/lab-gyeseyo-mn.webp" alt=""><figcaption class="lang">몽골어</figcaption></figure>
+    <figure class="f3"><img src="../img/lab-gwaenchana-mm.webp" alt=""><figcaption class="lang">미얀마어</figcaption></figure>
+  </div>
+  <div class="slot">
+    <div class="no">02<small>/ 03</small></div>
+    <div>
+      <span class="tag">숏폼 자동 제작</span>
+      <h2 data-copy="H2">알릴 내용만 적어 주면<br>바로 올릴 영상이 됩니다</h2>
+      <a class="btn" href="#"><span data-copy="J7">숏폼 자동 제작 보기</span> <i aria-hidden="true">→</i></a>
+    </div>
+  </div>
+  <div class="list">
+    <small data-copy="J8">숏폼 자동 제작이 하는 일</small>
+    <ul data-copy="I2">
+      <li>알릴 내용 입력<span>무엇을 알릴지만 간단히 입력</span></li>
+      <li>짧은 영상 제작<span>내용에 맞춰 짧은 영상 제작</span></li>
+      <li>즉시 게시 가능<span>곧바로 올릴 수 있는 완성본</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="stage p-motif" id="motif" aria-label="모티프">
+  <div class="vis">
+    <div class="mui" role="img" aria-label="모티프 앱의 나 설명서 화면. 답변 길이, 의사결정 성향, 업종 같은 기준이 저장되어 있다">
+      <div class="mh"><b>내 모티프</b><span class="seg"><i class="on">개인</i><i>회사</i></span></div>
+      <p class="ms">사업과 업무 참모 기준, 연결된 AI 1곳</p>
+      <div class="tabs"><i>성격과 카테고리</i><i class="on">나 설명서</i><i>AI 연결</i></div>
+      <h4>1층 공통 필수 기준</h4>
+      <p class="md">어느 AI를 쓰든, 카테고리를 바꾸든 그대로 유지되는 핵심 기준입니다.</p>
+      <dl>
+        <div><dt>답변 길이</dt><dd>결론 3줄 요약과 실행 항목 중심</dd></div>
+        <div><dt>의사결정 성향</dt><dd>최악 손실 방어선부터 먼저 확인</dd></div>
+        <div><dt>업종</dt><dd>1인 AI 자동화 스튜디오</dd></div>
+      </dl>
+    </div>
+    <span class="cap">모티프 앱의 나 설명서</span>
+  </div>
+  <div class="slot">
+    <div class="no">03<small>/ 03</small></div>
+    <div>
+      <span class="tag">모티프</span>
+      <h2 data-copy="H3">어느 AI를 쓰더라도<br>나를 기억하는 개인화 엔진</h2>
+      <a class="btn" href="#"><span data-copy="J9">모티프 보기</span> <i aria-hidden="true">→</i></a>
+    </div>
+  </div>
+  <div class="list">
+    <small data-copy="J10">모티프가 하는 일</small>
+    <ul data-copy="I3">
+      <li>나 설명서<span>적은 답변 길이와 업종을 유지</span></li>
+      <li>단추 한 번<span>PC의 Claude 등에 연결</span></li>
+      <li>말투와 성격<span>쓸수록 성향을 배워 맞춰짐</span></li>
+    </ul>
+  </div>
+</section>
+
+<a class="next" href="ent.html">
+  <b><sup>SYNK</sup>엔터테인먼트 <i aria-hidden="true">→</i></b>
+  <p data-copy="C1b">캐릭터와 한국어 영상, 유학 정착과 브랜드 광고</p>
+</a>
+
+<footer class="foot">
+  <div class="ask"><strong>무엇이든 물어보세요 › <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="#">새 소식</a><a href="#">내 홈</a></div></div>
+  <div class="small"><a href="#">회사</a><a href="#">개인정보처리방침</a><a href="#">이용약관</a><a href="#">데이터 삭제</a><a href="#">사업자 정보</a><span>© 2026 SYNK</span></div>
+  <div class="word" aria-hidden="true">synk</div>
+</footer>
+</body>
+</html>

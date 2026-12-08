@@ -16,7 +16,13 @@ export function websiteInquiryView(store,row,clock=()=>new Date().toISOString())
     text:privateValue?`${privateValue.message}\n\n답장 받을 이메일: ${privateValue.email}`:'보관 기간이 끝났거나 요청에 따라 삭제된 문의예요.'};
 }
 
-export function createSocialInquiries({store,tracking,clock=()=>new Date().toISOString()}){
+const LOCALES=['ko','en','mn'],HANDOFF_CODE=/^SYNK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
+// onSubmitted(선택): 저장이 끝난 문의를 고객응대관(cs-triage.mjs)에 알린다. 돌려준 고정 접수 문구와 분류만 응답에 붙인다.
+// 실패해도 접수는 그대로다. 돌려받는 값에 고객 이메일 · 원문은 없다.
+// onErased(선택): 문의를 지우거나 보관 기간이 끝날 때 같은 거래 안에서 부른다(고객응대관 분류 메타 · 접수 확인 기록 정리).
+// handoffCheck(선택): 접수에 붙은 연결 코드(handoffCode)가 실제로 이을 수 있는 코드인지 본다. 없거나 철회 · 만료면 400으로 받지 않는다.
+const sameValue=(a,b)=>{const norm=v=>JSON.stringify(Object.fromEntries(Object.entries({...v,locale:v?.locale||'ko'}).sort(([x],[y])=>x.localeCompare(y))));return !!a&&!!b&&norm(a)===norm(b);};
+export function createSocialInquiries({store,tracking,clock=()=>new Date().toISOString(),onSubmitted=null,onErased=null,handoffCheck=null}){
   const limits=new Map();
   const config=()=>store.get(SETTINGS,'main')||{id:'main',revision:0,enabled:false,channelId:'',ownerId:''};
   function current(user,admin=false){const live=store.get('users',user?.id);if(!live?.active)throw fail('먼저 로그인해 주세요.',401);if(admin&&live.role!=='admin')throw fail('문의 접수 설정은 관리자만 바꿀 수 있어요.',403);return live;}
@@ -48,6 +54,7 @@ export function createSocialInquiries({store,tracking,clock=()=>new Date().toISO
     if(!row)return;
     store.deleteSecret(secretId(id));store.remove('socialInbox',id);
     store.put(RECEIPTS,id,{id,createdAt:row.createdAt,deletedAt:row.deletedAt||clock()});
+    if(typeof onErased==='function')onErased(id);
   }
   function prune(){
     const cutoff=Date.parse(clock())-DAYS*86400000;
@@ -57,20 +64,38 @@ export function createSocialInquiries({store,tracking,clock=()=>new Date().toISO
   }
   function submit(input={},context={}){
     originAllowed(context.origin);rate(context.client||'');prune();
-    if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['requestId','clickId','name','email','message','consent','website'].includes(k)))throw fail('문의 입력 항목을 확인해 주세요.');
+    if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['requestId','clickId','name','email','message','consent','website','locale','type','handoffCode'].includes(k)))throw fail('문의 입력 항목을 확인해 주세요.');
+    if(input.locale!==undefined&&!LOCALES.includes(input.locale))throw fail('문의 입력 항목을 확인해 주세요.');
+    if(input.handoffCode!==undefined&&(typeof input.handoffCode!=='string'||!HANDOFF_CODE.test(input.handoffCode)))throw fail('문의 입력 항목을 확인해 주세요.');
     const reqId=requestId(input.requestId),id='web-'+hash(reqId);
     const value={name:text(input.name||'',120),email:text(input.email||'',254),message:text(input.message||'',4000)};
+    // 새 칸(type · locale)은 보냈을 때만 원문 비밀값에 함께 둔다. 예전 접수의 중복 비교는 그대로다.
+    if(input.type!==undefined){const type=text(input.type,200);if(type)value.type=type;}
+    if(input.locale!==undefined)value.locale=input.locale;
     if(input.consent!==true||!value.message||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email)||input.website)throw fail('답장 받을 이메일·문의 내용·수집 동의를 확인해 주세요.');
     const existing=store.get(RECEIPTS,id);
     if(existing){
       if(!existing.deletedAt){
         const old=store.secret(secretId(id));
-        if(!old||JSON.stringify(old)!==JSON.stringify(value))throw fail('같은 접수 번호의 내용이 달라요. 새 문의로 접수해 주세요.',409);
+        // 기본 한국어(locale 없음)와 「ko」를 명시한 재시도는 같은 접수다.
+        if(!sameValue(old,value))throw fail('같은 접수 번호의 내용이 달라요. 새 문의로 접수해 주세요.',409);
         confirm(id);
+        const result={...receipt(existing),duplicate:true,...triaged(id,old,existing.createdAt,input.handoffCode)};
+        // 같은 접수의 재시도에서도 붙인 연결 코드가 지금 이을 수 있는지 다시 본다(그사이 철회 · 만료됐으면 false).
+        if(input.handoffCode!==undefined&&typeof handoffCheck==='function'){
+          let found=null;try{found=handoffCheck(input.handoffCode);}catch{found=null;}
+          result.handoffLinked=found?.linkable===true&&result.handoffLinked!==false;
+        }
+        return result;
       }
       return {...receipt(existing),duplicate:true};
     }
     const target=destination();if(!target)throw fail('직접 접수는 준비 중이에요. 기존 문의 양식을 이용해 주세요.',503);
+    // 붙여 보낸 연결 코드가 가짜거나 철회 · 만료됐으면 조용히 버리지 않고 접수 전에 알린다.
+    if(input.handoffCode!==undefined&&typeof handoffCheck==='function'){
+      let found=null;try{found=handoffCheck(input.handoffCode);}catch{found=null;}
+      if(!found?.linkable)throw Object.assign(fail('연결 코드를 확인해 주세요. 철회했거나 기한이 지난 코드는 쓸 수 없어요.'),{code:'HANDOFF_NOT_LINKABLE'});
+    }
     if(store.count(RECEIPTS)>=10000)throw fail('문의 접수 공간이 다 찼어요. 기존 문의 양식을 이용해 주세요.',503);
     let attribution=null;
     if(input.clickId){try{attribution=tracking.inquiryAttribution(input.clickId,context.origin);}catch(error){if(![400,403,404].includes(error.status))throw error;}}
@@ -88,7 +113,22 @@ export function createSocialInquiries({store,tracking,clock=()=>new Date().toISO
       // receipt retries attribution, never creates a second inquiry.
       confirm(id);
     });
-    return receipt(store.get(RECEIPTS,id));
+    return {...receipt(store.get(RECEIPTS,id)),...triaged(id,value,row.createdAt,input.handoffCode)};
+  }
+  function triaged(id,value,createdAt,handoffCode){
+    if(typeof onSubmitted!=='function')return {};
+    try{
+      const result=onSubmitted({inquiryId:id,source:SOURCE,message:value.message,type:value.type||'',category:'',locale:value.locale||'ko',createdAt,
+        confirmedPrivacy:false,isTest:false,idempotencyKey:'social-inquiry:'+id,recipientEmail:value.email,...(handoffCode?{handoffCode}:{})});
+      if(!result?.receipt||!result?.triage)return {};
+      // 고객응대관이 돌려준 초안(FAQ · 부서)은 아직 아무도 쓰지 않은 문의함 초안에만 채운다. 사람이 고친 초안은 덮지 않는다.
+      if(typeof result.triage.draft==='string'&&result.triage.draft){
+        const row=store.get('socialInbox',id);
+        if(row&&row.replyDraft==='')store.put('socialInbox',id,{...row,replyDraft:result.triage.draft});
+      }
+      return {fixedReceipt:result.receipt,triage:{tier:result.triage.tier,dept:result.triage.dept,slaDueAt:result.triage.slaDueAt},
+        ...(handoffCode?{handoffLinked:result.handoffLinked===true}:{})};
+    }catch{return {};}
   }
   function confirm(id){
     const row=store.get('socialInbox',id);if(!row?.inquiryClickId||row.inquiryTracking!=='pending')return;

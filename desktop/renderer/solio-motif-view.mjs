@@ -10,9 +10,11 @@ import {
   MOTIF_INTENT_LABELS,
   MOTIF_TABS,
   buildMotifScene,
+  isMotifIssuedCredAlive,
   motifCategoryLabel,
   motifCleanText,
   motifCodeSay,
+  motifPassphraseIssue,
   motifOverlaySlotLabel,
   motifRoParticle,
   motifSlotLabel,
@@ -29,10 +31,26 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
   let openFlag = false;
   let gen = 0;
   let reqSeq = 0; // GA3: load()와 callAct() 응답 순서 역전 차단용 단일 시퀀스!
+  let remoteListSeq = 0; // P2-3: 조용한 원격 목록 재조회 전용 세대(진행 중인 load()를 무효로 만들지 않는다)
+  let lastPassMode = null; // P1-1: 직전 그리기의 복구 암호 칸 모드(ev.mode)
+  let lastPassComp = null; // FA2: 직전 그리기의 칸(compartment_id). 개인과 회사 칸을 오가면 복구 암호 입력을 비운다
   let back = null;
   let unsub = null;
   let watchers = [];
   let st = freshState();
+  // 원격 MCP 발급 정보(시크릿 포함)는 화면 상태(st), 장면, DOM에 넣지 않고 이 변수에만 잠시 둔다.
+  // 창을 닫거나 계정, 칸이 바뀌면 즉시 비운다.
+  let remoteCred = null;
+
+  function dropRemoteCred() {
+    if (remoteCred) {
+      remoteCred.clientSecret = null;
+      remoteCred.clientId = null;
+      remoteCred.mcpUrl = null;
+    }
+    remoteCred = null;
+    if (st) st.remoteIssued = null;
+  }
 
   const kit = createFeatureKit(shell, e => void act(e), doc);
   const { el, btn } = kit;
@@ -53,6 +71,10 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       overlaySlot: 'industry',
       overlayValue: '',
       wipeConfirmOpen: false,
+      rotateConfirmOpen: false, // F6: 로컬 AI가 연결된 상태에서 암호화 키 다시 발급 전 확인
+      syncing: false,
+      remoteDest: 'gemini_web',
+      remoteIssued: null, // 시크릿이 없는 표시용 정보만(서버 주소, 클라이언트 ID, 시크릿 보유 여부)
       snapshot: null,
       busy: false,
       fail: '',
@@ -78,6 +100,8 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     if (!allowedIntents.includes(st.previewIntent)) {
       st.previewIntent = allowedIntents[0];
     }
+    // A1/CA7, P2-2: 칸, 원격 가용 상태, 잠금 상태, 발급 tokenId 생존 여부는 모델의 단일 판정 함수로 본다
+    if (remoteCred && !isMotifIssuedCredAlive(snap, remoteCred)) dropRemoteCred();
   }
 
   function unwatch() {
@@ -565,8 +589,10 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
         unbBtn.setAttribute('aria-label', `${h.label} 연결 해제`);
         acts.append(rotBtn, unbBtn);
       } else {
-        const bBtn = btn(h.status === 'reconnect_required' ? '다시 연결' : '원클릭 연결', 'bind-mcp', h.id, 'sm-ghost', sc.busy);
-        bBtn.setAttribute('aria-label', `${h.label} ${h.status === 'reconnect_required' ? '다시 연결' : '원클릭 연결'}`);
+        // P1-2: 앱 업데이트로 동봉 런타임 핀이 바뀐 needs_rebind도 '다시 연결'로 안내한다
+        const rebind = h.status === 'reconnect_required' || h.status === 'needs_rebind';
+        const bBtn = btn(rebind ? '다시 연결' : '원클릭 연결', 'bind-mcp', h.id, 'sm-ghost', sc.busy);
+        bBtn.setAttribute('aria-label', `${h.label} ${rebind ? '다시 연결' : '원클릭 연결'}`);
         acts.append(bBtn);
         if (h.bound) {
           const rmBtn = btn('설정 제거', 'unbind-mcp', h.id, 'sm-link', sc.busy);
@@ -586,7 +612,13 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       hostList.append(li);
     }
     secMcp.append(hostList);
+    if (sc.runtimeLabel) secMcp.append(el('p', 'sm-dim sm-runtime', sc.runtimeLabel));
     frag.append(secMcp);
+
+    const secSync = buildSyncSection(sc);
+    if (secSync) frag.append(secSync);
+    const secRemote = buildRemoteSection(sc);
+    if (secRemote) frag.append(secRemote);
 
     // 2) 실시간 패킷 미리보기와 브리프 카드 복사(3길 폴백)
     const secPreview = el('section', 'sm-sec');
@@ -640,6 +672,166 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     return frag;
   }
 
+  function buildSyncSection(sc) {
+    const sv = sc.syncView;
+    const ev = sc.encryptionView;
+    if (!sv && !ev) return null;
+    const sec = el('section', 'sm-sec sm-sync');
+    sec.append(
+      el('h2', 'sm-h2', sv?.heading || '서버 동기화와 암호화'),
+      el('p', 'sm-note', sv?.note || '다른 기기에서도 같은 모티프를 이어 쓰고, 이 기기의 기억을 안전하게 잠급니다.'),
+    );
+    if (sv) {
+      const row = el('div', 'sm-toggle-row');
+      const toggle = btn(sv.toggleLabel, 'sync-toggle', '', `sm-chip${sv.enabled ? ' active' : ''}`, sc.busy || !sv.canToggle);
+      toggle.setAttribute('role', 'switch');
+      toggle.setAttribute('aria-checked', String(sv.enabled));
+      const status = el('span', `sm-sync-status${sv.state === 'error' ? ' block' : ''}`, sv.statusText);
+      status.dataset.syncState = sv.state;
+      status.setAttribute('role', 'status');
+      const acts = el('div', 'sm-row-acts');
+      acts.append(toggle, btn(sv.nowLabel, 'sync-now', '', 'sm-ghost', sc.busy || !sv.canSyncNow));
+      row.append(status, acts);
+      sec.append(row);
+      if (sv.errorText) sec.append(el('p', 'sm-note block', sv.errorText));
+    }
+    if (ev) {
+      const encRow = el('div', 'sm-toggle-row');
+      const encInfo = el('div', 'sm-enc-info');
+      for (const line of ev.lines) {
+        const p = el('span', 'sm-enc-line', line);
+        encInfo.append(p);
+      }
+      encInfo.dataset.encStatus = ev.status;
+      const rotateAsk = sc.rotateConfirmOpen && sc.connectedCount > 0;
+      encRow.append(encInfo, btn(ev.rotateLabel, 'rotate-enc-key', '', 'sm-ghost', sc.busy || !ev.canRotate || rotateAsk));
+      sec.append(encRow);
+      if (rotateAsk) {
+        const box = el('div', 'sm-switch-box sm-rotate-confirm');
+        box.setAttribute('role', 'group');
+        box.append(
+          el('p', 'sm-banner-t', `암호화 키를 다시 발급하면 연결된 로컬 AI ${sc.connectedCount}곳을 다시 연결해야 합니다.`),
+          el('div', 'sm-row-acts'),
+        );
+        box.lastChild.append(
+          btn('확인하고 다시 발급', 'confirm-rotate-enc-key', '', 'sm-pill-sm', sc.busy || !ev.canRotate),
+          btn('취소', 'close-rotate-confirm', '', 'sm-ghost', sc.busy),
+        );
+        sec.append(box);
+      }
+
+      const e2eRow = el('div', 'sm-form-row sm-e2e');
+      if (ev.showPassInput) {
+        // 복구 암호는 화면 상태와 장면에 저장하지 않고, 누른 순간 입력 칸에서 읽어 보낸 뒤 바로 비운다
+        const mkPass = (cls, ph) => {
+          const inp = doc.createElement('input');
+          inp.type = 'password';
+          inp.className = cls;
+          inp.placeholder = ph;
+          inp.autocomplete = 'off';
+          inp.setAttribute('autocomplete', 'off');
+          inp.spellcheck = false;
+          // 길이 판정은 NFC 정규화 뒤 코드 포인트 512자로 한다. 입력 칸 제한(UTF-16 단위)은 넉넉히 두어 조용히 잘리지 않게 한다
+          inp.maxLength = 2048;
+          inp.setAttribute('aria-label', ph);
+          inp.disabled = sc.busy || !ev.canAct;
+          return inp;
+        };
+        e2eRow.append(mkPass('sm-input sm-pass sm-pass-main', ev.passPlaceholder));
+        if (ev.mode === 'enable') {
+          e2eRow.append(mkPass('sm-input sm-pass sm-pass-confirm', '복구 암호를 한 번 더 입력해 주세요'));
+        }
+      }
+      e2eRow.append(btn(ev.actionLabel, ev.actionKey, '', ev.mode === 'disable' ? 'sm-link' : 'sm-ghost', sc.busy || !ev.canAct));
+      sec.append(e2eRow);
+      if (ev.notice) sec.append(el('p', 'sm-dim', ev.notice));
+    }
+    return sec;
+  }
+
+  function buildRemoteSection(sc) {
+    const rv = sc.remoteMcpView;
+    if (!rv) return null;
+    const sec = el('section', 'sm-sec sm-remote');
+    sec.append(el('h2', 'sm-h2', rv.heading), el('p', 'sm-note', rv.note));
+    sec.append(kit.jelly('원격 목적지', rv.destinations.map(d => [d.label, d.id, null, sc.busy || !rv.available]), rv.selectedDest, 'remote-dest'));
+    const issueRow = el('div', 'sm-row-acts');
+    issueRow.append(btn(rv.labels.issue, 'remote-issue', rv.selectedDest, 'sm-ghost', sc.busy || !rv.canIssue));
+    sec.append(issueRow);
+    if (rv.blockedText) sec.append(el('p', 'sm-note block', rv.blockedText));
+    if (rv.limitText) sec.append(el('p', 'sm-note sm-remote-limit', rv.limitText));
+
+    if (rv.issued) {
+      const cred = el('ul', 'sm-list sm-cred');
+      cred.setAttribute('aria-label', rv.issued.label);
+      const urlRow = el('li', 'sm-row');
+      urlRow.append(el('span', 'sm-val sm-cred-val', rv.issued.mcpUrl), btn(rv.labels.copyUrl, 'remote-copy', 'url', 'sm-ghost', sc.busy || !rv.issued.mcpUrl));
+      const idRow = el('li', 'sm-row');
+      idRow.append(el('span', 'sm-val sm-cred-val', rv.issued.clientId), btn(rv.labels.copyId, 'remote-copy', 'id', 'sm-ghost', sc.busy || !rv.issued.clientId));
+      const secretRow = el('li', 'sm-row');
+      secretRow.append(el('span', 'sm-dim sm-secret-note', '시크릿 (지금 복사해 두세요. 창을 닫거나 칸을 바꾸면 지워집니다)'), btn(rv.labels.copySecret, 'remote-copy', 'secret', 'sm-pill-sm', sc.busy || !rv.issued.hasSecret));
+      cred.append(urlRow, idRow, secretRow);
+      sec.append(cred);
+    }
+
+    if (rv.items.length) {
+      const list = el('ul', 'sm-list sm-remote-list');
+      for (const it of rv.items) {
+        const li = el('li', 'sm-host-row');
+        const info = el('div', 'sm-host-info');
+        info.append(el('strong', 'sm-host-name', it.label));
+        if (it.clientId) info.append(el('span', 'sm-dim sm-cred-val', it.clientId));
+        const acts = el('div', 'sm-row-acts');
+        // F5: 로컬 목록과 같이, 고를 수 있을 때만(개인 칸 + 성인 + 민감 동의) 목적지별 동의 칩을 보인다
+        if (it.consentEnabled) {
+          const consent = btn(it.consented ? '이 원격 AI에 관계와 가치관 전달 허용됨' : rv.consentLabel, 'toggle-dest-consent', it.destinationKey || '', `sm-chip sm-wrap${it.consented ? ' active' : ''}`, sc.busy);
+          consent.setAttribute('aria-pressed', String(it.consented));
+          consent.setAttribute('aria-label', `${it.label} ${rv.consentLabel}`);
+          acts.append(consent);
+        }
+        const off = btn(rv.labels.revoke, 'remote-revoke', it.tokenId, 'sm-link', sc.busy);
+        off.setAttribute('aria-label', `${it.label} ${rv.labels.revoke}`);
+        acts.append(off);
+        li.append(info, acts);
+        list.append(li);
+      }
+      sec.append(list);
+    }
+    return sec;
+  }
+
+  async function copyRemote(kind) {
+    const cred = remoteCred;
+    if (!cred) return;
+    const value = kind === 'secret' ? cred.clientSecret : kind === 'id' ? cred.clientId : cred.mcpUrl;
+    if (typeof value !== 'string' || !value) return;
+    const g = gen;
+    const clip = doc.defaultView?.navigator?.clipboard;
+    const writeText = clip?.writeText;
+    if (typeof writeText !== 'function') {
+      st.live = '이 환경에서는 자동 복사가 지원되지 않습니다.';
+      paint();
+      return;
+    }
+    let ok = false;
+    try { await writeText.call(clip, value); ok = true; } catch { ok = false; }
+    if (g !== gen || !openFlag) return;
+    st.live = ok
+      ? (kind === 'secret' ? '시크릿을 복사했습니다.' : kind === 'id' ? '클라이언트 ID를 복사했습니다.' : '서버 주소를 복사했습니다.')
+      : '복사하지 못했습니다. 다시 눌러 주세요.';
+    paint();
+  }
+
+  function takePassphrases() {
+    const inp = dialog.querySelector('.sm-pass-main') || dialog.querySelector('.sm-pass');
+    const cfm = dialog.querySelector('.sm-pass-confirm');
+    const value = inp ? String(inp.value || '') : '';
+    const confirm = cfm ? String(cfm.value || '') : null;
+    if (inp) inp.value = '';
+    if (cfm) cfm.value = '';
+    return { value, confirm };
+  }
+
   function build(sc) {
     const header = el('div', 'sm-head');
     const headLeft = el('div', 'sm-head-left');
@@ -683,9 +875,78 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     return [header, tabBar, ...banners, body, acts];
   }
 
+  // 복구 암호 칸은 장면 필드(data-fx-f)에 넣지 않으므로, 다시 그릴 때 값과 초점을 이 자리에서만 옮겨 심는다.
+  // P1-1(CA6, F7): 초점이 아니라 "두 칸 중 하나라도 값이 있고 ev.mode가 직전과 같을 때" 값을 지킨다.
+  // 두 칸을 채우고 확인 단추로 초점을 옮긴 사이 변경 알림이 와도 지워지지 않고, 모드가 바뀌거나 제출로 비우면 정상 소거된다.
+  // 화면 상태(st)와 장면에는 여전히 남기지 않는다.
+  const PASS_SELECTORS = ['.sm-pass-main', '.sm-pass-confirm'];
   const paint = () => {
-    if (openFlag) kit.render(buildMotifScene(st), build, 'sm-in');
+    if (!openFlag) return;
+    const active = doc.activeElement;
+    const scene = buildMotifScene(st);
+    const mode = scene?.encryptionView?.mode ?? null;
+    const comp = st.snapshot?.compartment_id ?? null;
+    // FA2: 모드가 같아도(둘 다 enable) 칸이 바뀌면 다른 칸의 복구 암호가 넘어가지 않게 비운다
+    const sameMode = mode === lastPassMode && comp === lastPassComp;
+    let kept = PASS_SELECTORS.map(sel => {
+      const n = dialog.querySelector(sel);
+      return { sel, value: n ? String(n.value || '') : '', focused: !!n && n === active };
+    });
+    const hasValue = kept.some(k => k.value.length > 0);
+    const hadFocus = kept.some(k => k.focused);
+    if (!sameMode || (!hasValue && !hadFocus)) {
+      for (const k of kept) k.value = '';
+      kept = null;
+    }
+    lastPassMode = mode;
+    lastPassComp = comp;
+    kit.render(scene, build, 'sm-in');
+    if (kept) {
+      for (const k of kept) {
+        const n = dialog.querySelector(k.sel);
+        if (n) {
+          if (hasValue && n.value !== k.value) n.value = k.value;
+          if (k.focused && doc.activeElement !== n) { try { n.focus({ preventScroll: true }); } catch { /* ignore */ } }
+        }
+        k.value = '';
+      }
+    }
   };
+
+  // F1: AI 연결 탭을 열 때 다른 기기에서 발급하거나 끈 원격 연결을 조용히 한 번 다시 읽는다.
+  // 바쁜 중, 동기화 꺼짐, 종단간 암호화(client_sealed)에서는 부르지 않는다. 실패해도 안내를 띄우지 않는다.
+  async function refreshRemoteQuietly() {
+    const snap = st.snapshot;
+    if (!openFlag || st.busy || !snap?.ok) return;
+    const ss = snap.sync_state;
+    if (!ss || ss.enabled !== true || ss.mode === 'client_sealed' || snap.encryption?.e2e_enabled === true) return;
+    // FA1: 서버가 원격 연결을 쓸 수 있다고 알려 준 때만 목록을 읽는다(한 번도 동기화하지 않음, 잠금, 종단간 암호화에서는 부르지 않는다)
+    if (snap.remote_mcp?.available !== true) return;
+    const g = gen;
+    // P2-3: reqSeq를 올리지 않는다(진행 중인 load()를 버리게 만들지 않음). 대신 그사이 새 load나 동작이 시작됐으면 이 응답을 버린다
+    const listSeq = ++remoteListSeq;
+    const baseSeq = reqSeq;
+    const compartmentId = snap.compartment_id === 'company' ? 'company' : 'personal';
+    const r = await safeCall(api, 'act', 'manageRemoteMcp', { action: 'list', compartmentId });
+    if (r && typeof r === 'object' && r.remote_issued) {
+      // 목록 응답에는 시크릿이 올 일이 없지만, 오더라도 보관하지 않는다
+      if (r.remote_issued && typeof r.remote_issued === 'object') r.remote_issued.clientSecret = null;
+      delete r.remote_issued;
+    }
+    if (g !== gen || listSeq !== remoteListSeq || baseSeq !== reqSeq || !openFlag || st.busy) return;
+    // 온전한 스냅샷(ok + 칸 ID)이고, 요청한 칸과 지금 보는 칸이 그대로일 때만 반영한다
+    if (!(r?.ok && typeof r.compartment_id === 'string')) return;
+    if (r.compartment_id !== compartmentId || r.compartment_id !== st.snapshot?.compartment_id) return;
+    st.snapshot = r;
+    syncSelectionsToSnapshot(r);
+    paint();
+  }
+
+  // P2-3: 배경 재조회가 일시 네트워크 오류 등으로 실패해도 1회성 시크릿은 지키고, 인증, 권한, 잠금 계열일 때만 지운다
+  const CRED_DROP_CODES = new Set([
+    'AUTH_REQUIRED', 'SESSION_EXPIRED', 'FORBIDDEN', 'COMPANY_ACCESS_REVOKED', 'MOTIF_LOCKED', 'WIPE_PENDING',
+    'AUTH_CHANGED', 'ACCOUNT_CHANGED', 'SIGNED_OUT', 'LOGIN',
+  ]);
 
   async function load({ compartmentId } = {}) {
     const g = gen;
@@ -693,14 +954,21 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     st.fail = '';
     paint();
     const r = await safeCall(api, 'snapshot', compartmentId ? { compartmentId } : undefined);
-    if (g !== gen || seq !== reqSeq) return; // 늦게 도착한 이전 요청 응답 즉시 폐기!
+    if (g !== gen || seq !== reqSeq) return false; // 늦게 도착한 이전 요청 응답 즉시 폐기!
     if (r?.ok) {
+      const prev = st.snapshot;
+      // P2-3: 재조회 뒤 칸이나 파기 에포크가 바뀌었으면(계정 전환, 다른 기기 파기) 옛 미리보기를 비운다
+      if (prev && (prev.compartment_id !== r.compartment_id || Number(prev.wipe_epoch || 0) !== Number(r.wipe_epoch || 0))) {
+        st.previewResult = null;
+      }
       st.snapshot = r;
       syncSelectionsToSnapshot(r);
     } else {
+      if (CRED_DROP_CODES.has(r?.code)) dropRemoteCred();
       st.fail = motifCodeSay(r);
     }
     paint();
+    return r?.ok === true;
   }
 
   async function callAct(action, payload, { successNote = '', clearField = null } = {}) {
@@ -714,9 +982,39 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     st.busy = true;
     st.live = '';
     paint();
-    const r = await safeCall(api, 'act', action, safePayload);
-    if (g !== gen || seq !== reqSeq) return null;
+    if ('passphrase' in safePayload) delete payload.passphrase;
+    const pending = safeCall(api, 'act', action, safePayload);
+    if ('passphrase' in safePayload) safePayload.passphrase = '';
+    const r = await pending;
+    // 원격 시크릿은 스냅샷과 화면 상태에 남기지 않고 이 창의 임시 변수로만 옮긴다
+    let issued = null;
+    if (r && typeof r === 'object' && r.remote_issued) {
+      issued = r.remote_issued;
+      delete r.remote_issued;
+    }
+    if (g !== gen || seq !== reqSeq) { if (issued) issued.clientSecret = null; return null; }
     st.busy = false;
+    st.syncing = false;
+    if (issued && r?.ok) {
+      dropRemoteCred();
+      remoteCred = {
+        compartmentId: r.compartment_id === 'company' ? 'company' : 'personal',
+        tokenId: typeof issued.tokenId === 'string' ? issued.tokenId : '',
+        label: issued.label,
+        mcpUrl: typeof issued.mcpUrl === 'string' ? issued.mcpUrl : '',
+        clientId: typeof issued.clientId === 'string' ? issued.clientId : '',
+        clientSecret: typeof issued.clientSecret === 'string' ? issued.clientSecret : '',
+      };
+      issued.clientSecret = null;
+      st.remoteIssued = {
+        compartmentId: remoteCred.compartmentId,
+        tokenId: remoteCred.tokenId,
+        label: remoteCred.label,
+        mcpUrl: remoteCred.mcpUrl,
+        clientId: remoteCred.clientId,
+        hasSecret: !!remoteCred.clientSecret,
+      };
+    }
     if (r?.ok) {
       // A5: 오류 화면에서 칸 전환 등 복구 성공 시 st.fail 즉시 해제!
       st.fail = '';
@@ -728,6 +1026,13 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       if (successNote) st.live = successNote;
     } else {
       st.live = motifCodeSay(r);
+      // 동기화 실패 응답에도 최신 스냅샷이 함께 오면 상태 표시(동기화 오류 등)를 갱신한다
+      if (r && r.compartment_id && r.sync_state && r.compartment_id === st.snapshot?.compartment_id) {
+        const { ok: _ok, code: _code, message: _msg, ...rest } = r;
+        st.snapshot = { ...rest, ok: true };
+        syncSelectionsToSnapshot(st.snapshot);
+      }
+      if (r?.code === 'AUTH_CHANGED' || r?.code === 'ACCOUNT_CHANGED' || r?.code === 'SIGNED_OUT' || r?.code === 'LOGIN') dropRemoteCred();
       // GA10/CA11: CAS 충돌 시 성격 조절 탭으로 이동하고 최신 스냅샷 재조회!
       if (r?.code === 'CAS_MISMATCH') {
         st.tab = 'persona';
@@ -744,8 +1049,21 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
 
     if (a === 'close') { close(); return; }
     // CA10: 다시 불러오기 시 현재 보고 있는 저장 칸 유지
-    if (a === 'reload') { await load({ compartmentId: st.snapshot?.compartment_id }); return; }
-    if (a === 'tab') { st.tab = arg; st.wipeConfirmOpen = false; paint(); return; }
+    if (a === 'reload') {
+      const ok = await load({ compartmentId: st.snapshot?.compartment_id });
+      // P1-2(F1): AI 연결 탭에서 다시 불러오면 다른 기기에서 바뀐 원격 목록도 최신으로 맞춘다
+      if (ok && st.tab === 'connect') await refreshRemoteQuietly();
+      return;
+    }
+    if (a === 'tab') {
+      const entering = arg === 'connect' && st.tab !== 'connect';
+      st.tab = arg;
+      st.wipeConfirmOpen = false;
+      st.rotateConfirmOpen = false;
+      paint();
+      if (entering) await refreshRemoteQuietly();
+      return;
+    }
     if (a === 'domain') { st.domainId = arg; paint(); return; }
     if (a === 'guide-domain') { st.guideDomain = arg; paint(); return; }
     if (a === 'preview-intent') { st.previewIntent = arg; st.previewResult = null; paint(); return; }
@@ -767,6 +1085,7 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     if (a === 'compartment') {
       // A3/GA1/GA2: 칸 전환 시 통째 삭제 확인창, 미저장 입력 초안, 미리보기 모두 초기화해 칸 혼선 0건 보장!
       st.wipeConfirmOpen = false;
+      st.rotateConfirmOpen = false;
       st.pendingSwitchCategory = null;
       st.previewResult = null;
       st.draftAxisValues = {};
@@ -774,7 +1093,10 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       st.overlayValue = '';
       st.directText = '';
       st.previewSummary = '';
-      await callAct('setCompartment', { compartmentId: arg });
+      // P2-1: 시크릿은 미리 지우지 않는다. 전환이 성공하면 syncSelectionsToSnapshot이 칸 불일치로 지우고, 실패하면 그대로 둔다
+      const r = await callAct('setCompartment', { compartmentId: arg });
+      // P1-2(F1): AI 연결 탭 안에서 칸을 바꾸면 그 칸의 원격 목록을 조용히 다시 읽는다
+      if (r?.ok && st.tab === 'connect') await refreshRemoteQuietly();
       return;
     }
     if (a === 'pick-category') {
@@ -954,6 +1276,89 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
       await callAct('finalizeWipe', {}, { successNote: '선택한 칸의 기억과 성격 좌표를 물리 삭제했습니다.' });
       return;
     }
+    if (a === 'sync-toggle') {
+      await callAct('setCloudSync', { enabled: st.snapshot?.sync_state?.enabled !== true });
+      return;
+    }
+    if (a === 'sync-now') {
+      st.syncing = true;
+      await callAct('syncNow', {});
+      return;
+    }
+    if (a === 'close-rotate-confirm') { st.rotateConfirmOpen = false; paint(); return; }
+    if (a === 'rotate-enc-key' || a === 'confirm-rotate-enc-key') {
+      // F6: 연결된 로컬 AI가 있으면 다시 연결해야 한다는 사실을 먼저 확인받는다(0곳이면 바로 실행)
+      const hosts = Array.isArray(st.snapshot?.hosts) ? st.snapshot.hosts : [];
+      const connected = hosts.filter(h => h && (h.status === 'connected' || h.status === 'delivered')).length;
+      if (a === 'rotate-enc-key' && connected > 0) {
+        st.rotateConfirmOpen = true;
+        paint();
+        return;
+      }
+      st.rotateConfirmOpen = false;
+      st.previewResult = null;
+      await callAct('rotateEncryptionKey', {}, { successNote: '암호화 키를 다시 발급했습니다. 기존 로컬 AI 연결은 다시 연결해 주세요.' });
+      return;
+    }
+    if (a === 'e2e-enable' || a === 'e2e-unlock') {
+      const taken = takePassphrases();
+      let passphrase = taken.value;
+      const confirm = taken.confirm;
+      const issue = motifPassphraseIssue(passphrase);
+      if (issue) {
+        passphrase = '';
+        st.live = motifCodeSay({ code: issue });
+        paint();
+        return;
+      }
+      // 정규화 형태(NFC, NFD)만 다른 같은 암호는 같은 암호로 본다(본체도 NFC로 정규화해 쓴다)
+      if (a === 'e2e-enable' && confirm !== null && passphrase.normalize('NFC') !== confirm.normalize('NFC')) {
+        passphrase = '';
+        st.live = motifCodeSay({ code: 'E2E_PASSPHRASE_MISMATCH' });
+        paint();
+        return;
+      }
+      const payload = { passphrase };
+      passphrase = '';
+      st.syncing = st.snapshot?.sync_state?.enabled === true || a === 'e2e-unlock';
+      const r = await callAct(a === 'e2e-enable' ? 'enableE2eSync' : 'unlockE2eSync', payload);
+      payload.passphrase = '';
+      // A2: 요청이 실제로 성공했을 때만(또는 syncSelectionsToSnapshot이 정리했을 때) 원격 시크릿을 비운다
+      if (a === 'e2e-enable' && r?.ok && remoteCred) {
+        dropRemoteCred();
+        paint();
+      }
+      return;
+    }
+    if (a === 'e2e-disable') {
+      st.syncing = st.snapshot?.sync_state?.enabled === true;
+      await callAct('disableE2eSync', {});
+      return;
+    }
+    if (a === 'remote-dest') {
+      if (['gemini_web', 'claude_web', 'mobile_web', 'custom'].includes(arg)) st.remoteDest = arg;
+      paint();
+      return;
+    }
+    if (a === 'remote-issue') {
+      const label = ['gemini_web', 'claude_web', 'mobile_web', 'custom'].includes(arg) ? arg : st.remoteDest;
+      await callAct('manageRemoteMcp', { action: 'issue', label });
+      return;
+    }
+    if (a === 'remote-copy') {
+      await copyRemote(arg);
+      return;
+    }
+    if (a === 'remote-revoke') {
+      st.previewResult = null;
+      const r = await callAct('manageRemoteMcp', { action: 'revoke', tokenId: arg });
+      // A2: 폐기 요청이 실제로 성공했을 때만 발급 시크릿을 비운다(실패 시 1회성 시크릿 보존)
+      if (r?.ok && remoteCred && remoteCred.tokenId === arg) {
+        dropRemoteCred();
+        paint();
+      }
+      return;
+    }
     if (a === 'bind-mcp' || a === 'rotate-mcp') {
       // CA10: 연결과 열쇠 재발급 안내 구분 + 영문 약어 제거
       await callAct(a === 'rotate-mcp' ? 'rotateToken' : 'bindMcp', { hostId: arg }, {
@@ -1017,6 +1422,7 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     gen++;
     if (unsub) { try { unsub(); } catch { /* ignore */ } unsub = null; }
     unwatch();
+    dropRemoteCred();
     st = freshState();
     kit.render(null);
     if (dialog.open) dialog.close();
@@ -1036,10 +1442,18 @@ export function mountSolioMotif({ doc = globalThis.document, api = null, onClose
     back = a && a !== doc.body ? a : null;
     openFlag = true;
     gen++;
+    dropRemoteCred();
     st = freshState();
     if (typeof api.onChanged === 'function') {
-      // CA10: 변경 알림으로 재조회할 때도 현재 보고 있는 칸(compartmentId)을 유지!
-      try { unsub = api.onChanged(() => { if (openFlag && !st.busy) void load({ compartmentId: st.snapshot?.compartment_id }); }); } catch { unsub = null; }
+      // CA10/CA6: 변경 알림으로 재조회할 때도 현재 칸을 유지하고, 복구 암호 입력 중에는 입력 칸을 지우지 않는다
+      try {
+        unsub = api.onChanged(() => {
+          // A1: 다른 기기에서 끈 원격 토큰처럼 시크릿을 지워야 하는 변경은 입력 중에도 바로 반영한다.
+          // 복구 암호 칸의 값과 초점은 paint()가 지킨다.
+          if (!openFlag || st.busy) return;
+          void load({ compartmentId: st.snapshot?.compartment_id });
+        });
+      } catch { unsub = null; }
     }
     void load();
     kit.focusHead();

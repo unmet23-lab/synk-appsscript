@@ -140,8 +140,10 @@ function staffStoriesPlaceholderHtml(){
   if(staffStoriesAssets.error)return '<section id="staff-stories-placeholder" class="next-card" data-staff-stories-placeholder="1" aria-live="polite"><p class="next-warning">내 글감을 불러오지 못했어요.</p><div class="next-actions"><button type="button" class="next-button" data-action="staff-stories-retry">다시 시도</button></div></section>';
   return '<section id="staff-stories-placeholder" data-staff-stories-placeholder="1" aria-busy="true" aria-live="polite"><p class="next-asof">내 글감을 불러오는 중이에요.</p></section>';
 }
+// 내 글감은 홈과 작업실 「내 글감」 두 곳에서 같은 지연 로더를 쓴다(검수 GC3).
+function staffStoriesScreenActive(){return typeof state!=='undefined'&&Boolean(state.user)&&(state.tab==='home'||state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='stories');}
 function getStaffStoriesPlaceholder(){
-  if(typeof state==='undefined'||!state.user||state.tab!=='home')return null;
+  if(!staffStoriesScreenActive())return null;
   if(typeof document==='undefined'||typeof document.getElementById!=='function')return null;
   const slot=document.getElementById('staff-stories-placeholder');
   if(!slot||!slot.parentNode)return null;
@@ -214,7 +216,7 @@ function loadStaffStoriesAssets(urls){
   return pending;
 }
 function retryStaffStoriesAssets(){
-  if(typeof state==='undefined'||!state.user||state.tab!=='home'||staffStoriesAssets.pending)return;
+  if(!staffStoriesScreenActive()||staffStoriesAssets.pending)return;
   const tpl=getStaffStoriesTemplate();
   if(!tpl)return;
   const slot=getStaffStoriesPlaceholder();
@@ -313,9 +315,10 @@ async function wsLoadMessenger(){
   }catch{if(request===slot.request&&state.user?.id===userId){slot.status='failed';slot.data=null;}}
   finally{if(request===slot.request){slot.loading=false;slot.at=Date.now();workspaceTurnPaint();}}
 }
-async function wsLoadCrmUrgent(){
+// force: 「3일 뒤 알림」처럼 방금 바꾼 뒤에는 진행 중 조회가 있어도 새로 묻고, 늦게 온 옛 응답은 request 번호로 버린다(검수 GC9).
+async function wsLoadCrmUrgent({force=false}={}){
   wsTurnIdentity();
-  const slot=workspaceTurn.crm;if(slot.loading||!wsCan('crm'))return;
+  const slot=workspaceTurn.crm;if(!wsCan('crm')||slot.loading&&!force)return;
   const userId=state.user.id,request=++slot.request;slot.loading=true;if(!slot.data)slot.status='loading';
   try{
     const data=await api('/api/crm/urgent-queue');
@@ -386,7 +389,8 @@ function wsDueText(due,today){if(!due)return '';const short=wsShortDate(due);ret
 const WS_CUSTOMER_KINDS=['feedback','support','scene_request'];
 function wsCustomerWaiting(item){return item.kind==='client'&&WS_CUSTOMER_KINDS.includes(item.data?.kind);}
 function wsRankOf(item,today){
-  if(item.kind==='crm')return item.crm?.priority===0?0:1;
+  // 서버가 정한 CRM 긴급 대기 순서(0 급함 · 1 신규 · 2 검토 중 …)를 그대로 쓴다(검수 GC8).
+  if(item.kind==='crm'){const p=Number(item.crm?.priority);return Number.isInteger(p)&&p>=0?p:1;}
   const soon=Boolean(item.due)&&item.due<=today;
   if(wsCustomerWaiting(item))return soon||item.data?.status==='overdue'?0:1;
   if(item.group==='clients'&&item.data?.group==='review')return 1;
@@ -612,15 +616,24 @@ function wsCardInner(item,model){
     +`<div class="wj-bd"><div class="wj-tx">`
     +`<p class="wj-flag${item.rank<2?'':' is-calm'}"><i aria-hidden="true"></i><span>${escape(wsFlagText(item,model.today)||room.job)}</span></p><h2 class="wj-title">${escape(item.title)}</h2>${body?`<p class="wj-body">${escape(body)}</p>`:''}${wsCardLinks(item)}${wsCardActsHtml(item)}</div></div>`;
 }
+// 빈 자리의 무언 연기(12-08): 확인 중은 솔리오가 살피고, 못 불러오면 몽글이 갸웃하고, 다 끝내면 둘이 반긴다.
+// workspace-jelly.js가 없는 곳(시험 · Node)에서는 빈 글이다. 같은 자리는 같은 그림 글을 다시 써서 다시 그리기 비교가 흔들리지 않는다
+const wsCharArtCache=new Map();
+function wsCharArt(slot,actor,mood){
+  if(typeof wjCharSvg!=='function')return '';
+  const key=`${slot}:${actor}:${mood}`;
+  if(!wsCharArtCache.has(key))wsCharArtCache.set(key,wjCharSvg(actor,mood));
+  return wsCharArtCache.get(key);
+}
 // 넘길 카드가 없을 때: 확인 중 · 못 불러옴은 그 까닭을, 오늘 끝낸 카드가 있으면 그 카드가 꽂힌 유리 지갑을, 아무것도 없으면 빈 자리 안내를 둔다
 function wsDeckBlankHtml(model){
   const room=wsOfficeRoom(),groups=room?WS_ROOM_GROUPS[room]:WS_TURN_GROUPS,{failed,loading}=wsTurnState(model,groups),done=wsDoneList(room);
-  if(loading.length||failed.length)return `<li class="wj-blank"><p class="wj-blank-t">${escape(wsEmptyText(model,groups,Boolean(room)))}</p><p class="wj-blank-d">${loading.length?escape(wsWaitText(loading)):'「다시」를 눌러 불러와 주세요. 0개라는 뜻이 아니에요.'}</p></li>`;
+  if(loading.length||failed.length)return `<li class="wj-blank">${loading.length?wsCharArt('deck','solio','scan'):wsCharArt('deck','mongle','curious')}<p class="wj-blank-t">${escape(wsEmptyText(model,groups,Boolean(room)))}</p><p class="wj-blank-d">${loading.length?escape(wsWaitText(loading)):'「다시」를 눌러 불러와 주세요. 0개라는 뜻이 아니에요.'}</p></li>`;
   if(done.length){
     const shown=done.slice(-12);
     return `<li class="wj-wallet" aria-label="${room?'이 방에서 ':'오늘 '}끝낸 카드 ${done.length}장"><ul class="wj-fan" data-n="${shown.length}" aria-hidden="true">${shown.map((entry,i)=>`<li data-room="${escape(entry.room)}" data-i="${i}"><span class="wj-fan-card"><i class="wj-dot" data-room="${escape(entry.room)}" aria-hidden="true"></i><span class="wj-fan-code">${escape(WS_ROOMS.find(r=>r.id===entry.room)?.job||'')}</span><span class="wj-fan-lines" aria-hidden="true"><i></i><i></i></span></span></li>`).join('')}</ul><div class="wj-wallet-tx"><p>새 일이 오면 맨 앞에 한 장이 놓여요.</p></div></li>`;
   }
-  return `<li class="wj-blank is-clear"><p class="wj-blank-t">${room?'이 방에는 지금 손댈 일이 없어요':'지금 손댈 일이 없어요'}</p><p class="wj-blank-d">새 일이 오면 여기에 맨 앞 카드로 놓여요.</p></li>`;
+  return `<li class="wj-blank is-clear">${wsCharArt('deck','duo','happy')}<p class="wj-blank-t">${room?'이 방에는 지금 손댈 일이 없어요':'지금 손댈 일이 없어요'}</p><p class="wj-blank-d">새 일이 오면 여기에 맨 앞 카드로 놓여요.</p></li>`;
 }
 function wsOfficeOpsApprovalLine(){
   if(wsOfficeRoom()||typeof isDemoMode==='function'&&isDemoMode())return '';
@@ -838,7 +851,8 @@ function wsDetailEmptyHtml(model){
   const room=workspaceInbox.room,groups=room?WS_ROOM_GROUPS[room]:WS_TURN_GROUPS,{failed,loading}=wsTurnState(model,groups);
   const title=loading.length?wsLoadingTitle(loading):failed.length?'불러오지 못한 일이 있어요':room?'이 방에는 지금 손댈 일이 없어요':'다 끝냈어요';
   const lead=loading.length?wsWaitText(loading):failed.length?'왼쪽 목록에서 「다시」를 눌러 주세요. 0개라는 뜻이 아니에요.':'새로 들어오면 여기에 바로 열려요.';
-  return `<div class="ws-dpad"><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${title}</h2><p class="ws-d-lead">${lead}</p>${room||loading.length||failed.length?'':'<div class="ws-acts"><a class="ws-btn ws-btn-line" href="/?tab=home" data-action="ws-office">사무실로</a></div>'}</div>`;
+  const art=loading.length?wsCharArt('detail','solio','scan'):failed.length?wsCharArt('detail','mongle','curious'):wsCharArt('detail','duo','happy');
+  return `<div class="ws-dpad">${art}<h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${title}</h2><p class="ws-d-lead">${lead}</p>${room||loading.length||failed.length?'':'<div class="ws-acts"><a class="ws-btn ws-btn-line" href="/?tab=home" data-action="ws-office">사무실로</a></div>'}</div>`;
 }
 function wsDetailHtml(item,model){
   if(!item)return wsDetailEmptyHtml(model);
@@ -954,6 +968,8 @@ function wsInboxPaint(model=workspaceTurnModel(),{focus=''}={}){
 function wsTurnRepaint(){if(workspaceInbox.open)wsInboxPaint();else workspaceTurnPaint();}
 function wsFindItem(key){const model=workspaceTurnModel();return model.items.find(item=>item.key===key)||model.notes.find(item=>item.key===key)||null;}
 // 처리가 실패하면 젤리 겉(workspace-jelly.js)에 누른 기록을 지우라고 알린다. 그 카드가 순서에서 빠져도 끝낸 카드로 세지 않는다(Fable F1)
+// 「3일 뒤 알림」 · 완료가 성공하면 다시 묻기 전에 대기열에서 그 카드를 바로 뺀다(검수 GA10) — 재조회가 늦어도 처리한 카드가 남아 보이지 않게.
+function wsCrmDropCard(item){const slot=workspaceTurn.crm,id=item?.crm?.id;if(!id||!Array.isArray(slot.data?.items))return;slot.data={...slot.data,items:slot.data.items.filter(row=>row?.id!==id)};if(typeof crmHubState!=='undefined'&&crmHubState.urgentLoaded)crmHubState.urgentCount=slot.data.items.length;wsTurnRepaint();}
 function wsActForget(key){if(typeof wjActForget==='function')wjActForget(key);}
 async function wsClientAct(target){
   const item=wsFindItem(target.dataset.key);if(!item||item.kind!=='client'||workspaceTurn.busy.has(item.key))return;
@@ -1071,7 +1087,7 @@ document.addEventListener('click',event=>{
   if(action==='ws-chat-changes-confirm'){const item=wsFindItem(target.dataset.key);if(item?.kind==='chat')void wsChatPatch(item,'changes');return;}
   if(action==='ws-crm-open'){const item=wsFindItem(target.dataset.key);if(!item?.crm?.href)return;if(typeof crmNavigateHref==='function')crmNavigateHref(item.crm.href);else location.assign(item.crm.href);return;}
   if(action==='ws-crm-copy'){const item=wsFindItem(target.dataset.key);const txt=item?.crm?.draftReply||'';if(!txt)return;const fallback=()=>{if(typeof modal==='function')modal('답장 초안','아래 글을 선택해 복사해 주세요.',`<label class="field">답장 초안<textarea rows="8" readonly>${escape(txt)}</textarea></label>`,true);else notify('복사하지 못했어요.');};if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){void navigator.clipboard.writeText(txt).then(()=>notify('답장 초안을 복사했어요.'),fallback);}else{fallback();}return;}
-  if(action==='ws-crm-snooze'){const item=wsFindItem(target.dataset.key);if(!item?.crm?.reminderId||workspaceTurn.busy.has(item.key))return;workspaceTurn.busy.add(item.key);wsTurnRepaint();void api('/api/crm/reminders/'+encodeURIComponent(item.crm.reminderId)+'/dismiss',{snoozeDays:3}).then(()=>{notify('3일 뒤에 다시 알려 드릴게요.');if(typeof crmHubState!=='undefined'){crmHubState.reminders=crmHubState.reminders.filter(r=>r.id!==item.crm.reminderId);crmHubState.remindersLoaded=false;}workspaceTurn.crm.at=0;return wsLoadCrmUrgent();},error=>{wsActForget(item.key);notify(error.message||'처리하지 못했어요.');}).finally(()=>{workspaceTurn.busy.delete(item.key);wsTurnRepaint();});return;}
+  if(action==='ws-crm-snooze'){const item=wsFindItem(target.dataset.key);if(!item?.crm?.reminderId||workspaceTurn.busy.has(item.key))return;workspaceTurn.busy.add(item.key);wsTurnRepaint();void api('/api/crm/reminders/'+encodeURIComponent(item.crm.reminderId)+'/dismiss',{snoozeDays:3}).then(()=>{notify('3일 뒤에 다시 알려 드릴게요.');if(typeof crmHubState!=='undefined'){crmHubState.reminders=crmHubState.reminders.filter(r=>r.id!==item.crm.reminderId);crmHubState.remindersLoaded=false;}wsCrmDropCard(item);workspaceTurn.crm.at=0;return wsLoadCrmUrgent({force:true});},error=>{wsActForget(item.key);notify(error.message||'처리하지 못했어요.');}).finally(()=>{workspaceTurn.busy.delete(item.key);wsTurnRepaint();});return;}
   if(action==='ws-client-open'){const item=wsFindItem(target.dataset.key);if(!item?.data?.href)return;if(typeof openClientWorkflowLink==='function')void Promise.resolve(openClientWorkflowLink(item.data.href)).catch(error=>notify(error.message));else location.assign(item.data.href);}
 });
 // 다시 보일 때도 읽기를 시작한 뒤 한 번 그린다 — 초점이 먼저 와서 focus 처리기가 숨김 때문에 건너뛰었거나, 초점을 지닌 채 숨김만 풀린 때(검수 ws-turn-away-follow A1).

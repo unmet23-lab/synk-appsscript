@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="{{LOCALE.lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,30 +9,40 @@
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <meta name="synk-visit-scope" content="excluded">
-<link rel="canonical" href="https://synk.im/ai/book/">
+<link rel="canonical" href="{{LOCALE.canonical}}">
+<link rel="alternate" hreflang="ko" href="https://synk.im/ai/book/">
+<link rel="alternate" hreflang="en" href="https://synk.im/ai/book/en/">
+<link rel="alternate" hreflang="mn" href="https://synk.im/ai/book/mn/">
+<link rel="alternate" hreflang="x-default" href="https://synk.im/ai/book/">
 <meta property="og:type" content="product">
 <meta property="og:title" content="{{UI.title}}">
 <meta property="og:description" content="{{UI.description}}">
-<meta property="og:url" content="https://synk.im/ai/book/">
+<meta property="og:url" content="{{LOCALE.canonical}}">
+<meta property="og:locale" content="{{OG_LOCALE}}">
 <link rel="icon" href="data:,">
-<!-- 서체는 정본(docs/브랜드_폰트)을 book.css의 @font-face로 싣는다. 빌드가 fonts/로 복사하고 주소를 바꾼다. 바깥 CDN은 부르지 않는다. -->
+<!-- 서체는 정본(docs/브랜드_폰트)을 book.css의 @font-face로 싣는다. 빌드가 fonts/로 복사하고 주소를 바꾼다. 바깥 CDN은 부르지 않는다.
+     이 틀 하나로 세 언어판(ko · en · mn)을 짓는다. en · mn 페이지는 한 칸 아래(/ai/book/en/)에 있어 빌드가 공용 자산 주소에 ../를 붙인다.
+     {{LANGNAV}} · {{METHODS}} · {{PROOFS}} · {{TAXROWS}} 같은 큰 글자 자리는 빌드가 언어판 설정(LOCALE)과 문구 개수에 맞춰 만든다. -->
 <link rel="preload" href="../../../docs/브랜드_폰트/SUIT/SUIT-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="book.css">
 <script type="module" src="book.mjs"></script>
 </head>
-<body>
+<body data-locale="{{LOCALE.lang}}">
 <a class="skip" href="#main">{{UI.skip}}</a>
 <header class="b-nav">
   <span class="b-logo">{{COPY.logo}}</span>
-  <button type="button" class="b-nav-buy" data-open-checkout data-qa="nav-buy">{{COPY.navBuy}}</button>
+  <div class="b-nav-right">
+    {{LANGNAV}}
+    <button type="button" class="b-nav-buy" data-open-checkout data-qa="nav-buy">{{COPY.navBuy}}</button>
+  </div>
 </header>
 
 <main id="main">
   <section class="b-hero" data-qa="hero">
     <div class="b-copy">
       <p class="b-when"><i aria-hidden="true"></i>{{COPY.eyebrow}}</p>
-      <h1 class="b-h1">{{COPY.titleA}}<br>{{COPY.titleB|em=바이브 코딩}}</h1>
-      <p class="b-promise">{{COPY.promise|br=차리고,}}</p>
+      <h1 class="b-h1">{{COPY.titleA}}<br>{{COPY.titleB|em}}</h1>
+      <p class="b-promise">{{COPY.promise|br}}</p>
       <p class="b-set"><b>{{COPY.setLabel}}</b><span>{{COPY.setBody}}</span></p>
       <button type="button" class="b-cta" data-open-checkout data-qa="hero-buy">{{COPY.cta}}</button>
       <p class="b-cta-note">{{COPY.ctaNote}}</p>
@@ -60,7 +70,7 @@
           <tr><th scope="row">{{UI.cmpRows.3.0}}</th><td>{{UI.cmpRows.3.1}}</td><td>{{UI.cmpRows.3.2}}</td></tr>
           <tr><th scope="row">{{UI.cmpRows.4.0}}</th><td>{{UI.cmpRows.4.1}}</td><td>{{UI.cmpRows.4.2}}</td></tr>
         </tbody>
-        <tfoot><tr><th scope="row">{{UI.cmpFoot}}</th><td class="num" data-price="ai-manual-12w">{{COPY.plans.0.priceText}}</td><td class="num" data-price="ai-manual-24w">{{COPY.plans.1.priceText}}</td></tr></tfoot>
+        <tfoot><tr><th scope="row">{{UI.cmpFoot}}</th><td class="num" data-price="{{COPY.plans.0.productId}}">{{COPY.plans.0.priceText}}</td><td class="num" data-price="{{COPY.plans.1.productId}}">{{COPY.plans.1.priceText}}</td></tr></tfoot>
       </table>
     </div>
   </section>
@@ -114,7 +124,7 @@
 </main>
 
 <footer class="b-foot" data-qa="foot">
-  <span>{{COPY.footBrand}}</span> <span class="b-foot-sep" aria-hidden="true">|</span> <span>문의 <a href="mailto:{{COPY.footEmail}}">{{COPY.footEmail}}</a></span> <span class="b-foot-sep" aria-hidden="true">|</span> <a href="{{COPY.footPrivacyHref}}">{{COPY.footPrivacy}}</a>
+  <span>{{COPY.footBrand}}</span> <span class="b-foot-sep" aria-hidden="true">|</span> <span>{{SUPPORT}} <a href="mailto:{{COPY.footEmail}}">{{COPY.footEmail}}</a></span> <span class="b-foot-sep" aria-hidden="true">|</span> <a href="{{COPY.footPrivacyHref}}">{{COPY.footPrivacy}}</a>
 </footer>
 
 <div class="sheet-scrim" data-close-checkout data-qa="scrim"></div>
@@ -129,19 +139,15 @@
         <h3 class="ck-lab" id="plan-h">{{COPY.planTitle}}</h3>
         <p class="ck-common" data-qa="common">{{COPY.common}}</p>
         <div class="ck-opts" role="group" aria-labelledby="plan-h">
-          <button type="button" class="ck-opt" data-qa="opt" data-v="{{COPY.plans.0.productId}}" aria-pressed="true"><span class="ck-opt-name">{{COPY.plans.0.name}}</span><span class="ck-opt-sub">{{COPY.plans.0.sub|save}}</span><span class="ck-opt-price num" data-price="{{COPY.plans.0.productId}}">{{COPY.plans.0.priceText}}</span></button>
+          <button type="button" class="ck-opt" data-qa="opt" data-v="{{COPY.plans.0.productId}}" aria-pressed="true"><span class="ck-opt-name">{{COPY.plans.0.name}}</span><span class="ck-opt-sub">{{COPY.plans.0.sub}}</span><span class="ck-opt-price num" data-price="{{COPY.plans.0.productId}}">{{COPY.plans.0.priceText}}</span></button>
           <button type="button" class="ck-opt" data-qa="opt" data-v="{{COPY.plans.1.productId}}" aria-pressed="false"><span class="ck-opt-name">{{COPY.plans.1.name}}</span><span class="ck-opt-sub">{{COPY.plans.1.sub|save}}</span><span class="ck-opt-price num" data-price="{{COPY.plans.1.productId}}">{{COPY.plans.1.priceText}}</span></button>
         </div>
         <p class="ck-note">{{COPY.noAuto}}</p>
       </section>
       <section class="ck-sec">
         <h3 class="ck-lab" id="method-h">{{COPY.methodTitle}}</h3>
-        <div class="ck-methods" role="group" aria-labelledby="method-h">
-          <button type="button" class="ck-m" data-qa="method" data-v="{{COPY.methods.0.v}}" aria-pressed="true">{{COPY.methods.0.name}}</button>
-          <button type="button" class="ck-m" data-qa="method" data-v="{{COPY.methods.1.v}}" aria-pressed="false">{{COPY.methods.1.name}}</button>
-          <button type="button" class="ck-m" data-qa="method" data-v="{{COPY.methods.2.v}}" aria-pressed="false">{{COPY.methods.2.name}}</button>
-          <button type="button" class="ck-m" data-qa="method" data-v="{{COPY.methods.3.v}}" aria-pressed="false">{{COPY.methods.3.name}}</button>
-          <button type="button" class="ck-m" data-qa="method" data-v="{{COPY.methods.4.v}}" aria-pressed="false">{{COPY.methods.4.name}}</button>
+        <div class="ck-methods" data-n="{{METHOD_COUNT}}" role="group" aria-labelledby="method-h">
+          {{METHODS}}
         </div>
       </section>
       <section class="ck-sec ck-mail">
@@ -150,19 +156,16 @@
         <p class="ck-err" id="ck-email-err" data-qa="err-email" role="alert" hidden>{{UI.errEmail}}</p>
         <p class="ck-hint" id="ck-email-hint">{{COPY.emailHint}}</p>
       </section>
-      <section class="ck-sec ck-proof">
+      <section class="ck-sec ck-proof"{{PROOF_HIDDEN}}>
         <h3 class="ck-lab" id="proof-h">{{COPY.proofTitle}}</h3>
         <div class="ck-proof-row" role="group" aria-labelledby="proof-h">
-          <button type="button" class="ck-pf" data-qa="proof" data-v="{{COPY.proofs.0.v}}" aria-pressed="true">{{COPY.proofs.0.name}}</button>
-          <button type="button" class="ck-pf" data-qa="proof" data-v="{{COPY.proofs.1.v}}" aria-pressed="false">{{COPY.proofs.1.name}}</button>
-          <button type="button" class="ck-pf" data-qa="proof" data-v="{{COPY.proofs.2.v}}" aria-pressed="false">{{COPY.proofs.2.name}}</button>
+          {{PROOFS}}
         </div>
         <input class="ck-input ck-proof-no" id="ck-proof-no" data-qa="proof-no" inputmode="numeric" autocomplete="off" maxlength="32" aria-labelledby="proof-h" placeholder="{{COPY.proofPlaceholder}}">
         <p class="ck-err" data-qa="err-proof" role="alert" hidden>{{UI.errProof}}</p>
       </section>
       <dl class="ck-sum">
-        <div><dt>{{UI.supply}}</dt><dd class="num" data-qa="supply">35,455원</dd></div>
-        <div><dt>{{UI.vat}}</dt><dd class="num" data-qa="vat">3,545원</dd></div>
+        {{TAXROWS}}
         <div class="ck-total"><dt>{{UI.total}} <small>{{UI.totalSub}}</small></dt><dd class="num" data-qa="price">{{COPY.plans.0.priceText}}</dd></div>
       </dl>
       <label class="ck-agree"><input type="checkbox" id="ck-agree" data-qa="agree" aria-describedby="ck-agree-err"><span class="ck-agree-t"><span class="ck-agree-i">{{COPY.agreeA}}</span><span class="ck-agree-i">{{COPY.agreeB}}</span></span></label>

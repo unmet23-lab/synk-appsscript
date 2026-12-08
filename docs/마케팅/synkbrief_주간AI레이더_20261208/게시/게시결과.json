@@ -1,0 +1,59 @@
+{
+  "판": [
+    {
+      "계정": "shift-naverblog",
+      "상태": "게시됨",
+      "시각": "2026-12-08T18:58:28+09:00",
+      "주소": "https://blog.naver.com/synkshift/224508900227",
+      "게시물ID": "224508900227",
+      "방법": "Aside MCP(u0) · 네이버 블로그 synkshift 즉시 공개 발행 · 카테고리 AI 도구 · 태그 5개(AI뉴스, AI모델, 인공지능트렌드, 생성형AI, synkbrief) · 그림 2장(01_표지, 02_전체지도) · 소제목 6개 · 본문 4,082자 글자 단위 일치 검증 통과",
+      "확인": "로그인 없이 PostTitleListAsync · PostView.naver HTTP 200 · 제목/소제목 6/그림 2/24번 항목 확인(2026-12-08 18:59 KST)",
+      "승인": "유호님 2026-12-08 「웅 전부 이어서 해」",
+      "편ID": "synkbrief_주간AI레이더_20261208"
+    },
+    {
+      "계정": "synkbrief-instagram",
+      "상태": "게시됨",
+      "시각": "2026-12-08T18:57:05+09:00",
+      "주소": "https://www.instagram.com/synkbrief/p/Dgru8tVktMb/",
+      "게시물ID": "Dgru8tVktMb",
+      "방법": "ego-browser · Profile 19(@synkbrief) · 4:5 PNG 8장 캐러셀(01~08_4x5) · 비율 4:5 선택 · 캡션 862자(해시태그 5개) 원문 대조 통과 후 공유",
+      "확인": "프로필 첫 게시물 /synkbrief/p/Dgru8tVktMb/ 생성 및 공유 직전 8장 4:5·캡션 스크린샷 육안 확인(2026-12-08 18:57 KST)",
+      "승인": "유호님 2026-12-08 「웅 전부 이어서 해」",
+      "편ID": "synkbrief_주간AI레이더_20261208"
+    },
+    {
+      "계정": "yuhobuilds-threads",
+      "상태": "게시됨",
+      "시각": "2026-12-08T19:00:15+09:00",
+      "주소": "https://www.threads.com/@yuhobuilds/post/DgrvUdEkuNC",
+      "게시물ID": "DgrvUdEkuNC",
+      "방법": "ego-browser · Profile 7(@yuhobuilds, @synkbrief 스레드 개설 보류로 SHIFT 공식 스레드 게시) · 3개 연속 타래(1번 글 표지·전체지도 2장 첨부, 3번 글 네이버 블로그 synkshift 1호 공개 링크 연결) · 3칸 글자 대조 통과 후 게시",
+      "확인": "프로필 첫 글 /@yuhobuilds/post/DgrvUdEkuNC 및 게시 전후 스크린샷 육안 확인(2026-12-08 19:00 KST)",
+      "승인": "유호님 2026-12-08 「웅 전부 이어서 해」",
+      "편ID": "synkbrief_주간AI레이더_20261208"
+    },
+    {
+      "계정": "yuhobuilds-linkedin",
+      "상태": "게시됨",
+      "시각": "2026-12-08T19:28:40+09:00",
+      "주소": "https://www.linkedin.com/feed/update/urn:li:activity:7536013370756501504/",
+      "게시물ID": "urn:li:activity:7536013370756501504",
+      "방법": "ego-browser · Profile 18(yuhobuilds 프로필) · 8쪽 문서 PDF(링크드인_문서.pdf) 첨부 · 문서 제목 「주간 AI 레이더 1호: 지난주 새 AI 모델 24종 중 실무 핵심 8종 (2026.12 W1)」 · 확정 본문(핵심 8종·네이버 블로그 1호 링크·해시태그 5개) 대조 후 즉시 공개 게시",
+      "확인": "yuhobuilds 프로필 최근 활동 첫 게시물 8쪽 슬라이드 PDF 뷰어 스크린샷 육안 확인 및 다른 프로필(대표 프로필)에서 공개 URL 접속·본문 표시 확인(2026-12-08 19:35 KST)",
+      "승인": "유호님 2026-12-08 「웅 이어서 해 전부 최신화해주고 1,2,3진행해줘」",
+      "편ID": "synkbrief_주간AI레이더_20261208"
+    },
+    {
+      "계정": "synk-linkedin-company",
+      "상태": "게시됨",
+      "시각": "2026-12-08T19:50:04+09:00",
+      "주소": "https://www.linkedin.com/feed/update/urn:li:activity:7536019252080775168/",
+      "게시물ID": "urn:li:activity:7536019252080775168",
+      "방법": "ego-browser · Profile 7(SYNK 회사 페이지 ID 143833958 관리자) · 8쪽 문서 PDF(링크드인_문서.pdf) 첨부 · 문서 제목 「주간 AI 레이더 1호: 지난주 새 AI 모델 24종 중 실무 핵심 8종 (2026.12 W1)」 · 회사 공식 안내 본문(1,004자·네이버 블로그 1호 링크·synk.im/?from=li·해시태그 5개) 대조 후 전체공개 게시",
+      "확인": "SYNK 회사 페이지 발행함 첫 게시물 8쪽 슬라이드 PDF 뷰어 및 전체공개 표시 스크린샷 육안 확인(2026-12-08 19:50 KST)",
+      "승인": "유호님 2026-12-08 「웅 이어서 해 전부 최신화해주고 1,2,3진행해줘」",
+      "편ID": "synkbrief_주간AI레이더_20261208"
+    }
+  ]
+}

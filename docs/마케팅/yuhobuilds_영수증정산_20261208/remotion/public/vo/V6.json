@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "새 대화로 세 번 물었는데, 세 번 다 합계가 딱 맞았어요.",
+ "dur": 3.103,
+ "words": [
+  {
+   "text": "새",
+   "start": 0.02,
+   "end": 0.103
+  },
+  {
+   "text": "대화로",
+   "start": 0.187,
+   "end": 0.437
+  },
+  {
+   "text": "세",
+   "start": 0.478,
+   "end": 0.562
+  },
+  {
+   "text": "번",
+   "start": 0.618,
+   "end": 0.715
+  },
+  {
+   "text": "물었는데,",
+   "start": 0.757,
+   "end": 1.104
+  },
+  {
+   "text": "세",
+   "start": 1.618,
+   "end": 1.701
+  },
+  {
+   "text": "번",
+   "start": 1.757,
+   "end": 1.868
+  },
+  {
+   "text": "다",
+   "start": 1.925,
+   "end": 1.994
+  },
+  {
+   "text": "합계가",
+   "start": 2.064,
+   "end": 2.327
+  },
+  {
+   "text": "딱",
+   "start": 2.369,
+   "end": 2.494
+  },
+  {
+   "text": "맞았어요.",
+   "start": 2.536,
+   "end": 3.103
+  }
+ ],
+ "source": {
+  "key": "b6e090a65c72324c7ed885a985bce25b",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 163
+ }
+}

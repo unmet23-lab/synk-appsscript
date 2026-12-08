@@ -36,7 +36,7 @@ const option = (code, patch = {}) => ({code, name: {A: '차분한 장인 공방'
 const answer = (patch = {}) => ({options: ['A', 'B', 'C'].map(c => option(c, patch[c]))});
 const say = (value = answer(), calls = []) => async (prompt, schema, opts) => { calls.push({prompt, schema, opts}); return typeof value === 'function' ? value() : value; };
 function fixture({turn, saveFile, submit, tool = 'claude', plan = true, rows = () => [], workflowModel = null} = {}) {
-  const userData = temp(), depts = [{id: 'plan01', name: '기획부', tool}, {id: 'mkt001', name: '마케팅부', tool}];
+  const userData = temp(), depts = [{id: 'plan01', name: '기획부', tool}, {id: 'mkt001', name: '마케팅부', tool}, {id: 'des001', name: '디자인부', tool}, {id: 'dev001', name: '개발부', tool}];
   if (plan) seedPlan(userData);
   const o = {userData, live: held(), at: Date.UTC(2026, 11, 4), submitted: []}, a = held();
   o.f = createOfficeFeatures({userData, departments: async () => depts, now: () => o.at, isCurrent: x => x.synk_user_id === o.live?.synk_user_id && x.sessionGeneration === o.live.sessionGeneration,
@@ -52,9 +52,46 @@ async function confirmed(opts = {}, dept = 'plan01') {
   return o;
 }
 
-test('등록: 유료 기능이고 기획부와 마케팅부에만 붙는다', () => {
+test('등록: 유료 기능이고 디자인부 · 기획부 · 마케팅부에 붙는다', () => {
   assert.deepEqual([features().branding.tier, features().branding.name], ['paid', '브랜딩 시안']);
-  for (const [name, want] of [['기획부', true], ['마케팅부', true], ['개발부', false], ['', false]]) assert.equal(attached({id: 'dept01', name}).some(x => x.id === 'branding'), want, name);
+  for (const [name, want] of [['디자인부', true], ['기획부', true], ['마케팅부', true], ['개발부', false], ['', false]]) assert.equal(attached({id: 'dept01', name}).some(x => x.id === 'branding'), want, name);
+  assert.deepEqual(B.ATTACH, ['디자인부', '기획부', '마케팅부']);
+});
+
+test('디자인부 부착(공동 템플릿 장 7.1절): 디자인부에서도 시안을 만들고 고르며, 기존 부서의 줄과 자료는 그대로다', async () => {
+  const o = await confirmed({}, 'des001');
+  assert.equal(o.made.options.length, 3);
+  assert.equal((await o.snap('des001')).activeKit.id, o.kit.id);
+  assert.deepEqual(['des001', 'plan01', 'mkt001', 'dev001'].map(id => attached({id, name: {des001: '디자인부', plan01: '기획부', mkt001: '마케팅부', dev001: '개발부'}[id]}).some(x => x.id === 'branding')), [true, true, true, false]);
+  // 기존 부서의 자료는 부서마다 따로라 디자인부를 더해도 섞이지 않는다
+  assert.equal((await o.snap('plan01')).list.selected, null);
+});
+
+test('GG2: 기획부 · 마케팅부에 이미 만든 시안과 고른 것이 있어도, 디자인부 작업은 두 부서의 시안 · 선택을 바꾸지 않는다', async () => {
+  const o = fixture({turn: say()}), store = createFeatureStore(o.userData);
+  const dirOf = dept => store.dir(YUHO.synk_user_id, 'branding', dept);
+  // 기획부와 마케팅부에 먼저 시안을 만들고 서로 다른 시안을 고른다
+  const prepared = {};
+  for (const [dept, pick] of [['plan01', 0], ['mkt001', 2]]) {
+    const {read} = await o.act('generate', {}, dept);
+    const {kit} = await o.act('select', {readId: read.id, optionId: read.options[pick].id}, dept);
+    o.at += 1000;
+    const snap = await o.snap(dept);
+    prepared[dept] = {readId: read.id, kitId: kit.id, optionId: read.options[pick].id, list: fs.readFileSync(path.join(dirOf(dept), 'list.json'), 'utf8'), files: fs.readdirSync(dirOf(dept), {recursive: true}).sort(), selected: snap.list.selected, activeKit: snap.activeKit.id};
+    assert.equal(snap.activeKit.id, kit.id, dept);
+  }
+  // 디자인부에서 만들고 고르고 다시 만든다
+  const {read} = await o.act('generate', {}, 'des001');
+  await o.act('select', {readId: read.id, optionId: read.options[1].id}, 'des001');
+  o.at += 1000;
+  assert.equal((await o.act('generate', {}, 'des001')).ok, true);
+  assert.notEqual((await o.snap('des001')).activeKit.id, prepared.plan01.kitId);
+  for (const dept of ['plan01', 'mkt001']) {
+    const now = await o.snap(dept), p = prepared[dept];
+    assert.equal(fs.readFileSync(path.join(dirOf(dept), 'list.json'), 'utf8'), p.list, dept + ': list.json이 그대로다');
+    assert.deepEqual(fs.readdirSync(dirOf(dept), {recursive: true}).sort(), p.files, dept + ': 시안 파일이 그대로다');
+    assert.deepEqual([now.activeKit.id, now.list.selected], [p.activeKit, p.selected], dept + ': 고른 것이 그대로다');
+  }
 });
 
 test('사업계획서: 빈 칸은 계획서에서 채우고 손님이 적은 칸이 먼저다', async () => {

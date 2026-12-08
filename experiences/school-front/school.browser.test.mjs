@@ -131,7 +131,7 @@ test('CB1 글쇠로 끝까지 쳐도 중간 날짜는 저장되지 않고, 칸�
  await f.click('#pptitle');await wait(80);assert.deepEqual(await calls('saveAnnounced'),[['saveAnnounced','2024-11-28']]);
 });
 test('CA11 · CA8 여는 곳이 없으면 안내판, 못 열면 까닭 한 줄',{skip},async t=>{
- const a=await open(t);await a.f.click('#road');await a.f.waitForSelector('.pp-brief');assert.match(await a.f.$eval('.note',e=>e.textContent),/SYNK WORLD/);
+ const a=await open(t);await a.f.click('#road');await a.f.waitForSelector('.pp-brief');assert.match(await a.f.$eval('.note',e=>e.textContent),/나의 서울 드라마|My Seoul Drama/);
  for(const bad of ['{error:true}','{phoneOnly:true}']){const b=await open(t,'view=week',{patch:`fail.open=${bad}`});await b.f.click('[data-w]');await b.f.waitForSelector('.toast.on');assert.equal(await b.f.$eval('.rows .sr',e=>e.textContent),'Today');}
 });
 test('GB12 시험처럼 풀기: 넘길 때 초점이 새 문제로 가고 답은 차례로 남는다',{skip},async t=>{

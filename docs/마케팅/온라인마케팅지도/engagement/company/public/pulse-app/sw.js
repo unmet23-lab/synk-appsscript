@@ -86,14 +86,21 @@
 // v79(11-24): 2판 ① 방 틀과 머리 — 방을 시안 A의 검정 왼쪽 판 + 무대로(낮 판을 거둠), 머리 다섯 칸 막대 · 아이콘 셋(의뢰서 서랍 · 나눈 말 서랍 · 「더 보기」), 무대의 복도 · 한 명 띠(hall.mjs). 미리 받는 목록은 그대로다.
 // v80(11-26): 남길 작품만(「다리가 기억하는 것」 · 오팔린 「시스루」 · 도담중공업) — 완성 광고 목록 · 쇼릴 시간표 · 의뢰서 업종 그림과 「무엇으로 남길지」 예시 · 3쪽 장면. 목록은 그대로다.
 // v81(11-26): 예시 프로젝트와 옛 체험을 「첨벙댕」 한 편으로 바꾸고, 첫 화면 5쪽 · 7쪽 그림(shard.webp · end.webp)과 의뢰서의 예시 그림을 남긴 작품으로 바꿨다. 목록은 그대로이고 바뀐 화면 모듈을 새로 받게 판만 올린다.
-const CACHE = 'synk-pulse-shell-v82-room-pan2-20261127';
+// v83(12-07): PULSE 통합 개편 — 직원 3탭/CRM/운영설정/카톡 생성기와 고객 공유 화면(share-view.mjs, 받을 때 담음) · 납품 후 추가 서비스 · 판매 통계 10초 올리기 · 60초 진단 프리필 · 제작 오류 정정 수정 횟수 제외.
+// v84(12-08): AI 모델 29명 4팀 전면 개편(OPALIN v5 · RIVET · SWELL · NOCTIN) — 새 대표 사진 8장(f12~f15 · m11~m14) 셸 추가 · 6x5 격자 · 글꼴 · 문구 반영.
+// v85(12-08): 3축 로스터 — 첫 화면 · 의뢰서에서 예전 일반 모델 열세 명을 빼고 버추얼 아이돌 4팀(대표 OPALIN · SWELL, 더보기 RIVET · NOCTIN) · 오리지널 캐릭터 5종 · 브랜드 맞춤 전속 제작을 세웠다. 캐릭터 스튜디오 그림 다섯 장을 셸에 더했다.
+// v86(12-08): 3축 로스터 후속 마감 — 고객 방 멈춘 복도를 현행 출연진 21명(윤슬 F08 중심)으로 통일하고, 걷는 영상 주소를 실서버 -wall.mp4로 맞추며, 오리지널 캐릭터 5종 개별 세로 띠 초점과 의뢰서 칩 이어 쓰기 단계 유지를 보강했다.
+// v87(12-08): 오리지널 캐릭터 3종(솔리오 11도트 LED · 유주 꿀빛 초승달 · 비토 아이스블루 LCD) 새 정본 화보 바이트 교체 — 목록은 그대로이고 셸 캐시를 새로 받게 판만 올린다.
+const CACHE = 'synk-pulse-shell-v87-orig5-eyes-20261208';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m01.webp','assets/casting/f01.webp','assets/casting/f02.webp','assets/casting/f03.webp','assets/casting/m02.webp','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 FILES.push(BASE+'assets/casting/f04.webp');
 // 11-02 캐스팅북 뒤 여섯 명(모델 고르기의 대표 사진)도 셸에 둔다.
 for(const id of ['f05','m04','f06','f07','m05','m06'])FILES.push(BASE+'assets/casting/'+id+'.webp');
-// 11-03 아이돌 두 팀 여덟 명도 셸에 둔다.
-for(const id of ['f08','f09','f10','f11','m07','m08','m09','m10'])FILES.push(BASE+'assets/casting/'+id+'.webp');
+// 11-03 아이돌 두 팀 여덟 명 · 12-08 아이돌 2호 두 팀 여덟 명(총 29명)도 셸에 둔다.
+for(const id of ['f08','f09','f10','f11','f12','f13','f14','f15','m07','m08','m09','m10','m11','m12','m13','m14'])FILES.push(BASE+'assets/casting/'+id+'.webp');
+// 12-08 오리지널 캐릭터 5종의 스튜디오 정본 그림(첫 화면 1쪽 · 의뢰서 출연진 고르기).
+for(const name of ['mongle','solio','nero','yuzu','bito'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');
 FILES.push(BASE+'motion.mjs',BASE+'request-data.mjs',BASE+'request-flow.mjs',BASE+'request-backend.mjs',BASE+'film-views.mjs',BASE+'room-view.mjs',BASE+'demo-film.mjs',BASE+'slate.css',BASE+'slate-screens.css',BASE+'slate-legacy.css',BASE+'staff.css',BASE+'assets/request/logo-paper.webp');
 FILES.push(BASE+'film.css',BASE+'film-legacy.css',BASE+'film-home.mjs',BASE+'hall.mjs',BASE+'film-review.mjs',BASE+'assets/request/reel-wide-poster.webp',BASE+'assets/request/reel-tall-poster.webp');
 for(const name of ['SYNKSans-pulse-latin','SYNKSans-pulse-first','SYNKSans-pulse-ui','NotoSerifKR-300-sym','NotoSerifKR-300-ui'])FILES.push(BASE+'assets/'+name+'.woff2');
@@ -106,6 +113,7 @@ const RUNTIME = ['assets/SUIT.woff2','assets/NotoSerifKR-300.woff2','assets/SYNK
 RUNTIME.push(BASE+'marketing-view.mjs');
 // 인플루언서 광고 칸 모듈(11-22 조각 ①)도 스위치(features.people)가 켜진 손님이 칸을 처음 열 때만 받는다. 직원 「채널 명단」 화면 모듈은 담지 않는다.
 RUNTIME.push(BASE+'people-view.mjs');
+RUNTIME.push(BASE+'share-view.mjs');
 RUNTIME.push(BASE+'assets/NotoSerifDisplay-Light-latin.woff2');
 const ALLOWED = new Set([...FILES,...RUNTIME]);
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES))));

@@ -13,10 +13,12 @@ const {MOVING_MODELS,modelFilm}=await import('../docs/마케팅/온라인마케�
 const book=new URL('../docs/마케팅/PULSE_AI모델_캐스팅_20260930/',import.meta.url);
 const read=name=>readFileSync(new URL(name,book),'utf8');
 
+// 12-08 2호 걸그룹 RIVET(F12~F15) · 2호 보이그룹 NOCTIN(M11~M14)은 캐스팅북에 먼저 등록된 뒤 같은 날 고객 앱에도 편입했다(21명 → 29명, pulse-casting-code.test.mjs APP_PENDING과 동일 — 지금 대기는 없다).
+const APP_PENDING=new Set([]);
 test('the moving models are exactly the people the casting book wall films',()=>{
   const wall=JSON.parse(read('wall.json'));
   const ids=CASTING_MODELS.map(model=>model.id);
-  assert.deepEqual([...wall.order].sort(),[...ids].sort(),'the book wall and the app list the same people');
+  assert.deepEqual(wall.order.filter(id=>!APP_PENDING.has(id)).sort(),[...ids].sort(),'the book wall (excluding app-pending) and the app list the same people');
   assert.deepEqual([...MOVING_MODELS].sort(),ids.filter(id=>!Object.hasOwn(wall.photo,id)).sort(),'everyone the book films moves here, and the photo-only people stay photos');
 });
 

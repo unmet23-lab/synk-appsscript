@@ -344,12 +344,79 @@ export function 원자쓰기(파일, 값) {
 
 /* ───────── GCS REST ───────── */
 
-export async function 토큰({ fetchImpl = fetch } = {}) {
+export const 토큰주소 = 'https://oauth2.googleapis.com/token';
+// getIamPolicy(매 회차 버킷보안확인) · 버킷 메타데이터 수정(--버킷준비)은 read_write 범위로는 403이다.
+// 실제 권한은 여전히 전용 서비스 계정에 부여한 단일 버킷 IAM 역할로 제한된다.
+export const 저장소범위 = 'https://www.googleapis.com/auth/devstorage.full_control';
+
+/**
+ * 전용 서비스 계정 키 자리 → { 원문, 출처 } | null.
+ * env.SYNK_GCS_SA_KEY(JSON 본문 또는 파일 경로)가 먼저이고, 없으면 ~/SYNK_보안/gcs_vault_backup_sa.json.
+ * 명시한 env 경로가 없거나 기본 파일을 읽다 ENOENT 외 오류가 나면 조용히 OAuth로 새지 않고 던진다(fail-closed).
+ */
+export function 서비스계정원문({ env = process.env, home = os.homedir() } = {}) {
+  const v = typeof env.SYNK_GCS_SA_KEY === 'string' ? env.SYNK_GCS_SA_KEY.trim() : '';
+  if (v) {
+    if (v.startsWith('{')) return { 원문: v, 출처: 'SYNK_GCS_SA_KEY' };
+    try { return { 원문: fs.readFileSync(v, 'utf8'), 출처: 'SYNK_GCS_SA_KEY 파일' }; } catch (e) { throw new Error(`서비스 계정 키(SYNK_GCS_SA_KEY 파일)를 읽지 못했다(${e.code || e.message})`); }
+  }
+  const 파일 = path.join(home, 'SYNK_보안', 'gcs_vault_backup_sa.json');
+  try { return { 원문: fs.readFileSync(파일, 'utf8'), 출처: 'SYNK_보안/gcs_vault_backup_sa.json' }; } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw new Error(`서비스 계정 키(SYNK_보안/gcs_vault_backup_sa.json)를 읽지 못했다(${e.code || e.message})`);
+  }
+}
+
+/** 서비스 계정 JSON 엄격 검사 → { client_email, private_key, token_uri }. 키 값은 오류에 싣지 않는다. */
+export function 서비스계정검사(원문, 출처 = '서비스 계정 키') {
+  let v;
+  try { v = JSON.parse(String(원문).replace(/^\uFEFF/, '')); } catch { throw new Error(`${출처} JSON이 깨졌다 — OAuth로 넘어가지 않는다`); }
+  const 틀림 = (무엇) => new Error(`${출처} 형식 오류(${무엇}) — OAuth로 넘어가지 않는다`);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw 틀림('객체가 아니다');
+  if (v.type !== 'service_account') throw 틀림('type');
+  if (typeof v.client_email !== 'string' || !/^[^@\s]+@[^@\s]+$/.test(v.client_email)) throw 틀림('client_email');
+  if (typeof v.private_key !== 'string') throw 틀림('private_key');
+  try {
+    const k = crypto.createPrivateKey(v.private_key);
+    if (k.asymmetricKeyType !== 'rsa') throw new Error('rsa 아님');
+  } catch { throw 틀림('private_key'); }
+  const token_uri = v.token_uri === undefined ? 토큰주소 : v.token_uri;
+  if (token_uri !== 토큰주소) throw 틀림('token_uri'); // 서명한 assertion을 다른 곳으로 보내지 않는다
+  return { client_email: v.client_email, private_key: v.private_key, token_uri };
+}
+
+const b64url = (x) => Buffer.from(x).toString('base64url');
+
+/** RS256 JWT(구글 OAuth 서비스 계정 assertion). */
+export function 서비스계정서명(sa, { 지금 = Date.now(), scope = 저장소범위 } = {}) {
+  const iat = Math.floor(지금 / 1000);
+  const 머리 = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const 몸 = b64url(JSON.stringify({ iss: sa.client_email, scope, aud: sa.token_uri, iat, exp: iat + 3600 }));
+  const 서명 = crypto.sign('RSA-SHA256', Buffer.from(`${머리}.${몸}`), sa.private_key);
+  return `${머리}.${몸}.${b64url(서명)}`;
+}
+
+/**
+ * 접근 토큰(1시간). 전용 서비스 계정 키가 있으면 그 키로 RS256 JWT를 서명해 바꾸고, 없으면 ~/.clasprc.json의 OAuth refresh_token을 쓴다.
+ * 키가 있는데 깨졌으면 조용히 OAuth로 넘어가지 않고 던진다.
+ */
+export async function 토큰({ fetchImpl = fetch, env = process.env, home = os.homedir(), 지금 = () => Date.now() } = {}) {
+  const sa원문 = 서비스계정원문({ env, home });
+  if (sa원문) {
+    const sa = 서비스계정검사(sa원문.원문, sa원문.출처);
+    const r = await fetchImpl(sa.token_uri, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000), headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: 서비스계정서명(sa, { 지금: 지금() }) }),
+    });
+    const v = await r.json().catch(() => ({}));
+    if (!r.ok || typeof v.access_token !== 'string' || !v.access_token) throw new Error(`서비스 계정 토큰 교환 실패 ${r.status}`);
+    return v.access_token;
+  }
   let j;
-  try { j = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.clasprc.json'), 'utf8')); } catch { throw new Error('자격 파일(~/.clasprc.json)을 읽지 못했다 — npx clasp login'); }
+  try { j = JSON.parse(fs.readFileSync(path.join(home, '.clasprc.json'), 'utf8')); } catch { throw new Error('자격 파일(~/.clasprc.json)을 읽지 못했다 — npx clasp login'); }
   const t = (j.tokens && j.tokens.default) || j;
   if (!t?.client_id || !t?.client_secret || !t?.refresh_token) throw new Error('자격 파일 형식 오류 — npx clasp login');
-  const r = await fetchImpl('https://oauth2.googleapis.com/token', {
+  const r = await fetchImpl(토큰주소, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000), headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: t.client_id, client_secret: t.client_secret, refresh_token: t.refresh_token, grant_type: 'refresh_token' }),
   });
@@ -358,12 +425,53 @@ export async function 토큰({ fetchImpl = fetch } = {}) {
   return v.access_token;
 }
 
-/** 실제 GCS 클라이언트. 시험은 같은 모양의 가짜를 넘긴다. */
-export function GCS클라이언트({ tok, fetchImpl = fetch }) {
+/**
+ * 실제 GCS 클라이언트. 시험은 같은 모양의 가짜를 넘긴다.
+ * 토큰얻기를 주면 접근 토큰(1시간)을 스스로 갱신한다(2026-12-08 첫 회차 md5 계산이 1시간을 넘겨 113건이 401로 실패한 일).
+ *   - 받은 지 refreshBeforeMs(기본 45분)가 지나면 다음 요청 전에 미리 새로 받는다.
+ *   - 부르기 · 올리기 시작 요청이 401이면 한 번만 강제로 새로 받아 다시 보낸다(다시 401이면 그대로 실패).
+ *   - 동시에 갱신이 필요해도 진행 중인 발급 하나를 함께 기다린다(실패하면 비워 다음 요청이 다시 시도한다).
+ * 토큰얻기가 없으면 예전처럼 tok 하나만 쓴다.
+ */
+export function GCS클라이언트({ tok, 토큰얻기 = null, fetchImpl = fetch, refreshBeforeMs = 45 * 60_000, 지금 = () => Date.now() } = {}) {
   const 기본 = `https://storage.googleapis.com/storage/v1/b/${BUCKET}`;
-  const 머리 = (더 = {}) => ({ authorization: `Bearer ${tok}`, 'x-goog-user-project': PROJECT, ...더 });
+  const 갱신됨 = typeof 토큰얻기 === 'function';
+  let 현재 = tok;
+  let 받은때 = 지금();
+  let 받는중 = null;
+  const 새로받기 = () => {
+    if (!받는중) {
+      받는중 = (async () => {
+        const t = await 토큰얻기();
+        if (typeof t !== 'string' || !t) throw new Error('토큰 재발급 결과가 비었다');
+        현재 = t;
+        받은때 = 지금();
+        return t;
+      })().finally(() => { 받는중 = null; });
+    }
+    return 받는중;
+  };
+  const 토큰쓰기 = async () => {
+    if (갱신됨 && (!현재 || 지금() - 받은때 >= refreshBeforeMs)) {
+      // 미리 받기가 실패해도 아직 쓸 수 있는 토큰이 있으면 그대로 보낸다(정말 만료됐으면 401 재시도가 한 번 더 받는다).
+      try { await 새로받기(); } catch (e) { if (!현재) throw e; }
+    }
+    return 현재;
+  };
+  // 다른 요청이 이미 새 토큰을 받아 두었으면 또 받지 않는다.
+  const 강제갱신 = async (쓴) => (현재 !== 쓴 && !받는중 ? 현재 : 새로받기());
+  const 비우기 = async (r) => { try { if (typeof r?.arrayBuffer === 'function') await r.arrayBuffer(); else if (typeof r?.text === 'function') await r.text(); } catch { /* 몸 없음 */ } };
+  /** 401이면 한 번만 새 토큰으로 다시 보낸다. 보내기(토큰) → 응답 */
+  const 재시도보내기 = async (보내기) => {
+    const 쓴 = await 토큰쓰기();
+    const r = await 보내기(쓴);
+    if (r.status !== 401 || !갱신됨) return r;
+    await 비우기(r);
+    return 보내기(await 강제갱신(쓴));
+  };
+  const 머리 = (t, 더 = {}) => ({ authorization: `Bearer ${t}`, 'x-goog-user-project': PROJECT, ...더 });
   async function 부르기(방법, url, 몸, 더 = {}) {
-    const r = await fetchImpl(url, { method: 방법, redirect: 'error', signal: AbortSignal.timeout(60000), headers: 머리({ 'content-type': 'application/json', ...더 }), ...(몸 ? { body: JSON.stringify(몸) } : {}) });
+    const r = await 재시도보내기((t) => fetchImpl(url, { method: 방법, redirect: 'error', signal: AbortSignal.timeout(60000), headers: 머리(t, { 'content-type': 'application/json', ...더 }), ...(몸 ? { body: JSON.stringify(몸) } : {}) }));
     const t = await r.text();
     let j; try { j = JSON.parse(t); } catch { j = { _raw: t.slice(0, 300) }; }
     return { ok: r.ok, 코드: r.status, j, r };
@@ -400,11 +508,11 @@ export function GCS클라이언트({ tok, fetchImpl = fetch }) {
       const 실제크기 = fs.fstatSync(fd).size;
       if (실제크기 !== 크기) throw new Error(`올리기 전 크기가 다르다(예상 ${크기} · 실제 ${실제크기})`);
       const q = new URLSearchParams({ uploadType: 'resumable', name: 객체 });
-      const 시작 = await fetchImpl(`https://storage.googleapis.com/upload/storage/v1/b/${BUCKET}/o?${q}`, {
+      const 시작 = await 재시도보내기((t) => fetchImpl(`https://storage.googleapis.com/upload/storage/v1/b/${BUCKET}/o?${q}`, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60000),
-        headers: 머리({ 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': 'application/octet-stream', 'x-upload-content-length': String(크기) }),
+        headers: 머리(t, { 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': 'application/octet-stream', 'x-upload-content-length': String(크기) }),
         body: JSON.stringify({ name: 객체, contentType: 'application/octet-stream', md5Hash: md5, metadata: { 'synk-format': 'SYNK-ENC-1', 'synk-local-md5': md5 } }),
-      });
+      }));
       const 자리 = 시작.headers.get('location');
       if (!시작.ok || !자리) throw new Error(`올리기 시작 실패 ${시작.status}`);
       if (!자리.startsWith('https://storage.googleapis.com/')) throw new Error('올리기 자리가 GCS가 아니다');
@@ -491,12 +599,13 @@ export async function 백업실행({ gcs, 원본들, 접두사 = 기본접두사
 }
 
 async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리보기, 영수증경로, 캐시파일, 지금, 기록 }) {
+  const 시작시각 = 지금().toISOString(); // 버킷 확인 · 목록 · md5 계산보다 먼저 찍는다(앞 단계도 회차 시간이다)
   await 버킷보안확인(gcs);
   // 원격 목록과 캐시를 먼저 불러, 지난 회차에 끝낸 파일은 수집에서 열지 않게 한다.
   const 원격 = await gcs.목록(접두사);
   const 캐시 = md5캐시({ 파일: 캐시파일 });
   const 모음 = 수집({ 원본들, 접두사, 최대바이트: 최대파일MB * 1024 * 1024, 원격, 캐시 });
-  const 영수증 = { schema: 스키마, ranAt: 지금().toISOString(), bucket: BUCKET, prefix: 접두사, ok: true, uploaded: 0, skipped: 0, failed: 0,
+  const 영수증 = { schema: 스키마, ranAt: 시작시각, startedAt: 시작시각, bucket: BUCKET, prefix: 접두사, ok: true, uploaded: 0, skipped: 0, failed: 0,
     rejected: 모음.거절.length, tooLarge: 모음.큰것.length, maxFileMB: 최대파일MB, duplicates: 모음.중복, totalBytes: 0, errors: [] };
   for (const x of 모음.거절) { 영수증.failed++; 영수증.errors.push(`거절 ${x.경로}: ${x.까닭}`); }
   for (const x of 모음.큰것) {
@@ -519,6 +628,7 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
     영수증.planned = 계획.length;
     영수증.plannedBytes = 계획.reduce((s, p) => s + p.크기, 0);
     영수증.ok = 영수증.failed === 0 && 영수증.tooLarge === 0;
+    영수증.ranAt = 지금().toISOString();
     return 영수증;
   }
   for (const p of 계획) {
@@ -535,11 +645,12 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
   }
   영수증.ok = 영수증.failed === 0 && 영수증.tooLarge === 0;
   영수증.errors = 영수증.errors.slice(0, 50);
+  영수증.ranAt = 지금().toISOString(); // 실제로 끝난 때(첫 회차는 md5 계산 · 업로드에 몇 시간이 걸린다)
   원자쓰기(영수증경로, 영수증);
   return 영수증;
 }
 
-/** CLI 본문. deps는 시험용({ 토큰, gcs만들기, 영수증경로, 캐시파일, 기본, 기록 }). */
+/** CLI 본문. deps는 시험용({ 토큰, gcs만들기, fetchImpl, 영수증경로, 캐시파일, 기본, 기록 }). */
 export async function main(argv, deps = {}) {
   const 인자 = 인자파싱(argv);
   const 실제회차 = !인자.버킷준비 && !인자.점검 && !인자.미리보기;
@@ -555,8 +666,9 @@ export async function main(argv, deps = {}) {
 
 async function main본문(인자, deps) {
   const 기록 = deps.기록 || ((m) => console.log(m));
-  const tok = await (deps.토큰 || 토큰)();
-  const gcs = (deps.gcs만들기 || ((t) => GCS클라이언트({ tok: t })))(tok);
+  const 토큰함수 = deps.토큰 || 토큰;
+  const tok = await 토큰함수();
+  const gcs = (deps.gcs만들기 || ((t, 더) => GCS클라이언트({ tok: t, ...더, ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}) })))(tok, { 토큰얻기: () => 토큰함수() });
   if (인자.버킷준비) {
     const b = await 버킷준비(gcs);
     기록(`버킷 준비 끝: gs://${b.name} · ${b.location} · 공개 차단 ${b.iamConfiguration.publicAccessPrevention} · 균일 접근 · 버전 관리 · 수명주기 30일/5세대`);

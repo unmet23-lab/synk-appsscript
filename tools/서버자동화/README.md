@@ -41,7 +41,7 @@ PC가 켜져 있어야만 돌던 운영 자동화를 자동화 노드 `synk-auto
 | synk-ops-path-diff | 03:20 · 15:20 | 18:20 · 06:20 | synk-ops | telegram.env | SYNK PATH 원문 대조 |
 | synk-ops-path-expiry | 10:40 | 01:40 | synk-ops | telegram.env | SYNK PATH 유학 자료 확인 |
 | synk-ops-contest-alert | 매시 :05 · :35 | 매시 :05 · :35 | synk-ops | telegram.env | SYNK 공모 알림 회차 |
-| synk-ops-contest-elig | 06:15 · 13:10 | 21:15 · 04:10 | synk-argon-ultra | — | SYNK 공모 자격 확인 |
+| synk-ops-contest-elig | 06:15 · 12:10 · 17:10 · 22:10 | 21:15 · 03:10 · 08:10 · 13:10 | synk-argon-ultra | — | SYNK 공모 자격 확인 |
 | synk-ops-contest-map | 09:30 · 15:30 · 21:00 | 00:30 · 06:30 · 12:00 | synk-ops | — | SYNK 공모 지도 |
 | synk-ops-opensource-collect | 07:35(3일 간격) | 22:35 | synk-argon-ultra | — | SYNK 오픈소스 조사 |
 | synk-ops-opensource-upload | 08:30 · 09:00 | 23:30 · 00:00 | synk-ops | workspace.json · telegram.env | (조사의 올리기 · 알림 몫) |

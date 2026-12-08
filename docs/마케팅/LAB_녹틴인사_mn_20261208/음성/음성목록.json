@@ -1,0 +1,42 @@
+[
+  {
+    "id": "C01_taehyuk",
+    "voice": "Charon",
+    "lang": "mn-MN",
+    "durTrim": 1.991,
+    "durPad": 2.691,
+    "text": "Сайн байна уу? Бид Ноктин байна."
+  },
+  {
+    "id": "C02_kyle",
+    "voice": "Enceladus",
+    "lang": "mn-MN",
+    "durTrim": 2.94,
+    "durPad": 3.64,
+    "text": "Өнөөдрөөс энд хамтдаа жинхэнэ солонгос хэл сурцгаая."
+  },
+  {
+    "id": "C03_jayden",
+    "voice": "Orus",
+    "lang": "mn-MN",
+    "durTrim": 3.064,
+    "durPad": 3.764,
+    "text": "Солонгост өдөр бүр хэрэглэдэг гоё хэллэгүүдийг хуваалцъя."
+  },
+  {
+    "id": "C04_doha",
+    "voice": "Umbriel",
+    "lang": "mn-MN",
+    "durTrim": 3.934,
+    "durPad": 4.634,
+    "text": "Цаашдаа бидэнтэй хамт байгаарай, баярлалаа."
+  },
+  {
+    "id": "C05_taehyuk_outro",
+    "voice": "Charon",
+    "lang": "mn-MN",
+    "durTrim": 2.79,
+    "durPad": 3.49,
+    "text": "Бидний анхны хичээл дээр уулзъя. Хүлээж байя!"
+  }
+]

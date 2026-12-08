@@ -5,12 +5,13 @@
 // GD1(v3): 판 번호는 1을 지켜 구판 회사 서버로 되돌려도 끊기지 않게 하고, 새 기능(광고 머리 · 영어 머리)은 protocol · capabilities로 알린다.
 var RELAY_VERSION = 1;
 var RELAY_PROTOCOL = 2;
-var RELAY_CAPABILITIES = ['ad-kr', 'en', 'ad-en'];
+// 고객응대관 고정 접수 확인 메일 머리 「[SYNK] 」(12-07, Wave 3C)는 SUBJECT_HEADS에서 받고 capabilities에 'cs-receipt'로 알린다.
+var RELAY_CAPABILITIES = ['ad-kr', 'en', 'ad-en', 'cs-receipt'];
 var SENDER_NAME = 'SYNK PULSE';
 var REPLY_TO = 'hello@synk.im';
 // 제목 머리(판 2): 한국어 〔SYNK PULSE〕 · 영어 [SYNK PULSE], 광고성 메일(정보통신망법 제50조 제4항)은 그 앞에 「(광고) 」 · 「[Ad] 」 — 회사 서버의 후속 안내(12-07).
 // 국내로 보내는 광고 메일은 영어 메일도 「(광고) 」로 시작한다(정보통신망법 시행령 별표 6 — GD2 v3). 「[Ad] 」는 앞 판 호환.
-var SUBJECT_HEADS = ['〔SYNK PULSE〕', '(광고) 〔SYNK PULSE〕', '[SYNK PULSE]', '(광고) [SYNK PULSE]', '[Ad] [SYNK PULSE]'];
+var SUBJECT_HEADS = ['〔SYNK PULSE〕', '(광고) 〔SYNK PULSE〕', '[SYNK PULSE]', '(광고) [SYNK PULSE]', '[Ad] [SYNK PULSE]', '[SYNK] '];
 var DAILY_CAP = 200;
 var SKEW_MS = 10 * 60 * 1000;
 var KEEP_MS = 7 * 24 * 3600 * 1000;

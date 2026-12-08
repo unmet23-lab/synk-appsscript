@@ -1,6 +1,19 @@
 // SYNK 1호 도서 상점(synk.im/ai/book/) 화면 문구.
 // COPY는 네온 확정 문구표 그대로다. 한 글자도 고치지 않는다(app.test.js가 문구표와 1:1로 견준다).
 // UI는 문구표에 없는 보조 문구(오류 안내, 닫기, 복사 같은 단추 이름, 아래쪽 차례와 책 정보)다.
+// LOCALE은 화면 문구가 아니라 언어판 설정이다(copy_en.mjs · copy_mn.mjs와 같은 꼴).
+
+export const LOCALE = Object.freeze({
+  lang: 'ko',
+  currency: 'KRW',
+  bookId: 'ai-manual-v1',
+  canonical: 'https://synk.im/ai/book/',
+  coverAsset: 'assets/book_obsidian.webp',
+  showTaxSplit: true,
+  showProof: true,
+  titleEm: '바이브 코딩',
+  promiseBr: '차리고,',
+});
 
 export const COPY = Object.freeze({
   logo: 'SYNK',

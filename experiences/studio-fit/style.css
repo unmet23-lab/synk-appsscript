@@ -377,3 +377,10 @@ header.top { display: flex; align-items: center; justify-content: space-between;
   .pick-layout { grid-template-columns: 384px minmax(0, 620px); }
   .pick-intro h1 { font-size: 34px; line-height: 1.24; letter-spacing: -.04em; }
 }
+
+/* 60초 통합 진단으로 돌아가는 조용한 글 링크 한 줄 */
+.diag-back { margin: 14px 0 0; font: 600 13px/1.6 var(--sans); }
+.diag-back a { color: var(--ink); border-bottom: 1px solid var(--hair); padding-bottom: 1px; }
+.diag-back a:hover { border-bottom-color: var(--ink); }
+.diag-back p { margin: 0; }
+.diag-back .diag-note { margin: 0 0 6px; font-weight: 500; color: var(--ink); }

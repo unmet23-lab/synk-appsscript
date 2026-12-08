@@ -862,10 +862,12 @@ const 새본질문서 = `# 2줄기 본질
 - 모을 인정 지표: 에피 어워드 수상작, AI SaaS 고전환 퍼널(리드 마그넷, 이메일 온보딩) 사례, GEO · 프로그래매틱 SEO 사례.
 `;
 
-test('Wave 1 브리지: 인자는 신 6키도 받고 기본 목록은 옛 4키 그대로다', () => {
-  assert.deepEqual([...수.부서들], ['LAB', 'SHIFT', 'PULSE', 'PATH'], '기본 목록은 Wave 2 전까지 4키');
+test('Wave 2A: 기본 목록은 부서 정본의 6영문 키이고, 옛 4키도 호환 브리지로 받는다', () => {
+  assert.deepEqual([...수.부서들], ['ARTIST', 'CONTENTS', 'ACADEMY', 'LIFE', 'MARKETING', 'SHIFT'], '기본 목록은 Wave 2A부터 6키');
+  assert.deepEqual([...수.부서들], [...require('../tools/lib/부서정의.cjs').부서들], '부서 정본 하나를 본다');
   assert.deepEqual([...수.신부서들], ['ARTIST', 'CONTENTS', 'ACADEMY', 'LIFE', 'MARKETING', 'SHIFT']);
-  for (const 키 of [...수.부서들, ...수.신부서들]) assert.equal(수.인자([키.toLowerCase()]).부서, 키);
+  assert.deepEqual([...수.옛부서들], ['LAB', 'SHIFT', 'PULSE', 'PATH']);
+  for (const 키 of [...수.부서들, ...수.옛부서들]) assert.equal(수.인자([키.toLowerCase()]).부서, 키);
   assert.throws(() => 수.인자(['EDU']), /부서/);
 });
 

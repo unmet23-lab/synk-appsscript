@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SYNK PULSE · 로스터 개편 시안 v4</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<link rel="preload" href="./fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/NotoSerifKR-300.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/SYNKLatin-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body data-view="studio">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+
+<header class="top">
+  <p class="top-brand"><b>SYNK PULSE</b><span>로스터 개편 시안</span></p>
+  <div class="top-tabs jelly-bar" role="tablist" aria-label="시안 화면 고르기"><span class="jelly" aria-hidden="true"></span><button type="button" role="tab" id="tab-studio" data-view="studio" aria-controls="view-studio" aria-selected="true">광고 페이지 연출 구역</button><button type="button" role="tab" id="tab-casting" data-view="casting" aria-controls="view-casting" aria-selected="false" tabindex="-1">새 캐스팅북</button><button type="button" role="tab" id="tab-compare" data-view="compare" aria-controls="view-compare" aria-selected="false" tabindex="-1">전후 비교 · 참고</button></div>
+</header>
+
+<main id="main">
+
+<!-- ═════════ 뷰 1: 광고 페이지 연출 구역 — 하늘 단일 바탕, 박스 0 · 그림자 0 · 사진 0px ═════════ -->
+<section class="view v-studio" id="view-studio" data-view="studio" role="tabpanel" aria-labelledby="tab-studio">
+  <div class="s-wrap">
+
+    <!-- 1) 연출 크레딧 -->
+    <header class="credit" aria-labelledby="credit-title">
+      <p class="tag credit-tag">연출</p>
+      <h2 class="credit-h" id="credit-title">한국 엔터테인먼트 산업 현장에서 10년,<br>그 눈으로 아티스트와 캐릭터를 연출합니다</h2>
+      <figure class="credit-dir">
+        <img src="./img/yuho-context.webp" width="1000" height="1241" alt="작업실 믹싱 데스크 앞에서 헤드폰을 쓴 유호">
+        <figcaption>
+          <p class="dir-name">유호 <small>SYNK 대표 · 총괄 연출</small></p>
+          <p class="dir-line">기획부터 시선, 표정, 호흡까지 직접 디렉팅합니다.</p>
+        </figcaption>
+      </figure>
+      <ul class="cv">
+        <li><b>2026 당선</b><span>서울로미디어캔버스 단편 애니메이션 공모 「다리가 기억하는 것」</span></li>
+        <li><b>넷플릭스</b><span>「보라! 데보라」 1화 오프닝 시퀀스</span></li>
+        <li><b>tvN</b><span>「코미디빅리그」 코너</span></li>
+        <li><b>웹드라마</b><span>「알바왕 98과 99사이」 주연, 페이스북 조회수 1,000만 회</span></li>
+      </ul>
+    </header>
+
+    <!-- 2) 살아있는 대형 로스터 무대 -->
+    <section class="roster" aria-labelledby="roster-title">
+      <div class="roster-head">
+        <div>
+          <p class="lab">SYNK ROSTER · 01 — 02</p>
+          <h3 class="roster-h" id="roster-title">소속 아티스트와 오리지널 캐릭터</h3>
+        </div>
+        <p class="roster-p">팀 활동은 물론 멤버별 단독 화보와 글로벌 광고, 라디오 진행까지 이어지며, 새로운 오리지널 캐릭터가 차례로 합류합니다.</p>
+      </div>
+
+      <div class="live-stage" id="live-stage" aria-live="polite">
+        <div class="stage-pics">
+          <img class="stage-ph" data-item="opalin" src="./img/opalin-group-1.webp" width="1400" height="781" alt="오팔린 네 멤버 단체 화보" style="object-position:50% 20%">
+          <img class="stage-ph is-on" data-item="swell" src="./img/swell-group-1.webp" width="1400" height="788" alt="스웰 네 멤버 단체 화보" style="object-position:50% 20%">
+          <img class="stage-ph" data-item="noctin" src="./img/noctin-group-1.webp" width="1400" height="788" alt="녹틴 네 멤버 단체 화보" style="object-position:50% 20%">
+          <img class="stage-ph" data-item="mongle" src="./img/mongle-studio-169.webp" width="1400" height="788" alt="자연광 스튜디오의 돌 받침 위에 놓인 산호색 펠트 캐릭터 몽글" style="object-position:55% 45%">
+          <span class="stage-scrim" aria-hidden="true"></span>
+        </div>
+        <div class="stage-caps">
+          <div class="stage-cap" data-item="opalin">
+            <div class="cap-id">
+              <img class="cap-logo" src="./img/logo-OPALIN.webp" width="1400" height="334" alt="OPALIN">
+              <p class="cap-one">네 파장이 한 빛으로 모이는 오팔 세계관</p>
+              <p class="cap-sub">윤슬 · 로하 · 새봄 · 해인 <em>리뉴얼 시안 준비 중 · 기존 화보 기준</em></p>
+            </div>
+            <button type="button" class="cap-go" data-team="opalin">멤버 화보 보기 <span aria-hidden="true">→</span></button>
+          </div>
+          <div class="stage-cap is-on" data-item="swell">
+            <div class="cap-id">
+              <img class="cap-logo" src="./img/logo-SWELL.webp" width="2284" height="700" alt="SWELL">
+              <p class="cap-one">청량한 햇살과 자유로운 에너지를 담은 영 팝 크루</p>
+              <p class="cap-sub">노아 · 시우 · 재윤 · 유찬</p>
+            </div>
+            <button type="button" class="cap-go" data-team="swell">멤버 화보 보기 <span aria-hidden="true">→</span></button>
+          </div>
+          <div class="stage-cap" data-item="noctin">
+            <div class="cap-id">
+              <img class="cap-logo" src="./img/logo-NOCTIN.webp" width="2222" height="482" alt="NOCTIN">
+              <p class="cap-one">깊은 밤의 푸른 빛을 입은 하이패션 퍼포먼스 팀</p>
+              <p class="cap-sub">태혁 · 카일 · 제이든 · 도하</p>
+            </div>
+            <button type="button" class="cap-go" data-team="noctin">멤버 화보 보기 <span aria-hidden="true">→</span></button>
+          </div>
+          <div class="stage-cap" data-item="mongle">
+            <div class="cap-id">
+              <p class="cap-title">MONGLE</p>
+              <p class="cap-one">손으로 만질 듯한 펠트 감성의 SYNK 대표 캐릭터</p>
+              <p class="cap-sub">오리지널 캐릭터 · 동물 스타와 새 IP 합류 예정</p>
+            </div>
+            <button type="button" class="cap-go" data-go="casting" data-target="c-character">캐릭터 상세 보기 <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-index" role="tablist" aria-label="로스터 무대 고르기">
+        <button type="button" role="tab" data-item="opalin" aria-selected="false" aria-controls="live-stage" tabindex="-1"><span class="num">01</span><b>OPALIN</b><span class="k">걸그룹 4인조</span></button>
+        <button type="button" role="tab" data-item="swell" aria-selected="true" aria-controls="live-stage"><span class="num">02</span><b>SWELL</b><span class="k">보이그룹 4인조</span></button>
+        <button type="button" role="tab" data-item="noctin" aria-selected="false" aria-controls="live-stage" tabindex="-1"><span class="num">03</span><b>NOCTIN</b><span class="k">보이그룹 4인조</span></button>
+        <button type="button" role="tab" data-item="mongle" aria-selected="false" aria-controls="live-stage" tabindex="-1"><span class="num">04</span><b>MONGLE</b><span class="k">오리지널 캐릭터</span></button>
+      </div>
+    </section>
+
+    <!-- 3) 브랜드 맞춤 전속 제작 -->
+    <section class="bes" aria-labelledby="bes-title">
+      <div class="bes-l">
+        <p class="lab"><span class="num">03</span> / 브랜드 맞춤 전속 제작</p>
+        <h3 class="bes-h" id="bes-title">우리 브랜드만의<br>전용 모델과 마스코트</h3>
+        <p class="bes-p">소속 아티스트와 협업하는 것은 물론, 다른 브랜드에는 절대 출연하지 않는 귀사만의 독점 얼굴과 캐릭터를 처음부터 제작합니다.</p>
+        <button type="button" class="btn" data-go="casting" data-target="c-bespoke">맞춤 제작 자세히 보기 <span aria-hidden="true">→</span></button>
+      </div>
+      <div class="bes-r">
+        <ol class="bes-list">
+          <li><span class="num">01</span><b>브랜드 전용 AI 모델</b><p>브랜드 분위기에 맞춰 얼굴부터 새로 만들고 독점으로 사용합니다.</p></li>
+          <li><span class="num">02</span><b>가게 전용 마스코트</b><p>숏폼 영상부터 상세페이지, 패키지까지 이어 쓰는 대표 캐릭터를 만듭니다.</p></li>
+          <li><span class="num">03</span><b>대표·직원 디지털 모델</b><p>본인 동의를 받아 매번 촬영장에 서지 않아도 같은 얼굴로 콘텐츠를 이어 갑니다.</p></li>
+        </ol>
+        <p class="bes-gain">한 번 승인한 모델은 내 광고 방에 보관되어, 다음 신제품 광고에서도 같은 얼굴과 캐릭터로 이어 갈 수 있습니다.</p>
+      </div>
+    </section>
+
+    <p class="s-end"><button type="button" class="link" data-go="casting">SYNK 아티스트와 캐릭터 전체 보기 <span aria-hidden="true">→</span></button></p>
+  </div>
+</section>
+
+<!-- ═════════ 뷰 2: 새 캐스팅북 — 순백 스위스 룩북, 좌측 고정 레일 + 우측 본문 ═════════ -->
+<section class="view v-casting" id="view-casting" data-view="casting" role="tabpanel" aria-labelledby="tab-casting" data-filter="all" hidden>
+  <div class="c-wrap">
+
+    <nav class="c-rail" aria-label="캐스팅북 목차">
+      <p class="c-mark">SYNK ROSTER<sup>3축</sup></p>
+      <div class="c-grp">
+        <p class="c-grp-k">VIRTUAL IDOL</p>
+        <button type="button" class="c-rl" data-rail="idol" data-team="opalin">OPALIN</button>
+        <button type="button" class="c-rl" data-rail="idol" data-team="swell">SWELL</button>
+        <button type="button" class="c-rl" data-rail="idol" data-team="noctin">NOCTIN</button>
+      </div>
+      <div class="c-grp">
+        <p class="c-grp-k">CHARACTER</p>
+        <button type="button" class="c-rl" data-rail="character" data-target="c-character">MONGLE</button>
+        <button type="button" class="c-rl" data-rail="character" data-target="c-character">NEXT IP</button>
+      </div>
+      <div class="c-grp">
+        <p class="c-grp-k">BESPOKE</p>
+        <button type="button" class="c-rl" data-rail="bespoke" data-target="c-bespoke">브랜드 맞춤 제작</button>
+      </div>
+      <div class="c-grp">
+        <p class="c-grp-k">INFO</p>
+        <button type="button" class="c-rl" data-rail="guide" data-target="c-guide">이용 안내</button>
+      </div>
+      <p class="c-rail-note">평범한 스톡 모델 대신, SYNK가 직접 키우는 아티스트와 캐릭터, 그리고 귀사만을 위한 전용 모델로 광고를 만듭니다.</p>
+    </nav>
+
+    <div class="c-main">
+      <div class="c-mhead">
+        <p class="c-mark">SYNK ROSTER<sup>3축</sup></p>
+        <div class="jelly-bar c-filter" role="group" aria-label="로스터 거르기"><span class="jelly" aria-hidden="true"></span><button type="button" data-v="all" aria-pressed="true">전체</button><button type="button" data-v="idol" aria-pressed="false">버추얼 아이돌</button><button type="button" data-v="character" aria-pressed="false">오리지널 캐릭터</button><button type="button" data-v="bespoke" aria-pressed="false">브랜드 맞춤 제작</button></div>
+      </div>
+
+      <!-- 1: 버추얼 아이돌 -->
+      <section class="c-sec c-idol" id="c-idol" data-cat="idol" aria-labelledby="c-idol-title">
+        <h3 class="sr" id="c-idol-title">버추얼 아이돌</h3>
+        <div class="c-switch">
+          <div class="c-teams" role="group" aria-label="팀 고르기">
+            <button type="button" class="c-team" data-team="opalin" aria-pressed="false">OPALIN</button>
+            <button type="button" class="c-team" data-team="swell" aria-pressed="true">SWELL</button>
+            <button type="button" class="c-team" data-team="noctin" aria-pressed="false">NOCTIN</button>
+          </div>
+          <div class="jelly-bar shot-pick" role="group" aria-label="단체 화보 고르기"><span class="jelly" aria-hidden="true"></span><button type="button" data-v="1" aria-pressed="true">화보 1</button><button type="button" data-v="2" aria-pressed="false">화보 2</button></div>
+        </div>
+
+        <div class="c-stage" aria-live="polite">
+          <div class="c-stage-pic">
+            <img id="td-group" src="./img/swell-group-1.webp" width="1400" height="788" alt="스웰 단체 화보 1">
+            <span class="stage-scrim" aria-hidden="true"></span>
+          </div>
+          <div class="c-stage-id">
+            <img id="td-logo" class="cap-logo" src="./img/logo-SWELL.webp" width="2284" height="700" alt="SWELL">
+            <p><b id="td-ko">스웰</b><span id="td-concept">청량한 햇살과 자유로운 에너지를 담은 영 팝 크루</span></p>
+          </div>
+        </div>
+        <p class="c-note" id="td-note" hidden>리뉴얼 시안 준비 중이며 현재 기존 화보로 구성했습니다.</p>
+        <ul class="c-members" id="td-members"></ul>
+      </section>
+
+      <!-- 2: 오리지널 캐릭터 -->
+      <section class="c-sec c-char" id="c-character" data-cat="character" aria-labelledby="c-char-title">
+        <div class="c-sec-head">
+          <h3 class="c-h" id="c-char-title">오리지널 캐릭터</h3>
+          <p class="c-k">MONGLE · NEXT IP</p>
+        </div>
+        <div class="c-char-grid">
+          <figure class="c-fig">
+            <img class="c-fig-169" src="./img/mongle-studio-169.webp" width="1400" height="788" alt="자연광 스튜디오의 돌 받침 위에 놓인 산호색 펠트 캐릭터 몽글">
+            <figcaption>
+              <h4 class="c-name">몽글 <span>MONGLE</span></h4>
+              <p class="c-desc">따뜻한 펠트 질감과 친근한 표정으로 사랑받는 SYNK의 대표 캐릭터입니다. 교육, 리빙, 식음료, 굿즈 협업에 잘 맞습니다.</p>
+            </figcaption>
+          </figure>
+          <div class="c-next-ip">
+            <p class="c-next-k">NEXT ORIGINAL IP</p>
+            <h4 class="c-name">다음 오리지널 캐릭터 준비 중</h4>
+            <p class="c-desc">고양이와 동물 스타를 포함해, 웃음과 친근함을 주는 새로운 오리지널 캐릭터를 차례로 더해 갑니다.</p>
+            <ul class="c-next-list">
+              <li><b>01</b><span>동물 스타 IP (기획 중)</span></li>
+              <li><b>02</b><span>시즌별 새 캐릭터 추가 예정</span></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3: 브랜드 맞춤 전속 제작 -->
+      <section class="c-sec c-bes" id="c-bespoke" data-cat="bespoke" aria-labelledby="c-bes-title">
+        <div class="c-sec-head">
+          <h3 class="c-h" id="c-bes-title">브랜드 맞춤 전속 제작</h3>
+          <p class="c-lede">다른 브랜드와 겹치지 않는 귀사만의 얼굴이나 가게 마스코트를 처음부터 설계하고, 승인된 모델은 내 광고 방에서 다음 광고에도 계속 다시 씁니다.</p>
+        </div>
+        <div class="jelly-bar bes-pick" role="tablist" aria-label="맞춤 제작 유형 고르기"><span class="jelly" aria-hidden="true"></span><button type="button" role="tab" id="bt-1" aria-controls="bp-1" aria-selected="true">브랜드 전용 AI 모델</button><button type="button" role="tab" id="bt-2" aria-controls="bp-2" aria-selected="false" tabindex="-1">가게 전용 마스코트</button><button type="button" role="tab" id="bt-3" aria-controls="bp-3" aria-selected="false" tabindex="-1">대표·직원 디지털 모델</button></div>
+        <div class="c-bes-panel" role="tabpanel" id="bp-1" aria-labelledby="bt-1">
+          <dl class="c-dl">
+            <div><dt>한 줄 요약</dt><dd>우리 브랜드의 분위기에 맞춰 얼굴부터 새로 만들고, 다른 브랜드 광고에는 절대 출연시키지 않는 독점 모델입니다.</dd></div>
+            <div><dt>잘 맞는 곳</dt><dd>뷰티, 패션, 건강식품, D2C 브랜드처럼 일관된 전속 모델이 필요한 곳</dd></div>
+            <div><dt>권리 범위</dt><dd>계약 범위 안에서 귀사 브랜드에만 독점 사용하며, SYNK 자체 콘텐츠나 타사 광고에 쓰지 않습니다.</dd></div>
+          </dl>
+        </div>
+        <div class="c-bes-panel" role="tabpanel" id="bp-2" aria-labelledby="bt-2" hidden>
+          <dl class="c-dl">
+            <div><dt>한 줄 요약</dt><dd>몽글처럼 사랑받는 우리 가게만의 3D, 펠트, 일러스트 캐릭터를 만들어 숏폼과 상세페이지, 패키지까지 하나로 이어 갑니다.</dd></div>
+            <div><dt>잘 맞는 곳</dt><dd>카페, 음식점, 로컬 브랜드, 펫샵, 온라인 스토어처럼 친근한 상징이 필요한 곳</dd></div>
+            <div><dt>권리 범위</dt><dd>제작된 마스코트와 기준 시트는 고객사 전용 자산으로 분리 보관합니다.</dd></div>
+          </dl>
+        </div>
+        <div class="c-bes-panel" role="tabpanel" id="bp-3" aria-labelledby="bt-3" hidden>
+          <dl class="c-dl">
+            <div><dt>한 줄 요약</dt><dd>본인 동의를 받아 대표님이나 직원 얼굴로 제작해, 매번 촬영장에 서지 않아도 같은 얼굴로 꾸준히 광고와 숏폼을 이어 갑니다.</dd></div>
+            <div><dt>잘 맞는 곳</dt><dd>대표님이 직접 신뢰를 주는 전문 서비스, 교육, 병원, B2B 기업</dd></div>
+            <div><dt>권리 범위</dt><dd>당사자의 명시적 동의와 계약서에 정한 용도 안에서만 사용하며, 요청 시 즉시 삭제합니다.</dd></div>
+          </dl>
+        </div>
+        <h4 class="c-sub">공통 진행 순서</h4>
+        <ol class="c-steps">
+          <li><span class="num">01</span><b>방향 확인</b><p>브랜드 분위기와 올릴 채널, 원하는 인상을 함께 정리합니다.</p></li>
+          <li><span class="num">02</span><b>기준 시안 확정</b><p>얼굴이나 캐릭터 시안을 먼저 확인하고 마음에 들 때까지 다듬습니다.</p></li>
+          <li><span class="num">03</span><b>내 광고 방 등록</b><p>승인한 전용 모델을 귀사 전용 광고 방에 안전하게 보관합니다.</p></li>
+          <li><span class="num">04</span><b>시리즈 재사용</b><p>다음 신제품이나 시즌 광고에서도 같은 얼굴과 캐릭터로 바로 제작합니다.</p></li>
+        </ol>
+      </section>
+
+      <!-- 4: 이용 안내 -->
+      <section class="c-sec c-guide" id="c-guide" aria-labelledby="c-guide-title">
+        <div class="c-sec-head">
+          <h3 class="c-h" id="c-guide-title">이용 안내</h3>
+        </div>
+        <ul class="c-guide-list">
+          <li><b>가상인물 표시 안내</b><p>광고 영상과 글에는 관련 지침에 맞춰 가상인물 표시 문구와 위치를 함께 확인해 드립니다.</p></li>
+          <li><b>얼굴 일관성과 권리</b><p>소속 아티스트와 캐릭터는 비독점 협업으로 진행하며, 브랜드 독점이 필요할 때는 전용 모델을 새로 제작합니다.</p></li>
+          <li><b>목소리와 다국어</b><p>목소리는 장면과 언어에 맞춰 연출하며, 시안 단계에서 직접 듣고 확인하실 수 있습니다.</p></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 뷰 3: 전후 비교 · 참고 ═════════ -->
+<section class="view v-compare" id="view-compare" data-view="compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+  <div class="s-wrap">
+    <p class="tag">전후 비교 · 참고</p>
+    <div class="cmp">
+      <article class="cmp-col" aria-labelledby="cmp-b">
+        <h2 class="cmp-h" id="cmp-b">변경 전 · 기존 화면</h2>
+        <figure class="cmp-shot"><img src="./img/before-capture.jpg" width="1024" height="449" alt="기존 광고 페이지 연출 구역 캡처: 대표 이력 네 줄 아래 일반 AI 모델 열두 명의 증명사진이 한 줄로 놓인 화면"></figure>
+        <ul class="cmp-list">
+          <li>일반 스톡 모델 12명의 증명사진이 나란히 놓여 흔한 AI 모델 대행사처럼 보였습니다.</li>
+          <li>SYNK가 직접 키우는 버추얼 아이돌과 오리지널 캐릭터의 존재감이 드러나지 않았습니다.</li>
+          <li>고객사만을 위한 전용 모델과 가게 마스코트 맞춤 제작 제안이 빠져 있었습니다.</li>
+        </ul>
+      </article>
+      <article class="cmp-col" aria-labelledby="cmp-a">
+        <h2 class="cmp-h" id="cmp-a">변경 후 · 3축 로스터와 상단 연출 크레딧</h2>
+        <ol class="cmp-list">
+          <li>일반 스톡 모델 12명과 마린, 까몽을 전면에서 정리하고, 대표 프로필은 모델 목록 대신 상단 연출 크레딧으로 올렸습니다.</li>
+          <li>오팔린, 스웰, 녹틴의 팀 로고와 단체 화보를 로스터 첫 줄에 두고 멤버 단독과 글로벌 겸업까지 담았습니다.</li>
+          <li>몽글을 간판 캐릭터로 두고 동물 스타와 새 오리지널 IP를 차례로 더할 수 있는 확장 구조로 바꿨습니다.</li>
+          <li>브랜드 전용 AI 모델, 가게 마스코트, 대표 기반 디지털 모델의 맞춤 전속 제작 카드를 신설했습니다.</li>
+        </ol>
+        <div class="cmp-go">
+          <button type="button" class="btn" data-go="studio">광고 페이지 연출 구역 보기 <span aria-hidden="true">→</span></button>
+          <button type="button" class="btn line" data-go="casting">새 캐스팅북 보기 <span aria-hidden="true">→</span></button>
+        </div>
+      </article>
+    </div>
+
+    <section class="ref" aria-labelledby="ref-title">
+      <h3 class="ref-h" id="ref-title">이번 시안에 적용한 디자인 레퍼런스 · 2026-12-08 실측</h3>
+      <ul class="ref-list">
+        <li><b>DIVISION</b><span>TimesNow 84px w300 · 풀블리드 시네마 무대</span><p>이름 인덱스에 올리면 거대 무대가 즉시 바뀌는 살아있는 로스터</p></li>
+        <li><b>THEBLACKLABEL</b><span>단일 대형 아티스트 무대 · 절제된 인덱스</span><p>같은 크기 카드 나열 대신 고른 팀 하나를 화면 폭 전체로 세움</p></li>
+        <li><b>BUCK · ManvsMachine</b><span>각진 0px · 박스·그림자 0 · 비대칭 격자</span><p>벤토 카드와 3색 분할을 걷어내고 사진과 여백, 1px 선으로 통일</p></li>
+        <li><b>Riff Raff · Park Pictures</b><span>순백 바탕 · 좌측 고정 인덱스 레일 · 우측 룩북</span><p>새 캐스팅북의 좌측 고정 로스터 목차와 우측 각진 4열 멤버 격자</p></li>
+      </ul>
+    </section>
+  </div>
+</section>
+
+</main>
+<script src="./app.js" defer></script>
+</body>
+</html>

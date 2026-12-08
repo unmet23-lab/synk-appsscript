@@ -27,7 +27,7 @@ export const FINISHED_FILMS=Object.freeze([
     poster:'./assets/films/opalin-seethrough-poster-v1.webp',
     full:{src:'./assets/films/opalin-seethrough-v1.mp4',duration:k('3분 27초')},
     description:'AI 아이돌 오팔린의 뮤직비디오예요. 들판에 선 문 하나에서 시작해, AI라는 사실을 감추지 않겠다는 약속을 노래해요.', // i18n-skip
-    cast:'윤슬 · 로하 · 새봄 · 해인',origin:k('AI 아이돌 뮤직비디오'),finished:'2026년 11월', // i18n-skip
+    cast:'오팔린',origin:k('AI 아이돌 뮤직비디오'),finished:'2026년 11월', // i18n-skip
   },
   {
     id:'dodam-heavy',kind:'film',title:k('이 아이를 보냅니다'),featured:true,line:k('도담중공업 · 1분 1초'),

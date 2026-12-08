@@ -436,3 +436,32 @@
     gap: 2px;
   }
 }
+
+/* 창 등장(12-08 디테일 마감): 바탕은 옅게 깔리고, 창은 8px 아래 · 97%에서 또렷하게 안착하고, 서랍은 오른쪽에서 미끄러져 들어온다.
+   불러오는 창을 내용 창으로 갈아 끼울 때(workspace-jelly.js가 data-wj-swap을 단다)는 다시 움직이지 않는다. */
+.modal-backdrop {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: ws-backdrop-in 160ms ease-out both;
+}
+
+.modal {
+  animation: ws-modal-in 220ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.modal.drawer {
+  animation: ws-drawer-in 240ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.modal-backdrop[data-wj-swap],
+.modal-backdrop[data-wj-swap] .modal {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .modal,
+  .modal.drawer {
+    animation: none;
+  }
+}

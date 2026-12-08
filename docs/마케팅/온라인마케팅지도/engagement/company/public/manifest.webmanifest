@@ -7,7 +7,7 @@
   "start_url": "/?tab=messenger",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#FED027",
+  "theme_color": "#FED027",
   "icons": [{ "src": "/messenger-icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }]
 }

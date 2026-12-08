@@ -1,0 +1,521 @@
+{
+  "schemaVersion": 2,
+  "id": "trade-export-cinema-shift",
+  "notice": "체험 시안 | 2027년 2월 정식 출시 예정",
+  "room": {
+    "width": 3.2,
+    "height": 1.8,
+    "depth": 3.2,
+    "center": [
+      0,
+      1.42,
+      0
+    ]
+  },
+  "basePoster": "soyeon",
+  "posters": {
+    "soyeon": "assets/cinema/poster_soyeon.webp",
+    "minjae": "assets/cinema/poster_minjae.webp",
+    "ian": "assets/cinema/poster_ian.webp",
+    "yuna": "assets/cinema/poster_yuna.webp"
+  },
+  "walls": {
+    "front": "assets/cinema/poster_soyeon.webp",
+    "left": "assets/cinema/wall_left.webp",
+    "right": "assets/cinema/wall_right.webp",
+    "rear": "assets/cinema/wall_rear.webp"
+  },
+  "props": {
+    "erp": {
+      "u": 0.11,
+      "v": 0.585,
+      "w": 0.21,
+      "h": 0.42,
+      "label": "무역 ERP 모니터"
+    },
+    "docs": {
+      "u": 0.435,
+      "v": 0.895,
+      "w": 0.36,
+      "h": 0.14,
+      "label": "선적 서류"
+    },
+    "stamp": {
+      "u": 0.678,
+      "v": 0.855,
+      "w": 0.12,
+      "h": 0.15,
+      "label": "승인 도장"
+    },
+    "phone": {
+      "u": 0.87,
+      "v": 0.84,
+      "w": 0.16,
+      "h": 0.2,
+      "label": "사내 전화기"
+    }
+  },
+  "clips": {
+    "t01_orient": {
+      "src": "assets/cinema/t01_orient.mp4",
+      "poster": "soyeon",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "출근 첫날 환영해요. 책상 위 수출 서류랑 무역 ERP 먼저 확인해 보고, 오른쪽 전화기부터 한 번 눌러 볼까요?"
+    },
+    "t02_handover": {
+      "src": "assets/cinema/t02_handover.mp4",
+      "poster": "soyeon",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "좋아요. 마침 세 시 호치민 수출 건으로 강민재 대리가 오네요. 서류에 오타가 없는지 꼭 확인하고 승인해 주세요."
+    },
+    "t03_minjae_in": {
+      "src": "assets/cinema/t03_minjae_in.mp4",
+      "poster": "minjae",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "선배님, 큰일 났어요! 오늘 오후 세 시 호치민 수출 마감인데, 서류 확인하고 승인 도장 좀 빨리 찍어 주실 수 있을까요?"
+    },
+    "t03b_minjae_listen": {
+      "src": "assets/cinema/t03b_minjae_listen.mp4",
+      "poster": "minjae",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": ""
+    },
+    "c1_impatient": {
+      "src": "assets/cinema/c1_impatient.mp4",
+      "poster": "minjae",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "죄송한데, 세 시 마감까지 얼마 안 남았어요! 서류 확인 조금만 서둘러 주실 수 있을까요?"
+    },
+    "t03w_minjae_warn": {
+      "src": "assets/cinema/t03w_minjae_warn.mp4",
+      "poster": "minjae",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "어, 잠깐만요! 그 건은 회사 이름 철자가 틀린 건 아닌가요? 그대로 보내면 세관에서 묶여요. 다시 확인해 주세요!"
+    },
+    "t04_minjae_happy": {
+      "src": "assets/cinema/t04_minjae_happy.mp4",
+      "poster": "minjae",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "와, 오타까지 정확히 잡아 주셔서 살았습니다! 덕분에 마감 전에 베트남 수출 무사히 보냅니다. 정말 감사합니다!"
+    },
+    "c2_in": {
+      "src": "assets/cinema/c2_in.mp4",
+      "poster": "ian",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "저기요, 지난번 베트남 납품 물량이 이백 개나 빠져서 왔잖아요! 이번 주문까지 밀리면 거래처 바로 바꿉니다!"
+    },
+    "c2_listen": {
+      "src": "assets/cinema/c2_listen.mp4",
+      "poster": "ian",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": ""
+    },
+    "c2_impatient": {
+      "src": "assets/cinema/c2_impatient.mp4",
+      "poster": "ian",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "지금 제 말 듣고 계신 건가요? 본사 일정이 급하니까 해결 방안부터 빨리 말씀해 주세요."
+    },
+    "c2_happy": {
+      "src": "assets/cinema/c2_happy.mp4",
+      "poster": "ian",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "바로 사과하시고 항공 특송으로 책임져 주시니 신뢰가 갑니다. 이 조건이면 다음 분기 계약도 계속 함께 가죠!"
+    },
+    "c2_cold": {
+      "src": "assets/cinema/c2_cold.mp4",
+      "poster": "ian",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "일단 알겠습니다. 하지만 다음 납품 때 또 차질이 생기면 그때는 정말 어렵습니다."
+    },
+    "c3_in": {
+      "src": "assets/cinema/c3_in.mp4",
+      "poster": "yuna",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "안녕하세요, 유나입니다. 이번 정기 주문은 단가를 맞추고, 원산지 증명서와 영문 포장 변경까지 오늘 꼭 확정해 주세요."
+    },
+    "c3_listen": {
+      "src": "assets/cinema/c3_listen.mp4",
+      "poster": "yuna",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": ""
+    },
+    "c3_happy": {
+      "src": "assets/cinema/c3_happy.mp4",
+      "poster": "yuna",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "역시 이 팀은 정말 꼼꼼하네요. 원산지 증명서와 영문 포장까지 챙겨 주셔서 감사합니다. 오늘 바로 주문 넣을게요!"
+    },
+    "t05_debrief": {
+      "src": "assets/cinema/t05_debrief.mp4",
+      "poster": "soyeon",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "첫 실전 근무 정말 잘해 주셨어요! 긴장되는 마감과 바이어 협상도 차분하게 풀어내는 게 진짜 해외영업의 시작입니다."
+    }
+  },
+  "modes": {
+    "standard": {
+      "label": "기본 근무",
+      "patienceSec": 22,
+      "phone": false
+    },
+    "rush": {
+      "label": "선적 마감 러시",
+      "patienceSec": 13,
+      "phone": true,
+      "phoneCases": [
+        "c2",
+        "c3"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "c1",
+      "name": "강민재 대리",
+      "nameLatin": "KANG MINJAE",
+      "poster": "minjae",
+      "situation": "오후 3시 호치민 선적 마감을 앞둔 서류 오류 대조",
+      "clips": {
+        "speak": "t03_minjae_in",
+        "listen": "t03b_minjae_listen",
+        "impatient": "c1_impatient",
+        "warn": "t03w_minjae_warn",
+        "happy": "t04_minjae_happy"
+      },
+      "docCard": {
+        "tag": "B/L DRAFT & INVOICE",
+        "title": "선적 서류 원본",
+        "rows": [
+          [
+            "문서 번호",
+            "INV-2612-04"
+          ],
+          [
+            "수하인",
+            "MINH RETAIL CO., LTD."
+          ],
+          [
+            "목적항 및 조건",
+            "호치민 (VNSGN), FOB 부산"
+          ],
+          [
+            "품목 및 수량",
+            "스테인리스 텀블러 1,000개"
+          ],
+          [
+            "선적 마감",
+            "오늘 오후 3시"
+          ]
+        ],
+        "confirm": "서류 확인"
+      },
+      "orders": [
+        {
+          "no": "EX-1201",
+          "status": "선적 완료",
+          "note": "지난주 출항",
+          "selectable": false,
+          "reason": "지난주 출항이 끝난 선적 건이에요"
+        },
+        {
+          "no": "EX-1202",
+          "status": "수하인 오타",
+          "note": "MINH RETAL 표기",
+          "selectable": true,
+          "warn": true,
+          "reason": "수하인 철자가 MINH RETAL로 잘못 적혀 있어요"
+        },
+        {
+          "no": "EX-1203",
+          "status": "수량 불일치",
+          "note": "C/I 1,200 vs P/L 1,000",
+          "selectable": false,
+          "reason": "인보이스와 포장 명세서 수량이 달라 승인할 수 없어요"
+        },
+        {
+          "no": "EX-1204",
+          "status": "서류 일치",
+          "note": "MINH RETAIL, 1,000개, FOB 부산",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        }
+      ],
+      "voice": {
+        "minHangul": 4,
+        "keywords": [
+          "1204",
+          "일이공사",
+          "승인",
+          "도장",
+          "서류",
+          "일치",
+          "확인",
+          "선적",
+          "진행",
+          "호치민",
+          "오타",
+          "철자",
+          "보내",
+          "완료",
+          "마감",
+          "대리",
+          "민재",
+          "감사",
+          "바로",
+          "드릴게요"
+        ],
+        "target": "1204",
+        "wrongOrders": [
+          "1201",
+          "1202",
+          "1203"
+        ],
+        "voicePrompt": "EX-1204 승인 완료를 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 서류 건네기",
+        "tip": "EX-1204 건 수하인 철자와 수량 일치 확인했습니다. 승인 도장 찍어 드렸으니 바로 호치민 선적 진행해 주세요.",
+        "reactionLabels": {
+          "happy": "다급함에서 안도로"
+        }
+      }
+    },
+    {
+      "id": "c2",
+      "name": "이안 바이어",
+      "nameLatin": "IAN",
+      "poster": "ian",
+      "situation": "지난 납품 이백 개 누락에 대한 해외 바이어의 강한 항의",
+      "clips": {
+        "speak": "c2_in",
+        "listen": "c2_listen",
+        "impatient": "c2_impatient",
+        "happy": "c2_happy",
+        "cold": "c2_cold"
+      },
+      "apologyPrompt": "먼저 납품 누락으로 불편을 드려 죄송하다고 진심을 담아 사과해 주세요",
+      "apologySkip": "마이크 없이 사과 전하기",
+      "apology": {
+        "keywords": [
+          "죄송",
+          "사과",
+          "미안",
+          "유감",
+          "송구",
+          "사죄",
+          "죄송합니다",
+          "죄송해요"
+        ]
+      },
+      "orders": [
+        {
+          "no": "EX-1300",
+          "status": "누락 원주문",
+          "note": "이백 개 미납 건",
+          "selectable": false,
+          "reason": "이백 개가 빠져서 항의가 들어온 기존 주문이에요"
+        },
+        {
+          "no": "EX-1301",
+          "status": "해상 일반 보충",
+          "note": "7일 소요, 추가 비용 없음",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        },
+        {
+          "no": "EX-1302",
+          "status": "항공 특송 긴급 보충",
+          "note": "48시간 도착, 당사 부담",
+          "selectable": true,
+          "correct": true,
+          "upgrade": true,
+          "reason": ""
+        }
+      ],
+      "voice": {
+        "minHangul": 4,
+        "keywords": [
+          "1301",
+          "1302",
+          "항공",
+          "특송",
+          "해상",
+          "보충",
+          "이백",
+          "200",
+          "책임",
+          "사과",
+          "죄송",
+          "진행",
+          "발송",
+          "도착",
+          "승인",
+          "확인",
+          "계약",
+          "바이어",
+          "바로"
+        ],
+        "wrongOrders": [
+          "1300"
+        ],
+        "voicePrompt": "선택한 긴급 보충 방안을 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 확인서 건네기",
+        "tip": "먼저 납품 누락으로 불편을 드려 정말 죄송합니다. 당사 부담 항공 특송 EX-1302 건으로 48시간 안에 바로 보충해 드리겠습니다.",
+        "reactionLabels": {
+          "happy": "강한 항의에서 신뢰로",
+          "cold": "강한 항의에서 아쉬운 수긍으로"
+        }
+      }
+    },
+    {
+      "id": "c3",
+      "name": "유나 바이어",
+      "nameLatin": "YUNA",
+      "poster": "yuna",
+      "situation": "정기 단가와 원산지 증명서, 영문 포장 변경을 요청한 단골 바이어",
+      "clips": {
+        "speak": "c3_in",
+        "listen": "c3_listen",
+        "happy": "c3_happy"
+      },
+      "docCard": {
+        "tag": "REGULAR BUYER",
+        "title": "단골 바이어 요청서",
+        "rows": [
+          [
+            "바이어",
+            "유나  YUNA"
+          ],
+          [
+            "품목 및 수량",
+            "스테인리스 텀블러 3,000개"
+          ],
+          [
+            "필수 요청",
+            "정기 단가, 원산지 증명서, 영문 포장 변경"
+          ],
+          [
+            "발주 일정",
+            "오늘 확정 시 즉시 본 발주"
+          ]
+        ],
+        "confirm": "요청서 확인"
+      },
+      "orders": [
+        {
+          "no": "EX-1401",
+          "status": "신규 단가 견적",
+          "note": "정기 할인 미적용",
+          "selectable": true,
+          "reason": "단골 바이어 정기 단가 할인이 빠진 견적이에요"
+        },
+        {
+          "no": "EX-1402",
+          "status": "정기 단가 확정",
+          "note": "3,000개, FOB 부산",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        },
+        {
+          "no": "EX-1403",
+          "status": "타 바이어 물량",
+          "note": "예약 배정 완료",
+          "selectable": false,
+          "reason": "다른 바이어에게 배정된 물량이에요"
+        }
+      ],
+      "perks": [
+        {
+          "id": "fta",
+          "label": "원산지 증명서 포함"
+        },
+        {
+          "id": "packaging",
+          "label": "영문 포장 변경"
+        }
+      ],
+      "perkHint": "원산지 증명서와 영문 포장 변경 두 가지 모두 챙겨 주세요",
+      "voice": {
+        "minHangul": 4,
+        "keywords": [
+          "1402",
+          "정기",
+          "단가",
+          "원산지",
+          "증명서",
+          "영문",
+          "포장",
+          "변경",
+          "확인",
+          "승인",
+          "발주",
+          "유나",
+          "감사",
+          "준비",
+          "포함",
+          "진행",
+          "완료"
+        ],
+        "target": "1402",
+        "wrongOrders": [
+          "1401",
+          "1403"
+        ],
+        "voicePrompt": "EX-1402 정기 단가와 두 가지 조건 확정을 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 견적서 건네기",
+        "tip": "늘 함께해 주셔서 감사합니다. 정기 단가 EX-1402 조건에 원산지 증명서 발급과 영문 포장 변경까지 오늘 모두 확정해 두었습니다.",
+        "reactionLabels": {
+          "happy": "세심한 요청에서 본 발주로"
+        }
+      }
+    }
+  ],
+  "badges": {
+    "cleanCatch": "오타 차단",
+    "quickRecover": "위기 수습",
+    "claimSolved": "클레임 해결",
+    "buyerPerfect": "단골 조건 완벽",
+    "voiceBrief": "직접 브리핑",
+    "rushFinish": "마감 러시 완주"
+  },
+  "complete": {
+    "title": "첫 해외영업 실전 근무를 마쳤습니다",
+    "methodVoice": "직접 음성 브리핑",
+    "methodHand": "서류 직접 전달",
+    "notice": "체험 시안 | 2027년 2월 정식 출시 예정"
+  }
+}

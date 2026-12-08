@@ -45,7 +45,8 @@ async function opened(...a) { const h = harness(...a); h.room.open('plan01'); aw
 test('모델: 색 이름, 정보 칸, 설 부서가 본체와 같다', () => {
   assert.deepEqual(M.BRAND_COLORS.map(([k]) => k), [...backend.COLORS]);
   assert.deepEqual([M.BRAND_LIMIT.brandName, M.BRAND_LIMIT.tagline, M.BRAND_LIMIT.voice], [backend.LIMIT.brandName, backend.LIMIT.tagline, backend.LIMIT.voice]);
-  for (const name of ['기획부', '마케팅부', '개발부', '운영부']) assert.equal(M.attachesBranding({ name }), backend.attach({ name }), name);
+  for (const name of ['디자인부', '기획부', '마케팅부', '개발부', '운영부']) assert.equal(M.attachesBranding({ name }), backend.attach({ name }), name);
+  assert.deepEqual(['디자인부', '기획부', '마케팅부', '개발부'].map(name => M.attachesBranding({ name })), [true, true, true, false]);
 });
 
 test('모델: 큰 결론 문장은 시안 없음, 시안 있음, 확정, 만드는 중을 말한다', () => {
@@ -540,4 +541,12 @@ test('REM-R2-U2 P2-3: 대비 안내는 확인한 짝의 수와 본래의 최솟�
   assert.equal(say(7, 9, 5), '확인한 3짝은 작은 글을 읽기 좋습니다.');
   assert.match(say(7, 2), /^네 짝 가운데 2짝을 확인했습니다\. 글자가 바탕에 묻힐/);
   assert.equal(say(), '아직 확인한 짝이 없습니다.');
+});
+
+test('사무실 연결(공동 템플릿 장 7.1절): 디자인부 줄에 브랜딩 시안과 홈페이지 제작이 함께 서고, 기존 부서 줄은 그대로다', () => {
+  const depts = [...DEPTS, { id: 'des001', name: '디자인부' }];
+  const snap = { ok: true, available: true, state: { sessions: [] }, assignments: {}, settings: {}, roots: {}, pc: null, departments: depts.map(d => ({ ...d, folder: 'C:\\' + d.id })), tasking: { tasks: [], used: [] } };
+  const of = id => officeRoom(snap, {}, NOW).rows.find(r => r.key === 'd:' + id).more.filter(m => m[6] === 'feature').map(m => m[4]);
+  assert.deepEqual(['branding', 'homepage'].map(f => of('des001').includes(f)), [true, true]);
+  assert.deepEqual([of('plan01').includes('branding'), of('mkt001').includes('branding'), of('dev001').includes('branding'), of('dev001').includes('homepage'), of('mkt001').includes('homepage')], [true, true, false, true, false]);
 });

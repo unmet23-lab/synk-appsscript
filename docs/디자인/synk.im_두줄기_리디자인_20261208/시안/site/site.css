@@ -1,0 +1,20 @@
+/* 세 쪽(홈 · 엔터테인먼트 · SHIFT)이 함께 쓰는 것 — 지금 있는 쪽 표시와 다음 줄기 띠 */
+.top nav a[aria-current="page"]{font-weight:800}
+.top nav a:not([aria-current]){opacity:.78}
+.top nav a:not([aria-current]):hover{opacity:.5}
+.top .logo{transition:opacity .2s}
+.top .logo:hover{opacity:.6}
+
+/* 다음 줄기: 사례 사이트의 「다음 작업」 띠를 그대로 쓴다. 아래 바닥과 사이에 선 하나 */
+.next{display:block;position:relative;padding:76px 48px 84px;border-top:1px solid var(--line);background:#fff;color:#0a0a0a}
+.next small{display:block;font-family:var(--kr);font-size:15px;font-weight:600;letter-spacing:-.01em;color:#555}
+.next b{display:flex;align-items:baseline;gap:.28em;margin-top:10px;font-family:var(--mix);font-weight:800;font-size:clamp(44px,8.4vw,124px);line-height:1;letter-spacing:-.055em;white-space:nowrap}
+.next b sup{font-family:var(--logo);font-weight:700;font-size:.2em;letter-spacing:0;align-self:flex-start;margin-top:.5em}
+.next b i{font-style:normal;font-weight:400;transition:transform .35s var(--ease)}
+.next:hover b i{transform:translateX(.12em)}
+.next p{font-family:var(--kr);font-size:17px;font-weight:500;line-height:1.5;letter-spacing:-.02em;margin-top:16px;max-width:30em}
+@media (max-width:760px){
+  .next{padding:56px 20px 60px}
+  .next b{font-size:12.4vw}
+  .next p{font-size:15px}
+}

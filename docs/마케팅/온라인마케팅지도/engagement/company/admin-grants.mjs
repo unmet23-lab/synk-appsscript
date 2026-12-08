@@ -23,8 +23,15 @@ export const ENTITLEMENT_CHOICES=Object.freeze([
   ['platform','library.pulse','서재에서 PULSE 열기'],
   ['platform','library.care','서재에서 케어 열기'],
   ['platform','library.fortune','서재에서 운세 열기'],
-  ['world','practice.plus','WORLD 연습 더하기'],
-].map(([product,capability,label])=>Object.freeze({product,capability,label,expiry:product==='world'?'required':'optional',maxMonths:product==='world'?6:null})));
+  ['platform','solio.beta','SYNK SOLIO 베타'],
+  ['platform','solio.vip','SYNK SOLIO VIP'],
+  ['platform','path.beta','SYNK PATH 베타'],
+  ['platform','path.vip','SYNK PATH VIP'],
+  ['world','practice.plus','나의 서울 드라마 베타 (연습 더하기)'],
+  ['world','world.vip','나의 서울 드라마 VIP'],
+  ['world','mongle.beta','몽글의 하루 베타'],
+  ['world','mongle.vip','몽글의 하루 VIP'],
+].map(([product,capability,label])=>Object.freeze({product,capability,label,expiry:capability==='practice.plus'?'required':'optional',maxMonths:capability==='practice.plus'?6:null})));
 // 목록에는 보이지만 이 도구로 주거나 거두지 않는 권한과 그 까닭(중앙 1e7685f7 GA4). 화면은 이 줄에서 「거두기」를 숨기고 까닭을 적는다.
 // 마을 체험: 학습 확인 때의 자동 체험은 체험 줄이 하나라도 있으면 건너뛰므로, 관리자가 준 기간제 체험이 먼저 끝나면 자동 체험을 영영 못 받는다.
 export const ENTITLEMENT_VIEW_ONLY=Object.freeze([

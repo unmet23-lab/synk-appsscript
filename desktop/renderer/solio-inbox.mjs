@@ -11,7 +11,7 @@ import { officeSessions } from './office-model.mjs';
 import { bizplanLine, bizplanOneClick } from './office-bizplan-model.mjs';
 import { ossLine } from './office-oss-model.mjs';
 import { noticeText } from './solio-bizplan-room.mjs';
-import { SOLIO_BACKUP_NAME, solioBackupView } from './solio-backup-model.mjs';
+import { SOLIO_BACKUP_NAME, solioBackupView, backupAttentionOnlyUpdate } from './solio-backup-model.mjs';
 import { SOLIO_TODAY_NAMES, whenWords, josa, joinNames } from './solio-today.mjs';
 import { nameOf, accountState, gaugeLevel, serviceGroups } from './subscriptions-model.mjs';
 
@@ -119,12 +119,17 @@ function backupFacts(scene, raw, now) {
   if (scene.door && raw.room?.open === true) { try { s = solioBackupView({ ...raw, room: null }, now); } catch { s = scene; } }
   const proof = raw.status?.proof, pat = timeOf(proof?.at), proofBad = proof?.result === 'failed' && pat != null;
   if (proofBad) timed.push({ key: 'proof:' + pat, at: pat, where, say: '백업에서 파일을 되살려 보는 확인에 실패했습니다.', more: '', go, todo: 'backup:확인 필요' });
+  const ver = str(raw.update?.available);
+  const onlyUpd = backupAttentionOnlyUpdate(raw);
   // 손님이 스스로 멈추거나 끈 백업은 알림이 아니다. 할 일 카드에 그대로 선다
   if (raw.view === 'checking') states.push({ key: 'bk:checking', src: 'backup', where, say: '예정된 업무 백업의 소식이 2시간 넘게 없습니다.', go });
   else if (s.note === '백업 부품 없음') states.push({ key: 'bk:removed', src: 'backup', where, say: '백업 부품이 지워져 업무 백업이 멈췄습니다.', go, todo: 'backup:백업 부품 없음' });
-  else if (s.note === '확인 필요' && !proofBad) states.push({ key: 'bk:look', src: 'backup', where, say: '업무 백업에 확인할 일이 생겼습니다.', go, todo: 'backup:확인 필요' });
-  const ver = str(raw.update?.available);
-  if (ver) states.push({ key: 'bk:update:' + ver, src: 'backup', where, say: `백업 부품 새 판이 나왔습니다(${ver}).`, go, todo: 'backup:update', endSay: '' });
+  // 업데이트 알림(bk:update)이 실제로 나간 때만 update 전용 주의를 가린다. available이 비었으면 설정 → 업데이트로 가는 알림을 남긴다(v4 A5 · CA8 · Fable 설계 C)
+  else if (s.note === '확인 필요' && !proofBad && !(onlyUpd && ver)) {
+    states.push({ key: 'bk:look', src: 'backup', where, say: onlyUpd ? '솔리오 자동 백업 새 판을 확인할 수 있습니다.' : '업무 백업에 확인할 일이 생겼습니다.', go: onlyUpd ? { room: 'settings' } : go, todo: onlyUpd ? '' : 'backup:확인 필요' });
+  }
+  // 자동 백업 새 판은 설정 → 업데이트에서 솔리오와 함께 올린다(2026-12-07). 따로 할 일 카드로 보내지 않는다
+  if (ver) states.push({ key: 'bk:update:' + ver, src: 'backup', where: 'SYNK', say: '솔리오 자동 백업 새 판(' + ver + ')이 나왔습니다.', go: { room: 'settings' }, todo: '', endSay: '' });
   return { timed, states, loaded: raw.ok !== false };
 }
 

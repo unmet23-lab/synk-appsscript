@@ -4,6 +4,71 @@
 // facebook-login/guides/access-tokens/get-long-lived. No credentials are logged.
 const GRAPH_VERSION = 'v26.0';
 const DAY = 86_400_000;
+// YouTube comments need force-ssl with OAuth: commentThreads.list / comments.list answer 403 insufficientPermissions
+// to youtube.readonly alone, and comments.insert needs it too.
+// Upload connections keep readonly+upload unchanged; force-ssl is only asked for when comments are requested.
+export const YOUTUBE_COMMENT_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl';
+export const YOUTUBE_UPLOAD_SCOPE = 'https://www.googleapis.com/auth/youtube.upload';
+export const YOUTUBE_ANALYTICS_SCOPE = 'https://www.googleapis.com/auth/yt-analytics.readonly';
+export const YOUTUBE_READONLY_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+const YOUTUBE_PUBLISH_SCOPES = [YOUTUBE_READONLY_SCOPE, YOUTUBE_UPLOAD_SCOPE];
+// YouTube Analytics reports.query needs yt-analytics.readonly together with youtube.readonly.
+const YOUTUBE_ANALYTICS_REQUIRED = [YOUTUBE_ANALYTICS_SCOPE, YOUTUBE_READONLY_SCOPE];
+// Threads API (graph.threads.net v1.0): https://developers.facebook.com/docs/threads/get-started
+// A reply is published like any post (POST /{user-id}/threads with reply_to_id, then /threads_publish), so answering
+// comments needs threads_content_publish next to threads_manage_replies; reading them needs threads_read_replies.
+export const THREADS_BASIC_SCOPE = 'threads_basic';
+export const THREADS_READ_REPLIES_SCOPE = 'threads_read_replies';
+export const THREADS_MANAGE_REPLIES_SCOPE = 'threads_manage_replies';
+export const THREADS_PUBLISH_SCOPE = 'threads_content_publish';
+export const THREADS_INSIGHTS_SCOPE = 'threads_manage_insights';
+const THREADS_COMMENT_SCOPES = [THREADS_BASIC_SCOPE, THREADS_READ_REPLIES_SCOPE, THREADS_MANAGE_REPLIES_SCOPE, THREADS_PUBLISH_SCOPE];
+const THREADS_PUBLISHING_SCOPES = [THREADS_BASIC_SCOPE, THREADS_PUBLISH_SCOPE];
+const THREADS_GRAPH = 'https://graph.threads.net';
+export const THREADS_COMMENTS_ONLY_MESSAGE = 'Threads는 현재 댓글 수집(comments=1) 연결만 지원해요.';
+export const THREADS_RESPONSE_LIMIT = 2 * 1024 * 1024;
+
+// Reads a response body as UTF-8 text but never holds more than `limit` bytes: a declared Content-Length over the limit
+// is refused before reading, and a streamed body (no or a false Content-Length, compressed or chunked) is cancelled as
+// soon as the running total passes the limit. Only a mock without a body stream falls back to response.text().
+export async function readLimitedText(response, limit = THREADS_RESPONSE_LIMIT) {
+  const tooLarge = () => Object.assign(new Error('response too large'), { code: 'RESPONSE_TOO_LARGE' });
+  if (Number(response?.headers?.get?.('content-length') || 0) > limit) {
+    await response?.body?.cancel?.().catch?.(() => {});
+    throw tooLarge();
+  }
+  if (response?.body && typeof response.body.getReader === 'function') {
+    const reader = response.body.getReader(), decoder = new TextDecoder('utf-8');
+    let totalBytes = 0, text = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+      totalBytes += chunk.byteLength;
+      if (totalBytes > limit) {
+        await reader.cancel().catch(() => {});
+        throw tooLarge();
+      }
+      text += decoder.decode(chunk, { stream: true });
+    }
+    return text + decoder.decode();
+  }
+  const text = await response.text();
+  if (Buffer.byteLength(text) > limit) throw tooLarge();
+  return text;
+}
+
+// The handle registered on a Threads channel: channel.handle first, else the @username of a threads.com / threads.net
+// profile URL. Lower case, without "@". Empty when none is registered.
+export function threadsRegisteredHandle(channel) {
+  const handle = typeof channel?.handle === 'string' ? channel.handle.trim().replace(/^@/, '') : '';
+  if (handle) return handle.toLowerCase();
+  const match = typeof channel?.url === 'string' ? channel.url.match(/threads\.(?:com|net)\/@([^/?#]+)/i) : null;
+  if (!match) return '';
+  let value = match[1];
+  try { value = decodeURIComponent(value); } catch {}
+  return value.trim().replace(/^@/, '').toLowerCase();
+}
 const DEFINITIONS = Object.freeze({
   youtube: {
     name: 'YouTube', requiresHttps: false, refreshMode: 'refresh-token',
@@ -24,7 +89,20 @@ const DEFINITIONS = Object.freeze({
     name: 'TikTok', requiresHttps: true, refreshMode: 'refresh-token',
     scopes: ['user.info.basic', 'user.info.profile', 'user.info.stats', 'video.list'],
   },
+  // Threads only connects for comment collection (and replies); there is no Threads statistics collector, so
+  // threads_manage_insights is never requested.
+  threads: {
+    name: 'Threads', requiresHttps: true, refreshMode: 'long-lived-token',
+    scopes: THREADS_COMMENT_SCOPES,
+  },
 });
+
+// The exact Threads scopes one OAuth start asks for. Earlier, unverified grants are never inherited. Only a comment
+// connection is supported: a statistics or publishing-only request is refused (there is no collector for it).
+export function threadsAuthorizationScopes({ comments = false, publishing = false } = {}) {
+  if (!comments) throw new OAuthError('THREADS_COMMENTS_REQUIRED', THREADS_COMMENTS_ONLY_MESSAGE, 400);
+  return [...new Set([...THREADS_COMMENT_SCOPES, ...(publishing ? THREADS_PUBLISHING_SCOPES : [])])];
+}
 
 export class OAuthError extends Error {
   constructor(code, message, status = 400) {
@@ -81,13 +159,14 @@ function checkedRedirect(platform, value) {
 
 export function createAuthorization(platform, { clientId, redirectUri, state, challenge, apiVersion, comments = false, publishing = false, existingGrantedScopes = [] } = {}) {
   const provider = definition(platform);
-  const commentScopes=platform==='instagram'?['instagram_business_basic','instagram_business_manage_comments']:['pages_show_list','pages_read_engagement','pages_read_user_content','pages_manage_engagement'];
-  const publishScopes=platform==='youtube'?['https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.upload']:platform==='instagram'?['instagram_business_basic','instagram_business_content_publish']:['pages_show_list','pages_read_engagement','pages_manage_posts'];
-  const meta=['instagram','facebook'].includes(platform),allowed=new Set([...provider.scopes,...(meta?commentScopes:[]),...((meta||platform==='youtube')?publishScopes:[])]);
+  const commentScopes=platform==='youtube'?[YOUTUBE_COMMENT_SCOPE]:platform==='instagram'?['instagram_business_basic','instagram_business_manage_comments']:['pages_show_list','pages_read_engagement','pages_read_user_content','pages_manage_engagement'];
+  const publishScopes=platform==='youtube'?YOUTUBE_PUBLISH_SCOPES:platform==='instagram'?['instagram_business_basic','instagram_business_content_publish']:['pages_show_list','pages_read_engagement','pages_manage_posts'];
+  const meta=['instagram','facebook'].includes(platform),allowed=new Set([...provider.scopes,...((meta||platform==='youtube')?[...commentScopes,...publishScopes]:[])]);
   // Preserve already verified grants when a user adds a second capability.
   // Requested scopes are still checked against the token response after OAuth.
-  const requested=meta&&(comments||publishing)?[...(comments?commentScopes:[]),...(publishing?publishScopes:[])]:platform==='youtube'&&publishing?publishScopes:provider.scopes;
-  const scopes=[...new Set([...requested,...(Array.isArray(existingGrantedScopes)?existingGrantedScopes.filter(scope=>allowed.has(scope)):[])])];
+  // YouTube comments without publishing keep the statistics scopes, so a comment reconnect never drops collection.
+  const requested=platform==='threads'?threadsAuthorizationScopes({comments,publishing}):meta&&(comments||publishing)?[...(comments?commentScopes:[]),...(publishing?publishScopes:[])]:platform==='youtube'&&(comments||publishing)?[...(publishing?publishScopes:provider.scopes),...(comments?commentScopes:[])]:provider.scopes;
+  const scopes=platform==='threads'?requested:[...new Set([...requested,...(Array.isArray(existingGrantedScopes)?existingGrantedScopes.filter(scope=>allowed.has(scope)):[])])];
   required(clientId, 'provider_not_configured', '관리자가 플랫폼 연결을 먼저 준비해야 해요.');
   required(state, 'invalid_state', '계정 연결 요청을 다시 시작해 주세요.');
   if (state.length < 16) throw new OAuthError('invalid_state', '계정 연결 요청을 다시 시작해 주세요.');
@@ -111,6 +190,9 @@ export function createAuthorization(platform, { clientId, redirectUri, state, ch
     endpoint = `https://www.facebook.com/${version(apiVersion)}/dialog/oauth`;
     params.set('scope', scopes.join(','));
     params.set('auth_type', 'rerequest');
+  } else if (platform === 'threads') {
+    endpoint = 'https://threads.net/oauth/authorize';
+    params.set('scope', scopes.join(','));
   } else {
     endpoint = 'https://www.tiktok.com/v2/auth/authorize/';
     params.delete('client_id');
@@ -209,9 +291,16 @@ function credentials(platform, data, previous = {}, extra = {}, now = Date.now()
 }
 
 // Only call with the server's OAuth exchange result, never browser-supplied grants.
-export async function verifyYouTubePublishingConnection({channel,credentials={},fetchImpl=fetch,clock=()=>new Date().toISOString(),signal,authorize}={}) {
-  const scopes=String(credentials.scope||'').split(/[ ,]+/),needed=['https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.upload'];
-  if(!credentials.accessToken||needed.some(scope=>!scopes.includes(scope)))throw new OAuthError('YOUTUBE_SCOPES_REQUIRED','Google 로그인에서 YouTube 조회·업로드 권한을 모두 허용해 주세요.',409);
+// requirePublishing needs readonly+upload, requireComments needs force-ssl; both prove channel ownership with channels.list(mine=true).
+// requireAnalytics keeps an already granted yt-analytics.readonly and the youtube.readonly that reports.query needs with it:
+// a partial Google consent that drops either never replaces the stored token, so a reconnect cannot stop channel statistics.
+export async function verifyYouTubePublishingConnection({channel,credentials={},fetchImpl=fetch,clock=()=>new Date().toISOString(),signal,authorize,requireComments=false,requirePublishing=true,requireAnalytics=false,requireReadonly=false}={}) {
+  // requireReadonly keeps an already granted youtube.readonly (channel statistics reads): a comment reconnect whose consent
+  // returns only force-ssl is refused, so the stored token never loses it.
+  const scopes=String(credentials.scope||'').split(/[ ,]+/),needed=[...new Set([...(requirePublishing?YOUTUBE_PUBLISH_SCOPES:[]),...(requireComments?[YOUTUBE_COMMENT_SCOPE]:[]),...(requireReadonly?[YOUTUBE_READONLY_SCOPE]:[])])];
+  if(!needed.length&&!requireAnalytics)throw new OAuthError('YOUTUBE_SCOPES_REQUIRED','확인할 YouTube 권한을 고르지 않았어요.',409);
+  if(requireAnalytics&&credentials.accessToken&&YOUTUBE_ANALYTICS_REQUIRED.some(scope=>!scopes.includes(scope)))throw new OAuthError('YOUTUBE_SCOPES_REQUIRED','기존 YouTube 통계(Analytics) 조회 권한도 함께 허용해 주세요. 통계 권한이 빠진 연결로는 바꾸지 않았어요.',409);
+  if(!credentials.accessToken||needed.some(scope=>!scopes.includes(scope)))throw new OAuthError('YOUTUBE_SCOPES_REQUIRED',requirePublishing&&requireComments?'Google 로그인에서 YouTube 조회·업로드·댓글 관리 권한을 모두 허용해 주세요.':requireComments&&requireReadonly?'Google 로그인에서 YouTube 조회·댓글 관리 권한을 모두 허용해 주세요. 조회 권한이 빠진 연결로는 바꾸지 않았어요.':requireComments?'Google 로그인에서 YouTube 댓글 관리 권한을 허용해 주세요.':requireReadonly&&!requirePublishing?'Google 로그인에서 YouTube 조회 권한을 허용해 주세요.':'Google 로그인에서 YouTube 조회·업로드 권한을 모두 허용해 주세요.',409);
   if(!Number.isFinite(Date.parse(credentials.expiresAt))||Date.parse(credentials.expiresAt)<=Date.parse(clock()))throw new OAuthError('YOUTUBE_TOKEN_EXPIRED','YouTube 로그인 유효 기간을 확인하지 못했어요. 다시 연결해 주세요.',409);
   const combined=signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000);
   const read=async query=>{
@@ -230,6 +319,77 @@ export async function verifyYouTubePublishingConnection({channel,credentials={},
   authorize?.();return {identity:{id},credentials:{...credentials,accountId:id,authType:'google-oauth',permissionsVerifiedAt:new Date(clock()).toISOString()}};
 }
 
+export const verifyYouTubeCommentConnection=(options={})=>verifyYouTubePublishingConnection({...options,requireComments:true,requirePublishing:options.requirePublishing===true});
+
+// Proves a Threads login before it replaces anything. The account comes only from /v1.0/me (a string id), pinned to an
+// already known channel.externalId and, whenever a handle is registered (channel.handle or the channel URL's @username),
+// to that handle as well. Reading is proven by real probes (/threads for threads_basic, /replies for
+// threads_read_replies). The Threads token exchange returns no scope, so writing is proven by the non-destructive
+// GET /{user-id}/threads_publishing_limit: quota_usage/config are answered only with threads_content_publish and
+// reply_quota_usage/reply_config only with threads_manage_replies as well. credentials.scope holds verified scopes only.
+export async function verifyThreadsConnection({ channel, credentials = {}, fetchImpl = fetch, clock = () => new Date().toISOString(), signal, authorize, requireComments = true, requirePublishing = false, requestedScopes = [] } = {}) {
+  if (!requireComments) throw new OAuthError('THREADS_COMMENTS_REQUIRED', THREADS_COMMENTS_ONLY_MESSAGE, 400);
+  const at = Date.parse(clock());
+  if (!credentials.accessToken) throw new OAuthError('THREADS_CONNECTION_FAILED', 'Threads 로그인 결과를 받지 못했어요. 다시 연결해 주세요.', 409);
+  if (!Number.isFinite(Date.parse(credentials.expiresAt)) || Date.parse(credentials.expiresAt) <= at) throw new OAuthError('THREADS_TOKEN_EXPIRED', 'Threads 로그인 유효 기간을 확인하지 못했어요. 다시 연결해 주세요.', 409);
+  const requested = new Set(Array.isArray(requestedScopes) ? requestedScopes.filter(scope => typeof scope === 'string') : []);
+  if (requirePublishing && !requested.has(THREADS_PUBLISH_SCOPE)) throw new OAuthError('THREADS_SCOPES_REQUIRED', 'Threads 게시 권한을 요청하지 않은 연결이에요. 다시 연결해 주세요.', 409);
+  const combined = signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000);
+  const scopeDenied = (status, code) => [401, 403].includes(status) || [10, 190, 200].includes(code);
+  const read = async (path, fields, { probe = null } = {}) => {
+    authorize?.();
+    if (combined.aborted) throw new OAuthError('THREADS_CONNECTION_STOPPED', 'Threads 연결 확인이 중단됐어요.', 409);
+    let response, data;
+    try {
+      const url = new URL(`/v1.0/${path}`, THREADS_GRAPH);
+      for (const [key, value] of Object.entries(fields)) url.searchParams.set(key, value);
+      response = await fetchImpl(url.href, { method: 'GET', headers: { Authorization: 'Bearer ' + credentials.accessToken, Accept: 'application/json' }, redirect: 'error', signal: combined });
+      data = JSON.parse(await readLimitedText(response));
+    } catch {
+      // Never propagate the URL, the token or the provider's message.
+      throw new OAuthError('THREADS_CONNECTION_FAILED', 'Threads 계정 연결을 확인하지 못했어요. 다시 시도해 주세요.', 502);
+    }
+    authorize?.();
+    const code = Number(data?.error?.code);
+    if (!response.ok || data?.error) {
+      if (probe && scopeDenied(response.status, code)) throw new OAuthError('THREADS_SCOPES_REQUIRED', probe, 409);
+      throw new OAuthError('THREADS_CONNECTION_FAILED', 'Threads 계정 정보를 확인하지 못했어요. 권한을 확인한 뒤 다시 연결해 주세요.', 502);
+    }
+    return data;
+  };
+  const me = await read('me', { fields: 'id,username,name' }, { probe: 'Threads 로그인에서 프로필 조회(threads_basic) 권한을 허용해 주세요.' });
+  const accountId = typeof me?.id === 'string' && /^\d{1,50}$/.test(me.id) ? me.id : null, username = typeof me?.username === 'string' ? me.username.trim() : '';
+  if (!accountId || !username) throw new OAuthError('THREADS_CONNECTION_FAILED', 'Threads 계정 ID를 확인하지 못했어요.', 502);
+  if (credentials.unverifiedUserId && credentials.unverifiedUserId !== accountId) throw new OAuthError('THREADS_ACCOUNT_MISMATCH', 'Threads 로그인 결과의 계정이 서로 달라요. 다시 연결해 주세요.', 409);
+  // A known account is pinned by its id, and a registered handle must match too: the same numeric id answering with a
+  // different @username is refused, whether or not the id was already known.
+  const registeredHandle = threadsRegisteredHandle(channel);
+  if (!channel?.externalId && !registeredHandle) throw new OAuthError('THREADS_ACCOUNT_REQUIRED', '먼저 연결할 Threads 계정 주소를 등록해 주세요.', 409);
+  if (channel?.externalId && channel.externalId !== accountId) throw new OAuthError('THREADS_ACCOUNT_MISMATCH', '이 채널에 연결돼 있던 Threads 계정으로 로그인해 주세요.', 409);
+  if (registeredHandle && registeredHandle !== username.replace(/^@/, '').toLowerCase()) throw new OAuthError('THREADS_ACCOUNT_MISMATCH', '등록한 Threads 계정(@핸들)으로 로그인해 주세요.', 409);
+  const posts = await read(`${accountId}/threads`, { fields: 'id', limit: '1' }, { probe: 'Threads 로그인에서 프로필 조회(threads_basic) 권한을 허용해 주세요.' });
+  if (!Array.isArray(posts?.data)) throw new OAuthError('THREADS_CONNECTION_FAILED', 'Threads 게시물 목록을 확인하지 못했어요.', 502);
+  const verifiedScopes = [THREADS_BASIC_SCOPE], verifiedAt = new Date(at).toISOString();
+  const replies = await read(`${accountId}/replies`, { fields: 'id', limit: '1' }, { probe: 'Threads 로그인에서 답글 읽기(threads_read_replies) 권한을 허용해 주세요. 권한이 빠진 연결로는 바꾸지 않았어요.' });
+  if (!Array.isArray(replies?.data)) throw new OAuthError('THREADS_CONNECTION_FAILED', 'Threads 답글 목록을 확인하지 못했어요.', 502);
+  verifiedScopes.push(THREADS_READ_REPLIES_SCOPE);
+  // Write grants: proven by the publishing-limit fields themselves, never by what was asked for.
+  const writeMissing = 'Threads 로그인에서 답글 게시·관리(threads_content_publish, threads_manage_replies) 권한을 모두 허용해 주세요. 권한이 빠진 연결로는 바꾸지 않았어요.';
+  const limits = await read(`${accountId}/threads_publishing_limit`, { fields: 'quota_usage,config,reply_quota_usage,reply_config' }, { probe: writeMissing });
+  const entry = Array.isArray(limits?.data) && limits.data[0] && typeof limits.data[0] === 'object' ? limits.data[0] : null;
+  if (entry && (Number.isFinite(entry.quota_usage) || (entry.config && typeof entry.config === 'object'))) verifiedScopes.push(THREADS_PUBLISH_SCOPE);
+  if (entry && verifiedScopes.includes(THREADS_PUBLISH_SCOPE) && (Number.isFinite(entry.reply_quota_usage) || (entry.reply_config && typeof entry.reply_config === 'object'))) verifiedScopes.push(THREADS_MANAGE_REPLIES_SCOPE);
+  if (![THREADS_PUBLISH_SCOPE, THREADS_MANAGE_REPLIES_SCOPE].every(scope => verifiedScopes.includes(scope))) throw new OAuthError('THREADS_SCOPES_REQUIRED', writeMissing, 409);
+  const requestedWriteScopes = [...requested].filter(scope => [THREADS_MANAGE_REPLIES_SCOPE, THREADS_PUBLISH_SCOPE].includes(scope));
+  const { unverifiedUserId, ...rest } = credentials;
+  const capabilityVerification = { comments: { verifiedAt, method: 'threads-replies-probe', verifiedRead: true, writeStatus: 'verified', writeMethod: 'threads-publishing-limit', writeStatusAt: verifiedAt } };
+  authorize?.();
+  return {
+    identity: { id: accountId, username },
+    credentials: { ...rest, accountId, username, authType: 'threads-login', scope: verifiedScopes.join(','), verifiedScopes, requestedWriteScopes, capabilityVerification, permissionsVerifiedAt: verifiedAt },
+  };
+}
+
 export async function exchangeCode(platform, { clientId, clientSecret, redirectUri, code, verifier, apiVersion } = {}, { fetchImpl = fetch } = {}) {
   definition(platform);
   required(clientId, 'provider_not_configured', '관리자가 플랫폼 연결을 먼저 준비해야 해요.');
@@ -245,6 +405,20 @@ export async function exchangeCode(platform, { clientId, clientSecret, redirectU
     const { client_id, ...values } = base;
     const data = await requestToken(platform, 'https://open.tiktokapis.com/v2/oauth/token/', { ...values, client_key: client_id, ...(verifier ? { code_verifier: verifier } : {}) }, { fetchImpl });
     return credentials(platform, data, {}, { authType: 'tiktok-login', authorized: true });
+  }
+  if (platform === 'threads') {
+    // Threads appends exactly "#_" to the code it redirects with; only that suffix is removed.
+    const raw = code.endsWith('#_') ? code.slice(0, -2) : code;
+    required(raw, 'missing_code', '플랫폼에서 연결을 허락해 주세요.');
+    const short = await requestToken(platform, `${THREADS_GRAPH}/oauth/access_token`, { ...base, code: raw }, { fetchImpl });
+    // Meta's documented exception: the long-lived exchange takes the token in the query. requestToken never puts the
+    // URL, the token or the provider message into an error.
+    const long = await requestToken(platform, `${THREADS_GRAPH}/access_token`, { grant_type: 'th_exchange_token', client_secret: clientSecret, access_token: short.access_token }, { fetchImpl, method: 'GET' });
+    // A numeric user_id may already have lost precision in JSON.parse (64-bit ids), so it is never the account id.
+    // Only an all-digit string is kept, as an unverified hint; verifyThreadsConnection takes the id from /me.
+    const hint = typeof short.user_id === 'string' && /^\d{1,50}$/.test(short.user_id) ? short.user_id : null;
+    const value = credentials(platform, { access_token: long.access_token, token_type: long.token_type, expires_in: long.expires_in }, {}, { authType: 'threads-login', graphHost: 'graph.threads.net', apiVersion: 'v1.0', authorized: true, longLived: true });
+    return { ...value, scope: '', ...(hint ? { unverifiedUserId: hint } : {}) };
   }
   if (platform === 'instagram') {
     const short = await requestToken(platform, 'https://api.instagram.com/oauth/access_token', base, { fetchImpl, multipart: true });
@@ -269,7 +443,8 @@ export async function refreshCredentials(platform, current, clientConfig = {}, {
     return value;
   };
   const expiration = Date.parse(current.expiresAt || '');
-  const refreshWindow = platform === 'instagram' ? 7 * DAY : 5 * 60_000;
+  // Threads long-lived tokens live 60 days and are renewed in their last 30 (at most once a day).
+  const refreshWindow = platform === 'instagram' ? 7 * DAY : platform === 'threads' ? 30 * DAY : 5 * 60_000;
   if (!clientConfig.force && Number.isFinite(expiration) && expiration > now + refreshWindow) return { ...current };
   if (platform === 'facebook') {
     if (Number.isFinite(expiration) && expiration <= now) throw new OAuthError('reconnect_required', 'Facebook 연결이 만료됐어요. 다시 연결해 주세요.', 401);
@@ -285,6 +460,16 @@ export async function refreshCredentials(platform, current, clientConfig = {}, {
     if (Number.isFinite(issued) && now - issued < DAY) return { ...current };
     const data = await requestToken(platform, 'https://graph.instagram.com/refresh_access_token', { grant_type: 'ig_refresh_token', access_token: current.accessToken }, { fetchImpl, method: 'GET' });
     return renewed(data);
+  }
+  if (platform === 'threads') {
+    if (Number.isFinite(expiration) && expiration <= now) throw new OAuthError('reconnect_required', 'Threads 연결이 만료됐어요. 다시 연결해 주세요.', 401);
+    if (current.authType !== 'threads-login' || current.longLived !== true) return { ...current };
+    const issued = Date.parse(current.issuedAt || '');
+    if (Number.isFinite(issued) && now - issued < DAY) return { ...current };
+    const data = await requestToken(platform, `${THREADS_GRAPH}/refresh_access_token`, { grant_type: 'th_refresh_token', access_token: current.accessToken }, { fetchImpl, method: 'GET' });
+    // A refresh answer never changes the account: any user_id in it is ignored (precision, see exchangeCode).
+    const { user_id, ...rest } = data;
+    return renewed(rest);
   }
   required(current.refreshToken, 'reconnect_required', '연결을 자동으로 이어 갈 권한이 없어요. 계정을 다시 연결해 주세요.');
   const refreshExpiration = Date.parse(current.refreshExpiresAt || '');

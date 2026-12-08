@@ -6,7 +6,7 @@
 //   그리고 스킬 두 장 · 판 도구 · synk-video 한 장 · 운영 원칙 · .gitignore가 서로를 가리키는지 본다.
 //   판 도구(tools/영상관문판.py)의 마감 판은 ffmpeg가 있어야 돌아 여기서는 돌리지 않는다 — PC에서 실제 편으로 확인한다(11-12 yuhobuilds 55초).
 //   굽기 전 판은 numpy · Pillow만 있으면 돌아, 끝 그림(11-30)의 판목록 모양은 작은 편을 지어 실제로 돌려 본다(없으면 건너뜀).
-//   마감의 귀(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 2부)를 붙인 자리만은 ffmpeg가 있으면 소리 없는 작은 편으로 마감 판을 지어
+//   마감의 귀(12-05 오리진 장 261205-ALL-video-gate-hear-and-compare 2부)를 붙인 자리만은 ffmpeg가 있으면 소리 없는 작은 편으로 마감 판을 지어
 //   고치기 전 판 도구(git blob)와 견준다 — 설정의 「마감관문에서돌림」이 거짓이면 글자까지 같고, 참이면 「도구」에 마감귀의 끝 코드와 수만 더한다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -87,19 +87,19 @@ const 쓸메모 = 판 => ['메모/이야기_맹검.md', '메모/관문메모.md'
 const 받는자리 = (판, 출력) => ('메모자리' in 판 ? 판 : { 메모자리: { 자리: 출력, 됨: true, 까닭: '', 확인한것: 쓸메모(판) }, ...판 });
 // 기본 관점은 판의 컷을 모두 봤다고 답한다(GA2 — 본컷에 빠진 컷이 있으면 모델 확인이 맞음이 아니다)
 const 모든컷 = 판 => () => (Array.isArray(판 && 판.컷) ? 판.컷.map(c => c.cut) : []);
-async function 돌리기({ 판 = 가짜판(12), 훑기답 = () => [], 반박답 = () => ({}), 비평답 = () => [], 덧 = {}, 모델 = 'claude-fable-5-2', 빈관점 = null, 영문답 = false, 본컷답 = 모든컷(판) } = {}) {
+async function 돌리기({ 판 = 가짜판(12), 훑기답 = () => [], 반박답 = () => ({}), 비평답 = () => [], 덧 = {}, 모델 = 'claude-fable-5-2', 빈관점 = null, 영문답 = false, 본컷답 = 모든컷(판), 훑기덧 = () => ({}), 비평덧 = {} } = {}) {
   const 부름 = [];
   const 로그 = [];
   const agent = async (prompt, opts = {}) => { const r = await 답하기(prompt, opts); return 영문답 ? 영문으로(r, opts.schema) : r; };
   const 답하기 = async (prompt, opts = {}) => {
     부름.push({ prompt, opts });
     if (opts.phase === '준비') return 받는자리(판, args.출력);
-    if (opts.phase === '훑기') return 빈관점 && opts.label.startsWith(빈관점) ? null : { 모델, 본컷: 본컷답(opts.label), 지적: 훑기답(opts.label, prompt) };
+    if (opts.phase === '훑기') return 빈관점 && opts.label.startsWith(빈관점) ? null : { 모델, 본컷: 본컷답(opts.label), 지적: 훑기답(opts.label, prompt), ...훑기덧(opts.label) };
     if (opts.phase === '반박') {
       const 차례 = Number(opts.label.match(/반박 (\d)/)[1]);
       return { 모델, 판정: 지적들(prompt).map(f => ({ id: f.id, 까닭: '봄', ...반박답(f, 차례) })).filter(x => x.답) };
     }
-    if (opts.phase === '빠진 것') return { 모델, 빠짐: [], 지적: 비평답() };
+    if (opts.phase === '빠진 것') return { 모델, 빠짐: [], 지적: 비평답(), ...비평덧 };
     if (opts.phase === '기록') {
       const j = JSON.parse(prompt.slice(prompt.lastIndexOf('JSON:\n') + 6));
       부름.at(-1).결과 = j;
@@ -606,9 +606,11 @@ test('스킬 두 장 · 판 도구 · synk-video 한 장 · 운영 원칙 · .gi
     assert.match(글.split('---')[1] || '', new RegExp(`name: ${이름}`));
     // 11-14: Fable 한도면 「초기화해 주세요」를 여쭙지 않고 Opus 5.5로 같은 관문을 돈다(운영 원칙 「한도」) — 옛 문구가 되살아나면 막는다
     assert.ok(!글.includes('Fable 몫 초기화해 주세요'), `${이름} 스킬에 옛 「Fable 몫 초기화해 주세요」가 남았다`);
-    for (const 낱말 of ['claude-fable-5-2', '.claude/workflows/video-gate.js', 'tools/영상관문판.py', `관문: '${관문}'`, 'claude-opus-5-5', '한도대체', '10% 아래', '보고.md']) {
+    for (const 낱말 of ['claude-fable-5-2', '.claude/workflows/video-gate.js', 'tools/영상관문판.py', `관문: '${관문}'`, 'claude-opus-5-5', '한도대체', '보고.md']) {
       assert.ok(글.includes(낱말), `${이름} 스킬에 「${낱말}」이 없다`);
     }
+    // 12-07 공통 규칙 정리로 「10% 아래」가 「10% 미만」(울트라관문 공통규칙 단일 정본)으로 바뀌었다 — 둘 중 하나는 있어야 한다
+    assert.ok(글.includes('10% 아래') || 글.includes('10% 미만'), `${이름} 스킬에 Fable 한도 문턱(10% 아래 · 미만)이 없다`);
   }
   const 한장 = 읽기('.claude/skills/synk-video/SKILL.md');
   for (const 낱말 of ['/굽기전검수', '/마감작업']) assert.ok(한장.includes(낱말), `synk-video 한 장에 ${낱말}이 없다`);
@@ -670,6 +672,7 @@ test('마감의 귀 — 설정이 거짓이면 마감 판은 고치기 전 판 �
   const 환경 = {
     ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔', SYNK_말시각: '끔',
     SYNK_마감귀캐시: path.join(임시, '귀캐시'), SYNK_AGY_BIN: path.join(임시, '없는-agy.exe'),   // 실제 귀 캐시 · agy에 닿지 않는다
+    SYNK_모션색: '끔',   // 역사적 귀 diff 계약 — 모션색연속성(마감 기본 켬)은 아래 별도 시험이 본다
   };
   const 돌림 = (명령, 덧 = {}) => {
     fs.rmSync(출력, { recursive: true, force: true });
@@ -817,7 +820,7 @@ print(json.dumps(나감, ensure_ascii=False))
   fs.rmSync(임시, { recursive: true, force: true });
 });
 
-// ── 본보기 견줌 — 묻는 쪽(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 3부) ──
+// ── 본보기 견줌 — 묻는 쪽(12-05 오리진 장 261205-ALL-video-gate-hear-and-compare 3부) ──
 // 판 도구는 설정 「견줌」에서 켠 칸만 잴 장을 골라 창고 도구(관문본보기.js 뽑기)로 견줌 판을 떠 판목록 「견줌」에 싣고, 워크플로는 실린 차림 · 묶음마다
 // 작은 검수자 하나에게 묻는다. 창고 도구는 시험의 가짜(환경 변수 SYNK_관문본보기도구)로 바꿔 끼워 실제 창고 · 본보기를 열지 않는다.
 // 견줌을 잇기 직전의 워크플로 · 판 도구 blob(커밋 9df3633669). 뒤의 장이 출력을 일부러 바꾸면 그 장이 제 고치기 전 blob으로 바꿔 단다.
@@ -904,6 +907,37 @@ const 견줌갈래 = () => [
   ['빠진 것 찾기가 더 찾음', { 비평답: () => [지적('C5', 'P1', '확인', '새로 찾음')] }],
 ];
 
+// 12-08 L1에 더한 것 — 원천의 상수 글을 그대로 읽어 새 지시문에서 걷어 낸다(옛 워크플로 대조가 그 밖의 글자는 그대로 본다)
+const 원천상수 = 이름 => {
+  const m = 소스.match(new RegExp(`^const ${이름} = ('[^'\\n]*')$`, 'm'));
+  assert.ok(m, `워크플로에 상수 ${이름}이 없다`);
+  return new Function(`return ${m[1]}`)();
+};
+const 결과새칸빼기 = j => {
+  if (!j || typeof j !== 'object') return j;
+  const o = { ...j };
+  delete o.검수자; delete o.보호요약; delete o.모션색;
+  if (Array.isArray(o.지적)) o.지적 = o.지적.map(({ 순번: _, ...f }) => f);
+  return o;
+};
+function L1지시문빼기(prompt) {
+  let 글 = prompt
+    .split(`\n${원천상수('띠추측금지')}`).join('')
+    .split(`\n3) ${원천상수('보호요약지시')}`).join('')
+    .split(`\n④ ${원천상수('보호요약지시')}`).join('')
+    .split(원천상수('보호요약절')).join('')
+    .split(원천상수('모션색확인줄')).join('');
+  const 끝 = 글.lastIndexOf('JSON:\n');
+  if (끝 >= 0) { try { 글 = 글.slice(0, 끝 + 6) + JSON.stringify(결과새칸빼기(JSON.parse(글.slice(끝 + 6)))); } catch { /* 기록 지시문이 아니다 */ } }
+  return 글;
+}
+function L1틀빼기(옵션) {
+  const 칸 = 옵션.schema && 옵션.schema.properties;
+  if (칸 && (옵션.phase === '훑기' || 옵션.phase === '빠진 것')) delete 칸.k_protection_summary;
+  if (칸 && 옵션.phase === '준비') delete 칸.k_motion_color;
+  return 옵션;
+}
+
 test('견줌 — 견줌이 없는 옛 판목록으로 지은 모든 검수자 지시문 · 답 틀 · 로그 · 결과가 고치기 전 워크플로와 글자까지 같다(준비의 판목록 틀에 「견줌」 칸 하나만 는다)', async (t) => {
   const 옛원천 = 깃블롭(견줌전워크플로);
   if (!옛원천) { t.diagnostic(`고치기 전 워크플로(blob ${견줌전워크플로.slice(0, 10)})를 git에서 못 읽어 견주지 못했다 — 얕은 사본`); return; }
@@ -913,8 +947,8 @@ test('견줌 — 견줌이 없는 옛 판목록으로 지은 모든 검수자 �
     assert.equal(새것.부름.length, 옛것.부름.length, `${이름}: 부른 수`);
     새것.부름.forEach((b, i) => {
       const 옛 = 옛것.부름[i];
-      assert.equal(b.prompt, 옛.prompt, `${이름}: ${b.opts.label} 지시문`);
-      const 옵션 = JSON.parse(JSON.stringify(b.opts));
+      assert.equal(L1지시문빼기(b.prompt), 옛.prompt, `${이름}: ${b.opts.label} 지시문`);
+      const 옵션 = L1틀빼기(JSON.parse(JSON.stringify(b.opts)));
       if (b.opts.phase === '준비') {
         assert.ok(옵션.schema.properties.k_compare, `${이름}: 준비의 판목록 틀에 「견줌」 칸이 없다`);
         assert.ok(옵션.schema.properties.k_memo_place, `${이름}: 준비의 판목록 틀에 「메모자리」 칸이 없다`);
@@ -928,8 +962,11 @@ test('견줌 — 견줌이 없는 옛 판목록으로 지은 모든 검수자 �
     });
     assert.ok(새것.부름.some(b => b.opts.phase === '반박') || 이름.includes('다시'), `${이름}: 반박까지 돌았다`);
     assert.deepEqual(새것.로그, 옛것.로그, `${이름}: 로그`);
-    assert.deepEqual(새것.반환, 옛것.반환, `${이름}: 반환`);
-    assert.deepEqual(새것.결과, 옛것.결과, `${이름}: 결과`);
+    assert.deepEqual({ ...새것.반환, 결과: 결과새칸빼기(새것.반환.결과) }, { ...옛것.반환, 결과: 옛것.반환.결과 }, `${이름}: 반환`);
+    assert.deepEqual(결과새칸빼기(새것.결과), 옛것.결과, `${이름}: 결과`);
+    // 더한 것은 늘 있다 — 검수자 목록(순번 · 묶음)과 보호요약 세 칸
+    assert.ok(Array.isArray(새것.결과.검수자) && 새것.결과.검수자.length > 0, `${이름}: 결과.검수자`);
+    assert.deepEqual(Object.keys(새것.결과.보호요약), ['가장약한장면', '보존할강점', '다음수정하나'], `${이름}: 결과.보호요약`);
   }
 });
 
@@ -1381,6 +1418,62 @@ test('견줌 — 출력이 검수 폴더의 판이 아니거나 판 폴더 · �
   fs.rmSync(임시, { recursive: true, force: true });
 });
 
+test('마감 판은 0토큰 모션색연속성을 기본으로 돌려 판목록 「모션색」 · 도구 · 모션색/결과.json(videoSha256)을 남기고, 의심 구간이 숫자.json 컷에 닿는다(SYNK_모션색=끔이면 끈다)', { skip: !(그림라이브러리 && ffmpeg있음) && 'numpy · Pillow · ffmpeg 없음', timeout: 1800000 }, () => {
+  const 편 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-motion-'));
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-motion-set-'));
+  const 영상 = path.join(편, '최종.mp4');
+  const 지음 = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0xC83232:s=180x320:r=24:d=2', '-f', 'lavfi', '-i', 'color=c=0x3232C8:s=180x320:r=24:d=2',
+    '-filter_complex', '[0][1]concat=n=2:v=1:a=0', '-pix_fmt', 'yuv420p', 영상], { encoding: 'utf8' });
+  assert.equal(지음.status, 0, 지음.stderr);
+  const 컷표 = path.join(편, '컷표.json');
+  fs.writeFileSync(컷표, JSON.stringify({ 편: { 비율: '9:16' }, 장면: { 방: { 시간대: '낮' } }, 인물: {}, detail: [{ cut: 'C1', t: 0, dur: 2, 장면: '방', 인물: [] }, { cut: 'C2', t: 2, dur: 2, 장면: '방', 인물: [] }], end: 4 }));
+  const 출력 = path.join(편, '검수', '판_마감');
+  const 환경 = {
+    ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔', SYNK_말시각: '끔', SYNK_관문귀견줌: 귀설정쓰기(임시, false),
+    SYNK_마감귀캐시: path.join(임시, '귀캐시'), SYNK_AGY_BIN: path.join(임시, '없는-agy.exe'),
+  };
+  delete 환경.SYNK_모션색;
+  const 돌림 = (덧 = {}) => {
+    fs.rmSync(출력, { recursive: true, force: true });
+    const r = spawnSync('python', ['-I', '-X', 'utf8', path.join(뿌리, 'tools', '영상관문판.py'), 컷표, '--관문', '마감', '--최종', 영상, '--출력', 출력],
+      { encoding: 'utf8', env: { ...환경, ...덧 }, maxBuffer: 1 << 26, timeout: 900000 });
+    assert.ok(fs.existsSync(path.join(출력, '판목록.json')), `판목록을 못 냈다: ${String(r.stderr).slice(-1500)}`);
+    return { r, 판: JSON.parse(fs.readFileSync(path.join(출력, '판목록.json'), 'utf8')), 숫자: JSON.parse(fs.readFileSync(path.join(출력, '숫자.json'), 'utf8')) };
+  };
+  const 해시 = 지문셈.createHash('sha256').update(fs.readFileSync(영상)).digest('hex');
+  const { r, 판, 숫자 } = 돌림();
+  const 결과 = JSON.parse(fs.readFileSync(path.join(출력, '모션색', '결과.json'), 'utf8'));
+  assert.equal(결과.schema, 'synk-motion-color-gate/v1');
+  assert.equal(결과.videoSha256, 해시);
+  assert.equal(판.최종지문, 해시);
+  const 줄 = 판.도구.find(d => d.이름 === '모션색연속성');
+  assert.ok(줄, JSON.stringify(판.도구));
+  assert.equal(줄.끝코드, 1, '빨강 → 파랑 컷 경계 색 튐은 의심(끝 코드 1)');
+  assert.match(줄.요약, /^움직임 0 · 플리커 0 · 색 튐 1 · 의심구간 1 \((cv2-farneback|numpy-blockmatch)\)$/);
+  assert.equal(path.resolve(줄.결과), path.resolve(출력, '모션색', '결과.json'));
+  assert.ok(!판.못함.some(m => m.includes('모션색')), `의심 발견은 계측 실패가 아니다: ${JSON.stringify(판.못함)}`);
+  const 칸 = 판.모션색;
+  assert.deepEqual([칸.videoSha256, 칸.pass, 칸.motionCount, 칸.flickerCount, 칸.colorJumpCount], [해시, false, 0, 0, 1]);
+  assert.equal(path.resolve(칸.결과), path.resolve(출력, '모션색', '결과.json'));
+  assert.equal(칸.focusWindows.length, 1);
+  const w = 칸.focusWindows[0];
+  assert.ok(w.startSec < 2 && w.endSec > 2 && /color_jump/.test(w.reason), JSON.stringify(w));
+  const 글 = `${w.startSec.toFixed(2)}–${w.endSec.toFixed(2)}초 · color_jump`;
+  assert.deepEqual(숫자.컷.C1.모션색, [글], '경계 앞 컷');
+  assert.deepEqual(숫자.컷.C2.모션색, [글], '경계 뒤 컷');
+  assert.ok(!판.살펴볼움직임.includes('C1') && !판.살펴볼움직임.includes('C2'), '색 튐만으로는 살펴볼 움직임에 넣지 않는다');
+  assert.ok(!fs.existsSync(path.join(출력, '모션색.stdout.txt')), 'stdout 사본은 지운다');
+  assert.match(r.stdout, /모션색연속성 움직임 0 · 플리커 0 · 색 튐 1/);
+
+  const 끔 = 돌림({ SYNK_모션색: '끔' });
+  assert.ok(!('모션색' in 끔.판), '끄면 판목록 칸이 없다');
+  assert.ok(!끔.판.도구.some(d => d.이름 === '모션색연속성'));
+  assert.ok(!fs.existsSync(path.join(출력, '모션색')) && !fs.existsSync(path.join(출력, '모션색.오류.txt')));
+  assert.ok(!('모션색' in 끔.숫자.컷.C1));
+  fs.rmSync(편, { recursive: true, force: true });
+  fs.rmSync(임시, { recursive: true, force: true });
+});
+
 test('견줌 — 마감 판: 최종본에서 잴 컷의 장을 떠 닮음 지문(16진 16자)과 함께 넘기고(겉의 결은 띠의 첫 컷과 끝 컷), 다시 회차는 닮음 거리 「같은장거리」 이하만 이어갈장으로 넘긴다', { skip: !(그림라이브러리 && ffmpeg있음) && 'numpy · Pillow · ffmpeg 없음', timeout: 1800000 }, () => {
   const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-cmp-fin-'));
   const 편 = path.join(임시, '편');
@@ -1706,6 +1799,122 @@ function 판도구돌리기(몸, 덧환경 = {}) {
     { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 120000, env: { ...process.env, ...덧환경 } });
   return { r, 임시 };
 }
+
+test('모션색받기 — 끝 코드 2 · 결과 없음 · 깨진 JSON · 다른 schema · 해시 불일치 · 못 띄움은 계측 실패로 「못함」(경로 가림), 의심 발견 · 의심 0건은 실패가 아니다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const { r, 임시 } = 판도구돌리기(String.raw`
+출력 = 임시 / "판"
+(출력 / "모션색").mkdir(parents=True)
+class 일:
+    def __init__(self, 코드): self.코드 = 코드
+    def wait(self, timeout=None): return self.코드
+    def kill(self): pass
+표 = {"detail": [{"cut": "C1", "t": 0, "dur": 2}, {"cut": "C2", "t": 2, "dur": 2}], "end": 4}
+def 받기(코드, 결과=None, 오류=""):
+    p = 출력 / "모션색" / "결과.json"
+    if p.exists(): p.unlink()
+    if 결과 is not None: p.write_text(결과 if isinstance(결과, str) else json.dumps(결과), encoding="utf-8")
+    (출력 / "모션색.오류.txt").write_text(오류, encoding="utf-8")
+    (출력 / "모션색.stdout.txt").write_text("{}", encoding="utf-8")
+    숫자, 살펴볼, 도구, 못함 = {"C1": {}, "C2": {}}, [], [], []
+    값 = m.모션색받기(일(코드), None, 출력, 표, ["C1", "C2"], "a" * 64, 숫자, 살펴볼, 도구, 못함)
+    return {"값": 값, "숫자": 숫자, "살펴볼": 살펴볼, "도구": 도구, "못함": 못함, "남은": sorted(x.name for x in 출력.iterdir())}
+좋은 = {"schema": "synk-motion-color-gate/v1", "videoSha256": "a" * 64, "engine": "numpy-blockmatch",
+        "summary": {"pass": False, "motionCount": 1, "flickerCount": 0, "colorJumpCount": 0, "focusWindows": [{"startSec": 2.5, "endSec": 3.5, "reason": "direction_reversal"}]}}
+없음 = dict(좋은, summary={"pass": True, "motionCount": 0, "flickerCount": 0, "colorJumpCount": 0, "focusWindows": []})
+못띄움도구, 못띄움못함 = [], []
+못띄움값 = m.모션색받기(None, "못 띄움 — OSError", 출력, 표, ["C1"], "a" * 64, {}, [], 못띄움도구, 못띄움못함)
+print(json.dumps({
+  "실패2": 받기(2, None, "확인 불가: ffprobe 실패 — C:\\Users\\kim\\고객\\a.mp4"),
+  "결과없음": 받기(0),
+  "깨짐": 받기(0, "{"),
+  "스키마": 받기(1, dict(좋은, schema="x")),
+  "해시": 받기(1, dict(좋은, videoSha256="b" * 64)),
+  "못띄움": [못띄움값, 못띄움도구, 못띄움못함],
+  "의심": 받기(1, 좋은),
+  "없음": 받기(0, 없음),
+}, ensure_ascii=False))
+`);
+  assert.equal(r.status, 0, r.stderr);
+  const j = JSON.parse(r.stdout.trim().split('\n').pop());
+  for (const k of ['실패2', '결과없음', '깨짐', '스키마', '해시']) {
+    assert.equal(j[k].값, null, k);
+    assert.equal(j[k].못함.length, 1, k);
+    assert.match(j[k].못함[0], /^모션색연속성 계측 실패 — /, k);
+    assert.equal(j[k].도구.length, 1, k);
+    assert.equal(j[k].도구[0].이름, '모션색연속성');
+    assert.match(j[k].도구[0].요약, /^계측 실패 — /, k);
+    assert.ok(!j[k].남은.includes('모션색.stdout.txt'), k);
+  }
+  assert.match(j.실패2.못함[0], /끝 코드 2: 확인 불가: ffprobe 실패 — <경로>/);
+  assert.ok(!/kim|고객/.test(JSON.stringify(j.실패2)), JSON.stringify(j.실패2));
+  assert.equal(j.실패2.도구[0].끝코드, 2);
+  assert.match(j.해시.못함[0], /영상 해시\(videoSha256\)가 이번 최종본과 다름/);
+  assert.match(j.스키마.못함[0], /모양이 synk-motion-color-gate\/v1가 아님/);
+  assert.equal(j.못띄움[0], null);
+  assert.match(j.못띄움[2][0], /모션색연속성 계측 실패 — 못 띄움/);
+  assert.equal(j.못띄움[1][0].끝코드, null);
+  // 의심 발견(끝 코드 1)은 「못함」이 아니고, 움직임 의심 구간에 걸린 컷만 살펴볼에 든다
+  assert.deepEqual(j.의심.못함, []);
+  assert.deepEqual(j.의심.살펴볼, ['C2']);
+  assert.deepEqual(j.의심.숫자, { C1: {}, C2: { 모션색: ['2.50–3.50초 · direction_reversal'] } });
+  assert.equal(j.의심.도구[0].요약, '움직임 1 · 플리커 0 · 색 튐 0 · 의심구간 1 (numpy-blockmatch)');
+  assert.deepEqual([j.의심.값.pass, j.의심.값.motionCount, j.의심.값.focusWindows.length, j.의심.값.videoSha256], [false, 1, 1, 'a'.repeat(64)]);
+  assert.ok(!j.의심.남은.includes('모션색.stdout.txt') && !j.의심.남은.includes('모션색.오류.txt'), '빈 오류 글 · stdout 사본은 지운다');
+  assert.deepEqual(j.없음.못함, []);
+  assert.deepEqual([j.없음.값.pass, j.없음.값.focusWindows, j.없음.도구[0].끝코드], [true, [], 0]);
+  fs.rmSync(임시, { recursive: true, force: true });
+});
+
+// ── GD1 · GD2(12-08 GPT 6.2 교차 검수): 모션색은 올라가는 자리에 원본 프레임(색경계_비교.jpg) · 결과.json을 쓰지 않고, 판과 같은 detail 컷 경계를 쓴다 ──
+const 모션색판몸 = String.raw`
+import hashlib
+영상 = 임시 / "최종.mp4"
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0xC83232:s=180x320:r=24:d=2", "-f", "lavfi", "-i", "color=c=0x3232C8:s=180x320:r=24:d=2",
+                "-filter_complex", "[0][1]concat=n=2:v=1:a=0", "-pix_fmt", "yuv420p", str(영상)], check=True)
+지문 = hashlib.sha256(영상.read_bytes()).hexdigest()
+# seq에는 연출 시각(1초)이 들어 있고 실제 컷 경계는 detail의 2초다(태권고양이 꼴)
+표 = {"seq": [["C1", 0], ["C2", 1.0]], "detail": [{"cut": "C1", "t": 0, "dur": 2}, {"cut": "C2", "t": 2, "dur": 2}], "end": 4}
+def 돌려(출력, 사본):
+    출력.mkdir(parents=True, exist_ok=True); 사본.mkdir(parents=True, exist_ok=True)
+    일, 탈 = m.모션색띄우기(영상, 표, 출력, 사본)
+    숫자, 살펴볼, 도구, 못함 = {"C1": {}, "C2": {}}, [], [], []
+    값 = m.모션색받기(일, 탈, 출력, 표, ["C1", "C2"], 지문, 숫자, 살펴볼, 도구, 못함)
+    남은 = sorted(str(x.relative_to(출력)).replace("\\", "/") for x in 출력.rglob("*"))
+    컷표 = json.loads((사본 / "모션색_컷표.json").read_text(encoding="utf-8"))
+    결과 = json.loads((출력 / "모션색" / "결과.json").read_text(encoding="utf-8")) if (출력 / "모션색" / "결과.json").exists() else None
+    return {"값": 값, "도구": 도구, "못함": 못함, "숫자": 숫자, "남은": 남은, "컷표": 컷표, "결과": 결과, "밖있음": (출력 / "모션색").exists()}
+밖 = 돌려(임시 / "밖" / "판", 임시 / "사본1")
+저장소 = 임시 / "저장소"
+저장소.mkdir()
+subprocess.run(["git", "init", "-q", str(저장소)], check=True)
+안 = 돌려(저장소 / "편" / "검수" / "판_마감", 임시 / "사본2")
+print(json.dumps({"지문": 지문, "밖": 밖, "안": 안}, ensure_ascii=False))
+`;
+
+test('GD1 · GD2 — 모션색은 git이 무시하지 않는 출력에 색경계_비교.jpg · 결과.json · 로그를 한 바이트도 남기지 않고 stdout JSON만 받으며, 컷 경계는 seq가 아니라 판과 같은 detail을 따른다', { skip: !(파이썬 && 그림라이브러리 && ffmpeg있음) && 'numpy · Pillow · ffmpeg 없음', timeout: 600000 }, () => {
+  const { r, 임시 } = 판도구돌리기(모션색판몸);
+  assert.equal(r.status, 0, r.stderr);
+  const j = JSON.parse(r.stdout.trim().split('\n').pop());
+  // GD2 — 사본 폴더의 정규화 컷표는 detail 기준이고, 계측기가 실제로 쓴 컷 경계도 2초다(seq의 1초가 아니다)
+  for (const k of ['밖', '안']) assert.deepEqual(j[k].컷표, { cuts: [{ id: 'C1', startSec: 0 }, { id: 'C2', startSec: 2 }] }, k);
+  assert.ok(j.밖.결과, '무시되는(저장소 밖) 자리에는 결과.json을 남긴다');
+  assert.deepEqual(j.밖.결과.cuts.map(c => c.id), ['C1', 'C2']);
+  assert.ok(Math.abs(j.밖.결과.cuts[1].startSec - 2) < 0.1, `detail 컷 경계(2초)를 따른다: ${JSON.stringify(j.밖.결과.cuts)}`);
+  assert.deepEqual(j.밖.결과.suspectColorJumps.map(x => `${x.fromCut}>${x.toCut}`), ['C1>C2']);
+  assert.ok(Math.abs(j.밖.결과.suspectColorJumps[0].boundarySec - 2) < 0.1);
+  assert.ok(j.밖.남은.includes('모션색/색경계_비교.jpg') && j.밖.남은.includes('모션색/결과.json'), JSON.stringify(j.밖.남은));
+  assert.ok(j.밖.값.결과.endsWith('결과.json'));
+  // GD1 — 저장소 안 · 무시 규칙 밖(판_마감)에는 아무것도 쓰지 않는다 — 요약 · 해시 · 의심 구간은 판목록 칸으로 그대로 온다
+  assert.equal(j.안.밖있음, false, '출력/모션색 폴더를 만들지 않는다');
+  assert.deepEqual(j.안.남은, [], `공개 자리에 남은 파일: ${JSON.stringify(j.안.남은)}`);
+  assert.equal(j.안.값.결과, '', '결과 경로는 비운다');
+  assert.equal(j.안.도구[0].결과, '');
+  assert.match(j.안.도구[0].요약, /^움직임 0 · 플리커 0 · 색 튐 1 · 의심구간 1 \(.+\) · 결과 파일은 올라가는 자리라 남기지 않음$/);
+  assert.deepEqual(j.안.못함, []);
+  assert.deepEqual([j.안.값.videoSha256, j.안.값.colorJumpCount, j.안.값.focusWindows.length], [j.지문, 1, 1]);
+  assert.ok(j.안.숫자.C1.모션색 && j.안.숫자.C2.모션색, '의심 구간이 detail 경계 양쪽 컷에 닿는다');
+  fs.rmSync(임시, { recursive: true, force: true });
+});
 
 test('GE1 — 마감귀는 출력(--출력을 빼면 기본 <편>/검수/판_마감)이 git 무시 규칙에 걸리지 않는 자리면 띄우지 않고 까닭만 남긴다', { skip: !파이썬 && '파이썬 없음' }, () => {
   const { r, 임시 } = 판도구돌리기(`
@@ -2463,4 +2672,113 @@ test('GA6(close-r2) — 미공개 회차(견줌만 · args.비공개 · 판 도�
   await assert.rejects(견줌모의({ 판: 견판, 인자: { 견줌만: true, 출력: 'C:/창고/되돌려/1', 판폴더: 'C:/창고/되돌려/1/판' } }), /결과\.json/);
   견판.메모자리.확인한것.push('결과.json');
   assert.ok((await 견줌모의({ 판: 견판, 인자: { 견줌만: true, 출력: 'C:/창고/되돌려/1', 판폴더: 'C:/창고/되돌려/1/판' } })).결과, '견줌만은 결과.json만 물어도 통과');
+});
+
+// ── L1(12-08): 검수자 순번 · 묶음 기록 · 보호요약 3줄 · 정지 띠 움직임 추측 금지 ──
+test('결과.검수자에 관점마다 순번 · 묶음(훑기 동시투입 · 빠진 것 뒤)이 남고, 지적에 순번이 붙어 관문효율분석이 순번별 표를 채운다(지적 0건 검수자 포함)', async () => {
+  const 훑기답 = l => (l.startsWith('컷 전수 1') ? [지적('C1', 'P1', '확인', '손이 녹는다'), 지적('C2', 'P2', '영상만', '빛 튐')] : l.startsWith('얼굴') ? [지적('C4', 'P1', '그림 다시', '얼굴이 다르다')] : []);
+  const { 결과 } = await 돌리기({ 판: 가짜판(8), 훑기답, 반박답: () => ({ 답: '맞음' }), 비평답: () => [지적('C6', 'P1', '확인', '컵이 사라진다')] });
+  const 관점수 = 결과.요약.관점;
+  assert.equal(결과.검수자.length, 관점수 + 1, '훑기 관점 + 빠진 것');
+  결과.검수자.forEach((k, i) => assert.equal(k.순번, i + 1, k.이름));
+  assert.ok(결과.검수자.slice(0, 관점수).every(k => k.묶음 === '훑기' && k.동시투입 === true && k.모델 === 'claude-fable-5-2' && k.본컷수 === 8), JSON.stringify(결과.검수자));
+  assert.deepEqual(결과.검수자.at(-1), { 이름: '빠진 것', 순번: 관점수 + 1, 묶음: '빠진것', 동시투입: false, 모델: 'claude-fable-5-2' });
+  for (const f of 결과.지적) {
+    assert.ok(Number.isInteger(f.순번), `${f.id} 순번`);
+    assert.equal(결과.검수자.find(k => k.이름 === f.관점).순번, f.순번, `${f.id}의 순번이 그 관점의 순번이다`);
+  }
+  assert.equal(결과.지적.find(f => f.관점 === '빠진 것').순번, 관점수 + 1);
+
+  const { analyzeReviewResults } = await import('../tools/관문효율분석.mjs');
+  const 잰것 = analyzeReviewResults([결과]);
+  assert.equal(잰것.순번기록결과수, 1, '투입 순번이 기록된 결과로 센다');
+  assert.equal(잰것.순번별.length, 관점수 + 1, '지적 0건 검수자도 순번별 표에 든다');
+  assert.deepEqual(잰것.순번별.map(x => x.순번), Array.from({ length: 관점수 + 1 }, (_, i) => i + 1));
+  assert.equal(잰것.순번별[0].지적, 2);
+  assert.ok(잰것.검수자별.some(k => k.이름 === '컷 사이' && k.지적 === 0), '지적 0건 검수자는 감축 후보로 남는다');
+
+  // 다시 검수는 빠진 것이 없다 — 검수자 목록도 훑기 관점만
+  const 다시 = await 돌리기({ 판: 가짜판(4), 덧: { 다시: true, 컷: ['C2', 'C3'], 앞결과: 'C:/편/검수/마감_0/결과.json' }, 훑기답: l => (l.startsWith('고친 컷') ? [{ ...지적('C2', 'P1', '확인', '새것'), 상태: '새 문제' }] : []), 반박답: () => ({ 답: '맞음' }) });
+  assert.ok(다시.결과.검수자.every(k => k.묶음 === '훑기'));
+  assert.equal(다시.결과.지적[0].순번, 1);
+});
+
+test('보호요약 3줄 — 빠진 것 찾기 것이 먼저, 없으면 이야기 관점 것, 없으면 빈 세 칸이고, 영문 칸으로 받아도 같다. 보고.md 꼴에 「보호 요약 (3줄)」 절과 모션색 확인 줄이 있다', async () => {
+  const 이야기보호 = { 가장약한장면: 'C5 — 표정이 안 읽힌다', 보존할강점: 'C8 끝 그림', 다음수정하나: 'C5를 가깝게' };
+  const 비평보호 = { 가장약한장면: 'C3 — 이음새', 보존할강점: 'C1 첫 장', 다음수정하나: 'C3 다시' };
+  const 이야기만 = l => (l.startsWith('이야기') ? { 보호요약: 이야기보호 } : {});
+  for (const 영문답 of [false, true]) {
+    const 둘 = await 돌리기({ 판: 가짜판(8), 영문답, 훑기덧: 이야기만, 비평덧: { 보호요약: 비평보호 } });
+    assert.deepEqual(둘.결과.보호요약, 비평보호, `${영문답}: 빠진 것 찾기 것이 먼저`);
+    const 하나 = await 돌리기({ 판: 가짜판(8), 영문답, 훑기덧: 이야기만 });
+    assert.deepEqual(하나.결과.보호요약, 이야기보호, `${영문답}: 이야기 관점 것`);
+    const 없음 = await 돌리기({ 판: 가짜판(8), 영문답 });
+    assert.deepEqual(없음.결과.보호요약, { 가장약한장면: '', 보존할강점: '', 다음수정하나: '' });
+    // 영문 틀: 보호요약은 없어도 되는 칸이고 칸표의 영문 이름으로 나간다
+    const 훑기틀 = 둘.부름.find(b => b.opts.phase === '훑기').opts.schema;
+    const 빠짐틀 = 둘.부름.find(b => b.opts.phase === '빠진 것').opts.schema;
+    for (const 틀 of [훑기틀, 빠짐틀]) {
+      const 칸 = 영문답 ? 틀.properties.k_protection_summary : null;
+      if (영문답) {
+        assert.ok(칸, '영문 틀에 k_protection_summary');
+        assert.deepEqual(Object.keys(칸.properties), ['k_weakest_scene', 'k_preserve_strength', 'k_single_next_fix']);
+        assert.ok(!(틀.required || []).includes('k_protection_summary'), '보호요약은 required 밖이다');
+      }
+    }
+  }
+  const { 부름 } = await 돌리기({ 판: 가짜판(8) });
+  const 틀 = 부름.find(b => b.opts.phase === '훑기').opts.schema;
+  assert.ok(JSON.stringify(틀).includes('k_protection_summary') && !JSON.stringify(틀).match(/"[가-힣]+":/), '보내는 틀에 한글 칸 이름이 없다');
+  const 이야기 = 부름.find(b => b.opts.phase === '훑기' && b.opts.label.startsWith('이야기'));
+  assert.match(이야기.prompt, /보호 요약 3줄 — 「보호요약」 칸에 가장약한장면\(가장 약한 장면 1곳/);
+  assert.match(이야기.prompt, /절대 지우면 안 되는 강점 1곳/);
+  assert.match(이야기.prompt, /다음 수정 1가지/);
+  assert.match(부름.find(b => b.opts.phase === '빠진 것').prompt, /④ 보호 요약 3줄/);
+  const 기록 = 부름.find(b => b.opts.phase === '기록').prompt;
+  const 머리끝 = 기록.indexOf('## 보호 요약 (3줄)');
+  assert.ok(머리끝 > 0 && 머리끝 < 기록.indexOf('## 컷별 표'), '보호 요약 절은 요약 바로 아래 · 컷별 표 위다');
+  assert.match(기록.slice(기록.indexOf('## 확인할 것')), /^## 확인할 것\n[^\n]*\n「모션색」\(판\.모션색 — 0토큰 모션색연속성\)이 있으면 그 의심 구간\(focusWindows\)/);
+  // 판목록에 「모션색」이 실리면 결과에도 옮겨 기록이 의심 구간을 보고서에 적을 수 있다(없으면 칸이 없다)
+  const 모션색 = { 결과: 'C:/편/검수/마감_1/판/모션색/결과.json', videoSha256: 'a'.repeat(64), pass: false, engine: 'numpy-blockmatch', motionCount: 1, flickerCount: 0, colorJumpCount: 0, focusWindows: [{ startSec: 2.5, endSec: 3.5, reason: 'direction_reversal' }] };
+  for (const 영문답 of [false, true]) {
+    const 실음 = await 돌리기({ 판: { ...가짜판(8), 모션색 }, 영문답 });
+    assert.deepEqual(실음.결과.모션색, 모션색, `${영문답}: 판목록 모션색이 결과로 온다`);
+    if (영문답) assert.ok(실음.부름.find(b => b.opts.phase === '준비').opts.schema.properties.k_motion_color.properties.focusWindows);
+  }
+  assert.ok(!('모션색' in (await 돌리기({ 판: 가짜판(8) })).결과));
+});
+
+test('마감 컷 전수 관점은 정지 8장 띠로 움직임 · 플리커 · 걷기 방향 · 싱크를 추측하지 않고 도구 · 직시청 사실을 받아 쓴다(굽기 전 · 다시 지시문에는 없다)', async () => {
+  const 문구 = '정지 8장 띠로 움직임 · 플리커 · 걷기 방향 · 싱크를 추측하지 않는다 — 움직임 · 플리커 · 색 급변은 판목록 도구(모션색연속성 · 최종본검사)와 네이티브 MP4 직시청 결과를 사실로 받아 쓰고, 여기서는 구도 · 인물 · 소품 · 글자 · 깨짐에 집중한다.';
+  for (const 영문답 of [false, true]) {
+    const { 부름 } = await 돌리기({ 판: 가짜판(16), 영문답 });
+    const 컷전수 = 부름.filter(b => b.opts.phase === '훑기' && b.opts.label.startsWith('컷 전수'));
+    assert.ok(컷전수.length >= 1);
+    for (const b of 컷전수) assert.ok(b.prompt.includes(문구), b.opts.label);
+    for (const b of 부름.filter(x => x.opts.phase === '훑기' && !x.opts.label.startsWith('컷 전수'))) assert.ok(!b.prompt.includes(문구), b.opts.label);
+  }
+  const 굽기 = await 돌리기({ 판: 끝그림판(6), 덧: { 관문: '굽기전' } });
+  assert.ok(!굽기.부름.some(b => b.prompt.includes(문구)), '굽기 전에는 띠가 없다');
+  // GB1(12-08 GPT 6.2 교차 검수) — 마감 다시 회차를 실제로 돌려 다시 관점 지시문에 정지 띠 문구가 섞이지 않았는지 본다
+  for (const 영문답 of [false, true]) {
+    const 다시 = await 돌리기({ 판: 가짜판(4), 영문답, 덧: { 다시: true, 컷: ['C2', 'C3'], 앞결과: 'C:/편/검수/마감_0/결과.json' }, 훑기답: () => [], 반박답: () => ({ 답: '맞음' }) });
+    assert.equal(다시.결과.관문, '마감');
+    assert.equal(다시.결과.다시, true);
+    const 다시훑기 = 다시.부름.filter(b => b.opts.phase === '훑기');
+    assert.ok(다시훑기.length >= 1, '다시 회차 훑기 관점을 실제로 불렀다');
+    for (const b of 다시.부름) assert.ok(!b.prompt.includes(문구), `${영문답}: 다시 회차 ${b.opts.phase}/${b.opts.label}에 정지 띠 문구가 없다`);
+  }
+});
+
+test('GA1(12-08 GPT 6.2 교차 검수) — 빠진 것 찾기가 빈 보호요약({} · 빈 칸)을 돌려줘도 이야기 관점이 채운 3줄을 덮지 않고, 칸마다 따로 합친다', async () => {
+  const 이야기보호 = { 가장약한장면: 'C5 — 표정이 안 읽힌다', 보존할강점: 'C8 끝 그림', 다음수정하나: 'C5를 가깝게' };
+  const 이야기만 = l => (l.startsWith('이야기') ? { 보호요약: 이야기보호 } : {});
+  for (const 영문답 of [false, true]) {
+    const 빈것 = await 돌리기({ 판: 가짜판(8), 영문답, 훑기덧: 이야기만, 비평덧: { 보호요약: {} } });
+    assert.deepEqual(빈것.결과.보호요약, 이야기보호, `${영문답}: 빈 {}는 이야기 관점 3줄을 덮지 않는다`);
+    const 빈칸 = await 돌리기({ 판: 가짜판(8), 영문답, 훑기덧: 이야기만, 비평덧: { 보호요약: { 가장약한장면: '', 보존할강점: '', 다음수정하나: '' } } });
+    assert.deepEqual(빈칸.결과.보호요약, 이야기보호, `${영문답}: 빈 칸뿐인 보호요약도 덮지 않는다`);
+    const 일부 = await 돌리기({ 판: 가짜판(8), 영문답, 훑기덧: 이야기만, 비평덧: { 보호요약: { 가장약한장면: 'C3 — 이음새', 보존할강점: '', 다음수정하나: '' } } });
+    assert.deepEqual(일부.결과.보호요약, { 가장약한장면: 'C3 — 이음새', 보존할강점: 'C8 끝 그림', 다음수정하나: 'C5를 가깝게' }, `${영문답}: 칸마다 빠진 것 찾기 → 이야기 순`);
+  }
 });

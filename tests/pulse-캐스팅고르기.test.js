@@ -44,14 +44,18 @@ test('제품 설명의 낱말은 긴 낱말부터 찾고 영문은 낱말 경계
 
 test('거르기는 고른 조건만 보고, 업종·키 구간도 거른다', () => {
   assert.equal(L.filterModels(models, { gender: '전체', age: '전체', concept: '전체', height: '전체', industry: '' }).length, models.length);
-  // 11-02 아이돌 OPALIN: 윤슬 「음료·카페」 · 새봄 「음료·디저트」 · 해인 「음료·생수」는 식음료, 로하는 아니다
-  assert.deepEqual(L.filterModels(models, { gender: '여', industry: 'food' }).map((m) => m.code), ['F02', 'F04', 'F05', 'F08', 'F10', 'F11'], '소연은 간편식으로, 은정의 「건강기능식품」은 식음료가 아니다');
-  // 11-02 새봄 「댄스·운동」 · 하람 「운동화·스포츠」 · 지온 「운동화·스트리트 패션」도 스포츠(문구의 「운동」)
-  assert.deepEqual(L.filterModels(models, { industry: 'sports' }).map((m) => m.code), ['F07', 'M06', 'F10', 'M08', 'M10'], '2차 한결(10-24)이 스포츠의 남자 자리');
+  // 12-08 걸그룹 v5(OPALIN · RIVET): 윤슬 「음료·카페」 · 미아 「음료·디저트」 · 소이 「음료·디저트」 · 루이 「음료·간식」 · 보니 「음료·디저트」는 식음료
+  assert.deepEqual(L.filterModels(models, { gender: '여', industry: 'food' }).map((m) => m.code), ['F02', 'F04', 'F05', 'F08', 'F10', 'F11', 'F14', 'F15'], '소연은 간편식으로, 은정의 「건강기능식품」은 식음료가 아니다');
+  // 12-08 OPALIN 소이 「댄스·운동」, RIVET 루이 「운동화·스포츠」, 12-07 SWELL 재윤 「운동화·스트리트 패션」 · 「스포츠」도 스포츠
+  assert.deepEqual(L.filterModels(models, { industry: 'sports' }).map((m) => m.code), ['F07', 'M06', 'F11', 'M09', 'F14'], '2차 한결(10-24)이 스포츠의 남자 자리');
   assert.deepEqual(L.filterModels(models, { industry: 'health' }).map((m) => m.code), ['F05', 'F06', 'M05']);
-  assert.deepEqual(L.filterModels(models, { height: '180cm대' }).map((m) => m.code).sort(), ['M01', 'M02', 'M03', 'M07', 'M09'], '11-02 도현 182 · 서율 180');
-  assert.deepEqual(L.filterModels(models, { group: 'OUTBLUE' }).map((m) => m.code), ['M07', 'M08', 'M09', 'M10'], '그룹 거르기(11-02)');
+  assert.deepEqual(L.filterModels(models, { height: '180cm대' }).map((m) => m.code).sort(), ['M01', 'M02', 'M03', 'M07', 'M08', 'M11', 'M12'], '12-07 SWELL 노아 183 · 시우 181, 12-08 NOCTIN 태혁 185 · 카일 183');
+  assert.deepEqual(L.filterModels(models, { group: 'SWELL' }).map((m) => m.code), ['M07', 'M08', 'M09', 'M10'], '그룹 거르기(11-02 · 12-07 SWELL)');
   assert.deepEqual(L.filterModels(models, { group: 'OPALIN', height: '160cm대' }).map((m) => m.code), ['F08', 'F09', 'F10', 'F11']);
+  assert.deepEqual(L.filterModels(models, { group: 'RIVET' }).map((m) => m.code), ['F12', 'F13', 'F14', 'F15'], '그룹 거르기(12-08 RIVET)');
+  assert.deepEqual(L.filterModels(models, { group: 'RIVET', height: '170cm대' }).map((m) => m.code), ['F12'], 'RIVET 카린 172cm');
+  assert.deepEqual(L.filterModels(models, { group: 'NOCTIN' }).map((m) => m.code), ['M11', 'M12', 'M13', 'M14'], '그룹 거르기(12-08 NOCTIN)');
+  assert.deepEqual(L.filterModels(models, { group: 'NOCTIN', height: '170cm대' }).map((m) => m.code), ['M13', 'M14'], 'NOCTIN 제이든 179 · 도하 178');
   assert.equal(L.filterModels(models, { group: '전체' }).length, models.length);
   assert.equal(L.heightBand(165), '160cm대');
   assert.equal(L.heightBand(null), '');
@@ -74,8 +78,9 @@ test('브리프 추천: 제품 설명의 세부 분야와 성별 낱말', () => 
   assert.equal(top('프리미엄 위스키')[0], 'M02');
   assert.ok(top('가계부 앱').slice(0, 2).includes('F03'), '금융 낱말(가계부)이 맞는 서진이 앞쪽');
   assert.ok(!top('딸기 라떼 신메뉴').includes('M02'), '라떼에 위스키·주류 모델을 올리지 않는다');
-  // 11-02 서율은 업종 문구에 「향수」, 손 컷이 향수병이라 근거 사진이 있어 사진 없는 태준보다 위(같은 점수면 명단 순서로 이안 다음)
-  assert.deepEqual(top('남성 향수'), ['M01', 'M09', 'M02'], '설명에 남성이 있으면 남자 모델만');
+  // 12-07 SWELL 시우는 업종 문구에 「향수」, 광고 장면이 유리 향수병이라 근거 사진이 있어 사진 없는 태준보다 위(같은 점수면 명단 순서로 이안 다음)
+  // 12-08 NOCTIN 카일도 업종 문구에 「향수」, 손 컷 · 장면 컷이 유리 향수병(fragrance 근거 사진)이라 3.5점으로 사진 없는 태준 · 태혁 · 도하(3점)보다 위 — 3위가 태준에서 카일로
+  assert.deepEqual(top('남성 향수'), ['M01', 'M08', 'M12'], '설명에 남성이 있으면 남자 모델만');
   assert.ok(top('여성 니트').every((c) => c.startsWith('F')));
   const it = L.recommend(models, { product: 'IT 솔루션 소개 영상' }, T, 1)[0];
   assert.equal(it.model.code, 'F03');
@@ -127,7 +132,7 @@ test('브리프 추천: 2차 한결(10-24)이 음료·운동·게임·남성 스
   assert.deepEqual(byCode('M06').industries, ['food', 'beauty', 'fashion', 'tech', 'sports']);
   assert.deepEqual(byCode('M06').moods, ['fresh', 'friendly']);
   assert.equal(top('스포츠 음료')[0], 'M06', '음료와 운동이 둘 다 맞는 한결이 맨 위');
-  assert.deepEqual(top('남성 운동복'), ['M06', 'M08', 'M10'], '한결이 맨 위, 11-02 운동화·스포츠 문구의 하람 · 지온이 뒤');
+  assert.deepEqual(top('남성 운동복'), ['M06', 'M09'], '한결이 맨 위, 12-07 운동화·스트리트 패션 · 스포츠 문구의 재윤이 뒤');
   assert.ok(top('청량한 사이다').includes('M06'), '사이다·드링크도 음료로 읽는다');
   assert.ok(top('에너지 드링크').includes('M06'));
   assert.ok(top('모바일 게임').includes('M06') && top('남성 로션').includes('M06'));
@@ -148,18 +153,18 @@ test('업종 낱말 표: 세부 분야 낱말은 혼자 적어도 잡히고, 띄
   const onlySub = new Set();
   for (const i of catalog.industries) for (const ws of Object.values(i.sub || {})) for (const w of ws) if (!i.words.includes(w)) onlySub.add(w);
   assert.deepEqual([...onlySub].sort(), ['가족', '등산', '패밀리'], '패밀리 SUV·가족 자동차·등산 여행처럼 꾸밈말로만 쓴다');
-  // 11-02 업종 문구에 「디저트」가 있는 새봄(음료·디저트) · 하람(음료·디저트) · 서율(카페·디저트)이 뒤에 선다
-  assert.deepEqual(all('초콜릿'), ['F02', 'M06', 'F10', 'M08', 'M09'], '디저트 하린 · 간식 한결');
-  assert.deepEqual(all('쿠키'), ['F02', 'M06', 'F10', 'M08', 'M09']);
+  // 업종 문구에 「디저트」·「간식」이 있는 걸그룹 v5(미아 · 소이 · 루이 · 보니)와 SWELL(노아 · 시우 · 유찬)이 뒤에 선다(food 근거 사진이 있으면 +0.5점)
+  assert.deepEqual(all('초콜릿'), ['F02', 'M06', 'F10', 'M07', 'F14', 'F11', 'M08', 'M10', 'F15'], '디저트 하린 · 간식 한결');
+  assert.deepEqual(all('쿠키'), ['F02', 'M06', 'F10', 'M07', 'F14', 'F11', 'M08', 'M10', 'F15']);
   // 띄어 쓴 꼴(세 글자 넘는 낱말): 붙여 쓴 꼴과 같은 추천
   for (const [spaced, joined] of [['에너지 바', '에너지바'], ['아이스 크림', '아이스크림'], ['건강 기능 식품', '건강기능식품'], ['공기 청정기', '공기청정기'], ['커피 머신', '커피머신'], ['콜드 브루', '콜드브루'], ['스킨 케어', '스킨케어'], ['닭 가슴살', '닭가슴살'], ['전기 차', '전기차']]) {
     assert.deepEqual(all(spaced), all(joined), `${spaced} = ${joined}`);
   }
-  assert.deepEqual(all('에너지 바'), ['M06']);
-  // 11-02 디저트 문구의 새봄 · 하람 · 서율은 뒤에 서고, 뷰티 모델(로하 등)은 나오지 않는다
-  assert.deepEqual(all('아이스 크림'), ['F02', 'F10', 'M08', 'M09'], '「크림」만 보고 뷰티 모델로 새지 않는다');
+  assert.deepEqual(all('에너지 바'), ['M06', 'F14']);
+  // 디저트 문구의 미아 · 소이 · 보니, SWELL 노아 · 시우 · 유찬은 뒤에 서고, 뷰티 전용 모델(세린 등)은 나오지 않는다
+  assert.deepEqual(all('아이스 크림'), ['F02', 'F10', 'M07', 'F11', 'M08', 'M10', 'F15'], '「크림」만 보고 뷰티 모델로 새지 않는다');
   assert.deepEqual(all('건강 기능 식품'), ['F05', 'F06', 'M05'], '「식품」만 보고 식음료(위스키 태준까지)로 새지 않는다');
-  assert.deepEqual(all('에너지 바를 먹는 장면'), ['M06'], '조사가 붙어도 낱말이 끝난 것으로 본다');
+  assert.deepEqual(all('에너지 바를 먹는 장면'), ['M06', 'F14'], '조사가 붙어도 낱말이 끝난 것으로 본다');
   assert.deepEqual(L.readBrief({ product: '여름 선 크림' }, T).subs.get('beauty'), ['스킨케어', '선케어']);
   // 띄어 쓴 꼴은 앞뒤가 낱말 경계일 때만 받는다 — 다른 낱말로 이어지는 글은 지금처럼 읽는다
   assert.deepEqual(all('패밀리 카페 홍보'), all('카페 홍보'), '패밀리 카페는 카페 — 패밀리카(자동차)가 아니다');
@@ -169,19 +174,20 @@ test('업종 낱말 표: 세부 분야 낱말은 혼자 적어도 잡히고, 띄
   assert.deepEqual([...L.readBrief({ product: '에너지 바' }, T).inds.get('food').words], ['에너지바'], '알아들은 낱말은 표의 꼴로 보인다');
 });
 
-// 화면은 1440·390 캡처로 확인하고(10-24 검수), 여기서는 그 고침이 되돌아가지 않게만 본다
+// 화면은 1440·390 캡처로 확인하고(10-24 검수), 여기서는 그 고침이 되돌아가지 않게만 본다.
+// 12-08 리디자인: 모델 북 스펙(.spec dd) · 컴프 카드(.cc-spec dd) 칸, 모델 북 「키 비교」 탭의 전체 16명 띠가 지금 모델을 가운데로 민다.
 test('화면 원고: 수치 칸은 길면 줄을 바꾸고, 프로필 키 띠는 지금 모델을 가운데로 민다(10-24 Fable P2)', () => {
   const fs = require('node:fs');
   const css = fs.readFileSync(path.join(dir, 'site-src', 'style.css'), 'utf8'), app = fs.readFileSync(path.join(dir, 'site-src', 'app.js'), 'utf8');
-  for (const sel of ['.comp dd', '.cc-comp dd']) {
+  for (const sel of ['.spec dd', '.cc-spec dd']) {
     const rule = (css.match(new RegExp('^' + sel.replace(/\./g, '\\.') + '\\{([^}]*)\\}', 'm')) || [])[1];
     assert.ok(rule, `${sel} 규칙`);
     assert.doesNotMatch(rule, /nowrap|ellipsis/, `${sel}: 칸보다 긴 값(「햇볕에 그을린 피부」)을 자르지 않는다`);
   }
   const fit = app.slice(app.indexOf('function fitLineup('), app.indexOf('function watchLineups('));
   assert.match(fit, /\$\('\.lu-fig\.on', lu\)[\s\S]*scrollLeft = on\.offsetLeft \+ on\.offsetWidth \/ 2 - sc\.clientWidth \/ 2/, '맞출 때마다 지금 모델을 띠 가운데로');
-  assert.match(app, /lineupHTML\(sorted, \{ current: m\.code, maxH: 300, minK: 1\.2 \}\)/, '프로필 띠만 지금 모델(current)이 있다');
-  assert.doesNotMatch(app, /lineupHTML\(sorted, \{ maxH: 440, dim, minK: 1\.45 \}\)[^\n]*current/, '보드의 키 순서는 지금 모델 없이 그대로');
+  assert.match(app, /lineupHTML\(list, \{ current: m\.code, maxH: 350, minK: vw\.lu === 'all' \? 1 : 0 \}\)/, '모델 북 키 비교 띠만 지금 모델(current)이 있다');
+  assert.match(app, /lineupHTML\(list, \{ maxH: 440, minK: f === 'all' \? 1 : 0 \}\)/, '전체 키 비교 화면은 지금 모델 없이 그대로');
 });
 
 test('브리프 추천: 성별 조건과 빈 브리프', () => {
@@ -189,7 +195,8 @@ test('브리프 추천: 성별 조건과 빈 브리프', () => {
   assert.ok(men.length && men.every((r) => r.model.gender === '남'));
   assert.equal(men[0].model.code, 'M01', '같은 점수면 명단 순서');
   assert.deepEqual(L.recommend(models, { industry: '', product: '  ', moods: [] }, TAX), []);
-  assert.deepEqual(L.recommend(models, { industry: 'auto', gender: '여' }, TAX), [], '맞는 모델이 없으면 빈 목록');
+  assert.deepEqual(L.recommend(models, { industry: 'auto', gender: '여' }, TAX).map((r) => r.model.code), ['F13'], '12-08 RIVET 레아(자동차·라이프스타일)');
+  assert.deepEqual(L.recommend(models, { industry: 'baby', gender: '여', age: '20대' }, TAX), [], '맞는 모델이 없으면 빈 목록');
 });
 
 test('정보가 일부만 있는 새 모델도 거르기·추천·문의 글에서 깨지지 않는다', () => {
@@ -232,11 +239,11 @@ test('문의 글: 고른 모델·헤어·메모, 손댄 브리프만, 함께 비
 
 test('같은 성별 안에서의 위치와 조사', () => {
   const r = L.rankAmong(models, byCode('F02'), (m) => m.height);
-  // 11-02 OPALIN 넷(164 · 169 · 160 · 167)이 들어와 여자 열한 명 — 가장 작은 키는 은정 · 새봄 160, 가장 큰 키는 그대로 170
-  assert.deepEqual([r.min, r.max, r.count, r.lowest], [160, 170, 11, false], '여자 열한 명 가운데 하린은 가장 작지 않다');
+  // 12-08 걸그룹 v5 OPALIN(164 · 169 · 167 · 161) + RIVET(172 · 169 · 166 · 161) — 여자 열다섯 명, 가장 작은 키는 은정 160, 가장 큰 키는 카린 172
+  assert.deepEqual([r.min, r.max, r.count, r.lowest], [160, 172, 15, false], '여자 열다섯 명 가운데 하린은 가장 작지 않다');
   const e = L.rankAmong(models, byCode('F06'), (m) => m.height);
-  assert.deepEqual([e.min, e.count, e.lowest], [160, 11, true], '은정 160cm가 가장 작다(새봄과 같은 키)');
-  assert.equal(L.rankAmong(models, byCode('F10'), (m) => m.height).lowest, true);
+  assert.deepEqual([e.min, e.count, e.lowest], [160, 15, true], '은정 160cm가 가장 작다');
+  assert.equal(L.rankAmong(models, byCode('F12'), (m) => m.height).highest, true, '카린 172cm가 가장 크다');
   assert.equal(L.josa('하린', '을', '를'), '을');
   assert.equal(L.josa('유나', '을', '를'), '를');
   assert.equal(L.josa('M03', '을', '를'), '을(를)');
@@ -267,7 +274,7 @@ test('명단의 모든 모델에 명세서(몸 비율·색)와 얼굴 기준·�
       assert.equal(s['그룹']['포지션'], team.members.find((x) => x.code === m.code).position, `${m.code} 명세서 포지션`);
       assert.equal(s['그룹']['멤버_색'], team.members.find((x) => x.code === m.code).color, `${m.code} 명세서 멤버 색`);
     }
-    // 11-03 도현 사이즈가 명세서만 바뀌어 화면(roster)과 두 값이 됐다 — 키 · 사이즈는 두 원본이 같아야 한다
+    // 11-03 옛 M07 사이즈가 명세서만 바뀌어 화면(roster)과 두 값이 됐다 — 키 · 사이즈는 두 원본이 같아야 한다
     const size = s['몸']['사이즈'] || {};
     assert.equal(m.height, s['몸']['키_cm'], `${m.code} 키(명단 ↔ 명세서)`);
     assert.deepEqual([m.sizes.top, m.sizes.bottom, m.sizes.shoe], [size['상의'], size['하의'], size['신발']], `${m.code} 사이즈(명단 ↔ 명세서)`);
@@ -280,11 +287,11 @@ test('명단의 모든 모델에 명세서(몸 비율·색)와 얼굴 기준·�
   }
 });
 
-// 11-02 아이돌 두 팀(OPALIN · OUTBLUE): 그룹 페이지 주소 #g-<id>, 멤버 넷은 명단에 있고 한 팀에만, 멤버 색은 대문자 HEX
+// 12-08 아이돌 네 팀(OPALIN · RIVET · SWELL · NOCTIN): 그룹 페이지 주소 #g-<id>, 멤버 넷은 명단에 있고 한 팀에만, 멤버 색은 대문자 HEX
 test('그룹: 멤버는 명단의 같은 성별 넷이고, 주소 id는 모델 코드 꼴과 겹치지 않으며, 화면이 그룹 페이지를 연다', () => {
   const fs = require('node:fs');
   const groups = catalog.groups || [];
-  assert.deepEqual(groups.map((g) => g.id), ['OPALIN', 'OUTBLUE']);
+  assert.deepEqual(groups.map((g) => g.id), ['OPALIN', 'RIVET', 'SWELL', 'NOCTIN']);
   const seen = new Set();
   for (const g of groups) {
     assert.match(g.id, /^[A-Z][A-Z0-9]{2,}$/, `${g.id}: 주소에 「-」가 들어가면 #g-… 를 나눌 때 깨진다`);
@@ -304,8 +311,10 @@ test('그룹: 멤버는 명단의 같은 성별 넷이고, 주소 id는 모델 �
     }
   }
   const app = fs.readFileSync(path.join(dir, 'site-src', 'app.js'), 'utf8'), build = fs.readFileSync(path.join(dir, 'build-site.cjs'), 'utf8');
-  assert.match(app, /route === 'g' && groupById\(parts\[1\]\)/, '#g-<id>로 그룹 페이지를 연다');
-  assert.match(app, /data-act="team-pkg"/, '팀 통째로 담기');
+  // 12-08 리디자인: 그룹 페이지는 첫 화면 4팀 스위처가 됐다 — 구판 주소 #g-<id>는 로스터의 그 팀으로 연다
+  assert.match(app, /h\.match\(\/\^g-\(\.\+\)\$\/\)/, '#g-<id> 주소를 읽는다');
+  assert.match(app, /groupOf\(id\) \? show\('roster', \{ team: id \}\)/, '#g-<id>로 로스터의 그 팀을 연다');
+  assert.match(app, /data-act="team-add">팀 4명 한 번에 담기</, '팀 4명 한 번에 담기');
   assert.match(build, /img\/groups\/\$\{g\.id\}\/\$\{i \+ 1\}/, '단체 컷은 img/groups/<id>/<n>으로 굽는다');
   // 옛 콘셉트 룩(청람 갑주 25 · 28 · 29 · 30)은 11-02 콘셉트가 바뀌어 보통 장면 — 새 콘셉트 컷이 나오면 concept: true로 더한다
   for (const [code, extra] of Object.entries(catalog.models)) for (const s of (extra.scenes || {}).items || []) assert.doesNotMatch(s.label, /콘셉트 룩/, `${code} ${s.id}`);
@@ -358,8 +367,13 @@ test('문의 글: 들어 보고 싶은 문장 · 대사 줄은 쓰지 않는다'
   }
 });
 
-test('움직이는 사진: 명단의 모든 모델이 loop/<코드>.mp4를 가리킨다', () => {
-  for (const m of roster) assert.equal((catalog.models[m.code].loop || {}).src, `loop/${m.code}.mp4`, m.code);
+// 12-07 SWELL(M07~M10) · 12-08 OPALIN v5(F08~F11) · RIVET(F12~F15) · NOCTIN(M11~M14)은 새 얼굴이라 아직 움직이는 사진이 없다 — 옛 영상 참조 금지(새로 만들면 여기서 뺀다)
+const LOOP_PENDING = new Set(['F08', 'F09', 'F10', 'F11', 'M07', 'M08', 'M09', 'M10', 'F12', 'F13', 'F14', 'F15', 'M11', 'M12', 'M13', 'M14']);
+test('움직이는 사진: 명단의 모델이 loop/<코드>.mp4를 가리키고, 루프 대기 모델은 loop 칸이 없다', () => {
+  for (const m of roster) {
+    if (LOOP_PENDING.has(m.code)) { assert.equal('loop' in catalog.models[m.code], false, `${m.code} 옛 영상 참조 없음`); continue; }
+    assert.equal((catalog.models[m.code].loop || {}).src, `loop/${m.code}.mp4`, m.code);
+  }
 });
 
 // 10-22 모델은 사진만(유호님 「모델별 이런 참고영상은 지금 전부 기각」): 모델 북에 「움직임」 탭과 하린 5초 샘플을 두지 않는다.
@@ -369,7 +383,11 @@ test('모델 북은 사진만: 움직임 탭도, 모델별 참고 영상 자료�
   for (const m of roster) assert.equal('motion' in catalog.models[m.code], false, `${m.code}에 motion 자료가 없다`);
   const app = fs.readFileSync(path.join(dir, 'site-src', 'app.js'), 'utf8'), build = fs.readFileSync(path.join(dir, 'build-site.cjs'), 'utf8');
   assert.doesNotMatch(app, /\['motion', '움직임'|tab === 'motion'|m\.motion/);
-  assert.match(app, /if \(!tabs\.some\(\(\[k\]\) => k === tab\)\) tab = 'book';/, '옛 #m-…-motion 주소는 북 탭으로 연다');
+  const oldTabs = (app.match(/const OLD_TABS = (\{[^}]*\});/) || [])[1];
+  assert.ok(oldTabs, '구판 모델 북 탭 주소 표');
+  assert.doesNotMatch(oldTabs, /motion/, '움직임 탭은 표에 없다');
+  assert.match(app, /const tabOf = \(t\) => OLD_TABS\[t\] \|\| 'photo';/, '옛 #m-…-motion 주소(모르는 탭)는 화보 탭으로 연다');
+  assert.match(app, /h\.match\(\/\^m-\(\[A-Z\]\\d\\d\)\(\?:-\(\[a-z\]\+\)\)\?\$\/\)/, '#m-<code>-<탭> 주소를 읽는다');
   assert.doesNotMatch(build, /extra\.motion|F02-(?:ad|runway)-motion/);
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'site-src', 'style.css'), 'utf8'), /\.motions/);
 });
@@ -384,9 +402,11 @@ test('문의 글은 문의 양식과 hello@synk.im으로 보내고, 크몽 · �
   assert.match(app, /type: \['entry\.1425474537', 'PULSE · 제작 협업·작품 이용·광고'\], text: 'entry\.1372278933'/);
   assert.match(app, /email: 'hello@synk\.im'/);
   for (const id of ['inq-form', 'inq-mail']) assert.match(app, new RegExp(`id="${id}"`));
-  assert.match(app, /format: 'kmong', lead: leadOf\(items\)/, '화면은 담당자 칸이 읽는 편지 꼴 하나만 쓴다');
+  assert.match(app, /format: 'kmong', lead: leadNow\(\) \}\)/, '화면은 담당자 칸이 읽는 편지 꼴 하나만 쓴다');
+  assert.match(app, /\.replace\(\/\^안녕하세요\\\. PULSE 모델 캐스팅북을 보고 문의드려요\\\.\/, HELLO\)/, '첫 인사 줄만 새 이름으로 바꾼다');
+  assert.match(app, /const HELLO = '안녕하세요\. SYNK PULSE 캐스팅북을 보고 문의합니다\.';/);
   assert.match(app, /const FORM_MAX = 6000, MAIL_MAX = 1800;/, 'mailto는 Windows 메일 앱이 자르지 않게 더 짧게');
-  assert.match(code, /이메일을 적고 개인정보 동의에 표시한 뒤 보내 주세요/, '양식의 필수 칸(이메일 · 개인정보 동의)을 그대로 안내한다');
+  assert.match(code, /문의 양식은 위 문의 글이 채워진 채 새 창으로 열립니다\. 답장 받을 이메일을 적고 개인정보 동의에 표시한 뒤 보내 주세요\. 이메일은 hello@synk\.im으로 연결됩니다\./, '양식의 필수 칸(이메일 · 개인정보 동의)을 그대로 안내한다');
 });
 
 // 11-03 유호님 「둘 다 전부 빼기」: 견본 목소리(기존 열세 명 · 아이돌 여덟 명)는 광고 장면마다 연기로 따로 만드는 실제 목소리와
@@ -398,13 +418,13 @@ test('견본 목소리는 사이트에 없다: 듣기 · 고르기 · 문장 듣
   const app = read('site-src/app.js'), build = read('build-site.cjs'), tpl = read('site-src/template.html'), css = read('site-src/style.css');
   const code = (s) => s.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ''); // 주석의 경위 설명은 뺀다
   for (const re of [/data-act="(?:voice|vsel|say)"/, /new Audio\(/, /\.voices\b/, /sayApi|\/api\/say|D\.say/, /목소리 고르기|고른 목소리|광고 문장으로 듣기/]) assert.doesNotMatch(code(app), re, `화면 원고: ${re}`);
-  assert.match(app, /const VOICE_LINE = '목소리는 광고 장면에 맞춰 연기로 만들고, 시안 단계에서 들려 드려요\.';/);
-  assert.match(app, /<div class="voice-note"><h2>목소리<\/h2><p>\$\{E\(VOICE_LINE\)\}<\/p><\/div>/, '모델 북의 목소리 자리는 안내 한 줄');
+  assert.match(app, /const VOICE_LINE = '목소리는 캠페인 장면과 언어에 맞춰 연기로 제작하며 시안 단계에서 직접 확인하실 수 있습니다\.';/);
+  assert.match(app, /<div class="voice"><p class="field-lab">목소리 연출<\/p><p>\$\{E\(VOICE_LINE\)\}<\/p><\/div>/, '모델 북(헤어 시안 탭)의 목소리 자리는 안내 한 줄');
   for (const re of [/voices\.json/, /ffmpeg/, /voice\/\$\{/, /PULSE_SAY_API|catalog\.say/, /voices: vs/]) assert.doesNotMatch(code(build), re, `빌드: ${re}`);
   assert.match(build, /견본 목소리는 11-03에 뺐는데 페이지에 남아 있다/, '페이지에 소리 파일 · 듣기 단추가 다시 들어가면 빌드가 멈춘다');
   assert.doesNotMatch(tpl, /샘플 문장|톤을 들어|톤을 비교|얼굴과 목소리/, '사용 안내가 견본 목소리를 약속하지 않는다');
-  assert.match(tpl, /목소리는 광고 장면에 맞춰 연기로 만들고, 시안 단계에서 들려 드려요/);
-  assert.doesNotMatch(code(css), /\.voices?\{|\.play\b|\.say\b/, '듣기 단추 · 문장 칸 꾸밈은 뺐다');
+  assert.match(tpl, /목소리 연출과 다국어 대응은 상담에서 확정하며, 목소리는 시안 단계에서 직접 듣고 확인하실 수 있습니다/);
+  assert.doesNotMatch(code(css), /\.voices\{|\.play\b|\.say\b/, '듣기 단추 · 문장 칸 꾸밈은 뺐다(.voice는 안내 한 줄 칸)');
   // 공유 주소 셋째 자리(옛 목소리 번호)는 읽지 않는다 — 옛 링크 #p-F04.0.2도 헤어만 살린다
   assert.match(app, /const \[code, h\] = t\.split\('\.'\)/);
   // 원본은 보관: voices.json과 voice/*.wav는 그대로 있다(빌드만 안 읽는다). 기존 열세 명 명세서의 목소리 칸은 「없음 — …」

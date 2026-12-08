@@ -48,6 +48,6 @@ RestrictSUIDSGID=yes
 RestrictRealtime=yes
 LockPersonality=yes
 CapabilityBoundingSet=
-ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/repo
+ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/repo /srv/synk-auto/exports/name-queue
 ReadWritePaths=-/var/lib/synk-auto
 InaccessiblePaths=-/etc/synk-auto/secrets

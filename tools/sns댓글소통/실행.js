@@ -19,13 +19,31 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const 페르소나 = require('./lib/페르소나.js');
 const 검증 = require('./lib/검증.js');
 const 생성 = require('./lib/생성.js');
 const 워크 = require('./lib/워크스페이스.js');
+const { 변환하기 } = require('../lib/몽골이름한글.js');
 
 const STATE_SCHEMA = 'synk-sns-comment-state/v1';
+const NAME_EXPORT_SCHEMA = 'synk-handwriting-export/v1';
+const 이름내보내기상한 = 500;
+const 이름보관일 = 90;
+const 몽골이름표시 = (r) => `${r.원래이름 || r.이름} → ${(Array.isArray(r.후보) && r.후보.length ? r.후보 : [r.한글]).slice(0, 2).join(' / ')}`;
+const 몽골이름문구 = Object.freeze([
+  (r) => `${몽골이름표시(r)} ✨ Нэрсийн жагсаалтдаа тэмдэглээд авлаа!`,
+  (r) => `${몽골이름표시(r)} ✍️ Солонгосоор ингэж бичдэг шүү.`,
+  (r) => `${몽골이름표시(r)} 😊 Хангылаар яг ингэж бичигддэг юм.`,
+  (r) => `${몽골이름표시(r)} ✨ Гоё нэр байна, ингэж дуудагдана шүү.`,
+  (r) => `${몽골이름표시(r)} ✍️ Хадгалаад аваад өөрөө бичээд үзээрэй.`,
+  (r) => `${몽골이름표시(r)} 😊 Солонгос найзууд чинь ингэж дуудна шүү.`,
+  (r) => `${몽골이름표시(r)} ✨ Дараа гар бичмэлээр хийх санаанд орууллаа!`,
+  (r) => `${몽골이름표시(r)} ✍️ Хангылаар маш эвтэйхэн харагдаж байна.`,
+  (r) => `${몽골이름표시(r)} 😊 Энэ дуудлагаараа солонгосоор их гоё сонсогддог.`,
+  (r) => `${몽골이름표시(r)} ✨ Дарааллыг нь дагаад дэвтэртээ туршаад үзээрэй.`,
+]);
 const 시간 = 3_600_000;
 const 종결 = new Set(['sending', 'sent', 'unknown', 'unknown_unresolved', 'escalated', 'hold', 'ignored', 'dm_owned']);
 const 실패재시도상한 = 3;
@@ -69,13 +87,18 @@ function 기본상태폴더(env = process.env) {
   return path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', 'sns-comment-auto');
 }
 
-function 빈원장() { return { schema: STATE_SCHEMA, items: {}, channels: {}, authors: {}, escalations: { day: null, count: 0 }, alerts: {} }; }
+function 빈원장() { return { schema: STATE_SCHEMA, items: {}, channels: {}, authors: {}, escalations: { day: null, count: 0 }, alerts: {}, nameQueue: {}, nameExport: { sha: null, updatedAt: null } }; }
 
 function 원장읽기(stateDir) {
   try {
     const v = JSON.parse(fs.readFileSync(path.join(stateDir, 'state.json'), 'utf8').replace(/^﻿/, ''));
     if (v?.schema !== STATE_SCHEMA) throw new Error('schema');
-    return { ...빈원장(), ...v };
+    return {
+      ...빈원장(),
+      ...v,
+      nameQueue: v.nameQueue && typeof v.nameQueue === 'object' && !Array.isArray(v.nameQueue) ? v.nameQueue : {},
+      nameExport: v.nameExport && typeof v.nameExport === 'object' && !Array.isArray(v.nameExport) ? v.nameExport : { sha: null, updatedAt: null },
+    };
   } catch (e) {
     if (e.code === 'ENOENT') return 빈원장();
     throw Object.assign(new Error(`원장을 읽지 못함 — 손으로 확인 전에는 돌지 않는다(${e.message})`), { code: 'STATE_UNREADABLE' });
@@ -106,9 +129,105 @@ function 다듬기(state, now) {
     const at = Date.parse(it.decidedAt || '');
     if (Number.isFinite(at) && now - at > 45 * 24 * 시간 && !['unknown', 'sending', 'unknown_unresolved'].includes(it.status) && it.cardState !== 'card_pending') delete state.items[k];
   }
+  // 익명 이름 후보 원장은 90일 보관(개인정보 없음)
+  if (state.nameQueue && typeof state.nameQueue === 'object') {
+    for (const [k, it] of Object.entries(state.nameQueue)) {
+      const at = Date.parse(it?.recordedAt || '');
+      if (Number.isFinite(at) && now - at > 이름보관일 * 24 * 시간) delete state.nameQueue[k];
+    }
+  }
 }
 
 const keyOf = (row) => `${row.platform}:${row.sourceAccountId || '-'}:${row.externalId}`;
+const keyHashOf = (key) => crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 16);
+/** 내보내기용 불투명 무작위 요청 ID(16-hex) — 원댓글 ID · 작성자와 역추적 · 대조가 불가능하다 */
+function 이름요청키발급(state, existingId = null) {
+  if (typeof existingId === 'string' && /^[0-9a-f]{16}$/.test(existingId)) return existingId;
+  const q = state?.nameQueue || {};
+  for (let i = 0; i < 8; i += 1) {
+    const id = crypto.randomBytes(8).toString('hex');
+    if (!q[id]) return id;
+  }
+  return crypto.randomBytes(8).toString('hex');
+}
+
+/**
+ * lab-mn 몽골어 이름 요청 무LLM 결정적 답글 시도.
+ * preFilterComment 이후(강제 에스컬레이션 · DM 소유 · 이미 답함 뒤)에만 부르며, 기존 품질 검사(checkReplyQuality)를
+ * 반드시 통과한 문구만 채택한다. 10종 모두 떨어지거나 이름 요청이 아니면 null(기존 Claude 흐름으로 넘긴다).
+ */
+function 몽골이름답글시도({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '' } = {}) {
+  if (persona?.id !== 'lab-mn') return null;
+  const res = 변환하기(row?.text);
+  if (!res || res.허용 !== true) return null;
+  const seed = Number.parseInt(String(keyHash || '0').slice(0, 8), 16);
+  const start = Number.isFinite(seed) ? Math.abs(seed) % 몽골이름문구.length : 0;
+  let chosen = null;
+  for (let i = 0; i < 몽골이름문구.length; i += 1) {
+    const text = 몽골이름문구[(start + i) % 몽골이름문구.length](res);
+    const q = 검증.checkReplyQuality(text, {
+      persona,
+      comment: { text: row?.text || '', author: row?.author || '' },
+      replyLanguage: 'mn',
+      recentReplies,
+      dmKeywords,
+      config,
+    });
+    if (q.ok) { chosen = text; break; }
+  }
+  if (!chosen) return null;
+  return {
+    action: 'reply',
+    reason: 'mongolian_name_auto',
+    replyText: chosen,
+    replyLanguage: 'mn',
+    detectedLanguage: 'mn',
+    commentKo: `몽골 이름 ${res.이름} 한글 표기 요청(${res.한글})`,
+    reasonKo: '몽골어 이름 한글 표기 자동 변환',
+    confidence: 1,
+    source: 'mongolian_name_auto',
+    nameCandidate: { 이름: res.이름, 한글: res.한글, 음절: res.음절 },
+  };
+}
+
+/** 익명 몽골어 이름 후보 내보내기 목록 생성 + 내용 지문(PII 0건 — 작성자 · 핸들 · 원댓글 · 원댓글 ID 절대 미포함). */
+function 이름후보목록(nameQueue) {
+  const all = Object.values(nameQueue || {})
+    .filter((x) => x && /^[0-9a-f]{16}$/.test(String(x.keyHash || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) && typeof x.이름 === 'string' && x.이름)
+    .sort((a, b) => {
+      const ta = String(a.recordedAt || a.date || '');
+      const tb = String(b.recordedAt || b.date || '');
+      return ta < tb ? -1 : ta > tb ? 1 : a.keyHash < b.keyHash ? -1 : a.keyHash > b.keyHash ? 1 : 0;
+    });
+  const items = all.slice(-이름내보내기상한).map((x) => ({
+    keyHash: x.keyHash,
+    date: x.date,
+    이름: x.이름,
+    한글: String(x.한글 || ''),
+    음절: Array.isArray(x.음절) ? x.음절.map(String) : Array.from(String(x.한글 || '')),
+  }));
+  const sha = crypto.createHash('sha256').update(JSON.stringify(items)).digest('hex');
+  return { items, sha };
+}
+
+/** 익명 몽골어 이름 후보 내보내기(PII 0건 — 작성자 · 핸들 · 원댓글 · ID 절대 미포함). */
+function 이름후보내보내기(exportDir, nameQueue, now) {
+  const { items, sha } = 이름후보목록(nameQueue);
+  const payload = { schema: NAME_EXPORT_SCHEMA, updatedAt: new Date(now).toISOString(), items };
+  fs.mkdirSync(exportDir, { recursive: true });
+  const target = path.join(exportDir, 'requests.json');
+  const tmp = `${target}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  const mode = process.platform === 'win32' ? 0o600 : 0o640;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(payload, null, 2) + '\n', { mode });
+    if (process.platform !== 'win32') { try { fs.chmodSync(tmp, mode); } catch { /* 무시 */ } }
+    fs.renameSync(tmp, target);
+  } catch (e) {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* 무시 */ }
+    throw e;
+  }
+  return { file: target, count: items.length, sha };
+}
 /** 작성자 한도 열쇠 — 플랫폼 작성자 id가 있으면 그것(동명이인 분리), 없으면 이름, 둘 다 없으면 null(남과 합산하지 않음, GC5) */
 const authorKeyOf = (row) => (row.authorExternalId ? `${row.channelId}|id:${row.authorExternalId}`
   : 검증.normalize(row.author) ? `${row.channelId}|name:${검증.normalize(row.author)}` : null);
@@ -176,6 +295,25 @@ async function run(opts, deps = {}) {
       return { code: 0, report: { ...report, status: 'ok' } };
     }
 
+    const 이름내보내기실행 = () => {
+      const nameExportDir = deps.nameExportDir || env.SYNK_HANDWRITING_EXPORT_DIR || null;
+      if (dry || !nameExportDir) return;
+      const { items, sha } = 이름후보목록(state.nameQueue);
+      const target = path.join(nameExportDir, 'requests.json');
+      const 파일없음 = !fs.existsSync(target);
+      if (!items.length && !state.nameExport?.sha) return;
+      if (sha === state.nameExport?.sha && !파일없음) return;
+      try {
+        const exp = 이름후보내보내기(nameExportDir, state.nameQueue, nowFn());
+        state.nameExport = { sha: exp.sha, updatedAt: new Date(nowFn()).toISOString() };
+        저장();
+        report.nameExport = { ok: true, count: exp.count };
+      } catch (e) {
+        report.nameExport = { ok: false, error: String(e?.code || e?.message || 'EXPORT_FAILED').slice(0, 120) };
+        report.notes.push(`이름 후보 내보내기 실패(비차단): ${report.nameExport.error}`);
+      }
+    };
+
     // unknown 재확인(--재확인 · --실행) — 절대 다시 보내지 않고 recheck만 한다
     if (opts.mode === 'recheck' || opts.mode === 'run') {
       const 종결알림 = async (it) => {
@@ -202,6 +340,12 @@ async function run(opts, deps = {}) {
       const 보낸것확정 = async (it, remoteReplyId) => {
         const iso = new Date(now).toISOString();
         Object.assign(it, { status: 'sent', remoteReplyId: remoteReplyId || it.remoteReplyId || null, sentAt: iso });
+        if (it.pendingNameCandidate && !state.nameQueue[it.pendingNameCandidate.keyHash]) {
+          const p = it.pendingNameCandidate;
+          state.nameQueue[p.keyHash] = { keyHash: p.keyHash, date: p.date, 이름: p.이름, 한글: p.한글, 음절: p.음절, recordedAt: iso };
+          it.nameRequestId = p.keyHash;
+        }
+        delete it.pendingNameCandidate;
         // unknown 때 한도에 넣지 않은 옛 항목만 지금 보탠다(중복 산입 방지)
         if (!it.countedInRateLimit) {
           const ch = state.channels[it.channelId] || (state.channels[it.channelId] = { sentAt: [], rateLimitHits: [] });
@@ -284,7 +428,7 @@ async function run(opts, deps = {}) {
         report.items.push({ key, action: 'recheck', status: it.status });
         저장();
       }
-      if (opts.mode === 'recheck') return { code: 0, report: { ...report, status: 'ok' } };
+      if (opts.mode === 'recheck') { 이름내보내기실행(); return { code: 0, report: { ...report, status: 'ok' } }; }
     }
 
     const ws = await client.getWorkspace();
@@ -295,6 +439,27 @@ async function run(opts, deps = {}) {
     const dmIndex = deps.dmIndex || 검증.loadDmCampaignIndex(deps.dmIndexOptions || {});
     const 이번채널 = new Map();
     let 생성수 = 0, 묵은초안수 = 0, 키소진 = false;
+    const 이름후보항목만들기 = (row, g, existingId = null) => {
+      if (!g?.nameCandidate) return null;
+      const reqId = 이름요청키발급(state, existingId);
+      const rawTs = Date.parse(row.remoteCreatedAt || row.createdAt || '');
+      return {
+        keyHash: reqId,
+        date: 서울날(Number.isFinite(rawTs) ? rawTs : nowFn()),
+        이름: g.nameCandidate.이름,
+        한글: g.nameCandidate.한글,
+        음절: g.nameCandidate.음절,
+        recordedAt: new Date(nowFn()).toISOString(),
+      };
+    };
+    /** 메모리 상의 state.nameQueue에 바로 얹는다 — 직후 기록()의 단일 원자 쓰기로 함께 저장된다(중단 유실 방지) */
+    const 이름후보준비 = (entry, row, g) => {
+      if (dry || !g?.nameCandidate) return null;
+      const item = 이름후보항목만들기(row, g, entry?.nameRequestId || entry?.pendingNameCandidate?.keyHash);
+      if (!item) return null;
+      if (!state.nameQueue[item.keyHash]) state.nameQueue[item.keyHash] = item;
+      return item.keyHash;
+    };
 
     const 기록 = (key, row, persona, fields) => {
       const prev = state.items[key] || {};
@@ -380,8 +545,16 @@ async function run(opts, deps = {}) {
       }
       if (pre.action === 'escalate') { await 에스컬레이션(key, row, persona, channel, { category: pre.category, urgent: pre.urgent, reason: pre.reason }); 보고('escalate', pre.reason); continue; }
       if (pre.action === 'hold_stale') {
-        // 72시간 넘은 댓글은 자동 게시하지 않고 초안만(텔레그램 0). 회차마다 몇 건씩만 만든다.
-        if (키소진 || 묵은초안수 >= cfg.maxStaleDraftsPerRun || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 'stale_budget'); continue; }
+        // 72시간 넘은 댓글은 자동 게시하지 않고 초안만(텔레그램 0). 무LLM 이름 초안도 회차당 묵은 초안 한도를 지킨다.
+        if (묵은초안수 >= cfg.maxStaleDraftsPerRun) { 보고('defer', 'stale_budget'); continue; }
+        const 이름초안 = 몽골이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key) });
+        if (이름초안) {
+          묵은초안수 += 1;
+          const saved = await 초안저장(row, 이름초안.replyText, 분류('hold', persona, { ...이름초안, reason: 'older_than_window', reasonKo: '72시간이 지난 댓글이라 자동으로 올리지 않고 초안만 남겼어요.' }));
+          보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: 이름초안.replyText, category: null, source: 이름초안.source, model: 'deterministic:mongolian_name_auto' });
+          continue;
+        }
+        if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 'stale_budget'); continue; }
         묵은초안수 += 1;
         const g = await 생성하기(persona, row, channel);
         if (g.action === 'error' && g.keysExhausted) { 키소진 = true; 보고('defer', 'keys_exhausted'); continue; }
@@ -407,8 +580,13 @@ async function run(opts, deps = {}) {
         // 작성자 한도에 걸려도 분류는 한다 — 긴급 에스컬레이션을 막지 않고, 일반 답글만 게시 없이 hold(GC6)
         작성자한도 = Boolean(authorKey) && (state.authors[authorKey] || []).length >= cfg.perAuthorPer24h;
       }
-      if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 채널한도 || (작성자한도 ? 'per_author_limit' : 키소진 ? 'keys_exhausted' : 'generation_budget')); continue; }
-      const g = await 생성하기(persona, row, channel);
+      // lab-mn 몽골어 이름 요청은 Claude 호출 없이 결정적으로 변환한다(키 소진 · 생성 예산 무관, 품질 검사 통과 시만)
+      const 이름결정 = 몽골이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key) });
+      let g = 이름결정;
+      if (!g) {
+        if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 채널한도 || (작성자한도 ? 'per_author_limit' : 키소진 ? 'keys_exhausted' : 'generation_budget')); continue; }
+        g = await 생성하기(persona, row, channel);
+      }
       // 키 소진은 이 댓글 탓이 아니다 — 실패 횟수를 올리지 않고 미룬다(GC9)
       if (g.action === 'error' && g.keysExhausted) { 키소진 = true; 보고('defer', 'keys_exhausted'); continue; }
       if (g.action === 'error') {
@@ -428,7 +606,9 @@ async function run(opts, deps = {}) {
       if (opts.mode === 'draft' || 작성자한도 || row.replyPermission?.canReply === false || !persona.autoEnabled) {
         const why = opts.mode === 'draft' ? 'shadow_draft' : 작성자한도 ? 'per_author_limit' : row.replyPermission?.canReply === false ? 'cannot_reply' : 'auto_disabled';
         const saved = await 초안저장(row, g.replyText, 분류('hold', persona, { ...g, reason: why, reasonKo: '' }));
-        보류(key, row, persona, entry, saved, { reason: why, replyText: g.replyText });
+        let nameRequestId;
+        if (이름결정 && why === 'shadow_draft' && !초안일시실패(saved)) { nameRequestId = 이름후보준비(entry, row, g); 세기('name_auto_drafted'); }
+        보류(key, row, persona, entry, saved, { reason: why, replyText: g.replyText, ...(이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto', ...(nameRequestId ? { nameRequestId } : {}) } : {}) });
         continue;
       }
       // 생성하는 동안(GC5) · preview를 기다리는 동안(GA19) 창(기본 72시간)을 넘겼으면 보내지 않고 초안만
@@ -436,33 +616,43 @@ async function run(opts, deps = {}) {
       const 창넘김 = () => !Number.isFinite(댓글시각) || nowFn() - 댓글시각 > opts.hours * 시간;
       const 창넘김보류 = async () => {
         const saved = await 초안저장(row, g.replyText, 분류('hold', persona, { ...g, reason: 'older_than_window', reasonKo: '답글을 만드는 동안 72시간이 지나 자동으로 올리지 않고 초안만 남겼어요.' }));
-        보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: g.replyText });
+        보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: g.replyText, ...(이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto' } : {}) });
       };
       if (창넘김()) { await 창넘김보류(); continue; }
+      const 보류이름후보 = 이름결정 ? 이름후보항목만들기(row, g, entry?.nameRequestId || entry?.pendingNameCandidate?.keyHash) : null;
       const sendResult = await 워크.sendReplySafely(client, row, g.replyText, {
         autoTriage: 분류('auto_replied', persona, { ...g, reasonKo: '' }),
         onBeforeSend: async ({ attemptId }) => {
           // preview 뒤 send 직전에 창을 다시 본다 — 넘겼으면 sending을 적지 않고 멈춘다(GA19)
           if (창넘김()) return { abort: 'older_than_window' };
-          기록(key, row, persona, { status: 'sending', attemptId, replyText: g.replyText });
+          기록(key, row, persona, { status: 'sending', attemptId, replyText: g.replyText, ...(이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto', pendingNameCandidate: 보류이름후보 } : {}) });
           return null;
         },
       });
       if (sendResult.outcome === 'not_sent' && sendResult.reason === 'older_than_window') { await 창넘김보류(); continue; }
       const iso = new Date(nowFn()).toISOString();
-      // 한도 카운터를 메모리에서 먼저 올린 뒤 원장 항목과 함께 한 번에 원자 쓰기한다(GC9)
+      // 한도 카운터와 익명 이름 후보를 메모리에서 먼저 올린 뒤 원장 항목과 함께 한 번에 원자 쓰기한다(GC9 · 중단 유실 방지)
       if (sendResult.outcome === 'sent') {
         한도산입(ch, authorKey, row.channelId, iso);
         ch.unavailableHits = [];
-        기록(key, row, persona, { status: 'sent', remoteReplyId: sendResult.remoteReplyId, attemptId: sendResult.attemptId, replyText: g.replyText, sentAt: iso, resolved: sendResult.resolved?.saved === true, countedInRateLimit: true });
-        보고('sent', 'ok'); continue;
+        let nameRequestId;
+        if (이름결정) {
+          const item = 보류이름후보 || 이름후보항목만들기(row, g, entry?.nameRequestId);
+          if (item && !state.nameQueue[item.keyHash]) state.nameQueue[item.keyHash] = item;
+          nameRequestId = item?.keyHash;
+        }
+        기록(key, row, persona, { status: 'sent', remoteReplyId: sendResult.remoteReplyId, attemptId: sendResult.attemptId, replyText: g.replyText, sentAt: iso, resolved: sendResult.resolved?.saved === true, countedInRateLimit: true, pendingNameCandidate: undefined, ...(이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto', ...(nameRequestId ? { nameRequestId } : {}) } : {}) });
+        if (이름결정) 세기('name_auto_replied');
+        보고('sent', 이름결정 ? 'mongolian_name_auto' : 'ok'); continue;
       }
       if (sendResult.outcome === 'unknown') {
-        // 올라갔을 수도 있다 — 한도에 바로 넣고(GC4), recheck에서 sent로 확정돼도 다시 넣지 않는다
+        // 올라갔을 수도 있다 — 한도에 바로 넣고(GC4), recheck에서 sent로 확정돼도 다시 넣지 않는다.
+        // 이름 후보는 pendingNameCandidate로 남겨 두고, sent로 확정될 때만 큐에 넣는다.
         한도산입(ch, authorKey, row.channelId, iso);
         // 결과를 모르는 시도가 끼면 COMMENT_UNAVAILABLE 「연속」이 끊긴 것이다 — 연속 3번으로 오판하지 않게 비운다(GA6)
         ch.unavailableHits = [];
-        기록(key, row, persona, { status: 'unknown', attemptId: sendResult.attemptId, replyText: g.replyText, unknownAt: iso, countedInRateLimit: true });
+        기록(key, row, persona, { status: 'unknown', attemptId: sendResult.attemptId, replyText: g.replyText, unknownAt: iso, countedInRateLimit: true, ...(이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto', pendingNameCandidate: 보류이름후보 } : {}) });
+        if (이름결정) 세기('name_auto_unknown');
         보고('unknown', sendResult.reason || 'unknown'); continue;
       }
       // failed · not_sent — 정책 차단(368) · 반복 429는 채널을 24시간 쉰다
@@ -488,8 +678,11 @@ async function run(opts, deps = {}) {
       보고('failed', code || 'failed');
     }
 
-    // 드라이런은 텔레그램을 절대 보내지 않는다 — 원장에 남은 대기 카드 · 키 소진 알림도 건드리지 않고 끝낸다(GC2)
+    // 드라이런은 텔레그램 · 익명 이름 내보내기를 절대 쓰지 않는다 — 원장에 남은 대기 카드 · 키 소진 알림도 건드리지 않고 끝낸다(GC2)
     if (dry) return { code: 0, report: { ...report, status: 'ok' } };
+
+    // 익명 몽골어 이름 후보 내보내기(비차단 — 이전 실패 · 90일 정리도 지문 비교로 자동 재시도)
+    이름내보내기실행();
 
     // 에스컬레이션 카드 — escalate만(hold는 0통). 긴급 카드(법적 · 신고 · 자해 등)를 먼저 보내고 하루 상한에 막지 않는다.
     // 하루 상한 5통은 비긴급 카드에만 걸고, 비긴급 카드를 보냈을 때만 센다(긴급 경보가 일상 슬롯을 먹지 않게).
@@ -543,4 +736,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, authorKeyOf, 기본상태폴더, STATE_SCHEMA };
+module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름답글시도, 이름후보내보내기 };

@@ -253,6 +253,43 @@ function 이웃딱지(card, labels, { 안씀, 품음, 같은쪽 = [] }) {
 }
 
 /**
+ * 마감이 지나지 않은 공모전 카드의 제목 · 주최 · 회차 · 공고번호 · 공식 주소 · 마감(최근 본 순 · 공백 정리 · 최대 120개)을 state/known-contest.json에 적는다.
+ * 제목이 같아도 주최 · 회차 · 공고번호 · 공식 주소 가운데 하나라도 다르면 별개 공고로 둘 다 둔다(12-08 GA3: 동부 · 서부 지부의 같은 이름 공모,
+ * GA5: 상시 접수 주소가 같은 다음 회차 공고). 공식 주소는 자르지 않는다(GA1: 공고번호가 160자 뒤에 붙는 긴 주소).
+ * 줄 사용자(synk-collect-lanes)가 읽도록 0640으로 쓴다. 내용이 그대로면 다시 쓰지 않는다. → 쓴 항목 수 또는 'same'.
+ */
+export function 이미수집공모쓰기(뿌리, cards, now) {
+  const 오늘 = 서울날(now);
+  const 때 = (c) => Date.parse(c.lastSeenAt || c.firstSeenAt) || 0;
+  const 다듬기 = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n).trim() : '');
+  const 열린 = Object.values(cards || {}).filter((c) => c && typeof c.title === 'string' && (!c.deadline || c.deadline >= 오늘));
+  열린.sort((a, b) => 때(b) - 때(a));
+  const items = [];
+  const 본 = new Set();
+  for (const c of 열린) {
+    const title = 다듬기(c.title, 200);
+    if (!title) continue;
+    // 카드 칸 이름은 organizer · officialUrl(카드검사.mjs)이다. org · url만 있는 꼴도 읽는다. 공식 원문 주소를 먼저 쓴다.
+    // 주소는 자르지 않는다(공고번호가 긴 주소 끝에 붙는 게시판이 있다). 회차 · 공고번호도 적어 다음 회차 공고를 가른다.
+    const org = 다듬기(c.organizer, 120) || 다듬기(c.org, 120);
+    const round = 다듬기(c.round, 80);
+    const 공고번호사실 = Array.isArray(c.facts) ? c.facts.find((f) => f && f.name === '공고번호' && typeof f.value === 'string')?.value : '';
+    const notice = 다듬기(공고번호사실, 80) || 다듬기(c.marks?.notice, 80) || 다듬기(c.noticeNo, 80);
+    const url = 다듬기(c.officialUrl, 2048) || 다듬기(c.url, 2048);
+    const deadline = 다듬기(c.deadline, 20);
+    const 열쇠 = `${title.toLowerCase()}\0${org.toLowerCase()}\0${round.toLowerCase()}\0${notice.toLowerCase()}\0${url.toLowerCase()}`;
+    if (본.has(열쇠)) continue;
+    본.add(열쇠); items.push({ title, org, round, notice, url, deadline });
+    if (items.length >= 120) break;
+  }
+  const file = path.join(뿌리, 'state', 'known-contest.json');
+  const 앞 = 너그럽게읽기(file, null);
+  if (Array.isArray(앞?.items) && JSON.stringify(앞.items) === JSON.stringify(items)) return 'same';
+  원자쓰기(file, { version: 2, updatedAt: iso(now), items }, { 표: 'known', mode: 0o640 });
+  return items.length;
+}
+
+/**
  * 선별 한 바퀴 → { 받음, 새카드, 묶음, 판 }. 옵션은 시험이 갈아 끼우는 자리(뿌리 · 지금 · 목록 · 설정 · 근거선택 · 근거읽기 · 근거한도 · 적용한도).
  */
 export async function 선별돌리기(옵션 = {}) {
@@ -420,6 +457,8 @@ export async function 선별돌리기(옵션 = {}) {
     const applied = Object.fromEntries(표들.filter(([표], i) => i >= 표들.length - 표한도 || 편지함표.has(표)));
     원자쓰기(곳.cards(칸), { version: 1, section: 칸, updatedAt: iso(now), firstCardAt: 처음받은때[칸], applied, cards: stores[칸] });
   }
+  // 공모전 줄(gpt · grok · muse)이 요청문에 붙이는 「이미 수집한 공고」 목록. 실패해도 선별은 이어 간다.
+  try { 이미수집공모쓰기(뿌리, stores.contest, now); } catch (e) { 알림(선별, 'KNOWN_CONTEST_WRITE_FAILED', `이미 수집한 공고 목록 쓰기 실패: ${e.code || e.message}`, now); }
   // 오리진 기획이 읽는 벤치마킹 스냅샷(바뀐 때만). 실패해도 선별은 이어 간다.
   try { 오리진벤치마크내보내기(뿌리, stores.benchmark, now); } catch (e) { 알림(선별, 'ORIGIN_EXPORT_FAILED', `오리진 벤치마크 스냅샷 내보내기 실패: ${e.code || e.message}`, now); }
 

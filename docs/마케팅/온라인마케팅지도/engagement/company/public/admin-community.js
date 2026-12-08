@@ -283,6 +283,10 @@ function communityPaint() {
   if (alert) alert.innerHTML = adminCommunityAlertMarkup();
   const tab = document.querySelector('.admin-workspace [data-admin-tab="community"]');
   if (tab) tab.innerHTML = adminCommunityTabLabel();
+  const hubBody = document.querySelector('.admin-hub [data-hub-community-body]');
+  if (hubBody && typeof adminHub !== 'undefined' && adminHub.section === 'ops') {
+    hubBody.innerHTML = adminCommunityPanelMarkup();
+  }
   if (typeof adminState === 'undefined' || adminState.tab !== 'community') return;
   const panel = document.querySelector('.admin-workspace [data-admin-panel]');
   if (panel) panel.innerHTML = adminCommunityPanelMarkup();
@@ -331,6 +335,10 @@ function adminCommunityEnter() {
   return false;
 }
 function adminCommunityShow() {
+  if (typeof adminHub !== 'undefined' && typeof hubSwitchSection === 'function' && document.querySelector('.admin-workspace.admin-hub')) {
+    hubSwitchSection('ops');
+    return;
+  }
   if (typeof adminState === 'undefined') return;
   adminState.tab = 'community';
   // 관리자 보기 단추는 「직원」 범위 안에 있다. 다른 범위(전체 SYNK ID, 반 등)에서 맨 위 경고를 눌렀으면 직원 범위로 옮긴다.

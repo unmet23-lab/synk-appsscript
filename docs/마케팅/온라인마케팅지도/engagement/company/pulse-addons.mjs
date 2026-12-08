@@ -1,0 +1,193 @@
+// PULSE 납품 후 마케팅 추가 서비스 요청 및 진행 관리(2026-12-07).
+// pulse-people-requests.mjs와 같은 확장 액션 구조로 프로젝트 문서(studio.addons)에 저장한다.
+// 고객은 영상 시안/납품/제작 확정 단계에서 원클릭으로 추가 서비스를 요청하거나 진행 전 취소할 수 있고,
+// 직원은 검토 · 견적 · 진행 · 완료 · 닫힘 상태와 안내 메모, 금액을 갱신한다.
+import {randomUUID} from 'node:crypto';
+import {applyInlineTranslations,inlineObject} from './pulse-translations.mjs';
+
+const fail=(message,status=400)=>Object.assign(new Error(message),{status});
+const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
+
+export const ADDON_CATALOG=Object.freeze([
+  Object.freeze({
+    id:'sales-tracking',
+    name:'무료 판매 추적 세팅',
+    badge:'무료 기본 포함',
+    summary:'스마트스토어와 자사몰 전용 링크를 만들어 한 달 뒤 판매 숫자를 함께 봐 드려요.',
+    priceHint:'무료 포함',
+  }),
+  Object.freeze({
+    id:'detail-boost',
+    name:'상세페이지 상단 전환 보강',
+    badge:'전환 보강',
+    summary:'영상을 보고 들어온 손님이 바로 구매하도록 핵심 장면 GIF와 첫 문구를 맞춰 드려요.',
+    priceHint:'협의 안내',
+  }),
+  Object.freeze({
+    id:'influencer-spread',
+    name:'인플루언서 채널 확산',
+    badge:'채널 확산',
+    summary:'완성된 영상을 업종에 잘 맞는 크리에이터 채널에 실어 더 많은 분께 보여 드려요.',
+    priceHint:'채널별 안내',
+  }),
+  Object.freeze({
+    id:'monthly-hooks',
+    name:'월간 숏폼 훅 변형과 성과 점검',
+    badge:'월간 관리',
+    summary:'반응 좋은 영상의 앞 3초 변형본을 매달 만들고 판매 숫자를 함께 점검해요.',
+    priceHint:'월간 협의',
+  }),
+]);
+export const ADDON_IDS=Object.freeze(ADDON_CATALOG.map(item=>item.id));
+export const ADDON_STATUSES=Object.freeze(['sent','reviewing','quoted','active','done','closed']);
+export const ADDON_OPEN=Object.freeze(['sent','reviewing','quoted','active']);
+const CUSTOMER_CANCEL=['sent','reviewing','quoted'];
+const STAFF_NEXT=['reviewing','quoted','active','done','closed'];
+export const ADDON_LIMITS=Object.freeze({requests:20,open:4,trail:20});
+
+const FIELDS={
+  addon_request:['addonId','note','storeUrl'],
+  addon_cancel:['requestId','why'],
+  addon_update:['requestId','status','staffNote','amount','translation'],
+};
+const CUSTOMER_ONLY=['addon_request','addon_cancel'];
+export const addonActions=action=>Object.hasOwn(FIELDS,action)?FIELDS[action]:undefined;
+
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const BLOCKED=new RegExp('['+[[0x00,0x09],[0x0b,0x1f],[0x7f,0x9f],[0x2028,0x2029],[0x202a,0x202e],[0x2066,0x2069]].map(([from,to])=>String.fromCharCode(from)+'-'+String.fromCharCode(to)).join('')+']');
+
+function text(value,max,message,{lines=false}={}){
+  if(value===undefined||value===null)return '';
+  if(typeof value!=='string'||!value.isWellFormed()||BLOCKED.test(value)||(!lines&&value.includes('\n'))||[...value.trim()].length>max)throw fail(message);
+  return value.trim();
+}
+function storeUrlOf(value){
+  if(value===undefined||value===null||value==='')return '';
+  if(typeof value!=='string'||!value.isWellFormed()||BLOCKED.test(value)||value.includes('\n'))throw fail('가게 주소는 https://로 시작해야 해요.');
+  const raw=value.trim();
+  if(!raw)return '';
+  if(raw.length>1000)throw fail('가게 주소는 1000자 아래로 적어 주세요.');
+  let parsed;
+  try{parsed=new URL(raw);}catch{throw fail('가게 주소는 https://로 시작해야 해요.');}
+  if(parsed.protocol!=='https:'||parsed.username||parsed.password||!parsed.hostname.includes('.'))throw fail('가게 주소는 https://로 시작해야 해요.');
+  if(parsed.href.length>1000)throw fail('가게 주소는 1000자 아래로 적어 주세요.');
+  return parsed.href;
+}
+function amountOf(value){
+  if(value===undefined)return undefined;
+  if(value===null||value==='')return null;
+  if(!Number.isSafeInteger(value)||(value!==0&&(value<10000||value>100000000)))throw fail('금액은 0원 또는 1만 원에서 1억 원 사이의 원 단위 숫자로 적어 주세요.');
+  return value;
+}
+
+export const addonsOf=studio=>object(studio?.addons)&&Array.isArray(studio.addons.requests)?studio.addons.requests:[];
+export const openAddonRequests=studio=>addonsOf(studio).filter(item=>ADDON_OPEN.includes(item?.status));
+const catalogById=id=>ADDON_CATALOG.find(item=>item.id===id)||null;
+const trail=(item,kind,by,at)=>[...(Array.isArray(item.trail)?item.trail:[]),{kind,at,by}].slice(-ADDON_LIMITS.trail);
+
+function find(studio,requestId){
+  if(typeof requestId!=='string'||!UUID.test(requestId))throw fail('추가 서비스 요청을 찾지 못했어요. 새로 불러와 주세요.',404);
+  const list=addonsOf(studio),at=list.findIndex(item=>item?.id===requestId);
+  if(at<0)throw fail('추가 서비스 요청을 찾지 못했어요. 새로 불러와 주세요.',404);
+  return {list,at,item:list[at]};
+}
+function canRequestAddon(studio,row){
+  if(row.stage==='archived')return false;
+  if((row.versions||[]).length>0)return true;
+  if(['delivered','producing'].includes(row.stage))return true;
+  if(studio?.request?.payment?.status==='confirmed')return true;
+  return false;
+}
+
+export function applyAddonAction({studio,row,input,staff,stamp,locale='ko'}){
+  const action=input.action,now=stamp.at,by=staff?'staff':'customer';
+  if(CUSTOMER_ONLY.includes(action)&&staff)throw fail('고객 화면에서만 할 수 있어요.',403);
+  if(!CUSTOMER_ONLY.includes(action)&&!staff)throw fail('담당자 화면에서만 할 수 있어요.',403);
+  const save=list=>{studio.addons={schemaVersion:1,requests:list};};
+
+  if(action==='addon_request'){
+    if(!canRequestAddon(studio,row))throw fail('제작이 시작되거나 시안이 나온 뒤에 추가 서비스를 요청할 수 있어요.',409);
+    const meta=catalogById(input.addonId);
+    if(!meta)throw fail('요청할 추가 서비스를 다시 골라 주세요.');
+    const list=addonsOf(studio),open=list.filter(item=>ADDON_OPEN.includes(item?.status));
+    if(open.some(item=>item.addonId===meta.id))throw fail('이미 요청해 둔 추가 서비스예요. 담당자 안내를 기다려 주세요.',409);
+    if(open.length>=ADDON_LIMITS.open)throw fail('진행 중인 추가 서비스 요청이 가득 찼어요. 담당자에게 알려 주세요.',409);
+    if(list.length>=ADDON_LIMITS.requests)throw fail('이 프로젝트의 추가 서비스 기록이 가득 찼어요. 담당자에게 알려 주세요.',409);
+    const note=text(input.note,500,'요청 메모를 확인해 주세요.',{lines:true});
+    const storeUrl=storeUrlOf(input.storeUrl);
+    save([...list,{
+      id:randomUUID(),
+      addonId:meta.id,
+      name:meta.name,
+      status:'sent',
+      note,
+      storeUrl,
+      amount:meta.id==='sales-tracking'?0:null,
+      staffNote:'',
+      at:now,
+      updatedAt:now,
+      updatedBy:null,
+      closed:null,
+      trail:[{kind:'sent',at:now,by}],
+    }]);
+    return;
+  }
+
+  const {list,at,item}=find(studio,input.requestId);
+  const put=next=>{const copy=[...list];copy[at]={...next,updatedAt:now};save(copy);};
+
+  const hasStarted=entry=>!!(entry?.startedAt||entry?.status==='active'||(Array.isArray(entry?.trail)&&entry.trail.some(tr=>tr?.kind==='active'||tr?.status==='active')));
+
+  if(action==='addon_cancel'){
+    if(!CUSTOMER_CANCEL.includes(item.status)||hasStarted(item))throw fail('이미 진행 중이거나 끝난 요청은 직접 취소할 수 없어요. 담당자에게 알려 주세요.',409);
+    const why=text(input.why,300,'취소 이유를 확인해 주세요.');
+    put({...item,status:'closed',closed:{by,why,at:now,from:item.status},trail:trail(item,'closed',by,now)});
+    return;
+  }
+
+  if(action==='addon_update'){
+    if(['done','closed'].includes(item.status))throw fail('이미 끝났거나 닫힌 추가 서비스 요청이에요.',409);
+    if(!STAFF_NEXT.includes(input.status))throw fail('바꿀 진행 상태를 확인해 주세요.');
+    if(hasStarted(item)&&['reviewing','quoted'].includes(input.status))throw fail('이미 진행 중인 요청은 검토 · 견적 단계로 되돌릴 수 없어요.',409);
+    const staffNote=input.staffNote===undefined?item.staffNote||'':text(input.staffNote,500,'안내 메모를 확인해 주세요.',{lines:true});
+    const parsedAmount=amountOf(input.amount);
+    if(item.addonId==='sales-tracking'&&parsedAmount!==undefined&&parsedAmount!==null&&parsedAmount!==0)throw fail('무료 판매 추적 세팅은 금액을 0원으로만 둘 수 있어요.');
+    const amount=item.addonId==='sales-tracking'?0:(parsedAmount===undefined?(item.amount??null):parsedAmount);
+    applyInlineTranslations(studio,[{key:`addon:${item.id}:staffNote`,source:staffNote,max:500,text:inlineObject(input.translation,['staffNote']).staffNote}],{locale,stamp});
+    const next={
+      ...item,
+      status:input.status,
+      ...(input.status==='active'&&!item.startedAt?{startedAt:now}:{}),
+      staffNote,
+      amount,
+      updatedBy:stamp.authorName||'담당자',
+      closed:input.status==='closed'?{by,why:staffNote,at:now,from:item.status}:item.closed,
+      trail:trail(item,input.status,by,now),
+    };
+    put(next);
+    return;
+  }
+  throw fail('추가 서비스 요청을 확인해 주세요.');
+}
+
+export function addonRequestsView(studio,{staff=false}={}){
+  const list=addonsOf(studio).filter(item=>object(item)&&typeof item.id==='string'&&ADDON_IDS.includes(item.addonId)&&ADDON_STATUSES.includes(item.status));
+  if(!list.length)return undefined;
+  if(staff)return {requests:list.map(item=>structuredClone(item))};
+  return {requests:list.map(item=>{
+    const {updatedBy,...safe}=structuredClone(item);
+    return safe;
+  })};
+}
+
+export function addonEvents(before,after){
+  const old=new Map(addonsOf(before).map(item=>[item?.id,item])),out=[];
+  for(const item of addonsOf(after)){
+    if(!object(item))continue;
+    const prev=old.get(item.id);
+    if(!prev){if(item.status==='sent')out.push({kind:'sent',item});continue;}
+    if(prev.status===item.status&&prev.staffNote===item.staffNote&&prev.amount===item.amount)continue;
+    out.push({kind:item.status,item});
+  }
+  return out;
+}

@@ -45,6 +45,13 @@ const MODULES=[
   // 인플루언서 광고 의뢰(조각 ② · 11-23): 손님 동작 셋. 직원 동작(값 안내 · 결제 확인 · 게시 · 결과 · 닫기)은 직원 화면이라 세지 않는다.
   {file:'pulse-people-requests.mjs',scope:['text','find','moved','applyPeopleAction'],
     actions:{customer:['people_request','people_agree','people_cancel'],staff:['people_quote','people_paid','people_posted','people_done','people_close']},staffFlags:['staff'],messageArgs:{text:2}},
+  // 납품 후 마케팅 추가 서비스(2026-12-07): 손님 동작 둘. 직원 동작(addon_update)은 직원 화면이라 세지 않는다.
+  {file:'pulse-addons.mjs',scope:['text','storeUrlOf','find','applyAddonAction'],
+    actions:{customer:['addon_request','addon_cancel'],staff:['addon_update']},staffFlags:['staff'],messageArgs:{text:2}},
+  // 읽기 전용 공유 링크(2026-12-07): 고객 발급 · 공개 열기 · 미디어 확인.
+  {file:'pulse-share.mjs',scope:['issue','verify','publicView','mediaDoc']},
+  // 고객 판매 통계 업로드(2026-12-07): 업로드 수신과 파일명 확인.
+  {file:'pulse-sales-upload.mjs',scope:['decodeFileName','receiveUpload']},
   // 문의 사진(운영 조각 8-B): 손님 문의 보내기(support의 photos)와 사진 올리기가 부르는 확인 — 모두 손님 길이다.
   {file:'pulse-message-photos.mjs',scope:'*'},
   {file:'pulse-feedback-rounds.mjs',scope:['text','seconds','requiredId','currentPreview','findDraft','applyFeedbackRoundAction'],

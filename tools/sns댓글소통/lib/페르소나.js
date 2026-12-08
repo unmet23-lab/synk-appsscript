@@ -10,6 +10,10 @@ const path = require('node:path');
 
 const SCHEMA = 'synk-sns-comment-personas/v1';
 const 기본정본 = path.join(__dirname, '..', '..', '..', 'docs', '마케팅', '댓글소통_페르소나.json');
+// 정책 잠금 페르소나(정치 · SHIFT · 회사 채널) — 정본 JSON을 고쳐도 자동 답글이 켜지지 않도록 코드에 고정한다
+const LOCKED_PERSONA_IDS = new Set(['politics-kr', 'shift-channels', 'synk-company']);
+/** 잠금 페르소나 — 코드 고정 목록이거나 정본에서 hold_only · 자동 꺼짐인 페르소나 */
+const isLockedPersona = (p) => Boolean(p) && (LOCKED_PERSONA_IDS.has(p.id) || p.mode === 'hold_only' || p.autoEnabled === false);
 const 필수 = ['id', 'match', 'brand', 'countryCode', 'language', 'replyLanguageRule', 'autoEnabled', 'personaName', 'voice', 'verifiedFacts', 'allowedLinks', 'badExamples', 'goodExamples'];
 
 /** 정본을 읽어 검증한다 → { ...doc, personas } (잘못되면 던진다 — 정본이 깨진 채로 답글을 달지 않는다). */
@@ -33,6 +37,7 @@ function validatePersonas(doc) {
     // 허용 언어 밖 페르소나가 자동으로 켜져 있으면 안 된다
     if (p.autoEnabled && !doc.autoAllowedLanguages.includes(p.language)) 틀림(`${p.id}: 허용 언어 밖(${p.language})인데 autoEnabled`);
     if (p.mode === 'hold_only' && p.autoEnabled) 틀림(`${p.id}: hold_only인데 autoEnabled`);
+    if (LOCKED_PERSONA_IDS.has(p.id) && (p.autoEnabled !== false || p.mode !== 'hold_only')) 틀림(`${p.id}: 정책 잠금 페르소나는 autoEnabled=false · mode=hold_only여야 한다`);
     for (const k of ['verifiedFacts', 'allowedLinks', 'badExamples', 'goodExamples']) if (!Array.isArray(p[k])) 틀림(`${p.id}.${k}`);
     for (const u of p.allowedLinks) if (!/^https:\/\/[^\s]+$/.test(u)) 틀림(`${p.id}.allowedLinks ${u}`);
     const m = p.match || {};
@@ -48,28 +53,29 @@ const 핸들정규 = (s) => String(s || '').trim().toLowerCase()
 
 /**
  * 워크스페이스 채널 → 페르소나(결정적). 순서: 계정 id 정확 일치 → 핸들 정확 일치 → 채널 이름 패턴 → 플랫폼만(블로그 등).
+ * 잠금 페르소나(정치 · SHIFT · 회사, hold_only)가 계정 id · 핸들 · 채널 이름 중 어디에든 걸리면, 다른 페르소나가 더 앞 단계에서
+ * 걸렸어도 잠금 페르소나가 이긴다(자동 답글이 새는 쪽보다 보류가 안전하다). 플랫폼 단계에서도 후보 가운데 잠금이 먼저다.
  * 채널: { id, name, platform, handle, externalId, url }. 못 찾으면 null(답글을 달지 않는다).
  */
 function resolvePersona(channel, doc) {
   if (!channel || !doc) return null;
   const ps = doc.personas;
   const id = String(channel.id || '');
-  const byId = ps.find((p) => p.match.accountIds.includes(id) || (channel.accountId && p.match.accountIds.includes(channel.accountId)));
-  if (byId) return byId;
   const handles = [channel.handle, channel.url, channel.externalHandle].filter(Boolean).map(핸들정규).filter(Boolean);
-  if (handles.length) {
-    const byHandle = ps.find((p) => p.match.handles.some((h) => handles.includes(핸들정규(h))));
-    if (byHandle) return byHandle;
-  }
   const name = String(channel.name || '');
-  if (name) {
-    const byName = ps.find((p) => p.match.channelNamePatterns.some((re) => new RegExp(re, 'i').test(name)));
-    if (byName) return byName;
-  }
   const platform = String(channel.platform || '').toLowerCase();
+  const 단계 = [
+    (p) => p.match.accountIds.includes(id) || Boolean(channel.accountId && p.match.accountIds.includes(channel.accountId)),
+    (p) => handles.length > 0 && p.match.handles.some((h) => handles.includes(핸들정규(h))),
+    (p) => Boolean(name) && p.match.channelNamePatterns.some((re) => new RegExp(re, 'i').test(name)),
+  ];
+  const 후보들 = 단계.map((맞음) => ps.filter(맞음));
+  // 계정 id · 핸들 · 이름 어느 단계든 잠금 페르소나가 걸리면 그것부터(앞 단계의 잠금이 먼저)
+  for (const 후보 of 후보들) { const locked = 후보.find(isLockedPersona); if (locked) return locked; }
+  for (const 후보 of 후보들) if (후보.length) return 후보[0];
   if (platform) {
-    const byPlatform = ps.find((p) => p.match.platforms.includes(platform));
-    if (byPlatform) return byPlatform;
+    const byPlatform = ps.filter((p) => p.match.platforms.includes(platform));
+    if (byPlatform.length) return byPlatform.find(isLockedPersona) || byPlatform[0];
   }
   return null;
 }
@@ -88,11 +94,11 @@ const SLOP_RULES = [
 const OUTPUT_SCHEMA = {
   decision: 'reply | skip | escalate',
   replyText: '게시할 답글(decision이 reply일 때만, 아니면 빈 문자열)',
-  replyLanguage: '답글 언어 코드(ko, mn, en, ja, vi, es, pt-BR …)',
+  replyLanguage: '답글 언어 코드 — 페르소나의 답글 언어 코드를 그대로(ko, mn, en, ja, vi, es, pt-BR, zh-Hant, zh-Hans, uz, ne, km, si, my, th, id, hi, kk, ky, ru, fil, ms)',
   detectedLanguage: '원댓글 언어 코드',
   commentKo: '원댓글의 한국어 번역(한국어 댓글이면 그대로)',
   reasonKo: '판단 까닭 한 줄(한국어)',
-  escalationCategory: 'none | refund_billing | legal_copyright | dispute_anger | business_inquiry | personal_sensitive | politics_religion | content_error | needs_video_visual | uncertain',
+  escalationCategory: 'none | self_harm | minor_safety | abuse_hate | refund_billing | legal_copyright | dispute_anger | business_inquiry | personal_sensitive | politics_religion | content_error | needs_video_visual | uncertain',
   suggestedReply: 'escalate일 때 사람에게 추천할 답장 초안(없으면 빈 문자열)',
   confidence: '0~1 사이 숫자',
 };
@@ -134,4 +140,4 @@ function buildPromptPayload({ persona, comment, post, recentReplies = [], dmKeyw
   return { system, user, data };
 }
 
-module.exports = { SCHEMA, 기본정본, loadPersonas, validatePersonas, resolvePersona, buildPromptPayload, 핸들정규, OUTPUT_SCHEMA };
+module.exports = { SCHEMA, 기본정본, LOCKED_PERSONA_IDS, isLockedPersona, loadPersonas, validatePersonas, resolvePersona, buildPromptPayload, 핸들정규, OUTPUT_SCHEMA };

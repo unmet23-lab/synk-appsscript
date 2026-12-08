@@ -34,10 +34,29 @@ if (-not (Test-Path -LiteralPath $catalogPath)) { throw "목록.json이 없다: 
 $catalog = Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($catalog.schema -ne 'synk-claude-sched/v1') { throw "목록 schema가 다르다: $($catalog.schema)" }
 
+$deprecatedIds = @()
+if ($catalog.deprecatedIds) {
+    foreach ($did in @($catalog.deprecatedIds)) {
+        $ds = [string]$did
+        if ($ds -notmatch '^[a-z0-9-]+$') { throw "deprecatedIds 형식: $ds" }
+        $deprecatedIds += $ds
+    }
+}
+
 $tasks = @($catalog.tasks | Where-Object { $_.mode -eq 'local-rotate' })
+$deprecatedRemove = @()
 if ($Only) {
     $tasks = @($tasks | Where-Object { $_.id -eq $Only })
-    if ($tasks.Count -eq 0) { throw "목록에 없는 local-rotate id: $Only" }
+    if ($tasks.Count -eq 0) {
+        if ($Remove -and ($deprecatedIds -contains $Only)) {
+            $deprecatedRemove = @($Only)
+        } else {
+            throw "목록에 없는 local-rotate id: $Only"
+        }
+    }
+} elseif (-not $Remove) {
+    # 전체 설치(-Apply) · 미리보기에서는 목록.json deprecatedIds(예: 구 origin-build)에 남은 옛 Windows 예약도 정리 대상으로 잡는다(P1-16 · P3-1).
+    $deprecatedRemove = @($deprecatedIds)
 }
 
 $python = $null
@@ -123,7 +142,10 @@ foreach ($t in $tasks) {
     if (-not (Test-Path -LiteralPath $runner)) { throw "실행.js가 없다: $runner" }
 
     # 정본이 아직 없으면(이관 전) 원복 정지 파일로 우연한 회차를 조용히 막는다. 이미 있으면 정본 · 정지 파일 모두 건드리지 않는다.
-    $canon = Join-Path $stateDir (Join-Path 'skills' (Join-Path $id 'SKILL.md'))
+    # skillFrom(origin-build 2트랙)이면 그 id의 정본을 함께 쓴다.
+    $skillId = if ($t.skillFrom) { [string]$t.skillFrom } else { $id }
+    if ($skillId -notmatch '^[a-z0-9-]+$') { throw "skillFrom 형식: $skillId" }
+    $canon = Join-Path $stateDir (Join-Path 'skills' (Join-Path $skillId 'SKILL.md'))
     $restoredFlag = Join-Path $stateDir "restored-$id.flag"
     if (-not (Test-Path -LiteralPath $canon) -and -not (Test-Path -LiteralPath $restoredFlag)) {
         if (-not (Test-Path -LiteralPath $stateDir)) { New-Item -ItemType Directory -Path $stateDir -Force | Out-Null }
@@ -138,6 +160,20 @@ foreach ($t in $tasks) {
     $task = New-ScheduledTask -Action $action -Trigger $triggers -Principal $principal -Settings $settings -Description "SYNK Claude scheduled task $id via opus worker account rotation ($when)."
     Register-ScheduledTask -TaskPath '\' -TaskName $name -InputObject $task -Force | Out-Null
     Write-Output "Installed: $name ($when)"
+}
+
+foreach ($did in $deprecatedRemove) {
+    $dname = "SYNK 클로드예약 $did"
+    $dexisting = Get-ScheduledTask -TaskPath '\' -TaskName $dname -ErrorAction SilentlyContinue
+    if ($Remove) {
+        if ($DryRun) { Write-Output "[DryRun] Would remove deprecated: $dname"; continue }
+        if ($dexisting) { Unregister-ScheduledTask -TaskPath '\' -TaskName $dname -Confirm:$false; Write-Output "Removed deprecated: $dname" }
+        else { Write-Output "Not installed (deprecated): $dname" }
+    } elseif ($DryRun -or -not $Apply) {
+        if ($dexisting) { Write-Output "[DryRun] Would remove deprecated: $dname" }
+    } elseif ($Apply) {
+        if ($dexisting) { Unregister-ScheduledTask -TaskPath '\' -TaskName $dname -Confirm:$false; Write-Output "Removed deprecated: $dname" }
+    }
 }
 if (($DryRun -or -not $Apply) -and -not $Remove) { Write-Output "미리보기다. 등록하려면 -Apply, 지우려면 -Remove. 저장소: $RepoRoot" }
 if ($Apply) { Write-Output "다음 단계: node tools\클로드예약\이관.js --실행 (앱 예약을 정지 스텁으로 바꾸고 상태 폴더를 본인 전용으로 잠근다)" }

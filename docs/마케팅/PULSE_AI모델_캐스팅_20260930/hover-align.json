@@ -195,6 +195,246 @@
     0.3354
    ],
    "scale": 1.0102
+  },
+  {
+   "code": "M07",
+   "key": "M07",
+   "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M07_noah_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell/M07_exp-smile.jpg",
+   "heroEye": [
+    0.555,
+    0.3745
+   ],
+   "smileEye": [
+    0.5684,
+    0.3574
+   ],
+   "scale": 1.0335
+  },
+  {
+   "code": "M08",
+   "key": "M08",
+   "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M08_siwoo_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell/M08_exp-smile.jpg",
+   "heroEye": [
+    0.3785,
+    0.3049
+   ],
+   "smileEye": [
+    0.3967,
+    0.302
+   ],
+   "scale": 0.9272
+  },
+  {
+   "code": "M09",
+   "key": "M09",
+   "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M09_jaeyun_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell/M09_exp-smile.jpg",
+   "heroEye": [
+    0.4041,
+    0.2844
+   ],
+   "smileEye": [
+    0.4192,
+    0.2897
+   ],
+   "scale": 0.9537
+  },
+  {
+   "code": "M10",
+   "key": "M10",
+   "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M10_yuchan_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell/M10_exp-smile.jpg",
+   "heroEye": [
+    0.4069,
+    0.3689
+   ],
+   "smileEye": [
+    0.4138,
+    0.3289
+   ],
+   "scale": 0.9444
+  },
+  {
+   "code": "F08",
+   "key": "F08",
+   "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F08_yunseul_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_opalin/F08_exp-smile.jpg",
+   "heroEye": [
+    0.4185,
+    0.3312
+   ],
+   "smileEye": [
+    0.4167,
+    0.3237
+   ],
+   "scale": 1.02
+  },
+  {
+   "code": "F09",
+   "key": "F09",
+   "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F09_serin_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_opalin/F09_exp-smile.jpg",
+   "heroEye": [
+    0.4673,
+    0.3119
+   ],
+   "smileEye": [
+    0.4721,
+    0.3102
+   ],
+   "scale": 1.02
+  },
+  {
+   "code": "F10",
+   "key": "F10",
+   "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F10_mia_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_opalin/F10_exp-smile.jpg",
+   "heroEye": [
+    0.4867,
+    0.2598
+   ],
+   "smileEye": [
+    0.491,
+    0.2709
+   ],
+   "scale": 1.03
+  },
+  {
+   "code": "F11",
+   "key": "F11",
+   "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F11_soyi_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_opalin/F11_exp-smile.jpg",
+   "heroEye": [
+    0.5932,
+    0.3658
+   ],
+   "smileEye": [
+    0.5931,
+    0.3651
+   ],
+   "scale": 1.01
+  },
+  {
+   "code": "F12",
+   "key": "F12",
+   "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F12_karin_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_rivet/F12_exp-smile.jpg",
+   "heroEye": [
+    0.4026,
+    0.3043
+   ],
+   "smileEye": [
+    0.4141,
+    0.3051
+   ],
+   "scale": 1.03
+  },
+  {
+   "code": "F13",
+   "key": "F13",
+   "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F13_rea_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_rivet/F13_exp-smile.jpg",
+   "heroEye": [
+    0.462,
+    0.3081
+   ],
+   "smileEye": [
+    0.4752,
+    0.3047
+   ],
+   "scale": 1.03
+  },
+  {
+   "code": "F14",
+   "key": "F14",
+   "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F14_rui_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_rivet/F14_exp-smile.jpg",
+   "heroEye": [
+    0.4534,
+    0.3108
+   ],
+   "smileEye": [
+    0.4473,
+    0.3133
+   ],
+   "scale": 1.02
+  },
+  {
+   "code": "F15",
+   "key": "F15",
+   "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F15_boni_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_rivet/F15_exp-smile.jpg",
+   "heroEye": [
+    0.468,
+    0.276
+   ],
+   "smileEye": [
+    0.4808,
+    0.282
+   ],
+   "scale": 1.04
+  },
+  {
+   "code": "M11",
+   "key": "M11",
+   "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M11_taehyuk_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_noctin/M11_exp-smile.jpg",
+   "heroEye": [
+    0.4888,
+    0.286
+   ],
+   "smileEye": [
+    0.4655,
+    0.297
+   ],
+   "scale": 0.9365
+  },
+  {
+   "code": "M12",
+   "key": "M12",
+   "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M12_kyle_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_noctin/M12_exp-smile.jpg",
+   "heroEye": [
+    0.3876,
+    0.3057
+   ],
+   "smileEye": [
+    0.4131,
+    0.29
+   ],
+   "scale": 1.0255
+  },
+  {
+   "code": "M13",
+   "key": "M13",
+   "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M13_jayden_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_noctin/M13_exp-smile.jpg",
+   "heroEye": [
+    0.3814,
+    0.3624
+   ],
+   "smileEye": [
+    0.3826,
+    0.3238
+   ],
+   "scale": 0.9854
+  },
+  {
+   "code": "M14",
+   "key": "M14",
+   "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M14_doha_hero_1.png",
+   "smile": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_noctin/M14_hover_smile.jpg",
+   "heroEye": [
+    0.3667,
+    0.305
+   ],
+   "smileEye": [
+    0.3659,
+    0.3081
+   ],
+   "scale": 1.0129
   }
  ]
 }

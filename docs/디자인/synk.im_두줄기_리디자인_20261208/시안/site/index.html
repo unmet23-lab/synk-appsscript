@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SYNK — 홈 시안(세 쪽 이어 보기)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../base.css">
+<link rel="stylesheet" href="site.css">
+<style>
+/* 홈: 시안 나(Lando Norris, Awwwards 올해의 사이트 2025)의 짜임 — 화면을 채운 선언문과 장면 띠, 아래 두 이름이 좌우 두 문 */
+.say{position:relative;min-height:100vh;background:#0b0b0b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:110px 48px 120px;text-align:center}
+/* 회사의 가치를 한마디로 보이는 짧은 문장(12-08 카본 2회차)은 앞 판 크기로는 두 줄에 그쳐 화면이 비었다. 글자를 키워 서너 줄로 화면을 채운다.
+   높이가 낮은 노트북 화면에서도 장면 띠까지 첫 화면에 들도록 높이(vh)로도 묶는다. .was는 앞 판 문장을 견줄 때의 크기다 */
+.say h1{font-family:var(--kr);font-weight:300;font-size:clamp(40px,min(7vw,11.8vh),108px);line-height:1.1;letter-spacing:-.05em;max-width:9.4em;text-wrap:balance}
+.say h1.was{font-size:clamp(34px,5.3vw,80px);line-height:1.13;max-width:13em}
+.say h1 b{font-weight:800;white-space:nowrap}
+.reel{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:100%;max-width:1344px;margin-top:52px;text-align:left}
+.reel a{display:block}
+.reel img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:6px;outline:1px solid rgba(255,255,255,.1);outline-offset:-1px;transition:opacity .3s}
+.reel a:hover img{opacity:.82}
+.reel figcaption{font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em;margin-top:8px;opacity:.86}
+.say .down{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;font-family:var(--kr);font-size:16px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.say .down i{font-style:normal;font-size:18px;display:block;transition:transform .3s var(--ease)}
+.say .down:hover i{transform:translateY(4px)}
+
+.gate{position:relative;display:grid;grid-template-columns:23vw 1fr 23vw;height:min(84vh,720px);min-height:560px;background:#fff;overflow:hidden}
+.side{position:relative;overflow:hidden;transition:opacity .35s}
+.side img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .7s var(--ease)}
+.side.l img{object-position:57% 50%}
+.side.r{background:var(--solio)}
+/* 솔리오 할 일 카드: 카드의 글줄(가장 긴 「…메일에서 보내 주세요.」까지)이 칸 안에 다 들어오는 데까지 키우고, 글 없는 카드 오른쪽만 화면 끝 밖으로 흘려 보낸다.
+   base.css의 img{max-width:100%}가 폭을 칸 폭으로 묶어 카드가 통째로 작게 보였다(12-08 카본 맹검 2 · 3차 「카드 아래 글과 단추가 너무 작아 뭉개진다」). max-width를 풀어 둔다.
+   큰 글이 칸 폭에 꼭 차게 키운 185.8%는 받침 글이 화면 끝에서 잘렸다(4차 「카드 문장이 오른쪽 끝에서 어정쩡하게 잘려 있다」) */
+.side.r img{inset:auto;left:0;top:50%;width:150%;max-width:none;height:auto;object-fit:fill;transform:translateY(-50%)}
+.mid{display:flex;align-items:center;justify-content:center;gap:clamp(28px,4vw,60px);padding:0 16px}
+.stack{display:flex;flex-direction:column;transition:opacity .35s}
+.stack.ent{align-items:flex-end;text-align:right}
+.stack.shift{align-items:flex-start;text-align:left}
+/* 두 이름 위에 같은 「SYNK」를 하나씩 얹으면 가운데에서 SYNK SYNK로 맞부딪힌다(12-08 카본 맹검 2 · 3차 K58). 이름 둘만 맞댄다 */
+.stack .big{font-family:var(--mix);font-weight:800;font-size:clamp(34px,5.1vw,76px);letter-spacing:-.055em;line-height:1.08;white-space:nowrap}
+.stack p{font-family:var(--kr);font-size:17px;font-weight:500;line-height:1.45;letter-spacing:-.02em;max-width:15.2em;margin-top:22px;text-wrap:balance}
+.nw{white-space:nowrap}
+.stack .go{margin-top:22px;height:46px;padding:0 18px;border-radius:8px;background:#0b0b0b;color:#fff;display:inline-flex;align-items:center;gap:10px;font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;transition:background .25s,color .25s,transform .3s var(--ease)}
+.stack:hover .go{background:var(--solio);color:#0b0b0b;transform:translateX(4px)}
+@media (hover:hover){
+  .gate:has(.stack.ent:hover) .side.l img,.gate:has(.side.l:hover) .side.l img{transform:scale(1.045)}
+  .gate:has(.stack.shift:hover) .side.r img,.gate:has(.side.r:hover) .side.r img{transform:translateY(-50%) scale(1.045)}
+  .gate:has(.stack.ent:hover) .side.r,.gate:has(.stack.ent:hover) .stack.shift,.gate:has(.side.l:hover) .side.r,.gate:has(.side.l:hover) .stack.shift{opacity:.34}
+  .gate:has(.stack.shift:hover) .side.l,.gate:has(.stack.shift:hover) .stack.ent,.gate:has(.side.r:hover) .side.l,.gate:has(.side.r:hover) .stack.ent{opacity:.34}
+}
+
+/* 1320px 아래 데스크톱 폭: 양옆 그림을 조금 좁히고 큰 이름을 줄여, 두 문 글과 그림 사이를 넉넉히 둔다 */
+@media (max-width:1320px) and (min-width:861px){
+  .gate{grid-template-columns:20vw 1fr 20vw}
+  .stack .big{font-size:4.8vw}
+  .stack p{font-size:16px}
+}
+@media (max-width:860px){
+  .say{min-height:100svh;padding:96px 22px 120px}
+  .reel{display:flex;overflow-x:auto;margin:36px -22px 0;padding:0 22px;width:auto;max-width:none;align-self:stretch;scrollbar-width:none}
+  .reel::-webkit-scrollbar{display:none}
+  .reel figure{flex:none;width:58vw}
+  .say h1{font-size:11.6vw;line-height:1.14}
+  .say h1.was{font-size:10.2vw;line-height:1.16}
+  .gate{display:flex;flex-direction:column;height:auto;min-height:0}
+  .side{height:46vh;min-height:280px}
+  .side.l{order:1}
+  .side.r{order:4}
+  .side.r img{inset:auto;left:0;top:50%;width:min(148vw,600px);max-width:none;height:auto;object-fit:fill;transform:translateY(-50%)}
+  .mid{display:contents}
+  .stack{padding:30px 22px 34px}
+  .stack.ent,.stack.shift{align-items:flex-start;text-align:left}
+  .stack.ent{order:2}
+  .stack.shift{order:5;border-top:1px solid var(--line)}
+  .stack .big{font-size:11vw}
+}
+</style>
+</head>
+<body>
+<section class="say" aria-label="SYNK">
+  <header class="top on-dark">
+    <a class="logo" href="index.html" aria-label="synk 홈">synk</a>
+    <nav><a href="ent.html">엔터테인먼트</a><a href="shift.html">SHIFT</a><a href="#">SYNK 소개</a><span class="lang"><b>한글</b><a href="#">ENG</a><a href="#">MN</a></span></nav>
+  </header>
+  <h1 data-copy="A">따분한 공부와 어려운 일이 AI로 <b>재밌고</b> <b>쉬워집니다</b>.</h1>
+  <div class="reel" aria-label="SYNK가 만든 장면">
+    <figure><a href="ent.html#artist"><img src="../img/ent-opalin.webp" alt="돌계단에 선 버추얼 아이돌 오팔린 네 사람"></a><figcaption>버추얼 아이돌 오팔린</figcaption></figure>
+    <figure><a href="ent.html#contents"><img src="../img/lab-bangbbang.webp" alt="몽글 숏폼 〈방빵팡〉의 한 장면. 빵집 앞에서 빵을 안은 몽글과 아이" style="object-position:50% 64%"></a><figcaption>한국어 숏폼 〈방빵팡〉</figcaption></figure>
+    <figure><a href="ent.html#life"><img src="../img/ent-hotel.webp" alt="호텔 로비 카운터에서 손님을 맞는 지배인"></a><figcaption>호텔 프런트 실사 체험</figcaption></figure>
+    <figure><a href="shift.html#solio"><img src="../img/shift-solio-studio.webp" alt="햇빛 드는 흰 방, 돌 받침대 위에 떠 있는 검은 구 모양의 AI 솔리오. 흰 점 눈 둘이 빛난다"></a><figcaption>견적 답장을 먼저 써 두는 <span class="nw">AI 솔리오</span></figcaption></figure>
+    <figure><a href="ent.html#artist"><img src="../img/ent-swell.webp" alt="바닷가에 선 버추얼 아이돌 스웰 네 사람"></a><figcaption>버추얼 아이돌 스웰</figcaption></figure>
+  </div>
+  <a class="down" href="#gate" data-copy="B">보는 콘텐츠와 업무 AI <i aria-hidden="true">↓</i></a>
+</section>
+
+<section class="gate" id="gate" aria-label="두 사업">
+  <a class="side l" href="ent.html" tabindex="-1" aria-hidden="true"><img src="../img/ent-mongle.webp" alt=""></a>
+  <div class="mid">
+    <a class="stack ent" href="ent.html">
+      <span class="big">엔터테인먼트</span>
+      <p data-copy="C1">캐릭터와 한국어 영상, 유학 정착과 브랜드 광고</p>
+      <span class="go"><span data-copy="J1">엔터테인먼트 보기</span> <i aria-hidden="true">→</i></span>
+    </a>
+    <a class="stack shift" href="shift.html">
+      <span class="big">SHIFT</span>
+      <p data-copy="C2"><span class="nw">견적 답장부터 짧은 영상 제작까지</span> 맡는 AI 도구</p>
+      <span class="go"><span data-copy="J2">AI 도구 보기</span> <i aria-hidden="true">→</i></span>
+    </a>
+  </div>
+  <a class="side r" href="shift.html" tabindex="-1" aria-hidden="true"><img src="../img/shift-todo-card.webp" alt=""></a>
+</section>
+
+<footer class="foot">
+  <div class="ask"><strong>무엇이든 물어보세요 › <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="#">새 소식</a><a href="#">내 홈</a></div></div>
+  <div class="small"><a href="#">회사</a><a href="#">개인정보처리방침</a><a href="#">이용약관</a><a href="#">데이터 삭제</a><a href="#">사업자 정보</a><span>© 2026 SYNK</span></div>
+  <div class="word" aria-hidden="true">synk</div>
+</footer>
+<script>
+/* 첫 문구 후보 견줌(12-08 유호님 「이 첫 문구가 회사의 가치를 좀 안보여줘 … 카본이랑 한번 협업해볼래」).
+   ?h=번호로 바꿔 끼운다. 0은 앞 판 문구다. 문구는 카본이 지었고, 굵은 낱말은 b 칸이다. 하나로 정해지면 이 표를 지운다 */
+(() => {
+  // 1~3은 카본 2회차 최종 후보(1은 카본 「나」 결의 대안, 2는 카본 추천, 3은 「다」 결), 4는 카본 「가」 결이다. 1회차 열 개는 폴더 README에 있다
+  const H = [
+    { t: '영상으로 익히는 한국어와 생활, 초안부터 써 두는 AI 사무실을 함께 만듭니다.', b: ['한국어와 생활', 'AI 사무실'] },
+    { t: '따분한 공부와 어려운 일이 AI로 재밌고 쉬워집니다.', b: ['재밌고', '쉬워집니다'] },
+    { t: '어려운 공부와 일이 AI로 재밌고 쉬워집니다.', b: ['재밌고', '쉬워집니다'] },
+    { t: '숙제 같던 공부와 일을 AI로 즐겁게 끝냅니다.', b: ['즐겁게'] },
+    { t: '따분하던 공부와 복잡한 일을 AI로 재밌게 해결합니다.', b: ['재밌게'] },
+  ];
+  const q = new URLSearchParams(location.search).get('h');
+  const one = q === null ? null : H[Number(q)];
+  if (!one) return;
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  let html = esc(one.t);
+  for (const w of one.b) html = html.replace(esc(w), `<b>${esc(w)}</b>`);
+  const h1 = document.querySelector('.say h1');
+  h1.innerHTML = html;
+  h1.classList.toggle('was', q === '0');
+})();
+</script>
+</body>
+</html>

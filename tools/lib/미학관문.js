@@ -46,29 +46,68 @@ const 읽기 = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').repla
 const 바뀐때 = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 const 만든때of = (기록, 파일) => Date.parse(기록?.만든때 || '') || 바뀐때(파일);
 const 배열 = (x) => (Array.isArray(x) ? x : []);
-const 영문회사표 = {
-  gemini: 'gemini', carbon: 'gemini', neon: 'gemini', argon: 'gemini', flash: 'gemini', google: 'gemini',
-  gpt: 'gpt', codex: 'gpt', openai: 'gpt', sol: 'gpt', astra: 'gpt', o1: 'gpt', o3: 'gpt', o4: 'gpt',
-  claude: 'claude', opus: 'claude', fable: 'claude', sonnet: 'claude', haiku: 'claude', anthropic: 'claude',
+// 2026-12-07 개편: 같은 회사 금지가 아니라 같은 모델 자기 검수 금지다.
+// 복합 문자열("네온 + 제미나이", "네온과 제미나이", "카본 + 오푸스 5.5")은 구분자로 쪼개 조각마다 분류해,
+// 명시 모델이 함께 적힌 모델 미상 표기를 가리지 않게 한다.
+// 주의: 코드 검수(검수묶음.mjs)의 --작성자 Gemini는 Antigravity 네온 메인을 뜻하지만, 영상 관문의 모델 미상 'gemini'는 안전하게 카본 간주(차단)한다.
+const 영문토큰들 = (s) => {
+  const out = new Set();
+  for (const m of s.matchAll(/[a-z]+[0-9]*/g)) {
+    const t = m[0];
+    out.add(t);
+    const base = t.replace(/[0-9]+$/, '');
+    if (base && !['o', 'sol'].includes(base)) out.add(base);
+  }
+  return out;
 };
-const 한글회사식 = [
-  ['gemini', /(?:제미나이|카본|네온|아르곤|플래시)/],
-  ['gpt', /(?:오픈에이아이|코덱스)/],
-  ['claude', /(?:클로드|오퍼스|페이블|소넷|하이쿠|앤트로픽)/],
-];
-function 문자열회사들(글) {
-  const s = String(글 || '').trim().toLowerCase();
+const 복합구분식 = /[+,/·&;|\r\n]+|\s*(?:→|->|=>)\s*|\s+-\s+|\s+(?:및|와|과|그리고|and|이랑|하고)\s+|(?<=[가-힣a-zA-Z0-9)])(?:와|과|이랑|하고)\s+/i;
+function 조각모델들(조각) {
+  const s = String(조각 || '').trim().toLowerCase();
   const out = new Set();
   if (!s) return out;
-  for (const m of s.matchAll(/[a-z]+[0-9]*|[a-z]+/g)) {
-    const t = m[0];
-    if (영문회사표[t]) out.add(영문회사표[t]);
-    else {
-      const base = t.replace(/[0-9]+$/, '');
-      if (영문회사표[base] && !['o', 'sol'].includes(base)) out.add(영문회사표[base]);
-    }
+  const toks = 영문토큰들(s);
+  let gemini명시 = false;
+  if (toks.has('carbon') || toks.has('argon') || /(?:카본|아르곤)/.test(s)) {
+    out.add('gemini-carbon');
+    gemini명시 = true;
   }
-  for (const [회사, 식] of 한글회사식) if (식.test(s)) out.add(회사);
+  if (toks.has('neon') || /네온/.test(s)) {
+    out.add('gemini-neon');
+    gemini명시 = true;
+  }
+  if (['gpt', 'codex', 'openai', 'chatgpt', 'sol', 'astra', 'o1', 'o3', 'o4'].some((k) => toks.has(k)) || /(?:오픈에이아이|코덱스|아스트라|챗?지피티)/.test(s)) {
+    out.add('gpt');
+  }
+  if (['claude', 'opus', 'fable', 'sonnet', 'haiku', 'anthropic'].some((k) => toks.has(k)) || /(?:클로드|오푸스|오퍼스|페이블|소넷|하이쿠|앤트로픽)/.test(s)) {
+    out.add('claude');
+  }
+  // 명시된 제미나이 모델이 없는 조각에서 제미나이·플래시 표기는 모델 미상(gemini-unknown)으로 보존한다.
+  // 단, 실행 도구명(agy · antigravity)은 다른 명시 모델이 없는 단독 표기일 때만 모델 미상 제미나이로 본다(예: 'Opus (Antigravity CLI)' → claude, 'Opus + Antigravity' → claude + gemini-unknown).
+  if (!gemini명시 && (['gemini', 'flash', 'google'].some((k) => toks.has(k)) || /(?:제미나이|플래시)/.test(s))) {
+    out.add('gemini-unknown');
+  } else if (!out.size && (toks.has('agy') || toks.has('antigravity'))) {
+    out.add('gemini-unknown');
+  }
+  return out;
+}
+function 문자열모델들(글) {
+  const 원문 = String(글 || '').trim();
+  const out = new Set();
+  if (!원문) return out;
+  for (const 조각 of 원문.split(복합구분식)) {
+    for (const m of 조각모델들(조각)) out.add(m);
+  }
+  return out;
+}
+function 모델들뽑기(값) {
+  const 목록 = Array.isArray(값) ? 값 : (typeof 값 === 'string' && 값.trim() ? [값] : []);
+  const out = new Set();
+  for (const 항목 of 목록) for (const m of 문자열모델들(항목)) out.add(m);
+  return out;
+}
+function 문자열회사들(글) {
+  const out = new Set();
+  for (const m of 문자열모델들(글)) out.add(m.startsWith('gemini') ? 'gemini' : m);
   return out;
 }
 function 회사들뽑기(값) {
@@ -81,6 +120,23 @@ function 눈회사(누가) {
   const 뽑음 = [...문자열회사들(누가)];
   return 뽑음.length === 1 ? 뽑음[0] : null;
 }
+function 눈모델(누가) {
+  const 뽑음 = [...문자열모델들(누가)];
+  return 뽑음.length === 1 ? 뽑음[0] : null;
+}
+function 단일모델차단됨(m, 참여모델) {
+  if (m === 'gemini-carbon') return 참여모델.has('gemini-carbon') || 참여모델.has('gemini-unknown') || 참여모델.has('gemini');
+  if (m === 'gemini-neon') return 참여모델.has('gemini-neon') || 참여모델.has('gemini-unknown') || 참여모델.has('gemini');
+  if (m === 'gemini-unknown') return 참여모델.has('gemini-carbon') || 참여모델.has('gemini-neon') || 참여모델.has('gemini-unknown') || 참여모델.has('gemini');
+  return 참여모델.has(m);
+}
+function 눈차단됨(누가, 참여모델) {
+  if (!참여모델 || !참여모델.size) return false;
+  // 모델과 실행 도구명이 함께 적힌 경우(예: 'Opus (Antigravity CLI)')도 fail-closed로 하나라도 겹치면 차단한다.
+  const 뽑음 = [...문자열모델들(누가)];
+  if (!뽑음.length) return false;
+  return 뽑음.some((m) => 단일모델차단됨(m, 참여모델));
+}
 function 편날짜(dir, 컷표) {
   const 폴더이름 = dir ? path.basename(path.resolve(dir)) : '';
   const m = /(20\d{6})$/.exec(폴더이름);
@@ -88,27 +144,209 @@ function 편날짜(dir, 컷표) {
   const 만든날 = String(컷표?.편?.만든날 || '').replace(/\D/g, '').slice(0, 8);
   return /^20\d{6}$/.test(만든날) ? 만든날 : '';
 }
-function 편집참여회사들(bundle) {
+const MODEL_CROSS_FROM = '20261207';
+const 추론수준조각 = /^(?:minimal|low|medium|high|xhigh|ultra|max|높음|보통|낮음)$/i;
+function 괄호밖나누기(s) {
+  const 조각들 = [];
+  let cur = '', depth = 0, i = 0;
+  const 단어구분 = /^\s+(?:및|그리고|and)\s+/i;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '(' || ch === '（') { depth++; cur += ch; i++; continue; }
+    if (ch === ')' || ch === '）') { if (depth > 0) depth--; cur += ch; i++; continue; }
+    if (depth === 0) {
+      if (',+/·→'.includes(ch)) {
+        if (cur.trim()) 조각들.push(cur.trim());
+        cur = ''; i++; continue;
+      }
+      if (ch === '-' && s[i + 1] === '>') {
+        if (cur.trim()) 조각들.push(cur.trim());
+        cur = ''; i += 2; continue;
+      }
+      if (/\s/.test(ch)) {
+        const wm = 단어구분.exec(s.slice(i));
+        if (wm) {
+          if (cur.trim()) 조각들.push(cur.trim());
+          cur = ''; i += wm[0].length; continue;
+        }
+      }
+    }
+    cur += ch; i++;
+  }
+  if (cur.trim()) 조각들.push(cur.trim());
+  return 조각들;
+}
+function 미확인항목있음(값) {
+  if (값 == null) return false;
+  if (Array.isArray(값)) {
+    // 빈 배열([])은 미지정(하위 컷·컨셉 상속 허용)으로 보고, 비어 있지 않은 배열에 미식별 항목(['네온', '미정'] · [''])이 섞인 경우만 명시 미확인으로 본다.
+    if (!값.length) return false;
+    return 값.some((el) => {
+      if (el == null) return true;
+      if (typeof el === 'string') return !el.trim() || !문자열모델들(el).size || 미확인항목있음(el);
+      return !모델들뽑기(el).size;
+    });
+  }
+  if (typeof 값 === 'string') {
+    const s = 값.trim();
+    if (!s) return false;
+    if (!문자열모델들(s).size) return true;
+    const 조각들 = 괄호밖나누기(s);
+    if (조각들.length > 1) return 조각들.some((p) => !추론수준조각.test(p) && !문자열모델들(p).size);
+    return false;
+  }
+  return !모델들뽑기(값).size;
+}
+function 편집참여확인(bundle) {
   const dir = bundle?.dir ? path.resolve(bundle.dir) : null;
   const 디스크준비 = dir ? 읽기(path.join(dir, '게시', '준비.json')) : null;
   const 컷표 = dir ? 읽기(path.join(dir, '컷표.json')) : null;
-  // 메모리 prep · 디스크 준비.json · 컷표.json · (12-01 이후 편) 컨셉주전.json의 편집 참여 회사를 모두 합집합으로 모은다.
-  const 합 = new Set([
-    ...회사들뽑기(bundle?.prep?.편집주전),
-    ...회사들뽑기(디스크준비?.편집주전),
-    ...회사들뽑기(컷표?.편?.편집주전),
+  // 1) 편 단위 편집주전과 컷별 편집주전을 구분한다. 빈 컷(상속 가능)과 명시 미확인(['네온', '미정'] · 깨진 컷, 상속 불가)을 분리한다(Q6 · Q17).
+  const 편원본들 = [bundle?.prep?.편집주전, 디스크준비?.편집주전, 컷표?.편?.편집주전];
+  const 편미확인있음 = 편원본들.some((v) => v != null && (Array.isArray(v) ? v.length > 0 : (typeof v !== 'string' || v.trim() !== '')) && 미확인항목있음(v));
+  const 편명시 = new Set([
+    ...모델들뽑기(bundle?.prep?.편집주전),
+    ...모델들뽑기(디스크준비?.편집주전),
+    ...모델들뽑기(컷표?.편?.편집주전),
   ]);
-  const 날짜 = 편날짜(dir, 컷표);
-  const 컨셉 = String(컷표?.컨셉 || '').trim();
-  if (날짜 >= 타사교차부터 && 컨셉) {
-    const 사전 = 읽기(컨셉주전경로);
-    for (const c of 회사들뽑기(사전?.컨셉?.[컨셉]?.편집참여)) 합.add(c);
+  const 원본컷들 = 배열(컷표?.컷);
+  const 컷편집들 = [];
+  let 빈컷있음 = false;
+  let 컷미확인있음 = false;
+  for (const c of 원본컷들) {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) { 컷미확인있음 = true; continue; }
+    const 원본 = c.편집주전;
+    const 비어있음 = 원본 == null || (typeof 원본 === 'string' && !원본.trim()) || (Array.isArray(원본) && !원본.length);
+    if (비어있음) { 빈컷있음 = true; continue; }
+    const ms = [...모델들뽑기(원본)];
+    if (ms.length) 컷편집들.push(...ms);
+    if (!ms.length || 미확인항목있음(원본)) 컷미확인있음 = true;
   }
-  return 합;
+  const 합 = new Set([...편명시, ...컷편집들]);
+  const 날짜 = 편날짜(dir, 컷표);
+  const 엄격대상 = !날짜 || 날짜 >= 타사교차부터;
+  // 2) 편 단위 편집주전이 없고(또는 일부 컷이 비어) 컨셉 기본값이 남아 있을 때만 컨셉주전.json을 합친다.
+  const 컨셉폴백필요 = !편명시.size && (!컷편집들.length || 빈컷있음);
+  const 컨셉추가 = new Set();
+  if (컨셉폴백필요) {
+    const 컨셉 = String(컷표?.컨셉 || '').trim();
+    if (엄격대상 && 컨셉) {
+      const 사전 = 읽기(컨셉주전경로);
+      for (const m of 모델들뽑기(사전?.컨셉?.[컨셉]?.편집참여)) { 컨셉추가.add(m); 합.add(m); }
+    }
+  }
+  // 3) 대본·카피·전반 콘티에 카본(또는 모델 미상 gemini)이 개입한 경우 카본 자기 검수를 막는다.
+  const 전반원본들 = [
+    bundle?.prep?.대본작성자, bundle?.prep?.카피작성자,
+    디스크준비?.대본작성자, 디스크준비?.카피작성자,
+    컷표?.편?.전반주전, 컷표?.편?.지시문작성자,
+  ];
+  const 전반값있음 = 전반원본들.some((v) => v != null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== ''));
+  const 전반카본후보 = new Set(전반원본들.flatMap((v) => [...모델들뽑기(v)]));
+  if (전반카본후보.has('gemini-carbon')) 합.add('gemini-carbon');
+  if (전반카본후보.has('gemini-unknown')) 합.add('gemini-unknown');
+  const 명시미확인있음 = 편미확인있음 || 컷미확인있음;
+  const 신규편무기재 = Boolean(날짜 && 날짜 >= MODEL_CROSS_FROM);
+  const 미확인컷 = 명시미확인있음 || (!편명시.size && !컨셉추가.size && (빈컷있음 || (!컷편집들.length && (Boolean(컷표) || 전반값있음 || 신규편무기재))));
+  return { 참여: 합, 미확인컷, 엄격대상, 날짜 };
 }
-// 12-01 타사 교차 원칙: 후반 편집에 제미나이(카본 · 네온)가 참여한 편은 같은 회사인 카본 웹 맹검을 중복으로 돌리지 않는다.
-function 제미나이편집인가(bundle) {
-  return 편집참여회사들(bundle).has('gemini');
+function 편집참여모델들(bundle) {
+  const { 참여, 미확인컷, 엄격대상 } = 편집참여확인(bundle);
+  if (미확인컷 && 엄격대상) return new Set();
+  return 참여;
+}
+function 편집참여회사들(bundle) {
+  const out = new Set();
+  for (const m of 편집참여모델들(bundle)) out.add(m.startsWith('gemini') ? 'gemini' : m);
+  return out;
+}
+const 카본편집확인 = (정보) => 눈차단됨('아르곤', 정보.참여);
+const 미확인컷차단인가 = (정보) => Boolean(정보.미확인컷 && 정보.엄격대상);
+// 개편 전(2026-12-07 이전) 네온 편집 편은 당시 같은 회사 규칙으로 전체 타사 최종 맹검(S, !S.앞눈)을 받았으므로
+// 유효한 최신 타사 최종 기록(S)이 있을 때만 콘티 단계의 옛 카본 기록(P)을 되살리거나 aesthetic-order로 막지 않는다(GB1 · Q6).
+const 유효판정들 = new Set(['그대로 냄', '고쳐서 냄', '기각']);
+function 구판네온대체인가(정보, P, P파일, S, S파일) {
+  if (카본편집확인(정보) || 미확인컷차단인가(정보)) return false;
+  if (!정보.참여.has('gemini-neon') || !(정보.날짜 && 정보.날짜 < MODEL_CROSS_FROM)) return false;
+  if (!S || S.앞눈) return false;
+  const S눈 = String(S.눈 || '').toLowerCase();
+  if (!대체눈.includes(S눈) || 눈차단됨(S눈, 정보.참여)) return false;
+  const S낱장 = 배열(S.낱장);
+  if (!S낱장.length) return false;
+  if (!P) return true;
+  if (S눈 === 'gpt' && !(S.적중 && typeof S.적중 === 'object')) return false;
+  if (배열(S.빠짐).length) return false;
+  // D1: 막힘 항목이나 유효 판정이 없는 미완성 대체 기록은 기존 카본 기록을 덮지 않는다.
+  if (S낱장.some((x) => !x || 막힘됨(x) || !유효판정들.has(x.판정))) return false;
+  const P영상있음 = 배열(P.영상).length > 0;
+  const S영상있음 = 배열(S.영상).length > 0;
+  if (P영상있음 && !S영상있음) return false;
+  // GD3 · Q7: 둘 다 최종 영상을 본 기록이면 동일 영상 여부와 카본 기각 컷의 실제 재검수 매핑을 확인한다(미매핑 기각은 보존).
+  if (P영상있음 && S영상있음) {
+    const P기각 = 배열(P.낱장).filter((x) => x && x.판정 === '기각');
+    if (P기각.length) {
+      const 원본P영상 = 배열(P.영상), 원본S영상 = 배열(S.영상);
+      const 영상객체인가 = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v) && (v.해시 || v.파일 || v.이름));
+      const P영상 = 원본P영상.filter(영상객체인가), S영상 = 원본S영상.filter(영상객체인가);
+      if (!P영상.length || !S영상.length) return false;
+      const 경로정규화 = (s) => String(s || '').trim().replace(/\\/g, '/');
+      const 유일찾기 = (목록, fn) => { const ms = 목록.filter(fn); return ms.length === 1 ? ms[0] : null; };
+      const 같은영상 = (a, b) => {
+        if (a.해시 || b.해시) return Boolean(a.해시 && b.해시 && a.해시 === b.해시);
+        return 경로정규화(a.파일 || a.이름) === 경로정규화(b.파일 || b.이름)
+          && Number.isFinite(a.크기) && Number.isFinite(b.크기) && a.크기 === b.크기;
+      };
+      const 화면영상찾기 = (기록, 번호, 원본영상들, 영상들) => {
+        const h = 배열(기록?.화면).find((x) => x && String(x.번호) === String(번호));
+        const 참조 = h?.영상;
+        if (참조 != null) {
+          if (typeof 참조 === 'object' && !Array.isArray(참조)) {
+            if (참조.해시) return 유일찾기(영상들, (v) => v.해시 === 참조.해시);
+            const fp = 경로정규화(참조.파일);
+            if (fp) return 유일찾기(영상들, (v) => 경로정규화(v.파일) === fp);
+            const nm = String(참조.이름 || '').trim();
+            if (nm) return 유일찾기(영상들, (v) => String(v.이름 || '').trim() === nm);
+            return null;
+          }
+          if (typeof 참조 === 'string' && 참조.trim()) {
+            const raw = 참조.trim(), norm = 경로정규화(raw);
+            const byHash = 영상들.filter((v) => v.해시 && v.해시 === raw);
+            if (byHash.length === 1) return byHash[0];
+            if (byHash.length > 1) return null;
+            const byPath = 영상들.filter((v) => v.파일 && 경로정규화(v.파일) === norm);
+            if (byPath.length === 1) return byPath[0];
+            if (byPath.length > 1) return null;
+            return 유일찾기(영상들, (v) => String(v.이름 || '').trim() === norm);
+          }
+          return null;
+        }
+        return 원본영상들.length === 1 && 영상들.length === 1 ? 영상들[0] : null;
+      };
+      const P컷 = 컷맵(P), S컷 = 컷맵(S);
+      const S판정목록 = S낱장
+        .map((x) => ({ 컷: S컷.get(String(x.번호)) || null, 영상: 화면영상찾기(S, x.번호, 원본S영상, S영상) }))
+        .filter((x) => x.컷 && x.영상);
+      if (!S판정목록.length) return false;
+      for (const g of P기각) {
+        const 컷 = P컷.get(String(g.번호));
+        const 영상 = 화면영상찾기(P, g.번호, 원본P영상, P영상);
+        if (!컷 || !영상) return false;
+        if (!S판정목록.some((s) => s.컷 === 컷 && 같은영상(s.영상, 영상))) return false;
+      }
+    }
+  }
+  if (!P영상있음 && S영상있음) return true;
+  // GD4 · Fable 설계 검토 ②-4: 시각 파싱 실패(NaN/0 이하)를 포함한 모든 불확정 입력을 긍정형으로 차단하고, 동시각 기각은 보존한다.
+  const S때 = 만든때of(S, S파일), P때 = 만든때of(P, P파일);
+  if (!Number.isFinite(S때) || !Number.isFinite(P때) || S때 <= 0 || P때 <= 0) return false;
+  if (S때 > P때) return true;
+  return S때 === P때 && !배열(P.낱장).some((x) => x && x.판정 === '기각');
+}
+// 2026-12-07 개편: 네온(gemini-4-neon) 단독 편집 편은 카본 웹 맹검을 허용하고,
+// 카본이 직접 편집·대본·카피에 참여했거나 모델 미상 gemini·엄격 대상 미기재 컷이 남은 편은 카본 자기 검수를 건너뛴다.
+function 카본편집인가(bundle) {
+  const 정보 = 편집참여확인(bundle);
+  return 카본편집확인(정보) || 미확인컷차단인가(정보);
 }
 // 글자 단위(코드 포인트)로 자른다(11-16) — UTF-16 단위로 자르면 이모지 가운데가 잘려 짝 잃은 대리 문자가 준비.json 「검사」에 남고,
 // 그 파일을 읽어 다시 쓰는 Python 도구가 「surrogates not allowed」로 멈추며 파일을 반쯤 쓴 채 남겼다(LAB M51).
@@ -220,9 +458,14 @@ function 막음판정(bundle, videoFiles = [], { 판본영상 = [] } = {}) {
   const P = 읽기(P파일), S = 읽기(S파일);
   const 영상들 = 배열(videoFiles);
   const 대신길 = 'node tools/미학맹검.js <같은 그림 · 같은 --영상 --순간> --편 <편 폴더> --눈 gpt(GPT도 막히면 --눈 opus로 재료를 만들어 하위 에이전트 Opus가 본다)';
-  const 참여회사 = 편집참여회사들(bundle);
-  if (제미나이편집인가(bundle)) {
-    const 가능한눈 = 대체눈.filter((x) => !참여회사.has(눈회사(x)));
+  const 참여정보 = 편집참여확인(bundle);
+  const 참여모델 = 참여정보.참여;
+  if (미확인컷차단인가(참여정보)) {
+    add(FIX, 'aesthetic-cross-missing', '일부 컷의 편집 주전이 비어 있어 제작 참여 모델을 확정할 수 없다 — 컷표에 전 컷 편집 주전 또는 컨셉을 먼저 적는다');
+    return findings;
+  }
+  if (카본편집확인(참여정보) || 구판네온대체인가(참여정보, P, P파일, S, S파일)) {
+    const 가능한눈 = 대체눈.filter((x) => !눈차단됨(x, 참여모델));
     const 추천눈 = 가능한눈[0];
     const 타사길 = 추천눈
       ? `node tools/미학맹검.js <대표 프레임 · 카드 또는 --영상 <최종.mp4> --순간 <초>…> --편 <편 폴더> --눈 ${추천눈}`
@@ -232,7 +475,7 @@ function 막음판정(bundle, videoFiles = [], { 판본영상 = [] } = {}) {
       return findings;
     }
     if (!S) {
-      add(FIX, 'aesthetic-cross-missing', `제미나이 편집 주전 편은 같은 회사 카본 맹검 대신 참여하지 않은 타사 눈(GPT · Opus)으로 본다 — ${타사길}`);
+      add(FIX, 'aesthetic-cross-missing', `카본 편집(또는 모델 미상 제미나이) 주전 편은 같은 모델 카본 맹검 대신 참여하지 않은 타사 눈(GPT · Opus)으로 본다 — ${타사길}`);
       return findings;
     }
     if (S.앞눈) {
@@ -241,9 +484,8 @@ function 막음판정(bundle, videoFiles = [], { 판본영상 = [] } = {}) {
     }
     const 눈 = String(S.눈 || '').toLowerCase();
     if (!대체눈.includes(눈)) { add(FIX, 'aesthetic-eye', `타사 맹검 눈이 ${S.눈 || '(적지 않음)'}이다: ${뺀눈[눈] || `시각 대체는 ${대체눈.map((x) => 눈이름[x]).join(' → ')}만 받는다`}`); return findings; }
-    const 눈소속 = 눈회사(눈);
-    if (눈소속 && 참여회사.has(눈소속)) {
-      add(FIX, 'aesthetic-eye', `타사 맹검 눈이 ${눈이름[눈] || 눈}이다: 후반 편집에 참여한 회사(${눈소속})는 자기 결과물을 독립 맹검할 수 없다 — ${추천눈 ? `참여하지 않은 타사 눈(--눈 ${추천눈})으로 본다` : 타사길}`);
+    if (눈차단됨(눈, 참여모델)) {
+      add(FIX, 'aesthetic-eye', `타사 맹검 눈이 ${눈이름[눈] || 눈}이다: 후반 편집에 참여한 모델(${눈회사(눈) || 눈})은 자기 결과물을 독립 맹검할 수 없다 — ${추천눈 ? `참여하지 않은 타사 눈(--눈 ${추천눈})으로 본다` : 타사길}`);
       return findings;
     }
     if (눈 === 'gpt' && !(S.적중 && typeof S.적중 === 'object')) { add(FIX, 'aesthetic-eye', '타사 맹검 눈이 GPT이다: GPT 적중(11-08 눈가림 기각 사례)을 잰 기록이 대체 결과에 없다 — tools/미학맹검.js --적중시험으로 먼저 잰다'); return findings; }
@@ -284,9 +526,9 @@ function 막음판정(bundle, videoFiles = [], { 판본영상 = [] } = {}) {
       add(FIX, 'aesthetic-incomplete', `맹검 답을 못 받은 화면 ${못본.join(', ')} — 통과로 치지 않는다. 막힌 증거(보낸 시각 · 거절 첫 줄)가 기록에 없다${증거.빈?.length ? `(화면 ${증거.빈.join(', ')})` : ''}: 다시 맹검한다(11-10부터 도구가 막힘을 적는다 — 그때도 막히면 대체 눈)${덧글 ? ` · ${덧글} — 글만으로는 못 넘는다` : ''}`);
     } else {
       대 = 대체판정(S, S파일, P, P파일, 못본, 영상들, 판본영상);
-      if (대.상태 === '받음' && 참여회사.has(눈회사(대.눈))) {
-        const 다른타사 = 대체눈.find((x) => !참여회사.has(눈회사(x)));
-        대 = { 상태: '눈아님', 눈: 눈이름[대.눈] || 대.눈, 까닭: `후반 편집에 참여한 회사(${눈회사(대.눈)})는 자기 결과물을 대체 맹검할 수 없다${다른타사 ? ` — 참여하지 않은 타사 눈(--눈 ${다른타사})으로 본다` : ''}` };
+      if (대.상태 === '받음' && 눈차단됨(대.눈, 참여모델)) {
+        const 다른타사 = 대체눈.find((x) => !눈차단됨(x, 참여모델));
+        대 = { 상태: '눈아님', 눈: 눈이름[대.눈] || 대.눈, 까닭: `후반 편집에 참여한 모델(${눈회사(대.눈) || 대.눈})은 자기 결과물을 대체 맹검할 수 없다${다른타사 ? ` — 참여하지 않은 타사 눈(--눈 ${다른타사})으로 본다` : ''}` };
       }
       const 앞 = `카본이 화면 ${못본.join(', ')}을 못 봤다(${증거.글})`;
       if (대.상태 === '받음') add(LOOK, 'aesthetic-substitute', `${앞} — 대체 눈 ${눈이름[대.눈]}의 판정을 쓴다${적중글(S) ? `(${적중글(S)})` : ''}. 대체 눈은 약한 눈이라 지적을 프레임과 대조한다${덧글 ? ` · ${덧글}` : ''}`);
@@ -348,14 +590,17 @@ function 권고판정(bundle) {
   const add = (code, message) => findings.push({ level: LOOK, code, where: '미학 맹검', message });
   const P파일 = path.join(bundle.dir, '게시', 기록이름), S파일 = path.join(bundle.dir, '게시', 대체이름);
   const P = 읽기(P파일), S = 읽기(S파일);
-  // 제미나이 편집 주전 편은 콘티 때의 옛 카본 기록(P)이 남아 있어도 최종본 카본 중복 맹검을 묻지 않고 타사 눈(S)만 본다(12-01 운영 원칙).
-  if (제미나이편집인가(bundle)) {
-    const 참여회사 = 편집참여회사들(bundle);
+  // 카본 직접 편집(또는 모델 미상 제미나이) 편은 콘티 때의 옛 카본 기록(P)이 남아 있어도 최종본 카본 중복 맹검을 묻지 않고 타사 눈(S)만 본다.
+  const 참여정보 = 편집참여확인(bundle);
+  const 참여모델 = 참여정보.참여;
+  if (미확인컷차단인가(참여정보)) {
+    add('aesthetic-cross-missing', '일부 컷의 편집 주전이 비어 있어 제작 참여 모델을 확정할 수 없다 — 컷표에 전 컷 편집 주전 또는 컨셉을 적는다');
+  }
+  if (카본편집확인(참여정보) || 구판네온대체인가(참여정보, P, P파일, S, S파일)) {
     if (!S) return findings;
     const 눈 = String(S.눈 || '').toLowerCase();
     if (!대체눈.includes(눈)) return findings;
-    const 눈소속 = 눈회사(눈);
-    if (눈소속 && 참여회사.has(눈소속)) return findings;
+    if (눈차단됨(눈, 참여모델)) return findings;
     const 낱장 = 배열(S.낱장);
     const 더 = (n) => (n > 3 ? ` · 전체는 게시/${대체이름}` : '');
     const 누구 = `${눈이름[눈] || S.눈 || '타사 눈'} 타사`;
@@ -369,13 +614,12 @@ function 권고판정(bundle) {
     add('aesthetic-missing', '미학 맹검 기록 없음 — 한 번 돌리면 고칠 목록이 나온다(막지 않음): node tools/미학맹검.js <대표 프레임 · 카드 또는 --영상 <최종.mp4> --순간 <초>…> --편 <편 폴더>');
     return findings;
   }
-  const 참여회사 = 편집참여회사들(bundle);
-  // 카본 기록, 그리고 대체 눈 기록(카본 기록과 같은 때나 그 뒤에 만든 것만, 편집 참여 회사 눈 제외)
+  // 카본 기록, 그리고 대체 눈 기록(카본 기록과 같은 때나 그 뒤에 만든 것만, 편집 참여 모델 눈 제외)
   const 목록 = [];
   if (P) 목록.push([배열(P.낱장), '카본', 기록이름]);
   if (S && (!P || 만든때of(S, S파일) + 1000 >= 만든때of(P, P파일))) {
     const S눈 = String(S.눈 || '').toLowerCase();
-    if (대체눈.includes(S눈) && !참여회사.has(눈회사(S눈))) {
+    if (대체눈.includes(S눈) && !눈차단됨(S눈, 참여모델)) {
       목록.push([배열(S.낱장), `${눈이름[S눈] || S.눈 || '대체 눈'} 대체`, 대체이름]);
     }
   }
@@ -488,20 +732,20 @@ function 권고판정과조치(bundle) {
 function 권고목록(bundle) {
   const P파일 = path.join(bundle.dir, '게시', 기록이름), S파일 = path.join(bundle.dir, '게시', 대체이름);
   const P = 읽기(P파일), S = 읽기(S파일);
-  const 참여회사 = 편집참여회사들(bundle);
-  if (제미나이편집인가(bundle)) {
+  const 참여정보 = 편집참여확인(bundle);
+  const 참여모델 = 참여정보.참여;
+  if (카본편집확인(참여정보) || 구판네온대체인가(참여정보, P, P파일, S, S파일)) {
     if (!S) return [];
     const 눈 = String(S.눈 || '').toLowerCase();
     if (!대체눈.includes(눈)) return [];
-    const 눈소속 = 눈회사(눈);
-    if (눈소속 && 참여회사.has(눈소속)) return [];
+    if (눈차단됨(눈, 참여모델)) return [];
     return [{ 낱장: S.낱장, 기록: S, 출처: '대체' }];
   }
   const 목록 = [];
   if (P) 목록.push({ 낱장: P.낱장, 기록: P, 출처: '카본' });
   if (S && (!P || 만든때of(S, S파일) + 1000 >= 만든때of(P, P파일))) {
     const S눈 = String(S.눈 || '').toLowerCase();
-    if (대체눈.includes(S눈) && !참여회사.has(눈회사(S눈))) 목록.push({ 낱장: S.낱장, 기록: S, 출처: '대체' });
+    if (대체눈.includes(S눈) && !눈차단됨(S눈, 참여모델)) 목록.push({ 낱장: S.낱장, 기록: S, 출처: '대체' });
   }
   return 목록;
 }
@@ -573,4 +817,4 @@ function 시안맹검확인({ 대상, 그림들 = [], 예외승인 = null } = {}
   return 끝({ 기록파일, 새판: 새낱장.length, 반복약점, 기각: 기각.map((x) => String(x.번호)) });
 }
 
-module.exports = { 시안맹검확인, aestheticFindings, aestheticBlock, 막음모드, 제미나이편집인가, 편집참여회사들, 눈회사, 회사들뽑기, AESTHETIC_FROM, LAB_REJECT_FIX_FROM, 막힘됨, 막힘증거, 바뀐영상, 대체판정, 대체눈, 뺀눈, 막힘꼴, 기록이름, 대체이름, 눈이름 };
+module.exports = { 시안맹검확인, aestheticFindings, aestheticBlock, 막음모드, 카본편집인가, 미확인컷차단인가, 편집참여확인, 편집참여모델들, 편집참여회사들, 문자열모델들, 모델들뽑기, 눈모델, 눈차단됨, 눈회사, 회사들뽑기, AESTHETIC_FROM, LAB_REJECT_FIX_FROM, MODEL_CROSS_FROM, 막힘됨, 막힘증거, 바뀐영상, 대체판정, 대체눈, 뺀눈, 막힘꼴, 기록이름, 대체이름, 눈이름 };

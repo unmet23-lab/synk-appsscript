@@ -85,7 +85,61 @@ function 지역맞음(지역, 사는곳) {
  *   소속종류가 「무료가입」(누구나 무료로 가입하는 서비스 · 앱 · 플랫폼의 회원)이면 제한으로 세지 않고, 「모름」이면 「확인 필요」다.
  *   11-23 SHOWVY NEXT는 「SHOWVY 회원」만이라 「안 됨」이 됐지만, 가입은 Google 로그인과 만 18세 확인뿐이라 유호님이 실제로 출품했다.
  */
-function 판정하기(제한, 조건) {
+const 조기마감판정 = Object.freeze({ status: '안 됨', reason: '선착순 조기 마감 또는 접수 종료된 공고다' });
+const 실존날 = (d) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) return false;
+  const ms = Date.parse(`${d}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === d;
+};
+// 거부권 전용: 미래·가정·조건부 예고 표현이 들어 있으면 카본이 종료로 분류했더라도 조기 마감으로 확정하지 않는다(Fable 5.2 설계 검토 · r4 GA1·GA3).
+// 단, 앞 절에 조건부 예고가 언급되더라도 문장 끝이 명백한 종료 확정(예: 「…공지에 따라 이번 모집은 조기 종료되었습니다」)이면 거부하지 않는다.
+const 조기마감거부 = /(?:조기\s*)?(?:마감|종료)(?:될|할)\s*수\s*있|경우\s*(?:조기\s*)?(?:마감|종료|모집\s*마감)|(?:초과|소진|달성|마감)\s*시\s*(?:조기\s*)?(?:마감|종료)|(?:조기\s*)?(?:마감|종료)\s*(?:예정|가능)/;
+const 조기마감끝확정 = /(?:조기\s*)?(?:마감|종료|완료)(?:되었|됐|합니다|됨)(?:습니다)?\.?$/;
+
+function 보고서시각(그록공고) {
+  const imp = Date.parse(그록공고?.acceptingAt || 그록공고?.importedAt || '');
+  return Number.isFinite(imp) ? imp : null;
+}
+
+/** 최신 수집 보고서가 접수 재개(accepting: true)를 알렸고, 그 시각이 과거 조기마감 판정 이후인가(12-08 GA3 · r2 GA1). */
+function 접수재개됨(v, 그록공고) {
+  if (!v || v.by === '수동' || v.공고?.조기마감 !== true || 그록공고?.accepting !== true) return false;
+  const reported = 보고서시각(그록공고);
+  // 회차 시각을 알 수 없는 옛 보고서는 조기마감 판정을 뒤집지 않는다(fail-closed).
+  if (reported == null) return false;
+  const checked = Date.parse(v.checkedAt || '');
+  return !Number.isFinite(checked) || reported > checked;
+}
+
+/** 조기마감으로만 안 됨이었던 판정을 접수 재개 시 되살리고, 재개 보고서의 마감 날짜가 기존 날짜와 다를 때만 옛 마감을 비워 같은 날의 확인된 마감 시각은 지킨다(12-08 GA3 · r2 GA6 · r3 GA2). */
+function 조기마감해제(v, 조건 = null, 그록공고 = null) {
+  if (!v) return null;
+  const 공고 = { ...(v.공고 || {}) };
+  delete 공고.조기마감;
+  delete 공고.조기마감quote;
+  const 새마감 = String(그록공고?.deadline?.date || '').slice(0, 10);
+  const 옛마감날 = String(공고.마감 || '').slice(0, 10);
+  const 옛마감시각 = String(공고.마감 || '').length > 10 ? Date.parse(`${공고.마감.replace(' ', 'T')}:00+09:00`) : NaN;
+  const 재개시각 = 보고서시각(그록공고);
+  if ((새마감 && 옛마감날 && 새마감 !== 옛마감날) || (Number.isFinite(옛마감시각) && 재개시각 != null && 재개시각 > 옛마감시각)) {
+    delete 공고.마감;
+    delete 공고.마감quote;
+  }
+  let 판;
+  if (조건 && v.제한) 판 = 판정하기(v.제한, 조건, 공고);
+  else if (v.제한?.누구나 === true && !(v.제한.지역 || []).length && !v.제한.학생만 && !v.제한.직장인만 && !v.제한.단체만
+    && !String(v.제한.소속만 || '').trim() && v.제한.최소나이 == null && v.제한.최대나이 == null && !(v.제한.현장지역 || []).length) {
+    판 = { status: '됨', reason: '누구나 응모할 수 있다' };
+  } else {
+    판 = { status: '확인 필요', reason: '접수 재개 확인 · 응모 자격 다시 확인이 필요하다' };
+  }
+  return { ...v, ...판, 공고 };
+}
+
+function 판정하기(제한, 조건, 공고 = {}) {
+  // 원문으로 이미 닫힌 공고는 자격과 상관없이 낼 수 없다(12-08). 3번째 인자는 선택이라 옛 부르는 쪽은 그대로다.
+  if (공고?.조기마감 === true) return { ...조기마감판정 };
+  제한 = 제한 || {};
   const 까닭 = [];
   const 지역 = (제한.지역 || []).filter(x => String(x || '').trim());
   if (지역.length && !지역.some(x => 지역맞음(x, 조건.사는곳))) 까닭.push(지역.join(' · ') + ' 거주 · 소재자만 응모할 수 있다');
@@ -149,8 +203,15 @@ function 자격문장(text) {
   return 조각.join('\n…\n').slice(0, 3500);
 }
 
-const 공고낱말 = ['마감', '접수기간', '접수 기간', '공모기간', '공모 기간', '응모기간', '응모 기간', '제출기간', '제출 기간', '시상식', '참석', '본선', '발표회',
-  '오프라인', '서명', '날인', '인감', '1인', '1팀', '작품 수', '편 이내', '점 이내', '상금', '시상금', '시상 내역', '주최', '주관', '유선', '전화'];
+// 조기 마감 · 접수 종료 낱말을 맨 앞에 둔다. 조각 합이 3,200자를 넘으면 뒤 낱말은 못 보는데, 이미 닫힌 공고를 놓치는 것이 가장 비싸다(12-08).
+const 조기마감낱말 = ['조기 마감', '조기마감', '선착순', '접수 마감', '접수마감', '접수 종료', '접수종료', '모집 완료', '모집완료', '모집 마감', '모집마감',
+  '신청 마감', '신청마감', '마감되었습니다', '종료되었습니다'];
+const 공고낱말 = [...조기마감낱말, '마감', '접수기간', '접수 기간', '공모기간', '공모 기간', '응모기간', '응모 기간', '제출기간', '제출 기간', '시상식', '참석', '본선', '발표회',
+  '오프라인', '서명', '날인', '인감', '1인', '1팀', '작품 수', '편 이내', '점 이내', '상금', '시상금', '시상 내역', '주최', '주관', '유선', '전화',
+  // 유료 툴 · 결제 · 참가비(12-08)
+  '유료', '결제', '구독', '참가비', '이용권', '크레딧', '무료 지원', '무료 제공', '무료 체험', '지정 툴', '전용 툴', '필수 사용',
+  // 수상 규모 · 참가 보상(12-08)
+  '수상작', '선정작', '명 선정', '팀 선정', '편 선정', '작품 선정', '전원'];
 
 /** 원문에서 마감 · 현장 참석 · 서류 · 작품 수 · 상금 · 주최 문장 둘레를 뽑는다(자격 문장과 겹치는 조각은 뺀다). */
 function 공고문장(text, 뺄글 = '') {
@@ -174,11 +235,13 @@ const str = { type: 'string' };
 const strs = { type: 'array', items: str };
 const schema = { type: 'object', required: ['cases'], properties: { cases: { type: 'array', items: {
   type: 'object', required: ['id', 'quote', '누구나', '지역', '학생만', '직장인만', '단체만', '소속만', '소속종류', '최소나이', '최대나이', '현장지역',
-    '마감', '마감quote', '접수시작', '현장참석', '현장quote', '확인전화', '서명날인', '작품수상한', '상금합계만원', '주최종류'],
+    '마감', '마감quote', '접수시작', '현장참석', '현장quote', '확인전화', '서명날인', '작품수상한', '상금합계만원', '주최종류',
+    '조기마감', '조기마감상태', '조기마감quote', '유료툴필수', '유료툴quote', '수상편수', '참가보상'],
   properties: { id: str, quote: str, 누구나: { type: 'boolean' }, 지역: strs, 학생만: { type: 'boolean' }, 직장인만: { type: 'boolean' },
     단체만: { type: 'boolean' }, 소속만: str, 소속종류: { type: 'string', enum: ['없음', ...소속종류들] }, 최소나이: { type: 'integer' }, 최대나이: { type: 'integer' }, 현장지역: strs,
     마감: str, 마감quote: str, 접수시작: str, 현장참석: { type: 'boolean' }, 현장quote: str, 확인전화: { type: 'boolean' }, 서명날인: { type: 'boolean' },
-    작품수상한: { type: 'integer' }, 상금합계만원: { type: 'integer' }, 주최종류: { type: 'string', enum: ['공공', '기업', '학교', '단체', '모름'] } },
+    작품수상한: { type: 'integer' }, 상금합계만원: { type: 'integer' }, 주최종류: { type: 'string', enum: ['공공', '기업', '학교', '단체', '모름'] },
+    조기마감: { type: 'boolean' }, 조기마감상태: { type: 'string', enum: ['없음', '조건부예고', '종료확정'] }, 조기마감quote: str, 유료툴필수: { type: 'boolean' }, 유료툴quote: str, 수상편수: { type: 'integer' }, 참가보상: { type: 'boolean' } },
 } } } };
 
 function 프롬프트(batch) {
@@ -199,27 +262,53 @@ function 프롬프트(batch) {
     '현장참석은 접수 · 심사 · 발표 · 시상 어느 단계든 응모자가 정해진 곳에 꼭 가야 할 때(시상식 참석 필수 포함) true이고, 현장quote에 그 원문을 옮긴다. ' +
     '확인전화는 접수나 수상 뒤 주최가 전화 · 유선으로 확인한다고 적혀 있을 때 true다. 서명날인은 서명 · 날인 · 인감이 든 서류를 내야 할 때 true다. ' +
     '작품수상한은 한 사람(한 팀)이 낼 수 있는 작품 수의 상한이고 없거나 모르면 -1이다. 상금합계만원은 총상금이나 시상금 합계를 만 원 단위 정수로 적고 모르면 -1이다. ' +
-    '주최종류는 공공(정부 · 지자체 · 공공기관 · 재단), 기업, 학교, 단체, 모름 가운데 하나다. 추정하지 않는다.\n' +
+    '주최종류는 공공(정부 · 지자체 · 공공기관 · 재단), 기업, 학교, 단체, 모름 가운데 하나다. 추정하지 않는다. ' +
+    '조기마감상태는 원문에 지금 신규 참가 신청이나 접수가 이미 선착순 마감 · 인원 마감 · 조기 종료 · 접수 취소 등으로 닫혔다고 적혀 있을 때만 종료확정(조기마감: true, 조기마감quote에 원문 그대로), ' +
+    '「선착순 조기 마감될 수 있습니다」, 「인원 초과 시 조기 마감」, 「조기 마감 예정」처럼 앞으로 그럴 수 있다는 조건이나 예정은 조건부예고(조기마감: false), 언급이 없으면 없음(조기마감: false)이다. ' +
+    '유료툴필수는 참가비 · 출품료 결제가 필수이거나, 주최사 · 특정 지정 플랫폼의 유료 구독이나 유료 크레딧 결제를 반드시 해야만 출품할 수 있고 무료 체험 · 무료 크레딧 지원이 없을 때 true이고, 유료툴quote에 그 근거 원문을 옮긴다. ' +
+    '참가비 · 출품료 결제가 필수이면 제작 도구가 자유여도 true다. ' +
+    '참가비 · 출품료가 없고, 무료 크레딧 · 무료 체험을 주거나 특정 유료 도구를 강제하지 않고 일반 AI 도구를 자유롭게 고를 수 있으면(상업적 이용이 되는 요금제를 쓰라는 일반 안내 포함) false다. ' +
+    '수상편수는 대상 · 최우수 · 우수 · 장려 · 입선 등 전체 선정작(수상작) 편수나 팀 수의 합계 정수이고 모르면 -1이다. ' +
+    '참가보상은 참가자 전원에게 확정으로 주는 적립금 · 기프티콘 · 상품권 등이 적혀 있을 때만 true다(추첨으로 주면 false). 조기마감quote · 유료툴quote는 해당하지 않으면 빈 문자열이다.\n' +
     JSON.stringify(batch.map(({ id, url, text }) => ({ id, url, text })));
 }
 
 function 답읽기(답, 원문) {
   if (!답 || typeof 답.quote !== 'string') return null;
-  const quote = 답.quote.replace(/\s+/g, ' ').trim();
-  if (quote && !원문.replace(/\s+/g, ' ').includes(quote)) return null;
+  const 정규원문 = 원문.replace(/\s+/g, ' ');
+  const 들어있음 = q => { const x = String(q || '').replace(/\s+/g, ' ').trim(); return x && 정규원문.includes(x) ? x : ''; };
+  const 조기마감quote = 들어있음(답.조기마감quote), 유료툴quote = 들어있음(답.유료툴quote);
+  const 마감신호 = 답.조기마감상태 === '종료확정' || (답.조기마감상태 == null && 답.조기마감 === true);
+  const 조기마감 = 마감신호 && !!조기마감quote && (!조기마감거부.test(조기마감quote) || 조기마감끝확정.test(조기마감quote));
+  const 유료툴필수 = 답.유료툴필수 === true && !!유료툴quote;
+  let quote = 답.quote.replace(/\s+/g, ' ').trim();
+  if (quote && !정규원문.includes(quote)) {
+    // 자격 인용 띄어쓰기 등이 어긋나더라도 원문 일치 조기 마감은 버리지 않고 살린다(12-08 GA7).
+    if (!조기마감) return null;
+    quote = '';
+  }
   const 정수 = v => (Number.isInteger(v) && v >= 0 && v < 150 ? v : null);
   const 목록 = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, 40)).slice(0, 12) : []);
-  const 들어있음 = q => { const x = String(q || '').replace(/\s+/g, ' ').trim(); return x && 원문.replace(/\s+/g, ' ').includes(x) ? x : ''; };
   const 마감quote = 들어있음(답.마감quote), 현장quote = 들어있음(답.현장quote);
-  const 마감 = 마감quote && /^20(2[6-9])-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(String(답.마감 || '').trim()) ? String(답.마감).trim() : '';
+  const 수상편수 = Number.isInteger(답.수상편수) && 답.수상편수 >= 1 && 답.수상편수 < 10000 ? 답.수상편수 : null;
+  const 참가보상 = 답.참가보상 === true;
+  const 원마감 = String(답.마감 || '').trim();
+  const 마감 = 마감quote && /^20(2[6-9])-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(원마감) && 실존날(원마감.slice(0, 10)) ? 원마감 : '';
+  const 원접수시작 = String(답.접수시작 || '').trim();
   const 공고 = {
     마감, ...(마감 && { 마감quote }),
-    ...(/^20(2[5-9])-\d{2}-\d{2}$/.test(String(답.접수시작 || '').trim()) && { 접수시작: String(답.접수시작).trim() }),
+    ...(/^20(2[5-9])-\d{2}-\d{2}$/.test(원접수시작) && 실존날(원접수시작) && { 접수시작: 원접수시작 }),
     현장참석: 답.현장참석 === true && !!현장quote, ...(답.현장참석 === true && 현장quote && { 현장quote }),
     확인전화: 답.확인전화 === true, 서명날인: 답.서명날인 === true,
     작품수상한: Number.isInteger(답.작품수상한) && 답.작품수상한 > 0 && 답.작품수상한 < 100 ? 답.작품수상한 : null,
     상금합계만원: Number.isInteger(답.상금합계만원) && 답.상금합계만원 > 0 && 답.상금합계만원 < 10000000 ? 답.상금합계만원 : null,
     주최종류: ['공공', '기업', '학교', '단체'].includes(답.주최종류) ? 답.주최종류 : '모름',
+    // 조기 마감 · 유료 툴 필수는 원문 인용이 맞을 때만 참이다(12-08). 미래 · 가정(「조기 마감될 수 있습니다」)은 카본이 false로 둔다.
+    // 새 칸은 참 · 값일 때만 싣는다(옛 판정 파일 · 지도와 꼴이 같게, 읽는 쪽은 모두 「=== true」 · 「> 0」으로 본다).
+    ...(조기마감 && { 조기마감, 조기마감quote }),
+    ...(유료툴필수 && { 유료툴필수, 유료툴quote }),
+    ...(수상편수 != null && { 수상편수 }),
+    ...(참가보상 && { 참가보상 }),
   };
   return {
     quote,
@@ -276,19 +365,39 @@ async function 자격확인(folder, 후보, 선택 = {}) {
  * 쌓인 카본 판정의 제한값을 지금 규칙과 신청자 조건으로 다시 맞댄다(카본에 다시 묻지 않는다).
  * 판정 규칙을 고치거나 신청자 조건(나이 · 사는 곳)이 바뀌면 다음 확인 회차부터 바로 맞는 판정이 된다.
  */
-function 다시판정(판정, 조건) {
+function 다시판정(판정, 조건, 재개보고서 = null) {
   let 바뀜 = 0;
-  for (const v of Object.values(판정.items)) {
+  for (const [k, v] of Object.entries(판정.items)) {
     // 제한값이 있는 「확인 필요」도 다시 맞댄다(소속종류 「모름」은 신청자 소속이 바뀌면 「됨」이 될 수 있다).
-    if (v.by === '수동' || !v.제한) continue;
-    const r = 판정하기(v.제한, 조건);
+    if (v.by === '수동' || (!v.제한 && v.공고?.조기마감 !== true)) continue;
+    const 보고 = 재개보고서 && (재개보고서.get ? 재개보고서.get(k) : 재개보고서[k]);
+    if (보고 && 접수재개됨(v, 보고)) {
+      const 해 = 조기마감해제(v, 조건, 보고);
+      v.공고 = 해.공고;
+      if (해.status !== v.status || 해.reason !== v.reason) { v.status = 해.status; v.reason = 해.reason; }
+      바뀜++;
+      continue;
+    }
+    const r = v.제한 ? 판정하기(v.제한, 조건, v.공고) : { ...조기마감판정 };
     if (r.status !== v.status || r.reason !== v.reason) { v.status = r.status; v.reason = r.reason; 바뀜++; }
   }
   return 바뀜;
 }
 
-async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 600000, 지금 = new Date(), batchSize = 2, 확인필요다시 = false, 첨부읽기 } = {}) {
-  // 여섯 건씩 묶으면 구독 통로가 빈 답을 자주 냈다(11-20 첫 확인 23건 실패). 두 건씩이면 대부분 답한다.
+/**
+ * 카본 오류가 계정 한도 · 로그인 문제인가. → 'quota' | 'login' | null.
+ * 이런 오류는 남은 공고를 계속 물어도 똑같이 실패하므로 연달아 나면 회차를 그친다.
+ */
+function 한도또는로그인오류(msg) {
+  const t = String(msg?.message ?? msg ?? '');
+  if (/quota|rate.?limit|\b429\b|resource_exhausted|(?:quota|limit|credit|capacity)\s+exhausted|usage limit|too many requests|사용량 한도|한도/i.test(t)) return 'quota';
+  if (/unauthenticated|not logged in|not signed in|login required|please log ?in|unauthori[sz]ed|\b401\b|authenticat/i.test(t)) return 'login';
+  return null;
+}
+
+async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 600000, 지금 = new Date(), batchSize = 2, concurrency = 2, 글한도 = 7000, 확인필요다시 = false, 첨부읽기 } = {}) {
+  // 웹 쪽은 최대 batchSize(기본 두 건)씩 함께 읽고, 묶음이 차는 대로 바로 카본에 묻는다. 카본에는 두 건 · 글 합 7,000자까지만 묶어 묻는다.
+  // 크게 묶으면 구독 통로가 빈 답을 자주 냈다(11-20 여섯 건 묶음 23건 실패, 12-08 네 건 · 9,000자 묶음 셋 중 둘 실패).
   const 조건 = 조건읽기(folder);
   if (!조건) return { checked: 0, skipped: '신청자조건.json이 없습니다.' };
   if (!fetchPage) fetchPage = require('./공개쪽읽기.js').읽기;
@@ -296,7 +405,16 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
   if (!첨부읽기) 첨부읽기 = require('./공고첨부.cjs').첨부글읽기;
   const until = Date.now() + budgetMs;
   const 판정 = 판정읽기(folder);
-  const 다시맞춤 = 다시판정(판정, 조건);
+  const 재개보고서 = new Map();
+  for (const c of 후보) {
+    const k = 열쇠(c.제목);
+    if (k && c.그록공고) 재개보고서.set(k, c.그록공고);
+  }
+  const 재개된열쇠 = new Set();
+  for (const [k, 보고] of 재개보고서) {
+    if (접수재개됨(판정.items[k], 보고)) 재개된열쇠.add(k);
+  }
+  const 다시맞춤 = 다시판정(판정, 조건, 재개보고서.size ? 재개보고서 : null);
   if (다시맞춤) 판정저장(folder, 판정);
   const 할것 = [];
   const 본것 = new Set();
@@ -306,7 +424,7 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
     if (!k || 본것.has(k)) continue;
     본것.add(k);
     const v = 판정찾기(판정, c.제목);
-    if (v && !오래됨(v, 지금, c.마감) && !(확인필요다시 && v.status === '확인 필요' && v.by !== '수동')) continue;
+    if (v && !재개된열쇠.has(k) && !오래됨(v, 지금, c.마감) && !(확인필요다시 && v.status === '확인 필요' && v.by !== '수동')) continue;
     const 주소들 = [...new Set([첫주소(c.주소), ...(c.주소들 || []).map(첫주소)].filter(Boolean))];
     // 공식 원문을 앞에, 모음 사이트를 뒤에 둔다.
     주소들.sort((a, b) => Number(모음사이트.test(사이트(a))) - Number(모음사이트.test(사이트(b))));
@@ -318,11 +436,21 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
   할것.sort((a, b) => a.차례 - b.차례 || a.날 - b.날);
   const 기록 = (key, 제목, value) => { 판정.items[key] = { title: 제목, ...value, by: value.by || '카본', checkedAt: new Date(지금).toISOString() }; };
   // 앞서 정한 「됨 · 안 됨」은 이번에 못 읽었다고 「확인 필요」로 내리지 않는다. 확인 시각을 그대로 두어 다음 회차에 다시 본다(11-20 채우기에서 됨 14건이 확인 필요로 덮였다).
+  // 회차를 시작할 때의 확인 시각. 같은 회차 안에서 앞서 덮어쓴 시각(지금)과 섞이지 않게 따로 둔다.
+  const 이전시각들 = new Map(Object.entries(판정.items).map(([k, v]) => [k, v?.checkedAt]));
   const 정해짐 = (key) => { const 앞 = 판정.items[key]; return 앞 && (앞.status === '됨' || 앞.status === '안 됨') ? 앞 : null; };
+  // 카본이 실패한 공고(retry)는 다음 회차에 바로 다시 보도록 확인 시각을 지금에서 다시확인일 + 1초 전으로 둔다.
+  // 앞 기록이 그보다 옛것이면 그 시각을 그대로 둔다. 옛 실패 시각을 앞으로 당기지 않고(12-08 GA1: PC 합치기에서 서버 옛 실패가
+  // 확정 판정을 덮었다), 회차마다 더 과거로 밀지도 않는다(12-07 checkedAt 2025년). 이번 회차에 묻지 않은 공고는 건드리지 않는다.
+  const 재시도시각 = new Date(+지금 - 다시확인일 * 864e5 - 1000).toISOString();
   const 못봄 = (job, reason, 더 = {}) => {
     const 앞 = 정해짐(job.key);
     if (앞) { 앞.retryReason = reason; if (더.공고 && !앞.공고) 앞.공고 = 더.공고; return; }
     기록(job.key, job.제목, { status: '확인 필요', reason, url: job.url, ...더 });
+    if (더.retry) {
+      const 이전시각 = Date.parse(이전시각들.get(job.key) ?? '');
+      판정.items[job.key].checkedAt = Number.isFinite(이전시각) && 이전시각 < Date.parse(재시도시각) ? new Date(이전시각).toISOString() : 재시도시각;
+    }
   };
 
   /** 공고 하나를 읽어 카본에 보낼 글을 만든다. 글이 없으면 기록하고 null. */
@@ -364,8 +492,8 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
     return { ...job, url, 모음: 모음사이트.test(사이트(url)), 첨부출처, id: job.key, text };
   }
 
-  /** 읽은 공고 묶음을 카본에 묻고 기록한다. 시간이 모자라면 false. */
-  let 물음 = 0;
+  /** 읽은 공고 묶음을 카본에 묻고 기록한다. 시간이 모자라거나 한도 · 로그인 오류가 연달아 나서 그쳐야 하면 false. */
+  let 물음 = 0, 연속막힘 = 0, 중단됨 = null;
   async function 묻기(batch) {
     const timeoutMs = Math.min(300000, until - Date.now() - 40000);
     if (timeoutMs < 30000) return false;
@@ -378,17 +506,34 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
       const 까닭 = '카본 확인 실패: ' + String(error.message || error).slice(0, 120);
       for (const job of batch) 못봄(job, 까닭, { retry: true });
       판정저장(folder, 판정);
+      // 한도 · 로그인 오류가 두 번 잇따르면 그친다. 남은 공고를 다 물으며 전부 「카본 확인 실패」로 덮지 않는다(12-07 150건 폭주).
+      const 막힘 = 한도또는로그인오류(error);
+      연속막힘 = 막힘 ? 연속막힘 + 1 : 0;
+      if (막힘 && 연속막힘 >= 2) { 중단됨 = 막힘; return false; }
       return true;
     }
+    연속막힘 = 0;
     물음++;
     for (const job of batch) {
       const 답 = 답읽기(cases.find(x => x?.id === job.id), job.text);
+      if (답 && !답.quote && 답.공고?.조기마감 === true) {
+        // 자격 문장이 없어도 원문이 이미 닫혔다고 하면 「확인 필요」로 미루지 않고 「안 됨」으로 정한다(12-08).
+        기록(job.key, job.제목, { ...조기마감판정, quote: 답.공고.조기마감quote, url: job.url, 공고: 답.공고 });
+        continue;
+      }
       if (!답 || !답.quote) {
+        // 앞 판정이 원문 조기마감만으로 닫혔는데 이번 원문 관측에서는 조기마감이 사라졌고, 기존 닫힘 문구도 원문에 없으면 고착을 해제한다(Fable 5.2 결함 1 · r4 GA4).
+        const 앞 = 판정.items[job.key];
+        const 옛닫힘여전 = !!(앞?.공고?.조기마감quote && job.text.replace(/\s+/g, ' ').includes(앞.공고.조기마감quote));
+        if (답 && 앞 && 앞.by !== '수동' && 앞.공고?.조기마감 === true && !앞.제한 && 답.공고?.조기마감 !== true && !옛닫힘여전) {
+          기록(job.key, job.제목, { status: '확인 필요', reason: '원문에서 조기 마감 문구가 사라졌으나 자격 문장을 찾지 못했다', url: job.url, 공고: 답.공고 });
+          continue;
+        }
         못봄(job, 답 ? '원문에서 자격 문장을 찾지 못했다' : '카본 답이 원문과 맞지 않았다', 답 ? { 공고: 답.공고 } : {});
         continue;
       }
       const 출처 = [job.모음 && '공모 모음 사이트', job.첨부출처 && `${job.첨부출처.종류}(${job.첨부출처.이름})`].filter(Boolean).join(' · ');
-      기록(job.key, job.제목, { ...판정하기(답.제한, 조건), quote: 답.quote, url: job.url, 제한: 답.제한, 공고: 답.공고, ...(출처 && { 출처 }) });
+      기록(job.key, job.제목, { ...판정하기(답.제한, 조건, 답.공고), quote: 답.quote, url: job.url, 제한: 답.제한, 공고: 답.공고, ...(출처 && { 출처 }) });
     }
     // 묶음마다 저장한다. 한 시간 넘게 도는 회차가 도중에 끊겨도 받은 판정은 남는다.
     판정저장(folder, 판정);
@@ -396,25 +541,32 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
   }
 
   // 읽기와 묻기를 번갈아 한다. 다 읽고 나서 물으면 짧은 몫(지도 갱신 회차 4분)을 읽기에 다 써서 한 건도 못 묻는다(11-20 09:30 회차 32건 읽고 0번 물음).
-  // 묶음은 batchSize 건까지, 글이 길면(합 7,000자 넘음) 한 건씩 묻는다. 길게 두 건을 묶으면 구독 통로가 빈 답을 자주 냈다(11-20 채우기 7묶음 실패).
+  // 웹 쪽 읽기는 concurrency 건씩 함께 하되 batchSize를 넘지 않는다(한 건씩 읽으면 무응답 쪽 하나가 회차를 잡아먹고,
+  // batchSize보다 많이 함께 읽으면 먼저 준비된 묶음이 늦은 읽기를 기다리다 못 묻는다 — 12-08 GA4).
+  // 묶음은 batchSize 건까지, 글이 길면(합 7,000자 넘음) 따로 묻는다. 길게 여러 건을 묶으면 구독 통로가 빈 답을 자주 냈다
+  // (11-20 채우기 7묶음 실패, 12-08 PC 실측에서 네 건 · 9,000자 묶음 셋 중 둘이 「agy가 빈 답을 냈다」).
+  const 한꺼번 = Math.min(Math.max(1, Math.floor(concurrency) || 1), Math.max(1, Math.floor(batchSize) || 1));
   let 대기 = [], 본수 = 0;
-  for (const job of 할것) {
-    if (Date.now() > until - 90000) break;
-    본수++;
-    const r = await 읽기(job);
-    if (!r) continue;
-    if (대기.length && (대기.length >= batchSize || 대기.reduce((n, x) => n + x.text.length, 0) + r.text.length > 7000)) {
-      if (!(await 묻기(대기.splice(0)))) break;
+  바퀴: for (let i = 0; i < 할것.length; i += 한꺼번) {
+    if (중단됨 || Date.now() > until - 90000) break;
+    const 조각 = 할것.slice(i, i + 한꺼번);
+    본수 += 조각.length;
+    const 읽은것 = await Promise.all(조각.map(job => 읽기(job)));
+    for (const r of 읽은것) {
+      if (!r) continue;
+      if (대기.length && 대기.reduce((n, x) => n + x.text.length, 0) + r.text.length > 글한도) {
+        if (중단됨 || !(await 묻기(대기.splice(0)))) break 바퀴;
+      }
+      대기.push(r);
+      // 묶음이 차면 다음 바퀴를 읽기 전에 바로 묻는다. 찬 묶음을 두고 읽기부터 하면 남은 시간이 모자라 준비된 묶음도 못 묻는다(12-08 GA2).
+      if (대기.length >= batchSize) {
+        if (중단됨 || !(await 묻기(대기.splice(0)))) break 바퀴;
+      }
     }
-    대기.push(r);
   }
-  if (대기.length) await 묻기(대기.splice(0));
-  // 카본이 실패한 공고는 다음 회차에 바로 다시 본다.
-  for (const v of Object.values(판정.items)) {
-    if (v.status === '확인 필요' && v.by !== '수동' && v.retry) v.checkedAt = new Date(+new Date(v.checkedAt) - 다시확인일 * 864e5 - 1000).toISOString();
-  }
+  if (대기.length && !중단됨) await 묻기(대기.splice(0));
   판정저장(folder, 판정);
-  return { due: 할것.length, checked: 본수, asked: 물음, ...(다시맞춤 && { rejudged: 다시맞춤 }) };
+  return { due: 할것.length, checked: 본수, asked: 물음, ...(다시맞춤 && { rejudged: 다시맞춤 }), ...(중단됨 && { stopped: 중단됨 }) };
 }
 
 /** 사람이 직접 「안 됨」을 넣는다. 제목 조각(정규화한 4자 이상)으로 맞춘다. */
@@ -428,4 +580,4 @@ function 수동제외(folder, 제목조각, 까닭, 지금 = new Date()) {
   return 판정.items[k];
 }
 
-module.exports = { 열쇠, 조건읽기, 판정읽기, 판정찾기, 판정하기, 다시판정, 자격문장, 공고문장, 답읽기, 자격확인, 수동제외, 지역맞음, 첫주소 };
+module.exports = { 한도또는로그인오류, 열쇠, 조건읽기, 판정읽기, 판정찾기, 판정하기, 다시판정, 조기마감판정, 접수재개됨, 조기마감해제, 자격문장, 공고문장, 답읽기, 자격확인, 수동제외, 지역맞음, 첫주소 };

@@ -27,6 +27,7 @@ export const 쓰기자리 = {
   'contest-alert': ['contest', 'exports/contest'],
   'contest-elig': ['contest'],
   'contest-map': ['contest', 'exports/contest'],
+  'contest-map-upload': [],
   'opensource-collect': ['data/opensource'],
   'opensource-upload': ['data/opensource', 'exports/opensource'],
   'demand-scan': ['repo', 'data/demand-scan', 'exports/demand-scan'],

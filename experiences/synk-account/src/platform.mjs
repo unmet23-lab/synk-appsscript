@@ -234,7 +234,7 @@ function discover() {
 }
 function libraryPage() { return heading('내 라이브러리',continuity?.connected()?'즐겨찾기와 최근 기록은 계정에, 담은 목록과 컬렉션은 이 기기에 저장해요.':'앱과 회원 혜택을 이 기기에 담아 둬요. 위에서 계정 라이브러리를 켜면 즐겨찾기와 최근 기록을 다른 기기에서도 봐요.')+shelf(true); }
 // 앱 소개: 위치 줄 → 왼쪽 7 그림(WORLD는 서울행 장면 셋, 다른 앱은 회색 무대 위 물건) : 오른쪽 5 글 · 단추 · 밑줄 탭 · 1px 줄 목록.
-const SCENES = [['train','서울의 첫 아침','지하철 창밖 한강 위에 선 크림색 펠트 글자 「안녕」'],['gate','정문','대학 정문 앞 광장에 선 펠트 글자 「환영」'],['idol','내 꿈 · 데뷔','응원봉 불빛이 가득한 공연장 무대의 펠트 글자 「데뷔」와 무대를 보는 뒷모습']];
+const SCENES = [['train','서울의 첫 아침','손잡이 기둥과 지하철 창 너머로 보이는 맑은 낮의 한강, 벚꽃 핀 강변 야외 무대와 남산서울타워'],['gate','정문','벚꽃 핀 맑은 봄날 넓은 돌 광장을 지나 대학 정문으로 걸어가는 배낭 멘 학생들의 뒷모습'],['idol','내 꿈 · 데뷔','보라색 응원봉 불빛이 가득한 객석 앞에서 공연하는 여성 네 명과 어두운 무대 옆에서 바라보는 사람의 뒷모습']];
 function detailArt(app) {
  if(app.id==='world')return `<div class="scenes" role="group" aria-label="WORLD 장면">${SCENES.map(([file,name,alt])=>`<figure class="scene"><div class="fr"><img src="./assets/scene-${file}.webp" alt="${alt}"></div><figcaption>${name}</figcaption></figure>`).join('')}</div>`;
  return `<div class="detail-stage">${image(app.image)}</div>`;

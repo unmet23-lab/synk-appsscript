@@ -96,9 +96,22 @@ function wscmdLocalMenus(q) {
   return menus.filter(m => `${m.title} ${m.id} ${aliases[m.id] || ''}`.toLowerCase().includes(lower)).slice(0, 8);
 }
 
+// 결과 칸 하나를 가리키는 열쇠: 빠른 실행 · 메뉴 · 검색 결과 주소 가운데 하나.
+function wscmdItemKey(node) {
+  if (!node?.dataset) return '';
+  if (node.dataset.wscmdExec) return 'exec:' + node.dataset.wscmdExec;
+  if (node.dataset.wscmdTab) return 'tab:' + node.dataset.wscmdTab;
+  if (node.dataset.wscmdHref) return 'href:' + node.dataset.wscmdHref;
+  return '';
+}
+
 function wscmdRenderResults() {
   const host = document.querySelector('#overlay [data-wscmd-results]');
   if (!host) return;
+  // 늦게 온 검색 응답으로 다시 그려도 ↓로 옮긴 초점을 지킨다(검수 GD1): 같은 결과가 있으면 그 칸에, 없으면 같은 자리 칸에 초점을 돌려준다.
+  const focused = document.activeElement && host.contains?.(document.activeElement) ? document.activeElement.closest?.('.wscmd-item') : null;
+  const focusKey = focused ? wscmdItemKey(focused) : '';
+  const focusIndex = focused ? [...host.querySelectorAll('.wscmd-item')].indexOf(focused) : -1;
   const q = wscmdState.query.trim();
   const kind = wscmdState.kind;
   const sections = [];
@@ -122,7 +135,7 @@ function wscmdRenderResults() {
     if (wscmdState.loading) {
       sections.push('<p class="wscmd-empty" role="status">워크스페이스 전체에서 찾고 있어요…</p>');
     } else if (wscmdState.error) {
-      sections.push(`<p class="wscmd-empty" role="alert">${escape(wscmdState.error)}</p>`);
+      sections.push(`<p class="wscmd-empty" role="alert" data-ws-state="error">${escape(wscmdState.error)}</p>`);
     } else if (wscmdState.serverItems.length) {
       const grouped = new Map();
       for (const item of wscmdState.serverItems) {
@@ -135,11 +148,17 @@ function wscmdRenderResults() {
         ).join(''));
       }
     } else {
-      sections.push('<p class="wscmd-empty">일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요.</p>');
+      sections.push('<p class="wscmd-empty" data-ws-state="empty">일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요.</p>');
     }
   }
 
   host.innerHTML = sections.join('') || '<p class="wscmd-empty">검색어를 입력하거나 위 빠른 실행을 골라 주세요.</p>';
+  if (focused) {
+    const items = [...host.querySelectorAll('.wscmd-item')];
+    const again = items.find(node => wscmdItemKey(node) === focusKey) || (focusIndex >= 0 ? items[Math.min(focusIndex, items.length - 1)] : null);
+    if (again) again.focus({ preventScroll: true });
+    else document.querySelector('#overlay .wscmd-input input, #overlay [data-wscmd-input]')?.focus?.({ preventScroll: true });
+  }
 }
 
 async function wscmdFetch() {

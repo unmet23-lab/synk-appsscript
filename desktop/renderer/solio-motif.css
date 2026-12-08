@@ -84,6 +84,21 @@ dialog.sm .sm-row-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 
 dialog.sm .sm-pre{margin:0;padding:14px;border:1px solid var(--hair);border-radius:12px;background:rgba(243,241,236,.03);font:400 13px/1.6 var(--orb-sans);color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;user-select:text}
 
+/* 2단계: 서버 동기화와 암호화, 웹 AI 원격 MCP 연결(같은 1px 헤어라인 구역, 카드 중첩 없음) */
+dialog.sm .sm-runtime{margin:0;padding-top:2px}
+dialog.sm .sm-sync-status{font:500 13px/1.4 var(--orb-sans);color:var(--paper);min-width:0}
+dialog.sm .sm-sync-status.block{color:var(--block)}
+dialog.sm .sm-enc-info{display:flex;flex-direction:column;gap:2px;flex:1 1 220px;min-width:0}
+dialog.sm .sm-enc-line{font:500 13px/1.45 var(--orb-sans);color:var(--paper);overflow-wrap:anywhere}
+dialog.sm .sm-enc-line+.sm-enc-line{font-weight:400;color:var(--soft)}
+dialog.sm .sm-pass{flex:1 1 220px;letter-spacing:.04em}
+dialog.sm .sm-cred{border-top:1px solid var(--hair)}
+dialog.sm .sm-cred-val{min-width:0;overflow-wrap:anywhere;word-break:break-all;font-family:var(--num);font-size:12.5px;color:var(--soft);user-select:text}
+dialog.sm .sm-secret-note{flex:1 1 160px;min-width:0;word-break:keep-all;overflow-wrap:break-word}
+dialog.sm .sm-remote .oss-track{align-self:flex-start}
+dialog.sm .sm-chip.sm-wrap{white-space:normal;height:auto;min-height:32px;padding:7px 12px;line-height:1.3;text-align:left}
+dialog.sm .sm-sec button{max-width:100%}
+
 dialog.sm .sm-acts{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;margin-top:20px;padding:12px 0 22px;border-top:1px solid var(--hair);background:#000}
 dialog.sm .sm-acts .oss-tell{flex:1 1 100%;margin:0;font-size:13px;color:var(--soft)}
 
@@ -107,4 +122,7 @@ dialog.sm .sm-win [data-maximized="true"] .when-normal,dialog.sm .sm-win [data-m
   dialog.sm{width:calc(100vw - 12px);max-height:calc(100dvh - 24px);border-radius:14px}
   dialog.sm .sm-cat-grid{grid-template-columns:1fr}
   dialog.sm .sm-select{flex:1 1 100%}
+  dialog.sm .sm-input,dialog.sm .sm-pass{flex:1 1 100%}
+  dialog.sm .sm-sec .sm-ghost,dialog.sm .sm-sec .sm-chip,dialog.sm .sm-sec .sm-pill-sm{white-space:normal;height:auto;min-height:34px;padding-top:7px;padding-bottom:7px;line-height:1.3}
+  dialog.sm .sm-remote .oss-track button{padding:8px 11px}
 }

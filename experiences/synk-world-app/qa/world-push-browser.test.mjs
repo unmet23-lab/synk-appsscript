@@ -232,7 +232,7 @@ test('WORLD 학습 알림 2단: 동의 → 켜기 → 서비스 워커 알림 �
    // 실제 서비스 워커에 푸시 하나 → 잠금 화면 글은 세 문장 중 하나, 같은 tag, WORLD 아이콘.
    const token='QAtokenQAtokenQAtoken1';
    checks.notes=await deliver(context,page,{type:'synk-world-reminder',kind:'review',lang:'ko',token});
-   assert.deepEqual(checks.notes.map(n=>[n.title,n.body,n.tag,n.lang]),[['SYNK WORLD',s('reminder.push.review'),'synk-world-reminder','ko']]);
+   assert.deepEqual(checks.notes.map(n=>[n.title,n.body,n.tag,n.lang]),[['나의 서울 드라마',s('reminder.push.review'),'synk-world-reminder','ko']]);
    assert.equal(checks.notes[0].icon,url+'/world/world-icon-192.png');assert.deepEqual(checks.notes[0].data,{kind:'review',token});
    checks.mnNote=(await deliver(context,page,{type:'synk-world-reminder',kind:'exam',lang:'mn',token}))[0].body;
    assert.equal(checks.mnNote,s('reminder.push.exam','mn'));

@@ -158,7 +158,7 @@ const MARK = {
 };
 
 /**
- * 대학 찾기의 검정 숫자 판(젤리 비행기). 세기 전에는 무엇을 넣으면 세어 주는지, 센 뒤에는 맞는 과정 수를 크게 보인다.
+ * 대학 찾기의 숫자 판(시안 A: 1px 헤어라인 다크 판, 꾸밈 그림 없음). 세기 전에는 무엇을 넣으면 세어 주는지, 센 뒤에는 맞는 과정 수를 크게 보인다.
  * 화면 제목(h1)이 이 판 안에 있다. 숫자는 머리 숫자와 같은 기준(countFit)이다.
  */
 function findHero(T, n, kicker) {
@@ -167,7 +167,7 @@ function findHero(T, n, kicker) {
   const body = n === null
     ? `<p class="jb-hero-lead">${T.L(`${T.needWord} 넣으면 맞는 과정을 세어 줘요.`, `Enter ${T.needWord} to count the programs that fit.`)}</p>`
     : `<p class="jb-num"><b>${n}</b><span>${esc(T.fitText(n))}</span></p>`;
-  return `<section class="jb-hero" aria-labelledby="jb-find-h"><img class="jb-jelly" src="./assets/jelly-study.webp" alt="" width="472" height="598" decoding="async"><div class="jb-hero-in"><p class="jb-hero-k">${kicker}</p><h1 class="sx-title page-title jb-h1" id="jb-find-h" tabindex="-1">${title}</h1>${body}${note ? `<p class="jb-hero-note">${esc(note)}</p>` : ''}</div></section>`;
+  return `<section class="jb-hero" aria-labelledby="jb-find-h"><div class="jb-hero-in"><p class="jb-hero-k">${kicker}</p><h1 class="sx-title page-title jb-h1" id="jb-find-h" tabindex="-1">${title}</h1>${body}${note ? `<p class="jb-hero-note">${esc(note)}</p>` : ''}</div></section>`;
 }
 
 /** 대학 찾기의 「내 조건」 판. 한국어 급수는 여기서 바로 고르고(같은 studySet), 나머지는 내 조건 화면에서 넣는다. 돈은 금액을 쓰지 않는다. */

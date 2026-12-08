@@ -34,7 +34,7 @@
 #     걸린 항목은 그 시각이 든 컷의 숫자 「최종본」 줄에 붙고, 판목록 「도구」에 요약이, 출력 폴더 최종본검사.json에 원래 결과가 남는다.
 #     흐름 · 굳음 · 첫머리굳음 항목이 걸린 컷은 「살펴볼움직임」에 넣는다. 흐름 항목이 걸린 컷에는 흐름_<컷>.jpg(시간띠 — 띠 셋의 가운데 가로 줄을 1/24초마다 아래로 쌓음.
 #     세로로 곧은 줄은 멈춤, 기운 줄은 움직임)를 그 컷 그림에 더한다. 최종본검사를 못 돌리면 「못함」에 남는다.
-#   마감의 귀(tools/마감귀.js — 말 줄마다 빠르기 · 잘림 · 묻힘 · 먹먹함 · 원고 닮음을 재고 모델의 귀가 듣는다, 12-05 오리진 장 261205-전체-video-gate-hear-and-compare 2부)는
+#   마감의 귀(tools/마감귀.js — 말 줄마다 빠르기 · 잘림 · 묻힘 · 먹먹함 · 원고 닮음을 재고 모델의 귀가 듣는다, 12-05 오리진 장 261205-ALL-video-gate-hear-and-compare 2부)는
 #     설정(docs/마케팅/제작양식/영상양식/관문귀견줌.json · 환경 변수 SYNK_관문귀견줌으로 바꿈)의 「마감관문에서돌림」이 참일 때만 최종본검사와 함께 띄워 출력 폴더에
 #     귀.json을 받는다(마감귀가 제 기한 「기한초」를 넘기면 들은 것까지만 낸다). 판목록 「도구」에는 끝 코드와 줄 수만 싣는다 — 이 줄은 검수자 지시문과 결과.json에
 #     실리므로 들린 말 · 원고 글을 싣지 않는다. 못 띄우거나 귀.json을 못 받으면 「못함」에 남긴다. 거짓이거나 설정 파일이 없으면 판은 그 전과 글자까지 같다.
@@ -93,6 +93,10 @@ except ImportError as e:
 사람움직임도구 = 굽기폴더 / "시댄스무제한" / "사람움직임.py"
 끝판도구 = 굽기폴더 / "video" / "끝판검사.py"
 연속성도구 = 뿌리 / "tools" / "컷연속성검사.py"
+모션색도구 = 뿌리 / "tools" / "lib" / "모션색연속성관문.py"   # 0토큰 광학 흐름 · 색 연속성(마감 기본 켬 · SYNK_모션색=끔이면 끈다)
+모션색시간 = 300
+모션색스키마 = "synk-motion-color-gate/v1"
+모션색움직임 = ("direction_reversal", "foot_body_mismatch", "freeze")
 _읽기 = None
 
 
@@ -620,6 +624,121 @@ def 최종본받기(일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목�
                 "결과": str(결과파일.resolve())})
 
 
+def 모션색컷표쓰기(표, 사본폴더):
+    """GD2(12-08 GPT 6.2 교차 검수) — 판과 같은 컷 경계(컷시간 — detail 우선)를 { cuts: [{ id, startSec }] }로 사본 폴더에 써 경로를 돌려준다.
+    원본 컷표를 그대로 넘기면 모션색연속성은 seq를 detail보다 앞세워(seq에 연출 시각이 든 편) 컷 경계가 판과 어긋난다. 시각이 하나도 없으면 None(스스로 찾음)."""
+    detail = 표.get("detail") or []
+    컷 = [{"id": str(x.get("cut")), "startSec": t} for x, (t, _d) in zip(detail, 컷시간(표)) if t is not None]
+    if not 컷:
+        return None
+    경로 = Path(사본폴더) / "모션색_컷표.json"
+    경로.write_text(json.dumps({"cuts": 컷}, ensure_ascii=False), encoding="utf-8")
+    return 경로
+
+
+def 모션색띄우기(최종, 표, 출력, 사본폴더):
+    """마감 — 0토큰 모션색연속성을 최종본검사와 나란히 띄운다. (일, 탈)을 돌려준다(못 띄우면 일은 None, 탈에 까닭).
+    GD1(12-08 GPT 6.2 교차 검수) — 결과.json · 색경계_비교.jpg(원본 프레임)는 출력이 git 무시 자리일 때만 출력/모션색/에 쓴다.
+    올라가는 자리면 --밖 없이 stdout JSON만 받고, stdout · 오류 글도 사본 폴더에 둔다 — 공개 자리에는 한 바이트도 남기지 않는다.
+    받을 자리는 일.모션색밖(None이면 stdout만) · 일.모션색로그(stdout · 오류 글 폴더)에 붙여 모션색받기에 넘긴다."""
+    밖 = 출력 / "모션색"
+    됨, _까닭 = 안올라가는지([밖 / "결과.json", 밖 / "색경계_비교.jpg", 출력 / "모션색.stdout.txt", 출력 / "모션색.오류.txt"])
+    로그 = 출력 if 됨 else Path(사본폴더)
+    try:
+        if 됨 and (밖 / "결과.json").exists():
+            (밖 / "결과.json").unlink()   # 옛 회차 결과를 이번 계측으로 잘못 읽지 않게(받는 자리일 때만 지운다)
+        컷표 = 모션색컷표쓰기(표, 사본폴더)
+        명령 = [sys.executable, "-I", "-X", "utf8", str(모션색도구), str(최종)] + (["--컷표", str(컷표)] if 컷표 is not None else [])
+        명령 += (["--밖", str(밖)] if 됨 else []) + ["--json"]
+        with open(로그 / "모션색.stdout.txt", "w", encoding="utf-8") as 나감, open(로그 / "모션색.오류.txt", "w", encoding="utf-8") as 오류:
+            일 = subprocess.Popen(명령, stdout=나감, stderr=오류)
+        일.모션색밖 = 밖 if 됨 else None
+        일.모션색로그 = 로그
+        return 일, None
+    except OSError as e:
+        return None, f"못 띄움 — {type(e).__name__}: {e}"
+
+
+def 모션색정리(출력):
+    """판 폴더를 깔끔하게 — stdout 사본은 지우고, 빈 오류 글도 지운다(오류가 있으면 남겨 사람이 본다)."""
+    for 이름, 늘 in (("모션색.stdout.txt", True), ("모션색.오류.txt", False)):
+        p = 출력 / 이름
+        try:
+            if p.exists() and (늘 or not p.read_text(encoding="utf-8", errors="replace").strip()):
+                p.unlink()
+        except OSError:
+            pass
+
+
+def 모션색받기(일, 탈, 출력, 표, 순서, 영상지문, 숫자, 살펴볼, 도구, 못함):
+    """모션색연속성 결과를 받는다 — 계측 실패(「못함」)와 의심 0건 · 의심 발견(끝 코드 0 · 1)을 가른다. 판목록 「모션색」 칸 값(없으면 None)을 돌려준다.
+    출력이 올라가는 자리였으면(일.모션색밖 is None — GD1) 결과 파일 없이 stdout JSON만 받고 「결과」 경로는 비운다."""
+    밖 = getattr(일, "모션색밖", 출력 / "모션색") if 일 is not None else 출력 / "모션색"
+    로그 = getattr(일, "모션색로그", 출력) if 일 is not None else 출력
+
+    def 실패(까닭, 코드=None):
+        못함.append(f"모션색연속성 계측 실패 — {경로가림(까닭)[:200]}")
+        도구.append({"이름": "모션색연속성", "끝코드": 코드, "요약": f"계측 실패 — {경로가림(까닭)[:160]}"})
+        모션색정리(로그)
+        return None
+    if 일 is None:
+        return 실패(탈 or "못 띄움")
+    try:
+        코드 = 일.wait(timeout=모션색시간)
+    except subprocess.TimeoutExpired:
+        일.kill()
+        일.wait()
+        return 실패(f"{모션색시간}초 넘게 걸려 멈춤")
+    결과파일 = 밖 / "결과.json" if 밖 is not None else None
+    if 코드 not in (0, 1):
+        오류 = (로그 / "모션색.오류.txt").read_text(encoding="utf-8", errors="replace").strip() if (로그 / "모션색.오류.txt").exists() else ""
+        return 실패(f"끝 코드 {코드}" + (f": {오류.splitlines()[-1]}" if 오류 else ""), 코드)
+    try:
+        if 결과파일 is not None:
+            r = json.loads(결과파일.read_text(encoding="utf-8"))
+        else:
+            줄들 = [x for x in (로그 / "모션색.stdout.txt").read_text(encoding="utf-8").splitlines() if x.strip()]
+            if not 줄들:
+                raise ValueError("stdout이 비었다")
+            r = json.loads(줄들[-1])
+    except (OSError, ValueError) as e:
+        return 실패(f"{'결과.json' if 결과파일 is not None else 'stdout JSON'}을 못 읽음(끝 코드 {코드}) — {type(e).__name__}", 코드)
+    if not isinstance(r, dict) or r.get("schema") != 모션색스키마 or not isinstance(r.get("summary"), dict):
+        return 실패(f"결과.json 모양이 {모션색스키마}가 아님(끝 코드 {코드})", 코드)
+    if r.get("videoSha256") != 영상지문:
+        return 실패(f"결과.json의 영상 해시(videoSha256)가 이번 최종본과 다름(끝 코드 {코드})", 코드)
+    s = r["summary"]
+    m, fl, cj = int(s.get("motionCount") or 0), int(s.get("flickerCount") or 0), int(s.get("colorJumpCount") or 0)
+    fw = [w for w in (s.get("focusWindows") or []) if isinstance(w, dict)]
+    engine = str(r.get("engine") or "")
+    시간 = [(c, t, d) for c, (t, d) in zip(순서, 컷시간(표)) if t is not None]
+    for w in fw:
+        try:
+            a, b = float(w.get("startSec")), float(w.get("endSec"))
+        except (TypeError, ValueError):
+            continue
+        이유 = str(w.get("reason") or "")
+        움직임 = m > 0 and any(k in 이유 for k in 모션색움직임)
+        걸린 = []
+        for c, t, d in 시간:
+            끝 = t + (d or 0)
+            if t <= b and (a < 끝 or (d or 0) <= 0 and a <= t) and c not in 걸린:
+                걸린.append(c)
+        for c in 걸린:
+            if c not in 숫자:
+                continue   # 다시 검수(--컷)에서 고르지 않은 컷
+            숫자[c].setdefault("모션색", []).append(f"{a:.2f}–{b:.2f}초 · {이유}")
+            if 움직임 and c not in 살펴볼:
+                살펴볼.append(c)
+    결과경로 = str(결과파일.resolve()) if 결과파일 is not None else ""
+    도구.append({"이름": "모션색연속성", "끝코드": 코드,
+                "요약": f"움직임 {m} · 플리커 {fl} · 색 튐 {cj} · 의심구간 {len(fw)} ({engine})" + ("" if 결과파일 is not None else " · 결과 파일은 올라가는 자리라 남기지 않음"),
+                "결과": 결과경로})
+    모션색정리(로그)
+    return {"결과": 결과경로, "videoSha256": r.get("videoSha256") or "", "pass": bool(s.get("pass")), "engine": engine,
+            "motionCount": m, "flickerCount": fl, "colorJumpCount": cj, "focusWindows": fw}
+
+
 def 귀설정읽기():
     """관문귀견줌.json → (켬, 기한초, 경로, 못함 글|None). 파일이 없거나 「마감관문에서돌림」이 참이 아니면 켜지 않고 아무것도 남기지 않는다(판이 그 전과 글자까지 같다)."""
     경로 = Path(os.environ.get("SYNK_관문귀견줌") or 귀설정기본)
@@ -680,7 +799,7 @@ def 귀받기(일, 끝시각, 출력, 도구, 못함):
     return {"상태": "받음", "까닭": ""}
 
 
-# ── 본보기 견줌(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 3부) ──
+# ── 본보기 견줌(12-05 오리진 장 261205-ALL-video-gate-hear-and-compare 3부) ──
 
 def 붙여쓴(글):
     """칸 이름을 견줄 때 쓴다 — NFC로 고르고 빈칸을 뺀다(관문본보기.js의 칸이름과 같은 셈: 「감정 자리」 → 「감정자리」)"""
@@ -1390,6 +1509,10 @@ def 판만들기(argv, 사본폴더):
                                         stdout=나감, stderr=오류)
         except OSError as e:
             못함.append(f"최종본검사를 못 띄움: {e}")
+    모션색일, 모션색탈, 모션색켬, 모션색값 = None, None, False, None
+    if o.관문 == "마감" and os.environ.get("SYNK_모션색") != "끔":   # 0토큰 모션색연속성 — 최종본검사와 나란히(끌 때만 SYNK_모션색=끔)
+        모션색켬 = True
+        모션색일, 모션색탈 = 모션색띄우기(최종, 표, 출력, 사본폴더)
     귀일 = None
     귀상태 = {"상태": "안 켬", "까닭": "설정에서 마감관문에서돌림이 켜지지 않음"}
     if o.관문 == "마감":   # 마감의 귀 — 설정의 「마감관문에서돌림」이 참일 때만 띄운다(거짓이면 아무것도 쓰지 않는다)
@@ -1551,6 +1674,10 @@ def 판만들기(argv, 사본폴더):
                 print(f"최종 영상을 못 읽음: {최종}", file=sys.stderr)
                 if 최종본일 is not None:
                     최종본일.kill()
+                if 모션색일 is not None:
+                    모션색일.kill()
+                    모션색일.wait()
+                    모션색정리(getattr(모션색일, "모션색로그", 출력))
                 if 귀일 is not None:
                     귀일[0].kill()
                 return 1
@@ -1759,6 +1886,8 @@ def 판만들기(argv, 사본폴더):
         도구.append({"이름": "사람움직임", "끝코드": 0, "요약": f"사람 컷 {len(사람컷)} · 살펴볼 {len(살펴볼)}(0.12 아래 · 굳음 · 극접사 · 못 잼)"})
         if 최종본일 is not None:
             최종본받기(최종본일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목록, 편항목, 도구, 못함)
+        if 모션색켬:
+            모션색값 = 모션색받기(모션색일, 모션색탈, 출력, 표, 순서, 카본입력["최종"], 숫자, 살펴볼, 도구, 못함)
         if 귀일 is not None:
             귀상태 = 귀받기(*귀일, 출력, 도구, 못함)
 
@@ -1784,6 +1913,8 @@ def 판만들기(argv, 사본폴더):
         판목록["최종지문"] = 카본입력["최종"]
         판목록["컷표지문"] = hashlib.sha256(표내용).hexdigest()   # 마감귀.js 싣기가 옛 원고로 잰 귀.json을 싣지 않게(origin-261205-…-close-r2 GA14)
         판목록["마감귀"] = 귀상태
+    if 모션색값 is not None:   # 마감 · 모션색연속성을 정상 계측한 회차에만(끈 회차 · 계측 실패는 칸 없이 「도구」 · 「못함」에만)
+        판목록["모션색"] = 모션색값
     if 견줌목록:   # 견줌이 실린 회차에만 — 없어도 되는 칸이다
         판목록["견줌"] = 견줌목록
     if 등급본보기:   # 등급 본보기가 실린 회차에만 — 없어도 되는 칸이다(창고가 없으면 판이 그 전과 같다)

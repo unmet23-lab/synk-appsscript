@@ -39,11 +39,12 @@
               "views": 1112,
               "likes": 3,
               "comments": 1,
-              "stayedToWatchPct": 19.2,
-              "averageWatchSeconds": 13,
-              "averageViewPct": 104.1,
               "shares": 0,
-              "subscribersGained": 1
+              "averageWatchSeconds": 13,
+              "averageViewPct": 104.07,
+              "subscribersGained": 1,
+              "subscribersLost": 0,
+              "stayedToWatchPct": 19.2
             },
             "평소대비": {
               "배수": null,
@@ -58,7 +59,7 @@
             },
             "판정": "자료 부족",
             "다음": null,
-            "까닭": "견줄 이전 편이 모자란다(본 비율 0편 · 평균 시청 0편 · 평균 조회율 0편 · 공유 0편 — 4편부터)"
+            "까닭": "견줄 이전 편이 모자란다(공유 3편 · 평균 시청 3편 · 평균 조회율 3편 · 본 비율 0편 — 4편부터)"
           },
           "7일": {
             "관측": "2026-12-02T12:02:32.525Z",

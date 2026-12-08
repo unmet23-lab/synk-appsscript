@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="mn">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>몽글의 하루, 하루 짜임 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&family=Inter+Tight:wght@400..800&display=swap">
+<style>
+/* 몽글의 하루, 새로 생기는 다섯 화면(2026-12-08).
+   겉은 승인 시안(몽글앱_첫시안_20261204)의 휴대폰 안쪽을 그대로 잇는다.
+   코랄 #AE322A = 오늘 배우는 글자, 노랑 #F5C445 = 이제 읽는 글자, 짙은 갈색 #2a1f19 = 이미 아는 조각.
+   화면 글은 몽골어(초안), 글자와 낱말은 한국어 그대로. */
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#f2f2f0;font:16px/1.5 'Inter Tight','SUIT Variable',system-ui,sans-serif;color:#000}
+.row{display:flex;flex-wrap:wrap;gap:28px;justify-content:center;padding:32px 16px}
+.row figure{margin:0;width:390px}
+.row figcaption{margin-top:12px;font:600 14px/1.5 'SUIT Variable',sans-serif;color:#4d4d4d}
+body.one{background:#fff}
+body.one .row{padding:0;gap:0;display:block}
+body.one figure{display:none}
+body.one figure.on{display:block}
+body.one figcaption{display:none}
+
+.phone{--c4:#AE322A;--butter:#F5C445;--brown:#2a1f19;--g1:#F4F4F3;--g2:#E4E4E2;--g5:#5f5f5f;position:relative;width:390px;height:844px;overflow:hidden;background:#fff;color:#000;font:450 16px/1.45 'Inter Tight','SUIT Variable',sans-serif;word-break:keep-all;overflow-wrap:break-word;border-radius:0}
+.row:not(.single) .phone{border-radius:44px}
+.ko{font-family:'SUIT Variable',sans-serif}
+.sb{position:absolute;z-index:20;top:0;left:0;right:0;height:47px;display:flex;align-items:center;justify-content:space-between;padding:4px 30px 0 34px;font:650 15.5px/1 'Inter Tight','SUIT Variable',sans-serif;pointer-events:none}
+.sb.w{color:#fff}
+.sb .ic{display:flex;gap:6px;align-items:center}
+.sig{display:flex;gap:1.6px;align-items:flex-end;height:11px}
+.sig b{display:block;width:3px;background:currentColor;border-radius:1px}
+.sig b:nth-child(1){height:4px}.sig b:nth-child(2){height:6px}.sig b:nth-child(3){height:8.5px}.sig b:nth-child(4){height:11px}
+.bat{position:relative;width:25px;height:12px;border-radius:3.5px;border:1px solid color-mix(in srgb,currentColor 42%,transparent);padding:1.5px}
+.bat b{display:block;height:100%;width:78%;background:currentColor;border-radius:2px}
+.hi{position:absolute;z-index:20;left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#000}
+.x{position:absolute;z-index:6;top:52px;left:14px;width:40px;height:40px;border:0;border-radius:20px;background:rgba(255,255,255,.82);display:grid;place-items:center}
+.x svg{width:20px;height:20px}
+.scene{position:absolute;left:0;right:0;top:0;overflow:hidden}
+.scene>img{display:block;width:100%;height:100%;object-fit:cover}
+.lbl{font:600 12.5px/1.2 'Inter Tight','SUIT Variable',sans-serif;letter-spacing:.01em;color:var(--g5);display:flex;align-items:center;gap:9px}
+.lbl .sep{width:1px;height:11px;background:currentColor;opacity:.5}
+.say{font:650 23px/1.22 'Inter Tight','SUIT Variable',sans-serif;letter-spacing:-.012em;margin:8px 0 0;text-wrap:balance}
+.body{font-size:16px;line-height:1.5;margin:8px 0 0;text-wrap:pretty}
+.mono{font-family:'DM Mono',monospace;font-weight:500}
+.sheet{position:absolute;z-index:5;left:0;right:0;bottom:0;padding:34px 24px 30px;background:linear-gradient(rgba(255,255,255,0),#fff 22px)}
+.cta{appearance:none;border:0;width:100%;height:56px;border-radius:28px;display:flex;align-items:center;justify-content:center;font:650 17px/1 'Inter Tight','SUIT Variable',sans-serif;background:#000;color:#fff}
+.cta[disabled]{background:#C9C6C1;color:#fff}
+.how{margin:14px 0 10px;text-align:center;font:500 15px/1.3 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5)}
+/* 두 소리: 알약 줄 대신 네모난 두 칸(이 시안의 잣대: 알약 모양 표시 없음) */
+.ears{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.ear{appearance:none;height:50px;border:1.5px solid var(--g2);border-radius:14px;background:#F3F0EB;color:#000;display:flex;align-items:center;justify-content:center;gap:9px;font:650 16px/1 'Inter Tight','SUIT Variable',sans-serif}
+.ear svg{width:19px;height:19px}
+.prog{position:absolute;z-index:6;top:68px;left:66px;right:24px;height:8px;border-radius:4px;background:rgba(255,255,255,.7);overflow:hidden}
+.prog b{display:block;height:100%;background:#000;border-radius:4px}
+/* 튜터의 한 줄: 강조 셋째. 작은 얼굴과 한 줄 */
+.tut{display:flex;gap:10px;align-items:flex-start}
+.tut img{flex:none;width:40px;height:40px;object-fit:contain}
+.tut p{margin:0;font:500 14.5px/1.42 'Inter Tight','SUIT Variable',sans-serif;color:#1d1d1d}
+.tut p b{display:block;font:650 12.5px/1.2 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5);margin-bottom:3px}
+.tut.top{position:absolute;z-index:6;left:16px;right:16px;top:100px;background:rgba(255,255,255,.88);border-radius:16px;padding:10px 12px}
+/* 펠트 판 위 글자. 글자 덩이 하나에 오늘 글자가 들면 코랄, 다 아는 조각이면 짙은 갈색 */
+.felt{font:800 1em/1 'SUIT Variable',sans-serif;letter-spacing:-.02em;color:var(--brown);text-shadow:0 1px 0 rgba(255,255,255,.35),0 2px 3px rgba(60,30,10,.25)}
+.felt .t{color:var(--c4)}
+.felt .r{color:var(--butter);text-shadow:0 0 10px rgba(245,196,69,.55),0 2px 3px rgba(60,30,10,.35)}
+
+/* 1 아침 길 */
+#s-morning .scene{height:520px}
+#s-morning .tline{margin-top:14px}
+#s-morning .scene img{object-position:50% 30%}
+/* 2 숙제: 빵집 안 메뉴판(board.webp의 빈 판)에 낱말을 적는다 */
+#s-homework .scene{height:600px}
+#s-homework .menu{position:absolute;left:62px;right:62px;top:170px;height:300px;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:0 22px}
+#s-homework .menu .line{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+#s-homework .menu .now .felt{font-size:54px}
+#s-homework .menu .dim{opacity:.38}
+#s-homework .menu .dim .felt{font-size:28px}
+#s-homework .menu .price{font:500 17px/1 'DM Mono',monospace;color:var(--brown)}
+.later{display:block;width:100%;margin-top:10px;border:0;background:none;font:600 15px/1 'Inter Tight','SUIT Variable',sans-serif;color:#000;padding:10px 0 0}
+/* 3 밤 정리 */
+#s-night .scene{height:430px}
+#s-night .scene img{object-position:50% 70%}
+#s-night .tag{position:absolute;left:228px;top:246px;width:92px;height:72px;background:#f6eedd;border-radius:6px;box-shadow:0 3px 8px rgba(60,30,10,.3);display:grid;place-items:center;transform:rotate(-4deg)}
+#s-night .tag .felt{font-size:46px}
+#s-night .sheet{padding-top:26px}
+#s-night .tline{border-top:1px solid var(--g2);margin-top:14px;padding-top:14px}
+/* 4 튜터 고르기 */
+#s-tutor .scene{height:250px}
+#s-tutor .scene img{object-position:50% 8%}
+#s-tutor .top{position:absolute;left:24px;right:24px;top:266px}
+#s-tutor .cards{position:absolute;left:16px;right:16px;top:372px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{appearance:none;text-align:left;border:1.5px solid var(--g2);border-radius:20px;background:#F3F0EB;padding:12px 12px 14px;color:#000;font:inherit;display:flex;flex-direction:column;gap:6px;height:290px}
+.card img{width:100%;height:118px;object-fit:contain}
+.card .nm{font:800 22px/1 'SUIT Variable',sans-serif}
+.card .who{font:500 13.5px/1.38 'Inter Tight','SUIT Variable',sans-serif;color:#333;margin:0}
+.card .line{font:600 13.5px/1.38 'Inter Tight','SUIT Variable',sans-serif;margin:0;color:#000;border-top:1px solid #dcd7cf;padding-top:7px}
+#s-tutor .note{position:absolute;left:24px;right:24px;top:684px}
+#s-tutor .note p{margin:0 0 6px;font:500 14.5px/1.45 'Inter Tight','SUIT Variable',sans-serif;color:#1d1d1d}
+#s-tutor .note p.sub{color:var(--g5);font-size:13.5px}
+/* 5 돌아온 날 */
+#s-return .scene{height:470px}
+#s-return .scene img{object-position:50% 62%}
+#s-return .steps{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:7px}
+#s-return .steps li{display:flex;gap:12px;align-items:baseline;font:500 15.5px/1.35 'Inter Tight','SUIT Variable',sans-serif}
+#s-return .steps .mono{width:14px;flex:none;color:var(--g5)}
+#s-return .tline{margin:14px 0 14px}
+</style>
+<body>
+<div class="row" id="row">
+
+<!-- 1. 아침 길: Day 3 아침, 엔진이 돌아올 때라고 고른 어제 낱말 빵을 빵집 간판에서 다시 읽는다 -->
+<figure id="f-morning"><section class="phone" id="s-morning">
+  <div class="sb w"><span>9:41</span><span class="ic"><span class="sig"><b></b><b></b><b></b><b></b></span><span class="bat"><b></b></span></span></div>
+  <div class="scene"><img src="%%IMG:day2%%" alt=""></div>
+  <button class="x" aria-label="Хаах"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="sheet">
+    <div class="lbl"><span>3-р өдөр</span><span class="sep"></span><span>Өглөөний зам</span></div>
+    <p class="say">Талх нарийн боовны газрын хаягийг уншаарай</p>
+    <p class="how">Хоёр дууг сонсоод нэгийг нь сонго</p>
+    <div class="ears">
+      <button class="ear"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 010 6"/></svg>Дуу <span class="mono">1</span></button>
+      <button class="ear"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 010 6"/></svg>Дуу <span class="mono">2</span></button>
+    </div>
+    <button class="cta" disabled>Энэ дуу</button>
+    <div class="tut tline"><img src="%%IMG:marin%%" alt=""><p><b>마린</b>Өглөөний шалгалт. Өчигдрийн нэг үг. Дараа нь цэцгийн дэлгүүр.</p></div>
+  </div>
+  <div class="hi"></div>
+</section><figcaption>1 아침 길. Day 3 아침, 엔진이 고른 어제 낱말을 빵집 간판에서 다시 만난다.</figcaption></figure>
+
+<!-- 2. 숙제: Day 3 꼭 할 숙제, 빵집 안 메뉴판에서 오늘 글자(ㄲ, ㅗ)가 든 낱말을 읽는다 -->
+<figure id="f-homework"><section class="phone" id="s-homework">
+  <div class="sb"><span>9:41</span><span class="ic"><span class="sig"><b></b><b></b><b></b><b></b></span><span class="bat"><b></b></span></span></div>
+  <div class="scene"><img src="%%IMG:board%%" alt=""></div>
+  <button class="x" aria-label="Хаах"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="prog"><b style="width:40%"></b></div>
+  <div class="menu" lang="ko">
+    <div class="line dim"><span class="felt">바나나빵</span><span class="price">2,500</span></div>
+    <div class="line now"><span class="felt"><span class="t">꽃</span>빵</span><span class="price">3,000</span></div>
+  </div>
+  <div class="sheet">
+    <div class="lbl"><span>3-р өдөр</span><span class="sep"></span><span>Гэрийн даалгавар</span></div>
+    <p class="say">Цэсний самбараас энэ үгийг уншаарай</p>
+    <p class="how">Хоёр дууг сонсоод нэгийг нь сонго</p>
+    <div class="ears">
+      <button class="ear"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 010 6"/></svg>Дуу <span class="mono">1</span></button>
+      <button class="ear"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 010 6"/></svg>Дуу <span class="mono">2</span></button>
+    </div>
+    <button class="cta" disabled>Энэ дуу</button>
+    <button class="later">Дараа үргэлжлүүлэх</button>
+  </div>
+  <div class="hi"></div>
+</section><figcaption>2 숙제. Day 3 꼭 할 숙제, 빵집 메뉴판의 꽃빵. 쉬었다 이어도 된다.</figcaption></figure>
+
+<!-- 3. 밤 정리: Day 2 밤, 오늘 놓친 빵을 한 번 더 만나고 튜터가 오늘과 내일을 한 줄씩 말한다 -->
+<figure id="f-night"><section class="phone" id="s-night">
+  <div class="sb"><span>9:41</span><span class="ic"><span class="sig"><b></b><b></b><b></b><b></b></span><span class="bat"><b></b></span></span></div>
+  <div class="scene"><img src="%%IMG:dayend2%%" alt=""></div>
+  <div class="tag" lang="ko"><span class="felt"><span class="t">빵</span></span></div>
+  <div class="sheet">
+    <div class="lbl"><span>2-р өдөр</span><span class="sep"></span><span>Оройн тойм</span></div>
+    <p class="say">Өнөөдөр алдсан үгээ дахин нэг уншаарай</p>
+    <div class="ears" style="margin-top:14px">
+      <button class="ear"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 010 6"/></svg>Дуу <span class="mono">1</span></button>
+      <button class="ear"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 010 6"/></svg>Дуу <span class="mono">2</span></button>
+    </div>
+    <div class="tut tline"><img src="%%IMG:kkamong%%" alt=""><p><b>Өнөөдөр</b>방, 빵 хоёрыг уншлаа. Би бол 빵-г шууд таньсан. …Хоёр дахь удаад нь.</p></div>
+    <div class="tut" style="margin:10px 0 14px"><img src="%%IMG:kkamong%%" alt="" style="visibility:hidden"><p><b>Маргааш</b>Цэцгийн дэлгүүр, 꽃. Би цэцгээс айдаггүй. Зүгээр л найтаана.</p></div>
+    <button class="cta">Өдрийг хаах</button>
+  </div>
+  <div class="hi"></div>
+</section><figcaption>3 밤 정리. Day 2 밤, 놓친 낱말 하나와 튜터의 오늘, 내일 한 줄.</figcaption></figure>
+
+<!-- 4. 튜터 고르기: Day 1을 닫은 직후 -->
+<figure id="f-tutor"><section class="phone" id="s-tutor">
+  <div class="sb w"><span>9:41</span><span class="ic"><span class="sig"><b></b><b></b><b></b><b></b></span><span class="bat"><b></b></span></span></div>
+  <div class="scene"><img src="%%IMG:day1%%" alt=""></div>
+  <div class="top">
+    <div class="lbl"><span>1-р өдөр дууслаа</span></div>
+    <p class="say">Маргаашаас хэн тань туслах вэ?</p>
+  </div>
+  <div class="cards">
+    <button class="card"><img src="%%IMG:kkamong%%" alt=""><span class="nm ko">까몽</span><p class="who">Дэлхийн хамгийн гоё луу. Өөрийнх нь хэлснээр.</p><p class="line">«Маргааш 방, 빵. Би аль хэдийн мэднэ. …Хамт уншъя.»</p></button>
+    <button class="card"><img src="%%IMG:marin%%" alt=""><span class="nm ko">마린</span><p class="who">Үргэлж нухацтай. Бүгдийг тоолж тэмдэглэдэг.</p><p class="line">«Маргаашийн даалгавар. 방, 빵. Хоёр үг. …Би энд байна.»</p></button>
+  </div>
+  <div class="note">
+    <p>Багш таны дасгалын тэмдэглэлийг уншаад өнөөдөр юу хийхийг санал болгоно.</p>
+    <p class="sub">Тохиргоо хэсгээс хүссэн үедээ сольж болно.</p>
+  </div>
+  <div class="hi"></div>
+</section><figcaption>4 튜터 고르기. Day 1을 닫은 직후, 까몽과 마린 소개 카드와 기록 안내, 바꾸는 길.</figcaption></figure>
+
+<!-- 5. 돌아온 날: 사흘 넘게 쉬다 온 날, 새 Day 대신 10분 -->
+<figure id="f-return"><section class="phone" id="s-return">
+  <div class="sb w"><span>9:41</span><span class="ic"><span class="sig"><b></b><b></b><b></b><b></b></span><span class="bat"><b></b></span></span></div>
+  <div class="scene"><img src="%%IMG:street%%" alt=""></div>
+  <div class="sheet">
+    <div class="lbl"><span>Буцаж ирсэн өдөр</span></div>
+    <p class="say">Өнөөдөр 10 орчим минут</p>
+    <ol class="steps">
+      <li><span class="mono">1</span>Өмнөх түүхийг товчхон харна</li>
+      <li><span class="mono">2</span>Мэддэг үгсээсээ эхэлнэ</li>
+      <li><span class="mono">3</span>Дараа нь 4-р өдөр нээгдэнэ</li>
+    </ol>
+    <div class="tut tline"><img src="%%IMG:marin%%" alt=""><p><b>마린</b>Буцаж ирснийг баталгаажууллаа. Гурван өдөр. Буруутгах зүйл алга. …Сайн ирлээ.</p></div>
+    <button class="cta">Эхлэх</button>
+  </div>
+  <div class="hi"></div>
+</section><figcaption>5 돌아온 날. 사흘 넘게 쉬다 온 날, 밀린 수 없이 아는 것부터.</figcaption></figure>
+
+</div>
+<script>
+// ?one=<id> 이면 그 휴대폰 한 대만 390×844로 보인다(캡처용)
+const one = new URLSearchParams(location.search).get('one');
+if (one) { document.body.classList.add('one'); document.getElementById('row').classList.add('single'); document.getElementById('f-' + one).classList.add('on'); }
+</script>
+</body>
+</html>

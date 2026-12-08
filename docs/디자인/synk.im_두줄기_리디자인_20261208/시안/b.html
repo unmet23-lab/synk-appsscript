@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>시안 나 · 선언문과 두 낱말의 문</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* 나: Lando Norris(Awwwards 올해의 사이트 2025)의 짜임 — 화면을 채운 선언문, 그 아래 두 이름이 좌우 두 문 */
+.say{position:relative;min-height:100vh;background:#0b0b0b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:110px 48px 120px;text-align:center}
+.say h1{font-family:var(--kr);font-weight:300;font-size:clamp(34px,5.5vw,82px);line-height:1.12;letter-spacing:-.05em;max-width:12.4em;text-wrap:balance}
+.say h1 b{font-weight:800;white-space:nowrap}
+.reel{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:100%;max-width:1344px;margin-top:52px;text-align:left}
+.reel img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:6px}
+.reel figcaption{font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em;margin-top:8px;opacity:.86}
+.say .down{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;font-family:var(--kr);font-size:16px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.say .down i{font-style:normal;color:#fff;font-size:18px;display:block;transition:transform .3s var(--ease)}
+.say .down:hover i{transform:translateY(4px)}
+
+.gate{position:relative;display:grid;grid-template-columns:23vw 1fr 23vw;height:min(84vh,720px);min-height:560px;background:#fff;overflow:hidden}
+.side{position:relative;overflow:hidden;transition:opacity .35s}
+.side img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .7s var(--ease)}
+.side.l img{object-position:57% 50%}
+.side.r{background:var(--solio)}
+.side.r img{object-position:50% 0}
+.mid{display:flex;align-items:center;justify-content:center;gap:clamp(28px,4vw,60px);padding:0 16px}
+.stack{display:flex;flex-direction:column;transition:opacity .35s}
+.stack.ent{align-items:flex-end;text-align:right}
+.stack.shift{align-items:flex-start;text-align:left}
+.stack .sm{font-family:var(--logo);font-weight:400;font-size:clamp(26px,3.4vw,50px);letter-spacing:-.02em;line-height:1}
+.stack .big{font-family:var(--mix);font-weight:800;font-size:clamp(34px,5.1vw,76px);letter-spacing:-.055em;line-height:1.08;white-space:nowrap}
+.stack p{font-family:var(--kr);font-size:17px;font-weight:500;line-height:1.45;letter-spacing:-.02em;max-width:13.2em;margin-top:22px;text-wrap:balance}
+.stack .go{margin-top:22px;height:46px;padding:0 18px;border-radius:8px;background:#0b0b0b;color:#fff;display:inline-flex;align-items:center;gap:10px;font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;transition:background .25s,color .25s,transform .3s var(--ease)}
+.stack:hover .go{background:var(--solio);color:#0b0b0b;transform:translateX(4px)}
+@media (hover:hover){
+  .gate:has(.stack.ent:hover) .side.l img,.gate:has(.side.l:hover) .side.l img{transform:scale(1.045)}
+  .gate:has(.stack.shift:hover) .side.r img,.gate:has(.side.r:hover) .side.r img{transform:scale(1.045)}
+  .gate:has(.stack.ent:hover) .side.r,.gate:has(.stack.ent:hover) .stack.shift,.gate:has(.side.l:hover) .side.r,.gate:has(.side.l:hover) .stack.shift{opacity:.34}
+  .gate:has(.stack.shift:hover) .side.l,.gate:has(.stack.shift:hover) .stack.ent,.gate:has(.side.r:hover) .side.l,.gate:has(.side.r:hover) .stack.ent{opacity:.34}
+}
+
+@media (max-width:860px){
+  .say{min-height:100svh;padding:96px 22px 120px}
+  .reel{display:flex;overflow-x:auto;margin:36px -22px 0;padding:0 22px;width:auto;max-width:none;align-self:stretch}
+  .reel figure{flex:none;width:58vw}
+  .say h1{font-size:10.6vw;line-height:1.14}
+  .gate{display:flex;flex-direction:column;height:auto;min-height:0}
+  .side{height:46vh;min-height:280px;order:0}
+  .side.l{order:1}.mid{order:2;flex-direction:column;align-items:stretch;gap:0;padding:0}
+  .side.r{order:4}
+  .stack{padding:30px 22px 34px}
+  .stack.ent,.stack.shift{align-items:flex-start;text-align:left}
+  .stack.shift{order:5;border-top:1px solid var(--line)}
+  .stack .big{font-size:11vw}
+  .stack .sm{font-size:7vw}
+  .mid{display:contents}
+  .stack.ent{order:2}.stack.shift{order:5}
+}
+</style>
+</head>
+<body>
+<section class="say" aria-label="SYNK">
+  <header class="top on-dark">
+    <a class="logo" href="#" aria-label="synk 홈">synk</a>
+    <nav><a href="#gate">엔터테인먼트</a><a href="#gate">SHIFT</a><a href="#">회사</a><span class="lang"><b>한글</b><a href="#">ENG</a><a href="#">MN</a></span></nav>
+  </header>
+  <h1>고객이 원하는 것을 <b>가장 즐겁게</b> 채우고 일과 생활에 <b>실제 쓸모</b>를 남깁니다</h1>
+  <div class="reel" aria-label="SYNK가 만든 장면">
+    <figure><img src="img/ent-opalin.webp" alt="돌계단의 버추얼 아이돌 네 사람"><figcaption>버추얼 아이돌 오팔린</figcaption></figure>
+    <figure><img src="img/ent-mongle.webp" alt="펠트 캐릭터 몽글"><figcaption>오리지널 캐릭터 몽글</figcaption></figure>
+    <figure><img src="img/ent-hotel.webp" alt="호텔 프런트의 지배인"><figcaption>호텔 프런트 실사 체험</figcaption></figure>
+    <figure><img src="img/shift-office.webp" alt="솔리오 앱 화면. 심사위원 역할의 AI 셋이 발표를 읽고 있는 사무실"><figcaption>솔리오의 AI 사무실</figcaption></figure>
+    <figure><img src="img/ent-swell.webp" alt="바닷가의 버추얼 아이돌 네 사람"><figcaption>버추얼 아이돌 스웰</figcaption></figure>
+  </div>
+  <a class="down" href="#gate">즐겁고 쓸모 있는 두 길 <i aria-hidden="true">↓</i></a>
+</section>
+
+<section class="gate" id="gate" aria-label="두 사업">
+  <a class="side l" href="#" tabindex="-1" aria-hidden="true"><img src="img/ent-mongle.webp" alt=""></a>
+  <div class="mid">
+    <a class="stack ent" href="#">
+      <span class="sm">SYNK</span>
+      <span class="big">엔터테인먼트</span>
+      <p>보는 재미에 배움과 생활의 쓸모를 더합니다</p>
+      <span class="go">엔터테인먼트 보기 <i aria-hidden="true">→</i></span>
+    </a>
+    <a class="stack shift" href="#">
+      <span class="sm">SYNK</span>
+      <span class="big">SHIFT</span>
+      <p>큰 틀만 정하면 신나게 돌아가는 AI 도구</p>
+      <span class="go">SHIFT 보기 <i aria-hidden="true">→</i></span>
+    </a>
+  </div>
+  <a class="side r" href="#" tabindex="-1" aria-hidden="true"><img src="img/shift-app-m.webp" alt=""></a>
+</section>
+
+<footer class="foot">
+  <div class="ask"><strong>무엇이든 물어보세요 › <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="#">새 소식</a><a href="#">내 홈</a></div></div>
+  <div class="small"><a href="#">회사</a><a href="#">개인정보처리방침</a><a href="#">이용약관</a><a href="#">데이터 삭제</a><a href="#">사업자 정보</a><span>© 2026 SYNK</span></div>
+  <div class="word" aria-hidden="true">synk</div>
+</footer>
+</body>
+</html>

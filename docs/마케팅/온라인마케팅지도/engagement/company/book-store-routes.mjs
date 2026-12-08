@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { pipeline } from 'node:stream/promises';
 import { createAttemptLimiter, createClientAddress } from './request-security.mjs';
 import { isEntryFault, PORTAL_ENTRY_IDENTITY } from './entry-destinations.mjs';
 import { BookFault, ORDER_STATUS } from './book-store.mjs';
@@ -15,8 +14,65 @@ const LOCAL_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ORDER_PATH = /^\/api\/store\/orders\/(SYNK-\d{6}-[A-Z0-9]{6})(?:\/(confirm))?$/;
 const DOWNLOAD_PATH = /^\/api\/store\/downloads\/(pdf|kit)$/;
-const ADMIN_PATH = /^\/api\/admin\/book-orders\/(SYNK-\d{6}-[A-Z0-9]{6})\/(mark-paid|refund)$/;
+const ADMIN_PATH = /^\/api\/admin\/book-orders\/(SYNK-\d{6}-[A-Z0-9]{6})\/(mark-paid|refund|reconcile)$/;
 const fault = (status, code, message = code, retryable = false) => new BookFault(status, code, message, retryable);
+// 판본 언어별 내려받기 파일(환경 변수 이름, 받는 파일 이름). 다른 언어 파일로 대신 내보내지 않는다
+const DOWNLOAD_FILES = Object.freeze({
+  ko: Object.freeze({ pdf: ['SYNK_BOOK_PDF_PATH', 'SYNK_AI_Vibe_Coding_Manual_v1.3.pdf'], kit: ['SYNK_BOOK_KIT_PATH', 'SYNK_AI_Workspace_Kit_v1.3.zip'] }),
+  en: Object.freeze({ pdf: ['SYNK_BOOK_PDF_PATH_EN', 'SYNK_Practical_AI_Vibe_Coding_Manual_v1.3_EN.pdf'], kit: ['SYNK_BOOK_KIT_PATH_EN', 'AI_Workspace_Kit_v1.3_EN.zip'] }),
+  mn: Object.freeze({ pdf: ['SYNK_BOOK_PDF_PATH_MN', 'SYNK_Practical_AI_Vibe_Coding_Manual_v1.3_MN.pdf'], kit: ['SYNK_BOOK_KIT_PATH_MN', 'AI_Workspace_Kit_v1.3_MN.zip'] }),
+});
+export function bookDownloadFile(lang, kind) {
+  // toString · __proto__ 같은 상속 키로 엉뚱한 값이 나가지 않게 두 단계 모두 자기 칸인지 본다
+  const entry = typeof lang === 'string' && typeof kind === 'string' && Object.hasOwn(DOWNLOAD_FILES, lang) && Object.hasOwn(DOWNLOAD_FILES[lang], kind) ? DOWNLOAD_FILES[lang][kind] : null;
+  return entry ? { envName: entry[0], fileName: entry[1] } : null;
+}
+
+/* 고객 연결이 이미 끊겼는지 */
+const clientGone = (req, res) => Boolean(req.aborted || req.destroyed || res.destroyed || res.writableEnded || res.socket?.destroyed);
+
+/* 파일 스트림을 응답으로 보낸다. 끝까지(1바이트 이상) 보낸 것이 확인된 뒤, 응답을 닫기 직전에만 completed()를 부른다.
+   중간에 끊기면 파일 스트림을 닫고 completed()를 부르지 않는다(downloadedAt · 환불 제한을 남기지 않는다) */
+function sendFile(req, res, stream, size, completed) {
+  return new Promise(resolve => {
+    let aborted = false, finished = false, bytesSent = 0, settled = false;
+    const done = () => { if (!settled) { settled = true; resolve(); } };
+    const abort = () => {
+      if (!aborted && !finished) { aborted = true; stream.destroy(); if (!res.destroyed && !res.writableFinished) res.destroy(); }
+      done();
+    };
+    // 앞서 쓴 바이트가 소켓으로 넘어간(쓰기 콜백) 뒤에 판정하고, 응답을 닫기 직전에 기록한다
+    const finish = () => {
+      if (finished || aborted) return;
+      finished = true;
+      if (!req.aborted && !req.destroyed && !res.destroyed && !res.socket?.destroyed && bytesSent > 0) completed();
+      stream.destroy();
+      if (!res.destroyed) res.end(); else done();
+    };
+    req.once('aborted', abort);
+    res.once('close', () => { if (!res.writableFinished) abort(); else done(); });
+    res.once('finish', done);
+    res.on('drain', () => { if (!aborted && !finished) stream.resume(); });
+    stream.on('error', () => { if (!finished) abort(); });
+    stream.on('data', chunk => {
+      if (finished) return;
+      if (aborted || req.aborted || res.destroyed || res.socket?.destroyed) { abort(); return; }
+      // 파일이 그사이 커졌으면 Content-Length만큼만 보낸다
+      if (bytesSent + chunk.length > size) chunk = chunk.subarray(0, size - bytesSent);
+      bytesSent += chunk.length;
+      const last = bytesSent >= size;
+      let more;
+      try { more = res.write(chunk, last ? () => finish() : undefined); } catch { abort(); return; }
+      if (!more && !last) stream.pause();
+    });
+    // 파일이 그사이 줄었거나 비어 있으면 끝(end)에서 판정한다(크기가 모자라면 응답을 깨서 고객이 불완전한 파일을 받았음을 알게 한다)
+    stream.on('end', () => {
+      if (finished || aborted) { done(); return; }
+      if (bytesSent < size) { abort(); return; }
+      res.write('', () => finish());
+    });
+  });
+}
 
 export function isBookStorePath(path) {
   return path === BOOK_STORE_PATHS.books || path === BOOK_STORE_PATHS.orders || path.startsWith(BOOK_STORE_PATHS.orders + '/') || path.startsWith(BOOK_STORE_PATHS.downloads + '/') || path === BOOK_STORE_PATHS.webhook
@@ -111,24 +167,40 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
       const [, kind] = downloadMatch;
       for (const key of url.searchParams.keys()) if (key !== 'token' || url.searchParams.getAll(key).length !== 1) throw fault(400, 'INVALID_INPUT', '주소를 확인해 주세요.');
       const token = url.searchParams.get('token') || '';
+      // 고객이 이미 끊었으면 아무것도 하지 않는다(downloadedAt을 남기지 않는다)
+      if (clientGone(req, res)) return null;
+      // 재시작 · 응답 유실 뒤 디스크에 남은 환불 잠금은 결제사 상태와 한 번 대조한다(취소 안 됐으면 풀리고, 취소됐으면 REFUNDED로 막힌다)
+      const inspected = books.inspectDownloadToken(token, { now: stamp() });
+      if (inspected?.staleRefund && inspected.kind === kind) { try { await books.reconcileOrder(inspected.orderId, { now: stamp() }); } catch { /* 대조 실패면 잠금이 그대로 남아 아래에서 막힌다 */ } }
       const verified = books.verifyDownloadToken(token, { now: stamp() });
       if (!verified || verified.kind !== kind) throw fault(403, 'INVALID_DOWNLOAD_TOKEN', '내려받기 링크가 만료되었거나 올바르지 않아요.');
-      const notReady = [200, { version: 1, ok: true, orderId: verified.orderId, kind, ready: false, message: '정식 파일 배포 연결 준비 중입니다.' }];
-      const filePath = kind === 'pdf' ? process.env.SYNK_BOOK_PDF_PATH : process.env.SYNK_BOOK_KIT_PATH;
+      const lang = verified.lang || 'ko', target = bookDownloadFile(lang, kind);
+      const notReady = [200, { version: 1, ok: true, orderId: verified.orderId, kind, lang, ready: false, message: '정식 파일 배포 연결 준비 중입니다.' }];
+      const filePath = target ? process.env[target.envName] : undefined;
       // 파일이 없으면 내려받은 것이 아니다. downloadedAt(환불 제한)을 남기지 않는다
       if (!filePath) return notReady;
-      // 파일을 실제로 연 뒤에만 기록하고 헤더를 쓴다. 열기 실패는 200 전에 오류로 끝난다
+      // 파일을 실제로 연 뒤에만 헤더를 쓴다. 열기 실패는 200 전에 오류로 끝난다
       const stream = fs.createReadStream(filePath);
       try { await new Promise((resolve, reject) => { stream.once('open', resolve); stream.once('error', reject); }); } catch (error) {
         stream.destroy();
         if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return notReady;
         throw fault(503, 'DOWNLOAD_UNAVAILABLE', '파일을 열지 못했어요. 잠시 후 다시 시도해 주세요.', true);
       }
-      try { books.recordUsage(verified.orderId, 'download', stamp()); } catch (error) { stream.destroy(); throw error; }
-      const name = kind === 'pdf' ? 'SYNK_AI_Vibe_Coding_Manual_v1.3.pdf' : 'SYNK_AI_Workspace_Kit_v1.3.zip';
-      res.writeHead(200, { 'Content-Type': kind === 'pdf' ? 'application/pdf' : 'application/zip', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
-      // pipeline은 고객이 받는 중에 끊으면 파일 스트림을 닫고 바로 끝난다(파일 디스크립터가 남지 않는다)
-      try { await pipeline(stream, res); } catch { stream.destroy(); if (!res.destroyed) res.destroy(); }
+      if (clientGone(req, res)) { stream.destroy(); return null; }
+      let size;
+      try { size = (await new Promise((resolve, reject) => fs.fstat(stream.fd, (error, stats) => error ? reject(error) : resolve(stats)))).size; } catch {
+        stream.destroy();
+        throw fault(503, 'DOWNLOAD_UNAVAILABLE', '파일을 열지 못했어요. 잠시 후 다시 시도해 주세요.', true);
+      }
+      if (clientGone(req, res)) { stream.destroy(); return null; }
+      // 전송하는 동안 환불을 막고(환불 진행 중이면 여기서 409), 원장에 전송 시도(downloadPendingAt)를 남긴다
+      let dl;
+      try { dl = books.beginDownload(verified.orderId, stamp()); } catch (error) { stream.destroy(); throw error; }
+      try {
+        res.writeHead(200, { 'Content-Type': kind === 'pdf' ? 'application/pdf' : 'application/zip', 'Content-Disposition': `attachment; filename="${target.fileName}"`, 'Cache-Control': 'no-store', 'Content-Length': size });
+        // 끝까지 보냈을 때만 완료로 기록한다. 기록이 실패해도(SQLITE_BUSY) 완료 사실은 보관돼 일반 환불이 막힌다
+        await sendFile(req, res, stream, size, () => dl.complete(stamp()));
+      } finally { dl.release(); }
       return null;
     }
     if (path === BOOK_STORE_PATHS.webhook) {
@@ -178,13 +250,23 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
         if (!result.duplicate) audit(latest.user, 'book-order-marked-paid', orderId);
         return [200, { version: 1, ...result }];
       }
+      if (action === 'reconcile') {
+        // 남은 환불 잠금을 결제사 상태와 수동 대조한다
+        if (Object.keys(input).length) throw fault(400, 'INVALID_INPUT');
+        const result = await books.reconcileOrder(orderId, { now: stamp() });
+        if (result.reconciled) audit(latest.user, 'book-order-reconciled', orderId);
+        return [200, { version: 1, ...result }];
+      }
       for (const key of Object.keys(input)) if (!['force', 'reason', 'skipPgCancel'].includes(key)) throw fault(400, 'INVALID_INPUT');
       if (input.force !== undefined && typeof input.force !== 'boolean') throw fault(400, 'INVALID_INPUT');
       if (input.skipPgCancel !== undefined && typeof input.skipPgCancel !== 'boolean') throw fault(400, 'INVALID_INPUT');
-      // 포트원 · 토스 결제는 결제사 취소가 성공해야 환불된다. skipPgCancel은 관리자가 결제사 화면에서 이미 취소했을 때만
-      const result = await books.refundOrder(orderId, { force: input.force === true, reason: input.reason ?? '', skipPgCancel: input.skipPgCancel === true, now: stamp() });
-      if (!result.duplicate) audit(latest.user, result.forced ? 'book-order-refunded-forced' : 'book-order-refunded', orderId);
-      return [200, { version: 1, ...result }];
+      // 포트원 · 토스 결제는 결제사 취소가 확인돼야 환불된다. skipPgCancel은 관리자가 결제사 화면에서 이미 취소했을 때만
+      const result = await books.refundOrder(orderId, { force: input.force === true, reason: input.reason ?? '', skipPgCancel: input.skipPgCancel === true, now: stamp(), actor: 'admin:' + latest.user.id });
+      // 결제사가 취소를 접수만 했으면(비동기) 202: 주문은 PAID 그대로, 내려받기만 잠긴다
+      // 이미 접수된 취소를 다시 확인한 것(duplicate)은 감사 기록을 다시 남기지 않는다
+      if (result.pending) { if (!result.duplicate) audit(latest.user, 'book-order-refund-requested', orderId); }
+      else if (!result.duplicate) audit(latest.user, result.forced ? 'book-order-refunded-forced' : 'book-order-refunded', orderId);
+      return [result.pending ? 202 : 200, { version: 1, ...result }];
     }
     throw fault(404, 'NOT_FOUND', '요청한 주소를 찾을 수 없어요.');
   }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 301,
+  "expectedCount": 302,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2412,6 +2412,14 @@
       "name": "「이 목록으로 바꾸기」를 두 번 눌러도 확인 창은 하나만 뜬다(Fable P2)",
       "group": "업무 백업 1단계 — 범위 적용(Windows 경로)",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S302",
+      "file": "tests/wave3_synk_mockups.test.js",
+      "name": "미리보기 서버: 실사이트 미디어를 git blob에서 읽고 Range 206으로 영상을 준다",
+      "group": "synk.im 시안 미리보기 서버(로컬 공개본 git 사본)",
+      "route": "local",
       "profile": "default"
     }
   ]

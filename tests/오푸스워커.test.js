@@ -839,10 +839,14 @@ test('고정 · 고정된 폴더에 다른 email이나 다른 조직이 다시 �
   }
 });
 
-test('고정 · --resume · SYNK_CLAUDE_NO_ROTATE=1 · --100포함 실행은 고정 파일을 바꾸거나 지우지 않는다', t => {
+test('고정 · --resume · SYNK_CLAUDE_NO_ROTATE=1 · --100포함 실행은 고정을 바꾸거나 지우지 않는다(임대는 --resume · --100포함도 빌리고 반납한다)', t => {
+  const { 고정계정읽기 } = require(워커);
+  const 임대 = require('../tools/lib/계정임대.cjs');
   const 판값 = 판(t, 두계정());
   돌리기(판값, { 계획: {} });
-  const 처음 = fs.readFileSync(고정파일(판값));
+  // 같은 SQLite 파일에 임대 표(account_leases)도 있다 — --resume · --100포함도 임대를 빌리고 반납하므로(P1-5) 파일 바이트가 아니라 고정 행을 견준다.
+  const 처음 = 고정계정읽기(고정파일(판값));
+  assert.ok(처음);
   보드쓰기(판값, [줄('claude-aaa', 'aaa@example.com', 75), 줄('claude-bbb', 'bbb@example.com', 20)]);
 
   const 세션폴더 = path.join(판값.subs, 'accounts', 'claude-bbb', 'projects', 'p');
@@ -851,12 +855,13 @@ test('고정 · --resume · SYNK_CLAUDE_NO_ROTATE=1 · --100포함 실행은 고
   const 재개 = 돌리기(판값, { 계획: {}, 인자: ['--', '--resume', 'sess-7'], 고정유지: true });
   assert.equal(재개.code, 0, 재개.stderr);
   assert.deepEqual(재개.부름.map(c => c.누구), ['claude-bbb']);
-  assert.deepEqual(fs.readFileSync(고정파일(판값)), 처음);
+  assert.deepEqual(고정계정읽기(고정파일(판값)), 처음);
+  assert.deepEqual(임대.임대행읽기(고정파일(판값)), [], '--resume이 임대를 남겼다');
 
   const 끔 = 돌리기(판값, { 계획: { default: 'limit' }, 환경: { SYNK_CLAUDE_NO_ROTATE: '1' }, 고정유지: true });
   assert.equal(끔.code, 3, 끔.stderr);
   assert.deepEqual(끔.부름.map(c => c.누구), ['default']);
-  assert.deepEqual(fs.readFileSync(고정파일(판값)), 처음);
+  assert.deepEqual(고정계정읽기(고정파일(판값)), 처음);
 
   // --100포함은 고정을 따르지 않고(보드 순서), 고정 계정이 한도로 막혀도 지우지 않는다.
   const 포함 = 돌리기(판값, { 계획: { 'claude-bbb': 'limit', 'claude-aaa': 'limit' }, 인자: ['--100포함'], 고정유지: true });
@@ -865,7 +870,46 @@ test('고정 · --resume · SYNK_CLAUDE_NO_ROTATE=1 · --100포함 실행은 고
   assert.ok(!/고정 계정/.test(포함.stderr), 포함.stderr);
   const 포함2 = 돌리기(판값, { 계획: { 'claude-bbb': 'limit', default: 'limit', 'claude-aaa': 'limit' }, 인자: ['--100포함'], 고정유지: true });
   assert.equal(포함2.code, 3, 포함2.stderr);
-  assert.deepEqual(fs.readFileSync(고정파일(판값)), 처음);
+  assert.deepEqual(고정계정읽기(고정파일(판값)), 처음);
+  assert.deepEqual(임대.임대행읽기(고정파일(판값)), [], '--100포함이 임대를 남겼다');
+});
+
+test('임대 P1-5 · --resume · --100포함도 다른 작업이 빌려 쓰는 계정에는 지시문을 보내지 않는다(고정만 건너뛰고 임대는 우회하지 않는다)', t => {
+  const 임대 = require('../tools/lib/계정임대.cjs');
+  const 판값 = 판(t, 두계정());
+  const db = 고정파일(판값);
+  const 세션폴더 = path.join(판값.subs, 'accounts', 'claude-bbb', 'projects', 'p');
+  fs.mkdirSync(세션폴더, { recursive: true });
+  fs.writeFileSync(path.join(세션폴더, 'sess-9.jsonl'), '{}\n');
+  const bbb = { 이름: 'bbb', configDir: path.join(판값.subs, 'accounts', 'claude-bbb') };
+  const 남 = 임대.계정빌리기(db, { 후보목록: [bbb], 작업ID: 'c-1-remote', 슬롯: 1 });
+  assert.ok(남.계정);
+  const 재개 = 돌리기(판값, { 계획: {}, 인자: ['--', '--resume', 'sess-9'], 고정유지: true });
+  assert.equal(재개.code, 1, 재개.stderr);
+  assert.deepEqual(재개.부름, [], '임대 중인 계정으로 --resume을 돌렸다');
+  assert.match(재개.stderr, /계정 bbb 건너뜀 · 다른 원격 작업이 빌려 쓰는 중/);
+  // --100포함도 임대를 지킨다 — bbb를 건너뛰고 빈 계정으로 돈다.
+  const 포함 = 돌리기(판값, { 계획: {}, 인자: ['--100포함'], 고정유지: true });
+  assert.equal(포함.code, 0, 포함.stderr);
+  assert.ok(!포함.부름.some(c => c.누구 === 'claude-bbb'), '임대 중인 계정에 --100포함 지시문을 보냈다');
+  assert.deepEqual(임대.임대행읽기(db).map(r => r.job_id), ['c-1-remote']);
+  임대.임대반납(db, 남.열쇠, 남.leaseId);
+  // SYNK_OPUS_NO_LEASE=1(시험 전용)만 임대를 보지 않는다.
+  const 남2 = 임대.계정빌리기(db, { 후보목록: [bbb], 작업ID: 'c-2-remote', 슬롯: 2 });
+  const 무임대 = 돌리기(판값, { 계획: {}, 인자: ['--', '--resume', 'sess-9'], 환경: { SYNK_OPUS_NO_LEASE: '1' }, 고정유지: true });
+  assert.equal(무임대.code, 0, 무임대.stderr);
+  임대.임대반납(db, 남2.열쇠, 남2.leaseId);
+});
+
+test('임대 P1-5 · 임대 장부를 열지 못하면 임대 없이 돌지 않고 종료 1로 멈춘다(fail-closed)', t => {
+  const 판값 = 판(t, 두계정());
+  // 장부 자리에 폴더를 두어 SQLite가 열리지 않게 한다.
+  fs.rmSync(고정파일(판값), { force: true, recursive: true });
+  fs.mkdirSync(고정파일(판값));
+  const r = 돌리기(판값, { 계획: {}, 고정유지: true });
+  assert.equal(r.code, 1, r.stderr);
+  assert.deepEqual(r.부름, [], '임대 장부 없이 지시문을 보냈다');
+  assert.match(r.stderr, /계정 임대 장부를 쓰지 못해 .* 임대 없이 돌지 않는다/);
 });
 
 test('고정 · 고정계정지우기는 디스크의 고정이 이미 다른 계정으로 바뀌었으면 지우지 않는다 · 고정파일경로', t => {

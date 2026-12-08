@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "송년회 끝에 똑같이 나누자는데, 몽글은 술을 한 방울도 안 마셨거든요.",
+ "dur": 3.391,
+ "words": [
+  {
+   "text": "송년회",
+   "start": 0.02,
+   "end": 0.294
+  },
+  {
+   "text": "끝에",
+   "start": 0.33,
+   "end": 0.497
+  },
+  {
+   "text": "똑같이",
+   "start": 0.556,
+   "end": 0.842
+  },
+  {
+   "text": "나누자는데,",
+   "start": 0.877,
+   "end": 1.366
+  },
+  {
+   "text": "몽글은",
+   "start": 1.688,
+   "end": 1.986
+  },
+  {
+   "text": "술을",
+   "start": 2.021,
+   "end": 2.188
+  },
+  {
+   "text": "한",
+   "start": 2.224,
+   "end": 2.307
+  },
+  {
+   "text": "방울도",
+   "start": 2.343,
+   "end": 2.581
+  },
+  {
+   "text": "안",
+   "start": 2.64,
+   "end": 2.689
+  },
+  {
+   "text": "마셨거든요.",
+   "start": 2.736,
+   "end": 3.391
+  }
+ ],
+ "source": {
+  "key": "f72c26bd9fd7df172f0bed07a4b069d8",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 168
+ }
+}

@@ -2,12 +2,25 @@
 // - 위쪽은 DOM 없이 도는 순수 함수(app.test.js가 node에서 바로 부른다), 맨 아래 boot()만 브라우저에서 돈다.
 // - 금액은 서버 원장만 믿는다. 주문 요청에 가격 · 금액 칸을 보내지 않고, PG 결제창에 넘기는 금액도 서버 응답의 값이다.
 // - 서버에 닿지 못하면 정가로 화면은 그대로 돌고, 주문 단계에서만 오류와 다시 시도를 보인다. 결제 완료를 지어내지 않는다.
+// - 한 벌의 스크립트가 세 언어판(ko /ai/book/ · en /ai/book/en/ · mn /ai/book/mn/)을 맡는다. 브라우저에서는 <html lang>에 맞는
+//   문구 묶음(copy_en.mjs · copy_mn.mjs)을 불러 useLocale로 바꾸고, node(시험 · 빌드)는 useLocale을 직접 부른다. 기본은 한국어판.
 // 서버 계약: workspace.synk.im /api/store/* (docs/마케팅/온라인마케팅지도/engagement/company/book-store-routes.mjs)
-import { COPY, UI, KEEP } from './copy.mjs';
+import * as KO from './copy.mjs';
+
+/** 지금 언어판의 문구 · 설정(live binding). useLocale만 바꾼다. */
+export let COPY, UI, KEEP, LOCALE, BOOK_ID;
+/** 언어판 문구 묶음 { COPY, UI, KEEP, LOCALE }으로 바꾼다. */
+export function useLocale(pack) {
+  if (!pack || !pack.COPY || !pack.UI || !pack.LOCALE) throw new Error('useLocale: COPY · UI · LOCALE이 모두 있어야 한다');
+  COPY = pack.COPY; UI = pack.UI; KEEP = pack.KEEP || []; LOCALE = pack.LOCALE; BOOK_ID = LOCALE.bookId;
+  return LOCALE;
+}
+useLocale(KO);
+/** <html lang> → 문구 묶음(같은 폴더의 공용 파일. 빌드가 ?v= 지문을 붙인다) */
+export const LOCALE_PACKS = Object.freeze({ en: './copy_en.mjs', mn: './copy_mn.mjs' });
 
 export const DEFAULT_API = 'https://workspace.synk.im';
 export const CONSENT_VERSION = '2026-12-v1';
-export const BOOK_ID = 'ai-manual-v1';
 export const PORTONE_SDK = 'https://cdn.portone.io/v2/browser-sdk.js';
 export const TOSS_SDK = 'https://js.tosspayments.com/v2/standard';
 export const MODES = Object.freeze({ live: 'pg_live', preorder: 'preorder_ready' });
@@ -20,9 +33,15 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 /** 화면에 그릴 글: 이스케이프한 뒤 KEEP 말의 띄어쓰기만 &nbsp;로 묶는다(글자는 그대로). */
 export const rich = (s) => KEEP.reduce((out, w) => out.split(esc(w)).join(esc(w).replace(/ /g, '&nbsp;')), esc(s));
 export const won = (n) => Number(n).toLocaleString('ko-KR') + '원';
+/** 통화별 가격 글: KRW 39,000원 · USD $29 · MNT ₮49,000 (통화를 빼면 지금 언어판 통화) */
+export function formatPrice(amount, currency = LOCALE.currency) {
+  if (currency === 'USD') return '$' + Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  if (currency === 'MNT') return '₮' + Number(amount).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  return won(amount);
+}
 /** 공급가액 = round(가격 / 1.1), 부가세 = 나머지(서버 원장 BOOK_CATALOG와 같은 셈) */
 export const split = (price) => { const supply = Math.round(price / 1.1); return { supply, vat: price - supply }; };
-export const payLabel = (price, mode) => (mode === MODES.live ? COPY.payLive : COPY.payPreorder).replace('{금액}', won(price));
+export const payLabel = (price, mode) => (mode === MODES.live ? COPY.payLive : COPY.payPreorder).replace('{금액}', formatPrice(price));
 export const planOf = (productId) => COPY.plans.find((p) => p.productId === productId) || COPY.plans[0];
 export const methodName = (v) => (COPY.methods.find((m) => m.v === v) || {}).name || '';
 
@@ -48,6 +67,96 @@ export function returnUrl(pageUrl, { search = '', hostname = '' } = {}, params =
   return u.toString();
 }
 
+/** 언어 전환 링크(.b-lang a)에 로컬 ?api=를 이어 붙인다 — 로컬에서 KR ↔ EN ↔ MN을 오가도 시험 서버 지정이 남게.
+ *  localhost · 127.0.0.1에서, http: · https: 주소인 api 쿼리가 있을 때만 붙인다. 공개 주소(synk.im)에서는 절대 붙이지 않는다.
+ *  고친 링크 수를 돌려준다. */
+export function preserveLocalApiOnLangLinks(doc, { search = '', hostname = '' } = {}) {
+  if (!doc || !LOCAL_HOST.test(hostname)) return 0;
+  const api = new URLSearchParams(search).get('api');
+  if (!api) return 0;
+  try { const u = new URL(api); if (u.protocol !== 'http:' && u.protocol !== 'https:') return 0; } catch { return 0; }
+  let n = 0;
+  for (const a of doc.querySelectorAll('.b-lang a[href]')) {
+    const href = a.getAttribute('href');
+    if (!href || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(href)) continue; // 바깥 주소는 건드리지 않는다
+    const [rest, hash = ''] = href.split('#');
+    const [path, query = ''] = rest.split('?');
+    const q = new URLSearchParams(query);
+    q.set('api', api);
+    a.setAttribute('href', `${path}?${q.toString()}${hash ? `#${hash}` : ''}`);
+    n++;
+  }
+  return n;
+}
+
+/* ---------- 언어판 문구 묶음을 못 불러왔을 때 ---------- */
+/** 언어판(en · mn) 문구 묶음 적재 실패 안내 — 문구 파일을 못 불렀으니 여기 고정해 둔다. */
+export const LOCALE_LOAD_FAIL = Object.freeze({
+  en: Object.freeze({ text: 'Could not load checkout module. Please reload the page.', reload: 'Reload' }),
+  mn: Object.freeze({ text: 'Төлбөрийн модулийг ачаалж чадсангүй. Хуудсыг дахин ачаална уу.', reload: 'Дахин ачаалах' }),
+});
+
+/**
+ * en · mn 페이지에서 문구 묶음을 못 불러왔을 때: boot() 대신 이것만 돈다.
+ *  - 결제 시트 열기 · 닫기만 잇고, 폼(.ck)을 data-locked="1"로 잠가 모든 입력 · 결제 단추(.ck-pay)를 막는다.
+ *  - .ck-alert에 그 언어 고정 안내와 「Reload / Дахин ачаалах」(location.reload)만 연다.
+ *  - 가격 · 합계 · 결제 단추 글은 HTML에 그려진 그 언어판 값을 그대로 둔다(한국어 39,000원으로 덮지 않는다). 주문도 보내지 않는다.
+ */
+export function lockLocaleLoadFailure(lang, doc = globalThis.document, reload = () => globalThis.location.reload()) {
+  const msg = LOCALE_LOAD_FAIL[lang] || LOCALE_LOAD_FAIL.en;
+  const html = doc.documentElement;
+  const sheet = doc.querySelector('#checkout');
+  const form = doc.querySelector('.ck');
+  const alertBox = doc.querySelector('.ck-alert');
+  const reloadBtn = doc.querySelector('[data-qa=retry]');
+  html.dataset.localeError = '1';
+  if (form) {
+    form.dataset.locked = '1';
+    for (const el of form.querySelectorAll('input,button,select,textarea')) el.disabled = true;
+    form.addEventListener('submit', (e) => e.preventDefault()); // 혹시 제출돼도 주문을 보내지 않는다
+  }
+  for (const b of doc.querySelectorAll('.ck-pay')) { b.disabled = true; b.setAttribute('aria-disabled', 'true'); }
+  if (alertBox) {
+    alertBox.hidden = false;
+    const t = doc.querySelector('[data-qa=alert-text]');
+    if (t) t.textContent = msg.text;
+  }
+  if (reloadBtn) {
+    reloadBtn.textContent = msg.reload;
+    reloadBtn.hidden = false;
+    reloadBtn.disabled = false;
+    reloadBtn.addEventListener('click', (e) => { e.preventDefault(); reload(); });
+  }
+  // 시트 열기 · 닫기 최소 동작(안내를 볼 수 있게)
+  const open = () => { if (!sheet) return; html.dataset.sheet = '1'; sheet.inert = false; sheet.removeAttribute('inert'); reloadBtn?.focus?.({ preventScroll: true }); };
+  const close = () => { if (!sheet || html.dataset.sheet !== '1') return; html.dataset.sheet = '0'; sheet.inert = true; sheet.setAttribute('inert', ''); };
+  for (const b of doc.querySelectorAll('[data-open-checkout]')) b.addEventListener('click', (e) => { e.preventDefault(); open(); });
+  for (const b of doc.querySelectorAll('[data-close-checkout]')) b.addEventListener('click', close);
+  doc.addEventListener('keydown', (e) => { if (e.key === 'Escape' && html.dataset.sheet === '1') { e.preventDefault(); close(); } });
+  return { lang: msg === LOCALE_LOAD_FAIL[lang] ? lang : 'en', text: msg.text, reload: msg.reload };
+}
+
+/**
+ * 페이지 시작. <html lang>에 맞는 문구 묶음을 불러 바꾼 뒤 start()(= boot)를 부른다.
+ * en · mn에서 묶음을 못 불러오거나 묶음이 깨졌으면 start()를 절대 부르지 않고 onFail(lang, err)만 부른다
+ * (한국어 기본값 — ai-manual-v1 · KRW · 39,000원 — 으로 영문 · 몽골어 화면을 덮거나 한국어 주문을 보내지 않게). 'boot' | 'locked'를 돌려준다.
+ */
+export async function startPage({ lang, importPack, start, onFail }) {
+  const pack = LOCALE_PACKS[lang];
+  if (pack) {
+    try {
+      const mod = await importPack(pack);
+      if (mod?.LOCALE?.lang !== lang) throw new Error(`문구 묶음 언어(${mod?.LOCALE?.lang})가 페이지(${lang})와 다르다`);
+      useLocale(mod);
+    } catch (err) {
+      onFail(lang, err);
+      return 'locked';
+    }
+  }
+  start();
+  return 'boot';
+}
+
 /* ---------- 입력 검사 ---------- */
 export const validEmail = (s) => { const v = String(s ?? '').trim(); return v.length > 0 && v.length <= 100 && EMAIL.test(v) && v.split('@')[0].length <= 64; };
 export const cleanProofNo = (s) => String(s ?? '').replace(/\s+/g, '');
@@ -55,7 +164,7 @@ export const cleanProofNo = (s) => String(s ?? '').replace(/\s+/g, '');
 export function validate(state) {
   const errors = {};
   if (!validEmail(state.email)) errors.email = UI.errEmail;
-  if (state.proof !== 'none') {
+  if (LOCALE.showProof && state.proof !== 'none') {
     const no = cleanProofNo(state.proofNo);
     if (no.length > 32 || !/^[0-9-]*$/.test(no)) errors.proof = UI.errProof;
   }
@@ -65,12 +174,13 @@ export function validate(state) {
 
 /** 주문 요청 본문. 금액 · 가격 칸은 절대 넣지 않는다(서버가 원장으로 정한다). */
 export function orderBody(state, requestId) {
+  const proof = LOCALE.showProof ? state.proof : 'none'; // 증빙(현금영수증 · 지출증빙)은 한국어판만
   return {
     productId: planOf(state.productId).productId,
     paymentMethod: state.method,
     email: String(state.email).trim(),
-    receiptType: state.proof,
-    receiptNumber: state.proof === 'none' ? '' : cleanProofNo(state.proofNo),
+    receiptType: proof,
+    receiptNumber: proof === 'none' ? '' : cleanProofNo(state.proofNo),
     consentAccepted: true,
     consentVersion: CONSENT_VERSION,
     source: 'web',
@@ -87,13 +197,18 @@ export function newRequestId(cryptoImpl = globalThis.crypto) {
 }
 
 /* ---------- 서버 응답 읽기 ---------- */
-/** GET /api/store/books → { mode, pg, prices: { productId: { price, supplyPrice, vat } } } */
+/** GET /api/store/books → { mode, pg, prices: { productId: { price, supplyPrice, vat } } }
+ *  지금 언어판의 책(LOCALE.bookId)만 본다. 국내 PG(포트원 · 토스)는 원화만 받으므로, 원화가 아닌 판은 서버가 pg_live여도
+ *  preorder_ready(예약 접수)로 둔다(서버 book-store.mjs와 같은 규칙). 통화가 언어판과 다른 가격은 받지 않는다. */
 export function parseCatalog(json) {
   const out = { mode: MODES.preorder, pg: null, prices: {} };
   if (!json || typeof json !== 'object') return out;
   if (json.mode === MODES.live || json.mode === MODES.preorder) out.mode = json.mode;
   if (json.pg && typeof json.pg === 'object') out.pg = json.pg;
   const book = (Array.isArray(json.books) ? json.books : []).find((b) => b && b.bookId === BOOK_ID);
+  const currency = book && typeof book.currency === 'string' ? book.currency : LOCALE.currency;
+  if (currency !== 'KRW' || LOCALE.currency !== 'KRW') out.mode = MODES.preorder;
+  if (currency !== LOCALE.currency) return out;
   for (const p of (book && Array.isArray(book.plans) ? book.plans : [])) {
     if (!COPY.plans.some((c) => c.productId === p.productId)) continue;
     if (!Number.isSafeInteger(p.price) || p.price <= 0) continue;
@@ -126,7 +241,7 @@ export function errorText(err) {
   if (err.kind === 'pg-init') return UI.errPgInit;
   if (err.kind === 'pg' && err.code === 'PAY_PROCESS_CANCELED') return UI.errPgCanceled;
   if (err.kind === 'pg') return err.message && err.message !== 'pg' ? `${UI.errPg} (${err.message})` : UI.errPg;
-  if (err.kind === 'server' && err.message && /[가-힣]/.test(err.message)) return err.message;
+  if (err.kind === 'server' && LOCALE.lang === 'ko' && err.message && /[가-힣]/.test(err.message)) return err.message;
   return UI.errServer;
 }
 
@@ -270,6 +385,8 @@ export async function runCheckout(state, deps) {
   if (!made.orderId || !ORDER_ID.test(made.orderId)) throw new StoreError('server', { retryable: true });
   const extra = { email: body.email, method: body.paymentMethod, receiptToken: made.receiptToken };
   const amount = Number.isSafeInteger(made.order.amount) ? made.order.amount : made.payment?.amount;
+  // 원화가 아닌 판은 국내 PG 결제창을 열지 않는다(서버가 pg_live를 돌려줘도 결제로 넘기지 않는다)
+  if (LOCALE.currency !== 'KRW' && made.mode === MODES.live) throw new StoreError('server', { retryable: false });
   if (state.expect && (made.mode !== state.expect.mode || (Number.isSafeInteger(amount) && amount !== state.expect.amount))) {
     return { kind: 'changed', orderId: made.orderId, productId: made.order.productId || body.productId, mode: made.mode, amount, order: made.order };
   }
@@ -387,7 +504,7 @@ export function reservedHTML({ orderId, order = {}, email = '' }) {
   </div>
   <dl class="rc-rows">
     ${row(UI.plan, esc(order.planName || plan.name))}
-    ${row(UI.price, esc(won(amount)), 'rc-total', 'reserved-price')}
+    ${row(UI.price, esc(formatPrice(amount)), 'rc-total', 'reserved-price')}
     ${email ? row(UI.mail, esc(email), '', 'reserved-email') : ''}
   </dl>
   <button type="button" class="rc-back" data-qa="back">${esc(UI.back)}</button>`;
@@ -416,9 +533,9 @@ export function paidHTML({ orderId, order = {}, accessCode, email = '', method =
     ${row(UI.orderNo, `<span class="mono">${esc(orderId)}</span>`, '', 'order-id')}
     ${row(UI.plan, esc(order.planName || plan.name))}
     ${method ? row(UI.method, esc(methodName(order.paymentMethod || method))) : ''}
-    ${row(UI.supply, `<span class="num">${esc(won(supply))}</span>`)}
-    ${row(UI.vat, `<span class="num">${esc(won(vat))}</span>`)}
-    ${row(UI.paidAmount, esc(won(amount)), 'rc-total', 'paid-amount')}
+    ${LOCALE.showTaxSplit ? row(UI.supply, `<span class="num">${esc(formatPrice(supply))}</span>`) : ''}
+    ${LOCALE.showTaxSplit ? row(UI.vat, `<span class="num">${esc(formatPrice(vat))}</span>`) : ''}
+    ${row(UI.paidAmount, esc(formatPrice(amount)), 'rc-total', 'paid-amount')}
     ${email ? row(UI.mail, esc(email)) : ''}
   </dl>
   <div class="rc-get">
@@ -470,7 +587,7 @@ function boot() {
   const deps = { client, storage, pageUrl, loadPortOne: () => loadScript(PORTONE_SDK, 'PortOne'), loadToss: () => loadScript(TOSS_SDK, 'TossPayments') };
 
   const prices = Object.fromEntries(COPY.plans.map((p) => { const s = split(p.price); return [p.productId, { price: p.price, supplyPrice: s.supply, vat: s.vat }]; }));
-  const state = { productId: COPY.plans[0].productId, method: COPY.methods[0].v, proof: COPY.proofs[0].v, email: '', proofNo: '', agree: false, requestId: null, reqKey: '' };
+  const state = { productId: COPY.plans[0].productId, method: COPY.methods[0].v, proof: LOCALE.showProof ? COPY.proofs[0].v : 'none', email: '', proofNo: '', agree: false, requestId: null, reqKey: '' };
   let mode = MODES.preorder;
   let busy = false;
   let catalogReady = false; // 서버 가격 · 방식을 받기 전(또는 닿지 않음을 알기 전)에는 결제 단추를 막는다
@@ -487,15 +604,16 @@ function boot() {
   }
   function paint() {
     const p = prices[state.productId];
-    $('[data-qa=supply]').textContent = won(p.supplyPrice);
-    $('[data-qa=vat]').textContent = won(p.vat);
-    $('[data-qa=price]').textContent = won(p.price);
+    const supplyEl = $('[data-qa=supply]'), vatEl = $('[data-qa=vat]'); // 공급가액 · 부가세 줄은 한국어판만 있다
+    if (supplyEl) supplyEl.textContent = formatPrice(p.supplyPrice);
+    if (vatEl) vatEl.textContent = formatPrice(p.vat);
+    $('[data-qa=price]').textContent = formatPrice(p.price);
     if (!busy) $('[data-qa=pay-label]').textContent = catalogReady ? payLabel(p.price, mode) : UI.priceChecking;
     $$('[data-qa=opt]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === state.productId)));
     $$('[data-qa=method]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === state.method)));
     $$('[data-qa=proof]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === state.proof)));
     proofIn.hidden = state.proof === 'none';
-    for (const [id, v] of Object.entries(prices)) $$(`[data-price="${id}"]`).forEach((el) => { el.textContent = won(v.price); });
+    for (const [id, v] of Object.entries(prices)) $$(`[data-price="${id}"]`).forEach((el) => { el.textContent = formatPrice(v.price); });
     syncPay();
   }
   function showErrors(errors) {
@@ -604,7 +722,7 @@ function boot() {
     if (!saved || typeof saved !== 'object') return;
     if (COPY.plans.some((p) => p.productId === saved.productId)) state.productId = saved.productId;
     if (COPY.methods.some((m) => m.v === saved.paymentMethod)) state.method = saved.paymentMethod;
-    if (COPY.proofs.some((m) => m.v === saved.receiptType)) state.proof = saved.receiptType;
+    if (LOCALE.showProof && COPY.proofs.some((m) => m.v === saved.receiptType)) state.proof = saved.receiptType;
     if (typeof saved.email === 'string') { state.email = saved.email; emailIn.value = saved.email; }
     state.proofNo = state.proof === 'none' ? '' : String(saved.receiptNumber || ''); proofIn.value = state.proofNo;
     paint();
@@ -761,4 +879,15 @@ function boot() {
   html.dataset.ready = '1';
 }
 
-if (typeof window !== 'undefined' && typeof document !== 'undefined') boot();
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  // 로컬 시험(?api=)이면 언어 전환 링크도 같은 시험 서버를 이어 간다(공개 주소에선 아무것도 안 붙인다)
+  preserveLocalApiOnLangLinks(document, { search: location.search, hostname: location.hostname });
+  // en · mn 페이지: 그 언어 문구 묶음을 먼저 불러 바꾼 뒤 시작한다.
+  // 못 불러오면 boot()를 돌리지 않고 결제를 잠근다 — 한국어 기본값(원화 · 한국어 주문)으로 떨어지지 않게.
+  await startPage({
+    lang: document.documentElement.lang,
+    importPack: (p) => import(p),
+    start: boot,
+    onFail: (lang, err) => { console.warn('[synk-book] 언어판 문구를 불러오지 못해 결제를 잠급니다', err); lockLocaleLoadFailure(lang); },
+  });
+}

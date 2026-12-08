@@ -108,7 +108,7 @@ test('the first step’s screen shows the same picture whole, never past 1.47× 
   assert.ok(css.includes('.sx-q-ex{left:var(--q-pad);bottom:0;display:flex;flex-direction:column;gap:10px;margin:0;height:min(50%,440px,calc(100% - 330px))}'),'the example is capped');
   {const [w,h]=webpSize(readFileSync(new URL('assets/request/still-opalin.webp',appDir)));assert.ok(h*1.47>=440*2&&w*1.47>=440*9/16*2,`still-opalin: ${w}×${h} covers the 440px box at pixel ratio 2`);}
   // 갈래 카드 그림: 회사만 남긴 작품(도담중공업), 나머지는 모델 예시 장면(11-26 결정). 카드는 판(520px)의 반 폭 아래라 화소비 2에서도 원본 폭 안이다.
-  for(const [id,file] of [['product','model-scene-f01'],['place','model-scene-f08'],['app','model-scene-m04']]){
+  for(const [id,file] of [['product','model-scene-f09'],['place','model-scene-f08'],['app','model-scene-m07']]){
     assert.ok(css.includes(`.sx-row[data-id=${id}]::before{background-image:url('./assets/request/${file}.webp');`),id);
     const [w]=webpSize(readFileSync(new URL(`assets/request/${file}.webp`,appDir)));assert.ok(w*1.47>=260*2,`${file}: ${w}px wide`);
   }

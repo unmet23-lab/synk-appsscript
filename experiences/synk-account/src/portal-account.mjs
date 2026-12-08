@@ -21,6 +21,12 @@ const MESSAGES = Object.freeze({
   DELETION_NOT_CANCELLABLE: '이미 처리하기 시작해 삭제 요청을 취소할 수 없어요. hello@synk.im으로 알려 주세요.',
   REQUEST_NOT_FOUND: '취소할 삭제 요청을 찾지 못했어요. 화면을 새로 불러왔어요.',
   SESSION_NOT_FOUND: '이미 끝난 로그인이에요. 목록을 새로 불러왔어요.',
+  CODE_EMPTY: '이용권 코드를 입력해 주세요.',
+  CODE_INVALID: '입력하신 코드를 찾지 못했어요. 글자를 다시 확인해 주세요.',
+  CODE_EXPIRED: '만료된 이용권 코드예요.',
+  CODE_REVOKED: '취소된 이용권 코드예요.',
+  CODE_EXHAUSTED: '이미 사용 횟수가 모두 소진된 코드예요.',
+  RATE_LIMITED: '잘못된 시도가 많아 잠시 제한됐어요. 10분 뒤 다시 시도해 주세요.',
 });
 const errorText = error => MESSAGES[error?.code] || (/[가-힣]/.test(error?.message || '') ? error.message : '처리하지 못했어요. 잠시 뒤 다시 해 주세요.');
 // A reply that says nothing about the change itself (the service or the connection is down, or the account client's catch-all
@@ -32,7 +38,7 @@ const momentText = value => { const time = Date.parse(value || '');return Number
 
 export function createPortalAccount({ client, user, guard, notice, logout, preview = false, confirm = defaultConfirm, randomId = () => crypto.randomUUID() }) {
   const doc = document, profileRoot = doc.getElementById('account-profile'), root = doc.getElementById('account');
-  let data = null, ended = false, epoch = 0, pendingFocus = null, editingName = false, nameDraft = '', allSessions = false, deleteRequestId = null, summary = null, summaryState = 'idle';
+  let data = null, ended = false, epoch = 0, pendingFocus = null, editingName = false, nameDraft = '', codeDraft = '', allSessions = false, deleteRequestId = null, summary = null, summaryState = 'idle';
   const busy = new Set();
   // The last failed change: its control's key and words, drawn under that row until the next change starts (11-12, Fable F3).
   let rowError = null;
@@ -184,10 +190,56 @@ export function createPortalAccount({ client, user, guard, notice, logout, previ
   }
   function rightsBlock() {
     const rows = (data?.entitlements || []).filter(Boolean);
-    if (!rows.length) return null;
-    const product = value => ({ platform: 'SYNK 플랫폼', world: 'SYNK WORLD', messenger: 'SYNK Workspace' })[value] || 'SYNK';
-    return h('section', { className: 'account-block', 'aria-labelledby': 'rights-heading' }, sectionHead('rights-heading', '이용 권한'),
-      h('ul', { className: 'rows' }, rows.map(row => h('li', { className: 'row' }, rowMain(product(row.product)), dayText(row.valid_until) ? h('span', { className: 'row-value plain' }, `${dayText(row.valid_until)}까지`) : null))));
+    const deleting = data?.account?.status === 'deletion-requested';
+    const capabilityLabel = row => {
+      const map = {
+        'solio.beta': 'SYNK SOLIO 베타', 'solio.vip': 'SYNK SOLIO VIP',
+        'practice.plus': '나의 서울 드라마 연습 더하기', 'world.vip': '나의 서울 드라마 VIP',
+        'mongle.beta': '몽글의 하루 베타', 'mongle.vip': '몽글의 하루 VIP',
+        'path.beta': 'SYNK PATH 베타', 'path.vip': 'SYNK PATH VIP',
+      };
+      if (row.key && map[row.key]) return map[row.key];
+      if (row.capability && map[row.capability]) return map[row.capability];
+      return ({ platform: 'SYNK 플랫폼', world: '나의 서울 드라마', messenger: 'SYNK Workspace' })[row.product] || 'SYNK';
+    };
+    const items = rows.map(row => h('li', { className: 'row' },
+      rowMain(capabilityLabel(row)),
+      dayText(row.valid_until) ? h('span', { className: 'row-value plain' }, `${dayText(row.valid_until)}까지`) : null));
+    if (typeof client.redeemAccessCode === 'function') {
+      const redeemRow = h('li', { className: 'row' },
+        rowMain('이용권 코드 등록', '안내받은 베타나 VIP 이용권 코드를 입력하면 계정에 바로 적용돼요.'),
+        h('form', {
+          className: 'profile-name-form access-code-form',
+          onsubmit: event => {
+            event.preventDefault();
+            const raw = (doc.getElementById('access-code-input')?.value ?? codeDraft).trim();
+            if (!raw) { rowError = { key: 'redeem-code', text: MESSAGES.CODE_EMPTY, said: false }; dropSuccess(); render(); return; }
+            void act('redeem-code', async () => {
+              const res = await client.redeemAccessCode(raw);
+              live();
+              codeDraft = '';
+              notice(res?.alreadyRedeemed
+                ? '이미 이 계정에 등록된 이용권 코드예요.'
+                : '이용권 코드가 등록됐어요. 계정에 새 이용 권한이 적용됐어요.', false, false, 'success');
+            }, { failed: '이용권 코드를 등록하지 못했어요. 잠시 뒤 다시 시도해 주세요.' });
+          },
+        },
+        h('label', { className: 'visually-hidden', for: 'access-code-input' }, '이용권 코드'),
+        h('input', {
+          id: 'access-code-input', value: codeDraft, maxlength: 40, autocomplete: 'off', spellcheck: false,
+          placeholder: '예: SLIO-K2-ABCD-EFGH-JKLM-2345', disabled: deleting || preview || busy.has('redeem-code'),
+          oninput: event => { codeDraft = event.target.value; },
+        }),
+        h('button', {
+          className: 'sb-btn compact', type: 'submit', 'data-key': 'redeem-code',
+          disabled: deleting || preview || busy.has('redeem-code'),
+        }, busy.has('redeem-code') ? '등록 중…' : '코드 등록')));
+      items.push(redeemRow);
+    }
+    if (!items.length) return null;
+    return h('section', { className: 'account-block', 'aria-labelledby': 'rights-heading' },
+      sectionHead('rights-heading', '이용 권한'),
+      h('ul', { className: 'rows' }, ...items));
   }
   function dataBlock() {
     const account = data?.account || {}, deleting = account.status === 'deletion-requested', deletion = pendingDeletion(data);

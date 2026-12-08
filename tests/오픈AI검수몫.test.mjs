@@ -1,4 +1,4 @@
-/* 오픈AI키 — 용도 「검수」(GPT 구독 몫이 다 찬 날의 GPT 검수, 2026-12-02 판의 장 261202-전체-gpt-review-api).
+/* 오픈AI키 — 용도 「검수」(GPT 구독 몫이 다 찬 날의 GPT 검수, 2026-12-02 판의 장 261202-ALL-gpt-review-api).
  * 허용 목록 · 조직별 31일 · 하루 상한 · 장부 예약 · 잠금 · 크레딧 바닥 · 오류 가리기 · 바탕 모드 물어 받기를 본다.
  * 가짜 서버(SYNK_OPENAI_BASE) · 임시 키 목록(SYNK_OPENAI_KEYLIST) · 임시 허용 목록과 장부(SYNK_OPENAI_REVIEW_BUDGET · _LEDGER)만 쓴다 —
  * 실제 API와 ~/SYNK_보안은 건드리지 않는다. 키 값은 모두 지어낸 시험 값이다. */

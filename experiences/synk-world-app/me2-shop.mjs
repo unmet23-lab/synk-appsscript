@@ -16,10 +16,10 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),lerp=(a,b,k)=>a+(b-a)*k,pad2=n=>String(n).padStart(2,'0');
 const LOCALE={ko:'ko-KR',en:'en-US',mn:'mn-MN'};
 const HANGER_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.2a1.9 1.9 0 1 1 1.9 1.9c-.9 0-1.9.7-1.9 1.6v.6m0 0L3.6 15.6a1 1 0 0 0 .6 1.9h15.6a1 1 0 0 0 .6-1.9Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const SEAL='<svg viewBox="0 0 44 44"><defs><path id="m2s-seal-ring" d="M22 22m-15.2 0a15.2 15.2 0 1 1 30.4 0a15.2 15.2 0 1 1-30.4 0"/></defs><circle cx="22" cy="22" r="21.4" fill="#EFE6D6"/><circle cx="22" cy="22" r="20.4" fill="none" stroke="rgba(110,85,50,.3)" stroke-width=".6"/><text font-size="4.4" letter-spacing=".9" fill="#6E5A3E" font-family="ui-monospace, monospace"><textPath href="#m2s-seal-ring">SYNK WORLD · CAMPUS · SYNK WORLD · CAMPUS ·</textPath></text><g transform="translate(15.5 15) scale(.55)"><path d="M12 6.2a1.9 1.9 0 1 1 1.9 1.9c-.9 0-1.9.7-1.9 1.6v.6m0 0L3.6 15.6a1 1 0 0 0 .6 1.9h15.6a1 1 0 0 0 .6-1.9Z" fill="none" stroke="#3A3833" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
+const SEAL='<svg viewBox="0 0 44 44"><defs><path id="m2s-seal-ring" d="M22 22m-15.2 0a15.2 15.2 0 1 1 30.4 0a15.2 15.2 0 1 1-30.4 0"/></defs><circle cx="22" cy="22" r="21.4" fill="#EFE6D6"/><circle cx="22" cy="22" r="20.4" fill="none" stroke="rgba(110,85,50,.3)" stroke-width=".6"/><text font-size="4.4" letter-spacing="1.24" fill="#6E5A3E" font-family="ui-monospace, monospace"><textPath href="#m2s-seal-ring">MY SEOUL DRAMA · CAMPUS ·</textPath></text><g transform="translate(15.5 15) scale(.55)"><path d="M12 6.2a1.9 1.9 0 1 1 1.9 1.9c-.9 0-1.9.7-1.9 1.6v.6m0 0L3.6 15.6a1 1 0 0 0 .6 1.9h15.6a1 1 0 0 0 .6-1.9Z" fill="none" stroke="#3A3833" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
 
 // 상자 테이프의 가게 글자 — 윗면(원근으로 눌린 쪽)과 앞면 두 토막. 글자는 반투명 · 곱하기로 테이프에 찍힌 것처럼(11-06)
-const TAPE='<i class="m2s-parcel-tape" aria-hidden="true"><b><span>SYNK WORLD · SYNK WORLD · SYNK WORLD · SYNK WORLD ·</span></b><b><span>SYNK WORLD · SYNK WORLD ·</span></b></i>';
+const TAPE='<i class="m2s-parcel-tape" aria-hidden="true"><b><span>MY SEOUL DRAMA · MY SEOUL DRAMA · MY SEOUL DRAMA ·</span></b><b><span>MY SEOUL DRAMA · MY SEOUL DRAMA ·</span></b></i>';
 
 export {shopItemsFor,shopEntry};
 
@@ -66,7 +66,7 @@ export function createMe2Shop({doc=globalThis.document,win=globalThis,lang=()=> 
  function shellHtml(){
   const n=items.length;
   return `<div class="m2s" data-ready="no" data-mode="" lang="${L()}">
- <header class="m2s-top"><p class="m2s-mark"><span>SYNK WORLD</span><span>${esc(t('shop'))}</span></p>
+ <header class="m2s-top"><p class="m2s-mark"><span>MY SEOUL DRAMA</span><span>${esc(t('shop'))}</span></p>
   <button type="button" class="m2s-box" data-act="closet">${HANGER_ICON}<span class="m2s-box-text">${esc(t('closet'))}</span><span class="m2s-box-count" data-count="0"></span></button></header>
  <section class="m2s-floor" aria-label="${esc(t('shop'))}">
   <svg class="m2s-rod" aria-hidden="true" preserveAspectRatio="none"><path class="m2s-rod-shadow" d=""/><path class="m2s-rod-bar" d=""/><path class="m2s-rod-body" d=""/><path class="m2s-rod-shine" d=""/><rect class="m2s-rod-plate" width="10" height="26" rx="2"/><rect class="m2s-rod-plate" width="10" height="26" rx="2"/><circle class="m2s-rod-cap" r="5.5"/><circle class="m2s-rod-cap" r="5.5"/></svg>

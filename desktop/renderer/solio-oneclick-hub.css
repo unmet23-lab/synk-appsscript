@@ -53,6 +53,7 @@ html[data-motion="reduced"] #portal-entry .settings-btn svg{transition:none}
   #portal-entry .orb-stage[data-lobby="todo"][data-seg]{--tc-top:calc(clamp(12px,3.4vh,38px) + 100px)}
   #portal-entry .orb-stage[data-lobby="todo"][data-seg][data-subnav]{--tc-top:calc(clamp(12px,3.4vh,38px) + 182px)}
   #portal-entry .orb-stage[data-seg] .room-oneclick:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 100px)}
+  #portal-entry .orb-stage[data-seg] .room-custom:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 100px)}
   #portal-entry .orb-stage[data-seg] .office-subnav{top:calc(clamp(12px,3.4vh,38px) + 90px)}
   #portal-entry .orb-stage[data-seg] .room-top:not(.room-office):not(.room-todo){top:max(clamp(92px,21vh,196px),calc(clamp(12px,3.4vh,38px) + 96px))}
   #portal-entry .orb-stage[data-seg] .room-office{top:max(clamp(84px,12vh,132px),calc(clamp(12px,3.4vh,38px) + 96px))}
@@ -60,8 +61,16 @@ html[data-motion="reduced"] #portal-entry .settings-btn svg{transition:none}
   #portal-entry .orb-stage[data-seg][data-subnav] .room.room-bizplan{top:calc(clamp(12px,3.4vh,38px) + 130px)}
   /* 두 원클릭 콕핏과 내 PC 진단 곁방은 머리 둘째 줄(젤리 탭)과 하위 탭 줄 아래에서 시작한다 */
   #portal-entry .orb-stage[data-seg][data-subnav] .room-oneclick:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 136px)}
+  #portal-entry .orb-stage[data-seg][data-subnav] .room-custom:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 136px)}
   #portal-entry .orb-stage[data-seg][data-subnav] [data-room="solio-backup"].bak-in-door:not(.room-office):not(.room-todo){top:calc(clamp(12px,3.4vh,38px) + 124px);max-height:calc(100% - clamp(12px,3.4vh,38px) - 148px)}
   #portal-entry .orb-stage[data-seg][data-subnav] .room.room-aside[data-room="pc"]{top:calc(clamp(12px,3.4vh,38px) + 130px);max-height:calc(100% - clamp(12px,3.4vh,38px) - 154px)}
+}
+/* 3축(점검실 | 사무실 | 커스텀, 2026-12-07)이 되어 젤리 탭이 한 칸 길어졌다. 821~960px에서는 젤리 칸 안쪽 여백을 줄이고 「찾기」를 돋보기 하나로 접어
+   첫 줄의 젤리 탭과 오른쪽 단추(찾기 · 커뮤니티 · 알림 · 설정)가 겹치지 않게 한다(실측: 821px에서 사이 40px 이상) */
+@media (min-width:821px) and (max-width:960px){
+  #portal-entry .orb-stage .here .seg button{padding:0 12px}
+  #portal-entry .orb-stage[data-seg] .palette-btn kbd,#portal-entry .orb-stage[data-seg] .palette-btn span{display:none}
+  #portal-entry .orb-stage[data-seg] .palette-btn{padding:0 9px}
 }
 @media (max-width:640px){
   #portal-entry .orb-stage[data-seg] .room-top:not(.room-office):not(.room-todo),#portal-entry .orb-stage[data-seg] .room-office{top:max(clamp(84px,13vh,128px),calc(clamp(12px,3.4vh,38px) + 96px))}
@@ -85,6 +94,8 @@ html[data-motion="reduced"] #portal-entry .settings-btn svg{transition:none}
 #portal-entry .orb-stage .room-oneclick.scrolled{-webkit-mask-image:linear-gradient(transparent 76px,#000 116px);mask-image:linear-gradient(transparent 76px,#000 116px)}
 /* 콕핏 위에서는 머리의 「다음 일」 줄을 내린다(사무실의 일감 확인 탭에 점이 대신 선다) */
 #portal-entry .orb-stage[data-oneclick] .todo-bar{display:none}
+/* 커스텀 목록이 선 동안에도 머리의 「다음 일」 줄을 숨긴다(목록에 일감 확인을 담을 수 있다) */
+#portal-entry .orb-stage[data-custom] .todo-bar{display:none}
 #portal-entry .orb-stage[data-fan] .room-oneclick{visibility:hidden;opacity:0;pointer-events:none}
 #portal-entry .room-oneclick .ck{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);align-items:center;max-width:1240px;min-height:100%;margin:0 auto;
   animation:ck-in .9s cubic-bezier(.16,1,.3,1) both}
@@ -243,6 +254,8 @@ html[data-motion="reduced"] #portal-entry .subnav-tab,html[data-motion="reduced"
 #portal-entry .orb-stage[data-subnav] .room.room-bizplan{top:calc(clamp(12px,3.4vh,38px) + 84px)}
 /* 하위 탭 줄이 선 동안 두 원클릭 콕핏은 그 줄 아래에서 시작한다(하위 탭과 겹치지 않게). 좁은 창은 위 820px 규칙이 더 내린다 */
 #portal-entry .orb-stage[data-subnav] .room-oneclick:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 96px)}
+/* 커스텀 하위 탭 줄이 선 동안 커스텀 목록도 그 줄 아래에서 시작한다 */
+#portal-entry .orb-stage[data-subnav] .room-custom:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 96px)}
 /* 점검실 하위 탭에서 연 내 PC 진단 곁방도 하위 탭 줄 아래에서 시작한다(설계 0절 P1-3) */
 /* 업무 백업 방 안에 엔진 화면이 선 동안(bak-in-door)은 하위 탭 줄 바로 아래에서 시작한다. 엔진 화면이 본체가 받는 위끝(160px) 안에 선다 */
 #portal-entry .orb-stage[data-subnav] [data-room="solio-backup"].bak-in-door:not(.room-office):not(.room-todo){top:calc(clamp(12px,3.4vh,38px) + 82px);max-height:calc(100% - clamp(12px,3.4vh,38px) - 106px)}

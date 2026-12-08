@@ -135,15 +135,19 @@ test('옛 흐름 카드의 차례는 그 프로젝트를 열었을 때 현황이
   assert.equal(staffBoard([legacyProject('a','delivered')],NOW,{legacyTurn:()=>'them'}).done[0].id,'a');
 });
 
-test('머리 띠: 갈 곳 셋과 지금 자리, 알림 숫자는 글 · 숫자로 나눠 그린다',()=>{
+test('머리 띠: 통합 3탭(제작 보드 · 성과 · 매출 · 관리)과 지금 자리, 알림 숫자는 글 · 숫자로 나눠 그린다',()=>{
   const base={mode:'staff',user:{id:'u',name:'김하늘'},live:{unreadCount:4}};
   const home=header(base);
   assert.match(home,/<nav class="staff-nav" aria-label="작업실">/);
   assert.match(home,/data-action="projects" aria-current="page">제작 보드</);
-  assert.match(home,/data-action="brands" >고객 브랜드</);
+  assert.match(home,/data-action="results-board" >성과 · 매출</);
+  assert.match(home,/data-action="admin" >관리</);
   assert.match(home,/data-action="notifications"[^>]*><span>알림<\/span><b class="staff-count">4<\/b>/);
   assert.match(home,/data-action="logout"/);assert.match(home,/class="staff-me"[^>]*>김</);
-  assert.match(header({...base,brands:{}}),/data-action="brands" aria-current="page"/);
+  assert.match(header({...base,board:{}}),/data-action="results-board" aria-current="page"/);
+  assert.match(header({...base,ledger:{}}),/data-action="results-board" aria-current="page"/);
+  assert.match(header({...base,admin:{tab:'crm'}}),/data-action="admin" aria-current="page"/);
+  assert.match(header({...base,brands:{}}),/data-action="admin" aria-current="page"/);
   assert.doesNotMatch(header({...base,project:{id:'p'}}),/aria-current="page"/,'프로젝트 안에서는 어느 갈 곳도 지금 자리가 아니다');
   assert.doesNotMatch(header({mode:'staff',user:null}),/staff-nav|data-action="logout"/,'로그인 전에는 갈 곳 · 로그아웃이 없다');
 });
@@ -151,7 +155,7 @@ test('머리 띠: 갈 곳 셋과 지금 자리, 알림 숫자는 글 · 숫자�
 test('연결: 쉬기 칸 · 단계 탭 · 알림 숫자 · 직원 CSS는 직원 화면에서만',()=>{
   const app=read('app.mjs');
   assert.ok(app.includes("if(action==='intake-sheet'&&s.mode==='staff'){if(!s.staffIntake?.canEdit)return;"),'크루는 쉬기 칸을 열 수 없다');
-  assert.ok(app.includes("if(s.project||s.brands||s.ledger)withLeave(async()=>{resetContext();try{await loadWorkspace();}catch(error){notice(error.message);}openSheet();});else openSheet();"),'다른 화면(프로젝트 · 고객 브랜드 · 운영판)이면 쓰던 글을 물은 뒤 첫 화면으로 돌아가 연다');
+  assert.ok(app.includes("if(s.project||s.brands||s.ledger||s.board||s.admin||s.roster)withLeave(async()=>{resetContext();try{await loadWorkspace();}catch(error){notice(error.message);}openSheet();});else openSheet();"),'다른 화면(프로젝트 · 성과/매출 · 관리)이면 쓰던 글을 물은 뒤 첫 화면으로 돌아가 연다');
   assert.ok(app.includes("if(action==='staff-stage'){s.staffStage=button.dataset.stage||'';render();return;}"));
   assert.ok(app.includes("s.staffIntake=['open','paused'].includes(result?.state)?result:null;s.intakeSheet=false;"),'저장하면 쉬기 칸을 닫는다');
   assert.ok(app.includes('castingCodeSave=null;s.brands=null;s.intakeSheet=false;s.seatsSheet=false;}'),'다른 화면으로 가면 쉬기 칸 · 자리 칸은 닫힌다');

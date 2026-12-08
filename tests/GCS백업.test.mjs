@@ -579,3 +579,228 @@ test('직접실행인가: 링크를 거쳐 띄워도 realpath로 같은 파일�
   try { fs.symlinkSync(path.dirname(진짜), 링크, process.platform === 'win32' ? 'junction' : 'dir'); } catch (e) { t.skip(`링크를 만들 수 없음: ${e.code}`); return; }
   assert.equal(G.직접실행인가(path.join(링크, 'GCS백업.mjs'), 진짜), true);
 });
+
+/* ───────── 2026-12-08 토큰 만료 401 재발 방지 ───────── */
+
+const 시작응답 = (상태 = 200) => (상태 === 200
+  ? { ok: true, status: 200, headers: new Headers({ location: 'https://storage.googleapis.com/upload/x?upload_id=1' }) }
+  : { ok: false, status: 상태, headers: new Headers(), arrayBuffer: async () => new ArrayBuffer(0) });
+const 인증 = (o) => o.headers.authorization;
+
+test('GCS클라이언트.부르기: 첫 401이면 토큰을 한 번 새로 받아 다시 보내고, 두 번 연속 401이면 한 번만 재시도하고 실패한다', async () => {
+  const 본토큰 = [];
+  let 발급 = 0;
+  const 토큰얻기 = async () => `NEW${++발급}`;
+  const fetchImpl = async (url, o) => {
+    본토큰.push(인증(o));
+    if (인증(o) === 'Bearer OLD') return { ok: false, status: 401, text: async () => '{"error":{"message":"expired"}}' };
+    return { ok: true, status: 200, text: async () => JSON.stringify(G.버킷몸통()) };
+  };
+  const gcs = G.GCS클라이언트({ tok: 'OLD', 토큰얻기, fetchImpl });
+  const b = await gcs.버킷읽기();
+  assert.equal(b.name, G.BUCKET);
+  assert.deepEqual(본토큰, ['Bearer OLD', 'Bearer NEW1']);
+  assert.equal(발급, 1);
+  // 새 토큰은 다음 요청에도 쓰고 다시 받지 않는다
+  await gcs.버킷읽기();
+  assert.equal(본토큰.at(-1), 'Bearer NEW1'); assert.equal(발급, 1);
+
+  // 계속 401이면 재시도는 한 번뿐
+  let 부른수 = 0; let 발급2 = 0;
+  const 늘401 = G.GCS클라이언트({ tok: 'OLD', 토큰얻기: async () => `N${++발급2}`, fetchImpl: async () => { 부른수++; return { ok: false, status: 401, text: async () => '{}' }; } });
+  await assert.rejects(() => 늘401.iam읽기(), /IAM 조회 실패 401/);
+  assert.equal(부른수, 2); assert.equal(발급2, 1);
+
+  // 토큰얻기가 없으면 예전처럼 재시도 없이 401
+  let 부른수3 = 0;
+  const 예전 = G.GCS클라이언트({ tok: 'OLD', fetchImpl: async () => { 부른수3++; return { ok: false, status: 401, text: async () => '{}' }; } });
+  await assert.rejects(() => 예전.iam읽기(), /401/);
+  assert.equal(부른수3, 1);
+});
+
+test('GCS클라이언트.올리기: 시작 요청이 401이면 새 토큰으로 한 번 다시 시작하고, 연속 401이면 올리기 시작 실패다', async () => {
+  const p = await 암호문(path.join(임시, '올리기401', 'a.tar.zst.enc'));
+  const 크기 = fs.statSync(p).size;
+  const 진짜 = md5(p);
+  const 시작토큰 = [];
+  let 발급 = 0;
+  const fetchImpl = async (url, o) => {
+    if (o.method === 'POST') { 시작토큰.push(인증(o)); return 시작응답(인증(o) === 'Bearer OLD' ? 401 : 200); }
+    return { ok: true, status: 200, text: async () => JSON.stringify({ md5Hash: 진짜, size: String(크기) }) };
+  };
+  const 답 = await G.GCS클라이언트({ tok: 'OLD', 토큰얻기: async () => `NEW${++발급}`, fetchImpl }).올리기(p, 'pc-vault/a', 크기, 진짜);
+  assert.equal(답.md5Hash, 진짜);
+  assert.deepEqual(시작토큰, ['Bearer OLD', 'Bearer NEW1']);
+
+  let 시작수 = 0; let 발급2 = 0;
+  const 늘401 = G.GCS클라이언트({ tok: 'OLD', 토큰얻기: async () => `N${++발급2}`, fetchImpl: async (url, o) => { if (o.method === 'POST') { 시작수++; return 시작응답(401); } throw new Error('PUT은 가면 안 된다'); } });
+  await assert.rejects(() => 늘401.올리기(p, 'pc-vault/a', 크기, 진짜), /올리기 시작 실패 401/);
+  assert.equal(시작수, 2); assert.equal(발급2, 1);
+});
+
+test('GCS클라이언트: refreshBeforeMs가 지나면 요청 전에 미리 새 토큰을 받고, 동시 요청은 발급 하나를 함께 기다린다', async () => {
+  let 시각 = 1_000_000;
+  let 발급 = 0;
+  let 풀기;
+  const 토큰얻기 = () => new Promise((res) => { 발급++; 풀기 = () => res(`NEW${발급}`); });
+  const 본토큰 = [];
+  const fetchImpl = async (url, o) => { 본토큰.push(인증(o)); return { ok: true, status: 200, text: async () => '{"bindings":[]}' }; };
+  const gcs = G.GCS클라이언트({ tok: 'OLD', 토큰얻기, fetchImpl, 지금: () => 시각 });
+  await gcs.iam읽기();
+  시각 += 44 * 60_000;
+  await gcs.iam읽기();
+  assert.deepEqual(본토큰, ['Bearer OLD', 'Bearer OLD']);
+  assert.equal(발급, 0, '45분 전에는 다시 받지 않는다');
+  시각 += 60_000; // 45분
+  const 둘 = Promise.all([gcs.iam읽기(), gcs.iam읽기()]);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(발급, 1, '동시 요청이 발급 하나를 함께 기다린다');
+  풀기();
+  await 둘;
+  assert.deepEqual(본토큰.slice(2), ['Bearer NEW1', 'Bearer NEW1']);
+
+  // 발급이 실패하면 진행 중 표시를 비워 다음 요청이 다시 시도한다(쓸 토큰이 남아 있으면 그대로 보낸다)
+  let 실패발급 = 0;
+  const 본2 = [];
+  let 시각2 = 0;
+  const gcs2 = G.GCS클라이언트({ tok: 'OLD', 지금: () => 시각2, refreshBeforeMs: 10, 토큰얻기: async () => { 실패발급++; if (실패발급 === 1) throw new Error('일시 실패'); return 'NEW'; },
+    fetchImpl: async (url, o) => { 본2.push(인증(o)); return { ok: true, status: 200, text: async () => '{}' }; } });
+  시각2 = 20;
+  await gcs2.iam읽기();
+  await gcs2.iam읽기();
+  assert.equal(실패발급, 2);
+  assert.deepEqual(본2, ['Bearer OLD', 'Bearer NEW']);
+});
+
+test('main: 실제 클라이언트에 토큰얻기를 이어 주고, gcs만들기 주입은 두 번째 인자로 받는다', async () => {
+  let 받은;
+  let 토큰수 = 0;
+  const gcs = 가짜GCS();
+  await G.main(['--원본', path.join(임시, '없는폴더-main토큰')], { 토큰: async () => `T${++토큰수}`, gcs만들기: (t, 더) => { 받은 = { t, 더 }; return gcs; }, 영수증경로: path.join(임시, 'main토큰', 'latest.json'), 기본: [], 기록: () => {} }).catch(() => {});
+  assert.equal(받은.t, 'T1');
+  assert.equal(typeof 받은.더.토큰얻기, 'function');
+  assert.equal(await 받은.더.토큰얻기(), 'T2');
+});
+
+test('백업실행: 영수증 ranAt은 끝난 시각, startedAt은 시작 시각이다', async () => {
+  const 뿌리 = path.join(임시, '완료시각');
+  await 암호문(path.join(뿌리, 'a.tar.zst.enc'));
+  const 시각들 = ['2026-12-08T04:20:00.000Z', '2026-12-08T06:05:00.000Z'];
+  let i = 0;
+  const 영수증경로 = path.join(임시, '완료시각영수증', 'latest.json');
+  await G.백업실행({ gcs: 가짜GCS(), 원본들: [{ 경로: 뿌리, 이름표: 'SYNK_복원' }], 영수증경로, 지금: () => new Date(시각들[Math.min(i++, 1)]) });
+  const 쓴 = JSON.parse(fs.readFileSync(영수증경로, 'utf8'));
+  assert.equal(쓴.startedAt, 시각들[0]);
+  assert.equal(쓴.ranAt, 시각들[1]);
+});
+
+test('GA6 백업실행: startedAt은 버킷보안확인 이전 시각, ranAt은 완료 시각이고 미리보기도 startedAt < ranAt이다', async () => {
+  const 뿌리 = path.join(임시, 'GA6시각');
+  await 암호문(path.join(뿌리, 'a.tar.zst.enc'));
+  for (const 미리보기 of [false, true]) {
+    let 시계 = Date.parse('2026-12-08T04:20:00.000Z');
+    const 흐름 = [];
+    const 기본 = 가짜GCS();
+    const gcs = {
+      ...기본,
+      async 버킷읽기() { 흐름.push(['버킷', 시계]); 시계 += 30 * 60_000; return 기본.버킷읽기(); },
+      async 목록(x) { 흐름.push(['목록', 시계]); 시계 += 32 * 60_000; return 기본.목록(x); },
+      async 올리기(...a) { 흐름.push(['올리기', 시계]); 시계 += 45 * 60_000; return 기본.올리기(...a); },
+    };
+    const 영수증경로 = path.join(임시, `GA6영수증-${미리보기}`, 'latest.json');
+    const r = await G.백업실행({ gcs, 원본들: [{ 경로: 뿌리, 이름표: 'SYNK_복원' }], 영수증경로, 미리보기, 지금: () => new Date(시계) });
+    assert.equal(r.startedAt, '2026-12-08T04:20:00.000Z', `미리보기=${미리보기}`);
+    assert.ok(Date.parse(r.startedAt) <= 흐름[0][1], '버킷보안확인 이전에 찍는다');
+    assert.ok(Date.parse(r.startedAt) < Date.parse(r.ranAt), 'startedAt < ranAt');
+    assert.equal(r.ranAt, new Date(시계).toISOString(), 'ranAt은 완료 시각');
+    if (미리보기) {
+      assert.equal(r.ranAt, '2026-12-08T05:22:00.000Z');
+      assert.equal(fs.existsSync(영수증경로), false);
+    } else {
+      assert.equal(r.ranAt, '2026-12-08T06:07:00.000Z');
+      const 쓴 = JSON.parse(fs.readFileSync(영수증경로, 'utf8'));
+      assert.equal(쓴.startedAt, r.startedAt);
+      assert.equal(쓴.ranAt, r.ranAt);
+    }
+  }
+});
+
+test('GA7 main: gcs만들기 없이 fetchImpl만 주면 main이 만든 실제 GCS클라이언트가 첫 401에 토큰을 다시 받아 재시도한다', async () => {
+  let 토큰수 = 0;
+  const 본 = [];
+  const 영수증경로 = path.join(임시, 'GA7', 'latest.json');
+  const 버킷 = 안전버킷();
+  const iam = { bindings: [{ role: 'roles/storage.admin', members: ['user:owner@example.com'] }] };
+  let 버킷부름 = 0;
+  const fetchImpl = async (url, o) => {
+    본.push(`${o.method} ${new URL(url).pathname} ${o.headers.authorization}`);
+    const 응답 = (status, j) => ({ ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(j) });
+    if (/\/iam$/.test(new URL(url).pathname)) return 응답(200, iam);
+    버킷부름++;
+    if (버킷부름 === 1) return 응답(401, { error: { message: 'expired' } });
+    return 응답(200, 버킷);
+  };
+  const 기록들 = [];
+  const 끝 = await G.main(['--점검'], { 토큰: async () => `T${++토큰수}`, fetchImpl, 영수증경로, 기록: (m) => 기록들.push(m) });
+  assert.equal(토큰수, 2, '첫 401 뒤 토큰()을 한 번 더 부른다');
+  assert.equal(본[0], `GET /storage/v1/b/${G.BUCKET} Bearer T1`);
+  assert.equal(본[1], `GET /storage/v1/b/${G.BUCKET} Bearer T2`);
+  assert.ok(본.slice(2).every((x) => x.endsWith('Bearer T2')));
+  assert.ok(기록들.some((m) => m.startsWith('버킷 보안 정상')), 기록들.join('\n'));
+  assert.equal(typeof 끝, 'number');
+});
+
+test('토큰: 전용 서비스 계정 키(SYNK_GCS_SA_KEY)로 RS256 JWT를 서명해 바꾸고, 깨진 키는 OAuth로 넘어가지 않고 실패한다', async () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const sa = { type: 'service_account', client_email: 'backup-test@example.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), token_uri: 'https://oauth2.googleapis.com/token' };
+  const 집 = path.join(임시, 'SA집'); fs.mkdirSync(집, { recursive: true });
+  const 보낸 = [];
+  const fetchImpl = async (url, o) => { 보낸.push({ url, body: new URLSearchParams(String(o.body)) }); return { ok: true, status: 200, json: async () => ({ access_token: 'SA-TOKEN' }) }; };
+  const 지금 = () => Date.parse('2026-12-08T04:20:00Z');
+  for (const 값 of [JSON.stringify(sa), 쓰기(path.join(임시, 'SA파일', 'sa.json'), JSON.stringify(sa))]) {
+    보낸.length = 0;
+    assert.equal(await G.토큰({ fetchImpl, env: { SYNK_GCS_SA_KEY: 값 }, home: 집, 지금 }), 'SA-TOKEN');
+    assert.equal(보낸[0].url, 'https://oauth2.googleapis.com/token');
+    assert.equal(보낸[0].body.get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
+    const [h, b, s] = 보낸[0].body.get('assertion').split('.');
+    assert.deepEqual(JSON.parse(Buffer.from(h, 'base64url')), { alg: 'RS256', typ: 'JWT' });
+    const 몸 = JSON.parse(Buffer.from(b, 'base64url'));
+    assert.equal(몸.iss, sa.client_email);
+    assert.equal(몸.scope, 'https://www.googleapis.com/auth/devstorage.full_control');
+    assert.equal(몸.aud, sa.token_uri);
+    assert.equal(몸.exp - 몸.iat, 3600);
+    assert.ok(crypto.verify('RSA-SHA256', Buffer.from(`${h}.${b}`), publicKey, Buffer.from(s, 'base64url')), 'RS256 서명이 공개키로 검증된다');
+  }
+  // 기본 자리 ~/SYNK_보안/gcs_vault_backup_sa.json(token_uri 생략 시 기본값)
+  const { token_uri, ...uri없음 } = sa;
+  쓰기(path.join(집, 'SYNK_보안', 'gcs_vault_backup_sa.json'), JSON.stringify(uri없음));
+  보낸.length = 0;
+  assert.equal(await G.토큰({ fetchImpl, env: {}, home: 집, 지금 }), 'SA-TOKEN');
+  assert.equal(보낸[0].url, 'https://oauth2.googleapis.com/token');
+
+  // 깨진 키는 fail-closed(.clasprc.json이 있어도 넘어가지 않는다)
+  const 깨진집 = path.join(임시, 'SA깨진집');
+  쓰기(path.join(깨진집, '.clasprc.json'), JSON.stringify({ client_id: 'c', client_secret: 's', refresh_token: 'r' }));
+  const 안불림 = async () => { throw new Error('토큰 교환을 부르면 안 된다'); };
+  const 나쁜것들 = [
+    ['{ 깨짐', /JSON이 깨졌다/],
+    [JSON.stringify({ ...sa, type: 'authorized_user' }), /type/],
+    [JSON.stringify({ ...sa, client_email: '' }), /client_email/],
+    [JSON.stringify({ ...sa, private_key: '-----BEGIN PRIVATE KEY-----\n\n-----END PRIVATE KEY-----\n' }), /private_key/],
+    [JSON.stringify({ ...sa, token_uri: 'https://evil.example/token' }), /token_uri/],
+  ];
+  for (const [값, 꼴] of 나쁜것들) {
+    await assert.rejects(() => G.토큰({ fetchImpl: 안불림, env: { SYNK_GCS_SA_KEY: 값 }, home: 깨진집 }), 꼴);
+  }
+  쓰기(path.join(깨진집, 'SYNK_보안', 'gcs_vault_backup_sa.json'), '{ 깨짐');
+  await assert.rejects(() => G.토큰({ fetchImpl: 안불림, env: {}, home: 깨진집 }), /JSON이 깨졌다/);
+  await assert.rejects(() => G.토큰({ fetchImpl: 안불림, env: { SYNK_GCS_SA_KEY: path.join(깨진집, '없는.json') }, home: 깨진집 }), /읽지 못했다/);
+
+  // 키가 없으면 예전처럼 ~/.clasprc.json OAuth refresh_token
+  const 예전집 = path.join(임시, 'OAuth집');
+  쓰기(path.join(예전집, '.clasprc.json'), JSON.stringify({ tokens: { default: { client_id: 'c', client_secret: 's', refresh_token: 'r' } } }));
+  보낸.length = 0;
+  const oauth = async (url, o) => { 보낸.push({ url, body: new URLSearchParams(String(o.body)) }); return { ok: true, status: 200, json: async () => ({ access_token: 'OAUTH' }) }; };
+  assert.equal(await G.토큰({ fetchImpl: oauth, env: {}, home: 예전집 }), 'OAUTH');
+  assert.equal(보낸[0].body.get('grant_type'), 'refresh_token');
+});

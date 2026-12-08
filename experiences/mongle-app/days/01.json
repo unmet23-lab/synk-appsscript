@@ -1,0 +1,146 @@
+{
+  "schema": "mongle-day/1",
+  "day": 1,
+  "place": {
+    "ko": "가방",
+    "mn_draft": "Цүнхний дэлгүүр"
+  },
+  "sign": {
+    "word": "가방",
+    "read": "가"
+  },
+  "new_letters": [
+    "ko.hangul.v-a",
+    "ko.hangul.c-g",
+    "ko.hangul.c-n"
+  ],
+  "order": [
+    "scene",
+    "homework",
+    "night"
+  ],
+  "morning": null,
+  "scene": [
+    {
+      "kind": "sign_tap",
+      "arm": "host",
+      "ko": "간판에서 반짝이는 가를 눌러 시작한다",
+      "units": [
+        "ko.hangul.c-g",
+        "ko.hangul.v-a"
+      ]
+    },
+    {
+      "kind": "meet",
+      "arm": "host",
+      "ko": "ㅏ와 ㄱ을 만난다(ㄱ 옆에 같은 모양의 가로등)",
+      "units": [
+        "ko.hangul.v-a",
+        "ko.hangul.c-g"
+      ]
+    },
+    {
+      "kind": "build",
+      "arm": "host",
+      "ko": "빈 천 가방 위에 ㄱ을 놓아 가를, 노트북의 ㄴ으로 나를 만든다",
+      "units": [
+        "ko.hangul.c-g",
+        "ko.hangul.v-a",
+        "ko.hangul.c-n"
+      ]
+    },
+    {
+      "kind": "listen_pick",
+      "arm": "host",
+      "ko": "가를 따라 쓰고 가와 나를 듣고 고른다",
+      "options": [
+        "가",
+        "나"
+      ],
+      "cue": "sound",
+      "units": [
+        "ko.hangul.c-g",
+        "ko.hangul.v-a",
+        "ko.hangul.c-n"
+      ]
+    },
+    {
+      "kind": "errand",
+      "arm": "host",
+      "ko": "내가 가방 가게 주문 쪽지에 가 조각을 놓아 가방을 고른다(실수 고치기 대신, 시안 제안)",
+      "units": [
+        "ko.hangul.c-g",
+        "ko.hangul.v-a"
+      ]
+    },
+    {
+      "kind": "sign_read",
+      "arm": "host",
+      "ko": "소리 둘을 듣고 간판의 가를 스스로 읽는다",
+      "options": [
+        "가",
+        "나"
+      ],
+      "cue": "sign",
+      "units": [
+        "ko.hangul.c-g",
+        "ko.hangul.v-a"
+      ]
+    }
+  ],
+  "homework": {
+    "must": [
+      {
+        "word": "가나",
+        "where": "계산대 옆 초콜릿 포장의 이름",
+        "units": [
+          "ko.hangul.c-g",
+          "ko.hangul.v-a",
+          "ko.hangul.c-n"
+        ]
+      },
+      {
+        "word": "나가",
+        "where": "가게 문 안쪽 팻말 「나가는 곳」의 앞 두 글자",
+        "units": [
+          "ko.hangul.c-n",
+          "ko.hangul.v-a",
+          "ko.hangul.c-g"
+        ]
+      },
+      {
+        "word": "나",
+        "where": "몽글이 받은 문자 「나 …」의 첫 글자",
+        "units": [
+          "ko.hangul.c-n",
+          "ko.hangul.v-a",
+          "ko.word.w0126"
+        ]
+      }
+    ],
+    "more": [
+      {
+        "word": "가",
+        "where": "같은 거리의 다른 간판(가게, 가구) 속에서 가 찾기",
+        "units": [
+          "ko.hangul.c-g",
+          "ko.hangul.v-a"
+        ]
+      }
+    ]
+  },
+  "night": {
+    "missed_from": "engine",
+    "preview": {
+      "next_day": 2,
+      "word": "빵",
+      "mn_draft": "Маргааш талх нарийн боовны газар. 빵."
+    }
+  },
+  "units": [
+    "ko.hangul.v-a",
+    "ko.hangul.c-g",
+    "ko.hangul.c-n",
+    "ko.word.w0126"
+  ]
+}

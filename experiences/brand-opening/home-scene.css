@@ -39,6 +39,7 @@
 [hidden]{display:none!important}
 .home-entry-status{position:absolute;inset:0;z-index:8;display:grid;place-content:center;justify-items:center;gap:12px;background:radial-gradient(90% 60% at 50% 30%,#17181d,#0c0d10);color:var(--w-ink-2);text-align:center;padding:32px}
 .home-entry-status small{display:flex;align-items:center;gap:10px;font-family:var(--w-mono);font-size:var(--t-mono);letter-spacing:var(--track-mono);color:var(--w-ink-3)}
+.home-entry-status small:lang(ko){font-family:inherit;letter-spacing:.04em}
 .home-entry-status small::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--w-led-check);box-shadow:0 0 10px rgba(245,196,69,.55)}
 .home-entry-status p{font-size:16px;font-weight:var(--wt-label)}
 .world-shell[data-entry]:not([data-entry=ready]) .world-topbar,.world-shell[data-entry]:not([data-entry=ready]) .place-heading,.world-shell[data-entry]:not([data-entry=ready]) .lobby-action,.world-shell[data-entry]:not([data-entry=ready]) .world-nav{visibility:hidden}

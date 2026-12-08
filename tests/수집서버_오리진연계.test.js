@@ -20,25 +20,270 @@ function 임시(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
-const 사실 = (name, value, check = null, 덧 = {}) => ({ name, value, sourceUrl: 'https://proof.synk-qa.kr/p', quote: '비밀인용문: this exact sentence must never leave the server', check, ...덧 });
+const 기본근거 = 'https://proof.synk-qa.kr/p';
+const 사실 = (name, value, check = null, 덧 = {}) => ({ name, value, sourceUrl: 기본근거, quote: '비밀인용문: this exact sentence must never leave the server', check, ...덧 });
+const 제품주소 = (n) => `https://product.synk-qa.kr/${n}`;
 const 카드 = (n, 덧 = {}) => ({
-  id: `benchmark:${String(n).padStart(24, '0')}`, section: 'benchmark', title: `제품 ${n}`, url: `https://product.synk-qa.kr/${n}`, officialUrl: null, organizer: '가상회사', round: null,
-  summary: '하루 세 문제', whyUs: '작게 시험', facts: [사실('대상 부서', 'LAB'), 사실('핵심 흐름', '열기 → 풀기 → 도장'), 사실('검증 수치', '평점 4.8', '확인됨')],
-  firstSeenAt: '2026-12-01T01:00:00.000Z', lastSeenAt: '2026-12-03T01:00:00.000Z', screen: { status: 'pass', reason: '[우선:상 · 부서:LAB] 좋다' }, decision: null, ...덧,
+  id: `benchmark:${String(n).padStart(24, '0')}`, section: 'benchmark', title: `제품 ${n}`, url: 제품주소(n), officialUrl: null, organizer: '가상회사', round: null,
+  summary: '하루 세 문제', whyUs: '작게 시험', facts: [사실('대상 부서', 'ACADEMY'), 사실('핵심 흐름', '열기 → 풀기 → 도장'), 사실('검증 수치', '평점 4.8', '확인됨', { sourceUrl: 제품주소(n) })],
+  firstSeenAt: '2026-12-01T01:00:00.000Z', lastSeenAt: '2026-12-03T01:00:00.000Z', screen: { status: 'pass', reason: '[우선:상 · 부서:ACADEMY] 좋다' }, decision: null, ...덧,
 });
 const 모음 = (...cards) => Object.fromEntries(cards.map((c) => [c.id, c]));
 const 결정 = (status, 덧 = {}) => ({ id: 'x', status, note: '유호님만 보는 메모', decidedAt: '2026-12-03T05:00:00.000Z', ...덧 });
 const 나무 = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name).sort() : []);
 
-test('근거 상태: 인용 없음이 하나라도 있으면 실패, 확인됨이 있으면 확인됨, 나머지는 미확인', async () => {
+test('같은 쪽 주소는 호스트 표기와 추적값을 접고 경로와 쿼리의 콘텐츠 ID를 구별한다', () => {
+  const { 쪽열쇠, 같은쪽주소 } = require('../tools/lib/오리진스냅샷.cjs');
+  const 대표 = 'https://WWW.Product.synk-qa.kr/Features/?q=b&q=a&id=4&utm_source=x#intro';
+  assert.equal(쪽열쇠(대표), 'product.synk-qa.kr/Features?id=4&q=a&q=b');
+  for (const 호스트 of ['product.synk-qa.kr', 'm.product.synk-qa.kr', 'mobile.product.synk-qa.kr']) {
+    assert.ok(같은쪽주소(대표, `http://${호스트}/Features?id=4&q=a&fbclid=z&q=b`));
+  }
+  assert.ok(같은쪽주소('https://youtu.be/video1?t=4&si=x', 'https://www.youtube.com/watch?v=video1&t=4'));
+  assert.ok(같은쪽주소('https://old.reddit.com/r/SUB/comments/AbC/title', 'https://new.reddit.com/r/sub/comments/abc/other-title/'));
+  assert.ok(같은쪽주소('https://another.reddit.com/r/SUB/comments/AbC/title', 'https://another.reddit.com/r/sub/comments/abc'));
+  for (const [a, b] of [
+    ['https://90seconds.com/self-serve/', 'https://90seconds.com/customers/paypal'],
+    ['https://apps.apple.com/kr/app/test/id1234', 'https://product.synk-qa.kr/kr/app/test/id1234'],
+    ['https://product.synk-qa.kr/Features?id=a', 'https://product.synk-qa.kr/Features?id=b'],
+    ['https://product.synk-qa.kr/?keyword=design', 'https://product.synk-qa.kr/?keyword=video'],
+    ['https://product.synk-qa.kr/?design=1', 'https://product.synk-qa.kr/?design=2'],
+    ['https://product.synk-qa.kr/Features', 'https://product.synk-qa.kr/features'],
+    ['https://youtu.be/video1', 'https://youtube.com/watch?v=video2'],
+    ['https://reddit.com/r/sub/comments/abc', 'https://reddit.com/r/sub/comments/def'],
+  ]) assert.equal(같은쪽주소(a, b), false, a);
+  for (const u of [null, '', 'javascript:alert(1)', 'file:///tmp/x', 'https://user:pw@x.kr/', 'https://x.kr/u/alice%40example.com']) {
+    assert.equal(쪽열쇠(u), '', String(u));
+    assert.equal(같은쪽주소(u, u), false, String(u));
+  }
+});
+
+test('쪽열쇠는 유튜브 시작 시각을 제외하고 레딧 댓글 ID는 보존한다', () => {
+  const { 쪽열쇠, 같은쪽주소 } = require('../tools/lib/오리진스냅샷.cjs');
+  assert.equal(쪽열쇠('https://youtu.be/video1?t=4&si=x'), 'youtube.com/watch?v=video1');
+  assert.ok(같은쪽주소('https://www.youtube.com/watch?v=video1', 'https://youtu.be/video1?t=4'));
+  assert.ok(같은쪽주소('https://youtube.com/watch?v=video1&t=10', 'https://youtube.com/watch?v=video1&t=20'));
+  assert.equal(같은쪽주소('https://youtube.com/shorts/video1?t=4', 'https://youtube.com/shorts/video1?t=8'), false);
+  const 댓글 = 'https://old.reddit.com/r/SUB/comments/AbC/title/DeF';
+  assert.equal(쪽열쇠(댓글), 'reddit.com/r/sub/comments/abc/_/def');
+  assert.ok(같은쪽주소(댓글, 'https://new.reddit.com/r/sub/comments/abc/other-title/def/'));
+  assert.equal(같은쪽주소(댓글, 'https://reddit.com/r/sub/comments/abc/title/ghi'), false);
+  assert.equal(같은쪽주소(댓글, 'https://reddit.com/r/sub/comments/abc/title'), false);
+});
+
+test('공개 주소에서 빠지는 콘텐츠 쿼리도 출처 비교에서는 구별한다', async () => {
+  const { 쪽열쇠, 같은쪽주소 } = require('../tools/lib/오리진스냅샷.cjs');
+  const { 카드근거상태, 수치확인됨, 사실출처주소, 사실출처일치, 오리진스냅샷만들기, 오리진스냅샷md } = await 부르기('lib/오리진연계.mjs');
+  const 쪽 = 'https://product.synk-qa.kr/';
+  assert.equal(쪽열쇠(`${쪽}?s=design&productNo=1&page=2&SAMLResponse=fixture&utm_source=x#top`), 'product.synk-qa.kr?page=2&productNo=1&s=design');
+  assert.equal(쪽열쇠(`${쪽}?s=alice%40example.com`), '');
+  for (const 키 of ['author', 'code', 'keywords', 'searchKeyword', 'designer', 'insight', 'passage']) {
+    assert.equal(쪽열쇠(`${쪽}?${키}=A1`), `product.synk-qa.kr?${키}=A1`);
+    assert.equal(같은쪽주소(`${쪽}?${키}=A1`, `${쪽}?${키}=B2`), false, 키);
+  }
+  for (const [대표쿼리, 사실쿼리] of [['s=design', 's=video'], ['productNo=1', 'productNo=2'], ['author=1', 'author=2'], ['code=A1', 'code=B2']]) {
+    const 대표 = `${쪽}?${대표쿼리}`;
+    const f = 사실('검증 수치', '전환율 20%', '확인됨', { sourceUrl: `${쪽}?${사실쿼리}` });
+    const c = 카드(1, { officialUrl: 대표, facts: [f] });
+    assert.equal(같은쪽주소(대표, f.sourceUrl), false);
+    assert.equal(사실출처일치(c, f), false);
+    assert.equal(카드근거상태(c), '미확인');
+    assert.equal(수치확인됨(c), false);
+    const 결과 = 오리진스냅샷만들기(모음(c));
+    assert.deepEqual(결과.items[0].teardown.검증수치[0], { 값: '전환율 20%', 확인: '확인됨', 출처: null });
+    const md = 오리진스냅샷md({ ...결과, seq: 1, exportedAt: new Date(지금).toISOString() });
+    assert.match(md, /전환율 20% \(다른 출처 확인\)/);
+    assert.doesNotMatch(md, /[?&](?:s|productNo|author|code)=/);
+    const 같은원본 = { ...f, sourceUrl: `${대표}&utm_source=x` };
+    assert.equal(같은쪽주소(대표, 같은원본.sourceUrl), true);
+    assert.equal(사실출처일치(c, 같은원본), false, '공개 주소에서 콘텐츠 쿼리가 사라지면 확인할 수 없다');
+    assert.equal(사실출처주소(같은원본, c), null);
+    assert.equal(사실출처주소({ ...f, sourceUrl: 쪽 }, c), null, '대표 주소 정제 후 다른 쪽과 겹치는 경우도 비운다');
+  }
+});
+
+test('같은 쪽 주소 비교에서 비표준 포트를 구별한다', () => {
+  const { 쪽열쇠, 같은쪽주소 } = require('../tools/lib/오리진스냅샷.cjs');
+  assert.equal(쪽열쇠('http://www.example.com:8080/a/?id=1'), 'example.com:8080/a?id=1');
+  assert.equal(같은쪽주소('http://example.com:8080/a', 'https://example.com/a'), false);
+  assert.equal(같은쪽주소('http://example.com:8080/a', 'http://example.com:8081/a'), false);
+  assert.equal(같은쪽주소('http://www.example.com:8080/a/', 'http://m.example.com:8080/a'), true);
+  assert.equal(같은쪽주소('http://example.com:80/a', 'https://example.com:443/a'), true);
+});
+
+test('근거 상태: 인용 없음이 먼저이고 대표 출처의 값 있는 사실만 확인에 쓴다', async () => {
   const { 카드근거상태, 수치확인됨 } = await 부르기('lib/오리진연계.mjs');
-  const 상태 = (...확인) => 카드근거상태({ facts: 확인.map((c) => 사실('검증 수치', '1', c)) });
-  assert.equal(상태('확인됨', '인용 없음'), '실패');
-  assert.equal(상태('확인됨', '열리지 않음'), '확인됨');
-  assert.equal(상태('열리지 않음', '확인 못 함', null), '미확인');
+  const 상태 = (...facts) => 카드근거상태({ url: 기본근거, facts });
+  const 수치 = (확인, 값 = '1') => 사실('검증 수치', 값, 확인);
+  assert.equal(상태(수치('확인됨'), 수치('인용 없음', '')), '실패');
+  assert.equal(상태(수치('확인됨'), 수치('열리지 않음')), '확인됨');
+  assert.equal(상태(수치('열리지 않음'), 수치('확인 못 함'), 수치(null)), '미확인');
+  assert.equal(상태(수치('확인됨', '없음'), 사실('대상 부서', 'ACADEMY', '확인됨')), '미확인');
+  assert.equal(상태(사실('쓴 AI', '제품 조사 모델', '확인됨')), '미확인', '분해표에 없는 이름은 확인 근거가 될 수 없다');
+  assert.equal(상태(사실('형식', '15초 쇼츠', '확인됨')), '확인됨');
+  assert.equal(카드근거상태({ facts: [수치('확인됨')] }), '미확인', '대표 출처가 필요하다');
   assert.equal(카드근거상태({}), '미확인');
-  assert.equal(수치확인됨({ facts: [사실('형식', '15초', '확인됨')] }), false);
-  for (const 이름 of ['검증 수치', '효과', '반응']) assert.equal(수치확인됨({ facts: [사실(이름, '30%', '확인됨')] }), true, 이름);
+  assert.equal(수치확인됨({ url: 기본근거, facts: [사실('형식', '15초', '확인됨'), 수치('확인됨', '없음')] }), false);
+  for (const 이름 of ['검증 수치', '효과', '반응']) assert.equal(수치확인됨({ url: 기본근거, facts: [사실(이름, '30%', '확인됨')] }), true, 이름);
+});
+
+test('카드와 수치의 근거 판정은 분해표의 칸별 상한을 따른다', async () => {
+  const { 길이 } = require('../tools/lib/오리진스냅샷.cjs');
+  const { 카드근거상태, 수치확인됨, 오리진사전점수, 분해표꺼내기 } = await 부르기('lib/오리진연계.mjs');
+  for (const [이름, 칸] of [['검증 수치', '검증수치'], ['첫 가치 체감', '첫가치체감'], ['핵심 흐름', '핵심흐름']]) {
+    const 미확인 = Array.from({ length: 길이.칸당 }, (_, i) => 사실(이름, `미확인 항목 ${i + 1}`, '확인 못 함'));
+    const 확인 = 사실(이름, '첫 사용 성공률 80%', '확인됨');
+    const 초과 = 카드(1, { url: 기본근거, facts: [...미확인, 확인] });
+    const 표 = 분해표꺼내기(초과);
+    assert.equal(표[칸].length, 길이.칸당);
+    assert.ok(표[칸].every((x) => x.확인 === '확인 못 함'));
+    if (칸 === '검증수치') {
+      assert.equal(수치확인됨(초과), false, '17번째 수치는 확인에 쓰지 않는다');
+      assert.equal(오리진사전점수(초과).항목.수치, 10);
+    }
+    assert.equal(카드근거상태(초과), '미확인', 이름);
+
+    const 이내 = { ...초과, facts: [사실(이름, '없음'), ...미확인.slice(1), 확인] };
+    assert.equal(분해표꺼내기(이내)[칸].at(-1).확인, '확인됨');
+    assert.equal(카드근거상태(이내), '확인됨', '빈 값은 칸을 차지하지 않는다');
+    if (칸 === '검증수치') assert.equal(수치확인됨(이내), true);
+    assert.equal(카드근거상태({ ...이내, facts: [...이내.facts, 사실(이름, '추가 항목', '인용 없음')] }), '실패', '상한 밖의 인용 없음도 실패다');
+  }
+});
+
+test('대표 쪽 근거: 숫자와 칭찬을 각각 확인하고 스냅샷에 실제로 본 주소를 표시한다', async () => {
+  const { 카드근거상태, 수치확인됨, 오리진사전점수, 오리진스냅샷만들기, 오리진스냅샷md } = await 부르기('lib/오리진연계.mjs');
+  const 공식 = 'https://90seconds.com/self-serve/';
+  const 앱장터 = 'https://apps.apple.com/kr/app/example/id1234';
+  const 사례 = 'https://90seconds.com/customers/paypal';
+  const 확인사실 = (name, value, sourceUrl = 공식, check = '확인됨') => 사실(name, value, check, { sourceUrl });
+  const 흐름 = 확인사실('핵심 흐름', '촬영 요청을 만들고 검토');
+  const 칭찬 = 확인사실('첫 가치 체감', '촬영 전에 제안서를 바로 봄');
+  const 대표수치 = 확인사실('검증 수치', '납기 48시간');
+  for (const 주소 of [앱장터, 사례]) {
+    const c = 카드(1, { officialUrl: 공식, url: 주소, facts: [흐름, 칭찬, 확인사실('검증 수치', '별점 4.8', 주소)] });
+    assert.equal(카드근거상태(c), '미확인');
+    assert.equal(수치확인됨(c), false);
+    const 점수 = 오리진사전점수(c).항목;
+    assert.deepEqual([점수.근거, 점수.수치], [10, 10]);
+    const v = 오리진스냅샷만들기(모음(c));
+    assert.deepEqual(v.items[0].teardown.검증수치, [{ 값: '별점 4.8', 확인: '확인됨', 출처: 주소 }]);
+    const md = 오리진스냅샷md({ ...v, seq: 1, exportedAt: new Date(지금).toISOString() });
+    assert.ok(md.includes(`별점 4.8 (다른 출처 확인 <${주소}>)`), md);
+  }
+  for (const 확인 of ['열리지 않음', '확인 못 함']) {
+    const c = 카드(1, { officialUrl: 공식, facts: [흐름, 칭찬, { ...대표수치, check: 확인 }] });
+    assert.equal(카드근거상태(c), '미확인', 확인);
+    assert.equal(수치확인됨(c), false, 확인);
+  }
+  const 엇갈린칭찬 = [
+    확인사실('첫 가치 체감', '다른 쪽 기능', 사례),
+    확인사실('전환·재방문 장치', '확인 못 한 장치', 공식, '확인 못 함'),
+    확인사실('잘된 까닭', '열리지 않은 쪽의 설명', 사례, '열리지 않음'),
+  ];
+  const c = 카드(1, { officialUrl: 공식, facts: [흐름, 대표수치, ...엇갈린칭찬] });
+  assert.equal(카드근거상태(c), '미확인', '수치 확인만으로 칭찬이 확인되지는 않는다');
+  assert.equal(수치확인됨(c), true);
+  const v = 오리진스냅샷만들기(모음(c));
+  const md = 오리진스냅샷md({ ...v, seq: 1, exportedAt: new Date(지금).toISOString() });
+  for (const 문구 of ['납기 48시간 (확인됨)', `다른 쪽 기능 (다른 출처 확인 <${사례}>)`, '확인 못 한 장치 (확인 못 함)', `열리지 않은 쪽의 설명 (열리지 않음 · <${사례}>)`]) {
+    assert.ok(md.includes(문구), 문구);
+  }
+  c.facts.push(칭찬, 확인사실('검증 수치 2', '이용 업체 120곳'), 확인사실('검증 수치 3', '별점 4.8', 앱장터, '열리지 않음'));
+  assert.equal(카드근거상태(c), '확인됨');
+  assert.equal(수치확인됨(c), true);
+  const 점수 = 오리진사전점수(c).항목;
+  assert.deepEqual([점수.근거, 점수.수치], [25, 20]);
+});
+
+test('사실의 출처는 리디렉트 최종 도착 주소로 판단하고 비공개 주소는 버린다', async () => {
+  const { 대표출처, 사실출처주소, 사실출처일치, 카드근거상태, 수치확인됨, 오리진사전점수 } = await 부르기('lib/오리진연계.mjs');
+  const 시작 = 'https://product.synk-qa.kr/features?id=2';
+  const 끝 = 'https://product.synk-qa.kr/en/features?id=2';
+  const f = 사실('검증 수치', '전환율 20%', '확인됨', { sourceUrl: 시작, checkedUrl: `${끝}&SAMLResponse=fixture#x` });
+  assert.equal(대표출처({ officialUrl: 'file:///x', url: 시작 }), 시작);
+  assert.equal(사실출처주소(f), 끝);
+  for (const [공식, 확인됨] of [[시작, false], [끝, true]]) {
+    const c = { officialUrl: 공식, facts: [f] };
+    assert.equal(사실출처일치(c, f), 확인됨);
+    assert.equal(사실출처주소(f, c), 끝);
+    assert.equal(카드근거상태(c), 확인됨 ? '확인됨' : '미확인');
+    assert.equal(오리진사전점수(c).항목.수치, 확인됨 ? 20 : 10);
+  }
+  const 같은쪽넘김 = { ...f, checkedUrl: 'https://www.product.synk-qa.kr/features/?id=2&utm_source=1' };
+  assert.equal(사실출처일치({ officialUrl: 시작 }, 같은쪽넘김), true);
+  assert.equal(사실출처주소(같은쪽넘김, { officialUrl: 시작 }), 같은쪽넘김.checkedUrl);
+  for (const checkedUrl of ['javascript:alert(1)', 'file:///x', 'https://user:pw@x.kr/', 'https://x.kr/u/alice%40example.com']) {
+    const 못쓴주소 = { ...f, checkedUrl };
+    const c = { url: 시작, facts: [못쓴주소] };
+    assert.equal(사실출처주소(못쓴주소), null);
+    assert.equal(사실출처일치(c, 못쓴주소), false);
+    assert.equal(카드근거상태(c), '미확인');
+    assert.equal(수치확인됨(c), false);
+    assert.equal(오리진사전점수(c).항목.수치, 10);
+  }
+  for (const checkedUrl of ['', null, undefined]) {
+    const 원주소 = { ...f, checkedUrl };
+    assert.equal(사실출처주소(원주소), 시작);
+    assert.equal(사실출처일치({ officialUrl: 시작 }, 원주소), true);
+  }
+});
+
+test('공개할 수 없는 출처에서 확인한 수치는 Markdown에 다른 출처 확인으로 표시한다', async () => {
+  const { 오리진스냅샷만들기, 오리진스냅샷md } = await 부르기('lib/오리진연계.mjs');
+  const c = 카드(1, { facts: [
+    사실('검증 수치', '평점 4.8', '확인됨', { sourceUrl: 'https://example.com/u/alice%40example.com' }),
+  ] });
+  const 결과 = 오리진스냅샷만들기(모음(c));
+  assert.equal(결과.items[0].teardown.검증수치[0].출처, null);
+  const md = 오리진스냅샷md({ ...결과, seq: 1, exportedAt: new Date(지금).toISOString() });
+  assert.match(md, /평점 4\.8 \(다른 출처 확인\)/);
+  assert.doesNotMatch(md, /alice|평점 4\.8 \(확인됨\)/);
+});
+
+test('스냅샷과 Markdown 및 PC가 최종 도착 출처를 같은 판정에 쓴다', async (t) => {
+  const { 오리진벤치마크내보내기 } = await 부르기('lib/오리진연계.mjs');
+  const 연계 = require('../tools/오리진수집연계.js');
+  const 대표 = 'https://product.synk-qa.kr/en/features';
+  const 주소들 = { sourceUrl: 'https://product.synk-qa.kr/features', checkedUrl: 대표 };
+  const c = 카드(1, { officialUrl: 대표, facts: [
+    사실('대상 부서', 'ACADEMY'),
+    사실('검증 수치', '전환율 20%', '확인됨', 주소들),
+    사실('첫 가치 체감', '첫 진단을 바로 받음', '확인됨', 주소들),
+    사실('전환·재방문 장치', '다음 날 알림', null, { sourceUrl: 대표 }),
+  ] });
+  const 기능 = 'https://other-product.synk-qa.kr/features';
+  const 사례 = 'https://other-product.synk-qa.kr/customers/case1';
+  const 다른카드 = 카드(2, { officialUrl: 기능, facts: [
+    사실('대상 부서', 'ACADEMY'),
+    사실('검증 수치', '전환율 30%', '확인됨', { sourceUrl: 기능, checkedUrl: 사례 }),
+  ] });
+
+  const dir = 임시(t), 내보낼곳 = path.join(dir, 'exports');
+  const 발행 = 오리진벤치마크내보내기(dir, 모음(c, 다른카드), 지금);
+  const 스냅샷 = JSON.parse(fs.readFileSync(path.join(내보낼곳, 발행.relJson), 'utf8'));
+  assert.equal(스냅샷.schema, 'synk-origin-benchmark/v3');
+  const item = 스냅샷.items.find((x) => x.id === c.id);
+  const 다른항목 = 스냅샷.items.find((x) => x.id === 다른카드.id);
+  assert.deepEqual([item.근거상태, item.수치확인됨], ['확인됨', true]);
+  assert.deepEqual([item.teardown.검증수치[0].출처, item.teardown.첫가치체감[0].출처], [대표, 대표]);
+  assert.deepEqual([다른항목.근거상태, 다른항목.수치확인됨, 다른항목.teardown.검증수치[0].출처], ['미확인', false, 사례]);
+  const md = fs.readFileSync(path.join(내보낼곳, 발행.relMd), 'utf8');
+  assert.match(md, /전환율 20% \(확인됨\)/);
+  assert.match(md, /다음 날 알림 \(아직 확인 전\)/);
+  assert.ok(md.includes(`전환율 30% (다른 출처 확인 <${사례}>)`));
+
+  const 원천 = path.join(내보낼곳, 'benchmark'), 수집함 = path.join(dir, '수집함'), 판 = path.join(dir, '판');
+  fs.mkdirSync(수집함);
+  const 옵션 = { 원천, 수집함, 판 };
+  const 결과 = await 연계.동기화({ ...옵션, 실행: true, 지금 });
+  assert.deepEqual(결과.유입.map((x) => [x.수집카드, x.근거상태]), [[c.id, '확인됨']]);
+  const 줄 = JSON.parse(fs.readFileSync(path.join(수집함, 'ACADEMY.jsonl'), 'utf8'));
+  assert.equal(줄.지표, '전환율 20% (인용 확인)');
+  assert.equal(줄.칭찬, '첫 진단을 바로 받음');
+  const 요약 = await 연계.요약(옵션);
+  assert.deepEqual(요약.구현가능.map((x) => [x.수집카드, x.근거상태]), [[c.id, '확인됨']]);
+  assert.deepEqual(요약.조사필요.map((x) => [x.수집카드, x.근거상태]), [[다른카드.id, '미확인']]);
 });
 
 test('분해표: 같은 이름 사실을 모두 모으고, 옛 이름도 받고, 원문 인용은 값에 남기지 않는다', async () => {
@@ -49,50 +294,69 @@ test('분해표: 같은 이름 사실을 모두 모으고, 옛 이름도 받고,
     사실('2. 핵심 흐름', 'A → B'), 사실('핵심 흐름', 'C → D'), 사실('전환·재방문 장치', '연속 기록'), 사실('첫 가치 체감', '1분 안 첫 정답'), 사실('한계 · 주의', '강제 로그인'),
     사실('형식', '15초 쇼츠'), 사실('잘 된 까닭', `이유: ${인용}`, '확인됨', { quote: 인용 }), 사실('한계·주의', '없음'), 사실('쓴 AI', '몰라도 됨'),
   ] });
-  assert.deepEqual(표.검증수치, [{ 값: '유지율 40%', 확인: '확인됨' }, { 값: '평점 4.8', 확인: '열리지 않음' }, { 값: '매출 2배', 확인: null }, { 값: '조회 10만', 확인: null }]);
+  assert.deepEqual(표.검증수치, [{ 값: '유지율 40%', 확인: '확인됨' }, { 값: '평점 4.8', 확인: '열리지 않음' }, { 값: '매출 2배', 확인: null }, { 값: '조회 10만', 확인: null }].map((x) => ({ ...x, 출처: 기본근거 })));
   assert.deepEqual(표.핵심흐름.map((x) => x.값), ['A → B', 'C → D']);
   assert.deepEqual([표.전환장치.length, 표.첫가치체감.length, 표.한계주의.length, 표.형식.length], [1, 1, 1, 1], '「없음」은 값이 아니다');
   assert.equal(표.잘된까닭[0].값, '이유:');
   assert.ok(!JSON.stringify(표).includes(인용) && !/quote/.test(JSON.stringify(표)));
 });
 
-test('부서: 적힌 값이 먼저이고(여럿이면 첫째가 주 부서), 없으면 대문자 낱말과 또렷한 말로만 정하며, 겹치면 null', async () => {
-  const { 부서추론 } = await 부르기('lib/오리진연계.mjs');
-  const 명시 = (v) => 부서추론({ title: 'PULSE 광고 캠페인', facts: [사실('대상 부서', v)] });
-  assert.deepEqual(명시('LAB'), { dept: 'LAB', depts: ['LAB'] });
-  assert.deepEqual(명시('path, LAB'), { dept: 'PATH', depts: ['PATH', 'LAB'] });
+test('부서: 6영문 키 정본. 적힌 값이 먼저이고(여럿이면 첫째가 주 부서), 옛 키는 새 키로 옮기며, 없으면 대문자 낱말과 또렷한 말로만 정하고, 겹치면 null', async () => {
+  const { 부서추론, 핵심말 } = await 부르기('lib/오리진연계.mjs');
+  const { 부서들 } = require('../tools/lib/부서정의.cjs');
+  assert.deepEqual(Object.keys(핵심말).sort(), [...부서들].sort(), '여섯 키 모두 핵심말이 있다(TypeError가 날 수 없다)');
+  const 명시 = (v, title = '무언가') => 부서추론({ title, facts: [사실('대상 부서', v)] });
+  assert.deepEqual(명시('MARKETING'), { dept: 'MARKETING', depts: ['MARKETING'] });
+  assert.deepEqual(명시('life, ACADEMY'), { dept: 'LIFE', depts: ['LIFE', 'ACADEMY'] });
+  // 옛 키: LAB → ACADEMY, PATH → LIFE, SHIFT 그대로. PULSE는 글의 핵심말로 하나로 좁혀질 때만 정한다
+  assert.deepEqual(명시('LAB'), { dept: 'ACADEMY', depts: ['ACADEMY'] });
+  assert.deepEqual(명시('path, LAB'), { dept: 'LIFE', depts: ['LIFE', 'ACADEMY'] });
+  assert.deepEqual(명시('PULSE', '버추얼 아이돌 팬덤 앱'), { dept: 'ARTIST', depts: ['ARTIST'] });
+  assert.deepEqual(명시('PULSE', '리드 마그넷 뒤 이메일 온보딩'), { dept: 'MARKETING', depts: ['MARKETING'] });
+  assert.equal(명시('PULSE', '무언가'), null, '좁혀지지 않는 PULSE는 정하지 않는다');
+  assert.deepEqual(명시('PULSE, SHIFT', '무언가'), { dept: 'SHIFT', depts: ['SHIFT'] });
   const 글 = (title, 덧 = {}) => 부서추론({ title, facts: [], ...덧 })?.dept ?? null;
-  assert.equal(글('PULSE에 가져올 것'), 'PULSE');
-  for (const 헷갈림 of ['LABEL 디자인', 'a collaboration lab', 'shift work', 'career path', 'IMPULSE 구매']) assert.equal(글(헷갈림), null, 헷갈림);
-  assert.equal(글('TOPIK 합격 앱'), 'LAB');
-  assert.equal(글('한국 유학 준비 앱'), 'PATH');
-  assert.equal(글('AI 인플루언서의 광고 캠페인'), 'PULSE');
-  assert.equal(글('LAB과 PATH'), null);
+  assert.equal(글('CONTENTS에 가져올 것'), 'CONTENTS');
+  assert.equal(글('LAB에 가져올 것'), 'ACADEMY');
+  for (const 헷갈림 of ['LABEL 디자인', 'a collaboration lab', 'shift work', 'career path', 'IMPULSE 구매', 'real life', 'artistic', 'marketing team']) assert.equal(글(헷갈림), null, 헷갈림);
+  for (const [제목, 부서] of [
+    ['TOPIK 합격 앱', 'ACADEMY'], ['직장인 AI 실무 교육 워크숍', 'ACADEMY'], ['프롬프트 실습 강의', 'ACADEMY'],
+    ['한국 유학 준비 앱', 'LIFE'], ['외국인 한국 여행 체험', 'LIFE'], ['90일 정착 도우미', 'LIFE'],
+    ['버추얼 아이돌 데뷔', 'ARTIST'], ['캐릭터 IP 이모티콘 판매', 'ARTIST'],
+    ['웹드라마 다음 회차 장치', 'CONTENTS'], ['AI 브리핑 라디오 구독', 'CONTENTS'],
+    ['1인 SaaS 마케팅 자동화 퍼널', 'MARKETING'], ['GEO로 AI 검색 노출 늘리기', 'MARKETING'], ['프로그래매틱 SEO 사례', 'MARKETING'], ['어필리에이트 자동 발굴', 'MARKETING'], ['PLG 바이럴 공유 루프', 'MARKETING'],
+    ['솔리오 같은 1인 사장님 도구', 'SHIFT'], ['원클릭 자동화 MCP 연결', 'SHIFT'], ['PC 음성 대화 소프트웨어', 'SHIFT'],
+  ]) assert.equal(글(제목), 부서, 제목);
+  assert.equal(글('ACADEMY와 LIFE'), null);
   assert.equal(글('TOPIK과 한국 유학'), null);
   assert.equal(글('무언가', { screen: { reason: '[우선:중 · 부서:SHIFT] 좋다' } }), 'SHIFT');
+  assert.equal(글('무언가', { screen: { reason: '[우선:중 · 부서:MARKETING] 좋다' } }), 'MARKETING');
 });
 
 test('사전 점수: 항목을 더해 100에서 멈추고, 우선 꼬리표는 앞머리의 하나만 읽는다', async () => {
   const { 오리진사전점수, 우선꼬리표, 분해표꺼내기 } = await 부르기('lib/오리진연계.mjs');
-  const 꽉 = 카드(1, { decision: 결정('써 볼 것'), facts: [...카드(1).facts, 사실('첫 가치 체감', 'ㄱ'), 사실('전환·재방문 장치', 'ㄴ'), 사실('한계·주의', 'ㄷ')] });
+  const 칭찬 = { sourceUrl: 제품주소(1) };
+  const 꽉 = 카드(1, { decision: 결정('써 볼 것'), facts: [...카드(1).facts, 사실('첫 가치 체감', 'ㄱ', '확인됨', 칭찬), 사실('전환·재방문 장치', 'ㄴ', '확인됨', 칭찬), 사실('한계·주의', 'ㄷ')] });
   assert.deepEqual(오리진사전점수(꽉), { 총점: 100, 항목: { 근거: 25, 수치: 20, 분해표: 20, 결정: 25, 우선: 10 } });
+  const 옛분해표 = { ...분해표꺼내기(꽉), 검증수치: [{ 값: '평점 4.8', 확인: '확인됨' }] };
+  assert.equal(오리진사전점수({}, 옛분해표).항목.수치, 20);
   const 중간 = 카드(2, { decision: 결정('보류'), screen: { status: 'pass', reason: '[우선:중]' }, facts: [사실('검증 수치', '4.8', '열리지 않음')] });
   assert.deepEqual(오리진사전점수(중간, 분해표꺼내기(중간), '미확인'), { 총점: 30, 항목: { 근거: 10, 수치: 10, 분해표: 0, 결정: 5, 우선: 5 } });
   assert.equal(오리진사전점수({ facts: [사실('검증 수치', '1', '인용 없음')] }).총점, 0);
-  assert.deepEqual(['[우선:상 · 부서:LAB] ㄱ', '[우선: 하]', '[우선:상|중|하 · 부서:LAB]', '뒤에 [우선:상]', null].map(우선꼬리표), ['상', '하', null, null, null]);
+  assert.deepEqual(['[우선:상 · 부서:ACADEMY] ㄱ', '[우선: 하]', '[우선:상|중|하 · 부서:ACADEMY]', '뒤에 [우선:상]', null].map(우선꼬리표), ['상', '하', null, null, null]);
 });
 
 test('스냅샷: 들이고 뺄 것을 가르고 차례를 세우며, 메모 · 인용은 담지 않고, 시각만 바뀐 재관측에는 해시가 그대로다', async () => {
   const { 오리진스냅샷만들기, 오리진스냅샷md } = await 부르기('lib/오리진연계.mjs');
   const 틀림 = [사실('검증 수치', '1', '인용 없음')];
   const cards = 모음(
-    카드(1), 카드(2, { decision: 결정('써 볼 것'), facts: [사실('대상 부서', 'PATH')] }), 카드(3, { decision: 결정('써 볼 것'), facts: 틀림 }), 카드(4, { facts: 틀림 }),
+    카드(1), 카드(2, { decision: 결정('써 볼 것'), facts: [사실('대상 부서', 'LIFE')] }), 카드(3, { decision: 결정('써 볼 것'), facts: 틀림 }), 카드(4, { facts: 틀림 }),
     카드(5, { decision: 결정('안 씀') }), 카드(6, { screen: { status: 'filtered' } }), 카드(7, { facts: [], title: '모름', summary: null, screen: { status: 'pass', reason: '좋다' } }),
     카드(8, { lastSeenAt: '2026-12-03T20:00:00.000Z' }),
   );
   const r = 오리진스냅샷만들기(cards);
   assert.deepEqual(r.items.map((x) => Number(x.id.slice(-2))), [2, 8, 1, 7], '써 볼 것 → 점수 → 마지막 본 날');
-  assert.deepEqual(r.counts, { totalCards: 8, items: 4, adopted: 1, passed: 4, suppressed: 1, failedAdopted: 1, unclassified: 1 });
+  assert.deepEqual(r.counts, { totalCards: 8, items: 4, adopted: 1, passed: 4, suppressed: 1, failedAdopted: 1, unclassified: 1, frozenDropped: 0 });
   assert.deepEqual(r.suppressed, [{ id: 카드(5).id, url: 카드(5).url, officialUrl: null, decidedAt: '2026-12-03T05:00:00.000Z' }]);
   assert.equal(r.items[1].lastSeenDate, '2026-12-04', '한국 날짜');
   assert.doesNotMatch(JSON.stringify(r), /비밀인용문|유호님만 보는 메모|"note"|"quote"/);
@@ -149,7 +413,35 @@ test('검사기: 해시 · 순번 · 상한 · 모르는 칸(note · quote) · �
   assert.equal(까닭((x) => { x.schema = 'other'; }), 'SCHEMA');
   for (const seq of [0, 1.5, '1']) assert.equal(까닭((x) => { x.seq = seq; }), 'SEQ');
   assert.equal(까닭((x) => { x.items[0].note = 'x'; }), 'ITEM_KEYS');
-  assert.equal(까닭((x) => { x.items[0].teardown.검증수치[0].quote = 'x'; }), 'ITEM_TEARDOWN');
+  const 수치항목 = (x) => x.items[0].teardown.검증수치[0];
+  assert.equal(까닭((x) => { delete 수치항목(x).출처; }), 'ITEM_TEARDOWN', 'v3 출처 키는 필수다');
+  const { 구스냅샷꼴, v2스냅샷꼴, 분해칸 } = require('../tools/lib/오리진스냅샷.cjs');
+  for (const schema of [구스냅샷꼴, v2스냅샷꼴]) {
+    const 옛부서 = (x) => {
+      x.schema = schema;
+      if (schema === 구스냅샷꼴) {
+        x.items[0].dept = 'LAB';
+        x.items[0].depts = ['LAB'];
+        x.items[0].teardown.대상부서 = ['LAB'];
+        delete x.counts.frozenDropped;
+      }
+    };
+    assert.equal(까닭(옛부서), 'ITEM_TEARDOWN', schema);
+    assert.equal(까닭((x) => {
+      옛부서(x);
+      for (const 칸 of 분해칸) for (const 항목 of x.items[0].teardown[칸]) delete 항목.출처;
+    }), null, schema);
+  }
+  assert.equal(까닭((x) => { 수치항목(x).출처 = null; }), null, '출처가 null인 3칸도 받는다');
+  for (const k of ['quote', 'note']) assert.equal(까닭((x) => { 수치항목(x)[k] = 'x'; }), 'ITEM_TEARDOWN');
+  const 비안전주소들 = [
+    'javascript:alert(1)', 'file:///c', 'https://user:pw@x.kr/', 'https://x.kr/a b', 'https://x.kr/a\tb', `https://x.kr/${'a'.repeat(1000)}`,
+    'https://x.kr/u/alice%40example.com', 'https://x.kr/app?SAMLResponse=fixture', 'https://x.kr/app?token=abc', 'https://x.kr/app#hash',
+  ];
+  for (const u of 비안전주소들) {
+    assert.equal(까닭((x) => { 수치항목(x).출처 = u; }), 'ITEM_TEARDOWN', u.slice(0, 40));
+  }
+  assert.equal(까닭((x) => { 수치항목(x).출처 = 'http://10.0.0.1/internal'; }), null, '사설 주소는 PC 공개 주소 검사에서 별도로 막는다');
   assert.equal(까닭((x) => { x.suppressed[0].note = 'x'; }), 'SUPPRESSED_KEYS');
   assert.equal(까닭((x) => { x.suppressed[0] = null; }), 'SUPPRESSED_KEYS');
   for (const url of ['javascript:alert(1)', 'https://a:b@x.kr/', 'file:///c', 5]) assert.equal(까닭((x) => { x.items[0].url = url; }), 'ITEM_URL');
@@ -179,12 +471,12 @@ test('선별 훅: 선별 한 바퀴가 스냅샷을 내보내고, 내보내기�
   const { 선별돌리기 } = await 부르기('lib/선별.mjs');
   const { 아이디 } = await 부르기('lib/맞추기.mjs');
   const iso = (ms) => new Date(ms).toISOString();
-  const 근거쪽 = 'https://maker.synk-qa.kr/proof';
+  const 근거쪽 = 'https://maker.synk-qa.kr/app';
   const 편지 = (뿌리) => {
     fs.mkdirSync(path.join(뿌리, 'inbox', 'gpt'), { recursive: true });
     fs.writeFileSync(path.join(뿌리, 'inbox', 'gpt', 'benchmark-product-gpt-1.json'), JSON.stringify({
       schema: 'synk-collect-raw/v1', job: 'benchmark-product-gpt', section: 'benchmark', who: 'gpt', model: 'gpt', slot: iso(지금), startedAt: iso(지금), finishedAt: iso(지금), promptSha: null, status: 'ok', code: null, text: '찾음', redacted: 0, usage: null,
-      cards: [{ title: '하루 세 문제 앱', url: 'https://maker.synk-qa.kr/app', officialUrl: null, summary: '짧은 퀴즈', whyUs: '문제 수를 줄인다', facts: [{ name: '대상 부서', value: 'LAB', sourceUrl: null, quote: null }, { name: '검증 수치', value: '유지율 40%', sourceUrl: 근거쪽, quote: 'retention reached forty percent' }] }],
+      cards: [{ title: '하루 세 문제 앱', url: 'https://maker.synk-qa.kr/app', officialUrl: null, summary: '짧은 퀴즈', whyUs: '문제 수를 줄인다', facts: [{ name: '대상 부서', value: 'ACADEMY', sourceUrl: null, quote: null }, { name: '검증 수치', value: '유지율 40%', sourceUrl: 근거쪽, quote: 'retention reached forty percent' }] }],
     }));
     fs.mkdirSync(path.join(뿌리, 'state'), { recursive: true });
     fs.writeFileSync(path.join(뿌리, 'state', 'decisions-benchmark.json'), JSON.stringify({ decisions: [{ id: 아이디('benchmark', 'benchmark|https://maker.synk-qa.kr/app'), status: '써 볼 것', note: '유호님만 보는 메모', decidedAt: iso(지금) }] }));
@@ -199,7 +491,8 @@ test('선별 훅: 선별 한 바퀴가 스냅샷을 내보내고, 내보내기�
   const 상태 = JSON.parse(fs.readFileSync(path.join(뿌리, 'state', 'origin-export.json'), 'utf8'));
   const 글 = fs.readFileSync(path.join(뿌리, 'exports', 상태.relJson), 'utf8');
   const [x] = JSON.parse(글).items;
-  assert.deepEqual([x.title, x.dept, x.유호님결정, x.근거상태, x.수치확인됨], ['하루 세 문제 앱', 'LAB', '써 볼 것', '확인됨', true]);
+  assert.deepEqual([x.title, x.dept, x.유호님결정, x.근거상태, x.수치확인됨], ['하루 세 문제 앱', 'ACADEMY', '써 볼 것', '확인됨', true]);
+  assert.equal(JSON.parse(글).schema, 'synk-origin-benchmark/v3', '새 스냅샷은 v3다');
   assert.doesNotMatch(글 + fs.readFileSync(path.join(뿌리, 'exports', 상태.relMd), 'utf8'), /유호님만 보는 메모|retention reached/);
   await 돌림(뿌리);
   assert.equal(나무(path.join(뿌리, 'exports')).length, 2, '바뀌지 않으면 다시 쓰지 않는다');
@@ -270,7 +563,7 @@ test('분해표: 번호를 붙인 이름(검증 수치 2 · 효과 3 · 반응2)
   const 표 = 분해표꺼내기({ facts });
   assert.deepEqual(표.검증수치.map((x) => x.값), ['1%', '2%', '13%', '3배', '2만']);
   assert.equal(표.핵심흐름.length, 1);
-  assert.equal(수치확인됨({ facts: [사실('검증 수치 2', '2%', '확인됨')] }), true);
+  assert.equal(수치확인됨({ url: 기본근거, facts: [사실('검증 수치 2', '2%', '확인됨')] }), true);
 });
 
 test('요청문: 카드마다 고유 주소를 쓰고 사실 이름을 겹치지 않게 하라고 두 요청문이 모두 말한다', () => {
@@ -278,6 +571,8 @@ test('요청문: 카드마다 고유 주소를 쓰고 사실 이름을 겹치지
     const 글 = fs.readFileSync(path.join(코드, '요청문', `benchmark-product-${누가}.md`), 'utf8');
     for (const 식 of [/모음 글의 주소를 적지 않는다/, /한 카드에 묶어 적는다/, /`facts\[\]\.name`을 두 번 쓰지 않는다/, /`검증 수치 2`, `검증 수치 3`/]) assert.match(글, 식, 누가);
     assert.doesNotMatch(글, /같은 이름으로 여러 줄/);
+    const 수치줄 = 글.split(/\r?\n/).find((줄) => 줄.includes('- `검증 수치`:'));
+    assert.match(수치줄, /모든 `검증 수치`에는 .*`sourceUrl`과 .*300자 이내 `quote`가 꼭 있어야 한다/, 누가);
   }
 });
 
@@ -322,10 +617,10 @@ test('받는 차례: 공모 → 정보 → 콘텐츠 → 벤치마킹(새 순번
   assert.deepEqual(r.요약.받을것.map((x) => x.rel), ['contest/report-20261204-0900-server-gpt.json', 'benchmark/2026-12-04/오리진-000005-aaaaaaaaaaaa.json']);
 });
 
-test('설치 묶음: 실제 collectFiles()에 스냅샷 검사기 · 연계 · 두 요청문이 모두 든다', async () => {
+test('설치 묶음: 실제 collectFiles()에 부서 정본 · 스냅샷 검사기 · 연계 · 두 요청문이 모두 든다', async () => {
   const { collectFiles } = await 부르기('설치.mjs');
   const files = collectFiles();
-  for (const f of ['tools/lib/오리진스냅샷.cjs', 'tools/수집서버/lib/오리진연계.mjs', 'tools/수집서버/요청문/benchmark-product-gpt.md', 'tools/수집서버/요청문/benchmark-product-grok.md']) assert.ok(files.includes(f), f);
+  for (const f of ['tools/lib/부서정의.cjs', 'tools/lib/오리진스냅샷.cjs', 'tools/수집서버/lib/오리진연계.mjs', 'tools/수집서버/요청문/benchmark-product-gpt.md', 'tools/수집서버/요청문/benchmark-product-grok.md']) assert.ok(files.includes(f), f);
 });
 
 test('짧은 원문 문장: 글 전체가 인용과 똑같으면 15자가 안 돼도 지우고, 수치 · 부서 이름 · 제품 이름은 남긴다', async () => {
@@ -338,13 +633,147 @@ test('짧은 원문 문장: 글 전체가 인용과 똑같으면 15자가 안 �
   }
   assert.equal(인용지우기('첫 수업을 공짜로 준다', [인용]), '첫 수업을 공짜로 준다');
   for (const s of ['30%', '4.8점', '4.8 / 5점', '12만 명', '1,200회', '$9.99']) assert.equal(인용지우기(s, [s]), s, s);
-  for (const s of ['Duolingo', 'LAB']) assert.equal(인용지우기(s, [s], { 이름: true }), s, s);
+  for (const s of ['Duolingo', 'ACADEMY']) assert.equal(인용지우기(s, [s], { 이름: true }), s, s);
   for (const s of ['Try it now', 'Try it now!', 'Start free', '무료 체험']) for (const 옵션 of [{}, { 이름: true }]) assert.equal(인용지우기(s, [s], 옵션), '', s);
   const [짧은] = 오리진스냅샷만들기(모음(카드(2, { title: 'Try it now', summary: 'Try it now', facts: [사실('검증 수치', '30%', '확인됨', { quote: 'Try it now' })] }))).items;
   assert.deepEqual([짧은.title, 짧은.summary], ['가상회사', null]);
   const [x] = 오리진스냅샷만들기(모음(카드(1, {
     title: '제품', summary: 인용, whyUs: `${인용}.`,
-    facts: [사실('대상 부서', 'LAB', null, { quote: 'LAB' }), 사실('첫 가치 체감', 인용, '확인됨', { quote: 인용 }), 사실('검증 수치', '30%', '확인됨', { quote: '30%' })],
+    facts: [사실('대상 부서', 'ACADEMY', null, { quote: 'ACADEMY' }), 사실('첫 가치 체감', 인용, '확인됨', { quote: 인용 }), 사실('검증 수치', '30%', '확인됨', { quote: '30%' })],
   }))).items;
-  assert.deepEqual([x.dept, x.summary, x.whyUs, x.teardown.첫가치체감[0].값, x.teardown.검증수치[0].값], ['LAB', null, null, '원문 참고', '30%']);
+  assert.deepEqual([x.dept, x.summary, x.whyUs, x.teardown.첫가치체감[0].값, x.teardown.검증수치[0].값], ['ACADEMY', null, null, '원문 참고', '30%']);
+});
+
+test('[검수 P1-2] 안전URL: # 뒤와 인증 · 비밀 쿼리(대소문자 무관, token · key · sig · auth · pass · session이 든 이름 포함)를 떼고, 스냅샷 JSON · md에는 이 주소만 실린다', async (t) => {
+  const 스냅샷 = require('../tools/lib/오리진스냅샷.cjs');
+  const { 오리진스냅샷만들기, 오리진벤치마크내보내기 } = await 부르기('lib/오리진연계.mjs');
+  const 비밀들 = ['token', 'access_token', 'ID_TOKEN', 'refresh_token', 'api_key', 'ApiKey', 'key', 'auth', 'sig', 'Signature', 'secret', 'password', 'passwd', 'pwd',
+    'session', 'session_id', 'sid', 'code', 'jwt', 'bearer', 'cookie', 'credential', 'X-Amz-Signature', 'X-Amz-Security-Token', 'X-Goog-Signature', 'X-Goog-Credential', 'my_token_x', 'clientSecret', 'authz', 'oauth_sig2'];
+  const 원 = `https://product.synk-qa.kr/p?page=2&${비밀들.map((k, i) => `${k}=v${i}SECRET`).join('&')}&q=ok#access_token=frag`;
+  assert.equal(스냅샷.안전URL(원), 'https://product.synk-qa.kr/p?page=2&q=ok');
+  assert.equal(스냅샷.안전URL('https://user:pw@x.synk-qa.kr/'), null);
+  assert.equal(스냅샷.안전URL('javascript:alert(1)'), null);
+  assert.equal(스냅샷.안전URL('https://x.synk-qa.kr/a#b'), 'https://x.synk-qa.kr/a');
+  const r = 오리진스냅샷만들기(모음(카드(1, { url: 원, officialUrl: 'https://official.synk-qa.kr/?Token=abc#x' })));
+  assert.equal(r.items[0].url, 'https://product.synk-qa.kr/p?page=2&q=ok');
+  assert.equal(r.items[0].officialUrl, 'https://official.synk-qa.kr/');
+  const dir = 임시(t);
+  const 낸 = 오리진벤치마크내보내기(dir, 모음(카드(1, { url: 원, officialUrl: 'https://official.synk-qa.kr/?Token=abc#x' })), 지금);
+  const 글들 = ['relJson', 'relMd'].map((k) => fs.readFileSync(path.join(dir, 'exports', 낸[k]), 'utf8')).join('\n');
+  assert.ok(!/SECRET|abc|frag/.test(글들), '인증 값은 JSON에도 md에도 없다');
+});
+
+test('[검수 P2-2] 짧은 인용: 15자보다 짧아도 따옴표로 감싼 원문 토막은 지우고, 숫자만인 값은 남긴다', async () => {
+  const 스냅샷 = require('../tools/lib/오리진스냅샷.cjs');
+  const 인용들 = ['정말 편해요 매일 써요', 'it just works'];
+  for (const [글, 기대] of [
+    ['후기는 “정말 편해요” 라는 말이 많다', '후기는 라는 말이 많다'],
+    ['평은 "it just works" 한 줄', '평은 한 줄'],
+    ['「매일 써요」 반응', '반응'],
+    ["‘편해요’ 반응", '반응'],
+    ["'정말 편해요' 반응", '반응'],
+    ['“30%” 늘었다', '“30%” 늘었다'],
+    ['“전혀 다른 말” 이다', '“전혀 다른 말” 이다'],
+  ]) assert.equal(스냅샷.인용지우기(글, 인용들), 기대, 글);
+});
+
+test('v2와 v3 해시는 동결 차단 수를 담고 스냅샷이 바뀌면 다시 발행한다', async (t) => {
+  const 스냅샷 = require('../tools/lib/오리진스냅샷.cjs');
+  const { 오리진벤치마크내보내기 } = await 부르기('lib/오리진연계.mjs');
+  const 몸 = { items: [], suppressed: [], failed: [] };
+  for (const schema of [스냅샷.v2스냅샷꼴, 스냅샷.스냅샷꼴]) {
+    const 판 = { ...몸, schema };
+    assert.equal(스냅샷.내용해시({ ...판, counts: { frozenDropped: 0 } }), 스냅샷.내용해시(판), schema);
+    assert.notEqual(스냅샷.내용해시({ ...판, counts: { frozenDropped: 1 } }), 스냅샷.내용해시(판), schema);
+    assert.notEqual(스냅샷.내용해시({ ...판, frozenDropped: 2 }), 스냅샷.내용해시({ ...판, frozenDropped: 1 }), schema);
+  }
+  assert.notEqual(스냅샷.내용해시({ ...몸, schema: 스냅샷.v2스냅샷꼴 }), 스냅샷.내용해시(몸), '판을 올리면 같은 내용도 다시 발행한다');
+  assert.equal(스냅샷.내용해시({ ...몸, schema: 스냅샷.구스냅샷꼴, counts: { frozenDropped: 3 } }), 스냅샷.내용해시({ ...몸, schema: 스냅샷.구스냅샷꼴 }), 'v1은 하위 호환');
+  assert.equal(스냅샷.스냅샷해시, 스냅샷.내용해시);
+  const dir = 임시(t);
+  const 보통 = 카드(1, { summary: '편집 앱 소개 https://product.synk-qa.kr/spec/(aibutlerdevice)' });
+  const 동결 = (n) => 카드(n, { title: `AI 집사 기기 ${n}`, summary: 'AI 집사 기기 시제품' });
+  const 첫 = 오리진벤치마크내보내기(dir, 모음(보통, 동결(2)), 지금);
+  assert.equal(첫.내보냄, true);
+  assert.equal(첫.counts.frozenDropped, 1);
+  const 둘 = 오리진벤치마크내보내기(dir, 모음(보통, 동결(2), 동결(3)), 지금 + 1000);
+  assert.equal(둘.내보냄, true, '동결만 늘어도 새 스냅샷');
+  assert.equal(둘.counts.frozenDropped, 2);
+  const 낸 = JSON.parse(fs.readFileSync(path.join(dir, 'exports', 둘.relJson), 'utf8'));
+  assert.equal(스냅샷.오리진스냅샷검사(낸).됨, true, '검사기도 frozenDropped가 든 해시를 받는다');
+  assert.equal(오리진벤치마크내보내기(dir, 모음(보통, 동결(2), 동결(3)), 지금 + 2000).이유, 'unchanged');
+});
+
+test('[GPT r2 P1-2 · Claude r2 P3] 안전URL: 공개 쿼리 허용 목록만 남겨 SAMLResponse · state · nonce · ticket 같은 처음 보는 인증 쿼리는 떼고, keyword · design · seq 같은 공개 키는 남긴다', async (t) => {
+  const 스냅샷 = require('../tools/lib/오리진스냅샷.cjs');
+  assert.equal(스냅샷.안전URL('https://sso.synk-qa.kr/acs?SAMLResponse=fixture&RelayState=r&keyword=ai&design=2&seq=7#x'), 'https://sso.synk-qa.kr/acs?keyword=ai&design=2&seq=7');
+  for (const k of ['SAMLResponse', 'SAMLRequest', 'state', 'nonce', 'ticket', 'oauth_verifier', 'otp', 'unknown_param', 'x', 'k', 's', 'u', 'signedurl', 'X-Amz-Date'])
+    assert.equal(스냅샷.안전URL(`https://a.synk-qa.kr/p?page=3&${k}=v`), 'https://a.synk-qa.kr/p?page=3', k);
+  // 허용 목록 키는 그대로, 공개 캠페인 꼬리표 utm_*도 남되 인증 꼴의 utm_ 이름은 뗀다.
+  assert.equal(스냅샷.안전URL('https://cafe.synk-qa.kr/bbs?bo_table=free&wr_id=12&utm_source=x&utm_token=t'), 'https://cafe.synk-qa.kr/bbs?bo_table=free&wr_id=12&utm_source=x');
+  const { 오리진스냅샷만들기 } = await 부르기('lib/오리진연계.mjs');
+  const url = 'https://product.synk-qa.kr/p?SAMLResponse=fixture&keyword=ai';
+  const 개인정보 = 'https://product.synk-qa.kr/u/alice%40example.com';
+  const r = 오리진스냅샷만들기(모음(카드(1, { url, facts: [
+    사실('검증 수치', '30%', '확인됨', { sourceUrl: url }),
+    사실('첫 가치 체감', '연습을 바로 시작', '확인됨', { sourceUrl: 개인정보 }),
+  ] })));
+  const [x] = r.items;
+  assert.equal(x.url, 'https://product.synk-qa.kr/p?keyword=ai');
+  assert.deepEqual(x.teardown.검증수치[0], { 값: '30%', 확인: '확인됨', 출처: x.url });
+  assert.deepEqual(x.teardown.첫가치체감[0], { 값: '연습을 바로 시작', 확인: '확인됨', 출처: null });
+  assert.doesNotMatch(JSON.stringify(r), /fixture|alice/);
+});
+
+test('[GPT r2 P2-1] 짧은 원문 문구(15자 미만 · 4자 이상)가 따옴표 없이 요약 속에 끼어 있어도 지우고, 숫자 · 단위 · 한 낱말 제품 이름은 남긴다', async () => {
+  const { 인용지우기 } = require('../tools/lib/오리진스냅샷.cjs');
+  assert.equal(인용지우기('사용자들은 시간 절약됨 이라고 평했다', ['시간 절약됨']), '사용자들은 이라고 평했다');
+  assert.equal(인용지우기('후기에서 Start free 버튼이 눈에 띈다', ['Start free']), '후기에서 버튼이 눈에 띈다');
+  assert.equal(인용지우기('Notion 연동으로 30% 빨라졌다', ['Notion', '30%', '12만 명']), 'Notion 연동으로 30% 빨라졌다');
+  assert.equal(인용지우기('짧은 말 둘', ['짧은']), '짧은 말 둘', '4자가 안 되는 구절은 두고 간다');
+  const { 오리진스냅샷만들기 } = await 부르기('lib/오리진연계.mjs');
+  const [x] = 오리진스냅샷만들기(모음(카드(3, { summary: '후기에서 시간 절약됨 이라는 평이 많다', facts: [사실('검증 수치', '30%', '확인됨', { quote: '시간 절약됨' })] }))).items;
+  assert.ok(!(x.summary || '').includes('시간 절약됨'), x.summary);
+});
+
+test('[W2 Astra P1] 안전URL: 경로 · 쿼리의 URL 인코딩 이메일(alice%40 · 이중 alice%2540) · 휴대전화 · 주민번호 · 비밀값은 여러 겹 풀어 보고 주소째 버린다(스냅샷 JSON · md에도 없다)', async (t) => {
+  const 스냅샷 = require('../tools/lib/오리진스냅샷.cjs');
+  for (const u of ['https://product.synk-qa.kr/u/alice%40example.com', 'https://product.synk-qa.kr/u/alice%2540example.com', 'https://product.synk-qa.kr/u/alice%252540example.com',
+    'https://product.synk-qa.kr/p?q=alice%2540example.com', 'https://product.synk-qa.kr/p?q=alice+%40example.com', 'https://product.synk-qa.kr/call/010-1234-5678', 'https://product.synk-qa.kr/id/900101-1234567',
+    `https://product.synk-qa.kr/k/ghp_${'A'.repeat(24)}`]) {
+    assert.equal(스냅샷.안전URL(u), null, u);
+  }
+  assert.equal(스냅샷.안전URL('https://product.synk-qa.kr/p/12?page=2'), 'https://product.synk-qa.kr/p/12?page=2');
+  const { 오리진스냅샷만들기, 오리진벤치마크내보내기 } = await 부르기('lib/오리진연계.mjs');
+  const 원 = 'https://product.synk-qa.kr/u/alice%2540example.com';
+  const r = 오리진스냅샷만들기(모음(카드(1, { url: 원, officialUrl: 'https://official.synk-qa.kr/u/alice%40example.com' })));
+  assert.ok(!/alice/.test(JSON.stringify(r)), JSON.stringify(r.items[0]));
+  const dir = 임시(t);
+  const 낸 = 오리진벤치마크내보내기(dir, 모음(카드(1, { url: 원 })), 지금);
+  const 글들 = ['relJson', 'relMd'].filter((k) => 낸[k]).map((k) => fs.readFileSync(path.join(dir, 'exports', 낸[k]), 'utf8')).join('\n');
+  assert.ok(!/alice/.test(글들), '인코딩된 이메일이 내보낸 스냅샷에 남았다');
+});
+
+test('[Fable r2 P2-2] 안전URL 주민번호 검사는 유효한 생년월일 꼴만 본다: 13자리 기사 · 게시물 번호는 통과, 주민번호 꼴은 null', () => {
+  const { 안전URL } = require('../tools/lib/오리진스냅샷.cjs');
+  for (const u of ['https://www.hankyung.com/article/2023092573931', 'https://ex.com/t/1733561234567']) assert.equal(안전URL(u), u, u);
+  for (const u of ['https://ex.com/p/900101-1234567', 'https://ex.com/p/9001011234567', 'https://ex.com/p?id=9001011234567']) assert.equal(안전URL(u), null, u);
+});
+
+test('[Astra r3 P1-5] 안전한공개주소도 안전URL과 같이 하이픈 없는 주민번호 꼴 주소를 \'\'로 막고, 13자리 기사 · 게시물 번호는 통과시킨다', () => {
+  const { 안전한공개주소 } = require('../tools/lib/오리진스냅샷.cjs');
+  for (const u of ['https://www.hankyung.com/article/2023092573931', 'https://ex.com/t/1733561234567']) assert.equal(안전한공개주소(u), u, u);
+  for (const u of ['https://ex.com/p/900101-1234567', 'https://ex.com/p/9001011234567', 'https://ex.com/p?id=9001011234567']) assert.equal(안전한공개주소(u), '', u);
+});
+
+test('[Astra r4 P1-1] 호스트명에 든 하이픈 없는 주민번호 꼴도 안전URL null · 안전한공개주소 \'\'로 막고, 13자리 기사 주소는 통과시킨다', () => {
+  const { 안전URL, 안전한공개주소 } = require('../tools/lib/오리진스냅샷.cjs');
+  for (const u of ['https://9001011234567.example.com/post', 'https://900101-1234567.example.com/post']) {
+    assert.equal(안전URL(u), null, u);
+    assert.equal(안전한공개주소(u), '', u);
+  }
+  for (const u of ['https://www.hankyung.com/article/2023092573931', 'https://ex.com/t/1733561234567']) {
+    assert.equal(안전URL(u), u, u);
+    assert.equal(안전한공개주소(u), u, u);
+  }
 });

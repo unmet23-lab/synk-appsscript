@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "영수증은 세 장, 품목은 열세 줄. 손으로는 엄두가 안 났어요.",
+ "dur": 3.012,
+ "words": [
+  {
+   "text": "영수증은",
+   "start": 0.02,
+   "end": 0.409
+  },
+  {
+   "text": "세",
+   "start": 0.448,
+   "end": 0.513
+  },
+  {
+   "text": "장,",
+   "start": 0.564,
+   "end": 0.721
+  },
+  {
+   "text": "품목은",
+   "start": 0.941,
+   "end": 1.252
+  },
+  {
+   "text": "열세",
+   "start": 1.291,
+   "end": 1.473
+  },
+  {
+   "text": "줄.",
+   "start": 1.512,
+   "end": 1.628
+  },
+  {
+   "text": "손으로는",
+   "start": 1.836,
+   "end": 2.187
+  },
+  {
+   "text": "엄두가",
+   "start": 2.226,
+   "end": 2.459
+  },
+  {
+   "text": "안",
+   "start": 2.498,
+   "end": 2.537
+  },
+  {
+   "text": "났어요.",
+   "start": 2.576,
+   "end": 3.012
+  }
+ ],
+ "source": {
+  "key": "55736bee8cf3a38f5e975f62e3e6b5c4",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 146
+ }
+}

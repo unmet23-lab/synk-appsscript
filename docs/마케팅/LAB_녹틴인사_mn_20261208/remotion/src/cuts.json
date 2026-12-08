@@ -1,0 +1,67 @@
+[
+  {
+    "id": "C01",
+    "file": "C01.mp4",
+    "frames": 66,
+    "member": "NOCTIN",
+    "role": "SYNK LAB",
+    "lines": [
+      "Сайн байна уу?",
+      "Бид Ноктин байна."
+    ],
+    "accent": "#94A3B8",
+    "sfx": "pop.wav"
+  },
+  {
+    "id": "C02",
+    "file": "C02.mp4",
+    "frames": 78,
+    "member": "KYLE",
+    "role": "NOCTIN",
+    "lines": [
+      "Өнөөдрөөс энд хамтдаа",
+      "жинхэнэ солонгос хэл сурцгаая."
+    ],
+    "accent": "#CBD5E1",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C03",
+    "file": "C03.mp4",
+    "frames": 86,
+    "member": "JAYDEN",
+    "role": "NOCTIN",
+    "lines": [
+      "Солонгост өдөр бүр хэрэглэдэг",
+      "гоё хэллэгүүдийг хуваалцъя."
+    ],
+    "accent": "#E2E8F0",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C04",
+    "file": "C04.mp4",
+    "frames": 100,
+    "member": "DOHA",
+    "role": "NOCTIN",
+    "lines": [
+      "Цаашдаа бидэнтэй хамт байгаарай,",
+      "баярлалаа."
+    ],
+    "accent": "#60A5FA",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C05",
+    "file": "C05.mp4",
+    "frames": 108,
+    "member": "TAEHYUK",
+    "role": "NOCTIN",
+    "lines": [
+      "Бидний анхны хичээл дээр уулзъя.",
+      "Хүлээж байя!"
+    ],
+    "accent": "#60A5FA",
+    "sfx": "sparkle.wav"
+  }
+]

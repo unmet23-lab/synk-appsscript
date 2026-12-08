@@ -29,8 +29,8 @@ export const 쓰기자리 = {
   'path-refresh': ['work', 'data/path-refresh', 'exports/patches'],
   'mail-sweep': ['exports/mail-sweep'],
   'nightly-qa': ['repo', 'exports/qa'],
-  // SNS 댓글 자동 소통은 state/sns-comment-auto(state/는 늘 열려 있다)와 리포(c.sync()가 공용 리포를 당겨 맞춘다)를 쓴다(GC12)
-  'sns-comment-auto': ['repo'],
+  // SNS 댓글 자동 소통은 state/sns-comment-auto(state/는 늘 열려 있다), 리포(c.sync()), 익명 이름 후보 내보내기(exports/name-queue)를 쓴다(GC12)
+  'sns-comment-auto': ['repo', 'exports/name-queue'],
   health: [],
 };
 

@@ -97,12 +97,30 @@ function JSON덩이들(글) {
   return 덩이;
 }
 
-/** 그록 답 글에서 읽히는 JSON 덩이 가운데 마지막 것(울타리 안을 먼저). 꼴 칸이 빌 때 답이 두 번 이어 붙어 오기도 한다(11-07 실측). 없으면 null. */
+/** 따옴표 안에 날것으로 든 줄바꿈 · 탭을 이스케이프한다. 웹 화면에서 긁은 답은 글자열 끝마다 줄바꿈이 끼어 JSON.parse가 깨지고,
+ *  맹검이 받은 답을 「답 없음」으로 버렸다(12-08 카본 맹검 실측 — 「…보여 준다\n.」). 글자열 밖은 건드리지 않는다. */
+function 글자열안줄바꿈고침(d) {
+  let 결과 = '', 글자열 = false, 탈출 = false;
+  for (const c of String(d)) {
+    if (!글자열) { if (c === '"') 글자열 = true; 결과 += c; continue; }
+    if (탈출) { 탈출 = false; 결과 += c; continue; }
+    if (c === '\\') { 탈출 = true; 결과 += c; continue; }
+    if (c === '"') { 글자열 = false; 결과 += c; continue; }
+    결과 += c === '\n' ? '\\n' : c === '\r' ? '\\r' : c === '\t' ? '\\t' : c;
+  }
+  return 결과;
+}
+
+/** 그록 답 글에서 읽히는 JSON 덩이 가운데 마지막 것(울타리 안을 먼저). 꼴 칸이 빌 때 답이 두 번 이어 붙어 오기도 한다(11-07 실측). 없으면 null.
+ *  그대로 읽히지 않는 덩이는 글자열 안 줄바꿈을 고쳐 한 번 더 읽는다(12-08). */
 function 마지막JSON(글) {
   const s = String(글 ?? '');
   const 울 = /```(?:json)?\s*([\s\S]*?)```/i.exec(s);
   for (const 몸 of 울 ? [울[1], s] : [s]) {
-    for (const d of JSON덩이들(몸).reverse()) { try { return JSON.parse(d); } catch { /* 다음 덩이 */ } }
+    for (const d of JSON덩이들(몸).reverse()) {
+      try { return JSON.parse(d); } catch { /* 고쳐서 한 번 더 */ }
+      try { return JSON.parse(글자열안줄바꿈고침(d)); } catch { /* 다음 덩이 */ }
+    }
   }
   return null;
 }
@@ -173,4 +191,4 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then(c => { process.exitCode = c; });
 
-module.exports = { 부르기, 점검, 답읽기, 인자목록, 그록경로, JSON덩이들, 마지막JSON };
+module.exports = { 부르기, 점검, 답읽기, 인자목록, 그록경로, JSON덩이들, 마지막JSON, 글자열안줄바꿈고침 };

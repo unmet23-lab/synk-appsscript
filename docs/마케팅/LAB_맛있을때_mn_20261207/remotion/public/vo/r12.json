@@ -2,24 +2,24 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "r12",
  "text": "고마워요~ 서비스예요!",
- "dur": 2.219,
+ "dur": 1.97,
  "words": [
   {
    "text": "고마워요~",
-   "start": 0.02,
-   "end": 0.984
+   "start": 0.03,
+   "end": 0.935
   },
   {
    "text": "서비스예요!",
-   "start": 1.144,
-   "end": 2.219
+   "start": 1.176,
+   "end": 1.97
   }
  ],
  "source": {
-  "key": "dd3dc3fd04272a66024c8d673a109940",
+  "key": "f076769e46eda123fe3d96a656e74930",
   "voice": {
-   "id": "tc_65a8c7e1915a6295614f775b",
-   "name": "미선"
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
   },
   "settings": {
    "model": "ssfm-v30",
@@ -29,8 +29,8 @@
    "tempo": 1,
    "seed": 4207,
    "lufs": -16,
-   "voiceId": "tc_65a8c7e1915a6295614f775b",
-   "prev": "손님 칭찬에 기분이 좋아진 40대 백반집 여자 사장님이, 새 밥 두 그릇과 게장을 상에 내려놓으며 다정하고 밝게 말한다.",
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "손님의 칭찬에 신이 난 식당 사장님이, 게장 한 접시와 밥 두 공기를 상에 내려놓으며 고맙고 들뜬 목소리로 말한다.",
    "next": "많이 드세요!"
   },
   "speed": 1,
@@ -42,6 +42,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 449
+  "topPitchHz": 505
  }
 }

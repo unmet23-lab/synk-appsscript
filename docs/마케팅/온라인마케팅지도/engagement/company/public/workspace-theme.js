@@ -13,8 +13,24 @@
     if(typeof window==='undefined'||typeof window.dispatchEvent!=='function'||typeof CustomEvent!=='function')return;
     try{window.dispatchEvent(new CustomEvent('synk:lobby-theme',{detail:{theme:picked}}));}catch(e){}
   }
-  function apply(v){var root=document.documentElement,picked=v==='night'?'night':'paper';if(root.getAttribute('data-lobby-theme')!==picked)root.setAttribute('data-lobby-theme',picked);announce(picked);}
-  var current=read();apply(current);
+  // 주소창 · 상태 표시줄 색(theme-color)과 기본 바탕(color-scheme)을 지금 보이는 바탕에 맞춘다.
+  // 입구(부트 · 로그인)는 노랑, 워크스페이스 안은 종이 · 검정이다. querySelector가 없는 최소 환경에서는 조용히 넘어간다
+  var current='paper';
+  function syncMeta(){
+    if(typeof document==='undefined'||!document||typeof document.querySelector!=='function')return;
+    var inside=Boolean(document.querySelector('.synk-workspace, .teaching-only-shell'));
+    var color='#FED027',scheme='light';
+    if(inside){if(current==='night'){color='#0E0F12';scheme='dark';}else{color='#F3F1EB';scheme='light';}}
+    var theme=document.querySelector('meta[name="theme-color"]');
+    if(theme&&theme.getAttribute('content')!==color)theme.setAttribute('content',color);
+    var cs=document.querySelector('meta[name="color-scheme"]');
+    if(cs&&cs.getAttribute('content')!==scheme)cs.setAttribute('content',scheme);
+    var style=document.documentElement&&document.documentElement.style;
+    if(style&&style.colorScheme!==scheme)style.colorScheme=scheme;
+  }
+  function apply(v){var root=document.documentElement,picked=v==='night'?'night':'paper';if(root.getAttribute('data-lobby-theme')!==picked)root.setAttribute('data-lobby-theme',picked);announce(picked);syncMeta();}
+  current=read();apply(current);
+  if(typeof document.addEventListener==='function')document.addEventListener('DOMContentLoaded',function(){syncMeta();});
   function sync(){
     var picks=document.querySelectorAll('[data-lobby-theme-pick]');
     for(var i=0;i<picks.length;i++){var on=picks[i].getAttribute('data-lobby-theme-pick')===current;picks[i].setAttribute('aria-checked',on?'true':'false');picks[i].tabIndex=on?0:-1;}
@@ -45,5 +61,5 @@
   });
   // 다른 탭에서 바꾸면 이 탭도 따라간다
   window.addEventListener('storage',function(event){if(event.key===KEY){current=read();apply(current);sync();}});
-  window.SynkLobbyTheme={get:function(){return current;},set:set,html:html,sync:sync,themes:THEMES.map(function(t){return t[0];})};
+  window.SynkLobbyTheme={get:function(){return current;},set:set,html:html,sync:sync,syncMeta:syncMeta,themes:THEMES.map(function(t){return t[0];})};
 })();

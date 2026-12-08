@@ -4,11 +4,15 @@
 //  - 라디오 소재(radio-md, 12-04): exports/radio/<날짜>/서버_<일 id>-<HHmm>.md(수요 · 초보 판단 자료와 섞지 않게 칸이 아니라 radio/에)와
 //    같은 이름의 .json(synk-collect-radio/v1. answer가 카드스키마.json 꼴 그대로라 PC 라디오 제작이 같은 스키마로 검사해 읽는다).
 //    두 파일은 늘 같은 원문의 짝이다(짝으로쓰기). 토론 칸 · 화면 자료는 이 내보내기에만 싣는다.
+//  - 레이더(radar-json, 12-07): exports/radar/<날짜>/서버_<일 id>-<HHmm>.md와 같은 이름의 .json(synk-collect-radar/v1). PULSE 수주 브리프와
+//    AI 영상 엔진 속보를 PC 레이더 후속 처리(tools/레이더후속처리.js, .tmp/레이더/)가 받아 영문 제안 초안과 공식 속보 큐를 만든다. 토론 칸 · 화면 자료는 비운다.
 // 내보내기는 90일 보관한다. 남의 재료는 담지 않는다: 보고서 글, 원본 링크, 300자 안의 근거 인용만.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { 원자쓰기, 폴더, 서울날, 서울때, 회차표, 누가이름, 하루 } from './바탕.mjs';
+
+import { 사실이름 } from './카드검사.mjs';
 
 const require = createRequire(import.meta.url);
 const 그록 = require('../../lib/grok-contests.cjs');
@@ -16,7 +20,7 @@ const 그록 = require('../../lib/grok-contests.cjs');
 /** 보고서를 낸 AI 이름(공모 지도의 finder 꼴: 소문자 영문). GPT 수집은 PC Sol 찾기와 같은 모델이라 sol이다. */
 export const 찾은이 = Object.freeze({ gpt: 'sol', grok: 'grok', gemini: 'gemini', muse: 'muse' });
 const 글 = (v, n = 220) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, n) : '');
-const 사실 = (card, 이름) => card.facts?.find((f) => f.name === 이름) || null;
+const 사실 = (card, 이름) => card.facts?.find((f) => 사실이름(f.name) === 이름) || null;
 const 칸 = (f) => ({ url: 글(f?.sourceUrl, 600), quote: 글(f?.quote, 240) });
 
 /** 공모전만 지도로 간다(정부 지원사업 · 입찰 · 액셀러레이터 · 크레딧은 워크스페이스에만). 갈래가 없으면 공모전으로 본다.
@@ -24,8 +28,29 @@ const 칸 = (f) => ({ url: 글(f?.sourceUrl, 600), quote: 글(f?.quote, 240) });
 const 지도밖갈래 = /지원\s*사업|지원금|입찰|용역|액셀러레이터|엑셀러레이터|크레딧|accelerator|credit|grant|tender/i;
 export const 공모전인가 = (card) => {
   const 갈래 = 사실(card, '갈래')?.value || '';
-  return !갈래 || (!지도밖갈래.test(갈래) && /공모|대회|영화제|contest|competition|award|festival/i.test(갈래));
+  return !갈래 || (!지도밖갈래.test(갈래) && /공모|대회|영화제|해커톤|경진|챌린지|어워드|contest|competition|award|festival|hackathon|challenge/i.test(갈래));
 };
+
+const 닫힌값정규 = (v) => 글(v, 40).normalize('NFKC').replace(/^[`'"「『]+|[`'"」』.。\s]+$/g, '').replace(/\s+/g, ' ').toLowerCase();
+const 접수닫힘값 = new Set(['마감', '조기 마감', '접수 마감', '접수 취소', '취소', '종료', '닫힘', 'closed']);
+const 접수재개값 = new Set(['재개', '접수 재개', '모집 재개']);
+
+/** 구조화 사실 '접수 상태'의 닫힌 값(마감/취소 계열 · 재개 계열)만 결정적으로 읽는다. 자유문장이나 '접수 중' · '마감 연장' 등은 null(상태 불변). */
+function 접수상태판정(card) {
+  const 값 = 닫힌값정규(사실(card, '접수 상태')?.value || '');
+  if (접수닫힘값.has(값)) return false;
+  if (접수재개값.has(값)) return true;
+  return null;
+}
+
+/** 구조화 사실 '트랙'의 닫힌 세 값(SHIFT · 영상 · 일반)만 결정적으로 읽는다. */
+function 트랙판정(card) {
+  const 값 = 닫힌값정규(사실(card, '트랙')?.value || '');
+  if (값 === 'shift' || 값 === 'shift · ai' || 값 === 'shift 커리어') return 'shift';
+  if (값 === '영상' || 값 === 'ai 영상' || 값 === 'video') return 'video';
+  if (값 === '일반' || 값 === '기타' || 값 === 'general') return 'general';
+  return null;
+}
 
 /** 원문 하나(공모) → synk-grok-contests-v1 보고서. */
 export function 공모보고서(raw) {
@@ -38,12 +63,19 @@ export function 공모보고서(raw) {
     const title = 글(card.title);
     if (!title || (!공식 && !찾음)) continue;
     const 마감 = 사실(card, '마감'), ai = 사실(card, 'AI 조항'), 제출 = 사실(card, '제출물'), 영상 = 사실(card, '영상');
+    const 접수 = 접수상태판정(card);
+    const track = 트랙판정(card);
     const date = 그록.날짜(card.deadline || '');
     const kst = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\+09:00$/.test(마감?.value || '') ? 그록.한국마감(마감.value, date) : '';
     const 영상값 = 글(영상?.value || '', 20);
+    // 구조화 트랙이 있으면 트랙에서 video를 일관되게 도출해 '트랙: SHIFT + 영상: 예' 같은 모순을 막는다.
+    const video = track ? track === 'video'
+      : (/^(예|네|yes|true|영상)/i.test(영상값) ? true : /^(아니|no|false)/i.test(영상값) ? false : null);
     items.push({
       title, organizer: 글(card.organizer || ''), edition: 글(card.round || '', 80), noticeId: 글(사실(card, '공고번호')?.value || '', 80),
-      video: /^(예|네|yes|true|영상)/i.test(영상값) ? true : /^(아니|no|false)/i.test(영상값) ? false : null,
+      video,
+      ...(track ? { track } : {}),
+      ...(접수 != null ? { accepting: 접수 } : {}),
       discoveryUrl: 찾음 || 공식, officialUrl: 공식,
       ai: { status: ['allowed', 'conditional', 'prohibited', 'unconfirmed'].includes(card.aiClause) ? card.aiClause : 'unconfirmed', ...칸(ai) },
       deadline: { date, kst, ...칸(마감) },
@@ -163,6 +195,41 @@ export function 라디오json(raw) {
   };
 }
 
+export const 레이더꼴 = 'synk-collect-radar/v1';
+
+/**
+ * 레이더 원문 하나(PULSE 수주 브리프 · 엔진 속보) → PC 레이더 후속 처리가 읽는 JSON. 토론 칸은 null, 화면 자료는 빈 배열로 비운 카드다.
+ */
+export function 레이더json(raw) {
+  const slot = Date.parse(raw.slot);
+  const 글또는 = (v) => (typeof v === 'string' ? v : null);
+  const 빈칸 = 라디오칸빼기(raw);
+  return {
+    schema: 레이더꼴,
+    job: raw.job,
+    section: raw.section || null,
+    finder: 찾은이[raw.who] || null,
+    model: 글또는(raw.model),
+    slot: 글또는(raw.slot),
+    slotKst: Number.isFinite(slot) ? `${서울날(slot)} ${서울때(slot)}` : null,
+    finishedAt: 글또는(raw.finishedAt),
+    answer: {
+      report: 글또는(raw.text) || '',
+      unavailable: [],
+      cards: 빈칸.cards.map((c) => ({
+        section: c.section, title: c.title, url: 글또는(c.url), officialUrl: 글또는(c.officialUrl),
+        organizer: 글또는(c.organizer), round: 글또는(c.round), summary: 글또는(c.summary),
+        facts: (Array.isArray(c.facts) ? c.facts : []).map((f) => ({
+          name: f.name, value: 글또는(f.value), sourceUrl: 글또는(f.sourceUrl), quote: 글또는(f.quote),
+        })),
+        deadline: 글또는(c.deadline), eligibility: 글또는(c.eligibility),
+        aiClause: 글또는(c.aiClause), whyUs: 글또는(c.whyUs),
+        debate: c.debate, mediaRefs: c.mediaRefs,
+      })),
+    },
+  };
+}
+
 /**
  * 같은 이름(끝 확장자 앞에 -2, -3을 붙여 가며)의 파일 묶음에 글들([[끝, 글], …])을 쓴다 → 묶음의 첫 파일 경로.
  * 한 자리는 묶음의 파일마다 없거나 쓸 글과 바이트까지 같을 때만 쓰고, 한 파일이라도 다른 글이 있으면 다음 자리로 간다.
@@ -217,6 +284,11 @@ export function 내보내기(뿌리, raw, job) {
     // md와 같은 이름의 카드 JSON은 한 짝이라 자리를 함께 고른다. PC가 이미 받아 간 JSON을 다른 원문의 것으로 덮지 않는다.
     const dir = 폴더(path.join(뿌리, 'exports', 'radio', 서울날(slot)));
     return 짝으로쓰기(dir, name, [['.md', 보고서md(raw)], ['.json', JSON.stringify(라디오json(raw), null, 2) + '\n']]);
+  }
+  if (job.export === 'radar-json') {
+    // 레이더 md와 카드 JSON도 한 짝이다. 두 파일 모두 토론 칸 · 화면 자료를 비운 원문으로 쓴다.
+    const dir = 폴더(path.join(뿌리, 'exports', 'radar', 서울날(slot)));
+    return 짝으로쓰기(dir, name, [['.md', 보고서md(라디오칸빼기(raw))], ['.json', JSON.stringify(레이더json(raw), null, 2) + '\n']]);
   }
   // PATH · 콘텐츠 md에는 토론 칸 · 화면 자료를 싣지 않는다. 라디오 일이 아닌 원문 카드에 두 칸이 남아 있어도
   // 수요 · 초보 판단이 읽는 글에 라디오 전용 줄이 섞이지 않게 여기서 비운다(GPT I4).

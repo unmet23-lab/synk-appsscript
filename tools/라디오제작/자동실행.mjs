@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // SYNK 브리핑 라디오 무인 자동 제작(설계 정본: docs/마케팅/synkbrief_AI토론라디오_설계.md v4).
 //   node tools/라디오제작/자동실행.mjs [--날짜 YYYY-MM-DD] [--회차 <폴더>] [--소재폴더 <dir>] [--회차뿌리 <dir>]
-//        [--업로드생략] [--알림생략] [--쇼츠제외] [--썸네일AB안함] [--다시] [--미리보기]
+//        [--업로드생략] [--알림생략] [--쇼츠제외] [--썸네일AB안함] [--다시] [--미리보기] [--예비보강끔]
+// --예비보강끔: 합본이 needs_reserve여도 28분 이상이면 예비 5부를 억지로 붙이지 않고 4부 밀도 그대로 잇는다(28분 미만은 예비 보강 없이 분량 보류 · 종료 2).
 // 수집 서버가 내려 준 <공용 작업본>/.tmp/라디오소재/<YYYY-MM-DD>/의 카드를 읽어
 // 브리프 → 노트북 → 합본(35분 미만이면 예비 5부 한 번 보강) → 자막 · 발행정보(--자동번역) → 자료받기 → 큐시트 → 매니페스트 → 렌더
 // → 1280×720 썸네일 → 패키지(공개 묶음이 막히면 --초안 비공개 묶음) → @synkbrief 유튜브 비공개 업로드 → 무음 텔레그램 보고까지 한 번에 돈다.
@@ -38,6 +39,13 @@ export const PUBLISH_SCRIPT = 'tools/sns-발행.js';
 export const TELEGRAM_SCRIPT = 'tools/lib/텔레그램보내기.js';
 export const APPROVAL_NOTE = 'SYNK 브리핑 라디오 자동 비공개 검수 업로드';
 const STEP_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+/** --예비보강끔일 때 예비 5부 없이 그대로 잇는 최소 분량(28분). */
+export const DENSITY_MIN_MIN = 28;
+export const DENSITY_MIN_SEC = DENSITY_MIN_MIN * 60;
+/** 기본 분량 하한(35분, lib/합본.mjs DURATION_LIMITS.minSec와 같다). */
+export const DEFAULT_MIN_MIN = 35;
+/** 합본 단계 인자. --예비보강끔이면 index.mjs 합본이 28분부터 바로 통과(exit 0 · episode_full.wav · chapters.json)하도록 --최소분 28을 넘긴다. */
+export const assembleArgs = (episodeDir, noReservePad = false) => (noReservePad === true ? ['합본', episodeDir, '--최소분', String(DENSITY_MIN_MIN)] : ['합본', episodeDir]);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DRAFT_HINT_RE = /PUBLISH_BLOCKED|공개 묶음을 만들 수 없|공개 묶음을 만들지 않|비공개 초안|--초안/;
 const UPLOADED_STATES = new Set(['published', 'private', 'unlisted', 'public', 'scheduled', 'processing']);
@@ -240,6 +248,9 @@ export function pendingShortPackages(episodeDir) {
 const minutesText = (sec) => (Number.isFinite(sec) && sec > 0 ? `${Math.floor(sec / 60)}분 ${String(Math.round(sec % 60)).padStart(2, '0')}초` : null);
 const koreanDate = (d) => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${Number(m[2])}월 ${Number(m[3])}일` : String(d || ''); };
 
+/** 분량 보류에 실제로 적용한 하한(분). --예비보강끔이면 28, 아니면 기본 35. */
+const durationMinText = (report) => (Number.isFinite(report?.durationMinMin) && report.durationMinMin > 0 ? report.durationMinMin : DEFAULT_MIN_MIN);
+
 /** 무음 텔레그램 보고문(3~6줄). 비밀값은 싣지 않는다. */
 export function formatTelegramSummary(report = {}) {
   const day = koreanDate(report.date);
@@ -250,7 +261,7 @@ export function formatTelegramSummary(report = {}) {
     already_uploaded: `SYNK 브리핑 라디오 ${day} 회차는 이미 올라가 있어 이번에는 그대로 두었어요.`,
     no_cards: `SYNK 브리핑 라디오 ${day} 회차는 받아 둔 라디오 소재 카드가 없어 쉬었어요.`,
     held_brief: `SYNK 브리핑 라디오 ${day} 회차가 브리프 단계에서 보류됐어요. 카드의 근거가 모자란 코너가 있어요.`,
-    held_duration: `SYNK 브리핑 라디오 ${day} 회차가 분량 기준(35분에서 60분)을 맞추지 못해 보류됐어요.`,
+    held_duration: `SYNK 브리핑 라디오 ${day} 회차가 분량 기준(${durationMinText(report)}~60분)을 맞추지 못해 보류됐어요.`,
     upload_failed: `SYNK 브리핑 라디오 ${day} 회차는 묶음까지 만들었는데 유튜브 업로드에서 멈췄어요.`,
     failed: `SYNK 브리핑 라디오 ${day} 회차 자동 제작이 「${report.step || '알 수 없는 단계'}」에서 멈췄어요.`,
     uploaded_partial_shorts: `SYNK 브리핑 라디오 ${day} 회차를 유튜브에 비공개로 올려 두었어요${report.isDraft ? '(본편은 비공개 초안이에요)' : ''}.`,
@@ -326,7 +337,7 @@ export async function runAutoEpisode(options = {}) {
   const {
     lookbackDays = 3, skipUpload = false, skipTelegram = false, skipShorts = false, force = false, preview = false,
     log = console.log, runNode = defaultRunNode, renderThumbImpl = null, sendTelegramImpl = null, env = process.env,
-    skipThumbAb = false, renderThumbAbImpl = null, thumbAbTimeoutMs = 120_000,
+    skipThumbAb = false, renderThumbAbImpl = null, thumbAbTimeoutMs = 120_000, noReservePad = false,
   } = options;
   const date = options.date || kstToday();
   if (!DATE_RE.test(date)) throw new Error(`--날짜는 YYYY-MM-DD 꼴입니다: ${date}`);
@@ -556,11 +567,16 @@ export async function runAutoEpisode(options = {}) {
 
       let r = await radio('노트북', ['노트북', episodeDir]);
       if (!r.ok) return fail('노트북', r);
-      r = await radio('합본', ['합본', episodeDir], { okCodes: [0, 2] });
+      r = await radio('합본', assembleArgs(episodeDir, noReservePad), { okCodes: [0, 2] });
       if (r.status === 2) {
         const verdict = readJson(path.join(episodeDir, 'assembly_verdict.json'), {});
         const corners = readJson(path.join(episodeDir, 'episode_state.json'), { corners: [] }).corners || [];
-        if (verdict.status === 'needs_reserve' && corners.length < 5) {
+        // --예비보강끔: 28분 이상이면 예비 5부로 늘리지 않고 지금 4부 밀도 그대로 자막 이하 단계를 잇는다.
+        const keepDensity = noReservePad === true && verdict.status === 'needs_reserve' && Number.isFinite(verdict.totalSec) && verdict.totalSec >= DENSITY_MIN_SEC;
+        if (keepDensity) {
+          log(`${(verdict.totalSec / 60).toFixed(1)}분 — --예비보강끔이라 예비 5부를 붙이지 않고 지금 밀도 그대로 잇습니다.`);
+          report.reserveSkippedForDensity = true;
+        } else if (noReservePad !== true && verdict.status === 'needs_reserve' && corners.length < 5) {
           // 예비 5부 한 번: 브리프에 5부를 쓰고 → 상태에 5부를 더하고 → 5부를 만들고 → 다시 합본.
           log('35분 미만이라 예비 5부를 한 번 자동으로 보강합니다.');
           report.reserveAdded = true;
@@ -575,9 +591,12 @@ export async function runAutoEpisode(options = {}) {
             r = await radio('합본', ['합본', episodeDir], { okCodes: [0, 2] });
           } else r = add;
         }
-        if (r.status !== 0) {
+        if (r.status !== 0 && !keepDensity) {
           const v = readJson(path.join(episodeDir, 'assembly_verdict.json'), {});
-          return finish('held_duration', 2, { step: '합본', reason: `${Number.isFinite(v.totalSec) ? `${(v.totalSec / 60).toFixed(1)}분` : '분량'}(${v.status || 'unknown'})` });
+          // 보고 · 사유에는 실제 적용한 기준을 적는다(--예비보강끔이면 28~60분, 아니면 35~60분).
+          const minMin = noReservePad === true ? DENSITY_MIN_MIN : DEFAULT_MIN_MIN;
+          return finish('held_duration', 2, { step: '합본', durationMinMin: minMin,
+            reason: `${Number.isFinite(v.totalSec) ? `${(v.totalSec / 60).toFixed(1)}분` : '분량'}(${v.status || 'unknown'}) — 기준 ${minMin}~60분` });
         }
       } else if (!r.ok) return fail('합본', r);
 
@@ -725,7 +744,7 @@ export async function runAutoEpisode(options = {}) {
   }
 }
 
-const FLAGS = { '--업로드생략': 'skipUpload', '--알림생략': 'skipTelegram', '--쇼츠제외': 'skipShorts', '--썸네일AB안함': 'skipThumbAb', '--다시': 'force', '--미리보기': 'preview' };
+const FLAGS = { '--업로드생략': 'skipUpload', '--알림생략': 'skipTelegram', '--쇼츠제외': 'skipShorts', '--썸네일AB안함': 'skipThumbAb', '--다시': 'force', '--미리보기': 'preview', '--예비보강끔': 'noReservePad' };
 const VALUES = { '--날짜': 'date', '--회차': 'episodeDir', '--소재폴더': 'cardsRoot', '--회차뿌리': 'episodesRoot' };
 export function parseAutoArgs(argv) {
   const o = {};

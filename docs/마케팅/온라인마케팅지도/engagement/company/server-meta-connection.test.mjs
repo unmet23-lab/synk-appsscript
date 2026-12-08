@@ -9,7 +9,7 @@ async function fixture(t,options={}){
   const directory=mkdtempSync(join(tmpdir(),'synk-meta-http-'));let hook,statistics=0,permissions=['instagram_business_basic','instagram_business_manage_comments'],identity={id:'900',user_id:'100',username:'synk'},commentRows=[];const calls=[],oauthCalls=[];
   const metaConnectionFetch=async(raw,init)=>{const url=new URL(raw),path=url.pathname.replace(/^\/v[\d.]+\//,'');calls.push({path,init});await hook?.(path);if(path==='me')return json(identity);if(path==='100/media')return json({data:[{id:'600',permalink:'https://www.instagram.com/p/SYNK/'}]});if(path==='600')return json({id:'600',owner:{id:'900'}});if(path==='600/comments')return json({data:commentRows});if(path==='700/replies')return json({data:[]});throw Error('unexpected fake read');};
   const oauthFetch=async(raw,init)=>{oauthCalls.push(String(raw));if(options.oauthFetch)return options.oauthFetch(raw,init);return String(raw).includes('api.instagram.com')?json({access_token:'short-synthetic',user_id:'100',permissions}):json({access_token:'long-synthetic',expires_in:5184000});};
-  const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,origin:'https://workspace.example.test',schedule:false,metaConnectionFetch,oauthFetch,socialInboxOptions:{fetchImpl:metaConnectionFetch},collector:async()=>{statistics++;throw Error('statistics must not be required for comments or publishing');},synkIdentityConfig:null,teachingConfig:null,synkCustomerIdentityConfig:null,workNotificationsEnabled:false,webPushEnabled:false,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})},...(options.youtubeConnectionFetch?{youtubeConnectionFetch:options.youtubeConnectionFetch}:{})});
+  const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,origin:'https://workspace.example.test',schedule:false,metaConnectionFetch,oauthFetch,socialInboxOptions:{fetchImpl:metaConnectionFetch},collector:async(...args)=>{statistics++;if(options.collector)return options.collector(...args);throw Error('statistics must not be required for comments or publishing');},synkIdentityConfig:null,teachingConfig:null,synkCustomerIdentityConfig:null,workNotificationsEnabled:false,webPushEnabled:false,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})},...(options.youtubeConnectionFetch?{youtubeConnectionFetch:options.youtubeConnectionFetch}:{}),...(options.threadsConnectionFetch?{threadsConnectionFetch:options.threadsConnectionFetch}:{})});
   t.after(async()=>{await app.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
   const admin=app.store.createUser({email:'admin@meta.test',name:'합성 관리자',role:'admin'}),member=app.store.createUser({email:'member@meta.test',name:'합성 담당자',role:'member'});
   app.store.put('channels','ig',{id:'ig',platform:'instagram',handle:'synk',canonicalUrl:'https://www.instagram.com/synk/',ownerIds:[member.id],active:true,connectionVersion:2});
@@ -149,4 +149,252 @@ test('YouTube callback cannot accept forged upload scope or an unrelated owned c
     let reads=0;const f=await fixture(t,{oauthFetch:async()=>json({access_token:'synthetic-google-token',expires_in:3600,scope:kind==='scope'?'https://www.googleapis.com/auth/youtube.readonly':youtubeScopes}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:reads===1?youtubeId:youtubeOther}]});}});setupYouTube(f);
     const result=await oauthFinish(f,await oauthStart(f,'youtube','yt'),'youtube','&scope='+encodeURIComponent(youtubeScopes)+'&accountId='+youtubeId+'&permissionsVerifiedAt=2099-01-01');assert.match(result.location,/connectionError=/);assert.equal(f.app.store.secret('channel:yt'),null);assert.equal(f.app.store.get('channels','yt').connectionVersion,2);assert.equal(f.statistics,0);assert.equal(reads,kind==='scope'?0:2);
   }
+});
+
+const youtubeForce='https://www.googleapis.com/auth/youtube.force-ssl';
+function existingYouTubeUpload(f,{inbox=false}={}){
+  setupYouTube(f);
+  f.app.store.setSecret('channel:yt',{accessToken:'existing-upload-token',refreshToken:'existing-upload-refresh',authType:'google-oauth',accountId:youtubeId,scope:youtubeScopes,expiresAt:'2099-01-01T00:00:00.000Z',permissionsVerifiedAt:'2026-12-01T00:00:00.000Z'});
+  if(inbox)f.app.store.put('socialInboxConnections','yt',{id:'yt',enabled:true,version:'inbox-v1',connectionVersion:2,updatedBy:f.admin.id,progress:null});
+}
+test('YouTube comment reconnect refuses a partial Google consent and keeps the existing upload token',async t=>{
+  let reads=0;const f=await fixture(t,{oauthFetch:async()=>json({access_token:'partial-google-token',refresh_token:'partial-refresh',expires_in:3600,scope:'https://www.googleapis.com/auth/youtube.readonly '+youtubeForce}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  existingYouTubeUpload(f,{inbox:true});
+  const url=await oauthStart(f,'youtube','yt','comments'),scope=url.searchParams.get('scope').split(' ');assert.ok(scope.includes(youtubeForce));assert.ok(scope.includes('https://www.googleapis.com/auth/youtube.upload'),'the existing upload grant is asked again');
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/);assert.equal(reads,0);
+  const credential=f.app.store.secret('channel:yt');assert.equal(credential.accessToken,'existing-upload-token');assert.equal(credential.scope,youtubeScopes);assert.equal(credential.refreshToken,'existing-upload-refresh');
+  assert.equal(f.app.store.get('channels','yt').connectionVersion,2);assert.equal(f.app.store.get('socialInboxConnections','yt').version,'inbox-v1');
+});
+test('YouTube comment reconnect with full consent stores upload and force-ssl and keeps the enabled inbox bound',async t=>{
+  const full=youtubeScopes+' '+youtubeForce;const f=await fixture(t,{oauthFetch:async()=>json({access_token:'full-google-token',refresh_token:'full-refresh',expires_in:3600,scope:full}),youtubeConnectionFetch:async()=>json({items:[{id:youtubeId}]})});
+  existingYouTubeUpload(f,{inbox:true});
+  const result=await oauthFinish(f,await oauthStart(f,'youtube','yt','comments'),'youtube');assert.match(result.location,/connectionPurpose=comments/);
+  const credential=f.app.store.secret('channel:yt');assert.equal(credential.accessToken,'full-google-token');assert.ok(credential.scope.split(' ').includes('https://www.googleapis.com/auth/youtube.upload'));assert.ok(credential.scope.split(' ').includes(youtubeForce));
+  assert.equal(f.app.store.get('channels','yt').connectionVersion,3);
+  const inbox=f.app.store.get('socialInboxConnections','yt');assert.equal(inbox.enabled,true);assert.equal(inbox.connectionVersion,3);assert.notEqual(inbox.version,'inbox-v1');
+  assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','yt')).canSync,true);
+});
+
+const youtubeAnalytics='https://www.googleapis.com/auth/yt-analytics.readonly',youtubeStats='https://www.googleapis.com/auth/youtube.readonly '+youtubeAnalytics;
+const youtubeStatistics=async()=>({channel:{externalId:youtubeId,displayName:'SYNK'},posts:[],snapshots:[],coverage:{status:'complete'},warnings:[]});
+function existingYouTubeComments(f,scope){
+  setupYouTube(f);
+  f.app.store.setSecret('channel:yt',{accessToken:'existing-comment-token',refreshToken:'existing-comment-refresh',authType:'google-oauth',accountId:youtubeId,scope,expiresAt:'2099-01-01T00:00:00.000Z',permissionsVerifiedAt:'2026-12-01T00:00:00.000Z'});
+  f.app.store.put('socialInboxConnections','yt',{id:'yt',enabled:true,version:'inbox-v1',connectionVersion:2,updatedBy:f.admin.id,progress:null});
+}
+test('a YouTube statistics reconnect keeps comment collection bound when Google returns force-ssl again',async t=>{
+  let reads=0;const scope=youtubeStats+' '+youtubeForce;
+  const f=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'stats-google-token',refresh_token:'stats-refresh',expires_in:3600,scope}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  existingYouTubeComments(f,scope);
+  const url=await oauthStart(f,'youtube','yt','statistics'),requested=url.searchParams.get('scope').split(' ');assert.ok(requested.includes(youtubeForce),'the verified comment grant is asked again');assert.ok(requested.includes(youtubeAnalytics));
+  const result=await oauthFinish(f,url,'youtube');assert.doesNotMatch(result.location,/connectionError=/);assert.equal(f.statistics,1);assert.equal(reads,2,'the kept comment grant proves channel ownership again');
+  const credential=f.app.store.secret('channel:yt');assert.equal(credential.accessToken,'stats-google-token');assert.ok(credential.permissionsVerifiedAt);
+  assert.equal(f.app.store.get('channels','yt').connectionVersion,3);
+  const inbox=f.app.store.get('socialInboxConnections','yt');assert.equal(inbox.enabled,true);assert.equal(inbox.connectionVersion,3);assert.notEqual(inbox.version,'inbox-v1');
+  assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','yt')).canSync,true,'collection continues after the statistics reconnect');
+});
+// GA1: a statistics reconnect asks again for every grant the stored token holds and refuses a consent that drops one.
+function assertYouTubeKept(f,token,scope,{inbox=true}={}){
+  const credential=f.app.store.secret('channel:yt');assert.equal(credential.accessToken,token,'the existing token is kept');assert.equal(credential.scope,scope);
+  assert.equal(f.app.store.get('channels','yt').connectionVersion,2,'the channel generation is untouched');
+  if(inbox){const binding=f.app.store.get('socialInboxConnections','yt');assert.equal(binding.version,'inbox-v1');assert.equal(binding.connectionVersion,2);assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','yt')).canSync,true,'collection keeps running on the old token');}
+}
+test('a YouTube statistics reconnect of a force-ssl channel refuses a consent without force-ssl and keeps the token and inbox binding',async t=>{
+  let reads=0;const existing=youtubeStats+' '+youtubeForce;
+  const f=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'stats-google-token',refresh_token:'stats-refresh',expires_in:3600,scope:youtubeStats}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  existingYouTubeComments(f,existing);
+  const url=await oauthStart(f,'youtube','yt','statistics');assert.ok(url.searchParams.get('scope').split(' ').includes(youtubeForce),'force-ssl is asked again');
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/,'the partial consent is refused');assert.equal(reads,0);assert.equal(f.statistics,0);
+  assertYouTubeKept(f,'existing-comment-token',existing);
+});
+test('a YouTube statistics reconnect of an upload channel refuses a consent without youtube.upload',async t=>{
+  let reads=0;const existing=youtubeScopes+' '+youtubeAnalytics;
+  const f=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'stats-google-token',refresh_token:'stats-refresh',expires_in:3600,scope:youtubeStats}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  setupYouTube(f);f.app.store.setSecret('channel:yt',{accessToken:'existing-upload-token',refreshToken:'existing-upload-refresh',authType:'google-oauth',accountId:youtubeId,scope:existing,expiresAt:'2099-01-01T00:00:00.000Z',permissionsVerifiedAt:'2026-12-01T00:00:00.000Z'});
+  const url=await oauthStart(f,'youtube','yt','statistics');assert.ok(url.searchParams.get('scope').split(' ').includes('https://www.googleapis.com/auth/youtube.upload'),'upload is asked again');
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/);assert.equal(reads,0);assert.equal(f.statistics,0);
+  assertYouTubeKept(f,'existing-upload-token',existing,{inbox:false});
+  // Without permissionsVerifiedAt the stored scope still counts as an existing upload grant.
+  f.app.store.setSecret('channel:yt',{accessToken:'existing-upload-token',refreshToken:'existing-upload-refresh',authType:'google-oauth',accountId:youtubeId,scope:existing,expiresAt:'2099-01-01T00:00:00.000Z'});
+  const again=await oauthFinish(f,await oauthStart(f,'youtube','yt','statistics'),'youtube');assert.match(again.location,/connectionError=/);assertYouTubeKept(f,'existing-upload-token',existing,{inbox:false});
+});
+test('a YouTube statistics reconnect of a channel that never had force-ssl or upload works as before',async t=>{
+  let reads=0;
+  const f=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'stats-google-token',refresh_token:'stats-refresh',expires_in:3600,scope:youtubeStats}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  setupYouTube(f);f.app.store.setSecret('channel:yt',{accessToken:'existing-stats-token',refreshToken:'existing-stats-refresh',authType:'google-oauth',accountId:youtubeId,scope:youtubeStats,expiresAt:'2099-01-01T00:00:00.000Z'});
+  const url=await oauthStart(f,'youtube','yt','statistics'),requested=url.searchParams.get('scope').split(' ');assert.ok(!requested.includes(youtubeForce));assert.ok(!requested.includes('https://www.googleapis.com/auth/youtube.upload'));
+  const result=await oauthFinish(f,url,'youtube');assert.doesNotMatch(result.location,/connectionError=/);assert.equal(f.statistics,1);
+  assert.equal(f.app.store.secret('channel:yt').accessToken,'stats-google-token');assert.equal(f.app.store.get('channels','yt').connectionVersion,3);
+  assert.equal(f.app.store.get('socialInboxConnections','yt'),null,'no comment binding is claimed');
+  // A channel that had no Google token at all is not verified again either.
+  const fresh=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'first-google-token',refresh_token:'first-refresh',expires_in:3600,scope:youtubeStats}),youtubeConnectionFetch:async()=>{throw Error('no verification for a first statistics connection');}});
+  setupYouTube(fresh);const first=await oauthFinish(fresh,await oauthStart(fresh,'youtube','yt','statistics'),'youtube');assert.doesNotMatch(first.location,/connectionError=/);assert.equal(fresh.app.store.secret('channel:yt').accessToken,'first-google-token');
+  assert.equal(reads,2,'the kept Analytics grant is proven again with channels.list');
+});
+test('a YouTube comment reconnect of a channel that reads Analytics refuses a consent that drops yt-analytics',async t=>{
+  let reads=0;const f=await fixture(t,{oauthFetch:async()=>json({access_token:'partial-google-token',refresh_token:'partial-refresh',expires_in:3600,scope:'https://www.googleapis.com/auth/youtube.readonly '+youtubeForce}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  setupYouTube(f);f.app.store.setSecret('channel:yt',{accessToken:'existing-stats-token',refreshToken:'existing-stats-refresh',authType:'google-oauth',scope:youtubeStats,expiresAt:'2099-01-01T00:00:00.000Z'});
+  const url=await oauthStart(f,'youtube','yt','comments');assert.ok(url.searchParams.get('scope').split(' ').includes(youtubeAnalytics));
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/);assert.equal(reads,0);
+  assert.equal(f.app.store.secret('channel:yt').accessToken,'existing-stats-token');assert.equal(f.app.store.get('channels','yt').connectionVersion,2);
+  const upload=await oauthStart(f,'youtube','yt','publishing');assert.ok(upload.searchParams.get('scope').split(' ').includes(youtubeAnalytics),'an upload reconnect asks for the kept Analytics grant too');
+});
+
+function existingYouTubeWithoutVerifiedAt(f,scope){
+  setupYouTube(f);
+  f.app.store.setSecret('channel:yt',{accessToken:'existing-unverified-token',refreshToken:'existing-unverified-refresh',authType:'google-oauth',accountId:youtubeId,scope,expiresAt:'2099-01-01T00:00:00.000Z'});
+  f.app.store.put('socialInboxConnections','yt',{id:'yt',enabled:true,version:'inbox-v1',connectionVersion:2,updatedBy:f.admin.id,progress:null});
+}
+test('a YouTube statistics or upload reconnect keeps comment collection for a force-ssl token saved without permissionsVerifiedAt',async t=>{
+  for(const purpose of ['statistics','publishing']){
+    const granted=purpose==='statistics'?youtubeStats+' '+youtubeForce:youtubeScopes+' '+youtubeForce;let reads=0;
+    const f=await fixture(t,{collector:youtubeStatistics,oauthFetch:async()=>json({access_token:'reconnect-google-token',refresh_token:'reconnect-refresh',expires_in:3600,scope:granted}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+    existingYouTubeWithoutVerifiedAt(f,purpose==='statistics'?youtubeStats+' '+youtubeForce:youtubeScopes+' '+youtubeForce);
+    assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','yt')).canSync,true,'the old token was collecting');
+    const url=await oauthStart(f,'youtube','yt',purpose);assert.ok(url.searchParams.get('scope').split(' ').includes(youtubeForce),purpose+': force-ssl is asked again');
+    const result=await oauthFinish(f,url,'youtube');assert.doesNotMatch(result.location,/connectionError=/);assert.equal(reads,2,purpose+': the kept grant proves ownership again');
+    assert.equal(f.app.store.get('channels','yt').connectionVersion,3);
+    const inbox=f.app.store.get('socialInboxConnections','yt');assert.equal(inbox.enabled,true);assert.equal(inbox.connectionVersion,3,purpose+': the inbox moves to the new connection');assert.notEqual(inbox.version,'inbox-v1');
+    assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','yt')).canSync,true,purpose+': collection continues');
+  }
+});
+test('a YouTube comment reconnect of a channel that reads Analytics refuses a consent that drops youtube.readonly',async t=>{
+  let reads=0;const f=await fixture(t,{oauthFetch:async()=>json({access_token:'partial-google-token',refresh_token:'partial-refresh',expires_in:3600,scope:youtubeAnalytics+' '+youtubeForce}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  setupYouTube(f);f.app.store.setSecret('channel:yt',{accessToken:'existing-stats-token',refreshToken:'existing-stats-refresh',authType:'google-oauth',scope:youtubeStats,expiresAt:'2099-01-01T00:00:00.000Z'});
+  const url=await oauthStart(f,'youtube','yt','comments'),requested=url.searchParams.get('scope').split(' ');assert.ok(requested.includes(youtubeAnalytics));assert.ok(requested.includes('https://www.googleapis.com/auth/youtube.readonly'));
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/);assert.equal(reads,0);
+  assert.equal(f.app.store.secret('channel:yt').accessToken,'existing-stats-token');assert.equal(f.app.store.get('channels','yt').connectionVersion,2);
+});
+test('GPT-GA1: a comment reconnect of a readonly + force-ssl channel refuses a consent that returns only force-ssl and keeps the token',async t=>{
+  let reads=0;const existing='https://www.googleapis.com/auth/youtube.readonly '+youtubeForce;
+  const f=await fixture(t,{oauthFetch:async()=>json({access_token:'partial-google-token',refresh_token:'partial-refresh',expires_in:3600,scope:youtubeForce}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  existingYouTubeComments(f,existing);
+  const url=await oauthStart(f,'youtube','yt','comments');assert.ok(url.searchParams.get('scope').split(' ').includes('https://www.googleapis.com/auth/youtube.readonly'),'readonly is asked again');
+  const result=await oauthFinish(f,url,'youtube');assert.match(result.location,/connectionError=/,'the partial consent is refused');assert.equal(reads,0);
+  assertYouTubeKept(f,'existing-comment-token',existing);
+  // Saved without permissionsVerifiedAt the stored readonly grant is kept all the same.
+  f.app.store.setSecret('channel:yt',{accessToken:'existing-comment-token',refreshToken:'existing-comment-refresh',authType:'google-oauth',accountId:youtubeId,scope:existing,expiresAt:'2099-01-01T00:00:00.000Z'});
+  const again=await oauthFinish(f,await oauthStart(f,'youtube','yt','comments'),'youtube');assert.match(again.location,/connectionError=/);assertYouTubeKept(f,'existing-comment-token',existing);
+});
+
+// ───────── Threads OAuth (start/callback, server-side state, /me id pinning, inbox binding) ─────────
+const threadsId='17841400000000001';
+async function threadsFixture(t,{me={id:threadsId,username:'synk'},repliesStatus=200,limitStatus=200,limitBody=null}={}){
+  const reads=[],exchanges=[];
+  const f=await fixture(t,{
+    oauthFetch:async(raw,init)=>{const url=new URL(raw);exchanges.push({url,init});
+      // The short-lived answer carries a 64-bit user_id as a JSON number: it must never become the account id.
+      if(url.pathname==='/oauth/access_token')return new Response('{"access_token":"short-threads-synthetic","user_id":17841400000000001}',{status:200,headers:{'content-type':'application/json'}});
+      return json({access_token:'long-threads-synthetic',token_type:'bearer',expires_in:5184000});},
+    threadsConnectionFetch:async(raw,init)=>{const url=new URL(raw);reads.push({url,init});const path=url.pathname.replace(/^\/v1\.0\//,'');
+      if(path==='me')return json(me);if(path.endsWith('/threads'))return json({data:[]});
+      if(path.endsWith('/replies'))return new Response(JSON.stringify(repliesStatus===200?{data:[]}:{error:{code:10}}),{status:repliesStatus,headers:{'content-type':'application/json'}});
+      // Meta answers quota_usage/config only with threads_content_publish and reply_quota_usage/reply_config only with
+      // threads_manage_replies too: this non-destructive read is the write-grant proof.
+      if(path.endsWith('/threads_publishing_limit'))return new Response(JSON.stringify(limitBody||(limitStatus===200?{data:[{quota_usage:0,config:{quota_total:250,quota_duration:86400},reply_quota_usage:0,reply_config:{quota_total:1000,quota_duration:86400}}]}:{error:{code:10}})),{status:limitStatus,headers:{'content-type':'application/json'}});
+      throw Error('unexpected threads read '+path);}});
+  f.app.store.put('channels','th',{id:'th',platform:'threads',handle:'synk',canonicalUrl:'https://www.threads.com/@synk',ownerIds:[f.member.id],active:true,connectionVersion:2});
+  f.app.store.setSecret('provider:threads',{clientId:'synthetic-threads-app',clientSecret:'synthetic-threads-secret'});
+  return Object.assign(f,{reads,exchanges});
+}
+
+test('Threads provider settings and state list Threads; the OAuth start asks for every comment scope with server-bound state',async t=>{
+  const f=await threadsFixture(t);
+  assert.equal((await f.request(f.admin,'/api/settings/provider',{platform:'threads',clientId:'synthetic-threads-app',clientSecret:'synthetic-threads-secret'})).status,200);
+  const state=(await f.request(f.admin,'/api/state')).data;const provider=state.oauthProviders.find(item=>item.id==='threads');
+  assert.equal(provider.configured,true);assert.equal(provider.redirectUri,'https://workspace.example.test/api/oauth/threads/callback');assert.ok(!JSON.stringify(state).includes('synthetic-threads-secret'));
+  const url=await oauthStart(f,'threads','th','comments');assert.equal(url.origin+url.pathname,'https://threads.net/oauth/authorize');
+  assert.deepEqual(url.searchParams.get('scope').split(','),['threads_basic','threads_read_replies','threads_manage_replies','threads_content_publish']);
+});
+
+test('Threads comment OAuth saves the /me string id and only proven read and write scopes; callback query cannot change the purpose',async t=>{
+  const f=await threadsFixture(t),url=await oauthStart(f,'threads','th','comments');
+  const done=await oauthFinish(f,url,'threads','%23_&publishing=1&comments=0&scope=threads_delete');assert.equal(done.status,302);assert.match(done.location,/connected=th/);assert.match(done.location,/connectionPurpose=comments/);
+  assert.equal(new URLSearchParams(f.exchanges[0].init.body).get('code'),'synthetic-code');
+  assert.deepEqual(f.reads.map(read=>read.url.pathname),['/v1.0/me','/v1.0/'+threadsId+'/threads','/v1.0/'+threadsId+'/replies','/v1.0/'+threadsId+'/threads_publishing_limit']);
+  assert.equal(f.reads[3].url.searchParams.get('fields'),'quota_usage,config,reply_quota_usage,reply_config');assert.ok(f.reads.every(read=>read.init.headers.Authorization==='Bearer long-threads-synthetic'&&read.init.redirect==='error'));
+  const channel=f.app.store.get('channels','th'),credential=f.app.store.secret('channel:th');
+  assert.equal(channel.externalId,threadsId);assert.equal(typeof channel.externalId,'string');assert.equal(channel.connectionVersion,3);
+  assert.equal(credential.accountId,threadsId);assert.equal(credential.authType,'threads-login');assert.equal(credential.accessToken,'long-threads-synthetic');
+  assert.deepEqual(credential.scope.split(',').sort(),['threads_basic','threads_content_publish','threads_manage_replies','threads_read_replies']);
+  assert.deepEqual(credential.capabilityVerification.comments,{verifiedAt:credential.permissionsVerifiedAt,method:'threads-replies-probe',verifiedRead:true,writeStatus:'verified',writeMethod:'threads-publishing-limit',writeStatusAt:credential.permissionsVerifiedAt});
+  assert.equal(f.statistics,0);assert.equal(f.app.store.all('runs').length,0);
+  // The one-time state cannot be replayed.
+  const replay=await oauthFinish(f,url,'threads');assert.ok(!String(replay.location||'').includes('connected='));assert.equal(f.app.store.get('channels','th').connectionVersion,3);
+  const publicState=JSON.stringify((await f.request(f.admin,'/api/state')).data);assert.ok(!publicState.includes('long-threads-synthetic'));assert.ok(!publicState.includes('short-threads-synthetic'));
+});
+
+test('Threads reconnect keeps comment collection: verified read is asked again, inbox moves to the new version and keeps its revision',async t=>{
+  const f=await threadsFixture(t);
+  f.app.store.put('channels','th',{...f.app.store.get('channels','th'),externalId:threadsId});
+  f.app.store.setSecret('channel:th',{accessToken:'old-threads-synthetic',authType:'threads-login',expiresAt:'2099-01-01T00:00:00.000Z',scope:'threads_basic,threads_read_replies',capabilityVerification:{comments:{verifiedRead:true,writeStatus:'requested'}}});
+  f.app.store.put('socialInboxConnections','th',{id:'th',enabled:true,version:'inbox-v1',connectionVersion:2,progress:{revision:4},updatedBy:f.member.id});
+  const url=await oauthStart(f,'threads','th','publishing');const scopes=url.searchParams.get('scope').split(',');
+  for(const scope of ['threads_basic','threads_read_replies','threads_manage_replies','threads_content_publish'])assert.ok(scopes.includes(scope),scope);
+  const done=await oauthFinish(f,url,'threads');assert.match(done.location,/connectionPurpose=publishing/);
+  const inbox=f.app.store.get('socialInboxConnections','th');assert.equal(inbox.enabled,true);assert.equal(inbox.connectionVersion,3);assert.notEqual(inbox.version,'inbox-v1');assert.deepEqual(inbox.progress,{revision:4});
+  assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','th')).canSync,true);assert.equal(f.app.socialInboxProvider.capability(f.app.store.get('channels','th')).provider,'threads');
+});
+
+test('Threads callback refuses a token without threads_read_replies, without proven write grants and a different account, replacing nothing',async t=>{
+  // GA1: a read-only token (publishing limit refused, or answered without the reply fields) never replaces a write connection.
+  // GA5: the same numeric id answering with another @username is refused too.
+  const modes={scope:{repliesStatus:403},account:{me:{id:'17841400000000002',username:'synk'}},'write-refused':{limitStatus:403},'reply-write-missing':{limitBody:{data:[{quota_usage:0,config:{quota_total:250}}]}},handle:{me:{id:threadsId,username:'synk_new'}}};
+  for(const [mode,options] of Object.entries(modes)){
+    const f=await threadsFixture(t,options);
+    f.app.store.put('channels','th',{...f.app.store.get('channels','th'),externalId:threadsId});
+    const previous={accessToken:'old-threads-synthetic',authType:'threads-login',expiresAt:'2099-01-01T00:00:00.000Z',scope:'threads_basic,threads_read_replies,threads_manage_replies,threads_content_publish',capabilityVerification:{comments:{verifiedRead:true,writeStatus:'verified'}}};f.app.store.setSecret('channel:th',previous);
+    f.app.store.put('socialInboxConnections','th',{id:'th',enabled:true,version:'inbox-v1',connectionVersion:2,progress:null,updatedBy:f.member.id});
+    const before={channel:structuredClone(f.app.store.get('channels','th')),inbox:structuredClone(f.app.store.get('socialInboxConnections','th'))};
+    const done=await oauthFinish(f,await oauthStart(f,'threads','th','comments'),'threads');assert.match(done.location,/connectionError=/,mode);assert.ok(!done.location.includes('threads-synthetic'));
+    assert.deepEqual(f.app.store.secret('channel:th'),previous);assert.deepEqual(f.app.store.get('channels','th'),before.channel);assert.deepEqual(f.app.store.get('socialInboxConnections','th'),before.inbox);
+  }
+});
+
+test('Threads OAuth without comments=1 is refused at the start and at the callback, saving no credentials',async t=>{
+  // GA4: there is no Threads statistics collector, so a statistics or publishing-only connection is never started.
+  const f=await threadsFixture(t);
+  for(const query of ['','&publishing=1']){
+    const result=await f.request(f.admin,'/api/oauth/threads/start?channelId=th'+query);
+    assert.equal(result.status,400,query);assert.match(JSON.stringify(result.data),/댓글 수집\(comments=1\) 연결만 지원/);
+  }
+  // A one-time state that lost the comment purpose (an older server's statistics start) is refused at the callback
+  // before any token exchange.
+  const url=await oauthStart(f,'threads','th','comments'),consume=f.app.store.consume.bind(f.app.store);
+  f.app.store.consume=(...args)=>{const value=consume(...args);return value&&args[1]==='oauth'?{...value,body:{...value.body,comments:false,publishing:true,preserveComments:false}}:value;};
+  const done=await oauthFinish(f,url,'threads');assert.match(done.location,/connectionError=/);assert.match(decodeURIComponent(done.location),/댓글 수집\(comments=1\) 연결만 지원/);
+  assert.equal(f.exchanges.length,0);assert.equal(f.reads.length,0);
+  assert.equal(f.app.store.secret('channel:th')??null,null);assert.equal(f.app.store.get('channels','th').connectionVersion,2);
+});
+
+// ───────── 2026-12-08 GPT R2 cross review (GA2, GA3) ─────────
+test('GA2 (R2): a Threads reconnect that completes a handoff to another team hands the inbox schedule to the new owner',async t=>{
+  const f=await threadsFixture(t);const {app}=f;
+  for(const id of ['a','b'])app.store.put('teams',id,{id,name:'팀 '+id,active:true});
+  const next=app.store.createUser({email:'next@meta.test',name:'합성 새 담당자',role:'member',teamId:'b'});
+  app.store.put('channels','th',{...app.store.get('channels','th'),externalId:threadsId,teamId:'a'});
+  app.store.setSecret('channel:th',{accessToken:'old-threads-synthetic',authType:'threads-login',expiresAt:'2099-01-01T00:00:00.000Z',scope:'threads_basic,threads_read_replies,threads_manage_replies,threads_content_publish',capabilityVerification:{comments:{verifiedRead:true,writeStatus:'verified'}},connectedBy:f.member.id});
+  app.store.put('socialInboxConnections','th',{id:'th',enabled:true,version:'inbox-v1',connectionVersion:2,progress:null,updatedBy:f.member.id});
+  assert.equal((await f.request(f.admin,'/api/channels/th/owners',{userIds:[next.id],teamId:'b',reason:'팀 이동'})).status,200);
+  const token=app.store.mint('session',next.id,{csrfToken:'csrf-synthetic'},60),base='http://127.0.0.1:'+app.server.address().port;
+  const asNext=async path=>{const res=await fetch(base+path,{redirect:'manual',headers:{Cookie:'synk_company_session='+token,Origin:app.origin,'X-CSRF-Token':'csrf-synthetic'}});return {status:res.status,location:res.headers.get('location')};};
+  const started=await asNext('/api/oauth/threads/start?channelId=th&comments=1');assert.equal(started.status,302);
+  const done=await asNext('/api/oauth/threads/callback?state='+encodeURIComponent(new URL(started.location).searchParams.get('state'))+'&code=synthetic-code');assert.match(done.location,/connected=th/);
+  const channel=app.store.get('channels','th'),inbox=app.store.get('socialInboxConnections','th');
+  assert.deepEqual(channel.ownerIds,[next.id]);assert.equal(channel.teamId,'b');
+  assert.equal(inbox.updatedBy,next.id);assert.equal(inbox.enabled,true);assert.equal(inbox.connectionVersion,channel.connectionVersion);
+  // The scheduled scan runs as the new owner instead of skipping the channel (checked 0) for the previous one.
+  const scan=await app.socialInboxProvider.scanDue();assert.equal(scan.checked,1);
+});
+
+test('GA3 (R2): the manual token API refuses a Threads channel and keeps the verified OAuth connection intact',async t=>{
+  const f=await threadsFixture(t);const {app}=f;
+  app.store.put('channels','th',{...app.store.get('channels','th'),externalId:threadsId});
+  const verified={accessToken:'old-threads-synthetic',authType:'threads-login',expiresAt:'2099-01-01T00:00:00.000Z',scope:'threads_basic,threads_read_replies,threads_manage_replies,threads_content_publish',capabilityVerification:{comments:{verifiedRead:true,writeStatus:'verified'}}};
+  app.store.setSecret('channel:th',verified);app.store.put('socialInboxConnections','th',{id:'th',enabled:true,version:'inbox-v1',connectionVersion:2,progress:null,updatedBy:f.member.id});const before=structuredClone(app.store.get('channels','th'));
+  assert.equal(app.socialInboxProvider.capability(before).canSync,true);
+  const result=await f.request(f.admin,'/api/channels/th/connection',{accessToken:'manual-threads-synthetic',authType:'threads-login'});
+  assert.equal(result.status,400);assert.match(JSON.stringify(result.data),/Threads OAuth/);
+  assert.deepEqual(app.store.secret('channel:th'),verified);assert.deepEqual(app.store.get('channels','th'),before);assert.equal(app.store.get('channels','th').connectionVersion,2);
+  assert.equal(app.socialInboxProvider.capability(app.store.get('channels','th')).canSync,true);
 });

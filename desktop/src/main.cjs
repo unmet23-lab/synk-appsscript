@@ -75,6 +75,7 @@ const {createMarketDemandReader}=require('./office-market-demand-reader.cjs');
 const {createSolioBizplan}=require('./solio-bizplan.cjs');
 const {createSolioFeedback}=require('./solio-feedback.cjs');
 const {createSolioBooks}=require('./solio-books.cjs');
+const {createDesignCatalog}=require('./solio-design-catalog.cjs');
 const {createSolioCommunity}=require('./solio-community.cjs');
 const {quoteMailto}=require('./quote-mailto.cjs');
 const {createChatGPTConnection}=require('./chatgpt-connection.cjs');
@@ -601,7 +602,7 @@ function officeQuota(provider,at){
 }
 function officeTasks(){
   if(!officeTaskSource)return null;
-  if(!officeEmployeeTasks)officeEmployeeTasks=createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url),bundledSendClients:runtime.mailSend||null},featureOptions:{pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)});
+  if(!officeEmployeeTasks)officeEmployeeTasks=createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url),bundledSendClients:runtime.mailSend||null},featureOptions:{designCatalog:runtime.clientId==='platform'&&!smoke?designCatalog():null,pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)});
   return officeEmployeeTasks;
 }
 // 기능(사업계획서 등)의 파일은 본체가 고르기 창으로 받는다. 화면은 경로를 보내지 않는다(사업계획서_설계.md 2절)
@@ -637,6 +638,15 @@ function solioFeedbackCall(work){return runtime.clientId!=='platform'||smoke?{ok
 let solioBooksService=null;
 function solioBooks(){if(!solioBooksService)solioBooksService=createSolioBooks({getAccessToken:()=>auth.getAccessToken(),
   current:()=>{const status=accountStatus(),id=status?.signedIn===true?status.account?.synk_user_id:null;return typeof id==='string'&&id?{id,generation:status.sessionGeneration}:null;}});return solioBooksService;}
+// 솔리오 디자인부 공동 템플릿 카탈로그(설계_솔리오_디자인부_공동템플릿_20261208.md 7.2절). 회원별 캐시는 userData/Solio/Office/<회원>/에 두고, 토큰과 계정 세대 확인은 solio-design-catalog.cjs가 맡는다.
+// 뒤에서 읽은 카탈로그가 바뀌면 열린 홈페이지 방에 알리고(화면이 snapshot을 다시 읽는다), 서버가 로그인 · 이용권을 거두면 그 회원의 대기 공동 템플릿 생성을 바로 끝낸다
+let designCatalogService=null;
+function designCatalog(){if(!designCatalogService)designCatalogService=createDesignCatalog({userData:app.getPath('userData'),getAccessToken:()=>auth.getAccessToken(),
+  fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,
+  current:()=>{const status=accountStatus(),id=status?.signedIn===true?status.account?.synk_user_id:null;return typeof id==='string'&&id?{id,generation:status.sessionGeneration}:null;},
+  onUpdated:member=>{if(officeLoginOf(accountStatus())?.synk_user_id===member)sendDesktop('synk:office-homepage-catalog');},
+  // LOGIN 철회는 철회한 그 세션(세대)이 아직 지금 로그인일 때만 대기 업무를 거둔다. 그사이 다시 로그인한 새 세션의 업무는 건드리지 않는다(GE1)
+  onAuthRevoked:async(member,code,info)=>{const a=officeLoginOf(accountStatus());if(a?.synk_user_id!==member)return;if(code==='LOGIN'&&info&&info.generation!==undefined&&a.sessionGeneration!==info.generation)return;await officeTasks()?.features?.revokeTemplateJobs?.(a,code,{at:info?.at});sendDesktop('synk:office-changed');}});return designCatalogService;}
 function solioBooksCall(work){return runtime.clientId!=='platform'||smoke?{ok:false,code:'LAUNCHER_ONLY'}:work(solioBooks());}
 // 솔리오 「커뮤니티」(12-05, 설계 커뮤니티_사람멘토_설계.md 1.5): 읽기는 손님도, 쓰기는 지금 로그인한 SYNK ID로만 한다. 토큰과 계정 세대 확인은 solio-community.cjs가 맡는다
 let solioCommunityService=null;
@@ -662,8 +672,10 @@ async function solioBizplanView(){
   return best?best.snap:null;
 }
 function solioExport(){return solioExportService??=require('./solio-export-desktop.cjs').createDesktopSolioExport({userData:app.getPath('userData'),getAuthState:accountStatus,getWindow:()=>window,dialog,shell,getOfficeSnapshot:solioOfficeView,getBizplanSnapshot:solioBizplanView});}
-function solioMotif(){return solioMotifService??=require('./solio-motif-desktop.cjs').createDesktopSolioMotif({userData:app.getPath('userData'),getAuthState:accountStatus,packaged,onChanged:()=>sendDesktop('synk:solio-motif-changed')});}
-const SOLIO_MOTIF_ACTIONS=new Set(['setCompartment','selectCategory','applyDirectText','cancelCategorySwitch','declareCore','upsertOverlay','deleteOverlay','updatePersonaAxis','feedbackTone','setHonorific','confirmWeeklyCard','rollbackWeeklyCard','answerExplore','approveQuarantine','rejectQuarantine','deleteEvent','unblockTopic','updateConsent','confirmUnder14','dismissUnder14','requestWipe','cancelWipe','finalizeWipe','setCompanySync','previewBrief','bindMcp','unbindMcp','rotateToken','recordCopiedCard']);
+// 2단계(12-07): 칸별 기기 암호화(safeStorage) · 서버 동기화(SYNK ID 토큰) · 동봉 Node 런타임(서명된 runtime.json 핀)
+function solioMotif(){return solioMotifService??=require('./solio-motif-desktop.cjs').createDesktopSolioMotif({userData:app.getPath('userData'),getAuthState:accountStatus,packaged,onChanged:()=>sendDesktop('synk:solio-motif-changed'),
+  safeStorage,getAccessToken:()=>auth.getAccessToken(),fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,resourcesPath:process.resourcesPath,motifNodeSha256:runtime.motifNodeSha256||null});}
+const SOLIO_MOTIF_ACTIONS=new Set(['setCompartment','selectCategory','applyDirectText','cancelCategorySwitch','declareCore','upsertOverlay','deleteOverlay','updatePersonaAxis','feedbackTone','setHonorific','confirmWeeklyCard','rollbackWeeklyCard','answerExplore','approveQuarantine','rejectQuarantine','deleteEvent','unblockTopic','updateConsent','confirmUnder14','dismissUnder14','requestWipe','cancelWipe','finalizeWipe','setCompanySync','previewBrief','bindMcp','unbindMcp','rotateToken','recordCopiedCard','setCloudSync','syncNow','rotateEncryptionKey','enableE2eSync','disableE2eSync','unlockE2eSync','manageRemoteMcp']);
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
 // 솔리오 점검실 · 사무실 원클릭(12-07): AI 도구 연결 · PC 위생 점검, 사무실 최신화, 사이트 생존 점검. 회원은 각 서비스가 getAuthState(accountStatus)에서 시작과 끝에 다시 읽는다
 let oneclickInspectorService=null,siteProbeService=null;
@@ -754,7 +766,7 @@ async function officeHandoffInto(view,account){
 }
 function solioHostCall(make,work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};return Promise.resolve().then(()=>work(make())).catch(()=>({ok:false,code:'NOT_AVAILABLE'}));}
 // 워크플로우 지도는 화면을 한 번도 열지 않았어도 만들어 알린다. 외부 CLI에 주는 메모리 상태(Live IPC)를 로그아웃 · 계정 전환 즉시 비활성으로 바꾸고, 콜드 스타트에서 로그인 회원의 배정을 올린다
-function solioHostsAccountChanged(state){solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();siteProbeService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
+function solioHostsAccountChanged(state){designCatalogService?.accountChanged();solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();siteProbeService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
 const SOLIO_BIZPLAN_ACTIONS=new Set(['pick','drop','consent','cancel','dismiss','stop','revoke','save','choose','reveal','open','rescore','refresh']);
 function solioBizplanArgs(action,args){
   if(!SOLIO_BIZPLAN_ACTIONS.has(action))return null;

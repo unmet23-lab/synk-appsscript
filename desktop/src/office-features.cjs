@@ -53,7 +53,8 @@ function createFeatureStore(userData,io=fs){
 /* 기능 목록. 둘째 기능부터 이 줄에 더한다. oss는 개발부의 「오픈소스」(조사관_오픈소스_설계.md)
    market-demand는 기획부의 「시장 수요 조사관」(기능줄_시장수요_설계.md), harness-clean은 개발부의 「안 쓰는 코드 정리」(하네스_비우기_설계.md),
    contests는 기획부의 「공모전 조사관」(유료 1, 12-04), auto-reply는 마케팅부 · 고객지원부 · 운영부 · 영업부의 「자동 답장 비서」(무료 1 · 2, 12-04),
-   branding은 기획부 · 마케팅부의 「브랜딩 시안」(유료 5, 12-04), homepage는 개발부 · 기획부의 「홈페이지 제작」(유료 4, 12-04) */
+   branding은 디자인부 · 기획부 · 마케팅부의 「브랜딩 시안」(유료 5, 12-04), homepage는 디자인부 · 개발부 · 기획부의 「홈페이지 제작」(유료 4, 12-04).
+   디자인부 부착은 공동 템플릿 장(설계_솔리오_디자인부_공동템플릿_20261208.md 7.1절)이다 */
 function features(){
   return {competitors:require('./office-feature-competitors.cjs'),bizplan:require('./office-feature-bizplan.cjs'),oss:require('./office-feature-oss.cjs'),
     'market-demand':require('./office-feature-market-demand-host.cjs'),'harness-clean':require('./office-feature-harness-clean-host.cjs'),
@@ -98,16 +99,18 @@ const LIGHT_MODELS=Object.freeze({claude:{model:'claude-haiku-5-5'},codex:{model
    replyTurn은 자동 답장의 바로 부르는 AI 차례(없으면 업무 줄), mailConnected(a)는 메일함 연결 여부, fetchInquiries(a, channel)는 새 문의를 읽는 어댑터다(없으면 자동으로 읽지 않는다. null을 돌려주면 그 통로는 읽는 연결이 없는 것이다).
    inquiryChannels는 fetchInquiries가 실제로 읽는 통로, openExternal은 손님의 메일 프로그램을 여는 본체 함수다.
    mailSend는 자동 답장의 공식 메일 발송 본체(office-auto-reply-mail-send.cjs)다. 기능에는 로그인을 묶은 status · connect · disconnect · send만 건넨다. 없으면 초안만 쓴다.
-   brandingTurn · homepageTurn은 브랜딩과 홈페이지 제작의 바로 부르는 AI 차례다(시험 · 확장용). 없으면 업무 줄을 쓴다 */
+   brandingTurn · homepageTurn은 브랜딩과 홈페이지 제작의 바로 부르는 AI 차례다(시험 · 확장용). 없으면 업무 줄을 쓴다.
+   designCatalog는 디자인부 공동 템플릿 카탈로그(solio-design-catalog.cjs createDesignCatalog)다. 홈페이지 제작에만 회원에 묶어 건넨다. 없으면 내장 설계도 6종만 쓴다 */
 function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,departments=async()=>[],
   authorized=async()=>true, isCurrent=()=>true, quota=async()=>({}), now=Date.now, fetcher=null, chooseFolder=null, saveFile=null, readCountry=null, fetchContests=null, fetchPage=null, contestsTurn=null, workflowModel=null,
-  replyTurn=null, mailConnected=null, fetchInquiries=null, inquiryChannels=['mail','sns'], openExternal=null, brandingTurn=null, homepageTurn=null, mailSend=null}){
+  replyTurn=null, mailConnected=null, fetchInquiries=null, inquiryChannels=['mail','sns'], openExternal=null, brandingTurn=null, homepageTurn=null, mailSend=null, designCatalog=null}){
   const confirmations=new Map();
   const store=createFeatureStore(userData,io);
   const T=()=>typeof tasks==='function'?tasks():tasks;
   const progress=new Map();
   const list=features();
   const featureOf=id=>Object.hasOwn(list,id)?list[id]:null;
+  const catalogFor=member=>designCatalog&&typeof designCatalog.forMember==='function'?designCatalog.forMember(member):null;
   async function deptOf(a,departmentId){
     const all=await departments(a);
     return Array.isArray(all)?all.find(d=>d?.id===departmentId)||null:null;
@@ -117,7 +120,7 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
     return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,chooseFolder,saveFile,readCountry,fetchContests,fetchPage,contestsTurn,workflowModel:nodeId=>workflowModel?workflowModel(a,nodeId):null,
       replyTurn,mailConnected:async()=>{try{return !!mailConnected&&await mailConnected(a)===true;}catch{return false;}},fetchInquiries:fetchInquiries?(channel,options)=>fetchInquiries(a,channel,options):null,inquiryChannels,openExternal:openExternal?url=>openExternal(url):null,
       mailSend:feature==='auto-reply'&&mailSend?Object.freeze({status:()=>mailSend.status(a),connect:p=>mailSend.connect(a,p),disconnect:p=>mailSend.disconnect(a,p),send:input=>mailSend.sendMessage(a,input)}):null,
-      brandingTurn,homepageTurn,
+      brandingTurn,homepageTurn,designCatalog:feature==='homepage'?catalogFor(member):null,
       pageFetcher:feature==='homepage'&&!fetchPage?(fetcher??=require('./office-page-fetch.cjs').createPageFetcher()):null,
       contestsFetcher:feature==='contests'&&!fetchContests?(fetcher??=require('./office-page-fetch.cjs').createPageFetcher()):null,
       quota:provider=>quota(provider,now()),departments:()=>departments(a),
@@ -184,14 +187,56 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
       }
       if(spec.feature==='homepage'){
         if(!fetchPage)fetcher??=require('./office-page-fetch.cjs').createPageFetcher();
-        return await f.run(spec,withProgress,{...tools,store,io,now,fetcher,fetchPage,workflowModel:workflowOf});
+        return await f.run(spec,withProgress,{...tools,store,io,now,fetcher,fetchPage,workflowModel:workflowOf,designCatalog:catalogFor(spec.member)});
       }
       // 오픈소스 수집과 브랜딩도 워크플로우 지도에서 고른 모델을 읽는다(공모전과 같은 방식)
       const workflow=['oss','branding'].includes(spec.feature)?{workflowModel:workflowOf}:{};
       return await f.run(spec,withProgress,{...tools,store,io,...(['auto-reply','branding'].includes(spec.feature)?{now}:{}),...workflow,gpuMemMb:()=>gpuMemMb(userData,io)});}
     finally{progress.delete(k);hooks.changed?.();}
   }
-  return {snapshot,act,run,tick,store,attached,used:a=>usedFeatures(userData,a?.synk_user_id,io)};
+  /* 공동 템플릿 이용 철회(카탈로그의 onAuthRevoked): 이 회원의 모든 부서에서 서버 템플릿이 든 대기 홈페이지 생성을 실패로 끝내고(code: 'LOGIN' | 'ENTITLEMENT_REQUIRED') 업무 줄의 그 업무도 취소한다.
+     - 순서(GA1): ⓪ 같은 틱에 회원별 메모리 철회 관문을 세우고(office-feature-homepage.cjs noteServerTemplateRevoke) ① 모든 부서를 먼저 돌며 그 업무를 「거둠」으로 적고(표시는 남김) ② 그 다음 부서마다 업무 줄에서 취소하고 ③ 표시를 지운다.
+       앞 부서의 취소가 늦어져도 뒤 부서의 업무는 이미 거둠 기록이 있어 돌더라도 철회로 끝나고(office-feature-homepage.cjs run) 「만들 것이 없습니다」 완료나 초안 저장으로 끝나지 않는다.
+     - 집계(GA6): cancelled는 업무 줄이 취소를 받아들인({ok: true}) 업무만 센다. 업무 줄이 없는 단독 호출은 방의 기록이 곧 취소이므로 센다.
+     - 세션: revokeAt(철회 시각, 없으면 지금)보다 뒤에 맡긴 업무는 건드리지 않는다. LOGIN 철회는 기다리는 사이 세션이 바뀌면(다시 로그인) 새로 거두지 않는다.
+       이미 거둔 업무의 취소와 정리는 끝까지 한다(업무 번호가 다르므로 새 세션의 업무는 건드리지 않는다).
+     - 부서: features/homepage 아래 부서 폴더를 빠짐없이 돈다(지운 부서 폴더가 많아도 지금 부서가 뒤로 밀려 빠지지 않는다). 지금 부서를 먼저 돈다 */
+  async function revokeTemplateJobs(a,code,{at}={}){
+    const member=a?.synk_user_id;
+    if(typeof member!=='string'||!MEMBER.test(member)||['.','..'].includes(member)||!['LOGIN','ENTITLEMENT_REQUIRED'].includes(code))return {ok:false,code:'VALUE'};
+    const revokeAt=Number.isSafeInteger(at)?at:now();
+    const still=()=>code!=='LOGIN'||isCurrent(a);
+    // 0단계(GA1 · GA3): 첫 await(폴더 읽기 · 부서 목록 · 첫 부서 기록) 전에 메모리 철회 관문을 세운다. 디스크 거둠 기록이 늦어도 이미 도는 업무가 초안을 남기지 못한다
+    const revokeSeq=list.homepage.noteServerTemplateRevoke({store,member,code,revokeAt,still}); // 맡긴 순번과 견줄 철회 순번(GA2 r5)
+    let folders=[];
+    try{folders=(await io.readdir(path.join(userData,'Office',member,'features','homepage'))).filter(d=>typeof d==='string'&&DEPT_ID.test(d));}catch{folders=[];}
+    if(!still())return {ok:true,cancelled:0,stopped:true};
+    let live=[];
+    try{const all=await departments(a);live=Array.isArray(all)?all.map(d=>d?.id).filter(d=>typeof d==='string'&&folders.includes(d)):[];}catch{live=[];}
+    const depts=[...new Set([...live,...folders])];
+    const home=list.homepage;
+    // 1단계: 모든 부서의 업무를 먼저 거둔다
+    const marked=[];
+    let stopped=false;
+    for(const deptId of depts){
+      if(!still()){stopped=true;break;}
+      let taskId=null;
+      try{taskId=await home.markServerTemplateJob({store,member,deptId,code,revokeAt,revokeSeq,still});}catch{taskId=null;/* 읽지 못한 부서의 업무는 실행 직전 확인이 막는다 */}
+      if(taskId)marked.push({deptId,taskId});
+    }
+    // 2단계: 거둔 업무를 업무 줄에서 취소하고 표시를 지운다
+    let cancelled=0;
+    for(const {deptId,taskId} of marked){
+      let cancelOk=false;
+      const q=T();
+      if(typeof q?.action!=='function')cancelOk=true;
+      else{try{const res=await q.action(a,taskId,'cancel');cancelOk=res?.ok===true;}catch{/* 거둠 기록이 실행을 막는다 */}}
+      try{await home.clearRevokedJob({store,member,deptId,taskId,code,at:now()});}catch{/* 다음 읽기에서 거둠 기록으로 실패를 보인다 */}
+      if(cancelOk)cancelled++;
+    }
+    return stopped?{ok:true,cancelled,stopped:true}:{ok:true,cancelled};
+  }
+  return {snapshot,act,run,tick,store,attached,revokeTemplateJobs,used:a=>usedFeatures(userData,a?.synk_user_id,io)};
 }
 
 module.exports={LIGHT_MODELS,createOfficeFeatures,createFeatureStore,features,attached,usedFeatures,gpuMemMb,FEATURE_ID,DEPT_ID};

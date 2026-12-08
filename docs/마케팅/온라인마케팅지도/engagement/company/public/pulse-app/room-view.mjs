@@ -1,4 +1,4 @@
-import {CASTING_MODELS,modelLooks} from './casting-catalog.mjs';
+import {ALL_CASTING_MODELS,isOriginalCharacter,modelLooks} from './casting-catalog.mjs';
 import {KINDS,MODEL_LINES,briefRows,slotsFor,needOf,emptyAnswers,ratioOf,pkgOf,PACKAGES,price,channelText} from './request-data.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {castingOf,MODEL_OPTIONAL_CHOICES} from './casting-choice.mjs';
@@ -89,6 +89,16 @@ export const PEOPLE_STEPS=Object.freeze(['sent','quoted','agreed','paid','posted
 export const PEOPLE_OPEN_MAX=1,PEOPLE_TOTAL_MAX=20; // 열린 의뢰는 프로젝트마다 한 건(서버 pulse-people-requests.mjs와 같다)
 export const openRequest=item=>!!item&&PEOPLE_STEPS.includes(item.status)&&item.status!=='done';
 export const peopleRequests=p=>(Array.isArray(p?.studio?.people?.requests)?p.studio.people.requests:[]).filter(item=>item&&typeof item==='object'&&typeof item.id==='string'&&(PEOPLE_STEPS.includes(item.status)||item.status==='closed'));
+// 납품 후 마케팅 추가 서비스(2026-12-07): 고객 방과 납품 화면에서 원클릭으로 요청한다.
+export const ADDON_CATALOG=Object.freeze([
+  {id:'sales-tracking',name:k('무료 판매 추적 세팅'),badge:k('무료 기본 포함'),summary:k('가게 전용 링크를 만들어 한 달 뒤 실제 판매 숫자를 함께 봐 드려요.'),priceHint:k('무료 포함'),needsStore:true},
+  {id:'detail-boost',name:k('상세페이지 상단 전환 보강'),badge:k('전환 보강'),summary:k('광고를 보고 들어온 손님이 바로 구매하도록 핵심 컷과 첫 문구를 맞춰 드려요.'),priceHint:k('협의 안내')},
+  {id:'influencer-spread',name:k('인플루언서 채널 확산'),badge:k('채널 확산'),summary:k('완성된 광고를 업종에 잘 맞는 크리에이터 채널에 실어 더 많은 분께 보여 드려요.'),priceHint:k('채널별 안내')},
+  {id:'monthly-hooks',name:k('월간 숏폼 훅 변형과 성과 점검'),badge:k('월간 관리'),summary:k('반응 좋은 광고의 새 도입 변형본을 매달 만들고 판매 숫자를 함께 점검해요.'),priceHint:k('월간 협의')},
+]);
+export const ADDON_OPEN=Object.freeze(['sent','reviewing','quoted','active']);
+export const addonRequests=p=>(Array.isArray(p?.studio?.addons?.requests)?p.studio.addons.requests:[]).filter(item=>item&&typeof item==='object'&&typeof item.id==='string');
+export const canRequestAddon=p=>!!p&&p.stage!=='archived'&&((p.versions||[]).length>0||['delivered','producing'].includes(p.stage)||p.studio?.request?.payment?.status==='confirmed');
 // 마케팅 성과(11-16 계약): GET /pulse/api/marketing의 reports를 화면이 믿는 꼴로만 남긴다(최신 회차가 앞). 종류마다 앞의 것이 그 종류의 최신이다.
 // 문자열은 평문이고 화면은 esc로만 넣는다. 꼴이 어긋난 줄은 버린다.
 const MARKETING_KIND_IDS=['memo','ai-search','competitor-ads','label-review','sales'];
@@ -118,6 +128,8 @@ export function roomRoute(item,p){
   if(item?.tab==='draft')return {tab:lastRound(requestOf(p))?'draft':'overview',versionId:''};
   // 인플루언서 광고 의뢰의 소식(값 안내 · 결제 확인 · 게시 · 결과 · 닫힘): 그 창의 그 의뢰 카드로.
   if(item?.tab==='people')return {tab:'people',versionId:'',peopleId:typeof item.peopleId==='string'?item.peopleId:''};
+  // 납품 후 추가 서비스 소식은 방의 추가 서비스 카드로.
+  if(item?.addonId)return {tab:'overview',versionId:''};
   return {tab:'overview',versionId:''};
 }
 // 영상 전 세 번 확인 중 몇 번째인지. 손님이 지금 어디쯤인지 한눈에 보이게 한다.
@@ -141,7 +153,8 @@ export const ROOM_COPY={
   pay:{turn:'us',title:k('글 콘티를 확인해 주셨어요'),text:k('결제 안내를 곧 이 방에 적어 드려요. 결제가 확인되면 장면 이미지를 만들기 시작해요.')},
   done:{turn:'done',title:k('완성본을 받으셨어요'),text:k('함께 만들어 주셔서 고마워요. 받은 파일을 확인하고 따로 보관해 주시면 이 의뢰가 끝나요.'),action:{label:k('완성본 다시 보기'),go:'review'}},
 };
-export const modelCard=id=>{const item=CASTING_MODELS.find(model=>model.id===id);return item?{id,name:item.name,line:MODEL_LINES[id]?.line||item.description,image:item.image}:null;};
+// 12-08 오리지널 캐릭터(IP01~IP05)도 같은 카드다. 캐릭터는 장면 사진(model-scene-*.webp)이 없어 scene이 스튜디오 정본 그림(item.image)이다 — 없는 주소를 부르지 않는다.
+export const modelCard=id=>{const item=ALL_CASTING_MODELS.find(model=>model.id===id);return item?{id,name:item.name,line:MODEL_LINES[id]?.line||item.description,image:item.image,...(isOriginalCharacter(id)?{character:true,scene:item.image}:{})}:null;};
 // 옷 · 머리(11-10): 그 모델의 옷 · 머리 id를 이름(카탈로그 한국어 — 그리는 자리에서 번역)과 사진으로. 고르지 않았거나 그 모델에 없는 값은 ''(맡김).
 export function lookOf(modelId,{outfit='',hair=''}={}){
   const looks=modelLooks(modelId),o=looks?.outfits.find(item=>item.id===outfit),h=looks?.hairs.find(item=>item.id===hair);
@@ -210,6 +223,7 @@ export function roomModel(p){
     news:roomNews(p,state),
     // 낮 판(11-20): 방 첫 화면의 담당자 한마디와 받으실 날(없으면 null — 그 줄을 그리지 않는다).
     word:roomWord(p,state),due:roomDue(p,state),
+    addons:addonRequests(p),canAddon:canRequestAddon(p),storeUrl:typeof answers.pageUrl==='string'?answers.pageUrl:'',
     // 크몽 결제(12-07): kmong은 확인한 크몽 결제, prepaid는 그중 크몽에서 먼저 결제하고 들어온 주문.
     kmong:kmongPaid(r),prepaid:kmongPrepaid(r),
     // 작품 소개 공개 동의(12-07): 'allow' · 'decline' · ''(아직). 이 칸을 모르는 옛 서버는 null — 끝맺음 카드가 고르는 단추를 그리지 않는다.
@@ -572,10 +586,13 @@ export function staffBoard(projects=[],now=Date.now(),{legacyTurn=null}={}){
     const due=promised||(/^\d{4}-\d{2}-\d{2}$/.test(p.dueDate||'')?p.dueDate:''),left=due?dayGap(today,due):null;
     const moved=Date.parse(p.updatedAt||p.createdAt||''),waited=Number.isFinite(moved)?Math.max(0,dayGap(kstDay(moved),today)):null;
     const missing=r&&state==='check'?deskChecks(p).filter(check=>!check.ok):[];
+    const dormant=turn==='them'&&waited!==null&&waited>=3;
+    const addons=archived?0:(Array.isArray(p?.studio?.addons?.requests)?p.studio.addons.requests:[]).filter(item=>['sent','reviewing','quoted','active'].includes(item?.status)).length;
+    const uploads=archived?0:Number(p?.pendingSalesUploads||0);
     const item={id:p.id,title:p.title||'',who:p.customerName||'',owner:p.ownerName||'',number:r?.number||'',at:r?.submittedAt||p.createdAt||'',
       kind:KINDS.find(item=>item.id===a.kind)?.label||'',pkg:r?(pkgOf(a)?`${pkgOf(a).label} ${pkgOf(a).title}`:''):'',
       state:r?deskState(p,state):LEGACY_STATE[p.stage]||'',note:String(p.nextStep||'').trim(),stage,step:STAFF_STAGES.findIndex(s=>s.id===stage)+1,turn,
-      fresh:!!r&&state==='check'&&!archived,due,left,waited,missing:missing.map(check=>check.label),picture:staffPicture(p,stage),...careOf(p,now)};
+      fresh:!!r&&state==='check'&&!archived,due,left,waited,dormant,dormantHot:dormant&&waited>=7,addons,uploads,missing:missing.map(check=>check.label),picture:staffPicture(p,stage),...careOf(p,now)};
     if(archived)rows.archived.push(item);else if(item.fresh)rows.fresh.push(item);else if(turn==='done')rows.done.push(item);else if(turn==='us')rows.ours.push(item);else rows.theirs.push(item);
   }
   const at=item=>String(item.at||'');
@@ -590,7 +607,8 @@ export function staffBoard(projects=[],now=Date.now(),{legacyTurn=null}={}){
   // 단계 칸: 답할 문의가 있는 건을 맨 위에(오래된 문의부터), 나머지는 전 순서 그대로. 머리 숫자의 문의는 끝난 건까지 센다(보관은 뺀다).
   const shown=[...rows.fresh,...rows.ours,...rows.theirs,...rows.done],asking=shown.filter(item=>item.asks>0).sort((x,y)=>String(x.askSince).localeCompare(String(y.askSince)));
   const column=id=>[...asking.filter(item=>item.stage===id),...shown.filter(item=>item.stage===id&&!item.asks)];
-  return {...rows,stages:STAFF_STAGES.map(s=>({...s,items:column(s.id)})),soon,total:live.length,asking,asks:asking.reduce((sum,item)=>sum+item.asks,0)};
+  const dormant=rows.theirs.filter(item=>item.dormant);
+  return {...rows,stages:STAFF_STAGES.map(s=>({...s,items:column(s.id)})),soon,dormant,total:live.length,asking,asks:asking.reduce((sum,item)=>sum+item.asks,0)};
 }
 // 내부 확인 화면: 답을 그대로 믿지 않고 빠진 칸을 코드가 먼저 짚는다. 판단(묻기 · 넘기기)은 사람이 한다.
 export function deskChecks(p){
@@ -648,6 +666,10 @@ export function deskModel(p){
     talk:deskTalk(p),
     // 인플루언서 광고 의뢰(조각 ②): 직원 보기의 의뢰 그대로(paid.ref 포함). 납품한 프로젝트에서도 desk가 이 칸을 그린다.
     people:peopleRequests(p),
+    // 추가 서비스 요청(2026-12-07) · 현재 방 상태(카톡 안내 추천 단계) · 통계 대기 수.
+    addons:Array.isArray(p?.studio?.addons?.requests)?p.studio.addons.requests:[],
+    roomState:roomState(p),
+    pendingSalesUploads:Number(p?.pendingSalesUploads||0),
     // 사진 상품: 내부 확인 화면이 판 이름 · 단계 이름 · 결제 안내를 사진 말로 쓴다(영상 상품은 키가 없다).
     ...(a.package==='photo'?{photo:true}:{})};
 }

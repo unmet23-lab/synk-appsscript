@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { contextFor, didVideoWork, MARK } = require('../tools/압축뒤입구.js');
+const { contextFor, didVideoWork, inferVideoStage, MARK } = require('../tools/압축뒤입구.js');
 
 const repo = path.join(__dirname, '..');
 const shared = require('../tools/lib/공용작업본.js').원문작업본(repo);
@@ -84,4 +84,51 @@ test('영상세션재기는 압축 뒤 훅이 넣은 한 장을 「압축 뒤 �
   assert.equal(out.합.압축, 1);
   assert.equal(out.합.압축뒤스킬, 1);
   assert.equal(out.합.제출_규칙, 1, '그 문맥의 굽기 제출은 규칙이 있던 제출로 센다');
+});
+
+test('1~3단계 신규 영상 도구(AE 조립 · 마감 레일 · 색 연속성 · 직시청 관문 · 비트 그리드 · 맞대결 심사) 부름도 영상 일로 잡는다', () => {
+  for (const command of [
+    'node tools/vfx/에펙_조립.mjs --계획 a.json --밖 out --모드 ai직결',
+    'node tools/vfx/마감레일.mjs a.mp4',
+    'node tools/모션색연속성.js final.mp4',
+    'node tools/영상직시청관문.mjs final.mp4',
+    'node tools/비트그리드.mjs song.wav',
+    'node tools/맞대결심사.mjs a.mp4 b.mp4',
+  ]) assert.equal(didVideoWork(bash(command)), true, command);
+});
+
+test('압축 안내는 마지막 영상 도구로 추론한 단계 슬라이스 명령을 준다', (t) => {
+  const 안내 = (transcript) => contextFor({ source: 'compact', cwd: repo, transcript_path: transcript });
+  const 편집 = 안내(log(t, bash('node tools/vfx/에펙_조립.mjs --계획 a.json --밖 out')));
+  assert.ok(편집.includes('<편 폴더> --단계 편집'), '에펙_조립 → 편집');
+  const 마감 = 안내(log(t, bash('node tools/vfx/에펙_조립.mjs --계획 a.json') + bash('node tools/영상직시청관문.mjs final.mp4')));
+  assert.ok(마감.includes('<편 폴더> --단계 마감'), '마지막 도구가 직시청 관문 → 마감');
+  const 모름 = 안내(log(t, j({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Skill', input: { skill: 'synk-video' } }] } })));
+  assert.ok(모름.includes('<편 폴더> --단계 <기획|콘티|그림|굽기|편집|마감>'), '단계 미특정 → 고를 단계 목록');
+  for (const text of [편집, 마감, 모름]) {
+    assert.ok(text.startsWith(MARK));
+    assert.ok(!/<편 폴더>로 기준을/.test(text), '무인자 구형 덤프 명령은 없다');
+  }
+  // GA2 · GC9(12-08 GPT 6.2 교차 검수) — 컷표 · 컷순서는 모든 단계에서 참고로 읽는다. 조회는 앞의 구체 단계를 덮지 않는다
+  const 도구 = (name, input) => j({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } });
+  assert.equal(inferVideoStage(bash('python tools/시드림그림.py a') + bash('ls 컷표.json')), '그림', '그림 뒤 ls 컷표.json → 그림 유지');
+  assert.equal(inferVideoStage(bash('node tools/영상직시청관문.mjs final.mp4') + 도구('Read', { file_path: 'C:/편/컷표.json' })), '마감', '직시청 뒤 Read 컷표.json → 마감 유지');
+  assert.equal(inferVideoStage(bash('node tools/vfx/에펙_조립.mjs --계획 a.json') + 도구('Grep', { pattern: 'C3', path: 'C:/편/컷순서.json' })), '편집', '편집 뒤 Grep 컷순서.json → 편집 유지');
+  assert.equal(inferVideoStage(bash('python tools/드리미나내기.py') + bash('cat 컷표.json | head -5')), '굽기', '굽기 뒤 cat | head → 굽기 유지');
+  assert.equal(inferVideoStage(도구('Write', { file_path: 'C:/편/컷표.json', content: '{}' })), '콘티', 'Write 컷표.json → 콘티');
+  assert.equal(inferVideoStage(bash('python tools/시드림그림.py a') + 도구('Edit', { file_path: 'C:/편/컷표.json' })), '콘티', '구체 단계 뒤라도 컷표를 직접 고치면 콘티');
+  assert.equal(inferVideoStage(도구('Read', { file_path: 'C:/편/컷표.json' })), '콘티', '구체 단계가 없으면 컷표 조회만으로도 콘티');
+  assert.equal(inferVideoStage(bash('python tools/드리미나내기.py --실행')), '굽기');
+  assert.equal(inferVideoStage(bash('python tools/시드림그림.py a')), '그림');
+  assert.equal(inferVideoStage(bash('node tools/결정.js')), null);
+  // GA3(12-08 GPT 6.2 r2) — 출력 리다이렉션이 든 명령은 조회가 아니라 컷표 쓰기다 → 콘티
+  const 굽기 = bash('python tools/드리미나내기.py');
+  assert.equal(inferVideoStage(굽기 + bash('Get-Content 새파일.json > 컷표.json')), '콘티', '굽기 뒤 Get-Content > 컷표.json → 콘티');
+  assert.equal(inferVideoStage(굽기 + bash('cat a.json >> 컷순서.json')), '콘티', '>> 덧쓰기 → 콘티');
+  assert.equal(inferVideoStage(굽기 + bash('Get-Content 새파일.json | Set-Content 컷표.json')), '콘티', 'Set-Content → 콘티');
+  assert.equal(inferVideoStage(굽기 + bash('Get-Content 새파일.json | Out-File 컷표.json')), '콘티', 'Out-File → 콘티');
+  assert.equal(inferVideoStage(굽기 + bash('Get-Content a.json | Add-Content 컷표.json')), '콘티', 'Add-Content → 콘티');
+  assert.equal(inferVideoStage(굽기 + bash('cat a.json | tee 컷표.json')), '콘티', 'tee → 콘티');
+  assert.equal(inferVideoStage(굽기 + bash('Get-Content 컷표.json')), '굽기', '리다이렉션 없는 조회는 굽기 유지');
+  assert.equal(inferVideoStage(굽기 + bash('cat 컷표.json 2>/dev/null | head -5')), '굽기', '오류 흐름 버리기는 쓰기가 아니다');
 });

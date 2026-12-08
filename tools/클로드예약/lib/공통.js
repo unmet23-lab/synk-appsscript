@@ -22,6 +22,9 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MODES = new Set(['local-rotate', 'server-stopped', 'app-keep']);
 const WORKTREES = new Set(['light', 'full']);
 const PRECHECKS = new Set(['origin-board-next']);
+// origin-build 2트랙(Wave 2C) — 줄기(tools/오리진판.js 다음 --줄기)와 원격 슬롯 범위(tools/원격오푸스워커.js --슬롯범위).
+const TRACKS = new Set(['shift', 'enter']);
+const SLOT_RANGE_RE = /^([1-8])-([1-8])$/;
 const DAYS = new Set(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
 const MODEL_RE = /^claude-[a-z0-9-]+$/;
 
@@ -69,6 +72,17 @@ function validateCatalog(data) {
     if (!Number.isInteger(n) || n < 1 || n > 8) throw catalogError(`그룹 ${g} 슬롯 수는 1~8`);
   }
   if (!Array.isArray(data.tasks)) throw catalogError('tasks 배열 없음');
+  // 폐지된 예전 id(예: 2트랙으로 나뉜 origin-build) — 이관 · 되돌리기 · 예약 정리가 알아보게 남긴다. 지금 작업 id와 겹치면 안 된다.
+  if (data.deprecatedIds !== undefined) {
+    if (!Array.isArray(data.deprecatedIds)) throw catalogError('deprecatedIds는 배열');
+    const seen = new Set();
+    for (const d of data.deprecatedIds) {
+      if (typeof d !== 'string' || !ID_RE.test(d)) throw catalogError(`deprecatedIds 형식: ${d}`);
+      if (seen.has(d)) throw catalogError(`deprecatedIds 중복: ${d}`);
+      seen.add(d);
+      if (data.tasks.some((t) => t && t.id === d)) throw catalogError(`deprecatedIds의 ${d}가 아직 tasks에 있다`);
+    }
+  }
   const ids = new Set();
   const names = new Set();
   for (const t of data.tasks) {
@@ -85,6 +99,13 @@ function validateCatalog(data) {
     if (!Number.isInteger(t.timeoutMin) || t.timeoutMin < 5 || t.timeoutMin > 600) throw catalogError(`${t.id}: timeoutMin은 5~600`);
     if (typeof t.model !== 'string' || !MODEL_RE.test(t.model)) throw catalogError(`${t.id}: model 형식`);
     if (t.precheck !== undefined && !PRECHECKS.has(t.precheck)) throw catalogError(`${t.id}: 모르는 precheck ${t.precheck}`);
+    if (t.track !== undefined && !TRACKS.has(t.track)) throw catalogError(`${t.id}: track은 shift · enter`);
+    if (t.remoteSlotRange !== undefined) {
+      const m = SLOT_RANGE_RE.exec(String(t.remoteSlotRange));
+      if (!m || Number(m[1]) > Number(m[2])) throw catalogError(`${t.id}: remoteSlotRange는 「시작-끝」(1 <= 시작 <= 끝 <= 8)`);
+    }
+    if (t.remoteTimeoutSec !== undefined && (!Number.isInteger(t.remoteTimeoutSec) || t.remoteTimeoutSec < 60 || t.remoteTimeoutSec > 21600)) throw catalogError(`${t.id}: remoteTimeoutSec는 60~21600`);
+    if (t.skillFrom !== undefined && (typeof t.skillFrom !== 'string' || !ID_RE.test(t.skillFrom) || t.skillFrom === t.id)) throw catalogError(`${t.id}: skillFrom 형식`);
     const s = t.schedule;
     if (!s || (s.type !== 'daily' && s.type !== 'weekly')) throw catalogError(`${t.id}: schedule.type은 daily · weekly`);
     if (!Array.isArray(s.times) || !s.times.length) throw catalogError(`${t.id}: schedule.times 없음`);
@@ -95,7 +116,53 @@ function validateCatalog(data) {
       for (const d of s.days) if (!DAYS.has(d)) throw catalogError(`${t.id}: 요일 형식 ${d}`);
     }
   }
+  // 원격 슬롯 범위는 작업끼리 겹치지 않는다 — 두 줄기가 서로의 서버 슬롯을 침범하지 않게.
+  const ranges = data.tasks.filter((t) => t && t.mode === 'local-rotate' && t.remoteSlotRange).map((t) => {
+    const m = SLOT_RANGE_RE.exec(String(t.remoteSlotRange));
+    return { id: t.id, a: Number(m[1]), b: Number(m[2]) };
+  });
+  for (let i = 0; i < ranges.length; i += 1) {
+    for (let j = i + 1; j < ranges.length; j += 1) {
+      if (ranges[i].a <= ranges[j].b && ranges[j].a <= ranges[i].b) throw catalogError(`${ranges[i].id} · ${ranges[j].id}: remoteSlotRange가 겹친다`);
+    }
+  }
   return true;
+}
+
+/** 폐지된 예전 id 목록(목록.json deprecatedIds) — 없으면 빈 배열. */
+function deprecatedIdsOf(catalog) {
+  return Array.isArray(catalog && catalog.deprecatedIds) ? catalog.deprecatedIds.filter((d) => typeof d === 'string' && ID_RE.test(d)) : [];
+}
+
+/** 작업의 정본 지시문 id — skillFrom이 있으면 그 id의 정본(<상태>/skills/<skillFrom>/SKILL.md)을 함께 쓴다(origin-build 2트랙). */
+function skillIdOf(task) {
+  return (task && task.skillFrom) || (task && task.id);
+}
+
+const TRACK_LABEL = { shift: 'SYNK SHIFT 줄기(SHIFT · ALL 장)', enter: 'SYNK 엔터 줄기(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING 장)' };
+
+/**
+ * origin-build 2트랙 회차에 붙이는 줄기 · 원격 안내 줄들 — track이 없는 작업은 빈 배열.
+ * remoteEnabled: false(실행기가 계정 여유가 1개뿐이라 SYNK_ORIGIN_REMOTE_ENABLED=0으로 띄운 회차)면 원격 워커를 중첩 호출하지 않고
+ * 이 세션 안에서 직접 구현 · 마감하라고 안내한다 — 지휘관과 원격 워커가 같은 계정을 서로 기다리는 교착을 막는다(P1-18).
+ */
+function trackGuideLines(task, { remoteEnabled = true } = {}) {
+  if (!task || !task.track) return [];
+  const lines = [
+    `- 이 회차의 오리진 줄기: ${task.track} — ${TRACK_LABEL[task.track] || task.track}. 공용 [구현](docs/오리진/역할/구현.md) 절차를 그대로 따르되, 0단계와 다시 집을 때는 \`node tools/오리진판.js 다음 --수 1 --줄기 ${task.track} --강제상한 --원격\`으로 이 줄기 장만 집는다(다른 줄기 장은 같은 시각의 짝 회차가 맡고, --강제상한은 ALL 25% 상한을 넘는 ALL 장을 뺀다). 환경변수 SYNK_ORIGIN_TRACK=${task.track}가 걸려 있다.`,
+  ];
+  if (task.remoteSlotRange) {
+    const sec = task.remoteTimeoutSec || 3600;
+    if (remoteEnabled === false) {
+      lines.push(`- 이번 회차는 지금 빌릴 수 있는 구독 계정이 1개뿐이라 원격 워커를 쓰지 않는다(SYNK_ORIGIN_REMOTE_ENABLED=0). \`node tools/원격오푸스워커.js\`나 \`node tools/오푸스워커.js\`를 중첩해 부르지 말고, 이 세션 안에서 장의 구현 · 검증 · 마감을 직접 한다(이 회차가 쥔 계정을 원격 워커가 기다리는 교착 방지).`);
+      lines.push(`- 시간 안에 끝내지 못하면 이어서 할 수 있게 체크포인트를 남긴다: \`node tools/오리진판.js 적기 <id> --놓음 --글 "<어디까지 했는지, 다음에 할 첫 일, 이어받을 자리>" --누가 "구현 · <회차 이름>"\`로 장을 놓고 올린다. 다음 회차가 바로 이어받는다.`);
+      return lines;
+    }
+    lines.push(`- 이 회차는 얇은 지휘관이다. 장의 구현 몫은 \`node tools/원격오푸스워커.js --슬롯범위 ${task.remoteSlotRange} --시간한도 ${sec} --지시문 <파일>\`로 synk-worker-1의 이 줄기 슬롯(${task.remoteSlotRange})에만 맡긴다(SYNK_REMOTE_SLOT_RANGE=${task.remoteSlotRange} · SYNK_REMOTE_TIMEOUT_SEC=${sec}가 걸려 있어 인자를 빼도 같은 범위이고, SYNK_REMOTE_ALLOWED_SLOT_RANGE=${task.remoteSlotRange}가 강제 상한이라 범위 밖 슬롯은 종료 2로 거절된다). 다른 범위의 슬롯은 실시간 대화(5-8)와 짝 줄기 몫이라 쓰지 않는다.`);
+    lines.push(`- 원격 회차가 스팟 중단 · 회수 · 시간 초과로 끝나거나 범위 안 슬롯이 모두 바빠 맡기지 못하면, 이어서 할 수 있게 체크포인트를 남긴다: \`node tools/오리진판.js 적기 <id> --놓음 --글 "<어디까지 했는지, 다음에 할 첫 일, 이어받을 자리>" --누가 "구현 · <회차 이름>"\`로 장을 놓고 올린다. 다음 회차가 바로 이어받는다.`);
+    lines.push('- 원격 워커가 SELF_PARENT_LEASE_DEADLOCK으로 곧바로 끝나면(남은 계정이 이 회차의 것뿐이다) 다시 부르지 말고 이 세션 안에서 직접 진행한다.');
+  }
+  return lines;
 }
 
 /** id로 local-rotate 작업을 찾는다. 형식이 틀리면 INVALID_ID, 없거나 local-rotate가 아니면 UNKNOWN_ID. */
@@ -374,12 +441,21 @@ function restoredFlagPath(stateDir, id) {
   return path.join(stateDir, `restored-${id}.flag`);
 }
 
-/** { stopAll, manual, restored, disabled, reason } — reason은 걸린 파일 이름(전체 > 수동 > 원복 차례) */
-function getDisabledState(stateDir, id) {
+/**
+ * { stopAll, manual, restored, disabled, reason } — reason은 걸린 파일 이름(전체 > 수동 > 원복 차례).
+ * task(또는 목록 항목)에 skillFrom이 있으면(origin-build 2트랙) 공용 원본 id의 disabled-<skillFrom>.flag · restored-<skillFrom>.flag도 본다 —
+ * 사람이 멈춰 둔 예전 origin-build가 새 두 줄기로 몰래 깨어나지 않게 한다(P3-1). 예전 2인자 호출은 그대로다.
+ */
+function getDisabledState(stateDir, id, task = null) {
   const stopAll = fs.existsSync(path.join(stateDir, 'disabled.flag'));
-  const manual = fs.existsSync(disabledFlagPath(stateDir, id));
-  const restored = fs.existsSync(restoredFlagPath(stateDir, id));
-  const reason = stopAll ? 'disabled.flag' : manual ? `disabled-${id}.flag` : restored ? `restored-${id}.flag` : null;
+  const ids = [id];
+  const from = task && typeof task.skillFrom === 'string' && ID_RE.test(task.skillFrom) && task.skillFrom !== id ? task.skillFrom : null;
+  if (from) ids.push(from);
+  const manualId = ids.find((x) => fs.existsSync(disabledFlagPath(stateDir, x))) || null;
+  const restoredId = ids.find((x) => fs.existsSync(restoredFlagPath(stateDir, x))) || null;
+  const manual = Boolean(manualId);
+  const restored = Boolean(restoredId);
+  const reason = stopAll ? 'disabled.flag' : manual ? `disabled-${manualId}.flag` : restored ? `restored-${restoredId}.flag` : null;
   return { stopAll, manual, restored, disabled: stopAll || manual || restored, reason };
 }
 
@@ -519,7 +595,7 @@ function splitFrontmatter(text) {
 }
 
 /** 앱 예약 지시문 앞에 CLI 실행 안내 머리말을 붙인다(frontmatter는 뺀다). */
-function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date().toISOString() }) {
+function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date().toISOString(), remoteEnabled = true }) {
   const { body } = splitFrontmatter(skillText);
   const where = worktreePath || '(지정된 작업 폴더)';
   const head = [
@@ -530,6 +606,7 @@ function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date()
     '- Fable 하위 에이전트가 필요하면 바로 호출하되, 한도로 실패하면 Opus 5.5로 이어서 진행한다.',
     '- 작업을 마치면 `node tools/바로올리기.js`로 커밋 · push하고 `node tools/예약사본.js 끝 --실행`까지 완료하라. 워크트리 정리는 실행기가 깨끗할 때만 한다.',
     '- 아래 본문 가운데 세션 보관 · 앱 전용 도구를 부르라는 줄은 이 안내가 우선한다.',
+    ...trackGuideLines(task, { remoteEnabled }),
     '',
     '---',
     '',
@@ -605,6 +682,11 @@ module.exports = {
   CATALOG_PATH,
   ID_RE,
   TIME_RE,
+  TRACKS,
+  SLOT_RANGE_RE,
+  skillIdOf,
+  deprecatedIdsOf,
+  trackGuideLines,
   isStoppedStub,
   assertSafeChildPath,
   ensurePrivateDir,

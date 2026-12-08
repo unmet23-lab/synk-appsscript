@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { assertNotSymlink, atomicWriteFile, ensureDirSafe, sha256Hex, withFileLock } = require('./solio-motif-lock.cjs');
+const { verifyBundledNodeBinary } = require('./motif-node-pins.cjs');
 
 const SERVER_KEY = 'synk_motif';
 const MAX_CONFLICT_RETRIES = 3;
@@ -65,6 +66,7 @@ function resolveServerScriptPath(rawScriptPath = path.join(__dirname, 'solio-mot
     const unpackedDir = path.dirname(unpacked);
     const hasDeps = fs.existsSync(unpacked) &&
       fs.existsSync(path.join(unpackedDir, 'solio-motif-lock.cjs')) &&
+      fs.existsSync(path.join(unpackedDir, 'solio-motif-crypto.cjs')) &&
       fs.existsSync(path.join(unpackedDir, 'motif-core', 'index.mjs'));
     if (hasDeps) return unpacked;
     if (packaged) {
@@ -77,7 +79,23 @@ function resolveServerScriptPath(rawScriptPath = path.join(__dirname, 'solio-mot
   return normalized;
 }
 
-function findSystemNode(platform = process.platform, env = process.env) {
+// GA3: 비교용 경로 정규화(실경로 해석 → 절대 경로, Windows는 대소문자 무시)
+function normalizeForCompare(p, platform = process.platform) {
+  let out;
+  try { out = fs.realpathSync.native(p); } catch { out = path.resolve(p); }
+  out = path.resolve(out);
+  return platform === 'win32' || process.platform === 'win32' ? out.toLowerCase() : out;
+}
+
+function findSystemNode(platform = process.platform, env = process.env, { excludeDir = null } = {}) {
+  // GA3: 거절된 동봉 Node 폴더가 PATH에 있어도 그 바이너리를 system으로 다시 고르지 않는다
+  const excluded = typeof excludeDir === 'string' && excludeDir ? normalizeForCompare(excludeDir, platform) : null;
+  const isExcluded = candidate => {
+    if (!excluded) return false;
+    if (normalizeForCompare(path.dirname(candidate), platform) === excluded) return true;
+    const real = normalizeForCompare(candidate, platform);
+    return path.dirname(real) === excluded || real.startsWith(excluded + path.sep);
+  };
   const names = platform === 'win32' ? ['node.exe'] : ['node'];
   const dirs = [];
   const pathVal = env?.PATH || env?.Path || '';
@@ -95,7 +113,7 @@ function findSystemNode(platform = process.platform, env = process.env) {
     for (const name of names) {
       const candidate = path.join(dir, name);
       try {
-        if (fs.statSync(candidate).isFile()) return candidate;
+        if (fs.statSync(candidate).isFile() && !isExcluded(candidate)) return candidate;
       } catch { /* skip */ }
     }
   }
@@ -103,24 +121,155 @@ function findSystemNode(platform = process.platform, env = process.env) {
 }
 
 /**
- * CB12: 패키징 Solio(PLATFORM_FUSES.runAsNode=false)에서는 시스템 node를 우선 사용하고,
- * 개발 환경 Electron이나 일반 Node 환경에서는 ELECTRON_RUN_AS_NODE=1 폴백을 허용한다.
+ * GA14: 앱 번들보다 위 조상 폴더를 루트(/)까지 올라가며 본다(POSIX 전용).
+ * 링크는 거부한다(macOS 루트 소유 /tmp · /var 같은 OS 표준 링크만 실제 경로를 이어서 본다).
+ * 타인 쓰기는 root 또는 현재 사용자 소유 sticky 임시 루트만, 그룹 쓰기는 root 소유 /Applications와 root 소유 sticky 루트만 허용한다.
+ * @returns {string|null}
  */
-function resolveNodeRunner({ nodeExecutable, platform = process.platform, env = process.env, packaged = false } = {}) {
+function checkBundleAncestors(startDir) {
+  const myUid = typeof process.getuid === 'function' ? process.getuid() : null;
+  let cur = startDir;
+  const seen = new Set();
+  for (let guard = 0; guard < 256; guard++) {
+    if (seen.has(cur)) return 'MOTIF_NODE_SYMLINK';
+    seen.add(cur);
+    const s = fs.lstatSync(cur);
+    if (s.isSymbolicLink()) {
+      const osRootLink = process.platform === 'darwin' && s.uid === 0 && (cur === '/tmp' || cur === '/var');
+      if (!osRootLink) return 'MOTIF_NODE_SYMLINK';
+      cur = fs.realpathSync(cur);
+      continue;
+    }
+    const sticky = (s.mode & 0o1000) !== 0;
+    if ((s.mode & 0o002) !== 0 && !(sticky && (s.uid === 0 || (myUid !== null && s.uid === myUid)))) return 'MOTIF_NODE_WRITABLE';
+    if ((s.mode & 0o020) !== 0 && !((cur === '/Applications' && s.uid === 0) || (sticky && s.uid === 0))) return 'MOTIF_NODE_WRITABLE';
+    const parent = path.dirname(cur);
+    if (parent === cur) return null;
+    cur = parent;
+  }
+  return 'MOTIF_NODE_UNREADABLE';
+}
+
+/**
+ * GA1: 해시가 맞더라도 실행 파일·폴더가 심볼릭 링크이거나(비-Windows) 타인 쓰기 권한이 있으면 bundled로 채택하지 않는다.
+ * 설정 파일에 실행 경로를 적는 것은 외부 AI 호스트 규격상 한계이므로, 경로가 가리키는 바이너리를 바꿀 수 없는 상태일 때만 등록한다.
+ * @returns {string|null} 거절 코드 또는 null(통과)
+ */
+function checkBundledBinaryGuard(binaryPath, dirPath, platform = process.platform) {
+  try {
+    const dirStat = fs.lstatSync(dirPath);
+    const st = fs.lstatSync(binaryPath);
+    if (dirStat.isSymbolicLink() || st.isSymbolicLink()) return 'MOTIF_NODE_SYMLINK';
+    if (!st.isFile()) return 'MOTIF_NODE_MISSING';
+    if (platform !== 'win32' && process.platform !== 'win32') {
+      // GA1: 상위 resources 폴더도 링크가 아니고 그룹 · 타인 쓰기가 막혀 있어야 한다(0777이면 motif-node 폴더를 통째로 바꿔치기할 수 있다)
+      const resourcesDir = path.dirname(dirPath);
+      const parentStat = fs.lstatSync(resourcesDir);
+      if (parentStat.isSymbolicLink()) return 'MOTIF_NODE_SYMLINK';
+      // CA8: 그룹 · 타인 쓰기 비트 모두 막는다
+      if ((st.mode & 0o022) !== 0 || (dirStat.mode & 0o022) !== 0 || (parentStat.mode & 0o022) !== 0) return 'MOTIF_NODE_WRITABLE';
+      // GA3: 실행 비트가 없는 동봉 바이너리는 고르지 않고 시스템 Node로 넘긴다
+      if ((st.mode & 0o111) === 0) return 'MOTIF_NODE_NOT_EXECUTABLE';
+      // GA4: 모드 비트가 있어도 지금 프로세스가 실행할 수 없으면(ACL · noexec 등) 고르지 않는다
+      try { fs.accessSync(binaryPath, fs.constants.X_OK); } catch { return 'MOTIF_NODE_NOT_EXECUTABLE'; }
+      // A9 · GA14: 앱 번들 자체 경로(Resources의 부모 = Contents 또는 설치 폴더, macOS면 *.app 루트)는 sticky 예외 없이
+      // 링크 · 그룹 · 타인 쓰기를 모두 막는다(타인 소유 0o1777 Contents · *.app로 motif-node를 바꿔치기하지 못하게 한다)
+      const bundleCode = s => {
+        if (s.isSymbolicLink()) return 'MOTIF_NODE_SYMLINK';
+        if ((s.mode & 0o022) !== 0) return 'MOTIF_NODE_WRITABLE';
+        return null;
+      };
+      let topBundle = resourcesDir;
+      if (path.basename(resourcesDir).toLowerCase() === 'resources') {
+        const parent2 = path.dirname(resourcesDir);
+        const code2 = bundleCode(fs.lstatSync(parent2));
+        if (code2) return code2;
+        topBundle = parent2;
+        if (path.basename(parent2) === 'Contents') {
+          const appRoot = path.dirname(parent2);
+          const code3 = bundleCode(fs.lstatSync(appRoot));
+          if (code3) return code3;
+          topBundle = appRoot;
+        }
+      }
+      // GA14: 번들 위 조상 폴더도 파일 시스템 루트까지 링크 · 쓰기 권한을 본다
+      const ancestorCode = checkBundleAncestors(path.dirname(path.resolve(topBundle)));
+      if (ancestorCode) return ancestorCode;
+    }
+    return null;
+  } catch (err) {
+    return err?.code === 'ENOENT' ? 'MOTIF_NODE_MISSING' : 'MOTIF_NODE_UNREADABLE';
+  }
+}
+
+/**
+ * 동봉 Node 검사(핀 대조 + GA1 권한 가드). resourcesPath가 없으면 null, 통과하면 { path }, 거절이면 { code }.
+ */
+function probeBundledNode({ resourcesPath = null, motifNodeSha256 = null, platform = process.platform } = {}) {
+  if (typeof resourcesPath !== 'string' || !resourcesPath) return null;
+  const dir = path.join(resourcesPath, 'motif-node');
+  const bundled = verifyBundledNodeBinary(dir, { platform, expectedBinarySha256: motifNodeSha256 });
+  if (!bundled.ok) return { code: bundled.code };
+  const guard = checkBundledBinaryGuard(bundled.path, dir, platform);
+  return guard === null ? { path: bundled.path } : { code: guard };
+}
+
+/**
+ * 설계서 4절 실행기 우선순위: injected → bundled(resources/motif-node, 심볼릭 링크 거부 + 서명된 runtime.json 핀 SHA-256 대조)
+ * → system(PATH · 표준 설치 경로) → electron_dev(비패키징 Electron 전용, ELECTRON_RUN_AS_NODE) → null(NODE_MISSING).
+ * 패키징 Solio는 PLATFORM_FUSES.runAsNode=false라 Electron 자신을 Node로 쓰지 않는다.
+ */
+function resolveNodeRunner({
+  nodeExecutable,
+  resourcesPath = null,
+  motifNodeSha256 = null,
+  platform = process.platform,
+  env = process.env,
+  packaged = false,
+} = {}) {
   if (typeof nodeExecutable === 'string' && nodeExecutable) {
-    return { command: nodeExecutable, asNode: Boolean(process.versions.electron && nodeExecutable === process.execPath) };
+    return { command: nodeExecutable, asNode: Boolean(process.versions.electron && nodeExecutable === process.execPath), source: 'injected' };
   }
+  const probe = probeBundledNode({ resourcesPath, motifNodeSha256, platform });
+  if (probe && probe.path) return { command: probe.path, asNode: false, source: 'bundled' };
+  const bundledCode = probe ? probe.code : null;
   if (!process.versions.electron) {
-    return { command: process.execPath, asNode: false };
+    return { command: process.execPath, asNode: false, source: 'system', ...(bundledCode ? { bundledCode } : {}) };
   }
-  const sysNode = findSystemNode(platform, env);
-  if (sysNode) return { command: sysNode, asNode: false };
-  if (!packaged) return { command: process.execPath, asNode: true };
+  // GA3: 동봉 Node가 거절됐으면 같은 폴더의 바이너리가 PATH로 다시 채택되지 않게 제외한다
+  const sysNode = findSystemNode(platform, env, bundledCode ? { excludeDir: path.join(resourcesPath, 'motif-node') } : {});
+  if (sysNode) return { command: sysNode, asNode: false, source: 'system', ...(bundledCode ? { bundledCode } : {}) };
+  if (!packaged) return { command: process.execPath, asNode: true, source: 'electron_dev', ...(bundledCode ? { bundledCode } : {}) };
   return null;
 }
 
-function buildServerEntry({ nodeExecutable, serverScriptPath, storeDir, token, platform = process.platform, packaged = false }) {
-  const runner = resolveNodeRunner({ nodeExecutable, platform, packaged });
+// 「내 모티프」 실행 환경 표시(runtime_status). 경로는 화면으로 보내지 않는다.
+function inspectRuntimeStatus({ nodeExecutable, resourcesPath = null, motifNodeSha256 = null, platform = process.platform, env = process.env, packaged = false } = {}) {
+  let runner = null;
+  try { runner = resolveNodeRunner({ nodeExecutable, resourcesPath, motifNodeSha256, platform, env, packaged }); } catch { runner = null; }
+  const source = runner ? runner.source : 'missing';
+  // A6: 실행기를 못 찾은 경우에도 동봉 Node 거절 사유(예: MOTIF_NODE_HASH_MISMATCH)를 그대로 보여 준다
+  let missingCode = null;
+  if (!runner && resourcesPath) {
+    try { missingCode = probeBundledNode({ resourcesPath, motifNodeSha256, platform })?.code || null; } catch { missingCode = null; }
+  }
+  const labels = {
+    bundled: '실행 환경: 솔리오 내장 Node 런타임 사용 중',
+    injected: '실행 환경: 이 PC의 Node.js 사용 중',
+    system: '실행 환경: 이 PC의 Node.js 사용 중',
+    electron_dev: '실행 환경: 개발용 Electron 런타임 사용 중',
+    missing: '실행 환경: Node.js가 없어 브리프 카드 복사를 안내합니다.',
+  };
+  return {
+    source,
+    ok: source !== 'missing',
+    label: labels[source],
+    bundled_rejected: runner?.bundledCode || (source === 'missing' && resourcesPath ? (missingCode || 'MOTIF_NODE_UNAVAILABLE') : null),
+  };
+}
+
+function buildServerEntry({ nodeExecutable, serverScriptPath, storeDir, token, platform = process.platform, packaged = false, resourcesPath = null, motifNodeSha256 = null, env = process.env }) {
+  const runner = resolveNodeRunner({ nodeExecutable, platform, packaged, resourcesPath, motifNodeSha256, env });
   if (!runner) {
     throw Object.assign(
       new Error('Node.js 실행 파일을 찾지 못했습니다. Node.js를 설치하거나 아래 브리프 카드 복사를 이용해 주세요.'),
@@ -135,6 +284,8 @@ function buildServerEntry({ nodeExecutable, serverScriptPath, storeDir, token, p
       ...(runner.asNode ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
       SYNK_MOTIF_STORE_DIR: path.resolve(storeDir),
       SYNK_MOTIF_TOKEN: token,
+      // GA2: 동봉 런타임이면 서명된 핀을 함께 넘겨 MCP 서버가 기동 직후 자기 실행 파일 해시를 다시 대조하게 한다
+      ...(runner.source === 'bundled' && typeof motifNodeSha256 === 'string' ? { SYNK_MOTIF_NODE_SHA256: motifNodeSha256 } : {}),
     },
   };
 }
@@ -300,16 +451,23 @@ function stripTomlSection(tomlText, tablePrefixes) {
   return kept.length ? kept.join('\n') + '\n' : '';
 }
 
+const TOML_BARE_KEY_RE = /^[A-Za-z0-9_-]+$/;
+
+// P1-1: 하드코딩 3개가 아니라 entry.env 전체(SYNK_MOTIF_NODE_SHA256 포함)를 Codex config.toml env 표에 빠짐없이 기록한다
 function renderTomlEntry(entry) {
+  const envLines = [];
+  for (const [key, value] of Object.entries(entry?.env || {})) {
+    if (value === undefined || value === null) continue;
+    const tomlKey = TOML_BARE_KEY_RE.test(key) ? key : escapeTomlString(key);
+    envLines.push(`${tomlKey} = ${escapeTomlString(value)}`);
+  }
   const lines = [
     `[mcp_servers.${SERVER_KEY}]`,
     `command = ${escapeTomlString(entry.command)}`,
     `args = [${entry.args.map(escapeTomlString).join(', ')}]`,
     '',
     `[mcp_servers.${SERVER_KEY}.env]`,
-    `ELECTRON_RUN_AS_NODE = ${escapeTomlString(entry.env.ELECTRON_RUN_AS_NODE)}`,
-    `SYNK_MOTIF_STORE_DIR = ${escapeTomlString(entry.env.SYNK_MOTIF_STORE_DIR)}`,
-    `SYNK_MOTIF_TOKEN = ${escapeTomlString(entry.env.SYNK_MOTIF_TOKEN)}`,
+    ...envLines,
   ];
   return lines.join('\n') + '\n';
 }
@@ -490,7 +648,7 @@ async function mutateHostConfig(hostId, transformFn, envOpts = {}) {
   }
 }
 
-async function bindMcpHost({ hostId, nodeExecutable, serverScriptPath, storeDir, token, packaged = false, envOpts = {} }) {
+async function bindMcpHost({ hostId, nodeExecutable, serverScriptPath, storeDir, token, packaged = false, envOpts = {}, resourcesPath = null, motifNodeSha256 = null }) {
   let entry;
   try {
     entry = buildServerEntry({
@@ -500,6 +658,9 @@ async function bindMcpHost({ hostId, nodeExecutable, serverScriptPath, storeDir,
       token,
       platform: envOpts.platform || process.platform,
       packaged,
+      resourcesPath,
+      motifNodeSha256,
+      env: envOpts.env || process.env,
     });
   } catch (err) {
     return { ok: false, code: err?.code || 'BIND_FAILED', message: err?.message || '연결 설정을 만들지 못했습니다.' };
@@ -555,7 +716,40 @@ async function inspectHostStatuses({
   lastDeliveryByHost = {},
   nowMs = Date.now(),
   envOpts = {},
+  runnerOpts = null,
 } = {}) {
+  // P1-2: 앱 업데이트로 동봉 런타임 경로·핀이 바뀌면 옛 설정은 기동 즉시 막히므로 '재연결 필요'로 정직하게 알린다
+  let runner = null;
+  if (runnerOpts && typeof runnerOpts === 'object') {
+    try {
+      runner = resolveNodeRunner({
+        platform: envOpts?.platform || process.platform,
+        env: envOpts?.env || process.env,
+        ...runnerOpts,
+      });
+    } catch { runner = null; }
+  }
+  const bundledPin = runner && runner.source === 'bundled' && typeof runnerOpts?.motifNodeSha256 === 'string'
+    ? { command: runner.command, sha256: runnerOpts.motifNodeSha256 }
+    : null;
+  // A4: 실행기 옵션에 플랫폼이 없으면 호스트 환경 옵션의 플랫폼을 쓴다
+  const hostPlatform = typeof runnerOpts?.platform === 'string'
+    ? runnerOpts.platform
+    : (typeof envOpts?.platform === 'string' ? envOpts.platform : process.platform);
+  // GA2: Windows 경로는 대소문자를 구분하지 않으므로 NODE.EXE와 node.exe를 같은 파일로 본다
+  const sameCommand = (a, b) => hostPlatform === 'win32'
+    ? path.resolve(String(a)).toLowerCase() === path.resolve(String(b)).toLowerCase()
+    : a === b;
+  // GA2: win32에서는 대소문자만 다른 이름도 같은 파일로 찾는다(대소문자를 구분하는 파일 시스템에서 흉내낼 때 포함)
+  const commandExists = cmd => {
+    if (fs.existsSync(cmd)) return true;
+    // GA8: 실제 Windows 호스트는 파일 시스템이 이미 대소문자를 무시하므로 existsSync 결과를 그대로 믿는다
+    if (hostPlatform !== 'win32' || process.platform === 'win32') return false;
+    try {
+      const want = path.basename(cmd).toLowerCase();
+      return fs.readdirSync(path.dirname(cmd)).some(name => name.toLowerCase() === want);
+    } catch { return false; }
+  };
   const results = [];
   for (const host of MCP_HOSTS) {
     const bound = await readBoundEntry(host.id, envOpts);
@@ -576,9 +770,31 @@ async function inspectHostStatuses({
         t.compartment_id === compartmentId &&
         Number(t.wipe_epoch) === Number(wipeEpoch),
       );
+      const entryPin = bound.entry?.env?.SYNK_MOTIF_NODE_SHA256;
+      const entryCommand = bound.entry?.command;
+      // A1 · GA4: 핀이 적힌 설정인데 지금 동봉 런타임을 쓸 수 없거나(없음 · 변조 · 권한 거부 → 대체 실행기),
+      // 설정의 실행 파일이 디스크에 없으면 MCP 서버가 뜨지 않으므로 '연결됨'이 아니라 재연결 필요로 판정한다
+      const commandMissing = typeof entryCommand !== 'string' || !entryCommand ||
+        (path.isAbsolute(entryCommand) && !commandExists(entryCommand));
+      // GA3: 핀이 적힌 설정만 동봉 런타임과 대조한다. 핀 없이 시스템 · 주입 Node로 등록된 설정은
+      // 동봉 런타임이 나중에 복구되어도 그 설정이 동봉 경로를 가리킬 때만 다시 묶으라고 알린다
+      const hasEntryPin = typeof entryPin === 'string' && entryPin.length > 0;
+      let pinMismatch;
+      if (commandMissing) pinMismatch = true;
+      else if (hasEntryPin) {
+        pinMismatch = bundledPin
+          ? (!sameCommand(entryCommand, bundledPin.command) || entryPin !== bundledPin.sha256)
+          : Boolean(runnerOpts);
+      } else {
+        pinMismatch = Boolean(bundledPin) && sameCommand(entryCommand, bundledPin.command) && entryPin !== bundledPin.sha256;
+      }
       if (!matched) {
         status = 'reconnect_required';
         statusLabel = '재연결 필요';
+      } else if (pinMismatch) {
+        status = 'needs_rebind';
+        statusLabel = '재연결 필요';
+        tokenId = matched.token_id;
       } else {
         tokenId = matched.token_id;
         const delivery = lastDeliveryByHost?.[host.id];
@@ -622,9 +838,14 @@ module.exports = {
   SERVER_KEY,
   resolveHostConfigPath,
   resolveServerScriptPath,
+  resolveNodeRunner,
+  checkBundledBinaryGuard,
+  inspectRuntimeStatus,
+  findSystemNode,
   buildServerEntry,
   bindMcpHost,
   unbindMcpHost,
   readBoundEntry,
   inspectHostStatuses,
+  renderTomlEntry,
 };

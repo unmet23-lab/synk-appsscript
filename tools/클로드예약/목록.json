@@ -5,8 +5,12 @@
     "video-heavy": 3,
     "browser-publish": 1,
     "general": 2,
-    "final-check": 1
+    "final-check": 1,
+    "origin-build": 2
   },
+  "deprecatedIds": [
+    "origin-build"
+  ],
   "tasks": [
     {
       "id": "session-retro",
@@ -24,22 +28,46 @@
       "model": "claude-opus-5-5"
     },
     {
-      "id": "origin-build",
+      "id": "origin-build-shift",
       "mode": "local-rotate",
-      "taskName": "SYNK 클로드예약 origin-build",
+      "taskName": "SYNK 클로드예약 origin-build-shift",
       "schedule": {
         "type": "daily",
         "times": [
-          "02:40",
-          "10:40",
-          "18:40"
+          "02:30",
+          "14:30"
         ]
       },
       "worktree": "light",
-      "concurrencyGroup": "general",
-      "timeoutMin": 130,
+      "concurrencyGroup": "origin-build",
+      "timeoutMin": 180,
       "model": "claude-opus-5-5",
-      "precheck": "origin-board-next"
+      "precheck": "origin-board-next",
+      "track": "shift",
+      "remoteSlotRange": "1-2",
+      "remoteTimeoutSec": 3600,
+      "skillFrom": "origin-build"
+    },
+    {
+      "id": "origin-build-enter",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 origin-build-enter",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "02:30",
+          "14:30"
+        ]
+      },
+      "worktree": "light",
+      "concurrencyGroup": "origin-build",
+      "timeoutMin": 180,
+      "model": "claude-opus-5-5",
+      "precheck": "origin-board-next",
+      "track": "enter",
+      "remoteSlotRange": "3-4",
+      "remoteTimeoutSec": 3600,
+      "skillFrom": "origin-build"
     },
     {
       "id": "synk-path-refresh",

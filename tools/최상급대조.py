@@ -241,14 +241,18 @@ def 판(argv):
         finally:
             for 임시파일, _ in 임시그림들:
                 임시파일.unlink(missing_ok=True)
-    참여 = 회차참여회사(편, 우리[0])
+    알려진참여, 미확인, 엄격대상 = 편집참여확인(편) if 우리[0] != "그림" else 콘티참여확인(편)
     print(f"판 {len(판들)}장 → {밖}")
-    if "gemini" not in 참여:
-        print(f"  눈 하나(카본): node tools/아르곤웹.js 보내기 \"{밖 / '카본작업.json'}\" --여러줄  → 답_카본.md")
-        print(f"  적기: python -I -X utf8 tools/최상급대조.py 적기 \"{밖}\" --누가 카본 --답 \"{밖 / '답_카본.md'}\"")
-    if "gpt" not in 참여:
-        print(f"  눈 하나(GPT 구독): python -I -X utf8 tools/최상급대조.py 눈gpt \"{밖}\"  → 답_gpt.md + 적기")
-    print("  눈 둘: 이 대화 맥락이 없는 새 타사 하위 에이전트에게 질문.md와 판_*.jpg만 주고(정답.json은 주지 않는다) 답을 답_<눈>.md로")
+    if 엄격대상 and (미확인 or not 알려진참여):
+        안내 = "전반주전 · 지시문작성자 또는 컨셉" if 우리[0] == "그림" else "전 컷 편집 주전 또는 컨셉"
+        print(f"  ⚠ 제작 모델을 모두 확인할 수 없다 — 컷표에 {안내}을 먼저 적은 뒤 적기 · 눈gpt를 실행한다")
+    else:
+        if not 눈차단됨("카본", 알려진참여):
+            print(f"  눈 하나(카본): node tools/아르곤웹.js 보내기 \"{밖 / '카본작업.json'}\" --여러줄  → 답_카본.md")
+            print(f"  적기: python -I -X utf8 tools/최상급대조.py 적기 \"{밖}\" --누가 카본 --답 \"{밖 / '답_카본.md'}\"")
+        if not 눈차단됨("gpt", 알려진참여):
+            print(f"  눈 하나(GPT 구독): python -I -X utf8 tools/최상급대조.py 눈gpt \"{밖}\"  → 답_gpt.md + 적기")
+        print("  눈 둘: 이 대화 맥락이 없는 새 타사 하위 에이전트에게 질문.md와 판_*.jpg만 주고(정답.json은 주지 않는다) 답을 답_<눈>.md로")
     return 0
 
 
@@ -325,16 +329,25 @@ def 적기(argv):
         if not 편폴더 or not 편폴더.is_dir():
             오류(f"정답.json에 기록된 편 폴더를 찾을 수 없다({편폴더}) — 편을 옮겼으면 새 위치에서 판을 다시 만든다")
         종류 = 회차종류(정답)
-        날짜 = 편날짜읽기(편폴더, JSON안전읽기(편폴더 / "컷표.json")) if 편폴더 and 편폴더.is_dir() else ""
-        참여 = 회차참여회사(편폴더, 종류)
-        타사필수 = bool(날짜 >= 타사교차부터) or bool(참여)
-        if 타사필수 and not 참여:
-            오류(f"12-01 이후 편의 {종류} 회차 제작 회사를 확인할 수 없다 — 컷표에 컨셉 또는 주전 회사를 먼저 적는다")
+        알려진참여, 미확인, 엄격대상 = 편집참여확인(편폴더) if 종류 != "그림" else 콘티참여확인(편폴더)
+        참여모델 = set() if (미확인 and 엄격대상) else 알려진참여
+        타사필수 = bool(엄격대상) or bool(알려진참여)
+        if 눈차단됨(a["--누가"], 알려진참여):
+            단계글 = "전반 콘티 · 지시문 제작" if 종류 == "그림" else "후반 편집"
+            표시 = 눈회사(a["--누가"]) or "/".join(sorted(문자열모델들(a["--누가"]))) or a["--누가"]
+            오류(f"이 편은 {표시}가 {단계글}에 참여해 {종류} 회차 최상급 대조의 독립 눈이 될 수 없다(--누가 {a['--누가']})")
+        if 타사필수 and (not 참여모델 or (미확인 and 엄격대상)):
+            보완 = "컷표에 컨셉 또는 전반주전 · 지시문작성자" if 종류 == "그림" else "컷표에 컨셉 또는 전 컷 편집 주전"
+            오류(f"편의 {종류} 회차 제작 모델을 모두 확인할 수 없다 — {보완}을 먼저 적는다")
         소속 = 눈회사(a["--누가"])
         이번신원 = 눈신원(a["--누가"])
         if 타사필수 and (not 소속 or not 이번신원):
             오류(f"눈 이름({a['--누가']})의 단일 회사를 판별할 수 없다 — claude · gemini · gpt 계열 단일 모델 이름을 적는다")
-        if 소속 and 소속 in 참여:
+        if 타사필수 and 이번신원 == "gemini-unknown":
+            오류(f"제미나이 눈({a['--누가']})은 모델을 명시한다 — 카본(carbon) 또는 네온(neon)으로 적는다")
+        if 타사필수 and 이번신원 == "claude":
+            오류(f"클로드 눈({a['--누가']})은 모델을 명시한다 — Fable(페이블) 또는 Opus(오푸스)로 적는다")
+        if 눈차단됨(a["--누가"], 참여모델):
             단계글 = "전반 콘티 · 지시문 제작" if 종류 == "그림" else "후반 편집"
             오류(f"이 편은 {소속}가 {단계글}에 참여해 {종류} 회차 최상급 대조의 독립 눈이 될 수 없다(--누가 {a['--누가']})")
         결과 = 판정(정답, 비싸, 다시, ai)
@@ -345,7 +358,7 @@ def 적기(argv):
             기록["판지문"] = 정답["판지문"]
         기존눈 = [x for x in (기록.get("눈") or []) if isinstance(x, dict) and 눈신원(x.get("누가")) != 이번신원]
         기록["눈"] = 기존눈 + [dict(누가=a["--누가"], 때=time.strftime("%Y-%m-%d %H:%M"), 답=답파일경로, **결과)]
-        유효 = 독립눈목록(기록["눈"], 참여, 타사필수=타사필수)
+        유효 = 독립눈목록(기록["눈"], 참여모델, 타사필수=타사필수)
         기록["통과"] = len(유효) >= 2 and all(x.get("통과") for x in 유효)
         임시경로 = 회차 / f"기록.json.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
         임시경로.write_text(json.dumps(기록, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -375,12 +388,13 @@ def 보기(argv):
         if not 우리:
             continue
         종류 = str(우리.get("종류") or "영상")
-        참여 = 회차참여회사(편, 종류)
-        타사필수 = bool(날짜 >= 타사교차부터) or bool(참여)
+        알려진참여, 미확인, 엄격대상 = 편집참여확인(편) if 종류 != "그림" else 콘티참여확인(편)
+        참여 = set() if (미확인 and 엄격대상) else 알려진참여
+        타사필수 = bool(엄격대상) or bool(알려진참여)
         기록 = json.loads((회차 / "기록.json").read_text(encoding="utf-8-sig")) if (회차 / "기록.json").exists() else {"눈": [], "통과": False}
         지문일치 = (("판지문" not in 정답) or (기록.get("판지문") == 정답["판지문"])) and 판그림해시일치(회차, 정답)
-        참여확인됨 = (not 타사필수) or bool(참여)
-        유효 = 독립눈목록(기록.get("눈") or [], 참여, 타사필수=타사필수) if (지문일치 and 참여확인됨) else []
+        참여확인됨 = (not 타사필수) or (bool(참여) and not (미확인 and 엄격대상))
+        유효 = 독립눈목록(기록.get("눈") or [], 알려진참여, 타사필수=타사필수) if (지문일치 and 참여확인됨) else []
         통과여부 = 지문일치 and 참여확인됨 and bool(기록.get("통과")) and len(유효) >= 2 and all(x.get("통과") for x in 유효)
         눈 = " / ".join(f"{x['누가']} 비싸 {x['비싸']} 다시 {x['다시']}{' ✓' if x['통과'] else ' ✗'}" for x in 유효) or "답 없음"
         print(f"{회차.name} · {종류} · {눈} → {'통과' if 통과여부 else '아직'}")
@@ -414,40 +428,78 @@ def 인자들(argv, 여럿=frozenset()):
     return o
 
 
-_영문회사표 = {
-    "gemini": "gemini", "carbon": "gemini", "neon": "gemini", "argon": "gemini", "flash": "gemini", "google": "gemini",
-    "gpt": "gpt", "codex": "gpt", "openai": "gpt", "sol": "gpt", "astra": "gpt", "o1": "gpt", "o3": "gpt", "o4": "gpt",
-    "claude": "claude", "opus": "claude", "fable": "claude", "sonnet": "claude", "haiku": "claude", "anthropic": "claude",
-}
-_한글회사식 = (
-    ("gemini", re.compile(r"(?:제미나이|카본|네온|아르곤|플래시)")),
-    ("gpt", re.compile(r"(?:오픈에이아이|코덱스)")),
-    ("claude", re.compile(r"(?:클로드|오퍼스|페이블|소넷|하이쿠|앤트로픽)")),
-)
 _클로드계통 = (
-    ("claude-opus", ("opus",), re.compile(r"오퍼스")),
+    ("claude-opus", ("opus",), re.compile(r"(?:오푸스|오퍼스)")),
     ("claude-fable", ("fable",), re.compile(r"페이블")),
     ("claude-sonnet", ("sonnet",), re.compile(r"소넷")),
     ("claude-haiku", ("haiku",), re.compile(r"하이쿠")),
 )
+_제미나이계통 = (
+    ("gemini-carbon", ("carbon", "argon"), re.compile(r"(?:카본|아르곤)")),
+    ("gemini-neon", ("neon",), re.compile(r"네온")),
+)
 
 
-def 문자열회사들(글):
-    s = str(글 or "").strip().lower()
+def _영문토큰들(s):
+    out = set()
+    for t in re.findall(r"[a-z]+[0-9]*", s):
+        out.add(t)
+        base = re.sub(r"[0-9]+$", "", t)
+        if base and base not in ("o", "sol"):
+            out.add(base)
+    return out
+
+
+_복합구분식 = re.compile(r"[+,/·&;|\r\n]+|\s*(?:→|->|=>)\s*|\s+-\s+|\s+(?:및|와|과|그리고|and|이랑|하고)\s+|(?<=[가-힣a-zA-Z0-9)])(?:와|과|이랑|하고)\s+", re.I)
+
+
+def _조각모델들(조각):
+    s = str(조각 or "").strip().lower()
     if not s:
         return set()
     out = set()
-    for t in re.findall(r"[a-z]+[0-9]*", s):
-        if t in _영문회사표:
-            out.add(_영문회사표[t])
-        else:
-            base = re.sub(r"[0-9]+$", "", t)
-            if base in _영문회사표 and base not in ("o", "sol"):
-                out.add(_영문회사표[base])
-    for 회사, 식 in _한글회사식:
-        if 식.search(s):
-            out.add(회사)
+    toks = _영문토큰들(s)
+    gemini명시 = False
+    if ("carbon" in toks or "argon" in toks) or re.search(r"(?:카본|아르곤)", s):
+        out.add("gemini-carbon")
+        gemini명시 = True
+    if ("neon" in toks) or re.search(r"네온", s):
+        out.add("gemini-neon")
+        gemini명시 = True
+    if any(k in toks for k in ("gpt", "codex", "openai", "chatgpt", "sol", "astra", "o1", "o3", "o4")) or re.search(r"(?:오픈에이아이|코덱스|아스트라|챗?지피티)", s):
+        out.add("gpt")
+    if any(k in toks for k in ("claude", "opus", "fable", "sonnet", "haiku", "anthropic")) or re.search(r"(?:클로드|오푸스|오퍼스|페이블|소넷|하이쿠|앤트로픽)", s):
+        out.add("claude")
+    # 명시된 제미나이 모델이 없는 조각에서 제미나이·플래시 표기는 모델 미상(gemini-unknown)으로 보존한다.
+    # 실행 도구명(agy · antigravity)은 다른 명시 모델이 없는 단독 표기일 때만 모델 미상 제미나이로 본다(GD4 · CD4).
+    if not gemini명시 and (any(k in toks for k in ("gemini", "flash", "google")) or re.search(r"(?:제미나이|플래시)", s)):
+        out.add("gemini-unknown")
+    elif not out and ("agy" in toks or "antigravity" in toks):
+        out.add("gemini-unknown")
     return out
+
+
+def 문자열모델들(글):
+    """tools/lib/미학관문.js 문자열모델들()과 완전히 같은 모델 단위 분류 규칙."""
+    원문 = str(글 or "").strip()
+    if not 원문:
+        return set()
+    out = set()
+    for 조각 in _복합구분식.split(원문):
+        out |= _조각모델들(조각)
+    return out
+
+
+def 모델들뽑기(값):
+    목록 = 값 if isinstance(값, list) else ([값] if isinstance(값, str) and 값.strip() else [])
+    out = set()
+    for 항목 in 목록:
+        out |= 문자열모델들(항목)
+    return out
+
+
+def 문자열회사들(글):
+    return {"gemini" if m.startswith("gemini") else m for m in 문자열모델들(글)}
 
 
 def 회사들뽑기(값):
@@ -463,16 +515,45 @@ def 눈회사(누가):
     return 뽑음[0] if len(뽑음) == 1 else None
 
 
+def 눈모델(누가):
+    뽑음 = list(문자열모델들(누가))
+    return 뽑음[0] if len(뽑음) == 1 else None
+
+
+def _단일모델차단됨(m, 참여모델):
+    # 옛 호출자가 회사 집합({"gemini", "gpt", "claude"})을 넘긴 경우도 안전하게 호환한다.
+    if m == "gemini-carbon":
+        return ("gemini-carbon" in 참여모델) or ("gemini-unknown" in 참여모델) or ("gemini" in 참여모델)
+    if m == "gemini-neon":
+        return ("gemini-neon" in 참여모델) or ("gemini-unknown" in 참여모델) or ("gemini" in 참여모델)
+    if m == "gemini-unknown":
+        return any(k in 참여모델 for k in ("gemini-carbon", "gemini-neon", "gemini-unknown", "gemini"))
+    return m in 참여모델
+
+
+def 눈차단됨(누가, 참여모델):
+    if not 참여모델:
+        return False
+    # 모델과 실행 도구명이 함께 적힌 경우(예: 'Opus (Antigravity CLI)')도 fail-closed로 하나라도 겹치면 차단한다.
+    뽑음 = 문자열모델들(누가)
+    if not 뽑음:
+        return False
+    return any(_단일모델차단됨(m, 참여모델) for m in 뽑음)
+
+
 def 눈신원(누가):
     s = re.sub(r"\s+", " ", str(누가 or "").strip().lower())
     if not s:
         return ""
+    모델들 = 문자열모델들(s)
+    if len(모델들) > 1:
+        return ""
     회사들 = 문자열회사들(s)
     if len(회사들) > 1:
         return ""
-    영문토큰 = {re.sub(r"[0-9]+$", "", t) for t in re.findall(r"[a-z]+[0-9]*", s)} | set(re.findall(r"[a-z]+[0-9]*", s))
+    영문토큰 = _영문토큰들(s)
     매칭계통 = []
-    for 이름, 영문들, 한글식 in _클로드계통:
+    for 이름, 영문들, 한글식 in (*_클로드계통, *_제미나이계통):
         if (영문토큰 & set(영문들)) or 한글식.search(s):
             매칭계통.append(이름)
     if len(매칭계통) > 1:
@@ -480,7 +561,9 @@ def 눈신원(누가):
     if len(매칭계통) == 1:
         return 매칭계통[0]
     if len(회사들) == 1:
-        return next(iter(회사들))
+        회사 = next(iter(회사들))
+        # 모델 미상 제미나이(gemini · agy · antigravity · 제미나이)는 별도 신원 gemini-unknown으로 두고, 독립눈목록에서 카본·네온 어느 쪽과도 중복으로 판정한다.
+        return "gemini-unknown" if 회사 == "gemini" else 회사
     return s
 
 
@@ -515,47 +598,213 @@ def JSON안전읽기(p):
         return {}
 
 
-def 편집참여회사(편):
+추론수준조각 = re.compile(r"^(?:minimal|low|medium|high|xhigh|ultra|max|높음|보통|낮음)$", re.I)
+
+
+단어구분정규 = re.compile(r"\s+(?:및|그리고|and)\s+", re.I)
+
+
+def 괄호밖나누기(s):
+    조각들 = []
+    cur = []
+    depth = 0
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if ch in "(（":
+            depth += 1
+            cur.append(ch)
+            i += 1
+            continue
+        if ch in ")）":
+            if depth > 0:
+                depth -= 1
+            cur.append(ch)
+            i += 1
+            continue
+        if depth == 0:
+            if ch in ",+/·→":
+                piece = "".join(cur).strip()
+                if piece:
+                    조각들.append(piece)
+                cur = []
+                i += 1
+                continue
+            if ch == "-" and i + 1 < n and s[i + 1] == ">":
+                piece = "".join(cur).strip()
+                if piece:
+                    조각들.append(piece)
+                cur = []
+                i += 2
+                continue
+            if ch.isspace():
+                wm = 단어구분정규.match(s, i)
+                if wm:
+                    piece = "".join(cur).strip()
+                    if piece:
+                        조각들.append(piece)
+                    cur = []
+                    i = wm.end()
+                    continue
+        cur.append(ch)
+        i += 1
+    piece = "".join(cur).strip()
+    if piece:
+        조각들.append(piece)
+    return 조각들
+
+
+def 미확인항목있음(값):
+    if 값 is None:
+        return False
+    if isinstance(값, list):
+        # 빈 배열([])은 미지정(하위 컷·컨셉 상속 허용)으로 보고, 비어 있지 않은 배열에 미식별 항목이 섞인 경우만 명시 미확인으로 본다.
+        if not 값:
+            return False
+        for el in 값:
+            if el is None:
+                return True
+            if isinstance(el, str):
+                if not el.strip() or not 문자열모델들(el) or 미확인항목있음(el):
+                    return True
+            elif not 모델들뽑기(el):
+                return True
+        return False
+    if isinstance(값, str):
+        s = 값.strip()
+        if not s:
+            return False
+        if not 문자열모델들(s):
+            return True
+        조각들 = 괄호밖나누기(s)
+        if len(조각들) > 1:
+            return any((not 추론수준조각.match(p)) and (not 문자열모델들(p)) for p in 조각들)
+        return False
+    return not bool(모델들뽑기(값))
+
+
+def 편집참여확인(편):
+    """후반 편집 참여 모델과 미확인 유무를 분리해 반환한다: (확인된모델_set, 미확인여부_bool, 엄격대상_bool)."""
     if not 편 or not Path(편).is_dir():
-        return set()
+        return (set(), True, True)
     편 = Path(편).resolve()
     준비 = JSON안전읽기(편 / "게시" / "준비.json")
     seq = JSON안전읽기(편 / "컷표.json")
     편칸 = seq.get("편") if isinstance(seq.get("편"), dict) else {}
-    합 = 회사들뽑기(준비.get("편집주전")) | 회사들뽑기(편칸.get("편집주전"))
+    원본컷들 = seq.get("컷") if isinstance(seq.get("컷"), list) else []
+    편원본들 = [준비.get("편집주전"), 편칸.get("편집주전")]
+    편미확인있음 = any(
+        v is not None and (bool(v) if isinstance(v, list) else (not isinstance(v, str) or v.strip() != "")) and 미확인항목있음(v)
+        for v in 편원본들
+    )
+    편명시 = 모델들뽑기(준비.get("편집주전")) | 모델들뽑기(편칸.get("편집주전"))
+    컷편집 = set()
+    빈컷있음 = False
+    컷미확인있음 = False
+    for c in 원본컷들:
+        if not isinstance(c, dict):
+            컷미확인있음 = True
+            continue
+        원본 = c.get("편집주전")
+        비어있음 = 원본 is None or (isinstance(원본, str) and not 원본.strip()) or (isinstance(원본, list) and not 원본)
+        if 비어있음:
+            빈컷있음 = True
+            continue
+        ms = 모델들뽑기(원본)
+        if ms:
+            컷편집 |= ms
+        if not ms or 미확인항목있음(원본):
+            컷미확인있음 = True
+    합 = 편명시 | 컷편집
     날짜 = 편날짜읽기(편, seq)
+    # 명시적 구판(2026-12-01 이전 날짜)만 느슨하게 두고, 12-01 이후 및 날짜 미기재 편은 엄격(fail-closed) 대상으로 본다.
+    엄격대상 = (not 날짜) or (날짜 >= 타사교차부터)
+    컨셉폴백필요 = (not 편명시) and ((not 컷편집) or 빈컷있음)
+    컨셉추가 = set()
+    if 컨셉폴백필요:
+        컨셉 = str(seq.get("컨셉") or "").strip()
+        if 엄격대상 and 컨셉 and 컨셉주전경로.is_file():
+            사전 = JSON안전읽기(컨셉주전경로)
+            줄 = ((사전.get("컨셉") or {}).get(컨셉)) or {}
+            컨셉추가 = 모델들뽑기(줄.get("편집참여"))
+            합 |= 컨셉추가
+    명시미확인있음 = 편미확인있음 or 컷미확인있음
+    편집확인됨 = (not 명시미확인있음) and (bool(편명시) or (bool(컷편집) and not 빈컷있음) or bool(컨셉추가))
+    미확인 = not 편집확인됨
+    # 대본·카피·전반 콘티의 카본/미상 gemini 참여는 편집 주전 미기재 편(구판 포함)에서도 누락하지 않는다(GD8).
+    전반카본 = 모델들뽑기(준비.get("대본작성자")) | 모델들뽑기(준비.get("카피작성자")) | 모델들뽑기(편칸.get("전반주전")) | 모델들뽑기(편칸.get("지시문작성자"))
+    if "gemini-carbon" in 전반카본:
+        합.add("gemini-carbon")
+    if "gemini-unknown" in 전반카본:
+        합.add("gemini-unknown")
+    return (합, 미확인, 엄격대상)
+
+
+def 편집참여모델(편):
+    합, 미확인, 엄격대상 = 편집참여확인(편)
+    # 12-01 이후·날짜 없는 편에서 편집 주전이 비어 있거나 일부 컷이 미기재이고 컨셉 기본값도 없으면 전체 편집 참여 미확인(빈 집합으로 fail-closed 보류).
+    if 미확인 and 엄격대상:
+        return set()
+    return 합
+
+
+def 편집참여회사(편):
+    return {"gemini" if m.startswith("gemini") else m for m in 편집참여모델(편)}
+
+
+def 콘티참여확인(편):
+    """3단계 이미지 콘티(그림 판) 회차의 제작 참여 모델과 미확인 유무를 반환한다: (확인된모델_set, 미확인여부_bool, 엄격대상_bool)."""
+    if not 편 or not Path(편).is_dir():
+        return (set(), True, True)
+    편 = Path(편).resolve()
+    준비 = JSON안전읽기(편 / "게시" / "준비.json")
+    seq = JSON안전읽기(편 / "컷표.json")
+    편칸 = seq.get("편") if isinstance(seq.get("편"), dict) else {}
+    # 대본·카피 작성자는 전반 콘티 주전을 덮어쓰지 않고, 전반 주전이 정해진 뒤 카본/미상 gemini 개입만 보탠다.
+    명시 = 모델들뽑기(편칸.get("전반주전")) | 모델들뽑기(편칸.get("지시문작성자"))
+    합 = set(명시)
+    날짜 = 편날짜읽기(편, seq)
+    엄격대상 = (not 날짜) or (날짜 >= 타사교차부터)
     컨셉 = str(seq.get("컨셉") or "").strip()
-    if 날짜 >= 타사교차부터 and 컨셉 and 컨셉주전경로.is_file():
+    if 엄격대상 and 컨셉 and 컨셉주전경로.is_file():
         사전 = JSON안전읽기(컨셉주전경로)
         줄 = ((사전.get("컨셉") or {}).get(컨셉)) or {}
-        합 |= 회사들뽑기(줄.get("편집참여"))
+        기본 = 모델들뽑기(줄.get("지시문주전")) or 모델들뽑기(줄.get("전반전"))
+        기본회사 = {"gemini" if m.startswith("gemini") else m for m in 기본}
+        명시회사 = {"gemini" if m.startswith("gemini") else m for m in 명시}
+        공동 = (len(기본회사) > 1 or len(기본) > 1) and "공동" in str(줄.get("방식") or "")
+        if 공동 and (not 명시 or 명시.issubset(기본) or 명시회사.issubset(기본회사)):
+            정리기본 = {m for m in 기본 if not (m == "gemini-unknown" and "gemini-neon" in 명시)}
+            합 = 명시 | 정리기본
+        elif not 명시 and len(기본회사) == 1:
+            합 = set(기본)
+    미확인 = not bool(합)
+    글카본 = 모델들뽑기(준비.get("대본작성자")) | 모델들뽑기(준비.get("카피작성자"))
+    if "gemini-carbon" in 글카본:
+        합.add("gemini-carbon")
+    if "gemini-unknown" in 글카본:
+        합.add("gemini-unknown")
+    return (합, 미확인, 엄격대상)
+
+
+def 콘티참여모델(편):
+    합, 미확인, 엄격대상 = 콘티참여확인(편)
+    if 미확인 and 엄격대상:
+        return set()
     return 합
 
 
 def 콘티참여회사(편):
-    """3단계 이미지 콘티(그림 판) 회차는 전반전 콘티 · 지시문 제작에 참여한 회사를 제외한다."""
-    if not 편 or not Path(편).is_dir():
-        return set()
-    편 = Path(편).resolve()
-    seq = JSON안전읽기(편 / "컷표.json")
-    편칸 = seq.get("편") if isinstance(seq.get("편"), dict) else {}
-    명시 = 회사들뽑기(편칸.get("전반주전")) | 회사들뽑기(편칸.get("지시문작성자"))
-    날짜 = 편날짜읽기(편, seq)
-    컨셉 = str(seq.get("컨셉") or "").strip()
-    if 날짜 >= 타사교차부터 and 컨셉 and 컨셉주전경로.is_file():
-        사전 = JSON안전읽기(컨셉주전경로)
-        줄 = ((사전.get("컨셉") or {}).get(컨셉)) or {}
-        기본 = 회사들뽑기(줄.get("지시문주전")) or 회사들뽑기(줄.get("전반전"))
-        공동 = len(기본) > 1 and "공동" in str(줄.get("방식") or "")
-        if 공동 and (not 명시 or 명시.issubset(기본)):
-            return 명시 | 기본
-        if not 명시 and len(기본) == 1:
-            return 기본
-    return 명시
+    return {"gemini" if m.startswith("gemini") else m for m in 콘티참여모델(편)}
+
+
+def 회차참여모델(편, 종류="영상"):
+    return 콘티참여모델(편) if 종류 == "그림" else 편집참여모델(편)
 
 
 def 회차참여회사(편, 종류="영상"):
-    return 콘티참여회사(편) if 종류 == "그림" else 편집참여회사(편)
+    return {"gemini" if m.startswith("gemini") else m for m in 회차참여모델(편, 종류)}
 
 
 def 답파일열쇠(답):
@@ -568,28 +817,57 @@ def 답파일열쇠(답):
         return 답.strip()
 
 
-def 독립눈목록(눈들, 참여회사, 타사필수=False):
+def 독립눈목록(눈들, 참여모델, 타사필수=False):
+    목록 = list(눈들 or [])
     본신원 = set()
-    본답파일 = set()
+    본답파일정보 = {}
     역순선택 = []
-    for x in reversed(눈들 or []):
+    미상신원들 = {"gemini-unknown": "gemini", "claude": "claude"}
+    # 1단계: 명시된 모델 신원만 최신 순으로 모은다(미상 모델이 명시 모델의 탈락 판정을 덮지 못하게).
+    for idx in range(len(목록) - 1, -1, -1):
+        x = 목록[idx]
         if not isinstance(x, dict) or not str(x.get("누가") or "").strip():
             continue
         c = 눈회사(x["누가"])
         신원 = 눈신원(x["누가"])
-        if (참여회사 or 타사필수) and (not c or not 신원):
+        if (참여모델 or 타사필수) and (not c or not 신원):
             continue
-        if c and c in 참여회사:
+        if 신원 in 미상신원들:
+            continue
+        if 눈차단됨(x["누가"], 참여모델):
             continue
         if not 신원 or 신원 in 본신원:
             continue
         답열쇠 = 답파일열쇠(x.get("답"))
-        if 답열쇠 and 답열쇠 in 본답파일:
+        if 답열쇠 and 답열쇠 in 본답파일정보:
             continue
         본신원.add(신원)
         if 답열쇠:
-            본답파일.add(답열쇠)
+            본답파일정보[답열쇠] = (idx, c)
         역순선택.append(x)
+    # 2단계: 기존 기록에 남은 미상 신원(gemini-unknown · claude)은
+    #  - 같은 회사의 명시 모델이 전혀 없을 때만 독립 1눈으로 인정(기존 통과 회차 보존),
+    #  - 같은 회사의 명시 모델이 이미 있을 때는 통과로 눈 수를 늘리지 않되, 미해결 탈락(통과=False) 판정은 버리지 않고 유지해 통과를 보류한다.
+    #  - 단, 같은 답 파일에서 같은 회사의 더 나중 명시 모델 기록이 그 앞 미상 탈락을 덮었으면 해결된 것으로 본다(GF2).
+    선택회사 = {눈회사(x["누가"]) for x in 역순선택}
+    for 미상신원, 소속회사 in 미상신원들.items():
+        for idx in range(len(목록) - 1, -1, -1):
+            x = 목록[idx]
+            if not isinstance(x, dict) or not str(x.get("누가") or "").strip():
+                continue
+            if 눈신원(x["누가"]) != 미상신원 or 눈차단됨(x["누가"], 참여모델):
+                continue
+            답열쇠 = 답파일열쇠(x.get("답"))
+            if 답열쇠 and 답열쇠 in 본답파일정보:
+                후속인덱스, 후속회사 = 본답파일정보[답열쇠]
+                if x.get("통과") or (idx < 후속인덱스 and 후속회사 == 소속회사):
+                    break
+            if 소속회사 not in 선택회사 or not x.get("통과"):
+                본신원.add(미상신원)
+                if 답열쇠:
+                    본답파일정보[답열쇠] = (idx, 소속회사)
+                역순선택.append(x)
+            break
     역순선택.reverse()
     return 역순선택
 
@@ -661,11 +939,17 @@ def 눈gpt(argv):
         오류("회차의 판 그림(판_*.jpg)과 정답.json이 일치하지 않는다 — 판을 다시 만든다")
     기대판지문 = 정답.get("판지문")
     편폴더 = 회차편폴더(회차, 정답)
+    if not 편폴더 or not 편폴더.is_dir():
+        오류(f"회차가 가리키는 편 폴더를 찾을 수 없다 — 제작 참여 모델을 확인할 수 없어 호출하지 않는다: {회차}")
     종류 = 회차종류(정답)
-    참여 = 회차참여회사(편폴더, 종류)
-    if "gpt" in 참여:
+    알려진참여, 미확인, 엄격대상 = 편집참여확인(편폴더) if 종류 != "그림" else 콘티참여확인(편폴더)
+    참여 = set() if (미확인 and 엄격대상) else 알려진참여
+    if 눈차단됨("gpt", 알려진참여):
         단계글 = "전반 콘티 · 지시문 제작" if 종류 == "그림" else "후반 편집"
         오류(f"이 편은 GPT가 {단계글}에 참여해 {종류} 회차 최상급 대조의 독립 눈이 될 수 없다: {회차}")
+    if 엄격대상 and (미확인 or not 참여):
+        보완 = "컷표에 컨셉 또는 전반주전 · 지시문작성자" if 종류 == "그림" else "컷표에 컨셉 또는 전 컷 편집 주전"
+        오류(f"편의 {종류} 회차 제작 모델을 모두 확인할 수 없다 — {보완}을 먼저 적는다: {회차}")
     판그림 = [str(회차 / f"판_{이름}.jpg") for 이름 in sorted(정답.get("판") or {})]
     if not 판그림 or any(not Path(p).is_file() for p in 판그림):
         오류(f"판_*.jpg 그림이 빠졌다: {회차}")

@@ -24,6 +24,11 @@ const messages = {
   MEMORY_CAPACITY: '계정에 저장할 수 있는 맞춤 기록이 가득 찼어요. 이 기기에는 그대로 남아요.',
   INVALID_MEMORY: '맞춤 기록을 계정에 저장하지 못했어요. 이 기기에는 그대로 남아요.',
   SUMMARY_UNAVAILABLE: '아틀라스 요약은 아직 준비 중이에요.',
+  CODE_INVALID: '입력하신 코드를 찾지 못했어요. 글자를 다시 확인해 주세요.',
+  CODE_EXPIRED: '만료된 이용권 코드예요.',
+  CODE_REVOKED: '취소된 이용권 코드예요.',
+  CODE_EXHAUSTED: '이미 사용 횟수가 모두 소진된 코드예요.',
+  RATE_LIMITED: '잘못된 시도가 많아 잠시 제한됐어요. 10분 뒤 다시 시도해 주세요.',
 };
 function createAccountClient({ url, anonKey, product, appVersion = '0.2.0', getAccessToken, refresh, guard,
   fetch: fetcher = globalThis.fetch, timeoutMs = 12000 }) {
@@ -123,6 +128,7 @@ function createAccountClient({ url, anonKey, product, appVersion = '0.2.0', getA
     requestDeletion: request_id => action('delete-request', { request_id }),
     // 7일 취소 유예 동안(요청이 아직 처리 전일 때) 같은 요청 번호로 취소한다.
     cancelDeletion: request_id => action('delete-cancel', { request_id }),
+    redeemAccessCode: (code, options) => action('redeem-access-code', { code }, options),
     // 「방문 목적 안내」 완료(platform 전용, lib/synk-account-purpose-onboarding.js). outcome은 'chosen' · 'skipped' · 'not-asked' 가운데 하나이고,
     // 고른 목적은 보내지 않는다. 이미 닫혔거나 줄이 없어도 { ok:true, onboarding:{ purpose:'none' } }다. 대기 여부는 load()의 onboarding이 그대로 넘긴다.
     // options: { signal, keepalive }.

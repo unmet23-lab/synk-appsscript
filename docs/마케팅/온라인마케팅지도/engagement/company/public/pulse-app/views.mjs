@@ -10,9 +10,9 @@ import {sceneRequestsSummary,sceneRequestView} from './scene-requests-view.mjs';
 import {strategyView,strategySummary,strategyHistory,strategyConfirmDialog,strategyNext,sceneStrategyFields,sceneStrategyContext,sceneDurationNote} from './strategy-view.mjs';
 import {FINISHED_FILMS,filmLine,filmNote,filmsView,hasFinishedFilms,filmTitle} from './films-view.mjs';
 import {arrow} from './film-home.mjs';
-import {entryView,roomView,roomHead,exampleHead,draftView,directionView as directionScreen,journalView,briefView,headBrief,whoMark,HEAD_ICON} from './film-views.mjs';
+import {entryView,roomView,roomHead,exampleHead,draftView,directionView as directionScreen,journalView,briefView,headBrief,whoMark,HEAD_ICON,shareCard,addonsCard} from './film-views.mjs';
 import {usesRoom,roomModel,roomState,roomStage,roomTab,draftModel,deskModel,deskQueue,journalModel,journalNew,staffBoard,marketingLine,peopleRequests,openRequest} from './room-view.mjs';
-import {CASTING_MODELS} from './casting-catalog.mjs';
+import {ACTIVE_ROSTER_MODELS,rosterWith} from './casting-catalog.mjs';
 import {MODEL_LINES,PACKAGES,BOLD,noticeLabel} from './request-data.mjs';
 import {t,k} from './i18n.mjs';
 import {localeMenu} from './locale-menu.mjs';
@@ -68,8 +68,8 @@ const assetFields=(s,item={})=>`${field('새 이미지 올리기','file','','fil
 const visibility=value=>`<label class="field">공개 범위<select name="visibility"><option value="internal" ${value!=='customer'?'selected':''}>제작자만 보기 · 준비 중</option><option value="customer" ${value==='customer'?'selected':''}>고객에게 보이기</option></select></label>`;
 // 체험 머리 · 직원 이름표 — 체험은 영어에서 숨기고 직원 화면은 한국어다.
 const demoHeader=()=>'<span class="tag berry demo-tag">고객 체험</span>'+btn('처음부터','demo-reset','','quiet')+'<a class="button quiet" href="./">체험 나가기</a>';
-const STAFF_HEAD={space:'작업실',projects:'제작 보드',results:'결과',ledger:'운영판',brands:'고객 브랜드',roster:'채널 명단',notify:'알림',logout:'로그아웃',install:'앱 설치',intake:'새 의뢰',open:'받는 중',pause:'쉬기',paused:'접수 쉬는 중'};
-// 직원 머리 띠(작업실 · 11-13 B안 「제작 보드」): 검정 띠 하나에 갈 곳 셋(제작 보드 · 고객 브랜드 · 알림)과 새 의뢰 접수 스위치를 늘 둔다.
+const STAFF_HEAD={space:'작업실',projects:'제작 보드',performance:'성과 · 매출',admin:'관리',results:'결과',ledger:'운영판',brands:'고객 브랜드',roster:'채널 명단',notify:'알림',logout:'로그아웃',install:'앱 설치',intake:'새 의뢰',open:'받는 중',pause:'쉬기',paused:'접수 쉬는 중'};
+// 직원 머리 띠(통합 작업실 · 2026-12-07): 검정 띠 하나에 갈 곳 셋(제작 보드 · 성과 · 매출 · 관리)과 알림 · 새 의뢰 접수 스위치를 둔다.
 // 스위치는 어느 직원 화면에서나 보인다(잊고 쉬어 둔 채 판매가 멈추지 않게). 바꾸기는 관리자만 — 「쉬기」는 첫 화면에 쉬는 칸을 열고(폼은 본문에 둬야 실시간 갱신에 쓰던 글이 남는다),
 // 쉬는 동안 「받는 중」은 그 자리에서 다시 받는다. 크루에게는 상태 글만 보인다.
 const staffNotify=s=>{const n=s.live?.unreadCount||0;return `<button type="button" class="button quiet notify-button staff-tab" data-action="notifications" aria-controls="pulse-notifications" aria-expanded="${String(!!s.live?.open)}">${staffNotifyLabel(n)}</button>`;};
@@ -84,14 +84,14 @@ function staffHeader(s){
   // 앱 설치는 로그인 전에도 둔다(PC 앱 창은 설치 안내가 없다). 아이콘은 staff.css가 그리고 글은 단추 이름으로 남는다(좁은 폭에서는 글을 숨긴다).
   const install=s.desktopApp?'':btn(STAFF_HEAD.install,'install',`title="${STAFF_HEAD.install}"`,'quiet install-button');
   if(!s.user)return install; // 로그인 전: 띠 설명 글 「작업실」(app.mjs)이 이름표를 대신한다.
-  const home=!s.project&&!s.brands&&!s.ledger&&!s.board&&!s.roster,me=[...(s.user.name||STAFF_HEAD.space)][0];
-  return `<nav class="staff-nav" aria-label="작업실">${btn(STAFF_HEAD.projects,'projects',home?'aria-current="page"':'','quiet staff-tab')}${btn(STAFF_HEAD.results,'results-board',s.board?'aria-current="page"':'','quiet staff-tab')}${btn(STAFF_HEAD.ledger,'ledger',s.ledger?'aria-current="page"':'','quiet staff-tab')}${btn(STAFF_HEAD.brands,'brands',s.brands?'aria-current="page"':'','quiet staff-tab')}${s.staffIntake?.canEdit?btn(STAFF_HEAD.roster,'people-roster',s.roster?'aria-current="page"':'','quiet staff-tab'):''}${staffNotify(s)}</nav>${staffIntakeHead(s)}${install}<span class="staff-me" title="${esc(s.user.name||'')}" aria-hidden="true">${esc(me)}</span><span class="user-label small">${esc(s.user.name||STAFF_HEAD.space)}</span>${btn(STAFF_HEAD.logout,'logout','','quiet staff-logout')}`;
+  const home=!s.project&&!s.brands&&!s.ledger&&!s.board&&!s.roster&&!s.admin,perf=!s.project&&(!!s.board||!!s.ledger),adm=!s.project&&(!!s.admin||!!s.brands||!!s.roster),me=[...(s.user.name||STAFF_HEAD.space)][0];
+  return `<nav class="staff-nav" aria-label="작업실">${btn(STAFF_HEAD.projects,'projects',home?'aria-current="page"':'','quiet staff-tab')}${btn(STAFF_HEAD.performance,'results-board',perf?'aria-current="page"':'','quiet staff-tab')}${btn(STAFF_HEAD.admin,'admin',adm?'aria-current="page"':'','quiet staff-tab')}${staffNotify(s)}</nav>${staffIntakeHead(s)}${install}<span class="staff-me" title="${esc(s.user.name||'')}" aria-hidden="true">${esc(me)}</span><span class="user-label small">${esc(s.user.name||STAFF_HEAD.space)}</span>${btn(STAFF_HEAD.logout,'logout','','quiet staff-logout')}`;
 }
 // i18n-skip-end
 // PC 앱의 PULSE 창(s.desktopApp)은 앱 설치·기기 알림을 쓸 수 없어 설치 안내 단추를 두지 않는다. 새 소식은 「알림」(앱 안 알림)으로 본다.
 // 언어 메뉴는 손님 머리 끝에 — 첫 화면과 의뢰 흐름 손님만(옛 흐름 프로젝트 · 직원 화면은 한국어). 허락 언어가 하나면 빈 글자다.
 // 의뢰 흐름 손님 방(2판 ①, 11-24): 머리 오른쪽은 아이콘 셋 — 「의뢰서」(서랍) · 「나눈 말」 · 「더 보기」(SYNK 작품 · 마케팅 성과 · 인플루언서 광고 · 내 모델 · 알림 · 앱 설치 · 언어).
-export function header(s){if(s.demo)return demoHeader();if(s.mode==='staff')return staffHeader(s);if(s.project&&isCustomerRoom(s))return headBrief(!!s.briefOpen)+headJournal(s)+headMore(s);return `${s.desktopApp?'':btn(t('앱 설치'),'install','','install-button')}${!s.project?`<a class="button quiet creator-link" href="https://workspace.synk.im/pulse-app/?mode=staff" target="_blank" rel="noopener noreferrer">${esc(t('제작자 공간 ↗'))}</a>`:''}${s.project?btn(s.live?.unreadCount?t('알림 {count}',{count:s.live.unreadCount}):t('알림'),'notifications','aria-controls="pulse-notifications" aria-expanded="'+String(!!s.live?.open)+'"','quiet notify-button'):''}${s.project&&!isCustomerRoom(s)?'':localeMenu()}`;}
+export function header(s){if(s.shareView)return '';if(s.demo)return demoHeader();if(s.mode==='staff')return staffHeader(s);if(s.project&&isCustomerRoom(s))return headBrief(!!s.briefOpen)+headJournal(s)+headMore(s);return `${s.desktopApp?'':btn(t('앱 설치'),'install','','install-button')}${!s.project?`<a class="button quiet creator-link" href="https://workspace.synk.im/pulse-app/?mode=staff" target="_blank" rel="noopener noreferrer">${esc(t('제작자 공간 ↗'))}</a>`:''}${s.project?btn(s.live?.unreadCount?t('알림 {count}',{count:s.live.unreadCount}):t('알림'),'notifications','aria-controls="pulse-notifications" aria-expanded="'+String(!!s.live?.open)+'"','quiet notify-button'):''}${s.project&&!isCustomerRoom(s)?'':localeMenu()}`;}
 // 머리 막대 가운데: 열린 프로젝트의 이름·지금 단계·전달 예정일(app.mjs가 #header-crumb에 넣는다).
 // 의뢰 흐름 손님(판 3, 11-08): 머리 하나 — 프로젝트 이름(내 광고 방으로) · 접수 번호 · 단계 다섯. 화면 안에는 단계 줄을 두지 않는다.
 // 오른쪽 「나눈 말」(판 3b): 새 말 숫자(이 기기에서 일지를 본 뒤 온 담당자 줄) · 답할 되묻기가 있으면 점. 누르면 그 화면의 일지로.
@@ -110,8 +110,8 @@ export function headMore(s){
     !s.desktopApp&&btn(t('앱 설치'),'install','','install-button sx-more-item'),localeMenu()].filter(Boolean);
   return `<div class="sx-head-more"><button type="button" class="sx-head-icon" data-room-do="more" aria-expanded="${open?'true':'false'}" aria-controls="room-more">${HEAD_ICON.more}<span>${esc(t('더 보기'))}</span><i class="sx-head-new" data-more-new aria-hidden="true"${moreNew(s)?'':' hidden'}></i></button><div class="sx-more" id="room-more"${open?'':' hidden'}>${items.join('')}</div></div>`;
 }
-export function headerCrumb(s){const p=s.project;if(!p)return '';if(isCustomerRoom(s))return roomHead(roomInfo(s),{tab:s.tab});return `<b class="crumb-title">${esc(p.title)}</b>${p.studio?.request?.number?`<span class="crumb-no mono">${esc(p.studio.request.number)}</span>`:''}<span class="crumb-stage stage-${esc(p.stage)}">${esc(stages[p.stage]||p.stage)}</span>${p.dueDate?`<span class="crumb-due">전달 예정 <time datetime="${esc(p.dueDate)}">${esc(day(p.dueDate))}</time></span>`:''}`;} // i18n-skip
-export function welcome(s){return entryView({demoHref:'?demo=film',entryError:s.entryError,resume:s.requestResume,paused:s.intake?.state==='paused'||s.intake?.state==='full'?s.intake:null});}
+export function headerCrumb(s){if(s.shareView)return '';const p=s.project;if(!p)return '';if(isCustomerRoom(s))return roomHead(roomInfo(s),{tab:s.tab});return `<b class="crumb-title">${esc(p.title)}</b>${p.studio?.request?.number?`<span class="crumb-no mono">${esc(p.studio.request.number)}</span>`:''}<span class="crumb-stage stage-${esc(p.stage)}">${esc(stages[p.stage]||p.stage)}</span>${p.dueDate?`<span class="crumb-due">전달 예정 <time datetime="${esc(p.dueDate)}">${esc(day(p.dueDate))}</time></span>`:''}`;} // i18n-skip
+export function welcome(s){return entryView({demoHref:'?demo=film',entryError:s.entryError,resume:s.requestResume,paused:s.intake?.state==='paused'||s.intake?.state==='full'?s.intake:null,custom:s.publicCustom===true,real:s.publicReal===true});}
 // 직원 로그인 · 프로젝트 고르기 — 직원 화면.
 // i18n-skip-start
 export function login(){return `<section class="login-wrap"><div class="login-copy"><span class="eyebrow">PULSE 작업실 · 직원 전용</span><h1>고객 프로젝트를<span>여기서 준비해요.</span></h1><p class="muted">SYNK 제작자 계정으로 로그인해 주세요.</p></div><div class="login-forms"><section class="panel-card"><h3>SYNK ID로 로그인</h3><p>워크스페이스 로그인 화면이 열려요. 거기서 들어오면 이 화면으로 바로 돌아와요.</p><div class="button-row"><a class="button primary" href="/?after=pulse-staff" data-staff-login>SYNK ID로 로그인</a></div><p class="form-note">회사 비밀번호로 들어가려면 열린 화면에서 「회사 비밀번호로 로그인」을 눌러 주세요. 고객 초대 링크는 고객 화면에서 열어 주세요.</p><a class="text-button" href="./">고객 화면으로 돌아가기</a></section></div></section>`;}
@@ -167,7 +167,14 @@ function staffSince(at,now=Date.now()){const ms=Date.parse(at||'');if(!Number.is
 // 인플루언서 의뢰는 담당자 차례(값 안내 · 결제 요청을 보낼 차례)인 의뢰가 있을 때 — 납품한 건에서도 선다.
 function staffCares(item){
   const since=item.asks?staffSince(item.askSince):'';
-  return [item.asks?`<span class="staff-care is-ask">답할 문의 ${item.asks}${since?` · ${esc(since)}`:''}</span>`:'',item.people>0?`<span class="staff-care is-ask">인플루언서 의뢰 ${item.people}</span>`:'',item.turn==='us'&&!item.fresh&&item.quiet>=2?`<span class="staff-care is-quiet">소식 없이 평일 ${item.quiet}일째</span>`:''].filter(Boolean).join('');
+  return [
+    item.asks?`<span class="staff-care is-ask">답할 문의 ${item.asks}${since?` · ${esc(since)}`:''}</span>`:'',
+    item.addons>0?`<span class="staff-care is-ask">추가 서비스 ${item.addons}</span>`:'',
+    item.uploads>0?`<span class="staff-care is-ask">통계 도착 ${item.uploads}</span>`:'',
+    item.people>0?`<span class="staff-care is-ask">인플루언서 의뢰 ${item.people}</span>`:'',
+    item.turn==='us'&&!item.fresh&&item.quiet>=2?`<span class="staff-care is-quiet">소식 없이 평일 ${item.quiet}일째</span>`:'',
+    item.dormant?`<span class="staff-care ${item.dormantHot?'is-ask':'is-quiet'}">${item.dormantHot?'오래 대기':'안부 필요'}</span>`:'',
+  ].filter(Boolean).join('');
 }
 const staffDue=item=>item.left===null||item.turn==='done'?'':item.left<0?`${-item.left}일 지남`:item.left===0?'오늘 전달':`D-${item.left}`;
 const STAGE_SHORT={check:'확인',draft:'1차안',make:'제작',review:'영상',deliver:'납품'};
@@ -176,7 +183,8 @@ function staffCard(item){
   const turn=item.turn==='us'?`<span class="staff-turn is-us"><i aria-hidden="true"></i><span><b>우리 차례</b> · ${esc(item.fresh?'의뢰서를 확인할 차례':item.state)}</span></span>`:item.turn==='done'?`<span class="staff-turn is-done"><i aria-hidden="true"></i><span><b>끝</b> · ${esc(item.state)}</span></span>`:`<span class="staff-turn is-them"><i aria-hidden="true"></i><span><b>손님 차례 · ${item.waited?`${item.waited}일째`:'오늘'}</b> · ${esc(item.state)}</span></span>`;
   const line=item.fresh?(item.missing.length?`빠진 것 ${item.missing.length} · ${item.missing[0]}`:'자동 점검 · 빠진 것 없음'):item.note;
   const cares=staffCares(item),received=item.fresh?staffAgo(item.at):'',who=[esc(item.who),received?esc(received+' 접수'):'',item.number?`<span class="mono">${esc(item.number)}</span>`:''].filter(Boolean).join(' · ');
-  return `<button type="button" class="project-tile staff-card is-${item.turn}${item.fresh?' is-fresh':''}" data-action="open-project" data-id="${esc(item.id)}"><span class="staff-pic">${pic}${item.fresh?'<span class="staff-flag">새 의뢰</span>':''}${due?`<span class="staff-due${item.left<=2?' is-hot':''}">${due}</span>`:''}</span><span class="staff-card-t">${esc(item.title)}</span>${who?`<span class="staff-card-w">${who}</span>`:''}${turn}${cares?`<span class="staff-cares">${cares}</span>`:''}${line?`<span class="staff-card-note">${esc(line)}</span>`:''}</button>`;
+  const card=`<button type="button" class="project-tile staff-card is-${item.turn}${item.fresh?' is-fresh':''}" data-action="open-project" data-id="${esc(item.id)}"><span class="staff-pic">${pic}${item.fresh?'<span class="staff-flag">새 의뢰</span>':''}${due?`<span class="staff-due${item.left<=2?' is-hot':''}">${due}</span>`:''}</span><span class="staff-card-t">${esc(item.title)}</span>${who?`<span class="staff-card-w">${who}</span>`:''}${turn}${cares?`<span class="staff-cares">${cares}</span>`:''}${line?`<span class="staff-card-note">${esc(line)}</span>`:''}</button>`;
+  return item.dormant?`<div class="staff-card-box">${card}<button type="button" class="staff-nudge" data-action="board-nudge" data-id="${esc(item.id)}">안부 톡 복사</button></div>`:card;
 }
 const newProjectForm=()=>`<section class="staff-sheet" aria-label="새 프로젝트"><div class="staff-sheet-copy"><h2>새 프로젝트</h2><p>의뢰서 없이 직접 만드는 프로젝트예요. 만든 뒤 자료를 올리고 고객에게 초대 링크를 보내요.</p></div><form class="staff-sheet-form project-create" data-form="new-project">${field('프로젝트 이름','title','','text',{required:true,max:160,placeholder:'예: 여름 신제품 30초 광고'})}${field('고객 이름 또는 회사','customerName','','text',{required:true,max:100})}${field('무엇을 함께 만들까요?','summary','','textarea',{placeholder:'이번 광고의 목적과 전달할 내용을 적어 주세요.'})}<div class="button-row">${submit('프로젝트 만들기')}${btn('취소','cancel-new')}</div></form></section>`;
 // 옛 흐름 카드의 차례는 그 프로젝트를 열었을 때 현황이 말하는 차례와 같게(turnOf · nextDecision — 직원 화면이라 최종 준비 갈래로 읽는다).
@@ -187,18 +195,18 @@ const STAFF_TURN={team:'us',customer:'them',done:'done'};
 const kickoffAsked=p=>p.kickoff?.enabled===true&&(Array.isArray(p.kickoff.requirements)?p.kickoff.requirements:[]).some(item=>item?.required===true&&item.status==='missing');
 const staffLegacyTurn=p=>{const next=nextDecision(p,true);if(next.title!=='광고에서 남길 한 가지부터 맞춰요')return STAFF_TURN[turnOf({project:p,demo:false,mode:'staff'},next)];return deliverablesNext(p)||kickoffAsked(p)?'them':undefined;};
 export function picker(s){
-  const projects=s.workspace?.projects||[],b=staffBoard(projects,Date.now(),{legacyTurn:staffLegacyTurn}),intake=intakeParts(s),seats=seatParts(s),canWrite=!!s.workspace?.canWrite;
+  const projects=s.workspace?.projects||[],b=staffBoard(projects,Date.now(),{legacyTurn:staffLegacyTurn}),intake=intakeParts(s),canWrite=!!s.workspace?.canWrite;
   // 끝난 프로젝트는 2주 동안만 납품 칸에 남기고, 그 뒤는 보관과 함께 접는다(칸이 끝없이 길어지지 않게).
-  const recent=item=>item.turn!=='done'||item.asks>0||item.people>0||(item.waited??99)<=14,cols=b.stages.map(stage=>({...stage,items:stage.items.filter(recent)}));
+  const recent=item=>item.turn!=='done'||item.asks>0||item.people>0||item.addons>0||item.uploads>0||(item.waited??99)<=14,cols=b.stages.map(stage=>({...stage,items:stage.items.filter(recent)}));
   const older=b.done.filter(item=>!recent(item)),folded=[...older,...b.archived];
   const active=cols.some(col=>col.id===s.staffStage)?s.staffStage:b.fresh.length?'check':cols.find(col=>col.items.length)?.id||'check';
   const soon=b.soon[0],asking=b.asking[0],meters=[[b.fresh.length,'새 의뢰','의뢰서를 확인할 차례',b.fresh.length?' is-hot':''],[b.asks,'답할 문의',asking?`${asking.title}${b.asking.length>1?` 외 ${b.asking.length-1}`:''}`:'없어요',b.asks?' is-hot':''],[b.ours.length,'우리 차례','만들거나 고칠 것',''],[b.soon.length,'사흘 안 전달',soon?`${soon.title}${b.soon.length>1?` 외 ${b.soon.length-1}`:''}`:'없어요','']];
-  const top=`<header class="staff-top"><div class="staff-top-copy"><p class="staff-date"${intake.line?' data-intake':''}>${esc(kstToday())}${intake.line?` · ${esc(intake.line)}`:''}</p><div class="staff-meters">${meters.map(([n,label,sub,cls])=>`<p class="staff-meter${cls}"><b>${n}</b><span>${label}<small>${esc(sub)}</small></span></p>`).join('')}</div>${seats.line}</div><div class="staff-top-acts"><a class="staff-demo-link" href="?demo=gift" target="_blank" rel="noopener noreferrer">손님 화면 예시 ↗</a>${canWrite?btn('새 프로젝트','new-project','','primary staff-new'):''}</div></header>`;
+  const top=`<header class="staff-top"><div class="staff-top-copy"><p class="staff-date"${intake.line?' data-intake':''}>${esc(kstToday())}${intake.line?` · ${esc(intake.line)}`:''}${b.dormant.length?` · 확인 대기 3일+ ${b.dormant.length}건`:''}</p><div class="staff-meters">${meters.map(([n,label,sub,cls])=>`<p class="staff-meter${cls}"><b>${n}</b><span>${label}<small>${esc(sub)}</small></span></p>`).join('')}</div></div><div class="staff-top-acts"><a class="staff-demo-link" href="?demo=gift" target="_blank" rel="noopener noreferrer">손님 화면 예시 ↗</a>${canWrite?btn('새 프로젝트','new-project','','primary staff-new'):''}</div></header>`;
   const tabs=`<div class="staff-stage-tabs" role="group" aria-label="단계 고르기">${cols.map((col,index)=>`<button type="button" data-action="staff-stage" data-stage="${col.id}" aria-pressed="${String(col.id===active)}"><span class="mono">0${index+1}</span><span>${STAGE_SHORT[col.id]}</span><b>${col.items.length}</b></button>`).join('')}</div>`;
   const board=`<div class="staff-board" data-stage="${active}">${cols.map((col,index)=>`<section class="staff-col${col.id==='check'&&b.fresh.length?' is-new':''}" data-col="${col.id}" aria-labelledby="staff-col-${col.id}"><header class="staff-col-h"><h2 id="staff-col-${col.id}"><span class="mono">0${index+1}</span>${col.name}</h2><span class="staff-col-n" aria-label="${col.items.length}개">${col.items.length}</span></header>${col.items.length?col.items.map(staffCard).join(''):'<p class="staff-empty">비었어요</p>'}</section>`).join('')}</div>`;
   const fold=folded.length?`<details class="staff-fold"><summary><span><b>끝난 프로젝트 ${older.length}</b> · 보관 ${b.archived.length}</span><span class="staff-fold-hint" aria-hidden="true"></span></summary><div class="staff-fold-list">${folded.map(item=>`<button type="button" class="project-tile staff-row" data-action="open-project" data-id="${esc(item.id)}"><span class="staff-row-t">${esc(item.title)}</span><span>${esc(item.who)}</span><span>${item.turn==='archived'?'보관됨':esc(item.state)}</span></button>`).join('')}</div></details>`:'';
   const empty=!projects.length?`<div class="staff-none"><h2>아직 프로젝트가 없어요.</h2><p>새 의뢰가 들어오면 「확인」 칸 맨 위에 서요.${canWrite?' 의뢰서 없이 시작하려면 「새 프로젝트」를 눌러요.':''}</p></div>`:'';
-  return `<section class="project-picker staff-home" aria-label="제작 보드">${intake.block}${top}${seats.block}${s.newProject?newProjectForm():''}${projects.length?tabs+board:empty}${fold}</section>`;
+  return `<section class="project-picker staff-home" aria-label="제작 보드">${intake.block}${top}${s.newProject?newProjectForm():''}${projects.length?tabs+board:empty}${fold}</section>`;
 }
 // i18n-skip-end
 const sceneConfirmed=(st,scene)=>(st.sceneReviews||[]).filter(r=>r.sceneId===scene.id&&r.current).at(-1)?.status==='confirmed';
@@ -402,12 +410,14 @@ function peopleRoom(s){
 }
 // 고객 방 왼쪽 단의 입구 한 줄: 이번 달 한 장의 결론(없으면 가장 최근 리포트의 한 문장)과 「리포트 보기」. 휴대폰은 머리의 칸 이름이 숨으므로 이 줄이 입구다.
 function marketingEntry(s){
-  const m=s.marketing,line=m.status==='ready'?marketingLine(m.heads)||t('아직 잰 것이 없어요. 첫 회차를 재면 여기에 올라와요.'):t('SYNK가 재서 올린 리포트를 여기에서 읽으실 수 있어요.');
-  return `<section class="sx-extra sx-mk-entry" data-room-in><div><h2>${esc(t('마케팅 성과'))}</h2><p class="sx-small">${esc(line)}</p></div><button type="button" class="sx-go" data-room-go="marketing"><span>${esc(t('리포트 보기'))}</span>${arrow}</button></section>`;
+  const m=s.marketing,uploadOnly=m?.wantedUpload&&!m?.wantedReports;
+  const line=uploadOnly?t('가게 판매 통계 파일이나 캡처를 올려 주시면 담당자가 판매 결과표로 정리해 드려요.'):m.status==='ready'?marketingLine(m.heads)||t('아직 잰 것이 없어요. 첫 회차를 재면 여기에 올라와요.'):t('SYNK가 재서 올린 리포트를 여기에서 읽으실 수 있어요.');
+  const cta=uploadOnly?t('판매 통계 올리기'):t('리포트 보기');
+  return `<section class="sx-extra sx-mk-entry" data-room-in><div><h2>${esc(t('마케팅 성과'))}</h2><p class="sx-small">${esc(line)}</p></div><button type="button" class="sx-go" data-room-go="marketing"><span>${esc(cta)}</span>${arrow}</button></section>`;
 }
 // 마케팅 성과 칸: 화면 모듈(marketing-view.mjs)은 처음 열 때 app.mjs가 불러 s.marketingView로 둔다. 오기 전에는 기다림 한 줄.
 function marketingRoom(s){
-  const m=s.marketing,body=s.marketingView?s.marketingView(m,{failed:!!s.marketingViewFailed}):s.marketingViewFailed?`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><h1 class="sx-display" data-room-title>${esc(t('리포트를 불러오지 못했어요'))}</h1><p class="sx-body">${esc(t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><button type="button" class="sx-go is-solid" data-mk-do="retry"><span>${esc(t('다시 불러오기'))}</span>${arrow}</button></div>`:`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><p class="sx-small sx-mk-wait" role="status">${esc(t('리포트를 불러오고 있어요.'))}</p></div>`;
+  const m=s.marketing,body=s.marketingView?s.marketingView({...m,canUpload:s.mode==='customer'&&!s.demo&&!s.example&&m.wantedUpload===true},{failed:!!s.marketingViewFailed}):s.marketingViewFailed?`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><h1 class="sx-display" data-room-title>${esc(t('리포트를 불러오지 못했어요'))}</h1><p class="sx-body">${esc(t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><button type="button" class="sx-go is-solid" data-mk-do="retry"><span>${esc(t('다시 불러오기'))}</span>${arrow}</button></div>`:`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><p class="sx-small sx-mk-wait" role="status">${esc(t('리포트를 불러오고 있어요.'))}</p></div>`;
   return `<div class="sx-shell sx-room sx-mk" data-mode="customer" data-tab="marketing" data-state="marketing">${body}${journalOf(s,'drawer',{tab:'marketing'})}</div>`;
 }
 // 담당자 이름은 서버가 언어에 맞게 내려준다. 이름이 없을 때의 「담당자」만 화면 글이다.
@@ -441,7 +451,8 @@ function customerRoom(s){
   const after=extras.map(item=>`<section class="sx-extra" data-room-in><div><h2>${esc(t(item.title))}</h2><p class="sx-small">${esc(t(item.text))}</p></div><button type="button" class="sx-go" data-room-do="paper" data-paper="${esc(item.paper)}"><span>${esc(t(item.button))}</span>${arrow}</button></section>`).join(''),entries=`${info.marketing?marketingEntry(s):''}${info.people?peopleEntry(s):''}`;
   // 기기 기억 안내는 지금 칸 그대로(안내 글 · 「이 기기 기억하기」 · 「괜찮아요」) — 넓은 화면은 무대 아래 띠, 휴대폰은 왼쪽 판 끝(2판 ①, 맹검 11-07 「시스템 안내가 내용 자리에 들어옴」).
   // 나눈 말은 서랍 하나(2판 ①): 되묻기 차례의 답 칸은 왼쪽 판 상태 카드에 있어 서랍 맨 위에 다시 두지 않는다. 의뢰서 · 받은 자료 · 준비 칸은 의뢰서 서랍(roomBriefView — main 밖).
-  return roomView(info,{bar:false,top:alertBox(s),after,entries,tail:s.rememberOffer?rememberOffer(s):'',journal:journalOf(s,'drawer',{tab:'overview'},{pin:info.state!=='ask'}),ui:info.proposal?.key&&s.proposeUi?.key===info.proposal.key?s.proposeUi:{}});
+  const customerShare=s.mode==='customer'&&!s.demo&&!s.example?(s.customerShare?.projectId===p.id?s.customerShare:{active:false,url:''}):null;
+  return roomView(info,{bar:false,top:alertBox(s),after,entries,tail:s.rememberOffer?rememberOffer(s):'',journal:journalOf(s,'drawer',{tab:'overview'},{pin:info.state!=='ask'}),share:customerShare,addonOpen:s.addonOpen||'',ui:info.proposal?.key&&s.proposeUi?.key===info.proposal.key?s.proposeUi:{}});
 }
 // 옛 흐름의 현황 · 옛 탭(overviewScreen부터 legacyStage까지)은 의뢰 흐름이 아닌 프로젝트와 체험만 쓴다 — 한국어 그대로.
 // i18n-skip-start
@@ -688,11 +699,15 @@ function watchRoom(s,view){
 // 납품 칸: 최종본을 볼 때 의견 자리에 받을 파일 줄(판 고르기와 같은 차례, 사용 안내는 펼친 채). 수령 확인은 늘 보이는 판 아래 줄(receiptBlock)에 있다.
 function deliverBlock(s,finals){
   const p=s.project,specs=!!studio(p).deliverables?.revision;
+  const liveCustomer=s.mode==='customer'&&!s.demo&&!s.example;
+  const customerShare=liveCustomer?(s.customerShare?.projectId===p.id?s.customerShare:{active:false,url:''}):null;
   const row=v=>{const media=safeUrl(v.media?.url,{media:true}),link=!media&&safeUrl(v.url);return `<li><div class="sx-get-t"><b>${esc(v.label)}</b>${v.guide?`<p class="sx-small sx-deliver-guide">${esc(v.guide)}</p>`:''}</div>${media?`<a class="sx-go" href="${esc(media)}" download="${esc(downloadName(p,v))}" data-get><span>${esc(t('파일 받기',null,'download'))}</span></a>`:link?`<a class="sx-go" href="${esc(link)}" target="_blank" rel="noopener noreferrer" data-get><span>${esc(t('자료 열기'))}</span></a>`:''}</li>`;};
   return `<section class="sx-gets" id="review-delivery" tabindex="-1" aria-label="${esc(t('납품'))}">
             <ul>${finals.map(row).join('')}</ul>
             <p class="sx-small sx-deliver-foot">${p.closeout?.receipt?'':esc(t('파일은 이 방이 열려 있는 동안 다시 받으실 수 있어요.'))+' '}${esc(isPhoto(p)?t('다른 형식이나 크기가 필요하면 담당자에게 알려 주세요.'):t('다른 형식이나 길이가 필요하면 담당자에게 알려 주세요.'))}</p>
             <p class="sx-deliver-links"><button type="button" class="sx-quiet" data-room-do="journal">${esc(t('담당자에게 묻기'))}</button>${specs?`<button type="button" class="sx-quiet" data-room-do="paper" data-paper="deliverables">${esc(t('납품 규격 보기'))}</button>`:''}</p>
+            ${customerShare?shareCard(customerShare):''}
+            ${liveCustomer?addonsCard(roomInfo(s),{openAddon:s.addonOpen||'',compact:true}):''}
           </section>`;
 }
 // 수령 확인: 파일을 하나라도 받으면 이 단추가 흰색이 된다(film-review.mjs가 방 뿌리에 data-got을 단다). 받기 전에는 파일 받기가 흰색이다.
@@ -795,21 +810,73 @@ function filmsRoom(s){
     </section>
   </div>`;
 }
-// 내부 확인: 직원 화면에서만 불러온 desk-view가 그린다. 내려받는 동안에는 잠깐 기다린다.
+// i18n-skip-start
+// 의뢰 흐름 직원 프로젝트 통합 3탭(2026-12-07): 진행 · 소통 / 컷 · 영상 / 마케팅 · 결과.
+function staffProjectNav(s,active){
+  const p=s.project,addons=(p?.studio?.addons?.requests||[]).filter(item=>['sent','reviewing','quoted','active'].includes(item?.status)).length;
+  const mkCount=addons+(s.salesDesk?.projectId===p?.id?(s.salesDesk.uploads||[]).filter(u=>u.status==='pending').length:Number(p?.pendingSalesUploads||0));
+  const talkOpen=deskModel(p)?.talk?.open||0;
+  const scenesCount=(p?.studio?.scenes||[]).length,versionsCount=(p?.versions||[]).length,photoProj=p?.studio?.request?.answers?.package==='photo';
+  const items=[
+    ['desk','진행 · 소통',talkOpen?`문의 ${talkOpen}`:''],
+    ['studio',photoProj?'컷 · 사진':'컷 · 영상',versionsCount?`${photoProj?'사진':'영상'} ${versionsCount}`:scenesCount?`장면 ${scenesCount}`:''],
+    ['results','마케팅 · 결과',mkCount?`${mkCount}`:''],
+  ];
+  return `<nav class="staff-proj-nav" aria-label="프로젝트 작업 공간"><button type="button" class="staff-proj-back" data-action="projects">← 제작 보드</button><div class="staff-proj-tabs">${items.map(([key,label,badge])=>`<button type="button" class="staff-proj-tab${active===key?' is-on':''}" data-action="tab" data-tab="${key}"${active===key?' aria-current="page"':''}><span>${esc(label)}</span>${badge?`<b class="staff-proj-badge">${esc(badge)}</b>`:''}</button>`).join('')}</div>${btn('새로고침','refresh','','quiet small-button staff-proj-refresh')}</nav>`;
+}
+// 내부 확인(통합 「진행 · 소통」): 직원 화면에서만 불러온 desk-view가 그린다.
 function deskScreen(s){
-  if(!s.deskView)return '<div class="loading" role="status"><span class="loading-mark"></span>의뢰서를 불러오고 있어요.</div>'; // i18n-skip
+  if(!s.deskView)return '<div class="loading" role="status"><span class="loading-mark"></span>의뢰서를 불러오고 있어요.</div>';
   const model=deskModel(s.project);
-  return s.deskView({...model,at:model.at?stamp(model.at):'',note:model.note?{...model.note,at:stamp(model.note.at)}:null,canEdit:s.canEdit,translation:s.project.translation,personas:s.project.personas||[],personaRemoved:s.project.personaRemoved||null,requestRetention:s.project.requestRetention||null,queue:deskQueue(s.workspace?.projects||[],stamp)},{bar:false,top:roomAlert(s)});
+  const manageAccordion=`<details class="desk-manage-fold"><summary>고급 · 프로젝트 설정과 제작 설계</summary><div class="desk-manage-body">${manageView(s)}<div class="desk-manage-links">${btn('제작 설계 원문 열기','tab','data-tab="strategy"','quiet small-button')}${btn('취향 · 콘셉트 원문','tab','data-tab="direction"','quiet small-button')}</div></div></details>`;
+  const hasFinals=(s.project.versions||[]).some(v=>v?.kind==='final'),hasPreview=(s.project.versions||[]).some(v=>v?.kind==='preview');
+  return s.deskView({...model,at:model.at?stamp(model.at):'',note:model.note?{...model.note,at:stamp(model.note.at)}:null,canEdit:s.canEdit,translation:s.project.translation,personas:s.project.personas||[],personaRemoved:s.project.personaRemoved||null,requestRetention:s.project.requestRetention||null,queue:deskQueue(s.workspace?.projects||[],stamp),projectNav:staffProjectNav(s,'desk'),links:false,showHelpers:true,projectRef:s.project,opsSettings:s.opsSettings||null,kakaoStage:s.kakaoStage||'',inviteUrl:s.inviteUrl||'',inviteActive:!!s.project.inviteActive,hasFinals,hasPreview,share:s.projectShare||null,manageAccordion},{bar:false,top:roomAlert(s)});
 }
-// 담당자 「결과」 칸(11-30, 시안 가 「영상 한 편 한 장」): 화면은 desk-view.mjs의 resultsDeskView, 자료와 칸 값은 app.mjs의 s.salesDesk다.
-// 영상 그림 자리에는 이 프로젝트의 마지막 최종본 첫 장면을 둔다(없으면 빈 판).
+// 통합 「컷 · 영상」 화면: 장면 구성 + 시안 · 최종본 + 납품 기록을 한 화면에서 바로 처리한다.
+function staffStudioScreen(s){
+  const p=s.project,scenes=(p.studio?.scenes||[]).length,versions=(p.versions||[]).length,finals=(p.versions||[]).filter(v=>v.kind==='final').length;
+  const focus=s.tab==='review'?'review':s.tab==='history'?'history':'storyboard';
+  return `<div class="staff-studio" data-mode="staff" data-tab="${esc(s.tab)}" data-studio-focus="${focus}">
+    ${staffProjectNav(s,'studio')}
+    <div class="staff-studio-body">
+      ${roomAlert(s)}
+      <div class="staff-studio-jumps" role="navigation" aria-label="작업 구역 이동">
+        <a href="#studio-scenes" class="${focus==='storyboard'?'is-on':''}">01 장면 구성 (${scenes})</a>
+        <a href="#studio-review" class="${focus==='review'?'is-on':''}">02 시안 · 최종본 (${versions})</a>
+        <a href="#studio-history" class="${focus==='history'?'is-on':''}">03 납품 · 기록 (${finals})</a>
+        ${s.canEdit?`<button type="button" class="button primary small-button" data-action="desk-send">1차안 · 새 판 보내기</button>`:''}
+      </div>
+      <section class="staff-studio-sec" id="studio-scenes">
+        <header class="staff-studio-sec-h"><span class="mono">01</span><h2>장면 구성 · 콘티</h2></header>
+        ${storyboardView(s)}
+      </section>
+      <section class="staff-studio-sec" id="studio-review">
+        <header class="staff-studio-sec-h"><span class="mono">02</span><h2>시안 · 최종본 확인</h2></header>
+        ${reviewView(s)}
+      </section>
+      <section class="staff-studio-sec" id="studio-history">
+        <details class="staff-studio-fold" ${focus==='history'||finals>0?'open':''}>
+          <summary><span class="mono">03</span><h2>납품 파일 · 전체 기록</h2></summary>
+          <div class="staff-studio-fold-body">${historyView(s)}${!s.demo?deliverablesView(s,{readOnly:false}):''}</div>
+        </details>
+      </section>
+    </div>
+  </div>`;
+}
+// 담당자 「마케팅 · 결과」 칸(11-30 + 2026-12-07 통합): 추가 서비스 요청 + 고객 통계 업로드 + 전용 주소 · 월간 판매 숫자 + 인플루언서 의뢰.
 function resultsScreen(s){
-  if(!s.resultsView)return '<div class="loading" role="status"><span class="loading-mark"></span>결과 칸을 불러오고 있어요.</div>'; // i18n-skip
+  if(!s.resultsView)return '<div class="loading" role="status"><span class="loading-mark"></span>결과 칸을 불러오고 있어요.</div>';
   const steps=stepList(s).map(([key,,label])=>({key,label,current:key==='results'})),final=(s.project.versions||[]).filter(v=>v.kind==='final'&&v.media?.mimeType?.startsWith('video/')).at(-1);
-  return s.resultsView({...(s.salesDesk&&s.salesDesk.projectId===s.project.id?s.salesDesk:{status:'loading'}),project:{title:s.project.title||'',customer:s.project.customerName||''},steps,canEdit:s.canEdit,filmSrc:final?safeUrl(final.media.url,{media:true}):''});
+  const isReq=!!s.project.studio?.request;
+  return s.resultsView({...(s.salesDesk&&s.salesDesk.projectId===s.project.id?s.salesDesk:{status:'loading'}),project:{title:s.project.title||'',customer:s.project.customerName||''},steps,projectNav:isReq?staffProjectNav(s,'results'):'',addons:s.project.studio?.addons?.requests||[],people:peopleRequests(s.project),translation:s.project.translation||null,canEdit:s.canEdit,filmSrc:final?safeUrl(final.media.url,{media:true}):''});
 }
+// i18n-skip-end
 export function projectView(s){
-  if(s.mode==='staff'&&s.tab==='desk'&&s.project.studio?.request)return deskScreen(s);
+  if(s.mode==='staff'&&s.project.studio?.request){
+    if(s.tab==='desk')return deskScreen(s);
+    if(['studio','storyboard','review','history'].includes(s.tab))return staffStudioScreen(s);
+    if(s.tab==='results')return resultsScreen(s);
+  }
   if(s.mode==='staff'&&s.tab==='results')return resultsScreen(s);
   if(s.mode!=='staff'){
     // 의뢰 흐름 손님(판 3): 방 · 1차안 · 방향 · 영상과 납품 · 묻기 · 완성 광고. 옛 탭 이름은 roomTab이 이 중 하나로 옮긴다.
@@ -923,7 +990,7 @@ function deskDirectionDialog(item){
   const trFlowStale=o=>!!o.id&&(o.flow||[]).some((line,index)=>{const entry=tr.entries?.[`option:${o.id}:flow:${index}`];return !!entry?.text&&!entry.fresh;});
   const trBox=(i,o={})=>tr?`<div class="tr-box"><p class="tr-box-head">${i+1}안 · 손님에게 보일 ${esc(trLang(tr))}</p>${trField(tr,'이름','nameTr'+i,{key:trKey(o,'name'),max:80,required:i<2})}${trField(tr,'한 문장','sentenceTr'+i,{key:trKey(o,'sentence'),max:320,required:i<2})}${trField(tr,'흐름 · 한국어와 같은 줄 수(0:00 내용)','flowTr'+i,{value:trFlow(o),stale:trFlowStale(o),area:true,max:1800,required:i<2})}${trField(tr,'왜 이 제품에 맞는지','whyTr'+i,{key:trKey(o,'why'),area:true,max:600})}${trField(tr,'견본 설명 · 견본이 있을 때','filmNoteTr'+i,{key:trKey(o,'filmNote'),max:160})}</div>`:'';
   const box=(i,o={})=>`<fieldset class="panel-card desk-option"><legend>${i+1}안${i===2?' · 선택':''}</legend>${field('이름','name'+i,o.name||'','text',{required:i<2,max:40,placeholder:'예) 아니, 잠깐'})}${field('한 문장','sentence'+i,o.sentence||'','text',{required:i<2,max:160})}${field('흐름 · 한 줄에 하나(0:00 내용)','flow'+i,(o.flow||[]).map(line=>`${line.at} ${line.text}`).join('\n'),'textarea',{required:i<2,max:900,placeholder:'0:00 경기가 끝나고 친구 폰 앞'})}${field('왜 이 제품에 맞는지','why'+i,o.why||'','textarea',{max:300})}<label class="field">장면 그림(PNG · JPEG)<input type="file" name="image${i}" accept="image/png,image/jpeg"></label><label class="field">또는 이미 올린 그림${pick('image','asset'+i,o.assetId)}</label><label class="field">움직임 견본 · 선택(MP4 · WebM)<input type="file" name="film${i}" accept="video/mp4,video/webm"></label><label class="field">또는 이미 올린 영상${pick('video','filmAsset'+i,o.filmAssetId)}</label>${field('견본 설명 · 선택','filmNote'+i,o.filmNote||'','text',{max:80,placeholder:'말을 바꾸다 캔을 뺏기기까지 · 12초'})}${trBox(i,o)}${field('비슷한 작품 id · 선택','workId'+i,o.workId||'','text',{max:40,placeholder:'dodam-heavy',attrs:'list="pulse-work-ids"'})}${i===0?WORK_IDS():''}<label class="field"><span><input type="radio" name="recommended" value="${i}" ${o.recommended||(!item.options&&i===0)?'checked':''}> 저희 추천</span></label></fieldset>`;
-  return `<span class="eyebrow ko">${item.round>1?'두 번째 방향':'방향 제안'}</span><h2 id="dialog-title">${item.round>1?'새 방향을 보낼까요?':'고객에게 방향 두 안을 보낼까요?'}</h2>${item.prior?`<p>앞 회차 「${esc(item.prior.names.join(' · '))}」 — 손님 말: ${esc(item.prior.answer||'')}</p>`:''}<p>안 이름 · 한 문장 · 흐름 · 그림이 그대로 손님에게 보여요. 값은 손님이 결제하실 곳에서 실제로 내는 값으로 적어 주세요.</p>${boldGuide(item.bold)}${trNote(tr)}<form data-form="desk-direction">${field('한 줄 안내 · 선택','lead',item.lead||'','text',{max:200,placeholder:'요청하신 내용은 그대로 두고, 무엇으로 기억에 남길지만 두 방향으로 나눴어요.'})}${trField(tr,'한 줄 안내','leadTr',{key:item.lead&&item.round?`direction:${item.round}:lead`:'',max:400})}${[0,1,2].map(i=>box(i,item.options?.[i])).join('')}${item.noModel?`<p>${esc(NO_MODEL_NOTE[item.noModelKind]||NO_MODEL_NOTE.none)}</p>`:`<label class="field">모델<select name="modelId" required>${(item.models||[]).map(model=>`<option value="${esc(model.id)}" ${item.modelId===model.id?'selected':''}>${esc(model.name)} · ${esc(MODEL_LINES[model.id]?.line||model.description)}</option>`).join('')}</select></label>`}${field('값(원) · 손님이 실제로 내는 값','price',String(item.price||''),'number',{required:true,attrs:'min="10000" max="100000000" step="1000"'})}${item.seat&&item.seatUndated?field('받으실 날 · 비워 두면 「결제한 날부터 며칠」로 보내요','dueDate',item.dueDate||'','date',{}):field('받으실 날','dueDate',item.dueDate||'','date',{required:true})}${item.seat?`<p class="form-note desk-seat-warn" role="note">${esc(item.seat)}</p>`:''}${field('수정 횟수','revisions',String(item.revisions??2),'number',{required:true,attrs:'min="0" max="9" step="1"'})}<div class="button-row">${submit('고객에게 보내기')}${btn('닫기','close-dialog')}</div></form>`;
+  return `<span class="eyebrow ko">${item.round>1?'두 번째 방향':'방향 제안'}</span><h2 id="dialog-title">${item.round>1?'새 방향을 보낼까요?':'고객에게 방향 두 안을 보낼까요?'}</h2>${item.prior?`<p>앞 회차 「${esc(item.prior.names.join(' · '))}」 — 손님 말: ${esc(item.prior.answer||'')}</p>`:''}<p>안 이름 · 한 문장 · 흐름 · 그림이 그대로 손님에게 보여요. 값은 손님이 결제하실 곳에서 실제로 내는 값으로 적어 주세요.</p>${boldGuide(item.bold)}${trNote(tr)}<div class="button-row"><button type="button" class="button soft small-button" data-action="desk-direction-autofill">의뢰서 기반 방향 2안 자동 채우기</button></div><form data-form="desk-direction">${field('한 줄 안내 · 선택','lead',item.lead||'','text',{max:200,placeholder:'요청하신 내용은 그대로 두고, 무엇으로 기억에 남길지만 두 방향으로 나눴어요.'})}${trField(tr,'한 줄 안내','leadTr',{key:item.lead&&item.round?`direction:${item.round}:lead`:'',max:400})}${[0,1,2].map(i=>box(i,item.options?.[i])).join('')}${item.noModel?`<p>${esc(NO_MODEL_NOTE[item.noModelKind]||NO_MODEL_NOTE.none)}</p>`:`<label class="field">모델<select name="modelId" required>${(item.models||[]).map(model=>`<option value="${esc(model.id)}" ${item.modelId===model.id?'selected':''}>${esc(model.name)} · ${esc(MODEL_LINES[model.id]?.line||model.description)}</option>`).join('')}</select></label>`}${field('값(원) · 손님이 실제로 내는 값','price',String(item.price||''),'number',{required:true,attrs:'min="10000" max="100000000" step="1000"'})}${item.seat&&item.seatUndated?field('받으실 날 · 비워 두면 「결제한 날부터 며칠」로 보내요','dueDate',item.dueDate||'','date',{}):field('받으실 날','dueDate',item.dueDate||'','date',{required:true})}${item.seat?`<p class="form-note desk-seat-warn" role="note">${esc(item.seat)}</p>`:''}${field('수정 횟수','revisions',String(item.revisions??2),'number',{required:true,attrs:'min="0" max="9" step="1"'})}<div class="button-row">${submit('고객에게 보내기')}${btn('닫기','close-dialog')}</div></form>`;
 }
 // i18n-skip-end
 // 대화상자: 손님 길(설치 · 수령 확인 · 시안 승인 · 모델 바꾸기 · 떠나기 · 확인)은 옮기고, 옛 탭 · 직원 대화상자는 한국어 그대로.
@@ -954,17 +1021,17 @@ export function dialogContent(type,item={}){
   if(type==='comment')return `<span class="eyebrow ko">의견 남기기</span><h2 id="dialog-title">${esc(item.title)}</h2><form data-form="comment" data-id="${esc(item.id)}" data-target="${esc(item.type)}" data-revision="${esc(item.revision)}">${field('남길 의견','text','','textarea',{required:true,placeholder:'좋은 점이나 바꾸고 싶은 점을 적어 주세요.'})}<div class="button-row">${btn('닫기','close-dialog')}${submit('의견 보내기')}</div></form>`;
   // i18n-skip-end
   if(type==='approve')return `<span class="eyebrow ko">${esc(t('시안 승인'))}</span><h2 id="dialog-title">${esc(t('이 시안을 승인할까요?'))}</h2><div class="version-name">${esc(item.label)}</div><p>${esc(item.photo?t('이 시안의 내용과 표현을 확인했고, 이 시안대로 최종본을 만드는 데 동의합니다.',null,'photo'):t('이 시안의 내용과 표현을 확인했고, 이 시안대로 최종본을 만드는 데 동의합니다.'))}</p><p class="small">${esc(t('승인한 시안과 시각은 기록에 남아요.'))}</p><div class="button-row">${btn(t('다시 살펴보기'),'close-dialog')}${btn(t('확인했고 승인합니다'),'approve-confirm',`data-id="${esc(item.id)}" data-revision="${esc(item.revision)}" data-mutate`,'primary')}</div>`;
-  if(type==='recast'){const cast=CASTING_MODELS.map(model=>`<label class="cast cast-pick"><input type="radio" class="sr" name="modelId" value="${esc(model.id)}"><img src="${esc(model.image)}" alt="" loading="lazy" width="300" height="400"><span class="cast-name"><b>${esc(t(model.name,null,'model'))}</b><small>${esc(t(MODEL_LINES[model.id]?.line||model.description))}</small></span></label>`).join('');return `<span class="eyebrow ko">${esc(t('모델 바꾸기'))}</span><h2 id="dialog-title">${esc(t('어떤 모델이 좋을까요?'))}</h2><form data-form="recast"><div class="casts">${cast}</div>${field(t('딱 맞는 모델이 없으면 말로 알려 주세요'),'note','','textarea',{max:300,placeholder:t('예) 조금 더 어린 느낌이면 좋겠어요')})}<div class="button-row">${submit(t('담당자에게 전하기'))}${btn(t('닫기'),'close-dialog')}</div></form>`;}
+  if(type==='recast'){/* 12-08 3축: 버추얼 아이돌 16명 + 오리지널 캐릭터 5종만 — 예전 일반 모델은 내놓지 않는다. */const cast=ACTIVE_ROSTER_MODELS.map(model=>`<label class="cast cast-pick"><input type="radio" class="sr" name="modelId" value="${esc(model.id)}"><img src="${esc(model.image)}" alt="" loading="lazy" width="300" height="400"><span class="cast-name"><b>${esc(t(model.name,null,'model'))}</b><small>${esc(t(MODEL_LINES[model.id]?.line||model.description))}</small></span></label>`).join('');return `<span class="eyebrow ko">${esc(t('모델 바꾸기'))}</span><h2 id="dialog-title">${esc(t('어떤 모델이 좋을까요?'))}</h2><form data-form="recast"><div class="casts">${cast}</div>${field(t('딱 맞는 모델이 없으면 말로 알려 주세요'),'note','','textarea',{max:300,placeholder:t('예) 조금 더 어린 느낌이면 좋겠어요')})}<div class="button-row">${submit(t('담당자에게 전하기'))}${btn(t('닫기'),'close-dialog')}</div></form>`;}
   // 직원 대화상자(desk-*) — 한국어 그대로.
   // i18n-skip-start
   if(type==='desk-ask')return `<span class="eyebrow ko">빠진 것 다시 묻기</span><h2 id="dialog-title">고객에게 무엇을 물을까요?</h2><p class="small">한 줄에 하나씩 적어 주세요. 「 — 」 뒤에는 왜 필요한지 적으면 고객에게 함께 보여요.</p><form data-form="desk-ask">${field('물을 것','items',item.suggested||'','textarea',{required:true,max:4000})}${item.tr?`${trNote(item.tr)}${trField(item.tr,'물을 것 · 한국어와 같은 순서로 한 줄에 하나(「 — 」 뒤에 이유)','itemsTr',{area:true,required:true,max:8000})}`:''}<div class="button-row">${submit('고객에게 묻기')}${btn('닫기','close-dialog')}</div></form>`;
-  if(type==='desk-propose'){const models=[...CASTING_MODELS].sort((a,b)=>Number(MODEL_LINES[b.id]?.fits?.includes(item.kind)||0)-Number(MODEL_LINES[a.id]?.fits?.includes(item.kind)||0));return `<span class="eyebrow ko">모델 제안</span><h2 id="dialog-title">이 의뢰에 어떤 모델을 제안할까요?</h2><form data-form="desk-propose"><label class="field">모델<select name="modelId" required>${models.map(model=>`<option value="${esc(model.id)}" ${item.modelId===model.id?'selected':''}>${esc(model.name)} · ${esc(MODEL_LINES[model.id]?.line||model.description)}${MODEL_LINES[model.id]?.fits?.includes(item.kind)?' · 이 업종에 맞음':''}</option>`).join('')}</select></label>${field('왜 이 모델인지 · 선택','note','','textarea',{max:300,placeholder:'고객에게 그대로 보여요.'})}${trNote(item.tr)}${trField(item.tr,'왜 이 모델인지','noteTr',{area:true,max:600})}<div class="button-row">${submit('고객에게 제안하기')}${btn('닫기','close-dialog')}</div></form>`;}
+  if(type==='desk-propose'){const fit=model=>Number(MODEL_LINES[model.id]?.fits?.includes(item.kind)||0),active=[...ACTIVE_ROSTER_MODELS].sort((a,b)=>fit(b)-fit(a)),models=[...active,...rosterWith(item.modelId).filter(model=>!active.includes(model))];return `<span class="eyebrow ko">모델 제안</span><h2 id="dialog-title">이 의뢰에 어떤 모델을 제안할까요?</h2><form data-form="desk-propose"><label class="field">모델<select name="modelId" required>${models.map(model=>`<option value="${esc(model.id)}" ${item.modelId===model.id?'selected':''}>${esc(model.name)} · ${esc(MODEL_LINES[model.id]?.line||model.description)}${MODEL_LINES[model.id]?.fits?.includes(item.kind)?' · 이 업종에 맞음':''}</option>`).join('')}</select></label>${field('왜 이 모델인지 · 선택','note','','textarea',{max:300,placeholder:'고객에게 그대로 보여요.'})}${trNote(item.tr)}${trField(item.tr,'왜 이 모델인지','noteTr',{area:true,max:600})}<div class="button-row">${submit('고객에게 제안하기')}${btn('닫기','close-dialog')}</div></form>`;}
   if(type==='desk-direction')return deskDirectionDialog(item);
   if(type==='desk-settle')return `<span class="eyebrow ko">방향 정리</span><h2 id="dialog-title">손님과 정한 안으로 정리할까요?</h2><p>두 번째 제안도 아니라고 하셨어요. 직접 이야기해 정한 안과 그 내용을 적으면 글 콘티를 보낼 수 있어요.</p><form data-form="desk-settle"><label class="field">정한 안<select name="optionId" required>${(item.options||[]).map(option=>`<option value="${esc(option.id)}">${esc(option.name)}</option>`).join('')}</select></label>${field('손님과 정한 내용','note','','textarea',{required:true,max:300,placeholder:'예) 「톡」으로 가되 끝 도망 장면은 빼기로 했어요.'})}<div class="button-row">${submit('정리하기')}${btn('닫기','close-dialog')}</div></form>`;
   // 결제 · 크몽(판 4, 직원 화면 — 한국어만).
   // 결제 안내(12-03 결제 카드): 이 서버가 결제 안내를 결제 상태의 칸으로 받으면(item.guided) 안내 글을 이 창에서 쓰고, 손님 방 결제 카드가 금액과 함께 그린다.
   // 다시 보내면(item.guide — 열린 요청의 안내) 고친 안내로 바뀌고 결제 요청한 날은 처음 그대로다. 옛 서버면 앞 판 창 그대로(「나눈 말」에 남긴 뒤 금액만 적어 누른다).
-  if(type==='desk-pay-request'){const again=typeof item.guide==='string';return item.guided?`<span class="eyebrow ko">결제</span><h2 id="dialog-title">${again?'결제 안내 고치기':'결제 안내 보내기'}</h2><p>${again?'고친 안내가 손님 방 결제 안내에 바로 보이고, 손님에게 「결제해 주세요」 알림이 다시 가요. 결제 요청한 날은 처음 보낸 날 그대로예요.':'아래 안내가 금액과 함께 손님 방 결제 안내에 보이고, 손님에게 「결제해 주세요」 알림과 메일이 가요. 메일에는 받는 계좌를 적지 않아요.'}</p>${item.seatWarn?`<p class="form-note desk-seat-warn" role="note">${esc(item.seatWarn)}</p>`:''}<form data-form="desk-pay-request">${item.seatWarn?'<input type="hidden" name="overSeat" value="1">':''}${field('결제할 금액(원)','amount',String(item.amount||''),'text',{required:true,max:12,attrs:'inputmode="numeric"'})}${field('손님 방에 보일 결제 안내','guide',again?item.guide:'받는 계좌: ','textarea',{required:true,max:1500,help:'금액과 접수 번호는 손님 방에 따로 보여요. 은행, 계좌 번호, 예금주를 적어 주세요.'})}${item.tr?trNote(item.tr)+trField(item.tr,'손님 방에 보일 결제 안내','guideTr',{key:'payment:guide',area:true,required:true,max:3000}):''}<div class="button-row">${submit(again?'고친 안내 보냄':'결제 안내 보냄')}${btn('닫기','close-dialog')}</div></form>`:`<span class="eyebrow ko">결제</span><h2 id="dialog-title">결제 안내를 남겼나요?</h2><p>손님 방 「나눈 말」에 결제할 금액과 받을 계좌를 남기고, 입금 메모에 접수 번호(${esc(item.number||'')})를 적어 달라고 한 뒤 눌러 주세요. 손님에게 「결제해 주세요」 알림과 메일이 가요.</p>${item.seatWarn?`<p class="form-note desk-seat-warn" role="note">${esc(item.seatWarn)}</p>`:''}<form data-form="desk-pay-request">${item.seatWarn?'<input type="hidden" name="overSeat" value="1">':''}${field('보낸 값(원)','amount',String(item.amount||''),'text',{required:true,max:12,attrs:'inputmode="numeric"'})}<div class="button-row">${submit('결제 안내 보냄')}${btn('닫기','close-dialog')}</div></form>`;} // i18n-skip
+  if(type==='desk-pay-request'){const again=typeof item.guide==='string';const initialGuide=again?item.guide:(item.defaultGuide?`받는 계좌: ${item.defaultGuide}`:'받는 계좌: ');return item.guided?`<span class="eyebrow ko">결제</span><h2 id="dialog-title">${again?'결제 안내 고치기':'결제 안내 보내기'}</h2><p>${again?'고친 안내가 손님 방 결제 안내에 바로 보이고, 손님에게 「결제해 주세요」 알림이 다시 가요. 결제 요청한 날은 처음 보낸 날 그대로예요.':'아래 안내가 금액과 함께 손님 방 결제 안내에 보이고, 손님에게 「결제해 주세요」 알림과 메일이 가요. 메일에는 받는 계좌를 적지 않아요.'}</p>${item.seatWarn?`<p class="form-note desk-seat-warn" role="note">${esc(item.seatWarn)}</p>`:''}<form data-form="desk-pay-request">${item.seatWarn?'<input type="hidden" name="overSeat" value="1">':''}${field('결제할 금액(원)','amount',String(item.amount||''),'text',{required:true,max:12,attrs:'inputmode="numeric"'})}${field('손님 방에 보일 결제 안내','guide',initialGuide,'textarea',{required:true,max:1500,help:'금액과 접수 번호는 손님 방에 따로 보여요. 은행, 계좌 번호, 예금주를 적어 주세요.'})}${item.tr?trNote(item.tr)+trField(item.tr,'손님 방에 보일 결제 안내','guideTr',{key:'payment:guide',area:true,required:true,max:3000}):''}<div class="button-row">${submit(again?'고친 안내 보냄':'결제 안내 보냄')}${btn('닫기','close-dialog')}</div></form>`:`<span class="eyebrow ko">결제</span><h2 id="dialog-title">결제 안내를 남겼나요?</h2><p>손님 방 「나눈 말」에 결제할 금액과 받을 계좌를 남기고, 입금 메모에 접수 번호(${esc(item.number||'')})를 적어 달라고 한 뒤 눌러 주세요. 손님에게 「결제해 주세요」 알림과 메일이 가요.</p>${item.seatWarn?`<p class="form-note desk-seat-warn" role="note">${esc(item.seatWarn)}</p>`:''}<form data-form="desk-pay-request">${item.seatWarn?'<input type="hidden" name="overSeat" value="1">':''}${field('보낸 값(원)','amount',String(item.amount||''),'text',{required:true,max:12,attrs:'inputmode="numeric"'})}<div class="button-row">${submit('결제 안내 보냄')}${btn('닫기','close-dialog')}</div></form>`;} // i18n-skip
   // 운영판 칸(item.ledger)이 있으면 받은 곳을 크몽 · 직접 중에 고르므로 머리 · 안내 · 번호 칸도 크몽만 말하지 않는다.
   // 크몽 선결제(12-07): 의뢰서 확인 전에도 크몽 주문 번호로 결제를 확인한다 — 손님 방에 결제 안내 · 결제 메일이 다시 뜨지 않게.
   if(type==='desk-kmong-prepaid')return `<span class="eyebrow ko">크몽 선결제</span><h2 id="dialog-title">크몽에서 먼저 결제한 주문인가요?</h2><p>크몽 주문 관리에서 결제가 끝난 것을 본 뒤 눌러 주세요. 손님 방에는 「크몽 결제 확인됨」만 보이고, 글 콘티를 승인해도 결제 안내가 다시 뜨지 않아요.</p><form data-form="desk-kmong-prepaid">${field('크몽 주문 번호','kmongOrderNo','','text',{max:40,required:true,help:'숫자 · 영문 · 하이픈 4~40자'})}<label class="field">구매 구성(패키지)${item.needPackage?`<select name="package" required><option value="">구매한 구성을 골라 주세요</option>`:`<select name="package"><option value="">현재 의뢰서 구성 유지</option>`}${['s15','s30','s60','corp','photo'].map(id=>`<option value="${id}">${id}</option>`).join('')}</select><small>크몽에서 실제로 산 구성이에요. 손님이 아직 구성을 고르지 않았으면 이 구성으로 잠그고 납품일을 세요.</small></label>${field('결제 금액 · 원 · 선택','amount','','text',{max:12,help:'크몽에서 손님이 낸 금액. 비워 두면 금액 없이 적어요.'})}${field('결제한 날 · 선택','paidOn','','date',{help:'비워 두면 오늘로 적어요. 결제일과 필수 자료 확인일 중 늦은 날부터 패키지 기간을 세요.'})}${field('받으실 날 · 선택','dueDate','','date',{help:'비워 두면 자동으로 세요. 기본 납품일이 이미 지난 지난 결제만 손님과 정한 날을 적어 주세요.'})}<div class="button-row">${submit('크몽 선결제 확인')}${btn('닫기','close-dialog')}</div></form>`; // i18n-skip

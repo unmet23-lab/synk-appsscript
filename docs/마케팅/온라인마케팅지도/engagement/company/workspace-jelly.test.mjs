@@ -57,7 +57,7 @@ const nightInner = new RegExp(`^html\\[data-lobby-theme="night"\\] (?:\\.teachin
 const outsideWorkspace = /\.auth-layout|\.boot-shell|\.pulse-lounge|#app\.boot/;
 
 test('every rule stays inside the workspace; only the island, the bead and the toast live on the page itself', () => {
-  const scope = /^(?:html\[data-lobby-theme="(?:paper|night)"\]\s+)?(?:\.app-shell)?\.synk-workspace\b|^body>\.wj-bead\b|^\.wj-island\b|^(?:html\[data-lobby-theme="night"\]\s+)?body:has\(\.synk-workspace\) #toast$/;
+  const scope = /^(?:html\[data-lobby-theme="(?:paper|night)"\]\s+)?(?:\.app-shell)?\.synk-workspace\b|^body>\.wj-bead\b|^\.wj-island\b|^\.wj-spark-burst\b|^(?:html\[data-lobby-theme="night"\]\s+)?\.wj-net-(?:banner|title|body|retry|copy)\b|^(?:html\[data-lobby-theme="night"\]\s+)?body:has\(\.synk-workspace\)(?::has\(\.wj-net-banner\))? #toast$/;
   const selectors = selectorsOf(nightLayer.rest);
   assert.ok(selectors.length > 200, 'the parser found the rules: ' + selectors.length);
   for (const one of selectors) {
@@ -529,4 +529,641 @@ test('the messenger night tokens keep 4.5:1 for text and the old light-only spot
   for (const rule of ['html[data-lobby-theme="night"] .drop-overlay{background:rgba(19,21,26,.92)}', 'html[data-lobby-theme="night"] #modal::backdrop{background:rgba(0,0,0,.62)}', 'html[data-lobby-theme="night"] .sheet-scrim{background:rgba(0,0,0,.62)}', 'html[data-lobby-theme="night"] .message:hover']) assert.ok(signal.includes(rule), rule);
   assert.ok(voice.includes('html[data-lobby-theme="night"] body .voice-stage,html[data-lobby-theme="night"] body .voice-stage video{background:#0E0F12}'));
   assert.match(voice, /html\[data-lobby-theme="night"\] body #voice-stage-title\{background:rgba\(19,21,26,\.84\);[^}]*color:#F3F1EC\}/);
+});
+
+// 12-08 유호님 「몽글이나 솔리오가 나와서 … 기다리는 시간조차도 따분하지 않게」: 인라인 SVG 무언 연기, 기다리는 자리 자동 승격, 로그인 솔리오, 독 아래 겹침 수정
+const jellyContext = () => {
+  const context = vm.createContext({ state: { user: { id: 'u1' } }, sessionStorage: { getItem: () => null, setItem() {} }, Intl, Date, wsOffice: { room: '', pin: '' } });
+  vm.runInContext(jelly, context);
+  return context;
+};
+
+test('wjCharSvg draws Mongle, Solio and the duo as inline SVG with fresh gradient ids on every call, and no style attribute', () => {
+  const ctx = jellyContext(), run = src => vm.runInContext(src, ctx);
+  const solio = run("wjCharSvg('solio','scan')"), mongle = run("wjCharSvg('mongle','curious')"), duo = run("wjCharSvg('duo','happy')"), again = run("wjCharSvg('solio','scan')");
+  const ids = svg => [...svg.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+  const all = [solio, mongle, duo, again].flatMap(ids);
+  assert.ok(all.length >= 20, 'gradients are defined: ' + all.length);
+  assert.equal(new Set(all).size, all.length, 'no gradient id repeats across calls');
+  for (const svg of [solio, mongle, duo, again]) {
+    assert.doesNotMatch(svg, /\sstyle=/, 'no style attribute');
+    assert.doesNotMatch(svg, /\.webp|\/ws-jelly\//, 'no picture files');
+    assert.match(svg, /^<span class="ws-motion-stage" data-actor="(?:solio|mongle|duo)" data-mood="[a-z]+" aria-hidden="true"><svg class="ws-char-svg" viewBox="[\d .]+" aria-hidden="true" focusable="false"><defs>/);
+    for (const ref of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids(svg).includes(ref[1]), 'every fill points at its own gradient: ' + ref[1]);
+    // 다시 그리기 비교가 흔들리지 않게 닫는 태그를 모두 적는다(self-closing 없음)
+    assert.doesNotMatch(svg, /\/>/, 'explicit end tags');
+  }
+  assert.match(solio, /data-actor="solio" data-mood="scan"/);
+  assert.match(mongle, /data-actor="mongle" data-mood="curious"/);
+  assert.match(duo, /data-actor="duo" data-mood="happy"/);
+  // 조형 정본: 몽글은 코랄 펠트 · 크림 실땀 · 까만 유리 구슬 눈, 솔리오는 새틴 블랙 · 아이보리 두 점 눈 · 시선 피할 때 가로선
+  assert.match(mongle, /stop-color="#E66E56"/);
+  assert.match(mongle, /stroke="#F0E8DA" stroke-width="1\.8" stroke-linecap="round" stroke-dasharray="3\.2 4\.2"/);
+  assert.match(mongle, /fill="#121212"/);
+  assert.doesNotMatch(mongle, /ws-s-wrap/, 'Mongle alone');
+  assert.match(solio, /stop-color="#1E1E22"/);
+  assert.match(solio, /fill="#FFF6E5"/);
+  assert.match(solio, /class="ws-s-lids"/, 'the closed-eye lines are ready for the shy pose');
+  assert.match(solio, /class="ws-s-rim-ring"[^>]*fill="none"[^>]*stroke-opacity="0"/, 'the moonlight rim is off until the night theme');
+  assert.ok(duo.includes('class="ws-m-wrap"') && duo.includes('class="ws-s-wrap"') && duo.includes('class="ws-duo-sparks"'));
+  assert.equal(run("wjCharSvg('robot','dance')").includes('data-actor="solio" data-mood="calm"'), true, 'unknown values fall back');
+  // 밤에는 솔리오 둘레에 달빛 테가 켜진다
+  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .ws-s-rim-ring,html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .ws-s-rim-ring{stroke:rgba(255,246,229,.22);stroke-opacity:1;'));
+});
+
+// 가짜 DOM: 선택자 목록에 그 요소의 선택자가 들어 있으면 고른다
+// 무대는 그 요소에 바로 딸린 것만 찾는다(:scope>.ws-motion-stage, FA1). 선택자를 여럿 주면 그 가운데 하나라도 맞으면 고른다
+class FakeEl {
+  constructor(sel, text = '', { line = false } = {}) { this.sels = [].concat(sel); this.sel = this.sels[0]; this.textContent = text; this.dataset = {}; this.html = []; this.asked = []; this.line = line ? { before: [], insertAdjacentHTML: (pos, html) => this.line.before.push([pos, html]) } : null; }
+  querySelector(sel) {
+    this.asked.push(sel);
+    if (sel === ':scope>.ws-motion-stage') return this.html.length || this.line?.before.length ? { remove: () => { this.html.length = 0; if (this.line) this.line.before.length = 0; } } : null;
+    if (sel === ':scope>.loading-line') return this.line;
+    return null;
+  }
+  insertAdjacentHTML(pos, html) { this.html.push([pos, html]); }
+}
+const fakeRoot = els => ({ querySelectorAll: sel => { const list = sel.split(',').map(s => s.trim()); return els.filter(el => el.sels.some(one => list.includes(one))); } });
+
+test('wjEnhanceWaitStates puts a character in front of the waiting states once, and leaves the words alone', () => {
+  const ctx = jellyContext();
+  const panel = new FakeEl('.loading-panel', '', { line: true }), bare = new FakeEl('.loading-panel', '좋은 콘텐츠를 불러오고 있어요.');
+  const wr = new FakeEl('.wr-loading', '자료를 불러오고 있어요.'), hub = new FakeEl('.hub-loading', '회원 목록을 불러오고 있습니다.');
+  const next = new FakeEl('.next-status[role="status"]', '현재 업무를 확인하고 있어요…'), note = new FakeEl('.next-status[role="status"]', '오늘 3건을 끝냈어요.');
+  const crm = new FakeEl('.crm-empty[role="status"]', '고객 상세를 불러오고 있어요…'), boot = new FakeEl('#app.boot-shell .initial-loading', '워크스페이스를 열지 못했어요'), mask = new FakeEl('.synk-id-mask-note', '플랫폼의 SYNK ID 연결을 확인하고 있어요.');
+  const root = fakeRoot([panel, bare, wr, hub, next, note, crm, boot, mask]);
+  ctx.root = root;
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 8);
+  assert.equal(panel.line.before.length, 1, 'the scanning Solio goes right above the loading line');
+  assert.match(panel.line.before[0][1], /data-size="stage"[^>]*data-actor="solio" data-mood="scan"|data-actor="solio" data-mood="scan"/);
+  assert.equal(panel.line.before[0][0], 'beforebegin');
+  assert.match(bare.html[0][1], /data-actor="solio"/, 'a panel without a line gets Solio at its top');
+  assert.match(wr.html[0][1], /data-actor="mongle" data-mood="curious"/);
+  assert.match(hub.html[0][1], /data-size="inline"/);
+  assert.match(next.html[0][1], /data-actor="solio" data-mood="scan"/);
+  assert.equal(note.html.length, 0, 'a status line that is not waiting stays as it is');
+  assert.match(crm.html[0][1], /data-size="inline"/);
+  assert.match(boot.html[0][1], /data-actor="duo"[^>]*/);
+  assert.match(mask.html[0][1], /data-actor="duo"/);
+  for (const el of [panel, bare, wr, hub, next, crm, boot, mask]) assert.equal(el.dataset.wjMotion, '1');
+  for (const el of [wr, hub, next, crm, boot, mask]) assert.equal(el.html[0][0], 'afterbegin', 'inserted in front, the words stay');
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 0, 'a second pass adds nothing');
+  assert.equal(wr.html.length + hub.html.length + panel.line.before.length, 3, 'no duplicates');
+  // Fable F3: 오래 사는 상태 줄이 오류 글로 바뀌면 무대를 걷고, 다시 기다림 글이 되면 재승격된다
+  hub.textContent = '회원 목록을 불러오지 못했어요.';
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 0);
+  assert.equal(hub.html.length, 0, 'error wording strips the scanning Solio');
+  assert.equal(hub.dataset.wjMotion, undefined);
+  hub.textContent = '회원 목록을 불러오는 중입니다.';
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 1, 're-entering loading adds Solio back');
+  // 지켜보기는 한 프레임에 한 번 모아서 맞춘다
+  assert.match(jelly, /if\(wjWaitRaf\|\|typeof requestAnimationFrame!=='function'\)return;/);
+  assert.match(jelly, /new MutationObserver\(wjOnMutate\)\.observe\(document\.body,\{childList:true,subtree:true\}\)/);
+  assert.match(jelly, /wjViewEnter\(shell\);wjEnhanceWaitStates\(shell\);wjTopProgress\(\);/, 'the shell paints the characters in the same frame');
+});
+
+test('wjEnhanceAuth adds a quiet Solio to the sign-in card that closes its eyes for the password and opens them again', () => {
+  const ctx = jellyContext();
+  const handlers = {}, solio = { dataset: {} };
+  let inserted = '', submitDisabled = false;
+  const head = { insertAdjacentHTML: (pos, html) => { assert.equal(pos, 'afterbegin'); inserted = html; } };
+  const card = {
+    contains: node => Boolean(node?.inCard),
+    addEventListener: (type, fn) => { handlers[type] = fn; },
+    querySelector: sel => sel === '.auth-card-head' ? head : sel === '.ws-auth-solio' ? (inserted ? solio : null) : sel === 'button[type="submit"]:disabled' ? (submitDisabled ? {} : null) : null,
+  };
+  ctx.root = { querySelectorAll: sel => (sel === '.auth-layout .auth-form-card' ? [card] : []) };
+  assert.equal(vm.runInContext('wjEnhanceAuth(root)', ctx), 1);
+  assert.match(inserted, /^<span class="ws-auth-solio" data-pose="idle" aria-hidden="true"><span class="ws-motion-stage" data-actor="solio"/);
+  assert.doesNotMatch(inserted, /\sstyle=/);
+  const email = { tagName: 'INPUT', type: 'text', inCard: true }, password = { tagName: 'INPUT', type: 'password', inCard: true }, password2 = { tagName: 'INPUT', type: 'password', inCard: true };
+  handlers.focusin({ target: email });
+  assert.equal(solio.dataset.pose, 'look', 'Solio follows the email field');
+  handlers.focusin({ target: password });
+  assert.equal(solio.dataset.pose, 'shy', 'Solio looks away from the password');
+  handlers.focusout({ target: password, relatedTarget: password2 });
+  assert.equal(solio.dataset.pose, 'shy', 'moving to another password field keeps the eyes closed');
+  handlers.focusout({ target: password2, relatedTarget: null });
+  assert.equal(solio.dataset.pose, 'idle', 'leaving the fields opens the eyes again');
+  handlers.submit({});
+  assert.equal(solio.dataset.pose, 'scan', 'sending: Solio checks calmly');
+  submitDisabled = true;
+  handlers.focusin({ target: password });
+  assert.equal(solio.dataset.pose, 'scan', 'while the button is locked Solio keeps checking');
+  submitDisabled = false;
+  handlers.focusin({ target: password });
+  assert.equal(solio.dataset.pose, 'shy');
+  assert.equal(vm.runInContext('wjEnhanceAuth(root)', ctx), 0, 'one Solio per card');
+});
+
+test('the dock keeps its last menu clear of the down arrow, and the top progress bar and view entrance stay inside the workspace', () => {
+  const sc = /\.synk-workspace \.ws-side-scroll\{[^}]*padding:8px 8px (\d+)px;/.exec(plain);
+  assert.ok(sc && Number(sc[1]) >= 34, 'room under the last menu: ' + sc?.[1]);
+  assert.match(plain, /\.synk-workspace \.ws-side-scroll\{[^}]*mask-image:linear-gradient\(to bottom,transparent,#000 8px,#000 calc\(100% - 28px\),transparent\)/);
+  assert.match(plain, /\.synk-workspace \.ws-side-down>span\{position:absolute;left:50%;bottom:6px;[^}]*backdrop-filter:blur\(12px\)[^}]*background:rgba\(255,254,250,\.92\)/);
+  assert.match(plain, /html\[data-lobby-theme="night"\] \.synk-workspace \.ws-side-down>span\{background:rgba\(34,37,45,\.92\)/);
+  assert.match(plain, /\.synk-workspace \.wj-top-bar\{position:fixed;top:0;left:0;right:0;z-index:85;height:2\.5px;[^}]*pointer-events:none;/);
+  assert.match(plain, /body:has\(\.synk-workspace\) #toast\{display:inline-flex;align-items:center;gap:10px;/);
+  assert.doesNotMatch(plain, /#toast::before/, 'the toast dot lives in the lobby skin');
+  assert.doesNotMatch(plain, /@keyframes ws-/, 'the character keyframes live in style.css');
+  assert.match(jelly, /bar\.className='wj-top-bar ws-top-progress'/);
+  assert.doesNotMatch(jelly, /window\.fetch\s*=|globalThis\.fetch\s*=/, 'the bar only watches the DOM');
+  // 같은 화면을 다시 그리면 본문이 깜빡이지 않는다
+  const ctx = jellyContext();
+  let toggled = 0;
+  const main = { classList: { remove() {}, add: () => { toggled++; } }, addEventListener() {}, offsetWidth: 1 };
+  ctx.shell = { dataset: { view: 'home', homeSection: 'office' }, querySelector: sel => (sel === '.workspace-main' ? main : null) };
+  vm.runInContext('wjViewEnter(shell)', ctx);
+  vm.runInContext('wjViewEnter(shell)', ctx);
+  assert.equal(toggled, 0, 'the first paint and a repaint of the same screen do not animate');
+  ctx.shell.dataset.view = 'messenger';
+  vm.runInContext('wjViewEnter(shell)', ctx);
+  assert.equal(toggled, 1, 'moving to another screen enters once');
+  // 열린 창을 갈아 끼울 때는 등장 움직임을 다시 쓰지 않는다
+  const dialogs = read('./public/dialogs.css');
+  assert.match(dialogs, /\.modal-backdrop\[data-wj-swap\],\s*\.modal-backdrop\[data-wj-swap\] \.modal \{\s*animation: none;/);
+  assert.match(dialogs, /\.modal \{\s*animation: ws-modal-in 220ms cubic-bezier\(\.22, 1, \.36, 1\) both;/);
+  assert.match(dialogs, /\.modal\.drawer \{\s*animation: ws-drawer-in 240ms/);
+});
+
+test('the office blanks act out loading, failure and done only when the jelly script is there', () => {
+  const home = read('./public/marin-home.js');
+  assert.match(home, /function wsCharArt\(slot,actor,mood\)\{\s*if\(typeof wjCharSvg!=='function'\)return '';/);
+  assert.ok(home.includes("${loading.length?wsCharArt('deck','solio','scan'):wsCharArt('deck','mongle','curious')}"));
+  assert.ok(home.includes("<li class=\"wj-blank is-clear\">${wsCharArt('deck','duo','happy')}"));
+  assert.ok(home.includes("const art=loading.length?wsCharArt('detail','solio','scan'):failed.length?wsCharArt('detail','mongle','curious'):wsCharArt('detail','duo','happy');"));
+  for (const words of ['다 끝냈어요', '새로 들어오면 여기에 바로 열려요.']) assert.ok(home.includes(words), words);
+});
+
+test('carbon A1-A3: error/retry wording never triggers wait motion, cancelled top-bar rAF cannot stick on, and calm shadow stays phase-locked', () => {
+  const ctx = jellyContext();
+  for (const ok of ['전체 계기판 데이터를 불러오고 있습니다.', '회원 목록을 불러오는 중입니다.', '현재 업무를 확인하고 있어요…', '문의 접수 모듈을 준비하고 있어요.', '준비 중이에요.']) {
+    assert.equal(vm.runInContext(`wjIsWaitText(${JSON.stringify(ok)})`, ctx), true, 'loading: ' + ok);
+  }
+  for (const no of ['워크스페이스를 불러오지 못했어요.', '다시 불러와 주세요.', '불러오기 실패', '내용을 확인하고 다시 시도해 주세요.', '오류가 생겨 확인하고 다시 눌러 주세요.']) {
+    assert.equal(vm.runInContext(`wjIsWaitText(${JSON.stringify(no)})`, ctx), false, 'error/retry: ' + no);
+  }
+  // A2: busy=true 후 같은 프레임에서 busy=false가 되면 예약 rAF를 취소해 진행 띠가 켜진 채 남지 않는다
+  let nextId = 0, busyNow = true;
+  const queued = new Map();
+  let barEl = null;
+  const shell = {
+    querySelector: sel => (sel === ':scope>.wj-top-bar' ? barEl : null),
+    prepend: el => { barEl = el; el.isConnected = true; },
+  };
+  const doc = {
+    addEventListener() {},
+    querySelector: sel => (sel === '.app-shell.synk-workspace' ? shell : null),
+    querySelectorAll: sel => (sel.includes('.loading-panel') && busyNow ? [{ offsetParent: {} }] : []),
+    createElement: () => ({ className: '', dataset: {}, isConnected: false, setAttribute() {} }),
+  };
+  const barCtx = vm.createContext({
+    window: { addEventListener() {} },
+    document: doc,
+    requestAnimationFrame: fn => { const id = ++nextId; queued.set(id, fn); return id; },
+    cancelAnimationFrame: id => { queued.delete(id); },
+    matchMedia: () => ({ matches: false }),
+    setTimeout, clearTimeout,
+  });
+  vm.runInContext(jelly, barCtx);
+  vm.runInContext('wjTopProgress()', barCtx);
+  assert.equal(queued.size, 1, 'busy=true queued one frame');
+  busyNow = false;
+  vm.runInContext('wjTopProgress()', barCtx);
+  assert.equal(queued.size, 0, 'busy=false cancelled stale frame');
+  assert.equal(barEl.dataset.on, '0', 'bar stays off');
+  // A3: calm 기분에서 솔리오 본체와 바닥 그림자 주기가 함께 4.2s로 묶인다
+  const style = read('./public/style.css').replace(/\r\n/g, '\n');
+  assert.match(style, /\.ws-motion-stage\[data-mood="calm"\] \.ws-s-wrap,\s*\.ws-motion-stage\[data-mood="calm"\] \.ws-s-shadow \{ animation-duration: 4\.2s; \}/);
+  // Fable F1: 높이 1040px · 820px 이하 미디어 규칙도 마스크(28px)보다 넉넉한 하단 여백을 유지한다
+  assert.match(plain, /@media \(min-width:761px\) and \(max-height:1040px\)\{[\s\S]*?\.synk-workspace \.ws-side-scroll\{padding-bottom:34px\}/);
+  assert.match(plain, /@media \(min-width:761px\) and \(max-height:820px\)\{[\s\S]*?\.synk-workspace \.ws-side-scroll\{padding-bottom:32px\}/);
+  // Fable F2: 모달 .loading-panel 안에서 솔리오와 .loading-line이 함께 가운데에 선다
+  assert.match(style, /\.loading-panel \{[^}]*align-items: center;[^}]*\}/);
+  assert.match(style, /\.loading-panel \.loading-line \{\s*margin: 0 auto;\s*\}/);
+  // Fable F4: 이미 초점이 들어온 비밀번호 칸은 붙이자마자 shy가 되고, 검증 실패로 잠기지 않은 submit은 다음 프레임에 초점 자세로 돌아간다
+  const pwPre = { tagName: 'INPUT', type: 'password', inCard: true };
+  const f4Handlers = {}, f4Solio = { dataset: {} };
+  let f4Ins = '';
+  const f4Head = { insertAdjacentHTML: (_p, h) => { f4Ins = h; } };
+  const f4Card = {
+    ownerDocument: { activeElement: pwPre },
+    contains: n => Boolean(n?.inCard),
+    addEventListener: (t, fn) => { f4Handlers[t] = fn; },
+    querySelector: s => s === '.auth-card-head' ? f4Head : s === '.ws-auth-solio' ? (f4Ins ? f4Solio : null) : null,
+  };
+  const f4Queued = [];
+  const f4Ctx = vm.createContext({
+    window: { addEventListener() {} },
+    document: { addEventListener() {}, querySelectorAll: () => [] },
+    requestAnimationFrame: fn => { f4Queued.push(fn); return f4Queued.length; },
+    cancelAnimationFrame() {},
+    matchMedia: () => ({ matches: false }),
+    setTimeout, clearTimeout,
+  });
+  vm.runInContext(jelly, f4Ctx);
+  f4Ctx.root = { querySelectorAll: s => (s === '.auth-layout .auth-form-card' ? [f4Card] : []) };
+  assert.equal(vm.runInContext('wjEnhanceAuth(root)', f4Ctx), 1);
+  assert.equal(f4Solio.dataset.pose, 'shy', 'already-focused password gets shy immediately');
+  f4Handlers.submit({});
+  assert.equal(f4Solio.dataset.pose, 'scan');
+  assert.equal(f4Queued.length, 1);
+  f4Queued.shift()();
+  assert.equal(f4Solio.dataset.pose, 'shy', 'un-disabled submit returns to focused pose');
+});
+
+// 12-08 Release 137 후보: 빈 화면 · 검색 0건 · 오류 화면까지 몽글 · 솔리오, 처리 중 단추, 작은 축하, 연결 안내, 페이블 FA1 · FA4 후속
+test('FA1: a parent state box only looks at its own direct stage, so it never strips or skips a nested child stage', () => {
+  const ctx = jellyContext();
+  // 부모(빈 카드)와 그 안 자식(기다림 줄)이 각각 규칙에 맞는다. 자식에는 이미 무대가 있다
+  const child = new FakeEl('.crm-empty[role="status"]', '고객 상세를 불러오고 있어요…');
+  const parent = new FakeEl('[data-ws-state="empty"]', '왼쪽에서 고객을 골라 주세요 고객 상세를 불러오고 있어요…');
+  ctx.root = fakeRoot([parent, child]);
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 2, 'both get their own stage');
+  assert.ok(parent.asked.includes(':scope>.ws-motion-stage') && !parent.asked.includes('.ws-motion-stage'), 'the parent asks only for its direct stage');
+  assert.match(parent.html[0][1], /data-actor="mongle"/);
+  assert.match(child.html[0][1], /data-actor="solio" data-mood="scan"/);
+  // 다시 맞춰도 부모는 자식 무대를 지우지 않고, 자식 글이 오류로 바뀌어 자식 무대를 걷어도 부모 무대는 그대로다
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 0);
+  assert.equal(parent.html.length, 1);
+  assert.equal(child.html.length, 1, 'the parent never removed the child stage');
+  child.textContent = '고객 상세를 불러오지 못했어요';
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 0);
+  assert.equal(child.html.length, 0, 'the child drops its own waiting stage');
+  assert.equal(parent.html.length, 1, 'the parent keeps its stage');
+  // :scope를 못 쓰는 환경에서는 직계 자식만 본다(손자 무대는 보지 않는다)
+  const grandchild = { classList: { contains: name => name === 'ws-motion-stage' } };
+  const kid = { classList: { contains: () => false }, children: [grandchild] };
+  const own = { classList: { contains: name => name === 'ws-motion-stage' } };
+  ctx.noScope = { querySelector: () => { throw new SyntaxError(':scope'); }, children: [kid] };
+  assert.equal(vm.runInContext('wjDirectStage(noScope)', ctx), null, 'a grandchild stage is not mine');
+  ctx.noScope.children.push(own);
+  assert.equal(vm.runInContext('wjDirectStage(noScope)===noScope.children[1]', ctx), true, 'a direct child stage is found');
+  assert.match(jelly, /const existing=wjDirectStage\(el\)/);
+  assert.doesNotMatch(jelly, /el\.querySelector\?\.\('\.ws-motion-stage'\)/, 'no descendant-wide stage lookup');
+});
+
+test('empty, done, search-0 and error states get Mongle or the duo, the first matching rule wins, and a state change swaps only the direct stage', () => {
+  const ctx = jellyContext();
+  for (const words of ['워크스페이스 전체에서 찾고 있어요…', '기록을 조회하고 있어요', '조회 중이에요']) assert.equal(vm.runInContext(`wjIsWaitText(${JSON.stringify(words)})`, ctx), true, words);
+  const find = new FakeEl('.wscmd-empty[role="status"]', '워크스페이스 전체에서 찾고 있어요…');
+  const oa = new FakeEl('.oa-loading[role="status"]', '운영 승인함을 불러오는 중이에요.');
+  const clear = new FakeEl('[data-ws-state="clear"]', '지금 결정할 항목이 없어요.');
+  const empty = new FakeEl('[data-ws-state="empty"]', '조건에 맞는 고객이 없어요');
+  const zero = new FakeEl(['.wscmd-empty[data-ws-state="empty"]', '[data-ws-state="empty"]'], '일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요.');
+  const hubEmpty = new FakeEl('.hub-empty', '아직 없어요.');
+  const crmError = new FakeEl(['.crm-empty[data-ws-state="error"]', '[data-ws-state="error"]'], '고객 목록을 불러오지 못했어요');
+  const panel = new FakeEl('.error-panel', '열지 못했어요');
+  const lineError = new FakeEl(['.wscmd-empty[data-ws-state="error"]', '[data-ws-state="error"]'], '검색하지 못했어요.');
+  const hubAlert = new FakeEl('.hub-alert.is-error', '저장하지 못했어요.');
+  const all = [find, oa, clear, empty, zero, hubEmpty, crmError, panel, lineError, hubAlert];
+  ctx.root = fakeRoot(all);
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), all.length);
+  for (const el of all) assert.equal(el.html.length, 1, 'one stage each: ' + el.sel);
+  assert.match(find.html[0][1], /data-size="inline" data-actor="solio" data-mood="scan"/);
+  assert.match(oa.html[0][1], /data-size="inline" data-actor="solio" data-mood="scan"/);
+  assert.match(clear.html[0][1], /data-size="stage" data-actor="duo" data-mood="happy"/);
+  assert.match(empty.html[0][1], /data-size="stage" data-actor="mongle" data-mood="curious"/);
+  assert.match(zero.html[0][1], /data-size="compact" data-actor="mongle"/, 'the search modal keeps Mongle small');
+  assert.match(hubEmpty.html[0][1], /data-size="stage" data-actor="mongle"/);
+  assert.match(crmError.html[0][1], /data-size="stage" data-actor="mongle" data-mood="curious"/);
+  assert.match(panel.html[0][1], /data-size="stage" data-actor="mongle"/);
+  assert.match(lineError.html[0][1], /data-size="inline" data-actor="mongle" data-mood="curious"/);
+  assert.match(hubAlert.html[0][1], /data-size="inline" data-actor="mongle"/);
+  assert.equal(zero.dataset.wjRule, 'find-empty');
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 0, 'a second pass adds nothing, so the observer cannot loop');
+  // 같은 상태 줄이 기다림에서 결과 0건으로 바뀌면 직계 무대만 갈아 끼운다
+  find.sels = ['.wscmd-empty[data-ws-state="empty"]', '[data-ws-state="empty"]'];
+  find.textContent = '일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요.';
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 1);
+  assert.equal(find.html.length, 1, 'the old Solio was replaced, not stacked');
+  assert.match(find.html[0][1], /data-size="compact" data-actor="mongle"/);
+  assert.equal(find.dataset.wjRule, 'find-empty');
+  // 화면 코드: 상태 표시
+  const crm = read('./public/crm-hub.js'), cmd = read('./public/workspace-command.js'), ops = read('./public/ops-approvals.js');
+  for (const words of ['<p class="crm-empty" role="status">고객 목록을 불러오고 있어요.</p>', '<p class="crm-empty" role="status">방치 및 마감 임박 건을 확인하고 있어요.</p>', '<p class="crm-empty" role="status">문의 접수 모듈을 준비하고 있어요.</p>',
+    '<div class="crm-empty" data-ws-state="error"><strong>고객 목록을 불러오지 못했어요</strong>', '<div class="crm-empty" role="alert" data-ws-state="error"><strong>고객 정보를 불러오지 못했어요</strong>', '<div class="crm-empty" data-ws-state="error"><strong>리마인더를 불러오지 못했어요</strong>',
+    '<div class="crm-empty" data-ws-state="empty"><strong>조건에 맞는 고객이 없어요</strong>', '<div class="crm-empty" data-ws-state="empty"><strong>왼쪽에서 고객을 골라 주세요</strong>', '<p class="crm-empty" data-ws-state="empty">아직 연결된 활동 기록이 없어요.</p>',
+    '<div class="crm-empty" data-ws-state="clear"><strong>지금 챙겨야 할 방치 건이나 마감 임박 건이 없어요</strong>']) assert.ok(crm.includes(words), words);
+  assert.ok(cmd.includes('<p class="wscmd-empty" role="alert" data-ws-state="error">${escape(wscmdState.error)}</p>'));
+  assert.ok(cmd.includes('<p class="wscmd-empty" data-ws-state="empty">일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요.</p>'));
+  assert.ok(cmd.includes('<p class="wscmd-empty" role="status">워크스페이스 전체에서 찾고 있어요…</p>'));
+  assert.ok(ops.includes('<p class="oa-loading" role="status">운영 승인함을 불러오는 중이에요.</p>'));
+  assert.ok(ops.includes('<div class="oa-empty" data-ws-state="clear"><b>지금 결정할 항목이 없어요.</b>'));
+  assert.ok(ops.includes('<div class="oa-empty" data-ws-state="empty"><b>아직 끝난 항목이 없어요.</b>'));
+  assert.ok(ops.includes('<div class="oa-empty" data-ws-state="empty"><b>이 종류에는 보여 드릴 항목이 없어요.</b>'));
+  assert.ok(ops.includes('<div class="oa-empty is-first" data-ws-state="empty"><b>아직 PC에서 올라온 승인 목록이 없어요.</b>'));
+  assert.match(jelly, /const WJ_BUSY='[^']*\.oa-loading\[role="status"\]/);
+  // 작은 무대 크기(색 없음)
+  const style = read('./public/style.css').replace(/\r\n/g, '\n');
+  assert.match(style, /\.ws-motion-stage\[data-size="compact"\] \{ width: 48px;/);
+  assert.match(style, /\.ws-motion-stage\[data-size="compact"\]\[data-actor="duo"\] \{ width: 92px; \}/);
+});
+
+// 가짜 문서: 몸에 붙는 요소만 다룬다(연결 안내 · 작은 축하)
+const bodyDoc = ({ shell = true } = {}) => {
+  const kids = [];
+  class El {
+    constructor(tag) { this.tagName = tag.toUpperCase(); this.id = ''; this.className = ''; this.innerHTML = ''; this.dataset = {}; this.attrs = {}; this.children = []; this.props = {}; this.offsetWidth = 1;
+      this.style = { setProperty: (k, v) => { this.props[k] = v; } };
+      this.classList = { contains: c => this.className.split(/\s+/).includes(c), add: c => { if (!this.classList.contains(c)) this.className = (this.className + ' ' + c).trim(); }, remove: c => { this.className = this.className.split(/\s+/).filter(x => x && x !== c).join(' '); } };
+    }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    appendChild(node) { this.children.push(node); return node; }
+    remove() { const at = kids.indexOf(this); if (at >= 0) kids.splice(at, 1); }
+  }
+  const shellEl = shell ? new El('div') : null;
+  const doc = {
+    body: { appendChild: node => { kids.push(node); return node; } },
+    createElement: tag => new El(tag),
+    getElementById: id => kids.find(node => node.id === id) || null,
+    querySelector: sel => (sel === '.app-shell.synk-workspace' ? doc.shellEl : null),
+    querySelectorAll: () => [],
+    addEventListener() {},
+    shellEl,
+  };
+  return { doc, kids };
+};
+
+test('wjNetSync shows the offline banner with the fixed words, welcomes the connection back and quietly reloads the signed-in screen', async () => {
+  const { doc, kids } = bodyDoc();
+  const timers = [], listeners = {}, calls = [];
+  const navigator = { onLine: false };
+  const ctx = vm.createContext({
+    window: { addEventListener: (type, fn) => { listeners[type] = fn; } },
+    document: doc, navigator,
+    state: { user: { id: 'u1' }, tab: 'ops-approvals' },
+    loadState: async opts => { calls.push(['loadState', opts]); },
+    opsApprovalsLoad: async opts => { calls.push(['ops', opts]); },
+    matchMedia: () => ({ matches: false }),
+    setTimeout: (fn, ms) => { timers.push([fn, ms]); return timers.length; }, clearTimeout() {},
+    Intl, Date, Promise,
+  });
+  vm.runInContext(jelly, ctx);
+  // 들어오자마자 끊겨 있으면 곧바로 띄운다. online · offline은 한 번씩만 듣는다
+  assert.equal(typeof listeners.offline, 'function');
+  assert.equal(typeof listeners.online, 'function');
+  const banner = doc.getElementById('wj-net-banner');
+  assert.ok(banner, 'the banner is on the page');
+  assert.equal(banner.className, 'wj-net-banner is-offline');
+  assert.equal(banner.attrs.role, 'status');
+  assert.equal(banner.attrs['aria-live'], 'polite');
+  assert.ok(banner.innerHTML.includes('인터넷 연결이 잠시 끊겼어요'));
+  assert.ok(banner.innerHTML.includes('연결이 돌아오면 화면을 자동으로 새로 고쳐 드릴게요.'));
+  assert.ok(banner.innerHTML.includes('>지금 다시 확인</button>'));
+  assert.match(banner.innerHTML, /data-wj="net-retry"/);
+  assert.match(banner.innerHTML, /class="ws-motion-stage" data-size="inline" data-actor="mongle" data-mood="curious"/);
+  assert.doesNotMatch(banner.innerHTML, /\sstyle=|·|—/);
+  // 여전히 끊긴 채 다시 확인하면 안내는 그대로 남고 새로 고치지 않는다
+  assert.equal(vm.runInContext("wjNetSync('check')", ctx), 'offline');
+  assert.equal(kids.length, 1);
+  assert.match(banner.className, /is-offline/);
+  assert.equal(calls.length, 0);
+  // 연결이 돌아오면 듀오가 반기고, 조용히 새로 고친다
+  navigator.onLine = true;
+  listeners.online();
+  assert.equal(banner.className, 'wj-net-banner is-online');
+  assert.ok(banner.innerHTML.includes('연결이 돌아왔어요. 최신 상태로 새로 고치고 있어요.'));
+  assert.match(banner.innerHTML, /data-size="inline" data-actor="duo" data-mood="happy"/);
+  assert.deepEqual(calls.map(([name, opts]) => [name, opts.quiet]), [['loadState', true], ['ops', true]]);
+  const hide = timers.find(([, ms]) => ms === 2400);
+  assert.ok(hide, 'the welcome stays 2.4 seconds');
+  hide[0]();
+  assert.equal(doc.getElementById('wj-net-banner'), null, 'then it goes away');
+  // 로그아웃해 입구로 돌아가면 끊겨도 띄우지 않는다
+  doc.shellEl = null;
+  assert.equal(vm.runInContext("wjNetSync('offline')", ctx), '');
+  assert.equal(kids.length, 0);
+  assert.match(jelly, /window\.addEventListener\('offline',\(\)=>wjNetSync\('offline'\)\);\s*window\.addEventListener\('online',\(\)=>wjNetSync\('online'\)\);/);
+  assert.doesNotMatch(jelly, /window\.fetch\s*=|globalThis\.fetch\s*=/);
+  // 겉: 종이 · 검정 · 휴대폰 · 움직임 줄이기
+  assert.match(plain, /\.wj-net-banner\{position:fixed;z-index:70;/);
+  assert.match(plain, /html\[data-lobby-theme="night"\] \.wj-net-banner\{color:#F3F1EC;background:rgba\(22,24,30,\.96\)/);
+  assert.match(plain, /@media \(max-width:760px\)\{\s*\.wj-net-banner\{left:12px;right:12px;/);
+  assert.match(plain, /@media \(prefers-reduced-motion:reduce\)\{[\s\S]*\.wj-net-banner,\.wj-net-banner\.is-nudge\{animation:none!important\}/);
+  // 글 명암비 4.5:1(종이: 밝은 유리 위 먹 글, 검정: 흑요석 위 크림 글)
+  const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const over = (alpha, fg, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
+  const paperBg = over(0.97, [255, 254, 250], [243, 241, 235]), nightBg = over(0.96, [22, 24, 30], [14, 15, 18]);
+  assert.ok(ratio(over(0.74, [20, 20, 20], paperBg), paperBg) >= 4.5, 'paper body text');
+  assert.ok(ratio(over(0.8, [243, 241, 236], nightBg), nightBg) >= 4.5, 'night body text');
+  assert.ok(ratio([255, 255, 255], [22, 22, 24]) >= 4.5 && ratio([20, 20, 20], [243, 241, 236]) >= 4.5, 'retry buttons');
+});
+
+test('wjSparkBurst pops six tiny coral, butter gold and ivory dots once and cleans up, and stays still when motion is reduced', () => {
+  for (const reduced of [false, true]) {
+    const { doc, kids } = bodyDoc();
+    const timers = [];
+    const ctx = vm.createContext({
+      window: { addEventListener() {} }, document: doc,
+      matchMedia: q => ({ matches: reduced && q.includes('reduced-motion') }),
+      setTimeout: (fn, ms) => { timers.push([fn, ms]); return timers.length; }, clearTimeout() {},
+      Intl, Date,
+    });
+    vm.runInContext(jelly, ctx);
+    assert.equal(vm.runInContext('typeof window.wjSparkBurst', ctx), 'function', 'exposed for ops-approvals.js');
+    ctx.anchor = { getBoundingClientRect: () => ({ left: 10, top: 20, width: 40, height: 20 }) };
+    const made = vm.runInContext('wjSparkBurst(anchor)', ctx);
+    if (reduced) { assert.equal(made, null); assert.equal(kids.length, 0, 'nothing pops when motion is reduced'); continue; }
+    assert.equal(kids.length, 1);
+    assert.equal(made.className, 'wj-spark-burst');
+    assert.equal(made.attrs['aria-hidden'], 'true');
+    assert.equal(made.props.left, '30px');
+    assert.equal(made.props.top, '30px');
+    assert.equal(made.children.length, 6);
+    assert.deepEqual([...new Set(made.children.map(dot => dot.dataset.tone))].sort(), ['coral', 'gold', 'ivory']);
+    for (const dot of made.children) {
+      const d = Math.hypot(parseFloat(dot.props['--wj-sx']), parseFloat(dot.props['--wj-sy']));
+      assert.ok(d >= 17.9 && d <= 34.1, 'reach 18 to 34px: ' + d);
+    }
+    const clean = timers.find(([, ms]) => ms === 600);
+    assert.ok(clean); clean[0]();
+    assert.equal(kids.length, 0, 'removed after 600ms');
+    ctx.flat = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }) };
+    assert.equal(vm.runInContext('wjSparkBurst(flat)', ctx), null, 'a hidden anchor is skipped');
+    assert.equal(vm.runInContext('wjSparkBurst(null)', ctx), null);
+  }
+  assert.match(plain, /\.wj-spark-burst\{position:fixed;z-index:90;[^}]*pointer-events:none\}/);
+  assert.ok(plain.includes('.wj-spark-burst i{') && plain.includes('background:#F0806A') && plain.includes('.wj-spark-burst i[data-tone="gold"]{background:#FED027') && plain.includes('.wj-spark-burst i[data-tone="ivory"]{background:#FFF6E5'));
+  const style = read('./public/style.css').replace(/\r\n/g, '\n');
+  for (const name of ['ws-spark-pop', 'ws-btn-pulse', 'ws-decided-in', 'ws-net-in', 'ws-net-nudge']) assert.match(style, new RegExp(`@keyframes ${name} \\{`), name);
+  // 오늘 카드를 다 끝낸 순간 한 번, 운영 승인 결정이 받아들여진 순간 한 번
+  assert.match(jelly, /if\(!fresh&&wasTotal>0&&wjLastTotal===0&&wjJust\.size\)/);
+  const ops = read('./public/ops-approvals.js');
+  assert.match(ops, /opsApprovals\.busy='';opsApprovals\.busyKey='';opsApprovalsPaint\(\);[\s\S]*?void opsApprovalsLoad\(\{quiet:true\}\);\s*if\(celebrate\)oaCelebrate\(item\.id\);/);
+  assert.match(ops, /decidedEl\.classList\?\.add\('oa-decided-fresh'\);\s*if\(typeof window!=='undefined'&&typeof window\.wjSparkBurst==='function'\)window\.wjSparkBurst\(decidedEl\);/);
+  assert.match(plain, /\.synk-workspace \.oa-decided\.oa-decided-fresh\{animation:ws-decided-in/);
+});
+
+test('busy buttons: the pressed button that stays locked gets a breathing dot, and the dot goes when it unlocks', () => {
+  const frames = [];
+  const ctx = vm.createContext({
+    window: { addEventListener() {} }, document: { addEventListener() {}, querySelectorAll: () => [] },
+    requestAnimationFrame: fn => { frames.push(fn); return frames.length; }, cancelAnimationFrame() {},
+    matchMedia: () => ({ matches: false }), setTimeout: () => 0, clearTimeout() {}, Intl, Date,
+  });
+  vm.runInContext(jelly, ctx);
+  const btn = { disabled: false, isConnected: true, dataset: {}, matches: () => true };
+  ctx.event = { target: { closest: sel => (sel.includes('.btn') && sel.includes('.oa-choice') ? btn : null) } };
+  vm.runInContext('wjOnCapture(event)', ctx);
+  btn.disabled = true; // 클릭 처리 코드가 단추를 잠근다
+  frames.shift()();
+  assert.equal(btn.dataset.wjBusy, '1', 'still locked on the next frame');
+  btn.disabled = false;
+  vm.runInContext('wjBusySync()', ctx);
+  assert.equal(btn.dataset.wjBusy, undefined, 'unlocked: the dot goes');
+  // 연결이 끊긴 단추도 놓는다
+  vm.runInContext('wjOnCapture(event)', ctx); btn.disabled = true; frames.shift()();
+  btn.isConnected = false; vm.runInContext('wjBusySync()', ctx);
+  assert.equal(btn.dataset.wjBusy, undefined);
+  assert.equal(vm.runInContext('wjBusyBtns.size', ctx), 0);
+  assert.ok(plain.includes('.synk-workspace :is(.btn,.wj-act,.oa-choice,.crm-assist-btn,.ws-btn):is([aria-busy="true"],[data-wj-busy="1"])::after{content:"";display:inline-block;flex:none;align-self:center;width:6px;height:6px;margin-left:8px;border-radius:50%;background:currentColor;'));
+  assert.match(plain, /@media \(prefers-reduced-motion:reduce\)\{[\s\S]*:is\(\[aria-busy="true"\],\[data-wj-busy="1"\]\)::after,[^{]*\{animation:none!important\}/);
+  // 운영 승인함: 누른 단추와 그 카드에 aria-busy
+  const ops = read('./public/ops-approvals.js');
+  for (const key of ['approve:${item.id}', 'reject:${item.id}', 'choose:${item.id}:${choice.index}', 'feedback-send:${item.id}', 'cancel:${item.id}', 'cancel-orphan:${entry.decisionId}']) assert.ok(ops.includes('${oaBusy(`' + key + '`)}'), key);
+  assert.ok(ops.includes(`\${opsApprovals.busy===item.id?' aria-busy="true"':''}>`), 'the card is busy too');
+});
+
+test('FA4: on windows up to 1040px high the dock links are 50px, and with nothing below the last menu is not faded', () => {
+  const block = /@media \(min-width:761px\) and \(max-height:1040px\)\{([\s\S]*?)\n\}/.exec(plain)[1];
+  assert.match(block, /\.synk-workspace \.ws-side-link\{min-height:50px;/);
+  assert.match(block, /\.synk-workspace \.ws-side-scroll\{padding-bottom:34px\}/);
+  assert.ok(plain.includes('.synk-workspace .ws-side:not([data-more-down]) .ws-side-scroll{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 8px,#000 100%);mask-image:linear-gradient(to bottom,transparent,#000 8px,#000 100%)}'));
+  // 더 내릴 메뉴가 있을 때는 아래 가장자리 흐림(28px)이 그대로다
+  assert.match(plain, /\.synk-workspace \.ws-side-scroll\{[^}]*mask-image:linear-gradient\(to bottom,transparent,#000 8px,#000 calc\(100% - 28px\),transparent\)/);
+});
+
+test('carbon A1-A2: elements that lose their state class/attr drop the stage, and permanently disabled buttons stop pulsing after TTL or inside pagination', () => {
+  // A1: 상태 클래스(.admin-status-box.is-error)가 빠져 일반 안내가 되면 직계 무대를 걷는다
+  const ctx = jellyContext();
+  const box = new FakeEl('.admin-status-box.is-error', '오류가 났어요.');
+  const root = {
+    querySelectorAll: sel => {
+      if (sel === '[data-wj-motion]') return box.dataset.wjMotion ? [box] : [];
+      return sel.split(',').map(s => s.trim()).includes(box.sel) ? [box] : [];
+    },
+  };
+  ctx.root = root;
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 1);
+  assert.equal(box.dataset.wjMotion, '1');
+  assert.equal(box.html.length, 1);
+  box.sel = '.admin-status-box'; // is-error 클래스가 빠져 일반 성공 안내가 됨
+  box.textContent = '정상 저장되었어요.';
+  assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 0);
+  assert.equal(box.html.length, 0, 'stale stage is removed when no wait/error/empty rule matches');
+  assert.equal(box.dataset.wjMotion, undefined);
+
+  // A2: 페이지 이동 단추는 무시하고, 빈 입력 잠금처럼 계속 잠긴 단추는 WJ_BUSY_MAX 뒤 점을 뗀다
+  let clock = 1000;
+  const frames = [], timers = [];
+  const FakeDate = { now: () => clock };
+  const bCtx = vm.createContext({
+    window: { addEventListener() {} }, document: { addEventListener() {}, querySelectorAll: () => [] },
+    requestAnimationFrame: fn => { frames.push(fn); return frames.length; }, cancelAnimationFrame() {},
+    matchMedia: () => ({ matches: false }), setTimeout: (fn, ms) => { timers.push([fn, ms]); return timers.length; }, clearTimeout() {}, Intl, Date: FakeDate,
+  });
+  vm.runInContext(jelly, bCtx);
+  const pageBtn = { disabled: false, isConnected: true, dataset: {}, hasAttribute: a => a === 'data-page', matches: () => true };
+  bCtx.event = { target: { closest: sel => (sel.includes('.btn') ? pageBtn : null) } };
+  vm.runInContext('wjOnCapture(event)', bCtx);
+  assert.equal(vm.runInContext('wjBusyBtns.size', bCtx), 0, 'pagination buttons are skipped');
+
+  const formBtn = { disabled: false, isConnected: true, dataset: {}, hasAttribute: () => false, closest: () => null, matches: () => true };
+  bCtx.event = { target: { closest: sel => (sel.includes('.btn') ? formBtn : null) } };
+  vm.runInContext('wjOnCapture(event)', bCtx);
+  formBtn.disabled = true;
+  frames.shift()();
+  assert.equal(formBtn.dataset.wjBusy, '1');
+  const maxTimer = timers.find(([, ms]) => ms >= 10000);
+  assert.ok(maxTimer, 'TTL cleanup timer scheduled');
+  clock += 10500;
+  maxTimer[0]();
+  assert.equal(formBtn.dataset.wjBusy, undefined, 'still-disabled button stops pulsing after WJ_BUSY_MAX');
+  assert.equal(vm.runInContext('wjBusyBtns.size', bCtx), 0);
+});
+
+test('fable F1-F5 and r2 FA1-FA3: desktop/mobile net banner avoids toast/header with measured height, focusout protects multi-field typing and tab switches, deferred reconnect shows accurate copy, and CRM assist marks aria-busy', () => {
+  // F2 + F4 + r2 FA2 + r3 FA1: 데스크톱 오른쪽 위(top:18px), 휴대폰 3열 격자(닫기 3열 1행 · 다시 확인 2행 명시 배치) + 실측 높이(--wj-net-h)로 토스트 겹침 차단
+  assert.match(plain, /\.wj-net-banner\{position:fixed;z-index:70;right:24px;top:18px;/);
+  assert.match(plain, /@media \(max-width:760px\)\{\s*\.wj-net-banner\{left:12px;right:12px;bottom:calc\(88px \+ env\(safe-area-inset-bottom,0px\)\);top:auto;max-width:none;display:grid;grid-template-columns:auto minmax\(0,1fr\) auto;/);
+  assert.match(plain, /\.wj-net-banner \.wj-net-close\{grid-column:3;grid-row:1;align-self:start\}/);
+  assert.match(plain, /\.wj-net-retry\{grid-column:1 \/ -1;grid-row:2;justify-self:end\}/);
+  assert.match(plain, /body:has\(\.synk-workspace\):has\(\.wj-net-banner\) #toast\{bottom:calc\(100px \+ var\(--wj-net-h,140px\) \+ env\(safe-area-inset-bottom,0px\)\)\}/);
+
+  // F3 + F4 + r2 FA1 + FA3: 닫기 유지, 입력 중 재연결 문구 정확성, 칸 이동 · 창 전환 보호, 최종 초점 해제 시 1회 새로고침
+  const { doc } = bodyDoc();
+  const rootProps = {};
+  doc.documentElement = { style: { setProperty: (k, v) => { rootProps[k] = v; }, removeProperty: k => { delete rootProps[k]; } } };
+  const listeners = new Map();
+  doc.addEventListener = (t, fn) => { listeners.set(t, fn); };
+  doc.removeEventListener = (t, fn) => { if (listeners.get(t) === fn) listeners.delete(t); };
+  const fieldA = { tagName: 'INPUT', readOnly: false };
+  const fieldB = { tagName: 'TEXTAREA', readOnly: false };
+  doc.activeElement = fieldA;
+  const microtasks = [];
+  let stateLoads = 0, crmCustLoads = 0, crmRemLoads = 0;
+  const ctx = vm.createContext({
+    window: { addEventListener() {} }, document: doc, navigator: { onLine: false },
+    state: { user: { id: 'u1' }, tab: 'crm' },
+    crmHubState: { customersError: 'offline', remindersError: 'offline', detailError: '' },
+    loadState: () => { stateLoads++; return Promise.resolve(); },
+    crmLoadCustomers: () => { crmCustLoads++; return Promise.resolve(); },
+    crmLoadReminders: () => { crmRemLoads++; return Promise.resolve(); },
+    queueMicrotask: fn => { microtasks.push(fn); },
+    matchMedia: () => ({ matches: false }), setTimeout: () => 0, clearTimeout() {}, Intl, Date,
+  });
+  vm.runInContext(jelly, ctx);
+  assert.equal(vm.runInContext("wjNetSync('offline')", ctx), 'offline');
+  const banner = doc.getElementById('wj-net-banner');
+  banner.offsetHeight = 136;
+  banner.getBoundingClientRect = () => ({ height: 132.4 });
+  vm.runInContext('wjNetHeight(document.getElementById("wj-net-banner"))', ctx);
+  assert.equal(rootProps['--wj-net-h'], '136px', 'prefers transform-free offsetHeight for mobile toast offset');
+  assert.match(banner.innerHTML, /data-wj="net-dismiss" aria-label="닫기"/);
+  ctx.ev = { preventDefault() {}, target: { closest: sel => sel === '[data-wj]' ? { dataset: { wj: 'net-dismiss' } } : null } };
+  vm.runInContext('wjOnClick(ev)', ctx);
+  assert.equal(doc.getElementById('wj-net-banner'), null, 'dismissed banner is removed');
+  assert.equal(rootProps['--wj-net-h'], undefined, 'height var cleaned up on dismiss');
+  vm.runInContext('wjNetTidy()', ctx);
+  assert.equal(doc.getElementById('wj-net-banner'), null, 'tidy respects dismissed state while still offline');
+
+  // 다시 끊겼다 돌아오는 시나리오(입력 중): 안내 문구는 미룸 안내를 쓰고 새로 고침은 유예된다
+  assert.equal(vm.runInContext("wjNetSync('offline')", ctx), 'offline');
+  ctx.navigator.onLine = true;
+  vm.runInContext("wjNetSync('online')", ctx);
+  assert.equal(stateLoads, 0, 'editing input defers reconnect refresh');
+  assert.match(doc.getElementById('wj-net-banner').innerHTML, /연결이 돌아왔어요\. 입력을 마치면 최신 상태로 새로 고쳐 드릴게요\./, 'FA3 deferred copy');
+  assert.ok(listeners.has('focusout'), 'persistent focusout listener armed');
+
+  // FA1 경로 1: 같은 폼 다음 칸(fieldB)으로 이동 중(activeElement가 순간 body여도 relatedTarget이 fieldB) → 새로고침 금지 · 리스너 유지
+  doc.activeElement = { tagName: 'BODY' };
+  listeners.get('focusout')({ relatedTarget: fieldB });
+  while (microtasks.length) microtasks.shift()();
+  assert.equal(stateLoads, 0, 'moving between form fields never triggers refresh');
+  assert.ok(listeners.has('focusout'), 'listener stays armed after field-to-field focusout');
+
+  // FA1 경로 2: 브라우저 창·탭 전환(relatedTarget=null, activeElement는 여전히 fieldB) → 새로고침 금지 · 리스너 유지
+  doc.activeElement = fieldB;
+  listeners.get('focusout')({ relatedTarget: null });
+  while (microtasks.length) microtasks.shift()();
+  assert.equal(stateLoads, 0, 'window/tab switch keeping activeElement never triggers refresh');
+  assert.ok(listeners.has('focusout'), 'listener is NOT consumed on tab switch');
+
+  // FA1 경로 3: 입력 칸 바깥으로 초점이 완전히 빠져나감 → 1회 새로고침 후 리스너 해제
+  doc.activeElement = { tagName: 'BODY' };
+  listeners.get('focusout')({ relatedTarget: null });
+  while (microtasks.length) microtasks.shift()();
+  assert.equal(stateLoads, 1, 'refreshes once after completely leaving editable fields');
+  assert.equal(crmCustLoads, 1, 'retries failed CRM customers on reconnect');
+  assert.equal(crmRemLoads, 1, 'retries failed CRM reminders on reconnect');
+  assert.ok(!listeners.has('focusout'), 'listener cleaned up after refresh runs');
+
+  // F5: CRM AI 도우미 단추가 실행 중 직접 aria-busy="true"를 달고 끝나면 해제한다
+  const crmSrc = read('./public/crm-hub.js');
+  assert.match(crmSrc, /assistBusyKey:\s*''/);
+  assert.match(crmSrc, /aria-busy="true"/);
+  assert.match(crmSrc, /removeAttribute\?\.\('aria-busy'\)/);
 });

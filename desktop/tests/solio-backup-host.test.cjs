@@ -291,3 +291,22 @@ test('a host that writes busy and ends is busy even when exit comes before its l
   assert.equal(changes.includes('busy'), true, JSON.stringify(changes));
   h.bye();
 });
+
+test('Fable solio-unified-update-v4-20261207 F5: an updater child that never finishes ends at timeoutMs, as an error without 「installing」 and as installing after it', async () => {
+  const { EventEmitter } = require('node:events');
+  const stuck = lines => () => {
+    const proc = new EventEmitter();
+    proc.stdout = new EventEmitter();
+    // 줄은 보내지만 끝내지 않는다(close가 오지 않는다)
+    setImmediate(() => { for (const l of lines) proc.stdout.emit('data', l + '\n'); });
+    return proc;
+  };
+  const started = Date.now();
+  assert.deepEqual(await H.runUpdateInstall({ spawn: stuck([]), executable: EXE, timeoutMs: 30 }), { outcome: 'error', code: 'UPDATE_TIMEOUT', version: null });
+  assert.deepEqual(await H.runUpdateInstall({ spawn: stuck(['{"ok":true,"installing":"0.8.1"}']), executable: EXE, timeoutMs: 30 }), { outcome: 'installing', code: null, version: '0.8.1' });
+  assert.ok(Date.now() - started < 5000, 'ends at the short timeout');
+  // 가짜 타이머로도 같다: 정해진 시간이 그 타이머에 넘어간다
+  const timers = { set: [], setTimeout(fn, ms) { this.set.push(ms); const t = { fn }; setImmediate(() => setImmediate(() => fn())); return t; }, clearTimeout() {} };
+  assert.deepEqual(await H.runUpdateInstall({ spawn: stuck([]), executable: EXE, timers }), { outcome: 'error', code: 'UPDATE_TIMEOUT', version: null });
+  assert.deepEqual(timers.set, [30 * 60000], 'the default limit is 30 minutes');
+});

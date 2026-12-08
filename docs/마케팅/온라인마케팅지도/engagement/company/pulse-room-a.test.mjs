@@ -10,7 +10,7 @@ const {emptyAnswers}=await import('./public/pulse-app/request-data.mjs');
 const {roomModel}=await import('./public/pulse-app/room-view.mjs');
 const {roomRail,roomHead,roomView,briefView,exampleHead}=await import('./public/pulse-app/film-views.mjs');
 const {header,headerCrumb,projectView,headMore,roomBriefView}=await import('./public/pulse-app/views.mjs');
-const {CASTING_MODELS}=await import('./public/pulse-app/casting-catalog.mjs');
+const {rosterWith}=await import('./public/pulse-app/casting-catalog.mjs');
 const read=name=>readFileSync(new URL('./public/pulse-app/'+name,import.meta.url),'utf8');
 
 const at=n=>new Date(Date.UTC(2026,10,20,3,n)).toISOString();
@@ -165,7 +165,8 @@ test('the stage follows the table for every state: preview first, then the state
   // 모델 제안: 모든 모델의 복도(가운데는 제안 모델), 누르면 가운데로 온다는 안내.
   const proposed=project({r:{status:'confirmed',modelProposal:{modelId:'M06',status:'open',note:'',at:at(2)}}});
   const model=room(proposed);assert.equal(stageOf(model).kind,'models');
-  for(const {id} of CASTING_MODELS)assert.ok(model.includes(`data-hall-id="${id}"`),id);
+  for(const {id} of rosterWith('M06'))assert.ok(model.includes(`data-hall-id="${id}"`),id);
+  assert.ok(!model.includes('data-hall-id="M01"'),'retired models stay out of the proposal corridor');
   assert.match(model,/data-hall-key="models:M06:[^"]+" role="group" aria-label="모델 고르기"/);assert.match(model,/<p class="sx-small sx-room-hint">사진을 누르면 그 모델이 가운데로 와요<\/p>/);
   assert.equal(stageOf(room(proposed,{film:{src:'/pulse/api/media/v1',label:'1차 시안'}})).kind,'models','the proposal turn keeps the corridor');
   // 사진 상품의 결제: 확인한 첫 장.

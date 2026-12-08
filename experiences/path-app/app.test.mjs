@@ -161,7 +161,7 @@ function fixture() {
   }, '2026-11-09T10:01:00.000Z');
 }
 
-async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null } = {}) {
+async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null, vrLocalStorage = null } = {}) {
   const initial = raw ?? JSON.stringify(legacy ? fixture() : { ...createPathDocument('ko'), state: fixture() });
   const originalKey = legacy ? LEGACY_KEY : GUEST_KEY;
   const records = new Map([[originalKey, initial]]);
@@ -270,6 +270,7 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
     document,
     navigator: { language: 'ko' },
     sessionStorage: storage,
+    ...(vrLocalStorage ? { localStorage: vrLocalStorage } : {}),
     URL: TestURL, Blob,
     confirm: message => { confirmations.push(message); if (confirmHook) confirmHook(); return confirmation; },
     setTimeout: (callback, delay = 0) => { if (delay === 30) callback(); else timers.push({ callback, delay }); return timers.length; },
@@ -567,8 +568,8 @@ test('대학 탭: 목록에서 자세히, 내 조건에서 넣은 값이 결과�
   assert.equal(app.root.querySelector('button[data-page="univ"]').getAttribute('aria-current'), 'page');
   assert.equal(app.root.querySelectorAll('button[data-action="univOpen"]').length, 3);
   assert.match(pageText(app), /성적과 한국어를 넣으면 맞는 과정을 세어 줘요/);
-  assert.equal(app.root.querySelectorAll('img').every(img => /^\.\/assets\/(?:univ-[abc]|jelly-study)\.webp$/.test(img.getAttribute('src')) && img.getAttribute('width') && img.getAttribute('height')), true);
-  assert.equal(app.root.querySelector('img.jb-jelly').getAttribute('alt'), '', '숫자 판의 젤리 비행기는 꾸밈 그림이다');
+  assert.equal(app.root.querySelectorAll('img').every(img => /^\.\/assets\/univ-[abc]\.webp$/.test(img.getAttribute('src')) && img.getAttribute('width') && img.getAttribute('height')), true);
+  assert.equal(app.root.querySelector('img.jb-jelly'), null, '시안 A: 숫자 판의 젤리 비행기 스티커를 걷어 냈다');
 
   app.click('nav', '[data-page="cond"]');
   assert.match(app.root.querySelector('h1').textContent, /내 조건/);
@@ -689,7 +690,7 @@ test('실제 과정이 있으면 공개판에도 대학 탭이 나오고 예시�
     assert.equal(app.root.querySelectorAll('button[data-action="univOpen"]').length, 1);
     assert.match(pageText(app), /대학 공개 모집 요강/);
     assert.doesNotMatch(pageText(app), /예시대학 [ABC]|예시 과정/);
-    assert.equal(app.root.querySelectorAll('img').filter(img => img.getAttribute('src') !== './assets/jelly-study.webp').length, 0, '실제 대학에는 지어낸 건물 그림이 없다(숫자 판의 꾸밈 젤리만 있다)');
+    assert.equal(app.root.querySelectorAll('img').length, 0, '실제 대학에는 지어낸 건물 그림이 없다(히어로 실사 그림은 오늘 · 첫 실행 무대에만 있다)');
     app.click('univOpen', '[data-id="test-ug"]');
     assert.match(app.root.querySelector('h1').textContent, /시험대학교/);
     assert.match(pageText(app), /시험대학교 모집 요강/);
@@ -2208,4 +2209,42 @@ test('일자리 사다리: 연 탭으로 돌아가고 활성 탭도 그 탭이�
   assert.doesNotMatch(app.root.querySelector('#cl-paper').textContent, /희망 분야/);
   sel.value = 'tech-e71'; app.event('change', sel);
   assert.match(app.root.querySelector('#cl-paper').textContent, /E-7-1/);
+});
+
+test('실사 VR 6카드, 5곳 통계, 브라우저 로컬 완주 도장 표시(서버 전송 없음), 영어 ?lang=en 링크 전파', async t => {
+  const vrStore = {
+    getItem(key) {
+      return key === 'synk-path-vr-stamps'
+        ? JSON.stringify({ hotel: { doneAt: '2026-12-08' }, cafe: { doneAt: '2026-12-08' } })
+        : null;
+    },
+    setItem() { throw new Error('path-app must never write vr localStorage'); }
+  };
+  const app = await boot(t, { vrLocalStorage: vrStore });
+  const cards = app.root.querySelectorAll('.vr-card');
+  assert.equal(cards.length, 6);
+  assert.equal(app.root.querySelectorAll('.vr-done').length, 2);
+  assert.match(app.root.querySelector('.vr-progress-count').textContent, /2 \/ 5/);
+  const lobbyLinks = app.root.querySelector('.vr-more').querySelectorAll('a').map(a => a.getAttribute('href'));
+  assert.ok(lobbyLinks.includes('https://synk.im/path/vr/'));
+  assert.ok(lobbyLinks.includes('https://synk.im/path/vr/#phrasebook'));
+
+  app.click('setLang', '[data-id="en"]');
+  assert.match(app.root.querySelector('.vr-progress-count').textContent, /2 \/ 5/);
+  const enLobbyLinks = app.root.querySelector('.vr-more').querySelectorAll('a').map(a => a.getAttribute('href'));
+  assert.ok(enLobbyLinks.includes('https://synk.im/path/vr/?lang=en'));
+  assert.ok(enLobbyLinks.includes('https://synk.im/path/vr/?lang=en#phrasebook'));
+  const enCardLinks = app.root.querySelector('.vr-grid').querySelectorAll('a').map(a => a.getAttribute('href'));
+  assert.ok(enCardLinks.includes('https://synk.im/path/cafe/?lang=en'));
+  assert.ok(enCardLinks.includes('https://synk.im/path/interview/study/'));
+
+  const landing = await boot(t, { raw: JSON.stringify(createPathDocument('ko')), vrLocalStorage: vrStore });
+  assert.match(landing.root.querySelector('.cine-stats').textContent, /5곳/);
+  landing.click('setLang', '[data-id="en"]');
+  assert.match(landing.root.querySelector('.cine-stats').textContent, /5 sites/);
+
+  const blocked = await boot(t, { vrLocalStorage: { getItem() { throw new Error('blocked'); } } });
+  assert.equal(blocked.root.querySelectorAll('.vr-card').length, 6);
+  assert.equal(blocked.root.querySelectorAll('.vr-done').length, 0);
+  assert.match(blocked.root.querySelector('.vr-progress-count').textContent, /0 \/ 5/);
 });

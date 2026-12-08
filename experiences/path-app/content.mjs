@@ -148,7 +148,7 @@ export const OFFICIAL_LINKS = [
     summary: { ko: '한국 유학 공식 안내 사이트입니다. 세부 조건은 원문에서 직접 확인하세요.', en: 'Official guide to studying in Korea. Check details on the original site.' },
     source: 'official',
     url: 'https://www.studyinkorea.go.kr/',
-    checkedAt: '2026-12-07',
+    checkedAt: '2026-12-08',
     summaryOnly: true
   },
   {
@@ -158,7 +158,7 @@ export const OFFICIAL_LINKS = [
     summary: { ko: '고용·채용 관련 공공 서비스입니다. PATH와 연동되어 있지 않습니다.', en: 'Public employment service. Not connected to PATH.' },
     source: 'official',
     url: 'https://www.work24.go.kr/',
-    checkedAt: '2026-12-07',
+    checkedAt: '2026-12-08',
     summaryOnly: true
   },
   {
@@ -168,12 +168,68 @@ export const OFFICIAL_LINKS = [
     summary: { ko: '외국인 체류 관련 공공 안내입니다. 본인 상황은 원문과 공식 문의로 확인하세요.', en: 'Public information on stay in Korea for foreign nationals. Confirm your case via the original source and official inquiry.' },
     source: 'official',
     url: 'https://www.hikorea.go.kr/',
-    checkedAt: '2026-12-07',
+    checkedAt: '2026-12-08',
     summaryOnly: true
   }
 ];
 
+// 완성된 PATH 실사 체험과 별도 페이지 목록. 모두 별도 페이지이고 이 앱의 저장 내용과 분리된다.
+const SEPARATE = { ko: '별도 페이지에서 열립니다. 이 앱의 저장 내용과 분리됩니다.', en: 'Opens as a separate page. Kept apart from this app’s saved data.' };
 export const EXISTING_TOOLS = [
+  {
+    id: 'vr-hub',
+    title: { ko: '일터 실사 VR 로비와 표현 수첩', en: 'Live VR workplace lobby and phrasebook' },
+    summary: { ko: '다섯 실사 일터와 요양보호사 면접 연습, 체험 장면 음성 표현 수첩을 한곳에서 엽니다.', en: 'Open all five live-action workplaces, care interview practice and the scene-voiced phrasebook in one lobby.' },
+    url: 'https://synk.im/path/vr/'
+  },
+  {
+    id: 'workday-vr',
+    title: { ko: '호텔 프런트 실사 VR', en: 'Hotel front desk live VR' },
+    summary: { ko: '5성급 서울 호텔 로비에서 손님 세 분을 직접 말로 응대합니다.', en: 'Greet three guests by voice in the lobby of a five-star Seoul hotel.' },
+    url: 'https://synk.im/path/workday/'
+  },
+  {
+    id: 'trade-vr',
+    title: { ko: '해외영업과 무역 실사 VR', en: 'Overseas sales and trade live VR' },
+    summary: { ko: '서울 강남 무역 사무실에서 바이어 응대와 발주 상황을 체험합니다.', en: 'Handle buyers and purchase orders in a trading office in Gangnam, Seoul.' },
+    url: 'https://synk.im/path/trade/'
+  },
+  {
+    id: 'medical-vr',
+    title: { ko: '의료 코디네이터 실사 VR', en: 'Medical coordinator live VR' },
+    summary: { ko: '서울 강남 국제진료실에서 외국인 환자 접수와 차트 확인, 통역 연결을 체험합니다.', en: 'Check in international patients, confirm charts and coordinate interpretation at a Gangnam clinic.' },
+    url: 'https://synk.im/path/medical/'
+  },
+  {
+    id: 'kbeauty-vr',
+    title: { ko: 'K-뷰티 어드바이저 실사 VR', en: 'K-Beauty advisor live VR' },
+    summary: { ko: '서울 성수 플래그십 스토어에서 피부 성분 상담과 면세 처리를 직접 말로 응대합니다.', en: 'Consult on skincare ingredients and handle tax-free checkout in a Seongsu flagship store.' },
+    url: 'https://synk.im/path/kbeauty/'
+  },
+  {
+    id: 'cafe-vr',
+    title: { ko: '카페 바리스타 실사 VR', en: 'Cafe barista live VR' },
+    summary: { ko: '서울 연남동 스페셜티 로스터리에서 알레르기 확인과 원두 주문을 말로 응대합니다.', en: 'Handle milk allergy swaps, missing order recovery and coffee bean orders at a Yeonnam-dong roastery.' },
+    url: 'https://synk.im/path/cafe/'
+  },
+  {
+    id: 'interview-study',
+    title: { ko: '대학 입학 면접 연습', en: 'University admission interview practice' },
+    summary: { ko: '실제 입학 면접 질문 여섯 가지를 면접관 앞에서 미리 연습합니다.', en: 'Rehearse six real admission interview questions in front of interviewers.' },
+    url: 'https://synk.im/path/interview/study/'
+  },
+  {
+    id: 'study-check',
+    title: { ko: '60초 유학 자격과 비용 확인', en: 'Check eligibility and costs in 60 seconds' },
+    summary: SEPARATE,
+    url: 'https://synk.im/study-abroad/check/'
+  },
+  {
+    id: 'reserve',
+    title: { ko: '2027년 2월 정식 출시 사전예약', en: 'Pre-register for the February 2027 launch' },
+    summary: SEPARATE,
+    url: 'https://synk.im/reserve/path/'
+  },
   {
     id: 'travel',
     title: { ko: 'SYNK 여행 체험', en: 'SYNK travel experience' },
@@ -187,3 +243,75 @@ export const EXISTING_TOOLS = [
     url: 'https://synk.im/path/interview/film/rehearsal.html'
   }
 ];
+
+/** 시안 A 시네마 스테이지의 실사 장면 7종(히어로 4종 + 체험 카드 6종). 그림은 UI_IMAGES에만 있고 대학 과정 그림과 섞지 않는다. */
+export const PATH_SCENES = [
+  {
+    id: 'hotel', stampId: 'hotel', langParam: true, hero: true, img: './assets/hotel-vr.webp', w: 1920, h: 1080, url: 'https://synk.im/path/workday/', card: true,
+    title: { ko: '호텔 프런트 실사 VR', en: 'Hotel front desk live VR' },
+    place: { ko: '서울 호텔 로비', en: 'Seoul hotel lobby' },
+    desc: { ko: '5성급 서울 호텔 로비에서 손님 세 분을 직접 말로 응대합니다.', en: 'Greet three guests by voice in the lobby of a five-star Seoul hotel.' },
+    tags: [{ ko: '실사 16편', en: '16 live clips' }, { ko: '음성 발화', en: 'Voice' }],
+    cta: { ko: '호텔 프런트 실사 VR 체험', en: 'Try hotel front desk VR' }
+  },
+  {
+    id: 'trade', stampId: 'trade', langParam: true, hero: true, img: './assets/trade-vr.webp', w: 1920, h: 1080, url: 'https://synk.im/path/trade/', card: true,
+    title: { ko: '해외영업과 무역 실사 VR', en: 'Overseas sales and trade live VR' },
+    place: { ko: '강남 무역 사무실', en: 'Gangnam trading office' },
+    desc: { ko: '서울 강남 무역 사무실에서 바이어 응대와 발주 상황을 체험합니다.', en: 'Handle buyers and purchase orders in a trading office in Gangnam, Seoul.' },
+    tags: [{ ko: '실사 16편', en: '16 live clips' }, { ko: '음성 발화', en: 'Voice' }],
+    cta: { ko: '해외영업 무역 실사 VR 체험', en: 'Try overseas sales and trade VR' }
+  },
+  {
+    id: 'medical', stampId: 'medical', langParam: true, hero: false, img: './assets/medical-vr.webp', w: 1920, h: 1080, url: 'https://synk.im/path/medical/', card: true,
+    title: { ko: '의료 코디네이터 실사 VR', en: 'Medical coordinator live VR' },
+    place: { ko: '강남 국제진료실', en: 'Gangnam international clinic' },
+    desc: { ko: '서울 강남 국제진료실에서 외국인 환자 접수와 차트 확인, 통역 연결을 체험합니다.', en: 'Verify charts, calm upset patients and arrange interpretation at a Gangnam clinic.' },
+    tags: [{ ko: '실사 16편', en: '16 live clips' }, { ko: '음성 발화', en: 'Voice' }],
+    cta: { ko: '의료 코디네이터 실사 VR 체험', en: 'Try medical coordinator VR' }
+  },
+  {
+    id: 'kbeauty', stampId: 'kbeauty', langParam: true, hero: false, img: './assets/kbeauty-vr.webp', w: 1920, h: 1080, url: 'https://synk.im/path/kbeauty/', card: true,
+    title: { ko: 'K-뷰티 어드바이저 실사 VR', en: 'K-Beauty advisor live VR' },
+    place: { ko: '성수 플래그십 스토어', en: 'Seongsu flagship store' },
+    desc: { ko: '서울 성수 플래그십 스토어에서 민감성 피부 상담과 면세 처리를 직접 말로 응대합니다.', en: 'Handle sensitive-skin ingredient checks and tax-free checkout in Seongsu.' },
+    tags: [{ ko: '실사 16편', en: '16 live clips' }, { ko: '음성 발화', en: 'Voice' }],
+    cta: { ko: 'K-뷰티 어드바이저 실사 VR 체험', en: 'Try K-Beauty advisor VR' }
+  },
+  {
+    id: 'cafe', stampId: 'cafe', langParam: true, hero: false, img: './assets/cafe-vr.webp', w: 1920, h: 1080, url: 'https://synk.im/path/cafe/', card: true,
+    title: { ko: '카페 바리스타 실사 VR', en: 'Cafe barista live VR' },
+    place: { ko: '연남동 스페셜티 로스터리', en: 'Yeonnam specialty roastery' },
+    desc: { ko: '서울 연남동 카페에서 우유 알레르기 변경과 누락 주문 대처, 원두 포장을 체험합니다.', en: 'Handle oat-milk allergy swaps, missing orders and bean pickups at a Seoul roastery.' },
+    tags: [{ ko: '실사 16편', en: '16 live clips' }, { ko: '음성 발화', en: 'Voice' }],
+    cta: { ko: '카페 바리스타 실사 VR 체험', en: 'Try cafe barista VR' }
+  },
+  {
+    id: 'interview', stampId: null, langParam: false, hero: true, img: './assets/interview-study.webp', w: 1280, h: 960, url: 'https://synk.im/path/interview/study/', card: true,
+    title: { ko: '대학 입학 면접 연습', en: 'University admission interview practice' },
+    place: { ko: '대학 면접실', en: 'University interview room' },
+    desc: { ko: '실제 입학 면접 질문 여섯 가지를 면접관 앞에서 미리 연습합니다.', en: 'Rehearse six real admission interview questions in front of interviewers.' },
+    tags: [{ ko: '학부 면접', en: 'Undergraduate' }, { ko: '바로 시작', en: 'Start now' }],
+    cta: { ko: '대학 입학 면접 연습', en: 'Practice a university interview' }
+  },
+  {
+    id: 'campus', stampId: null, langParam: false, hero: true, img: './assets/campus-hero.webp', w: 960, h: 640, url: 'https://synk.im/study-abroad/check/', card: false,
+    title: { ko: '한국 캠퍼스', en: 'Korean campus' },
+    place: { ko: '한국 유학 준비', en: 'Preparing to study in Korea' },
+    desc: { ko: '', en: '' },
+    tags: [],
+    cta: { ko: '60초 유학 자격과 비용 확인', en: 'Check eligibility and costs in 60 seconds' }
+  }
+];
+/** 목표 트랙마다 먼저 세울 장면(첫째가 기본, 둘째는 같은 트랙의 다음 장면). */
+export const GOAL_SCENES = { study: ['campus', 'interview'], student: ['interview', 'campus'], job: ['hotel', 'trade'] };
+/** 확정 문구표의 목표 트랙 이름과 부제(기존 study · student · job 대응). */
+export const TRACK_TEXT = {
+  study: { name: { ko: '한국 유학 준비', en: 'Preparing to study in Korea' }, sub: { ko: '대학 비교, 원서 서류, 입학 면접', en: 'University comparison, application documents, admission interview' } },
+  student: { name: { ko: '한국 유학 생활', en: 'Student life in Korea' }, sub: { ko: '입국 90일 정착, 체류 일정, 시간제 취업', en: 'First 90 days, stay schedule, part-time work' } },
+  job: { name: { ko: '한국 취업 준비', en: 'Preparing to work in Korea' }, sub: { ko: '실사 일터 체험, 실시간 공고, 비자 조건', en: 'Live workplace VR, live postings, visa requirements' } }
+};
+export const RESERVE_URL = 'https://synk.im/reserve/path/';
+export const STUDY_CHECK_URL = 'https://synk.im/study-abroad/check/';
+export const VR_HUB_URL = 'https://synk.im/path/vr/';
+export const VR_PHRASEBOOK_URL = 'https://synk.im/path/vr/#phrasebook';

@@ -10865,11 +10865,11 @@
   {
    "source": "world-strings",
    "key": "opening.concert.alt",
-   "mnHash": "ceba6910fd",
-   "batch": "mn-check-20261102-concert/concert-03.txt",
+   "mnHash": "8b34ecef1b",
+   "batch": "mn-check-20261208-noletter/noletter-02.txt",
    "grammar": "정상",
    "spelling": [],
-   "status": "세 겹 깨끗 · 1·2차 「어색」(속격 겹침 · 잇는 동사 없음) 뒤 두 문장으로 고친 판, 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude가 확인"
+   "status": "세 겹 깨끗 · 12-08 글자 없는 새 타이틀 사진(PULSE OPALIN 네 명)에 맞춰 카본이 새로 쓴 판, 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude가 확인"
   },
   {
    "source": "world-strings",

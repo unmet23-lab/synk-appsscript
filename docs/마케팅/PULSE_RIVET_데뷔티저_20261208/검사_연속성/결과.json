@@ -1,0 +1,77 @@
+{
+  "schema": "synk-motion-color-gate/v1",
+  "video": "video.mp4",
+  "videoSha256": "b9c13c07fdf74cd7a915296cb204fc6f3fe40a7a949131edbc4ee6107771bca8",
+  "durationSec": 19.958,
+  "fps": 8.0,
+  "sourceFps": 24.0,
+  "flickerFps": 24.0,
+  "analysisSize": [
+    50,
+    90
+  ],
+  "engine": "cv2-farneback",
+  "hasAudio": true,
+  "cuts": [
+    {
+      "id": "c1",
+      "startSec": 0.0,
+      "endSec": 4.708,
+      "source": "auto"
+    },
+    {
+      "id": "c2",
+      "startSec": 4.708,
+      "endSec": 9.708,
+      "source": "auto"
+    },
+    {
+      "id": "c3",
+      "startSec": 9.708,
+      "endSec": 13.625,
+      "source": "auto"
+    },
+    {
+      "id": "c4",
+      "startSec": 13.625,
+      "endSec": 16.667,
+      "source": "auto"
+    },
+    {
+      "id": "c5",
+      "startSec": 16.667,
+      "endSec": 19.958,
+      "source": "auto"
+    }
+  ],
+  "suspectMotion": [
+    {
+      "type": "direction_reversal",
+      "startSec": 14.875,
+      "endSec": 15.875,
+      "cutId": "c4",
+      "severity": "P1",
+      "metric": {
+        "beforeDx": -0.65,
+        "afterDx": 0.248,
+        "unit": "px/frame@50w·8fps"
+      },
+      "reason": "한 컷 안에서 지배적 수평 이동이 왼쪽 → 오른쪽 방향으로 뒤집힘"
+    }
+  ],
+  "suspectFlicker": [],
+  "suspectColorJumps": [],
+  "summary": {
+    "motionCount": 1,
+    "flickerCount": 0,
+    "colorJumpCount": 0,
+    "pass": false,
+    "focusWindows": [
+      {
+        "startSec": 14.375,
+        "endSec": 16.375,
+        "reason": "direction_reversal"
+      }
+    ]
+  }
+}

@@ -5,12 +5,17 @@
 // 칸 머리의 「수집 상태」 한 줄은 요약에 실린 수집 서버 소식 문서(summary.status)에서 그 칸 일들의 오늘 회차를 읽는다.
 // 카드의 칸을 다른 이름으로 나눠 보인다: 「가져올 것」(take, 조사관 의견) · 「직접 읽은 값」 또는 「사실과 근거」(facts) · 「README에 적힌 것」(readme).
 // skipping: 「안 씀」을 눌러 까닭을 고르는 중인 카드(까닭을 고르면 판단과 메모를 한 번에 보낸다)
-const collected={userId:null,summary:null,views:{},section:'contest',view:'new',loading:false,queued:false,error:'',busy:new Set(),request:0,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:'',notes:new Set(),drafts:new Map(),skipping:new Set(),stash:new Map()};
+const collected={userId:null,summary:null,views:{},section:'contest',view:'new',loading:false,queued:false,error:'',busy:new Set(),request:0,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:'',notes:new Set(),drafts:new Map(),skipping:new Set(),stash:new Map(),contestMap:null,contestMapLoading:false,contestMapError:'',mapFilter:'rec',design:collectedDesignFresh(),modalPainted:''};
 const COLLECTED_SECTIONS=[['contest','공모전과 지원사업'],['content','콘텐츠 소재'],['info','정보'],['benchmark','벤치마킹'],['design','디자인 참고'],['opensource','오픈소스와 도구']];
 // PC가 사흘마다 올리는 칸(설계 6-8 「한 칸은 한 곳만 올린다」). 나머지 넷은 수집 서버가 올린다.
 const COLLECTED_PC_SECTIONS=['design','opensource'];
 const COLLECTED_STATUSES=['써 볼 것','써 봄','보류','안 씀'];
 const COLLECTED_VIEWS=[['new','새로 들어옴'],['decided','판단함'],['filtered','걸러짐'],['expired','지남']];
+// 공모전 칸에만 있는 다섯째 보기(2026-12-07): 자동화 서버가 올린 공모 지도. 기본 보기는 그대로 새로 들어옴이다.
+const COLLECTED_MAP_VIEW=['map','공모 지도'];
+const COLLECTED_MAP_FILTERS=[['rec','추천과 임박'],['ai','AI 영상'],['shift','SHIFT · AI'],['all','전체']];
+// 진행 현황 요약 다섯(지도 summary의 열쇠 → 화면 이름)
+const COLLECTED_MAP_PROGRESS=[['prep','준비 중'],['wait','결과 기다림'],['win','선정'],['end','끝남'],['overdue','결과 확인 필요']];
 const COLLECTED_EMPTY={new:'새로 들어온 카드가 없어요.',decided:'아직 판단한 카드가 없어요.',filtered:'걸러진 카드가 없어요.',expired:'마감이 지난 카드가 없어요.'};
 // 「안 씀」의 까닭 단추. 누른 글이 그대로 판단 메모가 되고, 수집 서버가 받아 다음 판정에 쓴다(설계 6-12).
 const COLLECTED_SKIP_REASONS=['자격 안 됨','이 출처 빼기','이 주제 빼기'];
@@ -36,8 +41,9 @@ const COLLECTED_KST_MS=9*3600000;
 function collectedIdentity(){
   const id=state.user?.id||null;
   if(collected.userId===id)return;
-  Object.assign(collected,{userId:id,summary:null,views:{},view:'new',loading:false,queued:false,error:'',request:collected.request+1,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:''});
+  Object.assign(collected,{userId:id,summary:null,views:{},view:'new',contestMap:null,contestMapLoading:false,contestMapError:'',mapFilter:'rec',loading:false,queued:false,error:'',request:collected.request+1,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:''});
   collected.busy=new Set();collected.notes=new Set();collected.drafts=new Map();collected.skipping=new Set();collected.stash=new Map();
+  collected.design=collectedDesignFresh();collected.modalPainted='';
 }
 function collectedAllowed(){return Boolean(state.user)&&isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode());}
 function collectedSafeUrl(value){try{const url=new URL(String(value||''));return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password?url.href:'';}catch{return '';}}
@@ -74,24 +80,48 @@ async function collectedLoad({quiet=false}={}){
   if(!collectedAllowed())return;
   if(quiet&&typeof synkCompanyReadsWaitForFocus==='function'&&synkCompanyReadsWaitForFocus())return;
   const request=++collected.request,user=collected.userId,section=collected.section,wantView=collectedViewActive(),order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
+  // 공모 지도 보기면 지도도 함께 읽는다. 지도를 못 읽어도 칸 자료는 그대로 보인다(지도 오류는 지도 자리에만).
+  const wantMap=wantView&&collectedMapActive();
   collected.loading=true;collected.triedAt=Date.now();if(!quiet)collected.error='';
+  collected.contestMapLoading=wantMap;
+  if(wantMap&&!quiet)collected.contestMapError='';
   collectedPaint();
+  const applyMap=mapped=>{
+    if(request!==collected.request||user!==collected.userId)return;
+    if(mapped?.map){collected.contestMap=mapped.map;collected.contestMapError='';}
+    else if(mapped?.error&&(!quiet||!collected.contestMap))collected.contestMapError=mapped.error.message||'공모 지도를 불러오지 못했어요.';
+    collected.contestMapLoading=false;collectedPaint();
+  };
+  const mapRead=wantMap?api('/api/collected/contest-map').then(map=>({map}),error=>({error})).then(applyMap):Promise.resolve();
+  // 디자인 참고 칸에서만 공동 템플릿 원장을 함께 읽는다(나머지 다섯 칸은 요청이 그대로다). 원장을 못 읽어도 수집 카드는 보인다.
+  const wantDesign=wantView&&section==='design';
+  if(wantDesign){collected.design.loading=true;if(!quiet)collected.design.error='';}
+  const applyDesign=read=>{
+    if(request!==collected.request||user!==collected.userId)return;
+    if(read?.data){collected.design.curation=read.data;collected.design.error='';collectedDesignPrune();}
+    else if(read?.error&&(!quiet||!collected.design.curation))collected.design.error=read.error.message||COLLECTED_DESIGN_TEXT.readFailed;
+    collected.design.loading=false;
+  };
+  const designRead=wantDesign?api('/api/collected/design/curation').then(data=>({data}),error=>({error})).then(applyDesign):Promise.resolve();
   try{
     const [summary,view]=await Promise.all([api('/api/collected'),wantView?api('/api/collected/'+encodeURIComponent(section)):Promise.resolve(null)]);
     if(request!==collected.request||user!==collected.userId)return;
     collected.summary=summary;if(view){collected.views[section]=view;collectedPruneNotes(section,view);}
     collected.error='';collected.loadedAt=Date.now();collected.badgeOrder=order;collected.readFailed=false;
+    collectedPaint();
   }catch(error){
     if(request!==collected.request||user!==collected.userId)return;
     // 조용한 읽기의 실패는 오류로 굳히지 않는다. 받은 것이 없는 채로 이 화면을 보고 있을 때만 오류를 보인다.
     if(!quiet||!collected.views[section]&&collectedViewActive())collected.error=error.message||'수집 자료를 불러오지 못했어요.';
     else collected.readFailed=true;
-  }finally{
-    if(request===collected.request){
-      collected.loading=false;collectedPaint();
-      // 메뉴 수가 요약만 읽는 사이에 이 화면을 열었으면 칸 자료가 아직 없다 — 기다리지 않고 한 번 더 읽는다(Fable collected-screen F1)
-      if(!wantView&&collectedViewActive()&&!collected.views[collected.section]&&!collected.error&&!collected.queued&&user===collected.userId){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad();});}
-    }
+    collectedPaint();
+  }
+  await mapRead;await designRead;
+  if(request===collected.request){
+    // 앞선 디자인 원장 요청이 뒤 요청에 밀려 버려져도 읽는 중 표시가 남지 않게 함께 푼다(카본 B1 · Fable CB1)
+    collected.loading=false;collected.contestMapLoading=false;collected.design.loading=false;collectedPaint();
+    // 메뉴 수가 요약만 읽는 사이에 이 화면을 열었으면 칸 자료가 아직 없다 — 기다리지 않고 한 번 더 읽는다(Fable collected-screen F1)
+    if(!wantView&&collectedViewActive()&&!collected.views[collected.section]&&!collected.error&&!collected.queued&&user===collected.userId){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad();});}
   }
 }
 // 판에서 빠진 줄의 메모 칸 · 초안은 지운다 — 닫을 단추가 없는 메모 칸이 주기 읽기를 붙잡지 않게(Fable collected-screen F5)
@@ -208,7 +238,9 @@ function collectedSorted(rows,section){
     return newest(a,b);
   });
 }
-function collectedShown(rows){return collectedSorted(rows.filter(row=>collectedViewOf(row)===collected.view),collected.section);}
+function collectedShown(rows){return collectedSorted(collectedBoardRows(rows).filter(row=>collectedViewOf(row)===collected.view),collected.section);}
+// 디자인 참고 칸에서 삭제(재수집 차단)한 줄은 수집 보기 넷에 보이지 않는다. 다른 칸의 줄은 그대로다.
+function collectedBoardRows(rows){return collected.section==='design'?rows.filter(row=>row.deleted!==true):rows;}
 
 // 칸 머리의 「수집 상태」: 수집 서버가 맡은 칸(소식 문서의 일이나 올릴 판에 그 칸이 있음)에서만 보인다.
 function collectedServerCovers(status,section){return (status?.jobs||[]).some(job=>job.section===section)||Object.hasOwn(status?.outbox||{},section);}
@@ -362,6 +394,7 @@ function collectedCard(row,view){
     <div class="cl-card-body">${collectedTake(row)}${collectedFacts(row)}${collectedReadme(row)}</div>
     ${collectedTrail(row)}
     ${collectedDecision(row,view)}
+    ${collected.section==='design'?collectedDesignRowBar(row):''}
   </article>`;
 }
 function collectedTabs(){
@@ -376,23 +409,783 @@ function collectedBody(){
   }
   const pc=COLLECTED_PC_SECTIONS.includes(collected.section);
   const runs=collectedRuns(collected.section);
+  if(collectedMapActive()){
+    const rows=view.rows||[],counts=Object.fromEntries(COLLECTED_VIEWS.map(([id])=>[id,rows.filter(row=>collectedViewOf(row)===id).length]));
+    const error=collected.error?`<div class="cl-inline-error" role="alert">${escape(collected.error)}</div>`:'';
+    return `${error}${runs}<div class="cl-toolbar">${collectedViewsBar(counts)}</div>${collectedMapBody()}`;
+  }
+  // 디자인 참고 칸: 머리에 솔리오 디자인부 제공 요약 줄, 큐레이션 보기 넷은 수집 판이 없어도 공동 템플릿 원장에서 그린다
+  const design=collected.section==='design'?collectedDesignTop():'';
+  if(collectedDesignViewActive()){
+    const rows=view.ready?collectedBoardRows(view.rows||[]):[];
+    const counts=Object.fromEntries(COLLECTED_VIEWS.map(([id])=>[id,rows.filter(row=>collectedViewOf(row)===id).length]));
+    const error=collected.error?`<div class="cl-inline-error" role="alert">${escape(collected.error)}</div>`:'';
+    return `${error}${runs}${design}<div class="cl-toolbar">${collectedViewsBar(counts)}</div>${collectedDesignBody()}`;
+  }
   if(!view.ready){
     const when=pc?'PC가 사흘마다 모아 이 칸에 올려요. 첫 판이 오면 여기에 보여요.':'수집 서버가 정해진 때에 모아 이 칸에 올려요. 첫 판이 오면 여기에 보여요.';
     const error=collected.error?`<div class="cl-inline-error" role="alert">${escape(collected.error)}</div>`:'';
-    return `${error}${runs}<div class="cl-state"><p><b>아직 받은 판이 없어요.</b></p><p>${when}</p></div>`;
+    const mapSwitch=collected.section==='contest'||collected.section==='design'?`<div class="cl-toolbar">${collectedViewsBar(null)}</div>`:'';
+    // 칸 판이 아직 없어도 공모 지도는 따로 올라오므로 빈 안내 아래에 지도 단추를 둔다(디자인 참고 칸은 큐레이션 보기 넷)
+    return `${error}${runs}${design}<div class="cl-state"><p><b>아직 받은 판이 없어요.</b></p><p>${when}</p></div>${mapSwitch}`;
   }
-  const rows=view.rows||[];
+  const rows=collectedBoardRows(view.rows||[]);
   const counts=Object.fromEntries(COLLECTED_VIEWS.map(([id])=>[id,rows.filter(row=>collectedViewOf(row)===id).length]));
   const shown=collectedShown(rows);
   // 수집 서버가 맡은 칸은 「수집 상태」가 끊김을 알린다. 그 밖의 칸(PC가 올리는 칸)은 나흘 넘게 판이 없으면 알린다.
   const stale=!runs&&pc&&view.receivedAt&&Date.now()-Date.parse(view.receivedAt)>COLLECTED_STALE_MS;
   const error=collected.error?`<div class="cl-inline-error" role="alert">${escape(collected.error)}</div>`:'';
   const note=collected.readFailed?'<p class="cl-stale-note">화면이 자료를 다시 읽지 못하고 있어요. 잠시 뒤 다시 읽을게요.</p>':stale?'<p class="cl-stale-note">나흘 넘게 새 판이 오지 않았어요. PC 수집이 멈췄는지 확인해 주세요.</p>':'';
-  const views=`<div class="segmented cl-views" role="group" aria-label="카드 보기">${COLLECTED_VIEWS.map(([id,label])=>`<button type="button" data-cl-action="view" data-cl-view="${id}" data-cl-key="view:${id}" aria-pressed="${collected.view===id}">${escape(label)}<span class="cl-filter-count">${counts[id]}</span></button>`).join('')}</div>`;
+  const views=collectedViewsBar(counts);
   const list=shown.length?`<div class="cl-list">${shown.map(row=>collectedCard(row,view)).join('')}</div>`:`<p class="cl-empty">${rows.length?COLLECTED_EMPTY[collected.view]:'이번 판에 들어온 카드가 없어요.'}</p>`;
-  return `${error}${runs}${note}<div class="cl-toolbar">${views}</div>${list}`;
+  return `${error}${runs}${note}${design}<div class="cl-toolbar">${views}</div>${list}`;
 }
+// 보기 고르기 줄. 공모전 칸에서만 다섯째 「공모 지도」가 붙는다. counts가 없으면(판이 아직 없음) 지도 단추만.
+function collectedViewsBar(counts){
+  const buttons=counts?COLLECTED_VIEWS.map(([id,label])=>`<button type="button" data-cl-action="view" data-cl-view="${id}" data-cl-key="view:${id}" aria-pressed="${collected.view===id}">${escape(label)}<span class="cl-filter-count">${counts[id]}</span></button>`):[];
+  if(collected.section==='contest')buttons.push(`<button type="button" data-cl-action="view" data-cl-view="${COLLECTED_MAP_VIEW[0]}" data-cl-key="view:${COLLECTED_MAP_VIEW[0]}" aria-pressed="${collected.view===COLLECTED_MAP_VIEW[0]}">${escape(COLLECTED_MAP_VIEW[1])}</button>`);
+  if(collected.section==='design'){
+    const designCounts=collectedDesignCounts();
+    buttons.push(...COLLECTED_DESIGN_VIEWS.map(([id,label])=>`<button type="button" data-cl-action="view" data-cl-view="${id}" data-cl-key="view:${id}" aria-pressed="${collected.view===id}">${escape(label)}${designCounts?`<span class="cl-filter-count">${designCounts[id]}</span>`:''}</button>`));
+  }
+  return `<div class="segmented cl-views${collected.section==='design'?' is-design':''}" role="group" aria-label="카드 보기">${buttons.join('')}</div>`;
+}
+
+// ── 공모 지도(2026-12-07) ──
+function collectedMapActive(){return collected.section==='contest'&&collected.view===COLLECTED_MAP_VIEW[0];}
+function collectedMapNumber(value){const n=Number(value);return Number.isFinite(n)?n.toLocaleString('ko-KR'):'0';}
+function collectedMapBadge(label,tone='',title=''){return `<span class="cl-map-badge${tone?' '+tone:''}"${title?` title="${escape(title)}"`:''}>${escape(label)}</span>`;}
+function collectedMapTrack(track){
+  if(track==='AI 영상')return collectedMapBadge('AI 영상','is-accent');
+  if(track==='SHIFT · AI')return collectedMapBadge('SHIFT · AI','is-accent');
+  if(track==='영상')return collectedMapBadge('AI 확인 필요','is-warn');
+  return collectedMapBadge('기타 공모');
+}
+// 상 · 보상 배지: 수상 N편, 참가 전원 보상, 총상금 N만 원
+function collectedMapRewards(item){
+  const out=[];
+  if(Number.isInteger(item.prizeManwon)&&item.prizeManwon>0)out.push(collectedMapBadge(`총상금 ${collectedMapNumber(item.prizeManwon)}만 원`));
+  if(Number.isInteger(item.awardCount))out.push(collectedMapBadge(`수상 ${collectedMapNumber(item.awardCount)}편`));
+  if(item.participationReward===true)out.push(collectedMapBadge('참가 전원 보상','is-ok'));
+  return out.join('');
+}
+function collectedMapDeadline(item){
+  const text=String(item.deadlineText||'').trim()||(item.deadline?collectedDay(item.deadline)+' 마감':'');
+  return text?`<span class="cl-map-due${item.urgent?' is-soon':''}">${escape(text)}</span>`:'';
+}
+function collectedMapReasons(reasons){
+  const list=(reasons||[]).map(reason=>String(reason||'').trim()).filter(Boolean);
+  return list.length?`<ul class="cl-map-reasons">${list.map(reason=>`<li>${escape(reason)}</li>`).join('')}</ul>`:'';
+}
+function collectedMapTitle(item){
+  const full=String(item.fullName||'').trim(),name=String(item.name||'').trim()||full;
+  return `<span class="cl-map-name"${full&&full!==name?` title="${escape(full)}"`:''}>${escape(name)}</span>`;
+}
+function collectedMapPick(item,rank){
+  const elig=String(item.eligibility||'').trim();
+  const eligBadge=!elig||elig==='됨'?'':elig==='확인 필요'||elig==='확인 전'?collectedMapBadge('자격 확인 필요','is-warn'):collectedMapBadge(elig,'is-muted');
+  const badges=[collectedMapBadge(`추천 ${Number(item.score)||0}`,'is-strong'),item.urgent?collectedMapBadge('마감 임박','is-warn'):'',collectedMapTrack(item.track),
+    eligBadge,collectedMapRewards(item)].join('');
+  const summary=String(item.summary||'').trim();
+  return `<li class="cl-map-pick"><span class="cl-map-rank" aria-hidden="true">${rank}</span><div class="cl-map-main">
+    <p class="cl-map-line">${collectedMapTitle(item)}${collectedMapDeadline(item)}</p>
+    <p class="cl-map-badges">${badges}</p>
+    ${summary?`<p class="cl-map-summary">${escape(summary)}</p>`:''}${collectedMapReasons(item.reasons)}
+  </div><div class="cl-map-open">${collectedLink(item.url,'원문 열기')}</div></li>`;
+}
+function collectedMapIsOpen(item){
+  const left=collectedDaysLeft(item?.deadline);
+  return left===null||left>=0;
+}
+function collectedMapOpenFilter(list,filter=collected.mapFilter){
+  if(filter==='rec')return list.filter(item=>item.recommended===true||item.urgent===true);
+  if(filter==='ai')return list.filter(item=>item.track==='AI 영상');
+  if(filter==='shift')return list.filter(item=>item.track==='SHIFT · AI');
+  return list;
+}
+function collectedMapOpenRow(item){
+  const badges=[item.recommended?collectedMapBadge(`추천 ${Number(item.score)||0}`,'is-strong'):'',item.urgent?collectedMapBadge('마감 임박','is-warn'):'',collectedMapTrack(item.track),
+    item.paidToolRequired?collectedMapBadge('유료 결제 필수','is-danger',item.paidToolQuote||''):'',item.onsiteRequired?collectedMapBadge('현장 참석','is-warn'):'',
+    item.eligibility&&item.eligibility!=='됨'?collectedMapBadge('자격 확인 필요','is-warn'):'',collectedMapRewards(item),item.unverified?collectedMapBadge('원문 확인 전','is-muted'):''].join('');
+  const changed=String(item.deadlineChanged||'').trim();
+  return `<li class="cl-map-row"><div class="cl-map-main">
+    <p class="cl-map-line">${collectedMapTitle(item)}${collectedMapDeadline(item)}</p>
+    <p class="cl-map-badges">${badges}</p>
+    ${changed?`<p class="cl-map-note">${escape(changed)}</p>`:''}${collectedMapReasons(item.reasons)}
+  </div><div class="cl-map-open">${collectedLink(item.url,'원문 열기')}</div></li>`;
+}
+function collectedMapBoardRow(item){
+  const due=String(item.deadline||'').replace('T',' ');
+  const detail=item.next&&(item.next.text||item.next.date)?item.next:item.result&&(item.result.text||item.result.date)?item.result:null;
+  const note=detail?.text||'';
+  const when=detail?.date||'';
+  const meta=[item.kind,item.owner,due?`${collectedDay(due)}${due.length>10?' '+due.slice(11,16):''} 마감`:''].map(part=>String(part||'').trim()).filter(Boolean);
+  return `<li class="cl-map-board-row"><p class="cl-map-line">${collectedMapTitle(item)}${item.aiVideo?collectedMapBadge('AI 영상','is-accent'):''}</p>
+    ${meta.length?`<p class="cl-map-meta">${meta.map(part=>`<span>${escape(part)}</span>`).join('')}</p>`:''}
+    ${note||when?`<p class="cl-map-note">${when?`<span class="cl-map-when">${escape(collectedDay(when))}</span>`:''}${when&&note?' ':''}${escape(note)}</p>`:''}</li>`;
+}
+function collectedMapBody(){
+  const data=collected.contestMap;
+  if(!data){
+    if(collected.contestMapError)return `<div class="cl-state is-error" role="alert"><p>${escape(collected.contestMapError)}</p><button type="button" class="btn small" data-cl-action="refresh" data-cl-key="map-refresh">다시 불러오기</button></div>`;
+    return '<div class="cl-state" role="status"><p>공모 지도를 불러오고 있어요.</p></div>';
+  }
+  const error=collected.contestMapError?`<div class="cl-inline-error" role="alert">${escape(collected.contestMapError)}</div>`:'';
+  if(!data.ready||!data.map)return `${error}<div class="cl-state"><p><b>아직 올라온 공모 지도가 없습니다.</b></p><p>자동화 서버가 하루 세 번 공모 지도를 올리면 여기에 바로 표시됩니다.</p></div>`;
+  const map=data.map,summary=map.summary||{};
+  const picks=(map.topPicks||[]).filter(collectedMapIsOpen).sort((a,b)=>(Number(b.score)||0)-(Number(a.score)||0)).slice(0,5);
+  const asOf=String(map.asOf||'').trim();
+  const pickPart=`<section class="cl-map-section" aria-labelledby="cl-map-picks"><div class="cl-map-head"><h2 id="cl-map-picks">지금 할 만한 공모 추천</h2>${asOf?`<span class="cl-map-asof">${escape(asOf)}</span>`:''}</div>
+    <p class="cl-map-sub">무료 또는 보유 도구로 바로 도전할 수 있는 공고 중 점수가 높은 순으로 추렸습니다.</p>
+    ${picks.length?`<ol class="cl-map-list">${picks.map((item,i)=>collectedMapPick(item,i+1)).join('')}</ol>`:'<p class="cl-empty">지금 바로 추천할 만한 공고가 없습니다.</p>'}</section>`;
+  const board=map.board||[];
+  const stage=name=>board.filter(item=>item.stage===name);
+  const group=(label,items)=>items.length?`<div class="cl-map-group"><h3>${escape(label)} <span class="cl-filter-count">${items.length}</span></h3><ul class="cl-map-board">${items.map(collectedMapBoardRow).join('')}</ul></div>`:'';
+  const waiting=stage('결과 기다림');
+  const progress=`<section class="cl-map-section" aria-labelledby="cl-map-progress"><div class="cl-map-head"><h2 id="cl-map-progress">진행 현황</h2></div>
+    <dl class="cl-map-stats">${COLLECTED_MAP_PROGRESS.map(([key,label])=>`<div${key==='overdue'&&Number(summary[key])>0?' class="is-warn"':''}><dt>${escape(label)}</dt><dd>${collectedMapNumber(summary[key])}</dd></div>`).join('')}</dl>
+    ${group('준비 중',stage('준비 중'))}${group('선정',stage('선정'))}
+    ${waiting.length?`<details class="cl-map-group cl-map-fold"><summary><h3>결과 기다림 <span class="cl-filter-count">${waiting.length}</span></h3></summary><ul class="cl-map-board">${waiting.map(collectedMapBoardRow).join('')}</ul></details>`:''}</section>`;
+  const open=(map.open||[]).filter(collectedMapIsOpen),shown=collectedMapOpenFilter(open);
+  const filters=`<div class="segmented cl-map-filters" role="group" aria-label="열린 공모 거르기">${COLLECTED_MAP_FILTERS.map(([id,label])=>`<button type="button" data-cl-action="map-filter" data-cl-filter="${id}" data-cl-key="map-filter:${id}" aria-pressed="${collected.mapFilter===id}">${escape(label)}<span class="cl-filter-count">${collectedMapOpenFilter(open,id).length}</span></button>`).join('')}</div>`;
+  const openPart=`<section class="cl-map-section" aria-labelledby="cl-map-open"><div class="cl-map-head"><h2 id="cl-map-open">낼 수 있는 공모</h2>${filters}</div>
+    ${shown.length?`<ul class="cl-map-list">${shown.map(collectedMapOpenRow).join('')}</ul>`:'<p class="cl-empty">조건에 맞는 열린 공모가 없습니다.</p>'}</section>`;
+  return `<div class="cl-map" data-cl-map>${error}${pickPart}${progress}${openPart}</div>`;
+}
+
+// ── 솔리오 디자인부 공동 템플릿(2026-12-08, docs/설계_솔리오_디자인부_공동템플릿_20261208.md 6절 · 8.1절) ──
+// 디자인 참고 칸에서만 켜진다. 수집 보기 넷 옆에 큐레이션 보기 넷(공동 제공 중 · 고정됨 · 초안 · 삭제됨)을 두고,
+// 공동 제공 중 · 고정됨 · 초안은 /api/collected/design/curation 원장(items)에서 바로 그린다(수동 초안 · 내린 템플릿 · 30일 지난 복원 항목도 빠지지 않게).
+// 삭제됨은 items(status deleted)와 deletedSources(active)를 출처 열쇠(src:<sourceId>, 출처가 없으면 tpl:<id>)로 합친다.
+// 판 번호(expectedRevision)는 템플릿 문서가 있으면 템플릿 것, 없을 때만 삭제 출처 것이다(설계 4.4 3항).
+// 화면 글은 8.1절 확정 문구표 그대로다.
+const COLLECTED_DESIGN_VIEWS=[['published','공동 제공 중'],['pinned','고정됨'],['draft','초안'],['deleted','삭제됨']];
+const COLLECTED_DESIGN_TEXT=Object.freeze({
+  add:'템플릿 직접 추가',publishOff:'공동 제공 켜기',publishOn:'제공 중',pinOff:'상단 고정',pinOn:'고정 해제',edit:'설계도 다듬기',
+  remove:'삭제',removeConfirm:'솔리오 디자인부 제공에서 빼고 다음 수집에도 올리지 않습니다.',
+  restore:'초안으로 되살리기',purge:'완전 비우기',unblock:'차단 목록에서 비우기',
+  missing:'공동 제공을 켜려면 템플릿 이름, 한 줄 설명, 사이트 성격, 레이아웃 유형, 섹션 흐름 3개 이상, 제목 글자 위계, 가져올 점과 피할 점을 먼저 채워 주세요.',
+  conflict:'다른 화면에서 먼저 바뀌었습니다. 최신 내용을 다시 불러온 뒤 저장해 주세요.',
+  tooBig:'제공 중인 템플릿 전체 용량이 한도를 넘었습니다. 쓰지 않는 템플릿을 내리거나 설명을 줄여 주세요.',
+  // 되돌릴 수 없는 비우기의 확인 문구(Fable CD2 · 네온 확정)
+  purgeConfirm:'템플릿 기록을 완전히 지웁니다. 지운 뒤에는 원래 내용으로 되돌릴 수 없습니다.',
+  unblockConfirm:'이 출처를 차단 목록에서 비웁니다. 다음 수집에 다시 올라올 수 있습니다.',
+  unblockPickedConfirm:'고른 출처 {count}개를 차단 목록에서 비웁니다. 다음 수집에 다시 올라올 수 있습니다.',
+  // 큐레이션 보기 상태 문구(카본 C3 · D3 · Fable CD3 · 네온 확정)
+  loading:'공동 템플릿 목록을 불러오고 있습니다.',empty:'아직 여기에 놓인 템플릿이 없습니다.',readFailed:'공동 템플릿 목록을 불러오지 못했습니다.',
+  writeFailed:'요청을 처리하지 못했습니다. 잠시 뒤 다시 해 주세요.',
+});
+const COLLECTED_DESIGN_SITE_TYPES=[['brand','브랜드 소개'],['product','제품과 앱'],['service','서비스와 예약'],['portfolio','포트폴리오']];
+const COLLECTED_DESIGN_TONES=[['light','밝은 바탕'],['dark','어두운 바탕'],['mixed','섞은 바탕']];
+const COLLECTED_DESIGN_DENSITIES=[['airy','넉넉하게'],['balanced','보통'],['compact','촘촘하게']];
+const COLLECTED_DESIGN_RADII=[['sharp','각진 모서리'],['soft','둥근 모서리'],['pill','알약 모서리']];
+const COLLECTED_DESIGN_PALETTE=[['surface','바탕'],['ink','글자'],['accent','강조']];
+// 레이아웃 유형 기본 꼴 여섯(직접 적어도 된다)
+const COLLECTED_DESIGN_LAYOUTS=['editorial-showcase','product-landing','service-booking','portfolio-grid','dark-tech','content-hub'];
+// 서버 규격(design-templates.mjs DESIGN_TEMPLATE_LIMITS)과 같은 한도
+const COLLECTED_DESIGN_LIMITS=Object.freeze({title:60,summary:140,moodTags:6,moodTag:20,layoutArchetype:60,sectionFlow:8,sectionFlowMin:3,section:60,typography:100,rules:4,rule:140,adminNote:300,purgeBatch:100});
+// 서버가 알려 주는 빠진 칸 이름 → 편집 창의 칸
+const COLLECTED_DESIGN_MISSING={title:'title',summary:'summary',siteTypes:'siteTypes','blueprint.layoutArchetype':'layoutArchetype','blueprint.sectionFlow':'sectionFlow',
+  'blueprint.typography.heroScale':'heroScale','blueprint.designRules.adopt':'adopt','blueprint.designRules.avoid':'avoid'};
+// 편집 창 안내 문구(Fable F3 · F4). 확정 문구표(COLLECTED_DESIGN_TEXT)와 따로 둔다.
+const COLLECTED_DESIGN_EDITOR_TEXT=Object.freeze({
+  perLine:'한 줄에 하나씩 적어 주세요.',byComma:'쉼표로 나누어 적어 주세요.',
+  closeAsk:'바뀐 내용이 있습니다. 저장하지 않고 닫으시겠습니까?',closeYes:'닫기 확인',closeNo:'계속 쓰기',
+  titleEmpty:'템플릿 이름을 적어 주세요.',
+  color:'참고 색 힌트의 {label} 색은 #FAF9F6처럼 # 뒤에 여섯 자리로 적어 주세요.',
+  moodCount:'분위기 태그는 {max}개까지 적을 수 있어요.',moodLength:'분위기 태그 하나는 {max}자까지 적어 주세요.',
+  linesCount:'{label}은 한 줄에 하나씩 {max}개까지 적어 주세요.',lineLength:'{label} 한 줄은 {max}자까지 적어 주세요.',
+  invalid:'{label} 값을 확인해 주세요.',invalidAny:'입력한 값을 확인해 주세요.'});
+// 참고 색 칸의 보기 값
+const COLLECTED_DESIGN_PALETTE_SAMPLE={surface:'#FAF9F6',ink:'#1A1A1A',accent:'#2F6FEB'};
+const collectedDesignPaletteField=key=>'palette'+key[0].toUpperCase()+key.slice(1);
+// 서버 오류의 칸 이름 → 편집 창의 칸과 한글 이름(영문 칸 이름이 화면에 그대로 나오지 않게)
+const COLLECTED_DESIGN_FIELD_LABELS=[['title','title','템플릿 이름'],['summary','summary','한 줄 설명'],['siteTypes','siteTypes','사이트 성격'],['moodTags','moodTags','분위기 태그'],
+  ['blueprint.layoutArchetype','layoutArchetype','레이아웃 유형'],['blueprint.sectionFlow','sectionFlow','섹션 흐름'],
+  ['blueprint.typography.heroScale','heroScale','제목 글자 위계'],['blueprint.typography.bodyReadability','bodyReadability','본문 가독성'],['blueprint.typography.hierarchyNote','hierarchyNote','위계 메모'],
+  ['blueprint.designRules.adopt','adopt','가져올 점'],['blueprint.designRules.avoid','avoid','피할 점'],
+  ['blueprint.visualSystem.paletteHint.surface','paletteSurface','참고 색 힌트의 바탕'],['blueprint.visualSystem.paletteHint.ink','paletteInk','참고 색 힌트의 글자'],
+  ['blueprint.visualSystem.paletteHint.accent','paletteAccent','참고 색 힌트의 강조'],['blueprint.visualSystem','surfaceTone','바탕 성향과 밀도'],['adminNote','adminNote','관리자 메모']];
+function collectedDesignFieldOf(serverField){
+  const name=String(serverField||'');
+  return COLLECTED_DESIGN_FIELD_LABELS.find(([key])=>name===key||name.startsWith(key+'[')||name.startsWith(key+'.'))||null;
+}
+
+function collectedDesignFresh(){return {curation:null,loading:false,error:'',editor:null,confirm:null,picked:new Set()};}
+function collectedDesignViewActive(){return collected.section==='design'&&COLLECTED_DESIGN_VIEWS.some(([id])=>id===collected.view);}
+const collectedDesignItems=()=>Array.isArray(collected.design.curation?.items)?collected.design.curation.items.filter(item=>item&&typeof item.id==='string'):[];
+const collectedDesignMeta=()=>collected.design.curation?.meta||{};
+const collectedDesignNumber=value=>Number.isSafeInteger(Number(value))&&Number(value)>=0?Number(value):0;
+// 원장에서 사라진 출처의 고른 표시는 지운다
+function collectedDesignPrune(){
+  const keep=new Set(collectedDesignDeleted().filter(entry=>entry.templateId===null).map(entry=>entry.key));
+  for(const key of [...collected.design.picked])if(!keep.has(key))collected.design.picked.delete(key);
+  if(collected.design.confirm&&!collectedDesignConfirmTarget(collected.design.confirm))collected.design.confirm=null;
+}
+// 열린 확인 줄: 'remove:<key>' · 'purge:<key>' · 'unblock:<key>' · 'unblock-picked' (한 번에 하나만)
+const COLLECTED_DESIGN_CONFIRMS=['remove','purge','unblock'];
+const collectedDesignConfirmKey=(kind,key)=>kind+':'+key;
+function collectedDesignConfirmTarget(confirm){
+  if(confirm==='unblock-picked')return collectedDesignDeleted().some(entry=>entry.templateId===null);
+  const at=String(confirm||'').indexOf(':'),kind=String(confirm).slice(0,at),key=String(confirm).slice(at+1);
+  if(at<0||!COLLECTED_DESIGN_CONFIRMS.includes(kind))return false;
+  if(kind==='remove')return Boolean(collectedDesignTargetOf(key));
+  const entry=collectedDesignDeleted().find(item=>item.key===key);
+  return Boolean(entry&&(kind==='purge'?entry.templateId:entry.templateId===null));
+}
+// 확인 줄이 지금 칸 · 보기에 실제로 그려져 있는가(주기 읽기 보류는 이때만, 카본 D2 · Fable CD1)
+function collectedDesignConfirmShown(){
+  if(collected.section!=='design'||!collected.design.confirm)return false;
+  return collectedBody().includes(' data-cl-confirm=');
+}
+// 공동 제공 중: 고정 먼저 → 고정 순서 → 게시 시각 새것부터(고객 카탈로그와 같은 차례)
+function collectedDesignOrder(a,b){
+  if((a.pinned===true)!==(b.pinned===true))return a.pinned===true?-1:1;
+  if(a.pinned===true&&b.pinned===true&&a.pinOrder!==b.pinOrder)return (a.pinOrder??Infinity)-(b.pinOrder??Infinity);
+  return String(b.publishedAt||'').localeCompare(String(a.publishedAt||''))||(a.id<b.id?-1:a.id>b.id?1:0);
+}
+function collectedDesignList(view){
+  const items=collectedDesignItems();
+  if(view==='published')return items.filter(item=>item.status==='published').sort(collectedDesignOrder);
+  if(view==='pinned')return items.filter(item=>item.status==='published'&&item.pinned===true).sort(collectedDesignOrder);
+  if(view==='draft')return items.filter(item=>item.status==='draft').sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||''))||(a.id<b.id?-1:1));
+  return [];
+}
+// 삭제됨: 템플릿 원장의 삭제 항목과 활성 삭제 출처를 출처 열쇠로 하나씩만
+function collectedDesignDeleted(){
+  const cur=collected.design.curation;
+  if(!cur)return [];
+  const merged=new Map();
+  for(const item of collectedDesignItems())if(item.status==='deleted'){
+    const key=item.sourceId?'src:'+item.sourceId:'tpl:'+item.id;
+    merged.set(key,{key,item,source:null});
+  }
+  for(const source of Array.isArray(cur.deletedSources)?cur.deletedSources:[])if(source?.active===true&&typeof source.sourceId==='string'){
+    const key='src:'+source.sourceId,entry=merged.get(key)||{key,item:null,source:null};
+    entry.source=source;merged.set(key,entry);
+  }
+  return [...merged.values()].map(({key,item,source})=>({key,item,source,
+    sourceId:item?.sourceId??source?.sourceId??null,
+    templateId:item?item.id:(source?.templateId??null),
+    revision:item?item.revision:source.revision,
+    title:String(item?.title||source?.preview?.title||''),
+    origin:String(source?.preview?.source||item?.provenance?.origin||''),
+    url:source?.preview?.url||'',
+    deletedAt:item?.deletedAt||source?.deletedAt||'',
+    reason:String(source?.reason||item?.deletedReason||'')}))
+    .sort((a,b)=>String(b.deletedAt).localeCompare(String(a.deletedAt))||(a.key<b.key?-1:1));
+}
+function collectedDesignCounts(){
+  if(!collected.design.curation)return null;
+  return {published:collectedDesignList('published').length,pinned:collectedDesignList('pinned').length,draft:collectedDesignList('draft').length,deleted:collectedDesignDeleted().length};
+}
+
+// 머리 요약 줄과 「템플릿 직접 추가」
+function collectedDesignTop(){
+  const design=collected.design,cur=design.curation;
+  const error=design.error?`<div class="cl-inline-error" role="alert">${escape(design.error)}</div>`:'';
+  if(!cur)return error;
+  const meta=collectedDesignMeta();
+  const line=`솔리오 디자인부에 ${collectedDesignNumber(meta.publishedCount)}개 제공 중, 상단 고정 ${collectedDesignNumber(meta.pinnedCount)}개`;
+  const add=cur.canManage?`<button type="button" class="btn small" data-cl-action="tpl-new" data-cl-key="tpl-new" ${design.editor?'disabled':''}>${escape(COLLECTED_DESIGN_TEXT.add)}</button>`:'';
+  return `${error}<div class="cl-tpl-summary"><p class="cl-tpl-summary-line">${escape(line)}</p>${add}</div>`;
+}
+
+// 이 카드가 가리키는 것: 템플릿(tpl:<id>) 또는 아직 등록하지 않은 수집 줄(src:<sourceId>)
+function collectedDesignTargetOf(key){
+  const [kind,...rest]=String(key||'').split(':'),id=rest.join(':');
+  if(kind==='tpl'){const doc=collectedDesignItems().find(item=>item.id===id);return doc?{key,doc,row:null}:null;}
+  if(kind==='src'){
+    const row=(collected.views.design?.rows||[]).find(item=>item.id===id&&item.deleted!==true);
+    if(!row)return null;
+    const doc=row.curation?.id?collectedDesignItems().find(item=>item.id===row.curation.id)||null:null;
+    return doc?{key:'tpl:'+doc.id,doc,row}:{key,doc:null,row};
+  }
+  return null;
+}
+const collectedDesignKeyOf=(doc,row)=>doc?'tpl:'+doc.id:'src:'+row.id;
+
+// 카드 밑 「솔리오 디자인부 제공」 줄. 원장을 아직 못 읽었거나, 원장에 없는 템플릿 요약만 있으면 그리지 않는다(다음 읽기에 붙는다).
+function collectedDesignRowBar(row){
+  const cur=collected.design.curation;
+  if(!cur?.canManage||row.deleted===true)return '';
+  const doc=row.curation?.id?collectedDesignItems().find(item=>item.id===row.curation.id)||null:null;
+  if(row.curation&&!doc)return '';
+  if(doc&&doc.status==='deleted')return '';
+  return collectedDesignBar(doc,row);
+}
+function collectedDesignBar(doc,row,{order=null}={}){
+  const key=collectedDesignKeyOf(doc,row),busy=collected.busy.has(key)||Boolean(collected.design.editor);
+  const label=escape(doc?.title||row?.title||'');
+  const on=doc?.status==='published',pinned=on&&doc.pinned===true,T=COLLECTED_DESIGN_TEXT;
+  const attr=`data-cl-target="${escape(key)}" ${busy?'disabled':''}`;
+  const keyAttr=name=>`data-cl-key="${escape(name+':'+key)}"`;
+  const buttons=[
+    // 상태에 따라 단추 글 자체가 바뀌므로 aria-pressed를 함께 달지 않는다(Fable CA2 · CC2)
+    `<button type="button" class="btn small${on?' is-on':''}" data-cl-action="tpl-publish" ${keyAttr('tpl-publish')} ${attr}>${escape(on?T.publishOn:T.publishOff)}</button>`,
+    on?`<button type="button" class="btn small quiet${pinned?' is-on':''}" data-cl-action="tpl-pin" ${keyAttr('tpl-pin')} ${attr}>${escape(pinned?T.pinOn:T.pinOff)}</button>`:'',
+    `<button type="button" class="btn small quiet" data-cl-action="tpl-edit" ${keyAttr('tpl-edit')} ${attr}>${escape(T.edit)}</button>`,
+    `<button type="button" class="btn small quiet cl-tpl-remove" data-cl-action="tpl-remove" ${keyAttr('tpl-remove')} aria-expanded="${collected.design.confirm===collectedDesignConfirmKey('remove',key)}" ${attr}>${escape(T.remove)}</button>`,
+  ];
+  // 고정됨 보기: 위 · 아래로 옮겨 우선순위를 저장한다
+  if(order){
+    buttons.push(`<button type="button" class="btn small quiet" data-cl-action="tpl-move" data-cl-dir="up" ${keyAttr('tpl-move-up')} ${attr} ${order.first?'disabled':''}>위로</button>`);
+    buttons.push(`<button type="button" class="btn small quiet" data-cl-action="tpl-move" data-cl-dir="down" ${keyAttr('tpl-move-down')} ${attr} ${order.last?'disabled':''}>아래로</button>`);
+  }
+  const confirm=collected.design.confirm===collectedDesignConfirmKey('remove',key)?`<div class="cl-tpl-confirm" data-cl-confirm="remove" role="group" aria-label="${label} ${escape(T.remove)}"><p>${escape(T.removeConfirm)}</p><div class="cl-tpl-actions"><button type="button" class="btn small danger" data-cl-action="tpl-remove-yes" ${keyAttr('tpl-remove-yes')} ${attr}>${escape(T.remove)}</button><button type="button" class="btn small quiet" data-cl-action="tpl-remove-no" ${keyAttr('tpl-remove-no')} data-cl-target="${escape(key)}">닫기</button></div></div>`:'';
+  return `<div class="cl-tpl-bar"><p class="cl-block-title">솔리오 디자인부 제공</p><div class="cl-tpl-actions" role="group" aria-label="${label} 솔리오 디자인부 제공">${buttons.join('')}</div>${confirm}</div>`;
+}
+
+const collectedDesignSiteLabel=id=>COLLECTED_DESIGN_SITE_TYPES.find(([key])=>key===id)?.[1]||'';
+function collectedDesignCard(doc,{order=null}={}){
+  const bp=doc.blueprint||{},flow=Array.isArray(bp.sectionFlow)?bp.sectionFlow:[];
+  const sites=(doc.siteTypes||[]).map(collectedDesignSiteLabel).filter(Boolean);
+  const state=doc.status==='published'?(doc.pinned===true?'고정됨':'공동 제공 중'):'초안';
+  const detail=[
+    bp.layoutArchetype?`<div><dt>레이아웃 유형</dt><dd>${escape(bp.layoutArchetype)}</dd></div>`:'',
+    flow.length?`<div><dt>섹션 흐름</dt><dd><ol class="cl-tpl-flow">${flow.map(step=>`<li>${escape(step)}</li>`).join('')}</ol></dd></div>`:'',
+    bp.typography?.heroScale?`<div><dt>제목 글자 위계</dt><dd>${escape(bp.typography.heroScale)}</dd></div>`:'',
+    doc.adminNote?`<div><dt>관리자 메모</dt><dd>${escape(doc.adminNote)}</dd></div>`:'',
+  ].join('');
+  return `<article class="cl-card cl-tpl-card" data-cl-tpl="${escape(doc.id)}" aria-labelledby="cl-tpl-${escape(doc.id)}">
+    <div class="cl-card-meta"><span class="cl-badge">${escape(state)}</span>${doc.provenance?.origin?`<span class="cl-source">${escape(doc.provenance.origin)}</span>`:''}${doc.provenance?.collectedAt?`<span>${escape(collectedDay(doc.provenance.collectedAt))} 수집</span>`:''}${sites.map(site=>`<span class="cl-tpl-site">${escape(site)}</span>`).join('')}</div>
+    <h3 class="cl-card-title" id="cl-tpl-${escape(doc.id)}">${escape(doc.title)}</h3>
+    ${doc.summary?`<p class="cl-summary">${escape(doc.summary)}</p>`:''}
+    ${detail?`<dl class="cl-take cl-tpl-detail">${detail}</dl>`:''}
+    ${collected.design.curation?.canManage?collectedDesignBar(doc,null,{order}):''}
+  </article>`;
+}
+function collectedDesignDeletedCard(entry){
+  const busy=collected.busy.has(entry.key)||Boolean(collected.design.editor),T=COLLECTED_DESIGN_TEXT,label=escape(entry.title);
+  const manage=collected.design.curation?.canManage===true;
+  const attr=`data-cl-target="${escape(entry.key)}" ${busy?'disabled':''}`,keyAttr=name=>`data-cl-key="${escape(name+':'+entry.key)}"`;
+  const unlinked=entry.templateId===null,picked=collected.design.picked.has(entry.key);
+  const pick=manage&&unlinked?`<input type="checkbox" class="cl-tpl-pick" data-cl-action="tpl-pick" ${keyAttr('tpl-pick')} aria-label="${label}" ${picked?'checked':''} ${attr}>`:'';
+  // 완전 비우기 · 차단 목록에서 비우기도 삭제처럼 한 번 더 묻는다(Fable CD2)
+  const kind=unlinked?'unblock':'purge',open=collected.design.confirm===collectedDesignConfirmKey(kind,entry.key);
+  const buttons=[`<button type="button" class="btn small" data-cl-action="tpl-restore" ${keyAttr('tpl-restore')} ${attr}>${escape(T.restore)}</button>`,
+    unlinked?`<button type="button" class="btn small quiet" data-cl-action="tpl-unblock" ${keyAttr('tpl-unblock')} aria-expanded="${open}" ${attr}>${escape(T.unblock)}</button>`
+      :`<button type="button" class="btn small quiet cl-tpl-remove" data-cl-action="tpl-purge" ${keyAttr('tpl-purge')} aria-expanded="${open}" ${attr}>${escape(T.purge)}</button>`];
+  const word=unlinked?T.unblock:T.purge;
+  const confirm=manage&&open?`<div class="cl-tpl-confirm" data-cl-confirm="${kind}" role="group" aria-label="${label} ${escape(word)}"><p>${escape(unlinked?T.unblockConfirm:T.purgeConfirm)}</p><div class="cl-tpl-actions"><button type="button" class="btn small danger" data-cl-action="tpl-${kind}-yes" ${keyAttr(`tpl-${kind}-yes`)} ${attr}>${escape(word)}</button><button type="button" class="btn small quiet" data-cl-action="tpl-${kind}-no" ${keyAttr(`tpl-${kind}-no`)} data-cl-target="${escape(entry.key)}">닫기</button></div></div>`:'';
+  const bar=manage?`<div class="cl-tpl-bar"><div class="cl-tpl-actions" role="group" aria-label="${label}">${buttons.join('')}</div>${confirm}</div>`:'';
+  return `<article class="cl-card cl-tpl-card is-deleted" data-cl-deleted="${escape(entry.key)}" aria-labelledby="cl-del-${escape(entry.key)}">
+    <div class="cl-card-meta">${pick}<span class="cl-badge">삭제됨</span>${entry.origin?`<span class="cl-source">${escape(entry.origin)}</span>`:''}${entry.deletedAt?`<span>${escape(collectedDay(entry.deletedAt))}</span>`:''}</div>
+    <h3 class="cl-card-title" id="cl-del-${escape(entry.key)}">${escape(entry.title)}</h3>
+    ${entry.url?`<div class="cl-card-links">${collectedLink(entry.url,'원본 열기')}</div>`:''}
+    ${entry.reason?`<p class="cl-note"><span>메모</span> ${escape(entry.reason)}</p>`:''}
+    ${bar}
+  </article>`;
+}
+// 고른 출처 수(차단 목록에서 비우기 도구줄 · 확인 문구가 함께 쓴다)
+const collectedDesignPicked=()=>collectedDesignDeleted().filter(entry=>entry.templateId===null&&collected.design.picked.has(entry.key)).slice(0,COLLECTED_DESIGN_LIMITS.purgeBatch);
+function collectedDesignBody(){
+  const design=collected.design,cur=design.curation,T=COLLECTED_DESIGN_TEXT;
+  if(!cur){
+    if(design.error)return `<div class="cl-state is-error" role="alert"><p>${escape(design.error)}</p><button type="button" class="btn small" data-cl-action="refresh" data-cl-key="tpl-refresh">다시 불러오기</button></div>`;
+    return `<div class="cl-state" role="status"><p>${escape(T.loading)}</p></div>`;
+  }
+  if(collected.view==='deleted'){
+    const entries=collectedDesignDeleted();
+    const pickedCount=collectedDesignPicked().length,open=design.confirm==='unblock-picked',busy=collected.busy.has('tpl-unblock-picked')||Boolean(design.editor);
+    const confirm=open?`<div class="cl-tpl-confirm" data-cl-confirm="unblock-picked" role="group" aria-label="${escape(T.unblock)}"><p>${escape(T.unblockPickedConfirm.replace('{count}',String(pickedCount)))}</p><div class="cl-tpl-actions"><button type="button" class="btn small danger" data-cl-action="tpl-unblock-picked-yes" data-cl-key="tpl-unblock-picked-yes" ${pickedCount&&!busy?'':'disabled'}>${escape(T.unblock)}</button><button type="button" class="btn small quiet" data-cl-action="tpl-unblock-picked-no" data-cl-key="tpl-unblock-picked-no">닫기</button></div></div>`:'';
+    const tools=cur.canManage&&entries.some(entry=>entry.templateId===null)?`<div class="cl-tpl-bulk"><button type="button" class="btn small quiet" data-cl-action="tpl-unblock-picked" data-cl-key="tpl-unblock-picked" aria-expanded="${open}" ${pickedCount&&!busy?'':'disabled'}>${escape(T.unblock)}<span class="cl-filter-count">${pickedCount}</span></button>${confirm}</div>`:'';
+    return entries.length?`${tools}<div class="cl-list">${entries.map(collectedDesignDeletedCard).join('')}</div>`:`<p class="cl-empty">${escape(T.empty)}</p>`;
+  }
+  const list=collectedDesignList(collected.view);
+  if(!list.length)return `<p class="cl-empty">${escape(T.empty)}</p>`;
+  const pinnedView=collected.view==='pinned';
+  return `<div class="cl-list">${list.map((doc,i)=>collectedDesignCard(doc,pinnedView?{order:{first:i===0,last:i===list.length-1}}:{})).join('')}</div>`;
+}
+
+// ── 편집 창(설계도 다듬기 · 템플릿 직접 추가) ──
+// 열린 동안 주기 읽기를 쉬고(collectedRefreshHeld), 쓰는 글은 상태에 담아 다시 그려도 지워지지 않는다.
+function collectedDesignUuid(){
+  const c=typeof crypto!=='undefined'?crypto:null;
+  if(typeof c?.randomUUID==='function')return c.randomUUID();
+  const bytes=new Uint8Array(16);
+  if(typeof c?.getRandomValues==='function')c.getRandomValues(bytes);else for(let i=0;i<16;i++)bytes[i]=Math.floor(Math.random()*256);
+  bytes[6]=(bytes[6]&0x0f)|0x40;bytes[8]=(bytes[8]&0x3f)|0x80;
+  const hex=[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+// 한도에서 자를 때 짝 잃은 상위 서로게이트가 끝에 남지 않게 한다(Fable CC4)
+function collectedDesignCut(value,max){
+  let text=String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max);
+  const last=text.charCodeAt(text.length-1);
+  if(last>=0xD800&&last<=0xDBFF)text=text.slice(0,-1);
+  return text.trim();
+}
+// 한 줄 칸의 제어 문자(줄바꿈 · 탭 포함)와 보이지 않는 방향 문자는 서버가 거절한다(400). 보내기 전에 공백 하나로 접는다(Fable F1).
+const collectedDesignOneLine=value=>String(value??'').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/\s*[\u0000-\u001f\u007f-\u009f]+\s*/g,' ').trim();
+const collectedDesignLines=value=>String(value??'').split('\n').map(collectedDesignOneLine).filter(Boolean);
+function collectedDesignFieldsOf(doc){
+  const bp=doc?.blueprint||{},visual=bp.visualSystem||{},hint=visual.paletteHint||{},typo=bp.typography||{},rules=bp.designRules||{};
+  return {title:doc?.title||'',summary:doc?.summary||'',siteTypes:[...(doc?.siteTypes||[])],moodTags:(doc?.moodTags||[]).join(', '),
+    layoutArchetype:bp.layoutArchetype||'',sectionFlow:(bp.sectionFlow||[]).join('\n'),heroScale:typo.heroScale||'',bodyReadability:typo.bodyReadability||'',hierarchyNote:typo.hierarchyNote||'',
+    adopt:(rules.adopt||[]).join('\n'),avoid:(rules.avoid||[]).join('\n'),
+    surfaceTone:visual.surfaceTone||'light',density:visual.density||'balanced',radiusStyle:visual.radiusStyle||'soft',
+    paletteSurface:hint.surface||'',paletteInk:hint.ink||'',paletteAccent:hint.accent||'',adminNote:doc?.adminNote||''};
+}
+// 바탕 색 글(#hex 또는 rgb())을 #RRGGBB로
+function collectedDesignHex(value){
+  const text=String(value||'').trim(),hex=/#([0-9a-f]{6}|[0-9a-f]{3})\b/i.exec(text);
+  if(hex)return '#'+(hex[1].length===3?hex[1].split('').map(c=>c+c).join(''):hex[1]).toUpperCase();
+  const rgb=/rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:[,/]\s*([0-9.]+)(%?))?/i.exec(text);
+  // 거의 투명한 바탕(알파 0.05 이하)은 색으로 치지 않는다 — 검정 · 어두운 바탕으로 오인하지 않게(Fable CC3)
+  if(rgb&&rgb[4]!==undefined){const alpha=Number(rgb[4])/(rgb[5]?100:1);if(!Number.isFinite(alpha)||alpha<=0.05)return '';}
+  if(rgb&&[rgb[1],rgb[2],rgb[3]].every(n=>Number(n)<=255))return '#'+[rgb[1],rgb[2],rgb[3]].map(n=>Number(n).toString(16).padStart(2,'0')).join('').toUpperCase();
+  return '';
+}
+// 미등록 수집 줄에서 첫 초안: 수집 정보(제목 · 요약 · 가져올 것 · 실측 글꼴과 색)로 채운다. 나머지는 사람이 채운다.
+function collectedDesignFieldsFromRow(row){
+  const L=COLLECTED_DESIGN_LIMITS,fields=collectedDesignFieldsOf(null),facts=Array.isArray(row?.facts)?row.facts:[],take=row?.take||{};
+  const fact=pattern=>facts.find(item=>pattern.test(String(item?.label||'')))?.value||'';
+  fields.title=collectedDesignCut(row?.title,L.title);
+  fields.summary=collectedDesignCut(row?.summary||fact(/^소개$/)||take.where,L.summary);
+  fields.heroScale=collectedDesignCut(fact(/제목/),L.typography);
+  fields.bodyReadability=collectedDesignCut(fact(/본문/),L.typography);
+  fields.adopt=[take.how,take.gain].map(line=>collectedDesignCut(line,L.rule)).filter(Boolean).slice(0,L.rules).join('\n');
+  fields.avoid=[take.risk].map(line=>collectedDesignCut(line,L.rule)).filter(Boolean).join('\n');
+  fields.moodTags=String(fact(/^태그$/)).split(',').map(tag=>collectedDesignCut(tag,L.moodTag)).filter(Boolean).slice(0,L.moodTags).join(', ');
+  const surface=collectedDesignHex(fact(/바탕/));
+  if(surface){
+    fields.paletteSurface=surface;
+    const n=parseInt(surface.slice(1),16),light=(0.299*(n>>16)+0.587*((n>>8)&255)+0.114*(n&255))/255;
+    fields.surfaceTone=light<0.5?'dark':'light';
+  }
+  const radius=/(\d+(?:\.\d+)?)\s*px/.exec(String(fact(/모서리/)));
+  if(radius){const px=Number(radius[1]);fields.radiusStyle=px<=2?'sharp':px>=20?'pill':'soft';}
+  return fields;
+}
+// 보낼 본문(서버 save 계약). 빈 참고 색 칸은 보내지 않는다.
+function collectedDesignPayload(editor,publish){
+  const f=editor.fields,hint={},one=collectedDesignOneLine;
+  for(const [key] of COLLECTED_DESIGN_PALETTE){const value=one(f[collectedDesignPaletteField(key)]);if(value)hint[key]=value.toUpperCase();}
+  const body={title:one(f.title),summary:one(f.summary),siteTypes:COLLECTED_DESIGN_SITE_TYPES.map(([id])=>id).filter(id=>f.siteTypes.includes(id)),
+    moodTags:String(f.moodTags||'').split(',').map(one).filter(Boolean),
+    blueprint:{layoutArchetype:one(f.layoutArchetype),sectionFlow:collectedDesignLines(f.sectionFlow),
+      visualSystem:{surfaceTone:f.surfaceTone,density:f.density,radiusStyle:f.radiusStyle,...(Object.keys(hint).length?{paletteHint:hint}:{})},
+      typography:{heroScale:one(f.heroScale),bodyReadability:one(f.bodyReadability),hierarchyNote:one(f.hierarchyNote)},
+      designRules:{adopt:collectedDesignLines(f.adopt),avoid:collectedDesignLines(f.avoid)}},
+    adminNote:String(f.adminNote||'').replace(/[\r\n\t]+/g,' ').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]+/g,' ').replace(/ {2,}/g,' ').trim()};
+  if(editor.mode==='new'){body.sourceId=null;body.requestId=editor.requestId;}
+  else if(editor.mode==='row')body.sourceId=editor.sourceId;
+  else{body.id=editor.id;body.expectedRevision=editor.revision;}
+  if(publish)body.publish=true;
+  return body;
+}
+// 저장 전에 잡는 분명한 입력 오류(Fable F3): 이름 빈 값 · 참고 색 꼴 · 개수와 길이 한도. { field, message } 또는 null.
+function collectedDesignInputError(editor,body){
+  const T=COLLECTED_DESIGN_EDITOR_TEXT,L=COLLECTED_DESIGN_LIMITS,fill=(text,map)=>text.replace(/\{(\w+)\}/g,(_,k)=>String(map[k]));
+  if(!body.title)return {field:'title',message:T.titleEmpty};
+  for(const [key,label] of COLLECTED_DESIGN_PALETTE){
+    const value=body.blueprint.visualSystem.paletteHint?.[key];
+    if(value!==undefined&&!/^#[0-9A-F]{6}$/.test(value))return {field:collectedDesignPaletteField(key),message:fill(T.color,{label})};
+  }
+  if(body.moodTags.length>L.moodTags)return {field:'moodTags',message:fill(T.moodCount,{max:L.moodTags})};
+  if(body.moodTags.some(tag=>tag.length>L.moodTag))return {field:'moodTags',message:fill(T.moodLength,{max:L.moodTag})};
+  const lists=[['sectionFlow','섹션 흐름',body.blueprint.sectionFlow,L.sectionFlow,L.section],['adopt','가져올 점',body.blueprint.designRules.adopt,L.rules,L.rule],['avoid','피할 점',body.blueprint.designRules.avoid,L.rules,L.rule]];
+  for(const [field,label,list,max,itemMax] of lists){
+    if(list.length>max)return {field,message:fill(T.linesCount,{label,max})};
+    if(list.some(line=>line.length>itemMax))return {field,message:fill(T.lineLength,{label,max:itemMax})};
+  }
+  return null;
+}
+// 게시 완성도 7대 칸(서버 designMissingFields와 같은 차례 · 같은 이름)
+function collectedDesignMissing(doc){
+  const bp=doc?.blueprint||{},missing=[];
+  if(!String(doc?.title||'').trim())missing.push('title');
+  if(!String(doc?.summary||'').trim())missing.push('summary');
+  if(!(doc?.siteTypes?.length>=1))missing.push('siteTypes');
+  if(!String(bp.layoutArchetype||'').trim())missing.push('blueprint.layoutArchetype');
+  if(!((bp.sectionFlow||[]).length>=COLLECTED_DESIGN_LIMITS.sectionFlowMin))missing.push('blueprint.sectionFlow');
+  if(!String(bp.typography?.heroScale||'').trim())missing.push('blueprint.typography.heroScale');
+  if(!((bp.designRules?.adopt||[]).length>=1))missing.push('blueprint.designRules.adopt');
+  if(!((bp.designRules?.avoid||[]).length>=1))missing.push('blueprint.designRules.avoid');
+  return missing;
+}
+// 빠진 칸으로 옮길 포커스 자리. 사이트 성격은 첫 체크 칸으로 간다(카본 C1 · Fable CC1).
+const collectedDesignFieldFocus=name=>name==='siteTypes'?`tpl-field:siteTypes:${COLLECTED_DESIGN_SITE_TYPES[0][0]}`:`tpl-field:${name}`;
+function collectedEditorOpen({mode,doc=null,row=null,missing=[],opener=''}){
+  const fields=mode==='row'?collectedDesignFieldsFromRow(row):collectedDesignFieldsOf(doc);
+  collected.design.confirm=null;
+  collected.design.editor={mode,id:doc?.id||null,sourceId:mode==='row'?row.id:null,revision:doc?.revision??null,status:doc?.status||null,
+    requestId:mode==='new'?collectedDesignUuid():null,fields,initial:JSON.stringify(fields),missing:missing.map(name=>COLLECTED_DESIGN_MISSING[name]).filter(Boolean),error:'',invalid:'',closing:false,busy:false,opener};
+  const first=collected.design.editor.missing[0];
+  collected.focus=collectedDesignFieldFocus(first||'title');
+  collectedPaint();
+}
+function collectedEditorClose(){
+  const opener=collected.design.editor?.opener||'';
+  collected.design.editor=null;collected.focus=opener;collectedPaint();
+}
+// 처음 연 값과 달라졌는가
+const collectedEditorDirty=editor=>Boolean(editor)&&JSON.stringify(editor.fields)!==editor.initial;
+// 닫기 · Escape(Fable F4): 보내는 중에는 닫지 않는다. 바뀐 내용이 있으면 한 번 묻고, 없으면 바로 닫는다.
+// 묻는 줄은 창 맨 위(제목 아래)에 그리고, Enter · Space 실수로 닫히지 않게 「계속 쓰기」에 포커스를 둔다(Fable r2 FA1).
+function collectedEditorRequestClose(){
+  const editor=collected.design.editor;
+  if(!editor||editor.busy)return;
+  if(!collectedEditorDirty(editor)){collectedEditorClose();return;}
+  editor.closing=true;collected.focus='tpl-editor-close-no';collectedPaint();
+}
+function collectedEditorKeepWriting(){
+  const editor=collected.design.editor;
+  if(!editor)return;
+  editor.closing=false;collected.focus='tpl-editor-close';collectedPaint();
+}
+function collectedEditorInput(input){
+  const editor=collected.design.editor,name=input?.dataset?.clField;
+  if(!editor||!name||!Object.hasOwn(editor.fields,name)||!collectedAllowed())return;
+  if(name==='siteTypes'){
+    const value=String(input.value||''),set=new Set(editor.fields.siteTypes);
+    if(input.checked)set.add(value);else set.delete(value);
+    editor.fields.siteTypes=COLLECTED_DESIGN_SITE_TYPES.map(([id])=>id).filter(id=>set.has(id));
+  }else editor.fields[name]=String(input.value??'');
+}
+// 편집 창의 틀(열림 · 보내는 중 · 오류 · 빠진 칸)이 바뀔 때만 다시 그린다. 쓰는 글은 그대로 둔다.
+function collectedDesignModalKey(){
+  const e=collected.design.editor;
+  return e?JSON.stringify([e.mode,e.id,e.sourceId,e.status,e.requestId,e.busy,e.error,e.missing,e.invalid,e.closing]):'';
+}
+function collectedDesignModal(){
+  const editor=collected.design.editor;
+  if(!editor)return '';
+  const T=COLLECTED_DESIGN_TEXT,E=COLLECTED_DESIGN_EDITOR_TEXT,f=editor.fields,missing=new Set(editor.missing),L=COLLECTED_DESIGN_LIMITS,dis=editor.busy?'disabled':'';
+  if(editor.invalid)missing.add(editor.invalid);
+  const mark=name=>missing.has(name)?' is-missing':'',invalid=name=>missing.has(name)?' aria-invalid="true"':'';
+  const input=(name,label,max,{list='',placeholder=''}={})=>`<label class="cl-tpl-field${mark(name)}"><span>${escape(label)}</span><input type="text" name="${name}" data-cl-field="${name}" data-cl-key="tpl-field:${name}" maxlength="${max}" value="${escape(f[name])}"${list?` list="${list}"`:''}${placeholder?` placeholder="${escape(placeholder)}"`:''}${invalid(name)} ${dis}></label>`;
+  const area=(name,label,rows,max,placeholder='')=>`<label class="cl-tpl-field${mark(name)}"><span>${escape(label)}</span><textarea name="${name}" data-cl-field="${name}" data-cl-key="tpl-field:${name}" rows="${rows}" maxlength="${max}"${placeholder?` placeholder="${escape(placeholder)}"`:''}${invalid(name)} ${dis}>${escape(f[name])}</textarea></label>`;
+  const select=(name,label,options)=>`<label class="cl-tpl-field"><span>${escape(label)}</span><select name="${name}" data-cl-field="${name}" data-cl-key="tpl-field:${name}" ${dis}>${options.map(([value,text])=>`<option value="${value}"${f[name]===value?' selected':''}>${escape(text)}</option>`).join('')}</select></label>`;
+  const sites=`<fieldset class="cl-tpl-field cl-tpl-sites${mark('siteTypes')}"${invalid('siteTypes')}><legend>사이트 성격</legend><div class="cl-tpl-checks">${COLLECTED_DESIGN_SITE_TYPES.map(([id,label])=>`<label><input type="checkbox" name="siteTypes" value="${id}" data-cl-field="siteTypes" data-cl-key="tpl-field:siteTypes:${id}" ${f.siteTypes.includes(id)?'checked':''} ${dis}><span>${escape(label)}</span></label>`).join('')}</div></fieldset>`;
+  const palette=`<fieldset class="cl-tpl-field"><legend>참고 색 힌트</legend><div class="cl-tpl-palette">${COLLECTED_DESIGN_PALETTE.map(([key,label])=>{const name=collectedDesignPaletteField(key);return `<label class="${missing.has(name)?'is-invalid':''}"><span>${escape(label)}</span><input type="text" name="${name}" data-cl-field="${name}" data-cl-key="tpl-field:${name}" maxlength="7" placeholder="${escape(COLLECTED_DESIGN_PALETTE_SAMPLE[key])}" value="${escape(f[name])}"${invalid(name)} ${dis}></label>`;}).join('')}</div></fieldset>`;
+  const title=editor.mode==='new'?T.add:T.edit;
+  const published=editor.status==='published';
+  const actions=[`<button type="button" class="btn small quiet" data-cl-action="tpl-editor-close" data-cl-key="tpl-editor-close" ${dis}>닫기</button>`,
+    `<button type="submit" class="btn small${published?' primary':' quiet'}" data-cl-key="tpl-editor-save" ${dis}>저장</button>`,
+    published?'':`<button type="button" class="btn small primary" data-cl-action="tpl-editor-publish" data-cl-key="tpl-editor-publish" ${dis}>${escape(T.publishOff)}</button>`].join('');
+  const closing=editor.closing?`<div class="cl-tpl-confirm" role="group" aria-label="${escape(E.closeYes)}"><p role="alert">${escape(E.closeAsk)}</p><div class="cl-tpl-actions"><button type="button" class="btn small danger" data-cl-action="tpl-editor-close-yes" data-cl-key="tpl-editor-close-yes" ${dis}>${escape(E.closeYes)}</button><button type="button" class="btn small quiet" data-cl-action="tpl-editor-close-no" data-cl-key="tpl-editor-close-no">${escape(E.closeNo)}</button></div></div>`:'';
+  return `<div class="cl-modal-backdrop"><div class="cl-modal" role="dialog" aria-modal="true" aria-labelledby="cl-tpl-editor-title" tabindex="-1" data-cl-key="tpl-editor">
+    <form class="cl-tpl-form" data-cl-tpl-form novalidate>
+      <h2 id="cl-tpl-editor-title">${escape(title)}</h2>
+      ${closing}
+      ${editor.missing.length?`<p class="cl-tpl-alert" role="alert">${escape(T.missing)}</p>`:''}
+      ${editor.error?`<p class="cl-tpl-alert" role="alert" tabindex="-1" data-cl-key="tpl-editor-error">${escape(editor.error)}</p>`:''}
+      <div class="cl-tpl-grid">
+        ${input('title','템플릿 이름',L.title)}
+        ${input('summary','한 줄 설명',L.summary)}
+        ${sites}
+        ${input('layoutArchetype','레이아웃 유형',L.layoutArchetype,{list:'cl-tpl-layouts'})}<datalist id="cl-tpl-layouts">${COLLECTED_DESIGN_LAYOUTS.map(value=>`<option value="${value}"></option>`).join('')}</datalist>
+        ${area('sectionFlow','섹션 흐름 3~8개',5,L.sectionFlow*(L.section+1),E.perLine)}
+        ${input('heroScale','제목 글자 위계',L.typography)}
+        ${area('adopt','가져올 점 1~4개',3,L.rules*(L.rule+1),E.perLine)}
+        ${area('avoid','피할 점 1~4개',3,L.rules*(L.rule+1),E.perLine)}
+      </div>
+      <div class="cl-tpl-grid cl-tpl-optional">
+        ${input('moodTags','분위기 태그',L.moodTags*(L.moodTag+2),{placeholder:E.byComma})}
+        <div class="cl-tpl-row">${select('surfaceTone','바탕 성향',COLLECTED_DESIGN_TONES)}${select('density','밀도',COLLECTED_DESIGN_DENSITIES)}${select('radiusStyle','모서리 스타일',COLLECTED_DESIGN_RADII)}</div>
+        ${palette}
+        ${input('bodyReadability','본문 가독성',L.typography)}
+        ${input('hierarchyNote','위계 메모',L.typography)}
+        ${input('adminNote','관리자 메모',L.adminNote)}
+      </div>
+      <div class="cl-modal-actions">${actions}</div>
+    </form>
+  </div></div>`;
+}
+// 오류 → 확정 문구. 그 밖은 서버가 준 말 그대로.
+function collectedDesignErrorText(error){
+  const code=error?.code;
+  if(code==='SYNK_DESIGN_TPL_CONFLICT')return COLLECTED_DESIGN_TEXT.conflict;
+  if(code==='SYNK_DESIGN_TPL_CATALOG_TOO_BIG')return COLLECTED_DESIGN_TEXT.tooBig;
+  if(code==='SYNK_DESIGN_TPL_INCOMPLETE')return COLLECTED_DESIGN_TEXT.missing;
+  // 서버의 칸 이름(영문)은 한글 이름으로 바꿔 보인다(Fable F3)
+  if(code==='SYNK_DESIGN_TPL_INVALID'){
+    const field=collectedDesignFieldOf(error.field??error.details?.field),E=COLLECTED_DESIGN_EDITOR_TEXT;
+    return field?E.invalid.replace('{label}',field[2]):E.invalidAny;
+  }
+  return error?.message||COLLECTED_DESIGN_TEXT.writeFailed;
+}
+// 큐레이션 쓰기 한 번. 성공하면 칸 · 원장을 다시 읽는다. 충돌(409) · 없음(404)이면 최신으로 다시 읽는다.
+// focus: 끝난 뒤 옮길 자리. 보내는 동안 단추가 잠겨 있으니 시작 전에는 건드리지 않고, 잠금을 푼 뒤에 둔다(카본 D1).
+async function collectedDesignWrite(path,body,key,{onError,focus=''}={}){
+  if(collected.busy.has(key))return null;
+  collected.busy.add(key);collectedPaint();
+  const user=collected.userId;
+  let result=null,failed=null;
+  try{result=await api('/api/collected/design/curation/'+path,body);}
+  catch(error){failed=error;}
+  finally{collected.busy.delete(key);}
+  if(user!==collected.userId)return null;
+  if(focus)collected.focus=focus;
+  if(failed){
+    if(!onError?.(failed))notify(collectedDesignErrorText(failed));
+    collectedPaint();
+    if(failed.status===409||failed.status===404)await collectedLoad({quiet:true});
+    return null;
+  }
+  collectedPaint();
+  await collectedLoad({quiet:true});
+  return result||{};
+}
+// 409 충돌 뒤 최신 원장을 읽었으면, 열린 창이 가리키는 템플릿의 판 번호(미등록 줄이었으면 새로 생긴 id까지)를 맞춘다(Fable F6)
+function collectedEditorSync(editor){
+  const items=collectedDesignItems();
+  const doc=editor.id?items.find(item=>item.id===editor.id):editor.sourceId?items.find(item=>item.sourceId===editor.sourceId&&item.status!=='deleted'):null;
+  if(!doc||doc.status==='deleted')return;
+  if(editor.mode!=='tpl'){editor.mode='tpl';editor.id=doc.id;editor.opener=collectedEditorOpenerFor(editor.opener,doc.id);}
+  editor.revision=doc.revision;editor.status=doc.status||editor.status;
+}
+// 미등록 줄(src:<sourceId>)에서 연 창의 돌아갈 자리를 새 템플릿(tpl:<id>) 단추로 바꾼다(Fable F5)
+function collectedEditorOpenerFor(opener,id){
+  const text=String(opener||''),at=text.indexOf(':src:');
+  return at<0?text:text.slice(0,at)+':tpl:'+id;
+}
+// 저장이 안 됐을 때 창 안에 머물 자리: 빠진 칸 · 틀린 칸 · 오류 줄 · 첫 입력 칸 차례(Fable F5)
+function collectedEditorFailFocus(editor){
+  if(editor.missing.length)return collectedDesignFieldFocus(editor.missing[0]);
+  if(editor.invalid)return collectedDesignFieldFocus(editor.invalid);
+  return editor.error?'tpl-editor-error':'tpl-field:title';
+}
+async function collectedEditorSave(publish){
+  const editor=collected.design.editor;
+  if(!editor||editor.busy)return;
+  editor.closing=false;
+  const wantsPublish=publish&&editor.status!=='published';
+  const body=collectedDesignPayload(editor,wantsPublish);
+  // 이름 빈 값 · 색 꼴 같은 분명한 입력 오류는 보내기 전에 한글로 알린다(Fable F3)
+  const wrong=collectedDesignInputError(editor,body);
+  if(wrong){editor.missing=[];editor.invalid=wrong.field;editor.error=wrong.message;collected.focus=collectedDesignFieldFocus(wrong.field);collectedPaint();return;}
+  editor.invalid='';
+  // 게시 중인 템플릿의 저장과 공동 제공 켜기는 7대 칸이 다 차야 한다(서버도 같은 게이트로 422)
+  if(wantsPublish||editor.status==='published'){
+    const missing=collectedDesignMissing(body).map(name=>COLLECTED_DESIGN_MISSING[name]).filter(Boolean);
+    if(missing.length){editor.missing=missing;editor.error='';collected.focus=collectedDesignFieldFocus(missing[0]);collectedPaint();return;}
+  }
+  editor.busy=true;editor.error='';editor.missing=[];
+  const key=editor.mode==='tpl'?'tpl:'+editor.id:editor.mode==='row'?'src:'+editor.sourceId:'tpl-new';
+  let conflicted=false;
+  const saved=await collectedDesignWrite('save',body,key,{onError:error=>{
+    if(collected.design.editor!==editor)return false;
+    if(error.code==='SYNK_DESIGN_TPL_CONFLICT')conflicted=true;
+    if(error.code==='SYNK_DESIGN_TPL_INCOMPLETE'){const told=Array.isArray(error.details?.missingFields)?error.details.missingFields.map(name=>COLLECTED_DESIGN_MISSING[name]).filter(Boolean):[];editor.missing=told.length?told:collectedDesignMissing(body).map(name=>COLLECTED_DESIGN_MISSING[name]).filter(Boolean);editor.error=editor.missing.length?'':COLLECTED_DESIGN_TEXT.missing;}
+    else{
+      editor.error=collectedDesignErrorText(error);
+      if(error.code==='SYNK_DESIGN_TPL_INVALID')editor.invalid=collectedDesignFieldOf(error.field??error.details?.field)?.[1]||'';
+    }
+    return true;
+  }});
+  if(collected.design.editor!==editor)return;
+  editor.busy=false;
+  if(saved){
+    // 미등록 줄의 첫 저장: 이제 그 카드의 단추 열쇠는 tpl:<새 id>다
+    if(editor.mode==='row'){
+      const id=typeof saved.item?.id==='string'?saved.item.id:collectedDesignItems().find(item=>item.sourceId===editor.sourceId&&item.status!=='deleted')?.id;
+      if(id)editor.opener=collectedEditorOpenerFor(editor.opener,id);
+    }
+    collected.design.editor=null;collected.focus=editor.opener||'';
+  }else{
+    if(conflicted)collectedEditorSync(editor);
+    collected.focus=collectedEditorFailFocus(editor);
+  }
+  collectedPaint();
+}
+function collectedDesignClick(action,button){
+  const design=collected.design,T=COLLECTED_DESIGN_TEXT;
+  if(action==='tpl-editor-close'){collectedEditorRequestClose();return;}
+  if(action==='tpl-editor-close-yes'){if(design.editor&&!design.editor.busy)collectedEditorClose();return;}
+  if(action==='tpl-editor-close-no'){collectedEditorKeepWriting();return;}
+  if(action==='tpl-editor-publish'){void collectedEditorSave(true);return;}
+  if(!design.curation?.canManage||design.editor)return;
+  if(action==='tpl-new'){collectedEditorOpen({mode:'new',opener:'tpl-new'});return;}
+  if(['tpl-unblock-picked','tpl-unblock-picked-yes','tpl-unblock-picked-no'].includes(action)){
+    if(action==='tpl-unblock-picked'){
+      if(!collectedDesignPicked().length)return;
+      design.confirm=design.confirm==='unblock-picked'?null:'unblock-picked';
+      collected.focus=design.confirm?'tpl-unblock-picked-yes':'tpl-unblock-picked';collectedPaint();return;
+    }
+    design.confirm=null;
+    if(action==='tpl-unblock-picked-no'){collected.focus='tpl-unblock-picked';collectedPaint();return;}
+    const entries=collectedDesignPicked();
+    if(!entries.length){collectedPaint();return;}
+    void collectedDesignWrite('purge-exclusions',{items:entries.map(entry=>({sourceId:entry.sourceId,expectedRevision:entry.revision}))},'tpl-unblock-picked')
+      .then(done=>{if(done)for(const entry of entries)design.picked.delete(entry.key);collectedPaint();});
+    return;
+  }
+  const targetKey=button.dataset.clTarget;
+  // 삭제됨 보기의 단추. 완전 비우기 · 차단 목록에서 비우기는 확인 줄을 거친다.
+  if(['tpl-restore','tpl-purge','tpl-purge-yes','tpl-purge-no','tpl-unblock','tpl-unblock-yes','tpl-unblock-no','tpl-pick'].includes(action)){
+    const entry=collectedDesignDeleted().find(item=>item.key===targetKey);
+    if(!entry)return;
+    if(action==='tpl-pick'){
+      if(entry.templateId!==null)return;
+      if(design.picked.has(entry.key))design.picked.delete(entry.key);else design.picked.add(entry.key);
+      if(design.confirm==='unblock-picked'&&!collectedDesignPicked().length)design.confirm=null;
+      collected.focus=`tpl-pick:${entry.key}`;collectedPaint();return;
+    }
+    if(action==='tpl-restore'){
+      if(design.confirm&&design.confirm.endsWith(':'+entry.key))design.confirm=null;
+      const body=entry.item?{id:entry.item.id,expectedRevision:entry.revision}:{sourceId:entry.sourceId,expectedRevision:entry.revision};
+      void collectedDesignWrite('restore',body,entry.key).then(done=>{if(done)design.picked.delete(entry.key);});return;
+    }
+    const kind=action.startsWith('tpl-purge')?'purge':'unblock';
+    if(kind==='purge'?!entry.templateId:entry.templateId!==null)return;
+    const confirmKey=collectedDesignConfirmKey(kind,entry.key);
+    if(action===`tpl-${kind}`){design.confirm=design.confirm===confirmKey?null:confirmKey;collected.focus=design.confirm?`tpl-${kind}-yes:${entry.key}`:`tpl-${kind}:${entry.key}`;collectedPaint();return;}
+    if(action===`tpl-${kind}-no`){if(design.confirm===confirmKey)design.confirm=null;collected.focus=`tpl-${kind}:${entry.key}`;collectedPaint();return;}
+    if(design.confirm!==confirmKey)return;
+    design.confirm=null;
+    if(kind==='purge'){void collectedDesignWrite('purge',{id:entry.templateId,expectedRevision:entry.revision},entry.key);return;}
+    void collectedDesignWrite('purge-exclusions',{items:[{sourceId:entry.sourceId,expectedRevision:entry.revision}]},entry.key).then(done=>{if(done)design.picked.delete(entry.key);});
+    return;
+  }
+  const target=collectedDesignTargetOf(targetKey);
+  if(!target)return;
+  const {doc,row,key}=target,confirmKey=collectedDesignConfirmKey('remove',key);
+  if(action==='tpl-remove-no'){if(design.confirm===confirmKey)design.confirm=null;collected.focus=`tpl-remove:${key}`;collectedPaint();return;}
+  if(action==='tpl-remove'){design.confirm=design.confirm===confirmKey?null:confirmKey;collected.focus=design.confirm?`tpl-remove-yes:${key}`:`tpl-remove:${key}`;collectedPaint();return;}
+  if(action==='tpl-remove-yes'){
+    design.confirm=null;
+    // 템플릿이 있으면 그 판 번호로, 아직 등록하지 않은 수집 줄이면 지금 원장 번호(baseSeq)로 지운다
+    const body=doc?{id:doc.id,expectedRevision:doc.revision}:{sourceId:row.id,baseSeq:collectedDesignNumber(collectedDesignMeta().nextSeq)};
+    void collectedDesignWrite('delete',body,key);return;
+  }
+  const opener=`${action}:${key}`;
+  if(action==='tpl-edit'){collectedEditorOpen(doc?{mode:'tpl',doc,opener}:{mode:'row',row,opener});return;}
+  if(action==='tpl-publish'){
+    // 미등록 줄: 수집 정보로 채운 편집 창을 열고 확인 뒤 save(publish:true). 초안: 7대 칸이 차 있으면 한 번에 켜고, 모자라면 편집 창. 제공 중: 내린다.
+    if(!doc){collectedEditorOpen({mode:'row',row,opener});return;}
+    if(doc.status==='published'){void collectedDesignWrite('toggle',{id:doc.id,expectedRevision:doc.revision,action:'unpublish'},key,{focus:opener});return;}
+    const missing=collectedDesignMissing(doc);
+    if(missing.length){collectedEditorOpen({mode:'tpl',doc,missing,opener});return;}
+    void collectedDesignWrite('toggle',{id:doc.id,expectedRevision:doc.revision,action:'publish'},key,{focus:opener});return;
+  }
+  if(action==='tpl-pin'&&doc?.status==='published'){
+    void collectedDesignWrite('toggle',{id:doc.id,expectedRevision:doc.revision,action:doc.pinned===true?'unpin':'pin'},key,{focus:opener});return;
+  }
+  if(action==='tpl-move'&&doc?.status==='published'&&doc.pinned===true){
+    const ids=collectedDesignList('pinned').map(item=>item.id),at=ids.indexOf(doc.id),to=at+(button.dataset.clDir==='up'?-1:1);
+    if(at<0||to<0||to>=ids.length)return;
+    [ids[at],ids[to]]=[ids[to],ids[at]];
+    const dir=button.dataset.clDir==='up'?'up':'down';
+    void collectedDesignWrite('reorder',{expectedCatalogRevision:collectedDesignNumber(collectedDesignMeta().catalogRevision),pinnedIds:ids},'tpl-reorder',{focus:`tpl-move-${dir}:${key}`})
+      .then(done=>{
+        // 옮긴 뒤 맨 위 · 맨 아래가 되어 누른 단추가 잠기면 반대 방향 단추로 옮긴다(Fable F5)
+        if(!done||collected.design.editor)return;
+        const now=collectedDesignList('pinned').map(item=>item.id),at=now.indexOf(doc.id);
+        if(at<0)return;
+        const stuck=dir==='up'?at===0:at===now.length-1,other=dir==='up'?'down':'up';
+        if(stuck&&now.length>1){collected.focus=`tpl-move-${other}:${key}`;collectedPaint();}
+      });
+  }
+}
+
 function collectedFresh(){
+  if(collectedMapActive()){
+    const received=collected.contestMap?.receivedAt;
+    return received?`<span class="cl-fresh">${escape(collectedAgoAt(received))} 받은 지도</span>`:'';
+  }
   const view=collected.views[collected.section];
   if(!view?.receivedAt)return '';
   const failed=collected.readFailed?', 다시 읽지 못했어요':'';
@@ -404,6 +1197,7 @@ function collectedPage(){
   if(!collectedAllowed())return '';
   if(!collected.views[collected.section]&&!collected.loading&&!collected.queued&&!collected.error){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad();});}
   const body=collectedBody();collected.painted=body;
+  const modal=collectedDesignModal();collected.modalPainted=collectedDesignModalKey();
   return `<section class="collected" aria-labelledby="collected-title" data-cl-root>
     <header class="cl-head">
       <div class="cl-head-copy">
@@ -415,6 +1209,7 @@ function collectedPage(){
     </header>
     <div data-cl-tabs>${collectedTabs()}</div>
     <div data-cl-body>${body}</div>
+    <div data-cl-modal>${modal}</div>
   </section>`;
 }
 
@@ -427,16 +1222,30 @@ function collectedPaint(){
   const body=root.querySelector('[data-cl-body]'),tabs=root.querySelector('[data-cl-tabs]'),fresh=root.querySelector('[data-cl-fresh]'),refresh=root.querySelector('.cl-head-actions [data-cl-action="refresh"]');
   const html=collectedBody();
   if(body&&(html!==collected.painted||!body.innerHTML)){body.innerHTML=html;collected.painted=html;}
+  const modal=root.querySelector('[data-cl-modal]'),modalKey=collectedDesignModalKey();
+  if(modal&&modalKey!==collected.modalPainted){modal.innerHTML=collectedDesignModal();collected.modalPainted=modalKey;}
   if(tabs)tabs.innerHTML=collectedTabs();
   if(fresh)fresh.innerHTML=collectedFresh();
   if(refresh)refresh.disabled=collected.loading;
   const want=collected.focus||activeKey;collected.focus='';
   if(want){
-    const next=root.querySelector(`[data-cl-key="${CSS.escape(want)}"]`);
+    const find=key=>root.querySelector(`[data-cl-key="${CSS.escape(key)}"]`);
+    const next=find(want);
     if(next&&!next.disabled)next.focus({preventScroll:true});
-    else if(next&&next.disabled)collected.focus=want;
+    // 잠긴 자리는 보내는 중 · 읽는 중일 때만 맡아 두었다가 풀리면 옮긴다. 아무것도 돌지 않는데 잠겨 있으면 영영 잠긴 단추이니 버리고,
+    // 위로 · 아래로 단추면 반대 방향으로 옮긴다(엉뚱한 때에 포커스가 튀지 않게, Fable F5).
+    else if(next&&next.disabled){
+      if(collectedFocusSettling())collected.focus=want;
+      else{
+        const other=/^tpl-move-(up|down):/.exec(want)?want.replace(/^tpl-move-(up|down)/,(_,dir)=>'tpl-move-'+(dir==='up'?'down':'up')):'';
+        const alt=other?find(other):null;
+        if(alt&&!alt.disabled)alt.focus({preventScroll:true});
+      }
+    }
   }
 }
+// 잠긴 단추가 곧 풀릴 수 있는 때: 보내는 중 · 읽는 중 · 편집 창이 보내는 중
+function collectedFocusSettling(){return collected.busy.size>0||collected.loading||collected.design.loading||Boolean(collected.design.editor?.busy);}
 
 // 다른 판단으로 바꿀 때 메모는 그대로 옮기되, 「안 씀」의 까닭 단추 글은 옮기지 않는다(다른 판단의 메모가 되지 않게).
 function collectedCarriedNote(row){
@@ -451,10 +1260,26 @@ document.addEventListener('click',event=>{
   if(action==='refresh'){collected.focus='refresh';void collectedLoad();return;}
   if(action==='section'){
     const next=COLLECTED_SECTIONS.some(([id])=>id===button.dataset.clSection)?button.dataset.clSection:COLLECTED_SECTIONS[0][0];
-    if(next!==collected.section){collected.section=next;collected.view='new';collected.painted='';collected.error='';collected.readFailed=false;}
+    collected.design.confirm=null;
+    if(next!==collected.section){collected.section=next;collected.view='new';collected.painted='';collected.error='';collected.readFailed=false;collected.contestMapLoading=false;}
     collected.focus=`section:${collected.section}`;collectedPaint();void collectedLoad({quiet:Boolean(collected.views[next])});return;
   }
-  if(action==='view'){collected.view=COLLECTED_VIEWS.some(([id])=>id===button.dataset.clView)?button.dataset.clView:'new';collected.focus=`view:${collected.view}`;collectedPaint();return;}
+  if(action==='view'){
+    const map=button.dataset.clView===COLLECTED_MAP_VIEW[0]&&collected.section==='contest';
+    const curation=collected.section==='design'&&COLLECTED_DESIGN_VIEWS.some(([id])=>id===button.dataset.clView);
+    // 보기를 바꾸면 열린 삭제 · 비우기 확인 줄은 닫는다(카본 D2 · Fable CD1)
+    collected.design.confirm=null;
+    collected.view=map?COLLECTED_MAP_VIEW[0]:curation||COLLECTED_VIEWS.some(([id])=>id===button.dataset.clView)?button.dataset.clView:'new';
+    collected.focus=`view:${collected.view}`;collectedPaint();
+    // 공모 지도로 오면 그때 지도를 읽는다(받아 둔 지도가 있으면 먼저 보이고 조용히 새로 읽는다). 같은 칸에서 이미 지도 요청이 돌고 있으면 중복 요청하지 않는다.
+    if(map&&!collected.contestMapLoading)void collectedLoad({quiet:Boolean(collected.contestMap)});
+    return;
+  }
+  if(action==='map-filter'){
+    collected.mapFilter=COLLECTED_MAP_FILTERS.some(([id])=>id===button.dataset.clFilter)?button.dataset.clFilter:'rec';
+    collected.focus=`map-filter:${collected.mapFilter}`;collectedPaint();return;
+  }
+  if(action.startsWith('tpl-')){if(collected.section==='design')collectedDesignClick(action,button);return;}
   const row=view?.rows?.find(item=>item.id===button.dataset.clId);
   if(!row)return;
   const key=collectedKey(collected.section,row.id);
@@ -484,6 +1309,8 @@ document.addEventListener('click',event=>{
   if(action==='note-close'){collected.notes.delete(key);collected.drafts.delete(key);collected.focus=`note:${row.id}`;collectedPaint();}
 });
 document.addEventListener('submit',event=>{
+  const editorForm=event.target.closest?.('[data-cl-tpl-form]');
+  if(editorForm&&'clTplForm' in (editorForm.dataset||{})){event.preventDefault();if(collectedAllowed())void collectedEditorSave(false);return;}
   const form=event.target.closest?.('[data-cl-note-form]');
   if(!form||!collectedAllowed())return;
   event.preventDefault();
@@ -495,12 +1322,41 @@ document.addEventListener('submit',event=>{
   collected.drafts.set(collectedKey(collected.section,row.id),note);
   void collectedDecide(row,status,note);
 });
+document.addEventListener('input',event=>collectedEditorInput(event.target));
+document.addEventListener('change',event=>collectedEditorInput(event.target));
+// 편집 창 열쇠(Fable F4 · F5): Tab은 창 안에서 돈다. Escape는 보내는 중 · 한글 조합 중 · 레이아웃 유형 추천 목록 칸에서는 닫지 않고,
+// 바뀐 내용이 있으면 닫기 확인을 거친다. 닫기 확인이 떠 있을 때의 Escape는 「계속 쓰기」다.
+const COLLECTED_FOCUSABLE='a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])';
+function collectedEditorTrap(event){
+  const modal=document.querySelector('[data-cl-root] [data-cl-modal] .cl-modal');
+  if(!modal)return;
+  const items=[...modal.querySelectorAll(COLLECTED_FOCUSABLE)].filter(el=>!el.disabled&&!el.hidden&&el.type!=='hidden'&&el.getAttribute?.('tabindex')!=='-1');
+  const active=document.activeElement,inside=Boolean(active)&&modal.contains(active);
+  if(!items.length){event.preventDefault?.();modal.focus?.({preventScroll:true});return;}
+  const first=items[0],last=items[items.length-1];
+  // 창 밖이나 창 틀 · 오류 줄(tabindex=-1)처럼 Tab 목록에 없는 곳에 있으면 Tab은 첫 칸, Shift+Tab은 끝 칸으로(Fable r2 FA3). 끝에서 Tab · 처음에서 Shift+Tab은 반대쪽 끝으로 돈다.
+  const wrapTo=!inside||!items.includes(active)?(event.shiftKey?last:first):event.shiftKey?(active===first?last:null):(active===last?first:null);
+  if(wrapTo){event.preventDefault?.();wrapTo.focus({preventScroll:true});}
+}
+document.addEventListener('keydown',event=>{
+  const editor=collected.design.editor;
+  if(!editor||!collectedAllowed())return;
+  if(event.key==='Tab'){collectedEditorTrap(event);return;}
+  if(event.key!=='Escape'||event.isComposing)return;
+  if(editor.busy){event.preventDefault?.();return;}
+  if(event.target?.dataset?.clField==='layoutArchetype')return;
+  event.preventDefault?.();
+  if(editor.closing){collectedEditorKeepWriting();return;}
+  collectedEditorRequestClose();
+});
 document.addEventListener('input',event=>{
   const input=event.target;
   if(!input?.dataset?.clDraft||!collectedAllowed())return;
   collected.drafts.set(collectedKey(collected.section,input.dataset.clDraft),String(input.value||'').slice(0,300));
 });
+// 주기 읽기를 쉬는 때: 읽는 중, 보내는 중, 보이는 메모 칸이 열린 때, 공동 템플릿 편집 창 · 지금 보기에 그려진 삭제 · 비우기 확인이 열린 때(쓰던 내용을 덮지 않게)
+function collectedRefreshHeld(){return collected.loading||collected.busy.size>0||collectedNotesOpen()||Boolean(collected.design.editor)||collectedDesignConfirmShown();}
 // 화면이 보이는 동안 1분마다 조용히 다시 읽는다.
 setInterval(()=>{
-  if(document.visibilityState==='visible'&&state.tab==='collected'&&collectedAllowed()&&!collected.loading&&!collected.busy.size&&!collectedNotesOpen()&&Date.now()-Math.max(collected.loadedAt,collected.triedAt)>=COLLECTED_REFRESH_MS)void collectedLoad({quiet:true});
+  if(document.visibilityState==='visible'&&collectedViewActive()&&collectedAllowed()&&!collectedRefreshHeld()&&Date.now()-Math.max(collected.loadedAt,collected.triedAt)>=COLLECTED_REFRESH_MS)void collectedLoad({quiet:true});
 },15000);

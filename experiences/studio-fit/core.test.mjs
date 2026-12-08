@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  cleanPick, isComplete, isDimBudget, decide, resultOf, memoOf, makeStore, warningsOf, displayDirectionOf, migrateBudget, auditRequestText,
+  cleanPick, isComplete, isDimBudget, decide, resultOf, memoOf, makeStore, warningsOf, displayDirectionOf, migrateBudget, auditRequestText, requestUrlOf,
 } from './core.mjs';
 import {
   AUDIT_URL, AUDIT_TIMEOUT_MS, AUDIT_DISCLAIMER, AUDIT_FETCH_NOTE, AUDIT_FIELDS, HOOK_TYPES, buildLocalAudit, checkAuditForm, auditRequestBody,
@@ -17,7 +17,7 @@ import {
 
 const HERE = import.meta.dirname;
 
-// 판(261204-PULSE-ad-fit-check) 결정표를 글 그대로 옮긴 기대값. core.mjs와 따로 적어 서로 대조한다.
+// 판(261204-MARKETING-ad-fit-check) 결정표를 글 그대로 옮긴 기대값. core.mjs와 따로 적어 서로 대조한다.
 function expected(cat, place, budget) {
   const prod = cat === 'product';
   const notices = [];
@@ -429,9 +429,10 @@ test('준비 메모 복사는 doCopy 안의 한 성공 분기와 sessionStorage 
   assert.match(app, /async function doCopy\(\) \{[\s\S]*const ok = await copyText\(memoText\);\s*if \(ok\) \{[\s\S]*\} else \{[\s\S]*selectNode\(memo\)/);
   assert.match(app, /async function copyText\(text\) \{[\s\S]*try \{[\s\S]*document\.execCommand\('copy'\);[\s\S]*\} finally \{\s*ta\.remove\(\);\s*\}/);
   assert.match(app, /makeStore\(\(\) => window\.sessionStorage, STORE_KEY\)/);
-  // 서버로 보내는 곳은 진단서 신청 한 곳뿐이다(고른 값 저장이나 방문 기록을 보내지 않는다)
-  assert.equal(app.match(/fetch\(/g)?.length, 1);
+  // 서버로 보내는 곳은 진단서 신청과 진단 인계 코드 꺼내기 두 곳뿐이다(고른 값 저장이나 방문 기록을 보내지 않는다)
+  assert.equal(app.match(/fetch\(/g)?.length, 2);
   assert.match(app, /await fetch\(AUDIT_URL, \{/);
+  assert.match(app, /fetchImpl: \(url, init\) => fetch\(HANDOFF_REDEEM_URL, init\)/);
   assert.ok(!/XMLHttpRequest|sendBeacon/.test(app));
   assert.match(app, /target: '_blank', rel: 'noopener'/);
 });
@@ -598,7 +599,7 @@ test('GA2 · GA4 · CA4: 처음부터는 진단서 칸을 모두 비우고, 갈�
   }
   const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
   assert.match(app, /function restart\(\) \{[\s\S]*auditState = freshAuditState\(\);[\s\S]*\n\}/);
-  assert.match(app, /function choose\(key, id\) \{[\s\S]*auditAfterPick\(auditState, before, state\.pick\)/);
+  assert.match(app, /function choose\(key, id, \{ fromArrow = false \} = \{\}\) \{[\s\S]*auditAfterPick\(auditState, before, state\.pick\)/);
   // 메일을 신청했는데 서버가 막혔거나 보내지 못했으면 알린다. 신청하지 않았으면 알리지 않는다
   const form = checkAuditForm({ productName: '쿠키', productText: '바삭해요', email: 'a@b.co', marketingConsent: true }).form;
   assert.equal(settleAudit(null, form, { cat: 'product', ind: 'food' }).mailFailed, true);
@@ -629,7 +630,7 @@ test('CA7 · CA8 · CA10 · CA11 · CA12 · GA9 · CA14: 보내는 중 초점 ·
   assert.match(css, /\.primary\[aria-disabled="true"\]/);
   assert.match(app, /raw\.textContent = text; raw\.hidden = false; selectNode\(raw\);/);
   for (const [f, text] of [['app.js', app], ['core.mjs', core]]) {
-    for (const m of text.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=2$/, `${f}: ${m[1]}`);
+    for (const m of text.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=3$/, `${f}: ${m[1]}`);
   }
   for (const word of ['조심할 표현', '강점 ']) assert.ok(!app.includes(word) && !buildLocalAudit({ productName: 'a', productText: '바삭해요 최고' }).summary.includes(word), word);
 });
@@ -682,4 +683,392 @@ test('진단서 화면: 네 칸 · 선택 동의 · 숨은 칸 · 복사와 의�
   assert.match(app, /setTimeout\(\(\) => ctrl\?\.abort\(\), AUDIT_TIMEOUT_MS\)/);
   assert.match(app, /auditState\.result = settleAudit\(result, checked\.form, pick\);/);
   assert.match(app, /credentials: 'omit'/);
+});
+
+test('60초 진단 → 의뢰서 미리 채움 주소(requestUrlOf): 업종 · 올릴 곳 · 패키지 · 느낌 · 진단서 요약을 쿼리로 넘긴다', () => {
+  assert.equal(requestUrlOf(null), REQUEST_URL);
+  const r1 = resultOf({ cat: 'product', ind: 'food', place: 'short', budget: 'b29', feel: 'hook' });
+  const u1 = new URL(requestUrlOf(r1));
+  assert.equal(`${u1.origin}${u1.pathname}`, 'https://workspace.synk.im/pulse-app/');
+  assert.equal(u1.searchParams.get('start'), 'request');
+  assert.equal(u1.searchParams.get('fit_kind'), 'food');
+  assert.equal(u1.searchParams.get('fit_group'), null);
+  assert.equal(u1.searchParams.get('fit_channel'), 'shorts');
+  assert.equal(u1.searchParams.get('fit_pkg'), 's15');
+  assert.equal(u1.searchParams.get('fit_win'), 'impact');
+
+  const r2 = resultOf({ cat: 'space', place: 'wide', budget: 'b59', feel: 'story' });
+  const a2 = buildLocalAudit({ productName: '연남 카페', industry: 'place', productText: '직접 볶은 원두로 아침마다 내립니다.' });
+  const u2 = new URL(requestUrlOf(r2, a2));
+  assert.equal(u2.searchParams.get('fit_kind'), 'place');
+  assert.equal(u2.searchParams.get('fit_channel'), 'youtube');
+  assert.equal(u2.searchParams.get('fit_pkg'), 's30');
+  assert.equal(u2.searchParams.get('fit_win'), 'story');
+  assert.equal(u2.searchParams.get('fit_name'), '연남 카페');
+  assert.equal(u2.searchParams.get('fit_note'), a2.hooks[0].line);
+
+  const r3 = resultOf({ cat: 'product', ind: 'etc', place: 'photo', budget: 'b99', feel: 'ask' });
+  const u3 = new URL(requestUrlOf(r3));
+  assert.equal(u3.searchParams.get('fit_kind'), null);
+  assert.equal(u3.searchParams.get('fit_group'), 'product');
+  assert.equal(u3.searchParams.get('fit_channel'), 'store');
+  assert.equal(u3.searchParams.get('fit_pkg'), 'photo');
+  assert.equal(u3.searchParams.get('fit_win'), null);
+});
+
+// ── 60초 통합 진단(/diagnosis/)에서 넘어온 값 승계 ──
+test('진단 승계: from=diagnosis 주소 값은 이 화면 규칙으로 걸러 고른 값에 얹는다', async () => {
+  const { parseDiagnosisHandoff, applyDiagnosisHandoff } = await import('./core.mjs');
+  assert.equal(parseDiagnosisHandoff(''), null);
+  assert.equal(parseDiagnosisHandoff('?cat=product'), null, '진단에서 온 주소가 아니면 건드리지 않는다');
+  const h = parseDiagnosisHandoff('?from=diagnosis&cat=space&budget=b59&goal=ad&feel=nope');
+  assert.deepEqual(h.pick, { cat: 'space', place: 'short', budget: 'b59' });
+  assert.equal(h.source, 'query');
+  // 모르는 값은 버리고, 예전 예산 칸은 지금 칸으로 옮긴다
+  assert.deepEqual(parseDiagnosisHandoff('?from=diagnosis&cat=rocket&budget=b39&place=multi').pick, { budget: 'b29', place: 'multi' });
+  // 주소의 place가 goal보다 앞선다
+  assert.equal(parseDiagnosisHandoff('?from=diagnosis&goal=ad&place=wide').pick.place, 'wide');
+  // 기존 저장값 위에 넘어온 칸만 바꾼다
+  const saved = cleanPick({ cat: 'product', ind: 'food', place: 'photo', budget: 'b99', feel: 'hook' });
+  const merged = applyDiagnosisHandoff(saved, parseDiagnosisHandoff('?from=diagnosis&budget=b149'));
+  assert.deepEqual(merged, { ...saved, budget: 'b149' });
+  assert.ok(isComplete(merged));
+  assert.deepEqual(applyDiagnosisHandoff(saved, null), saved);
+});
+
+test('진단 승계: handoff 코드는 같은 탭 기록과 맞을 때만 그 값을 쓰고, 기한이 지나거나 다르면 주소 값만 쓴다', async () => {
+  const { parseDiagnosisHandoff, DIAGNOSIS_HANDOFF_KEY } = await import('./core.mjs');
+  const mem = new Map();
+  const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+  const now = Date.parse('2026-12-07T00:00:00Z');
+  storage.setItem(DIAGNOSIS_HANDOFF_KEY, JSON.stringify({ code: 'SYNK-ABCD-EF23', savedAt: '2026-12-06T00:00:00Z', expiresAt: '2026-12-13T00:00:00Z', fit: { cat: 'product', budget: 'b99', place: 'short' } }));
+  const ok = parseDiagnosisHandoff('?handoff=synk-abcd-ef23', storage, now);
+  assert.equal(ok.code, 'SYNK-ABCD-EF23');
+  assert.equal(ok.source, 'storage');
+  assert.deepEqual(ok.pick, { cat: 'product', budget: 'b99', place: 'short' });
+  // 다른 코드 · 기한 지남 · 깨진 기록 · 형식이 틀린 코드
+  assert.equal(parseDiagnosisHandoff('?handoff=SYNK-ZZZZ-ZZZZ', storage, now).source, 'query');
+  assert.deepEqual(parseDiagnosisHandoff('?handoff=SYNK-ABCD-EF23', storage, Date.parse('2026-12-14T00:00:00Z')).pick, {});
+  assert.equal(parseDiagnosisHandoff('?handoff=<script>', storage, now), null);
+  storage.setItem(DIAGNOSIS_HANDOFF_KEY, '{깨짐');
+  assert.deepEqual(parseDiagnosisHandoff('?handoff=SYNK-ABCD-EF23&from=diagnosis&cat=app', storage, now).pick, { cat: 'app' });
+  // 서버 없이 남긴 임시 기록(LOCAL-…)도 7일 안이면 이어받는다
+  storage.setItem(DIAGNOSIS_HANDOFF_KEY, JSON.stringify({ code: 'LOCAL-0A1B2C3D4E5F', savedAt: '2026-12-06T00:00:00Z', fit: { cat: 'brand', budget: 'unknown' } }));
+  assert.deepEqual(parseDiagnosisHandoff('?handoff=LOCAL-0A1B2C3D4E5F', storage, now).pick, { cat: 'brand', budget: 'unknown' });
+  // 저장소가 막혀 있어도 던지지 않는다
+  const blocked = { getItem: () => { throw new Error('막힘'); } };
+  assert.deepEqual(parseDiagnosisHandoff('?handoff=SYNK-ABCD-EF23&from=diagnosis&cat=space', blocked, now).pick, { cat: 'space' });
+});
+
+test('진단 승계: 화면은 시작할 때 한 번 얹고 주소를 정리하며, 진단으로 돌아가는 조용한 링크 한 줄을 둔다', () => {
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  assert.match(app, /function start\(\) \{[\s\S]*state = store\.load\(\);\s*dropRevokedHandoff\(\);\s*takeDiagnosisHandoff\(\);/);
+  assert.match(app, /parseDiagnosisHandoff\(window\.location\.search, tab\)/);
+  assert.match(app, /window\.history\.replaceState\(/);
+  assert.equal(app.match(/'60초 통합 진단으로 돌아가기'/g)?.length, 1);
+  assert.equal(app.match(/diagBack\(\)/g)?.length, 3, '정의 1 + 두 화면 1씩');
+});
+
+// ── Wave 3B 교차 검수 보완: 진단 승계 분리 모듈(handoff.mjs) · 서버 1회 소비 · 주소 정리 · 예전 캐시 호환 ──
+const H_MEM = () => {
+  const m = new Map();
+  return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+};
+const H_NOW = Date.parse('2026-12-07T00:00:00Z');
+const H_PAYLOAD = { role: 'brand', bottleneck: 'ad', mode: 'delegate', budget: 'high', path: 'marketing', nextStep: 'studio-fit-quote' };
+
+test('승계 모듈: 주소 조각(#handoff=)을 먼저 읽고, 예전 ?handoff=도 읽으며, 형식이 틀리면 코드 없음', async () => {
+  const { readHandoffCode } = await import('./handoff.mjs');
+  assert.deepEqual(readHandoffCode({ hash: '#handoff=synk-abcd-ef23' }), { present: true, code: 'SYNK-ABCD-EF23', from: 'hash' });
+  assert.deepEqual(readHandoffCode({ hash: '#handoff=SYNK-ABCD-EF23', search: '?handoff=SYNK-ZZZZ-ZZZZ' }).code, 'SYNK-ABCD-EF23');
+  assert.deepEqual(readHandoffCode({ search: '?utm_source=x&handoff=LOCAL-0A1B' }), { present: true, code: 'LOCAL-0A1B', from: 'search' });
+  assert.deepEqual(readHandoffCode({ hash: '#handoff=%3Cscript%3E' }), { present: true, code: '', from: 'hash' });
+  assert.equal(readHandoffCode({ hash: '#top', search: '?utm_source=x' }).present, false);
+});
+
+test('승계 모듈: 주소 정리는 인계 칸만 지우고 utm_* 같은 측정 칸은 글자 그대로 모두 남긴다', async () => {
+  const { cleanHandoffUrl } = await import('./handoff.mjs');
+  const utm = 'utm_source=naver&utm_medium=cpc&utm_campaign=%EA%B2%A8%EC%9A%B8&utm_term=a+b&utm_content=v1&gclid=abc';
+  assert.equal(cleanHandoffUrl({ pathname: '/studio/fit/', search: `?${utm}`, hash: '#handoff=SYNK-ABCD-EF23' }), `/studio/fit/?${utm}`);
+  assert.equal(cleanHandoffUrl({ pathname: '/studio/fit/', search: '', hash: '#handoff=SYNK-ABCD-EF23' }), '/studio/fit/');
+  assert.equal(cleanHandoffUrl({ pathname: '/studio/fit/', search: `?handoff=SYNK-ABCD-EF23&from=diagnosis&cat=space&place=short&budget=b29&goal=ad&${utm}`, hash: '' }), `/studio/fit/?${utm}`);
+  assert.equal(cleanHandoffUrl({ pathname: '/studio/fit/', search: `?${utm}`, hash: '#handoff=LOCAL-0A&memo' }), `/studio/fit/?${utm}#memo`);
+  // 진단에서 온 주소가 아니면 cat 같은 칸도 건드리지 않는다
+  assert.equal(cleanHandoffUrl({ pathname: '/studio/fit/', search: '?cat=x&utm_source=y', hash: '#handoff=SYNK-ABCD-EF23' }), '/studio/fit/?cat=x&utm_source=y');
+  for (const k of ['utm_source', 'utm_medium', 'utm_campaign']) assert.ok(cleanHandoffUrl({ pathname: '/', search: `?${utm}&handoff=SYNK-ABCD-EF23` }).includes(`${k}=`), k);
+});
+
+test('승계 모듈: SYNK 코드는 POST {endpoint}/redeem으로 서버에서 1회 꺼내 이 화면 칸으로 바꾸고 같은 탭 기록을 지운다', async () => {
+  const { redeemDiagnosisHandoff, DIAGNOSIS_HANDOFF_KEY, HANDOFF_ENDPOINT } = await import('./handoff.mjs');
+  const storage = H_MEM();
+  storage.setItem(DIAGNOSIS_HANDOFF_KEY, JSON.stringify({ code: 'SYNK-ABCD-EF23', expiresAt: '2026-12-13T00:00:00Z', fit: { cat: 'space' } }));
+  const calls = [];
+  const out = await redeemDiagnosisHandoff({
+    hash: '#handoff=SYNK-ABCD-EF23', storage, clock: () => H_NOW,
+    fetchImpl: async (url, init) => { calls.push({ url, init, body: JSON.parse(init.body) }); return { ok: true, status: 200, json: async () => ({ ok: true, status: 'consumed', payload: H_PAYLOAD }) }; },
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, `${HANDOFF_ENDPOINT}/redeem`);
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.credentials, 'omit');
+  assert.deepEqual(calls[0].body, { handoffCode: 'SYNK-ABCD-EF23', targetService: 'studio-fit' });
+  assert.equal(out.status, 'redeemed');
+  assert.equal(out.source, 'server');
+  assert.deepEqual(out.pick, { cat: 'product', place: 'short', budget: 'b149' }, '서버 값이 같은 탭 기록보다 앞선다');
+  assert.equal(storage.getItem(DIAGNOSIS_HANDOFF_KEY), null);
+  // 인계 칸이 없으면 서버에 묻지 않는다
+  let hit = false;
+  assert.equal(await redeemDiagnosisHandoff({ hash: '#top', search: '?utm_source=x', fetchImpl: async () => { hit = true; } }), null);
+  assert.equal(hit, false);
+});
+
+test('승계 모듈: 409(이미 사용) · 410(만료 · 철회) · 그 밖의 4xx는 같은 탭 기록이 있어도 절대 채우지 않고 기록까지 지운다', async () => {
+  const { redeemDiagnosisHandoff, DIAGNOSIS_HANDOFF_KEY, EMPTY_STATUSES } = await import('./handoff.mjs');
+  for (const [status, want] of [[409, 'consumed'], [410, 'gone'], [404, 'rejected'], [403, 'rejected']]) {
+    const storage = H_MEM();
+    storage.setItem(DIAGNOSIS_HANDOFF_KEY, JSON.stringify({ code: 'SYNK-ABCD-EF23', expiresAt: '2026-12-13T00:00:00Z', fit: { cat: 'product', budget: 'b99', place: 'short' } }));
+    const out = await redeemDiagnosisHandoff({ hash: '#handoff=SYNK-ABCD-EF23', storage, clock: () => H_NOW, fetchImpl: async () => ({ ok: false, status, json: async () => ({ ok: false }) }) });
+    assert.equal(out.status, want, String(status));
+    assert.deepEqual(out.pick, {}, String(status));
+    assert.ok(EMPTY_STATUSES.includes(out.status));
+    assert.equal(storage.getItem(DIAGNOSIS_HANDOFF_KEY), null, String(status));
+  }
+});
+
+test('승계 모듈(아스트라 P1 #8): SYNK 서버 코드는 서버에 닿지 못하면 같은 탭 기록으로 채우지 않고 network-error, 기록도 남겨 둔다', async () => {
+  const { redeemDiagnosisHandoff, DIAGNOSIS_HANDOFF_KEY, EMPTY_STATUSES } = await import('./handoff.mjs');
+  const rec = { code: 'SYNK-ABCD-EF23', savedAt: '2026-12-06T00:00:00Z', expiresAt: '2026-12-13T00:00:00Z', fit: { cat: 'product', budget: 'b99', place: 'short' } };
+  const down = [
+    async () => { throw new TypeError('offline'); },
+    async () => ({ ok: false, status: 503, json: async () => ({}) }),
+    async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('<html>'); } }),
+    null, // 바깥 요청을 넘겨받지 못함
+  ];
+  for (const fetchImpl of down) {
+    const storage = H_MEM();
+    storage.setItem(DIAGNOSIS_HANDOFF_KEY, JSON.stringify(rec));
+    const out = await redeemDiagnosisHandoff({ hash: '#handoff=SYNK-ABCD-EF23', storage, clock: () => H_NOW, fetchImpl });
+    assert.equal(out.status, 'network-error');
+    assert.deepEqual(out.pick, {}, '오프라인 이중 소비 차단: 같은 탭 기록으로 채우지 않는다');
+    assert.equal(out.settled, false, '주소의 #handoff=를 남겨 연결된 뒤 다시 시도');
+    assert.ok(EMPTY_STATUSES.includes(out.status));
+    assert.ok(storage.getItem(DIAGNOSIS_HANDOFF_KEY), '서버가 확정하기 전에는 같은 탭 기록을 지우지 않는다');
+  }
+});
+
+test('승계 모듈: LOCAL 코드는 같은 탭 기록이 코드와 맞고 기한 안일 때만 1회 쓰고 바로 지우며 서버에 묻지 않는다', async () => {
+  const { redeemDiagnosisHandoff, DIAGNOSIS_HANDOFF_KEY } = await import('./handoff.mjs');
+  const storage = H_MEM();
+  let hit = false;
+  const fetchImpl = async () => { hit = true; };
+  storage.setItem(DIAGNOSIS_HANDOFF_KEY, JSON.stringify({ code: 'LOCAL-0A1B2C3D4E5F', savedAt: '2026-12-06T00:00:00Z', expiresAt: '2026-12-13T00:00:00Z', fit: { cat: 'brand', place: 'multi', budget: 'unknown' } }));
+  const out = await redeemDiagnosisHandoff({ hash: '#handoff=LOCAL-0A1B2C3D4E5F', storage, clock: () => H_NOW, fetchImpl });
+  assert.equal(out.status, 'local');
+  assert.deepEqual(out.pick, { cat: 'brand', place: 'multi', budget: 'unknown' });
+  assert.equal(storage.getItem(DIAGNOSIS_HANDOFF_KEY), null);
+  assert.equal((await redeemDiagnosisHandoff({ hash: '#handoff=LOCAL-0A1B2C3D4E5F', storage, clock: () => H_NOW, fetchImpl })).status, 'local-missing');
+  storage.setItem(DIAGNOSIS_HANDOFF_KEY, JSON.stringify({ code: 'LOCAL-0A1B', expiresAt: '2026-12-06T00:00:00Z', fit: { cat: 'brand' } }));
+  assert.equal((await redeemDiagnosisHandoff({ hash: '#handoff=LOCAL-0A1B', storage, clock: () => H_NOW, fetchImpl })).status, 'local-missing', '기한 지남');
+  assert.equal(hit, false);
+});
+
+test('승계 모듈: 예전 ?from=diagnosis 주소 값은 이 화면 규칙으로 거르고, 덮어 얹기는 넘어온 칸만 바꾼다', async () => {
+  const { parseDiagnosisHandoff, applyDiagnosisHandoff } = await import('./handoff.mjs');
+  assert.equal(parseDiagnosisHandoff('?utm_source=x'), null);
+  assert.deepEqual(parseDiagnosisHandoff('?from=diagnosis&cat=space&budget=b39&goal=ad&feel=nope').pick, { cat: 'space', place: 'short', budget: 'b29' });
+  const saved = cleanPick({ cat: 'product', ind: 'food', place: 'photo', budget: 'b99', feel: 'hook' });
+  assert.deepEqual(applyDiagnosisHandoff(saved, { pick: { budget: 'b149' } }), { ...saved, budget: 'b149' });
+  assert.deepEqual(applyDiagnosisHandoff(saved, null), saved);
+});
+
+test('recommend(): 갈래 · 올릴 곳 · 예산만으로 결정표의 1순위 · 대안 · 정가를 돌려주고, 칸이 모자라면 null', async () => {
+  const { recommend } = await import('./core.mjs');
+  for (const cat of CATEGORIES.map((x) => x.id)) for (const place of PLACES.map((x) => x.id)) for (const budget of BUDGETS.map((x) => x.id)) {
+    const r = recommend({ cat, place, budget });
+    const d = decide({ cat, place, budget });
+    assert.equal(r.main.code, d.main);
+    assert.equal(r.alt.code, d.alt);
+    assert.equal(r.main.price, PRODUCTS[d.main].price);
+    assert.deepEqual(r.notices, d.notices);
+  }
+  assert.equal(recommend({ cat: 'product', budget: 'b29' }), null);
+  assert.equal(recommend(null), null);
+});
+
+test('캐시 버전 ?v=3: app.js는 core.mjs?v=3에서 예전 판 이름만 읽고, 승계 모듈 handoff.mjs?v=3을 정적으로 읽는다(변수 동적 import 없음)', () => {
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const OLD_CORE = ['cleanPick', 'isComplete', 'isDimBudget', 'resultOf', 'memoOf', 'makeStore', 'whatLabel', 'labelOf', 'auditRequestText', 'requestUrlOf'];
+  const m = /import \{([^}]*)\} from '\.\/core\.mjs\?v=3';/.exec(app);
+  assert.ok(m);
+  for (const name of m[1].split(',').map((x) => x.trim()).filter(Boolean)) assert.ok(OLD_CORE.includes(name), `예전 core.mjs에 없는 이름: ${name}`);
+  assert.ok(!/HANDOFF_MODULE/.test(app) && !/import\(/.test(app), '변수 동적 import를 쓰지 않는다');
+  assert.match(app, /import \{[^}]*HANDOFF_REDEEM_URL[^}]*\} from '\.\/handoff\.mjs\?v=3';/);
+  assert.match(app, /window\.history\.replaceState\(window\.history\.state, '', cleanHandoffUrl\(snap\)\)/);
+  assert.ok(!/pathname \+ window\.location\.hash/.test(app), '검색 칸 전체(utm_*)를 지우던 정리 방식은 쓰지 않는다');
+  const mod = fs.readFileSync(path.join(HERE, 'handoff.mjs'), 'utf8');
+  assert.match(mod, /^import \* as core from '\.\/core\.mjs\?v=3';$/m);
+  assert.ok(!/import \{[^}]*\} from '\.\/core\.mjs/.test(mod), 'core에서 이름을 꺼내 읽지 않는다(예전 판이면 SyntaxError)');
+  const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
+  assert.match(html, /<link rel="stylesheet" href="\.\/style\.css\?v=3">/);
+  assert.match(html, /<script type="module" src="\.\/app\.js\?v=3"><\/script>/);
+  assert.ok(!/(app\.js|style\.css)\?v=2/.test(html));
+});
+
+test('예전 캐시 호환(실행): core.mjs?v=2가 cleanPick만 있는 예전 판이어도 handoff.mjs가 읽히고 승계가 돈다', async (t) => {
+  const os = await import('node:os');
+  const { pathToFileURL } = await import('node:url');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-fit-oldcache-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'core.mjs'), "export const cleanPick = (p) => ({ cat: ['product','space','app','brand'].includes(p?.cat) ? p.cat : null, ind: 'etc', place: ['short','wide','photo','multi'].includes(p?.place) ? p.place : null, budget: ['b99','b29','b59','b149','b250','unknown'].includes(p?.budget) ? p.budget : null, feel: null });\n");
+  fs.copyFileSync(path.join(HERE, 'handoff.mjs'), path.join(dir, 'handoff.mjs'));
+  const H = await import(pathToFileURL(path.join(dir, 'handoff.mjs')).href);
+  const out = await H.redeemDiagnosisHandoff({ hash: '#handoff=SYNK-ABCD-EF23', fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, payload: H_PAYLOAD }) }) });
+  assert.deepEqual(out.pick, { cat: 'product', place: 'short', budget: 'b149' });
+});
+
+test('진단으로 돌아가기 줄: 채우지 못한 코드는 빈 화면과 한 줄 안내, 진단에서 온 주소가 아니면 모듈을 읽지 않는다', () => {
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  // 409 등 채우지 않는 답: 이 탭에 저장된 견적 값을 cleanPick(null)로 비우지 않고 안내 줄만 보인다(그 코드에서 온 값이 철회된 경우만 지운다)
+  const take = app.slice(app.indexOf('async function takeDiagnosisHandoff()'), app.indexOf('function start()'));
+  assert.match(take, /if \(EMPTY_STATUSES\.includes\(handoff\.status\)\) \{[\s\S]*?if \(handoff\.status === 'gone' && handoff\.code && state\.sourceHandoffCode === handoff\.code\) \{/);
+  assert.ok(!/EMPTY_STATUSES\.includes\(handoff\.status\)\) \{\s*state = \{ \.\.\.state, pick: cleanPick\(null\)/.test(take));
+  assert.match(app, /if \(!\/\(\^\|\[#\?&\]\)\(handoff\|from\)=\/\.test\(`\$\{loc\.search\}\$\{loc\.hash\}`\)\) return false;/);
+  assert.match(app, /handoffNote \? h\('p', \{ class: 'diag-note', role: 'status' \}, handoffNote\) : null/);
+});
+
+// ── Wave 3B 2차 교차 검수 최종 마감: 1회 소비 · 늦은 답 · 해시 정리 · 공개 사본 · 캐시 ?v=3 · 방향키 ──
+
+/** app.js에서 함수 하나의 본문만 잘라 본다 */
+function fitFnBody(src, name) {
+  const at = src.search(new RegExp(`(async )?function ${name}\\(`));
+  assert.ok(at >= 0, name);
+  const i = src.indexOf('{', src.indexOf(')', at)); let depth = 0;
+  for (let j = i; j < src.length; j += 1) {
+    if (src[j] === '{') depth += 1;
+    else if (src[j] === '}') { depth -= 1; if (depth === 0) return src.slice(at, j + 1); }
+  }
+  return src.slice(at);
+}
+
+test('6. LOCAL 임시 코드만 같은 탭 기록에서 1회 꺼내고, SYNK 코드는 서버가 꺼져도 같은 탭 기록을 쓰지 않는다(이중 소비 차단)', async () => {
+  const { redeemDiagnosisHandoff, DIAGNOSIS_HANDOFF_KEY } = await import('./handoff.mjs');
+  const fit = { cat: 'product', budget: 'b99', place: 'short' };
+  const storage = H_MEM();
+  storage.setItem(DIAGNOSIS_HANDOFF_KEY, JSON.stringify({ code: 'LOCAL-0A1B', expiresAt: '2026-12-13T00:00:00Z', fit }));
+  const offline = async () => { throw new TypeError('offline'); };
+  const local = await redeemDiagnosisHandoff({ hash: '#handoff=LOCAL-0A1B', storage, clock: () => H_NOW, fetchImpl: offline });
+  assert.equal(local.status, 'local');
+  assert.deepEqual(local.pick, fit);
+  assert.equal(local.settled, true);
+  assert.equal(storage.getItem(DIAGNOSIS_HANDOFF_KEY), null, '1회 쓰고 바로 지운다');
+  storage.setItem(DIAGNOSIS_HANDOFF_KEY, JSON.stringify({ code: 'SYNK-ABCD-EF23', expiresAt: '2026-12-13T00:00:00Z', fit }));
+  for (let i = 0; i < 2; i += 1) {
+    const out = await redeemDiagnosisHandoff({ hash: '#handoff=SYNK-ABCD-EF23', storage, clock: () => H_NOW, fetchImpl: offline });
+    assert.equal(out.status, 'network-error');
+    assert.deepEqual(out.pick, {});
+  }
+  // 연결이 돌아오면 서버에서 1회 꺼낸다
+  const back = await redeemDiagnosisHandoff({ hash: '#handoff=SYNK-ABCD-EF23', storage, clock: () => H_NOW, fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, payload: H_PAYLOAD }) }) });
+  assert.equal(back.status, 'redeemed');
+  assert.equal(back.settled, true);
+  assert.equal(storage.getItem(DIAGNOSIS_HANDOFF_KEY), null);
+  const src = fs.readFileSync(path.join(HERE, 'handoff.mjs'), 'utf8');
+  assert.ok(!/offline-restored/.test(src));
+});
+
+test('6. #handoff= 해시는 redeem 답이 확정된 뒤(성공 · 409 · 410 등)에만 지우고, 서버에 닿지 못하면 남긴다(utm_*은 늘 보존)', async () => {
+  const { SETTLED_STATUSES, EMPTY_STATUSES, cleanHandoffUrl, redeemDiagnosisHandoff } = await import('./handoff.mjs');
+  assert.ok(!SETTLED_STATUSES.includes('network-error'));
+  for (const s of ['redeemed', 'local', 'consumed', 'gone', 'rejected']) assert.ok(SETTLED_STATUSES.includes(s), s);
+  for (const [status, settled] of [[409, true], [410, true], [503, false]]) {
+    const out = await redeemDiagnosisHandoff({ hash: '#handoff=SYNK-ABCD-EF23', fetchImpl: async () => ({ ok: false, status, json: async () => ({}) }) });
+    assert.equal(out.settled, settled, String(status));
+    assert.ok(EMPTY_STATUSES.includes(out.status));
+  }
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const take = fitFnBody(app, 'takeDiagnosisHandoff');
+  const at = { redeem: take.indexOf('await redeemDiagnosisHandoff('), clean: take.indexOf('window.history.replaceState(') };
+  assert.ok(at.redeem > 0 && at.clean > at.redeem, '요청을 보내기 전에 주소를 지우지 않는다');
+  assert.match(take, /if \(handoff\.settled !== false\) \{\s*try \{ window\.history\.replaceState\(window\.history\.state, '', cleanHandoffUrl\(snap\)\); \}/);
+  const utm = 'utm_source=naver&utm_medium=cpc&utm_campaign=a&gclid=abc&fbclid=f';
+  assert.equal(cleanHandoffUrl({ pathname: '/studio/fit/', search: `?${utm}`, hash: '#handoff=SYNK-ABCD-EF23' }), `/studio/fit/?${utm}`);
+});
+
+test('6. 늦게 온 답: redeem을 기다리는 사이 손님이 직접 고르면(userInteracted) 성공 · 409 · 410 답이 그 값을 덮거나 지우지 못한다', () => {
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  assert.match(app, /^let userInteracted = false;$/m);
+  assert.match(fitFnBody(app, 'choose'), /^function choose\(key, id, \{ fromArrow = false \} = \{\}\) \{\r?\n {2}userInteracted = true;/);
+  assert.match(fitFnBody(app, 'restart'), /userInteracted = true;/);
+  const take = fitFnBody(app, 'takeDiagnosisHandoff');
+  const guard = take.indexOf('if (userInteracted) return false;');
+  assert.ok(guard > take.indexOf('await redeemDiagnosisHandoff('), '답이 온 뒤에 본다');
+  assert.ok(guard < take.indexOf('if (EMPTY_STATUSES.includes(handoff.status))') && guard < take.indexOf('applyDiagnosisHandoff('), '채우기 · 지우기보다 먼저 본다');
+});
+
+test('6. 이미 쓴 코드(409)로 다시 열어도 이 탭에 저장된 견적 값을 비우지 않고 안내 줄만 보인다', () => {
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const take = fitFnBody(app, 'takeDiagnosisHandoff');
+  const empty = take.slice(take.indexOf('if (EMPTY_STATUSES.includes(handoff.status)) {'), take.indexOf('} else {', take.indexOf('if (EMPTY_STATUSES.includes(handoff.status)) {')));
+  assert.match(empty, /handoffNote = HANDOFF_NOTES\[handoff\.status\] \|\| HANDOFF_NOTES\.invalid;/);
+  // 비우는 곳은 「지금 값이 바로 그 코드에서 왔는데 철회 · 만료(gone)」 한 경우뿐
+  assert.equal(empty.match(/cleanPick\(null\)/g)?.length, 1);
+  assert.match(empty, /if \(handoff\.status === 'gone' && handoff\.code && state\.sourceHandoffCode === handoff\.code\) \{\s*state = \{ pick: cleanPick\(null\), screen: 'pick' \};\s*\}/);
+  assert.ok(!/consumed[^\n]*cleanPick/.test(empty));
+});
+
+test('8. HANDOFF_REDEEM_URL: handoff.mjs가 주소 그대로의 export const로 내보내고, app.js가 fetch 첫 인자로 그대로 넘긴다(모듈 안 기본 fetch 없음)', async () => {
+  const { HANDOFF_REDEEM_URL, HANDOFF_ENDPOINT, redeemDiagnosisHandoff } = await import('./handoff.mjs');
+  assert.equal(HANDOFF_REDEEM_URL, 'https://workspace.synk.im/api/public/handoff/redeem');
+  assert.equal(HANDOFF_REDEEM_URL, `${HANDOFF_ENDPOINT}/redeem`);
+  const mod = fs.readFileSync(path.join(HERE, 'handoff.mjs'), 'utf8');
+  assert.match(mod, /^export const HANDOFF_REDEEM_URL = 'https:\/\/workspace\.synk\.im\/api\/public\/handoff\/redeem';$/m);
+  assert.ok(!/\bfetch\(/.test(mod.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')), '모듈은 넘겨받은 fetchImpl만 부른다');
+  assert.ok(!/globalThis\.fetch|window\.fetch/.test(mod));
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  assert.match(app, /fetchImpl: \(url, init\) => fetch\(HANDOFF_REDEEM_URL, init\)/);
+  // app.js처럼 넘기면 실제 주소는 늘 HANDOFF_REDEEM_URL
+  const seen = [];
+  const fakeFetch = async (url, init) => { seen.push(url); return { ok: true, status: 200, json: async () => ({ ok: true, payload: H_PAYLOAD }) }; };
+  await redeemDiagnosisHandoff({ hash: '#handoff=SYNK-ABCD-EF23', fetchImpl: (url, init) => fakeFetch(HANDOFF_REDEEM_URL, init) });
+  assert.deepEqual(seen, [HANDOFF_REDEEM_URL]);
+});
+
+test('8. 실제 공개사본.mjs로 /studio/fit/ 공개 사본을 임시 폴더에 만들면 오류 없이 handoff.mjs까지 실린다', async (t) => {
+  const { pathToFileURL } = await import('node:url');
+  const ROOT = path.resolve(HERE, '../..');
+  const { 공개사본, 규칙 } = await import(pathToFileURL(path.join(ROOT, 'tools/사이트방문/공개사본.mjs')).href);
+  assert.ok(규칙('/studio/fit/').필수파일.includes('handoff.mjs'));
+  assert.deepEqual(규칙('/studio/fit/').허용API.HANDOFF_REDEEM_URL, { 모듈: 'handoff.mjs', 주소: 'https://workspace.synk.im/api/public/handoff/redeem' });
+  fs.mkdirSync(path.join(ROOT, '.tmp'), { recursive: true });
+  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp', 'studio-fit-copy-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const 출력 = path.join(dir, 'out');
+  const made = 공개사본({ 원본: HERE, 기준: path.join(ROOT, 'tools/사이트방문/site-visit-scope.json'), 경로: '/studio/fit/', 출력 });
+  const 화면 = path.join(made, 'studio/fit');
+  for (const f of ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'style.css', 'core-action.mjs']) assert.ok(fs.existsSync(path.join(화면, f)), f);
+  assert.deepEqual(fs.readFileSync(path.join(화면, 'handoff.mjs')), fs.readFileSync(path.join(HERE, 'handoff.mjs')));
+  assert.match(fs.readFileSync(path.join(화면, 'index.html'), 'utf8'), /src="\.\/app\.js\?v=3"/);
+});
+
+test('8. 캐시 ?v=3 일괄: index.html의 app.js · style.css, app.js · core.mjs · handoff.mjs의 모듈 주소가 모두 ?v=3', () => {
+  const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
+  for (const m of html.matchAll(/(?:src|href)="\.\/((?:app\.js|style\.css)[^"]*)"/g)) assert.match(m[1], /\?v=3$/, m[1]);
+  for (const f of ['app.js', 'core.mjs', 'handoff.mjs']) {
+    const text = fs.readFileSync(path.join(HERE, f), 'utf8');
+    const refs = [...text.matchAll(/from '(\.\/[^']+)'/g)].map((m) => m[1]);
+    assert.ok(refs.length, f);
+    for (const r of refs) assert.match(r, /\?v=3$/, `${f}: ${r}`);
+  }
+});
+
+test('9. 라디오 방향키: 진단 화면처럼 초점 + 실제 선택 + aria-checked + 저장까지(넷째 칸은 화살표만으로 결과를 열지 않음)', () => {
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const key = fitFnBody(app, 'grooveKey');
+  assert.match(key, /if \(key && id\) \{\s*choose\(key, id, \{ fromArrow: true \}\);\s*document\.querySelector\(`\[data-key="\$\{CSS\.escape\(dataKey\)\}"\]`\)\?\.focus\(/);
+  assert.match(key, /if \(at < 0\) at = Math\.max\(0, opts\.findIndex\(\(o\) => o\.getAttribute\('aria-checked'\) === 'true'\)\);/);
+  const choose = fitFnBody(app, 'choose');
+  assert.match(choose, /save\(\);\s*keepFocus\(/, '고른 값은 저장하고 다시 그려 aria-checked를 맞춘다');
+  assert.match(choose, /if \(!fromArrow && state\.screen === 'pick' && !wasComplete && isComplete\(state\.pick\)\)/);
+  assert.match(choose, /if \(!fromArrow && state\.screen === 'pick' && before\[key\] === id && isComplete\(before\)\) \{[\s\S]*renderResult\(true\);/);
+  assert.match(app, /'aria-checked': on \? 'true' : 'false'/);
 });

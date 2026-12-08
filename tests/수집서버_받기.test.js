@@ -13,7 +13,7 @@ const { spawnSync } = require('node:child_process');
 
 const REPO = path.resolve(__dirname, '..');
 const 받기모듈 = path.join(REPO, 'tools', '수집서버', '받기.cjs');
-const { 받기, 원격원문, 인자읽기, 넣기, 할일, PC상태읽기, 자리정하기 } = require(받기모듈);
+const { 받기, 원격원문, 인자읽기, 넣기, 할일, PC상태읽기, 자리정하기, 검사판 } = require(받기모듈);
 const 그록 = require(path.join(REPO, 'tools', 'lib', 'grok-contests.cjs'));
 const { acquireLock } = require(path.join(REPO, 'tools', 'lib', 'backup-primitives.cjs'));
 const python = process.platform === 'win32' ? 'python' : 'python3';
@@ -159,7 +159,7 @@ test('새 파일만 받아 지금 PC 자리에 두고, 글 이름 앞에 서버_
     const 상 = t.상태();
     assert.equal(상.schemaVersion, 2);
     assert.deepEqual(Object.keys(상.캐시).sort(), [...셋].sort(), '받은 파일마다 서버 신원 → 본문 해시를 캐시로 둔다');
-    assert.deepEqual(Object.keys(상.캐시['contest/report-20261203-1030-server-sol.json']).sort(), ['sha256', '검사', '수정', '크기']);
+    assert.deepEqual(Object.keys(상.캐시['contest/report-20261203-1030-server-sol.json']).sort(), ['sha256', '검사', '검사판', '수정', '크기']);
     assert.equal(상.캐시['contest/report-20261203-1030-server-sol.json'].sha256, sha256(공모본));
     assert.deepEqual([상.충돌, 상.꼴틀림, 상.못봄], [{}, {}, {}]);
 
@@ -437,7 +437,10 @@ test('할일: 파일마다 서버 신원 · 지금 PC 자리 · 캐시만으로 
     ['서버 쪽 폴더', { type: 'folder', size: 0 }, {}, null, undefined, { 할: '꼴틀림', 까닭: 'NOT_FILE' }],
     ['이름 꼴', {}, { 틀림: 'NAME' }, { 꼴: '없음' }, undefined, { 할: '꼴틀림', 까닭: 'NAME' }],
     ['파일 하나 상한', { size: 11 }, {}, { 꼴: '없음' }, undefined, { 할: '꼴틀림', 까닭: 'TOO_LARGE' }],
-    ['본문 검사(같은 신원의 캐시)', {}, {}, null, { ...캐시, 검사: 'BINARY' }, { 할: '꼴틀림', 까닭: 'BINARY' }],
+    ['본문 검사(같은 신원 · 같은 검사판의 캐시)', {}, {}, null, { ...캐시, 검사: 'BINARY', 검사판 }, { 할: '꼴틀림', 까닭: 'BINARY' }],
+    ['구판(검사판 없음)이 적은 거절 캐시는 다시 받아 지금 검사기로 본다', {}, {}, null, { ...캐시, 검사: 'SCHEMA' }, { 할: '받을것' }],
+    ['옛 검사판이 적은 거절 캐시도 다시 받는다', {}, {}, { 꼴: '없음' }, { ...캐시, 검사: 'SCHEMA', 검사판: 검사판 - 1 }, { 할: '받을것' }],
+    ['통과 캐시는 검사판이 없어도 그대로 쓴다', {}, {}, 보통(10, 해시), 캐시, { 할: '끝' }],
     ['서버 쪽 꼴틀림이 PC 오류보다 앞', {}, { 틀림: 'NAME' }, { 꼴: '못읽음', code: 'EBUSY' }, undefined, { 할: '꼴틀림', 까닭: 'NAME' }],
     ['서버에서 고침(수정 시각이 바뀜) → 옛 검사는 쓰지 않는다', { mtime: '1764750000000000001' }, {}, { 꼴: '없음' }, { ...캐시, 검사: 'BINARY' }, { 할: '받을것' }],
     ['자리를 아직 모름(캐시 없는 공모 보고서)', {}, {}, null, undefined, { 할: '받을것' }],
@@ -1036,11 +1039,11 @@ test('--확인은 받을 것만 보이고 받지도, 받은 목록을 쓰지도 
   }
 });
 
-test('원격 원문은 서버에 쓰지 않고, 정해진 다섯 칸(공모 · 정보 · 콘텐츠 · 라디오 · 벤치마킹)만 읽으며, 링크 · 위로 가는 경로 · 상한을 넘는 본문은 돌려주지 않는다. 목록과 본문은 수정 시각을 함께 낸다', () => {
+test('원격 원문은 서버에 쓰지 않고, 정해진 여섯 칸(공모 · 정보 · 콘텐츠 · 라디오 · 레이더 · 벤치마킹)만 읽으며, 링크 · 위로 가는 경로 · 상한을 넘는 본문은 돌려주지 않는다. 목록과 본문은 수정 시각을 함께 낸다', () => {
   const 원문 = 원격원문({ mode: 'list', root: '/srv/synk-collect/exports' });
   assert.match(원문, /^FLAGS = os\.O_RDONLY \| getattr\(os, 'O_NOFOLLOW', 0\)/m);
   assert.doesNotMatch(원문, /O_WRONLY|O_RDWR|O_CREAT|O_TRUNC|O_APPEND|open\([^)]*['"][wax+]|os\.(remove|unlink|rename|replace|mkdir|makedirs|rmdir|chmod|chown|symlink|link|truncate|utime|write)\b|shutil|subprocess|sudo/);
-  assert.match(원문, /^KINDS = \{'benchmark': 2, 'contest': 1, 'content': 2, 'info': 2, 'radio': 2\}$/m);
+  assert.match(원문, /^KINDS = \{'benchmark': 2, 'contest': 1, 'content': 2, 'info': 2, 'radar': 2, 'radio': 2\}$/m);
   assert.equal((원문.match(/__PAYLOAD__/g) || []).length, 0);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-remote-'));

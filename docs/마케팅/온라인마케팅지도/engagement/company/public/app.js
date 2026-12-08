@@ -240,28 +240,47 @@ async function initialize() {
 }
 // Team and settings links depend on the role, so the first choice runs before sign-in fails them; choose them again once the user is known.
 let legacyReportAssetsPromise=null,legacyReportAssetsState='idle';
+// 성과 분석 지연 묶음이 다 왔는지(검수 GB7·GA1): 성장 홈 하나만 보지 않고 묶음의 모든 화면 함수가 준비됐는지 본다.
+const LEGACY_REPORT_FUNCTIONS=['growthHomeSection','growthHistoryPage','teamTrendsSection','comparisonChartsSection','weeklySummaryPanel','publicationFlowPanel'];
+function legacyReportAssetsReady(){return LEGACY_REPORT_FUNCTIONS.every(name=>typeof globalThis[name]==='function');}
+function legacyReportAssetsLoaded(){return legacyReportAssetsState==='loaded'&&legacyReportAssetsReady();}
+function legacyReportStyleLoad(href){
+  // 지연 CSS도 실패를 잡는다(검수 GA2): 실패한 <link>는 지워서 다시 들어올 때 새로 받는다.
+  const existing=document.querySelector(`link[rel="stylesheet"][href="${CSS.escape(href)}"]`);
+  if(existing&&existing.dataset.legacyState!=='loading')return Promise.resolve(existing.dataset.legacyState!=='failed');
+  if(existing)return new Promise(resolve=>{existing.addEventListener('load',()=>resolve(true),{once:true});existing.addEventListener('error',()=>resolve(false),{once:true});});
+  return new Promise(resolve=>{
+    const link=document.createElement('link');link.rel='stylesheet';link.href=href;link.dataset.legacyState='loading';
+    let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);if(ok)link.dataset.legacyState='loaded';else{link.dataset.legacyState='failed';link.remove();}resolve(ok);};
+    const timer=setTimeout(()=>finish(false),20000);
+    link.onload=()=>finish(true);link.onerror=()=>finish(false);
+    document.head.appendChild(link);
+  });
+}
 function ensureLegacyReportAssets({force=false}={}){
   if(typeof document==='undefined')return Promise.resolve(false);
-  if(legacyReportAssetsState==='loaded')return Promise.resolve(true);
+  if(legacyReportAssetsLoaded())return Promise.resolve(true);
   if(legacyReportAssetsState==='failed'){if(!force)return Promise.resolve(false);legacyReportAssetsState='idle';}
   if(legacyReportAssetsPromise)return legacyReportAssetsPromise;
   const tpl=document.getElementById('legacy-report-assets');
-  if(!tpl?.content){legacyReportAssetsState='failed';return Promise.resolve(false);}
+  if(!tpl?.content){legacyReportAssetsState=legacyReportAssetsReady()?'loaded':'failed';return Promise.resolve(legacyReportAssetsState==='loaded');}
   const links=[...tpl.content.querySelectorAll('link[rel="stylesheet"][href]')].map(el=>el.getAttribute('href')).filter(Boolean);
   const scripts=[...tpl.content.querySelectorAll('script[src]')].map(el=>el.getAttribute('src')).filter(Boolean);
   legacyReportAssetsState='loading';
   legacyReportAssetsPromise=(async()=>{
+    const styles=Promise.all(links.map(legacyReportStyleLoad));
     let failed=false;
-    for(const href of links){
-      if(document.querySelector(`link[href="${CSS.escape(href)}"]`))continue;
-      const link=document.createElement('link');link.rel='stylesheet';link.href=href;document.head.appendChild(link);
-    }
     for(const src of scripts){
-      if(document.querySelector(`script[src="${CSS.escape(src)}"]`))continue;
-      const ok=await new Promise(resolve=>{const s=document.createElement('script');s.src=src;s.onload=()=>resolve(true);s.onerror=()=>{s.remove();resolve(false);};document.body.appendChild(s);});
+      const existing=document.querySelector(`script[src="${CSS.escape(src)}"]`);
+      if(existing&&existing.dataset.legacyState!=='loading')continue;
+      const ok=await new Promise(resolve=>{
+        if(existing){existing.addEventListener('load',()=>resolve(true),{once:true});existing.addEventListener('error',()=>resolve(false),{once:true});return;}
+        const s=document.createElement('script');s.src=src;s.dataset.legacyState='loading';s.onload=()=>{s.dataset.legacyState='loaded';resolve(true);};s.onerror=()=>{s.remove();resolve(false);};document.body.appendChild(s);
+      });
       if(!ok)failed=true;
     }
-    const ready=!failed&&typeof growthHomeSection==='function';
+    const stylesOk=(await styles).every(Boolean);
+    const ready=!failed&&stylesOk&&legacyReportAssetsReady();
     legacyReportAssetsState=ready?'loaded':'failed';
     legacyReportAssetsPromise=null;
     return ready;
@@ -460,7 +479,7 @@ function shell(content) {
   if(state.tab==='handbook'&&typeof ensureCompanyGuide==='function')ensureCompanyGuide();
   if(typeof adminWorkspaceSyncMount==='function')adminWorkspaceSyncMount();
 }
-function render() { if(typeof workspaceEntryPending!=='undefined'&&workspaceEntryPending&&state.authMode==='join'){renderAuth();return;}waNormalizeView(); if(typeof clientSearchSyncIdentity==='function')clientSearchSyncIdentity(); if(typeof wpSyncIdentity==='function')wpSyncIdentity(); const inTrends=state.tab==='workroom'||(state.tab==='research'&&typeof opsResearchState!=='undefined'&&opsResearchState.researchSection==='trends'); if(typeof wrSuspendDaily==='function'&&(!state.user||!inTrends))wrSuspendDaily(); const inStudents=state.tab==='students'||(state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='students'); if(typeof studentsLeave==='function'&&(!state.user||!inStudents))studentsLeave(); if (!state.user) { if(state.tab==='teaching'&&!isDemoMode()&&typeof renderTeachingOnly==='function')renderTeachingOnly();else renderAuth();return; } if (!state.data) return; if(isDemoMode() && (!['overview','analysis','history'].includes(state.tab)||state.marketingView==='channels'))selectWorkspaceView('all'); if(['channels','collection','studio'].includes(state.tab))selectWorkspaceView(state.tab); if(isMarketingWorkspace()&&typeof growthHomeSection!=='function'){if(legacyReportAssetsState==='idle'){void ensureLegacyReportAssets().then(()=>{if(isMarketingWorkspace())render();});}if(legacyReportAssetsState==='failed'){shell('<section class="empty"><h1>성과 분석을 불러오지 못했어요</h1><p>연결 상태를 확인한 뒤 다시 불러와 주세요.</p><button type="button" class="btn primary" data-action="reload-legacy-report">다시 불러오기</button></section>');return;}if(legacyReportAssetsState==='loading'){shell('<section class="empty"><h1>성과 분석을 불러오고 있어요</h1><p>잠시만 기다려 주세요.</p></section>');return;}} if (!isAdmin() && ['settings','admin','ops-health','tips','collected','workflow-board'].includes(state.tab)) state.tab = 'home'; if (state.tab === 'ops-approvals' && (!isAdmin() || isDemoMode())) state.tab = 'home'; if (state.tab === 'origin-board' && (!isAdmin() || isDemoMode() || typeof originBoardPage!=='function')) state.tab = 'home'; if (!isAdmin() && state.tab === 'rsi') state.tab = 'home'; if(state.tab!=='admin'&&typeof adminLeaveIfNeeded==='function')adminLeaveIfNeeded(); if(isMarketingWorkspace())state.lastMarketingTab=state.tab; shell(({ crm:typeof crmHubPage==='function'?crmHubPage:()=>'', research:typeof researchHubPage==='function'?researchHubPage:()=>'', 'ops-health':typeof opsHealthPage==='function'?opsHealthPage:()=>'', lectures:waWorkPage,path:waWorkPage,students:typeof studentsPage==='function'?studentsPage:()=>'',teaching:typeof teachingWorkspacePage==='function'?teachingWorkspacePage:()=>'',home: typeof marinHomePage==='function'?marinHomePage:()=>'<section class="empty"><h1>홈을 준비하고 있어요</h1><p>잠시 뒤 다시 불러와 주세요.</p></section>', social: renderSocialWorkspace, workroom: marinWorkroomPage, handbook: companyGuidePage, overview: marketingPage, analysis: analysisPage, history: historyPage, members: membersPage, admin: typeof adminWorkspacePage==='function'?adminWorkspacePage:()=>'', tips: typeof tipSharesPage==='function'?tipSharesPage:()=>'', collected: typeof collectedPage==='function'?collectedPage:()=>'', 'workflow-board': typeof workflowBoardPage==='function'?workflowBoardPage:()=>'', 'ops-approvals': typeof opsApprovalsPage==='function'?opsApprovalsPage:()=>'', 'origin-board': typeof originBoardPage==='function'?originBoardPage:()=>'', rsi: typeof rsiHealthPage==='function'?rsiHealthPage:()=>'', settings: settingsPage, messenger: messengerWorkspacePage, content: contentPage })[state.tab]()); }
+function render() { if(typeof workspaceEntryPending!=='undefined'&&workspaceEntryPending&&state.authMode==='join'){renderAuth();return;}waNormalizeView(); if(typeof clientSearchSyncIdentity==='function')clientSearchSyncIdentity(); if(typeof wpSyncIdentity==='function')wpSyncIdentity(); const inTrends=state.tab==='workroom'||(state.tab==='research'&&typeof opsResearchState!=='undefined'&&opsResearchState.researchSection==='trends'); if(typeof wrSuspendDaily==='function'&&(!state.user||!inTrends))wrSuspendDaily(); const inStudents=state.tab==='students'||(state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='students'); if(typeof studentsLeave==='function'&&(!state.user||!inStudents))studentsLeave(); if (!state.user) { if(state.tab==='teaching'&&!isDemoMode()&&typeof renderTeachingOnly==='function')renderTeachingOnly();else renderAuth();return; } if (!state.data) return; if(isDemoMode() && (!['overview','analysis','history'].includes(state.tab)||state.marketingView==='channels'))selectWorkspaceView('all'); if(['channels','collection','studio'].includes(state.tab))selectWorkspaceView(state.tab); if(isMarketingWorkspace()&&!legacyReportAssetsLoaded()){if(legacyReportAssetsState==='loaded')legacyReportAssetsState='idle';if(legacyReportAssetsState==='idle'){void ensureLegacyReportAssets().then(()=>{if(isMarketingWorkspace())render();});}if(legacyReportAssetsState==='failed'){shell('<section class="empty"><h1>성과 분석을 불러오지 못했어요</h1><p>연결 상태를 확인한 뒤 다시 불러와 주세요.</p><button type="button" class="btn primary" data-action="reload-legacy-report">다시 불러오기</button></section>');return;}if(legacyReportAssetsState==='loading'){shell('<section class="empty"><h1>성과 분석을 불러오고 있어요</h1><p>잠시만 기다려 주세요.</p></section>');return;}} if (!isAdmin() && ['settings','admin','ops-health','tips','collected','workflow-board'].includes(state.tab)) state.tab = 'home'; if (state.tab === 'ops-approvals' && (!isAdmin() || isDemoMode())) state.tab = 'home'; if (state.tab === 'origin-board' && (!isAdmin() || isDemoMode() || typeof originBoardPage!=='function')) state.tab = 'home'; if (!isAdmin() && state.tab === 'rsi') state.tab = 'home'; if(state.tab!=='admin'&&typeof adminLeaveIfNeeded==='function')adminLeaveIfNeeded(); if(isMarketingWorkspace())state.lastMarketingTab=state.tab; shell(({ crm:typeof crmHubPage==='function'?crmHubPage:()=>'', research:typeof researchHubPage==='function'?researchHubPage:()=>'', 'ops-health':typeof opsHealthPage==='function'?opsHealthPage:()=>'', lectures:waWorkPage,path:waWorkPage,students:typeof studentsPage==='function'?studentsPage:()=>'',teaching:typeof teachingWorkspacePage==='function'?teachingWorkspacePage:()=>'',home: typeof marinHomePage==='function'?marinHomePage:()=>'<section class="empty"><h1>홈을 준비하고 있어요</h1><p>잠시 뒤 다시 불러와 주세요.</p></section>', social: renderSocialWorkspace, workroom: marinWorkroomPage, handbook: companyGuidePage, overview: marketingPage, analysis: analysisPage, history: historyPage, members: membersPage, admin: typeof adminWorkspacePage==='function'?adminWorkspacePage:()=>'', tips: typeof tipSharesPage==='function'?tipSharesPage:()=>'', collected: typeof collectedPage==='function'?collectedPage:()=>'', 'workflow-board': typeof workflowBoardPage==='function'?workflowBoardPage:()=>'', 'ops-approvals': typeof opsApprovalsPage==='function'?opsApprovalsPage:()=>'', 'origin-board': typeof originBoardPage==='function'?originBoardPage:()=>'', rsi: typeof rsiHealthPage==='function'?rsiHealthPage:()=>'', settings: settingsPage, messenger: messengerWorkspacePage, content: contentPage })[state.tab]()); }
 function pageHeading(kicker,title,description,actions='') { const names={'EXPLORE YOUR GROWTH':'성과 분석','CHANNEL LIBRARY':'채널','PEOPLE & TEAMS':'사람·조직','COLLECTION CENTER':'수집 센터'};return `<header class="page-heading"><div><h1>${names[kicker]||title}</h1><p>${description}</p></div>${actions?`<div class="heading-actions">${actions}</div>`:''}</header>`; }
 function marketingScopeDescription() {
   return state.scope === 'mine' ? '내가 맡은 채널의 성과예요.' : state.scope === 'team' ? '팀마다 성과를 나란히 비교해요.' : isAdmin() ? '회사 전체 채널의 성과와 수집 상태예요.' : '내가 볼 수 있는 채널을 모두 모았어요.';

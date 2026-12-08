@@ -50,7 +50,7 @@ test('ink reads on the yellow, the dim ink reads on the glass card and the yello
 });
 
 test('the space fan turns the lobby off, so its light-on-dark list never sits on the yellow', () => {
-  assert.ok(view.includes("ui !== 'app' || stageEl.dataset.fan === '1' ? '' : 'todo' in stageEl.dataset ? 'todo' : 'oneclick' in stageEl.dataset && theme === 'light' ? 'oneclick' : ''"), 'the one-click cockpit takes the lobby ground only in the light theme (dark sits right on the Solio black, 12-06 최종), and the fan still turns it off');
+  assert.ok(view.includes("ui !== 'app' || stageEl.dataset.fan === '1' ? '' : 'todo' in stageEl.dataset ? 'todo' : ('oneclick' in stageEl.dataset || 'custom' in stageEl.dataset) && theme === 'light' ? 'oneclick' : ''"), 'the one-click cockpit and the 커스텀 list (12-07) take the lobby ground only in the light theme (dark sits right on the Solio black, 12-06 최종), and the fan still turns it off');
   assert.match(view, /else if \('fan' in stageEl\.dataset\) delete stageEl\.dataset\.fan;\r?\n\s*syncLobby\(\);/);
 });
 

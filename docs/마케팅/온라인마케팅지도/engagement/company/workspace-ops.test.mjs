@@ -737,3 +737,660 @@ test('겹치는 공동 채널 인계([A,D]→A→B, D→B)와 중간 대리인 c
   assert.equal(sup2RestoreB.data.restoredTotal, 1, '배포 전 superseded된 h1이 고유 소유자 B의 h3 위임을 가로채면 안 됨');
   assert.ok(f.app.store.get('channels', 'ch-mix-sup2').ownerIds.includes(f.users.bob.id));
 });
+
+// ── 판 129 최종 검수(ws-overhaul-rel129) 회귀 시험 ──
+import { createWorkspaceOpsService } from './workspace-ops.mjs';
+import { PATH_CASE_KINDS } from './path-cases.mjs';
+
+function memoryStore() {
+  const rows = new Map();
+  const key = (kind, id) => kind + '\u0000' + id;
+  return {
+    get: (kind, id) => (rows.has(key(kind, id)) ? structuredClone(rows.get(key(kind, id))) : null),
+    put: (kind, id, body) => { rows.set(key(kind, id), structuredClone(body)); },
+    all: kind => [...rows.entries()].filter(([k]) => k.startsWith(kind + '\u0000')).map(([, v]) => structuredClone(v)),
+    transaction: fn => fn(),
+  };
+}
+
+function directOps({ now = '2026-12-07T05:00:00.000Z', pathRole = () => 'staff', pathItems = null, projectVisible = () => true, audit, rsiHealthRead, seed = null } = {}) {
+  const store = memoryStore();
+  const users = {
+    admin: { id: 'adm', name: '관리자', role: 'admin', teamId: 't1', active: true },
+    mgr: { id: 'mgr', name: '팀장', role: 'manager', teamId: 't1', active: true },
+    a: { id: 'ua', name: '에이', role: 'member', teamId: 't1', active: true },
+    b: { id: 'ub', name: '비', role: 'member', teamId: 't1', active: true },
+  };
+  for (const u of Object.values(users)) store.put('users', u.id, u);
+  // 서비스 초기화 전에 넣어 둘 기록(초기화 시 이관 경로 시험용)
+  if (seed) seed(store, users);
+  const clientProjects = {
+    workspace: user => ({ projects: store.all('clientProjects').filter(p => p.stage !== 'archived' && projectVisible(user, p)) }),
+  };
+  const pathCases = {
+    roleOf: user => pathRole(user),
+    list: () => ({ items: pathItems ? pathItems(store) : store.all(PATH_CASE_KINDS.cases).map(c => ({ ...c, deadline: null })) }),
+  };
+  const ops = createWorkspaceOpsService({
+    store,
+    clientProjects,
+    pathCases,
+    channelsFor: () => store.all('channels'),
+    clock: () => now,
+    ...(audit ? { audit } : {}),
+    ...(rsiHealthRead ? { rsiHealthRead } : {}),
+  });
+  return { store, users, ops };
+}
+
+test('GE3: 인계 뒤 관리자가 채널 담당을 회수했다가 다시 지정하면 복귀 원복이 새 직접 담당을 빼앗지 않는다', async t => {
+  const f = await fixture(t);
+  f.app.store.put('channels', 'ch-ge3', {
+    id: 'ch-ge3', name: '검수 채널', displayName: '검수 채널', platform: 'youtube', active: true, teamId: 'team-ops',
+    ownerIds: [f.users.alice.id], updatedAt: '2026-12-07T01:00:00.000Z',
+  });
+  const handoff = await f.req(`/api/members/${f.users.alice.id}/handoff`, { body: { toUserId: f.users.bob.id, scopes: ['channels'] } });
+  assert.equal(handoff.status, 200);
+  assert.deepEqual(f.app.store.get('channels', 'ch-ge3').ownerIds, [f.users.bob.id]);
+  const handoffEvents = f.app.store.all('ownershipEvents').filter(e => e.channelId === 'ch-ge3' && !e.baseline);
+  assert.equal(handoffEvents.length, 1, '인계도 담당 변경 이벤트로 남아야 이후 수동 변경이 어긋나지 않음');
+
+  // 1) 관리자가 B를 회수 → 2) 다시 B를 직접 지정
+  const revoke = await f.req('/api/channels/ch-ge3/owners', { body: { userIds: [f.users.admin.id], reason: '담당 회수' } });
+  assert.equal(revoke.status, 200, JSON.stringify(revoke.data));
+  const reassign = await f.req('/api/channels/ch-ge3/owners', { body: { userIds: [f.users.admin.id, f.users.bob.id], reason: '다시 지정' } });
+  assert.equal(reassign.status, 200, JSON.stringify(reassign.data));
+
+  const restore = await f.req(`/api/members/${f.users.alice.id}/handoff/restore`, { body: { handoffId: handoff.data.handoff.id } });
+  assert.equal(restore.status, 200, JSON.stringify(restore.data));
+  const owners = f.app.store.get('channels', 'ch-ge3').ownerIds;
+  assert.ok(owners.includes(f.users.bob.id), 'B의 새 직접 담당 권한은 복귀 뒤에도 남아야 함');
+  assert.ok(owners.includes(f.users.admin.id));
+  assert.equal(restore.data.restoredTotal, 0, '수동 회수로 끝난 위임은 되돌릴 대상이 아님');
+});
+
+test('GC1: 화면에 보이던 인계 ID가 지금 활성 인계와 다르거나 이미 끝났으면 복귀를 409로 거절한다', async t => {
+  const f = await fixture(t);
+  f.app.clientProjects.save(f.users.admin, { title: 'GC1 프로젝트', customerName: '고객', ownerId: f.users.alice.id });
+  const handoff = await f.req(`/api/members/${f.users.alice.id}/handoff`, { body: { toUserId: f.users.bob.id, scopes: ['projects'] } });
+  assert.equal(handoff.status, 200);
+  const wrong = await f.req(`/api/members/${f.users.alice.id}/handoff/restore`, { body: { handoffId: 'stale-handoff-id' } });
+  assert.equal(wrong.status, 409);
+  const wrongRelease = await f.req(`/api/members/${f.users.alice.id}/handoff/restore`, { body: { handoffId: 'stale-handoff-id', releaseAbsenceOnly: true } });
+  assert.equal(wrongRelease.status, 409);
+  const ok = await f.req(`/api/members/${f.users.alice.id}/handoff/restore`, { body: { handoffId: handoff.data.handoff.id } });
+  assert.equal(ok.status, 200);
+  const again = await f.req(`/api/members/${f.users.alice.id}/handoff/restore`, { body: { handoffId: handoff.data.handoff.id } });
+  assert.equal(again.status, 409, '이미 끝난 인계는 다시 되돌릴 수 없음');
+});
+
+test('GE4: 복귀 때 비활성화된 옛 검토자는 되살리지 않는다', async t => {
+  const f = await fixture(t);
+  const carol = f.app.store.createUser({ name: '검토자 캐롤', email: 'carol-ge4@ops.example.test', role: 'member', teamId: 'team-ops' });
+  f.app.store.put('users', carol.id, { ...f.app.store.get('users', carol.id), workspaceProfile: { version: 1, revision: 1, memberships: [{ company: 'PULSE', role: 'producer' }], duties: ['clients'] } });
+  const proj = f.app.clientProjects.save(f.users.admin, { title: 'GE4 프로젝트', customerName: '고객', ownerId: f.users.alice.id, reviewerId: carol.id }).project;
+  const handoff = await f.req(`/api/members/${f.users.alice.id}/handoff`, { body: { toUserId: carol.id, scopes: ['projects'] } });
+  assert.equal(handoff.status, 200, JSON.stringify(handoff.data));
+  assert.equal(f.app.store.get('clientProjects', proj.id).reviewerId, null);
+  // 부재 중 캐롤 계정이 정지되면 원복 때 검토자로 되살리면 안 된다(담당은 원래 직원에게 돌아온다)
+  f.app.store.put('users', carol.id, { ...f.app.store.get('users', carol.id), active: false });
+  const restore = await f.req(`/api/members/${f.users.alice.id}/handoff/restore`, { body: { handoffId: handoff.data.handoff.id } });
+  assert.equal(restore.status, 200, JSON.stringify(restore.data));
+  const back = f.app.store.get('clientProjects', proj.id);
+  assert.equal(back.ownerId, f.users.alice.id);
+  assert.equal(back.reviewerId, null);
+});
+
+test('GE6: 미분리 옛 형식 일정 합계는 PATH·SHIFT 일정을 모두 볼 수 있을 때만 보인다', async t => {
+  const f = await fixture(t);
+  f.app.store.put('memberAbsences', f.users.alice.id, { userId: f.users.alice.id, active: true, backupUserId: f.users.bob.id, backupUserName: '밥', handoffId: 'legacy-ge6', counts: { companyWork: 3 } });
+  const asAlice = await f.req('/api/state', { user: 'alice' });
+  const aliceSelf = asAlice.data.members.find(m => m.id === f.users.alice.id);
+  assert.equal(aliceSelf.absence.counts.companyWork, 0, 'SHIFT 강의 권한만 있는 직원에게 옛 합계가 섞여 보이면 안 됨');
+  const asAdmin = await f.req('/api/state', { user: 'admin' });
+  assert.equal(asAdmin.data.members.find(m => m.id === f.users.alice.id).absence.counts.companyWork, 3);
+});
+
+test('GE5: 권한 없는 범위는 항목 유무와 관계없이 같은 안내로 건너뛰고, 복귀 거절도 도메인을 드러내지 않는다', () => {
+  const run = withCase => {
+    const { store, users, ops } = directOps({ pathRole: user => (user.id === 'mgr' ? null : 'staff') });
+    store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+    if (withCase) store.put(PATH_CASE_KINDS.cases, 'c1', { id: 'c1', status: 'open', assigneeId: users.a.id });
+    const res = ops.handoffMember(users.mgr, users.a.id, { toUserId: users.b.id, scopes: ['projects', 'pathCases'] });
+    return { skippedScopes: res.skippedScopes, warnings: res.warnings };
+  };
+  assert.deepEqual(run(true), run(false));
+  assert.deepEqual(run(false).skippedScopes, ['pathCases']);
+
+  // 관리자가 상담까지 넘긴 인계를 상담 권한 없는 팀장이 되돌리려 하면 일반 문구로 거절
+  const { store, users, ops } = directOps({ pathRole: user => (user.id === 'mgr' ? null : 'staff') });
+  store.put(PATH_CASE_KINDS.cases, 'c1', { id: 'c1', status: 'open', assigneeId: users.a.id });
+  ops.handoffMember(users.admin, users.a.id, { toUserId: users.b.id, scopes: ['pathCases'] });
+  assert.throws(() => ops.restoreHandoff(users.mgr, users.a.id, {}), err => err.status === 403 && err.message === '권한이 없는 업무 범위가 포함된 인계는 복귀 처리할 수 없어요.');
+});
+
+test('GE1: 비관리자는 그사이 열람 범위 밖으로 옮겨진 프로젝트가 남은 인계를 되돌릴 수 없다', () => {
+  let hidden = false;
+  const { store, users, ops } = directOps({ projectVisible: () => !hidden });
+  store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+  const handoff = ops.handoffMember(users.mgr, users.a.id, { toUserId: users.b.id, scopes: ['projects'] });
+  assert.equal(handoff.movedTotal, 1);
+  hidden = true;
+  assert.throws(() => ops.restoreHandoff(users.mgr, users.a.id, {}), err => err.status === 403);
+  assert.equal(store.get('clientProjects', 'p1').ownerId, users.b.id, '거절된 복귀는 아무것도 바꾸지 않음');
+  hidden = false;
+  assert.equal(ops.restoreHandoff(users.mgr, users.a.id, {}).restoredTotal, 1);
+});
+
+test('GE2·GE7: 업무량 조회는 기록 단위 열람 범위로 거르고 복호화된 상담 기한을 쓴다', () => {
+  const { store, users, ops } = directOps({
+    projectVisible: (user, p) => user.role === 'admin' || p.id !== 'p-hidden',
+    pathItems: s => s.all(PATH_CASE_KINDS.cases).map(c => ({ id: c.id, deadline: '2026-12-20' })),
+  });
+  store.put('clientProjects', 'p-ok', { id: 'p-ok', title: '보이는 일', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+  store.put('clientProjects', 'p-hidden', { id: 'p-hidden', title: '타 팀 일', ownerId: users.a.id, teamId: 't2', stage: 'received' });
+  store.put(PATH_CASE_KINDS.cases, 'c1', { id: 'c1', status: 'open', assigneeId: users.a.id, payload: 'encrypted' });
+  const forMgr = ops.memberWorkload(users.mgr, users.a.id);
+  assert.deepEqual(forMgr.items.projects.map(p => p.id), ['p-ok']);
+  const forAdmin = ops.memberWorkload(users.admin, users.a.id);
+  assert.equal(forAdmin.items.projects.length, 2);
+  assert.equal(forAdmin.items.pathCases[0].deadline, '2026-12-20', '암호화 본문 대신 복호화된 목록의 기한을 보여 줌');
+  // 인계 기록의 moved 목록에서도 열람 밖 항목 ID는 빠진다
+  ops.handoffMember(users.admin, users.a.id, { toUserId: users.b.id, scopes: ['projects'] });
+  const after = ops.memberWorkload(users.mgr, users.a.id);
+  assert.deepEqual(after.activeHandoff.moved.projects, ['p-ok']);
+  assert.equal(after.absence.reason, '');
+});
+
+test('GE10: 감사 기록이 실패해도 이미 커밋된 인계·복귀는 성공으로 끝난다', () => {
+  const { store, users, ops } = directOps({ audit: () => { throw new Error('감사 저장 실패'); } });
+  store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+  assert.equal(ops.handoffMember(users.admin, users.a.id, { toUserId: users.b.id, scopes: ['projects'] }).ok, true);
+  assert.equal(ops.restoreHandoff(users.admin, users.a.id, {}).ok, true);
+  assert.equal(store.get('clientProjects', 'p1').ownerId, users.a.id);
+});
+
+test('GE9: 아직 한 번도 받지 못한 시스템 건강 판은 정상으로 세지 않는다', () => {
+  const { users, ops } = directOps({ rsiHealthRead: () => ({ proposals: [] }) });
+  const summary = ops.opsHealthSummary(users.admin);
+  assert.equal(summary.cards.find(c => c.id === 'rsi').status, 'off');
+  assert.equal(summary.healthyCount, 0);
+});
+
+test('GE8: 인계받기 전에 다른 사람이 답한 상담은 대리인의 하루 마감에 세지 않는다', () => {
+  const { store, users, ops } = directOps({
+    pathItems: s => s.all(PATH_CASE_KINDS.cases).map(c => ({ ...c })),
+  });
+  store.put(PATH_CASE_KINDS.cases, 'c-before', { id: 'c-before', wants: '인계 전 답한 상담', status: 'answered', assigneeId: users.b.id, answeredAt: '2026-12-07T02:00:00.000Z' });
+  store.put(PATH_CASE_KINDS.cases, 'c-after', { id: 'c-after', wants: '인계 뒤 답한 상담', status: 'answered', assigneeId: users.b.id, answeredAt: '2026-12-07T04:00:00.000Z' });
+  store.put('memberHandoffs', 'h-ge8', { id: 'h-ge8', status: 'active', fromUserId: users.a.id, toUserId: users.b.id, createdAt: '2026-12-07T03:00:00.000Z', moved: { pathCases: ['c-before', 'c-after'] } });
+  for (const id of ['c-before', 'c-after']) {
+    store.put('workspaceOwnershipLedger', 'pathCases:' + id, { key: 'pathCases:' + id, kind: 'pathCases', itemId: id, directOwnerIds: [], delegations: [{ handoffId: 'h-ge8', rootOwnerId: users.a.id, currentHolderId: users.b.id, hops: ['h-ge8'], status: 'active', createdAt: '2026-12-07T03:00:00.000Z' }] });
+  }
+  const wrap = ops.dailyWrapup(users.b);
+  const titles = wrap.doneItems.filter(i => i.kind === 'path').map(i => i.title);
+  assert.deepEqual(titles, ['인계 뒤 답한 상담']);
+});
+
+// ── 판 129 2차 검수(ws-overhaul-rel129-r2) GA1 · GA13 · GA11 · GA12 · GA14 · GA4 회귀 시험 ──
+test('GA1: 타 팀으로 넘어간 프로젝트가 남아 있어도 「부재 상태만 해제」는 담당을 건드리지 않고 부재만 푼다', () => {
+  let hidden = false;
+  const { store, users, ops } = directOps({ projectVisible: () => !hidden });
+  store.put('users', 'other-mgr', { id: 'other-mgr', name: '다른 팀장', role: 'manager', teamId: 't2', active: true });
+  store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+  const handoff = ops.handoffMember(users.mgr, users.a.id, { toUserId: users.b.id, scopes: ['projects'] });
+  hidden = true;
+  // 일반 복귀는 여전히 기록 단위 범위로 거절된다(GE1)
+  assert.throws(() => ops.restoreHandoff(users.mgr, users.a.id, {}), err => err.status === 403);
+  // 관리 권한·인계 ID 검사는 부재 해제에도 그대로다
+  assert.throws(() => ops.restoreHandoff(store.get('users', 'other-mgr'), users.a.id, { releaseAbsenceOnly: true }), err => err.status === 403);
+  assert.throws(() => ops.restoreHandoff(users.mgr, users.a.id, { handoffId: 'stale', releaseAbsenceOnly: true }), err => err.status === 409);
+  const released = ops.restoreHandoff(users.mgr, users.a.id, { handoffId: handoff.handoff.id, releaseAbsenceOnly: true });
+  assert.equal(released.ok, true);
+  assert.equal(released.releasedOnly, true);
+  assert.equal(store.get('clientProjects', 'p1').ownerId, users.b.id, '담당은 대리인에게 그대로');
+  assert.equal(store.get('memberAbsences', users.a.id).active, false);
+  assert.equal(store.get('memberHandoffs', handoff.handoff.id).status, 'closed_without_restore');
+});
+
+test('GA13: 복귀 거절은 인계 기록의 범위로 정해져, 남은 상담 유무가 403/200 차이로 새지 않는다', () => {
+  const attempt = closeCase => {
+    const { store, users, ops } = directOps({ pathRole: user => (user.id === 'mgr' ? null : 'staff') });
+    store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+    store.put(PATH_CASE_KINDS.cases, 'c1', { id: 'c1', status: 'open', assigneeId: users.a.id });
+    ops.handoffMember(users.admin, users.a.id, { toUserId: users.b.id, scopes: ['projects', 'pathCases'] });
+    if (closeCase) store.put(PATH_CASE_KINDS.cases, 'c1', { ...store.get(PATH_CASE_KINDS.cases, 'c1'), status: 'closed' });
+    try {
+      ops.restoreHandoff(users.mgr, users.a.id, {});
+      return { status: 200, owner: store.get('clientProjects', 'p1').ownerId };
+    } catch (err) {
+      return { status: err.status, message: err.message, owner: store.get('clientProjects', 'p1').ownerId };
+    }
+  };
+  const withRemaining = attempt(false);
+  const withoutRemaining = attempt(true);
+  assert.equal(withRemaining.status, 403);
+  assert.deepEqual(withoutRemaining, withRemaining, '상담이 남았든 끝났든 같은 403 · 같은 문구 · 아무것도 바뀌지 않음');
+  assert.equal(withRemaining.message, '권한이 없는 업무 범위가 포함된 인계는 복귀 처리할 수 없어요.');
+
+  // 권한이 없어 인계 때 건너뛴 범위는 기록 범위에 남지 않아, 같은 매니저가 자기 인계를 되돌릴 수 있다
+  const { store, users, ops } = directOps({ pathRole: user => (user.id === 'mgr' ? null : 'staff') });
+  store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+  const res = ops.handoffMember(users.mgr, users.a.id, { toUserId: users.b.id });
+  assert.ok(res.skippedScopes.includes('pathCases'));
+  const record = store.get('memberHandoffs', res.handoff.id);
+  assert.ok(!record.scopes.includes('pathCases'));
+  assert.ok(record.requestedScopes.includes('pathCases'), '요청 원문은 따로 남긴다');
+  assert.equal(ops.restoreHandoff(users.mgr, users.a.id, {}).restoredTotal, 1);
+
+  // 범위 기록이 없는 옛 인계는 실제로 옮긴 목록으로 판단한다
+  const legacy = directOps({ pathRole: user => (user.id === 'mgr' ? null : 'staff') });
+  legacy.store.put(PATH_CASE_KINDS.cases, 'c9', { id: 'c9', status: 'closed', assigneeId: legacy.users.b.id });
+  legacy.store.put('memberHandoffs', 'h-old', { id: 'h-old', status: 'active', fromUserId: legacy.users.a.id, toUserId: legacy.users.b.id, createdAt: '2026-12-06T00:00:00.000Z', moved: { projects: [], pathCases: ['c9'], companyWork: [], channels: [] } });
+  legacy.store.put('memberAbsences', legacy.users.a.id, { userId: legacy.users.a.id, active: true, handoffId: 'h-old', backupUserId: legacy.users.b.id, counts: {} });
+  assert.throws(() => legacy.ops.restoreHandoff(legacy.users.mgr, legacy.users.a.id, {}), err => err.status === 403);
+});
+
+test('GA11: 업무량 조회의 부재 합계도 호출자가 볼 수 있는 기록만 센다', () => {
+  const { store, users, ops } = directOps({ projectVisible: (user, p) => user.role === 'admin' || p.id !== 'p-hidden' });
+  store.put('clientProjects', 'p-ok', { id: 'p-ok', title: '보이는 일', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+  store.put('clientProjects', 'p-hidden', { id: 'p-hidden', title: '타 팀 일', ownerId: users.a.id, teamId: 't2', stage: 'received' });
+  ops.handoffMember(users.admin, users.a.id, { toUserId: users.b.id, scopes: ['projects'] });
+  const forMgr = ops.memberWorkload(users.mgr, users.a.id);
+  assert.deepEqual(forMgr.activeHandoff.moved.projects, ['p-ok']);
+  assert.equal(forMgr.absence.counts.projects, 1, '2건 중 1건만 보이면 부재 합계도 1건');
+  const forAdmin = ops.memberWorkload(users.admin, users.a.id);
+  assert.equal(forAdmin.absence.counts.projects, 2);
+});
+
+test('GA12: 옛 원장도 가장 이른 위임 이후의 회수·재지정을 재생해 A→B 위임을 만료시키고 B의 직접 담당을 지킨다', () => {
+  const { store, users, ops } = directOps();
+  for (const id of ['uc', 'ud']) store.put('users', id, { id, name: id, role: 'member', teamId: 't1', active: true });
+  const A = users.a.id, B = users.b.id, C = 'uc', D = 'ud';
+  const T1 = '2026-12-06T01:00:00.000Z', T2 = '2026-12-06T02:00:00.000Z', T3 = '2026-12-06T03:00:00.000Z', T4 = '2026-12-06T04:00:00.000Z';
+  store.put('channels', 'ch1', { id: 'ch1', name: '채널', platform: 'youtube', active: true, ownerIds: [B, D] });
+  store.put('memberHandoffs', 'h1', { id: 'h1', status: 'active', fromUserId: A, toUserId: B, scopes: ['channels'], createdAt: T1, moved: { projects: [], pathCases: [], companyWork: [], channels: [{ id: 'ch1', previousOwnerIds: [A, C], backupWasAlreadyOwner: false }] } });
+  store.put('memberHandoffs', 'h4', { id: 'h4', status: 'active', fromUserId: C, toUserId: D, scopes: ['channels'], createdAt: T4, moved: { projects: [], pathCases: [], companyWork: [], channels: [{ id: 'ch1', previousOwnerIds: [C, B], backupWasAlreadyOwner: false }] } });
+  store.put('memberAbsences', A, { userId: A, active: true, handoffId: 'h1', backupUserId: B, counts: { channels: 1 } });
+  // 재생 기록(reconciledEventIds)이 없는 옛 원장: 그때의 현재 소유자 동기화만으로는 B가 대리인으로 남아 있었다
+  store.put('workspaceOwnershipLedger', 'channels:ch1', { key: 'channels:ch1', kind: 'channels', itemId: 'ch1', directOwnerIds: [], delegations: [
+    { handoffId: 'h1', rootOwnerId: A, currentHolderId: B, hops: ['h1'], status: 'active', createdAt: T1 },
+    { handoffId: 'h4', rootOwnerId: C, currentHolderId: D, hops: ['h4'], status: 'active', createdAt: T4 },
+  ] });
+  // T2 관리자가 B 회수 → T3 B 직접 재지정 → T4 C→D 공동 담당자 인계
+  store.put('ownershipEvents', 'e2', { id: 'e2', channelId: 'ch1', afterOwnerIds: [C], effectiveAt: T2, sequence: 2 });
+  store.put('ownershipEvents', 'e3', { id: 'e3', channelId: 'ch1', afterOwnerIds: [C, B], effectiveAt: T3, sequence: 3 });
+  store.put('ownershipEvents', 'e4', { id: 'e4', channelId: 'ch1', afterOwnerIds: [B, D], effectiveAt: T4, sequence: 4 });
+  const res = ops.restoreHandoff(users.admin, A, { handoffId: 'h1' });
+  assert.equal(res.restoredTotal, 0, '수동 회수로 끝난 A→B 위임은 되돌릴 대상이 아님');
+  const owners = store.get('channels', 'ch1').ownerIds;
+  assert.ok(owners.includes(B), 'B의 직접 담당 권한이 남아야 함');
+  assert.ok(owners.includes(D), 'T4 이후 생긴 C→D 위임은 T2·T3 이벤트로 만료되지 않음');
+  // 이후 C가 복귀하면 D에게서 C로 돌아오고 B는 여전히 직접 담당이다
+  store.put('memberAbsences', C, { userId: C, active: true, handoffId: 'h4', backupUserId: D, counts: { channels: 1 } });
+  assert.equal(ops.restoreHandoff(users.admin, C, { handoffId: 'h4' }).restoredTotal, 1);
+  const after = store.get('channels', 'ch1').ownerIds;
+  assert.ok(after.includes(B) && after.includes(C) && !after.includes(D), JSON.stringify(after));
+});
+
+test('GA14: 답장 · 종료자 ID가 없는 상담은 그 시점의 실제 담당자 하루 마감으로 센다', () => {
+  const { store, users, ops } = directOps({ pathItems: s => s.all(PATH_CASE_KINDS.cases).map(c => ({ ...c })) });
+  const A = users.a.id, B = users.b.id;
+  const T1 = '2026-12-07T01:00:00.000Z', T6 = '2026-12-07T04:30:00.000Z';
+  // A→B 인계(T1) 뒤 A 복귀(T6). 지금 담당은 모두 A다.
+  store.put('memberHandoffs', 'h-ga14', { id: 'h-ga14', status: 'restored', fromUserId: A, toUserId: B, createdAt: T1, restoredAt: T6, moved: { pathCases: ['c-early', 'c-mid', 'c-close', 'c-late'] } });
+  const put = (id, row) => {
+    store.put(PATH_CASE_KINDS.cases, id, { id, wants: id, assigneeId: A, ...row });
+    store.put('workspaceOwnershipLedger', 'pathCases:' + id, { key: 'pathCases:' + id, kind: 'pathCases', itemId: id, directOwnerIds: [], delegations: [{ handoffId: 'h-ga14', rootOwnerId: A, currentHolderId: B, hops: ['h-ga14'], status: 'restored', createdAt: T1, restoredAt: T6 }] });
+  };
+  put('c-early', { status: 'answered', answeredAt: '2026-12-07T00:30:00.000Z', lastReplyAt: '2026-12-07T00:30:00.000Z' }); // 인계 전: A
+  put('c-mid', { status: 'answered', answeredAt: '2026-12-07T02:00:00.000Z', lastReplyAt: '2026-12-07T02:00:00.000Z' }); // 대리 중: B
+  // 종료자 ID 없이 대리 중 종료 — 마지막 답장이 A라도 종료는 그때 담당이던 B의 실적
+  put('c-close', { status: 'closed', lastReplyBy: A, lastReplyAt: '2026-12-07T00:40:00.000Z', closedAt: '2026-12-07T03:00:00.000Z' });
+  put('c-late', { status: 'answered', answeredAt: '2026-12-07T04:45:00.000Z', lastReplyAt: '2026-12-07T04:45:00.000Z' }); // 복귀 뒤: A
+  const titles = user => ops.dailyWrapup(user).doneItems.filter(i => i.kind === 'path').map(i => i.title).sort();
+  assert.deepEqual(titles(users.b), ['c-close', 'c-mid']);
+  assert.deepEqual(titles(users.a), ['c-early', 'c-late']);
+
+  // 대리 중 다시 만료(superseded)된 위임도 구간 끝까지만 B로 본다
+  const s2 = directOps({ pathItems: s => s.all(PATH_CASE_KINDS.cases).map(c => ({ ...c })) });
+  s2.store.put(PATH_CASE_KINDS.cases, 'c-sup', { id: 'c-sup', wants: 'c-sup', assigneeId: 'adm', status: 'answered', answeredAt: '2026-12-07T03:00:00.000Z', lastReplyAt: '2026-12-07T03:00:00.000Z' });
+  s2.store.put('workspaceOwnershipLedger', 'pathCases:c-sup', { key: 'pathCases:c-sup', kind: 'pathCases', itemId: 'c-sup', directOwnerIds: [], delegations: [{ handoffId: 'h-x', rootOwnerId: A, currentHolderId: B, hops: ['h-x'], status: 'superseded', createdAt: T1, supersededAt: '2026-12-07T02:00:00.000Z' }] });
+  assert.deepEqual(s2.ops.dailyWrapup(s2.users.b).doneItems.filter(i => i.kind === 'path').length, 0, '만료 뒤 답장은 B 실적이 아님');
+});
+
+test('GA4: 감사 기록 실패는 응답을 깨지 않되 운영 로그에 남긴다', t => {
+  const logged = [];
+  t.mock.method(console, 'error', (...args) => { logged.push(args.join(' ')); });
+  const { store, users, ops } = directOps({ audit: () => { throw new Error('감사 저장 실패'); } });
+  store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+  assert.equal(ops.handoffMember(users.admin, users.a.id, { toUserId: users.b.id, scopes: ['projects'] }).ok, true);
+  assert.equal(ops.restoreHandoff(users.admin, users.a.id, {}).ok, true);
+  ops.handoffMember(users.admin, users.a.id, { toUserId: users.b.id, scopes: ['projects'] });
+  assert.equal(ops.restoreHandoff(users.admin, users.a.id, { releaseAbsenceOnly: true }).ok, true);
+  assert.equal(logged.filter(line => line.includes('[workspace-ops] audit failed:') && line.includes('감사 저장 실패')).length, 4);
+});
+
+// ── 판 129 3차 검수(ws-overhaul-rel129-20261207-r3) GA1 · GA2+GA12 · GA3 · GA4+GA13 회귀 시험 ──
+test('R3 GA1: 「부재 상태만 해제」 응답도 호출자 열람 범위 밖 프로젝트 ID를 내려보내지 않는다', () => {
+  let hideP2 = false;
+  const { store, users, ops } = directOps({ projectVisible: (user, p) => user.role === 'admin' || !(hideP2 && p.id === 'p2') });
+  store.put('clientProjects', 'p1', { id: 'p1', title: '보이는 일', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+  store.put('clientProjects', 'p2', { id: 'p2', title: '타 팀으로 갈 일', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+  const handoff = ops.handoffMember(users.mgr, users.a.id, { toUserId: users.b.id, scopes: ['projects'] });
+  assert.deepEqual([...handoff.handoff.moved.projects].sort(), ['p1', 'p2']);
+  hideP2 = true; // 그사이 p2가 타 팀으로 넘어감
+  const released = ops.restoreHandoff(users.mgr, users.a.id, { handoffId: handoff.handoff.id, releaseAbsenceOnly: true });
+  assert.equal(released.releasedOnly, true);
+  assert.deepEqual(released.handoff.moved.projects, ['p1'], '권한 밖 프로젝트 ID는 응답에 없어야 함');
+  assert.ok(!JSON.stringify(released).includes('p2'));
+  assert.deepEqual([...store.get('memberHandoffs', handoff.handoff.id).moved.projects].sort(), ['p1', 'p2'], '저장 기록은 그대로');
+});
+
+test('R3 GA2+GA12: 새 인계는 건너뛴 범위를 기록하고, 옛 인계 복귀는 숨은 상담 유무와 무관하게 판정한다', () => {
+  const noPathMgr = { pathRole: user => (user.id === 'mgr' ? null : 'staff') };
+  // 새 인계: 실제 범위 + 건너뛴 범위 모두 저장
+  {
+    const { store, users, ops } = directOps(noPathMgr);
+    store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.a.id, teamId: 't1', stage: 'received' });
+    const res = ops.handoffMember(users.mgr, users.a.id, { toUserId: users.b.id });
+    const record = store.get('memberHandoffs', res.handoff.id);
+    assert.deepEqual(record.skippedScopes, res.skippedScopes);
+    assert.ok(record.skippedScopes.includes('pathCases'));
+    assert.ok(record.skippedScopes.every(s => !record.scopes.includes(s)));
+    assert.equal(ops.restoreHandoff(users.mgr, users.a.id, {}).restoredTotal, 1);
+  }
+  // 새 스키마인데 scopes에 건너뛴 범위가 섞여 있어도 skippedScopes로 빼고 판정한다
+  {
+    const { store, users, ops } = directOps(noPathMgr);
+    store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.b.id, teamId: 't1', stage: 'received' });
+    store.put('memberHandoffs', 'h-new', { id: 'h-new', status: 'active', fromUserId: users.a.id, toUserId: users.b.id, actorId: users.mgr.id, scopes: ['projects', 'pathCases'], requestedScopes: ['projects', 'pathCases'], skippedScopes: ['pathCases'], createdAt: '2026-12-06T00:00:00.000Z', moved: { projects: ['p1'], pathCases: [], companyWork: [], channels: [] } });
+    store.put('memberAbsences', users.a.id, { userId: users.a.id, active: true, handoffId: 'h-new', backupUserId: users.b.id, counts: {} });
+    assert.equal(ops.restoreHandoff(users.mgr, users.a.id, {}).restoredTotal, 1);
+    assert.equal(store.get('clientProjects', 'p1').ownerId, users.a.id);
+  }
+  // (a) 이전 판 스키마(scopes=요청 원문, requestedScopes 없음): 만든 본인은 자기 권한 범위만 정상 복귀
+  const legacySchema = ({ actorId, withCase }) => {
+    const env = directOps(noPathMgr);
+    const { store, users } = env;
+    store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.b.id, teamId: 't1', stage: 'received' });
+    if (withCase) store.put(PATH_CASE_KINDS.cases, 'c1', { id: 'c1', status: 'open', assigneeId: users.b.id });
+    store.put('memberHandoffs', 'h-old', { id: 'h-old', status: 'active', fromUserId: users.a.id, toUserId: users.b.id, actorId, scopes: ['projects', 'pathCases', 'companyWork', 'channels'], createdAt: '2026-12-06T00:00:00.000Z', moved: { projects: ['p1'], pathCases: withCase ? ['c1'] : [], companyWork: [], channels: [] } });
+    store.put('memberAbsences', users.a.id, { userId: users.a.id, active: true, handoffId: 'h-old', backupUserId: users.b.id, counts: {} });
+    return env;
+  };
+  {
+    const { store, users, ops } = legacySchema({ actorId: 'mgr', withCase: false });
+    const res = ops.restoreHandoff(users.mgr, users.a.id, {});
+    assert.equal(res.restoredTotal, 1, '본인이 만든 옛 인계는 403 없이 열람 가능한 프로젝트를 되돌린다');
+    assert.equal(store.get('clientProjects', 'p1').ownerId, users.a.id);
+  }
+  {
+    // 타인(관리자)이 만든 옛 스키마 인계는 비관리자에게 상담 유무와 관계없이 같은 403
+    const outcome = withCase => {
+      const { store, users, ops } = legacySchema({ actorId: 'adm', withCase });
+      try { ops.restoreHandoff(users.mgr, users.a.id, {}); return { status: 200 }; } catch (err) { return { status: err.status, message: err.message, owner: store.get('clientProjects', 'p1').ownerId }; }
+    };
+    assert.equal(outcome(true).status, 403);
+    assert.deepEqual(outcome(false), outcome(true));
+    const admin = legacySchema({ actorId: 'adm', withCase: true });
+    assert.equal(admin.ops.restoreHandoff(admin.users.admin, admin.users.a.id, {}).restoredTotal, 2, '관리자는 옛 인계를 모두 되돌린다');
+  }
+  // (b) 관리자가 만든 범위 기록 없는 옛 인계: 작성자 권한(전체 범위)으로 이관되므로 PATH 없는 팀장은 숨은 상담이 있든 없든 늘 같은 403 (오라클 없음)
+  const noScopes = withCase => {
+    const env = directOps(noPathMgr);
+    const { store, users } = env;
+    store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.b.id, teamId: 't1', stage: 'received' });
+    if (withCase) store.put(PATH_CASE_KINDS.cases, 'c1', { id: 'c1', status: 'open', assigneeId: users.b.id });
+    store.put('memberHandoffs', 'h-old', { id: 'h-old', status: 'active', fromUserId: users.a.id, toUserId: users.b.id, actorId: 'adm', createdAt: '2026-12-06T00:00:00.000Z', moved: { projects: ['p1'], pathCases: withCase ? ['c1'] : [], companyWork: [], channels: [] } });
+    store.put('memberAbsences', users.a.id, { userId: users.a.id, active: true, handoffId: 'h-old', backupUserId: users.b.id, counts: {} });
+    return env;
+  };
+  const tryRestore = env => { try { env.ops.restoreHandoff(env.users.mgr, env.users.a.id, {}); return { status: 200 }; } catch (err) { return { status: err.status, message: err.message, owner: env.store.get('clientProjects', 'p1').ownerId }; } };
+  const hidden = tryRestore(noScopes(true));
+  const none = tryRestore(noScopes(false));
+  assert.equal(hidden.status, 403);
+  assert.deepEqual(none, hidden, '숨은 상담 유무가 403/200 차이로 새지 않음');
+  const adminEnv = noScopes(true);
+  assert.equal(adminEnv.ops.restoreHandoff(adminEnv.users.admin, adminEnv.users.a.id, {}).restoredTotal, 2);
+});
+
+test('R3 GA3: 옛 원장 재생은 위임의 현재 보유자가 받은 시각(마지막 홉) 이후 이벤트만 만료 판정에 쓴다', () => {
+  const { store, users, ops } = directOps();
+  for (const id of ['uc', 'ud', 'ue']) store.put('users', id, { id, name: id, role: 'member', teamId: 't1', active: true });
+  const A = users.a.id, B = users.b.id, C = 'uc', D = 'ud', E = 'ue';
+  const T1 = '2026-12-06T01:00:00.000Z', T2 = '2026-12-06T02:00:00.000Z', T3 = '2026-12-06T03:00:00.000Z', T4 = '2026-12-06T04:00:00.000Z';
+  const ch = (prev) => ({ projects: [], pathCases: [], companyWork: [], channels: [{ id: 'ch1', previousOwnerIds: prev, backupWasAlreadyOwner: false }] });
+  store.put('channels', 'ch1', { id: 'ch1', name: '채널', platform: 'youtube', active: true, ownerIds: [C, E] });
+  store.put('memberHandoffs', 'h1', { id: 'h1', status: 'active', fromUserId: A, toUserId: B, scopes: ['channels'], createdAt: T1, moved: ch([A]) });
+  store.put('memberHandoffs', 'h3', { id: 'h3', status: 'active', fromUserId: B, toUserId: C, scopes: ['channels'], createdAt: T3, moved: ch([B, D]) });
+  store.put('memberHandoffs', 'h4', { id: 'h4', status: 'active', fromUserId: D, toUserId: E, scopes: ['channels'], createdAt: T4, moved: ch([D, C]) });
+  store.put('memberAbsences', A, { userId: A, active: true, handoffId: 'h1', backupUserId: B, counts: { channels: 1 } });
+  // 재생 기록 없는 옛 원장: A→B→C 연쇄 위임 + D→E 위임
+  store.put('workspaceOwnershipLedger', 'channels:ch1', { key: 'channels:ch1', kind: 'channels', itemId: 'ch1', directOwnerIds: [], delegations: [
+    { handoffId: 'h1', rootOwnerId: A, currentHolderId: C, hops: ['h1', 'h3'], status: 'active', createdAt: T1 },
+    { handoffId: 'h4', rootOwnerId: D, currentHolderId: E, hops: ['h4'], status: 'active', createdAt: T4 },
+  ] });
+  // T2 D 추가([B,D]) — 이때 C는 아직 보유자가 아니므로 C의 위임을 만료시키면 안 된다
+  store.put('ownershipEvents', 'e2', { id: 'e2', channelId: 'ch1', afterOwnerIds: [B, D], effectiveAt: T2, sequence: 2 });
+  store.put('ownershipEvents', 'e3', { id: 'e3', channelId: 'ch1', afterOwnerIds: [D, C], effectiveAt: T3, sequence: 3 });
+  store.put('ownershipEvents', 'e4', { id: 'e4', channelId: 'ch1', afterOwnerIds: [C, E], effectiveAt: T4, sequence: 4 });
+  const res = ops.restoreHandoff(users.admin, A, { handoffId: 'h1' });
+  assert.equal(res.restoredTotal, 1, 'T2 이벤트가 T3부터 보유한 C의 유효한 위임을 만료시키지 않아야 A에게 되돌아온다');
+  const owners = store.get('channels', 'ch1').ownerIds;
+  assert.ok(owners.includes(A), JSON.stringify(owners));
+  assert.ok(!owners.includes(C), JSON.stringify(owners));
+  assert.ok(owners.includes(E), 'D→E 위임은 그대로');
+});
+
+test('R3 GA4+GA13: 원복 뒤 직접 재배정된 상담의 작성자 없는 답변은 지금 담당자의 하루 마감으로 센다', () => {
+  const { store, users, ops } = directOps({ pathItems: s => s.all(PATH_CASE_KINDS.cases).map(c => ({ ...c })) });
+  store.put('users', 'uc', { id: 'uc', name: '씨', role: 'member', teamId: 't1', active: true });
+  const A = users.a.id, B = users.b.id, C = 'uc';
+  const T1 = '2026-12-07T01:00:00.000Z', T6 = '2026-12-07T03:00:00.000Z';
+  store.put('memberHandoffs', 'h-r3', { id: 'h-r3', status: 'restored', fromUserId: A, toUserId: B, createdAt: T1, restoredAt: T6, moved: { pathCases: ['c-reassigned', 'c-kept'] } });
+  const put = (id, assigneeId, extra = {}) => {
+    store.put(PATH_CASE_KINDS.cases, id, { id, wants: id, assigneeId, status: 'answered', answeredAt: '2026-12-07T04:00:00.000Z', lastReplyAt: '2026-12-07T04:00:00.000Z', updatedAt: '2026-12-07T04:00:00.000Z', ...extra });
+    store.put('workspaceOwnershipLedger', 'pathCases:' + id, { key: 'pathCases:' + id, kind: 'pathCases', itemId: id, directOwnerIds: [], delegations: [{ handoffId: 'h-r3', rootOwnerId: A, currentHolderId: B, hops: ['h-r3'], status: 'restored', createdAt: T1, restoredAt: T6 }] });
+  };
+  put('c-reassigned', C, { assignedAt: '2026-12-07T03:30:00.000Z' }); // 원복 뒤 03:30에 C로 직접 재배정 → 04:00 C 답변
+  put('c-kept', A); // 재배정 없음 → A 답변
+  const titles = user => ops.dailyWrapup(user).doneItems.filter(i => i.kind === 'path').map(i => i.title).sort();
+  assert.deepEqual(titles(store.get('users', C)), ['c-reassigned']);
+  assert.deepEqual(titles(users.a), ['c-kept']);
+  assert.deepEqual(titles(users.b), []);
+});
+
+// ── 판 129 4차 검수(ws-overhaul-rel129-20261207-r4) GA1+GA4 · GA2 · GA3+GA5+GA6 회귀 시험 ──
+test('R4 GA1+GA4: 옛 원장 재생은 이벤트 시각의 실제 홉 보유자로 만료를 판정해, 중간에 회수된 위임이 나중 홉 보유자를 빼앗지 않는다', () => {
+  const { store, users, ops } = directOps();
+  for (const id of ['uc', 'ud']) store.put('users', id, { id, name: id, role: 'member', teamId: 't1', active: true });
+  const A = users.a.id, B = users.b.id, C = 'uc', D = 'ud';
+  const T1 = '2026-12-06T01:00:00.000Z', T2 = '2026-12-06T02:00:00.000Z', T3 = '2026-12-06T03:00:00.000Z', T4 = '2026-12-06T04:00:00.000Z';
+  const ch = prev => ({ projects: [], pathCases: [], companyWork: [], channels: [{ id: 'ch1', previousOwnerIds: prev, backupWasAlreadyOwner: false }] });
+  store.put('channels', 'ch1', { id: 'ch1', name: '채널', platform: 'youtube', active: true, ownerIds: [D, C] });
+  store.put('memberHandoffs', 'h1', { id: 'h1', status: 'active', fromUserId: A, toUserId: B, scopes: ['channels'], createdAt: T1, moved: ch([A, D]) });
+  store.put('memberHandoffs', 'h2', { id: 'h2', status: 'active', fromUserId: B, toUserId: C, scopes: ['channels'], createdAt: T4, moved: ch([D, B]) });
+  store.put('memberAbsences', A, { userId: A, active: true, handoffId: 'h1', backupUserId: B, counts: { channels: 1 } });
+  // 재생 기록(reconciledEventIds)이 없는 옛 원장: A→B→C 연쇄 위임이 활성으로 남아 있다
+  store.put('workspaceOwnershipLedger', 'channels:ch1', { key: 'channels:ch1', kind: 'channels', itemId: 'ch1', directOwnerIds: [D], delegations: [
+    { handoffId: 'h1', rootOwnerId: A, currentHolderId: C, hops: ['h1', 'h2'], status: 'active', createdAt: T1 },
+  ] });
+  // T2 B 제거([D]) → T3 B 직접 재추가([D, B]) → T4 B→C 인계([D, C])
+  store.put('ownershipEvents', 'e2', { id: 'e2', channelId: 'ch1', afterOwnerIds: [D], effectiveAt: T2, sequence: 2 });
+  store.put('ownershipEvents', 'e3', { id: 'e3', channelId: 'ch1', afterOwnerIds: [D, B], effectiveAt: T3, sequence: 3 });
+  store.put('ownershipEvents', 'e4', { id: 'e4', channelId: 'ch1', afterOwnerIds: [D, C], effectiveAt: T4, sequence: 4 });
+  const res = ops.restoreHandoff(users.admin, A, { handoffId: 'h1' });
+  assert.equal(res.restoredTotal, 0, 'T2에 그때 보유자 B가 빠졌으므로 A→B 위임은 그때 만료된다');
+  const owners = store.get('channels', 'ch1').ownerIds;
+  assert.ok(owners.includes(C), 'C의 채널 담당이 A로 바뀌면 안 됨: ' + JSON.stringify(owners));
+  assert.ok(owners.includes(D), JSON.stringify(owners));
+  assert.ok(!owners.includes(A), JSON.stringify(owners));
+});
+
+test('R4 GA2 · R5 GA1+GA6: 범위 없는 옛 인계는 작성자 현재 권한으로 이관하지 않고 관리자만 전체 복귀하며, 명시 범위 옛 인계는 작성자와 무관하게 다룰 수 있으면 복귀한다', () => {
+  const noPathMgr = { pathRole: user => (user.id === 'mgr' ? null : 'staff') };
+  const putLegacy = (store, users, { actorId, scopes, withCase = false, closedCase = false }) => {
+    store.put('clientProjects', 'p1', { id: 'p1', title: '프로젝트', ownerId: users.b.id, teamId: 't1', stage: 'received' });
+    if (withCase) store.put(PATH_CASE_KINDS.cases, 'c1', { id: 'c1', status: closedCase ? 'closed' : 'open', assigneeId: users.b.id });
+    store.put('memberHandoffs', 'h-old', { id: 'h-old', status: 'active', fromUserId: users.a.id, toUserId: users.b.id, actorId, ...(scopes ? { scopes } : {}), createdAt: '2026-12-06T00:00:00.000Z', moved: { projects: ['p1'], pathCases: withCase ? ['c1'] : [], companyWork: [], channels: [] } });
+    store.put('memberAbsences', users.a.id, { userId: users.a.id, active: true, handoffId: 'h-old', backupUserId: users.b.id, counts: {} });
+  };
+  // 1) (GA1) PATH 권한이 있던 팀장이 p1·c1을 인계한 뒤 PATH 권한을 잃고 서비스가 재시작돼도
+  //    범위 없는 옛 기록은 훼손되지 않고, 관리자가 p1·c1 2건을 모두 되돌린다.
+  {
+    const { store, users, ops } = directOps({ ...noPathMgr, seed: (s, u) => putLegacy(s, u, { actorId: 'mgr', withCase: true }) });
+    const kept = store.get('memberHandoffs', 'h-old');
+    assert.equal(Object.hasOwn(kept, 'scopes'), false, '작성자 현재 권한으로 범위를 덮어쓰지 않음');
+    assert.equal(Object.hasOwn(kept, 'requestedScopes'), false);
+    assert.equal(Object.hasOwn(kept, 'migratedLegacyScopes'), false);
+    assert.throws(() => ops.restoreHandoff(users.mgr, users.a.id, {}), err => err.status === 403);
+    assert.equal(ops.restoreHandoff(users.admin, users.a.id, {}).restoredTotal, 2, '관리자는 p1·c1 모두 되돌린다');
+    assert.equal(store.get('clientProjects', 'p1').ownerId, users.a.id);
+    assert.equal(store.get(PATH_CASE_KINDS.cases, 'c1').assigneeId, users.a.id);
+  }
+  // 2) 타인(mgr2 · adm)이 만든 scopes: ['projects'] 명시 옛 기록(requestedScopes 없음)은 clients 권한이 있는 팀장이 복귀
+  for (const actorId of ['mgr2', 'adm']) {
+    const { store, users, ops } = directOps(noPathMgr);
+    store.put('users', 'mgr2', { id: 'mgr2', name: '다른 팀장', role: 'manager', teamId: 't1', active: true });
+    putLegacy(store, users, { actorId, scopes: ['projects'] });
+    const res = ops.restoreHandoff(users.mgr, users.a.id, {});
+    assert.equal(res.restoredTotal, 1, actorId);
+    assert.equal(store.get('clientProjects', 'p1').ownerId, users.a.id);
+  }
+  // 3) 범위 없는 옛 기록: 작성자(본인·타 팀장·관리자)·호출자 PATH 권한(GA6)·숨은 상담(열린·종료) 유무와 무관하게
+  //    비관리자에게는 늘 같은 403이고 담당은 그대로다. 관리자는 모두 되돌린다.
+  const outcome = (opts, { early = false, mgrHasPath = false } = {}) => {
+    const roleOpts = mgrHasPath ? {} : noPathMgr;
+    const env = early
+      ? directOps({ ...roleOpts, seed: (s, u) => putLegacy(s, u, opts) })
+      : directOps(roleOpts);
+    if (!early) putLegacy(env.store, env.users, opts);
+    try { env.ops.restoreHandoff(env.users.mgr, env.users.a.id, {}); return { status: 200 }; } catch (err) { return { status: err.status, message: err.message, owner: env.store.get('clientProjects', 'p1').ownerId }; }
+  };
+  let base = null;
+  for (const actorId of ['mgr', 'mgr2', 'adm', undefined]) {
+    for (const early of [false, true]) {
+      for (const mgrHasPath of [false, true]) {
+        for (const caseOpts of [{ withCase: false }, { withCase: true }, { withCase: true, closedCase: true }]) {
+          const got = outcome({ actorId, ...caseOpts }, { early, mgrHasPath });
+          assert.equal(got.status, 403, JSON.stringify({ actorId, early, mgrHasPath, caseOpts }));
+          assert.equal(got.owner, 'ub', '거절 시 담당은 그대로');
+          base ??= got;
+          assert.deepEqual(got, base, '작성자·권한·숨은 상담 유무가 새지 않음');
+        }
+      }
+    }
+  }
+  for (const actorId of ['mgr', 'adm']) {
+    for (const withCase of [false, true]) {
+      const { store, users, ops } = directOps(noPathMgr);
+      putLegacy(store, users, { actorId, withCase });
+      assert.equal(ops.restoreHandoff(users.admin, users.a.id, {}).restoredTotal, withCase ? 2 : 1, '관리자는 모두 되돌린다');
+      assert.equal(store.get('clientProjects', 'p1').ownerId, users.a.id);
+    }
+  }
+});
+
+test('R4 GA3+GA5+GA6: 작성자 ID 없는 PATH 답변은 직접 재배정 시점으로 귀속을 확정하고, 확정 못 하면 자동 집계에서 뺀다', () => {
+  const { store, users, ops } = directOps({ pathItems: s => s.all(PATH_CASE_KINDS.cases).map(c => ({ ...c })) });
+  store.put('users', 'uc', { id: 'uc', name: '씨', role: 'member', teamId: 't1', active: true });
+  const A = users.a.id, B = users.b.id, C = 'uc';
+  const T1 = '2026-12-07T01:00:00.000Z', T6 = '2026-12-07T03:00:00.000Z', T7 = '2026-12-07T04:00:00.000Z', T8 = '2026-12-07T04:30:00.000Z';
+  const ids = ['r1-c-after', 'r2-a-before', 'r2-history-aca', 'r3-unknown', 'r4-a-kept', 'r6-history', 'r7-history-then-delegation', 'r8-stale-assigned'];
+  store.put('memberHandoffs', 'h-r4', { id: 'h-r4', status: 'restored', fromUserId: A, toUserId: B, createdAt: T1, restoredAt: T6, moved: { pathCases: ids } });
+  const put = (id, row, { delegated = true } = {}) => {
+    store.put(PATH_CASE_KINDS.cases, id, { id, wants: id, status: 'answered', answeredAt: T7, lastReplyAt: T7, ...row });
+    if (delegated) store.put('workspaceOwnershipLedger', 'pathCases:' + id, { key: 'pathCases:' + id, kind: 'pathCases', itemId: id, directOwnerIds: [], delegations: [{ handoffId: 'h-r4', rootOwnerId: A, currentHolderId: B, hops: ['h-r4'], status: 'restored', createdAt: T1, restoredAt: T6 }] });
+  };
+  // 1) 원복(03:00) → C 재배정(03:30) → C 답변(04:00)
+  put('r1-c-after', { assigneeId: C, assignedAt: '2026-12-07T03:30:00.000Z', updatedAt: T7 });
+  // 2) 이력 없이 마지막 assignedAt(04:30)만 남은 C 담당 상담의 04:00 답변: 「원복 → A 답변 → C 재배정」과
+  //    「원복 → C 배정 → C 답변 → D→C 재변경」을 구분할 수 없으므로 원래 소유자 A로 추정하지 않고 자동 집계에서 뺀다(R5 GA4·GA8).
+  put('r2-a-before', { assigneeId: C, assignedAt: T8, updatedAt: T8 });
+  // 2') 00:30 A 최초 배정 → 01:00–03:00 A→B 위임 원복 → 04:00 A 답변 → 04:30 A→C → 05:00 C→A 이력이 남았으면
+  //     다음 재배정의 직전 담당자(fromAssigneeId: A)로 확정한다(R5 GA3·GA7).
+  put('r2-history-aca', { assigneeId: A, updatedAt: '2026-12-07T05:00:00.000Z', assignmentHistory: [
+    { at: '2026-12-07T00:30:00.000Z', assigneeId: A },
+    { at: T8, assigneeId: C, fromAssigneeId: A },
+    { at: '2026-12-07T05:00:00.000Z', assigneeId: A, fromAssigneeId: C },
+  ] });
+  // 3) 원복 뒤 재배정 시각·이력 없이 C로 바뀐 상태의 답변 → 미확정
+  put('r3-unknown', { assigneeId: C, updatedAt: T7 });
+  // 4) 원복 뒤 A 유지 + 답변
+  put('r4-a-kept', { assigneeId: A, updatedAt: T7 });
+  // (이력) 명시적 재배정 이력이 있으면 그것으로 확정: A 답변 뒤 04:30에 A→C
+  put('r6-history', { assigneeId: C, updatedAt: T8, assignmentHistory: [{ at: T8, assigneeId: C, fromAssigneeId: A }] });
+  // 5) 위임 없는 상담: A 답변(04:00) 뒤 C 재배정 — updatedAt만 / assignedAt만 / 명시적 lastReplyBy
+  put('r5-updated', { assigneeId: C, updatedAt: T8 }, { delegated: false });
+  put('r5-assigned', { assigneeId: C, assignedAt: T8 }, { delegated: false });
+  put('r5-explicit', { assigneeId: C, updatedAt: T8, lastReplyBy: A }, { delegated: false });
+  // 배정·수정 시각이 모두 답변 이전으로 확인되고 그 뒤 변동 없음 → 지금 담당 C
+  put('r5-stable', { assigneeId: C, assignedAt: '2026-12-07T00:10:00.000Z', updatedAt: T7 }, { delegated: false });
+  // (R5 GA9) 위임·이력·assignedAt·updatedAt이 모두 없는 구형 상담 → 처리 시점 담당을 증명할 수 없어 자동 집계 제외
+  put('r5-bare-legacy', { assigneeId: C }, { delegated: false });
+  put('r5-bare-legacy-a', { assigneeId: A }, { delegated: false });
+  // 수정 시각만 있고 배정 시각이 없는 상담도 배정 시점을 증명할 수 없어 제외
+  put('r5-updated-only', { assigneeId: C, updatedAt: T7 }, { delegated: false });
+  // 7) 00:30 A 최초 배정 이력 → 01:00–03:00 A→B 위임 중 02:00 작성자 ID 없이 답변 → 초기 배정 이력이 나중 위임을 덮어쓰지 않고 B
+  put('r7-history-then-delegation', { assigneeId: A, answeredAt: '2026-12-07T02:00:00.000Z', lastReplyAt: '2026-12-07T02:00:00.000Z', updatedAt: T6, assignmentHistory: [{ at: '2026-12-07T00:30:00.000Z', assigneeId: A }] });
+  // 8) 00:30 옛 assignedAt만 남은 채 원복(03:00) 뒤 재배정 시각 갱신 없이 C로 바뀐 상태의 04:00 답변 → 귀속 미확정
+  put('r8-stale-assigned', { assigneeId: C, assignedAt: '2026-12-07T00:30:00.000Z', updatedAt: T7 });
+  const titles = user => ops.dailyWrapup(user).doneItems.filter(i => i.kind === 'path').map(i => i.title).sort();
+  assert.deepEqual(titles(store.get('users', C)), ['r1-c-after', 'r5-stable']);
+  assert.deepEqual(titles(users.a), ['r2-history-aca', 'r4-a-kept', 'r5-explicit', 'r6-history']);
+  assert.deepEqual(titles(users.b), ['r7-history-then-delegation']);
+});
+
+// ── 판 129 5차 검수(ws-overhaul-rel129-20261207-r5) GA2 · GA5 회귀 시험 ──
+test('R5 GA2: 옛 원장 재생은 지금은 복귀했어도 이벤트 당시 유효했던 위임의 보유자를 직접 담당으로 편입하지 않는다', () => {
+  const { store, users, ops } = directOps();
+  for (const id of ['uc', 'ud']) store.put('users', id, { id, name: id, role: 'member', teamId: 't1', active: true });
+  const A = users.a.id, C = 'uc', D = 'ud';
+  const T1 = '2026-12-06T01:00:00.000Z', T1e = '2026-12-06T01:00:01.000Z', T2 = '2026-12-06T02:00:00.000Z', T3 = '2026-12-06T03:00:00.000Z';
+  const ch = prev => ({ projects: [], pathCases: [], companyWork: [], channels: [{ id: 'ch1', previousOwnerIds: prev, backupWasAlreadyOwner: false }] });
+  // [A, D] → T1 D→C 인계([A, C]) → T2 A→C 인계([C]) → T3 D 복귀([C, D])
+  store.put('channels', 'ch1', { id: 'ch1', name: '채널', platform: 'youtube', active: true, ownerIds: [C, D] });
+  store.put('memberHandoffs', 'hD', { id: 'hD', status: 'restored', fromUserId: D, toUserId: C, scopes: ['channels'], createdAt: T1, restoredAt: T3, moved: ch([A, D]) });
+  store.put('memberHandoffs', 'hA', { id: 'hA', status: 'active', fromUserId: A, toUserId: C, scopes: ['channels'], createdAt: T2, moved: ch([A, C]) });
+  store.put('memberAbsences', A, { userId: A, active: true, handoffId: 'hA', backupUserId: C, counts: { channels: 1 } });
+  // 재생 기록(reconciledEventIds)이 없는 옛 원장
+  store.put('workspaceOwnershipLedger', 'channels:ch1', { key: 'channels:ch1', kind: 'channels', itemId: 'ch1', directOwnerIds: [D], delegations: [
+    { handoffId: 'hD', rootOwnerId: D, currentHolderId: C, hops: ['hD'], status: 'restored', createdAt: T1, restoredAt: T3 },
+    { handoffId: 'hA', rootOwnerId: A, currentHolderId: C, hops: ['hA'], status: 'active', createdAt: T2 },
+  ] });
+  store.put('ownershipEvents', 'e1', { id: 'e1', channelId: 'ch1', afterOwnerIds: [A, C], effectiveAt: T1e, sequence: 1, reason: '부재 인계 (D → C)' });
+  store.put('ownershipEvents', 'e2', { id: 'e2', channelId: 'ch1', afterOwnerIds: [C], effectiveAt: T2, sequence: 2, reason: '부재 인계 (A → C)' });
+  store.put('ownershipEvents', 'e3', { id: 'e3', channelId: 'ch1', afterOwnerIds: [C, D], effectiveAt: T3, sequence: 3, reason: '부재 복귀 원복 (C → D)' });
+  const res = ops.restoreHandoff(users.admin, A, { handoffId: 'hA' });
+  assert.equal(res.restoredTotal, 1);
+  const owners = store.get('channels', 'ch1').ownerIds;
+  assert.deepEqual([...owners].sort(), [A, D].sort(), 'C가 직접 담당으로 남으면 안 됨: ' + JSON.stringify(owners));
+  const ledger = store.get('workspaceOwnershipLedger', 'channels:ch1');
+  assert.ok(!ledger.directOwnerIds.includes(C), JSON.stringify(ledger.directOwnerIds));
+});
+
+test('R5 GA5: 같은 밀리초의 공동 담당 추가와 중간 홉 인계는 이벤트 순번으로 가려 정상 위임을 만료시키지 않는다', () => {
+  const { store, users, ops } = directOps();
+  for (const id of ['uc', 'ud', 'ue']) store.put('users', id, { id, name: id, role: 'member', teamId: 't1', active: true });
+  const A = users.a.id, B = users.b.id, C = 'uc', D = 'ud', E = 'ue';
+  const T1 = '2026-12-06T01:00:00.000Z', T2 = '2026-12-06T02:00:00.000Z', T4 = '2026-12-06T04:00:00.000Z';
+  const ch = prev => ({ projects: [], pathCases: [], companyWork: [], channels: [{ id: 'ch1', previousOwnerIds: prev, backupWasAlreadyOwner: false }] });
+  store.put('channels', 'ch1', { id: 'ch1', name: '채널', platform: 'youtube', active: true, ownerIds: [D, E] });
+  store.put('memberHandoffs', 'h1', { id: 'h1', status: 'active', fromUserId: A, toUserId: B, scopes: ['channels'], createdAt: T1, moved: ch([A]) });
+  store.put('memberHandoffs', 'h2', { id: 'h2', status: 'active', fromUserId: B, toUserId: C, scopes: ['channels'], createdAt: T2, moved: ch([B, D]) });
+  store.put('memberHandoffs', 'h4', { id: 'h4', status: 'active', fromUserId: C, toUserId: E, scopes: ['channels'], createdAt: T4, moved: ch([D, C]) });
+  store.put('memberAbsences', A, { userId: A, active: true, handoffId: 'h1', backupUserId: B, counts: { channels: 1 } });
+  // 재생 기록 없는 옛 원장: A→B→C→E 연쇄 위임
+  store.put('workspaceOwnershipLedger', 'channels:ch1', { key: 'channels:ch1', kind: 'channels', itemId: 'ch1', directOwnerIds: [], delegations: [
+    { handoffId: 'h1', rootOwnerId: A, currentHolderId: E, hops: ['h1', 'h2', 'h4'], status: 'active', createdAt: T1 },
+  ] });
+  // T2 같은 밀리초: D 공동 담당 추가([B, D], 순번 2) → B→C 인계([D, C], 순번 3)
+  store.put('ownershipEvents', 'e2', { id: 'e2', channelId: 'ch1', afterOwnerIds: [B, D], effectiveAt: T2, sequence: 2, reason: '공동 담당 추가' });
+  store.put('ownershipEvents', 'e3', { id: 'e3', channelId: 'ch1', afterOwnerIds: [D, C], effectiveAt: T2, sequence: 3, reason: '부재 인계 (B → C)' });
+  store.put('ownershipEvents', 'e4', { id: 'e4', channelId: 'ch1', afterOwnerIds: [D, E], effectiveAt: T4, sequence: 4, reason: '부재 인계 (C → E)' });
+  const res = ops.restoreHandoff(users.admin, A, { handoffId: 'h1' });
+  assert.equal(res.restoredTotal, 1, '순번 2 이벤트 당시 보유자는 B이므로 위임이 만료되지 않아야 함');
+  const owners = store.get('channels', 'ch1').ownerIds;
+  assert.deepEqual([...owners].sort(), [A, D].sort(), JSON.stringify(owners));
+});
