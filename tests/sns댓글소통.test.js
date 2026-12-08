@@ -1608,3 +1608,46 @@ test('몽골 이름 교차 검수 회귀(12-08): 무작위 불투명 ID · 이�
   assert.equal(rStale.report.counts.hold, 1);
   assert.equal(rStale.report.counts.defer, 1);
 });
+
+// ───────── Threads 3단계: 공식 댓글 수집 · 답글 ─────────
+
+test('계정켜기 Threads: Meta처럼 점검이 답장 불가라고 하지 않는 준비 채널만 켜고, 권한 · 만료 · 답장 불가 채널은 건너뛴다', async () => {
+  const 켬 = [];
+  const client = { configureProvider: async (id, on) => { 켬.push([id, on]); return {}; } };
+  const 채널 = [
+    ['th', { errorCode: 'NOT_ENABLED' }],
+    ['th-unknown', { errorCode: 'NOT_ENABLED', health: undefined }],
+    ['th-on', { enabled: true, available: true }],
+    ['th-hb', { errorCode: 'NOT_ENABLED', health: false }],
+    ['th-sc', { errorCode: 'SCOPES_REQUIRED', missingScopes: ['threads_read_replies'] }],
+    ['th-au', { errorCode: 'AUTH_REQUIRED' }],
+    ['th-nc', { errorCode: 'NOT_CONNECTED' }],
+  ];
+  const ws = {
+    inboxProvider: { channels: 채널.map(([id, o]) => ({ channelId: id, enabled: o.enabled === true, canConfigure: true, available: o.available === true, canSync: true, missingScopes: o.missingScopes || [], errorCode: o.errorCode, replyMode: 'reply' })) },
+    inboxHealth: { channels: 채널.filter(([, o]) => !('health' in o) || o.health !== undefined).map(([id, o]) => ({ channelId: id, canReply: o.health !== false })) },
+    channels: 채널.map(([id]) => ({ id, name: id, platform: 'threads', url: 'https://www.threads.com/@synk' })),
+  };
+  const out = await 워크.enableReadyMetaChannels(client, ws);
+  assert.deepEqual(켬.map(([id]) => id), ['th', 'th-unknown']);
+  assert.ok(!out.some((o) => o.channelId === 'th-on'), '이미 켜진 채널은 다시 부르지 않는다');
+  for (const id of ['th-hb', 'th-sc', 'th-au', 'th-nc']) assert.deepEqual(out.find((o) => o.channelId === id), { channelId: id, enabled: false, reason: 'not_ready' }, id);
+  // --채널로 하나만 켤 때도 Threads를 받는다
+  켬.length = 0; await 워크.enableReadyMetaChannels(client, ws, { channelId: 'th' }); assert.deepEqual(켬, [['th', true]]);
+});
+
+test('게시물열쇠 Threads: threads.com · threads.net · www · 쿼리 · 해시 · 끝 / 를 같은 게시물로 맞춘다', () => {
+  const 열쇠 = 워크.postUrlKey;
+  const 같은글 = ['https://www.threads.com/@synk/post/ABC123', 'https://threads.net/@synk/post/ABC123/', 'https://www.threads.net/@synk/post/ABC123?xmt=AQG&igshid=1', 'http://threads.com/@synk/post/ABC123#reply'];
+  for (const u of 같은글) assert.equal(열쇠(u), 'threads.net/@synk/post/ABC123', u);
+  // GB6: 짧은 코드는 대소문자를 가른다 — 핸들 · 호스트만 소문자로 맞추고 코드는 그대로 둔다
+  assert.equal(열쇠('https://www.threads.com/@SYNK/post/ABC123/?x=1'), 'threads.net/@synk/post/ABC123');
+  assert.notEqual(열쇠('https://threads.net/@synk/post/ABC123'), 열쇠('https://threads.net/@synk/post/abc123'));
+  assert.equal(열쇠('https://WWW.Threads.NET/@synk/POST/AbC123'), 'threads.net/@synk/post/AbC123');
+  assert.equal(열쇠('https://www.threads.com/@Synk'), 'threads.net/@synk');
+  assert.notEqual(열쇠('https://www.threads.com/@synk/post/OTHER'), 열쇠(같은글[0]));
+  assert.notEqual(열쇠('https://www.threads.com/@synk/post/ABC123'), 열쇠('https://evilthreads.com/@synk/post/ABC123'));
+  // 다른 플랫폼 열쇠는 그대로
+  assert.equal(열쇠('https://www.instagram.com/p/ABC/'), 'ig:ABC');
+  assert.equal(열쇠(''), '');
+});

@@ -746,3 +746,460 @@ test('GPT-GB7: a collected row whose thread id differs from its top-level commen
   f.setHandler((url,init)=>{if(url.pathname!=='/youtube/v3/commentThreads'||init.method!=='GET')return null;const top=f.comment('UgzOTHERcomment1','UC'+'v'.repeat(22),'영상 잘 봤어요');delete top.snippet.videoId;return json({items:[{id:YT_TOP,snippet:{channelId:YT_CHANNEL,videoId:YT_VIDEO,topLevelComment:top}}]});});
   await assert.rejects(f.preview(),{code:'COMMENT_UNAVAILABLE'});
 });
+
+// ───────── Threads (graph.threads.net v1.0): two-step container publish, write-ahead creationId, container recheck ─────────
+const TH_ID='17841400000000001',TH_SCOPES='threads_basic,threads_read_replies,threads_manage_replies,threads_content_publish';
+function threadsReplies(t,{credentials:extra={}}={}){
+  const directory=mkdtempSync(join(tmpdir(),'synk-threads-replies-')),store=new Store(directory);t.after(()=>{store.close();rmSync(directory,{recursive:true,force:true});});
+  const admin={id:'admin',role:'admin',active:true},member={id:'member',role:'member',active:true,teamId:'a'};for(const user of [admin,member])store.put('users',user.id,user);
+  const channel={id:'th',platform:'threads',externalId:TH_ID,handle:'synk',displayName:'SYNK',ownerIds:[member.id],teamId:'a',active:true,connectionVersion:1};store.put('channels',channel.id,channel);
+  const credentials={accessToken:'synthetic-threads-secret',authType:'threads-login',apiVersion:'v1.0',expiresAt:'2026-12-31T00:00:00.000Z',scope:TH_SCOPES,capabilityVerification:{comments:{verifiedAt:'2026-12-01T00:00:00.000Z',method:'threads-replies-probe',verifiedRead:true,writeStatus:'verified'}},...extra};store.setSecret('channel:th',credentials);
+  const row={id:'inbox',channelId:'th',revision:1,kind:'comment',source:'api:threads',sourceAccountId:TH_ID,externalId:'501',nativePostId:'401',parentExternalId:null,text:'질문입니다',author:'reader',url:'https://www.threads.net/@reader/post/BBB',importedAt:'2026-12-07T00:00:00.000Z',replyDraft:'',status:'open',assigneeId:member.id,outboundSent:false,hidden:false};store.put('socialInbox',row.id,row);
+  let at='2026-12-07T00:00:00.000Z',handler,commentReplies=[],accountReplies=[],containerStatus='FINISHED';const calls=[];
+  const fetchImpl=async(url,init)=>{
+    const parsed=new URL(url),path=parsed.pathname.replace(/^\/v1\.0\//,'');calls.push({url:parsed,init,path,body:init.body?new URLSearchParams(init.body):null});
+    // GA1 (R2): like Meta, GET /{user-id}/replies refuses hide_status with 400 / code 100.
+    if(path===TH_ID+'/replies'&&(parsed.searchParams.get('fields')||'').split(',').includes('hide_status'))return json({error:{code:100,message:'Tried accessing nonexisting field (hide_status)'}},400);
+    const special=await handler?.(path,parsed,init);if(special)return special;
+    if(path==='me')return json({id:TH_ID,username:'synk'});
+    if(path==='501')return json({id:'501',text:'질문입니다',username:'reader',hide_status:'NOT_HUSHED',is_reply:true,replied_to:{id:'401'},root_post:{id:'401'}});
+    if(path==='401')return json({id:'401',username:'Synk',is_reply:false});
+    if(path==='501/replies')return json({data:commentReplies});
+    if(path===TH_ID+'/replies')return json({data:accountReplies});
+    if(init.method==='POST'&&path===TH_ID+'/threads')return json({id:'901'});
+    if(init.method==='POST'&&path===TH_ID+'/threads_publish')return json({id:'951'});
+    if(path==='901')return json({id:'901',status:containerStatus});
+    if(path==='951')return json(reply('951','최종 답장'));
+    throw Error('Unexpected Threads endpoint '+path);
+  };
+  const reply=(id,text,extra={})=>({id,text,username:'synk',timestamp:at,is_reply_owned_by_me:true,hide_status:'NOT_HUSHED',replied_to:{id:'501'},root_post:{id:'401'},...extra});
+  const waits=[],service=createSocialReplies({store,fetchImpl,clock:()=>at,waitImpl:async ms=>{waits.push(ms);}});
+  const preview=(message='최종 답장')=>service.preview(member,{inboxId:'inbox',revision:store.get('socialInbox','inbox').revision,text:message});
+  const send=p=>service.send(member,{previewId:p.preview.id,confirmationToken:p.confirmationToken,idempotencyKey:p.idempotencyKey});
+  const posts=()=>calls.filter(call=>call.init.method==='POST');
+  return {store,member,channel,credentials,row,calls,posts,service,waits,preview,send,reply,setHandler:value=>handler=value,setCommentReplies:value=>commentReplies=value,setAccountReplies:value=>accountReplies=value,setContainer:value=>containerStatus=value,advance:ms=>at=new Date(Date.parse(at)+ms).toISOString(),attempt:id=>store.get('socialReplyAttempts',id),writeStatus:()=>store.secret('channel:th').capabilityVerification?.comments?.writeStatus};
+}
+
+test('Threads preview proves account, original comment and root post; send creates a TEXT container then publishes it and verifies the write grant',async t=>{
+  const f=threadsReplies(t);const item=f.service.workspace(f.member).items[0];assert.equal(item.canReply,true);assert.deepEqual(item.requiredScopes,['threads_basic','threads_read_replies','threads_manage_replies','threads_content_publish']);
+  const preview=await f.preview();assert.equal(f.posts().length,0);
+  // GA8 (R3): the root post is read before the original comment.
+  assert.deepEqual(f.calls.map(call=>call.path),['me','401','501','501/replies',TH_ID+'/replies']);
+  for(const call of f.calls){assert.equal(call.url.origin,'https://graph.threads.net');assert.equal(call.init.headers.Authorization,'Bearer synthetic-threads-secret');assert.equal(call.init.redirect,'error');assert.equal(call.url.searchParams.get('access_token'),null);}
+  assert.equal(f.calls[2].url.searchParams.get('fields'),'id,text,username,timestamp,permalink,is_reply,is_reply_owned_by_me,hide_status,replied_to,root_post');
+  const result=await f.send(preview);assert.equal(result.attempt.status,'sent');assert.equal(result.attempt.remoteReplyId,'951');
+  const [container,publish]=f.posts();assert.equal(container.path,TH_ID+'/threads');assert.deepEqual(Object.fromEntries(container.body),{media_type:'TEXT',text:'최종 답장',reply_to_id:'501'});
+  assert.equal(publish.path,TH_ID+'/threads_publish');assert.deepEqual(Object.fromEntries(publish.body),{creation_id:'901'});assert.equal(f.posts().length,2);
+  const saved=f.attempt(result.attempt.id);assert.equal(saved.creationId,'901');assert.equal(saved.phase,'published');assert.equal(f.writeStatus(),'verified');
+  assert.equal(f.store.get('socialInbox','inbox').outboundSent,true);assert.equal(f.store.get('socialReplyThreadsWrites','th').times.length,1);
+  const health=f.service.health(f.member).channels[0];assert.equal(health.provider,'threads');assert.equal(health.canReply,true);
+});
+
+test('Threads replies are limited to 500 characters at preview and send',async t=>{
+  const f=threadsReplies(t);
+  await assert.rejects(f.preview('가'.repeat(501)),error=>error.code==='INVALID_INPUT'&&error.status===400);assert.equal(f.calls.length,0);
+  const ok=await f.preview('가'.repeat(500));assert.equal(ok.preview.text.length,500);
+  // A preview saved with a longer text (an older build) is refused before any write.
+  f.store.put('socialReplyPreviews',ok.preview.id,{...f.store.get('socialReplyPreviews',ok.preview.id),text:'가'.repeat(501)});
+  await assert.rejects(f.send(ok),error=>error.code==='INVALID_INPUT'&&error.status===400);assert.equal(f.posts().length,0);assert.equal(f.store.all('socialReplyAttempts').length,0);
+});
+
+test('Threads step 1 (container) failures are safe retryable failures with no creationId and no publish call',async t=>{
+  for(const mode of ['500','network','no-id'])await t.test(mode,async t=>{
+    const f=threadsReplies(t);f.setHandler((path,url,init)=>{if(init.method==='POST'&&path===TH_ID+'/threads'){if(mode==='network')throw new TypeError('socket hang up');return mode==='500'?json({error:{code:2}},500):json({});}});
+    const result=await f.send(await f.preview());assert.equal(result.attempt.status,'failed');assert.equal(result.attempt.retryable,true);
+    assert.equal(f.attempt(result.attempt.id).creationId,undefined);assert.equal(f.posts().length,1);assert.ok(!f.posts().some(call=>call.path.endsWith('/threads_publish')));
+    assert.equal(f.writeStatus(),'verified');assert.equal(f.store.get('socialInbox','inbox').outboundSent,false);
+  });
+});
+
+test('Threads step 2 (publish) interrupted stays unknown with the write-ahead creationId and is never sent again',async t=>{
+  for(const mode of ['503','network','no-id','bad-json'])await t.test(mode,async t=>{
+    const f=threadsReplies(t);let attemptDuringPublish;
+    f.setHandler((path,url,init)=>{if(init.method==='POST'&&path===TH_ID+'/threads_publish'){attemptDuringPublish=f.store.all('socialReplyAttempts')[0];if(mode==='network')throw new TypeError('reset');if(mode==='bad-json')return new Response('<html>',{status:200});return mode==='503'?json({error:{code:2}},503):json({id:'not-a-number'});}});
+    const preview=await f.preview(),result=await f.send(preview);assert.equal(result.attempt.status,'unknown');assert.equal(result.attempt.errorCode,'REPLY_RESULT_UNKNOWN');assert.equal(result.attempt.retryable,false);
+    // P0-3: the container id was saved before publishing.
+    assert.equal(attemptDuringPublish.creationId,'901');assert.equal(attemptDuringPublish.phase,'publishing');assert.equal(attemptDuringPublish.status,'submitting');
+    assert.equal(f.attempt(result.attempt.id).creationId,'901');
+    assert.equal((await f.send(preview)).attempt.status,'unknown');assert.equal(f.posts().length,2);
+    await assert.rejects(f.preview(),{code:'REPLY_PENDING'});
+  });
+});
+
+test('Threads recheck reads the container status first: ERROR/EXPIRED not posted, IN_PROGRESS/FINISHED pending, PUBLISHED needs the real reply',async t=>{
+  const unknown=async(t,status)=>{const f=threadsReplies(t);f.setHandler((path,url,init)=>init.method==='POST'&&path===TH_ID+'/threads_publish'?json({error:{code:2}},502):null);const result=await f.send(await f.preview());assert.equal(result.attempt.status,'unknown');f.setContainer(status);return {f,id:result.attempt.id};};
+  for(const status of ['ERROR','EXPIRED'])await t.test(status,async t=>{
+    const {f,id}=await unknown(t,status);await assert.rejects(f.service.recheck(f.member,{attemptId:id}),{code:'RECHECK_TOO_EARLY'});f.advance(11*60000);
+    const done=await f.service.recheck(f.member,{attemptId:id});assert.equal(done.attempt.status,'failed');assert.equal(done.attempt.errorCode,'REPLY_NOT_POSTED');assert.equal(done.attempt.retryable,true);
+    assert.equal(f.attempt(id).verifiedAbsent,true);assert.equal(f.attempt(id).containerStatus,status);assert.equal(f.posts().length,2);
+    const container=f.calls.find(call=>call.path==='901');assert.equal(container.url.searchParams.get('fields'),'id,status,error_message');
+    // The comment can be answered again from a new preview (a new container that is ready).
+    f.setContainer('FINISHED');assert.equal((await f.send(await f.preview())).attempt.status,'unknown');
+  });
+  for(const status of ['IN_PROGRESS','FINISHED'])await t.test(status,async t=>{
+    const {f,id}=await unknown(t,status);f.advance(11*60000);
+    await assert.rejects(f.service.recheck(f.member,{attemptId:id}),error=>error.code==='RECHECK_PENDING'&&error.status===409);assert.equal(f.attempt(id).status,'unknown');assert.equal(f.posts().length,2);
+  });
+  await t.test('PUBLISHED found in the comment replies (NFC/whitespace normalized)',async t=>{
+    const {f,id}=await unknown(t,'PUBLISHED');f.advance(11*60000);f.setCommentReplies([f.reply('960','다른 사람',{is_reply_owned_by_me:false,username:'x'}),f.reply('961','최종   답장'.normalize('NFD'))]);
+    const done=await f.service.recheck(f.member,{attemptId:id});assert.equal(done.attempt.status,'sent');assert.equal(done.attempt.remoteReplyId,'961');assert.equal(f.writeStatus(),'verified');assert.equal(f.posts().length,2);
+  });
+  await t.test('PUBLISHED found only through the account replies supplement',async t=>{
+    const {f,id}=await unknown(t,'PUBLISHED');f.advance(11*60000);f.setAccountReplies([f.reply('962','최종 답장'),f.reply('963','최종 답장',{replied_to:{id:'777'}})]);
+    const done=await f.service.recheck(f.member,{attemptId:id});assert.equal(done.attempt.status,'sent');assert.equal(done.attempt.remoteReplyId,'962');
+  });
+  await t.test('PUBLISHED without a matching reply stays unknown (never failed)',async t=>{
+    const {f,id}=await unknown(t,'PUBLISHED');f.advance(11*60000);f.setCommentReplies([f.reply('964','다른 문구')]);
+    await assert.rejects(f.service.recheck(f.member,{attemptId:id}),{code:'RECHECK_AMBIGUOUS'});assert.equal(f.attempt(id).status,'unknown');
+    f.setCommentReplies([f.reply('965','최종 답장'),f.reply('966','최종 답장')]);await assert.rejects(f.service.recheck(f.member,{attemptId:id}),{code:'RECHECK_AMBIGUOUS'});assert.equal(f.attempt(id).status,'unknown');
+  });
+});
+
+test('Threads permission errors (code 10/200) on a write revoke the write grant; rate-limit codes never read as lost auth',async t=>{
+  for(const [step,status,code] of [['/threads',403,10],['/threads_publish',400,200]])await t.test(step+' '+code,async t=>{
+    const f=threadsReplies(t);f.setHandler((path,url,init)=>init.method==='POST'&&path===TH_ID+step?json({error:{code}},status):null);
+    const result=await f.send(await f.preview());assert.equal(result.attempt.status,'failed');assert.equal(result.attempt.errorCode,'SCOPES_REQUIRED');assert.equal(f.writeStatus(),'revoked');
+    const item=f.service.workspace(f.member).items[0];assert.equal(item.canReply,false);assert.ok(item.missingScopes.includes('threads_content_publish'));
+    await assert.rejects(f.preview(),{code:'SCOPES_REQUIRED'});
+  });
+  for(const [status,code,expected] of [[403,4,'META_RATE_LIMIT'],[400,613,'META_RATE_LIMIT'],[400,190,'AUTH_REQUIRED'],[401,undefined,'AUTH_REQUIRED'],[400,102,'AUTH_REQUIRED']])await t.test('me '+status+'/'+code,async t=>{
+    const f=threadsReplies(t);f.setHandler(path=>path==='me'?json(code?{error:{code}}:{error:{}},status):null);
+    await assert.rejects(f.preview(),{code:expected});if(expected==='META_RATE_LIMIT')assert.ok(f.store.get('socialInboxRequests','th').retryAt>Date.parse('2026-12-07T00:00:00.000Z'));
+  });
+  const f=threadsReplies(t);f.setHandler(path=>path==='me'?json({id:'17841400000000002',username:'synk'}):null);await assert.rejects(f.preview(),{code:'ACCOUNT_MISMATCH'});
+});
+
+test('Threads original comment checks: hide_status allowlist, direct reply to the owned root post, unchanged text',async t=>{
+  for(const [name,comment,root,code] of [
+    ['COVERED',{hide_status:'COVERED'},null,'COMMENT_UNAVAILABLE'],['HIDDEN',{hide_status:'HIDDEN'},null,'COMMENT_UNAVAILABLE'],['RESTRICTED',{hide_status:'RESTRICTED'},null,'COMMENT_UNAVAILABLE'],['unknown status',{hide_status:'SOMETHING_NEW'},null,'COMMENT_UNAVAILABLE'],
+    ['nested',{replied_to:{id:'499'}},null,'COMMENT_MISMATCH'],['other root',{root_post:{id:'402'}},null,'COMMENT_MISMATCH'],['changed text',{text:'다른 질문'},null,'COMMENT_CHANGED'],
+    ['foreign root post',{},{id:'401',username:'someone'},'ACCOUNT_MISMATCH'],['root is a reply',{},{id:'401',username:'synk',is_reply:true},'ACCOUNT_MISMATCH'],
+  ])await t.test(name,async t=>{
+    const f=threadsReplies(t);f.setHandler(path=>path==='501'?json({id:'501',text:'질문입니다',username:'reader',hide_status:'NOT_HUSHED',replied_to:{id:'401'},root_post:{id:'401'},...comment}):path==='401'&&root?json(root):null);
+    await assert.rejects(f.preview(),{code});assert.equal(f.posts().length,0);
+  });
+  for(const status of ['UNHUSHED',undefined])await t.test('visible '+status,async t=>{
+    const f=threadsReplies(t);f.setHandler(path=>path==='501'?json({id:'501',text:' 질문입니다 '.normalize('NFD'),username:'reader',...(status?{hide_status:status}:{}),replied_to:{id:'401'},root_post:{id:'401'}}):null);
+    assert.ok((await f.preview()).preview.id);
+  });
+  const hidden=threadsReplies(t);hidden.store.put('socialInbox','inbox',{...hidden.row,hidden:true});assert.equal(hidden.service.workspace(hidden.member).items[0].canReply,false);
+});
+
+test('Threads existing own replies require acknowledgment; unreadable ownership blocks a preview (GB2)',async t=>{
+  const f=threadsReplies(t);f.setCommentReplies([f.reply('970','먼저 단 답',{timestamp:'2026-12-06T00:00:00+0000'})]);
+  const error=await f.preview().catch(e=>e);assert.equal(error.code,'EXISTING_REPLY_REQUIRES_CONFIRMATION');
+  const row=f.store.get('socialInbox','inbox');assert.equal(row.externalReplyEvidence.source,'threads-read');assert.equal(row.externalReplyEvidence.method,'threads-own-replies');assert.deepEqual(row.externalReplyEvidence.replyIds,['970']);assert.equal(row.externalReplyEvidence.complete,true);
+  const key=inboxReplyState(row,f.channel).observedReplyAcknowledgmentKey;assert.ok(key);
+  const acknowledged=await f.service.preview(f.member,{inboxId:'inbox',revision:row.revision,text:'추가 답장',observedReplyAcknowledgmentKey:key});assert.ok(acknowledged.preview.observedReply);
+  // GB2: a reply without is_reply_owned_by_me that the account's reply list does not name either may be an own reply:
+  // preview and send stop instead of posting a possible duplicate.
+  const g=threadsReplies(t);g.setCommentReplies([{id:'971',text:'누구?',timestamp:'2026-12-07T00:00:00+0000',replied_to:{id:'501'},root_post:{id:'401'}}]);
+  await assert.rejects(g.preview(),{code:'REPLY_AUTHOR_UNVERIFIED',message:'기존 Threads 답장의 발신 계정을 확인하지 못했어요. Threads 원문에서 기존 답장을 확인해 주세요.'});assert.equal(g.posts().length,0);
+  // Named by the account's own replies, it is an own reply (acknowledgment needed), not unverified.
+  const h=threadsReplies(t);h.setCommentReplies([{id:'972',text:'내 답',timestamp:'2026-12-06T00:00:00+0000',replied_to:{id:'501'},root_post:{id:'401'}}]);h.setAccountReplies([h.reply('972','내 답',{timestamp:'2026-12-06T00:00:00+0000'})]);
+  assert.equal((await h.preview().catch(e=>e)).code,'EXISTING_REPLY_REQUIRES_CONFIRMATION');
+});
+
+test('Threads reconcile accepts only the exact own reply to this comment and root post, and a revoked write grant blocks new replies',async t=>{
+  const f=threadsReplies(t);f.setHandler((path,url,init)=>init.method==='POST'&&path===TH_ID+'/threads_publish'?json({error:{code:2}},500):null);
+  const result=await f.send(await f.preview());assert.equal(result.attempt.status,'unknown');f.setContainer('PUBLISHED');
+  for(const [id,body] of [['952',{text:'다른 문구'}],['953',{root_post:{id:'402'}}],['954',{is_reply_owned_by_me:false}],['955',{replied_to:{id:'777'}}]]){
+    f.setHandler(path=>path===id?json(f.reply(id,'최종 답장',body)):null);await assert.rejects(f.service.reconcile(f.member,{attemptId:result.attempt.id,remoteReplyId:id}),{code:'REPLY_PROOF_MISMATCH'});
+  }
+  f.setHandler(null);const done=await f.service.reconcile(f.member,{attemptId:result.attempt.id,remoteReplyId:'951'});assert.equal(done.attempt.status,'sent');assert.equal(done.attempt.remoteReplyId,'951');assert.equal(f.writeStatus(),'verified');
+  const g=threadsReplies(t,{credentials:{capabilityVerification:{comments:{verifiedRead:true,writeStatus:'revoked'}}}});assert.equal(g.service.workspace(g.member).items[0].canReply,false);await assert.rejects(g.preview(),{code:'SCOPES_REQUIRED'});assert.equal(g.calls.length,0);
+  const h=threadsReplies(t,{credentials:{scope:'threads_basic,threads_read_replies,threads_manage_replies'}});await assert.rejects(h.preview(),{code:'SCOPES_REQUIRED'});
+});
+
+test('Threads replies stop at 100 per account in a rolling 24 hours, before any write',async t=>{
+  const f=threadsReplies(t),now=Date.parse('2026-12-07T00:00:00.000Z');
+  f.store.put('socialReplyThreadsWrites','th',{id:'th',times:Array.from({length:100},(_,i)=>now-(i+1)*10*60000)});
+  const result=await f.send(await f.preview());assert.equal(result.attempt.status,'failed');assert.equal(result.attempt.errorCode,'THREADS_DAILY_LIMIT');assert.equal(result.attempt.retryable,true);assert.equal(f.posts().length,0);
+  f.store.put('socialReplyThreadsWrites','th',{id:'th',times:Array.from({length:100},(_,i)=>now-25*3600000-i)});
+  assert.equal((await f.send(await f.preview())).attempt.status,'sent');
+});
+
+// ───────── 2026-12-08 GPT cross review (GA1, GA5, GA6, GA7, GB1~GB8, GB10) ─────────
+const unknownPublish=async t=>{const f=threadsReplies(t);f.setHandler((path,url,init)=>init.method==='POST'&&path===TH_ID+'/threads_publish'?json({error:{code:2}},502):null);const result=await f.send(await f.preview());assert.equal(result.attempt.status,'unknown');f.setHandler(null);return {f,id:result.attempt.id};};
+
+test('GA1: a connection whose write grants were only requested (writeStatus requested) never replies',async t=>{
+  for(const comments of [{verifiedRead:true,writeStatus:'requested'},{verifiedRead:true}]){
+    const f=threadsReplies(t,{credentials:{capabilityVerification:{comments}}});
+    const item=f.service.workspace(f.member).items[0];assert.equal(item.canReply,false);assert.deepEqual(item.missingScopes,['threads_manage_replies','threads_content_publish']);
+    assert.equal(f.service.health(f.member).channels[0].canReply,false);
+    await assert.rejects(f.preview(),{code:'SCOPES_REQUIRED'});assert.equal(f.calls.length,0);
+  }
+});
+
+test('GA5: the reply session refuses /me with the same id but another username than the registered handle',async t=>{
+  for(const channel of [{handle:'synk'},{handle:null,url:'https://www.threads.com/@synk'}])await t.test(JSON.stringify(channel),async t=>{
+    const f=threadsReplies(t);f.store.put('channels','th',{...f.store.get('channels','th'),...channel});f.setHandler(path=>path==='me'?json({id:TH_ID,username:'synk_new'}):null);
+    await assert.rejects(f.preview(),{code:'ACCOUNT_MISMATCH'});assert.equal(f.posts().length,0);
+  });
+});
+
+test('GA6/GB9: a streamed Threads answer over 2 MiB without Content-Length is cancelled mid-stream',async t=>{
+  const f=threadsReplies(t);let pulled=0,cancelled=false;const chunk=new Uint8Array(512*1024).fill(32);
+  f.setHandler(path=>path==='me'?new Response(new ReadableStream({pull(controller){pulled++;controller.enqueue(chunk);},cancel(){cancelled=true;}}),{status:200}):null);
+  await assert.rejects(f.preview(),{code:'THREADS_INVALID_RESPONSE'});assert.equal(cancelled,true);assert.ok(pulled<=7,String(pulled));
+});
+
+test('GA7/GB10: Threads code 80001 with HTTP 400 or 403 is a rate limit with a saved cooldown, for reads and for the container write',async t=>{
+  for(const status of [400,403])await t.test(String(status),async t=>{
+    const f=threadsReplies(t);f.setHandler(path=>path==='me'?json({error:{code:80001}},status):null);
+    await assert.rejects(f.preview(),{code:'META_RATE_LIMIT'});assert.ok(f.store.get('socialInboxRequests','th').retryAt>Date.parse('2026-12-07T00:00:00.000Z'));
+    const g=threadsReplies(t);g.setHandler((path,url,init)=>init.method==='POST'&&path===TH_ID+'/threads'?json({error:{code:80001}},status):null);
+    const result=await g.send(await g.preview());assert.equal(result.attempt.status,'failed');assert.equal(result.attempt.errorCode,'META_RATE_LIMIT');assert.equal(result.attempt.retryable,true);
+    assert.ok(g.store.get('socialReplyRequests','th').retryAt>Date.parse('2026-12-07T00:00:00.000Z'));assert.ok(!g.posts().some(call=>call.path.endsWith('/threads_publish')));
+  });
+});
+
+test('GB1: a PUBLISHED container never settles on a same-wording reply while an unreadable or unattributed own reply is there',async t=>{
+  await t.test('unreadable wording',async t=>{
+    const {f,id}=await unknownPublish(t);f.setContainer('PUBLISHED');f.advance(11*60000);
+    const unreadable=f.reply('980','');delete unreadable.text;f.setCommentReplies([f.reply('981','최종 답장'),unreadable]);
+    await assert.rejects(f.service.recheck(f.member,{attemptId:id}),{code:'RECHECK_AMBIGUOUS'});assert.equal(f.attempt(id).status,'unknown');
+  });
+  await t.test('author not readable (evidence incomplete)',async t=>{
+    const {f,id}=await unknownPublish(t);f.setContainer('PUBLISHED');f.advance(11*60000);
+    const unknownAuthor=f.reply('982','최종 답장');delete unknownAuthor.is_reply_owned_by_me;f.setCommentReplies([f.reply('983','최종 답장'),unknownAuthor]);
+    await assert.rejects(f.service.recheck(f.member,{attemptId:id}),{code:'RECHECK_AMBIGUOUS'});assert.equal(f.attempt(id).status,'unknown');assert.equal(f.posts().length,2);
+  });
+});
+
+test('GB2: send stops with REPLY_AUTHOR_UNVERIFIED when an unattributed reply appeared after the preview, posting nothing',async t=>{
+  const f=threadsReplies(t);const preview=await f.preview();
+  f.setCommentReplies([{id:'971',text:'누구?',timestamp:'2026-12-07T00:00:00+0000',replied_to:{id:'501'},root_post:{id:'401'}}]);
+  const result=await f.send(preview);assert.equal(result.attempt.status,'failed');assert.equal(result.attempt.errorCode,'REPLY_AUTHOR_UNVERIFIED');assert.equal(f.posts().length,0);
+});
+
+test('GB3: an original comment changed while the container was created is never published',async t=>{
+  const f=threadsReplies(t);
+  f.setHandler((path,url,init)=>{if(init.method==='POST'&&path===TH_ID+'/threads'){const live=f.store.get('socialInbox','inbox');f.store.put('socialInbox','inbox',{...live,text:'수정된 질문',revision:live.revision+1});return json({id:'901'});}});
+  const result=await f.send(await f.preview());
+  assert.equal(result.attempt.status,'failed');assert.equal(result.attempt.errorCode,'PREVIEW_CHANGED');assert.equal(f.attempt(result.attempt.id).creationId,undefined);
+  assert.ok(!f.posts().some(call=>call.path.endsWith('/threads_publish')));assert.equal(f.store.get('socialInbox','inbox').outboundSent,false);
+});
+
+test('GB4: threads_publish answering 503 with a rate-limit code stays unknown with the cooldown recorded and is never sent again',async t=>{
+  for(const code of [4,80001])await t.test(String(code),async t=>{
+    const f=threadsReplies(t);f.setHandler((path,url,init)=>init.method==='POST'&&path===TH_ID+'/threads_publish'?json({error:{code}},503):null);
+    const preview=await f.preview(),result=await f.send(preview);assert.equal(result.attempt.status,'unknown');assert.equal(result.attempt.errorCode,'REPLY_RESULT_UNKNOWN');assert.equal(result.attempt.retryable,false);
+    assert.ok(f.store.get('socialReplyRequests','th').retryAt>Date.parse('2026-12-07T00:00:00.000Z'));assert.equal(f.attempt(result.attempt.id).creationId,'901');
+    assert.equal((await f.send(preview)).attempt.status,'unknown');assert.equal(f.posts().length,2);
+  });
+});
+
+test('GB5: with the write grant revoked, an unknown Threads send can still be rechecked and reconciled (reads only)',async t=>{
+  const revoke=f=>{const live=f.store.secret('channel:th');f.store.setSecret('channel:th',{...live,capabilityVerification:{comments:{...live.capabilityVerification.comments,writeStatus:'revoked'}}});};
+  await t.test('recheck',async t=>{
+    const {f,id}=await unknownPublish(t);revoke(f);f.setContainer('PUBLISHED');f.advance(11*60000);f.setCommentReplies([f.reply('961','최종 답장')]);
+    assert.equal(f.service.workspace(f.member).items[0].canReconcile,true);
+    const done=await f.service.recheck(f.member,{attemptId:id});assert.equal(done.attempt.status,'sent');assert.equal(f.writeStatus(),'revoked');assert.equal(f.posts().length,2);
+  });
+  await t.test('reconcile',async t=>{
+    const {f,id}=await unknownPublish(t);revoke(f);f.setContainer('PUBLISHED');
+    const done=await f.service.reconcile(f.member,{attemptId:id,remoteReplyId:'951'});assert.equal(done.attempt.status,'sent');assert.equal(f.writeStatus(),'revoked');
+    await assert.rejects(f.preview(),{code:'SCOPES_REQUIRED'});
+  });
+});
+
+test('GB7: a health check whose /me answers 403 / code 10 leaves the channel unable to reply',async t=>{
+  const f=threadsReplies(t);f.setHandler(path=>path==='me'?json({error:{code:10}},403):null);
+  const result=await f.service.checkHealth(f.member,{channelId:'th'}),channel=result.channels.find(row=>row.channelId==='th');
+  assert.equal(channel.errorCode,'SCOPES_REQUIRED');assert.equal(channel.canReply,false);assert.equal(channel.state,'auth_required');assert.equal(channel.apiState,'auth_required');
+});
+
+test('GB8: a Threads reply without a readable timestamp is never proof of the send',async t=>{
+  const {f,id}=await unknownPublish(t);const undated=f.reply('951','최종 답장');delete undated.timestamp;
+  f.setContainer('PUBLISHED');f.setHandler(path=>path==='951'?json(undated):null);
+  await assert.rejects(f.service.reconcile(f.member,{attemptId:id,remoteReplyId:'951'}),{code:'REPLY_PROOF_MISMATCH',message:'Threads 답장의 작성 시각을 확인할 수 없어요.'});assert.equal(f.attempt(id).status,'unknown');
+  // A container PUBLISHED recheck skips the undated twin too, never 'sent'.
+  f.advance(11*60000);f.setHandler(null);f.setCommentReplies([undated]);
+  await assert.rejects(f.service.recheck(f.member,{attemptId:id}),{code:'RECHECK_AMBIGUOUS'});assert.equal(f.attempt(id).status,'unknown');
+});
+
+// ───────── 2026-12-08 GPT R2 cross review (GA1, GB1~GB9) ─────────
+const commentBody=(extra={})=>({id:'501',text:'질문입니다',username:'reader',hide_status:'NOT_HUSHED',is_reply:true,replied_to:{id:'401'},root_post:{id:'401'},...extra});
+
+test('GA1 (R2): the account replies supplement never asks hide_status; the comment replies list still does',async t=>{
+  const f=threadsReplies(t);await f.preview();
+  const mine=f.calls.find(call=>call.path===TH_ID+'/replies'),list=f.calls.find(call=>call.path==='501/replies');
+  assert.equal(mine.url.searchParams.get('fields'),'id,text,username,timestamp,is_reply_owned_by_me,replied_to,root_post,media_type');
+  assert.equal(list.url.searchParams.get('fields'),'id,text,username,timestamp,is_reply_owned_by_me,hide_status,replied_to,root_post,media_type');
+  // Recheck reads the supplement too and settles from it.
+  const {f:g,id}=await unknownPublish(t);g.setContainer('PUBLISHED');g.advance(11*60000);g.setAccountReplies([g.reply('962','최종 답장')]);
+  assert.equal((await g.service.recheck(g.member,{attemptId:id})).attempt.status,'sent');
+});
+
+test('GB1 (R2): a late success of an earlier concurrent send never lifts a revoked write grant of the same token',async t=>{
+  const f=threadsReplies(t);f.store.put('socialInbox','inbox2',{...f.row,id:'inbox2',externalId:'502',text:'두 번째 질문'});
+  let release,reached;const held=new Promise(resolve=>release=resolve),atPublish=new Promise(resolve=>reached=resolve);
+  f.setHandler(async(path,url,init)=>{
+    if(path==='502')return json(commentBody({id:'502',text:'두 번째 질문'}));if(path==='502/replies')return json({data:[]});
+    if(init.method==='POST'&&path===TH_ID+'/threads'&&new URLSearchParams(init.body).get('reply_to_id')==='502')return json({error:{code:10,message:'permission'}},403);
+    if(init.method==='POST'&&path===TH_ID+'/threads_publish'){reached();await held;return json({id:'951'});}
+  });
+  const first=await f.preview(),second=await f.service.preview(f.member,{inboxId:'inbox2',revision:1,text:'두 번째 답'});
+  const pending=f.send(first);await atPublish;
+  const refused=await f.service.send(f.member,{previewId:second.preview.id,confirmationToken:second.confirmationToken,idempotencyKey:second.idempotencyKey});
+  assert.equal(refused.attempt.errorCode,'SCOPES_REQUIRED');assert.equal(f.writeStatus(),'revoked');
+  release();const late=await pending;assert.equal(late.attempt.status,'sent');
+  assert.equal(f.writeStatus(),'revoked');assert.equal(f.service.workspace(f.member).items.find(item=>item.inboxId==='inbox').canReply,false);
+});
+
+test('GB2 (R2): reconcile links a reply id only to a PUBLISHED container; EXPIRED / ERROR or no container is settled as not posted',async t=>{
+  for(const status of ['EXPIRED','ERROR'])await t.test(status,async t=>{
+    const {f,id}=await unknownPublish(t);f.setContainer(status);
+    await assert.rejects(f.service.reconcile(f.member,{attemptId:id,remoteReplyId:'951'}),{code:'REPLY_NOT_POSTED'});
+    const saved=f.attempt(id);assert.equal(saved.status,'failed');assert.equal(saved.errorCode,'REPLY_NOT_POSTED');assert.equal(saved.verifiedAbsent,true);assert.equal(saved.remoteReplyId,undefined);
+    assert.ok(!f.calls.some(call=>call.path==='951'));assert.equal(f.store.get('socialInbox','inbox').outboundSent,false);
+  });
+  for(const status of ['IN_PROGRESS','FINISHED'])await t.test(status,async t=>{
+    const {f,id}=await unknownPublish(t);f.setContainer(status);
+    await assert.rejects(f.service.reconcile(f.member,{attemptId:id,remoteReplyId:'951'}),error=>error.code==='RECHECK_PENDING'&&error.status===409);assert.equal(f.attempt(id).status,'unknown');
+  });
+  await t.test('no creationId',async t=>{
+    const {f,id}=await unknownPublish(t);f.store.put('socialReplyAttempts',id,{...f.attempt(id),creationId:undefined});
+    await assert.rejects(f.service.reconcile(f.member,{attemptId:id,remoteReplyId:'951'}),{code:'REPLY_NOT_POSTED'});assert.equal(f.attempt(id).status,'failed');assert.ok(!f.calls.some(call=>call.path==='951'));
+  });
+});
+
+test('GB3 (R2): an unknown Threads attempt without a creationId is settled as not posted, even next to a same-wording manual reply',async t=>{
+  const {f,id}=await unknownPublish(t);f.store.put('socialReplyAttempts',id,{...f.attempt(id),creationId:undefined,phase:undefined});
+  f.setContainer('PUBLISHED');f.setCommentReplies([f.reply('961','최종 답장')]);f.advance(11*60000);const before=f.calls.length;
+  const done=await f.service.recheck(f.member,{attemptId:id});
+  assert.equal(done.attempt.status,'failed');assert.equal(done.attempt.errorCode,'REPLY_NOT_POSTED');assert.equal(f.attempt(id).verifiedAbsent,true);assert.equal(f.attempt(id).remoteReplyId,undefined);
+  assert.deepEqual(f.calls.slice(before).map(call=>call.path),['me']);
+});
+
+test('GB4 (R2): the container is published only once FINISHED; ERROR, a container still IN_PROGRESS and a publish refusal fail without COMMENT_UNAVAILABLE',async t=>{
+  await t.test('IN_PROGRESS then FINISHED',async t=>{
+    const f=threadsReplies(t);const states=['IN_PROGRESS','FINISHED'];f.setHandler(path=>path==='901'?json({id:'901',status:states.shift()}):null);
+    const result=await f.send(await f.preview());assert.equal(result.attempt.status,'sent');assert.equal(f.calls.filter(call=>call.path==='901').length,2);assert.equal(f.waits.length,1);
+    const order=f.calls.map(call=>call.path);assert.ok(order.lastIndexOf('901')<order.indexOf(TH_ID+'/threads_publish'));
+  });
+  for(const [status,code] of [['ERROR','REPLY_CONTAINER_FAILED'],['EXPIRED','REPLY_CONTAINER_FAILED'],['IN_PROGRESS','REPLY_CONTAINER_PENDING']])await t.test(status,async t=>{
+    const f=threadsReplies(t);f.setContainer(status);
+    const result=await f.send(await f.preview());assert.equal(result.attempt.status,'failed');assert.equal(result.attempt.errorCode,code);assert.equal(result.attempt.retryable,true);
+    assert.ok(!f.posts().some(call=>call.path.endsWith('/threads_publish')));assert.equal(f.calls.filter(call=>call.path==='901').length,status==='IN_PROGRESS'?7:1);
+    assert.equal(f.attempt(result.attempt.id).creationId,undefined);
+  });
+  await t.test('publish refused with 400',async t=>{
+    const f=threadsReplies(t);f.setHandler((path,url,init)=>init.method==='POST'&&path===TH_ID+'/threads_publish'?json({error:{code:24,message:'The media is not ready to be published'}},400):null);
+    const result=await f.send(await f.preview());assert.equal(result.attempt.status,'failed');assert.equal(result.attempt.errorCode,'REPLY_PUBLISH_FAILED');assert.notEqual(result.attempt.errorCode,'COMMENT_UNAVAILABLE');
+  });
+});
+
+test('GB5 (R2): a comment edited or hidden on Threads during step 1 is read again and the container is never published',async t=>{
+  for(const [name,change,code] of [['edited',{text:'수정된 질문'},'COMMENT_CHANGED'],['hidden',{hide_status:'HIDDEN'},'COMMENT_UNAVAILABLE']])await t.test(name,async t=>{
+    const f=threadsReplies(t);let created=false;
+    f.setHandler((path,url,init)=>{if(init.method==='POST'&&path===TH_ID+'/threads'){created=true;return json({id:'901'});}if(path==='501'&&created)return json(commentBody(change));});
+    const result=await f.send(await f.preview());assert.equal(result.attempt.status,'failed');assert.equal(result.attempt.errorCode,code);
+    assert.ok(!f.posts().some(call=>call.path.endsWith('/threads_publish')));assert.equal(f.store.get('socialInbox','inbox').outboundSent,false);
+  });
+});
+
+test('GB6 (R2): an unknown send whose comment was hidden or deleted stays checkable and an EXPIRED container is settled',async t=>{
+  for(const mode of ['hidden','deleted'])await t.test(mode,async t=>{
+    const {f,id}=await unknownPublish(t);const live=f.store.get('socialInbox','inbox');f.store.put('socialInbox','inbox',{...live,...(mode==='hidden'?{hidden:true}:{deleted:true})});
+    f.setHandler(path=>path==='501'?(mode==='hidden'?json(commentBody({hide_status:'HIDDEN'})):json({error:{code:100,message:'deleted'}},404)):null);
+    const item=f.service.workspace(f.member).items[0];assert.equal(item.canReconcile,true);assert.equal(item.canReply,false);
+    await assert.rejects(f.preview(),{code:'COMMENT_UNAVAILABLE'});
+    f.setContainer('EXPIRED');f.advance(11*60000);const done=await f.service.recheck(f.member,{attemptId:id});
+    assert.equal(done.attempt.status,'failed');assert.equal(done.attempt.errorCode,'REPLY_NOT_POSTED');assert.equal(f.attempt(id).containerStatus,'EXPIRED');
+  });
+});
+
+test('GB7 (R2): the Threads 500 limit counts an emoji by its UTF-8 bytes',async t=>{
+  const f=threadsReplies(t);
+  await assert.rejects(f.preview('a'.repeat(499)+'🙂'),error=>error.code==='INVALID_INPUT'&&error.status===400);
+  assert.ok((await f.preview('a'.repeat(496)+'🙂')).preview.id);assert.ok((await f.preview('가'.repeat(500))).preview.id);
+  const ok=await f.preview('짧은 답');f.store.put('socialReplyPreviews',ok.preview.id,{...f.store.get('socialReplyPreviews',ok.preview.id),text:'a'.repeat(499)+'🙂'});
+  await assert.rejects(f.send(ok),{code:'INVALID_INPUT'});assert.equal(f.posts().length,0);
+});
+
+test('GB8 (R2): an HTTP 429 with an empty body still records the Retry-After cooldown',async t=>{
+  const f=threadsReplies(t);f.setHandler(path=>path==='me'?new Response('',{status:429,headers:{'retry-after':'60'}}):null);
+  await assert.rejects(f.preview(),{code:'META_RATE_LIMIT'});
+  const cooldown=Date.parse('2026-12-07T00:00:00.000Z')+60000;assert.equal(f.store.get('socialInboxRequests','th').retryAt,cooldown);assert.equal(f.store.get('socialReplyRequests','th').retryAt,cooldown);
+});
+
+test('GB9 (R2): an own image reply or an own reply from before the attempt never blocks a PUBLISHED container from settling',async t=>{
+  const {f,id}=await unknownPublish(t);f.setContainer('PUBLISHED');f.advance(11*60000);
+  const image=f.reply('990','',{media_type:'IMAGE',timestamp:'2026-12-07T00:05:00+0000'});delete image.text;
+  const old=f.reply('991','',{timestamp:'2026-12-01T00:00:00+0000'});delete old.text;
+  f.setCommentReplies([image,old,f.reply('992','최종 답장',{media_type:'TEXT_POST'})]);
+  const done=await f.service.recheck(f.member,{attemptId:id});assert.equal(done.attempt.status,'sent');assert.equal(done.attempt.remoteReplyId,'992');
+  // A text-less own reply near the attempt without a known media type still stops it.
+  const {f:g,id:other}=await unknownPublish(t);g.setContainer('PUBLISHED');g.advance(11*60000);const unknown=g.reply('993','');delete unknown.text;
+  g.setCommentReplies([unknown,g.reply('994','최종 답장')]);await assert.rejects(g.service.recheck(g.member,{attemptId:other}),{code:'RECHECK_AMBIGUOUS'});
+});
+
+// ───────── 2026-12-08 GPT R3 cross review (GA1, GA5, GA7, GA8, GA9) ─────────
+test('GA1 (R3): a PUBLISHED container never settles on an own IMAGE reply whose caption has the same wording',async t=>{
+  const {f,id}=await unknownPublish(t);f.setContainer('PUBLISHED');f.advance(11*60000);
+  const bare=f.reply('995','',{media_type:'IMAGE'});delete bare.text;
+  f.setCommentReplies([bare,f.reply('996','최종 답장',{media_type:'IMAGE'})]);
+  await assert.rejects(f.service.recheck(f.member,{attemptId:id}),{code:'RECHECK_AMBIGUOUS'});assert.equal(f.attempt(id).status,'unknown');assert.equal(f.attempt(id).remoteReplyId,undefined);
+  // The reply-ID check refuses the same IMAGE reply and asks media_type on its read.
+  f.setHandler(path=>path==='996'?json(f.reply('996','최종 답장',{media_type:'IMAGE'})):null);
+  await assert.rejects(f.service.reconcile(f.member,{attemptId:id,remoteReplyId:'996'}),{code:'REPLY_PROOF_MISMATCH'});assert.equal(f.attempt(id).status,'unknown');
+  assert.ok(f.calls.filter(call=>call.path==='996').every(call=>call.url.searchParams.get('fields').split(',').includes('media_type')));
+});
+
+test('GA5 / GA9 (R3): the 500 limit counts by grapheme: 𠮷 is 1, a keycap emoji is its 7 UTF-8 bytes',async t=>{
+  const f=threadsReplies(t);
+  assert.ok((await f.preview('a'.repeat(497)+'𠮷')).preview.id);
+  await assert.rejects(f.preview('a'.repeat(495)+'1️⃣'),error=>error.code==='INVALID_INPUT'&&error.status===400);
+  assert.ok((await f.preview('a'.repeat(493)+'1️⃣')).preview.id);
+  await assert.rejects(f.preview('a'.repeat(499)+'🙂'),error=>error.code==='INVALID_INPUT'&&error.status===400);
+});
+
+test('GA7 (R3): the container is read for 30 seconds: FINISHED after 20 seconds publishes, IN_PROGRESS for all 30 seconds stays unpublished',async t=>{
+  await t.test('FINISHED after 21 seconds',async t=>{
+    const f=threadsReplies(t);const states=['IN_PROGRESS','IN_PROGRESS','IN_PROGRESS','IN_PROGRESS','IN_PROGRESS','FINISHED'];f.setHandler(path=>path==='901'?json({id:'901',status:states.shift()}):null);
+    const result=await f.send(await f.preview());assert.equal(result.attempt.status,'sent');assert.notEqual(result.attempt.errorCode,'REPLY_CONTAINER_PENDING');
+    assert.deepEqual(f.waits,[1000,2000,4000,6000,8000]);assert.ok(f.waits.reduce((a,b)=>a+b,0)>=20000);assert.equal(f.calls.filter(call=>call.path==='901').length,6);
+  });
+  await t.test('IN_PROGRESS for 30 seconds',async t=>{
+    const f=threadsReplies(t);f.setContainer('IN_PROGRESS');
+    const result=await f.send(await f.preview());assert.equal(result.attempt.errorCode,'REPLY_CONTAINER_PENDING');
+    assert.deepEqual(f.waits,[1000,2000,4000,6000,8000,9000]);assert.equal(f.waits.reduce((a,b)=>a+b,0),30000);assert.equal(f.calls.filter(call=>call.path==='901').length,7);
+    assert.ok(!f.posts().some(call=>call.path.endsWith('/threads_publish')));
+  });
+  await t.test('aborted wait',async t=>{
+    const f=threadsReplies(t);f.setContainer('IN_PROGRESS');const preview=await f.preview(),controller=new AbortController();
+    f.setHandler(path=>{if(path==='901')controller.abort();return null;});
+    const outcome=await f.service.send(f.member,{previewId:preview.preview.id,confirmationToken:preview.confirmationToken,idempotencyKey:preview.idempotencyKey},{signal:controller.signal}).catch(error=>error);
+    assert.ok(!f.posts().some(call=>call.path.endsWith('/threads_publish')));assert.ok(f.calls.filter(call=>call.path==='901').length<7,String(outcome?.code||outcome?.attempt?.errorCode));
+  });
+});
+
+test('GA8 (R3): the original comment is read after the root post, so an edit made while the post was read stops the publish',async t=>{
+  const f=threadsReplies(t);let created=false,edited=false;
+  f.setHandler((path,url,init)=>{
+    if(init.method==='POST'&&path===TH_ID+'/threads'){created=true;return json({id:'901'});}
+    if(path==='401'&&created){edited=true;return json({id:'401',username:'Synk',is_reply:false});}
+    if(path==='501'&&edited)return json(commentBody({text:'수정된 질문'}));
+  });
+  const result=await f.send(await f.preview());assert.equal(result.attempt.status,'failed');assert.equal(result.attempt.errorCode,'COMMENT_CHANGED');
+  const order=f.calls.map(call=>call.path),container=order.indexOf('901');assert.ok(order.lastIndexOf('401')>container&&order.lastIndexOf('501')>order.lastIndexOf('401'));
+  assert.ok(!f.posts().some(call=>call.path.endsWith('/threads_publish')));assert.equal(f.store.get('socialInbox','inbox').outboundSent,false);
+});
+
+test('GA4 (R4): a standalone skin tone modifier 🏻 counts its 4 UTF-8 bytes toward the 500 limit',async t=>{
+  const f=threadsReplies(t);
+  await assert.rejects(f.preview('a'.repeat(498)+' 🏻'),error=>error.code==='INVALID_INPUT'&&error.status===400);
+  assert.ok((await f.preview('a'.repeat(495)+' 🏻')).preview.id);
+});
+
+// ───────── 2026-12-08 GPT R5 cross review (GA5) ─────────
+test('GA5 (R5): a modifier after ordinary text counts by code point: 가🏻 is 1 + 4, while emoji graphemes keep their UTF-8 bytes',async t=>{
+  const f=threadsReplies(t);
+  assert.ok((await f.preview('a'.repeat(495)+'가🏻')).preview.id);
+  await assert.rejects(f.preview('a'.repeat(496)+'가🏻'),error=>error.code==='INVALID_INPUT'&&error.status===400);
+  await assert.rejects(f.preview('a'.repeat(498)+' 🏻'),error=>error.code==='INVALID_INPUT'&&error.status===400);
+  await assert.rejects(f.preview('a'.repeat(495)+'1️⃣'),error=>error.code==='INVALID_INPUT'&&error.status===400);
+  assert.ok((await f.preview('a'.repeat(497)+'𠮷')).preview.id);
+});

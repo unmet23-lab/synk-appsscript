@@ -7,6 +7,8 @@ import {Store} from './store.mjs';
 import {createSocialInboxProvider} from './social-inbox-provider.mjs';
 import {createHash} from 'node:crypto';
 import {loadInboxProgress,validInboxCursor,youtubeProgressBinding,loadYouTubeProgress} from './social-inbox-progress.mjs';
+import {inboxReplyState} from './social-reply-observations.mjs';
+import {createSocialReplies} from './social-replies.mjs';
 
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
 function fixture(t,{platform='instagram',authType=platform==='instagram'?'instagram-login':'facebook-page',scope}={}){
@@ -1498,4 +1500,445 @@ test('GA6 (r4): a reply cursor carrying an older listing start time loads withou
   assert.equal(deleted.metaAccountReply.confirmed,false);assert.equal(deleted.metaAccountReply.deleted,true);
   assert.deepEqual(parent.metaReplyProofIds,[]);assert.equal(parent.externalReplyEvidence.complete,true);
   assert.equal(inboxReplyState(parent,f.store.get('channels','yt')).alreadyAnswered,false);
+});
+
+// ───────── Threads (graph.threads.net v1.0, read only) ─────────
+const TID='17841400000000001',THREADS_ALL='threads_basic,threads_read_replies,threads_manage_replies,threads_content_publish';
+const threadsKey=externalId=>'threads:'+createHash('sha256').update('threads:'+TID+':'+externalId).digest('hex');
+function threadsFixture(t,{credentials:extra={},channel:channelExtra={}}={}){
+  const directory=mkdtempSync(join(tmpdir(),'synk-inbox-threads-')),store=new Store(directory);t.after(()=>{store.close();rmSync(directory,{recursive:true,force:true});});
+  const admin={id:'admin',role:'admin',active:true},member={id:'member',role:'member',active:true,teamId:'a'};for(const user of [admin,member])store.put('users',user.id,user);
+  const channel={id:'th',platform:'threads',externalId:TID,handle:'synk',ownerIds:[member.id],teamId:'a',active:true,connectionVersion:1,...channelExtra};store.put('channels',channel.id,channel);
+  const credentials={accessToken:'synthetic-threads-secret',authType:'threads-login',graphHost:'graph.threads.net',apiVersion:'v1.0',expiresAt:'2026-12-01T00:00:00.000Z',scope:THREADS_ALL,capabilityVerification:{comments:{verifiedRead:true,writeStatus:'verified'}},...extra};store.setSecret('channel:th',credentials);
+  const calls=[],ownStatus=new Map();let custom,at='2026-10-13T00:00:00.000Z';
+  const fetchImpl=async(url,init)=>{
+    const parsed=new URL(url),path=parsed.pathname.replace(/^\/v1\.0\//,'');calls.push({url:parsed,init,path});
+    // GA1 (R2): like Meta, GET /{user-id}/replies refuses hide_status with 400 / code 100.
+    if(path===TID+'/replies'&&(parsed.searchParams.get('fields')||'').split(',').includes('hide_status'))return json({error:{code:100,message:'Tried accessing nonexisting field (hide_status)'}},400);
+    const answer=await route(path,parsed,init);
+    // GA3 (R3): the synthetic index rows may carry the reply's true hide_status, which only GET /{reply-id}?fields=id,hide_status returns.
+    if(path===TID+'/replies'&&answer?.ok){const body=await answer.clone().json().catch(()=>null);for(const reply of body?.data||[])if(reply?.id)ownStatus.set(reply.id,reply.hide_status||'NOT_HUSHED');}
+    return answer;
+  };
+  const route=async(path,parsed,init)=>{
+    const special=await custom?.(path,parsed,init);if(special)return special;
+    if(/^\d+$/.test(path)&&parsed.searchParams.get('fields')==='id,hide_status')return json({id:path,hide_status:ownStatus.get(path)||'NOT_HUSHED'});
+    if(path==='me')return json({id:TID,username:'synk'});
+    if(path===TID+'/replies')return json({data:[{id:'801',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000',hide_status:'NOT_HUSHED'},{id:'802',replied_to:{id:'502'},root_post:{id:'401'},timestamp:'2026-10-12T02:00:00+0000',hide_status:'HIDDEN'}]});
+    if(path===TID+'/threads')return json({data:[{id:'400',media_type:'REPOST_FACADE',permalink:'https://www.threads.com/@other/post/ZZZ'},{id:'401',media_type:'TEXT_POST',username:'synk',permalink:'https://www.threads.com/@synk/post/AAA?utm_source=x#frag'}]});
+    if(path==='401/replies')return json({data:[
+      {id:'501',text:'질문입니다',username:'reader',timestamp:'2026-10-12T00:00:00+0000',permalink:'https://www.threads.net/@reader/post/BBB?igshid=1',replied_to:{id:'401'},root_post:{id:'401'},hide_status:'NOT_HUSHED',is_reply_owned_by_me:false,has_replies:true},
+      {id:'502',text:'가려진 댓글',username:'r2',timestamp:'2026-10-12T00:00:00+0000',replied_to:{id:'401'},root_post:{id:'401'},hide_status:'COVERED'},
+      {id:'503',username:'r3',timestamp:'2026-10-12T00:00:00+0000',replied_to:{id:'401'},root_post:{id:'401'},hide_status:'SOMETHING_NEW'},
+      {id:'504',text:'계정 답',username:'SYNK',timestamp:'2026-10-12T00:00:00+0000',replied_to:{id:'401'},root_post:{id:'401'}},
+      {id:'505',text:'다시 보임',username:'r5',timestamp:'2026-10-12T00:00:00+0000',permalink:'https://evil.example/@r5/post/C',replied_to:{id:'401'},root_post:{id:'401'},hide_status:'UNHUSHED',is_reply_owned_by_me:false},
+      // GA6 (R2): a post's /replies lists direct comments only; this one is the account's own comment on its post.
+      {id:'506',text:'내 댓글',username:'brand_alias',replied_to:{id:'401'},root_post:{id:'401'},is_reply_owned_by_me:true},
+    ]});
+    throw Error('Unexpected synthetic Threads endpoint '+path);
+  };
+  const create=options=>createSocialInboxProvider({store,fetchImpl,clock:()=>at,...options}),provider=create();
+  return {store,admin,member,channel,credentials,calls,provider,advance:ms=>{at=new Date(Date.parse(at)+ms).toISOString();},now:()=>at,setHandler:value=>{custom=value;},enable:()=>provider.configure(admin,{channelId:channel.id,enabled:true}),sync:(options={})=>provider.sync(member,{channelId:channel.id,...options}),row:externalId=>store.get('socialInbox',threadsKey(externalId))};
+}
+
+test('Threads capability: read needs a proven threads-login token; replies need threads_manage_replies + threads_content_publish and no revoked write',async t=>{
+  const f=threadsFixture(t);assert.equal(f.provider.capability(f.channel).available,false);assert.equal(f.enable().canSync,true);
+  const ready=f.provider.capability(f.channel);assert.equal(ready.provider,'threads');assert.equal(ready.canReply,true);assert.equal(ready.replyMode,'reply');
+  assert.deepEqual(ready.requiredScopes,['threads_basic','threads_read_replies','threads_manage_replies','threads_content_publish']);assert.equal(f.provider.settings(f.admin).channels[0].canConfigure,true);
+  for(const [change,canSync,canReply,code] of [
+    [{scope:'threads_basic,threads_read_replies'},true,false,null],
+    [{scope:'threads_basic,threads_read_replies,threads_manage_replies'},true,false,null],
+    [{capabilityVerification:{comments:{verifiedRead:true,writeStatus:'revoked'}}},true,false,null],
+    // GA1: an older connection saved the asked-for write scopes with writeStatus 'requested' only: it reads but never replies.
+    [{capabilityVerification:{comments:{verifiedRead:true,writeStatus:'requested'}}},true,false,null],
+    [{capabilityVerification:{comments:{verifiedRead:true}}},true,false,null],
+    [{scope:'threads_basic',capabilityVerification:{}},false,false,'SCOPES_REQUIRED'],
+    [{scope:'threads_basic,threads_read_replies',capabilityVerification:{}},true,false,null],
+    [{expiresAt:'2026-10-01T00:00:00.000Z'},false,false,'AUTH_REQUIRED'],
+    [{expiresAt:null},false,false,'AUTH_REQUIRED'],
+    [{authType:'instagram-login'},false,false,'AUTH_TYPE_REQUIRED'],
+  ]){f.store.setSecret('channel:th',{...f.credentials,...change});const cap=f.provider.capability(f.channel);assert.equal(cap.canSync,canSync,JSON.stringify(change));assert.equal(cap.canReply,canReply,JSON.stringify(change));assert.equal(cap.replyMode,canReply?'reply':'unavailable');assert.equal(cap.errorCode,code,JSON.stringify(change));}
+  f.store.setSecret('channel:th',f.credentials);f.store.put('channels','th',{...f.channel,externalId:null});assert.equal(f.provider.capability(f.store.get('channels','th')).errorCode,'ACCOUNT_ID_REQUIRED');
+});
+
+test('Threads sync: one /me/replies read, REPOST_FACADE skipped, hide_status allowlist, text-less replies, own detection, sanitized URLs and partial own-reply evidence',async t=>{
+  const f=threadsFixture(t);f.enable();const result=await f.sync();
+  assert.equal(result.status,'scanned');assert.equal(result.imported,6);assert.equal(result.outboundSent,false);
+  for(const call of f.calls){assert.equal(call.url.origin,'https://graph.threads.net');assert.equal(call.init.headers.Authorization,'Bearer synthetic-threads-secret');assert.equal(call.init.redirect,'error');assert.equal(call.url.searchParams.get('access_token'),null);assert.equal(call.init.method,'GET');}
+  // Budget: the own replies index is read exactly once and no comment gets its own /replies read (has_replies is ignored).
+  // GA3 (R3): only the indexed own replies to this page's comments (801 → 501, 802 → 502) get one hide_status read each.
+  assert.deepEqual(f.calls.map(call=>call.path),['me',TID+'/replies',TID+'/threads','401/replies','801','802']);
+  for(const call of f.calls.slice(4))assert.equal(call.url.searchParams.get('fields'),'id,hide_status');
+  assert.equal(f.calls[1].url.searchParams.get('fields'),'id,replied_to,root_post,timestamp');assert.equal(f.calls[1].url.searchParams.get('limit'),'100');
+  assert.equal(f.calls[2].url.searchParams.get('fields'),'id,text,timestamp,permalink,username,media_type,is_quote_post');
+  assert.equal(f.calls[3].url.searchParams.get('fields'),'id,text,username,timestamp,permalink,is_reply,is_reply_owned_by_me,hide_status,replied_to,root_post,has_replies');
+  const question=f.row('501');
+  assert.deepEqual({source:question.source,sourceAccountId:question.sourceAccountId,nativePostId:question.nativePostId,parentExternalId:question.parentExternalId,isOwnComment:question.isOwnComment,hidden:question.hidden,text:question.text,author:question.author,url:question.url},
+    {source:'api:threads',sourceAccountId:TID,nativePostId:'401',parentExternalId:null,isOwnComment:false,hidden:false,text:'질문입니다',author:'reader',url:'https://www.threads.net/@reader/post/BBB'});
+  assert.equal(f.row('502').hidden,true);assert.equal(f.row('503').hidden,true);assert.equal(f.row('503').text,'');assert.equal(f.row('505').hidden,false);assert.equal(f.row('505').url,'');
+  assert.equal(f.row('504').isOwnComment,true);assert.equal(f.row('504').authorExternalId,TID);assert.equal(f.row('504').url,'https://www.threads.com/@synk/post/AAA');
+  assert.equal(f.row('506').isOwnComment,true);assert.equal(f.row('506').parentExternalId,null);assert.equal(f.row('506').authorExternalId,TID);assert.equal(f.row('506').externalReplyEvidence,null);
+  // The own reply 801 to comment 501 is proven from /{user-id}/replies only, never from the post's list.
+  assert.ok(!f.store.all('socialInbox').some(row=>row.parentExternalId==='501'));
+  assert.ok(!f.store.all('socialInbox').some(row=>row.nativePostId==='400'));
+  const evidence=question.externalReplyEvidence;
+  assert.deepEqual({source:evidence.source,method:evidence.method,connectionVersion:evidence.connectionVersion,sourceAccountId:evidence.sourceAccountId,replyIds:evidence.replyIds,replyCount:evidence.replyCount,latestReplyExternalId:evidence.latestReplyExternalId,complete:evidence.complete},
+    {source:'threads-read',method:'threads-own-replies',connectionVersion:1,sourceAccountId:TID,replyIds:['801'],replyCount:1,latestReplyExternalId:'801',complete:false});
+  assert.equal(evidence.latestReplyAt,'2026-10-12T01:00:00.000Z');assert.match(evidence.replySetHash,/^[a-f0-9]{64}$/);
+  const state=inboxReplyState(question,f.channel);assert.equal(state.alreadyAnswered,true);assert.deepEqual(state.observedReply.replyIds,['801']);
+  // A hidden own reply (802) never proves an answer.
+  assert.equal(f.row('502').externalReplyEvidence,null);assert.equal(inboxReplyState(f.row('502'),f.channel).alreadyAnswered,false);
+  const again=await f.sync();assert.equal(again.imported,0);assert.equal(again.unchanged,6);assert.equal(f.row('501').revision,question.revision);
+});
+
+test('Threads paging never follows paging.next: only cursors.after on graph.threads.net, and a repeated cursor stops at once',async t=>{
+  const f=threadsFixture(t);f.enable();let postPages=0;
+  f.setHandler((path,url)=>{
+    if(path===TID+'/threads'){postPages++;assert.equal(url.origin,'https://graph.threads.net');
+      if(!url.searchParams.get('after'))return json({data:[{id:'401',permalink:'https://www.threads.net/@synk/post/AAA'}],paging:{next:'https://evil.example/steal?after=c2',cursors:{after:'c2'}}});
+      assert.equal(url.searchParams.get('after'),'c2');return json({data:[{id:'402',permalink:'https://www.threads.net/@synk/post/BBB'}],paging:{next:'https://graph.threads.net/v1.0/x?after=c2',cursors:{after:'c2'}}});}
+    if(path==='401/replies'||path==='402/replies')return json({data:[]});
+  });
+  const result=await f.sync();assert.equal(postPages,2);assert.ok(f.calls.every(call=>call.url.origin==='https://graph.threads.net'));assert.equal(result.status,'partial');assert.ok(result.coverage.partialReasons.includes('cursor-unavailable'));assert.equal(result.coverage.postsChecked,2);
+});
+
+test('Threads errors read error.code before the HTTP status: rate limits never become AUTH_REQUIRED and object errors never drop the connection',async t=>{
+  for(const [status,code,expected] of [[400,80001,'RATE_LIMIT'],[403,80001,'RATE_LIMIT'],[403,4,'RATE_LIMIT'],[400,17,'RATE_LIMIT'],[400,32,'RATE_LIMIT'],[400,613,'RATE_LIMIT'],[429,undefined,'RATE_LIMIT'],[400,190,'AUTH_REQUIRED'],[403,10,'AUTH_REQUIRED'],[400,200,'AUTH_REQUIRED'],[400,102,'AUTH_REQUIRED'],[401,undefined,'AUTH_REQUIRED'],[403,undefined,'PROVIDER_REJECTED'],[404,100,'PROVIDER_REJECTED']])await t.test(status+'/'+code,async t=>{
+    const f=threadsFixture(t);f.enable();f.setHandler(path=>path===TID+'/threads'?json(code===undefined?{error:{message:'x'}}:{error:{code,message:'x'}},status):null);
+    const error=await f.sync().catch(e=>e);assert.equal(error.code,expected);
+    const budget=f.store.get('socialInboxRequests','th');
+    if(expected==='RATE_LIMIT')assert.equal(budget.retryAt,Date.parse('2026-10-13T01:00:00.000Z'));else assert.ok(!budget.retryAt);
+    assert.equal(f.store.get('socialInboxConnections','th').lastErrorCode,expected);
+    assert.equal(f.provider.capability(f.channel).available,expected!=='AUTH_REQUIRED');
+  });
+});
+
+test('Threads per-post rejection skips that post, an expired reply cursor only resets, and a different /me account is refused',async t=>{
+  const f=threadsFixture(t);f.enable();
+  f.setHandler((path,url)=>{
+    if(path===TID+'/threads')return json({data:[{id:'401',permalink:'https://www.threads.net/@synk/post/AAA'},{id:'402',permalink:'https://www.threads.net/@synk/post/BBB'}]});
+    if(path==='401/replies')return json({error:{code:100,message:'Unsupported get request'}},404);
+    if(path==='402/replies')return url.searchParams.get('after')?json({error:{code:100}},400):json({data:[{id:'601',text:'안녕',username:'a',replied_to:{id:'402'},root_post:{id:'402'}}],paging:{next:'x',cursors:{after:'r2'}}});
+  });
+  const result=await f.sync();assert.equal(result.status,'partial');assert.ok(result.coverage.partialReasons.includes('post-unavailable'));assert.ok(result.coverage.partialReasons.includes('cursor-expired'));assert.ok(f.row('601'));
+  assert.equal(f.provider.capability(f.channel).available,true);
+  f.setHandler(path=>path==='me'?json({id:'17841400000000002',username:'synk'}):null);await assert.rejects(f.sync(),{code:'ACCOUNT_MISMATCH'});
+});
+
+test('GA2: a run stopped by maxComments resumes at the next recent post, so the second post is never starved by the first',async t=>{
+  const f=threadsFixture(t);f.enable();const reads=[];let second=[{id:'611',text:'두 번째 글 첫 댓글',username:'b',replied_to:{id:'402'},root_post:{id:'402'}}];
+  const first=[1,2,3].map(n=>({id:'60'+n,text:'첫 글 댓글 '+n,username:'a',replied_to:{id:'401'},root_post:{id:'401'}}));
+  f.setHandler((path,url)=>{
+    if(path===TID+'/replies')return json({data:[]});
+    if(path===TID+'/threads')return json({data:[{id:'401',permalink:'https://www.threads.net/@synk/post/AAA'},{id:'402',permalink:'https://www.threads.net/@synk/post/BBB'}]});
+    if(path==='401/replies'||path==='402/replies'){reads.push(path);return json({data:path==='401/replies'?first:second});}
+  });
+  const one=await f.sync({maxComments:3});
+  assert.deepEqual(reads,['401/replies']);assert.equal(one.status,'partial');assert.ok(one.coverage.partialReasons.includes('recent-comment-limit'));assert.equal(one.coverage.resumePending,true);
+  let saved=f.store.get('socialInboxConnections','th').progress.threads;
+  assert.deepEqual({accountId:saved.accountId,connectionVersion:saved.connectionVersion,skipPostIds:saved.skipPostIds,resumePostId:saved.resumePostId,nextPostCursor:saved.nextPostCursor},{accountId:TID,connectionVersion:1,skipPostIds:['401'],resumePostId:null,nextPostCursor:null});
+  assert.equal(saved.settingsVersion,f.store.get('socialInboxConnections','th').version);
+  // Run 2: the second post (and a new comment on it) is read; the first post is not read again.
+  second=[...second,{id:'612',text:'새 댓글',username:'c',replied_to:{id:'402'},root_post:{id:'402'}}];reads.length=0;
+  const two=await f.sync({maxComments:3});
+  assert.deepEqual(reads,['402/replies']);assert.ok(f.row('611'));assert.ok(f.row('612'));assert.equal(two.coverage.resumePending,false);
+  // The cycle ended (end of the list): the resume point is cleared and run 3 reads from the newest post again.
+  assert.equal(f.store.get('socialInboxConnections','th').progress.threads,null);
+  reads.length=0;await f.sync({maxComments:3});assert.equal(reads[0],'401/replies');
+});
+
+test('GA2: a post cut inside its replies resumes from the saved replies cursor; another connection version starts over',async t=>{
+  const f=threadsFixture(t);f.enable();const afters=[];
+  f.setHandler((path,url)=>{
+    if(path===TID+'/replies')return json({data:[]});
+    if(path===TID+'/threads')return json({data:[{id:'401',permalink:'https://www.threads.net/@synk/post/AAA'}]});
+    if(path==='401/replies'){const after=url.searchParams.get('after');afters.push(after);
+      if(!after)return json({data:[{id:'701',text:'a',username:'a',replied_to:{id:'401'},root_post:{id:'401'}},{id:'702',text:'b',username:'b',replied_to:{id:'401'},root_post:{id:'401'}}],paging:{next:'n',cursors:{after:'page-2'}}});
+      return json({data:[{id:'703',text:'c',username:'c',replied_to:{id:'401'},root_post:{id:'401'}}]});}
+  });
+  await f.sync({maxComments:2});assert.deepEqual(afters,[null]);
+  const saved=f.store.get('socialInboxConnections','th').progress.threads;assert.equal(saved.resumePostId,'401');assert.equal(saved.resumeReplyCursor,'page-2');assert.equal(saved.resumePostPermalink,'https://www.threads.net/@synk/post/AAA');
+  afters.length=0;await f.sync({maxComments:2});assert.deepEqual(afters,['page-2']);assert.ok(f.row('703'));
+  assert.equal(f.store.get('socialInboxConnections','th').progress.threads,null);
+  // A cursor bound to another connection version is never used.
+  await f.sync({maxComments:2});const settings=f.store.get('socialInboxConnections','th');
+  f.store.put('socialInboxConnections','th',{...settings,progress:{...settings.progress,threads:{...settings.progress.threads,connectionVersion:0}}});
+  afters.length=0;await f.sync({maxComments:2});assert.deepEqual(afters,[null]);
+  // An expired cursor clears the resume point.
+  f.setHandler((path,url)=>{if(path===TID+'/replies')return json({data:[]});if(path===TID+'/threads')return json({data:[{id:'401'}]});if(path==='401/replies')return url.searchParams.get('after')?json({error:{code:100}},400):json({data:[{id:'701',text:'a',username:'a',replied_to:{id:'401'},root_post:{id:'401'}}],paging:{next:'n',cursors:{after:'page-2'}}});});
+  const expired=await f.sync({maxComments:2});assert.ok(expired.coverage.partialReasons.includes('cursor-expired'));assert.equal(f.store.get('socialInboxConnections','th').progress.threads,null);
+});
+
+test('GA3: an own reply that becomes HIDDEN on a later scan clears the comment\'s answered state',async t=>{
+  const f=threadsFixture(t);f.enable();await f.sync();
+  assert.equal(inboxReplyState(f.row('501'),f.channel).alreadyAnswered,true);assert.deepEqual(f.row('501').metaReplyProofIds,['801']);
+  // GA5 / GA8 (R4): proof observed in the same millisecond a read starts counts as newer, so the later scan starts later.
+  const before=f.row('501').revision;f.advance(1000);
+  f.setHandler(path=>path===TID+'/replies'?json({data:[{id:'801',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000',hide_status:'HIDDEN'}]}):null);
+  await f.sync();const row=f.row('501');
+  assert.equal(inboxReplyState(row,f.channel).alreadyAnswered,false);assert.equal(row.externalReplyEvidence,null);assert.deepEqual(row.metaReplyProofIds,[]);assert.ok(row.revision>before);
+  // A reply only missing from the bounded read (not explicitly hidden) never clears earlier proof.
+  f.setHandler(path=>path===TID+'/replies'?json({data:[{id:'801',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000',hide_status:'NOT_HUSHED'}]}):null);await f.sync();
+  assert.equal(inboxReplyState(f.row('501'),f.channel).alreadyAnswered,true);
+  f.setHandler(path=>path===TID+'/replies'?json({data:[]}):null);await f.sync();assert.equal(inboxReplyState(f.row('501'),f.channel).alreadyAnswered,true);
+  // One of two own replies hidden: the other one stays the proof.
+  f.advance(1000);f.setHandler(path=>path===TID+'/replies'?json({data:[{id:'801',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000',hide_status:'HIDDEN'},{id:'803',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T03:00:00+0000'}]}):null);await f.sync();
+  const kept=f.row('501');assert.deepEqual(kept.metaReplyProofIds,['803']);assert.equal(kept.externalReplyEvidence.replyCount,1);assert.equal(kept.externalReplyEvidence.latestReplyExternalId,'803');assert.equal(inboxReplyState(kept,f.channel).alreadyAnswered,true);
+});
+
+test('GA5: a registered handle must match /me.username during collection even when the numeric id matches',async t=>{
+  for(const channel of [{handle:'@synk'},{handle:null,url:'https://www.threads.com/@synk'}]){
+    const f=threadsFixture(t,{channel});f.enable();f.setHandler(path=>path==='me'?json({id:TID,username:'synk_new'}):null);
+    await assert.rejects(f.sync(),{code:'ACCOUNT_MISMATCH'});assert.equal(f.store.all('socialInbox').length,0);
+  }
+  const f=threadsFixture(t,{channel:{handle:'@SYNK'}});f.enable();assert.equal((await f.sync()).status,'scanned');
+});
+
+test('GA6: an oversized streamed Threads answer without Content-Length is cancelled mid-stream and refused',async t=>{
+  const f=threadsFixture(t);f.enable();let pulled=0,cancelled=false;const chunk=new Uint8Array(512*1024).fill(32);
+  f.setHandler(path=>path===TID+'/threads'?new Response(new ReadableStream({pull(controller){pulled++;controller.enqueue(chunk);},cancel(){cancelled=true;}}),{status:200}):null);
+  await assert.rejects(f.sync(),{code:'INVALID_RESPONSE'});assert.equal(cancelled,true);assert.ok(pulled<=7,String(pulled));
+});
+
+// ───────── 2026-12-08 GPT R2 cross review (GA1, GA4, GA5) ─────────
+test('GA1 (R2): the own replies index never asks hide_status, which GET /{user-id}/replies refuses with 400 / code 100',async t=>{
+  const f=threadsFixture(t);f.enable();const result=await f.sync();assert.equal(result.status,'scanned');
+  const index=f.calls.find(call=>call.path===TID+'/replies');assert.ok(!index.url.searchParams.get('fields').split(',').includes('hide_status'));
+  assert.deepEqual(f.row('501').metaReplyProofIds,['801']);
+  // The synthetic Graph API refuses the field like Meta (400 / code 100), so a scan that still asked it would fail here.
+});
+
+test('GA4 (R2): a comment Threads reports with has_replies false is no longer answered and its stored own reply rows are no longer confirmed',async t=>{
+  const f=threadsFixture(t);f.enable();await f.sync();
+  assert.equal(inboxReplyState(f.row('501'),f.channel).alreadyAnswered,true);assert.deepEqual(f.row('501').metaReplyProofIds,['801']);
+  // A stored own reply row under 501 (from an earlier build or reply flow).
+  f.store.put('socialInbox',threadsKey('801'),{id:threadsKey('801'),channelId:'th',kind:'comment',source:'api:threads',sourceAccountId:TID,externalId:'801',nativePostId:'401',parentExternalId:'501',text:'답',revision:1,metaAccountReply:{source:'threads-read',connectionVersion:1,confirmed:true,hidden:false,deleted:false}});
+  const before=f.row('501').revision;f.advance(1000);
+  f.setHandler(path=>path===TID+'/replies'?json({data:[]}):path==='401/replies'?json({data:[{id:'501',text:'질문입니다',username:'reader',timestamp:'2026-10-12T00:00:00+0000',replied_to:{id:'401'},root_post:{id:'401'},hide_status:'NOT_HUSHED',is_reply_owned_by_me:false,has_replies:false}]}):null);
+  await f.sync();const row=f.row('501');
+  assert.equal(inboxReplyState(row,f.channel).alreadyAnswered,false);assert.equal(row.externalReplyEvidence,null);assert.deepEqual(row.metaReplyProofIds,[]);assert.ok(row.revision>before);
+  // GA7 (R4): missing from the index, the row is no longer confirmed but is never marked deleted without its own check.
+  assert.deepEqual({deleted:f.row('801').metaAccountReply.deleted,confirmed:f.row('801').metaAccountReply.confirmed},{deleted:false,confirmed:false});
+  // has_replies true (or missing) with an empty bounded index still keeps nothing new and clears nothing.
+  f.setHandler(path=>path===TID+'/replies'?json({data:[{id:'805',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-13T00:00:00+0000'}]}):null);await f.sync();
+  assert.equal(inboxReplyState(f.row('501'),f.channel).alreadyAnswered,true);
+  f.setHandler(path=>path===TID+'/replies'?json({data:[]}):null);await f.sync();assert.equal(inboxReplyState(f.row('501'),f.channel).alreadyAnswered,true);
+});
+
+test('GA5 (R2): a 503 on the next replies page keeps the saved cursor, and the following run continues from it',async t=>{
+  const f=threadsFixture(t);f.enable();const afters=[];let outage=false;
+  f.setHandler((path,url)=>{
+    if(path===TID+'/replies')return json({data:[]});
+    if(path===TID+'/threads')return json({data:[{id:'401',permalink:'https://www.threads.net/@synk/post/AAA'},{id:'402',permalink:'https://www.threads.net/@synk/post/BBB'}]});
+    if(path==='402/replies')return json({data:[]});
+    if(path==='401/replies'){const after=url.searchParams.get('after');afters.push(after);
+      if(!after)return json({data:[{id:'701',text:'a',username:'a',replied_to:{id:'401'},root_post:{id:'401'}},{id:'702',text:'b',username:'b',replied_to:{id:'401'},root_post:{id:'401'}}],paging:{next:'n',cursors:{after:'p2'}}});
+      if(outage)return json({error:{code:2,message:'Service temporarily unavailable'}},503);
+      return json({data:[{id:'703',text:'c',username:'c',replied_to:{id:'401'},root_post:{id:'401'}}]});}
+  });
+  await f.sync({maxComments:2});assert.equal(f.store.get('socialInboxConnections','th').progress.threads.resumeReplyCursor,'p2');
+  outage=true;afters.length=0;const second=await f.sync({maxComments:2});
+  assert.deepEqual(afters,['p2']);assert.equal(second.status,'partial');assert.ok(second.coverage.partialReasons.includes('provider-unavailable'));assert.ok(!second.coverage.partialReasons.includes('post-unavailable'));
+  const kept=f.store.get('socialInboxConnections','th').progress.threads;assert.equal(kept.resumePostId,'401');assert.equal(kept.resumeReplyCursor,'p2');assert.ok(!kept.skipPostIds.includes('401'));assert.equal(f.row('703'),null);
+  outage=false;afters.length=0;await f.sync({maxComments:2});assert.deepEqual(afters,['p2']);assert.ok(f.row('703'));
+});
+
+// ───────── 2026-12-08 GPT R3 cross review (GA2, GA3, GA4, GA6) ─────────
+const r3Comment=(extra={})=>({id:'501',text:'질문입니다',username:'reader',timestamp:'2026-10-12T00:00:00+0000',replied_to:{id:'401'},root_post:{id:'401'},hide_status:'NOT_HUSHED',is_reply_owned_by_me:false,...extra});
+const r3Child=()=>({id:threadsKey('801'),channelId:'th',kind:'comment',source:'api:threads',sourceAccountId:TID,externalId:'801',nativePostId:'401',parentExternalId:'501',text:'답',revision:1,metaAccountReply:{source:'threads-read',connectionVersion:1,confirmed:true,hidden:false,deleted:false}});
+
+test('GA2 (R3): a late has_replies false never erases newer proof a preview saved while the comment list was being read',async t=>{
+  const f=threadsFixture(t);f.enable();
+  f.setHandler(path=>path===TID+'/replies'?json({data:[]}):path==='401/replies'?json({data:[r3Comment({has_replies:false})]}):null);await f.sync();
+  assert.equal(f.row('501').externalReplyEvidence,null);f.store.put('socialInbox',threadsKey('801'),r3Child());
+  // While GET /401/replies is in flight, a preview reads the new own reply 801 and stores it with a later observedAt.
+  const newer={source:'threads-read',method:'threads-own-replies',connectionVersion:1,sourceAccountId:TID,replyIds:['801'],replyCount:1,replySetHash:'x'.repeat(64),latestReplyExternalId:'801',latestReplyAt:'2026-10-13T00:00:04.000Z',observedAt:'2026-10-13T00:00:05.000Z',complete:true};
+  f.setHandler(path=>{if(path===TID+'/replies')return json({data:[]});if(path==='401/replies'){const live=f.row('501');f.store.put('socialInbox',live.id,{...live,externalReplyEvidence:newer,metaReplyProofIds:['801'],revision:live.revision+1});return json({data:[r3Comment({has_replies:false})]});}});
+  await f.sync();const row=f.row('501');
+  assert.deepEqual(row.metaReplyProofIds,['801']);assert.deepEqual(row.externalReplyEvidence,newer);assert.equal(inboxReplyState(row,f.channel).alreadyAnswered,true);
+  assert.deepEqual(f.row('801').metaAccountReply,r3Child().metaAccountReply);
+  // Evidence observed before the read started is still cleared by has_replies false.
+  f.advance(60000);f.setHandler(path=>path===TID+'/replies'?json({data:[]}):path==='401/replies'?json({data:[r3Comment({has_replies:false})]}):null);await f.sync();
+  assert.deepEqual(f.row('501').metaReplyProofIds,[]);assert.equal(f.row('501').externalReplyEvidence,null);
+});
+
+test('GA6 (R3): has_replies false over an empty observation keeps the revision, so a preview made before the scan still sends',async t=>{
+  const f=threadsFixture(t);f.enable();
+  f.setHandler(path=>path===TID+'/replies'?json({data:[]}):path==='401/replies'?json({data:[r3Comment({has_replies:false})]}):null);await f.sync();
+  const replyFetch=async(url,init)=>{const parsed=new URL(url),path=parsed.pathname.replace(/^\/v1\.0\//,'');
+    if(path==='me')return json({id:TID,username:'synk'});
+    if(path==='501')return json({id:'501',text:'질문입니다',username:'reader',hide_status:'NOT_HUSHED',is_reply:true,replied_to:{id:'401'},root_post:{id:'401'}});
+    if(path==='401')return json({id:'401',username:'synk',is_reply:false});
+    if(path==='501/replies'||path===TID+'/replies')return json({data:[]});
+    if(init.method==='POST'&&path===TID+'/threads')return json({id:'901'});
+    if(path==='901')return json({id:'901',status:'FINISHED'});
+    if(init.method==='POST'&&path===TID+'/threads_publish')return json({id:'951'});
+    throw Error('Unexpected Threads endpoint '+path);};
+  const replies=createSocialReplies({store:f.store,fetchImpl:replyFetch,clock:f.now,waitImpl:async()=>{}});
+  const row=f.row('501'),preview=await replies.preview(f.member,{inboxId:row.id,revision:row.revision,text:'답변드려요'});
+  const observed=f.row('501');assert.equal(observed.externalReplyEvidence.replyCount,0);
+  f.advance(60000);await f.sync();assert.equal(f.row('501').revision,observed.revision);assert.deepEqual(f.row('501').externalReplyEvidence,observed.externalReplyEvidence);
+  const sent=await replies.send(f.member,{previewId:preview.preview.id,confirmationToken:preview.confirmationToken,idempotencyKey:preview.idempotencyKey});
+  assert.equal(sent.attempt.status,'sent');assert.equal(sent.attempt.remoteReplyId,'951');
+});
+
+test('GA3 (R3): an indexed own reply is public proof only after GET /{reply-id} reads it visible; hidden or unreadable never answers',async t=>{
+  // 801 is hidden; another author's public reply makes has_replies true.
+  const f=threadsFixture(t);f.enable();
+  f.setHandler(path=>path===TID+'/replies'?json({data:[{id:'801',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000',hide_status:'HIDDEN'}]}):path==='401/replies'?json({data:[r3Comment({has_replies:true})]}):null);
+  await f.sync();assert.equal(inboxReplyState(f.row('501'),f.channel).alreadyAnswered,false);assert.equal(f.row('501').externalReplyEvidence,null);
+  const detail=f.calls.filter(call=>call.path==='801');assert.equal(detail.length,1);assert.equal(detail[0].url.searchParams.get('fields'),'id,hide_status');
+  // A refused status read is not taken as public: the comment is not answered and the run is partial.
+  const g=threadsFixture(t);g.enable();
+  g.setHandler(path=>path===TID+'/replies'?json({data:[{id:'801',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000'}]}):path==='401/replies'?json({data:[r3Comment({has_replies:true})]}):path==='801'?json({error:{code:100,message:'x'}},403):null);
+  const result=await g.sync();assert.equal(result.status,'partial');assert.ok(result.coverage.partialReasons.includes('own-reply-status-limit'));assert.equal(inboxReplyState(g.row('501'),g.channel).alreadyAnswered,false);
+  // Read visible, it proves the answer.
+  g.setHandler(path=>path===TID+'/replies'?json({data:[{id:'801',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000'}]}):path==='401/replies'?json({data:[r3Comment({has_replies:true})]}):null);
+  await g.sync();assert.equal(inboxReplyState(g.row('501'),g.channel).alreadyAnswered,true);assert.deepEqual(g.row('501').metaReplyProofIds,['801']);
+});
+
+test('GA4 (R3): with has_replies false an own reply still in the account replies index is hidden, not deleted',async t=>{
+  const f=threadsFixture(t);f.enable();await f.sync();f.advance(1000);f.store.put('socialInbox',threadsKey('801'),r3Child());
+  const index=(data,extra={})=>json({data,...extra}),own=[{id:'801',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000'}];
+  f.setHandler(path=>path===TID+'/replies'?index(own):path==='401/replies'?json({data:[r3Comment({has_replies:false})]}):null);await f.sync();
+  assert.deepEqual(f.row('801').metaAccountReply,{source:'threads-read',connectionVersion:1,confirmed:false,hidden:true,deleted:false});assert.equal(inboxReplyState(f.row('501'),f.channel).alreadyAnswered,false);
+  // A truncated index (paging.next) cannot prove the reply is gone: it is not marked deleted.
+  f.setHandler(path=>path===TID+'/replies'?index([],{paging:{next:'n',cursors:{after:'c'}}}):path==='401/replies'?json({data:[r3Comment({has_replies:false})]}):null);await f.sync();
+  assert.equal(f.row('801').metaAccountReply.deleted,false);
+  // GA7 (R4): missing from a complete index is still not a delete check: confirmed false, deleted unchanged.
+  f.setHandler(path=>path===TID+'/replies'?index([]):path==='401/replies'?json({data:[r3Comment({has_replies:false})]}):null);await f.sync();
+  assert.deepEqual({deleted:f.row('801').metaAccountReply.deleted,confirmed:f.row('801').metaAccountReply.confirmed},{deleted:false,confirmed:false});
+});
+
+// ───────── 2026-12-08 GPT R4 cross review (GA1, GA2, GA3, GA5, GA6, GA7, GA8) ─────────
+const r4Newer=observedAt=>({source:'threads-read',method:'threads-own-replies',connectionVersion:1,sourceAccountId:TID,replyIds:['801'],replyCount:1,replySetHash:'y'.repeat(64),latestReplyExternalId:'801',latestReplyAt:'2026-10-13T00:00:00.000Z',observedAt,complete:true});
+
+test('GA1 (R4): 37 comments with a public own reply each: the request limit holds the page, and the next run reads only the 37th status and finishes',async t=>{
+  const f=threadsFixture(t);f.enable();const ids=Array.from({length:37},(_,i)=>String(501+i));
+  f.setHandler(path=>{
+    if(path===TID+'/replies')return json({data:ids.map((value,i)=>({id:String(801+i),replied_to:{id:value},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000'}))});
+    if(path===TID+'/threads')return json({data:[{id:'401',permalink:'https://www.threads.net/@synk/post/AAA'}]});
+    if(path==='401/replies')return json({data:ids.map(value=>r3Comment({id:value,has_replies:true}))});
+  });
+  const first=await f.sync();assert.equal(first.status,'partial');assert.ok(first.coverage.partialReasons.includes('own-reply-status-limit'));
+  assert.equal(f.calls.filter(call=>/^8\d\d$/.test(call.path)).length,36);assert.equal(inboxReplyState(f.row('537'),f.channel).alreadyAnswered,false);
+  const kept=f.store.get('socialInboxConnections','th').progress.threads;assert.equal(kept.resumePostId,'401');assert.equal(kept.resumeReplyCursor,null);assert.ok(!kept.skipPostIds.includes('401'));
+  assert.equal(kept.checkedReplyStatusIds.length,36);assert.ok(!kept.checkedReplyStatusIds.includes('837'));
+  f.advance(1000);f.calls.length=0;const second=await f.sync();
+  assert.equal(second.status,'scanned');assert.deepEqual(f.calls.filter(call=>/^8\d\d$/.test(call.path)).map(call=>call.path),['837']);
+  for(const value of ids)assert.equal(inboxReplyState(f.row(value),f.channel).alreadyAnswered,true,value);
+  assert.deepEqual(f.row('537').metaReplyProofIds,['837']);assert.equal(f.store.get('socialInboxConnections','th').progress.threads,null);
+});
+
+test('GA5 / GA8 (R4): proof a preview stored in the same millisecond the replies read started survives a late has_replies false',async t=>{
+  const f=threadsFixture(t);f.enable();
+  f.setHandler(path=>path===TID+'/replies'?json({data:[]}):path==='401/replies'?json({data:[r3Comment({has_replies:false})]}):null);await f.sync();
+  f.advance(1000);f.store.put('socialInbox',threadsKey('801'),r3Child());const newer=r4Newer(f.now());
+  f.setHandler(path=>{if(path===TID+'/replies')return json({data:[]});if(path==='401/replies'){const live=f.row('501');f.store.put('socialInbox',live.id,{...live,externalReplyEvidence:newer,metaReplyProofIds:['801'],revision:live.revision+1});return json({data:[r3Comment({has_replies:false})]});}});
+  await f.sync();const row=f.row('501');
+  assert.deepEqual(row.externalReplyEvidence,newer);assert.deepEqual(row.metaReplyProofIds,['801']);assert.equal(inboxReplyState(row,f.channel).alreadyAnswered,true);
+  assert.deepEqual(f.row('801').metaAccountReply,r3Child().metaAccountReply);
+});
+
+test('GA2 (R4): a HIDDEN status read before a preview stores 801 as public never erases that newer proof',async t=>{
+  const f=threadsFixture(t);f.enable();await f.sync();assert.deepEqual(f.row('501').metaReplyProofIds,['801']);
+  f.advance(1000);let newer;
+  f.setHandler(path=>{
+    if(path===TID+'/replies')return json({data:[{id:'801',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000'},{id:'802',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T02:00:00+0000'}]});
+    if(path==='401/replies')return json({data:[r3Comment({has_replies:true})]});
+    if(path==='801')return json({id:'801',hide_status:'HIDDEN'});
+    // While GET /802 is in flight, a preview reads 801 as public and stores it.
+    if(path==='802'){f.advance(5);newer=r4Newer(f.now());const live=f.row('501');f.store.put('socialInbox',live.id,{...live,externalReplyEvidence:newer,metaReplyProofIds:['801'],revision:live.revision+1});return json({id:'802',hide_status:'NOT_HUSHED'});}
+  });
+  await f.sync();const row=f.row('501');
+  assert.deepEqual(row.externalReplyEvidence,newer);assert.deepEqual(row.metaReplyProofIds,['801']);assert.equal(inboxReplyState(row,f.channel).alreadyAnswered,true);
+});
+
+test('GA3 / GA7 (R4): has_replies false always unconfirms a stored own reply row; missing from the index is never a delete',async t=>{
+  for(const [indexed,paging] of [[false,true],[false,false]]){
+    const f=threadsFixture(t);f.enable();await f.sync();f.advance(1000);f.store.put('socialInbox',threadsKey('801'),r3Child());
+    assert.equal(inboxReplyState(f.row('801'),f.channel).isAccountReply,true);
+    f.setHandler(path=>path===TID+'/replies'?json({data:indexed?[{id:'801',replied_to:{id:'501'},root_post:{id:'401'}}]:[{id:'899',replied_to:{id:'599'},root_post:{id:'401'}}],...(paging?{paging:{next:'n',cursors:{after:'c'}}}:{})}):path==='401/replies'?json({data:[r3Comment({has_replies:false})]}):null);
+    await f.sync();const child=f.row('801');
+    assert.deepEqual(child.metaAccountReply,{source:'threads-read',connectionVersion:1,confirmed:false,hidden:false,deleted:false},'paging '+paging);
+    assert.equal(inboxReplyState(child,f.channel).isAccountReply,false);assert.equal(inboxReplyState(f.row('501'),f.channel).alreadyAnswered,false);
+    // A row already marked deleted keeps it.
+    f.advance(1000);f.store.put('socialInbox',threadsKey('801'),{...r3Child(),metaAccountReply:{...r3Child().metaAccountReply,deleted:true}});await f.sync();
+    assert.deepEqual({confirmed:f.row('801').metaAccountReply.confirmed,deleted:f.row('801').metaAccountReply.deleted},{confirmed:false,deleted:true});
+  }
+});
+
+test('GA6 (R4): GET /{reply-id} without hide_status is unknown: never public proof, and earlier proof is left as it is',async t=>{
+  const f=threadsFixture(t);f.enable();f.setHandler(path=>path==='801'?json({id:'801'}):null);
+  const result=await f.sync();assert.equal(result.status,'partial');assert.ok(result.coverage.partialReasons.includes('own-reply-status-unknown'));
+  assert.equal(inboxReplyState(f.row('501'),f.channel).alreadyAnswered,false);assert.equal(f.row('501').externalReplyEvidence,null);
+  f.setHandler(null);f.advance(1000);await f.sync();assert.deepEqual(f.row('501').metaReplyProofIds,['801']);
+  f.setHandler(path=>path==='801'?json({id:'801'}):null);f.advance(1000);await f.sync();
+  assert.deepEqual(f.row('501').metaReplyProofIds,['801']);assert.equal(inboxReplyState(f.row('501'),f.channel).alreadyAnswered,true);
+});
+
+// ───────── 2026-12-08 GPT R5 cross review (GA1, GA3, GA4, GA6, GA7, GA8, GA9) ─────────
+test('GA1 / GA6 (R5): 37 own reply statuses without hide_status never starve the 38th reply or the next post',async t=>{
+  const f=threadsFixture(t);f.enable();const ids=Array.from({length:38},(_,i)=>String(501+i));
+  f.setHandler(path=>{
+    if(path===TID+'/replies')return json({data:ids.map((value,i)=>({id:String(801+i),replied_to:{id:value},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000'}))});
+    if(path===TID+'/threads')return json({data:[{id:'401',permalink:'https://www.threads.net/@synk/post/AAA'},{id:'402',permalink:'https://www.threads.net/@synk/post/BBB'}]});
+    if(path==='401/replies')return json({data:ids.map(value=>r3Comment({id:value,has_replies:true}))});
+    if(path==='402/replies')return json({data:[r3Comment({id:'601',root_post:{id:'402'},replied_to:{id:'402'}})]});
+    if(path==='838')return json({id:'838',hide_status:'NOT_HUSHED'});
+    if(/^8\d\d$/.test(path))return json({id:path});
+  });
+  const first=await f.sync();assert.equal(first.status,'partial');assert.equal(f.row('601'),null);
+  const kept=f.store.get('socialInboxConnections','th').progress.threads;assert.equal(kept.resumePostId,'401');assert.equal(kept.checkedReplyStatusIds.length,36);
+  f.calls.length=0;await f.sync();
+  assert.deepEqual(f.calls.filter(call=>/^8\d\d$/.test(call.path)).map(call=>call.path),['837','838']);
+  assert.equal(inboxReplyState(f.row('538'),f.channel).alreadyAnswered,true);assert.deepEqual(f.row('538').metaReplyProofIds,['838']);
+  for(const value of ids.slice(0,37))assert.equal(inboxReplyState(f.row(value),f.channel).alreadyAnswered,false,value);
+  assert.ok(f.row('601'));assert.equal(f.row('601').nativePostId,'402');
+});
+
+test('GA4 / GA8 / GA9 (R5): proof a preview stored in the same millisecond just before the replies read is cleared by has_replies false',async t=>{
+  const f=threadsFixture(t);f.enable();
+  f.setHandler(path=>path===TID+'/replies'?json({data:[]}):path==='401/replies'?json({data:[r3Comment({has_replies:false})]}):null);await f.sync();
+  // No clock advance: the preview's observedAt equals the time the next read starts.
+  f.store.put('socialInbox',threadsKey('801'),r3Child());const live=f.row('501');
+  f.store.put('socialInbox',live.id,{...live,externalReplyEvidence:r4Newer(f.now()),metaReplyProofIds:['801'],revision:live.revision+1});
+  await f.sync();const row=f.row('501');
+  assert.equal(row.externalReplyEvidence,null);assert.deepEqual(row.metaReplyProofIds,[]);assert.equal(inboxReplyState(row,f.channel).alreadyAnswered,false);
+  assert.equal(f.row('801').metaAccountReply.confirmed,false);
+});
+
+test('GA5 (R4, R5): proof a preview stored in the same millisecond after the replies read started survives has_replies false without a clock advance',async t=>{
+  const f=threadsFixture(t);f.enable();
+  f.setHandler(path=>path===TID+'/replies'?json({data:[]}):path==='401/replies'?json({data:[r3Comment({has_replies:false})]}):null);await f.sync();
+  f.store.put('socialInbox',threadsKey('801'),r3Child());const newer=r4Newer(f.now());
+  f.setHandler(path=>{if(path===TID+'/replies')return json({data:[]});if(path==='401/replies'){const live=f.row('501');f.store.put('socialInbox',live.id,{...live,externalReplyEvidence:newer,metaReplyProofIds:['801'],revision:live.revision+1});return json({data:[r3Comment({has_replies:false})]});}});
+  await f.sync();const row=f.row('501');
+  assert.deepEqual(row.externalReplyEvidence,newer);assert.deepEqual(row.metaReplyProofIds,['801']);assert.equal(inboxReplyState(row,f.channel).alreadyAnswered,true);
+  assert.deepEqual(f.row('801').metaAccountReply,r3Child().metaAccountReply);
+});
+
+test('GA3 / GA7 (R5): a HIDDEN status whose GET /{reply-id} started after a preview stored 801 as public clears that proof',async t=>{
+  const f=threadsFixture(t);f.enable();await f.sync();assert.deepEqual(f.row('501').metaReplyProofIds,['801']);
+  f.setHandler(path=>{
+    if(path===TID+'/replies')return json({data:[{id:'801',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000'}]});
+    // After the comment list request started (same millisecond), a preview stores 801 as public.
+    if(path==='401/replies'){const live=f.row('501');f.store.put('socialInbox',live.id,{...live,externalReplyEvidence:r4Newer(f.now()),metaReplyProofIds:['801'],revision:live.revision+1});return json({data:[r3Comment({has_replies:true})]});}
+    // GET /801 starts after that preview, so its HIDDEN answer is the newest observation.
+    if(path==='801')return json({id:'801',hide_status:'HIDDEN'});
+  });
+  await f.sync();const row=f.row('501');
+  assert.equal(inboxReplyState(row,f.channel).alreadyAnswered,false);assert.equal(row.externalReplyEvidence,null);assert.deepEqual(row.metaReplyProofIds,[]);
+});
+
+test('GA2 (R4, R5): a HIDDEN status read before a preview stores 801 as public keeps that proof without any clock advance',async t=>{
+  const f=threadsFixture(t);f.enable();await f.sync();assert.deepEqual(f.row('501').metaReplyProofIds,['801']);let newer;
+  f.setHandler(path=>{
+    if(path===TID+'/replies')return json({data:[{id:'801',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T01:00:00+0000'},{id:'802',replied_to:{id:'501'},root_post:{id:'401'},timestamp:'2026-10-12T02:00:00+0000'}]});
+    if(path==='401/replies')return json({data:[r3Comment({has_replies:true})]});
+    if(path==='801')return json({id:'801',hide_status:'HIDDEN'});
+    if(path==='802'){newer=r4Newer(f.now());const live=f.row('501');f.store.put('socialInbox',live.id,{...live,externalReplyEvidence:newer,metaReplyProofIds:['801'],revision:live.revision+1});return json({id:'802',hide_status:'NOT_HUSHED'});}
+  });
+  await f.sync();const row=f.row('501');
+  assert.deepEqual(row.externalReplyEvidence,newer);assert.deepEqual(row.metaReplyProofIds,['801']);assert.equal(inboxReplyState(row,f.channel).alreadyAnswered,true);
 });

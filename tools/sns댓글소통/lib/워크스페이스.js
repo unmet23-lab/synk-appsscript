@@ -169,7 +169,7 @@ function facebook식별쿼리(raw) {
   const kept = FB_ID_PARAMS.filter((k) => q.get(k)).map((k) => `${k}=${q.get(k)}`);
   return kept.length ? `?${kept.join('&')}` : '';
 }
-/** 주소의 같은 게시물 열쇠: 인스타 짧은코드 · 유튜브 영상 id(v= · youtu.be · shorts), Facebook은 식별 쿼리 보존, 없으면 정규화 주소 */
+/** 주소의 같은 게시물 열쇠: 인스타 짧은코드 · 유튜브 영상 id(v= · youtu.be · shorts), Facebook은 식별 쿼리 보존, Threads는 threads.net 호스트로 통일, 없으면 정규화 주소 */
 function 게시물열쇠(u) {
   const raw = String(u || '').trim();
   if (!raw) return '';
@@ -178,6 +178,16 @@ function 게시물열쇠(u) {
   const yt = /[?&]v=([\w-]{6,})/.exec(raw) || /youtu\.be\/([\w-]{6,})/i.exec(raw) || /youtube\.com\/(?:shorts|embed|live)\/([\w-]{6,})/i.exec(raw);
   if (yt && /youtu/i.test(raw)) return `yt:${yt[1]}`;
   if (/(^|[./])facebook\.com\//i.test(raw)) return `${주소정규(raw)}${facebook식별쿼리(raw)}`;
+  // Threads는 threads.com · threads.net 두 도메인이 같은 게시물을 가리킨다 — threads.net으로 맞춘다.
+  // 게시물 짧은 코드(/post/ABC123)는 대소문자를 가르므로 주소정규(전체 소문자화)를 타기 전에 원본에서 읽는다.
+  // 호스트 · @핸들 · post 경로 낱말만 소문자로 맞추고 짧은 코드는 그대로 둔다.
+  const th = /^(?:https?:\/\/)?(?:www\.|m\.)?threads\.(?:com|net)\/([^?#]*)/i.exec(raw);
+  if (th) {
+    const 경로 = th[1].replace(/\/+$/, '');
+    const 글 = /^@([^/]+)\/post\/([^/]+)((?:\/.*)?)$/i.exec(경로);
+    if (글) return `threads.net/@${글[1].toLowerCase()}/post/${글[2]}${글[3].toLowerCase()}`;
+    return `threads.net/${경로.toLowerCase()}`.replace(/\/$/, '');
+  }
   return 주소정규(raw);
 }
 const postUrlKey = 게시물열쇠;
@@ -269,6 +279,7 @@ function normalizeRows(ws) {
  * 토큰 · 권한이 확인된 꺼진 채널만 한 번 켠다(수동 --계정켜기 전용). 이름은 예전 그대로 둔다.
  * 꺼져 있지만 준비된 채널은 작업실이 available: false, errorCode: 'NOT_ENABLED'로 준다.
  * NOT_CONNECTED · SCOPES_REQUIRED · AUTH_REQUIRED 채널은 켜지 않는다. YouTube는 collect_only(읽기 전용 수집)로 켠다.
+ * Threads는 Instagram · Facebook처럼 점검(inboxHealth)이 답장 불가(canReply false)라고 하지 않을 때만 켠다.
  * 이미 켜진 채널에는 configure를 다시 부르지 않는다 — 진행(progress)이 초기화된다.
  */
 async function enableReadyMetaChannels(client, ws, { log = () => {}, channelId = null } = {}) {
@@ -277,7 +288,7 @@ async function enableReadyMetaChannels(client, ws, { log = () => {}, channelId =
   for (const ch of buildChannels(ws).filter((c) => !channelId || c.id === channelId)) {
     if (ch.enabled) continue;
     const ready = ch.canConfigure && !ch.missingScopes.length && (ch.errorCode === 'NOT_ENABLED' || (ch.available && !ch.errorCode))
-      && ((['instagram', 'facebook'].includes(ch.platform) && ch.healthCanReply !== false) || ch.platform === 'youtube');
+      && ((['instagram', 'facebook', 'threads'].includes(ch.platform) && ch.healthCanReply !== false) || ch.platform === 'youtube');
     if (!ready) { out.push({ channelId: ch.id, enabled: false, reason: 'not_ready' }); continue; }
     try {
       await client.configureProvider(ch.id, true);

@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {canReadChannel,canWriteChannel,canManageOwners} from './organization.mjs';
 import {instagramIdentity,hasVerifiedMetaComments,metaDataAccessExpired} from './meta-connection.mjs';
+import {THREADS_BASIC_SCOPE,THREADS_READ_REPLIES_SCOPE,THREADS_MANAGE_REPLIES_SCOPE,THREADS_PUBLISH_SCOPE,readLimitedText,threadsRegisteredHandle} from './oauth.mjs';
 import {inboxProgressBinding,loadInboxProgress,newInboxTraversal,nextInboxPage,inboxProgressView,youtubeCommentId,youtubeVideoId,youtubeChannelId,youtubeProgressBinding,loadYouTubeProgress,youtubeProgressView,YOUTUBE_REPLY_CURSORS,YOUTUBE_RECENT_CATCHUP} from './social-inbox-progress.mjs';
 
 // Read-only Graph API contract checked 2026-10-13. No reply, DM, hide or delete call.
@@ -11,7 +12,13 @@ import {inboxProgressBinding,loadInboxProgress,newInboxTraversal,nextInboxPage,i
 // comments.list(parentId). https://developers.google.com/youtube/v3/docs/commentThreads/list — with an OAuth Bearer token
 // Google answers 403 insufficientPermissions to youtube.readonly alone. Reading comments and replying to them
 // (social-replies.mjs, comments.insert) both need youtube.force-ssl; there is deliberately no API-key read path.
-const SETTINGS='socialInboxConnections',ROWS='socialInbox',BUDGET='socialInboxRequests',SUPPORTED=['instagram','facebook','youtube'];
+// Threads API v1.0 (graph.threads.net, read only here): /me, /{user-id}/threads, /{user-id}/replies, /{media-id}/replies.
+// https://developers.facebook.com/docs/threads/reply-management — replies are read with threads_read_replies.
+const SETTINGS='socialInboxConnections',ROWS='socialInbox',BUDGET='socialInboxRequests',SUPPORTED=['instagram','facebook','youtube','threads'];
+const THREADS_ORIGIN='https://graph.threads.net',THREADS_HOSTS=['threads.net','www.threads.net','threads.com','www.threads.com'];
+// hide_status allowlist: only these (or no status) are shown to everyone. HIDDEN, COVERED, BLOCKED, RESTRICTED and any
+// value Threads adds later count as hidden.
+export const threadsVisible=value=>value==null||['NOT_HUSHED','UNHUSHED'].includes(value);
 const YOUTUBE_FORCE_SSL='https://www.googleapis.com/auth/youtube.force-ssl',YOUTUBE_SCAN_REQUESTS=20;
 const clean=(value,max=1000)=>typeof value==='string'?value.trim().slice(0,max):'';
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -30,13 +37,14 @@ function youtubeDailyRetryAt(nowMs){
   for(let i=0;i<2;i++){const seen=pacificParts(guess);guess=wall-(Date.UTC(seen.year,seen.month-1,seen.day,seen.hour,seen.minute,seen.second)-guess);}
   return Math.max(nowMs+60000,Math.min(nowMs+6*3600000,guess+5*60000));
 }
-function sourceUrl(value,platform){try{if(typeof value!=='string'||value.length>4096)return '';const url=new URL(value),host=url.hostname.toLowerCase();if(url.protocol!=='https:'||url.username||url.password||url.port||!(platform==='instagram'?['instagram.com','www.instagram.com']:platform==='youtube'?['youtube.com','www.youtube.com','m.youtube.com']:['facebook.com','www.facebook.com','m.facebook.com']).includes(host))return '';if(platform==='youtube'&&(url.pathname!=='/watch'||!youtubeVideoId(url.searchParams.get('v'))||url.searchParams.has('lc')&&!youtubeCommentId(url.searchParams.get('lc'))))return '';url.hash='';const keep=platform==='youtube'?['v','lc']:['id','story_fbid','fbid'];for(const key of [...url.searchParams.keys()])if(!keep.includes(key))url.searchParams.delete(key);return url.href;}catch{return '';}}
+function sourceUrl(value,platform){try{if(typeof value!=='string'||value.length>4096)return '';const url=new URL(value),host=url.hostname.toLowerCase();if(platform==='threads'){if(url.protocol!=='https:'||url.username||url.password||url.port||!THREADS_HOSTS.includes(host))return '';url.search='';url.hash='';return url.href;}if(url.protocol!=='https:'||url.username||url.password||url.port||!(platform==='instagram'?['instagram.com','www.instagram.com']:platform==='youtube'?['youtube.com','www.youtube.com','m.youtube.com']:['facebook.com','www.facebook.com','m.facebook.com']).includes(host))return '';if(platform==='youtube'&&(url.pathname!=='/watch'||!youtubeVideoId(url.searchParams.get('v'))||url.searchParams.has('lc')&&!youtubeCommentId(url.searchParams.get('lc'))))return '';url.hash='';const keep=platform==='youtube'?['v','lc']:['id','story_fbid','fbid'];for(const key of [...url.searchParams.keys()])if(!keep.includes(key))url.searchParams.delete(key);return url.href;}catch{return '';}}
 function youtubeVideoFromUrl(value){try{const url=new URL(value),host=url.hostname.replace(/^(www|m)\./,'').toLowerCase();const candidate=host==='youtu.be'?url.pathname.slice(1):host==='youtube.com'?(url.pathname==='/watch'?url.searchParams.get('v'):url.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)?.[1]):null;return youtubeVideoId(candidate)?candidate:null;}catch{return null;}}
 // Upload-only grants (youtube.readonly + youtube.upload) cannot list comment threads; only force-ssl reads (and replies).
 const youtubeCommentsGranted=credentials=>scopes(credentials).has(YOUTUBE_FORCE_SSL);
-const comparableUrl=value=>{try{const url=new URL(value),identity=new URLSearchParams();for(const key of ['fbid','id','story_fbid'])if(url.searchParams.has(key))identity.set(key,url.searchParams.get(key));return url.hostname.replace(/^www\./,'').toLowerCase()+url.pathname.replace(/\/$/,'')+(identity.size?'?'+identity:'');}catch{return null;}};
+const comparableUrl=value=>{try{const url=new URL(value),identity=new URLSearchParams();for(const key of ['fbid','id','story_fbid'])if(url.searchParams.has(key))identity.set(key,url.searchParams.get(key));return url.hostname.replace(/^www\./,'').toLowerCase().replace(/^threads\.com$/,'threads.net')+url.pathname.replace(/\/$/,'')+(identity.size?'?'+identity:'');}catch{return null;}};
 function requiredScopes(channel,credentials){
   if(channel.platform==='youtube')return [YOUTUBE_FORCE_SSL];
+  if(channel.platform==='threads')return [THREADS_BASIC_SCOPE,THREADS_READ_REPLIES_SCOPE,THREADS_MANAGE_REPLIES_SCOPE,THREADS_PUBLISH_SCOPE];
   if(!['instagram','facebook'].includes(channel.platform))return [];
   if(channel.platform==='instagram')return credentials?.authType==='instagram-login'?['instagram_business_basic','instagram_business_manage_comments']:['instagram_basic','instagram_manage_comments','pages_read_engagement'];
   return ['pages_read_engagement','pages_read_user_content',...(credentials?.authType==='facebook-user'?['pages_show_list']:[])];
@@ -53,9 +61,22 @@ function youtubeIssue(channel,credentials,at,fresh=false){
   if(!youtubeCommentsGranted(credentials))return ['SCOPES_REQUIRED','지금 연결에서 YouTube 댓글 조회 권한이 확인되지 않아요. 댓글 권한을 허용해 다시 연결해 주세요.',[YOUTUBE_FORCE_SSL]];
   return null;
 }
+// Threads reads need a threads-login token proven for reading replies (the callback's /replies probe) or holding both
+// read scopes. Writing is judged separately in capability (threads_manage_replies + threads_content_publish).
+function threadsIssue(channel,credentials,at){
+  if(!credentials?.accessToken)return ['NOT_CONNECTED','댓글 조회 권한이 있는 Threads 계정을 연결해 주세요.'];
+  if(channel.collectionDisabled)return ['NOT_CONNECTED','SNS 조회 연결이 해제돼 있어요.'];
+  if(!instant(credentials.expiresAt)||Date.parse(credentials.expiresAt)<=Date.parse(at))return ['AUTH_REQUIRED','Threads 연결이 만료됐어요. 다시 연결해 주세요.'];
+  if(credentials.authType!=='threads-login')return ['AUTH_TYPE_REQUIRED','Threads 댓글은 Threads 로그인으로 연결한 계정에서만 읽어요.'];
+  if(!id(channel.externalId))return ['ACCOUNT_ID_REQUIRED','Threads 계정 ID를 먼저 확인해 주세요. 계정을 다시 연결해 주세요.'];
+  const granted=scopes(credentials);
+  if(credentials.capabilityVerification?.comments?.verifiedRead!==true&&!(granted.has(THREADS_BASIC_SCOPE)&&granted.has(THREADS_READ_REPLIES_SCOPE)))return ['SCOPES_REQUIRED','지금 연결에서 Threads 답글 읽기 권한이 확인되지 않아요. 댓글 권한을 허용해 다시 연결해 주세요.',[THREADS_BASIC_SCOPE,THREADS_READ_REPLIES_SCOPE].filter(scope=>!granted.has(scope))];
+  return null;
+}
 function credentialIssue(channel,credentials,at,fresh=false){
   if(channel.platform==='youtube')return youtubeIssue(channel,credentials,at,fresh);
-  if(!['instagram','facebook'].includes(channel.platform))return ['UNSUPPORTED_PLATFORM','Instagram·Facebook 페이지와 YouTube 채널의 댓글만 자동으로 수집해요.'];
+  if(channel.platform==='threads')return threadsIssue(channel,credentials,at);
+  if(!['instagram','facebook'].includes(channel.platform))return ['UNSUPPORTED_PLATFORM','Instagram·Facebook 페이지, YouTube 채널, Threads 계정의 댓글만 자동으로 수집해요.'];
   if(!credentials?.accessToken)return ['NOT_CONNECTED','댓글 조회 권한이 있는 SNS 계정을 연결해 주세요.'];
   if(channel.collectionDisabled)return ['NOT_CONNECTED','SNS 조회 연결이 해제돼 있어요.'];
   if(credentials.expiresAt&&(!instant(credentials.expiresAt)||Date.parse(credentials.expiresAt)<=Date.parse(at)))return ['AUTH_REQUIRED','SNS 연결이 만료됐어요. 댓글 조회 권한을 허용해 다시 연결해 주세요.'];
@@ -89,13 +110,17 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
     const reason=channel.active===false?'보관한 채널이에요.':issue?.[0]==='UNSUPPORTED_PLATFORM'?issue[1]:!state?.enabled?'이 계정의 댓글 자동 수집을 켜 주세요.':state.connectionVersion!==(channel.connectionVersion||0)?'계정 연결이나 담당이 바뀌었어요. 댓글 수집을 다시 설정해 주세요.':issue?.[1]||(['AUTH_REQUIRED','SCOPES_REQUIRED','ACCOUNT_MISMATCH','PAGE_ACCESS_REQUIRED'].includes(state.lastErrorCode)?state.lastError:null);
     // YouTube reads and replies with the same youtube.force-ssl grant (commentThreads.list needs it with OAuth), so a
     // readable channel can always reply and a channel without it is unavailable (SCOPES_REQUIRED) for both.
-    const youtube=channel.platform==='youtube',replyReady=youtube&&!reason;
-    return {provider:youtube?'youtube':'meta',mode:reason?'unavailable':'read-only',available:!reason,canSync:!reason,enabled:state?.enabled===true,kinds:['comment'],canReply:replyReady,...(youtube?{replyMode:reason?'unavailable':'reply',replyScope:YOUTUBE_FORCE_SSL}:{}),canReadMessages:false,reason:reason||'권한이 허용하는 최근 게시물의 댓글·답글을 읽어 와요. 지난 기록을 빠짐없이 가져오지는 못할 수 있어요.',requiredScopes:requiredScopes(channel,credentials),missingScopes:issue?.[2]||[],errorCode:reason?(issue?.[0]||state?.lastErrorCode||'NOT_ENABLED'):null,lastSyncedAt:state?.lastSyncedAt||null,lastAttemptAt:state?.lastAttemptAt||null,intervalMinutes:15,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,coverage:state?.coverage||null};
+    const youtube=channel.platform==='youtube',threads=channel.platform==='threads',granted=scopes(credentials);
+    // Threads replies are posts (reply_to_id), so they need threads_manage_replies and threads_content_publish proven at
+    // connection time (threads_publishing_limit, writeStatus 'verified'). A merely requested grant (older connections
+    // saved writeStatus 'requested') or one a send saw revoked never replies.
+    const replyReady=youtube?!reason:threads?!reason&&credentials?.capabilityVerification?.comments?.writeStatus==='verified'&&granted.has(THREADS_MANAGE_REPLIES_SCOPE)&&granted.has(THREADS_PUBLISH_SCOPE):false;
+    return {provider:youtube?'youtube':threads?'threads':'meta',mode:reason?'unavailable':'read-only',available:!reason,canSync:!reason,enabled:state?.enabled===true,kinds:['comment'],canReply:replyReady,...(youtube?{replyMode:reason?'unavailable':'reply',replyScope:YOUTUBE_FORCE_SSL}:threads?{replyMode:replyReady?'reply':'unavailable'}:{}),canReadMessages:false,reason:reason||'권한이 허용하는 최근 게시물의 댓글·답글을 읽어 와요. 지난 기록을 빠짐없이 가져오지는 못할 수 있어요.',requiredScopes:requiredScopes(channel,credentials),missingScopes:issue?.[2]||[],errorCode:reason?(issue?.[0]||state?.lastErrorCode||'NOT_ENABLED'):null,lastSyncedAt:state?.lastSyncedAt||null,lastAttemptAt:state?.lastAttemptAt||null,intervalMinutes:15,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,coverage:state?.coverage||null};
   }
   function settings(user){const live=store.get('users',user?.id);return {supports:{comments:true,directMessages:false,replies:false},channels:live?.active?store.all('channels').filter(c=>c.active!==false&&c.hidden!==true&&canReadChannel(live,c)).map(c=>{const cap=capability(c);return {channelId:c.id,...cap,canConfigure:SUPPORTED.includes(c.platform)&&canManageOwners(live,c),canSync:canWriteChannel(live,c)&&cap.canSync};}):[]};}
   function configure(user,input={},context={}){
     const {channel}=authorized(user,input.channelId,context,true);if(input.enabled!==true&&input.enabled!==false)throw fail('INVALID_SETTINGS','댓글 수집 사용 여부를 선택해 주세요.',400);
-    if(!SUPPORTED.includes(channel.platform))throw fail('UNSUPPORTED_PLATFORM','Instagram·Facebook 페이지와 YouTube 채널만 연결할 수 있어요.',400);
+    if(!SUPPORTED.includes(channel.platform))throw fail('UNSUPPORTED_PLATFORM','Instagram·Facebook 페이지, YouTube 채널, Threads 계정만 연결할 수 있어요.',400);
     // The progress revision never goes back: rows keep the revision they were first saved under (firstSyncRevision) and a gap
     // closes only on a row first saved before it opened, so a reset cursor keeps counting from the saved revision.
     const previous=store.get(SETTINGS,channel.id)||{},prevRev=Number.isSafeInteger(previous.progress?.revision)&&previous.progress.revision>0?previous.progress.revision:0;
@@ -543,11 +568,257 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       check();checkpoint(at=>{const current=store.get(SETTINGS,channel.id);store.put(SETTINGS,channel.id,{...current,lastSyncedAt:at,lastStatus:coverage.status,lastError:null,lastErrorCode:null,coverage});});
       return {channelId:channel.id,status:coverage.status,imported,updated,unchanged,coverage,warnings:[...new Set(warnings)],outboundSent:false};
     }
+    // Threads: one bounded pass over the newest own posts and their direct replies (the comments). No saved history
+    // cursor: every run reads the newest posts again within maxPosts / maxComments / SCAN_REQUESTS.
+    // Only the hardcoded graph.threads.net origin is requested. paging.next is never followed: paging.cursors.after is
+    // sent as a query value, and a repeated cursor ends the list at once.
+    async function syncThreads(credentials){
+      async function api(path,params={}){
+        check();if(++requests>SCAN_REQUESTS)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true});reserveRequest(channel.id);
+        const url=new URL('/v1.0/'+path,THREADS_ORIGIN);for(const [key,value] of Object.entries(params))if(value!==undefined&&value!==null)url.searchParams.set(key,String(value));
+        let response;try{response=await fetchImpl(url.href,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+credentials.accessToken,Accept:'application/json'},signal:context.signal?AbortSignal.any([context.signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});}catch{throw fail('PROVIDER_NETWORK','Threads에서 댓글 조회 응답을 받지 못했어요.',502,{retryable:true});}check();
+        // GA5: a 5xx (JSON or not) is a temporary outage: the run stops and keeps its resume point instead of skipping the post.
+        const unavailable=()=>fail('PROVIDER_UNAVAILABLE','Threads 서버가 일시적으로 응답하지 못했어요. 잠시 후 이어서 확인해요.',502,{retryable:true});
+        let data;try{data=JSON.parse(await readLimitedText(response));}catch{if(response.status>=500)throw unavailable();throw fail('INVALID_RESPONSE','Threads 댓글 응답을 읽을 수 없어요.',502);}check();
+        // error.code is read before the HTTP status: a rate limit answered with 400/403 is a rate limit, never lost auth.
+        // 80001 is the Threads API's own rate-limit code.
+        const code=Number(data?.error?.code);
+        if(response.status===429||[4,17,32,613,80001].includes(code)){const retryAt=Date.parse(now())+3600000;const budget=store.get(BUDGET,channel.id)||{};store.put(BUDGET,channel.id,{...budget,retryAt});throw fail('RATE_LIMIT','Threads 댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(retryAt).toISOString()});}
+        if([10,102,190,200].includes(code)||response.status===401)throw fail('AUTH_REQUIRED','Threads 댓글 조회 토큰이나 권한이 만료됐어요. 다시 연결해 주세요.',409);
+        if(response.status>=500)throw unavailable();
+        if(response.status<200||response.status>=300||data?.error){
+          if(params.after&&code===100)throw fail('CURSOR_REJECTED','Threads의 이어받기 위치가 만료됐어요. 최근 목록부터 다시 확인해요.',502);
+          // An object-level 403/404 (a deleted or restricted post) never turns off the whole connection.
+          throw fail('PROVIDER_REJECTED','Threads가 댓글 조회 요청을 거절했어요. 게시물 상태를 확인해 주세요.',502);
+        }
+        return data;
+      }
+      const nextCursor=(result,seen)=>{
+        if(!result?.paging?.next)return null;const next=result.paging?.cursors?.after;
+        if(typeof next!=='string'||!validNextToken(next)||seen.has(next)){limited('cursor-unavailable');warnings.push('다음 Threads 목록을 이어서 불러오지 못했어요.');return null;}
+        seen.add(next);return next;
+      };
+      const account=await api('me',{fields:'id,username'}),registeredHandle=threadsRegisteredHandle(channel);
+      // The id is pinned, and a registered handle (channel.handle or the profile URL) must match /me.username as well.
+      if(!id(account?.id)||account.id!==channel.externalId||registeredHandle&&clean(account.username,120).replace(/^@/,'').toLowerCase()!==registeredHandle)throw fail('ACCOUNT_MISMATCH','연결한 Threads 계정이 SYNK 채널과 달라요.');
+      const accountId=account.id,accountName=clean(account.username,120).toLowerCase();
+      // Budget: the account's own recent replies are read once (replied_to → own reply ids) instead of a replies read
+      // for every comment. It is partial proof (complete:false); social-replies reads the full list right before a send.
+      // GA1: GET /{user-id}/replies refuses hide_status (400 / code 100), so it is never requested on this list.
+      const ownObservedAt=now(),ownIndex=await api(accountId+'/replies',{fields:'id,replied_to,root_post,timestamp',limit:100});
+      if(!Array.isArray(ownIndex?.data)||ownIndex.data.length>100)throw fail('INVALID_RESPONSE','Threads 내 답글 목록을 확인하지 못했어요.',502);
+      // hiddenOwnReplies: own replies this run read as hidden (HIDDEN, COVERED, ...). Unlike a reply merely missing from the
+      // bounded read, an explicitly hidden one is removed from earlier proof, so a hidden answer never counts as answered.
+      // GA3 (R3): the index carries no hide_status, so an indexed own reply is only a candidate (ownCandidates). It becomes
+      // public proof (ownReplies) only after GET /{reply-id}?fields=id,hide_status reads it visible; a hidden one goes to
+      // hiddenOwnReplies. A reply whose status could not be read (budget or refusal) is neither: earlier proof stays as it was.
+      // GA4 (R3): allOwnReplyIds keeps every own reply id the index listed, so a reply still listed is hidden, never deleted.
+      const ownReplies=new Map(),hiddenOwnReplies=new Map(),ownCandidates=new Map(),allOwnReplyIds=new Set(),ownStatus=new Map();
+      // GA3 / GA4 / GA7 / GA8 / GA9 (R5): whether a preview or send stored newer evidence while a read was in flight is decided
+      // by comparing the comment row's evidence snapshot taken right before the request with the one live at save time, never
+      // by wall-clock milliseconds: a write in the same millisecond before the request leaves the snapshot unchanged, one
+      // after the request started changes it. statusSnapshots: own reply id -> its comment's snapshot before GET /{reply-id}.
+      const snapshotOf=row=>{const evidence=row?.externalReplyEvidence;return JSON.stringify([evidence?.observedAt||null,evidence?.replySetHash||null,evidence?.replyCount??null]);};
+      const statusSnapshots=new Map();
+      const markHidden=(parent,replyId)=>{let set=hiddenOwnReplies.get(parent);if(!set)hiddenOwnReplies.set(parent,set=new Set());set.add(replyId);};
+      for(const reply of ownIndex.data){
+        if(!id(reply?.id))continue;allOwnReplyIds.add(reply.id);
+        const parent=id(reply?.replied_to?.id);if(!parent)continue;
+        let list=ownCandidates.get(parent);if(!list)ownCandidates.set(parent,list=[]);if(!list.some(item=>item.id===reply.id))list.push({id:reply.id,at:instant(reply.timestamp)});
+      }
+      if(ownIndex.paging?.next)limited('own-replies-limit');
+      // Reads the hide_status of the indexed own replies to these comments once per run (cached by reply id), within SCAN_REQUESTS.
+      // GA1 (R4): a reply already read in this cycle (checkedStatusIds) is not read again; returns true when the request limit
+      // left a reply unread, so the caller keeps the page instead of finishing it.
+      // GA6 (R4): only an explicit NOT_HUSHED / UNHUSHED is public; a missing hide_status is unknown, never public.
+      async function confirmOwnReplies(parents,checkedStatusIds){
+        let cut=false;
+        for(const parent of parents)for(const reply of ownCandidates.get(parent)||[]){
+          if(!ownStatus.has(reply.id)){
+            if(checkedStatusIds.has(reply.id))continue;
+            if(requests>=SCAN_REQUESTS){limited('own-reply-status-limit');cut=true;continue;}
+            statusSnapshots.set(reply.id,snapshotOf(store.get(ROWS,rowKey(parent))));
+            let detail;try{detail=await api(reply.id,{fields:'id,hide_status'});}
+            catch(error){if(!['PROVIDER_REJECTED','PROVIDER_UNAVAILABLE','INVALID_RESPONSE','PROVIDER_NETWORK'].includes(error.code))throw error;limited('own-reply-status-limit');ownStatus.set(reply.id,'unknown');continue;}
+            const status=detail?.hide_status;
+            ownStatus.set(reply.id,detail?.id!==reply.id||typeof status!=='string'?'unknown':status==='NOT_HUSHED'||status==='UNHUSHED'?'visible':'hidden');
+            if(ownStatus.get(reply.id)==='unknown')limited(detail?.id===reply.id?'own-reply-status-unknown':'own-reply-status-limit');
+          }
+          const status=ownStatus.get(reply.id);
+          if(status==='hidden'){markHidden(parent,reply.id);const list=ownReplies.get(parent);if(list)ownReplies.set(parent,list.filter(item=>item.id!==reply.id));}
+          else if(status==='visible'&&!hiddenOwnReplies.get(parent)?.has(reply.id)){let list=ownReplies.get(parent);if(!list)ownReplies.set(parent,list=[]);if(!list.some(item=>item.id===reply.id))list.push(reply);}
+        }
+        return cut;
+      }
+      const rowKey=externalId=>'threads:'+hash('threads:'+accountId+':'+externalId);
+      const collectors=new Map(),published=new Map();
+      for(const p of store.all('posts'))if(p.channelId===channel.id&&p.source==='api:threads'&&!collectors.has(p.externalId))collectors.set(p.externalId,p);
+      for(const j of store.all('socialPublishJobs'))if(j.channelId===channel.id&&j.status==='published'){const key=comparableUrl(j.publicationUrl);if(!key)continue;if(!published.has(key))published.set(key,[]);published.get(key).push(j);}
+      function normalize(comment,post){
+        if(!id(comment?.id))throw fail('INVALID_RESPONSE','Threads 답글 응답의 ID가 올바르지 않아요.',502);
+        if(comment.root_post?.id!==undefined&&comment.root_post.id!==post.id)throw fail('INVALID_RESPONSE','Threads 답글이 다른 게시물에 연결돼 있어요.',502);
+        // An image-only reply has no text: it is kept with empty text instead of failing the scan.
+        const body=typeof comment.text==='string'?comment.text:'',repliedTo=id(comment.replied_to?.id);
+        const own=comment.is_reply_owned_by_me===true||Boolean(accountName)&&clean(comment.username).toLowerCase()===accountName;
+        return {externalId:comment.id,authorExternalId:own?accountId:null,isOwnComment:own,nativePostId:post.id,parentExternalId:repliedTo&&repliedTo!==post.id?repliedTo:null,author:clean(comment.username,120),text:clean(body,10000),remoteCreatedAt:instant(comment.timestamp),url:sourceUrl(comment.permalink||post.permalink,'threads'),contentTruncated:body.length>10000,hidden:!threadsVisible(comment.hide_status)};
+      }
+      // Own replies seen in the one /me/replies read become partial evidence on the comment they answer. Earlier proof of
+      // the same account and connection version is kept: an own reply missing from that bounded read is not deleted.
+      // An own reply read as hidden in this run (hiddenOwnReplies) is removed from the earlier proof; when no visible own reply
+      // is left the evidence is cleared, so the comment is no longer counted as answered.
+      // GA4: has_replies false means Threads says the comment has no reply at all, so earlier proof is cleared at once.
+      // GA2 / GA6 (R3): unless a preview or send stored newer evidence after this read started (list snapshot), which a late
+      // has_replies false never overwrites, and an evidence that already shows no reply is left as it is (no revision bump).
+      // R5: "newer" means the row's evidence snapshot changed after the request started (listSnapshot: before GET
+      // /{post-id}/replies; statusSnapshots: before GET /{reply-id}), whatever the millisecond.
+      // GA2 (R4) / GA3 / GA7 (R5): a hidden status never removes proof a preview or send stored after that hidden status was
+      // requested; proof stored before GET /{reply-id} started is older than the HIDDEN answer and is removed.
+      function evidenceFor(item,old,{hasReplies=null,listSnapshot=null}={}){
+        const top=!item.parentExternalId&&!item.isOwnComment,prior=old?.externalReplyEvidence,nowSnapshot=snapshotOf(old);
+        const newerPrior=listSnapshot!=null&&listSnapshot!==nowSnapshot;
+        if(top&&hasReplies===false){
+          if(newerPrior)return {evidence:prior,proofIds:old?.metaReplyProofIds,changed:false,newer:true};
+          if(!(prior?.replyCount>0)&&!old?.metaReplyProofIds?.length)return {evidence:prior||null,proofIds:old?.metaReplyProofIds,changed:false};
+          return {evidence:null,proofIds:[],changed:true};
+        }
+        const hiddenIds=top?hiddenOwnReplies.get(item.externalId):null,mine=top?(ownReplies.get(item.externalId)||[]).filter(reply=>!hiddenIds?.has(reply.id)):[];
+        const priorIds=[...(Array.isArray(old?.metaReplyProofIds)?old.metaReplyProofIds:[]),...(Array.isArray(prior?.replyIds)?prior.replyIds:[]),...(prior?.latestReplyExternalId?[prior.latestReplyExternalId]:[])];
+        const hiddenHit=Boolean(hiddenIds?.size)&&priorIds.some(value=>hiddenIds.has(value));
+        if(!mine.length&&!hiddenHit)return {evidence:prior||null,proofIds:old?.metaReplyProofIds};
+        const priorBound=prior?.source==='threads-read'&&prior.sourceAccountId===accountId&&prior.connectionVersion===(channel.connectionVersion||0),known=new Map();
+        if(hiddenHit&&priorBound){
+          // Each hidden id that hits the proof is compared with the snapshot taken before its own GET /{reply-id}; one read
+          // hidden from the comment list page itself (no status read) is compared with the list snapshot.
+          const hiddenNewer=priorIds.filter(value=>hiddenIds.has(value)).some(value=>statusSnapshots.has(value)?statusSnapshots.get(value)!==nowSnapshot:newerPrior);
+          if(hiddenNewer)return {evidence:prior,proofIds:old?.metaReplyProofIds,changed:false};
+        }
+        // Proof from another account or connection version is never carried over (observedReply ignores it anyway).
+        if(priorBound){for(const value of (Array.isArray(old?.metaReplyProofIds)?old.metaReplyProofIds:prior?.replyIds||[]))if(id(value))known.set(value,null);if(id(prior?.latestReplyExternalId))known.set(prior.latestReplyExternalId,prior.latestReplyAt||null);}
+        if(hiddenIds)for(const value of hiddenIds)known.delete(value);
+        for(const reply of mine)known.set(reply.id,reply.at);
+        if(!known.size)return {evidence:null,proofIds:[],changed:true};
+        const replyIds=[...known.keys()].sort(),latest=[...known].map(([externalId,at])=>({externalId,at})).sort((a,b)=>(b.at||'').localeCompare(a.at||'')||b.externalId.localeCompare(a.externalId))[0];
+        const next={source:'threads-read',method:'threads-own-replies',connectionVersion:channel.connectionVersion||0,sourceAccountId:accountId,replyIds:replyIds.slice(0,20),replyCount:replyIds.length,replySetHash:hash(JSON.stringify(replyIds)),latestReplyExternalId:latest.externalId,latestReplyAt:latest.at||null,observedAt:ownObservedAt,complete:false};
+        if(priorBound&&['replySetHash','latestReplyAt','latestReplyExternalId'].every(key=>prior[key]===next[key]))return {evidence:prior,proofIds:old.metaReplyProofIds};
+        return {evidence:next,proofIds:replyIds,changed:true};
+      }
+      function save(item,post,at,{hasReplies=null,listSnapshot=null}={}){
+        const key=rowKey(item.externalId),old=store.get(ROWS,key);
+        if(old&&old.channelId!==channel.id)throw fail('DUPLICATE_ACCOUNT','같은 SNS 댓글이 다른 채널에 연결돼 있어요.');
+        const matches=published.get(comparableUrl(post.permalink))||[],collector=collectors.get(item.nativePostId),postId=old?.postId||(matches.length===1?matches[0].postId:'');
+        const {evidence,proofIds,changed,newer}=evidenceFor(item,old,{hasReplies,listSnapshot});
+        // The own reply rows saved under a comment that now has no replies are no longer confirmed. GA3 / GA7 (R4): a reply
+        // still in this account's replies index is hidden (not deleted); one missing from it keeps its deleted flag, since
+        // has_replies false only says this account sees no reply. Newer evidence saved during this read is kept.
+        if(hasReplies===false&&!newer&&!item.parentExternalId&&!item.isOwnComment)for(const child of store.all(ROWS)){
+          if(child.channelId!==channel.id||child.parentExternalId!==item.externalId||!child.metaAccountReply)continue;
+          const next=allOwnReplyIds.has(child.externalId)?{...child.metaAccountReply,confirmed:false,hidden:true,deleted:false}:{...child.metaAccountReply,confirmed:false,deleted:child.metaAccountReply.deleted===true};
+          if(JSON.stringify(next)!==JSON.stringify(child.metaAccountReply))store.put(ROWS,child.id,{...child,metaAccountReply:next,revision:(child.revision||0)+1,updatedAt:at});
+        }
+        const metaAccountReply=item.isOwnComment&&item.parentExternalId?{...(old?.metaAccountReply||{}),source:'threads-read',connectionVersion:channel.connectionVersion||0,confirmed:!item.hidden,hidden:item.hidden,deleted:false}:old?.metaAccountReply||null;
+        const same=old&&!changed&&Object.entries(item).every(([k,v])=>old[k]===v)&&old.postId===postId&&old.collectorPostId===(collector?.id||null)&&JSON.stringify(old.metaAccountReply||null)===JSON.stringify(metaAccountReply);
+        const row={...old,...item,id:key,channelId:channel.id,postId,collectorPostId:collector?.id||null,kind:'comment',source:'api:threads',sourceAccountId:accountId,revision:(old?.revision||0)+(same?0:1),status:old?.status||'open',assigneeId:old?.assigneeId||initial.user.id,replyDraft:old?.replyDraft||'',outboundSent:old?.outboundSent===true,createdBy:old?.createdBy||user.id,createdAt:old?.createdAt||at,updatedAt:same?old.updatedAt:at,importedAt:old?.importedAt||at,lastCollectedAt:at,metaAccountReply,externalReplyEvidence:evidence,...(proofIds?{metaReplyProofIds:proofIds}:{})};
+        store.put(ROWS,key,row);if(!old)imported++;else if(!same)updated++;else unchanged++;
+      }
+      // Resume point (state.progress.threads), bound to this account, connection version and settings version. A run cut
+      // by maxComments or the request limit saves exactly where it stopped: the post being read (resumePostId and its next
+      // replies cursor), the posts already finished in this cycle (skipPostIds) and the cursor of the posts page they are
+      // on (nextPostCursor). The next run continues there, so a second recent post is never starved by the first one's
+      // comments. A cycle that reaches maxPosts or the end of the list, or a rejected cursor, clears the resume point and
+      // the next run reads the newest posts again.
+      const bindingOf={accountId,connectionVersion:channel.connectionVersion||0,settingsVersion:state.version};
+      const savedCycle=state.progress?.threads,cursorOk=value=>value==null||typeof value==='string'&&validNextToken(value);
+      const resumable=savedCycle&&typeof savedCycle==='object'&&savedCycle.accountId===bindingOf.accountId&&savedCycle.connectionVersion===bindingOf.connectionVersion&&savedCycle.settingsVersion===bindingOf.settingsVersion&&cursorOk(savedCycle.nextPostCursor)&&cursorOk(savedCycle.resumeReplyCursor)&&Array.isArray(savedCycle.skipPostIds)&&savedCycle.skipPostIds.length<=25&&savedCycle.skipPostIds.every(value=>id(value))&&(savedCycle.resumePostId==null||id(savedCycle.resumePostId));
+      // GA1 (R4): checkedReplyStatusIds are the own replies whose hide_status this cycle already read (at most 500). A page held
+      // by the request limit is read again next run without reading those again, so the reply after them is reached.
+      const savedChecked=resumable&&Array.isArray(savedCycle.checkedReplyStatusIds)?savedCycle.checkedReplyStatusIds.filter(value=>id(value)).slice(-500):[];
+      const cycle={pageAfter:resumable?savedCycle.nextPostCursor||null:null,done:new Set(resumable?savedCycle.skipPostIds:[]),current:null,startedAt:resumable&&instant(savedCycle.cycleStartedAt)||now(),checked:new Set(savedChecked)};
+      let resetCycle=false,cycleComplete=false;
+      const cycleValue=()=>({...bindingOf,nextPostCursor:cycle.pageAfter||null,skipPostIds:[...cycle.done].slice(-25),resumePostId:cycle.current?.id||null,resumePostPermalink:cycle.current?.permalink||null,resumeReplyCursor:cycle.current?.replyCursor||null,cycleStartedAt:cycle.startedAt,checkedReplyStatusIds:[...cycle.checked].slice(-500)});
+      // Runs inside a transaction (after check()).
+      function persistCycle(value=cycleValue()){const current=store.get(SETTINGS,channel.id);store.put(SETTINGS,channel.id,{...current,progress:{...(current?.progress||{}),threads:value}});}
+      let comments=0;
+      // Returns true when the post was read to its end (or skipped), false when a limit stopped it.
+      async function readPost(post,startAfter=null){
+        const cursors=new Set();let after=startAfter||undefined;if(after)cursors.add(after);
+        cycle.current={id:post.id,permalink:post.permalink||null,replyCursor:after||null};
+        const finishPost=()=>{cycle.done.add(post.id);cycle.current=null;};
+        while(true){
+          if(comments>=maxComments){limited('recent-comment-limit');return false;}
+          if(requests>=SCAN_REQUESTS){limited('recent-request-limit');return false;}
+          // R5: evidence snapshots of this post's stored comments right before the list request (a comment not stored yet
+          // has the empty snapshot).
+          const listSnapshots=new Map();for(const row of store.all(ROWS))if(row.channelId===channel.id&&row.nativePostId===post.id&&!row.parentExternalId)listSnapshots.set(row.externalId,snapshotOf(row));
+          let result;
+          try{result=await api(post.id+'/replies',{fields:'id,text,username,timestamp,permalink,is_reply,is_reply_owned_by_me,hide_status,replied_to,root_post,has_replies',limit:Math.min(50,maxComments-comments),after});}
+          catch(error){
+            if(error.code==='CURSOR_REJECTED'){limited('cursor-expired');warnings.push('Threads 답글 목록의 이어 읽기 위치가 만료돼 다음 확인에서 최근 게시물부터 다시 읽어요.');resetCycle=true;finishPost();return true;}
+            // GA5: a temporary 5xx keeps the saved resume point (post and replies cursor): the next run continues there.
+            if(error.code==='PROVIDER_UNAVAILABLE'){limited('provider-unavailable');warnings.push('Threads 서버가 일시적으로 응답하지 못해 다음 확인에서 이어서 읽어요.');return false;}
+            if(error.code==='PROVIDER_REJECTED'){limited('post-unavailable');warnings.push('Threads가 일부 게시물의 답글 조회를 거절해 그 게시물은 건너뛰었어요.');finishPost();return true;}
+            throw error;
+          }
+          if(!Array.isArray(result?.data)||result.data.length>50)throw fail('INVALID_RESPONSE','Threads 답글 목록 응답이 올바르지 않아요.',502);
+          const raw=result.data.slice(0,maxComments-comments),items=raw.map(comment=>normalize(comment,post)),trimmed=items.length<result.data.length;
+          // Own replies read as hidden on this page are known before any comment of the page is saved.
+          for(const item of result.data.map(comment=>normalize(comment,post)))if(item.isOwnComment&&item.parentExternalId&&item.hidden)markHidden(item.parentExternalId,item.externalId);
+          // GA3 (R3): the hide_status of indexed own replies to this page's comments is read before any of them is saved.
+          // GA1 (R4): a page whose own reply statuses the request limit cut (statusCut) is saved but kept, like a trimmed page.
+          // GA1 / GA6 (R5): every status read this run (visible, hidden or unknown) joins cycle.checked, so a resumed page never
+          // reads an unknown status again and reaches the reply and post after it.
+          const statusCut=await confirmOwnReplies(items.filter((item,index)=>!item.parentExternalId&&!item.isOwnComment&&raw[index]?.has_replies!==false).map(item=>item.externalId),cycle.checked);
+          // A trimmed page is read again from the same cursor next time (saving is idempotent), never skipped.
+          const next=trimmed||statusCut?null:nextCursor(result,cursors);
+          transaction(()=>{check();const at=now();items.forEach((item,index)=>{save(item,post,at,{hasReplies:typeof raw[index]?.has_replies==='boolean'?raw[index].has_replies:null,listSnapshot:listSnapshots.get(item.externalId)??snapshotOf(null)});comments++;counts.recentComments++;});for(const replyId of ownStatus.keys())cycle.checked.add(replyId);if(trimmed||statusCut)cycle.current.replyCursor=after||null;else if(next)cycle.current.replyCursor=next;else finishPost();persistCycle();});
+          if(trimmed){limited('recent-comment-limit');return false;}
+          if(statusCut)return false;
+          if(!next)return true;
+          after=next;
+        }
+      }
+      const postCursors=new Set();let posts=cycle.done.size,stopped=false;
+      if(resumable&&savedCycle.resumePostId&&!cycle.done.has(savedCycle.resumePostId)){
+        posts++;counts.recentPosts++;
+        if(!await readPost({id:savedCycle.resumePostId,permalink:sourceUrl(savedCycle.resumePostPermalink,'threads')},savedCycle.resumeReplyCursor||null))stopped=true;
+      }
+      let after=cycle.pageAfter||undefined;if(after)postCursors.add(after);
+      scan:while(!stopped&&!resetCycle){
+        if(posts>=maxPosts){cycleComplete=true;break;}
+        if(requests>=SCAN_REQUESTS){limited('recent-request-limit');stopped=true;break;}
+        let page;
+        try{page=await api(accountId+'/threads',{fields:'id,text,timestamp,permalink,username,media_type,is_quote_post',limit:Math.min(25,Math.max(1,maxPosts-posts+cycle.done.size)),after});}
+        catch(error){if(error.code==='CURSOR_REJECTED'){limited('cursor-expired');warnings.push('Threads 게시물 목록의 이어 읽기 위치가 만료돼 다음 확인에서 최근 게시물부터 다시 읽어요.');resetCycle=true;break;}throw error;}
+        if(!Array.isArray(page?.data)||page.data.length>25)throw fail('INVALID_RESPONSE','Threads 게시물 목록 응답이 올바르지 않아요.',502);
+        cycle.pageAfter=after||null;
+        for(const post of page.data){
+          if(!id(post?.id))throw fail('INVALID_RESPONSE','Threads 게시물 ID가 올바르지 않아요.',502);
+          // A repost is someone else's post shown on this profile: its replies are not this account's comments.
+          if(post.media_type==='REPOST_FACADE'||cycle.done.has(post.id))continue;
+          if(posts>=maxPosts){limited('recent-post-limit');cycleComplete=true;break scan;}
+          if(comments>=maxComments){limited('recent-comment-limit');stopped=true;break scan;}
+          posts++;counts.recentPosts++;
+          if(!await readPost({id:post.id,permalink:sourceUrl(post.permalink,'threads')})){stopped=true;break scan;}
+          if(resetCycle)break scan;
+        }
+        if(posts>=maxPosts){if(page.paging?.next)limited('recent-post-limit');cycleComplete=true;break;}
+        const next=nextCursor(page,postCursors);if(!next){cycleComplete=true;break;}
+        after=next;
+        // The finished posts of earlier pages stay in skipPostIds; the page cursor moves on.
+        transaction(()=>{check();cycle.pageAfter=next;persistCycle();});
+      }
+      const pendingCycle=!resetCycle&&!cycleComplete&&stopped;
+      if(pendingCycle)limited('recent-cycle-pending');
+      recentStatus=partial?'limited':'complete';
+      const coverage={scope:'recent',postLimit:maxPosts,commentLimit:maxComments,postsChecked:counts.recentPosts,commentsReceived:counts.recentComments,status:partial?'partial':'scanned',partialReasons:[...partialReasons],recentStatus,requestsUsed:requests,requestsLimit:SCAN_REQUESTS,includesReplies:false,includesMessages:false,completeHistory:false,resumePending:pendingCycle};
+      check();const at=now();transaction(()=>{check();const current=store.get(SETTINGS,channel.id);store.put(SETTINGS,channel.id,{...current,progress:{...(current?.progress||{}),threads:pendingCycle?cycleValue():null},lastSyncedAt:at,lastStatus:coverage.status,lastError:null,lastErrorCode:null,coverage});});
+      return {channelId:channel.id,status:coverage.status,imported,updated,unchanged,coverage,warnings:[...new Set(warnings)],outboundSent:false};
+    }
     try{
       check();store.put(SETTINGS,channel.id,{...store.get(SETTINGS,channel.id),lastAttemptAt:now()});
       const credentials=await (getCredentials?getCredentials(channel):store.secret('channel:'+channel.id));check();const issue=credentialIssue(channel,credentials,now());if(issue)throw fail(issue[0],issue[1]);
       tokenFingerprint=hash(credentials.accessToken);check();
       if(channel.platform==='youtube'){const freshIssue=credentialIssue(channel,credentials,now(),true);if(freshIssue)throw fail(freshIssue[0],freshIssue[1]);return await syncYouTube(credentials);}
+      if(channel.platform==='threads')return await syncThreads(credentials);
       const version=credentials.apiVersion||'v26.0';if(!/^v\d{1,2}\.\d{1,2}$/.test(version))throw fail('INVALID_CONFIG','Meta API 버전 설정을 확인해 주세요.');
       const direct=channel.platform==='instagram'&&credentials.authType==='instagram-login',origin=direct?'https://graph.instagram.com':'https://graph.facebook.com';let token=credentials.accessToken;
       async function api(path,params={}){

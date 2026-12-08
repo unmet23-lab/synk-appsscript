@@ -13,7 +13,7 @@ import {createJsonCompressor,acceptsGzip} from './json-compression.mjs';
 import { createClientAddress, createAttemptLimiter, reserveAttempts, createConcurrencyGuard, publicRequestError } from './request-security.mjs';
 import { normalizeChannelUrl, collectChannel, PLATFORM_CAPABILITIES } from './collectors.mjs';
 import { analyze, companyOverview, analyticsCsv, shiftDate, dateRange, METRICS, metricPoint, compareMetric, metricIndex } from '../analytics.mjs';
-import { providers, createAuthorization, exchangeCode, refreshCredentials, verifyYouTubePublishingConnection, YOUTUBE_COMMENT_SCOPE, YOUTUBE_UPLOAD_SCOPE, YOUTUBE_ANALYTICS_SCOPE, YOUTUBE_READONLY_SCOPE } from './oauth.mjs';
+import { providers, createAuthorization, exchangeCode, refreshCredentials, verifyYouTubePublishingConnection, verifyThreadsConnection, threadsAuthorizationScopes, YOUTUBE_COMMENT_SCOPE, YOUTUBE_UPLOAD_SCOPE, YOUTUBE_ANALYTICS_SCOPE, YOUTUBE_READONLY_SCOPE, THREADS_READ_REPLIES_SCOPE, THREADS_COMMENTS_ONLY_MESSAGE } from './oauth.mjs';
 import {createMetaConnectionService,verifyMetaConnection,hasVerifiedMetaComments,metaCommentScopes} from './meta-connection.mjs';
 import { canReadChannel,canWriteChannel,canManageOwners,visibleMembers,seedOwnership,recordOwnershipChange,ownerAt } from './organization.mjs';
 import { planFailure,shouldCollect,collectionHealth,collectionHours,recentPolicyChannel,recentNextCheckAt,shouldCollectRecent,RECENT_INTERVAL_MINUTES } from './collection-policy.mjs';
@@ -1028,7 +1028,7 @@ export function createCompanyApp(options={}) {
     store.transaction(()=>{const updated={...c,ownerIds:ids,teamId,status:c.status==='collecting'?(hasConnection(c)?'ready':'not-connected'):c.status,lastAttemptAt:c.status==='collecting'?null:c.lastAttemptAt,connectionVersion:(c.connectionVersion||0)+1};recordOwnershipChange(store,c,updated,{actorId:user.id,at:clock(),reason});store.put('channels',c.id,updated);audit(user,'owners',c.id,{beforeOwnerIds:c.ownerIds,afterOwnerIds:ids,beforeTeamId:c.teamId||null,afterTeamId:teamId});});
     return {ok:true,requiresReconnect:false};
   }
-  function providerStates(){return providers(Object.fromEntries(['youtube','instagram','facebook','tiktok'].map(p=>[p,providerConfig(p)]))).map(p=>({...p,label:p.label||p.name,redirectUri:origin+`/api/oauth/${p.id}/callback`,publicApiConfigured:p.id==='youtube'&&!!providerConfig(p.id).apiKey}));}
+  function providerStates(){return providers(Object.fromEntries(['youtube','instagram','facebook','tiktok','threads'].map(p=>[p,providerConfig(p)]))).map(p=>({...p,label:p.label||p.name,redirectUri:origin+`/api/oauth/${p.id}/callback`,publicApiConfigured:p.id==='youtube'&&!!providerConfig(p.id).apiKey}));}
   function rawSession(req){const raw=/\bsynk_company_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];const row=store.readToken(raw,'session');if(!row)return null;const user=store.get('users',row.userId);return user?.active?{...row,user,raw}:null;}
   function session(req){const row=rawSession(req);return row&&synkIdentity.sessionAllowed(row)?row:null;}
   // localOnly(2026-12-04): 기기 알림 배달 차례가 맨 먼저 묻는 확인으로, 이 서버의 기록만 보고 중앙 SYNK ID에는 묻지 않는다. 끝난 로그인
@@ -2691,6 +2691,8 @@ export function createCompanyApp(options={}) {
         if(cm[2]==='archive'){store.put('channels',c.id,{...c,active:input.active===true});}
         if(cm[2]==='connection'){
           admin(user);
+          // A manual token would drop the verified Threads expiry and capabilityVerification, so Threads connects only by OAuth.
+          if(c.platform==='threads')throw httpError('Threads 계정은 수동 토큰이 아니라 Threads OAuth(계정 연결)로만 연결할 수 있어요.',400);
           if(['instagram','facebook'].includes(c.platform))await metaConnections.connect(user,c.id,input,{signal:socialAbort.signal,authorize:()=>{const current=session(req);if(!current||current.hash!==auth.hash)throw httpError('로그인 상태를 다시 확인해 주세요.',401);return current.user;}});
           else{const allowed=['apiKey','accessToken','accountId','apiVersion','refreshToken','authType'];const creds=Object.fromEntries(allowed.filter(k=>input[k]).map(k=>[k,text(input[k],16000)]));if(!creds.accessToken&&!creds.apiKey)throw httpError('토큰이나 키를 넣어 주세요.');store.setSecret('channel:'+c.id,{...creds,connectedBy:user.id,connectedAt:now()});store.put('channels',c.id,{...c,status:'ready',lastError:null,collectionDisabled:false,failureKind:null,failureCode:null,retryCount:0,nextRetryAt:null,requiresReconnect:false,lastFailureAt:null,lastAttemptAt:null,...recentFields({status:'ready',failureKind:null,failureCode:null,retryCount:0,nextRetryAt:null,requiresReconnect:false,lastFailureAt:null,lastAttemptAt:null,lastError:null}),connectionVersion:(c.connectionVersion||0)+1});}
         }
@@ -2732,15 +2734,15 @@ export function createCompanyApp(options={}) {
       // 제작 자리 수 · 손으로 잡은 자리(운영 조각 6-B): 관리자만 · CSRF · 감사 기록(손으로 잡은 자리의 메모는 기록에 남긴다 — 직원만 보는 칸).
       if(path==='/api/settings/pulse-capacity/seats'){const result=pulseCapacity.configureSeats(user,input);audit(user,'pulse-capacity-seats','pulse-capacity',{seats:result.seats});return send(res,200,result);}
       if(path==='/api/settings/pulse-capacity/held'){const before=pulseCapacity.settings(user).held,result=pulseCapacity.configureHeld(user,input);audit(user,'pulse-capacity-held','pulse-capacity',input?.add?{added:result.held.find(item=>!before.some(old=>old.id===item.id))||null}:{removed:before.find(item=>item.id===input?.remove)||null});return send(res,200,result);}
-      if(path==='/api/settings/provider'){admin(user);if(!['youtube','instagram','facebook','tiktok'].includes(input.platform))throw httpError('지원하지 않는 플랫폼이에요.');const cfg=store.secret('provider:'+input.platform)||{};for(const key of ['clientId','clientSecret','apiKey'])if(input[key])cfg[key]=text(input[key],16000);store.setSecret('provider:'+input.platform,cfg);audit(user,'provider-config',input.platform);return send(res,200,{ok:true});}
+      if(path==='/api/settings/provider'){admin(user);if(!['youtube','instagram','facebook','tiktok','threads'].includes(input.platform))throw httpError('지원하지 않는 플랫폼이에요.');const cfg=store.secret('provider:'+input.platform)||{};for(const key of ['clientId','clientSecret','apiKey'])if(input[key])cfg[key]=text(input[key],16000);store.setSecret('provider:'+input.platform,cfg);audit(user,'provider-config',input.platform);return send(res,200,{ok:true});}
       if(path==='/api/import-legacy')return send(res,200,await importLegacy(user));
       throw httpError('요청을 찾을 수 없습니다.',404);
     }
-    const oauth=path.match(/^\/api\/oauth\/(youtube|instagram|facebook|tiktok)\/(start|callback)$/);
+    const oauth=path.match(/^\/api\/oauth\/(youtube|instagram|facebook|tiktok|threads)\/(start|callback)$/);
     if(method==='GET'&&oauth){if(!auth)throw httpError('로그인한 뒤 계정을 연결해 주세요.',401);const platform=oauth[1];
       if(oauth[2]==='start'){
         const c=channelFor(user,url.searchParams.get('channelId'),'connect');if(c.platform!==platform)throw httpError('채널과 다른 플랫폼이에요.');const cfg=providerConfig(platform);if(!cfg.clientId||!cfg.clientSecret)throw httpError('관리자가 플랫폼 연결을 먼저 준비해야 해요.');
-        const meta=['instagram','facebook'].includes(platform),publishing=['instagram','facebook','youtube'].includes(platform)&&url.searchParams.get('publishing')==='1';
+        const meta=['instagram','facebook'].includes(platform),threads=platform==='threads',publishing=['instagram','facebook','youtube','threads'].includes(platform)&&url.searchParams.get('publishing')==='1';
         const previous=connection(c),existingGrantedScopes=previous?.permissionsVerifiedAt&&typeof previous.scope==='string'?previous.scope.split(/[ ,]+/):[],inbox=store.get('socialInboxConnections',c.id);
         // YouTube reads and answers comments with youtube.force-ssl. An upload reconnect keeps force-ssl only when it was
         // already granted (it never adds it on its own), and a comment reconnect keeps an existing youtube.upload grant:
@@ -2753,22 +2755,29 @@ export function createCompanyApp(options={}) {
         // An existing youtube.upload grant is kept by every reconnect, statistics included: the callback then requires it,
         // so a partial Google consent that drops upload can never replace a working upload token.
         const preservePublishing=previousGoogle&&(previousScopes.includes(YOUTUBE_UPLOAD_SCOPE)||existingGrantedScopes.includes(YOUTUBE_UPLOAD_SCOPE));
-        const preserveComments=meta?publishing&&(inbox?.enabled===true||hasVerifiedMetaComments(c,previous)||Boolean(previous?.permissionsVerifiedAt)&&metaCommentScopes(platform,previous.authType).every(scope=>existingGrantedScopes.includes(scope))):previousGoogle&&previousScopes.includes(YOUTUBE_COMMENT_SCOPE);
+        // Threads: a reconnect of a threads-login token that collects comments, or already proved reading replies, asks for
+        // the comment scopes again and the callback must prove threads_read_replies before anything is replaced.
+        const preserveComments=threads?previous?.authType==='threads-login'&&(inbox?.enabled===true||previous.capabilityVerification?.comments?.verifiedRead===true||previousScopes.includes(THREADS_READ_REPLIES_SCOPE)):meta?publishing&&(inbox?.enabled===true||hasVerifiedMetaComments(c,previous)||Boolean(previous?.permissionsVerifiedAt)&&metaCommentScopes(platform,previous.authType).every(scope=>existingGrantedScopes.includes(scope))):previousGoogle&&previousScopes.includes(YOUTUBE_COMMENT_SCOPE);
         // A stored token that already reads YouTube Analytics must keep it (reports.query also needs youtube.readonly);
         // the callback refuses a partial consent without either.
         const preserveAnalytics=previousGoogle&&previousScopes.includes(YOUTUBE_ANALYTICS_SCOPE);
         // A stored youtube.readonly grant (statistics reads) is asked again and required back, like upload and Analytics.
         const preserveReadonly=previousGoogle&&(previousScopes.includes(YOUTUBE_READONLY_SCOPE)||existingGrantedScopes.includes(YOUTUBE_READONLY_SCOPE));
-        const comments=(meta||youtubeCapability)&&(url.searchParams.get('comments')==='1'||preserveComments);
-        const inboxBinding=publishing&&meta||youtube?{enabled:inbox?.enabled===true,version:inbox?.version||null,connectionVersion:inbox?.connectionVersion??null}:null;
-        const state=store.mint('oauth',user.id,{channelId:c.id,sessionHash:hash(auth.raw),platform,comments,publishing,preserveComments,preservePublishing,preserveAnalytics,preserveReadonly,inboxBinding,connectionVersion:c.connectionVersion||0},10);
+        const comments=(meta||youtubeCapability||threads)&&(url.searchParams.get('comments')==='1'||preserveComments);
+        // Threads only connects for comment collection: there is no Threads statistics collector, so a statistics or
+        // publishing-only start is refused here before any state or provider redirect.
+        if(threads&&!comments)throw httpError(THREADS_COMMENTS_ONLY_MESSAGE,400);
+        // The exact scopes asked for are kept in the one-time server state: the callback never reads them from its query.
+        const requestedScopes=threads?threadsAuthorizationScopes({comments,publishing}):null;
+        const inboxBinding=publishing&&meta||youtube||threads?{enabled:inbox?.enabled===true,version:inbox?.version||null,connectionVersion:inbox?.connectionVersion??null}:null;
+        const state=store.mint('oauth',user.id,{channelId:c.id,sessionHash:hash(auth.raw),platform,comments,publishing,preserveComments,preservePublishing,preserveAnalytics,preserveReadonly,requestedScopes,inboxBinding,connectionVersion:c.connectionVersion||0},10);
         const dest=createAuthorization(platform,{...cfg,state,comments,publishing,existingGrantedScopes:[...new Set([...existingGrantedScopes,...(youtube&&preserveComments?[YOUTUBE_COMMENT_SCOPE]:[]),...(preservePublishing?[YOUTUBE_UPLOAD_SCOPE]:[]),...(preserveAnalytics?[YOUTUBE_ANALYTICS_SCOPE,YOUTUBE_READONLY_SCOPE]:[]),...(preserveReadonly?[YOUTUBE_READONLY_SCOPE]:[])])]});res.writeHead(302,{Location:dest,'Referrer-Policy':'no-referrer'});return res.end();
       }
       const state=store.consume(url.searchParams.get('state'),'oauth');if(!state||state.userId!==user.id||state.body.platform!==platform||state.body.sessionHash!==hash(auth.raw))throw httpError('연결 확인 시간이 지났어요. 「계정 연결」을 다시 눌러 주세요.',403);
       try{
         if(url.searchParams.has('error'))throw httpError('계정 연결을 취소했어요.');
         const c=channelFor(user,state.body.channelId,'connect');
-        const cfg=providerConfig(platform),cfgPin=JSON.stringify(cfg),comments=state.body.comments===true,publishing=state.body.publishing===true;if(state.body.connectionVersion!=null&&state.body.connectionVersion!==(c.connectionVersion||0))throw httpError('그사이 계정 연결이 바뀌었어요. 다시 연결해 주세요.',409);
+        const cfg=providerConfig(platform),cfgPin=JSON.stringify(cfg),comments=state.body.comments===true,publishing=state.body.publishing===true;if(platform==='threads'&&!comments&&state.body.preserveComments!==true)throw httpError(THREADS_COMMENTS_ONLY_MESSAGE,400);if(state.body.connectionVersion!=null&&state.body.connectionVersion!==(c.connectionVersion||0))throw httpError('그사이 계정 연결이 바뀌었어요. 다시 연결해 주세요.',409);
         const assertCurrent=()=>{const latest=session(req);if(!latest?.user?.active||latest.hash!==auth.hash)throw httpError('로그인이 풀렸어요. 다시 로그인해 주세요.',401);const live=channelFor(latest.user,c.id,'connect');if(!live.active||(live.connectionVersion||0)!==(c.connectionVersion||0)||JSON.stringify(providerConfig(platform))!==cfgPin)throw httpError('그사이 계정이나 앱 연결이 바뀌었어요. 다시 연결해 주세요.',409);if(state.body.inboxBinding){const inbox=store.get('socialInboxConnections',c.id),binding={enabled:inbox?.enabled===true,version:inbox?.version||null,connectionVersion:inbox?.connectionVersion??null};if(JSON.stringify(binding)!==JSON.stringify(state.body.inboxBinding))throw httpError('그사이 댓글 수집 설정이 바뀌었어요. 설정을 보고 다시 연결해 주세요.',409);}if(stopRequested)throw httpError('서버가 종료 중입니다.',503);};
         assertCurrent();
         let creds=await exchangeCode(platform,{...cfg,code:url.searchParams.get('code')},{fetchImpl:options.oauthFetch});assertCurrent();
@@ -2777,9 +2786,11 @@ export function createCompanyApp(options={}) {
         // Every YouTube reconnect that asked again for an existing grant (force-ssl, upload, yt-analytics + readonly) must
         // get all of them back: a partial Google consent is refused here, before the stored token, channel generation or
         // inbox binding are touched, so a statistics reconnect can never silently break comment collection or uploads.
+        // Threads: the account (/me string id, pinned to channel.externalId) and every read grant are proven by real probes.
+        if(platform==='threads'){verified=await verifyThreadsConnection({channel:c,credentials:creds,requireComments:comments||state.body.preserveComments===true,requirePublishing:publishing,requestedScopes:Array.isArray(state.body.requestedScopes)?state.body.requestedScopes:[],fetchImpl:options.threadsConnectionFetch,clock,signal:socialAbort.signal,authorize:assertCurrent});creds=verified.credentials;}
         const verifyYouTube=platform==='youtube'&&(publishing||comments||state.body.preserveComments===true||state.body.preservePublishing===true||state.body.preserveAnalytics===true||state.body.preserveReadonly===true);
         if(verifyYouTube){verified=await verifyYouTubePublishingConnection({channel:c,credentials:creds,requirePublishing:publishing||state.body.preservePublishing===true,requireComments:comments||state.body.preserveComments===true,requireAnalytics:state.body.preserveAnalytics===true,requireReadonly:state.body.preserveReadonly===true,fetchImpl:options.youtubeConnectionFetch,clock,signal:socialAbort.signal,authorize:assertCurrent});creds=verified.credentials;}
-        const result=comments||publishing?null:await collector(c,{...cfg,...creds});assertCurrent();
+        const result=comments||publishing||platform==='threads'?null:await collector(c,{...cfg,...creds});assertCurrent();
         const externalId=verified?.identity.id||result.channel.externalId;
         const currentAuth=session(req),currentUser=currentAuth?.user;
         if(!currentUser?.active||currentAuth.raw!==auth.raw||currentUser.id!==user.id)throw httpError('로그인이 풀렸어요. 다시 로그인해 주세요.');
@@ -2798,8 +2809,8 @@ export function createCompanyApp(options={}) {
           if(result)saveCollection(live,result,runId,true);
           store.setSecret('channel:'+c.id,{...creds,connectedBy:user.id,connectedAt:clock()});
           store.put('channels',c.id,{...store.get('channels',c.id),externalId,collectionDisabled:false,...((comments||publishing)?COLLECTION_RESET:{}),connectionVersion:(live.connectionVersion||0)+1});
-          if(((platform==='youtube'?verifyYouTube&&String(creds.scope||'').split(/[ ,]+/).includes(YOUTUBE_COMMENT_SCOPE):(publishing&&state.body.preserveComments))&&state.body.inboxBinding?.enabled)&&state.body.inboxBinding.connectionVersion===(c.connectionVersion||0)){
-            const inbox=store.get('socialInboxConnections',c.id),keepRevision=platform==='youtube'&&Number.isSafeInteger(inbox?.progress?.revision)&&inbox.progress.revision>0?{revision:inbox.progress.revision}:null;store.put('socialInboxConnections',c.id,{...inbox,version:randomUUID(),connectionVersion:(live.connectionVersion||0)+1,updatedAt:clock(),progress:keepRevision,lastError:null,lastErrorCode:null});
+          if(((platform==='youtube'?verifyYouTube&&String(creds.scope||'').split(/[ ,]+/).includes(YOUTUBE_COMMENT_SCOPE):platform==='threads'?(comments||state.body.preserveComments===true)&&creds.capabilityVerification?.comments?.verifiedRead===true:(publishing&&state.body.preserveComments))&&state.body.inboxBinding?.enabled)&&state.body.inboxBinding.connectionVersion===(c.connectionVersion||0)){
+            const inbox=store.get('socialInboxConnections',c.id),keepRevision=['youtube','threads'].includes(platform)&&Number.isSafeInteger(inbox?.progress?.revision)&&inbox.progress.revision>0?{revision:inbox.progress.revision}:null;store.put('socialInboxConnections',c.id,{...inbox,version:randomUUID(),connectionVersion:(live.connectionVersion||0)+1,updatedBy:user.id,updatedAt:clock(),progress:keepRevision,lastError:null,lastErrorCode:null});
           }
           audit(user,'oauth-connected',c.id);
         });res.writeHead(302,{Location:'/?connected='+encodeURIComponent(c.id)+(publishing?'&connectionPurpose=publishing':comments?'&connectionPurpose=comments':'')});return res.end();

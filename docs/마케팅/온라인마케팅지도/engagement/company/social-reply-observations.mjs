@@ -4,14 +4,16 @@ const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('h
 const remoteId=value=>typeof value==='string'&&/^\d{1,50}(?:_\d{1,50})?$/.test(value);
 const youtubeId=value=>typeof value==='string'&&/^[A-Za-z0-9._-]{8,120}$/.test(value);
 // Meta evidence keeps numeric Graph ids; YouTube evidence (youtube-read) carries YouTube comment ids.
-const contract=channel=>channel?.platform==='youtube'?{source:'youtube-read',valid:youtubeId}:{source:'meta-read',valid:remoteId};
+// Threads evidence (threads-read) carries numeric Threads media ids and is matched from the account's own replies
+// (/me/replies and is_reply_owned_by_me), since Threads never returns other authors' ids.
+const contract=channel=>channel?.platform==='youtube'?{source:'youtube-read',valid:youtubeId,method:'author-id-match'}:channel?.platform==='threads'?{source:'threads-read',valid:remoteId,method:'threads-own-replies'}:{source:'meta-read',valid:remoteId,method:'author-id-match'};
 export const replySetHash=ids=>digest([...new Set(ids)].sort());
 
 // A remote observation is evidence of a reply, never evidence that SYNK sent it.
 export function observedReply(row,channel){
-  const evidence=row?.externalReplyEvidence,{source,valid}=contract(channel);
+  const evidence=row?.externalReplyEvidence,{source,valid,method}=contract(channel);
   if(!channel||!evidence||row.source!=='api:'+channel.platform||row.parentExternalId||
-    evidence.source!==source||evidence.method!=='author-id-match'||
+    evidence.source!==source||evidence.method!==method||
     evidence.sourceAccountId!==channel.externalId||row.sourceAccountId!==channel.externalId||
     evidence.connectionVersion!==channel.connectionVersion||!Number.isFinite(Date.parse(evidence.observedAt)))return null;
   const ids=Array.isArray(evidence.replyIds)?[...new Set(evidence.replyIds.filter(valid))].sort():[];
