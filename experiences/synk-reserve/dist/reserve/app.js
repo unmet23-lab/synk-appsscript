@@ -120,7 +120,9 @@
     return `/reserve/play/?${q}`;
   }
 
-  const api = { pickLang, fromKey, validEmail, validate, interestRecord, buildBody, buildPayload, shareUrl, playUrl, pageOf, pageLang, copyFor, interestsFor };
+  function visibleInterests() { return C.INTERESTS.filter(o => !o.mainHidden); }
+
+  const api = { pickLang, fromKey, validEmail, validate, interestRecord, visibleInterests, buildBody, buildPayload, shareUrl, playUrl, pageOf, pageLang, copyFor, interestsFor };
   if (typeof document === 'undefined') return api;
 
   /* ───────── 화면 ───────── */
@@ -161,7 +163,7 @@
 
     const picked = new Set($$('input[name="interest"]:checked').map(i => i.value));
     const opts = $('#opt-interest');
-    if (opts) opts.innerHTML = C.INTERESTS.map(o =>
+    if (opts) opts.innerHTML = visibleInterests().map(o =>
       `<label class="rs-chip"><input type="checkbox" name="interest" value="${esc(o.id)}"${picked.has(o.id) ? ' checked' : ''}><span>${keep(o[state.lang])}</span></label>`).join('');
     markChecked();
     showErrors();
