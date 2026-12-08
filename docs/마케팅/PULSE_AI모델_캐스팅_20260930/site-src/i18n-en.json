@@ -1,0 +1,486 @@
+{
+  "lang": "en",
+  "title": "SYNK PULSE Casting Book",
+  "description": "Explore SYNK PULSE's 4 virtual idol groups (16 artists), 5 original characters, and bespoke brand-exclusive production with trained LoRA delivery, character sheets, and 10 interactive commercial perks.",
+  "groups": {
+    "RIVET": {
+      "name": "RIVET",
+      "kind": "4-Member Girl Group",
+      "line": "Seoul rock-street girl crush quartet with unmistakable presence",
+      "why": "A four-member girl group pairing ice-platinum cool leader Karin, mixed-heritage rock diva Rea, jet-black wolf-cut rapper Rui, and curly-haired freckled creator Bonnie. Raw denim, black leather, and silver metal rivets frame four unmistakable contrasts.",
+      "look": "Black leather, raw denim, silver metal rivet accents, and four sharply distinct hairstyles and moods",
+      "cuts": [
+        { "place": "Seoul Rooftop", "label": "35mm afternoon sunlight, denim and leather quartet editorial" },
+        { "place": "Concrete Loft Studio", "label": "Four distinct silhouettes, rock-street crew chemistry" }
+      ]
+    },
+    "NOCTIN": {
+      "name": "NOCTIN",
+      "kind": "4-Member Boy Group",
+      "line": "Four-member high-fashion boy group shaped by midnight air",
+      "why": "A four-member boy group built for luxury editorials and global brand films with deep midnight palettes and crisp tailoring. Classic leader Taehyuk, mixed-heritage visual center Kyle, platinum-crop rapper Jayden, and silver-rimmed producer Doha deliver four distinct silhouettes.",
+      "look": "Deep obsidian and moonlight silver, minimal tailored suiting, and high-fashion leather silhouettes",
+      "cuts": [
+        { "place": "Blue-Hour Marble Colonnade", "label": "Deep sapphire midnight high-fashion quartet editorial" },
+        { "place": "Seoul Night Concrete Studio", "label": "Restrained tailoring, crisp four-member contrast" }
+      ]
+    },
+    "OPALIN": {
+      "name": "OPALIN",
+      "kind": "4-Member Girl Group",
+      "line": "Four radiant hues coming together in clear light",
+      "why": "A fifth-generation young-pop girl group uniting chic bob-cut leader Yunseul, silver-lavender ethereal center Serin, sunlit global vocalist Mia, and twin-braid dancer Soi. Pearl white, ice blue, and subtle opal accents tie four distinct visuals together.",
+      "look": "Pearl white and ice-blue cool street styling, signature opal accents, and four distinct silhouettes",
+      "cuts": [
+        { "place": "Sunlit Studio", "label": "Pearl white and ice blue editorial" },
+        { "place": "Clean Loft", "label": "Four-color young pop chemistry" }
+      ]
+    },
+    "SWELL": {
+      "name": "SWELL",
+      "kind": "4-Member Boy Group",
+      "line": "Youthful pop crew riding bright sunlit energy",
+      "why": "A four-member boy group anchored in swell blue, washed denim, and cream tones with sharp individual identities: sunlit global leader Noah, long-haired visual center Siwoo, playful monolid rapper Jaeyoon, and horn-rimmed producer Yuchan.",
+      "look": "Swell blue and washed denim highlights with four completely distinct silhouettes and hairstyles",
+      "cuts": [
+        { "place": "Coastal Daylight Set", "label": "Washed denim and bright sunlit crew editorial" },
+        { "place": "Urban Studio", "label": "Four distinct youth-pop silhouettes" }
+      ]
+    }
+  },
+  "models": {
+    "F12": {
+      "name": "KARIN",
+      "position": "Leader, Visual, Performer",
+      "tagline": "Ice-platinum high-fashion leader with cool composure",
+      "build": "Tall, linear high-fashion model proportions",
+      "fits": ["Fashion & Jewelry", "Fragrance", "Color Beauty", "Tech & Apps", "Music & Entertainment"],
+      "hair": ["Default, Center-Part Platinum Sleek Long", "Sleek High Ponytail", "Low Chignon Bun"]
+    },
+    "F13": {
+      "name": "REA",
+      "position": "Main Vocal, Center",
+      "tagline": "Bold brows and wild-wave rock diva",
+      "build": "Tall, toned sculptural proportions",
+      "fits": ["Fashion & Accessories", "Beauty & Fragrance", "Music & Entertainment", "Auto & Lifestyle"],
+      "hair": ["Default, Wild Jet-Black Waves", "High Half-Up Ponytail", "Side-Swept Rock Waves"]
+    },
+    "F14": {
+      "name": "RUI",
+      "position": "Main Rapper, Main Dancer",
+      "tagline": "Jet-black wolf-cut street rapper with sharp gaze",
+      "build": "Agile, athletic dancer build",
+      "fits": ["Streetwear", "Sneakers & Sports", "Beverages & Snacks", "Tech & Apps", "Music & Entertainment"],
+      "hair": ["Default, Jet-Black Short Wolf Cut", "Wet Slicked-Back Short Cut", "Black Beanie Short Cut"]
+    },
+    "F15": {
+      "name": "BONNIE",
+      "position": "Youngest, Creator",
+      "tagline": "Curly perm and freckles with bright offbeat charm",
+      "build": "Petite, energetic proportions",
+      "fits": ["Apps & Games", "Beverages & Desserts", "Casual Fashion", "Music & Entertainment", "Audio & Tech"],
+      "hair": ["Default, Hippie Curly Perm", "High Space Buns", "Claw-Clip Half-Up Curls"]
+    },
+    "M11": {
+      "name": "TAEHYUK",
+      "position": "Leader, Main Vocal",
+      "tagline": "Slicked-back high-fashion leader with deep presence",
+      "build": "Tall, structured high-fashion model proportions",
+      "fits": ["Fragrance", "Watches & Jewelry", "Luxury Auto", "Tailored Fashion", "Men's Skincare"],
+      "hair": ["Default, Slicked-Back Wavy Black", "Sleek Comma Fringe", "Textured Short Down Cut"]
+    },
+    "M12": {
+      "name": "KYLE",
+      "position": "Visual Center",
+      "tagline": "Warm hazel eyes and sculpted mixed-heritage visual center",
+      "build": "Lean, elongated runway model build",
+      "fits": ["Fragrance", "Luxury Fashion", "Beauty & Skincare", "Jewelry & Watches", "Hospitality & Travel"],
+      "hair": ["Default, Dark Espresso Parted Waves", "Brushed-Back Editorial", "Natural Airy Wave Perm"]
+    },
+    "M13": {
+      "name": "JAYDEN",
+      "position": "Main Rapper, Performer",
+      "tagline": "Ice-platinum crop and sharp monolid runway performer",
+      "build": "Lean, agile performer build",
+      "fits": ["Luxury Streetwear", "Audio & Tech", "Fashion", "Beauty", "Gaming & Entertainment"],
+      "hair": ["Default, Ice-Platinum Buzz Crop", "Platinum Micro-Bang Crop", "Matte Black Buzz Crop"]
+    },
+    "M14": {
+      "name": "DOHA",
+      "position": "Lead Vocal, Producer",
+      "tagline": "Geek-chic producer with calm gaze behind thin silver frames",
+      "build": "Slim, tailored build",
+      "fits": ["Electronics & Tech", "Finance & IT", "Eyewear & Fashion", "Fragrance", "Music & Entertainment"],
+      "hair": ["Default, Silver Frames & Light Fringe", "No Glasses 7:3 Sleek Part", "Silver Frames & Textured Waves"]
+    },
+    "F08": {
+      "name": "YUNSEUL",
+      "position": "Leader, Lead Vocal",
+      "tagline": "Crisp chin-length bob leader with clear modern poise",
+      "build": "Slim build with delicate shoulders",
+      "fits": ["Beverages & Cafes", "Apps & Telecom", "Travel", "Casual Fashion", "Music & Entertainment"],
+      "hair": ["Default, Chin-Length Blunt Bob", "Tucked-Back Bob", "Small Top Half-Up"]
+    },
+    "F09": {
+      "name": "SERIN",
+      "position": "Visual Center, Vocal",
+      "tagline": "Ethereal silver-lavender opal fairy visual",
+      "build": "Slender, elongated model proportions",
+      "fits": ["Beauty & Skincare", "Fragrance", "Fashion & Jewelry", "Music & Entertainment"],
+      "hair": ["Default, Silver-Lavender Long", "Low Twisted Bun", "One-Shoulder S-Waves"]
+    },
+    "F10": {
+      "name": "MIA",
+      "position": "Main Vocal, Global",
+      "tagline": "Sunlit mixed-heritage young-pop vocalist",
+      "build": "Healthy, athletic slim proportions",
+      "fits": ["Beverages & Desserts", "Travel & Airlines", "Skincare", "Casual Fashion", "Music & Entertainment"],
+      "hair": ["Default, Honey-Brown Waves", "High Ponytail", "Natural Half-Up"]
+    },
+    "F11": {
+      "name": "SOI",
+      "position": "Youngest, Main Dancer",
+      "tagline": "Trendy twin-braid dancer with upbeat street energy",
+      "build": "Petite, agile dancer build",
+      "fits": ["Apps & Games", "Beverages & Desserts", "Dance & Fitness", "Casual Fashion", "Music & Entertainment"],
+      "hair": ["Default, Twin-Braid Long", "High Twin Space Buns", "Sleek Tucked Straight Black"]
+    },
+    "M07": {
+      "name": "NOAH",
+      "position": "Leader, Lead Vocal",
+      "tagline": "Sunlit mixed-heritage youth leader",
+      "build": "Slim, athletic proportions",
+      "fits": ["Coffee & Beverages", "Desserts", "Travel & Airlines", "Casual Fashion", "Men's Grooming"],
+      "hair": ["Default, Ash-Brown Waves", "Open-Forehead Parted Cut", "Soft Curly Perm"]
+    },
+    "M08": {
+      "name": "SIWOO",
+      "position": "Visual Center, Main Vocal",
+      "tagline": "Long-haired visual center with signature under-eye mole",
+      "build": "Tall, balanced editorial build",
+      "fits": ["Beauty & Skincare", "Fragrance", "Fashion", "Cafes & Desserts"],
+      "hair": ["Default, Jet-Black Hush Long Hair", "Half-Up Long Hair", "Slicked-Back Long Hair"]
+    },
+    "M09": {
+      "name": "JAEYOON",
+      "position": "Main Rapper, Performer",
+      "tagline": "Playful monolid rapper with crisp street presence",
+      "build": "Agile dancer build",
+      "fits": ["Sneakers & Streetwear", "Beverages & Snacks", "Sports", "Apps & Games"],
+      "hair": ["Default, Blue-Black Short Shag", "Half-Lifted Leaf Cut", "Clean Down Crop"]
+    },
+    "M10": {
+      "name": "YUCHAN",
+      "position": "Youngest, Producer",
+      "tagline": "Horn-rimmed creative prodigy and music producer",
+      "build": "Light, slim build",
+      "fits": ["Apps & Games", "Beverages & Desserts", "Casual Fashion", "Music & Entertainment", "Tech & Gadgets"],
+      "hair": ["Default, Ash-Brown Textured Cut", "Open-Forehead Comma Cut", "Round Frames Curly Perm"]
+    }
+  },
+  "chars": [
+    { "id": "mongle", "name": "MONGLE", "en": "MONGLE", "src": "img/mongle-studio-169.webp", "video": "video/char-mongle.mp4", "label": "Coral wool-felt character Mongle on a sunlit studio plinth" },
+    { "id": "solio", "name": "SOLIO", "en": "SOLIO", "src": "img/solio-studio-169.webp", "video": "video/char-solio.mp4", "label": "Floating satin-matte black sphere Solio in a sunlit studio" },
+    { "id": "noya", "name": "NOYA", "en": "NOYA", "src": "img/noya-studio-169.webp", "video": "video/char-noya.mp4", "label": "Midnight-indigo velvet cat spirit Noya on a sunlit studio plinth" },
+    { "id": "yuzu", "name": "YUZU", "en": "YUZU", "src": "img/yuzu-studio-169.webp", "video": "video/char-yuzu.mp4", "label": "Warm yuzu ribbed-knit hooded sprite Yuzu on a sunlit studio plinth" },
+    { "id": "bito", "name": "BITO", "en": "BITO", "src": "img/bito-studio-169.webp", "video": "video/char-bito.mp4", "label": "Steel-blue little astronaut character Bito on a sunlit studio plinth" }
+  ],
+  "shotLabels": {
+    "hero": "Hero",
+    "angle-front": "Front",
+    "angle-left": "Left Profile",
+    "angle-right": "Right Profile",
+    "angle-back": "Back",
+    "exp-smile": "Smile",
+    "exp-angry": "Intense",
+    "exp-surprised": "Surprised",
+    "hair-1": "Hair 1",
+    "hair-2": "Hair 2",
+    "hair-3": "Hair 3",
+    "fullbody": "Full Body",
+    "look-1": "Look 1",
+    "look-2": "Look 2",
+    "skin": "Skin Close-Up",
+    "hands": "Hands",
+    "context": "Campaign Scene"
+  },
+  "besTypes": [
+    "Brand-Exclusive Model & Full Campaign",
+    "3D Original IP & Mascot",
+    "Founder & Global Multilingual Twin"
+  ],
+  "besInds": [
+    "Beauty, Fashion & Lifestyle",
+    "Cafes, F&B & Local Brands",
+    "Clinics, Education & Enterprise",
+    "Apps, Tech & E-Commerce"
+  ],
+  "besNotes": {
+    "brand": {
+      "0": "Best match for beauty and fashion brands. We build everything from e-commerce editorials with 100% intact bottle labels to 15-second 3D product CG films.",
+      "1": "Keep real store drinks, desserts, and packaging intact inside exclusive model editorials and seasonal commercial films without studio bookings.",
+      "2": "Unify your homepage, service explainer videos, and paid social creatives under one trustworthy exclusive brand model and dedicated voice.",
+      "3": "Best match for apps and online stores. Pair real product shots and app UI seamlessly with exclusive model editorials and 15-second performance ads."
+    },
+    "mascot": {
+      "0": "Build a standout 3D mascot for pop-ups and packaging, complete with 4-view turnarounds, 9 expressions, physical merch mockups, and moving short-form films.",
+      "1": "Best match for cafes and local brands. From 4-view 3D turnarounds and 9-expression sticker sheets to cups, boxes, and animated 3D Reels in one cohesive IP.",
+      "2": "Turn complex healthcare, education, or B2B offerings into approachable stories with a dedicated 3D mascot IP, stickers, and animated explainers.",
+      "3": "Unify app onboarding, push graphics, product pages, and paid Reels under one commercial 3D mascot with turnaround specs and animated clips."
+    },
+    "founder": {
+      "0": "Publish weekly founder stories and global launch clips in English, Korean, and Japanese without booking a film crew.",
+      "1": "Share new seasonal menus and multilingual guides for international visitors in the owner's real voice and likeness.",
+      "2": "Best match for clinic directors, educators, and B2B founders. Record one 3-minute reference once and produce weekly multilingual explainers and lectures.",
+      "3": "Ship product demos, release briefings, and international investor updates rapidly through your verified founder digital twin."
+    }
+  },
+  "twin": {
+    "founder": {
+      "kr": "Delivers domestic Reels and global buyer briefings in one consistent founder voice.",
+      "en": "From one single script, your founder digital twin delivers natural briefings in Korean, English, and Japanese.",
+      "jp": "Delivers native-sounding Japanese briefings in the founder's own tone without re-shooting."
+    },
+    "model": {
+      "kr": "Unifies domestic and global touchpoints under one unmistakable brand model face and voice.",
+      "en": "One exclusive brand model powers flagship campaigns from Seoul to New York and Tokyo in one voice.",
+      "jp": "Expands seamlessly into Japan campaigns while keeping the exact same face and vocal identity."
+    }
+  },
+  "goods": {
+    "stamp": [["Print Method", "1-Color Monochrome Stamp"], ["Finish", "Foil & Kraft Press"], ["Ready For", "Cup Sleeves & Shipping Boxes"]],
+    "cut": [["Resolution & Color", "300DPI CMYK"], ["Bleed", "3mm Bleed Margin"], ["Cut Path", "Spot Die-Cut Vector Layer"]]
+  },
+  "media": {
+    "meta": {
+      "name": "Meta & Instagram",
+      "pos": "tr",
+      "ratio": "ENDING 9:16",
+      "list": [
+        "Place the minimal AI disclosure badge in the top-right safe margin above Reels captions",
+        "Enable the AI-generated content label in Ads Manager before launch",
+        "Focus ad captions on real usage experience and avoid unverified before/after claims"
+      ],
+      "notice": "The model featured in this campaign and product page is an AI-generated virtual talent. Individual results and experiences may vary."
+    },
+    "youtube": {
+      "name": "YouTube Shorts",
+      "pos": "tl",
+      "ratio": "ENDING 9:16",
+      "list": [
+        "Place the badge in the top-left corner clear of the Shorts subscribe and title overlay",
+        "Select Yes for Altered or Synthetic Content disclosure during upload",
+        "Keep the opening 3-second hook captions inside the central safe zone"
+      ],
+      "notice": "The talent appearing in this video is an AI-generated virtual model produced with full brand authorization."
+    },
+    "amazon": {
+      "name": "Amazon & D2C Store",
+      "pos": "tr",
+      "ratio": "ENDING 1:1",
+      "list": [
+        "Keep the main listing photo pure white-background product only and place model cuts in secondary slots",
+        "Add the clean AI-model disclosure line in A+ content and product page footer",
+        "Remove medical cure or drug-claim wording to prevent listing suppression"
+      ],
+      "notice": "Lifestyle model imagery on this page features an AI-generated brand model. Product packaging and dimensions reflect the actual item."
+    },
+    "tiktok": {
+      "name": "TikTok Ads",
+      "pos": "br",
+      "ratio": "ENDING 9:16",
+      "list": [
+        "Place the disclosure badge clear of the right-side action rail and bottom description area",
+        "Toggle the AI-generated content disclosure setting prior to publishing",
+        "Match sound-on opening hook timing within the first 1.5 seconds"
+      ],
+      "notice": "This advertisement features a brand-exclusive AI virtual model created under commercial license."
+    }
+  },
+  "glb": {
+    "en": {
+      "mk": "AMAZON / US",
+      "lang": "en",
+      "hook": "Your skin, calm in 3 seconds.",
+      "title": "Botanical Calming Serum, Fragrance Free, 24H Hydration for Sensitive Skin, 1.01 fl oz",
+      "usp": [
+        "Fragrance-free and alcohol-free formula crafted for daily sensitive skin care",
+        "Featherlight texture that absorbs in seconds with zero sticky residue",
+        "Made in Korea with a plant-derived soothing complex"
+      ],
+      "memo": "Front-loads core Amazon US search keywords while keeping claims compliant with US cosmetic advertising guidelines.",
+      "audio": "media/voice-model-en.mp3",
+      "sub": "Exclusive model native English voice sample"
+    },
+    "jp": {
+      "mk": "QOO10 / JAPAN",
+      "lang": "ja",
+      "hook": "3秒で、肌がほっとする。",
+      "title": "【韓国コスメ】低刺激 鎮静セラム 無香料 敏感肌 毎日ケア 30ml",
+      "usp": [
+        "無香料、アルコールフリーで敏感肌にもやさしい",
+        "べたつかず、すっとなじむ軽いテクスチャー",
+        "植物由来の鎮静成分で毎日のゆらぎ肌ケア"
+      ],
+      "memo": "Follows Qoo10 Japan search conventions with the 【韓国コスメ】 prefix and softens efficacy phrasing for Japan's PMD Act.",
+      "audio": "media/voice-model-jp.mp3",
+      "sub": "Exclusive model native Japanese voice sample"
+    },
+    "zh": {
+      "mk": "XIAOHONGSHU",
+      "lang": "zh",
+      "hook": "3秒，让肌肤安静下来。",
+      "title": "韩国小众宝藏精华，敏感肌闭眼入，无香精温和舒缓",
+      "usp": [
+        "无香精、无酒精，敏感肌日常也安心",
+        "轻薄水润，一抹就吸收不黏腻",
+        "植物舒缓配方，换季泛红稳稳的"
+      ],
+      "memo": "Tailored to Xiaohongshu review-style note conventions while filtering restricted superlatives under Chinese ad rules. Native Mandarin voiceover is delivered on production.",
+      "audio": "",
+      "sub": ""
+    }
+  },
+  "briefAliases": {
+    "summer drink launch": "음료 신메뉴",
+    "drink": "음료",
+    "beverage": "음료",
+    "coffee": "카페",
+    "cafe": "카페",
+    "luxury fragrance": "하이엔드 향수",
+    "fragrance": "향수",
+    "perfume": "향수",
+    "luxury": "명품",
+    "streetwear": "스트리트 패션",
+    "street": "스트리트",
+    "fashion": "패션",
+    "tech & app": "앱 테크",
+    "tech": "테크",
+    "app": "앱",
+    "beauty": "뷰티",
+    "skincare": "스킨케어",
+    "cosmetic": "뷰티",
+    "global": "글로벌",
+    "travel": "여행",
+    "jewelry": "주얼리",
+    "watch": "시계",
+    "game": "게임",
+    "dessert": "디저트"
+  },
+  "ui": {
+    "voiceLine": "Voices are directed and recorded for each campaign scene and language, and shared for your approval during the sample stage.",
+    "add": "+ Save",
+    "added": "Saved",
+    "addModel": "Save model",
+    "teamAdd": "Save all 4 members",
+    "teamCompare": "Compare in shortlist",
+    "teamInq": "Inquire for this group",
+    "conceptSub": "Creative Direction",
+    "stylingSub": "Stage Styling",
+    "allTitle": "All Artists",
+    "allSub": "Compare real-scale heights",
+    "allLabel": "All",
+    "girlLabel": "Girl Groups",
+    "boyLabel": "Boy Groups",
+    "backTo": "Back to",
+    "inquireModel": "Inquire for this model",
+    "tabPhoto": "Editorial",
+    "tabDigital": "Angles & Expressions",
+    "tabHair": "Hair Options",
+    "tabHeight": "Height Scale",
+    "specHeight": "Height",
+    "specRatio": "Proportion",
+    "specTop": "Top",
+    "specGroup": "Group",
+    "specPos": "Position",
+    "specBuild": "Build",
+    "specBottomShoe": "Bottom / Shoe",
+    "specSkin": "Skin Tone",
+    "specHair": "Hair",
+    "specLip": "Lip",
+    "specFits": "Best For",
+    "specDir": "Direction Notes",
+    "specCode": "Model Code",
+    "hairTitle": "Select Hair Option",
+    "hairSub": "Your chosen hairstyle is automatically included in your comp card and casting inquiry.",
+    "memoLabel": "Direction Notes (Optional)",
+    "memoPh": "Example: Lighter bangs on Hair Option 2",
+    "voiceLabel": "Voice Direction",
+    "luTitle": "Real-Scale Height Comparison",
+    "luSub": "Aligned to the same scale from crown to sole. Click any artist to open their full book.",
+    "luTeam": "Same Group (4)",
+    "luAll": "All Artists (16)",
+    "shotsUnit": "cuts",
+    "viewSpread": "Spread View",
+    "viewGrid": "Contact Sheet",
+    "viewFull": "Full Size",
+    "prev": "Previous",
+    "next": "Next",
+    "close": "Close",
+    "shortlistTitle": "Shortlist",
+    "sharedTitle": "Shared Shortlist",
+    "shortlistSub": "Export selected artists as comp cards, compare them side by side, or send a structured casting inquiry.",
+    "sharedSub": "This is a shared artist lineup. Import it into your own shortlist to edit, or send the inquiry right away.",
+    "sharedEmptyTitle": "Shared lineup unavailable",
+    "sharedEmptyDesc": "The codes in this link are no longer on the active roster. Browse the current lineup below.",
+    "emptyTitle": "Your shortlist is empty",
+    "emptyDesc": "Save any artist from the roster or detail book to export comp cards, compare heights, and generate a ready-to-send inquiry.",
+    "browseRoster": "Browse artists",
+    "browseBespoke": "Explore bespoke production",
+    "viewMyShortlist": "View my shortlist",
+    "takeShare": "Import to my shortlist",
+    "saveSheet": "Save Contact Sheet PNG",
+    "copyShare": "Copy Share Link",
+    "goInq": "Go to inquiry",
+    "modeCards": "Comp Cards",
+    "modeCompare": "Side-by-Side",
+    "cmpShot": "Compare by shot",
+    "detailBook": "Full Book",
+    "savePng": "Save PNG",
+    "remove": "Remove",
+    "inqTitle": "Casting Inquiry",
+    "leadTitle": "Priority Artist",
+    "leadUndecided": "Decide in consultation",
+    "inqForm": "Open Inquiry Form",
+    "inqMail": "Send via Email",
+    "inqCopy": "Copy Inquiry Text",
+    "inqNoteFull": "The inquiry form opens in a new tab with your message pre-filled. Email links connect to hello@synk.im.",
+    "inqNoteLong": "Your inquiry is long for URL pre-fill, so clicking the form button automatically copies the text for easy pasting. Email links connect to hello@synk.im.",
+    "inqDescChar": "Your inquiry for a character collaboration with {name} is ready below. Send it via form or email.",
+    "inqDescBespoke": "Your bespoke exclusive production inquiry is ready below. Send it via form or email for scope and timeline.",
+    "inqDescPicks": "Your casting inquiry has been generated from your saved artists, hair options, and notes.",
+    "inqDescEmpty": "A general casting inquiry template is ready below. Save artists first or reach out directly.",
+    "toastAdded": "Added {name} to your shortlist.",
+    "toastRemoved": "Removed {name} from your shortlist.",
+    "toastTeamAdded": "Added all 4 members of {name} to your shortlist.",
+    "toastCopyFail": "Automatic copy was blocked. Please select and copy the text manually.",
+    "toastShareCopied": "Copied share link.",
+    "toastInqCopied": "Copied inquiry text.",
+    "toastFormCopied": "Copied inquiry text. Paste it into the message field in the form.",
+    "toastMailCopied": "Copied inquiry text. Paste it into your email body.",
+    "toastStickerCopied": "Copied customer message.",
+    "toastNoticeCopied": "Copied disclosure notice.",
+    "toastPngReady": "Preparing {label} PNG...",
+    "copiedBtn": "Copied",
+    "twinPlaying": "Playing voice sample",
+    "twinIdle": "Select a language to listen",
+    "ambPlaying": "Playing response",
+    "ambIdle": "Select a question to preview",
+    "glbPlay": "Listen to voice sample",
+    "glbPlaying": "Playing voice sample",
+    "glbStop": "Stop voice sample",
+    "vidPlay": "Play",
+    "vidPause": "Pause",
+    "checkSuffix": " Pre-Launch 3-Step Checklist",
+    "aiFootnote": "All artists and characters on this page are AI-generated virtual talent.",
+    "briefFound": "Sorted {count} matching artists first for \"{words}\".",
+    "briefFoundOther": "No matches in this filter for \"{words}\". Switch to All to see {total} recommended artists.",
+    "briefNone": "No exact match on the current roster. Build a custom brand-exclusive model in Bespoke Production.",
+    "cardLabel": "Comp Card",
+    "sheetLabel": "Shortlist Sheet",
+    "charLightbox": "Original Characters",
+    "besLightbox": "Bespoke Exclusive Production",
+    "pairLightbox": "Product Label Preservation Comparison",
+    "hello": "Hello, I am reaching out via the SYNK PULSE Casting Book."
+  }
+}

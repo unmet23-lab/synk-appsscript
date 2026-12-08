@@ -84,6 +84,9 @@ main:focus{outline:0}
 .sl-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--surface);color:var(--ink-2);font-size:11.5px;font-weight:500}
 .sl-badge.has{background:var(--berry);color:#fff}
 .hd-cta{min-height:38px;padding:0 16px;font-size:13.5px}
+.hd-lang{display:inline-grid;place-items:center;min-width:38px;min-height:38px;padding:0 10px;border:1px solid var(--hair);border-radius:0;background:transparent;font:500 12px/1 var(--mono);letter-spacing:.06em;color:var(--ink-2);transition:border-color .2s,color .2s,background-color .2s}
+.hd-lang:hover{border-color:var(--ink);color:var(--ink);background:var(--surface)}
+.hd-lang:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-color:var(--ink);color:var(--ink)}
 body[data-view="model"] .hd-cta,body[data-view="pkg"] .hd-cta{background:transparent;color:var(--ink)}
 body[data-view="model"] .hd-cta:hover,body[data-view="pkg"] .hd-cta:hover{background:var(--surface);border-color:var(--ink)}
 
@@ -1079,6 +1082,12 @@ textarea:focus{outline:2px solid var(--ink);outline-offset:0}
   .mb-acts{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .mb-acts .btn{width:100%;padding:0 10px;font-size:13px;min-height:42px}
   .btn{white-space:normal;text-align:center}
+}
+@media (max-width:390px){
+  .hd{gap:8px}
+  .hd-util{gap:8px}
+  .hd-lang{padding:0 6px}
+  .hd-cta{padding:0 10px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important;scroll-behavior:auto!important}

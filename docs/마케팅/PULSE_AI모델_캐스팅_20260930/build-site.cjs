@@ -1,5 +1,5 @@
 // PULSE AI 모델 고르기(캐스팅북)를 만든다. 사용: node build-site.cjs
-// 결과: site/index.html(홈페이지용 전체 문서), site/artifact.html(claude.ai 보기용), site/img, site/video
+// 결과: site/index.html(홈페이지용 전체 문서), site/en/index.html(영문판, 미디어는 /pulse/casting/ 공유), site/artifact.html(claude.ai 보기용), site/img, site/video
 // 원본: roster-v2.json(모델) · catalog.json(고르기 설정·모델별 추가 자료) · 명세서/<코드>_<이름>.json(완성 명세서)
 // 원본 사진(raw/)이 없는 PC에서는 이미 만든 site/img 파일을 그대로 쓴다. 둘 다 없으면 그 컷만 빠진다.
 // 견본 목소리는 11-03부터 사이트에 싣지 않는다(유호님 「둘 다 전부 빼기」 — 실제 광고 목소리는 장면마다 연기로 따로 만들어
@@ -382,7 +382,9 @@ for (const [rel, buf] of Object.entries(homeFiles)) { fs.mkdirSync(path.dirname(
 execFileSync('python', [path.join(here, 'make-og.py'), path.join(out, 'assets/og.jpg'), ...data.models.map((m) => path.join(out, m.hero.l || m.hero.s))], { stdio: 'inherit' });
 const ogToken = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(out, 'assets/og.jpg'))).digest('hex').slice(0, 12);
 const desc = (template.match(/<meta name="description" content="([^"]*)">/) || [])[1] || '';
-const homeMeta = `<link rel="canonical" href="${HOME_URL}">`
+const EN_URL = 'https://synk.im/en/pulse/casting/';
+const hreflang = `<link rel="alternate" hreflang="ko" href="${HOME_URL}"><link rel="alternate" hreflang="en" href="${EN_URL}"><link rel="alternate" hreflang="x-default" href="${HOME_URL}">`;
+const homeMeta = `<link rel="canonical" href="${HOME_URL}">${hreflang}`
   + `<meta property="og:type" content="website"><meta property="og:url" content="${HOME_URL}"><meta property="og:title" content="SYNK PULSE 캐스팅북">`
   + `<meta property="og:description" content="${desc}"><meta property="og:image" content="${HOME_URL}assets/og.jpg?v=${ogToken}">`
   + '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">'
@@ -392,7 +394,8 @@ const homeLic = `\n<!-- Font licenses (assets/fonts)\n${licenses}\n-->`;
 const homeHtml = withData(`<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${homeMeta}${homeHead}${homeLic}</head>\n<body>${homeBody}</body></html>\n`);
 // 공개 페이지라 글 전체에서 만든 도구 이름·작업 자리 경로를 한 번 더 본다(공개 도구·배포 점검도 보지만 빌드에서 먼저 멈춘다)
 // 12-08 유호님 승인: 브랜드 맞춤 전속 제작의 고객사 납품 자산 표기 「LoRA」는 허용하되, 내부 식별자 SYNK-LoRA와 모든 외부 제작 도구명은 차단 유지
-const homeLeak = homeHtml.match(/claude|chat ?gpt|\bgpt|codex|openai|gemini|typecast|타입캐스트|higgsfield|힉스필드|fable|페이블|아르곤|\bargon|comfy|minimax|seedance|\bkling|nano ?banana|지피티|클로드|제미나이|synk-vendor|\.tmp\/|SYNK-LoRA|[A-Z]:[\\/]Users/i);
+const leakOf = (h) => h.match(/claude|chat ?gpt|\bgpt|codex|openai|gemini|typecast|타입캐스트|higgsfield|힉스필드|fable|페이블|아르곤|\bargon|comfy|minimax|seedance|\bkling|nano ?banana|지피티|클로드|제미나이|synk-vendor|\.tmp\/|SYNK-LoRA|[A-Z]:[\\/]Users/i);
+const homeLeak = leakOf(homeHtml);
 if (homeLeak) throw Error('홈페이지판에 만든 도구 이름·작업 경로가 있다: ' + homeLeak[0]);
 // 11-03 모델별 견본 목소리(voice/ · say)는 뺐다 — 모델별 견본 목소리 경로와 단추가 다시 들어가지 않게 멈춘다(맞춤 제작 데모 media/*.mp3 제외)
 const voiceHits = (h) => h.match(/"voice\/[^"]+"|data-act="(?:voice|vsel|say)"|\/api\/say/g) || [];
@@ -400,8 +403,45 @@ const voiceLeft = [...voiceHits(homeHtml), ...voiceHits(fs.readFileSync(path.joi
 if (voiceLeft.length) throw Error('견본 목소리는 11-03에 뺐는데 페이지에 남아 있다: ' + [...new Set(voiceLeft)].slice(0, 5).join(', '));
 // 줄끝은 LF로 — 공개본(synk-policy)이 LF라, Windows 작업본의 CRLF 원고를 그대로 쓰면 다시 올릴 때마다 파일 전체가 바뀐 것으로 잡힌다(10-23 Fable P3)
 fs.writeFileSync(path.join(out, 'index.html'), homeHtml.replace(/\r\n/g, '\n'));
+
+// 영문판(site/en/index.html) — 공개 주소 synk.im/en/pulse/casting/. 영문 카피와 원고는 네온이 쓴 i18n-en.json · template-en.html 그대로(12-07 확정)
+// 화면 자료는 한국어판과 같은 data에 고정 문구표(i18n)만 더 싣고, 그림 · 영상 · 소리 · 글꼴은 /pulse/casting/의 파일을 함께 쓴다.
+// (tests/pulse-casting-browser.test.cjs가 이 묶음을 그대로 읽어 영문판 시험 문서를 만든다 — 끝 표시 줄까지)
+const EN_ASSET = '/pulse/casting/';
+const enAssetPaths = (html) => html.replace(/(?<![\w-])(src|poster|data-src|data-poster|data-video|data-audio|data-a|data-b)="(img|media|video)\//g, `$1="${EN_ASSET}$2/`);
+const enStylePaths = (css) => css.replace(/url\((['"]?)(img|media|video|assets)\//g, `url($1${EN_ASSET}$2/`);
+const enHtmlOpen = `<html lang="en" data-asset-base="${EN_ASSET}">`;
+// 영문판 경로 끝
+const i18nEn = JSON.parse(fs.readFileSync(path.join(here, 'site-src/i18n-en.json'), 'utf8'));
+const templateEn = enAssetPaths(fs.readFileSync(path.join(here, 'site-src/template-en.html'), 'utf8'));
+const enFonts = fontCss(`@font-face{font-family:'SUIT Variable';font-weight:100 900;font-display:swap;src:url(${EN_ASSET}assets/fonts/SUIT-Variable.woff2) format('woff2');}`,
+  (file) => `${EN_ASSET}assets/fonts/${file}`);
+let enPage = templateEn;
+for (const [k, v] of Object.entries({ ...rep, FAVICON: `${EN_ASSET}assets/favicon-32.png`, LOGO: `${EN_ASSET}assets/brand-pulse.webp`, FONTS: enFonts, STYLE: enStylePaths(rep.STYLE), APP: appHome })) if (k !== 'DATA') enPage = enPage.replace(`@@${k}@@`, () => v);
+if (/@@(?!DATA@@)\w+@@/.test(enPage)) throw Error('영문판 원고에 채우지 못한 자리표시가 있다');
+enPage = enPage.replace(/<meta name="claude:[^>]*>\r?\n?/, '');
+const descEn = (templateEn.match(/<meta name="description" content="([^"]*)">/) || [])[1] || i18nEn.description || '';
+const enMeta = `<link rel="canonical" href="${EN_URL}">${hreflang}`
+  + `<meta property="og:type" content="website"><meta property="og:url" content="${EN_URL}"><meta property="og:title" content="SYNK PULSE Casting Book">`
+  + `<meta property="og:description" content="${descEn}"><meta property="og:image" content="${HOME_URL}assets/og.jpg?v=${ogToken}">`
+  + '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">'
+  + `<link rel="preload" href="${EN_ASSET}assets/fonts/SYNKLatin-Regular.woff2" as="font" type="font/woff2" crossorigin>`
+  + `<link rel="preload" href="${EN_ASSET}assets/fonts/NotoSerifKR-300.woff2" as="font" type="font/woff2" crossorigin>\n`;
+const [enHead, enBody] = split(enPage);
+const enData = { ...data, shareBase: EN_URL, i18n: i18nEn };
+const enHomeHtml = withData(`<!doctype html>\n${enHtmlOpen}<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${enMeta}${enHead}${homeLic}</head>\n<body>${enBody}</body></html>\n`, enData);
+const enLeak = leakOf(enHomeHtml);
+if (enLeak) throw Error('영문판에 만든 도구 이름·작업 경로가 있다: ' + enLeak[0]);
+const enVoice = voiceHits(enHomeHtml);
+if (enVoice.length) throw Error('영문판에 견본 목소리가 남아 있다: ' + [...new Set(enVoice)].slice(0, 5).join(', '));
+// site/en/에는 index.html만 둔다(미디어는 /pulse/casting/을 함께 쓴다) — 지난 빌드가 남긴 다른 파일이 있으면 멈춘다
+const enDir = path.join(out, 'en');
+fs.mkdirSync(enDir, { recursive: true });
+const enExtra = fs.readdirSync(enDir).filter((f) => f !== 'index.html');
+if (enExtra.length) throw Error('site/en/에는 index.html만 둔다(미디어 복사 금지): ' + enExtra.join(', '));
+fs.writeFileSync(path.join(enDir, 'index.html'), enHomeHtml.replace(/\r\n/g, '\n'));
 const size = (p) => (fs.statSync(path.join(out, p)).size / 1024 / 1024).toFixed(2) + 'MB';
 console.log('모델', data.models.map((m) => `${m.code} ${m.name} 컷${m.shotCount} 장면${m.scenes.length}${m.loop ? ' 움직임' : ''}${m.spec ? ' 명세서' : ''}`).join(' / '), `· 견본 목소리 ${voiceLeft.length}(11-03 뺌)`);
 if (missing.length) console.log('빠진 것', missing.join(', '));
-console.log('index.html', size('index.html'), '· artifact.html', size('artifact.html'), `· claude.ai 판 파일 ${refs.length}개`);
+console.log('index.html', size('index.html'), '· en/index.html', size('en/index.html'), '· artifact.html', size('artifact.html'), `· claude.ai 판 파일 ${refs.length}개`);
 if (refs.length > 511) console.log('경고: claude.ai 판 파일이 한 판 한도 511개를 넘는다');
