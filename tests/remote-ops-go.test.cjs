@@ -128,13 +128,13 @@ if (mode === 'payload-ok' || mode === 'payload-bad') {
   process.exit(0);
 }
 if (mode === 'flood') {
-  process.stdout.write('A'.repeat(128 * 1024));
-  process.stderr.write('B'.repeat(128 * 1024));
-  process.exit(0);
+  let left = 2;
+  const done = () => { if (--left === 0) process.exit(0); };
+  process.stdout.write('A'.repeat(128 * 1024), done);
+  process.stderr.write('B'.repeat(128 * 1024), done);
 }
 if (mode === 'over-limit') {
-  process.stdout.write('Z'.repeat(64 * 1024));
-  process.exit(0);
+  process.stdout.write('Z'.repeat(64 * 1024), () => process.exit(0));
 }
 if (mode === 'slow') {
   setTimeout(() => { process.stdout.write('late'); process.exit(0); }, 5000);
