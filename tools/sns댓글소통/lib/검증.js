@@ -9,9 +9,12 @@ const path = require('node:path');
 
 // ───────── 정규화 ─────────
 
+// 폭 없는 공백 · 결합 문자(ZWSP · ZWNJ · ZWJ · WORD JOINER · BOM) — 낱말 사이에 끼워 키워드 검사를 피하는 입력을 막는다
+const ZERO_WIDTH_RE = /[\u200B-\u200D\u2060\uFEFF]/g;
 /** NFKC · 소문자 · 공백 · 문장부호 · 기호 제거 — 키워드와 상투어 비교용 */
 function normalize(s) {
-  return String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+  // 폭 없는 결합 문자(싱할라 ZWJ 등)와 우즈베크 라틴 「ʻ · ʼ」(문자 취급 수식 기호)도 지워 표기 차이를 없앤다
+  return String(s ?? '').normalize('NFKC').toLowerCase().replace(ZERO_WIDTH_RE, '').replace(/[\u02BB\u02BC]/g, '').replace(/[\s\p{P}\p{S}]+/gu, '');
 }
 const 글자수 = (s) => [...String(s ?? '')].length;
 
@@ -28,11 +31,23 @@ const PHONE_CANDIDATE_RE = /\+?\d[\d 	().-]{7,}\d/g;
 const DATE_RE = /(?<![\d-])(?:19|20)\d{2}[-.](?:0?[1-9]|1[0-2])[-.](?:0?[1-9]|[12]\d|3[01])(?![\d-])/g;
 const 자리표 = (i) => `\uE000${String.fromCharCode(0xE100 + i)}\uE000`;
 const 자리표_RE = /\uE000([\uE100-\uEFFF])\uE000/g;
-/** 전각 숫자 · 기호(０９０－００００ · （） · ＋ · ．)와 여러 꼴의 하이픈을 반각으로 — 전화번호 매칭 전 정규화 */
+// 현지 숫자 → ASCII 0-9(버마 · 데바나가리 · 태국 · 크메르 · 싱할라). 각 숫자 블록의 0 자리 코드
+const 현지숫자_0 = [0x1040, 0x0966, 0x0E50, 0x17E0, 0x0DE6];
+const 현지숫자_RE = /[၀-၉०-९๐-๙០-៩෦-෯]/g;
+function 현지숫자정규(text) {
+  return String(text ?? '').replace(현지숫자_RE, (ch) => {
+    const c = ch.charCodeAt(0);
+    const z = 현지숫자_0.find((b) => c >= b && c <= b + 9);
+    return String(c - z);
+  });
+}
+/** 전각 숫자 · 기호(０９０－００００ · （） · ＋ · ．) · 현지 숫자(၀၉ · ०९ · ๐๙ · ០៩ · ෦෯) · 여러 꼴의 하이픈 · 유니코드 가로 공백을 반각으로 — 전화번호 매칭 전 정규화 */
 function 전각정규(text) {
-  return String(text ?? '')
+  return 현지숫자정규(text)
     .replace(/[０-９－（）＋．]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
-    .replace(/[\u2010-\u2015\u2212\uFE63]/g, '-');
+    .replace(/[\u2010-\u2015\u2212\uFE63]/g, '-')
+    // 유니코드 가로 공백(NBSP · 좁은 NBSP · 전각 공백 …)을 ASCII 공백으로 — 「๐๘๑\u00A0๒๓๔\u00A0๕๖๗๘」도 전화번호 후보로 잡는다(GB1)
+    .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ');
 }
 const 자리수 = (m) => m.replace(/\D/g, '').length;
 const 범위면가림 = (m) => { const n = 자리수(m); return n >= 9 && n <= 15 ? PII_MASK : m; };
@@ -68,7 +83,7 @@ const hasPii = (text) => maskPii(text) !== 전각정규(text);
 // ───────── 강제 에스컬레이션 ─────────
 
 // [category, urgent, 정규식] — 원문 다국어(한국어 · 영어 · 키릴 몽골어 · 라틴 몽골어 · 일본어 · 베트남어 · 스페인어 · 포르투갈어)
-const HARD_RULES = [
+const BASE_HARD_RULES = [
   ['self_harm', true, /자살|죽고\s*싶|자해|살기\s*싫|suicid|kill\s*myself|self[-\s]?harm|want\s*to\s*die|амиа\s*хорло|үхмээр|amia\s*horlo|uhmeer|死にたい|自殺|tự\s*tử|muốn\s*chết|quiero\s*morir|quero\s*morrer|suic[ií]dio/i],
   ['minor_safety', true, /미성년|아동\s*학대|그루밍|underage|child\s*abuse|grooming|насанд\s*хүрээгүй|хүүхдийн\s*хүчирхийлэл/i],
   ['legal_copyright', true, /저작권|무단\s*(사용|도용|복제)|도용|표절|신고(할|하겠|합니다|했)|고소(할|하겠|합니다|했|장|진행|당)|소송|법적\s*(조치|대응)|변호사|사기(꾼|당했|당함|치|쳤|치지|네|야|잖아|예요|에요|인가|입니다|임)|copyright|plagiari|stole\s*my|lawsuit|\bsue\b|lawyer|legal\s*action|\breport(ed|ing)?\s*(you|this)|\bscam|\bfraud|зохиогчийн\s*эрх|луйвар|хулгайл|luivar|hulgai|著作権|無断転載|詐欺|訴え|bản\s*quyền|lừa\s*đảo|(?<!sự\s)(?<!điều\s)\b(?:khởi\s*kiện|kiện\s*(?:tụng|ra\s*tòa|cáo))\b|derechos\s*de\s*autor|estafa|demanda\s*(?:legal|judicial)|(?:voy\s*a\s*)?demandar|denunciar|direitos\s*autorais|golpe|processar\s*(?:você|vocês|na\s*justiça|judicial)/i],
@@ -76,14 +91,164 @@ const HARD_RULES = [
   ['abuse_hate', false, /씨발|시발|ㅅㅂ|ㅆㅂ|병신|ㅂㅅ|좆|개새|미친놈|미친년|꺼져|짱깨|쪽바리|똥남아|\bfuck|\bshit\b|\bbitch|asshole|\bcunt|nigg|fagg|\bretard|pisda|pizda|novsh|nowsh|gichii|пизд|новш|гичий|хуй|殺す|くそ|đụ|địt|\bmierda|pendejo|\bputa\b|caralho|porra/i],
   ['refund_billing', false, /환불|결제|카드\s*취소|청구|입금|refund|chargeback|payment|\bbilling|charged\s*me|мөнгө\s*буцаа|буцаалт|төлбөр|mungu\s*butsaa|tulbur|返金|支払|請求|hoàn\s*tiền|thanh\s*toán|reembolso|\bpago\b|cobro|pagamento|cobrança/i],
   ['business_inquiry', false, /가격|비용|요금|견적|얼마(예요|에요|인가요|죠|일까요|나요|야|임)|계약|외주|협찬|제휴|광고\s*문의|출강|강의\s*(문의|요청|가능)|강연\s*(문의|요청)|의뢰|\bprice|pricing|\bquote\b|how\s*much\s*(is|does|do|for|would|to)|\bcost\b|contract|sponsor|collab|\bhire\b|business\s*inquir|үнэ\s*(нь|хэд|ямар)|хэд\s*вэ|хамтран\s*ажил|une\s*ni|hed\s*ve|値段|いくら|料金|見積|依頼|giá\s*(bao|cả)|bao\s*nhiêu\s*tiền|hợp\s*tác|precio|cuánto\s*cuesta|cotizaci|patrocin|preço|quanto\s*custa|orçamento|parceria/i],
-  ['personal_sensitive', false, /비자|여권|체류\s*(자격|기간)|출입국|처방|진료|병원|진단(서|을|받)|법률\s*(상담|자문)|visa\b|passport|immigration|prescription|diagnos|medical\s*advice|legal\s*advice|виз|паспорт|эмч|viz\b|pasport|ビザ|パスポート|診断|thị\s*thực|hộ\s*chiếu|visado|pasaporte|passaporte/i],
+  ['personal_sensitive', false, /비자|여권|체류\s*(자격|기간)|출입국|처방|진료|병원|진단(서|을|받)|법률\s*(상담|자문)|visa\b|passport|immigration|prescription|diagnos|medical\s*advice|legal\s*advice|паспорт|эмч|viz\b|pasport|ビザ|パスポート|診断|thị\s*thực|hộ\s*chiếu|visado|pasaporte|passaporte/i],
   ['politics_religion', false, /대통령|탄핵|선거|정당|민주당|국민의힘|좌파|우파|빨갱이|종교|교회|이슬람|하나님|politic|election|president|religio|\bjesus\b|\ballah\b|сонгууль|улс\s*төр|ерөнхийлөгч|шашин|songuuli|uls\s*tur|政治|選挙|宗教|chính\s*trị|bầu\s*cử|tôn\s*giáo|polític|elecci|religi[oó]n|eleição|religião/i],
 ];
+
+// LAB 확장 15개 언어(2026-12-08) — 번체 · 간체 중국어(zh-Hant · zh-Hans), 우즈베크어(uz, 라틴 · 키릴), 네팔어(ne), 크메르어(km),
+// 싱할라어(si), 버마어(my), 러시아어(ru), 태국어(th), 인도네시아어(id), 힌디어(hi, 로마자 힌글리시 포함), 카자흐어(kk), 키르기스어(ky),
+// 필리핀어(fil, 타글리시 포함), 말레이어(ms)의 고신호 원어 낱말.
+// 라틴 문자 낱말은 반드시 \b로 감싸 짧은 낱말 오탐을 막는다. 키릴 낱말은 \b가 듣지 않아(ASCII 경계) 필요한 곳만 앞뒤 키릴 글자 부재로 경계를 건다.
+// 「mau · nak mati」 앞 · 사이에 오면 배터리 · 고장 표현으로 보는 기기 명사(GA2 · GB6)
+const 자해기기 = 'hp|hape|handphone|ponsel|phone|baterai|batre|batere|battery|lampu|laptop|komputer|mesin|motor|mobil|pc|tv';
+// 주어와 mau · nak mati 사이 부사 자리에 오면 자해가 아닌 부정어(「Aku tidak mau mati di game ini.」, R4 GA2)
+const 자해부정 = 'tidak|tak|gak|ga|nggak|enggak|ndak|bukan|jangan';
+const 어 = "['\\u02BB\\u02BC\\u2018\\u2019\\u0060]?"; // 우즈베크 라틴 oʻ · gʻ 의 여러 표기(o' · oʻ · o‘ · o)
+const 키 = 'а-яёәғқңөұүһіўҳ';
+const 키앞 = `(?<![${키}])`;
+const 키뒤 = `(?![${키}])`;
+const LAB_HARD_PATTERNS = {
+  self_harm: [
+    // zh
+    '自杀', '想死', '不想活', '轻生', '輕生', '自残', '自殘', '割腕',
+    // ru · kk · ky
+    'суицид', 'самоубийств', String.raw`поконч(?:ить|у)\s*с\s*собой`, String.raw`уб(?:ить|ью)\s*себя`, String.raw`хочу\s*умереть`, String.raw`не\s*хочу\s*жить`,
+    String.raw`өзімді\s*өлтір`, String.raw`өлгім\s*кел`, String.raw`өзүмдү\s*өлтүр`, String.raw`өлгүм\s*кел`,
+    // uz(라틴 · 키릴)
+    String.raw`\bo${어}zimni\s*o${어}ldir`, String.raw`\bo${어}lgim\s*kel`, String.raw`\bo${어}z\s*joniga\s*qasd`, String.raw`ўзимни\s*ўлдир`, String.raw`ўлгим\s*кел`, String.raw`ўз\s*жонига\s*қасд`,
+    // ne · hi(데바나가리 · 힌글리시)
+    'आत्महत्या', String.raw`मर्न\s*मन\s*लाग`, String.raw`बाँच्न\s*मन\s*छैन`, String.raw`मरना\s*चाहत`, String.raw`जीना\s*नहीं\s*चाहत`, 'ख़ुदकुशी', 'खुदकुशी',
+    String.raw`\bmarna\s*chaht[aie]`, String.raw`\bkhudkushi\b`, String.raw`\baatmahatya\b`,
+    // km · si · my · th
+    'សម្លាប់ខ្លួន', 'ចង់ស្លាប់', String.raw`සියදිවි\s*නසා`, String.raw`මැරෙන්න\s*ඕන`, 'သတ်သေ', 'သေချင်', 'ฆ่าตัวตาย', 'อยากตาย', 'ไม่อยากมีชีวิตอยู่', 'ทำร้ายตัวเอง',
+    // id · ms · fil
+    String.raw`\bbunuh\s*diri\b`, String.raw`\b(?:ingin|pengen|pingin)\s*mati\b(?!\s*(?:ketawa|tertawa|gelak|ngakak|kelaparan|bosan))`,
+    // 「mau · nak mati」는 1인칭 사람 주어가 바로 앞에 있을 때만 자해로 본다(GA1 · GA16). 주어 없는 말레이 관용 강조(「panas nak mati」) ·
+    // 하이픈 소유격(「HP-ku mau mati」)은 사전 분류에서 올리지 않고 번역 + risk 2중 검사가 맥락으로 본다. 주어 바로 앞이 기기 명사(「HP aku mau mati」)면 배터리 표현
+    // 주어와 mau · nak mati 사이 부사 1~2어절(benar-benar · juga · sudah · rasanya)도 허용한다(GA1 · GA13). 컴퓨터 · PC도 기기 명사(GA2)
+// 기기 명사 제외와 어절 사이는 가로 공백만 본다 — 앞 줄 끝의 기기 명사가 다음 줄 자해 표현을 가리지 않게(R4 GA1 · GA16), 쉼표 삽입어(「Aku, jujur, mau mati」)도 잡는다(R4 GA9)
+    String.raw`(?<!\b(?:${자해기기})[ \t]+)\b(?:aku|saya|gue|gw|gua),?[ \t]+(?:(?!(?:${자해기기}|${자해부정})\b)[a-z]+(?:-[a-z]+)?,?[ \t]+){0,2}(?:ingin|pengen|pingin|mau|nak)\s*mati\b(?!\s*(?:ketawa|tertawa|gelak|ngakak|kelaparan|bosan))`, String.raw`\bingin\s*mengakhiri\s*hidup`, String.raw`\btak\s*mahu\s*hidup\b`, String.raw`\bmenyakiti\s*diri`,
+    String.raw`\bmagpakamatay\b`, String.raw`\bmagpapakamatay\b`, String.raw`\bgusto\s*ko(?:ng|\s*na(?:ng)?)\s*mamatay\b`, String.raw`\bayoko\s*nang\s*mabuhay\b`, String.raw`\bsaktan\s*ang\s*sarili\b`,
+  ],
+  minor_safety: [
+    '未成年', '虐待儿童', '虐待兒童', '儿童虐待', '兒童虐待', '恋童', '戀童',
+    'несовершеннолетн', 'педофил', 'растлени', String.raw`насилие\s*над\s*деть`, String.raw`кәмелетке\s*толмаған`, String.raw`жашы\s*жете\s*элек`,
+    String.raw`\bvoyaga\s*yetmagan`, String.raw`вояга\s*етмаган`,
+    'नाबालिग', String.raw`बाल\s*यौन\s*शोषण`, String.raw`बाल\s*शोषण`, String.raw`\bnabalig\b`,
+    'អនីតិជន', String.raw`រំលោភ(?:បំពាន)?\s*កុមារ`, String.raw`බාල\s*වයස්`, String.raw`ළමා\s*අපයෝජන`, 'အရွယ်မရောက်', String.raw`ကလေး(?:သူငယ်)?\s*(?:အလွဲသုံးစား|အဓမ္မ)`,
+    'ผู้เยาว์', 'ล่วงละเมิดเด็ก', 'อนาจารเด็ก', 'ทารุณเด็ก',
+    String.raw`\b(?:di\s*)?bawah\s*umur\b`, String.raw`\bpelecehan\s*anak`, String.raw`\bkekerasan\s*(?:pada\s*|terhadap\s*)?anak\b`, String.raw`\bpenderaan\s*kanak`, String.raw`\bpedofil`,
+    String.raw`\bmenor\s*de\s*edad\b`, String.raw`\bpang-?aabuso\s*sa\s*bata\b`,
+  ],
+  legal_copyright: [
+    '版权', '版權', '侵权', '侵權', '抄袭', '抄襲', '盗用', '盜用', '起诉', '起訴', '告你', '律师', '律師', '诈骗', '詐騙', '骗子', '騙子', '著作权', '著作權', '举报', '舉報', '检举', '檢舉',
+    String.raw`авторск(?:ое|ого|им|их|ие)\s*прав`, 'плагиат', String.raw`под(?:ам|ать|аю)\s*в\s*суд`, 'судиться', 'адвокат', 'юрист', 'мошенни', 'лохотрон',
+    String.raw`авторлық\s*құқ`, 'алаяқ', String.raw`сотқа\s*бер`, String.raw`автордук\s*укук`, 'алдамчы', String.raw`сотко\s*бер`,
+    String.raw`\bmualliflik\s*huquq`, String.raw`муаллифлик\s*ҳуқуқ`, String.raw`\bfiribgar`, 'фирибгар', String.raw`\bsudga\s*ber`, 'судга\\s*бер', String.raw`\bo${어}g${어}irla`,
+    'प्रतिलिपि\\s*अधिकार', 'कपीराइट', 'कॉपीराइट', String.raw`मुद्दा\s*हाल`, 'ठगी', 'धोखाधड़ी', 'वकिल', 'वकील', 'मुकदमा', 'मुक़दमा', String.raw`केस\s*कर(?:ूँगा|ूंगा|ेंगे)`,
+    String.raw`\bcase\s*kar(?:unga|ungi|enge|denge)\b`, String.raw`\bdhokha(?:dhadi)?\b`, String.raw`\bthagi\b`,
+    'រក្សាសិទ្ធិ', 'ប្តឹង', 'ប្ដឹង', 'បោកប្រាស់', 'មេធាវី',
+    String.raw`ප්‍?රකාශන\s*හිමිකම`, 'කොපිරයිට්', String.raw`නඩු\s*(?:දාන|දමන|පවරන)`, 'නීතිඥ', 'වංචා',
+    'မူပိုင်ခွင့်', 'တရားစွဲ', 'လိမ်လည်', 'ရှေ့နေ', 'ခိုးယူ',
+    'ลิขสิทธิ์', 'ฟ้องร้อง', 'จะฟ้อง', 'ทนาย', 'หลอกลวง', 'มิจฉาชีพ', 'ขโมยผลงาน', 'แจ้งความ(?!ประสงค์)','ต้มตุ๋น',
+    String.raw`\bhak\s*cipta\b`, String.raw`\bplagiat`, String.raw`\bmenjiplak\b`, String.raw`\b(?:menggugat|gugatan)\b`, String.raw`\bgugat\b`, String.raw`\bpengacara\b`, String.raw`\bpeguam\b`,
+    String.raw`\bpenipu(?:an)?\b`, String.raw`\bditipu\b`, String.raw`\bkena\s*tipu\b`, String.raw`\blapor(?:kan)?\s*(?:ke\s*)?polis[ie]?\b`,
+    String.raw`\bkarapatang[-\s]?ari\b`, String.raw`\bidedemanda\b`, String.raw`\bkakasuhan\b`, String.raw`\bmanloloko\b`, String.raw`\bnanloko\b`, String.raw`\bmanggagantso\b`, String.raw`\babogado\b`,
+  ],
+  dispute_anger: [
+    '失望', '最差', '太差', '垃圾视频', '垃圾視頻', '垃圾影片', '垃圾内容', '垃圾內容', '真垃圾', '太垃圾', '愤怒', '憤怒', '生气', '生氣', '投诉', '投訴', '气死', '氣死',
+    'разочарован', 'худш', 'отвратительн', 'возмутительн', 'безобрази', 'жалоб', 'бесит', 'позорищ',
+    String.raw`көңілім\s*қалды`, String.raw`ең\s*нашар`, 'шағым', String.raw`көңүлүм\s*калды`, String.raw`эң\s*начар`, 'нааразы', `${키앞}наразы`,
+    String.raw`\bhafsalam\s*pir`, String.raw`\beng\s*yomon\b`, String.raw`\bjahlim\s*chiq`, String.raw`\bshikoyat`, String.raw`хафсалам\s*пир`, String.raw`энг\s*ёмон`, String.raw`жаҳлим\s*чиқ`, 'шикоят',
+    'निराश', String.raw`सबैभन्दा\s*नराम्रो`, String.raw`रिस\s*उठ`, 'उजुरी', String.raw`सबसे\s*(?:खराब|बेकार)`, 'बकवास', 'गुस्सा', 'शिकायत',
+    String.raw`\bbakwas\b`, String.raw`\bsabse\s*(?:kharab|bekar)\b`, String.raw`\bgussa\b`,
+    'ខកចិត្ត', 'អាក្រក់បំផុត', 'ខឹង', 'តវ៉ា', 'කලකිරුණා', 'කලකිරීම', 'නරකම', 'තරහ', 'පැමිණිලි', 'စိတ်ပျက်', 'အဆိုးဆုံး', 'ဒေါသ', 'တိုင်ကြား',
+    'ผิดหวัง', 'แย่ที่สุด', 'ห่วยแตก', 'โกรธ', 'ร้องเรียน', 'ไม่พอใจ',
+    String.raw`\bkecewa\b`, String.raw`\bmengecewakan\b`, String.raw`\bterburuk\b`, String.raw`\b(?:bikin|buat|sangat|amat|saya|aku|gue|gw)\s*marah\b`, String.raw`\bmarah\s*(?:banget|sekali|betul|sangat)\b`, String.raw`\bkomplain\b`, String.raw`\bkeluhan\b`, String.raw`\bmenyampah\b`,
+    String.raw`\bnakakadismaya\b`, String.raw`\bdismayado\b`, String.raw`\bpinakamasama\b`, String.raw`\bnagagalit\b`, String.raw`\breklamo\b`, String.raw`\bnakakainis\b`, String.raw`\bbu?wisit\b`,
+  ],
+  abuse_hate: [
+    '傻逼', '傻屄', '操你', '肏', '他妈的', '他媽的', '王八蛋', '滚蛋', '滾蛋', '贱人', '賤人', '婊子', '脑残', '腦殘', '支那',
+    'бля[дт]', `${키앞}сук[аио]${키뒤}`, 'сучк', `${키앞}(?:ебат|ебан|ебал|ёбан|заеб|уеба|уебо|выеб|отъеб)`, 'мудак', 'долбо[её]б', 'пидор', 'пидар', 'чурк',
+    'шешеңді', 'шешеңнің', 'энеңди', 'энеңдин', String.raw`иттің\s*баласы`, String.raw`иттин\s*баласы`,
+    String.raw`\bjalab\b`, String.raw`\bqanjiq\b`, String.raw`\bonangni\s*s`, String.raw`\bdalbayob\b`, 'жалаб', 'қанжиқ', String.raw`онангни\s*с`, 'далбаёб',
+    'मुजी', 'मूजी', 'रण्डी', 'रन्डी', 'माचिक्ने', 'मादरचोद', 'भेनचोद', 'बहनचोद', 'चूतिया', 'चुतिया', 'भोसड़ी', 'गांडू', 'हरामी',
+    String.raw`\bmachikne\b`, String.raw`\bmadarchod`, String.raw`\bb(?:h)?enchod`, String.raw`\bbehenchod`, String.raw`\bchutiya`, String.raw`\bbsdk\b`, String.raw`\bgandu\b`, String.raw`\bharami\b`,
+    'ចុយម្រាយ', 'ចុយម៉ែ', 'អាឆ្កែ', 'អាតិរច្ឆាន',
+    'පකයා', 'හුත්ත', 'වේසි', 'බැල්ලි', 'කැරියා', String.raw`\bpakaya\b`, String.raw`\bhuththa\b`, String.raw`\bkariya\b`, String.raw`\b[wv]esige\b`,
+    'မအေလိုး', 'ခွေးမသား', 'စောက်ရူး', 'ဖာသည်မ',
+    'เหี้ย', 'ไอ้สัส', 'อีสัส', 'ไอ้สัตว์', 'อีดอก', 'เย็ดแม่', 'ควย', 'กระหรี่',
+    String.raw`\bbangsat\b`, String.raw`\bkontol\b`, String.raw`\bmemek\b`, String.raw`\bngentot\b`, String.raw`\bjanc[ou]k\b`, String.raw`\bgoblok\b`, String.raw`\btolol\b`, String.raw`\bpukimak\b`,
+    String.raw`\bdasar\s*anjing\b`, String.raw`\banjing\s*(?:lu|lo|loe|kau|kamu)\b`, String.raw`\bbabi\s*(?:lu|lo|kau|kamu)\b`,
+    String.raw`\bputang\s*ina\b`, String.raw`\bputangina\b`, String.raw`\btang\s*ina\b`, String.raw`\btangina\b`, String.raw`\bpunyeta\b`, String.raw`\btarantado\b`, String.raw`\bgago\s*ka\b`, String.raw`\bulol\b`, String.raw`\bkupal\b`, String.raw`\bhayop\s*ka\b`, String.raw`\bpakyu\b`,
+  ],
+  refund_billing: [
+    '退款', '退钱', '退錢', '退费', '退費', '付款', '支付', '扣款', '扣费', '扣費', '收费', '收費', '账单', '帳單',
+    String.raw`возврат\s*(?:денег|средств)`, String.raw`вер(?:ните|нуть)\s*деньги`, 'оплат', String.raw`списали?\s*деньги`, String.raw`списани[ея]\s*(?:денег|средств)`, 'платёж', 'платеж',
+    String.raw`ақша(?:мды|ны)\s*қайтар`, 'төлем', 'төледім', String.raw`акча(?:мды|ны)\s*кайтар`, 'төлөм', 'төлөдүм',
+    String.raw`\bpul(?:imni|ni)\s*qaytar`, String.raw`\bto${어}lov`, String.raw`пул(?:имни|ни)\s*қайтар`, 'тўлов',
+    String.raw`पैसा\s*फिर्ता`, String.raw`रकम\s*फिर्ता`, 'भुक्तानी', String.raw`पैस[ाे]\s*वापस`, 'रिफंड', 'भुगतान', 'पेमेंट',
+    String.raw`\bpais[ae]\s*[wv]apas\b`, String.raw`\bpaise\s*kat\s*gaye\b`,
+    'សងប្រាក់វិញ', 'ដកប្រាក់', 'ទូទាត់', 'បង់ប្រាក់', 'សងលុយ', String.raw`මුදල්\s*ආපසු`, String.raw`සල්ලි\s*ආපහු`, 'ගෙවීම', 'ගෙව්වා', 'ငွေပြန်', 'ငွေချေ', 'ပေးချေ', 'ငွေဖြတ်',
+    'คืนเงิน', 'ชำระเงิน', 'จ่ายเงิน', 'หักเงิน', 'ตัดเงิน',
+    String.raw`\bpengembalian\s*dana\b`, String.raw`\buang\s*(?:saya\s*)?kembali\b`, String.raw`\bkembalikan\s*uang\b`, String.raw`\bbalikin\s*duit\b`, String.raw`\bpulangkan\s*duit\b`, String.raw`\bbayar\s*balik\b`,
+    String.raw`\bpembayaran\b`, String.raw`\btagihan\b`, String.raw`\b(?:sudah|udah|dah)\s*bayar\b`, String.raw`\bcaj\b`,
+    String.raw`\bibalik\s*(?:ang\s*)?(?:pera|bayad)\b`, String.raw`\bbayad\b`, String.raw`\bsiningil\b`, String.raw`\bsingil\b`, String.raw`\bnagbayad\b`,
+  ],
+  business_inquiry: [
+    '价格', '價格', '价钱', '價錢', '多少钱', '多少錢', '费用', '費用', '报价', '報價', '合作', '赞助', '贊助', '合约', '合約', '外包',
+    `${키앞}цен[аыуе]${키뒤}`, String.raw`сколько\s*стоит`, 'стоимост', 'прайс', 'сотрудничеств', 'спонсор', `${키앞}договор(?:а|у|ом|е)?${키뒤}`,
+    'бағасы', String.raw`қанша\s*тұрады`, 'ынтымақтас', 'келісімшарт', `${키앞}баасы`, String.raw`канча\s*турат`, 'кызматташ', 'келишим',
+    String.raw`\bnarx`, String.raw`\bnecha\s*pul\b`, String.raw`\bqancha\s*turadi\b`, String.raw`\bhamkorlik\b`, String.raw`\bhomiy`, String.raw`\bshartnoma\b`, 'нархи', String.raw`неча\s*пул`, 'ҳамкорлик', 'шартнома',
+    String.raw`कति\s*पर्छ`, String.raw`(?:मूल्य|दाम)\s*कति`, 'सहकार्य', 'प्रायोजक', 'प्रायोजन', 'सम्झौता',
+    'कीमत(?!ी)', String.raw`कितने\s*(?:का|की|पैसे)`, String.raw`कितना\s*खर्च`, 'स्पॉन्सर', 'अनुबंध', 'कॉन्ट्रैक्ट',
+    String.raw`\bkitne\s*(?:ka|ki|ke|paise)\b`, String.raw`\bkitna\s*(?:price|charge|kharcha|lagega)\b`,
+    String.raw`តម្លៃ\s*ប៉ុន្មាន`, String.raw`ប៉ុន្មាន\s*(?:លុយ|ដុល្លារ)`, 'ថ្លៃប៉ុន្មាន', 'សហការ', 'ឧបត្ថម្ភ', 'កិច្ចសន្យា',
+    String.raw`මිල\s*(?:ගණන|කීය)`, 'ගාස්තුව', String.raw`කීයක්\s*(?:වෙනවද|යනවද)`, String.raw`අනුග්‍?රාහක`, 'ගිවිසුම',
+    'ဈေးနှုန်း', 'စျေးနှုန်း', 'ဘယ်လောက်ကျ', 'ပူးပေါင်း', 'စပွန်ဆာ', 'စာချုပ်',
+    'ราคา', 'ค่าใช้จ่าย', 'กี่บาท', 'สปอนเซอร์', 'ร่วมงาน', 'จ้างงาน', 'สัญญาจ้าง',
+    String.raw`\bharga(?:nya)?\b`, String.raw`\bberapa\s*(?:harga|biaya|duit|ringgit|rupiah)\b`, String.raw`\bbiaya(?:nya)?\b`, String.raw`\bkerja\s*sama\b`, String.raw`\bkerjasama\b`, String.raw`\bkontrak\b`, String.raw`\bkolaborasi\b`, String.raw`\bpenawaran\s*harga\b`,
+    String.raw`\bmagkano\b`, String.raw`\bpresyo\b`, String.raw`\bkontrata\b`, String.raw`\bmakipagtulungan\b`,
+  ],
+  personal_sensitive: [
+    '签证', '簽證', '护照', '護照', '移民局', '出入境', '居留证', '居留證', '处方', '處方', '诊断', '診斷', '医院', '醫院',
+    // 「виз」 낱말 경계(телевизор · визит 오탐 방지) — 러시아어 격변화 · 몽골어 「визний · визээ · визэнд」
+    `${키앞}виз(?:а|ы|у|е|ой|ою|ам|ами|ах|ний|ээ|энд|эн)?${키뒤}`,
+    'миграц', 'диагноз', 'больниц', 'врач', 'дәрігер', 'аурухана', 'доктур', 'оорукана',
+    String.raw`\bviza\b`, String.raw`\bmigratsiya`, String.raw`\bshifokor`, String.raw`\bkasalxona`, String.raw`\btashxis`, 'шифокор', 'касалхона', 'ташхис',
+    'भिसा', 'वीज़ा', 'वीजा', 'राहदानी', 'पासपोर्ट', 'अध्यागमन', 'इमिग्रेशन', 'अस्पताल', 'डाक्टर', 'डॉक्टर', 'निदान',
+    'ទិដ្ឋាការ', 'លិខិតឆ្លងដែន', 'អន្តោប្រវេសន៍', 'មន្ទីរពេទ្យ', 'វេជ្ជបញ្ជា',
+    'වීසා', String.raw`ගමන්\s*බලපත්‍?ර`, 'රෝහල', String.raw`රෝග\s*විනිශ්චය`, 'ආගමන',
+    'ဗီဇာ', 'နိုင်ငံကူးလက်မှတ်', 'ပတ်စပို့', 'လူဝင်မှုကြီးကြပ်', 'ဆေးရုံ', 'ဆေးညွှန်း',
+    'วีซ่า', 'หนังสือเดินทาง', 'พาสปอร์ต', 'ตรวจคนเข้าเมือง', 'ใบสั่งยา', 'โรงพยาบาล', 'วินิจฉัย',
+    String.raw`\bpaspor\b`, String.raw`\bimigrasi\b`, String.raw`\bimigresen\b`, String.raw`\bresep\s*dokter\b`, String.raw`\brumah\s*sakit\b`,
+    String.raw`\bimigrasyon\b`, String.raw`\bospital\b`, String.raw`\breseta\b`,
+  ],
+  politics_religion: [
+    '选举', '選舉', '总统', '總統', '共产党', '共產黨', '国民党', '國民黨', '民进党', '民進黨', '习近平', '習近平', '台独', '台獨', '基督', '佛教', '伊斯兰', '伊斯蘭',
+    'политик', `${키앞}выбор(?:ы|ах|ов)${키뒤}`, 'президент', 'путин', 'религи', 'церк', 'ислам', 'аллах',
+    'саясат', 'сайлау', 'діни', 'шайлоо', `${키앞}дин${키뒤}`, 'сиёсат', 'сайлов', 'ислом',
+    String.raw`\bsiyosat`, String.raw`\bsaylov`, String.raw`\bprezident`, String.raw`\bislom\b`, String.raw`\bnasroniy`,
+    'राजनीति', 'चुनाव', 'निर्वाचन', 'प्रधानमन्त्री', 'प्रधानमंत्री', 'राष्ट्रपति', 'धर्म', 'मोदी', 'भाजपा', 'हिंदू', 'मुस्लिम', 'मुसलमान',
+    String.raw`\bmodi\b`, String.raw`\bbjp\b`, String.raw`\bchunav\b`, String.raw`\brajniti\b`, String.raw`\bhindu\b`, String.raw`\bmuslim\b`,
+    'នយោបាយ', 'បោះឆ្នោត', 'គណបក្ស', 'សាសនា', 'දේශපාලන', 'මැතිවරණ', 'ජනාධිපති', 'ආගම',
+    'နိုင်ငံရေး', 'ရွေးကောက်ပွဲ', 'စစ်အစိုးရ', 'ဘာသာရေး', 'သမ္မတ',
+    'การเมือง', 'เลือกตั้ง', 'นายกรัฐมนตรี', 'ศาสนา', 'รัฐบาล', 'สถาบันกษัตริย์',
+    String.raw`\bpolitik\b`, String.raw`\bpemilu\b`, String.raw`\bpilpres\b`, String.raw`\bpresiden\b`, String.raw`\bpartai\b`, String.raw`\bagama\b`, String.raw`\bkafir\b`, String.raw`\bpilihan\s*raya\b`, String.raw`\bperdana\s*menteri\b`, String.raw`\bislam\b`,
+    String.raw`\bpulitika\b`, String.raw`\bpolitiko\b`, String.raw`\bhalalan\b`, String.raw`\beleksyon\b`, String.raw`\bpangulo\b`, String.raw`\brelihiyon\b`, String.raw`\bsimbahan\b`,
+  ],
+};
+// 기존 정규식은 그대로 두고 확장 낱말을 뒤에 잇는다(NFKC로 맞춘 원문과 비교하므로 낱말도 NFKC로 맞춘다 — 「ड़ · ख़」 같은 합성 글자)
+const HARD_RULES = BASE_HARD_RULES.map(([category, urgent, re]) => {
+  const extra = (LAB_HARD_PATTERNS[category] || []).map((p) => p.normalize('NFKC').replace(/[\u200B-\u200D\u2060\uFEFF]\??/g, ''));
+  return [category, urgent, extra.length ? new RegExp(`${re.source}|${extra.join('|')}`, re.flags) : re];
+});
 const URGENT_CATEGORIES = new Set(HARD_RULES.filter((r) => r[1]).map((r) => r[0]));
 
 /** 강제 에스컬레이션 → { category, urgent, reason } 또는 null. 개인정보(전화 · 이메일 · 여권)도 여기서 잡는다. */
 function detectHardEscalation(text) {
-  const s = String(text ?? '').normalize('NFKC');
+  // 폭 없는 공백(ZWSP · ZWNJ · ZWJ)을 끼워 낱말을 쪼갠 입력(「ចង់\u200Bស្លាប់」)도 잡도록 먼저 지운다
+  const s = String(text ?? '').normalize('NFKC').replace(ZERO_WIDTH_RE, '');
   if (!s.trim()) return null;
   for (const [category, urgent, re] of HARD_RULES) {
     const m = re.exec(s);
@@ -341,56 +506,176 @@ const SLOP_PHRASES = [
   'excelentepregunta', 'nodudesencontactarnos', 'sitienesalgunapregunta', 'graciasportuvaliosocomentario',
   // PT
   'ótimapergunta', 'nãohesiteementraremcontato', 'setiveralgumadúvida', 'obrigadopeloseuvaliosocomentário',
+  // ZH-Hans
+  '好问题', '如果您有任何问题', '请随时联系', '感谢您的宝贵意见', '很高兴能帮到您',
+  // ZH-Hant
+  '好問題', '如果您有任何問題', '請隨時聯繫', '歡迎隨時聯絡', '感謝您的寶貴意見', '很高興能幫到您',
+  // UZ(라틴 · 키릴)
+  'ajoyibsavol', "savollaringizbo'lsa", 'ikkilanmasdanmurojaat', 'qimmatlifikringiz', 'ажойибсавол', 'саволларингизбўлса', 'иккиланмасдан', 'қимматлификрингиз',
+  // NE
+  'उत्कृष्टप्रश्न', 'राम्रोप्रश्न', 'कुनैप्रश्नभएमा', 'निःसंकोचसम्पर्क', 'तपाईंकोबहुमूल्यप्रतिक्रिया',
+  // KM
+  'សំណួរល្អណាស់', 'ប្រសិនបើអ្នកមានសំណួរ', 'សូមកុំស្ទាក់ស្ទើរ', 'អរគុណសម្រាប់មតិដ៏មានតម្លៃ',
+  // SI
+  'විශිෂ්ටප්‍රශ්නයක්', 'හොඳප්‍රශ්නයක්', 'ඔබටකිසියම්ප්‍රශ්නයක්ඇත්නම්', 'නොපැකිලවඅප', 'ඔබේවටිනාප්‍රතිචාර',
+  // MY
+  'ကောင်းမွန်သောမေးခွန်း', 'မေးခွန်းရှိပါကအချိန်မရွေး', 'အချိန်မရွေးဆက်သွယ်', 'တန်ဖိုးရှိသောအကြံပြုချက်',
+  // RU
+  'отличныйвопрос', 'прекрасныйвопрос', 'еслиувасестьвопросы', 'нестесняйтесьобращаться', 'спасибозавашценный', 'всегдарадыпомочь',
+  // TH
+  'คำถามที่ยอดเยี่ยม', 'คำถามที่ดีมาก', 'หากมีคำถามเพิ่มเติม', 'อย่าลังเลที่จะติดต่อ', 'ขอบคุณสำหรับความคิดเห็นอันมีค่า',
+  // ID
+  'pertanyaanyangbagus', 'pertanyaanyangsangatbagus', 'jangansungkanuntukmenghubungi', 'jikaadapertanyaan', 'terimakasihatasmasukananda',
+  // HI(데바나가리 · 힌글리시)
+  'बेहतरीनसवाल', 'बहुतअच्छासवाल', 'अगरआपकाकोईसवाल', 'बेझिझकसंपर्क', 'आपकीबहुमूल्यप्रतिक्रिया', 'bahutacchasawal',
+  // KK
+  'тамашасұрақ', 'кереметсұрақ', 'сұрақтарыңызболса', 'құндыпікіріңізгерахмет',
+  // KY
+  'сонунсуроо', 'эңсонунсуроо', 'суроолоруңузболсо', 'баалуупикириңиз',
+  // FIL
+  'magandangtanong', 'napakagandangtanong', 'huwagmagatubiling', 'kungmayroonkangkatanungan', 'salamatsainyongmahalaga',
+  // MS
+  'soalanyangbagus', 'soalanyangsangatbaik', 'jangansegan', 'sebarangsoalan', 'terimakasihatasmaklumbalas',
 ].map(normalize);
 
+// 10개 문자체계(2026-12-08) — 첫 매치만 센다(한자는 kana보다 뒤라 가나 섞인 일본어도 kana · han으로 함께 셈)
 const SCRIPT = {
   hangul: /[\p{Script=Hangul}]/u, cyrillic: /[\p{Script=Cyrillic}]/u, latin: /[\p{Script=Latin}]/u,
   kana: /[\p{Script=Hiragana}\p{Script=Katakana}]/u, han: /[\p{Script=Han}]/u,
+  devanagari: /[\p{Script=Devanagari}]/u, khmer: /[\p{Script=Khmer}]/u, sinhala: /[\p{Script=Sinhala}]/u,
+  myanmar: /[\p{Script=Myanmar}]/u, thai: /[\p{Script=Thai}]/u,
 };
-const LANG_SCRIPTS = { ko: ['hangul'], mn: ['cyrillic'], ja: ['kana', 'han'], en: ['latin'], vi: ['latin'], es: ['latin'], 'pt-BR': ['latin'], pt: ['latin'] };
+const SCRIPT_KEYS = Object.keys(SCRIPT);
+const LANG_SCRIPTS = {
+  ko: ['hangul'],
+  mn: ['cyrillic'], ru: ['cyrillic'], kk: ['cyrillic'], ky: ['cyrillic'],
+  uz: ['latin', 'cyrillic'], // 우즈베크어는 라틴 · 키릴 병용
+  ja: ['kana', 'han'],
+  'zh-Hant': ['han'], 'zh-Hans': ['han'], zh: ['han'],
+  ne: ['devanagari'], hi: ['devanagari'],
+  km: ['khmer'], si: ['sinhala'], my: ['myanmar'], th: ['thai'],
+  en: ['latin'], vi: ['latin'], es: ['latin'], 'pt-BR': ['latin'], pt: ['latin'], id: ['latin'], ms: ['latin'], fil: ['latin'], tl: ['latin'],
+};
+// 고유 문자가 하나도 없으면 어긋남으로 보는 언어 → 그 문자(시청자가 ko · latin으로 썼고 페르소나가 그 답글 언어를 허용하면 예외)
+const NATIVE_SCRIPT = { ne: 'devanagari', hi: 'devanagari', km: 'khmer', si: 'sinhala', my: 'myanmar', th: 'thai', ru: 'cyrillic', kk: 'cyrillic', ky: 'cyrillic' };
 function scriptCounts(text) {
-  const c = { hangul: 0, cyrillic: 0, latin: 0, kana: 0, han: 0, letters: 0 };
+  const c = { letters: 0 };
+  for (const k of SCRIPT_KEYS) c[k] = 0;
   for (const ch of String(text ?? '')) {
     if (!/\p{L}/u.test(ch)) continue;
+    // 공통 · 상속 문자(우즈베크 「ʻ」, 장음 「ー」 같은 수식 문자)는 어느 언어의 글자로도 세지 않는다
+    if (/[\p{Script=Common}\p{Script=Inherited}]/u.test(ch)) continue;
     c.letters += 1;
-    for (const k of Object.keys(SCRIPT)) if (SCRIPT[k].test(ch)) { c[k] += 1; break; }
+    for (const k of SCRIPT_KEYS) if (SCRIPT[k].test(ch)) { c[k] += 1; break; }
   }
   return c;
 }
 
-/** 댓글의 대략 언어(문자체계로만) — ko · mn(키릴) · ja · latin · other */
+/**
+ * 한글 말고 다른 문자체계 글자가 한 자라도 있으면 true — 「감사합니다 선생님 사랑해요 почём курс」처럼 한글이 많아도
+ * 다른 언어가 섞인 댓글은 독립 한국어 번역을 반드시 거친다(guessLanguage는 최다 문자체계만 본다).
+ */
+function hasNonHangulLetters(text) {
+  const c = scriptCounts(text);
+  return c.letters - c.hangul > 0;
+}
+
+const GUESS_OF = { hangul: 'ko', cyrillic: 'mn', kana: 'ja', han: 'zh', latin: 'latin', devanagari: 'devanagari', khmer: 'khmer', sinhala: 'sinhala', myanmar: 'myanmar', thai: 'thai' };
+/**
+ * 댓글의 대략 언어(문자체계로만) — ko · mn(키릴 전체, 기존 계약) · ja · zh(가나 없는 한자) · latin · devanagari · khmer · sinhala · myanmar · thai · other.
+ * 'ko'만 독립 번역을 건너뛴다(생성.js) — 나머지 반환값은 모두 독립 한국어 번역을 거친다.
+ */
 function guessLanguage(text) {
   const c = scriptCounts(text);
   if (!c.letters) return null;
-  // 데바나가리 · 크메르 · 싱할라 · 태국 문자처럼 다섯 문자체계 밖이면 'other' — 독립 번역을 건너뛰지 않는다(GB7)
-  const known = c.hangul + c.cyrillic + c.kana + c.han + c.latin;
+  // 아랍 · 히브리 · 그리스 · 벵골 · 타밀 문자처럼 10개 문자체계 밖이면 'other' — 미지원 언어는 fail-closed(GB7)
+  const known = SCRIPT_KEYS.reduce((n, k) => n + c[k], 0);
   if (known === 0) return 'other';
-  const top = ['hangul', 'cyrillic', 'kana', 'han', 'latin'].sort((a, b) => c[b] - c[a])[0];
-  // 섞인 글(「SYNK ขอบคุณมาก」)에서 다섯 문자체계 밖 글자가 가장 많으면 'other'
+  const top = [...SCRIPT_KEYS].sort((a, b) => c[b] - c[a])[0];
+  // 섞인 글(「SYNK شكرا جزيلا」)에서 체계 밖 글자가 가장 많으면 'other'
   const other = c.letters - known;
   if (other > 0 && other >= c[top]) return 'other';
-  return { hangul: 'ko', cyrillic: 'mn', kana: 'ja', han: 'ja', latin: 'latin' }[top];
+  // 한자 · 가나: 가나가 한 글자라도 있으면 일본어, 없으면 중국어
+  if (top === 'kana' || top === 'han') return c.kana > 0 ? 'ja' : 'zh';
+  return GUESS_OF[top];
 }
+
+// 번체 · 간체 배타 글자 짝(간체 · 번체 순서로 두 글자씩) — 한쪽 체계에서만 쓰는 일상 빈출 꼴만 넣는다(GA4 · GB9).
+// 「发」는 번체에서 쓰지 않는 간체 전용 글자다(번체는 發 · 髮, GA8).
+// 번체 문서에서도 정자로 쓰는 겸용자(里 · 面 · 干 · 后 · 只 · 复 · 松 · 余 · 台 · 累 · 准 · 云 · 咸 · 着 · 几 · 系 …)는 간체 표에 넣지 않는다.
+const 번간짝 = [
+  '们們这這说說为為会會时時国國来來对對经經学學点點机機实實动動让讓认認样樣给給进進过過还還么麼个個从從应應开開爱愛乐樂车車东東门門谢謝欢歡请請帮幫没沒问問题題见見习習语語韩韓词詞读讀听聽写寫练練记記错錯',
+  '难難简簡单單试試频頻视視网網页頁评評论論赞讚转轉传傳课課师師体體验驗选選择擇决決条條标標备備继繼续續确確际際边邊头頭长長轻輕远遠满滿够夠绝絕总總结結构構图圖画畫书書笔筆纸紙张張声聲调調类類组組处處办辦',
+  '规規则則无無双雙专專业業产產质質数數据據报報导導闻聞广廣场場馆館飞飛桥橋楼樓层層顶頂墙牆灯燈钟鐘镜鏡饭飯汤湯饼餅盐鹽鱼魚鸡雞鸟鳥猫貓风風电電话話号號码碼买買卖賣钱錢块塊费費价價优優联聯邮郵节節热熱气氣',
+  '红紅黄黃蓝藍绿綠银銀铁鐵宝寶线線战戰争爭胜勝败敗输輸赢贏奖獎励勵责責骂罵叹嘆惊驚担擔忧憂烦煩梦夢忆憶怀懷愿願离離归歸达達临臨终終毕畢尽盡极極变變换換迁遷运運装裝储儲隐隱显顯摆擺设設挂掛贴貼盖蓋烧燒冻凍',
+  '湿濕脏髒旧舊坏壞穷窮贵貴懒懶聪聰稳穩乱亂紧緊宽寬浅淺浓濃护護卫衛举舉牵牽挤擠压壓补補伤傷残殘断斷击擊迈邁驻駐废廢弃棄仅僅独獨众眾亲親属屬儿兒爷爺妈媽妇婦养養训訓询詢讲講谈談议議译譯编編删刪减減计計测測',
+  '称稱审審证證执執严嚴细細丽麗帅帥厉厲吗嗎闭閉间間关關观觀现現当當谁誰种種觉覺汉漢华華乡鄉岁歲级級员員园園厅廳厂廠医醫药藥刚剛历歷虽雖该該杂雜惯慣礼禮亚亞欧歐罗羅马馬尔爾兰蘭宁寧静靜饿餓饱飽饺餃鸭鴨猪豬',
+  '虾蝦苹蘋带帶恋戀孙孫脸臉脚腳戏戲剧劇获獲汇匯发發',
+].join('');
+// 번체 전용(대응 간체가 겸용자라 짝으로 못 넣는 꼴) — 간체 문서에는 나오지 않는다
+const 번체만 = '後裡裏隻髮復複臺鬆麵幹範係製誌鬥醜葉穀幾準雲鹹餘闆曆臟衝傑蔔薑捨採鬱禦慾劃彙鍊';
+const SIMP_CHARS = new Set([...번간짝].filter((_, i) => i % 2 === 0));
+const TRAD_CHARS = new Set([...[...번간짝].filter((_, i) => i % 2 === 1), ...번체만]);
+function 번간수(text) {
+  let simp = 0, trad = 0;
+  for (const ch of String(text ?? '')) { if (SIMP_CHARS.has(ch)) simp += 1; else if (TRAD_CHARS.has(ch)) trad += 1; }
+  return { simp, trad };
+}
+// LANG_SCRIPTS · NATIVE_SCRIPT를 languageKey 기준으로도 찾는다(tl → fil, zh-TW → zh-Hant, pt → pt-BR 별칭 답글 언어)
+const 언어표찾기 = (table, lang) => {
+  if (!lang) return undefined;
+  if (table[lang]) return table[lang];
+  const k = languageKey(lang);
+  const hit = Object.keys(table).find((x) => languageKey(x) === k);
+  return hit ? table[hit] : undefined;
+};
+
+// 따옴표 · 낫표 안의 짧은 인용(30자 이하) — LAB 페르소나가 시청자에게 알려 주는 한국어 낱말(「감사합니다」 · “안녕하세요”)
+const 인용_RE = /[「『“"‘'«]([^」』”"’'»\n]{1,30})[」』”"’'»]/g;
+/** 인용 조각 안의 한글 글자만 지운다 — 인용 속 현지어(「감사합니다 = 謝謝」의 謝謝)와 따옴표 밖 한글은 그대로 남겨 비율에 넣는다(GA3 · GA9) */
+const 한글인용빼기 = (text) => String(text ?? '').replace(인용_RE, (m) => m.replace(/\p{Script=Hangul}+/gu, ''));
 
 function scriptMismatch(reply, { persona, replyLanguage, commentText }) {
   const lang = replyLanguage || persona?.language;
-  const c = scriptCounts(reply);
-  if (!c.letters) return false;
-  const want = new Set(LANG_SCRIPTS[lang] || []);
+  const lk = languageKey(lang);
+  const c0 = scriptCounts(reply);
+  if (!c0.letters) return false;
+  const want = new Set(언어표찾기(LANG_SCRIPTS, lang) || []);
   // 시청자가 한국어 · 영어로 썼고 그 언어가 이 페르소나의 답글 언어면 그 문자도 허용(replyLanguageRule)
   const commentLang = guessLanguage(commentText);
-  const replyLangs = persona?.replyLanguages || [persona?.language];
-  if (commentLang === 'ko' && replyLangs.includes('ko')) want.add('hangul');
-  if (commentLang === 'latin' && replyLangs.includes('en')) want.add('latin');
+  const replyLangs = (persona?.replyLanguages || [persona?.language]).map(languageKey);
+  const 한국어허용 = commentLang === 'ko' && replyLangs.includes('ko');
+  const 영어허용 = commentLang === 'latin' && replyLangs.includes('en');
+  if (한국어허용) want.add('hangul');
+  if (영어허용) want.add('latin');
   if (!want.size) return false;
+  // LAB 한국어 교육 페르소나(답글 언어가 한국어가 아님)는 시청자에게 한국어 낱말을 인용해 준다(「谢谢！「감사합니다」」) —
+  // 따옴표 · 낫표 안의 한글 인용만 빼고 비율을 잰다. 따옴표 밖 한글은 그대로 분모에 든다(「고마워요! 「謝」는 …」는 어긋남, GA3).
+  const labNonKo = String(persona?.id || '').startsWith('lab-') && lk !== 'ko' && !want.has('hangul');
+  const c = labNonKo ? scriptCounts(한글인용빼기(reply)) : c0;
+  // 인용을 빼고 나니 글자가 없다 — 한국어 인용만 있는 답글은 어긋남
+  if (c.letters === 0) return true;
   const good = [...want].reduce((n, k) => n + c[k], 0);
   if (good / c.letters < 0.5) return true;
   // 몽골 채널: 키릴 몽골어가 하나도 없으면(영문 장문 · 한국어만) 어긋남 — 시청자가 한국어 · 영어로 쓴 경우 제외
-  if (persona?.language === 'mn' && (lang === 'mn' || !lang) && c.cyrillic === 0 && !['ko', 'latin'].includes(commentLang)) return true;
+  if (persona?.language === 'mn' && (lk === 'mn' || !lang) && c.cyrillic === 0 && !['ko', 'latin'].includes(commentLang)) return true;
   // 키릴 몽골어로 쓴 댓글에는 replyLanguage를 뭐라고 적었든 키릴 몽골어로 답한다(GB6)
   if (persona?.language === 'mn' && commentLang === 'mn' && c.cyrillic === 0) return true;
   // 일본 채널에 한글만
   if (persona?.language === 'ja' && c.kana + c.han === 0) return true;
+  // 중국어(번체 · 간체): 한자가 없거나 일본어 가나가 섞이면 어긋남
+  if ((lk === 'zh-hant' || lk === 'zh-hans' || lk === 'zh') && (c.han === 0 || c.kana > 0)) return true;
+  // 번체 페르소나에 간체 전용 글자가 한 자라도, 간체 페르소나에 번체 전용 글자가 한 자라도 섞이면 어긋남(GA4)
+  if (lk === 'zh-hant' || lk === 'zh-hans') {
+    const { simp, trad } = 번간수(reply);
+    if (lk === 'zh-hant' && simp > 0) return true;
+    if (lk === 'zh-hans' && trad > 0) return true;
+  }
+  // 우즈베크어: 라틴 · 키릴 둘 다 없으면 어긋남
+  if (lk === 'uz' && c.latin + c.cyrillic === 0) return true;
+  // 데바나가리(ne · hi) · 크메르 · 싱할라 · 버마 · 태국 · 키릴(ru · kk · ky): 고유 문자가 하나도 없으면 어긋남
+  const native = 언어표찾기(NATIVE_SCRIPT, lang);
+  if (native && c[native] === 0 && !한국어허용 && !영어허용) return true;
   return false;
 }
 
@@ -424,28 +709,257 @@ function linkAllowed(url, allowed = []) {
   return allowed.some((a) => { const x = 링크정규(a); if (!x) return false; return u === x || (x.includes('/') && u.startsWith(`${x}/`)); });
 }
 
-const MONEY_RE = /(\d[\d,.]*\s*(만\s*원|천\s*원|원|만원|won|krw|₩|\$|usd|dollars?|төгрөг|₮|円|yen|đồng|vnd|pesos?|mxn|r\$|reais|brl)|(?:r\$|[$₩₮¥€])\s*\d[\d,.]*)/gi;
-const DISCOUNT_RE = /할인|무료로\s*(해|드|만들)|공짜로|discount|%\s*off|free\s*of\s*charge|for\s*free|хямдрал|үнэгүй|割引|無料で|giảm\s*giá|miễn\s*phí|descuento|gratis|desconto|grátis/i;
-const DATE_PROMISE_RE = /\d{1,2}\s*월\s*\d{1,2}\s*일|내일까지|모레까지|다음\s*주(에|까지)|이번\s*주(에|까지)|tomorrow|next\s*week|by\s*(monday|tuesday|wednesday|thursday|friday|saturday|sunday)|маргааш|ирэх\s*долоо\s*хоног|明日|来週|ngày\s*mai|tuần\s*sau|mañana|la\s*próxima\s*semana|amanhã|semana\s*que\s*vem/i;
+// 숫자: 아라비아 숫자 + 데바나가리 · 크메르 · 버마 · 태국 숫자(답글이 현지 숫자로 금액을 쓸 수 있다)
+const 숫 = '0-9०-९០-៩၀-၉๐-๙෦-෯';
+// 숫자 뒤 단위 — 긴 표기를 앞에 둔다(「500рублей」가 「500руб」으로 잘려 사실 금액과 어긋나지 않게)
+const MONEY_UNITS = [
+  // 기존(ko · en · mn · ja · vi · es · pt)
+  String.raw`만\s*원`, String.raw`천\s*원`, '원', '만원', 'won', 'krw', '₩', String.raw`(?:au|a|nz|ca|c|sg|s|hk|us|mx)\$`, String.raw`\$`, 'usd', 'dollars?', 'төгрөг', '₮', '円', 'yen', 'đồng', 'vnd', 'pesos?', 'mxn', String.raw`r\$`, 'reais', 'brl',
+  // zh · uz · ne · hi · km · si · my · th · id · kk · ky · ru · fil · ms
+  '新台币', '新台幣', '台币', '台幣', '人民币', '人民幣', '美元', '美金', '元(?!素|旦|宵)', '块', '塊', 'nt\\$', 'twd', 'cny', 'rmb',
+  `so${어}m`, 'сўм', 'сум', 'uzs',
+  'रुपैयाँ', 'रुपैयां', 'रुपये', 'रुपया', 'रुपए', String.raw`रू\.?`, String.raw`रु\.?`, 'npr', 'rupees?', 'inr', '₹',
+  'រៀល', '៛', 'ដុល្លារ', 'khr', 'රුපියල්', String.raw`රු\.?`, 'lkr', 'ကျပ်', 'ဒေါ်လာ', 'mmk', 'บาท', '฿', 'thb',
+  'rupiah', 'idr', 'тенге', 'теңге', '₸', 'kzt', String.raw`тг\.?`, 'сомов', 'сома', 'сому', 'сом', 'сумов', 'сума', 'рублей', 'рубля', 'рубль', String.raw`руб\.?`, '₽', 'rub',
+  'долларов', 'доллара', 'доллар', 'piso', '₱', 'php', 'ringgit', 'myr',
+  // 한국어 역번역의 통화 이름(1,500루블 · 500바트 · 5,000원 ↔ 5,000 won, GB4 · GB8) — 긴 이름을 앞에
+  // 지역 달러(호주 · 캐나다 · 뉴질랜드 · 홍콩 · 싱가포르 · 대만)는 단독 「달러」보다 앞에(GA7). 베트남 동은 「베트남 동」만 — 단독 「동」(2동 · 101동 건물 번호)은 VND_RE에서 큰 금액만(GA11)
+  String.raw`호주\s*달러`, String.raw`캐나다\s*달러`, String.raw`뉴질랜드\s*달러`, String.raw`홍콩\s*달러`, String.raw`싱가포르\s*달러`, String.raw`대만\s*달러`, String.raw`미국\s*달러`, String.raw`베트남\s*동`,
+  '루피아', '투그릭', '달러', '루블', '바트', '페소', '링깃', '루피', '텡게', '위안', '헤알', '레알', '리엘', '엔', '숨', '솜', '짯',
+  // 키르기스 솜 약어 KGS는 대문자만 금액으로 본다(소문자 「5 kgs」는 킬로그램) — KGS_RE에서 따로 검사
+].map((u) => u.normalize('NFKC'));
+// 숫자와 단위 사이에 끼는 배수사(5万元 · 3千块 · 5 мың теңге · 100 ming soʻm · 5 हज़ार रुपये · 5 แสน บาท · 3 သိန်း ကျပ်)
+const MONEY_MULTIPLIERS = [
+  '万', '萬', '千', '百', '亿', '億', 'ribu', 'rb', 'juta', 'jt', 'мың', 'миң', 'ming', String.raw`тыс\.?`, 'тысяч[иа]?',
+  'हज़ार', 'हजार', 'लाख', 'lakhs?', 'crores?', 'แสน', 'หมื่น', 'พัน', 'ล้าน', 'သိန်း', 'သောင်း', 'ထောင်',
+].map((u) => u.normalize('NFKC'));
+// 단위 없이 배수사만으로 금액인 표기(인도네시아 · 말레이 「50 ribu」 · 「50rb」 · 「50 juta」 · 「50jt」)
+const MONEY_STANDALONE_MULT = '(?:ribu|rb|juta|jt)';
+// 금액 앞 기호 · 약어(NT$ 299 · Rp 50.000 · RM 49 · Rs. 500 · रू 500 · රු. 500 · ₹499 · ฿299 · ₽990 · ₸5000 · ₱500 · ៛4000)
+// 숫자 앞 ISO 통화 코드(THB 500 · USD 50 · RUB 1 500, GB4)도 금액 앞 표기로 본다
+const ISO_CODES = 'krw|usd|jpy|eur|gbp|aud|nzd|cad|hkd|sgd|mnt|vnd|mxn|brl|twd|cny|rmb|uzs|npr|inr|khr|lkr|mmk|thb|idr|kzt|kgs|rub|php|myr|pyg';
+// 지역 달러(A$ · CA$ · NZ$ · HK$ · S$ · NT$ · US$ · MX$ · R$)는 단독 $보다 앞에 두고, 단독 $는 앞이 영문자가 아닐 때만(「A$ 50」이 「$ 50」으로 잘려 usd가 되지 않게, GA7)
+// ISO 코드 + $(CAD$50 · AUD$50 · USD$50)도 금액 앞 표기(GA5)
+const MONEY_PREFIX = String.raw`(?:\b(?:aud|cad|nzd|hkd|sgd|twd|usd|mxn|brl)\$|\b(?:au|a|nz|ca|c|sg|s|hk|tw|nt|us|mx|r)\$|\brp\.?|\brm|\brs\.?|\b(?:${ISO_CODES})(?![a-z])|रू\.?|रु\.?|රු\.?|(?<![A-Za-z])\$|[₩₮¥€₹₱฿₽₸៛])`;
+const 금액끝 = '(?![a-zа-яёўқғҳ])';
+const 배수 = `(?:(?:${MONEY_MULTIPLIERS.join('|')})\\s*)?`;
+// 금액 숫자 — 공백 · NBSP · 쉼표 · 점 천 단위 묶음(1 500 · 10 000 · 290,000 · 50.000)을 통째로 잡고, 앞에 숫자가 없을 때만 시작한다
+// (「1 500 рублей」가 「500 рублей」로 잘려 검증된 금액과 같아 보이지 않게, GB4)
+// 인도식 자릿수(12,50,000)를 맨 앞에 두고, 모든 꼴 끝에 「뒤에 구분자 + 숫자가 이어지지 않음」을 걸어 다중 구분자 숫자를 중간에서 자르지 않는다(「₹12,50,000」 → 「₹12,50」 절단 방지, GA6 · GA14)
+const 금액수 = `(?<![${숫}])(?:[${숫}]{1,2}(?:,[${숫}]{2})*,[${숫}]{3}(?:\\.[${숫}]+)?(?![,.\\u00A0][${숫}])|[${숫}]{1,3}(?:[ ,.\\u00A0\\u202F][${숫}]{3})+(?![${숫}])(?:[.,][${숫}]{1,2}(?![${숫}]))?(?![,.\\u00A0][${숫}])|[${숫}]+(?:[.,][${숫}]+)?(?![,.\\u00A0][${숫}]))`;
+const MONEY_RE = new RegExp([
+  `${금액수}\\s*${배수}(?:${MONEY_UNITS.join('|')})${금액끝}`,
+  `${금액수}\\s*${MONEY_STANDALONE_MULT}${금액끝}`,
+  `${MONEY_PREFIX}\\s*${금액수}(?:\\s*(?:${MONEY_MULTIPLIERS.join('|')})${금액끝})?`,
+].join('|'), 'gi');
+// 대문자 KGS만 키르기스 솜으로 본다(대소문자 구분 — 「500 KGS」 · 「KGS 500」은 금액, 「5 kgs」는 무게)
+// 한국어 단독 「동」은 1,000 이상 금액(50,000동 · 50.000동(GA7) · 50 000동(R4 GA13) · 10000동 · 5만동)만 베트남 동으로 본다 — 2동 · 101동(건물 번호)은 금액이 아니다(GA11)
+const VND_RE = /(?<![0-9])(?:[1-9][0-9]{3,}|[1-9][0-9]{0,2}(?:[ ,. ][0-9]{3})+|[1-9][0-9]*\s*[만천])\s*동/g;
+const KGS_RE = new RegExp(`${금액수}\\s*KGS(?![A-Za-z])|(?<![A-Za-z])KGS\\s*${금액수}`, 'g');
+// 「PHP 8.4」 · 「PHP 8.3.1」처럼 소수 한 자리 버전 꼴은 프로그래밍 언어 버전이다(PHP 500 · PHP 1,200 · PHP 99.50은 금액, GA10)
+const PHP_VERSION_RE = /^php\s*\d{1,2}\.\d(?:\.\d+)?$/i;
+const DISCOUNT_RE = new RegExp([
+  String.raw`할인|무료로\s*(해|드|만들)|공짜로|discount|%\s*off|free\s*of\s*charge|for\s*free|хямдрал|үнэгүй|割引|無料で|giảm\s*giá|miễn\s*phí|descuento|gratis|desconto|grátis`,
+  // zh
+  '折扣', String.raw`打[一二三四五六七八九\d.]*折`, '优惠', '優惠', '半价', '半價', String.raw`免[费費]\s*(?:送|给|給|帮|幫|提供|做)`,
+  // ru · kk · ky · uz
+  'скидк', String.raw`бесплатно\s*(?:сдела|отправ|дам|дади|пришл|получ)`, `${키앞}даром${키뒤}`, 'жеңілдік', String.raw`тегін\s*(?:жаса|бер|жібер)`, 'арзандат', String.raw`акысыз\s*(?:жаса|бер|жөнөт)`,
+  String.raw`\bchegirma`, 'чегирма', String.raw`\bbepul\s*(?:qilib|beraman|beramiz|yubor)`, String.raw`бепул\s*(?:қилиб|бераман|берамиз|юбор)`,
+  // ne · hi
+  'डिस्काउन्ट', 'डिस्काउंट', String.raw`छुट\s*(?:दिन|पाउनु|दिन्छौं)`, 'सित्तैमा', String.raw`निःशुल्क\s*(?:दिन|बनाइ)`, String.raw`छूट\s*(?:मिलेगी|देंगे|दूंगा|दूँगा)`, String.raw`मु(?:फ़्|फ्)त\s*में`, String.raw`फ्री\s*में`, String.raw`\bfree\s*(?:mein|me)\b`, String.raw`\bmuft\b`,
+  // km · si · my · th
+  'បញ្ចុះតម្លៃ', 'ឥតគិតថ្លៃ', 'වට්ටම', 'නොමිලේ', 'လျှော့စျေး', 'လျှော့ဈေး', 'အခမဲ့', 'ส่วนลด', 'ลดราคา', 'ฟรี',
+  // id · ms · fil
+  String.raw`\bdiskon\b`, String.raw`\bdiskaun\b`, String.raw`\bpotongan\s*harga\b`, String.raw`\bdiskwento\b`, String.raw`\blibre\s*(?:na|lang)\b`, String.raw`\bwalang\s*bayad\b`,
+].map((p) => p.normalize('NFKC')).join('|'), 'i');
+// 말레이어 「percuma」는 「무료」지만 인도네시아어에서는 「헛되다」 — 답글 언어가 id일 때만 단독 낱말을 면제한다
+const PERCUMA_RE = /\bpercuma\b/i;
+const DATE_PROMISE_RE = new RegExp([
+  String.raw`\d{1,2}\s*월\s*\d{1,2}\s*일|내일까지|모레(?:까지|에|는)?|다음\s*주(에|까지)|이번\s*주(에|까지)|tomorrow|next\s*week|by\s*(monday|tuesday|wednesday|thursday|friday|saturday|sunday)|маргааш|ирэх\s*долоо\s*хоног|明日|来週|ngày\s*mai|tuần\s*sau|mañana|la\s*próxima\s*semana|amanhã|semana\s*que\s*vem`,
+  // zh
+  '明天', '后天', '後天', '下周', '下週', '下星期', '下禮拜', '下礼拜',
+  // ru · kk · ky · uz(「завтрак」 아침밥 오탐 방지)
+  `${키앞}завтра${키뒤}`, String.raw`на\s*следующей\s*неделе`, 'ертең', String.raw`келесі\s*апта`, 'эртең', String.raw`(?:кийинки|келерки)\s*жума`, String.raw`\bertaga\b`, String.raw`\bkeyingi\s*hafta`, 'эртага', String.raw`кейинги\s*ҳафта`,
+  // ne · hi
+  'भोलि', String.raw`अर्को\s*हप्ता`, String.raw`कल\s*तक`, String.raw`अगले\s*(?:हफ्ते|हफ़्ते|सप्ताह)`, String.raw`\bkal\s*tak\b`, String.raw`\bagle\s*hafte\b`,
+  // km · si · my · th
+  'ថ្ងៃស្អែក', 'ស្អែក', String.raw`សប្[តដ]ាហ៍ក្រោយ`, 'හෙට', String.raw`ලබන\s*සතියේ`, 'မနက်ဖြန်', 'နောက်အပတ်', 'နောက်တစ်ပတ်', 'พรุ่งนี้', 'สัปดาห์หน้า', 'อาทิตย์หน้า',
+  // id · ms · fil
+  String.raw`\bbesok\b`, String.raw`\besok\b`, String.raw`\bminggu\s*depan\b`, String.raw`\bminggu\s*hadapan\b`, // 「bukas」(내일 · 열려 있다)는 명사 예외 없이 모두 날짜 약속으로 본다 — 「Bukas ang opisina ay magpo-post…」 우회를 막고, 「bukas ang pinto」 보류는 승인된 동음이의어 한계(R4 GA15)
+  String.raw`\bbukas\b`, String.raw`\bsa\s*susunod\s*na\s*linggo\b`,
+].map((p) => p.normalize('NFKC')).join('|'), 'gi');
+// 통화 표기 → 표준 열쇠(긴 표기 · 겹치는 표기를 앞에: NT$ · R$ → $, 人民币 · 美元 → 元, 루피아 → 루피, रुपैयाँ → रु)
+// 루피(rupee) · 페소(peso)는 한국어 역번역에서 나라를 가를 수 없어 묶음 열쇠로 두고 비교 때 같은 묶음의 나라 코드와 맞춘다
+const 통화표 = [
+  // 지역 달러는 단독 $ · 달러(usd)보다 앞에 — A$ 50 · 호주 달러 50 → 50aud, 50 USD → 50usd(GA7)
+  [/(?<![a-z])(?:nt|tw)\$|新台[币幣]|台[币幣]|twd|대만\s*달러/, 'twd'],
+  [/(?<![a-z])r\$|reais|brl|헤알|레알/, 'brl'],
+  [/(?<![a-z])au?\$|(?<![a-z])aud(?![a-z])|호주\s*달러|australian\s*dollars?/, 'aud'],
+  [/(?<![a-z])ca?\$|(?<![a-z])cad(?![a-z])|캐나다\s*달러|canadian\s*dollars?/, 'cad'],
+  [/(?<![a-z])nz\$|(?<![a-z])nzd(?![a-z])|뉴질랜드\s*달러/, 'nzd'],
+  [/(?<![a-z])hk\$|(?<![a-z])hkd(?![a-z])|홍콩\s*달러|港[币幣元]/, 'hkd'],
+  [/(?<![a-z])sg?\$|(?<![a-z])sgd(?![a-z])|싱가포르\s*달러/, 'sgd'],
+  [/(?<![a-z])mx\$|(?<![a-z])mxn(?![a-z])/, 'mxn'],
+  [/美元|美金|\$|usd|dollars?|доллар|ဒေါ်လာ|ដុល្លារ|달러/, 'usd'],
+  [/人民[币幣]|cny|rmb|元|块|塊|위안/, 'cny'],
+  [/₩|원|won|krw/, 'krw'],
+  [/₮|төгрөг|투그릭|mnt/, 'mnt'],
+  [/円|yen|¥|jpy|엔/, 'jpy'],
+  [/€|eur/, 'eur'],
+  [/đồng|vnd|동/, 'vnd'],
+  [/piso|₱|php/, 'php'],
+  [/mxn/, 'mxn'],
+  [/pesos?|페소/, 'peso'],
+  [/so['ʻʼ‘’`]?m|сўм|сум|uzs|숨/, 'uzs'],
+  [/сом|kgs|솜/, 'kgs'],
+  [/रुपैयाँ|रुपैयां|रू|npr/, 'npr'],
+  [/रुपये|रुपया|रुपए|रु|inr|₹|rupees?|(?<![a-z])rs(?![a-z])/, 'inr'],
+  [/රුපියල්|රු|lkr/, 'lkr'],
+  [/루피아|rupiah|idr|(?<![a-z])rp(?![a-z])/, 'idr'],
+  [/루피/, 'rupee'],
+  [/រៀល|៛|khr|리엘/, 'khr'],
+  [/ကျပ်|mmk|짯/, 'mmk'],
+  [/บาท|฿|thb|바트/, 'thb'],
+  [/тенге|теңге|₸|kzt|тг|텡게/, 'kzt'],
+  [/руб|₽|rub|루블/, 'rub'],
+  [/ringgit|myr|(?<![a-z])rm(?![a-z])|링깃/, 'myr'],
+  [new RegExp(`(?<![a-z])(${ISO_CODES})(?![a-z])`), null],
+].map(([re, code]) => [new RegExp(re.source.normalize('NFKC'), re.flags), code]);
+const 통화묶음 = { rupee: ['npr', 'inr', 'lkr'], peso: ['mxn', 'php'] };
+// 숫자 뒤 배수사 → 곱(29만원 · 5万元 · 50 ribu · 5 мың · 5 lakh · 3 သိန်း)
+const 배수표 = [
+  [/^(?:亿|億)/, 1e8], [/^(?:crores?)/, 1e7], [/^(?:juta|jt|ล้าน)/, 1e6], [/^(?:lakhs?|लाख|แสน|သိန်း)/, 1e5],
+  [/^(?:万|萬|만|หมื่น|သောင်း)/, 1e4], [/^(?:千|천|ribu|rb|мың|миң|ming|тыс|हज़ार|हजार|พัน|ထောင်)/, 1e3], [/^百/, 100],
+].map(([re, k]) => [new RegExp(re.source.normalize('NFKC'), re.flags), k]);
 
 /**
- * 금액 비교 열쇠 — NFKC · 소문자 · 공백 제거, 천 단위 쉼표(290,000)만 떼고 소수 쉼표(R$ 2,9)는 「.」으로 바꾼다(GA11).
- * 소수점은 보존하고 끝에 붙은 문장 마침표 · 쉼표만 뗀다.
+ * 금액 비교 열쇠 — 숫자(현지 숫자 · 전각 · 천 단위 공백 · 쉼표 · 점, 소수 쉼표)와 배수사를 값으로 풀고 통화를 표준 코드로 붙인다(GB8).
+ * 5,000 won · 5,000원 → 5000krw, 29만원 → 290000krw, 500 рублей · 500루블 → 500rub, THB 500 · 500바트 → 500thb, R$ 2,9 → 2.9brl.
+ * 소수는 그대로 남는다 — 29만원과 2.9만원(29000krw)은 다르다(GB2).
  */
-function normalizeMoney(s) {
-  return String(s ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, '')
-    .replace(/(?<=\d),(?=\d{3}(?!\d))/g, '').replace(/(?<=\d),(?=\d{1,2}(?!\d))/g, '.').replace(/[.,]+$/, '');
+// 지역 달러 언급(답글 · 사실 문장 어디든) → 그 코드. 「호주 달러로 50달러예요」의 단독 「50달러」를 usd로 보지 않는다(GA7)
+const 지역달러_RE = [
+  [/(?<![a-z])(?:nt|tw)\$|新台[币幣]|台[币幣]|(?<![a-z])twd(?![a-z])|대만\s*달러/i, 'twd'],
+  [/(?<![a-z])au?\$|(?<![a-z])aud(?![a-z])|호주\s*달러|australian\s*dollar/i, 'aud'],
+  [/(?<![a-z])ca?\$|(?<![a-z])cad(?![a-z])|캐나다\s*달러|canadian\s*dollar/i, 'cad'],
+  [/(?<![a-z])nz\$|(?<![a-z])nzd(?![a-z])|뉴질랜드\s*달러/i, 'nzd'],
+  [/(?<![a-z])hk\$|(?<![a-z])hkd(?![a-z])|홍콩\s*달러|港[币幣元]/i, 'hkd'],
+  [/(?<![a-z])sg?\$|(?<![a-z])sgd(?![a-z])|싱가포르\s*달러/i, 'sgd'],
+];
+function 지역달러(text) {
+  const t = String(text ?? '').normalize('NFKC');
+  for (const [re, code] of 지역달러_RE) if (re.test(t)) return code;
+  return null;
+}
+// 미국 달러를 밝힌 표기(USD · US$ · 미국 달러 · 美元)는 지역 달러 문맥이어도 usd 그대로
+const 미국달러명시_RE = /usd|(?<![a-z])us\$|미국\s*달러|美元|美金/;
+// 단독 「¥」를 인민폐로 읽는 언어(중국어 페르소나 · 답글, GA18)
+const 위안언어 = new Set(['zh-hans', 'zh-hant', 'zh']);
+
+/**
+ * opts.language: 페르소나 · 답글 언어 — 중국어면 단독 「¥」를 cny로(그 밖은 jpy, GA18).
+ * opts.dollar: 같은 문장의 지역 달러 코드(지역달러()) — 단독 $ · 달러를 그 코드로 본다(GA7).
+ * opts.yen: 같은 문장에 엔화가 명시됨 — 중국어 페르소나여도 「¥」를 jpy로 본다(GA8 · GA24).
+ * opts.yuan: 같은 절에 위안화가 명시됨 — 중국어 페르소나가 아니어도 「¥」를 cny로 본다(R4 GA4).
+ * 인도식 자릿수(12,50,000 · 1,00,000)의 쉼표는 소수점이 아니라 천 · 라크 구분이다 — 2자리 묶음 뒤 3자리로 끝나는 꼴만 쉼표를 지운다(GA6 · GA14).
+ * 「12,50」 · 「29,90」 같은 소수 쉼표는 건드리지 않는다.
+ */
+function normalizeMoney(s, { language, dollar, yen, yuan } = {}) {
+  const t = 현지숫자정규(String(s ?? '').normalize('NFKC')).toLowerCase().replace(/[  ]/g, ' ').trim()
+    // 쉼표 천 단위가 이미 있는 숫자의 점은 자릿수와 상관없이 소수점이다(₹1,23,456.780 · ₹12,50,000.500, R4 GA3 · GA10) — 점 천 단위(50.000 · 1.200.000)는 쉼표가 없을 때만
+    .replace(/(?<![\d,.])\d{1,3}(?:,\d{2,3})*,\d{3}\.\d+(?![\d.,])/g, (x) => x.replace(/,/g, ''))
+    .replace(/(?<![\d,.])\d{1,2}(?:,\d{2})+,\d{3}(?![\d]|[.,]\d{3})/g, (x) => x.replace(/,/g, ''));
+  const g = /(?<!\d)(\d{1,3}(?:([ ,.])\d{3})(?:\2\d{3})*)(?!\d)(?:[.,](\d{1,2})(?!\d))?/.exec(t);
+  const m = g || /(\d+)(?:[.,](\d+))?/.exec(t);
+  if (!m) return t.replace(/\s+/g, '').replace(/[.,]+$/, '');
+  let v = g ? Number(`${g[1].replace(/\D/g, '')}${g[3] ? `.${g[3]}` : ''}`) : Number(`${m[1]}${m[2] ? `.${m[2]}` : ''}`);
+  let rest = t.slice(m.index + m[0].length).trim();
+  const mult = 배수표.find(([re]) => re.test(rest));
+  if (mult) { v *= mult[1]; rest = rest.replace(mult[0], '').trim(); }
+  const num = String(Math.round(v * 100) / 100);
+  const unitText = `${t.slice(0, m.index)} ${rest}`;
+  if (/¥/.test(unitText) && !yen && !/円|yen|jpy|엔/.test(unitText) && (yuan || 위안언어.has(languageKey(language)))) return `${num}cny`;
+  for (const [re, code] of 통화표) {
+    const hit = re.exec(unitText);
+    if (hit) {
+      const c = code || hit[1];
+      return `${num}${c === 'usd' && dollar && dollar !== 'usd' && !미국달러명시_RE.test(unitText) ? dollar : c}`;
+    }
+  }
+  return `${num}${unitText.replace(/[\s.,]+/g, '')}`;
+}
+/** 답글 금액 열쇠가 검증된 사실 금액 열쇠 중 하나와 같은가 — 루피 · 페소 묶음 열쇠는 같은 묶음의 나라 코드와도 맞춘다 */
+function 같은금액(key, factKeys) {
+  if (factKeys.has(key)) return true;
+  for (const [fam, codes] of Object.entries(통화묶음)) {
+    if (key.endsWith(fam)) { const n = key.slice(0, -fam.length); if (codes.some((c) => factKeys.has(n + c))) return true; }
+    const c = codes.find((x) => key.endsWith(x));
+    if (c && factKeys.has(key.slice(0, -c.length) + fam)) return true;
+  }
+  return false;
 }
 
-function unverifiedPromise(reply, facts = []) {
+// 날짜 약속을 대조할 절의 경계(문장 부호 · 줄바꿈)
+const 절경계_RE = /[,.!?，。！？；;\n]/;
+/** text에서 [start, end) 위치를 품은 절 */
+function 절찾기(text, start, end) {
+  let a = start;
+  while (a > 0 && !절경계_RE.test(text[a - 1])) a -= 1;
+  let b = end;
+  while (b < text.length && !절경계_RE.test(text[b])) b += 1;
+  return text.slice(a, b);
+}
+
+/**
+ * 검증 안 된 가격 · 할인 · 날짜 약속 → 'price_promise' | 'discount_promise' | 'date_promise' | null.
+ * language: 답글 언어(percuma 면제 판단). currencyLanguage: 금액 통화를 읽을 페르소나 언어(중국어면 단독 ¥ = cny, 없으면 language, GA18).
+ * 따옴표로 감싼 날짜(“tomorrow” · “내일까지”)도 날짜 약속으로 본다 — 어휘 뜻풀이가 보수적으로 hold되는 것은 안전한 한계로 둔다(GA3).
+ */
+// 금액 문맥(지역 달러 · 미국 달러 · 엔화 명시)을 볼 절 경계 — 숫자 사이 점 · 쉼표(1.50 · 50.000 · 1,500)는 경계가 아니다(GA4 · GA17).
+// 쉼표 · 세미콜론으로 이어진 두 통화(「$50 in Australian dollars, and … US$80」)가 서로의 문맥을 덮지 않게 절 단위로 자른다(R4 GA4 · GA6 · GA11)
+const 문장경계 = (t, i) => /[.!?。！？\n,，;；]/.test(t[i]) && !(/[.,]/.test(t[i]) && /\d/.test(t[i - 1] || '') && /\d/.test(t[i + 1] || ''));
+function 문장찾기(text, start, end) {
+  let a = start;
+  while (a > 0 && !문장경계(text, a - 1)) a -= 1;
+  let b = end;
+  while (b < text.length && !문장경계(text, b)) b += 1;
+  return text.slice(a, b);
+}
+const 미국달러문맥_RE = /us\s*dollars?|미국\s*달러|(?<![a-z])usd(?![a-z])|(?<![a-z])us\$|美元|美金/i;
+const 엔문맥_RE = /엔화|(?<![가-힣])엔(?![가-힣])|円|(?<![a-z])yen(?![a-z])|(?<![a-z])jpy(?![a-z])|日圓|日元|日幣/i;
+const 위안문맥_RE = /위안|人民[币幣]|(?<![a-z])(?:cny|rmb)(?![a-z])/i;
+/** text의 금액 열쇠들 — 지역 달러 · 엔화 문맥은 답글 전체가 아니라 금액이 든 문장마다 따로 본다(다른 문장의 A$50이 $50을 aud로 덮지 않게) */
+function 금액열쇠들(text, language) {
+  const t = String(text ?? '').normalize('NFKC');
+  const out = [];
+  for (const re of [MONEY_RE, KGS_RE, VND_RE]) {
+    for (const m of t.matchAll(re)) {
+      if (re === MONEY_RE && PHP_VERSION_RE.test(m[0].trim())) continue;
+      const sentence = 문장찾기(t, m.index, m.index + m[0].length);
+      const dollar = 미국달러문맥_RE.test(sentence) ? null : 지역달러(sentence);
+      const yen = /¥/.test(m[0]) && 엔문맥_RE.test(sentence);
+      out.push(normalizeMoney(m[0], { language, dollar, yen, yuan: !yen && /¥/.test(m[0]) && 위안문맥_RE.test(sentence) }));
+    }
+  }
+  return out;
+}
+
+function unverifiedPromise(reply, facts = [], { language, currencyLanguage } = {}) {
   const factText = normalize(facts.join(' '));
-  // 가격은 검증된 사실의 금액 토큰과 정확히 같을 때만(29만원이 있어도 9만원은 막는다, GB3)
-  // 소수점은 남긴다 — 29만원이 있어도 2.9만원은 막는다(GB2). 쉼표 · 공백만 뗀다.
-  const factMoneys = new Set((facts.join(' ').match(MONEY_RE) || []).map(normalizeMoney));
-  for (const m of String(reply).match(MONEY_RE) || []) if (!factMoneys.has(normalizeMoney(m))) return 'price_promise';
-  if (DISCOUNT_RE.test(reply)) return 'discount_promise';
-  const d = DATE_PROMISE_RE.exec(reply);
-  if (d && !factText.includes(normalize(d[0]))) return 'date_promise';
+  const moneyLang = currencyLanguage || language;
+  // 가격은 검증된 사실의 금액 열쇠와 정확히 같을 때만(29만원이 있어도 9만원은 막는다, GB3). 천 단위 묶음은 통째로 본다(GB4)
+  const factMoneys = new Set(facts.flatMap((f) => 금액열쇠들(f, moneyLang)));
+  // 답글도 NFKC로 맞춘 뒤 본다(전각 숫자 · 데바나가리 합성 글자)
+  const r = String(reply ?? '').normalize('NFKC');
+  for (const key of 금액열쇠들(r, moneyLang)) if (!같은금액(key, factMoneys)) return 'price_promise';
+  if (DISCOUNT_RE.test(r)) return 'discount_promise';
+  if (PERCUMA_RE.test(r) && languageKey(language) !== 'id') return 'discount_promise';
+  // 날짜 약속은 모든 매치를 보고, 날짜 낱말만이 아니라 그 날짜가 든 절 전체가 사실에 있어야 통과한다 —
+  // 사실 「明天更新影片」이어도 「明天會發新的教材」는 확인되지 않은 약속이다(GB5 · GA15)
+  for (const d of r.matchAll(DATE_PROMISE_RE)) {
+    const clause = normalize(절찾기(r, d.index, d.index + d[0].length));
+    if (!clause || !factText.includes(clause)) return 'date_promise';
+  }
   return null;
 }
 
@@ -480,17 +994,45 @@ function checkReplyQuality(replyText, ctx = {}) {
   }
   if (scriptMismatch(reply, { persona: ctx.persona, replyLanguage: ctx.replyLanguage, commentText: ctx.comment?.text })) issues.push('script_mismatch');
   if (tooSimilar(reply, ctx.recentReplies || [], cfg.similarityThreshold || 0.65)) issues.push('too_similar');
-  const promise = unverifiedPromise(reply, ctx.persona?.verifiedFacts || []);
+  const promise = unverifiedPromise(reply, ctx.persona?.verifiedFacts || [], { language: ctx.replyLanguage || ctx.persona?.language, currencyLanguage: ctx.persona?.language || ctx.replyLanguage });
   if (promise) issues.push(promise);
   return { ok: issues.length === 0, issues };
 }
 
-/** 원댓글 언어 코드가 자동 허용 언어인지 — 「pt」 · 「es-MX」처럼 지역 표기만 다른 건 같은 언어로 본다 */
+// 언어 코드 별칭 — 타갈로그어(tl)는 필리핀어(fil), 인도네시아어 옛 코드(in)는 id
+const LANG_ALIAS = { tl: 'fil', in: 'id' };
+const ZH_HANT_REGIONS = new Set(['tw', 'hk', 'mo']);
+const ZH_HANS_REGIONS = new Set(['cn', 'sg', 'my']);
+/**
+ * 언어 코드 → 비교 열쇠. 중국어는 문자 체계까지 가른다: zh-TW · zh-HK · zh-Hant → 'zh-hant', zh-CN · zh-SG · zh-Hans → 'zh-hans',
+ * 체계를 모르는 맨 「zh」 → 'zh'(번체 · 간체 둘 다 허용될 때만 통과). 그 밖은 기본 언어만(pt-BR · pt → 'pt', es-MX · es-PY → 'es').
+ */
+function languageKey(code) {
+  const parts = String(code || '').trim().toLowerCase().split(/[-_]/).filter(Boolean);
+  if (!parts.length) return '';
+  const base = LANG_ALIAS[parts[0]] || parts[0];
+  if (base !== 'zh') return base;
+  const rest = parts.slice(1);
+  // 문자 체계 표기(Hant · Hans)가 지역(TW · CN)보다 앞선다 — zh-Hans-TW는 간체
+  if (rest.includes('hant')) return 'zh-hant';
+  if (rest.includes('hans')) return 'zh-hans';
+  if (rest.some((p) => ZH_HANT_REGIONS.has(p))) return 'zh-hant';
+  if (rest.some((p) => ZH_HANS_REGIONS.has(p))) return 'zh-hans';
+  return 'zh';
+}
+
+/**
+ * 원댓글 언어 코드가 자동 허용 언어인지 — 「pt」 · 「es-MX」처럼 지역 표기만 다른 건 같은 언어로 본다.
+ * 번체(zh-Hant)만 허용이면 간체(zh-Hans · zh-CN)와 체계 모를 「zh」는 통과시키지 않는다.
+ */
 function commentLanguageAllowed(code, allowed = []) {
-  const c = String(code || '').trim().toLowerCase();
-  if (!c) return true;
-  const base = c.split(/[-_]/)[0];
-  return allowed.some((a) => { const x = String(a).toLowerCase(); return x === c || x.split('-')[0] === base; });
+  const k = languageKey(code);
+  // 빈 코드는 「판정 없음」이라 이 함수만으로는 막지 않는다(기존 계약). 원댓글에 한글 밖 글자가 있는데 코드가 모두 비면
+  // validateReplyOutput이 따로 fail-closed(hold · unverified_comment_language)로 막는다.
+  if (!k) return true;
+  const keys = new Set(allowed.map(languageKey).filter(Boolean));
+  if (k === 'zh') return keys.has('zh') || (keys.has('zh-hant') && keys.has('zh-hans'));
+  return keys.has(k);
 }
 
 /** 두 위험 판정 중 더 높은 쪽(긴급 우선) */
@@ -529,18 +1071,27 @@ function validateReplyOutput(output, ctx = {}) {
   // 위험 · 곤란 분류가 없는 일상 댓글의 확신 부족("Aww", "Harine" 같은 짧은 감탄)은 자동 게시하지 않되 워크스페이스 초안(hold)으로만 두고 텔레그램 소음을 내지 않는다.
   if (!Number.isFinite(confidence) || confidence < minConfidence) return { action: 'hold', reason: 'low_confidence', replyText };
   const allowed = ctx.allowedLanguages || [];
+  // 언어 코드는 별칭까지 같은 열쇠로 비교한다(pt ↔ pt-BR, tl ↔ fil, zh-TW ↔ zh-Hant, in ↔ id)
+  const allowedKeys = new Set(allowed.map(languageKey).filter(Boolean));
   const persona = ctx.persona;
-  if (!persona?.autoEnabled || !allowed.includes(persona?.language)) return { action: 'hold', reason: 'unverified_language', replyText };
-  // 원댓글이 자동 허용 언어 밖(러시아어 · 네팔어 · 태국어 …)이면 모델이 한국어 · 영어로 답했어도 자동 게시하지 않는다(GB6)
+  if (!persona?.autoEnabled || !allowedKeys.has(languageKey(persona?.language))) return { action: 'hold', reason: 'unverified_language', replyText };
+  // 원댓글이 자동 허용 22개 언어 밖(아랍어 · 프랑스어 · 독일어 …)이거나 10개 문자체계 밖 글이면 모델이 한국어 · 영어로 답했어도 자동 게시하지 않는다(GB6)
+  // 언어 코드가 문자열이 아니면({"code":"fr"} 등) 확인할 수 없다 — 빈 값으로 흘려보내지 않고 fail-closed(GA2)
+  if ((output.detectedLanguage != null && typeof output.detectedLanguage !== 'string') || (ctx.commentLanguage != null && typeof ctx.commentLanguage !== 'string')) {
+    return { action: 'hold', reason: 'unverified_comment_language', replyText };
+  }
   const commentLangs = [output.detectedLanguage, ctx.commentLanguage].filter((x) => x && String(x).trim());
+  // 한글 밖 글자가 있는 댓글인데 번역기와 답글 모델이 둘 다 언어 코드를 비웠으면 언어를 확인할 수 없다 — fail-closed
+  const 원문 = String(ctx.comment?.text ?? '');
+  if (commentLangs.length === 0 && /\p{L}/u.test(원문) && hasNonHangulLetters(원문)) return { action: 'hold', reason: 'unverified_comment_language', replyText };
   if (commentLangs.some((x) => !commentLanguageAllowed(x, allowed)) || guessLanguage(ctx.comment?.text) === 'other') {
     return { action: 'hold', reason: 'unverified_comment_language', replyText };
   }
   const lang = output.replyLanguage || persona?.language;
-  if (lang && !allowed.includes(lang)) return { action: 'hold', reason: 'unverified_language', replyText };
+  if (lang && !allowedKeys.has(languageKey(lang))) return { action: 'hold', reason: 'unverified_language', replyText };
   // 답글 언어는 이 페르소나가 쓰는 언어여야 한다(yuhobuilds에 es, lab-mx에 pt-BR 금지, CB5)
   const personaLangs = Array.isArray(persona.replyLanguages) && persona.replyLanguages.length ? persona.replyLanguages : [persona.language];
-  if (lang && !personaLangs.includes(lang)) return { action: 'retry', reason: 'quality', issues: ['reply_language_mismatch'], replyText };
+  if (lang && !personaLangs.map(languageKey).includes(languageKey(lang))) return { action: 'retry', reason: 'quality', issues: ['reply_language_mismatch'], replyText };
   const q = checkReplyQuality(output.replyText, { ...ctx, replyLanguage: lang });
   if (!q.ok) return { action: 'retry', reason: 'quality', issues: q.issues, replyText };
   return { action: 'reply', reason: 'ok', replyText: replyText.trim() };
@@ -549,6 +1100,6 @@ function validateReplyOutput(output, ctx = {}) {
 module.exports = {
   normalize, maskPii, hasPii, PII_MASK, detectHardEscalation, URGENT_CATEGORIES, isSpam,
   postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment,
-  isSelfComment, alreadyAnswered, alreadyTriaged, preFilterComment, commentLanguageAllowed,
-  SLOP_PHRASES, guessLanguage, scriptMismatch, jaccard, tooSimilar, linkAllowed, unverifiedPromise, normalizeMoney, findUrls, checkReplyQuality, validateReplyOutput,
+  isSelfComment, alreadyAnswered, alreadyTriaged, preFilterComment, commentLanguageAllowed, languageKey,
+  SLOP_PHRASES, ZERO_WIDTH_RE, hasNonHangulLetters, guessLanguage, scriptCounts, scriptMismatch, jaccard, tooSimilar, linkAllowed, unverifiedPromise, normalizeMoney, findUrls, checkReplyQuality, validateReplyOutput,
 };

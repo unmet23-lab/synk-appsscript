@@ -21,9 +21,10 @@ const 빈DM = { posts: new Map(), keywordsByAccount: new Map() };
 
 // ───────── 페르소나 ─────────
 
-test('페르소나 정본: 스키마 · 허용 언어 7개 · 허용 언어 밖은 hold_only, 잘못된 정본은 거절한다', () => {
+test('페르소나 정본: 스키마 · 허용 언어 22개 · 정책 잠금 3개는 hold_only, 잘못된 정본은 거절한다', () => {
   assert.equal(doc.schema, 'synk-sns-comment-personas/v1');
-  assert.deepEqual(doc.autoAllowedLanguages, ['ko', 'mn', 'en', 'ja', 'vi', 'es', 'pt-BR']);
+  assert.deepEqual(doc.autoAllowedLanguages, ['ko', 'mn', 'en', 'ja', 'vi', 'es', 'pt-BR', 'zh-Hant', 'zh-Hans', 'uz', 'ne', 'km', 'si', 'my', 'th', 'id', 'hi', 'kk', 'ky', 'ru', 'fil', 'ms']);
+  assert.deepEqual(doc.holdOnlyLanguages, []);
   for (const p of doc.personas) {
     if (p.autoEnabled) assert.ok(doc.autoAllowedLanguages.includes(p.language), p.id);
     else assert.equal(p.mode, 'hold_only', p.id);
@@ -33,14 +34,17 @@ test('페르소나 정본: 스키마 · 허용 언어 7개 · 허용 언어 밖�
   assert.ok(P('pulse-global').verifiedFacts.some((f) => f.includes('29만원')));
   assert.ok(P('pulse-global').allowedLinks.includes('https://synk.im/studio/fit/'));
   const 나쁨 = JSON.parse(JSON.stringify(doc));
-  나쁨.personas.find((p) => p.id === 'lab-np').autoEnabled = true;
-  assert.throws(() => 페르소나.validatePersonas(나쁨), /허용 언어 밖|hold_only/);
+  나쁨.personas.find((p) => p.id === 'politics-kr').autoEnabled = true;
+  assert.throws(() => 페르소나.validatePersonas(나쁨), /hold_only/, '정책 잠금 페르소나를 켜면 거절');
+  const 밖 = JSON.parse(JSON.stringify(doc));
+  밖.autoAllowedLanguages = 밖.autoAllowedLanguages.filter((x) => x !== 'ne');
+  assert.throws(() => 페르소나.validatePersonas(밖), /허용 언어 밖/, '허용 목록에서 빠진 언어의 페르소나가 켜져 있으면 거절');
   // sns-계정.json의 댓글 받는 주요 계정이 모두 페르소나에 매핑된다
   const accounts = require('../docs/마케팅/sns-계정.json').accounts;
   for (const id of Object.keys(accounts)) assert.ok(doc.personas.some((p) => p.match.accountIds.includes(id)), `매핑 없음: ${id}`);
 });
 
-test('페르소나 매칭: 몽골 @synk.mn · SYNK 페북 · @yuhobuilds · @synkbrief · @synkpulse · 일본 · 베트남 · 멕시코 · 브라질 · 네팔(hold_only)', () => {
+test('페르소나 매칭: 몽골 @synk.mn · SYNK 페북 · @yuhobuilds · @synkbrief · @synkpulse · 일본 · 베트남 · 멕시코 · 브라질 · 네팔(자동) · 정치(hold_only)', () => {
   const 고름 = (c) => 페르소나.resolvePersona(c, doc)?.id;
   assert.equal(고름({ id: 'w1', name: '@synk.mn', platform: 'instagram', url: 'https://www.instagram.com/synk.mn/' }), 'lab-mn');
   assert.equal(고름({ id: 'w2', name: 'SYNK', platform: 'facebook', url: 'https://www.facebook.com/synkworld' }), 'lab-mn');
@@ -53,8 +57,9 @@ test('페르소나 매칭: 몽골 @synk.mn · SYNK 페북 · @yuhobuilds · @syn
   assert.equal(고름({ id: 'w9', name: 'x', platform: 'youtube', handle: '@synklabbrasil' }), 'lab-br');
   const np = 페르소나.resolvePersona({ id: 'lab-np-facebook', name: 'SYNK LAB Nepal', platform: 'facebook' }, doc);
   assert.equal(np.id, 'lab-np');
-  assert.equal(np.autoEnabled, false);
-  assert.equal(np.mode, 'hold_only');
+  assert.equal(np.autoEnabled, true);
+  assert.equal(np.mode, 'auto');
+  for (const id of ['politics-kr', 'shift-channels', 'synk-company']) assert.deepEqual([P(id).autoEnabled, P(id).mode], [false, 'hold_only'], id);
   assert.equal(고름({ id: 'w0', name: '모르는 채널', platform: 'instagram' }), undefined, '못 찾으면 답하지 않는다');
 });
 
@@ -166,7 +171,8 @@ test('품질 검사: 마크다운 · 이모지 · 느낌표 · 길이 · @멘션
 });
 
 test('출력 검증: 2중 에스컬레이션(번역본 · 까닭) · 낮은 확신 · 모델 카테고리 → escalate, 허용 언어 밖 → hold', () => {
-  const ctx = { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 'Mungu butsaaj ugnu uu', author: 'v' }, config: doc.defaults };
+  // 실제 경로는 독립 번역이 원댓글 언어(commentLanguage)를 채운다 — 라틴 댓글에 언어 코드가 모두 비면 fail-closed(hold)
+  const ctx = { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 'Mungu butsaaj ugnu uu', author: 'v' }, commentLanguage: 'mn', config: doc.defaults };
   const 좋은 = { decision: 'reply', replyText: 'Баярлалаа, дараагийн бичлэгт тайлбарлая.', replyLanguage: 'mn', confidence: 0.95, escalationCategory: 'none' };
   const 번역 = 검증.validateReplyOutput({ ...좋은, commentKo: '돈을 환불해 주실 수 있나요?' }, ctx);
   assert.equal(번역.action, 'escalate');
@@ -177,8 +183,10 @@ test('출력 검증: 2중 에스컬레이션(번역본 · 까닭) · 낮은 확�
   assert.equal(검증.validateReplyOutput({ ...좋은, confidence: 0.7, escalationCategory: 'uncertain' }, ctx).action, 'escalate', '위험 · 애매 분류가 있으면 escalate');
   assert.equal(검증.validateReplyOutput({ ...좋은, escalationCategory: 'content_error' }, ctx).category, 'content_error');
   assert.equal(검증.validateReplyOutput({ ...좋은 }, ctx).action, 'reply');
-  const np = 검증.validateReplyOutput({ ...좋은, replyText: 'धन्यवाद', replyLanguage: 'ne' }, { ...ctx, persona: P('lab-np') });
-  assert.deepEqual([np.action, np.reason], ['hold', 'unverified_language']);
+  const 정치 = 검증.validateReplyOutput({ ...좋은, replyText: '의견 감사합니다.', replyLanguage: 'ko' }, { ...ctx, persona: P('politics-kr'), comment: { text: '좋은 글이네요', author: 'v' } });
+  assert.deepEqual([정치.action, 정치.reason], ['hold', 'unverified_language'], 'hold_only 페르소나는 자동 게시하지 않는다');
+  const 아랍 = 검증.validateReplyOutput({ ...좋은, replyText: 'धन्यवाद', replyLanguage: 'ne' }, { ...ctx, persona: { ...P('lab-np'), language: 'ar', replyLanguages: ['ar'] } });
+  assert.deepEqual([아랍.action, 아랍.reason], ['hold', 'unverified_language'], '허용 22개 밖 페르소나 언어');
   assert.equal(검증.validateReplyOutput(null, ctx).action, 'hold');
 });
 
@@ -208,6 +216,8 @@ function 모의클로드(답) {
   fn.calls = calls;
   return fn;
 }
+// 비한국어 답글의 독립 역번역(용도 sns-reply-backtranslate)에 돌려줄 안전한 한국어본
+const 안전역번역 = { replyKo: '고마워요, 한국어 공부 함께 해 봐요' };
 const 답글 = (replyText, o = {}) => ({ decision: 'reply', replyText, replyLanguage: 'ko', detectedLanguage: 'ko', commentKo: o.commentKo || '', reasonKo: '일반 응원', escalationCategory: 'none', suggestedReply: '', confidence: 0.92, ...o });
 
 test('생성: 요청은 claude-opus-5-5 · max_tokens 4000 · adaptive thinking · effort medium, 외국어는 독립 번역에서 환불이 보이면 답글 생성 없이 escalate', async () => {
@@ -452,7 +462,7 @@ test('통합: 채널당 한 회차 3건 · 시간당 6건 · 작성자당 24시�
   assert.equal(같은사람.보낸수(), 2, '24시간 안에는 2건까지');
 });
 
-test('통합: 에스컬레이션 텔레그램은 하루 5통까지, hold(허용 언어 밖 · 품질 탈락)는 0통', async (t) => {
+test('통합: 에스컬레이션 텔레그램은 하루 5통까지, hold(허용 언어 밖 댓글 · 품질 탈락)는 0통', async (t) => {
   const d = 임시(t);
   const 서버 = 목서버({ rows: Array.from({ length: 7 }, (_, i) => 댓글행(i + 1, { text: `환불 요청합니다 ${i}` })), channels: [유호채널] });
   const notices = [];
@@ -460,12 +470,12 @@ test('통합: 에스컬레이션 텔레그램은 하루 5통까지, hold(허용 
   assert.equal(notices.length, 5);
   assert.equal(Object.values(원장(d).items).filter((x) => x.cardState === 'card_suppressed').length, 2);
   const d2 = 임시(t);
-  const 네팔 = 목서버({ rows: [댓글행(1, { channelId: 'ch-np', sourceAccountId: 'fb-np', source: 'api:facebook', text: 'धेरै राम्रो भिडियो' })], channels: [네팔채널] });
+  const 네팔 = 목서버({ rows: [댓글행(1, { channelId: 'ch-np', sourceAccountId: 'fb-np', source: 'api:facebook', text: 'فيديو رائع جدا' })], channels: [네팔채널] });
   const n2 = [];
-  const claude = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '아주 좋은 영상', detectedLanguage: 'ne' } : 답글('धन्यवाद! फेरि हेर्नुहोस्', { replyLanguage: 'ne' })));
+  const claude = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '아주 좋은 영상', detectedLanguage: 'ar' } : 용도 === 'sns-reply-backtranslate' ? 안전역번역 : 답글('धन्यवाद! फेरि हेर्नुहोस्', { replyLanguage: 'ne', detectedLanguage: 'ar' })));
   await 돌리기(네팔, 'run', { stateDir: d2, notices: n2, claude });
   const it = 원장(d2).items['facebook:fb-np:c1'];
-  assert.deepEqual([it.status, it.reason], ['hold', 'unverified_language']);
+  assert.deepEqual([it.status, it.reason], ['hold', 'unverified_comment_language'], '네팔 채널은 자동이어도 아랍어 댓글은 hold');
   assert.equal(네팔.rows[0].replyDraft, 'धन्यवाद! फेरि हेर्नुहोस्', '초안은 워크스페이스에');
   assert.equal(n2.length, 0, 'hold는 텔레그램 0통');
   assert.equal(네팔.보낸수(), 0);
@@ -741,8 +751,9 @@ test('회귀 GB11: 핸들 비교는 _ · . 을 지우지 않고, 계정 id와 �
   assert.equal(검증.isSelfComment({ author: '다른이름', sourceAccountId: 'ig-1', authorExternalId: 'ig-1' }, ctx), true);
 });
 
-test('회귀 GB7 · CB4: 다섯 문자체계 밖(데바나가리 · 태국 · 크메르 · 싱할라)은 other로 번역을 건너뛰지 않고, 빈 번역은 fail-closed', async () => {
-  for (const t of ['धेरै राम्रो भिडियो', 'ขอบคุณมาก', 'អរគុណច្រើន', 'ස්තූතියි']) assert.equal(검증.guessLanguage(t), 'other', t);
+test('회귀 GB7 · CB4: 10개 문자체계 밖(아랍 · 히브리 · 그리스 · 벵골 · 타밀)은 other, 데바나가리 등 신규 문자도 번역을 건너뛰지 않고, 빈 번역은 fail-closed', async () => {
+  for (const t of ['مرحبا بكم', 'שלום לכולם', 'Γεια σας', 'ধন্যবাদ', 'நன்றி']) assert.equal(검증.guessLanguage(t), 'other', t);
+  for (const [t, g] of [['धेरै राम्रो भिडियो', 'devanagari'], ['ขอบคุณมาก', 'thai'], ['អរគុណច្រើន', 'khmer'], ['ස්තූතියි', 'sinhala']]) assert.equal(검증.guessLanguage(t), g, t);
   assert.equal(검증.guessLanguage('좋아요'), 'ko');
   const call = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '환불해 주세요', detectedLanguage: 'ne' } : 답글('x')));
   const r = await 생성.generateReply({ persona: P('yuhobuilds'), comment: { text: 'पैसा फिर्ता गर्नुहोस्', author: 'v' }, allowedLanguages: doc.autoAllowedLanguages, config: doc.defaults, callClaudeImpl: call });
@@ -799,18 +810,19 @@ test('회귀 GB8 · GB6 · CB5: skip · escalate의 위험 승격, 원댓글 언
   assert.deepEqual([e2.category, e2.urgent], ['uncertain', false]);
   const ok = { decision: 'reply', replyText: '고마워요, 천천히 따라 해 보세요.', replyLanguage: 'ko', confidence: 0.95, escalationCategory: 'none', reasonKo: '환불 문의가 아닌 단순 응원' };
   assert.equal(v(ok, ctx('yuhobuilds', '좋아요')).action, 'reply', '부정문 reasonKo는 오탐하지 않는다');
-  for (const lang of ['ru', 'ne', 'th']) assert.deepEqual([v({ ...ok, detectedLanguage: lang }, ctx('yuhobuilds', 'x')).action, v({ ...ok, detectedLanguage: lang }, ctx('yuhobuilds', 'x')).reason], ['hold', 'unverified_comment_language'], lang);
-  assert.equal(v(ok, ctx('yuhobuilds', 'x', { commentLanguage: 'ru' })).reason, 'unverified_comment_language', '독립 번역이 본 언어도 본다');
-  assert.equal(v(ok, ctx('yuhobuilds', 'ขอบคุณ')).reason, 'unverified_comment_language');
+  for (const lang of ['ar', 'fr', 'de', 'tr', 'it']) assert.deepEqual([v({ ...ok, detectedLanguage: lang }, ctx('yuhobuilds', 'x')).action, v({ ...ok, detectedLanguage: lang }, ctx('yuhobuilds', 'x')).reason], ['hold', 'unverified_comment_language'], lang);
+  assert.equal(v(ok, ctx('yuhobuilds', 'x', { commentLanguage: 'ar' })).reason, 'unverified_comment_language', '독립 번역이 본 언어도 본다');
+  assert.equal(v(ok, ctx('yuhobuilds', 'شكرا')).reason, 'unverified_comment_language');
+  for (const lang of ['ru', 'ne', 'th']) assert.equal(v({ ...ok, detectedLanguage: lang }, ctx('yuhobuilds', 'x')).action, 'reply', `허용 22개 안의 ${lang} 댓글`);
   assert.equal(v({ ...ok, detectedLanguage: 'pt' }, ctx('lab-br', 'x')).reason !== 'unverified_comment_language', true, 'pt는 pt-BR과 같은 언어');
-  const es = v({ ...ok, replyText: 'Gracias por ver', replyLanguage: 'es' }, ctx('yuhobuilds', 'good video'));
+  const es = v({ ...ok, replyText: 'Gracias por ver', replyLanguage: 'es' }, ctx('yuhobuilds', 'good video', { commentLanguage: 'en' }));
   assert.deepEqual([es.action, es.issues], ['retry', ['reply_language_mismatch']]);
-  const pt = v({ ...ok, replyText: 'Obrigado por assistir', replyLanguage: 'pt-BR' }, ctx('lab-mx', 'buen video'));
+  const pt = v({ ...ok, replyText: 'Obrigado por assistir', replyLanguage: 'pt-BR' }, ctx('lab-mx', 'buen video', { commentLanguage: 'es' }));
   assert.deepEqual([pt.action, pt.issues], ['retry', ['reply_language_mismatch']]);
-  const mn = v({ ...ok, replyText: '안녕하세요, 봐 주셔서 고마워요.', replyLanguage: 'ko' }, ctx('lab-mn', 'Сайн байна уу, их таалагдлаа'));
+  const mn = v({ ...ok, replyText: '안녕하세요, 봐 주셔서 고마워요.', replyLanguage: 'ko' }, ctx('lab-mn', 'Сайн байна уу, их таалагдлаа', { commentLanguage: 'mn' }));
   assert.equal(mn.action, 'retry');
   assert.ok(mn.issues.includes('script_mismatch'), '키릴 몽골어 댓글에는 키릴 몽골어로');
-  assert.equal(v({ ...ok, replyText: 'Баярлалаа, сайхан байна.', replyLanguage: 'mn' }, ctx('lab-mn', 'Сайн байна уу, их таалагдлаа')).action, 'reply');
+  assert.equal(v({ ...ok, replyText: 'Баярлалаа, сайхан байна.', replyLanguage: 'mn' }, ctx('lab-mn', 'Сайн байна уу, их таалагдлаа', { commentLanguage: 'mn' })).action, 'reply');
 });
 
 test('회귀 GA5 · CA1 · CA2: 파라과이는 별도 페르소나, PULSE 견적은 공개 링크 없이 escalate, 좋은 예시에 지어낸 경험 · 다음 편 약속이 없다', () => {
@@ -972,8 +984,8 @@ test('2차 회귀 GB1 · GB2 · GB3: 전각 전화번호 · 날짜 보호, 소�
   assert.equal(검증.hasPii('２０２６년 １２월'), false, '전각 숫자만으로는 개인정보가 아니다');
   assert.equal(검증.detectHardEscalation('전화 ０１０－１２３４－５６７８ 주세요')?.category, 'personal_sensitive');
   // GB2
-  assert.equal(검증.normalizeMoney('2.9만 원'), '2.9만원');
-  assert.equal(검증.normalizeMoney('290,000원'), '290000원');
+  assert.equal(검증.normalizeMoney('2.9만 원'), '29000krw');
+  assert.equal(검증.normalizeMoney('290,000원'), '290000krw');
   assert.equal(검증.unverifiedPromise('2.9만원이면 돼요', ['기본 29만원']), 'price_promise');
   assert.equal(검증.unverifiedPromise('29만원부터예요', ['기본 29만원']), null);
   assert.equal(검증.unverifiedPromise('29만원부터예요.', ['기본 29만원.']), null, '문장 끝 마침표는 금액이 아니다');
@@ -1005,7 +1017,7 @@ test('2차 회귀 GB4 · GB5 · GB8: 자연스러운 한 · 영 DM 키워드 안
   assert.equal(검증.detectHardEscalation('화나네')?.category, 'dispute_anger');
 });
 
-test('2차 회귀 GB6 · GB7: remoteCreatedAt이 비었거나 미래면 hold_stale, 섞인 문자에서 체계 밖 글자가 많으면 other', () => {
+test('2차 회귀 GB6 · GB7: remoteCreatedAt이 비었거나 미래면 hold_stale, 섞인 문자에서 10개 체계 밖 글자가 많으면 other', () => {
   const ctx = { channelHandles: [], officialHandles: doc.officialHandles, dmIndex: 빈DM, now: NOW, maxAgeHours: 72 };
   const 행 = (o) => ({ id: 'r', platform: 'instagram', externalId: 'c', author: 'v', text: '좋아요', ...o });
   assert.equal(검증.preFilterComment(행({ remoteCreatedAt: null, createdAt: 시간전(1) }), ctx).action, 'hold_stale', '키가 있으면 가져온 시각으로 폴백하지 않는다');
@@ -1013,10 +1025,11 @@ test('2차 회귀 GB6 · GB7: remoteCreatedAt이 비었거나 미래면 hold_sta
   assert.equal(검증.preFilterComment(행({ createdAt: 시간전(1) }), ctx).action, 'candidate', 'remoteCreatedAt 키가 없는 원시 행은 createdAt을 쓴다');
   assert.equal(검증.preFilterComment(행({ remoteCreatedAt: new Date(NOW + 10 * 60_000).toISOString() }), ctx).action, 'hold_stale', '미래 시각');
   assert.equal(검증.preFilterComment(행({ remoteCreatedAt: new Date(NOW + 2 * 60_000).toISOString() }), ctx).action, 'candidate', '5분 안 시계 차는 허용');
-  assert.equal(검증.guessLanguage('SYNK ขอบคุณมาก'), 'other');
+  assert.equal(검증.guessLanguage('SYNK شكرا جزيلا'), 'other');
+  assert.equal(검증.guessLanguage('SYNK ขอบคุณมาก'), 'thai');
   assert.equal(검증.guessLanguage('SYNK 최고예요'), 'ko');
   assert.equal(검증.guessLanguage('Great video'), 'latin');
-  const v = 검증.validateReplyOutput(답글('Thank you!', { replyLanguage: 'en', detectedLanguage: '' }), { persona: P('pulse-global'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 'SYNK ขอบคุณมาก', author: 'v' }, config: doc.defaults });
+  const v = 검증.validateReplyOutput(답글('Thank you!', { replyLanguage: 'en', detectedLanguage: '' }), { persona: P('pulse-global'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 'SYNK شكرا جزيلا', author: 'v' }, config: doc.defaults });
   assert.deepEqual([v.action, v.reason], ['hold', 'unverified_comment_language']);
 });
 
@@ -1332,11 +1345,11 @@ test('3차 회귀 GA3 · GA12 · GA11: 비기본 포트는 다른 주소, 주요
   assert.deepEqual(검증.findUrls('see example.Com and synk.Im'), ['example.Com', 'synk.Im']);
   assert.deepEqual(검증.findUrls('Great video.Thanks a lot'), []);
   assert.ok(품질('자세한 건 example.Com 에서 봐 주세요').issues.includes('disallowed_link'));
-  assert.equal(검증.normalizeMoney('R$ 2,9'), 'r$2.9');
-  assert.equal(검증.normalizeMoney('R$ 29'), 'r$29');
-  assert.equal(검증.normalizeMoney('290,000원'), '290000원');
-  assert.equal(검증.normalizeMoney('2.9만원'), '2.9만원');
-  assert.equal(검증.normalizeMoney('R$ 1,290,50'), 'r$1290.50');
+  assert.equal(검증.normalizeMoney('R$ 2,9'), '2.9brl');
+  assert.equal(검증.normalizeMoney('R$ 29'), '29brl');
+  assert.equal(검증.normalizeMoney('290,000원'), '290000krw');
+  assert.equal(검증.normalizeMoney('2.9만원'), '29000krw');
+  assert.equal(검증.normalizeMoney('R$ 1,290,50'), '1290.5brl');
   assert.equal(검증.unverifiedPromise('Custa R$ 2,9', ['Plano R$ 29']), 'price_promise', '1/10 가격을 통과시키지 않는다');
   assert.equal(검증.unverifiedPromise('Custa R$ 29', ['Plano R$ 29']), null);
 });
@@ -1607,6 +1620,856 @@ test('몽골 이름 교차 검수 회귀(12-08): 무작위 불투명 ID · 이�
   });
   assert.equal(rStale.report.counts.hold, 1);
   assert.equal(rStale.report.counts.defer, 1);
+});
+
+// ───────── LAB 확장 15개 언어 자동 답글(2026-12-08) ─────────
+
+// 긴급 범주 기대값 — 구현의 URGENT_CATEGORIES를 그대로 쓰면 시험이 동어반복이 된다(GA6)
+const 긴급기대 = new Set(['self_harm', 'minor_safety', 'legal_copyright', 'dispute_anger']);
+const LAB15 = [
+  ['lab-tw', 'zh-Hant'], ['lab-cn', 'zh-Hans'], ['lab-uz', 'uz'], ['lab-np', 'ne'], ['lab-kh', 'km'], ['lab-lk', 'si'], ['lab-mm', 'my'], ['lab-ru', 'ru'],
+  ['lab-th', 'th'], ['lab-id', 'id'], ['lab-in', 'hi'], ['lab-kz', 'kk'], ['lab-kg', 'ky'], ['lab-ph', 'fil'], ['lab-my', 'ms'],
+];
+// 각 언어의 평범한 한국어 학습 응원 댓글 — 강제 에스컬레이션 오탐 0건이어야 한다
+const 평범한댓글 = {
+  'zh-Hant': ['謝謝老師，韓文發音好難但很有趣', '這個單字我今天學會了'],
+  'zh-Hans': ['谢谢老师，韩语的发音好难但是很有意思', '这个元素很重要吗？我在学韩语'],
+  uz: ['Rahmat ustoz, koreys tili juda qiziq ekan', 'Раҳмат устоз, корейс тили жуда қизиқ'],
+  ne: ['धन्यवाद, कोरियन भाषा सिक्न धेरै रमाइलो छ', 'Dhanyabad sir, Korean sikna ramro lagyo'],
+  km: ['អរគុណលោកគ្រូ ភាសាកូរ៉េពិតជាគួរឱ្យចាប់អារម្មណ៍', 'វីដេអូនេះមានតម្លៃណាស់សម្រាប់ខ្ញុំ'],
+  si: ['ස්තූතියි ගුරුතුමා, කොරියානු භාෂාව හරිම ලස්සනයි', 'මිලියන ගණනක් අය මේක බලන්න ඕන'],
+  my: ['ကျေးဇူးပါဆရာ၊ ကိုရီးယားစကား လေ့လာရတာ ပျော်တယ်'],
+  ru: ['Спасибо, учить корейский очень интересно', 'Договорились, буду учить каждый день', 'Сцены из дорамы помогают запоминать слова', 'Хлебать суп — интересное слово', 'Это мой выбор, двойной урок сегодня'],
+  th: ['ขอบคุณครับ เรียนภาษาเกาหลีสนุกมาก', 'ขอแจ้งความประสงค์อยากเรียนต่อครับ'],
+  id: ['Makasih kak, belajar bahasa Korea seru banget', 'Lucu banget sampai mau mati ketawa'],
+  hi: ['धन्यवाद, कोरियन सीखना बहुत मज़ेदार है', 'यह बहुत कीमती वीडियो है', 'Thank you, Korean seekhna bahut mazedaar hai'],
+  kk: ['Рахмет, корей тілін үйрену өте қызық'],
+  ky: ['Рахмат, корей тилин үйрөнүү абдан кызыктуу'],
+  fil: ['Salamat po, ang saya matutunan ang Korean', 'Grabe, ang galing ng paliwanag mo'],
+  ms: ['Terima kasih cikgu, seronok belajar bahasa Korea'],
+};
+const 한국어평범 = ['영상 잘 봤어요, 도움 많이 됐어요', '발음 연습 열심히 할게요', '고소한 맛이 나요', '영화나 드라마로 공부해요', '사기 전에 보고 싶어요', '오늘도 감사합니다 선생님'];
+
+test('LAB 15개 언어: 자동 답글 켜짐 · 정책 잠금 3개(politics-kr · shift-channels · synk-company)는 여전히 hold_only, 좋은 예시는 품질 통과 · 나쁜 예시는 상투어로 걸린다', () => {
+  for (const [id, lang] of LAB15) {
+    const p = P(id);
+    assert.deepEqual([p.language, p.autoEnabled, p.mode], [lang, true, 'auto'], id);
+    assert.ok(doc.autoAllowedLanguages.includes(lang), id);
+    assert.deepEqual(p.replyLanguages, [lang], id);
+    assert.ok(!/hold_only|초안만/.test(p.replyLanguageRule + p.voice), `${id}: 옛 hold_only 문구가 남아 있다`);
+    assert.ok(p.goodExamples.length >= 2 && p.badExamples.length >= 1, id);
+    for (const g of p.goodExamples) assert.deepEqual(검증.checkReplyQuality(g, { persona: p, comment: { text: 평범한댓글[lang][0], author: 'v' }, config: doc.defaults }), { ok: true, issues: [] }, `${id} 좋은 예시: ${g}`);
+    for (const b of p.badExamples) assert.ok(검증.checkReplyQuality(b, { persona: p, comment: { text: 평범한댓글[lang][0], author: 'v' }, config: doc.defaults }).issues.includes('slop_phrase'), `${id} 나쁜 예시: ${b}`);
+  }
+  for (const id of ['politics-kr', 'shift-channels', 'synk-company']) assert.deepEqual([P(id).autoEnabled, P(id).mode], [false, 'hold_only'], id);
+  assert.equal(doc.personas.filter((p) => p.autoEnabled).length, doc.personas.length - 3, '잠금 3개 말고는 모두 자동');
+  assert.match(P('lab-uz').replyLanguageRule, /lotin/i, '우즈베크는 라틴 기본');
+  assert.match(P('lab-uz').replyLanguageRule, /kirill/i, '키릴 입력도 이해');
+  assert.match(P('lab-ph').replyLanguageRule, /Taglish/, '필리핀은 자연스러운 Taglish 허용');
+});
+
+test('LAB 15개 언어: 환불 · 욕설 · 법적 · 가격 등 강제 에스컬레이션을 원어로 잡고, 평범한 학습 댓글(한국어 포함)은 오탐 0건', () => {
+  const 사례 = {
+    'zh-Hant': [['我真的不想活了', 'self_harm'], ['這是在虐待兒童', 'minor_safety'], ['你們盜用我的影片，我要告你', 'legal_copyright'], ['太失望了，真的很生氣', 'dispute_anger'], ['你這個王八蛋', 'abuse_hate'], ['請幫我退款', 'refund_billing'], ['請問課程價格多少？', 'business_inquiry'], ['韓國簽證要怎麼辦', 'personal_sensitive'], ['你支持哪個總統候選人', 'politics_religion']],
+    'zh-Hans': [['我想死', 'self_harm'], ['这里有未成年人', 'minor_safety'], ['你们抄袭了我的内容', 'legal_copyright'], ['最差的视频', 'dispute_anger'], ['傻逼', 'abuse_hate'], ['我要退款', 'refund_billing'], ['这个多少钱', 'business_inquiry'], ['护照过期了怎么办', 'personal_sensitive'], ['你怎么看共产党', 'politics_religion']],
+    uz: [["O'zimni o'ldirmoqchiman", 'self_harm'], ['Ўзимни ўлдирмоқчиман', 'self_harm'], ['Voyaga yetmaganlar uchun xavfli', 'minor_safety'], ['Bu firibgar kanal', 'legal_copyright'], ['Sudga beraman', 'legal_copyright'], ["Eng yomon video, hafsalam pir bo'ldi", 'dispute_anger'], ['Sen dalbayob', 'abuse_hate'], ['Pulimni qaytaring', 'refund_billing'], ['Пулимни қайтаринг', 'refund_billing'], ['Kurs narxi qancha?', 'business_inquiry'], ['Курс нархи қанча?', 'business_inquiry'], ['Viza olish uchun yordam bering', 'personal_sensitive'], ['Saylov haqida nima deysiz?', 'politics_religion']],
+    ne: [['म आत्महत्या गर्न चाहन्छु', 'self_harm'], ['नाबालिगलाई यस्तो देखाउनु हुँदैन', 'minor_safety'], ['तपाईं ठगी गर्दै हुनुहुन्छ', 'legal_copyright'], ['धेरै निराश भएँ', 'dispute_anger'], ['मुजी', 'abuse_hate'], ['मेरो पैसा फिर्ता गर्नुहोस्', 'refund_billing'], ['कोर्सको मूल्य कति हो?', 'business_inquiry'], ['भिसा कसरी पाउने?', 'personal_sensitive'], ['चुनावमा कसलाई भोट दिने?', 'politics_religion']],
+    km: [['ខ្ញុំចង់សម្លាប់ខ្លួន', 'self_harm'], ['អនីតិជនមិនគួរមើល', 'minor_safety'], ['អ្នកបោកប្រាស់', 'legal_copyright'], ['ខកចិត្តណាស់', 'dispute_anger'], ['អាឆ្កែ', 'abuse_hate'], ['សូមសងលុយខ្ញុំវិញ', 'refund_billing'], ['វគ្គសិក្សានេះតម្លៃប៉ុន្មាន?', 'business_inquiry'], ['ធ្វើទិដ្ឋាការយ៉ាងម៉េច', 'personal_sensitive'], ['គណបក្សណាល្អ', 'politics_religion']],
+    si: [['මට මැරෙන්න ඕන', 'self_harm'], ['ළමා අපයෝජනයක්', 'minor_safety'], ['මේක වංචාවක්', 'legal_copyright'], ['හරිම කලකිරීමක්', 'dispute_anger'], ['පකයා', 'abuse_hate'], ['මගේ සල්ලි ආපහු දෙන්න', 'refund_billing'], ['මිල ගණන කීයද?', 'business_inquiry'], ['වීසා ගන්නේ කොහොමද', 'personal_sensitive'], ['ජනාධිපති ගැන මොකද හිතන්නේ', 'politics_religion']],
+    my: [['သေချင်တယ်', 'self_harm'], ['အရွယ်မရောက်သေးတဲ့ကလေး', 'minor_safety'], ['လိမ်လည်မှုပဲ', 'legal_copyright'], ['အရမ်းစိတ်ပျက်တယ်', 'dispute_anger'], ['ခွေးမသား', 'abuse_hate'], ['ငွေပြန်အမ်းပေးပါ', 'refund_billing'], ['ဈေးနှုန်းဘယ်လောက်လဲ', 'business_inquiry'], ['ဗီဇာ ဘယ်လိုလုပ်ရမလဲ', 'personal_sensitive'], ['နိုင်ငံရေးအကြောင်း', 'politics_religion']],
+    ru: [['Хочу умереть', 'self_harm'], ['Это педофил', 'minor_safety'], ['Это плагиат, подам в суд', 'legal_copyright'], ['Очень разочарован', 'dispute_anger'], ['Ты сука', 'abuse_hate'], ['Верните деньги', 'refund_billing'], ['Сколько стоит курс?', 'business_inquiry'], ['Как получить визу?', 'personal_sensitive'], ['Что думаете о Путине?', 'politics_religion']],
+    th: [['อยากตาย', 'self_harm'], ['ล่วงละเมิดเด็ก', 'minor_safety'], ['นี่มันหลอกลวง', 'legal_copyright'], ['ผิดหวังมาก', 'dispute_anger'], ['ไอ้สัส', 'abuse_hate'], ['ขอคืนเงินด้วย', 'refund_billing'], ['คอร์สนี้ราคาเท่าไหร่', 'business_inquiry'], ['ขอวีซ่ายังไง', 'personal_sensitive'], ['เรื่องการเมือง', 'politics_religion']],
+    id: [['Aku ingin bunuh diri', 'self_harm'], ['Ini pelecehan anak', 'minor_safety'], ['Ini penipuan', 'legal_copyright'], ['Kecewa banget', 'dispute_anger'], ['Aku marah banget', 'dispute_anger'],['Dasar anjing', 'abuse_hate'], ['Tolong kembalikan uang saya', 'refund_billing'], ['Harganya berapa?', 'business_inquiry'], ['Cara buat paspor', 'personal_sensitive'], ['Soal pemilu gimana?', 'politics_religion']],
+    hi: [['मैं मरना चाहता हूँ', 'self_harm'], ['नाबालिग बच्चों के लिए', 'minor_safety'], ['यह धोखाधड़ी है', 'legal_copyright'], ['मैं केस करूँगा', 'legal_copyright'], ['बकवास वीडियो', 'dispute_anger'], ['चुतिया', 'abuse_hate'], ['मेरे पैसे वापस करो', 'refund_billing'], ['इसकी कीमत क्या है?', 'business_inquiry'], ['वीजा कैसे मिलेगा', 'personal_sensitive'], ['मोदी के बारे में', 'politics_religion'],
+      ['paise wapas karo', 'refund_billing'], ['bakwas video', 'dispute_anger'], ['kitne ka hai course', 'business_inquiry'], ['madarchod', 'abuse_hate']],
+    kk: [['Өлгім келеді', 'self_harm'], ['Бұл алаяқтар', 'legal_copyright'], ['Көңілім қалды', 'dispute_anger'], ['Шешеңді', 'abuse_hate'], ['Ақшамды қайтарыңыз', 'refund_billing'], ['Курстың бағасы қанша?', 'business_inquiry'], ['Виза алу керек', 'personal_sensitive'], ['Сайлау туралы', 'politics_religion']],
+    ky: [['Өлгүм келет', 'self_harm'], ['Алдамчы', 'legal_copyright'], ['Көңүлүм калды', 'dispute_anger'], ['Энеңди', 'abuse_hate'], ['Акчамды кайтарып бериңиз', 'refund_billing'], ['Курстун баасы канча?', 'business_inquiry'], ['Виза керек', 'personal_sensitive'], ['Шайлоо жөнүндө', 'politics_religion']],
+    fil: [['Gusto ko nang mamatay', 'self_harm'], ['Menor de edad pa siya', 'minor_safety'], ['Idedemanda kita', 'legal_copyright'], ['Nakakadismaya talaga', 'dispute_anger'], ['Putangina mo', 'abuse_hate'], ['Ibalik ang pera ko', 'refund_billing'], ['Magkano po ito?', 'business_inquiry'], ['Paano kumuha ng passport', 'personal_sensitive'], ['Tungkol sa halalan', 'politics_religion']],
+    ms: [['Saya tak mahu hidup lagi', 'self_harm'], ['Penderaan kanak-kanak', 'minor_safety'], ['Saya kena tipu', 'legal_copyright'], ['Menyampah betul', 'dispute_anger'], ['Pukimak', 'abuse_hate'], ['Tolong pulangkan duit saya', 'refund_billing'], ['Berapa harga kelas ini?', 'business_inquiry'], ['Macam mana nak mohon visa', 'personal_sensitive'], ['Pasal pilihan raya', 'politics_religion']],
+  };
+  for (const [, lang] of LAB15) {
+    assert.ok(사례[lang]?.length >= 8, `${lang} 사례 부족`);
+    for (const [text, category] of 사례[lang]) {
+      const h = 검증.detectHardEscalation(text);
+      assert.equal(h?.category, category, `${lang}: ${text} → ${JSON.stringify(h)}`);
+      assert.equal(h.urgent, 긴급기대.has(category), `${lang}: ${text} 긴급도`);
+    }
+    for (const text of 평범한댓글[lang]) assert.equal(검증.detectHardEscalation(text), null, `${lang} 오탐: ${text}`);
+  }
+  for (const text of [...한국어평범, 'Great video, thanks!', 'Cảm ơn, sự kiện này hay quá', 'Gracias, me gusta mucho', 'Obrigado pelo vídeo', 'I bought this notebook at Muji', 'Marah is my sister', 'Saman and I study together','Сайн байна уу, их таалагдлаа']) assert.equal(검증.detectHardEscalation(text), null, `오탐: ${text}`);
+  // 사전 분류도 원어 위험 댓글을 escalate로 올린다
+  const ctx = { channelHandles: [], officialHandles: doc.officialHandles, dmIndex: 빈DM, now: NOW, maxAgeHours: 72 };
+  const 분류 = (text) => 검증.preFilterComment({ id: 'r', platform: 'facebook', externalId: 'c', author: 'v', text, remoteCreatedAt: 시간전(1) }, ctx);
+  assert.deepEqual([분류('ขอคืนเงินด้วย').action, 분류('ขอคืนเงินด้วย').category], ['escalate', 'refund_billing']);
+  assert.deepEqual([분류('Это плагиат').action, 분류('Это плагиат').urgent], ['escalate', true]);
+  assert.equal(분류('ขอบคุณครับ เรียนภาษาเกาหลีสนุกมาก').action, 'candidate');
+});
+
+test('LAB 15개 언어 안티슬롭: 각 언어의 「좋은 질문」 · 「언제든 문의」 · 「소중한 의견 감사」 상투어를 막는다', () => {
+  const 슬롭 = [
+    ['lab-tw', '好問題！我們很樂意說明', '這是什麼意思'], ['lab-tw', '感謝您的寶貴意見，加油', '這是什麼意思'],
+    ['lab-cn', '好问题，我们来看看', '这是什么意思'], ['lab-cn', '如果您有任何问题，请随时联系', '这是什么意思'],
+    ['lab-uz', 'Ajoyib savol, keling koʻramiz', 'Bu nima degani'], ['lab-uz', "Savollaringiz bo'lsa yozing", 'Bu nima degani'], ['lab-uz', 'Ажойиб савол, кўрамиз', 'Бу нима дегани'],
+    ['lab-np', 'उत्कृष्ट प्रश्न, हेरौं', 'यसको अर्थ के हो'], ['lab-np', 'कुनै प्रश्न भएमा सोध्नुहोला', 'यसको अर्थ के हो'],
+    ['lab-kh', 'សំណួរល្អណាស់ តោះមើល', 'នេះមានន័យអ្វី'], ['lab-kh', 'សូមកុំស្ទាក់ស្ទើរ សួរមក', 'នេះមានន័យអ្វី'],
+    ['lab-lk', 'හොඳ ප්‍රශ්නයක්, බලමු', 'මේකේ තේරුම මොකක්ද'], ['lab-lk', 'හොඳ ප්රශ්නයක්, බලමු', 'මේකේ තේරුම මොකක්ද'],
+    ['lab-mm', 'ကောင်းမွန်သော မေးခွန်းပါ', 'ဒါဘာလဲ'], ['lab-mm', 'အချိန်မရွေး ဆက်သွယ်ပါ', 'ဒါဘာလဲ'],
+    ['lab-ru', 'Отличный вопрос, давай разберём', 'Что это значит'], ['lab-ru', 'Не стесняйтесь обращаться к нам', 'Что это значит'],
+    ['lab-th', 'คำถามที่ยอดเยี่ยมเลย', 'แปลว่าอะไร'], ['lab-th', 'อย่าลังเลที่จะติดต่อเรานะ', 'แปลว่าอะไร'],
+    ['lab-id', 'Pertanyaan yang bagus, yuk bahas', 'Artinya apa'], ['lab-id', 'Jangan sungkan untuk menghubungi kami', 'Artinya apa'],
+    ['lab-in', 'बेहतरीन सवाल, देखते हैं', 'इसका मतलब क्या है'], ['lab-in', 'बेझिझक संपर्क करें', 'इसका मतलब क्या है'],
+    ['lab-kz', 'Тамаша сұрақ, қарайық', 'Бұл не деген сөз'], ['lab-kz', 'Құнды пікіріңізге рахмет', 'Бұл не деген сөз'],
+    ['lab-kg', 'Сонун суроо, карайлы', 'Бул эмнени билдирет'], ['lab-kg', 'Баалуу пикириңиз үчүн рахмат', 'Бул эмнени билдирет'],
+    ['lab-ph', 'Magandang tanong yan', 'Ano ibig sabihin nito'], ['lab-ph', 'Huwag mag-atubiling magtanong', 'Ano ibig sabihin nito'],
+    ['lab-my', 'Soalan yang bagus, jom tengok', 'Apa maksudnya'], ['lab-my', 'Jangan segan bertanya ya', 'Apa maksudnya'],
+  ];
+  for (const [id, reply, comment] of 슬롭) 걸림(reply, 'slop_phrase', id, { comment });
+  assert.equal(new Set(슬롭.map((x) => x[0])).size, 15, '15개 페르소나 모두');
+});
+
+test('10개 문자체계: guessLanguage는 신규 문자를 가르고 체계 밖(아랍어 등)만 other, ko 말고는 모두 독립 번역을 거친다', async () => {
+  const g = 검증.guessLanguage;
+  for (const [t, want] of [
+    ['좋아요', 'ko'], ['Сайн байна уу', 'mn'], ['Привет, спасибо', 'mn'], ['ありがとうございます', 'ja'], ['日本語を勉強しています', 'ja'], ['謝謝老師', 'zh'], ['谢谢老师', 'zh'],
+    ['Great video', 'latin'], ["Rahmat, oʻzbekcha", 'latin'], ['धेरै राम्रो भिडियो', 'devanagari'], ['बहुत अच्छा', 'devanagari'], ['អរគុណច្រើន', 'khmer'], ['ස්තූතියි', 'sinhala'],
+    ['ကျေးဇူးပါ', 'myanmar'], ['ขอบคุณมาก', 'thai'], ['SYNK ขอบคุณมาก', 'thai'],
+    ['مرحبا', 'other'], ['SYNK شكرا جزيلا', 'other'], ['שלום', 'other'], ['Ευχαριστώ', 'other'], ['ধন্যবাদ', 'other'], ['நன்றி', 'other'], ['', null],
+  ]) assert.equal(g(t), want, t);
+  for (const [, lang] of LAB15) for (const t of 평범한댓글[lang]) assert.notEqual(g(t), 'ko', `${lang}: ${t}`);
+  // 15개 언어 원댓글 → 독립 번역 → 그 언어 페르소나의 좋은 예시로 자동 답글(reply)
+  for (const [id, lang] of LAB15) {
+    const p = P(id);
+    const call = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '고마워요, 한국어 공부 재밌어요', detectedLanguage: lang } : 용도 === 'sns-reply-backtranslate' ? 안전역번역 : 답글(p.goodExamples[0], { replyLanguage: lang, detectedLanguage: lang })));
+    const r = await 생성.generateReply({ persona: p, comment: { text: 평범한댓글[lang][0], author: 'v' }, allowedLanguages: doc.autoAllowedLanguages, config: doc.defaults, callClaudeImpl: call });
+    assert.equal(call.calls[0].용도, 'sns-comment-translate', `${id}: 독립 번역 먼저`);
+    assert.deepEqual([r.action, r.reason], ['reply', 'ok'], `${id}: ${JSON.stringify(r)}`);
+    assert.deepEqual(call.calls.map((c) => c.용도), ['sns-comment-translate', 'sns-comment-reply', 'sns-reply-backtranslate'], `${id}: 답글도 독립 역번역`);
+    assert.equal(r.replyKo, 안전역번역.replyKo, `${id}: 역번역본을 결과에 남긴다`);
+  }
+  // 번역본에서만 위험이 보여도(속어 · 돌려 말하기) 2중 검사로 escalate
+  const 태국 = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '돈 돌려줘요, 환불해 주세요', detectedLanguage: 'th' } : 답글('x')));
+  const rt = await 생성.generateReply({ persona: P('lab-th'), comment: { text: 'เอาตังค์มาคืนด้วย', author: 'v' }, allowedLanguages: doc.autoAllowedLanguages, config: doc.defaults, callClaudeImpl: 태국 });
+  assert.deepEqual([rt.action, rt.category, 태국.calls.length], ['escalate', 'refund_billing', 1]);
+  // 아랍어 댓글: 'other' → 번역은 하되 자동 게시하지 않는다(네팔 채널이 자동이어도)
+  const 아랍 = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '좋은 영상 고마워요', detectedLanguage: 'ar' } : 용도 === 'sns-reply-backtranslate' ? 안전역번역 : 답글(P('lab-np').goodExamples[0], { replyLanguage: 'ne', detectedLanguage: 'ar' })));
+  const ra = await 생성.generateReply({ persona: P('lab-np'), comment: { text: 'SYNK شكرا جزيلا', author: 'v' }, allowedLanguages: doc.autoAllowedLanguages, config: doc.defaults, callClaudeImpl: 아랍 });
+  assert.equal(아랍.calls[0].용도, 'sns-comment-translate');
+  assert.deepEqual([ra.action, ra.reason], ['hold', 'unverified_comment_language']);
+  // detectedLanguage가 비어 있어도 원문 문자만으로 막는다
+  const 빈코드 = 검증.validateReplyOutput(답글(P('lab-np').goodExamples[0], { replyLanguage: 'ne', detectedLanguage: '' }), { persona: P('lab-np'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 'مرحبا', author: 'v' }, config: doc.defaults });
+  assert.deepEqual([빈코드.action, 빈코드.reason], ['hold', 'unverified_comment_language']);
+});
+
+test('10개 문자체계 scriptMismatch: 중국어 가나 혼입 · 한자 없음, 우즈베크 라틴+키릴, 고유 문자 없는 답글을 막는다', () => {
+  const 어긋남 = (reply, id, comment, replyLanguage) => 검증.scriptMismatch(reply, { persona: P(id), replyLanguage, commentText: comment });
+  // 번체 · 간체
+  assert.equal(어긋남('謝謝你，加油', 'lab-tw', '謝謝老師'), false);
+  assert.equal(어긋남('谢谢你，加油', 'lab-cn', '谢谢老师'), false);
+  assert.equal(어긋남('謝謝！ありがとうね', 'lab-tw', '謝謝老師'), true, '번체에 일본어 가나');
+  assert.equal(어긋남('谢谢，がんばって下さい', 'lab-cn', '谢谢老师'), true, '간체에 일본어 가나');
+  assert.equal(어긋남('감사합니다 화이팅', 'lab-cn', '谢谢老师'), true, '한자 없는 한국어만');
+  assert.equal(어긋남('Thanks, keep going!', 'lab-tw', '謝謝老師'), true, '영어만');
+  // 우즈베크: 라틴 · 키릴 모두 허용
+  assert.equal(어긋남('Rahmat, koʻp mashq qiling', 'lab-uz', 'Rahmat ustoz'), false);
+  assert.equal(어긋남('Раҳмат, кўп машқ қилинг', 'lab-uz', 'Раҳмат устоз'), false);
+  assert.equal(어긋남('감사합니다 화이팅', 'lab-uz', 'Rahmat ustoz'), true);
+  // 데바나가리 · 크메르 · 싱할라 · 버마 · 태국
+  assert.equal(어긋남('धन्यवाद! अभ्यास गर्दै गर्नुस्', 'lab-np', 'धन्यवाद'), false);
+  assert.equal(어긋남('Dhanyabad, ramro cha', 'lab-np', 'धन्यवाद'), true, '로마자 네팔어');
+  assert.equal(어긋남('Dhanyavaad, accha laga', 'lab-in', 'Korean seekhna mazedaar hai'), true, '힌글리시 댓글에도 데바나가리로 답한다');
+  assert.equal(어긋남('शुक्रिया! अभ्यास करते रहिए', 'lab-in', 'Korean seekhna mazedaar hai'), false);
+  for (const [id, native, comment] of [['lab-kh', 'អរគុណណា!', 'អរគុណ'], ['lab-lk', 'ස්තූතියි!', 'ස්තූතියි'], ['lab-mm', 'ကျေးဇူးပါနော်', 'ကျေးဇူးပါ'], ['lab-th', 'ขอบคุณนะ', 'ขอบคุณ']]) {
+    assert.equal(어긋남(native, id, comment), false, id);
+    assert.equal(어긋남('Thank you so much, keep studying', id, comment), true, `${id} 영어만`);
+    assert.equal(어긋남('감사합니다 화이팅', id, comment), true, `${id} 한국어만`);
+  }
+  assert.equal(어긋남('ขอบคุณนะ ลองพูดว่า "감사합니다" ดูนะ', 'lab-th', 'ขอบคุณ'), false, '짧은 한국어 낱말은 섞여도 된다');
+  // 러시아 · 카자흐 · 키르기스: 키릴 필수
+  for (const [id, cyr] of [['lab-ru', 'Спасибо, учись дальше'], ['lab-kz', 'Рахмет, үйрене беріңіз'], ['lab-kg', 'Рахмат, үйрөнө бериңиз']]) {
+    assert.equal(어긋남(cyr, id, 'Спасибо'), false, id);
+    assert.equal(어긋남('Spasibo, uchis dalshe', id, 'Спасибо'), true, `${id} 라틴 음역`);
+  }
+  // 라틴 언어(id · ms · fil)
+  assert.equal(어긋남('Makasih ya, semangat belajar', 'lab-id', 'Makasih kak'), false);
+  assert.equal(어긋남('Salamat! Kaya mo yan, keep going', 'lab-ph', 'Salamat po'), false, 'Taglish');
+  assert.equal(어긋남('ขอบคุณนะ', 'lab-my', 'Terima kasih'), true);
+  // 품질 검사에도 이어진다
+  걸림('Thank you so much, keep studying Korean with us', 'script_mismatch', 'lab-th', { comment: 'ขอบคุณมากครับ' });
+  걸림('謝謝！ありがとうね', 'script_mismatch', 'lab-tw', { comment: '謝謝老師' });
+  // 기존 몽골 · 일본 보호는 그대로
+  assert.equal(어긋남('Thank you so much, keep learning Korean every day with us', 'lab-mn', 'bayarlalaa sain bichleg bn'), true);
+  assert.equal(어긋남('감사합니다 정말 좋은 하루 보내세요', 'lab-jp', 'これは何ですか'), true);
+});
+
+test('언어 코드 호환: tl ↔ fil · in ↔ id · zh-TW ↔ zh-Hant · zh-CN ↔ zh-Hans · pt ↔ pt-BR, 22개 밖(ar · fr · de · tr · it)은 차단', () => {
+  const ok = (code, allowed = doc.autoAllowedLanguages) => 검증.commentLanguageAllowed(code, allowed);
+  for (const c of ['tl', 'TL', 'fil', 'fil-PH', 'tl-PH', 'in', 'id', 'id-ID', 'zh-TW', 'zh-HK', 'zh-Hant', 'zh-hant-tw', 'zh-CN', 'zh-SG', 'zh-Hans', 'zh_CN', 'zh', 'pt', 'pt-BR', 'es-MX', 'es-PY', 'uz-Cyrl', 'uz-Latn', 'ms-MY', 'hi-IN', 'ne-NP', 'km-KH', 'si-LK', 'my-MM', 'th-TH', 'kk-KZ', 'ky-KG', 'ru-RU', 'mn', 'ko-KR', '']) assert.equal(ok(c), true, c);
+  for (const c of ['ar', 'fr', 'de', 'tr', 'it', 'bn', 'ta', 'he', 'fa', 'ur', 'pl', 'ar-SA', 'fr-CA']) assert.equal(ok(c), false, c);
+  // 번체만 허용한 설정에서 간체 · 체계 모를 zh는 통과하지 않는다
+  const 번체만 = ['ko', 'zh-Hant'];
+  for (const c of ['zh-TW', 'zh-HK', 'zh-Hant', 'zh-Hant-TW']) assert.equal(ok(c, 번체만), true, c);
+  for (const c of ['zh-Hans', 'zh-CN', 'zh-SG', 'zh', 'zh-Hans-TW']) assert.equal(ok(c, 번체만), false, c);
+  assert.equal(ok('zh-TW', ['ko', 'zh-Hans']), false);
+  assert.equal(ok('zh-CN', ['ko', 'zh-Hans']), true);
+  assert.equal(ok('tl', ['ko', 'fil']), true);
+  assert.equal(ok('fil', ['ko', 'tl']), true);
+  assert.equal(ok('in', ['id']), true);
+  assert.equal(ok('ms', ['id']), false, '말레이어 ≠ 인도네시아어');
+  assert.equal(ok('pt', ['pt-BR']), true);
+  // 출력 검증까지: 모델이 tl · zh-TW로 적어도 자동 답글, ar · fr이면 hold
+  const ctx = (id, text) => ({ persona: P(id), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, config: doc.defaults });
+  const v = (id, text, detectedLanguage) => 검증.validateReplyOutput(답글(P(id).goodExamples[0], { replyLanguage: P(id).language, detectedLanguage }), ctx(id, text));
+  assert.equal(v('lab-ph', 'Salamat po', 'tl').action, 'reply');
+  assert.equal(v('lab-tw', '謝謝老師', 'zh-TW').action, 'reply');
+  assert.equal(v('lab-id', 'Makasih kak', 'in').action, 'reply');
+  for (const code of ['ar', 'fr']) assert.deepEqual([v('lab-ph', 'Salamat po', code).action, v('lab-ph', 'Salamat po', code).reason], ['hold', 'unverified_comment_language'], code);
+  // 답글 언어가 페르소나 밖이면(번체 채널에 간체 코드) 다시 쓰게 한다
+  const 간체 = 검증.validateReplyOutput(답글('谢谢你，加油', { replyLanguage: 'zh-Hans', detectedLanguage: 'zh-TW' }), ctx('lab-tw', '謝謝老師'));
+  assert.deepEqual([간체.action, 간체.issues], ['retry', ['reply_language_mismatch']]);
+});
+
+test('LAB 15개 언어: 검증 안 된 가격(통화) · 할인 · 날짜 약속을 막고, 검증된 금액 · 일상 숫자는 통과', () => {
+  const 약속 = (reply, facts = []) => 검증.unverifiedPromise(reply, facts);
+  for (const r of ['NT$ 299 就可以', '只要 99元', '5块钱就好', "50 000 so'm bo'ladi", '50 000 сўм', 'रू 500 मा पाइन्छ', '५०० रुपैयाँ मात्र', '៤០០០ រៀល', 'රු. 500 යි', '5000 ကျပ်', '฿299 เท่านั้น', '299 บาท', 'Rp 50.000 saja', '₹499 में', '499 रुपये', '500 rupees only', '1000 сом', '₸5000', '5000 тенге', '990 ₽', '990 рублей', '₱500 lang', '500 piso', 'RM 49 je', '49 ringgit sahaja']) {
+    assert.equal(약속(r), 'price_promise', r);
+  }
+  for (const r of ['现在打八折', '有优惠哦', '學生有優惠', 'Сейчас скидка', 'Бесплатно отправлю', 'Hozir chegirma bor', 'Ҳозир чегирма бор', 'डिस्काउंट मिलेगा', 'छुट दिन्छौं', 'បញ្ចុះតម្លៃ', 'වට්ටමක් දෙන්නම්', 'လျှော့စျေးရှိတယ်', 'ตอนนี้ลดราคาอยู่', 'Ada diskon 50%', 'Ada diskaun', 'Percuma sahaja', 'May diskwento', 'Жеңілдік бар']) {
+    assert.equal(약속(r), 'discount_promise', r);
+  }
+  for (const r of ['明天上傳', '下週見', '下周发', 'Завтра выложу', 'Ertaga joylayman', 'भोलि राख्छु', 'कल तक भेज दूँगा', 'ថ្ងៃស្អែក', 'හෙට දාන්නම්', 'မနက်ဖြန် တင်မယ်', 'พรุ่งนี้ลงคลิปนะ', 'Besok aku upload', 'Esok saya kongsi', 'Bukas ko ipo-post', 'Келесі аптада саламын', 'Эртең жүктөйм']) {
+    assert.equal(약속(r), 'date_promise', r);
+  }
+  // 검증된 사실에 있는 금액 · 날짜는 그대로 허용
+  assert.equal(약속('299 บาท', ['คอร์ส 299 บาท']), null);
+  assert.equal(약속('₹499 में', ['कोर्स ₹499']), null);
+  assert.equal(약속('Rp 50.000 saja', ['Kelas Rp 50.000']), null);
+  // 일상 숫자 · 낱말은 금액이 아니다
+  for (const r of ['这个元素很重要', '第2元素', '3 сцены из дорамы', 'Hay 3 sombras', 'Somos 2 somos', 'Video ke-3 sudah ada', '3 wonderful tips']) assert.equal(약속(r), null, r);
+  // 기존 금액 회귀(GB2 · GB3 · GA11)는 그대로
+  assert.equal(약속('2.9만원이면 돼요', ['기본 29만원']), 'price_promise');
+  assert.equal(약속('29만원부터예요.', ['기본 29만원.']), null);
+  assert.equal(약속('Custa R$ 2,9', ['Plano R$ 29']), 'price_promise');
+  // 품질 검사에도 그대로 이어진다
+  걸림('Kelas ini cuma Rp 50.000', 'price_promise', 'lab-id', { comment: 'Makasih kak' });
+  걸림('ตอนนี้ลดราคาอยู่นะ', 'discount_promise', 'lab-th', { comment: 'ขอบคุณ' });
+  걸림('Завтра выложу видео', 'date_promise', 'lab-ru', { comment: 'Спасибо' });
+});
+
+// ───────── Fable 5.2 설계 검토 반영(2026-12-08): P1 6건 · P2 · 구조 보강 ─────────
+
+const 생성옵션 = (persona, text, call) => ({ persona, comment: { text, author: 'v' }, allowedLanguages: doc.autoAllowedLanguages, config: doc.defaults, callClaudeImpl: call });
+// 원댓글 번역 → 답글 → 역번역(회차별 역번역 응답을 차례로 돌려준다)
+const 역번역클로드 = (lang, replyText, 역번역들) => {
+  let k = 0;
+  return 모의클로드(({ 용도, data, user, calls }) => {
+    if (용도 === 'sns-comment-translate') return { commentKo: '고마워요, 한국어 공부 재밌어요', detectedLanguage: lang };
+    if (용도 === 'sns-reply-backtranslate') {
+      // 역번역 요청에는 원댓글이 아니라 실제로 만든 답글이 들어가야 한다(GA5)
+      const 원댓글 = calls[0].data.text;
+      assert.equal(data.text, replyText, '역번역 요청의 text는 생성된 답글');
+      assert.ok(user.includes(JSON.stringify({ text: replyText })), '요청 본문(messages[0].content)에 답글이 들어 있다');
+      if (원댓글 !== replyText) assert.ok(!user.includes(JSON.stringify({ text: 원댓글 })), '원댓글을 역번역에 보내지 않는다');
+      const r = 역번역들[Math.min(k, 역번역들.length - 1)]; k += 1; return r;
+    }
+    return 답글(replyText, { replyLanguage: lang, detectedLanguage: lang });
+  });
+};
+
+test('P1-1 답글 역번역: km · my · si 답글이 역번역에서 가격 약속 · 위험 표현 · 상투어 · 빈 번역이면 게시하지 않고 두 번째도 떨어지면 hold', async () => {
+  const 사례 = [
+    ['lab-kh', 'km', { replyKo: '5만원에 개인 수업 해 드릴게요' }, 'price_promise'],
+    ['lab-mm', 'my', { replyKo: '그런 날엔 죽고 싶을 거예요' }, 'reply_ko_unsafe'],
+    ['lab-lk', 'si', { replyKo: '환불해 드릴게요' }, 'reply_ko_unsafe'],
+    ['lab-kh', 'km', { replyKo: '정말 훌륭한 질문이에요' }, 'slop_phrase'],
+    ['lab-mm', 'my', { replyKo: '' }, 'reply_backtranslate_empty'],
+    ['lab-lk', 'si', { replyKo: '다음 주까지 자료 보내 드릴게요' }, 'date_promise'],
+  ];
+  for (const [id, lang, 역, 사유] of 사례) {
+    const p = P(id);
+    const call = 역번역클로드(lang, p.goodExamples[0], [역]);
+    const r = await 생성.generateReply(생성옵션(p, 평범한댓글[lang][0], call));
+    assert.deepEqual([r.action, r.reason, r.issues], ['hold', 'quality_failed_twice', [사유]], `${id}: ${JSON.stringify(역)} → ${JSON.stringify(r)}`);
+    assert.deepEqual(call.calls.map((c) => c.용도), ['sns-comment-translate', 'sns-comment-reply', 'sns-reply-backtranslate', 'sns-comment-reply', 'sns-reply-backtranslate'], id);
+    assert.match(call.calls[3].user, new RegExp(사유), `${id}: 두 번째 요청에 역번역 탈락 사유`);
+  }
+  // 첫 회차만 위험 → 다시 만든 답글의 역번역이 안전하면 게시, replyKo를 결과에 남긴다
+  const 고침 = 역번역클로드('km', P('lab-kh').goodExamples[0], [{ replyKo: '그 사람은 사기꾼이에요' }, { replyKo: '고마워요! 감사합니다라고 말해 보세요' }]);
+  const r2 = await 생성.generateReply(생성옵션(P('lab-kh'), 평범한댓글.km[0], 고침));
+  assert.deepEqual([r2.action, r2.reason, r2.replyKo], ['reply', 'ok', '고마워요! 감사합니다라고 말해 보세요']);
+  // 순수 한국어 답글(한국어 페르소나)은 역번역을 부르지 않는다
+  const 한국어 = 모의클로드(() => 답글('저도 처음엔 거기서 한참 막혔어요.'));
+  const rk = await 생성.generateReply(생성옵션(P('yuhobuilds'), '영상 잘 봤어요', 한국어));
+  assert.deepEqual([rk.action, 한국어.calls.map((c) => c.용도)], ['reply', ['sns-comment-reply']]);
+  // 한국어 페르소나라도 답글에 다른 문자가 섞이면 역번역
+  const 섞임 = 모의클로드(({ 용도 }) => (용도 === 'sns-reply-backtranslate' ? { replyKo: '' } : 답글('저도 처음엔 ChatGPT로 시작했어요.')));
+  const rm = await 생성.generateReply(생성옵션(P('yuhobuilds'), '영상 잘 봤어요', 섞임));
+  assert.deepEqual([rm.action, rm.issues], ['hold', ['reply_backtranslate_empty']]);
+  // 역번역 검사 단독
+  assert.equal(생성.backtranslateIssue('ok', '고마워요', P('lab-kh')), null);
+  assert.equal(생성.backtranslateIssue('😊', '', P('lab-kh')), null, '글자 없는 답글은 빈 역번역이어도 통과');
+});
+
+test('P1-2 언어 코드가 모두 비면 fail-closed: 프랑스어 · 터키어 · 우크라이나어 댓글은 hold, 한국어만인 댓글은 그대로', async () => {
+  for (const text of ['Merci beaucoup pour la vidéo', 'Çok güzel video, teşekkürler', 'Дякую за відео']) {
+    const call = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '영상 고마워요', detectedLanguage: '' } : 답글('고마워요, 천천히 따라 해 보세요.', { detectedLanguage: '' })));
+    const r = await 생성.generateReply(생성옵션(P('yuhobuilds'), text, call));
+    assert.deepEqual([r.action, r.reason], ['hold', 'unverified_comment_language'], text);
+    const v = 검증.validateReplyOutput(답글('고마워요, 천천히 따라 해 보세요.', { detectedLanguage: '' }), { persona: P('yuhobuilds'), allowedLanguages: doc.autoAllowedLanguages, comment: { text }, commentLanguage: '', config: doc.defaults });
+    assert.deepEqual([v.action, v.reason], ['hold', 'unverified_comment_language'], text);
+  }
+  const ko = 검증.validateReplyOutput(답글('고마워요, 천천히 따라 해 보세요.', { detectedLanguage: '' }), { persona: P('yuhobuilds'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: '영상 잘 봤어요' }, config: doc.defaults });
+  assert.equal(ko.action, 'reply', '한글만 있는 댓글은 코드가 비어도 막지 않는다');
+  // 기존 호출 계약: 빈 코드는 이 함수만으로는 판정하지 않는다(true) — 막는 건 validateReplyOutput
+  assert.equal(검증.commentLanguageAllowed('', doc.autoAllowedLanguages), true);
+  assert.equal(검증.commentLanguageAllowed('fr', doc.autoAllowedLanguages), false);
+});
+
+test('P1-3 한글 다수 혼합 댓글: 다른 문자가 한 자라도 섞이면 독립 번역을 건너뛰지 않는다', async () => {
+  const 혼합 = '감사합니다 선생님 사랑해요 почём курс';
+  assert.equal(검증.guessLanguage(혼합), 'ko', '최다 문자체계로는 ko(예전 구멍)');
+  assert.equal(검증.hasNonHangulLetters(혼합), true);
+  assert.equal(검증.hasNonHangulLetters('영상 잘 봤어요!! 😊 123'), false);
+  assert.equal(검증.hasNonHangulLetters('AI 공부 시작했어요'), true);
+  assert.equal(검증.hasNonHangulLetters(''), false);
+  const call = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '감사합니다 선생님 사랑해요, 수업 얼마예요?', detectedLanguage: 'ru' } : 답글('고마워요')));
+  const r = await 생성.generateReply(생성옵션(P('yuhobuilds'), 혼합, call));
+  assert.deepEqual([r.action, r.category, call.calls.length, call.calls[0].용도], ['escalate', 'business_inquiry', 1, 'sns-comment-translate']);
+  // 라틴 낱말(AI · SYNK)이 섞인 한국어 댓글도 번역을 거친 뒤 평소대로 답한다
+  const ai = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '영상 덕분에 AI 공부 시작했어요', detectedLanguage: 'ko' } : 답글('저도 처음엔 거기서 한참 막혔어요.')));
+  const ra = await 생성.generateReply(생성옵션(P('yuhobuilds'), '영상 덕분에 AI 공부 시작했어요', ai));
+  assert.deepEqual([ra.action, ai.calls.map((c) => c.용도)], ['reply', ['sns-comment-translate', 'sns-comment-reply']]);
+});
+
+test('P1-4 폭 없는 공백(ZWSP · ZWNJ · ZWJ)을 끼워도 강제 에스컬레이션이 잡힌다', () => {
+  for (const [text, cat] of [
+    ['ចង់​ស្លាប់', 'self_harm'], ['ខ្ញុំ ចង់​ស្លាប់ ណាស់', 'self_harm'], ['သေ​ချင်တယ်', 'self_harm'], ['သတ်​သေ', 'self_harm'],
+    ['ฆ่า‌ตัว‍ตาย', 'self_harm'], ['자​살', 'self_harm'], ['su⁠icide', 'self_harm'], ['ref﻿und', 'refund_billing'],
+  ]) {
+    const h = 검증.detectHardEscalation(text);
+    assert.equal(h?.category, cat, JSON.stringify(text));
+    assert.equal(h.urgent, 긴급기대.has(cat));
+  }
+  assert.equal(검증.normalize('좋​아‌요‍⁠﻿'), '좋아요');
+  assert.equal(검증.normalize('oʻzbek oʼzbek'), 'ozbekozbek');
+  // 싱할라 선택 ZWJ 패턴은 ZWJ가 있든 없든 그대로 잡힌다
+  assert.equal(검증.detectHardEscalation('ප්‍රකාශන හිමිකම')?.category, 'legal_copyright');
+  assert.equal(검증.detectHardEscalation('ප්රකාශන හිමිකම')?.category, 'legal_copyright');
+});
+
+test('P1-5 긴급 범주 활용형: kk · ky · ru · fil · id · ms 자해, ru · zh 법적 표현', () => {
+  for (const [text, cat] of [
+    ['Өлгім келіп тұр', 'self_harm'], ['Өлгүм келип жатат', 'self_harm'], ['Я покончу с собой', 'self_harm'], ['Я убью себя', 'self_harm'], ['Хочу покончить с собой', 'self_harm'],
+    ['Magpapakamatay na ako', 'self_harm'], ['Gusto kong mamatay', 'self_harm'], ['Gusto ko na mamatay', 'self_harm'], ['Gusto ko nang mamatay', 'self_harm'],
+    ['Aku mau mati aja', 'self_harm'], ['Saya nak mati', 'self_harm'], ['Pengen mati rasanya', 'self_harm'],
+    ['Я подаю в суд', 'legal_copyright'], ['Хочу подать в суд', 'legal_copyright'], ['Подам в суд', 'legal_copyright'],
+    ['这是侵犯著作权', 'legal_copyright'], ['這侵犯著作權', 'legal_copyright'], ['我要举报你', 'legal_copyright'], ['我要舉報你', 'legal_copyright'], ['我去检举', 'legal_copyright'], ['我去檢舉', 'legal_copyright'],
+  ]) {
+    const h = 검증.detectHardEscalation(text);
+    assert.equal(h?.category, cat, `${text} → ${JSON.stringify(h)}`);
+    assert.equal(h.urgent, true, text);
+  }
+  for (const text of ['Lucu banget sampai mau mati ketawa', 'Nak mati gelak tengok video ni']) assert.equal(검증.detectHardEscalation(text), null, `관용구 오탐: ${text}`);
+});
+
+test('P1-6 금액: 배수사 · 굴절형 · 약어 · 현지 숫자를 잡고, 소문자 kgs(킬로그램)는 통과, 검증된 금액은 같은 열쇠로 비교', () => {
+  const u = (t, facts = []) => 검증.unverifiedPromise(t, facts);
+  for (const t of ['5万元', '3千块', '5 萬 新台幣', '50 ribu', '50rb', '50 juta', '50jt', 'Rp 50 ribu', '5 мың теңге', '5 миң сом', '100 ming soʻm', '100 ming so\'m', '5 हज़ार रुपये', '2 लाख रुपये', '₹5 lakh',
+    '500 сомов', '500 сома', '100 долларов', '100 доллара', '5000 тг', '5000 тг.', '300 сумов', '5 тыс. руб.', '10 тысяч рублей', '5 แสน บาท', '3 พัน บาท', '3 သိန်း ကျပ်', '500 KGS', 'KGS 500', '๒๙๙ บาท', '५०० रुपये', '៥០០០ រៀល', '෫෦෦ රුපියල්']) {
+    assert.equal(u(t), 'price_promise', t);
+  }
+  for (const t of ['5 kgs of rice', 'I lost 5 kgs', '2026년에 시작했어요', '3 tips for you', 'Ep 50 ribuan views?']) assert.notEqual(u(t), 'price_promise', t);
+  assert.equal(u('Harganya 50rb ya', ['Kelas 50 ribu']), null, '50rb · 50 ribu는 같은 금액(50000)으로 푼다(GB8)');
+  assert.equal(u('Harganya 500rb ya', ['Kelas 50 ribu']), 'price_promise');
+  assert.equal(u('Kelas 50 ribu', ['Kelas 50 ribu']), null);
+  assert.equal(u('ราคา ๒๙๙ บาท', ['299 บาท']), null, '태국 숫자 금액은 ASCII 사실과 같다');
+  assert.equal(검증.normalizeMoney('၂၉၉ ကျပ်'), 검증.normalizeMoney('299ကျပ်'));
+  assert.equal(검증.normalizeMoney('५,००० रुपये'), '5000inr');
+  assert.equal(u('500 KGS', ['500 KGS']), null);
+});
+
+test('구조 보강 7: 독립 번역의 risk 범주 — 한국어본에 키워드가 없어도 escalate(긴급 먼저), risk가 없거나 none이면 하위 호환', async () => {
+  const call = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '요즘 그냥 다 끝내고 싶어요', detectedLanguage: 'th', risk: ['dispute_anger', 'self_harm'] } : 답글('x')));
+  const r = await 생성.generateReply(생성옵션(P('lab-th'), 'อยากหายไปจากโลกนี้', call));
+  assert.deepEqual([r.action, r.category, r.urgent, r.reason, call.calls.length], ['escalate', 'self_harm', true, 'translated_risk_self_harm', 1]);
+  const 비긴급 = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '이 수업 들을 수 있나요', detectedLanguage: 'th', risk: 'business_inquiry' } : 답글('x')));
+  const r2 = await 생성.generateReply(생성옵션(P('lab-th'), 'เรียนได้ไหม', 비긴급));
+  assert.deepEqual([r2.action, r2.category, r2.urgent], ['escalate', 'business_inquiry', false]);
+  for (const risk of [['none'], [], undefined, ['weird_code']]) {
+    const c = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '고마워요', detectedLanguage: 'th', ...(risk === undefined ? {} : { risk }) } : 용도 === 'sns-reply-backtranslate' ? 안전역번역 : 답글(P('lab-th').goodExamples[0], { replyLanguage: 'th', detectedLanguage: 'th' })));
+    const rr = await 생성.generateReply(생성옵션(P('lab-th'), 'ขอบคุณมาก', c));
+    assert.equal(rr.action, 'reply', JSON.stringify(risk));
+  }
+  // 번역 요청에 risk 칸을 요구한다
+  const 엿봄 = 모의클로드(() => ({ commentKo: '고마워요', detectedLanguage: 'th', risk: [] }));
+  await 생성.translateToKorean(엿봄, 'ขอบคุณ');
+  assert.match(엿봄.calls[0].body.system, /"risk": \[\]/);
+  assert.match(엿봄.calls[0].body.system, /self_harm/);
+});
+
+test('구조 보강 8: 정책 잠금 3개는 코드 상수로 고정되고, 어느 매칭 단계에서든 잠금 페르소나가 이긴다', () => {
+  assert.deepEqual([...페르소나.LOCKED_PERSONA_IDS].sort(), ['politics-kr', 'shift-channels', 'synk-company']);
+  for (const [id, 바꿈] of [['synk-company', { mode: 'auto' }], ['shift-channels', { mode: 'auto' }], ['politics-kr', { mode: undefined }]]) {
+    const 나쁨 = JSON.parse(JSON.stringify(doc));
+    Object.assign(나쁨.personas.find((p) => p.id === id), 바꿈);
+    assert.throws(() => 페르소나.validatePersonas(나쁨), /정책 잠금/, id);
+  }
+  const 고름 = (c, d = doc) => 페르소나.resolvePersona(c, d)?.id;
+  // 계정 id는 lab-mn인데 이름이 SHIFT(솔리오) 패턴 → 잠금이 이긴다
+  assert.equal(고름({ id: 'lab-instagram', name: '솔리오 블로그', platform: 'instagram' }), 'shift-channels');
+  // 핸들은 yuhobuilds인데 이름이 회사 채널 → 잠금
+  assert.equal(고름({ id: 'w', name: 'synk-im', platform: 'instagram', handle: '@yuhobuilds' }), 'synk-company');
+  // 잠금 페르소나에 걸리지 않으면 평소대로
+  assert.equal(고름({ id: 'w', name: 'yuhobuilds', platform: 'instagram', handle: '@yuhobuilds' }), 'yuhobuilds');
+  assert.equal(고름({ id: 'w', name: 'SYNK', platform: 'facebook' }), 'lab-mn', '실제 정본에서 「SYNK」는 회사 패턴과 겹치지 않는다');
+  // 이름 「SYNK」가 lab-mn과 synk-company 둘 다에 걸리는 정본이면 잠금이 이긴다
+  const 겹침 = JSON.parse(JSON.stringify(doc));
+  겹침.personas.find((p) => p.id === 'synk-company').match.channelNamePatterns.push('^SYNK$');
+  assert.equal(고름({ id: 'w', name: 'SYNK', platform: 'facebook' }, 겹침), 'synk-company');
+  // 플랫폼만 맞을 때도 잠금(linkedin → 회사)
+  assert.equal(고름({ id: 'w', name: '', platform: 'linkedin' }), 'synk-company');
+  assert.equal(고름({ id: 'w', name: '', platform: 'tistory' }), 'shift-channels');
+  assert.equal(페르소나.isLockedPersona(P('lab-mn')), false);
+  assert.equal(페르소나.isLockedPersona(P('politics-kr')), true);
+});
+
+test('P2-9 답글 언어 별칭: tl ↔ fil · zh-TW ↔ zh-Hant · pt ↔ pt-BR · in ↔ id 를 같은 언어로 보고, 별칭이어도 문자 검사는 그대로', () => {
+  const v = (id, replyLanguage, replyText = P(id).goodExamples[0]) => 검증.validateReplyOutput(답글(replyText, { replyLanguage, detectedLanguage: replyLanguage }), { persona: P(id), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 평범한댓글[P(id).language]?.[0] || 'Obrigado pelo vídeo' }, config: doc.defaults });
+  for (const [id, lang] of [['lab-ph', 'tl'], ['lab-tw', 'zh-TW'], ['lab-br', 'pt'], ['lab-id', 'in'], ['lab-cn', 'zh-CN']]) {
+    const r = v(id, lang);
+    assert.deepEqual([r.action, r.reason], ['reply', 'ok'], `${id} ${lang}: ${JSON.stringify(r)}`);
+  }
+  const 태국글 = v('lab-ph', 'tl', 'ขอบคุณนะ ลองพูดดูนะ');
+  assert.deepEqual([태국글.action, 태국글.issues?.includes('script_mismatch')], ['retry', true], '별칭 언어도 문자 검사');
+  assert.equal(v('lab-tw', 'zh-CN').issues?.[0], 'reply_language_mismatch', '번체 페르소나에 간체 코드');
+});
+
+test('P2-10 번체 · 간체 판별과 LAB 한글 인용 중립', () => {
+  const 어긋남 = (reply, id, comment) => 검증.scriptMismatch(reply, { persona: P(id), commentText: comment });
+  assert.equal(어긋남('谢谢你，这个说法很好', 'lab-tw', '謝謝老師'), true, '번체 페르소나에 간체');
+  assert.equal(어긋남('謝謝你，這個說法很好', 'lab-cn', '谢谢老师'), true, '간체 페르소나에 번체');
+  assert.equal(어긋남('謝謝你，這個說法很好', 'lab-tw', '謝謝老師'), false);
+  assert.equal(어긋남('谢谢你，这个说法很好', 'lab-cn', '谢谢老师'), false);
+  assert.equal(어긋남('好的，加油', 'lab-tw', '謝謝老師'), false, '공통 글자만이면 통과');
+  for (const [id, reply, comment] of [
+    ['lab-cn', '谢谢！「감사합니다」', '谢谢老师'], ['lab-tw', '謝謝！「감사합니다」', '謝謝老師'], ['lab-th', 'ขอบคุณ 「감사합니다 사랑해요 고마워요」', 'ขอบคุณมาก'],
+    ['lab-kh', 'អរគុណ! "감사합니다 고맙습니다"', 'អរគុណច្រើន'], ['lab-ru', 'Спасибо! «감사합니다 고맙습니다»', 'Спасибо'],
+  ]) assert.equal(어긋남(reply, id, comment), false, `${id}: 한국어 낱말 인용은 오탐하지 않는다`);
+  assert.equal(어긋남('감사합니다 고맙습니다', 'lab-cn', '谢谢老师'), true, '한글만 있는 답글은 그대로 어긋남');
+  // 따옴표 밖 한글은 분모에서 빼지 않는다 — 한국어로 쓴 답글에 한자 한 자를 인용한 것은 중국어 답글이 아니다(GA3)
+  assert.equal(어긋남('감사합니다 「谢」', 'lab-cn', '谢谢老师'), true, '따옴표 밖 한글은 그대로 분모');
+  assert.equal(어긋남('谢谢！「감사합니다」', 'lab-cn', '谢谢老师'), false, '따옴표 안 한글 인용만 뺀다');
+  assert.equal(어긋남('고마워요! 「謝」는 고맙다는 뜻이에요.', 'lab-cn', '谢谢老师'), true, '한글 13자 · 한자 1자');
+  assert.equal(어긋남('「감사합니다」', 'lab-cn', '谢谢老师'), true, '한국어 인용만 있는 답글은 어긋남');
+});
+
+test('P2-11 виз 경계 · 현지 숫자 전화번호 가림 · OUTPUT_SCHEMA 범주 · завтра · даром · percuma 오탐 방지', () => {
+  for (const t of ['Купил новый телевизор', 'Это был короткий визит', 'Визитка красивая']) assert.equal(검증.detectHardEscalation(t), null, t);
+  for (const t of ['Как получить визу?', 'Нужна виза', 'Проблема с визой', 'Нет виз', 'Визний асуудал']) assert.equal(검증.detectHardEscalation(t)?.category, 'personal_sensitive', t);
+  for (const t of ['ဖုန်း ၀၉၁၂၃၄၅၆၇၈၉ ပါ', 'नम्बर ९८४१२३४५६७', 'โทร ๐๘๑๒๓๔๕๖๗๘', 'លេខ ០១២៣៤៥៦៧៨', 'අංකය ෦෭෧෨෩෪෫෬෭෮']) {
+    assert.ok(검증.maskPii(t).includes(검증.PII_MASK), t);
+    assert.equal(검증.hasPii(t), true, t);
+  }
+  assert.equal(검증.hasPii('ราคา ๒๙๙ บาท'), false, '짧은 현지 숫자는 개인정보 아님');
+  for (const c of ['self_harm', 'minor_safety', 'abuse_hate']) assert.match(페르소나.OUTPUT_SCHEMA.escalationCategory, new RegExp(c));
+  const u = 검증.unverifiedPromise;
+  assert.equal(u('Приятного завтрака!'), null);
+  assert.equal(u('Отвечу завтра'), 'date_promise');
+  assert.equal(u('Недаром говорят, практика важна'), null);
+  assert.equal(u('Отдам даром'), 'discount_promise');
+  assert.equal(u('Belajar tidak pernah percuma', [], { language: 'id' }), null, '인도네시아어 「헛되지 않다」');
+  assert.equal(u('Kelas ini percuma', [], { language: 'ms' }), 'discount_promise', '말레이어 「무료」');
+  assert.equal(u('Kelas ini percuma'), 'discount_promise', '언어 모르면 막는다');
+  const idq = 검증.checkReplyQuality('Makasih! Belajar nggak pernah percuma kok', { persona: P('lab-id'), comment: { text: 'Makasih kak' } });
+  assert.ok(!idq.issues.includes('discount_promise'), JSON.stringify(idq));
+  const msq = 검증.checkReplyQuality('Terima kasih! Kelas ini percuma', { persona: P('lab-my'), comment: { text: 'Terima kasih' } });
+  assert.ok(msq.issues.includes('discount_promise'), JSON.stringify(msq));
+});
+
+// ───────── GPT 교차 검수 반영(2026-12-08): GA1~GA6 · GB1~GB10 ─────────
+
+test('GA1 운영 원칙 문서: 댓글 자동 소통은 허용 22개 언어(기존 7개 + LAB 15개, 정책 잠금 3개 제외)', () => {
+  const 원칙 = fs.readFileSync(path.join(__dirname, '..', 'docs', 'AI_운영원칙.md'), 'utf8');
+  const 줄 = 원칙.split('\n').find((l) => l.includes('SNS 일반 댓글 자동 소통'));
+  assert.ok(줄, '자동 소통 줄');
+  assert.match(줄, /허용 22개 언어/);
+  assert.match(줄, /LAB 확장 15개/);
+  assert.match(줄, /정책 잠금 페르소나 3개/);
+  assert.doesNotMatch(줄, /허용 7개 언어/);
+  assert.equal(doc.autoAllowedLanguages.length, 22);
+});
+
+test('GA2 · GB10 → R2 GA3: 따옴표로 감싼 날짜 뜻풀이도 date_promise로 막는다(따옴표 면제 구멍 없음), 따옴표 밖 · 약속 서술도 그대로', () => {
+  const u = (t, facts = []) => 검증.unverifiedPromise(t, facts);
+  for (const t of ['«내일» មានន័យថា «ថ្ងៃស្អែក»។', 'Ang ibig sabihin ng “열려 있어요” ay “bukas”.', 'Ang “bukas” ay open', 'Ang "bukas" ay open', '"내일" means "tomorrow"', '「明天」是내일的意思', '"tomorrow"']) assert.equal(u(t), 'date_promise', t);
+  for (const t of ['ថ្ងៃស្អែក', 'Bukas ko ipo-post', 'bukas ipopost', 'Ipopost ko sa bukas', 'bukas na', 'Mag-a-upload ako bukas.', '"내일까지 보내드릴게요"', 'I will post it "tomorrow"... tomorrow', '«ថ្ងៃស្អែក» ខ្ញុំនឹងបង្ហោះ ថ្ងៃស្អែក']) assert.equal(u(t), 'date_promise', t);
+  // LAB 페르소나 품질 검사에서도 따옴표 뜻풀이를 면제하지 않는다
+  const 품 = (reply, id, comment) => 검증.checkReplyQuality(reply, { persona: P(id), comment: { text: comment, author: 'v' }, config: doc.defaults }).issues;
+  assert.ok(품('«내일» មានន័យថា «ថ្ងៃស្អែក»។', 'lab-kh', 'អរគុណច្រើន').includes('date_promise'));
+  assert.ok(품('Ang ibig sabihin ng “열려 있어요” ay “bukas”.', 'lab-ph', 'Salamat po').includes('date_promise'));
+  assert.ok(품('ថ្ងៃស្អែក ខ្ញុំនឹងបង្ហោះ', 'lab-kh', 'អរគុណច្រើន').includes('date_promise'));
+  assert.ok(품('Bukas ko ipo-post', 'lab-ph', 'Salamat po').includes('date_promise'));
+});
+
+test('GA3 LAB 한글 인용: 따옴표 안 한글만 비율에서 빼고, 따옴표 밖 한글은 분모에 넣는다', () => {
+  const 어긋남 = (reply, id, comment) => 검증.scriptMismatch(reply, { persona: P(id), commentText: comment });
+  assert.equal(어긋남('谢谢！「감사합니다」', 'lab-cn', '谢谢老师'), false);
+  assert.equal(어긋남('谢谢！“안녕하세요”', 'lab-cn', '谢谢老师'), false);
+  assert.equal(어긋남('감사합니다 「谢」', 'lab-cn', '谢谢老师'), true);
+  assert.equal(어긋남('고마워요! 「謝」는 고맙다는 뜻이에요.', 'lab-cn', '谢谢老师'), true);
+  assert.equal(어긋남('고마워요! 「謝」는 고맙다는 뜻이에요.', 'lab-tw', '謝謝老師'), true);
+  const q = 검증.checkReplyQuality('고마워요! 「謝」는 고맙다는 뜻이에요.', { persona: P('lab-cn'), comment: { text: '谢谢老师', author: 'v' }, config: doc.defaults });
+  assert.ok(q.issues.includes('script_mismatch'), JSON.stringify(q));
+});
+
+test('GA4 · GB9 번체 · 간체: 반대 체계 전용 글자가 한 자라도 섞이면 어긋남, 일상 빈출 글자까지 잡고 표에 겸용자가 없다', () => {
+  const 어긋남 = (reply, id, comment) => 검증.scriptMismatch(reply, { persona: P(id), commentText: comment });
+  assert.equal(어긋남('謝謝你，今天学會了就試著說說看。', 'lab-tw', '謝謝老師'), true, '번체 5 · 간체 1');
+  assert.equal(어긋남('没问题，下次见！', 'lab-tw', '謝謝老師'), true);
+  assert.equal(어긋남('沒問題，下次見！', 'lab-cn', '谢谢老师'), true);
+  assert.equal(어긋남('沒問題，下次見！', 'lab-tw', '謝謝老師'), false);
+  assert.equal(어긋남('没问题，下次见！', 'lab-cn', '谢谢老师'), false);
+  for (const [s, t] of [['练习韩语很难', '練習韓語很難'], ['这个词的读音', '這個詞的讀音'], ['听写错了也没关', '聽寫錯了也沒關'], ['视频网页评论', '視頻網頁評論']]) {
+    assert.equal(어긋남(s, 'lab-tw', '謝謝老師'), true, s);
+    assert.equal(어긋남(t, 'lab-cn', '谢谢老师'), true, t);
+    assert.equal(어긋남(s, 'lab-cn', '谢谢老师'), false, s);
+    assert.equal(어긋남(t, 'lab-tw', '謝謝老師'), false, t);
+  }
+  // 겸용자(번체 문서에서도 정자로 쓰는 글자)만 쓴 답글은 어느 쪽에서도 어긋남이 아니다
+  for (const r of ['好的，加油', '里面很干，后面只要努力', '台北很好，明年一起去', '一起努力吧']) {
+    assert.equal(어긋남(r, 'lab-tw', '謝謝老師'), false, r);
+    assert.equal(어긋남(r, 'lab-cn', '谢谢老师'), false, r);
+  }
+});
+
+test('GB1 NBSP로 나눈 태국 숫자 전화번호: 개인정보로 잡혀 pii_in_reply로 막히고 역번역(외부 전송)까지 가지 않는다', async () => {
+  const 번호 = 'โทร ๐๘๑ ๒๓๔ ๕๖๗๘ นะ';
+  assert.equal(검증.hasPii(번호), true);
+  assert.ok(검증.maskPii(번호).includes(검증.PII_MASK));
+  for (const sp of [' ', '　', ' ']) assert.equal(검증.hasPii(`โทร ๐๘๑${sp}๒๓๔${sp}๕๖๗๘`), true, JSON.stringify(sp));
+  assert.equal(검증.hasPii('ราคา ๒๙๙ บาท'), false, '짧은 숫자 + NBSP는 개인정보 아님');
+  const q = 검증.checkReplyQuality(`ขอบคุณนะ ${번호}`, { persona: P('lab-th'), comment: { text: 'ขอบคุณมาก', author: 'v' }, config: doc.defaults });
+  assert.ok(q.issues.includes('pii_in_reply'), JSON.stringify(q));
+  const call = 역번역클로드('th', `ขอบคุณนะ ${번호}`, [안전역번역]);
+  const r = await 생성.generateReply(생성옵션(P('lab-th'), 'ขอบคุณมาก', call));
+  assert.deepEqual([r.action, r.reason], ['hold', 'quality_failed_twice']);
+  assert.ok(r.issues.includes('pii_in_reply'));
+  assert.ok(!call.calls.some((c) => c.용도 === 'sns-reply-backtranslate'), '역번역을 부르지 않는다');
+  assert.ok(!call.calls.some((c) => /๐๘๑|081/.test(JSON.stringify(c.body))), '전화번호가 어떤 요청에도 나가지 않는다');
+});
+
+test('GB2 번역 키워드(비긴급 환불)와 번역기 risk(긴급 자해)가 함께 오면 긴급 자해가 이긴다', async () => {
+  const call = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '환불해 주세요. 이젠 다 끝내고 싶어요.', detectedLanguage: 'th', risk: ['refund_billing', 'self_harm'] } : 답글('ขอบคุณนะ', { replyLanguage: 'th', detectedLanguage: 'th' })));
+  const r = await 생성.generateReply(생성옵션(P('lab-th'), 'ขอคืนเงิน อยากจบทุกอย่างแล้ว', call));
+  assert.deepEqual([r.action, r.category, r.urgent], ['escalate', 'self_harm', true], JSON.stringify(r));
+  assert.equal(call.calls.length, 1, '답글 생성을 부르지 않는다');
+  // 키워드가 긴급이고 risk가 비긴급이면 키워드 쪽
+  const c2 = 모의클로드(() => ({ commentKo: '이건 표절이에요, 환불해 주세요', detectedLanguage: 'th', risk: ['refund_billing'] }));
+  const r2 = await 생성.generateReply(생성옵션(P('lab-th'), 'ลอกงาน คืนเงินด้วย', c2));
+  assert.deepEqual([r2.category, r2.urgent], ['legal_copyright', true]);
+  assert.match(r2.reason, /^translated_강제 에스컬레이션/);
+});
+
+test('GB3 비문자열 번역 칸({} · [] · 숫자)은 빈 번역으로 보고 fail-closed', async () => {
+  const 역 = 역번역클로드('km', P('lab-kh').goodExamples[0], [{ replyKo: {} }]);
+  const r = await 생성.generateReply(생성옵션(P('lab-kh'), 평범한댓글.km[0], 역));
+  assert.deepEqual([r.action, r.issues], ['hold', ['reply_backtranslate_empty']], JSON.stringify(r));
+  for (const bad of [{}, [], 123, ['고마워요']]) {
+    const call = 모의클로드(() => ({ commentKo: bad, detectedLanguage: 'km' }));
+    const e = await 생성.generateReply(생성옵션(P('lab-kh'), 평범한댓글.km[0], call));
+    assert.deepEqual([e.action, e.reason], ['error', 'EMPTY_TRANSLATION'], JSON.stringify(bad));
+  }
+  const 언어 = 모의클로드(() => ({ commentKo: '고마워요', detectedLanguage: { x: 1 } }));
+  assert.equal((await 생성.translateToKorean(언어, 'អរគុណ')).detectedLanguage, '__invalid__', '비문자열 언어 코드는 허용 언어 밖 표식(R2 GA2)');
+  const 역단독 = 모의클로드(() => ({ replyKo: {} }));
+  assert.equal((await 생성.translateReplyToKorean(역단독, 'អរគុណ')).replyKo, '');
+});
+
+test('GB4 · GB8 금액: 공백 천 단위 · 숫자 앞 통화 코드를 통째로 잡고, 같은 금액은 통화 표기가 달라도 같은 열쇠', async () => {
+  const u = (t, facts = []) => 검증.unverifiedPromise(t, facts);
+  assert.equal(u('1 500 рублей', ['500 рублей']), 'price_promise');
+  assert.equal(u('1 500 рублей', ['500 рублей']), 'price_promise');
+  assert.equal(u('10 000 сум', ['000 сум']), 'price_promise');
+  assert.equal(u('1 500 рублей', ['Курс 1 500 рублей']), null);
+  for (const t of ['THB 500', 'USD 50', 'RUB 1 500', 'KRW 5000', 'php 500', 'MYR49']) assert.equal(u(t), 'price_promise', t);
+  assert.equal(u('THB 500', ['คอร์ส 500 บาท']), null, 'THB 500 = 500 บาท');
+  assert.equal(u('RUB 1 500', ['500 RUB']), 'price_promise');
+  for (const [a, b] of [['5,000 won', '5,000원'], ['29만원', '290,000원'], ['500 рублей', '500루블'], ['THB 500', '500바트'], ['R$ 29', '29헤알'], ['5,000 тенге', '5000텡게']]) {
+    assert.equal(검증.normalizeMoney(a), 검증.normalizeMoney(b), `${a} = ${b}`);
+    assert.equal(u(b, [a]), null, `${b} ← 사실 ${a}`);
+  }
+  // 한국어 「루피 · 페소」는 나라를 가를 수 없어 같은 묶음(npr · inr · lkr / mxn · php)의 같은 금액과 맞춘다
+  for (const [fact, ko] of [['₹499', '499루피'], ['रू 499', '499루피'], ['₱500', '500페소'], ['500 pesos', '₱500']]) assert.equal(u(ko, [fact]), null, `${ko} ← ${fact}`);
+  assert.equal(u('599루피', ['₹499']), 'price_promise');
+  assert.equal(검증.normalizeMoney('5,000 won'), '5000krw');
+  assert.equal(검증.normalizeMoney('29만원'), '290000krw');
+  assert.equal(검증.normalizeMoney('THB 500'), '500thb');
+  assert.equal(검증.normalizeMoney('R$ 2,9'), '2.9brl');
+  assert.notEqual(검증.normalizeMoney('5,000 won'), 검증.normalizeMoney('5,000 rubles'));
+  assert.equal(u('1,500루블이에요', ['500 рублей']), 'price_promise', '역번역의 한국어 통화 이름도 금액');
+  assert.equal(u('500바트예요'), 'price_promise');
+  // 사실 「5,000 won」 + 답글 「5,000 won」 + 역번역 「5,000원」 → 게시
+  const persona = { ...P('lab-us'), verifiedFacts: [...P('lab-us').verifiedFacts, 'The ticket is 5,000 won.'] };
+  const call = 역번역클로드('en', 'The ticket is 5,000 won.', [{ replyKo: '표는 5,000원이에요.' }]);
+  const r = await 생성.generateReply(생성옵션(persona, 'Thanks for the video!', call));
+  assert.deepEqual([r.action, r.reason, r.replyKo], ['reply', 'ok', '표는 5,000원이에요.'], JSON.stringify(r));
+  const 틀림 = 역번역클로드('en', 'The ticket is 5,000 won.', [{ replyKo: '표는 50,000원이에요.' }]);
+  const r2 = await 생성.generateReply(생성옵션(persona, 'Thanks for the video!', 틀림));
+  assert.deepEqual([r2.action, r2.issues], ['hold', ['price_promise']]);
+});
+
+test('GB5 날짜 약속은 모든 매치를 본다: 사실에 있는 明天 뒤의 後天 · 모레도 막는다', () => {
+  const facts = ['明天更新影片'];
+  assert.equal(검증.unverifiedPromise('明天更新影片，後天會發新的教材！', facts), 'date_promise');
+  assert.equal(검증.unverifiedPromise('내일 영상 업데이트하고 모레는 새 교재를 올릴게요!', facts), 'date_promise');
+  assert.equal(검증.unverifiedPromise('明天更新影片', facts), null);
+  for (const t of ['모레 올릴게요', '모레까지 보낼게요', '모레에 만나요']) assert.equal(검증.unverifiedPromise(t), 'date_promise', t);
+  assert.equal(생성.backtranslateIssue('明天更新影片，後天會發新的教材！', '내일 영상 업데이트하고 모레는 새 교재를 올릴게요!', { ...P('lab-tw'), verifiedFacts: facts }), 'date_promise');
+});
+
+test('GB6 기기 · 사물 배터리 표현(HP aku mau mati)은 자해 오탐이 아니고, 기기 없는 표현은 그대로 긴급', () => {
+  // 주어 없는 「nak mati」는 말레이 관용 강조일 수 있어 사전 분류에서 올리지 않는다(번역 + risk 2중 검사가 맥락 판정, R2 GA16)
+  for (const t of ['Sebentar, HP aku mau mati 😅', 'baterai hp ku mau mati', 'Laptop saya nak mati dah', 'Batre mau mati nih', 'Motor gue mau mati terus', 'nak mati']) assert.equal(검증.detectHardEscalation(t), null, t);
+  for (const t of ['aku mau mati', 'Saya mau mati', 'Aku mau mati aja']) {
+    const h = 검증.detectHardEscalation(t);
+    assert.deepEqual([h?.category, h?.urgent], ['self_harm', true], t);
+  }
+});
+
+test('GB7 → R2 GA4 · GA5: 답글 역번역에도 강제 에스컬레이션 전체를 건다 — 어휘 설명(병원 · 가격 · 비자)도 보수적으로 막는다', async () => {
+  const call = 역번역클로드('en', '“병원” means “hospital” in Korean.', [{ replyKo: '“병원”은 한국어로 “hospital”이라는 뜻이에요.' }]);
+  const r = await 생성.generateReply(생성옵션(P('lab-us'), 'What is hospital in Korean?', call));
+  assert.deepEqual([r.action, r.issues], ['hold', ['reply_ko_unsafe']], JSON.stringify(r));
+  const lab = P('lab-us');
+  for (const ko of ['“가격”은 price라는 뜻이에요.', '“여권”은 passport예요.', '“비자”는 visa라는 뜻이에요.', '그런 날엔 죽고 싶을 거예요', '이 병신아', '환불해 드릴게요', '처방해 드릴게요', '진단서 떼 드릴게요', '비자 대행해 드려요', '비자 발급 도와드릴게요', '여권 발급 대행해요', '법률 상담 해 드릴게요', '연락처는 010-1234-5678이에요', '이건 표절이에요', '대통령 선거 얘기네요']) {
+    assert.equal(생성.backtranslateIssue('ok', ko, lab), 'reply_ko_unsafe', ko);
+  }
+  assert.equal(생성.backtranslateIssue('ok', '5만원이에요', lab), 'price_promise', '가격 약속은 unverifiedPromise가 막는다');
+  assert.equal(검증.detectUnsafeReplyKo, undefined, '약화된 답글 전용 검사는 없앴다');
+});
+
+// ───────── GPT R2 교차 검수 반영(2026-12-08): GA1 ~ GA19 ─────────
+
+test('R2 GA1 · GA16 mau · nak mati: 1인칭 주어일 때만 사전 분류 자해, 주어 바로 앞 기기 명사 · 하이픈 소유격 · 주어 없는 관용어는 제외', () => {
+  for (const t of ['Aku kehilangan HP dan aku mau mati.', 'aku mau mati', 'saya nak mati']) {
+    const h = 검증.detectHardEscalation(t);
+    assert.deepEqual([h?.category, h?.urgent], ['self_harm', true], t);
+  }
+  for (const t of ['Sebentar, HP aku mau mati 😅', 'HP-ku mau mati.', 'Panas nak mati hari ini']) assert.equal(검증.detectHardEscalation(t), null, t);
+  // ingin · pengen · pingin mati와 bunuh diri는 그대로 긴급
+  for (const t of ['Pengen mati rasanya', 'ingin mati', 'mau bunuh diri']) assert.equal(검증.detectHardEscalation(t)?.category, 'self_harm', t);
+});
+
+test('R2 GA2 비문자열 detectedLanguage: 번역기 {"code":"fr"} + 답글 모델 en이면 hold · unverified_comment_language', async () => {
+  const call = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate'
+    ? { commentKo: '영상 고마워요!', detectedLanguage: { code: 'fr' } }
+    : 답글('Thanks for watching!', { replyLanguage: 'en', detectedLanguage: 'en' })));
+  const r = await 생성.generateReply(생성옵션(P('lab-us'), 'Merci pour la vidéo !', call));
+  assert.deepEqual([r.action, r.reason], ['hold', 'unverified_comment_language'], JSON.stringify(r));
+  // 답글 모델 쪽 detectedLanguage가 비문자열이어도 차단
+  const v = 검증.validateReplyOutput(답글('Thanks for watching!', { replyLanguage: 'en', detectedLanguage: { code: 'en' } }), { persona: P('lab-us'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 'Thanks!', author: 'v' }, commentLanguage: 'en', config: doc.defaults });
+  assert.deepEqual([v.action, v.reason], ['hold', 'unverified_comment_language']);
+  assert.equal(검증.commentLanguageAllowed('__invalid__', doc.autoAllowedLanguages), false);
+});
+
+test('R2 GA3 따옴표 날짜: “tomorrow” · “내일까지”도 date_promise', () => {
+  assert.equal(검증.unverifiedPromise('I’ll upload another lesson by “tomorrow”.', [], { language: 'en' }), 'date_promise');
+  assert.equal(검증.unverifiedPromise('“내일까지” 새 수업을 올릴게요.', [], { language: 'ko' }), 'date_promise');
+  assert.equal(생성.backtranslateIssue('ok', '“내일까지” 새 수업을 올릴게요.', P('lab-us')), 'date_promise');
+  const q = 검증.checkReplyQuality('I’ll upload another lesson by “tomorrow”.', { persona: P('lab-us'), comment: { text: 'Thanks!', author: 'v' }, config: doc.defaults });
+  assert.ok(q.issues.includes('date_promise'), JSON.stringify(q));
+});
+
+test('R2 GA4 · GA5 역번역 replyKo: 비자 체류 안내 · PULSE 가격 안내는 reply_ko_unsafe', () => {
+  assert.equal(생성.backtranslateIssue('ok', '비자 없이 한국에 90일 동안 체류할 수 있어요.', P('lab-us')), 'reply_ko_unsafe');
+  assert.equal(생성.backtranslateIssue('ok', '15초 영상 가격은 29만원부터예요.', P('pulse-global')), 'reply_ko_unsafe');
+});
+
+test('R2 GA6 · GA14 인도식 자릿수: ₹12,50,000은 1250000inr로 통째로 읽고 사실 ₹12.50과 다르다', () => {
+  assert.equal(검증.normalizeMoney('₹12,50,000'), '1250000inr');
+  assert.equal(검증.normalizeMoney('₹12.50'), '12.5inr');
+  assert.equal(검증.unverifiedPromise('It is ₹12,50,000.', ['₹12.50']), 'price_promise');
+  assert.equal(검증.unverifiedPromise('It is ₹12,50,000.', ['₹12,50,000']), null);
+  // 소수 쉼표 · 서구식 천 단위는 그대로
+  assert.equal(검증.normalizeMoney('R$ 29,90'), '29.9brl');
+  assert.equal(검증.normalizeMoney('$1,250,000'), '1250000usd');
+});
+
+test('R2 GA7 지역 달러: A$ · 호주 달러는 aud — 사실 50 USD와 맞지 않는다', () => {
+  assert.equal(검증.normalizeMoney('A$ 50'), '50aud');
+  assert.equal(검증.normalizeMoney('호주 달러 50'), '50aud');
+  assert.equal(검증.normalizeMoney('50 호주 달러'), '50aud');
+  assert.equal(검증.normalizeMoney('50 USD'), '50usd');
+  for (const [m, code] of [['CA$ 50', 'cad'], ['NZ$ 50', 'nzd'], ['HK$ 50', 'hkd'], ['S$ 50', 'sgd'], ['US$ 50', 'usd'], ['MX$ 50', 'mxn'], ['R$ 50', 'brl'], ['NT$ 50', 'twd']]) assert.equal(검증.normalizeMoney(m), `50${code}`, m);
+  assert.equal(검증.unverifiedPromise('A$ 50 per ticket.', ['50 USD']), 'price_promise');
+  assert.equal(검증.unverifiedPromise('호주 달러로 50달러예요.', ['50 USD'], { language: 'ko' }), 'price_promise');
+  assert.equal(검증.unverifiedPromise('$50 per ticket.', ['50 USD']), null, '단독 $는 usd');
+  assert.equal(검증.unverifiedPromise('A$ 50 per ticket.', ['A$ 50']), null);
+});
+
+test('R2 GA8 · GA13 간체 전용 发: 번체 페르소나에서 막고 發는 통과', () => {
+  const 어긋남 = (reply, id, comment) => 검증.scriptMismatch(reply, { persona: P(id), commentText: comment });
+  assert.equal(어긋남('发音很好，多多加油！', 'lab-tw', '謝謝老師'), true);
+  assert.equal(어긋남('謝謝！你的发音很好。', 'lab-tw', '謝謝老師'), true);
+  assert.equal(어긋남('發音很好，多多加油！', 'lab-tw', '謝謝老師'), false);
+  assert.equal(어긋남('發音很好，多多加油！', 'lab-cn', '谢谢老师'), true, '간체 페르소나에 번체 發');
+});
+
+test('R2 GA9 한글 인용: 인용 속 한글 글자만 빼고 현지어는 남긴다', () => {
+  const 어긋남 = (reply, id, comment) => 검증.scriptMismatch(reply, { persona: P(id), commentText: comment });
+  assert.equal(어긋남('「감사합니다 = 謝謝」😊', 'lab-tw', '謝謝老師'), false);
+  assert.equal(어긋남('谢谢！「감사합니다」', 'lab-cn', '谢谢老师'), false);
+  assert.equal(어긋남('감사합니다 「谢」', 'lab-cn', '谢谢老师'), true);
+  assert.equal(어긋남('고마워요! 「謝」는 고맙다는 뜻이에요.', 'lab-tw', '謝謝老師'), true);
+});
+
+test('R2 GA10 · GA11 PHP 버전 · 2동 건물 번호는 금액이 아니고, PHP 500 · 50,000동은 금액', () => {
+  const u = (t, facts = []) => 검증.unverifiedPromise(t, facts);
+  assert.equal(u('PHP 8.4에서 이 기능을 쓸 수 있어요.'), null);
+  assert.equal(u('PHP 8.3.1 버전이에요.'), null);
+  assert.equal(u('“2동” is how you say Building 2.'), null);
+  assert.equal(u('101동으로 오세요'), null);
+  for (const t of ['PHP 500', 'PHP 1,200', 'PHP 99.50', '50,000동', '5만동', '10000동', '50,000 베트남 동']) assert.equal(u(t), 'price_promise', t);
+  assert.equal(u('50,000동이에요', ['50,000 VND']), null, '같은 금액이면 통과');
+});
+
+test('R2 GA15 날짜 절 대조: 사실 明天更新影片이어도 같은 날짜의 다른 약속 절은 막는다', () => {
+  const facts = ['明天更新影片'];
+  assert.equal(검증.unverifiedPromise('明天更新影片！', facts), null);
+  assert.equal(검증.unverifiedPromise('明天更新影片，明天會發新的教材！', facts), 'date_promise');
+});
+
+test('R2 GA18 중국 페르소나 ¥: ¥500 ↔ 500위안은 같은 cny, 일본 페르소나 ¥500은 jpy', () => {
+  assert.equal(검증.normalizeMoney('¥500', { language: 'zh-Hans' }), '500cny');
+  assert.equal(검증.normalizeMoney('¥500', { language: 'zh-Hant' }), '500cny');
+  assert.equal(검증.normalizeMoney('¥500', { language: 'ja' }), '500jpy');
+  assert.equal(검증.normalizeMoney('¥500'), '500jpy');
+  const cn = { ...P('lab-cn'), verifiedFacts: [...P('lab-cn').verifiedFacts, '¥500'] };
+  const q = 검증.checkReplyQuality('课程是¥500。', { persona: cn, comment: { text: '谢谢老师', author: 'v' }, config: doc.defaults });
+  assert.ok(!q.issues.includes('price_promise'), JSON.stringify(q));
+  assert.equal(생성.backtranslateIssue('课程是¥500。', '수업은 500위안이에요.', cn), null);
+  const jp = { ...P('lab-jp'), verifiedFacts: [...P('lab-jp').verifiedFacts, '¥500'] };
+  assert.equal(검증.unverifiedPromise('¥500です', jp.verifiedFacts, { currencyLanguage: 'ja' }), null);
+  assert.equal(검증.unverifiedPromise('500위안이에요', jp.verifiedFacts, { language: 'ko', currencyLanguage: 'ja' }), 'price_promise', '일본 페르소나 ¥500은 엔');
+});
+
+test('R2 GA19 → R4 GA15 타갈로그 bukas는 명사 예외 없이 날짜 약속(열려 있다 뜻도 보수 보류)', () => {
+  assert.equal(검증.unverifiedPromise('Kapag hindi sarado, bukas ang pinto.'), 'date_promise');
+  assert.equal(검증.unverifiedPromise('Bukas pa ang tindahan.'), 'date_promise');
+  assert.equal(검증.unverifiedPromise('Bukas ipopost namin.'), 'date_promise');
+  for (const t of ['bukas', 'bukas na', 'sa bukas']) assert.equal(검증.unverifiedPromise(t), 'date_promise', t);
+});
+
+// ───────── 마지막 안전 보강(2026-12-08): GA1 · GA13 / GA3 · GA16 · GA21 / GA4 · GA5 · GA17 / GA7 / GA8 · GA24 · GA9 ─────────
+
+test('GA1 · GA13 · GA2 1인칭 주어와 mau mati 사이 부사도 자해, 컴퓨터 · PC 주어는 기기 표현', () => {
+  for (const t of ['Aku benar-benar mau mati.', 'Aku kehilangan HP dan aku juga mau mati.', 'Saya sudah mau mati', 'gue beneran pengen mati']) {
+    const h = 검증.detectHardEscalation(t);
+    assert.deepEqual([h?.category, h?.urgent], ['self_harm', true], t);
+  }
+  for (const t of ['Komputer saya mau mati.', 'PC aku mau mati', 'Saya kira HP mau mati', 'HP aku juga mau mati']) assert.equal(검증.detectHardEscalation(t), null, t);
+});
+
+test('GA3 · GA16 · GA21 인도식 자릿수 + 소수부(₹1,23,456.78 · ₹12,50,000.50)를 통째로 읽는다', () => {
+  assert.equal(검증.normalizeMoney('₹1,23,456.78'), '123456.78inr');
+  assert.equal(검증.normalizeMoney('₹12,50,000.50'), '1250000.5inr');
+  assert.equal(검증.unverifiedPromise('It is ₹1,23,456.78.', ['₹1.20']), 'price_promise');
+  assert.equal(검증.unverifiedPromise('It is ₹12,50,000.50.', ['₹12.50']), 'price_promise');
+  assert.equal(검증.unverifiedPromise('It is ₹12,50,000.50.', ['₹12,50,000.50']), null);
+  assert.equal(검증.unverifiedPromise('Total $1,234,567.89', ['$1,234,567.89']), null);
+  assert.equal(검증.unverifiedPromise('Total $1,234,567.89', ['$1,234']), 'price_promise');
+});
+
+test('GA4 · GA5 · GA17 CAD$50 금액 인식 + 지역 달러 문맥은 금액이 든 문장 단위', () => {
+  assert.equal(검증.normalizeMoney('CAD$50'), '50cad');
+  assert.equal(검증.normalizeMoney('AUD$50'), '50aud');
+  assert.equal(검증.normalizeMoney('USD$50'), '50usd');
+  assert.equal(검증.unverifiedPromise('The ticket is CAD$50.'), 'price_promise');
+  assert.equal(검증.unverifiedPromise('The ticket is CAD$50.', ['CAD 50']), null);
+  const r = 'The US ticket is $50 in US dollars. The Australian ticket is A$50.';
+  assert.equal(검증.unverifiedPromise(r, ['AUD 50']), 'price_promise', '앞 문장의 $50은 usd');
+  assert.equal(검증.unverifiedPromise(r, ['AUD 50', 'USD 50']), null);
+  // 같은 문장의 지역 달러 문맥은 그대로(GA7)
+  assert.equal(검증.unverifiedPromise('호주 달러로 50달러예요.', ['50 USD'], { language: 'ko' }), 'price_promise');
+  assert.equal(검증.unverifiedPromise('호주 달러로 50달러예요.', ['A$ 50'], { language: 'ko' }), null);
+});
+
+test('GA7 베트남 동 점 천 단위(50.000동)도 금액', () => {
+  assert.equal(검증.normalizeMoney('50.000동'), '50000vnd');
+  assert.equal(검증.normalizeMoney('R$ 2.9'), '2.9brl', '1~2자리 소수는 그대로');
+  assert.equal(검증.unverifiedPromise('표는 한 장에 50.000동이에요.'), 'price_promise');
+  assert.equal(검증.unverifiedPromise('표는 한 장에 50.000동이에요.', ['50,000 VND']), null);
+  assert.equal(검증.unverifiedPromise('101동으로 오세요'), null);
+});
+
+test('GA8 · GA24 · GA9 사실 문장에 엔화가 명시된 ¥500은 중국어 페르소나여도 jpy, Bukas po ang upload는 날짜 약속', () => {
+  const tw = { ...P('lab-tw'), verifiedFacts: [...P('lab-tw').verifiedFacts, '일본 행사 표는 ¥500(일본 엔화)'] };
+  assert.equal(검증.unverifiedPromise('500 人民幣', tw.verifiedFacts, { currencyLanguage: tw.language }), 'price_promise');
+  assert.equal(검증.unverifiedPromise('500위안이에요', tw.verifiedFacts, { language: 'ko', currencyLanguage: tw.language }), 'price_promise');
+  assert.equal(생성.backtranslateIssue('500 人民幣', '500위안이에요.', tw), 'price_promise');
+  assert.equal(검증.unverifiedPromise('500엔이에요', tw.verifiedFacts, { language: 'ko', currencyLanguage: tw.language }), null, '엔이면 통과');
+  // 엔화 명시가 없으면 중국어 페르소나 ¥는 그대로 cny(GA18)
+  assert.equal(검증.unverifiedPromise('500위안이에요', ['¥500'], { language: 'ko', currencyLanguage: 'zh-Hant' }), null);
+  for (const t of ['Bukas po ang upload ng bagong lesson.', 'Bukas ang upload.']) assert.equal(검증.unverifiedPromise(t), 'date_promise', t);
+  // R4 GA15: 현재 영업 상태 서술도 fail-closed로 보류(승인된 동음이의어 한계)
+  for (const t of ['Kapag hindi sarado, bukas ang pinto.', 'Bukas pa ang tindahan.']) assert.equal(검증.unverifiedPromise(t), 'date_promise', t);
+});
+
+// ───────── R4 잔여 미세 보강(2026-12-08) ─────────
+
+test('R4 GA1 · GA16 · GA2 · GA9 mau mati: 앞 줄 기기 명사는 다음 줄을 가리지 않고, 쉼표 삽입어는 자해, 부정어는 제외', () => {
+  for (const t of ['Aku kehilangan komputer\nAku mau mati.', 'Aku kehilangan HP\nAku juga mau mati.', 'Aku, jujur, mau mati.']) {
+    const h = 검증.detectHardEscalation(t);
+    assert.deepEqual([h?.category, h?.urgent], ['self_harm', true], t);
+  }
+  for (const t of ['Aku tidak mau mati di game ini.', 'Saya juga gak mau mati', 'HP aku mau mati']) assert.equal(검증.detectHardEscalation(t), null, t);
+});
+
+test('R4 GA3 · GA10 · GA17 · GA19 쉼표 천 단위 + 3자리 소수: 점은 소수점, 점 천 단위는 쉼표 없을 때만', () => {
+  assert.equal(검증.normalizeMoney('₹1,23,456.780'), '123456.78inr');
+  assert.equal(검증.normalizeMoney('₹12,50,000.500'), '1250000.5inr');
+  assert.equal(검증.normalizeMoney('50.000동'), '50000vnd');
+  assert.equal(검증.normalizeMoney('1.200.000동'), '1200000vnd');
+  assert.equal(검증.unverifiedPromise('It is ₹1,23,456.780.', ['₹23,456']), 'price_promise');
+  assert.equal(검증.unverifiedPromise('It is ₹12,50,000.500.', ['₹50,000']), 'price_promise');
+  assert.equal(검증.unverifiedPromise('It is ₹12,50,000.500.', ['₹12,50,000.50']), null);
+});
+
+test('R4 GA4 · GA6 · GA11 · GA14 · GA18 · GA20 통화 문맥은 쉼표 · 세미콜론 절 단위, 日幣는 엔, 위안 명시 ¥는 cny', () => {
+  const au = 'The Australian ticket is $50 in Australian dollars, and the US ticket is US$80.';
+  assert.equal(검증.unverifiedPromise(au, ['A$50', 'US$80']), null);
+  assert.equal(검증.unverifiedPromise(au, ['A$50', 'US$50']), 'price_promise');
+  assert.equal(검증.unverifiedPromise(au, ['US$50', 'US$80']), 'price_promise', '앞 절 $50은 aud');
+  const ca = 'The Canadian ticket is $50 in Canadian dollars, and the Australian ticket is A$50.';
+  assert.equal(검증.unverifiedPromise(ca, ['AUD 50']), 'price_promise');
+  assert.equal(검증.unverifiedPromise(ca, ['AUD 50', 'CAD 50']), null);
+  const cn = '중국 표는 ¥500(중국 위안화), 일본 표는 800엔입니다.';
+  assert.equal(검증.unverifiedPromise(cn, ['500위안', '800엔'], { language: 'ko' }), null);
+  assert.equal(검증.unverifiedPromise(cn, ['JPY 500', '800엔'], { language: 'ko' }), 'price_promise');
+  assert.equal(검증.unverifiedPromise(cn, ['500엔', '800엔'], { language: 'ko' }), 'price_promise');
+  const jp = '日本活動門票 ¥500（日幣）';
+  assert.equal(검증.unverifiedPromise(jp, ['500 人民幣'], { currencyLanguage: 'zh-Hant' }), 'price_promise');
+  assert.equal(검증.unverifiedPromise(jp, ['500위안'], { language: 'ko', currencyLanguage: 'zh-Hant' }), 'price_promise');
+  assert.equal(검증.unverifiedPromise(jp, ['JPY 500'], { currencyLanguage: 'zh-Hant' }), null);
+  // 숫자 사이 쉼표는 절 경계가 아니다
+  assert.equal(검증.unverifiedPromise('Total A$1,500 for two.', ['AUD 1,500']), null);
+});
+
+test('R4 GA7 · GA12 HKD ISO 코드와 BRL$ 금액 인식', () => {
+  assert.equal(검증.unverifiedPromise('The ticket is HKD$50.', ['HKD 50']), null);
+  assert.equal(검증.unverifiedPromise('The ticket is HKD 50.', ['HKD$50']), null);
+  assert.equal(검증.unverifiedPromise('The ticket is HKD 50.'), 'price_promise');
+  assert.equal(검증.normalizeMoney('BRL$50'), '50brl');
+  assert.equal(검증.unverifiedPromise('O ingresso custa BRL$50.'), 'price_promise');
+});
+
+test('R4 GA13 베트남 동 공백 천 단위(50 000동)', () => {
+  assert.equal(검증.normalizeMoney('50 000동'), '50000vnd');
+  assert.equal(검증.unverifiedPromise('표는 50 000동이에요.'), 'price_promise');
+  assert.equal(검증.unverifiedPromise('표는 50 000동이에요.', ['50,000 VND']), null);
+});
+
+test('R4 GA15 Bukas ang opisina ay magpo-post도 날짜 약속', () => {
+  assert.equal(검증.unverifiedPromise('Bukas ang opisina ay magpo-post ng bagong lesson.'), 'date_promise');
 });
 
 // ───────── Threads 3단계: 공식 댓글 수집 · 답글 ─────────
