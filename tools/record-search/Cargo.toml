@@ -1,0 +1,21 @@
+[package]
+name = "synk-record-search"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "결정·트랙·관문·현장·메모 고속 검색기(tools/기록찾기.js Rust 네이티브 판)"
+
+[[bin]]
+name = "synk-record-search"
+path = "src/main.rs"
+
+[dependencies]
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+strip = "symbols"
+opt-level = 3
+lto = true
+codegen-units = 1

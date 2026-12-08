@@ -290,10 +290,30 @@ function 메모점검화면(점검) {
   return 줄.join('\n');
 }
 
+function rust실행파일() {
+  if (process.env.SYNK_RECORD_SEARCH_BINARY) return process.env.SYNK_RECORD_SEARCH_BINARY;
+  const base = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const name = process.platform === 'win32' ? 'synk-record-search.exe' : 'synk-record-search';
+  return path.join(base, 'SYNK', 'record-search', name);
+}
+
 function main() {
   const args = process.argv.slice(2);
   const 오류 = 인자게이트('기록찾기', args, ['--또는', '--곳', '--줄', '--메모점검', '--모두', '--json', '--현재', '--원문']);
   if (오류) { console.error(오류); process.exit(2); }
+  if (!args.includes('--현재') && !args.includes('--원문') && process.env.SYNK_RECORD_SEARCH_ENGINE !== 'node') {
+    const bin = rust실행파일();
+    if (bin && fs.existsSync(bin)) {
+      const { spawnSync } = require('node:child_process');
+      const r = spawnSync(bin, args, {
+        stdio: 'inherit',
+        windowsHide: true,
+        timeout: 30_000,
+        env: { ...process.env, SYNK_기록뿌리: 뿌리 },
+      });
+      if (!r.error && r.status !== null) process.exit(r.status);
+    }
+  }
   const json = args.includes('--json');
   if (args.includes('--현재') || args.includes('--원문')) {
     try {

@@ -1,0 +1,21 @@
+[package]
+name = "synk-media-gate"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "SYNK 영상·오디오 0토큰 검사(모션·색 연속성 관문 + 미디어 지문) Rust + x86_64 SIMD 통합 실행기"
+
+[[bin]]
+name = "synk-media-gate"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

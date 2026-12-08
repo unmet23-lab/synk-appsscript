@@ -1,0 +1,16 @@
+[package]
+name = "synk-hidden-run"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Windows 작업 스케줄러용 창 없는 초소형 Node 런처(tools/숨김실행.py Rust 대체)"
+
+[[bin]]
+name = "synk-hidden-run"
+path = "src/main.rs"
+
+[profile.release]
+strip = "symbols"
+opt-level = 3
+lto = true
+codegen-units = 1

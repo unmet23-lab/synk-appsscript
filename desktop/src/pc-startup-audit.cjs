@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { readCommand, powershellCommand, startupScope, STARTUP_UNKNOWN, startupReason, startupUnknownMessage, startupUnknownCounts,
   startupViewEvidence, verifiedViewsMessage, startupHistory, scriptExecutableMessage, DLL_ENTRY_VERIFIED, REFERENCE_MATCH, REFERENCE_DIFFERENT } = require('./pc-audit-report.cjs');
+const { readStartupRunKeysAsync } = require('./pc-audit-native.cjs');
 
 const locations = Object.freeze({
   'run-user': '작업 관리자 > 시작 앱 (현재 사용자)',
@@ -1597,6 +1598,7 @@ const windowsScripts = {
   'logon-tasks': LOGON_TASKS,
 };
 const groupedIds = ['run-user', 'run-machine', 'folder-user', 'folder-common'];
+const folderGroupedIds = ['folder-user', 'folder-common'];
 
 // 고정 스크립트의 전행 주석과 들여쓰기만 빼서 Windows 명령줄 길이 안에 담는다.
 function compactScript(body) {
@@ -1619,7 +1621,8 @@ async function collectWindowsSource(options, id) {
 }
 
 // 네 등록 위치의 파일 서명 검증기는 한 프로세스에만 만든다. 위치별 목록과 검사 한도는 따로 둔다.
-const WINDOWS_GROUP = compactScript(WINDOWS_READ + SHORTCUT + `
+function buildWindowsGroupScript(sourceIds) {
+  return compactScript(WINDOWS_READ + SHORTCUT + `
 $groups=@{}
 function ReadStartupLocation($id,$read) {
   $items=[Collections.Generic.List[object]]::new()
@@ -1635,23 +1638,40 @@ function ReadStartupLocation($id,$read) {
   }
   $groups[$id]=@{items=$items.ToArray();partial=$partial;reason=$reason}
 }
-` + groupedIds.map(id => `ReadStartupLocation '${id}' {\n${windowsScripts[id]}\n}`).join('\n')
+` + sourceIds.map(id => `ReadStartupLocation '${id}' {\n${windowsScripts[id]}\n}`).join('\n')
   + '\n$groups | ConvertTo-Json -Depth 6 -Compress');
+}
+const WINDOWS_GROUP = buildWindowsGroupScript(groupedIds);
+const WINDOWS_FOLDER_GROUP = buildWindowsGroupScript(folderGroupedIds);
 
-async function collectWindowsGroup(options) {
-  const output = await readCommand(options, powershellCommand('startup-locations', WINDOWS_REFERENCE_FILE + VBS_STARTUP + WINDOWS_GROUP, { viaStdin: true }));
+async function collectWindowsGroup(options, sourceIds = groupedIds) {
+  const script = sourceIds === folderGroupedIds ? WINDOWS_FOLDER_GROUP : WINDOWS_GROUP;
+  const output = await readCommand(options, powershellCommand('startup-locations', WINDOWS_REFERENCE_FILE + VBS_STARTUP + script, { viaStdin: true }));
   if (!output.ok) {
     // 한 위치에서 망가진 출력이나 합산 한도 때문에 나머지 결과까지 잃지 않게 한 번만 나눠 읽는다.
     if (['timeout', 'output-limit', 'invalid-output'].includes(output.reason)) return null;
-    return Object.fromEntries(groupedIds.map(id => [id, { rows: [], reason: output.reason }]));
+    return Object.fromEntries(sourceIds.map(id => [id, { rows: [], reason: output.reason }]));
   }
   let data;
   try { data = JSON.parse(output.stdout); } catch { return null; }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-  return Object.fromEntries(groupedIds.map(id => {
+  return Object.fromEntries(sourceIds.map(id => {
     try { return [id, windowsResult(data?.[id])]; }
     catch { return [id, { rows: [], reason: 'invalid-output' }]; }
   }));
+}
+
+async function collectNativeStartupRun(options) {
+  const data = await readStartupRunKeysAsync({ timeoutMs: options.timeoutMs || 20000 });
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  try {
+    return {
+      'run-user': windowsResult(data['run-user']),
+      'run-machine': windowsResult(data['run-machine']),
+    };
+  } catch {
+    return null;
+  }
 }
 
 // 현재 볼륨이 로컬인지 먼저 본다. URL, 네트워크 마운트, 심볼릭 링크를 따라가지 않는다.
@@ -2101,12 +2121,19 @@ async function collectStartupAudit(options = {}) {
   const ids = platform === 'win32' ? Object.keys(windowsScripts) : platform === 'darwin' ? Object.keys(macFolders) : [];
   const references = referenceIndex(platform === 'win32' ? options.trustedReferences : null);
   // 기존 주입 runner는 원천별 명령을 그대로 받는다. 묶음 경로도 명시해서 외부 셸 없이 시험할 수 있다.
-  const group = platform === 'win32' && (options.batchWindowsSources ?? !options.runner) ? collectWindowsGroup(options) : null;
+  const nativeRunPromise = platform === 'win32' && !options.runner ? collectNativeStartupRun(options) : null;
+  const group = platform === 'win32' && (options.batchWindowsSources ?? !options.runner)
+    ? (nativeRunPromise
+      ? nativeRunPromise.then(nativeRun => collectWindowsGroup(options, nativeRun ? folderGroupedIds : groupedIds))
+      : collectWindowsGroup(options, groupedIds))
+    : null;
   const results = await Promise.all(ids.map(async id => {
     let rows = [], reason;
     try {
-      const grouped = group && id !== 'logon-tasks' ? await group : null;
-      const result = grouped?.[id] ?? (platform === 'win32'
+      const nativeRun = nativeRunPromise && (id === 'run-user' || id === 'run-machine') ? await nativeRunPromise : null;
+      const nativeResult = nativeRun?.[id] ?? null;
+      const grouped = !nativeResult && group && id !== 'logon-tasks' ? await group : null;
+      const result = nativeResult ?? grouped?.[id] ?? (platform === 'win32'
         ? await collectWindowsSource(options, id)
         : await collectMacSource(options, id, macFolders[id]));
       rows = result.rows; reason = result.reason;

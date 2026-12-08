@@ -24,6 +24,23 @@ function pythonBin() {
   return process.env.SYNK_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 }
 
+function mediaGateBin(env = process.env) {
+  if (env.SYNK_MEDIA_GATE_BIN) return env.SYNK_MEDIA_GATE_BIN;
+  if (process.platform === 'win32') {
+    const base = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    return path.join(base, 'SYNK', 'media-gate-rs', 'synk-media-gate.exe');
+  }
+  const xdg = env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+  return path.join(xdg, 'synk', 'media-gate-rs', 'synk-media-gate');
+}
+
+function shouldUseRust(opts, env) {
+  if (opts.script || opts.python || env.SYNK_PYTHON) return false;
+  if (String(env.SYNK_MOTION_ENGINE || '').toLowerCase() === 'python') return false;
+  if (env.SYNK_MOTION_FORCE_NUMPY === '1') return false;
+  return fs.existsSync(mediaGateBin(env));
+}
+
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
 /* 절대 경로 머리: 드라이브(D:\ · D:/), UNC(\\서버), 홈(~), 흔한 POSIX 뿌리(/Users · /home …). */
@@ -68,17 +85,9 @@ function lastLine(text) {
   return String(text || '').trim().split(/\r?\n/).filter((x) => x.trim()).slice(-1)[0] || '';
 }
 
-/** 영상 하나를 계측한다 → synk-motion-color-gate/v1 객체(가린 것). */
-function analyzeMotionColor(videoPath, opts = {}) {
-  return new Promise((resolve, reject) => {
-    if (!videoPath || !fs.existsSync(videoPath)) return reject(new Error(`영상 파일이 없다: ${maskString(path.basename(String(videoPath || '')))}`));
-    const args = ['-I', '-X', 'utf8', opts.script || SCRIPT, path.resolve(videoPath), '--json'];
-    if (opts.cutTable) args.push('--컷표', path.resolve(opts.cutTable));
-    if (opts.outDir) args.push('--밖', path.resolve(opts.outDir));
-    if (opts.fps) args.push('--fps', String(opts.fps));
-    if (opts.resolution) args.push('--해상도', String(opts.resolution));
-    const env = { ...process.env, PYTHONIOENCODING: 'utf-8', ...(opts.env || {}) };
-    const p = spawn(opts.python || pythonBin(), args, { windowsHide: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
+function spawnGate(bin, args, env, timeoutMs, errLabel) {
+  return new Promise((resolve) => {
+    const p = spawn(bin, args, { windowsHide: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     let timedOut = false;
@@ -86,29 +95,87 @@ function analyzeMotionColor(videoPath, opts = {}) {
     p.stderr.setEncoding('utf8');
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { err += d; });
-    const timer = setTimeout(() => { timedOut = true; p.kill(); }, Number(opts.timeoutMs) || 600_000);
+    const timer = setTimeout(() => { timedOut = true; p.kill(); }, timeoutMs);
     timer.unref();
-    p.on('error', (e) => { clearTimeout(timer); reject(new Error(`파이썬 실행 실패: ${maskString(e.message)}`)); });
+    p.on('error', (e) => {
+      clearTimeout(timer);
+      resolve({ ok: false, canFallback: true, error: new Error(`${errLabel} 실행 실패: ${maskString(e.message)}`) });
+    });
     p.on('close', (code) => {
       clearTimeout(timer);
       const cause = maskString(lastLine(err) || `종료 ${code}`);
-      if (timedOut) return reject(new Error('모션색 계측 실패 — 시간 초과로 멈췄다'));
-      if (code !== 0 && code !== 1) return reject(new Error(`모션색 계측 실패 — ${cause}`));
+      if (timedOut) return resolve({ ok: false, canFallback: false, error: new Error('모션색 계측 실패 — 시간 초과로 멈췄다') });
+      if (code !== 0 && code !== 1) {
+        const canFallback = code !== 2 || /처리되지 않은 오류/.test(err);
+        return resolve({ ok: false, canFallback, error: new Error(`모션색 계측 실패 — ${cause}`) });
+      }
       // 종료 0 · 1이라도 마지막 줄이 계측기 JSON이 아니면(미처리 예외 등) 판정으로 받지 않는다.
       let r;
       try {
         const line = out.trim().split(/\r?\n/).filter(Boolean).pop();
         r = JSON.parse(line);
       } catch {
-        return reject(new Error(`모션색 계측 실패 — 결과 JSON이 없다(종료 ${code})${err.trim() ? `: ${cause}` : ''}`));
+        return resolve({
+          ok: false,
+          canFallback: true,
+          error: new Error(`모션색 계측 실패 — 결과 JSON이 없다(종료 ${code})${err.trim() ? `: ${cause}` : ''}`),
+        });
       }
       if (!r || typeof r !== 'object' || r.schema !== SCHEMA || !r.summary || typeof r.summary.pass !== 'boolean') {
-        return reject(new Error(`모션색 계측 실패 — 결과 JSON 모양이 틀렸다(종료 ${code})${err.trim() ? `: ${cause}` : ''}`));
+        return resolve({
+          ok: false,
+          canFallback: true,
+          error: new Error(`모션색 계측 실패 — 결과 JSON 모양이 틀렸다(종료 ${code})${err.trim() ? `: ${cause}` : ''}`),
+        });
       }
-      if ((code === 0) !== r.summary.pass) return reject(new Error(`모션색 계측 실패 — 종료 ${code}와 판정(pass ${r.summary.pass})이 어긋난다`));
-      resolve(maskPrivate(r));
+      if ((code === 0) !== r.summary.pass) {
+        return resolve({
+          ok: false,
+          canFallback: true,
+          error: new Error(`모션색 계측 실패 — 종료 ${code}와 판정(pass ${r.summary.pass})이 어긋난다`),
+        });
+      }
+      resolve({ ok: true, result: maskPrivate(r) });
     });
   });
+}
+
+function commonArgs(videoPath, opts) {
+  const args = [path.resolve(videoPath), '--json'];
+  if (opts.cutTable) args.push('--컷표', path.resolve(opts.cutTable));
+  if (opts.outDir) args.push('--밖', path.resolve(opts.outDir));
+  if (opts.fps) args.push('--fps', String(opts.fps));
+  if (opts.resolution) args.push('--해상도', String(opts.resolution));
+  if (opts.flickerFps) args.push('--플리커fps', String(opts.flickerFps));
+  return args;
+}
+
+/** 영상 하나를 계측한다 → synk-motion-color-gate/v1 객체(가린 것). */
+async function analyzeMotionColor(videoPath, opts = {}) {
+  if (!videoPath || !fs.existsSync(videoPath)) {
+    throw new Error(`영상 파일이 없다: ${maskString(path.basename(String(videoPath || '')))}`);
+  }
+  const env = { ...process.env, PYTHONIOENCODING: 'utf-8', ...(opts.env || {}) };
+  const timeoutMs = Number(opts.timeoutMs) || 600_000;
+  const tail = commonArgs(videoPath, opts);
+
+  if (shouldUseRust(opts, env)) {
+    const rustRes = await spawnGate(mediaGateBin(env), ['motion-color', ...tail], env, timeoutMs, 'Rust 계측기');
+    if (rustRes.ok) return rustRes.result;
+    if (!rustRes.canFallback || String(env.SYNK_MOTION_ENGINE || '').toLowerCase() === 'rust') {
+      throw rustRes.error;
+    }
+  }
+
+  const pyRes = await spawnGate(
+    opts.python || pythonBin(),
+    ['-I', '-X', 'utf8', opts.script || SCRIPT, ...tail],
+    env,
+    timeoutMs,
+    '파이썬',
+  );
+  if (pyRes.ok) return pyRes.result;
+  throw pyRes.error;
 }
 
 function parseArgs(argv) {
@@ -152,7 +219,7 @@ async function main(argv = process.argv.slice(2)) {
   return s.pass ? 0 : 1;
 }
 
-module.exports = { analyzeMotionColor, maskPrivate, maskString, parseArgs, main, SCRIPT, SCHEMA };
+module.exports = { analyzeMotionColor, maskPrivate, maskString, parseArgs, main, mediaGateBin, SCRIPT, SCHEMA };
 
 if (require.main === module) {
   main().then((c) => { process.exitCode = c; }).catch((e) => { console.error(`확인 불가: ${maskString(e.message)}`); process.exitCode = 2; });

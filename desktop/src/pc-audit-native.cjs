@@ -1,0 +1,215 @@
+'use strict';
+// 솔리오 데스크톱 Windows PC 점검 · 백업 탐지 Rust N-API 애드온 로더.
+// SHA-256 무결성을 확인한 뒤에만 .node 모듈을 불러오고, 누락 · 해시 불일치 ·
+// 환경 비활성화(SYNK_PC_AUDIT_NATIVE=0) · 타임아웃 · 개별 API 오류 시 예외 없이 null을 반환해
+// 호출부가 기존 PowerShell 경로로 안전하게 폴백하게 한다.
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DEFAULT_MODULE = path.join(__dirname, 'native', 'pc-audit-win-x64.node');
+const DEFAULT_SHA = path.join(__dirname, 'native', 'pc-audit-win-x64.sha256');
+const DEFAULT_TIMEOUT_MS = 20000;
+const MAX_TIMEOUT_MS = 120000;
+const HEX64 = /^[a-f0-9]{64}$/;
+
+let cachedAddon;
+let loadAttempted = false;
+
+function verifyAndLoadNative({
+  modulePath = DEFAULT_MODULE,
+  shaPath = DEFAULT_SHA,
+  loader = require,
+  fsImpl = fs,
+} = {}) {
+  const expected = fsImpl.readFileSync(shaPath, 'utf8').trim();
+  if (!HEX64.test(expected)) {
+    throw new Error('Invalid pc-audit native module hash pin');
+  }
+  const actual = createHash('sha256').update(fsImpl.readFileSync(modulePath)).digest('hex');
+  if (actual !== expected) {
+    throw new Error('Invalid pc-audit native module checksum');
+  }
+  const addon = loader(modulePath);
+  if (!addon || typeof addon.runAsync !== 'function') {
+    throw new Error('Unavailable pc-audit native module async export');
+  }
+  return addon;
+}
+
+function getAddon() {
+  if (loadAttempted) return cachedAddon;
+  loadAttempted = true;
+  try {
+    cachedAddon = verifyAndLoadNative();
+  } catch {
+    cachedAddon = null;
+  }
+  return cachedAddon;
+}
+
+function resetNativeCache() {
+  cachedAddon = undefined;
+  loadAttempted = false;
+}
+
+function isNativeEnabled(env = process.env, platform = process.platform) {
+  return platform === 'win32' && env?.SYNK_PC_AUDIT_NATIVE !== '0';
+}
+
+function parseAddonResponse(raw) {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.ok !== true) return null;
+    return parsed.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function boundedTimeout(value, fallback = DEFAULT_TIMEOUT_MS) {
+  return Number.isSafeInteger(value) && value > 0 ? Math.min(value, MAX_TIMEOUT_MS) : fallback;
+}
+
+function runNativeCommand(payload, { env = process.env, platform = process.platform, addon } = {}) {
+  if (!isNativeEnabled(env, platform)) return null;
+  try {
+    const target = addon ?? getAddon();
+    const fn = typeof target === 'function' ? target : typeof target?.run === 'function' ? target.run : null;
+    if (!fn) return null;
+    return parseAddonResponse(fn(JSON.stringify(payload)));
+  } catch {
+    return null;
+  }
+}
+
+async function runNativeCommandAsync(
+  payload,
+  { env = process.env, platform = process.platform, addon, timeoutMs = DEFAULT_TIMEOUT_MS, signal } = {},
+) {
+  if (!isNativeEnabled(env, platform) || signal?.aborted) return null;
+  let target;
+  try {
+    target = addon ?? getAddon();
+  } catch {
+    return null;
+  }
+  if (!target) return null;
+
+  // Never fall back to synchronous invocation inside runNativeCommandAsync so the main thread cannot block.
+  const asyncFn = typeof target.runAsync === 'function' ? target.runAsync : null;
+  if (!asyncFn) return null;
+
+  const limit = boundedTimeout(timeoutMs, DEFAULT_TIMEOUT_MS);
+  let encoded;
+  try {
+    encoded = JSON.stringify({ ...payload, timeoutMs: limit });
+  } catch {
+    return null;
+  }
+
+  let workPromise;
+  try {
+    workPromise = Promise.resolve(asyncFn(encoded));
+  } catch {
+    return null;
+  }
+  // Attach rejection handler immediately so late rejections after timeout never surface as unhandled.
+  const safeWork = workPromise.then(parseAddonResponse, () => null);
+
+  let timer = null;
+  let onAbort = null;
+  try {
+    const guard = new Promise(resolve => {
+      timer = setTimeout(() => resolve(null), limit);
+      timer.unref?.();
+      if (signal) {
+        onAbort = () => resolve(null);
+        if (signal.aborted) resolve(null);
+        else signal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
+    return await Promise.race([safeWork, guard]);
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+  }
+}
+
+// Synchronous wrappers (for smoke probes and unit tests)
+const readProfileLight = opts => runNativeCommand({ cmd: 'profile_light' }, opts);
+const readProfileSlow = opts => runNativeCommand({ cmd: 'profile_slow' }, opts);
+const readUninstallKey = (key, opts) =>
+  typeof key === 'string' && key ? runNativeCommand({ cmd: 'uninstall_key', key }, opts) : null;
+const readSecurityPorts = opts => runNativeCommand({ cmd: 'security_ports' }, opts);
+const readSecurityScreenLock = opts => runNativeCommand({ cmd: 'security_screen_lock' }, opts);
+const readSecuritySleep = opts => runNativeCommand({ cmd: 'security_sleep' }, opts);
+const readSecurityFirewall = opts => runNativeCommand({ cmd: 'security_firewall' }, opts);
+const readSecurityEncryption = opts => runNativeCommand({ cmd: 'security_encryption' }, opts);
+const readSecurityUpdates = opts => runNativeCommand({ cmd: 'security_updates' }, opts);
+const verifyAuthenticodeBatch = (paths, opts) =>
+  Array.isArray(paths) ? runNativeCommand({ cmd: 'verify_authenticode', paths }, opts) : null;
+const readStartupRunKeys = opts => runNativeCommand({ cmd: 'startup_run_keys' }, opts);
+
+// Non-blocking async wrappers executed on libuv worker threads with timeout/signal guards
+const readProfileLightAsync = opts =>
+  runNativeCommandAsync({ cmd: 'profile_light' }, { timeoutMs: 20000, ...opts });
+const readProfileSlowAsync = opts =>
+  runNativeCommandAsync({ cmd: 'profile_slow' }, { timeoutMs: 20000, ...opts });
+const readUninstallKeyAsync = (key, opts) =>
+  typeof key === 'string' && key
+    ? runNativeCommandAsync({ cmd: 'uninstall_key', key }, { timeoutMs: 15000, ...opts })
+    : Promise.resolve(null);
+const readSecurityPortsAsync = opts =>
+  runNativeCommandAsync({ cmd: 'security_ports' }, { timeoutMs: 20000, ...opts });
+const readSecurityScreenLockAsync = opts =>
+  runNativeCommandAsync({ cmd: 'security_screen_lock' }, { timeoutMs: 20000, ...opts });
+const readSecuritySleepAsync = opts =>
+  runNativeCommandAsync({ cmd: 'security_sleep' }, { timeoutMs: 20000, ...opts });
+const readSecurityFirewallAsync = opts =>
+  runNativeCommandAsync({ cmd: 'security_firewall' }, { timeoutMs: 20000, ...opts });
+const readSecurityEncryptionAsync = opts =>
+  runNativeCommandAsync({ cmd: 'security_encryption' }, { timeoutMs: 20000, ...opts });
+const readSecurityUpdatesAsync = opts =>
+  runNativeCommandAsync({ cmd: 'security_updates' }, { timeoutMs: 20000, ...opts });
+const verifyAuthenticodeBatchAsync = (paths, opts) =>
+  Array.isArray(paths)
+    ? runNativeCommandAsync({ cmd: 'verify_authenticode', paths }, { timeoutMs: 20000, ...opts })
+    : Promise.resolve(null);
+const readStartupRunKeysAsync = opts =>
+  runNativeCommandAsync({ cmd: 'startup_run_keys' }, { timeoutMs: 20000, ...opts });
+
+module.exports = {
+  DEFAULT_MODULE,
+  DEFAULT_SHA,
+  verifyAndLoadNative,
+  resetNativeCache,
+  isNativeEnabled,
+  runNativeCommand,
+  runNativeCommandAsync,
+  readProfileLight,
+  readProfileSlow,
+  readUninstallKey,
+  readSecurityPorts,
+  readSecurityScreenLock,
+  readSecuritySleep,
+  readSecurityFirewall,
+  readSecurityEncryption,
+  readSecurityUpdates,
+  verifyAuthenticodeBatch,
+  readStartupRunKeys,
+  readProfileLightAsync,
+  readProfileSlowAsync,
+  readUninstallKeyAsync,
+  readSecurityPortsAsync,
+  readSecurityScreenLockAsync,
+  readSecuritySleepAsync,
+  readSecurityFirewallAsync,
+  readSecurityEncryptionAsync,
+  readSecurityUpdatesAsync,
+  verifyAuthenticodeBatchAsync,
+  readStartupRunKeysAsync,
+};

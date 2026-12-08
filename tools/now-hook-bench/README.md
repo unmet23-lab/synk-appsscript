@@ -1,6 +1,29 @@
 # 지금 상태 훅 Rust 엔진
 
-등록된 Node 훅은 release 실행 파일이 있으면 Rust 엔진을 사용한다. Rust는 출력할 글과 다음 세션 상태를 돌려주고, Node가 응답을 확인한 뒤 상태를 저장하고 글을 내보낸다. 실행 파일이 없거나 응답이 잘렸거나 지원하지 않는 Git 저장소 형태이면 같은 입력을 기존 Node 코드로 처리한다. [훅 진입점](../지금상태.js)
+Claude Code `SessionStart` · `UserPromptSubmit` 훅이 Node 래퍼(`tools/지금상태.js`)를 거치지 않고 Rust 네이티브 실행 파일(`synk-now-hook.exe --hook-mode`)을 직접 실행한다. 빠른 종료 경로(깨진 JSON, 4MiB 초과 stdin, SYNK 밖, `clear`, 10분 억제 `말간격`)는 Git·기록·Node를 한 번도 띄우지 않고 즉시 종료 코드 0으로 끝낸다. 미지원 Git 형태(`GIT_GRAFT_FILE`, `GIT_SHALLOW_FILE`, 얕은 복제, `info/grafts`, `refs/replace/*`), 5초 Git 시간 초과, 실행 오류 시 같은 폴더의 `fallback.json`을 읽어 기존 Node 훅(`tools/지금상태.js`, `SYNK_NOW_HOOK_ENGINE=node`, 최대 13.5초)으로 안전 폴백한다.
+
+기존 벤치·위임 인터페이스(`--repo`, `--state-dir`, `--dispatch-state`)도 그대로 유지하므로 [훅 진입점](../지금상태.js)과 `parity.cjs`는 100% 호환된다.
+
+## 설치와 훅 전환
+
+```powershell
+# 빌드 · 시험 · %LOCALAPPDATA%\SYNK\now-hook\synk-now-hook.exe 설치 (+ fallback.json 생성)
+node tools/now-hook-bench/install.cjs
+
+# ~/.claude/settings.json 의 SessionStart · UserPromptSubmit 지금상태.js 항목을 백업 후 원자 교체
+node tools/now-hook-bench/install.cjs --훅전환
+```
+
+기존 Node 엔진만 강제로 쓰려면 `SYNK_NOW_HOOK_ENGINE=node`를 설정한다. `--hook-mode`에서도 이 환경 변수를 감지하면 즉시 Node 폴백(`tools/지금상태.js`)으로 넘긴다.
+
+## 2026년 12월 9일 직결(`--hook-mode`) 실측
+
+동일 Windows PC에서 `node tools/지금상태.js`와 `%LOCALAPPDATA%\SYNK\now-hook\synk-now-hook.exe --hook-mode`를 교차 측정했다(단위: ms, 프로세스 기동부터 종료까지 벽시계 시간).
+
+| 경로 | 순수 Node (`ENGINE=node`) p50 / p90 | Node 래퍼 + Rust p50 / p90 | Rust 직결 (`--hook-mode`) p50 / p90 | 비고 |
+|---|---:|---:|---:|---|
+| 빠른 종료 (10분 억제 `UserPromptSubmit`, 20쌍) | 93.7 / 120.9 | — | **53.1 / 69.9** | 43.3% 단축 (1.8x), Git·기록 0회 |
+| 실조회 (`SessionStart` resume, 실제 저장소, 12회) | 497.9 / 744.4 | 193.5 / 298.6 | **103.0 / 155.7** | 순수 Node 대비 79.3% 단축 (4.8x), 1,687바이트 100% 일치 |
 
 ## 재현
 

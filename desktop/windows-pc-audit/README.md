@@ -1,0 +1,87 @@
+# `synk-pc-audit` — 솔리오 데스크톱 Windows PC 점검·백업 탐지 Rust N-API 애드온
+
+솔리오 데스크톱 앱(`desktop/src/`)이 Windows에서 PowerShell 프로세스를 띄워 조회하던 PC 진단, 보안 점검, 백업 엔진 설치 확인, 시작프로그램 Run 키·Authenticode 서명 검증을 Win32 / COM / WinRT 직접 호출로 이식한 네이티브 Node-API 애드온입니다.
+
+- 산출물: `desktop/src/native/pc-audit-win-x64.node` (정적 CRT, 584 KB)
+- 무결성 핀: `desktop/src/native/pc-audit-win-x64.sha256`
+- JS 로더: `desktop/src/pc-audit-native.cjs`
+
+## 3줄 한계 잣대
+
+1. **막을 위협:** PowerShell 프로세스 기동과 동적 C# 리플렉션 제거, Win32/COM/WinTrust 핸들·버퍼 누수 방지(RAII 가드), SHA-256 무결성 검증 없는 `.node` 로드 차단, 기존 테스트 주입(`options.runner`, `run`) 100% 보존 및 실패 시 기존 PowerShell 경로 안전 폴백.
+2. **제외 이론 경계:** 관리자 권한 전용 UAC 승격 영역, 동일 로컬 사용자 커널/레지스트리 동시 교체 TOCTOU, macOS/Linux 비Windows 네이티브화(기존 경로 유지).
+3. **실패 동작:** `.node` 파일 누락·해시 불일치·`SYNK_PC_AUDIT_NATIVE=0` 설정·개별 Win32/COM 오류 시 예외를 던지지 않고 `null`을 반환해 각 호출부가 기존 PowerShell 경로(또는 `unknown`/`unavailable`)로 안전 폴백.
+
+## 지원 네이티브 명령
+
+모든 명령은 단일 N-API 진입점 `run(commandJsonString) -> resultJsonString` (동기 호환/스모크)과 `runAsync(commandJsonString) -> Promise<string>` (`std::thread` 전용 백그라운드 OS 스레드 + `napi_create_threadsafe_function` + 동시 상한 `MAX_INFLIGHT = 8` + `timeoutMs` 협력 취소 데드라인)으로 노출되며, `std::panic::catch_unwind` 경계 안에서 안전하게 실행됩니다. JS 호출부 4곳은 모두 공용 libuv 스레드풀과 메인 이벤트 루프를 차단하지 않는 `runNativeCommandAsync` 비동기 경로만 사용하며, 동기 폴백을 허용하지 않습니다.
+
+| 명령 (`cmd`) | 연동 호출부 | 사용 Windows API | 개인정보·보안 경계 |
+| :--- | :--- | :--- | :--- |
+| `profile_light` | `desktop/src/pc-profile.cjs` | `GetLogicalDrives`, `GetDriveTypeW`, `GetVolumeInformationW`, `GetDiskFreeSpaceExW`, `GetSystemPowerStatus`, `GetSystemFirmwareTable(RSMB)`, Registry, WinRT `NetworkInformation` (+ IP Helper 폴백) | 볼륨 이름·일련번호·Wi-Fi SSID·WSL 배포판 이름 미조회 |
+| `profile_slow` | `desktop/src/pc-profile.cjs` | `SetupDiGetClassDevsW(GUID_DEVCLASS_DISPLAY, DIGCF_PRESENT)` (+ `EnumDisplayDevicesW` 폴백), Display Class Registry `qwMemorySize`/`MemorySize` | GPU 장치 이름·PnP ID 미반환 (`adapters`, `memory`만 반환) |
+| `uninstall_key` | `desktop/src/solio-backup.cjs` | `RegOpenKeyExW(HKLM, KEY_READ \| KEY_WOW64_64KEY)` | `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\` 직속 하위 키만 허용 (경로 이탈·타 경로 차단) |
+| `security_ports` | `desktop/src/pc-security-audit.cjs` | `GetExtendedTcpTable(AF_INET/AF_INET6, TCP_TABLE_OWNER_PID_LISTENER)`, `OpenProcess` + `QueryFullProcessImageNameW` (+ `CreateToolhelp32Snapshot` 폴백) | `0.0.0.0` / `::` 와일드카드 리스너만 수집, PID 4(`System`)·PPL 프로세스 이름 복원 |
+| `security_screen_lock` | `desktop/src/pc-security-audit.cjs` | Registry (`Policies\System`, `Control Panel\Desktop`), `ExpandEnvironmentStringsW`, `GetSystemDirectoryW`, `GetFileAttributesW` | `System32` 내 실제 `.scr`이며 리파스 포인트가 아닌 파일만 `saverSelected: true` |
+| `security_sleep` | `desktop/src/pc-security-audit.cjs` | `PowerGetActiveScheme`, `PowerReadACValueIndex`, `PowerReadDCValueIndex` (`LocalFree` RAII) | `GUID_SLEEP_SUBGROUP` / `GUID_STANDBY_TIMEOUT` 초 단위 AC/DC 조회 |
+| `security_firewall` | `desktop/src/pc-security-audit.cjs` | GPO(`HKLM\SOFTWARE\Policies\Microsoft\WindowsFirewall`)·MDM(`HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Firewall`) 미존재 및 `INetFwPolicy2::LocalPolicyModifyState() == OK` 확인 후 `get_FirewallEnabled` 조회 | 정책 존재·접근 오류·정책 오버라이드 감지 시 즉시 Fail-Closed(`policy-store-fallback`) → PowerShell `Get-NetFirewallProfile -PolicyStore ActiveStore` 폴백 |
+| `security_encryption` | `desktop/src/pc-security-audit.cjs` | `SHGetPropertyStoreFromParsingName` + `PSGetPropertyKeyFromName("System.Volume.BitLockerProtection")` (`{2d15a9a1-a556-4189-91ad-027458f11a07}`, pid 1717) | 보호 상태 정수 `1..5`만 채택, 미확인/오류 시 PowerShell(`Get-BitLockerVolume`) 폴백 |
+| `security_updates` | 선택(비동기 호출용) | COM `IUpdateSession` (`Online=false`, `CanAutomaticallyUpgradeService=false`), `IAutomaticUpdates2` | WUA 오프라인 조회가 3~11초 걸려 `pc-security-audit.cjs`에서는 이벤트 루프 차단 방지를 위해 기존 비동기 PowerShell 유지 |
+| `verify_authenticode` | `desktop/src/pc-audit-native.cjs` | 경로 안전성·로컬 고정 드라이브·리파스 포인트 선검증(`local_path_state`) → `WinVerifyTrust(WTD_REVOCATION_CHECK_NONE \| WTD_CACHE_ONLY_URL_RETRIEVAL)`, `CryptCATAdmin*` (SHA256/SHA1, 실제 카탈로그 호출 시간만 3초 예산 누적), `CertGetNameStringW`, `sha2` | 최대 256개 배치, UNC(`nonlocal-path`)·예약 장치명(`unsafe-path`)·리파스 포인트(`linked-path`) 파일 I/O 전 즉시 차단, 동일 핸들에서 해시·서명 검증 |
+| `startup_run_keys` | `desktop/src/pc-startup-audit.cjs` | HKCU `Default` + HKLM `Registry64`/`Registry32` Run 키, `StartupApproved\Run`/`Run32`, `WinVerifyTrust` + 카탈로그 + PE `RT_VERSION` `OriginalFilename` | `folder-*`(VBS/LNK) 및 `logon-tasks`(COM/DLL/TaskHistory)는 기존 PowerShell 정밀 검사 유지 |
+
+## 빌드 및 검증
+
+Rust 1.99.1 (`x86_64-pc-windows-msvc`)과 정적 CRT(`+crt-static`), 재현성 플래그(`/Brepro`, `/PDBALTPATH:%_PDB%`, `--remap-path-prefix`), `lto = true`, `strip = true`로 빌드합니다.
+
+```powershell
+# 1. 빌드 및 패키징 (pc-audit-win-x64.node + .sha256 갱신)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop\windows-pc-audit\build.ps1
+
+# 2. 무결성·PE 시스템 DLL 의존성(dumpbin)·Node-API 스모크 검증
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop\windows-pc-audit\build.ps1 -Verify
+
+# 3. Rust 단위·라이브 스모크 테스트
+cargo test --release --manifest-path desktop/windows-pc-audit/Cargo.toml
+
+# 4. Node 기존 + 신규 회귀·패리티 테스트
+node --test desktop/tests/pc-profile.test.cjs desktop/tests/pc-security-audit.test.cjs desktop/tests/pc-startup-audit.test.cjs desktop/tests/solio-backup.test.cjs desktop/tests/pc-audit-native.test.cjs
+```
+
+`dumpbin /dependents` 기준 외부 런타임(VC++ 재배포 패키지 등) 의존성은 0건이며, Windows 기본 시스템 DLL(`kernel32.dll`, `advapi32.dll`, `user32.dll`, `shell32.dll`, `ole32.dll`, `oleaut32.dll`, `combase.dll`, `propsys.dll`, `iphlpapi.dll`, `powrprof.dll`, `wintrust.dll`, `crypt32.dll`, `setupapi.dll`, `bcryptprimitives.dll`, `ntdll.dll`, `api-ms-win-core-synch-l1-2-0.dll`, `api-ms-win-core-winrt-l1-1-0.dll`)만 링크합니다.
+
+## 이 PC 실기 패리티 및 속도 실측 (2026-12-09, Windows 11 26H2 / Build 26300 / x64)
+
+각 항목은 `SYNK_PC_AUDIT_NATIVE=0`(기존 PowerShell 경로)과 `SYNK_PC_AUDIT_NATIVE=1`(Rust N-API 경로)을 동일 PC에서 연속 측정한 중앙값(median)입니다.
+
+### 1. 모듈별 종단간(End-to-End) 및 명령별 비교
+
+| 측정 대상 | PowerShell (기존) | Rust N-API (신규) | 배속 | 패리티 일치 결과 |
+| :--- | ---: | ---: | ---: | :--- |
+| `pc-profile` 전체 (`refresh({ full: true })`) | 1,110.0 ms | **40.8 ms** | **27.2x** | 100% 일치 (`os`, `power`, `net`, `wsl`, `drives.shown/hidden`, `gpu: { adapters: 2, memMb: 24463 }`) |
+| ↳ `profile_light` / `profile_slow` (네이티브 단독) | ~1,110 ms (2 PS) | **5.9 ms** / **0.08 ms** | **~185x** | 100% 일치 (드라이브 C/D 표시, G/H 가상 숨김, Wi-Fi 비종량제, 노트북·배터리) |
+| `pc-security-audit` 이식 5종 합계 (`firewall`, `encryption`, `ports`, `screenLock`, `sleep`) | ~6,030 ms (5 PS) | **30.9 ms** | **~195x** | 5종 상태·세부값 모두 일치 (`firewall: ok`, `encryption: ok (shell:1)`, `ports: warn`, `screenLock: unknown`, `sleep: warn (0/0)`) |
+| `pc-security-audit` 전체 6종 (비동기 `updates` 포함) | 6,138.8 ms | **3,214.5~5,935.7 ms** (최저 1,329 ms) | WUA 지배 | 6종 상태 100% 일치 (PowerShell 6개 → 1개로 축소; `updates` WUA 오프라인 검색 시간만 남음) |
+| `solio-backup.readEngine` | 364.8 ms (초회 731 ms) | **0.1 ms** | **~3,650x** | 100% 일치 (`installed: true, version: "0.9.1", location: "C:\\Program Files\\SYNK 업무 백업"`) |
+| `verify_authenticode` (실행 파일 5종 배치: `notepad`, `cmd`, `SecurityHealthSystray`, `chrome`, `calc`) | 1,125.3 ms | **42.6 ms** | **26.4x** | 5/5 서명 판정(`Valid`↔`signed`), 게시자 이름, SHA-256 100% 일치 |
+| `startup_run_keys` (`run-user` + `run-machine` 9개 항목) | 2,973 ms (`run-user` 1,998 + `run-machine` 975) | **979.9 ms** | **3.0x** | 9/9 항목 `id`, `target`, `pathState`, `signature`, `publisher`, `enabled`, `status`, `reason` 100% 일치 |
+
+### 2. 보안 점검 5종 네이티브 개별 지연 (중앙값, 5회)
+
+| 명령 | PowerShell (단독) | Rust N-API (중앙값) | 비고 |
+| :--- | ---: | ---: | :--- |
+| `security_firewall` | 1,567 ms | **3.38 ms** | COM `INetFwPolicy2` |
+| `security_encryption` | 5,949 ms | **1.38 ms** | Shell `IPropertyStore` (`shell: 1`) |
+| `security_ports` | 2,620 ms | **29.22 ms** | `GetExtendedTcpTable` + `ToolHelp` + `QueryFullProcessImageNameW` |
+| `security_screen_lock` | 593 ms | **0.06 ms** | Registry + `System32` `.scr` 검증 |
+| `security_sleep` | 578 ms | **0.45 ms** | `PowerGetActiveScheme` + AC/DC Index |
+
+## 한계 및 주의사항
+
+- **강제 폴백 스위치:** 환경 변수 `SYNK_PC_AUDIT_NATIVE=0`을 설정하면 네이티브 로드를 건너뛰고 기존 PowerShell 경로로 동작합니다(패리티 검증 및 현장 우회용).
+- **`security_updates` 비동기 경로 유지:** Windows Update Agent(`IUpdateSession::Search`) 오프라인 검색 자체에 3~11초가 걸립니다. N-API 동기 호출로 실행하면 Electron/Node 메인 이벤트 루프가 막히므로, `desktop/src/pc-security-audit.cjs`는 `updates`만 기존 비동기 PowerShell 경로를 유지하고 나머지 5개 항목을 Rust N-API로 처리합니다.
+- **`security_ports` 듀얼 스택 소켓 표기:** Windows `GetExtendedTcpTable`은 `netstat -ano`와 마찬가지로 `IPV6_V6ONLY=0` 듀얼 스택 리스너(예: `System:445`, `node:8675`)를 `0.0.0.0`과 `::` 양쪽 모두 보고하는 반면, WMI `MSFT_NetTCPConnection`은 `::` 한 줄만 보고합니다. `MSFT_NetTCPConnection`이 잡는 모든 포트는 Rust 결과에 100% 포함되며, `status`, `portsComplete`, `processMappingComplete`, 위험 포트 판정은 완전히 일치합니다.
+- **`startup_run_keys` 소요 시간 특성:** `run-user`에 ~150 MB 규모의 미서명 Electron 실행 파일이 등록된 경우, `pc-startup-audit.cjs` 규약에 따라 SHA256/SHA1 시스템 카탈로그 해시 계산(`CryptCATAdminCalcHashFromFileHandle2`)을 수행하므로 약 0.9초가 걸립니다(동일 작업을 PowerShell에서는 약 3.0초 소요).
+- **비동기 전용 OS 스레드 격리 및 `WinVerifyTrust` 호출 중 선점 한계:** `runAsync`는 libuv 스레드풀을 점유하지 않는 전용 OS 스레드(`MAX_INFLIGHT = 8` 상한)에서 실행되며, `timeoutMs` 협력 데드라인으로 뷰·항목·파일 열기·SHA-256 64KB 청크·카탈로그 열거 경계에서 즉시 중단합니다. 다만 Win32 `WinVerifyTrust` 단일 시스템 호출 내부(`WTD_REVOCATION_CHECK_NONE`·로컬 캐시 전용)는 OS가 취소 핸들을 제공하지 않아 그 한 파일 호출이 끝날 때까지 스레드가 선점되지 않으며, JS 호출부는 타임아웃 도달 시 즉시 `null`을 받고 폴백합니다.
+- **방화벽 `ActiveStore` 정책 Fail-Closed 폴백:** GPO(`HKLM\SOFTWARE\Policies\Microsoft\WindowsFirewall`), MDM PolicyManager(`SOFTWARE\Microsoft\PolicyManager\current\device\Firewall`), Intune Firewall CSP(`SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\Mdm`) 중 하나라도 존재하거나 `INetFwPolicy2::LocalPolicyModifyState`가 `OK`가 아니면 즉시 `policy-store-fallback`을 반환해 기존 PowerShell `Get-NetFirewallProfile -PolicyStore ActiveStore`로 넘깁니다.
+- **시작프로그램 폴더·예약 작업:** VBS 구문 검증·LNK 바이너리 검증·COM/DLL/TaskHistory 경계 검사를 포함하는 `folder-user`, `folder-common`, `logon-tasks`는 기존 PowerShell 경로를 그대로 유지하며, `run-user`와 `run-machine`만 네이티브로 대체했습니다.

@@ -705,9 +705,12 @@ function 한번({ 사건, source, 기록, 시작때, 지금, 판, 판시각 = nu
 // state, so a timeout, old binary or truncated reply can be retried by Node.
 function Rust결과(input, 뿌리, 줄, 지금) {
   if (process.env.SYNK_NOW_HOOK_ENGINE === 'node') return;
-  const 파일 = process.env.SYNK_NOW_HOOK_BINARY || path.join(__dirname, 'now-hook-bench', 'target',
-    'release', 'synk-now-hook-bench' + (process.platform === 'win32' ? '.exe' : ''));
-  if (!fs.existsSync(파일)) return;
+  const 확장자 = process.platform === 'win32' ? '.exe' : '';
+  const 파일 = process.env.SYNK_NOW_HOOK_BINARY || [
+    path.join(__dirname, 'now-hook-bench', 'target', 'release', 'synk-now-hook-bench' + 확장자),
+    path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'SYNK', 'now-hook', 'synk-now-hook' + 확장자),
+  ].find((p) => fs.existsSync(p));
+  if (!파일 || !fs.existsSync(파일)) return;
   const child = spawnSync(파일, ['--repo', 뿌리, '--dispatch-state', 상태폴더(), '--now', new Date(지금).toISOString()], {
     input: JSON.stringify(input), encoding: 'utf8', windowsHide: true, timeout: 8000, maxBuffer: 2 * 1024 * 1024,
   });

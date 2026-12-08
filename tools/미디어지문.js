@@ -392,22 +392,62 @@ function 큐대조하기(sfxEvents, cues, opts = {}) {
 
 // ── 뽑기 ──
 
+function mediaGateBin(env = process.env) {
+  if (env.SYNK_MEDIA_GATE_BIN) return env.SYNK_MEDIA_GATE_BIN;
+  if (process.platform === 'win32') {
+    const base = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    return path.join(base, 'SYNK', 'media-gate-rs', 'synk-media-gate.exe');
+  }
+  const xdg = env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+  return path.join(xdg, 'synk', 'media-gate-rs', 'synk-media-gate');
+}
+
+function rustMediaFp(file, opts = {}) {
+  if (opts.probe실행 || opts.프레임실행 || opts.오디오실행 || opts.음량실행) return null;
+  if (String(process.env.SYNK_MEDIA_FP_ENGINE || '').toLowerCase() === 'node' || opts.engine === 'node') return null;
+  const bin = mediaGateBin();
+  if (!fs.existsSync(bin)) return null;
+  const r = spawnSync(bin, ['media-fp', file], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  if (r.error || r.status !== 0) return null;
+  try {
+    const line = String(r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop();
+    const j = JSON.parse(line);
+    if (!j || typeof j.파일해시 !== 'string' || !j.probe || !j.시각 || !j.음향) return null;
+    return j;
+  } catch {
+    return null;
+  }
+}
+
 function 지문뽑기(videoPath, opts = {}) {
   const file = path.resolve(videoPath);
-  const 정보 = (opts.probe실행 || probe)(file);
-  const raw = (opts.프레임실행 || 장면읽기)(file);
-  const 시각 = 시각재기(raw, 정보.길이초);
-  const pcm = 정보.오디오있음 ? (opts.오디오실행 || 소리읽기)(file) : null;
-  const 통합 = pcm ? (opts.음량실행 || 음량재기)(file) : null;
-  const 음향 = 음향재기(pcm, 통합);
-  // 소리가 난 길이 = 실제 PCM(오디오 트랙) 길이 − 무음 구간 합(음악 비율 어림의 분모). 영상 길이가 아니라 오디오 길이로 잰다(12-07 2차 교차 검수 P2)
-  const pcm길이 = pcm ? Math.floor(pcm.length / 2) / SR : null;
+  const fast = rustMediaFp(file, opts);
+  let 정보, 시각, 음향, 해시, pcm길이, 오디오샘플있음;
+  if (fast) {
+    정보 = fast.probe;
+    시각 = fast.시각;
+    음향 = fast.음향;
+    해시 = fast.파일해시;
+    pcm길이 = Number.isFinite(fast.pcm길이초) && fast.pcm길이초 > 0 ? fast.pcm길이초 : null;
+    오디오샘플있음 = pcm길이 !== null;
+  } else {
+    정보 = (opts.probe실행 || probe)(file);
+    const raw = (opts.프레임실행 || 장면읽기)(file);
+    시각 = 시각재기(raw, 정보.길이초);
+    const pcm = 정보.오디오있음 ? (opts.오디오실행 || 소리읽기)(file) : null;
+    const 통합 = pcm ? (opts.음량실행 || 음량재기)(file) : null;
+    음향 = 음향재기(pcm, 통합);
+    해시 = 파일해시(file);
+    // 소리가 난 길이 = 실제 PCM(오디오 트랙) 길이 − 무음 구간 합(음악 비율 어림의 분모). 영상 길이가 아니라 오디오 길이로 잰다(12-07 2차 교차 검수 P2)
+    pcm길이 = pcm ? Math.floor(pcm.length / 2) / SR : null;
+    오디오샘플있음 = Boolean(pcm);
+  }
   const 소리난초 = pcm길이 > 0 ? Math.max(0.1, pcm길이 - (음향.무음구간 || []).reduce((a, b) => a + b.길이, 0)) : null;
-  const 효과음 = 효과음재기(file, { 길이초: 정보.길이초, 컷: 시각.컷, 오디오있음: Boolean(pcm), 소리난초, opts });
+  const 효과음 = 효과음재기(file, { 길이초: 정보.길이초, 컷: 시각.컷, 오디오있음: 오디오샘플있음, 소리난초, opts });
   효과음.BGM의존의심 = 효과음.분석가능
     ? Boolean(효과음.음악비율 >= 기준.BGM음악비율 && 효과음.분당밀도 < 기준.BGM분당밀도 && 정보.길이초 >= 기준.BGM최소길이)
     : null;
-  if (pcm) {
+  if (오디오샘플있음) {
     음향.단조구간 = 단조구간찾기(음향.구간에너지1초, 효과음.사건);
     음향.최장단조구간초 = 음향.단조구간.length ? Math.max(...음향.단조구간.map((x) => x.길이)) : 0;
   }
@@ -416,7 +456,7 @@ function 지문뽑기(videoPath, opts = {}) {
     판: SCHEMA_VERSION,
     도구: 도구이름,
     측정시각: 서울시각(opts.지금 ? opts.지금() : Date.now()),
-    파일: { 경로: path.basename(file), 바이트: st.size, sha256: 파일해시(file), 길이초: 정보.길이초, 폭: 정보.폭, 높이: 정보.높이, fps: 정보.fps, 오디오있음: Boolean(정보.오디오있음) },
+    파일: { 경로: path.basename(file), 바이트: st.size, sha256: 해시, 길이초: 정보.길이초, 폭: 정보.폭, 높이: 정보.높이, fps: 정보.fps, 오디오있음: Boolean(정보.오디오있음) },
     시각,
     음향,
     효과음,
@@ -543,5 +583,5 @@ module.exports = {
   큐대조하기, matchCues: 큐대조하기,
   EARSHOT_SFX_EXCLUDE_RE, SCHEMA_VERSION, 기준, 추정치안내,
   // 시험용 내부
-  earshot결과읽기, earshot글읽기, 음악비율셈, 구간합, 큐읽기, main, 무음구간찾기, 단조구간찾기, 칸크기, 시각재기, 음향재기, 임시뿌리, parseArgs,
+  earshot결과읽기, earshot글읽기, 음악비율셈, 구간합, 큐읽기, main, 무음구간찾기, 단조구간찾기, 칸크기, 시각재기, 음향재기, 임시뿌리, parseArgs, mediaGateBin,
 };
