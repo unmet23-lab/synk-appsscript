@@ -31,7 +31,7 @@ const L = require(path.join(DIR, 'site-src/casting-logic.js'));
 const sharedHash = '#p-F08.1.0~F12.0.2';
 const reshared = '#p-F08.1.0~F12.0.0';
 const sharedInq = reshared + '-inq';
-const TEAMS = ['OPALIN', 'RIVET', 'SWELL', 'NOCTIN'];
+const TEAMS = ['RIVET', 'NOCTIN', 'OPALIN', 'SWELL'];
 const membersOf = id => catalog.groups.find(g => g.id === id).members.map(x => x.code);
 const MEMBERS = catalog.groups.flatMap(g => g.members.map(x => x.code));
 const nameOf = code => roster.find(m => m.code === code).name;
@@ -62,7 +62,8 @@ function fixture() {
     return { id: g.id, name: g.name, nameKo: g.nameKo || '', hanja: g.hanja || '', kind: c.kind, kindEn: c.kindEn, stagePos: c.stagePos, line: c.line, why: c.why, look: c.look,
       logo: g.id === 'RIVET' ? '' : logo, members, cuts: (g.cuts || []).map((x, i) => ({ s: wide, l: wide, place: x.place || '', label: x.label || `${i + 1}` })) };
   });
-  const models = roster.filter(m => memberOf[m.code]).map(m => {
+  const groupRank = new Map(groups.flatMap(g => g.members.map(x => x.code)).map((code, i) => [code, i]));
+  const models = roster.filter(m => memberOf[m.code]).sort((a, b) => groupRank.get(a.code) - groupRank.get(b.code)).map(m => {
     const extra = (catalog.models || {})[m.code] || {};
     const pub = { ...m, hair: m.hair.map(h => ({ label: h.label })), looks: m.looks.map(l => ({ label: l.label })),
       hero: { s: image, l: image, label: '기본', en: 'NEUTRAL' }, alt: null, shots: Object.fromEntries(shots.map(k => [k, { s: image, l: image, label: k, en: k.toUpperCase() }])),
@@ -305,7 +306,7 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
         assert.match(await page.locator('#stage-cap').innerText(), new RegExp(data.groups.find(g => g.id === id).kind));
       }
       await page.locator('#cut-pick button[data-v="1"]').click();
-      assert.deepEqual(await page.locator('.stage-ph.on').evaluateAll(els => els.map(el => el.dataset.g + ':' + el.dataset.i)), ['NOCTIN:1'], '화보 2');
+      assert.deepEqual(await page.locator('.stage-ph.on').evaluateAll(els => els.map(el => el.dataset.g + ':' + el.dataset.i)), ['SWELL:1'], '화보 2');
       assert.equal(await page.locator('#cut-pick button[data-v="1"]').getAttribute('aria-pressed'), 'true');
       await page.locator('#teams .team[data-team="RIVET"]').click();
       assert.equal(await page.locator('#cut-pick button[data-v="0"]').getAttribute('aria-pressed'), 'true', '팀을 바꾸면 화보 1부터');
@@ -316,8 +317,9 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await page.screenshot({ path: path.join(run.out, 'roster-desktop.png') });
     });
     for (const [hash, id] of [['#g-RIVET', 'RIVET'], ['#g-NOCTIN', 'NOCTIN'], ['#g-SWELL', 'SWELL'], ['#g-OPALIN', 'OPALIN'], ['#g-O' + 'FALIN', 'OPALIN'], ['#g-O' + 'PALINE', 'OPALIN']]) await withPage([], async page => {
-      await page.goto(url + '#g-RIVET');
-      await page.locator('#teams .team[data-team="RIVET"][aria-pressed="true"]').waitFor();
+      const startTeam = id === 'SWELL' ? 'RIVET' : 'SWELL';
+      await page.goto(url + '#g-' + startTeam);
+      await page.locator(`#teams .team[data-team="${startTeam}"][aria-pressed="true"]`).waitFor();
       await page.goto(url + hash);
       await page.locator(`#teams .team[data-team="${id}"][aria-pressed="true"]`).waitFor();
       assert.equal(await page.evaluate(() => document.body.dataset.view), 'roster', hash);

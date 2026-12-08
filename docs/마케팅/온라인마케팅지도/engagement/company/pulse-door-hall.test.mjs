@@ -88,7 +88,7 @@ test('복도: 현행 출연진 21명(버추얼 아이돌 16명 · 오리지널 �
   const items=hallItems(),models=items.filter(item=>item.kind==='model'),films=items.filter(item=>item.kind==='film');
   assert.deepEqual(models.map(item=>item.id).sort(),ACTIVE_ROSTER_MODELS.map(item=>item.id).sort(),'현행 21명(아이돌 16 + 오리지널 캐릭터 5) — 예전 일반 모델 없음');
   assert.equal(inHall('M03'),false);assert.equal(inHall('IP01'),false);assert.equal(inHall('F08'),false,'현행 아이돌은 앱 내 정본 사진 사용(외부 wall.webp 누락 · 무정지 자동재생 방지)');assert.equal(inHall('F02'),true,'기존 레거시 방 호환(MOVING_MODELS)');
-  assert.equal(models[0].id,'F08','대표 걸그룹 리더 윤슬부터');
+  assert.equal(models[0].id,'F12','대표 걸그룹 리더 카린부터');
   const idolIds=new Set(ACTIVE_IDOL_MODELS.map(item=>item.id)),charIds=new Set(ORIGINAL_CHARACTERS.map(item=>item.id));
   for(const item of models){
     if(idolIds.has(item.id)){assert.equal(item.still,`./assets/casting/${item.id.toLowerCase()}.webp`);assert.equal(item.walk,'');assert.equal(item.char,false);}

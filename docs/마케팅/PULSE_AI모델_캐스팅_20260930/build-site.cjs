@@ -59,22 +59,22 @@ const EN_NAME = {
   F12: 'KARIN', F13: 'REA', F14: 'RUI', F15: 'BONNIE', M11: 'TAEHYUK', M12: 'KYLE', M13: 'JAYDEN', M14: 'DOHA',
 };
 const CLEAN_GROUPS = {
-  OPALIN: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 22%',
-    line: '맑은 빛과 네 가지 색이 어우러진 4인조 걸그룹',
-    why: '윤슬을 리더로 실버 라벤더 톤의 세린, 햇살 같은 글로벌 보컬 미아, 트윈 브레이드 막내 소이가 모인 영 팝 걸그룹입니다. 펄 화이트와 아이스 블루, 작은 오팔 포인트로 팀을 묶고 네 사람의 얼굴과 실루엣을 또렷하게 나눴습니다.',
-    look: '펄 화이트와 아이스 블루 쿨 스트리트, 오팔 포인트, 4인 4색 실루엣' },
   RIVET: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 24%',
     line: '한눈에 시선을 고정하는 서울 록 스트리트 걸크러시 4인조',
     why: '아이스 백금발 냉미녀 카린, 혼혈 록 디바 레아, 칠흑 울프컷 무쌍 루이, 히피 컬리펌 주근깨 막내 보니로 구성한 걸그룹입니다. 생지 데님과 블랙 레더, 실버 메탈 리벳 포인트로 뚜렷한 네 가지 온도를 대비시킵니다.',
     look: '블랙 레더와 생지 데님, 실버 메탈 리벳, 네 가지 상반된 헤어와 무드' },
-  SWELL: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 22%',
-    line: '밀려오는 스무 살의 파도, 네 색이 부딪쳐 커지는 청춘 팝 크루',
-    why: '스웰 블루와 워시드 데님, 크림 톤을 바탕으로 각자의 개성과 실루엣을 또렷하게 세운 보이그룹입니다. 글로벌 하이틴 리더 노아부터 장발 비주얼 시우, 무쌍 래퍼 재윤, 안경 프로듀서 유찬까지 한눈에 구분됩니다.',
-    look: '스웰 블루와 워시드 데님, 멤버마다 완전히 다른 실루엣과 헤어' },
   NOCTIN: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 20%',
     line: '밤의 공기를 닮은 4인조 하이패션 보이그룹',
     why: '깊은 밤빛과 절제된 실루엣으로 선명한 어른미를 완성한 보이그룹입니다. 클래식한 리더 태혁부터 혼혈 비주얼 카일, 백금발 래퍼 제이든, 은테 안경 프로듀서 도하까지 하이엔드 화보와 럭셔리 캠페인에 맞춰 네 멤버의 인상을 서로 다르게 설계했습니다.',
     look: '딥 옵시디언과 문라이트 실버, 미니멀 테일러드 수트와 하이패션 레더' },
+  OPALIN: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 22%',
+    line: '맑은 빛과 네 가지 색이 어우러진 4인조 걸그룹',
+    why: '윤슬을 리더로 실버 라벤더 톤의 세린, 햇살 같은 글로벌 보컬 미아, 트윈 브레이드 막내 소이가 모인 영 팝 걸그룹입니다. 펄 화이트와 아이스 블루, 작은 오팔 포인트로 팀을 묶고 네 사람의 얼굴과 실루엣을 또렷하게 나눴습니다.',
+    look: '펄 화이트와 아이스 블루 쿨 스트리트, 오팔 포인트, 4인 4색 실루엣' },
+  SWELL: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 22%',
+    line: '밀려오는 스무 살의 파도, 네 색이 부딪쳐 커지는 청춘 팝 크루',
+    why: '스웰 블루와 워시드 데님, 크림 톤을 바탕으로 각자의 개성과 실루엣을 또렷하게 세운 보이그룹입니다. 글로벌 하이틴 리더 노아부터 장발 비주얼 시우, 무쌍 래퍼 재윤, 안경 프로듀서 유찬까지 한눈에 구분됩니다.',
+    look: '스웰 블루와 워시드 데님, 멤버마다 완전히 다른 실루엣과 헤어' },
 };
 const noDot = (s) => String(s ?? '').replace(/\s*·\s*/g, ', ');
 
@@ -217,6 +217,8 @@ data.wallFirst = wallBook.first;
 // 12-08 리디자인: 29명 전원의 사진 굽기와 모델 벽 검사를 마친 뒤, 웹 캐스팅북에 보일 사람을 4팀 16명으로 정한다.
 // (그룹 밖 열세 명의 사진 · 영상은 site/에 그대로 남아 PULSE 고객 앱이 받는다 — 화면 자료와 공유 그림만 16명)
 data.models = data.models.filter((m) => m.group);
+const groupRank = new Map(data.groups.flatMap((g) => g.members.map((x) => x.code)).map((code, i) => [code, i]));
+data.models.sort((a, b) => groupRank.get(a.code) - groupRank.get(b.code));
 data.wallOrder = data.wallOrder.filter((c) => data.models.some((m) => m.code === c));
 if (data.models.length !== Object.keys(memberOf).length) throw Error('화면 명단이 그룹 멤버 수와 다르다');
 // 오리지널 캐릭터 5종: 한 장이라도 없으면 빈 칸으로 공개되지 않게 다 확인한 뒤에 옮긴다

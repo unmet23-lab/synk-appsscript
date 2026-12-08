@@ -44,7 +44,7 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-kkenoni'","'kkenoni-wake'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v90-blade-facet-logo-20261209';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v91-main-rivet-noctin-20261209';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
   const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
   assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
@@ -386,11 +386,11 @@ test('the model proposal corridor centres the proposed original character, marks
   assert.ok(css.includes('.sx-hall-strip>img.is-char-img{object-position:56% 48%}'));
   for(const [id,pos] of [['IP01','59% 50%'],['IP02','60% 48%'],['IP03','59% 48%'],['IP04','50% 48%'],['IP05','60% 48%']])
     assert.ok(css.includes(`.sx-hall-strip[data-hall-id="${id}"]>img.is-char-img{object-position:${pos}}`),`${id} vertical strip focal point`);
-  // 멈춘 복도(의뢰서 쓰기 · 모델 없는 방)도 현행 출연진(F08 중심, 아이돌 16 + 캐릭터 5)으로 통일되고 예전 일반 모델은 서지 않는다.
+  // 멈춘 복도(의뢰서 쓰기 · 모델 없는 방)도 현행 출연진(F12 중심, 아이돌 16 + 캐릭터 5)으로 통일되고 예전 일반 모델은 서지 않는다.
   const writing=projectView({mode:'customer',tab:'overview',live:{},project:{id:'p2',title:'오미톡',stage:'received',versions:[],studio:{assets:[],scenes:[],request:{number:'P-2',status:'writing',answers:{...emptyAnswers(),models:[]},files:[],asks:[],notes:[],rounds:[]},strategy:{data:{}}}}});
   const stoppedFirst=writing.match(/<div class="sx-hall" data-hall data-first="(\d+)" data-hall-key="stopped"/)?.[1];
   assert.ok(stoppedFirst,'stopped hall renders');
-  assert.equal(writing.match(new RegExp(`data-hall-i="${stoppedFirst}" data-hall-id="([^"]+)"`))?.[1],'F08','stopped hall centres on OPALIN leader F08');
+  assert.equal(writing.match(new RegExp(`data-hall-i="${stoppedFirst}" data-hall-id="([^"]+)"`))?.[1],'F12','stopped hall centres on RIVET leader F12');
   assert.doesNotMatch(writing,/data-hall-id="(F02|M01)"/,'stopped hall excludes retired stock models');
   for(const id of ['IP01','IP02','IP03','IP04','IP05'])assert.ok(writing.includes(`data-hall-id="${id}"`),`stopped hall includes ${id}`);
   // 현행 아이돌(F08)은 앱 내 정본 사진을 쓰고(외부 wall.webp · 자동 반복 영상 없음), 레거시 호환 12명(F02) 걷는 영상은 404인 -loop.mp4 대신 실서버 200인 -wall.mp4를 쓴다.

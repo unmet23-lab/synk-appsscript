@@ -287,11 +287,11 @@ test('명단의 모든 모델에 명세서(몸 비율·색)와 얼굴 기준·�
   }
 });
 
-// 12-08 아이돌 네 팀(OPALIN · RIVET · SWELL · NOCTIN): 그룹 페이지 주소 #g-<id>, 멤버 넷은 명단에 있고 한 팀에만, 멤버 색은 대문자 HEX
+// 12-09 아이돌 네 팀 앞자리 확정(RIVET · NOCTIN · OPALIN · SWELL): 그룹 페이지 주소 #g-<id>, 멤버 넷은 명단에 있고 한 팀에만, 멤버 색은 대문자 HEX
 test('그룹: 멤버는 명단의 같은 성별 넷이고, 주소 id는 모델 코드 꼴과 겹치지 않으며, 화면이 그룹 페이지를 연다', () => {
   const fs = require('node:fs');
   const groups = catalog.groups || [];
-  assert.deepEqual(groups.map((g) => g.id), ['OPALIN', 'RIVET', 'SWELL', 'NOCTIN']);
+  assert.deepEqual(groups.map((g) => g.id), ['RIVET', 'NOCTIN', 'OPALIN', 'SWELL']);
   const seen = new Set();
   for (const g of groups) {
     assert.match(g.id, /^[A-Z][A-Z0-9]{2,}$/, `${g.id}: 주소에 「-」가 들어가면 #g-… 를 나눌 때 깨진다`);

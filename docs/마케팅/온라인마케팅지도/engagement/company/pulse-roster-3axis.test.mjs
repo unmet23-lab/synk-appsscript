@@ -1,5 +1,5 @@
-// PULSE 출연진 3축 개편(2026-12-08): 첫 화면과 새 의뢰서에서 예전 일반 모델 13명(M01~M06 · F01~F07)을 빼고,
-// ① 버추얼 아이돌(대표 OPALIN · SWELL, 「다른 팀 더보기」로 RIVET · NOCTIN) ② 오리지널 캐릭터 5종(IP01~IP05) ③ 브랜드 맞춤 전속 제작을 세운다.
+// PULSE 출연진 3축 개편(2026-12-08, 12-09 메인 대표팀 승격): 첫 화면과 새 의뢰서에서 예전 일반 모델 13명(M01~M06 · F01~F07)을 빼고,
+// ① 버추얼 아이돌(대표 RIVET · NOCTIN, 「다른 팀 더보기」로 OPALIN · SWELL) ② 오리지널 캐릭터 5종(IP01~IP05) ③ 브랜드 맞춤 전속 제작을 세운다.
 // 진행 중인 방 · 서버 호환을 위해 카탈로그(CASTING_MODELS 29명)와 서버 검증은 예전 ID도 계속 읽는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,7 +31,7 @@ test('카탈로그: 활성 출연진은 아이돌 16명 + 오리지널 캐릭터
   assert.equal(CASTING_MODELS.length,29,'예전 방 · 서버 호환을 위해 사람 카탈로그는 그대로');
   assert.deepEqual(ORIGINAL_CHARACTERS.map(item=>[item.id,item.name,item.nameEn]),[['IP01','몽글','MONGLE'],['IP02','솔리오','SOLIO'],['IP03','노야','NOYA'],['IP04','유주','YUZU'],['IP05','비토','BITO']]);
   for(const item of ORIGINAL_CHARACTERS){assert.equal(item.category,'character');assert.match(item.image,/^\.\/assets\/casting\/ip\/[a-z]+-studio-169\.webp$/);assert.equal(item.photos[0].src,item.image);assert.equal(modelLooks(item.id),null,`${item.id}: 옷 · 머리 없음`);assert.ok(isOriginalCharacter(item.id));}
-  assert.deepEqual(IDOL_TEAMS.map(team=>[team.id,team.featured,team.members.join(',')]),[['OPALIN',true,'F08,F09,F10,F11'],['SWELL',true,'M07,M08,M09,M10'],['RIVET',false,'F12,F13,F14,F15'],['NOCTIN',false,'M11,M12,M13,M14']]);
+  assert.deepEqual(IDOL_TEAMS.map(team=>[team.id,team.featured,team.members.join(',')]),[['RIVET',true,'F12,F13,F14,F15'],['NOCTIN',true,'M11,M12,M13,M14'],['OPALIN',false,'F08,F09,F10,F11'],['SWELL',false,'M07,M08,M09,M10']]);
   assert.deepEqual(ACTIVE_IDOL_MODELS.map(item=>item.id),IDOL_TEAMS.flatMap(team=>team.members));
   assert.equal(ACTIVE_ROSTER_MODELS.length,21);assert.equal(ALL_CASTING_MODELS.length,34);
   for(const id of LEGACY_IDS){assert.ok(!ACTIVE_ROSTER_MODELS.some(item=>item.id===id),id);assert.ok(ALL_CASTING_MODELS.some(item=>item.id===id),`${id} still reads`);assert.ok(!isOriginalCharacter(id));}
@@ -49,12 +49,12 @@ test('첫 화면 1쪽: 예전 일반 모델 13명은 이름 · 그림 어느 것
 test('첫 화면 1쪽: 대표 두 팀은 처음부터, 추가 두 팀은 접힌 칸에, 더보기 단추가 그 칸을 가리킨다',()=>{
   const html=entryView({}),door=doorOf(html),extra=extraOf(door),shown=door.replace(extra,'');
   assert.ok(door.includes('<p class="sx-door-cast-head" id="door-cast-head">광고에 나올 출연진</p>'));
-  assert.ok(door.includes('<b>버추얼 아이돌</b><span>대표 여자 1팀 OPALIN, 남자 1팀 SWELL</span>'));
+  assert.ok(door.includes('<b>버추얼 아이돌</b><span>대표 여자 1팀 RIVET, 남자 1팀 NOCTIN</span>'));
   assert.ok(door.includes('<button type="button" class="sx-door-more" data-door-more-teams aria-expanded="false" aria-controls="door-more-teams">다른 팀 더보기 (+2팀)</button>'));
   assert.ok(door.includes('<div id="door-more-teams" class="sx-door-team-grid is-extra" data-door-extra-teams hidden>'));
-  for(const name of ['OPALIN','윤슬','세린','미아','소이','SWELL','노아','시우','재윤','유찬'])assert.ok(shown.includes(name),name);
-  for(const name of ['RIVET','카린','레아','루이','보니','NOCTIN','태혁','카일','제이든','도하']){assert.ok(extra.includes(name),name);assert.ok(!shown.includes(name),`${name} waits behind 더보기`);}
-  for(const id of ['f08','f09','f10','f11','m07','m08','m09','m10'])assert.ok(shown.includes(`./assets/casting/${id}.webp`),id);
+  for(const name of ['RIVET','카린','레아','루이','보니','NOCTIN','태혁','카일','제이든','도하'])assert.ok(shown.includes(name),name);
+  for(const name of ['OPALIN','윤슬','세린','미아','소이','SWELL','노아','시우','재윤','유찬']){assert.ok(extra.includes(name),name);assert.ok(!shown.includes(name),`${name} waits behind 더보기`);}
+  for(const id of ['f12','f13','f14','f15','m11','m12','m13','m14'])assert.ok(shown.includes(`./assets/casting/${id}.webp`),id);
   const home=read('film-home.mjs');
   assert.ok(home.includes("if(more){const extra=$('[data-door-extra-teams]');if(!extra)return;const open=extra.hidden;extra.hidden=!open;more.setAttribute('aria-expanded',open?'true':'false');more.textContent=t(open?DOOR_LESS:DOOR_MORE);return;}"),'토글: hidden · aria-expanded · 단추 글');
   assert.ok(home.includes("const DOOR_MORE=k('다른 팀 더보기 (+2팀)'),DOOR_LESS=k('추가 팀 접기');"));
@@ -95,7 +95,7 @@ test('첫 화면 1쪽: 오리지널 캐릭터 5종의 스튜디오 정본 그림
 
 test('첫 화면 3쪽 · 5쪽 · index.html: 현행 아이돌 장면과 확정 문구',()=>{
   const html=entryView({});
-  for(const id of ['f08','m07','f09','m08']){assert.ok(html.includes(`./assets/request/model-scene-${id}.webp`),id);assert.ok(existsSync(new URL(`assets/request/model-scene-${id}-l.webp`,appDir)),id);}
+  for(const id of ['f12','m11','f13','m12']){assert.ok(html.includes(`./assets/request/model-scene-${id}.webp`),id);assert.ok(existsSync(new URL(`assets/request/model-scene-${id}-l.webp`,appDir)),id);}
   assert.ok(html.includes('영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.'));
   assert.ok(html.includes('버추얼 아이돌 4팀과 오리지널 캐릭터 5종 가운데 고르거나, 우리 브랜드만의 전속 모델과 마스코트를 새로 제작해요. 다음 편도 같은 출연진과 자막 규격으로 이어 가요.'));
   assert.ok(read('index.html').includes('<meta name="description" content="영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.">'));
@@ -134,13 +134,13 @@ test('의뢰서 출연진 단계: 안내 문구, 브랜드 맞춤 전속 제작 
   assert.ok(idol.includes('<div class="sx-cast-tabs" role="tablist" aria-label="광고에 나올 출연진">'));
   for(const [id,label,on2] of [['idol','버추얼 아이돌',true],['character','오리지널 캐릭터',false],['custom','브랜드 맞춤 제작',false]])assert.ok(idol.includes(`aria-selected="${on2}" tabindex="${on2?0:-1}" data-do="casttab" data-id="${id}">${label}</button>`),id);
   assert.ok(idol.includes('<p class="sx-cast-group sx-small">대표 팀</p>'));
-  for(const [team,line] of [['OPALIN','대표 걸그룹 4인'],['SWELL','대표 보이그룹 4인'],['RIVET','스트리트 록 걸그룹 4인'],['NOCTIN','하이패션 시크 보이그룹 4인']])assert.ok(idol.includes(`<b>${team}</b><span class="sx-small">${line}</span>`),team);
+  for(const [team,line] of [['RIVET','대표 걸그룹 4인'],['NOCTIN','대표 보이그룹 4인'],['OPALIN','영 팝 걸그룹 4인'],['SWELL','청춘 팝 보이그룹 4인']])assert.ok(idol.includes(`<b>${team}</b><span class="sx-small">${line}</span>`),team);
   assert.ok(idol.includes('data-do="moreidols" aria-expanded="false" aria-controls="cast-more-teams">다른 팀 더보기 (+2팀)</button><div class="sx-cast-extra" id="cast-more-teams" data-cast-extra hidden><p class="sx-cast-group sx-small">추가 팀</p>'));
   assert.ok(castStageView(a,{tab:'idol',more:true},on).includes('aria-expanded="true" aria-controls="cast-more-teams">추가 팀 접기</button><div class="sx-cast-extra" id="cast-more-teams" data-cast-extra>'));
   for(const id of IDOL_TEAMS.flatMap(team=>team.members))assert.ok(idol.includes(`data-do="model" data-id="${id}"`),id);
   for(const item of ORIGINAL_CHARACTERS)assert.ok(!idol.includes(`data-id="${item.id}"`),`${item.id} is on its own tab`);
   // 아이돌 큰 칸은 장면 사진(960 · 1600 판), 캐릭터 큰 칸은 스튜디오 정본 그림(없는 model-scene-ip*.webp를 부르지 않는다).
-  assert.ok(idol.includes('./assets/request/model-scene-f10.webp'),'food: 첫 추천 아이돌(미아)이 큰 칸에');
+  assert.ok(idol.includes('./assets/request/model-scene-f15.webp'),'food: 첫 추천 아이돌(보니)이 큰 칸에');
   const chars=castStageView(a,{tab:'character',more:false},on);
   assert.ok(chars.includes('<p class="sx-cast-group sx-small">오리지널 캐릭터 5종</p>'));
   for(const item of ORIGINAL_CHARACTERS){assert.ok(chars.includes(`data-do="model" data-id="${item.id}"><img class="is-char-img" src="${item.image}"`),item.id);}
@@ -271,7 +271,7 @@ test('정적 파일: 캐릭터 그림 다섯 장이 디스크에 있고, 서버�
   const server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),sw=read('sw.js');
   assert.ok(server.includes("for(const name of ['mongle','solio','noya','yuzu','bito'])files['/pulse-app/assets/casting/ip/'+name+'-studio-169.webp']=['public/pulse-app/assets/casting/ip/'+name+'-studio-169.webp','image/webp'];"));
   assert.ok(sw.includes("for(const name of ['mongle','solio','noya','yuzu','bito'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');"));
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v90-blade-facet-logo-20261209';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v91-main-rivet-noctin-20261209';/);
   for(const item of ORIGINAL_CHARACTERS)assert.ok(CHAR_FILES.some(file=>item.image.endsWith('/'+file)),item.id);
   const f=await fixture(t);
   for(const file of CHAR_FILES){
