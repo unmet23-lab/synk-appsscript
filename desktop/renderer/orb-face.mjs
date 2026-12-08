@@ -13,6 +13,7 @@ import {
 } from './portal-entry-state.mjs';
 import { solioToday, solioTodayNeedsReread, joinNames } from './solio-today.mjs';
 import { solioBrief } from './solio-brief.mjs';
+import { booksNotice } from './solio-books.mjs';
 import { siteVisitsView, SITE_VISITS_NAME } from './site-visits-model.mjs';
 import { snsHealthView, SNS_HEALTH_NAME } from './sns-health-model.mjs';
 import { workflowBoardView, WORKFLOW_BOARD_NAME } from './workflow-board-model.mjs';
@@ -630,6 +631,26 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if ((kind === 'export' ? view.openExport?.() : kind === 'motif' ? view.openMotif?.() : kind === 'books' ? view.openBooks?.() : kind === 'chief' ? view.openChief?.() : view.openFeedback?.()) !== true) talkShut();
   }
   function talkShut() { if (!talkAs) return false; talkAs = ''; render(); return true; }
+  /* SYNK 서재 → AI 직원. 지금 계정의 사무실 판이 일 맡기기를 켠 채 읽혀 있을 때만 옮긴다.
+     못 옮기면 아무것도 닫지 않고 OFFICE_UNAVAILABLE을 돌려준다(서재 창이 요청문을 클립보드에 넣고 안내한다) */
+  function booksRunRecipe(recipe) {
+    const unavailable = { ok: false, code: 'OFFICE_UNAVAILABLE' };
+    const prompt = typeof recipe?.prompt === 'string' ? recipe.prompt.trim().slice(0, 8000) : '';
+    if (!prompt) return { ok: false, code: 'VALUE' };
+    const state = machine.read();
+    if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey || busyAction !== null) return unavailable;
+    if (reads.office.account !== state.accountKey || !Array.isArray(reads.office.result?.tasking?.tasks)) return unavailable;
+    if (!programsFor(state, readScenes(state)).some(p => p.key === 'office')) return unavailable;
+    if (office.canOpenTaskDraft?.() === false) return unavailable;
+    // 사무실로 먼저 옮겨 본다. 못 옮기면 서재 창을 연 채로 두어 클립보드 안내가 보이게 한다
+    if (!roomGo('office', { keepFocus: true, strict: true })) return unavailable;
+    talkShut();
+    view.closeBooks?.();
+    const note = booksNotice(recipe?.past ? 'RECIPE_SENT_PAST' : 'RECIPE_SENT');
+    if (!office.openTaskDraft(prompt, { note, strict: true })) return unavailable;
+    render();
+    return { ok: true, mode: 'office' };
+  }
 
   /* 「누구로 보이나」의 기준이다. 들어온 회원이 토큰을 갱신하거나 재시도할 수 있는 연결 오류를 겪는 동안에도,
    * 같은 계정이 남아 있으면 회원으로 본다. 그렇지 않으면 솔리오 첫 화면이 손님 문장으로 바뀌고 줄이 사라진다(최종 검수).
@@ -4564,6 +4585,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'todo-start': return todoStart();
       case 'bizplan-back': return bizplanBack();
       case 'feedback-closed': return talkShut();
+      // SYNK 서재의 「AI 직원에게 바로 실행」: 사무실을 쓸 수 있으면 서재를 닫고 「사무실」 입력칸에 레시피를 채운다
+      case 'books-run-recipe': return booksRunRecipe(payload);
       // 솔리오 치프의 결과 한 장에서 산출물 방으로 간다: 창을 닫고 그 부서의 기능 방을 연다
       case 'chief-navigate': {
         const cap = payload && typeof payload.capability === 'string' ? payload.capability : '';

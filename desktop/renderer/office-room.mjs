@@ -1018,6 +1018,20 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
     changed();
     return true;
   }
+  /* SYNK 서재의 「AI 직원에게 바로 실행」: 열린 부서 기능 화면을 닫고 「사무실」(모든 일) 대화의 입력칸에 요청문을 채운다.
+     strict가 참이고 부서 규칙 방에 저장하지 않은 초안이 있으면 초안을 지키기 위해 거짓을 돌려준다 */
+  const canOpenTaskDraft = () => !rulesHasOtherDraft(null);
+  function openTaskDraft(promptText, { note = '', strict = false } = {}) {
+    if (typeof promptText !== 'string' || !promptText.trim()) return false;
+    if (strict && rulesHasOtherDraft(null)) return false;
+    closeFeatures();
+    st.addOpen = false;
+    pickChat(OFFICE_CHAT_ALL);
+    const ok = tasks.prefillDraft(promptText);
+    if (ok && typeof note === 'string' && note) st.roomNote = note;
+    changed();
+    return ok;
+  }
   function openAdd({ strict = false } = {}) {
     if (strict && rulesHasOtherDraft(null)) return false;
     closeFeatures();
@@ -1033,6 +1047,8 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
     openFeature,
     openIdea,
     openAdd,
+    canOpenTaskDraft,
+    openTaskDraft,
     /* 열린 부서 기능 화면을 닫고 사무실 본 화면(AI 직원)으로 돌아간다. 커스텀 하위 탭의 「AI 직원」이 쓴다. 닫은 것이 있으면 참 */
     closeFeature() { if (!openDeptId()) return false; closeFeatures(); changed(); return true; },
     /* 장면. 한 번만 따를 요청(열 줄, 초점)을 붙인다 */

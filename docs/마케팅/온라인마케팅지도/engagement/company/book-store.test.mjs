@@ -1758,3 +1758,377 @@ test('[R3-GA6-AUDIT-ONCE] 두 관리자가 같은 REQUESTED 주문에 차례로 
   assert.equal(requested.length, 1);
   assert.equal(mock.calls.filter(item => item.url.endsWith('/cancel')).length, 1);
 });
+
+/* ---- 외부 판매처 독자 코드 · 독자 특전 · 인앱 주간 업데이트 ---- */
+// 시험용 가짜 공용 코드. 실제 부록 2 코드가 아니며, 해시는 환경 변수로만 더한다
+const READER_FIXTURE = 'TEST-RDR2-FIX9';
+const readerHash = (code, salt = 'synk-ai-manual-v1:') => createHash('sha256').update(salt + code.normalize('NFKC').toUpperCase().replace(/[^0-9A-Z]/g, '')).digest('hex');
+const READER_ENV = { SYNK_BOOK_READER_CODE_HASHES: ' ' + readerHash(READER_FIXTURE) + ',not-a-hash' };
+const PATCHNOTES = { version: 1, season: { name: '시즌 1 (12주)' }, weeks: [
+  { week: '2026-12-07', published: '2026-12-07', verdict: { light: 'change', headline: '합성 판결', body: '합성 판결 풀이' }, waste: { name: '합성 헛돈', why: '합성 까닭', instead: '합성 대안' }, recipe: { title: '합성 레시피', when: '합성 상황', prompt: '합성 요청문' }, summary: ['합성 요약'] },
+  { week: '2026-11-30', published: '2026-12-04', verdict: { light: 'keep', headline: '이전 주 판결', body: '이전 주 풀이' }, waste: { name: '이전 헛돈', why: '이전 까닭', instead: '이전 대안' }, recipe: { title: '이전 레시피', when: '이전 상황', prompt: '이전 요청문' }, summary: ['이전 요약'] } ] };
+async function patchnotesFile(t, body = PATCHNOTES) {
+  const directory = await mkdtemp(join(tmpdir(), 'synk-book-patchnotes-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const file = join(directory, 'patchnotes.json');
+  await writeFile(file, typeof body === 'string' ? body : JSON.stringify(body));
+  return file;
+}
+
+test('[READER-0] 독자 코드 정규화 · 기본 해시 · salt 덮어쓰기, 저장소 코드에 평문이 없다', async () => {
+  const { normalizeReaderCode, hashReaderCode, resolveReaderCodeConfig, READER_CODE_HASHES, READER_CHANNELS, READER_PERK_DAYS } = await import('./book-store.mjs');
+  assert.deepEqual(Object.keys(BOOK_KINDS), ['orders', 'requests', 'entitlements', 'codes', 'readerCodes']);
+  assert.equal(BOOK_KINDS.readerCodes, 'bookReaderCodes');
+  assert.deepEqual(READER_CHANNELS, ['kmong', 'taling', 'kdp', 'gumroad', 'whop', 'mbook', 'polar', 'ridi', 'direct', 'external']);
+  assert.ok(Object.isFrozen(READER_CHANNELS));
+  assert.equal(READER_PERK_DAYS, 30);
+  assert.equal(normalizeReaderCode('test-rdr2-fix9'), 'TESTRDR2FIX9');
+  assert.equal(normalizeReaderCode('ＴＥＳＴ－ＲＤＲ２－ＦＩＸ９'), 'TESTRDR2FIX9');
+  assert.equal(normalizeReaderCode('ABCD EFGH JKLM'), 'ABCDEFGHJKLM');
+  for (const bad of ['ABCD-EFGH', 'ABCD-EFGH-JKLM-N', 'x'.repeat(41), 42, null]) assert.equal(normalizeReaderCode(bad), null);
+  assert.equal(normalizeAccessCode('XXXX-ABCD-EFGH'), null);
+  assert.equal(hashReaderCode('TESTRDR2FIX9'), readerHash(READER_FIXTURE));
+  assert.deepEqual(READER_CODE_HASHES, ['a0f820ca2e314e85abec78342b1f3df5481fbed6bc4fbc497c3dfab27895bc4e']);
+  const config = resolveReaderCodeConfig(READER_ENV);
+  assert.deepEqual(config.hashes, [READER_CODE_HASHES[0], readerHash(READER_FIXTURE)]);
+  assert.equal(resolveReaderCodeConfig({}).salt, 'synk-ai-manual-v1:');
+  assert.equal(resolveReaderCodeConfig({ SYNK_BOOK_READER_CODE_SALT: 'other:' }).salt, 'other:');
+  // 웹북과 같은 기본 해시를 쓴다
+  const copy = fs.readFileSync(new URL('../../../../../experiences/synk-ai-manual/src/copy.js', import.meta.url), 'utf8');
+  assert.ok(copy.includes(READER_CODE_HASHES[0]));
+  assert.ok(copy.includes("salt: 'synk-ai-manual-v1:'"));
+});
+
+test('[READER-1] 부록 2 공용 코드: 연결 · 같은 계정 멱등 · 다른 계정 독립 연결, 서재에 owned · 30일 특전, 주문 원장은 그대로', async t => {
+  const store = await tempStore(t), books = createBookStore({ store, env: READER_ENV });
+  const first = books.claimReaderCodeForAccount(ALICE, { accessCode: 'test rdr2 fix9', channel: ' KMONG ' }, NOW);
+  assert.equal(first.duplicate, false);
+  assert.equal(first.owned.source, 'reader_code');
+  assert.equal(first.owned.channel, 'kmong');
+  assert.equal(first.owned.productId, 'ai-manual-12w');
+  assert.equal(first.owned.planName, '서점 구매 독자 인증');
+  assert.equal(first.owned.downloads, null);
+  assert.equal(first.owned.updatesUntil, days(NOW, 84));
+  assert.equal(first.owned.updatesActive, true);
+  assert.deepEqual(first.perk, { kind: 'solio_reader_trial', days: 30, grantedAt: NOW, expiresAt: days(NOW, 30), active: true });
+  const again = books.claimReaderCodeForAccount(ALICE, { accessCode: READER_FIXTURE }, days(NOW, 1));
+  assert.equal(again.duplicate, true);
+  assert.equal(again.owned.grantedAt, NOW);
+  assert.equal(again.owned.channel, 'kmong');
+  const bob = books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE, bookId: 'ai-manual-en-v1', channel: 'kdp' }, NOW);
+  assert.equal(bob.duplicate, false);
+  assert.deepEqual([bob.owned.productId, bob.owned.lang, bob.owned.currency], ['ai-manual-en-12w', 'en', 'USD']);
+  const lib = books.library(ALICE, { now: days(NOW, 2) });
+  assert.equal(lib.owned.length, 1);
+  assert.match(lib.owned[0].orderId, /^reader:edition:[0-9a-f]{16}:/);
+  assert.equal(lib.owned[0].orderId, first.owned.orderId);
+  // [GA3] 같은 공용 코드로 만료 뒤 다른 판본(bookId)을 넣어도 기간 · 특전이 리셋되지 않고 기존 권한을 돌려준다
+  const resetTry = books.claimReaderCodeForAccount(ALICE, { accessCode: READER_FIXTURE, bookId: 'ai-manual-en-v1', channel: 'kdp' }, days(NOW, 90));
+  assert.equal(resetTry.duplicate, true);
+  assert.equal(resetTry.owned.orderId, first.owned.orderId);
+  assert.equal(resetTry.owned.updatesActive, false);
+  assert.equal(resetTry.perk.active, false);
+  assert.deepEqual(lib.readerPerk, { kind: 'solio_reader_trial', days: 30, grantedAt: NOW, expiresAt: days(NOW, 30), active: true });
+  assert.equal(books.library(ALICE, { now: days(NOW, 31) }).readerPerk.active, false);
+  assert.equal(books.library('33333333-3333-4333-8333-333333333333', { now: NOW }).readerPerk, null);
+  assert.equal(store.count(BOOK_KINDS.orders), 0);
+  assert.equal(store.count(BOOK_KINDS.entitlements), 2);
+  // 계정 번호 원문은 원장에 없다
+  assert.ok(!JSON.stringify(store.all(BOOK_KINDS.entitlements)).includes(ALICE));
+  // 기본 env(웹북 기본 해시만)에서는 시험 코드가 통하지 않는다
+  const plain = createBookStore({ store, env: {} });
+  assert.throws(() => plain.claimReaderCodeForAccount(ALICE, { accessCode: 'ZZZZ-ZZZZ-ZZZZ' }, NOW), error => error.status === 400 && error.code === 'INVALID_CODE');
+  // salt를 바꾸면 그 salt로 만든 해시만 맞는다
+  const salted = createBookStore({ store, env: { SYNK_BOOK_READER_CODE_SALT: 'synk-ai-manual-v2:', SYNK_BOOK_READER_CODE_HASHES: readerHash(READER_FIXTURE, 'synk-ai-manual-v2:') } });
+  assert.equal(salted.claimReaderCodeForAccount('55555555-5555-4555-8555-555555555555', { accessCode: READER_FIXTURE }, NOW).duplicate, false);
+  assert.throws(() => books.claimReaderCodeForAccount('not-a-uuid', { accessCode: READER_FIXTURE }, NOW), error => error.status === 401);
+});
+
+test('[READER-2] 잘못된 코드 · 모르는 판매처 · 모르는 도서 · 모르는 JSON 칸은 400, 연결은 분당 10회 제한(429)', async t => {
+  const { call, token, app } = await companyServer(t, { env: READER_ENV });
+  const path = '/api/native/solio/library/claim-reader';
+  assert.equal(isBookStorePath(path), true);
+  assert.equal(isBookStorePath('/api/native/solio/library/updates'), true);
+  assert.equal(isBookStorePath('/api/admin/book-orders/reader-codes'), true);
+  assert.equal((await call('POST', path, { json: { accessCode: READER_FIXTURE } })).status, 401);
+  assert.equal((await call('GET', path, { bearer: token(ALICE) })).status, 405);
+  const bad = await call('POST', path, { json: { accessCode: 'AAAA-BBBB-CCCC' }, bearer: token(ALICE) });
+  assert.deepEqual([bad.status, bad.data.error.code, bad.data.error.message], [400, 'INVALID_CODE', '독자 코드를 확인해 주세요. 책 부록 2에 적힌 코드를 그대로 입력해 주세요.']);
+  assert.equal((await call('POST', path, { json: { accessCode: 'short' }, bearer: token(ALICE) })).data.error.code, 'INVALID_CODE');
+  assert.equal((await call('POST', path, { json: { accessCode: READER_FIXTURE, channel: 'amazon' }, bearer: token(ALICE) })).data.error.code, 'INVALID_INPUT');
+  assert.equal((await call('POST', path, { json: { accessCode: READER_FIXTURE, channel: 7 }, bearer: token(ALICE) })).data.error.code, 'INVALID_INPUT');
+  assert.equal((await call('POST', path, { json: { accessCode: READER_FIXTURE, bookId: 'toString' }, bearer: token(ALICE) })).data.error.code, 'INVALID_INPUT');
+  assert.equal((await call('POST', path, { json: { accessCode: READER_FIXTURE, accountId: BOB }, bearer: token(ALICE) })).data.error.code, 'INVALID_INPUT');
+  assert.equal((await call('POST', path + '?x=1', { json: { accessCode: READER_FIXTURE }, bearer: token(ALICE) })).status, 400);
+  assert.equal(app.store.count(BOOK_KINDS.entitlements), 0);
+  // 여기까지 6회 셌다(로그인 · 메서드 · 쿼리 거부는 세지 않는다). 7번째 정상 연결, 8~10번째 멱등 재연결, 11번째는 429
+  const ok = await call('POST', path, { json: { accessCode: READER_FIXTURE.toLowerCase(), channel: 'taling' }, bearer: token(ALICE) });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.version, 1);
+  assert.equal(ok.data.owned.channel, 'taling');
+  for (let i = 0; i < 3; i++) assert.equal((await call('POST', path, { json: { accessCode: READER_FIXTURE }, bearer: token(ALICE) })).data.duplicate, true);
+  const limited = await call('POST', path, { json: { accessCode: READER_FIXTURE }, bearer: token(ALICE) });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.data.error.code, 'RATE_LIMITED');
+  assert.equal(limited.headers.get('retry-after'), '60');
+  // 다른 계정은 따로 센다
+  assert.equal((await call('POST', path, { json: { accessCode: READER_FIXTURE }, bearer: token(BOB) })).status, 200);
+});
+
+test('[READER-3] 관리자 1회용 초대코드: 발급 → ALICE 연결 → BOB 409 → 회수하면 ALICE 서재에서 바로 빠진다', async t => {
+  const { call, token, staff, origin, app } = await companyServer(t, { env: READER_ENV });
+  const admin = staff('admin'), member = staff('member');
+  const adminHeaders = who => ({ Cookie: who.cookie, Origin: origin, 'X-CSRF-Token': who.csrf });
+  const codesPath = '/api/admin/book-orders/reader-codes';
+  assert.equal((await call('GET', codesPath)).status, 401);
+  assert.equal((await call('GET', codesPath, { headers: { Cookie: member.cookie } })).status, 403);
+  assert.equal((await call('POST', codesPath, { json: { channel: 'kmong' }, headers: { Cookie: admin.cookie, Origin: origin } })).status, 403);
+  assert.equal((await call('POST', codesPath, { json: { channel: 'kmong' }, headers: adminHeaders(member) })).status, 403);
+  assert.equal((await call('POST', codesPath, { json: { channel: 'kmong', price: 1 }, headers: adminHeaders(admin) })).data.error.code, 'INVALID_INPUT');
+  assert.equal((await call('POST', codesPath, { json: { channel: 'amazon' }, headers: adminHeaders(admin) })).data.error.code, 'INVALID_INPUT');
+  assert.equal((await call('POST', codesPath, { json: { weeks: 0 }, headers: adminHeaders(admin) })).data.error.code, 'INVALID_INPUT');
+  const issued = await call('POST', codesPath, { json: { channel: 'kmong', weeks: 24, perkDays: 45, note: '크몽 12월 묶음' }, headers: adminHeaders(admin) });
+  assert.equal(issued.status, 201);
+  assert.match(issued.data.accessCode, /^SYNK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  assert.match(issued.data.codeId, /^rc_[0-9a-f]{24}$/);
+  assert.deepEqual([issued.data.bookId, issued.data.channel, issued.data.weeks, issued.data.perkDays], ['ai-manual-v1', 'kmong', 24, 45]);
+  const code = issued.data.accessCode;
+  // 원장 · 감사 기록에 원문 코드가 없다
+  const raw = JSON.stringify([app.store.all(BOOK_KINDS.readerCodes), app.store.all('audit')]);
+  assert.ok(!raw.includes(code) && !raw.includes(code.replace(/-/g, '')));
+  assert.ok(app.store.all('audit').some(row => row.action === 'book-reader-code-issued' && row.subject === issued.data.codeId));
+  const listed = await call('GET', codesPath, { headers: { Cookie: admin.cookie } });
+  assert.equal(listed.status, 200);
+  assert.deepEqual([listed.data.codes[0].code, listed.data.codes[0].status], ['SYNK-****-' + code.slice(-4), 'available']);
+  assert.ok(!listed.text.includes(code));
+  const claim = who => call('POST', '/api/native/solio/library/claim-reader', { json: { accessCode: code }, bearer: token(who) });
+  const alice = await claim(ALICE);
+  assert.equal(alice.status, 200);
+  assert.equal(alice.data.duplicate, false);
+  assert.deepEqual([alice.data.owned.source, alice.data.owned.channel, alice.data.owned.weeks, alice.data.perk.days], ['reader_code', 'kmong', 24, 45]);
+  assert.equal((await claim(ALICE)).data.duplicate, true);
+  const bob = await claim(BOB);
+  assert.deepEqual([bob.status, bob.data.error.code, bob.data.error.message], [409, 'ALREADY_CLAIMED', '이미 다른 계정에 연결된 초대코드입니다. hello@synk.im으로 알려 주세요.']);
+  assert.equal((await call('GET', '/api/native/solio/library', { bearer: token(BOB) })).data.owned.length, 0);
+  assert.equal((await call('GET', codesPath, { headers: { Cookie: admin.cookie } })).data.codes[0].status, 'claimed');
+  assert.equal((await call('GET', '/api/native/solio/library', { bearer: token(ALICE) })).data.owned.length, 1);
+  // 회수
+  const revokePath = `${codesPath}/${issued.data.codeId}/revoke`;
+  assert.equal((await call('POST', revokePath, { json: {}, headers: { Cookie: admin.cookie, Origin: origin } })).status, 403);
+  assert.equal((await call('POST', `${codesPath}/rc_${'0'.repeat(24)}/revoke`, { json: {}, headers: adminHeaders(admin) })).status, 404);
+  const revoked = await call('POST', revokePath, { json: {}, headers: adminHeaders(admin) });
+  assert.equal(revoked.status, 200);
+  assert.deepEqual([revoked.data.status, revoked.data.entitlementRevoked, revoked.data.duplicate], ['revoked', true, false]);
+  assert.equal((await call('POST', revokePath, { json: {}, headers: adminHeaders(admin) })).data.duplicate, true);
+  const after = await call('GET', '/api/native/solio/library', { bearer: token(ALICE) });
+  assert.deepEqual([after.data.owned.length, after.data.readerPerk], [0, null]);
+  assert.equal((await claim(ALICE)).data.error.code, 'INVALID_CODE');
+  assert.equal((await call('GET', codesPath, { headers: { Cookie: admin.cookie } })).data.codes[0].status, 'revoked');
+  assert.equal(app.store.all('audit').filter(row => row.action === 'book-reader-code-revoked').length, 1);
+});
+
+test('[READER-4] 자체결제 열람 코드를 주문 번호 없이 연결: codeActivatedAt을 쓰지 않아 7일 환불 유지, 다른 계정은 409', async t => {
+  const { call, token, app } = await companyServer(t, { env: READER_ENV });
+  const books = createBookStore({ store: app.store, env: {} });
+  const made = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
+  const paid = books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: NOW });
+  const path = '/api/native/solio/library/claim-reader';
+  const claimed = await call('POST', path, { json: { accessCode: paid.accessCode.toLowerCase() }, bearer: token(ALICE) });
+  assert.equal(claimed.status, 200);
+  assert.equal(claimed.data.duplicate, false);
+  assert.equal(claimed.data.owned.orderId, made.order.orderId);
+  assert.equal(claimed.data.owned.source, 'direct');
+  assert.equal(claimed.data.perk.days, 30);
+  const row = app.store.get(BOOK_KINDS.orders, made.order.orderId);
+  assert.equal(row.codeActivatedAt, undefined);
+  assert.equal(row.status, 'PAID');
+  assert.deepEqual(books.refundEligibility(row, NOW), { canRefund: true, reasons: [] });
+  assert.equal((await call('POST', path, { json: { accessCode: paid.accessCode }, bearer: token(ALICE) })).data.duplicate, true);
+  const stolen = await call('POST', path, { json: { accessCode: paid.accessCode }, bearer: token(BOB) });
+  assert.deepEqual([stolen.status, stolen.data.error.code], [409, 'ALREADY_CLAIMED']);
+  assert.equal(app.store.get(BOOK_KINDS.orders, made.order.orderId).accountKey, row.accountKey);
+  // 환불된 주문의 코드는 통하지 않는다
+  const other = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
+  const otherPaid = books.settleOrderPaid(other.order.orderId, { paidAmount: 39000, now: NOW });
+  await books.refundOrder(other.order.orderId, { now: NOW });
+  assert.equal((await call('POST', path, { json: { accessCode: otherPaid.accessCode }, bearer: token(BOB) })).data.error.code, 'INVALID_CODE');
+});
+
+test('[READER-5] GET /library/updates: 미인증 401, 미보유 403 BOOK_REQUIRED, 기간 만료 403 UPDATES_EXPIRED, 보유 계정 200 + 패치노트', async t => {
+  const file = await patchnotesFile(t);
+  const { call, token, app } = await companyServer(t, { env: { ...READER_ENV, SYNK_BOOK_PATCHNOTES_PATH: file } });
+  const path = '/api/native/solio/library/updates';
+  const CAROL = '55555555-5555-4555-8555-555555555555', DAVE = '66666666-6666-4666-8666-666666666666';
+  assert.equal((await call('GET', path)).status, 401);
+  assert.equal((await call('POST', path, { bearer: token(ALICE) })).status, 405);
+  assert.equal((await call('GET', path + '?week=1', { bearer: token(ALICE) })).status, 400);
+  const none = await call('GET', path, { bearer: token(ALICE) });
+  assert.deepEqual([none.status, none.data.error.code, none.data.error.message], [403, 'BOOK_REQUIRED', '보유한 도서가 확인된 계정에서만 주간 업데이트를 볼 수 있어요.']);
+  const books = createBookStore({ store: app.store, env: READER_ENV });
+  books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE }, '2025-01-01T00:00:00.000Z');
+  const expired = await call('GET', path, { bearer: token(BOB) });
+  assert.deepEqual([expired.status, expired.data.error.code, expired.data.error.message], [403, 'UPDATES_EXPIRED', '주간 업데이트 열람 기간이 끝났어요.']);
+  // 외부 독자 코드 보유
+  assert.equal((await call('POST', '/api/native/solio/library/claim-reader', { json: { accessCode: READER_FIXTURE }, bearer: token(CAROL) })).status, 200);
+  const reader = await call('GET', path, { bearer: token(CAROL) });
+  assert.equal(reader.status, 200);
+  assert.deepEqual(reader.data, { version: 1, bookId: 'ai-manual-v1', season: PATCHNOTES.season, weeks: PATCHNOTES.weeks, latestWeek: '2026-12-07' });
+  assert.equal(reader.headers.get('cache-control'), 'no-store');
+  // 자체결제 보유
+  const made = books.createOrder(order({ paymentMethod: 'transfer' }), { now: new Date().toISOString() });
+  const paid = books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: new Date().toISOString() });
+  books.claimOrderForAccount(DAVE, { orderId: made.order.orderId, accessCode: paid.accessCode }, new Date().toISOString());
+  const direct = await call('GET', path, { bearer: token(DAVE) });
+  assert.equal(direct.status, 200);
+  assert.equal(direct.data.latestWeek, '2026-12-07');
+  // 웹 로그인 토큰 폴백은 받지 않는다
+  const web = token(DAVE, { client_id: PORTAL_ENTRY_IDENTITY.clientId });
+  assert.equal((await call('GET', path, { bearer: web, headers: { Origin: 'https://synk.im' } })).data.error.code, 'CLIENT_FORBIDDEN');
+});
+
+test('[READER-6] 패치노트 파일이 없거나 형식이 깨지면 503 UPDATES_UNAVAILABLE, 권한 원장은 그대로', async t => {
+  const store = await tempStore(t);
+  const reader = extra => createBookStore({ store, env: READER_ENV, ...extra });
+  reader().claimReaderCodeForAccount(ALICE, { accessCode: READER_FIXTURE }, NOW);
+  const before = JSON.stringify(store.all(BOOK_KINDS.entitlements));
+  assert.equal(reader({ readPatchnotes: () => PATCHNOTES }).readUpdatesForAccount(ALICE, { now: NOW }).weeks.length, 2);
+  for (const broken of [{ readPatchnotes: () => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); } }, { patchnotesPath: join(tmpdir(), 'synk-missing-' + randomBytes(4).toString('hex') + '.json') },
+    { patchnotesPath: await patchnotesFile(t, '{not json') }, { readPatchnotes: () => ({ version: 2, weeks: [] }) }, { readPatchnotes: () => ({ version: 1, weeks: [{ week: '2026-12-07' }] }) }]) {
+    assert.throws(() => reader(broken).readUpdatesForAccount(ALICE, { now: NOW }), error => error.status === 503 && error.code === 'UPDATES_UNAVAILABLE');
+  }
+  assert.throws(() => reader({ readPatchnotes: () => PATCHNOTES }).readUpdatesForAccount(ALICE, { now: days(NOW, 85) }), error => error.code === 'UPDATES_EXPIRED');
+  assert.throws(() => reader({ readPatchnotes: () => PATCHNOTES }).readUpdatesForAccount(BOB, { now: NOW }), error => error.code === 'BOOK_REQUIRED');
+  assert.equal(JSON.stringify(store.all(BOOK_KINDS.entitlements)), before);
+  // 기본 경로는 웹북 패치노트(experiences/synk-ai-manual/src/data/patchnotes.json)를 읽는다
+  assert.equal(reader().readUpdatesForAccount(ALICE, { now: NOW }).version, 1);
+});
+
+test('[READER-7] 자체결제 서재 줄은 기존 칸을 그대로 두고 source · perk만 더한다', async t => {
+  const store = await tempStore(t), books = createBookStore({ store, env: {} });
+  const made = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
+  const paid = books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: NOW });
+  books.claimOrderForAccount(ALICE, { orderId: made.order.orderId, accessCode: paid.accessCode }, NOW);
+  const lib = books.library(ALICE, { now: NOW });
+  const row = lib.owned[0];
+  for (const key of ['orderId', 'bookId', 'lang', 'currency', 'productId', 'title', 'edition', 'planName', 'weeks', 'grantedAt', 'paidAt', 'updatesUntil', 'updatesActive', 'webbookUrl', 'downloads', 'accessCode']) assert.ok(Object.hasOwn(row, key), key);
+  assert.equal(row.source, 'direct');
+  assert.deepEqual(row.perk, { kind: 'solio_reader_trial', days: 30, grantedAt: NOW, expiresAt: days(NOW, 30), active: true });
+  assert.deepEqual(lib.readerPerk, row.perk);
+});
+
+test('[READER-8] 회사 서버 패키징 book-patchnotes.json이 웹북 원천과 같고 Dockerfile에 실린다', () => {
+  const packaged = fs.readFileSync(new URL('./book-patchnotes.json', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const source = fs.readFileSync(new URL('../../../../../experiences/synk-ai-manual/src/data/patchnotes.json', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.equal(packaged, source);
+  const docker = fs.readFileSync(new URL('./Dockerfile', import.meta.url), 'utf8');
+  const ignore = fs.readFileSync(new URL('./Dockerfile.dockerignore', import.meta.url), 'utf8');
+  assert.match(docker, /docs\/마케팅\/온라인마케팅지도\/engagement\/company\/book-patchnotes\.json/);
+  assert.match(ignore, /^!docs\/마케팅\/온라인마케팅지도\/engagement\/company\/book-patchnotes\.json$/m);
+});
+
+test('[READER-GA2] 자체결제 주문으로 인앱 업데이트를 읽으면 codeActivatedAt이 기록되어 일반 환불이 막히고, refundingAt 주문은 열람 차단된다', async t => {
+  const store = await tempStore(t), books = createBookStore({ store, env: {}, readPatchnotes: () => PATCHNOTES });
+  const made = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
+  const paid = books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: NOW });
+  books.claimOrderForAccount(ALICE, { orderId: made.order.orderId, accessCode: paid.accessCode }, NOW);
+  // 연결만 했을 때는 아직 환불 가능
+  assert.equal(books.refundEligibility(books.getOrder(made.order.orderId), days(NOW, 1)).canRefund, true);
+  // 인앱 업데이트 본문을 받으면 codeActivatedAt이 기록돼 7일 일반 환불 제한
+  const res = books.readUpdatesForAccount(ALICE, { now: days(NOW, 1) });
+  assert.equal(res.latestWeek, '2026-12-07');
+  const after = books.getOrder(made.order.orderId);
+  assert.equal(after.codeActivatedAt, days(NOW, 1));
+  const elig = books.refundEligibility(after, days(NOW, 1));
+  assert.equal(elig.canRefund, false);
+  assert.ok(elig.reasons.includes('CODE_ACTIVATED'));
+  // refundingAt 잠금이 걸린 주문은 updatesActive=false 및 409 REFUND_IN_PROGRESS로 차단된다(r2 GA2)
+  store.put(BOOK_KINDS.orders, after.id, { ...after, refundingAt: days(NOW, 2) });
+  assert.equal(books.library(ALICE, { now: days(NOW, 2) }).owned[0].updatesActive, false);
+  assert.throws(() => books.readUpdatesForAccount(ALICE, { now: days(NOW, 2) }), error => error.status === 409 && error.code === 'REFUND_IN_PROGRESS');
+});
+
+test('[READER-R2-GA1-GA3] 환불 기한이 지난 활성 주문이 있으면 신규 미사용 주문에 codeActivatedAt을 쓰지 않고, 서로 다른 공용 코드는 독립 연결된다', async t => {
+  const READER_FIXTURE_B = 'TEST-RDR2-SEC8';
+  const multiEnv = { SYNK_BOOK_READER_CODE_HASHES: [readerHash(READER_FIXTURE), readerHash(READER_FIXTURE_B)].join(',') };
+  const store = await tempStore(t), books = createBookStore({ store, env: multiEnv, readPatchnotes: () => PATCHNOTES });
+  // r3 GA1: 일반 환불 기간(7일)이 지난 미사용 24주 주문이 활성인 계정에 최근 산 미사용 12주 주문을 추가하고 읽어도 12주 주문 환불이 유지된다
+  const o24 = books.createOrder(order({ productId: 'ai-manual-24w', paymentMethod: 'transfer' }), { now: NOW });
+  const p24 = books.settleOrderPaid(o24.order.orderId, { paidAmount: 59000, now: NOW });
+  books.claimOrderForAccount(ALICE, { orderId: o24.order.orderId, accessCode: p24.accessCode }, NOW);
+  const o12 = books.createOrder(order({ productId: 'ai-manual-12w', paymentMethod: 'transfer' }), { now: days(NOW, 10) });
+  const p12 = books.settleOrderPaid(o12.order.orderId, { paidAmount: 39000, now: days(NOW, 10) });
+  books.claimOrderForAccount(ALICE, { orderId: o12.order.orderId, accessCode: p12.accessCode }, days(NOW, 10));
+  books.readUpdatesForAccount(ALICE, { now: days(NOW, 11) });
+  assert.equal(books.getOrder(o12.order.orderId).codeActivatedAt ?? null, null);
+  assert.equal(books.refundEligibility(books.getOrder(o12.order.orderId), days(NOW, 11)).canRefund, true);
+  // r3 GA3: 공용 코드 A가 만료된 계정도 서로 다른 공용 코드 B는 독립적으로 새 권한을 받는다(같은 코드 A의 판본 변경 리셋은 계속 차단)
+  const firstA = books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE, bookId: 'ai-manual-v1' }, NOW);
+  const retryA = books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE, bookId: 'ai-manual-en-v1' }, days(NOW, 90));
+  assert.equal(retryA.duplicate, true);
+  assert.equal(retryA.owned.orderId, firstA.owned.orderId);
+  assert.equal(retryA.owned.updatesActive, false);
+  const secondB = books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE_B, bookId: 'ai-manual-en-v1', channel: 'kdp' }, days(NOW, 90));
+  assert.equal(secondB.duplicate, false);
+  assert.notEqual(secondB.owned.orderId, firstA.owned.orderId);
+  assert.equal(secondB.owned.updatesActive, true);
+});
+
+test('[READER-GA7] 빈 weeks 배열이나 본문·요청문이 비어 있는 패치노트는 503 UPDATES_UNAVAILABLE로 막는다', async t => {
+  const store = await tempStore(t);
+  const setup = readPatchnotes => createBookStore({ store, env: READER_ENV, readPatchnotes });
+  setup(() => PATCHNOTES).claimReaderCodeForAccount(ALICE, { accessCode: READER_FIXTURE }, NOW);
+  for (const bad of [
+    { version: 1, weeks: [] },
+    { version: 1, weeks: [{ week: '2026-12-07', published: '2026-12-07', verdict: {}, waste: {}, recipe: {}, summary: [] }] },
+    { version: 1, weeks: [{ ...PATCHNOTES.weeks[0], verdict: { light: 'invalid', headline: 'h', body: 'b' } }] },
+    { version: 1, weeks: [{ ...PATCHNOTES.weeks[0], recipe: { title: 't', when: 'w', prompt: '   ' } }] },
+  ]) {
+    assert.throws(() => setup(() => bad).readUpdatesForAccount(ALICE, { now: NOW }), error => error.status === 503 && error.code === 'UPDATES_UNAVAILABLE');
+  }
+});
+
+test('[READER-GA8] 감사 기록(onCommit)이 실패하면 초대코드 발급 · 회수가 원장과 함께 통째로 롤백된다', async t => {
+  const store = await tempStore(t), books = createBookStore({ store, env: {} });
+  assert.throws(() => books.issueReaderCode({ channel: 'kmong' }, { now: NOW, onCommit: () => { throw new Error('audit-boom'); } }), /audit-boom/);
+  assert.equal(store.count(BOOK_KINDS.readerCodes), 0);
+  const issued = books.issueReaderCode({ channel: 'kmong' }, { now: NOW });
+  assert.throws(() => books.revokeReaderCode(issued.codeId, { now: NOW, onCommit: () => { throw new Error('audit-boom'); } }), /audit-boom/);
+  assert.equal(books.listReaderCodes({ now: NOW })[0].status, 'available');
+});
+
+test('[READER-GA1] HTTP claim-reader: 본문 도착 직전 PC 세션이 바뀌면 401로 막고 1회용 코드를 소비하지 않는다', async t => {
+  const { createBookStoreRoutes } = await import('./book-store-routes.mjs');
+  const store = await tempStore(t), books = createBookStore({ store, env: {} });
+  const issued = books.issueReaderCode({ channel: 'kmong' }, { now: NOW });
+  let calls = 0;
+  const routes = createBookStoreRoutes({
+    books,
+    identity: async () => { calls += 1; return calls === 1 ? ALICE : BOB; },
+    origin: 'https://workspace.synk.im',
+    send: (res, status, body) => { res.status = status; res.body = body; res.writableEnded = true; },
+  });
+  const payload = Buffer.from(JSON.stringify({ accessCode: issued.accessCode, channel: 'kmong' }));
+  const req = {
+    method: 'POST', headers: { authorization: 'Bearer tok', 'content-type': 'application/json' },
+    socket: { remoteAddress: '127.0.0.1' },
+    iterator: async function* () { yield payload; },
+  };
+  const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, writableEnded: false, headersSent: false };
+  await routes(req, res, new URL('https://workspace.synk.im/api/native/solio/library/claim-reader'));
+  assert.equal(res.status, 401);
+  assert.equal(calls, 2);
+  assert.equal(books.listReaderCodes({ now: NOW })[0].status, 'available');
+});
+
+test('[READER-FABLE-P1A] 서재 owned의 updatesActivated는 미사용 7일 이내 자체결제만 false, 열람·7일 경과·독자 코드는 true다', async t => {
+  const store = await tempStore(t), books = createBookStore({ store, env: READER_ENV, readPatchnotes: () => PATCHNOTES });
+  const o = books.createOrder(order({ productId: 'ai-manual-12w', paymentMethod: 'transfer' }), { now: NOW });
+  const p = books.settleOrderPaid(o.order.orderId, { paidAmount: 39000, now: NOW });
+  books.claimOrderForAccount(ALICE, { orderId: o.order.orderId, accessCode: p.accessCode }, NOW);
+  assert.equal(books.library(ALICE, { now: NOW }).owned[0].updatesActivated, false, '서재 연결 직후 미사용 7일 이내 주문은 false');
+  assert.equal(books.library(ALICE, { now: days(NOW, 8) }).owned[0].updatesActivated, true, '7일 경과 뒤에는 true');
+  books.readUpdatesForAccount(ALICE, { now: NOW });
+  assert.equal(books.library(ALICE, { now: NOW }).owned[0].updatesActivated, true, '업데이트 열람 뒤에는 true');
+  books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE, channel: 'kmong' }, NOW);
+  assert.equal(books.library(BOB, { now: NOW }).owned[0].updatesActivated, true, '외부 독자 코드는 처음부터 true');
+});

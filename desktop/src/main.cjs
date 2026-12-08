@@ -643,7 +643,10 @@ function solioFeedback(){if(!solioFeedbackService)solioFeedbackService=createSol
 function solioFeedbackCall(work){return runtime.clientId!=='platform'||smoke?{ok:false,code:'LAUNCHER_ONLY'}:work(solioFeedback());}
 // 솔리오 「SYNK 서재」(12-07): 1호 도서 자체결제와 서재 연동. 계정은 본체가 로그인에서 읽고, 화면이 건넨 값은 solio-books.cjs가 다시 거른다. 주소는 synk.im · workspace.synk.im의 https만 연다
 let solioBooksService=null;
+// 12-09: 독자 코드 연결 · 주간 업데이트 · 작업 폴더 11종 설치. 설치 폴더는 사람이 고르고(chooseInstallFolder), 여는 폴더는 이 서비스가 설치한 곳뿐이다(solio-books.cjs)
 function solioBooks(){if(!solioBooksService)solioBooksService=createSolioBooks({getAccessToken:()=>auth.getAccessToken(),
+  fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,openExternal:url=>shell.openExternal(url),
+  assetsDir:path.join(app.getAppPath(),'assets','books'),chooseFolder:chooseInstallFolder,openFolder:async dir=>(await shell.openPath(dir))==='',
   current:()=>{const status=accountStatus(),id=status?.signedIn===true?status.account?.synk_user_id:null;return typeof id==='string'&&id?{id,generation:status.sessionGeneration}:null;}});return solioBooksService;}
 // 솔리오 디자인부 공동 템플릿 카탈로그(설계_솔리오_디자인부_공동템플릿_20261208.md 7.2절). 회원별 캐시는 userData/Solio/Office/<회원>/에 두고, 토큰과 계정 세대 확인은 solio-design-catalog.cjs가 맡는다.
 // 뒤에서 읽은 카탈로그가 바뀌면 열린 홈페이지 방에 알리고(화면이 snapshot을 다시 읽는다), 서버가 로그인 · 이용권을 거두면 그 회원의 대기 공동 템플릿 생성을 바로 끝낸다
@@ -654,6 +657,7 @@ function designCatalog(){if(!designCatalogService)designCatalogService=createDes
   onUpdated:member=>{if(officeLoginOf(accountStatus())?.synk_user_id===member)sendDesktop('synk:office-homepage-catalog');},
   // LOGIN 철회는 철회한 그 세션(세대)이 아직 지금 로그인일 때만 대기 업무를 거둔다. 그사이 다시 로그인한 새 세션의 업무는 건드리지 않는다(GE1)
   onAuthRevoked:async(member,code,info)=>{const a=officeLoginOf(accountStatus());if(a?.synk_user_id!==member)return;if(code==='LOGIN'&&info&&info.generation!==undefined&&a.sessionGeneration!==info.generation)return;await officeTasks()?.features?.revokeTemplateJobs?.(a,code,{at:info?.at});sendDesktop('synk:office-changed');}});return designCatalogService;}
+async function chooseInstallFolder(){if(!window||window.isDestroyed())return null;const r=await dialog.showOpenDialog(window,{properties:['openDirectory','createDirectory'],title:'AI 작업 폴더를 설치할 위치 선택'});const f=r&&!r.canceled&&Array.isArray(r.filePaths)?r.filePaths[0]:null;return typeof f==='string'&&path.isAbsolute(f)?f:null;}
 function solioBooksCall(work){return runtime.clientId!=='platform'||smoke?{ok:false,code:'LAUNCHER_ONLY'}:work(solioBooks());}
 // 솔리오 「커뮤니티」(12-05, 설계 커뮤니티_사람멘토_설계.md 1.5): 읽기는 손님도, 쓰기는 지금 로그인한 SYNK ID로만 한다. 토큰과 계정 세대 확인은 solio-community.cjs가 맡는다
 let solioCommunityService=null;
@@ -1771,6 +1775,10 @@ function createWindow(){
     'synk:solio-books-order':input=>solioBooksCall(service=>service.createOrder(input)),
     'synk:solio-books-claim':input=>solioBooksCall(service=>service.claimOrder(input)),
     'synk:solio-books-open':(kind,url)=>solioBooksCall(service=>service.openLink(kind,url)),
+    'synk:solio-books-claim-reader':input=>solioBooksCall(service=>service.claimReaderCode(input)),
+    'synk:solio-books-updates':input=>solioBooksCall(service=>service.readUpdates(input)),
+    'synk:solio-books-install-kit':input=>solioBooksCall(service=>service.installKit(input)),
+    'synk:solio-books-open-folder':(dir,input)=>solioBooksCall(service=>service.openInstalledFolder(dir,input)),
     // 솔리오 「커뮤니티」(12-05): 정해진 낱말 열두 개만 건너간다. 값은 본체가 다시 거르고 비밀값은 보내기 전에 막는다
     'synk:solio-community':(action,input)=>solioCommunityCall(action,input),
     // 솔리오 기능 배선(12-03): 회원은 본체가 로그인에서 정하고, 화면이 건넨 값은 각 서비스가 다시 거른다. 절대 경로는 화면으로 돌아가지 않는다

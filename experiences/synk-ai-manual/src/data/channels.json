@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "bookId": "ai-manual-v1",
+  "updatedAt": "2026-12-09",
+  "webbookBuyLinksOpen": false,
+  "channels": [
+    {
+      "id": "direct-ko",
+      "status": "preorder",
+      "lang": "ko",
+      "label": "SYNK 홈페이지",
+      "url": "https://synk.im/ai/book/",
+      "externalMarket": false,
+      "solioClaimMode": "order_and_code",
+      "note": "사전예약 운영 중, 정식 결제 오픈 예정"
+    },
+    {
+      "id": "direct-en",
+      "status": "preorder",
+      "lang": "en",
+      "label": "SYNK Direct (EN)",
+      "url": "https://synk.im/ai/book/en/",
+      "externalMarket": false,
+      "solioClaimMode": "order_and_code",
+      "note": "Preorder open, direct checkout pending"
+    },
+    {
+      "id": "direct-mn",
+      "status": "preorder",
+      "lang": "mn",
+      "label": "SYNK Direct (MN)",
+      "url": "https://synk.im/ai/book/mn/",
+      "externalMarket": false,
+      "solioClaimMode": "order_and_code",
+      "note": "Preorder open, direct checkout pending"
+    },
+    {
+      "id": "kmong",
+      "status": "pending",
+      "lang": "ko",
+      "label": "크몽",
+      "url": null,
+      "submissionId": null,
+      "externalMarket": true,
+      "solioClaimMode": "reader_code",
+      "note": "심사 대기 중 (승인 시 status를 approved로 바꾸고 url 입력)"
+    },
+    {
+      "id": "taling",
+      "status": "pending",
+      "lang": "ko",
+      "label": "탈잉",
+      "url": null,
+      "submissionId": null,
+      "externalMarket": true,
+      "solioClaimMode": "reader_code",
+      "note": "심사 대기 중 (승인 시 status를 approved로 바꾸고 url 입력)"
+    },
+    {
+      "id": "kdp",
+      "status": "pending",
+      "lang": "en",
+      "label": "Amazon KDP",
+      "url": null,
+      "submissionId": null,
+      "externalMarket": true,
+      "solioClaimMode": "reader_code",
+      "note": "심사 대기 중 (승인 시 status를 approved로 바꾸고 url 입력)"
+    },
+    {
+      "id": "gumroad",
+      "status": "approved",
+      "lang": "en",
+      "label": "Gumroad",
+      "url": "https://unmet.gumroad.com/l/vibe-coding-manual",
+      "submissionId": null,
+      "externalMarket": true,
+      "solioClaimMode": "reader_code",
+      "note": "즉시 판매 중 (USD 29 / 49)"
+    },
+    {
+      "id": "whop",
+      "status": "approved",
+      "lang": "en",
+      "label": "Whop",
+      "url": "https://whop.com/synk-ef6a/practical-ai-vibe-coding-manual-rev-1-3",
+      "submissionId": null,
+      "externalMarket": true,
+      "solioClaimMode": "reader_code",
+      "note": "즉시 판매 중 (USD 29 / 49)"
+    },
+    {
+      "id": "mbook",
+      "status": "pending",
+      "lang": "mn",
+      "label": "Mbook",
+      "url": null,
+      "submissionId": null,
+      "externalMarket": true,
+      "solioClaimMode": "reader_code",
+      "note": "입점 메일 발송 완료 — 승인 시 status를 approved로 바꾸고 url 입력"
+    },
+    {
+      "id": "polar",
+      "status": "pending",
+      "lang": "en",
+      "label": "Polar.sh",
+      "url": null,
+      "submissionId": null,
+      "externalMarket": true,
+      "solioClaimMode": "order_and_code",
+      "note": "심사 대기 중 (승인 시 해외 결제 연동)"
+    },
+    {
+      "id": "ridi",
+      "status": "planned",
+      "lang": "ko",
+      "label": "리디북스",
+      "url": null,
+      "submissionId": null,
+      "externalMarket": true,
+      "solioClaimMode": "reader_code",
+      "note": "ISBN 발급 후 입점 예정"
+    }
+  ]
+}

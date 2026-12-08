@@ -4,6 +4,12 @@
 // - Authorization은 auth의 지금 access token이다. 쿠키를 보내지 않고(credentials omit), 이동을 따르지 않는다(redirect error). 20초면 그만둔다.
 // - 화면이 보여 준 계정 번호가 지금 로그인과 다르면 보내지 않는다(토큰을 받는 앞뒤로 같은 로그인인지 본다, solio-feedback.cjs와 같다).
 // - 서버 답은 정해진 칸만 다시 만들어 화면에 건넨다. 주소는 synk.im · workspace.synk.im의 https만 연다. 토큰과 원본 오류는 돌려주지도 기록하지도 않는다.
+// 12-09 고도화: 외부 서점 독자 코드 연결 POST /api/native/solio/library/claim-reader, 주간 업데이트 읽기 GET /api/native/solio/library/updates,
+//   작업 폴더 11종 설치(assets/books/starter-kit → 사용자가 고른 폴더), 이 서비스가 설치한 폴더만 열기.
+// - 보유를 서버에서 확인한 같은 로그인(id · 세대)에만 설치와 내장 업데이트(네트워크 장애 · 503일 때만)를 연다. 서버가 403 · 401로 거절하면 내장 사본을 쓰지 않는다.
+// - 설치는 정해진 11개 이름만, 심볼릭 링크 없이, 고른 폴더 안에만, 새 파일로만(wx) 쓴다. 하나라도 겹치면 한 파일도 쓰지 않는다.
+const fs=require('node:fs');
+const path=require('node:path');
 const BASE_URL='https://workspace.synk.im';
 const BOOK_ID='ai-manual-v1';
 const PRODUCTS=Object.freeze(['ai-manual-12w','ai-manual-24w']);
@@ -19,6 +25,20 @@ const EMAIL=/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[
 const ORDER_ID=/^SYNK-\d{6}-[A-Z0-9]{6}$/;
 const RECEIPT_TOKEN=/^[A-Za-z0-9._~-]{8,512}$/;
 const DOWNLOAD_TOKEN=/^[A-Za-z0-9_-]{8,400}\.[0-9a-f]{32,128}$/;
+const READER_ID=/^reader:(?:ai-manual-v1|single|edition):[A-Za-z0-9:_-]{1,100}$/;
+const READER_CHANNELS=Object.freeze(['kmong','taling','kdp','gumroad','whop','mbook','polar','ridi','direct','external']);
+const LIGHTS=Object.freeze(['change','watch','keep']);
+const DAY=/^\d{4}-\d{2}-\d{2}$/;
+const KIT_DIR='SYNK_AI_작업실';
+const KIT_MAX_BYTES=1048576,NOTES_MAX_BYTES=1048576;
+/* 작업 폴더 11종. name: 사용자 폴더에 생기는 이름, source: 웹북 원본(experiences/synk-ai-manual/src/kit/하네스_스타터킷)의 이름, asset: 앱 안 사본(assets/books/starter-kit)의 이름.
+   규칙 파일 셋과 .gitignore는 저장소와 앱 꾸러미 안에서 .tmpl을 붙여 두고, 설치할 때만 뗀다 */
+const KIT_FILES=Object.freeze([
+  ['작업실안내.md','작업실안내.md','작업실안내.md'],['CLAUDE.md','CLAUDE.md.tmpl','CLAUDE.md.tmpl'],['AGENTS.md','AGENTS.md.tmpl','AGENTS.md.tmpl'],['GEMINI.md','GEMINI.md.tmpl','GEMINI.md.tmpl'],
+  ['점검표.md','점검표.md','점검표.md'],['.gitignore','.gitignore','.gitignore.tmpl'],['01_brand/brand_voice.md','01_brand/brand_voice.md','01_brand/brand_voice.md'],
+  ['02_rules/anti_patterns.md','02_rules/anti_patterns.md','02_rules/anti_patterns.md'],['02_rules/workflow_rules.md','02_rules/workflow_rules.md','02_rules/workflow_rules.md'],
+  ['03_references/reference_guide.md','03_references/reference_guide.md','03_references/reference_guide.md'],['04_memory/current_status.md','04_memory/current_status.md','04_memory/current_status.md'],
+].map(([name,source,asset])=>Object.freeze({name,source,asset})));
 const ISO=v=>typeof v==='string'&&v.length<=40&&Number.isFinite(Date.parse(v))?v:null;
 const int=v=>Number.isSafeInteger(v)&&v>=0&&v<=10000000?v:null;
 const str=(v,max)=>typeof v==='string'&&v.length<=max?v:null;
@@ -31,7 +51,8 @@ const DEFAULT_CATALOG=Object.freeze([Object.freeze({bookId:BOOK_ID,title:'실전
 const SERVER_ERRORS=new Map([
   ['401 AUTH_REQUIRED','LOGIN'],['403 CLIENT_FORBIDDEN','LOGIN'],['403 ACCOUNT_UNAVAILABLE','LOGIN'],
   ['400 INVALID_INPUT','VALUE'],['400 INVALID_EMAIL','EMAIL'],['400 CONSENT_REQUIRED','CONSENT'],['400 INVALID_CODE','CODE'],
-  ['409 ALREADY_CLAIMED','ALREADY_CLAIMED'],['409 REQUEST_CONFLICT','CONFLICT'],['429 RATE_LIMITED','RATE_LIMITED'],['503 TEMPORARY_UNAVAILABLE','NETWORK'],
+  ['409 ALREADY_CLAIMED','ALREADY_CLAIMED'],['400 INVALID_READER_CODE','READER_CODE'],['404 READER_CODE_NOT_FOUND','READER_CODE'],['409 READER_CODE_USED','READER_USED'],
+  ['403 BOOK_REQUIRED','BOOK_REQUIRED'],['403 UPDATES_EXPIRED','UPDATES_EXPIRED'],['409 REFUND_IN_PROGRESS','REFUND_IN_PROGRESS'],['409 REQUEST_CONFLICT','CONFLICT'],['429 RATE_LIMITED','RATE_LIMITED'],['503 TEMPORARY_UNAVAILABLE','NETWORK'],
 ]);
 
 /* 정해진 집(synk.im · workspace.synk.im)의 https 주소만 다시 만들어 돌려준다. 그 밖은 null */
@@ -46,6 +67,23 @@ function normalizeAccessCode(value){
   const compact=value.toUpperCase().replace(/[\s-]/g,'');
   if(!/^[A-Z0-9]{12}$/.test(compact)||!compact.startsWith('SYNK'))return null;
   return `SYNK-${compact.slice(4,8)}-${compact.slice(8)}`;
+}
+/* 외부 서점 독자 코드(책 부록 2): NFKC로 펴고 대문자 영숫자 12자만 받는다. 띄어쓰기와 줄표는 뗀다 */
+function normalizeReaderCode(value){
+  if(typeof value!=='string'||value.length>40)return null;
+  const compact=value.normalize('NFKC').toUpperCase().replace(/[\s-]/g,'');
+  return /^[A-Z0-9]{12}$/.test(compact)?compact:null;
+}
+const accountOf=v=>typeof v==='string'&&UUID.test(v)?v.toLowerCase():null;
+function readerInput(input){
+  if(!input||typeof input!=='object'||Array.isArray(input))return {code:'READER_CODE'};
+  const {accessCode,channel,bookId=BOOK_ID,account}=input;
+  const code=normalizeReaderCode(accessCode);
+  if(!code)return {code:'READER_CODE'};
+  if(!READER_CHANNELS.includes(channel)||bookId!==BOOK_ID)return {code:'VALUE'};
+  const who=accountOf(account);
+  if(!who)return {code:'VALUE'};
+  return {value:{accessCode:code,channel,bookId:BOOK_ID,account:who}};
 }
 /* 주문 입력: 정해진 칸만 다시 만든다. 금액은 받지 않는다(서버 가격표로만 정한다) */
 function orderInput(input){
@@ -86,12 +124,49 @@ function cleanCatalog(list){
   const plans=PRODUCTS.map(id=>cleanPlan(book.plans.find(p=>p&&p.productId===id))||{...DEFAULT_CATALOG[0].plans.find(p=>p.productId===id)});
   return [{...DEFAULT_CATALOG[0],plans}];
 }
+/* 독자 특전(독자 코드로 연 30일 체험 따위) */
+function cleanPerk(p){
+  if(!p||typeof p!=='object'||Array.isArray(p))return null;
+  const kind=typeof p.kind==='string'&&/^[a-z0-9_-]{1,40}$/.test(p.kind)?p.kind:null;
+  const days=Number.isSafeInteger(p.days)&&p.days>0&&p.days<=3650?p.days:null;
+  const grantedAt=ISO(p.grantedAt),expiresAt=ISO(p.expiresAt);
+  if(!kind&&!days&&!expiresAt)return null;
+  return {kind,days,grantedAt,expiresAt,active:p.active===true};
+}
+/* 보유 줄: 홈페이지 주문(SYNK-YYYYMM-XXXXXX)과 외부 서점 독자 코드 권한(reader:ai-manual-v1:…) 둘을 받는다 */
 function cleanOwned(row){
-  if(!row||row.bookId!==BOOK_ID||typeof row.orderId!=='string'||!ORDER_ID.test(row.orderId)||!PRODUCTS.includes(row.productId))return null;
-  const weeks=row.productId==='ai-manual-24w'?24:12;
-  return {orderId:row.orderId,bookId:BOOK_ID,productId:row.productId,weeks,grantedAt:ISO(row.grantedAt),paidAt:ISO(row.paidAt),updatesUntil:ISO(row.updatesUntil),
-    updatesActive:row.updatesActive===true,webbookUrl:safeLink(row.webbookUrl)||WEBBOOK_URL,downloads:cleanDownloads(row.downloads),
+  if(!row||row.bookId!==BOOK_ID||typeof row.orderId!=='string'||row.orderId.length>120)return null;
+  const reader=READER_ID.test(row.orderId);
+  if(!reader&&(!ORDER_ID.test(row.orderId)||!PRODUCTS.includes(row.productId)))return null;
+  const productId=PRODUCTS.includes(row.productId)?row.productId:PRODUCTS[0];
+  const weeks=productId==='ai-manual-24w'?24:12;
+  const perk=cleanPerk(row.perk);
+  return {orderId:row.orderId,bookId:BOOK_ID,productId,weeks,source:reader?'reader_code':'direct',channel:READER_CHANNELS.includes(row.channel)?row.channel:(reader?'external':'direct'),
+    grantedAt:ISO(row.grantedAt),paidAt:ISO(row.paidAt),updatesUntil:ISO(row.updatesUntil),
+    updatesActive:row.updatesActive===true,updatesActivated:reader?true:row.updatesActivated===true,webbookUrl:safeLink(row.webbookUrl)||WEBBOOK_URL,downloads:cleanDownloads(row.downloads),
+    ...(perk?{perk}:{}),
     ...(normalizeAccessCode(row.accessCode)?{accessCode:normalizeAccessCode(row.accessCode)}:{})};
+}
+/* 주간 업데이트 한 주. 신호등 · 머리글이 없으면 버린다. 글은 길이만 자르고 손대지 않는다 */
+const text=(v,max)=>typeof v==='string'&&v.trim()?v.slice(0,max):null;
+function cleanWeek(w){
+  if(!w||typeof w!=='object'||typeof w.week!=='string'||!DAY.test(w.week)||!Number.isFinite(Date.parse(w.week)))return null;
+  const v=w.verdict;
+  if(!v||!LIGHTS.includes(v.light)||!text(v.headline,300))return null;
+  const out={week:w.week,published:typeof w.published==='string'&&DAY.test(w.published)?w.published:w.week,
+    verdict:{light:v.light,headline:text(v.headline,300),body:text(v.body,4000)||''}};
+  if(w.waste&&typeof w.waste==='object'&&text(w.waste.name,200))out.waste={name:text(w.waste.name,200),why:text(w.waste.why,2000)||'',instead:text(w.waste.instead,2000)||''};
+  if(w.recipe&&typeof w.recipe==='object'&&text(w.recipe.prompt,8000))out.recipe={title:text(w.recipe.title,200)||'',when:text(w.recipe.when,500)||'',prompt:text(w.recipe.prompt,8000)};
+  if(Array.isArray(w.summary))out.summary=w.summary.slice(0,6).map(x=>text(x,400)).filter(Boolean);
+  return out;
+}
+function cleanUpdates(d){
+  const s=d&&typeof d.season==='object'&&d.season?d.season:null;
+  const season=s?{name:text(s.name,80)||'',start:typeof s.start==='string'&&DAY.test(s.start)?s.start:null,promised:Number.isSafeInteger(s.promised)&&s.promised>0&&s.promised<=520?s.promised:null}:null;
+  const seen=new Set();
+  const weeks=(Array.isArray(d?.weeks)?d.weeks:[]).slice(0,120).map(cleanWeek).filter(w=>w&&!seen.has(w.week)&&seen.add(w.week))
+    .sort((a,b)=>(a.week<b.week?1:a.week>b.week?-1:0)).slice(0,60);
+  return {season,weeks};
 }
 const ORDER_STATUS=['RESERVED','PENDING_PAYMENT','PAID','REFUNDED'];
 function cleanOrder(o){
@@ -124,10 +199,89 @@ function checkoutLink(orderId,receiptToken){
   return safeLink(u.href);
 }
 
-/* current(): 지금 로그인 {id, generation} 또는 null */
-function createSolioBooks({current,getAccessToken,fetcher,openExternal,baseUrl=BASE_URL,timeoutMs=TIMEOUT_MS}={}){
+/* 고른 폴더 안에 있는가(같은 자리도 안으로 본다) */
+function inside(root,target){const rel=path.relative(root,target);return rel===''||(!!rel&&!rel.startsWith('..')&&!path.isAbsolute(rel));}
+const OS_JUNK=new Set(['.DS_Store','Thumbs.db','desktop.ini']);
+function lstatOrNull(p){try{return fs.lstatSync(p);}catch(error){if(error&&error.code==='ENOENT')return null;throw error;}}
+/* 앱 안 작업 폴더 사본을 읽는다. 정한 11개 이름만, 심볼릭 링크 없이, 크기를 넘지 않게. 하나라도 어긋나면 null */
+function readKit(assetsDir){
+  if(typeof assetsDir!=='string'||!assetsDir)return null;
+  try{
+    const base=path.join(assetsDir,'starter-kit'),st=fs.lstatSync(base);
+    if(st.isSymbolicLink()||!st.isDirectory())return null;
+    const out=[];
+    for(const f of KIT_FILES){
+      const parts=f.asset.split('/');
+      let dir=base,ok=true;
+      for(const part of parts.slice(0,-1)){dir=path.join(dir,part);const d=lstatOrNull(dir);if(!d||d.isSymbolicLink()||!d.isDirectory()){ok=false;break;}}
+      if(!ok)return null;
+      const leaf=parts[parts.length-1];
+      const file=[leaf,leaf.normalize('NFC'),leaf.normalize('NFD')].map(n=>path.join(dir,n)).find(p=>lstatOrNull(p));
+      const fst=file?fs.lstatSync(file):null;
+      if(!fst||fst.isSymbolicLink()||!fst.isFile()||fst.size>KIT_MAX_BYTES)return null;
+      out.push({name:f.name,bytes:fs.readFileSync(file)});
+    }
+    return out;
+  }catch{return null;}
+}
+/* 고른 폴더에 쓴다. 빈 폴더면 그 안에 바로, 아니면 SYNK_AI_작업실 아래에. 겹치는 이름이 하나라도 있으면 쓰지 않고 CONFLICT */
+function writeKit(chosen,files,createSubfolder){
+  let root;
+  try{root=fs.realpathSync(chosen);const st=fs.lstatSync(root);if(!st.isDirectory())return {ok:false,code:'WRITE'};}catch{return {ok:false,code:'WRITE'};}
+  let entries;
+  try{entries=fs.readdirSync(root).filter(n=>!OS_JUNK.has(n));}catch{return {ok:false,code:'WRITE'};}
+  const target=entries.length===0||!createSubfolder?root:path.join(root,KIT_DIR);
+  const conflicts=[];
+  if(target!==root){const st=lstatOrNullSafe(target);if(st&&(st.isSymbolicLink()||!st.isDirectory()))return {ok:false,code:'CONFLICT',conflicts:[KIT_DIR]};}
+  const plan=[];
+  for(const f of files){
+    const dest=path.join(target,...f.name.split('/'));
+    if(!inside(target,dest)||dest===target)return {ok:false,code:'WRITE'};
+    // 중간 폴더(01_brand 따위)가 파일이거나 링크면 겹침이다
+    let dir=target,blocked=false;
+    for(const part of f.name.split('/').slice(0,-1)){dir=path.join(dir,part);const st=lstatOrNullSafe(dir);if(st===false||(st&&(st.isSymbolicLink()||!st.isDirectory()))){blocked=true;break;}}
+    const prefix=target===root?'':KIT_DIR+'/';
+    if(blocked){const at=path.relative(target,dir).split(path.sep).join('/');if(!conflicts.includes(prefix+at))conflicts.push(prefix+at);continue;}
+    const st=lstatOrNullSafe(dest);
+    if(st!==null){conflicts.push(prefix+f.name);continue;}
+    plan.push({dest,bytes:f.bytes,name:f.name});
+  }
+  if(conflicts.length)return {ok:false,code:'CONFLICT',conflicts};
+  // 쓰는 중 실패하면 이번에 만든 것만 거둔다(원래 있던 파일과 폴더는 건드리지 않는다)
+  const madeFiles=[],madeDirs=[];
+  const mkdir=dir=>{const st=lstatOrNull(dir);if(st){if(st.isSymbolicLink()||!st.isDirectory())throw Object.assign(new Error('NOT_DIR'),{code:'EEXIST'});return;}fs.mkdirSync(dir);madeDirs.push(dir);};
+  try{
+    mkdir(target);
+    const real=fs.realpathSync(target);
+    if(!inside(root,real))throw Object.assign(new Error('OUTSIDE'),{code:'EACCES'});
+    for(const item of plan){
+      let dir=target;
+      for(const part of path.relative(target,path.dirname(item.dest)).split(path.sep).filter(Boolean)){dir=path.join(dir,part);mkdir(dir);}
+      if(!inside(real,fs.realpathSync(path.dirname(item.dest))))throw Object.assign(new Error('OUTSIDE'),{code:'EACCES'});
+      fs.writeFileSync(item.dest,item.bytes,{flag:'wx'});
+      madeFiles.push(item.dest);
+    }
+  }catch(error){
+    for(const f of madeFiles.reverse()){try{fs.unlinkSync(f);}catch{/* 지우지 못한 파일은 그대로 둔다 */}}
+    for(const d of madeDirs.reverse()){try{fs.rmdirSync(d);}catch{/* 비지 않은 폴더는 남긴다 */}}
+    return error&&error.code==='EEXIST'?{ok:false,code:'CONFLICT',conflicts:[]}:{ok:false,code:'WRITE'};
+  }
+  return {ok:true,targetDir:target,files:plan.map(x=>x.name),count:plan.length};
+}
+/* 알 수 없는 상태 오류(권한 따위)는 false로 돌려 겹침으로 다룬다 */
+function lstatOrNullSafe(p){try{return lstatOrNull(p);}catch{return false;}}
+
+/* current(): 지금 로그인 {id, generation} 또는 null
+   chooseFolder(): 설치할 폴더 고르기(절대 경로 또는 null), openFolder(dir): 폴더 열기(참이면 열림), assetsDir: 앱 안 assets/books */
+function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFolder,openFolder,assetsDir=null,baseUrl=BASE_URL,timeoutMs=TIMEOUT_MS}={}){
   const base=String(baseUrl||BASE_URL).replace(/\/+$/,'');
   const inFlight=new Set();
+  // 서버가 보유를 확인한 로그인(id|세대) → { updates: 서버가 주간 업데이트를 거절하지 않았는가 }. 계정이나 세대가 바뀌면 다른 열쇠다
+  const entitled=new Map();
+  // 이 서비스가 설치한 폴더 → 설치한 계정 id. 여기 있는 폴더만 연다
+  const installed=new Map();
+  const whoKey=who=>String(who.id).toLowerCase()+'|'+String(who.generation);
+  const grant=(who,updates=true)=>{const k=whoKey(who),prev=entitled.get(k);entitled.set(k,{updates:updates===true||(prev?.updates===true&&updates===undefined)});};
   const failed=(error,code)=>({ok:false,code:error?.retryable===true?'NETWORK':code});
   /* 토큰을 받는 앞뒤로 같은 로그인인지 본다. account를 주면 그 계정과도 같아야 한다 */
   async function token(account){
@@ -155,7 +309,7 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,baseUrl=B
     let data=null;try{data=text?JSON.parse(text):null;}catch{data=null;}
     if(response.ok&&data&&typeof data==='object'&&data.version===1)return {data};
     const code=data?.error&&typeof data.error.code==='string'?data.error.code:'';
-    return {code:SERVER_ERRORS.get(response.status+' '+code)||'NETWORK'};
+    return {code:SERVER_ERRORS.get(response.status+' '+code)||(response.status===401?'LOGIN':'NETWORK'),status:response.status};
   }
   async function once(key,work){
     if(inFlight.has(key))return {ok:false,code:'BUSY'};
@@ -170,11 +324,14 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,baseUrl=B
     const res=await call('/api/native/solio/library',{auth:t.token});
     if(!same(t.who))return {ok:false,code:'ACCOUNT_CHANGED',...fallbackShelf()};
     if(res.network||res.code==='NETWORK'||res.code==='RATE_LIMITED')return {ok:true,offline:true,code:'NETWORK',account,...fallbackShelf()};
-    if(res.code)return {...fallbackShelf(),ok:false,code:res.code,account};
+    if(res.code){if(res.code==='LOGIN')entitled.delete(whoKey(t.who));return {...fallbackShelf(),ok:false,code:res.code,account};}
     const d=res.data;
-    return {ok:true,account,mode:modeOf(d.mode),pg:{mode:modeOf(d.pg?.mode)},catalog:cleanCatalog(d.catalog),
-      owned:(Array.isArray(d.owned)?d.owned:[]).slice(0,20).map(cleanOwned).filter(Boolean),
-      pendingOrders:(Array.isArray(d.pendingOrders)?d.pendingOrders:[]).slice(0,20).map(cleanOrder).filter(Boolean)};
+    const owned=(Array.isArray(d.owned)?d.owned:[]).slice(0,20).map(cleanOwned).filter(Boolean);
+    // 서버가 답한 보유만 기억한다(환불 · 회수로 비면 지운다). 오프라인 업데이트 폴백은 updatesActive가 하나라도 참일 때만 연다
+    if(owned.length)grant(t.who,owned.some(o=>o.updatesActive));else entitled.delete(whoKey(t.who));
+    const readerPerk=cleanPerk(d.readerPerk);
+    return {ok:true,account,mode:modeOf(d.mode),pg:{mode:modeOf(d.pg?.mode)},catalog:cleanCatalog(d.catalog),owned,
+      pendingOrders:(Array.isArray(d.pendingOrders)?d.pendingOrders:[]).slice(0,20).map(cleanOrder).filter(Boolean),...(readerPerk?{readerPerk}:{})};
   }
   async function createOrder(input){
     const value=orderInput(input);
@@ -210,8 +367,103 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,baseUrl=B
       if(res.code)return {ok:false,code:res.code};
       if(!same(t.who))return {ok:false,code:'ACCOUNT_CHANGED'};
       const owned=cleanOwned(res.data.owned);
+      if(owned)grant(t.who,owned.updatesActive===true);
       return owned?{ok:true,orderId:owned.orderId,owned}:{ok:false,code:'NETWORK'};
     });
+  }
+  /* 외부 서점(크몽 · 탈잉 · 아마존 KDP 따위) 독자 코드로 서재를 연다 */
+  async function claimReaderCode(input){
+    const {value,code}=readerInput(input);
+    if(!value)return {ok:false,code};
+    return once('claim-reader',async()=>{
+      const t=await token(value.account);
+      if(!t.ok)return t.code==='SIGN_IN_REQUIRED'?{ok:false,code:'LOGIN'}:t;
+      const res=await call('/api/native/solio/library/claim-reader',{method:'POST',auth:t.token,body:{bookId:value.bookId,channel:value.channel,accessCode:value.accessCode}});
+      if(!same(t.who))return {ok:false,code:'ACCOUNT_CHANGED'};
+      if(res.network)return {ok:false,code:'NETWORK'};
+      if(res.code)return {ok:false,code:res.code==='CODE'||res.code==='VALUE'?'READER_CODE':res.code==='ALREADY_CLAIMED'?'READER_USED':res.code};
+      const owned=cleanOwned(res.data.owned);
+      if(!owned)return {ok:false,code:'NETWORK'};
+      grant(t.who,owned.updatesActive===true);
+      const perk=cleanPerk(res.data.perk)||owned.perk||null;
+      return {ok:true,orderId:owned.orderId,owned,perk,duplicate:res.data.duplicate===true};
+    });
+  }
+  /* 이번 주 업데이트. 서버가 거절(401 · 403)하면 그 까닭만 돌려준다. 닿지 못할 때(네트워크 · 503)만, 이 로그인의 보유를 서버에서 확인했으면 앱 안 사본을 읽는다 */
+  async function readUpdates(input){
+    const account=accountOf(input?.account);
+    if(!account)return {ok:false,code:'VALUE'};
+    const t=await token(account);
+    if(!t.ok)return t.code==='SIGN_IN_REQUIRED'?{ok:false,code:'LOGIN'}:t;
+    const res=await call('/api/native/solio/library/updates',{auth:t.token});
+    if(!same(t.who))return {ok:false,code:'ACCOUNT_CHANGED'};
+    const k=whoKey(t.who);
+    if(res.data){
+      grant(t.who);entitled.get(k).updates=true;
+      const u=cleanUpdates(res.data);
+      return u.weeks.length?{ok:true,source:'server',account,...u}:{ok:false,code:'NETWORK'};
+    }
+    if(!res.network&&res.status!==503){
+      if(res.status===401||res.code==='BOOK_REQUIRED'||res.code==='LOGIN')entitled.delete(k);
+      else if((res.status===403||res.status===409)&&entitled.has(k))entitled.get(k).updates=false;
+      return {ok:false,code:res.code||'NETWORK'};
+    }
+    const ent=entitled.get(k);
+    if(!ent||ent.updates!==true)return {ok:false,code:'NETWORK'};
+    const local=readLocalNotes();
+    return local&&local.weeks.length?{ok:true,source:'local',account,...local}:{ok:false,code:'NETWORK'};
+  }
+  function readLocalNotes(){
+    if(typeof assetsDir!=='string'||!assetsDir)return null;
+    try{
+      const file=path.join(assetsDir,'patchnotes.json'),st=fs.lstatSync(file);
+      if(st.isSymbolicLink()||!st.isFile()||st.size>NOTES_MAX_BYTES)return null;
+      const data=JSON.parse(fs.readFileSync(file,'utf8'));
+      return data&&data.version===1?cleanUpdates(data):null;
+    }catch{return null;}
+  }
+  /* 작업 폴더 11종을 사용자가 고른 폴더에 설치한다 */
+  async function installKit(input){
+    const account=accountOf(input?.account);
+    if(!account)return {ok:false,code:'VALUE'};
+    const createSubfolder=input?.createSubfolder!==false;
+    return once('install',async()=>{
+      const t=await token(account);
+      if(!t.ok)return t.code==='SIGN_IN_REQUIRED'?{ok:false,code:'LOGIN'}:t;
+      // 이 로그인의 보유를 서버에서 아직 보지 못했으면 서재를 먼저 읽는다
+      if(!entitled.has(whoKey(t.who))){
+        const snap=await snapshot();
+        if(!same(t.who)||snap.code==='ACCOUNT_CHANGED')return {ok:false,code:'ACCOUNT_CHANGED'};
+        if(snap.offline)return {ok:false,code:'NETWORK'};
+        if(!snap.ok)return {ok:false,code:snap.code==='SIGN_IN_REQUIRED'?'LOGIN':snap.code||'NETWORK'};
+        if(!entitled.has(whoKey(t.who)))return {ok:false,code:'BOOK_REQUIRED'};
+      }
+      if(typeof chooseFolder!=='function')return {ok:false,code:'CLOSED'};
+      const files=readKit(assetsDir);
+      if(!files)return {ok:false,code:'KIT_MISSING'};
+      let chosen=null;
+      try{chosen=await chooseFolder();}catch{chosen=null;}
+      // 폴더를 고르는 사이 계정이 바뀌었으면 쓰지 않는다
+      if(!same(t.who))return {ok:false,code:'ACCOUNT_CHANGED'};
+      if(typeof chosen!=='string'||!chosen)return {ok:false,code:'CANCELLED'};
+      if(!path.isAbsolute(chosen)||chosen.length>4096)return {ok:false,code:'WRITE'};
+      const res=writeKit(chosen,files,createSubfolder);
+      if(res.ok)installed.set(res.targetDir,String(t.who.id).toLowerCase());
+      return res;
+    });
+  }
+  /* 이 서비스가 지금 로그인한 계정으로 설치한 폴더만 연다 */
+  async function openInstalledFolder(targetDir,input){
+    const account=accountOf(input?.account);
+    if(!account||typeof targetDir!=='string'||!targetDir||targetDir.length>4096)return {ok:false,code:'VALUE'};
+    const now=typeof current==='function'?current():null;
+    if(!now)return {ok:false,code:'LOGIN'};
+    if(String(now.id).toLowerCase()!==account)return {ok:false,code:'ACCOUNT_CHANGED'};
+    if(installed.get(targetDir)!==account)return {ok:false,code:'VALUE'};
+    const st=lstatOrNullSafe(targetDir);
+    if(!st||st.isSymbolicLink()||!st.isDirectory())return {ok:false,code:'OPEN_FAILED'};
+    if(typeof openFolder!=='function')return {ok:false,code:'OPEN_FAILED'};
+    try{return (await openFolder(targetDir))===true?{ok:true}:{ok:false,code:'OPEN_FAILED'};}catch{return {ok:false,code:'OPEN_FAILED'};}
   }
   async function openLink(kind,url){
     if(!LINK_KINDS.includes(kind))return {ok:false,code:'VALUE'};
@@ -219,7 +471,7 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,baseUrl=B
     if(!href||typeof openExternal!=='function')return {ok:false,code:'VALUE'};
     try{await openExternal(href);return {ok:true};}catch{return {ok:false,code:'OPEN_FAILED'};}
   }
-  return {snapshot,createOrder,claimOrder,openLink};
+  return {snapshot,createOrder,claimOrder,openLink,claimReaderCode,readUpdates,installKit,openInstalledFolder};
 }
-module.exports={createSolioBooks,orderInput,claimInput,safeLink,normalizeAccessCode,checkoutLink,cleanOrder,cleanOwned,cleanCatalog,
-  BASE_URL,BOOK_ID,PRODUCTS,PAYMENT_METHODS,LINK_KINDS,DEFAULT_CATALOG,SERVER_ERRORS,WEBBOOK_URL,CHECKOUT_URL};
+module.exports={createSolioBooks,orderInput,claimInput,readerInput,safeLink,normalizeAccessCode,normalizeReaderCode,checkoutLink,cleanOrder,cleanOwned,cleanPerk,cleanCatalog,cleanUpdates,
+  KIT_FILES,KIT_DIR,READER_CHANNELS,BASE_URL,BOOK_ID,PRODUCTS,PAYMENT_METHODS,LINK_KINDS,DEFAULT_CATALOG,SERVER_ERRORS,WEBBOOK_URL,CHECKOUT_URL};

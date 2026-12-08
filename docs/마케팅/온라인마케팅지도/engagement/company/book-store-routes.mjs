@@ -15,6 +15,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const ORDER_PATH = /^\/api\/store\/orders\/(SYNK-\d{6}-[A-Z0-9]{6})(?:\/(confirm))?$/;
 const DOWNLOAD_PATH = /^\/api\/store\/downloads\/(pdf|kit)$/;
 const ADMIN_PATH = /^\/api\/admin\/book-orders\/(SYNK-\d{6}-[A-Z0-9]{6})\/(mark-paid|refund|reconcile)$/;
+const READER_CODES_PATH = '/api/admin/book-orders/reader-codes';
+const READER_REVOKE_PATH = /^\/api\/admin\/book-orders\/reader-codes\/(rc_[0-9a-f]{24})\/revoke$/;
 const fault = (status, code, message = code, retryable = false) => new BookFault(status, code, message, retryable);
 // 판본 언어별 내려받기 파일(환경 변수 이름, 받는 파일 이름). 다른 언어 파일로 대신 내보내지 않는다
 const DOWNLOAD_FILES = Object.freeze({
@@ -76,7 +78,7 @@ function sendFile(req, res, stream, size, completed) {
 
 export function isBookStorePath(path) {
   return path === BOOK_STORE_PATHS.books || path === BOOK_STORE_PATHS.orders || path.startsWith(BOOK_STORE_PATHS.orders + '/') || path.startsWith(BOOK_STORE_PATHS.downloads + '/') || path === BOOK_STORE_PATHS.webhook
-    || path === BOOK_STORE_PATHS.library || path === BOOK_STORE_PATHS.library + '/claim' || path === BOOK_STORE_PATHS.admin || path.startsWith(BOOK_STORE_PATHS.admin + '/');
+    || path === BOOK_STORE_PATHS.library || path === BOOK_STORE_PATHS.library + '/claim' || path === BOOK_STORE_PATHS.library + '/claim-reader' || path === BOOK_STORE_PATHS.library + '/updates' || path === BOOK_STORE_PATHS.admin || path.startsWith(BOOK_STORE_PATHS.admin + '/');
 }
 
 /* identity: createNativeBearerIdentity가 만든 함수(req, clientId?) → synkUserId
@@ -223,6 +225,59 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
       if (Object.keys(input).some(key => key !== 'orderId' && key !== 'accessCode')) throw fault(400, 'INVALID_INPUT', '주문 번호와 열람 코드만 보내 주세요.');
       available();
       const result = books.claimOrderForAccount(accountId, input, stamp());
+      return [200, { version: 1, ...result }];
+    }
+    if (path === BOOK_STORE_PATHS.library + '/claim-reader') {
+      // 외부 판매처 독자 코드(부록 2 공용 · 1회용 초대코드 · 주문 번호 없는 자체결제 코드). PC 앱 토큰만 받는다
+      if (method !== 'POST') throw fault(405, 'METHOD_NOT_ALLOWED');
+      noQuery(url);
+      const accountId = requireUuid(await account(req));
+      available();
+      reserve(claiming, 'account:' + accountId);
+      const input = await json(req, 2048);
+      if (Object.keys(input).some(key => !['accessCode', 'channel', 'bookId'].includes(key))) throw fault(400, 'INVALID_INPUT', '독자 코드와 판매처만 보내 주세요.');
+      const latestAccountId = requireUuid(await account(req));
+      if (latestAccountId !== accountId) throw fault(401, 'AUTH_REQUIRED', '로그인 상태를 다시 확인해 주세요.');
+      available();
+      const result = books.claimReaderCodeForAccount(accountId, input, stamp());
+      return [200, { version: 1, ...result }];
+    }
+    if (path === BOOK_STORE_PATHS.library + '/updates') {
+      if (method !== 'GET') throw fault(405, 'METHOD_NOT_ALLOWED');
+      noQuery(url);
+      const accountId = requireUuid(await account(req));
+      available();
+      return [200, books.readUpdatesForAccount(accountId, { now: stamp() })];
+    }
+    if (path === READER_CODES_PATH) {
+      if (method === 'GET') {
+        noQuery(url);
+        admin(req, { write: false });
+        return [200, { version: 1, codes: books.listReaderCodes({ now: stamp() }) }];
+      }
+      if (method !== 'POST') throw fault(405, 'METHOD_NOT_ALLOWED');
+      noQuery(url);
+      const before = admin(req, { write: true });
+      const input = await json(req, 4096);
+      const latest = admin(req, { write: true });
+      if (latest.user.id !== before.user.id) throw fault(401, 'LOGIN_REQUIRED', '로그인 상태를 다시 확인해 주세요.');
+      for (const key of Object.keys(input)) if (!['bookId', 'channel', 'weeks', 'perkDays', 'note'].includes(key)) throw fault(400, 'INVALID_INPUT');
+      available();
+      // 감사 기록은 코드 발급과 같은 트랜잭션 안에서 써서 부분 반영 · 중복 발급을 막는다(코드 원문은 남기지 않는다)
+      const result = books.issueReaderCode(input, { now: stamp(), actor: 'admin:' + latest.user.id, onCommit: issued => audit(latest.user, 'book-reader-code-issued', issued.codeId) });
+      return [201, { version: 1, ...result }];
+    }
+    const revokeMatch = path.match(READER_REVOKE_PATH);
+    if (revokeMatch) {
+      if (method !== 'POST') throw fault(405, 'METHOD_NOT_ALLOWED');
+      noQuery(url);
+      const before = admin(req, { write: true });
+      const input = await json(req, 1024);
+      const latest = admin(req, { write: true });
+      if (latest.user.id !== before.user.id) throw fault(401, 'LOGIN_REQUIRED', '로그인 상태를 다시 확인해 주세요.');
+      if (Object.keys(input).length) throw fault(400, 'INVALID_INPUT');
+      available();
+      const result = books.revokeReaderCode(revokeMatch[1], { now: stamp(), actor: 'admin:' + latest.user.id, onCommit: revoked => audit(latest.user, 'book-reader-code-revoked', revoked.codeId) });
       return [200, { version: 1, ...result }];
     }
     if (path === BOOK_STORE_PATHS.admin) {

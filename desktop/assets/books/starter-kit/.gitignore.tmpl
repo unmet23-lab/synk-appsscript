@@ -1,0 +1,25 @@
+# 온라인 보관함(깃허브)에 올리지 않을 파일 목록입니다.
+# 맨 앞에 #이 붙은 줄은 설명이라 그대로 두어도 되고 지워도 됩니다.
+
+# 비밀번호와 열쇠가 든 파일
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+client_secret*.json
+service-account*.json
+# 이 목록에 없는 비밀 파일도 있을 수 있습니다. 첫 저장과 올리기 전에 올라갈 파일 목록을 눈으로 봅니다.
+
+# 프로그램이 스스로 만드는 폴더
+node_modules/
+.next/
+dist/
+
+# 컴퓨터가 저절로 만드는 파일과 기록
+.DS_Store
+Thumbs.db
+*.log
