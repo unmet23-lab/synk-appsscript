@@ -1,0 +1,123 @@
+[
+  {
+    "id": "C01",
+    "file": "C01.mp4",
+    "frames": 103,
+    "member": "TAEHYUK",
+    "role": "NOCTIN LEADER",
+    "lines": [
+      "안녕하세요, 보이그룹 녹틴입니다",
+      "오늘 밤, 새로운 무대가 열립니다"
+    ],
+    "beats": [
+      {
+        "startSec": 0.05,
+        "endSec": 2.08,
+        "text": "안녕하세요, 보이그룹 녹틴입니다"
+      },
+      {
+        "startSec": 2.3,
+        "endSec": 4.22,
+        "text": "오늘 밤, 새로운 무대가 열립니다"
+      }
+    ],
+    "sfx": "midnight_pulse.wav"
+  },
+  {
+    "id": "C02",
+    "file": "C02.mp4",
+    "frames": 94,
+    "member": "KYLE",
+    "role": "VISUAL CENTER",
+    "lines": [
+      "한 번 보면 잊히지 않을 거예요",
+      "끝까지 눈을 떼지 마세요"
+    ],
+    "beats": [
+      {
+        "startSec": 0.15,
+        "endSec": 1.9,
+        "text": "한 번 보면 잊히지 않을 거예요"
+      },
+      {
+        "startSec": 2.15,
+        "endSec": 3.82,
+        "text": "끝까지 눈을 떼지 마세요"
+      }
+    ],
+    "sfx": "whoosh_night.wav"
+  },
+  {
+    "id": "C03",
+    "file": "C03.mp4",
+    "frames": 106,
+    "member": "JAYDEN",
+    "role": "MAIN RAPPER",
+    "lines": [
+      "규칙 따윈 필요 없어요",
+      "우리 리듬대로",
+      "밤을 뒤집어 놓을 테니까"
+    ],
+    "beats": [
+      {
+        "startSec": 0.08,
+        "endSec": 1.55,
+        "text": "규칙 따윈 필요 없어요"
+      },
+      {
+        "startSec": 2.05,
+        "endSec": 2.85,
+        "text": "우리 리듬대로"
+      },
+      {
+        "startSec": 2.88,
+        "endSec": 4.28,
+        "text": "밤을 뒤집어 놓을 테니까"
+      }
+    ],
+    "sfx": "whoosh_night.wav"
+  },
+  {
+    "id": "C04",
+    "file": "C04.mp4",
+    "frames": 108,
+    "member": "DOHA",
+    "role": "PRODUCER",
+    "lines": [
+      "차가워 보이나요?",
+      "무대 위에서는",
+      "완전히 다른 모습을 보여 드릴게요!"
+    ],
+    "beats": [
+      {
+        "startSec": 0.08,
+        "endSec": 1,
+        "text": "차가워 보이나요?"
+      },
+      {
+        "startSec": 1.38,
+        "endSec": 2.05,
+        "text": "무대 위에서는"
+      },
+      {
+        "startSec": 2.08,
+        "endSec": 4.22,
+        "text": "완전히 다른 모습을 보여 드릴게요!"
+      }
+    ],
+    "sfx": "whoosh_night.wav"
+  },
+  {
+    "id": "C05",
+    "file": "C05.mp4",
+    "frames": 112,
+    "member": "NOCTIN",
+    "role": "PULSE",
+    "lines": [
+      "지금부터",
+      "녹틴의 시간이 시작됩니다"
+    ],
+    "beats": [],
+    "sfx": ""
+  }
+]
