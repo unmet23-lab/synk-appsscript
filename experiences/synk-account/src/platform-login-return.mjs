@@ -91,6 +91,7 @@ const ALLOWED_ROUTE_MAP = (() => {
 
   for (const [sectionId] of SOLIO_SECTIONS) {
     if (sectionId === 'home') entries.set('solio/home', '#solio');
+    else if (sectionId === 'design') entries.set('solio/design', '#solio/design');
     else if (sectionId === 'subscriptions') entries.set('solio/subscriptions', '#solio/subscriptions');
     else if (sectionId === 'backup') entries.set('solio/backup', '#solio/backup');
   }

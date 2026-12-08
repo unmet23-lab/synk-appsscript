@@ -2298,3 +2298,115 @@ test('R6-Wave5 (H1~H3 · GG1 · GH1~GH11): rename 직전 검증 · 모델 텍스
     fs.promises.readFile = origReadFile;
   }
 });
+
+test('GA5 · GA1: list.json의 draft.revisions가 빈 배열이어도 revisionChain과 다음 저장이 같은 초안 이력을 유지하고 다른 초안은 차단한다', async t => {
+  const root = temp(t);
+  const engine = E.createDesignEngine({root, llm: fakeLlm()});
+  const gen = await engine.generate(WHO, {format: 'landing', count: 2, slopCheck: false});
+  const rev1 = gen.drafts[0].revisionId;
+  const otherDraftRev = gen.drafts[1].revisionId;
+  const rev2 = (await engine.revise(WHO, {revisionId: rev1, instruction: '제목을 더 짧게', slopCheck: false})).revisionId;
+  const rev3 = (await engine.revise(WHO, {revisionId: rev2, instruction: '버튼 강조', slopCheck: false})).revisionId;
+  assert.ok(rev2 && rev3);
+  const dir = studioDir(root);
+  const listFile = path.join(dir, 'list.json');
+  const runFile = path.join(dir, 'runs', gen.runId + '.json');
+  const revFile = id => path.join(dir, 'revisions', id + '.json');
+  // GA1 재현: runs/<id>.json이 1판 상태에 머물고 list.json의 draftA.revisions가 []인 상태에서 4판 저장 시 2판이 유실되지 않아야 한다
+  const diskRun = readJson(runFile);
+  diskRun.drafts[0].head = rev1;
+  diskRun.drafts[0].revisions = [rev1];
+  fs.writeFileSync(runFile, JSON.stringify(diskRun));
+  const list = readJson(listFile);
+  const entry = list.runs.find(r => r.id === gen.runId);
+  const draftA = entry.drafts.find(d => d.head === rev3);
+  assert.ok(draftA, '초안 A 항목의 머리는 rev3');
+  draftA.revisions = [];
+  fs.writeFileSync(listFile, JSON.stringify(list));
+  // GA5 보강: rev1의 parent를 다른 초안(B) 판으로 가리켜도 draftId 일치 검사가 차단함을 실제로 검증한다
+  const rev1Orig = readJson(revFile(rev1));
+  fs.writeFileSync(revFile(rev1), JSON.stringify({...rev1Orig, parent: otherDraftRev}));
+  const chainWithCrossParent = (await engine.revisionChain(WHO, rev3)).map(x => x.id);
+  assert.deepEqual(chainWithCrossParent, [rev3, rev2, rev1], 'GA5: 빈 draft.revisions 복원 중 다른 초안 parent는 차단');
+  assert.equal(chainWithCrossParent.includes(otherDraftRev), false, 'GA5: 다른 초안의 판은 섞이지 않는다');
+  fs.writeFileSync(revFile(rev1), JSON.stringify(rev1Orig));
+  // GA1: 4판을 정상 저장해도 중간 판(rev2)이 목록과 이력에서 사라지지 않는다
+  const rev4 = (await engine.revise(WHO, {revisionId: rev3, instruction: '여백 조정', slopCheck: false})).revisionId;
+  assert.ok(rev4);
+  const chainAfterSave = (await engine.revisionChain(WHO, rev4)).map(x => x.id);
+  assert.deepEqual(chainAfterSave, [rev4, rev3, rev2, rev1], 'GA1: 빈 배열 복원 후 다음 저장에서도 중간 판(rev2) 보존');
+});
+
+test('GA6 · GA3 · GA4: revision · revisionChain은 list.json, 대상 묶음, 대상(사슬) 판 파일만 한 번씩 읽고 변조 · 중복 등록 · 비문자열 parent는 CORRUPT로 막는다', async t => {
+  const root = temp(t);
+  const engine = E.createDesignEngine({root, llm: fakeLlm()});
+  const gens = [];
+  for (let i = 0; i < 4; i += 1) gens.push(await engine.generate(WHO, {format: 'landing', count: 2, slopCheck: false}));
+  const target = gens[2];
+  const base = target.drafts[0].revisionId;
+  const head = (await engine.revise(WHO, {revisionId: base, instruction: '버튼 문구를 바꿔줘', slopCheck: false})).revisionId;
+  assert.ok(head);
+  const dir = studioDir(root);
+  const listFile = path.join(dir, 'list.json');
+  const runFile = path.join(dir, 'runs', target.runId + '.json');
+  const revFile = id => path.join(dir, 'revisions', id + '.json');
+  const origReadFile = fs.promises.readFile;
+  const reads = [];
+  const measure = async fn => {
+    reads.length = 0;
+    fs.promises.readFile = async (...args) => {
+      if (String(args[0]).startsWith(dir)) reads.push(path.resolve(String(args[0])));
+      return origReadFile.apply(fs.promises, args);
+    };
+    try { return await fn(); } finally { fs.promises.readFile = origReadFile; }
+  };
+  const counts = () => reads.reduce((m, f) => m.set(f, (m.get(f) || 0) + 1), new Map());
+
+  const one = await measure(() => engine.revision(WHO, head));
+  assert.equal(one.id, head);
+  assert.equal(reads.length, 3, 'GA6: revision은 파일 3개만 읽는다 ' + JSON.stringify(reads));
+  assert.deepEqual([...counts()].sort(), [[listFile, 1], [revFile(head), 1], [runFile, 1]].sort(), 'GA6: list.json · 대상 묶음 · 대상 판 각 1회');
+  for (const g of gens.filter(g => g !== target)) {
+    assert.equal(reads.includes(path.join(dir, 'runs', g.runId + '.json')), false, 'GA6: 다른 묶음 파일 0회');
+    for (const d of g.drafts) assert.equal(reads.includes(revFile(d.revisionId)), false, 'GA6: 다른 묶음 판 0회');
+  }
+  assert.equal(reads.includes(revFile(target.drafts[1].revisionId)), false, 'GA6: 같은 묶음의 무관한 판 0회');
+
+  const chain = await measure(() => engine.revisionChain(WHO, head));
+  assert.deepEqual(chain.map(x => x.id), [head, base]);
+  assert.deepEqual([...counts()].sort(), [[listFile, 1], [revFile(base), 1], [revFile(head), 1], [runFile, 1]].sort(), 'GA6: 사슬 판만 각 1회');
+  assert.equal(reads.length, 4);
+
+  assert.equal(await measure(() => engine.revision(WHO, '../bad')), null);
+  assert.equal(reads.length, 0, 'GA6: 형식이 틀린 id는 0회 읽기');
+
+  const orig = readJson(revFile(head));
+  const otherRunRev = gens[0].drafts[0].revisionId;
+  const tamper = [
+    [{...orig, id: base}, '판 id 변조'],
+    [{...orig, parent: otherRunRev}, 'parent가 묶음 밖'],
+    [{...orig, parent: [base]}, 'GA4: parent 비문자열(배열)'],
+    [{...orig, runId: gens[0].runId}, 'runId 불일치'],
+    [{...orig, runId: [target.runId]}, 'GA4: runId 비문자열(배열)'],
+  ];
+  for (const [bad, why] of tamper) {
+    fs.writeFileSync(revFile(head), JSON.stringify(bad));
+    await assert.rejects(engine.revision(WHO, head), e => e.code === 'CORRUPT', 'GA6 revision: ' + why);
+    await assert.rejects(engine.revisionChain(WHO, head), e => e.code === 'CORRUPT', 'GA6 revisionChain: ' + why);
+  }
+  fs.writeFileSync(revFile(head), '{깨진 JSON');
+  await assert.rejects(engine.revision(WHO, head), e => e.code === 'CORRUPT', 'GA6: JSON 깨짐');
+  fs.writeFileSync(revFile(head), JSON.stringify(orig));
+  assert.equal((await engine.revision(WHO, head)).id, head, '복구 뒤 정상');
+
+  // GA3: 같은 판 ID가 두 묶음의 revisions에 중복 등록된 경우 단건 조회도 CORRUPT를 던진다
+  const listOrig = readJson(listFile);
+  const dupList = structuredClone(listOrig);
+  const otherEntry = dupList.runs.find(r => r.id !== target.runId);
+  otherEntry.revisions.push(head);
+  fs.writeFileSync(listFile, JSON.stringify(dupList));
+  await assert.rejects(engine.revision(WHO, head), e => e.code === 'CORRUPT', 'GA3: 두 묶음 중복 판 ID revision 차단');
+  await assert.rejects(engine.revisionChain(WHO, head), e => e.code === 'CORRUPT', 'GA3: 두 묶음 중복 판 ID revisionChain 차단');
+  fs.writeFileSync(listFile, JSON.stringify(listOrig));
+  assert.equal((await engine.revision(WHO, head)).id, head, 'GA3 복구 뒤 정상');
+});

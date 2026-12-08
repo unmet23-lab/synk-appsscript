@@ -6,12 +6,15 @@ import { solioLegacyHash, solioPage, solioHomeItem, solioDiscoverSection, solioA
 import { platformRoute } from '../src/platform-home.mjs';
 import { memberBenefit } from '../../../desktop/renderer/benefits.mjs';
 import { targetFor } from '../../learning-hub/server.mjs';
+import { PLATFORM_ALLOWED_HASHES } from '../src/platform-login-return.mjs';
 
 const source = file => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
 
 test('SOLIO and account routes resolve, and the two old benefit addresses move to their new places', () => {
-  assert.deepEqual(['#solio', '#solio/backup', '#solio/subscriptions', '#account', '#account/insight'].map(hash => [platformRoute(hash).page, platformRoute(hash).id ?? null]),
-    [['solio', null], ['solio', 'backup'], ['solio', 'subscriptions'], ['account', null], ['account', 'insight']]);
+  assert.deepEqual(['#solio', '#solio/design', '#solio/backup', '#solio/subscriptions', '#account', '#account/insight'].map(hash => [platformRoute(hash).page, platformRoute(hash).id ?? null]),
+    [['solio', null], ['solio', 'design'], ['solio', 'backup'], ['solio', 'subscriptions'], ['account', null], ['account', 'insight']]);
+  // 로그인 뒤 돌아올 수 있는 주소에도 네 탭이 모두 있다
+  for (const hash of ['#solio', '#solio/design', '#solio/subscriptions', '#solio/backup']) assert.ok(PLATFORM_ALLOWED_HASHES.includes(hash), hash);
   assert.equal(solioLegacyHash('#benefits/insight'), '#account/insight');
   assert.equal(solioLegacyHash('#benefits/subscriptions'), '#solio/subscriptions');
   assert.equal(solioLegacyHash('#benefits/subscriptions?from=old'), '#solio/subscriptions');
@@ -28,9 +31,9 @@ test('SOLIO and account routes resolve, and the two old benefit addresses move t
 test('the SOLIO page: underline tabs, home with what works now, backup only in preparation, and a web intro that never reads PC usage', () => {
   const home = solioPage();
   assert.match(home, /<p class="solio-kicker">SYNK SOLIO<\/p>/);
-  assert.deepEqual([...home.matchAll(/<a class="tab" href="([^"]+)"( aria-current="page")?>([^<]+)<\/a>/g)].map(m => [m[1], !!m[2], m[3]]), [['#solio', true, '홈'], ['#solio/backup', false, '백업·복구'], ['#solio/subscriptions', false, 'AI 구독 관리']]);
+  assert.deepEqual([...home.matchAll(/<a class="tab" href="([^"]+)"( aria-current="page")?>([^<]+)<\/a>/g)].map(m => [m[1], !!m[2], m[3]]), [['#solio', true, '홈'], ['#solio/design', false, '디자인실'], ['#solio/subscriptions', false, 'AI 구독 관리'], ['#solio/backup', false, '백업·복구']]);
   assert.match(home, /<h1 id="solio-title">솔리오<\/h1>/);assert.match(home, /AI 1인기업을 위한 통합 업무 앱/);
-  assert.match(home, /AI 구독 관리<\/a><span class="solio-state">[^]*?지금 써요 · PC 앱/);assert.match(home, /백업·복구<\/a><span class="solio-state">[^]*?준비 중/);
+  assert.match(home, /AI 구독 관리<\/a><span class="solio-state">[^]*?PC 앱에서 써요/);assert.match(home, /백업·복구<\/a><span class="solio-state">[^]*?준비 중/);
   const backup = solioPage('backup');
   assert.match(backup, /aria-current="page">백업·복구/);assert.match(backup, /설치 파일과 요금은 아직 공개하지 않았어요/);
   // 준비 중인 것에는 설치 · 다운로드 · 신청 · 결제 단추가 없다(탭 링크만).
@@ -117,4 +120,37 @@ test('every new top-level name in the SOLIO module starts with solio (the live p
   for (const name of names) assert.match(name, /^solio/i, name);
   assert.ok(targetFor('/synk-account/assets/member/solio-object.webp'));
   assert.ok(fs.existsSync(new URL('../assets/member/solio-object.webp', import.meta.url)));
+});
+
+test('디자인실 on the web: first row of the SOLIO home and an intro page with the PC app path only, never PC state', () => {
+  const home = solioPage();
+  assert.match(home, /<li class="row"><a class="row-main" href="#solio\/design">디자인실<\/a><span class="solio-state"><span class="dot solio-dot" data-tone="ok" aria-hidden="true"><\/span>PC 앱에서 써요<\/span><p class="solio-row-text">사업계획서 정본을 바탕으로 브랜드 키트와 화면 시안을 만들어요\.<\/p><\/li>/);
+  // 들어 있는 것: 디자인실 → AI 구독 관리 → 백업·복구 → SYNK Calm
+  const rows = [...home.matchAll(/<li class="row"><a class="row-main" href="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(rows, ['#solio/design', '#solio/subscriptions', '#solio/backup', 'https://synk.im/calm/']);
+  assert.match(home, /<div class="acts"><a class="sb-btn" href="#solio\/design">디자인실 보기 <span aria-hidden="true">→<\/span><\/a><a class="sb-btn soft" href="#solio\/subscriptions">AI 구독 관리 보기 <span aria-hidden="true">→<\/span><\/a><\/div>/);
+  assert.match(home, /<p class="state"><span class="dot solio-dot" data-tone="ok" aria-hidden="true"><\/span>디자인실과 AI 구독 관리는 PC 앱에서 회원 무료로 써요\.<\/p>/);
+  assert.match(home, /지금은 디자인실과 사업계획서 정본, AI 구독 관리를 쓸 수 있고, 백업과 복구는 준비하고 있어요\./);
+
+  const design = solioPage('design');
+  assert.match(design, /<a class="tab" href="#solio\/design" aria-current="page">디자인실<\/a>/);
+  assert.match(design, /<div class="detail solio-detail solio-design">/);
+  assert.match(design, /<p class="aud">솔리오, 사업계획서 정본과 시안 제작<\/p><h1 id="solio-title">디자인실<\/h1>/);
+  assert.match(design, /<a class="sb-btn" href="#downloads">PC 앱 받기 <span aria-hidden="true">→<\/span><\/a>/);
+  assert.match(design, /PC 앱 회원 무료<\/p>/);
+  assert.match(design, /사업계획서 정본/);assert.match(design, /공식 AI 프로그램에 연결하거나 본인 API 키를 등록해 실행하며, 작업 기록은 이 PC에만 저장해요/);
+  assert.match(design, /PC 앱 위 메뉴 「디자인실」에서 바로 열어요/);
+  assert.match(design, /<h2>이렇게 써요<\/h2><ol class="steps">/);
+  assert.equal([...design.matchAll(/<span class="step-number">0\d<\/span>/g)].length, 3);
+  assert.match(design, /alt="계기판과 자물쇠 구름, 연필이 꽂힌 청금석 펠트 공구 바구니"/);
+  // 웹은 PC 안의 시안 · 기록 · 사용량을 읽지 않는다
+  assert.doesNotMatch(design, /usedPercent|data-subs|data-design|revisionId|runId|slopScore|\d+%|시안 \d+|\d+개 시안|남은 양 \d/);
+  const designBody = design.replace(/<header class="solio-head">[^]*?<\/header>/, '');
+  assert.doesNotMatch(designBody, /[·—]|Claude Code/);
+
+  const found = solioDiscoverSection('디자인실');
+  assert.match(found, /<a class="row-main" href="#solio\/design">디자인실<\/a><span class="tag">솔리오 · PC 앱 · 회원 무료<\/span>/);
+  assert.match(solioDiscoverSection('사업계획서 정본'), /<a class="row-main" href="#solio\/design">사업계획서 정본<\/a><span class="tag">솔리오 디자인실 · PC 앱<\/span>/);
+  assert.match(solioDiscoverSection('브랜드 키트'), /href="#solio\/design"/);
+  assert.match(solioDiscoverSection('mcp'), /href="#solio\/design"/);
 });
