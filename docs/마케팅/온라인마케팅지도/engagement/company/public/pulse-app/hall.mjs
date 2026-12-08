@@ -1,6 +1,6 @@
 // 복도(2026-11-24, 시안 A 「캐스팅 복도」): 모델이 세로 띠로 늘어서고 가운데 한 명만 넓어져 걷는다.
 // 입장 1쪽과 들어가는 순간이 쓴다. 설계: docs/디자인/PULSE고객앱_다시짓기_20261124/옮기기_설계.md 「복도」.
-// 그림 · 영상은 캐스팅북 빌드가 정본이라 그 주소에서 받는다 — 의뢰서의 「모델이 움직이는 4초」와 같은 규칙(request-flow MODEL_FILM_BASE · MOVING_MODELS).
+// 기존 레거시 호환 12명(MOVING_MODELS)의 세로 벽 그림과 걷는 영상은 캐스팅북 주소에서 받는다(request-flow MODEL_FILM_BASE). 현행 아이돌 16명 · 오리지널 캐릭터 5종 · M03은 앱 내 정본 사진을 쓰며 걷는 영상이 없다.
 // 큰 움직임은 멀미가 나서 손을 올려도 띠를 옮기지 않는다. 4초마다 한 칸, 가운데 한 명만 걷는다.
 // style 속성 글자 없이 CSSOM만 쓴다(CSP style-src 'self').
 import {esc} from './api.mjs';
@@ -15,7 +15,7 @@ const wallOf=id=>`${MODEL_FILM_BASE}img/${id}/wall.webp`,walkOf=id=>`${MODEL_FIL
 const COPIES=3,STEP_MS=4000,HOLD_MS=7000;
 // 터치 화면은 누른 뒤에도 :hover가 남는다 — 손을 올린 멈춤은 마우스가 있는 화면에서만.
 const canHover=()=>typeof matchMedia==='function'&&matchMedia('(hover:hover)').matches;
-// 캐스팅북(wall.json · publish-candidate.cjs)에 세로 벽 그림과 걷는 영상이 실린 모델인지(기존 레거시 방 호환 12명, 현행 아이돌 16명 · 오리지널 캐릭터 5종 · M03은 앱 내 정본 사진).
+// 캐스팅북(wall.json · publish-candidate.cjs)에 세로 벽 그림과 -wall.mp4가 실린 레거시 12명(MOVING_MODELS)만 참. 현행 아이돌 16명 · 오리지널 캐릭터 5종 · M03은 앱 내 정본 사진, 걷는 영상 없음.
 export const inHall=id=>MOVING_MODELS.includes(id)&&!!modelCard(id);
 // 처음 가운데에 설 사람: 대표 걸그룹 OPALIN 리더 윤슬(12-08 3축 개편).
 const FIRST='F08';
@@ -31,7 +31,7 @@ export function hallItems(){
   });
   return out;
 }
-// 방 무대(2판 ①, 11-24 — 설계 docs/디자인/PULSE고객앱_다시짓기_20261124/방_설계.md 「무대」): 모델만 선 띠. 1판 복도에 없는 모델(M03 — 캐스팅북 세로 그림이 없다)은
+// 방 무대(2판 ①, 11-24 — 설계 docs/디자인/PULSE고객앱_다시짓기_20261124/방_설계.md 「무대」): 모델만 선 띠. 1판 복도에 없는 모델(현행 아이돌 16명 · 오리지널 캐릭터 5종 · M03)은
 // 앱에 있는 그 모델의 사진으로 서고 걷는 영상이 없다.
 // 실제 인물을 바탕으로 만든 모델(M03 — SYNK 창업자 본인 기반)은 「AI로 만든 가상 인물이에요」 대신 그 사실을 적는다(작품 세 편 판 후속 11-26).
 const REAL_BASED=new Set(['M03']);
@@ -40,7 +40,7 @@ const modelItem=id=>{const m=modelCard(id);if(!m)return null;const hall=inHall(i
 export const hallModels=ids=>ids.map(modelItem).filter(Boolean);
 const label=item=>item.kind==='model'?t('{name}, {line}',{name:item.name,line:item.line}):t('완성 광고 {title} 보기',{title:item.name});
 const tag=item=>item.kind==='model'?`<span class="sx-hall-tag"><span class="sx-hall-name sx-serif">${esc(item.name)}</span><span class="sx-small">${esc(item.line)}</span></span>`:`<span class="sx-hall-tag"><span class="sx-small">${esc(t('완성 광고'))}</span><span class="sx-hall-name sx-serif">${esc(item.name)}</span></span>`;
-// start: 처음 가운데에 설 사람(없으면 하린). key: 다시 그려도 같은 띠면 옛 노드를 옮겨 끼우는 열쇠(app.mjs render). hold: 자동 넘김 멈춤 단추(저절로 넘기지 않는 무대 복도는 없다).
+// start: 처음 가운데에 설 사람(없으면 윤슬 F08). key: 다시 그려도 같은 띠면 옛 노드를 옮겨 끼우는 열쇠(app.mjs render). hold: 자동 넘김 멈춤 단추(저절로 넘기지 않는 무대 복도는 없다).
 // label: 띠 묶음의 이름(무대의 모델 고르기는 「모델 고르기」).
 export function hallView(items=hallItems(),{start=FIRST,key='',hold=true,label:name=''}={}){
   const n=items.length,first=Math.max(0,items.findIndex(item=>item.id===start));
