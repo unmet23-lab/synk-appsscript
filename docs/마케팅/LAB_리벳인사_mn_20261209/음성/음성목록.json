@@ -1,0 +1,124 @@
+[
+  {
+    "id": "C01_karin_hook",
+    "voice": "Kore",
+    "parts": [
+      {
+        "lang": "mn-MN",
+        "text": "Сайн уу! Бид Ривет! Урам өгөх дөрвөн гоё үг!",
+        "dur": 4.802
+      }
+    ],
+    "gapSec": 0,
+    "speechStart": 0.35,
+    "speechEnd": 5.152,
+    "durSpeech": 4.802,
+    "durTotal": 5.502,
+    "text": "Сайн уу! Бид Ривет! Урам өгөх дөрвөн гоё үг!"
+  },
+  {
+    "id": "C02_rea_cando",
+    "voice": "Aoede",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "할 수 있어!",
+        "dur": 1.642
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Чи чадна аа!",
+        "dur": 1.282
+      }
+    ],
+    "gapSec": 0.25,
+    "speechStart": 0.35,
+    "speechEnd": 3.523,
+    "durSpeech": 3.173,
+    "durTotal": 3.873,
+    "text": "할 수 있어! — Чи чадна аа!"
+  },
+  {
+    "id": "C03_rui_okay",
+    "voice": "Despina",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "괜찮아, 잘 될 거야.",
+        "dur": 2.522
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Зүгээр ээ, бүх юм сайхан болно.",
+        "dur": 2.282
+      }
+    ],
+    "gapSec": 0.25,
+    "speechStart": 0.35,
+    "speechEnd": 5.403,
+    "durSpeech": 5.053,
+    "durTotal": 5.753,
+    "text": "괜찮아, 잘 될 거야. — Зүгээр ээ, бүх юм сайхан болно."
+  },
+  {
+    "id": "C04_boni_fighting",
+    "voice": "Leda",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "오늘도 파이팅!",
+        "dur": 1.962
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Өнөөдөр ч бас амжилт!",
+        "dur": 1.642
+      }
+    ],
+    "gapSec": 0.24,
+    "speechStart": 0.35,
+    "speechEnd": 4.193,
+    "durSpeech": 3.843,
+    "durTotal": 4.543,
+    "text": "오늘도 파이팅! — Өнөөдөр ч бас амжилт!"
+  },
+  {
+    "id": "C05_karin_side",
+    "voice": "Kore",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "네 편이야.",
+        "dur": 1.642
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Би чиний талд шүү.",
+        "dur": 2.082
+      }
+    ],
+    "gapSec": 0.26,
+    "speechStart": 0.35,
+    "speechEnd": 4.333,
+    "durSpeech": 3.983,
+    "durTotal": 4.683,
+    "text": "네 편이야. — Би чиний талд шүү."
+  },
+  {
+    "id": "C06_karin_cta",
+    "voice": "Kore",
+    "parts": [
+      {
+        "lang": "mn-MN",
+        "text": "Өнөөдөр аль үг нь хэрэгтэй вэ? Нэгээс дөрөв хүртэл сэтгэгдэлд бичээрэй!",
+        "dur": 4.12
+      }
+    ],
+    "gapSec": 0,
+    "speechStart": 0.35,
+    "speechEnd": 4.47,
+    "durSpeech": 4.12,
+    "durTotal": 4.82,
+    "text": "Өнөөдөр аль үг нь хэрэгтэй вэ? Нэгээс дөрөв хүртэл сэтгэгдэлд бичээрэй!"
+  }
+]
