@@ -271,7 +271,7 @@ test('정적 파일: 캐릭터 그림 다섯 장이 디스크에 있고, 서버�
   const server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),sw=read('sw.js');
   assert.ok(server.includes("for(const name of ['mongle','solio','nero','yuzu','bito'])files['/pulse-app/assets/casting/ip/'+name+'-studio-169.webp']=['public/pulse-app/assets/casting/ip/'+name+'-studio-169.webp','image/webp'];"));
   assert.ok(sw.includes("for(const name of ['mongle','solio','nero','yuzu','bito'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');"));
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v86-hall-polish-20261208';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v87-orig5-eyes-20261208';/);
   for(const item of ORIGINAL_CHARACTERS)assert.ok(CHAR_FILES.some(file=>item.image.endsWith('/'+file)),item.id);
   const f=await fixture(t);
   for(const file of CHAR_FILES){
