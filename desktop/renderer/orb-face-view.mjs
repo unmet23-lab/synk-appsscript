@@ -35,6 +35,7 @@ import { mountSolioBooks } from './solio-books-view.mjs';
 import { mountPcAudit } from './pc-audit-view.mjs';
 import { mountSolioExport } from './solio-export-view.mjs';
 import { mountSolioMotif } from './solio-motif-view.mjs';
+import { mountSolioChief } from './solio-chief-view.mjs';
 import { THEME_EVENT, DARK_QUERY, applyTheme, readResolvedTheme, toggledTheme } from './solio-theme.mjs';
 import { createCommandPaletteView } from './solio-oneclick-hub-view.mjs';
 import { createOneclickCockpitView } from './solio-oneclick-cockpit-view.mjs';
@@ -731,6 +732,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (disposed || !options.solioMotif) return false;
     if (!mtView) mtView = mountSolioMotif({ doc, api: options.solioMotif, onClose: () => onAction('feedback-closed') });
     return mtView.open();
+  }
+  /* 「솔리오 치프」 창(solio-chief-view.mjs). 여닫는 차례는 모티프 창과 같다. 산출물 방 이동은 컨트롤러가 맡는다 */
+  let chView = null;
+  function openChief() {
+    if (disposed || !options.solioChief) return false;
+    if (!chView) chView = mountSolioChief({ doc, api: options.solioChief, onClose: () => onAction('feedback-closed'), onNavigateFeature: nav => onAction('chief-navigate', nav) });
+    return chView.open();
   }
   /* 「SYNK 서재」 창(solio-books-view.mjs). 여닫는 차례는 피드백 창과 같다 */
   let sbView = null;
@@ -3895,6 +3903,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     closeExport() { exView?.close(); },
     openMotif,
     closeMotif() { mtView?.close(); },
+    openChief,
+    closeChief() { chView?.close(); },
     openBooks,
     closeBooks() { sbView?.close(); },
     /* 워크플로우 방 안 계기판 자리의 높이(솔리오 머리 줄 아래)와 아래 여백(창 아래로 내려간 「다음 일」 줄) */
@@ -3947,6 +3957,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       fbView?.dispose();
       exView?.dispose();
       mtView?.dispose();
+      chView?.dispose();
       sbView?.dispose();
       tourView.dispose();
       wfMapView.dispose();

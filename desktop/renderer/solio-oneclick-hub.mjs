@@ -34,12 +34,12 @@ export const AXIS_TABS = Object.freeze(['oneclick', 'office', 'design', 'custom'
    OFFICE_ROOM_PROGS는 사무실 축 가운데 그 방을 열 수 있는 계정에만 서는 운영 방이다. 화면의 하위 탭 줄과 팔레트가 같은 이름을 쓴다 */
 export const CHECKUP_AXIS_PROGS = Object.freeze(['oneclick', 'pc', 'backup', 'subs', 'workflows']);
 export const OFFICE_ROOM_PROGS = Object.freeze(['office', 'health', 'visits', 'rsi']);
-export const OFFICE_AXIS_PROGS = Object.freeze(['office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi']);
-// 디자인실의 다섯 방(설계 2.2절). 모두 회원이면 열리고 부서나 개발판에 기대지 않는다
+export const OFFICE_AXIS_PROGS = Object.freeze(['office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'chief']);
+// 디자인실의 여섯 방(설계 2.2절). 모두 회원이면 열리고 부서나 개발판에 기대지 않는다
 export const DESIGN_AXIS_PROGS = Object.freeze(['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
 export const SUBNAV_LABEL = Object.freeze({
   oneclick: '점검실 원클릭', pc: '내 PC 진단', backup: '업무 백업', subs: '구독과 정산', workflows: '협업 흐름',
-  'office-oneclick': '사무실 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강',
+  'office-oneclick': '사무실 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강', chief: '솔리오 치프',
   'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
   custom: '커스텀 목록',
 });
@@ -58,6 +58,7 @@ const SUBNAV_KEYWORDS = Object.freeze({
   visits: ['방문자와사이트', '방문자', '사이트', '링크', '생존', 'visits', 'site', 'analytics'],
   health: ['sns', 'sns상태', '계정건강', 'health'],
   rsi: ['시스템건강', '시스템', 'system', 'rsi'],
+  chief: ['솔리오치프', '치프', 'chief', '목표', '요약', '실행'],
   'design-studio': ['디자인스튜디오', '스튜디오', '시안', '화면시안', '랜딩페이지', '웹앱', '슬라이드', 'design', 'studio'],
   'design-canon': ['사업계획서정본', '정본', '기준문서', '사업본질', 'canon'],
   'design-brand': ['브랜드키트', '브랜드', '색', '글꼴', '말투', 'brand', 'kit'],
