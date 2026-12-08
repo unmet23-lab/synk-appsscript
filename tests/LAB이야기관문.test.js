@@ -1047,3 +1047,38 @@ test('12-07 GC6 — 26초 상한(lab-real-runtime)은 LAB 몽골어 오팔린 �
   }
   assert.deepEqual(레벨(관문.storyFindings(편('LAB_오팔린귀테스트입없음_en_20261208', {}, false))), ['확인할 것:lab-real-lipsync'], '실사 입모양 권장은 그대로');
 });
+
+test('12-09 교차 검수 A1·CA1·GA1·CA4 — PULSE실사 경계 판정(피아노아저씨·택시우산·다시우산·drivetime 비오탐) 및 오팔린실사↔PULSE실사 호환·AI표시관문', () => {
+  for (const 이름 of [
+    'LAB_피아노아저씨_mn_20261210',
+    'LAB_택시우산_mn_20261210',
+    'LAB_다시우산을쓴몽글_mn_20261209',
+    'LAB_노아의방주_mn_20261210',
+    'LAB_drivetime_mn_20261210',
+    'LAB_impulse_mn_20261210',
+  ]) {
+    assert.equal(관문.편형식판정(이름, {}), null, `${이름} — 실사로 오탐 금지`);
+  }
+  for (const 이름 of [
+    'LAB_손글씨이름_노아_mn_20261210',
+    'LAB_노아_손글씨이름_mn_20261210',
+    'LAB_시우_몽골이름_mn_20261210',
+  ]) {
+    assert.equal(관문.편형식판정(이름, {}), '손글씨이름', `${이름} — 손글씨이름 우선`);
+  }
+  for (const 이름 of [
+    'LAB_리벳인사_mn_20261209',
+    'LAB_녹틴진짜_mn_20261208',
+    'LAB_윤슬_인사_mn_20261210',
+    'LAB_노아실사_mn_20261210',
+    'LAB_RIVET_intro_mn_20261210',
+    'LAB_PULSE실사_인사_mn_20261210',
+  ]) {
+    assert.equal(관문.편형식판정(이름, {}), 'PULSE실사', `${이름} — PULSE실사 판정`);
+  }
+  assert.equal(관문.같은칸형식인가('PULSE실사', '오팔린실사'), true);
+  assert.equal(관문.같은칸형식인가('PULSE실사', '손글씨이름'), false);
+  const ai = require('../tools/lib/AI표시관문.js');
+  const sig = ai.aiEvidenceItems({ name: 'LAB_신규편_mn_20261210', dir: os.tmpdir(), prep: { 브랜드: 'LAB', 형식: 'PULSE실사', 실사포맷: '현지어인사' } }, []);
+  assert.ok(sig.some((x) => x.kind === 'realistic'), 'PULSE실사 · 실사포맷도 AI표시관문 실사 신호로 잡힌다');
+});

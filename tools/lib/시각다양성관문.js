@@ -22,7 +22,9 @@ const 박자변동문턱 = 0.06;     // 간격 표준편차 / 평균이 이보�
 const 색거리문턱 = 48;         // RGB 유클리드
 const 명도문턱 = 0.08;
 const 비교편수 = 3;
-const 오팔린멤버 = Object.freeze(['윤슬', '세린', '미아', '소이']);
+// 2026-12-09 PULSE 2팀 8명(RIVET · NOCTIN) + 전속 솔로 3인(윤슬 · 노아 · 시우) 체제 개편 — 퇴역 5인(세린 · 미아 · 소이 · 재윤 · 유찬) 제외
+const 현역실사멤버 = Object.freeze(['카린', '레아', '루이', '보니', '태혁', '카일', '제이든', '도하', '윤슬', '노아', '시우']);
+const 오팔린멤버 = 현역실사멤버;
 
 const 코드정렬 = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 function 시각다양성끔(opts = {}) { return Boolean(opts.skipVisualDiversity || opts.skip || process.env.SYNK_시각다양성 === '끔'); }
@@ -44,7 +46,38 @@ function 편날짜(name, prep) {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
 }
 const 브랜드of = (name, prep) => (prep && typeof prep.브랜드 === 'string' && prep.브랜드) || String(name || '').split('_')[0] || '';
-const 오팔린인가 = (name, prep) => (prep && prep.형식 === '오팔린실사') || /^LAB_오팔린/.test(String(name || ''));
+function 실사편인가(name, prep) {
+  try {
+    const { 편형식판정, 실사칸인가 } = require('./LAB이야기관문.js');
+    return 실사칸인가(편형식판정(name, prep || {}));
+  } catch {
+    return Boolean(prep && (prep.형식 === 'PULSE실사' || prep.형식 === '오팔린실사'))
+      || /^LAB_(?:오팔린|리벳|녹틴|(?:윤슬|노아|시우)(?=_|실사|$)|(?:OPALIN|RIVET|NOCTIN|PULSE)(?=_|실사|$))/i.test(String(name || ''));
+  }
+}
+const 오팔린인가 = 실사편인가;
+const 팀정규화 = (s) => {
+  const v = String(s || '').trim();
+  if (/^(?:리벳|RIVET)$/i.test(v)) return 'RIVET';
+  if (/^(?:녹틴|NOCTIN)$/i.test(v)) return 'NOCTIN';
+  return v;
+};
+function 출연표식(name, prep) {
+  const raw = prep && prep.출연멤버;
+  if (typeof raw === 'string' && raw.trim()) return 팀정규화(raw);
+  if (Array.isArray(raw)) {
+    const list = raw.map((x) => 팀정규화(x)).filter(Boolean).sort(코드정렬);
+    if (list.length) return list.join(' · ');
+  }
+  const team = prep && (prep.그룹 || prep.팀);
+  if (typeof team === 'string' && team.trim()) return 팀정규화(team).toUpperCase();
+  const n = String(name || '');
+  if (/^LAB_(?:리벳|RIVET(?=_|실사|$))/i.test(n)) return 'RIVET';
+  if (/^LAB_(?:녹틴|NOCTIN(?=_|실사|$))/i.test(n)) return 'NOCTIN';
+  const solo = n.match(/^LAB_(윤슬|노아|시우)(?=_|실사|$)/);
+  if (solo) return solo[1];
+  return '';
+}
 
 // ── ① 편 내부 단조 ──
 function 칸표단조(text) {
@@ -258,15 +291,15 @@ function visualDiversityFindings(bundle, opts = {}) {
 
   // ②
   try {
-    if (오팔린인가(name, prep)) {
-      const 앞 = 직전편(편목록(마케팅, 'LAB_오팔린'), name, 날짜);
+    if (실사편인가(name, prep)) {
+      const 앞 = 직전편(편목록(마케팅, 'LAB_').filter((x) => 실사편인가(x.name, x.prep)), name, 날짜);
       if (앞) {
-        const 멤 = typeof prep.출연멤버 === 'string' ? prep.출연멤버.trim() : '';
-        const 앞멤 = typeof 앞.prep.출연멤버 === 'string' ? 앞.prep.출연멤버.trim() : '';
-        if (멤 && 멤 === 앞멤) add(LOOK, 'opalin-member-repeat', '준비.json 출연멤버', `직전 오팔린 편(${앞.name})과 같은 멤버(${멤})가 잇달아 나온다 — ${오팔린멤버.filter((m) => m !== 멤).join(' · ')} 중 한 명으로 돌린다`);
-        const 포 = typeof prep.오팔린포맷 === 'string' ? prep.오팔린포맷.trim() : '';
-        const 앞포 = typeof 앞.prep.오팔린포맷 === 'string' ? 앞.prep.오팔린포맷.trim() : '';
-        if (포 && 포 === 앞포) add(LOOK, 'opalin-format-repeat', '준비.json 오팔린포맷', `직전 오팔린 편(${앞.name})과 같은 포맷(${포})이 잇달아 나온다 — TOP 5 중 덜 쓴 포맷으로 돌린다`);
+        const 멤 = 출연표식(name, prep);
+        const 앞멤 = 출연표식(앞.name, 앞.prep);
+        if (멤 && 멤 === 앞멤) add(LOOK, 'opalin-member-repeat', '준비.json 출연멤버', `직전 PULSE 실사 편(${앞.name})과 같은 출연진(${멤})이 잇달아 나온다 — ${현역실사멤버.filter((m) => m !== 멤).join(' · ')} 중 다른 출연진으로 돌린다`);
+        const 포 = typeof (prep.실사포맷 || prep.오팔린포맷) === 'string' ? (prep.실사포맷 || prep.오팔린포맷).trim() : '';
+        const 앞포 = typeof (앞.prep.실사포맷 || 앞.prep.오팔린포맷) === 'string' ? (앞.prep.실사포맷 || 앞.prep.오팔린포맷).trim() : '';
+        if (포 && 포 === 앞포) add(LOOK, 'opalin-format-repeat', '준비.json 실사포맷', `직전 PULSE 실사 편(${앞.name})과 같은 포맷(${포})이 잇달아 나온다 — TOP 5 중 덜 쓴 포맷으로 돌린다`);
       }
     }
   } catch { /* 비차단 */ }
@@ -296,4 +329,4 @@ function visualDiversityFindings(bundle, opts = {}) {
   return out.filter((f) => f.level !== '고칠 것');
 }
 
-module.exports = { visualDiversityFindings, 시각다양성끔, 기획경로, 표지찾기, 칸표단조, 박자단조, 직전편, 편목록, 편날짜, PNG대표색, SVG대표색, 기본색재기, 오팔린멤버 };
+module.exports = { visualDiversityFindings, 시각다양성끔, 기획경로, 표지찾기, 칸표단조, 박자단조, 직전편, 편목록, 편날짜, PNG대표색, SVG대표색, 기본색재기, 현역실사멤버, 오팔린멤버 };

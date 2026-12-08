@@ -988,3 +988,14 @@ test('Fable 설계 검토 #5 · GB11 — 편틀 · 은행 폴더(LAB_오팔린�
   const r = p.모으기();
   assert.ok(!JSON.stringify(r).includes('LAB_오팔린틀'), '수집 결과 어디에도 편틀 폴더가 없다');
 });
+
+test('12-09 교차 검수 A3·CA2·GA6·r2(GA3·CA3·CA4) — 경계 없는 2음절 및 비실사 형식 차단, 돌림.형식·중간 고유명사·null 방어', () => {
+  assert.equal(환류.오팔린학습편인가('LAB_택시우산_20261210', { 형식: '이야기' }), false);
+  assert.equal(환류.오팔린학습편인가('LAB_피아노아저씨_20261210', {}), false);
+  assert.equal(환류.오팔린학습편인가('LAB_리벳인사_mn_20261209', { 형식: '이야기' }), false);
+  assert.equal(환류.오팔린학습편인가('LAB_실사긴편_mn_20261211', { 돌림: { 형식: 'PULSE실사' } }), true);
+  assert.equal(환류.오팔린학습편인가('LAB_리벳인사_mn_20261209', null), true);
+  assert.equal(환류.오팔린학습편인가('LAB_인사_NOCTIN_mn_20261210', {}), true);
+  assert.equal(환류.오팔린학습편인가('LAB_첫인사_오팔린_mn_20261205', {}), true);
+  assert.equal(환류.오팔린학습편인가('LAB_PULSE실사_인사_mn_20261210', {}), true);
+});

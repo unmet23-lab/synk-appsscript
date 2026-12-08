@@ -1733,11 +1733,11 @@ test('제외채널 · 제외어(12-07) — 설정 검사가 꼴을 보고, 없�
   assert.ok(틀림.오류.some(e => /제외어\[0\]/.test(e)));
 });
 
-test('lab-mn 오팔린 실사 시드(12-07) — 유튜브 다섯 · 틱톡 다섯이 「갈래」 오팔린실사로 들어 있다', () => {
+test('lab-mn PULSE 실사 시드(12-09 개편) — 유튜브 다섯 · 틱톡 다섯이 「갈래」 PULSE실사로 들어 있다', () => {
   const raw = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'tools', '수요스캔', '설정', '수요_lab-mn.json'), 'utf8'));
-  const 유 = raw.유튜브.filter(c => c.갈래 === '오팔린실사').map(c => c.핸들.toLowerCase()).sort();
+  const 유 = raw.유튜브.filter(c => c.갈래 === 'PULSE실사').map(c => c.핸들.toLowerCase()).sort();
   assert.deepEqual(유, ['@danakxx', '@harukoreanofficial', '@hayanleekr', '@koreanfriendhailey', '@ma3lois']);
-  const 틱 = raw.틱톡.filter(c => c.갈래 === '오팔린실사').map(c => c.핸들).sort();
+  const 틱 = raw.틱톡.filter(c => c.갈래 === 'PULSE실사').map(c => c.핸들).sort();
   assert.deepEqual(틱, ['cake.learnkorean', 'korean_hamin', 'koreanhoon_', 'kunkorean', 'tomikorean']);
 });
 
@@ -1794,8 +1794,8 @@ test('시드 「갈래」(교차 검수 GB13 · CB6) — 설정 검사가 유튜
   assert.equal('갈래' in 꼴.설정.틱톡[1], false);
   assert.ok(판정.설정검사({ ...기본설정(), 유튜브: [{ id: 'UC' + 'a'.repeat(22), 갈래: 3 }] }).오류.some(e => /갈래는 글자/.test(e)));
   const 실제 = 스캔.설정읽기('lab-mn').설정;
-  assert.equal(실제.유튜브.filter(c => c.갈래 === '오팔린실사').length, 5);
-  assert.equal(실제.틱톡.filter(c => c.갈래 === '오팔린실사').length, 5);
+  assert.equal(실제.유튜브.filter(c => c.갈래 === 'PULSE실사').length, 5);
+  assert.equal(실제.틱톡.filter(c => c.갈래 === 'PULSE실사').length, 5);
 
   const fs = require('node:fs');
   const os = require('node:os');

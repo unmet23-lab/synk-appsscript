@@ -382,8 +382,8 @@ function 실사편인가(입력) {
     if (코믹컨셉꼴.test(String(준비.컨셉 ?? ''))) return false;
   }
   if (컷표 && 코믹컨셉꼴.test(컨셉이름(컷표))) return false;
-  if (준비들.some(준비 => 형식들(준비).includes('오팔린실사') || 준비.실사 === true)) return true;
-  if (/(^|_)PULSE_|^PULSE|오팔린|OPALIN/i.test(path.basename(폴더))) return true;
+  if (준비들.some(준비 => 형식들(준비).some(x => x === 'PULSE실사' || x === '오팔린실사') || 준비.실사 === true)) return true;
+  if (/(?:^|_)PULSE_|^PULSE(?=_|실사|$)|(?:^|_)(?:OPALIN|RIVET|NOCTIN|PULSE)(?=_|실사|$)|오팔린|리벳|녹틴|^LAB_(?:윤슬|노아|시우)(?=_|실사|$)/i.test(path.basename(폴더))) return true;
   return fs.existsSync(path.join(폴더, '컷표.json'));
 }
 

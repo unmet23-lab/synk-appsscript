@@ -47,9 +47,9 @@ const DEFAULTS = Object.freeze({ followHours: 24, checkTime: '14:00', checkZone:
 const HOUR = 3600000;
 // 칸 · 원본 형식. 13:00 이야기 · 21:00 노래(11-10 밤 유호님 — 퀴즈 대신). 「퀴즈」는 만들어 둔 예비 원본 때문에 남긴다.
 const FORMATS = Object.freeze(['이야기', '노래', '퀴즈']);
-// 돌림에 들지 않는 칸 형식(12-07 유호님 확정 몽골 하루 3편 B안 — 09:00 손글씨이름 · 14:00 오팔린실사). 그 칸은 몽골 계정이 직접 만든 편만
+// 돌림에 들지 않는 칸 형식(몽골 하루 3편 B안 — 09:00 손글씨이름 · 14:00 PULSE실사, 레거시 오팔린실사 호환). 그 칸은 몽골 계정이 직접 만든 편만
 // 채우고 나라별 계정에 돌리지 않으므로, 셈(plan)은 이 칸을 빈 칸으로도 세지 않는다(「손글씨이름 원본 없음」이 빈 칸 까닭에 쌓이지 않게).
-const OWN_FORMATS = Object.freeze(['손글씨이름', '오팔린실사']);
+const OWN_FORMATS = Object.freeze(['손글씨이름', 'PULSE실사', '오팔린실사']);
 
 // 같은 언어 묶음 열쇠 — 원장 languageGroup(판은 필리핀어여도 채널 이름이 영어라 영어 묶음과 함께 보는 계정처럼), 없으면 language.
 const groupOf = (a) => (a && (a.group || a.languageGroup || a.language)) || null;

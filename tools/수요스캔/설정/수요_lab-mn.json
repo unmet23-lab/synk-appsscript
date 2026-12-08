@@ -40,11 +40,11 @@
     { "id": "UCxjk7Obtx8zJ4hyzBxF1Jaw", "이름": "Korean Up", "핸들": "@koreanupfo" },
     { "id": "UCq23_i1i6mNnW9i9hbtoO4A", "이름": "JiJiNaraa", "핸들": "@Jijinaraa" },
     { "id": "UCS6UJPJt2tnAyKc-ymWkrkw", "이름": "하루한국어 · Haru Korean", "핸들": "@LeeDevlog81" },
-    { "id": "UCqVe8Q2B0TV_WmWB6c1Rczg", "이름": "Hayan Lee", "핸들": "@hayanleekr", "갈래": "오팔린실사" },
-    { "id": "UCMOXGS8IdhGd77_iNRi_dRQ", "이름": "Dana Kim", "핸들": "@danakxx", "갈래": "오팔린실사" },
-    { "id": "UCw09OUOiah0tCa7Zb7YkIaw", "이름": "Haru Korean", "핸들": "@harukoreanofficial", "갈래": "오팔린실사" },
-    { "id": "UCIUxVMfxb4c4TfSGgMXJTFw", "이름": "Hailey _Your Korean Friend", "핸들": "@koreanfriendhailey", "갈래": "오팔린실사" },
-    { "id": "UCTfsDjgNUtGdFLRCKraLbwQ", "이름": "مع Lois", "핸들": "@ma3lois", "갈래": "오팔린실사" },
+    { "id": "UCqVe8Q2B0TV_WmWB6c1Rczg", "이름": "Hayan Lee", "핸들": "@hayanleekr", "갈래": "PULSE실사" },
+    { "id": "UCMOXGS8IdhGd77_iNRi_dRQ", "이름": "Dana Kim", "핸들": "@danakxx", "갈래": "PULSE실사" },
+    { "id": "UCw09OUOiah0tCa7Zb7YkIaw", "이름": "Haru Korean", "핸들": "@harukoreanofficial", "갈래": "PULSE실사" },
+    { "id": "UCIUxVMfxb4c4TfSGgMXJTFw", "이름": "Hailey _Your Korean Friend", "핸들": "@koreanfriendhailey", "갈래": "PULSE실사" },
+    { "id": "UCTfsDjgNUtGdFLRCKraLbwQ", "이름": "مع Lois", "핸들": "@ma3lois", "갈래": "PULSE실사" },
     { "id": "UCmZplYKuNHLPng4iL2AbLLg", "이름": "SYNK LAB Mongolia | Хөгжилтэй солонгос хэл", "핸들": "@synkkorean", "우리": true }
   ],
   "검색": {
@@ -104,11 +104,11 @@
     "회차당": 6
   },
   "틱톡": [
-    { "핸들": "koreanhoon_", "갈래": "오팔린실사" },
-    { "핸들": "kunkorean", "갈래": "오팔린실사" },
-    { "핸들": "tomikorean", "갈래": "오팔린실사" },
-    { "핸들": "cake.learnkorean", "갈래": "오팔린실사" },
-    { "핸들": "korean_hamin", "갈래": "오팔린실사" },
+    { "핸들": "koreanhoon_", "갈래": "PULSE실사" },
+    { "핸들": "kunkorean", "갈래": "PULSE실사" },
+    { "핸들": "tomikorean", "갈래": "PULSE실사" },
+    { "핸들": "cake.learnkorean", "갈래": "PULSE실사" },
+    { "핸들": "korean_hamin", "갈래": "PULSE실사" },
     { "핸들": "idoclass_" },
     { "핸들": "topikcenter" },
     { "핸들": "ennepisode" },

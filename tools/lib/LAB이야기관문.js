@@ -323,6 +323,10 @@ function 기획읽기(text) {
 // 몽골 LAB 편: 준비.json 「계정」 또는 「판」 계정이 몽골 네 계정 가운데 하나, 계정 글이 없으면 폴더 이름에 _mn_이 있을 때.
 const 몽골계정 = Object.freeze(['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube']);
 const 별칸이름식 = /몽골이름|손글씨이름|오팔린/;
+const 현역실사이름식 = /^LAB_(?:리벳|녹틴|(?:윤슬|노아|시우)(?=_|실사|$)|(?:RIVET|NOCTIN|PULSE)(?=_|실사|$))/i;
+const 실사칸형식들 = Object.freeze(['PULSE실사', '오팔린실사']);
+const 실사칸인가 = (f) => 실사칸형식들.includes(f);
+const 같은칸형식인가 = (a, b) => a === b || (실사칸인가(a) && 실사칸인가(b));
 function 계정들of(prep) {
   const out = [];
   const 더 = (v) => { if (typeof v === 'string' && v.trim()) out.push(v.trim()); };
@@ -337,7 +341,7 @@ function 계정들of(prep) {
 // ① 준비.json 「형식」 · 「포맷」 · 「돌림」.형식 가운데 아는 칸 형식에 드는 첫 값(「포맷: 현지어인사」 같은 오팔린 세부 포맷 · 모르는 값은 건너뛴다).
 // ② 없을 때만 폴더 이름 — LAB_오팔린 · LAB_OPALIN은 계정이 아직 없어도 오팔린실사(비몽골 계정만 적힌 편은 제외, 영상기준.js와 같음),
 //    몽골 편(계정 또는 계정이 없으면 _mn_)의 손글씨이름 · 몽골이름 · 오팔린, 그 밖은 노래 · 퀴즈 폴더 이름.
-const 칸형식들 = Object.freeze(['이야기', '노래', '퀴즈', '손글씨이름', '오팔린실사', '한줄']);
+const 칸형식들 = Object.freeze(['이야기', '노래', '퀴즈', '손글씨이름', 'PULSE실사', '오팔린실사', '한줄']);
 function 편형식판정(name, prep = {}) {
   for (const v of [prep?.형식, prep?.포맷, prep?.돌림?.형식]) {
     const f = typeof v === 'string' ? v.trim() : '';
@@ -346,16 +350,18 @@ function 편형식판정(name, prep = {}) {
   const n = path.basename(String(name || ''));
   const 계정들 = 계정들of(prep);
   const 몽골편 = 계정들.length ? 계정들.some((k) => 몽골계정.includes(k)) : /_mn_/.test(`${n}_`);
+  if (몽골편 && /몽골이름|손글씨이름/.test(n)) return '손글씨이름';
+  if (현역실사이름식.test(n) && (!계정들.length || 몽골편)) return 'PULSE실사';
   if (/^LAB_(?:오팔린|OPALIN)/i.test(n) && (!계정들.length || 몽골편)) return '오팔린실사';
   if (몽골편 && 별칸이름식.test(n)) return /오팔린/.test(n) ? '오팔린실사' : '손글씨이름';
   const m = /_(노래|퀴즈)_/.exec(`_${n.replace(/^LAB_/, '')}`);
   if (m) return m[1];
   return null;
 }
-// 별칸(돌림 밖 몽골 B안 칸) 형식 — 손글씨이름 · 오팔린실사만, 그 밖은 null
+// 별칸(돌림 밖 몽골 B안 칸) 형식 — 손글씨이름 · PULSE실사(레거시 오팔린실사 호환)만, 그 밖은 null
 const 별칸형식 = (name, prep) => {
   const f = 편형식판정(name, prep);
-  return f === '손글씨이름' || f === '오팔린실사' ? f : null;
+  return f === '손글씨이름' || 실사칸인가(f) ? f : null;
 };
 
 /** 이 편이 대상인가 → { 대상, 까닭 }
@@ -373,7 +379,7 @@ function 대상(bundle, { 강제 = false } = {}) {
     if (!d || d < STORY_FROM) return { 대상: false, 까닭: `편 폴더 날짜가 ${STORY_FROM} 앞이거나 없다(새 원본만 — 옛 편은 --강제로 진단)` };
   }
   if (형식 === '손글씨이름') return { 대상: false, 까닭: '손글씨이름 편(몽골 09:00 칸)은 펠트 몽글 이야기 짜임을 보지 않는다' };
-  if (형식 === '오팔린실사') return { 대상: true, 형식: '오팔린실사' };
+  if (실사칸인가(형식)) return { 대상: true, 형식 };
   return { 대상: true };
 }
 
@@ -614,7 +620,7 @@ function storyFindings(bundle, opts = {}) {
   try {
     const 판 = 대상(bundle, opts);
     if (!판.대상) return [];
-    if (판.형식 === '오팔린실사') return 실사판정(bundle);
+    if (실사칸인가(판.형식)) return 실사판정(bundle);
     let text;
     try { text = fs.readFileSync(path.join(bundle.dir, '기획.md'), 'utf8').replace(/^﻿/, ''); } catch {
       const why = 까닭of(bundle.prep || {}, 'lab-story-plan');
@@ -649,4 +655,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { storyFindings, 판정, 실사판정, 별칸형식, 편형식판정, 칸형식들, 기획읽기, 칸들, 크기들, 대상, main, STORY_FROM, RUNTIME_WARN_FROM, MAX_TARGET_SEC, BEATS, SLOW_CUT, SLOW_HOOK, ESCALATION_MARKS, SFX_OK };
+module.exports = { storyFindings, 판정, 실사판정, 별칸형식, 편형식판정, 칸형식들, 실사칸형식들, 실사칸인가, 같은칸형식인가, 기획읽기, 칸들, 크기들, 대상, main, STORY_FROM, RUNTIME_WARN_FROM, MAX_TARGET_SEC, BEATS, SLOW_CUT, SLOW_HOOK, ESCALATION_MARKS, SFX_OK };

@@ -494,21 +494,22 @@ function aiEvidenceItems(bundle, { voiceList, plates } = {}) {
     : { ...prep, 판: plates.map((p) => ({ 계정: p?.account })) };
   const labFmt = isLab && !isTemplate ? 편형식판정(name, prepForFmt) : null;
   const rawFmt = String(prep.형식 || prep.포맷 || '').trim();
-  const explicitNonRealisticLab = isLab && labFmt !== null && labFmt !== '오팔린실사'
+  const isRealFmt = (f) => f === 'PULSE실사' || f === '오팔린실사';
+  const explicitNonRealisticLab = isLab && labFmt !== null && !isRealFmt(labFmt)
     && prep.실사 !== true && prep.realisticSynthetic !== true;
 
   const out = [];
   const realistic = !isTemplate && (
-    labFmt === '오팔린실사'
-    || rawFmt === '오팔린실사'
+    isRealFmt(labFmt)
+    || isRealFmt(rawFmt)
     || rawFmt === '실사'
     || prep.실사 === true
     || prep.realisticSynthetic === true
     || isPulse
-    || (!explicitNonRealisticLab && (Boolean(String(prep.오팔린포맷 || '').trim()) || Boolean(String(prep.출연멤버 || '').trim())))
+    || (!explicitNonRealisticLab && (Boolean(String(prep.실사포맷 || prep.오팔린포맷 || '').trim()) || Boolean(String(prep.출연멤버 || '').trim())))
   );
   if (realistic) {
-    out.push({ kind: 'realistic', label: '실사 AI 인물(오팔린·PULSE)', hard: prep.realisticSynthetic === true });
+    out.push({ kind: 'realistic', label: '실사 AI 인물(PULSE)', hard: prep.realisticSynthetic === true });
   }
   const explicitFlags = [];
   if (prep.AI생성 === true) explicitFlags.push('AI생성');

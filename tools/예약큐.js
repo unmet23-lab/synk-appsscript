@@ -764,8 +764,8 @@ function gapsOf(line, range) {
     const kinds = [...new Set(notDone.map(([, s]) => s))];
     const whole = notDone.length === live.length && kinds.length === 1;
     // 하루 두 칸이 열린 날 통째로 비면 칸마다 한 편이 필요하다는 것을 함께 적는다(「만든 편 없음(12:00 · 21:00 칸마다 한 편)」)
-    // 몽골 하루 3편 B안(12-07)의 앞 두 칸(손글씨이름 · 오팔린실사)은 이른 칸이라 이야기보다 앞에 적는다 — 나머지 순서는 그대로
-    const order = (x) => (x === '손글씨이름' ? -2 : x === '오팔린실사' ? -1 : x === '이야기' ? 0 : x === '퀴즈' ? 1 : 2);
+    // 몽골 하루 3편 B안의 앞 두 칸(손글씨이름 · PULSE실사, 레거시 오팔린실사 호환)은 이른 칸이라 이야기보다 앞에 적는다 — 나머지 순서는 그대로
+    const order = (x) => (x === '손글씨이름' ? -2 : (x === 'PULSE실사' || x === '오팔린실사') ? -1 : x === '이야기' ? 0 : x === '퀴즈' ? 1 : 2);
     // 칸 이름은 그날 시간표로(timesByDay — 12-07 GC7), 없으면 지금 시간표 이름
     const names = line.timesByDay?.[d] || line.times;
     const times = [...new Set(live.map(([k]) => names?.[k]).filter(Boolean))].sort((x, y) => order(x) - order(y) || x.localeCompare(y));

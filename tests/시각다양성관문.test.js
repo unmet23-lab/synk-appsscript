@@ -81,6 +81,41 @@ test('㉘ ② 오팔린실사 편이 직전 오팔린 편과 같은 멤버 · �
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('㉘ ②-2 PULSE실사(12-09 2팀 8명+솔로 3인 개편) — 퇴역 5인(세린·미아·소이·재윤·유찬)은 추천 목록에서 제외되고 리벳·녹틴·솔로 편이 이어져 연속을 잡는다', () => {
+  for (const 퇴역 of ['세린', '미아', '소이', '재윤', '유찬']) {
+    assert.equal(관문.현역실사멤버.includes(퇴역), false, `퇴역 모델 ${퇴역} 제외`);
+  }
+  assert.equal(관문.현역실사멤버.length, 11);
+  const root = 마케팅();
+  try {
+    편(root, 'LAB_리벳인사_mn_20261209', { prep: { 브랜드: 'LAB', 형식: 'PULSE실사', 슬롯: '2026-12-11', 출연멤버: '카린', 실사포맷: '현지어인사' } });
+    const 같음 = 편(root, 'LAB_리벳대박_mn_20261210', { prep: { 브랜드: 'LAB', 형식: 'PULSE실사', 슬롯: '2026-12-12', 출연멤버: '카린', 실사포맷: '현지어인사' } });
+    const r = 관문.visualDiversityFindings(같음, { 마케팅폴더: root });
+    assert.deepEqual(codes(r).sort(), ['확인할 것:opalin-format-repeat', '확인할 것:opalin-member-repeat']);
+    const memMsg = r.find((f) => f.code === 'opalin-member-repeat').message;
+    assert.ok(!/세린|미아|소이|재윤|유찬/.test(memMsg), `퇴역자 추천 금지: ${memMsg}`);
+    assert.ok(memMsg.includes('태혁') && memMsg.includes('윤슬'), `현역 추천 포함: ${memMsg}`);
+    // GA5: 포맷: PULSE실사도 공통 편형식판정으로 실사 인식
+    const fmtOnly = 편(root, 'LAB_인사이어가기_mn_20261211', { prep: { 브랜드: 'LAB', 포맷: 'PULSE실사', 슬롯: '2026-12-13', 출연멤버: '카린', 실사포맷: '현지어인사' } });
+    assert.deepEqual(codes(관문.visualDiversityFindings(fmtOnly, { 마케팅폴더: root })).sort(), ['확인할 것:opalin-format-repeat', '확인할 것:opalin-member-repeat']);
+    // GA3: 출연멤버 미기재 팀 편(LAB_녹틴인사 → LAB_녹틴진짜)도 팀 연속 감지
+    편(root, 'LAB_녹틴인사_mn_20261208', { prep: { 브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-09' } });
+    const noctin2 = 편(root, 'LAB_녹틴진짜_mn_20261208', { prep: { 브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-10' } });
+    assert.ok(codes(관문.visualDiversityFindings(noctin2, { 마케팅폴더: root })).includes('확인할 것:opalin-member-repeat'), '출연멤버 미기재 팀 연속 감지');
+    // r2 A1·GA2: 명시적 비실사(형식: '이야기')인 LAB_OPALIN_한글이야기 편은 실사로 뒤집지 않는다
+    편(root, 'LAB_OPALIN_한글이야기_mn_20261208', { prep: { 브랜드: 'LAB', 형식: '이야기', 슬롯: '2026-12-14', 출연멤버: '윤슬' } });
+    const afterStory = 편(root, 'LAB_리벳후속_mn_20261214', { prep: { 브랜드: 'LAB', 형식: 'PULSE실사', 슬롯: '2026-12-15', 출연멤버: '카린', 실사포맷: '현지어인사' } });
+    assert.deepEqual(codes(관문.visualDiversityFindings(afterStory, { 마케팅폴더: root })).sort(), ['확인할 것:opalin-format-repeat', '확인할 것:opalin-member-repeat']);
+    // r2 A2: 팀명 한글('리벳')과 폴더명 추론('RIVET')이 같은 팀으로 정규화된다
+    const r3 = 마케팅();
+    try {
+      편(r3, 'LAB_리벳인사_mn_20261209', { prep: { 브랜드: 'LAB', 형식: 'PULSE실사', 슬롯: '2026-12-11' } });
+      const teamKo = 편(r3, 'LAB_인사2_mn_20261212', { prep: { 브랜드: 'LAB', 형식: 'PULSE실사', 슬롯: '2026-12-12', 팀: '리벳' } });
+      assert.ok(codes(관문.visualDiversityFindings(teamKo, { 마케팅폴더: r3 })).includes('확인할 것:opalin-member-repeat'));
+    } finally { fs.rmSync(r3, { recursive: true, force: true }); }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('㉘ ③ 표지 대표색이 같은 브랜드 직전 3편과 모두 가까우면 기록 visual-diversity-palette(SVG · PNG · 주입)', () => {
   const root = 마케팅();
   try {

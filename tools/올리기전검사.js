@@ -1225,7 +1225,7 @@ function samePlatformFindings(plates, { apartHours = APART_HOURS, sameLanguageHo
 function slotTimeFindings(bundle, plates, { posted = null } = {}) {
   const out = [];
   if (bundle.prep?.브랜드 !== 'LAB') return out;
-  const { 편형식판정 } = require('./lib/LAB이야기관문.js');
+  const { 편형식판정, 같은칸형식인가 } = require('./lib/LAB이야기관문.js');
   const 편형식 = 편형식판정(bundle.name || path.basename(String(bundle.dir || '')), bundle.prep || {}) || '';
   for (const p of plates) {
     const a = bundle.accounts?.[p.account];
@@ -1241,9 +1241,9 @@ function slotTimeFindings(bundle, plates, { posted = null } = {}) {
     const off = Math.abs(T.zonedMs(day, 칸.time, T.tzOf(a)) - at) / 60000;
     if (off > 30) out.push({ level: LOOK, code: 'slot-time', where: p.account, message: `판 시각이 ${실제}(${T.tzOf(a)})인데 세어지는 칸은 ${세는칸}이고 그날 칸은 ${T.allSlots(a, day).map((s) => `${s.time}${s.format ? ` ${s.format}` : ''}`).join(' · ')}다 — 아직 안 건 판이면 칸 시각으로 맞춘다(이미 예약한 판은 옮기지 않는다)` });
     const 칸형식 = 칸.format || '';
-    if (편형식 && 칸형식 && 칸형식 !== 편형식 && (OWN_FORMATS.includes(칸형식) || OWN_FORMATS.includes(편형식))) {
-      const 같은칸 = T.slotsOn(a, day).find((s) => s.format === 편형식);
-      out.push({ level: FIX, code: 'slot-format-mismatch', where: p.account, message: `이 편은 ${편형식} 편인데 판 시각(${실제}, ${T.tzOf(a)})은 ${세는칸} ${칸형식} 칸이다 — ${같은칸 ? `${편형식} 칸(현지 ${같은칸.time})으로 「시각」을 옮긴다` : `그날 ${편형식} 칸이 없다 — 칸이 열린 날로 옮긴다`}(아침 · 낮 칸 형식이 맞바뀌지 않게)` });
+    if (편형식 && 칸형식 && !같은칸형식인가(칸형식, 편형식) && (OWN_FORMATS.includes(칸형식) || OWN_FORMATS.includes(편형식))) {
+      const 같은칸 = T.slotsOn(a, day).find((s) => 같은칸형식인가(s.format, 편형식));
+      out.push({ level: FIX, code: 'slot-format-mismatch', where: p.account, message: `이 편은 ${편형식} 편인데 판 시각(${실제}, ${T.tzOf(a)})은 ${세는칸} ${칸형식} 칸이다 — ${같은칸 ? `${같은칸.format} 칸(현지 ${같은칸.time})으로 「시각」을 옮긴다` : `그날 ${편형식} 칸이 없다 — 칸이 열린 날로 옮긴다`}(아침 · 낮 칸 형식이 맞바뀌지 않게)` });
     }
   }
   return out;

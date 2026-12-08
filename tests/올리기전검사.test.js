@@ -2136,3 +2136,29 @@ test('프레임 끊김 — 「프레임끊김판단」 까닭이 있으면 요�
   assert.match(f.message, / 외 1곳/);
   assert.match(검사.stutterSummary(r, f), /확인할 것$/, '파일 요약도 확인할 것으로 일치한다(GPT P2-1)');
 });
+
+test('12-09 교차 검수 GA1·CA4 — PULSE실사 칸과 레거시 오팔린실사 편 호환 및 이야기 편(다시우산) 21시 칸 오탐 방지', () => {
+  const accounts = {
+    'lab-instagram': {
+      brand: 'LAB', platform: 'instagram', timeZone: 'Asia/Ulaanbaatar',
+      dailyTimes: ['08:00', '13:00', '20:00'],
+      dailyFormats: ['손글씨이름', 'PULSE실사', '이야기'],
+      dailyFormatsFrom: { 손글씨이름: '2026-12-08', PULSE실사: '2026-12-08' },
+    },
+  };
+  const okLegacy = 검사.slotTimeFindings(
+    { name: 'LAB_리벳인사_mn_20261209', prep: { 브랜드: 'LAB', 형식: '오팔린실사' }, accounts },
+    [{ account: 'lab-instagram', time: '2026-12-11T14:00:00+09:00', raw: {} }],
+  );
+  assert.deepEqual(okLegacy.filter((f) => f.code === 'slot-format-mismatch'), [], '레거시 오팔린실사 편이 PULSE실사 14시 칸에서 통과한다');
+  const badSwap = 검사.slotTimeFindings(
+    { name: 'LAB_리벳인사_mn_20261209', prep: { 브랜드: 'LAB', 형식: 'PULSE실사' }, accounts },
+    [{ account: 'lab-instagram', time: '2026-12-11T09:00:00+09:00', raw: {} }],
+  );
+  assert.equal(badSwap.filter((f) => f.code === 'slot-format-mismatch').length, 1, 'PULSE실사 편을 손글씨이름 09시 칸에 걸면 차단');
+  const storyOk = 검사.slotTimeFindings(
+    { name: 'LAB_다시우산을쓴몽글_mn_20261209', prep: { 브랜드: 'LAB' }, accounts },
+    [{ account: 'lab-instagram', time: '2026-12-11T21:00:00+09:00', raw: {} }],
+  );
+  assert.deepEqual(storyOk.filter((f) => f.code === 'slot-format-mismatch'), [], '다시우산(시우 부분 문자열) 이야기 편이 21시 칸에서 막히지 않는다');
+});
