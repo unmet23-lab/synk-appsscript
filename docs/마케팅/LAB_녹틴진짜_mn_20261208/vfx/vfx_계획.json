@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "mode": "ai-direct",
+  "title": "NOCTIN_JINJJA_MN — After Effects 2027 AI 직결 32bpc 마감 + 정본 벡터 로고 엔드카드",
+  "comp": {
+    "name": "NOCTIN_JINJJA_MN",
+    "width": 1080,
+    "height": 1920,
+    "fps": 24,
+    "bgColor": [
+      0.03,
+      0.04,
+      0.07
+    ]
+  },
+  "clips": [
+    {
+      "id": "MAIN",
+      "file": "../remotion/out/assembled_raw.mp4",
+      "inSec": 0,
+      "durationSec": 22.041667
+    }
+  ],
+  "background": null,
+  "texts": [],
+  "endcard": {
+    "file": "../에셋/noctin_endcard.svg",
+    "startSec": 18.74,
+    "fadeInSec": 0.45,
+    "scalePct": 100,
+    "threeD": false,
+    "collapseTransformation": true,
+    "glow": {
+      "threshold": 84,
+      "radius": 9,
+      "intensity": 0.06
+    }
+  },
+  "effects": {
+    "glow": {
+      "enabled": true,
+      "threshold": 95,
+      "radius": 14,
+      "intensity": 0.04
+    },
+    "vignette": {
+      "enabled": true,
+      "amount": 0.09,
+      "featherPx": 460
+    }
+  },
+  "output": {
+    "file": "NOCTIN_JINJJA_AE.mov",
+    "renderSettingsTemplate": "Best Settings",
+    "outputModuleTemplate": "High Quality"
+  }
+}
