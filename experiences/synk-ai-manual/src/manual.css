@@ -384,4 +384,9 @@ ol,ul{list-style:none;padding:0}
   .mn-labsavedat{grid-area:t}
   .mn-labsavedact{grid-area:a}
 }
+/* 스타터 킷 아래 솔리오 독자 특전 안내(12-09)와 웹북 문턱 앞 구매처 줄(channels.json 스위치가 켜졌을 때만 생긴다) */
+.mn-solio-tip{margin:clamp(14px,1.6vw,20px) 0 clamp(20px,2.2vw,30px);padding:16px 18px;border-radius:14px;background:var(--box)}
+.mn-solio-tip p{margin:0 0 8px;font:600 15px/1.6 var(--sans);color:var(--sub)}
+.mn-buy{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-top:14px}
+.mn-buy-lbl{font:700 14px/1.5 var(--sans);color:var(--sub)}
 /*/FULL*/

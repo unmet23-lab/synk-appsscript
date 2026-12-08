@@ -85,6 +85,13 @@ let patch = null, book = null, kit = null, zipFile = null;
 patch = readJSON(path.join(DATA, 'patchnotes.json'), '패치노트');
 const pErr = api.validatePatchnotes(patch);
 if (pErr.length) fail('패치노트 꼴:\n  ' + pErr.join('\n  '));
+// 판매처 심사 결과 원장(src/data/channels.json, 시험 자료 빌드도 이 정본을 본다). 꼴이 틀리면 두 판 모두 멈춘다.
+//   웹북 문턱 앞 구매처 링크는 webbookBuyLinksOpen이 true이고 사전예약 판이 아닐 때만, 판매 중(approved)인 한국어 판만 싣는다.
+// SYNK_CHANNELS_FILE=<파일>: 그 원장으로 짓는다(시험용, qa/채널점검.mjs와 같은 이름).
+const channels = readJSON(process.env.SYNK_CHANNELS_FILE ? path.resolve(process.env.SYNK_CHANNELS_FILE) : path.join(SRC, 'data', 'channels.json'), '판매처 원장');
+const chErr = api.validateChannels(channels);
+if (chErr.length) fail('판매처 원장 꼴:\n  ' + chErr.join('\n  '));
+const buyChannels = !PRE && channels.webbookBuyLinksOpen === true ? api.approvedChannels(channels, 'ko', { externalOnly: true }) : [];
 if (!PRE) {
   book = readJSON(path.join(DATA, 'book.json'), '책 본문(스위치 · 점검표 · 킷 안내)');
   const bErr = api.validateBook(book);
@@ -163,6 +170,16 @@ if (PRE) {
   const conf = { form: Object.fromEntries(['action', 'email', 'type', 'body', 'consent', 'typeValue', 'consentValue'].map(k => [k, C.FORM[k]])), marker: C.PRE_FORM.marker, consentLine: C.PRE_FORM.consentLine, T: C.PRE_FORM.T };
   html = html.replace('<!--BUILD:PRECONF-->', () => `<script type="application/json" id="pre-config">${api.jsonForScript(conf)}</script>`);
 }
+if (!PRE) {
+  // 구매처 링크 자리. 스위치가 꺼져 있거나 판매 중인 한국어 판이 없으면 비운다(주소는 validateChannels가 https://만 통과시킨다).
+  if (!html.includes('<!--BUILD:BUY-->')) fail('index.html 책 판에 <!--BUILD:BUY--> 자리가 없어요');
+  const buy = buyChannels.length ? [
+    '      <p class="mn-buy"><span class="mn-buy-lbl">구매처</span>',
+    ...buyChannels.map(c => `        <a class="go arr" href="${esc(c.url)}" rel="noopener" data-channel="${esc(c.id)}">${esc(c.label)}</a>`),
+    '      </p>',
+  ].join('\n') + '\n' : '';
+  html = html.replace(/[ \t]*<!--BUILD:BUY-->\n?/, () => buy);
+}
 const chars = path.join(tmp, 'chars.txt');
 fs.writeFileSync(chars, [html, copy, book ? JSON.stringify(book) : '', patchText, kitText].join('\n'), 'utf8');
 const sans = JSON.parse(run('python', [path.join(HERE, 'font.py'), 'sans', path.join(FONTS, 'SUIT/SUIT-Variable.woff2'), chars, path.join(OUT, 'assets/manual-sans.woff2')]).trim().split('\n').at(-1));
@@ -224,4 +241,4 @@ const files = [];
 (function walk(d) { for (const n of fs.readdirSync(d)) { const f = path.join(d, n); if (fs.statSync(f).isDirectory()) walk(f); else files.push(path.relative(ROOT, f).replace(/\\/g, '/')); } })(ROOT);
 console.log(PRE
   ? `지음: ${path.relative(REPO, OUT)} — 사전예약 판, 파일 ${files.length}개, 글꼴 ${sans.glyphs}자 ${Math.round(sans.bytes / 1024)}KB`
-  : `지음: ${path.relative(REPO, OUT)} — ${TEST ? '시험 자료' : '책판'}, 파일 ${files.length}개, 주 ${patch.weeks.length}개, 킷 ${kit.files.length}개, 실습 ${book.lab.tasks.length}가지, 글꼴 ${sans.glyphs}자 ${Math.round(sans.bytes / 1024)}KB + 보충 ${fontx.glyphs}자 ${Math.round(fontx.bytes / 1024)}KB`);
+  : `지음: ${path.relative(REPO, OUT)} — ${TEST ? '시험 자료' : '책판'}, 파일 ${files.length}개, 주 ${patch.weeks.length}개, 킷 ${kit.files.length}개, 실습 ${book.lab.tasks.length}가지, 구매처 링크 ${buyChannels.length}개, 글꼴 ${sans.glyphs}자 ${Math.round(sans.bytes / 1024)}KB + 보충 ${fontx.glyphs}자 ${Math.round(fontx.bytes / 1024)}KB`);

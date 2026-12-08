@@ -49,11 +49,12 @@
 ## 매주 하는 일
 
 1. `src/data/patchnotes.json` 맨 앞에 한 주를 더한다. `week`는 그 주 월요일, `published`는 올린 날이다. 판결을 고치면 그 주에 `revised: { date, note }`를 더한다.
-2. `node experiences/synk-ai-manual/build.mjs`
-3. `node experiences/synk-ai-manual/qa/확인.mjs --dist --엔진 chromium`으로 문턱이 풀린 화면에 새 주가 그려지는지 본다. 자동 관문은 문턱 앞만 열기 때문이다.
-4. `node tools/공개.js 올리기 --원본 <공용 작업본 절대경로>/experiences/synk-ai-manual/dist ai/manual --전부 --후보폴더 <후보>`로 미리 본다.
-5. 검수 묶음을 카본에게 보인다. 글만 바뀐 주는 `--페이블생략 "주간 글만 바뀜"`, 화면 코드가 바뀐 주는 Fable 최종까지.
-6. `--실행 --계획 <해시> --검수 <이름>`으로 올린다. 걸린 시간은 첫 주에 재서 여기에 적는다.
+2. `node desktop/tools/sync-book-assets.cjs --build`로 솔리오 앱 내장본(`desktop/assets/books/patchnotes.json`)과 회사 서버 패키징본(`docs/마케팅/온라인마케팅지도/engagement/company/book-patchnotes.json`)을 같은 내용으로 맞춘다.
+3. `node experiences/synk-ai-manual/build.mjs`
+4. `node experiences/synk-ai-manual/qa/확인.mjs --dist --엔진 chromium`으로 문턱이 풀린 화면에 새 주가 그려지는지 본다. 자동 관문은 문턱 앞만 열기 때문이다.
+5. `node tools/공개.js 올리기 --원본 <공용 작업본 절대경로>/experiences/synk-ai-manual/dist ai/manual --전부 --후보폴더 <후보>`로 미리 본다.
+6. 검수 묶음을 카본에게 보인다. 글만 바뀐 주는 `--페이블생략 "주간 글만 바뀜"`, 화면 코드가 바뀐 주는 Fable 최종까지.
+7. `--실행 --계획 <해시> --검수 <이름>`으로 웹북을 올리고, 회사 서버 패키징본(`book-patchnotes.json`)이 솔리오 앱 API에도 반영되도록 `.tmp/company-release-light/올리기.cjs --실행`으로 회사 서버를 함께 반영한다. 걸린 시간은 첫 주에 재서 여기에 적는다.
 
 ## 브라우저 확인
 

@@ -16,6 +16,20 @@ const BOOK = JSON.parse(fs.readFileSync(path.join(HERE, 'test-fixtures/book.json
 const REAL_KIT_DIR = path.join(HERE, 'src/kit/하네스_스타터킷');
 const { kitFiles } = require('./kit-files.cjs');
 const clone = v => JSON.parse(JSON.stringify(v));
+// 대외 글 확정 문구(12-09 네온 확정, 한 글자도 바꾸지 않는다)
+const SOLIO_TIP_TEXT = '폴더를 직접 만들고 매번 복사하는 과정이 번거로우시다면, 책 부록 2의 독자 코드로 솔리오 PC 앱에 연결해 보세요. 작업 폴더 11종 자동 설치와 주간 레시피 바로 실행을 함께 쓰실 수 있습니다.';
+const SOLIO_TIP = `<p>${SOLIO_TIP_TEXT}</p>\n          <a class="go arr" href="/reserve/solio/?lang=ko&amp;from=ai-manual-kit">솔리오 앱 안내 보기</a>`;
+const SOLIO_BRIDGE = '<b class="arr">솔리오, 1인 기업 AI 업무 앱</b><span>책 독자 코드로 연결하면 작업 폴더 11종 자동 설치와 주간 레시피 바로 실행, 독자 전용 30일 체험 혜택을 함께 쓰실 수 있습니다.</span>';
+const CHANNELS = path.join(HERE, 'src/data/channels.json');
+const realChannels = () => realJSON('src/data/channels.json');
+const 채널점검 = (args, file) => spawnSync(process.execPath, [path.join(HERE, 'qa/채널점검.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, ...(file ? { SYNK_CHANNELS_FILE: file } : {}) } });
+const tmpChannels = (t, f = d => d) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-channels-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'channels.json');
+  fs.writeFileSync(file, JSON.stringify(f(realChannels()), null, 2) + '\n');
+  return file;
+};
 // 본편 자료는 커밋되어 있어야 한다. 없으면 건너뛰지 않고 실패한다(설계 E17).
 const realJSON = rel => { const f = path.join(HERE, rel); assert.ok(fs.existsSync(f), `${rel}이 없다(본편 자료는 커밋되어 있어야 한다)`); return JSON.parse(fs.readFileSync(f, 'utf8')); };
 const realBook = () => realJSON('src/data/book.json');
@@ -603,7 +617,7 @@ test('공개 저장소에 둘 수 없는 글이 없다: PC 경로 · 계정 이�
   const files = [
     'src/data/book.json', 'src/data/patchnotes.json', 'src/copy.js', 'src/manual.js', 'src/index.html', 'src/manual.css',
     'README.md', '설계.md', 'build.mjs', 'kit.py', 'font.py', 'art.py', 'test-fixtures/book.json', 'test-fixtures/patchnotes.json',
-    'qa/확인.mjs', 'qa/serve.mjs', 'qa/엿보기.mjs', 'src/preorder.js',
+    'qa/확인.mjs', 'qa/serve.mjs', 'qa/엿보기.mjs', 'src/preorder.js', 'src/data/channels.json', 'qa/채널점검.mjs',
   ].map(rel => ({ rel, fsPath: path.join(HERE, rel) })).concat(
     walkFiles(REAL_KIT_DIR).map(f => ({ rel: `src/kit/하네스_스타터킷/${f.rel}`, fsPath: f.fsPath })),
     walkFiles(path.join(HERE, 'test-fixtures/kit')).map(f => ({ rel: `test-fixtures/kit/${f.rel}`, fsPath: f.fsPath })),
@@ -730,11 +744,13 @@ test('사전예약 판(12-01): 자료 없이 정적 쪽을 짓고 책 판의 자
   assert.match(html, /12주/);
   assert.match(html, /월 구독/);
   assert.match(html, /<a class="mn-bridge" href="\/studio\/fit\/"><b class="arr">SYNK PULSE 광고 영상 제작<\/b><span>직접 만들기 벅찬 신제품 메인 광고는 전문가에게 맡겨 보세요\. 60초 무료 광고 진단부터 시작합니다\.<\/span><\/a>/);
+  assert.ok(html.includes(SOLIO_BRIDGE), '솔리오 다리 카드는 두 판 모두 확정 문구(12-09)');
+  assert.doesNotMatch(html, /mn-solio-tip|from=ai-manual-kit|class="mn-buy"/, '킷 아래 솔리오 안내와 구매처 줄은 책판에만');
   assert.ok(!fs.readdirSync(path.join(dir, 'assets')).includes('manual-sans-x.woff2'));
   assert.doesNotMatch(html, /<!--/, '원천 주석(내부 메모)을 싣지 않는다');
   const css = fs.readFileSync(path.join(dir, 'manual.css'), 'utf8');
   assert.doesNotMatch(css, /\/\*/, 'CSS 주석도 싣지 않는다');
-  assert.doesNotMatch(css, /mn-lab|mn-tabs2|mn-filerole|mn-steplink|mn-checkfrom/, '책판 CSS 묶음을 싣지 않는다(설계 E5)');
+  assert.doesNotMatch(css, /mn-lab|mn-tabs2|mn-filerole|mn-steplink|mn-checkfrom|mn-solio-tip|mn-buy/, '책판 CSS 묶음을 싣지 않는다(설계 E5)');
   assert.ok(css.endsWith('}\n'));
 });
 
@@ -756,6 +772,9 @@ test('책판 빌드(--책판): 실제 자료로 실습 칸과 보충 글꼴까�
   assert.deepEqual(JSON.parse(bd[1]), realBook());
   const css = fs.readFileSync(path.join(dir, 'manual.css'), 'utf8');
   assert.match(css, /\.mn-labpanel\{/);
+  assert.match(css, /\.mn-solio-tip\{/);
+  assert.ok(html.includes(SOLIO_TIP) && html.includes(SOLIO_BRIDGE), '킷 아래 솔리오 안내 · 다리 카드 확정 문구');
+  assert.doesNotMatch(html, /class="mn-buy"/, 'webbookBuyLinksOpen이 false면 구매처 줄을 싣지 않는다');
   assert.doesNotMatch(css, /\/\*/);
   assert.ok(fs.readFileSync(path.join(dir, C.KIT.file)).equals(fs.readFileSync(realZip(t))), '원본 폴더로 kit.py make가 지은 ZIP과 같은 바이트를 싣는다');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'data/kit.json'), 'utf8')).files.length, 11);
@@ -871,4 +890,133 @@ test('GB2 · CB1~CB10: 사전예약 동의 문구가 폼 항목과 맞고, 웹�
   assert.match(css, /\.mn-prebox \.mn-preform input\[type=email\]\{background:#fff/);
   assert.match(css, /\.mn-prebox \.mn-preform input\[aria-invalid="true"\],\.mn-prebox \.mn-preform input\[aria-invalid="true"\]:focus\{box-shadow:inset 0 0 0 1\.5px var\(--red\)\}/);
   assert.doesNotMatch(css, /(^|\n)\.mn-preform/, '명시도를 올리지 않은 사전예약 규칙이 남지 않는다');
+});
+
+test('판매처 원장(12-09): 실제 원장은 꼴이 맞고, 채널 열하나 · 웹북 구매처 스위치는 꺼져 있다', () => {
+  const d = realChannels();
+  assert.deepEqual(M.validateChannels(d), []);
+  assert.equal(d.version, 1);
+  assert.equal(d.bookId, 'ai-manual-v1');
+  assert.equal(d.webbookBuyLinksOpen, false, '승인 전에는 웹북 문턱 앞에 외부 구매처 링크를 열지 않는다');
+  assert.deepEqual(d.channels.map(c => c.id), ['direct-ko', 'direct-en', 'direct-mn', 'kmong', 'taling', 'kdp', 'gumroad', 'whop', 'mbook', 'polar', 'ridi']);
+  const by = Object.fromEntries(d.channels.map(c => [c.id, c]));
+  assert.equal(by.kmong.submissionId, null, '공개 저장소 원장에는 내부 접수 번호를 남기지 않는다');
+  assert.equal(by.kdp.submissionId, null, '공개 저장소 원장에는 외부 계정 식별자를 남기지 않는다');
+  for (const c of d.channels) {
+    if (c.status === 'approved') assert.match(c.url, /^https:\/\//, c.id);
+    if (c.status === 'pending' || c.status === 'planned') assert.equal(c.url, null, c.id);
+    assert.equal(c.externalMarket, !c.id.startsWith('direct-'), c.id);
+  }
+  assert.deepEqual(M.approvedChannels(d).map(c => c.id), ['gumroad', 'whop']);
+  assert.deepEqual(M.approvedChannels(d, 'ko', { externalOnly: true }), [], '한국어로 판매 중인 외부 판매처는 아직 없다');
+  // 자체결제가 approved여도 externalOnly: true는 외부 서점만 고른다(A1)
+  const withDirect = clone(d);
+  withDirect.channels.find(c => c.id === 'direct-ko').status = 'approved';
+  assert.deepEqual(M.approvedChannels(withDirect, 'ko', { externalOnly: true }), []);
+});
+
+test('판매처 원장 꼴: 틀린 것은 멈춘다(approved인데 https:// 주소가 없으면 실패)', () => {
+  const bad = (f, re) => { const d = realChannels(); f(d); const e = M.validateChannels(d); assert.ok(e.some(x => re.test(x)), `${re} 없음: ${e.join(' | ')}`); };
+  bad(d => { d.version = 2; }, /version/);
+  bad(d => { d.channels = {}; }, /배열이 아니다/);
+  bad(d => { d.channels[1].id = 'direct-ko'; }, /id가 겹친다/);
+  bad(d => { d.channels[0].status = 'selling'; }, /status는/);
+  bad(d => { d.channels[3].status = 'approved'; }, /kmong.*approved인데 https:/);
+  bad(d => { d.channels[3].status = 'approved'; d.channels[3].url = ''; }, /approved인데 https:/);
+  bad(d => { d.channels[3].status = 'approved'; d.channels[3].url = 'http://kmong.com/gig/1'; }, /approved인데 https:/);
+  bad(d => { d.channels[3].status = 'approved'; d.channels[3].url = 'javascript:alert(1)'; }, /approved인데 https:/);
+  bad(d => { d.channels[3].url = 'kmong.com'; }, /url은 https:/);
+  bad(d => { d.webbookBuyLinksOpen = 'yes'; }, /webbookBuyLinksOpen/);
+  assert.deepEqual(M.validateChannels({ version: 1, bookId: 'x', updatedAt: '2026-12-09', webbookBuyLinksOpen: false, channels: [] }), []);
+  assert.equal(M.validateChannels(null).length, 1);
+});
+
+test('웹북 화면(12-09): 킷 아래 솔리오 독자 특전 안내와 솔리오 다리 카드가 확정 문구 그대로, 외부 결제 · 연락처 · 가입 강제 없이', () => {
+  const html = fs.readFileSync(path.join(HERE, 'src/index.html'), 'utf8');
+  const kit = html.slice(html.indexOf('<section id="kit"'), html.indexOf('</section>', html.indexOf('<section id="kit"')));
+  const zipEnd = kit.indexOf('<ol id="kit-howto" class="mn-howto"></ol>\n        </div>');
+  assert.ok(zipEnd > 0);
+  const tipAt = kit.indexOf('<div class="mn-solio-tip">');
+  assert.ok(tipAt > zipEnd && tipAt < kit.indexOf('<div id="kit-body">'), '.mn-zip 바로 아래, 킷 본문 위');
+  assert.ok(kit.includes(SOLIO_TIP), '확정 문구표 1번 그대로');
+  const full = html.indexOf('<!--FULL-->  <section id="gate-note"');
+  assert.ok(full > 0 && full < html.indexOf('<section id="kit"') && html.indexOf('</div><!--/FULL-->', html.indexOf('<section id="kit"')) > html.indexOf('mn-solio-tip') && html.lastIndexOf('<!--FULL-->', html.indexOf('mn-solio-tip')) === full, '킷 안내는 책판(FULL) 묶음 안');
+  assert.equal(html.split(SOLIO_BRIDGE).length, 2, '확정 문구표 2번 그대로, 한 번');
+  assert.match(html, /<a class="mn-bridge" href="\/reserve\/solio\/\?lang=ko&amp;from=ai-manual"><b class="arr">솔리오, 1인 기업 AI 업무 앱<\/b>/);
+  const solio = [kit.slice(tipAt, kit.indexOf('</div>', tipAt)), SOLIO_BRIDGE].join('\n');
+  assert.doesNotMatch(solio, /tel:|mailto:|kakao|카톡|전화|이메일|결제|가입하|회원가입|https?:\/\//, '심사 규정: 외부 결제 · 연락처 · 가입 강제 없이 synk.im 안 주소만');
+  assert.ok(html.includes('<!--BUILD:BUY-->'), '구매처 자리');
+});
+
+test('채널점검 CLI: 표 · 꼴 검사 종료 코드, --승인 <id> --주소 <https://...>로 한 줄 반영', t => {
+  const r = 채널점검([]);
+  assert.equal(r.status, 0, r.stderr);
+  for (const w of ['판매중', '심사대기', '예약중', '예정', '꼴 검사: 통과', 'kmong', 'kdp']) assert.ok(r.stdout.includes(w), w);
+  assert.match(r.stdout, /합계: 판매중 2, 심사대기 5, 예약중 3, 예정 1/);
+  // 반영은 복사본에서
+  const file = tmpChannels(t);
+  const before = fs.readFileSync(file, 'utf8');
+  for (const [args, re] of [
+    [['--승인', 'kmong', '--주소', 'http://kmong.com/gig/1'], /https:\/\//],
+    [['--승인', 'kmong', '--주소', 'javascript:alert(1)'], /https:\/\//],
+    [['--승인', 'kmong'], /--주소/],
+    [['--승인', 'nope', '--주소', 'https://example.com/x'], /없는 채널/],
+    [['--주소', 'https://example.com/x'], /함께/],
+    [['--지움', 'kmong'], /모르는 인자/],
+    [['--승인', 'kmong', '--승인', 'taling', '--주소', 'https://example.com/x'], /한 번만/],
+    [['--승인', '--주소', 'https://example.com/x'], /값을 적어 주세요/],
+  ]) {
+    const b = 채널점검(args, file);
+    assert.equal(b.status, 1, args.join(' '));
+    assert.match(b.stderr, re, args.join(' '));
+    assert.equal(fs.readFileSync(file, 'utf8'), before, `실패하면 원장을 바꾸지 않는다: ${args.join(' ')}`);
+  }
+  const ok = 채널점검(['--승인', 'kmong', '--주소', 'https://kmong.com/gig/899460'], file);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /반영: kmong 심사대기 → 판매중/);
+  const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const k = d.channels.find(c => c.id === 'kmong');
+  assert.equal(k.status, 'approved');
+  assert.equal(k.url, 'https://kmong.com/gig/899460');
+  assert.match(d.updatedAt, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(d.updatedAt >= realChannels().updatedAt, '갱신 날짜는 뒤로 가지 않는다');
+  assert.deepEqual(M.validateChannels(d), []);
+  assert.deepEqual(d.channels.filter(c => c.id !== 'kmong'), realChannels().channels.filter(c => c.id !== 'kmong'), '다른 채널은 그대로');
+  // 꼴이 틀린 원장 · 최상위 null · channels null 원소도 TypeError 없이 꼴 오류로 종료 1(A3)
+  const broken = tmpChannels(t, x => { x.channels[0].status = 'approved'; x.channels[0].url = null; return x; });
+  const e = 채널점검([], broken);
+  assert.equal(e.status, 1);
+  assert.match(e.stderr, /꼴 오류/);
+  const brokenNull = tmpChannels(t, () => null);
+  const e2 = 채널점검([], brokenNull);
+  assert.equal(e2.status, 1);
+  assert.match(e2.stderr, /꼴 오류/);
+  const brokenItem = tmpChannels(t, x => { x.channels.push(null); return x; });
+  const e3 = 채널점검([], brokenItem);
+  assert.equal(e3.status, 1);
+  assert.match(e3.stderr, /꼴 오류/);
+});
+
+test('구매처 줄: 스위치를 켜고 사전예약 판이 아닐 때만, 판매 중인 한국어 판만 싣는다', { skip: !글꼴도구() && 'python fontTools · brotli 없음' }, t => {
+  const file = tmpChannels(t, d => { d.webbookBuyLinksOpen = true; Object.assign(d.channels.find(c => c.id === 'kmong'), { status: 'approved', url: 'https://kmong.com/gig/899460' }); return d; });
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-manual-buy-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--책판'], { encoding: 'utf8', env: { ...process.env, SYNK_MANUAL_OUT: out, SYNK_CHANNELS_FILE: file } });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const html = fs.readFileSync(path.join(out, 'ai', 'manual', 'index.html'), 'utf8');
+  assert.ok(html.includes('<a class="go arr" href="https://kmong.com/gig/899460" rel="noopener" data-channel="kmong">크몽</a>'));
+  assert.doesNotMatch(html, /gumroad|whop\.com|BUILD:BUY/, '영문 판매처는 한국어 웹북에 싣지 않는다');
+  assert.ok(html.indexOf('class="mn-buy"') < html.indexOf('id="book"'), '웹북 문턱 앞(열람 코드 안내 칸)');
+  if (C.PREORDER.on) {
+    const pre = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-manual-buypre-'));
+    t.after(() => fs.rmSync(pre, { recursive: true, force: true }));
+    const p = spawnSync(process.execPath, [path.join(HERE, 'build.mjs')], { encoding: 'utf8', env: { ...process.env, SYNK_MANUAL_OUT: pre, SYNK_CHANNELS_FILE: file } });
+    assert.equal(p.status, 0, p.stderr);
+    assert.doesNotMatch(fs.readFileSync(path.join(pre, 'ai', 'manual', 'index.html'), 'utf8'), /mn-buy|kmong\.com/, '사전예약 판에는 켜져 있어도 싣지 않는다');
+  }
+  // 꼴이 틀린 원장이면 빌드가 멈춘다
+  const bad = tmpChannels(t, d => { d.channels[3].status = 'approved'; return d; });
+  const b = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--책판'], { encoding: 'utf8', env: { ...process.env, SYNK_MANUAL_OUT: out, SYNK_CHANNELS_FILE: bad } });
+  assert.equal(b.status, 1);
+  assert.match(b.stderr, /판매처 원장 꼴/);
 });

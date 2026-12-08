@@ -744,7 +744,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   let sbView = null;
   function openBooks() {
     if (disposed || !options.solioBooks) return false;
-    if (!sbView) sbView = mountSolioBooks({ doc, api: options.solioBooks, onClose: () => onAction('feedback-closed') });
+    // 「AI 직원에게 바로 실행」은 컨트롤러(orb-face.mjs booksRunRecipe)가 사무실로 옮긴다. 못 옮기면 서재 창이 요청문을 클립보드에 넣는다
+    if (!sbView) sbView = mountSolioBooks({ doc, api: options.solioBooks, onClose: () => onAction('feedback-closed'), onRunRecipe: recipe => onAction('books-run-recipe', recipe) });
     return sbView.open();
   }
   const frView = mountSolioFirstrun(frEl, { doc, onDrop: files => onAction('firstrun-drop', files), reduced: () => reduced() });

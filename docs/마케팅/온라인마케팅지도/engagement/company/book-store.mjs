@@ -1,4 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // SYNK 1호 도서 자체결제(홈페이지 + 솔리오 PC 앱 공용).
 // - 값은 서버 원장(BOOK_CATALOG)만 믿는다. 클라이언트가 보낸 가격 · 금액 칸은 받지 않는다.
@@ -7,7 +10,11 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 // - PG(포트원 v2 · 토스페이먼츠) 키가 모두 있을 때만 pg_live, 아니면 preorder_ready(예약 접수)다. 공개 응답에는 공개 키만 나간다.
 // - 통화 격리: 포트원 · 토스는 KRW 주문만 연다. USD · MNT 주문은 국내 PG가 켜져 있어도 언제나 예약 접수(preorder_ready)다.
 
-export const BOOK_KINDS = Object.freeze({ orders: 'bookOrders', requests: 'bookOrderRequests', entitlements: 'bookEntitlements', codes: 'bookAccessCodes' });
+export const BOOK_KINDS = Object.freeze({ orders: 'bookOrders', requests: 'bookOrderRequests', entitlements: 'bookEntitlements', codes: 'bookAccessCodes', readerCodes: 'bookReaderCodes' });
+// 외부 판매처(크몽 · 탈잉 · KDP · 검로드 등)에서 책을 산 독자가 부록 2 코드로 서재를 연결할 때 고르는 판매처
+export const READER_CHANNELS = Object.freeze(['kmong', 'taling', 'kdp', 'gumroad', 'whop', 'mbook', 'polar', 'ridi', 'direct', 'external']);
+// 독자 전용 솔리오 체험 특전 기본 기간(일)
+export const READER_PERK_DAYS = 30;
 export const PAYMENT_METHODS = Object.freeze(['card', 'tosspay', 'kakaopay', 'naverpay', 'transfer', 'polar']);
 // 국내 PG(포트원 · 토스)는 원화 결제만 받는다. 다른 통화 주문을 국내 PG 결제창으로 열면 오청구가 된다
 export const DOMESTIC_PG_PROVIDERS = Object.freeze(['portone-v2', 'toss']);
@@ -137,6 +144,29 @@ export function normalizeAccessCode(value) {
   if (!/^[A-Z0-9]{12}$/.test(compact) || !compact.startsWith('SYNK')) return null;
   return `SYNK-${compact.slice(4, 8)}-${compact.slice(8)}`;
 }
+
+/* 부록 2 독자 코드(웹북 experiences/synk-ai-manual/src/copy.js의 READER와 같은 규칙).
+   평문은 공개 저장소에 두지 않는다. 해시 = SHA-256(salt + 대문자로 바꾸고 0-9A-Z 밖 글자를 뺀 코드) */
+export const READER_CODE_SALT = 'synk-ai-manual-v1:';
+export const READER_CODE_HASHES = Object.freeze(['a0f820ca2e314e85abec78342b1f3df5481fbed6bc4fbc497c3dfab27895bc4e']);
+/* 공용 코드는 SYNK 접두어를 강제하지 않는다(XXXX-XXXX-XXXX · SYNK-XXXX-XXXX 모두). 12자 영숫자면 붙여 쓴 모양(compact)을 돌려준다 */
+export function normalizeReaderCode(value) {
+  if (typeof value !== 'string' || value.length > 40) return null;
+  const compact = value.normalize('NFKC').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  return /^[0-9A-Z]{12}$/.test(compact) ? compact : null;
+}
+export const hashReaderCode = (compact, salt = READER_CODE_SALT) => createHash('sha256').update(String(salt) + String(compact)).digest('hex');
+/* 환경 변수로 더한 해시 · salt. 64자리 hex가 아닌 값은 버린다 */
+export function resolveReaderCodeConfig(env = {}) {
+  const salt = text(env.SYNK_BOOK_READER_CODE_SALT) || READER_CODE_SALT;
+  const extra = text(env.SYNK_BOOK_READER_CODE_HASHES).split(',').map(value => value.trim().toLowerCase()).filter(value => /^[0-9a-f]{64}$/.test(value));
+  return Object.freeze({ salt, hashes: Object.freeze([...new Set([...READER_CODE_HASHES, ...extra])]) });
+}
+const READER_CODE_ID = /^rc_[0-9a-f]{24}$/;
+const readerProductId = book => book.lang === 'en' ? 'ai-manual-en-12w' : book.lang === 'mn' ? 'ai-manual-mn-12w' : 'ai-manual-12w';
+const DEFAULT_PATCHNOTES_PATH = path.resolve(fileURLToPath(import.meta.url), '../../../../../../experiences/synk-ai-manual/src/data/patchnotes.json');
+const PACKAGED_PATCHNOTES_PATH = path.resolve(fileURLToPath(import.meta.url), '../book-patchnotes.json');
+const READER_CODE_FAULT = () => fault(400, 'INVALID_CODE', '독자 코드를 확인해 주세요. 책 부록 2에 적힌 코드를 그대로 입력해 주세요.');
 
 /* Standard Webhooks 서명 확인(포트원 v2). webhook-id · webhook-timestamp · webhook-signature(v1,<base64> 여러 개)
    whsec_<base64> 시크릿은 base64를 풀어 키로, 그 밖의 시크릿은 UTF-8 바이트 그대로 키로 쓴다 */
@@ -364,9 +394,15 @@ export async function lookupPgCancelStatus(order, { fetcher = globalThis.fetch, 
 }
 
 export function createBookStore({ store, env = process.env, pgConfig = resolvePgConfig(env), fetcher = globalThis.fetch, clock = () => new Date().toISOString(), downloadTtlDays = 30,
-  confirmTimeoutMs = TOSS_CONFIRM_TIMEOUT_MS, cancelTimeoutMs = 30000, lookupTimeoutMs = 10000 } = {}) {
+  confirmTimeoutMs = TOSS_CONFIRM_TIMEOUT_MS, cancelTimeoutMs = 30000, lookupTimeoutMs = 10000, patchnotesPath, readPatchnotes } = {}) {
   if (!store) throw new Error('store가 필요합니다.');
   const K = BOOK_KINDS;
+  const readerCodes = resolveReaderCodeConfig(env || {});
+  const explicitPatchnotesFile = patchnotesPath || text(env?.SYNK_BOOK_PATCHNOTES_PATH) || '';
+  const loadPatchnotes = readPatchnotes || (() => {
+    const file = explicitPatchnotesFile || (fs.existsSync(DEFAULT_PATCHNOTES_PATH) ? DEFAULT_PATCHNOTES_PATH : PACKAGED_PATCHNOTES_PATH);
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  });
   // 이 프로세스 안에서 진행 중인 일: 결제 확인(confirmOrder) · 환불(refundOrder · reconcileOrder) · 파일 전송(내려받기)
   const confirming = new Map(), refunding = new Set(), activeDownloads = new Map();
   const bump = (map, key, delta) => { const next = (map.get(key) || 0) + delta; if (next > 0) map.set(key, next); else map.delete(key); };
@@ -442,7 +478,12 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     throw fault(503, 'TEMPORARY_UNAVAILABLE', '잠시 후 다시 시도해 주세요.', true);
   }
   function newAccessCode() {
-    for (let i = 0; i < 16; i++) { const code = `SYNK-${randomText(CODE_ALPHABET, 4)}-${randomText(CODE_ALPHABET, 4)}`; if (!store.get(K.codes, sha256(code))) return code; }
+    for (let i = 0; i < 16; i++) {
+      const code = `SYNK-${randomText(CODE_ALPHABET, 4)}-${randomText(CODE_ALPHABET, 4)}`;
+      const compact = normalizeReaderCode(code);
+      const editionHash = hashReaderCode(compact, readerCodes.salt);
+      if (!store.get(K.codes, sha256(code)) && !store.get(K.readerCodes, singleCodeKey(compact)) && !readerCodes.hashes.some(allowed => safeEqualHex(allowed, editionHash))) return code;
+    }
     throw fault(503, 'TEMPORARY_UNAVAILABLE', '잠시 후 다시 시도해 주세요.', true);
   }
 
@@ -962,9 +1003,20 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     const book = BOOK_CATALOG[order.bookId];
     let accessCode = null;
     if (order.status === ORDER_STATUS.paid && order.accessCodeSecret) { try { accessCode = store.decrypt(order.accessCodeSecret).code || null; } catch { accessCode = null; } }
+    const perkExpiresAt = addDays(entitlement.grantedAt, READER_PERK_DAYS);
+    const updatesActivated = Boolean(order.codeActivatedAt || order.downloadedAt || (order.paidAt && Date.parse(stamp) - Date.parse(order.paidAt) > REFUND_WINDOW_DAYS * DAY));
     return { orderId: order.id, bookId: order.bookId, lang: langOf(order), currency: currencyOf(order), productId: order.productId, title: book?.title || order.title, edition: book?.edition || null, planName: order.planName, weeks: order.weeks,
-      grantedAt: entitlement.grantedAt, paidAt: order.paidAt, updatesUntil: order.updatesUntil, updatesActive: Date.parse(order.updatesUntil) > Date.parse(stamp),
-      webbookUrl: book?.webbookUrl || null, downloads: downloadTokens(order, stamp), ...(accessCode ? { accessCode } : {}) };
+      grantedAt: entitlement.grantedAt, paidAt: order.paidAt, updatesUntil: order.updatesUntil, updatesActive: !order.refundingAt && Date.parse(order.updatesUntil) > Date.parse(stamp), updatesActivated,
+      webbookUrl: book?.webbookUrl || null, downloads: downloadTokens(order, stamp), ...(accessCode ? { accessCode } : {}),
+      source: 'direct', perk: { kind: 'solio_reader_trial', days: READER_PERK_DAYS, grantedAt: entitlement.grantedAt, expiresAt: perkExpiresAt, active: !order.refundingAt && Date.parse(perkExpiresAt) > Date.parse(stamp) } };
+  }
+  /* 외부 판매처 독자 코드로 연결한 권한(kind: 'reader'). 주문 · 결제 원장과 무관하고 내려받기 토큰을 내지 않는다 */
+  function readerOwnedRow(entitlement, stamp) {
+    const book = BOOK_CATALOG[entitlement.bookId] || BOOK_CATALOG['ai-manual-v1'];
+    const perk = entitlement.perk ? { ...entitlement.perk, active: Date.parse(entitlement.perk.expiresAt) > Date.parse(stamp) } : null;
+    return { orderId: entitlement.id, source: 'reader_code', channel: entitlement.channel || 'external', bookId: entitlement.bookId, lang: book.lang, currency: book.currency, productId: entitlement.productId,
+      title: book.title, edition: book.edition, planName: '서점 구매 독자 인증', weeks: entitlement.weeks || 12, grantedAt: entitlement.grantedAt, paidAt: null,
+      updatesUntil: entitlement.updatesUntil, updatesActive: Date.parse(entitlement.updatesUntil) > Date.parse(stamp), updatesActivated: true, webbookUrl: book.webbookUrl, downloads: null, perk };
   }
   const rowsBy = (kind, field, value) => store.db.prepare(`SELECT body FROM documents WHERE kind=? AND json_extract(body,'$.${field}')=? ORDER BY rowid`).all(kind, value).map(row => JSON.parse(row.body));
 
@@ -976,12 +1028,182 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     const owned = [];
     for (const entitlement of rowsBy(K.entitlements, 'accountKey', owner)) {
       if (entitlement.revokedAt) continue;
+      if (entitlement.kind === 'reader') { if (Object.hasOwn(BOOK_CATALOG, entitlement.bookId || '')) owned.push(readerOwnedRow(entitlement, stamp)); continue; }
       const order = store.get(K.orders, entitlement.orderId);
       if (order?.status === ORDER_STATUS.paid) owned.push(ownedRow(order, entitlement, stamp));
     }
+    // 가장 늦게 끝나는 특전(활성이 있으면 그것이 가장 늦다)
+    const readerPerk = owned.map(row => row.perk).filter(perk => perk?.expiresAt).sort((a, b) => Date.parse(b.expiresAt) - Date.parse(a.expiresAt))[0] || null;
     const pendingOrders = rowsBy(K.orders, 'accountKey', owner).filter(order => order.status === ORDER_STATUS.reserved || order.status === ORDER_STATUS.pending)
       .map(order => ({ ...publicOrder(order, { now: stamp }), receiptToken: receiptToken(order.id) }));
-    return { version: 1, mode: pgConfig.mode, pg: publicPg(pgConfig), globalPg: publicGlobalPg(), catalog: publicCatalog(), owned, pendingOrders };
+    return { version: 1, mode: pgConfig.mode, pg: publicPg(pgConfig), globalPg: publicGlobalPg(), catalog: publicCatalog(), owned, pendingOrders, readerPerk };
+  }
+
+  /* ---- 외부 판매처 독자 코드 ---- */
+  // 1회용 초대코드 찾기 열쇠. 서버 비밀 키로 HMAC을 걸어 DB가 새어도 코드 공간을 밖에서 대입해 볼 수 없게 한다
+  const singleCodeKey = compact => keyed('book-reader-single', compact);
+  const readerEntitlementView = (entitlement, stamp) => { const owned = readerOwnedRow(entitlement, stamp); return { owned, perk: owned.perk }; };
+  function readerEntitlementRow({ id, bookId, owner, channel, codeType, weeks, perkDays, stamp, extra = {} }) {
+    const book = BOOK_CATALOG[bookId];
+    return { id, kind: 'reader', orderId: null, bookId, productId: readerProductId(book), accountKey: owner, via: 'reader_code', channel, codeType, weeks, grantedAt: stamp, updatesUntil: addDays(stamp, weeks * 7),
+      perk: { kind: 'solio_reader_trial', days: perkDays, grantedAt: stamp, expiresAt: addDays(stamp, perkDays) }, revokedAt: null, ...extra };
+  }
+  function readerChannel(value, fallback = 'external') {
+    if (value == null) return fallback;
+    if (typeof value !== 'string') throw fault(400, 'INVALID_INPUT', '판매처를 확인해 주세요.');
+    const channel = value.trim().toLowerCase() || fallback;
+    if (!READER_CHANNELS.includes(channel)) throw fault(400, 'INVALID_INPUT', '판매처를 확인해 주세요.');
+    return channel;
+  }
+  function readerBook(value) {
+    const bookId = value == null ? 'ai-manual-v1' : value;
+    if (typeof bookId !== 'string' || !Object.hasOwn(BOOK_CATALOG, bookId)) throw fault(400, 'INVALID_INPUT', '도서를 확인해 주세요.');
+    return bookId;
+  }
+
+  /* 외부 판매처에서 산 독자가 부록 2 코드(공용) · 1회용 초대코드 · 자체결제 열람 코드(주문 번호 없이)로 서재를 연결한다.
+     주문 · 결제 원장은 자체결제 코드일 때 accountKey만 붙이고, codeActivatedAt(7일 환불 제한)은 쓰지 않는다 */
+  function claimReaderCodeForAccount(accountId, { accessCode, channel = 'external', bookId = 'ai-manual-v1' } = {}, now) {
+    const stamp = at(now);
+    if (!UUID.test(String(accountId || ''))) throw fault(401, 'AUTH_REQUIRED');
+    const book = readerBook(bookId), via = readerChannel(channel);
+    const compact = normalizeReaderCode(accessCode);
+    if (!compact) throw READER_CODE_FAULT();
+    const owner = accountKey(accountId);
+    return store.transaction(() => {
+      // 1. 관리자가 판매처별로 낸 1회용 초대코드
+      const single = store.get(K.readerCodes, singleCodeKey(compact));
+      if (single) {
+        if (single.revokedAt) throw READER_CODE_FAULT();
+        if (single.claimedBy && single.claimedBy !== owner) throw fault(409, 'ALREADY_CLAIMED', '이미 다른 계정에 연결된 초대코드입니다. hello@synk.im으로 알려 주세요.');
+        const existing = single.entitlementId ? store.get(K.entitlements, single.entitlementId) : null;
+        if (single.claimedBy === owner && existing && !existing.revokedAt) return { duplicate: true, ...readerEntitlementView(existing, stamp) };
+        const entitlement = readerEntitlementRow({ id: 'reader:single:' + single.codeId, bookId: single.bookId, owner, channel: single.channel, codeType: 'single', weeks: single.weeks, perkDays: single.perkDays, stamp, extra: { readerCodeId: single.codeId } });
+        store.put(K.entitlements, entitlement.id, entitlement);
+        store.put(K.readerCodes, single.id, { ...single, claimedBy: owner, claimedAt: single.claimedAt || stamp, entitlementId: entitlement.id });
+        return { duplicate: false, ...readerEntitlementView(entitlement, stamp) };
+      }
+      // 2. 부록 2 공용 코드(판 하나에 코드 하나). 같은 공용 코드는 판본(bookId)을 바꿔도 계정당 1회만 연결된다(기간 무한 리셋 방지)
+      const hash = hashReaderCode(compact, readerCodes.salt);
+      let matchedHash = null;
+      for (const allowed of readerCodes.hashes) if (safeEqualHex(allowed, hash)) matchedHash = allowed;
+      if (matchedHash) {
+        const entitlementId = 'reader:edition:' + matchedHash.slice(0, 16) + ':' + owner;
+        const existing = store.get(K.entitlements, entitlementId);
+        if (existing && !existing.revokedAt) return { duplicate: true, ...readerEntitlementView(existing, stamp) };
+        const entitlement = readerEntitlementRow({ id: entitlementId, bookId: book, owner, channel: via, codeType: 'edition', weeks: 12, perkDays: READER_PERK_DAYS, stamp });
+        store.put(K.entitlements, entitlementId, entitlement);
+        return { duplicate: false, ...readerEntitlementView(entitlement, stamp) };
+      }
+      // 3. 자체결제 주문의 열람 코드를 주문 번호 없이 넣은 경우
+      const orderCode = normalizeAccessCode(accessCode);
+      const codeRow = orderCode ? store.get(K.codes, sha256(orderCode)) : null;
+      const order = codeRow && !codeRow.revokedAt ? store.get(K.orders, codeRow.orderId) : null;
+      if (order && order.status === ORDER_STATUS.paid && safeEqualHex(order.accessCodeHash || '0'.repeat(64), sha256(orderCode))) {
+        if (order.accountKey && order.accountKey !== owner) throw fault(409, 'ALREADY_CLAIMED', '이미 다른 계정 서재에 연결된 주문이에요.');
+        const { entitlement, duplicate } = grantEntitlement(order, owner, stamp, 'code');
+        const next = order.accountKey === owner ? order : { ...order, accountKey: owner, updatedAt: stamp };
+        if (next !== order) store.put(K.orders, order.id, next);
+        const owned = ownedRow(next, entitlement, stamp);
+        return { duplicate, owned, perk: owned.perk };
+      }
+      throw READER_CODE_FAULT();
+    });
+  }
+
+  /* 관리자: 판매처별 1회용 초대코드 발급. 원문은 이 응답에서 한 번만 보이고, 원장에는 HMAC 열쇠와 암호화된 원문만 남는다 */
+  function issueReaderCode({ bookId = 'ai-manual-v1', channel = 'kmong', weeks = 12, perkDays = READER_PERK_DAYS, note = '' } = {}, { now, actor = 'admin', onCommit = null } = {}) {
+    const stamp = at(now);
+    const book = readerBook(bookId), via = readerChannel(channel, 'kmong');
+    if (!Number.isSafeInteger(weeks) || weeks < 1 || weeks > 104) throw fault(400, 'INVALID_INPUT', '업데이트 주 수를 확인해 주세요.');
+    if (!Number.isSafeInteger(perkDays) || perkDays < 0 || perkDays > 365) throw fault(400, 'INVALID_INPUT', '특전 기간을 확인해 주세요.');
+    if (note != null && (typeof note !== 'string' || note.length > 200 || CONTROL.test(note))) throw fault(400, 'INVALID_INPUT', '메모를 확인해 주세요.');
+    return store.transaction(() => {
+      let code = null, key = null;
+      for (let i = 0; i < 16 && !code; i++) {
+        const candidate = `SYNK-${randomText(CODE_ALPHABET, 4)}-${randomText(CODE_ALPHABET, 4)}`;
+        const compact = normalizeReaderCode(candidate), candidateKey = singleCodeKey(compact), editionHash = hashReaderCode(compact, readerCodes.salt);
+        if (!store.get(K.readerCodes, candidateKey) && !store.get(K.codes, sha256(candidate)) && !readerCodes.hashes.some(allowed => safeEqualHex(allowed, editionHash))) { code = candidate; key = candidateKey; }
+      }
+      if (!code) throw fault(503, 'TEMPORARY_UNAVAILABLE', '초대코드를 만들지 못했어요. 다시 시도해 주세요.', true);
+      const codeId = 'rc_' + randomBytes(12).toString('hex');
+      store.put(K.readerCodes, key, { id: key, codeId, codeSecret: store.encrypt({ code }), bookId: book, channel: via, weeks, perkDays, note: (note || '').trim(),
+        createdAt: stamp, createdBy: typeof actor === 'string' ? actor.slice(0, 80) : 'admin', claimedBy: null, claimedAt: null, entitlementId: null, revokedAt: null });
+      const result = { codeId, accessCode: code, bookId: book, channel: via, weeks, perkDays, createdAt: stamp };
+      if (typeof onCommit === 'function') onCommit(result);
+      return result;
+    });
+  }
+  const readerCodeStatus = row => row.revokedAt ? 'revoked' : row.claimedBy ? 'claimed' : 'available';
+  function maskedReaderCode(row) {
+    try { const code = store.decrypt(row.codeSecret).code; if (typeof code === 'string' && code.length >= 4) return 'SYNK-****-' + code.slice(-4); } catch { /* 복호화 실패면 전부 가린다 */ }
+    return 'SYNK-****-****';
+  }
+  /* 관리자 목록: 코드는 끝 네 자리만 보인다. 연결한 계정 열쇠는 내보내지 않는다 */
+  function listReaderCodes({ now } = {}) {
+    at(now);
+    return store.all(K.readerCodes).reverse().map(row => ({ codeId: row.codeId, code: maskedReaderCode(row), status: readerCodeStatus(row), bookId: row.bookId, channel: row.channel, weeks: row.weeks, perkDays: row.perkDays,
+      note: row.note || '', createdAt: row.createdAt, claimedAt: row.claimedAt || null, revokedAt: row.revokedAt || null }));
+  }
+  /* 관리자 회수: 코드와, 이미 연결된 계정의 독자 권한을 같이 거둔다 */
+  function revokeReaderCode(codeId, { now, actor = 'admin', onCommit = null } = {}) {
+    const stamp = at(now);
+    if (typeof codeId !== 'string' || !READER_CODE_ID.test(codeId)) throw fault(404, 'READER_CODE_NOT_FOUND', '초대코드를 찾을 수 없어요.');
+    return store.transaction(() => {
+      const row = rowsBy(K.readerCodes, 'codeId', codeId)[0];
+      if (!row) throw fault(404, 'READER_CODE_NOT_FOUND', '초대코드를 찾을 수 없어요.');
+      if (row.revokedAt) return { codeId, status: 'revoked', revokedAt: row.revokedAt, entitlementRevoked: false, duplicate: true };
+      store.put(K.readerCodes, row.id, { ...row, revokedAt: stamp, revokedBy: typeof actor === 'string' ? actor.slice(0, 80) : 'admin' });
+      const entitlement = row.entitlementId ? store.get(K.entitlements, row.entitlementId) : null;
+      const entitlementRevoked = Boolean(entitlement && !entitlement.revokedAt);
+      if (entitlementRevoked) store.put(K.entitlements, entitlement.id, { ...entitlement, revokedAt: stamp });
+      const result = { codeId, status: 'revoked', revokedAt: stamp, entitlementRevoked, duplicate: false };
+      if (typeof onCommit === 'function') onCommit(result);
+      return result;
+    });
+  }
+
+  /* 인앱 주간 업데이트: 책을 가진 계정(업데이트 기간 안)에만 웹북 패치노트를 내준다.
+     자체결제 권한으로만 본문을 받을 때는 codeActivatedAt을 기록해 유료 본문 열람 뒤 7일 일반 환불 우회를 막는다 */
+  const nonEmpty = value => typeof value === 'string' && value.trim().length > 0;
+  const PATCH_LIGHTS = new Set(['keep', 'watch', 'change']);
+  const isWeek = week => week && typeof week === 'object' && nonEmpty(week.week) && nonEmpty(week.published)
+    && week.verdict && typeof week.verdict === 'object' && PATCH_LIGHTS.has(week.verdict.light) && nonEmpty(week.verdict.headline) && nonEmpty(week.verdict.body)
+    && week.waste && typeof week.waste === 'object' && nonEmpty(week.waste.name) && nonEmpty(week.waste.why) && nonEmpty(week.waste.instead)
+    && week.recipe && typeof week.recipe === 'object' && nonEmpty(week.recipe.title) && nonEmpty(week.recipe.when) && nonEmpty(week.recipe.prompt)
+    && Array.isArray(week.summary) && week.summary.length > 0 && week.summary.every(nonEmpty);
+  function readUpdatesForAccount(accountId, { now } = {}) {
+    const stamp = at(now);
+    if (!UUID.test(String(accountId || ''))) throw fault(401, 'AUTH_REQUIRED');
+    const { owned } = library(accountId, { now: stamp });
+    if (!owned.length) throw fault(403, 'BOOK_REQUIRED', '보유한 도서가 확인된 계정에서만 주간 업데이트를 볼 수 있어요.');
+    const active = owned.filter(row => row.updatesActive);
+    if (!active.length) {
+      const refundLocked = owned.some(row => row.source === 'direct' && Date.parse(row.updatesUntil) > Date.parse(stamp) && store.get(K.orders, row.orderId)?.refundingAt);
+      if (refundLocked) throw fault(409, 'REFUND_IN_PROGRESS', '이 주문의 환불을 처리하고 있어요.', true);
+      throw fault(403, 'UPDATES_EXPIRED', '주간 업데이트 열람 기간이 끝났어요.');
+    }
+    let data;
+    try { data = loadPatchnotes(); } catch { data = null; }
+    if (!data || typeof data !== 'object' || data.version !== 1 || !Array.isArray(data.weeks) || data.weeks.length === 0 || !data.weeks.every(isWeek)) throw fault(503, 'UPDATES_UNAVAILABLE', '주간 업데이트를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', true);
+    // 외부 독자 코드 활성 권한 없이 자체결제 주문으로만 열람할 때, 이미 사용된 활성 주문이 없을 때만 가장 빨리 만료되는 주문 하나에 codeActivatedAt을 기록한다(미사용 추가 주문의 환불 보호)
+    if (!active.some(row => row.source === 'reader_code')) {
+      const directs = active.filter(row => row.source === 'direct').sort((a, b) => Date.parse(a.updatesUntil) - Date.parse(b.updatesUntil));
+      if (directs.length) {
+        store.transaction(() => {
+          const live = directs.map(row => store.get(K.orders, row.orderId)).filter(o => o && o.status === ORDER_STATUS.paid && !o.refundingAt);
+          if (!live.length) {
+            const locked = directs.some(row => store.get(K.orders, row.orderId)?.refundingAt);
+            if (locked) throw fault(409, 'REFUND_IN_PROGRESS', '이 주문의 환불을 처리하고 있어요.', true);
+            throw fault(403, 'BOOK_REQUIRED', '보유한 도서가 확인된 계정에서만 주간 업데이트를 볼 수 있어요.');
+          }
+          if (live.some(o => o.codeActivatedAt || o.downloadedAt || (o.paidAt && Date.parse(stamp) - Date.parse(o.paidAt) > REFUND_WINDOW_DAYS * DAY))) return;
+          const target = live[0];
+          store.put(K.orders, target.id, { ...target, codeActivatedAt: stamp, updatedAt: stamp });
+        });
+      }
+    }
+    return { version: 1, bookId: 'ai-manual-v1', season: data.season || null, weeks: data.weeks, latestWeek: data.weeks[0].week };
   }
 
   function catalogView() { return { version: 1, mode: pgConfig.mode, pg: publicPg(pgConfig), globalPg: publicGlobalPg(), refundPolicy: { windowDays: REFUND_WINDOW_DAYS, restrictedAfter: ['download', 'code_activate'] }, books: publicCatalog() }; }
@@ -1014,5 +1236,5 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
   }
 
   return { pgConfig, catalogView, createOrder, readOrder, confirmOrder, settleOrderPaid, handlePortoneWebhook, verifyPgPayment: (order, payment) => verifyPgPayment(order, payment, { fetcher, pgConfig, confirmTimeoutMs, lookupTimeoutMs }),
-    claimOrderForAccount, recordUsage, refundOrder, reconcileOrder, beginDownload, refundEligibility, library, adminList, verifyReceiptToken, receiptToken, verifyDownloadToken, inspectDownloadToken, getOrder };
+    claimOrderForAccount, claimReaderCodeForAccount, issueReaderCode, listReaderCodes, revokeReaderCode, readUpdatesForAccount, recordUsage, refundOrder, reconcileOrder, beginDownload, refundEligibility, library, adminList, verifyReceiptToken, receiptToken, verifyDownloadToken, inspectDownloadToken, getOrder };
 }

@@ -74,6 +74,45 @@
 
   const str = v => typeof v === 'string' && v.trim().length > 0;
 
+  /** 판매처 심사 결과 원장(src/data/channels.json) 꼴 검사. 빌드 · 시험 · qa/채널점검.mjs가 하나라도 있으면 멈춘다.
+   *  approved(판매 중)인 채널은 https:// 주소가 꼭 있어야 한다. */
+  const CHANNEL_STATUS = ['approved', 'pending', 'preorder', 'planned', 'rejected'];
+  const httpsUrl = v => {
+    if (typeof v !== 'string' || !/^https:\/\/[^\s]+$/.test(v)) return false;
+    try { const u = new URL(v); return u.protocol === 'https:' && !!u.hostname && !u.username && !u.password; } catch (e) { return false; }
+  };
+  function validateChannels(data) {
+    const errors = [];
+    const add = (where, msg) => errors.push(`${where}: ${msg}`);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return ['channels: 객체가 아니다'];
+    if (data.version !== 1) add('version', `1이어야 한다(지금 ${JSON.stringify(data.version)})`);
+    if (!str(data.bookId)) add('bookId', '비었다');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data.updatedAt || ''))) add('updatedAt', 'YYYY-MM-DD가 아니다');
+    if (typeof data.webbookBuyLinksOpen !== 'boolean') add('webbookBuyLinksOpen', 'true · false여야 한다');
+    if (!Array.isArray(data.channels)) { add('channels', '배열이 아니다'); return errors; }
+    const seen = new Set();
+    data.channels.forEach((c, i) => {
+      const at = `channels[${i}]`;
+      if (!c || typeof c !== 'object') { add(at, '객체가 아니다'); return; }
+      const where = str(c.id) ? `${at}(${c.id})` : at;
+      if (!str(c.id) || !/^[a-z0-9-]+$/.test(c.id)) add(where, 'id는 영문 소문자 · 숫자 · 하이픈');
+      else if (seen.has(c.id)) add(where, 'id가 겹친다');
+      else seen.add(c.id);
+      if (!CHANNEL_STATUS.includes(c.status)) add(where, `status는 ${CHANNEL_STATUS.join(' · ')} 중 하나(지금 ${JSON.stringify(c.status)})`);
+      if (!str(c.label)) add(where, 'label이 비었다');
+      if (!str(c.lang)) add(where, 'lang이 비었다');
+      if (typeof c.externalMarket !== 'boolean') add(where, 'externalMarket은 true · false');
+      if (c.status === 'approved' && !httpsUrl(c.url)) add(where, `approved인데 https:// 주소가 없다(지금 ${JSON.stringify(c.url)})`);
+      else if (c.url !== null && c.url !== undefined && !httpsUrl(c.url)) add(where, `url은 https:// 주소나 null(지금 ${JSON.stringify(c.url)})`);
+    });
+    return errors;
+  }
+  /** 판매 중(approved)이고 https:// 주소가 있는 채널만. lang을 주면 그 말의 판만 고른다. */
+  function approvedChannels(data, lang, { externalOnly = false } = {}) {
+    if (!data || !Array.isArray(data.channels)) return [];
+    return data.channels.filter(c => c && c.status === 'approved' && httpsUrl(c.url) && (!lang || c.lang === lang) && (!externalOnly || c.externalMarket === true));
+  }
+
   /** 패치노트 꼴 검사. 빌드는 하나라도 있으면 멈춘다. */
   function validatePatchnotes(data) {
     const errors = [];
@@ -570,7 +609,7 @@
     normalizeCode, codeProblem, hashCode, checkCode, isMonday, validatePatchnotes, validateBook, validateKit, jsonForScript, pickWeeks, fill, countLabel,
     fmtDate, dateParts, weekTitle, stamp, filterWeeks, splitHits, validEmail, fromKey, buildBody, buildPayload, readChecks, codeFromHash, parseRoute, fmtBytes,
     cleanValue, clipRaw, stepsSig, localDay, labTask, buildLab, readLab, labJSON, saveLab, sameValues, LAB_MAX, SAVED_MAX, promptParts,
-    cleanDone, labValues, labUnsaved, syncSavedDone, savedText, kitOrder,
+    cleanDone, labValues, labUnsaved, syncSavedDone, savedText, kitOrder, validateChannels, approvedChannels, httpsUrl, CHANNEL_STATUS,
   };
   if (typeof document === 'undefined') return api;
 

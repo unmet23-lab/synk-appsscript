@@ -705,5 +705,22 @@ export function createOfficeTaskRoom({
   }
   const current = () => ({ departmentId, previousId, provider });
 
-  return { scene, handle, reset, pickDepartment, current };
+  /* 바깥(SYNK 서재의 「AI 직원에게 바로 실행」)이 건넨 요청문을 지금 고른 도구 · 부서의 새 초안에 채운다.
+     이어서 맡기기는 풀고(새 일), 쓰던 초안이 있으면 지우지 않고 빈 줄을 두고 뒤에 붙인다. 8,000자에서 자르고 입력칸에 초점을 준다 */
+  function prefillDraft(promptText) {
+    if (typeof promptText !== 'string') return false;
+    const text = promptText.trim().slice(0, 8000);
+    if (!text) return false;
+    previousId = null;
+    const had = getDraft(provider, departmentId, null);
+    const next = !had.trim() ? text : had.includes(text) ? had : had.replace(/\s+$/, '') + '\n\n' + text;
+    setDraft(provider, departmentId, null, next);
+    clearTransientError();
+    stamp = ++stampSeq;
+    focusSeq = ++focusCounter;
+    changed?.();
+    return true;
+  }
+
+  return { scene, handle, reset, pickDepartment, current, prefillDraft };
 }

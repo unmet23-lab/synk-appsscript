@@ -771,6 +771,15 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       claimOrder:input=>{const {orderId,accessCode,account}=input&&typeof input==='object'?input:{};
         return str(orderId,40)&&str(accessCode,40)&&str(account,40)?ipcRenderer.invoke('synk:solio-books-claim',{orderId,accessCode,account}):bad('CODE');},
       openLink:(kind,url)=>str(kind,20)&&str(url,2048)?ipcRenderer.invoke('synk:solio-books-open',kind,url):bad('VALUE'),
+      // 12-09: 외부 서점 독자 코드 연결 · 주간 업데이트 · 작업 폴더 11종 설치 · 설치한 폴더 열기
+      claimReaderCode:input=>{const {accessCode,channel,bookId='ai-manual-v1',account}=input&&typeof input==='object'?input:{};
+        return str(accessCode,40)&&str(channel,20)&&str(bookId,40)&&str(account,40)?ipcRenderer.invoke('synk:solio-books-claim-reader',{accessCode,channel,bookId,account}):bad('READER_CODE');},
+      readUpdates:input=>{const {account}=input&&typeof input==='object'?input:{};
+        return str(account,40)?ipcRenderer.invoke('synk:solio-books-updates',{account}):bad('VALUE');},
+      installKit:input=>{const {account,createSubfolder=true}=input&&typeof input==='object'?input:{};
+        return str(account,40)&&typeof createSubfolder==='boolean'?ipcRenderer.invoke('synk:solio-books-install-kit',{account,createSubfolder}):bad('VALUE');},
+      openFolder:(dir,input)=>{const {account}=input&&typeof input==='object'?input:{};
+        return str(dir,4096)&&str(account,40)?ipcRenderer.invoke('synk:solio-books-open-folder',dir,{account}):bad('VALUE');},
     });
   })(),
   // 솔리오 「커뮤니티」(12-05): 글 · 댓글 · 신고 · 공감 · 내가 쓴 글 · 이의 신청과 웹에서 열기. 넘기는 칸은 정해진 이름뿐이고, 본체 solio-community.cjs가 다시 거르고 검사한다

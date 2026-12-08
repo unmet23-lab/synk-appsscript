@@ -1,5 +1,6 @@
 /* 솔리오 「SYNK 서재」 창(장면은 solio-books.mjs, 겉은 solio-books.css).
-   순흑 무대 위 옵시디언 카드 한 장(<dialog>)이다. 왼쪽은 산호색 책, 오른쪽은 서재 · 결제 폼 · 주문 연결 · 영수증 가운데 하나.
+   순흑 무대 위 옵시디언 카드 한 장(<dialog>)이다. 왼쪽은 산호색 책, 오른쪽은 서재 · 결제 폼 · 서재 연결 · 영수증 가운데 하나.
+   보유 서재의 「이번 주 업데이트」와 설치한 폴더 줄은 글 칸이 없어 바뀔 때마다 그 자리만 다시 그린다.
    body에 붙여 얼굴 화면의 Esc · Tab · 붙여 넣기 처리가 이 창을 바깥 창으로 알아보고 손대지 않는다(solio-feedback-view.mjs와 같다).
    글 칸은 다시 그리지 않는다. 쓰던 자리와 한글 조합이 그대로여야 해서, 장면이 바뀔 때만 통째로 그리고 그 밖에는 바뀐 값만 갈아 끼운다.
    꽉 찬 단추는 하나다(흰 알약) */
@@ -47,17 +48,57 @@ function buyNodes(doc, sc) {
       h(doc, 'p', { class: 'sb-foot' }, button(doc, sc.claimLink.id, sc.claimLink.label, 'sb-link'), button(doc, sc.alt.id, sc.alt.label, 'sb-quiet'))),
   ];
 }
+function ownedBadgesNodes(doc, sc) {
+  return [...sc.badges.map(b => h(doc, 'span', { class: 'sb-badge' }, b)), sc.perk ? h(doc, 'span', { class: 'sb-perk', 'data-sb-perk': '' }, sc.perk) : null].filter(Boolean);
+}
+function ownedActsNodes(doc, sc) {
+  return sc.acts.map(a => button(doc, a.id, a.label, 'sb-tile', { 'data-sb-act': a.id, 'data-ready': String(a.ready) }));
+}
 function ownedNodes(doc, sc) {
   return [
     ...head(doc, sc),
-    h(doc, 'p', { class: 'sb-badges', 'aria-label': '보유 구성' }, ...sc.badges.map(b => h(doc, 'span', { class: 'sb-badge' }, b))),
-    h(doc, 'div', { class: 'sb-shelf' }, ...sc.acts.map(a => button(doc, a.id, a.label, a.main ? 'sb-pay' : 'sb-tile', { 'data-sb-act': a.id, 'data-ready': a.main ? null : String(a.ready) }))),
-    h(doc, 'div', { class: 'sb-acts' }, notice(doc), extra(doc), h(doc, 'p', { class: 'sb-foot' }, button(doc, sc.claimLink.id, sc.claimLink.label, 'sb-link'), button(doc, sc.alt.id, sc.alt.label, 'sb-quiet'))),
+    h(doc, 'p', { class: 'sb-badges', 'aria-label': '보유 구성', 'data-sb-badges': '' }, ...ownedBadgesNodes(doc, sc)),
+    h(doc, 'div', { class: 'sb-install' }, button(doc, sc.main.id, sc.main.label, 'sb-pay', { 'data-sb-main': '' }), h(doc, 'div', { class: 'sb-installed', 'data-sb-installed': '' })),
+    h(doc, 'section', { class: 'sb-upd', 'aria-labelledby': 'sb-upd-title', 'data-sb-updates': '' }),
+    h(doc, 'div', { class: 'sb-shelf', 'data-sb-shelf': '' }, ...ownedActsNodes(doc, sc)),
+    h(doc, 'div', { class: 'sb-acts' }, extra(doc), h(doc, 'p', { class: 'sb-foot' }, button(doc, sc.claimLink.id, sc.claimLink.label, 'sb-link'), button(doc, sc.alt.id, sc.alt.label, 'sb-quiet'))),
+    h(doc, 'div', { class: 'sb-sticky-notice' }, notice(doc)),
+  ];
+}
+/* 설치한 폴더: 경로 한 줄과 「설치한 폴더 열기」 */
+function installedNodes(doc, sc) {
+  if (!sc.installed) return [];
+  return [h(doc, 'p', { class: 'sb-path', 'data-sb-path': '' }, sc.installed.path), button(doc, sc.installed.open.id, sc.installed.open.label, 'sb-tile', { 'data-ready': 'true' })];
+}
+/* 이번 주 업데이트: 머리(제목 · 주 전환), 신호등과 머리글, 본문, 헛돈 경보, 이번 주 레시피와 단추 둘 */
+function updatesNodes(doc, u) {
+  const top = h(doc, 'div', { class: 'sb-upd-top' }, h(doc, 'h3', { class: 'sb-upd-title', id: 'sb-upd-title' }, u.title),
+    u.toggle ? button(doc, u.toggle.id, u.toggle.label, 'sb-link') : null);
+  if (!u.week) {
+    return [top, h(doc, 'p', { class: 'sb-upd-msg', 'data-sb-upd-msg': '', role: u.phase === 'error' ? 'alert' : null }, u.message),
+      ...(u.reload ? [button(doc, u.reload.id, u.reload.label, 'sb-tile sb-upd-reload', { 'data-ready': 'true' })] : [])];
+  }
+  const w = u.week;
+  const block = (cls, label, ...kids) => h(doc, 'div', { class: 'sb-upd-block ' + cls }, h(doc, 'p', { class: 'sb-upd-lab' }, label), ...kids);
+  return [
+    top,
+    h(doc, 'p', { class: 'sb-upd-week', 'data-sb-week': w.key }, w.title),
+    h(doc, 'p', { class: 'sb-light', 'data-light': w.light }, h(doc, 'i', { 'aria-hidden': 'true' }), w.lightLabel),
+    h(doc, 'p', { class: 'sb-upd-head' }, w.headline),
+    w.body ? h(doc, 'p', { class: 'sb-upd-body' }, w.body) : null,
+    w.waste ? block('sb-waste', w.waste.label, h(doc, 'p', { class: 'sb-upd-name' }, w.waste.name), w.waste.why ? h(doc, 'p', { class: 'sb-upd-text' }, w.waste.why) : null,
+      w.waste.instead ? h(doc, 'p', { class: 'sb-upd-text' }, w.waste.instead) : null) : null,
+    w.recipe ? block('sb-recipe', w.recipe.label, h(doc, 'p', { class: 'sb-upd-name' }, w.recipe.title), w.recipe.when ? h(doc, 'p', { class: 'sb-upd-text' }, w.recipe.when) : null,
+      h(doc, 'pre', { class: 'sb-prompt', 'data-sb-prompt': '' }, w.recipe.prompt),
+      h(doc, 'div', { class: 'sb-recipe-acts' }, button(doc, w.recipe.run.id, w.recipe.run.label, 'sb-tile sb-run', { 'data-ready': 'true' }), button(doc, w.recipe.copy.id, w.recipe.copy.label, 'sb-tile', { 'data-ready': 'true' }))) : null,
   ];
 }
 function claimNodes(doc, sc) {
   return [
     ...head(doc, sc),
+    h(doc, 'div', { class: 'sb-tabs', role: 'group', 'aria-label': '연결 방법' }, ...sc.tabs.map(t => h(doc, 'button', { type: 'button', class: 'sb-tab', 'data-sb-tab': t.id, 'aria-pressed': String(t.on) }, t.label))),
+    ...(sc.channels ? [h(doc, 'section', { class: 'sb-sec' }, h(doc, 'p', { class: 'sb-lab' }, sc.channels.label),
+      h(doc, 'div', { class: 'sb-channels', role: 'group', 'aria-label': sc.channels.label }, ...sc.channels.list.map(c => h(doc, 'button', { type: 'button', class: 'sb-m', 'data-sb-channel': c.id, 'aria-pressed': String(c.on) }, c.label))))] : []),
     ...sc.fields.map(f => h(doc, 'section', { class: 'sb-sec' }, h(doc, 'label', { class: 'sb-field' }, h(doc, 'span', { class: 'sb-lab' }, f.label),
       h(doc, 'input', { type: 'text', class: 'sb-input sb-mono', 'data-sb-claim': f.id, autocomplete: 'off', spellcheck: 'false', maxlength: '40', placeholder: f.placeholder, 'aria-describedby': 'sb-notice' })))),
     h(doc, 'div', { class: 'sb-acts' }, notice(doc), button(doc, sc.main.id, sc.main.label, 'sb-pay', { 'data-sb-main': '' }), extra(doc), h(doc, 'p', { class: 'sb-foot' }, button(doc, sc.alt.id, sc.alt.label, 'sb-quiet'))),
@@ -78,7 +119,8 @@ function receiptNodes(doc, sc) {
 }
 const NODES = { buy: buyNodes, owned: ownedNodes, claim: claimNodes, receipt: receiptNodes };
 
-export function mountSolioBooks({ doc = globalThis.document, api = null, onClose = () => {}, uuid, copy = null } = {}) {
+/* onRunRecipe({ title, prompt }): AI 직원 입력칸에 레시피를 채운다({ ok: true } 또는 { ok: false, code: 'OFFICE_UNAVAILABLE' }). 없으면 클립보드로 넘어간다 */
+export function mountSolioBooks({ doc = globalThis.document, api = null, onClose = () => {}, uuid, copy = null, onRunRecipe = null } = {}) {
   const win = doc.defaultView || globalThis;
   const dialog = h(doc, 'dialog', { class: 'sb', 'aria-labelledby': 'sb-title', 'data-solio-books': '' });
   const cover = h(doc, 'img', { src: BOOKS_COVER, alt: '', width: '640', height: '640', decoding: 'async', draggable: 'false' });
@@ -90,9 +132,9 @@ export function mountSolioBooks({ doc = globalThis.document, api = null, onClose
   const clip = typeof copy === 'function' ? copy : text => {
     try { const c = win.navigator?.clipboard; return typeof c?.writeText === 'function' ? c.writeText(String(text)).then(() => true, () => false) : Promise.resolve(false); } catch { return Promise.resolve(false); }
   };
-  let shown = '', back = null, openedFor = '', extraKey = '';
+  let shown = '', back = null, openedFor = '', extraKey = '', updKey = '', instKey = '', badgesKey = '', actsKey = '';
   const low = v => String(v || '').toLowerCase();
-  const model = createSolioBooks({ api, copy: clip, ...(uuid ? { uuid } : {}), changed: paint });
+  const model = createSolioBooks({ api, copy: clip, ...(uuid ? { uuid } : {}), changed: paint, runRecipe: typeof onRunRecipe === 'function' ? recipe => onRunRecipe(recipe) : null });
   const $ = sel => card.querySelector(sel);
   const put = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
   const busyOn = (el, on) => { if (!el) return; if (on) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled'); };
@@ -116,15 +158,18 @@ export function mountSolioBooks({ doc = globalThis.document, api = null, onClose
     const sc = model.scene();
     dialog.dataset.view = sc.view;
     dialog.toggleAttribute('data-busy', sc.busy || sc.loading);
-    if (shown !== sc.view) {
-      shown = sc.view;
+    const shape = sc.view === 'claim' ? 'claim:' + sc.tab : sc.view;
+    if (shown !== shape) {
+      const tabWas = shown.startsWith('claim:') && shape.startsWith('claim:');
+      shown = shape;
       card.replaceChildren(...NODES[sc.view](doc, sc));
       const st = model.state();
       const email = $('[data-sb-email]'); if (email) email.value = st.email;
       for (const f of card.querySelectorAll('[data-sb-claim]')) f.value = st[f.dataset.sbClaim] || '';
-      if (dialog.open) (sc.view === 'claim' ? $('[data-sb-claim]') : $('[data-sb-head]'))?.focus({ preventScroll: true });
+      // 연결 탭을 바꾸면 고른 탭에 초점을 둔다(자판으로 옆 탭을 오갈 수 있게)
+      if (dialog.open) (tabWas ? $(`[data-sb-tab="${sc.tab}"]`) : sc.view === 'claim' ? $('[data-sb-claim]') : $('[data-sb-head]'))?.focus({ preventScroll: true });
       card.scrollTop = 0;
-      extraKey = '';
+      extraKey = ''; updKey = ''; instKey = ''; badgesKey = ''; actsKey = '';
     }
     const box = $('[data-sb-extra]'), list = Array.isArray(sc.extra) ? sc.extra : [], key = JSON.stringify(list);
     if (box && key !== extraKey) { extraKey = key; box.replaceChildren(...list.map(x => button(doc, x.id, x.label, 'sb-tile', { 'data-ready': 'true' }))); }
@@ -143,14 +188,34 @@ export function mountSolioBooks({ doc = globalThis.document, api = null, onClose
       const box = $('[data-sb-consent]'); if (box) { box.checked = sc.consent.on; box.disabled = sc.busy; }
       put($('[data-sb-pending]'), sc.pending);
     }
-    if (sc.view === 'owned') for (const a of sc.acts) if (!a.main) $(`[data-sb-act="${a.id}"]`)?.setAttribute('data-ready', String(a.ready));
-    if (sc.view === 'claim') for (const f of card.querySelectorAll('[data-sb-claim]')) f.readOnly = sc.busy;
+    if (sc.view === 'owned') {
+      // 바뀐 자리만 다시 그린다. 누른 단추가 다시 그려지면 같은 단추로 초점을 돌려준다
+      const redo = (box, nodes) => {
+        let n = doc.activeElement; while (n && n !== box) n = n.parentNode;
+        const had = n === box ? doc.activeElement?.dataset?.sb : null;
+        box.replaceChildren(...nodes.filter(Boolean));
+        if (had) (box.querySelector(`[data-sb="${had}"]`) || box.querySelector('[data-sb]'))?.focus({ preventScroll: true });
+      };
+      const ub = $('[data-sb-updates]'), uk = JSON.stringify(sc.updates);
+      if (ub && uk !== updKey) { updKey = uk; redo(ub, updatesNodes(doc, sc.updates)); }
+      const ib = $('[data-sb-installed]'), ik = JSON.stringify(sc.installed);
+      if (ib && ik !== instKey) { instKey = ik; redo(ib, installedNodes(doc, sc)); }
+      const bb = $('[data-sb-badges]'), bk = JSON.stringify([sc.badges, sc.perk || '']);
+      if (bb && bk !== badgesKey) { badgesKey = bk; bb.replaceChildren(...ownedBadgesNodes(doc, sc)); }
+      const ab = $('[data-sb-shelf]'), ak = JSON.stringify(sc.acts);
+      if (ab && ak !== actsKey) { actsKey = ak; redo(ab, ownedActsNodes(doc, sc)); }
+    }
+    if (sc.view === 'claim') {
+      for (const f of card.querySelectorAll('[data-sb-claim]')) f.readOnly = sc.busy;
+      for (const t of sc.tabs) { const b = $(`[data-sb-tab="${t.id}"]`); b?.setAttribute('aria-pressed', String(t.on)); busyOn(b, sc.busy); }
+      for (const c of sc.channels?.list || []) { const b = $(`[data-sb-channel="${c.id}"]`); b?.setAttribute('aria-pressed', String(c.on)); busyOn(b, sc.busy); }
+    }
   }
   function close() {
     if (!model.isOpen()) return false;
     model.close();
     if (dialog.open) dialog.close();
-    const to = back; back = null; shown = ''; openedFor = ''; extraKey = '';
+    const to = back; back = null; shown = ''; openedFor = ''; extraKey = ''; updKey = ''; instKey = ''; badgesKey = ''; actsKey = '';
     card.replaceChildren();
     if (to && to.isConnected && typeof to.focus === 'function') { try { to.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ } }
     onClose();
@@ -175,6 +240,8 @@ export function mountSolioBooks({ doc = globalThis.document, api = null, onClose
     const t = e.target;
     const plan = t?.closest?.('[data-sb-plan]'); if (plan) { model.setPlan(plan.dataset.sbPlan); return; }
     const method = t?.closest?.('[data-sb-method]'); if (method) { model.setMethod(method.dataset.sbMethod); return; }
+    const tab = t?.closest?.('[data-sb-tab]'); if (tab) { model.setClaimTab(tab.dataset.sbTab); return; }
+    const channel = t?.closest?.('[data-sb-channel]'); if (channel) { model.setReaderChannel(channel.dataset.sbChannel); return; }
     const act = t?.closest?.('[data-sb]')?.dataset.sb;
     if (!act) return;
     if (act === 'close') close();

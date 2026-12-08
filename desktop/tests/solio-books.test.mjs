@@ -7,6 +7,14 @@ import { createRequire } from 'node:module';
 import { createSolioBooks as createModel, booksScene, booksRanked, booksCheckoutUrl, booksPlans, booksNotice, booksAccessCode, booksOrderId, booksDownloadUrl, won,
   BOOKS_COMMON, BOOKS_LEAD_BUY, BOOKS_LEAD_OWNED, BOOKS_CONSENT, BOOKS_TITLE, BOOKS_ENTRY, BOOKS_CLAIM_LINK, BOOKS_METHODS, BOOKS_PLANS } from '../renderer/solio-books.mjs';
 import { mountSolioBooks } from '../renderer/solio-books-view.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createOfficeTaskRoom } from '../renderer/office-task-room.mjs';
+import { createOfficeRoom } from '../renderer/office-room.mjs';
+import { officeState } from '../renderer/office-model.mjs';
+import { booksReaderCode, booksWeekTitle, booksPerkLabel, BOOKS_CLAIM_TABS, BOOKS_READER_CHANNELS, BOOKS_READER_LEAD, BOOKS_CLAIM_MORE } from '../renderer/solio-books.mjs';
 
 const require = createRequire(import.meta.url);
 const books = require('../src/solio-books.cjs');
@@ -213,7 +221,7 @@ test('미보유 결제 화면: 확정 문구 · 구성 두 칸 · 결제 수단 
   assert.deepEqual(sc.sum.map(r => [r.k, r.v]), [['공급가액', '35,455원'], ['부가세', '3,545원'], ['합계', '39,000원']]);
   assert.deepEqual(sc.consent.lines, ['PDF를 내려받거나 전용 웹북 비밀번호로 로그인하면 환불이 제한됩니다.', '결제와 발송을 위한 개인정보 수집에 동의합니다.']);
   assert.equal(sc.main.label, '39,000원 주문 예약하기');
-  assert.equal(sc.claimLink.label, '홈페이지에서 이미 구매하셨나요? 주문번호로 서재 연결');
+  assert.equal(sc.claimLink.label, '이미 책을 구매하셨나요? 독자 코드 또는 주문번호로 서재 연결');
   m.setPlan('ai-manual-24w');
   assert.deepEqual(m.scene().sum.map(r => r.v), ['53,636원', '5,364원', '59,000원']);
   assert.equal(m.scene().main.label, '59,000원 주문 예약하기');
@@ -272,14 +280,15 @@ test('주문: 실패하면 같은 번호로 다시 보내고, 값을 고치면 �
   assert.deepEqual(sc.badges, ['12주']);
 });
 
-test('보유 서재: 배지와 네 가지 여는 줄. 웹북 · 내려받기는 정해진 주소로만, 비밀번호는 클립보드로', async () => {
+test('보유 서재: 배지와 보조 타일(웹북 · PDF · 비밀번호). 웹북 · 내려받기는 정해진 주소로만, 비밀번호는 클립보드로', async () => {
   const { m, sent } = model({ snap: { ok: true, account: ALICE, mode: 'preorder_ready', catalog: CATALOG, owned: [{ ...OWNED, productId: 'ai-manual-12w', weeks: 12, orderId: 'SYNK-202612-ZZZZ22' }, { ...OWNED, accessCode: CODE }] } });
   await m.open();
   const sc = m.scene();
   assert.equal(sc.view, 'owned');
-  assert.equal(sc.lead, '전자책 PDF, 바로 쓰는 작업 폴더 11종, 매주 갱신되는 웹북을 이 자리에서 엽니다.');
+  assert.equal(sc.lead, '주간 업데이트와 작업 폴더 11종 설치, AI 직원 바로 실행을 이 자리에서 쓸 수 있습니다.');
   assert.deepEqual(sc.badges, ['12주', '24주']);
-  assert.deepEqual(sc.acts.map(a => a.label), ['독자 웹북 열기', '전용 웹북 비밀번호 복사', '전자책 PDF 내려받기', '작업 폴더 11종 내려받기']);
+  assert.deepEqual(sc.acts.map(a => a.label), ['웹북으로 보기', '전자책 PDF 내려받기', '전용 웹북 비밀번호 복사']);
+  assert.equal(sc.main.label, '내 컴퓨터에 작업 폴더 11종 바로 설치', '흰 알약은 작업 폴더 설치 하나');
   await m.act('open-webbook'); await m.act('download-pdf'); await m.act('download-kit');
   assert.deepEqual(sent.links, [['webbook', 'https://synk.im/ai/manual/'], ['pdf', booksDownloadUrl('pdf', TOKEN)], ['kit', booksDownloadUrl('kit', KIT)]]);
   assert.ok(sent.links.every(([, u]) => u.startsWith('https://synk.im/') || u.startsWith('https://workspace.synk.im/')));
@@ -301,6 +310,8 @@ test('웹 주문 연결: 꼴이 틀리면 묻지 않고, 연결되면 곧바로 
   await m.open();
   m.go('claim');
   assert.equal(m.scene().view, 'claim');
+  assert.equal(m.scene().tab, 'reader', '연결 화면은 서점 구매 독자 코드 탭으로 연다');
+  m.setClaimTab('order');
   assert.deepEqual(m.scene().fields.map(f => f.label), ['주문번호', '전용 웹북 비밀번호']);
   assert.equal(m.scene().main.label, '서재에 연결하기');
   m.setClaim('claimId', 'SYNK-1'); m.setClaim('claimCode', CODE);
@@ -316,7 +327,7 @@ test('웹 주문 연결: 꼴이 틀리면 묻지 않고, 연결되면 곧바로 
   assert.equal(sc.notice, booksNotice('CLAIMED'));
   assert.equal(sc.acts.find(a => a.id === 'copy-code').ready, true, '방금 넣은 비밀번호는 창이 열린 동안 복사할 수 있다');
   const no = model({ claim: { ok: false, code: 'ALREADY_CLAIMED' } });
-  await no.m.open(); no.m.go('claim'); no.m.setClaim('claimId', ORDER); no.m.setClaim('claimCode', CODE);
+  await no.m.open(); no.m.go('claim'); no.m.setClaimTab('order'); no.m.setClaim('claimId', ORDER); no.m.setClaim('claimCode', CODE);
   assert.equal(await no.m.claim(), false);
   assert.equal(no.m.scene().notice, booksNotice('ALREADY_CLAIMED'));
 });
@@ -364,7 +375,7 @@ test('다리(preload)는 네 가지만 얼려 건네고, 정해진 칸만 다시
   const sent = [];
   const bridge = vm.runInNewContext('({' + preload.slice(at, end) + '})', { Object, Promise, ipcRenderer: { invoke: (...args) => { sent.push(JSON.parse(JSON.stringify(args))); return Promise.resolve({ ok: true }); } } }).solioBooks;
   assert.ok(Object.isFrozen(bridge));
-  assert.deepEqual(Object.keys(bridge), ['snapshot', 'createOrder', 'claimOrder', 'openLink']);
+  assert.deepEqual(Object.keys(bridge), ['snapshot', 'createOrder', 'claimOrder', 'openLink', 'claimReaderCode', 'readUpdates', 'installKit', 'openFolder']);
   await bridge.snapshot();
   await bridge.createOrder({ ...good, amount: 1, price: 0 });
   await bridge.claimOrder({ orderId: ORDER, accessCode: CODE, account: ALICE, extra: 1 });
@@ -375,7 +386,18 @@ test('다리(preload)는 네 가지만 얼려 건네고, 정해진 칸만 다시
   assert.equal((await bridge.claimOrder({ orderId: 1 })).code, 'CODE');
   assert.equal((await bridge.openLink('webbook', 'x'.repeat(3000))).code, 'VALUE');
   assert.equal(sent.length, 4);
-  const main = source('src/main.cjs');
+  await bridge.claimReaderCode({ accessCode: 'KM0N-G123-4567', channel: 'kmong', account: ALICE, extra: 1 });
+  await bridge.readUpdates({ account: ALICE, extra: 1 });
+  await bridge.installKit({ account: ALICE, targetDir: '/etc' });
+  await bridge.openFolder('/tmp/kit', { account: ALICE, extra: 1 });
+  assert.deepEqual(sent.slice(4), [['synk:solio-books-claim-reader', { accessCode: 'KM0N-G123-4567', channel: 'kmong', bookId: 'ai-manual-v1', account: ALICE }],
+    ['synk:solio-books-updates', { account: ALICE }], ['synk:solio-books-install-kit', { account: ALICE, createSubfolder: true }],
+    ['synk:solio-books-open-folder', '/tmp/kit', { account: ALICE }]], '설치 폴더는 화면이 정하지 않는다');
+  assert.equal((await bridge.claimReaderCode({ accessCode: 1, channel: 'kmong', account: ALICE })).code, 'READER_CODE');
+  assert.equal((await bridge.installKit({ account: ALICE, createSubfolder: 'yes' })).code, 'VALUE');
+  assert.equal((await bridge.openFolder(42, { account: ALICE })).code, 'VALUE');
+  assert.equal(sent.length, 8);
+  const main = source('src/main.cjs').replace(/\r\n/g, '\n');
   assert.match(main, /const \{createSolioBooks\}=require\('\.\/solio-books\.cjs'\);/);
   assert.match(main, /'synk:solio-books-snapshot':\(\)=>solioBooksCall\(service=>service\.snapshot\(\)\)/);
   assert.match(main, /'synk:solio-books-order':input=>solioBooksCall\(service=>service\.createOrder\(input\)\)/);
@@ -383,6 +405,13 @@ test('다리(preload)는 네 가지만 얼려 건네고, 정해진 칸만 다시
   assert.match(main, /'synk:solio-books-open':\(kind,url\)=>solioBooksCall\(service=>service\.openLink\(kind,url\)\)/);
   assert.match(main, /createSolioBooks\(\{getAccessToken:\(\)=>auth\.getAccessToken\(\)/);
   assert.match(main, /function solioBooksCall\(work\)\{return runtime\.clientId!=='platform'\|\|smoke\?\{ok:false,code:'LAUNCHER_ONLY'\}/);
+  assert.match(main, /'synk:solio-books-claim-reader':input=>solioBooksCall\(service=>service\.claimReaderCode\(input\)\)/);
+  assert.match(main, /'synk:solio-books-updates':input=>solioBooksCall\(service=>service\.readUpdates\(input\)\)/);
+  assert.match(main, /'synk:solio-books-install-kit':input=>solioBooksCall\(service=>service\.installKit\(input\)\)/);
+  assert.match(main, /'synk:solio-books-open-folder':\(dir,input\)=>solioBooksCall\(service=>service\.openInstalledFolder\(dir,input\)\)/);
+  assert.match(main, /assetsDir:path\.join\(app\.getAppPath\(\),'assets','books'\),chooseFolder:chooseInstallFolder,openFolder:async dir=>\(await shell\.openPath\(dir\)\)===''/);
+  assert.match(main, /properties:\['openDirectory','createDirectory'\],title:'AI 작업 폴더를 설치할 위치 선택'/);
+  assert.match(main, /createSolioBooks\(\{getAccessToken:\(\)=>auth\.getAccessToken\(\),\n  fetcher:/, '서재 서비스는 회사 서버에 닿는 fetch를 받는다');
 });
 
 test('얼굴 화면 배선: 서재 길이 주어질 때만 「SYNK 서재」가 「피드백 · 문의」 옆에 서고, 창은 피드백과 같은 차례로 여닫는다', () => {
@@ -393,7 +422,8 @@ test('얼굴 화면 배선: 서재 길이 주어질 때만 「SYNK 서재」가 
   assert.ok(face.includes("if (action === 'books') { openTalk('books'); return; }"));
   assert.ok(face.includes("view.closeBooks?.();"));
   assert.ok(view.includes("import { mountSolioBooks } from './solio-books-view.mjs';"));
-  assert.ok(view.includes("sbView = mountSolioBooks({ doc, api: options.solioBooks, onClose: () => onAction('feedback-closed') });"));
+  assert.ok(view.includes("sbView = mountSolioBooks({ doc, api: options.solioBooks, onClose: () => onAction('feedback-closed'), onRunRecipe: recipe => onAction('books-run-recipe', recipe) });"));
+  assert.ok(face.includes("case 'books-run-recipe': return booksRunRecipe(payload);"));
   assert.ok(view.includes('closeBooks() { sbView?.close(); },'));
   assert.ok(view.includes('sbView?.dispose();'));
   assert.ok(launcher.includes('solioBooks:bridge?.solioBooks||null'));
@@ -515,13 +545,14 @@ test('창: 보유 서재의 여는 줄과 주문 연결 화면이 그려지고, 
   const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
   fire($('[data-sb="to-claim"]'), 'click');
   assert.equal(dialog.dataset.view, 'claim');
+  fire($('[data-sb-tab="order"]'), 'click');
   const [id, code] = dialog.querySelectorAll('[data-sb-claim]');
   id.value = ORDER; fire(id, 'input'); code.value = CODE; fire(code, 'input');
   fire($('[data-sb-main]'), 'click'); await tick(); await tick();
   assert.deepEqual(claims, [{ orderId: ORDER, accessCode: CODE, account: ALICE }]);
   assert.equal(dialog.dataset.view, 'owned');
   assert.deepEqual(dialog.querySelectorAll('.sb-badge').map(b => b.textContent), ['24주']);
-  assert.deepEqual(dialog.querySelectorAll('[data-sb-act]').map(b => b.textContent), ['독자 웹북 열기', '전용 웹북 비밀번호 복사', '전자책 PDF 내려받기', '작업 폴더 11종 내려받기']);
+  assert.deepEqual(dialog.querySelectorAll('[data-sb-act]').map(b => b.textContent), ['웹북으로 보기', '전자책 PDF 내려받기', '전용 웹북 비밀번호 복사']);
   fire($('[data-sb-act="open-webbook"]'), 'click'); await tick();
   assert.deepEqual(links, [['webbook', 'https://synk.im/ai/manual/']]);
   fire($('[data-sb-act="copy-code"]'), 'click'); await tick();
@@ -718,9 +749,10 @@ test('GA14: 보유 서재에서도 다른 주문번호로 서재 연결을 열�
   v.open(); await tick();
   const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
   assert.equal(dialog.dataset.view, 'owned');
-  assert.equal($('[data-sb="open-claim"]').textContent, '다른 주문번호로 서재 연결');
+  assert.equal($('[data-sb="open-claim"]').textContent, '다른 주문번호나 독자 코드로 서재 연결');
   fire($('[data-sb="open-claim"]'), 'click');
   assert.equal(dialog.dataset.view, 'claim');
+  fire($('[data-sb-tab="order"]'), 'click');
   const [id, code] = dialog.querySelectorAll('[data-sb-claim]');
   id.value = ORDER; fire(id, 'input'); code.value = CODE; fire(code, 'input');
   fire($('[data-sb-main]'), 'click'); await tick(); await tick();
@@ -728,7 +760,7 @@ test('GA14: 보유 서재에서도 다른 주문번호로 서재 연결을 열�
   assert.equal(dialog.dataset.view, 'owned');
   assert.deepEqual(dialog.querySelectorAll('.sb-badge').map(b => b.textContent), ['12주', '24주']);
   const sc = booksScene({ phase: 'ready', view: 'shelf', snap: { owned: [old12] }, productId: 'ai-manual-12w', method: 'card', email: '', consent: false, notice: '' });
-  assert.deepEqual(sc.claimLink, { id: 'open-claim', label: '다른 주문번호로 서재 연결' });
+  assert.deepEqual(sc.claimLink, { id: 'open-claim', label: '다른 주문번호나 독자 코드로 서재 연결' });
   v.dispose();
 });
 
@@ -748,4 +780,667 @@ test('GA15: 이용권이 여럿이면 활성 · 만료가 늦은 이용권의 �
   const a = { ...OWNED, orderId: 'SYNK-202601-AAAAAA', updatesUntil: '2027-01-01T00:00:00.000Z', paidAt: '2026-01-01T00:00:00.000Z' };
   const b = { ...OWNED, orderId: 'SYNK-202602-BBBBBB', updatesUntil: '2027-01-01T00:00:00.000Z', paidAt: '2026-02-01T00:00:00.000Z' };
   assert.equal(booksRanked({ owned: [a, b] })[0].orderId, 'SYNK-202602-BBBBBB');
+});
+
+/* ── 12-09 서재 고도화: 외부 서점 독자 코드 · 독자 특전 · 이번 주 업데이트 · 작업 폴더 11종 설치 · AI 직원 바로 실행 ── */
+const ASSETS = fileURLToPath(new URL('../assets/books', import.meta.url));
+const KIT_SRC = fileURLToPath(new URL('../../experiences/synk-ai-manual/src/kit/하네스_스타터킷', import.meta.url));
+const READER_ID = 'reader:ai-manual-v1:kmong:AB12CD';
+const PERK = { kind: 'reader_trial', days: 30, grantedAt: '2026-12-09T03:00:00.000Z', expiresAt: '2027-01-08T12:00:00.000Z', active: true };
+const READER_OWNED = { orderId: READER_ID, bookId: 'ai-manual-v1', productId: 'ai-manual-12w', channel: 'kmong', grantedAt: '2026-12-09T03:00:00.000Z', updatesActive: true, perk: PERK };
+const NOTES = JSON.parse(fs.readFileSync(path.join(ASSETS, 'patchnotes.json'), 'utf8'));
+const WEEK_NEW = NOTES.weeks.find(w => w.week === '2026-12-07'), WEEK_OLD = NOTES.weeks.find(w => w.week === '2026-11-30');
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'solio-books-'));
+const libraryWith = owned => ({ status: 200, body: { version: 1, mode: 'preorder_ready', catalog: CATALOG, owned, pendingOrders: [] } });
+
+test('독자 코드 연결: 외부 서점 코드를 NFKC · 대문자 12자로 펴서 보내고, 보유 줄과 독자 특전을 정해진 칸만 돌려준다', async () => {
+  const { s, calls } = service({ respond: () => ({ status: 200, body: { version: 1, duplicate: false, owned: { ...READER_OWNED, email: 'leak@example.com' }, perk: { ...PERK, secret: 'x' } } }) });
+  const res = await s.claimReaderCode({ accessCode: 'ｋｍ０ｎ-ｇ１２３ ４５６７', channel: 'kmong', bookId: 'ai-manual-v1', account: ALICE });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://workspace.synk.im/api/native/solio/library/claim-reader');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.credentials, 'omit');
+  assert.equal(calls[0].init.redirect, 'error');
+  assert.deepEqual(calls[0].body, { bookId: 'ai-manual-v1', channel: 'kmong', accessCode: 'KM0NG1234567' });
+  assert.equal(res.ok, true);
+  assert.equal(res.owned.orderId, READER_ID);
+  assert.equal(res.owned.source, 'reader_code');
+  assert.equal(res.owned.channel, 'kmong');
+  assert.deepEqual(res.perk, PERK);
+  assert.equal(res.duplicate, false);
+  assert.doesNotMatch(JSON.stringify(res), /leak@|secret|tok-123/);
+  assert.equal(books.normalizeReaderCode('ab12-cd34-ef56'), 'AB12CD34EF56');
+  for (const bad of ['AB12', 'AB12CD34EF567', 'AB12CD34EF5!', '', null, 'x'.repeat(41)]) assert.equal(books.normalizeReaderCode(bad), null, String(bad));
+  assert.equal(books.cleanOwned({ ...READER_OWNED, orderId: 'reader:other-book:x' }), null, '다른 책의 독자 권한은 받지 않는다');
+  assert.equal(books.cleanOwned({ ...READER_OWNED, orderId: 'reader:ai-manual-v1:' + 'a'.repeat(120) }), null, '120자를 넘는 권한 번호는 받지 않는다');
+});
+
+test('독자 코드 연결: 잘못된 코드 · 서점 · 책은 묻지 않고, 계정이 다르거나 답을 기다리는 사이 바뀌면 건네지 않으며, 서버 거절을 화면 까닭으로 바꾼다', async () => {
+  const a = service();
+  assert.deepEqual(await a.s.claimReaderCode({ accessCode: 'ABC', channel: 'kmong', account: ALICE }), { ok: false, code: 'READER_CODE' });
+  assert.deepEqual(await a.s.claimReaderCode({ accessCode: 'AB12CD34EF56', channel: 'amazon', account: ALICE }), { ok: false, code: 'VALUE' });
+  assert.deepEqual(await a.s.claimReaderCode({ accessCode: 'AB12CD34EF56', channel: 'kmong', bookId: 'other', account: ALICE }), { ok: false, code: 'VALUE' });
+  assert.deepEqual(await a.s.claimReaderCode({ accessCode: 'AB12CD34EF56', channel: 'kmong', account: BOB }), { ok: false, code: 'ACCOUNT_CHANGED' });
+  assert.equal(a.calls.length, 0);
+  const sw = service({ respond: () => { sw.setLogin({ id: ALICE, generation: 2 }); return { status: 200, body: { version: 1, owned: READER_OWNED, perk: PERK } }; } });
+  assert.deepEqual(await sw.s.claimReaderCode({ accessCode: 'AB12CD34EF56', channel: 'kmong', account: ALICE }), { ok: false, code: 'ACCOUNT_CHANGED' });
+  for (const [status, code, want] of [[400, 'INVALID_READER_CODE', 'READER_CODE'], [404, 'READER_CODE_NOT_FOUND', 'READER_CODE'], [400, 'INVALID_CODE', 'READER_CODE'],
+    [409, 'READER_CODE_USED', 'READER_USED'], [409, 'ALREADY_CLAIMED', 'READER_USED'], [429, 'RATE_LIMITED', 'RATE_LIMITED']]) {
+    const x = service({ respond: () => ({ status, body: { error: { code } } }) });
+    assert.deepEqual(await x.s.claimReaderCode({ accessCode: 'AB12CD34EF56', channel: 'ridi', account: ALICE }), { ok: false, code: want }, code);
+  }
+  for (const id of ['kmong', 'taling', 'kdp', 'gumroad', 'whop', 'mbook', 'polar', 'ridi', 'direct', 'external']) assert.ok(books.readerInput({ accessCode: 'AB12CD34EF56', channel: id, account: ALICE }).value, id);
+});
+
+test('주간 업데이트: 서버 200이면 정해진 칸만 최신 주부터, 403 · 401이면 앱 안 사본을 쓰지 않는다', async () => {
+  let answer = { status: 200, body: { version: 1, season: { name: '시즌 1', start: '2027-02-01', promised: 12, x: 1 }, weeks: [{ ...WEEK_OLD, extra: 'x' }, { ...WEEK_NEW, verdict: { ...WEEK_NEW.verdict, light: 'change' } }, { week: 'bad' }, { week: '2026-12-14', verdict: { light: 'neon', headline: 'x' } }] } };
+  const { s, calls } = service({ assetsDir: ASSETS, respond: (init, url) => (url.endsWith('/library') ? libraryWith([OWNED]) : answer) });
+  const ok = await s.readUpdates({ account: ALICE });
+  assert.equal(calls[0].url, 'https://workspace.synk.im/api/native/solio/library/updates');
+  assert.equal(calls[0].init.method, 'GET');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer tok-123');
+  assert.equal(ok.ok, true);
+  assert.equal(ok.source, 'server');
+  assert.deepEqual(ok.weeks.map(w => w.week), ['2026-12-07', '2026-11-30'], '틀린 주와 모르는 신호등은 버리고 최신 주부터');
+  assert.deepEqual(ok.season, { name: '시즌 1', start: '2027-02-01', promised: 12 });
+  assert.doesNotMatch(JSON.stringify(ok), /"extra"|"x":1/);
+  assert.equal(ok.weeks[0].recipe.prompt, WEEK_NEW.recipe.prompt);
+  // 서재에서 보유를 확인한 뒤라도 서버가 거절하면 그 까닭만 돌려준다
+  assert.equal((await s.snapshot()).owned.length, 1);
+  for (const [status, code, want] of [[403, 'BOOK_REQUIRED', 'BOOK_REQUIRED'], [403, 'UPDATES_EXPIRED', 'UPDATES_EXPIRED'], [401, 'AUTH_REQUIRED', 'LOGIN'], [401, 'WHATEVER', 'LOGIN']]) {
+    answer = { status, body: { error: { code } } };
+    const res = await s.readUpdates({ account: ALICE });
+    assert.deepEqual(res, { ok: false, code: want }, code);
+  }
+  answer = null;
+  const after = service({ assetsDir: ASSETS, respond: (init, url) => { if (url.endsWith('/library')) return libraryWith([OWNED]); if (answer) return answer; throw new Error('offline'); } });
+  await after.s.snapshot();
+  answer = { status: 403, body: { error: { code: 'BOOK_REQUIRED' } } };
+  assert.equal((await after.s.readUpdates({ account: ALICE })).code, 'BOOK_REQUIRED');
+  answer = null;
+  assert.deepEqual(await after.s.readUpdates({ account: ALICE }), { ok: false, code: 'NETWORK' }, '서버가 책 없음이라 한 뒤에는 오프라인이어도 앱 안 사본을 쓰지 않는다');
+  assert.deepEqual(await after.s.readUpdates({ account: BOB }), { ok: false, code: 'ACCOUNT_CHANGED' });
+});
+
+test('주간 업데이트: 서버에 닿지 못할 때(네트워크 · 503)만, 이 로그인의 보유를 서버에서 확인했으면 앱 안 사본을 보인다', async () => {
+  let mode = 'down';
+  const t = service({ assetsDir: ASSETS, respond: (init, url) => {
+    if (url.endsWith('/library')) return libraryWith(mode === 'none' ? [] : [OWNED]);
+    if (mode === '503') return { status: 503, body: { error: { code: 'TEMPORARY_UNAVAILABLE' } } };
+    if (mode === 'expired') return { status: 403, body: { error: { code: 'UPDATES_EXPIRED' } } };
+    throw new Error('offline');
+  } });
+  assert.deepEqual(await t.s.readUpdates({ account: ALICE }), { ok: false, code: 'NETWORK' }, '보유를 확인하기 전에는 앱 안 사본을 열지 않는다');
+  await t.s.snapshot();
+  const local = await t.s.readUpdates({ account: ALICE });
+  assert.equal(local.ok, true);
+  assert.equal(local.source, 'local');
+  assert.deepEqual(local.weeks.map(w => w.week), NOTES.weeks.map(w => w.week).sort().reverse());
+  mode = '503';
+  assert.equal((await t.s.readUpdates({ account: ALICE })).source, 'local');
+  // 다시 로그인(세대가 바뀜)하면 새 로그인의 보유를 서버에서 다시 확인해야 한다
+  t.setLogin({ id: ALICE, generation: 2 });
+  assert.deepEqual(await t.s.readUpdates({ account: ALICE }), { ok: false, code: 'NETWORK' });
+  await t.s.snapshot();
+  mode = 'expired';
+  assert.equal((await t.s.readUpdates({ account: ALICE })).code, 'UPDATES_EXPIRED');
+  mode = 'down';
+  assert.deepEqual(await t.s.readUpdates({ account: ALICE }), { ok: false, code: 'NETWORK' }, '열람 기간이 끝났다고 들은 뒤에는 앱 안 사본도 열지 않는다');
+  mode = 'none';
+  await t.s.snapshot();
+  mode = 'down';
+  assert.deepEqual(await t.s.readUpdates({ account: ALICE }), { ok: false, code: 'NETWORK' }, '환불 · 회수로 서재가 비면 앱 안 사본도 닫힌다');
+  const nodir = service({ respond: (init, url) => { if (url.endsWith('/library')) return libraryWith([OWNED]); throw new Error('offline'); } });
+  await nodir.s.snapshot();
+  assert.deepEqual(await nodir.s.readUpdates({ account: ALICE }), { ok: false, code: 'NETWORK' }, '앱 안 사본 자리를 모르면 쓰지 않는다');
+});
+
+function installer({ owned = [OWNED], choose = null, assetsDir = ASSETS } = {}) {
+  const picks = [], opens = [];
+  const t = service({ assetsDir, respond: (init, url) => (url.endsWith('/library') ? libraryWith(owned) : { status: 404, body: {} }),
+    chooseFolder: async () => { picks.push(1); return typeof choose === 'function' ? choose(t) : choose; }, openFolder: async dir => { opens.push(dir); return true; } });
+  return { ...t, picks, opens };
+}
+const listAll = dir => { const out = []; const walk = (d, b) => { for (const n of fs.readdirSync(d)) { const f = path.join(d, n), r = b ? b + '/' + n : n; if (fs.lstatSync(f).isDirectory()) walk(f, r); else out.push(r); } }; walk(dir, ''); return out.sort(); };
+const KIT_NAMES = ['.gitignore', '01_brand/brand_voice.md', '02_rules/anti_patterns.md', '02_rules/workflow_rules.md', '03_references/reference_guide.md', '04_memory/current_status.md',
+  'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '작업실안내.md', '점검표.md'].sort();
+
+test('작업 폴더 설치: 빈 폴더에는 바로 11종을 만들고 .tmpl을 떼며, 바이트는 웹북 원본과 같다. 보유는 서재를 먼저 읽어 확인한다', async () => {
+  const dir = tmp();
+  const t = installer({ choose: dir });
+  const res = await t.s.installKit({ account: ALICE });
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.targetDir, fs.realpathSync(dir));
+  assert.equal(res.count, 11);
+  assert.equal(t.calls[0].url, 'https://workspace.synk.im/api/native/solio/library', '이 로그인의 보유를 서버에서 먼저 본다');
+  assert.deepEqual(listAll(dir), KIT_NAMES);
+  assert.deepEqual([...res.files].sort(), KIT_NAMES);
+  assert.deepEqual(fs.readdirSync(dir).filter(n => fs.lstatSync(path.join(dir, n)).isDirectory()).sort(), ['01_brand', '02_rules', '03_references', '04_memory']);
+  for (const name of KIT_NAMES) {
+    const src = ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md'].includes(name) ? name + '.tmpl' : name;
+    assert.ok(fs.readFileSync(path.join(dir, name)).equals(fs.readFileSync(path.join(KIT_SRC, src))), name);
+  }
+  assert.ok(!listAll(dir).some(n => n.endsWith('.tmpl')));
+  // 설치한 폴더만 연다
+  assert.deepEqual(await t.s.openInstalledFolder(res.targetDir, { account: ALICE }), { ok: true });
+  assert.deepEqual(t.opens, [res.targetDir]);
+  assert.deepEqual(await t.s.openInstalledFolder(os.tmpdir(), { account: ALICE }), { ok: false, code: 'VALUE' });
+  assert.deepEqual(await t.s.openInstalledFolder(path.join(res.targetDir, '01_brand'), { account: ALICE }), { ok: false, code: 'VALUE' });
+  assert.deepEqual(await t.s.openInstalledFolder(res.targetDir, { account: BOB }), { ok: false, code: 'ACCOUNT_CHANGED' });
+  t.setLogin({ id: BOB, generation: 1 });
+  assert.deepEqual(await t.s.openInstalledFolder(res.targetDir, { account: BOB }), { ok: false, code: 'VALUE' }, '다른 계정이 설치한 폴더는 열지 않는다');
+  assert.equal(t.opens.length, 1);
+  // 비어 있지 않은 폴더에는 SYNK_AI_작업실을 만들어 그 안에 둔다
+  const busy = tmp();
+  fs.writeFileSync(path.join(busy, 'memo.txt'), 'mine');
+  const u = installer({ choose: busy });
+  const r2 = await u.s.installKit({ account: ALICE });
+  assert.equal(r2.targetDir, path.join(fs.realpathSync(busy), 'SYNK_AI_작업실'));
+  assert.deepEqual(listAll(path.join(busy, 'SYNK_AI_작업실')), KIT_NAMES);
+  assert.equal(fs.readFileSync(path.join(busy, 'memo.txt'), 'utf8'), 'mine');
+});
+
+test('작업 폴더 설치: 겹치는 파일이 하나라도 있으면 한 파일도 쓰지 않고 CONFLICT와 이름을 돌려준다. 링크 폴더 · 취소 · 미보유 · 계정 전환도 막는다', async () => {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, 'SYNK_AI_작업실'));
+  fs.writeFileSync(path.join(dir, 'SYNK_AI_작업실', 'CLAUDE.md'), 'mine');
+  const t = installer({ choose: dir });
+  assert.deepEqual(await t.s.installKit({ account: ALICE }), { ok: false, code: 'CONFLICT', conflicts: ['SYNK_AI_작업실/CLAUDE.md'] });
+  assert.deepEqual(listAll(dir), ['SYNK_AI_작업실/CLAUDE.md'], '한 파일도 더 쓰지 않는다');
+  assert.equal(fs.readFileSync(path.join(dir, 'SYNK_AI_작업실', 'CLAUDE.md'), 'utf8'), 'mine');
+  // 고른 폴더에 바로 설치(createSubfolder: false)할 때 겹침
+  const flat = tmp();
+  fs.writeFileSync(path.join(flat, '점검표.md'), 'mine');
+  assert.deepEqual(await installer({ choose: flat }).s.installKit({ account: ALICE, createSubfolder: false }), { ok: false, code: 'CONFLICT', conflicts: ['점검표.md'] });
+  assert.deepEqual(listAll(flat), ['점검표.md']);
+  // 중간 폴더가 바깥을 가리키는 링크면 겹침으로 보고 바깥에 쓰지 않는다(Windows 비관리자 EPERM 시 junction 사용)
+  const dirLinkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const outside = tmp(), linked = tmp();
+  fs.symlinkSync(outside, path.join(linked, '01_brand'), dirLinkType);
+  const lr = await installer({ choose: linked }).s.installKit({ account: ALICE, createSubfolder: false });
+  assert.equal(lr.code, 'CONFLICT');
+  assert.deepEqual(lr.conflicts, ['01_brand']);
+  assert.deepEqual(fs.readdirSync(outside), []);
+  assert.deepEqual(fs.readdirSync(linked), ['01_brand']);
+  // SYNK_AI_작업실이 링크여도 쓰지 않는다
+  const linked2 = tmp();
+  fs.writeFileSync(path.join(linked2, 'memo.txt'), 'x');
+  fs.symlinkSync(outside, path.join(linked2, 'SYNK_AI_작업실'), dirLinkType);
+  assert.deepEqual(await installer({ choose: linked2 }).s.installKit({ account: ALICE }), { ok: false, code: 'CONFLICT', conflicts: ['SYNK_AI_작업실'] });
+  assert.deepEqual(fs.readdirSync(outside), []);
+  // 취소
+  assert.deepEqual(await installer({ choose: null }).s.installKit({ account: ALICE }), { ok: false, code: 'CANCELLED' });
+  // 서재에 책이 없으면 폴더를 묻지도 않는다
+  const none = installer({ owned: [], choose: tmp() });
+  assert.deepEqual(await none.s.installKit({ account: ALICE }), { ok: false, code: 'BOOK_REQUIRED' });
+  assert.equal(none.picks.length, 0);
+  // 화면의 계정이 지금 로그인과 다르면 묻지 않는다
+  const other = installer({ choose: tmp() });
+  assert.deepEqual(await other.s.installKit({ account: BOB }), { ok: false, code: 'ACCOUNT_CHANGED' });
+  assert.equal(other.picks.length, 0);
+  // 폴더를 고르는 사이 계정이 바뀌면 쓰지 않는다
+  const swDir = tmp();
+  const sw = installer({ choose: x => { x.setLogin({ id: BOB, generation: 1 }); return swDir; } });
+  assert.deepEqual(await sw.s.installKit({ account: ALICE }), { ok: false, code: 'ACCOUNT_CHANGED' });
+  assert.deepEqual(fs.readdirSync(swDir), []);
+  // 앱 안 사본이 링크로 바뀌어 있으면 읽지 않는다(Windows 비관리자 파일 링크 권한 없을 때만 건너뜀)
+  const fake = tmp();
+  fs.cpSync(ASSETS, fake, { recursive: true });
+  fs.rmSync(path.join(fake, 'starter-kit', '점검표.md'));
+  let fileLinked = false;
+  try { fs.symlinkSync('/etc/hostname', path.join(fake, 'starter-kit', '점검표.md')); fileLinked = true; } catch (e) { if (e?.code !== 'EPERM') throw e; }
+  if (fileLinked) {
+    const bad = installer({ choose: tmp(), assetsDir: fake });
+    assert.deepEqual(await bad.s.installKit({ account: ALICE }), { ok: false, code: 'KIT_MISSING' });
+    assert.equal(bad.picks.length, 0);
+  }
+  // 쓰기 권한이 없는 폴더(root가 아닐 때만 확인한다)
+  if (typeof process.getuid === 'function' && process.getuid() !== 0) {
+    const ro = tmp();
+    fs.chmodSync(ro, 0o500);
+    try { assert.deepEqual(await installer({ choose: ro }).s.installKit({ account: ALICE }), { ok: false, code: 'WRITE' }); } finally { fs.chmodSync(ro, 0o700); }
+    assert.deepEqual(fs.readdirSync(ro), []);
+  }
+});
+
+test('보유 서재 장면: 독자 특전 배지 · 서점 독자 배지 · 설치 흰 알약 하나 · 이번 주 업데이트 · 주 전환', async () => {
+  const sent = { updates: [], recipes: [], copies: [] };
+  const weeks = [WEEK_OLD, WEEK_NEW];
+  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [{ ...READER_OWNED, source: 'reader_code' }], readerPerk: PERK }),
+    readUpdates: async input => { sent.updates.push(input); return { ok: true, source: 'server', account: ALICE, weeks: [...weeks].reverse() }; } };
+  const m = createModel({ api, copy: async t => { sent.copies.push(t); return true; } });
+  await m.open(); await tick();
+  const sc = m.scene();
+  assert.equal(sc.view, 'owned');
+  assert.deepEqual(sc.badges, ['크몽 독자']);
+  assert.equal(sc.perk, booksPerkLabel(PERK));
+  assert.match(sc.perk, /^독자 특전 ~2027\.01\.0[89]$/);
+  assert.equal(booksPerkLabel({ kind: 'reader_trial', days: 30, active: true }), '독자 특전 30일 적용');
+  assert.equal(booksPerkLabel(null), '');
+  assert.deepEqual(sent.updates, [{ account: ALICE }]);
+  const u = sc.updates;
+  assert.equal(u.title, '이번 주 업데이트');
+  assert.equal(u.week.title, '12월 1주차 업데이트');
+  assert.equal(u.week.lightLabel, '바꾸세요');
+  assert.equal(u.week.headline, WEEK_NEW.verdict.headline);
+  assert.equal(u.week.waste.label, '헛돈 경보');
+  assert.equal(u.week.recipe.label, '이번 주 레시피');
+  assert.deepEqual([u.week.recipe.run.label, u.week.recipe.copy.label], ['AI 직원에게 바로 실행', '요청문 복사']);
+  assert.equal(u.toggle.label, '이전 주 보기');
+  await m.act('updates-toggle');
+  assert.equal(m.scene().updates.week.title, '11월 5주차 업데이트');
+  assert.equal(m.scene().updates.week.lightLabel, '그대로 두세요');
+  assert.equal(m.scene().updates.toggle.label, '이번 주 보기');
+  await m.act('updates-toggle');
+  assert.equal(m.scene().updates.week.title, '12월 1주차 업데이트');
+  assert.equal(booksWeekTitle('2026-12-14'), '12월 2주차 업데이트');
+  // 사무실 다리가 없으면 클립보드로
+  assert.equal(await m.act('recipe-run'), false);
+  assert.deepEqual(sent.copies, [WEEK_NEW.recipe.prompt]);
+  assert.equal(m.scene().notice, '아직 AI 직원 사무실이 열려 있지 않아 요청문을 클립보드에 복사해 두었습니다.');
+  assert.equal(m.scene().alert, false);
+  assert.equal(await m.act('recipe-copy'), true);
+  assert.equal(m.scene().notice, '이번 주 레시피를 복사했습니다.');
+  // 미보유 계정은 업데이트를 읽지 않는다
+  const reads = [];
+  const no = createModel({ api: { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [] }), readUpdates: async x => { reads.push(x); return { ok: false }; } } });
+  await no.open(); await tick();
+  assert.equal(no.scene().view, 'buy');
+  assert.deepEqual(reads, []);
+  assert.equal(await no.act('install-kit'), false);
+  assert.equal(await no.act('recipe-run'), false);
+});
+
+test('보유 서재 장면: 업데이트를 읽지 못하면 확정 안내와 다시 불러오기, 열람 기간이 끝났으면 그렇게 말한다', async () => {
+  let answer = { ok: false, code: 'NETWORK' }, release = null;
+  const m = createModel({ api: { snapshot: async () => ({ ok: true, account: ALICE, owned: [OWNED] }), readUpdates: () => (release ? Promise.resolve(answer) : new Promise(r => { release = () => r(answer); })) } });
+  await m.open();
+  assert.equal(m.scene().updates.phase, 'loading');
+  assert.equal(m.scene().updates.message, '이번 주 업데이트를 불러오고 있습니다.');
+  release(); await tick();
+  let u = m.scene().updates;
+  assert.equal(u.phase, 'error');
+  assert.equal(u.message, '최신 업데이트를 불러오지 못했습니다. 잠시 뒤 다시 불러오기를 눌러 주세요.');
+  assert.deepEqual(u.reload, { id: 'updates-reload', label: '다시 불러오기' });
+  answer = { ok: true, source: 'local', weeks: [WEEK_NEW] };
+  assert.equal(await m.act('updates-reload'), true);
+  u = m.scene().updates;
+  assert.equal(u.phase, 'ready');
+  assert.equal(u.toggle, null, '한 주뿐이면 전환 단추가 없다');
+  answer = { ok: false, code: 'UPDATES_EXPIRED' };
+  await m.act('updates-reload');
+  assert.equal(m.scene().updates.reload, null);
+  assert.equal(m.scene().updates.message, booksNotice('UPDATES_EXPIRED'));
+  // 다른 계정의 답은 쓰지 않는다
+  const x = createModel({ api: { snapshot: async () => ({ ok: true, account: ALICE, owned: [OWNED] }), readUpdates: async () => ({ ok: true, account: BOB, weeks: [WEEK_NEW] }) } });
+  await x.open(); await tick();
+  assert.equal(x.scene().updates.phase, 'error');
+  assert.equal(x.scene().updates.week, null);
+});
+
+test('창: 서재 연결은 「서점 구매 독자 코드」 탭이 먼저 서고, 서점 8곳과 독자 코드로 연결하면 독자 특전이 열린다. 탭을 오가면 주문번호 칸이 그대로다', async () => {
+  const { doc, fire } = fakeDom();
+  const readerClaims = [], claims = [];
+  let readerAnswer = { ok: false, code: 'READER_CODE' };
+  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [] }), createOrder: async () => ({ ok: false }),
+    claimOrder: async input => { claims.push(input); return { ok: false, code: 'CODE' }; }, openLink: async () => ({ ok: true }),
+    claimReaderCode: async input => { readerClaims.push(input); return readerAnswer; },
+    readUpdates: async () => ({ ok: true, source: 'server', weeks: [WEEK_NEW] }) };
+  const v = mountSolioBooks({ doc, api, copy: async () => true });
+  v.open(); await tick();
+  const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
+  assert.equal($('[data-sb="to-claim"]').textContent, '이미 책을 구매하셨나요? 독자 코드 또는 주문번호로 서재 연결');
+  fire($('[data-sb="to-claim"]'), 'click');
+  assert.equal(dialog.dataset.view, 'claim');
+  assert.deepEqual(dialog.querySelectorAll('[data-sb-tab]').map(b => [b.dataset.sbTab, b.textContent, b.getAttribute('aria-pressed')]), [['reader', '서점 구매 독자 코드', 'true'], ['order', '홈페이지 주문번호', 'false']]);
+  assert.equal($('[data-sb-lead]').textContent, BOOKS_READER_LEAD);
+  assert.equal($('[data-sb-lead]').textContent, '크몽, 탈잉, 아마존 KDP, 검로드 등 외부 서점에서 책을 구매하셨다면 책 부록 2의 독자 코드만으로 서재와 독자 특전을 바로 연결할 수 있습니다.');
+  assert.deepEqual(dialog.querySelectorAll('[data-sb-channel]').map(b => [b.dataset.sbChannel, b.textContent]), [['kmong', '크몽'], ['taling', '탈잉'], ['kdp', '아마존 KDP'], ['gumroad', '검로드 (Gumroad)'],
+    ['whop', '웝 (Whop)'], ['mbook', '엠북 (Mbook)'], ['ridi', '리디북스'], ['external', '기타 서점']]);
+  assert.ok(dialog.querySelectorAll('.sb-lab').some(x => x.textContent === '구매한 서점'));
+  assert.ok(dialog.querySelectorAll('.sb-lab').some(x => x.textContent === '독자 코드'));
+  assert.equal($('[data-sb-claim="readerCode"]').getAttribute('placeholder'), '부록 2 독자 코드 12자리');
+  assert.equal($('[data-sb-main]').textContent, '독자 코드로 서재 연결');
+  // 홈페이지 주문번호 탭으로 갔다가 돌아와도 적은 값은 남는다
+  fire($('[data-sb-tab="order"]'), 'click');
+  assert.deepEqual(dialog.querySelectorAll('[data-sb-claim]').map(f => f.dataset.sbClaim), ['claimId', 'claimCode']);
+  assert.equal($('[data-sb-main]').textContent, '서재에 연결하기');
+  const oid = $('[data-sb-claim="claimId"]'); oid.value = ORDER; fire(oid, 'input');
+  fire($('[data-sb-tab="reader"]'), 'click');
+  fire($('[data-sb-tab="order"]'), 'click');
+  assert.equal($('[data-sb-claim="claimId"]').value, ORDER);
+  fire($('[data-sb-tab="reader"]'), 'click');
+  fire($('[data-sb-channel="kdp"]'), 'click');
+  assert.equal($('[data-sb-channel="kdp"]').getAttribute('aria-pressed'), 'true');
+  assert.equal($('[data-sb-channel="kmong"]').getAttribute('aria-pressed'), 'false');
+  const code = $('[data-sb-claim="readerCode"]');
+  code.value = 'AB12'; fire(code, 'input');
+  fire($('[data-sb-main]'), 'click'); await tick();
+  assert.equal($('[data-sb-notice]').textContent, '독자 코드를 확인해 주세요. 책 부록 2에 적힌 코드를 그대로 입력해 주세요.');
+  assert.equal(readerClaims.length, 0, '꼴이 틀리면 보내지 않는다');
+  code.value = 'ab12-cd34-ef56'; fire(code, 'input');
+  readerAnswer = { ok: false, code: 'READER_USED' };
+  fire($('[data-sb-main]'), 'click'); await tick(); await tick();
+  assert.equal($('[data-sb-notice]').textContent, '이미 다른 계정에 연결된 독자 코드입니다. hello@synk.im으로 알려 주세요.');
+  readerAnswer = { ok: true, orderId: READER_ID, owned: { ...READER_OWNED, channel: 'kdp', source: 'reader_code' }, perk: PERK };
+  fire($('[data-sb-main]'), 'click'); await tick(); await tick();
+  assert.deepEqual(readerClaims.at(-1), { accessCode: 'AB12CD34EF56', channel: 'kdp', bookId: 'ai-manual-v1', account: ALICE });
+  assert.equal(claims.length, 0);
+  assert.equal(dialog.dataset.view, 'owned');
+  assert.equal($('[data-sb-notice]').textContent, '서재에 연결했습니다. 작업 폴더 11종 바로 설치와 독자 특전 30일이 열렸습니다.');
+  assert.deepEqual(dialog.querySelectorAll('.sb-badge').map(b => b.textContent), ['아마존 KDP 독자']);
+  assert.match($('[data-sb-perk]').textContent, /^독자 특전 ~2027\.01\.0[89]$/);
+  assert.equal($('[data-sb-lead]').textContent, '주간 업데이트와 작업 폴더 11종 설치, AI 직원 바로 실행을 이 자리에서 쓸 수 있습니다.');
+  assert.equal($('[data-sb="open-claim"]').textContent, BOOKS_CLAIM_MORE);
+  assert.equal(dialog.querySelectorAll('.sb-pay').length, 1, '꽉 찬 단추는 설치 하나');
+  assert.equal($('.sb-pay').textContent, '내 컴퓨터에 작업 폴더 11종 바로 설치');
+  assert.deepEqual(BOOKS_CLAIM_TABS.map(t => t.id), ['reader', 'order']);
+  assert.equal(BOOKS_READER_CHANNELS.length, 8);
+  assert.equal(booksReaderCode('ＡＢ１２ ｃｄ３４-ef56'), 'AB12CD34EF56');
+  v.dispose();
+});
+
+test('창: 이번 주 업데이트 카드와 주 전환, AI 직원에게 바로 실행(사무실로 넘김 · 사무실 미준비면 클립보드), 원클릭 설치 뒤 설치한 폴더 열기', async () => {
+  const { doc, fire } = fakeDom();
+  const runs = [], copies = [], installs = [], folders = [];
+  let office = { ok: true, mode: 'office' }, install = { ok: false, code: 'CONFLICT', conflicts: ['CLAUDE.md'] };
+  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [OWNED] }), createOrder: async () => ({ ok: false }), claimOrder: async () => ({ ok: false }),
+    openLink: async () => ({ ok: true }), readUpdates: async () => ({ ok: true, source: 'server', weeks: [WEEK_NEW, WEEK_OLD] }),
+    installKit: async input => { installs.push(input); return install; }, openFolder: async (dir, input) => { folders.push([dir, input]); return { ok: true }; } };
+  const v = mountSolioBooks({ doc, api, copy: async t => { copies.push(t); return true; }, onRunRecipe: recipe => { runs.push(recipe); return office; } });
+  v.open(); await tick(); await tick();
+  const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
+  assert.equal(dialog.dataset.view, 'owned');
+  assert.equal($('.sb-upd-title').textContent, '이번 주 업데이트');
+  assert.equal($('[data-sb-week]').textContent, '12월 1주차 업데이트');
+  assert.equal($('.sb-light').textContent, '바꾸세요');
+  assert.equal($('.sb-light').getAttribute('data-light'), 'change');
+  assert.equal($('.sb-upd-head').textContent, WEEK_NEW.verdict.headline);
+  assert.deepEqual(dialog.querySelectorAll('.sb-upd-lab').map(x => x.textContent), ['헛돈 경보', '이번 주 레시피']);
+  assert.equal($('[data-sb-prompt]').textContent, WEEK_NEW.recipe.prompt);
+  assert.equal($('[data-sb="recipe-run"]').textContent, 'AI 직원에게 바로 실행');
+  assert.equal($('[data-sb="recipe-copy"]').textContent, '요청문 복사');
+  assert.deepEqual(dialog.querySelectorAll('[data-sb-act]').map(b => b.textContent), ['웹북으로 보기', '전자책 PDF 내려받기']);
+  fire($('[data-sb="updates-toggle"]'), 'click'); await tick();
+  assert.equal($('[data-sb-week]').textContent, '11월 5주차 업데이트');
+  assert.equal($('[data-sb="updates-toggle"]').textContent, '이번 주 보기');
+  fire($('[data-sb="updates-toggle"]'), 'click'); await tick();
+  assert.equal($('[data-sb="updates-toggle"]').textContent, '이전 주 보기');
+  fire($('[data-sb="recipe-run"]'), 'click'); await tick();
+  assert.deepEqual(runs, [{ title: WEEK_NEW.recipe.title, prompt: WEEK_NEW.recipe.prompt, past: false }]);
+  assert.deepEqual(copies, []);
+  assert.equal($('[data-sb-notice]').textContent, 'AI 직원 입력칸에 이번 주 레시피를 채워 두었습니다.');
+  office = { ok: false, code: 'OFFICE_UNAVAILABLE' };
+  fire($('[data-sb="recipe-run"]'), 'click'); await tick(); await tick();
+  assert.deepEqual(copies, [WEEK_NEW.recipe.prompt]);
+  assert.equal($('[data-sb-notice]').textContent, '아직 AI 직원 사무실이 열려 있지 않아 요청문을 클립보드에 복사해 두었습니다.');
+  // 설치: 겹침 · 취소 · 쓰기 실패 · 성공
+  fire($('[data-sb-main]'), 'click'); await tick(); await tick();
+  assert.deepEqual(installs, [{ account: ALICE, createSubfolder: true }]);
+  assert.equal($('[data-sb-notice]').textContent, '선택한 폴더에 같은 이름의 파일이 이미 있습니다. 기존 파일을 보호하려고 설치를 멈췄습니다. 빈 폴더를 골라 다시 시도해 주세요.');
+  assert.ok($('[data-sb-notice]').className.includes('alert'));
+  assert.equal($('[data-sb="open-folder"]'), null);
+  install = { ok: false, code: 'CANCELLED' };
+  fire($('[data-sb-main]'), 'click'); await tick(); await tick();
+  assert.equal($('[data-sb-notice]').textContent, '폴더 선택을 취소했습니다.');
+  install = { ok: false, code: 'WRITE' };
+  fire($('[data-sb-main]'), 'click'); await tick(); await tick();
+  assert.equal($('[data-sb-notice]').textContent, '선택한 폴더에 파일을 만들지 못했습니다. 쓰기 권한이 있는 다른 폴더를 골라 주세요.');
+  let release;
+  install = new Promise(r => { release = () => r({ ok: true, targetDir: '/home/me/SYNK_AI_작업실', files: [], count: 11 }); });
+  fire($('[data-sb-main]'), 'click'); await tick();
+  assert.equal($('[data-sb-main]').textContent, '작업 폴더를 설치하고 있습니다');
+  fire($('[data-sb-main]'), 'click'); await tick();
+  assert.equal(installs.length, 4, '설치하는 동안 다시 눌러도 한 번만 나간다');
+  release(); await tick(); await tick();
+  assert.equal($('[data-sb-main]').textContent, '내 컴퓨터에 작업 폴더 11종 바로 설치');
+  assert.equal($('[data-sb-notice]').textContent, '작업 폴더 11종을 설치했습니다. 바로 열어 확인해 보세요.');
+  assert.equal($('[data-sb-path]').textContent, '/home/me/SYNK_AI_작업실');
+  assert.equal($('[data-sb="open-folder"]').textContent, '설치한 폴더 열기');
+  fire($('[data-sb="open-folder"]'), 'click'); await tick();
+  assert.deepEqual(folders, [['/home/me/SYNK_AI_작업실', { account: ALICE }]]);
+  v.dispose();
+});
+
+test('사무실: prefillDraft는 비어 있으면 채우고 쓰던 초안은 지우지 않고 뒤에 붙이며 8,000자에서 자르고 초점을 준다. openTaskDraft는 「사무실」 대화로 옮겨 채운다', async () => {
+  let changes = 0;
+  const room = createOfficeTaskRoom({ api: {}, changed: () => { changes += 1; } });
+  const board = { tasks: [] };
+  room.scene(board, []);
+  assert.equal(room.prefillDraft(''), false);
+  assert.equal(room.prefillDraft(42), false);
+  const before = room.scene(board, []).focusSeq;
+  assert.equal(room.prefillDraft('  내 구독 정리표를 만들어 줘  '), true);
+  let sc = room.scene(board, []);
+  assert.equal(sc.form.prompt, '내 구독 정리표를 만들어 줘');
+  assert.equal(sc.form.previousId, null);
+  assert.ok(sc.focusSeq > before, '입력칸에 초점을 준다');
+  assert.ok(changes > 0);
+  room.handle({ act: 'task-edit', fields: { prompt: '쓰던 글' } });
+  room.prefillDraft('레시피');
+  assert.equal(room.scene(board, []).form.prompt, '쓰던 글\n\n레시피', '쓰던 초안을 덮어쓰지 않는다');
+  room.prefillDraft('레시피');
+  assert.equal(room.scene(board, []).form.prompt, '쓰던 글\n\n레시피', '같은 레시피를 두 번 붙이지 않는다');
+  room.handle({ act: 'task-edit', fields: { prompt: '' } });
+  room.prefillDraft('가'.repeat(9000));
+  assert.equal(room.scene(board, []).form.prompt.length, 8000);
+  // 사무실 방: 「사무실」(모든 일) 대화를 고르고 입력칸을 채운 뒤 알림 줄을 남긴다
+  const NOW = Date.UTC(2026, 11, 9, 3, 0, 0);
+  const snap = { ok: true, available: true, state: officeState(), departments: [{ id: 'ddev', name: '개발부', folder: 'C:\\work\\shop' }], assignments: {}, settings: { view: 'tilted', manualCap: null },
+    roots: { claude: [], codex: [], added: [] }, pc: { cores: 8, totalMemGb: 16, freeMemGb: 8, cpuPercent: 10 }, readAt: NOW, tasking: { tasks: [], code: null, mail: { providers: [] } } };
+  let office = null;
+  office = createOfficeRoom({ api: {}, snapshot: () => snap, changed: () => { office?.scene(snap, NOW, null); } });
+  office.scene(snap, NOW, null);
+  await office.handle({ act: 'task-open', key: 'd:ddev', arg: 'claude' });
+  assert.equal(office.scene(snap, NOW, null).tasking.form.departmentId, 'ddev');
+  assert.equal(office.openTaskDraft(''), false);
+  assert.equal(office.openTaskDraft(WEEK_NEW.recipe.prompt, { note: '채웠습니다' }), true);
+  const os2 = office.scene(snap, NOW, null);
+  assert.equal(os2.chat.sel, 'all');
+  assert.equal(os2.tasking.form.departmentId, null);
+  assert.equal(os2.tasking.form.prompt, WEEK_NEW.recipe.prompt.trim());
+  assert.match(os2.foot, /채웠습니다/);
+});
+
+test('얼굴 화면 배선: AI 직원에게 바로 실행은 사무실 일 맡기기가 읽혀 있을 때만 서재를 닫고 옮기며, 아니면 OFFICE_UNAVAILABLE로 창을 둔다', () => {
+  const face = source('renderer/orb-face.mjs').replace(/\r\n/g, '\n');
+  const at = face.indexOf('function booksRunRecipe(recipe) {'), body = face.slice(at, face.indexOf('\n  }\n', at));
+  assert.ok(at > 0);
+  assert.match(body, /const unavailable = \{ ok: false, code: 'OFFICE_UNAVAILABLE' \};/);
+  assert.match(body, /reads\.office\.account !== state\.accountKey \|\| !Array\.isArray\(reads\.office\.result\?\.tasking\?\.tasks\)\) return unavailable;/);
+  // 사무실로 옮기기에 성공한 뒤에만 서재를 닫는다(CB5: 찾지 못한 -1 통과 방지)
+  const iGo = body.indexOf("roomGo('office', { keepFocus: true, strict: true })");
+  const iClose = body.indexOf('view.closeBooks?.();');
+  const iDraft = body.indexOf('office.openTaskDraft(prompt');
+  assert.ok(iGo >= 0 && iClose >= 0 && iDraft >= 0, '세 호출이 모두 함수 몸통에 있어야 한다');
+  assert.ok(iGo < iClose && iClose < iDraft);
+  assert.match(body, /return \{ ok: true, mode: 'office' \};/);
+});
+
+test('내장 도서 자산: sync-book-assets --check가 통과하고, 규칙 파일은 저장소 안에서 .tmpl을 붙인 채다', () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../tools/sync-book-assets.cjs', import.meta.url)), '--check'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const kit = path.join(ASSETS, 'starter-kit');
+  for (const n of ['CLAUDE.md.tmpl', 'AGENTS.md.tmpl', 'GEMINI.md.tmpl', '.gitignore.tmpl']) assert.ok(fs.existsSync(path.join(kit, n)), n);
+  for (const n of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', '.gitignore']) assert.ok(!fs.existsSync(path.join(kit, n)), n);
+  assert.equal(books.KIT_FILES.length, 11);
+  assert.deepEqual(books.KIT_FILES.map(f => f.name).sort(), KIT_NAMES);
+});
+
+test('카본 A1~A4 회귀: 영수증에서 결제 완료 확인 시 업데이트를 바로 읽고, 비활성 특전은 숨기며, owned 안내 줄은 상단 설치 구역에 놓인다', async () => {
+  const { doc, fire } = fakeDom();
+  let owned = [], perk = null, updatesCalls = 0;
+  const api = {
+    snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned, pendingOrders: [], readerPerk: perk }),
+    createOrder: async () => ({ ok: true, mode: 'pg_live', opened: true, receiptToken: 'rcpt_tok1234', order: { orderId: ORDER, status: 'PENDING_PAYMENT', productId: 'ai-manual-12w', amount: 39000, supplyPrice: 35455, vat: 3545, paymentMethod: 'card', mode: 'pg_live' } }),
+    readUpdates: async () => { updatesCalls += 1; return { ok: true, source: 'server', weeks: [WEEK_NEW] }; },
+    openLink: async () => ({ ok: true }),
+  };
+  const v = mountSolioBooks({ doc, api });
+  v.open(); await tick();
+  const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
+  const email = $('[data-sb-email]'); email.value = 'reader@example.com'; fire(email, 'input');
+  const agree = $('[data-sb-consent]'); agree.checked = true; fire(agree, 'change');
+  fire($('[data-sb-main]'), 'click'); await tick(); await tick();
+  assert.equal(dialog.dataset.view, 'receipt');
+  // 브라우저 결제 완료 후 결제 완료 확인 누르면 보유 서재로 넘어가며 업데이트까지 자동 로드(A1)
+  owned = [OWNED];
+  perk = { kind: 'solio_reader_trial', days: 30, expiresAt: '2027-01-08T00:00:00.000Z', active: true };
+  fire($('[data-sb="refresh"]'), 'click'); await tick(); await tick(); await tick();
+  assert.equal(dialog.dataset.view, 'owned');
+  assert.equal(updatesCalls, 1, '결제 완료 확인 직후 업데이트를 바로 불러온다');
+  assert.equal($('[data-sb-week]').textContent, '12월 1주차 업데이트');
+  assert.ok($('.sb-sticky-notice').querySelector('[data-sb-notice]'), 'owned 화면 안내 줄은 스크롤해도 보이는 sticky 알림 바 안에 놓인다(A4 · F3)');
+  assert.ok($('[data-sb-perk]'), '활성 특전 배지가 표시된다');
+  // 서버에서 특전이 비활성(active: false)으로 바뀌고 서재를 다시 열면 빈 .sb-perk가 사라진다(A2 · A3)
+  perk = { kind: 'solio_reader_trial', days: 30, expiresAt: '2027-01-08T00:00:00.000Z', active: false };
+  v.close(); v.open(); await tick(); await tick();
+  assert.equal($('[data-sb-perk]'), null, '비활성 특전은 배지와 구분선을 남기지 않는다');
+  v.dispose();
+});
+
+test('서버-앱 연동 회귀(GA2 · GA4): reader:single · reader:edition 권한을 서재에서 유지하고, 409 REFUND_IN_PROGRESS 뒤 오프라인 폴백을 막는다', async () => {
+  let mode = 'snap';
+  const editionId = 'reader:edition:a0f820ca2e314e85:ownerhash1234';
+  const singleId = 'reader:single:rc_0123456789abcdef01234567';
+  const { s } = service({
+    assetsDir: ASSETS,
+    respond: (_init, url) => {
+      if (url.endsWith('/library')) return { status: 200, body: { version: 1, mode: 'preorder_ready', catalog: CATALOG, owned: [
+        { ...OWNED, orderId: editionId, source: 'reader_code', channel: 'kmong', downloads: null },
+        { ...OWNED, orderId: singleId, source: 'reader_code', channel: 'taling', downloads: null },
+      ], pendingOrders: [] } };
+      if (mode === 'refunding') return { status: 409, body: { error: { code: 'REFUND_IN_PROGRESS' } } };
+      if (mode === 'offline') throw new Error('offline');
+      return { status: 200, body: { version: 1, bookId: 'ai-manual-v1', weeks: [WEEK_NEW] } };
+    },
+  });
+  const snap = await s.snapshot();
+  assert.deepEqual(snap.owned.map(o => o.orderId), [editionId, singleId], 'reader:edition과 reader:single 모두 서재에 유지된다');
+  assert.equal((await s.readUpdates({ account: ALICE })).ok, true);
+  mode = 'refunding';
+  assert.deepEqual(await s.readUpdates({ account: ALICE }), { ok: false, code: 'REFUND_IN_PROGRESS' });
+  mode = 'offline';
+  assert.deepEqual(await s.readUpdates({ account: ALICE }), { ok: false, code: 'NETWORK' }, '409 환불 잠금 뒤에는 오프라인 로컬 폴백도 열리지 않는다');
+});
+
+test('Fable 설계 P1-A · P1-B · 앱 CA2 · CA3 · CA8 회귀: 미사용 자체결제 자동 열람 차단, 만료/403 오프라인 폴백 차단, refresh 중 업데이트·설치 비교착', async () => {
+  // P1-A: 미사용 7일 이내 자체결제 주문만 있으면 서재를 열 때 readUpdates를 자동 호출하지 않고 명시 열기 단추 + 환불 안내를 보인다
+  let updatesCalls = 0;
+  const freshDirect = { ...OWNED, source: 'direct', updatesActive: true, updatesActivated: false };
+  const m1 = createModel({
+    api: {
+      snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [freshDirect], pendingOrders: [] }),
+      readUpdates: async () => { updatesCalls += 1; return { ok: true, source: 'server', weeks: [WEEK_NEW, WEEK_OLD] }; },
+    },
+  });
+  await m1.open(); await tick();
+  assert.equal(updatesCalls, 0, '미사용 자체결제 주문만 있으면 서재를 열기만 해서는 업데이트를 자동 호출하지 않는다');
+  assert.equal(m1.scene().updates.phase, 'confirm');
+  assert.match(m1.scene().updates.message, /7일 일반 환불/);
+  assert.equal(m1.scene().updates.reload.id, 'updates-open');
+  assert.equal(await m1.act('updates-open'), true);
+  assert.equal(updatesCalls, 1, '사용자가 열기 단추를 눌렀을 때만 업데이트를 부른다');
+  assert.equal(m1.scene().updates.phase, 'ready');
+  // CA6: 이전 주 보기 시 제목과 레시피 라벨이 지난 주로 바뀐다
+  await m1.act('updates-toggle');
+  assert.equal(m1.scene().updates.title, '지난 주 업데이트');
+  assert.equal(m1.scene().updates.week.recipe.label, '해당 주 레시피');
+
+  // CA2 · CA3: 업데이트 읽기 · 작업 폴더 설치가 진행되는 동안 refresh()가 돌아도 loading/sending에 굳지 않고 끝까지 완료된다
+  let releaseUpd, releaseInst;
+  const m2 = createModel({
+    api: {
+      snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [{ ...READER_OWNED, updatesActivated: true }], pendingOrders: [] }),
+      readUpdates: () => new Promise(r => { releaseUpd = () => r({ ok: true, source: 'server', weeks: [WEEK_NEW] }); }),
+      installKit: () => new Promise(r => { releaseInst = () => r({ ok: true, targetDir: '/work/SYNK_AI_작업실', count: 11, files: [] }); }),
+    },
+  });
+  await m2.open(); await tick();
+  assert.equal(m2.scene().updates.phase, 'loading');
+  const instPromise = m2.act('install-kit');
+  assert.equal(m2.state().install.phase, 'sending');
+  await m2.refresh();
+  releaseUpd(); releaseInst();
+  await instPromise; await tick();
+  assert.equal(m2.scene().updates.phase, 'ready', 'refresh가 겹쳐도 업데이트가 loading에 갇히지 않는다(CA2)');
+  assert.equal(m2.state().install.phase, 'idle', 'refresh가 겹쳐도 설치가 sending에 갇히지 않는다(CA3)');
+  assert.equal(m2.state().install.targetDir, '/work/SYNK_AI_작업실');
+
+  // P1-B · CA8: updatesActive: false만 보유한 계정은 오프라인이 되어도 앱 내장 사본으로 폴백하지 않는다
+  let offline = false;
+  const expired = service({
+    assetsDir: ASSETS,
+    respond: (_init, url) => {
+      if (url.endsWith('/library')) return { status: 200, body: { version: 1, mode: 'preorder_ready', catalog: CATALOG, owned: [{ ...OWNED, updatesActive: false, updatesActivated: true }], pendingOrders: [] } };
+      if (offline) throw new Error('offline');
+      return { status: 403, body: { error: { code: 'CUSTOM_FORBIDDEN' } } };
+    },
+  });
+  await expired.s.snapshot();
+  offline = true;
+  assert.deepEqual(await expired.s.readUpdates({ account: ALICE }), { ok: false, code: 'NETWORK' }, 'updatesActive가 false면 오프라인 폴백을 열지 않는다');
+});
+
+test('Fable 최종 F1 · F2 · F4 회귀: 독자 코드 탭에 자체결제 비밀번호 입력 시 환불 보호·배지 유지, 만료 구권한 혼합 시에도 신규 미사용 주문 보호, 지난 주 레시피 past 전달', async () => {
+  // F1: 독자 코드 탭에 자체결제 비밀번호를 넣었을 때 서버가 source: 'direct', updatesActivated: false를 주면 reader_code로 덮어쓰지 않고 confirm을 세운다
+  let updatesCalls = 0;
+  const m1 = createModel({
+    api: {
+      snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [], pendingOrders: [] }),
+      claimReaderCode: async () => ({ ok: true, orderId: ORDER, owned: { ...OWNED, productId: 'ai-manual-12w', weeks: 12, source: 'direct', channel: 'direct', updatesActive: true, updatesActivated: false }, perk: PERK }),
+      readUpdates: async () => { updatesCalls += 1; return { ok: true, source: 'server', weeks: [WEEK_NEW, WEEK_OLD] }; },
+    },
+  });
+  await m1.open(); await tick();
+  m1.go('claim');
+  m1.setClaim('readerCode', 'SYNK-AB23-CD45');
+  assert.equal(await m1.claim(), true); await tick();
+  assert.equal(updatesCalls, 0, '자체결제 비밀번호를 독자 코드 탭에 넣어도 자동 열람하지 않는다(F1)');
+  assert.deepEqual(m1.scene().badges, ['12주'], '외부 서점 독자 배지로 바뀌지 않는다(F1)');
+  assert.equal(m1.scene().updates.phase, 'confirm');
+
+  // F2: 만료된 구 독자 권한(updatesActive: false)과 새 미사용 자체결제 주문(updatesActive: true, updatesActivated: false)이 섞여도 확인 단계를 세운다
+  let updatesCalls2 = 0;
+  const expiredOld = { ...READER_OWNED, updatesActive: false, updatesActivated: true };
+  const freshNew = { ...OWNED, productId: 'ai-manual-12w', weeks: 12, source: 'direct', updatesActive: true, updatesActivated: false };
+  const m2 = createModel({
+    api: {
+      snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [expiredOld, freshNew], pendingOrders: [] }),
+      readUpdates: async () => { updatesCalls2 += 1; return { ok: true, source: 'server', weeks: [WEEK_NEW, WEEK_OLD] }; },
+    },
+  });
+  await m2.open(); await tick();
+  assert.equal(updatesCalls2, 0, '만료된 구 권한이 있어도 새 미사용 자체결제 주문의 환불 보호가 풀리지 않는다(F2)');
+  assert.equal(m2.scene().updates.phase, 'confirm');
+
+  // F2 (order 즉시 PAID): 바로 결제 완료된 주문도 updatesActivated: false로 올라가 자동 열람하지 않는다
+  let updatesCalls3 = 0;
+  const m3 = createModel({
+    api: {
+      snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [], pendingOrders: [] }),
+      createOrder: async () => ({ ok: true, mode: 'pg_live', opened: false, order: { orderId: ORDER, status: 'PAID', productId: 'ai-manual-12w', amount: 39000, paymentMethod: 'card', accessCode: CODE } }),
+      readUpdates: async () => { updatesCalls3 += 1; return { ok: true, source: 'server', weeks: [WEEK_NEW] }; },
+    },
+  });
+  await m3.open(); await tick();
+  m3.setEmail('reader@example.com'); m3.setConsent(true);
+  assert.equal(await m3.order(), true);
+  m3.go('shelf'); await tick();
+  assert.equal(updatesCalls3, 0, '즉시 결제 완료 주문도 명시 클릭 전까지 자동 열람하지 않는다(F2)');
+  assert.equal(m3.scene().updates.phase, 'confirm');
+
+  // F4: 지난 주 레시피 실행 시 past: true가 onRunRecipe로 전달된다
+  const ran = [];
+  const m4 = createModel({
+    api: {
+      snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [{ ...READER_OWNED, updatesActivated: true }], pendingOrders: [] }),
+      readUpdates: async () => ({ ok: true, source: 'server', weeks: [WEEK_NEW, WEEK_OLD] }),
+    },
+    runRecipe: r => { ran.push(r); return { ok: true }; },
+  });
+  await m4.open(); await tick(); await tick();
+  await m4.act('updates-toggle');
+  await m4.act('recipe-run');
+  assert.equal(ran[0].past, true, '지난 주 레시피 실행 시 past: true를 넘긴다(F4)');
 });
