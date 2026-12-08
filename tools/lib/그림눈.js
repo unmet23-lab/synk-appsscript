@@ -21,9 +21,17 @@ const 도구머리 = 'Do not run any shell commands, do not open, create or edit
 
 /* ── ffmpeg ─────────────────────────────────────────────────────────── */
 
-function ffmpeg돌리기(args, { 바이트 = false } = {}) {
-  const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-v', 'error', ...args], { encoding: 바이트 ? 'buffer' : 'utf8', windowsHide: true, maxBuffer: 256 << 20 });
-  if (r.error) throw new Error(`ffmpeg를 못 불렀다: ${r.error.message}`);
+function ffmpeg돌리기(args, { 바이트 = false, 시간 } = {}) {
+  const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-v', 'error', ...args], {
+    encoding: 바이트 ? 'buffer' : 'utf8',
+    windowsHide: true,
+    maxBuffer: 256 << 20,
+    ...(Number.isFinite(시간) && 시간 > 0 ? { timeout: 시간 } : {}),
+  });
+  if (r.error) {
+    if (r.error.code === 'ETIMEDOUT') throw new Error(`ffmpeg 시간 초과(${Math.round(시간 / 1000)}초)`);
+    throw new Error(`ffmpeg를 못 불렀다: ${r.error.message}`);
+  }
   if (r.status !== 0) throw new Error(`ffmpeg 실패: ${String(r.stderr || '').trim().split(/\r?\n/).slice(-2).join(' ')}`);
   return r.stdout;
 }
@@ -108,10 +116,20 @@ const 파일해시 = (f) => crypto.createHash('sha1').update(fs.readFileSync(f))
 
 /** 그림 지문 — 64×64 회색 칸 평균(4,096바이트)을 base64로(결과.json에만 — 공개 기록에는 파일 해시만). */
 function 격자(파일, 실행 = ffmpeg돌리기) {
-  const b = 실행(['-i', 파일, '-vf', 'scale=64:64:flags=area,format=gray', '-frames:v', '1', '-f', 'rawvideo', '-'], { 바이트: true });
+  const b = 실행(['-i', 파일, '-map', '0:v:0', '-vf', 'scale=64:64:flags=area,format=gray', '-frames:v', '1', '-f', 'rawvideo', '-'], { 바이트: true, 시간: 30_000 });
   const buf = Buffer.isBuffer(b) ? b : Buffer.from(b || '');
   if (buf.length !== 4096) throw new Error(`지문 크기가 이상하다(${buf.length}바이트): ${파일}`);
   return buf.toString('base64');
+}
+
+/** 64×64 회색 격자 지문(base64, 정확히 4,096바이트)인지 검증해 Buffer로 돌려준다. 아니면 null. */
+function 격자버퍼(g) {
+  if (typeof g !== 'string') return null;
+  const s = g.trim();
+  if (!s || s.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(s)) return null;
+  const buf = Buffer.from(s, 'base64');
+  if (buf.length !== 4096 || buf.toString('base64') !== s) return null;
+  return buf;
 }
 
 /** 두 지문이 같은 컷인가 — 칸 차이의 최댓값 · 평균이 문턱 안. 같은 렌더를 다시 뽑으면 0, 글자 몇 px 옮김(11-07 처음쓰는ㅈ v3b→v3c 「both right!」)은 32×32에서 최대 7이라 문턱을 좁게 둔다 — 잘못 「다름」은 다시 볼 뿐이지만 잘못 「같음」은 고친 컷을 안 본다. */
@@ -122,6 +140,43 @@ function 격자같음(a, b, { 최대 = 4, 평균 = 0.35 } = {}) {
   let 큰 = 0, 합 = 0;
   for (let i = 0; i < x.length; i += 1) { const d = Math.abs(x[i] - y[i]); 합 += d; if (d > 큰) 큰 = d; }
   return 큰 <= 최대 && 합 / x.length <= 평균;
+}
+
+/** 두 64×64 격자 지문의 거리({ 평균차이, 최대차이, 상관 }) — 둘 중 하나라도 유효한 4,096바이트 base64가 아니면 null. */
+function 격자거리(a, b) {
+  const x = 격자버퍼(a), y = 격자버퍼(b);
+  if (!x || !y) return null;
+  const n = x.length;
+  let 합 = 0, 최대차이 = 0, sx = 0, sy = 0, sx2 = 0, sy2 = 0, sxy = 0;
+  for (let i = 0; i < n; i += 1) {
+    const xv = x[i], yv = y[i];
+    const d = Math.abs(xv - yv);
+    합 += d;
+    if (d > 최대차이) 최대차이 = d;
+    sx += xv; sy += yv;
+    sx2 += xv * xv; sy2 += yv * yv; sxy += xv * yv;
+  }
+  const 평균차이 = 합 / n;
+  const mx = sx / n, my = sy / n;
+  const vx = sx2 / n - mx * mx, vy = sy2 / n - my * my;
+  const 평탄 = 1e-6;
+  let 상관;
+  if (vx <= 평탄 && vy <= 평탄) 상관 = 평균차이 <= 1 ? 1 : 0;
+  else if (vx <= 평탄 || vy <= 평탄) 상관 = 0;
+  else 상관 = Math.max(-1, Math.min(1, (sxy / n - mx * my) / Math.sqrt(vx * vy)));
+  return { 평균차이, 최대차이, 상관 };
+}
+
+/**
+ * 같은 화면의 수정본(지적본 vs 고친 판)인지 64×64 격자 지문 거리로 가른다.
+ * 2026-12-08 실제 화면 맹검 40회차 실측: 같은 화면 수정본은 평균차이 0.21~9.99 · 상관 0.702~0.998,
+ * 서로 다른 어두운 화면끼리는 평균차이 10.01 · 상관 0.032, 비슷 구도의 다른 화면은 평균차이 31.59 · 상관 0.814로
+ * 평균 <= 14 && 상관 >= 0.65에서 오탐 · 미탐 없이 갈린다.
+ */
+function 격자가까움(a, b, { 평균 = 14, 상관 = 0.65 } = {}) {
+  if (!Number.isFinite(평균) || 평균 < 0 || !Number.isFinite(상관) || 상관 < -1 || 상관 > 1) return false;
+  const d = 격자거리(a, b);
+  return Boolean(d && d.평균차이 <= 평균 && d.상관 >= 상관);
 }
 
 /* ── GPT(구독 → 무료 API 크레딧) ────────────────────────────────────── */
@@ -221,4 +276,4 @@ function 구독묻기({ 그림들, 입력, 답파일, 시간, 시작 }) {
   });
 }
 
-module.exports = { ffmpeg돌리기, ffprobe돌리기, 영상정보, 프레임뽑기, 띠필터, 띠만들기, 정본시트, 파일해시, 격자, 격자같음, GPT묻기, 도구머리, 글꼴 };
+module.exports = { ffmpeg돌리기, ffprobe돌리기, 영상정보, 프레임뽑기, 띠필터, 띠만들기, 정본시트, 파일해시, 격자, 격자버퍼, 격자같음, 격자거리, 격자가까움, GPT묻기, 도구머리, 글꼴 };

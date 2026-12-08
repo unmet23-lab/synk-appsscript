@@ -103,7 +103,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { spawnSync } = require('node:child_process');
-const { ffprobe돌리기 } = require('./lib/그림눈.js');
+const { ffprobe돌리기, 격자: 그림격자, 격자버퍼, 격자가까움 } = require('./lib/그림눈.js');
 const { OS잠금 } = require('./lib/OS잠금.js');
 
 const 색인판 = 1;
@@ -278,6 +278,66 @@ function 편표식(편) {
   if (이름 === '.' || 이름 === '..') 이름 = path.basename(path.resolve(글)).normalize('NFC');
   if (!이름 || /^[A-Za-z]:$/.test(이름)) throw new TypeError(`편표식: 편 폴더 이름이나 경로를 준다(받은 값: ${편})`);
   return sha256글(이름).slice(0, 12);
+}
+
+const 임시폴더이름 = new Set(['.tmp', 'tmp', 'temp']);
+const 범용우산폴더 = new Set(['docs', 'design', '디자인', '마케팅', 'marketing', 'experiences', 'apps', 'desktop', 'tools', 'packages', 'evals', 'src', 'tests', 'scripts', 'bots', 'output', 'unity', 'videos', 'verification', '영상', '캐러셀']);
+const 경로키 = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+function 실제경로(p) {
+  try { return typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native(p) : fs.realpathSync(p); }
+  catch { return path.resolve(p); }
+}
+function 저장소뿌리찾기(시작폴더) {
+  let cur = path.resolve(시작폴더);
+  for (;;) {
+    try { if (fs.existsSync(path.join(cur, '.git'))) return cur; } catch { /* 접근 불가 */ }
+    const 위 = path.dirname(cur);
+    if (위 === cur) return null;
+    cur = 위;
+  }
+}
+
+/**
+ * 시안 그림 경로에서 위로 올라가 README.md가 있는 가장 가까운 폴더 이름을 돌려준다.
+ * 저장소 뿌리 · 홈 · 임시 뿌리 · 임시 폴더(.tmp/tmp/temp) · 범용 우산/묶음 폴더(desktop · docs · 디자인 등)에서는 멈추고 null.
+ * Windows 대소문자 차이는 실제 디스크 경로(realpathSync.native)로 통일해 같은 폴더는 늘 같은 편표식이 되게 한다.
+ */
+function 그림편이름(파일경로, 옵션 = {}) {
+  if (typeof 파일경로 !== 'string' || !파일경로.trim()) return null;
+  const 절대 = path.resolve(파일경로.trim());
+  const 시작 = 폴더인가(절대) ? 절대 : path.dirname(절대);
+  const 뿌리 = 옵션 && 옵션.뿌리 ? path.resolve(String(옵션.뿌리)) : 저장소뿌리찾기(시작);
+  const 멈춤 = new Set();
+  const 경계더하기 = (p) => {
+    if (!p) return;
+    멈춤.add(경로키(p));
+    멈춤.add(경로키(실제경로(p)));
+  };
+  경계더하기(뿌리);
+  try { 경계더하기(os.homedir()); } catch { /* 홈 없음 */ }
+  try { 경계더하기(os.tmpdir()); } catch { /* 임시 없음 */ }
+  let cur = 시작;
+  for (;;) {
+    if (멈춤.has(경로키(cur)) || 멈춤.has(경로키(실제경로(cur)))) return null;
+    const 위 = path.dirname(cur);
+    if (위 === cur) return null;
+    const 겉이름 = path.basename(cur).normalize('NFC');
+    // .tmp / tmp / temp 아래 그림은 상위 패키지 README.md를 물려받지 않도록 즉시 멈춘다(A1 · GA3)
+    if (!겉이름 || 임시폴더이름.has(겉이름.toLowerCase())) return null;
+    if (파일인가(path.join(cur, 'README.md'))) {
+      const 실제폴더 = 실제경로(cur);
+      const 이름 = path.basename(실제폴더).normalize('NFC');
+      if (!이름 || 임시폴더이름.has(이름.toLowerCase()) || 범용우산폴더.has(이름.toLowerCase())) return null;
+      return 이름;
+    }
+    cur = 위;
+  }
+}
+
+/** 그림편이름() → 12자 편표식(못 찾으면 null). */
+function 그림편표식(파일경로, 옵션 = {}) {
+  const 이름 = 그림편이름(파일경로, 옵션);
+  return 이름 ? 편표식(이름) : null;
 }
 
 /* ── 색인 ── */
@@ -680,18 +740,22 @@ function 소리자르기(원천, 시작, 끝, 출력) {
 /* ── 고르기(뽑기와 마감귀가 같이 쓰는 규칙) ── */
 
 /**
- * 칸 · 단계에 맞는 후보 줄. 시험용 줄과 지금 편에서 나온 줄(편표식이 같은 줄)은 빼고, 같은 단계끼리만, 컨셉은 요청 컨셉과 공통만 쓴다.
+ * 칸 · 단계에 맞는 후보 줄. 시험용 줄과 지금 편에서 나온 줄(편표식 · 그림편표식이 같은 줄)은 빼고, 같은 단계끼리만, 컨셉은 요청 컨셉과 공통만 쓴다.
  * 파일이 없거나 지문이 색인과 다른 줄도 뺀다(점검이 흠으로 알린다). → { 후보: [줄], 뺀: { 시험용, 지금편, 다른컨셉, 파일 } }
  */
-function 후보고르기(창고, 색인, { 칸, 단계, 컨셉, 편표식: 표식 }) {
+function 후보고르기(창고, 색인, { 칸, 단계, 컨셉, 편표식: 표식, 편표식들 }) {
   const 요청컨셉 = 컨셉맞춤(컨셉);
-  const 뺀 = { 시험용: 0, 지금편: 0, 다른컨셉: 0, 파일: 0 };
+  const 표식집합 = new Set([...(Array.isArray(편표식들) ? 편표식들.filter(Boolean) : []), ...(표식 ? [표식] : [])]);
+  const 뺀 = { 시험용: 0, 지금편: 0, 다른컨셉: 0, 파일: 0, 같은그림: 0, 비슷한화면: 0 };
   const 후보 = [];
   for (const 줄 of 색인.줄) {
     if (값맞춤(칸목록, 줄.칸) !== 칸 || 값맞춤(단계목록, 줄.단계) !== 단계) continue;
     if (!값맞춤(쪽목록, 줄.쪽)) continue;
     if (줄.시험용 !== false && 줄.시험용 != null) { 뺀.시험용 += 1; continue; }   // 참이 아닌 이상한 값도 시험용으로 친다(새는 쪽을 막는다)
-    if (표식 && 줄.편표식 === 표식) { 뺀.지금편 += 1; continue; }
+    if (표식집합.size) {
+      const 줄자동표식 = 줄.그림편표식 || (화면칸.has(칸) && typeof 줄.뽑은자리?.경로 === 'string' ? 그림편표식(줄.뽑은자리.경로) : null);
+      if (표식집합.has(줄.편표식) || (줄자동표식 && 표식집합.has(줄자동표식))) { 뺀.지금편 += 1; continue; }
+    }
     const 줄컨셉 = 컨셉맞춤(줄.컨셉);
     if (줄컨셉 !== 요청컨셉 && 줄컨셉 !== 공통) { 뺀.다른컨셉 += 1; continue; }
     const 파일 = path.join(창고, 줄.파일);
@@ -750,6 +814,8 @@ function 뺀글(뺀) {
   const 말 = [];
   if (뺀.시험용) 말.push(`시험용 ${뺀.시험용}`);
   if (뺀.지금편) 말.push(`지금 편 ${뺀.지금편}`);
+  if (뺀.같은그림) 말.push(`같은 그림 ${뺀.같은그림}`);
+  if (뺀.비슷한화면) 말.push(`비슷한 화면 ${뺀.비슷한화면}`);
   if (뺀.다른컨셉) 말.push(`다른 컨셉 ${뺀.다른컨셉}`);
   if (뺀.파일) 말.push(`파일 없음이나 지문 다름 ${뺀.파일}`);
   return 말.length ? `(뺀 줄: ${말.join(' · ')})` : '';
@@ -849,6 +915,63 @@ function 편표식읽기(편, 표식) {
   try { return 편표식(편); } catch (e) { throw new 사용오류(e.message); }
 }
 
+/** 편 · 편표식 · 편표식들에서 모든 12자 편표식을 모아 중복 없이 돌려준다. */
+function 편표식목록읽기(편, 표식, 표식들) {
+  const 집합 = new Set();
+  const 하나 = 편표식읽기(편, 표식);
+  if (하나) 집합.add(하나);
+  if (표식들 != null) {
+    if (!Array.isArray(표식들)) throw new 사용오류('편표식들은 12자 편표식 배열이다');
+    for (const x of 표식들) {
+      if (x == null || x === '') continue;
+      if (typeof x !== 'string' || !/^[0-9a-f]{12}$/.test(x)) throw new 사용오류(`편표식들의 값이 12자 지문이 아니다(${x})`);
+      집합.add(x);
+    }
+  }
+  return [...집합];
+}
+
+function 지문목록읽기(목록) {
+  const 집합 = new Set();
+  if (목록 == null) return 집합;
+  if (!Array.isArray(목록)) throw new 사용오류('대상지문들은 64자 sha256 배열이다');
+  for (const x of 목록) {
+    if (x == null || x === '') continue;
+    if (typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x)) throw new 사용오류(`대상지문들의 값이 64자 sha256이 아니다(${String(x).slice(0, 24)})`);
+    집합.add(x);
+  }
+  return 집합;
+}
+
+function 격자목록읽기(목록) {
+  const 결과 = [];
+  const 본 = new Set();
+  if (목록 == null) return 결과;
+  if (!Array.isArray(목록)) throw new 사용오류('대상격자들은 64×64 격자 지문(base64) 배열이다');
+  for (const x of 목록) {
+    if (x == null || x === '') continue;
+    if (!격자버퍼(x)) throw new 사용오류('대상격자들에 유효한 64×64 격자 지문(4,096바이트 base64)이 아닌 값이 들었다');
+    const s = x.trim();
+    if (!본.has(s)) { 본.add(s); 결과.push(s); }
+  }
+  return 결과;
+}
+
+function 격자문턱읽기(문턱) {
+  if (문턱 == null) return undefined;
+  if (!객체(문턱)) throw new 사용오류('격자문턱은 { 평균?, 상관? } 객체다');
+  const 결과 = {};
+  if (문턱.평균 !== undefined) {
+    if (typeof 문턱.평균 !== 'number' || !Number.isFinite(문턱.평균) || 문턱.평균 < 0) throw new 사용오류(`격자문턱.평균은 0 이상의 수다(${문턱.평균})`);
+    결과.평균 = 문턱.평균;
+  }
+  if (문턱.상관 !== undefined) {
+    if (typeof 문턱.상관 !== 'number' || !Number.isFinite(문턱.상관) || 문턱.상관 < -1 || 문턱.상관 > 1) throw new 사용오류(`격자문턱.상관은 -1에서 1 사이의 수다(${문턱.상관})`);
+    결과.상관 = 문턱.상관;
+  }
+  return 결과;
+}
+
 function 상한읽기(값, 이름, 기본) {
   if (값 == null) return 기본;
   const n = typeof 값 === 'number' ? 값 : (/^\d+$/.test(String(값).trim()) ? Number(String(값).trim()) : NaN);
@@ -868,7 +991,7 @@ function 화면본보기뽑기(옵션 = {}) {
 }
 
 function 화면본보기안(옵션 = {}) {
-  const { 창고: 창고인자, 칸: 칸값, 단계: 단계값, 컨셉, 편, 편표식: 표식값, 소금 = '', 방향: 방향값, 판폴더: 판폴더값 } = 옵션 || {};
+  const { 창고: 창고인자, 칸: 칸값, 단계: 단계값, 컨셉, 편, 편표식: 표식값, 편표식들: 표식목록값, 대상파일들, 대상띠파일들, 대상지문들, 대상격자들, 대상띠격자들, 격자문턱: 문턱값, 격자함수, 소금 = '', 방향: 방향값, 판폴더: 판폴더값 } = 옵션 || {};
   const 칸 = 칸맞춤(칸값);
   if (!칸 || !화면칸.has(칸)) throw new 사용오류(`화면 본보기의 칸은 ${[...화면칸].join(' · ')}다(받은 값: ${칸값})`);
   if (옵션.화면영상 && 칸 !== '화면 시안') throw new 사용오류('--화면영상은 화면 시안 칸에만 쓴다');
@@ -878,20 +1001,116 @@ function 화면본보기안(옵션 = {}) {
   const 목표 = 방향값 == null || 방향값 === true ? null : 값맞춤(방향차례, 방향값);
   if (방향값 != null && 방향값 !== true && !목표) throw new 사용오류(`--방향은 ${방향차례.join(' · ')} 가운데 하나다(받은 값: ${방향값})`);
   if (!판폴더값 || 판폴더값 === true) throw new 사용오류('판폴더(본보기 사본을 놓을 자리)를 준다');
+  if (격자함수 != null && typeof 격자함수 !== 'function') throw new 사용오류('격자함수는 함수다');
+  const 격자셈 = 격자함수 || 그림격자;
+  const 문턱 = 격자문턱읽기(문턱값);
   const 상한 = {
     '만족 사례': 상한읽기(옵션.만족상한, '만족상한', 1),
     '참고 앱': 상한읽기(옵션.참고앱상한, '참고앱상한', 1),
     지적본: 상한읽기(옵션.지적상한, '지적상한', 1),
   };
-  const 표식 = 편표식읽기(편, 표식값);
+  const 표식집합 = new Set(편표식목록읽기(편, 표식값, 표식목록값));
+  const 지문집합 = 지문목록읽기(대상지문들);
+  // 판형별 격자 목록(Fable 5.2 설계 검토 권고): 낱장 줄은 낱장격자목록과, 8칸 띠 줄은 띠격자목록과 대조한다.
+  const 낱장격자목록 = 격자목록읽기(대상격자들);
+  const 낱장격자본 = new Set(낱장격자목록);
+  const 띠격자목록 = 격자목록읽기(대상띠격자들);
+  const 띠격자본 = new Set(띠격자목록);
+  const 격자넣기 = (목록, 본, 값) => {
+    if (!격자버퍼(값)) return false;
+    const s = 값.trim();
+    if (!본.has(s)) { 본.add(s); 목록.push(s); }
+    return true;
+  };
+  let 대상격자실패 = 0, 후보격자실패 = 0;
+  if (대상파일들 != null) {
+    if (!Array.isArray(대상파일들)) throw new 사용오류('대상파일들은 파일 경로 배열이다');
+    for (const f of 대상파일들) {
+      if (typeof f !== 'string' || !f.trim()) throw new 사용오류('대상파일들에는 비지 않은 파일 경로를 준다');
+      const 절대 = path.resolve(f.trim());
+      if (!파일인가(절대)) throw new 사용오류(`대상 파일이 없다(${f})`);
+      const 자동표식 = 그림편표식(절대);
+      if (자동표식) 표식집합.add(자동표식);
+      try { 지문집합.add(sha256파일(절대)); } catch { /* 읽기 실패 시 건넘 */ }
+      if (옵션.화면영상) {
+        // 원천 대상(mp4/webm · 단일 캡처)은 8칸 띠로 떠서 띠 지문과 띠격자목록에 넣고, 원본 첫 장 격자는 낱장격자목록에 넣는다.
+        // 이미 떠 둔 8칸 띠 PNG는 재타일링하지 않도록 별도 --대상띠(대상띠파일들)로 받는다(r4 GA2 · GA4).
+        const 띠 = 화면띠뜨기(절대);
+        지문집합.add(crypto.createHash('sha256').update(띠.그림).digest('hex'));
+        let 실패 = false;
+        let 임시폴더 = null;
+        try {
+          임시폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '관문대상띠-'));
+          const 임시띠 = path.join(임시폴더, 'strip.png');
+          fs.writeFileSync(임시띠, 띠.그림);
+          const g = 격자셈(임시띠);
+          if (!격자넣기(띠격자목록, 띠격자본, g)) 실패 = true;
+        } catch { 실패 = true; } finally {
+          if (임시폴더) { try { fs.rmSync(임시폴더, { recursive: true, force: true }); } catch { /* 무시 */ } }
+        }
+        let 원본격자 = null;
+        try { 원본격자 = 격자셈(절대); } catch { 원본격자 = null; }
+        if (!격자넣기(낱장격자목록, 낱장격자본, 원본격자)) 실패 = true;
+        if (실패) 대상격자실패 += 1;
+      } else {
+        let g = null;
+        try { g = 격자셈(절대); } catch { g = null; }
+        if (!격자넣기(낱장격자목록, 낱장격자본, g)) 대상격자실패 += 1;
+      }
+    }
+  }
+  if (대상띠파일들 != null) {
+    if (!Array.isArray(대상띠파일들)) throw new 사용오류('대상띠파일들은 파일 경로 배열이다');
+    if (대상띠파일들.length && !옵션.화면영상) throw new 사용오류('--대상띠는 --화면영상과 함께 쓴다');
+    for (const f of 대상띠파일들) {
+      if (typeof f !== 'string' || !f.trim()) throw new 사용오류('대상띠파일들에는 비지 않은 파일 경로를 준다');
+      const 절대 = path.resolve(f.trim());
+      if (!파일인가(절대)) throw new 사용오류(`대상 띠 파일이 없다(${f})`);
+      const 확장 = path.extname(절대).slice(1).toLowerCase();
+      if (!그림확장자.has(확장)) throw new 사용오류(`대상 띠 파일은 ${[...그림확장자].join(' · ')} 그림이다(${f})`);
+      const 자동표식 = 그림편표식(절대);
+      if (자동표식) 표식집합.add(자동표식);
+      try { 지문집합.add(sha256파일(절대)); } catch { /* 읽기 실패 시 건넘 */ }
+      let g = null;
+      try { g = 격자셈(절대); } catch { g = null; }
+      if (!격자넣기(띠격자목록, 띠격자본, g)) 대상격자실패 += 1;
+    }
+  }
   const 판폴더 = path.resolve(String(판폴더값));
   const 창고 = 창고자리({ 창고: 창고인자 });
   const 읽음 = 색인읽기(창고);
-  if (!읽음.색인) return { ok: false, 까닭: 읽음.까닭, 부족구분: 화면구분.filter((g) => 상한[g] > 0) };
-  const { 후보, 뺀, 요청컨셉 } = 후보고르기(창고, 읽음.색인, { 칸, 단계, 컨셉, 편표식: 표식 });
+  if (!읽음.색인) return { ok: false, 까닭: 읽음.까닭, 부족구분: 화면구분.filter((g) => 상한[g] > 0), 제외: { 지금편: 0, 같은그림: 0, 비슷한화면: 0 }, 격자실패: { 대상: 대상격자실패, 후보: 0 } };
+  const { 후보, 뺀, 요청컨셉 } = 후보고르기(창고, 읽음.색인, { 칸, 단계, 컨셉, 편표식들: [...표식집합] });
   const 줄방향 = 방향재기(창고);
   const 방향순 = (x) => (목표 && 줄방향(x) !== 목표 ? 1 : 0);
-  const 비교후보 = 옵션.화면영상 ? 후보 : 후보.filter(x => x.뽑은자리?.화면간격 == null);
+  const 판형후보 = 옵션.화면영상 ? 후보 : 후보.filter(x => x.뽑은자리?.화면간격 == null);
+  const 후보격자캐시 = new Map();
+  const 후보격자 = (줄) => {
+    if (후보격자캐시.has(줄.번호)) return 후보격자캐시.get(줄.번호);
+    let 값 = 격자버퍼(줄.격자) ? 줄.격자.trim() : null;
+    if (!값) {
+      try {
+        const g = 격자셈(path.join(창고, 줄.파일));
+        if (격자버퍼(g)) 값 = g.trim();
+      } catch { 값 = null; }
+      if (!값) 후보격자실패 += 1;
+    }
+    후보격자캐시.set(줄.번호, 값);
+    return 값;
+  };
+  const 비교후보 = [];
+  for (const 줄 of 판형후보) {
+    if (지문집합.size && 지문집합.has(줄.지문)) { 뺀.같은그림 += 1; continue; }
+    const 줄띠인가 = 줄.뽑은자리?.화면간격 != null;
+    const 대조격자들 = 옵션.화면영상 ? (줄띠인가 ? 띠격자목록 : 낱장격자목록) : 낱장격자목록;
+    if (대조격자들.length) {
+      const g = 후보격자(줄);
+      if (g && 대조격자들.some((대상g) => 격자가까움(대상g, g, 문턱))) { 뺀.비슷한화면 += 1; continue; }
+    }
+    비교후보.push(줄);
+  }
+  const 제외 = { 지금편: 뺀.지금편, 같은그림: 뺀.같은그림, 비슷한화면: 뺀.비슷한화면 };
+  const 격자실패 = { 대상: 대상격자실패, 후보: 후보격자실패 };
   const 전체번호 = new Set(비교후보.map((x) => x.번호));
   const 구분 = (x) => (값맞춤(쪽목록, x.쪽) === '나쁨' ? '지적본' : x.참고앱 === true ? '참고 앱' : '만족 사례');
   const 고른 = [];
@@ -905,7 +1124,7 @@ function 화면본보기안(옵션 = {}) {
     for (const 줄 of 줄들) 고른.push({ 구분: g, 줄 });
   }
   if (!고른.length) {
-    return { ok: false, 까닭: `본보기가 없다: ${칸} · ${단계} · 컨셉 ${요청컨셉}에서 쓸 수 있는 만족 사례 · 참고 앱 · 지적본이 없다${뺀글(뺀)}`, 부족구분 };
+    return { ok: false, 까닭: `본보기가 없다: ${칸} · ${단계} · 컨셉 ${요청컨셉}에서 쓸 수 있는 만족 사례 · 참고 앱 · 지적본이 없다${뺀글(뺀)}`, 부족구분, 제외, 격자실패 };
   }
   // 번호 차례를 소금으로 섞는다 — 본보기_01이 늘 만족 사례면 이름 차례로 구분이 샌다
   const 차례 = 섞기(고른.map((x) => ({ ...x, id: `${x.줄.번호}:${x.줄.지문}` })), `${소금}\u0000${칸}\u0000화면본보기`);
@@ -915,6 +1134,8 @@ function 화면본보기안(옵션 = {}) {
     ok: true, 칸, 단계,
     항목: 짝들.map((x) => ({ 구분: x.구분, 파일: path.join(판폴더, x.이름), 방향: 줄방향(x.줄), ...(옵션.화면영상 ? { 화면간격: x.줄.뽑은자리?.화면간격 ?? 0 } : {}), 바뀐것: x.줄.바뀐것 ?? null, 번호: x.줄.번호 })),
     부족구분,
+    제외,
+    격자실패,
   };
 }
 
@@ -1547,8 +1768,9 @@ function 더하기(옵션 = {}) {
   const 컨셉 = 컨셉맞춤(옵션.컨셉);
   if (옵션.출처 == null || 옵션.출처 === true || !String(옵션.출처).trim()) throw new 사용오류('--출처를 준다(만족 사례 번호나 지적 열쇠. 말씀은 옮기지 않는다)');
   const 출처 = 한줄(옵션.출처, '출처', 출처상한);
-  if (옵션.편 == null || 옵션.편 === true) throw new 사용오류('--편을 준다(편 폴더 경로나 이름)');
-  const 표식 = 편표식(옵션.편);
+  if (!화면칸.has(칸) && (옵션.편 == null || 옵션.편 === true)) throw new 사용오류('--편을 준다(편 폴더 경로나 이름)');
+  let 표식 = 옵션.편 != null && 옵션.편 !== true ? 편표식(옵션.편) : null;
+  let 그림편표식값 = null;
   const 흠갈래 = 옵션.흠 == null ? null : 값맞춤(흠목록, 옵션.흠);
   if (옵션.흠 != null && !흠갈래) throw new 사용오류(`모르는 흠이다(${옵션.흠}). 흠: ${흠목록.join(' · ')}`);
   if (흠갈래 && !(칸 === '말소리' && 쪽 === '나쁨')) throw new 사용오류('흠은 말소리 칸의 나쁜 줄에만 적는다');
@@ -1568,6 +1790,18 @@ function 더하기(옵션 = {}) {
   if (원천들.length !== 1) throw new 사용오류('원천은 --그림 · --영상 · --화면영상 · --소리 가운데 하나만 준다');
   const 원천 = path.resolve(String(옵션[원천들[0]]));
   if (!fs.existsSync(원천) || !fs.statSync(원천).isFile()) throw new 사용오류(`원천 파일이 없다(${원천})`);
+  let 자동표식 = null;
+  if (화면칸.has(칸)) {
+    자동표식 = 그림편표식(원천);
+    if (!표식) {
+      if (!자동표식) throw new 사용오류('--편을 준다(편 폴더 경로나 이름. 화면 칸은 README.md가 있는 시안 폴더 아래 그림이면 생략할 수 있다)');
+      표식 = 자동표식;
+    } else if (자동표식 && 자동표식 !== 표식) {
+      그림편표식값 = 자동표식;
+    }
+  }
+  if (옵션.격자함수 != null && typeof 옵션.격자함수 !== 'function') throw new 사용오류('격자함수는 함수다');
+  const 격자셈 = 옵션.격자함수 || 그림격자;
   let 종류, 확장자, 뽑은자리;
   const 초 = 옵션.초 == null ? null : 초읽기(옵션.초, '초');
   const 시작 = 옵션.시작 == null ? null : 초읽기(옵션.시작, '시작');
@@ -1605,14 +1839,11 @@ function 더하기(옵션 = {}) {
     if (!앞읽음.색인) throw new 사용오류(앞읽음.까닭);   // 깨진 색인이면 아무것도 만들지 않고 멈춘다
   }
   fs.mkdirSync(창고, { recursive: true });
-  const 풀기 = 잠그기(창고);
   const 임시 = path.join(창고, `.더하기-${process.pid}-${crypto.randomBytes(4).toString('hex')}.${확장자}`);
+  let 풀기 = null;
   try {
-    창고준비(창고);
-    const 읽음 = 색인읽기(창고);
-    if (!읽음.색인) throw new 사용오류(읽음.까닭);
-    const 색인 = 읽음.색인;
-    창고파일확인(창고, [임시, path.join(창고, `${색인.다음번호}.${확장자}`), 색인파일(창고), 임시이름(색인파일(창고))]);
+    // 외부 프로세스(ffmpeg · 격자)와 파일 준비는 잠금 밖에서 끝낸다 — 잠금 만료(10분) 뒤 옛 색인으로 남의 고침을 덮는 경쟁을 막는다(GA1)
+    창고파일확인(창고, [임시]);
     if (종류 === '그림') fs.copyFileSync(원천, 임시, fs.constants.COPYFILE_EXCL);
     else if (종류 === '장') fs.writeFileSync(임시, 장뜨기(원천, 초), { flag: 'wx' });
     else if (종류 === '화면 띠') {
@@ -1622,14 +1853,40 @@ function 더하기(옵션 = {}) {
       fs.writeFileSync(임시, 띠.그림, { flag: 'wx' });
     } else 소리자르기(원천, 시작, 끝, 임시);
     const 지문 = sha256파일(임시);
+    let 격자값 = null;
+    if (화면칸.has(칸) && (종류 === '그림' || 종류 === '화면 띠')) {
+      try {
+        const g = 격자셈(임시);
+        if (격자버퍼(g)) 격자값 = g.trim();
+      } catch { 격자값 = null; }
+    }
+    풀기 = 잠그기(창고);
+    창고준비(창고);
+    const 읽음 = 색인읽기(창고);
+    if (!읽음.색인) throw new 사용오류(읽음.까닭);
+    const 색인 = 읽음.색인;
+    창고파일확인(창고, [임시, path.join(창고, `${색인.다음번호}.${확장자}`), 색인파일(창고), 임시이름(색인파일(창고))]);
     const 같은 = 색인.줄.find((x) => x.지문 === 지문 && x.뽑은자리?.화면간격 === 뽑은자리.화면간격 && 값맞춤(칸목록, x.칸) === 칸 && 값맞춤(단계목록, x.단계) === 단계);
-    if (같은) return { ok: true, 번호: 같은.번호, 있음: true };
+    if (같은) {
+      let 보완 = false;
+      if (화면칸.has(칸)) {
+        // 기존 줄의 그림편표식 보완은 새 호출자 경로가 아니라 기존 줄의 원래 뽑은자리.경로에서만 도출한다(r2 GA1)
+        const 원자동표식 = typeof 같은.뽑은자리?.경로 === 'string' ? 그림편표식(같은.뽑은자리.경로) : null;
+        const 보완표식 = 원자동표식 && 원자동표식 !== 같은.편표식 ? 원자동표식 : null;
+        if (보완표식 && !같은.그림편표식) { 같은.그림편표식 = 보완표식; 보완 = true; }
+        if (격자값 && !격자버퍼(같은.격자)) { 같은.격자 = 격자값; 보완 = true; }
+      }
+      if (보완) 색인쓰기(창고, 색인);
+      return { ok: true, 번호: 같은.번호, 있음: true };
+    }
     const 번호 = 색인.다음번호;
     const 파일 = `${번호}.${확장자}`;
     const 줄 = {
       번호, 칸, 컨셉, 쪽, 단계, 파일, 지문, 출처, 편표식: 표식, 뽑은자리,
       짝: null, 바뀐것, 등급, 만든것, 흠갈래, 시험용, 올린날: 오늘KST(),
       ...(참고앱 ? { 참고앱: true } : {}),
+      ...(그림편표식값 ? { 그림편표식: 그림편표식값 } : {}),
+      ...(격자값 ? { 격자: 격자값 } : {}),
     };
     if (짝번호 != null) {
       const 상대 = 짝확인(색인, 줄, 짝번호);
@@ -1649,7 +1906,7 @@ function 더하기(옵션 = {}) {
     return { ok: true, 번호 };
   } finally {
     try { fs.rmSync(임시, { force: true }); } catch { /* 이미 옮김 */ }
-    풀기();
+    if (풀기) 풀기();
   }
 }
 
@@ -1827,6 +2084,8 @@ function 점검(옵션 = {}) {
     if (typeof 줄.시험용 !== 'boolean') 흠.push(`${머리}: 시험용이 참 · 거짓이 아니다(뽑기는 시험용으로 치고 뺀다)`);
     if (typeof 줄.만든것 !== 'boolean') 흠.push(`${머리}: 만든것이 참 · 거짓이 아니다`);
     if (typeof 줄.편표식 !== 'string' || !/^[0-9a-f]{12}$/.test(줄.편표식)) 흠.push(`${머리}: 편표식이 12자 지문이 아니다(지금 편 빼기가 듣지 않는다)`);
+    if (줄.그림편표식 != null && (typeof 줄.그림편표식 !== 'string' || !/^[0-9a-f]{12}$/.test(줄.그림편표식))) 흠.push(`${머리}: 그림편표식이 12자 지문이 아니다`);
+    if (줄.격자 != null && !격자버퍼(줄.격자)) 흠.push(`${머리}: 격자 지문이 64×64 base64가 아니다`);
     if (!String(줄.출처 ?? '').trim()) 흠.push(`${머리}: 출처가 없다`);
     if (줄.짝 != null && (!Number.isInteger(줄.짝) || !번호들.has(줄.짝))) 흠.push(`${머리}: 짝 ${줄.짝}번이 색인에 없다`);
     const 파일 = path.join(창고, 줄.파일);
@@ -1855,6 +2114,8 @@ function 점검(옵션 = {}) {
   if (낯선.length) 알림.push(`색인에 없는 파일 ${낯선.length}개: ${낯선.slice(0, 5).join(', ')}${낯선.length > 5 ? ' …' : ''}`);
   const { 칸: 칸들, 꼴틀린줄 } = 수세기(색인);
   if (꼴틀린줄) 알림.push(`칸 · 단계 · 쪽이 맞지 않아 수에서 뺀 줄 ${꼴틀린줄}개`);
+  const 격자없는화면 = 색인.줄.filter((x) => 화면칸.has(값맞춤(칸목록, x.칸)) && !격자버퍼(x.격자)).length;
+  if (격자없는화면) 알림.push(`격자 지문이 비어 있는 화면 줄 ${격자없는화면}개(뽑을 때마다 ffmpeg로 다시 잰다 — 같은 파일을 다시 더하면 보완된다)`);
   return { ok: !흠.length, 창고, 줄수: 색인.줄.length, 열쇠수: 열쇠들.length, 흠, 알림, 칸: 칸들 };
 }
 
@@ -2767,6 +3028,8 @@ function 사본({ 폴더, 창고: 창고인자 } = {}) {
 
 /* ── 명령 줄 ── */
 
+const 여러번받는깃발 = new Set(['대상', '대상띠']);
+
 function 인자풀기(argv) {
   const 위치 = [], 깃발 = {};
   for (let i = 0; i < argv.length; i += 1) {
@@ -2774,7 +3037,11 @@ function 인자풀기(argv) {
     if (a.startsWith('--')) {
       const 이름 = a.slice(2);
       const 다음 = argv[i + 1];
-      if (다음 !== undefined && !다음.startsWith('--')) { 깃발[이름] = 다음; i += 1; } else 깃발[이름] = true;
+      const 값 = 다음 !== undefined && !다음.startsWith('--') ? (i += 1, 다음) : true;
+      if (여러번받는깃발.has(이름)) {
+        if (!Array.isArray(깃발[이름])) 깃발[이름] = [];
+        깃발[이름].push(값);
+      } else 깃발[이름] = 값;
     } else 위치.push(a);
   }
   return { 위치, 깃발 };
@@ -2790,7 +3057,7 @@ const 받는깃발 = {
   채점: ['창고', 'json'],
   정하기: ['창고', '고칠곳', '고칠법', '본것'],
   열린줄: ['관문', '컷표', 'json'],
-  화면본보기: ['창고', '칸', '단계', '컨셉', '편', '소금', '방향', '판폴더', '화면영상', 'json'],
+  화면본보기: ['창고', '칸', '단계', '컨셉', '편', '대상', '대상띠', '소금', '방향', '판폴더', '화면영상', 'json'],
   등급본보기: ['창고', '단계', '컨셉', '편', '소금', '판폴더', '상한', 'json'],
   되돌려셈: ['json'],
   사본: ['창고'],
@@ -2802,7 +3069,10 @@ function 깃발거르기(명령, 깃발) {
   const 받음 = new Set(받는깃발[명령]);
   const 모름 = Object.keys(깃발).filter((k) => !받음.has(k));
   if (모름.length) throw new 사용오류(`${명령}은(는) ${모름.map((k) => `--${k}`).join(' ')}을(를) 받지 않는다`);
-  const 빈 = Object.keys(깃발).filter((k) => 깃발[k] === true && !값없이받는깃발.has(k) && !(명령 === '화면본보기' && k === '화면영상'));
+  const 빈 = Object.keys(깃발).filter((k) => {
+    if (값없이받는깃발.has(k) || (명령 === '화면본보기' && k === '화면영상')) return false;
+    return Array.isArray(깃발[k]) ? 깃발[k].includes(true) : 깃발[k] === true;
+  });
   if (빈.length) throw new 사용오류(`${빈.map((k) => `--${k}`).join(' ')}에 값을 준다`);
 }
 
@@ -2821,7 +3091,7 @@ function 쓰는법() {
     '  node tools/관문본보기.js 열린줄 <편 폴더> --관문 굽기전|마감 [--컷표 <컷표.json>] [--json]',
     '  node tools/관문본보기.js 되돌려셈 <폴더> [<폴더>…] [--json]',
     '  node tools/관문본보기.js 사본 <폴더>',
-    '  node tools/관문본보기.js 화면본보기 --칸 화면 시안|발표물 첫 시안 [--단계 <단계>] [--컨셉 <컨셉>] [--편 <편>] [--소금 <글>] [--방향 가로|세로|정사각] [--화면영상] --판폴더 <폴더> [--json]',
+    '  node tools/관문본보기.js 화면본보기 --칸 화면 시안|발표물 첫 시안 [--단계 <단계>] [--컨셉 <컨셉>] [--편 <편>] [--대상 <그림> (--대상 거듭)] [--대상띠 <8칸띠.png> (--화면영상 전용)] [--소금 <글>] [--방향 가로|세로|정사각] [--화면영상] --판폴더 <폴더> [--json]',
     '  node tools/관문본보기.js 등급본보기 --단계 시작 그림|영상에서 뜬 장 [--컨셉 <컨셉>] [--편 <편>] [--소금 <글>] --판폴더 <폴더> [--상한 2] [--json]',
     '  창고를 쓰는 명령: --창고 <폴더>(없으면 환경 변수 SYNK_관문본보기, 그것도 없으면 %LOCALAPPDATA%\\synk\\관문본보기)',
   ].join('\n');
@@ -2875,12 +3145,14 @@ function 본보기명령(명령, 위치, 깃발, 출력, 오류) {
   const 공 = { 창고: 깃발.창고, 컨셉: 깃발.컨셉, 편: 깃발.편, 소금: 깃발.소금 ?? '', 판폴더: 깃발.판폴더 };
   if (명령 === '화면본보기') {
     if (!깃발.칸) throw new 사용오류('화면본보기에는 --칸 화면 시안|발표물 첫 시안을 준다');
-    const r = 화면본보기뽑기({ ...공, 칸: 깃발.칸, 단계: 깃발.단계, 방향: 깃발.방향, 화면영상: 깃발.화면영상 });
+    const r = 화면본보기뽑기({ ...공, 칸: 깃발.칸, 단계: 깃발.단계, 방향: 깃발.방향, 화면영상: 깃발.화면영상, ...(깃발.대상 ? { 대상파일들: 깃발.대상 } : {}), ...(깃발.대상띠 ? { 대상띠파일들: 깃발.대상띠 } : {}) });
     if (r.입력오류) throw new 사용오류(r.까닭);
     if (깃발.json) 출력(JSON.stringify(r, null, 2));
     else if (r.ok) {
       출력([`뽑았다: ${r.칸} · ${r.단계} — 본보기 ${r.항목.length}장`, ...r.항목.map((x) => `  ${path.basename(x.파일)}: ${x.구분}${x.방향 ? ` · ${x.방향}` : ''}`),
-        ...(r.부족구분.length ? [`모자란 구분: ${r.부족구분.join(' · ')}`] : []), `판폴더: ${path.dirname(r.항목[0].파일)}`].join('\n'));
+        ...(r.부족구분.length ? [`모자란 구분: ${r.부족구분.join(' · ')}`] : []),
+        ...(r.격자실패?.대상 || r.격자실패?.후보 ? [`주의: 격자 지문을 못 잰 그림이 있다(대상 ${r.격자실패.대상} · 후보 ${r.격자실패.후보})`] : []),
+        `판폴더: ${path.dirname(r.항목[0].파일)}`].join('\n'));
     } else 오류(`뽑지 못했다: ${r.까닭}`);
     return r.ok ? 0 : 2;
   }
@@ -2975,7 +3247,7 @@ function 주(argv = process.argv.slice(2), 출력 = (s) => console.log(s), 오�
 }
 
 module.exports = {
-  고르기, 편표식, 창고자리, 뽑기, 더하기, 고치기, 빼기, 점검, 수, 주,
+  고르기, 편표식, 그림편이름, 그림편표식, 창고자리, 뽑기, 더하기, 고치기, 빼기, 점검, 수, 주,
   열린줄, 채점, 정하기, 되돌려셈, 사본, 답풀기, 실림글지문, 그림크기, 방향,
   화면본보기뽑기, 화면띠뜨기, 등급본보기뽑기, 화면칸단계,
   색인읽기, png글, 칸목록, 단계목록, 흠목록, 등급목록, 긴변, 묶음상한, 사용오류, 자물쇠쥐기, 편회차잠그기, 안올라가는지, 실림꼴인가,

@@ -463,16 +463,106 @@ function 본보기모으기(o, 폴더, 대상후보 = [], 소금 = '', 손 = {})
     if (창고명시 && !직접.length) throw new Error('본보기 창고 도구(tools/관문본보기.js 화면본보기뽑기)를 부르지 못했다 — 직접 --본보기를 주거나 --본보기없음 "<까닭>"');
     return { 본보기: 직접, 창고: null };
   }
-  let 편표식값 = null, 방향값 = null;
-  if (o.편) { try { 편표식값 = 창고도구.편표식(o.편); } catch { 편표식값 = null; } }
-  const 첫 = 대상후보.find(h => h && h.파일);
-  if (첫) { try { 방향값 = 창고도구.방향(창고도구.그림크기(첫.파일)); } catch { 방향값 = null; } }
+  const 표식목록 = [];
+  const 표식더하기 = (v) => { if (v && !표식목록.includes(v)) 표식목록.push(v); };
+  if (o.편) { try { 표식더하기(창고도구.편표식(o.편)); } catch { /* 무시 */ } }
+  const 대상목록 = [...대상후보, ...(손.옛판후보 || (o.옛판 || []).map(g => ({ 파일: path.resolve(g.파일) })))];
+  for (const h of 대상목록) {
+    if (!h) continue;
+    const 원본경로 = h.원본 || h.파일;
+    if (원본경로 && typeof 창고도구?.그림편표식 === 'function') {
+      try { 표식더하기(창고도구.그림편표식(원본경로)); } catch { /* 무시 */ }
+    }
+  }
+  const 편표식값 = 표식목록[0] || null;
+  const 대상지문들 = [];
+  const 지문더하기 = (f) => {
+    if (!f) return null;
+    try {
+      if (!fs.statSync(f).isFile()) return null;
+      const h = 해시256(f);
+      if (h && !대상지문들.includes(h)) 대상지문들.push(h);
+      return h || null;
+    } catch { return null; }
+  };
+  // 판형별 격자 목록(Fable 5.2 설계 검토 권고): 낱장 줄 대조용 대상격자들과 8칸 띠 줄 대조용 대상띠격자들로 나눈다.
+  const 대상격자들 = [];
+  const 대상띠격자들 = [];
+  const 본보기격자셈 = 손.본보기격자 || ((f) => 그림눈.격자(f, 손.ffmpeg || 그림눈.ffmpeg돌리기));
+  // 격자캐시는 경로가 아니라 바이트 sha256을 열쇠로 쓴다 — 창고 조회 도중 같은 경로의 파일이 바뀌어도 옛 격자가 새 그림에 붙지 않는다(GA2)
+  const 격자캐시 = 손.격자캐시 instanceof Map ? 손.격자캐시 : null;
+  const 격자재기 = (파일, 파일앞해시 = null) => {
+    if (!파일) return null;
+    try {
+      let g = 파일앞해시 && 격자캐시?.has(파일앞해시) ? 격자캐시.get(파일앞해시) : 본보기격자셈(파일);
+      if (그림눈.격자버퍼(g)) {
+        g = g.trim();
+        if (격자캐시 && 파일앞해시) {
+          let 뒤해시 = null;
+          try { 뒤해시 = 해시256(파일); } catch { /* 무시 */ }
+          if (뒤해시 === 파일앞해시) 격자캐시.set(파일앞해시, g);
+        }
+        return g;
+      }
+    } catch { /* null 반환 */ }
+    return null;
+  };
+  let 대상격자실패 = 0;
+  for (const h of 대상목록) {
+    if (!h) continue;
+    const 읽을파일 = h.스냅파일 || h.파일;
+    const 앞해시 = 지문더하기(읽을파일);
+    if (h.원본 && h.원본 !== 읽을파일) 지문더하기(h.원본);
+    if (o.화면영상) {
+      let 실패 = false;
+      const 띠격자 = 격자재기(읽을파일, 앞해시);
+      if (띠격자) { if (!대상띠격자들.includes(띠격자)) 대상띠격자들.push(띠격자); }
+      else 실패 = true;
+      // 화면영상 대상의 원본(영상 첫 장 · 정지 캡처)에서도 1장 격자를 뽑아 창고의 낱장 줄과 대조한다(r4 GA1: 영상은 이미 읽을파일이 8칸 띠이므로 크기 추측 없이 낱장 목록에만 넣는다).
+      if (h.원본) {
+        const 원본격자 = 격자재기(h.원본);
+        if (원본격자) {
+          if (!대상격자들.includes(원본격자)) 대상격자들.push(원본격자);
+        } else 실패 = true;
+      }
+      if (실패) 대상격자실패 += 1;
+    } else if (읽을파일) {
+      const g = 격자재기(읽을파일, 앞해시);
+      if (g) { if (!대상격자들.includes(g)) 대상격자들.push(g); }
+      else 대상격자실패 += 1;
+    }
+  }
+  let 방향값 = null;
+  const 첫 = 대상후보.find(h => h && (h.스냅파일 || h.파일));
+  if (첫) {
+    if (첫.원래방향) 방향값 = 첫.원래방향;
+    else { try { 방향값 = 창고도구.방향(창고도구.그림크기(첫.스냅파일 || 첫.파일)); } catch { 방향값 = null; } }
+  }
   // 창고 도구를 부를 때마다 본보기/ 아래 새 회차 폴더를 준다 — 같은 --이름으로 다시 돌려도 앞 회차의 본보기_01.png와 부딪히거나 덮지 않는다(GA2)
   const 판폴더 = path.join(폴더, '본보기', `회차_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`);
   let r, 던짐 = false;
   try {
-    r = 뽑기({ ...(typeof 창고명시 === 'string' ? { 창고: 창고명시 } : {}), 칸, 컨셉: o.본보기컨셉 || '공통', 편표식: 편표식값, 소금: String(소금 || ''), ...(방향값 ? { 방향: 방향값 } : {}), ...(o.화면영상 ? { 화면영상: true } : {}), 판폴더 });
+    r = 뽑기({
+      ...(typeof 창고명시 === 'string' ? { 창고: 창고명시 } : {}),
+      칸,
+      컨셉: o.본보기컨셉 || '공통',
+      편표식: 편표식값,
+      ...(표식목록.length ? { 편표식들: 표식목록 } : {}),
+      ...(대상지문들.length ? { 대상지문들 } : {}),
+      ...(대상격자들.length ? { 대상격자들 } : {}),
+      ...(대상띠격자들.length ? { 대상띠격자들 } : {}),
+      ...(손.본보기격자 ? { 격자함수: 손.본보기격자 } : {}),
+      소금: String(소금 || ''),
+      ...(방향값 ? { 방향: 방향값 } : {}),
+      ...(o.화면영상 ? { 화면영상: true } : {}),
+      판폴더,
+    });
   } catch (e) { r = { ok: false, 까닭: e.message }; 던짐 = true; }
+  const 후보격자실패 = Number(r?.격자실패?.후보) || 0;
+  const 격자실패기록 = (!손.격자 || 손.본보기격자) && (대상격자실패 > 0 || 후보격자실패 > 0) ? { 대상: 대상격자실패, 후보: 후보격자실패 } : null;
+  if (격자실패기록) {
+    console.error(`  ⚠ 본보기 자기 제외용 격자 지문을 못 잰 그림이 있다(대상 ${대상격자실패} · 후보 ${후보격자실패}) — 1차 폴더 표식 · sha256만 적용된다`);
+  }
   const 항목 = r && r.ok && Array.isArray(r.항목) ? r.항목.filter(x => x && x.파일 && 본보기구분들.includes(x.구분)) : [];
   if (!항목.length) {
     if (창고명시 && !직접.length) throw new Error(`본보기 창고에서 ${칸} 본보기를 못 뽑았다(${r?.까닭 || '항목 없음'}) — 창고에 올리거나(node tools/관문본보기.js 더하기 --칸 ${칸 === '화면 시안' ? '화면' : '발표물'} …), 직접 --본보기, 또는 --본보기없음 "<까닭>"`);
@@ -484,9 +574,9 @@ function 본보기모으기(o, 폴더, 대상후보 = [], 소금 = '', 손 = {})
     const 오류구분 = r?.입력오류 ? '입력 오류' : 던짐 ? '창고 호출 오류' : /뽑지 못했다/.test(String(r?.까닭 || '')) ? '본보기 추출 오류' : '본보기 항목 없음';
     const 공개경고 = 경고 ? 본보기공개경고글(칸, 오류구분) : null;
     if (경고) console.log(`  ⚠ ${경고}`);
-    return { 본보기: 직접, 창고: 창고명시 ? { 칸, 뽑음: 0, 부족구분: 배열(r?.부족구분) } : null, ...(경고 ? { 경고, 공개경고 } : {}) };
+    return { 본보기: 직접, 창고: 창고명시 ? { 칸, 뽑음: 0, 부족구분: 배열(r?.부족구분), ...(격자실패기록 ? { 격자실패: 격자실패기록 } : {}) } : null, ...(경고 ? { 경고, 공개경고 } : {}) };
   }
-  return { 본보기: [...직접, ...항목.map(x => ({ 구분: x.구분, 파일: x.파일, 설명: '', 창고번호: x.번호 ?? null, ...(x.화면간격 != null ? { 화면간격: x.화면간격 } : {}) }))], 창고: { 칸, 뽑음: 항목.length, 부족구분: 배열(r.부족구분) } };
+  return { 본보기: [...직접, ...항목.map(x => ({ 구분: x.구분, 파일: x.파일, 설명: '', 창고번호: x.번호 ?? null, ...(x.화면간격 != null ? { 화면간격: x.화면간격 } : {}) }))], 창고: { 칸, 뽑음: 항목.length, 부족구분: 배열(r.부족구분), ...(격자실패기록 ? { 격자실패: 격자실패기록 } : {}) } };
 }
 
 const 본보기경고칸들 = ['화면 시안', '발표물 첫 시안'];
@@ -1583,51 +1673,96 @@ async function main(argv, 손 = {}) {
   }
   // 옛 판(12-06) — 짝 지을 새 그림의 설명을 그대로 쓰고(중립), 그림 내용으로 순서를 섞어 어느 쪽이 새 판인지 번호 · 차례로 드러나지 않게 한다
   const 새그림후보 = 후보.filter(h => h.종류 === '그림');
+  const 옛판후보 = [];
   o.옛판.forEach((g, i) => {
     const 원 = path.resolve(g.파일); if (!fs.existsSync(원)) throw new Error(`옛 판 그림이 없다: ${g.파일}`);
     const 기본 = `옛판:${path.basename(원).replace(/\.[^.]+$/, '')}`;
     const n = (쓴컷.get(기본) || 0) + 1; 쓴컷.set(기본, n);
-    후보.push({ 파일: 원, 컷: n > 1 ? `${기본}#${n}` : 기본, 종류: '그림', 옛판: true, 짝: 새그림후보[i]?.파일 || null, 설명: g.설명 || 새그림후보[i]?.설명 || o.무엇 });
+    const 항목 = { 파일: 원, 컷: n > 1 ? `${기본}#${n}` : 기본, 종류: '그림', 옛판: true, 짝: 새그림후보[i]?.파일 || null, 설명: g.설명 || 새그림후보[i]?.설명 || o.무엇 };
+    후보.push(항목);
+    옛판후보.push(항목);
   });
-  // 본보기(12-06 회고 장부 15행) — 직접 준 것과 창고에서 뽑은 것을 대상과 같은 중립 설명으로 섞는다. 어느 화면이 본보기인지는
-  // 지시문 · 보낸 파일 이름 · 차례 어디에도 드러나지 않고, 화면.json(작업 폴더)과 결과의 「본보기목록」에만 남는다
-  const 본보기판 = 본보기모으기(o, 폴더, 새그림후보, 이름, 손);
-  if (본보기판.경고) { o.본보기경고 = 본보기판.경고; o.본보기공개경고 = 본보기판.공개경고 || null; }
-  본보기판.본보기.forEach((b, i) => {
-    const 원 = path.resolve(b.파일); if (!fs.existsSync(원)) throw new Error(`본보기 그림이 없다: ${b.파일}`);
-    후보.push({ 파일: 원, 컷: `본보기:${i + 1}`, 종류: '그림', 본보기: b.구분, 설명: b.설명 || 새그림후보[0]?.설명 || o.무엇, ...(b.창고번호 != null ? { 창고번호: b.창고번호 } : {}), ...(b.화면간격 != null ? { 화면간격: b.화면간격 } : {}) });
-  });
-  if (본보기판.본보기.length) console.log(`  본보기 ${본보기판.본보기.length}장(${본보기구분들.map(k => `${k} ${본보기판.본보기.filter(b => b.구분 === k).length}`).join(' · ')})을 중립 번호로 섞어 대상과 같은 대화에서 견준다${본보기판.창고 ? ` — 창고 ${본보기판.창고.칸}에서 ${본보기판.창고.뽑음}장` : ''}`);
-  if (o.화면영상) {
-    const { 화면띠뜨기 } = require('./관문본보기.js');
-    const 띠폴더 = fs.mkdtempSync(path.join(폴더, '화면띠-'));
-    후보.forEach((h, i) => {
-      h.원본 = h.파일;
-      if (h.화면간격 == null) {
-        const 띠 = 화면띠뜨기(h.원본);
-        h.파일 = path.join(띠폴더, (i + 1) + '.png');
-        fs.writeFileSync(h.파일, 띠.그림);
-        h.화면간격 = 띠.간격;
+  let 띠폴더 = null, 띠순번 = 0, 화면띠뜨기함수 = null, 스냅폴더 = null;
+  let 본보기판, 화면들;
+  try {
+    if (o.화면영상) {
+      화면띠뜨기함수 = require('./관문본보기.js').화면띠뜨기;
+      띠폴더 = fs.mkdtempSync(path.join(폴더, '화면띠-'));
+      // 대상 화면 영상의 8칸 띠를 먼저 떠서 본보기모으기의 격자 거리 비교도 같은 8칸 판형으로 대조되게 한다.
+      for (const h of 후보) {
+        h.원본 = h.파일;
+        if (h.화면간격 == null) {
+          const 띠 = 화면띠뜨기함수(h.원본);
+          띠순번 += 1;
+          h.파일 = path.join(띠폴더, `${띠순번}.png`);
+          fs.writeFileSync(h.파일, 띠.그림);
+          h.화면간격 = 띠.간격;
+          if (띠.방향) h.원래방향 = 띠.방향;
+          else { try { const 창고도구 = require('./관문본보기.js'); h.원래방향 = 창고도구.방향(창고도구.그림크기(h.원본)); } catch { /* 무시 */ } }
+        }
       }
-      h.설명 = o.무엇;
-      if (h.화면간격 > 0) h.설명 = [h.설명, '칸 간격 ' + Number(h.화면간격.toPrecision(3)) + '초'].filter(Boolean).join(' / ');
+      const 바 = 영상바뀜(영상잼);
+      if (바) throw new Error('띠를 뽑는 사이 화면 영상이 바뀌었다: ' + 바);
+    } else if (후보.some(h => h.종류 === '그림')) {
+      // 본보기 조회 전에 대상 · 옛판 그림을 작업 폴더 안으로 고정(스냅샷)해, 조회 도중 원본 경로 파일이 바뀌어도
+      // 본보기 제외 · 화면 사본 · 지문 · 해시 · 격자가 모두 같은 바이트를 보게 한다(r2 GA5 · GA2 · r3 GA2).
+      스냅폴더 = fs.mkdtempSync(path.join(폴더, '대상스냅-'));
+      let 스냅순번 = 0;
+      for (const h of 후보) {
+        if (h.종류 !== '그림') continue;
+        스냅순번 += 1;
+        const 스냅 = path.join(스냅폴더, `${스냅순번}${path.extname(h.파일).toLowerCase()}`);
+        fs.copyFileSync(h.파일, 스냅);
+        h.스냅파일 = 스냅;
+      }
+    }
+    // 본보기(12-06 회고 장부 15행) — 직접 준 것과 창고에서 뽑은 것을 대상과 같은 중립 설명으로 섞는다. 어느 화면이 본보기인지는
+    // 지시문 · 보낸 파일 이름 · 차례 어디에도 드러나지 않고, 화면.json(작업 폴더)과 결과의 「본보기목록」에만 남는다
+    const 격자캐시 = !손.격자 && !손.본보기격자 ? new Map() : null;
+    본보기판 = 본보기모으기(o, 폴더, 새그림후보, 이름, { ...손, 옛판후보, ...(격자캐시 ? { 격자캐시 } : {}) });
+    if (본보기판.경고) { o.본보기경고 = 본보기판.경고; o.본보기공개경고 = 본보기판.공개경고 || null; }
+    본보기판.본보기.forEach((b, i) => {
+      const 원 = path.resolve(b.파일); if (!fs.existsSync(원)) throw new Error(`본보기 그림이 없다: ${b.파일}`);
+      후보.push({ 파일: 원, 컷: `본보기:${i + 1}`, 종류: '그림', 본보기: b.구분, 설명: b.설명 || 새그림후보[0]?.설명 || o.무엇, ...(b.창고번호 != null ? { 창고번호: b.창고번호 } : {}), ...(b.화면간격 != null ? { 화면간격: b.화면간격 } : {}) });
     });
-    const 바 = 영상바뀜(영상잼);
-    if (바) throw new Error('띠를 뽑는 사이 화면 영상이 바뀌었다: ' + 바);
+    if (본보기판.본보기.length) console.log(`  본보기 ${본보기판.본보기.length}장(${본보기구분들.map(k => `${k} ${본보기판.본보기.filter(b => b.구분 === k).length}`).join(' · ')})을 중립 번호로 섞어 대상과 같은 대화에서 견준다${본보기판.창고 ? ` — 창고 ${본보기판.창고.칸}에서 ${본보기판.창고.뽑음}장` : ''}`);
+    if (o.화면영상) {
+      후보.forEach((h) => {
+        if (!h.원본) h.원본 = h.파일;
+        if (h.화면간격 == null) {
+          const 띠 = 화면띠뜨기함수(h.원본);
+          띠순번 += 1;
+          h.파일 = path.join(띠폴더, `${띠순번}.png`);
+          fs.writeFileSync(h.파일, 띠.그림);
+          h.화면간격 = 띠.간격;
+        }
+        h.설명 = o.무엇;
+        if (h.화면간격 > 0) h.설명 = [h.설명, '칸 간격 ' + Number(h.화면간격.toPrecision(3)) + '초'].filter(Boolean).join(' / ');
+      });
+      const 바 = 영상바뀜(영상잼);
+      if (바) throw new Error('띠를 뽑는 사이 화면 영상이 바뀌었다: ' + 바);
+    }
+    if (o.옛판.length || 본보기판.본보기.length) {
+      const 섞기 = (h) => crypto.createHash('sha1').update('옛판섞기').update(fs.readFileSync(h.스냅파일 || h.파일)).update(h.컷).digest('hex');
+      const 그림들 = 후보.filter(h => h.종류 === '그림').map(h => ({ h, k: 섞기(h) })).sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0)).map(x => x.h);
+      후보.splice(0, 후보.length, ...후보.filter(h => h.종류 !== '그림'), ...그림들);
+    }
+    const 지문셈 = 손.격자 || ((f) => 그림눈.격자(f, 손.ffmpeg || 그림눈.ffmpeg돌리기));
+    화면들 = 후보.map((h, i) => {
+      const 번호 = String(i + 1).padStart(2, '0'); const 새 = path.join(폴더, `화면${번호}${path.extname(h.파일).toLowerCase()}`);
+      const 넣을파일 = h.스냅파일 || h.파일;
+      if (path.resolve(넣을파일) !== path.resolve(새)) fs.copyFileSync(넣을파일, 새);
+      const 새해시 = 해시256(새);
+      let 격자 = null;
+      if (격자캐시 && 격자캐시.has(새해시)) 격자 = 격자캐시.get(새해시);
+      else { try { 격자 = 지문셈(새); } catch (e) { console.error(`  (지문 못 냄 — 이어받기 없이 보낸다: ${path.basename(h.파일)} · ${e.message})`); } }
+      const 해시 = h.원본 && h.원본 === 영상잼?.절대 ? 영상잼.해시 : (h.원본 ? 해시256(h.원본) : 새해시);
+      const { 스냅파일: _스냅, ...깔끔 } = h;
+      return { ...깔끔, ...(o.화면영상 ? { 종류: '화면 띠' } : {}), 번호, 보낸파일: 새, 설명: 자르기(맨글(h.설명), 220), 지문: 그림눈.파일해시(새), 해시, 격자 };
+    });
+  } finally {
+    if (스냅폴더) { try { fs.rmSync(스냅폴더, { recursive: true, force: true }); } catch { /* 무시 */ } }
   }
-  if (o.옛판.length || 본보기판.본보기.length) {
-    const 섞기 = (h) => crypto.createHash('sha1').update('옛판섞기').update(fs.readFileSync(h.파일)).update(h.컷).digest('hex');
-    const 그림들 = 후보.filter(h => h.종류 === '그림').map(h => ({ h, k: 섞기(h) })).sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0)).map(x => x.h);
-    후보.splice(0, 후보.length, ...후보.filter(h => h.종류 !== '그림'), ...그림들);
-  }
-  const 지문셈 = 손.격자 || ((f) => 그림눈.격자(f, 손.ffmpeg || 그림눈.ffmpeg돌리기));
-  const 화면들 = 후보.map((h, i) => {
-    const 번호 = String(i + 1).padStart(2, '0'); const 새 = path.join(폴더, `화면${번호}${path.extname(h.파일).toLowerCase()}`);
-    if (path.resolve(h.파일) !== path.resolve(새)) fs.copyFileSync(h.파일, 새);
-    let 격자 = null; try { 격자 = 지문셈(새); } catch (e) { console.error(`  (지문 못 냄 — 이어받기 없이 보낸다: ${path.basename(h.파일)} · ${e.message})`); }
-    const 해시 = h.원본 && h.원본 === 영상잼?.절대 ? 영상잼.해시 : 해시256(h.원본 || 새);
-    return { ...h, ...(o.화면영상 ? { 종류: '화면 띠' } : {}), 번호, 보낸파일: 새, 설명: 자르기(맨글(h.설명), 220), 지문: 그림눈.파일해시(새), 해시, 격자 };
-  });
   const 번호of = 파일 => 화면들.find(h => !h.옛판 && !h.본보기 && (h.원본 || h.파일) === path.resolve(파일))?.번호;
   const 쌍들 = o.쌍.map(([a, b]) => { const x = 번호of(a), y = 번호of(b); if (!x || !y) throw new Error(`--쌍의 그림이 목록에 없다: ${a}, ${b}`); return [x, y]; });
   // 옛 판은 짝 새 그림과 쌍으로 묻는다(같은 대화 · 어느 쪽이 나은가) — 이미 --쌍에 든 그림은 그대로 둔다

@@ -26,7 +26,9 @@ test.after(() => {
 });
 
 const ffmpeg있음 = (() => { const r = spawnSync('ffmpeg', ['-hide_banner', '-version'], { windowsHide: true, stdio: 'ignore' }); return !r.error && r.status === 0; })();
+const ffprobe있음 = (() => { const r = spawnSync('ffprobe', ['-hide_banner', '-version'], { windowsHide: true, stdio: 'ignore' }); return !r.error && r.status === 0; })();
 const ffmpeg필요 = { skip: ffmpeg있음 ? false : 'ffmpeg가 없다' };
+const ffmpeg와ffprobe필요 = { skip: ffmpeg있음 && ffprobe있음 ? false : 'ffmpeg와 ffprobe가 없다' };
 let 셈 = 0;
 const 새폴더 = (이름) => { const d = path.join(바깥, `${이름}-${(셈 += 1)}`); fs.mkdirSync(d, { recursive: true }); return d; };
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -3019,4 +3021,421 @@ setTimeout(() => { 잠금.풀기(); process.exit(0); }, ${ms});`;
   const 셋째 = 본보기.자물쇠쥐기(자물쇠, '시험');
   셋째();
   assert.deepEqual(fs.readdirSync(폴더), [], '.takeover · .걷기 같은 옆 파일이 남지 않는다');
+});
+
+/* ── 화면 맹검 자기 지적본 자동 제외(12-08 — 1차 README 폴더 · 2차 격자 지문 거리) ── */
+
+function 무늬png(파일, 너비, 높이, 색함수) {
+  const rgb = Buffer.alloc(너비 * 높이 * 3);
+  for (let y = 0; y < 높이; y += 1) {
+    for (let x = 0; x < 너비; x += 1) {
+      const [r, g, b] = 색함수(x, y, 너비, 높이);
+      const o = (y * 너비 + x) * 3;
+      rgb[o] = r; rgb[o + 1] = g; rgb[o + 2] = b;
+    }
+  }
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  fs.writeFileSync(파일, 본보기.png글(너비, 높이, rgb));
+  return 파일;
+}
+
+test('그림눈.격자거리 · 격자가까움 — 수정본은 잡고, 서로 다른 어두운 화면 · 비슷 구도 타 화면 · 깨진 입력은 가른다', () => {
+  const 그림눈 = require('../tools/lib/그림눈.js');
+  const 격 = (fn) => {
+    const b = Buffer.alloc(4096);
+    for (let y = 0; y < 64; y += 1) for (let x = 0; x < 64; x += 1) b[y * 64 + x] = Math.max(0, Math.min(255, Math.round(fn(x, y))));
+    return b.toString('base64');
+  };
+  // 기본 UI 화면 A(상단 바 + 좌측 밝은 히어로 + 우측 어두운 패널)
+  const a1 = 격((x, y) => (y < 8 ? 220 : x < 36 ? 200 : 30));
+  // 수정본 A2(같은 뼈대, 우측 하단 작은 영역만 살짝 바뀜 → 평균차이 작고 상관 높음)
+  const a2 = 격((x, y) => (y < 8 ? 220 : x < 36 ? 200 : (y > 46 && x > 48 ? 150 : 30)));
+  assert.equal(그림눈.격자가까움(a1, a1), true);
+  const d수정 = 그림눈.격자거리(a1, a2);
+  assert.ok(d수정.평균차이 <= 14 && d수정.상관 >= 0.65, JSON.stringify(d수정));
+  assert.equal(그림눈.격자가까움(a1, a2), true);
+
+  // 서로 다른 어두운 화면 둘(배경은 둘 다 10이지만 밝은 카드 자리가 완전히 다름 → 평균차이 <= 14여도 상관 낮아 거짓)
+  const dark1 = 격((x, y) => (x >= 4 && x < 24 && y >= 8 && y < 22 ? 100 : 10));
+  const dark2 = 격((x, y) => (x >= 38 && x < 58 && y >= 40 && y < 54 ? 100 : 10));
+  const d어둠 = 그림눈.격자거리(dark1, dark2);
+  assert.ok(d어둠.평균차이 <= 14 && d어둠.상관 < 0.2, JSON.stringify(d어둠));
+  assert.equal(그림눈.격자가까움(dark1, dark2), false, '서로 다른 어두운 화면을 같은 화면으로 오탐하지 않는다');
+
+  // 비슷한 레이아웃이지만 전체 밝기가 크게 다른 화면(상관 높지만 평균차이 큼 → 거짓)
+  const shifted = 격((x, y) => (y < 8 ? 160 : x < 36 ? 140 : 10));
+  const d이동 = 그림눈.격자거리(a1, shifted);
+  assert.ok(d이동.상관 > 0.9 && d이동.평균차이 > 30, JSON.stringify(d이동));
+  assert.equal(그림눈.격자가까움(a1, shifted), false);
+
+  // 단색: 같은 색은 참, 다른 색 · 패턴 대비는 거짓
+  const 단1 = 격(() => 80), 단2 = 격(() => 200);
+  assert.equal(그림눈.격자가까움(단1, 단1), true);
+  assert.equal(그림눈.격자가까움(단1, 단2), false);
+  assert.equal(그림눈.격자가까움(단1, a1), false);
+
+  // 깨진 입력 · 길이 오류 · 비정규 base64는 null/false
+  for (const 나쁨 of [null, '', 'abc', Buffer.alloc(100).toString('base64'), `${a1.slice(0, -1)}!`]) {
+    assert.equal(그림눈.격자버퍼(나쁨), null);
+    assert.equal(그림눈.격자거리(나쁨, a1), null);
+    assert.equal(그림눈.격자가까움(나쁨, a1), false);
+  }
+});
+
+test('그림편이름 · 그림편표식 — 가장 가까운 README.md 폴더 이름을 쓰되 저장소 뿌리 · 임시 폴더에서는 멈춘다', () => {
+  const 저장소 = 새폴더('그림편저장소');
+  fs.mkdirSync(path.join(저장소, '.git'), { recursive: true });
+  fs.writeFileSync(path.join(저장소, 'README.md'), '# root\n');
+  // 저장소 뿌리 아래 README.md 없는 그림은 뿌리 README에 닿아 멈추므로 null
+  const 뿌리직하 = path.join(저장소, 'shots', '01.png');
+  fs.mkdirSync(path.dirname(뿌리직하), { recursive: true });
+  fs.writeFileSync(뿌리직하, 'x');
+  assert.equal(본보기.그림편이름(뿌리직하), null);
+  assert.equal(본보기.그림편표식(뿌리직하), null);
+
+  // 전용 시안 폴더에 README.md가 있으면 가장 가까운 폴더 이름을 NFC로 반환
+  const 시안폴더 = path.join(저장소, 'docs', '디자인', '캐스팅북_시안');
+  const 시안그림 = path.join(시안폴더, 'shots', 'v2', '01.png');
+  fs.mkdirSync(path.dirname(시안그림), { recursive: true });
+  fs.writeFileSync(path.join(시안폴더, 'README.md'), '# 시안\n');
+  fs.writeFileSync(시안그림, 'x');
+  assert.equal(본보기.그림편이름(시안그림), '캐스팅북_시안');
+  assert.equal(본보기.그림편표식(시안그림), 본보기.편표식('캐스팅북_시안'));
+
+  // .tmp 자체에 README.md가 있어도 일반 임시 폴더 이름은 건너뛰고 저장소 뿌리에서 멈춘다
+  const 임시폴더그림 = path.join(저장소, '.tmp', 'run1', '01.png');
+  fs.mkdirSync(path.dirname(임시폴더그림), { recursive: true });
+  fs.writeFileSync(path.join(저장소, '.tmp', 'README.md'), '# tmp\n');
+  fs.writeFileSync(임시폴더그림, 'x');
+  assert.equal(본보기.그림편이름(임시폴더그림), null);
+
+  // 워크트리(.git 파일)에서도 뿌리 README에서 멈춘다
+  const 워크트리 = 새폴더('워크트리');
+  fs.writeFileSync(path.join(워크트리, '.git'), 'gitdir: ../main/.git/worktrees/w1\n');
+  fs.writeFileSync(path.join(워크트리, 'README.md'), '# wt\n');
+  const wt그림 = path.join(워크트리, 'sub', 'a.png');
+  fs.mkdirSync(path.dirname(wt그림), { recursive: true });
+  fs.writeFileSync(wt그림, 'x');
+  assert.equal(본보기.그림편이름(wt그림), null);
+
+  // A1 · GA3: 하위 패키지에 README.md가 있어도 그 아래 .tmp/ 그림은 .tmp에서 즉시 멈춘다
+  const 하위앱 = path.join(저장소, 'apps', 'web');
+  const 하위임시그림 = path.join(하위앱, '.tmp', 'cap', '01.png');
+  fs.mkdirSync(path.dirname(하위임시그림), { recursive: true });
+  fs.writeFileSync(path.join(하위앱, 'README.md'), '# web\n');
+  fs.writeFileSync(하위임시그림, 'x');
+  assert.equal(본보기.그림편이름(하위임시그림), null, '.tmp는 상위 패키지 README를 물려받지 않는다');
+
+  // CA1: 저장소 1단계 우산 폴더(desktop/README.md)와 범용 묶음 폴더(docs/디자인/README.md)는 개별 시안 표식으로 쓰지 않는다
+  const 데스크톱그림 = path.join(저장소, 'desktop', 'shots', 'cockpit.png');
+  fs.mkdirSync(path.dirname(데스크톱그림), { recursive: true });
+  fs.writeFileSync(path.join(저장소, 'desktop', 'README.md'), '# desktop\n');
+  fs.writeFileSync(데스크톱그림, 'x');
+  assert.equal(본보기.그림편이름(데스크톱그림), null);
+  const 범용그림 = path.join(저장소, 'docs', '디자인', '무명시안', '01.png');
+  fs.mkdirSync(path.dirname(범용그림), { recursive: true });
+  fs.writeFileSync(path.join(저장소, 'docs', '디자인', 'README.md'), '# design\n');
+  fs.writeFileSync(범용그림, 'x');
+  assert.equal(본보기.그림편이름(범용그림), null);
+
+  // r2 GA3: 범용 우산 폴더가 아닌 저장소 직하 전용 시안 폴더(StandaloneMockup/README.md)는 그대로 인식한다
+  const 단독시안 = path.join(저장소, 'StandaloneMockup', 'shots', 'a.png');
+  fs.mkdirSync(path.dirname(단독시안), { recursive: true });
+  fs.writeFileSync(path.join(저장소, 'StandaloneMockup', 'README.md'), '# standalone\n');
+  fs.writeFileSync(단독시안, 'x');
+  assert.equal(본보기.그림편이름(단독시안), 'StandaloneMockup');
+
+  // GA7: Windows에서 대소문자만 다른 경로도 실제 디스크 폴더명으로 정규화돼 같은 그림편표식이 나온다
+  if (process.platform === 'win32') {
+    const 대소문자폴더 = path.join(저장소, 'docs', '디자인', 'DraftCaseA');
+    const 파일원 = path.join(대소문자폴더, 'shots', '01.png');
+    fs.mkdirSync(path.dirname(파일원), { recursive: true });
+    fs.writeFileSync(path.join(대소문자폴더, 'README.md'), '# case\n');
+    fs.writeFileSync(파일원, 'x');
+    const 파일소문자 = 파일원.replace('DraftCaseA', 'draftcasea');
+    assert.equal(본보기.그림편이름(파일원), 'DraftCaseA');
+    assert.equal(본보기.그림편이름(파일소문자), 'DraftCaseA');
+    assert.equal(본보기.그림편표식(파일원), 본보기.그림편표식(파일소문자));
+  }
+});
+
+test('화면 칸 더하기 · 화면본보기뽑기 — 1차 README 폴더(편표식 · 그림편표식)와 2차 격자 지문 거리 · sha256으로 자기 지적본을 자동 제외한다', ffmpeg필요, () => {
+  const 창고 = 새폴더('화면자기제외창고');
+  const 저장소 = 새폴더('화면작업저장소');
+  fs.mkdirSync(path.join(저장소, '.git'), { recursive: true });
+  fs.writeFileSync(path.join(저장소, 'README.md'), '# root\n');
+
+  // 1) README.md 폴더 A: --편 생략해도 더하기가 자동 편표식 · 격자를 저장한다
+  const 폴더A = path.join(저장소, 'docs', '디자인', '화면A_20261208');
+  fs.mkdirSync(path.join(폴더A, 'shots'), { recursive: true });
+  fs.writeFileSync(path.join(폴더A, 'README.md'), '# A\n');
+  const a지적 = 무늬png(path.join(폴더A, 'shots', 'v1.png'), 128, 128, (x, y) => (y < 24 ? [230, 230, 230] : x < 64 ? [190, 190, 190] : [25, 25, 25]));
+  const a새판 = 무늬png(path.join(폴더A, 'shots', 'v2.png'), 128, 128, (x, y) => (y < 24 ? [40, 40, 40] : [245, 245, 245])); // 완전히 바꾼 시안 — 폴더 이름으로만 걸려야 함
+  const rA = 본보기.더하기({ 창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '지적-A', 그림: a지적 });
+  assert.equal(rA.번호, 1);
+
+  // 2) README.md 폴더 B: --편에 딴 이름을 줬어도 그림편표식이 함께 저장된다
+  const 폴더B = path.join(저장소, 'docs', '디자인', '화면B_20261208');
+  fs.mkdirSync(path.join(폴더B, 'shots'), { recursive: true });
+  fs.writeFileSync(path.join(폴더B, 'README.md'), '# B\n');
+  const b지적 = 무늬png(path.join(폴더B, 'shots', 'v1.png'), 128, 128, (x, y) => (x < 32 ? [240, 240, 240] : [35, 35, 35]));
+  const b새판 = 무늬png(path.join(폴더B, 'shots', 'v2.png'), 128, 128, (x, y) => (y > 96 ? [240, 240, 240] : [20, 20, 20]));
+  const rB = 본보기.더하기({ 창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '지적-B', 편: '임의이름_B', 그림: b지적 });
+  assert.equal(rB.번호, 2);
+
+  // 3) .tmp(README 없음): --편 없이 더하기는 거절, 영상 칸도 README 아래에서 --편 생략 거절
+  const 임시폴더 = path.join(저장소, '.tmp', '임시시안');
+  const t지적원본 = 무늬png(path.join(임시폴더, 'tmp_v1.png'), 128, 128, (x, y) => (y < 20 ? [220, 220, 220] : x < 72 ? [185, 185, 185] : [30, 30, 30]));
+  const t수정본 = 무늬png(path.join(임시폴더, 'tmp_v2.png'), 128, 128, (x, y) => (y < 20 ? [220, 220, 220] : x < 72 ? [185, 185, 185] : (y > 96 && x > 96 ? [160, 160, 160] : [30, 30, 30])));
+  assert.throws(() => 본보기.더하기({ 창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '지적-T', 그림: t지적원본 }), /--편을 준다/);
+  assert.throws(() => 본보기.더하기({ 창고, 칸: '감정 자리', 쪽: '나쁨', 단계: '시작 그림', 컨셉: '공통', 출처: '지적-V', 그림: a지적 }), /--편을 준다/);
+  const rT = 본보기.더하기({ 창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '지적-T', 편: '임시편_T', 그림: t지적원본 });
+  assert.equal(rT.번호, 3);
+
+  // 4) 다른 어두운 화면 D(배경 어둡고 카드 위치 다름) + 독립 만족 사례 M
+  const d어둠 = 무늬png(path.join(임시폴더, 'dark_other.png'), 128, 128, (x, y) => (x >= 76 && x < 116 && y >= 80 && y < 108 ? [150, 150, 150] : [12, 12, 12]));
+  const m만족 = 무늬png(path.join(임시폴더, 'good_other.png'), 128, 128, (x, y) => ((x + y) % 32 < 16 ? [240, 240, 240] : [60, 60, 60]));
+  const rD = 본보기.더하기({ 창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '지적-D', 편: '타화면_D', 그림: d어둠 });
+  const rM = 본보기.더하기({ 창고, 칸: '화면 시안', 쪽: '좋음', 단계: '완성 화면', 컨셉: '공통', 출처: '만족-M', 편: '타화면_M', 그림: m만족 });
+  assert.equal(rD.번호, 4);
+  assert.equal(rM.번호, 5);
+
+  // 색인 점검 통과 + 그림편표식 · 격자 저장 확인
+  const 점 = 본보기.점검({ 창고 });
+  assert.equal(점.ok, true, 점.흠.join('\n'));
+  const 색인 = 본보기.색인읽기(창고).색인;
+  assert.equal(색인.줄[0].편표식, 본보기.편표식('화면A_20261208'));
+  assert.equal(색인.줄[1].그림편표식, 본보기.편표식('화면B_20261208'));
+  assert.ok(typeof 색인.줄[0].격자 === 'string' && 색인.줄[0].격자.length > 4000);
+
+  // 1차 제외: A · B 시안 그림을 대상파일들로 넘기면 --편 없이도 1번(편표식) · 2번(그림편표식) 모두 제외된다
+  const 뽑1 = 본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 대상파일들: [a새판, b새판], 소금: 's1', 판폴더: 새폴더('판1') });
+  assert.equal(뽑1.ok, true, 뽑1.까닭);
+  assert.equal(뽑1.제외.지금편, 2);
+  const 지적1 = 뽑1.항목.find((x) => x.구분 === '지적본');
+  assert.ok(지적1 && 지적1.번호 !== 1 && 지적1.번호 !== 2, `1 · 2번이 빠져야 한다: ${지적1?.번호}`);
+
+  // 2차 제외(임시 폴더 · --편 없음): t수정본은 3번(t지적원본)을 격자 거리로 빼고, 1 · 2번 빼고도 4번(어두운 타화면)은 살린다
+  const 뽑2 = 본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 대상파일들: [t수정본], 편표식들: [본보기.편표식('화면A_20261208'), 본보기.편표식('화면B_20261208')], 소금: 's2', 판폴더: 새폴더('판2') });
+  assert.equal(뽑2.ok, true, 뽑2.까닭);
+  assert.equal(뽑2.제외.비슷한화면, 1);
+  assert.equal(뽑2.항목.find((x) => x.구분 === '지적본')?.번호, 4, '자기 지적본(3번)은 빼고 다른 어두운 화면(4번)을 뽑는다');
+
+  // 2차 제외(옛 색인 — 격자 칸이 비어 있어도 창고 파일에서 지연 계산해 뺀다)
+  const 옛색인 = JSON.parse(fs.readFileSync(path.join(창고, '색인.json'), 'utf8'));
+  delete 옛색인.줄[2].격자;
+  fs.writeFileSync(path.join(창고, '색인.json'), JSON.stringify(옛색인, null, 2));
+  const 뽑2지연 = 본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 대상파일들: [t수정본], 편표식들: [본보기.편표식('화면A_20261208'), 본보기.편표식('화면B_20261208')], 소금: 's2b', 판폴더: 새폴더('판2b') });
+  assert.equal(뽑2지연.ok, true, 뽑2지연.까닭);
+  assert.equal(뽑2지연.제외.비슷한화면, 1);
+  assert.equal(뽑2지연.항목.find((x) => x.구분 === '지적본')?.번호, 4);
+
+  // 2차 제외(완전 동일 파일 sha256 일치 → 같은그림)
+  const 뽑3 = 본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 대상파일들: [t지적원본], 편표식들: [본보기.편표식('화면A_20261208'), 본보기.편표식('화면B_20261208')], 소금: 's3', 판폴더: 새폴더('판3') });
+  assert.equal(뽑3.ok, true, 뽑3.까닭);
+  assert.equal(뽑3.제외.같은그림, 1);
+  assert.equal(뽑3.항목.find((x) => x.구분 === '지적본')?.번호, 4);
+
+  // 유일 지적본이 자기 화면이면 지적본만 부족구분으로 두고 만족 사례는 정상 반환
+  const 뽑4 = 본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 대상파일들: [t수정본, d어둠], 편표식들: [본보기.편표식('화면A_20261208'), 본보기.편표식('화면B_20261208')], 소금: 's4', 판폴더: 새폴더('판4') });
+  assert.equal(뽑4.ok, true, 뽑4.까닭);
+  assert.ok(뽑4.부족구분.includes('지적본'));
+  assert.deepEqual(뽑4.항목.map((x) => x.번호), [5]);
+
+  // CLI --대상 지원 및 잘못된 입력 거절
+  const cli = 실행(['화면본보기', '--칸', '화면', '--창고', 창고, '--대상', t수정본, '--대상', a새판, '--판폴더', 새폴더('판cli'), '--json']);
+  assert.equal(cli.status, 0, cli.stderr);
+  const cliJson = JSON.parse(cli.stdout);
+  assert.equal(cliJson.제외.지금편, 1);
+  assert.equal(cliJson.제외.비슷한화면, 1);
+  assert.equal(본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 편표식들: ['bad'], 판폴더: 새폴더('판오류1') }).입력오류, true);
+  assert.equal(본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 대상지문들: ['short'], 판폴더: 새폴더('판오류2') }).입력오류, true);
+  assert.equal(본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 대상격자들: ['not-a-grid'], 판폴더: 새폴더('판오류3') }).입력오류, true);
+  assert.equal(본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 격자문턱: { 상관: 2 }, 판폴더: 새폴더('판오류4') }).입력오류, true);
+
+  // 깨진 그림편표식 · 격자는 점검()이 흠으로 잡는다
+  const 깨짐색인 = JSON.parse(fs.readFileSync(path.join(창고, '색인.json'), 'utf8'));
+  깨짐색인.줄[0].그림편표식 = 'bad';
+  깨짐색인.줄[0].격자 = 'broken';
+  fs.writeFileSync(path.join(창고, '색인.json'), JSON.stringify(깨짐색인, null, 2));
+  const 깨짐점검 = 본보기.점검({ 창고 });
+  assert.equal(깨짐점검.ok, false);
+  assert.ok(깨짐점검.흠.some((m) => /그림편표식/.test(m)));
+  assert.ok(깨짐점검.흠.some((m) => /격자 지문/.test(m)));
+
+  // GA6 · CA2: 없는 대상 파일은 입력 오류, 격자 실패 수는 격자실패로 드러난다
+  assert.equal(본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 대상파일들: [path.join(임시폴더, '없는파일.png')], 판폴더: 새폴더('판없음') }).입력오류, true);
+  const 없는CLI = 실행(['화면본보기', '--칸', '화면', '--창고', 창고, '--대상', path.join(임시폴더, '없는파일.png'), '--판폴더', 새폴더('판없음cli')]);
+  assert.equal(없는CLI.status, 1);
+
+  // GA5 · CA3: 옛 색인(그림편표식 · 격자 없음)도 뽑은자리.경로로 1차 제외되고, 점검이 알림을 내며, 같은 파일을 다시 더하면 보완된다
+  const 옛창고 = 새폴더('옛색인창고');
+  assert.equal(본보기.더하기({ 창고: 옛창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '옛-B', 편: '옛이름_B', 그림: b지적 }).번호, 1);
+  assert.equal(본보기.더하기({ 창고: 옛창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '옛-D', 편: '타화면_D', 그림: d어둠 }).번호, 2);
+  const 옛색인원 = JSON.parse(fs.readFileSync(path.join(옛창고, '색인.json'), 'utf8'));
+  delete 옛색인원.줄[0].그림편표식;
+  delete 옛색인원.줄[0].격자;
+  fs.writeFileSync(path.join(옛창고, '색인.json'), JSON.stringify(옛색인원, null, 2));
+  const 알림점검 = 본보기.점검({ 창고: 옛창고 });
+  assert.equal(알림점검.ok, true);
+  assert.ok(알림점검.알림.some((m) => /격자 지문이 비어 있는 화면 줄 1개/.test(m)));
+  const 옛뽑 = 본보기.화면본보기뽑기({ 창고: 옛창고, 칸: '화면 시안', 대상파일들: [b새판], 소금: 'old1', 판폴더: 새폴더('판옛1') });
+  assert.equal(옛뽑.ok, true);
+  assert.equal(옛뽑.제외.지금편, 1, '그림편표식이 비어 있는 옛 줄도 뽑은자리.경로로 1차 제외한다');
+  assert.deepEqual(옛뽑.항목.map((x) => x.번호), [2]);
+  // 격자 계산이 실패하면 격자실패에 기록된다(CA2)
+  const 실패뽑 = 본보기.화면본보기뽑기({ 창고: 옛창고, 칸: '화면 시안', 대상파일들: [t수정본], 격자함수: () => { throw new Error('boom'); }, 소금: 'fail1', 판폴더: 새폴더('판실패1') });
+  assert.equal(실패뽑.ok, true);
+  assert.equal(실패뽑.격자실패.대상, 1);
+  // r2 GA1: 같은 파일을 다른 README 폴더(폴더A)에 복사해 재등록해도 기존 줄의 원래 뽑은자리.경로(폴더B) 표식으로 보완되고 폴더A 표식으로 오염되지 않는다
+  const 다른폴더복사 = path.join(폴더A, 'shots', 'copied_b.png');
+  fs.copyFileSync(b지적, 다른폴더복사);
+  assert.deepEqual(본보기.더하기({ 창고: 옛창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '복사-A', 편: '복사이름_A', 그림: 다른폴더복사 }), { ok: true, 번호: 1, 있음: true });
+  const 보완색인 = 본보기.색인읽기(옛창고).색인;
+  assert.equal(보완색인.줄[0].그림편표식, 본보기.편표식('화면B_20261208'), '기존 줄의 원래 경로(화면B)로만 보완돼야 한다');
+  assert.ok(typeof 보완색인.줄[0].격자 === 'string' && 보완색인.줄[0].격자.length > 4000);
+  // 폴더A 시안으로 뽑을 때는 1번(원래 폴더B)이 잘못 제외되지 않아야 한다
+  const 복사뒤A뽑 = 본보기.화면본보기뽑기({ 창고: 옛창고, 칸: '화면 시안', 대상파일들: [a새판], 소금: 'oldA', 판폴더: 새폴더('판옛A') });
+  assert.equal(복사뒤A뽑.제외.지금편, 0, '다른 폴더 재등록이 1번을 폴더A로 오염시키지 않는다');
+  // 폴더B 시안으로 뽑을 때는 1번(원래 폴더B)이 정상 제외돼야 한다
+  const 복사뒤B뽑 = 본보기.화면본보기뽑기({ 창고: 옛창고, 칸: '화면 시안', 대상파일들: [b새판], 소금: 'oldB', 판폴더: 새폴더('판옛B') });
+  assert.equal(복사뒤B뽑.제외.지금편, 1);
+  assert.deepEqual(복사뒤B뽑.항목.map((x) => x.번호), [2]);
+});
+
+test('더하기(GA1) — 격자 계산은 색인 잠금 밖에서 돌아 동시 고치기를 덮지 않는다', ffmpeg필요, () => {
+  const 창고 = 새폴더('잠금경쟁창고');
+  const 그림1 = 무늬png(path.join(창고 + '-src', 'a.png'), 96, 96, (x) => (x < 48 ? [220, 220, 220] : [30, 30, 30]));
+  const 그림2 = 무늬png(path.join(창고 + '-src', 'b.png'), 96, 96, (_, y) => (y < 48 ? [220, 220, 220] : [30, 30, 30]));
+  assert.equal(본보기.더하기({ 창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '원래출처', 편: '편1', 그림: 그림1 }).번호, 1);
+
+  const 그림눈 = require('../tools/lib/그림눈.js');
+  let 잠금없었음 = false;
+  const r2 = 본보기.더하기({
+    창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '둘째출처', 편: '편2', 그림: 그림2,
+    격자함수: (파일) => {
+      // 격자 계산 시점에는 색인.lock을 쥐고 있지 않아야 하고, 다른 세션의 고치기가 그대로 살아야 한다
+      잠금없었음 = !fs.existsSync(path.join(창고, '색인.lock'));
+      본보기.고치기(1, { 창고, 출처: '동시수정한출처' });
+      return 그림눈.격자(파일);
+    },
+  });
+  assert.equal(잠금없었음, true, '격자 계산은 색인 잠금 밖에서 실행돼야 한다');
+  assert.equal(r2.번호, 2);
+  const 줄들 = 본보기.색인읽기(창고).색인.줄;
+  assert.equal(줄들.length, 2);
+  assert.equal(줄들[0].출처, '동시수정한출처', '동시 고치기가 옛 색인으로 덮이지 않는다');
+});
+
+test('화면본보기 --화면영상 --대상(A2 · GA4 · CA4 · r2 GA2) — 임시 폴더 클립과 기추출 8칸 띠 PNG 모두 자기 지적본을 제외한다', ffmpeg와ffprobe필요, () => {
+  const 창고 = 새폴더('화면영상제외창고');
+  const 클립폴더 = 새폴더('화면영상클립');
+  const 클립만들기 = (이름, w, h, fn) => {
+    const 파일 = path.join(클립폴더, 이름);
+    const 프레임들 = Array.from({ length: 12 }, (_, i) => {
+      const b = Buffer.alloc(w * h * 3);
+      for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+        const [r, g, bl] = fn(x, y, i, w, h);
+        const o = (y * w + x) * 3;
+        b[o] = r; b[o + 1] = g; b[o + 2] = bl;
+      }
+      return b;
+    });
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-f', 'rawvideo', '-pixel_format', 'rgb24', '-video_size', `${w}x${h}`, '-framerate', '6', '-i', 'pipe:0', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', 파일], { input: Buffer.concat(프레임들), windowsHide: true });
+    assert.equal(r.status, 0, String(r.stderr));
+    return 파일;
+  };
+  const 자기클립 = 클립만들기('self.mp4', 24, 32, (x, y, i) => (y < 10 ? [220, 220, 220] : [20 + i * 8, 20 + i * 8, 20 + i * 8]));
+  const 다른클립 = 클립만들기('other.mp4', 24, 32, (x, y, i) => (x >= 12 ? [230 - i * 6, 230 - i * 6, 230 - i * 6] : [18, 18, 18]));
+  assert.equal(본보기.더하기({ 창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '자기클립', 편: '임시클립1', 화면영상: 자기클립 }).번호, 1);
+  assert.equal(본보기.더하기({ 창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '타클립', 편: '임시클립2', 화면영상: 다른클립 }).번호, 2);
+
+  const cli = 실행(['화면본보기', '--칸', '화면', '--창고', 창고, '--화면영상', '--대상', 자기클립, '--판폴더', 새폴더('영상판cli'), '--json']);
+  assert.equal(cli.status, 0, cli.stderr);
+  const j = JSON.parse(cli.stdout);
+  assert.equal(j.ok, true);
+  assert.equal(j.제외.같은그림, 1, '8칸 띠 sha256으로 자기 화면 영상 지적본을 뺀다');
+  assert.deepEqual(j.항목.map((x) => x.번호), [2]);
+
+  // r2 GA2 · r4 GA2: 기추출 8칸 띠 PNG는 --대상띠로 넘기면 재타일링하지 않고 직접 격자로 자기 지적본(1번)만 뺀다(다른 클립 B가 1번의 띠를 한 화면에 띄워도 오탐 제외하지 않는다)
+  const 수정띠 = path.join(클립폴더, 'tweaked_strip.png');
+  const tRes = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-i', path.join(창고, '1.png'), '-vf', 'eq=brightness=0.03', 수정띠], { windowsHide: true });
+  assert.equal(tRes.status, 0, String(tRes.stderr));
+  const 띠표시클립 = path.join(클립폴더, 'shows_strip_a.mp4');
+  const bRes = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-loop', '1', '-i', 수정띠, '-t', '1', '-r', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', 띠표시클립], { windowsHide: true });
+  assert.equal(bRes.status, 0, String(bRes.stderr));
+  const 띠창고 = 새폴더('대상띠전용창고');
+  assert.equal(본보기.더하기({ 창고: 띠창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '자기클립', 편: '임시클립1', 화면영상: 자기클립 }).번호, 1);
+  assert.equal(본보기.더하기({ 창고: 띠창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '띠표시클립B', 편: '임시클립B', 화면영상: 띠표시클립 }).번호, 2);
+  const cli띠 = 실행(['화면본보기', '--칸', '화면', '--창고', 띠창고, '--화면영상', '--대상띠', 수정띠, '--판폴더', 새폴더('영상판띠cli'), '--json']);
+  assert.equal(cli띠.status, 0, cli띠.stderr);
+  const j띠 = JSON.parse(cli띠.stdout);
+  assert.equal(j띠.ok, true);
+  assert.equal(j띠.제외.비슷한화면, 1, '기추출 8칸 띠 수정본은 --대상띠로 자기 지적본(1번)만 제외한다');
+  assert.equal(j띠.제외.같은그림, 0, '재타일링하지 않으므로 띠를 화면에 띄운 별도 클립 B(2번)를 같은그림으로 오탐하지 않는다');
+  assert.deepEqual(j띠.항목.map((x) => x.번호), [2]);
+  assert.equal(본보기.화면본보기뽑기({ 창고: 띠창고, 칸: '화면 시안', 대상띠파일들: [수정띠], 판폴더: 새폴더('대상띠오류') }).입력오류, true);
+
+  // r3 GA1: 1568×640 단일 화면 캡처가 정지 클립으로 등록돼 있어도 8칸 띠 변환을 함께 돌려 같은그림으로 제외한다
+  const 단일창고 = 새폴더('단일1568창고');
+  const 단일1568 = 무늬png(path.join(클립폴더, 'wide_1568x640.png'), 1568, 640, (x, y) => (y < 120 ? [230, 230, 230] : x < 700 ? [180, 180, 180] : [22, 22, 22]));
+  const 정지클립 = path.join(클립폴더, 'wide_1568x640.mp4');
+  const sRes = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-loop', '1', '-i', 단일1568, '-t', '1', '-r', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', 정지클립], { windowsHide: true });
+  assert.equal(sRes.status, 0, String(sRes.stderr));
+  assert.equal(본보기.더하기({ 창고: 단일창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '정지1568', 편: '정지1568편', 화면영상: 정지클립 }).번호, 1);
+  assert.equal(본보기.더하기({ 창고: 단일창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '타클립', 편: '임시클립2', 화면영상: 다른클립 }).번호, 2);
+  const cli단일 = 실행(['화면본보기', '--칸', '화면', '--창고', 단일창고, '--화면영상', '--대상', 단일1568, '--판폴더', 새폴더('단일1568판'), '--json']);
+  assert.equal(cli단일.status, 0, cli단일.stderr);
+  const j단일 = JSON.parse(cli단일.stdout);
+  assert.equal(j단일.ok, true);
+  assert.ok(j단일.제외.같은그림 === 1 || j단일.제외.비슷한화면 === 1, `1568×640 단일 캡처도 정지 클립 지적본을 제외해야 한다: ${JSON.stringify(j단일.제외)}`);
+  assert.deepEqual(j단일.항목.map((x) => x.번호), [2]);
+
+  // r4 GA4: 임시 strip.png 쓰기 오류(ENOSPC 등)가 나도 전체 조회가 실패하지 않고 격자실패.대상으로 기록하며 남은 본보기를 고른다
+  const 원래쓰기 = fs.writeFileSync;
+  let 주입함 = false;
+  fs.writeFileSync = (p, ...rest) => {
+    if (!주입함 && String(p).includes('관문대상띠-') && String(p).endsWith('strip.png')) {
+      주입함 = true;
+      const err = new Error('ENOSPC'); err.code = 'ENOSPC'; throw err;
+    }
+    return 원래쓰기.call(fs, p, ...rest);
+  };
+  let 쓰기실패결과;
+  try {
+    쓰기실패결과 = 본보기.화면본보기뽑기({ 창고: 단일창고, 칸: '화면 시안', 화면영상: true, 대상파일들: [단일1568], 판폴더: 새폴더('쓰기실패판') });
+  } finally {
+    fs.writeFileSync = 원래쓰기;
+  }
+  assert.equal(주입함, true);
+  assert.equal(쓰기실패결과.ok, true, '임시 strip.png 쓰기 실패로 전체 조회가 깨지지 않는다');
+  assert.equal(쓰기실패결과.격자실패.대상, 1);
+
+  // r4 GA3: 다중 비디오 트랙 MP4에서도 그림눈.격자는 화면띠뜨기와 동일하게 첫 트랙(0:v:0)을 읽는다
+  const 트랙0 = 클립만들기('track0_low.mp4', 24, 24, (_, y) => (y < 12 ? [240, 240, 240] : [15, 15, 15]));
+  const 트랙1 = 클립만들기('track1_high.mp4', 64, 48, (x) => (x < 32 ? [15, 15, 15] : [240, 240, 240]));
+  const 다중클립 = path.join(클립폴더, 'multi_track.mp4');
+  const mRes = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-i', 트랙0, '-i', 트랙1, '-map', '0:v:0', '-map', '1:v:0', '-c', 'copy', 다중클립], { windowsHide: true });
+  assert.equal(mRes.status, 0, String(mRes.stderr));
+  const 그림눈 = require('../tools/lib/그림눈.js');
+  const g0 = 그림눈.격자(트랙0);
+  const g1 = 그림눈.격자(트랙1);
+  const g다중 = 그림눈.격자(다중클립);
+  assert.equal(그림눈.격자가까움(g다중, g0), true, '첫 비디오 트랙(0:v:0)과 일치해야 한다');
+  assert.equal(그림눈.격자가까움(g다중, g1), false, '고해상도 둘째 트랙(0:v:1)을 고르지 않아야 한다');
+
+  // Fable 5.2 설계 검토 1번(판형별 목록): --그림 낱장 지적본이 창고에 있어도 --화면영상 --대상 클립이 첫 장 격자로 자기 낱장 지적본을 제외한다
+  const 교차창고 = 새폴더('영상낱장교차창고');
+  const 자기첫장 = path.join(클립폴더, 'self_frame0.png');
+  assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-i', 자기클립, '-frames:v', '1', 자기첫장], { windowsHide: true }).status, 0);
+  const 타첫장 = path.join(클립폴더, 'other_frame0.png');
+  assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-i', 다른클립, '-frames:v', '1', 타첫장], { windowsHide: true }).status, 0);
+  assert.equal(본보기.더하기({ 창고: 교차창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '자기낱장', 편: '낱장편1', 그림: 자기첫장 }).번호, 1);
+  assert.equal(본보기.더하기({ 창고: 교차창고, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 컨셉: '공통', 출처: '타낱장', 편: '낱장편2', 그림: 타첫장 }).번호, 2);
+  const cli교차 = 실행(['화면본보기', '--칸', '화면', '--창고', 교차창고, '--화면영상', '--대상', 자기클립, '--판폴더', 새폴더('영상낱장판'), '--json']);
+  assert.equal(cli교차.status, 0, cli교차.stderr);
+  const j교차 = JSON.parse(cli교차.stdout);
+  assert.equal(j교차.ok, true);
+  assert.equal(j교차.제외.비슷한화면, 1, '화면영상 클립이 창고의 자기 낱장 지적본(1번)을 낱장격자목록으로 제외한다');
+  assert.deepEqual(j교차.항목.map((x) => x.번호), [2]);
 });
