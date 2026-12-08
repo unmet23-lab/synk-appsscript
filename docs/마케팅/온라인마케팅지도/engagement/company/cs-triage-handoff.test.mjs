@@ -7,7 +7,7 @@ import {join,resolve,dirname} from 'node:path';
 import {createServer} from 'node:http';
 import {Worker} from 'node:worker_threads';
 import {Store} from './store.mjs';
-import {FIXED_RECEIPT_TEMPLATES,FAQ_DRAFTS,buildFixedReceipt,dispatchFixedReceipt,classifyCsTriage,inferDepartment,formatUrgentTelegramAlert,createCsTriageService} from './cs-triage.mjs';
+import {FIXED_RECEIPT_TEMPLATES,FAQ_DRAFTS,buildFixedReceipt,dispatchFixedReceipt,classifyCsTriage,inferDepartment,formatUrgentTelegramAlert,buildWebsiteTriageEvent,createCsTriageService} from './cs-triage.mjs';
 import {createCustomerHandoffService,canonicalSnapshotHash} from './customer-handoff.mjs';
 import {createCompanyApp} from './server.mjs';
 
@@ -834,12 +834,7 @@ async function websiteFixture(t,{items}){
     readPage:async({after}={})=>{const cutoff=after?Date.parse(after):NaN;const filtered=Number.isFinite(cutoff)?list.filter(item=>Date.parse(item.submittedAt||item.createdAt)>=cutoff):list;return {items:structuredClone(filtered),nextPageToken:null,questionMap:{}};},responseState:async()=>'present'};
   let triage=null;
   const service=createWebsiteInquiryService({store:f.store,reader,tasks,origin:'https://workspace.example.test',clock:f.clock,walRetryMs:[20],
-    onImported:({id,row,data,isUpdate=false,needsReceipt,waitlistOnly,isAlive})=>{const within=at=>Date.parse(f.clock())-Date.parse(at)<=86400000;
-      const recent=within(data.createdAt),alertRecent=isUpdate===true?within(row?.updatedAt||f.clock()):recent;
-      const reclassifyOnly=needsReceipt===undefined?isUpdate===true:needsReceipt!==true;
-      return triage.onInquiryReceived({inquiryId:id,source:'website-form',message:data.message,type:data.type,category:row.classification?.category||'',createdAt:data.createdAt,
-        confirmedPrivacy:row.classification?.category==='privacy',isTest:row.classification?.isTest===true,idempotencyKey:'website-form:'+id,
-        recipientEmail:!waitlistOnly&&recent?data.email:undefined,reclassifyOnly,reclassify:isUpdate===true,suppressExternalAlerts:!alertRecent,isAlive});},
+    onImported:event=>triage.onInquiryReceived(buildWebsiteTriageEvent({...event,now:f.clock})),
     onErased:id=>triage.onInquiryErased(id)});
   triage=createCsTriageService({store:f.store,clock:f.clock,sendReceiptMail:mail=>{mails.push(mail);return {ok:true};},onUrgentAlert:event=>{alerts.push(event);return {ok:true};}});
   t.after(()=>service.close());
@@ -1764,6 +1759,72 @@ test('R4 · R5 · R6: 삭제 후 linkTask 복원 차단, 거래 내부 검사, �
   await svcLegacy.tick({force:true});
   assert.equal(observedLegacyAlive,false,'새 분류가 완료되어 대기 표식이 사라졌으면 구판(null 토큰) 콜백의 isAlive는 false다');
   assert.equal(s1.get('websiteInquiries',rowId).replyDraft,FAQ_DRAFTS.faq_ai_training,'구판 콜백이 최신 FAQ 초안을 기본 초안으로 덮지 않는다');
+
+  // 6) Fable 설계 검토 P1 · P2-1 · P2-2:
+  //    (a) importOne()의 삭제 확인과 저장이 한 SQLite 거래 안에서 실행돼 삭제된 원문을 되살리지 않는다
+  const fImp=await websiteFixture(t,{items:[formItem({responseId:'fable-p1-import-tx',message:'안녕하세요 문의입니다',createdAt:'2026-12-07T00:30:00.000Z',submittedAt:'2026-12-07T00:30:00.000Z'})]});
+  let eraseCheckInTx=false;
+  const origGet=fImp.store.get.bind(fImp.store);
+  fImp.store.get=(kind,id)=>{
+    if(kind==='websiteInquiryErasures'&&fImp.store.db.isTransaction===true){
+      eraseCheckInTx=true;
+      fImp.store.put('websiteInquiryErasures',id,{id,erasedAt:fImp.clock()});
+    }
+    return origGet(kind,id);
+  };
+  await fImp.service.tick({force:true});
+  fImp.store.get=origGet;
+  assert.equal(eraseCheckInTx,true,'importOne()의 삭제 표식 확인과 저장이 SQLite 거래 안에서 실행된다');
+  assert.equal(fImp.store.all('websiteInquiries').length,0,'거래 안에서 삭제 표식이 확인되면 원문을 저장하지 않는다');
+
+  //    (b) 실제 service.erase(): eraseTask(row)가 'none'을 받은 뒤 같은 requestId가 linked로 바뀌어도 거래 후 extraTask로 회수한다
+  const fExtra=await websiteFixture(t,{items:[formItem({responseId:'fable-p2-extra-task',message:'안녕하세요 문의입니다',createdAt:'2026-12-07T00:30:00.000Z',submittedAt:'2026-12-07T00:30:00.000Z'})]});
+  await fExtra.service.tick({force:true});
+  const exRow=fExtra.store.all('websiteInquiries')[0];
+  // 행에 pending 할 일 R이 있는 상태로 두고, 첫 remove(R)는 메신저에 아직 없어 removed:false를 돌려주되 그 직후 다른 프로세스가 R을 linked로 끝낸 상황 재현
+  const reqId='req-fable-extra';
+  fExtra.store.put('websiteInquiries',exRow.id,{...exRow,task:{state:'pending',requestId:reqId,actorId:'admin',roomId:'room',taskUserId:'tu',createdAt:fExtra.clock()}});
+  const chk=await fExtra.service.checkErase({id:'admin'},exRow.id,{revision:exRow.revision});
+  const removeCalls=[];
+  fExtra.tasks.remove=(u,arg)=>{
+    removeCalls.push(arg);
+    if(removeCalls.length===1){
+      const cur=fExtra.store.get('websiteInquiries',exRow.id);
+      fExtra.store.put('websiteInquiries',exRow.id,{...cur,task:{...cur.task,state:'linked',taskId:'task-r',messageId:'m-r',linkedAt:fExtra.clock()}});
+      return {removed:false};
+    }
+    return {removed:true};
+  };
+  const erasedRes=fExtra.service.erase({id:'admin'},exRow.id,{revision:exRow.revision,token:chk.erasure.token});
+  assert.equal(fExtra.store.all('websiteInquiries').length,0);
+  assert.equal(fExtra.store.all('websiteInquiryErasures').length,1);
+  assert.equal(removeCalls.length,2,'첫 remove가 none인 뒤 같은 requestId가 linked로 바뀌면 거래 완료 후 extraTask를 다시 회수한다');
+  assert.equal(removeCalls[1].requestId,reqId);
+  assert.equal(removeCalls[1].messageId,'m-r');
+  assert.equal(erasedRes.erased.task,'removed');
+
+  //    (c) 실제 createCompanyApp(server.mjs) 연결: 옛 응답(12-01)의 오늘(12-07) 관리자 privacy 확정 시 텔레그램 긴급 경보 1건 발송
+  const srvRoot=await mkdtemp(join(tmpdir(),'synk-fable-p2-srv-'));
+  let srvTime='2026-12-07T01:00:00.000Z';
+  const srvAlerts=[],srvMails=[];
+  const srvItems=[formItem({responseId:'fable-srv-old',message:'안녕하세요 옛 일반 문의입니다',createdAt:'2026-12-01T00:30:00.000Z',submittedAt:'2026-12-01T00:30:00.000Z'})];
+  const srvReader={configured:()=>true,verify:async()=>({connected:true,formId:WEBSITE_INQUIRY_FORM_ID,verifiedAt:srvTime}),readPage:async()=>({items:structuredClone(srvItems),nextPageToken:null,questionMap:{}}),responseState:async()=>'present'};
+  const srvApp=createCompanyApp({dataDir:srvRoot,port:0,allowTestHost:true,schedule:false,clock:()=>srvTime,websiteInquiryReader:srvReader,
+    onCsUrgentAlert:ev=>{srvAlerts.push(ev);return {ok:true};},sendCsReceiptMail:m=>{srvMails.push(m);return {ok:true};}});
+  const srvAddr=await srvApp.start(),srvBase='http://127.0.0.1:'+srvAddr.port;
+  t.after(async()=>{await srvApp.stop();await rm(srvRoot,{recursive:true,force:true});});
+  const srvAdmin=srvApp.store.createUser({name:'합성 관리자',email:'admin@fable-srv.example.test',role:'admin'}),srvTok=srvApp.store.mint('session',srvAdmin.id,{csrfToken:'srv-csrf'},30);
+  const srvPost=(p,b)=>fetch(srvBase+p,{method:'POST',headers:{Cookie:'synk_company_session='+srvTok,Origin:srvApp.origin,'X-CSRF-Token':'srv-csrf','Content-Type':'application/json'},body:JSON.stringify(b)}).then(async r=>({status:r.status,data:await r.json()}));
+  assert.equal((await srvPost('/api/website-inquiries/configure',{enabled:true,revision:0})).status,200);
+  await srvPost('/api/website-inquiries/collect',{});
+  const srvRow=srvApp.store.all('websiteInquiries')[0];
+  assert.equal(srvAlerts.length,0);assert.equal(srvMails.length,0);
+  srvTime='2026-12-07T01:05:00.000Z';
+  assert.equal((await srvPost('/api/website-inquiries/'+encodeURIComponent(srvRow.id)+'/purpose',{revision:srvRow.revision,decision:'privacy'})).status,200);
+  const srvMeta=srvApp.store.get('csTriageMeta',srvRow.id);
+  assert.equal(srvMeta.tier,'urgent');
+  assert.equal(srvAlerts.length,1,'실제 server.mjs 연결에서 옛 문의의 오늘 privacy 확정 시 텔레그램 긴급 경보가 발송된다');
+  assert.equal(srvMeta.telegramSuppressedAt??null,null);
 });
 
 test('R4 GA2 · GA8: 구판 접수(비밀값에 handoffCode 없음 · 메타에만 코드 있음)는 동일 코드 재시도 통과, 코드 제거·교체는 409',t=>{

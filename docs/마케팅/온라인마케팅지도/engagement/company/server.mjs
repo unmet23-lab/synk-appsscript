@@ -222,12 +222,13 @@ const createStaffStories=staffStoryModules?.[0].createStaffStories;
 const createStaffStoryRoutes=staffStoryModules?.[1].createStaffStoryRoutes;
 // 3단 고객응대관 · 동의 핸드오프(Wave 3C): 회사 서버에 아직 싣지 않은 판에서는 통째로 생략하고, 일부 파일만 있으면 시작하지 않는다.
 const csTriageHandoffModules=await loadOptionalFeature('csTriageHandoffModules',[
-  {file:'./cs-triage.mjs',exports:['createCsTriageService','createReceiptMailLimiter']},
+  {file:'./cs-triage.mjs',exports:['createCsTriageService','createReceiptMailLimiter','buildWebsiteTriageEvent']},
   {file:'./customer-handoff.mjs',exports:['createCustomerHandoffService']},
   {file:'./cs-handoff-routes.mjs',exports:['createCsHandoffRoutes']},
 ]);
 const createCsTriageService=csTriageHandoffModules?.[0].createCsTriageService;
 const createReceiptMailLimiter=csTriageHandoffModules?.[0].createReceiptMailLimiter;
+const buildWebsiteTriageEvent=csTriageHandoffModules?.[0].buildWebsiteTriageEvent;
 const createCustomerHandoffService=csTriageHandoffModules?.[1].createCustomerHandoffService;
 const createCsHandoffRoutes=csTriageHandoffModules?.[2].createCsHandoffRoutes;
 const STAFF_STORY_CSP="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
@@ -755,14 +756,7 @@ export function createCompanyApp(options={}) {
     // Google 양식 응답: 새 응답은 분류하고 접수 확인을 보낸다. 원문이 바뀐 수정(isUpdate)은 메일 없이 다시 분류만 한다(일반 → 긴급 승격).
     // 24시간 지난 옛 응답에는 접수 확인 메일도 텔레그램 긴급 경보도 보내지 않는다(처음 연결해 모두 다시 읽을 때 몰아 보내지 않게).
     // 수정(isUpdate)으로 일반 → 긴급이 된 응답은 최근성을 수정 시각(row.updatedAt, 곧 지금)으로 본다(옛 응답의 수정이라도 긴급 경보를 막지 않는다).
-    onImported:({id,row,data,isUpdate=false,needsReceipt,waitlistOnly,isAlive})=>{
-      const within=at=>{const time=Date.parse(at);return Number.isFinite(time)&&Date.parse(clock())-time<=86400000;};
-      const recent=within(data.createdAt),alertRecent=isUpdate===true?within(row?.updatedAt||clock()):recent;
-      const reclassifyOnly=needsReceipt===undefined?isUpdate===true:needsReceipt!==true;
-      return csTriage?.onInquiryReceived({inquiryId:id,source:'website-form',message:data.message,type:data.type,category:row.classification?.category||'',
-        createdAt:data.createdAt,confirmedPrivacy:row.classification?.category==='privacy',isTest:row.classification?.isTest===true,idempotencyKey:'website-form:'+id,
-        recipientEmail:!waitlistOnly&&recent?data.email:undefined,reclassifyOnly,reclassify:isUpdate===true,suppressExternalAlerts:!alertRecent,isAlive});
-    },
+    onImported:event=>csTriage&&buildWebsiteTriageEvent?csTriage.onInquiryReceived(buildWebsiteTriageEvent({...event,now:clock})):undefined,
     onErased:id=>csTriage?.onInquiryErased(id),
     tasks:{
     options:u=>messenger.taskOptionsForCompanyUser(u.id),

@@ -276,6 +276,23 @@ const triageView=meta=>({tier:meta.tier,dept:meta.dept,urgentReasons:[...(meta.u
   shouldNotifyTelegram:meta.tier==='urgent',draft:draftFor(meta),...(meta.tier==='ignored'?{}:{draftOnly:true})});
 const HANDOFF_CODE=/^SYNK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 
+// 홈페이지 양식(website-inquiry-service) → 고객응대관(cs-triage) 연결 계약 단일 정본.
+// 서버(server.mjs)와 시험 픽스처가 같은 함수를 써서 메일 필요 여부 · 재분류 허용 · 긴급 경보 기준 시각의 불일치를 막는다.
+export function buildWebsiteTriageEvent({id,row,data,isUpdate=false,needsReceipt,waitlistOnly=false,isAlive=null,now}){
+  const nowIso=typeof now==='function'?now():now;
+  const nowMs=Date.parse(nowIso);
+  const within=at=>{const time=Date.parse(at);return Number.isFinite(time)&&Number.isFinite(nowMs)&&nowMs-time<=86400000;};
+  const recent=within(data?.createdAt);
+  const alertRecent=isUpdate===true?within(row?.updatedAt||nowIso):recent;
+  const reclassifyOnly=needsReceipt===undefined?isUpdate===true:needsReceipt!==true;
+  return {
+    inquiryId:id,source:'website-form',message:data?.message||'',type:data?.type||'',category:row?.classification?.category||'',
+    createdAt:data?.createdAt,confirmedPrivacy:row?.classification?.category==='privacy',isTest:row?.classification?.isTest===true,
+    idempotencyKey:'website-form:'+id,recipientEmail:!waitlistOnly&&recent?data?.email:undefined,
+    reclassifyOnly,reclassify:isUpdate===true,suppressExternalAlerts:!alertRecent,isAlive,
+  };
+}
+
 export function createCsTriageService({store,origin='',websiteInquiries=null,socialInquiries=null,ownerAlerts=null,onUrgentAlert=null,sendReceiptMail=null,handoff=null,deliveryHealth=null,clock=()=>new Date().toISOString()}={}){
   if(!store)throw new TypeError('store is required');
   const base=String(origin||'').replace(/\/+$/,'');

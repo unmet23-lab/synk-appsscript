@@ -340,13 +340,14 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     const row=erasable(id,input,['revision','token']);
     if(!confirmed(user,row,input.token))throw fail('INQUIRY_ERASE_CONFIRM','지우기 확인 시간이 지났거나 확인한 내용과 달라요. 「지우기 전에 확인」을 다시 눌러 주세요.',409);
     // The task goes first. If anything stops here the inquiry is still whole, and the next try finishes.
-    const task=eraseTask(row),erasedAt=now();
-    let extraTask=null;
+    let task=eraseTask(row),extraTask=null;
+    const erasedAt=now();
     try{
       secure(()=>store.transaction(()=>{
         const latest=store.get(ROWS,id);
         if(latest?.revision!==row.revision)throw fail('INQUIRY_REVISION','그사이 문의가 바뀌었어요. 새로 읽어 주세요.',409);
-        if(latest.task&&['linked','pending'].includes(latest.task.state)&&latest.task.requestId!==row.task?.requestId)extraTask=latest.task;
+        // eraseTask()가 'none'을 돌려준 뒤 같은 requestId가 연결됐거나 다른 requestId의 새 할 일이 붙었으면 거래 완료 뒤 즉시 회수한다.
+        if(latest.task&&['linked','pending'].includes(latest.task.state)&&(task!=='removed'||latest.task.requestId!==row.task?.requestId))extraTask=latest.task;
         store.remove(ROWS,id);store.put(ERASED,id,{id,erasedAt});
         // 고객응대관 분류 메타 · 접수 확인 기록도 같은 거래에서 지운다.
         if(typeof onErased==='function')onErased(id);
@@ -358,8 +359,8 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       if(task==='removed'){try{const latest=store.get(ROWS,id);if(latest?.task)putRow(id,{...latest,task:{...latest.task,state:'unavailable'}});}catch{}}
       throw error;
     }
-    // eraseTask() 직후 linkTask()가 붙인 새 대기/연결 할 일이 있으면 거래 완료 뒤 즉시 취소한다.
-    if(extraTask){try{eraseTask({task:extraTask});}catch{}}
+    // eraseTask() 직후 linkTask()가 붙이거나 연결을 끝낸 할 일이 있으면 거래 완료 뒤 즉시 취소한다.
+    if(extraTask){try{if(eraseTask({task:extraTask})==='removed')task='removed';}catch{}}
     // wal 'pending' when a reader kept the -wal file from being truncated; cleanWal() tries again on its own. It says
     // nothing about free pages that versions before every write was zeroed may have left in the database file.
     const wal=cleanWal(true)?'truncated':'pending';
@@ -368,48 +369,52 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
   }
   function importOne(raw){
     const data=normalize(raw),id=hash([WEBSITE_INQUIRY_FORM_ID,data.responseId]);
-    // An erased inquiry leaves only {id, erasedAt}. Google may still hold the response (a full re-read, or an
-    // edit that moves its timestamp past the watermark), so it never comes back.
-    if(store.get(ERASED,id))return null;
-    const prior=store.get(ROWS,id);
-    const finalized=prior&&finalizedForm(prior);
-    if(finalized||prior?.salesLegacyPending)delete data.receivedChannel;
-    const fingerprint=hash(data);
-    // 같은 내용이어도 앞서 고객응대관 분류(csTriaged)가 실패한 응답이면 최초 · 수정 · 메일 대기 구분을 지켜 다시 분류한다.
-    if(prior?.fingerprint===fingerprint)return prior.csTriaged===true||typeof onImported!=='function'?prior:triage(prior,data,pendingFlags(prior.csTriagePending,true));
-    const previousData=prior&&store.decrypt(prior.payload);
-    const sameMessage=previousData?.message===data.message;
-    // 본문이 같아도 고른 유형(type)이나 자동 분류(category)가 바뀌면 다시 분류한다.
-    const sameRoute=sameMessage&&previousData?.type===data.type;
-    const freshClassification=classifyWebsiteInquiry(data);
-    const priorAutomatic=finalized&&classifyWebsiteInquiry(previousData);
-    // Compare the old and new automatic reply routes. A confirmed rights routing
-    // decision is independent of the marketing fields removed at closure.
-    const confirmedReplyPrivacy=finalized&&(prior.replyPrivacyConfirmed===true||
-      (prior.classification?.category==='privacy'&&prior.classification?.reason===CONFIRMED_RIGHTS_REASON));
-    const keepReply=finalized&&(confirmedReplyPrivacy||
-      (priorAutomatic.category===freshClassification.category&&!!priorAutomatic.reviewNeeded===!!freshClassification.reviewNeeded));
-    const classification=keepReply?prior.classification:freshClassification;
-    // Keep explicit exclusions across edits. A changed product inquiry is hidden pending re-confirmation.
-    // The original confirmed milestones remain available unless the administrator excludes the inquiry.
-    const salesPurpose=prior&&(sameMessage||['privacy','other'].includes(prior.salesPurpose))?prior.salesPurpose:null;
-    // 사람이 고치지 않은 FAQ 확정 초안은 다시 분류해 FAQ가 아니라고 나오기 전까지 일반 부서 초안으로 덮지 않는다.
-    const priorFaqDraft=!!prior&&!prior.draftEdited&&FAQ_DRAFT_SET.has(prior.replyDraft);
-    const sameCategory=prior?.classification?.category===classification.category;
-    const needsTriage=!prior||!sameRoute||!sameCategory||prior.csTriaged!==true;
-    const pendingEntry=!prior
-      ?{isUpdate:false,updated:false,needsReceipt:true,token:randomUUID()}
-      :{isUpdate:true,updated:true,needsReceipt:prior.csTriagePending?pendingFlags(prior.csTriagePending).needsReceipt:false,token:randomUUID()};
-    const row={id,payload:store.encrypt(data),fingerprint,classification,replyDraft:prior?.draftEdited||keepReply||priorFaqDraft?prior.replyDraft:classification.draft,
-      draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,
-      ...(!needsTriage&&prior?.csTriaged===true?{csTriaged:true}:{csTriagePending:pendingEntry}),
-      ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),importedAt:prior?.importedAt||now(),updatedAt:now(),task:prior?.task||null};
-    putRow(id,row);
+    // An erased inquiry leaves only {id, erasedAt}. Check erasure and store atomically in one transaction
+    // so a concurrent erase() can never be overwritten by putRow, while keeping triage() outside the transaction.
+    const saved=secure(()=>store.transaction(()=>{
+      if(store.get(ERASED,id))return {erased:true};
+      const prior=store.get(ROWS,id);
+      const finalized=prior&&finalizedForm(prior);
+      if(finalized||prior?.salesLegacyPending)delete data.receivedChannel;
+      const fingerprint=hash(data);
+      // 같은 내용이어도 앞서 고객응대관 분류(csTriaged)가 실패한 응답이면 최초 · 수정 · 메일 대기 구분을 지켜 다시 분류한다.
+      if(prior?.fingerprint===fingerprint)return {row:prior,shouldTriage:prior.csTriaged!==true,flags:pendingFlags(prior.csTriagePending,true)};
+      const previousData=prior&&store.decrypt(prior.payload);
+      const sameMessage=previousData?.message===data.message;
+      // 본문이 같아도 고른 유형(type)이나 자동 분류(category)가 바뀌면 다시 분류한다.
+      const sameRoute=sameMessage&&previousData?.type===data.type;
+      const freshClassification=classifyWebsiteInquiry(data);
+      const priorAutomatic=finalized&&classifyWebsiteInquiry(previousData);
+      // Compare the old and new automatic reply routes. A confirmed rights routing
+      // decision is independent of the marketing fields removed at closure.
+      const confirmedReplyPrivacy=finalized&&(prior.replyPrivacyConfirmed===true||
+        (prior.classification?.category==='privacy'&&prior.classification?.reason===CONFIRMED_RIGHTS_REASON));
+      const keepReply=finalized&&(confirmedReplyPrivacy||
+        (priorAutomatic.category===freshClassification.category&&!!priorAutomatic.reviewNeeded===!!freshClassification.reviewNeeded));
+      const classification=keepReply?prior.classification:freshClassification;
+      // Keep explicit exclusions across edits. A changed product inquiry is hidden pending re-confirmation.
+      // The original confirmed milestones remain available unless the administrator excludes the inquiry.
+      const salesPurpose=prior&&(sameMessage||['privacy','other'].includes(prior.salesPurpose))?prior.salesPurpose:null;
+      // 사람이 고치지 않은 FAQ 확정 초안은 다시 분류해 FAQ가 아니라고 나오기 전까지 일반 부서 초안으로 덮지 않는다.
+      const priorFaqDraft=!!prior&&!prior.draftEdited&&FAQ_DRAFT_SET.has(prior.replyDraft);
+      const sameCategory=prior?.classification?.category===classification.category;
+      const needsTriage=!prior||!sameRoute||!sameCategory||prior.csTriaged!==true;
+      const pendingEntry=!prior
+        ?{isUpdate:false,updated:false,needsReceipt:true,token:randomUUID()}
+        :{isUpdate:true,updated:true,needsReceipt:prior.csTriagePending?pendingFlags(prior.csTriagePending).needsReceipt:false,token:randomUUID()};
+      const row={id,payload:store.encrypt(data),fingerprint,classification,replyDraft:prior?.draftEdited||keepReply||priorFaqDraft?prior.replyDraft:classification.draft,
+        draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,
+        ...(!needsTriage&&prior?.csTriaged===true?{csTriaged:true}:{csTriagePending:pendingEntry}),
+        ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),importedAt:prior?.importedAt||now(),updatedAt:now(),task:prior?.task||null};
+      store.put(ROWS,id,row);
+      return {row,shouldTriage:needsTriage,flags:pendingFlags(row.csTriagePending)};
+    }));
+    if(saved.erased)return null;
     // 고객응대관에 알린다: 처음 들어온 응답, 원문 · 유형 · 자동 분류가 바뀐 수정, 앞서 알리지 못한 응답.
     // 실패해도 수집은 그대로다(csTriaged가 비어 있고 csTriagePending이 남아 다음 수집 복구 루프에서 워터마크와 무관하게 다시 분류한다).
-    if(typeof onImported==='function'&&needsTriage)
-      return triage(row,data,pendingFlags(row.csTriagePending));
-    return row;
+    if(typeof onImported==='function'&&saved.shouldTriage)
+      return triage(saved.row,data,saved.flags);
+    return saved.row;
   }
   // 대기 표식에서 수정/재분류 여부(isUpdate)와 최초 접수 메일 필요 여부(needsReceipt)를 분리해 읽는다(구판 {isUpdate} 모양도 하위 호환).
   function pendingFlags(pending,defaultIsUpdate=false){
