@@ -1033,6 +1033,8 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
     openFeature,
     openIdea,
     openAdd,
+    /* 열린 부서 기능 화면을 닫고 사무실 본 화면(AI 직원)으로 돌아간다. 커스텀 하위 탭의 「AI 직원」이 쓴다. 닫은 것이 있으면 참 */
+    closeFeature() { if (!openDeptId()) return false; closeFeatures(); changed(); return true; },
     /* 장면. 한 번만 따를 요청(열 줄, 초점)을 붙인다 */
     scene(snap, now, subs) {
       seenAt = now;

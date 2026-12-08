@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>시안 가 · 전면 장면과 큰 문장</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* 가: Wolverine Worldwide(Awwwards 오늘의 사이트 2026-06-24)의 짜임 — 장면이 화면을 덮고 왼쪽 아래 큰 문장 하나 */
+body{background:#fff}
+.hero{position:relative;margin:8px;height:calc(100vh - 16px);min-height:560px;border-radius:14px;overflow:hidden;background:#111;color:#fff}
+.hero .bg{position:absolute;inset:0}
+.hero .bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.4s ease}
+.hero .bg img.on{opacity:1}
+.hero .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.6) 0,rgba(0,0,0,0) 26%),linear-gradient(20deg,rgba(0,0,0,.72) 0,rgba(0,0,0,.28) 42%,rgba(0,0,0,0) 68%)}
+.hero .top{padding:30px 40px}
+.hero .ttl{position:absolute;left:40px;bottom:34px}
+.hero .cap{display:flex;align-items:center;gap:10px;font-family:var(--kr);font-size:15px;font-weight:600;letter-spacing:-.01em;margin:0 0 16px 6px}
+.hero .cap small{font-size:13px;font-weight:600;opacity:.8}
+.hero h1{font-family:var(--kr);font-weight:700;font-size:clamp(46px,9.1vw,138px);line-height:1.05;letter-spacing:-.045em}
+.now{position:absolute;right:40px;bottom:40px;width:276px;border-radius:10px;overflow:hidden;background:rgba(18,18,18,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);text-align:left;color:#fff;display:block}
+.now .th{height:150px;overflow:hidden}
+.now .th img{width:100%;height:100%;object-fit:cover}
+.now .tx{padding:14px 16px 16px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.now small{display:block;font-size:12px;font-weight:600;opacity:.75;margin-bottom:6px}
+.now b{display:block;font-family:var(--kr);font-size:19px;font-weight:700;letter-spacing:-.02em;line-height:1.25}
+.now .ar{font-size:18px;line-height:1;transition:transform .25s var(--ease)}
+.now:hover .ar{transform:translateX(4px)}
+
+.say{padding:110px 48px 96px;display:flex;justify-content:space-between;align-items:flex-end;gap:40px}
+.say p{max-width:23em}
+.say p{font-family:var(--kr);font-size:25px;font-weight:600;line-height:1.5;letter-spacing:-.025em}
+.say a{display:inline-flex;align-items:center;gap:8px;flex:none;padding:10px 16px;border-radius:6px;background:#efefef;font-size:14px;font-weight:700}
+.say a:hover{background:#e3e3e3}
+
+.gate{padding:0 8px 8px}
+.gate h2{font-family:var(--kr);font-size:clamp(34px,5.4vw,78px);font-weight:700;letter-spacing:-.045em;line-height:1.08;padding:0 40px 44px}
+.doors{display:flex;gap:8px;height:min(78vh,760px);min-height:460px}
+.door{position:relative;flex:1 1 0;border-radius:14px;overflow:hidden;color:#fff;transition:flex-grow .55s var(--ease)}
+.door img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.door::after{content:"";position:absolute;inset:0;background:linear-gradient(12deg,rgba(0,0,0,.7) 0,rgba(0,0,0,.2) 46%,rgba(0,0,0,0) 70%);transition:opacity .4s}
+.door .in{position:absolute;left:36px;right:36px;bottom:32px;z-index:2}
+.door .nm{font-family:var(--mix);font-size:clamp(34px,4.5vw,66px);font-weight:700;letter-spacing:-.045em;line-height:1.02}
+.door .nm span{display:block;font-family:var(--logo);font-size:.42em;letter-spacing:-.02em;margin-bottom:.35em}
+.door p{font-family:var(--kr);font-size:18px;font-weight:600;letter-spacing:-.02em;margin-top:14px;display:flex;align-items:center;gap:10px}
+.door p i{font-style:normal;transition:transform .3s var(--ease)}
+.door.shift{background:var(--solio);color:var(--ink)}
+.door.shift .win{position:absolute;left:36px;right:36px;top:36px;aspect-ratio:1200/750;border-radius:10px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.3)}
+.door.shift .win img{position:static;display:block}
+.door p.sub{display:block;margin-top:12px;font-size:14px;font-weight:500;line-height:1.5;max-width:30em}
+.door .wcap{position:absolute;left:36px;right:36px;top:calc(36px + (100% - 72px)*.625 + 12px);font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em}
+.door .who{position:absolute;right:20px;top:18px;z-index:2;font-family:var(--kr);font-size:13px;font-weight:600}
+.door.ent img{object-position:50% 20%}
+.door.shift::after{display:none}
+@media (hover:hover){
+  .doors:hover .door{flex-grow:.82}
+  .doors .door:hover{flex-grow:1.18}
+  .door:hover p i{transform:translateX(6px)}
+}
+@media (max-width:760px){
+  .hero{margin:6px;height:calc(100svh - 12px);border-radius:12px}
+  .hero .top{padding:20px}
+  .hero .ttl{left:20px;right:20px;bottom:128px}
+  .hero h1{font-size:13.2vw}
+  .now{left:20px;right:20px;bottom:20px;width:auto;display:flex;align-items:center}
+  .now .th{width:92px;height:76px;flex:none}
+  .now .tx{flex:1;padding:10px 14px}
+  .now b{font-size:16px}
+  .say{padding:72px 24px 56px;display:block}
+  .say a{margin-top:24px}
+  .gate h2{padding:0 16px 28px}
+  .say p{font-size:20px}
+  .gate h2{padding-bottom:32px}
+  .doors{flex-direction:column;height:auto}
+  .door{flex:none;height:62vh;min-height:380px}
+  .door.shift .win{left:22px;right:22px;top:22px}
+  .door .wcap{left:22px;right:22px;top:calc(22px + (100% - 44px)*.625 + 10px)}
+  .door .in{left:22px;right:22px;bottom:22px}
+  .door p{font-size:16px}
+}
+</style>
+</head>
+<body>
+<section class="hero" aria-label="SYNK">
+  <div class="bg" id="bg">
+    <img class="on" src="img/ent-opalin.webp" alt="돌계단에서 웃고 있는 버추얼 아이돌 네 사람">
+    <img src="img/ent-hotel.webp" alt="호텔 로비 카운터에서 손님을 맞는 지배인" style="object-position:50% 30%">
+    <img src="img/ent-mongle.webp" alt="햇빛 드는 돌 위에 앉은 펠트 캐릭터 몽글">
+    <img src="img/shift-office.webp" alt="검은 구 모양 AI 직원들이 책상에 둘러앉은 사무실">
+  </div>
+  <div class="shade"></div>
+  <header class="top on-dark">
+    <a class="logo" href="#" aria-label="synk 홈">synk</a>
+    <nav><a href="#gate">엔터테인먼트</a><a href="#gate">SHIFT</a><a href="#">회사</a><span class="lang"><b>한글</b><a href="#">ENG</a><a href="#">MN</a></span></nav>
+  </header>
+  <div class="ttl">
+    <p class="cap"><small>지금 보시는 장면</small><span id="capNow">버추얼 아이돌 오팔린</span></p>
+    <h1>재미있게 즐기면<br>쓸모가 남습니다</h1>
+  </div>
+  <button class="now" id="now" type="button" aria-label="다음 장면 보기">
+    <span class="th"><img id="nowImg" src="img/ent-hotel.webp" alt=""></span>
+    <span class="tx"><span><small>다음 장면</small><b id="nowTx">호텔 프런트 실사 체험</b></span><span class="ar" aria-hidden="true">→</span></span>
+  </button>
+</section>
+
+<section class="say">
+  <p>이야기와 배움, 한국 정착과 AI 업무 도구를 가장 쉽고 흥미롭게 풀어냅니다.</p>
+  <a href="#">회사 소개 <span aria-hidden="true">→</span></a>
+</section>
+
+<section class="gate" id="gate">
+  <h2>즐겁고 쓸모 있는 두 길</h2>
+  <div class="doors">
+    <a class="door ent" href="#">
+      <img src="img/ent-swell.webp" alt="바닷가 방파제에 나란히 앉은 버추얼 아이돌 네 사람">
+      <span class="who">버추얼 아이돌 스웰</span>
+      <div class="in"><div class="nm"><span>SYNK</span>엔터테인먼트</div><p>보는 재미에 배움과 생활의 쓸모를 더합니다 <i aria-hidden="true">→</i></p><p class="sub">버추얼 아이돌과 캐릭터, 숏폼과 웹드라마, 한국어와 AI 교육, 한국 유학과 정착, 광고 제작</p></div>
+    </a>
+    <a class="door shift" href="#">
+      <span class="wcap">솔리오 앱 화면. AI 심사위원 셋이 발표 연습을 듣고 점수를 매깁니다.</span>
+      <span class="win"><img src="img/shift-office.webp" alt="솔리오 앱 화면. 심사위원 역할의 AI 셋이 발표를 읽고 있는 사무실"></span>
+      <div class="in"><div class="nm"><span>SYNK</span>SHIFT</div><p>큰 틀만 정하면 신나게 돌아가는 AI 도구 <i aria-hidden="true">→</i></p><p class="sub">1인 사장님의 AI 사무실 솔리오, 숏폼 자동 제작, 나를 기억하는 AI 모티프</p></div>
+    </a>
+  </div>
+</section>
+
+<footer class="foot">
+  <div class="ask"><strong>무엇이든 물어보세요 › <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="#">새 소식</a><a href="#">내 홈</a></div></div>
+  <div class="small"><a href="#">회사</a><a href="#">개인정보처리방침</a><a href="#">이용약관</a><a href="#">데이터 삭제</a><a href="#">사업자 정보</a><span>© 2026 SYNK</span></div>
+  <div class="word" aria-hidden="true">synk</div>
+</footer>
+
+<script>
+(() => {
+  const scenes = [
+    ['img/ent-opalin.webp', '버추얼 아이돌 오팔린'],
+    ['img/ent-hotel.webp', '호텔 프런트 실사 체험'],
+    ['img/ent-mongle.webp', '오리지널 캐릭터 몽글'],
+    ['img/shift-office.webp', '솔리오의 AI 사무실'],
+  ];
+  const imgs = [...document.querySelectorAll('#bg img')];
+  const nowImg = document.getElementById('nowImg'), nowTx = document.getElementById('nowTx');
+  let i = 0, timer = null;
+  const show = (n) => {
+    i = (n + scenes.length) % scenes.length;
+    imgs.forEach((el, k) => el.classList.toggle('on', k === i));
+    const next = scenes[(i + 1) % scenes.length];
+    nowImg.src = next[0]; nowTx.textContent = next[1];
+    document.getElementById('capNow').textContent = scenes[i][1];
+  };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start = () => { if (!calm && !timer) timer = setInterval(() => show(i + 1), 5600); };
+  const stop = () => { clearInterval(timer); timer = null; };
+  document.getElementById('now').addEventListener('click', () => { stop(); show(i + 1); start(); });
+  document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
+  start();
+})();
+</script>
+</body>
+</html>

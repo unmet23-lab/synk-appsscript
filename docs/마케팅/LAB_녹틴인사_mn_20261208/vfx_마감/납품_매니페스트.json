@@ -1,0 +1,91 @@
+{
+ "schema": "synk-pulse-finish-manifest/v1",
+ "generatedAt": "2026-12-07T22:50:02.055Z",
+ "profile": "delivery",
+ "mode": "blender",
+ "colorSpec": {
+  "space": "bt709",
+  "primaries": "bt709",
+  "transfer": "bt709",
+  "range": "tv"
+ },
+ "colorVerified": true,
+ "title": "NOCTIN_INTRO_MN — After Effects 2027 실사 광학 마감 + 정본 벡터 로고 엔드카드",
+ "comp": {
+  "name": "NOCTIN_INTRO_MN",
+  "width": 1080,
+  "height": 1920,
+  "fps": 24,
+  "frameCount": 438,
+  "duration": 18.25
+ },
+ "files": {
+  "master": {
+   "file": "NOCTIN_INTRO_AE.mov",
+   "bytes": 267862964,
+   "sha256": "6789ecd8190eb14299aebf80f56463a1cc9fdf367e6f3c3d3008b6ecac6e2e81"
+  },
+  "deliveryMp4": {
+   "file": "NOCTIN_INTRO_AE_납품.mp4",
+   "bytes": 14875160,
+   "sha256": "9630438996157c0209794d70b74fe81de3e917595bdcc430467f017d31d633d0",
+   "width": 1080,
+   "height": 1920,
+   "durationSec": 18.25,
+   "videoCodec": "h264",
+   "pixFmt": "yuv420p",
+   "color": {
+    "space": "bt709",
+    "primaries": "bt709",
+    "transfer": "bt709",
+    "range": "tv"
+   },
+   "audioSource": "none"
+  },
+  "abSheet": {
+   "file": "마감_AB비교.jpg",
+   "bytes": 369823,
+   "sha256": "e67b0b0a640bac4ab039a0605fef377b66009bcb76a58677d14b6b5ab16c8501",
+   "frameCount": 4
+  }
+ },
+ "ae": {
+  "skipped": false,
+  "warningsCount": 1,
+  "warnings": [
+   "패스에 depth · mask가 없어 해당 레이어를 빼고 조립합니다."
+  ],
+  "rsTemplate": "최고 설정",
+  "omTemplate": "고품질"
+ },
+ "cacheGuard": {
+  "tempLabel": "LocalTemp/Adobe",
+  "mediaCacheLabels": [
+   "Roaming/Adobe/Common/Media Cache*"
+  ],
+  "cacheConfigured": true,
+  "tempFileCount": 43,
+  "tempBytes": 2952713,
+  "tempMb": 2.8,
+  "unreadableCount": 0,
+  "warnMb": 200,
+  "status": "ok",
+  "message": "Adobe 임시 캐시 2.8MB(파일 43개)로 기준 200MB 아래입니다."
+ },
+ "timings": {
+  "assembleSec": 39.9,
+  "renderSec": 58.4,
+  "encodeSec": 11.2,
+  "abSheetSec": 8,
+  "totalSec": 118.4
+ },
+ "frameIoChecklist": [
+  "H.264 yuv420p faststart 인코딩 확인",
+  "원판 대비 마감 A/B 비교 시트 육안 확인",
+  "브랜드 벡터 로고(.svg/.ai) 선명도 확인",
+  "SHA-256 해시 봉인 완료",
+  "C드라이브 Adobe 임시 캐시 0GB 수준 확인",
+  "BT.709 색 태그(ffprobe color_space · primaries · transfer · range) 확인"
+ ],
+ "readyForReview": false
+}

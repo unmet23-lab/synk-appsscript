@@ -53,8 +53,9 @@ async function studentsBridge(){
 }
 // 저장된 로그인을 되살리는 중(restoring)이거나 PC 앱처럼 쪽을 옮기지 않고 로그인이 끝나도 화면이 따라오게, 이 탭에 있는 동안 로그인 바뀜을 듣는다(카본 A3).
 // 브라우저 다리는 듣는 동안 30초마다 로그인을 확인하므로 탭을 떠나면 그친다.
+function studentsViewActive(){return typeof state!=='undefined'&&(state.tab==='students'||(state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='students'));}
 function studentsListen(){
-  if(!students.bridge||!students.canListen||students.unsubscribe||state.tab!=='students')return;
+  if(!students.bridge||!students.canListen||students.unsubscribe||!studentsViewActive())return;
   const epoch=students.epoch;
   students.unsubscribe=students.bridge.onAuthChanged(auth=>{
     if(epoch!==students.epoch)return;const was=students.auth?.signedIn===true;students.auth=auth;
@@ -84,7 +85,7 @@ async function studentsLoad({quiet=false}={}){
   return fresh;
 }
 function ensureStudents(){
-  if(state.tab!=='students')return;
+  if(!studentsViewActive())return;
   studentsBars(document.getElementById('students-root'));
   if(students.owner&&students.owner!==studentsOwner())studentsReset();
   const entered=students.away;students.away=false;studentsListen();
@@ -626,9 +627,19 @@ async function studentsSetBranch(classId,branchId,select){
 }
 // 쓰던 칸이 있는 카드를 두고 다른 탭(「반에서 찍기」, 왼쪽 메뉴, 아래 탭)으로 가면 먼저 묻는다. 거절하면 이 화면에 남는다.
 // 로그인이 풀려 지우는 길은 묻지 않는다. 앱의 탭 처리보다 먼저 듣도록 window에서 잡는다(Fable 최종 F2).
-window.addEventListener('click',event=>{
+// CRM 안 「수강생」 섹션도 같은 화면이다(검수 GC4): 다른 CRM 섹션 · CRM 안 바로가기 · 다른 상위 탭으로 떠날 때도 묻는다.
+function studentsInCrmSection(){return state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='students';}
+function studentsLeaveTarget(event){
   const go=event.target.closest?.('[data-action="tab"]');
-  if(!go||go.dataset.tab==='students'||state.tab!=='students'||!students.card||students.saving||!studentsCardDirty())return;
+  if(go)return go.dataset.tab==='students'||studentsInCrmSection()&&go.dataset.tab==='crm'&&!go.dataset.section?null:go;
+  if(!studentsInCrmSection())return null;
+  const section=event.target.closest?.('[data-crm-section]');
+  if(section)return section.dataset.crmSection==='students'?null:section;
+  return event.target.closest?.('[data-crm-jump]')||null;
+}
+window.addEventListener('click',event=>{
+  const go=studentsLeaveTarget(event);
+  if(!go||!(state.tab==='students'||studentsInCrmSection())||!students.card||students.saving||!studentsCardDirty())return;
   if(confirm('쓰던 재학 기록을 저장하지 않고 이 화면을 떠날까요?'))return;
   event.preventDefault();event.stopImmediatePropagation();
 },true);

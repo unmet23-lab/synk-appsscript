@@ -250,18 +250,34 @@ function officeBrandingArgs(action,a){
   else if(action==='handoff-prepare')ok=only(['to'])&&(a.to===undefined||['marketing','development'].includes(a.to));
   return ok?copy():null;
 }
+// 홈페이지 제작의 참고 번호: 공동 템플릿(tpl_*) 또는 직접 넣은 주소(12자리), 겹침 없이 8개까지(롤백 직후 templateIds 4 + selected 4를 모두 보이려고)
+const OFFICE_HOME_TEMPLATE=/^tpl_[a-z0-9][a-z0-9_-]{3,47}$/;
+// 희소 배열의 빈 칸(Array(1) · [a, ,])은 every가 건너뛰므로 칸마다 있는지부터 본다
+const officeHomeRefs=v=>{
+  if(!Array.isArray(v)||v.length>8)return false;
+  const seen=new Set();
+  for(let i=0;i<v.length;i++){
+    if(!Object.hasOwn(v,i))return false;
+    const k=v[i];
+    if(typeof k!=='string'||!(OFFICE_HOME_TEMPLATE.test(k)||/^[a-f0-9]{12}$/.test(k))||seen.has(k))return false;
+    seen.add(k);
+  }
+  return true;
+};
 function officeHomepageArgs(action,a){
   if(a==null)a={};
   if(!officeMakerPlain(a))return null;
   const keys=Object.keys(a),only=list=>keys.every(k=>list.includes(k)&&a[k]!==undefined),copy=()=>Object.fromEntries(keys.map(k=>[k,Array.isArray(a[k])?[...a[k]]:a[k]]));
-  const record=v=>typeof v==='string'&&OFFICE_CONTEST_READ.test(v);
+  const record=v=>typeof v==='string'&&OFFICE_CONTEST_READ.test(v),expected=()=>a.expectedReferenceIds===undefined||officeHomeRefs(a.expectedReferenceIds);
   let ok=false;
-  if(action==='about-save')ok=keys.length>0&&only(['siteType','goal','pagesNote'])&&(a.siteType===undefined||['brand','product','service','portfolio'].includes(a.siteType))&&(a.goal===undefined||officeReplyLine(a.goal,400,true))&&(a.pagesNote===undefined||officeReplyLine(a.pagesNote,600,true));
+  if(action==='about-save')ok=keys.some(k=>k!=='expectedReferenceIds')&&only(['siteType','goal','pagesNote','expectedReferenceIds'])&&expected()&&(a.siteType===undefined||['brand','product','service','portfolio'].includes(a.siteType))&&(a.goal===undefined||officeReplyLine(a.goal,400,true))&&(a.pagesNote===undefined||officeReplyLine(a.pagesNote,600,true));
   else if(action==='preset-apply')ok=keys.length===1&&['dark_tech','editorial_saas','modern_studio'].includes(a.packId);
-  else if(action==='references-select')ok=keys.length===1&&Array.isArray(a.referenceIds)&&a.referenceIds.length<=4&&a.referenceIds.every(k=>typeof k==='string'&&/^(?:[a-z]{2,16}|[a-f0-9]{12})$/.test(k));
-  else if(action==='source-add')ok=only(['url','label'])&&typeof a.url==='string'&&a.url.length<=2048&&/^https:\/\/[^\s/@]+(?:[/?#]\S*)?$/i.test(a.url)&&(a.label===undefined||officeReplyLine(a.label,80,true));
+  else if(action==='references-select')ok=keys.length===1&&officeHomeRefs(a.referenceIds);
+  else if(action==='recommended-apply')ok=keys.length===1&&['all','brand','product','service','portfolio'].includes(a.siteType);
+  else if(action==='catalog-refresh')ok=!keys.length;
+  else if(action==='source-add')ok=only(['url','label','expectedReferenceIds'])&&expected()&&typeof a.url==='string'&&a.url.length<=2048&&/^https:\/\/[^\s/@]+(?:[/?#]\S*)?$/i.test(a.url)&&(a.label===undefined||officeReplyLine(a.label,80,true));
   else if(action==='source-remove')ok=keys.length===1&&typeof a.id==='string'&&OFFICE_CONTEST_SOURCE.test(a.id);
-  else if(action==='generate')ok=only(['provider','proceedWithoutReferences'])&&officeMakerProvider(a.provider)&&(a.proceedWithoutReferences===undefined||typeof a.proceedWithoutReferences==='boolean');
+  else if(action==='generate')ok=only(['provider','proceedWithoutReferences','expectedReferenceIds'])&&expected()&&officeMakerProvider(a.provider)&&(a.proceedWithoutReferences===undefined||typeof a.proceedWithoutReferences==='boolean');
   else if(action==='select')ok=keys.length===2&&record(a.runId)&&['A','B'].includes(a.draftId);
   else if(action==='revise')ok=only(['instruction','provider'])&&officeReplyBody(a.instruction,1000)&&officeMakerProvider(a.provider);
   else if(action==='revert')ok=keys.length===1&&record(a.revisionId);
@@ -272,18 +288,37 @@ const OFFICE_FEATURE_ARGS={branding:officeBrandingArgs,homepage:officeHomepageAr
 // 솔리오 기본 6(보고 스타일 · 실행 권한 · 처음 안내), 유료 9(워크플로우 지도), 유료 3(직원 규칙 · MD): 정해진 값과 꼴만 새 객체로 건너간다. 계정 번호는 건너가지 않는다
 const SOLIO_REPORT_STYLES=['detailed','brief','ultrabrief'],SOLIO_PERMISSION_MODES=['readonly','confirm','auto_scoped'];
 const SOLIO_FEATURE_TUTORIALS=['office','competitors','market-demand','harness-clean','contests','pc-audit','workflows','export','employee-rules','auto-reply','branding','homepage'];
+// 솔리오 커스텀 메뉴(12-07): 손님이 고른 방과 도구의 차례. 정해진 27개 이름만, 겹침을 덜어 새 배열로 건너간다
+const SOLIO_CUSTOM_MENU_KEYS=['oneclick','pc','backup','subs','workflows','office-oneclick','todo','office','bizplan','health','visits','rsi','contests','competitors','market-demand','idea','branding','homepage','auto-reply','harness-clean','oss','motif','export','books','community','settings','account'];
 const SOLIO_WORKFLOW_NODES=['writer','reviewPrimary','reviewFinal','collectDesign','collectOss','collectContests'];
 const SOLIO_WORKFLOW_MODELS=['claude-opus-5-5','claude-fable-5-2','claude-haiku-5-5','gpt-6.2-sol-max','gpt-6.2-astra','gpt-6-luna','gemini-4-neon','gemini-4-carbon-high'];
 const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','claude_lead'];
 const solioInvalid=()=>Promise.resolve({ok:false,code:'VALUE'});
 const solioPlain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+// 솔리오 점검실 · 사무실 원클릭(12-07): 점검 범위와 최신화 대상은 정해진 이름만, 사이트 주소는 http(s) 글만 새 객체로 건너간다. 로컬 경로는 본체에 닿지 않는다
+const ONECLICK_SCOPES=['ai-runtime','pc-hygiene','all'],ONECLICK_TARGETS=['sns','visits'],SITE_PROBE_ID=/^[A-Za-z0-9_-]{4,64}$/;
+function siteProbeAdd(input){
+  if(!solioPlain(input))return null;
+  const url=input.url,label=input.label;
+  if(typeof url!=='string'||url.length>512||!/^https?:\/\//i.test(url)||/[\u0000-\u0020\u007f-\u009f\\]/.test(url))return null;
+  if(label!==undefined&&!(typeof label==='string'&&label.length<=60&&!/[\u0000-\u001f\u007f-\u009f]/.test(label)))return null;
+  return label===undefined?{url}:{url,label};
+}
 function solioPrefsPatch(input){
   if(!solioPlain(input))return null;
   const keys=Object.keys(input);
-  if(!keys.length||keys.some(k=>!['reportStyle','permissionMode'].includes(k)))return null;
+  if(!keys.length||keys.some(k=>!['reportStyle','permissionMode','customMenu'].includes(k)))return null;
   if(input.reportStyle!==undefined&&!SOLIO_REPORT_STYLES.includes(input.reportStyle))return null;
   if(input.permissionMode!==undefined&&!SOLIO_PERMISSION_MODES.includes(input.permissionMode))return null;
-  return {...(input.reportStyle!==undefined?{reportStyle:input.reportStyle}:{}),...(input.permissionMode!==undefined?{permissionMode:input.permissionMode}:{})};
+  let customMenu;
+  if(input.customMenu!==undefined){
+    const list=input.customMenu;
+    if(!Array.isArray(list)||list.length>SOLIO_CUSTOM_MENU_KEYS.length)return null;
+    const seen=new Set();
+    for(let i=0;i<list.length;i++){const v=list[i];if(typeof v!=='string'||!SOLIO_CUSTOM_MENU_KEYS.includes(v))return null;seen.add(v);}
+    customMenu=[...seen];
+  }
+  return {...(input.reportStyle!==undefined?{reportStyle:input.reportStyle}:{}),...(input.permissionMode!==undefined?{permissionMode:input.permissionMode}:{}),...(customMenu?{customMenu}:{})};
 }
 function solioPrefsTutorial(input){
   return solioPlain(input)&&Object.keys(input).length===2&&SOLIO_REPORT_STYLES.includes(input.reportStyle)&&SOLIO_PERMISSION_MODES.includes(input.permissionMode)
@@ -555,6 +590,20 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       return [requestId,kind,text,account].every(v=>typeof v==='string')&&['idea','bug','question'].includes(kind)&&requestId.length<=40&&account.length<=40&&text.length<=2000
         ?ipcRenderer.invoke('synk:solio-feedback-send',{requestId,kind,text,account}):Promise.resolve({ok:false,code:'VALUE'});},
   }),
+  // 솔리오 「SYNK 서재」(12-07): 서재 읽기 · 주문 · 홈페이지 주문 연결 · 정해진 주소 열기. 정해진 칸만 다시 만들어 건넌다(본체 solio-books.cjs가 다시 거른다)
+  solioBooks:(()=>{
+    const str=(v,max)=>typeof v==='string'&&v.length<=max;
+    const bad=code=>Promise.resolve({ok:false,code});
+    return Object.freeze({
+      snapshot:()=>ipcRenderer.invoke('synk:solio-books-snapshot'),
+      createOrder:input=>{const {productId,paymentMethod,email,receiptType='cash',receiptNumber='',consentAccepted,requestId,account}=input&&typeof input==='object'?input:{};
+        return str(productId,40)&&str(paymentMethod,20)&&str(email,254)&&str(receiptType,10)&&str(receiptNumber,32)&&consentAccepted===true&&str(requestId,40)&&str(account,40)
+          ?ipcRenderer.invoke('synk:solio-books-order',{productId,paymentMethod,email,receiptType,receiptNumber,consentAccepted:true,requestId,account}):bad('VALUE');},
+      claimOrder:input=>{const {orderId,accessCode,account}=input&&typeof input==='object'?input:{};
+        return str(orderId,40)&&str(accessCode,40)&&str(account,40)?ipcRenderer.invoke('synk:solio-books-claim',{orderId,accessCode,account}):bad('CODE');},
+      openLink:(kind,url)=>str(kind,20)&&str(url,2048)?ipcRenderer.invoke('synk:solio-books-open',kind,url):bad('VALUE'),
+    });
+  })(),
   // 솔리오 「커뮤니티」(12-05): 글 · 댓글 · 신고 · 공감 · 내가 쓴 글 · 이의 신청과 웹에서 열기. 넘기는 칸은 정해진 이름뿐이고, 본체 solio-community.cjs가 다시 거르고 검사한다
   solioCommunity:(()=>{
     const go=(action,input)=>ipcRenderer.invoke('synk:solio-community',action,input);
@@ -652,6 +701,9 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     handoffStatus:()=>ipcRenderer.invoke('synk:office-handoff-status'),
     triggerHandoff:input=>{const value=officeHandoffInput(input);return value?ipcRenderer.invoke('synk:office-handoff-trigger',value):officeInvalid();},
     onChanged:callback=>subscribe('synk:office-changed',callback),
+    // 디자인부 공동 템플릿 카탈로그를 뒤에서 새로 읽었다(열린 홈페이지 방이 판을 다시 읽는다). 값은 건너오지 않는다
+    // 카탈로그를 뒤에서 새로 읽었다는 알림만 건넨다. 이벤트와 값은 넘기지 않는다(인자 0개)
+    onHomepageCatalog:callback=>{if(typeof callback!=='function')throw new TypeError('A callback is required');const listener=()=>{callback();};ipcRenderer.on('synk:office-homepage-catalog',listener);return ()=>ipcRenderer.removeListener('synk:office-homepage-catalog',listener);},
   }),
   // 솔리오 기본 6(12-04): 보고 스타일 · 실행 권한 · 처음 안내 · 기능별 첫 진입 안내
   solioPrefs:Object.freeze({
@@ -775,6 +827,21 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     run:input=>{const scope=input&&typeof input==='object'?input.scope??'all':'all';return PC_AUDIT_SCOPES.includes(scope)?ipcRenderer.invoke('synk:pc-audit-run',{scope}):Promise.resolve({ok:false,code:'VALUE'});},
     openSetting:key=>PC_AUDIT_SETTINGS.includes(key)?ipcRenderer.invoke('synk:pc-audit-open-setting',key):Promise.resolve({ok:false,code:'VALUE'}),
     onChanged:callback=>subscribe('synk:pc-audit-changed',callback),
+  }),
+  // 솔리오 점검실 원클릭(12-07): AI 도구 연결 · PC 위생 점검과 사무실 최신화. 범위와 대상은 정해진 이름만 건너간다
+  oneclickInspect:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:oneclick-inspect-snapshot'),
+    run:input=>{const scope=input===undefined?'all':solioPlain(input)?input.scope??'all':null;return ONECLICK_SCOPES.includes(scope)?ipcRenderer.invoke('synk:oneclick-inspect-run',{scope}):solioInvalid();},
+    refreshOffice:input=>solioPlain(input)&&ONECLICK_TARGETS.includes(input.target)?ipcRenderer.invoke('synk:oneclick-refresh-office',{target:input.target}):solioInvalid(),
+    onChanged:callback=>subscribe('synk:oneclick-inspect-changed',callback),
+  }),
+  // 솔리오 사무실 원클릭(12-07): 내 사이트와 공개 링크 생존 점검. 주소와 이름, 안전한 번호만 건너간다
+  siteProbe:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:site-probe-snapshot'),
+    add:input=>{const value=siteProbeAdd(input);return value?ipcRenderer.invoke('synk:site-probe-add',value):solioInvalid();},
+    remove:input=>{const id=solioPlain(input)?input.id:input;return typeof id==='string'&&SITE_PROBE_ID.test(id)?ipcRenderer.invoke('synk:site-probe-remove',{id}):solioInvalid();},
+    run:()=>ipcRenderer.invoke('synk:site-probe-run'),
+    onChanged:callback=>subscribe('synk:site-probe-changed',callback),
   }),
   onAuthChanged:callback=>{if(typeof callback!=='function')throw new TypeError('A callback is required');const listener=(_event,status)=>callback(status);ipcRenderer.on('synk:auth-changed',listener);return ()=>ipcRenderer.removeListener('synk:auth-changed',listener);},
   onClientsChanged:callback=>subscribe('synk:clients-changed',callback),

@@ -76,7 +76,19 @@
  *   실행 오류는 고정을 건드리지 않으며, 그때 대신 돈 계정은 이번 실행만 맡고 고정을 덮어쓰지 않는다. 고정 파일은 SYNK_OPUS_WORKER_STATE, 없으면 <구독 폴더>/opus-worker-active.sqlite
  *   (구독 폴더를 모르면 ~/.claude/opus-worker-active.sqlite)이고, 별칭 · 폴더 경로 · 계정 지문(sha256)만 적는다(전체 이메일 없음).
  *   SYNK_OPUS_WORKER_STATE가 예전 JSON 파일이면 원본은 그대로 두고 옆의 <그 파일>.sqlite에 옮겨 쓴다.
- *   --resume · --100포함 · SYNK_CLAUDE_NO_ROTATE=1 실행은 고정 파일을 읽지도 쓰지도 지우지도 않는다.
+ *   --resume · --100포함 · SYNK_CLAUDE_NO_ROTATE=1 실행은 고정 표(pin)를 읽지도 쓰지도 지우지도 않는다(임대 표는 쓴다).
+ * - 계정 임대(Wave 2C): 고정 파일과 같은 DB의 account_leases(tools/lib/계정임대.cjs · 원격오푸스워커와 공용)에 계정을 빌려 쓴다.
+ *   고정(pin)과 임대(lease)는 따로다 — --resume · --100포함 · SYNK_CLAUDE_NO_ROTATE=1은 고정만 건너뛰고 임대는 반드시 쓴다(P1-5 · r2 P1-4).
+ *   NO_ROTATE 실행은 공용 자리(SYNK_OPUS_WORKER_STATE · 구독 폴더)가 있을 때 같은 장부에 건다. 임대를 쓰지 않는 것은
+ *   SYNK_OPUS_NO_LEASE=1(시험) · 공용 자리가 없는 NO_ROTATE 실행 · 구독 폴더 없는 시험뿐이다.
+ *   종료 신호 때 자식이 끝났는지 확인하지 못하면 임대를 놓지 않고 UNCONFIRMED_CHILD_EXIT 격리를 남긴다(r2 P1-5).
+ *   다른 로컬 회차나 원격 빌드가 빌려 쓰는 계정은 건너뛰고(고정은 깨지 않는다) 다음 빈 계정을 빌린다. 모두 빌려 쓰는 중이면
+ *   SYNK_OPUS_LEASE_WAIT_SEC(기본 300초, 시험 안 0초) 동안 15초마다 다시 보고, 그래도 없으면 종료 1로 끝낸다.
+ *   로컬 임대의 slot은 NULL, job_id는 local-<ts>-<rand>다. 시도가 끝나면(finally) · 종료 신호 · 프로세스 끝에서 반납한다.
+ *   임대 장부를 열거나 쓰지 못하면 임대 없이 돌지 않고 그 계정을 쓰지 않은 채 종료 1로 멈춘다(fail-closed).
+ *   자식 claude에는 SYNK_OPUS_PARENT_LEASE_KEY · SYNK_OPUS_PARENT_LEASE_ID(쥔 임대)를 넘긴다 — 그 안에서 부른 원격 워커가
+ *   남은 임대가 오직 이 부모뿐인 자기 교착이면 기다리지 않고 곧바로 끝낸다(SELF_PARENT_LEASE_DEADLOCK · P1-18).
+ *   SIGINT · SIGTERM을 받으면 실행 중인 자식 claude(트리)를 먼저 끄고 끝난 것을 확인한(최대 3초 + 강제 종료 2초) 뒤 임대를 반납한다.
  * - stderr의 계정 표시는 별칭(이메일 @ 앞이나 폴더 이름)만 쓴다.
  * - claude 실행 파일은 desktop/src/ai-subscriptions.cjs의 candidatePaths · commandFor로 찾는다(Windows npm 설치의 claude.cmd 포함).
  * - 시험용: SYNK_CLAUDE_BIN(claude 실행 파일, .js면 node로, .cmd/.bat면 cmd.exe로 띄운다), SYNK_CLAUDE_SUBS_DIR(구독 폴더),
@@ -87,6 +99,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('node:crypto');
+const 계정임대 = require('./lib/계정임대.cjs');
 const { spawn, spawnSync } = require('child_process');
 const { DatabaseSync } = require('node:sqlite');
 const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더 } = require('./lib/클로드구독계정.js');
@@ -182,6 +195,8 @@ function 원격모드판정(옵션, env = process.env) {
   if (옵션?.로컬) return 'local';
   if (옵션?.원격) return 'remote';
   if (String(env.SYNK_OPUS_LOCAL || '').trim() === '1') return 'local';
+  // 실행기가 계정 여유 부족으로 원격을 끈 회차(SYNK_ORIGIN_REMOTE_ENABLED=0)는 자동 라우팅도 이 PC에서 돈다(r2 P1-12).
+  if (String(env.SYNK_ORIGIN_REMOTE_ENABLED ?? '').trim() === '0') return 'local';
   const 값 = String(env.SYNK_OPUS_REMOTE || '').trim().toLowerCase();
   if (['0', 'false', 'off'].includes(값)) return 'local';
   if (['1', 'true', 'on'].includes(값)) return 'remote';
@@ -302,14 +317,14 @@ function 인증확인(계정, env, { cwd = process.cwd() } = {}) {
 }
 
 /** 인증확인의 비동기판 — 기다리는 동안 이벤트 루프를 막지 않는다. 띄운 자식은 자식받기로 넘겨 부른 쪽이 먼저 끌 수 있다. */
-function 인증확인비동기(계정, env, { cwd = process.cwd(), 자식받기 = null } = {}) {
+function 인증확인비동기(계정, env, { cwd = process.cwd(), 자식받기 = null, 자식집합 = 현재임대자식들 } = {}) {
   return new Promise(resolve => {
     let 시계 = null;
     let 끝냄 = false;
     const 끝 = v => { if (끝냄) return; 끝냄 = true; clearTimeout(시계); resolve(v); };
     try {
       const { command, argv, verbatim } = claude명령(['auth', 'status'], env);
-      const child = spawn(command, argv, { env: 자식환경(env, 계정.configDir), cwd, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, windowsVerbatimArguments: Boolean(verbatim) });
+      const child = 자식등록(spawn(command, argv, { env: 자식환경(env, 계정.configDir), cwd, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, windowsVerbatimArguments: Boolean(verbatim) }), 자식집합);
       let stdout = '';
       let stdoutBytes = 0;
       child.stdout.setEncoding('utf8');
@@ -409,13 +424,24 @@ function 계정차례(env = process.env, { 검사 = null, 고정 = null } = {}) 
 // ── 고정 계정 유지 ── 한 계정을 한도가 다 닳을 때까지 쓴다.
 const 고정파일이름 = 'opus-worker-active.sqlite';
 
-/** 고정 파일 자리 — 끄면(SYNK_CLAUDE_NO_ROTATE=1) 또는 시험 중 구독 폴더를 모르면 null. */
+/**
+ * 공용 자리(고정 표 · 임대 장부가 함께 쓰는 opus-worker-active.sqlite) — SYNK_OPUS_WORKER_STATE > 있는 구독 폴더 > (시험이 아니면) 설정한 구독 폴더 · 홈 대체(~/.claude).
+ * node --test 안에서 구독 폴더를 주지 않았거나 없는 폴더를 주면 null이다(실제 사용자 자리를 건드리지 않는다).
+ */
+function 공용자리(env = process.env) {
+  if (env.SYNK_OPUS_WORKER_STATE) return path.resolve(env.SYNK_OPUS_WORKER_STATE);
+  const subs = 기본구독폴더(env);
+  let 있음 = false;
+  try { 있음 = Boolean(subs) && fs.statSync(subs).isDirectory(); } catch { 있음 = false; }
+  if (있음) return path.join(subs, 고정파일이름);
+  if (env.NODE_TEST_CONTEXT) return null;
+  return subs ? path.join(subs, 고정파일이름) : path.join(os.homedir(), '.claude', 고정파일이름);
+}
+
+/** 고정 파일 자리 — 끄면(SYNK_CLAUDE_NO_ROTATE=1) null, 아니면 공용자리(시험 중 구독 폴더를 모르면 null). */
 function 고정파일경로(env = process.env) {
   if (env.SYNK_CLAUDE_NO_ROTATE === '1') return null;
-  if (env.SYNK_OPUS_WORKER_STATE) return path.resolve(env.SYNK_OPUS_WORKER_STATE);
-  if (env.NODE_TEST_CONTEXT) return env.SYNK_CLAUDE_SUBS_DIR ? path.join(env.SYNK_CLAUDE_SUBS_DIR, 고정파일이름) : null;
-  const subsDir = 기본구독폴더(env);
-  return subsDir ? path.join(subsDir, 고정파일이름) : path.join(os.homedir(), '.claude', 고정파일이름);
+  return 공용자리(env);
 }
 
 /** 계정 지문 — email · 조직 열쇠(없으면 email)의 sha256. 전체 이메일을 파일에 쓰지 않으려고 쓴다. */
@@ -634,6 +660,58 @@ function 세션있음(configDir, id) {
 
 const 짧게 = (s, n = 160) => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
 
+/**
+ * 지금 이 워커가 띄워 둔 모든 자식 claude(본 실행 · 재인증 확인 · 기타 보조) — 종료 신호를 받으면 임대를 놓기 전에 이것들부터 끈다(P1-6 · P3-3 · r3 P1-5).
+ * claude를 띄우는 자리는 모두 자식등록을 지난다(한번돌리기 · 인증확인비동기).
+ */
+const 활성자식들 = new Set();
+/**
+ * 지금 쥔 계정 임대의 자식들(검수 r5 P1-3) — 로컬임대준비가 빌릴 때마다 새 집합을 두고 반납 · 격리하면 비운다.
+ * 놓기확인 · 종료정리의 격리 판단은 이 집합만 본다: 앞 계정에 남은(격리된) 자식이 다음 계정을 격리하지 않게.
+ */
+let 현재임대자식들 = null;
+function 자식등록(child, 대상집합 = 현재임대자식들) {
+  if (!child) return child;
+  활성자식들.add(child);
+  if (대상집합) 대상집합.add(child);
+  // 임대 집합에 붙은 상태동기화(로컬임대준비의 빌리기가 단다): 자식 PID를 임대 행 child_pids에 영속 기록한다(검수 Astra P1 —
+  // 부모가 SIGKILL로 끝나도 다음 계정임대잡기가 남은 자식을 보고 그 계정을 격리한다). best-effort라 실패해도 실행을 막지 않는다.
+  const 동기화 = () => { try { 대상집합?.상태동기화?.(); } catch { /* 다음 등록 · 종료 때 다시 적는다 */ } };
+  동기화();
+  const 빼기 = () => { 활성자식들.delete(child); if (대상집합) 대상집합.delete(child); 동기화(); };
+  child.once('exit', 빼기);
+  // error 이벤트(검수 r4 P1-5): 띄우기 실패처럼 PID가 없거나 이미 죽은 자식만 뺀다. PID가 아직 살아 있으면 살아 있는 자식으로 남겨
+  // 종료 확인 · UNCONFIRMED_CHILD_EXIT 격리에 그 child_pid가 빠지지 않게 한다(격리 만료 뒤에도 child_pid로 생존을 가른다).
+  child.once('error', () => { if (!(child.pid && 계정임대.프로세스살아있나(child.pid))) 빼기(); });
+  return child;
+}
+const 자식끝남 = c => c.exitCode != null || c.signalCode != null;
+/** 집합의 자식(트리)을 끄고 끝날 때까지 기다린다 — 다 끝났으면 true. Windows는 taskkill /T /F, 아니면 SIGTERM 뒤 유예가 지나면 SIGKILL. */
+async function 집합끄기(집합, { 유예ms = 3000, 강제유예ms = 2000 } = {}) {
+  const 목록 = [...(집합 || [])].filter(c => !자식끝남(c));
+  if (!목록.length) return true;
+  const 기다리기 = ms => Promise.race([
+    Promise.all(목록.map(c => (자식끝남(c) ? null : new Promise(r => c.once('exit', r))))).then(() => true),
+    new Promise(r => { const t = setTimeout(() => r(false), ms); t.unref?.(); }),
+  ]);
+  for (const c of 목록) {
+    if (process.platform === 'win32') 자식끄기(c);
+    else { try { c.kill('SIGTERM'); } catch { /* 이미 끝남 */ } }
+  }
+  if (await 기다리기(유예ms)) return true;
+  for (const c of 목록) if (!자식끝남(c)) { try { c.kill('SIGKILL'); } catch { /* 이미 끝남 */ } }
+  return 기다리기(강제유예ms);
+}
+/** 집합에서 아직 끝난 것을 확인하지 못한 자식들 · 그 PID들(격리 기록용). */
+const 집합남은자식들 = 집합 => [...(집합 || [])].filter(c => !자식끝남(c));
+const 집합남은PID = 집합 => 집합남은자식들(집합).map(c => c.pid).filter(p => Number.isInteger(p) && p > 0);
+/** 프로세스 전체(활성자식들) — 종료 신호 때 모두 끈다. */
+const 자식모두끄기 = (옵션 = {}) => 집합끄기(활성자식들, 옵션);
+/** 아직 끝난 것을 확인하지 못한 자식 PID들(격리 기록용). */
+const 남은자식PID = () => 집합남은PID(활성자식들);
+/** 아직 끝난 것을 확인하지 못한 자식들(본 실행이 닫힌 뒤 남은 재인증 · 보조 자식). */
+const 남은자식들 = () => 집합남은자식들(활성자식들);
+
 /** 자식 정리 — Windows는 cmd.exe 아래 손자까지 taskkill /T /F로, 아니면 kill(). */
 function 자식끄기(child) {
   if (!child || child.exitCode != null) return;
@@ -724,6 +802,8 @@ function 다시인증점검(다시, 계정) {
 function 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후 = null, 비밀들 = [] }) {
   // 비밀들: 앞 단계(크레딧 시도)에서 넘긴 API 키 — 구독 시도의 진행 글 · 결과 · 남은 글에서도 가린다(GC3).
   const 가림 = 글 => (비밀들.length ? 무료크레딧.가리기(글, 비밀들) : 글);
+  // 이 회차를 띄운 임대의 자식 집합을 지금 잡는다(검수 r5 P1-3): 뒤늦게 뜨는 재인증 자식이 다음 계정 임대로 새지 않게.
+  const 임대자식들 = 현재임대자식들;
   return new Promise(resolve => {
     const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...옵션.넘길];
     const 상태 = { 결과: null, is_error: false, 오류배열: '', 도구수: 0, 마지막글: '', session_id: null, 남은글: '', 막힘: null, 막힘사유: null, 지시문보냄: false };
@@ -731,7 +811,7 @@ function 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후
     let child;
     try {
       const { command, argv, verbatim } = claude명령(args, env);
-      child = spawn(command, argv, { env: 자식환경(env, 계정.configDir), cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, windowsVerbatimArguments: Boolean(verbatim) });
+      child = 자식등록(spawn(command, argv, { env: 자식환경(env, 계정.configDir), cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, windowsVerbatimArguments: Boolean(verbatim) }), 임대자식들);
     } catch (e) {
       resolve({ ...상태, code: 1, 남은글: 가림(String(e?.message || e)) });
       return;
@@ -784,7 +864,7 @@ function 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후
         if (걸림) { 막기(걸림.종류, 걸림.사유); return; }
         기다림 = '재인증'; clearTimeout(시계); // 재인증은 제 시간 제한(인증대기ms)을 따로 둔다
         // 지시문 직전에 같은 환경 · 같은 폴더로 auth status를 한 번 더 본다(앞 계정이 오래 일한 사이 다시 로그인된 폴더를 막는다).
-        인증확인비동기(계정, env, { cwd, 자식받기: c => { 재인증자식 = c; } }).then(다시 => {
+        인증확인비동기(계정, env, { cwd, 자식받기: c => { 재인증자식 = c; }, 자식집합: 임대자식들 }).then(다시 => {
           // 한 바퀴 돌려 이미 도착한 실행 자식의 줄과 종료를 먼저 처리한 뒤 판정한다.
           setImmediate(() => {
             재인증자식 = null;
@@ -1036,9 +1116,11 @@ function 한번돌리기크레딧({ 값, 폴더, 지시문, 옵션, env, 지시�
   const cwd = 옵션.작업폴더 || process.cwd();
   // 하위 에이전트도 본 모델로 돈다(에이전트 정의의 model: fable보다 우선 · FORCE).
   const 자식env = { ...자식환경(env, 폴더), ANTHROPIC_API_KEY: 값, ...무료크레딧.크레딧자식환경(옵션.model) };
+  const 임대자식들 = 현재임대자식들; // 검수 r5 P1-3: 이 회차 임대의 자식 집합
   const 띄우기 = (args, stdio) => {
     const { command, argv, verbatim } = claude명령(args, env);
-    return spawn(command, argv, { env: 자식env, cwd, stdio, windowsHide: true, windowsVerbatimArguments: Boolean(verbatim) });
+    // 크레딧 자식도 등록한다 — 종료 신호 · 일반 종료의 반납 전에 끝난 것을 확인한다(검수 r4 병합 P1-2).
+    return 자식등록(spawn(command, argv, { env: 자식env, cwd, stdio, windowsHide: true, windowsVerbatimArguments: Boolean(verbatim) }), 임대자식들);
   };
   return 무료크레딧.한번돌리기크레딧({ 띄우기, 지시문, 옵션, 비밀들: [...new Set([값, ...비밀들])], ...(지시문보내기직전 ? { 지시문보내기직전 } : {}) });
 }
@@ -1080,10 +1162,31 @@ function 작업폴더키유출(cwd, 키들) {
  * 사전 확인(1토큰 Haiku)에서 크레딧 부족은 소진, 401은 키오류 표시를 남긴다. 실행 중 크레딧 부족 · 401도 같은 표시를 남기고 다음 후보로,
  * 429 · 속도 제한은 표시 없이 다음 후보로 넘긴다. 지시문을 보낸 실행은 result.total_cost_usd를 사용 기록에 남긴다. 고정 계정은 건드리지 않는다.
  */
-async function 크레딧차례돌리기(후보들, { 옵션, 원래, env, 계획, 걸림들, 이어, fetch: 보낼것, 보낸크레딧키들 = new Set() }) {
+async function 크레딧차례돌리기(후보들, { 옵션, 원래, env, 계획, 걸림들, 이어, fetch: 보낼것, 보낸크레딧키들 = new Set(), 임대준비 = 로컬임대준비 }) {
+  // 로컬 무료 API 크레딧 키도 공용 계정 임대 장부에 credit:<키 이름>으로 건다(검수 r4 병합 P1-2): 다른 로컬 · 원격 슬롯이 빌린 키는 건너뛰고,
+  // 실행이 끝나면(일반 · 신호 종료 모두) 구독 계정과 같은 길로 반납하거나 격리한다.
+  const 임대 = 임대준비(임대DB경로결정(env), env);
+  try {
+    return await 크레딧차례본문(후보들, { 옵션, 원래, env, 계획, 걸림들, 이어, fetch: 보낼것, 보낸크레딧키들, 임대 });
+  } finally { 임대.끝(); }
+}
+/** 크레딧 임대 후보 꼴 — 원격오푸스워커.크레딧후보와 같은 열쇠(credit:<키 이름>)가 나온다. 키 값은 담지 않는다. */
+const 크레딧임대후보 = 후보 => ({ 이름: `API ${무료크레딧.가리기(후보.이름)}`, configDir: null, folder: null, 크레딧: { 이름: 후보.이름 } });
+async function 크레딧차례본문(후보들, { 옵션, 원래, env, 계획, 걸림들, 이어, fetch: 보낼것, 보낸크레딧키들, 임대 }) {
   let 폴더 = null;
   for (const 후보 of 후보들) {
     const 이름 = `API ${무료크레딧.가리기(후보.이름)}`;
+    if (임대.신호종료중) return 1;
+    let 빌림;
+    try { 빌림 = 임대.빌리기(크레딧임대후보(후보)); } catch (e) {
+      알림(`계정 임대 장부를 쓰지 못해 ${이름}을 쓰지 않고 멈춘다(${짧게(무료크레딧.가리기(e?.message || e), 160)}) · 임대 없이 돌지 않는다`);
+      return 1;
+    }
+    if (!빌림) {
+      걸림들.push({ 이름, 종류: '임대중', 사유: '다른 로컬 · 원격 슬롯이 빌려 쓰는 키' });
+      continue;
+    }
+    try {
     if (!폴더) {
       try { 폴더 = 무료크레딧.크레딧설정폴더준비(env, 계획.경로); } catch (e) {
         알림(`무료 API 크레딧을 쓰지 않는다 · ${무료크레딧.가리기(e?.message || e)}`);
@@ -1102,7 +1205,8 @@ async function 크레딧차례돌리기(후보들, { 옵션, 원래, env, 계획
     // initialize를 기다리는 사이 결제수단있음 · 한도키 이동 · 워커제외 · 만료 · 키 교체가 생겼으면 지시문을 보내지 않고 이 키만 건너뛴다(확인실패).
     const 지시문보내기직전 = () => 무료크레딧.지시문직전키확인(후보, 계획.경로);
     보낸크레딧키들.add(확인.값); // 자식을 띄우기 전에 센다 — 실패해도 자식 환경에 닿았을 수 있다
-    const r = await 한번돌리기크레딧({ 값: 확인.값, 폴더, 지시문, 옵션, env, 지시문보내기직전, 비밀들: [...보낸크레딧키들] });
+    const r = await 한번돌리기크레딧({ 값: 확인.값, 폴더, 지시문, 옵션, env: 임대.자식환경(env), 지시문보내기직전, 비밀들: [...보낸크레딧키들] });
+    if (임대.신호종료중) return 1;
     if (r.지시문보냄 || r.비용USD != null) 무료크레딧.크레딧비용기록(계획.경로, { 키이름: 후보.이름, model: 옵션.model, 비용USD: r.비용USD, 어디: 'local' });
     if (r.session_id) 알림(`session_id ${r.session_id}`);
     const 이어받기 = () => { if (r.도구수 > 0) { 이어.일했음 = true; if (r.마지막글) 이어.앞글 = r.마지막글; } };
@@ -1138,6 +1242,7 @@ async function 크레딧차례돌리기(후보들, { 옵션, 원래, env, 계획
     알림(`${이름} ${종류 === '소진' ? '크레딧 소진' : 종류 === '키오류' ? '키 인증 실패' : '속도 제한'} · 도구 호출 ${r.도구수}번 · 곧바로 다음 후보로`);
     걸림들.push({ 이름, 종류, 사유: null });
     이어받기();
+    } finally { await 임대.놓기확인(); }
   }
   return null;
 }
@@ -1186,10 +1291,27 @@ async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상
   }
   if (!차례.length) process.stderr.write('[오푸스워커] 돌릴 수 있는 구독 계정이 없다\n');
   else process.stderr.write(`[오푸스워커] 계정 차례: ${차례.map(표시).join(' → ')}\n`);
-  for (let i = 0; i < 차례.length; i++) {
-    const 계정 = 차례[i];
+  // 고정과 임대는 따로다 — --resume · --100포함은 고정만 건너뛰고, 임대 장부 자리는 고정 파일 유무와 상관없이 정한다(P1-5).
+  const 임대 = 로컬임대준비(임대DB경로결정(env), env);
+  try {
+  let 이번차례 = 차례;
+  for (;;) {
+  const 임대중계정 = [];
+  for (let i = 0; i < 이번차례.length; i++) {
+    const 계정 = 이번차례[i];
+    // 종료 신호를 받았으면 다음 계정을 빌리거나 새 자식을 띄우지 않는다(신호 정리기가 남은 자식과 임대를 맡는다).
+    if (임대.신호종료중) return 1;
+    // 다른 로컬 회차나 원격 빌드가 빌려 쓰는 계정은 건너뛴다 — 고정은 그대로 두어 그 작업이 끝나면 다시 이 계정으로 돌아온다.
+    // 임대 장부를 쓰지 못하면 임대 없이 돌지 않고 멈춘다(fail-closed · P1-5).
+    let 빌림;
+    try { 빌림 = 임대.빌리기(계정); } catch (e) {
+      process.stderr.write(`[오푸스워커] 계정 임대 장부를 쓰지 못해 계정 ${계정.이름}을 쓰지 않고 멈춘다(${짧게(e?.message || e, 160)}) · 임대 없이 돌지 않는다\n`);
+      return 1;
+    }
+    if (!빌림) { 임대중계정.push(계정); continue; }
+    try {
     const 지시문 = 이어.일했음 ? 이어하기지시문(원래, 이어.앞글) : 원래;
-    process.stderr.write(`[오푸스워커] ${i + 1}/${차례.length}번째 시도 · 계정 ${계정.이름}${이어.일했음 ? ' · 이어하기' : ''}\n`);
+    process.stderr.write(`[오푸스워커] ${i + 1}/${이번차례.length}번째 시도 · 계정 ${계정.이름}${이어.일했음 ? ' · 이어하기' : ''}\n`);
     // 이 시도에서 내가 알고 있는 고정 세대(pinId) — 내가 새로 만든 세대(저장.새로)만 내 시도에 묶어, 저장 직전 다른 워커가 만든 같은 계정 세대는 넘겨받지 않는다.
     let 시도고정 = 고정 && 고정일치(고정, 계정) ? 고정 : null;
     const 지시문보냄직후 = 고정파일 ? () => {
@@ -1201,7 +1323,8 @@ async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상
     } : null;
     // 확실한 막힘(한도 · 종량제 · 인증 · 로그인)에서만 고정을 비운다 — 비워졌을 때만 다음 후보가 새로 고정된다.
     const 고정비우기 = 종류 => { if (고정파일 && 막힌종류.has(종류) && 시도고정) 고정계정지우기(고정파일, 계정, { 앞고정: 시도고정 }); };
-    const r = await 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후, 비밀들: [...보낸크레딧키들] });
+    const r = await 한번돌리기({ 계정, 지시문, 옵션, env: 임대.자식환경(env), 지시문보냄직후, 비밀들: [...보낸크레딧키들] });
+    if (임대.신호종료중) return 1;
     if (r.session_id) process.stderr.write(`[오푸스워커] session_id ${r.session_id}\n`);
     if (r.막힘 && !r.지시문보냄) {
       process.stderr.write(`[오푸스워커] 계정 ${계정.이름} 건너뜀 · 지시문을 보내기 전 ${r.막힘}(${r.막힘사유})\n`);
@@ -1218,7 +1341,15 @@ async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상
       continue;
     }
     if (!r.is_error && r.code === 0 && r.결과 != null) {
-      process.stdout.write(`${r.결과}\n`);
+      // 앞선 크레딧 워커가 키를 작업 파일에 남긴 채 429 등으로 멈췄을 수 있다(검수 r4 병합 P1-3) — 구독 성공이어도 키가 남았으면 0으로 끝내지 않는다.
+      if (보낸크레딧키들.size > 0) {
+        const 키든 = 작업폴더키유출(옵션.작업폴더 || process.cwd(), [...보낸크레딧키들]);
+        if (키든.length) {
+          알림(`🔴 계정 ${계정.이름} 실행은 끝났지만 작업 폴더 파일에 앞서 넘긴 API 키가 들어 있다 · 그 파일을 지우거나 고친 뒤 키를 교체한다: ${키든.map(p => 무료크레딧.가리기(p, [...보낸크레딧키들])).join(', ')}`);
+          return 1;
+        }
+      }
+      process.stdout.write(`${보낸크레딧키들.size ? 무료크레딧.가리기(r.결과, [...보낸크레딧키들]) : r.결과}\n`);
       process.stderr.write(`[오푸스워커] 완료 · 계정 ${계정.이름}\n`);
       return 0;
     }
@@ -1235,11 +1366,191 @@ async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상
     고정비우기(종류);
     if (r.도구수 > 0) 이어.일했음 = true;
     if (r.도구수 > 0 && r.마지막글) 이어.앞글 = r.마지막글;
+    } finally { await 임대.놓기확인(); }
+  }
+  if (!임대중계정.length) break;
+  // 남은 임대가 오직 나를 부른 부모(SYNK_OPUS_PARENT_LEASE_KEY)뿐이면 기다려도 풀리지 않는다 — 곧바로 끝낸다(P1-18).
+  if (임대.부모교착(임대중계정)) {
+    process.stderr.write(`[오푸스워커] SELF_PARENT_LEASE_DEADLOCK · 남은 계정(${임대중계정.map(a => a.이름).join(', ')})을 이 워커를 부른 부모 작업이 쥐고 있어 기다리지 않고 끝낸다(부모 세션 안에서 직접 진행한다)\n`);
+    return 1;
+  }
+  if (!(await 임대.기다리기())) {
+    process.stderr.write(`[오푸스워커] 계정 ${임대중계정.length}개(${임대중계정.map(a => a.이름).join(', ')})는 다른 로컬 회차나 원격 빌드가 빌려 쓰는 중이라 쓰지 못했다 · `
+      + '모든 계정이 한도라고 말할 수 없어 종료 1로 끝낸다\n');
+    return 1;
+  }
+  process.stderr.write(`[오푸스워커] 빌려 쓰는 중이던 계정을 다시 본다: ${임대중계정.map(a => a.이름).join(', ')}\n`);
+  이번차례 = 임대중계정;
   }
   return null;
+  } finally { 임대.끝(); }
 }
 
-module.exports = { 실행, 실행로컬, 원격모드판정, 우리저장소인가, 기본인자조립, 미커밋용량초과, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };
+/**
+ * 임대 장부 자리의 단일 정본(검수 r3 P1-4) — 일반 워커 · --resume · --100포함 · SYNK_CLAUDE_NO_ROTATE=1(CLAUDE_CONFIG_DIR로 계정 하나를 고른 실행)이
+ * 모두 이 함수 하나로 같은 공용자리(구독 폴더가 없으면 일반 워커가 쓰는 홈 대체 ~/.claude/opus-worker-active.sqlite까지 똑같이)를 쓴다.
+ * 고정 표(pin) 유무와 상관없다. 임대를 끄는 것은 오직 명시 SYNK_OPUS_NO_LEASE=1(과 공용자리를 정할 수 없는 시험)뿐이다.
+ */
+function 임대DB경로결정(env = process.env) {
+  if (env.SYNK_OPUS_NO_LEASE === '1') return null;
+  const 자리 = 공용자리(env);
+  return 자리 ? 계정임대.임대DB파일(자리) : null;
+}
+/** 옛 이름 — 임대DB경로결정과 같다. */
+const 임대DB경로 = 임대DB경로결정;
+
+/**
+ * 로컬 실행의 계정 임대(tools/lib/계정임대.cjs) — { 작업ID, 빌리기(계정) → 빌렸거나 임대를 안 쓰면 true · 남이 쓰면 false(장부 오류는 던진다 · fail-closed),
+ * 놓기(), 기다리기() → 더 기다렸으면 true, 부모교착(계정들), 자식환경(env), 끝() }.
+ * 임대 장부 자리(임대DB경로)가 없을 때만 임대를 쓰지 않는다.
+ */
+function 로컬임대준비(db, env = process.env) {
+  const 작업ID = 계정임대.로컬작업ID();
+  const 준대기 = String(env.SYNK_OPUS_LEASE_WAIT_SEC ?? '').trim();
+  const 대기초 = 준대기 !== '' && Number.isFinite(Number(준대기)) ? Math.max(0, Number(준대기)) : (env.NODE_TEST_CONTEXT ? 0 : 300);
+  const 간격ms = Number(env.SYNK_OPUS_LEASE_POLL_MS) > 0 ? Number(env.SYNK_OPUS_LEASE_POLL_MS) : 15000;
+  const 마감 = Date.now() + 대기초 * 1000;
+  const 쓸수있음 = Boolean(db);
+  let 지금 = null;
+  let 격리됨 = false;
+  // 종료 신호를 받은 즉시 참(검수 r3 P1-5): 그 뒤로는 메인 루프의 finally · 끝() · exit가 임대를 놓지 못하고, 오직 단일 신호 정리기(종료정리)가
+  // 등록된 모든 자식(본 실행 · 재인증 · 보조)의 종료를 확인한 뒤에만 놓는다. 본 실행 자식이 먼저 닫혀도 재인증 자식이 살아 있으면 반납하지 않는다.
+  let 신호종료중 = false;
+  const 반납 = () => {
+    if (격리됨) return; // 자식 종료를 확인하지 못해 격리했다 — 반납하지 않는다(P1-5)
+    const x = 지금;
+    지금 = null;
+    if (x && 현재임대자식들 === x.자식들) 현재임대자식들 = null;
+    if (!x) return;
+    try { 계정임대.계정임대풀기(db, x.열쇠, x.leaseId); } catch (e) { process.stderr.write(`[오푸스워커] 계정 임대를 놓지 못했다(${짧게(e?.message || e, 160)}) · 이 프로세스가 끝나면 다음 작업이 회수한다\n`); }
+  };
+  /** 평소의 반납(메인 루프 finally · 끝() · exit). 종료 신호 중이면 아무것도 하지 않는다 — 신호 정리기만 판단한다. */
+  const 놓기 = () => { if (신호종료중) return; 반납(); };
+  const 심장 = 쓸수있음 ? setInterval(() => { if (지금) { try { 계정임대.임대심장(db, 지금.열쇠, 지금.leaseId); } catch { /* 다음에 다시 */ } } }, 60000) : null;
+  심장?.unref?.();
+  // 종료 신호: 실행 중인 자식 claude(트리)를 먼저 끄고 끝난 것을 확인한 뒤 임대를 반납한다(P1-6 · P3-3) — 자식이 같은 토큰을 쓰는 동안
+  // 임대를 놓으면 다음 작업이 같은 계정을 곧바로 빌린다. 반납한 뒤 리스너를 떼고 같은 신호를 다시 받아 기본 동작대로 끝난다.
+  let 신호중 = false;
+  const 떼기 = () => { process.removeListener('SIGINT', 신호); process.removeListener('SIGTERM', 신호); process.removeListener('exit', 놓기); };
+  /**
+   * 종료 신호 정리 — 자식(트리)을 끄고, 끝난 것을 확인했으면 임대를 반납한다(반환 '반납').
+   * 확인하지 못했으면(P1-5) 반납하지 않고 계정임대.임대격리표시로 UNCONFIRMED_CHILD_EXIT 격리를 영속 기록한다(반환 '격리') —
+   * 부모가 끝나 임대 행이 회수되어도 격리 시간과 그 자식 PID가 살아 있는 동안 로컬 · 원격 누구도 그 계정을 빌리지 못한다.
+   */
+  async function 종료정리({ 끄기 = 자식모두끄기, 남은PID = null } = {}) {
+    신호종료중 = true;
+    // 끄기는 프로세스 전체(활성자식들)를 끄지만, 이 임대를 격리할지는 지금 임대의 자식들만 본다(검수 r5 P1-3).
+    const 임대남은PID = 남은PID || (() => (지금 ? 집합남은PID(지금.자식들) : []));
+    let 다끝남 = false;
+    try { 다끝남 = (await 끄기()) === true; } catch { 다끝남 = false; }
+    if (남은PID) {
+      // 호출자가 남은PID를 넘겼으면 끄기 결과와 그 PID들을 함께 따른다(기존 단위 시험 호환).
+    } else {
+      // 기본 경로(실제 SIGINT/SIGTERM): 전역 끄기 결과가 아니라 오직 지금 임대의 자식 집합에 산 자식이 남았는지로 가른다(검수 Astra P1 · r5 P1-3 · Fable P2).
+      // 앞 계정(A)의 남은 자식 때문에 자식모두끄기()가 false여도 지금 임대(B)의 자식이 없으면 B는 격리하지 않고 반납한다.
+      // 반대로 끄기가 참이어도 이 임대의 자식이 하나라도 남았으면 확인된 종료가 아니다.
+      다끝남 = !지금 || 집합남은자식들(지금.자식들).length === 0;
+    }
+    if (다끝남 || !지금) { 반납(); return '반납'; }
+    const x = 지금;
+    const pids = 임대남은PID();
+    격리됨 = true;
+    try {
+      계정임대.임대격리표시(db, x.열쇠, { leaseId: x.leaseId, childPid: pids, reason: 계정임대.자식미확인사유, quarantineMs: 계정임대.자식미확인격리ms });
+      process.stderr.write(`[오푸스워커] 종료 신호 · 자식 claude(${pids.join(', ') || 'PID 모름'})가 강제 종료 뒤에도 끝났는지 확인하지 못했다 · 임대를 놓지 않고 계정을 격리한 채 끝낸다(UNCONFIRMED_CHILD_EXIT)\n`);
+    } catch (e) {
+      process.stderr.write(`[오푸스워커] 종료 신호 · 자식 종료 미확인 격리를 적지 못했다(${짧게(e?.message || e, 160)}) · 임대는 놓지 않고 끝낸다(이 PID가 죽으면 다음 작업이 회수한다)\n`);
+    }
+    return '격리';
+  }
+  /**
+   * 일반 종료 경로의 반납(검수 r4 P1-5): 본 실행 자식이 닫혀도 재인증 · 보조 자식이 아직 살아 있으면 곧바로 반납하지 않는다 —
+   * 자식모두끄기()로 끝난 것을 확인했을 때만 반납하고('반납'), 확인하지 못하면 반납하지 않고 그 child_pid를 담아 UNCONFIRMED_CHILD_EXIT 격리를
+   * 영속 기록한다('격리'). 격리한 임대는 이 회차가 더는 쥐지 않는다(다음 계정 임대의 반납은 그대로 된다). 종료 신호 중이면 신호 정리기가 맡는다.
+   */
+  async function 놓기확인({ 끄기, 남은, 남은PID } = {}) {
+    if (신호종료중) return '신호';
+    if (!지금) return '없음';
+    // 따로 넘기지 않은 기본값은 전역 활성자식들이 아니라 지금 임대의 자식들로 본다(검수 r5 P1-3):
+    // 앞 계정 격리 때 남은 자식이 다음 계정의 반납을 막거나 다음 계정까지 격리하지 않게.
+    const 대상 = 지금.자식들;
+    끄기 = 끄기 || (() => 집합끄기(대상));
+    남은 = 남은 || (() => 집합남은자식들(대상));
+    남은PID = 남은PID || (() => 집합남은PID(대상));
+    if (!남은().length) { 반납(); return '반납'; }
+    let 다끝남 = false;
+    try { 다끝남 = (await 끄기()) === true; } catch { 다끝남 = false; }
+    if (신호종료중) return '신호';
+    if (다끝남 && !남은().length) { 반납(); return '반납'; }
+    const x = 지금;
+    if (!x) return '없음';
+    const pids = 남은PID();
+    지금 = null; // 반납하지 않는다 — 격리 기록과 child_pid가 그 계정을 막는다
+    if (현재임대자식들 === x.자식들) 현재임대자식들 = null;
+    try {
+      계정임대.임대격리표시(db, x.열쇠, { leaseId: x.leaseId, childPid: pids, reason: 계정임대.자식미확인사유, quarantineMs: 계정임대.자식미확인격리ms });
+      process.stderr.write(`[오푸스워커] 본 실행은 끝났지만 남은 자식 claude(${pids.join(', ') || 'PID 모름'})가 끝났는지 확인하지 못했다 · 임대를 놓지 않고 계정을 격리한다(UNCONFIRMED_CHILD_EXIT)\n`);
+    } catch (e) {
+      process.stderr.write(`[오푸스워커] 남은 자식 종료 미확인 격리를 적지 못했다(${짧게(e?.message || e, 160)}) · 임대는 놓지 않는다(이 PID가 죽으면 다음 작업이 회수한다)\n`);
+    }
+    return '격리';
+  }
+  function 신호(sig) {
+    신호종료중 = true; // 즉시 — 이 뒤로 메인 루프 finally의 놓기()는 반납하지 않는다
+    if (신호중) return;
+    신호중 = true;
+    종료정리().catch(() => {}).finally(() => { 떼기(); process.kill(process.pid, sig); });
+  }
+  if (쓸수있음) { process.on('SIGINT', 신호); process.on('SIGTERM', 신호); process.on('exit', 놓기); }
+  return {
+    작업ID,
+    종료정리,
+    놓기확인,
+    /** 종료 신호를 받았나(검수 r3 P1-5). */
+    get 신호종료중() { return 신호종료중; },
+    /** 남의 산 임대가 쥔 계정이면 false, 빌렸거나 임대를 안 쓰면 true. 장부를 열거나 쓰지 못하면 던진다(fail-closed). */
+    빌리기(계정) {
+      if (!쓸수있음) return true;
+      const r = 계정임대.계정임대잡기(db, { 후보목록: [계정], 작업ID, 슬롯: null, 원격정리가능: false });
+      if (!r.계정) {
+        const 점유 = r.건너뛴점유?.[0] || {};
+        const 누구 = 점유.작업 || '';
+        if (점유.격리) process.stderr.write(`[오푸스워커] 계정 ${계정.이름} 건너뜀 · 앞 작업의 자식 claude가 끝났는지 확인되지 않아 격리 중이다(${점유.격리} · 고정은 그대로 둔다)\n`);
+        else if (점유.원격정리대기) process.stderr.write(`[오푸스워커] 계정 ${계정.이름} 건너뜀 · 비정상으로 끝난 원격 작업(슬롯 ${점유.슬롯})의 서버 정리가 아직 확인되지 않았다(원격정리대기 · 고정은 그대로 둔다)\n`);
+        else process.stderr.write(`[오푸스워커] 계정 ${계정.이름} 건너뜀 · 다른 ${/^local-/.test(누구) ? '로컬 회차가' : '원격 작업이'} 빌려 쓰는 중(고정은 그대로 둔다)\n`);
+        return false;
+      }
+      지금 = { ...r, 자식들: new Set() };
+      const 이임대 = 지금;
+      // 이 임대의 자식 집합이 바뀔 때마다(등록 · 종료) 살아 있는 자식 PID를 임대 행에 적는다(검수 Astra P1 · best-effort).
+      이임대.자식들.상태동기화 = () => { try { 계정임대.임대자식기록(db, 이임대.열쇠, 이임대.leaseId, 집합남은PID(이임대.자식들)); } catch { /* 장부를 못 써도 실행은 이어 간다 */ } };
+      현재임대자식들 = 지금.자식들;
+      return true;
+    },
+    놓기,
+    /** 자식 claude 환경 — 쥔 임대를 SYNK_OPUS_PARENT_LEASE_KEY · _ID로 넘긴다(그 안의 원격 워커가 자기 부모 교착을 0초에 가른다). */
+    자식환경(base) {
+      if (!지금) return base;
+      return { ...base, SYNK_OPUS_PARENT_LEASE_KEY: 지금.열쇠, SYNK_OPUS_PARENT_LEASE_ID: 지금.leaseId };
+    },
+    /** 건너뛴 계정들을 쥔 산 임대가 모두 이 워커를 부른 부모의 것인가(기다려도 풀리지 않는다). 장부를 못 읽으면 거짓. */
+    부모교착(계정들) {
+      if (!쓸수있음 || !계정들.length || !env.SYNK_OPUS_PARENT_LEASE_KEY) return false;
+      try { return 계정임대.자기부모교착(계정임대.후보점유조회(db, 계정들), env); } catch { return false; }
+    },
+    async 기다리기() {
+      if (!쓸수있음) return false;
+      const 남은 = 마감 - Date.now();
+      if (남은 <= 0) return false;
+      await new Promise(r2 => setTimeout(r2, Math.min(간격ms, 남은)));
+      return true;
+    },
+    // 종료 신호 중이면 리스너를 떼지 않는다 — 신호 정리기가 자식 종료를 확인하고 반납(또는 격리)한 뒤 스스로 뗀다.
+    끝() { if (심장) clearInterval(심장); if (신호종료중) return; 놓기(); 떼기(); },
+  };
+}
+
+module.exports = { 실행, 실행로컬, 크레딧차례돌리기, 크레딧임대후보, 남은자식들, 로컬임대준비, 임대DB경로, 임대DB경로결정, 공용자리, 활성자식들, 자식등록, 자식모두끄기, 남은자식PID, 집합끄기, 집합남은자식들, 집합남은PID, 원격모드판정, 우리저장소인가, 기본인자조립, 미커밋용량초과, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };
 
 if (require.main === module) {
   실행(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {

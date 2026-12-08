@@ -1,5 +1,5 @@
 import {esc} from './api.mjs';
-import {CASTING_MODELS,modelLooks} from './casting-catalog.mjs';
+import {CASTING_MODELS,ALL_CASTING_MODELS,isOriginalCharacter,modelLooks} from './casting-catalog.mjs';
 import {hasFinishedFilms} from './films-view.mjs';
 
 export const CASTING_OPTIONS={
@@ -21,13 +21,14 @@ export function normalizeDemoCasting(value){
   if(value===undefined)return emptyCastingSelection();
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!CASTING_KEYS.includes(key)))throw new Error('모델·스타일 선택 항목을 확인해 주세요.');
   const clean=emptyCastingSelection();
-  for(const key of CASTING_KEYS){const v=value[key]??'';if(typeof v!=='string'||v.length>1000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v))throw new Error('모델·스타일 입력을 확인해 주세요.');const allowed=key==='modelId'?CASTING_MODELS.map(m=>m.id):key==='voice'?['A','B','C']:key==='notes'?null:Object.keys(CASTING_OPTIONS[key].values);if(allowed&&v!==''&&!allowed.includes(v))throw new Error('모델·스타일 선택을 확인해 주세요.');clean[key]=v.trim();}
+  for(const key of CASTING_KEYS){const v=value[key]??'';if(typeof v!=='string'||v.length>1000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v))throw new Error('모델·스타일 입력을 확인해 주세요.');const allowed=key==='modelId'?ALL_CASTING_MODELS.map(m=>m.id):key==='voice'?['A','B','C']:key==='notes'?null:Object.keys(CASTING_OPTIONS[key].values);if(allowed&&v!==''&&!allowed.includes(v))throw new Error('모델·스타일 선택을 확인해 주세요.');clean[key]=v.trim();}
   clean.voice='';
   return clean;
 }
 export function castingFromForm(form){return Object.fromEntries(CASTING_KEYS.map(key=>{const fields=Array.from(form.elements).filter(field=>field.name==='cast_'+key);const field=fields.find(field=>field.type!=='radio'||field.checked);return [key,field?.value||''];}));}
 export function takeCastingValues(values){const selection=Object.fromEntries(CASTING_KEYS.map(key=>[key,values['cast_'+key]||'']));for(const key of CASTING_KEYS)delete values['cast_'+key];return selection;}
-const modelOf=selection=>CASTING_MODELS.find(m=>m.id===selection?.modelId);
+// 오리지널 캐릭터(IP01~IP05, 12-08)도 읽는다 — 헤어 · 옷 사진이 없어 modelLooks가 null이고, 그때는 공통 값으로 보인다.
+const modelOf=selection=>ALL_CASTING_MODELS.find(m=>m.id===selection?.modelId);
 export function castingSummary(selection={}){
   const model=modelOf(selection),rows=[['모델',model?`${model.name} · ${model.id}`:'미정'],...Object.entries(CASTING_OPTIONS).map(([key,option])=>[option.label,(key==='hair'&&model&&MODEL_HAIR[selection.hair]!==undefined&&model.hairLabels?.[MODEL_HAIR[selection.hair]])||(key==='outfit'&&model&&modelLooks(model.id)?.outfits.find(item=>item.id===selection.outfit)?.label)||option.values[selection[key]]||'미정'])];
   return `<dl class="casting-summary-list">${rows.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}${selection.notes?`<div class="casting-note-row"><dt>기타·메모</dt><dd>${esc(selection.notes)}</dd></div>`:''}</dl>`;
@@ -37,7 +38,7 @@ const MODEL_HAIR={original:0,'look-2':1,'look-3':2},MALE_MODELS=new Set(CASTING_
 function optionsFor(selection,key){
   const o=CASTING_OPTIONS[key],model=modelOf(selection),current=selection[key]||'';let entries=Object.entries(o.values);
   if(key==='hair')entries=model?.hairLabels?.length?[...model.hairLabels.slice(0,3).map((label,index)=>[['original','look-2','look-3'][index],label]),['custom',o.values.custom]]:entries.filter(([id])=>!['look-2','look-3'].includes(id));
-  if(key==='outfit'&&model)entries=modelLooks(model.id).outfits.map(item=>[item.id,item.label]);
+  if(key==='outfit'&&model&&modelLooks(model.id))entries=modelLooks(model.id).outfits.map(item=>[item.id,item.label]);
   if((key==='top'||key==='bottom')&&model&&MALE_MODELS.has(model.id))entries=entries.filter(([id])=>!['blouse','skirt'].includes(id));
   if(current&&!entries.some(([id])=>id===current))entries.push([current,(o.values[current]||current)+' · 이전 선택']);
   return [['','미정'],...entries];
@@ -54,9 +55,9 @@ export function castingPhotos(selection={}){
 }
 // 목소리는 고르지 않는다(11-03): 모델마다 미리 만든 목소리 A·B·C와 듣기 단추를 거두고, 그 자리에 이 한 줄만 둔다.
 export const CASTING_VOICE_NOTE='목소리는 광고 장면에 맞춰 연기로 만들고, 시안 단계에서 들려 드려요.';
-export function castingView(selection={}, {editable=true}={}){return `<section class="casting-configurator" aria-label="모델과 스타일 선택" data-choices-model="${esc(selection.modelId||'')}">
+export function castingView(selection={}, {editable=true}={}){const models=isOriginalCharacter(selection.modelId)?[...CASTING_MODELS,modelOf(selection)].filter(Boolean):CASTING_MODELS;return `<section class="casting-configurator" aria-label="모델과 스타일 선택" data-choices-model="${esc(selection.modelId||'')}">
   <div class="casting-intro"><span class="eyebrow ko">모델 · 스타일</span><h3>우리 광고에 어울리는 한 사람.</h3><p>모델과 스타일을 골라 원하는 장면을 그려 보세요. 정하지 않은 항목은 비워 둬도 괜찮아요.</p><p class="small">사진은 그 모델의 기준 이미지예요. 고른 스타일은 바라는 방향으로 남기고, 실제 모습은 담당자와 확인해요.</p>${hasFinishedFilms()?'<p class="small casting-films-link">SYNK가 처음부터 끝까지 만든 광고는 「완성 광고」에서 볼 수 있어요. <button type="button" class="casting-films-button" data-action="tab" data-tab="films">완성 광고 보기 <span aria-hidden="true">→</span></button></p>':''}</div>
-  <fieldset class="casting-models"><legend><span>01</span> 모델 선택 <small>${CASTING_MODELS.length}명</small></legend><div class="casting-model-grid">${CASTING_MODELS.map(m=>`<label class="casting-model-card"><input type="radio" name="cast_modelId" value="${m.id}" ${selection.modelId===m.id?'checked':''}><span class="casting-model-photo">${m.image?`<img src="${esc(m.image)}" alt="${esc(m.name)} 대표 사진" loading="lazy" width="240" height="320"><span class="casting-image-error" hidden>사진을 불러오지 못했어요.</span>`:`<span class="casting-photo-pending"><b>${esc(m.id)}</b>대표 사진 준비 중</span>`}<span class="casting-selected-mark" aria-hidden="true">✓</span></span><span class="casting-model-text"><strong>${esc(m.name)} <small>${esc(m.id)}</small></strong><span>${esc(m.description)}</span></span></label>`).join('')}</div><label class="casting-undecided"><input type="radio" name="cast_modelId" value="" ${selection.modelId?'':'checked'}> 모델은 나중에 정할게요</label></fieldset>
+  <fieldset class="casting-models"><legend><span>01</span> 모델 선택 <small>${models.length}명</small></legend><div class="casting-model-grid">${models.map(m=>`<label class="casting-model-card"><input type="radio" name="cast_modelId" value="${m.id}" ${selection.modelId===m.id?'checked':''}><span class="casting-model-photo">${m.image?`<img src="${esc(m.image)}" alt="${esc(m.name)} 대표 사진" loading="lazy" width="240" height="320"><span class="casting-image-error" hidden>사진을 불러오지 못했어요.</span>`:`<span class="casting-photo-pending"><b>${esc(m.id)}</b>대표 사진 준비 중</span>`}<span class="casting-selected-mark" aria-hidden="true">✓</span></span><span class="casting-model-text"><strong>${esc(m.name)} <small>${esc(m.id)}</small></strong><span>${esc(m.description)}</span></span></label>`).join('')}</div><label class="casting-undecided"><input type="radio" name="cast_modelId" value="" ${selection.modelId?'':'checked'}> 모델은 나중에 정할게요</label></fieldset>
   <div data-casting-photos class="casting-photos">${castingPhotos(selection)}</div>
   <section class="casting-step"><h4><span>02</span> 헤어 · 메이크업</h4><p class="small">헤어는 고른 모델에게 맞는 셋 중에서 고를 수 있어요.</p>${choices(selection,'hair')}${choices(selection,'makeup')}</section>
   <section class="casting-step"><h4><span>03</span> 의상</h4><p class="small">브랜드의 실제 의류를 쓰려면 ‘직접 설명’을 고르고 참고자료를 취향 보드에 추가해 주세요.</p>${choices(selection,'outfit')}${choices(selection,'jacket')}${choices(selection,'top')}${choices(selection,'bottom')}</section>

@@ -3,9 +3,9 @@
 // A persistent same-origin module keeps conversations and drafts alive across tabs.
 const workspaceModule={userId:null,host:null,frame:null,ready:false,loadTimer:null,loadGeneration:0,loadDelayed:false,loadRetries:0,loadStartedAt:null,share:null,open:null,summary:null,summaryPending:false,summaryCoalescedForce:false,summaryLastStartAt:0,summaryLastStartOrder:0,summaryAborts:[],summaryFailed:false,summaryAt:0,summaryOrder:0,readOrder:0,summaryGen:0,timer:null,unreadTimer:null,observer:null,slot:null,preload:false,messengerView:'list',voice:null,voiceTimer:null,voiceProbe:0};
 const workspaceViewNames={overview:'마케팅 현황',analysis:'성과 분석',history:'전체 추이',content:'콘텐츠 기획'};
-// 허용 화면 목록: 사무실 · 메신저 · 만들기 · SNS · 사람 · LAB 수업 · PATH 상담 · SHIFT 강의.
-const workspacePrimaryTabs=[['home','오늘','sun'],['messenger','메신저','chat'],['workroom','작업실','edit'],['social','SNS','megaphone'],['members','사람·조직','users'],['teaching','LAB 수업','book'],['path','PATH 업무','compass'],['students','학생 관리','users'],['lectures','SHIFT 강의','presentation']];
-const workspaceNavDisplayLabel=(id,label)=>({home:'사무실',workroom:'만들기',members:'사람',teaching:'LAB 한국어 수업',path:'PATH 유학 · 정착 상담',students:'학생 관리',lectures:'SHIFT AI 강의',admin:'관리자'})[id]||label;
+// 허용 화면 목록: 사무실, 고객, 메신저, 만들기, SNS, 사람, 수집함, 아카데미 수업, SHIFT 강의.
+const workspacePrimaryTabs=[['home','오늘','sun'],['crm','고객','users'],['messenger','메신저','chat'],['workroom','작업실','edit'],['social','SNS','megaphone'],['members','사람·조직','users'],['research','수집함','inbox'],['teaching','아카데미 수업','book'],['path','라이프 상담','compass'],['students','학생 관리','users'],['lectures','SHIFT 강의','presentation']];
+const workspaceNavDisplayLabel=(id,label)=>({home:'사무실',crm:'고객',research:'수집함',workroom:'만들기',members:'사람',teaching:'아카데미 한국어 수업',path:'라이프 유학 정착 상담',students:'학생 관리',lectures:'SHIFT AI 강의',admin:'관리자','ops-health':'운영 현황'})[id]||label;
 // 「내 차례」 받은편지함(2026-11-24 시안 F): ?tab=home&section=inbox&room=… — 방은 이 여섯만 받는다.
 const WORKSPACE_ROOM_IDS=['lab','shift','pulse','path','desk','lounge'];
 const workspaceInbox={open:false,room:'',sel:'',detail:false,fromOffice:false,noteFor:'',chatConfirm:'',skipped:[]};
@@ -99,6 +99,10 @@ function workspaceInlineSubnav(demoMode=false){
 }
 // 왼쪽 메뉴(넓은 화면): 위 로고 · 회사 범위(겸임만) · 찾기, 본문 사무실 · 내 차례 · 메신저 · SNS · 만들기 · 사람, 「회사」 묶음, 아래 회사 안내 · 「관리」 묶음 · 계정.
 // 보이는 탭 집합은 workspaceAvailableTabs() ∪ workspaceUtilityTabs() 그대로다. 휴대폰에서는 숨고 아래 탭 · 「더보기」 시트가 같은 동작을 맡는다.
+function workspaceCrmBadge(){
+  const n=typeof crmNavBadgeCount==='function'?crmNavBadgeCount():0;
+  return `<b class="ws-turn-count" data-crm-nav-count aria-hidden="true" ${n?'':'hidden'}>${n>99?'99+':n||''}</b><span class="sr-only" data-crm-nav-sr>${n?`, 긴급 ${n}건`:''}</span>`;
+}
 function workspaceSideNav(demoMode=false){
   const view=workspacePrimaryView(),inbox=view==='home'&&workspaceInbox.open;
   const name=state.user?.name||'',initial=Array.from((name||'나').trim())[0]||'나';
@@ -126,30 +130,30 @@ function workspaceSideNav(demoMode=false){
   const socialSection=view==='social'&&typeof socialWorkspaceSection==='function'?socialWorkspaceSection():'';
   const socialSub=view==='social'&&typeof waFeature==='function'&&waFeature('social')?sub([['map','나라 지도'],['today','오늘'],['results','성과'],['accounts','계정']].map(([id,label])=>subRow(label,'social-view',`data-view="${id}"`,socialSection===id,id==='today'&&socialTurn?`<b class="nav-count social-turn" aria-hidden="true">${socialTurn}</b><span class="sr-only">, 내 차례 ${socialTurn}개</span>`:''))):'';
   const wrViews=typeof waWorkroomViews==='function'?waWorkroomViews():[];
-  const workroomSub=view==='workroom'?sub([['desk','제작 데스크'],['trends','트렌드 · 레퍼런스'],['tools','제작 도구'],['clients','고객 관리'],['pages','내 관리 페이지']].filter(([id])=>wrViews.includes(id)).map(([id,label])=>subRow(label,'workroom-view',`data-tab="${id}"`,typeof wr!=='undefined'&&wr.view===id))):'';
+  const workroomSub=view==='workroom'?sub([['desk','제작 데스크'],['trends','트렌드 · 레퍼런스'],['tools','제작 도구'],['clients','고객 관리'],['pages','내 관리 페이지'],['stories','내 글감']].filter(([id])=>wrViews.includes(id)).map(([id,label])=>subRow(label,'workroom-view',`data-tab="${id}"`,typeof wr!=='undefined'&&wr.view===id))):'';
+  const crmBadge=workspaceCrmBadge();
   const main=[
     row('사무실','office','tab','data-tab="home"',{href:'/?tab=home',current:view==='home'&&!inbox}),
     row('내 차례','inbox','ws-inbox','data-room=""',{href:'/?tab=home&section=inbox',current:inbox,extra:turnBadge}),
+    has('crm')?row('고객','people','tab','data-tab="crm"',{href:'/?tab=crm',current:view==='crm',extra:crmBadge}):'',
     has('messenger')?row('메신저','chat','tab','data-tab="messenger"',{href:'/?tab=messenger',current:view==='messenger',extra:'<b class="messenger-unread" hidden></b>'}):'',
     has('social')?row('SNS','sns','tab','data-tab="social"',{href:'/?tab=social',current:view==='social',sub:socialSub}):'',
     has('workroom')?row('만들기','make','tab','data-tab="workroom"',{href:'/?tab=workroom',current:view==='workroom',sub:workroomSub}):'',
     has('members')?row('사람','people','tab','data-tab="members"',{href:'/?tab=members',current:view==='members'}):'',
+    has('research')?row('수집함','collect','tab','data-tab="research"',{href:'/?tab=research',current:view==='research'}):'',
   ].join('');
   const companyRows=[
+    has('teaching')?row('아카데미 한국어 수업','','tab','data-tab="teaching"',{href:'/?tab=teaching',current:view==='teaching',mark:workspaceRoomIcon('lab'),short:'아카데미'}):'',
     has('students')?row('학생 관리','people','tab','data-tab="students"',{href:'/?tab=students',current:view==='students',short:'학생'}):'',
-    has('teaching')?row('LAB 한국어 수업','','tab','data-tab="teaching"',{href:'/?tab=teaching',current:view==='teaching',mark:workspaceRoomIcon('lab'),short:'LAB 수업'}):'',
-    has('lectures')?row('SHIFT AI 강의','','tab','data-tab="lectures"',{href:'/?tab=lectures',current:view==='lectures',mark:workspaceRoomIcon('shift'),short:'SHIFT 강의'}):'',
-    has('path')?row('PATH 유학 · 정착 상담','','tab','data-tab="path"',{href:'/?tab=path',current:view==='path',mark:workspaceRoomIcon('path'),short:'PATH 상담'}):'',
+    has('path')?row('라이프 유학 정착 상담','','tab','data-tab="path"',{href:'/?tab=path',current:view==='path',mark:workspaceRoomIcon('path'),short:'라이프'}):'',
+    has('lectures')?row('SHIFT AI 강의','','tab','data-tab="lectures"',{href:'/?tab=lectures',current:view==='lectures',mark:workspaceRoomIcon('shift'),short:'SHIFT'}):'',
   ].join('');
   const feedback=typeof waFeature==='function'&&waFeature('feedback')?`<li><a class="ws-side-link" href="/trial-feedback/"><span class="ws-side-ic">${workspaceGlassGlyph('external')}</span><span class="ws-side-short" aria-hidden="true">의견</span><span class="ws-side-label">체험 의견</span></a></li>`:'';
   const utility=workspaceUtilityTabs().map(([id])=>id);
   const adminRows=[
     utility.includes('admin')?row('관리자','admin','tab','data-tab="admin"',{href:'/?tab=admin',current:view==='admin'}):'',
-    utility.includes('tips')?row('공유한 게시물','tip','tab','data-tab="tips"',{href:'/?tab=tips',current:view==='tips',extra:typeof tipSharesBadge==='function'?tipSharesBadge():''}):'',
-    utility.includes('collected')?row('수집 자료','collect','tab','data-tab="collected"',{href:'/?tab=collected',current:view==='collected',extra:typeof collectedBadge==='function'?collectedBadge():''}):'',
     utility.includes('ops-approvals')?row('운영 승인함','approvals','tab','data-tab="ops-approvals"',{href:'/?tab=ops-approvals',current:view==='ops-approvals',extra:typeof opsApprovalsBadge==='function'?opsApprovalsBadge():''}):'',
-    utility.includes('workflow-board')?row('워크플로우 계기판','board','tab','data-tab="workflow-board"',{href:'/?tab=workflow-board',current:view==='workflow-board',extra:typeof workflowBoardBadge==='function'?workflowBoardBadge():''}):'',
-    utility.includes('rsi')?row('시스템 건강','health','tab','data-tab="rsi"',{href:'/?tab=rsi',current:view==='rsi',extra:typeof rsiHealthBadge==='function'?rsiHealthBadge():''}):'',
+    utility.includes('ops-health')?row('운영 현황','health','tab','data-tab="ops-health"',{href:'/?tab=ops-health',current:view==='ops-health',extra:typeof opsrBadgeSummary==='function'?opsrBadgeSummary():''}):'',
     utility.includes('settings')?row('설정','settings','tab','data-tab="settings"',{href:'/?tab=settings',current:view==='settings'}):'',
   ].join('');
   const handbook=utility.includes('handbook')?row('회사 안내','file','tab','data-tab="handbook"',{href:'/?tab=handbook',current:view==='handbook'}):'';
@@ -166,13 +170,14 @@ function workspaceTabBar(demoMode=false){
   const tab=(label,glyph,action,attrs,href,current,badge='')=>`<a class="ws-tab" href="${href}" data-action="${action}" ${attrs} ${current?'aria-current="page"':''}>${workspaceGlassGlyph(glyph)}<span>${escape(label)}</span>${badge}</a>`;
   const turn=typeof workspaceTurnTotal==='function'?workspaceTurnTotal():0;
   const turnBadge=`<b class="ws-turn-count" data-ws-turn-count aria-hidden="true" ${turn?'':'hidden'}>${turn>99?'99+':turn||''}</b><span class="sr-only" data-ws-turn-sr>${turn?`, ${turn}개`:''}</span>`;
+  const crmBadge=workspaceCrmBadge();
   const items=demoMode?'':[
     tab('사무실','office','tab','data-tab="home"','/?tab=home',view==='home'&&!inbox),
     tab('내 차례','inbox','ws-inbox','data-room=""','/?tab=home&section=inbox',inbox,turnBadge),
+    tabs.includes('crm')?tab('고객','people','tab','data-tab="crm"','/?tab=crm',view==='crm',crmBadge):'',
     tabs.includes('messenger')?tab('메신저','chat','tab','data-tab="messenger"','/?tab=messenger',view==='messenger','<b class="messenger-unread" hidden></b>'):'',
-    tabs.includes('social')?tab('SNS','sns','tab','data-tab="social"','/?tab=social',view==='social'):'',
   ].join('');
-  const elsewhere=!demoMode&&!['home','messenger','social'].includes(view);
+  const elsewhere=!demoMode&&!['home','crm','messenger'].includes(view);
   const adminBadge=!demoMode&&typeof isAdmin==='function'&&isAdmin()?workspaceAdminBadgeMarkup():'';
   return `<nav class="ws-tabbar" aria-label="아래 메뉴"><span class="ws-tab-pill" aria-hidden="true"></span>${items}<button type="button" class="ws-tab" id="ws-tools-toggle" data-action="workspace-tools-toggle" aria-haspopup="dialog" aria-controls="ws-tools-drawer" aria-expanded="${open}" ${elsewhere?'aria-current="page"':''}>${workspaceGlassGlyph('more')}<span>더보기</span>${adminBadge}</button></nav>`;
 }
@@ -185,11 +190,11 @@ function workspaceToolsDrawer(demoMode=false){
   const companies=!demoMode&&typeof waCatalog==='function'&&access?waCatalog().companies.filter(row=>access.companies.includes(row.id)):[];
   const membership=!demoMode&&typeof waMembershipText==='function'?waMembershipText(access):'가상 데이터 미리보기';
   const drawerButton=(label,glyph,action,attrs='',active=false,badge='')=>`<button type="button" class="ws-tools-link ${active?'active':''}" data-action="${action}" ${attrs} aria-current="${active?'page':'false'}"><span class="ws-tools-link-main">${icon(glyph)}<span>${escape(label)}</span></span>${badge||icon('right')}</button>`;
-  const adminGroup=!demoMode&&isAdmin()?`<section class="ws-tools-group" data-tools-group="admin" aria-label="관리자"><div class="ws-tools-group-title">관리자</div>${drawerButton('관리자','users','tab','data-tab="admin"',view==='admin')}${typeof opsApprovalsPage==='function'?drawerButton('운영 승인함','check','tab','data-tab="ops-approvals"',view==='ops-approvals',typeof opsApprovalsBadge==='function'?opsApprovalsBadge():''):''}${drawerButton('공유한 게시물','inbox','tab','data-tab="tips"',view==='tips',typeof tipSharesBadge==='function'?tipSharesBadge():'')}${typeof collectedPage==='function'?drawerButton('수집 자료','download','tab','data-tab="collected"',view==='collected',typeof collectedBadge==='function'?collectedBadge():''):''}${typeof workflowBoardPage==='function'?drawerButton('워크플로우 계기판','grid','tab','data-tab="workflow-board"',view==='workflow-board',typeof workflowBoardBadge==='function'?workflowBoardBadge():''):''}${typeof rsiHealthPage==='function'?drawerButton('시스템 건강','chart','tab','data-tab="rsi"',view==='rsi',typeof rsiHealthBadge==='function'?rsiHealthBadge():''):''}</section>`:'';
+  const adminGroup=!demoMode&&isAdmin()?`<section class="ws-tools-group" data-tools-group="admin" aria-label="관리자"><div class="ws-tools-group-title">관리자</div>${drawerButton('관리자','users','tab','data-tab="admin"',view==='admin')}${typeof opsApprovalsPage==='function'?drawerButton('운영 승인함','check','tab','data-tab="ops-approvals"',view==='ops-approvals',typeof opsApprovalsBadge==='function'?opsApprovalsBadge():''):''}${drawerButton('운영 현황','chart','tab','data-tab="ops-health"',view==='ops-health',typeof opsrBadgeSummary==='function'?opsrBadgeSummary():'')}</section>`:'';
   const scopeBox=companies.length>1?`<div class="ws-tools-scope"><label>회사 범위 보기<select data-wa-company><option value="all">겸임 업무 모두</option>${companies.map(row=>`<option value="${escape(row.id)}" ${wa.company===row.id?'selected':''}>${escape(row.name)}</option>`).join('')}</select></label></div>`:'';
   const primaryGroup=demoMode
     ?`<section class="ws-tools-group" data-tools-group="demo" aria-label="데모 보기"><div class="ws-tools-group-title">데모 현황 보기</div>${[['overview','이번 주 비교','chart'],['history','전체 추이','clock'],['analysis','상세 분석','grid']].map(([id,label,glyph])=>drawerButton(label,glyph,'report-view',`data-view="${id}"`,state.tab===id)).join('')}</section><section class="ws-tools-group" data-tools-group="primary" aria-label="실제 공간으로 이동"><div class="ws-tools-group-title">실제 공간으로 나가기</div>${[['home','내 업무','sun'],['messenger','메신저','chat'],['workroom','작업실','edit'],['handbook','회사 안내','book']].map(([id,label,glyph])=>drawerButton(label,glyph,'tab',`data-tab="${id}"`,false)).join('')}</section>`
-    :`<section class="ws-tools-group" data-tools-group="primary" aria-label="주요 업무 공간"><div class="ws-tools-group-title">주요 업무 공간</div>${workspaceAvailableTabs().map(([id,label,glyph])=>drawerButton(workspaceNavDisplayLabel(id,label),glyph,'tab',`data-tab="${id}"`,view===id,id==='messenger'?'<b class="messenger-unread" hidden></b>':'')).join('')}${typeof waFeature==='function'&&waFeature('feedback')?`<a class="ws-tools-link" href="/trial-feedback/"><span class="ws-tools-link-main">${icon('chart')}<span>체험 의견</span></span>${icon('external')}</a>`:''}</section>`;
+    :`<section class="ws-tools-group" data-tools-group="primary" aria-label="주요 업무 공간"><div class="ws-tools-group-title">주요 업무 공간</div>${workspaceAvailableTabs().map(([id,label,glyph])=>{const badge=id==='messenger'?'<b class="messenger-unread" hidden></b>':id==='crm'?workspaceCrmBadge():'';return drawerButton(workspaceNavDisplayLabel(id,label),glyph,'tab',`data-tab="${id}"`,view===id,badge);}).join('')}${typeof waFeature==='function'&&waFeature('feedback')?`<a class="ws-tools-link" href="/trial-feedback/"><span class="ws-tools-link-main">${icon('chart')}<span>체험 의견</span></span>${icon('external')}</a>`:''}</section>`;
   const wrViews=!demoMode&&typeof waWorkroomViews==='function'?waWorkroomViews():[];
   const wrActive=view==='workroom'&&typeof wr!=='undefined'?wr.view:'';
   const socialActive=view==='social'&&typeof socialWorkspaceSection==='function'?socialWorkspaceSection():'';
@@ -205,7 +210,7 @@ function workspaceToolsDrawer(demoMode=false){
   ].filter(Boolean);
   const growthGroup=growthItems.length?`<section class="ws-tools-group" data-tools-group="growth" aria-label="공용 성장 도구"><div class="ws-tools-group-title">공용 성장 도구</div>${growthItems.join('')}</section>`:'';
   const personalGroup=demoMode?'':`<section class="ws-tools-group" data-tools-group="personal" aria-label="개인 업무와 찾기"><div class="ws-tools-group-title">개인 업무와 찾기</div>${drawerButton('찾기','search','command')}${drawerButton('내 할 일','check','marin-workroom-panel','data-panel="tasks"')}${drawerButton('저장한 메시지','bookmark','marin-workroom-panel','data-panel="saved"')}${typeof openMarinProfile==='function'?drawerButton('내 업무 카드','user','marin-profile'):''}${isAdmin()?`${drawerButton('직원 초대','plus','invite')}${drawerButton('초대 관리','users','wa-invites')}`:''}</section>`;
-  const utilityGroup=demoMode?'':`<section class="ws-tools-group" data-tools-group="utility" aria-label="회사와 관리"><div class="ws-tools-group-title">회사와 관리</div>${workspaceUtilityTabs().filter(([id])=>id!=='admin'&&id!=='tips'&&id!=='collected'&&id!=='workflow-board'&&id!=='rsi'&&id!=='ops-approvals').map(([id,label,glyph])=>drawerButton(label,glyph,'tab',`data-tab="${id}"`,view===id)).join('')}</section>`;
+  const utilityGroup=demoMode?'':`<section class="ws-tools-group" data-tools-group="utility" aria-label="회사와 관리"><div class="ws-tools-group-title">회사와 관리</div>${workspaceUtilityTabs().filter(([id])=>!['admin','ops-approvals','ops-health','tips','collected','workflow-board','rsi'].includes(id)).map(([id,label,glyph])=>drawerButton(label,glyph,'tab',`data-tab="${id}"`,view===id)).join('')}</section>`;
   const accountGroup=`<section class="ws-tools-group" data-tools-group="account" aria-label="계정과 기기"><div class="ws-tools-group-title">계정과 기기</div>${workspaceThemePick('drawer')}${demoMode?'':`${drawerButton('로그인 정보','lock','account-login-info')}${drawerButton('SYNK ID','user','synk-id-account')}${drawerButton('이 기기의 알림','bell','device-notifications-open')}${state.platformUrl?`<a class="ws-tools-link" href="${escape(state.platformUrl)}" rel="noreferrer" referrerpolicy="no-referrer"><span class="ws-tools-link-main">${icon('globe')}<span>SYNK 플랫폼</span></span>${icon('external')}</a>`:''}`}${drawerButton('로그아웃','logout','logout')}</section>`;
   return `<button type="button" class="ws-tools-scrim" id="ws-tools-scrim" data-action="workspace-tools-close" aria-label="더보기 닫기" ${open?'':'hidden inert aria-hidden="true"'}></button><aside class="ws-tools-drawer" id="ws-tools-drawer" role="dialog" aria-modal="true" aria-label="더보기" ${open?'':'hidden inert aria-hidden="true"'}><header class="ws-tools-head"><div class="ws-tools-user"><span class="owner-avatar" aria-hidden="true">${escape(initial)}</span><div><strong>${escape(name||'내 계정')}</strong><small>${escape(membership)}</small></div></div><button type="button" class="icon-button" data-action="workspace-tools-close" aria-label="더보기 닫기">${icon('close')}</button></header><div class="ws-tools-body">${adminGroup}${scopeBox}${primaryGroup}${growthGroup}${personalGroup}${utilityGroup}${accountGroup}</div></aside>`;
 }
@@ -280,7 +285,7 @@ window.addEventListener('resize',syncWorkspaceToolsDrawer);
 const workspaceMarketingTabs=[['mine','내 현황','grid'],['team','팀 현황','users'],['all','전체 현황','grid'],['content','콘텐츠 기획','bookmark'],['channels','채널·수집','link']];
 function isMarketingWorkspace(){return ['overview','analysis','history','content'].includes(state.tab);}
 function workspacePrimaryView(){return isMarketingWorkspace()?'social':state.tab;}
-function workspaceUtilityTabs(){return [['handbook','회사 안내','book'],...(isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode())?[['admin','관리자','users'],...(typeof opsApprovalsPage==='function'?[['ops-approvals','운영 승인함','check']]:[]),['tips','공유한 게시물','inbox'],...(typeof collectedPage==='function'?[['collected','수집 자료','download']]:[]),...(typeof workflowBoardPage==='function'?[['workflow-board','워크플로우 계기판','grid']]:[]),...(typeof rsiHealthPage==='function'?[['rsi','시스템 건강','chart']]:[])]:[]),...(isAdmin()?[['settings','설정','settings']]:[])];}
+function workspaceUtilityTabs(){return [['handbook','회사 안내','book'],...(isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode())?[['admin','관리자','users'],...(typeof opsApprovalsPage==='function'?[['ops-approvals','운영 승인함','check']]:[]),['ops-health','운영 현황','chart']]:[]),...(isAdmin()?[['settings','설정','settings']]:[])];}
 function marketingScope(){return state.scope==='mine'?'mine':state.scope==='team'||state.scope==='all'&&state.teamId?'team':state.scope==='all'?'all':'mine';}
 function marketingScopeTitle(){return {mine:'내 현황',team:'팀 현황',all:'전체 현황'}[marketingScope()];}
 function resetGrowthHistoryRange(){state.historyRange='all';state.historyStart='';state.historyEnd='';state.historyDate='';}
@@ -315,6 +320,9 @@ function selectWorkspaceView(view,section='',teamId=undefined,draftId=undefined)
   if(!view)view='home';
   if(view!=='messenger'){workspaceModule.open=null;}
   if(view==='home'){state.tab='home';if(typeof workspaceInbox!=='undefined'){workspaceInbox.open=section==='inbox';if(!workspaceInbox.open){workspaceInbox.room='';workspaceInbox.detail=false;workspaceInbox.noteFor='';}}state.reportRequest=(Number(state.reportRequest)||0)+1;state.loading=false;return;}
+  if(view==='crm'){if(state.user&&!waViewAllowed('crm')){state.tab='home';return;}state.tab='crm';if(typeof crmSyncIdentity==='function')crmSyncIdentity();if(section&&typeof crmHubState!=='undefined'){const allowed=typeof crmAvailableSections==='function'?crmAvailableSections().map(s=>s.id):null;if(!allowed||allowed.includes(section))crmHubState.section=section;}state.reportRequest=(Number(state.reportRequest)||0)+1;state.loading=false;return;}
+  if(view==='research'){if(state.user&&!waViewAllowed('research')){state.tab='home';return;}state.tab='research';if(typeof opsrSyncIdentity==='function')opsrSyncIdentity();if(section&&typeof opsResearchState!=='undefined'){const allowed=typeof opsrResearchSections==='function'?opsrResearchSections().map(s=>s.id):null;if(!allowed||allowed.includes(section))opsResearchState.researchSection=section;}state.reportRequest=(Number(state.reportRequest)||0)+1;state.loading=false;return;}
+  if(view==='ops-health'){if(state.user&&!waViewAllowed('ops-health')){state.tab='home';return;}state.tab='ops-health';if(typeof opsrSyncIdentity==='function')opsrSyncIdentity();if(section&&typeof opsResearchState!=='undefined'){const allowed=typeof opsrAllowedOpsSections==='function'?opsrAllowedOpsSections():null;if(!allowed||allowed.includes(section))opsResearchState.opsSection=section;}state.reportRequest=(Number(state.reportRequest)||0)+1;state.loading=false;return;}
   if(view==='admin'){state.tab='admin';state.reportRequest=(Number(state.reportRequest)||0)+1;state.loading=false;return;}
   if(view==='social'){state.tab='social';if(typeof socialWorkspaceSetView==='function')socialWorkspaceSetView(section||(typeof SOCIAL_DEFAULT_VIEW==='string'?SOCIAL_DEFAULT_VIEW:'overview'));return;}
   if(view==='marketing'){
@@ -340,7 +348,7 @@ function selectWorkspaceView(view,section='',teamId=undefined,draftId=undefined)
       state.scope=scope;state.teamId=scope==='team'?(teamId===undefined?state.teamId||state.lastMarketingTeamId||'':teamId):'';
       normalizeMarketingScope();invalidateMarketingReport();
     }else normalizeMarketingScope();
-  }else if([...workspaceAvailableTabs(),...workspaceMarketingTabs.filter(([id])=>waViewAllowed(id)),...workspaceUtilityTabs()].some(row=>row[0]===view)){
+  }else if([...workspaceAvailableTabs(),...workspaceMarketingTabs.filter(([id])=>waViewAllowed(id)),...workspaceUtilityTabs()].some(row=>row[0]===view)||(view==='workroom'&&typeof waWorkroomViewAllowed==='function'&&waWorkroomViewAllowed(section))||(waViewAllowed(view)&&(view==='tips'||(view==='collected'&&typeof collectedPage==='function')||(view==='workflow-board'&&typeof workflowBoardPage==='function')||(view==='rsi'&&typeof rsiHealthPage==='function')))){
     state.tab=view;
     if(view==='workroom'&&typeof wr!=='undefined'){
       const freshWorkroom=typeof wrIdentity==='function'&&Boolean(state.user)&&wr.userId!==state.user.id;
@@ -348,8 +356,9 @@ function selectWorkspaceView(view,section='',teamId=undefined,draftId=undefined)
       const views=waWorkroomViews();
       const preferred=typeof waFeature==='function'&&typeof waViewAllowed==='function'&&waFeature('clients')&&waViewAllowed('workroom','clients')&&views.includes('clients')?'clients':views[0]||'desk';
       const target=section==='practice'?'desk':section;
-      if(['desk','trends','tools','pages','clients'].includes(target)&&views.includes(target))wr.view=target;
-      else if(freshWorkroom||!views.includes(wr.view))wr.view=preferred;
+      const viewOk=v=>typeof waWorkroomViewAllowed==='function'?waWorkroomViewAllowed(v):views.includes(v);
+      if(['desk','trends','tools','pages','clients','stories'].includes(target)&&viewOk(target))wr.view=target;
+      else if(freshWorkroom||!viewOk(wr.view))wr.view=preferred;
     }
     if(view==='content'&&['library','plan','examples'].includes(section))cp.view=section;
     if(view==='workflow-board'&&typeof ensureWorkflowBoard==='function')ensureWorkflowBoard();
@@ -385,7 +394,7 @@ function workspaceInboxFromLocation(){
   workspaceInbox.open=open;workspaceInbox.room=open&&WORKSPACE_ROOM_IDS.includes(room)?room:'';
   if(!open){workspaceInbox.detail=false;workspaceInbox.fromOffice=false;workspaceInbox.noteFor='';}
 }
-function workspaceSection(){if(state.tab==='home')return typeof workspaceInbox!=='undefined'&&workspaceInbox.open?'inbox':'';if(state.tab==='social')return typeof socialWorkspaceSection==='function'?socialWorkspaceSection():'overview';return state.tab==='overview'&&state.marketingView==='channels'?'channels':['overview','analysis','history'].includes(state.tab)?marketingScope():state.tab==='content'?cp.view:state.tab==='workroom'&&typeof wr!=='undefined'?wr.view:'';}
+function workspaceSection(){if(state.tab==='home')return typeof workspaceInbox!=='undefined'&&workspaceInbox.open?'inbox':'';if(state.tab==='crm'&&typeof crmHubState!=='undefined')return crmHubState.section||'customers';if(state.tab==='research'&&typeof opsResearchState!=='undefined')return opsResearchState.researchSection||(typeof opsrDefaultResearchSection==='function'?opsrDefaultResearchSection():(typeof isAdmin==='function'&&isAdmin()?'tips':'trends'));if(state.tab==='ops-health'&&typeof opsResearchState!=='undefined')return opsResearchState.opsSection||'overview';if(state.tab==='social')return typeof socialWorkspaceSection==='function'?socialWorkspaceSection():'overview';return state.tab==='overview'&&state.marketingView==='channels'?'channels':['overview','analysis','history'].includes(state.tab)?marketingScope():state.tab==='content'?cp.view:state.tab==='workroom'&&typeof wr!=='undefined'?wr.view:'';}
 function syncWorkspaceLocation(){
   if(!state.user)return;
   const url=new URL(location.href),hash=new URLSearchParams(url.hash.slice(1));
@@ -766,8 +775,13 @@ window.addEventListener('message',event=>{
   if(type==='messenger:device-notifications'){if(state.user)void window.SynkDeviceNotifications?.open();return;}
   if(type==='messenger:admin-open'){if(state.user&&isAdmin()){selectWorkspaceView('admin');render();window.scrollTo(0,0);}return;}
   if(type==='messenger:social-open'){if(state.user&&state.tab==='messenger'&&typeof openSocialWorkspace==='function')openSocialWorkspace('queue');return;}
+  if(type==='messenger:clip-to-crm'){
+    if(state.user&&typeof waViewAllowed==='function'&&!waViewAllowed('crm')){notify('고객 관리 권한이 있는 계정에서 이용할 수 있어요.');return;}
+    if(state.user&&typeof crmOpenMessengerClipModal==='function')void crmOpenMessengerClipModal(event.data.message);
+    return;
+  }
   if(type==='messenger:automation-open'){
-    if(state.user&&state.tab==='messenger'){if(typeof wrIdentity==='function')wrIdentity();makerTools.view='automation';selectWorkspaceView('workroom','tools');render();makerToolsEnsure();}
+    if(state.user&&state.tab==='messenger'){if(typeof isAdmin==='function'&&isAdmin()){selectWorkspaceView('ops-health','automation');render();}else{if(typeof wrIdentity==='function')wrIdentity();makerTools.view='automation';selectWorkspaceView('workroom','tools');render();makerToolsEnsure();}}
     return;
   }
   if(type==='messenger:client-open'){

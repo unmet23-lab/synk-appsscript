@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {strategyView,strategyReadiness,CUSTOMER_STRATEGY_LABELS} from './pulse-strategy.mjs';
 import {clientKickoffSources} from './client-kickoff.mjs';
-import {CASTING_MODELS,modelLooks} from './public/pulse-app/casting-catalog.mjs';
+import {ALL_CASTING_MODELS,modelLooks} from './public/pulse-app/casting-catalog.mjs';
 
 const records=value=>Array.isArray(value)?value:[];
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -25,7 +25,7 @@ const structuredText=value=>value&&typeof value==='object'?JSON.stringify(value,
 function castingText(value){
   if(!object(value)||!Object.values(value).some(item=>item!==''&&item!==null&&item!==undefined))return '고르지 않음';
   // 목소리는 11-03에 뺐다 — 옛 기준에 남은 목소리 값은 strategyView가 비우고, 여기서도 줄을 쓰지 않는다.
-  const model=CASTING_MODELS.find(model=>model.id===value.modelId),parts=['모델: '+(model?model.name+' ('+model.id+')':value.modelId||'미정')];
+  const model=ALL_CASTING_MODELS.find(model=>model.id===value.modelId),parts=['모델: '+(model?model.name+' ('+model.id+')':value.modelId||'미정')];
   // 헤어 1·2·3은 고른 모델의 헤어 이름으로 읽는다(casting-catalog의 hairLabels).
   const modelHair=key=>key==='hair'&&model&&{original:0,'look-2':1,'look-3':2}[value.hair]!==undefined?model.hairLabels?.[{original:0,'look-2':1,'look-3':2}[value.hair]]:'';
   const modelOutfit=key=>key==='outfit'&&model?modelLooks(model.id)?.outfits.find(item=>item.id===value.outfit)?.label||'':'';

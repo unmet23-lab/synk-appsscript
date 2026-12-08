@@ -7,11 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { samplePlan } from '../tools/vfx/에펙_조립.mjs';
 import {
   checkAdobeCacheGuard, probeMedia, encodeDeliveryMp4, buildAbCompareSheet, buildDeliveryManifest, runFinishingRail,
-  scrubPaths, parseRailArgs, commitAtomicGroup, MANIFEST_NAME, AB_SHEET_NAME, MANIFEST_SCHEMA, FRAMEIO_CHECKLIST,
+  scrubPaths, parseRailArgs, commitAtomicGroup, withDirLock, MANIFEST_NAME, AB_SHEET_NAME, MANIFEST_SCHEMA, FRAMEIO_CHECKLIST,
+  runFinishRail, lipsyncRecord, resolveFinalVideoPath, finalVideoLockPath, normPathKey, LEARNING_RESULT_NAME, defaultLipsync, defaultLearning,
+  lipsyncDirFor,
 } from '../tools/vfx/마감레일.mjs';
 
 const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `synk-rail-${name}-`));
@@ -594,14 +597,20 @@ test('레일 묶음 교체: 시트 교체가 실패하면 납품 MP4까지 되�
   assert.deepEqual(fs.readdirSync(out).filter((n) => n.includes('.stage') || n.includes('.tmp') || n.includes('.bak-')), []);
 });
 
-test('레일: AE가 기존 마스터를 덮어쓴 뒤 레일이 실패하면 원래 마스터를 되돌린다', async () => {
+test('GD4 — AE 마스터는 스테이징에 렌더하고 묶음으로 바꿔 끼운다: 레일이 실패하면 기존 마스터는 한 번도 건드리지 않은 그대로다', async () => {
   const { planPath, out } = railFixture('masterbak');
   const master = path.join(out, 'PULSE_마스터.mov');
   const origSha = sha(master);
-  const fakeAe = async () => {
-    assert.equal(fs.existsSync(master), false, 'AE 전에 기존 마스터를 비켜 둔다');
-    makeMaster(master, { audio: false, W: 32, H: 56 });
-    return { ok: true, warnings: [], ae: { output: master, warnings: [], buildSec: 1, renderSec: 1 } };
+  const seenOut = [];
+  const fakeAe = async (o) => {
+    seenOut.push(o.outDir);
+    assert.notEqual(path.resolve(o.outDir), path.resolve(out), 'AE는 출력 폴더가 아니라 스테이징에 렌더한다');
+    assert.match(path.basename(o.outDir), /^\.synk-stage-\d+-[0-9a-f]{12}$/);
+    assert.equal(sha(master), origSha, 'AE 렌더 중에도 기존 마스터는 그 자리에 그대로');
+    const staged = path.join(o.outDir, 'PULSE_마스터.mov');
+    makeMaster(staged, { audio: false, W: 32, H: 56 });
+    fs.writeFileSync(path.join(o.outDir, '조립_보고.json'), '{}');
+    return { ok: true, warnings: [], ae: { output: staged, warnings: [], buildSec: 1, renderSec: 1 } };
   };
   await assert.rejects(runFinishingRail({ planPath, outDir: out, rawSource: path.join(out, '없는원판.mp4'), assembleImpl: fakeAe, cacheGuardOpts: { tempDir: null, cacheDir: null } }), /원판이 없습니다/);
   assert.equal(sha(master), origSha, '원래 마스터 복구');
@@ -609,9 +618,573 @@ test('레일: AE가 기존 마스터를 덮어쓴 뒤 레일이 실패하면 원
   // AE가 마스터 없이 끝나도 복구
   await assert.rejects(runFinishingRail({ planPath, outDir: out, assembleImpl: async () => ({ ok: true, ae: null, warnings: [] }), cacheGuardOpts: { tempDir: null } }), /After Effects가 준비되지 않아/);
   assert.equal(sha(master), origSha);
-  // 성공하면 새 마스터가 남고 백업은 지운다
+  // 납품 MP4 교체가 실패해도(묶음 교체 도중) 마스터까지 원래대로
+  const renameImpl = (a, b) => { if (path.basename(b) === 'PULSE_마스터_납품.mp4') { const e = new Error('EIO: 납품 교체 실패'); e.code = 'EIO'; throw e; } return fs.renameSync(a, b); };
+  await assert.rejects(runFinishingRail({ planPath, outDir: out, assembleImpl: fakeAe, renameImpl, cacheGuardOpts: { tempDir: null, cacheDir: null } }), /납품 교체 실패/);
+  assert.equal(sha(master), origSha, '묶음 교체가 실패하면 마스터도 되돌린다');
+  assert.equal(fs.existsSync(path.join(out, '조립_보고.json')), false);
+  // 성공하면 새 마스터와 곁 파일이 같은 묶음으로 들어가고 매니페스트 해시와 맞는다
   const r = await runFinishingRail({ planPath, outDir: out, assembleImpl: fakeAe, cacheGuardOpts: { tempDir: null, cacheDir: null } });
   assert.notEqual(sha(master), origSha);
   assert.equal(r.manifest.files.master.sha256, sha(master));
-  assert.deepEqual(fs.readdirSync(out).filter((n) => n.includes('orig-master')), []);
+  assert.equal(r.manifest.files.master.file, 'PULSE_마스터.mov');
+  assert.equal(r.masterPath, master);
+  assert.ok(fs.existsSync(path.join(out, '조립_보고.json')), 'AE 곁 파일도 출력 폴더로 옮긴다');
+  assert.ok(seenOut.length >= 3);
+  assert.deepEqual(fs.readdirSync(out).filter((n) => /orig-master|^\.synk-stage-|\.bak-|\.stage|\.tmp/.test(n)), []);
+});
+
+// 12-07 v2 확인 검수 GC4: 출력 폴더 잠금은 tools/lib/OS잠금.js(SQLite OS 잠금)로 잡는다 — 실제 자식 프로세스가 같은 .lock.sqlite를 쥐게 해 본다.
+const OS_LOCK_LIB = fileURLToPath(new URL('../tools/lib/OS잠금.js', import.meta.url));
+const holdOsLock = (lockFile, holdMs) => new Promise((resolve, reject) => {
+  const code = `const { OS잠금 } = require(${JSON.stringify(OS_LOCK_LIB)});
+const h = OS잠금(${JSON.stringify(lockFile)}, { 기다림ms: 2000 });
+if (h.busy) { process.stdout.write('busy\\n'); process.exit(3); }
+process.stdout.write('held\\n');
+setTimeout(() => { h.풀기(); process.stdout.write('released:' + Date.now() + '\\n', () => process.exit(0)); }, ${Number(holdMs)});`;
+  const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  let out = '', err = '';
+  const done = new Promise((res) => child.on('exit', (status) => res(status)));
+  // 자식이 잠금을 놓은 직후의 시각(ms) — 놓지 않고 끝나면 NaN
+  // 'exit'는 stdout을 다 읽기 전에 올 수 있어 'close'(모든 출력 수신 뒤)에서 읽는다
+  const released = new Promise((res) => child.on('close', () => { const m = /released:(\d+)/.exec(out); res(m ? Number(m[1]) : NaN); }));
+  child.stderr.on('data', (d) => { err += d; });
+  child.stdout.on('data', (d) => {
+    out += d;
+    if (out.includes('held\n')) resolve({ child, done, released });
+    else if (out.includes('busy')) reject(new Error('자식이 잠금을 잡지 못함'));
+  });
+  child.on('error', reject);
+  child.on('exit', (status) => { if (!out.includes('held\n')) reject(new Error(`자식 종료(${status}): ${err}`)); });
+});
+
+test('출력 폴더 잠금(OS잠금): 다른 프로세스가 쥐고 있으면 기다렸다가 놓는 즉시 잡는다', async () => {
+  const dir = tmp('oslock-wait');
+  const lockFile = path.join(dir, '.synk-commit.lock.sqlite');
+  const { done } = await holdOsLock(lockFile, 400);
+  const t0 = Date.now();
+  let ran = false;
+  const out = withDirLock(dir, () => { ran = true; return 7; }, { timeoutMs: 5000 });
+  const waited = Date.now() - t0;
+  assert.equal(out, 7);
+  assert.equal(ran, true);
+  assert.ok(waited >= 150, `쥔 쪽이 놓을 때까지 기다려야 한다(${waited}ms)`);
+  assert.ok(waited < 4500, `놓은 뒤 바로 잡아야 한다(${waited}ms)`);
+  assert.equal(await done, 0);
+  // 끝나면 풀려 있다 — 기다림 없이 다시 잡힌다. 예전 .synk-commit.lock 파일은 만들지 않는다
+  assert.equal(withDirLock(dir, () => 'again', { timeoutMs: 0 }), 'again');
+  assert.equal(fs.existsSync(path.join(dir, '.synk-commit.lock')), false);
+});
+
+test('출력 폴더 잠금(OS잠금): timeoutMs보다 오래 쥐고 있으면 잠금 경로와 기다린 ms를 담아 멈춘다', async () => {
+  const dir = tmp('oslock-timeout');
+  const lockFile = path.join(dir, '.synk-commit.lock.sqlite');
+  const { child, done } = await holdOsLock(lockFile, 4000);
+  try {
+    let ran = false;
+    const t0 = Date.now();
+    assert.throws(() => withDirLock(dir, () => { ran = true; }, { timeoutMs: 300 }), (e) => {
+      assert.match(e.message, /잠금 대기 시간 초과/);
+      assert.match(e.message, /\.synk-commit\.lock\.sqlite/);
+      assert.match(e.message, /300ms/);
+      return true;
+    });
+    assert.ok(Date.now() - t0 >= 200, '바로 포기하지 않고 timeoutMs만큼 기다린다');
+    assert.equal(ran, false);
+  } finally {
+    child.kill();
+    await done;
+  }
+  // 쥔 프로세스가 죽으면 커널이 잠금을 거둔다 — 낡은 잠금 회수 없이 바로 잡힌다
+  assert.equal(withDirLock(dir, () => 'ok', { timeoutMs: 1000 }), 'ok');
+});
+
+test('출력 폴더 잠금(OS잠금): fn이 던져도 finally에서 풀고, commitAtomicGroup 결과에 잠금 파일이 섞이지 않는다', () => {
+  const dir = tmp('oslock-throw');
+  assert.throws(() => withDirLock(dir, () => { throw new Error('일부러'); }), /일부러/);
+  assert.equal(withDirLock(dir, () => 'free', { timeoutMs: 0 }), 'free');
+  const src = path.join(dir, 'a.stage');
+  fs.writeFileSync(src, 'x');
+  assert.equal(commitAtomicGroup([{ src, dst: path.join(dir, 'a.mp4') }]), 1);
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => !n.startsWith('.synk-commit.lock.sqlite')).sort(), ['a.mp4']);
+});
+
+// 12-07 v3 GD6 — 전환 기간: 구판 .synk-commit.lock을 살아 있는 pid가 쥐면 timeoutMs 안에서 기다리다 멈추고, 죽은 pid · 없는 파일이면 바로 들어간다
+test('출력 폴더 잠금: 구판 .synk-commit.lock을 살아 있는 pid가 쥐면 기다리고, 죽은 pid · 없는 파일이면 바로 간다', () => {
+  const dir = tmp('oslock-legacy');
+  const legacy = path.join(dir, '.synk-commit.lock');
+  fs.writeFileSync(legacy, `${process.ppid}\n`);
+  let ran = false;
+  const t0 = Date.now();
+  assert.throws(() => withDirLock(dir, () => { ran = true; }, { timeoutMs: 200 }), /구판 실행/);
+  assert.ok(Date.now() - t0 >= 150, '바로 포기하지 않고 timeoutMs만큼 기다린다');
+  assert.equal(ran, false);
+  // 새 잠금은 풀려 있다(구판 대기 실패여도 finally에서 놓는다)
+  const dead = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' });
+  fs.writeFileSync(legacy, `${Number(dead.stdout)}\n`);
+  assert.equal(withDirLock(dir, () => 'dead', { timeoutMs: 0 }), 'dead');
+  fs.rmSync(legacy, { force: true });
+  assert.equal(withDirLock(dir, () => 'none', { timeoutMs: 0 }), 'none');
+});
+
+// ───────────────────────────── 원커맨드 마감(--음량마감 · --입모양 · --학습갱신) ─────────────────────────────
+// 실제 음량마감 · 입모양검사.py · 실사학습환류.js 대신 주입 훅을 쓴다(AE · Python 없이 흐름 · 롤백 · 비차단만 본다).
+const fakeLoud = (over = {}) => async ({ input, output }) => {
+  // 납품 MP4를 그대로 옮기되 끝에 표식 바이트를 붙여 해시가 납품본과 달라지게 한다(mp4 꼬리 바이트는 재생에 영향 없음)
+  fs.writeFileSync(output, Buffer.concat([fs.readFileSync(input), Buffer.from('LOUDNORM')]));
+  return { passed: true, integratedLufs: -14.52, truePeakDbfs: -1.31, durationSec: 2, targetLufs: -14.5, ...over };
+};
+// 실제 입모양검사.py처럼 outDir에 입모양.json을 쓴다(결과 폴더 스테이징 · 묶음 교체를 실제 파일로 본다)
+const fakeLip = (res, seen = []) => async ({ video, outDir }) => {
+  seen.push({ name: path.basename(video), outDir, sha: sha(video) });
+  const out = { 영상: path.basename(video), 영상sha256: sha(video), 걸림: 0, 확인: 0, ...res };
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, '입모양.json'), JSON.stringify(out));
+  return out;
+};
+function episodeFixture(name) {
+  const f = railFixture(name);
+  const ep = path.join(f.dir, 'LAB_오팔린시험_mn_20261209');
+  const pubDir = path.join(ep, '게시', '01-ig-fb-mn');
+  fs.mkdirSync(pubDir, { recursive: true });
+  const video = path.join(pubDir, 'video.mp4');
+  fs.writeFileSync(video, 'OLD-PUBLISHED');
+  return { ...f, ep, pubDir, video };
+}
+const leftovers = (...dirs) => dirs.flatMap((d) => fs.readdirSync(d).filter((n) => /\.stage|\.tmp|\.bak-|^\.synk-stage-/.test(n)));
+
+test('원커맨드: --음량마감 --입모양 --학습갱신이 한 번에 최종 영상 · publishedVideo · lipsync를 봉인하고 학습 갱신은 보조 파일에만 적는다', async () => {
+  const { planPath, out, ep, pubDir, video } = episodeFixture('onecmd');
+  const seen = [];
+  let learnSaw = null;
+  const r = await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts: { tempDir: null, cacheDir: null }, episodeDir: ep,
+    loudnorm: true, lipsync: true, learningRefresh: true, loudnormImpl: fakeLoud(), lipsyncImpl: fakeLip({}, seen),
+    learningImpl: ({ manifestPath }) => { learnSaw = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); return { ok: true }; } });
+  const text = fs.readFileSync(path.join(out, MANIFEST_NAME), 'utf8');
+  assertNoPersonalPath(text);
+  assert.ok(!text.includes(path.basename(path.dirname(out))), '임시 작업 폴더 이름이 남지 않는다');
+  const m = JSON.parse(text);
+  assert.notEqual(fs.readFileSync(video, 'utf8'), 'OLD-PUBLISHED', '게시 자리 video.mp4가 음량 마감본으로 바뀐다');
+  assert.deepEqual(m.files.publishedVideo, { file: 'video.mp4', bytes: fs.statSync(video).size, sha256: sha(video), integratedLufs: -14.52, truePeakDbfs: -1.31, durationSec: 2 });
+  assert.notEqual(m.files.publishedVideo.sha256, m.files.deliveryMp4.sha256);
+  assert.equal(m.files.deliveryMp4.sha256, sha(path.join(out, 'PULSE_마스터_납품.mp4')));
+  assert.equal(m.loudnorm.passed, true);
+  assert.equal(m.loudnorm.targetLufs, -14.5);
+  assert.deepEqual(m.lipsync, { status: 'ok', blocked: 0, check: 0, videoSha256: sha(video), outDir: '게시/01-ig-fb-mn/video_입모양' });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].name, 'video.mp4', '입모양은 최종 이름 그대로의 스테이징 영상을 잰다');
+  assert.equal(path.basename(seen[0].outDir), 'video_입모양');
+  assert.match(path.basename(path.dirname(seen[0].outDir)), /^\.synk-stage-\d+-[0-9a-f]{12}$/, '입모양 결과는 게시 폴더의 이번 실행 스테이징에 먼저 쓴다');
+  assert.equal(path.dirname(path.dirname(seen[0].outDir)), pubDir);
+  assert.equal(seen[0].sha, sha(video), '잰 영상이 바꿔 끼운 최종 영상과 같다');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(pubDir, 'video_입모양', '입모양.json'), 'utf8')).영상sha256, sha(video), '결과 폴더가 묶음 교체로 게시 자리에 들어간다');
+  assert.ok(!('learningRefresh' in m), '봉인된 매니페스트는 학습 갱신 뒤에도 다시 쓰지 않는다(단일 봉인)');
+  assert.equal(text, JSON.stringify(learnSaw, null, 1) + '\n', '학습 갱신이 본 매니페스트와 끝난 뒤 매니페스트가 바이트까지 같다');
+  assert.equal(learnSaw.files.publishedVideo.sha256, sha(video), '학습 갱신은 봉인된 매니페스트를 본다');
+  const side = JSON.parse(fs.readFileSync(path.join(out, LEARNING_RESULT_NAME), 'utf8'));
+  assert.equal(side.ok, true); assert.equal(side.error, null);
+  assert.equal(side.manifestSha256, sha(path.join(out, MANIFEST_NAME)));
+  assert.equal(m.readyForReview, true);
+  assert.deepEqual(r.learningRefresh, { ok: true, error: null });
+  assert.equal(r.publishedVideo.outPath, video);
+  assert.deepEqual(leftovers(out, pubDir), []);
+  assert.ok(!fs.readdirSync(pubDir).some((n) => n.includes('lock')), '게시 폴더에 잠금 파일을 남기지 않는다');
+});
+
+test('원커맨드: 옵션을 안 주면 매니페스트 꼴이 예전과 같다(publishedVideo · loudnorm · lipsync · learningRefresh 칸 없음)', async () => {
+  const { planPath, out } = railFixture('onecmd-plain');
+  let called = 0;
+  const hooks = { loudnormImpl: async () => { called++; return { passed: true }; }, lipsyncImpl: async () => { called++; return {}; }, learningImpl: () => { called++; } };
+  // GD5: --최종영상만 주고 --음량마감 · --입모양이 없으면 조용히 무시하지 않고 인자 오류로 멈춘다
+  await assert.rejects(runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts: { tempDir: null, cacheDir: null }, finalVideo: path.join(out, 'x.mp4'), ...hooks }), /--최종영상은 --음량마감과 함께 쓴다/);
+  assert.equal(fs.existsSync(path.join(out, MANIFEST_NAME)), false, '아무것도 쓰지 않는다');
+  await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts: { tempDir: null, cacheDir: null }, ...hooks });
+  const m = JSON.parse(fs.readFileSync(path.join(out, MANIFEST_NAME), 'utf8'));
+  assert.equal(called, 0, '옵션이 없으면 아무것도 돌리지 않는다');
+  assert.ok(!fs.existsSync(path.join(out, 'x.mp4')));
+  assert.deepEqual(Object.keys(m.files), ['master', 'deliveryMp4', 'abSheet']);
+  for (const k of ['loudnorm', 'lipsync', 'learningRefresh']) assert.ok(!(k in m), `${k} 칸이 없다`);
+  assert.equal(m.readyForReview, true);
+});
+
+test('원커맨드: 음량 마감이 던지면 레일 전체를 되돌려 기존 납품본 · 매니페스트 · 게시 영상이 그대로이고 스테이징이 0건이다', async () => {
+  const { planPath, out, ep, pubDir, video } = episodeFixture('onecmd-loudthrow');
+  const cacheGuardOpts = { tempDir: null, cacheDir: null };
+  await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts });
+  const files = [path.join(out, 'PULSE_마스터_납품.mp4'), path.join(out, AB_SHEET_NAME), path.join(out, MANIFEST_NAME), video];
+  const before = files.map(sha);
+  await assert.rejects(runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, episodeDir: ep, loudnorm: true,
+    loudnormImpl: async ({ output }) => { fs.writeFileSync(output, 'HALF'); throw new Error('ffmpeg 음량 측정 실패 /home/someone/x.mp4'); } }), (e) => {
+    assert.match(e.message, /음량 마감 실패/);
+    assert.ok(!e.message.includes('/home/someone'), '오류 글의 개인 경로를 가린다');
+    return true;
+  });
+  assert.deepEqual(files.map(sha), before);
+  assert.deepEqual(leftovers(out, pubDir), []);
+});
+
+test('원커맨드: 음량 마감 미통과면 게시 영상을 바꾸지 않고 loudnorm.passed false · readyForReview false로 봉인한다', async () => {
+  const { planPath, out, ep, pubDir, video } = episodeFixture('onecmd-loudfail');
+  const r = await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts: { tempDir: null, cacheDir: null }, episodeDir: ep, loudnorm: true,
+    loudnormImpl: fakeLoud({ passed: false, integratedLufs: -17.9 }) });
+  assert.equal(fs.readFileSync(video, 'utf8'), 'OLD-PUBLISHED', '미통과 후보로 게시 영상을 덮지 않는다');
+  const m = JSON.parse(fs.readFileSync(path.join(out, MANIFEST_NAME), 'utf8'));
+  assert.equal(m.loudnorm.passed, false);
+  assert.equal(m.loudnorm.integratedLufs, -17.9);
+  assert.equal(m.files.publishedVideo, null);
+  assert.equal(m.readyForReview, false);
+  assert.equal(r.publishedVideo, null);
+  assert.deepEqual(leftovers(out, pubDir), []);
+});
+
+test('원커맨드: 최종 영상까지 묶음 교체 — 매니페스트 교체가 실패하면 게시 video.mp4까지 원래대로 되돌린다', async () => {
+  const { planPath, out, ep, pubDir, video } = episodeFixture('onecmd-group');
+  const cacheGuardOpts = { tempDir: null, cacheDir: null };
+  await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts });
+  const files = [path.join(out, 'PULSE_마스터_납품.mp4'), path.join(out, AB_SHEET_NAME), path.join(out, MANIFEST_NAME), video];
+  const before = files.map(sha);
+  const renameImpl = (a, b) => {
+    if (path.resolve(b) === path.resolve(files[2]) && a.includes('.tmp-')) { const e = new Error('EIO: 매니페스트 교체 실패'); e.code = 'EIO'; throw e; }
+    return fs.renameSync(a, b);
+  };
+  await assert.rejects(runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, renameImpl, episodeDir: ep, loudnorm: true, loudnormImpl: fakeLoud() }), /매니페스트 교체 실패/);
+  assert.deepEqual(files.map(sha), before, '납품 MP4 · 시트 · 매니페스트 · 게시 영상 모두 예전 그대로');
+  assert.deepEqual(leftovers(out, pubDir), []);
+});
+
+test('원커맨드: 입모양 걸림 > 0이면 lipsync fail · readyForReview false, 확인만이면 warn이고 검토 준비는 유지된다', async () => {
+  const { planPath, out } = railFixture('onecmd-lipfail');
+  const cacheGuardOpts = { tempDir: null, cacheDir: null };
+  const seen = [];
+  await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, lipsync: true, lipsyncImpl: fakeLip({ 걸림: 2, 확인: 1 }, seen) });
+  let m = JSON.parse(fs.readFileSync(path.join(out, MANIFEST_NAME), 'utf8'));
+  assert.equal(m.lipsync.status, 'fail');
+  assert.equal(m.lipsync.blocked, 2);
+  assert.equal(m.lipsync.check, 1);
+  assert.equal(m.lipsync.outDir, null, 'GD6: 실패한 입모양 결과는 결과 폴더로 바꿔 끼우지 않고 outDir을 null로 둔다');
+  assert.equal(fs.existsSync(path.join(out, 'PULSE_마스터_납품_입모양')), false);
+  assert.equal(m.lipsync.videoSha256, m.files.deliveryMp4.sha256);
+  assert.equal(seen[0].sha, m.files.deliveryMp4.sha256);
+  assert.equal(m.readyForReview, false);
+  assert.ok(!('loudnorm' in m) && !('publishedVideo' in m.files));
+  await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, lipsync: true, lipsyncImpl: fakeLip({ 확인: 3 }) });
+  m = JSON.parse(fs.readFileSync(path.join(out, MANIFEST_NAME), 'utf8'));
+  assert.equal(m.lipsync.status, 'warn');
+  assert.equal(m.lipsync.outDir, 'PULSE_마스터_납품_입모양', '--음량마감이 없으면 납품 MP4를 재고 라벨만 적는다');
+  assert.equal(m.readyForReview, true);
+  // 못 돌리면 skipped · 검토 준비 안 됨(재지 못한 것을 통과로 보지 않는다), 레일은 성공
+  await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, lipsync: true, lipsyncImpl: async () => { throw new Error('python 없음 C:\\Users\\someone\\x'); } });
+  m = JSON.parse(fs.readFileSync(path.join(out, MANIFEST_NAME), 'utf8'));
+  assert.equal(m.lipsync.status, 'skipped');
+  assert.equal(m.lipsync.blocked, null);
+  assert.equal(m.readyForReview, false);
+  assertNoPersonalPath(JSON.stringify(m));
+  // 다른 영상을 잰 결과(해시 불일치)는 fail
+  await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, lipsync: true, lipsyncImpl: async () => ({ 영상sha256: 'f'.repeat(64), 걸림: 0, 확인: 0 }) });
+  m = JSON.parse(fs.readFileSync(path.join(out, MANIFEST_NAME), 'utf8'));
+  assert.equal(m.lipsync.status, 'fail');
+  assert.equal(m.lipsync.videoSha256, m.files.deliveryMp4.sha256);
+  assert.equal(m.readyForReview, false);
+});
+
+test('원커맨드: --학습갱신이 실패해도 레일은 성공하고 result.learningRefresh · 학습갱신_결과.json에만 { ok: false, error }가 남는다', async () => {
+  const { planPath, out } = railFixture('onecmd-learnfail');
+  const r = await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts: { tempDir: null, cacheDir: null }, learningRefresh: true,
+    learningImpl: async () => { throw new Error('수집 불완전 /Users/someone/docs'); } });
+  const m = JSON.parse(fs.readFileSync(path.join(out, MANIFEST_NAME), 'utf8'));
+  assert.ok(!('learningRefresh' in m), '매니페스트는 단일 봉인 그대로');
+  const side = JSON.parse(fs.readFileSync(path.join(out, LEARNING_RESULT_NAME), 'utf8'));
+  assert.equal(side.ok, false);
+  assert.match(side.error, /수집 불완전/);
+  assertNoPersonalPath(JSON.stringify(side));
+  assert.match(r.learningRefresh.error, /수집 불완전/);
+  assertNoPersonalPath(JSON.stringify(r.learningRefresh));
+  assert.equal(m.readyForReview, true, '학습 갱신 실패는 검토 준비 판정에 넣지 않는다');
+  assert.equal(r.learningRefresh.ok, false);
+  assert.equal(m.files.deliveryMp4.sha256, sha(path.join(out, 'PULSE_마스터_납품.mp4')));
+  assert.deepEqual(leftovers(out), []);
+});
+
+test('원커맨드: CLI 새 옵션 · 최종 영상 기본 경로 · 결과 파일과 겹치는 --최종영상 차단 · lipsync 판정 꼴', async () => {
+  const o = parseRailArgs(['p.json', '--밖', 'o', '--음량마감', '--입모양', '--학습갱신', '--편', 'ep', '--최종영상', 'f.mp4']);
+  assert.equal(o['--음량마감'], true); assert.equal(o['--입모양'], true); assert.equal(o['--학습갱신'], true);
+  assert.equal(o['--편'], 'ep'); assert.equal(o['--최종영상'], 'f.mp4');
+  assert.throws(() => parseRailArgs(['p.json', '--최종영상']), /값이 필요/);
+  assert.equal(resolveFinalVideoPath({ finalVideo: 'a/b.mp4', episodeDir: 'ep', outDir: 'o', stem: 's' }), path.resolve('a/b.mp4'));
+  assert.equal(resolveFinalVideoPath({ episodeDir: 'ep', outDir: 'o', stem: 's' }), path.resolve('ep', '게시', '01-ig-fb-mn', 'video.mp4'));
+  assert.equal(resolveFinalVideoPath({ outDir: 'o', stem: 's' }), path.resolve('o', 's_최종.mp4'));
+  assert.ok(finalVideoLockPath('x/video.mp4').startsWith(os.tmpdir()), '최종 영상 잠금은 게시 폴더가 아니라 OS 임시 폴더에');
+  const H = 'ab'.repeat(32);
+  assert.deepEqual(lipsyncRecord({ 걸림: 0, 확인: 0, 영상sha256: H }, { videoSha256: H, outDirLabel: 'v_입모양' }), { status: 'ok', blocked: 0, check: 0, videoSha256: H, outDir: 'v_입모양' });
+  assert.equal(lipsyncRecord({ 걸림: 0, 영상sha256: H.toUpperCase() }, { videoSha256: H, outDirLabel: 'x' }).status, 'ok', '대문자 hex도 인정');
+  assert.equal(lipsyncRecord({ 걸림: 0, videoSha256: H }, { videoSha256: H, outDirLabel: 'x' }).status, 'fail', 'GB8: 영상sha256 칸이 없으면 다른 칸 이름으로 대신하지 않는다');
+  assert.equal(lipsyncRecord({}, { videoSha256: H, outDirLabel: 'x' }).status, 'fail', '걸림 없는 결과는 통과가 아니다');
+  const { planPath, out } = railFixture('onecmd-clash');
+  await assert.rejects(runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts: { tempDir: null }, loudnorm: true, finalVideo: path.join(out, MANIFEST_NAME), loudnormImpl: fakeLoud() }), /겹칩니다/);
+  await assert.rejects(runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts: { tempDir: null }, loudnorm: true, episodeDir: path.join(out, '없는편'), loudnormImpl: fakeLoud() }), /편 폴더가 없습니다/);
+  // --편 없이 --음량마감이면 <출력폴더>/<이름>_최종.mp4
+  const r = await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts: { tempDir: null, cacheDir: null }, loudnorm: true, loudnormImpl: fakeLoud() });
+  assert.equal(r.publishedVideo.outPath, path.join(out, 'PULSE_마스터_최종.mp4'));
+  assert.equal(r.manifest.files.publishedVideo.sha256, sha(path.join(out, 'PULSE_마스터_최종.mp4')));
+  assert.deepEqual(leftovers(out), []);
+});
+
+// ───────────────────────────── 12-07 1차 교차 검수 보완(GC5~GC8 · GC19 · GB9 · GB10 · CC3~CC6) ─────────────────────────────
+test('GC5 · GB7 · CC3 — lipsyncRecord: 걸림은 0 이상 정수 number만, 해시는 64자리 hex로 이번 영상과 같아야 ok', () => {
+  const H = 'c'.repeat(64);
+  const rec = (res, videoSha256 = H) => lipsyncRecord(res, { videoSha256, outDirLabel: 'x' });
+  for (const bad of [null, '', false, [], '0', 0.5, -1, NaN, {}]) {
+    const r = rec({ 걸림: bad, 확인: 0, 영상sha256: H });
+    assert.equal(r.status, 'fail', `걸림 ${JSON.stringify(bad)}은 통과가 아니다`);
+    assert.equal(r.blocked, null);
+  }
+  assert.equal(rec({ 걸림: 0, 확인: '', 영상sha256: H }).status, 'fail', '확인이 숫자가 아니면 fail');
+  assert.equal(rec({ 걸림: 0, 영상sha256: H }).status, 'ok', '확인이 없으면 null로 두고 ok');
+  assert.equal(rec({ 걸림: 0, 확인: 0 }).status, 'fail', '해시를 안 적은 보고서는 다른 영상의 ok로 둔갑하지 않는다');
+  assert.equal(rec({ 걸림: 0, 확인: 0, 영상sha256: 'xyz' }).status, 'fail', '64자리 hex가 아니면 fail');
+  const other = rec({ 걸림: 0, 확인: 0, 영상sha256: 'd'.repeat(64) });
+  assert.equal(other.status, 'fail');
+  assert.equal(other.videoSha256, H, '기록 해시는 언제나 이번 영상 해시');
+  assert.match(other.error, /다릅니다/);
+  assert.equal(rec({ 걸림: 1, 확인: 0, 영상sha256: H }).status, 'fail');
+  assert.equal(rec({ 걸림: 0, 확인: 2, 영상sha256: H }).status, 'warn');
+  // GB8: 해시 대조는 언제나 필수 — 견줄 이번 영상 해시가 없거나 hex가 아니면 결과가 무엇이든 fail
+  for (const bad of [null, undefined, '', 'xyz', 'g'.repeat(64), 'c'.repeat(63)]) {
+    const r = lipsyncRecord({ 걸림: 0, 확인: 0, 영상sha256: H }, { videoSha256: bad, outDirLabel: 'x' });
+    assert.equal(r.status, 'fail', `이번 영상 해시 ${JSON.stringify(bad)}`);
+    assert.equal(r.videoSha256, null);
+    assert.match(r.error, /64자리 hex/);
+  }
+  assert.equal(lipsyncRecord({ 걸림: 0 }, { videoSha256: H, outDirLabel: 'x' }).status, 'fail', '결과의 영상sha256 누락은 fail');
+  assert.equal(lipsyncRecord({ 걸림: 0, 영상sha256: 123 }, { videoSha256: H, outDirLabel: 'x' }).status, 'fail', '문자열이 아닌 해시는 fail');
+});
+
+test('GB9 · GC6 · CC4 — 입모양 결과 폴더는 스테이징에 쓰고 묶음 교체한다: 매니페스트 교체가 실패하면 기존 video_입모양이 그대로 돌아온다', async () => {
+  const { planPath, out, ep, pubDir, video } = episodeFixture('lip-rollback');
+  const cacheGuardOpts = { tempDir: null, cacheDir: null };
+  const lipDir = path.join(pubDir, 'video_입모양');
+  fs.mkdirSync(lipDir);
+  fs.writeFileSync(path.join(lipDir, '입모양.json'), 'OLD-LIP');
+  await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts });
+  const files = [path.join(out, 'PULSE_마스터_납품.mp4'), path.join(out, AB_SHEET_NAME), path.join(out, MANIFEST_NAME), video];
+  const before = files.map(sha);
+  let lipWritten = null;
+  const lip = async (o) => { const r = await fakeLip({})(o); lipWritten = path.join(o.outDir, '입모양.json'); assert.ok(fs.existsSync(lipWritten)); return r; };
+  const renameImpl = (a, b) => {
+    if (path.resolve(b) === path.resolve(files[2]) && a.includes('.tmp-')) { const e = new Error('EIO: 매니페스트 교체 실패'); e.code = 'EIO'; throw e; }
+    return fs.renameSync(a, b);
+  };
+  await assert.rejects(runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, renameImpl, episodeDir: ep, loudnorm: true, lipsync: true,
+    loudnormImpl: fakeLoud(), lipsyncImpl: lip }), /매니페스트 교체 실패/);
+  assert.ok(lipWritten && !lipWritten.startsWith(lipDir + path.sep), '검사는 게시 자리가 아니라 스테이징에 썼다');
+  assert.equal(fs.readFileSync(path.join(lipDir, '입모양.json'), 'utf8'), 'OLD-LIP', '기존 입모양 결과 폴더가 그대로 복원된다');
+  assert.deepEqual(fs.readdirSync(lipDir), ['입모양.json']);
+  assert.deepEqual(files.map(sha), before);
+  assert.deepEqual(leftovers(out, pubDir), []);
+  // 성공하면 결과 폴더가 새 것으로 바뀐다
+  await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, episodeDir: ep, loudnorm: true, lipsync: true, loudnormImpl: fakeLoud(), lipsyncImpl: fakeLip({}) });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(lipDir, '입모양.json'), 'utf8')).영상sha256, sha(video));
+  assert.deepEqual(leftovers(out, pubDir), []);
+});
+
+test('GC7 · CC5 — 최종 영상 충돌 검사: 납품 · 시트 · 매니페스트 · 마스터 · 입력 원판과 겹치면 멈추고, Windows 열쇠는 대소문자를 무시한다', async () => {
+  assert.equal(normPathKey('C:\\A\\Video.MP4', 'win32'), normPathKey('c:\\a\\video.mp4', 'win32'));
+  assert.notEqual(normPathKey('/a/Video.mp4', 'linux'), normPathKey('/a/video.mp4', 'linux'));
+  const { dir, planPath, out } = railFixture('clash2');
+  const cacheGuardOpts = { tempDir: null, cacheDir: null };
+  const src = path.join(dir, '원판.mp4');
+  ff(['-f', 'lavfi', '-i', 'testsrc=size=64x112:rate=24:duration=0.25', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', src]);
+  const srcBefore = sha(src);
+  const masterBefore = sha(path.join(out, 'PULSE_마스터.mov'));
+  for (const fv of [path.join(out, 'PULSE_마스터_납품.mp4'), path.join(out, 'PULSE_마스터.mov'), src]) {
+    await assert.rejects(runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, rawSource: src, loudnorm: true, finalVideo: fv, loudnormImpl: fakeLoud() }), /겹칩니다/, path.basename(fv));
+  }
+  if (process.platform === 'win32') {
+    await assert.rejects(runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, loudnorm: true, finalVideo: path.join(out, 'pulse_마스터_납품.MP4'), loudnormImpl: fakeLoud() }), /겹칩니다/);
+  }
+  assert.equal(sha(src), srcBefore, '입력 원판을 덮지 않는다');
+  assert.equal(sha(path.join(out, 'PULSE_마스터.mov')), masterBefore, '마스터를 덮지 않는다');
+  assert.deepEqual(leftovers(out, dir), []);
+});
+
+test('GC8 — 같은 프로세스에서 두 레일을 동시에 돌려도 스테이징 폴더 이름이 달라 서로 지우지 않는다', async () => {
+  const A = railFixture('stage-a');
+  const B = railFixture('stage-b');
+  const shared = tmp('stage-shared');
+  const seen = [];
+  const loud = async ({ input, output }) => { seen.push(path.dirname(output)); await new Promise((r) => setTimeout(r, 50)); return fakeLoud()({ input, output }); };
+  const cacheGuardOpts = { tempDir: null, cacheDir: null };
+  const [ra, rb] = await Promise.all([
+    runFinishRail({ planPath: A.planPath, outDir: A.out, skipAe: true, cacheGuardOpts, loudnorm: true, finalVideo: path.join(shared, 'a.mp4'), loudnormImpl: loud }),
+    runFinishRail({ planPath: B.planPath, outDir: B.out, skipAe: true, cacheGuardOpts, loudnorm: true, finalVideo: path.join(shared, 'b.mp4'), loudnormImpl: loud }),
+  ]);
+  assert.equal(seen.length, 2);
+  assert.notEqual(seen[0], seen[1], '실행마다 고유한 스테이징 폴더');
+  for (const d of seen) assert.match(path.basename(d), new RegExp(`^\\.synk-stage-${process.pid}-[0-9a-f]{12}$`));
+  assert.equal(ra.manifest.files.publishedVideo.sha256, sha(path.join(shared, 'a.mp4')));
+  assert.equal(rb.manifest.files.publishedVideo.sha256, sha(path.join(shared, 'b.mp4')));
+  assert.deepEqual(leftovers(shared), []);
+});
+
+test('GB10 · GB16 — 서로 다른 --밖 폴더가 같은 --최종영상을 쓰면 finalVideoLockPath 잠금으로 줄을 선다(다른 쪽이 놓은 뒤에야 교체한다)', async () => {
+  const A = railFixture('lock-a');
+  const B = railFixture('lock-b');
+  const shared = tmp('lock-final');
+  const finalPath = path.join(shared, 'video.mp4');
+  const cacheGuardOpts = { tempDir: null, cacheDir: null };
+  const ra = await runFinishRail({ planPath: A.planPath, outDir: A.out, skipAe: true, cacheGuardOpts, loudnorm: true, finalVideo: finalPath, loudnormImpl: fakeLoud() });
+  assert.equal(ra.manifest.files.publishedVideo.sha256, sha(finalPath));
+  // B 실행 도중(음량 마감 뒤 · 묶음 교체 전) 다른 프로세스가 같은 최종 영상 잠금을 700ms 쥔다
+  const HOLD = 700;
+  let heldAt = 0, holder = null, commitAt = 0;
+  const loud = async (o) => {
+    const r = await fakeLoud({ durationSec: 3 })(o);
+    holder = await holdOsLock(finalVideoLockPath(finalPath), HOLD);
+    heldAt = Date.now();
+    return r;
+  };
+  const renameImpl = (a, b) => { if (normPathKey(b) === normPathKey(finalPath)) commitAt = Date.now(); return fs.renameSync(a, b); };
+  const rb = await runFinishRail({ planPath: B.planPath, outDir: B.out, skipAe: true, cacheGuardOpts, loudnorm: true, finalVideo: finalPath, loudnormImpl: loud, renameImpl });
+  assert.equal(await holder.done, 0);
+  const releasedAt = await holder.released;
+  assert.ok(Number.isFinite(releasedAt) && releasedAt > 0, '쥔 프로세스가 놓은 시각을 받았다');
+  assert.ok(heldAt > 0 && commitAt > 0, '잠금을 쥐었고 최종 영상 교체가 일어났다');
+  // GB16: 교체 시각을 잠금을 놓은 시각과 직접 비교한다(대기 시간 추정 · 여유 없이)
+  assert.ok(commitAt >= releasedAt, `최종 영상 교체(${commitAt})는 다른 쪽이 잠금을 놓은(${releasedAt}) 뒤다`);
+  assert.equal(rb.manifest.files.publishedVideo.sha256, sha(finalPath), '나중 실행의 결과가 매니페스트와 맞게 들어간다');
+  assert.deepEqual(leftovers(A.out, B.out, shared), []);
+});
+
+test('GC19 · CC6 — 입모양 · 학습 갱신 자식 프로세스는 60초 시간 상한을 두고, 기본 학습 갱신에도 주입한 spawnImpl이 간다', async () => {
+  const seen = [];
+  const spawnImpl = (cmd, args, opts) => { seen.push({ cmd, args, opts }); return { status: 0, stdout: '{"걸림":0,"확인":0}\n', stderr: '' }; };
+  defaultLipsync({ video: 'v.mp4', outDir: 'o', spawnImpl });
+  defaultLearning({ spawnImpl });
+  assert.equal(seen.length, 2);
+  for (const s of seen) assert.equal(s.opts.timeout, 60000);
+  // 레일 기본 학습 갱신 경로도 주입한 spawnImpl을 쓴다(ffmpeg 등은 실제 spawnSync로 넘긴다)
+  const { planPath, out } = railFixture('learn-spawn');
+  const calls = [];
+  const wrapped = (cmd, args, opts) => {
+    if (cmd === process.execPath && args.some((a) => String(a).endsWith('실사학습환류.js'))) { calls.push(opts.timeout); return { status: 0, stdout: '', stderr: '' }; }
+    return spawnSync(cmd, args, opts);
+  };
+  const r = await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts: { tempDir: null, cacheDir: null }, learningRefresh: true, spawnImpl: wrapped });
+  assert.deepEqual(calls, [60000]);
+  assert.deepEqual(r.learningRefresh, { ok: true, error: null });
+});
+
+// ───────────────────────────── 12-07 3차 마감(GD1~GD8) ─────────────────────────────
+test('GD1 — --음량마감 --입모양에서 입모양이 fail · skipped면 게시 video.mp4를 바꾸지 않고 publishedVideo null · readyForReview false로 봉인한다', async () => {
+  const cacheGuardOpts = { tempDir: null, cacheDir: null };
+  for (const [label, lip] of [
+    ['걸림', fakeLip({ 걸림: 1 })],
+    ['실행 실패', async () => { throw new Error('python 없음'); }],
+    ['해시 불일치', async () => ({ 영상sha256: 'e'.repeat(64), 걸림: 0, 확인: 0 })],
+  ]) {
+    const { planPath, out, ep, pubDir, video } = episodeFixture(`gd1-${label.length}`);
+    const lipDir = path.join(pubDir, 'video_입모양');
+    fs.mkdirSync(lipDir);
+    fs.writeFileSync(path.join(lipDir, '입모양.json'), 'OLD-LIP');
+    const r = await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, episodeDir: ep, loudnorm: true, lipsync: true, loudnormImpl: fakeLoud(), lipsyncImpl: lip });
+    assert.equal(fs.readFileSync(video, 'utf8'), 'OLD-PUBLISHED', `${label}: 실패한 립싱크 영상이 게시본을 바꾸지 못한다`);
+    const m = JSON.parse(fs.readFileSync(path.join(out, MANIFEST_NAME), 'utf8'));
+    assert.equal(m.files.publishedVideo, null, label);
+    assert.equal(m.loudnorm.passed, true, '음량은 통과했다는 사실은 그대로 적는다');
+    assert.match(m.loudnorm.publishBlocked, /입모양/);
+    assert.ok(['fail', 'skipped'].includes(m.lipsync.status));
+    assert.equal(m.lipsync.outDir, null, 'GD6: 실패 결과는 옛 폴더를 가리키지 않는다');
+    assert.equal(m.readyForReview, false);
+    assert.equal(r.publishedVideo, null);
+    assert.equal(fs.readFileSync(path.join(lipDir, '입모양.json'), 'utf8'), 'OLD-LIP', 'GD6: 옛 입모양 폴더를 덮지 않는다');
+    assert.deepEqual(leftovers(out, pubDir), []);
+  }
+});
+
+test('GD2 — 파일 목적지에 폴더가 있으면 백업 · 삭제하지 않고 아무것도 바꾸기 전에 멈춘다(isDir 폴더 목적지는 그대로 교체)', async () => {
+  const dir = tmp('gd2');
+  const a = path.join(dir, 'a.stage'); fs.writeFileSync(a, 'A');
+  const b = path.join(dir, 'b.stage'); fs.writeFileSync(b, 'B');
+  fs.writeFileSync(path.join(dir, 'a.mp4'), 'OLD-A');
+  const blocker = path.join(dir, 'b.mp4');
+  fs.mkdirSync(blocker); fs.writeFileSync(path.join(blocker, '소중한.txt'), 'KEEP');
+  assert.throws(() => commitAtomicGroup([{ src: a, dst: path.join(dir, 'a.mp4') }, { src: b, dst: blocker }]), /폴더가 있어/);
+  assert.equal(fs.readFileSync(path.join(dir, 'a.mp4'), 'utf8'), 'OLD-A', '앞 항목도 바꾸지 않았다');
+  assert.equal(fs.readFileSync(path.join(blocker, '소중한.txt'), 'utf8'), 'KEEP', '폴더를 지우지 않는다');
+  assert.ok(fs.existsSync(a) && fs.existsSync(b));
+  // isDir: true면 폴더 목적지를 통째로 바꾼다
+  const srcDir = path.join(dir, 'new_입모양'); fs.mkdirSync(srcDir); fs.writeFileSync(path.join(srcDir, '입모양.json'), 'NEW');
+  assert.equal(commitAtomicGroup([{ src: srcDir, dst: blocker, isDir: true }]), 1);
+  assert.deepEqual(fs.readdirSync(blocker), ['입모양.json']);
+  // 레일: 매니페스트 자리에 폴더가 있으면 멈추고 그 폴더를 지우지 않는다
+  const { planPath, out } = railFixture('gd2-rail');
+  fs.mkdirSync(path.join(out, MANIFEST_NAME)); fs.writeFileSync(path.join(out, MANIFEST_NAME, 'x'), 'KEEP');
+  await assert.rejects(runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts: { tempDir: null, cacheDir: null } }), /폴더가 있어/);
+  assert.equal(fs.readFileSync(path.join(out, MANIFEST_NAME, 'x'), 'utf8'), 'KEEP');
+  assert.equal(fs.existsSync(path.join(out, 'PULSE_마스터_납품.mp4')), false, '납품본도 들어가지 않았다');
+  assert.deepEqual(leftovers(out), []);
+});
+
+test('GD3 — normPathKey는 심볼릭 링크 · 정션을 실경로로 풀어 같은 파일이면 같은 열쇠 · 같은 최종 영상 잠금을 쓴다', (t) => {
+  const dir = tmp('gd3');
+  const real = path.join(dir, '실제'); fs.mkdirSync(real);
+  const link = path.join(dir, '링크');
+  try { fs.symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir'); } catch (e) { t.diagnostic(`링크 생성 불가: ${e.code}`); assert.fail(`시험 환경에서 링크를 만들지 못했습니다: ${e.code}`); }
+  // 있는 파일 · 아직 없는 파일(가장 가까운 있는 상위를 풀고 나머지를 잇는다) 모두
+  fs.writeFileSync(path.join(real, 'video.mp4'), 'x');
+  assert.equal(normPathKey(path.join(link, 'video.mp4')), normPathKey(path.join(real, 'video.mp4')));
+  assert.equal(normPathKey(path.join(link, '없음', 'video.mp4')), normPathKey(path.join(real, '없음', 'video.mp4')));
+  assert.equal(finalVideoLockPath(path.join(link, 'video.mp4')), finalVideoLockPath(path.join(real, 'video.mp4')));
+  assert.equal(normPathKey(path.join(link, '없음', '..', 'video.mp4')), normPathKey(path.join(real, 'video.mp4')));
+});
+
+test('GD5 — --최종영상 단독은 인자 오류, --입모양과 함께면 이미 있는 그 파일을 검사 대상으로 쓰고 바꾸지 않는다', async () => {
+  const { dir, planPath, out } = railFixture('gd5');
+  const cacheGuardOpts = { tempDir: null, cacheDir: null };
+  const pub = path.join(dir, '게시'); fs.mkdirSync(pub);
+  const fv = path.join(pub, 'cut.mov');
+  ff(['-f', 'lavfi', '-i', 'testsrc=size=64x112:rate=24:duration=0.25', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-f', 'mov', fv]);
+  const fvSha = sha(fv);
+  await assert.rejects(runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, finalVideo: fv }), /--최종영상은 --음량마감과 함께 쓴다/);
+  await assert.rejects(runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, finalVideo: path.join(pub, '없음.mp4'), lipsync: true, lipsyncImpl: fakeLip({}) }), /검사할 --최종영상이 없습니다/);
+  const seen = [];
+  const r = await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, finalVideo: fv, lipsync: true, lipsyncImpl: fakeLip({}, seen) });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].sha, fvSha, '지정한 --최종영상을 쟀다(납품 MP4가 아니다)');
+  assert.notEqual(seen[0].sha, r.manifest.files.deliveryMp4.sha256);
+  assert.equal(r.manifest.lipsync.videoSha256, fvSha);
+  assert.equal(r.manifest.lipsync.status, 'ok');
+  assert.equal(r.manifest.lipsync.outDir, 'cut_mov_입모양', 'GD7: .mov 검사 폴더 이름');
+  assert.equal(sha(fv), fvSha, '검사만 하고 바꾸지 않는다');
+  assert.ok(fs.existsSync(path.join(pub, 'cut_mov_입모양', '입모양.json')));
+  assert.ok(!('publishedVideo' in r.manifest.files));
+  assert.deepEqual(leftovers(out, pub), []);
+});
+
+test('GD7 — 입모양 결과 폴더: .mp4는 <이름>_입모양, 그 밖은 <이름>_<확장자>_입모양이라 cut.mp4 · cut.mov가 서로 덮지 않는다', () => {
+  const d = path.resolve('x');
+  assert.equal(lipsyncDirFor(path.join(d, 'video.mp4')), path.join(d, 'video_입모양'));
+  assert.equal(lipsyncDirFor(path.join(d, 'cut.MP4')), path.join(d, 'cut_입모양'));
+  assert.equal(lipsyncDirFor(path.join(d, 'cut.mov')), path.join(d, 'cut_mov_입모양'));
+  assert.equal(lipsyncDirFor(path.join(d, 'cut.M4V')), path.join(d, 'cut_m4v_입모양'));
+  assert.notEqual(lipsyncDirFor(path.join(d, 'cut.mp4')), lipsyncDirFor(path.join(d, 'cut.mov')));
+});
+
+test('GD8 — 학습 결과의 manifestSha256은 이번 실행이 봉인한 바이트 해시이고, 그사이 다른 실행이 매니페스트를 바꿨으면 결과 파일을 덮지 않는다', async () => {
+  const { planPath, out } = railFixture('gd8');
+  const cacheGuardOpts = { tempDir: null, cacheDir: null };
+  const r1 = await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, learningRefresh: true, learningImpl: () => ({ ok: true }) });
+  assert.equal(r1.manifestSha256, sha(path.join(out, MANIFEST_NAME)), '봉인한 매니페스트 버퍼 해시 = 디스크 해시');
+  const side1 = JSON.parse(fs.readFileSync(path.join(out, LEARNING_RESULT_NAME), 'utf8'));
+  assert.equal(side1.manifestSha256, r1.manifestSha256);
+  const sideBefore = fs.readFileSync(path.join(out, LEARNING_RESULT_NAME), 'utf8');
+  // 학습 갱신 도중 다른 실행이 새 매니페스트를 봉인했다고 친다
+  const r2 = await runFinishRail({ planPath, outDir: out, skipAe: true, cacheGuardOpts, learningRefresh: true,
+    learningImpl: ({ manifestPath }) => { fs.writeFileSync(manifestPath, '{"other":"run"}\n'); return { ok: true }; } });
+  assert.notEqual(r2.manifestSha256, sha(path.join(out, MANIFEST_NAME)));
+  assert.equal(r2.learningRefresh.ok, true);
+  assert.equal(r2.learningRefresh.recorded, false);
+  assert.match(r2.learningRefresh.recordSkipped, /다른 실행/);
+  assert.equal(fs.readFileSync(path.join(out, LEARNING_RESULT_NAME), 'utf8'), sideBefore, '다른 실행의 학습 결과 파일을 덮지 않는다');
+  assert.deepEqual(leftovers(out), []);
 });

@@ -10,10 +10,10 @@
 const organizationBrands = ['LAB', 'SHIFT', 'PULSE', 'PATH'];
 // 회사마다 하는 일 낱말(사무실 방 이름과 같다)과 사무실 방 이름(방 색 점 · 유리 코드 배지의 회사)
 const organizationBrandInfo = {
-  LAB: { word: '한국어', name: 'LAB 한국어', room: 'lab' },
-  SHIFT: { word: 'AI 강의', name: 'SHIFT AI 강의', room: 'shift' },
-  PULSE: { word: '광고', name: 'PULSE 광고', room: 'pulse' },
-  PATH: { word: '유학', name: 'PATH 유학', room: 'path' }
+  LAB: { word: '아카데미', name: 'SYNK 아카데미', room: 'lab' },
+  SHIFT: { word: 'SHIFT', name: 'SYNK SHIFT', room: 'shift' },
+  PULSE: { word: '엔터 마케팅', name: 'SYNK 엔터 마케팅', room: 'pulse' },
+  PATH: { word: '라이프', name: 'SYNK 라이프', room: 'path' }
 };
 // 시안 앱.js의 감쇠 스프링(맑은 유리 soft 220/24, jelly 300/16)을 미리 계산한 곡선. linear()를 못 쓰는 브라우저는 비슷한 곡선으로 움직인다
 const organizationSprings = {
@@ -46,12 +46,12 @@ function organizationLockForm(form) {
   for (const [element] of controls) element.disabled = true;
   return () => { for (const [element, disabled] of controls) if (element.isConnected) element.disabled = disabled; };
 }
-// layout: 사원증 벽(wall) 또는 목록(list). openId: 지금 옆 창에 연 직원
-const organizationView = { userId: null, brand: 'all', query: '', team: 'all', status: 'active', incomplete: false, layout: 'wall', openId: null };
+// layout: 사원증 벽(wall) 또는 목록(list). openId: 지금 옆 창에 연 직원. sheetTab: 옆 창 탭(work/access/workload/handoff)
+const organizationView = { userId: null, brand: 'all', query: '', team: 'all', status: 'active', incomplete: false, layout: 'wall', openId: null, sheetTab: 'work', workload: null, workloadFor: '', workloadLoading: false, workloadError: '', workloadReq: 0, savedHandoff: null, handoffActionBusyIds: new Set() };
 
 function organizationSyncIdentity() {
   if (organizationView.userId !== state.user?.id) {
-    Object.assign(organizationView, { userId: state.user?.id, brand: 'all', query: '', team: 'all', status: 'active', incomplete: false, layout: 'wall', openId: null });
+    Object.assign(organizationView, { userId: state.user?.id, brand: 'all', query: '', team: 'all', status: 'active', incomplete: false, layout: 'wall', openId: null, sheetTab: 'work', workload: null, workloadFor: '', workloadLoading: false, workloadError: '', workloadReq: 0, savedHandoff: null, handoffActionBusyIds: new Set() });
   }
 }
 function organizationDetails(member) {
@@ -78,7 +78,7 @@ function organizationMembers({ ignoreIncomplete = false } = {}) {
       && (organizationView.brand === 'all' || (organizationView.brand === 'unassigned' ? !details.brands.length : details.brands.includes(organizationView.brand)))
       && (organizationView.team === 'all' || (organizationView.team === 'unassigned' ? !member.teamId : member.teamId === organizationView.team))
       && (ignoreIncomplete || !organizationView.incomplete || organizationIncomplete(member))
-      && (!query || organizationFoldSearch([member.name, member.email, organizationTeam(member), details.jobTitle, details.responsibilities, ...details.brands].join(' ')).includes(query));
+      && (!query || organizationFoldSearch([member.name, member.email, organizationTeam(member), details.jobTitle, details.responsibilities, ...details.brands, ...details.brands.map(b => organizationBrandInfo[b]?.name || ''), ...details.brands.map(b => organizationBrandInfo[b]?.word || ''), member.absence?.active ? '부재 대리' : '', member.absence?.backupUserName || member.absence?.backupName || ''].join(' ')).includes(query));
   }).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko'));
 }
 function organizationButton(label, action, attributes = '', css = '') {
@@ -115,9 +115,11 @@ function organizationTag(member) {
     ? shown.map(item => `<span class="org-chip">${escape(item)}</span>`).join('') + (duties.length > shown.length ? `<span class="org-chip org-chip-more">+${duties.length - shown.length}</span>` : '')
     : admin ? `<span class="org-ask" aria-hidden="true">${icon('plus')}맡은 일 적기</span>` : '<span class="org-unset">맡은 일이 비어 있어요</span>';
   const companies = details.brands.length ? details.brands.map(brand => `<span class="org-badge" data-brand="${brand}">${escape(details.brands.length > 1 ? brand : organizationBrandInfo[brand].name)}</span>`).join('') : '<span class="org-unset">소속 없음</span>';
-  return `<li class="org-tag" data-id="${escape(member.id)}" data-co="${lead || 'none'}"${member.active === false ? ' data-off' : ''}${organizationView.openId === member.id ? ' data-picked' : ''}>`
+  const backupLabel = member.absence?.backupUserName || member.absence?.backupName || '';
+  const absence = member.absence?.active ? `<span class="org-absent-badge">부재 중${backupLabel ? ` (대리 ${escape(backupLabel)})` : ''}</span>` : '';
+  return `<li class="org-tag" data-id="${escape(member.id)}" data-co="${lead || 'none'}"${member.active === false ? ' data-off' : ''}${member.absence?.active ? ' data-absent="true"' : ''}${organizationView.openId === member.id ? ' data-picked' : ''}>`
     + `<div class="org-tag-card"><span class="org-tag-win" aria-hidden="true"><span class="org-tag-initial">${escape(organizationInitial(member))}</span></span>${lead ? organizationCharm(lead, 'org-tag-charm') : ''}`
-    + `<div class="org-tag-plate"><div class="org-tag-id"><h3 class="org-tag-name"><span class="org-tag-person">${escape(member.name)}</span>${member.id === state.user.id ? '<span class="org-me">나</span>' : ''}${member.active === false ? '<span class="org-off">이용 멈춤</span>' : ''}</h3><p class="org-tag-role">${role}</p></div>`
+    + `<div class="org-tag-plate"><div class="org-tag-id"><h3 class="org-tag-name"><span class="org-tag-person">${escape(member.name)}</span>${member.id === state.user.id ? '<span class="org-me">나</span>' : ''}${member.active === false ? '<span class="org-off">이용 멈춤</span>' : ''}${absence}</h3><p class="org-tag-role">${role}</p></div>`
     + `<p class="org-tag-duty">${duty}</p><p class="org-tag-co">${companies}</p><p class="org-tag-perm">${escape(roleLabel(member.role))}</p></div></div>`
     + `<button type="button" class="org-tag-open" data-org-action="detail" data-id="${escape(member.id)}" aria-label="${escape(member.name)} ${admin ? '업무 정보' : '자세히'}"></button></li>`;
 }
@@ -325,6 +327,11 @@ function organizationSheetClosed() {
   const layout = organizationOpenLayout, closedId = organizationView.openId;
   organizationOpenLayout = null;
   organizationView.openId = null;
+  organizationView.sheetTab = 'work';
+  organizationView.workload = null;
+  organizationView.workloadFor = '';
+  organizationView.workloadLoading = false;
+  organizationView.workloadError = '';
   organizationNear(null);
   document.documentElement?.style?.removeProperty('--org-squeeze');
   const page = document.querySelector('.organization-page');
@@ -360,17 +367,181 @@ function organizationNear(tag) {
   organizationNearTag?.setAttribute('data-near', '');
   document.querySelector?.('#overlay .org-sheet-backdrop')?.classList.toggle('is-over-tag', Boolean(organizationNearTag));
 }
-function organizationDetail(userId, { conflict = false, draft = null, base = null, pending = null, auth = null, dirty = false, detailsOpen = false, focus = '' } = {}) {
+function organizationLoadWorkload(userId) {
+  if (!userId || !state.user) return;
+  const req = ++organizationView.workloadReq;
+  const auth = companyAuthSnapshot();
+  organizationView.workloadFor = userId;
+  organizationView.workloadLoading = true;
+  organizationView.workloadError = '';
+  organizationView.workload = null;
+  organizationPaintWorkloadSlot(userId);
+  api('/api/members/' + encodeURIComponent(userId) + '/workload').then(data => {
+    if (req !== organizationView.workloadReq) return;
+    if (!companyAuthCurrent(auth) || organizationView.workloadFor !== userId) {
+      organizationView.workloadLoading = false;
+      return;
+    }
+    organizationView.workload = data;
+    organizationView.workloadLoading = false;
+    organizationPaintWorkloadSlot(userId);
+    organizationPaintHandoffSlot(userId);
+  }).catch(error => {
+    if (req !== organizationView.workloadReq) return;
+    organizationView.workloadLoading = false;
+    if (error?.code === 'SESSION_CHANGED' || !companyAuthCurrent(auth) || organizationView.workloadFor !== userId) return;
+    organizationView.workloadError = error.message || '담당 업무 현황을 불러오지 못했어요.';
+    organizationPaintWorkloadSlot(userId);
+  });
+}
+function organizationWorkloadHtml(member) {
+  if (organizationView.workloadLoading && organizationView.workloadFor === member.id) {
+    return '<p class="org-hint" role="status">담당 중인 프로젝트와 상담 일정을 모아 보고 있어요.</p>';
+  }
+  if (organizationView.workloadError && organizationView.workloadFor === member.id) {
+    return `<div class="org-conflict" role="alert">${escape(organizationView.workloadError)}</div><div class="org-inline-actions">${organizationButton('다시 불러오기', 'reload-workload', `data-id="${escape(member.id)}"`, 'small')}</div>`;
+  }
+  const w = organizationView.workloadFor === member.id ? organizationView.workload : null;
+  if (!w) return '<p class="org-hint">성과와 담당 현황을 불러오고 있어요.</p>';
+  const counts = w.counts || {};
+  const items = w.items || {};
+  const projects = Array.isArray(items.projects) ? items.projects : (Array.isArray(w.projects) ? w.projects : []);
+  const pathCases = Array.isArray(items.pathCases) ? items.pathCases : (Array.isArray(w.pathCases) ? w.pathCases : []);
+  const companyWork = Array.isArray(items.companyWork) ? items.companyWork : (Array.isArray(w.companyWork) ? w.companyWork : []);
+  const channels = Array.isArray(items.channels) ? items.channels : (Array.isArray(w.channels) ? w.channels : []);
+  const backupName = w.absence?.backupUserName || w.absence?.backupName || '지정됨';
+  const listBlock = (title, rows, renderRow) => `<section class="org-wl-section"><h4>${escape(title)} <span>${rows.length}건</span></h4>${rows.length ? `<ul class="org-wl-list">${rows.slice(0, 8).map(renderRow).join('')}</ul>` : '<p class="org-hint">배정된 항목이 없어요.</p>'}</section>`;
+  return `<div class="org-workload">
+    <div class="org-wl-stats">
+      <div><small>광고 프로젝트</small><strong>${escape(String(counts.projects || 0))}건</strong></div>
+      <div><small>유학 정착 상담</small><strong>${escape(String(counts.pathCases || 0))}건</strong></div>
+      <div><small>회사 업무 일정</small><strong>${escape(String(counts.companyWork || 0))}건</strong></div>
+      <div><small>관리 SNS 채널</small><strong>${escape(String(counts.channels || 0))}건</strong></div>
+    </div>
+    ${w.absence?.active ? `<div class="org-absent-panel"><strong>현재 부재 중입니다</strong><p>대리 담당자: ${escape(backupName)}${w.absence.returnDate ? ` / 복귀 예정일 ${escape(w.absence.returnDate)}` : ''}${w.absence.reason ? ` / 사유: ${escape(w.absence.reason)}` : ''}</p></div>` : ''}
+    ${listBlock('광고 프로젝트 담당', projects, p => `<li><strong>${escape(p.title)}</strong><span>${escape(p.customerName || '')} ${escape(p.dueDate || '')}</span></li>`)}
+    ${listBlock('유학 정착 상담', pathCases, c => `<li><strong>${escape(c.studentName || c.id || '상담 건')}</strong><span>${escape(c.status || '')}</span></li>`)}
+    ${listBlock('회사 업무 일정', companyWork, item => `<li><strong>${escape(item.title)}</strong><span>${escape(item.company || '')} ${escape(item.date || item.dueDate || '')}</span></li>`)}
+    ${listBlock('관리 SNS 채널', channels, ch => `<li><strong>${escape(ch.name || ch.handle || ch.platform)}</strong><span>${escape(ch.platform || '')}</span></li>`)}
+  </div>`;
+}
+function organizationPaintWorkloadSlot(userId) {
+  const slot = overlay?.querySelector?.('[data-org-workload-slot]');
+  const member = (state.data?.members || []).find(row => row.id === userId);
+  if (slot && member) slot.innerHTML = organizationWorkloadHtml(member);
+}
+function organizationPaintHandoffSlot(userId) {
+  // 부재 인계 탭은 업무량 상세 응답이 오면 사유·건수를 다시 그린다(검수 GC10). 작성 중인 인계 양식은 건드리지 않는다.
+  const slot = overlay?.querySelector?.('[data-org-handoff-slot]');
+  const member = (state.data?.members || []).find(row => row.id === userId);
+  if (!slot || !member || slot.dataset.id !== userId || slot.querySelector?.('[data-org-handoff-form]')) return;
+  // 복귀·해제 요청이 진행 중일 때 상세 응답이 와서 다시 그려도 잠금과 초점을 잃지 않는다(검수 GA3).
+  // 잠금은 렌더 HTML 자체(직원별 handoffActionBusyIds)에 반영하고, 교체 전 초점을 받던 버튼으로 교체 뒤 초점을 되돌린다.
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  const focusedAction = active && slot.contains?.(active) ? active.dataset?.orgAction || '' : '';
+  const errorLine = slot.querySelector?.('[data-org-handoff-error]');
+  const errorText = errorLine && !errorLine.hidden ? errorLine.textContent : '';
+  slot.innerHTML = organizationHandoffHtml(member);
+  if (errorText) {
+    const nextError = slot.querySelector?.('[data-org-handoff-error]');
+    if (nextError) { nextError.textContent = errorText; nextError.hidden = false; }
+  }
+  if (focusedAction) slot.querySelector?.(`[data-org-action="${focusedAction}"]`)?.focus?.({ preventScroll: true });
+}
+// 같은 팀 매니저도 서버(canManageHandoff)와 똑같이 부재 인계를 맡을 수 있다(검수 GC6).
+function organizationCanHandoff(member) {
+  if (!state.user || !member) return false;
+  if (isAdmin()) return true;
+  if (organizationView.workloadFor === member.id && organizationView.workload && typeof organizationView.workload.canHandoff === 'boolean') return organizationView.workload.canHandoff;
+  return state.user.role === 'manager' && Boolean(state.user.teamId) && state.user.teamId === member.teamId && member.role !== 'admin';
+}
+// 목록 응답에는 사유가 없으므로 업무량 상세 응답(workload.absence)을 먼저 읽고, 방금 저장한 사유도 바로 보여 준다(검수 GC10).
+function organizationAbsenceFor(member) {
+  if (!member?.absence?.active) return null;
+  const w = organizationView.workloadFor === member.id ? organizationView.workload : null;
+  const detail = w?.absence?.active && (!member.absence.handoffId || !w.absence.handoffId || w.absence.handoffId === member.absence.handoffId) ? w.absence : null;
+  const saved = organizationView.savedHandoff?.userId === member.id && (!member.absence.handoffId || organizationView.savedHandoff.handoffId === member.absence.handoffId) ? organizationView.savedHandoff : null;
+  const reason = typeof detail?.reason === 'string' ? detail.reason : (typeof saved?.reason === 'string' ? saved.reason : (typeof member.absence.reason === 'string' ? member.absence.reason : null));
+  return { ...member.absence, ...(detail || {}), reason, handoffId: member.absence.handoffId || detail?.handoffId || saved?.handoffId || '' };
+}
+function organizationHandoffHtml(member) {
+  const absence = organizationAbsenceFor(member);
+  if (absence) {
+    const counts = absence.counts || {};
+    const backupName = absence.backupUserName || absence.backupName || '지정됨';
+    const total = (counts.projects || 0) + (counts.pathCases || 0) + (counts.companyWork || 0) + (counts.channels || 0);
+    // 복귀·해제 요청이 이 직원에 대해 진행 중이면 새로 그린 버튼도 잠근 채 그린다(검수 GA3).
+    // 잠금은 직원별로 따로 둔다(검수 R3 GA6·GA8) — 다른 직원의 요청이 이 직원의 잠금을 덮거나 지우지 않게.
+    const busy = organizationView.handoffActionBusyIds.has(member.id) ? ' disabled aria-busy="true"' : '';
+    return `<div class="org-handoff-active">
+      <div class="org-absent-panel">
+        <strong>현재 부재 인계가 적용 중이에요</strong>
+        <dl class="org-handoff-dl">
+          <div><dt>대리 담당자</dt><dd>${escape(backupName)}</dd></div>
+          <div><dt>복귀 예정일</dt><dd>${escape(absence.returnDate || '미정')}</dd></div>
+          <div><dt>부재 사유</dt><dd>${absence.reason === null ? (organizationView.workloadLoading && organizationView.workloadFor === member.id ? '불러오는 중…' : '확인 중') : escape(absence.reason || '없음')}</dd></div>
+          <div><dt>인계한 담당 건수</dt><dd>총 ${total}건 (프로젝트 ${counts.projects || 0} / 상담 ${counts.pathCases || 0} / 일정 ${counts.companyWork || 0} / 채널 ${counts.channels || 0})</dd></div>
+        </dl>
+      </div>
+      <p class="org-hint">${member.active === false
+        ? '이용 중지된 직원이라 담당을 되돌리지 않고 부재 표시만 해제해요. 인계된 업무는 대리 담당자에게 그대로 유지됩니다.'
+        : '복귀 버튼을 누르면 인계했던 프로젝트, 상담, 일정, 채널 담당자가 이 직원으로 한 번에 원복됩니다. 부재 중 권한이 바뀌어 되돌릴 수 없으면 「부재 상태만 해제」로 대리 담당을 유지한 채 부재만 끝낼 수 있어요.'}</p>
+      <p class="org-conflict" role="alert" data-org-handoff-error hidden></p>
+      <div class="org-inline-actions">${member.active === false
+        ? organizationButton('부재 상태만 해제 (담당 유지)', 'handoff-release-only', `data-id="${escape(member.id)}" data-handoff-id="${escape(absence.handoffId || '')}"${busy}`, 'primary')
+        : organizationButton('복귀 완료 및 담당 일괄 원복', 'handoff-restore', `data-id="${escape(member.id)}" data-handoff-id="${escape(absence.handoffId || '')}"${busy}`, 'primary')
+          + organizationButton('부재 상태만 해제 (담당 유지)', 'handoff-release-only', `data-id="${escape(member.id)}" data-handoff-id="${escape(absence.handoffId || '')}"${busy}`, 'small')}</div>
+    </div>`;
+  }
+  // 팀 매니저는 같은 팀 동료에게만 넘길 수 있다(서버와 같은 규칙).
+  const sameTeamOnly = !isAdmin();
+  const backups = (state.data?.members || []).filter(m => m.id !== member.id && m.active !== false && m.role !== 'viewer' && !m.absence?.active && (!sameTeamOnly || m.teamId === state.user?.teamId));
+  return `<form data-org-handoff-form data-id="${escape(member.id)}" class="form-stack org-handoff-form">
+    <div class="form-error" role="alert"></div>
+    <p class="org-hint">휴가나 출장으로 자리를 비울 때 대리 담당자를 고르면 맡고 있던 프로젝트, 상담, 일정, 채널을 한 번에 넘기고 복귀 시 클릭 한 번으로 되돌릴 수 있어요.</p>
+    <label class="field">대리 담당자<select name="backupUserId" required><option value="">대리할 동료 고르기</option>${backups.map(b => `<option value="${escape(b.id)}">${escape(b.name)} (${escape(organizationTeam(b))})</option>`).join('')}</select></label>
+    <label class="field">복귀 예정일<input type="date" name="returnDate"></label>
+    <label class="field">부재 사유<input type="text" name="reason" maxlength="200" placeholder="예: 연차 휴가, 외부 출장"></label>
+    <fieldset class="org-handoff-scopes">
+      <legend>일괄 인계할 범위</legend>
+      <label><input type="checkbox" name="scope" value="projects" checked><span>광고 프로젝트 (담당 및 검토자)</span></label>
+      <label><input type="checkbox" name="scope" value="pathCases" checked><span>유학 정착 상담</span></label>
+      <label><input type="checkbox" name="scope" value="companyWork" checked><span>회사 업무 일정</span></label>
+      <label><input type="checkbox" name="scope" value="channels" checked><span>관리 SNS 채널</span></label>
+    </fieldset>
+    <div class="modal-actions"><button type="submit" class="btn primary"${backups.length ? '' : ' disabled'}>부재 설정 및 담당 일괄 인계</button></div>
+  </form>`;
+}
+function organizationDetail(userId, { conflict = false, draft = null, base = null, pending = null, auth = null, dirty = false, detailsOpen = false, focus = '', tab = '' } = {}) {
   const member = (state.data.members || []).find(row => row.id === userId);
   if (!member) { notify('목록이 바뀌었어요. 새로고침한 뒤 직원을 다시 골라 주세요.'); return; }
   organizationDetailEpoch++;
   const details = organizationDetails(member), editable = isAdmin();
+  const canHandoff = organizationCanHandoff(member);
+  const allowedTabs = editable ? ['work', 'access', 'workload', 'handoff'] : [...(member.id === state.user?.id || state.user?.role === 'manager' ? ['work', 'workload'] : ['work']), ...(canHandoff ? ['handoff'] : [])];
+  const requestedTab = tab || (organizationView.openId === userId ? organizationView.sheetTab : 'work');
+  const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : 'work';
+  organizationView.sheetTab = activeTab;
   const baseState = base || { jobTitle: details.jobTitle, responsibilities: details.responsibilities, revision: details.revision };
   const currentDraft = draft || { jobTitle: details.jobTitle, responsibilities: details.responsibilities };
   const pendingLatest = editable ? pending : null;
   const conflictBox = pendingLatest ? `<div role="status" class="org-conflict org-read-profile" data-org-conflict><strong>다른 관리자가 바꾼 최신 업무 정보가 있어요. 작성 중인 초안을 유지할지 최신 정보로 바꿀지 골라 주세요.</strong><dl class="org-conflict-compare"><div><dt>최신 업무 역할</dt><dd>${escape(pendingLatest.jobTitle || '미입력')}</dd></div><div><dt>최신 맡은 일</dt><dd>${escape(pendingLatest.responsibilities || '미입력')}</dd></div></dl><div class="org-conflict-actions modal-actions">${organizationButton('작성한 초안 유지', 'keep-draft', `data-id="${escape(member.id)}"`, 'small')}${organizationButton('최신 정보로 바꾸기', 'apply-latest', `data-id="${escape(member.id)}"`, 'small')}</div></div>` : '';
-  const accessActions = editable ? `${typeof waMemberModal === 'function' ? button('회사·직무 정하기', 'wa-member', '', 'small', `data-id="${escape(member.id)}"`) : ''}${member.id === state.user.id ? button('내 팀 정하기', 'member-assignment', '', 'small', `data-id="${escape(member.id)}"`) : member.role !== 'admin' ? button('팀·권한 바꾸기', 'member-assignment', '', 'small', `data-id="${escape(member.id)}"`) : ''}${member.id !== state.user.id && member.role !== 'admin' ? `${member.active !== false ? button('비밀번호 재설정 링크', 'member-password-reset', '', 'small quiet', `data-id="${escape(member.id)}"`) : ''}${button(member.active !== false ? '이용 멈추기' : '다시 허용하기', 'member-status', '', 'small quiet', `data-id="${escape(member.id)}"`)}` : ''}` : '';
-  const body = `${!pendingLatest && conflict ? '<p role="status" class="org-conflict">최신 업무 정보를 불러왔어요. 내용을 확인하고 다시 수정해 주세요.</p>' : ''}<div class="org-profile-summary">${typeof waMembershipText === 'function' ? `<span>${escape(waMembershipText(member.workspaceAccess))}</span>` : ''}${member.email ? `<span class="org-email">${escape(member.email)}</span>` : ''}<span>${escape(organizationTeam(member))}</span><span>이용 권한: ${escape(roleLabel(member.role))}</span><span>${member.active === false ? '이용 멈춤' : '이용 중'}</span></div>${editable ? `<form data-org-form data-id="${escape(member.id)}" class="form-stack"><div class="form-error" role="alert"></div>${conflictBox}<div class="org-company-field"><h3>소속 회사</h3><div class="org-badges">${organizationBadges(member)}</div><p class="org-hint">회사와 회사별 직무는 회사·직무 정하기에서 관리해요.</p></div><label class="field">업무 역할<input name="jobTitle" maxlength="80" value="${escape(currentDraft.jobTitle)}" placeholder="예: 한국어 교육, 영상 제작, 고객 운영"></label><label class="field">맡은 일<textarea name="responsibilities" maxlength="600" rows="4" placeholder="담당 업무와 동료가 도움을 요청할 수 있는 일을 적어 주세요">${escape(currentDraft.responsibilities)}</textarea></label><p class="org-hint">업무 역할과 맡은 일만 저장해요. 소속 회사와 이용 권한은 아래에서 관리해요.</p><div class="modal-actions">${organizationButton('최신 정보 다시 읽기', 'reload-detail', `data-id="${escape(member.id)}"`, 'quiet')}<button type="submit" class="btn primary"${pendingLatest ? ' disabled' : ''}>업무 정보 저장</button></div></form>` : `<div class="org-read-profile"><h3>소속 회사</h3><div class="org-badges">${organizationBadges(member)}</div><h3>업무 역할</h3><p>${escape(details.jobTitle || '미입력')}</p><h3>맡은 일</h3><p>${escape(details.responsibilities || '미입력')}</p><p class="org-hint">업무 정보를 바꾸려면 관리자에게 알려 주세요.</p></div>`}${accessActions ? `<details class="org-account-management"${detailsOpen ? ' open' : ''}><summary>소속과 계정 관리</summary><p>팀이나 이용 권한을 바꾸면 직원이 다시 로그인해야 할 수 있어요.</p><div>${accessActions}</div></details>` : ''}`;
+  const accessActions = editable ? `${typeof waMemberModal === 'function' ? button('회사 직무 창으로 열기', 'wa-member', '', 'small quiet', `data-id="${escape(member.id)}"`) : ''}${member.id === state.user.id ? button('내 팀 정하기', 'member-assignment', '', 'small', `data-id="${escape(member.id)}"`) : member.role !== 'admin' ? button('팀과 권한 바꾸기', 'member-assignment', '', 'small', `data-id="${escape(member.id)}"`) : ''}${member.id !== state.user.id && member.role !== 'admin' ? `${member.active !== false ? button('비밀번호 재설정 링크', 'member-password-reset', '', 'small quiet', `data-id="${escape(member.id)}"`) : ''}${button(member.active !== false ? '이용 멈추기' : '다시 허용하기', 'member-status', '', 'small quiet', `data-id="${escape(member.id)}"`)}` : ''}` : '';
+  const tabLabels = { work: '업무 정보', access: '소속 권한', workload: '성과 담당', handoff: member.absence?.active ? '부재 중' : '부재 인계' };
+  const tabBar = allowedTabs.length > 1 ? `<div class="org-sheet-tabs" role="group" aria-label="직원 관리 항목">${allowedTabs.map(key => `<button type="button" class="org-sheet-tab${activeTab === key ? ' is-on' : ''}" aria-pressed="${activeTab === key}" data-org-action="sheet-tab" data-tab="${key}" data-id="${escape(member.id)}">${escape(tabLabels[key])}</button>`).join('')}</div>` : '';
+  const access = member.workspaceAccess || { memberships: [], duties: [], revision: 0 };
+  let tabContent = '';
+  if (activeTab === 'access' && editable) {
+    const stoppedNote = member.active === false ? '<div class="org-conflict">현재 이용 중지된 계정이에요. 배정 내용은 저장되지만 이용을 다시 허용하기 전까지 실제 권한은 열리지 않아요.</div>' : '';
+    tabContent = `${typeof waFields === 'function' ? `<form data-form="wa-member" data-id="${escape(member.id)}" data-revision="${access.revision || 0}" class="form-stack org-access-inline"><div class="form-error" role="alert"></div>${stoppedNote}${waFields(access)}<p class="org-hint">저장하면 이 직원의 다른 기기 로그인은 정리되고 새 권한이 적용돼요.</p><div class="modal-actions"><button type="submit" class="btn primary">소속과 직무 저장</button></div></form>` : ''}${accessActions ? `<div class="org-account-management"><h4>계정과 팀 관리</h4><p>팀이나 이용 상태를 바꾸면 직원이 다시 로그인해야 할 수 있어요.</p><div>${accessActions}</div></div>` : ''}`;
+  } else if (activeTab === 'workload') {
+    tabContent = `<div data-org-workload-slot>${organizationWorkloadHtml(member)}</div>`;
+  } else if (activeTab === 'handoff' && canHandoff) {
+    tabContent = `<div data-org-handoff-slot data-id="${escape(member.id)}">${organizationHandoffHtml(member)}</div>`;
+  } else {
+    tabContent = `${!pendingLatest && conflict ? '<p role="status" class="org-conflict">최신 업무 정보를 불러왔어요. 내용을 확인하고 다시 수정해 주세요.</p>' : ''}${editable ? `<form data-org-form data-id="${escape(member.id)}" class="form-stack"><div class="form-error" role="alert"></div>${conflictBox}<div class="org-company-field"><h3>소속 회사</h3><div class="org-badges">${organizationBadges(member)}</div><p class="org-hint">회사와 직무는 위 소속 권한 탭에서 바로 바꿀 수 있어요.</p></div><label class="field">업무 역할<input name="jobTitle" maxlength="80" value="${escape(currentDraft.jobTitle)}" placeholder="예: 한국어 교육, 영상 제작, 고객 운영"></label><label class="field">맡은 일<textarea name="responsibilities" maxlength="600" rows="4" placeholder="담당 업무와 동료가 도움을 요청할 수 있는 일을 적어 주세요">${escape(currentDraft.responsibilities)}</textarea></label><p class="org-hint">업무 역할과 맡은 일만 저장해요.</p><div class="modal-actions">${organizationButton('최신 정보 다시 읽기', 'reload-detail', `data-id="${escape(member.id)}"`, 'quiet')}<button type="submit" class="btn primary"${pendingLatest ? ' disabled' : ''}>업무 정보 저장</button></div></form>` : `<div class="org-read-profile"><h3>소속 회사</h3><div class="org-badges">${organizationBadges(member)}</div><h3>업무 역할</h3><p>${escape(details.jobTitle || '미입력')}</p><h3>맡은 일</h3><p>${escape(details.responsibilities || '미입력')}</p><p class="org-hint">업무 정보를 바꾸려면 관리자에게 알려 주세요.</p></div>`}${accessActions ? `<details class="org-account-management"${detailsOpen ? ' open' : ''}><summary>소속과 계정 빠른 관리</summary><p>팀이나 이용 권한을 바꾸면 직원이 다시 로그인해야 할 수 있어요.</p><div>${accessActions}</div></details>` : ''}`;
+  }
+  const body = `<div class="org-profile-summary">${typeof waMembershipText === 'function' ? `<span>${escape(waMembershipText(member.workspaceAccess))}</span>` : ''}${member.email ? `<span class="org-email">${escape(member.email)}</span>` : ''}<span>${escape(organizationTeam(member))}</span><span>이용 권한: ${escape(roleLabel(member.role))}</span><span>${member.active === false ? '이용 멈춤' : '이용 중'}</span>${member.absence?.active ? `<span class="org-absent-badge">부재 중 (대리 ${escape(member.absence.backupUserName || member.absence.backupName || '지정됨')})</span>` : ''}</div>${tabBar}${tabContent}`;
   // 사람 화면에서 열면 벽 옆 창이 되고, 머리에 회사 색 얼굴과 이름, 소속 회사와 팀을 적는다. 다른 화면(관리)에서 열면 지금까지의 창 그대로다
   const onPage = Boolean(document.querySelector?.('.organization-page'));
   const reopening = onPage && Boolean(overlay?.querySelector?.('.org-sheet'));
@@ -391,16 +562,51 @@ function organizationDetail(userId, { conflict = false, draft = null, base = nul
     // 사원증의 「맡은 일 적기」를 눌러 열었으면 맡은 일 칸에 바로 쓴다(공통 창은 첫 칸에 초점을 준 뒤다)
     if (focus === 'responsibilities' && typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (form.isConnected) form.elements.namedItem('responsibilities')?.focus(); });
   }
+  const extraForm = overlay?.querySelector?.('[data-form="wa-member"], [data-org-handoff-form]');
+  if (extraForm) extraForm._orgInitialSnapshot = organizationFormSnapshot(extraForm);
+  if ((activeTab === 'workload' || (activeTab === 'handoff' && member.absence?.active)) && (organizationView.workloadFor !== userId || (!organizationView.workload && !organizationView.workloadLoading))) {
+    organizationLoadWorkload(userId);
+  }
+  if (tab && typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      const escTab = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(activeTab) : activeTab;
+      const tabBtn = overlay?.querySelector?.(`[data-org-action="sheet-tab"][data-tab="${escTab}"]`);
+      if (tabBtn && tabBtn.isConnected) tabBtn.focus({ preventScroll: true });
+    });
+  }
+}
+
+function organizationFormSnapshot(form) {
+  if (!form || typeof FormData !== 'function') return '';
+  const entries = [];
+  for (const [k, v] of new FormData(form).entries()) entries.push(`${k}=${String(v)}`);
+  return entries.sort().join('\0');
+}
+
+function organizationHasUnsavedSheet() {
+  const workForm = overlay?.querySelector?.('[data-org-form]');
+  if (workForm && (!organizationSameDraft(organizationReadDraft(workForm), workForm._organizationBase || {}) || workForm._organizationPending)) {
+    return true;
+  }
+  const extraForm = overlay?.querySelector?.('[data-form="wa-member"], [data-org-handoff-form]');
+  if (extraForm && typeof extraForm._orgInitialSnapshot === 'string') {
+    return organizationFormSnapshot(extraForm) !== extraForm._orgInitialSnapshot;
+  }
+  return false;
 }
 
 document.addEventListener('input', event => {
   if (event.target.matches('[data-org-filter="query"]')) { organizationView.query = event.target.value; organizationRefreshResults(); }
   const form = event.target.closest?.('[data-org-form]');
   if (form) form._organizationDirty = true;
+  const extraForm = event.target.closest?.('[data-form="wa-member"], [data-org-handoff-form]');
+  if (extraForm) extraForm._orgTabDirty = true;
 });
 document.addEventListener('change', event => {
   const filter = event.target.dataset.orgFilter;
   if (['team', 'status'].includes(filter)) { organizationView[filter] = event.target.value; organizationRefreshResults(); }
+  const extraForm = event.target.closest?.('[data-form="wa-member"], [data-org-handoff-form]');
+  if (extraForm) extraForm._orgTabDirty = true;
 });
 document.addEventListener('click', async event => {
   const target = event.target.closest('[data-org-action]');
@@ -418,6 +624,63 @@ document.addEventListener('click', async event => {
       }
     }
     else if (action === 'reset') { Object.assign(organizationView, { brand: 'all', query: '', team: 'all', status: 'all', incomplete: false }); render(); }
+    else if (action === 'sheet-tab') {
+      if (target.dataset.tab === organizationView.sheetTab && target.dataset.id === organizationView.openId) return;
+      if (organizationHasUnsavedSheet()) {
+        notify('작성 중인 변경 사항이 있어요. 먼저 저장하거나 창을 닫은 뒤 탭을 옮겨 주세요.');
+        return;
+      }
+      organizationDetail(target.dataset.id, { tab: target.dataset.tab });
+    }
+    else if (action === 'reload-workload') {
+      organizationLoadWorkload(target.dataset.id);
+    }
+    else if (action === 'handoff-restore' || action === 'handoff-release-only') {
+      const id = target.dataset.id, auth = companyAuthSnapshot(), epoch = organizationDetailEpoch, modalReq = state.modalRequest;
+      const releaseOnly = action === 'handoff-release-only';
+      // 화면에 보이던 인계 ID를 그대로 보내, 그사이 바뀐 인계를 서버가 409로 거절하게 한다(검수 GC1).
+      const handoffId = target.dataset.handoffId || (state.data?.members || []).find(row => row.id === id)?.absence?.handoffId || '';
+      if (organizationView.handoffActionBusyIds.has(id)) return;
+      const actions = [...(target.closest('.org-inline-actions')?.querySelectorAll?.('button') || [target])];
+      const errorLine = target.closest('.org-handoff-active')?.querySelector?.('[data-org-handoff-error]');
+      organizationView.handoffActionBusyIds.add(id);
+      for (const button of actions) { button.disabled = true; button.setAttribute?.('aria-busy', 'true'); }
+      if (errorLine) { errorLine.hidden = true; errorLine.textContent = ''; }
+      let result;
+      try {
+        result = await api(`/api/members/${encodeURIComponent(id)}/handoff/restore`, { ...(handoffId ? { handoffId } : {}), ...(releaseOnly ? { releaseAbsenceOnly: true } : {}) });
+      } catch (error) {
+        organizationView.handoffActionBusyIds.delete(id);
+        // 요청 중 상세 응답으로 칸이 다시 그려졌으면 지금 화면의 버튼·안내 줄을 다룬다(검수 GA3).
+        const slot = overlay?.querySelector?.('[data-org-handoff-slot]');
+        const liveSlot = slot && slot.dataset?.id === id ? slot : null;
+        const liveActions = actions.some(button => button.isConnected) ? actions : [...(liveSlot?.querySelectorAll?.('.org-inline-actions button') || [])];
+        // 잠금을 풀 때 aria-busy도 함께 지워 보조기기가 계속 '처리 중'으로 읽지 않게 한다(검수 R3 GA10).
+        for (const button of liveActions) if (button.isConnected) { button.disabled = false; button.removeAttribute?.('aria-busy'); }
+        const liveError = errorLine?.isConnected ? errorLine : liveSlot?.querySelector?.('[data-org-handoff-error]');
+        if (error?.code !== 'SESSION_CHANGED' && companyAuthCurrent(auth) && liveError?.isConnected) {
+          liveError.textContent = error.code === 'TARGET_INELIGIBLE' ? `${error.message} 아래 「부재 상태만 해제」를 누르면 대리 담당은 그대로 두고 부재만 끝내요.` : error.message;
+          liveError.hidden = false;
+        }
+        throw error;
+      }
+      // 성공 뒤 새 목록을 받을 때까지 잠금을 유지해, 그사이 도착한 상세 응답이 이미 끝난 인계 버튼을 다시 풀어 그리지 않게 한다(검수 GA3).
+      try {
+        if (!companyAuthCurrent(auth)) return;
+        organizationView.savedHandoff = null;
+        organizationView.workload = null;
+        organizationView.workloadFor = '';
+        await loadState();
+      } finally {
+        organizationView.handoffActionBusyIds.delete(id);
+      }
+      if (!companyAuthCurrent(auth)) return;
+      if (epoch === organizationDetailEpoch && modalReq === state.modalRequest && overlay?.children?.length) {
+        organizationDetail(id, { tab: 'handoff' });
+      }
+      const restoredCount = Number(result.restoredTotal ?? 0);
+      notify(result.releasedOnly ? '담당은 대리인에게 유지한 채 부재 상태만 해제했어요.' : `복귀 처리를 마치고 담당 ${restoredCount}건을 원래대로 되돌렸어요.`);
+    }
     else if (action === 'detail') {
       const tag = target.closest('.org-tag'), ask = tag?.querySelector('.org-ask')?.getBoundingClientRect();
       organizationPress(tag);
@@ -502,6 +765,44 @@ document.addEventListener('click', async event => {
   finally { if (target.isConnected) target.disabled = false; }
 });
 document.addEventListener('submit', async event => {
+  const handoffForm = event.target.closest('[data-org-handoff-form]');
+  if (handoffForm) {
+    event.preventDefault();
+    const submit = handoffForm.querySelector('[type="submit"]'), errorBox = handoffForm.querySelector('.form-error');
+    if (submit?.disabled) return;
+    const auth = companyAuthSnapshot(), id = handoffForm.dataset.id, epoch = organizationDetailEpoch, modalReq = state.modalRequest;
+    const fd = new FormData(handoffForm);
+    const backupUserId = String(fd.get('backupUserId') || '').trim();
+    const returnDate = String(fd.get('returnDate') || '').trim();
+    const reason = String(fd.get('reason') || '').trim();
+    const scopes = fd.getAll('scope').map(String);
+    if (!backupUserId) { if (errorBox) errorBox.textContent = '대리 담당자를 먼저 골라 주세요.'; return; }
+    if (!scopes.length) { if (errorBox) errorBox.textContent = '인계할 범위를 하나 이상 골라 주세요.'; return; }
+    const unlock = organizationLockForm(handoffForm);
+    if (errorBox) errorBox.textContent = '';
+    try {
+      const res = await api(`/api/members/${encodeURIComponent(id)}/handoff`, { toUserId: backupUserId, returnDate, reason, scopes });
+      if (!companyAuthCurrent(auth)) return;
+      organizationView.savedHandoff = { userId: id, handoffId: res.handoff?.id || '', reason: typeof res.handoff?.reason === 'string' ? res.handoff.reason : reason };
+      organizationView.workload = null;
+      organizationView.workloadFor = '';
+      await loadState();
+      if (!companyAuthCurrent(auth)) return;
+      handoffForm._orgTabDirty = false;
+      if (epoch === organizationDetailEpoch && modalReq === state.modalRequest && overlay?.children?.length) {
+        organizationDetail(id, { tab: 'handoff' });
+      }
+      const movedCount = Number(res.movedTotal ?? res.handoff?.movedTotal ?? 0);
+      const warnSuffix = Array.isArray(res.warnings) && res.warnings.length ? ' ' + res.warnings.join(' ') : '';
+      notify(`부재 설정과 함께 담당 ${movedCount}건을 대리 담당자에게 넘겼어요.${warnSuffix}`);
+    } catch (error) {
+      if (error?.code !== 'SESSION_CHANGED' && companyAuthCurrent(auth)) {
+        if (errorBox?.isConnected) errorBox.textContent = error.message;
+        else notify(error.message);
+      }
+    } finally { unlock(); }
+    return;
+  }
   const form = event.target.closest('[data-org-form]');
   if (!form) return;
   event.preventDefault();

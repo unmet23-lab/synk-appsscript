@@ -5,7 +5,7 @@
  *   절({ ledger, accounts, now, days, 편형식 }) → 마크다운 줄 배열
  *     ledger: docs/_ops/게시성과.jsonl의 줄(kind 「판정」만 쓴다 — 게시물 · 시점마다 가장 늦게 적힌 줄)
  *     accounts: sns-계정.json accounts(계정 키 → 원장 값). LAB이고 dailyFormats가 있는 계정만 줄이 된다.
- *     편형식: (판정 줄) → 그 판 편의 형식 글자 | null(편을 못 찾음) — tools/게시성과.js가 편 색인으로 준다(형식Of(준비.json)).
+ *     편형식: (판정 줄) → 그 판 편의 형식 글자 | null(편을 못 찾음) — tools/게시성과.js가 편 색인으로 준다(형식Of(준비.json, 폴더 이름)).
  *       없으면 형식을 알 길이 없어 칸은 시각으로만 나눈다.
  *
  * 칸은 계정의 현지 시각 칸(dailyTimes)으로 나눈다: 게시 시각이 든 칸 — 자정을 넘긴 새벽 판은 앞 날 마지막 칸이고, 그날 안 열린 칸
@@ -19,11 +19,17 @@
  * 요약은 07시 제작이 읽는 글이라 표에는 숫자가 있는 계정만 두고, 숫자가 없는 계정은 까닭마다 한 줄로 모은다.
  */
 const T = require('./계정시간.js');
-const { FORMATS } = require('./돌림.js');
+const { 편형식판정 } = require('./LAB이야기관문.js');
 
-// 편 형식 — 준비.json 「돌림」.형식이 이야기 · 노래 · 퀴즈면 그것, 아니면(「돌림」이 없거나 형식이 틀림 — 돌림표도 원본으로 안 센다) 줄 편.
+// 편 형식(12-07 v2 확인 검수 GB1 · GB7 · CB4 · GD1) — LAB 이야기 관문의 편형식판정 하나를 함께 쓴다(올리기전검사와 같은 셈):
+// 준비.json 「형식」 · 「포맷」 · 「돌림」.형식 가운데 아는 칸 형식(이야기 · 노래 · 퀴즈 · 손글씨이름 · 오팔린실사)이 먼저 — 「포맷: 현지어인사」 같은
+// 세부 포맷은 건너뛰고, 「형식: 이야기」는 폴더 이름에 노래가 있어도 이야기다. 적힌 형식이 없을 때만 폴더 이름(name)으로 짐작하고,
+// 그래도 모르면(또는 「한줄」) 줄 편.
 const LINE_PIECE = '줄 편';
-const 형식Of = (prep) => (prep && prep.돌림 && FORMATS.includes(prep.돌림.형식) ? prep.돌림.형식 : LINE_PIECE);
+const 형식Of = (prep, name = '') => {
+  const f = 편형식판정(name, prep && typeof prep === 'object' ? prep : {});
+  return f && f !== '한줄' ? f : LINE_PIECE;
+};
 // 성과 표의 칸 셈 — 자정을 넘긴 판은 앞 날 칸, 그날 안 열린 칸은 빼고(T.slotAt)
 const SLOT_OPTS = Object.freeze({ 돌아서: true, 열린칸만: true });
 
@@ -61,7 +67,8 @@ function 줄들({ ledger = [], accounts = {}, now = Date.now(), days = 21, 편�
     const base = { key, country: a.countryCode || (a.audience === 'global' ? '전 세계' : '—'), platform: a.platform, language: a.language || '—',
       seed: Boolean(a.rotationSeed), open: !T.notStarted(a),
       state: STATE[a.metricsState] || '—', route: a.metricsState === 'missing' && a.metricsRoute === 'server' ? '서버 연결 전' : ROUTE[a.metricsRoute] || a.metricsRoute || '—' };
-    for (const slot of T.allSlots(a)) {
+    // 옛 시간표 칸(dailyHistory — 몽골 12-07 앞 울란바토르 12:00)도 줄로 둔다 — 지난 판이 지금 칸으로 옮겨 세어지지 않게(12-07 GA1)
+    for (const slot of T.everySlots(a)) {
       const inSlot = mine.filter((x) => x.time === slot.time);
       const formats = [...new Set(inSlot.map((x) => x.format))];
       for (const format of formats.length ? formats : [null]) {

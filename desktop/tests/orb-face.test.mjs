@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createOrbFaceController, faceSentence, ORB_RETURNING_KEY, SOLIO_TODO_KEY, sanitizeInviteFeedback, unconfiguredReason, workspaceLead } from '../renderer/orb-face.mjs';
-import { ROOM_TIMING } from '../renderer/orb-rooms.mjs';
+import { ROOM_TIMING, UNIFIED_BK_TIMEOUT_MS, UNIFIED_SAY } from '../renderer/orb-rooms.mjs';
 import { officeState, officeReduce } from '../renderer/office-model.mjs';
 
 const ACCOUNT = '20000000-0000-4000-8000-000000000002';
@@ -98,41 +98,28 @@ test('솔리오에서 로그인한 회원이 견적 비서 단추를 눌러야 �
   assert.equal(opened,1);
 });
 
-test('펼침 끝의 PATH는 별 없이 한 줄이고, 고르면 구는 그대로 두고 브라우저로 PATH 앱을 연다', async t => {
+test('솔리오 PC 앱 펼침 메뉴에는 PATH가 노출되지 않고 일반 고객은 SOLIO만 본다(2026-12-08 A1)', async t => {
   const calls = [];
-  let answer = { ok: true };
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { onOpenPath: async () => { calls.push('path'); return answer; } } });
+  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { onOpenPath: async () => { calls.push('path'); return { ok: true }; } } });
   await settle();
   h.face.setState(signedIn());
   await settle();
   h.face.handle('open-switch');
   await settle();
   const fan = h.view.last().fan;
-  assert.deepEqual(fan.names.map(n => n.space), ['solio', 'path']);
-  assert.deepEqual(fan.names.at(-1), { space: 'path', label: 'PATH', desc: '한국 유학 준비 · 브라우저로 엽니다', current: false });
+  assert.deepEqual(fan.names.map(n => n.space), ['solio']);
   assert.ok(!h.view.last().places.includes('path'), 'PATH is not a star on the orb');
   h.face.handle('go', 'path');
   await settle();
-  assert.deepEqual(calls, ['path']);
+  assert.deepEqual(calls, [], 'go(path) does not open external PATH from the Solio space menu');
   assert.equal(h.view.last().space, 'solio', 'the orb stays in Solio');
-  assert.equal(h.view.last().fan.open, false);
-  answer = { ok: false, code: 'PUBLIC_APP_OPEN_FAILED' };
-  h.face.handle('open-switch');
-  await settle();
-  h.face.handle('go', 'path');
-  await settle();
-  assert.equal(h.view.last().fan.open, true);
-  assert.match(h.view.last().fan.error, /PATH를 브라우저로 열지 못했습니다/);
 });
 
-test('PATH는 여는 길이 없으면 펼침에 서지 않는다', async t => {
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }) });
-  await settle();
-  h.face.setState(signedIn());
-  await settle();
+test('WORKSPACE와 PULSE가 배정된 계정에서도 펼침 메뉴에 PATH는 서지 않는다(2026-12-08 A1)', async t => {
+  const { h } = await enteredWithBoth(t, { onOpenPath: async () => ({ ok: true }) });
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.names.map(n => n.space), ['solio']);
+  assert.deepEqual(h.view.last().fan.names.map(n => n.space), ['solio', 'workspace', 'pulse']);
 });
 
 test('PULSE 초대 손님의 펼침에는 여는 길이 있어도 PATH가 서지 않는다(PC 0.5.14 카본 A1 · Fable F2)', async t => {
@@ -145,60 +132,6 @@ test('PULSE 초대 손님의 펼침에는 여는 길이 있어도 PATH가 서지
   assert.equal(h.view.last().space, 'pulse');
   h.face.handle('open-switch'); await settle();
   assert.deepEqual(h.view.last().fan.names.map(n => n.space), ['pulse']);
-});
-
-test('PATH 열기 실패가 늦게 오면, 그사이 연 설정 방은 그대로 두고 펼침을 열지 않는다(PC 0.5.14 Fable F3)', async t => {
-  let fail;
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { onOpenPath: () => new Promise(resolve => { fail = () => resolve({ ok: false, code: 'PUBLIC_APP_OPEN_FAILED' }); }) } });
-  await settle();
-  h.face.setState(signedIn());
-  await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'path'); await settle();
-  assert.equal(h.view.last().fan.open, false);
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('foot', 'settings'); await settle();
-  const before = h.view.last();
-  assert.equal(before.fan.open, false);
-  fail(); await settle();
-  const after = h.view.last();
-  assert.equal(after.fan.open, false, 'the fan does not open over the settings room');
-  assert.equal(after.fan.error || '', '');
-  assert.ok(before.rooms?.settings, 'the settings room is open');
-  assert.ok(after.rooms?.settings, 'the settings room stays open');
-});
-
-test('PATH 열기 실패가 늦게 오면, 그사이 옮긴 공간에서는 말하지 않는다(PC 0.5.14 검수 pc-path-followups Fable F1)', async t => {
-  let fail;
-  const { h } = await enteredWithBoth(t, { onOpenPath: () => new Promise(resolve => { fail = () => resolve({ ok: false }); }) });
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'path'); await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'workspace'); await settle();
-  assert.equal(h.view.last().space, 'workspace');
-  fail(); await settle();
-  const last = h.view.last();
-  assert.equal(last.space, 'workspace', 'Workspace stays');
-  assert.equal(last.fan.open, false, 'the fan does not open over Workspace');
-  assert.doesNotMatch(last.fan.error || '', /PATH/);
-});
-
-test('PATH 열기 실패가 늦게 오면, 다른 일이 도는 동안에는 말하지 않는다(PC 0.5.14 검수 pc-path-followups Fable F1)', async t => {
-  let fail;
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: {
-    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing', destinations: [], assignmentCheck: { status: 'unavailable' } }),
-    onRecheckSpaces: () => new Promise(() => {}),
-    onOpenPath: () => new Promise(resolve => { fail = () => resolve({ ok: false }); }),
-  } });
-  await settle(); h.face.setState(signedIn()); await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'path'); await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('foot', 'recheck-spaces'); await settle();
-  fail(); await settle();
-  const last = h.view.last();
-  assert.doesNotMatch(last.fan.error || '', /PATH/, 'the fan does not say it while the recheck runs');
-  assert.doesNotMatch(JSON.stringify(last.room || {}), /PATH를 브라우저로/, 'the room error line does not say it either');
 });
 
 test('an existing account goes from the first orb to Solio with no text and no ask scene', async t => {
@@ -2141,7 +2074,7 @@ test('a guest cannot open 내 계정', async t => {
 });
 
 /* ── 셋째 묶음: 설정 방(설계 6절)과 구독 줄의 팁(설계 검토 D7) ── */
-function settingsFaceHarness(t, { rows = [roomRow('c', 'claude', { passCount: 1, passUntil: Date.now() + 2 * 864e5 })], options = {}, env = {} } = {}) {
+function settingsFaceHarness(t, { rows = [roomRow('c', 'claude', { passCount: 1, passUntil: Date.now() + 2 * 864e5 })], options = {}, env = {}, updates = {} } = {}) {
   let snap = { ok: true, seq: 1, rows, check: { at: Date.now() - 60e3 }, usage: { accounts: {} }, settings: {}, tools: {}, login: null };
   const saved = [], pcalls = [];
   const subscriptions = {
@@ -2156,7 +2089,7 @@ function settingsFaceHarness(t, { rows = [roomRow('c', 'claude', { passCount: 1,
     desktop: { get: note('desktop.get', { ok: true, preferences: { closeToTray: true, launchAtLogin: false, startHidden: false, globalShortcut: '', zoomFactor: 1 }, capabilities: { launchAtLogin: true, globalShortcut: true, tray: true } }), update: note('desktop.update', { ok: true }), onChange: () => () => pcalls.push(['desktop.off']) },
     drafts: { status: note('drafts.status', { ok: true, available: true, enabled: false }), set: note('drafts.set', { ok: true, available: true, enabled: true }), onChange: () => () => pcalls.push(['drafts.off']) },
     notices: { get: () => ({ ...notices }), set: patch => { pcalls.push(['notices.set', patch]); notices = { ...notices, ...patch }; return { ...notices }; } },
-    updates: { status: note('updates.status', { state: 'current', currentVersion: '0.4.97' }), check: note('updates.check', { state: 'checking' }), download: note('updates.download', {}), install: note('updates.install', {}), confirmInstall: note('confirmInstall', true), onChange: () => () => pcalls.push(['updates.off']) },
+    updates: { status: note('updates.status', { state: 'current', currentVersion: '0.4.97' }), check: note('updates.check', { state: 'checking' }), download: note('updates.download', {}), install: note('updates.install', {}), confirmInstall: note('confirmInstall', true), onChange: () => () => pcalls.push(['updates.off']), ...updates },
     environment: () => ({ platform: 'win32', version: '0.4.97', mode: 'development' }),
     copyDiagnostics: note('copyDiagnostics', true),
   };
@@ -3081,18 +3014,18 @@ async function todoHarness(t, tasks, { storage = memoryStorage() } = {}) {
   await settle();
   h.face.setState(signedIn());
   await settle(20);
-  // 2026-12-06 2축: 첫 화면은 원클릭 콕핏이고 이 카드는 사무실의 「일감 확인」이다. 머리의 「사무실」을 누르면 처음에 여기로 온다
-  h.face.handle('seg', 'office');
+  // 2026-12-07 점검실 | 사무실: 첫 화면은 점검실 원클릭이고 이 카드는 사무실의 「일감 확인」 하위 탭이다. 그 탭을 누르면 여기로 온다
+  h.face.handle('subnav', 'todo');
   await settle();
   return { h, office, copied, todo: () => h.view.last().room?.todo };
 }
 
-test('한 번에 처리: the card stands as soon as the head 사무실 tab opens 일감 확인 (2축 12-06, GPT 2차 검수 GB11), finishing each in place moves on and lands in 오늘 끝낸 일, until 오늘 손이 갈 일은 다 끝냈습니다', async t => {
+test('한 번에 처리: the card stands as soon as the 일감 확인 sub tab opens (2축 12-07 점검실 | 사무실, GPT 2차 검수 GB11), finishing each in place moves on and lands in 오늘 끝낸 일, until 오늘 손이 갈 일은 다 끝냈습니다', async t => {
   let tasks = [todoPaused(), todoDraft(), todoTask({ id: 'q4', status: 'running' })];
   const { h, office, copied, todo } = await todoHarness(t, () => tasks);
-  // 머리의 「사무실」을 누르면 일감 확인의 1순위 카드가 바로 선다(2026-12-06 2축: 첫 화면은 원클릭 콕핏이고 카드는 사무실의 일감 확인이다)
+  // 사무실의 「일감 확인」 하위 탭을 누르면 1순위 카드가 바로 선다(2026-12-07: 첫 화면은 점검실 원클릭이고 카드는 사무실의 일감 확인이다)
   assert.deepEqual(pickOf(todo(), ['count', 'label', 'ai', 'open']), { count: 2, label: '1순위부터 처리', ai: 'AI 직원 하나가 일하고 있습니다.', open: true });
-  assert.equal(h.view.last().focus, 'here', '사무실을 열자마자 카드의 꽉 찬 단추에 초점을 두지 않는다(Enter 한 번에 일이 나가지 않게)');
+  assert.equal(h.view.last().focus, 'here', '일감 확인을 열자마자 카드의 꽉 찬 단추에 초점을 두지 않는다(Enter 한 번에 일이 나가지 않게)');
   const flash0 = todo().flash;
   // 고객이 26시간 기다린 초안이 먼저다. 받는 사람과 첨부를 누르기 전에 한 줄로 보이고, 「보냈어요」는 메일 창을 연 뒤에만 선다
   let c = todo().card;
@@ -3158,7 +3091,7 @@ test('한 번에 처리: 메일에 넣어 열기 falls back to copying when the 
   assert.equal(todo().card.key, 'quote:q1', '열지 못한 답장은 끝낸 것이 아니다');
 });
 
-test('첫 화면 (12-02, 2축 12-06 최종): the 「SOLIO ⌄」 fan lists 원클릭 · 사무실 · 구독, every member gets both tabs, and 사무실 opens 일감 확인 · 사업계획서 for all', async t => {
+test('첫 화면 (12-02, 2축 12-07 점검실 | 사무실): the 「SOLIO ⌄」 fan lists 점검실 · 사무실, every member gets both tabs, and 사무실 opens 사무실 원클릭 with 일감 확인 · 사업계획서 for all', async t => {
   // 사무실 방(AI 직원)을 볼 수 없는 회원도 2축이다. 일감 확인과 사업계획서는 모든 회원이 쓴다(2026-12-06 유호님 최종 「원클릭 | 사무실」)
   const plain = harness(t);
   await settle();
@@ -3167,23 +3100,29 @@ test('첫 화면 (12-02, 2축 12-06 최종): the 「SOLIO ⌄」 fan lists 원�
   plain.face.handle('open-switch');
   await settle();
   let s = plain.view.last();
-  // 구독은 사무실 하위 탭이 아니어서 펼침 끝에 선다(GPT 검수 GA4)
-  assert.deepEqual(s.fan.rooms.map(r => [r.key, r.label, r.current]), [['oneclick', '원클릭', true], ['office', '사무실', false], ['subs', '구독', false]]);
-  assert.deepEqual([s.room.seg.tabs, s.room.seg.on, s.room.prog, s.room.todo.open], [['oneclick', 'office'], 'oneclick', 'oneclick', false], '들어오면 원클릭 콕핏이 첫 화면이다');
-  assert.deepEqual(s.room.officeSubnav.items.map(i => [i.key, i.label]), [['todo', '일감 확인'], ['bizplan', '사업계획서']]);
-  assert.equal(s.room.officeSubnav.on, null, '원클릭에서는 하위 탭 줄이 서지 않는다');
+  // 구독과 정산은 점검실의 하위 탭이라 펼침에 따로 서지 않는다(2026-12-07)
+  assert.deepEqual(s.fan.rooms.map(r => [r.key, r.label, r.current]), [['oneclick', '점검실', true], ['office', '사무실', false], ['custom', '커스텀', false]]);
+  assert.deepEqual([s.room.seg.tabs, s.room.seg.on, s.room.prog, s.room.todo.open], [['oneclick', 'office', 'custom'], 'oneclick', 'oneclick', false], '들어오면 점검실 원클릭이 첫 화면이다');
+  assert.deepEqual(s.room.officeSubnav.items.map(i => [i.key, i.label]), [['office-oneclick', '사무실 원클릭'], ['todo', '일감 확인'], ['bizplan', '사업계획서']]);
+  assert.equal(s.room.officeSubnav.on, null, '점검실에서는 사무실 하위 탭 줄이 서지 않는다');
+  assert.deepEqual([s.room.subnav?.axis, s.room.subnav?.on], ['oneclick', 'oneclick'], '점검실 하위 탭 줄이 선다');
   assert.ok(s.room.cockpit?.visible, '콕핏 장면이 선다');
   assert.equal(plain.face.handle('room-go', 'subs'), true);
   await settle();
   s = plain.view.last();
-  assert.deepEqual([s.room.prog, s.room.todo.open, s.fan.open, s.room.seg.on], ['subs', false, false, 'oneclick'], '구독 방은 예전 방 이름(room-go)으로 그대로 열리고, 콕핏 03 줄의 방이라 원클릭 축이다');
-  assert.deepEqual(s.fan.rooms.filter(r => r.current).map(r => r.key), ['subs'], '구독에서는 펼침의 「구독」이 지금 자리다(GPT 검수 GA4)');
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.fan.open, s.room.seg.on, s.room.subnav.on], ['subs', false, false, 'oneclick', 'subs'], '구독과 정산은 예전 방 이름(room-go)으로 그대로 열리고 점검실 축이다');
+  assert.deepEqual(s.fan.rooms.filter(r => r.current).map(r => r.key), ['oneclick'], '구독과 정산에서는 펼침의 「점검실」이 지금 자리다');
   assert.equal(plain.face.handle('room-go', 'oneclick'), true, '원클릭 콕핏');
   await settle();
   s = plain.view.last();
   assert.deepEqual([s.room.prog, s.room.todo.open, s.room.seg.on], ['oneclick', false, 'oneclick']);
   assert.deepEqual(s.room.oneclick.groups.flatMap(g => g.items.map(i => i.key)), ['bizplan'], '팔레트의 원클릭 도구: 사무실 · 백업 · 진단 다리가 없는 회원은 사업계획서 심사만 연다');
-  assert.equal(plain.face.handle('seg', 'office'), true, '사무실은 처음에 일감 확인으로 간다');
+  assert.equal(plain.face.handle('seg', 'office'), true, '사무실은 처음에 사무실 원클릭으로 간다');
+  await settle();
+  s = plain.view.last();
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.seg.on, s.room.officeSubnav.on], ['office-oneclick', false, 'office', 'office-oneclick']);
+  assert.ok(s.room.officeCockpit?.visible, '사무실 원클릭 장면이 선다');
+  assert.equal(plain.face.handle('room-go', 'todo'), true);
   await settle();
   s = plain.view.last();
   assert.deepEqual([s.room.todo.open, s.room.seg.on, s.room.officeSubnav.on], [true, 'office', 'todo'], '일감 확인이 열려도 사무실 축과 하위 탭이 그대로다');
@@ -3210,11 +3149,11 @@ test('첫 화면 (12-02, 2축 12-06 최종): the 「SOLIO ⌄」 fan lists 원�
   h.face.setState(signedIn());
   await settle(20);
   s = h.view.last();
-  assert.deepEqual([s.room.seg.tabs, s.room.seg.on], [['oneclick', 'office'], 'oneclick']);
-  assert.deepEqual(s.room.officeSubnav.items.map(i => i.key), ['todo', 'bizplan', 'office']);
+  assert.deepEqual([s.room.seg.tabs, s.room.seg.on], [['oneclick', 'office', 'custom'], 'oneclick']);
+  assert.deepEqual(s.room.officeSubnav.items.map(i => i.key), ['office-oneclick', 'todo', 'office', 'bizplan']);
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(r => r.key), ['oneclick', 'office', 'subs'], '펼침도 2축과 구독이다(커뮤니티 길이 없는 앱)');
+  assert.deepEqual(h.view.last().fan.rooms.map(r => r.key), ['oneclick', 'office', 'custom'], '펼침도 3축이다(커뮤니티 길이 없는 앱, 구독과 정산은 점검실의 하위 탭이다)');
   h.face.handle('close-switch');
   await settle();
   assert.equal(h.face.handle('room-go', 'office'), true);
@@ -3332,7 +3271,7 @@ test('한 번에 처리 (12-02): 사업계획서 lines from the one-click plan j
   await settle();
   h.face.setState(signedIn());
   await settle(20);
-  h.face.handle('seg', 'office'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
+  h.face.handle('subnav', 'todo'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
   await settle();
   const todo = () => h.view.last().room?.todo;
   assert.equal(todo().count, 3, '맡긴 일 하나에 사업계획서의 사람이 정할 곳 둘이 더해진다');
@@ -3383,7 +3322,7 @@ test('한 번에 처리 (12-02): a plan board that cannot be read says so with t
   await settle();
   h.face.setState(signedIn());
   await settle(20);
-  h.face.handle('seg', 'office'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
+  h.face.handle('subnav', 'todo'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
   await settle();
   const todo = () => h.view.last().room?.todo;
   assert.deepEqual(pickOf(todo().card, ['key', 'say']), { key: 'end:failed', say: '사업계획서 일을 불러오지 못했습니다.' });
@@ -3399,7 +3338,7 @@ test('한 번에 처리 (12-02): a plan board that cannot be read says so with t
   await settle();
   g.face.setState(signedIn());
   await settle(20);
-  g.face.handle('seg', 'office');
+  g.face.handle('subnav', 'todo');
   await settle();
   assert.deepEqual(pickOf(g.view.last().room.todo.card, ['key', 'clear']), { key: 'end', clear: true });
 });
@@ -3578,7 +3517,7 @@ test('한 번에 처리: a one-click item keeps the backup read going while the 
   await settle();
   h.face.setState(signedIn());
   await settle(20);
-  h.face.handle('seg', 'office'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
+  h.face.handle('subnav', 'todo'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
   await settle();
   const todo = () => h.view.last().room?.todo;
   assert.equal(todo().count, 1);
@@ -4004,7 +3943,7 @@ test('한 몸: the alone line stays with its account and its scene — not carri
   assert.deepEqual(room.calls.filter(c => c[0] === 'open'), [['open', 'restore']], 'the word still opens the room');
 });
 
-test('한 몸: an account without the room gets the alone line; the update word opens the update card', async t => {
+test('한 몸: an account without the room gets the alone line; the update word opens settings → 업데이트 (2026-12-07 통합)', async t => {
   let action = null;
   const none = backupBridge(() => ({ ok: true, available: false }));
   const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { solioBackup: none.api, onDesktopAction: cb => { action = cb; return () => {}; } } });
@@ -4023,9 +3962,16 @@ test('한 몸: an account without the room gets the alone line; the update word 
   await settle(20);
   act2({ type: 'open-backup', topic: 'update' });
   await settle(20);
-  const card = g.view.last().room.todo.card;
-  assert.equal(card.say, '백업 부품 새 판 0.8.1 — Windows 확인 한 번');
-  g.face.handle('todo-act', card.acts[0].id);
+  // 할 일 카드 대신 설정 → 업데이트 줄을 펼쳐 연다. PC 앱과 자동 백업을 한곳에서 올린다
+  const s2 = g.view.last();
+  assert.equal(s2.aside, 'settings');
+  assert.equal(s2.rooms.settings.opening?.key, 'update', 'the update row is opened');
+  assert.notEqual(s2.room?.todo?.card?.key, 'backup:update', 'no separate backup update card');
+  const row = s2.rooms.settings.rows.find(r => r.key === 'update');
+  const btns = row.more.filter(x => x[0] === 'acts').flatMap(x => x[1]);
+  assert.deepEqual(btns.filter(a => a[1] === 'update-all').map(a => a[0]), ['지금 업데이트']);
+  assert.ok(!btns.some(a => a[1] === 'backup-engine-update'));
+  g.face.handle('room', { room: 'settings', key: 'update', act: 'update-all' });
   await settle(20);
   assert.deepEqual(up.calls.filter(c => c[0] === 'update'), [['update']]);
 });
@@ -4042,7 +3988,7 @@ async function ossTodoHarness(t, { board = () => todoBoard([]), snap = () => oss
   await settle();
   h.face.setState(signedIn());
   await settle(30);
-  h.face.handle('seg', 'office');
+  h.face.handle('subnav', 'todo');
   await settle();
   return { h, office, asked, todo: () => h.view.last().room?.todo };
 }
@@ -4102,7 +4048,7 @@ test('한 번에 처리: 기능 판을 처음 읽는 동안과 못 읽었을 때
   await settle();
   h.face.setState(signedIn());
   await settle(30);
-  h.face.handle('seg', 'office'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
+  h.face.handle('subnav', 'todo'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
   await settle();
   const todo = () => h.view.last().room?.todo;
   assert.deepEqual(pickOf(todo().card, ['key', 'say']), { key: 'end:checking', say: '남은 일을 확인하고 있습니다.' }, '기능 판이 오기 전에는 확인 중이다');
@@ -4329,12 +4275,18 @@ function settingsBackup(snapOf) {
   return { api, calls };
 }
 const NEW_BAK = (update = {}) => ({ ...SAFE, engine: { installed: true, version: '0.9.0', host: true }, feed: { state: 'available', version: '0.9.0' }, update: { available: '0.9.1', current: '0.9.0', phase: 'idle', code: null, ...update } });
-const bakBtn = room => room?.rows.find(r => r.key === 'update')?.more.filter(x => x[0] === 'acts').flatMap(x => x[1]).find(a => a[1] === 'backup-engine-update');
+const bakBtns = room => room?.rows.find(r => r.key === 'update')?.more.filter(x => x[0] === 'acts').flatMap(x => x[1]) || [];
+// 통합 업데이트(2026-12-07): 업데이트 단추는 한 줄에 하나(update-all)다. 따로 선 자동 백업 단추(backup-engine-update)는 없다
+const bakBtn = room => { const all = bakBtns(room); assert.ok(!all.some(a => a[1] === 'backup-engine-update'), 'no separate backup button'); return all.find(a => a[1] === 'update-all'); };
+const BAK_DONE_SAY = '자동 백업(0.9.1)을 최신 판으로 올렸습니다.';
+// 시험 틀의 타이머는 모두 곧바로 돈다. 한 번에 업데이트의 10분 안전 타이머(UNIFIED_BK_TIMEOUT_MS)만은 돌리지 않는다
+const HOLD_LONG = (fn, ms) => (ms >= 600000 ? -1 : setTimeout(fn, 0));
 
 test('the cockpit 「최신 유지」 line opens settings → 업데이트 with the new backup engine and its one-click button', async t => {
   let snap = NEW_BAK();
   const b = settingsBackup(() => snap);
-  const h = settingsFaceHarness(t, { options: { solioBackup: b.api } });
+  // PC 앱 확인은 바로 최신으로 답한다(확인 중에는 업데이트 단추를 받지 않는다)
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api }, env: { setTimeout: HOLD_LONG }, updates: { check: async () => ({ state: 'current', currentVersion: '0.4.97' }) } });
   await settle();
   h.face.setState(signedIn());
   await settle(30);
@@ -4342,22 +4294,24 @@ test('the cockpit 「최신 유지」 line opens settings → 업데이트 with 
   await settle(20);
   assert.equal(h.view.last().aside, 'settings');
   const room = h.room();
-  assert.equal(room.say, '자동 백업 새 판(v0.9.1)이 나왔습니다.');
+  assert.equal(room.say, '새 판(자동 백업 v0.9.1)이 나왔습니다.');
   const row = room.rows.find(r => r.key === 'update');
-  assert.deepEqual([row.mid, row.when, row.now], ['자동 백업 새 판이 나왔습니다', '백업 새 판 0.9.1', true]);
-  assert.deepEqual(bakBtn(room).slice(0, 2), ['자동 백업 0.9.1 업데이트', 'backup-engine-update']);
-  // 누르면 본체의 업데이트를 부른다
-  h.face.handle('room', { room: 'settings', key: 'update', act: 'backup-engine-update' });
-  await settle(20);
-  assert.deepEqual(b.calls.filter(c => c[0] === 'update'), [['update']]);
-  // 「지금 확인」은 10분 쉼 없이 피드를 새로 읽게 부탁하고, 새 판을 바로 보인다
+  assert.deepEqual([row.mid, row.when, row.now], ['새 판이 나왔습니다', '백업 새 판 0.9.1', true]);
+  assert.deepEqual(bakBtn(room).slice(0, 2), ['지금 업데이트', 'update-all']);
+  // 누르면 본체의 업데이트를 부른다. 본체가 설치를 마치면(0.9.1) 한 번에 업데이트가 끝난다
+  h.face.handle('room', { room: 'settings', key: 'update', act: 'update-all' });
   snap = NEW_BAK({ available: null, current: '0.9.1', phase: 'done' });
   snap.engine = { installed: true, version: '0.9.1', host: true };
+  await settle(20);
+  assert.deepEqual(b.calls.filter(c => c[0] === 'update'), [['update']]);
+  assert.ok(h.room().rows.find(r => r.key === 'update').more.some(x => x[0] === 'say' && x[1] === BAK_DONE_SAY), 'the finished install is said');
+  assert.deepEqual(h.room().rows.find(r => r.key === 'update').more.find(x => x[0] === 'live'), ['live', ''], 'ended by the install, not by the safety timer');
+  // 「지금 확인」은 10분 쉼 없이 피드를 새로 읽게 부탁하고, 새 판을 바로 보인다
   h.face.handle('room', { room: 'settings', key: 'update', act: 'update-check' });
   await settle(20);
   assert.ok(b.calls.some(c => c[0] === 'snapshot' && c[1]?.forceFeed === true), 'the check forces a feed read');
   const after = h.room().rows.find(r => r.key === 'update');
-  assert.ok(after.more.some(x => x[0] === 'say' && x[1] === '자동 백업(0.9.1): 새 판으로 올렸습니다.'));
+  assert.ok(after.more.some(x => x[0] === 'say' && x[1] === BAK_DONE_SAY));
   assert.equal(bakBtn(h.room()), undefined);
 });
 
@@ -4398,12 +4352,13 @@ test('while settings is open and the backup engine installs, the backup read run
   assert.ok(before >= 1, 'opening settings read the backup again');
 });
 
-test('backup-engine-update works from settings opened outside solio (GA7), and forceFeed refresh ignores slower stale reads', async t => {
+test('update-all works from settings opened outside solio (GA7), and forceFeed refresh ignores slower stale reads', async t => {
   let resolveStale = null;
   let staleReturned = false;
   const b = settingsBackup(opts => {
+    // 강제 피드 조회가 더 새 판(0.9.2)을 찾는다
     if (opts?.forceFeed === true) {
-      return { ...NEW_BAK({ available: null, current: '0.9.1', phase: 'done' }), engine: { installed: true, version: '0.9.1', host: true } };
+      return { ...NEW_BAK({ available: '0.9.2' }), feed: { state: 'available', version: '0.9.2', checking: false } };
     }
     if (!staleReturned) {
       staleReturned = true;
@@ -4415,7 +4370,7 @@ test('backup-engine-update works from settings opened outside solio (GA7), and f
     solioBackup: b.api,
     onEnter: async () => ({ ok: true, action: 'purpose', destinations: ['/pulse-app/'] }),
     onOpenSpace: async () => ({ ok: true }),
-  } });
+  }, env: { setTimeout: HOLD_LONG }, updates: { check: async () => ({ state: 'current', currentVersion: '0.4.97' }) } });
   await settle();
   h.face.setState(signedIn());
   await settle(30);
@@ -4430,16 +4385,15 @@ test('backup-engine-update works from settings opened outside solio (GA7), and f
   await settle(20);
   assert.equal(h.view.last().space, 'pulse');
   assert.equal(h.view.last().aside, 'settings');
-  h.face.handle('room', { room: 'settings', key: 'update', act: 'backup-engine-update' });
-  await settle(20);
-  assert.deepEqual(b.calls.filter(c => c[0] === 'update'), [['update']], 'update works even when opened outside solio');
-  // 느린 앞선 읽기(0.9.0)가 forceFeed(0.9.1) 뒤에 도착해도 0.9.1을 덮어쓰지 못한다
+  // 느린 앞선 읽기(0.9.1)가 forceFeed(0.9.2) 뒤에 도착해도 0.9.2를 덮어쓰지 못한다
   h.face.handle('room', { room: 'settings', key: 'update', act: 'update-check' });
   await settle(20);
   resolveStale?.(NEW_BAK());
   await settle(20);
-  const after = h.room().rows.find(r => r.key === 'update');
-  assert.ok(after.more.some(x => x[0] === 'say' && x[1] === '자동 백업(0.9.1): 새 판으로 올렸습니다.'), 'stale response did not overwrite forceFeed result');
+  assert.equal(h.room().rows.find(r => r.key === 'update').when, '백업 새 판 0.9.2', 'stale response did not overwrite forceFeed result');
+  h.face.handle('room', { room: 'settings', key: 'update', act: 'update-all' });
+  await settle(20);
+  assert.deepEqual(b.calls.filter(c => c[0] === 'update'), [['update']], 'update works even when opened outside solio');
 });
 
 test('GA1: settings keeps its 2s poll across a transient engine-missing snapshot during NSIS replacement until 0.9.1 finishes', async t => {
@@ -4468,7 +4422,7 @@ test('GA1: settings keeps its 2s poll across a transient engine-missing snapshot
   busyTicks()[0].fn();
   await settle(20);
   const row = h.room().rows.find(r => r.key === 'update');
-  assert.ok(row.more.some(x => x[0] === 'say' && x[1] === '자동 백업(0.9.1): 새 판으로 올렸습니다.'), 'completion version rendered');
+  assert.ok(row.more.some(x => x[0] === 'say' && x[1] === BAK_DONE_SAY), 'completion version rendered');
   assert.equal(busyTicks().length, 0, '2s poll stops once install completes');
 });
 
@@ -4494,13 +4448,13 @@ test('GA2: settings opened from PULSE polls while backup feed.state is unknown a
   h.face.handle('foot', 'settings');
   await settle(20);
   assert.equal(h.view.last().aside, 'settings');
-  assert.ok(h.room().rows.find(r => r.key === 'update').more.some(x => x[0] === 'say' && /새 판이 있는지 확인하고 있습니다/.test(x[1])));
+  assert.ok(h.room().rows.find(r => r.key === 'update').more.some(x => x[0] === 'say' && x[1] === '솔리오는 최신 판이며 자동 백업 새 판을 확인하고 있습니다.'));
   assert.equal(busyTicks().length, 1, '2s poll waits while feed.state is unknown');
   // 피드가 도착해 0.9.1이 생기면 다음 폴링이 버튼을 세우고 폴링을 멈춘다
   snap = { ...NEW_BAK({ available: '0.9.1' }), feed: { state: 'available', version: '0.9.1', checking: false } };
   busyTicks()[0].fn();
   await settle(20);
-  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['자동 백업 0.9.1 업데이트', 'backup-engine-update']);
+  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['지금 업데이트', 'update-all']);
   assert.equal(busyTicks().length, 0, '2s poll stops once feed resolves');
 });
 
@@ -4532,7 +4486,7 @@ test('r2 GA2 · CA1: settings opened from PULSE polls while expired cached feed 
   snap = { ...NEW_BAK({ available: '0.9.1' }), feed: { state: 'available', version: '0.9.1', checking: false } };
   busyTicks()[0].fn();
   await settle(20);
-  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['자동 백업 0.9.1 업데이트', 'backup-engine-update']);
+  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['지금 업데이트', 'update-all']);
   assert.equal(busyTicks().length, 0, '2s poll stops once checking finishes');
   // r2 CA1: 피드가 끝내 unknown/checking으로 멈춰 있어도 60초 상한에 도달하면 폴링을 멈춘다
   snap = { ...SAFE, engine: { installed: true, version: '0.9.0', host: true }, feed: { state: 'unknown', version: null, checking: true }, update: { available: null, current: '0.9.0', phase: 'idle', code: null } };
@@ -4580,7 +4534,8 @@ test('r3 GA1 · GA3 · design A-1: hiding PULSE settings stops polling and resto
     h.view.isHidden = () => false;
     h.face.handle('visible');
     await settle(20);
-    assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['자동 백업 0.9.1 업데이트', 'backup-engine-update'], 'restoring reads fresh 0.9.1 right away: ' + initialFeed.state);
+    assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['지금 업데이트', 'update-all'], 'restoring reads fresh 0.9.1 right away: ' + initialFeed.state);
+    assert.equal(h.room().rows.find(r => r.key === 'update').when, '백업 새 판 0.9.1');
     assert.equal(busyTicks().length, 0, '2s poll stays off once fresh 0.9.1 is rendered');
   }
   // 설계 검토 A-1: 숨김 직후 늦게 도착한 응답은 숨은 창에서 폴링을 되살리지 않는다
@@ -4605,7 +4560,7 @@ test('r3 GA1 · GA3 · design A-1: hiding PULSE settings stops polling and resto
   assert.equal(busyTicks().length, 0, 'late response while hidden never revives polling');
 });
 
-test('r4 GA2 · design H4: starting update-check in PULSE keeps backup-engine-update locked even after entering Solio for the first time (rooms.reset) until the 0.9.2 response arrives', async t => {
+test('r4 GA2 · design H4: starting update-check in PULSE keeps the backup update-all locked even after entering Solio for the first time (rooms.reset) until the 0.9.2 response arrives', async t => {
   let releaseForce = null, cached = '0.9.1';
   const b = settingsBackup(opts => {
     if (opts?.forceFeed === true) return new Promise(r => { releaseForce = v => { cached = v; r({ ...NEW_BAK({ available: v }), feed: { state: 'available', version: v, checking: false } }); }; });
@@ -4623,7 +4578,7 @@ test('r4 GA2 · design H4: starting update-check in PULSE keeps backup-engine-up
   h.face.handle('open-switch');
   h.face.handle('foot', 'settings');
   await settle(20);
-  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['자동 백업 0.9.1 업데이트', 'backup-engine-update']);
+  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['지금 업데이트', 'update-all']);
   // PULSE 설정에서 「지금 확인」을 눌러 0.9.2 강제 피드 응답이 보류된 상태
   h.face.handle('room', { room: 'settings', key: 'update', act: 'update-check' });
   await settle(20);
@@ -4642,12 +4597,256 @@ test('r4 GA2 · design H4: starting update-check in PULSE keeps backup-engine-up
   h.face.handle('foot', 'settings');
   await settle(20);
   assert.equal(bakBtn(h.room())[3], 'off', 'still locked after first-time Solio entry rooms.reset');
-  h.face.handle('room', { room: 'settings', key: 'update', act: 'backup-engine-update' });
+  h.face.handle('room', { room: 'settings', key: 'update', act: 'update-all' });
   await settle(20);
   assert.deepEqual(b.calls.filter(c => c[0] === 'update'), [], 'cached 0.9.1 install is blocked before 0.9.2 arrives');
   // 0.9.2 응답이 도착하면 새 버전 단추가 활성화된다
   releaseForce('0.9.2');
   await settle(30);
-  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['자동 백업 0.9.2 업데이트', 'backup-engine-update']);
+  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['지금 업데이트', 'update-all']);
+  assert.equal(h.room().rows.find(r => r.key === 'update').when, '백업 새 판 0.9.2');
   assert.notEqual(bakBtn(h.room())[3], 'off', 'unlocked once 0.9.2 arrives');
+});
+
+/* ── 2026-12-07 통합 업데이트: PC 앱과 자동 백업을 설정 → 업데이트 한곳에서 올린다 ── */
+test('통합 업데이트 (a): synk-solio:backup?topic=update opens settings with the update row expanded, not a todo card', async t => {
+  let action = null;
+  const b = settingsBackup(() => NEW_BAK());
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api, onDesktopAction: cb => { action = cb; return () => {}; } } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  action({ type: 'open-backup', topic: 'update' });
+  await settle(30);
+  const s1 = h.view.last();
+  assert.equal(s1.aside, 'settings');
+  assert.equal(s1.rooms.settings.opening?.key, 'update', 'the update row opens');
+  assert.notEqual(s1.room?.todo?.open, true, 'the todo cards do not open');
+  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['지금 업데이트', 'update-all']);
+  assert.ok(!b.calls.some(c => c[0] === 'open'), 'the engine update screen is not opened');
+});
+
+test('통합 업데이트 (b): today’s todo has no separate backup:update card while the engine has a new version', async t => {
+  const b = backupBridge(() => NEW_BAK());
+  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { solioBackup: b.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  h.face.handle('subnav', 'todo');
+  await settle(20);
+  const todo = h.view.last().room?.todo;
+  const keys = [todo?.card?.key, ...(todo?.card?.next || []).map(n => n.key)].filter(Boolean);
+  assert.ok(!keys.includes('backup:update'), JSON.stringify(keys));
+  assert.ok(!keys.some(k => /^backup:/.test(k)), 'no backup card at all for an update alone: ' + JSON.stringify(keys));
+});
+
+test('통합 업데이트 (c): the backup room has no duplicate update button; an update attention word sends to settings → 업데이트', async t => {
+  let snap = NEW_BAK();
+  const b = backupBridge(() => snap);
+  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { solioBackup: b.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(20);
+  assert.equal(h.face.handle('prog', 'backup'), true);
+  await settle(20);
+  const scene = () => h.view.last().room?.backup;
+  assert.equal(scene().foot, undefined, 'no foot line for a modern engine with a new version');
+  assert.ok(!scene().acts.some(a => a.act === 'backup-update'));
+  snap = { ...NEW_BAK(), status: { ...NEW_BAK().status, attention: ['update'] } };
+  b.changed({ type: 'changed' });
+  await settle(20);
+  const first = scene().acts[0];
+  assert.deepEqual([first.label, first.act], ['업데이트 보기', 'open-settings-update']);
+  assert.equal(scene().foot, undefined);
+  assert.equal(h.face.handle(first.act, first.arg), true);
+  await settle(20);
+  assert.equal(h.view.last().aside, 'settings');
+  assert.equal(h.view.last().rooms.settings.opening?.key, 'update');
+  assert.deepEqual(b.calls.filter(c => c[0] === 'update'), [], 'nothing is installed from the backup room');
+});
+
+test('통합 업데이트 (d): the open-settings-update action opens settings → 업데이트 with the row expanded', async t => {
+  const b = settingsBackup(() => NEW_BAK());
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  assert.equal(h.face.handle('open-settings-update'), true);
+  await settle(20);
+  assert.equal(h.view.last().aside, 'settings');
+  assert.equal(h.view.last().rooms.settings.opening?.key, 'update');
+});
+
+test('통합 업데이트 (e · f): after update-all (backup only) the poll keeps running with settings closed, the checkup row says 업데이트 중, and both end once 0.9.1 is installed', async t => {
+  let nextId = 0;
+  const intervals = new Map();
+  let snap = NEW_BAK();
+  const b = settingsBackup(() => snap);
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api }, env: {
+    setTimeout: HOLD_LONG,
+    setInterval: (fn, ms) => { const id = ++nextId; intervals.set(id, { fn, ms }); return id; },
+    clearInterval: id => { intervals.delete(id); },
+  } });
+  const busyTicks = () => [...intervals.values()].filter(x => x.ms === 2000);
+  const updateRow = () => h.view.last().room?.cockpit?.rows.find(r => r.key === 'update');
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  h.face.handle('room', { room: 'settings', key: 'update', act: 'update-all' });
+  await settle(20);
+  assert.deepEqual(b.calls.filter(c => c[0] === 'update'), [['update']]);
+  const row = h.room().rows.find(r => r.key === 'update');
+  assert.equal(h.room().say, '자동 백업 새 판을 설치하고 있습니다.');
+  assert.equal(row.mid, '업데이트를 설치하고 있습니다');
+  assert.ok(!bakBtns(h.room()).some(a => a[1] === 'update-all'), 'no second press while it runs');
+  // 설정을 닫아도 한 번에 업데이트는 이어지고, 백업 판을 빠르게 다시 읽는다
+  h.face.handle('escape');
+  await settle(20);
+  assert.equal(h.view.last().aside, null);
+  assert.equal(busyTicks().length, 1, 'the 2s poll stays with settings closed');
+  const r1 = updateRow();
+  assert.deepEqual([r1.tone, r1.word, r1.line], ['run', '업데이트 중', '자동 백업을 업데이트하고 있습니다']);
+  // 설치기가 .old로 바꾸는 사이 엔진이 잠시 없다고 읽혀도 끝나지 않는다
+  snap = { ...SAFE, engine: { installed: false, version: null, host: false }, feed: { state: 'available', version: '0.9.1' }, update: null };
+  busyTicks()[0].fn();
+  await settle(20);
+  assert.equal(busyTicks().length, 1);
+  assert.equal(updateRow().word, '업데이트 중');
+  // 0.9.1이 깔리면 끝난다
+  snap = { ...NEW_BAK({ available: null, current: '0.9.1', phase: 'done' }), engine: { installed: true, version: '0.9.1', host: true }, feed: { state: 'available', version: '0.9.1' } };
+  busyTicks()[0].fn();
+  await settle(20);
+  assert.equal(busyTicks().length, 0, 'the poll stops once the engine reports 0.9.1');
+  assert.notEqual(updateRow().word, '업데이트 중');
+});
+
+/* ── GPT 2차 재검수 GA7 · GA2: 손상된 사이트 목록은 콕핏까지 손상으로 가고, 계정을 바꾸면 앞 계정의 「시스템 건강 재는 중」이 남지 않는다 ── */
+const OTHER_ACCOUNT = '20000000-0000-4000-8000-000000000003';
+const officeRoom = h => h.view.last()?.room;
+async function officeSweepFinished(h, tries = 600) {
+  for (let i = 0; i < tries; i++) { if (officeRoom(h)?.officeCockpit?.phase === 'done') return officeRoom(h).officeCockpit; await tick(); await new Promise(r => setTimeout(r, 2)); }
+  assert.fail('사무실 최신화가 끝나지 않았습니다: ' + JSON.stringify(officeRoom(h)?.officeCockpit?.phase));
+}
+
+test('GA7: 사이트 생존 점검이 BROKEN으로 답하면 사무실 원클릭 03 줄은 등록 전이 아니라 목록 손상이다', async t => {
+  const siteProbe = {
+    snapshot: async () => ({ ok: false, code: 'BROKEN', broken: true, limit: 10, items: [] }),
+    run: async () => ({ ok: false, code: 'BROKEN' }), add: async () => ({ ok: false, code: 'BROKEN' }), remove: async () => ({ ok: false, code: 'BROKEN' }),
+    onChanged: () => () => {},
+  };
+  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { siteProbe } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(24);
+  h.face.handle('seg', 'office');
+  await settle(24);
+  const row = officeRoom(h).officeCockpit.rows.find(r => r.key === 'site');
+  assert.deepEqual([row.tone, row.word], ['warn', '목록 손상']);
+  assert.match(row.line, /저장한 주소 목록이 손상되어 불러오지 못했습니다/);
+});
+
+test('GA2: 첫 시스템 건강 재기가 끝 시간을 넘긴 채 계정을 바꾸면 새 계정이 새로 재고, 옛 요청이 AUTH_CHANGED로 늦게 끝나도 새 요청의 재는 중은 남는다', async t => {
+  const pending = [];
+  const snap = () => ({ ok: true, available: true, summary: { version: 1, latest: { at: new Date(Date.now() - 3600e3).toISOString(), day: '2026-12-06' }, trend: [], runs: [] } });
+  const rsiHealth = { snapshot: async () => snap(), refresh: () => new Promise(r => { pending.push(r); }) };
+  const timeout = (fn, ms) => setTimeout(fn, ms === 20000 ? 0 : ms > 5000 ? 60000 : 0);
+  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { rsiHealth }, env: { setTimeout: timeout } });
+  t.after(() => { for (const r of pending) r({ ok: true }); });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(24);
+  h.face.handle('seg', 'office');
+  await settle(24);
+  assert.ok(officeRoom(h).officeCockpit.rows.some(r => r.key === 'rsi'), '시스템 건강 줄이 선다');
+  h.face.handle('oneclick-sweep', 'office');
+  await officeSweepFinished(h);
+  assert.equal(pending.length, 1, '첫 계정의 재기가 끝 시간을 넘겨 아직 돈다');
+  // 로그인 전환: 앞 계정의 재는 중은 새 계정에 남지 않는다
+  h.face.setState(signedIn(OTHER_ACCOUNT, 2));
+  await settle(24);
+  h.face.handle('seg', 'office');
+  await settle(24);
+  h.face.handle('oneclick-sweep', 'office');
+  await officeSweepFinished(h);
+  assert.equal(pending.length, 2, '새 계정은 앞 계정의 재는 중에 막히지 않고 새로 잰다');
+  // 옛 요청이 AUTH_CHANGED로 늦게 끝나도 새 요청의 재는 중을 풀지 않는다
+  pending[0]({ ok: false, code: 'AUTH_CHANGED' });
+  await settle(24);
+  h.face.handle('oneclick-sweep', 'office');
+  await officeSweepFinished(h);
+  assert.equal(pending.length, 2, '새 요청이 아직 도는 동안에는 같은 재기를 겹쳐 보내지 않는다');
+});
+
+/* ── Fable solio-unified-update-v4-20261207 F2: 설정 방을 닫고 창을 숨긴 동안 끝난 자동 백업을 오탐하지 않는다 ── */
+function hiddenUnified(t) {
+  const long = [];
+  let snap = NEW_BAK();
+  const b = settingsBackup(() => snap);
+  // 10분 안전 시계만 잡아 두고 손으로 돌린다. 나머지 타이머는 곧바로 돈다
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api }, env: { setTimeout: (fn, ms) => { if (ms === UNIFIED_BK_TIMEOUT_MS) { long.push(fn); return -1; } return ms >= 600000 ? -1 : setTimeout(fn, 0); } }, updates: { check: async () => ({ state: 'current', currentVersion: '0.4.97' }) } });
+  const live = () => h.room().rows.find(r => r.key === 'update').more.find(x => x[0] === 'live')?.[1];
+  const reads = () => b.calls.filter(c => c[0] === 'snapshot');
+  return { h, b, long, live, reads, set: v => { snap = v; } };
+}
+const BAK_DONE_SNAP = () => ({ ...NEW_BAK({ available: null, current: '0.9.1', phase: 'done' }), engine: { installed: true, version: '0.9.1', host: true } });
+async function startHiddenUnified(t) {
+  const u = hiddenUnified(t);
+  await settle();
+  u.h.face.setState(signedIn());
+  await settle(30);
+  u.h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.deepEqual(bakBtn(u.h.room()).slice(0, 2), ['지금 업데이트', 'update-all']);
+  u.h.face.handle('room', { room: 'settings', key: 'update', act: 'update-all' });
+  u.set(NEW_BAK({ phase: 'running' }));
+  await settle(20);
+  assert.deepEqual(u.b.calls.filter(c => c[0] === 'update'), [['update']]);
+  assert.equal(u.long.length, 1, 'the 10 minute safety timer is set');
+  // 설정 방을 닫고 창을 트레이로 숨긴다
+  u.h.face.handle('escape');
+  await settle(10);
+  assert.notEqual(u.h.view.last().aside, 'settings');
+  u.h.view.isHidden = () => true;
+  u.h.face.handle('hidden');
+  await settle(10);
+  return u;
+}
+
+test('F2: with settings closed and the window hidden, the 10 minute timer reads the backup once without forceFeed and finishes instead of timing out', async t => {
+  const u = await startHiddenUnified(t);
+  // 숨은 동안 자동 백업이 끝났다
+  u.set(BAK_DONE_SNAP());
+  const before = u.reads().length;
+  u.long.shift()();
+  await settle(20);
+  const after = u.reads().slice(before);
+  assert.equal(after.length, 1, 'read exactly once: ' + JSON.stringify(after));
+  assert.ok(!after[0][1]?.forceFeed, 'no forceFeed');
+  // 다시 열면 완료로 끝나 있다(시간 초과 안내가 없다)
+  u.h.view.isHidden = () => false;
+  u.h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.notEqual(u.live(), UNIFIED_SAY.bkTimeout);
+  assert.equal(u.live(), '');
+  assert.ok(u.h.room().rows.find(r => r.key === 'update').more.some(x => x[0] === 'say' && x[1] === BAK_DONE_SAY), 'the finished install is said');
+});
+
+test('F2: with settings closed during a unified update, showing the hidden window again reads the backup at once', async t => {
+  const u = await startHiddenUnified(t);
+  u.set(BAK_DONE_SNAP());
+  const before = u.reads().length;
+  u.h.view.isHidden = () => false;
+  u.h.face.handle('visible');
+  await settle(20);
+  const after = u.reads().slice(before);
+  assert.ok(after.length >= 1, 'the backup is read right away');
+  assert.ok(after.every(c => !c[1]?.forceFeed), 'no forceFeed');
+  // 그 읽기로 끝이 나서 10분 시계가 돌아도 실패로 바뀌지 않는다
+  for (const fn of u.long.splice(0)) fn();
+  await settle(20);
+  u.h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.equal(u.live(), '');
 });

@@ -4,7 +4,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { rowOf } = require('../게시장부.js');
-const BUSINESSES = new Set(['LAB', 'SHIFT', 'PULSE', 'PATH', 'SYNK']);
+// 기존 SNS 계정 분류 키(LAB · SHIFT · PULSE · PATH · SYNK)는 그대로 받고, SYNK 2.0 6영문 키(tools/lib/부서정의.cjs)도 함께 받는다(2026-12-07 Wave 2A).
+const BUSINESSES = new Set(['LAB', 'SHIFT', 'PULSE', 'PATH', 'SYNK', ...require('./부서정의.cjs').부서들]);
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
 const optional = file => fs.existsSync(file) ? read(file) : null;
 const iso = value => { const at = Date.parse(value || ''); return Number.isFinite(at) ? new Date(at).toISOString() : null; };

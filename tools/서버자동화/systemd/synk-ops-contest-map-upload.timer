@@ -1,0 +1,14 @@
+# 공모 지도 워크스페이스 올리기: KST 09:35 · 15:35 · 21:05 = UTC 00:35:00 · 06:35:00 · 12:05:00
+[Unit]
+Description=SYNK ops contest-map-upload timer
+
+[Timer]
+OnCalendar=*-*-* 00:35:00 UTC
+OnCalendar=*-*-* 06:35:00 UTC
+OnCalendar=*-*-* 12:05:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-contest-map-upload.service
+
+[Install]
+WantedBy=timers.target

@@ -966,3 +966,275 @@ test('Aside 실행: POSIX 실제 프로세스 — 시간 초과면 그룹 SIGKIL
     t.cleanup();
   }
 });
+
+// ───────────────────────── 12-08 계정 찾기 재시도 · 아침 점검 즉시 감지 ─────────────────────────
+
+test('세션 유지: Aside 기동 직후 aside host profiles가 disconnected면 기다렸다 다시 묻고, 3회째 connected면 정상 진행한다(12-08)', async () => {
+  const e = keepaliveEnv();
+  try {
+    let 물음 = 0;
+    const 쉼 = [];
+    e.set({ alive: false, canStart: true, stdout: e.result('already') });
+    const r = await T.runTistoryKeepalive(e.opts({
+      account: undefined,
+      profileRetryDelayMs: 10,
+      sleepImpl: async (ms) => { 쉼.push(ms); },
+      spawnSyncImpl: () => { 물음 += 1; return { status: 0, stdout: `ACCOUNT  NAME  STATUS\nu0:${FAKE_UUID}  기본  ${물음 >= 3 ? 'connected' : 'disconnected'}\n` }; },
+    }));
+    assert.equal(r.status, 'already');
+    assert.equal(물음, 3);
+    assert.deepEqual(쉼, [10, 10]);
+    assert.equal(e.calls.run, 1);
+  } finally { e.t.cleanup(); }
+});
+
+test('세션 유지: 모든 재시도가 disconnected면 예전처럼 no_account로 적는다(12-08)', async () => {
+  const e = keepaliveEnv();
+  try {
+    let 물음 = 0;
+    e.set({ alive: true, stdout: e.result('already') });
+    const r = await T.runTistoryKeepalive(e.opts({
+      account: undefined,
+      profileRetryDelayMs: 0,
+      spawnSyncImpl: () => { 물음 += 1; return { status: 0, stdout: `u0:${FAKE_UUID}  기본  disconnected\n` }; },
+    }));
+    assert.equal(r.status, 'error');
+    assert.equal(r.step, 'no_account');
+    assert.equal(물음, 5, '처음 한 번 + 기본 4회 재시도');
+    assert.equal(e.calls.run, 0);
+    // 횟수를 주면 그만큼만 다시 묻는다
+    물음 = 0;
+    await T.runTistoryKeepalive(e.opts({ account: undefined, profileRetryCount: 1, sleepImpl: async () => {}, spawnSyncImpl: () => { 물음 += 1; return { status: 1, stdout: '' }; } }));
+    assert.equal(물음, 2);
+    // 동기 resolveCliAsideAccount는 예전처럼 한 번만 묻는다
+    물음 = 0;
+    assert.equal(T.resolveCliAsideAccount({ env: {}, spawnSyncImpl: () => { 물음 += 1; return { status: 0, stdout: '' }; } }), null);
+    assert.equal(물음, 1);
+  } finally { e.t.cleanup(); }
+});
+
+test('아침 점검: 티스토리 no_account · bad_account는 연속 2회면 바로 알리고, 다른 오류는 예전처럼 3회부터(12-08)', () => {
+  const t = tmp();
+  try {
+    const f = path.join(t.dir, 'state.json');
+    const 지금 = new Date('2026-12-06T09:00:00Z');
+    const 쓰기 = (v) => fs.writeFileSync(f, JSON.stringify({ lastOkAt: '2026-12-06T00:15:00Z', ...v }));
+    쓰기({ status: 'error', step: 'no_account', consecutiveFailures: 2, consecutiveAccountFailures: 2 });
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: f, 지금 }), ['티스토리 세션 유지 계정 찾기 실패(연속 2회, no_account)']);
+    쓰기({ status: 'error', step: 'bad_account', consecutiveFailures: 4, consecutiveAccountFailures: 4 });
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: f, 지금 }), ['티스토리 세션 유지 계정 찾기 실패(연속 4회, bad_account)']);
+    쓰기({ status: 'error', step: 'no_account', consecutiveFailures: 1, consecutiveAccountFailures: 1 });
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: f, 지금 }), []);
+    쓰기({ status: 'error', step: 'timeout', consecutiveFailures: 2 });
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: f, 지금 }), []);
+    쓰기({ status: 'error', step: 'timeout', consecutiveFailures: 3 });
+    assert.match(아침점검.티스토리세션건강점검({ 상태파일: f, 지금 })[0], /연속 실패 3회/);
+  } finally { t.cleanup(); }
+});
+
+// ───────────────────────── GPT 6.2 r1 GA2 · GA4 ─────────────────────────
+
+test('GA2 세션 유지: 프로필 재시도 대기 중 네이버 클립 잠금이 생기면 계정을 찾아도 실행하지 않고 busy_clip으로 양보한다', async () => {
+  const e = keepaliveEnv();
+  try {
+    let 물음 = 0;
+    const lock = e.opts().clipLockPath;
+    e.set({ alive: true, stdout: e.result('already') });
+    const r = await T.runTistoryKeepalive(e.opts({
+      account: undefined,
+      nowImpl: () => Date.now(),
+      profileRetryDelayMs: 10,
+      sleepImpl: async () => { fs.writeFileSync(lock, '{}'); }, // 기다리는 사이 네이버 클립이 잠금을 잡는다
+      spawnSyncImpl: () => { 물음 += 1; return { status: 0, stdout: `u0:${FAKE_UUID}  기본  ${물음 >= 2 ? 'connected' : 'disconnected'}\n` }; },
+    }));
+    assert.equal(물음, 2);
+    assert.equal(r.status, 'busy_clip');
+    assert.equal(r.exitCode, 0);
+    assert.equal(e.calls.run, 0);
+  } finally { e.t.cleanup(); }
+});
+
+test('GA2 세션 유지: profileRetryBudgetMs를 넘기면 남은 재시도를 그만두고 no_account로 끝난다', async () => {
+  const e = keepaliveEnv();
+  try {
+    let 시계 = Date.parse('2026-12-06T00:15:00Z');
+    let 물음 = 0;
+    const 쉼 = [];
+    e.set({ alive: true, stdout: e.result('already') });
+    const r = await T.runTistoryKeepalive(e.opts({
+      account: undefined,
+      nowImpl: () => 시계,
+      profileRetryCount: 4,
+      profileRetryDelayMs: 100,
+      profileRetryBudgetMs: 20_000,
+      sleepImpl: async (ms) => { 쉼.push(ms); 시계 += ms; },
+      spawnSyncImpl: () => { 물음 += 1; 시계 += 15_000; return { status: 0, stdout: `u0:${FAKE_UUID}  기본  disconnected\n` }; }, // 조회마다 15초 시간 초과
+    }));
+    assert.equal(r.status, 'error');
+    assert.equal(r.step, 'no_account');
+    assert.equal(물음, 2, '15초 + 15.1초에서 한도 20초를 넘겨 멈춘다(기본 5회까지 가지 않는다)');
+    assert.deepEqual(쉼, [100]);
+    assert.equal(e.calls.run, 0);
+    // 직접 호출: 첫 조회는 늘 하고, 한도 0이면 쉬지 않고 null
+    물음 = 0;
+    쉼.length = 0;
+    const 답 = await T.resolveCliAsideAccountAsync({ env: {}, profileRetryBudgetMs: 0, nowImpl: () => 0, sleepImpl: async (ms) => { 쉼.push(ms); }, spawnSyncImpl: () => { 물음 += 1; return { status: 1, stdout: '' }; } });
+    assert.equal(답, null);
+    assert.equal(물음, 1);
+    assert.deepEqual(쉼, []);
+  } finally { e.t.cleanup(); }
+});
+
+function ga4Env() {
+  const e = keepaliveEnv();
+  let 다음 = { stdout: e.result('already'), timedOut: false };
+  const base = e.opts();
+  const opts = (extra = {}) => e.opts({
+    asideImpl: {
+      ...base.asideImpl,
+      runAsideScript: async () => { e.calls.run += 1; return { code: 0, stdout: 다음.stdout, stderr: '', timedOut: 다음.timedOut }; },
+    },
+    ...extra,
+  });
+  e.set({ alive: true });
+  return { ...e, opts, 다음: (v) => { 다음 = v; } };
+}
+const 계정없음 = { account: undefined, profileRetryCount: 0, spawnSyncImpl: noCli };
+
+test('GA4 세션 유지: timeout 1회 뒤 no_account 1회는 consecutiveFailures 2지만 계정 실패는 1회라 아침 점검이 알리지 않는다', async () => {
+  const e = ga4Env();
+  try {
+    let r = await T.runTistoryKeepalive(e.opts());
+    assert.equal(r.status, 'already');
+    e.advance(60_000);
+    e.다음({ stdout: '', timedOut: true });
+    r = await T.runTistoryKeepalive(e.opts());
+    assert.equal(r.step, 'timeout');
+    assert.equal(e.state().consecutiveAccountFailures, 0);
+    e.advance(60_000);
+    r = await T.runTistoryKeepalive(e.opts(계정없음));
+    assert.equal(r.step, 'no_account');
+    const s = e.state();
+    assert.equal(s.consecutiveFailures, 2);
+    assert.equal(s.consecutiveAccountFailures, 1);
+    assert.equal(s.byHost['yuhobuilds.tistory.com'].consecutiveAccountFailures, 1);
+    const 지금 = new Date(Date.parse(s.lastRunAt) + 3600_000);
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: path.join(e.t.dir, 'state', 'state.json'), 지금 }), []);
+  } finally { e.t.cleanup(); }
+});
+
+test('GA4 세션 유지: no_account 2회 연속이면 계정 실패 2회로 아침 점검이 알리고, 양보는 덮지 않으며 성공하면 0으로 돌아간다', async () => {
+  const e = ga4Env();
+  try {
+    await T.runTistoryKeepalive(e.opts());
+    e.advance(60_000);
+    await T.runTistoryKeepalive(e.opts(계정없음));
+    e.advance(60_000);
+    // 자체 잠금 양보(busy)는 계정 실패 칸을 덮지 않는다
+    const lock = OS잠금(path.join(e.t.dir, 'state', 'keepalive.lock.sqlite'), { 기다림ms: 0 });
+    try { assert.equal((await T.runTistoryKeepalive(e.opts(계정없음))).status, 'busy'); } finally { lock.풀기(); }
+    assert.equal(e.state().consecutiveAccountFailures, 1);
+    e.advance(60_000);
+    const r = await T.runTistoryKeepalive(e.opts(계정없음));
+    assert.equal(r.consecutiveAccountFailures, 2);
+    const s = e.state();
+    assert.equal(s.consecutiveAccountFailures, 2);
+    const f = path.join(e.t.dir, 'state', 'state.json');
+    const 지금 = new Date(Date.parse(s.lastRunAt) + 3600_000);
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: f, 지금 }), ['티스토리 세션 유지 계정 찾기 실패(연속 2회, no_account)']);
+    e.advance(60_000);
+    e.다음({ stdout: e.result('relogged'), timedOut: false });
+    await T.runTistoryKeepalive(e.opts());
+    assert.equal(e.state().consecutiveAccountFailures, 0);
+  } finally { e.t.cleanup(); }
+});
+
+test('GA4 아침 점검: consecutiveAccountFailures가 없는 옛 state.json은 「계정 찾기 연속」으로 과장하지 않고 전체 연속 실패로 알린다', () => {
+  const t = tmp();
+  try {
+    const f = path.join(t.dir, 'state.json');
+    const 지금 = new Date('2026-12-06T09:00:00Z');
+    const 쓰기 = (v) => fs.writeFileSync(f, JSON.stringify({ lastOkAt: '2026-12-06T00:15:00Z', ...v }));
+    쓰기({ status: 'error', step: 'no_account', consecutiveFailures: 2 });
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: f, 지금 }), ['티스토리 세션 유지 계정 찾기 실패(no_account, 연속 실패 2회)']);
+    쓰기({ status: 'error', step: 'bad_account', consecutiveFailures: 3 });
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: f, 지금 }), ['티스토리 세션 유지 계정 찾기 실패(bad_account, 연속 실패 3회)']);
+    쓰기({ status: 'error', step: 'no_account', consecutiveFailures: 1 });
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: f, 지금 }), []);
+    // 새 판: 계정 실패 1회면 전체 실패가 2회여도 계정 경보는 없다
+    쓰기({ status: 'error', step: 'no_account', consecutiveFailures: 2, consecutiveAccountFailures: 1 });
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: f, 지금 }), []);
+  } finally { t.cleanup(); }
+});
+
+/** 업그레이드 직전 판 state.json — consecutiveAccountFailures 키가 아예 없다(최상위 요약 + 호스트 칸 둘 다). */
+function 옛상태쓰기(e, step) {
+  const 칸 = { status: 'error', step, consecutiveFailures: 1, lastOkAt: '2026-12-05T18:15:00Z', lastRunAt: '2026-12-06T00:00:00Z' };
+  fs.mkdirSync(path.join(e.t.dir, 'state'), { recursive: true });
+  fs.writeFileSync(path.join(e.t.dir, 'state', 'state.json'), JSON.stringify({ blogHost: 'yuhobuilds.tistory.com', ...칸, byHost: { 'yuhobuilds.tistory.com': { ...칸 } } }));
+}
+
+test('r2 GA1 세션 유지: 옛 state.json이 no_account 1회였다가 no_account가 한 번 더 나면 계정 실패 2회로 이어 세어 아침 점검이 바로 알린다', async () => {
+  const e = ga4Env();
+  try {
+    옛상태쓰기(e, 'no_account');
+    const r = await T.runTistoryKeepalive(e.opts(계정없음));
+    assert.equal(r.status, 'error');
+    assert.equal(r.step, 'no_account');
+    assert.equal(r.consecutiveAccountFailures, 2);
+    const s = e.state();
+    assert.equal(s.consecutiveFailures, 2);
+    assert.equal(s.consecutiveAccountFailures, 2);
+    assert.equal(s.byHost['yuhobuilds.tistory.com'].consecutiveAccountFailures, 2);
+    const 지금 = new Date(Date.parse(s.lastRunAt) + 3600_000);
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: path.join(e.t.dir, 'state', 'state.json'), 지금 }), ['티스토리 세션 유지 계정 찾기 실패(연속 2회, no_account)']);
+  } finally { e.t.cleanup(); }
+});
+
+test('r2 GA1 세션 유지: 옛 state.json이 timeout 1회였다가 no_account가 나면 계정 실패는 1회라 아침 점검이 알리지 않는다', async () => {
+  const e = ga4Env();
+  try {
+    옛상태쓰기(e, 'timeout');
+    const r = await T.runTistoryKeepalive(e.opts(계정없음));
+    assert.equal(r.step, 'no_account');
+    assert.equal(r.consecutiveAccountFailures, 1);
+    const s = e.state();
+    assert.equal(s.consecutiveFailures, 2);
+    assert.equal(s.consecutiveAccountFailures, 1);
+    assert.equal(s.byHost['yuhobuilds.tistory.com'].consecutiveAccountFailures, 1);
+    const 지금 = new Date(Date.parse(s.lastRunAt) + 3600_000);
+    assert.deepEqual(아침점검.티스토리세션건강점검({ 상태파일: path.join(e.t.dir, 'state', 'state.json'), 지금 }), []);
+  } finally { e.t.cleanup(); }
+});
+
+test('r2 GA2 resolveCliAsideAccountAsync: 조회 15초 + 쉼 2.5초 + 조회 7초(24.5초)면 25초 한도 안이라도 3차 조회를 시작하지 않는다', async () => {
+  const disconnected = { status: 0, stdout: `u0:${FAKE_UUID}  기본  disconnected\n` };
+  // GPT 재현 사례 그대로
+  let 시계 = 0;
+  let 물음 = 0;
+  const 쉼 = [];
+  const 조회시간 = [15_000, 7_000, 1_000, 1_000, 1_000];
+  let 답 = await T.resolveCliAsideAccountAsync({
+    env: {}, profileRetryCount: 4, profileRetryDelayMs: 2_500, profileRetryBudgetMs: 25_000,
+    nowImpl: () => 시계,
+    sleepImpl: async (ms) => { 쉼.push(ms); 시계 += ms; },
+    spawnSyncImpl: () => { 시계 += 조회시간[물음]; 물음 += 1; return disconnected; },
+  });
+  assert.equal(답, null);
+  assert.equal(물음, 2, '24.5초에서 2.5초를 더 쉬면 한도 25초에 닿으므로 3차 조회는 없다');
+  assert.deepEqual(쉼, [2_500]);
+  assert.equal(시계, 24_500);
+  // sleep이 OS 타이머 지연으로 길어져 쉰 직후 한도를 넘기면 추가 조회 없이 null
+  시계 = 0;
+  물음 = 0;
+  쉼.length = 0;
+  답 = await T.resolveCliAsideAccountAsync({
+    env: {}, profileRetryCount: 4, profileRetryDelayMs: 2_500, profileRetryBudgetMs: 25_000,
+    nowImpl: () => 시계,
+    sleepImpl: async (ms) => { 쉼.push(ms); 시계 += ms + 10_000; }, // 2.5초를 부탁했는데 12.5초 쉼
+    spawnSyncImpl: () => { 시계 += 15_000; 물음 += 1; return disconnected; },
+  });
+  assert.equal(답, null);
+  assert.equal(물음, 1, '쉰 뒤 27.5초 — 한도를 넘겼으니 2차 조회를 하지 않는다');
+  assert.deepEqual(쉼, [2_500]);
+});

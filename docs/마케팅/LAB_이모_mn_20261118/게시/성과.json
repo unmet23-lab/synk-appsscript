@@ -409,6 +409,28 @@
         }
       },
       {
+        "계정": "lab-br-youtube",
+        "채널": "유튜브 SYNK LAB Brasil | Coreano divertido",
+        "주소": "https://www.youtube.com/watch?v=D9mRPO-NRdg",
+        "형식": "youtube-shorts",
+        "게시": "2026-12-07T16:00:41.000Z",
+        "훅": null,
+        "역할": "유입",
+        "시점": {},
+        "화면필요": []
+      },
+      {
+        "계정": "lab-tw-youtube",
+        "채널": "유튜브 @synklabtaiwan",
+        "주소": "https://www.youtube.com/watch?v=GqcF_KzqU8M",
+        "형식": "youtube-shorts",
+        "게시": "2026-12-07T05:00:08.000Z",
+        "훅": null,
+        "역할": "유입",
+        "시점": {},
+        "화면필요": []
+      },
+      {
         "계정": "lab-youtube",
         "채널": "유튜브 @synkkorean",
         "주소": "https://www.youtube.com/watch?v=LROordV4umA",
@@ -486,10 +508,10 @@
               "기준": "앞선 편 같은 나이"
             },
             "위치": {
-              "조회": "보통 · 34편",
-              "좋아요": "보통 · 34편",
-              "댓글": "보통 · 34편",
-              "공유": "보통 · 33편"
+              "조회": "보통 · 32편",
+              "좋아요": "보통 · 32편",
+              "댓글": "보통 · 32편",
+              "공유": "보통 · 32편"
             },
             "판정": "보통",
             "다음": null,

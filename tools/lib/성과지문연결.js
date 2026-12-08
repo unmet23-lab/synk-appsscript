@@ -18,6 +18,29 @@ const 수 = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const 참거짓 = (v) => (typeof v === 'boolean' ? v : null);
 function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }
 
+// ── 80:20 탐색 슬롯(12-07 Phase 3) ──
+// 편 폴더의 게시/준비.json에 "탐색": true(또는 "형식갈래": "탐색")가 있으면 「탐색」, 없으면 기존 문법을 따르는 「오마주」.
+const 기본편뿌리 = path.join(__dirname, '..', '..', 'docs', '마케팅');
+const 탐색최소편 = 3;
+// 편 폴더 키 정규화 — 역슬래시는 /로, ./ · 겹친 / · a/../ 는 path.posix.normalize로, 앞 ./ 와 끝 / 는 뗀다.
+// 같은 편을 「ep01」 · 「./ep01」 · 「ep01/」로 적어도 한 편으로 센다(12-07 교차 검수 GA13)
+function 편키정규화(folder) {
+  if (typeof folder !== 'string' || !folder.trim()) return null;
+  let s = path.posix.normalize(folder.trim().replace(/\\/g, '/'));
+  while (s.startsWith('./')) s = s.slice(2);
+  if (s.length > 1 && s.endsWith('/')) s = s.slice(0, -1);
+  return s === '.' || s === '' ? null : s;
+}
+// 장부 줄 → 편 키(folder를 정규화, 없으면 post)
+const 편키of = (r) => 편키정규화(r && r.folder) || (r ? r.post : null);
+
+function 편슬롯(episodeDir) {
+  if (!episodeDir) return '오마주';
+  const prep = readJson(path.join(episodeDir, '게시', '준비.json'));
+  if (prep && typeof prep === 'object' && (prep.탐색 === true || prep.형식갈래 === '탐색')) return '탐색';
+  return '오마주';
+}
+
 // 지문 v1 → 작은 요약(빠진 칸은 null)
 function 지문요약(지문) {
   if (!지문 || typeof 지문 !== 'object') return null;
@@ -212,6 +235,22 @@ function 지문성과비교(rows, opts = {}) {
   const 읽기 = typeof opts.지문읽기 === 'function' ? opts.지문읽기 : null;
   const 묶음들 = new Map();
   let 개편전제외 = 0;
+  const 슬롯읽기 = typeof opts.슬롯읽기 === 'function' ? opts.슬롯읽기 : null;
+  const 편뿌리 = opts.편뿌리 === undefined ? 기본편뿌리 : opts.편뿌리;
+  const 슬롯메모 = new Map();
+  const 슬롯of = (r) => {
+    const 직접 = r.slot ?? r.슬롯 ?? (r.탐색 === true || r.형식갈래 === '탐색' ? '탐색' : null);
+    if (직접 === '탐색' || 직접 === '오마주') return 직접;
+    const key = 편키of(r);
+    if (!슬롯메모.has(key)) {
+      let x = null;
+      if (슬롯읽기) { try { x = 슬롯읽기(r); } catch { x = null; } }
+      if (x !== '탐색' && x !== '오마주') x = 편뿌리 && r.folder ? 편슬롯(path.isAbsolute(r.folder) ? r.folder : path.join(편뿌리, r.folder)) : '오마주';
+      슬롯메모.set(key, x);
+    }
+    return 슬롯메모.get(key);
+  };
+  const 슬롯점수 = [];
   for (const r of 최신판정(rows)) {
     if (r.point !== 시점) continue;
     if (opts.브랜드 && r.brand !== opts.브랜드) continue;
@@ -252,7 +291,7 @@ function 지문성과비교(rows, opts = {}) {
     }
     // 최소 표본은 게시물 수가 아니라 고유 편(folder, 없으면 post) 수로 센다 — 같은 편 15개를 두 계정에 올려 게시물 30건이 돼도
     // 서로 다른 영상은 15편뿐이라 확정 신호를 내지 않는다(12-07 3차 P1)
-    const 편수 = (xs) => new Set(xs.map((x) => x.r.folder || x.r.post)).size;
+    const 편수 = (xs) => new Set(xs.map((x) => 편키of(x.r))).size;
     const 상위편수 = 편수(상위), 하위편수 = 편수(하위);
     const 충분 = !동점 && 상위편수 >= 최소 && 하위편수 >= 최소;
     const 상태 = 충분 ? '비교가능' : 동점 ? '가설보류(동점 구간)' : '가설보류(표본 부족)';
@@ -263,12 +302,42 @@ function 지문성과비교(rows, opts = {}) {
     const 가설목록 = 차이.filter((d) => d.차이 !== null && (d.꼴 === '비율' ? Math.abs(d.차이) >= 0.2 : Math.abs(d.차이) >= 0.2 * Math.max(Math.abs(d.상위), Math.abs(d.하위), 1e-9)))
       .map((d) => ({ 칸: d.칸, 상태: 충분 ? '검토할 가설' : 상태,
         글: `${브랜드} ${형식} ${point}: 상위 25%의 ${d.칸} ${d.꼴} ${d.상위}, 하위 25% ${d.하위}(차이 ${d.차이 > 0 ? '+' : ''}${d.차이}, 각 ${d.상위n} · ${d.하위n}편)` }));
+    // 탐색 슬롯 비교용: 지문이 없어도 주 지표가 있는 편은 모두 묶음 안 백분위 점수(주 2 : 보조 1)를 받는다
+    const 성과줄 = 붙임.filter((x) => x.주 !== null);
+    const 성주 = 백분위(성과줄.map((x) => x.주));
+    const 성보 = 보조백분위(성과줄.map((x) => x.r), 표.보조키);
+    성과줄.forEach((x, i) => 슬롯점수.push({ 편: 편키of(x.r), 슬롯: 슬롯of(x.r), 점수: 성보[i] === null ? 성주[i] : (성주[i] * 2 + 성보[i]) / 3 }));
     결과.push({ 브랜드, 형식, 시점: point, 핵심지표: { 주: 표.주, 보조: 표.보조 }, 판정수: 줄들.length, 지문있음: 지문있음.length, 순위표본: 정렬.length,
       상위수: 상위.length, 하위수: 하위.length, 상위편수, 하위편수, 최소표본: 최소, 상태, 확정신호: 충분, 차이, 가설목록,
-      상위편: 상위.map((x) => x.r.folder || x.r.post), 하위편: 하위.map((x) => x.r.folder || x.r.post) });
+      상위편: 상위.map((x) => 편키of(x.r)), 하위편: 하위.map((x) => 편키of(x.r)) });
   }
   결과.sort((a, b) => `${a.브랜드}|${a.형식}`.localeCompare(`${b.브랜드}|${b.형식}`));
-  return { 판: 1, 기준: { 시점, 개편이후만: 이후 || null, 최소표본: 최소 }, 개편전제외, 묶음: 결과, 마크다운: 마크다운(결과, { 시점, 이후, 최소 }) };
+  return { 판: 1, 기준: { 시점, 개편이후만: 이후 || null, 최소표본: 최소 }, 개편전제외, 묶음: 결과, 마크다운: 마크다운(결과, { 시점, 이후, 최소 }), 탐색비교: 탐색비교of(슬롯점수) };
+}
+
+// 편마다(같은 편 여러 게시물은 평균) 묶음 안 성과 백분위(0~1) → 슬롯별 중앙값. 탐색 · 오마주 어느 쪽이든 탐색최소편(3편) 미만이면 보류
+function 탐색비교of(슬롯점수) {
+  const 편별 = new Map();
+  for (const x of 슬롯점수) {
+    const 키 = 편키정규화(x.편) || x.편;
+    if (!편별.has(키)) 편별.set(키, { 슬롯: x.슬롯, 점수들: [] });
+    const e = 편별.get(키);
+    if (x.슬롯 === '탐색') e.슬롯 = '탐색';
+    if (x.점수 !== null) e.점수들.push(x.점수);
+  }
+  const 편들 = [...편별.values()].map((e) => ({ 슬롯: e.슬롯, 점수: e.점수들.length ? e.점수들.reduce((s, v) => s + v, 0) / e.점수들.length : null }));
+  const 오마주 = 편들.filter((e) => e.슬롯 !== '탐색'), 탐색 = 편들.filter((e) => e.슬롯 === '탐색');
+  const 오마주중앙성과 = 둘째자리(중앙값(오마주.map((e) => e.점수)));
+  const 탐색중앙성과 = 둘째자리(중앙값(탐색.map((e) => e.점수)));
+  const 전체 = 오마주.length + 탐색.length;
+  let 상태;
+  if (!탐색.length) 상태 = '탐색 없음';
+  else if (탐색.length < 탐색최소편 || 오마주.length < 탐색최소편 || 탐색중앙성과 === null || 오마주중앙성과 === null) 상태 = '가설보류(표본 부족)';
+  // 0.45 - 0.40 = 0.04999…처럼 소수 뺄셈 오차로 정확히 5%p 차이가 「비슷함」이 되지 않게 정수 백분율 포인트로 견준다(GA14)
+  else if (Math.abs(Math.round(탐색중앙성과 * 100) - Math.round(오마주중앙성과 * 100)) < 5) 상태 = '비슷함';
+  else 상태 = 탐색중앙성과 > 오마주중앙성과 ? '탐색 우세' : '오마주 우세';
+  return { 오마주수: 오마주.length, 탐색수: 탐색.length, 탐색비율: 전체 ? 둘째자리(탐색.length / 전체) : null, 오마주중앙성과, 탐색중앙성과, 상태,
+    목표탐색비율: 0.2, 성과기준: '같은 브랜드 · 형식 · 시점 묶음 안 백분위(0~1, 주 지표 2 : 보조 1)의 편별 중앙값' };
 }
 
 function 마크다운(결과, { 시점, 이후, 최소 }) {
@@ -285,4 +354,5 @@ function 마크다운(결과, { 시점, 이후, 최소 }) {
   return 줄.join('\n');
 }
 
-module.exports = { 편지문읽기, 지문요약, 지문성과비교, 최신판정, 핵심지표표, 백분위, 보조백분위, 편상대, 판본코드of, 개편이후, 최소표본, 지문칸 };
+const 분석하기 = 지문성과비교;
+module.exports = { 편지문읽기, 지문요약, 지문성과비교, 분석하기, 편슬롯, 편키정규화, 탐색비교of, 최신판정, 핵심지표표, 백분위, 보조백분위, 편상대, 판본코드of, 개편이후, 최소표본, 지문칸 };

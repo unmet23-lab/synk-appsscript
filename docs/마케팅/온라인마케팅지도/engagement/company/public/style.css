@@ -325,6 +325,8 @@ textarea:disabled {
   min-height: 100dvh;
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: 16px;
   padding: 24px;
   background: var(--ws-canvas);
   color: var(--ws-ink-muted);
@@ -336,15 +338,23 @@ textarea:disabled {
   min-width: 0;
   display: block;
   padding: 0;
+  align-content: normal;
+  gap: 0;
 }
 
 .boot-card {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 12px;
+  width: min(320px, calc(100vw - 48px));
+  padding: 30px 28px 28px;
   color: var(--ws-ink-muted);
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  text-align: center;
+  word-break: keep-all;
 }
 
 /* Buttons */
@@ -824,7 +834,17 @@ input[type="radio"] {
 }
 
 .loading-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   padding: 24px 0;
+  text-align: center;
+}
+
+.loading-panel .loading-line {
+  margin: 0 auto;
 }
 
 .loading-line {
@@ -841,6 +861,174 @@ input[type="radio"] {
 @keyframes ws-loading {
   0% { background-position: 100% 0; }
   100% { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-line { animation: none; }
+}
+
+/* ── 몽글 · 솔리오 모션 그래픽(12-08 「기다리는 시간조차도 따분하지 않게」) ──
+   그림은 인라인 SVG(workspace-jelly.js wjCharSvg, index.html 첫 진입 카드)이고 색은 SVG 속성에만 둔다.
+   여기에는 크기 · 자리 · 움직임만 둔다(검정 색 층이 캐릭터 색을 뒤집지 않게 색 속성을 쓰지 않는다). */
+.ws-motion-stage {
+  display: block;
+  flex: none;
+  width: 68px;
+  margin: 0 auto;
+  line-height: 0;
+  pointer-events: none;
+}
+.ws-motion-stage[data-actor="duo"] { width: 128px; }
+.ws-motion-stage[data-actor="mongle"] { width: 60px; }
+.ws-char-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.ws-motion-stage[data-size="stage"] { margin: 4px auto 12px; }
+.ws-motion-stage[data-size="boot"] { width: 150px; margin: 0 auto -6px; }
+.ws-motion-stage[data-size="inline"] {
+  display: inline-block;
+  width: 26px;
+  margin: 0 8px 0 0;
+  vertical-align: middle;
+}
+.ws-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 16px;
+  text-align: center;
+}
+.ws-loader .loading-line { width: 120px; }
+.ws-loader-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.ws-loader-inline .ws-motion-stage { width: 26px; margin: 0; }
+
+/* 몽글: 폭신한 펠트 반동(착지 때 살짝 눌리고, 뜰 때 7도 갸웃) · 그림자는 반동과 함께 줄었다 커진다 */
+.ws-m-wrap,
+.ws-s-wrap,
+.ws-m-shadow,
+.ws-s-shadow,
+.ws-m-eyes,
+.ws-s-eyes,
+.ws-s-blink,
+.ws-duo-sparks circle {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.ws-m-wrap {
+  transform-origin: 50% 100%;
+  animation: ws-mongle-hop 2.8s cubic-bezier(.45, 0, .3, 1) infinite;
+}
+.ws-m-shadow { animation: ws-shadow-breathe 2.8s cubic-bezier(.45, 0, .3, 1) -.42s infinite; }
+.ws-m-eyes { animation: ws-eye-blink 4.6s ease-in-out 1.2s infinite; }
+/* 솔리오: 고요한 공중 부유 · 몽글 쪽을 한 번 보고 정면으로 · 자연스러운 깜빡임 */
+.ws-s-wrap { animation: ws-solio-float 3.2s ease-in-out infinite; }
+.ws-s-shadow { animation: ws-shadow-breathe 3.2s ease-in-out infinite; }
+.ws-s-eyes { animation: ws-solio-glance 6.4s ease-in-out infinite; transition: transform .45s cubic-bezier(.22, 1, .36, 1); }
+.ws-s-blink { animation: ws-eye-blink 3.4s ease-in-out .6s infinite; transition: opacity .28s ease; }
+.ws-s-lids { transition: opacity .28s ease; }
+.ws-motion-stage[data-actor="solio"] .ws-s-eyes { animation: none; }
+.ws-duo-sparks circle { animation: ws-spark-pulse 2.4s ease-in-out infinite; }
+.ws-duo-sparks circle:nth-child(2) { animation-delay: .35s; }
+.ws-duo-sparks circle:nth-child(3) { animation-delay: .7s; }
+/* 기분: 살피기(scan) · 갸웃(curious) · 반가움(happy) · 차분(calm) · 시선 피함(shy) */
+.ws-motion-stage[data-mood="scan"] .ws-s-eyes { animation: ws-solio-scan 2.6s ease-in-out infinite; }
+.ws-motion-stage[data-mood="curious"] .ws-m-wrap { animation: ws-mongle-curious 3.2s cubic-bezier(.45, 0, .3, 1) infinite; }
+.ws-motion-stage[data-mood="curious"] .ws-m-shadow { animation: none; }
+.ws-motion-stage[data-mood="calm"] .ws-m-wrap { animation: ws-mongle-curious 4.8s cubic-bezier(.45, 0, .3, 1) infinite; }
+.ws-motion-stage[data-mood="calm"] .ws-m-shadow { animation: none; }
+.ws-motion-stage[data-mood="calm"] .ws-s-wrap,
+.ws-motion-stage[data-mood="calm"] .ws-s-shadow { animation-duration: 4.2s; }
+.ws-motion-stage[data-mood="shy"] .ws-s-blink { animation: none; opacity: 0; }
+.ws-motion-stage[data-mood="shy"] .ws-s-lids { opacity: 1; }
+
+/* 화면 전환 · 상단 진행 띠(자리 · 색은 workspace-jelly.css .wj-top-bar) */
+.ws-view-enter { animation: ws-view-in 240ms cubic-bezier(.22, 1, .36, 1); }
+.ws-top-progress { animation: ws-top-bar 1.4s cubic-bezier(.4, 0, .2, 1) infinite; }
+
+@keyframes ws-mongle-hop {
+  0%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+  10% { transform: translateY(0) scale(1.04, .95) rotate(0deg); }
+  32% { transform: translateY(-9px) scale(.98, 1.03) rotate(-7deg); }
+  50% { transform: translateY(-3px) scale(1, 1) rotate(-3deg); }
+  62% { transform: translateY(0) scale(1.03, .97) rotate(0deg); }
+  74% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+}
+@keyframes ws-mongle-curious {
+  0%, 100% { transform: rotate(0deg) scale(1, 1); }
+  14% { transform: rotate(0deg) scale(1.03, .97); }
+  32%, 58% { transform: rotate(-8deg) scale(1, 1); }
+  72% { transform: rotate(2deg) scale(1, 1); }
+  84% { transform: rotate(0deg) scale(1, 1); }
+}
+@keyframes ws-solio-float {
+  0%, 100% { transform: translateY(2px); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes ws-solio-scan {
+  0%, 100% { transform: translateX(0); }
+  22%, 38% { transform: translateX(-2.6px); }
+  62%, 78% { transform: translateX(2.6px); }
+}
+@keyframes ws-solio-glance {
+  0%, 18%, 62%, 100% { transform: translate(0, 0); }
+  28%, 50% { transform: translate(-2.4px, 1.2px); }
+}
+@keyframes ws-shadow-breathe {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(.8); opacity: .6; }
+}
+@keyframes ws-eye-blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  94% { transform: scaleY(.1); }
+}
+@keyframes ws-spark-pulse {
+  0%, 100% { opacity: .2; transform: scale(.8); }
+  50% { opacity: .85; transform: scale(1); }
+}
+@keyframes ws-view-in {
+  from { opacity: .35; }
+  to { opacity: 1; }
+}
+@keyframes ws-modal-in {
+  from { opacity: 0; transform: translateY(8px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ws-drawer-in {
+  from { opacity: .6; transform: translateX(28px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ws-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ws-top-bar {
+  0% { transform: translateX(-100%) scaleX(.35); }
+  60% { transform: translateX(30%) scaleX(.6); }
+  100% { transform: translateX(100%) scaleX(.35); }
+}
+@keyframes ws-goo-sheen {
+  from { transform: translateX(-120%); opacity: .9; }
+  to { transform: translateX(220%); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-motion-stage *,
+  .ws-loader *,
+  .ws-loader-inline *,
+  .ws-view-enter,
+  .ws-top-progress {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 /* Numerals & Deltas */

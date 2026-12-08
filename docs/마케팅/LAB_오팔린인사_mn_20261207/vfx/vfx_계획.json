@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "title": "OPALIN 몽골 첫 인사 — After Effects 2027 실사 광학 마감 + 벡터 엔드카드",
+  "comp": {
+    "name": "OPALIN_INTRO_MN",
+    "width": 1080,
+    "height": 1920,
+    "fps": 24,
+    "bgColor": [
+      0.05,
+      0.06,
+      0.09
+    ]
+  },
+  "background": null,
+  "texts": [],
+  "endcard": {
+    "file": "../에셋/opalin_endcard.svg",
+    "startSec": 15.26,
+    "fadeInSec": 0.45,
+    "scalePct": 100,
+    "threeD": false,
+    "collapseTransformation": true,
+    "glow": {
+      "threshold": 65,
+      "radius": 22,
+      "intensity": 0.35
+    }
+  },
+  "effects": {
+    "glow": {
+      "enabled": true,
+      "threshold": 97,
+      "radius": 14,
+      "intensity": 0.04
+    },
+    "vignette": {
+      "enabled": true,
+      "amount": 0.08,
+      "featherPx": 440
+    }
+  },
+  "output": {
+    "file": "OPALIN_INTRO_AE.mov",
+    "renderSettingsTemplate": "Best Settings",
+    "outputModuleTemplate": "High Quality"
+  }
+}

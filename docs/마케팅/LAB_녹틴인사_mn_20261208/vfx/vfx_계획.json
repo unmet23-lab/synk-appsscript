@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "title": "NOCTIN_INTRO_MN — After Effects 2027 실사 광학 마감 + 정본 벡터 로고 엔드카드",
+  "comp": {
+    "name": "NOCTIN_INTRO_MN",
+    "width": 1080,
+    "height": 1920,
+    "fps": 24,
+    "bgColor": [
+      0.03,
+      0.04,
+      0.07
+    ]
+  },
+  "background": null,
+  "texts": [],
+  "endcard": {
+    "file": "../에셋/noctin_endcard.svg",
+    "startSec": 14.95,
+    "fadeInSec": 0.45,
+    "scalePct": 100,
+    "threeD": false,
+    "collapseTransformation": true,
+    "glow": {
+      "threshold": 62,
+      "radius": 22,
+      "intensity": 0.32
+    }
+  },
+  "effects": {
+    "glow": {
+      "enabled": true,
+      "threshold": 94,
+      "radius": 16,
+      "intensity": 0.05
+    },
+    "vignette": {
+      "enabled": true,
+      "amount": 0.1,
+      "featherPx": 460
+    }
+  },
+  "output": {
+    "file": "NOCTIN_INTRO_AE.mov",
+    "renderSettingsTemplate": "Best Settings",
+    "outputModuleTemplate": "High Quality"
+  }
+}

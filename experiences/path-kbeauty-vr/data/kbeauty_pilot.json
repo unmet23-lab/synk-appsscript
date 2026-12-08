@@ -1,0 +1,693 @@
+{
+  "schemaVersion": 2,
+  "id": "kbeauty-advisor-cinema-shift",
+  "notice": "체험 시안 | 2027년 2월 정식 출시 예정",
+  "room": {
+    "width": 3.2,
+    "height": 1.8,
+    "depth": 3.2,
+    "center": [
+      0,
+      1.42,
+      0
+    ]
+  },
+  "basePoster": "serin",
+  "posters": {
+    "serin": "assets/cinema/poster_serin.webp",
+    "yunseul": "assets/cinema/poster_yunseul.webp",
+    "noah": "assets/cinema/poster_noah.webp",
+    "soi": "assets/cinema/poster_soi.webp"
+  },
+  "walls": {
+    "front": "assets/cinema/poster_serin.webp",
+    "left": "assets/cinema/wall_left.webp",
+    "right": "assets/cinema/wall_right.webp",
+    "rear": "assets/cinema/wall_rear.webp"
+  },
+  "props": {
+    "pos": {
+      "u": 0.17,
+      "v": 0.59,
+      "w": 0.29,
+      "h": 0.44,
+      "label": "뷰티 POS"
+    },
+    "card": {
+      "u": 0.375,
+      "v": 0.89,
+      "w": 0.30,
+      "h": 0.20,
+      "label": "성분 상담표"
+    },
+    "gift": {
+      "u": 0.715,
+      "v": 0.775,
+      "w": 0.21,
+      "h": 0.25,
+      "label": "면세 안내 카드"
+    },
+    "phone": {
+      "u": 0.915,
+      "v": 0.83,
+      "w": 0.17,
+      "h": 0.22,
+      "label": "매장 내선 전화"
+    }
+  },
+  "languages": [
+    {
+      "id": "ko",
+      "label": "한국어",
+      "short": "KO"
+    },
+    {
+      "id": "mn",
+      "label": "Монгол",
+      "short": "MN"
+    },
+    {
+      "id": "en",
+      "label": "English",
+      "short": "EN"
+    },
+    {
+      "id": "vi",
+      "label": "Tiếng Việt",
+      "short": "VI"
+    }
+  ],
+  "clips": {
+    "k01_orient": {
+      "src": "assets/cinema/k01_orient.mp4",
+      "poster": "serin",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "첫 출근 환영해요. 카운터 위 성분 상담표와 포스 화면을 먼저 보고, 오른쪽 매장 내선 전화기부터 한 번 눌러 볼까요?",
+      "captions": {
+        "ko": "첫 출근 환영해요. 카운터 위 성분 상담표와 포스 화면을 먼저 보고, 오른쪽 매장 내선 전화기부터 한 번 눌러 볼까요?",
+        "mn": "Анхны ажлын өдөр тавтай морил. Лангуун дээрх найрлагын хуудас ба ПОС дэлгэцийг хараад баруун талын дотуур утсыг нэг дарж үзэх үү?",
+        "en": "Welcome to your first day. Look over the ingredient sheet and POS screen on the counter, then press the store phone on your right.",
+        "vi": "Chào mừng ngày làm việc đầu tiên. Hãy xem phiếu thành phần và màn hình POS trên quầy, rồi bấm thử điện thoại nội bộ bên phải nhé."
+      }
+    },
+    "k02_handover": {
+      "src": "assets/cinema/k02_handover.mp4",
+      "poster": "serin",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "좋아요. 마침 민감성 피부 진정 세럼을 찾는 첫 손님이 오시네요. 알코올과 향료가 빠진 제품인지 꼭 확인하고 안내해 주세요.",
+      "captions": {
+        "ko": "좋아요. 마침 민감성 피부 진정 세럼을 찾는 첫 손님이 오시네요. 알코올과 향료가 빠진 제품인지 꼭 확인하고 안내해 주세요.",
+        "mn": "Сайн байна. Яг эмзэг арьсны тайвшруулах серум хайсан анхны зочин ирж байна. Спирт, үнэртүүлэгчгүй бүтээгдэхүүн эсэхийг заавал шалгаад танилцуулаарай.",
+        "en": "Great. Your first customer looking for a calming serum for sensitive skin is arriving. Make sure it is free of alcohol and fragrance before guiding her.",
+        "vi": "Tốt lắm. Vị khách đầu tiên đang tìm serum làm dịu cho da nhạy cảm. Nhớ kiểm tra kỹ sản phẩm không cồn và không hương liệu trước khi tư vấn nhé."
+      }
+    },
+    "k03_yunseul_in": {
+      "src": "assets/cinema/k03_yunseul_in.mp4",
+      "poster": "yunseul",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "안녕하세요, 최윤슬입니다. 피부가 많이 민감해서 알코올이랑 향료가 전혀 없는 비건 진정 세럼을 찾고 있는데, 확인해 주실 수 있을까요?",
+      "captions": {
+        "ko": "안녕하세요, 최윤슬입니다. 피부가 많이 민감해서 알코올이랑 향료가 전혀 없는 비건 진정 세럼을 찾고 있는데, 확인해 주실 수 있을까요?",
+        "mn": "Сайн байна уу, Чой Юнсүл байна. Арьс их эмзэг тул спирт болон үнэртүүлэгч огт ороогүй веган тайвшруулах серум хайж байна, шалгаад өгч болох уу?",
+        "en": "Hello, I am Choi Yunseul. My skin is very sensitive, so I am looking for a vegan calming serum with zero alcohol or fragrance. Could you check for me?",
+        "vi": "Xin chào, tôi là Choi Yunseul. Da tôi rất nhạy cảm nên đang tìm serum làm dịu thuần chay hoàn toàn không cồn và không hương liệu, bạn kiểm tra giúp tôi nhé?"
+      }
+    },
+    "k03b_yunseul_listen": {
+      "src": "assets/cinema/k03b_yunseul_listen.mp4",
+      "poster": "yunseul",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": {
+        "ko": "",
+        "mn": "",
+        "en": "",
+        "vi": ""
+      }
+    },
+    "c1_impatient": {
+      "src": "assets/cinema/c1_impatient.mp4",
+      "poster": "yunseul",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "죄송한데, 공항 리무진 시간이 가까워져서요! 저자극 진정 세럼 성분 확인 조금만 서둘러 주실 수 있을까요?",
+      "captions": {
+        "ko": "죄송한데, 공항 리무진 시간이 가까워져서요! 저자극 진정 세럼 성분 확인 조금만 서둘러 주실 수 있을까요?",
+        "mn": "Уучлаарай, нисэх буудлын автобусны цаг дөхөж байна! Зөөлөн тайвшруулах серумийн найрлагыг жаахан хурдан шалгаж өгөх үү?",
+        "en": "Excuse me, my airport limousine bus is coming up soon! Could you check the gentle calming serum ingredients a little faster?",
+        "vi": "Xin lỗi, sắp đến giờ xe buýt ra sân bay rồi! Bạn kiểm tra nhanh thành phần serum làm dịu dịu nhẹ giúp tôi một chút được không?"
+      }
+    },
+    "k03w_yunseul_warn": {
+      "src": "assets/cinema/k03w_yunseul_warn.mp4",
+      "poster": "yunseul",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "어, 잠깐만요! 그 제품은 에탄올이랑 향료가 들어 있는 세럼 아닌가요? 제 피부에 자극될 것 같아요. 다시 확인해 주세요!",
+      "captions": {
+        "ko": "어, 잠깐만요! 그 제품은 에탄올이랑 향료가 들어 있는 세럼 아닌가요? 제 피부에 자극될 것 같아요. 다시 확인해 주세요!",
+        "mn": "Хүлээгээрэй! Тэр бүтээгдэхүүн этанол, үнэртүүлэгчтэй серум биш үү? Миний арьсанд харших байх. Дахиад шалгаж өгөөрэй!",
+        "en": "Wait a second! Doesn't that serum contain ethanol and fragrance? It might irritate my skin. Please check again!",
+        "vi": "Khoan đã! Sản phẩm đó có cồn và hương liệu phải không? Tôi sợ sẽ kích ứng da mất. Làm ơn kiểm tra lại giúp tôi!"
+      }
+    },
+    "k04_yunseul_happy": {
+      "src": "assets/cinema/k04_yunseul_happy.mp4",
+      "poster": "yunseul",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "와, 성분표까지 꼼꼼하게 짚어 주셔서 정말 안심이 돼요! 바로 이걸로 결제할게요. 친절한 안내 감사합니다!",
+      "captions": {
+        "ko": "와, 성분표까지 꼼꼼하게 짚어 주셔서 정말 안심이 돼요! 바로 이걸로 결제할게요. 친절한 안내 감사합니다!",
+        "mn": "Хөөх, найрлагын жагсаалтыг хүртэл нямбай шалгаж өгсөнд санаа амарлаа! Яг үүнийг авъя. Найрсаг үйлчилгээнд баярлалаа!",
+        "en": "Thank you for checking the ingredient list so carefully! I feel completely at ease. I will take this one right away. Thanks for your kind help!",
+        "vi": "Cảm ơn bạn đã xem kỹ cả bảng thành phần! Tôi thấy rất yên tâm. Tôi lấy chai này luôn nhé. Cảm ơn bạn đã tư vấn tận tình!"
+      }
+    },
+    "c2_in": {
+      "src": "assets/cinema/c2_in.mp4",
+      "poster": "noah",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "저기요, 방금 십오만 원 넘게 결제했는데 면세 택스리펀 영수증도 빠지고 사은품 트래블 키트도 안 들어 있잖아요! 바로 환불해 주세요!",
+      "captions": {
+        "ko": "저기요, 방금 십오만 원 넘게 결제했는데 면세 택스리펀 영수증도 빠지고 사은품 트래블 키트도 안 들어 있잖아요! 바로 환불해 주세요!",
+        "mn": "Хөөе, сая 150 мянган воноос дээш төлбөр хийсэн чинь татварын буцаалтын баримт ч алга, бэлгийн аяллын багц ч ороогүй байна шүү дээ! Шууд буцаалт хийж өг!",
+        "en": "Excuse me, I just spent over 150,000 won, and both my tax-refund slip and gift travel kit are missing! Please refund this right now!",
+        "vi": "Này, tôi vừa thanh toán hơn 150 nghìn won mà thiếu cả hóa đơn hoàn thuế lẫn bộ quà du lịch! Hãy hoàn tiền ngay cho tôi!"
+      }
+    },
+    "c2_listen": {
+      "src": "assets/cinema/c2_listen.mp4",
+      "poster": "noah",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": {
+        "ko": "",
+        "mn": "",
+        "en": "",
+        "vi": ""
+      }
+    },
+    "c2_impatient": {
+      "src": "assets/cinema/c2_impatient.mp4",
+      "poster": "noah",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "지금 제 말 듣고 계신 건가요? 곧 출국하러 공항에 가야 하니까 어떻게 처리해 주실지 빨리 말씀해 주세요.",
+      "captions": {
+        "ko": "지금 제 말 듣고 계신 건가요? 곧 출국하러 공항에 가야 하니까 어떻게 처리해 주실지 빨리 말씀해 주세요.",
+        "mn": "Та миний хэлснийг сонсож байна уу? Удахгүй нисэх буудал руу явах тул яаж шийдэхээ хурдан хэлнэ үү.",
+        "en": "Are you listening to me? I have to head to the airport soon, so please tell me right now how you will handle this.",
+        "vi": "Bạn có đang nghe tôi nói không? Tôi sắp phải ra sân bay rồi, hãy nói ngay bạn sẽ xử lý thế nào."
+      }
+    },
+    "c2_happy": {
+      "src": "assets/cinema/c2_happy.mp4",
+      "poster": "noah",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "바로 사과하시고 면세 영수증 재발행에 트래블 키트까지 챙겨 주시니 마음이 놓입니다. 깔끔하게 처리해 주셔서 감사합니다!",
+      "captions": {
+        "ko": "바로 사과하시고 면세 영수증 재발행에 트래블 키트까지 챙겨 주시니 마음이 놓입니다. 깔끔하게 처리해 주셔서 감사합니다!",
+        "mn": "Шууд уучлалт гуйгаад татварын баримт дахин гаргаж, аяллын багц хүртэл бэлдэж өгсөнд сэтгэл тайвширлаа. Цэгцтэй шийдсэнд баярлалаа!",
+        "en": "Apologizing right away, reissuing my tax-refund slip, and adding the travel kit puts my mind at ease. Thank you for handling this so cleanly!",
+        "vi": "Xin lỗi ngay, cấp lại hóa đơn hoàn thuế và chuẩn bị đủ bộ quà du lịch khiến tôi rất yên tâm. Cảm ơn bạn đã xử lý gọn gàng!"
+      }
+    },
+    "c2_cold": {
+      "src": "assets/cinema/c2_cold.mp4",
+      "poster": "noah",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "일단 알겠습니다. 하지만 다음에는 포장하기 전에 사은품이랑 면세 서류를 꼭 확인해 주세요.",
+      "captions": {
+        "ko": "일단 알겠습니다. 하지만 다음에는 포장하기 전에 사은품이랑 면세 서류를 꼭 확인해 주세요.",
+        "mn": "За ойлголоо. Гэхдээ дараагийн удаа боохоосоо өмнө бэлэг болон татварын бичиг баримтаа заавал шалгаарай.",
+        "en": "Understood for now. Next time, please make sure to check the gift kit and tax-refund papers before packing.",
+        "vi": "Tạm thời tôi hiểu rồi. Lần sau nhớ kiểm tra kỹ quà tặng và giấy hoàn thuế trước khi đóng gói nhé."
+      }
+    },
+    "c3_in": {
+      "src": "assets/cinema/c3_in.mp4",
+      "poster": "soi",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "안녕하세요, 박소이입니다. 오늘 시그니처 선물 세트 다섯 개 주문할 건데, 면세 택스리펀 처리랑 영문 사용법 카드 동봉까지 꼭 챙겨 주세요.",
+      "captions": {
+        "ko": "안녕하세요, 박소이입니다. 오늘 시그니처 선물 세트 다섯 개 주문할 건데, 면세 택스리펀 처리랑 영문 사용법 카드 동봉까지 꼭 챙겨 주세요.",
+        "mn": "Сайн байна уу, Пак Сои байна. Өнөөдөр нэрийн бэлгийн багц тавыг захиалах гэсэн юм, татварын буцаалт болон англи хэрэглэх зааврын картыг заавал хамт хийгээд өгөөрэй.",
+        "en": "Hello, I am Park Soi. I would like five signature gift sets today, and please make sure to process the tax refund and enclose English usage cards.",
+        "vi": "Xin chào, tôi là Park Soi. Hôm nay tôi đặt năm bộ quà tặng đặc trưng, nhớ làm hoàn thuế và kèm thẻ hướng dẫn sử dụng tiếng Anh giúp tôi nhé."
+      }
+    },
+    "c3_listen": {
+      "src": "assets/cinema/c3_listen.mp4",
+      "poster": "soi",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": {
+        "ko": "",
+        "mn": "",
+        "en": "",
+        "vi": ""
+      }
+    },
+    "c3_happy": {
+      "src": "assets/cinema/c3_happy.mp4",
+      "poster": "soi",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "역시 성수 플래그십은 늘 세심하네요. 면세 처리랑 영문 사용법 카드까지 완벽하게 챙겨 주셔서 감사합니다. 다음 달에도 또 올게요!",
+      "captions": {
+        "ko": "역시 성수 플래그십은 늘 세심하네요. 면세 처리랑 영문 사용법 카드까지 완벽하게 챙겨 주셔서 감사합니다. 다음 달에도 또 올게요!",
+        "mn": "Сонсүгийн салбар үнэхээр үргэлж нямбай байдаг шүү. Татварын буцаалт, англи зааврын карт хүртэл бүрэн бэлдэж өгсөнд баярлалаа. Ирэх сард дахиад ирнэ ээ!",
+        "en": "The Seongsu flagship is always so thoughtful. Thank you for taking care of both the tax refund and English usage cards completely. See you next month!",
+        "vi": "Cửa hàng Seongsu lúc nào cũng chu đáo thật. Cảm ơn bạn đã lo trọn vẹn cả hoàn thuế lẫn thẻ hướng dẫn tiếng Anh. Tháng sau tôi sẽ quay lại!"
+      }
+    },
+    "k05_debrief": {
+      "src": "assets/cinema/k05_debrief.mp4",
+      "poster": "serin",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "성수 플래그십 첫 근무 정말 잘해 주셨어요! 성분 하나와 손님의 마음까지 세심하게 챙기는 게 진짜 뷰티 어드바이저의 시작입니다.",
+      "captions": {
+        "ko": "성수 플래그십 첫 근무 정말 잘해 주셨어요! 성분 하나와 손님의 마음까지 세심하게 챙기는 게 진짜 뷰티 어드바이저의 시작입니다.",
+        "mn": "Сонсүгийн анхны ээлжээ маш сайн дуусгалаа! Найрлага бүрийг болон зочны сэтгэлийг нямбай анхаарах нь жинхэнэ гоо сайхны зөвлөхийн эхлэл юм.",
+        "en": "Wonderful work on your first Seongsu flagship shift! Caring carefully for every ingredient and every customer's feelings is where a true beauty advisor begins.",
+        "vi": "Bạn đã làm rất tốt ca đầu tiên tại cửa hàng Seongsu! Chăm chút từng thành phần và cảm xúc của khách hàng chính là khởi đầu của cố vấn làm đẹp thực thụ."
+      }
+    }
+  },
+  "modes": {
+    "standard": {
+      "label": "기본 근무",
+      "patienceSec": 22,
+      "phone": false
+    },
+    "rush": {
+      "label": "주말 성수 러시",
+      "patienceSec": 13,
+      "phone": true,
+      "phoneCases": [
+        "c2",
+        "c3"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "c1",
+      "name": "최윤슬 손님",
+      "nameLatin": "CHOI YUNSEUL",
+      "poster": "yunseul",
+      "situation": "민감성 피부 손님을 위한 무알코올 무향료 비건 진정 세럼 성분 대조",
+      "clips": {
+        "speak": "k03_yunseul_in",
+        "listen": "k03b_yunseul_listen",
+        "impatient": "c1_impatient",
+        "warn": "k03w_yunseul_warn",
+        "happy": "k04_yunseul_happy"
+      },
+      "docCard": {
+        "tag": "SKIN CHECK",
+        "title": "피부 성분 상담표",
+        "rows": [
+          [
+            "손님 성명",
+            "최윤슬  CHOI YUNSEUL"
+          ],
+          [
+            "확인 품번",
+            "KB-3104"
+          ],
+          [
+            "피부 고민",
+            "극민감성 붉은기 진정"
+          ],
+          [
+            "필수 제외",
+            "에탄올 및 인공 향료 완전 제외"
+          ],
+          [
+            "제형 구분",
+            "비건 시카 진정 세럼"
+          ]
+        ],
+        "confirm": "상담표 확인"
+      },
+      "orders": [
+        {
+          "no": "KB-3101",
+          "status": "품절 상품",
+          "note": "내일 재입고",
+          "selectable": false,
+          "reason": "오늘 매장 재고가 모두 소진되어 내일 재입고되는 제품이에요"
+        },
+        {
+          "no": "KB-3102",
+          "status": "향료 포함",
+          "note": "에탄올 함유 리프팅 세럼",
+          "selectable": true,
+          "warn": true,
+          "reason": "에탄올과 인공 향료가 들어 있어 민감성 피부에 자극될 수 있어요"
+        },
+        {
+          "no": "KB-3103",
+          "status": "지성 전용",
+          "note": "각질 필링 토너",
+          "selectable": false,
+          "reason": "지성 피부용 각질 케어 토너라 진정 세럼과 맞지 않아요"
+        },
+        {
+          "no": "KB-3104",
+          "status": "성분 일치",
+          "note": "무알코올 무향료 비건 시카 세럼",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        }
+      ],
+      "voice": {
+        "minHangul": 4,
+        "keywords": [
+          "3104",
+          "삼일공사",
+          "알코올",
+          "무알코올",
+          "향료",
+          "무향료",
+          "비건",
+          "시카",
+          "진정",
+          "세럼",
+          "성분",
+          "확인",
+          "포장",
+          "안내",
+          "최윤슬",
+          "손님",
+          "감사",
+          "바로",
+          "드릴게요"
+        ],
+        "target": "3104",
+        "wrongOrders": [
+          "3101",
+          "3102",
+          "3103"
+        ],
+        "voicePrompt": "KB-3104 성분 확인 결과와 제품 안내를 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 안내 카드 건네기",
+        "tip": "최윤슬 님, KB-3104 비건 시카 진정 세럼은 에탄올과 인공 향료가 전혀 들어 있지 않습니다. 바로 정성껏 포장해 드릴게요.",
+        "tipTranslations": {
+          "mn": "Чой Юнсүл хатагтай, KB-3104 веган сика тайвшруулах серумд этанол, хиймэл үнэртүүлэгч огт ороогүй. Одоо нямбай боож өгье.",
+          "en": "Ms. Choi, vegan cica calming serum KB-3104 contains zero ethanol or artificial fragrance. I will wrap it carefully for you right away.",
+          "vi": "Chị Choi Yunseul, serum làm dịu thuần chay KB-3104 hoàn toàn không chứa cồn và hương liệu nhân tạo. Tôi sẽ gói cẩn thận cho chị ngay."
+        },
+        "sayHint": "KB-3104 무알코올 무향료 비건 진정 세럼 확인했습니다. 바로 포장해 드릴게요.",
+        "sayHintTranslations": {
+          "mn": "KB-3104 спирт, үнэртүүлэгчгүй веган тайвшруулах серумийг шалгалаа. Шууд боож өгье.",
+          "en": "I confirmed alcohol-free, fragrance-free vegan calming serum KB-3104. I will pack it right away.",
+          "vi": "Tôi đã kiểm tra serum làm dịu thuần chay không cồn, không hương liệu KB-3104. Tôi gói ngay cho chị nhé."
+        },
+        "reactionLabels": {
+          "happy": "조심스러움에서 안심으로"
+        }
+      }
+    },
+    {
+      "id": "c2",
+      "name": "김노아 손님",
+      "nameLatin": "KIM NOAH",
+      "poster": "noah",
+      "situation": "15만 원 이상 결제 후 면세 택스리펀 영수증과 사은품 트래블 키트 누락 항의",
+      "clips": {
+        "speak": "c2_in",
+        "listen": "c2_listen",
+        "impatient": "c2_impatient",
+        "happy": "c2_happy",
+        "cold": "c2_cold"
+      },
+      "apologyPrompt": "먼저 면세 서류와 사은품이 빠져 불편을 드려 죄송하다고 진심을 담아 사과해 주세요",
+      "apologySkip": "마이크 없이 사과 전하기",
+      "apology": {
+        "keywords": [
+          "죄송",
+          "사과",
+          "미안",
+          "유감",
+          "송구",
+          "사죄",
+          "죄송합니다",
+          "죄송해요"
+        ],
+        "sayHint": "면세 영수증과 사은품이 빠져 불편을 드려 정말 죄송합니다.",
+        "sayHintTranslations": {
+          "mn": "Татварын баримт болон бэлэг дутсанд төвөг удсандаа үнэхээр уучлаарай.",
+          "en": "I am truly sorry for the trouble caused by the missing tax-refund slip and gift kit.",
+          "vi": "Thành thật xin lỗi vì đã làm phiền anh do thiếu hóa đơn hoàn thuế và bộ quà tặng."
+        }
+      },
+      "orders": [
+        {
+          "no": "KB-3200",
+          "status": "누락 원결제",
+          "note": "택스리펀 사은품 미포함",
+          "selectable": false,
+          "reason": "면세 영수증과 사은품이 빠져 항의가 들어온 기존 결제 내역이에요"
+        },
+        {
+          "no": "KB-3201",
+          "status": "일반 사후 안내",
+          "note": "공항 환급소 별도 신청",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        },
+        {
+          "no": "KB-3202",
+          "status": "즉시 재발행 및 증정",
+          "note": "면세 영수증 재발행, VIP 트래블 키트",
+          "selectable": true,
+          "correct": true,
+          "upgrade": true,
+          "reason": ""
+        }
+      ],
+      "voice": {
+        "minHangul": 4,
+        "keywords": [
+          "3201",
+          "3202",
+          "면세",
+          "택스리펀",
+          "영수증",
+          "재발행",
+          "트래블",
+          "키트",
+          "사은품",
+          "죄송",
+          "사과",
+          "챙겨",
+          "안내",
+          "공항",
+          "환급",
+          "준비",
+          "바로",
+          "드릴게요",
+          "감사"
+        ],
+        "wrongOrders": [
+          "3200"
+        ],
+        "voicePrompt": "선택한 면세 처리와 사은품 안내를 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 안내 카드 건네기",
+        "tip": "포장 확인이 부족해 정말 죄송합니다. KB-3202 면세 영수증은 지금 바로 재발행했고, VIP 트래블 키트까지 꼼꼼히 챙겨 드렸습니다.",
+        "tipTranslations": {
+          "mn": "Боохдоо дутуу шалгасанд үнэхээр уучлаарай. KB-3202 татварын баримтыг одоо дахин гаргаж, VIP аяллын багцыг хүртэл нямбай бэлдэж өглөө.",
+          "en": "I am truly sorry we missed checking your bag. I have reissued tax-refund slip KB-3202 right away and packed your VIP travel kit carefully.",
+          "vi": "Thành thật xin lỗi vì sơ suất khi đóng gói. Tôi đã cấp lại hóa đơn hoàn thuế KB-3202 ngay và chuẩn bị đầy đủ bộ quà du lịch VIP cho anh."
+        },
+        "sayHint": "KB-3202 면세 영수증 재발행과 VIP 트래블 키트 바로 챙겨 드렸습니다.",
+        "sayHintTranslations": {
+          "mn": "KB-3202 татварын баримтыг дахин гаргаж, VIP аяллын багцыг шууд бэлдэж өглөө.",
+          "en": "I reissued tax-refund slip KB-3202 and packed your VIP travel kit right away.",
+          "vi": "Tôi đã cấp lại hóa đơn hoàn thuế KB-3202 và chuẩn bị ngay bộ quà du lịch VIP cho anh."
+        },
+        "sayHintByOrder": {
+          "KB-3201": {
+            "ko": "KB-3201 일반 사후 환급 절차 안내서 준비했습니다. 공항에서 신청하실 수 있습니다.",
+            "mn": "KB-3201 энгийн нөхөн буцаалтын заавар бэлдлээ. Нисэх буудлаас мэдүүлэх боломжтой.",
+            "en": "Here is the standard post-refund guide KB-3201. You can apply at the airport refund counter.",
+            "vi": "Tôi đã chuẩn bị hướng dẫn hoàn thuế sau mã KB-3201. Anh có thể đăng ký tại quầy sân bay."
+          },
+          "KB-3202": {
+            "ko": "KB-3202 면세 영수증 재발행과 VIP 트래블 키트 바로 챙겨 드렸습니다.",
+            "mn": "KB-3202 татварын баримтыг дахин гаргаж, VIP аяллын багцыг шууд бэлдэж өглөө.",
+            "en": "I reissued tax-refund slip KB-3202 and packed your VIP travel kit right away.",
+            "vi": "Tôi đã cấp lại hóa đơn hoàn thuế KB-3202 và chuẩn bị ngay bộ quà du lịch VIP cho anh."
+          }
+        },
+        "reactionLabels": {
+          "happy": "강한 항의에서 신뢰로",
+          "cold": "강한 항의에서 아쉬운 수긍으로"
+        }
+      }
+    },
+    {
+      "id": "c3",
+      "name": "박소이 손님",
+      "nameLatin": "PARK SOI",
+      "poster": "soi",
+      "situation": "시그니처 선물 세트 5개 주문과 면세 택스리펀, 영문 사용법 카드 동봉 요청",
+      "clips": {
+        "speak": "c3_in",
+        "listen": "c3_listen",
+        "happy": "c3_happy"
+      },
+      "docCard": {
+        "tag": "VIP ORDER",
+        "title": "단골 손님 주문표",
+        "rows": [
+          [
+            "손님 성명",
+            "박소이  PARK SOI"
+          ],
+          [
+            "주문 품번",
+            "KB-3302"
+          ],
+          [
+            "주문 수량",
+            "시그니처 선물 세트 5개"
+          ],
+          [
+            "필수 요청",
+            "면세 택스리펀 처리, 영문 사용법 카드 동봉"
+          ]
+        ],
+        "confirm": "주문표 확인"
+      },
+      "orders": [
+        {
+          "no": "KB-3301",
+          "status": "단품 일반 포장",
+          "note": "선물 세트 미적용",
+          "selectable": true,
+          "reason": "단품 일반 포장이라 시그니처 선물 세트 구성과 맞지 않아요"
+        },
+        {
+          "no": "KB-3302",
+          "status": "시그니처 세트 5개",
+          "note": "단골 포장 및 리본 포함",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        },
+        {
+          "no": "KB-3303",
+          "status": "예약 마감 물량",
+          "note": "타 지점 배정",
+          "selectable": false,
+          "reason": "다른 지점에 배정되어 예약이 마감된 물량이에요"
+        }
+      ],
+      "perks": [
+        {
+          "id": "tax_refund",
+          "label": "면세 택스리펀 처리"
+        },
+        {
+          "id": "en_guide",
+          "label": "영문 사용법 카드 동봉"
+        }
+      ],
+      "perkHint": "면세 택스리펀 처리와 영문 사용법 카드 동봉 두 가지 모두 챙겨 주세요",
+      "voice": {
+        "minHangul": 4,
+        "keywords": [
+          "3302",
+          "시그니처",
+          "선물",
+          "세트",
+          "다섯",
+          "면세",
+          "택스리펀",
+          "영문",
+          "사용법",
+          "카드",
+          "동봉",
+          "포장",
+          "확인",
+          "챙겨",
+          "감사",
+          "박소이",
+          "준비",
+          "완료",
+          "안내"
+        ],
+        "target": "3302",
+        "wrongOrders": [
+          "3301",
+          "3303"
+        ],
+        "voicePrompt": "KB-3302 선물 세트 5개와 두 가지 필수 요청 준비를 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 안내 카드 건네기",
+        "tip": "다시 찾아 주셔서 감사합니다. KB-3302 시그니처 선물 세트 다섯 개에 면세 택스리펀 처리와 영문 사용법 카드까지 모두 챙겨 두었습니다.",
+        "tipTranslations": {
+          "mn": "Дахин ирсэнд баярлалаа. KB-3302 нэрийн бэлгийн таван багцад татварын буцаалт болон англи хэрэглэх зааврын картыг бүгдийг нь хамт бэлдлээ.",
+          "en": "Thank you for visiting again. All five KB-3302 signature gift sets are packed with tax-refund processing and English usage cards enclosed.",
+          "vi": "Cảm ơn chị đã ghé lại. Cả năm bộ quà tặng đặc trưng KB-3302 đều đã được hoàn thuế và đính kèm thẻ hướng dẫn tiếng Anh đầy đủ."
+        },
+        "sayHint": "KB-3302 시그니처 선물 세트 다섯 개와 면세 처리, 영문 사용법 카드 모두 챙겼습니다.",
+        "sayHintTranslations": {
+          "mn": "KB-3302 таван бэлгийн багц, татварын буцаалт, англи зааврын картыг бүгдийг нь бэлдлээ.",
+          "en": "Five KB-3302 signature gift sets, tax refund, and English usage cards are all ready.",
+          "vi": "Năm bộ quà KB-3302, hoàn thuế và thẻ hướng dẫn tiếng Anh đều đã chuẩn bị đủ."
+        },
+        "reactionLabels": {
+          "happy": "세심한 요청에서 단골 만족으로"
+        }
+      }
+    }
+  ],
+  "badges": {
+    "cleanCheck": "성분 정확",
+    "quickFix": "신속 정정",
+    "trustRestored": "신뢰 회복",
+    "vipPerfect": "단골 완벽",
+    "voiceGuide": "직접 안내",
+    "rushFinish": "성수 러시 완주"
+  },
+  "complete": {
+    "title": "첫 성수 플래그십 실전 근무를 마쳤습니다",
+    "methodVoice": "직접 음성 안내",
+    "methodHand": "안내 카드 직접 전달",
+    "notice": "체험 시안 | 2027년 2월 정식 출시 예정"
+  }
+}

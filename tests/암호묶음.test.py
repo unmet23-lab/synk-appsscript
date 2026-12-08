@@ -956,6 +956,1123 @@ class KeyBundleScope(Base):
         self.assertEqual(picked, sorted(wanted))
 
 
+class AntigravityCliScope(Base):
+    """.gemini/antigravity-cli는 인증 · 설정 파일만 고르고 대화 · 지식 · 데몬 같은 런타임 폴더는 걷지 않는다(12-07 걷기만 10~21초)."""
+
+    def test_runtime_folders_are_not_walked(self):
+        base = '.gemini/antigravity-cli'
+        wanted = [f'{base}/settings.json', f'{base}/installation_id', f'{base}/oauth/antigravity-oauth-token', f'{base}/config/settings.json']
+        skipped_dirs = ('brain', 'conversations', 'annotations', 'daemon', 'implicit', 'knowledge', 'persistent_terminals', 'scratch',
+                        'updater', 'log', 'crashes', 'cache', 'browser_recordings', 'code_tracker')
+        unwanted = [f'{base}/{d}/{name}' for d in skipped_dirs for name in ('settings.json', 'installation_id', 'antigravity-oauth-token')]
+        for rel in wanted + unwanted + [f'{base}/notes.md']:
+            self.write(rel, '{}')
+        roots = [r for r in M.define_bundles(self.home)['열쇠'].roots if Path(r.path) == self.home / '.gemini' / 'antigravity-cli']
+        self.assertEqual(len(roots), 1)
+        for name in skipped_dirs:
+            self.assertTrue(name in roots[0].skip_dirs or name in M.SKIP_DIR_NAMES, name)
+        walked = []
+        real_scandir = M.os.scandir
+
+        def spy(path):
+            walked.append(Path(path).name)
+            return real_scandir(path)
+        with mock.patch.object(M.os, 'scandir', spy):
+            picked = sorted(r[1] for r in M.select(M.Bundle('열쇠', 'whole', ('77yuhbs',), roots=roots), self.home))
+        self.assertEqual(picked, sorted(wanted))
+        self.assertFalse(set(walked) & set(skipped_dirs), walked)
+
+
+class ShiftyStat:
+    """진짜 stat 결과에서 st_mode만 바꿔 보여 준다(링크 · 재분석 지점으로 바뀐 것처럼)."""
+
+    def __init__(self, real, mode):
+        self._real, self.st_mode = real, mode
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
+class AttrStat:
+    """진짜 stat 결과에서 st_file_attributes만 바꿔 보여 준다(리눅스에서도 Windows 특성 비트를 흉내 낸다)."""
+
+    def __init__(self, real, attrs):
+        self._real, self.st_file_attributes = real, attrs
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
+class CloudOnly(unittest.TestCase):
+    """Windows 11 + Python 3.14 os.stat이 순수 로컬 파일에 0x40020(RECALL_ON_OPEN | ARCHIVE)을 주는 일(12-07 실제 PC
+    installation_id 3건)을 클라우드 자리표시자로 보지 않는다. 진짜 자리표시자(OFFLINE · RECALL_ON_DATA_ACCESS ·
+    재분석 지점과 함께인 RECALL_ON_OPEN)는 여전히 거부한다."""
+
+    def test_is_cloud_only_bits(self):
+        cases = {0x20: False, 0x40020: False, 0x40420: True, 0x1020: True, 0x400020: True}
+        for attrs, want in cases.items():
+            with self.subTest(attrs=hex(attrs)):
+                self.assertIs(M.is_cloud_only(AttrStat(None, attrs)), want)
+
+    def test_read_stable_whole_file_with_mocked_attributes(self):
+        base = Path(tempfile.mkdtemp(prefix='복원클라우드시험'))
+        self.addCleanup(shutil.rmtree, base, True)
+        p = base / 'installation_id'
+        body = b'0123456789abcdef0123456789abcdef0123'
+        p.write_bytes(body)
+        real_stat = os.stat
+
+        def stat_with(attrs):
+            def fake(path, *a, **k):
+                st = real_stat(path, *a, **k)
+                return AttrStat(st, attrs) if os.fspath(path) == os.fspath(p) else st
+            return fake
+
+        with mock.patch.object(M.os, 'stat', stat_with(0x40020)):
+            data, mtime = M.read_stable_whole_file(p, expected_size=len(body), sleep=self.fail)
+        self.assertEqual(data, body)
+        self.assertEqual(mtime, real_stat(p).st_mtime_ns)
+        for attrs in (0x400020, 0x1020, 0x40420):
+            with self.subTest(attrs=hex(attrs)), mock.patch.object(M.os, 'stat', stat_with(attrs)):
+                self.assertIsNone(M.read_stable_whole_file(p, expected_size=len(body), sleep=self.fail))
+
+
+class WholeLiveChange(Base):
+    """통째 묶음(열쇠): select와 seal 사이에 활성 세션이 고쳐 쓴 작은 파일은 seal 때 안정된 판을 다시 재어 담는다(12-07 WHOLE_BUNDLE_INCOMPLETE)."""
+
+    def setUp(self):
+        super().setUp()
+        self.ctx.force_now = True
+        self.keys = self.home / '.synk-backup-key'
+        self.keys.mkdir()
+        shutil.copyfile(self.public, self.keys / '공개키.pem')
+        self.write('.synk-backup-key/비밀키_잠금.json', '{"잠김":1}')
+        self.real_select = M.select
+
+    def tearDown(self):
+        M.select = self.real_select
+        super().tearDown()
+
+    def bundle(self, extra_roots=(), max_file=0):
+        return M.Bundle('열쇠', 'whole', ('unmet23', '77yuhbs'), keep=5, roots=[M.Root(self.home / 'SYNK_보안', max_file=max_file), *extra_roots],
+                        generated=lambda h: {'.synk-복원/환경변수.json': b'{"A":1}'})
+
+    def enc_names(self, dest):
+        return [n for n in dest.listing('열쇠') if n.endswith('.enc')]
+
+    def after_select(self, change):
+        self.changed_before_select()
+        real = self.real_select
+
+        def wrapped(*a, **k):
+            rows = real(*a, **k)
+            change()
+            return rows
+        M.select = wrapped
+
+    def changed_before_select(self):
+        """지난 판 뒤에 다른 열쇠도 바뀌었다 — 그래야 이 회차가 새 판을 만들려 든다(바뀜 없음이면 seal까지 안 간다)."""
+        self.write('SYNK_보안/키.txt', '열쇠가 바뀜')
+
+    def first_version(self, bundle=None):
+        self.write('SYNK_보안/키.txt', '열쇠')
+        self.write('SYNK_보안/.claude.json', '{"v":1}')
+        report = M.run_bundle(self.ctx, bundle or self.bundle())
+        self.assertEqual(report['issues'], [])
+        return self.enc_names(self.a), M.Ledger(self.home, '열쇠').meta.get('fingerprint')
+
+    def assert_rejected_and_old_kept(self, report, first, fingerprint, issue='WHOLE_BUNDLE_INCOMPLETE'):
+        self.assertIn(issue, report['issues'])
+        self.assertEqual(self.enc_names(self.a), first)
+        self.assertEqual(self.enc_names(self.b), first)
+        self.assertEqual(M.Ledger(self.home, '열쇠').meta.get('fingerprint'), fingerprint)
+        self.assertEqual(list((self.base / 'temp' / '열쇠').glob('*.enc')), [])
+
+    def restored(self, first):
+        """first(지난 판) 뒤에 새로 올라간 판 하나만 푼다. 같은 초에 만든 판은 이름 순으로 못 가리므로 새로 생긴 이름으로 고른다."""
+        home2 = self.base / 'home2'
+        shutil.rmtree(home2, ignore_errors=True)
+        home2.mkdir()
+        fresh = [n for n in self.enc_names(self.a) if n not in first]
+        self.assertEqual(len(fresh), 1)
+        newest = fresh[0]
+        folder = self.base / 'newest'
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        shutil.copyfile(self.base / 'a' / '열쇠' / newest, folder / newest)
+        self.restore(folder, home2)
+        return home2
+
+    def check_live_change_is_captured(self, change, expected):
+        first, _ = self.first_version()
+        self.after_select(change)
+        report = M.run_bundle(self.ctx, self.bundle())
+        M.select = self.real_select
+        self.assertEqual(report['issues'], [])
+        self.assertEqual(report['skipped'], 0)
+        self.assertEqual(report['made'], 1)
+        self.assertEqual(len(self.enc_names(self.a)), len(first) + 1)
+        home2 = self.restored(first)
+        self.assertEqual((home2 / 'SYNK_보안/.claude.json').read_bytes(), expected)
+        again = M.run_bundle(self.ctx, self.bundle())
+        self.assertTrue(again['unchanged'])  # 실제로 담은 판으로 지문을 남겨 다시 올리지 않는다
+        self.assertEqual(again['issues'], [])
+
+    def test_overwrite_between_select_and_seal_is_captured_with_new_bytes(self):
+        new = '{"v":2,"길어짐":"' + 'x' * 50 + '"}'
+        self.check_live_change_is_captured(lambda: self.write('SYNK_보안/.claude.json', new), new.encode('utf-8'))
+
+    def test_atomic_replace_between_select_and_seal_is_captured_with_new_bytes(self):
+        new = b'{"v":3}'
+
+        def swap():
+            tmp = self.home / 'SYNK_보안' / '.claude.json.새것'
+            tmp.write_bytes(new)
+            os.replace(tmp, self.home / 'SYNK_보안' / '.claude.json')
+        self.check_live_change_is_captured(swap, new)
+
+    def growing_open(self, target, times):
+        """target을 읽을 때마다(처음 times번) 읽은 뒤 꼬리를 붙인다 — 읽는 도중 쓰기가 이어지는 것처럼."""
+        real_open = M.open_retry
+        state = {'left': times, 'reads': 0}
+
+        class Growing:
+            def __init__(self, fh):
+                self.fh = fh
+
+            def fileno(self):
+                return self.fh.fileno()
+
+            def read(self, n=-1):
+                data = self.fh.read(n)
+                state['reads'] += 1
+                if state['left'] > 0:
+                    state['left'] -= 1
+                    with open(target, 'ab') as f:
+                        f.write(b'+')
+                return data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.fh.close()
+
+        def opener(path, *a, **k):
+            fh = real_open(path, *a, **k)
+            return Growing(fh) if Path(path) == Path(target) else fh
+        return opener, state
+
+    def test_reader_retries_once_after_a_write_and_then_succeeds(self):
+        p = self.write('SYNK_보안/기록.txt', 'abc')  # 구조와 무관한 되읽기 시험 — .jsonl이면 'abc+'가 구조 검사에 걸린다(r3 GA5)
+        opener, state = self.growing_open(p, 1)
+        sleeps = []
+        with mock.patch.object(M, 'open_retry', opener):
+            data, mtime = M.read_stable_whole_file(p, sleep=sleeps.append)
+        self.assertEqual(data, b'abc+')
+        self.assertEqual(mtime, os.stat(p).st_mtime_ns)
+        self.assertEqual(sleeps, [M.WHOLE_STABLE_WAIT])
+        self.assertEqual(state['reads'], 2)
+
+    def test_whole_bundle_survives_one_write_during_reading(self):
+        first, _ = self.first_version()
+        p = self.home / 'SYNK_보안' / '키.txt'  # 일반 텍스트 — 꼬리 '+'가 붙어도 구조 검사와 상관없다
+        opener, _ = self.growing_open(p, 1)
+        with mock.patch.object(M, 'open_retry', opener), mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            self.changed_before_select()
+            report = M.run_bundle(self.ctx, self.bundle())
+        self.assertEqual(report['issues'], [])
+        self.assertEqual(report['skipped'], 0)
+        self.assertEqual((self.restored(first) / 'SYNK_보안/키.txt').read_bytes(), '열쇠가 바뀜+'.encode('utf-8'))
+        self.assertEqual((self.restored(first) / 'SYNK_보안/.claude.json').read_bytes(), b'{"v":1}')
+        self.assertTrue(M.run_bundle(self.ctx, self.bundle())['unchanged'])
+
+    def test_file_that_never_settles_is_rejected(self):
+        first, fingerprint = self.first_version()
+        p = self.home / 'SYNK_보안' / '.claude.json'
+        opener, state = self.growing_open(p, 10 ** 6)
+        with mock.patch.object(M, 'open_retry', opener), mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            self.assertIsNone(M.read_stable_whole_file(p))
+            self.assertEqual(state['reads'], M.WHOLE_STABLE_TRIES)
+            self.changed_before_select()
+            report = M.run_bundle(self.ctx, self.bundle())
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+
+    def test_file_vanished_after_select_is_rejected(self):
+        first, fingerprint = self.first_version()
+        self.after_select(lambda: (self.home / 'SYNK_보안' / '.claude.json').unlink())
+        report = M.run_bundle(self.ctx, self.bundle())
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+
+    def test_file_turned_into_link_after_select_is_rejected(self):
+        first, fingerprint = self.first_version()
+        target = str(self.home / 'SYNK_보안' / '.claude.json')
+        real_stat = os.stat
+
+        def fake_stat(path, *a, **k):
+            st = real_stat(path, *a, **k)
+            if str(path) == target and k.get('follow_symlinks') is False:
+                return ShiftyStat(st, stat.S_IFLNK | 0o777)
+            return st
+        patcher = mock.patch.object(M.os, 'stat', fake_stat)
+        self.after_select(patcher.start)
+        try:
+            report = M.run_bundle(self.ctx, self.bundle())
+        finally:
+            patcher.stop()
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+
+    @unittest.skipIf(os.name == 'nt', '파일 심볼릭 링크는 Windows 권한에 따라 다르다(위 stat 시험이 같은 길을 본다)')
+    def test_file_replaced_by_real_symlink_after_select_is_rejected(self):
+        first, fingerprint = self.first_version()
+        outside = self.base / '바깥.json'
+        outside.write_text('{"남의":1}', encoding='utf-8')
+
+        def relink():
+            p = self.home / 'SYNK_보안' / '.claude.json'
+            p.unlink()
+            p.symlink_to(outside)
+        self.after_select(relink)
+        report = M.run_bundle(self.ctx, self.bundle())
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+
+    def test_file_grown_past_read_limit_after_select_is_rejected(self):
+        first, fingerprint = self.first_version()
+        self.after_select(lambda: self.write('SYNK_보안/.claude.json', 'x' * 200))
+        with mock.patch.object(M, 'READ_WHOLE_LIMIT', 100):
+            report = M.run_bundle(self.ctx, self.bundle())
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+        self.assertIsNone(M.read_stable_whole_file(self.home / 'SYNK_보안' / '.claude.json', max_bytes=100))
+
+    def test_growth_past_keys_limit_after_select_is_too_big_and_not_uploaded(self):
+        first, fingerprint = self.first_version()
+        puts_a, puts_b = list(self.a.puts), list(self.b.puts)
+        self.after_select(lambda: self.write('SYNK_보안/.claude.json', '{"x":"' + 'x' * 400 + '"}'))
+        with mock.patch.object(M, 'KEYS_RAW_LIMIT', 300), mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        self.assert_rejected_and_old_kept(report, first, fingerprint, issue='BUNDLE_WHOLE_TOO_BIG')
+        self.assertNotIn('WHOLE_BUNDLE_INCOMPLETE', report['issues'])
+        self.assertEqual([n for n in self.a.puts if n.endswith('.enc')], [n for n in puts_a if n.endswith('.enc')])
+        self.assertEqual([n for n in self.b.puts if n.endswith('.enc')], [n for n in puts_b if n.endswith('.enc')])
+        self.assertEqual(list((self.base / 'temp' / '열쇠').glob('*.enc.json')), [])  # 임시 조각과 곁 파일을 남기지 않는다
+
+    def test_default_seal_contract_is_unchanged(self):
+        p = self.write('SYNK_보안/바뀜.jsonl', 'abc')
+        info, captured, skipped = M.seal([(p, 'SYNK_보안/바뀜.jsonl', 100000, 1)], None, self.base / 'part.tar.zst.enc', self.public)
+        self.assertEqual(skipped, ['SYNK_보안/바뀜.jsonl'])  # 기본값은 예전 그대로 — 잰 크기와 다르면 못 담은 것으로 센다
+        self.assertEqual(captured, [])
+
+
+    # ---- GA4: 읽는 도중 같은 크기 · 같은 수정 시각 원자 교체는 파일 ID(st_ino/st_dev)로만 가려진다
+    def swapping_open(self, target, new):
+        """target을 처음 읽을 때, 옛 바이트를 다 읽은 직후 같은 길이 · 같은 mtime_ns의 new로 원자 교체한다(핸들은 옛 파일을 쥔 채)."""
+        real_open = M.open_retry
+        state = {'swaps': 0, 'opens': 0}
+
+        class Swapping:
+            def __init__(self, fh):
+                self.fh = fh
+
+            def fileno(self):
+                return self.fh.fileno()
+
+            def read(self, n=-1):
+                data = self.fh.read(n)
+                if state['swaps'] == 0:
+                    state['swaps'] += 1
+                    mt = os.stat(target).st_mtime_ns
+                    tmp = Path(str(target) + '.교체')
+                    tmp.write_bytes(new)
+                    os.utime(tmp, ns=(mt, mt))
+                    os.replace(tmp, target)
+                return data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.fh.close()
+
+        def opener(path, *a, **k):
+            fh = real_open(path, *a, **k)
+            if Path(path) == Path(target):
+                state['opens'] += 1
+                return Swapping(fh)
+            return fh
+        return opener, state
+
+    @unittest.skipIf(os.name == 'nt', 'Windows는 연 파일 위로 os.replace를 못 한다(아래 ino 바꿔 보이기 시험이 같은 길을 본다)')
+    def test_same_size_same_mtime_replace_during_reading_is_caught_by_file_id(self):
+        p = self.write('SYNK_보안/.claude.json', '{"v":1}')
+        old_mt = os.stat(p).st_mtime_ns
+        new = b'{"v":9}'
+        opener, state = self.swapping_open(p, new)
+        sleeps = []
+        with mock.patch.object(M, 'open_retry', opener):
+            data, mtime = M.read_stable_whole_file(p, expected_size=len(new), sleep=sleeps.append)
+        self.assertEqual(state['swaps'], 1)
+        self.assertEqual(os.stat(p).st_size, len(new))
+        self.assertEqual(os.stat(p).st_mtime_ns, old_mt)  # 크기 · 시각으로는 못 가린다 — 파일 ID만 다르다
+        self.assertEqual(data, new)
+        self.assertEqual(mtime, old_mt)
+        self.assertEqual(sleeps, [M.WHOLE_STABLE_WAIT])
+        self.assertEqual(state['opens'], 2)
+
+    def test_file_id_mismatch_alone_forces_a_retry(self):
+        """Windows에서도 도는 짝 시험: 크기 · 시각은 같고 이름 쪽 st_ino만 한 번 달라 보이면 다시 읽는다."""
+        p = self.write('SYNK_보안/.claude.json', '{"v":1}')
+        target = str(p)
+        real_stat = os.stat
+        state = {'name_looks': 0}
+
+        class OtherIno:
+            def __init__(self, real):
+                self._real = real
+                self.st_ino = (real.st_ino or 0) + 1
+                self.st_dev = real.st_dev
+
+            def __getattr__(self, name):
+                return getattr(self._real, name)
+
+        def fake_stat(path, *a, **k):
+            st = real_stat(path, *a, **k)
+            if str(path) == target:
+                state['name_looks'] += 1
+                if state['name_looks'] == 2:  # 1회차 읽은 뒤의 이름 쪽(st_after)
+                    return OtherIno(st)
+            return st
+        if not real_stat(p).st_ino:
+            self.skipTest('이 파일 시스템은 파일 ID를 주지 않는다')
+        sleeps = []
+        with mock.patch.object(M.os, 'stat', fake_stat):
+            data, _ = M.read_stable_whole_file(p, expected_size=7, sleep=sleeps.append)
+        self.assertEqual(data, b'{"v":1}')
+        self.assertEqual(sleeps, [M.WHOLE_STABLE_WAIT])
+        self.assertEqual(state['name_looks'], 4)
+
+    # ---- GA1: 덮어쓰려고 막 비운(0바이트) 순간은 온전한 판으로 치지 않는다
+    def test_truncated_file_waits_for_new_bytes(self):
+        p = self.write('SYNK_보안/.claude.json', '{"v":1}')
+        p.write_bytes(b'')  # open(..., 'w') 직후 — 새 내용을 아직 안 썼다
+        sleeps = []
+
+        def refill(wait):
+            sleeps.append(wait)
+            if len(sleeps) == 2:
+                p.write_bytes(b'{"v":2}')
+        data, mtime = M.read_stable_whole_file(p, expected_size=7, sleep=refill)
+        self.assertEqual(data, b'{"v":2}')
+        self.assertEqual(mtime, os.stat(p).st_mtime_ns)
+        self.assertEqual(len(sleeps), 2)
+
+    def test_truncated_while_opening_is_not_taken_as_empty(self):
+        """이름 쪽은 아직 7바이트였는데 연 순간 비워져 0바이트를 읽었다(st1 == st2 == st_after == 0) — 다시 읽는다."""
+        p = self.write('SYNK_보안/.claude.json', '{"v":1}')
+        real_open = M.open_retry
+        state = {'opens': 0}
+
+        def opener(path, *a, **k):
+            state['opens'] += 1
+            if state['opens'] == 1:
+                Path(path).write_bytes(b'')
+            return real_open(path, *a, **k)
+        sleeps = []
+
+        def refill(wait):
+            sleeps.append(wait)
+            if p.stat().st_size == 0:
+                p.write_bytes(b'{"v":3,"x":1}')
+        with mock.patch.object(M, 'open_retry', opener):
+            data, _ = M.read_stable_whole_file(p, expected_size=7, sleep=refill)
+        self.assertEqual(data, b'{"v":3,"x":1}')
+        self.assertEqual(len(sleeps), 2)  # 비운 뒤 다시 읽기 1회 + 달라진 판의 안정화 대기 1회
+        self.assertEqual(state['opens'], 2)
+
+    def test_truncated_and_never_refilled_is_rejected_then_taken_next_run(self):
+        """비운 채 안 채워진 파일: select 뒤 비우면 그 회차는 거부. 다음 회차에는 일반 텍스트(note.txt)는 0바이트로 받지만,
+        내용 있던 .claude.json은 select 전에 비워졌어도 계속 거부한다(r2 GA2). 원래 빈 mcp_config.json · keep.txt는 언제나 통과."""
+        self.write('SYNK_보안/keep.txt', '')
+        self.write('SYNK_보안/note.txt', '메모')
+        self.write('SYNK_보안/config/mcp_config.json', '')
+        first, fingerprint = self.first_version()
+        self.assertEqual(M.Ledger(self.home, '열쇠').files['SYNK_보안/config/mcp_config.json'][0], 0)
+        keep = self.home / 'SYNK_보안' / 'keep.txt'
+        self.assertEqual(M.read_stable_whole_file(keep, expected_size=0, sleep=self.fail)[0], b'')  # 원래 빈 파일은 곧바로 통과
+        mcp = self.home / 'SYNK_보안' / 'config' / 'mcp_config.json'
+        self.assertEqual(M.read_stable_whole_file(mcp, expected_size=0, expected_mtime=mcp.stat().st_mtime_ns, prev_size=0,
+                                                  sleep=self.fail)[0], b'')  # 원래 빈 .json도 기다림 없이 통과
+        note = self.home / 'SYNK_보안' / 'note.txt'
+        self.after_select(lambda: note.write_bytes(b''))
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        M.select = self.real_select
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+        # 정말 비운 것이라면 다음 회차 select가 0바이트로 재어 그대로 담는다(일반 텍스트 · 원래 빈 .json)
+        again = M.run_bundle(self.ctx, self.bundle())
+        self.assertEqual(again['issues'], [])
+        self.assertEqual(again['skipped'], 0)
+        home2 = self.restored(first)
+        self.assertEqual((home2 / 'SYNK_보안/note.txt').read_bytes(), b'')
+        self.assertEqual((home2 / 'SYNK_보안/keep.txt').read_bytes(), b'')
+        self.assertEqual((home2 / 'SYNK_보안/config/mcp_config.json').read_bytes(), b'')
+        self.assertEqual((home2 / 'SYNK_보안/.claude.json').read_bytes(), b'{"v":1}')
+        # 내용 있던 .claude.json이 다음 회차 select 전에 이미 비워져 있다 — 장부의 지난 크기(7) 덕에 0바이트 판으로 덮지 않는다
+        second = self.enc_names(self.a)
+        fingerprint2 = M.Ledger(self.home, '열쇠').meta.get('fingerprint')
+        claude = self.home / 'SYNK_보안' / '.claude.json'
+        claude.write_bytes(b'')
+        self.assertEqual(M.Ledger(self.home, '열쇠').files['SYNK_보안/.claude.json'][0], 7)
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            for _ in range(2):  # 다음 회차에도 그대로 거부
+                report = M.run_bundle(self.ctx, self.bundle())
+                self.assert_rejected_and_old_kept(report, second, fingerprint2)
+        self.assertIsNone(M.read_stable_whole_file(claude, expected_size=0, prev_size=7, sleep=lambda _: None))
+        self.assertEqual(M.read_stable_whole_file(claude, expected_size=0, prev_size=None, sleep=self.fail)[0], b'')  # 지난 크기가 없으면 예전대로
+
+    def test_truncated_then_refilled_during_retry_is_captured(self):
+        first, _ = self.first_version()
+        p = self.home / 'SYNK_보안' / '.claude.json'
+        self.after_select(lambda: p.write_bytes(b''))
+        real_read = M.read_stable_whole_file
+
+        def refill(wait):
+            if p.stat().st_size == 0:
+                p.write_bytes(b'{"v":4}')
+
+        def reader(path, *a, **k):
+            k.setdefault('sleep', refill)
+            return real_read(path, *a, **k)
+        with mock.patch.object(M, 'read_stable_whole_file', reader), mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        M.select = self.real_select
+        self.assertEqual(report['issues'], [])
+        self.assertEqual(report['skipped'], 0)
+        self.assertEqual((self.restored(first) / 'SYNK_보안/.claude.json').read_bytes(), b'{"v":4}')
+
+    def test_originally_empty_file_passes_at_once(self):
+        p = self.write('SYNK_보안/.migrated', '')
+        data, mtime = M.read_stable_whole_file(p, expected_size=0, sleep=lambda *_: self.fail('기다릴 까닭이 없다'))
+        self.assertEqual(data, b'')
+        self.assertEqual(mtime, os.stat(p).st_mtime_ns)
+        self.assertEqual(M.read_stable_whole_file(p, sleep=lambda *_: self.fail('기다릴 까닭이 없다'))[0], b'')
+
+    # ---- GA2: 단일 파일 뿌리가 링크면 링크 자리를 다시 따라가 읽는다
+    def link_root(self):
+        target = self.base / '대상' / 'claude.json'
+        target.parent.mkdir()
+        target.write_bytes(b'{"link":1}')
+        link = self.home / '.claude.json'
+        try:
+            link.symlink_to(target)
+        except OSError as error:  # Windows 개발자 모드 · 관리자 권한이 없으면 파일 심볼릭 링크를 못 만든다
+            self.skipTest(f'파일 심볼릭 링크를 만들 수 없다: {error}')
+        return link, target
+
+    def test_single_file_root_link_is_yielded_at_its_own_place_and_noted(self):
+        link, target = self.link_root()
+        root = M.Root(link, max_file=16 << 20)
+        links = set()
+        rows = list(M.walk_root(root, self.home, root_links=links))
+        self.assertEqual(rows, [(link, '.claude.json', target.stat().st_size, target.stat().st_mtime_ns)])
+        self.assertEqual(links, {'.claude.json'})
+        meta = {}
+        picked = M.select(self.bundle(extra_roots=[root]), self.home, meta=meta)
+        self.assertEqual(len(picked[0]), 4)
+        self.assertEqual(meta['root_links'], {'.claude.json'})
+        self.assertEqual(meta['max_file'], {'.claude.json': 16 << 20})
+        self.assertEqual(M.read_stable_whole_file(link, allow_root_link=True, expected_size=10)[0], b'{"link":1}')
+        self.assertIsNone(M.read_stable_whole_file(link))  # 보통 파일 자리에서 링크는 여전히 곧바로 거부
+
+    def test_link_root_replaced_by_new_file_after_select_takes_new_bytes(self):
+        link, target = self.link_root()
+        bundle = self.bundle(extra_roots=[M.Root(link)])
+        first, _ = self.first_version(bundle)
+
+        def swap():
+            tmp = self.home / '.claude.json.새것'
+            tmp.write_bytes(b'{"new":1}')
+            os.replace(tmp, link)  # 링크 자리를 새 정규 파일로 바꾸고 옛 대상은 남긴다
+        self.after_select(swap)
+        report = M.run_bundle(self.ctx, bundle)
+        M.select = self.real_select
+        self.assertEqual(report['issues'], [])
+        self.assertEqual(report['skipped'], 0)
+        self.assertFalse(link.is_symlink())
+        self.assertEqual(target.read_bytes(), b'{"link":1}')
+        self.assertEqual((self.restored(first) / '.claude.json').read_bytes(), b'{"new":1}')
+
+    def test_link_root_target_rewritten_after_select_takes_new_target_bytes(self):
+        link, target = self.link_root()
+        bundle = self.bundle(extra_roots=[M.Root(link)])
+        first, _ = self.first_version(bundle)
+        self.after_select(lambda: target.write_bytes(b'{"link":2,"x":1}'))
+        report = M.run_bundle(self.ctx, bundle)
+        M.select = self.real_select
+        self.assertEqual(report['issues'], [])
+        self.assertEqual((self.restored(first) / '.claude.json').read_bytes(), b'{"link":2,"x":1}')
+
+    # ---- GA3: 뿌리별 max_file 상한은 seal의 실시간 읽기에도 건다
+    def test_growth_past_root_max_file_after_select_is_rejected(self):
+        bundle = self.bundle(max_file=100)
+        first, fingerprint = self.first_version(bundle)
+        puts_a, puts_b = list(self.a.puts), list(self.b.puts)
+        meta = {}
+        M.select(bundle, self.home, meta=meta)
+        self.assertEqual(meta['max_file'].get('SYNK_보안/.claude.json'), 100)
+        self.after_select(lambda: self.write('SYNK_보안/.claude.json', '{"x":"' + 'x' * 101 + '"}'))
+        report = M.run_bundle(self.ctx, bundle)
+        M.select = self.real_select
+        self.assertLess(101 + 100, M.KEYS_RAW_LIMIT)  # 합계 상한과는 상관없이 걸린다
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+        self.assertNotIn('BUNDLE_WHOLE_TOO_BIG', report['issues'])
+        self.assertEqual([n for n in self.a.puts if n.endswith('.enc')], [n for n in puts_a if n.endswith('.enc')])
+        self.assertEqual([n for n in self.b.puts if n.endswith('.enc')], [n for n in puts_b if n.endswith('.enc')])
+        self.assertIsNone(M.read_stable_whole_file(self.home / 'SYNK_보안' / '.claude.json', max_bytes=100))
+
+
+    # ---- r2 GA2: 덮어쓰는 도중의 반쪽 JSON · 선별 전에 비워진 JSON · 안정화 대기
+    def test_valid_live_structured_rules(self):
+        ok = M._valid_live_structured
+        self.assertFalse(ok('a.json', b''))
+        self.assertFalse(ok('a.json', b'{"v":'))
+        self.assertTrue(ok('a.json', b'{"v":1}'))
+        self.assertTrue(ok('a.json', '﻿{"v":1}'.encode('utf-8')))
+        self.assertTrue(ok('a.json', b'{"a":1}\n{"b":2}\n'))  # 줄마다 JSON인 .json(실제 클로드_사용기록.json 꼴)
+        self.assertFalse(ok('a.json', b'{"a":1}\n{"b":'))
+        self.assertFalse(ok('a.json', b'\xff\xfe{'))
+        self.assertFalse(ok('a.JSONL', b''))
+        self.assertTrue(ok('a.jsonl', b'{"a":1}\n\n{"b":2}\n'))
+        self.assertFalse(ok('a.jsonl', b'{"a":1}\n{"b":'))
+        self.assertTrue(ok('a.txt', b''))
+        self.assertTrue(ok('a.txt', b'{"v":'))
+
+    def half_json(self, p):
+        p.write_bytes(b'{"v":')
+        return os.stat(p).st_mtime_ns
+
+    def test_half_json_that_looks_stable_is_not_taken(self):
+        p = self.write('SYNK_보안/.claude.json', '{"v":1}')
+        old = (7, os.stat(p).st_mtime_ns)
+        time.sleep(0.01)
+        self.half_json(p)
+        sleeps = []
+        self.assertIsNone(M.read_stable_whole_file(p, expected_size=old[0], expected_mtime=old[1], sleep=sleeps.append))
+        self.assertEqual(len(sleeps), M.WHOLE_STABLE_TRIES - 1)  # st1 == st2 == st_after인데도 받지 않고 끝까지 다시 본다
+
+    def test_half_json_after_select_rejects_whole_bundle_and_keeps_old(self):
+        first, fingerprint = self.first_version()
+        p = self.home / 'SYNK_보안' / '.claude.json'
+        self.after_select(lambda: self.half_json(p))
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        M.select = self.real_select
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+
+    def test_half_json_completed_during_retry_is_taken_after_settling(self):
+        p = self.write('SYNK_보안/.claude.json', '{"v":1}')
+        old = (7, os.stat(p).st_mtime_ns)
+        time.sleep(0.01)
+        self.half_json(p)
+        sleeps = []
+
+        def finish(wait):
+            sleeps.append(wait)
+            if p.read_bytes() == b'{"v":':
+                p.write_bytes(b'{"v":2}')
+        data, mtime = M.read_stable_whole_file(p, expected_size=old[0], expected_mtime=old[1], sleep=finish)
+        self.assertEqual(data, b'{"v":2}')
+        self.assertEqual(mtime, os.stat(p).st_mtime_ns)
+        self.assertEqual(len(sleeps), 2)  # 반쪽이라 다시 읽기 1회 + 완성본의 안정화 대기 1회
+
+    def test_half_json_completed_during_retry_goes_into_whole_bundle(self):
+        first, _ = self.first_version()
+        p = self.home / 'SYNK_보안' / '.claude.json'
+        self.after_select(lambda: self.half_json(p))
+        real_read = M.read_stable_whole_file
+
+        def finish(wait):
+            if p.read_bytes() == b'{"v":':
+                p.write_bytes(b'{"v":2}')
+
+        def reader(path, *a, **k):
+            k.setdefault('sleep', finish)
+            return real_read(path, *a, **k)
+        with mock.patch.object(M, 'read_stable_whole_file', reader):
+            report = M.run_bundle(self.ctx, self.bundle())
+        M.select = self.real_select
+        self.assertEqual(report['issues'], [])
+        self.assertEqual(report['skipped'], 0)
+        self.assertEqual((self.restored(first) / 'SYNK_보안/.claude.json').read_bytes(), b'{"v":2}')
+
+    def test_changed_text_written_again_while_settling_drops_first_chunk(self):
+        p = self.write('SYNK_보안/note.txt', '옛 메모')
+        old = (p.stat().st_size, os.stat(p).st_mtime_ns)
+        time.sleep(0.01)
+        p.write_bytes(b'first-chunk')  # select 뒤 쓰기가 잠깐 멈춘 순간
+        sleeps = []
+
+        def more(wait):
+            sleeps.append(wait)
+            if len(sleeps) == 1:
+                with open(p, 'ab') as f:
+                    f.write(b'+rest-of-file')  # 안정화 대기 중 뒷부분이 쓰인다
+        data, mtime = M.read_stable_whole_file(p, expected_size=old[0], expected_mtime=old[1], sleep=more)
+        self.assertEqual(data, b'first-chunk+rest-of-file')
+        self.assertEqual(mtime, os.stat(p).st_mtime_ns)
+        self.assertEqual(len(sleeps), 2)  # 대기 뒤 바뀜을 보고 다시 읽음(중복 쉼 없음) + 최종본 안정화 대기
+
+    def test_unchanged_file_is_taken_without_settling(self):
+        p = self.write('SYNK_보안/.claude.json', '{"v":1}')
+        st = os.stat(p)
+        data, _ = M.read_stable_whole_file(p, expected_size=st.st_size, expected_mtime=st.st_mtime_ns, prev_size=7, sleep=self.fail)
+        self.assertEqual(data, b'{"v":1}')
+
+    def test_jsonl_shaped_json_appended_line_passes_but_half_line_is_rejected(self):
+        log = 'SYNK_보안/클로드_사용기록.json'
+        self.write(log, '{"a":1}\n{"b":2}\n')
+        first, fingerprint = self.first_version()
+        p = self.home / log
+        self.after_select(lambda: p.write_bytes(p.read_bytes() + b'{"d":'))
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        M.select = self.real_select
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+        p.write_bytes(b'{"a":1}\n{"b":2}\n')
+        self.after_select(lambda: p.write_bytes(p.read_bytes() + b'{"c":3}\n'))
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        M.select = self.real_select
+        self.assertEqual(report['issues'], [])
+        self.assertEqual(report['skipped'], 0)
+        self.assertEqual((self.restored(first) / log).read_bytes(), b'{"a":1}\n{"b":2}\n{"c":3}\n')
+
+    # ---- r2 GA1: 큰 파일(READ_WHOLE_LIMIT 초과)이 select 뒤 커지거나 교체되면 앞부분만 잘라 담지 않는다
+    def big_setup(self, bundle=None):
+        big = self.write('SYNK_보안/큰.bin', 'b' * 11)
+        first, fingerprint = self.first_version(bundle)
+        return big, first, fingerprint
+
+    def assert_big_rejected(self, report, first, fingerprint, puts):
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+        self.assertEqual([n for n in self.a.puts if n.endswith('.enc')], puts[0])
+        self.assertEqual([n for n in self.b.puts if n.endswith('.enc')], puts[1])
+
+    def enc_puts(self):
+        return ([n for n in self.a.puts if n.endswith('.enc')], [n for n in self.b.puts if n.endswith('.enc')])
+
+    def test_big_file_grown_after_select_rejects_whole_bundle(self):
+        big, first, fingerprint = self.big_setup()
+        puts = self.enc_puts()
+        self.after_select(lambda: big.write_bytes(b'B' * 15))
+        with mock.patch.object(M, 'READ_WHOLE_LIMIT', 10), mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        M.select = self.real_select
+        self.assert_big_rejected(report, first, fingerprint, puts)
+
+    def test_big_file_growing_while_streaming_rejects_whole_bundle(self):
+        big, first, fingerprint = self.big_setup()
+        puts = self.enc_puts()
+        real_open = M.open_retry
+
+        def opener(path, *a, **k):
+            fh = real_open(path, *a, **k)
+            if Path(path) == big:
+                with open(big, 'ab') as f:
+                    f.write(b'more')  # 열고 나서(이름 쪽 확인 뒤) 꼬리가 붙는다
+            return fh
+        with mock.patch.object(M, 'open_retry', opener), mock.patch.object(M, 'READ_WHOLE_LIMIT', 10), \
+                mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            self.changed_before_select()
+            report = M.run_bundle(self.ctx, self.bundle())
+        self.assert_big_rejected(report, first, fingerprint, puts)
+
+    def test_big_file_same_size_rewrite_while_streaming_rejects_whole_bundle(self):
+        big, first, fingerprint = self.big_setup()
+        puts = self.enc_puts()
+        real_open = M.open_retry
+
+        def opener(path, *a, **k):
+            fh = real_open(path, *a, **k)
+            if Path(path) == big:
+                st = os.stat(big)
+                os.utime(big, ns=(st.st_atime_ns, st.st_mtime_ns + 10 ** 9))  # 같은 크기로 고쳐 써 시각만 달라진다
+            return fh
+        with mock.patch.object(M, 'open_retry', opener), mock.patch.object(M, 'READ_WHOLE_LIMIT', 10), \
+                mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            self.changed_before_select()
+            report = M.run_bundle(self.ctx, self.bundle())
+        self.assert_big_rejected(report, first, fingerprint, puts)
+
+    def test_unchanged_big_file_still_goes_into_whole_bundle(self):
+        big, first, _ = self.big_setup()
+        with mock.patch.object(M, 'READ_WHOLE_LIMIT', 10), mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            self.changed_before_select()
+            report = M.run_bundle(self.ctx, self.bundle())
+        self.assertEqual(report['issues'], [])
+        self.assertEqual(report['skipped'], 0)
+        self.assertEqual((self.restored(first) / 'SYNK_보안/큰.bin').read_bytes(), b'b' * 11)
+
+    def test_big_link_root_replaced_by_bigger_file_rejects_whole_bundle(self):
+        target = self.base / '대상' / 'big.json'
+        target.parent.mkdir()
+        target.write_bytes(b'{"big":"xx"}')  # 12바이트 > 10
+        link = self.home / '.claude.json'
+        try:
+            link.symlink_to(target)
+        except OSError as error:
+            self.skipTest(f'파일 심볼릭 링크를 만들 수 없다: {error}')
+        bundle = self.bundle(extra_roots=[M.Root(link)])
+        first, fingerprint = self.first_version(bundle)
+        puts = self.enc_puts()
+
+        def swap():
+            tmp = self.home / '.claude.json.새것'
+            tmp.write_bytes(b'{"big":"xxxxxxxx"}')
+            os.replace(tmp, link)
+        self.after_select(swap)
+        with mock.patch.object(M, 'READ_WHOLE_LIMIT', 10), mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, bundle)
+        M.select = self.real_select
+        self.assert_big_rejected(report, first, fingerprint, puts)
+        self.assertEqual(target.read_bytes(), b'{"big":"xx"}')
+
+    def test_big_file_grown_is_skipped_even_without_live_retry(self):
+        p = self.write('SYNK_보안/큰.bin', 'b' * 11)
+        ok = self.write('SYNK_보안/정상.txt', '정상')
+        st = os.stat(p)
+        with open(p, 'ab') as f:
+            f.write(b'tail')  # select 뒤 11 → 15바이트
+        rows = [(p, 'SYNK_보안/큰.bin', 11, st.st_mtime_ns), (ok, 'SYNK_보안/정상.txt', ok.stat().st_size, ok.stat().st_mtime_ns)]
+        with mock.patch.object(M, 'READ_WHOLE_LIMIT', 10):
+            _, captured, skipped = M.seal(rows, None, self.base / 'part.tar.zst.enc', self.public)
+        self.assertEqual(skipped, ['SYNK_보안/큰.bin'])
+        self.assertEqual([r[0] for r in captured], ['SYNK_보안/정상.txt'])
+
+    # ---- r3 GA1: 정상적으로 비워진 .jsonl(마지막 계정을 지운 history.jsonl)은 0바이트 그대로 받는다
+    def test_jsonl_emptied_before_select_is_taken_but_emptied_after_select_is_rejected(self):
+        log = 'SYNK_보안/history.jsonl'
+        self.write(log, '{"계정":"a"}\n')
+        first, fingerprint = self.first_version()
+        p = self.home / log
+        self.assertGreater(M.Ledger(self.home, '열쇠').files[log][0], 0)
+        # select 뒤 seal 전에 비워진 .jsonl은 덮어쓰려고 막 비운 순간일 수 있다 — 여전히 거부한다
+        self.after_select(lambda: p.write_bytes(b''))
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        M.select = self.real_select
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+        # select 전에 이미 0바이트인 .jsonl은 정상적인 빈 기록이다 — 지난 크기가 있어도 기다림 없이 받는다
+        self.assertEqual(M.read_stable_whole_file(p, expected_size=0, expected_mtime=p.stat().st_mtime_ns,
+                                                  prev_size=12, sleep=self.fail)[0], b'')
+        self.changed_before_select()
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            for _ in range(2):  # 회차가 거듭돼도 영구 거부되지 않는다
+                report = M.run_bundle(self.ctx, self.bundle())
+                self.assertNotIn('WHOLE_BUNDLE_INCOMPLETE', report['issues'])
+                self.assertEqual(report['issues'], [])
+                self.assertEqual(report['skipped'], 0)
+        self.assertEqual(M.Ledger(self.home, '열쇠').files[log][0], 0)
+        self.assertEqual((self.restored(first) / log).read_bytes(), b'')
+
+    # ---- r3 GA2: 안정화 대기 중에는 핸들을 닫아 두어 앱의 원자 저장(os.replace · fs.renameSync)을 막지 않는다
+    def test_settling_sleep_holds_no_handle_and_atomic_replace_is_picked_up(self):
+        p = self.write('SYNK_보안/board.json', '{"v":1}')
+        old = (7, os.stat(p).st_mtime_ns)
+        time.sleep(0.01)
+        p.write_bytes(b'{"v":2,"x":1}')  # select 뒤 고쳐 쓴 판 — 안정화 대기를 거친다
+        real_open = M.open_retry
+        handles, sleeps = [], []
+
+        def opener(path, *a, **k):
+            fh = real_open(path, *a, **k)
+            handles.append(fh)
+            return fh
+
+        def swap(wait):
+            # Windows라면 열린 핸들이 있을 때 os.replace가 PermissionError다 — 여기서는 열린 핸들이 없어야 한다
+            self.assertTrue(handles and all(h.closed for h in handles), '안정화 대기 중 읽기 핸들이 열려 있다')
+            sleeps.append(wait)
+            if len(sleeps) == 1:
+                tmp = p.with_name('board.json.새것')
+                tmp.write_bytes(b'{"v":3}')
+                os.replace(tmp, p)
+        with mock.patch.object(M, 'open_retry', opener):
+            data, mtime = M.read_stable_whole_file(p, expected_size=old[0], expected_mtime=old[1], sleep=swap)
+        self.assertEqual(data, b'{"v":3}')  # 대기 중 교체를 알아채고 새 판을 다시 읽었다
+        self.assertEqual(mtime, os.stat(p).st_mtime_ns)
+        self.assertEqual(len(sleeps), 2)  # 교체 전 판의 대기(교체됨) + 새 판의 대기
+        self.assertEqual(len(handles), 2)
+
+    # ---- r3 GA3: JSON 문자열 안의 U+2028 · U+2029 · U+0085는 레코드 경계가 아니다
+    def test_jsonl_with_unicode_line_separators_inside_strings_is_valid(self):
+        ok = M._valid_live_structured
+        rec = json.dumps({'메모': 'a b c\u0085d'}, ensure_ascii=False) + '\n'
+        self.assertIn(' ', rec)
+        for name in ('a.jsonl', 'a.json'):
+            self.assertTrue(ok(name, (rec + rec).encode('utf-8')))  # .json도 줄마다 JSON 꼴이면 같은 규칙
+            self.assertTrue(ok(name, (rec + rec).replace('\n', '\r\n').encode('utf-8')))
+            self.assertFalse(ok(name, (rec + '{"b":').encode('utf-8')))
+        log = 'SYNK_보안/history.jsonl'
+        p = self.home / log
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b'{"a":1}\n')  # 바이트로 LF 그대로 — write_text는 Windows에서 \r\n으로 바꿔 쓴다
+        first, _ = self.first_version()
+        self.after_select(lambda: p.write_bytes(p.read_bytes() + rec.encode('utf-8')))
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        M.select = self.real_select
+        self.assertEqual(report['issues'], [])
+        self.assertEqual(report['skipped'], 0)
+        self.assertEqual((self.restored(first) / log).read_bytes(), b'{"a":1}\n' + rec.encode('utf-8'))
+
+    # ---- r3 GA4: 깊이 중첩된 JSON이 RecursionError를 흘려 seal의 자식 프로세스 · 파이프 정리를 건너뛰지 않는다
+    def deep(self, n):
+        return b'[' * n + b']' * n
+
+    def test_deeply_nested_json_is_rejected_without_recursion_error(self):
+        ok = M._valid_live_structured
+        for name in ('a.json', 'a.jsonl'):
+            # 3,000겹: 인터프리터 · 스택에 따라 json.loads가 RecursionError를 낸다 — 어느 쪽이든 새지 않고, 내면 False다
+            try:
+                json.loads(self.deep(3000))
+                parses = True
+            except RecursionError:
+                parses = False
+            self.assertEqual(ok(name, self.deep(3000)), parses)
+            self.assertFalse(ok(name, self.deep(100000)))  # 어디서든 RecursionError가 나는 깊이
+        with mock.patch.object(M.json, 'loads', side_effect=RecursionError):
+            self.assertFalse(ok('a.json', b'[[]]'))
+            self.assertFalse(ok('a.jsonl', b'[[]]\n'))
+
+    def spy_popen(self):
+        procs, real = [], subprocess.Popen
+
+        def popen(*a, **k):
+            proc = real(*a, **k)
+            if any('암호흐름' in str(x) for x in (a[0] if a else k.get('args', ()))):
+                procs.append(proc)  # seal이 띄운 암호 자식만 센다
+            return proc
+        return procs, popen
+
+    def assert_no_leak(self, procs):
+        self.assertEqual(len(procs), 1)
+        proc = procs[0]
+        self.assertIsNotNone(proc.returncode)  # 기다려 거뒀다
+        self.assertTrue(proc.stdin.closed and proc.stdout.closed and proc.stderr.closed)
+
+    def test_deeply_nested_json_in_seal_is_skipped_without_leaking_child(self):
+        deep = self.write('SYNK_보안/깊음.json', '')
+        deep.write_bytes(self.deep(100000))
+        ok = self.write('SYNK_보안/정상.txt', '정상')
+        rows = [(p, 'SYNK_보안/' + p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in (deep, ok)]
+        procs, popen = self.spy_popen()
+        out = self.base / 'part.tar.zst.enc'
+        with mock.patch.object(M.subprocess, 'Popen', popen), mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            _, captured, skipped = M.seal(rows, None, out, self.public, whole_live_retry=True)
+        self.assertEqual(skipped, ['SYNK_보안/깊음.json'])
+        self.assertEqual([r[0] for r in captured], ['SYNK_보안/정상.txt'])
+        self.assert_no_leak(procs)
+
+    def test_unexpected_exception_in_seal_still_reaps_child_and_removes_part(self):
+        ok = self.write('SYNK_보안/정상.txt', '정상')
+        rows = [(ok, 'SYNK_보안/정상.txt', ok.stat().st_size, ok.stat().st_mtime_ns)]
+        procs, popen = self.spy_popen()
+        out = self.base / 'part.tar.zst.enc'
+        for error in (RecursionError, KeyboardInterrupt):
+            procs.clear()
+            with mock.patch.object(M.subprocess, 'Popen', popen), \
+                    mock.patch.object(M, 'read_stable_whole_file', side_effect=error):
+                with self.assertRaises(error):
+                    M.seal(rows, None, out, self.public, whole_live_retry=True)
+            self.assert_no_leak(procs)
+            self.assertFalse(out.exists())
+
+    # ---- r3 GA5: select 전부터 반쪽인 JSON(바뀜 없음)도 구조를 보고 받지 않는다
+    def test_half_json_already_there_at_select_is_not_taken(self):
+        p = self.write('SYNK_보안/.claude.json', '{"v":1}')
+        self.half_json(p)
+        st = os.stat(p)
+        sleeps = []
+        self.assertIsNone(M.read_stable_whole_file(p, expected_size=st.st_size, expected_mtime=st.st_mtime_ns, prev_size=7,
+                                                   sleep=sleeps.append))
+        self.assertEqual(len(sleeps), M.WHOLE_STABLE_TRIES - 1)  # 바뀜 없음인데도 곧바로 받지 않고 끝까지 다시 본다
+        sleeps.clear()
+
+        def finish(wait):
+            sleeps.append(wait)
+            if p.read_bytes() == b'{"v":':
+                p.write_bytes(b'{"v":2}')
+        data, mtime = M.read_stable_whole_file(p, expected_size=st.st_size, expected_mtime=st.st_mtime_ns, prev_size=7, sleep=finish)
+        self.assertEqual(data, b'{"v":2}')
+        self.assertEqual(mtime, os.stat(p).st_mtime_ns)
+        self.assertEqual(len(sleeps), 2)  # 반쪽이라 다시 읽기 1회 + 완성본의 안정화 대기 1회
+
+    def test_half_json_before_select_rejects_whole_bundle_then_completed_is_taken(self):
+        first, fingerprint = self.first_version()
+        p = self.home / 'SYNK_보안' / '.claude.json'
+        self.half_json(p)  # select 전에 이미 반쪽 — select가 잰 크기 · 시각과 같아 changed == False
+        self.changed_before_select()
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+        real_read = M.read_stable_whole_file
+
+        def finish(wait):
+            if p.read_bytes() == b'{"v":':
+                p.write_bytes(b'{"v":2}')
+
+        def reader(path, *a, **k):
+            k.setdefault('sleep', finish)
+            return real_read(path, *a, **k)
+        with mock.patch.object(M, 'read_stable_whole_file', reader):
+            report = M.run_bundle(self.ctx, self.bundle())
+        self.assertEqual(report['issues'], [])
+        self.assertEqual(report['skipped'], 0)
+        self.assertEqual((self.restored(first) / 'SYNK_보안/.claude.json').read_bytes(), b'{"v":2}')
+
+    # ---- Fable P1-1: 오래 안 바뀐 지속 상태 파일은 엄격한 JSON이 아니어도 영구 거절하지 않는다(WHOLE_LIVE_GRACE)
+    def age(self, p, seconds=300):
+        t = time.time() - seconds
+        os.utime(p, (t, t))
+        return p
+
+    def persistent_files(self):
+        """디스크에 굳은 지속 상태들 — 모두 WHOLE_LIVE_GRACE보다 오래(300초 전) 고친 것으로 돌린다. {arc: 바이트}."""
+        bodies = {
+            'SYNK_보안/settings.json': '// 주석\n{"a": 1}\n'.encode('utf-8'),        # JSONC
+            'SYNK_보안/history.jsonl': b'{"a":1}\n{"b":\n{"c":3}\n',                 # 강제 종료로 깨진 줄 하나
+            'SYNK_보안/공백.json': b'  \n\t\n',                                        # 공백뿐
+            'SYNK_보안/utf16.json': '{"a":1}'.encode('utf-16'),                      # PowerShell UTF-16
+            'SYNK_보안/깊음.json': self.deep(100000),                                  # RecursionError
+        }
+        for arc, body in bodies.items():
+            p = self.home / arc
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(body)
+            self.age(p)
+        return bodies
+
+    def test_old_persistent_non_strict_json_is_taken_by_reader(self):
+        for arc, body in self.persistent_files().items():
+            p = self.home / arc
+            st = os.stat(p)
+            why = {}
+            got = M.read_stable_whole_file(p, expected_size=st.st_size, expected_mtime=st.st_mtime_ns, prev_size=st.st_size,
+                                           sleep=self.fail, reason=why)
+            self.assertEqual(got, (body, st.st_mtime_ns), arc)
+            self.assertEqual(why, {}, arc)  # 받았으면 사유를 적지 않는다
+        claude = self.write('SYNK_보안/.claude.json', '')  # 지난 판 7바이트였는데 오래 0바이트로 굳었다
+        self.age(claude)
+        st = os.stat(claude)
+        self.assertEqual(M.read_stable_whole_file(claude, expected_size=0, expected_mtime=st.st_mtime_ns, prev_size=7,
+                                                  sleep=self.fail), (b'', st.st_mtime_ns))
+        self.assertEqual(M.read_stable_whole_file(claude, prev_size=7, sleep=self.fail), (b'', st.st_mtime_ns))
+
+    def test_old_persistent_non_strict_json_does_not_block_whole_bundle(self):
+        first, _ = self.first_version()
+        self.assertEqual(M.Ledger(self.home, '열쇠').files['SYNK_보안/.claude.json'][0], 7)
+        bodies = self.persistent_files()
+        claude = self.home / 'SYNK_보안' / '.claude.json'
+        claude.write_bytes(b'')  # 지난 판(prev_size 7) 뒤 오래 전에 비워진 채 굳었다
+        self.age(claude)
+        bodies['SYNK_보안/.claude.json'] = b''
+        self.changed_before_select()
+        logs = []
+        self.ctx.log = logs.append
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        self.assertEqual(report['issues'], [])
+        self.assertEqual(report['skipped'], 0)
+        self.assertNotIn('skippedFiles', report)
+        self.assertFalse(any('보류' in line for line in logs))
+        home2 = self.restored(first)
+        for arc, body in bodies.items():
+            self.assertEqual((home2 / arc).read_bytes(), body, arc)
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):  # 다음 회차도 막히지 않는다(바뀜 없음)
+            again = M.run_bundle(self.ctx, self.bundle())
+        self.assertEqual(again['issues'], [])
+        self.assertTrue(again['unchanged'])
+
+    # ---- 최근 파일 보호는 그대로(r2 GA2 · r3 GA5 회귀 방지) — 보류한 파일과 사유를 보고한다(Fable P2-2)
+    def test_recent_or_changed_broken_json_is_still_rejected_and_named(self):
+        settings = self.write('SYNK_보안/설정.json', '{"ok":1}')
+        first, fingerprint = self.first_version()
+        half = self.write('SYNK_보안/반쪽.json', '')
+        half.write_bytes(b'{"v":')  # 방금(WHOLE_LIVE_GRACE 안) 쓴 반쪽 — select 때와 같아도 거절
+        claude = self.home / 'SYNK_보안' / '.claude.json'
+        claude.write_bytes(b'')  # 지난 판 7바이트 — 방금 비웠다
+        old = time.time() - 300
+
+        def broken_with_old_mtime():
+            settings.write_bytes(b'{"x":')  # select 뒤 바뀌었다 — 시각을 오래전으로 돌려도 changed라 그대로 본다
+            os.utime(settings, (old, old))
+        self.after_select(broken_with_old_mtime)
+        logs = []
+        self.ctx.log = logs.append
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            report = M.run_bundle(self.ctx, self.bundle())
+        M.select = self.real_select
+        self.assert_rejected_and_old_kept(report, first, fingerprint)
+        self.assertEqual(report['skipped'], 3)
+        expected = {'SYNK_보안/반쪽.json': '구조', 'SYNK_보안/.claude.json': '비움', 'SYNK_보안/설정.json': '구조'}
+        self.assertEqual({row['file']: row['reason'] for row in report['skippedFiles']}, expected)
+        held = [json.loads(line) for line in logs if '"보류"' in line]
+        self.assertEqual(len(held), 1)
+        self.assertEqual(held[0]['묶음'], '열쇠')
+        self.assertEqual({row['파일']: row['사유'] for row in held[0]['보류']}, expected)
+        self.assertNotIn('{\\"v\\":', logs[-1])  # 경로 · 사유만 — 파일 내용은 찍지 않는다
+        self.assertNotIn('{\\"x\\":', ''.join(logs))
+
+    # ---- Fable P2-2: 거절 사유 코드
+    def test_reason_codes(self):
+        def code(p, **k):
+            why = {}
+            k.setdefault('sleep', lambda _: None)
+            self.assertIsNone(M.read_stable_whole_file(p, reason=why, **k))
+            return why.get('code')
+        self.assertEqual(code(self.home / 'SYNK_보안' / '없음.json'), '사라짐')
+        big = self.write('SYNK_보안/큼.txt', '0123456789')
+        self.assertEqual(code(big, max_bytes=5), '상한')
+        half = self.write('SYNK_보안/반쪽.json', '')
+        half.write_bytes(b'{"v":')
+        st = os.stat(half)
+        self.assertEqual(code(half, expected_size=st.st_size, expected_mtime=st.st_mtime_ns), '구조')
+        empty = self.write('SYNK_보안/빈.json', '')
+        self.assertEqual(code(empty, expected_size=0, prev_size=7), '비움')  # 최근에 비운 내용 있던 .json
+        self.age(empty)
+        self.assertEqual(code(empty, expected_size=5), '비움')  # select 뒤 비워진 것은 오래된 시각이어도 언제나 거절(GA1)
+        live = self.write('SYNK_보안/쓰는중.txt', 'a')
+        grow = lambda _: live.write_bytes(live.read_bytes() + b'+')  # 쉴 때마다 또 바뀐다
+        self.assertEqual(code(live, expected_size=99, sleep=grow), '불안정')
+        if os.name != 'nt':
+            link = self.home / 'SYNK_보안' / '링크.json'
+            os.symlink(half, link)
+            self.assertEqual(code(link), '링크')
+            os.mkfifo(self.home / 'SYNK_보안' / '관.json')
+            self.assertEqual(code(self.home / 'SYNK_보안' / '관.json'), '비정규')
+        # reason을 안 주면 예전과 같고, 받은 파일은 사유를 적지 않는다
+        self.assertIsNone(M.read_stable_whole_file(big, max_bytes=5))
+        why = {}
+        self.assertEqual(M.read_stable_whole_file(big, reason=why)[0], b'0123456789')
+        self.assertEqual(why, {})
+
+    def test_seal_reports_skip_reasons_without_changing_its_result(self):
+        half = self.write('SYNK_보안/반쪽.json', '')
+        half.write_bytes(b'{"v":')
+        ok = self.write('SYNK_보안/정상.txt', '정상')
+        gone = self.home / 'SYNK_보안' / '사라진.txt'
+        rows = [(p, 'SYNK_보안/' + p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in (half, ok)]
+        rows.append((gone, 'SYNK_보안/사라진.txt', 3, 1))
+        reasons = {}
+        with mock.patch.object(M, 'WHOLE_STABLE_WAIT', 0):
+            result = M.seal(rows, None, self.base / 'part.tar.zst.enc', self.public, whole_live_retry=True, skip_reasons=reasons)
+        self.assertEqual(len(result), 3)
+        _, captured, skipped = result
+        self.assertEqual([c[0] for c in captured], ['SYNK_보안/정상.txt'])
+        self.assertEqual(sorted(skipped), ['SYNK_보안/반쪽.json', 'SYNK_보안/사라진.txt'])
+        self.assertEqual(reasons, {'SYNK_보안/반쪽.json': '구조', 'SYNK_보안/사라진.txt': '사라짐'})
+
+
 class Extract(Base):
     def archive(self, entries, name='x.tar.zst'):
         out = self.base / name
@@ -1750,7 +2867,7 @@ class Hotspot(Base):
     def test_keys_still_go_on_hotspot(self):
         self.hold = lambda: True
         for rel in ('SYNK_보안/a.txt', '.ssh/id', '.synk-drive-77yuhbs/.clasprc.json', '.synk-backup-key/비밀키_잠금.json'):
-            self.write(rel, '값')
+            self.write(rel, '{"값":1}' if rel.endswith('.json') else '값')  # 비어 있지 않은 .json은 언제나 구조를 본다(r3 GA5)
         shutil.copyfile(self.public, self.home / '.synk-backup-key' / '공개키.pem')
         self.assertEqual(M.main(['열쇠']), 0)
         self.assertTrue(any(n.startswith('열쇠-') for n in self.a.puts))

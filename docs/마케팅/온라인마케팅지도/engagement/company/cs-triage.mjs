@@ -1,0 +1,483 @@
+import {createHash,createHmac} from 'node:crypto';
+import {websiteInquiryRegistration} from './website-inquiry-registration.mjs';
+
+// SYNK 2.0 Wave 3C: 3단 고객응대관.
+// 0단계 고정 접수 확인(사람 · AI가 쓰지 않은 확정 문구 1종), 1단계 3갈래 자동 분류(긴급 · FAQ · 일반),
+// 2단계 24시간 미응답 승격(listOverdue → 아침 점검). 고객 이름 · 이메일 · 전화 · 원문은 이 모듈이 저장하거나 밖으로 내지 않는다.
+const META='csTriageMeta',DISPATCHES='csReceiptDispatches',MAIL_LIMITS='csReceiptMailLimits';
+const MINUTE=60000,HOUR=3600000,ESCALATION_HOURS=24,STALE_MS=5*MINUTE;
+const fail=(code,message,status=400)=>Object.assign(new Error(message),{code,status});
+const sha=value=>createHash('sha256').update(String(value)).digest('hex');
+const TEST_MARKER=/\[SYNK 기능 점검\s*[·-]\s*실제 문의 아님\]/;
+const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const FIXED_RECEIPT_VERSION='cs-receipt-v1';
+// 2026-12-07 확정 문구. 한 글자도 바꾸지 않는다. {{receiptNo}} · {{receivedAtKst}}만 채운다.
+export const FIXED_RECEIPT_TEMPLATES=Object.freeze({
+  ko:Object.freeze({
+    subject:'[SYNK] 문의가 정상 접수되었습니다 (접수번호: {{receiptNo}})',
+    body:'안녕하세요, SYNK입니다.\n문의가 정상적으로 접수되었습니다.\n\n접수번호: {{receiptNo}}\n접수시각: {{receivedAtKst}} (KST)\n응대 안내: 평일 오전 10시부터 오후 7시 사이에 순차 확인 후 답변드립니다.\n\n접수하신 문의의 확인 및 삭제 요청은 아래 경로에서 진행하실 수 있습니다.\nhttps://synk.im/data-deletion/',
+  }),
+  en:Object.freeze({
+    subject:'[SYNK] Your inquiry has been received (Ref: {{receiptNo}})',
+    body:'Hello from SYNK.\nYour inquiry has been received.\n\nReference number: {{receiptNo}}\nReceived at: {{receivedAtKst}} (KST)\nResponse hours: Weekdays 10:00-19:00 KST. Our team will review your inquiry and follow up.\n\nTo check or request deletion of your inquiry data, please visit:\nhttps://synk.im/data-deletion/',
+  }),
+  mn:Object.freeze({
+    subject:'[SYNK] Таны хүсэлт амжилттай бүртгэгдлээ (Дугаар: {{receiptNo}})',
+    body:'Сайн байна уу, SYNK байна.\nТаны хүсэлт амжилттай бүртгэгдлээ.\n\nБүртгэлийн дугаар: {{receiptNo}}\nБүртгэсэн цаг: {{receivedAtKst}} (KST)\nХариу өгөх цаг: Ажлын өдрүүдэд 10:00-19:00 (KST) дарааллаар шалгаж хариу өгнө.\n\nБүртгүүлсэн мэдээллээ шалгах эсвэл устгуулах бол доорх хаягаар хандана уу.\nhttps://synk.im/data-deletion/',
+  }),
+});
+
+// 2026-12-07 확정 FAQ 답변 초안. 자동 외부 발송하지 않는다(draftOnly).
+export const FAQ_DRAFTS=Object.freeze({
+  faq_launch_schedule:'SYNK 교육 앱과 유학·취업 전용 SYNK PATH는 2027년 2월 정식 출시를 목표로 준비 중입니다. 사전예약은 교육 앱(https://synk.im/reserve/)과 유학·취업 전용(https://synk.im/reserve/path/)에서 무료로 신청하실 수 있습니다.',
+  faq_solio_install:'솔리오 미리보기판은 Windows 64비트와 macOS 13 이상에서 이용하실 수 있습니다. 홈페이지(https://synk.im/#platform)에서 설치 파일을 내려받으신 뒤, Windows에서는 추가 정보 후 실행을, Mac에서는 시스템 설정 개인정보 보호 및 보안에서 그대로 열기를 선택해 주세요.',
+  faq_ad_pricing:'SYNK 마케팅 광고 제작은 제품 사진 5장 9.9만원부터, 15초 세로 광고 29만원부터, 30초 광고와 편집본 59만원부터 안내합니다. 60초 통합 진단(https://synk.im/studio/fit/)에서 업종과 목적을 고르시면 예상 구성과 준비 메모를 바로 확인하실 수 있습니다.',
+  faq_study_fee:'SYNK 라이프 한국 유학은 수속비를 사전에 모두 공개하는 정찰제로 준비 중입니다. 계약 시 착수금 일부만 받고 잔금은 대학 합격 후 정산하며, 불합격 시 잔금은 받지 않습니다. 60초 유학 자격·비용 확인(https://synk.im/study-abroad/check/)에서 예상 비용을 먼저 확인하실 수 있습니다.',
+  faq_ai_training:'SYNK 아카데미 AI 실무 교육은 90분 특강, 4시간 워크숍, 7시간 하루 마스터 과정, 기관 맞춤 4주 과정으로 진행합니다. 대상별 커리큘럼과 진행 형태는 https://synk.im/ai/ 에서 확인하실 수 있으며, 대상·일정·인원을 알려 주시면 맞춤 제안서를 준비하겠습니다.',
+});
+
+// 부서별 기본 답변 초안(일반 · 긴급). 2026-12-07 네온 검토 완료 · 확정 문구다. 자동 발송하지 않고 사람이 확인해 보낸다(draftOnly).
+export const DEPARTMENT_DRAFTS=Object.freeze({
+  ARTIST:'아티스트 관련 문의를 남겨 주셔서 감사합니다. 관심 있는 캐릭터나 IP, 원하시는 협업 형태와 일정을 확인해 안내드리겠습니다.',
+  CONTENTS:'콘텐츠 협업 문의를 남겨 주셔서 감사합니다. 원하시는 콘텐츠 형식과 채널, 일정을 확인해 안내드리겠습니다.',
+  ACADEMY:'아카데미 교육 문의를 남겨 주셔서 감사합니다. 교육 대상과 인원, 원하시는 주제와 일정을 확인해 안내드리겠습니다.',
+  LIFE:'라이프 문의를 남겨 주셔서 감사합니다. 관심 있는 과정과 희망 시기를 확인해 확정된 내용만 안내드리겠습니다.',
+  MARKETING:'마케팅 문의를 남겨 주셔서 감사합니다. 업종과 목적, 원하시는 결과물과 일정을 확인해 안내드리겠습니다.',
+  SHIFT:'SHIFT 문의를 남겨 주셔서 감사합니다. 사용 중인 환경과 겪으신 상황, 원하시는 결과를 확인해 안내드리겠습니다.',
+  ALL:'문의해 주셔서 감사합니다. 보내 주신 내용을 확인한 뒤 안내드리겠습니다.',
+});
+
+export const URGENT_REASON_LABELS=Object.freeze({payment_refund:'결제 또는 환불',outage:'서비스 장애',privacy_rights:'개인정보 요청',paid_request:'유료 의뢰'});
+export const CS_DEPARTMENTS=Object.freeze(['ARTIST','CONTENTS','ACADEMY','LIFE','MARKETING','SHIFT']);
+
+// 분류 칸(category · type · source)에만 맞추는 영문 키. 고객 원문에는 대지 않는다(「my life」 같은 글이 부서를 바꾸지 않게).
+const DEPARTMENT_IDS=[
+  ['ARTIST',['artist']],
+  ['CONTENTS',['contents']],
+  ['ACADEMY',['lab','shift-lecture','shift-agency','academy']],
+  ['LIFE',['path-career','life']],
+  ['MARKETING',['pulse','marketing']],
+  ['SHIFT',['shift-automation','shift','solio-app']],
+];
+// 원문 · 유형 글에 맞추는 낱말. 위에서부터 먼저 맞는 부서를 고른다.
+const DEPARTMENT_WORDS=[
+  ['ARTIST',/아티스트|버추얼\s*아이돌|캐릭터\s*굿즈|몽글\s*굿즈|이모티콘/iu],
+  ['CONTENTS',/웹\s*드라마|숏폼\s*협업|라디오|콘텐츠\s*제휴/iu],
+  ['ACADEMY',/한국어|TOPIK|AI\s*강의|출강|워크숍|기업\s*교육|강사/iu],
+  ['LIFE',/유학|(?<![가-힣])비자|정착|취업\s*연계|일터\s*체험/iu],
+  ['MARKETING',/광고|브랜딩|마케팅|영상\s*제작\s*의뢰|견적/iu],
+  ['SHIFT',/솔리오|모티프|업무\s*자동화|앱\s*오류/iu],
+];
+const lower=value=>String(value||'').trim().toLowerCase();
+
+export function inferDepartment({message='',type='',category='',source=''}={}){
+  const ids=[category,source,type].map(lower).filter(Boolean);
+  for(const [dept,keys]of DEPARTMENT_IDS)if(ids.some(id=>keys.includes(id)))return dept;
+  for(const field of [category,type,message]){
+    const text=String(field||'');if(!text)continue;
+    for(const [dept,pattern]of DEPARTMENT_WORDS)if(pattern.test(text))return dept;
+  }
+  return 'ALL';
+}
+
+const URGENT_PATTERNS=[
+  // 「사전예약은 결제가 필요한가요?」 같은 사전 질문은 긴급이 아니다. 결제 사고(오류 · 실패 · 중복 · 취소)와 환불만 본다(「결제가 안 돼요」「결제가 되지 않아요」처럼 조사·활용을 함께 잡는다).
+  ['payment_refund',/환불|이중\s*결제|결제(?:가|를|도|는|에|했는데)?\s*(?:오류|실패|취소|중복|두\s*번|2번|안\s*됨|안\s*돼|안\s*되|되지\s*않|문제)|두\s*번\s*(?:빠져나|결제|청구)|카드\s*승인(?:이|을)?\s*(?:오류|취소|중복|실패)|영수증\s*(?:발급|재발급|오류)|\brefund\b|\bchargeback\b|double\s+charge|charged\s+twice|billing\s+error|payment\s+(?:failed|error|did\s+not\s+go\s+through)|буцаалт|төлбөр\s*буцаах|давхар\s*төлбөр|төлбөрийн\s*алдаа/iu],
+  // 「발달 장애」 · 「장애인」 · 「장애 인식」 · 「장애 학생」 · 「접속 안내」 · 「로그인 안전/안 해도」 · 「서버 500대」 · 「화면 멈춤 효과」 · 「crash course」는 장애로 보지 않는다.
+  ['outage',/(?:접속|로그인)(?:이|을|도|은|는)?\s*(?:불가|할\s*수\s*없|되지\s*않|안\s*(?:됨|돼|되|됩|열|들))|(?<!발달\s*|시각\s*|청각\s*|지체\s*|정신\s*|학습\s*|언어\s*)장애(?!\s*(?:인식|학생|아동|청소년)|인)|(?:http\s*)?500\s*(?:에러|오류|error)|(?:서버|http)\s*(?:에러|오류|error)?\s*500(?![\d,.]|\s*(?:대|건|명|개|원|만))|(?:에러|오류|error)\s*(?:코드\s*)?500(?![\d,.]|\s*(?:대|건|명|개|원|만))|(?:앱|화면|프로그램|페이지|서버|결제|실행|사이트)(?:이|가)?\s*(?:계속\s*)?(?:멈춤(?!\s*효과)|멈췄|멈춰|안\s*열려|안\s*열립)|먹통|크래시|서버\s*(?:오류|에러|다운)|\boutage\b|(?:service|site|app|website|server)\s+(?:is\s+)?down\b|can(?:not|['’]t)\s+log\s*in|\bcrash(?:es|ed|ing)?\b(?!\s+course)|500\s+error|нэвтэрч\s*чадахгүй|холбогдохгүй|алдаа\s*500|ажиллахгүй\s*байна/iu],
+  ['paid_request',/유료\s*의뢰|제작\s*의뢰|출강\s*확정|견적\s*요청|계약\s*문의|기업\s*워크숍\s*의뢰|대행\s*의뢰|공식\s*제안서|paid\s+inquiry|quote\s+request|\bcontract\b|enterprise\s+training/iu],
+];
+// 권리 요청: 대상(개인정보 · 데이터 · 회원 · 계정 · 이름 · 연락처)과 행동(삭제 · 열람 · 탈퇴)이 같은 문장(절) 안에 함께 있을 때만 본다.
+// 「이메일 열람률」 · 「마케팅 캠페인을 잠시 중단」 · 「연락이 중단된 건가요?」처럼 권리와 무관한 문장은 권리 요청이 아니다.
+const PRIVACY_SUBJECT=/개인\s*정보|내\s*정보|제\s*정보|저의\s*정보|제\s*데이터|내\s*데이터|회원\s*정보|회원|계정|이름|성함|연락처|이메일|전화번호/u;
+const PRIVACY_ACTION=/삭제|지워|파기|열람(?!률)|탈퇴/u;
+const PRIVACY_WITHDRAW=/(?:개인\s*정보|수집|마케팅\s*수신|광고\s*수신|안내\s*메일).{0,18}(?:동의\s*철회|철회|중단|거부)|연락\s*(?:동의\s*철회|거부|중지)|동의\s*철회|회원\s*탈퇴|탈퇴\s*(?:부탁|요청|하고|원합|진행)/u;
+const PRIVACY_ENGLISH=/\b(?:delete|remove|erase|export|copy)\s+(?:to\s+)?(?:all\s+(?:of\s+)?)?my\s+(?:personal\s+)?(?:data|information|info|name|email|phone|account)\b|\baccess\s+(?:to\s+)?(?:all\s+(?:of\s+)?)?my\s+(?:personal\s+)?(?:data|information|info|name|email|phone|account(?!\s+settings))\b|\bwithdraw\s+(?:my\s+)?consent\b|\bgdpr\b|\bprivacy\s+request\b/iu;
+// 몽골어는 격 변화(мэдээллийг · мэдээллээ · нэрийг)를 함께 잡도록 어간으로 본다.
+const PRIVACY_MONGOLIAN=/(?:хувийн\s*)?мэдээл\S*\s*(?:ээ|ийг|ыг)?\s*устг|нэр\S*\s*устг|зөвшөөр\S*\s*цуцл/iu;
+const clauses=text=>String(text||'').split(/[\n.!?。！？]+/u).map(part=>part.trim()).filter(Boolean);
+export function privacyRightsRequested(text){
+  if(PRIVACY_ENGLISH.test(text)||PRIVACY_MONGOLIAN.test(text))return true;
+  return clauses(text).some(part=>(PRIVACY_SUBJECT.test(part)&&PRIVACY_ACTION.test(part))||PRIVACY_WITHDRAW.test(part));
+}
+
+export function urgentReasonsFor({message='',type='',confirmedPrivacy=false}={}){
+  const text=[String(type||''),String(message||'')].join('\n');
+  const reasons=[];
+  for(const [reason,pattern]of URGENT_PATTERNS)if(pattern.test(text))reasons.push(reason);
+  if(confirmedPrivacy===true||privacyRightsRequested(message))reasons.push('privacy_rights');
+  return ['payment_refund','outage','privacy_rights','paid_request'].filter(reason=>reasons.includes(reason));
+}
+
+const FAQ_PATTERNS=[
+  ['faq_launch_schedule',/출시일|언제\s*출시|출시\s*(?:는|가|일정|예정|언제)|오픈\s*예정|사전\s*예약/u],
+  ['faq_solio_install',/솔리오\S{0,3}\s*(?:설치|다운로드|다운)|윈도우\s*보호|windows\s*보호|맥\s*(?:에서\s*)?(?:안\s*)?열|mac\s*(?:에서\s*)?(?:안\s*)?열|pc\s*앱\s*설치/iu],
+  ['faq_ad_pricing',/광고\s*가격|광고\s*비용|(?<![가-힣])정가|(?:광고|사진|영상)[\s\S]{0,40}얼마|얼마[\s\S]{0,40}(?:광고|사진|영상)/u],
+  ['faq_study_fee',/유학\s*비용|수속비|정찰제|불합격/u],
+  ['faq_ai_training',/ai\s*강의|출강|커리큘럼|워크숍|강사\s*소개/iu],
+];
+// FAQ는 고객이 직접 쓴 본문에서만 찾는다(양식이 고정으로 붙이는 유형 제목 「SHIFT · 학교·기업·기관 AI 강의」로는 고르지 않는다).
+export function faqFor({message=''}={}){
+  const text=String(message||'');
+  for(const [id,pattern]of FAQ_PATTERNS)if(pattern.test(text))return id;
+  return null;
+}
+
+function iso(value,fallback){const time=Date.parse(value);return Number.isFinite(time)?new Date(time).toISOString():fallback;}
+const addHours=(at,hours)=>new Date(Date.parse(at)+hours*HOUR).toISOString();
+
+export function classifyCsTriage({message='',type='',category='',source='',locale='ko',createdAt,confirmedPrivacy=false,isTest=false}={}){
+  if(isTest===true)return {tier:'ignored',dept:'ALL',urgentReasons:[],faqId:null,slaHours:null,slaDueAt:null,shouldNotifyTelegram:false,draft:''};
+  const created=iso(createdAt,new Date().toISOString());
+  const dept=inferDepartment({message,type,category,source});
+  const urgentReasons=urgentReasonsFor({message,type,confirmedPrivacy});
+  // 응대 목표(slaDueAt)는 긴급 2시간 · 그 밖 24시간, 미응답 승격(escalationDueAt)은 모든 등급이 24시간이다.
+  const escalationDueAt=addHours(created,ESCALATION_HOURS);
+  if(urgentReasons.length)return {tier:'urgent',dept,urgentReasons,faqId:null,slaHours:2,slaDueAt:addHours(created,2),escalationDueAt,shouldNotifyTelegram:true,draft:DEPARTMENT_DRAFTS[dept],draftOnly:true};
+  const faqId=faqFor({message});
+  if(faqId)return {tier:'faq',dept,urgentReasons:[],faqId,slaHours:24,slaDueAt:addHours(created,24),escalationDueAt,shouldNotifyTelegram:false,draft:FAQ_DRAFTS[faqId],draftOnly:true};
+  return {tier:'normal',dept,urgentReasons:[],faqId:null,slaHours:24,slaDueAt:addHours(created,24),escalationDueAt,shouldNotifyTelegram:false,draft:DEPARTMENT_DRAFTS[dept],draftOnly:true};
+}
+
+const normalLocale=locale=>Object.hasOwn(FIXED_RECEIPT_TEMPLATES,locale)?locale:'ko';
+export function formatKst(value){
+  const time=Date.parse(value);if(!Number.isFinite(time))return '';
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(time)).map(part=>[part.type,part.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+}
+// 화면 · 메일에 보이는 짧은 접수 번호. 문의 id에서 정해지므로 다시 불러도 같다.
+export function receiptNumberFor(inquiryId,createdAt){
+  const kst=formatKst(createdAt)||formatKst(new Date().toISOString());
+  return 'CS-'+kst.slice(2,10).replaceAll('-','')+'-'+sha('cs-receipt\0'+inquiryId).slice(0,6).toUpperCase();
+}
+const RECEIPT_NO=/^[A-Za-z0-9-]{4,40}$/;
+
+export function buildFixedReceipt({receiptNo,receivedAt,locale='ko'}={}){
+  if(typeof receiptNo!=='string'||!RECEIPT_NO.test(receiptNo))throw fail('CS_RECEIPT_INVALID','접수 번호를 확인해 주세요.');
+  const chosen=normalLocale(locale),template=FIXED_RECEIPT_TEMPLATES[chosen];
+  const receivedAtKst=formatKst(receivedAt);if(!receivedAtKst)throw fail('CS_RECEIPT_INVALID','접수 시각을 확인해 주세요.');
+  const fill=text=>text.replaceAll('{{receiptNo}}',receiptNo).replaceAll('{{receivedAtKst}}',receivedAtKst);
+  return {locale:chosen,subject:fill(template.subject),body:fill(template.body),fixedTemplateVersion:FIXED_RECEIPT_VERSION,receiptNo,receivedAtKst};
+}
+
+const dispatchId=key=>'dispatch-'+sha('cs-receipt-dispatch\0'+key).slice(0,48);
+// 이미 보냈거나 보내는 중이거나 보낼 수 없는 줄은 다시 보내지 않는다. 실패 줄은 retryFailed일 때만 다시 잡는다.
+// 보내는 중(sending · queued)으로 5분 넘게 멈춘 줄(서버가 보내다 죽은 줄)은 retryFailed일 때 다시 잡는다. 발송 상한(rate_limited)은 다시 보내지 않는다.
+const SETTLED_MAIL=new Set(['sent','sending','queued','template_only','rate_limited']);
+const IN_FLIGHT_MAIL=new Set(['sending','queued']);
+const RETRYABLE_MAIL=new Set(['failed','relay_off','relay_upgrade_needed','test_disabled']);
+const mailStatusOf=value=>value?.ok===false?(RETRYABLE_MAIL.has(value?.mailStatus)||value?.mailStatus==='rate_limited'?value.mailStatus:'failed'):'sent';
+const inTransaction=(store,fn)=>store.db?.isTransaction?fn():store.transaction(fn);
+// 같은 idempotencyKey로는 한 번만 보낸다. 보낼 권리는 한 거래(BEGIN IMMEDIATE) 안에서 먼저 잡은 호출만 갖는다.
+// 메일 실패는 접수를 막지 않고 mailStatus로만 남는다. 받는 주소는 저장하지 않는다.
+export function dispatchFixedReceipt({store,inquiryId,receiptNo,receivedAt,locale='ko',idempotencyKey,sendMail,recipientEmail,retryFailed=false,clock=()=>new Date().toISOString()}={}){
+  if(!store)throw new TypeError('store is required');
+  if(typeof inquiryId!=='string'||!inquiryId||inquiryId.length>200)throw fail('CS_RECEIPT_INVALID','문의 번호를 확인해 주세요.');
+  const key=typeof idempotencyKey==='string'&&idempotencyKey?idempotencyKey.slice(0,200):'receipt:'+inquiryId;
+  const id=dispatchId(key);
+  const canSend=typeof sendMail==='function'&&typeof recipientEmail==='string'&&recipientEmail.length<=254&&EMAIL.test(recipientEmail);
+  const claimed=inTransaction(store,()=>{
+    const existing=store.get(DISPATCHES,id);
+    const stale=!!existing&&IN_FLIGHT_MAIL.has(existing.mailStatus)&&Date.parse(clock())-Date.parse(existing.dispatchedAt)>=STALE_MS;
+    const retryable=retryFailed===true&&canSend&&(RETRYABLE_MAIL.has(existing?.mailStatus)||stale);
+    if(existing&&!retryable)return {duplicate:true,record:existing};
+    const receipt=existing?buildFixedReceipt({receiptNo:existing.receiptNo,receivedAt:existing.receivedAt||receivedAt,locale:existing.locale}):buildFixedReceipt({receiptNo,receivedAt,locale});
+    const record={...(existing||{}),id,idempotencyKey:key,inquiryId,receiptNo:receipt.receiptNo,locale:receipt.locale,fixedTemplateVersion:FIXED_RECEIPT_VERSION,
+      receivedAt:existing?.receivedAt||iso(receivedAt,clock()),dispatchedAt:clock(),mailStatus:canSend?'sending':'template_only',...(existing?{attempts:(existing.attempts||1)+1}:{attempts:1})};
+    store.put(DISPATCHES,id,record);
+    return {duplicate:false,retried:!!existing,record,receipt};
+  });
+  if(claimed.duplicate){
+    const record=claimed.record;
+    return {duplicate:true,receipt:buildFixedReceipt({receiptNo:record.receiptNo,receivedAt:record.receivedAt||receivedAt,locale:record.locale}),record};
+  }
+  let {record}=claimed;const {receipt}=claimed;
+  if(canSend){
+    const save=status=>{try{const current=store.get(DISPATCHES,id);if(current){record={...current,mailStatus:status,settledAt:clock()};store.put(DISPATCHES,id,record);}}catch{/* 저장소가 닫힌 뒤의 늦은 결과는 버린다 */}};
+    try{
+      const result=sendMail({to:recipientEmail,subject:receipt.subject,text:receipt.body,receiptNo:receipt.receiptNo,inquiryId,locale:receipt.locale,fixedTemplateVersion:FIXED_RECEIPT_VERSION});
+      if(result&&typeof result.then==='function'){
+        save('queued');
+        result.then(value=>save(mailStatusOf(value)),()=>save('failed'));
+      }else save(mailStatusOf(result));
+    }catch{save('failed');}
+  }
+  return {duplicate:false,retried:claimed.retried,receipt,record};
+}
+
+export function formatUrgentTelegramAlert({receiptNo,urgentReasons=[],dept='ALL',receivedAt,receivedAtKst,origin='',inquiryId,source=''}={}){
+  const reasonLabels=urgentReasons.map(reason=>URGENT_REASON_LABELS[reason]||'확인 필요');
+  const at=receivedAtKst||formatKst(receivedAt);
+  return `[SYNK 긴급 CS] 접수번호 ${receiptNo}\n구분: ${reasonLabels.join(', ')} (${dept})\n접수: ${at} KST\n확인: ${crmInquiryHref(origin,inquiryId,source)}`;
+}
+// 회사 프로그램에서 그 문의를 연다. 직접 문의(socialInbox)는 SNS 문의함, 양식 응답은 CRM 문의함으로 보낸다.
+export const crmInquiryHref=(origin,inquiryId,source='')=>{
+  const base=String(origin||'').replace(/\/+$/,'');
+  return source==='website-inquiry'
+    ?`${base}/?tab=social&inquiryId=${encodeURIComponent(inquiryId)}`
+    :`${base}/?tab=crm&section=inquiries&inquiryId=${encodeURIComponent(inquiryId)}`;
+};
+
+// 접수 확인 메일 발송 상한(중계 하루 200통을 남용으로 다 쓰지 않게): 같은 주소(HMAC으로만 적는다)는 24시간에 1통, 전체는 KST 하루 40통.
+// 넘으면 보내지 않고 rate_limited를 돌려준다(접수는 그대로). 보내지 못한 몫은 돌려놓는다.
+export const RECEIPT_MAIL_LIMITS=Object.freeze({perAddressHours:24,dailyMax:40});
+export function createReceiptMailLimiter({store=null,clock=()=>new Date().toISOString(),dailyMax=RECEIPT_MAIL_LIMITS.dailyMax,perAddressMs=RECEIPT_MAIL_LIMITS.perAddressHours*HOUR}={}){
+  const memory=new Map();
+  const persistent=typeof store?.transaction==='function'&&typeof store?.put==='function'&&typeof store?.get==='function'&&typeof store?.all==='function';
+  const read=id=>persistent?store.get(MAIL_LIMITS,id):memory.get(id)||null;
+  const write=(id,value)=>{if(persistent){if(value)store.put(MAIL_LIMITS,id,value);else store.remove(MAIL_LIMITS,id);}else if(value)memory.set(id,value);else memory.delete(id);};
+  const rows=()=>persistent?store.all(MAIL_LIMITS):[...memory.values()];
+  const run=fn=>persistent?inTransaction(store,fn):fn();
+  const addressId=to=>{
+    const value='cs-receipt-mail\0'+String(to||'').trim().toLowerCase();
+    return 'addr-'+(store?.key?createHmac('sha256',store.key).update(value).digest('hex'):sha(value)).slice(0,48);
+  };
+  const dayId=at=>'day-'+formatKst(at).slice(0,10);
+  function reserve(to,inquiryId=''){
+    const at=iso(clock(),new Date().toISOString()),nowMs=Date.parse(at),addr=addressId(to),day=dayId(at);
+    return run(()=>{
+      // 지난 기록을 치운다(주소 기록은 24시간 · 하루 기록은 이틀).
+      for(const row of rows()){
+        if(row.id.startsWith('addr-')&&!(nowMs-Date.parse(row.reservedAt)<perAddressMs))write(row.id,null);
+        else if(row.id.startsWith('day-')&&!(nowMs-Date.parse(row.updatedAt)<2*24*HOUR))write(row.id,null);
+      }
+      const prevAddr=read(addr);
+      // 5분 정체 복구처럼 같은 문의의 재시도는 자기 자신의 예약에 막히지 않게 통과한다.
+      if(prevAddr&&(!inquiryId||prevAddr.inquiryId!==inquiryId))return {ok:false,reason:'address'};
+      const total=read(day)?.count||0;
+      if(!prevAddr&&total>=dailyMax)return {ok:false,reason:'daily'};
+      write(addr,{id:addr,reservedAt:at,inquiryId:inquiryId||''});
+      if(!prevAddr)write(day,{id:day,count:total+1,updatedAt:at});
+      return {ok:true,addr,day,at,counted:!prevAddr};
+    });
+  }
+  function release(ticket){
+    if(!ticket?.ok)return;
+    try{run(()=>{
+      if(read(ticket.addr)?.reservedAt===ticket.at)write(ticket.addr,null);
+      if(ticket.counted!==false){const total=read(ticket.day);if(total?.count>0)write(ticket.day,{...total,count:total.count-1});}
+    });}catch{/* 저장소가 닫힌 뒤면 버린다 */}
+  }
+  return {reserve,release};
+}
+
+const draftFor=meta=>meta.tier==='ignored'?'':meta.faqId?FAQ_DRAFTS[meta.faqId]||'':DEPARTMENT_DRAFTS[meta.dept]||DEPARTMENT_DRAFTS.ALL;
+const triageView=meta=>({tier:meta.tier,dept:meta.dept,urgentReasons:[...(meta.urgentReasons||[])],faqId:meta.faqId||null,slaHours:meta.slaHours??null,slaDueAt:meta.slaDueAt||null,
+  ...(meta.tier==='ignored'?{}:{escalationDueAt:meta.escalationDueAt||addHours(meta.createdAt,ESCALATION_HOURS)}),
+  shouldNotifyTelegram:meta.tier==='urgent',draft:draftFor(meta),...(meta.tier==='ignored'?{}:{draftOnly:true})});
+const HANDOFF_CODE=/^SYNK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
+
+export function createCsTriageService({store,origin='',websiteInquiries=null,socialInquiries=null,ownerAlerts=null,onUrgentAlert=null,sendReceiptMail=null,handoff=null,deliveryHealth=null,clock=()=>new Date().toISOString()}={}){
+  if(!store)throw new TypeError('store is required');
+  const base=String(origin||'').replace(/\/+$/,'');
+  const now=()=>iso(clock(),new Date().toISOString());
+  const hrefFor=(id,source='')=>crmInquiryHref(base,id,source);
+  void websiteInquiries;void socialInquiries;
+
+  // 긴급 알림 두 갈래(작업실 · 텔레그램)를 따로 적는다. 실패한 갈래만 다음 재호출 · 재분류 때 다시 보낸다.
+  // 작업실 알림은 ownerAlerts.record()가 실제 줄을 돌려줄 때만 보냈다고 적는다(회사 주인이 없으면 다음에 다시 적는다).
+  // 텔레그램은 보내기 직전 거래 안에서 telegramInFlightAt을 먼저 잡은 호출만 보낸다(같은 문의의 겹친 요청 · 다른 서버가 두 번 보내지 않게, 5분 지나면 풀린다).
+  const ALERT_KEYS=['ownerAlertNotifiedAt','telegramNotifiedAt','telegramInFlightAt','telegramSuppressedAt','urgentNotifiedAt'];
+  function saveAlert(id,next,ownClaim=null){
+    return inTransaction(store,()=>{
+      const latest=store.get(META,id),merged={...next};
+      // 그사이 다른 호출이 적은 알림 시각은 지우지 않는다(같은 경보 세대일 때만, 내가 잡았다 푼 표시는 되살리지 않는다).
+      if(latest&&latest.alertGeneration===next.alertGeneration)for(const key of ALERT_KEYS){
+        if(key==='telegramInFlightAt'&&ownClaim&&latest[key]===ownClaim)continue;
+        if(!merged[key]&&latest[key])merged[key]=latest[key];
+      }
+      store.put(META,id,merged);return merged;
+    });
+  }
+  function notifyUrgent(meta,{suppressExternalAlerts=false}={}){
+    if(meta.tier!=='urgent'||meta.urgentNotifiedAt)return {meta,attempted:false};
+    const id=meta.inquiryId;
+    const text=formatUrgentTelegramAlert({receiptNo:meta.receiptNo,urgentReasons:meta.urgentReasons,dept:meta.dept,receivedAt:meta.createdAt,origin:base,inquiryId:id,source:meta.source});
+    const ownerActive=typeof ownerAlerts?.record==='function',telegramActive=typeof onUrgentAlert==='function';
+    let attempted=false,next={...meta};
+    if(ownerActive&&!next.ownerAlertNotifiedAt){
+      attempted=true;
+      try{const recorded=ownerAlerts.record({actorId:null,action:'cs-urgent',text});if(recorded)next.ownerAlertNotifiedAt=now();}catch{/* 다음 재호출에서 다시 적는다 */}
+    }
+    // 옛 응답을 처음 모아 올 때는 외부(텔레그램) 경보를 보내지 않고, 다시 시도하지도 않는다.
+    if(telegramActive&&!next.telegramNotifiedAt&&suppressExternalAlerts&&!next.telegramSuppressedAt)next.telegramSuppressedAt=now();
+    const telegramDone=()=>!telegramActive||!!next.telegramNotifiedAt||!!next.telegramSuppressedAt;
+    const settle=()=>{if((!ownerActive||next.ownerAlertNotifiedAt)&&telegramDone()&&!next.urgentNotifiedAt)next.urgentNotifiedAt=next.telegramNotifiedAt||next.ownerAlertNotifiedAt||now();};
+    let pendingPromise=null,claimed=false;
+    if(telegramActive&&!next.telegramNotifiedAt&&!next.telegramSuppressedAt){
+      claimed=inTransaction(store,()=>{
+        const latest=store.get(META,id);
+        if(latest&&latest.alertGeneration===next.alertGeneration){
+          if(latest.telegramNotifiedAt){next.telegramNotifiedAt=latest.telegramNotifiedAt;return false;}
+          const inFlight=Date.parse(latest.telegramInFlightAt||'');
+          if(Number.isFinite(inFlight)&&Date.parse(now())-inFlight<STALE_MS){next.telegramInFlightAt=latest.telegramInFlightAt;return false;}
+        }
+        next.telegramInFlightAt=now();
+        store.put(META,id,{...(latest||{}),...next});
+        return true;
+      });
+    }
+    const ownClaim=claimed?next.telegramInFlightAt:null;
+    if(claimed){
+      attempted=true;
+      try{
+        const result=onUrgentAlert({inquiryId:id,receiptNo:meta.receiptNo,dept:meta.dept,urgentReasons:[...meta.urgentReasons],text,createdAt:meta.createdAt});
+        if(result&&typeof result.then==='function')pendingPromise=result;
+        else{if(result?.ok!==false)next.telegramNotifiedAt=now();next.telegramInFlightAt=null;}
+      }catch{next.telegramInFlightAt=null;/* 텔레그램 실패가 접수를 막지 않는다 */}
+    }
+    settle();
+    next=saveAlert(id,next,ownClaim);
+    if(pendingPromise){
+      const generation=next.alertGeneration;
+      const finish=ok=>{
+        try{inTransaction(store,()=>{
+          const latest=store.get(META,id);if(!latest||latest.alertGeneration!==generation)return;
+          const at=now(),updated={...latest,telegramInFlightAt:null};
+          if(ok&&!updated.telegramNotifiedAt){
+            updated.telegramNotifiedAt=at;
+            if(!updated.urgentNotifiedAt&&(!ownerActive||updated.ownerAlertNotifiedAt))updated.urgentNotifiedAt=at;
+          }
+          store.put(META,id,updated);
+        });}catch{/* 저장소가 닫힌 뒤의 늦은 결과는 버린다 */}
+      };
+      pendingPromise.then(value=>finish(value?.ok!==false),()=>finish(false));
+    }
+    return {meta:next,attempted};
+  }
+  // 접수 때 붙은 연결 코드가 실제로 쓸 수 있는 코드인지 본다(없음 · 철회 · 만료면 잇지 않는다).
+  function handoffLink(code){
+    if(code===undefined||code===null||code==='')return {handoffCode:null,handoffLinked:false,handoffStatus:null};
+    if(typeof code!=='string'||!HANDOFF_CODE.test(code)||typeof handoff?.lookupCode!=='function')return {handoffCode:null,handoffLinked:false,handoffStatus:'invalid'};
+    const found=handoff.lookupCode(code);
+    return found?.linkable?{handoffCode:code,handoffLinked:true,handoffStatus:found.status}:{handoffCode:null,handoffLinked:false,handoffStatus:found?.status||'not_found'};
+  }
+  function triageMeta({inquiryId,source,number,created,message,type,category,locale,confirmedPrivacy,test}){
+    const triage=classifyCsTriage({message,type,category,source,locale,createdAt:created,confirmedPrivacy,isTest:test});
+    return {tier:triage.tier,dept:triage.dept,urgentReasons:triage.urgentReasons,faqId:triage.faqId,slaHours:triage.slaHours,slaDueAt:triage.slaDueAt,
+      escalationDueAt:triage.tier==='ignored'?null:triage.escalationDueAt,id:inquiryId,inquiryId,source:String(source||'').slice(0,60),receiptNo:number,createdAt:created};
+  }
+
+  function onInquiryReceived({inquiryId,receiptNo,source='',message='',type='',category='',locale='ko',createdAt,confirmedPrivacy=false,isTest=false,idempotencyKey,recipientEmail,
+    handoffCode,reclassifyOnly=false,suppressExternalAlerts=false}={}){
+    if(typeof inquiryId!=='string'||!inquiryId||inquiryId.length>200)throw fail('CS_TRIAGE_INVALID','문의 번호를 확인해 주세요.');
+    const prior=store.get(META,inquiryId);
+    const created=prior?.createdAt||iso(createdAt,now());
+    const number=prior?.receiptNo||(typeof receiptNo==='string'&&RECEIPT_NO.test(receiptNo)?receiptNo:receiptNumberFor(inquiryId,created));
+    const test=isTest===true||TEST_MARKER.test(String(message||''));
+    const link=handoffLink(handoffCode);
+    let meta=prior,reclassified=false,dispatched=null;
+    if(prior&&reclassifyOnly){
+      // 원문이 바뀐 수정: 접수 확인 메일은 다시 보내지 않고 분류만 다시 한다(일반 → 긴급이면 긴급 알림을 보낸다).
+      const fresh=triageMeta({inquiryId,source:prior.source||source,number,created,message,type,category,locale,confirmedPrivacy,test});
+      reclassified=fresh.tier!==prior.tier||fresh.dept!==prior.dept||fresh.faqId!==(prior.faqId||null)||String(fresh.urgentReasons)!==String(prior.urgentReasons||[]);
+      // 긴급이 아니던 문의가 (다시) 긴급이 되거나 긴급 사유가 새로 붙으면(환불 → 일반 → 접속 불가) 새 경보로 다시 알린다.
+      const priorReasons=prior.tier==='urgent'?prior.urgentReasons||[]:[];
+      const newAlert=fresh.tier==='urgent'&&(prior.tier!=='urgent'||fresh.urgentReasons.some(reason=>!priorReasons.includes(reason)));
+      const reset=newAlert?{alertGeneration:(prior.alertGeneration||0)+1,urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,telegramInFlightAt:null,telegramSuppressedAt:null}:{};
+      meta={...prior,...fresh,...reset,source:prior.source||fresh.source,triagedAt:prior.triagedAt,...(reclassified?{reclassifiedAt:now()}:{})};
+      store.put(META,inquiryId,meta);
+    }else{
+      // 기능 점검 응답에는 고객 메일을 보내지 않는다(문구만 만든다). 앞서 실패한 메일만 다시 보낸다.
+      dispatched=dispatchFixedReceipt({store,inquiryId,receiptNo:number,receivedAt:created,locale,idempotencyKey:idempotencyKey||`${source||'inquiry'}:${inquiryId}`,
+        sendMail:test?null:sendReceiptMail,recipientEmail,retryFailed:!!prior,clock:now});
+      if(!meta){
+        meta=inTransaction(store,()=>{
+          const existing=store.get(META,inquiryId);
+          if(existing)return existing;
+          const fresh={...triageMeta({inquiryId,source,number,created,message,type,category,locale,confirmedPrivacy,test}),triagedAt:now(),urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,escalatedAt:null};
+          store.put(META,inquiryId,fresh);
+          return fresh;
+        });
+      }
+    }
+    if(link.handoffLinked&&meta.handoffCode!==link.handoffCode){meta={...meta,handoffCode:link.handoffCode};store.put(META,inquiryId,meta);}
+    const alerted=notifyUrgent(meta,{suppressExternalAlerts});meta=alerted.meta;
+    const receipt=dispatched?{...dispatched.receipt,mailStatus:dispatched.record.mailStatus,duplicate:dispatched.duplicate}:null;
+    // 앞서 이은 코드도 지금 다시 본다(그사이 철회 · 만료된 코드는 이어졌다고 하지 않는다).
+    const linkedNow=!!meta.handoffCode&&(meta.handoffCode===link.handoffCode?link.handoffLinked:handoffLink(meta.handoffCode).handoffLinked);
+    return {receipt,triage:triageView(meta),urgentAlerted:alerted.attempted,reclassified,handoffLinked:linkedNow,
+      ...(handoffCode!==undefined&&handoffCode!==null&&handoffCode!==''?{handoffStatus:link.handoffStatus}:{})};
+  }
+  // 문의를 지우거나 보관 기간이 끝나면 분류 메타와 접수 확인 기록도 함께 지운다(같은 번호로 다시 와도 옛 접수 번호가 살아나지 않게).
+  // 부르는 쪽의 거래 안에서 불리므로 여기서 거래를 열지 않는다.
+  function onInquiryErased(inquiryId){
+    if(typeof inquiryId!=='string'||!inquiryId)return {removed:0};
+    let removed=0;
+    if(store.get(META,inquiryId)){store.remove(META,inquiryId);removed++;}
+    for(const row of store.all(DISPATCHES))if(row.inquiryId===inquiryId){store.remove(DISPATCHES,row.id);removed++;}
+    return {removed};
+  }
+
+  function metaFor(id){return store.get(META,id);}
+  function websiteCreatedAt(row){
+    const data=store.decrypt(row.payload);
+    return {createdAt:iso(data.createdAt,row.importedAt),waitlistOnly:!!websiteInquiryRegistration({...data,classification:row.classification})?.waitlistOnly};
+  }
+  // 직접 문의(social-inquiries.mjs)의 비밀 원문에 기능 점검 표식이 있으면 메타가 없어도 점검 건으로 뺀다(websiteInquiryView와 같은 비밀값).
+  function socialTest(row){
+    try{const value=store.secret('social-inquiry:'+row.id);return TEST_MARKER.test(String(value?.message||''))||TEST_MARKER.test(String(row.text||''));}catch{return false;}
+  }
+  // 아직 답하지 않은 문의(기능 점검 · 대기 명단 · 솔리오 앱 글 · 점검 무시 제외). 고객 정보 없이 분류 메타만 담는다. 읽기만 한다.
+  function pending(){
+    const items=[];let unreadableCount=0;
+    for(const row of store.all('websiteInquiries')){
+      if(row.source==='solio-app'||!['new','reviewing'].includes(row.status)||row.classification?.isTest)continue;
+      const meta=metaFor(row.id);if(meta?.tier==='ignored')continue;
+      let createdAt=meta?.createdAt;
+      if(!row.payload&&!createdAt)continue;
+      if(row.payload){
+        // 원문을 못 읽으면 일반 미응답으로 세지 않고 따로 센다.
+        let seen;try{seen=websiteCreatedAt(row);}catch{unreadableCount++;continue;}
+        if(seen.waitlistOnly)continue;createdAt=createdAt||seen.createdAt;
+      }
+      if(!createdAt)continue;
+      items.push({id:row.id,source:meta?.source||row.source||'website-form',meta,createdAt,dept:inferDepartment({category:row.classification?.category,source:row.source})});
+    }
+    for(const row of store.all('socialInbox')){
+      if(row.source!=='website-inquiry'||!['open','assigned'].includes(row.status))continue;
+      const meta=metaFor(row.id);if(meta?.tier==='ignored')continue;
+      if(!meta&&socialTest(row))continue;
+      const createdAt=meta?.createdAt||iso(row.createdAt,null);if(!createdAt)continue;
+      items.push({id:row.id,source:'website-inquiry',meta,createdAt});
+    }
+    return {unreadableCount,items:items.map(({id,source,meta,createdAt,dept})=>({id,source,tier:meta?.tier||'normal',dept:meta?.dept||dept||'ALL',urgentReasons:[...(meta?.urgentReasons||[])],createdAt,
+      slaDueAt:meta?.slaDueAt||addHours(createdAt,24),escalationDueAt:meta?.escalationDueAt||addHours(createdAt,ESCALATION_HOURS)}))};
+  }
+  // 24시간 미응답(escalationDueAt 지남)만 센다. 긴급 2시간 목표를 넘긴 것은 summary의 urgentSlaBreached로 따로 본다.
+  // 기본은 읽기 전용이다. recordEscalation일 때만 처음 넘긴 시각을 남긴다.
+  function listOverdue({nowIso,recordEscalation=false}={}){
+    const checkedAt=iso(nowIso,now()),nowMs=Date.parse(checkedAt),open=pending();
+    const items=open.items.filter(row=>nowMs>=Date.parse(row.escalationDueAt))
+      .sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)||a.id.localeCompare(b.id))
+      .map(row=>({...row,overdueHours:Math.floor((nowMs-Date.parse(row.escalationDueAt))/HOUR),href:hrefFor(row.id,row.source)}));
+    if(recordEscalation)for(const item of items){const meta=metaFor(item.id);if(meta&&!meta.escalatedAt)store.put(META,item.id,{...meta,escalatedAt:checkedAt});}
+    return {checkedAt,count:items.length,items,unreadableCount:open.unreadableCount};
+  }
+  function admin(user){
+    const live=store.get('users',user?.id);
+    if(!live?.active)throw fail('CS_AUTH_REQUIRED','먼저 로그인해 주세요.',401);
+    if(live.role!=='admin')throw fail('CS_FORBIDDEN','고객 문의 현황은 관리자만 볼 수 있습니다.',403);
+    return live;
+  }
+  function healthView(){
+    const fallback={receiptMail:{mode:typeof sendReceiptMail==='function'?'custom':'off',ready:typeof sendReceiptMail==='function',reason:typeof sendReceiptMail==='function'?null:'not_configured'},
+      urgentTelegram:{configured:typeof onUrgentAlert==='function'}};
+    if(typeof deliveryHealth!=='function')return fallback;
+    try{const value=deliveryHealth()||{};return {receiptMail:{...fallback.receiptMail,...(value.receiptMail||{})},urgentTelegram:{...fallback.urgentTelegram,...(value.urgentTelegram||{})}};}
+    catch{return fallback;}
+  }
+  function summary(user,{nowIso}={}){
+    admin(user);
+    const checkedAt=iso(nowIso,now()),nowMs=Date.parse(checkedAt),open=pending(),rows=open.items;
+    const tiers={urgent:0,faq:0,normal:0},departments=Object.fromEntries([...CS_DEPARTMENTS,'ALL'].map(key=>[key,0]));
+    let urgentSlaBreached=0;
+    for(const row of rows){
+      if(Object.hasOwn(tiers,row.tier))tiers[row.tier]++;departments[Object.hasOwn(departments,row.dept)?row.dept:'ALL']++;
+      if(row.tier==='urgent'&&nowMs>=Date.parse(row.slaDueAt))urgentSlaBreached++;
+    }
+    return {checkedAt,open:rows.length,tiers,departments,urgentSlaBreached,unreadableCount:open.unreadableCount,overdue:listOverdue({nowIso:checkedAt}),deliveryHealth:healthView()};
+  }
+  return {onInquiryReceived,onInquiryErased,listOverdue,summary,classify:classifyCsTriage};
+}

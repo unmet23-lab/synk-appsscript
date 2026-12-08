@@ -232,12 +232,16 @@
   :root .synk-workspace .client-desk.cdx .cps-tabbar .cps-view-controls{display:none}
 }
 :root .synk-workspace .client-desk.cdx .cps-body:not([data-cps-tab="all"]) details.cps-section{display:none}
-:root .synk-workspace .client-desk.cdx .cps-body[data-cps-tab="now"] details.cps-section[data-cps-now="true"],
 :root .synk-workspace .client-desk.cdx .cps-body[data-cps-tab="talk"] details.cps-section[data-cps-tab="talk"],
-:root .synk-workspace .client-desk.cdx .cps-body[data-cps-tab="make"] details.cps-section[data-cps-tab="make"],
 :root .synk-workspace .client-desk.cdx .cps-body[data-cps-tab="ship"] details.cps-section[data-cps-tab="ship"],
-:root .synk-workspace .client-desk.cdx .cps-body[data-cps-tab="files"] details.cps-section[data-cps-tab="files"],
-:root .synk-workspace .client-desk.cdx .cps-body[data-cps-tab="record"] details.cps-section[data-cps-tab="record"]{display:block}
+:root .synk-workspace .client-desk.cdx .cps-body[data-cps-tab="prep"] details.cps-section[data-cps-tab="prep"]{display:block}
+:root .synk-workspace .client-desk.cdx .cd-perf-share{margin-top:16px;padding:16px;border:1px solid var(--cx-line-strong);border-radius:12px;background:var(--cx-surface);display:grid;gap:12px}
+:root .synk-workspace .client-desk.cdx .cd-perf-share-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+:root .synk-workspace .client-desk.cdx .cd-perf-share-head h3{margin:0;font-size:15px;font-weight:700;color:var(--cx-ink)}
+:root .synk-workspace .client-desk.cdx .cd-perf-share-head p{margin:4px 0 0;font-size:13px;color:var(--cx-ink-3)}
+:root .synk-workspace .client-desk.cdx .cd-perf-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+:root .synk-workspace .client-desk.cdx .cd-perf-status{margin:0;padding:10px 12px;border-radius:8px;background:var(--cx-subtle);font-size:13px;color:var(--cx-ink)}
+@media(max-width:680px){:root .synk-workspace .client-desk.cdx .cd-perf-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* ── 번호 붙은 문서 구역(01 · 제목 · 요약) ── */
 :root .synk-workspace .client-desk.cdx details.cps-section{margin:0;border:0;border-bottom:1px solid var(--cx-line);border-radius:0;background:none;box-shadow:none;overflow:visible;counter-increment:cps;scroll-margin-top:72px}

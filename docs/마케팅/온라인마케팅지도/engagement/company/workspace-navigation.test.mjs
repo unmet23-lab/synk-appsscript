@@ -300,7 +300,7 @@ test('resize before the app state script loads does not break workspace initiali
 
 test('people remains available within the server member scope for every signed-in role',()=>{
   for(const [role,count] of [['admin',4],['manager',1],['member',1],['viewer',1]]){
-    const f=fixture(role);assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','messenger','workroom','social','members','teaching','students']);
+    const f=fixture(role);assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','teaching','students']);
     assert.equal(f.run('workspaceUtilityTabs().length'),count);
     f.run("selectWorkspaceView('members');syncWorkspaceLocation()");
     assert.equal(f.state.tab,'members');assert.equal(f.location.searchParams.get('tab'),'members');
@@ -321,8 +321,8 @@ test('the shared posts screen opens only for admins and keeps its address',()=>{
 
 test('server computed admin access includes all company tabs',()=>{
   const f=fixture('admin');f.state.user.workspaceAccess=workspaceAccess({...f.state.user,active:true});
-  assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','messenger','workroom','social','members','teaching','path','students','lectures']);
-  assert.deepEqual(Array.from(f.run('workspaceUtilityTabs().map(row=>row[0])')),['handbook','admin','tips','settings']);
+  assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','teaching','path','students','lectures']);
+  assert.deepEqual(Array.from(f.run('workspaceUtilityTabs().map(row=>row[0])')),['handbook','admin','ops-health','settings']);
 });
 
 test('teaching has a canonical direct entry without leaking marketing filters into classroom links',()=>{
@@ -444,12 +444,12 @@ test('assigned company features filter navigation and reject deep links; concurr
   const f=fixture('member');
   f.state.user.workspaceAccess=workspaceAccess({role:'member',active:true,workspaceProfile:{memberships:[{company:'SHIFT',role:'instructor'},{company:'PULSE',role:'producer'}],duties:[],revision:1}});
   f.state.data={workspaceCatalog:{companies:WORKSPACE_COMPANIES,duties:WORKSPACE_DUTIES}};
-  assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','messenger','workroom','members','lectures']);
+  assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','members','research','lectures']);
   f.run("selectWorkspaceView('teaching')");assert.equal(f.state.tab,'home');
   f.run("selectWorkspaceView('social')");assert.equal(f.state.tab,'home');
   f.run("selectWorkspaceView('lectures')");assert.equal(f.state.tab,'lectures');
-  f.run("wa.company='SHIFT'");assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','messenger','members','lectures']);
-  f.run("wa.company='PULSE'");assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','messenger','workroom','members']);
+  f.run("wa.company='SHIFT'");assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','members','lectures']);
+  f.run("wa.company='PULSE'");assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','members','research']);
   f.run("selectWorkspaceView('lectures')");assert.equal(f.state.tab,'lectures');assert.equal(f.run('wa.company'),'all');
 });
 
@@ -534,4 +534,424 @@ test('a save finishing after its form was dismissed does not close a later dialo
   const first=await f.submit('wa-work',{title:'첫 강의',status:'open'},{company:'SHIFT',id:'',revision:'0'});
   first.form.isConnected=false;resolveSave({item:{id:'created'}});await new Promise(resolve=>setImmediate(resolve));
   assert.equal(closed,0,'a detached form must not close a replacement dialog');
+});
+
+// ── 판 129 최종 검수(ws-overhaul-rel129) 화면 회귀 시험: GC2 · GC3 · GC4 · GC7 · GC8 · GC9 · GD1 · GC11~GC16 · GB8 ──
+const rel129Source=name=>readFileSync(new URL('./public/'+name,import.meta.url),'utf8');
+// 함수 하나를 원문에서 잘라 낸다(중괄호 짝 세기, 문자열 안 중괄호는 이 시험의 대상 함수에 없다).
+function rel129Fn(src,name){
+  const start=src.search(new RegExp('(?:async )?function '+name+'\\('));
+  assert.ok(start>=0,name+' 함수가 있어야 한다');
+  const open=src.slice(start).search(/\)\s*\{/);let depth=0,i=src.indexOf('{',start+open);
+  for(;i<src.length;i++){if(src[i]==='{')depth++;else if(src[i]==='}'&&--depth===0)break;}
+  return src.slice(start,i+1);
+}
+test('GC2: 사무실 깊은 링크로 다른 상담을 열면 쓰던 답과 옮긴 초안을 비운다',()=>{
+  const src=rel129Source('path-cases.js');
+  // 초안을 버릴지 묻는 확인(검수 GA2·GA9)에 「이동」으로 답한 경우다.
+  const ctx=vm.createContext({location:{search:'?caseId=22222222-2222-4222-8222-222222222222'},URLSearchParams,PATH_CASE_UUID:/^[0-9a-f-]{36}$/,confirm:()=>true});
+  vm.runInContext(`var pathCaseState={selected:'11111111-1111-4111-8111-111111111111',detail:{id:'a'},reply:'A 학생에게 쓰던 답',replyStudent:'A translation',notes:{x:'메모'},newTask:'할 일',erasure:{id:'a'},folds:{a:true},picking:true,lastTarget:'',scope:'open',kind:'urgent',data:{items:[{id:'22222222-2222-4222-8222-222222222222',status:'new'}]}};${rel129Fn(src,'pathCaseHasDraft')}${rel129Fn(src,'pathCaseSelect')}${rel129Fn(src,'pathCaseTarget')}`,ctx);
+  assert.equal(vm.runInContext('pathCaseTarget()',ctx),true);
+  const s=vm.runInContext('pathCaseState',ctx);
+  assert.equal(s.selected,'22222222-2222-4222-8222-222222222222');
+  assert.equal(s.reply,'');assert.equal(s.replyStudent,'');assert.equal(s.detail,null);assert.equal(s.newTask,'');
+  assert.match(src,/pathCaseSelect\(id\);await pathCaseOpen\(id\)/,'목록에서 고를 때도 같은 선택 함수를 거친다');
+});
+test('GC3: 작업실 「내 글감」도 홈과 같은 지연 로더로 스크립트와 CSS를 불러온다',()=>{
+  const home=rel129Source('marin-home.js'),room=rel129Source('workroom.js');
+  assert.match(room,/wr\.view==='stories'\?\(typeof staffStoriesHomeHtml==='function'\?staffStoriesHomeHtml\(\)/);
+  const ctx=vm.createContext({state:{user:{id:'u'},tab:'workroom'},wr:{view:'stories'}});
+  vm.runInContext(rel129Fn(home,'staffStoriesScreenActive'),ctx);
+  assert.equal(vm.runInContext('staffStoriesScreenActive()',ctx),true);
+  ctx.wr.view='desk';assert.equal(vm.runInContext('staffStoriesScreenActive()',ctx),false);
+  assert.match(rel129Fn(home,'getStaffStoriesPlaceholder'),/staffStoriesScreenActive\(\)/);
+  assert.match(rel129Fn(home,'retryStaffStoriesAssets'),/staffStoriesScreenActive\(\)/);
+});
+test('GC4: CRM 수강생 섹션에서 다른 섹션 · 바로가기 · 상위 탭으로 떠날 때도 미저장 확인을 건다',()=>{
+  const src=rel129Source('students.js');
+  const ctx=vm.createContext({state:{tab:'crm'},crmHubState:{section:'students'}});
+  vm.runInContext(rel129Fn(src,'studentsInCrmSection')+rel129Fn(src,'studentsLeaveTarget'),ctx);
+  const ev=attrs=>({target:{closest:sel=>{for(const [key,node] of Object.entries(attrs))if(sel.includes(key))return node;return null;}}});
+  const leave=attrs=>vm.runInContext('studentsLeaveTarget',ctx)(ev(attrs));
+  assert.ok(leave({'data-crm-section':{dataset:{crmSection:'customers'}}}),'다른 CRM 섹션');
+  assert.equal(leave({'data-crm-section':{dataset:{crmSection:'students'}}}),null,'같은 섹션은 떠나는 게 아니다');
+  assert.ok(leave({'data-crm-jump':{dataset:{}}}),'CRM 안 바로가기');
+  assert.ok(leave({'data-action="tab"':{dataset:{tab:'home'}}}),'다른 상위 탭');
+  assert.equal(leave({'data-action="tab"':{dataset:{tab:'crm'}}}),null,'CRM 탭을 다시 누르면 섹션은 그대로다');
+  ctx.state.tab='home';
+  assert.equal(leave({'data-crm-section':{dataset:{crmSection:'customers'}}}),null);
+  assert.match(src,/state\.tab==='students'\|\|studentsInCrmSection\(\)\)\|\|!students\.card/);
+});
+test('GC7: 다른 문의를 고르거나 문의 화면을 떠나면 마지막 깊은 링크 기억을 지운다',()=>{
+  const src=rel129Source('website-inquiries.js');
+  const url={value:'https://w.example/?tab=crm&section=inquiries&inquiryId=A'};
+  const ctx=vm.createContext({URL,history:{state:null,replaceState(_s,_t,next){url.value='https://w.example'+next;}},location:{get href(){return url.value;}}});
+  vm.runInContext(`var websiteInquiryState={lastTarget:'A',selected:'A',data:{items:[{id:'A'},{id:'B'}]},erasure:null,eraseError:null};${rel129Fn(src,'wiForgetTargetUrl')}${rel129Fn(src,'wiSelect')}`,ctx);
+  vm.runInContext('wiSelect("A")',ctx);
+  assert.equal(vm.runInContext('websiteInquiryState.lastTarget',ctx),'A','같은 문의는 기억을 지킨다');
+  vm.runInContext('wiSelect("B")',ctx);
+  assert.equal(vm.runInContext('websiteInquiryState.lastTarget',ctx),'');
+  assert.ok(!url.value.includes('inquiryId'),'주소의 inquiryId도 지운다');
+  assert.match(rel129Fn(src,'websiteInquiriesEnsure'),/!wiActive\(\)\)\{s\.lastTarget='';return;\}/);
+});
+test('GC8: CRM 긴급 대기는 서버 우선순위(0 · 1 · 2)를 그대로 써서 신규 문의가 검토 중 문의보다 앞선다',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(rel129Fn(rel129Source('marin-home.js'),'wsRankOf'),ctx);
+  const rank=vm.runInContext('wsRankOf',ctx);
+  assert.equal(rank({kind:'crm',crm:{priority:0}},'2026-12-07'),0);
+  assert.equal(rank({kind:'crm',crm:{priority:1}},'2026-12-07'),1);
+  assert.equal(rank({kind:'crm',crm:{priority:2}},'2026-12-07'),2);
+  assert.equal(rank({kind:'crm',crm:{}},'2026-12-07'),1);
+});
+test('GC9: 「3일 뒤 알림」 뒤에는 진행 중 조회가 있어도 강제로 다시 읽고 늦게 온 옛 응답은 버린다',async()=>{
+  const home=rel129Source('marin-home.js');
+  assert.match(home,/workspaceTurn\.crm\.at=0;return wsLoadCrmUrgent\(\{force:true\}\);/);
+  const pending=[];
+  const ctx=vm.createContext({state:{user:{id:'u'}},workspaceTurn:{crm:{loading:false,request:0,data:null,status:'',at:0}},wsTurnIdentity(){},wsCan:()=>true,workspaceTurnPaint(){},
+    api:()=>new Promise(resolve=>pending.push(resolve)),Date});
+  vm.runInContext(rel129Fn(home,'wsLoadCrmUrgent'),ctx);
+  const first=vm.runInContext('wsLoadCrmUrgent()',ctx);
+  await vm.runInContext('wsLoadCrmUrgent()',ctx);
+  assert.equal(pending.length,1,'force가 없으면 진행 중 조회에 겹치지 않는다');
+  const second=vm.runInContext('wsLoadCrmUrgent({force:true})',ctx);
+  assert.equal(pending.length,2,'force면 새 조회를 바로 보낸다');
+  pending[1]({items:[{id:'new'}]});await second;
+  pending[0]({items:[{id:'old-1'},{id:'old-2'}]});await first;
+  assert.deepEqual(ctx.workspaceTurn.crm.data.items.map(row=>row.id),['new']);
+  assert.equal(ctx.workspaceTurn.crm.loading,false);
+});
+test('GD1 · GD2: 검색 결과를 다시 그려도 초점을 같은 결과에 돌려주고 키보드 초점은 마우스 올림과 다르게 보인다',()=>{
+  const src=rel129Source('workspace-command.js'),css=rel129Source('workspace-command.css');
+  const body=rel129Fn(src,'wscmdRenderResults');
+  assert.ok(body.indexOf('focusKey')<body.indexOf('host.innerHTML'),'그리기 전에 초점 칸을 기억한다');
+  assert.match(body,/items\.find\(node => wscmdItemKey\(node\) === focusKey\)/);
+  assert.match(body,/again\.focus\(\{ preventScroll: true \}\)/);
+  const ctx=vm.createContext({});vm.runInContext(rel129Fn(src,'wscmdItemKey'),ctx);
+  assert.equal(vm.runInContext('wscmdItemKey',ctx)({dataset:{wscmdHref:'/?tab=crm'}}),'href:/?tab=crm');
+  assert.match(css,/\.wscmd-item:focus-visible\{[^}]*outline:2px solid/);
+  assert.doesNotMatch(css,/\.wscmd-item:hover,\.wscmd-item:focus-visible/);
+});
+test('GB8 · GC11~GC16: 새 통합 탭에서도 자동 갱신과 새로고침이 돌고 숨긴 가이드 탭은 키보드 목록에서 빠진다',()=>{
+  assert.match(rel129Source('collected.js'),/visibilityState==='visible'&&collectedViewActive\(\)&&collectedAllowed\(\)/);
+  assert.match(rel129Source('rsi-health.js'),/visibilityState==='visible'&&rsiHealthViewActive\(\)&&rsiHealthAllowed\(\)/);
+  assert.match(rel129Source('tip-shares.js'),/visibilityState==='visible'&&tipSharesViewActive\(\)&&tipSharesAllowed\(\)/);
+  const ops=rel129Source('ops-research.js');
+  assert.match(ops,/sec === 'automation' && typeof ahLoad === 'function'\) void ahLoad\(\{ force: true \}\)/);
+  assert.match(ops,/Date\.now\(\) - \(opsResearchState\.summaryAt \|\| 0\) >= OPSR_SUMMARY_STALE_MS/);
+  assert.match(ops,/card\?\.status === 'off'/);
+  const wfb=rel129Source('workflow-board.js');
+  const ctx=vm.createContext({state:{tab:'ops-health'}});
+  vm.runInContext(wfb.match(/const WORKFLOW_BOARD_TABS=.*;/)[0]+rel129Fn(wfb,'wfbHostHidesGuide')+rel129Fn(wfb,'wfbVisibleTabs'),ctx);
+  assert.ok(!vm.runInContext('wfbVisibleTabs().map(([id])=>id)',ctx).includes('guide'));
+  ctx.state.tab='workflow-board';
+  assert.ok(vm.runInContext('wfbVisibleTabs().map(([id])=>id)',ctx).includes('guide'));
+  assert.match(wfb,/const ids=wfbVisibleTabs\(\)\.map/);
+});
+
+// ── 판 129 최종 검수(ws-overhaul-rel129) GB7·GA1·GA2 / GC1·GC5·GC6·GC10 회귀 시험 ──
+function legacyLoaderSandbox(){
+  const appSource=readFileSync(new URL('./public/app.js',import.meta.url),'utf8');
+  const start=appSource.indexOf("let legacyReportAssetsPromise=null");
+  const end=appSource.indexOf('function selectRequestedView()');
+  assert.ok(start>0&&end>start);
+  const nodes=[];
+  const element=tag=>{const node={tag,dataset:{},listeners:{},addEventListener(type,fn){(this.listeners[type]||=[]).push(fn);},remove(){const at=nodes.indexOf(node);if(at>=0)nodes.splice(at,1);node.removed=true;}};return node;};
+  const template={content:{querySelectorAll:selector=>selector.startsWith('link')?[{getAttribute:()=>'/growth-home.css'}]:[{getAttribute:()=>'/growth-home.js'}]}};
+  const document={
+    getElementById:key=>key==='legacy-report-assets'?template:null,
+    createElement:element,
+    querySelector:selector=>nodes.find(node=>(node.tag==='link'&&selector.startsWith('link')&&selector.includes(`"${node.href}"`))||(node.tag==='script'&&selector.startsWith('script')&&selector.includes(`"${node.src}"`)))||null,
+    head:{appendChild:node=>nodes.push(node)},
+    body:{appendChild:node=>nodes.push(node)},
+  };
+  const context=vm.createContext({document,CSS:{escape:value=>value},setTimeout:()=>0,clearTimeout(){},Promise,globalThis:null});
+  context.globalThis=context;
+  vm.runInContext(appSource.slice(start,end)+';globalThis.__state=()=>legacyReportAssetsState;',context);
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  return {context,nodes,tick,link:()=>nodes.find(node=>node.tag==='link'),script:()=>nodes.find(node=>node.tag==='script')};
+}
+
+test('GA2·GB7: lazy report CSS failures are tracked and retried, and readiness needs every lazy screen function',async()=>{
+  const s=legacyLoaderSandbox();
+  const first=s.context.ensureLegacyReportAssets();
+  await s.tick();
+  s.script().onload();
+  await s.tick();
+  s.link().onerror();
+  assert.equal(await first,false,'a failed stylesheet fails the bundle');
+  assert.equal(s.context.__state(),'failed');
+  assert.equal(s.link(),undefined,'the failed <link> is removed so a retry fetches it again');
+  // 성장 홈 하나만 있고 다른 지연 화면 함수가 없으면 아직 준비되지 않았다
+  s.context.growthHomeSection=()=>'';
+  const retry=s.context.ensureLegacyReportAssets({force:true});
+  await s.tick();
+  assert.ok(s.link(),'retry re-creates the stylesheet link');
+  s.link().onload();
+  assert.equal(await retry,false,'growthHomeSection alone is not enough');
+  for(const name of ['growthHistoryPage','teamTrendsSection','comparisonChartsSection','weeklySummaryPanel','publicationFlowPanel'])s.context[name]=()=>'';
+  assert.equal(await s.context.ensureLegacyReportAssets({force:true}),true);
+  assert.equal(s.context.legacyReportAssetsLoaded(),true);
+  const appSource=readFileSync(new URL('./public/app.js',import.meta.url),'utf8');
+  assert.match(appSource,/isMarketingWorkspace\(\)&&!legacyReportAssetsLoaded\(\)/,'render waits for the loader state, not just growthHomeSection');
+});
+
+function organizationSandbox({user,members,onApi}){
+  const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+  const listeners={},modals=[],notices=[],apiCalls=[];
+  const context=vm.createContext({
+    console,Date,Intl,URL,URLSearchParams,Map,Set,Promise,JSON,structuredClone,
+    setTimeout:()=>1,clearTimeout(){},requestAnimationFrame(fn){fn();},queueMicrotask(fn){Promise.resolve().then(fn);},
+    escape:esc,icon:name=>`<svg data-icon="${name}"></svg>`,
+    button:(label,action,_icon='',cls='',attrs='')=>`<button type="button" class="btn ${cls}" data-action="${action}" ${attrs}>${esc(label)}</button>`,
+    roleLabel:role=>role,isAdmin:()=>context.state.user?.role==='admin',isViewer:()=>false,canManageTeam:()=>['admin','manager'].includes(context.state.user?.role),
+    companyAuthSnapshot:()=>({userId:context.state.user?.id||null}),companyAuthCurrent:snap=>snap?.userId===context.state.user?.id,companyAuthChanged:()=>Object.assign(new Error('changed'),{code:'SESSION_CHANGED'}),
+    waFeature:()=>true,waViewAllowed:()=>true,waMembershipText:()=>'',waFields:()=>'',waMemberModal:()=>{},
+    selectWorkspaceView(){},render(){},notify:msg=>notices.push(msg),
+    modal:(title,subtitle,body)=>{context.state.modalRequest++;modals.push({title,subtitle,body});},closeModal(){},loadState:async()=>{},
+    api:async(path,body)=>{apiCalls.push({path,body});return onApi?onApi(path,body):{};},
+    location:new URL('http://localhost/?tab=members'),history:{replaceState(){}},window:{scrollX:0,scrollY:0,scrollTo(){},addEventListener(){}},
+    overlay:{querySelector:()=>null,children:[]},
+    document:{activeElement:null,visibilityState:'visible',body:{classList:{toggle(){}}},documentElement:{style:{setProperty(){},removeProperty(){}},dataset:{}},addEventListener(type,fn){(listeners[type]||=[]).push(fn);},getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[]},
+    state:{user,tab:'members',modalRequest:0,data:{members,teams:[{id:'t1',name:'운영팀',active:true}]}},
+  });
+  vm.runInContext(readFileSync(new URL('./public/member-organization.js',import.meta.url),'utf8'),context);
+  return {context,listeners,modals,notices,apiCalls};
+}
+const orgMembers=()=>[
+  {id:'mgr-1',name:'팀장',role:'manager',active:true,teamId:'t1',organization:{brands:['PULSE']}},
+  {id:'staff-2',name:'김민수',role:'member',active:true,teamId:'t1',organization:{brands:['PULSE']},absence:{active:true,backupUserId:'staff-3',backupName:'박대리',handoffId:'h-visible',counts:{projects:1}}},
+  {id:'staff-3',name:'박대리',role:'member',active:true,teamId:'t1',organization:{brands:['PULSE']}},
+];
+
+test('GC6·GC5·GC10: a same-team manager gets the handoff tab, both restore and release, and the detailed absence reason',async()=>{
+  const o=organizationSandbox({user:{id:'mgr-1',name:'팀장',role:'manager',teamId:'t1'},members:orgMembers(),onApi:path=>path.endsWith('/workload')?{canHandoff:true,absence:{active:true,handoffId:'h-visible',reason:'연차 휴가',backupUserName:'박대리',counts:{projects:1}}}:{}});
+  vm.runInContext('organizationDetail("staff-2",{tab:"handoff"})',o.context);
+  const body=o.modals.at(-1).body;
+  assert.match(body,/data-tab="handoff"/,'same-team manager sees the handoff tab');
+  assert.match(body,/복귀 완료 및 담당 일괄 원복/);
+  assert.match(body,/부재 상태만 해제 \(담당 유지\)/,'release-only is offered for active accounts too');
+  assert.ok(o.apiCalls.some(call=>call.path==='/api/members/staff-2/workload'),'opening the handoff tab loads the detailed workload');
+  await new Promise(resolve=>setImmediate(resolve));
+  const member=vm.runInContext('state.data.members.find(row=>row.id==="staff-2")',o.context);
+  o.context.__member=member;
+  assert.match(vm.runInContext('organizationHandoffHtml(__member)',o.context),/<dd>연차 휴가<\/dd>/);
+  // 다른 팀 매니저에게는 인계 탭이 없다
+  const other=organizationSandbox({user:{id:'mgr-x',name:'다른 팀장',role:'manager',teamId:'t2'},members:orgMembers()});
+  vm.runInContext('organizationDetail("staff-2",{tab:"handoff"})',other.context);
+  assert.doesNotMatch(other.modals.at(-1).body,/data-tab="handoff"/);
+});
+
+test('GC1: restore and release send the handoff id that is on screen',async()=>{
+  const o=organizationSandbox({user:{id:'admin-1',name:'대표',role:'admin',teamId:'t1'},members:orgMembers(),onApi:()=>({ok:true,restoredTotal:1})});
+  for(const action of ['handoff-restore','handoff-release-only']){
+    const target={dataset:{orgAction:action,id:'staff-2',handoffId:'h-visible'},disabled:false,isConnected:true,closest:selector=>selector.includes('data-org-action')?target:null,getBoundingClientRect:()=>({})};
+    for(const fn of o.listeners.click||[])await fn({target,preventDefault(){},detail:0});
+  }
+  const restores=o.apiCalls.filter(call=>call.path==='/api/members/staff-2/handoff/restore');
+  assert.equal(restores.length,2);
+  assert.deepEqual(JSON.parse(JSON.stringify(restores[0].body)),{handoffId:'h-visible'});
+  assert.deepEqual(JSON.parse(JSON.stringify(restores[1].body)),{handoffId:'h-visible',releaseAbsenceOnly:true});
+});
+
+// ── 판 129 2차 검수(ws-overhaul-rel129-r2) GA2·GA9 · GA3 · GA10 회귀 시험 ──
+test('GA2·GA9: 바깥 링크로 다른 상담을 열 때 쓰던 답 · 번역 초안이 있으면 먼저 묻고, 취소하면 그대로 둔다',()=>{
+  const src=rel129Source('path-cases.js');
+  const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222';
+  const make=({reply='',replyStudent='',answer})=>{
+    const asked=[];
+    const location={href:'http://localhost/?tab=crm&section=path&caseId='+B,get search(){return new URL(this.href).search;}};
+    const history={state:null,replaceState(_state,_title,url){location.href=new URL(url,location.href).href;}};
+    const ctx=vm.createContext({location,history,URL,URLSearchParams,PATH_CASE_UUID:/^[0-9a-f-]{36}$/,confirm:message=>{asked.push(message);return answer;}});
+    vm.runInContext(`var pathCaseState={selected:'${A}',detail:{id:'${A}'},reply:${JSON.stringify(reply)},replyStudent:${JSON.stringify(replyStudent)},notes:{},newTask:'',erasure:null,folds:{},picking:false,lastTarget:'',scope:'open',kind:'urgent',data:{items:[{id:'${B}',status:'closed'}]}};${rel129Fn(src,'pathCaseHasDraft')}${rel129Fn(src,'pathCaseForgetTargetUrl')}${rel129Fn(src,'pathCaseSelect')}${rel129Fn(src,'pathCaseTarget')}`,ctx);
+    return {ctx,asked,location,run:code=>vm.runInContext(code,ctx)};
+  };
+  // 취소: 이동을 멈추고 지금 상담 · 초안 · 거르기를 그대로 둔다
+  const keep=make({reply:'A 학생에게 쓰던 답',answer:false});
+  assert.equal(keep.run('pathCaseTarget()'),false);
+  assert.deepEqual(keep.asked,['작성 중인 답변이나 번역 초안이 있어요. 저장하지 않고 다른 상담으로 이동할까요?']);
+  assert.equal(keep.run('pathCaseState.selected'),A);
+  assert.equal(keep.run('pathCaseState.reply'),'A 학생에게 쓰던 답');
+  assert.equal(keep.run('pathCaseState.scope'),'open');assert.equal(keep.run('pathCaseState.kind'),'urgent');
+  assert.equal(keep.run('pathCaseTarget()'),false,'같은 링크로 되풀이해 묻지 않는다');
+  assert.equal(keep.asked.length,1);
+  // 번역 초안만 있어도 묻고, 확인하면 깨끗이 비우고 옮긴다
+  const go=make({replyStudent:'translated draft',answer:true});
+  assert.equal(go.run('pathCaseTarget()'),true);
+  assert.equal(go.asked.length,1);
+  assert.equal(go.run('pathCaseState.selected'),B);
+  assert.equal(go.run('pathCaseState.reply'),'');assert.equal(go.run('pathCaseState.replyStudent'),'');
+  assert.equal(go.run('pathCaseState.scope'),'all');
+  // 초안이 없으면 묻지 않는다
+  const quiet=make({reply:'   ',answer:false});
+  assert.equal(quiet.run('pathCaseTarget()'),true);
+  assert.equal(quiet.asked.length,0);
+  // 목록에서 고를 때도 번역 초안까지 같은 기준으로 본다
+  assert.match(src,/if\(pathCaseHasDraft\(\)&&!confirm\('쓰던 답을 버릴까요\?'\)\)return;pathCaseSelect\(id\)/);
+});
+
+test('GA3: 복귀 요청 중 상세 응답이 와서 다시 그려도 버튼 잠금과 초점이 유지되고, 실패하면 새 버튼이 풀린다',async()=>{
+  let resolveRestore,rejectRestore;
+  const o=organizationSandbox({user:{id:'admin-1',name:'대표',role:'admin',teamId:'t1'},members:orgMembers(),onApi:path=>path.endsWith('/handoff/restore')?new Promise((resolve,reject)=>{resolveRestore=resolve;rejectRestore=reject;}):{canHandoff:true,absence:{active:true,handoffId:'h-visible',reason:'연차',counts:{projects:1}}}});
+  // 다시 그려지는 칸(slot)을 흉내 낸다: innerHTML을 받을 때마다 새 버튼 노드를 만든다.
+  const makeButtons=html=>[...html.matchAll(/<button[^>]*data-org-action="([^"]+)"[^>]*>/g)].map(([tag,action])=>({tag,dataset:{orgAction:action,id:tag.match(/data-id="([^"]*)"/)?.[1]||'',handoffId:tag.match(/data-handoff-id="([^"]*)"/)?.[1]||''},disabled:/\sdisabled[\s>=]/.test(tag),isConnected:true,focused:false,focus(){this.focused=true;o.context.document.activeElement=this;}}));
+  const errorNode={hidden:true,textContent:'',isConnected:true};
+  let buttons=[];
+  const slot={dataset:{id:'staff-2'},_html:'',
+    set innerHTML(html){for(const b of buttons)b.isConnected=false;this._html=html;buttons=makeButtons(html);errorNode.hidden=true;errorNode.textContent='';},
+    get innerHTML(){return this._html;},
+    contains:node=>buttons.includes(node),
+    querySelector:selector=>{if(selector==='[data-org-handoff-form]')return null;if(selector==='[data-org-handoff-error]')return errorNode;const m=selector.match(/data-org-action="([^"]+)"/);return m?buttons.find(b=>b.dataset.orgAction===m[1])||null:null;},
+    querySelectorAll:selector=>selector.includes('button')?buttons:[]};
+  o.context.overlay={querySelector:selector=>selector==='[data-org-handoff-slot]'?slot:null,children:[1]};
+  o.context.__member=vm.runInContext('state.data.members.find(row=>row.id==="staff-2")',o.context);
+  slot.innerHTML=vm.runInContext('organizationHandoffHtml(__member)',o.context);
+  assert.ok(buttons.length===2&&buttons.every(b=>!b.disabled));
+  const restoreBtn=buttons.find(b=>b.dataset.orgAction==='handoff-restore');
+  restoreBtn.focus();
+  const target={...restoreBtn,closest:selector=>selector.includes('data-org-action')?target:selector==='.org-inline-actions'?{querySelectorAll:()=>buttons}:selector==='.org-handoff-active'?{querySelector:()=>errorNode}:null};
+  Object.defineProperty(target,'isConnected',{get:()=>false});
+  const clickRuns=[];
+  for(const fn of o.listeners.click||[])clickRuns.push(Promise.resolve(fn({target,preventDefault(){},detail:0})).catch(()=>{}));
+  assert.equal(vm.runInContext('organizationView.handoffActionBusyIds.has("staff-2")',o.context),true);
+  // 요청 중 상세 응답 → 칸을 새로 그린다: 새 버튼도 잠겨 있고 초점은 같은 동작 버튼으로 돌아온다
+  vm.runInContext('organizationPaintHandoffSlot("staff-2")',o.context);
+  assert.ok(buttons.length===2&&buttons.every(b=>b.disabled),'re-rendered buttons stay locked while the request runs');
+  assert.ok(buttons.find(b=>b.dataset.orgAction==='handoff-restore').focused,'focus returns to the same action after re-render');
+  assert.match(vm.runInContext('organizationHandoffHtml(__member)',o.context),/data-org-action="handoff-restore"[^>]*disabled aria-busy="true"/);
+  // 같은 직원에 대해 두 번째 요청은 보내지 않는다
+  const before=o.apiCalls.filter(c=>c.path.endsWith('/handoff/restore')).length;
+  for(const fn of o.listeners.click||[])void fn({target:{...target,disabled:false,closest:target.closest},preventDefault(){},detail:0});
+  assert.equal(o.apiCalls.filter(c=>c.path.endsWith('/handoff/restore')).length,before);
+  // 실패하면 지금 화면의 새 버튼을 풀고 오류를 지금 칸에 보인다
+  rejectRestore(Object.assign(new Error('권한이 없는 업무 범위가 포함된 인계는 복귀 처리할 수 없어요.'),{status:403}));
+  await Promise.all(clickRuns);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(vm.runInContext('organizationView.handoffActionBusyIds.size',o.context),0);
+  assert.ok(buttons.every(b=>!b.disabled),'live buttons are unlocked after failure');
+  assert.equal(errorNode.hidden,false);assert.match(errorNode.textContent,/복귀 처리할 수 없어요/);
+  assert.doesNotMatch(vm.runInContext('organizationHandoffHtml(__member)',o.context),/disabled/);
+  void resolveRestore;
+});
+
+test('GA10: 「3일 뒤 알림」이 성공하면 다시 읽기 전에 그 카드를 대기열에서 바로 뺀다',async()=>{
+  const home=rel129Source('marin-home.js');
+  const snooze=home.slice(home.indexOf("if(action==='ws-crm-snooze')"));
+  assert.ok(snooze.indexOf('wsCrmDropCard(item)')>0&&snooze.indexOf('wsCrmDropCard(item)')<snooze.indexOf('wsLoadCrmUrgent({force:true})'),'drop happens right before the forced reload');
+  const paints=[];
+  const ctx=vm.createContext({workspaceTurn:{crm:{data:{items:[{id:'r1',title:'처리한 카드'},{id:'r2',title:'남은 카드'}]}}},crmHubState:{urgentLoaded:true,urgentCount:2},wsTurnRepaint(){paints.push(ctx.workspaceTurn.crm.data.items.map(row=>row.id).join());}});
+  vm.runInContext(rel129Fn(home,'wsCrmDropCard'),ctx);
+  vm.runInContext('wsCrmDropCard({key:"crm:r1",crm:{id:"r1",reminderId:"rem-1"}})',ctx);
+  assert.deepEqual(ctx.workspaceTurn.crm.data.items.map(row=>row.id),['r2']);
+  assert.deepEqual(paints,['r2'],'the screen is repainted without the handled card before the reload answers');
+  assert.equal(ctx.crmHubState.urgentCount,1);
+  // 끝까지 따라가 본다: 다시 읽기가 늦어도 처리한 카드는 화면에 남지 않는다
+  const start=home.indexOf("if(action==='ws-crm-snooze')");
+  const line=home.slice(start,home.indexOf('\n',start));
+  const reloads=[];
+  const run=vm.createContext({workspaceTurn:{busy:new Set(),crm:{at:5,data:{items:[{id:'r1'},{id:'r2'}]}}},crmHubState:{reminders:[{id:'rem-1'}],remindersLoaded:true,urgentLoaded:true,urgentCount:2},
+    notify(){},wsActForget(){},wsTurnRepaint(){},api:async()=>({ok:true}),
+    wsFindItem:()=>({key:'crm:r1',crm:{id:'r1',reminderId:'rem-1'}}),
+    wsLoadCrmUrgent:opts=>{reloads.push({opts,items:run.workspaceTurn.crm.data.items.map(row=>row.id)});return new Promise(()=>{});}});
+  vm.runInContext(rel129Fn(home,'wsCrmDropCard')+`function act(target,action){${line}}`,run);
+  vm.runInContext('act({dataset:{key:"crm:r1"}},"ws-crm-snooze")',run);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(reloads.length,1);
+  assert.deepEqual(reloads[0].items,['r2'],'the card is already gone when the forced reload starts');
+  assert.equal(reloads[0].opts.force,true);
+});
+
+// ── 판 129 3차 검수(ws-overhaul-rel129-20261207-r3) GA5+GA9 · GA6+GA8+GA10 회귀 시험 ──
+test('R3 GA5+GA9: 다른 상담 링크에서 취소하면 lastTarget을 남기지 않고, 초안을 정리한 뒤 같은 링크를 다시 열면 이동한다',()=>{
+  const src=rel129Source('path-cases.js');
+  const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222';
+  // 확인 창보다 lastTarget 기록이 늦어야 한다
+  const body=rel129Fn(src,'pathCaseTarget');
+  const confirmAt=body.indexOf('confirm(');
+  assert.ok(confirmAt>0&&body.lastIndexOf('s.lastTarget=target;')>confirmAt,'lastTarget is recorded only after the confirm');
+  assert.equal(body.slice(0,confirmAt).replace('if(!row){s.lastTarget=target;return false;}','').includes('s.lastTarget=target'),false,'only the missing-row path remembers the link before asking');
+  const asked=[];let answer=false;
+  const linkB='http://localhost/?tab=crm&section=path&caseId='+B;
+  const location={href:linkB,get search(){return new URL(this.href).search;}};
+  const history={state:null,replaceState(_state,_title,url){location.href=new URL(url,location.href).href;}};
+  const ctx=vm.createContext({location,history,URL,URLSearchParams,PATH_CASE_UUID:/^[0-9a-f-]{36}$/,confirm:message=>{asked.push(message);return answer;}});
+  vm.runInContext(`var pathCaseState={selected:'${A}',detail:{id:'${A}'},reply:'A 학생에게 쓰던 답',replyStudent:'',notes:{},newTask:'',erasure:null,folds:{},picking:false,lastTarget:'',scope:'open',kind:'',data:{items:[{id:'${A}',status:'new'},{id:'${B}',status:'new'}]}};${rel129Fn(src,'pathCaseHasDraft')}${rel129Fn(src,'pathCaseForgetTargetUrl')}${rel129Fn(src,'pathCaseSelect')}${body}`,ctx);
+  const run=code=>vm.runInContext(code,ctx);
+  // 1) B 링크 → 취소: A와 초안을 지키고 lastTarget은 B가 아니다
+  assert.equal(run('pathCaseTarget()'),false);
+  assert.equal(asked.length,1);
+  assert.equal(run('pathCaseState.selected'),A);
+  assert.equal(run('pathCaseState.reply'),'A 학생에게 쓰던 답');
+  assert.notEqual(run('pathCaseState.lastTarget'),B,'cancel must not remember B');
+  assert.ok(!new URL(location.href).searchParams.has('caseId'),'the canceled link is dropped from the address');
+  // 화면이 다시 그려져도 같은 확인 창이 되풀이되지 않는다
+  assert.equal(run('pathCaseTarget()'),false);
+  assert.equal(asked.length,1);
+  // 2) A의 초안을 정리하고 같은 B 링크를 다시 열면 묻지 않고 B로 간다
+  run("pathCaseState.reply=''");
+  location.href=linkB;
+  assert.equal(run('pathCaseTarget()'),true);
+  assert.equal(asked.length,1);
+  assert.equal(run('pathCaseState.selected'),B);
+  assert.equal(run('pathCaseState.lastTarget'),B);
+  // 3) 초안이 남아 있어도 같은 링크를 다시 눌러 「이동」을 고르면 옮긴다
+  run(`pathCaseState.selected='${A}';pathCaseState.reply='또 쓰던 답';pathCaseState.lastTarget=''`);
+  location.href=linkB;answer=true;
+  assert.equal(run('pathCaseTarget()'),true);
+  assert.equal(asked.length,2);
+  assert.equal(run('pathCaseState.selected'),B);
+  assert.equal(run('pathCaseState.reply'),'');
+});
+
+test('R3 GA6+GA8+GA10: 복귀 잠금은 직원별로 따로 두고, 실패하면 그 직원 버튼의 aria-busy까지 지운다',async()=>{
+  const members=orgMembers();
+  members.find(m=>m.id==='staff-3').absence={active:true,backupUserId:'mgr-1',backupName:'팀장',handoffId:'h-three',counts:{projects:1}};
+  const pending={};
+  const o=organizationSandbox({user:{id:'admin-1',name:'대표',role:'admin',teamId:'t1'},members,onApi:path=>{
+    const m=path.match(/\/api\/members\/([^/]+)\/handoff\/restore$/);
+    return m?new Promise((resolve,reject)=>{pending[m[1]]={resolve,reject};}):{};
+  }});
+  const makeButton=(id,action)=>{
+    const attrs={};
+    const button={dataset:{orgAction:action,id,handoffId:id==='staff-2'?'h-visible':'h-three'},disabled:false,isConnected:true,attrs,
+      setAttribute(name,value){attrs[name]=String(value);},removeAttribute(name){delete attrs[name];},getAttribute:name=>attrs[name]??null};
+    return button;
+  };
+  const group=id=>{
+    const buttons=[makeButton(id,'handoff-restore'),makeButton(id,'handoff-release-only')];
+    const errorNode={hidden:true,textContent:'',isConnected:true};
+    for(const button of buttons)button.closest=selector=>selector.includes('data-org-action')?button:selector==='.org-inline-actions'?{querySelectorAll:()=>buttons}:selector==='.org-handoff-active'?{querySelector:()=>errorNode}:null;
+    return {buttons,errorNode};
+  };
+  const two=group('staff-2'),three=group('staff-3');
+  const click=button=>Promise.all((o.listeners.click||[]).map(fn=>Promise.resolve(fn({target:button,preventDefault(){},detail:0})).catch(()=>{})));
+  const runTwo=click(two.buttons[0]);
+  const runThree=click(three.buttons[0]);
+  const busy=id=>vm.runInContext(`organizationView.handoffActionBusyIds.has(${JSON.stringify(id)})`,o.context);
+  assert.ok(pending['staff-2']&&pending['staff-3'],'both restores are in flight');
+  assert.equal(busy('staff-2'),true,'B의 요청이 A의 잠금을 덮지 않는다');
+  assert.equal(busy('staff-3'),true);
+  for(const b of [...two.buttons,...three.buttons]){assert.equal(b.disabled,true);assert.equal(b.attrs['aria-busy'],'true');}
+  // 새로 그린 HTML도 각 직원별로 잠긴다
+  o.context.__two=members.find(m=>m.id==='staff-2');o.context.__three=members.find(m=>m.id==='staff-3');
+  assert.match(vm.runInContext('organizationHandoffHtml(__two)',o.context),/disabled aria-busy="true"/);
+  assert.match(vm.runInContext('organizationHandoffHtml(__three)',o.context),/disabled aria-busy="true"/);
+  // A(staff-2) 실패: A만 풀리고 B(staff-3)의 잠금은 그대로
+  pending['staff-2'].reject(Object.assign(new Error('권한이 없는 업무 범위가 포함된 인계는 복귀 처리할 수 없어요.'),{status:403}));
+  await runTwo;
+  assert.equal(busy('staff-2'),false);
+  assert.equal(busy('staff-3'),true,'A의 실패가 B의 잠금을 지우지 않는다');
+  for(const b of two.buttons){assert.equal(b.disabled,false);assert.equal(b.getAttribute('aria-busy'),null,'aria-busy is cleared on failure');}
+  for(const b of three.buttons){assert.equal(b.disabled,true);assert.equal(b.attrs['aria-busy'],'true');}
+  assert.doesNotMatch(vm.runInContext('organizationHandoffHtml(__two)',o.context),/aria-busy/);
+  assert.match(vm.runInContext('organizationHandoffHtml(__three)',o.context),/disabled aria-busy="true"/);
+  // 같은 직원 A를 다시 눌러도 B 요청과 별개로 새 요청이 나간다
+  const before=o.apiCalls.length;
+  const again=click(two.buttons[0]);
+  assert.equal(o.apiCalls.length,before+1);
+  pending['staff-2'].reject(Object.assign(new Error('실패'),{status:409}));
+  await again;
+  pending['staff-3'].reject(Object.assign(new Error('실패'),{status:409}));
+  await runThree;
+  assert.equal(vm.runInContext('organizationView.handoffActionBusyIds.size',o.context),0);
+  for(const b of three.buttons){assert.equal(b.disabled,false);assert.equal(b.getAttribute('aria-busy'),null);}
 });

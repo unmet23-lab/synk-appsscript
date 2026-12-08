@@ -29,7 +29,7 @@
  *   Talk 등록 뒤 이 기록이 막히면 done이 아니라 등록 코드와 함께 needs_reconciliation으로 남긴다(12-06 2차 GB5 · GB8).
  *
  * - SYNK_REELS_DM_AUTO=off면 아무것도 하지 않고 0으로 끝난다.
- * - --시작이 없으면 max(2026-11-30T00:00+09:00, 지금 − 14일)부터 본다(과거 편 폭주 차단, CA3). 한 회차 새 승인 요청 · 폴더 준비는 --최대(기본 5)건까지.
+ * - --시작이 없으면 max(2026-11-30T00:00+09:00, 지금 − 14일)부터 본다(과거 편 폭주 차단, CA3). 한 회차 새 승인 요청 · 폴더 준비는 --최대(기본 2, 12-07 5에서 낮춤)건까지.
  * - 시험 자리(NODE_TEST_CONTEXT 또는 저장소가 OS 임시 폴더 아래)에서는 fetchImpl · actionStateFile · bindingFile · recordAndRegister ·
  *   장부올리기를 명시하지 않은 단계(텔레그램 · Drive · Talk · 커밋)를 건너뛴다(CA6).
  * - 종료 코드: 0 정상 · 2 사람이 볼 것(issues · needsReconciliation · 대조 필요 마감 · 격리 거절)이 있음 · 1 실행 오류.
@@ -44,7 +44,8 @@ const { isDeepStrictEqual } = require('node:util');
 const 뿌리 = path.resolve(__dirname, '..');
 const 하한시각 = Date.parse('2026-11-30T00:00:00+09:00');
 const 기본기간ms = 14 * 86_400_000;
-const 기본최대 = 5;
+// 12-07 헤르메스 소음 정리 — 한 회차 새 승인 카드가 5통 연타로 쏟아지지 않게 기본을 2건으로 낮춘다(승인 경로는 그대로, --최대 1~20 유지)
+const 기본최대 = 2;
 const 종류 = 'reels-dm';
 const 해시식 = /^[a-f0-9]{64}$/;
 const 항목식 = /^\d{2}-[a-z0-9_-]{1,80}$/i;

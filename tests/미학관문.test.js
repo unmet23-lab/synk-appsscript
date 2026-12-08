@@ -358,12 +358,12 @@ test('12-01 제미나이 편집 주전 편: 카본 중복 맹검을 생략하고
   // 권고 모드: 준비.json 편집주전 또는 UTF-8 BOM이 있는 컷표.json 편.편집주전이 gemini이면 기록 없음 경고를 띄우지 않는다
   권고(t);
   const 준비제미나이 = 편('준비제미나이', { 편집주전: 'gemini' });
-  assert.equal(관문.제미나이편집인가(준비제미나이), true);
+  assert.equal(관문.카본편집인가(준비제미나이), true);
   assert.deepEqual(레벨(aestheticFindings(준비제미나이, [])), []);
 
   const 컷표제미나이 = 편('컷표제미나이');
   fs.writeFileSync(path.join(컷표제미나이.dir, '컷표.json'), `\uFEFF${JSON.stringify({ 편: { 편집주전: 'Gemini 4 Carbon' } })}`, 'utf8');
-  assert.equal(관문.제미나이편집인가(컷표제미나이), true);
+  assert.equal(관문.카본편집인가(컷표제미나이), true);
   assert.deepEqual(레벨(aestheticFindings(컷표제미나이, [])), []);
 
   // 콘티 때의 옛 카본 기록(P)이 남아 있어도 타사 눈 기록(S)만 보고 영상 바뀜 경고를 내지 않는다(GA2)
@@ -740,4 +740,301 @@ test('r4 GPT P1: 카본 01 단독 기각은 「카본:01」 키로도 해소된�
   }
   b.prep.맹검조치 = { '대체:01': '구도를 바꿔 다시 렌더했다' };
   assert.equal(aestheticFindings(b, [])[0].code, 'aesthetic-lab-reject', '다른 출처 키는 아니다');
+});
+
+test('2026-12-07 네온·카본 모델 분리: 공통 시험표가 JS 미학관문에서 모두 일치한다', (t) => {
+  const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', '영상모델판정.json'), 'utf8'));
+  assert.ok(fixture.케이스.length >= 25);
+  const 편 = 판(t);
+  for (let i = 0; i < fixture.케이스.length; i++) {
+    const c = fixture.케이스[i];
+    const b = 편(c.날짜 ? `모델표_${i}_${c.날짜}` : `모델표_${i}_무날짜`, c.준비 || {});
+    if (c.준비 && Object.keys(c.준비).length) 쓰기(b, '준비.json', c.준비);
+    if (c.컷표 && Object.keys(c.컷표).length) fs.writeFileSync(path.join(b.dir, '컷표.json'), JSON.stringify(c.컷표), 'utf8');
+    const 모델들 = [...관문.편집참여모델들(b)].sort();
+    assert.deepEqual(모델들, [...c.기대모델].sort(), `[JS 모델] ${c.이름}`);
+    assert.equal(관문.카본편집인가(b), c.카본차단, `[JS 카본차단] ${c.이름}`);
+    if (c.미확인컷) {
+      assert.equal(관문.편집참여확인(b).미확인컷, true, `[JS 미확인컷] ${c.이름}`);
+    } else {
+      assert.equal(관문.편집참여확인(b).미확인컷 && 관문.편집참여확인(b).엄격대상, false, `[JS 미확인차단아님] ${c.이름}`);
+      assert.equal(관문.눈차단됨('아르곤', 관문.편집참여모델들(b)), c.카본차단, `[JS 아르곤] ${c.이름}`);
+      assert.equal(관문.눈차단됨('네온', 관문.편집참여모델들(b)), c.네온차단, `[JS 네온] ${c.이름}`);
+      assert.equal(관문.눈차단됨('gpt', 관문.편집참여모델들(b)), c.GPT차단, `[JS GPT] ${c.이름}`);
+      assert.equal(관문.눈차단됨('opus', 관문.편집참여모델들(b)), c.클로드차단, `[JS 클로드] ${c.이름}`);
+    }
+  }
+  // 조사 붙여쓰기 '네온과 제미나이'·'제미나이와 네온' · 영문 'Neon and Gemini' · 화살표 '네온 → 제미나이' 모두 카본 차단(GB4 · CB2)
+  for (const 표기 of ['네온과 제미나이', '제미나이와 네온', 'Neon and Gemini', '네온 → 제미나이', '네온 그리고 제미나이', '네온 - 제미나이 공동']) {
+    assert.equal(관문.카본편집인가(편(`연결_${표기.length}_20261207`, { 편집주전: 표기 })), true, 표기);
+  }
+  // 한글 GPT 모델명 '아스트라' · '지피티'도 GPT 자기 검수 차단(B1 · GB3)
+  assert.equal(관문.눈차단됨('gpt', 관문.문자열모델들('카본 + 아스트라')), true);
+  assert.equal(관문.눈차단됨('gpt', 관문.문자열모델들('지피티')), true);
+  // 네온 단독 편집 편은 막음 모드에서도 카본 맹검 기록(P)으로 정상 통과한다
+  막음(t);
+  const 네온편 = 편('네온단독_20261207', { 편집주전: 'gemini-4-neon' });
+  fs.writeFileSync(path.join(네온편.dir, '컷표.json'), JSON.stringify({ 컨셉: '코믹', 편: { 편집주전: '네온' } }), 'utf8');
+  assert.equal(관문.카본편집인가(네온편), false);
+  쓰기(네온편, 관문.기록이름, { 만든때: 때(-10_000), 낱장: 다냄, 빠짐: [] });
+  assert.deepEqual(레벨(aestheticFindings(네온편, [])), []);
+  // GB2/Q7: 20261207 일부 컷 미기재 + 컨셉 없음은 막음 모드에서 카본(P)·Opus(S) 모두 fail-closed 차단, 권고 모드 LAB에서는 카본 기각(P)을 버리지 않고 막는다
+  const 부분미기재 = 편('LAB_부분미기재_mn_20261207', { 브랜드: 'LAB' });
+  fs.writeFileSync(path.join(부분미기재.dir, '컷표.json'), JSON.stringify({ 편: {}, 컷: [{ 번호: 'C1', 편집주전: '네온' }, { 번호: 'C2' }] }), 'utf8');
+  쓰기(부분미기재, 관문.기록이름, { 만든때: 때(-10_000), 화면: [{ 번호: '01', 컷: '순간@1.00' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['미기재컷 카본 기각'] }], 빠짐: [] });
+  assert.equal(관문.카본편집인가(부분미기재), true, '미기재 컷이 남으면 fail-closed');
+  assert.deepEqual(레벨(aestheticFindings(부분미기재, [])), ['고칠 것:aesthetic-cross-missing']);
+  쓰기(부분미기재, 관문.대체이름, { 만든때: 때(-5_000), 눈: 'opus', 화면: 화면셋, 낱장: 다냄, 빠짐: [] });
+  assert.deepEqual(레벨(aestheticFindings(부분미기재, [])), ['고칠 것:aesthetic-cross-missing'], '미기재 컷이 남으면 막음 모드에서 Opus 대체 기록도 fail-closed 차단(Q7)');
+  권고(t);
+  assert.equal(aestheticBlock(부분미기재, []), '맹검 기각 컷 조치 없음', '권고 모드 LAB에서는 미기재 컷이 남아도 카본 기각 기록을 버리지 않고 막는다(Q7)');
+  // GB1/Q6: 12-07 개편 전(20261205) 네온 LAB 편에 옛 콘티 카본 기각 + 나중 Opus 전체 통과가 있으면 권고·막음 모두 옛 카본 기각을 되살리지 않는다
+  const 구네온 = 편('LAB_구네온_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온, 관문.기록이름, { 만든때: 때(-120_000), 화면: [{ 번호: '01', 컷: '콘티1' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['옛 콘티'] }], 빠짐: [] });
+  쓰기(구네온, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 화면: 화면셋, 낱장: 다냄, 빠짐: [] });
+  assert.equal(aestheticBlock(구네온, []), null, '개편 전 네온 LAB 편의 옛 콘티 카본 기각이 되살아나지 않는다(GB1)');
+  // Q6/GD3/GD4/D1: 반대로 옛 정지 Opus 통과(S) · 미완성 막힘 S · 기각 컷 미포함 S · 동시각 S는 최신 카본 기각(P)을 가리지 못한다
+  const 구네온최신카본 = 편('LAB_구네온최신카본_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온최신카본, 관문.대체이름, { 만든때: 때(-120_000), 눈: 'opus', 화면: 화면셋, 낱장: 다냄, 빠짐: [] });
+  쓰기(구네온최신카본, 관문.기록이름, { 만든때: 때(-10_000), 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4' }], 화면: [{ 번호: '01', 컷: '순간@1.00' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['최신 카본 기각'] }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온최신카본, []), '맹검 기각 컷 조치 없음', '옛 Opus 통과가 나중 최종 영상 카본 기각을 숨기지 못한다(Q6)');
+  // GD3: 같은 최종 영상에서 카본이 C1·C2를 보고 C2를 기각했는데 Opus가 C1만 통과시키면 C2 기각이 유지된다
+  const 구네온일부S = 편('LAB_구네온일부S_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온일부S, 관문.기록이름, { 만든때: 때(-20_000), 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4', 해시: 'h1', 크기: 100 }], 화면: [{ 번호: '01', 컷: 'C1' }, { 번호: '02', 컷: 'C2' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }, { 번호: '02', 판정: '기각', 점수: 3, 약점: ['C2 기각'] }], 빠짐: [] });
+  쓰기(구네온일부S, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4', 해시: 'h1', 크기: 100 }], 화면: [{ 번호: '01', 컷: 'C1' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온일부S, []), '맹검 기각 컷 조치 없음', '기각 컷 C2를 보지 않은 Opus 기록이 카본 C2 기각을 지우지 못한다(GD3)');
+  // r3 CA3/GA15: 매핑 없는 기각 번호, 다른 영상 해시, 다중 영상 일부 누락(A·B vs A·C)은 기각 보존, 같은 영상의 기각 컷 재판정은 대체 허용
+  const 구네온미매핑 = 편('LAB_구네온미매핑_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온미매핑, 관문.기록이름, { 만든때: 때(-20_000), 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4', 해시: 'h1', 크기: 100 }], 화면: [{ 번호: '01', 컷: 'C1' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }, { 번호: '99', 판정: '기각', 점수: 3, 약점: ['미매핑 기각'] }], 빠짐: [] });
+  쓰기(구네온미매핑, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4', 해시: 'h1', 크기: 100 }], 화면: [{ 번호: '01', 컷: 'C1' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온미매핑, []), '맹검 기각 컷 조치 없음', '컷 매핑이 없는 기각 번호는 보존한다(r3 CA3)');
+  const 구네온다른해시 = 편('LAB_구네온다른해시_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온다른해시, 관문.기록이름, { 만든때: 때(-20_000), 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4', 해시: 'h1', 크기: 100 }], 화면: [{ 번호: '01', 컷: 'C1' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['h1 기각'] }], 빠짐: [] });
+  쓰기(구네온다른해시, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4', 해시: 'h2', 크기: 100 }], 화면: [{ 번호: '01', 컷: 'C1' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온다른해시, []), '맹검 기각 컷 조치 없음', '영상 해시가 다르면 카본 기각을 대체하지 않는다(r3 CA3)');
+  const 구네온다중영상 = 편('LAB_구네온다중영상_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온다중영상, 관문.기록이름, { 만든때: 때(-20_000), 영상: [{ 파일: 'a.mp4', 해시: 'ha' }, { 파일: 'b.mp4', 해시: 'hb' }], 화면: [{ 번호: '01', 컷: 'C1' }, { 번호: '02', 컷: 'C2' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }, { 번호: '02', 판정: '기각', 점수: 3, 약점: ['B의 C2 기각'] }], 빠짐: [] });
+  쓰기(구네온다중영상, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 영상: [{ 파일: 'a.mp4', 해시: 'ha' }, { 파일: 'b.mp4', 해시: 'hb' }, { 파일: 'c.mp4', 해시: 'hc' }], 화면: [{ 번호: '01', 컷: 'C1' }, { 번호: '02', 컷: 'C2' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }, { 번호: '02', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온다중영상, []), '맹검 기각 컷 조치 없음', '다중 영상에서 화면별 영상 연결이 없으면 카본 기각을 대체하지 않는다(r4 GA11)');
+  const 구네온문자열경로 = 편('LAB_구네온문자열경로_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온문자열경로, 관문.기록이름, { 만든때: 때(-20_000), 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4', 해시: 'h1', 크기: 100 }], 화면: [{ 번호: '01', 컷: 'C2' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['h1 기각'] }], 빠짐: [] });
+  쓰기(구네온문자열경로, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 영상: ['최종.mp4'], 화면: [{ 번호: '01', 컷: 'C2' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온문자열경로, []), '맹검 기각 컷 조치 없음', '문자열 경로만 있는 대체 기록은 해시 있는 카본 기각을 대체하지 못한다(r4 GA6)');
+  const 구네온특정영상재검수 = 편('LAB_구네온특정영상재검수_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온특정영상재검수, 관문.기록이름, { 만든때: 때(-20_000), 영상: [{ 파일: 'a.mp4', 해시: 'ha' }, { 파일: 'b.mp4', 해시: 'hb' }], 화면: [{ 번호: '01', 컷: 'C1', 영상: 'ha' }, { 번호: '02', 컷: 'C2', 영상: 'hb' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }, { 번호: '02', 판정: '기각', 점수: 3, 약점: ['B의 C2 기각'] }], 빠짐: [] });
+  쓰기(구네온특정영상재검수, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 영상: [{ 파일: 'b.mp4', 해시: 'hb' }], 화면: [{ 번호: '01', 컷: 'C2', 영상: 'hb' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온특정영상재검수, []), null, '기각된 영상(B)의 해당 컷(C2)을 같은 해시로 재판정하면 통과 영상(A) 없이도 대체 허용(r4 GA7)');
+  // r5 GA2/GA3/GA4: 화면 영상 객체의 목록 해시 해석, 문자열 혼합 영상 목록 단일 추정 금지, 동명 파일명 모호 참조 차단
+  const 구네온객체해시 = 편('LAB_구네온객체해시_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온객체해시, 관문.기록이름, { 만든때: 때(-20_000), 영상: [{ 파일: '최종.mp4', 크기: 100, 해시: 'h1' }], 화면: [{ 번호: '01', 컷: 'C2', 영상: { 파일: '최종.mp4', 크기: 100 } }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['h1 기각'] }], 빠짐: [] });
+  쓰기(구네온객체해시, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 영상: [{ 파일: '최종.mp4', 크기: 100, 해시: 'h2' }], 화면: [{ 번호: '01', 컷: 'C2', 영상: { 파일: '최종.mp4', 크기: 100 } }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온객체해시, []), '맹검 기각 컷 조치 없음', '화면 영상 객체도 기록 영상 목록의 해시로 해석해 h1/h2 불일치를 잡는다(r5 GA2)');
+  const 구네온혼합영상 = 편('LAB_구네온혼합영상_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온혼합영상, 관문.기록이름, { 만든때: 때(-20_000), 영상: [{ 파일: 'a.mp4', 해시: 'ha' }, 'b.mp4'], 화면: [{ 번호: '01', 컷: 'C2' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['혼합 기각'] }], 빠짐: [] });
+  쓰기(구네온혼합영상, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 영상: [{ 파일: 'a.mp4', 해시: 'ha' }], 화면: [{ 번호: '01', 컷: 'C2' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온혼합영상, []), '맹검 기각 컷 조치 없음', '문자열이 섞인 원본 다중 영상 목록을 단일 영상으로 추정하지 않는다(r5 GA3)');
+  const 구네온동명영상 = 편('LAB_구네온동명영상_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온동명영상, 관문.기록이름, { 만든때: 때(-20_000), 영상: [{ 파일: 'd1/최종.mp4', 이름: '최종.mp4', 해시: 'h1' }, { 파일: 'd2/최종.mp4', 이름: '최종.mp4', 해시: 'h2' }], 화면: [{ 번호: '01', 컷: 'C2', 영상: '최종.mp4' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['동명 기각'] }], 빠짐: [] });
+  쓰기(구네온동명영상, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 영상: [{ 파일: 'd1/최종.mp4', 이름: '최종.mp4', 해시: 'h1' }], 화면: [{ 번호: '01', 컷: 'C2', 영상: 'h1' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온동명영상, []), '맹검 기각 컷 조치 없음', '같은 파일 이름 영상이 둘 이상이면 모호한 이름 참조를 차단한다(r5 GA4)');
+  const 구네온재검수통과 = 편('LAB_구네온재검수통과_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온재검수통과, 관문.기록이름, { 만든때: 때(-20_000), 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4', 해시: 'h1', 크기: 100 }], 화면: [{ 번호: '01', 컷: 'C1' }, { 번호: '02', 컷: 'C2' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }, { 번호: '02', 판정: '기각', 점수: 3, 약점: ['C2 기각'] }], 빠짐: [] });
+  쓰기(구네온재검수통과, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4', 해시: 'h1', 크기: 100 }], 화면: [{ 번호: '01', 컷: 'C1' }, { 번호: '02', 컷: 'C2' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }, { 번호: '02', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온재검수통과, []), null, '같은 최종 영상에서 기각 컷까지 모두 재판정하면 대체 허용(r3 CA3)');
+  // GD4: S가 1초 더 오래된 경우(+1000ms 여유 악용) 카본 기각을 덮지 못한다
+  const 구네온1초전 = 편('LAB_구네온1초전_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온1초전, 관문.기록이름, { 만든때: 때(-10_000), 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4' }], 화면: [{ 번호: '01', 컷: 'C1' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['1초 뒤 카본 기각'] }], 빠짐: [] });
+  쓰기(구네온1초전, 관문.대체이름, { 만든때: 때(-11_000), 눈: 'opus', 영상: [{ 파일: '최종.mp4', 이름: '최종.mp4' }], 화면: [{ 번호: '01', 컷: 'C1' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온1초전, []), '맹검 기각 컷 조치 없음', '1초 더 오래된 Opus 기록이 나중 카본 기각을 덮지 못한다(GD4)');
+  // D1: S.낱장에 막힘 항목이 섞이면 카본 기각을 덮지 못한다
+  const 구네온막힘S = 편('LAB_구네온막힘S_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온막힘S, 관문.기록이름, { 만든때: 때(-20_000), 화면: [{ 번호: '01', 컷: 'C1' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['카본 기각'] }], 빠짐: [] });
+  쓰기(구네온막힘S, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 화면: [{ 번호: '01', 컷: 'C1' }], 낱장: [{ 번호: '01', 꼴: '거절', 첫줄: 'blocked' }], 빠짐: [] });
+  assert.equal(aestheticBlock(구네온막힘S, []), '맹검 기각 컷 조치 없음', '유효 판정 없는 막힘 S가 카본 기각을 지우지 못한다(D1)');
+  // GD1 & GD2: 편집주전 없이 대본작성자만 카본인 12-07 편과 공동편집 ['네온', '미정'] 컷 모두 막음 모드에서 Opus 포함 fail-closed 차단
+  막음(t);
+  const 대본만카본 = 편('대본만카본_20261207', { 대본작성자: '카본' });
+  쓰기(대본만카본, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 화면: 화면셋, 낱장: 다냄, 빠짐: [] });
+  assert.deepEqual(레벨(aestheticFindings(대본만카본, [])), ['고칠 것:aesthetic-cross-missing'], '편집주전·컨셉 없이 대본작성자만 있으면 미확인 차단(GD1)');
+  const 공동미정 = 편('공동미정_20261207', { 편집주전: '네온' });
+  fs.writeFileSync(path.join(공동미정.dir, '컷표.json'), JSON.stringify({ 편: {}, 컷: [{ 번호: 'C1', 편집주전: ['네온', '미정'] }] }), 'utf8');
+  쓰기(공동미정, 관문.기록이름, { 만든때: 때(-10_000), 낱장: 다냄, 빠짐: [] });
+  assert.deepEqual(레벨(aestheticFindings(공동미정, [])), ['고칠 것:aesthetic-cross-missing'], '편 기본값이 있어도 컷 공동 편집자 미정 포함 시 미확인 차단(GD2/Q6)');
+  // 빈 배열 편 편집주전 + 컷 네온 명시 허용 · 추론 수준 'GPT 6.2 Sol · max' 허용 · 무기재 20261207 신규 편 차단(Q5)
+  const 빈배열컷네온 = 편('빈배열컷네온_20261207', { 편집주전: [] });
+  fs.writeFileSync(path.join(빈배열컷네온.dir, '컷표.json'), JSON.stringify({ 편: {}, 컷: [{ 번호: 'C1', 편집주전: '네온' }] }), 'utf8');
+  쓰기(빈배열컷네온, 관문.기록이름, { 만든때: 때(-10_000), 낱장: 다냄, 빠짐: [] });
+  assert.deepEqual(레벨(aestheticFindings(빈배열컷네온, [])), [], '편집주전: []은 미지정으로 보고 컷별 네온을 정상 인정');
+  const 추론표기편 = 편('추론표기_20261207', { 편집주전: 'GPT 6.2 Sol · max' });
+  assert.equal(관문.편집참여확인(추론표기편).미확인컷, false, '모델 · 추론 수준 표기는 미확인 편집자로 오인하지 않는다');
+  const 쉼표미정편 = 편('쉼표미정_20261207', { 편집주전: '네온' });
+  fs.writeFileSync(path.join(쉼표미정편.dir, '컷표.json'), JSON.stringify({ 편: {}, 컷: [{ 번호: 'C1', 편집주전: '네온, 미정' }] }), 'utf8');
+  assert.equal(관문.편집참여확인(쉼표미정편).미확인컷, true, '쉼표로 나열한 공동 편집자(네온, 미정)를 미확인으로 차단(r3 CA1/GA2/A1)');
+  const 추론만편 = 편('추론만_20261207', { 편집주전: 'high / max' });
+  fs.writeFileSync(path.join(추론만편.dir, '컷표.json'), JSON.stringify({ 편: {}, 컷: [{ 번호: 'C1', 편집주전: '네온' }] }), 'utf8');
+  assert.equal(관문.편집참여확인(추론만편).미확인컷, true, '모델명 없는 추론 수준 표기(high / max)를 미확인으로 차단(r3 GA3/A1)');
+  const 괄호쉼표편 = 편('괄호쉼표_20261207', { 편집주전: '네온 (본 계정, CLI)' });
+  assert.equal(관문.편집참여확인(괄호쉼표편).미확인컷, false, '괄호 안 쉼표 설명은 공동 편집자 구분자로 오인하지 않는다(r4 GA5)');
+  const 표식문자편 = 편('표식문자_20261207', { 편집주전: '네온 (\uE0000\uE001, \uE00099\uE001)' });
+  assert.equal(관문.편집참여확인(표식문자편).미확인컷, false, '사설 영역 표식 문자가 들어 있어도 무한 반복 없이 처리한다(r5 GA5)');
+  const 완전빈신규 = 편('완전빈신규_20261207');
+  assert.equal(관문.편집참여확인(완전빈신규).미확인컷, true, '컷표·편집주전·컨셉이 모두 비어 있는 20261207 신규 편은 미확인 차단(Q5)');
+  const 구네온Opus만 = 편('LAB_구네온Opus만_mn_20261205', { 브랜드: 'LAB', 편집주전: '네온' });
+  쓰기(구네온Opus만, 관문.대체이름, { 만든때: 때(-10_000), 눈: 'opus', 화면: 화면셋, 낱장: 다냄, 빠짐: [] });
+  assert.deepEqual(레벨(aestheticFindings(구네온Opus만, [])), [], '개편 전 네온 편에 Opus 전체 기록만 있어도 aesthetic-order로 막지 않는다(GB1)');
+  // 실행 도구 표기('Opus (Antigravity CLI)')는 claude 단일 모델, 명시 복합('Opus + Antigravity' · '카본 (Claude 창)')은 양쪽 차단(GD4 · Carbon C4)
+  assert.equal(관문.눈차단됨('Opus (Antigravity CLI)', new Set(['claude'])), true);
+  assert.equal(관문.눈차단됨('Opus (Antigravity CLI)', new Set(['gemini-carbon'])), false);
+  assert.equal(관문.눈차단됨('Opus + Antigravity', new Set(['gemini-carbon'])), true);
+  assert.equal(관문.눈차단됨('카본 (Claude 창)', new Set(['gemini-carbon'])), true);
+});
+
+test('2026-12-07 네온·카본 모델 분리: 공통 시험표가 Python 최상급대조와 완전히 일치한다', (t) => {
+  const { spawnSync } = require('node:child_process');
+  const pyCmd = ['python', 'python3', 'py'].find((cmd) => spawnSync(cmd, ['--version'], { encoding: 'utf8' }).status === 0);
+  if (!pyCmd) return t.skip('python 실행기 없음 — JS·Python 대조 생략');
+  const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', '영상모델판정.json'), 'utf8'));
+  const 편 = 판(t);
+  for (let i = 0; i < fixture.케이스.length; i++) {
+    const c = fixture.케이스[i];
+    const b = 편(c.날짜 ? `모델표_py_${i}_${c.날짜}` : `모델표_py_${i}_무날짜`, c.준비 || {});
+    if (c.준비 && Object.keys(c.준비).length) 쓰기(b, '준비.json', c.준비);
+    if (c.컷표 && Object.keys(c.컷표).length) fs.writeFileSync(path.join(b.dir, '컷표.json'), JSON.stringify(c.컷표), 'utf8');
+    const py = spawnSync(pyCmd, [
+      '-X', 'utf8', '-c',
+      'import importlib.util, json, sys; spec=importlib.util.spec_from_file_location("m", sys.argv[1]); mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); p=mod.편집참여모델(sys.argv[2]); _, miss, strict = mod.편집참여확인(sys.argv[2]); print(json.dumps({"모델": sorted(p), "미확인": bool(miss and strict), "카본": mod.눈차단됨("카본", p), "네온": mod.눈차단됨("네온", p), "GPT": mod.눈차단됨("gpt", p), "클로드": mod.눈차단됨("opus", p)}))',
+      path.join(__dirname, '..', 'tools', '최상급대조.py'),
+      b.dir,
+    ], { encoding: 'utf8' });
+    assert.equal(py.status, 0, `[PY 실행] ${c.이름}: ${py.stderr}`);
+    const out = JSON.parse(py.stdout.trim());
+    assert.deepEqual(out.모델, [...c.기대모델].sort(), `[PY 모델] ${c.이름}`);
+    if (c.미확인컷) {
+      assert.equal(out.미확인, true, `[PY 미확인] ${c.이름}`);
+    } else {
+      assert.equal(out.미확인, false, `[PY 미확인아님] ${c.이름}`);
+      assert.equal(out.카본, c.카본차단, `[PY 카본차단] ${c.이름}`);
+      assert.equal(out.네온, c.네온차단, `[PY 네온차단] ${c.이름}`);
+      assert.equal(out.GPT, c.GPT차단, `[PY GPT차단] ${c.이름}`);
+      assert.equal(out.클로드, c.클로드차단, `[PY 클로드차단] ${c.이름}`);
+    }
+  }
+});
+
+test('2026-12-07 미학맹검 회귀(GC5/GC6/GC7/CC9): 다른 영상 해시 제외 금지 · 카본 정지 콘티 비이어받기 · 같은 컷 교체 차단 · opus받기 왕복', async (t) => {
+  const 맹검 = require('../tools/미학맹검.js');
+  const crypto = require('node:crypto');
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), '미학맹검-회귀-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const 편폴더 = path.join(뿌리, '편_20261207');
+  fs.mkdirSync(path.join(편폴더, '게시'), { recursive: true });
+  fs.writeFileSync(path.join(편폴더, '게시', '준비.json'), JSON.stringify({ 편집주전: '네온' }));
+  const imgA = path.join(뿌리, 'cutA.png');
+  const imgB = path.join(뿌리, 'cutB.png');
+  fs.writeFileSync(imgA, Buffer.from('IMG_A_OLD_BYTES'));
+  fs.writeFileSync(imgB, Buffer.from('IMG_B_BYTES'));
+  const hashA = crypto.createHash('sha1').update(fs.readFileSync(imgA)).digest('hex');
+  const hashB = crypto.createHash('sha1').update(fs.readFileSync(imgB)).digest('hex');
+  const vid1 = path.join(뿌리, 'v1.mp4');
+  const vid2 = path.join(뿌리, 'v2.mp4');
+  fs.writeFileSync(vid1, Buffer.from('VIDEO_ONE_BYTES'));
+  fs.writeFileSync(vid2, Buffer.from('VIDEO_TWO_BYTES'));
+  const v1Hash = crypto.createHash('sha256').update(fs.readFileSync(vid1)).digest('hex');
+
+  // GC6: 영상 없는 정지 콘티 카본 기록은 최종 영상 카본 맹검에서 이어받지 않는다
+  fs.writeFileSync(path.join(편폴더, '게시', 관문.기록이름), JSON.stringify({
+    판: 3, 만든때: 때(-60_000), 눈: '아르곤',
+    화면: [{ 번호: '01', 컷: 'cutA', 지문: hashA }],
+    낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [],
+  }));
+  const 작업뿌리 = path.join(뿌리, 'work');
+  const stub = {
+    작업뿌리,
+    격자: () => null,
+    영상정보: () => ({ 길이: 10 }),
+    ffmpeg: (args) => { fs.writeFileSync(args[args.length - 1], Buffer.from('IMG_A_OLD_BYTES')); return { status: 0 }; },
+    줄꺼짐: async () => null,
+    아르곤부르기: async (작업들) => {
+      for (const w of 작업들) fs.writeFileSync(w.답, JSON.stringify({ 낱장: w.번호들.map(n => ({ 번호: n, 판정: '그대로 냄', 점수: 8, 강점: '좋음', 약점: [] })), 쌍: [] }));
+      return '';
+    },
+    검사불러오기: () => ({ 안올라가는지: () => ({ ok: true }) }),
+  };
+  let 부름수 = 0;
+  const code6 = await 맹검.main(['--영상', vid1, '--순간', '1::첫', '--순간', '5::중간', '--순간', '9::끝', '--편', 편폴더, '--이름', 'gc6-run'], {
+    ...stub,
+    아르곤부르기: async (작업들) => { 부름수 = 작업들.length; return stub.아르곤부르기(작업들); },
+  });
+  assert.equal(code6, 0);
+  assert.equal(부름수, 1, '정지 콘티 카본 기록은 최종 영상 카본 맹검에서 이어받지 않고 새로 보낸다(GC6)');
+
+  // GC5: v1.mp4의 카본 기록으로는 해시가 다른 v2.mp4의 컷을 타사(opus) 대체 검수에서 제외하지 않는다
+  fs.writeFileSync(path.join(편폴더, '게시', 관문.기록이름), JSON.stringify({
+    판: 3, 만든때: 때(-30_000), 눈: '아르곤',
+    영상: [{ 파일: 'v1.mp4', 이름: 'v1.mp4', 크기: 15, 해시: v1Hash }],
+    화면: [{ 번호: '01', 컷: '순간@1.00', 지문: hashA }, { 번호: '02', 컷: '순간@5.00', 지문: hashA }, { 번호: '03', 컷: '순간@9.00', 지문: hashA }],
+    낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }, { 번호: '02', 판정: '그대로 냄', 점수: 8 }, { 번호: '03', 판정: '그대로 냄', 점수: 8 }], 빠짐: [],
+  }));
+  const code5 = await 맹검.main(['--영상', vid2, '--순간', '1::첫', '--순간', '5::중간', '--순간', '9::끝', '--편', 편폴더, '--눈', 'opus', '--이름', 'gc5-opus'], stub);
+  assert.equal(code5, 4);
+  const gc5묶음 = JSON.parse(fs.readFileSync(path.join(작업뿌리, 'gc5-opus', '묶음.json'), 'utf8'));
+  assert.deepEqual(gc5묶음.아르곤본, [], '다른 영상 해시(v1 vs v2)의 카본 기록으로 컷을 제외하지 않는다(GC5)');
+
+  // Q16: 해시가 없는 구판 영상 기록(이름만 일치)은 현재 --영상 해시 기준에서 타사 컷 제외에 쓰지 않는다
+  fs.writeFileSync(path.join(편폴더, '게시', 관문.기록이름), JSON.stringify({
+    판: 3, 만든때: 때(-25_000), 눈: '아르곤',
+    영상: [{ 파일: 'v2.mp4', 이름: 'v2.mp4' }],
+    화면: [{ 번호: '01', 컷: '순간@1.00', 지문: hashA }],
+    낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [],
+  }));
+  const code16 = await 맹검.main(['--영상', vid2, '--순간', '1::첫', '--순간', '5::중간', '--순간', '9::끝', '--편', 편폴더, '--눈', 'opus', '--이름', 'q16-opus'], stub);
+  assert.equal(code16, 4);
+  const q16묶음 = JSON.parse(fs.readFileSync(path.join(작업뿌리, 'q16-opus', '묶음.json'), 'utf8'));
+  assert.deepEqual(q16묶음.아르곤본, [], '해시 없는 구판 영상 기록으로 새 영상 컷을 제외하지 않는다(Q16)');
+
+  // GC7 & CC9: 같은 그림 cutA를 카본이 본 뒤 opus 재료 준비(아르곤본=['01']) → 정상 opus받기 통과 vs cutA 그림 교체 + cutB에 옛 hashA 이동 시 받기 차단
+  fs.writeFileSync(path.join(편폴더, '게시', 관문.기록이름), JSON.stringify({
+    판: 3, 만든때: 때(-20_000), 눈: '아르곤',
+    화면: [{ 번호: '01', 컷: 'cutA', 지문: hashA }],
+    낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [],
+  }));
+  const code7Prep = await 맹검.main([imgA, imgB, '--편', 편폴더, '--눈', 'opus', '--이름', 'gc7-opus'], stub);
+  assert.equal(code7Prep, 4);
+  const gc7폴더 = path.join(작업뿌리, 'gc7-opus');
+  const gc7묶음 = JSON.parse(fs.readFileSync(path.join(gc7폴더, '묶음.json'), 'utf8'));
+  assert.deepEqual(gc7묶음.아르곤본, ['01']);
+  const w0 = gc7묶음.묶음[0];
+  fs.writeFileSync(path.join(gc7폴더, w0.답), JSON.stringify({ 재료: w0.꼬리, 낱장: w0.번호들.map(n => ({ 번호: n, 판정: '그대로 냄', 점수: 8, 강점: '좋음', 약점: [] })), 쌍: [] }));
+  // CC9 정상 왕복 통과
+  const codeCC9 = await 맹검.main(['--눈', 'opus', '--받기', gc7폴더, '--편', 편폴더], stub);
+  assert.equal(codeCC9, 0, '아르곤본이 있는 정상 opus 재료는 --받기 왕복 통과(CC9)');
+  // GC7: cutA의 그림을 새 지문으로 바꾸고 cutB에 옛 hashA를 남기면 받기 차단
+  fs.writeFileSync(path.join(편폴더, '게시', 관문.기록이름), JSON.stringify({
+    판: 3, 만든때: 때(-10_000), 눈: '아르곤',
+    화면: [{ 번호: '01', 컷: 'cutA', 지문: 'NEW_CHANGED_HASH_A' }, { 번호: '02', 컷: 'cutB', 지문: hashA }],
+    낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }, { 번호: '02', 판정: '그대로 냄', 점수: 8 }], 빠짐: [],
+  }));
+  await assert.rejects(
+    () => 맹검.main(['--눈', 'opus', '--받기', gc7폴더, '--편', 편폴더], stub),
+    /제외한 화면\(01\)의 현재 유효한 카본 기록이 사라졌거나/,
+    'cutA 그림이 바뀐 뒤 다른 컷(cutB)의 옛 지문으로 대체 통과를 차단한다(GC7)',
+  );
+  // #7: 같은 컷 이름(cutA)의 지문이 이미 다른 상태에서는 이어받기가 cutB의 hashA를 끌어오지 않고, 준비 단계 재료엇갈림이 즉시 차단한다
+  const 지난변경 = 맹검.지난기록읽기(편폴더, 관문.기록이름);
+  const 옮김차단 = 맹검.이어받기([{ 번호: '01', 컷: 'cutA', 지문: hashA }], 지난변경, { 눈: '아르곤' });
+  assert.equal(옮김차단.size, 0, '이어받기도 같은 컷 이름이 바뀐 경우 다른 컷 지문으로 대체하지 않는다(#7)');
+  await assert.rejects(
+    () => 맹검.main([imgA, imgB, '--편', 편폴더, '--눈', 'opus', '--이름', 'gc7-prep-check'], stub),
+    /같은 컷과 다른 그림이다/,
+    '이어받기가 cutA를 제외하지 않아 준비 단계 재료엇갈림이 즉시 차단한다(#7)',
+  );
+  // F1: 미확인 컷이 남은 12-07 편에서는 --눈 opus도 사전 차단한다
+  const 미확인편 = path.join(뿌리, '미확인차단_20261207');
+  fs.mkdirSync(path.join(미확인편, '게시'), { recursive: true });
+  fs.writeFileSync(path.join(미확인편, '컷표.json'), JSON.stringify({ 편: {}, 컷: [{ 번호: 'C1', 편집주전: '네온' }, { 번호: 'C2' }] }));
+  await assert.rejects(
+    () => 맹검.main([imgA, '--편', 미확인편, '--눈', 'opus', '--이름', 'f1-opus'], stub),
+    /제작 참여 모델을 확정할 수 없다/,
+    '미확인 컷 편은 카본뿐 아니라 opus·gpt도 차단한다(F1)',
+  );
 });

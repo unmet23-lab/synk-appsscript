@@ -124,11 +124,14 @@ export const 화면규칙 = new Map([
   }],
   [진단, {
     이름: '광고 진단', 행동: 'studio_fit_brief_copy', 방문필수: false,
-    필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
       'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt'],
     // 사본 밖으로 나가는 fetch는 이 표의 이름만 된다. 모듈이 그 이름을 이 주소 그대로의 const로 내보내고, 부르는 쪽이 그 모듈에서
     // 가져온 바인딩을 가리거나 바꾸지 않은 채 fetch의 첫 인자로 직접 넘길 때만 통과한다.
-    허용API: { AUDIT_URL: { 모듈: 'audit.mjs', 주소: 'https://workspace.synk.im/pulse/api/free-audit' } },
+    허용API: {
+      AUDIT_URL: { 모듈: 'audit.mjs', 주소: 'https://workspace.synk.im/pulse/api/free-audit' },
+      HANDOFF_REDEEM_URL: { 모듈: 'handoff.mjs', 주소: 'https://workspace.synk.im/api/public/handoff/redeem' },
+    },
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(문장들, 'doCopy'), 'const ok = await copyText(memoText);', '    '),
   }],
   [유학, {

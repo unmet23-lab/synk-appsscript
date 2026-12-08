@@ -15,6 +15,8 @@
  *   10분마다 보던 감시 예약이 12-02에 꺼진 뒤로 아무도 보지 않았다(유호님 12-04 「웅」).
  * - 12-06: docs/_ops/만료감시.json과 OpenAI 검수조직 결제수단없음 확인(40일)의 만료 D-7과, 지금 Claude 앱 계정의
  *   주간 사용률 85% 이상(전환 추천 두 계정)을 한 줄씩 싣는다(tools/lib/만료계정점검.js).
+ * - 12-07: 레이더 후속 처리(tools/레이더후속처리.js)를 돌려 새 PULSE 수주 브리프(영문 제안 초안 준비)와 새 AI 영상 엔진 공식 속보가
+ *   있을 때만 한 줄씩 싣는다(0건이면 싣지 않는다). 마른실행이면 초안 · 큐 · 상태를 쓰지 않는다.
  *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
  *   node tools/아침점검.js --마른실행     되살리기·텔레그램 발송·상태 저장 없이 결과만 출력
@@ -35,6 +37,7 @@ const { 공용작업본 } = require('./lib/공용작업본.js');
 const 만료계정점검 = require('./lib/만료계정점검.js');
 const { 야간QA점검 } = require('./lib/야간QA점검.js');
 const { GCS백업점검 } = require('./lib/GCS백업점검.js');
+const 레이더후속 = require('./레이더후속처리.js');
 
 const 대상 = 'telegram:6017495834';
 const 핵심문서상한 = [
@@ -266,15 +269,49 @@ function 앱예약고르기(지금, 지금ms) {
   return 알림계획(null, { ...지금, 회차들 }, 지금ms).새것들;
 }
 
+// 앱에 남겨 계속 감시하는 정본 작업 — 이관 기록이 있어도 앱 멈춤 경보에서 빼지 않는다(12-07 GPT P1 #10).
+const 앱정본작업 = new Set(['origin-plan', 'origin-chief']);
+
+/**
+ * Windows 예약(tools/클로드예약)으로 실제로 옮겨 간 작업 id(12-07 헤르메스 소음 정리).
+ * 목록.json의 mode가 local-rotate이고, 상태 폴더에 정본(skills/<id>/SKILL.md)이 살아 있거나 state.json에 실행 기록(lastRunAt)이 있는 것만 든다.
+ * 미이관 작업 · 앱 정본 작업(origin-plan · origin-chief)은 들지 않아 계속 감시한다.
+ * 원복 정지 파일(restored-<id>.flag, tools/클로드예약/이관.js 되돌리기)이 있으면 앱으로 되돌아간 것이라 정본 · 돈 기록이 남아 있어도 빼지 않는다(GC10).
+ */
+function 이관된앱작업({ 목록 = 클로드예약목록읽기(), 상태폴더 = 클로드예약폴더() } = {}) {
+  const 이관 = new Set();
+  if (!목록 || !Array.isArray(목록.tasks)) return 이관;
+  let 상태 = null;
+  try { 상태 = JSON.parse(fs.readFileSync(path.join(상태폴더, 'state.json'), 'utf8').replace(/^\uFEFF/, '')); } catch { /* 기록이 없으면 정본만 본다 */ }
+  let 정본검사 = null;
+  try { 정본검사 = require('./클로드예약/lib/공통.js').validateCanonicalSkill; } catch { /* 못 읽으면 파일이 있는지만 본다 */ }
+  for (const 작업 of 목록.tasks) {
+    const id = String(작업?.id || '');
+    if (작업?.mode !== 'local-rotate' || !/^[a-z0-9-]+$/.test(id) || 앱정본작업.has(id)) continue;
+    if (fs.existsSync(path.join(상태폴더, `restored-${id}.flag`))) continue; // 앱으로 원복됨 — 앱 멈춤 감시에 남긴다
+    const 정본 = path.join(상태폴더, 'skills', id, 'SKILL.md');
+    const 정본있음 = 정본검사 ? 정본검사(정본).ok === true : fs.existsSync(정본);
+    const st = 상태?.tasks?.[id];
+    // 앱 SKILL.md가 멈추지 않아(APP_NOT_STOPPED) 거절된 실패 기록만 있으면 이관된 것이 아니다 — 앱이 아직 돈다(GC12).
+    // 그런 경우엔 실제 정상 실행 기록(lastSuccessAt)이나 정본이 있을 때만 이관으로 본다.
+    const 앱미정지 = Boolean(st) && (st.lastStatus === 'app_not_stopped'
+      || (st.lastStatus === 'failed' && /APP_NOT_STOPPED/.test(String(st.lastCode || st.lastError || ''))));
+    const 정상실행 = Boolean(st) && Number.isFinite(Date.parse(st.lastSuccessAt || ''));
+    const 돈기록 = Boolean(st && Number.isFinite(Date.parse(st.lastRunAt || '')) && (!앱미정지 || 정상실행));
+    if (정본있음 || 돈기록) 이관.add(id);
+  }
+  return 이관;
+}
+
 /** 앱 예약 상태를 아침 점검 한 줄로. 알릴 것이 없으면 null. 못 읽었으면 감시가 조용히 멈추지 않게 그것도 한 줄로 알린다. */
-function 앱예약이벤트(지금, 지금ms) {
+function 앱예약이벤트(지금, 지금ms, 이관 = new Set()) {
   if (지금?.상태 !== '읽음') {
     return {
       id: 'app-task-watch', kind: 'app_tasks', needs_attention: true, notify: true,
       title: 'Claude 앱 예약 작업이 멈췄는지 확인하지 못했어요', detail: clean(지금?.이유 || '까닭을 모름', 200),
     };
   }
-  const 항목들 = 앱예약고르기(지금, 지금ms);
+  const 항목들 = 앱예약고르기(지금, 지금ms).filter((x) => 앱정본작업.has(x.작업) || !이관.has(x.작업));
   if (!항목들.length) return null;
   const 이름 = (x) => String(x.제목 || '이름 없는 작업').replace(/^【[^】]*】\s*/, '').split(' — ')[0];
   const 때 = (x) => new Date((x.예정 ?? x.시작) + 지금.오프셋분 * 60_000).toISOString().slice(5, 16).replace('T', ' ');
@@ -480,11 +517,116 @@ function 티스토리세션건강점검({ 상태파일, 지금 = new Date() } = 
     const 처음 = Date.parse(값.firstSeenAt || 값.lastRunAt || 값.lastSkippedAt || '');
     if (양보만 && Number.isFinite(처음) && 지금.getTime() - 처음 <= 24 * 3600_000) return [];
   }
+  // 계정을 못 찾는 설정 오류(no_account · bad_account)는 기다려도 저절로 풀리지 않으니 연속 2회부터 바로 알린다(12-08).
+  // 계정 찾기 실패만 센 consecutiveAccountFailures로 본다 — timeout 1회 뒤 no_account 1회를 「연속 2회」로 부풀리지 않게(GA4).
+  const 계정오류 = 값.status === 'error' && ['no_account', 'bad_account'].includes(값.step);
+  if (값.consecutiveAccountFailures !== undefined) {
+    const 계정실패 = Number(값.consecutiveAccountFailures) || 0;
+    if (계정오류 && 계정실패 >= 2) return [`티스토리 세션 유지 계정 찾기 실패(연속 ${계정실패}회, ${값.step})`];
+  } else if (계정오류 && 실패 >= 2) {
+    // 옛 state.json(계정 실패 칸 없음) — 전체 연속 실패라 「계정 찾기 연속」으로 과장하지 않는다.
+    return [`티스토리 세션 유지 계정 찾기 실패(${값.step}, 연속 실패 ${실패}회)`];
+  }
   if (경과 > 30 || 실패 >= 3) {
     const 언제 = Number.isFinite(경과) ? `${Math.floor(경과)}시간째 성공 없음` : '성공 기록 없음';
     return [`티스토리 세션 유지 ${언제}(연속 실패 ${실패}회, 마지막 ${값.status || '모름'})`];
   }
   return [];
+}
+
+/**
+ * 인스타 릴스 수집의 로그아웃 일시정지(tools/수요스캔/릴스.js가 <공용 작업본>/.tmp/수요스캔/릴스_로그아웃_일시정지.json에 남긴다).
+ * 24시간 안의 로그아웃(로그인 화면) 막힘이면 그동안 수집이 조용히 0건이 되므로 알린다. 파일이 없거나 24시간이 지났으면 0건.
+ */
+function 인스타릴스로그아웃점검({ 상태파일, 지금 = new Date() } = {}) {
+  const 파일 = 상태파일 || path.join(공용작업본(path.join(__dirname, '..')), '.tmp', '수요스캔', '릴스_로그아웃_일시정지.json');
+  let 글;
+  try { 글 = fs.readFileSync(파일, 'utf8'); } catch (e) {
+    if (e && e.code === 'ENOENT') return [];
+    return ['인스타 릴스 로그아웃 일시정지 파일을 읽지 못함'];
+  }
+  let 값 = null;
+  try { 값 = JSON.parse(글.replace(/^\uFEFF/, '')); } catch { /* 아래에서 알린다 */ }
+  if (!값 || typeof 값 !== 'object' || Array.isArray(값)) return ['인스타 릴스 로그아웃 일시정지 파일을 읽지 못함'];
+  const 때 = Date.parse(값.막힌때);
+  const 경과 = 지금.getTime() - 때;
+  if (!Number.isFinite(때) || 경과 < 0 || 경과 >= 24 * 3600_000) return [];
+  if (!/로그아웃 화면|로그인 화면/.test(String(값.까닭 || ''))) return [];
+  return ['인스타 릴스 수집 로그아웃 멈춤(ego 유호 프로필 재로그인 필요)'];
+}
+
+const 자르기 = (v, n) => {
+  const 글 = String(v ?? '').replace(/\s+/g, ' ').trim();
+  return 글.length > n ? `${글.slice(0, n - 1)}…` : 글;
+};
+
+/**
+ * 레이더 알림 세부(GA13): 항목 { title, extra, url }을 앞에서부터 상한(240자) 안에 담고 맨 뒤 꼬리(초안 폴더)를 지킨다.
+ * 주소는 가운데를 자르지 않는다: 남은 폭에 주소 전체를 먼저 잡고 남는 폭만큼 제목을 줄인다. 주소 전체가 안 들어가면 주소 없이
+ * 제목(+ extra)만 싣는다. → { 글, 실린수 } (실린수: 본문에 실린 앞쪽 항목 수, 알림 완료 표시에 쓴다).
+ */
+function 레이더묶음(항목들, 꼬리, 상한 = 240) {
+  let 뒤 = 꼬리 ? ` · ${꼬리}` : '';
+  if (뒤.length > 상한 - 20) 뒤 = '';
+  const 한도 = 상한 - 뒤.length;
+  const 최소제목 = 8;
+  const 조각들 = [];
+  let 길이 = 0;
+  for (const 항목 of 항목들) {
+    const 이음 = 조각들.length ? ' · ' : '';
+    const 남음 = 한도 - 길이 - 이음.length;
+    if (남음 < 최소제목) break;
+    const 제목 = String(항목?.title ?? '').replace(/\s+/g, ' ').trim();
+    const 덧 = 항목?.extra ? ` (${String(항목.extra).replace(/\s+/g, ' ').trim()})` : '';
+    const 주소 = String(항목?.url ?? '').trim();
+    let 조각 = '';
+    if (주소 && !/\s/.test(주소)) {
+      const 제목폭 = 남음 - 주소.length - 1 - 덧.length;
+      if (제목폭 >= Math.min(최소제목, 제목.length || 최소제목)) 조각 = `${자르기(제목, 제목폭)}${덧} ${주소}`.trim();
+    }
+    if (!조각) 조각 = 자르기(`${제목}${덧}`, 남음);
+    if (!조각 || 조각.length > 남음) break;
+    조각들.push(이음 + 조각);
+    길이 += 이음.length + 조각.length;
+  }
+  return { 글: 조각들.join('') + 뒤, 실린수: 조각들.length };
+}
+const 레이더요약 = (항목들, 꼬리, 상한 = 240) => 레이더묶음(항목들, 꼬리, 상한).글;
+
+// 24시간 미응답 고객 문의(회사 서버 /api/cs-triage/overdue, SYNK 2.0 Wave 3C).
+// 주소와 운영 Bearer 값이 모두 있을 때만 5초 안에 읽는다. 값이 없으면 조용히 0건으로 둔다.
+// 값이 있는데 401 · 5xx · 시간 초과 · 네트워크 오류로 못 읽으면 failed와 까닭을 함께 돌려준다(아침 점검은 계속하되, 승격 고장이 묻히지 않게).
+// 서버가 주는 항목에는 이메일 · 이름 · 원문이 없고, 여기서도 건수 · 분류 · 시각만 쓴다.
+function cs작업실주소() {
+  return String(process.env.SYNK_COMPANY_ORIGIN || 'https://workspace.synk.im').replace(/\/+$/, '');
+}
+async function cs미응답점검({ url, token, fetchImpl } = {}) {
+  const 주소 = url || `${cs작업실주소()}/api/cs-triage/overdue`;
+  const 값 = token === undefined ? process.env.SYNK_CS_OVERDUE_TOKEN : token;
+  const 빈값 = { count: 0, items: [] };
+  if (!주소 || !값) return 빈값;
+  const 가져오기 = fetchImpl || globalThis.fetch;
+  if (typeof 가져오기 !== 'function') return 빈값;
+  const 실패 = (reason) => ({ ...빈값, failed: true, reason });
+  try {
+    const 응답 = await 가져오기(주소, { headers: { Authorization: `Bearer ${값}`, Accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
+    if (!응답?.ok) return 실패(`http_${Number(응답?.status) || 0}`);
+    let 본문;
+    try { 본문 = await 응답.json(); } catch { return 실패('invalid_json'); }
+    // HTTP 200이어도 건수(0 이상 정수) · 목록(배열)이 없거나 건수와 목록 길이가 모순되면 점검 실패다(아스트라 P2 #5).
+    if (!본문 || !Number.isInteger(본문.count) || 본문.count < 0 || !Array.isArray(본문.items) || 본문.count !== 본문.items.length) return 실패('invalid-payload');
+    const items = 본문.items.map((x) => ({
+      id: String(x?.id || ''),
+      tier: String(x?.tier || 'normal'),
+      dept: String(x?.dept || 'ALL'),
+      overdueHours: Number(x?.overdueHours) || 0,
+      createdAt: String(x?.createdAt || ''),
+    }));
+    const 못읽음 = Number.isInteger(본문.unreadableCount) && 본문.unreadableCount > 0 ? 본문.unreadableCount : 0;
+    return { count: Number.isInteger(본문.count) && 본문.count >= 0 ? 본문.count : items.length, items, ...(못읽음 ? { unreadableCount: 못읽음 } : {}) };
+  } catch (오류) {
+    return 실패(오류?.name === 'TimeoutError' || 오류?.name === 'AbortError' ? 'timeout' : 'network');
+  }
 }
 
 async function 실행(옵션 = {}) {
@@ -710,8 +852,14 @@ async function 실행(옵션 = {}) {
   // Claude 앱 예약 작업 멈춤 (건강하면 0건, 12-04). 시험에서는 함수를 넘겼을 때만 본다(이 PC의 실제 앱 기록을 읽지 않게).
   if (옵션.skipAppTaskCheck !== true && (옵션.appTaskCheck || !process.env.NODE_TEST_CONTEXT)) {
     let 이벤트;
+    // Windows 예약으로 옮겨 간 작업은 앱에서 「시작 안 함」이 당연하니 뺀다. 시험에서는 넘긴 것만 본다(이 PC의 예약 상태를 읽지 않게).
+    let 이관 = new Set();
     try {
-      이벤트 = 앱예약이벤트(옵션.appTaskCheck ? await 옵션.appTaskCheck({ 지금: now }) : 앱예약읽기(), now.getTime());
+      if (옵션.migratedAppTasks) 이관 = new Set(옵션.migratedAppTasks);
+      else if (옵션.claudeSchedStateDir || !process.env.NODE_TEST_CONTEXT) 이관 = 이관된앱작업({ 상태폴더: 옵션.claudeSchedStateDir || 클로드예약폴더(), ...(옵션.claudeSchedCatalog ? { 목록: 옵션.claudeSchedCatalog } : {}) });
+    } catch { /* 이관 확인이 깨지면 다 감시한다 */ }
+    try {
+      이벤트 = 앱예약이벤트(옵션.appTaskCheck ? await 옵션.appTaskCheck({ 지금: now }) : 앱예약읽기(), now.getTime(), 이관);
     } catch (error) {
       이벤트 = 앱예약이벤트({ 상태: '모름', 이유: error.message }); // 아침 점검은 막지 않되, 감시가 조용히 멈추지도 않게 한다
     }
@@ -756,12 +904,15 @@ async function 실행(옵션 = {}) {
     } catch { /* 오리진 동기화 점검 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
-  // Claude 로컬 예약 자동 순환 · 티스토리 세션 유지 · 클라우드 야간 QA · 2차 GCS 암호 백업 (미설치/미실행 · 건강하면 0건). 시험에서는 함수나 파일을 넘겼을 때만 본다.
+  // Claude 로컬 예약 자동 순환 · 티스토리 세션 유지 · 클라우드 야간 QA · 2차 GCS 암호 백업 · 인스타 릴스 로그아웃 일시정지 (미설치/미실행 · 건강하면 0건). 시험에서는 함수나 파일을 넘겼을 때만 본다.
   for (const 점검 of [
     { 끔: 옵션.skipClaudeSchedCheck, 함수: 옵션.claudeSchedCheck, 파일: 옵션.claudeSchedStateFile, 기본: 클로드예약건강점검, id: 'claude-sched-health', kind: 'claude_sched', 이름: '클로드 예약 자동 순환' },
     { 끔: 옵션.skipTistoryKeepaliveCheck, 함수: 옵션.tistoryKeepaliveCheck, 파일: 옵션.tistoryKeepaliveStateFile, 기본: 티스토리세션건강점검, id: 'tistory-keepalive-health', kind: 'tistory_keepalive', 이름: '티스토리 세션 유지' },
     { 끔: 옵션.skipNightlyQaCheck, 함수: 옵션.nightlyQaCheck, 파일: 옵션.nightlyQaFile, 기본: ({ 상태파일, 지금 }) => 야간QA점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'nightly-qa-health', kind: 'nightly_qa', 이름: '클라우드 야간 QA' },
     { 끔: 옵션.skipGcsBackupCheck, 함수: 옵션.gcsBackupCheck, 파일: 옵션.gcsBackupFile, 기본: ({ 상태파일, 지금 }) => GCS백업점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'gcs-backup-health', kind: 'gcs_backup', 이름: '2차 GCS 암호 백업' },
+    { 끔: 옵션.skipReelsLogoutCheck, 함수: 옵션.reelsLogoutCheck, 파일: 옵션.reelsLogoutStateFile, 기본: 인스타릴스로그아웃점검, id: 'reels-logout-pause', kind: 'reels_logout', 이름: '인스타 릴스 수집',
+      // 파일이 깨져 못 읽은 것까지 「로그인 풀림」으로 보이지 않게, 실제 로그아웃 멈춤일 때만 그 제목을 쓴다(GA5).
+      제목: (문제) => (문제.some((m) => m.includes('로그아웃 멈춤')) ? '인스타 릴스 수집 로그인 풀림' : '인스타 릴스 수집 점검 필요') },
   ]) {
     if (점검.끔 === true || !(점검.함수 || 점검.파일 || !process.env.NODE_TEST_CONTEXT)) continue;
     try {
@@ -772,11 +923,55 @@ async function 실행(옵션 = {}) {
           kind: 점검.kind,
           needs_attention: true,
           notify: true,
-          title: `${점검.이름} 점검 필요 (${문제.length}건)`,
+          title: (typeof 점검.제목 === 'function' ? 점검.제목(문제) : 점검.제목) || `${점검.이름} 점검 필요 (${문제.length}건)`,
           detail: 문제.slice(0, 5).join(' · '),
         });
       }
     } catch { /* 이 점검 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+
+  // 레이더 후속 처리: 새 PULSE 수주 브리프 · 새 엔진 공식 속보 (없으면 0건, 12-07). 시험에서는 함수나 폴더를 넘겼을 때만 본다.
+  let radarRes = null;
+  const 레이더알림 = new Map(); // 이벤트 id → { 종류, 키들 }: 본문에 실려 발송된 것만 알림 완료로 표시한다(GA1).
+  if (옵션.skipRadarCheck !== true && (옵션.radarCheck || 옵션.radarDir || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      radarRes = 옵션.radarCheck
+        ? await 옵션.radarCheck({ 뿌리: 옵션.radarDir, dryRun, 지금: now })
+        : 레이더후속.실행({ 뿌리: 옵션.radarDir, dryRun, 지금: now });
+      // 알림 대기(pending*)를 싣는다: 지난번에 못 보냈거나 본문에서 잘린 항목도 다시 실린다(GA1). 주입 함수가 new*만 주면 그것을 쓴다.
+      const 브리프들 = (radarRes?.pendingBriefs ?? radarRes?.newBriefs) || [];
+      const 속보들 = (radarRes?.pendingEngineNews ?? radarRes?.newEngineNews) || [];
+      if (브리프들.length > 0) {
+        // 초안 폴더 안내는 본문에 첫째로 실리는 브리프의 날짜 폴더(GA9).
+        const 첫째 = 브리프들[0];
+        const 폴더 = 첫째?.draft ? `초안: 레이더/제안초안/${path.basename(path.dirname(첫째.draft))}` : '';
+        const 보일것 = 브리프들.slice(0, 3);
+        const 묶음 = 레이더묶음(보일것.map((b) => ({ title: 자르기(b.title, 50), extra: 자르기(b.budget || 'TBD', 24), url: b.url || '' })), 폴더);
+        // 요약 알림이 실려 발송되면 그 회차의 대기 브리프 전체를 알림 완료로 본다(A1).
+        레이더알림.set('pulse-brief-radar', { 종류: 'brief', 키들: 브리프들.map((b) => b?.key) });
+        수집이벤트.push({
+          id: 'pulse-brief-radar',
+          kind: 'pulse_brief_radar',
+          needs_attention: true,
+          notify: true,
+          title: `PULSE 해외 수주 브리프 ${브리프들.length}건 (영문 초안 준비)`,
+          detail: 묶음.글,
+        });
+      }
+      if (속보들.length > 0) {
+        const 보일것 = 속보들.slice(0, 3);
+        const 묶음 = 레이더묶음(보일것.map((n) => ({ title: 자르기(n.title, 60), url: n.officialUrl || n.url || '' })), '');
+        레이더알림.set('engine-news-radar', { 종류: 'engine', 키들: 속보들.map((n) => n?.key) });
+        수집이벤트.push({
+          id: 'engine-news-radar',
+          kind: 'engine_news_radar',
+          needs_attention: true,
+          notify: true,
+          title: `AI 영상 엔진 공식 속보 ${속보들.length}건`,
+          detail: 묶음.글,
+        });
+      }
+    } catch { /* 레이더 후속 처리 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
   // 만료 D-7과 Claude 85% 경보는 본문만들기의 8건 자르기 뒤로 밀리지 않게 맨 앞에 싣는다(2차 교차 검수 GB4).
@@ -821,14 +1016,63 @@ async function 실행(옵션 = {}) {
       }
     } catch { /* 앱 계정 점검 실패가 아침 점검을 막지 않게 한다 */ }
   }
+
+  // 24시간 넘게 답하지 않은 고객 문의는 맨 앞으로 올린다(Wave 3C). 시험에서는 함수를 넘겼을 때만 본다.
+  // 운영 값이 있는데 읽지 못했거나(토큰 오류 · 깨진 응답) 서버가 원문을 못 읽은 문의를 알려 오면 경고를 남긴다.
+  // 이 경고들도 8건 자르기에 묻히지 않게 최우선이벤트에 싣되, 실제 미응답(cs-overdue)보다는 뒤에 둔다(아스트라 P2 #6 · 페이블 P2).
+  let cs점검실패 = null;
+  let cs못읽음 = 0;
+  if (옵션.skipCsOverdueCheck !== true && (옵션.csOverdueCheck || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 미응답 = 옵션.csOverdueCheck ? await 옵션.csOverdueCheck({ 지금: now }) : await cs미응답점검();
+      if (미응답?.failed === true) cs점검실패 = String(미응답.reason || 'unknown').slice(0, 40);
+      cs못읽음 = Number.isInteger(미응답?.unreadableCount) && 미응답.unreadableCount > 0 ? 미응답.unreadableCount : 0;
+      const 건수 = Number(미응답?.count) || 0;
+      if (건수 > 0) {
+        const 목록 = Array.isArray(미응답.items) ? 미응답.items : [];
+        const 긴급 = 목록.filter((x) => x?.tier === 'urgent').length;
+        const 최장 = 목록.reduce((m, x) => Math.max(m, Number(x?.overdueHours) || 0), 0);
+        최우선이벤트.push({
+          id: 'cs-overdue',
+          kind: 'cs_overdue',
+          needs_attention: true,
+          notify: true,
+          title: `24시간 미응답 고객 문의 ${건수}건`,
+          detail: `긴급 ${긴급}건 · 기한 넘긴 지 최장 ${최장}시간 · ${cs작업실주소()}/?tab=crm&section=inquiries`,
+        });
+      }
+    } catch { cs점검실패 = 'check_error'; /* 미응답 점검 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+  if (cs못읽음 > 0) {
+    최우선이벤트.push({
+      id: 'cs-overdue-unreadable',
+      kind: 'cs_overdue_unreadable',
+      needs_attention: true,
+      notify: true,
+      title: `원문을 읽지 못한 고객 문의 ${cs못읽음}건`,
+      detail: `미응답 집계에서 빠진 문의가 있어요. 회사 프로그램 문의함에서 직접 확인해 주세요 · ${cs작업실주소()}/?tab=crm&section=inquiries`,
+    });
+  }
+  if (cs점검실패) {
+    최우선이벤트.push({
+      id: 'cs-overdue-check-failed',
+      kind: 'cs_overdue_check_failed',
+      needs_attention: true,
+      notify: true,
+      title: '고객 문의 미응답 점검 확인 못 함',
+      detail: `회사 서버 미응답 목록을 읽지 못했어요(${cs점검실패}). SYNK_CS_OVERDUE_TOKEN · 서버 상태를 확인해 주세요 · ${cs작업실주소()}/?tab=crm&section=inquiries`,
+    });
+  }
   수집이벤트.unshift(...최우선이벤트);
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');
   const 본알림 = new Set(JSON읽기(본알림파일, []));
   const 잠금안내 = 전체이벤트.filter((e) => e.kind === 'notice' && e.needs_attention && !본알림.has(e.id));
 
+  // 문서·장부 크기 점검(doc-bloat-audit)은 세션이 고칠 일이라 유호님 텔레그램 본문에서는 뺀다(12-07 헤르메스 소음 정리). 반환값 docBloatAudit에는 남긴다.
+  const 문서비대 = 수집이벤트.find((e) => e.id === 'doc-bloat-audit') || null;
   const 알림항목 = [
-    ...수집이벤트.filter((e) => e.needs_attention === true && e.notify !== false),
+    ...수집이벤트.filter((e) => e.needs_attention === true && e.notify !== false && e.id !== 'doc-bloat-audit'),
     ...잠금안내,
   ];
 
@@ -847,6 +1091,13 @@ async function 실행(옵션 = {}) {
       attention: 알림항목.length,
     },
     attentionIds: 알림항목.map((x) => x.id),
+    docBloatAudit: 문서비대 ? { title: 문서비대.title, detail: 문서비대.detail } : null,
+    radar: radarRes ? {
+      newBriefs: radarRes.newBriefs?.length || 0,
+      newEngineNews: radarRes.newEngineNews?.length || 0,
+      ignoredRumors: radarRes.ignoredRumors || 0,
+    } : null,
+    radarNotified: null,
   };
 
   if (!알림항목.length && !되살림?.예약) {
@@ -890,15 +1141,32 @@ async function 실행(옵션 = {}) {
     attentionIds: 요약.attentionIds,
   });
 
+  // 레이더 알림 완료 표시(GA1 · A1): 발송에 성공했고 본문(앞 8건)에 실린 레이더 이벤트면 그 회차의 대기 항목 전체를 표시한다.
+  // 발송 실패 · already_claimed · 8건 밖으로 잘림이면 표시하지 않아 다음 점검에 다시 실린다. 주입 함수 시험은 radarMarkNotified가 있을 때만 표시한다.
+  let radarNotified = null;
+  if (sendResult?.ok === true && 레이더알림.size && (옵션.radarMarkNotified || !옵션.radarCheck)) {
+    const 실린id = new Set(알림항목.slice(0, 8).map((x) => x.id));
+    const 키 = (종류) => [...레이더알림].filter(([id, v]) => v.종류 === 종류 && 실린id.has(id)).flatMap(([, v]) => v.키들).filter((k) => typeof k === 'string' && k);
+    const briefKeys = 키('brief'), engineKeys = 키('engine');
+    if (briefKeys.length || engineKeys.length) {
+      try {
+        const 표시 = 옵션.radarMarkNotified || ((a) => 레이더후속.알림완료표시(a));
+        const r = await 표시({ 뿌리: 옵션.radarDir, briefKeys, engineKeys, 지금: now });
+        // 실제로 표시된 것만 기록한다(GA10): 잠금에 막혔거나 0건이면 남기지 않는다.
+        if (!r?.locked && (r?.briefKeys || 0) + (r?.engineKeys || 0) > 0) radarNotified = { briefKeys, engineKeys };
+      } catch { /* 표시 실패면 다음 점검에 한 번 더 실린다 */ }
+    }
+  }
+
   if (sendResult?.ok && 잠금안내.length) {
     const merged = [...new Set([...본알림, ...잠금안내.map((x) => x.id)])].slice(-100);
     JSON쓰기(본알림파일, merged);
   }
 
-  return { ...요약, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
+  return { ...요약, radarNotified, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 앱예약읽기, 클로드예약목록읽기 };
+module.exports = { 실행, cs미응답점검, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 인스타릴스로그아웃점검, 앱예약읽기, 클로드예약목록읽기 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

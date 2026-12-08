@@ -374,6 +374,8 @@ async function run(spec, hooks, tools) {
   }
 }
 
-module.exports = {id, name: '브랜딩 시안', tier: 'paid', attach: dept => dept?.name === '기획부' || dept?.name === '마케팅부', snapshot, act, run, latestBrandKit, validKit, fresh,
+/* 디자인부 · 기획부 · 마케팅부에 붙는다(설계_솔리오_디자인부_공동템플릿_20261208.md 7.1절). 공동 설계도 소비(targets: ['branding'])는 후속 장이다 */
+const ATTACH = Object.freeze(['디자인부', '기획부', '마케팅부']);
+module.exports = {id, name: '브랜딩 시안', tier: 'paid', attach: dept => ATTACH.includes(dept?.name), ATTACH, snapshot, act, run, latestBrandKit, validKit, fresh,
   // 시험용
   contrastOf, contrastFor, takePalette, takeOptions, brandingPrompt, cssOf, summaryOf, handoffText, emptyList, FALLBACK, LIMIT, COLORS, SCHEMA};

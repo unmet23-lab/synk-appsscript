@@ -40,6 +40,39 @@ function pair(src, base) {
   return ok ? { s, l } : null;
 }
 
+// 12-08 캐스팅북 리디자인(화면 승인 시안: docs/디자인/PULSE_캐스팅북_리디자인_20261208): 웹 캐스팅북은 3축 로스터
+// (버추얼 아이돌 4팀 16명 · 오리지널 캐릭터 5종 · 브랜드 맞춤 전속 제작)만 보인다. 사진 굽기와 모델 벽 검사는 지금처럼 29명 전원으로 하고
+// (PULSE 고객 앱이 같은 site/img · site/video를 받는다), 화면 자료(data.models)만 마지막에 그룹 멤버 16명으로 줄인다.
+// 공통 명조 서체(NotoSerifKR-300.woff2) 원본은 docs/디자인/synk.im_PULSE로스터개편_시안_20261208에 있다.
+const assetsDir = path.join(root, 'docs/디자인/synk.im_PULSE로스터개편_시안_20261208');
+const serifFile = path.join(assetsDir, 'fonts/NotoSerifKR-300.woff2');
+// 02 오리지널 캐릭터 5종 정본 화보(12-08 확정, 1400×788): 원고(template.html)가 img/<id>-studio-169.webp로 부른다
+const charDir = path.join(root, 'docs/캐릭터/오리지널5종_화보_20261208');
+const CHAR_FILES = ['mongle', 'solio', 'nero', 'yuzu', 'bito'].map((id) => `${id}-studio-169.webp`);
+const EN_NAME = {
+  F08: 'YUNSEUL', F09: 'SERIN', F10: 'MIA', F11: 'SOI', M07: 'NOAH', M08: 'SIWOO', M09: 'JAEYOON', M10: 'YUCHAN',
+  F12: 'KARIN', F13: 'REA', F14: 'RUI', F15: 'BONNIE', M11: 'TAEHYUK', M12: 'KYLE', M13: 'JAYDEN', M14: 'DOHA',
+};
+const CLEAN_GROUPS = {
+  OPALIN: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 22%',
+    line: '맑은 빛과 네 가지 색이 어우러진 4인조 걸그룹',
+    why: '윤슬을 리더로 실버 라벤더 톤의 세린, 햇살 같은 글로벌 보컬 미아, 트윈 브레이드 막내 소이가 모인 영 팝 걸그룹입니다. 펄 화이트와 아이스 블루, 작은 오팔 포인트로 팀을 묶고 네 사람의 얼굴과 실루엣을 또렷하게 나눴습니다.',
+    look: '펄 화이트와 아이스 블루 쿨 스트리트, 오팔 포인트, 4인 4색 실루엣' },
+  RIVET: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 24%',
+    line: '한눈에 시선을 고정하는 서울 록 스트리트 걸크러시 4인조',
+    why: '아이스 백금발 냉미녀 카린, 혼혈 록 디바 레아, 칠흑 울프컷 무쌍 루이, 히피 컬리펌 주근깨 막내 보니로 구성한 걸그룹입니다. 생지 데님과 블랙 레더, 실버 메탈 리벳 포인트로 뚜렷한 네 가지 온도를 대비시킵니다.',
+    look: '블랙 레더와 생지 데님, 실버 메탈 리벳, 네 가지 상반된 헤어와 무드' },
+  SWELL: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 22%',
+    line: '밀려오는 스무 살의 파도, 네 색이 부딪쳐 커지는 청춘 팝 크루',
+    why: '스웰 블루와 워시드 데님, 크림 톤을 바탕으로 각자의 개성과 실루엣을 또렷하게 세운 보이그룹입니다. 글로벌 하이틴 리더 노아부터 장발 비주얼 시우, 무쌍 래퍼 재윤, 안경 프로듀서 유찬까지 한눈에 구분됩니다.',
+    look: '스웰 블루와 워시드 데님, 멤버마다 완전히 다른 실루엣과 헤어' },
+  NOCTIN: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 20%',
+    line: '밤의 공기를 닮은 4인조 하이패션 보이그룹',
+    why: '깊은 밤빛과 절제된 실루엣으로 선명한 어른미를 완성한 보이그룹입니다. 클래식한 리더 태혁부터 혼혈 비주얼 카일, 백금발 래퍼 제이든, 은테 안경 프로듀서 도하까지 하이엔드 화보와 럭셔리 캠페인에 맞춰 네 멤버의 인상을 서로 다르게 설계했습니다.',
+    look: '딥 옵시디언과 문라이트 실버, 미니멀 테일러드 수트와 하이패션 레더' },
+};
+const noDot = (s) => String(s ?? '').replace(/\s*·\s*/g, ', ');
+
 // 화면의 브리프 추천이 제품 설명 속 낱말을 찾으므로 words는 같이 보낸다(fits·match는 빌드에서 모델에 붙인다)
 const data = { updated: catalog.updated, industries: catalog.industries.map(({ id, label, hint, words, sub }) => ({ id, label, hint, words, sub })), moods: catalog.moods.map(({ id, label, words }) => ({ id, label, words })), genderWords: catalog.genderWords || {}, compareShots: catalog.compareShots, shareBase: catalog.artifactUrl || '', groups: [], models: [] };
 
@@ -58,14 +91,20 @@ for (const g of catalog.groups || []) {
     if (!/^#[0-9A-F]{6}$/.test(hex)) throw Error(`${g.id} ${code} 멤버 색은 대문자 HEX: ${hex}`);
     if (memberOf[code]) throw Error(`${code}가 두 그룹에 있다`);
     memberOf[code] = { group: g.id, position, memberColor: { label: color, hex } };
-    return { code, position, color, hex };
+    return { code, position, color, hex, positionClean: noDot(position) };
   });
   // 팀 로고(11-06 유호님 「추천판으로」): 그룹로고/<id>.webp가 있으면 팀 카드 · 그룹 머리의 영문 이름 자리에 쓴다(홈페이지판은 assets/ 파일, claude.ai 판은 심음)
-  const logoFile = path.join(here, '그룹로고', `${g.id}.webp`), logo = fs.existsSync(logoFile) ? `assets/logo-${g.id}.webp` : '';
+  // 12-08 리디자인: 팀 로고 4종은 그룹로고/<id>.webp 정본을 우선 사용하고, 없을 때만 assetsDir의 img/logo-<id>.webp를 보완한다.
+  const logoFile = [path.join(here, '그룹로고', `${g.id}.webp`), path.join(assetsDir, 'img', `logo-${g.id}.webp`)].find((f) => fs.existsSync(f));
+  const logo = logoFile ? `assets/logo-${g.id}.webp` : '';
   if (logo) groupLogos[logo] = logoFile;
-  data.groups.push({ id: g.id, name: g.name, nameKo: g.nameKo || '', hanja: g.hanja || '', line: g.line || '', why: g.why || '', look: g.look || '', logo, members, cuts });
+  const clean = CLEAN_GROUPS[g.id];
+  if (!clean) throw Error(`${g.id} 팀의 정제 문구(CLEAN_GROUPS)가 없다`);
+  data.groups.push({ id: g.id, name: g.name, nameKo: g.nameKo || '', hanja: g.hanja || '', kind: clean.kind, kindEn: clean.kindEn, stagePos: clean.stagePos,
+    line: clean.line, why: clean.why, look: clean.look, logo, members, cuts });
 }
 for (const code of Object.keys(memberOf)) if (!models.some((m) => m.code === code)) throw Error(`그룹 멤버 ${code}가 명단(roster-v2.json)에 없다`);
+for (const code of Object.keys(memberOf)) if (!EN_NAME[code]) throw Error(`그룹 멤버 ${code}의 영문 이름(EN_NAME)이 없다`);
 
 for (const m of models) {
   const code = m.code, extra = (catalog.models || {})[code] || {}, spec = specs[code];
@@ -137,6 +176,8 @@ for (const m of models) {
     hero: shots.hero || null, alt, shots, scenes, stand, body, colors, loop, tagged, // 11-03 견본 목소리(voices · script)는 뺐다. 10-22 모델별 참고 영상(움직임 탭·하린 5초 샘플)은 거뒀다 — 루프는 보드의 움직이는 사진
     face: extra.face || null, bodyNote: extra.bodyNote || '', direction: extra.direction || null, spec: !!spec && scenes.length > 0, // 「상세 프로필」 꼬리표: 명세서에 장면 사진까지 갖춘 모델
     ...(memberOf[code] || {}), // 그룹 멤버면 group(id) · position · memberColor{label, hex}
+    // 12-08 리디자인 화면 칸: 영문 이름과 「·」를 쉼표로 바꾼 포지션 · 협업 · 역할
+    nameEn: EN_NAME[code] || code, positionClean: noDot((memberOf[code] || {}).position), fitsClean: (m.fits || []).map(noDot), rolesClean: (m.roles || []).map(noDot),
   };
   Object.assign(pub, logic.tagModel(pub, catalog));
   pub.shotCount = Object.keys(shots).filter((k) => k !== 'hair-1').length;
@@ -168,6 +209,16 @@ for (const m of data.models) {
 }
 data.wallOrder = wallBook.order;
 data.wallFirst = wallBook.first;
+// 12-08 리디자인: 29명 전원의 사진 굽기와 모델 벽 검사를 마친 뒤, 웹 캐스팅북에 보일 사람을 4팀 16명으로 정한다.
+// (그룹 밖 열세 명의 사진 · 영상은 site/에 그대로 남아 PULSE 고객 앱이 받는다 — 화면 자료와 공유 그림만 16명)
+data.models = data.models.filter((m) => m.group);
+data.wallOrder = data.wallOrder.filter((c) => data.models.some((m) => m.code === c));
+if (data.models.length !== Object.keys(memberOf).length) throw Error('화면 명단이 그룹 멤버 수와 다르다');
+// 오리지널 캐릭터 5종: 한 장이라도 없으면 빈 칸으로 공개되지 않게 다 확인한 뒤에 옮긴다
+const charMissing = CHAR_FILES.filter((f) => !fs.existsSync(path.join(charDir, f)));
+if (charMissing.length) throw Error('오리지널 캐릭터 화보가 없다: ' + charMissing.join(', '));
+fs.mkdirSync(path.join(out, 'img'), { recursive: true });
+for (const f of CHAR_FILES) fs.copyFileSync(path.join(charDir, f), outRel('img/' + f));
 
 // 글꼴: SUIT(한글) + SYNK Latin(Inter Tight, 영문·숫자) + DM Mono(영문 라벨). PULSE 고객 앱과 같은 파일을 쓴다.
 // claude.ai 판은 한 파일이라 심고(data:), 홈페이지판은 같은 폴더 assets/의 파일로 싣는다 — 심으면 index.html이 1.4MB가 돼
@@ -180,9 +231,13 @@ const fontCss = (suit, src) => {
   for (const [file, range] of [['SYNKLatin-Regular.woff2', '100 549'], ['SYNKLatin-SemiBold.woff2', '550 649'], ['SYNKLatin-Bold.woff2', '650 1000']]) {
     css += `@font-face{font-family:'SYNK Latin';font-style:normal;font-weight:${range};font-display:swap;unicode-range:${LATIN};src:url(${src(file, 'font/woff2')}) format('woff2');}`;
   }
-  return css + `@font-face{font-family:'DM Mono';font-style:normal;font-weight:400 600;font-display:swap;unicode-range:U+0021-007E,U+00A0-00FF,U+2010-2027;src:url(${src('DMMono.ttf', 'font/ttf')}) format('truetype');}`;
+  css += `@font-face{font-family:'DM Mono';font-style:normal;font-weight:400 600;font-display:swap;unicode-range:U+0021-007E,U+00A0-00FF,U+2010-2027;src:url(${src('DMMono.ttf', 'font/ttf')}) format('truetype');}`;
+  // 12-08 리디자인 제목 서체(Noto Serif KR 300 — 시안 fonts/): 이름 · 구역 제목 · 컴프 카드 이름
+  return css + `@font-face{font-family:'SYNK Serif';font-style:normal;font-weight:300;font-display:swap;src:url(${src('NotoSerifKR-300.woff2', 'font/woff2')}) format('woff2');}`;
 };
-const fonts = fontCss(브랜드폰트.면(), (file, mime) => uri(path.join(pulseAssets, file), mime));
+// 글꼴 파일 자리: 명조만 시안 폴더, 나머지는 PULSE 고객 앱 assets/
+const fontFile = (file) => (file === 'NotoSerifKR-300.woff2' ? serifFile : path.join(pulseAssets, file));
+const fonts = fontCss(브랜드폰트.면(), (file, mime) => uri(fontFile(file), mime));
 const homeFonts = fontCss("@font-face{font-family:'SUIT Variable';font-weight:100 900;font-display:swap;src:url(assets/fonts/SUIT-Variable.woff2) format('woff2');}",
   (file) => `assets/fonts/${file}`);
 
@@ -283,21 +338,22 @@ fs.writeFileSync(path.join(here, 'jobs', '_publish-files.json'), JSON.stringify(
 const HOME_URL = 'https://synk.im/pulse/casting/';
 const homeFiles = {
   'assets/fonts/SUIT-Variable.woff2': 브랜드폰트.woff2(), // 지문이 다르면 여기서 멈춘다
-  ...Object.fromEntries(['SYNKLatin-Regular.woff2', 'SYNKLatin-SemiBold.woff2', 'SYNKLatin-Bold.woff2', 'DMMono.ttf'].map((f) => [`assets/fonts/${f}`, fs.readFileSync(path.join(pulseAssets, f))])),
+  ...Object.fromEntries(['SYNKLatin-Regular.woff2', 'SYNKLatin-SemiBold.woff2', 'SYNKLatin-Bold.woff2', 'DMMono.ttf', 'NotoSerifKR-300.woff2'].map((f) => [`assets/fonts/${f}`, fs.readFileSync(fontFile(f))])),
   'assets/brand-pulse.webp': fs.readFileSync(logoFile),
   'assets/favicon-32.png': fs.readFileSync(faviconFile),
   ...Object.fromEntries(Object.entries(groupLogos).map(([rel, file]) => [rel, fs.readFileSync(file)])),
 };
 for (const [rel, buf] of Object.entries(homeFiles)) { fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true }); fs.writeFileSync(path.join(out, rel), buf); }
-// 공유 미리보기 그림(1200×630): 대표 사진을 명단 순서로 두 줄 칸에(열세 명이면 7 + 6)
+// 공유 미리보기 그림(1200×630): 대표 사진을 명단 순서로 두 줄 칸에(12-08부터 화면 명단 4팀 16명이라 8 + 8)
 execFileSync('python', [path.join(here, 'make-og.py'), path.join(out, 'assets/og.jpg'), ...data.models.map((m) => path.join(out, m.hero.l || m.hero.s))], { stdio: 'inherit' });
 const ogToken = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(out, 'assets/og.jpg'))).digest('hex').slice(0, 12);
 const desc = (template.match(/<meta name="description" content="([^"]*)">/) || [])[1] || '';
 const homeMeta = `<link rel="canonical" href="${HOME_URL}">`
-  + `<meta property="og:type" content="website"><meta property="og:url" content="${HOME_URL}"><meta property="og:title" content="PULSE 모델 캐스팅북">`
+  + `<meta property="og:type" content="website"><meta property="og:url" content="${HOME_URL}"><meta property="og:title" content="SYNK PULSE 캐스팅북">`
   + `<meta property="og:description" content="${desc}"><meta property="og:image" content="${HOME_URL}assets/og.jpg?v=${ogToken}">`
   + '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">'
-  + '<link rel="preload" href="assets/fonts/SUIT-Variable.woff2" as="font" type="font/woff2" crossorigin>\n';
+  + '<link rel="preload" href="assets/fonts/SUIT-Variable.woff2" as="font" type="font/woff2" crossorigin>'
+  + '<link rel="preload" href="assets/fonts/NotoSerifKR-300.woff2" as="font" type="font/woff2" crossorigin>\n';
 const homeLic = `\n<!-- Font licenses (assets/fonts)\n${licenses}\n-->`;
 const homeHtml = withData(`<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${homeMeta}${homeHead}${homeLic}</head>\n<body>${homeBody}</body></html>\n`);
 // 공개 페이지라 글 전체에서 만든 도구 이름·작업 자리 경로를 한 번 더 본다(공개 도구·배포 점검도 보지만 빌드에서 먼저 멈춘다)

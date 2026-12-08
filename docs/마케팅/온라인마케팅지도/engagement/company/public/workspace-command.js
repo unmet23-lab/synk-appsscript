@@ -1,0 +1,317 @@
+'use strict';
+
+// SYNK Workspace 전사 통합 빠른 검색 + 빠른 실행 (Ctrl+K · 2026-12-07)
+
+const wscmdState = {
+  query: '',
+  kind: 'all',
+  loading: false,
+  error: '',
+  serverItems: [],
+  request: 0,
+  timer: null,
+};
+
+const WSCMD_KIND_LABELS = {
+  all: '전체',
+  action: '빠른 실행',
+  customer: '고객',
+  project: '프로젝트',
+  inquiry: '문의 접수',
+  path: '유학 일정',
+  lecture: '강의 일정',
+  member: '사람',
+  channel: '채널',
+  guide: '회사 안내',
+};
+
+function wscmdQuickActions() {
+  const list = [];
+  list.push({ id: 'daily-wrapup', title: '오늘 하루 마감 10초 요약', subtitle: '오늘 완료한 일과 내일 최우선 3건을 한 장으로 정리해요', badge: '실행' });
+  if (typeof crmCanAccess === 'function' && crmCanAccess()) {
+    list.push({ id: 'crm-customers', title: '고객 열기', subtitle: '통합 고객, 문의, 유학 상담, 광고 프로젝트, 학생 관리', badge: '이동' });
+    list.push({ id: 'crm-reminders', title: '방치 및 마감 리마인더 확인', subtitle: '72시간 무응답 시안, 24시간 지연 문의, 기한 임박 건', badge: '이동' });
+  }
+  if (typeof waFeature === 'function' && waFeature('clients') && !(typeof isViewer === 'function' && isViewer())) {
+    list.push({ id: 'new-project', title: '새 광고 프로젝트 만들기', subtitle: '고객 탭의 광고 프로젝트 화면에서 새 의뢰를 접수해요', badge: '실행' });
+  }
+  const canOps = typeof waViewAllowed === 'function'
+    ? waViewAllowed('ops-health')
+    : (typeof isAdmin === 'function' && isAdmin() && !(typeof isDemoMode === 'function' && isDemoMode()));
+  if (canOps) {
+    list.push({ id: 'ops-health', title: '운영 현황 열기', subtitle: '자동화, 워크플로우, 시스템 건강 이상 항목을 한눈에 봐요', badge: '이동' });
+  }
+  const canResearch = typeof opsrCanResearch === 'function'
+    ? opsrCanResearch()
+    : (typeof waViewAllowed === 'function' && waViewAllowed('research'));
+  if (canResearch) {
+    list.push({ id: 'research-hub', title: '수집함 열기', subtitle: '공유한 게시물, 수집 자료, 오늘 트렌드 통합 보기', badge: '이동' });
+  }
+  if (typeof waViewAllowed === 'function' && waViewAllowed('workroom', 'stories')) {
+    list.push({ id: 'my-stories', title: '내 글감과 제보 열기', subtitle: '직접 올릴 소재와 독자 제보를 정리하는 화면으로 이동해요', badge: '이동' });
+  }
+  const night = typeof document !== 'undefined' && document.documentElement?.dataset?.lobbyTheme === 'night';
+  list.push({ id: 'toggle-theme', title: night ? '종이 테마(밝은 화면)로 전환' : '검정 테마(어두운 화면)로 전환', subtitle: '워크스페이스 전체와 메신저 바탕 색을 바꿔요', badge: '설정' });
+  if (typeof waFeature === 'function' && waFeature('clients') && typeof clientSearchOpen === 'function') {
+    list.push({ id: 'pulse-deep-search', title: '광고 프로젝트 전체 본문 상세 검색', subtitle: '시안, 대화, 자료 파일명까지 깊게 찾아봐요', badge: '상세 검색' });
+  }
+  return list;
+}
+
+function wscmdLocalMenus(q) {
+  const lower = q.trim().toLowerCase();
+  const aliases = {
+    path: 'path 상담 정착 유학',
+    members: '사람 조직 직원',
+    crm: '고객 고객관리 통합함 문의 유학 상담 프로젝트 학생',
+    research: '수집함 공유한 게시물 수집 자료 오늘 트렌드 팁 공모전',
+    'ops-health': '운영 현황 자동화 워크플로우 계기판 시스템 건강 자기개선 rsi',
+    'ops-approvals': '운영 승인함 승인 릴스 댓글 dm 패치 영업 팔로업 시안 헤르메스 텔레그램',
+    admin: '관리자 권한 초대 계정',
+    settings: '설정 비밀번호 알림',
+  };
+  const menus = [];
+  if (typeof workspaceAvailableTabs === 'function') {
+    for (const [id, rawLabel] of workspaceAvailableTabs()) {
+      const label = typeof workspaceNavDisplayLabel === 'function' ? workspaceNavDisplayLabel(id, rawLabel) : rawLabel;
+      menus.push({ id, title: label, subtitle: '주요 메뉴로 이동', badge: '메뉴' });
+    }
+  }
+  if (typeof workspaceUtilityTabs === 'function') {
+    for (const [id, label] of workspaceUtilityTabs()) {
+      menus.push({ id, title: label, subtitle: '관리 및 안내 화면으로 이동', badge: '메뉴' });
+    }
+  }
+  if (!lower) return menus.slice(0, 6);
+  return menus.filter(m => `${m.title} ${m.id} ${aliases[m.id] || ''}`.toLowerCase().includes(lower)).slice(0, 8);
+}
+
+// 결과 칸 하나를 가리키는 열쇠: 빠른 실행 · 메뉴 · 검색 결과 주소 가운데 하나.
+function wscmdItemKey(node) {
+  if (!node?.dataset) return '';
+  if (node.dataset.wscmdExec) return 'exec:' + node.dataset.wscmdExec;
+  if (node.dataset.wscmdTab) return 'tab:' + node.dataset.wscmdTab;
+  if (node.dataset.wscmdHref) return 'href:' + node.dataset.wscmdHref;
+  return '';
+}
+
+function wscmdRenderResults() {
+  const host = document.querySelector('#overlay [data-wscmd-results]');
+  if (!host) return;
+  // 늦게 온 검색 응답으로 다시 그려도 ↓로 옮긴 초점을 지킨다(검수 GD1): 같은 결과가 있으면 그 칸에, 없으면 같은 자리 칸에 초점을 돌려준다.
+  const focused = document.activeElement && host.contains?.(document.activeElement) ? document.activeElement.closest?.('.wscmd-item') : null;
+  const focusKey = focused ? wscmdItemKey(focused) : '';
+  const focusIndex = focused ? [...host.querySelectorAll('.wscmd-item')].indexOf(focused) : -1;
+  const q = wscmdState.query.trim();
+  const kind = wscmdState.kind;
+  const sections = [];
+
+  if (kind === 'all' || kind === 'action') {
+    const actions = wscmdQuickActions().filter(a => !q || `${a.title} ${a.subtitle}`.toLowerCase().includes(q.toLowerCase()));
+    if (actions.length) {
+      sections.push(`<div class="wscmd-group">빠른 실행</div>` + actions.map(a =>
+        `<button type="button" class="wscmd-item" data-wscmd-exec="${escape(a.id)}"><span class="wscmd-item-main"><span class="wscmd-item-title">${escape(a.title)}</span><span class="wscmd-item-sub">${escape(a.subtitle)}</span></span><span class="wscmd-badge">${escape(a.badge)}</span></button>`
+      ).join(''));
+    }
+    const menus = wscmdLocalMenus(q);
+    if (menus.length) {
+      sections.push(`<div class="wscmd-group">메뉴 이동</div>` + menus.map(m =>
+        `<button type="button" class="wscmd-item" data-wscmd-tab="${escape(m.id)}"><span class="wscmd-item-main"><span class="wscmd-item-title">${escape(m.title)}</span><span class="wscmd-item-sub">${escape(m.subtitle)}</span></span><span class="wscmd-badge">${escape(m.badge)}</span></button>`
+      ).join(''));
+    }
+  }
+
+  if (q.length >= 1 && kind !== 'action') {
+    if (wscmdState.loading) {
+      sections.push('<p class="wscmd-empty" role="status">워크스페이스 전체에서 찾고 있어요…</p>');
+    } else if (wscmdState.error) {
+      sections.push(`<p class="wscmd-empty" role="alert">${escape(wscmdState.error)}</p>`);
+    } else if (wscmdState.serverItems.length) {
+      const grouped = new Map();
+      for (const item of wscmdState.serverItems) {
+        if (!grouped.has(item.kind)) grouped.set(item.kind, []);
+        grouped.get(item.kind).push(item);
+      }
+      for (const [k, items] of grouped) {
+        sections.push(`<div class="wscmd-group">${escape(WSCMD_KIND_LABELS[k] || k)} (${items.length})</div>` + items.map(item =>
+          `<button type="button" class="wscmd-item" data-wscmd-href="${escape(item.href || '/?tab=home')}"><span class="wscmd-item-main"><span class="wscmd-item-title">${escape(item.title || '')}</span>${item.subtitle ? `<span class="wscmd-item-sub">${escape(item.subtitle)}</span>` : ''}</span><span class="wscmd-badge">${escape(item.badge || WSCMD_KIND_LABELS[k] || '')}</span></button>`
+        ).join(''));
+      }
+    } else {
+      sections.push('<p class="wscmd-empty">일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요.</p>');
+    }
+  }
+
+  host.innerHTML = sections.join('') || '<p class="wscmd-empty">검색어를 입력하거나 위 빠른 실행을 골라 주세요.</p>';
+  if (focused) {
+    const items = [...host.querySelectorAll('.wscmd-item')];
+    const again = items.find(node => wscmdItemKey(node) === focusKey) || (focusIndex >= 0 ? items[Math.min(focusIndex, items.length - 1)] : null);
+    if (again) again.focus({ preventScroll: true });
+    else document.querySelector('#overlay .wscmd-input input, #overlay [data-wscmd-input]')?.focus?.({ preventScroll: true });
+  }
+}
+
+async function wscmdFetch() {
+  const q = wscmdState.query.trim();
+  const req = ++wscmdState.request;
+  if (q.length < 1 || wscmdState.kind === 'action') {
+    wscmdState.serverItems = [];
+    wscmdState.loading = false;
+    wscmdState.error = '';
+    wscmdRenderResults();
+    return;
+  }
+  wscmdState.loading = true;
+  wscmdState.error = '';
+  wscmdRenderResults();
+  try {
+    const qs = new URLSearchParams({ q, kind: wscmdState.kind === 'all' ? 'all' : wscmdState.kind });
+    const data = await api('/api/workspace/search?' + qs.toString());
+    if (req !== wscmdState.request) return;
+    wscmdState.serverItems = Array.isArray(data.items) ? data.items : [];
+  } catch (error) {
+    if (error?.code === 'SESSION_CHANGED' || req !== wscmdState.request) return;
+    wscmdState.error = error.message || '검색하지 못했어요.';
+    wscmdState.serverItems = [];
+  } finally {
+    if (req === wscmdState.request) {
+      wscmdState.loading = false;
+      wscmdRenderResults();
+    }
+  }
+}
+
+function openWorkspaceCommand() {
+  wscmdState.query = '';
+  wscmdState.kind = 'all';
+  wscmdState.serverItems = [];
+  wscmdState.loading = false;
+  wscmdState.error = '';
+  wscmdState.request++;
+  clearTimeout(wscmdState.timer);
+
+  const filterTabs = [
+    ['all', '전체'],
+    ['action', '빠른 실행'],
+    ['customer', '고객'],
+    ['project', '프로젝트'],
+    ['inquiry', '문의'],
+    ['path', '유학 일정'],
+    ['lecture', '강의 일정'],
+    ['member', '사람'],
+    ['channel', '채널'],
+    ['guide', '회사 안내'],
+  ];
+
+  modal('통합 빠른 검색', '고객, 프로젝트, 문의, 동료, 회사 안내, 빠른 실행을 한 번에 찾아요.', `<div class="wscmd-wrap">
+    <label class="wscmd-input">${typeof searchIcon === 'function' ? searchIcon() : ''}<input type="search" data-wscmd-input aria-label="전사 통합 검색" placeholder="고객 이름, 이메일, 프로젝트, 동료, 메뉴 검색…" autocomplete="off"></label>
+    <div class="wscmd-filters" role="group" aria-label="검색 범위">${filterTabs.map(([id, label]) => `<button type="button" class="wscmd-pill${id === 'all' ? ' is-on' : ''}" aria-pressed="${id === 'all'}" data-wscmd-kind="${id}">${label}</button>`).join('')}</div>
+    <div class="wscmd-results" data-wscmd-results aria-live="polite"></div>
+    <div class="wscmd-foot">
+      <span><kbd>↑</kbd><kbd>↓</kbd> 이동 <kbd>Enter</kbd> 열기 <kbd>Esc</kbd> 닫기</span>
+      ${typeof waFeature === 'function' && waFeature('clients') && typeof clientSearchOpen === 'function' ? '<button type="button" class="text-button" data-wscmd-exec="pulse-deep-search">광고 프로젝트 상세 검색</button>' : ''}
+    </div>
+  </div>`, true);
+  wscmdRenderResults();
+}
+
+function wscmdRunAction(actionId) {
+  closeModal();
+  if (actionId === 'daily-wrapup' && typeof crmOpenDailyWrapupModal === 'function') { void crmOpenDailyWrapupModal(); return; }
+  if (actionId === 'crm-customers' && typeof crmOpen === 'function') { crmOpen('customers'); return; }
+  if (actionId === 'crm-reminders' && typeof crmOpen === 'function') { crmOpen('reminders'); return; }
+  if (actionId === 'new-project') {
+    if (typeof clientDesk !== 'undefined') clientDesk.id = 'new';
+    if (typeof crmOpen === 'function') crmOpen('projects');
+    else { selectWorkspaceView('workroom', 'clients'); render(); }
+    return;
+  }
+  if (actionId === 'ops-health') { selectWorkspaceView('ops-health'); render(); return; }
+  if (actionId === 'research-hub') { selectWorkspaceView('research'); render(); return; }
+  if (actionId === 'my-stories') { selectWorkspaceView('workroom', 'stories'); render(); return; }
+  if (actionId === 'toggle-theme') {
+    const cur = document.documentElement?.dataset?.lobbyTheme === 'night' ? 'night' : 'paper';
+    const next = cur === 'night' ? 'paper' : 'night';
+    if (window.SynkLobbyTheme?.apply) window.SynkLobbyTheme.apply(next);
+    else if (window.SynkLobbyTheme?.set) window.SynkLobbyTheme.set(next);
+    else { document.documentElement.dataset.lobbyTheme = next; try { localStorage.setItem('synk.lobby.theme', next); } catch {} window.dispatchEvent(new CustomEvent('synk:lobby-theme', { detail: { theme: next } })); }
+    notify(next === 'night' ? '검정 테마로 바꿨어요.' : '종이 테마로 바꿨어요.');
+    return;
+  }
+  if (actionId === 'pulse-deep-search' && typeof clientSearchOpen === 'function') {
+    clientSearchOpen();
+  }
+}
+
+document.addEventListener('input', event => {
+  if (!event.target.matches?.('[data-wscmd-input]')) return;
+  wscmdState.query = event.target.value;
+  wscmdState.request++;
+  wscmdState.serverItems = [];
+  wscmdState.error = '';
+  const needsServer = wscmdState.query.trim().length >= 1 && wscmdState.kind !== 'action';
+  wscmdState.loading = needsServer;
+  wscmdRenderResults();
+  clearTimeout(wscmdState.timer);
+  if (needsServer) {
+    wscmdState.timer = setTimeout(() => { void wscmdFetch(); }, 200);
+  }
+});
+
+document.addEventListener('click', event => {
+  const target = event.target.closest?.('[data-wscmd-kind],[data-wscmd-exec],[data-wscmd-tab],[data-wscmd-href]');
+  if (!target || typeof state === 'undefined' || !state.user) return;
+  if (target.hasAttribute('data-wscmd-kind')) {
+    wscmdState.kind = target.dataset.wscmdKind || 'all';
+    document.querySelectorAll('#overlay [data-wscmd-kind]').forEach(btn => {
+      const on = btn.dataset.wscmdKind === wscmdState.kind;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    wscmdState.request++;
+    wscmdState.serverItems = [];
+    wscmdState.error = '';
+    clearTimeout(wscmdState.timer);
+    wscmdRenderResults();
+    void wscmdFetch();
+    return;
+  }
+  if (target.hasAttribute('data-wscmd-exec')) {
+    wscmdRunAction(target.dataset.wscmdExec);
+    return;
+  }
+  if (target.hasAttribute('data-wscmd-tab')) {
+    closeModal();
+    selectWorkspaceView(target.dataset.wscmdTab);
+    render();
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (target.hasAttribute('data-wscmd-href')) {
+    const href = target.dataset.wscmdHref;
+    closeModal();
+    if (typeof crmNavigateHref === 'function') crmNavigateHref(href);
+    else location.assign(href);
+  }
+});
+
+document.addEventListener('keydown', event => {
+  if (event.isComposing || event.keyCode === 229) return;
+  const input = document.querySelector('#overlay [data-wscmd-input]');
+  if (!input) return;
+  if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
+  const items = [...document.querySelectorAll('#overlay .wscmd-item')];
+  if (!items.length) return;
+  const idx = items.indexOf(document.activeElement);
+  if (event.key === 'Enter' && document.activeElement === input) {
+    if (wscmdState.loading) return;
+    event.preventDefault();
+    items[0].click();
+    return;
+  }
+  if (event.key !== 'Enter') {
+    event.preventDefault();
+    const next = idx < 0 ? (event.key === 'ArrowDown' ? 0 : items.length - 1) : (idx + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items[next].focus();
+  }
+});

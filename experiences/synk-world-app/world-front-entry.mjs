@@ -2,7 +2,7 @@
 // 서울행을 끝낸 학생(arrival.stage==='left')은 튜터 고르기 · 펠트 우리 동네 대신 이 틀을 홈으로 쓴다(결정 11-19 「심사 전으로 당겨」).
 // 틀은 기록을 직접 읽거나 쓰지 않는다 — 이 다리가 서울행 기록 · 학습 계획 · 한글 답을 읽어 state를 짓고, 틀의 요청을 지금 앱 함수로 잇는다.
 // 판별이 실패하거나 틀을 못 불러오면 조용히 물러나 지금 길(관문 · 튜터 · 동네)로 넘긴다 — 앞면이 앱 입구를 막으면 안 된다.
-import {currentLang,onLang} from '../brand-opening/world-lang.mjs';
+import {currentLang,onLang,t as worldText} from '../brand-opening/world-lang.mjs';
 import {LOOK_FACES} from '../seoul-arrival/data.mjs';
 import {lessonById} from './life-content.mjs';
 import {createFrontClub} from './world-front-club.mjs';
@@ -216,7 +216,7 @@ export function createFrontEntry({client,life,home,worldUrl,launchGame,openLife,
  function mount(){
   if(session?.dialog)return session;
   const dialog=document.createElement('dialog');dialog.id='front-layer';dialog.className='seoul-layer front-layer';
-  const frame=document.createElement('iframe');frame.title='SYNK WORLD';frame.setAttribute('allow','autoplay');frame.className='seoul-frame';frame.src=worldUrl('world-front/');
+  const frame=document.createElement('iframe');frame.title=worldText('app.name');frame.setAttribute('allow','autoplay');frame.className='seoul-frame';frame.src=worldUrl('world-front/');
   dialog.append(frame);document.body.append(dialog);
   const s={dialog,frame,api:null,owner:owner(),view:null,closing:false};session=s;
   s.ready=new Promise(res=>{s.markReady=res;});
@@ -267,7 +267,7 @@ export function createFrontEntry({client,life,home,worldUrl,launchGame,openLife,
  // 주인이 바뀌었으면 틀을 내리고 참을 돌려준다(앱은 그때 관문 뒤 갈 곳을 다시 정한다).
  function onIdentity(){if(session&&session.owner!==owner()){drop();return true;}return false;}
  onLang(code=>{
-  try{session?.api?.setLang(code);}catch{}
+  try{session?.api?.setLang(code);}catch{}if(session?.frame)session.frame.title=worldText('app.name',undefined,code);
   // 「나」로 연 설정에서 언어를 바꾸면 홈이 설정을 튜터 판으로 다시 그린다 — 앞면의 설정(내 계정 단추 · 튜터 단추 없음)으로 다시 연다.
   const s=session;if(s?.settings&&typeof openSettings==='function')setTimeout(()=>{if(session===s&&s.settings&&document.querySelector('#world-panel')?.open&&document.querySelector('#world-panel input[name="world-lang"]')){try{openSettings();}catch{}}},0);
  });

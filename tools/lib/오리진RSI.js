@@ -4,11 +4,12 @@
  *
  *   RSI관문판정   근거 없는 장이 「기획됨」에 서거나 집히지 못하게 막는다(tools/오리진판.js 장점검이 부른다).
  *   요청발행      관문에 걸린 장의 모자란 근거를 수집 요청으로 낸다(맞춤요청.json이 정본, 요청.md는 수집 AI가 읽는 줄).
- *   슬롯배분정렬  「전체」 장이 최근 작업의 1/3을 넘게 차지하면 부서 장을 앞세운다.
+ *   슬롯배분정렬  ALL(옛 「전체」) 장이 개편 뒤 최근 작업의 25%를 넘으면 부서 장을 앞세운다(Astra #2 강제 상한).
  *   후보사전채점  모인 근거를 점수로 줄 세워 「구현가능」과 「조사필요」로 나눈다.
  *
  * 관문은 저장소에 커밋되는 수집함(docs/오리진/수집함/<부서>.jsonl과 기각색인.json)만 본다(git 밖 자료를 보면 사본마다 판정이 달라진다).
  * tools/오리진판.js를 부르지 않는다(판이 이 파일을 부른다). 장은 판의 장풀기가 낸 객체다.
+ * 부서는 tools/lib/부서정의.cjs 하나를 본다(6영문 키와 내부키 ALL). 판 id 꼴도 거기서 짓는다(손으로 적은 부서 정규식을 두지 않는다).
  * 시험: node --test tests/오리진RSI.test.js
  */
 const fs = require('node:fs');
@@ -17,9 +18,16 @@ const crypto = require('node:crypto');
 const { acquireLock, replaceFile } = require('./backup-primitives.cjs');
 const { 주소열쇠, 주소꺼내기, 게시물단위 } = require('../수집/오리진원천수집.js');
 const { 안전한공개주소 } = require('./오리진스냅샷.cjs');
+const 부서정의 = require('./부서정의.cjs');
 
 const RSI시행날 = '2026-12-04';
-const 부서들 = Object.freeze(['LAB', 'SHIFT', 'PULSE', 'PATH']);
+const { 부서들, 내부키 } = 부서정의;
+/** 판 id의 「YYMMDD-<부서>-」. 근거에 적힌 옛 장 id(LAB · 전체 등)도 사건 근거로 센다. */
+const 장아이디머리식 = new RegExp(`(?<!\\d)\\d{6}-${부서정의.부서아이디정규식({ 옛키: true }).source}-`);
+/** SYNK 2.0 개편일. ALL 25% 상한은 이 날 뒤의 작업만 센다(옛 판의 쏠림으로 새 부서 장을 막지 않게). */
+const 개편일 = '2026-12-07';
+/** 격차 줄의 기준으로 받는 부서 이름: 새 키와, 이관 전에 쓴 옛 키(자산/ACADEMY.md · PATH 약점 ① 등). */
+const 격차이름들 = (부서) => [부서, ...Object.entries({ ACADEMY: ['LAB'], LIFE: ['PATH'], ARTIST: ['PULSE'], CONTENTS: ['PULSE'], MARKETING: ['PULSE'] }).filter(([k]) => k === 부서).flatMap(([, v]) => v)];
 const 초안상태 = new Set(['설계중', '보류', '버림']);
 const 신선일수 = 30;
 const 열린요청상한 = 2;
@@ -156,6 +164,7 @@ function 검수행글(장) {
 }
 const 고객화면장 = (장) => 검수행글(장).includes('고객 화면');
 
+const 경로식 = /^\/(?:[A-Za-z0-9_%~-]+\/)+$/;
 /** 「- 측정 경로: /…/」의 경로. 없으면 null. */
 function 측정경로(장) {
   for (const v of 열쇠값(내용줄(장, '재는 값'), '측정 경로')) {
@@ -163,6 +172,304 @@ function 측정경로(장) {
     if (m) return m[1];
   }
   return null;
+}
+
+const 끝조사식 = /\/(?:에서도|에서는|으로도|으로는|부터는|까지는|에도|에는|에서|으로|까지|부터|이나|이고|이다|입니다|이에요|예요|에|로|을|를|은|는|이|가|의|와|과|도|만|나|고|다)$/;
+const 하드끝식 = /[\s"'`<>[\]{}「」『』（）‘’“”→|]/;
+const 마크다운뒤경계식 = /^(?=$|[\s"'`<>[\]{}「」『』（）‘’“”→|),.;!?]|[^\x21-\x7e])/;
+const 스킴없는싱크시작식 = /^(?:www\.)?synk[.\u3002\uFF0E\uFF61]im(?!(?:[A-Za-z0-9-]|[.\u3002\uFF0E\uFF61][A-Za-z0-9-]))/i;
+
+/**
+ * start에서 시작하는 URL 토큰의 끝 인덱스를 찾는다.
+ * - 괄호는 토큰 안에서 연 깊이(깊이)만큼만 닫는 ')'를 포함하고, 깊이 0의 ')'는 바깥 괄호로 보고 멈춘다.
+ * - ','·';'는 뒤가 끝·공백·https?://일 때만 경계로 보고, 경로 안의 쉼표(https://synk.im/korean/idioms,초급/ · https://example.org/a,초급(synk.im/…))는 한 토큰으로 소비한다.
+ * - '·'는 뒤가 https?:// 또는 독립 synk.im 도메인일 때만 경계로 보고, 경로 안의 비ASCII('https://synk.im/korean/idioms·초급/')는 자르지 않고 한 토큰으로 남긴다.
+ * - 닫는 마크다운 강조('*'/'**', '~~', 그리고 같은 줄 앞에 짝을 여는 '__'가 있을 때의 '__')만 문장 경계에서 멈추고, 일반 경로 끝의 '_'는 절대 지우지 않는다.
+ */
+function 주소끝찾기(s, start) {
+  const 줄시작 = s.lastIndexOf('\n', start - 1) + 1;
+  // 앞선 URL 내부의 * · ~ · __ 는 마크다운 여는 표식으로 세지 않는다.
+  const 앞줄 = s.slice(줄시작, start)
+    .replace(/https?:\/\/[^\s"'`<>[\]{}「」『』（）‘’“”→|)]+/gi, ' ')
+    .replace(/(?:^|[\s「『(\[,;·→])[A-Za-z0-9._-]+\/[^\s"'`<>[\]{}「」『』（）‘’“”→|)]+/g, ' ');
+  const 별둘열림 = ((앞줄.match(/\*\*/g) || []).length % 2) === 1;
+  const 별하나열림 = ((앞줄.replace(/\*\*/g, '').match(/\*/g) || []).length % 2) === 1;
+  const 물결열림 = ((앞줄.match(/~~/g) || []).length % 2) === 1;
+  const 이중밑줄열림 = ((앞줄.match(/__/g) || []).length % 2) === 1;
+  let i = start;
+  let 깊이 = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (하드끝식.test(ch)) break;
+    if (별둘열림 && ch === '*' && s[i + 1] === '*' && 마크다운뒤경계식.test(s.slice(i).replace(/^\*+/, ''))) break;
+    if (별하나열림 && ch === '*' && s[i + 1] !== '*' && 마크다운뒤경계식.test(s.slice(i + 1))) break;
+    if (물결열림 && ch === '~' && s[i + 1] === '~' && 마크다운뒤경계식.test(s.slice(i + 2))) break;
+    if (이중밑줄열림 && ch === '_' && s[i + 1] === '_' && 마크다운뒤경계식.test(s.slice(i + 2))) break;
+    if (i > start && /[^\x21-\x7e]/.test(s[i - 1]) && /^https?:\/\//i.test(s.slice(i))) break;
+    if (ch === '(') { 깊이 += 1; i += 1; continue; }
+    if (ch === ')') {
+      if (깊이 === 0) break;
+      깊이 -= 1;
+      i += 1;
+      continue;
+    }
+    if (ch === ',' || ch === ';') {
+      const 뒤 = s.slice(i + 1);
+      if (!뒤 || /^[\s]|^https?:\/\//i.test(뒤)) break;
+    }
+    if (ch === '·') {
+      const 뒤 = s.slice(i + 1);
+      if (/^https?:\/\//i.test(뒤) || 스킴없는싱크시작식.test(뒤)) break;
+    }
+    i += 1;
+  }
+  return i;
+}
+
+/** 단일 URL 문자열을 WHATWG URL 파서로 판독해 실제 synk.im(또는 www.synk.im) 호스트일 때만 정규화 객체를 돌려준다. */
+function 싱크주소판독(후보주소) {
+  const 꺼낸 = 주소꺼내기(후보주소);
+  if (!꺼낸) return null;
+  // 끝 슬래시 바로 뒤 한국어 조사(https://synk.im/studio/fit/에 → /studio/fit/)만 떼고, /studio/초급 · /lesson초급/ 같은 비ASCII 경로는 자르지 않는다.
+  const 다듬음 = 꺼낸.replace(끝조사식, '/');
+  try {
+    const p = new URL(다듬음);
+    if (!/^https?:$/.test(p.protocol)) return null;
+    if (p.username || p.password) return null;
+    if (p.hostname.toLowerCase().replace(/^www\./, '') !== 'synk.im') return null;
+    const 경로원문 = 다듬음.replace(/^https?:\/\/[^/?#]*/i, '').replace(/[?#].*$/, '');
+    const 비아스키경로 = /[^\x21-\x7e]/.test(경로원문);
+    const 경로 = p.pathname.replace(/\/index\.html$/i, '/');
+    const 루트인가 = 경로 === '/' || 경로 === '';
+    const 끝슬래시 = 경로.endsWith('/') ? 경로 : `${경로}/`;
+    return {
+      pathname: 경로,
+      정규경로: !비아스키경로 && !루트인가 && 경로식.test(끝슬래시) ? 끝슬래시 : null,
+      루트인가,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 글에서 실제 synk.im(또는 www.synk.im) 호스트를 가리키는 주소들을 왼쪽→오른쪽 단일 패스 렉서로 뽑아 정규화한다.
+ * - http(s):// · 비HTTP 스킴(ftp:// · mailto:) · 이메일(user@synk.im) · 스킴 없는 IPv4/localhost · 영문 TLD 외부 도메인(전각 점 포함)을
+ *   한 번에 소비하고 버리므로, 외부 주소 내부의 synk.im 문자열이나 구분자 뒤 오탐을 구조적으로 차단한다.
+ * - 괄호·라벨·강조(**…** · __…__)·구분자 뒤 주소는 별도 접두 화이트리스트 없이 자연스럽게 잡는다.
+ */
+function 싱크주소들(글) {
+  const s = String(글 || '');
+  const 결과 = [];
+  let i = 0;
+  while (i < s.length) {
+    const 남음 = s.slice(i);
+    if (/^https?:\/\//i.test(남음) && (i === 0 || !/[A-Za-z0-9+.]/.test(s[i - 1]))) {
+      const 끝 = 주소끝찾기(s, i);
+      const parsed = 싱크주소판독(s.slice(i, 끝));
+      if (parsed) 결과.push(parsed);
+      i = 끝;
+      continue;
+    }
+    if ((i === 0 || !/[A-Za-z0-9+.-]/.test(s[i - 1])) && /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|mailto:)/i.test(남음)) {
+      i = 주소끝찾기(s, i);
+      continue;
+    }
+    if (i === 0 || !/[A-Za-z0-9._%+-]/.test(s[i - 1])) {
+      const em = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:[.\u3002\uFF0E\uFF61][A-Za-z0-9-]+)+/.exec(남음);
+      if (em) { i += em[0].length; continue; }
+    }
+    const 이중밑줄앞 = i >= 2 && s[i - 1] === '_' && s[i - 2] === '_' && (i === 2 || !/[A-Za-z0-9._/@\u3002\uFF0E\uFF61-]/.test(s[i - 3]));
+    const 도메인앞경계 = i === 0 || 이중밑줄앞 || !/[A-Za-z0-9._/@\u3002\uFF0E\uFF61-]/.test(s[i - 1]);
+    if (도메인앞경계) {
+      // 스킴 없는 IPv6([::1]:3000/… · [::ffff:127.0.0.1]?q=…)는 콜론 2개 이상 + WHATWG URL 검증 통과 시에만 소비한다([1] 등 각주 오인 차단).
+      const ipv6 = /^\[[0-9a-fA-F:.]*:[0-9a-fA-F:.]*:[0-9a-fA-F:.]*\]/.exec(남음);
+      if (ipv6) {
+        let 유효ipv6 = false;
+        try { 유효ipv6 = Boolean(new URL(`http://${ipv6[0]}`)); } catch { /* 무시 */ }
+        if (유효ipv6) {
+          const 호스트끝 = i + ipv6[0].length;
+          const 뒤문자 = s[호스트끝] || '';
+          const 꼬리있음 = 뒤문자 === '/' || 뒤문자 === '?' || 뒤문자 === '#' || (뒤문자 === ':' && /^\d/.test(s.slice(호스트끝 + 1)));
+          if (꼬리있음) { i = 주소끝찾기(s, 호스트끝); continue; }
+        }
+      }
+      // 스킴 없는 IPv4 · localhost 외부 주소(127.0.0.1:3000/search?q=(synk.im/…) · 127.0.0.1?q=…)는 통째로 소비해 버린다.
+      const ip = /^(?:(?:\d{1,3}\.){3}\d{1,3}|localhost)(?![A-Za-z0-9.\u3002\uFF0E\uFF61-])/i.exec(남음);
+      if (ip) {
+        const 호스트끝 = i + ip[0].length;
+        const 뒤문자 = s[호스트끝] || '';
+        const 꼬리있음 = 뒤문자 === '/' || 뒤문자 === '?' || 뒤문자 === '#' || (뒤문자 === ':' && /^\d/.test(s.slice(호스트끝 + 1)));
+        if (꼬리있음) { i = 주소끝찾기(s, i); continue; }
+      }
+      // 전각 점(．。｡) 포함 도메인 전체를 한 번에 소비해 help．synk.im 이 synk.im 으로 잘못 잘리지 않게 한다.
+      const dm = /^([A-Za-z0-9-]+(?:[.\u3002\uFF0E\uFF61][A-Za-z0-9-]+)*[.\u3002\uFF0E\uFF61][A-Za-z]{2,})(?!(?:[A-Za-z0-9-]|[.\u3002\uFF0E\uFF61][A-Za-z0-9-]))/.exec(남음);
+      if (dm) {
+        const 호스트 = dm[1];
+        const 호스트끝 = i + 호스트.length;
+        const 뒤문자 = s[호스트끝] || '';
+        const 꼬리있음 = 뒤문자 === '/' || 뒤문자 === '?' || 뒤문자 === '#' || (뒤문자 === ':' && /^\d/.test(s.slice(호스트끝 + 1)));
+        const 끝 = 꼬리있음 ? 주소끝찾기(s, i) : 호스트끝;
+        const 호스트정규 = 호스트.replace(/[\u3002\uFF0E\uFF61]/g, '.').toLowerCase().replace(/^www\./, '');
+        if (호스트정규 === 'synk.im') {
+          const parsed = 싱크주소판독(`https://${s.slice(i, 끝)}`);
+          if (parsed) 결과.push(parsed);
+        }
+        i = 끝;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return 결과;
+}
+
+/** 글 안의 http(s) 주소 또는 독립 토큰 가운데 실제 synk.im 호스트 주소가 하나라도 있는가(루트 https://synk.im/ 포함, 외부 URL 경로 제외). */
+function 싱크사이트주소있음(글) {
+  return 싱크주소들(글).length > 0;
+}
+
+/**
+ * 장의 측정 경로 판독 상태(3값 분리 — 경로 없음과 꼴 오류·빈 선언을 뭉개지 않는다):
+ * - { 상태: '경로', 쪽: '/…/', 선언됨 }: 유효한 측정 경로가 읽힘
+ * - { 상태: '오류', 쪽: null, 선언됨, 사유, 원문 }: 「- 측정 경로:」 줄이 비었거나 꼴 오류·서로 다른 중복 선언, 또는 고객 화면 장에서 결과/본문 경로가 비정규·모호·상충·없음
+ * - { 상태: '없음', 쪽: null, 선언됨: false }: 측정 경로 줄도 없고 고객 화면 장도 아닌 비웹 장
+ */
+function 장경로상태(장, 결과덮어쓰기) {
+  const s = 장?.절?.get('재는 값');
+  const 원줄들 = s
+    ? 장.줄들.slice(s.시작, s.끝).map((l) => l.글).join('\n').replace(/<!--[\s\S]*?-->/g, '').split('\n')
+    : [];
+  const 선언들 = 원줄들
+    .map((l) => /^[-*]\s+측정 경로\s*[:：]\s*(.*)$/.exec(l.replace(/\*\*/g, '').trim()))
+    .filter(Boolean)
+    .map((m) => m[1].trim());
+  if (선언들.length) {
+    const 뽑힌 = 선언들.map((v) => /^`?(\/(?:[A-Za-z0-9_%~-]+\/)+)(?![^\s`,.;)])/.exec(v)?.[1] || null);
+    if (뽑힌.every(Boolean)) {
+      const 고유 = [...new Set(뽑힌)];
+      if (고유.length === 1) return { 상태: '경로', 쪽: 고유[0], 선언됨: true, 원문: 선언들.join(', ') };
+      return { 상태: '오류', 쪽: null, 선언됨: true, 사유: `「- 측정 경로:」에 서로 다른 경로가 둘 이상 적혔다(${고유.join(', ')})`, 원문: 선언들.join(', ') };
+    }
+    const 원문 = 선언들.map((v) => v || '(비어 있음)').join(', ');
+    return { 상태: '오류', 쪽: null, 선언됨: true, 사유: `「- 측정 경로:」 꼴이 맞지 않는다(${원문}) — /…/ 꼴로 적는다`, 원문 };
+  }
+  if (!고객화면장(장)) return { 상태: '없음', 쪽: null, 선언됨: false, 원문: '' };
+  const 결과 = String(결과덮어쓰기 !== undefined ? 결과덮어쓰기 : (장.머리.결과 || ''));
+  const 본문글 = ['재는 값', '만들 것', '한 문장'].flatMap((n) => 내용줄(장, n)).join('\n');
+  // 결과의 명시적 「--경로 /…/」를 본문 명령과 충돌 없을 때 우선 채택하고, 결과에 --경로가 없으면 결과 주소와 본문 --경로를 교차 대조한다.
+  const 결과명령들 = [...new Set([...결과.matchAll(/--경로\s+(\/(?:[A-Za-z0-9_%~-]+\/)+)/g)].map((m) => m[1]).filter((x) => 경로식.test(x)))];
+  const 본문명령들 = [...new Set([...본문글.matchAll(/--경로\s+(\/(?:[A-Za-z0-9_%~-]+\/)+)/g)].map((m) => m[1]).filter((x) => 경로식.test(x)))];
+  const 전체명령들 = [...new Set([...결과명령들, ...본문명령들])];
+  if (전체명령들.length > 1) return { 상태: '오류', 쪽: null, 선언됨: false, 사유: `「--경로」에 서로 다른 경로가 둘 이상 적혔다(${전체명령들.join(', ')})`, 원문: '' };
+  if (결과명령들.length === 1) return { 상태: '경로', 쪽: 결과명령들[0], 선언됨: false, 원문: '' };
+  const 결과주소들 = 싱크주소들(결과);
+  if (결과주소들.length) {
+    const 정규들 = [...new Set(결과주소들.map((x) => x.정규경로).filter(Boolean))];
+    if (!결과주소들.every((x) => Boolean(x.정규경로)) || 정규들.length !== 1) {
+      return { 상태: '오류', 쪽: null, 선언됨: false, 사유: '고객 화면 장 결과에 비정규·루트·복수 synk.im 주소가 있어 측정 경로를 확정할 수 없다', 원문: 결과 };
+    }
+    if (본문명령들.length === 1 && 본문명령들[0] !== 정규들[0]) {
+      return { 상태: '오류', 쪽: null, 선언됨: false, 사유: `「--경로」(${본문명령들[0]})와 결과 주소(${정규들[0]})가 서로 다르다`, 원문: 결과 };
+    }
+    return { 상태: '경로', 쪽: 정규들[0], 선언됨: false, 원문: '' };
+  }
+  if (본문명령들.length === 1) return { 상태: '경로', 쪽: 본문명령들[0], 선언됨: false, 원문: '' };
+  const 본문주소들 = 싱크주소들(본문글);
+  const 본문정규들 = [...new Set(본문주소들.map((x) => x.정규경로).filter(Boolean))];
+  if (본문주소들.length && 본문주소들.every((x) => Boolean(x.정규경로)) && 본문정규들.length === 1) {
+    return { 상태: '경로', 쪽: 본문정규들[0], 선언됨: false, 원문: '' };
+  }
+  return { 상태: '오류', 쪽: null, 선언됨: false, 사유: '고객 화면 장인데 측정 경로를 찾지 못했다(「- 측정 경로: /…/」 또는 결과의 synk.im/…/ 주소가 필요하다)', 원문: '' };
+}
+
+/**
+ * 장의 전체 기록(장.전체기록)을 문서에 적힌 인과 순서대로 한 번 훑어, 미확정 반영 줄에 대한 공식 「경로확정」 적기 표
+ * (Map: 장.기록 인덱스 → { 상태: '경로'|'없음', 쪽 })를 만든다.
+ * - 각 적기 줄은 문서상 자기보다 앞선 반영 줄과 그 시점까지 기록된 불변 확정(반영 줄 또는 직후 이탈 줄의 「경로 「/.../」」·「없음」)만 본다.
+ *   그래서 같은 분(HH:MM) 재반영에서도 앞 적기가 뒤 반영에 번지지 않고, 모호해서 거부된 적기가 나중 이탈 스냅샷으로 되살아나지 않는다.
+ * - 본문의 가변 경로 유무를 보지 않으므로, 미확정 장에 본문 경로를 추가한 뒤 #N 확정하거나, 비웹 확정한 옛 장에 본문 경로가 사후 추가돼도 흔들리지 않는다.
+ * - 허용 꼴(줄 전체 일치): 「경로확정 「#N <값>」」 · 「경로확정 「YYYY-MM-DD [HH:MM] <값>」」 · 「경로확정 「<값>」」(<값>은 /…/ 또는 없음).
+ * - 날짜 · 생략 꼴은 그 시점에 미확정인 후보 반영 줄이 정확히 1개일 때만 적용한다(2개 이상 모호하면 닫힌 실패).
+ */
+function 경로확정표(장) {
+  const 결과 = new Map();
+  if (!장) return 결과;
+  const 줄들 = Array.isArray(장.전체기록) && 장.전체기록.length
+    ? 장.전체기록
+    : [...(Array.isArray(장.기록) ? 장.기록 : []), ...(Array.isArray(장.적은기록) ? 장.적은기록 : [])];
+  const 풀기 = (v) => (v === '없음' ? { 상태: '없음', 쪽: null }
+    : v === '미확정' ? { 상태: '미확정', 쪽: null }
+      : v && 경로식.test(v) ? { 상태: '경로', 쪽: v } : null);
+  const 반영목록 = [];
+  let 상태인덱스 = 0;
+  let 순번 = 0;
+  let 직전반영 = null;
+  let 직전이탈봄 = false;
+  for (const r of 줄들) {
+    if (!r) continue;
+    const 상태줄인가 = r.종류 === '상태' || (r.종류 === undefined && typeof r.상태 === 'string');
+    if (상태줄인가) {
+      const idx = 상태인덱스;
+      상태인덱스 += 1;
+      if (r.상태 === '반영됨') {
+        순번 += 1;
+        const 덧 = 풀기(r.덧말?.경로);
+        직전반영 = { idx, 순번, e: r, 확정됨: Boolean(덧 && (덧.상태 === '경로' || 덧.상태 === '없음')) };
+        직전이탈봄 = false;
+        반영목록.push(직전반영);
+      } else if (직전반영 && !직전이탈봄) {
+        직전이탈봄 = true;
+        if (!직전반영.확정됨) {
+          const 덧 = 풀기(r.덧말?.경로);
+          if (덧 && (덧.상태 === '경로' || 덧.상태 === '없음')) 직전반영.확정됨 = true;
+        }
+      }
+      continue;
+    }
+    const m = /^경로확정 「(?:(?:#([1-9]\d*)|(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?) )?([^」]+)」$/.exec(String(r.글 || '').trim());
+    if (!m) continue;
+    const [, 번호글, 지정날, 지정시각, 값] = m;
+    const p = 값 === '없음' ? { 상태: '없음', 쪽: null } : 경로식.test(값) ? { 상태: '경로', 쪽: 값 } : null;
+    if (!p) continue;
+    const 후보 = 반영목록.filter((item) => {
+      if (item.확정됨) return false;
+      if (Number.isFinite(r.ms) && Number.isFinite(item.e.ms) && r.ms < item.e.ms) return false;
+      if (번호글) return item.순번 === Number(번호글);
+      if (지정날) {
+        if (날ms(지정날) === null || 지정날 !== item.e.날) return false;
+        if (지정시각 && 지정시각 !== item.e.시각) return false;
+        return true;
+      }
+      return true;
+    });
+    if (후보.length === 1) 결과.set(후보[0].idx, p);
+  }
+  return 결과;
+}
+
+/** 장의 기록에서 idx번째 「반영됨」 줄 자체 또는 직후 상태 이탈 줄의 불변 「경로」 덧말을 푼다. 없으면 null. */
+function 반영줄덧말경로(장, idx) {
+  const 기록 = Array.isArray(장?.기록) ? 장.기록 : [];
+  const e = 기록[idx];
+  if (!e || e.상태 !== '반영됨') return null;
+  const 풀기 = (v) => (v === '없음' ? { 상태: '없음', 쪽: null }
+    : v === '미확정' ? { 상태: '미확정', 쪽: null }
+      : v && 경로식.test(v) ? { 상태: '경로', 쪽: v } : null);
+  const 직접 = 풀기(e.덧말?.경로);
+  if (직접) return 직접;
+  for (let j = idx + 1; j < 기록.length; j += 1) {
+    const 다음 = 기록[j];
+    if (!다음?.상태) continue;
+    if (다음.상태 === '반영됨') break;
+    return 풀기(다음.덧말?.경로);
+  }
+  return null;
+}
+
+/** 장의 측정 경로: 「- 측정 경로:」 → 「--경로 /…/」 → synk.im/…/ . 뒤의 둘은 고객 화면인 옛 장만 본다(내부 도구 장이 화면 주소를 말하기만 해도 겹치지 않게). */
+function 장경로(장, 결과덮어쓰기) {
+  return 장경로상태(장, 결과덮어쓰기).쪽;
 }
 
 /** 근거 줄의 확인일들: 「확인일: YYYY-MM-DD」 「(YYYY-MM-DD 확인)」. */
@@ -173,7 +480,8 @@ function 근거판정(장, 함들, 지금날, 색인) {
   const 줄들 = 근거줄들(장);
   const 걸림 = [];
   const 내함 = 함들[부서] || 수집함풀기('');
-  const 나쁨 = (o) => o.유호님결정 === '안 씀' || o.근거상태 === '실패';
+  // 동결 하드웨어 줄(부서정의.줄동결, 검수 r4 P1-6)은 「써 볼 것」이어도 유효 근거가 아니다 — 동결 카드를 인용해 기획됨 근거 관문을 지나지 못한다.
+  const 나쁨 = (o) => o.유호님결정 === '안 씀' || o.근거상태 === '실패' || 부서정의.줄동결(o);
   const 모든주소줄 = (k) => (k ? 부서들.flatMap((d) => 함들[d].주소.get(k) || []) : []);
   const 주소막힘 = (u) => 모든주소줄(주소열쇠(u)).find((o) => 나쁨(o) && (typeof o.수집카드 !== 'string' || 게시물단위(u)));
   const 모든카드줄 = (id) => 부서들.flatMap((d) => 함들[d].카드.get(id) || []);
@@ -181,7 +489,8 @@ function 근거판정(장, 함들, 지금날, 색인) {
   // 1. 안 쓰기로 했거나 거짓으로 확인된 근거는 부서와 상관없이 막는다. 카드는 id로, 주소는 게시물 단위로만 본다
   //    (수집 카드 줄의 출처가 회사 홈페이지면 그 회사의 다른 기능까지 막지 않는다).
   if (색인.깨짐) 걸림.push({ 사유키: 'reject-index-broken', 글: '수집함의 기각색인.json을 읽지 못해 버린 근거를 가릴 수 없다. 파일을 고친 뒤 다시 본다' });
-  const 막음 = (무엇, 안씀) => 걸림.push({ 사유키: 'evidence-rejected', 글: `「근거」의 ${무엇}은 수집함에서 ${안씀 ? '유호님이 「안 씀」으로 정하신 것' : '근거 확인에 실패한 것'}이다. 다른 근거로 바꾼다` });
+  const 막음 = (무엇, 안씀) => 걸림.push({ 사유키: 'evidence-rejected', 글: `「근거」의 ${무엇}은 수집함에서 ${안씀 === '동결' ? '장기 하드웨어로 동결(frozen_drop)된 것' : 안씀 ? '유호님이 「안 씀」으로 정하신 것' : '근거 확인에 실패한 것'}이다. 다른 근거로 바꾼다` });
+  const 막은까닭 = (o) => (o.유호님결정 === '안 씀' ? true : 부서정의.줄동결(o) ? '동결' : false);
   for (const l of 줄들) {
     const 고른주소 = new Set(); // 이 줄에 적은 「써 볼 것」 카드의 주소: 카드의 결정이 주소의 「안 씀」보다 앞선다
     for (const id of 카드표시들(l)) {
@@ -189,7 +498,7 @@ function 근거판정(장, 함들, 지금날, 색인) {
       if (색인.ids.has(id)) { 막음(`수집카드:${id}`, true); continue; }
       const 행들 = 모든카드줄(id);
       const 나쁜 = 행들.find(나쁨);
-      if (나쁜) { 막음(`수집카드:${id}`, 나쁜.유호님결정 === '안 씀'); continue; }
+      if (나쁜) { 막음(`수집카드:${id}`, 막은까닭(나쁜)); continue; }
       const 고름 = 행들.some((o) => o.유호님결정 === '써 볼 것');
       if (고름) { for (const o of 행들) 고른주소.add(주소열쇠(주소꺼내기(o.출처))); continue; }
       const 주소행 = 행들.map((o) => 주소꺼내기(o.출처)).filter(Boolean);
@@ -199,23 +508,23 @@ function 근거판정(장, 함들, 지금날, 색인) {
       const k = 주소열쇠(u);
       if (고른주소.has(k)) continue;
       const 나쁜 = 주소막힘(u);
-      if (나쁜) 막음(u, 나쁜.유호님결정 === '안 씀');
+      if (나쁜) 막음(u, 막은까닭(나쁜));
       else if (k && 색인.urls.has(주소해시(u))) 막음(u, true);
     }
   }
 
-  if (부서 === '전체') {
+  if (부서 === 내부키) {
     const 글 = 줄들.join('\n');
     const 주소뺀 = 글.replace(/https?:\/\/\S+/gi, ' ');
     const 경로있음 = 저장소경로식.test(주소뺀);
     // 경로 이름에 든 장 id · 커밋 · 숫자는 사건 근거로 세지 않는다.
     const 경로뺀 = 주소뺀.replace(new RegExp(저장소경로식.source, 'g'), ' ');
-    const 사건있음 = /https?:\/\/\S/.test(글) || /(?<!\d)\d{6}-(?:LAB|SHIFT|PULSE|PATH|전체)-/.test(경로뺀)
+    const 사건있음 = /https?:\/\/\S/.test(글) || 장아이디머리식.test(경로뺀)
       || [...경로뺀.matchAll(/(?<![0-9a-zA-Z])[0-9a-f]{7,40}(?![0-9a-zA-Z])/g)].some((m) => /\d/.test(m[0]) && /[a-f]/.test(m[0]))
       || 측정식.test(날짜지움(경로뺀));
     if (!경로있음 || !사건있음) {
       const 없음 = [!경로있음 && '저장소 경로', !사건있음 && '사건 근거'].filter(Boolean).join(', ');
-      걸림.push({ 사유키: 'internal-evidence-missing', 글: `부서 전체인 장의 「근거」에는 저장소 경로(tools/ · docs/ 등)와 사건 근거(커밋, 회고나 장 id, 단위가 붙은 측정값, 주소)가 하나씩 있어야 한다(없는 것: ${없음})` });
+      걸림.push({ 사유키: 'internal-evidence-missing', 글: `부서 ALL(전체)인 장의 「근거」에는 저장소 경로(tools/ · docs/ 등)와 사건 근거(커밋, 회고나 장 id, 단위가 붙은 측정값, 주소)가 하나씩 있어야 한다(없는 것: ${없음})` });
     }
     return 걸림;
   }
@@ -255,9 +564,10 @@ function 근거판정(장, 함들, 지금날, 색인) {
 /** 격차 줄의 값 하나가 구체적인가(기준을 가리키고, 설명이 있다). */
 function 격차맞나(값, 부서) {
   const s = 바깥주소지움(값);
+  const 이름 = 격차이름들(부서).join('|');
   const 기준들 = [
-    new RegExp(`${부서}\\s*약점\\s*[①②③123]`),
-    new RegExp(`자산/${부서}\\.md`),
+    new RegExp(`(?:${이름})\\s*약점\\s*[①②③123]`),
+    new RegExp(`자산/(?:${이름})\\.md`),
     /(?<![\w.-])(?:\.\.?\/)*(?:experiences|tools|desktop|docs)\/[^\s`)\]」]+/,
     /(?<![\w.:/~-])\/(?:[a-z0-9][a-z0-9_-]*\/)+/i,
   ];
@@ -309,9 +619,9 @@ function RSI관문판정(장, 옵션 = {}) {
 
   const 부서 = 장.머리.부서;
   const 고객화면 = 고객화면장(장);
-  if (부서 === '전체' && 고객화면) 더('dept-customer-screen', '검수 행에 고객 화면이 든 장은 부서를 전체로 올리지 못한다. 담당 부서의 장으로 올린다');
+  if (부서 === 내부키 && 고객화면) 더('dept-customer-screen', '검수 행에 고객 화면이 든 장은 부서를 ALL(전체)로 올리지 못한다. 담당 부서의 장으로 올린다');
   for (const x of 근거판정(장, 수집함들(옵션), 한국날(시계(옵션)), 기각색인(옵션))) 더(x.사유키, x.글);
-  if (부서 !== '전체') {
+  if (부서 !== 내부키) {
     const 값들 = ['근거', '참고할 최고 사례', '만들 것'].flatMap((n) => 열쇠값(내용줄(장, n), '(?:벤치마크 대비 |우리 )?격차'));
     if (!값들.some((v) => 격차맞나(v, 부서))) 더('gap-missing', `「- 격차: …」 줄에 기준(「${부서} 약점 ①②③」, 자산/${부서}.md, 저장소 경로, 웹 경로 가운데 하나)과 구체 설명을 함께 적는다`);
   }
@@ -534,7 +844,7 @@ function 줄넣기(글, 부서, 새줄) {
  */
 function 요청발행({ 장, 걸림들, 요청파일, 큐파일, 지금ms, 실행 = false, 기다림ms = 5000, 판폴더, 수집함폴더, 장풀기, 원격장 = false, 장상태, 수집함글 } = {}) {
   const 부서 = 장.머리.부서;
-  if (부서 === '전체') return { 건너뜀: true, 까닭: '부서 전체 카드는 외부 수집 요청 대상이 아니다' };
+  if (부서 === 내부키) return { 건너뜀: true, 까닭: '부서 ALL(전체) 카드는 외부 수집 요청 대상이 아니다' };
   if (!부서들.includes(부서)) return { 건너뜀: true, 까닭: `모르는 부서: ${부서 || '비어 있음'}` };
   const 사유들 = [...new Set((걸림들 || []).map((x) => x.사유키))];
   const 고칠것 = 사유들.filter((k) => !질문꼴[k]);
@@ -607,37 +917,93 @@ function 공용요청막음({ 판폴더, 기본판폴더, 요청, 큐 }) {
 
 /**
  * 새 장 목록(이미 차례 순)을 최근 작업의 쏠림에 맞춰 다시 줄 세운다 → { 목록, 배분 }.
- * 「전체」를 하나 더 집으면 최근 작업의 1/3을 넘을 때만 부서 장을 앞세운다. 차례 1인 「전체」 장은 맨 앞의 하나만 제 자리를 지킨다.
+ * ALL 25% 강제 상한(2026-12-07 Astra #2): 개편일(옵션.개편일, 기본 2026-12-07) 뒤 최근 14일에 집히거나 반영된 장과 지금 도는 장(만드는중 · 검수중),
+ * 지금 살아 있는 공유 선점(옵션.선점들, tools/lib/오리진선점.cjs)을 표본으로 세어, ALL을 하나 더 집으면 25%를 넘을 때
+ * (4 × (최근ALL수 + 1) > 최근총수 + 1) 부서 장을 앞세우고 배분에 allQuotaExceeded: true를 적는다.
+ * 차례 1인 긴급 선행 ALL 장은 맨 앞의 하나만 제 자리를 지킨다. 옵션.강제상한이 true이면 부서 장이 있을 때 나머지 ALL 장은 목록에서 뺀다.
  */
 function 슬롯배분정렬(새목록, 전체장들, 옵션 = {}) {
   const 지금 = 시계(옵션), 일수 = 옵션.기간일수 || 14;
-  const 부서별최근수 = Object.fromEntries([...부서들, '전체'].map((d) => [d, 0]));
+  // 시험 실행 안(NODE_TEST_CONTEXT)에서만 SYNK_ORIGIN_REFORM_DATE로 개편일을 바꿀 수 있다(옛 날짜의 시험 판으로 상한을 재게).
+  const 고른개편일 = 옵션.개편일 || (process.env.NODE_TEST_CONTEXT && process.env.SYNK_ORIGIN_REFORM_DATE) || 개편일;
+  const 개편ms = (날ms(고른개편일) ?? 9 * 3600000) - 9 * 3600000; // 한국 시각 그날 0시
+  const 시작 = Math.max(지금 - 일수 * 하루ms, 개편ms);
+  const 부서별최근수 = Object.fromEntries([...부서들, 내부키].map((d) => [d, 0]));
   let 최근총수 = 0;
   const 본 = new Set();
-  for (const 장 of 전체장들) {
-    if (본.has(장.id)) continue;
-    const 최근 = 장.머리.상태 === '만드는중' || 장.머리.상태 === '검수중'
-      || 장.기록.some((e) => (e.상태 === '만드는중' || e.상태 === '반영됨') && e.ms <= 지금 && e.ms >= 지금 - 일수 * 하루ms);
-    if (!최근) continue;
-    본.add(장.id);
+  const 세기 = (id, 부서) => {
+    if (본.has(id)) return;
+    본.add(id);
     최근총수 += 1;
-    if (Object.hasOwn(부서별최근수, 장.머리.부서)) 부서별최근수[장.머리.부서] += 1;
+    if (Object.hasOwn(부서별최근수, 부서)) 부서별최근수[부서] += 1;
+  };
+  for (const 장 of 전체장들) {
+    // 지금 도는 장(만드는중 · 검수중)은 언제 집혔든 지금의 일이다. 지난 일(집음 · 반영)은 개편일 뒤 최근 14일 것만 센다.
+    const 도는 = 장.머리.상태 === '만드는중' || 장.머리.상태 === '검수중';
+    const 최근 = 도는 || 장.기록.some((e) => (e.상태 === '만드는중' || e.상태 === '반영됨') && e.ms <= 지금 && e.ms >= 시작);
+    if (최근) 세기(장.id, 장.머리.부서);
   }
-  const 최근전체수 = 부서별최근수.전체;
-  const 낸다 = (목록, 적용됨, 사유, 순서바뀜 = false) => ({ 목록, 배분: { 적용됨, 사유, 순서바뀜, 최근전체수, 최근총수, 부서별최근수 } });
-  const 전체인가 = (x) => x.장.머리.부서 === '전체';
+  // 살아 있는 선점: 다른 워크트리가 막 집어 아직 판에 적히지 않은 장도 센다.
+  const 장부서 = new Map(전체장들.map((장) => [장.id, 장.머리.부서]));
+  for (const x of 옵션.선점들 || []) {
+    const id = x?.card_id ?? x?.cardId;
+    if (typeof id !== 'string') continue;
+    세기(id, 장부서.get(id) ?? 부서정의.부서아이디정규식().exec(id)?.[1] ?? null);
+  }
+  // 앞선 선택(이어받기 장 등 이 목록보다 앞에 붙는 장)도 표본에 넣는다(이미 도는 장으로 셌으면 본 집합이 거른다 — 검수 Astra P1).
+  for (const x of 옵션.앞선선택 || []) {
+    const 장 = x?.장 || x;
+    if (장?.id) 세기(장.id, 장.머리?.부서 ?? null);
+  }
+  const 최근전체수 = 부서별최근수[내부키];
+  const allQuotaExceeded = 4 * (최근전체수 + 1) > 최근총수 + 1;
+  const 낸다 = (목록, 적용됨, 사유, 순서바뀜 = false, 뺀ALL = []) => ({
+    목록, 배분: { 적용됨, 사유, 순서바뀜, 최근전체수, 최근ALL수: 최근전체수, 최근총수, 부서별최근수, 상한비율: 0.25, allQuotaExceeded, 뺀ALL },
+  });
+  const 전체인가 = (x) => x.장.머리.부서 === 내부키;
   const 부서인가 = (x) => 부서들.includes(x.장.머리.부서);
-  if (!새목록.some(전체인가) || !새목록.some(부서인가)) return 낸다(새목록, false, '전체 장과 부서 장이 함께 있지 않다');
-  if (최근총수 === 0) return 낸다(새목록, false, '최근 작업이 없다');
-  if (!(3 * (최근전체수 + 1) > 최근총수 + 1)) return 낸다(새목록, false, '전체 장이 최근 작업의 1/3 안이다');
   const 예외장 = 새목록.find((x) => 전체인가(x) && Number(x.장.머리.차례) === 1);
   const 예외 = (x) => x === 예외장;
-  const 나머지 = 새목록.map((x, i) => ({ x, i })).filter(({ x }) => !예외(x));
-  나머지.sort((a, b) => Number(!부서인가(a.x)) - Number(!부서인가(b.x))
-    || (부서인가(a.x) ? 부서별최근수[a.x.장.머리.부서] - 부서별최근수[b.x.장.머리.부서] : 0) || a.i - b.i);
-  const 차례대로 = 나머지.map(({ x }) => x);
-  const 목록 = 새목록.map((x) => (예외(x) ? x : 차례대로.shift()));
-  return 낸다(목록, true, `최근 ${일수}일 작업 ${최근총수}장 가운데 전체가 ${최근전체수}장이라 부서 장을 먼저 낸다`, 목록.some((x, i) => x !== 새목록[i]));
+  // 강제 상한(검수 Astra P1): 정렬된 후보를 차례로 훑으며 누적 ALL · 누적 총수를 갱신하고, 긴급 예외(차례 1인 ALL 하나)가 아닌 ALL 장은
+  // 그 장을 더해도 25% 안(4 × (누적ALL + 1) ≤ 누적총 + 1)일 때만 남긴다. 한 번에 여러 장을 집어도 접두 전체가 25%를 넘지 않는다.
+  // 예: 최근 부서 3 · ALL 0에서 비긴급 ALL 2장 → 첫째(1/4 = 25%)는 남기고 둘째(2/5 = 40%)는 뺀다.
+  const 누적상한 = (목록) => {
+    let 누적ALL = 최근전체수, 누적총 = 최근총수;
+    const 남김 = [], 뺀ALL = [];
+    for (const x of 목록) {
+      if (!전체인가(x)) { 남김.push(x); 누적총 += 1; continue; }
+      if (예외(x) || 4 * (누적ALL + 1) <= 누적총 + 1) { 남김.push(x); 누적ALL += 1; 누적총 += 1; continue; }
+      뺀ALL.push(x.장.id);
+    }
+    return { 남김, 뺀ALL };
+  };
+  const 강제 = 옵션.강제상한 === true;
+  // ALL 장과 부서 장이 함께 있고 상한을 넘으면 부서 장을 앞세운다(차례 1인 긴급 선행 ALL 장은 제 자리를 지킨다).
+  let 목록 = 새목록;
+  let 적용됨 = false;
+  let 사유;
+  if (!새목록.some(전체인가) || !새목록.some(부서인가)) 사유 = 'ALL 장과 부서 장이 함께 있지 않다';
+  else if (!allQuotaExceeded) 사유 = `ALL 장이 개편 뒤 최근 작업의 25% 안이다(ALL ${최근전체수} / ${최근총수})`;
+  else {
+    const 나머지 = 새목록.map((x, i) => ({ x, i })).filter(({ x }) => !예외(x));
+    나머지.sort((a, b) => Number(!부서인가(a.x)) - Number(!부서인가(b.x))
+      || (부서인가(a.x) ? 부서별최근수[a.x.장.머리.부서] - 부서별최근수[b.x.장.머리.부서] : 0) || a.i - b.i);
+    const 차례대로 = 나머지.map(({ x }) => x);
+    목록 = 새목록.map((x) => (예외(x) ? x : 차례대로.shift()));
+    적용됨 = true;
+    사유 = `개편 뒤 최근 ${일수}일 작업 ${최근총수}장 가운데 ALL이 ${최근전체수}장이라 하나 더 집으면 25%를 넘는다. 부서 장을 먼저 낸다`;
+  }
+  let 뺀ALL = [];
+  if (강제 && 목록.some(전체인가)) {
+    const r = 누적상한(목록);
+    뺀ALL = r.뺀ALL;
+    목록 = r.남김;
+    if (뺀ALL.length) {
+      적용됨 = true;
+      사유 = `개편 뒤 최근 ${일수}일 작업 ${최근총수}장 가운데 ALL이 ${최근전체수}장이다. 이번에 함께 집는 장까지 누적해 25%를 넘는 ALL ${뺀ALL.length}장을 뺐다(강제 상한)`;
+    }
+  }
+  return 낸다(목록, 적용됨, 사유, 목록.length !== 새목록.length || 목록.some((x, i) => x !== 새목록[i]), 뺀ALL);
 }
 
 /* ── 4단계: 사전 채점 ──────────────────────────────────────── */
@@ -659,6 +1025,7 @@ function 판훑기(폴더) {
   return { 주소들, 카드들, 부서건수 };
 }
 
+// SHIFT 출처의 가중치는 여기서 따로 올리거나 내리지 않는다. docs/오리진/SHIFT_수집판정_설계.md 5절의 베이지안 고속 RSI가 전담한다(이중 조정 금지).
 function 채점(c, 부서건수, 자산말) {
   const 근거 = (c.근거상태 === '확인됨' ? 20 : 8) + (c.유호님결정 === '써 볼 것' ? 10 : 0);
   const 겹침 = 낱말들(c.본문).filter((w) => 자산말.has(w)).length;
@@ -691,11 +1058,13 @@ function 후보사전채점(옵션 = {}) {
   const 판값 = 판훑기(path.resolve(옵션.판 || 오리진('판')));
   const 자산말 = Object.fromEntries(부서들.map((d) => [d, new Set(낱말들(읽기(path.join(자산, `${d}.md`)) || ''))]));
   const 고른부서 = 옵션.부서 ? [옵션.부서] : 부서들;
-  const 제외 = { '안 씀': 0, '근거 실패': 0, '판에 인용됨': 0, '주소 없음': 0, '같은 주소': 0 };
+  const 제외 = { '안 씀': 0, '근거 실패': 0, '판에 인용됨': 0, '주소 없음': 0, '같은 주소': 0, '동결': 0 };
 
   const 원줄 = [];
   for (const x of 정상.at(-1)?.v.items || []) {
     if (!부서들.includes(x.dept)) continue;
+    // 0번 동결(frozen_drop): 장기 하드웨어 항목은 후보에 넣지 않는다(옛 스냅샷이나 손으로 넣은 스냅샷에 남아 있어도).
+    if (부서정의.항목동결(x)) { 제외['동결'] += 1; continue; } // 분해표(teardown)의 중첩 글까지 본다(검수 r3 P1-6)
     const t = x.teardown, 값 = (k) => t[k].map((y) => y.값).join(' / ');
     원줄.push({
       부서: x.dept, 제목: 깨끗이(x.title, 120), 주소들: [x.officialUrl, x.url].filter(Boolean), 결정주소들: [x.url].filter(Boolean), 수집카드: x.id, 결정: x.유호님결정, 근거상태: x.근거상태, 통과: x.screenStatus === 'pass',
@@ -705,6 +1074,7 @@ function 후보사전채점(옵션 = {}) {
   }
   for (const d of 부서들) {
     for (const o of 수집함읽기(수집함, d).줄들) {
+      if (부서정의.줄동결(o)) { 제외['동결'] += 1; continue; } // 분해표.핵심흐름 · 한계주의 …까지 본다(오리진수집연계와 같은 판정)
       const t = o.분해표 && typeof o.분해표 === 'object' ? o.분해표 : null;
       const u = 주소꺼내기(o.출처);
       원줄.push({
@@ -760,6 +1130,6 @@ function 후보사전채점(옵션 = {}) {
 }
 
 module.exports = {
-  RSI시행날, 부서들, RSI오류, 등록도메인, 주소열쇠, 글주소들, 수집함읽기, 수집함풀기, 기각색인풀기, 시행대상, RSI관문판정, 내용줄, 열쇠값, 측정경로, 고객화면장,
+  RSI시행날, 부서들, 내부키, 개편일, RSI오류, 등록도메인, 주소열쇠, 글주소들, 수집함읽기, 수집함풀기, 기각색인풀기, 시행대상, RSI관문판정, 내용줄, 열쇠값, 경로식, 측정경로, 싱크주소들, 장경로상태, 장경로, 싱크사이트주소있음, 반영줄덧말경로, 경로확정표, 고객화면장,
   요청발행, 요청줄닫기, 닫힌줄맞춤, 요청마감, 장상태읽기, 끝난장요청들, 공용요청막음, 요청경로검사, 수동마감찾기, 정규경로, 잠금차례, 슬롯배분정렬, 후보사전채점, 한국날, 날ms, 잠그고, 원자쓰기, 읽기,
 };

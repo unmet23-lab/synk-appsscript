@@ -1,0 +1,125 @@
+[
+  {
+    "id": "C01",
+    "file": "C01.mp4",
+    "frames": 113,
+    "videoFrames": 113,
+    "member": "KARIN",
+    "role": "RIVET LEADER",
+    "lines": [
+      "안녕하세요, 걸그룹 리벳입니다",
+      "우리만의 무대를 지금 보여 드릴게요"
+    ],
+    "beats": [
+      {
+        "startSec": 0.1,
+        "endSec": 2.48,
+        "text": "안녕하세요, 걸그룹 리벳입니다",
+        "highlight": "걸그룹 리벳"
+      },
+      {
+        "startSec": 2.52,
+        "endSec": 4.58,
+        "text": "우리만의 무대를 지금 보여 드릴게요",
+        "highlight": "우리만의 무대"
+      }
+    ],
+    "accent": "#E2E8F0",
+    "sfx": "amp_hit.wav"
+  },
+  {
+    "id": "C02",
+    "file": "C02.mp4",
+    "frames": 120,
+    "videoFrames": 120,
+    "member": "REA",
+    "role": "VOCAL DIVA",
+    "lines": [
+      "뻔한 노래는 재미없잖아요",
+      "진짜 강렬한 록 사운드를 들려 드릴게요"
+    ],
+    "beats": [
+      {
+        "startSec": 0.06,
+        "endSec": 2.2,
+        "text": "뻔한 노래는 재미없잖아요"
+      },
+      {
+        "startSec": 2.24,
+        "endSec": 4.9,
+        "text": "진짜 강렬한 록 사운드를 들려 드릴게요",
+        "highlight": "록 사운드"
+      }
+    ],
+    "accent": "#F59E0B",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C03",
+    "file": "C03.mp4",
+    "frames": 94,
+    "videoFrames": 94,
+    "member": "RUI",
+    "role": "RAPPER",
+    "lines": [
+      "망설이지 않고 우리 속도대로",
+      "무대를 꽉 채울 거예요"
+    ],
+    "beats": [
+      {
+        "startSec": 0.06,
+        "endSec": 1.4,
+        "text": "망설이지 않고 우리 속도대로",
+        "highlight": "우리 속도대로"
+      },
+      {
+        "startSec": 1.44,
+        "endSec": 3.8,
+        "text": "무대를 꽉 채울 거예요"
+      }
+    ],
+    "accent": "#60A5FA",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C04",
+    "file": "C04.mp4",
+    "frames": 73,
+    "videoFrames": 73,
+    "member": "BONI",
+    "role": "MAKNAE",
+    "lines": [
+      "재미있는 건 전부",
+      "우리가 먼저 해 볼 거예요!"
+    ],
+    "beats": [
+      {
+        "startSec": 0.08,
+        "endSec": 1.28,
+        "text": "재미있는 건 전부"
+      },
+      {
+        "startSec": 1.32,
+        "endSec": 2.82,
+        "text": "우리가 먼저 해 볼 거예요!"
+      }
+    ],
+    "accent": "#FB923C",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C05",
+    "file": "C05.mp4",
+    "frames": 79,
+    "videoFrames": 79,
+    "member": "RIVET",
+    "role": "PULSE",
+    "lines": [
+      "지금부터",
+      "리벳의 무대가 시작됩니다"
+    ],
+    "beats": [],
+    "accent": "#F8FAFC",
+    "sfx": ""
+  }
+]

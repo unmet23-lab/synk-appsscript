@@ -1,4 +1,5 @@
-import {esc} from './api.mjs';
+import {esc,safeUrl} from './api.mjs';
+import {KAKAO_STAGES,ADDON_META,ADDON_STATUS_LABEL,recommendedKakaoStage,renderKakaoMessage,applySalesUploadToDraft,isSameFilmIdentity} from './staff-helpers.mjs';
 
 // 내부 확인 화면: 손님 답을 담당자가 보는 자리. 직원 화면에서만 불러온다(손님이 받는 묶음 · 오프라인 목록에 넣지 않는다).
 // 자동 점검 → 1차 확인(도구가 올린 메모) → 사람이 묻기 · 모델 제안 · 확인 끝 · 판 보내기를 고른다.
@@ -16,11 +17,11 @@ function mailMoment(item){
   if(item.state==='unknown')return '보냈는지 확인 못 함 · 직접 연락해 주세요';
   return '보낼 차례';
 }
-function mailBlock(m,photo=false){
+/* 후속 안내(GD8): 손님이 동의한 3일 · 14일 후속 안내만 끄는 단추 — 진행 · 납품 메일은 그대로 간다. marketing: 'on' · 'off' · ''(동의 안 함). */ function mailBlock(m,photo=false,marketing=''){
   if(!m)return '';
   const head={not_connected:'연결 전',broken:'연결 끊김 · 관리자 설정에서 다시 연결',off:'꺼 둠',stopped:'비상 정지',on:m.recipient==='mail_off'?'이 의뢰는 껐어요':m.recipient==='no_email'?'주소 없음 · 휴대폰으로 직접 연락':m.override?'담당자가 고친 주소로 보내요':'의뢰서 주소로 보내요'}[m.connection]||'';
   const moments=Object.entries(m.moments||{}).map(([key,item])=>`<li>${esc(photo&&MAIL_MOMENT_PHOTO[key]||MAIL_MOMENT[key]||key)} · ${esc(mailMoment(item))}</li>`).join('');
-  return `<div class="desk-mail"><p class="desk-mail-head">메일 알림 · ${esc(head)}${m.customerChanged&&m.connection==='on'&&m.recipient==='set'?' · 손님이 의뢰서 주소를 고쳐서 그 주소로 보내요':''}</p>${moments?`<ul class="desk-mail-list">${moments}</ul>`:''}
+  return `<div class="desk-mail"><p class="desk-mail-head">메일 알림 · ${esc(head)}${m.customerChanged&&m.connection==='on'&&m.recipient==='set'?' · 손님이 의뢰서 주소를 고쳐서 그 주소로 보내요':''}</p>${moments?`<ul class="desk-mail-list">${moments}</ul>`:''}${marketing==='on'?`<p class="desk-mail-marketing">후속 안내 동의함 ${line('후속 안내만 끄기','desk-marketing-off')}</p>`:marketing==='off'?'<p class="desk-mail-marketing">후속 안내 꺼짐</p>':''}
     <details class="desk-mail-edit"><summary>주소 고치기 · 메일 끄기</summary><form data-form="desk-contact"><label><span>알림 메일 주소</span><input type="email" name="email" value="${esc(m.email||'')}" maxlength="254" autocomplete="off"></label><label class="desk-mail-off"><input type="checkbox" name="mailOff" ${m.mailOff?'checked':''}> 이 의뢰는 메일 끄기</label><button type="submit" class="btn-line">저장</button></form></details></div>`;
 }
 // 영어 프로젝트(다국어 판 2): 손님에게 보이는 직원 글의 영어. 보내는 창마다 영어 칸이 있고, 여기서는 이미 보인 글(장면 · 일지 답 · 프로젝트 머리 · 보낸 파일 이름 등)의 영어를 넣거나 고친다.
@@ -119,12 +120,46 @@ const ROUND_STATE=round=>round.approvedAt?'확인 끝':round.feedbackAt?`의견 
 // 결제(판 4, 12-03 결제 카드): 손님이 글 콘티를 승인 → 담당자가 「결제 안내 보냄」 창에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 카드에 보인다 → 입금을 보고 입금한 날과 함께 결제 확인.
 // 장면 이미지 판 · 시안은 결제 확인 뒤에만 보낸다(서버 문턱). 안내를 결제 상태의 칸으로 받지 않는 앞 판 서버(paymentGuide 없음)에는 앞 판 그대로 「나눈 말」에 금액과 계좌를 남긴 뒤 누르라고 쓴다.
 const won=value=>Number.isSafeInteger(value)?(value&&value%10000===0?`${value/10000}만원`:`${value.toLocaleString('ko-KR')}원`):'';
+// 크몽 선결제(12-07 Track 1): 크몽 손님은 먼저 결제하고 들어온다. 의뢰서 확인 전에도 크몽 주문 번호로 결제를 확인해 두면 글 콘티를 승인해도 결제 안내 · 결제 메일이 다시 뜨지 않는다.
+// 이 서버가 안다고 알릴 때만(kmongPrepaid), 확인한 결제가 없을 때만(GA3 · CA5 — 의뢰서를 먼저 확인했거나 잘못 적은 결제를 취소한 뒤에도).
+function prepaidBlock(r){
+  /* GA4(v3) · GA1(v4-r5): 확인한 결제가 없고 방향 제안 · 시안이 나가기 전인 접수 · 검토 단계에만 크몽 선결제를 연다. */ if(!r.kmongPrepaid||r.payment?.status==='confirmed'||r.direction||(r.rounds||[]).length>0||!['submitted','asking','confirmed'].includes(r.status))return '';
+  return `<section class="desk-pay" data-kmong-prepaid><h2>크몽 선결제</h2><p class="desk-at">크몽에서 먼저 결제하고 들어온 주문이면 지금 크몽 주문 번호로 결제를 확인해 두세요. 그러면 글 콘티를 승인해도 손님 방에 결제 안내가 다시 뜨지 않고 결제 메일도 나가지 않아요.</p><div class="desk-actions">${line('크몽 선결제 확인','desk-kmong-prepaid')}</div></section>`;
+}
+// 크몽 메시지 한 줄(12-07 Track 1 — 이중 장부 방어): 크몽 주문은 크몽 대화창에도 같은 매듭이 남아야 분쟁 때 근거가 된다. 네 매듭(방향 제안 · 글 콘티 승인 · 수정 횟수 · 최종본 납품)을
+// 크몽 메시지에 붙여 넣을 한 줄로 만든다. 외부 링크 · 계좌는 넣지 않는다(크몽 정책).
+export function kmongLines(r){
+  const no=r.number?` (접수 ${r.number})`:'',d=r.direction,revisions=Number.isSafeInteger(r.revisionsAgreed)?r.revisionsAgreed:null;
+  // 사진 상품(GA4)은 글 콘티 대신 첫 장, 영상 대신 사진으로 말한다.
+  if(r.photo){
+    const first=(r.rounds||[]).filter(item=>item.kind==='images').at(-1);
+    return [
+      {id:'direction',label:'방향 제안',ready:!!d&&d.status!=='declined',text:`[SYNK PULSE${no}] 방향 제안을 보내 드렸어요. 작업방에서 마음에 드는 방향 하나를 골라 주세요.`},
+      {id:'script',label:'첫 장 승인 확인',ready:!!first?.approvedAt,text:`[SYNK PULSE${no}] 첫 장을 승인해 주셔서 나머지 사진 제작을 시작해요. 첫 장을 승인하신 뒤 기획 방향을 바꾸실 때는 추가 주문으로 진행해요.`},
+      {id:'revisions',label:'수정 횟수 안내',ready:revisions!==null,text:`[SYNK PULSE${no}] 사진이 나온 뒤 수정은 ${revisions}회예요. 첫 장 의견과, 합의와 다르게 만든 제작상 오류는 횟수에서 빼지 않고 바로잡아 드려요.`},
+      {id:'final',label:'최종 사진 납품 완료',ready:!!r.delivered,text:`[SYNK PULSE${no}] 최종 사진 납품을 마쳤어요. 작업방에서 파일을 받아 보신 뒤 크몽에서 구매확정을 눌러 주세요.`},
+    ];
+  }
+  const round=(r.rounds||[]).filter(item=>item.kind==='script').at(-1);
+  return [
+    {id:'direction',label:'방향 제안',ready:!!d&&d.status!=='declined',text:`[SYNK PULSE${no}] 방향 제안을 보내 드렸어요. 작업방에서 마음에 드는 방향 하나를 골라 주세요.`},
+    {id:'script',label:'글 콘티 승인 확인',ready:!!round?.approvedAt,text:`[SYNK PULSE${no}] 글 콘티를 승인해 주셔서 컷마다 장면 이미지 제작을 시작해요. 콘티와 대표 장면을 승인하신 뒤 기획 방향이나 대본을 바꾸실 때는 추가 주문으로 진행해요.`},
+    {id:'revisions',label:'수정 횟수 안내',ready:revisions!==null,text:`[SYNK PULSE${no}] 영상이 나온 뒤 수정은 ${revisions}회예요. 글 콘티 · 장면 이미지 의견과, 합의와 다르게 만든 제작상 오류는 횟수에서 빼지 않고 바로잡아 드려요.`},
+    {id:'final',label:'최종본 납품 완료',ready:!!r.delivered,text:`[SYNK PULSE${no}] 최종본 납품을 마쳤어요. 작업방에서 파일을 받아 보신 뒤 크몽에서 구매확정을 눌러 주세요.`},
+  ];
+}
+// 매듭 전 줄(ready false)은 복사 단추를 끄고 글도 보이지 않는다 — 납품 전 구매확정 안내나 「수정은 null회」 같은 깨진 문장이 크몽에 붙지 않게(GA4).
+function kmongBlock(r){
+  if(!r.kmongOrder)return '';
+  return `<section class="desk-pay desk-kmong" data-kmong-lines><h2>크몽 메시지에 남길 한 줄</h2><p class="desk-at">크몽 주문은 크몽 대화창에도 같은 매듭을 남겨 두세요. 복사해서 크몽 메시지에 그대로 붙여 넣으면 돼요.</p><ul class="desk-kmong-list">${kmongLines(r).map(item=>item.ready?`<li class="is-ready"><b>${esc(item.label)}</b><p class="desk-at" data-kmong-text="${esc(item.id)}">${esc(item.text)}</p><button type="button" class="btn-line" data-action="desk-kmong-copy" data-text="${esc(item.text)}">복사</button></li>`:`<li><b>${esc(item.label)}</b> <span class="desk-at">(아직 이 매듭 전)</span><button type="button" class="btn-line" disabled>복사</button></li>`).join('')}</ul></section>`;
+}
 function paymentBlock(r){
   // 결제 상태를 아는 서버(paymentFlow)에서만 — 옛 서버에는 결제 동작이 없다.
-  if(!r.paymentFlow||!r.confirmed&&r.status!=='confirmed')return '';
+  // 의뢰서 확인 전(submitted · asking)이라도 크몽 선결제처럼 결제 기록이 이미 있으면 결제 상태 · 크몽 주문 번호 · 취소 길을 보인다(CA3).
+  /* GA4 · GA10(v3): 의뢰서 확인 전에는 확인한 결제(크몽 선결제)만 보인다 — 취소한 선결제 뒤에 일반 「결제 안내 보냄」 · 「결제 확인」이 뜨지 않게. */ if(!r.paymentFlow||!(r.confirmed||r.status==='confirmed')&&r.payment?.status!=='confirmed')return '';
   const p=r.payment;
   const guided=!!r.paymentGuide,phase=r.payPhase||'';
-  const state=!p?(r.payWaiting?(guided?'손님 화면에 결제 차례가 떠 있어요 · 「결제 안내 보냄」에서 받는 계좌를 적어 보내요':'손님 화면에 결제 차례가 떠 있어요 · 「나눈 말」에 금액과 계좌를 남긴 뒤 「결제 안내 보냄」을 눌러요'):'결제 안내 전 · 손님이 글 콘티(사진은 첫 장)를 승인하면 결제 안내가 떠요'):p.status==='requested'?`결제 안내 보냄 · ${won(p.amount)} · ${mailAt(p.requestedAt)}${guided&&p.revised&&p.guideAt?` · 고침 ${mailAt(p.guideAt)}`:''}`:p.status==='confirmed'?`결제 확인 · ${mailAt(p.confirmedAt)}${p.ref?` · ${p.ref}`:''}${p.dueDate?` · 받으실 날 ${p.dueDate}${p.dueChangedAt?' (다시 정함)':''}`:''}`:`결제 취소 · ${mailAt(p.cancelledAt)}${p.note?` · ${p.note}`:''}`;
+  const state=!p?(r.payWaiting?(guided?'손님 화면에 결제 차례가 떠 있어요 · 「결제 안내 보냄」에서 받는 계좌를 적어 보내요':'손님 화면에 결제 차례가 떠 있어요 · 「나눈 말」에 금액과 계좌를 남긴 뒤 「결제 안내 보냄」을 눌러요'):'결제 안내 전 · 손님이 글 콘티(사진은 첫 장)를 승인하면 결제 안내가 떠요'):p.status==='requested'?`결제 안내 보냄 · ${won(p.amount)} · ${mailAt(p.requestedAt)}${guided&&p.revised&&p.guideAt?` · 고침 ${mailAt(p.guideAt)}`:''}`:p.status==='confirmed'?`결제 확인 · ${mailAt(p.confirmedAt)}${r.kmongOrder?` · 크몽${p.prepaid?' 선결제':''}${p.kmongOrderNo?` 주문 ${p.kmongOrderNo}`:''}`:''}${p.ref?` · ${p.ref}`:''}${p.dueDate?` · 받으실 날 ${p.dueDate}${p.dueChangedAt?' (다시 정함)':''}`:''}`:`결제 취소 · ${mailAt(p.cancelledAt)}${p.note?` · ${p.note}`:''}`;
   // 손님 방에 보이는 결제 안내(12-03 결제 카드): 열린 요청의 안내를 한 줄로 보이고, 받는 계좌 없이 열린 요청이면 다시 보내라는 줄을 둔다.
   const guideLine=guided&&p?.status==='requested'?(phase==='open'?`<p class="desk-at">손님 방 결제 안내: ${esc(String(p.guide||'').trim().replace(/\s*\n\s*/g,' / '))}</p>`:'<p class="desk-at desk-pay-warn"><b>받는 계좌가 아직 손님 방에 없어요.</b> 「결제 안내 다시 적기」로 받는 계좌를 적어 보내 주세요.</p>'):'';
   // 받으실 날 고치기(운영 조각 6-A): 확인한 결제에서만, 이 서버가 안다고 알릴 때만(dueChange).
@@ -195,32 +230,85 @@ function actions(r){
   const direction=r.canSettle?main('손님과 정한 안으로 정리','desk-settle'):r.canDirect?(d?.status==='open'?line('방향 고쳐 보내기','desk-direction'):main(d?'두 번째 방향 보내기':'방향 제안 보내기','desk-direction')):'';
   return direction+(r.needsModel?line('모델 제안하기','desk-propose'):'')+line('빠진 것 다시 묻기','desk-ask')+line('장면 구성 열기','tab','data-tab="storyboard"')+(last?.approvedAt&&last.kind==='images'||!decided||waitingDirection?'':main(r.rounds?.length?'새 판 보내기':'1차안 보내기','desk-send'));
 }
+function kakaoBlock(r){
+  if(!r.showHelpers||r.status==='retired')return '';
+  const stage=r.kakaoStage||recommendedKakaoStage(r.roomState||'',{payPhase:r.payPhase||''});
+  const hasInvite=!!(r.inviteUrl||r.inviteActive);
+  const message=renderKakaoMessage(stage,r.projectRef||{title:r.title,customerName:'',studio:{request:{number:r.number}}},{templates:r.opsSettings?.kakaoTemplates,inviteUrl:r.inviteUrl||''});
+  return `<section class="desk-kakao" data-desk-kakao>
+    <h2>카톡 안내 1클릭 복사</h2>
+    <div class="desk-kakao-pills" role="group" aria-label="안내 단계">${KAKAO_STAGES.map(item=>`<button type="button" class="desk-pill${stage===item.key?' is-on':''}" data-action="desk-kakao-stage" data-stage="${item.key}" aria-pressed="${String(stage===item.key)}">${esc(item.label)}</button>`).join('')}</div>
+    <textarea class="desk-kakao-text" data-kakao-text rows="4" aria-label="카톡 안내 문구">${esc(message)}</textarea>
+    <div class="desk-pay-act">
+      <button type="button" class="btn-main" data-action="desk-kakao-copy"><span>문구 복사하기</span>${arrow}</button>
+      ${!r.inviteUrl&&r.canEdit!==false?`<button type="button" class="btn-line" data-action="invite">${hasInvite?'새 초대 링크로 교체':'초대 링크 먼저 만들기'}</button>`:''}
+    </div>
+  </section>`;
+}
+function accessLinksBlock(r){
+  if(!r.showHelpers)return '';
+  const share=r.share||{};
+  const edit=r.canEdit!==false;
+  const hasInvite=!!(r.inviteUrl||r.inviteActive);
+  const shareScope=r.hasFinals
+    ?'완성 영상과 발행된 판매 결과 · 월간 요약 메모만 보여요(연락처 · 계좌 · 내부 메모 제외).'
+    :r.hasPreview
+    ?'아직 최종본 전이라 공유 시 현재 최신 시안 영상과 발행된 판매 결과 · 월간 요약 메모가 함께 보여요(연락처 · 계좌 · 내부 메모 제외).'
+    :'완성 영상(납품 전이면 최신 시안)과 발행된 판매 결과 · 월간 요약 메모만 보여요(연락처 · 계좌 · 내부 메모 제외).';
+  return `<section class="desk-access" data-desk-access>
+    <h2>고객 초대 · 팀 공유 링크</h2>
+    <div class="desk-access-box">
+      <p class="desk-at"><b>고객 전용 방 링크</b> · 이 프로젝트만 열려요.${!r.inviteUrl&&r.inviteActive?' (현재 유효한 초대 링크가 열려 있어요. 교체하면 기존 링크와 손님 접속이 끊겨요.)':''}</p>
+      ${r.inviteUrl?`<input type="text" class="desk-url-input" name="invite-url" value="${esc(r.inviteUrl)}" readonly aria-label="고객 초대 링크"><div class="desk-pay-act"><button type="button" class="btn-line" data-action="copy-invite">초대 복사</button><a class="btn-line" href="${esc(r.inviteUrl)}" target="_blank" rel="noopener noreferrer">고객 화면 열기 ↗</a></div>`:''}
+      ${edit?`<div class="desk-pay-act"><button type="button" class="btn-line" data-action="invite">${hasInvite?'새 링크로 교체':'초대 링크 만들기'}</button><button type="button" class="btn-line is-danger" data-action="revoke">접근 끊기</button></div>`:''}
+    </div>
+    <div class="desk-access-box">
+      <p class="desk-at"><b>팀원 · 대표님 읽기 전용 공유</b> · ${shareScope}</p>
+      ${share.url?`<input type="text" class="desk-url-input" value="${esc(share.url)}" readonly aria-label="읽기 전용 공유 링크"><div class="desk-pay-act"><button type="button" class="btn-line" data-action="share-copy" data-url="${esc(share.url)}">공유 복사</button><a class="btn-line" href="${esc(share.url)}" target="_blank" rel="noopener noreferrer">미리 보기 ↗</a></div>`:share.active?`<p class="desk-at">공유 링크가 열려 있어요(${esc(mailAt(share.createdAt))} 발급 · 30일 유효).</p>`:'<p class="desk-at">아직 열린 공유 링크가 없어요.</p>'}
+      ${edit?`<div class="desk-pay-act"><button type="button" class="btn-line" data-action="share-issue">${share.active?'새 공유 링크 발급':'공유 링크 만들기'}</button>${share.active?'<button type="button" class="btn-line is-danger" data-action="share-revoke">공유 닫기</button>':''}</div>`:''}
+    </div>
+  </section>`;
+}
+function addonsSummaryBanner(r){
+  const list=Array.isArray(r.addons)?r.addons:[];
+  const open=list.filter(item=>['sent','reviewing','quoted','active'].includes(item?.status));
+  if(!open.length)return '';
+  return `<section class="desk-addon-banner" data-desk-addons-banner>
+    <h2>추가 서비스 요청 <span class="desk-talk-n">${open.length}건 진행 중</span></h2>
+    <ul class="checks">${open.map(item=>`<li><i class="led ${item.status==='sent'?'is-wait':'is-ok'}"></i><div><b>${esc(item.name||ADDON_META[item.addonId]?.name||item.addonId)}</b><small>${esc(ADDON_STATUS_LABEL[item.status]||item.status)}${item.note?` · ${esc(item.note)}`:''}</small></div></li>`).join('')}</ul>
+    <div class="desk-pay-act">${line('마케팅 · 결과에서 처리하기','tab','data-tab="results"')}</div>
+  </section>`;
+}
 export function deskView(r,{bar=true,top=''}={}){
   const note=r.note,proposal=r.modelProposal,proposalText=proposal&&({open:'고객 답을 기다려요',accepted:'고객이 정했어요',declined:'다른 모델을 바라요',replaced:'방향 제안으로 넘김'}[proposal.status]||'');
   return `<div class="desk">
     ${bar?'<header class="desk-bar"><img src="./assets/brand-pulse.webp" alt="SYNK PULSE" width="154" height="41"><span class="mono">STUDIO DESK</span></header>':''}
+    ${r.projectNav||''}
     <div class="desk-grid">
       <nav class="desk-list" aria-label="새 의뢰"><h2>새 의뢰 <span class="mono">${r.queue.length}</span></h2>${r.queue.map((item,i)=>`<button type="button" class="desk-item ${(item.id?item.id===r.id:i===0)?'is-on':''}" ${item.id?`data-action="open-project" data-id="${esc(item.id)}"`:''}><b>${esc(item.title)}</b><small>${esc(item.meta)}</small><span class="desk-state ${item.tone||''}">${esc(item.state)}</span></button>`).join('')}</nav>
       <div class="desk-brief">${top}<p class="desk-kicker">${esc(r.number)} · ${esc(r.at)}</p><h1>${esc(r.title)}</h1>
         ${r.contact?`<p class="desk-contact">${esc(r.contact)}</p>`:''}
-        ${mailBlock(r.mail,r.photo)}
+        ${mailBlock(r.mail,r.photo,r.marketing)}
         ${r.links===false?'':'<p class="desk-links"><button type="button" class="btn-text" data-action="tab" data-tab="strategy">제작 설계</button><button type="button" class="btn-text" data-action="tab" data-tab="storyboard">장면 구성</button><button type="button" class="btn-text" data-action="tab" data-tab="review">영상 확인</button><button type="button" class="btn-text" data-action="tab" data-tab="manage">프로젝트 관리</button></p>'}
         <dl class="kv">${r.brief.map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
         <h2 class="desk-h">받은 자료</h2><div class="contact is-wide">${r.files.map(file=>`<figure><img src="${esc(file.src)}" alt=""><figcaption>${esc(file.label)}${file.size?`<small>${esc(file.size)}</small>`:''}</figcaption></figure>`).join('')}</div>
         ${r.staffFiles?.length?`<h2 class="desk-h">저희가 올린 그림</h2><div class="contact is-wide">${r.staffFiles.map(file=>`<figure><img src="${esc(file.src)}" alt=""><figcaption>${esc(file.label)}</figcaption></figure>`).join('')}</div>`:''}
-        ${r.attachments?.length?`<h2 class="desk-h">내려받는 자료</h2><ul class="desk-files">${r.attachments.map(file=>`<li><a href="${esc(file.url)}" download>${esc(file.label)}</a></li>`).join('')}</ul>`:''}${requestClockLine(r.requestRetention)}${personaDesk(r.personas,r.canEdit!==false)}${personaRemoved(r.personaRemoved)}${translationBlock(r.translation,r.canEdit!==false)}
+        ${r.attachments?.length?`<h2 class="desk-h">내려받는 자료</h2><ul class="desk-files">${r.attachments.map(file=>`<li><a href="${esc(file.url)}" download>${esc(file.label)}</a></li>`).join('')}</ul>`:''}${requestClockLine(r.requestRetention)}${personaDesk(r.personas,r.canEdit!==false)}${personaRemoved(r.personaRemoved)}${translationBlock(r.translation,r.canEdit!==false)}${r.manageAccordion||''}
       </div>
       <aside class="desk-side">
         ${talkBlock(r)}
+        ${kakaoBlock(r)}
+        ${addonsSummaryBanner(r)}
         <section><h2>자동 점검</h2><ul class="checks">${r.checks.map(item=>`<li><i class="led ${item.ok?'is-ok':'is-wait'}"></i><div><b>${esc(item.label)}</b>${item.note?`<small>${esc(item.note)}</small>`:''}</div></li>`).join('')}</ul></section>
         ${note?`<section><h2>${esc(note.by)} 1차 확인 <span class="desk-at">${esc(note.at)}</span></h2><p class="desk-sum">${esc(note.summary)}</p>${note.lines?.length?`<h3>한 문장 후보</h3><ol class="lines">${note.lines.map(item=>`<li>${esc(item)}</li>`).join('')}</ol>`:''}${note.model?`<h3>모델</h3><p>${esc(note.model)}</p>`:''}${note.ref?`<h3>뼈대 원본 후보</h3><p>${esc(note.ref)}</p>`:''}${note.risks?.length?`<h3>걸리는 것</h3><ul class="risks">${note.risks.map(risk=>`<li>${esc(risk)}</li>`).join('')}</ul>`:''}</section>`:'<section><h2>1차 확인</h2><p class="desk-sum">자동 확인 메모는 들어오는 대로 여기에 보여요. 기다리지 않고 바로 보셔도 돼요.</p></section>'}
         ${r.asks?.length?`<section><h2>되물은 것</h2><ul class="checks">${r.asks.map(ask=>`<li><i class="led ${ask.status==='answered'?'is-ok':'is-wait'}"></i><div><b>${esc(ask.label)}</b><small>${esc(ask.status==='answered'?(ask.answer||ask.fileName||'파일로 답했어요'):'답을 기다려요')}</small></div></li>`).join('')}</ul></section>`:''}
         ${r.direction?`<section><h2>방향 제안 · ${r.direction.round}회차</h2><p class="desk-sum">${esc(r.direction.names.join(' · '))} · ${esc({open:'고객 답을 기다려요',chosen:`고객이 「${r.direction.chosen}」 골랐어요`,settled:`「${r.direction.chosen}」로 정리했어요`,declined:'모두 아니래요'}[r.direction.status]||'')}</p>${r.direction.look?`<p class="desk-sum" data-desk-look>${esc(r.direction.look)}</p>`:''}${r.direction.answer?`<p>${esc(r.direction.answer)}</p>`:''}</section>`:''}
         ${proposal?`<section><h2>모델 제안</h2><p class="desk-sum">${esc(proposal.modelName||proposal.modelId||'')} · ${esc(proposalText)}</p>${proposal.lookText?`<p class="desk-sum" data-desk-model-look>${esc(proposal.lookText)}</p>`:''}${proposal.answer?`<p>${esc(proposal.answer)}</p>`:''}</section>`:''}
         ${r.rounds?.length?`<section><h2>보낸 판</h2><ul class="checks">${r.rounds.map(round=>`<li><i class="led ${round.approvedAt?'is-ok':'is-wait'}"></i><div><b>${round.round}판 · ${round.kind==='images'?(r.photo?'첫 장':'장면 이미지'):'글 콘티'}</b><small>${esc(ROUND_STATE(round))}</small></div></li>`).join('')}</ul></section>`:''}
-        ${paymentBlock(r)}
+        ${prepaidBlock(r)}${paymentBlock(r)}${kmongBlock(r)}
         ${progressBlock(r)}
         ${peopleBlock(r)}
+        ${accessLinksBlock(r)}
         <section class="desk-actions">${actions(r)}</section>
       </aside>
     </div>
@@ -356,12 +444,90 @@ function rdLinksForm(r){
     ${r.linksError?`<p class="rd-error" role="alert">${esc(r.linksError)}${r.linksConflict?' <button type="button" class="rd-text" data-rd-do="reload" data-key="links">다시 불러오기</button>':''}</p>`:''}${r.linksReloaded?'<p class="rd-hint">주소 묶음을 새로 불러왔어요. 저장하면 지금 칸의 내용으로 덮어요.</p>':''}
     <p class="rd-lf-save"><button type="button" class="rd-send" data-rd-do="save-links"${r.canEdit===false||r.saving?' disabled':''}>${esc(r.saving?'저장하는 중이에요':'주소 저장')}</button>${r.links?.films?.length?'<button type="button" class="rd-text" data-rd-do="cancel-links">그만두기</button>':''}</p></section>`;
 }
+function addonsDeskBlock(r){
+  const list=Array.isArray(r.addons)?r.addons:[];
+  if(!list.length)return '';
+  const edit=r.canEdit!==false,english=!!r.translation,said=r.translation?.entries||{};
+  const statuses=[['reviewing','검토 중'],['quoted','견적 · 안내 보냄'],['active','진행 중'],['done','완료'],['closed','닫힘']];
+  const card=item=>{
+    const meta=ADDON_META[item.addonId]||{name:item.name||item.addonId,badge:'추가 서비스'};
+    const storeHref=safeUrl(item.storeUrl||'');
+    return `<article class="rd-addon-card" data-addon-card="${esc(item.id)}">
+      <div class="rd-addon-top">
+        <div><span class="rd-addon-badge">${esc(meta.badge)}</span><h3>${esc(item.name||meta.name)}</h3></div>
+        <span class="rd-addon-st is-${esc(item.status)}">${esc(ADDON_STATUS_LABEL[item.status]||item.status)}</span>
+      </div>
+      <p class="rd-note">요청 ${esc(mailAt(item.at))}${Number.isSafeInteger(item.amount)?` · 안내 금액 ${esc(item.amount===0?'무료':won(item.amount))}`:''}</p>
+      ${item.note?`<p class="rd-addon-note">손님 메모: ${esc(item.note)}</p>`:''}
+      ${storeHref?`<p class="rd-addon-note">가게 주소: <a href="${esc(storeHref)}" target="_blank" rel="noopener noreferrer">${esc(storeHref)}</a></p>`:''}
+      ${item.staffNote?`<p class="rd-addon-note">지금 안내 메모: ${esc(item.staffNote)}</p>`:''}
+      ${edit&&!['done','closed'].includes(item.status)?(()=>{const itemStatuses=(item.status==='active'||item.startedAt)?statuses.filter(([val])=>val!=='reviewing'&&val!=='quoted'):statuses;return `<form class="rd-addon-form" data-form="desk-addon-update" data-id="${esc(item.id)}">
+        <label class="rd-field">${item.status==='sent'?'진행 상태 (현재: 요청 도착 · 저장 시 아래 상태로 바뀜)':'진행 상태'}<select name="status">${itemStatuses.map(([val,label])=>`<option value="${val}"${(item.status===val||(item.status==='sent'&&val==='reviewing'))?' selected':''}>${esc(label)}</option>`).join('')}</select></label>
+        ${item.addonId==='sales-tracking'?`<label class="rd-field">안내 금액<input type="text" value="무료 기본 포함" disabled><input type="hidden" name="amount" value="0"></label>`:`<label class="rd-field">안내 금액(원 · 무료는 0 · 비우면 금액 지움)<input type="text" inputmode="numeric" name="amount" value="${Number.isSafeInteger(item.amount)?esc(String(item.amount)):''}" placeholder="예: 0 또는 150000" maxlength="12"></label>`}
+        <label class="rd-field rd-addon-wide">손님에게 보일 안내 메모 (최대 500자)<textarea name="staffNote" rows="2" maxlength="500" placeholder="진행 일정이나 준비하실 내용을 적어 주세요.">${esc(item.staffNote||'')}</textarea></label>
+        ${english?`<label class="rd-field rd-addon-wide">손님에게 보일 안내 메모 · 영어 (최대 1000자)<textarea name="staffNoteTr" rows="2" maxlength="1000" lang="en">${esc(said[`addon:${item.id}:staffNote`]?.text||'')}</textarea></label>`:''}
+        <div class="rd-addon-acts"><button type="submit" class="rd-send" data-mutate>상태 · 안내 저장</button></div>
+      </form>`;} )():''}
+    </article>`;
+  };
+  return `<section class="rd-addons" aria-label="마케팅 추가 서비스 요청">
+    <div class="rd-sec-head"><h2>추가 서비스 요청 <span class="rd-mono">${list.length}</span></h2><p class="rd-note">손님이 영상 납품 뒤 요청한 마케팅 확장 상품이에요. 상태를 바꾸면 손님 방에 바로 반영되고 알림이 가요.</p></div>
+    <div class="rd-addon-grid">${list.map(card).join('')}</div>
+  </section>`;
+}
+function uploadsDeskBlock(r){
+  const list=Array.isArray(r.uploads)?r.uploads:[];
+  if(!list.length)return '';
+  const edit=r.canEdit!==false;
+  const stLabel={pending:'확인 전',applied:'반영 완료',dismissed:'제외'};
+  const film=r.links?.films?.[r.film]||r.links?.films?.[0];
+  const filmSrc=String(film?.source||'').trim().toLowerCase();
+  const row=item=>{
+    const sum=item.parsedSummary;
+    const pd=item.parsedDraft;
+    const filmDraft=filmSrc&&pd?.byFilm&&Object.hasOwn(pd.byFilm,filmSrc)&&pd.byFilm[filmSrc]?.ok?pd.byFilm[filmSrc]:null;
+    const matchedDraft=filmDraft||(!pd?.byFilm&&String(pd?.filmSource||'').toLowerCase()===filmSrc&&pd?.ok?pd:null);
+    const identityOk=!matchedDraft||isSameFilmIdentity(matchedDraft,film);
+    const displaySum=filmDraft?filmDraft.total:sum;
+    const matchedThisFilm=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&matchedDraft&&identityOk);
+    const identityChanged=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&matchedDraft&&!identityOk);
+    const otherFilmOnly=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&!matchedDraft);
+    const explicitMatchesThis=!!(!pd?.mixedSources&&pd?.hasExplicitSource&&Array.isArray(pd?.explicitSources)&&pd.explicitSources.length===1&&pd.explicitSources[0]===filmSrc);
+    const unmatchedFile=!!(item.kind==='csv'&&pd?.ok&&!pd?.matchedFilm&&!pd?.mixedSources&&(!pd?.hasExplicitSource||explicitMatchesThis));
+    // GA5/GA9: 버튼 표시와 실제 적용 함수(applySalesUploadToDraft)를 일치시켜 게시일·제목·매체가 바뀐 스냅샷에는 원본 확인 경로만 노출한다.
+    const canFill=!!r.draft&&(matchedThisFilm||unmatchedFile)&&Boolean(applySalesUploadToDraft(r.draft,item,film));
+    const channelMismatch=!!r.draft&&(matchedThisFilm||unmatchedFile)&&!canFill;
+    const imgUrl=item.kind==='image'&&item.mediaUrl?safeUrl(item.mediaUrl,{media:true}):'';
+    const csvUrl=item.kind==='csv'&&typeof item.mediaUrl==='string'&&/^\/api\/client-projects\//.test(item.mediaUrl)?item.mediaUrl:'';
+    const filmHint=identityChanged?' · 영상 제목이나 게시일이 바뀌어 원본 파일을 확인해 주세요':channelMismatch?' · 매체 구성이 바뀌어 원본 파일을 확인해 주세요':otherFilmOnly?(pd.multiFilm?' · 다른 영상들의 통계 파일이에요':` · 다른 영상(${pd.filmTitle||pd.filmSource}) 통계 파일이에요`):unmatchedFile?' (영상 구분값 없음 · 대상 확인 필요)':'';
+    return `<li class="rd-up-row is-${esc(item.status||'pending')}" data-upload-id="${esc(item.id)}">
+      <div class="rd-up-copy">
+        <p class="rd-up-head"><span class="rd-up-tag">${item.kind==='csv'?'CSV · TSV':'통계 캡처'}</span><b>${esc(item.fileName)}</b><span class="rd-up-st">${esc(stLabel[item.status]||item.status)}</span></p>
+        <p class="rd-note">${esc(mailAt(item.at))}${displaySum?` · 자동 추출: 결제고객 ${fmt(displaySum.buyers)}명 · 상품 ${fmt(displaySum.items)}개 · ${fmt(displaySum.amount)}원${esc(filmHint)}`:item.kind==='csv'?(pd?.multiFilm?' · 여러 영상 통합 통계 파일이에요(해당 영상에서 채울 수 있어요)':' · 자동 추출 실패(직접 확인 필요)'):' · 캡처 이미지를 보고 아래 표에 옮겨 주세요'}</p>
+      </div>
+      <div class="rd-up-acts">
+        ${canFill?`<button type="button" class="rd-copy" data-rd-do="apply-upload" data-id="${esc(item.id)}"${unmatchedFile?' data-unmatched="1"':''}>${unmatchedFile?'대상 확인 후 표 채우기':'이 숫자로 표 채우기'}</button>`:''}
+        ${item.kind==='image'&&imgUrl?`<button type="button" class="rd-copy" data-action="image" data-src="${esc(imgUrl)}" data-label="${esc(item.fileName)}">캡처 크게 보기</button>`:''}
+        ${csvUrl?`<a class="rd-copy" href="${esc(csvUrl)}" download="${esc(item.fileName)}">원본 파일 받기</a>`:''}
+        ${edit&&item.status!=='applied'?`<button type="button" class="rd-text" data-rd-do="upload-status" data-id="${esc(item.id)}" data-status="applied">반영 완료</button>`:''}
+        ${edit&&item.status!=='dismissed'?`<button type="button" class="rd-text" data-rd-do="upload-status" data-id="${esc(item.id)}" data-status="dismissed">제외</button>`:''}
+      </div>
+    </li>`;
+  };
+  return `<section class="rd-uploads" aria-label="손님이 올린 판매 통계 파일">
+    <div class="rd-sec-head"><h2>손님이 올린 판매 통계 <span class="rd-mono">${list.filter(item=>item.status==='pending').length}건 대기</span></h2><p class="rd-note">손님이 스마트스토어 CSV나 캡처를 올리면 여기에 도착해요. CSV는 버튼 한 번으로 아래 표에 채울 수 있어요.</p></div>
+    <ul class="rd-up-list">${list.map(row).join('')}</ul>
+  </section>`;
+}
 export function resultsDeskView(r){
-  const head=`<header class="rd-head"><p class="rd-kicker">${esc([r.project?.title,r.project?.customer].filter(Boolean).join(' · '))}</p><div class="rd-titles"><h1>결과</h1><nav aria-label="프로젝트 단계"><ol class="rd-steps">${(r.steps||[]).map(step=>`<li><button type="button" data-action="tab" data-tab="${esc(step.key)}"${step.current?' aria-current="step"':''}>${esc(step.label)}</button></li>`).join('')}</ol></nav></div><p class="rd-lead">영상마다 전용 주소를 만들어 손님 계정에 걸어요. 달마다 가게 판매 통계의 숫자를 옮겨 손님 화면에 올려요.</p></header>`;
-  if(r.status==='loading'||r.status==='idle')return `<div class="rd">${head}<p class="rd-wait" role="status">결과 자료를 불러오고 있어요.</p></div>`;
-  if(r.status==='error')return `<div class="rd">${head}<p class="rd-error" role="alert">${esc(r.error||'결과 자료를 불러오지 못했어요.')} <button type="button" class="rd-text" data-rd-do="reload">다시 불러오기</button></p></div>`;
+  const head=`${r.projectNav||''}<header class="rd-head"><p class="rd-kicker">${esc([r.project?.title,r.project?.customer].filter(Boolean).join(' · '))}</p><div class="rd-titles"><h1>${r.projectNav?'마케팅 · 결과':'결과'}</h1>${r.projectNav?'':`<nav aria-label="프로젝트 단계"><ol class="rd-steps">${(r.steps||[]).map(step=>`<li><button type="button" data-action="tab" data-tab="${esc(step.key)}"${step.current?' aria-current="step"':''}>${esc(step.label)}</button></li>`).join('')}</ol></nav>`}</div><p class="rd-lead">영상마다 전용 주소를 만들어 손님 계정에 걸어요. 달마다 가게 판매 통계의 숫자를 옮겨 손님 화면에 올려요.</p></header>`;
+  const addonsHtml=addonsDeskBlock(r);
+  const peopleHtml=r.people?.length?`<div class="rd-people">${peopleBlock({people:r.people,canEdit:r.canEdit,translation:r.translation})}</div>`:'';
+  if(r.status==='loading'||r.status==='idle')return `<div class="rd">${head}${addonsHtml}<p class="rd-wait" role="status">결과 자료를 불러오고 있어요.</p>${peopleHtml}</div>`;
+  if(r.status==='error')return `<div class="rd">${head}${addonsHtml}<p class="rd-error" role="alert">${esc(r.error||'결과 자료를 불러오지 못했어요.')} <button type="button" class="rd-text" data-rd-do="reload">다시 불러오기</button></p>${peopleHtml}</div>`;
   const warn=r.linksBroken?'<p class="rd-error" role="alert">저장된 전용 주소를 읽지 못했어요. 다시 적어 저장하면 고쳐져요.</p>':'';
-  if(r.editing||!r.links||!r.links.films.length)return `<div class="rd">${head}${warn}${rdLinksForm(r)}</div>`;
+  const uploadsHtml=uploadsDeskBlock(r);
+  if(r.editing||!r.links||!r.links.films.length)return `<div class="rd">${head}${addonsHtml}${uploadsHtml}${warn}${rdLinksForm(r)}${peopleHtml}</div>`;
   const film=r.links.films[r.film]||r.links.films[0],draft=r.draft,check=salesChecks(draft,film);
   const films=rdJelly('영상 고르기',r.links.films.map((item,i)=>({label:item.postedAt?`${item.title} · ${plainDay(item.postedAt)}`:item.title,on:item===film,attrs:`data-rd-do="film" data-i="${i}"`})));
   const links=film.places.map((place,j)=>{const url=salesLinkUrl(r.links.store.url,film.source,place.medium),copied=r.copied===`${film.source}:${place.medium}`;return `<li><span class="rd-place">${esc(place.name)}</span><button type="button" class="rd-copy${copied?' is-done':''}" data-rd-do="copy" data-url="${esc(url)}" data-key="${esc(film.source+':'+place.medium)}" aria-label="${esc(place.name)} 주소 복사">${copied?'복사했어요':'복사'}</button><span class="rd-url">${esc(url)}</span></li>`;}).join('');
@@ -378,5 +544,5 @@ export function resultsDeskView(r){
     <div class="rd-more"><fieldset class="rd-ref"><legend><label class="rd-check"><input type="checkbox" data-rd-ref${draft.withRef?' checked':''}>참고 숫자도 올리기</label></legend><p class="rd-note">가게 이름을 검색해서 산 분이에요. 손님 화면에는 「저희 덕이라고 말하지 않는 숫자」로 따로 서요.</p><div class="rd-ref-row"><label class="rd-field"><span data-rd-ref-period>${esc(rdRefPeriodText(draft,film))}</span><input type="text" inputmode="numeric" data-rd-v="before" value="${esc(draft.before)}"${draft.withRef?'':' disabled'}></label><label class="rd-field">이번 기간<input type="text" inputmode="numeric" data-rd-v="after" value="${esc(draft.after)}"${draft.withRef?'':' disabled'}></label></div></fieldset>
     <label class="rd-field rd-when">통계에서 확인한 때<span class="rd-field-hint">잰 기간이 끝난 뒤여야 해요.</span><input type="text" class="rd-mono" data-rd-v="checked" value="${esc(draft.checked)}" placeholder="2026-11-28 09:30"></label></div>
     <div class="rd-foot"><figure class="rd-preview" aria-label="손님 화면 미리 보기" data-rd-preview>${rdPreviewHtml(draft)}</figure><div class="rd-act" data-rd-send tabindex="-1">${rdSendErrorHtml(r.sendError)}${rdSendHtml(r,check)}</div></div></section>`;
-  return `<div class="rd">${head}${warn}<div class="rd-grid">${left}${right}</div></div>`;
+  return `<div class="rd">${head}${addonsHtml}${uploadsHtml}${warn}<div class="rd-grid">${left}${right}</div>${peopleHtml}</div>`;
 }

@@ -8,8 +8,10 @@ import {deliverableActions,applyDeliverableAction,deliverableView} from './pulse
 import {feedbackRoundActions,applyFeedbackRoundAction,feedbackRoundsView} from './pulse-feedback-rounds.mjs';
 import {previewActions,applyPreviewAction,previewsView,visiblePreviewAssetIds} from './pulse-previews.mjs';
 import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
-import {requestActions,applyRequestAction,requestView,usesRequestFlow} from './pulse-requests.mjs';
+import {requestActions,applyRequestAction,requestView,usesRequestFlow,kmongRefTokens} from './pulse-requests.mjs';
 import {peopleActions,applyPeopleAction,peopleRequestsView} from './pulse-people-requests.mjs';
+import {addonActions,applyAddonAction,addonRequestsView} from './pulse-addons.mjs';
+import {bumpCrmRevIfContactChanged} from './pulse-crm.mjs';
 import {createPersonaGuard,requestClock} from './pulse-personas.mjs';
 import {withTranslation,staffSources,translationStaffView,localizeCustomerProject,inlineObject} from './pulse-translations.mjs';
 import {serverText,staffDisplayName,createStaffNames} from './pulse-locale.mjs';
@@ -69,7 +71,8 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     const publicTarget=(type,target)=>type==='project'||(type==='concept'?concepts:scenes).some(value=>value.id===target);
     const selection=value=>value?{...card(value),current:concepts.some(item=>item.id===value.conceptId&&item.revision===value.conceptRevision&&item.visibility==='customer')}:null;
     const peopleView=peopleRequestsView(studio,{staff});
-    return {schemaVersion:1,request:requestView(studio,{staff}),...(peopleView?{people:peopleView}:{}),preferences:studio.preferences,strategy:strategyView(studio.strategy),deliverables:deliverableView(studio,row,staff),feedbackRounds:feedbackRoundsView(studio,row,staff),previews:previewsView(studio,row,staff),assets:[...assetMap.values()],references:studio.references.map(card),concepts:concepts.map(card),scenes:scenes.map(card),selectedConcept:selection(studio.selectedConcept),conceptSelections:studio.conceptSelections.map(selection),sceneReviews:studio.sceneReviews.filter(value=>staff||scenes.some(scene=>scene.id===value.sceneId)).map(value=>({...card(value),current:scenes.some(item=>item.id===value.sceneId&&item.revision===value.sceneRevision&&item.visibility==='customer')})),comments:studio.comments.filter(value=>staff||value.visibility==='customer'&&publicTarget(value.targetType,value.targetId)).map(card),cardRevisions:studio.history.filter(value=>staff||value.visibility==='customer').map(card)};
+    const addonsView=addonRequestsView(studio,{staff});
+    return {schemaVersion:1,request:requestView(studio,{staff}),...(peopleView?{people:peopleView}:{}),...(addonsView?{addons:addonsView}:{}),preferences:studio.preferences,strategy:strategyView(studio.strategy),deliverables:deliverableView(studio,row,staff),feedbackRounds:feedbackRoundsView(studio,row,staff),previews:previewsView(studio,row,staff),assets:[...assetMap.values()],references:studio.references.map(card),concepts:concepts.map(card),scenes:scenes.map(card),selectedConcept:selection(studio.selectedConcept),conceptSelections:studio.conceptSelections.map(selection),sceneReviews:studio.sceneReviews.filter(value=>staff||scenes.some(scene=>scene.id===value.sceneId)).map(value=>({...card(value),current:scenes.some(item=>item.id===value.sceneId&&item.revision===value.sceneRevision&&item.visibility==='customer')})),comments:studio.comments.filter(value=>staff||value.visibility==='customer'&&publicTarget(value.targetType,value.targetId)).map(card),cardRevisions:studio.history.filter(value=>staff||value.visibility==='customer').map(card)};
   }
   // 메일 알림(판 2): 손님 보기에는 켜졌는지와 가린 주소만, 직원 보기에는 연결 · 순간별 상태.
   const customerMail=row=>{try{return mailState?.customer?.(row)||null;}catch{return null;}};
@@ -98,16 +101,16 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     if(Buffer.byteLength(JSON.stringify(studio),'utf8')>1500000)throw fail('이 프로젝트의 기록이 가득 찼어요. 새 프로젝트로 이어 가 주세요.',409);
     const at=clock();clientProjects.commitWorkflow({...row,studio,revision:row.revision+1,updatedAt:at,history:[...row.history,{id:randomUUID(),action:event,actor:who.authorId,at}].slice(-300)});
   }
-  function mutate(row,input,user=null){
+  /* 크몽 주문 번호 중복(GD2): 다른 프로젝트의 확인 결제(보관 여부와 상관없이)에 같은 번호(대소문자 무시)가 있는지. */ /* GE1(v4): 크몽 확인 결제의 메모(ref)에 적힌 번호도 견준다. */ /* GA21(v4-r2): 번호와 메모를 kmongRefTokens 한 기준(앞뒤 기호 벗김 · 소문자 · 날짜 제외)으로 견준다. */ const hasKmongOrderNo=(no,id)=>{const norm=v=>String(v||'').trim().replace(/^[#([{"']+|[\])}"'.,:;]+$/g,'').toLowerCase(),target=norm(no);return !!target&&store.all('clientProjects').some(other=>{const otherPay=other?.studio?.request?.payment;return other?.id!==id&&otherPay?.status==='confirmed'&&(norm(otherPay.kmongOrderNo)===target||otherPay.channel==='kmong'&&kmongRefTokens(otherPay.ref).includes(target));});}; function mutate(row,input,user=null){
     const base=['action','revision'],studio=studioOf(row),who=actor(row,user),at=clock(),stamp={...who,at};revision(row,input?.revision);
     const fields={save_translation:['key','text','status'],save_strategy:['strategy'],request_strategy_review:[],confirm_strategy:['strategyRevision'],save_preferences:['preferences'],save_reference:['id','label','url','assetId','preference','reason'],remove_reference:['id'],select_concept:['conceptId','conceptRevision','text'],review_scene:['sceneId','sceneRevision','status','text'],comment:['targetType','targetId','targetRevision','text'],save_concept:['id','title','description','tagline','imageUrl','assetId','visibility'],save_scene:['id','title','description','narration','screenText','duration','imageUrl','assetId','visibility','purpose','valueNumbers','translation'],reorder_scenes:['ids']};
-    const extensions=[{fields:deliverableActions,apply:applyDeliverableAction},{fields:feedbackRoundActions,apply:applyFeedbackRoundAction},{fields:previewActions,apply:applyPreviewAction},{fields:requestActions,apply:applyRequestAction},{fields:peopleActions,apply:applyPeopleAction}];
+    const extensions=[{fields:deliverableActions,apply:applyDeliverableAction},{fields:feedbackRoundActions,apply:applyFeedbackRoundAction},{fields:previewActions,apply:applyPreviewAction},{fields:requestActions,apply:applyRequestAction},{fields:peopleActions,apply:applyPeopleAction},{fields:addonActions,apply:applyAddonAction}];
     const extension=object(input)?extensions.find(value=>value.fields(input.action)):null;
     if(!object(input)||!Object.hasOwn(fields,input.action)&&!extension)throw fail('기획 요청을 확인해 주세요.');keys(input,[...base,...(extension?extension.fields(input.action):fields[input.action])]);
     const action=input.action;
     // 확장 동작이 돌려준 removed(작업 소식에서 거둔 그림의 파일 이름)는 deferMedia에 넘기고, 돌려받은 이름만 커밋 뒤에 지우도록 부른 쪽으로 넘긴다
     // (쓰기가 켜졌으면 같은 트랜잭션에서 늦춘 지우기에 적혀 하루 뒤 지워진다 — studio-media-trash.mjs).
-    if(extension){const outcome=extension.apply({studio,row,input,staff:!!user,stamp,personas,locale:localeOf(row),seat:seats?seatRow=>seats.seatFor(seatRow):null,people});if(action==='request_submit'&&personaService)personaService.afterProjectSubmit(row,studio.request.answers);commit(row,studio,'PULSE 제작 '+action,who);const now=Array.isArray(outcome?.removed)&&outcome.removed.length?deferMedia(outcome.removed.map(file=>file.diskName),{from:'progress',at,owner:'project:'+row.id}):[];return now.length?{removed:now.map(diskName=>({diskName}))}:undefined;}
+    if(extension){const prevRow=structuredClone(row);const outcome=extension.apply({studio,row,input,staff:!!user,stamp,personas,locale:localeOf(row),seat:seats?seatRow=>seats.seatFor(seatRow):null,people,hasKmongOrderNo});if(action==='request_submit'&&personaService)personaService.afterProjectSubmit(row,studio.request.answers);bumpCrmRevIfContactChanged(store,prevRow,{...row,studio},at);commit(row,studio,'PULSE 제작 '+action,who);const now=Array.isArray(outcome?.removed)&&outcome.removed.length?deferMedia(outcome.removed.map(file=>file.diskName),{from:'progress',at,owner:'project:'+row.id}):[];return now.length?{removed:now.map(diskName=>({diskName}))}:undefined;}
     // 담당자 글 번역 하나 넣기 · 고치기(다국어 판 2). 키는 지금 손님에게 보이는 직원 글 칸이어야 하고, 빈 글자면 그 번역을 지운다.
     if(action==='save_translation'){
       if(!user)throw fail('담당자 화면에서만 할 수 있어요.',403);
@@ -230,7 +233,7 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     return removed;
   }
   function customerAction(token,csrf,input){
-    if(['confirm_delivery','submit_delivery_review','submit_kickoff_source'].includes(input?.action)){customerWrite(token,csrf);clientProjects.customerAction(token,csrf,input);return customerState(token);}
+    if(['confirm_delivery','portfolio_consent','submit_delivery_review','submit_kickoff_source'].includes(input?.action)){customerWrite(token,csrf);clientProjects.customerAction(token,csrf,input);return customerState(token);}
     return store.transaction(()=>{
       const {row}=customerWrite(token,csrf);
       if(input?.action==='approve'){

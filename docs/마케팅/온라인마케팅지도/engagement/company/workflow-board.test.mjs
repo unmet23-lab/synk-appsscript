@@ -912,17 +912,16 @@ function navFixture(role='admin',{demo=false,loaded=true}={}){
   return {state,run:code=>vm.runInContext(code,context)};
 }
 
-test('admins find the board once in the admin group of the more drawer and the side menu, and entering it reads the board',()=>{
+test('admins find ops-health once in the admin group of the more drawer and side menu, and entering workflow-board still reads the board',()=>{
   const admin=navFixture('admin');
-  assert.ok(Array.from(admin.run('workspaceUtilityTabs().map(row=>row[0])')).includes('workflow-board'));
+  assert.ok(Array.from(admin.run('workspaceUtilityTabs().map(row=>row[0])')).includes('ops-health'));
   const drawer=admin.run('workspaceToolsDrawer(false)');
-  assert.equal((drawer.match(/data-tab="workflow-board"/g)||[]).length,1,'not repeated in the utility group');
-  assert.match(drawer,/data-tools-group="admin"(?:(?!<\/section>)[\s\S])*data-tab="workflow-board"/);
-  assert.doesNotMatch(drawer,/data-tools-group="utility"(?:(?!<\/section>)[\s\S])*data-tab="workflow-board"/);
-  assert.match(drawer,/data-tab="workflow-board"[^>]*>[\s\S]*?<span data-wfb-badge><\/span>/);
+  assert.equal((drawer.match(/data-tab="ops-health"/g)||[]).length,1,'not repeated in the utility group');
+  assert.match(drawer,/data-tools-group="admin"(?:(?!<\/section>)[\s\S])*data-tab="ops-health"/);
+  assert.doesNotMatch(drawer,/data-tools-group="utility"(?:(?!<\/section>)[\s\S])*data-tab="ops-health"/);
   const side=admin.run('workspaceSideNav(false)');
-  assert.equal((side.match(/data-tab="workflow-board"/g)||[]).length,1);
-  assert.match(side,/<p class="ws-side-head">관리<\/p>[\s\S]*data-tab="workflow-board"/);
+  assert.equal((side.match(/data-tab="ops-health"/g)||[]).length,1);
+  assert.match(side,/<p class="ws-side-head">관리<\/p>[\s\S]*data-tab="ops-health"/);
   admin.run("selectWorkspaceView('workflow-board')");
   assert.equal(admin.state.tab,'workflow-board');assert.equal(admin.run('ensuredBoards'),1);
 });
@@ -940,17 +939,23 @@ test('members, managers, viewers, the demo and a release without the screen neve
   const absent=navFixture('admin',{loaded:false});
   assert.equal(Array.from(absent.run('workspaceUtilityTabs().map(row=>row[0])')).includes('workflow-board'),false);
   assert.equal(absent.run('workspaceToolsDrawer(false)').includes('workflow-board'),false);
+  absent.run("selectWorkspaceView('workflow-board')");
+  assert.notEqual(absent.state.tab,'workflow-board','unloaded release cannot navigate to legacy workflow-board');
 });
 
-test('CB6·CB7: with nothing to flag, the drawer row keeps the same arrow as its neighbours and the side menu row gets no arrow; opening the drawer checks the mark',()=>{
+test('CB6·CB7: with nothing to flag, ops-health keeps the arrow in the drawer and none in the side menu; with alerts opsrBadgeSummary renders in both; opening the drawer checks the mark',()=>{
   const admin=navFixture('admin');
-  admin.run("var ensuredMarks=0;function workflowBoardBadge(){return '';}function workflowBoardBadgeEnsure(){ensuredMarks++;}");
-  const drawerRow=/<button[^>]*data-tab="workflow-board"[^>]*>[\s\S]*?<\/button>/.exec(admin.run('workspaceToolsDrawer(false)'))[0];
-  // 이 고정물의 escape는 브라우저 기본 escape라 이름 글자는 퍼센트 꼴이다. 줄 끝 모양만 본다
-  assert.match(drawerRow,/<span class="ws-tools-link-main"><svg data-icon="grid"><\/svg><span>[^<]*<\/span><\/span><svg data-icon="right"><\/svg><\/button>$/);
-  const sideRow=/<a class="ws-side-link"[^>]*data-tab="workflow-board"[^>]*>[\s\S]*?<\/a>/.exec(admin.run('workspaceSideNav(false)'))[0];
+  admin.run("var ensuredMarks=0;var opsrBadgeText='';function opsrBadgeSummary(){return opsrBadgeText;}function workflowBoardBadge(){return '';}function workflowBoardBadgeEnsure(){ensuredMarks++;}");
+  const drawerRow=/<button[^>]*data-tab="ops-health"[^>]*>[\s\S]*?<\/button>/.exec(admin.run('workspaceToolsDrawer(false)'))[0];
+  assert.match(drawerRow,/<span class="ws-tools-link-main"><svg data-icon="chart"><\/svg><span>[^<]*<\/span><\/span><svg data-icon="right"><\/svg><\/button>$/);
+  const sideRow=/<a class="ws-side-link"[^>]*data-tab="ops-health"[^>]*>[\s\S]*?<\/a>/.exec(admin.run('workspaceSideNav(false)'))[0];
   assert.equal(sideRow.includes('data-icon="right"'),false);
   assert.match(sideRow,/<span class="ws-side-label">[^<]*<\/span><\/a>$/);
+  admin.run("opsrBadgeText='<b class=\"ws-turn-count\">3</b>';");
+  const drawerAlertRow=/<button[^>]*data-tab="ops-health"[^>]*>[\s\S]*?<\/button>/.exec(admin.run('workspaceToolsDrawer(false)'))[0];
+  assert.match(drawerAlertRow,/<b class="ws-turn-count">3<\/b><\/button>$/);
+  const sideAlertRow=/<a class="ws-side-link"[^>]*data-tab="ops-health"[^>]*>[\s\S]*?<\/a>/.exec(admin.run('workspaceSideNav(false)'))[0];
+  assert.match(sideAlertRow,/<b class="ws-turn-count">3<\/b><\/a>$/);
   admin.run('var requestAnimationFrame=()=>0;var syncWorkspaceToolsDrawer=()=>{};setWorkspaceToolsOpen(true)');
   assert.equal(admin.run('ensuredMarks'),1);
   admin.run('setWorkspaceToolsOpen(false,{restoreFocus:false})');assert.equal(admin.run('ensuredMarks'),1,'closing does not read');
@@ -958,8 +963,8 @@ test('CB6·CB7: with nothing to flag, the drawer row keeps the same arrow as its
 
 test('the app shell, page and server wire the board as an admin view with its own files',()=>{
   const app=readFileSync(new URL('./public/app.js',import.meta.url),'utf8');
-  assert.match(app,/function selectRequestedView\(\) \{[^\n]*\['members','settings','admin','tips','collected','workflow-board'\]/);
-  assert.match(app,/if \(!isAdmin\(\) && \['settings','admin','tips','collected','workflow-board'\]\.includes\(state\.tab\)\) state\.tab = 'home';/);
+  assert.match(app,/function selectRequestedView\(\) \{[^\n]*'workflow-board'/);
+  assert.match(app,/if \(!isAdmin\(\) && \[[^\]]*'workflow-board'[^\]]*\]\.includes\(state\.tab\)\) state\.tab = 'home';/);
   assert.match(app,/'workflow-board': typeof workflowBoardPage==='function'\?workflowBoardPage:\(\)=>''/);
   const access=readFileSync(new URL('./public/workspace-access.js',import.meta.url),'utf8');
   assert.match(access,/view==='collected'\|\|view==='workflow-board'\)return isAdmin\(\)&&!/);

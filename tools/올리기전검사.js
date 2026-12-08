@@ -2,7 +2,7 @@
 'use strict';
 /* 올리기 전 검사(2026-10-21) — 1일 1편 편 폴더 하나의 올릴 묶음을 명령 하나로 본다. 영상·글은 바꾸지 않는다.
  *
- *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--음악층자동끔] [--경고모두]
+ *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--시각다양성건너뛰기] [--자료PDF건너뛰기] [--음악층자동끔] [--경고모두]
  *   --음악층자동끔(12-04): ⑲ 음악층 기록이 없거나 낡았을 때 tools/음악층.js를 한 번 돌려 새로 재고 검사하는 것을 끈다(SYNK_음악층자동=끔과 같다).
  *   --경고모두(12-04): 화면에서 확인할 것을 접지 않고 다 찍는다(SYNK_경고접기=끔과 같다). 접기는 화면 글만 바꾼다 — tools/lib/경고정리.js.
  *
@@ -93,10 +93,18 @@
  *      초 표기 셋 넘게(3단 쌓임) · 요약 카드 아닌 끝과 반전 · 끝 새 사건 근거 · 사건 효과음 두 곳 넘게(한 곳이면 확인할 것). 어기면 고칠 것.
  *      일부러 다르게 짠 자리는 준비.json 「이야기판단」 {"<code 또는 전체>": "까닭"}. 그림 굽기 전에는 node tools/lib/LAB이야기관문.js <편 폴더>로 먼저 본다.
  *      12-07 이후 편은 칸표 전체 길이가 26초를 넘으면 확인할 것(lab-story-long-runtime · 목표 18~24초)을 함께 낸다
+ *      몽골 하루 3편 B안(12-07)의 손글씨이름 편(준비.json 「형식」, 또는 몽골 편 폴더 이름 몽골이름 · 손글씨이름)은 이 짜임을 보지 않고, 오팔린실사 편(몽골 편 폴더 이름 오팔린,
+ *      또는 「형식」 오팔린실사)은 짜임 대신 입모양검사 기록 권장(lab-real-lipsync) · 26초 이하 권장(lab-real-runtime)만 확인할 것으로 낸다
  *      — 12-03 유호님 「끝의 힘이나 사건 없고 내용이 재미가 점점 없어지고 있거든」
  *   ㉗ 소리 박자(12-07, tools/lib/소리박자관문.js) — 영상마다 미디어 지문(tools/미디어지문.js)을 한 번 재어 게시/미디어지문.json(SHA-256 열쇠)에 남기고
  *      4초 넘는 단조 구간 · 의도 큐 대비 중앙 오차 120ms 넘음 · 오마주 원본보다 효과음 절반 미만을 본다. 처음 2주(12-21까지)는 기록 전용이라
  *      등급 「기록」만 내고 결과 · 고칠것 · 확인할것을 바꾸지 않는다. 의도한 연출은 준비.json 「소리박자판단」. 끄기: --소리박자건너뛰기 · SYNK_소리박자=끔
+ *   ㉘ 시각 다양성(12-07, tools/lib/시각다양성관문.js) — 게시를 막지 않는다(확인할 것 · 기록만). 기획.md 칸표 같은 크기/구도 4칸 잇달음 · 미디어지문 컷 간격이
+ *      기계적으로 같은 박자(visual-diversity-monotony), 오팔린실사 편이 직전 LAB_오팔린* 편과 같은 출연멤버(opalin-member-repeat) · 오팔린포맷(opalin-format-repeat),
+ *      표지 대표색이 같은 브랜드 직전 3편과 모두 가까움(기록 visual-diversity-palette). 의도한 연작은 「시각다양성판단」. 끄기: --시각다양성건너뛰기 · SYNK_시각다양성=끔
+ *   ㉙ 자료 PDF(12-07, tools/lib/자료PDF관문.js) — 게시/자료.json · 게시/자료_*.pdf가 있는 편만. tools/자료PDF.js 검사하기 오류(resource-pdf-schema) · 주의(resource-pdf-warn),
+ *      개인 경로 · 비밀 토큰(resource-pdf-privacy), 없음 · 1KB 미만 · 머리 · 손상 · 빈 쪽(resource-pdf-invalid), 25MB 넘음(resource-pdf-size), 자료.json이 PDF보다 새로움
+ *      (resource-pdf-stale). 의도한 예외는 「자료PDF판단」. 끄기: --자료PDF건너뛰기 · SYNK_자료PDF=끔
  *
  * 「고칠 것」은 올리기 전에 꼭 고칠 것(서버·API가 거절하거나 기준을 어김), 「확인할 것」은 기계가 확신하지 못해 눈으로 볼 것이다.
  * 결과는 그 편 게시/준비.json의 「검사」 칸에 남긴다(--저장안함이면 안 남김). 영상마다 크기·수정 시각·SHA-256을 같이 적어 두어,
@@ -124,6 +132,8 @@ const 경고정리 = require('./lib/경고정리.js');
 const { bedNoiseFindings } = require('./lib/바탕소리관문.js');
 const { audioAuditFindings } = require('./lib/오디오청취관문.js');
 const { soundRhythmFindings } = require('./lib/소리박자관문.js'); // ㉗ 소리 박자(12-07) — 2주 기록 전용, 게시를 막지 않는다
+const { visualDiversityFindings } = require('./lib/시각다양성관문.js'); // ㉘ 시각 다양성(12-07) — 확인할 것 · 기록만, 게시를 막지 않는다
+const { resourcePdfFindings } = require('./lib/자료PDF관문.js'); // ㉙ 자료 PDF(12-07) — 자료.json · 자료_*.pdf가 있는 편만
 const { finalCutFindings, 까닭관문, 글자까닭올림 } = require('./lib/최종본관문.js');
 const { rightWrongFindings } = require('./lib/맞음틀림관문.js');
 const { screenTextFindings } = require('./lib/화면글관문.js');
@@ -132,7 +142,7 @@ const T = require('./lib/계정시간.js');
 const 돌림표 = require('./돌림표.js');
 const 장부 = require('./게시장부.js');
 const 그림검사 = require('./그림검사.js');
-const { FORMATS } = require('./lib/돌림.js'); // 이야기 · 노래 · 퀴즈(21:00 칸은 11-10 밤부터 노래)
+const { FORMATS, OWN_FORMATS } = require('./lib/돌림.js'); // 이야기 · 노래 · 퀴즈(21:00 칸은 11-10 밤부터 노래)
 const { 미디어경로 } = require('./lib/공용작업본.js');
 
 const { FIX, LOOK } = 규칙;
@@ -1044,7 +1054,7 @@ function rotationFindings(bundle, plates, { ledger = null, results = undefined }
     if (p.raw?.돌림 && Number.isFinite(at)) {
       const local = T.localTime(at, T.tzOf(a));
       const slot = T.slotFor(p.time, a);
-      if (slot.format !== format || slot.time !== local) add(FIX, 'rotation-slot', p.account, `현지 ${local}(${a.timeZone || 'Asia/Seoul'})은 이 계정의 ${format} 칸이 아니다(칸: ${T.allSlots(a).map((s) => `${s.time} ${s.format || ''}`.trim()).join(' · ')}) — node tools/돌림표.js --다시`);
+      if (slot.format !== format || slot.time !== local) add(FIX, 'rotation-slot', p.account, `현지 ${local}(${a.timeZone || 'Asia/Seoul'})은 이 계정의 ${format} 칸이 아니다(칸: ${T.allSlots(a, T.localDate(at, T.tzOf(a))).map((s) => `${s.time} ${s.format || ''}`.trim()).join(' · ')}) — node tools/돌림표.js --다시`);
     }
     // 쓸날(11-12) — 쓸날 없는(「미정」) 노래 원본의 판 · 쓸날 전 날짜의 판. 걸기도 같은 셈으로 거절한다(tools/게시장부.js readyDayWhy). 걸린 판은 확인할 것.
     const early = 장부.readyDayWhy(bundle.prep, p.raw, a);
@@ -1157,17 +1167,36 @@ function samePlatformFindings(plates, { apartHours = APART_HOURS, sameLanguageHo
 // ⑩-2 칸 시각(11-10 — 마무리 세션 대조: 버마어 틱톡 판이 양곤 20:00인데 원장 칸은 21:00이었고 아무 도구도 짚지 않았다). 손으로 단 LAB 판의
 // 현지 시각이 그 계정 칸(`dailyTimes`)에서 30분 넘게 벗어나면 확인할 것 — 가장 가까운 칸으로 세어지기는 하지만 약속한 현지 시각이 아니다.
 // 돌림 판은 rotationFindings의 `rotation-slot`이 고칠 것으로 본다. 이미 예약 · 게시된 판은 보지 않는다(옮기지 않는다).
+// 칸 형식(12-07 교차 검수 GC1 — 몽골 B안): 이 편의 형식과 그 판 시각에 그 현지 날짜의 열린 칸 형식이 다르면 고칠 것(slot-format-mismatch) —
+// 12-08 한국 09:00(손글씨이름 칸)에 오팔린실사 편을 걸고 14:00에 손글씨이름 편을 건 맞바꿈을 아무 데도 짚지 않았다. 몽골 B안 자체 형식(손글씨이름 · 오팔린실사)이
+// 한쪽에라도 걸릴 때만 본다 — 노래 칸을 열기 전 21:00(노래) 칸은 줄 편 · 이야기 편이 채우는 칸이라 이야기 · 노래끼리는 짚지 않는다.
+// 편 형식은 LAB이야기관문 편형식판정(12-07 v2 확인 검수 GB1 · CB2) — 준비.json 「형식」 · 「포맷」 · 「돌림」.형식 가운데 아는 칸 형식이 먼저고, 없으면 폴더 이름
+// (LAB_오팔린… → 오팔린실사, 몽골 손글씨이름 편 …)으로 짐작한다. 「포맷: 현지어인사」 같은 세부 포맷은 형식이 아니다. 형식을 알 길이 없으면 칸 형식은 보지 않는다.
+// 칸은 돌림 셈 · 돌림표 · 예약큐 · 성과 표와 같은 셈(T.slotAt 돌아서 · 열린칸만 — 12-07 v2 확인 검수 GD1 · GD2)으로 칸 시각 확인 · 칸 형식 둘 다 고르고,
+// 글에는 판의 실제 현지 날짜 · 시각과 세어지는 칸(칸의 현지 날짜 · 칸 시각)을 따로 적는다(울란바토르 12-08 00:10 판은 12-07 20:00 칸).
 function slotTimeFindings(bundle, plates, { posted = null } = {}) {
   const out = [];
   if (bundle.prep?.브랜드 !== 'LAB') return out;
+  const { 편형식판정 } = require('./lib/LAB이야기관문.js');
+  const 편형식 = 편형식판정(bundle.name || path.basename(String(bundle.dir || '')), bundle.prep || {}) || '';
   for (const p of plates) {
     const a = bundle.accounts?.[p.account];
     const at = Date.parse(p.time || '');
-    if (p.raw?.돌림 || !a || !a.timeZone || !Array.isArray(a.dailyTimes) || !a.dailyTimes.length || !Number.isFinite(at)) continue;
+    // 12-07 v3 GE9: timeZone을 생략한 계정도 T.tzOf(a)(기본 Asia/Seoul)로 칸을 센다 — 명시 timeZone을 요구하지 않는다
+    if (p.raw?.돌림 || !a || !Array.isArray(a.dailyTimes) || !a.dailyTimes.length || !Number.isFinite(at)) continue;
     if (posted && posted.has(p.account)) continue;
-    const slot = T.slotFor(p.time, a);
-    const off = Math.abs(T.localMinute(at, T.tzOf(a)) - T.minuteOf(slot.time));
-    if (off > 30 && off < 24 * 60 - 30) out.push({ level: LOOK, code: 'slot-time', where: p.account, message: `판 시각이 현지 ${T.localTime(at, T.tzOf(a))}(${a.timeZone})인데 이 계정 칸은 ${T.allSlots(a).map((s) => `${s.time}${s.format ? ` ${s.format}` : ''}`).join(' · ')}다 — 아직 안 건 판이면 칸 시각으로 맞춘다(이미 예약한 판은 옮기지 않는다)` });
+    const { slot: 칸, day, rawDay, rawTime } = T.slotAt(p.time, a, { 돌아서: true, 열린칸만: true });
+    // 칸 없는 판(그날 열린 칸이 없고 이웃 날 칸도 6시간 밖 — 줄이 열리기 전)은 닫힌 칸 셈(closedFindings)이 본다
+    if (!칸?.time) continue;
+    const 실제 = `현지 ${rawDay} ${rawTime}`;
+    const 세는칸 = `${day} ${칸.time}`;
+    const off = Math.abs(T.zonedMs(day, 칸.time, T.tzOf(a)) - at) / 60000;
+    if (off > 30) out.push({ level: LOOK, code: 'slot-time', where: p.account, message: `판 시각이 ${실제}(${T.tzOf(a)})인데 세어지는 칸은 ${세는칸}이고 그날 칸은 ${T.allSlots(a, day).map((s) => `${s.time}${s.format ? ` ${s.format}` : ''}`).join(' · ')}다 — 아직 안 건 판이면 칸 시각으로 맞춘다(이미 예약한 판은 옮기지 않는다)` });
+    const 칸형식 = 칸.format || '';
+    if (편형식 && 칸형식 && 칸형식 !== 편형식 && (OWN_FORMATS.includes(칸형식) || OWN_FORMATS.includes(편형식))) {
+      const 같은칸 = T.slotsOn(a, day).find((s) => s.format === 편형식);
+      out.push({ level: FIX, code: 'slot-format-mismatch', where: p.account, message: `이 편은 ${편형식} 편인데 판 시각(${실제}, ${T.tzOf(a)})은 ${세는칸} ${칸형식} 칸이다 — ${같은칸 ? `${편형식} 칸(현지 ${같은칸.time})으로 「시각」을 옮긴다` : `그날 ${편형식} 칸이 없다 — 칸이 열린 날로 옮긴다`}(아침 · 낮 칸 형식이 맞바뀌지 않게)` });
+    }
   }
   return out;
 }
@@ -1293,8 +1322,36 @@ async function 소리박자안전(bundle, files, opts = {}, impl = soundRhythmFi
 }
 // 소리 박자 끄기 두 길(--소리박자건너뛰기 · SYNK_소리박자=끔)을 실행과 기록 「건너뜀」에 똑같이 쓴다
 const 소리박자끔 = (opts = {}) => Boolean(opts.skipSoundRhythm || process.env.SYNK_소리박자 === '끔');
+// ㉘ · ㉙ 끄기 두 길도 같은 꼴(플래그 · 환경 변수)
+const 시각다양성끔 = (opts = {}) => Boolean(opts.skipVisualDiversity || process.env.SYNK_시각다양성 === '끔');
+const 자료PDF끔 = (opts = {}) => Boolean(opts.skipResourcePdf || process.env.SYNK_자료PDF === '끔');
 function 건너뜀목록(opts = {}) {
-  return [opts.skipOcr && '글자 인식', opts.skipLinks && '링크', opts.skipAudioAudit && '오디오 청취', 소리박자끔(opts) && '소리 박자'].filter(Boolean);
+  return [opts.skipOcr && '글자 인식', opts.skipLinks && '링크', opts.skipAudioAudit && '오디오 청취', 소리박자끔(opts) && '소리 박자',
+    시각다양성끔(opts) && '시각 다양성', 자료PDF끔(opts) && '자료 PDF'].filter(Boolean);
+}
+const 관문오류요약 = (error) => String(error && error.message || error).split('\n')[0]
+  .replace(/[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"']+/gi, '<개인경로>')
+  .replace(/(?<![A-Za-z0-9])\/(?:Users|home)\/[^/\s"']+/g, '<개인경로>')
+  .slice(0, 160);
+// ㉘ 시각 다양성은 게시를 막지 않는다 — 관문이 던지면 확인할 것 한 줄(12-07 1차 교차 검수: 멈춘 사실이 묻히지 않게), 어떤 경우에도 고칠 것을 내지 않는다
+function 시각다양성안전(bundle, opts = {}, impl = visualDiversityFindings) {
+  if (시각다양성끔(opts)) return [];
+  try {
+    const r = impl(bundle, opts);
+    return (Array.isArray(r) ? r : []).filter((f) => f && f.level !== FIX);
+  } catch (error) {
+    return [{ level: LOOK, code: 'visual-diversity-failed', where: '시각 다양성', message: `시각 다양성 관문이 멈췄다(${관문오류요약(error)}) — 게시는 막지 않는다` }];
+  }
+}
+// ㉙ 자료 PDF — 관문 자체가 던지면 확인할 것 한 줄(자료 PDF는 눈으로 열어 본다)로 내리고 검사를 깨지 않는다
+function 자료PDF안전(bundle, opts = {}, impl = resourcePdfFindings) {
+  if (자료PDF끔(opts)) return [];
+  try {
+    const r = impl(bundle, opts);
+    return Array.isArray(r) ? r : [];
+  } catch (error) {
+    return [{ level: LOOK, code: 'resource-pdf-failed', where: '자료 PDF', message: `자료 PDF 관문이 멈췄다(${관문오류요약(error)}) — 자료 PDF를 직접 열어 본다` }];
+  }
 }
 
 async function run(dir, opts = {}) {
@@ -1398,6 +1455,10 @@ async function run(dir, opts = {}) {
   findings.push(...await audioAuditFindings(bundle, [...videos.keys()], { save: !opts.noSave, skipAudioAudit: opts.skipAudioAudit, scriptText: script.text, voiceList: voiceFiles(bundle) }));
   // ㉗ 소리 박자(12-07 Track D) — 미디어 지문을 파일당 한 번 재어 게시/미디어지문.json에 남긴다. 처음 2주는 등급 「기록」만 내 결과를 바꾸지 않는다
   findings.push(...await 소리박자안전(bundle, [...videos.keys()], { save: !opts.noSave, skipSoundRhythm: 소리박자끔(opts) }));
+  // ㉘ 시각 다양성(12-07) — 편 안 단조 · 오팔린 멤버/포맷 잇달음 · 표지 색 쏠림. 확인할 것 · 기록만
+  findings.push(...시각다양성안전(bundle, { skipVisualDiversity: 시각다양성끔(opts) }));
+  // ㉙ 자료 PDF(12-07) — 자료.json · 자료_*.pdf가 있는 편만(없으면 아무것도 내지 않는다)
+  findings.push(...자료PDF안전(bundle, { skipResourcePdf: 자료PDF끔(opts) }));
   // 까닭 관문(11-23): 최종 확인 전 두 브랜드 편의 글자 가림 · 같은 구도 · 되풀이 · 끝소리 확인할 것은 「최종본판단」 까닭이 없으면 고칠 것(tools/lib/최종본관문.js).
   // 끝 화면 길이(end-card)는 폴더 날짜 12-02부터 시작한 편만(12-01) — 앞서 시작한 편은 확인할 것 그대로 알림만
   const 까닭 = 까닭관문(bundle);
@@ -1534,7 +1595,7 @@ function 영상판지문(dir) {
 
 function parseArgs(argv) {
   const opts = { json: argv.includes('--json'), noSave: argv.includes('--저장안함'), skipLinks: argv.includes('--링크건너뛰기'), skipOcr: argv.includes('--글자인식건너뛰기'), skipAudioAudit: argv.includes('--오디오청취건너뛰기'),
-    skipSoundRhythm: argv.includes('--소리박자건너뛰기'), skipMusicAuto: argv.includes('--음악층자동끔'), showAllWarnings: argv.includes('--경고모두') };
+    skipSoundRhythm: argv.includes('--소리박자건너뛰기'), skipVisualDiversity: argv.includes('--시각다양성건너뛰기'), skipResourcePdf: argv.includes('--자료PDF건너뛰기'), skipMusicAuto: argv.includes('--음악층자동끔'), showAllWarnings: argv.includes('--경고모두') };
   const dirs = argv.filter((a) => !a.startsWith('--'));
   return { opts, dirs };
 }
@@ -1550,7 +1611,7 @@ function 확인할것찍기(record, findings, prevLooks, opts = {}, { 찍기 = c
 async function main() {
   const { opts, dirs } = parseArgs(process.argv.slice(2));
   if (dirs.length !== 1) {
-    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--음악층자동끔] [--경고모두]');
+    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--시각다양성건너뛰기] [--자료PDF건너뛰기] [--음악층자동끔] [--경고모두]');
     process.exitCode = 2;
     return;
   }
@@ -1565,7 +1626,7 @@ async function main() {
     if (record.고칠것.length) { console.log(`고칠 것 ${record.고칠것.length}`); record.고칠것.forEach((x) => console.log(`  ✗ ${x}`)); }
     // 확인할 것은 꼭 볼 것 · 새로 뜸 · 반복(접힘)으로 나눠 찍는다 — 화면 글만 바뀌고 record · 검사.json · 이력 · 끝 코드는 그대로(--경고모두로 예전 꼴)
     if (record.확인할것.length) 확인할것찍기(record, findings, prevLooks, opts);
-    // ㉗ 소리 박자 — 2주 기록 전용이라 결과에 섞지 않고 한 줄씩만 보인다
+    // ㉗ 소리 박자 · ㉘ 시각 다양성 표지 쏠림 — 기록 등급은 결과에 섞지 않고 한 줄씩만 보인다
     for (const f of findings.filter((x) => x && x.level === '기록')) console.log(`  · ${f.where} · ${f.message}`);
     console.log(`  기록: ${record.기록}`);
   }
@@ -1576,4 +1637,5 @@ if (require.main === module) main().catch((error) => { console.error(error.stack
 
 module.exports = { run, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
   scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록,
+  visualDiversityFindings, resourcePdfFindings, 시각다양성안전, 자료PDF안전, 시각다양성끔, 자료PDF끔,
   homageFindings, aestheticFindings, AESTHETIC_FROM, compositionLikeOriginal, stillLikeOriginal, gapFinding, SAFE };

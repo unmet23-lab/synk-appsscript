@@ -334,9 +334,9 @@ export function credsPayload({ home = os.homedir(), local = process.env.LOCALAPP
 
 /** --지금실행 시한: 그 단위 timeoutMin + 3분. */
 export function runNowTimeout(name, units = JSON.parse(fs.readFileSync(path.join(HERE, '목록.json'), 'utf8')).units) {
-  const u = units.find((x) => x.id === name);
+  const u = units.find((x) => x.id === name || x.unit === name);
   const sec = (u && Number.isFinite(u.timeoutMin) ? u.timeoutMin : 15) * 60 + 180;
-  return { ms: sec * 1000 + 60_000, serverSec: sec };
+  return { ms: sec * 1000 + 60_000, serverSec: sec, id: u?.id || name, unit: u?.unit || `synk-auto-${name}` };
 }
 
 // ---------- 명령 ----------
@@ -351,9 +351,9 @@ async function main(argv) {
   if (has('--지금실행')) {
     const name = argv[argv.indexOf('--지금실행') + 1];
     if (!name || !/^[a-z][a-z0-9-]{1,40}$/.test(name)) throw Error('--지금실행 <이름>(예: health · tip-sync)');
-    const id = name.replace(/^synk-auto-/, '').replace(/\.service$/, '');
-    const t = runNowTimeout(id);
-    prepOn(host, ['run-now', id, String(t.serverSec)], null, t.ms);
+    const t = runNowTimeout(name.replace(/\.service$/, ''));
+    const id = t.id.replace(/^synk-auto-/, '');
+    prepOn(host, ['run-now', id, String(t.serverSec), ...(t.unit !== `synk-auto-${id}` ? [t.unit] : [])], null, t.ms);
     return 0;
   }
   if (has('--받기열쇠') && !has('--실행')) { prepOn(host, ['install-pull-key'], { SYNK_PULL_PUBKEY_B64: 받기공개키() }); return 0; }

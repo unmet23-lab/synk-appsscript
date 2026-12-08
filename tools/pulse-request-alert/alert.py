@@ -90,6 +90,8 @@ TALK_LABELS = {
     'customer_people_request': '인플루언서 광고 의뢰',
     'customer_people_agree': '인플루언서 광고 값 동의',
     'customer_people_cancel': '인플루언서 광고 의뢰 거둠',
+    'customer_addon_request': '추가 서비스 요청',
+    'customer_addon_cancel': '추가 서비스 요청 취소',
     'customer_delivery_receipt': '최종본 받음',
 }
 # 새 의뢰는 위의 「새 의뢰」 한 줄이 맡는다. 취향 · 제작 설계는 고객이 칸을 채우며 여러 번 저장하는 것이라 알리지 않는다.

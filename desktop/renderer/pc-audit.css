@@ -46,3 +46,15 @@
   #portal-entry .pa-check .pa-text{grid-column:1 / -1}
   #portal-entry .pa-check .pa-none{display:none}
 }
+/* 비밀키 유출 위생과 AI 캐시(2026-12-07): 진단 아래 1px 헤어라인 하나로 나뉜 구역. 위험 파일은 붉은 낱말, 크기는 Inter Tight 숫자 */
+#portal-entry .pa .pa-hy{margin:34px 0 0;padding-top:24px;border-top:1px solid var(--hair-strong)}
+#portal-entry .pa .pa-hy:first-child{margin-top:0;padding-top:0;border-top:0}
+#portal-entry .pa .pa-hy-h{margin:0;font:500 12px/1.3 var(--orb-sans);letter-spacing:.01em;color:rgba(243,241,236,.58)}
+#portal-entry .pa .pa-hy-say{margin:10px 0 0;font:300 clamp(19px,min(1.8vw,3.4vh),25px)/1.35 var(--orb-sans);letter-spacing:-.016em;max-width:32em;text-wrap:balance}
+#portal-entry .pa .pa-hy-then{margin-top:6px}
+#portal-entry .pa .pa-hy-run{margin:18px 0 6px}
+#portal-entry .pa .pa-hy-list{margin-top:8px}
+#portal-entry .pa .pa-hy-row .pa-text b{font-family:var(--num);font-weight:500;font-size:14.5px}
+#portal-entry .pa .pa-hy-size{font:300 14px/1.4 var(--num);font-variant-numeric:tabular-nums}
+#portal-entry .pa .pa-hy-cache{margin-top:22px}
+#portal-entry .pa .pa-hy-sub{margin:0;font:500 13px/1.4 var(--orb-sans);color:var(--paper)}

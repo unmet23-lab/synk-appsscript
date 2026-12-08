@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>시안 라 · 검정 무대와 큰 글 줄</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* 라: Dulcedo(Awwwards 오늘의 사이트 2026-02-24, Locomotive)의 짜임 — 검정 바탕 가운데 작은 사진과 큰 문장, 아래는 사업이 화면 폭 큰 글 줄 */
+.dark{position:relative;height:100vh;min-height:600px;background:#0a0a0a;color:#fff;overflow:hidden}
+.frame{position:absolute;left:50%;top:39%;width:clamp(150px,16vw,232px);aspect-ratio:3/4;transform:translate(-50%,-50%);overflow:hidden;background:#161616}
+.frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease}
+.frame img.on{opacity:1}
+.cap{position:absolute;top:39%;transform:translateY(-50%);font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.cap.l{right:calc(50% + clamp(150px,16vw,232px)/2 + 56px);font-family:var(--logo);font-size:14px;letter-spacing:.02em}
+.cap.r{left:calc(50% + clamp(150px,16vw,232px)/2 + 56px)}
+.dark h1{position:absolute;left:0;right:0;bottom:44px;text-align:center;font-family:var(--kr);font-weight:800;font-size:clamp(42px,8.9vw,134px);line-height:1.02;letter-spacing:-.055em}
+
+.rows{background:#fff;padding:120px 0 130px}
+.row{position:relative;display:block;text-align:center;transition:background .25s,color .25s;margin:0 60px}
+.row .t{display:inline-block;font-family:var(--mix);font-weight:800;font-size:clamp(50px,11.6vw,172px);line-height:1.02;letter-spacing:-.06em;white-space:nowrap;padding:.02em 0 .06em}
+.row .t sup{font-family:var(--logo);font-weight:700;font-size:.15em;letter-spacing:0;vertical-align:top;position:relative;top:.9em;margin-right:.5em}
+.row .ph{position:absolute;right:1.2%;top:50%;width:clamp(110px,12vw,180px);aspect-ratio:2/3;transform:translateY(-50%);overflow:hidden;opacity:0;transition:opacity .3s;z-index:2;pointer-events:none}
+.row .ph img{width:100%;height:100%;object-fit:cover}
+.row.shift .ph{background:var(--solio)}
+.row .sub{position:absolute;left:28px;top:50%;transform:translateY(-50%);text-align:left;font-family:var(--kr);font-size:14px;font-weight:600;line-height:1.7;letter-spacing:-.01em;opacity:0;transition:opacity .3s;color:#fff}
+.row .sub i{display:block;font-style:normal}
+.row .d{display:block;font-family:var(--kr);font-size:17px;font-weight:600;letter-spacing:-.02em;padding:2px 0 26px}
+.row .d i{font-style:normal;display:inline-block;margin-left:8px;transition:transform .3s var(--ease)}
+.row.on .d i{transform:translateX(5px)}
+.row.on{background:#0a0a0a;color:#fff}
+.row.on .ph,.row.on .sub{opacity:1}
+.rows .note{max-width:26em;margin:0 auto 76px;padding:0 24px;text-align:center;font-family:var(--kr);font-size:21px;font-weight:600;line-height:1.6;letter-spacing:-.02em}
+
+@media (max-width:860px){
+  .dark{height:100svh}
+  .frame{top:34%;width:42vw}
+  .cap{display:none}
+  .dark h1{bottom:40px;font-size:12.6vw;line-height:1.08}
+  .rows{padding:84px 0 72px}
+  .row{margin:0;padding:18px 0 22px}
+  .row .t{font-size:14.2vw}
+  .row .ph{position:relative;right:auto;top:auto;transform:none;display:block;width:44vw;margin:14px auto 0;opacity:1}
+  .row .sub{position:relative;left:auto;top:auto;transform:none;display:block;text-align:center;opacity:1;color:inherit;margin-top:12px;padding:0 20px}
+  .row .sub i{display:inline-block;margin:0 7px}
+}
+</style>
+</head>
+<body>
+<section class="dark" aria-label="SYNK">
+  <header class="top on-dark">
+    <a class="logo" href="#" aria-label="synk 홈">synk</a>
+    <nav><a href="#rows">엔터테인먼트</a><a href="#rows">SHIFT</a><a href="#">회사</a><span class="lang"><b>한글</b><a href="#">ENG</a><a href="#">MN</a></span></nav>
+  </header>
+  <span class="cap l">SYNK</span>
+  <div class="frame" id="frame">
+    <img class="on" src="img/ent-mongle.webp" alt="돌 위에 앉은 펠트 캐릭터 몽글" style="object-position:58% 50%">
+    <img src="img/ent-opalin.webp" alt="돌계단의 버추얼 아이돌 두 사람" style="object-position:48% 50%;transform:scale(1.26)">
+    <img src="img/ent-hotel.webp" alt="호텔 로비 카운터의 지배인" style="object-position:46% 50%">
+    <img src="img/shift-office.webp" alt="솔리오 앱 화면. 심사위원 역할의 AI 셋이 발표를 읽고 있는 사무실">
+  </div>
+  <span class="cap r" id="cap">오리지널 캐릭터 몽글</span>
+  <h1>재미로 채우고<br>쓸모로 답합니다</h1>
+</section>
+
+<section class="rows" id="rows" aria-label="두 사업">
+  <p class="note">이야기와 배움, 한국 정착과 AI 업무 도구를 가장 쉽고 흥미롭게 풀어냅니다.</p>
+  <a class="row ent on" href="#">
+    <span class="sub"><i>아티스트</i><i>콘텐츠</i><i>아카데미</i><i>라이프</i><i>마케팅</i></span>
+    <span class="t"><sup>SYNK</sup>엔터테인먼트</span>
+    <span class="d">보는 재미에 배움과 생활의 쓸모를 더합니다 <i aria-hidden="true">→</i></span>
+    <span class="ph"><img src="img/ent-opalin.webp" alt="" style="object-position:48% 50%;transform:scale(1.26)"></span>
+  </a>
+  <a class="row shift" href="#">
+    <span class="sub"><i>솔리오</i><i>숏폼 자동 제작</i><i>모티프</i></span>
+    <span class="t"><sup>SYNK</sup>SHIFT</span>
+    <span class="d">큰 틀만 정하면 신나게 돌아가는 AI 도구 <i aria-hidden="true">→</i></span>
+    <span class="ph"><img src="img/shift-office.webp" alt=""></span>
+  </a>
+</section>
+
+<footer class="foot">
+  <div class="ask"><strong>무엇이든 물어보세요 › <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="#">새 소식</a><a href="#">내 홈</a></div></div>
+  <div class="small"><a href="#">회사</a><a href="#">개인정보처리방침</a><a href="#">이용약관</a><a href="#">데이터 삭제</a><a href="#">사업자 정보</a><span>© 2026 SYNK</span></div>
+  <div class="word" aria-hidden="true">synk</div>
+</footer>
+
+<script>
+(() => {
+  const caps = ['오리지널 캐릭터 몽글', '버추얼 아이돌 오팔린', '호텔 프런트 실사 체험', '솔리오의 AI 사무실'];
+  const imgs = [...document.querySelectorAll('#frame img')], cap = document.getElementById('cap');
+  let i = 0;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    setInterval(() => { if (document.hidden) return; i = (i + 1) % imgs.length; imgs.forEach((el, k) => el.classList.toggle('on', k === i)); cap.textContent = caps[i]; }, 3600);
+  }
+  const rows = [...document.querySelectorAll('.row')];
+  rows.forEach((r) => {
+    const on = () => rows.forEach((x) => x.classList.toggle('on', x === r));
+    r.addEventListener('mouseenter', on); r.addEventListener('focus', on);
+  });
+})();
+</script>
+</body>
+</html>

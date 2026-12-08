@@ -1338,3 +1338,353 @@ test('홈페이지 공개 경로(/path/workday/)에서는 /path/interview/ 음�
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /<main>/);
 });
+
+test('근무 완료 카드: PATH 사전예약 쪽으로 이어지는 링크가 있고 금지 표현이 없다', () => {
+  const html = read('index.html');
+  const card = html.slice(html.indexOf('<section id="complete-card"'), html.indexOf('</section>', html.indexOf('<section id="complete-card"')));
+  const actions = card.slice(card.indexOf('class="done-actions"'), card.indexOf('</div>', card.indexOf('class="done-actions"')));
+  const m = /<a id="btn-reserve-path" class="btn-reserve" href="([^"]+)">([^<]+)<\/a>/.exec(actions);
+  assert.ok(m, '#btn-reserve-path 링크가 완료 카드의 .done-actions 안에 있다');
+  assert.equal(m[1], '/reserve/path/?from=path-workday&amp;lang=ko');
+  assert.equal(m[2], '2027년 2월 출시 사전예약');
+  for (const bad of ['·', '—', '추천', '적합', '합격', '검증', '보장', '점수', '등급']) assert.equal(m[2].includes(bad), false, bad);
+  assert.equal(DEVICE_VOICE.test(m[0]), false);
+  const css = read('style.css');
+  assert.match(css, /\.btn-reserve\s*\{[^}]*border:[^;]*#e8c680/);
+  assert.match(css, /\.done-actions \.btn-reserve\s*\{[^}]*flex: 1 1 100%/);
+});
+
+test('직무 전환 입구: 타이틀 카드 위쪽 탭과 완료 카드 보조 링크가 해외영업과 무역(/path/trade/)으로 이어지고 금지 표현이 없다', () => {
+  const html = read('index.html');
+  const bar = html.slice(html.indexOf('<section id="title-bar"'), html.indexOf('</section>', html.indexOf('<section id="title-bar"')));
+  const nav = /<nav class="job-switch" aria-label="직무 선택">([\s\S]*?)<\/nav>/.exec(bar);
+  assert.ok(nav, '타이틀 카드 안에 직무 탭이 있다');
+  assert.match(nav[1], /<span class="job-tab is-active" aria-current="page" data-job="hotel">호텔 프런트<\/span>/);
+  assert.match(nav[1], /<a class="job-tab" href="\/path\/trade\/" data-job="trade">해외영업과 무역<\/a>/);
+  assert.ok(bar.indexOf('class="job-switch"') < bar.indexOf('<h1>'), '탭은 직무 제목 위쪽');
+  const card = html.slice(html.indexOf('<section id="complete-card"'), html.indexOf('</section>', html.indexOf('<section id="complete-card"')));
+  const link = /<a id="btn-switch-trade" class="job-switch-link" href="\/path\/trade\/">([^<]+)<\/a>/.exec(card);
+  assert.ok(link, '완료 카드에 해외영업과 무역 링크가 있다');
+  assert.equal(link[1], '해외영업과 무역 실사 VR도 체험하기');
+  const actionsOpen = card.indexOf('class="done-actions"');
+  const actionsClose = card.indexOf('</div>', actionsOpen);
+  const switchAt = card.indexOf('btn-switch-trade');
+  assert.ok(actionsOpen >= 0 && actionsClose > actionsOpen && switchAt > actionsClose, '사전예약 버튼 줄 아래 보조 링크');
+  for (const text of [nav[0], link[0]]) {
+    for (const bad of ['·', '—', '추천', '적합', '합격', '검증', '보장', '점수', '등급', 'WebXR', 'Three.js', 'Whisper', 'WASM']) assert.equal(text.includes(bad), false, bad);
+    assert.equal(DEVICE_VOICE.test(text), false);
+  }
+  // Espresso and champagne gold: tab and link text stay above 4.5:1 over the darkest and lightest glass.
+  const css = read('style.css');
+  const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const blend = (fg, a, bg) => fg.map((v, i) => v * a + bg[i] * (1 - a));
+  const lin = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const block = (sel) => {
+    const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`(?:^|\\n)${esc}\\s*\\{([^}]*)\\}`).exec(css);
+    assert.ok(m, `CSS 블록 없음: ${sel}`);
+    return m[1];
+  };
+  // Lightest stop of the shared glass gradient over a white frame of film, and plain espresso.
+  const glass = /background:\s*linear-gradient\(180deg,\s*rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([0-9.]+)\s*\)/.exec(block('.glass-bar, .glass-card'));
+  const glassOverWhite = blend([Number(glass[1]), Number(glass[2]), Number(glass[3])], Number(glass[4]), [255, 255, 255]);
+  for (const sel of ['.job-tab', '.job-tab.is-active', '.job-switch-link']) {
+    const b = block(sel);
+    const fg = hexRgb(/(?:^|;|\s)color:\s*(#[0-9a-fA-F]{6})/.exec(b)[1]);
+    const bg = /background:\s*rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([0-9.]+)\s*\)/.exec(b);
+    for (const panel of [[0x0b, 0x09, 0x07], glassOverWhite]) {
+      const base = blend([Number(bg[1]), Number(bg[2]), Number(bg[3])], Number(bg[4]), panel);
+      assert.ok(ratio(fg, base) >= 4.5, `${sel} 대비 ${ratio(fg, base).toFixed(2)} (바탕 ${panel})`);
+    }
+  }
+  assert.match(block('.job-tab'), /white-space: nowrap;/);
+  assert.match(block('.job-switch'), /flex-wrap: wrap;/, '좁은 화면에서는 탭이 줄을 바꿔 넘치지 않는다');
+  assert.match(block('.job-switch-link'), /max-width: 100%;/);
+});
+
+// ---------- language hint mode and the record card ----------
+const i18n = await import('../src/i18n_hints.mjs');
+const card = await import('../src/record_card.mjs');
+const uiMod = await import('../src/cinema_ui.mjs');
+const BANNED_ALL = ['·', '—', '추천', '적합', '합격', '검증', '보장', '점수', '등급', 'WebXR', 'Three.js', 'Whisper', 'WASM'];
+
+test('다국어 힌트: 네 언어 공통 사전은 키가 같고 확정 문구 그대로다', () => {
+  assert.deepEqual(i18n.LANGS, ['ko', 'mn', 'en', 'vi']);
+  const keys = Object.keys(i18n.COMMON_I18N.ko).sort();
+  for (const lang of i18n.LANGS) assert.deepEqual(Object.keys(i18n.COMMON_I18N[lang]).sort(), keys, lang);
+  assert.equal(i18n.COMMON_I18N.mn.hubTab, 'Ажлын лобби');
+  assert.equal(i18n.COMMON_I18N.en.tradeTab, 'Export Trade');
+  assert.equal(i18n.COMMON_I18N.vi.recordSaved, 'Đã lưu ảnh thẻ trải nghiệm');
+  assert.equal(i18n.COMMON_I18N.ko.notice, '체험 시안 | 2027년 2월 정식 출시 예정');
+  assert.equal(i18n.COMMON_I18N.en.speakHintLabel, 'Try saying in Korean');
+});
+
+test('다국어 힌트: 자막이 있는 장면 13편 모두 몽골어, 영어, 베트남어 번역이 있고 한국어 원문은 그대로다', () => {
+  const spoken = Object.entries(pilot.clips).filter(([, c]) => c.caption).map(([k]) => k);
+  assert.equal(spoken.length, 13);
+  assert.deepEqual(Object.keys(i18n.CAPTION_I18N).sort(), [...spoken].sort());
+  for (const key of spoken) {
+    for (const lang of ['mn', 'en', 'vi']) {
+      const lines = i18n.captionLines(key, pilot.clips[key].caption, lang);
+      assert.equal(lines.ko, pilot.clips[key].caption, `${key} 한국어 원문`);
+      assert.ok(lines.tr.length > 10, `${key} ${lang}`);
+    }
+    assert.equal(i18n.captionLines(key, pilot.clips[key].caption, 'ko').tr, '', 'ko는 둘째 줄이 없다');
+  }
+  assert.equal(i18n.CAPTION_I18N.g2_cold.en, 'Understood. Please make sure to inspect the room before check-in next time.');
+  assert.deepEqual(i18n.captionLines('c03b_junho_listen', '', 'en'), { ko: '', tr: '' });
+});
+
+test('다국어 힌트: 언어 고르기, ?lang= 읽기와 링크 유지(ko는 생략)', () => {
+  assert.equal(i18n.normalizeLang('MN'), 'mn');
+  assert.equal(i18n.normalizeLang('fr'), 'ko');
+  assert.equal(i18n.langFromSearch('?lang=vi'), 'vi');
+  assert.equal(i18n.langFromSearch('?fast=1&lang=en'), 'en');
+  assert.equal(i18n.langFromSearch('?lang=jp'), 'ko');
+  assert.equal(i18n.langFromSearch(''), 'ko');
+  assert.equal(i18n.withLang('/path/vr/', 'mn'), '/path/vr/?lang=mn');
+  assert.equal(i18n.withLang('/path/trade/?lang=en', 'ko'), '/path/trade/');
+  assert.equal(i18n.withLang('/path/medical/?from=x#top', 'vi'), '/path/medical/?from=x&lang=vi#top');
+  assert.equal(i18n.withLang('/path/workday/', 'ko'), '/path/workday/');
+});
+
+test('다국어 힌트: 화면에 나오는 한국어 문구는 세 언어 모두 번역이 있다', () => {
+  const lines = [
+    ...Object.values(pilot.badges),
+    ...pilot.guests.flatMap((g) => [
+      ...Object.values(g.reactionLabels), ...(g.perks || []).map((p) => p.label), g.voicePrompt, g.voiceSkip,
+      g.apologyPrompt, g.apologySkip, g.perkHint, g.idCard?.title,
+      ...g.rooms.flatMap((r) => [r.reason, r.status, r.note])
+    ]),
+    ...Object.values(uiMod.PROP_ACTIONS), '단골 카드 확인하기',
+    ...Object.values(uiMod.VOICE_STATUS),
+    pilot.complete.title, pilot.complete.methodVoice, pilot.complete.methodKey,
+    '기본 근무', '러시아워', '근무 시작', '러시아워로 도전', '기본 근무로 돌아가기', '자막 켜기', '자막 끄기', '소리 켜기', '소리 끄기',
+    '말하기 시작', '말하기 마침', '마이크 여는 중', '인식하는 중', '확인', '객실 배정', '여권을 먼저 확인해 주세요', '단골 카드를 먼저 확인해 주세요',
+    '802호 안내를 직접 말씀해 주세요', '배정한 901호로 다시 말씀해 주세요', '손님 2 / 3', '근무 시간 1분 5초', '김준호 님 응대를 마쳤어요',
+    '해외영업과 무역 실사 VR도 체험하기', '보고 듣고 직접 말하며 손님 세 분을 맞이해 보세요'
+  ].filter(Boolean);
+  for (const lang of ['mn', 'en', 'vi']) {
+    for (const ko of lines) {
+      const out = i18n.tr(lang, ko);
+      assert.notEqual(out, ko, `${lang} 번역 없음: ${ko}`);
+      assert.equal(/[가-힣]/.test(out), false, `${lang} 번역에 한국어가 남음: ${out}`);
+    }
+    assert.equal(i18n.tr('ko', '러시아워'), '러시아워');
+  }
+  assert.equal(i18n.tr('en', '802호 안내를 직접 말씀해 주세요'), 'Tell the guest about room 802 yourself');
+  assert.equal(i18n.tr('en', '김준호 님 응대를 마쳤어요'), 'You finished helping Kim Junho');
+  assert.equal(i18n.formatDuration('vi', 65), '1 phút 5 giây');
+  for (const g of pilot.guests) for (const lang of ['mn', 'en', 'vi']) assert.ok(i18n.tipTranslation(lang, g.id), `${g.id} ${lang} 현장 표현 해설`);
+});
+
+test('다국어 힌트: 말하기 도우미는 ko에서 숨고, 모국어에서는 안내와 예시 한국어 한 줄을 보여 준다', () => {
+  const g1 = walkTo('g1_voice').snapshot();
+  assert.equal(i18n.voiceHintView('ko', g1, pilot), null);
+  const en = i18n.voiceHintView('en', g1, pilot);
+  assert.equal(en.label, 'Try saying in Korean');
+  assert.equal(en.example, `예시 한국어: ${guestById.g1.tip}`);
+  assert.ok(en.guide && en.exampleTr);
+  const apology = i18n.voiceHintView('vi', walkTo('g2_apology').snapshot(), pilot);
+  assert.ok(apology.example.includes('죄송합니다') && !apology.example.includes('704') && !apology.example.includes('901'));
+  assert.equal(walkTo('g2_apology').submitVoice(apology.example.slice(i18n.EXAMPLE_PREFIX.length)).ok, true, '사과 예시가 사과 판정을 통과한다');
+  // Park Taejun room handover shows the actual assigned room (704 or 901), not the generic apology.
+  const st901 = walkTo('g2_voice');
+  const h901 = i18n.voiceHintView('en', st901.snapshot(), pilot);
+  assert.ok(h901.example.includes('901') && h901.exampleTr.includes('901'));
+  assert.equal(st901.submitVoice(h901.example.slice(i18n.EXAMPLE_PREFIX.length)).ok, true);
+  const st704 = walkTo('g2_pms');
+  st704.triggerProp('pms');
+  st704.selectRoom('704');
+  st704.triggerProp('encoder');
+  const h704 = i18n.voiceHintView('en', st704.snapshot(), pilot);
+  assert.ok(h704.example.includes('704') && !h704.example.includes('901') && h704.exampleTr.includes('704'));
+  assert.equal(st704.submitVoice(h704.example.slice(i18n.EXAMPLE_PREFIX.length)).ok, true);
+  assert.equal(i18n.COMMON_I18N.en.micBusy, 'Recognizing');
+  assert.equal(i18n.voiceHintView('mn', walkTo('g1_pms').snapshot(), pilot), null, '말할 차례가 아니면 없다');
+  // The example line really passes the shift's own speech check.
+  const st = walkTo('g1_voice');
+  assert.equal(st.submitVoice(guestById.g1.tip).ok, true, '예시 한국어로 말하면 응대가 이어진다');
+  const g3 = walkTo('g3_voice');
+  assert.equal(g3.submitVoice(guestById.g3.tip).ok, true);
+  // D5: room button aria-label translates in foreign languages.
+  const appSrc = read('src/app.mjs');
+  assert.match(appSrc, /b\.setAttribute\('aria-label', ui\.lang === 'ko' \? roomLabel\(r\) : \[r\.no, T\(r\.status\), T\(r\.note\)\]\.filter\(Boolean\)\.join\(' '\)\);/);
+});
+
+test('다국어 힌트와 기록 카드: 새 모듈 문구에 금지 표현, 가운뎃점, 줄표, 기술 용어, 기기 음성이 없다', () => {
+  const blobs = [
+    i18n.allTranslatedText().join('\n'),
+    allLiterals(read('src/i18n_hints.mjs')).join('\n'),
+    allLiterals(read('src/record_card.mjs')).join('\n'),
+    allLiterals(read('src/app.mjs')).join('\n')
+  ];
+  for (const blob of blobs) for (const bad of BANNED_ALL) assert.equal(blob.includes(bad), false, `금지 표현: ${bad}`);
+  for (const rel of ['src/i18n_hints.mjs', 'src/record_card.mjs']) assert.equal(DEVICE_VOICE.test(read(rel)), false, rel);
+  assert.equal(/\bfetch\(|XMLHttpRequest|sendBeacon/.test(read('src/record_card.mjs')), false, '기록 카드는 네트워크로 보내지 않는다');
+  assert.equal(/from '\.\.\//.test(read('src/record_card.mjs') + read('src/i18n_hints.mjs')), false, '폴더 밖 모듈을 불러오지 않는다');
+});
+
+function completedView(mode = 'standard') {
+  const st = shift({ mode });
+  for (const p of ROUTE_ORDER) { ROUTE[p](st); st.tick(3); }
+  return uiMod.debriefView(st.buildDebrief(), pilot);
+}
+
+test('기록 카드 모델: 1080x1350, 일터 이름, 날짜, 근무 모드, 소요 시간, 배지, 세 건 요약, 바닥글', () => {
+  const view = completedView('rush');
+  const ko = card.buildRecordCardModel({ job: 'hotel', debriefView: view, lang: 'ko', dateText: '2026.12.07' });
+  assert.equal(ko.width, 1080);
+  assert.equal(ko.height, 1350);
+  assert.equal(ko.pill, 'SYNK PATH');
+  assert.equal(ko.title, '호텔 프런트 실전 체험 기록');
+  assert.deepEqual(ko.meta, ['2026.12.07', '러시아워', `소요 시간 ${view.total}`]);
+  assert.deepEqual(ko.badges, view.badges);
+  assert.equal(ko.items.length, 3);
+  assert.deepEqual(ko.items.map((i) => i.name), ['김준호 님', '박태준 님', '한서진 님']);
+  assert.deepEqual(ko.items.map((i) => i.reaction), ['다급함에서 안도로', '강한 항의에서 신뢰로', '세심한 요청에서 만족으로']);
+  assert.deepEqual(ko.items.map((i) => i.result), ['배정 802호', '배정 901호 업그레이드', '배정 1102호']);
+  assert.match(ko.items[0].said, /^“김준호 고객님/);
+  assert.deepEqual(ko.footer, ['실전 일터 체험 기록 | synk.im/path/vr/', '체험 시안 | 2027년 2월 정식 출시 예정']);
+  assert.equal(ko.filename, 'synk-path-hotel-20261207.png');
+  assert.deepEqual(ko.theme, { ...ko.theme, bgTop: '#120e0a', bgBottom: '#1e1711', accent: '#e8c680' });
+  const en = card.buildRecordCardModel({ job: 'hotel', debriefView: view, lang: 'en', dateText: '2026.12.07' });
+  assert.equal(en.title, 'Hotel Front Desk Shift Record');
+  assert.deepEqual(en.items.map((i) => i.name), ['Kim Junho', 'Park Taejun', 'Han Seojin']);
+  assert.equal(en.items[1].result, 'Room 901 upgrade');
+  assert.match(en.items[0].said, /[가-힣]/, '내가 한 한국어 문장은 그대로');
+  assert.equal(en.footer[1], 'Preview | Launching February 2027');
+  for (const lang of i18n.LANGS) {
+    const m = card.buildRecordCardModel({ job: 'hotel', debriefView: view, lang, dateText: '2026.12.07' });
+    const text = card.modelText(m).join('\n');
+    for (const bad of BANNED_ALL) assert.equal(text.includes(bad), false, `${lang} 금지 표현 ${bad}`);
+    for (const item of m.items) assert.ok([...item.said].length <= card.SAID_MAX + 2, '말줄임');
+  }
+  // Long speech is cut with an ellipsis.
+  const long = { ...view, guests: view.guests.map((g) => ({ ...g, spoken: ['가'.repeat(120)] })) };
+  const cut = card.buildRecordCardModel({ job: 'hotel', debriefView: long, lang: 'ko', dateText: '2026.12.07' });
+  assert.ok(cut.items[0].said.endsWith('…'));
+  // Without the mic the line shows how it was handled.
+  const st = shift();
+  for (const p of ROUTE_ORDER) {
+    if (p === 'g1_happy' || p === 'g2_happy' || p === 'g3_happy') st.skipVoice();
+    else if (p === 'g2_pms') { st.skipVoice(); st.triggerProp('pms'); } else ROUTE[p](st);
+  }
+  const quiet = card.buildRecordCardModel({ job: 'hotel', debriefView: uiMod.debriefView(st.buildDebrief(), pilot), lang: 'en', dateText: '2026.12.07' });
+  assert.equal(quiet.items[0].said, 'Handed over');
+  assert.equal(card.formatCardDate(new Date(2027, 1, 3)), '2027.02.03');
+});
+
+function fakeCanvasDoc() {
+  const calls = [];
+  const ctx = new Proxy({
+    font: '16px x',
+    measureText(s) { const px = Number(/(\d+)px/.exec(this.font)?.[1] || 16); return { width: [...String(s)].length * px * 0.55 }; },
+    fillText(text, x, y, maxWidth) { calls.push({ text, x, y, maxWidth, align: this.textAlign }); },
+    createLinearGradient() { return { addColorStop() {} }; }
+  }, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  const anchors = [];
+  const doc = {
+    fonts: { ready: Promise.resolve() },
+    body: { append(a) { anchors.push(a); } },
+    createElement(tag) {
+      if (tag === 'canvas') return { width: 0, height: 0, getContext: () => ctx, toBlob: (cb, type) => cb({ type, size: 1 }) };
+      return { tag, style: {}, clicked: 0, click() { this.clicked += 1; }, remove() {} };
+    }
+  };
+  return { doc, calls, anchors };
+}
+
+test('기록 카드 그리기: 모든 글은 최대 폭을 지켜 캔버스 밖으로 넘치지 않는다', () => {
+  const view = completedView('rush');
+  for (const lang of i18n.LANGS) {
+    const { doc, calls } = fakeCanvasDoc();
+    const canvas = card.renderRecordCardCanvas(card.buildRecordCardModel({ job: 'hotel', debriefView: view, lang, dateText: '2026.12.07' }), doc);
+    assert.equal(canvas.width, 1080);
+    assert.equal(canvas.height, 1350);
+    assert.ok(calls.length >= 12, '글을 그렸다');
+    for (const c of calls) {
+      assert.ok(Number.isFinite(c.maxWidth) && c.maxWidth > 0, `최대 폭 없음: ${c.text}`);
+      const left = c.align === 'center' ? c.x - c.maxWidth / 2 : c.x;
+      assert.ok(left >= 0 && left + c.maxWidth <= 1080, `가로 넘침: ${c.text}`);
+      assert.ok(c.y > 0 && c.y < 1350, `세로 넘침: ${c.text}`);
+    }
+    const texts = calls.map((c) => c.text);
+    assert.ok(texts.includes('SYNK PATH'));
+    assert.ok(texts.some((t) => t.includes('synk.im/path/vr/')));
+  }
+  const { doc } = fakeCanvasDoc();
+  const ctx = doc.createElement('canvas').getContext('2d');
+  ctx.font = '26px x';
+  const lines = card.wrapLines(ctx, '가'.repeat(200), 400, 2);
+  assert.equal(lines.length, 2);
+  assert.ok(lines[1].endsWith('…'));
+});
+
+test('기록 카드 저장: 글꼴을 기다린 뒤 PNG를 synk-path-hotel-YYYYMMDD.png로 내려받고 주소를 정리한다', async () => {
+  const { doc, anchors } = fakeCanvasDoc();
+  const urls = { made: 0, revoked: [] };
+  const urlApi = { createObjectURL: (b) => { urls.made += 1; assert.equal(b.type, 'image/png'); return 'blob:x'; }, revokeObjectURL: (u) => urls.revoked.push(u) };
+  const model = card.buildRecordCardModel({ job: 'hotel', debriefView: completedView(), lang: 'mn', dateText: '2026.12.07' });
+  const res = await card.downloadRecordCard(model, model.filename, { doc, urlApi });
+  assert.deepEqual(res, { ok: true, filename: 'synk-path-hotel-20261207.png' });
+  assert.equal(anchors[0].download, 'synk-path-hotel-20261207.png');
+  assert.equal(anchors[0].href, 'blob:x');
+  assert.equal(anchors[0].clicked, 1);
+  await new Promise((r) => setTimeout(r, 1600));
+  assert.deepEqual(urls.revoked, ['blob:x']);
+  const src = read('src/record_card.mjs');
+  assert.match(src, /await doc\.fonts\?\.ready/);
+});
+
+test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말하기 도우미, 체험 기록 저장 및 공유 단추', () => {
+  const html = read('index.html');
+  assert.match(html, /property="og:image" content="https:\/\/synk\.im\/path\/vr\/assets\/og\/og-hotel\.png"/);
+  assert.match(html, /href="style\.css\?v=\d+"/);
+  assert.match(html, /src="src\/app\.mjs\?v=\d+"/);
+  const top = html.slice(html.indexOf('<div class="top-controls">'), html.indexOf('role="toolbar"'));
+  assert.match(top, /<div id="lang-switch" class="lang-switch" role="group" aria-label="언어 선택">/);
+  for (const [code, label] of [['ko', 'KO'], ['mn', 'MN'], ['en', 'EN'], ['vi', 'VI']]) {
+    assert.match(top, new RegExp(`data-lang="${code}" aria-pressed="(true|false)"[^>]*>${label}</button>`));
+  }
+  const nav = /<nav class="job-switch" aria-label="직무 선택">([\s\S]*?)<\/nav>/.exec(html)[1];
+  assert.match(nav, /<a class="job-tab" href="\/path\/vr\/" data-job="hub">일터 로비<\/a>/);
+  assert.match(nav, /<a class="job-tab" href="\/path\/medical\/" data-job="medical">의료 코디네이터<\/a>/);
+  assert.match(nav, /<a class="job-tab" href="\/path\/kbeauty\/" data-job="kbeauty">K-뷰티 어드바이저<\/a>/);
+  assert.match(nav, /<a class="job-tab" href="\/path\/cafe\/" data-job="cafe">카페 바리스타<\/a>/);
+  assert.equal((nav.match(/class="job-tab/g) || []).length, 6);
+  assert.ok(html.indexOf('id="voice-hint-box"') > html.indexOf('id="voice-prompt"'), '도우미는 프롬프트 바로 아래');
+  assert.match(html, /<div id="voice-hint-box" class="voice-hint-box hidden"/);
+  const actions = html.slice(html.indexOf('class="done-actions"'), html.indexOf('</div>', html.indexOf('class="done-actions"')));
+  assert.match(actions, /<button id="btn-save-record" class="btn-ghost" type="button">체험 기록 저장<\/button>/);
+  assert.match(actions, /<button id="btn-share-record" class="btn-ghost btn-share" type="button">/);
+  assert.equal(typeof card.shareRecordCard, 'function');
+  assert.match(read('src/app.mjs'), /if \(ui\.sharing \|\| !ui\.recordView\)/, 'C2: 중복 공유 잠금');
+  assert.equal(i18n.COMMON_I18N.ko.recordShared, '체험 기록 카드를 공유했습니다', 'C4: 합쇼체 통일');
+  assert.equal(i18n.COMMON_I18N.ko.recordSavedCopied, '카드를 저장하고 링크를 복사했습니다', 'C4: 합쇼체 통일');
+  assert.match(html, /<a id="btn-other-jobs" class="job-switch-link" href="\/path\/vr\/">다른 일터 체험 보러 가기<\/a>/);
+  const css = read('style.css');
+  assert.match(css, /\.caption \.cap-tr \{[^}]*color: #f0ddb0;[^}]*font-size: 0\.9em;/);
+  assert.match(css, /\.job-switch \{[^}]*flex-wrap: wrap;/, '좁은 화면에서 탭이 줄을 바꾼다');
+  const app = read('src/app.mjs');
+  assert.match(app, /history\.replaceState\(/);
+  assert.match(app, /withLang\(a\.dataset\.href, L\)/);
+  assert.match(app, /if \(L !== 'ko' && !ui\.captions && !ui\.captionsChosen\) setCaptions\(true, \{ auto: true \}\);/, '직접 끈 자막은 다시 켜지 않는다');
+  assert.match(app, /className = 'cap-ko'/);
+  assert.match(app, /className = 'cap-tr'/);
+  assert.match(app, /className = 'case-tip-tr'/);
+  assert.match(app, /buildRecordCardModel\(\{ job: 'hotel'/);
+  // Language buttons stay readable: pressed and idle text over the darkest and a white frame of film.
+  const lin = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const blend = (fg, a, bg) => fg.map((v, i) => v * a + bg[i] * (1 - a));
+  for (const film of [[255, 255, 255], [0, 0, 0]]) {
+    const bgA = Number(/\.lang-switch \{[^}]*background: rgba\(14, 11, 8, ([\d.]+)\)/.exec(css)[1]);
+    const base = blend([14, 11, 8], bgA, film);
+    assert.ok(ratio([0xd9, 0xcf, 0xbf], base) >= 4.5, '언어 단추 글자');
+    assert.ok(ratio([0xf3, 0xdc, 0xa6], blend([232, 198, 128], 0.2, base)) >= 4.5, '고른 언어 단추 글자');
+  }
+});

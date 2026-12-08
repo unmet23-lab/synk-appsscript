@@ -50,7 +50,7 @@ test('ink reads on the yellow, the dim ink reads on the glass card and the yello
 });
 
 test('the space fan turns the lobby off, so its light-on-dark list never sits on the yellow', () => {
-  assert.ok(view.includes("ui !== 'app' || stageEl.dataset.fan === '1' ? '' : 'todo' in stageEl.dataset ? 'todo' : 'oneclick' in stageEl.dataset && theme === 'light' ? 'oneclick' : ''"), 'the one-click cockpit takes the lobby ground only in the light theme (dark sits right on the Solio black, 12-06 최종), and the fan still turns it off');
+  assert.ok(view.includes("ui !== 'app' || stageEl.dataset.fan === '1' ? '' : 'todo' in stageEl.dataset ? 'todo' : ('oneclick' in stageEl.dataset || 'custom' in stageEl.dataset) && theme === 'light' ? 'oneclick' : ''"), 'the one-click cockpit and the 커스텀 list (12-07) take the lobby ground only in the light theme (dark sits right on the Solio black, 12-06 최종), and the fan still turns it off');
   assert.match(view, /else if \('fan' in stageEl\.dataset\) delete stageEl\.dataset\.fan;\r?\n\s*syncLobby\(\);/);
 });
 
@@ -296,5 +296,7 @@ test('the right rail model: team card from the office and subscriptions, at most
   const face = fs.readFileSync(new URL('../renderer/orb-face.mjs', import.meta.url), 'utf8');
   assert.ok(face.includes("backup: programs.some(p => p.key === 'backup'), pc: !!pcBridge, exportable: exportable(state), exclude: mainBizplan ? ['bizplan'] : [], now: now() });"));
   assert.ok(face.includes("subsOpenable: subsOn, tasks: Array.isArray(offRes?.tasking?.tasks) ? offRes.tasking.tasks : null,"));
-  assert.ok(face.includes("if (key === 'pc') { if (!pcBridge) return false; openAside('pc'); return aside === 'pc'; }"));
+  // 2026-12-07: 진단 다리가 있을 때만 열고, 점검실에서 열면 돌아올 곳 없이 닫을 때 점검실 원클릭으로 온다(설계 0절 P1-3)
+  assert.match(face, /if \(key === 'pc'\) \{\r?\n\s*if \(!pcBridge\) return false;/);
+  assert.ok(face.includes('if (fromCheckup) { asideBack = null; asideParent = null;'));
 });

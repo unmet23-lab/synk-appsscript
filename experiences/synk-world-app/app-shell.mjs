@@ -142,6 +142,18 @@ const home=window.__synkHome||(await import(worldUrl('brand-opening/home.mjs')))
 // (손님 때 고른 것은 처음 서는 계정 기록이 쓴다, display-language-sync.mjs restoreDisplayLanguage choice).
 const languageChoice={language:null,owner:null};
 if(dramaInvite.language){languageChoice.language=dramaInvite.language;setLang(dramaInvite.language);}
+// 출시 안내 띠(/assets/launch-notice.js, overlay)는 문서가 서자마자 「이 탭에서 오프닝을 봤나」로 이번 로드에 타이틀이 없다고 보고 물러난다.
+// 링크로 들어온 판은 서울행이 그 표시를 지워 타이틀을 다시 보이므로(seoul-entry beforeTitle), 띠가 없으면 같은 스크립트를 한 번 더 붙여
+// 다시 정하게 한다. 이 탭에서 띠를 닫았으면 띠가 스스로 물러나고, 이미 떠 있으면 붙이지 않는다.
+function reviveLaunchNotice(){
+ try{
+  if(document.querySelector('synk-launch-notice'))return;
+  const old=document.querySelector('script[src*="launch-notice.js"][data-mode="overlay"]');if(!old)return;
+  const script=document.createElement('script');script.src=old.src;
+  for(const key of ['mode','anchor'])if(old.dataset[key])script.dataset[key]=old.dataset[key];
+  document.body.append(script);
+ }catch{/* 띠는 덤이다 — 못 붙여도 입구는 그대로 */}
+}
 // Loading and session restoration run behind the company splash. A failed
 // optional opening must never disable the existing account or guest entrance.
 function startOpening(replay=false){
@@ -155,7 +167,7 @@ function startOpening(replay=false){
  return import(worldUrl('brand-opening/opening.mjs')).then(async({mountBrandOpening})=>{
   // 서울행(새 학생 첫 실행, experiences/seoul-arrival/설계.md 3절): 살펴볼 까닭이 없으면 아래 길은 지금과 똑같다.
   const withSeoul=!replay&&seoul.active();
-  if(withSeoul)seoul.beforeTitle();
+  if(withSeoul&&seoul.beforeTitle())reviveLaunchNotice();
   const opening=mountBrandOpening({replay,reducedMotion:home.state.reduced,onLanguage:language=>{void selectLanguage(language).catch(()=>{});},...(withSeoul?{onTap:()=>seoul.tap()}:{})});window.__synkOpening=opening;
   const reason=await opening.done;
   if(['pagehide','destroy'].includes(reason))return;
@@ -251,6 +263,8 @@ worldPush?.subscribe(()=>life.reminders?.schedule());
 // 로그인한 뒤에 연다(OAuth는 같은 탭으로 돌아온다).
 const REMINDER_LINK='synk.world.reminder.link';
 function storeReminderLink(kind){if(['review','plan','exam'].includes(kind))try{sessionStorage.setItem(REMINDER_LINK,JSON.stringify({kind,at:Date.now()}));}catch{}}
+// 알림을 눌러 들어온 탭은 주소의 바로가기처럼 서울행을 띄우지 않는다(seoulMode bypass). 링크마다 첫 장면(12-08)이 복습 · 계획 · 시험 자리를 가로채지 않게 한다.
+function reminderWaiting(){try{const link=JSON.parse(sessionStorage.getItem(REMINDER_LINK)||'null');return !!link&&Date.now()-Number(link.at)<=30*60000;}catch{return false;}}
 {const url=new URL(location.href),kind=url.searchParams.get('reminder'),ack=url.searchParams.get('ack');
  if(kind!==null||ack!==null){url.searchParams.delete('reminder');url.searchParams.delete('ack');history.replaceState(history.state,'',url.href);storeReminderLink(kind);if(ack)worldPush?.ack(ack);}}
 // 이미 열린 WORLD 창에서 알림을 누르면 워커가 그 창에 알린다.
@@ -258,13 +272,13 @@ navigator.serviceWorker?.addEventListener?.('message',event=>{const data=event.d
 const stateLine=document.createElement('div');stateLine.className='world-state';stateLine.setAttribute('role','status');
 if(!home.isMaru){
  $('.page-heading').after(stateLine);
- $('.preview-label').textContent=operating?'MY SYNK WORLD':'연결 개발판';$('.local-note').innerHTML=`<span class="status-dot"></span>${operating?'SYNK ID · 내 세계 연결':'로컬 서버 연결'}`;
+ $('.preview-label').textContent=operating?'MY SEOUL DRAMA':'연결 개발판';$('.local-note').innerHTML=`<span class="status-dot"></span>${operating?'SYNK ID · 내 세계 연결':'로컬 서버 연결'}`;
  $('.hero-footnote').textContent='첫 문장 놀이 · 짧은 문장 3개';
  $('.hero-copy .felt-button').innerHTML='첫 놀이 시작하기 <span aria-hidden="true">→</span>';
 }
 // 시트 머리의 영문 모노 라벨: 그 시트가 무엇인지 짧게(한글은 모노로 쓰지 않는다).
-const EYEBROWS={'world-me2':'SECOND ME','world-reminder':'REMINDER','world-writing':'WRITING','world-profile':'ACCOUNT','world-signin':'ACCOUNT','world-entry-recovery':'ACCOUNT','world-device-records':'ACCOUNT','world-welcome':'SYNK WORLD','world-about':'ABOUT','world-wardrobe':'WARDROBE','world-pending':'SAVE','life-recovery':'SAVE','world-game-conflict':'SAVE','world-play':'FIRST SENTENCE','world-retry':'FIRST SENTENCE','world-reward':'RESULT · FIRST SENTENCE','world-town':'TOWN','game':'PLAY','world-game-loading':'PLAY','world-game-error':'PLAY','world-songs':'SONGS','world-song':'SONGS'};
-function show(title,html,type='world',extra={}){gameLaunch++;if(type!=='world-game-conflict')gameRecovery=null;releaseSheet();screen=type;home.showPanel(title,html,{type,eyebrow:EYEBROWS[type]||'SYNK WORLD',...extra});}
+const EYEBROWS={'world-me2':'SECOND ME','world-reminder':'REMINDER','world-writing':'WRITING','world-profile':'ACCOUNT','world-signin':'ACCOUNT','world-entry-recovery':'ACCOUNT','world-device-records':'ACCOUNT','world-welcome':'MY SEOUL DRAMA','world-about':'ABOUT','world-wardrobe':'WARDROBE','world-pending':'SAVE','life-recovery':'SAVE','world-game-conflict':'SAVE','world-play':'FIRST SENTENCE','world-retry':'FIRST SENTENCE','world-reward':'RESULT · FIRST SENTENCE','world-town':'TOWN','game':'PLAY','world-game-loading':'PLAY','world-game-error':'PLAY','world-songs':'SONGS','world-song':'SONGS'};
+function show(title,html,type='world',extra={}){gameLaunch++;if(type!=='world-game-conflict')gameRecovery=null;releaseSheet();screen=type;home.showPanel(title,html,{type,eyebrow:EYEBROWS[type]||'MY SEOUL DRAMA',...extra});}
 // 시트 수명(E01): 지금 시트에 딸린 자원은 한 칸(sheet)이 갖고, 버리는 때는 네 곳뿐이다 — 다른 시트를 열 때(show)·닫을 때(close)·
 // 패널이 다 닫힌 뒤(close 이벤트, 닫기 효과가 끝난 뒤라 그 사이 칸이 먼저 빠지지 않는다)·pagehide. 몇 번 불러도 한 번만 버린다.
 // 계정 수명(life)과 따로 간다 — 계정이 바뀌면 그 시트를 닫아 같은 길로 버린다. hasDraft는 지금 시트의 내지 않은 원고(원고 닫기 확인)다.
@@ -747,7 +761,7 @@ async function resolveLife(button){
   restoreTutor();close();refreshLife();if(worldRequested&&entryGate?.state().phase==='error')void entryGate.start();
  }catch(error){if(epoch===life.epoch&&home.openPanel()==='life-recovery'){home.toast(error.message||'아직 진도를 저장하지 못했어요.');document.querySelectorAll('[data-world="life-resolve"]').forEach(node=>node.disabled=false);}}
 }
-function welcome(){show('SYNK WORLD 시작하기',`<div class="welcome-art"><img src="${welcomePhoto()}" alt="집 문 앞에서 손을 흔드는 세 친구" width="512" height="512"><span>HELLO</span></div><p class="welcome-lead">놀이로 한국어를 배우고, 차림을 꾸며요.</p><p class="panel-description">계정으로 시작하면 차림과 놀이 기록이 이어져요.</p><div class="world-actions"><button class="felt-button" data-world="sign-in">내 계정으로 시작하기 <span aria-hidden="true">→</span></button><button class="plain-button" data-world="guest">먼저 둘러보기</button></div><p class="dialog-note">${operating?'SYNK ID로 로그인하면 첫 놀이, 차림, 동네 기록이 한 계정에 이어져요.':'이 개발판은 테스트 계정으로 저장과 이어 하기를 확인해요. 실제 SYNK 계정은 바뀌지 않아요.'}</p>`,'world-welcome');}
+function welcome(){show('나의 서울 드라마 시작하기',`<div class="welcome-art"><img src="${welcomePhoto()}" alt="집 문 앞에서 손을 흔드는 세 친구" width="512" height="512"><span>HELLO</span></div><p class="welcome-lead">놀이로 한국어를 배우고, 차림을 꾸며요.</p><p class="panel-description">계정으로 시작하면 차림과 놀이 기록이 이어져요.</p><div class="world-actions"><button class="felt-button" data-world="sign-in">내 계정으로 시작하기 <span aria-hidden="true">→</span></button><button class="plain-button" data-world="guest">먼저 둘러보기</button></div><p class="dialog-note">${operating?'SYNK ID로 로그인하면 첫 놀이, 차림, 동네 기록이 한 계정에 이어져요.':'이 개발판은 테스트 계정으로 저장과 이어 하기를 확인해요. 실제 SYNK 계정은 바뀌지 않아요.'}</p>`,'world-welcome');}
 // 계정 연결은 열쇠와 꼬리표 펠트 사진(흰 인화지) 한 장으로 보인다. 캐릭터는 튜터가 말하는 자리에만 쓴다.
 const accountPrint=()=>`<span class="world-account-mascot w-print"><img src="${worldUrl('brand-opening/assets/world-felt/account.webp')}" alt="" width="640" height="640"></span>`;
 // 계정 연결 머리: 왼쪽 큰 글 한 줄 + 오른쪽 인화지(가운데 정렬 대신 한쪽으로 기울인 배치)
@@ -755,7 +769,7 @@ const signInHead=line=>`<div class="ws-signin-head"><p class="ws-lead">${line}</
 // trial: 체험 판을 마친 게임(launchGame·체험 결과의 로그인 단추가 넘긴다). 단추가 바로 부를 때는 단추 요소가 온다.
 function signIn(trial,lead,guestLabel){if(operating){const game=typeof trial==='string'&&GUEST_TRIAL_GAMES.includes(trial)?games[trial]:null;show(t('account.title'),`<div class="ws-signin">${signInHead(game?t('account.trialLead',{title:game.title}):typeof lead==='string'?escape(lead):t('account.lead'))}${game?notice('TRIAL','info',t('account.trialTitle'),t('account.trialBody')):notice('ACCOUNT','info',t('account.oneId'),t('account.oneIdBody'))}<div class="world-actions"><button class="felt-button" data-world="account-login" data-world-submit>${t('account.login')}</button><button class="plain-button" data-world="guest">${typeof guestLabel==='string'?escape(guestLabel):t('account.guest')}</button></div></div>`,'world-signin');return;}show(t('account.title'),`<div class="ws-signin">${signInHead(t('account.testLead'))}${notice('REHEARSAL','info',t('account.testTitle'),t('account.testBody'))}<div class="world-actions"><button class="felt-button" data-world="login-a" data-world-submit>${t('account.testA')}</button><button class="plain-button" data-world="login-b" data-world-submit>${t('account.testB')}</button></div><p class="dialog-note">${t('account.testNote')}</p></div>`,'world-signin');}
 async function login(account){accountActionPending=true;authBoundary++;entryGate?.invalidate();try{await client.signIn(account);sessionConfirmed=true;try{localStorage.setItem('synk-world-v1-welcomed','1');}catch{}close();home.toast(t('account.loaded'));if(worldRequested)await entryGate?.start();if(wardrobeRequested&&entryGate?.state().phase==='ready')wardrobe();}catch(e){home.toast(errorText(e));}finally{accountActionPending=false;}}
-function about(){if(operating){show(t('account.aboutTitle'),`<div class="review-note"><p>${t('account.about1')}</p><p>${t('account.about2')}</p></div>`,'world-about');return;}show('SYNK WORLD 소개','<div class="review-note"><p><strong>지금 되는 것</strong><br>테스트 계정으로 첫 문장 놀이를 마치고, 받은 목도리와 앞치마를 함께 입어요. 같은 계정의 다른 화면에서도 차림을 불러오고, 지금 차림을 3D 사진으로 남겨요.</p><p><strong>아직 확인할 것</strong><br>실제 SYNK 로그인, 설치형 앱 실행, 휴대폰 성능은 따로 확인해야 해요. 미니게임과 노래는 지금도 열 수 있어요.</p><p>이 개발판은 이 PC의 로컬 서버와 합성 계정만 써요. 운영 계정과 공개 앱은 바뀌지 않아요.</p></div>','world-about');}
+function about(){if(operating){show(t('account.aboutTitle'),`<div class="review-note"><p>${t('account.about1')}</p><p>${t('account.about2')}</p></div>`,'world-about');return;}show('나의 서울 드라마 소개','<div class="review-note"><p><strong>지금 되는 것</strong><br>테스트 계정으로 첫 문장 놀이를 마치고, 받은 목도리와 앞치마를 함께 입어요. 같은 계정의 다른 화면에서도 차림을 불러오고, 지금 차림을 3D 사진으로 남겨요.</p><p><strong>아직 확인할 것</strong><br>실제 SYNK 로그인, 설치형 앱 실행, 휴대폰 성능은 따로 확인해야 해요. 미니게임과 노래는 지금도 열 수 있어요.</p><p>이 개발판은 이 PC의 로컬 서버와 합성 계정만 써요. 운영 계정과 공개 앱은 바뀌지 않아요.</p></div>','world-about');}
 async function photo(){
  if(home.isMaru){if(home.photo)await home.photo();else wardrobe();return;}
  if(!client.snapshot)return home.showPhoto();
@@ -1315,7 +1329,7 @@ const deviceRecords=createDeviceRecordsOffer({storage:localStorage,learningStatu
 commands['seoul-move']=button=>seoul.moveChoice(button.dataset.choice);
 commands['device-records']=button=>{const line=document.querySelector('[data-device-records-status]');return deviceRecords.choose(button.dataset.choice,{owner:client.snapshot?.accountId||'guest',
  status:(text,busy)=>{if(line)line.textContent=text;document.querySelectorAll('[data-world="device-records"]').forEach(node=>{node.disabled=busy;});}});};
-seoul=createSeoulEntry({dramaPending:()=>dramaRequested||me2Requested,restored:initialRestoreReady,client:()=>client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native:()=>operating&&account?.supportsSpeaking===false,frontOn:()=>!!(school?.soon()||front?.soon()),schoolOn:()=>!!school?.soon(),
+seoul=createSeoulEntry({dramaPending:()=>dramaRequested||me2Requested||reminderWaiting(),restored:initialRestoreReady,client:()=>client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native:()=>operating&&account?.supportsSpeaking===false,frontOn:()=>!!(school?.soon()||front?.soon()),schoolOn:()=>!!school?.soon(),
  // 서울행 얼굴 고르기의 「내 사진으로」 칸(설계 seoul-arrival 5절 「사진」): 내 정보 시트의 제2의 나 줄과 같은 조건 · 같은 판을 쓴다.
  // 시범 밖(계정 모드 아님 · PC 창)은 정해진 「아님」, 다른 계정의 응답은 버려 모름(null)으로 돌려준다.
  me2:{status:()=>me2Status(),open:()=>openMe2()}});

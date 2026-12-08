@@ -20,8 +20,11 @@
  *   exports/radio/<YYYY-MM-DD>/<이름>.md · .json → <라디오 뿌리>/<YYYY-MM-DD>/서버_<이름>.md · .json
  *     (SYNK_RADIO_ROOT 또는 <공용 작업본>/.tmp/라디오소재. synkbrief 롱폼 라디오 소재라 수요 · 초보 판단 자료와 섞지 않는다, 12-04.
  *      .json은 synk-collect-radio/v1이고 answer가 카드스키마.json 꼴이라 PC 라디오 제작이 같은 스키마로 검사한다)
+ *   exports/radar/<YYYY-MM-DD>/<이름>.md · .json → <레이더 뿌리>/<YYYY-MM-DD>/서버_<이름>.md · .json
+ *     (SYNK_RADAR_ROOT 또는 <공용 작업본>/.tmp/레이더. PULSE 수주 브리프 · 엔진 속보, 12-07. .json은 synk-collect-radar/v1이고
+ *      tools/레이더후속처리.js가 읽어 영문 제안 초안과 공식 속보 큐를 만든다)
  *   exports/benchmark/<YYYY-MM-DD>/오리진-<순번6>-<해시12>.(json|md) → <오리진 뿌리>/<YYYY-MM-DD>/<같은 이름>
- *     (SYNK_ORIGIN_SERVER_COLLECT_DIR 또는 <공용 작업본>/.tmp/오리진/수집서버, tools/오리진수집연계.js가 읽는 곳. json은 스냅샷 검사기를, md는 첫 줄의 순번 · 해시 표식을 통과해야 둔다)
+ *     (SYNK_ORIGIN_SERVER_COLLECT_DIR 또는 <공용 작업본>/.tmp/오리진/수집서버, tools/오리진수집연계.js가 읽는 곳. json은 스냅샷 검사기(v1 옛 4키 · v2 6영문 키 모두 받는다)를, md는 첫 줄의 순번 · 해시 표식을 통과해야 둔다)
  *   exports/benchmark/의 다른 이름과 그 밖은 받지 않는다(워크스페이스에만 간다).
  * 함께 도는 동안 PC 결과를 덮지 않게 글 이름 앞에 서버_를 붙인다(이미 붙어 있으면 그대로).
  *
@@ -46,7 +49,7 @@
  * 받기는 한 번에 하나만 돈다: 상태 파일과 따로 둔 잠금(<공용 작업본>/.tmp/수집서버/받기.lock)을 잡지 못하면 받지 않는다.
  * 한 번에 16MB(파일 하나 4MB)까지 본문을 받고 나머지는 다음 회차에 받는다. 담는 차례는 지난 회차에 미룬 것, 새 것, PC 쪽 오류로 못 본 것
  * (가장 오래전에 해 본 것부터)이라, PC 쪽 오류가 이어지는 파일이 상한을 채워 다른 파일을 밀어내지 못한다. 같은 갈래 · 같은 때 안에서는
- * 공모 → 정보 → 콘텐츠 → 라디오 → 벤치마킹(새 순번 먼저) 차례다. 먼저 미룬 것이 상한을 채운 동안은 뒤에 온 공모 보고서도 몇 회차 기다린다.
+ * 공모 → 정보 → 콘텐츠 → 라디오 → 레이더 → 벤치마킹(새 순번 먼저) 차례다. 먼저 미룬 것이 상한을 채운 동안은 뒤에 온 공모 보고서도 몇 회차 기다린다.
  * PC 자리의 파일은 크기가 서버 파일과 같고 본문 해시를 알 때(캐시가 맞거나 본문을 받은 뒤)만, 서버 파일 하나에 한 번 해시해 견주므로
  * 한 회차에 읽는 PC 파일의 양은 서버 exports/의 받을 칸 파일 크기 합이 상한이다(내보내기 90일 보관, 수집 서버 전체 2GB 상한 안).
  * PC 일은 받은 파일을 서버 보관 90일 안에 지우거나 옮기지 않는다(지우거나 옮기면 다음 회차가 다시 받는다).
@@ -98,13 +101,13 @@ const 견줌 = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 /** PC 쪽 파일 오류(그 파일 하나만 이번에 못 본다)인가: node가 붙이는 E… 코드다. 그 밖의 예외는 코드의 흠이라 위로 올린다. */
 const PC오류인가 = (e) => typeof e?.code === 'string' && /^(?:E[A-Z0-9]+|UNKNOWN)$/.test(e.code);
 
-// 서버에서 도는 읽기 전용 원문. 목록(list)은 contest/(한 겹)와 benchmark/ · info/ · content/ · radio/(날짜 폴더 두 겹)의 이름 · 종류 · 크기 · 수정 시각만,
+// 서버에서 도는 읽기 전용 원문. 목록(list)은 contest/(한 겹)와 benchmark/ · info/ · content/ · radio/ · radar/(날짜 폴더 두 겹)의 이름 · 종류 · 크기 · 수정 시각만,
 // 본문(read)은 고른 파일만 base64로 돌려준다. 링크는 따라가지 않고, 점 이름과 쓰는 중인 임시 이름은 건너뛴다. 출력은 ASCII JSON 한 덩이다.
 // 수정 시각은 나노초 정수를 글로 준다. 본문은 읽기 앞뒤의 크기 · 수정 시각이 같을 때만 돌려준다(읽는 사이에 바뀌면 CHANGED).
 const 원격틀 = String.raw`import base64, hashlib, json, os, stat, sys
 P = json.loads(base64.b64decode('__PAYLOAD__').decode('utf-8'))
 ROOT = P['root']
-KINDS = {'benchmark': 2, 'contest': 1, 'content': 2, 'info': 2, 'radio': 2}
+KINDS = {'benchmark': 2, 'contest': 1, 'content': 2, 'info': 2, 'radar': 2, 'radio': 2}
 MAX_ENTRIES = 20000
 FLAGS = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
 
@@ -263,6 +266,7 @@ function 설정(옵션 = {}) {
     path뿌리: 옵션.path뿌리 || process.env.SYNK_PATH_REFRESH_ROOT || path.join(작업본, '.tmp', 'path자료'),
     수요뿌리: 옵션.수요뿌리 || process.env.SYNK_SCAN_ROOT || path.join(작업본, '.tmp', '수요스캔'),
     라디오뿌리: 옵션.라디오뿌리 || process.env.SYNK_RADIO_ROOT || path.join(작업본, '.tmp', '라디오소재'),
+    레이더뿌리: 옵션.레이더뿌리 || process.env.SYNK_RADAR_ROOT || path.join(작업본, '.tmp', '레이더'),
     오리진뿌리: 옵션.오리진뿌리 || process.env.SYNK_ORIGIN_SERVER_COLLECT_DIR || path.join(작업본, '.tmp', '오리진', '수집서버'),
     원격뿌리: 옵션.원격뿌리 || 기본.원격뿌리,
     상한바이트: 옵션.상한바이트 ?? 기본.상한바이트,
@@ -325,13 +329,13 @@ function 자리정하기(rel, c) {
     if (!m || !날인가(m[1].slice(0, 4), m[1].slice(4, 6), m[1].slice(6)) || +m[2].slice(0, 2) > 23 || +m[2].slice(2) > 59) return { 틀림: 'NAME' };
     return { 칸, 이름: parts[1], 폴더: path.join(c.공모폴더, '그록공모전') };
   }
-  if (칸 === 'info' || 칸 === 'content' || 칸 === 'radio') {
+  if (칸 === 'info' || 칸 === 'content' || 칸 === 'radio' || 칸 === 'radar') {
     if (parts.length !== 3) return { 틀림: 'PLACE' };
     const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(parts[1]);
     if (!d || !날인가(d[1], d[2], d[3])) return { 틀림: 'DATE_FOLDER' };
-    if (!(칸 === 'radio' ? 라디오이름 : 글이름).test(parts[2])) return { 틀림: 'NAME' };
+    if (!(칸 === 'radio' || 칸 === 'radar' ? 라디오이름 : 글이름).test(parts[2])) return { 틀림: 'NAME' };
     const 이름 = parts[2].startsWith('서버_') ? parts[2] : '서버_' + parts[2];
-    return { 칸, 이름, 자리: path.join({ info: c.path뿌리, content: c.수요뿌리, radio: c.라디오뿌리 }[칸], parts[1], 이름) };
+    return { 칸, 이름, 자리: path.join({ info: c.path뿌리, content: c.수요뿌리, radio: c.라디오뿌리, radar: c.레이더뿌리 }[칸], parts[1], 이름) };
   }
   if (칸 === 'benchmark') {
     if (parts.length === 1) return { 틀림: 'PLACE' }; // 칸 자체가 폴더가 아니다(링크 등)
@@ -362,6 +366,15 @@ function 라디오검사(buf) {
   let v = null;
   try { v = JSON.parse(buf.toString('utf8')); } catch { return 'BAD_JSON'; }
   return v && typeof v === 'object' && v.schema === 'synk-collect-radio/v1' && v.answer && Array.isArray(v.answer.cards) ? null : 'BAD_JSON';
+}
+
+/** 레이더 JSON(12-07, PULSE 수주 · 엔진 속보): UTF-8 글이고 synk-collect-radar/v1 꼴(answer.cards 배열)이어야 한다. 카드 꼴은 PC 레이더 후속 처리가 본다. */
+function 레이더검사(buf) {
+  const 글틀림 = 글검사(buf);
+  if (글틀림) return 글틀림;
+  let v = null;
+  try { v = JSON.parse(buf.toString('utf8')); } catch { return 'BAD_JSON'; }
+  return v && typeof v === 'object' && v.schema === 'synk-collect-radar/v1' && v.answer && Array.isArray(v.answer.cards) ? null : 'BAD_JSON';
 }
 
 /**
@@ -409,10 +422,11 @@ const 검사표 = Object.freeze({
   info: (buf) => 글검사(buf),
   content: (buf) => 글검사(buf),
   radio: (buf, 곳) => (곳.이름.endsWith('.json') ? 라디오검사(buf) : 글검사(buf)),
+  radar: (buf, 곳) => (곳.이름.endsWith('.json') ? 레이더검사(buf) : 글검사(buf)),
   benchmark: (buf, 곳) => (곳.꼴 === 'json' ? 오리진검사(buf, 곳.해시12, 곳.순번) : 오리진글검사(buf, 곳.해시12, 곳.순번)),
 });
 
-const 칸차례 = ['contest', 'info', 'content', 'radio', 'benchmark'];
+const 칸차례 = ['contest', 'info', 'content', 'radio', 'radar', 'benchmark'];
 /** 같은 갈래(받을차례) 안에서 받는 차례: 칸 우선순위, 벤치마킹 안에서는 새 순번 먼저, 그 밖에는 이름 차례. 줄마다 칸 · 순번 · rel을 든다. */
 const 받는차례 = (a, b) => 칸차례.indexOf(a.칸) - 칸차례.indexOf(b.칸) || (a.칸 === 'benchmark' ? Number(b.순번) - Number(a.순번) : 0) || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0);
 
@@ -453,12 +467,22 @@ function PC상태읽기(자리, 견줄크기) {
   }
 }
 
-/** 캐시 칸 하나의 꼴: 서버 신원(크기 · 수정 시각 글), 본문 sha256(64자 16진 글), 본문 검사 결과(까닭 글이나 null). */
-const 캐시꼴 = (x) => 맵인가(x) && Number.isSafeInteger(x.크기) && x.크기 >= 0 && typeof x.수정 === 'string' && 수정꼴.test(x.수정) &&
-  typeof x.sha256 === 'string' && 해시꼴.test(x.sha256) && (x.검사 === null || typeof x.검사 === 'string');
+/**
+ * 본문 검사기의 판. 검사 규칙이 바뀌면(예: 2026-12-07 오리진 스냅샷 v2를 받게 됨) 하나 올린다.
+ * 캐시에 적힌 거절(검사가 글인 칸)은 같은 판의 검사기가 적었을 때만 다시 쓰고, 구판이 적은 거절은 본문을 다시 받아 지금 검사기로 본다.
+ */
+const 검사판 = 2;
 
-/** 캐시가 지금 서버 신원(크기 · 수정 시각)의 것인가. 꼴이 틀린 칸(sha256이 배열인 것 따위)은 없는 것으로 본다. */
-const 캐시맞음 = (e, 캐시) => 캐시꼴(캐시) && 캐시.크기 === e.size && 캐시.수정 === e.mtime;
+/** 캐시 칸 하나의 꼴: 서버 신원(크기 · 수정 시각 글), 본문 sha256(64자 16진 글), 본문 검사 결과(까닭 글이나 null), 검사판(없으면 구판). */
+const 캐시꼴 = (x) => 맵인가(x) && Number.isSafeInteger(x.크기) && x.크기 >= 0 && typeof x.수정 === 'string' && 수정꼴.test(x.수정) &&
+  typeof x.sha256 === 'string' && 해시꼴.test(x.sha256) && (x.검사 === null || typeof x.검사 === 'string') &&
+  (x.검사판 === undefined || Number.isSafeInteger(x.검사판));
+
+/**
+ * 캐시가 지금 서버 신원(크기 · 수정 시각)의 것인가. 꼴이 틀린 칸(sha256이 배열인 것 따위)은 없는 것으로 본다.
+ * 거절이 적힌 캐시는 지금 검사판이 적은 것만 맞는다(구판 v1 전용 검사기가 v2 스냅샷에 남긴 SCHEMA 거절이 굳지 않게).
+ */
+const 캐시맞음 = (e, 캐시) => 캐시꼴(캐시) && 캐시.크기 === e.size && 캐시.수정 === e.mtime && (캐시.검사 === null || 캐시.검사판 === 검사판);
 
 /** 서버 쪽에서 꼴이 틀린 까닭(PC를 보지 않고 안다) — 없으면 null. 본문 검사 결과는 서버 신원이 그대로인 동안의 캐시를 쓴다. */
 function 원격까닭(e, 곳, 캐시, 파일상한 = Infinity) {
@@ -631,7 +655,7 @@ function 상태읽기(file, { 확인 = false } = {}) {
 
 /**
  * 받기 한 번 → { 코드, 요약, 알림 }. 옵션은 시험이 바꿔 끼운다:
- * 확인 · 상태파일 · 잠금파일 · 공모폴더 · path뿌리 · 수요뿌리 · 라디오뿌리 · 오리진뿌리 · 원격뿌리 · 상한바이트 · 파일상한 · 시한ms · 주소(async () => IPv4) · ssh { 명령, 앞인자 } · 열쇠 · 알려진 · 별칭.
+ * 확인 · 상태파일 · 잠금파일 · 공모폴더 · path뿌리 · 수요뿌리 · 라디오뿌리 · 레이더뿌리 · 오리진뿌리 · 원격뿌리 · 상한바이트 · 파일상한 · 시한ms · 주소(async () => IPv4) · ssh { 명령, 앞인자 } · 열쇠 · 알려진 · 별칭.
  * 요약: 받음 · 이미있음(본문을 받아 보니 PC에 같은 것이 있었다) · 끝(목록만으로 끝난 수) · 충돌 · 꼴틀림(서 있는 것까지) · 못봄 · 다음에(한 번의
  * 상한으로 미룬 수) · 바뀜(읽는 사이 서버에서 바뀜) · 다시(본문을 읽은 적이 있는데 PC 자리가 비어 다시 받으려 한 것) · 새알림(이번에 새로 알린 수),
  * --확인은 받을것(이번에 본문을 읽을 것)도.
@@ -803,7 +827,7 @@ async function 받기(옵션 = {}) {
       }
       try {
         const 검사 = 검사표[곳.칸](buf, 곳);
-        const 캐시 = { 크기: e.size, 수정: e.mtime, sha256: 해시, 검사: 검사 || null };
+        const 캐시 = { 크기: e.size, 수정: e.mtime, sha256: 해시, 검사: 검사 || null, 검사판 };
         다음.캐시[e.rel] = 캐시;
         const 자리 = PC자리(e, 곳, 캐시);
         const PC = 검사 ? null : PC상태읽기(자리, e.size);
@@ -843,7 +867,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 원격원문, 인자읽기, 자리정하기, 공모검사, 글검사, 오리진검사, 오리진글검사, 받는차례, 담는차례, 넣기, 할일, PC상태읽기, 기본 };
+module.exports = { 검사판, 받기, 원격원문, 인자읽기, 자리정하기, 공모검사, 글검사, 오리진검사, 오리진글검사, 받는차례, 담는차례, 넣기, 할일, PC상태읽기, 기본 };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${코드만(e)})`); process.exitCode = 1; });
 }

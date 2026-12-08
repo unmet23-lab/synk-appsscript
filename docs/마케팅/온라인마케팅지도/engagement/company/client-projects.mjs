@@ -1,11 +1,13 @@
 import {openPeopleRequests} from './pulse-people-requests.mjs';
+import {openAddonRequests} from './pulse-addons.mjs';
+import {clientKeyOf,PULSE_CLIENT_CRM_KIND,PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf,bumpCrmRevIfContactChanged} from './pulse-crm.mjs';
 import {hasWorkspaceFeature,requireWorkspaceFeature} from './workspace-access.mjs';
 import {workspaceOwner} from './workspace-owner.mjs';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import {withTranslation} from './pulse-translations.mjs';
 import {appendClientNotificationEvents} from './client-notifications.mjs';
 import {createPulseDeviceService} from './pulse-devices.mjs';
-import {buildClientCloseout,customerClientCloseout,clientDeliveryIdentity,clientCloseoutWorkKey} from './client-closeout.mjs';
+import {buildClientCloseout,customerClientCloseout,clientDeliveryIdentity,clientCloseoutWorkKey,currentPortfolioConsent} from './client-closeout.mjs';
 import {normalizeDeliveryReviewInput,DELIVERY_REVIEW_LIMIT,deliveryReviewStamp} from './client-delivery-review.mjs';
 import {buildClientKickoff,customerClientKickoff,applyClientKickoffAction} from './client-kickoff.mjs';
 import {buildClientChanges,customerClientChanges,applyClientChangesAction} from './client-changes.mjs';
@@ -42,7 +44,7 @@ const link=value=>{if(!value)return '';let url;try{url=new URL(clean(value,2000,
 export function clientFollowUpToday(value){const at=Date.parse(value);if(!Number.isFinite(at))throw fail('서버 시계를 읽지 못했어요. 잠시 뒤 다시 해 주세요.',500);return new Date(at+9*3600000).toISOString().slice(0,10);}
 
 // localeOf(row): 프로젝트 소통 언어(pulse-locale.mjs). 영어 프로젝트의 최종본은 사용 안내의 영어를 함께 받아야 올린다(다국어 판 2).
-export function createClientProjectsService({store,clock=()=>new Date().toISOString(),localeOf=()=>'ko'}){
+export function createClientProjectsService({store,clock=()=>new Date().toISOString(),localeOf=()=>'ko',onStored=null}){
   const canAssign=user=>Boolean(user?.active&&user.role!=='viewer'&&hasWorkspaceFeature(user,'clients'));
   const devices=createPulseDeviceService({store,clock});
   const changeListeners=new Set();
@@ -94,9 +96,21 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     return false;
   }
   function append(row,action,actor){return {...row,revision:row.revision+1,updatedAt:clock(),history:[...row.history,{id:randomUUID(),action,actor,at:clock()}].slice(-300)};}
+  // GA1: 트랜잭션 안에서 저장한 프로젝트는 커밋(또는 롤백) 직후 지금 저장된 행으로 고객 연결 훅을 다시 부른다
+  const storedInTx=new Set();
+  function flushStored(){
+    if(typeof onStored!=='function'||store.db?.isTransaction===true)return;
+    for(const id of [...storedInTx]){storedInTx.delete(id);let row;try{row=store.get('clientProjects',id);}catch{continue;}if(row){try{onStored(row,null);}catch{}}}
+  }
+  // GA7(R3): 이 서비스가 직접 연 트랜잭션(tx) 깊이. 바깥(외부) store.transaction 안에서 저장한 행은 storedInTx에 담지 않는다(다음 tx가 과거 행을 재처리하지 않게)
+  let ownTxDepth=0;
+  function tx(fn){ownTxDepth++;try{return store.transaction(fn);}finally{ownTxDepth--;if(ownTxDepth===0)flushStored();}}
   function storeRow(row){
     const previous=store.get('clientProjects',row.id),updated=appendClientNotificationEvents(previous,row),writeMarker=updated.history?.at(-1)?.id;
     store.put('clientProjects',updated.id,updated);
+    // 통합 고객관리(crm-hub) 고객 연결 훅(선택적 동기 훅). 트랜잭션 밖이면 바로 맞춘다. 트랜잭션 안이면 훅이 은퇴 해제(엔티티 없음)만 SAVEPOINT 안에서 즉시 하고
+    // 일반 저장은 건너뛴다 — 한 트랜잭션에 여러 프로젝트를 묶어 저장할 때 첫 행만 보고 조기 병합하지 않게(GA1). 이 서비스가 연 트랜잭션은 커밋 직후 tx()가 다시 부른다.
+    if(typeof onStored==='function'){try{onStored(updated,previous);}catch{}if(store.db?.isTransaction===true){if(ownTxDepth>0)storedInTx.add(updated.id);else queueMicrotask(()=>{if(store.db?.isTransaction===true)return;let row;try{row=store.get('clientProjects',updated.id);}catch{return;}if(row){try{onStored(row,null);}catch{}}});}}
     const userIds=[...new Set([previous?.ownerId,previous?.reviewerId,updated.ownerId,updated.reviewerId].filter(Boolean))];
     // Defer until an enclosing synchronous transaction has committed. A rolled
     // back import must never announce a state that was not durably written.
@@ -118,19 +132,32 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     const fields=['id','revision','title','customerName','receiptId','summary','terms','nextStep','internalNotes','stage','updatedAt','messages','versions','deleted','deletedAt','hidden','visibility'];
     return {...Object.fromEntries(fields.filter(key=>Object.hasOwn(row,key)).map(key=>[key,row[key]])),intake:row.intake?{files:row.intake.files,receivedAt:row.intake.receivedAt}:null,studio:row.studio?Object.fromEntries(['assets','references','concepts','scenes','sceneReviews','comments'].map(key=>[key,row.studio[key]])):null};
   });}
-  function save(user,input,id=null){user=current(user,true);object(input);const previous=id?project(user,id):null;if(previous){if(user.role!=='admin'&&previous.ownerId!==user.id&&!(user.role==='manager'&&user.teamId&&user.teamId===previous.teamId))throw fail('이 프로젝트의 담당자나 관리자만 바꿀 수 있어요.',403);revision(previous,input);}if(previous?.stage==='archived'&&input.stage!=='received')throw fail('보관한 프로젝트는 먼저 「접수」로 되돌려 주세요.',409);
+  const bumpCrmRevFloor=(crmKey,existingRev,at)=>{
+    const revKey=crmRevKeyOf(crmKey);
+    const prevFloor=store.get(PULSE_CLIENT_CRM_REV_KIND,revKey)?.revision||0;
+    const nextFloor=Math.max(Number.isSafeInteger(existingRev)?existingRev:0,Number.isSafeInteger(prevFloor)?prevFloor:0)+1;
+    store.put(PULSE_CLIENT_CRM_REV_KIND,revKey,{revision:nextFloor,updatedAt:at});
+    return nextFloor;
+  };
+  function saveWithin(user,input,id=null){user=current(user,true);object(input);const previous=id?project(user,id):null;if(previous){if(user.role!=='admin'&&previous.ownerId!==user.id&&!(user.role==='manager'&&user.teamId&&user.teamId===previous.teamId))throw fail('이 프로젝트의 담당자나 관리자만 바꿀 수 있어요.',403);revision(previous,input);}if(previous?.stage==='archived'&&input.stage!=='received')throw fail('보관한 프로젝트는 먼저 「접수」로 되돌려 주세요.',409);
     const ownerId=input.ownerId||previous?.ownerId||user.id,owner=store.get('users',ownerId);if(!canAssign(owner)||!(user.role==='admin'||owner.id===user.id||user.role==='manager'&&user.teamId&&owner.teamId===user.teamId))throw fail('그 사람은 담당자로 정할 수 없어요.',403);
     const reviewerId=input.reviewerId===undefined?(previous?.reviewerId||null):(input.reviewerId||null),reviewer=reviewerId&&store.get('users',reviewerId);if(reviewerId===ownerId)throw fail('담당자와 검토자는 서로 다른 사람으로 골라 주세요.',403);if(reviewerId&&(!canAssign(reviewer)||!(reviewer.role==='admin'||owner.teamId&&reviewer.teamId===owner.teamId)))throw fail('검토자는 고객 업무를 맡을 수 있는 같은 팀 사람이어야 해요.',403);
     const stage=input.stage||previous?.stage||'received';if(!stages.includes(stage))throw fail('단계 값이 이상해요.');
     if(stage==='delivered'&&previous?.messages.some(m=>m.author==='customer'&&m.action==='feedback'&&!m.resolved))throw fail('남은 고객 수정 요청과 검토를 먼저 끝내 주세요.',409);
-    // 인플루언서 광고 의뢰(조각 ② · 설계 검토 P1-6): 보관하면 손님 세션이 끊기고 직원 쓰기가 막혀 진행 중인 광고가 양쪽에서 멈춘다. 열린 의뢰를 마치거나 닫은 뒤에 보관한다.
+    // 인플루언서 광고 의뢰(조각 ② · 설계 검토 P1-6) 및 마케팅 추가 서비스(2026-12-07): 열린 요청을 마치거나 닫은 뒤에 보관한다.
     if(stage==='archived'&&previous?.stage!=='archived'&&openPeopleRequests(previous?.studio).length)throw fail('진행 중인 인플루언서 광고 의뢰가 있어요. 의뢰를 마치거나 닫은 뒤에 보관해 주세요.',409);
+    if(stage==='archived'&&previous?.stage!=='archived'&&openAddonRequests(previous?.studio).length)throw fail('진행 중인 추가 서비스 요청이 있어요. 요청을 마치거나 닫은 뒤에 보관해 주세요.',409);
     if(stage==='delivered'&&(!previous?.versions.some(v=>v.kind==='final'&&v.approvedPreviewId===latestPreview(previous)?.id)||!latestPreview(previous)?.approvedAt))throw fail('고객이 승인한 시안과 최종본을 먼저 올려 주세요.',409);
     const at=clock(),base=previous||{id:randomUUID(),createdAt:at,revision:0,versions:[],messages:[],history:[],inviteRevision:0,inviteHash:null,inviteExpiresAt:null,receiptId:''};
     const row={...append(base,previous?'프로젝트 수정':'프로젝트 접수',user.id),ownerId,reviewerId,teamId:owner.teamId||null,title:clean(input.title,160,'프로젝트 이름',true),customerName:clean(input.customerName,100,'고객 이름',true),contact:clean(input.contact||'',300,'연락처'),summary:clean(input.summary||'',3000,'고객이 부탁한 일'),terms:clean(input.terms||'',3000,'합의한 범위와 조건'),nextStep:clean(input.nextStep||'',600,'다음 할 일'),internalNotes:clean(input.internalNotes||'',3000,'내부 메모'),dueDate:date(input.dueDate),nextContactDate:date(input.nextContactDate),stage};
     if(previous&&(row.nextContactDate!==previous.nextContactDate||row.stage!==previous.stage))row.closeoutWorkRevision=(previous.closeoutWorkRevision||0)+1;
-    if(stage==='archived'){row.inviteHash=null;row.inviteRevision++;}return storeRow(row);
+    if(stage==='archived'){row.inviteHash=null;row.inviteRevision++;}
+    // 프로젝트별 독립 CRM 키(project:<id>)는 담당자 이관·상태 변경에도 바뀌지 않으므로 별도 이관/병합 없이 그대로 보존된다.
+    // 단, 프로젝트 연락처·고객 이름이 바뀐 경우 CRM 판 하한을 올려 열어 둔 CRM 창의 낡은 연락처 덮어쓰기를 차단한다(GA1).
+    if(previous)bumpCrmRevIfContactChanged(store,previous,row,at);
+    return storeRow(row);
   }
+  function save(user,input,id=null){return store.db?.isTransaction===true?saveWithin(user,input,id):tx(()=>saveWithin(user,input,id));}
   // 공개 의뢰서를 보냈을 때 서버가 스스로 만드는 프로젝트(2026-11-04). 직원 계정 없이 도는 유일한 생성 길이라 입력은 pulse-requests.mjs에서 검사한 값만 받는다.
   // 담당자는 설정값(pulseRequestSettings), 없으면 가장 먼저 만든 활성 관리자다. 담당자가 있어야 새 의뢰 알림이 간다.
   // 설정에 담당자가 없으면 회사 주인, 주인도 맡을 수 없으면 가장 먼저 만든 활성 관리자다(관리자 직접부여 설계 4절).
@@ -155,14 +182,18 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   const RETIRE_SIDE=['clientRights','clientMaterialUsage'];
   const withoutPersonaName=list=>(Array.isArray(list)?list:[]).map(entry=>entry&&typeof entry==='object'&&'personaName' in entry?(({personaName,...rest})=>rest)(entry):entry);
   // retireRequestWithin은 부르는 쪽 트랜잭션 안에서(의뢰 기록 쓸기가 다시 판정한 같은 트랜잭션 — 저장소 트랜잭션은 겹쳐 열 수 없다), retireRequest는 혼자 부를 때.
-  function retireRequest(id,studio){return store.transaction(()=>retireRequestWithin(id,studio));}
+  function retireRequest(id,studio){return tx(()=>retireRequestWithin(id,studio));}
   function retireRequestWithin(id,studio){
     const row=store.get('clientProjects',id);if(!row)return [];
     const persona=new Set(PERSONA_MEDIA_KINDS.flatMap(kind=>store.all(kind).flatMap(doc=>personaMediaOf(kind,doc))));
     // 늦춘 지우기에 적힌 이 프로젝트의 파일(거둔 소식 그림 · 거둔 문의 사진 · 손님이 지운 의뢰 파일)도 함께 지운다 — 「지운 의뢰」는 그 파일까지 바로 지운다
     // (studio-media-trash.mjs takeTrash, GPT pulse-media-trash-20261127 GB1). 그 문서는 인물이 가진 이름이어도 떼고, 그 이름은 아래 거름으로 인물 쪽에 맡긴다(Fable 설계 검토 11-27 P2-4).
-    const names=[...[...(row.studio?.assets||[]),...(row.studio?.messageUploads||[]),...(row.intake?.files||[])].map(file=>file?.diskName),...takeTrash(store,'project:'+id)]
+    const salesUploadsDoc=store.get('pulseSalesUploads',id);
+    const salesUploadFiles=Array.isArray(salesUploadsDoc?.items)?salesUploadsDoc.items.filter(item=>item?.kind==='image'&&item.diskName).map(item=>item.diskName):[];
+    const names=[...[...(row.studio?.assets||[]),...(row.studio?.messageUploads||[]),...(row.intake?.files||[])].map(file=>file?.diskName),...salesUploadFiles,...takeTrash(store,'project:'+id)]
       .filter(name=>typeof name==='string'&&name&&!persona.has(name));
+    const retiringCrmKey=clientKeyOf(row);
+    const retiringAnswers=row?.studio?.request?.answers||{};
     const kept=Object.fromEntries(RETIRE_KEEP.filter(key=>Object.hasOwn(row,key)).map(key=>[key,row[key]]));
     const retired=append({...kept,history:withoutPersonaName(row.history)},'보존 기한이 끝나 의뢰 자료를 지움','system');
     const pending=[...new Set([...(Array.isArray(row.retirePendingUnlink)?row.retirePendingUnlink:[]),...names])];
@@ -176,10 +207,20 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     // 브랜드 연결 신청(손님 표시 이름 · SYNK ID): 승인된 것은 브랜드 회원 관계라 남기고, 대기 · 거둠 · 거절은 의뢰와 함께 지운다(GPT 서버 검수 GA3 —
     // 닫힌 초대라 승인할 수 없는 대기 신청이 직원 목록과 손님별 대기 수에 남지 않게).
     for(const claim of store.all('pulseWorkspaceClaims').filter(item=>item?.projectId===id&&item.status!=='approved'&&typeof item.id==='string'))store.remove('pulseWorkspaceClaims',claim.id);
+    // 90일 정리 시 공유 링크 · 판매 통계 업로드(원본 텍스트 포함)를 함께 지우고, 같은 CRM 키를 쓰는 다른 비정리 프로젝트가 없으면 CRM 사본의 연락처도 지운다.
+    store.remove('pulseShareLinks',id);
+    if(Array.isArray(salesUploadsDoc?.items)){
+      for(const item of salesUploadsDoc.items)if(item?.kind==='csv'&&item.id)store.remove('pulseSalesUploadRaw',`${id}:${item.id}`);
+      store.remove('pulseSalesUploads',id);
+    }
+    // 프로젝트별 독립 CRM 문서를 즉시 삭제하고 단조 증가 판 하한을 올려 정리 전 화면의 덮어쓰기를 차단한다.
+    const existingCrm=store.get(PULSE_CLIENT_CRM_KIND,retiringCrmKey);
+    store.remove(PULSE_CLIENT_CRM_KIND,retiringCrmKey);
+    bumpCrmRevFloor(retiringCrmKey,existingCrm?.revision,retired.updatedAt);
     return pending;
   }
   // 지운 의뢰의 파일을 다 지운 뒤(pulse-requests finishRetire) 남은 이름 목록을 비운다 — 시스템 쓰기라 updatedAt을 옮기지 않는다.
-  function settleRetire(id,left){return store.transaction(()=>{const row=store.get('clientProjects',id);if(!row||!Array.isArray(row.retirePendingUnlink))return;const {retirePendingUnlink,...rest}=row;store.put('clientProjects',id,left.length?{...rest,retirePendingUnlink:left}:rest);});}
+  function settleRetire(id,left){return tx(()=>{const row=store.get('clientProjects',id);if(!row||!Array.isArray(row.retirePendingUnlink))return;const {retirePendingUnlink,...rest}=row;store.put('clientProjects',id,left.length?{...rest,retirePendingUnlink:left}:rest);});}
   // 의뢰 기록 지우기 예고(판 4 설계 11-7): 예고 기록은 프로젝트에(requestRetentionNotice), 담당자 · 검토자에게는 알림 한 줄(기록의 시스템 줄 — client-notifications가
   // request_retention_notice로 싣는다, 보관한 프로젝트에서도). 시스템 쓰기라 updatedAt을 옮기지 않는다(옮기면 예고가 곧바로 풀린다).
   function noticeRequestRetention(id,{at,deleteAt}){
@@ -189,35 +230,35 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   }
   function latestPreview(row){return row.versions.filter(v=>v.kind==='preview').at(-1);}
   function sceneRequests(user,id,input){
-    object(input);return store.transaction(()=>{
+    object(input);return tx(()=>{
       user=current(user,true);const row=project(user,id);revision(row,input);
       const sceneRequestWorkflows=applySceneRequestAction(row,input,{...sceneRequestContext(row,user),actor:user.id,at:clock()}),events={start:'장면 고치기 시작',submit:'고친 장면 제출',accept:'고친 장면 검토 통과',request_changes:'고친 장면 더 고치기',reopen:'장면 요청 다시 열기'};
       storeRow({...append(row,events[input.action],user.id),sceneRequestWorkflows});return {project:staffView(store.get('clientProjects',id),user)};
     });
   }
   function schedule(user,id,input){
-    object(input);return store.transaction(()=>{
+    object(input);return tx(()=>{
       user=current(user,true);const row=project(user,id,true);revision(row,input);
       const schedulePlan=applyClientScheduleAction(row,input,{actor:user.id,at:clock()});
       storeRow({...append(row,'일정 목표일 바꿈',user.id),schedulePlan});return {project:staffView(store.get('clientProjects',id),user)};
     });
   }
   function changes(user,id,input){
-    object(input);return store.transaction(()=>{
+    object(input);return tx(()=>{
       user=current(user,true);const row=project(user,id,true);revision(row,input);
       const changeControl=applyClientChangesAction(row,input,{actor:user.id,at:clock()}),events={capture:'바뀐 것 기준 잡음',review:'바뀐 것 다시 봄',reset:'바뀐 것 다시 보기 취소',advance:'바뀐 것 새 기준',set_enabled:'바뀐 것 보기 켜고 끔'};
       storeRow({...append(row,events[input.action],user.id),changeControl});return {project:staffView(store.get('clientProjects',id),user)};
     });
   }
   function kickoff(user,id,input){
-    object(input);return store.transaction(()=>{
+    object(input);return tx(()=>{
       user=current(user,true);const row=project(user,id,true);revision(row,input);
       const kickoffPlan=applyClientKickoffAction(row,input,{actor:user.id,at:clock()}),events={configure:'필요한 자료 목록 바꿈',link:'받은 자료 연결',review:'자료 쓸 수 있음 표시',waive:'자료 뺌',reset:'자료 표시 지움'};
       storeRow({...append(row,events[input.action],user.id),kickoffPlan});return {project:staffView(store.get('clientProjects',id),user)};
     });
   }
   function submitKickoffSource(raw,csrf,input){
-    object(input);return store.transaction(()=>{
+    object(input);return tx(()=>{
       const {auth,row}=session(raw);if(typeof csrf!=='string'||csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);revision(row,input);
       const kickoffPlan=applyClientKickoffAction(row,input,{actor:'customer',at:clock(),customer:true}),updated={...append(row,'고객이 자료 연결','customer'),kickoffPlan};storeRow(updated);return {project:customerView(updated)};
     });
@@ -225,7 +266,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   function closeout(user,id,input){
     object(input);const fields=input.action==='set_reminder'?['action','revision','deliveryKey','remindAfterDays']:input.action==='close'?['action','revision','deliveryKey','confirmed']:null;
     if(!fields||Object.keys(input).some(key=>!fields.includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
-    return store.transaction(()=>{
+    return tx(()=>{
       user=current(user,true);const row=project(user,id,true);revision(row,input);const report=buildClientCloseout(row,{now:clock()});
       if(input.deliveryKey!==report.deliveryKey)throw fail('납품 파일이 바뀌었어요. 새로 불러와 주세요.',409);
       let updated;
@@ -248,7 +289,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   function submitDeliveryReview(raw,csrf,input){
     object(input);if(Object.keys(input).some(key=>!['action','revision','deliveryKey','expectedReviewUpdatedAt','beforeWorry','helpfulPoint','changeAfter','consent','displayName'].includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
     if(input.expectedReviewUpdatedAt!==undefined&&typeof input.expectedReviewUpdatedAt!=='string')throw fail('입력 내용을 다시 봐 주세요.');
-    return store.transaction(()=>{
+    return tx(()=>{
       const {auth,row}=session(raw);if(typeof csrf!=='string'||csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);
       if(input.expectedReviewUpdatedAt===undefined){if(input.revision===undefined)throw fail('입력 내용을 다시 봐 주세요.');revision(row,input);}
       // 새 후기는 지금 묶음을 수령 확인한 뒤에만 남긴다. 이미 남긴 후기는 묶음이 바뀌어도(최종본 추가 · 후속 시안) 그 묶음 열쇠와 수정 시각으로 고치거나 동의를 거둘 수 있다(v2-r2 GA7).
@@ -270,23 +311,50 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
       const updated={...append(row,existing?'고객 후기 수정':'고객 후기 남김','customer'),deliveryReviews};storeRow(updated);return {project:customerView(updated)};
     });
   }
+  // 작품 소개(포트폴리오) 공개 동의(12-07 Track 1): 수령 확인과 따로 고르는 칸이다 — 고르지 않아도 수령 확인은 그대로 되고, 고른 값만 그때 시각과 함께 남는다.
+  const PORTFOLIO_CONSENT=['allow','decline',''];
+  const portfolioValue=value=>{if(value===undefined)return undefined;if(typeof value!=='string'||!PORTFOLIO_CONSENT.includes(value))throw fail('작품 소개 동의를 다시 골라 주세요.');return value;};
+  // GA2: 동의는 고른 납품 묶음 열쇠와 함께 남긴다. 같은 묶음의 지금 값과 같으면 아무것도 쓰지 않는다.
+  const withPortfolio=(row,value,at,deliveryKey)=>value===undefined||!deliveryKey||value===currentPortfolioConsent(row,deliveryKey)?{}:{portfolioConsent:{value,at,actor:'customer',deliveryKey}};
+  // CA1: 기록 사유에 실제로 고른 값을 남긴다(거절이 동의로 읽히지 않게).
+  const PORTFOLIO_REASON={allow:'고객이 작품 소개 동의를 허락함',decline:'고객이 작품 소개 동의를 거절함','':'고객이 작품 소개 동의를 미선택으로 되돌림'};
   function confirmDelivery(raw,csrf,input){
-    object(input);if(Object.keys(input).some(key=>!['action','revision','deliveryKey','confirmed'].includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
-    return store.transaction(()=>{
-      const {auth,row}=session(raw);if(csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);revision(row,input);
+    object(input);if(Object.keys(input).some(key=>!['action','revision','deliveryKey','confirmed','portfolioConsent'].includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
+    const portfolio=portfolioValue(input.portfolioConsent);
+    return tx(()=>{
+      const {auth,row}=session(raw);if(csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);
       if(input.confirmed!==true)throw fail('파일과 사용 안내를 보신 뒤에 받았다고 눌러 주세요.');
-      const identity=clientDeliveryIdentity(row),view=customerClientCloseout(row);
+      const identity=clientDeliveryIdentity(row);
+      // GA1: 같은 묶음을 두 번 누른 경우(휴대폰에서 다시 들어와 누름 · 응답을 못 받고 다시 누름)는 판 번호 확인 · 동의 덮어쓰기 전에 지금 상태를 그대로 돌려준다.
+      // 옛 요청에 실린 작품 소개 값이 그 뒤에 바꾼 동의(예: 거절)를 되살리지 않는다 — 동의를 바꾸려면 portfolio_consent로 고른다.
+      if(identity.deliveryKey&&input.deliveryKey===identity.deliveryKey&&Array.isArray(row.deliveryReceipts)&&row.deliveryReceipts.some(entry=>entry?.deliveryKey===identity.deliveryKey))return {project:customerView(row),duplicate:true};
+      revision(row,input);
+      const view=customerClientCloseout(row);
       if(!view.canConfirm||input.deliveryKey!==identity.deliveryKey)throw fail('이미 확인했거나 납품 파일이 바뀌었어요. 다시 봐 주세요.',409);
       const history=row.deliveryReceipts||[];if(!Array.isArray(history)||history.length>=100)throw fail('수령 확인 기록이 꽉 찼어요. 담당자에게 알려 주세요.',409);
-      const entry={id:randomUUID(),deliveryKey:identity.deliveryKey,approvedPreviewId:identity.approvedPreviewId,versionIds:identity.finals.map(version=>version.id),confirmedAt:clock(),actor:'customer'};
-      const updated={...append(row,'고객이 최종본 받음','customer'),deliveryReceipts:[...history,entry]};storeRow(updated);return {project:customerView(updated)};
+      const at=clock(),entry={id:randomUUID(),deliveryKey:identity.deliveryKey,approvedPreviewId:identity.approvedPreviewId,versionIds:identity.finals.map(version=>version.id),confirmedAt:at,actor:'customer'};
+      const updated={...append(row,'고객이 최종본 받음','customer'),deliveryReceipts:[...history,entry],...withPortfolio(row,portfolio,at,identity.deliveryKey)};storeRow(updated);return {project:customerView(updated)};
+    });
+  }
+  // 수령 확인 뒤에 작품 소개 동의만 고르거나 바꾼다(같은 값이면 아무것도 쓰지 않는다). value는 'allow' · 'decline' · ''(미선택으로 되돌림)만 받는다 — 빠지거나 null이면 400(GA3).
+  function setPortfolioConsent(raw,csrf,input){
+    object(input);if(Object.keys(input).some(key=>!['action','value','deliveryKey','revision'].includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
+    if(input.value===undefined)throw fail('작품 소개 동의를 다시 골라 주세요.');
+    const value=portfolioValue(input.value);
+    return tx(()=>{
+      const {auth,row}=session(raw);if(csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);
+      /* GA1(v4): 화면이 본 판 번호를 꼭 보낸다 — 그 뒤에 저장된 고름(예: 거절)을 오래된 중복 요청이 덮지 못한다. */ if(!Number.isInteger(input.revision))throw fail('화면 정보를 다시 불러온 뒤 골라 주세요.',400);if(input.revision!==row.revision)throw fail('작품 소개 고름이 그 사이 바뀌었어요. 화면을 새로 보고 다시 골라 주세요.',409);
+      const deliveryKey=clientDeliveryIdentity(row).deliveryKey;
+      if(!deliveryKey)throw fail('납품을 받은 뒤에 고를 수 있어요.',409);
+      /* GA1(12-07): 화면이 본 납품 묶음과 지금 묶음이 같고, 그 묶음의 수령 확인이 있어야 한다 — 앞 납품 화면의 동의가 새 묶음에 붙지 않게. */ if(typeof input.deliveryKey!=='string'||input.deliveryKey!==deliveryKey)throw fail('납품 내용이 바뀌었어요. 최신 파일과 안내를 다시 확인해 주세요.',409); if(!(Array.isArray(row.deliveryReceipts)?row.deliveryReceipts:[]).some(entry=>entry?.deliveryKey===deliveryKey))throw fail('파일과 안내를 받았다고 확인한 뒤에 고를 수 있어요.',409); const consent=withPortfolio(row,value,clock(),deliveryKey);if(!consent.portfolioConsent)return {project:customerView(row)};
+      const updated={...append(row,PORTFOLIO_REASON[value],'customer'),...consent};storeRow(updated);return {project:customerView(updated)};
     });
   }
   function completeFollowUp(user,id,input){
     object(input);if(Object.keys(input).some(key=>!['revision','note','disposition','nextContactDate'].includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
     const note=clean(input.note,3000,'연락 결과',true),disposition=input.disposition;
     if(!['schedule','done'].includes(disposition))throw fail('다음 연락일을 잡을지, 여기서 끝낼지 골라 주세요.');
-    return store.transaction(()=>{
+    return tx(()=>{
       user=current(user,true);const row=project(user,id,true);revision(row,input);
       if(!row.nextContactDate)throw fail('잡힌 연락이 없어요. 프로젝트 기록에서 다음 연락일을 먼저 정해 주세요.',409);
       const previousContactDate=date(row.nextContactDate),at=clock(),today=clientFollowUpToday(at),history=row.followUpHistory||[];
@@ -380,17 +448,17 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   function addVersion(user,id,input,media=null){const row=project(user,id,true);object(input);revision(row,input);const kind=input.kind;if(!['preview','final'].includes(kind))throw fail('시안인지 최종본인지 골라 주세요.');if(row.studio?.request?.status==='confirmed'&&row.studio.request.payment?.status!=='confirmed')throw fail('결제를 확인한 뒤에 시안을 올릴 수 있어요. 내부 확인에서 크몽 결제를 먼저 확인해 주세요.',409);if(kind==='final'&&row.messages.some(m=>m.author==='customer'&&m.action==='feedback'&&!m.resolved))throw fail('남은 고객 수정 요청과 검토를 먼저 끝내 주세요.',409);if(kind==='final'&&!latestPreview(row)?.approvedAt)throw fail('최근 시안을 고객이 먼저 승인해야 해요.',409);if(row.versions.length>=VERSION_LIMIT)throw fail('한 프로젝트에 파일은 100개까지예요.',409);const url=link(input.url);if(!media&&!url)throw fail('파일을 올리거나 링크를 적어 주세요.');const version={id:randomUUID(),label:clean(input.label,120,'버전 이름',true),kind,url,...(kind==='final'?{approvedPreviewId:latestPreview(row).id}:{}),guide:clean(input.guide||'',3000,'사용 안내'),createdAt:clock(),approvedAt:null,...(media?{media}:{})};if(kind==='final'&&!version.guide)throw fail('최종본에는 사용 안내를 꼭 적어 주세요.');const studio=versionTranslations(row,version,input.translation,user);const relinked=kind==='preview'&&row.studio?.request?relinkedFeedback(row,version,input.relinkFeedback,user):null;const nextVersions=[...row.versions,version];const nextKey=clientDeliveryIdentity({...row,versions:nextVersions}).deliveryKey;const prevKey=kind==='final'?previousDeliveryKey(row):'';const deliveryReviews=supersedeDeliveryReviews(row.deliveryReviews,prevKey,kind==='final'?nextKey:'');return storeRow({...append(row,kind==='preview'?'새 시안 올림':'최종본 올림',user.id),...(studio!==row.studio?{studio}:{}),...(relinked?{messages:relinked}:{}),...(deliveryReviews!==row.deliveryReviews?{deliveryReviews}:{}),versions:nextVersions,stage:kind==='preview'?'review':'delivered',nextStep:kind==='final'?'최종본과 사용 안내를 보내 드렸어요. 궁금한 점은 후속 문의에 남겨 주세요.':'새 시안을 보시고 의견이나 승인을 남겨 주세요.'});}
   function message(user,id,input){const row=project(user,id,true);object(input);const visibility=input.visibility==='internal'?'internal':'customer',text=clean(input.text,3000,'메모',true),name=current(user).name;if(repeatedMessage(row,entry=>entry.author==='staff'&&!entry.automated&&entry.visibility===visibility&&entry.authorName===name&&entry.text===text))return {project:staffView(row)};messageCapacity(row);return storeRow({...append(row,visibility==='customer'?'고객 답변':'내부 메모',user.id),messages:[...row.messages,{id:randomUUID(),text,visibility,author:'staff',authorName:current(user).name,at:clock(),resolved:false}]});}
   function resolveMessage(user,id,messageId,input){const row=project(user,id,true);revision(row,input);const target=row.messages.find(m=>m.id===messageId);if(!target)throw fail('그 요청을 찾지 못했어요.',404);if(target.author==='customer'&&target.action==='feedback')throw fail('시안 수정 요청은 고친 시안 검토와 고객 확인이 끝나야 처리돼요.',409);return storeRow({...append(row,'요청 처리',user.id),messages:row.messages.map(m=>m.id===messageId?{...m,resolved:true,resolvedAt:clock()}:m)});}
-  function customerAction(raw,csrf,input){if(input?.action==='submit_delivery_review')return submitDeliveryReview(raw,csrf,input);if(input?.action==='submit_kickoff_source')return submitKickoffSource(raw,csrf,input);if(input?.action==='confirm_delivery')return confirmDelivery(raw,csrf,input);const {auth,row}=session(raw);if(csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);object(input);const action=input.action;if(!['feedback','approve','support'].includes(action))throw fail('요청 종류가 이상해요.');if(action!=='support'&&input.photos!==undefined)throw fail('요청 종류가 이상해요.');if(action==='support'){const asked=typeof input.text==='string'?input.text.trim():'',pictures=photoList(input.photos);if((asked||pictures.length)&&repeatedMessage(row,entry=>entry.author==='customer'&&entry.action==='support'&&entry.text===asked&&JSON.stringify(entry.photos||[])===JSON.stringify(pictures)))return {project:customerView(row)};}else revision(row,input);const photos=action==='support'?supportPhotos(row,input.photos):[];messageCapacity(row,action==='approve');const selected=row.versions.find(v=>v.id===input.versionId);if(action!=='support'&&(!selected||selected.id!==latestPreview(row)?.id))throw fail('가장 최근 시안이 아니에요.',409);if(action==='approve'&&selected.approvedAt)throw fail('이미 승인한 시안이에요.',409);if(action==='feedback'&&selected.approvedAt)throw fail('승인한 뒤에 바꿀 게 있으면 대화에 남겨 주세요.',409);const seconds=input.seconds===null||input.seconds===undefined||input.seconds===''?null:Number(input.seconds);if(seconds!==null&&(!Number.isFinite(seconds)||seconds<0||seconds>86400))throw fail('장면 시간이 이상해요.');const text=action==='approve'?'이 시안을 승인했어요.':clean(input.text??'',3000,'고객이 부탁한 일',!photos.length,{invalid:'SYNK_PULSE_INVALID_MESSAGE',required:'SYNK_PULSE_REQUIRED_MESSAGE'});const appended=append(row,action==='approve'?'고객이 시안 승인':'고객 요청','customer'),updated={...appended,...(photos.length?{studio:attachUploads(appended.studio,photos)}:{}),nextStep:action==='approve'?'승인 감사해요. 이제 최종본과 사용 안내를 준비할게요.':row.nextStep,versions:row.versions.map(v=>action==='approve'&&v.id===selected?.id?{...v,approvedAt:clock()}:v),messages:[...row.messages.map(m=>action==='approve'&&m.workflow?.status==='waiting_customer'&&m.workflow.resultVersionId===selected?.id?{...m,resolved:true,resolvedAt:clock(),workflow:{...m.workflow,status:'done',updatedAt:clock()}}:m),{id:randomUUID(),text,visibility:'customer',author:'customer',authorName:row.customerName,at:clock(),versionId:selected?.id||null,seconds,resolved:action==='approve',action,...(photos.length?{photos}:{})}]};storeRow(updated);return {project:customerView(updated)};}
+  function customerAction(raw,csrf,input){if(input?.action==='portfolio_consent')return setPortfolioConsent(raw,csrf,input);if(input?.action==='submit_delivery_review')return submitDeliveryReview(raw,csrf,input);if(input?.action==='submit_kickoff_source')return submitKickoffSource(raw,csrf,input);if(input?.action==='confirm_delivery')return confirmDelivery(raw,csrf,input);const {auth,row}=session(raw);if(csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);object(input);const action=input.action;if(!['feedback','approve','support'].includes(action))throw fail('요청 종류가 이상해요.');if(action!=='support'&&input.photos!==undefined)throw fail('요청 종류가 이상해요.');if(action==='support'){const asked=typeof input.text==='string'?input.text.trim():'',pictures=photoList(input.photos);if((asked||pictures.length)&&repeatedMessage(row,entry=>entry.author==='customer'&&entry.action==='support'&&entry.text===asked&&JSON.stringify(entry.photos||[])===JSON.stringify(pictures)))return {project:customerView(row)};}else revision(row,input);const photos=action==='support'?supportPhotos(row,input.photos):[];messageCapacity(row,action==='approve');const selected=row.versions.find(v=>v.id===input.versionId);if(action!=='support'&&(!selected||selected.id!==latestPreview(row)?.id))throw fail('가장 최근 시안이 아니에요.',409);if(action==='approve'&&selected.approvedAt)throw fail('이미 승인한 시안이에요.',409);if(action==='feedback'&&selected.approvedAt)throw fail('승인한 뒤에 바꿀 게 있으면 대화에 남겨 주세요.',409);const seconds=input.seconds===null||input.seconds===undefined||input.seconds===''?null:Number(input.seconds);if(seconds!==null&&(!Number.isFinite(seconds)||seconds<0||seconds>86400))throw fail('장면 시간이 이상해요.');const text=action==='approve'?'이 시안을 승인했어요.':clean(input.text??'',3000,'고객이 부탁한 일',!photos.length,{invalid:'SYNK_PULSE_INVALID_MESSAGE',required:'SYNK_PULSE_REQUIRED_MESSAGE'});const appended=append(row,action==='approve'?'고객이 시안 승인':'고객 요청','customer'),updated={...appended,...(photos.length?{studio:attachUploads(appended.studio,photos)}:{}),nextStep:action==='approve'?'승인 감사해요. 이제 최종본과 사용 안내를 준비할게요.':row.nextStep,versions:row.versions.map(v=>action==='approve'&&v.id===selected?.id?{...v,approvedAt:clock()}:v),messages:[...row.messages.map(m=>action==='approve'&&m.workflow?.status==='waiting_customer'&&m.workflow.resultVersionId===selected?.id?{...m,resolved:true,resolvedAt:clock(),workflow:{...m.workflow,status:'done',updatedAt:clock()}}:m),{id:randomUUID(),text,visibility:'customer',author:'customer',authorName:row.customerName,at:clock(),versionId:selected?.id||null,seconds,resolved:action==='approve',action,...(photos.length?{photos}:{})}]};storeRow(updated);return {project:customerView(updated)};}
   function mediaFor(user,mediaId){user=current(user);const row=store.all('clientProjects').find(p=>p.versions.some(v=>v.media?.id===mediaId));if(!row||!allowed(user,row))throw fail('파일을 찾지 못했어요.',404);return row.versions.find(v=>v.media?.id===mediaId).media;}
   function customerMedia(raw,mediaId){const {row}=session(raw);const media=row.versions.find(v=>v.media?.id===mediaId)?.media;if(!media)throw fail('파일을 찾지 못했어요.',404);return media;}
   function findImportedReceipt(user,receiptId){user=current(user,true);if(user.role!=='admin')throw fail('접수 가져오기는 관리자만 할 수 있어요.',403);const existing=store.all('clientProjects').find(p=>p.receiptId===receiptId);return existing?{project:staffView(existing),existing:true}:null;}
-  function importReceipt(user,receipt){user=current(user,true);if(user.role!=='admin')throw fail('접수 가져오기는 관리자만 할 수 있어요.',403);return store.transaction(()=>{const existing=findImportedReceipt(user,receipt.id);if(existing)return existing;const result=save(user,{title:(receipt.subject||'PULSE 접수').slice(0,160),customerName:(receipt.contact||'고객 확인 필요').slice(0,100),contact:(receipt.responseContact||'').slice(0,300),summary:receipt.message||'',terms:'',nextStep:'접수 내용을 보고 일정과 범위를 고객과 정해요.',internalNotes:'고객이 쓴 접수 내용이에요. 일정과 요청은 아직 합의 전이에요.',dueDate:'',nextContactDate:'',stage:'received'});const row=store.get('clientProjects',result.project.id);row.receiptId=receipt.id;row.intake={receivedAt:receipt.receivedAt,requestedDeadline:receipt.deadline||'',notes:receipt.notes||'',reportText:receipt.reportText||'',files:receipt.files||[],source:'verified-local-intake'};return storeRow(row);});}
+  function importReceipt(user,receipt){user=current(user,true);if(user.role!=='admin')throw fail('접수 가져오기는 관리자만 할 수 있어요.',403);return tx(()=>{const existing=findImportedReceipt(user,receipt.id);if(existing)return existing;const result=saveWithin(user,{title:(receipt.subject||'PULSE 접수').slice(0,160),customerName:(receipt.contact||'고객 확인 필요').slice(0,100),contact:(receipt.responseContact||'').slice(0,300),summary:receipt.message||'',terms:'',nextStep:'접수 내용을 보고 일정과 범위를 고객과 정해요.',internalNotes:'고객이 쓴 접수 내용이에요. 일정과 요청은 아직 합의 전이에요.',dueDate:'',nextContactDate:'',stage:'received'});const row=store.get('clientProjects',result.project.id);row.receiptId=receipt.id;row.intake={receivedAt:receipt.receivedAt,requestedDeadline:receipt.deadline||'',notes:receipt.notes||'',reportText:receipt.reportText||'',files:receipt.files||[],source:'verified-local-intake'};return storeRow(row);});}
   // 서버 안에서만 부른다(HTTP 경로 없음): 자동 안내가 고객 화면과 같은 사실만 읽게 고객용 보기를 그대로 준다.
   // 고객 후기(비공개 포함)는 자동 문의 답변 사실에 싣지 않는다(12-05 검수 GA1 이중 방어).
   function customerSnapshot(id){const row=store.get('clientProjects',id);if(!row)throw fail('그 프로젝트를 찾지 못했어요.',404);const view=customerView(row);if(view.closeout&&typeof view.closeout==='object'){const {review:_review,earlierReviews:_earlier,...closeout}=view.closeout;view.closeout=closeout;}return view;}
   // 고객 문의(support) 하나에 자동 안내 한 개를 붙인다. 문의는 미해결로 두고(담당자 할 일에 그대로 남음), 담당자가 그사이 답했거나
   // 같은 문의에 자동 안내가 이미 있거나 보관·처리된 문의면 쓰지 않는다.
-  function postAutoReply(id,input={}){return store.transaction(()=>{
+  function postAutoReply(id,input={}){return tx(()=>{
     const row=store.get('clientProjects',id);if(!row||row.stage==='archived')return {posted:false,reason:'project'};
     const index=row.messages.findIndex(m=>m.id===input.messageId),target=row.messages[index];
     if(!target||target.author!=='customer'||target.action!=='support'||target.resolved)return {posted:false,reason:'target'};

@@ -1,9 +1,11 @@
 /* 「홈페이지 제작」(유료 4, 12-04) 작업 화면 그리기. 겉은 솔리오 검정 방 정본(orb-face.css .oss)과 office-feature-kit의 결이다.
    짜임(v0.app의 초안 갤러리와 기기 전환, framer.com의 검정 무대와 아래 대화 줄을 참고): 위 줄, 큰 결론 문장, 세 단계 줄, 단계마다의 화면.
    초안의 HTML은 iframe의 srcdoc으로만 보인다. sandbox를 비워 두어 스크립트, 양식, 창 열기, 이 앱의 자료가 모두 막힌다. 나머지 글은 모두 textContent로 넣는다.
-   꽉 찬 흰 알약은 한 화면에 하나를 넘지 않는다 */
+   꽉 찬 흰 알약은 한 화면에 하나를 넘지 않는다.
+   1단계는 디자인부 공동 템플릿이 먼저다(설계_솔리오_디자인부_공동템플릿_20261208.md 7.4절): 성격 젤리 탭 다섯, 불러오는 중인 템플릿 카드, 고른 기본 제공 템플릿 카드, 추천 카드(금빛 추천 표),
+   그 아래 구분선 뒤에 직접 참고 사이트 추가(선택). 문구는 HOME_COPY(8.2절 확정 문구표)만 쓴다 */
 import { createFeatureKit } from './office-feature-kit.mjs';
-import { HOME_CHIPS, HOME_DEVICES, HOME_LIMIT, HOME_TYPES } from './office-homepage-model.mjs';
+import { HOME_CHIPS, HOME_COPY, HOME_DEVICES, HOME_FILTERS, HOME_LIMIT, HOME_TYPES } from './office-homepage-model.mjs';
 import { handoffPanel } from './office-maker-kit.mjs';
 
 export function createHomepageView(host, send, doc = host.ownerDocument) {
@@ -40,7 +42,7 @@ export function createHomepageView(host, send, doc = host.ownerDocument) {
   function header(sc) {
     const busy = !!sc.busy || !!sc.doing;
     return top('hp-close', '홈페이지 제작', '', sc.stage !== 'ready' ? [] : [
-      sc.view === 'start' && !sc.hasDrafts ? null : link(sc.view === 'start' ? '초안으로 돌아가기' : '참고 사이트와 목적 설정', 'hp-settings', '', false),
+      sc.view === 'start' && !sc.hasDrafts ? null : link(sc.view === 'start' ? '초안으로 돌아가기' : '참고 디자인과 목적 설정', 'hp-settings', '', false),
       sc.hasDrafts && sc.view !== 'start' ? btn(sc.doing === 'generate' ? '만드는 중' : '초안 2개 다시 만들기', 'hp-generate', '', 'oss-ghost', busy) : null]);
   }
   function steps(sc) {
@@ -83,15 +85,11 @@ export function createHomepageView(host, send, doc = host.ownerDocument) {
     a.append(el('h3', 'fx-h', '어떤 홈페이지인가요'), jelly('사이트 성격', HOME_TYPES.map(([k, label]) => [label, k, null, sc.busy === 'generate']), s.siteType, 'hp-type'), form, ar);
     out.push(a);
 
-    const b = el('section', 'fx-panel'), h = el('h3', 'fx-h hp-refh', '참고할 디자인'), packs = el('div', 'hp-packs');
-    h.append(num(`${s.count} / ${HOME_LIMIT.selected}`, 'hp-count'));
-    for (const p of s.presets) {
-      const c = el('article', 'hp-pack' + (p.on ? ' on' : '')), ul = el('ul', 'hp-refs');
-      for (const x of p.sources) ul.append(ref(x, busy));
-      c.append(el('h4', 'hp-packname', p.name), el('p', 'hp-packdesc', p.description), ul, btn(p.on ? '고른 꾸러미' : '이 꾸러미 고르기', 'hp-pack', p.id, 'oss-ghost hp-packgo', busy || p.on));
-      packs.append(c);
-    }
-    b.append(h, packs);
+    out.push(templates(sc, busy));
+
+    // 보조: 직접 참고 사이트 추가(선택). 구분선 아래에 둔다
+    const b = el('section', 'fx-panel hp-aux'), h = el('h3', 'fx-h', HOME_COPY.auxTitle);
+    b.append(h, el('p', 'hp-note', HOME_COPY.auxNote));
     if (s.own.length) {
       const ul = el('ul', 'hp-refs hp-own');
       for (const x of s.own) { const li = ref(x, busy), rm = btn('빼기', 'hp-source-remove', x.key, 'oss-link', busy); rm.setAttribute('aria-label', x.label + ' 빼기'); li.append(outLink(x.url, x.url, 'oss-link hp-url'), rm); ul.append(li); }
@@ -103,12 +101,53 @@ export function createHomepageView(host, send, doc = host.ownerDocument) {
     out.push(b);
 
     if (s.failed.length) out.push(misses(s.failed));
-    if (sc.doing === 'generate') out.push(el('p', 'fx-wait fx-breath', s.plainRun ? '입력하신 목적을 바탕으로 초안 2개를 만들고 있습니다.' : '고른 사이트를 하나씩 읽고 구성과 색의 쓰임을 정리해 초안 2개를 그립니다.'));
-    const go = el('div', 'oss-row hp-go');
-    go.append(btn(sc.doing === 'generate' ? '초안 2개 만드는 중' : '디자인 사이트 읽고 초안 2개 만들기', 'hp-generate', '', 'oss-pill', busy || !s.count));
-    if (s.plain) go.append(btn('참고 사이트 없이 초안 2개 만들기', 'hp-generate-plain', '', 'oss-ghost', busy));
+    // 위 큰 문장(homeHeadline)과 같은 글을 두 번 찍지 않게, 아래 줄은 보조 설명만 둔다
+    if (sc.doing === 'generate') out.push(el('p', 'fx-wait fx-breath', s.plainRun ? '사업계획서와 브랜드 정보를 바탕으로 초안 2개를 그리고 있습니다.' : s.mixed ? '고른 사이트를 하나씩 읽고 구성과 색의 쓰임을 정리해 초안 2개를 그립니다.' : '선택하신 템플릿의 배치와 위계를 정리해 초안 2개를 그리고 있습니다.'));
+    // 방의 요청(판 읽기 포함)이 도는 동안에는 만들기를 잠근다
+    const go = el('div', 'oss-row hp-go'), locked = busy || !!sc.syncing;
+    if (s.count) go.append(btn(sc.doing === 'generate' ? '초안 2개 만드는 중' : s.goLabel, 'hp-generate', '', 'oss-pill', locked));
+    else go.append(btn(sc.doing === 'generate' ? '초안 2개 만드는 중' : HOME_COPY.goPlain, 'hp-generate-plain', '', 'oss-pill', locked));
+    if (s.plain && s.count) go.append(btn(HOME_COPY.goPlain, 'hp-generate-plain', '', 'oss-ghost', locked));
     out.push(go, liveSpot());
     return out;
+  }
+  /* 「추천 디자인 템플릿」 구역 */
+  function templates(sc, busy) {
+    const c = sc.start.catalog, sec = el('section', 'fx-panel hp-tpl-zone'), head = el('div', 'hp-tpl-head'), h = el('h3', 'fx-h hp-refh', HOME_COPY.section);
+    h.append(num(`${c.count} / ${HOME_LIMIT.selected}`, 'hp-count'));
+    head.append(h, el('span', 'oss-sp'), btn(HOME_COPY.refresh, 'hp-refresh', '', 'oss-ghost hp-refresh', busy));
+    sec.append(head, jelly('템플릿 성격 필터', HOME_FILTERS.map(([k, label]) => [label, k]), c.filter, 'hp-filter'));
+    if (c.note) { const n = el('p', 'hp-note hp-state', c.note); n.setAttribute('role', 'status'); sec.append(n); }
+    // 아직 받지 못한 고른 서버 템플릿: 오프라인에서도 해제하고 기본 제공 템플릿으로 바로 갈 수 있게 맨 위에 둔다
+    if (c.pending.length) {
+      const p = el('article', 'hp-tpl hp-pending');
+      p.append(el('h4', 'hp-tpl-name', HOME_COPY.pendingCard(c.pending.length)), btn(HOME_COPY.pendingClear, 'hp-pending-clear', '', 'oss-ghost hp-tpl-go', busy));
+      sec.append(p);
+    }
+    const grid = el('div', 'hp-tpls');
+    for (const t of c.kept) grid.append(card(t, busy, HOME_COPY.builtinSelected));
+    sec.append(grid);
+    if (c.empty) sec.append(el('p', 'hp-note', HOME_COPY.emptyType));
+    const list = c.empty ? el('div', 'hp-tpls') : grid;
+    for (const t of c.cards) list.append(card(t, busy, t.pinned ? HOME_COPY.pinned : ''));
+    if (c.empty) sec.append(list);
+    const row = el('div', 'oss-row hp-tpl-foot');
+    row.append(btn(HOME_COPY.recommend, 'hp-recommend', '', 'oss-ghost', busy));
+    sec.append(row);
+    return sec;
+  }
+  /* 템플릿 카드 하나. 카드 전체가 고르기 단추다(aria-pressed) */
+  function card(t, busy, badge) {
+    const a = el('article', 'hp-tpl' + (t.on ? ' on' : '') + (badge === HOME_COPY.pinned ? ' pin' : '')), b = btn('', 'hp-tpl', t.id, 'hp-tpl-pick', busy);
+    b.setAttribute('aria-pressed', String(t.on));
+    const top = el('span', 'hp-tpl-top');
+    top.append(el('span', 'hp-tick'), el('span', 'hp-tpl-name', t.title));
+    if (badge) top.append(el('span', 'hp-badge' + (badge === HOME_COPY.pinned ? ' gold' : ''), badge));
+    b.append(top, el('span', 'hp-tpl-sum', t.summary));
+    if (t.colors.length) { const sw = el('span', 'hp-colors'); sw.setAttribute('aria-hidden', 'true'); for (const col of t.colors) { const i = el('i'); i.style.setProperty('background', col); sw.append(i); } b.append(sw); }
+    if (t.tags.length) b.append(el('span', 'hp-tpl-tags', t.tags.map(x => '#' + x).join(' ')));
+    a.append(b);
+    return a;
   }
   function ref(x, busy) {
     const li = el('li'), b = btn('', 'hp-ref', x.key, 'hp-ref', busy);

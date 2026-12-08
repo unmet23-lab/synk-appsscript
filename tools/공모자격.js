@@ -31,7 +31,10 @@ function 후보(보관함) {
   const 딸린주소 = o => [...new Set((JSON.stringify(o || {}).match(/https?:\/\/[^\s"'<>)\\\]]+/g) || []))].slice(0, 8);
   // 판정의 공고 원문 마감을 쓰고(늘어난 마감) 「안 됨」도 넣어 7일마다 다시 본다.
   const 판정 = 자격.판정읽기(보관함);
-  return 지도.열린영상(통합, 현황, 기준일, new Date(), 판정, { 안됨포함: true }).map(o => ({ 제목: o.전체이름, 주소: o.주소, 주소들: 딸린주소(원본.get(o.id)), 마감: o.마감 || '' }));
+  return 지도.열린영상(통합, 현황, 기준일, new Date(), 판정, { 안됨포함: true }).map(o => ({
+    제목: o.전체이름, 주소: o.주소, 주소들: 딸린주소(원본.get(o.id)), 마감: o.마감 || '',
+    ...(원본.get(o.id)?.grok_contest && { 그록공고: 원본.get(o.id).grok_contest }),
+  }));
 }
 
 async function main(argv) {

@@ -9,22 +9,24 @@ import {FINISHED_FILMS,filmTitle} from './films-view.mjs';
 import {modelCard} from './room-view.mjs';
 import {MODEL_FILM_BASE,MOVING_MODELS} from './request-flow.mjs';
 import {reduced} from './motion.mjs';
+import {ACTIVE_ROSTER_MODELS,isOriginalCharacter} from './casting-catalog.mjs';
 
-const wallOf=id=>`${MODEL_FILM_BASE}img/${id}/wall.webp`,walkOf=id=>`${MODEL_FILM_BASE}video/${id}-loop.mp4`;
+const wallOf=id=>`${MODEL_FILM_BASE}img/${id}/wall.webp`,walkOf=id=>`${MODEL_FILM_BASE}video/${id}-wall.mp4`;
 const COPIES=3,STEP_MS=4000,HOLD_MS=7000;
 // 터치 화면은 누른 뒤에도 :hover가 남는다 — 손을 올린 멈춤은 마우스가 있는 화면에서만.
 const canHover=()=>typeof matchMedia==='function'&&matchMedia('(hover:hover)').matches;
-// 들어가는 순간에 멈출 수 있는 모델인지(복도에 선 모델만).
+// 캐스팅북(wall.json · publish-candidate.cjs)에 세로 벽 그림과 걷는 영상이 실린 모델인지(기존 레거시 방 호환 12명, 현행 아이돌 16명 · 오리지널 캐릭터 5종 · M03은 앱 내 정본 사진).
 export const inHall=id=>MOVING_MODELS.includes(id)&&!!modelCard(id);
-// 처음 가운데에 설 사람: 하린(시안 A와 같음). 띠는 하린부터 캐스팅북 차례로 선다.
-const FIRST='F02';
+// 처음 가운데에 설 사람: 대표 걸그룹 OPALIN 리더 윤슬(12-08 3축 개편).
+const FIRST='F08';
 // 모델 셋마다 세로 완성 광고 하나. 광고는 포스터만 걸고, 누르면 소리와 함께 상영한다(앱의 상영 창).
 // 공모전 작품(entry)이나 함께 적어야 할 문구(fine)가 있는 작품은 걸지 않는다. 가운데가 아닌 칸은 이름표가 숨어 「공모전 출품작」과 필수 문구를 보일 수 없다(12-06, 깨노니 출품작).
 export function hallItems(){
   const films=FINISHED_FILMS.filter(film=>film.orientation==='portrait'&&film.poster&&film.full?.src&&!film.entry&&!film.fine);
+  const ids=[FIRST,...ACTIVE_ROSTER_MODELS.map(m=>m.id).filter(id=>id!==FIRST)];
   const out=[];
-  [FIRST,...MOVING_MODELS.filter(id=>id!==FIRST)].map(modelCard).filter(Boolean).forEach((m,i)=>{
-    out.push({kind:'model',id:m.id,name:t(m.name,null,'model'),line:t(m.line),still:wallOf(m.id),walk:walkOf(m.id)});
+  ids.map(modelItem).filter(Boolean).forEach((item,i)=>{
+    out.push(item);
     if(i%3===2&&films.length){const film=films.shift();out.push({kind:'film',id:film.id,name:filmTitle(film),still:film.poster});}
   });
   return out;
@@ -33,8 +35,8 @@ export function hallItems(){
 // 앱에 있는 그 모델의 사진으로 서고 걷는 영상이 없다.
 // 실제 인물을 바탕으로 만든 모델(M03 — SYNK 창업자 본인 기반)은 「AI로 만든 가상 인물이에요」 대신 그 사실을 적는다(작품 세 편 판 후속 11-26).
 const REAL_BASED=new Set(['M03']);
-const noteOf=id=>REAL_BASED.has(id)?t('실제 인물을 바탕으로 만든 AI 모델이에요'):t('AI로 만든 가상 인물이에요');
-const modelItem=id=>{const m=modelCard(id);if(!m)return null;const hall=inHall(id);return {kind:'model',id,name:t(m.name,null,'model'),line:t(m.line),still:hall?wallOf(id):m.image,walk:hall?walkOf(id):''};};
+const noteOf=id=>REAL_BASED.has(id)?t('실제 인물을 바탕으로 만든 AI 모델이에요'):isOriginalCharacter(id)?t('저희가 만든 오리지널 캐릭터예요'):t('AI로 만든 가상 인물이에요');
+const modelItem=id=>{const m=modelCard(id);if(!m)return null;const hall=inHall(id);return {kind:'model',id,name:t(m.name,null,'model'),line:t(m.line),still:hall?wallOf(id):m.image,walk:hall?walkOf(id):'',char:isOriginalCharacter(id)};};
 export const hallModels=ids=>ids.map(modelItem).filter(Boolean);
 const label=item=>item.kind==='model'?t('{name}, {line}',{name:item.name,line:item.line}):t('완성 광고 {title} 보기',{title:item.name});
 const tag=item=>item.kind==='model'?`<span class="sx-hall-tag"><span class="sx-hall-name sx-serif">${esc(item.name)}</span><span class="sx-small">${esc(item.line)}</span></span>`:`<span class="sx-hall-tag"><span class="sx-small">${esc(t('완성 광고'))}</span><span class="sx-hall-name sx-serif">${esc(item.name)}</span></span>`;
@@ -43,13 +45,13 @@ const tag=item=>item.kind==='model'?`<span class="sx-hall-tag"><span class="sx-h
 export function hallView(items=hallItems(),{start=FIRST,key='',hold=true,label:name=''}={}){
   const n=items.length,first=Math.max(0,items.findIndex(item=>item.id===start));
   // 세 벌을 잇대어 두고 가운데 벌에서 시작한다 — 끝에 닿으면 같은 사람의 가운데 벌 자리로 조용히 옮긴다. 화면 읽기 · Tab은 가운데 벌 한 칸만 본다.
-  const strips=Array.from({length:n*COPIES},(_,k)=>{const item=items[k%n],copy=Math.floor(k/n),near=copy===1&&Math.abs(k%n-first)<=8;return `<button type="button" class="sx-hall-strip is-${item.kind}" data-hall-i="${k}" data-hall-id="${esc(item.id)}" tabindex="-1"${copy===1?'':' aria-hidden="true"'} aria-label="${esc(label(item))}"><img src="${esc(item.still)}" alt="" decoding="async"${near?'':' loading="lazy"'}>${tag(item)}</button>`;}).join('');
+  const strips=Array.from({length:n*COPIES},(_,k)=>{const item=items[k%n],copy=Math.floor(k/n),near=copy===1&&Math.abs(k%n-first)<=8;return `<button type="button" class="sx-hall-strip is-${item.kind}" data-hall-i="${k}" data-hall-id="${esc(item.id)}" tabindex="-1"${copy===1?'':' aria-hidden="true"'} aria-label="${esc(label(item))}"><img${item.char?' class="is-char-img"':''} src="${esc(item.still)}" alt="" decoding="async"${near?'':' loading="lazy"'}>${tag(item)}</button>`;}).join('');
   return `<div class="sx-hall" data-hall data-first="${n+first}"${key?` data-hall-key="${esc(key)}"`:''} role="group" aria-label="${esc(name||t('AI 모델과 완성 광고'))}"><div class="sx-hall-track" data-hall-track>${strips}</div><p class="sx-hall-note sx-small" data-hall-note>${esc(noteOf(items[first]?.kind==='model'?items[first].id:''))}</p>${hold?`<button type="button" class="sx-hall-hold sx-small" data-hall-hold>${esc(t('자동 넘김 멈추기'))}</button>`:''}</div>`;
 }
 // 한 명 띠(방 무대 — 저희 차례 · 결제 · 글 콘티 도착): 고른 모델 한 명이 무대 가운데에서 걷는다. 띠 하나라 넘기지 않고 누를 것도 없다.
 export function hallOne(id){
   const item=modelItem(id);if(!item)return '';
-  return `<div class="sx-hall is-one" data-hall-one data-hall-key="one:${esc(id)}" role="img" aria-label="${esc(label(item))}"><div class="sx-hall-track"><div class="sx-hall-strip is-model is-on" data-hall-id="${esc(id)}"${item.walk?` data-walk="${esc(item.walk)}"`:''}><img src="${esc(item.still)}" alt="" decoding="async">${tag(item)}</div></div><p class="sx-hall-note sx-small">${esc(noteOf(id))}</p></div>`;
+  return `<div class="sx-hall is-one" data-hall-one data-hall-key="one:${esc(id)}" role="img" aria-label="${esc(label(item))}"><div class="sx-hall-track"><div class="sx-hall-strip is-model is-on" data-hall-id="${esc(id)}"${item.walk?` data-walk="${esc(item.walk)}"`:''}><img${item.char?' class="is-char-img"':''} src="${esc(item.still)}" alt="" decoding="async">${tag(item)}</div></div><p class="sx-hall-note sx-small">${esc(noteOf(id))}</p></div>`;
 }
 // 붙인 복도 · 띠(노드 → 다룸). 다시 그려도 옮겨 낀 옛 노드는 다시 붙이지 않고, 문서에서 떨어진 것은 sweepHalls가 멈춘다(app.mjs 그리기마다).
 const mounted=new WeakMap(),alive=new Set();

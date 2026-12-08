@@ -364,4 +364,4 @@ function createPageFetcher({ resolver = (host, options) => dns.lookup(host, opti
   return { newRun, ...newRun() };
 }
 
-module.exports = { createPageFetcher, validatePageUrl, hasProxy, publicAddress, decodePage, MAX_BYTES, REQUEST_MS };
+module.exports = { createPageFetcher, validatePageUrl, hasProxy, publicAddress, publicLookup, decodePage, MAX_BYTES, REQUEST_MS };

@@ -19,6 +19,7 @@ import sys
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
+from PIL import Image
 
 sys.stdout.reconfigure(encoding='utf-8')
 OUT, LIVE, IMG = sys.argv[1:4]
@@ -32,7 +33,7 @@ V11 = os.path.join(OUT, 'assets', 'v11')
 
 def rd(p):
     with open(p, encoding='utf-8', newline='') as f:
-        return f.read()
+        return f.read().replace('\r\n', '\n').replace('\r', '\n')
 
 
 def once(s, a, b, name):
@@ -113,10 +114,14 @@ for src, dst in (('광고.css', 'pulse-y.css'), ('광고.js', 'pulse-y.js'), ('�
     shutil.copyfile(os.path.join(HERE, src), os.path.join(V11, dst))
 for n in ('pulse-sky.webp', 'pulse-night.webp', 'pulse-card-dodam-y.webp', 'pulse-card-opalin-y.webp', 'pulse-card-bridge-y.webp', 'pulse-card-kkenoni-y.webp'):
     shutil.copyfile(os.path.join(IMG, n), os.path.join(V11, n))
-# 12-02에 더한 작품의 영상과 표지(앞 작품 셋의 영상은 공개본에 이미 있다)
+# 12-02에 더한 작품의 영상과 표지(영상은 R2 CDN으로 옮겨 IMG에 없으면 건너뛰되, 표지 webp는 필수다)
 os.makedirs(os.path.join(OUT, 'assets', 'v10'), exist_ok=True)
-for n in ('pulse-film-kkenoni-20261202.mp4', 'pulse-film-kkenoni-20261202.webp'):
-    shutil.copyfile(os.path.join(IMG, n), os.path.join(OUT, 'assets', 'v10', n))
+shutil.copyfile(os.path.join(IMG, 'pulse-film-kkenoni-20261202.webp'), os.path.join(OUT, 'assets', 'v10', 'pulse-film-kkenoni-20261202.webp'))
+mp4_src = os.path.join(IMG, 'pulse-film-kkenoni-20261202.mp4')
+if os.path.exists(mp4_src):
+    shutil.copyfile(mp4_src, os.path.join(OUT, 'assets', 'v10', 'pulse-film-kkenoni-20261202.mp4'))
+else:
+    assert '/assets/v10/pulse-film-kkenoni-20261202.mp4' not in rd(os.path.join(HERE, '광고.js')), '로컬 mp4 참조가 남아 있는데 파일이 없다'
 for lang in ('ko', 'en'):
     src = os.path.join(IMG, f'og-studio-{lang}.jpg')
     if os.path.exists(src):
@@ -126,6 +131,33 @@ for lang in ('ko', 'en'):
 for k in TOUR:
     for m in ('', '-m'):
         shutil.copyfile(os.path.join(IMG, f'pulse-tour-{k}{m}.webp'), os.path.join(V11, f'pulse-tour-{k}{m}-{DAY}.webp'))
+# 연출 구역의 로스터 무대 그림(12-08 시안)은 그림 폴더가 아니라 저장소 정본에서 바로 담는다
+CAST = 'docs/마케팅/PULSE_AI모델_캐스팅_20260930'
+CHAR = 'docs/캐릭터/오리지널5종_화보_20261208'
+ROSTER = {
+    'yuho-context.webp': 'docs/디자인/synk.im_PULSE로스터개편_시안_20261208/img/yuho-context.webp',
+    **{f'roster-{k.lower()}.webp': f'{CAST}/site/img/groups/{k}/1.webp' for k in ('OPALIN', 'RIVET', 'SWELL', 'NOCTIN')},
+    **{f'logo-{k.lower()}.webp': f'{CAST}/그룹로고/{k}.webp' for k in ('OPALIN', 'RIVET', 'SWELL', 'NOCTIN')},
+    **{f'char-{k}.webp': f'{CHAR}/{k}-studio-169.webp' for k in ('mongle', 'solio', 'nero', 'yuzu', 'bito')},
+}
+ROSTER_DIR = os.path.join(V11, 'roster')
+os.makedirs(ROSTER_DIR, exist_ok=True)
+for n, src in ROSTER.items():
+    p = os.path.join(REPO, *src.split('/'))
+    assert os.path.exists(p), f'로스터 그림 정본이 없다: {src}'
+    dst = os.path.join(ROSTER_DIR, n)
+    if n.startswith('logo-'):
+        # 화면에서 높이 26~54px로 쓰는 로고는 3배(높이 160px) 웹 크기로 줄여 순수 픽셀(메타 0)로 저장한다
+        with Image.open(p) as im:
+            im = im.convert('RGBA')
+            th = 160
+            tw = max(1, round(im.width * th / im.height))
+            im = im.resize((tw, th), Image.Resampling.LANCZOS)
+            clean = Image.new('RGBA', im.size)
+            clean.putdata(list(im.getdata()))
+            clean.save(dst, 'WEBP', quality=88, method=6)
+    else:
+        shutil.copyfile(p, dst)
 
 # 글자: 화면 글(두 쪽)과 스크립트 속 작품 글(주석 밖의 따옴표 글)
 js = re.sub(r'/\*.*?\*/|//[^\n]*', ' ', rd(os.path.join(HERE, '광고.js')), flags=re.S)
@@ -184,6 +216,12 @@ for path in ('studio/index.html', 'en/studio/index.html'):
     for name in ('pulse-y.css', 'pulse-s.css', 'pulse-y.js'):
         s = once(s, f'/assets/v11/{name}?v=000000000000', f'/assets/v11/{name}?v={h12(name)}', f'{path} {name}')
     assert '000000000000' not in s, path
+    # 로스터 그림: 본문에는 토큰 없이 적혀 있다. 다시 지어도 겹치지 않게 이미 붙은 토큰은 걷고 새 값으로 채운다
+    s = re.sub(r'(/assets/v11/roster/[\w.-]+\.webp)\?v=[0-9a-f]{12}', r'\1', s)
+    used = set(re.findall(r'/assets/v11/roster/([\w.-]+\.webp)', s))
+    assert used and used <= set(ROSTER), (path, sorted(used - set(ROSTER)))
+    s, n = re.subn(r'/assets/v11/roster/([\w.-]+\.webp)', lambda m: f'/assets/v11/roster/{m.group(1)}?v={h12("roster/" + m.group(1))}', s)
+    assert n >= len(ROSTER), (path, '로스터 그림 토큰', n)
     with open(p, 'w', encoding='utf-8', newline='') as f:
         f.write(s)
 print('ok', OUT)

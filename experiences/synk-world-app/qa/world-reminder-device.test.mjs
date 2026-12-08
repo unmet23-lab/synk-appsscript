@@ -47,7 +47,7 @@ test('「알려 주세요」를 누른 뒤에만 권한을 청하고, 그 시각
   assert.equal(target.asks.length,1);assert.equal(toasts.at(-1),'알림을 켰어요. 다음 알림은 10월 20일 저녁 7시예요.');
   assert.equal(reminders.askMarkup(),'','답한 뒤에는 카드가 없다');
   clock.now=at(1,19,0)+30000;reminders.tick();
-  assert.deepEqual(target.notes.map(n=>[n.title,n.body,n.tag,n.lang]),[['SYNK WORLD','다시 만날 표현이 돌아왔어요.','synk-world-reminder','ko']]);
+  assert.deepEqual(target.notes.map(n=>[n.title,n.body,n.tag,n.lang]),[['나의 서울 드라마','다시 만날 표현이 돌아왔어요.','synk-world-reminder','ko']]);
   reminders.tick();assert.equal(target.notes.length,1,'같은 알림을 두 번 띄우지 않는다');
   target.notes[0].onclick();assert.deepEqual(opened,['review']);
   assert.ok(reminders.metrics().state.entries[0].openedAt>=reminders.metrics().state.entries[0].deliveredAt);

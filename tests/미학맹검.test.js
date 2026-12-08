@@ -2114,3 +2114,16 @@ test('화면 영상 맹검은 mp4 시안과 직접 또는 창고의 webm 본보�
     assert.equal(await 맹검.main(['--시안확인', path.join(손.작업뿌리, 이름), '--그림', 대상]), 0);
   }
 });
+
+test('웹에서 긁은 답의 글자열 안 줄바꿈을 고쳐 판정을 읽는다(12-08 카본 맹검 「답 없음 3」)', () => {
+  const { 마지막JSON } = require('../tools/lib/그록호출.js');
+  const 답 = 'Gemini의 응답\n\n{"낱장":[{"번호":"01","판정":"기각","점수":5,"약점":["[K58] 카드를 되풀이한다\n."],"강점":"대비가 또렷하다\n."}],"쌍":[{"쌍":"01-02","고름":"01","까닭":"뼈대가 낫다\n."}]}   \n화면01.jpg\n+ 4';
+  const j = 마지막JSON(답);
+  assert.equal(j.낱장[0].판정, '기각');
+  assert.equal(j.낱장[0].점수, 5);
+  assert.equal(j.쌍[0].고름, '01');
+  assert.match(j.낱장[0].약점[0], /되풀이한다/);
+  // 바른 JSON은 그대로, 덩이가 여럿이면 마지막 것
+  assert.deepEqual(마지막JSON('{"a":"b"}\n{"c":"d\\ne"}'), { c: 'd\ne' });
+  assert.equal(마지막JSON('JSON 없음'), null);
+});

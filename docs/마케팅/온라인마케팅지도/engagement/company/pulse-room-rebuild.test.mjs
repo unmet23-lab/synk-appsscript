@@ -16,7 +16,7 @@ test('every package shows the same days and revisions as the price table and the
   assert.equal(of('corp').days,undefined,'company campaigns are agreed case by case');
   assert.equal(termsOf(of('s15')),'10일 · 수정 2회','the count never breaks from its word');
   assert.equal(termsOf(of('corp')),'기간 · 수정 협의');assert.equal(termsOf(null),'');
-  assert.match(revisionNote(of('s15')),/^영상이 나온 뒤 2번\. 글 콘티 · 장면 이미지 의견은 세지 않아요$/);
+  assert.match(revisionNote(of('s15')),/^영상이 나온 뒤 2번\. 글 콘티 · 장면 이미지 의견은 세지 않고, 합의와 다르게 만든 제작상 오류는 횟수와 상관없이 바로잡아요$/);
   assert.equal(revisionNote(of('photo')),'사진이 나온 뒤 2번. 첫 장으로 방향을 맞춘 뒤 나머지를 만들어요','photo orders have no script or scene stage (fable F2)');
   for(const item of PACKAGES)assert.ok(item.gets,`${item.id} says what the customer receives`);
 });
@@ -33,7 +33,7 @@ test('the request form shows days and revisions next to the price and before sen
   // 다국어 판 2: 글은 번역 틀을 지나고(한국어 화면은 글자 그대로) 자리 · 조건은 그대로다.
   assert.ok(flow.includes("meta:`<span class=\"sx-small\">${esc(t('{price}부터',{price:price(item.price)}))}</span><span class=\"sx-small sx-row-terms\">${esc(termsOf(item))}</span>`"));
   assert.ok(flow.includes("t('결제는 방향과 글 콘티를 보신 뒤에 해서, 오늘 보내시면 {day}쯤 받으실 수 있어요.',{day:MARK}),dueDay({days:pkg.days+PAY_LEAD}))"),'only the check before sending names a day, and only as an estimate counted from payment');
-  assert.ok(flow.includes("[k('받으실 날'),pkg?.days?t('결제한 날부터 {days}일',{days:pkg.days})"),'the receipt carries the rule, not a date');
+  assert.ok(flow.includes(":pkg?.days?t('결제한 날부터 {days}일',{days:pkg.days}):pkg?t('구성에 맞춰 함께 정해요'):'']"),'the receipt carries the rule, not a date (a paid order shows the date fixed at payment — GA16 v4-r2)');
   assert.doesNotMatch(flow,/data-cuts-line/,'세 막(11-26): 길이는 그림 칸의 막대로 보여 「컷 0」 줄이 없다');
   assert.ok(flow.includes("[k('수정'),pkg&&!pkg.days?t('구성에 맞춰 함께 정해요'):revisionNote(pkg)]"),'a company campaign receipt still says how revisions are agreed (argon A4)');
   const a={...emptyAnswers(),name:'오미톡',kind:'food',package:'s15'};

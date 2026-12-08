@@ -81,12 +81,12 @@ test('한국 시각: 시간대(TZ)와 상관없이 날짜 · 때 · 회차 표�
   }
 });
 
-test('예약표: 목록.json의 일 22개가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
+test('예약표: 목록.json의 일 24개가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
   const { 목록읽기, 회차들, 최근회차, 마감시각 } = await 부르기('lib/목록.mjs');
   const { 서울에서 } = await 부르기('lib/바탕.mjs');
   const 목록 = 목록읽기();
-  assert.equal(목록.length, 22);
-  assert.equal(new Set(목록.map((j) => j.id)).size, 22);
+  assert.equal(목록.length, 24);
+  assert.equal(new Set(목록.map((j) => j.id)).size, 24);
   for (const job of 목록) {
     assert.ok(fs.existsSync(path.join(코드, job.prompt)), `${job.id} 요청문`);
     assert.ok(fs.existsSync(path.join(코드, '조건표', `${job.section}.md`)), `${job.section} 조건표`);
@@ -99,6 +99,14 @@ test('예약표: 목록.json의 일 22개가 꼴에 맞고, 요일 · 회차 · 
   assert.deepEqual(회차들(제품, 서울에서('2026-11-30'), 서울에서('2026-12-06', '23:59')), ['2026-11-30', '2026-12-02', '2026-12-05'].map((날) => 서울에서(날, '16:30')), '월 · 수 · 토 16:30');
   assert.deepEqual(회차들(제품그록, 서울에서('2026-11-30'), 서울에서('2026-12-06', '23:59')), ['2026-12-01', '2026-12-04'].map((날) => 서울에서(날, '21:30')), '화 · 금 21:30');
   assert.deepEqual([제품.export, 제품그록.export, 제품.deadlineMin, 제품그록.deadlineMin], ['none', 'none', 990, 690]);
+  // 레이더(12-07, GA19): PULSE 수주 브리프는 매일 07:15 공모전 칸(마감 08:05), 엔진 속보는 매일 07:50 벤치마킹 칸(마감 08:40). 실패 뒤 30분 재시도 1회까지 08:55 PC 받기 전에 끝나 09:00 아침 점검에 당일 반영된다(GA7). 둘 다 그록이고 radar-json으로 PC에 간다.
+  const 펄스 = 목록.find((j) => j.id === 'pulse-briefs-grok'), 엔진 = 목록.find((j) => j.id === 'engine-news-grok');
+  assert.deepEqual([펄스.section, 펄스.who, 펄스.lane, 펄스.export, 펄스.schedule, 펄스.deadlineMin, 펄스.timeoutMin, 펄스.prompt],
+    ['contest', 'grok', 'grok', 'radar-json', { times: ['07:15'], weekdays: null }, 50, 25, '요청문/pulse-briefs-grok.md']);
+  assert.deepEqual([엔진.section, 엔진.who, 엔진.lane, 엔진.export, 엔진.schedule, 엔진.deadlineMin, 엔진.timeoutMin, 엔진.prompt],
+    ['benchmark', 'grok', 'grok', 'radar-json', { times: ['07:50'], weekdays: null }, 50, 25, '요청문/engine-news-grok.md']);
+  assert.deepEqual(회차들(펄스, 서울에서('2026-12-05'), 서울에서('2026-12-07', '23:59')), ['2026-12-05', '2026-12-06', '2026-12-07'].map((날) => 서울에서(날, '07:15')), '매일 07:15');
+  assert.deepEqual(회차들(엔진, 서울에서('2026-12-05'), 서울에서('2026-12-07', '23:59')), ['2026-12-05', '2026-12-06', '2026-12-07'].map((날) => 서울에서(날, '07:50')), '매일 07:50');
   const 공모 = 목록.find((j) => j.id === 'contest-gpt');
   assert.equal(최근회차(공모, 서울에서('2026-12-03', '10:29')), 서울에서('2026-12-02', '10:30'));
   assert.equal(최근회차(공모, 서울에서('2026-12-03', '10:30')), 서울에서('2026-12-03', '10:30'));
@@ -162,15 +170,83 @@ test('가리기: 구분 기호 앞뒤에 빈칸을 둔 전화 · 주민번호(01
   }
 });
 
-test('내보내기 갈래: 공모전 · 영화제만 PC 공모 지도로 가고, 「정부 지원사업 공모」처럼 공모라는 말이 붙어도 지원사업 · 입찰 · 액셀러레이터 · 크레딧은 빠진다', async () => {
+test('내보내기 갈래: 공모전 · 영화제 · 해커톤 · 경진대회 · 챌린지 · 어워드만 PC 공모 지도로 가고, 「정부 지원사업 공모」처럼 공모라는 말이 붙어도 지원사업 · 입찰 · 액셀러레이터 · 크레딧은 빠진다', async () => {
   const { 공모전인가, 공모보고서 } = await 부르기('lib/내보내기.mjs');
   const 카드 = (갈래, i) => ({ title: `공고 ${i}`, officialUrl: `https://gongmo.synk-qa.kr/notice/${i}`, url: null, facts: 갈래 ? [{ name: '갈래', value: 갈래, sourceUrl: null, quote: null }] : [] });
   const 갈래들 = [['공모전', true], ['영화제', true], ['AI 영상 공모', true], [null, true],
-    ['정부 지원사업 공모', false], ['창업 지원사업', false], ['영상 용역 입찰', false], ['액셀러레이터 모집', false], ['스타트업 크레딧', false]];
+    ['해커톤', true], ['AI 경진대회', true], ['챌린지', true], ['어워드', true], ['AI Hackathon', true], ['Startup Challenge', true],
+    ['정부 지원사업 공모', false], ['정부 지원사업 해커톤', false], ['창업 지원사업', false], ['영상 용역 입찰', false], ['액셀러레이터 모집', false], ['스타트업 크레딧', false]];
   for (const [갈래, 기대] of 갈래들) assert.equal(공모전인가(카드(갈래, 0)), 기대, String(갈래));
   const 보고서 = 공모보고서({ slot: '2026-12-03T01:30:00.000Z', who: 'gpt', job: 'contest-gpt', status: 'ok', cards: 갈래들.map(([갈래], i) => 카드(갈래, i)) });
-  assert.deepEqual(보고서.items.map((x) => x.title), ['공고 0', '공고 1', '공고 2', '공고 3']);
+  assert.deepEqual(보고서.items.map((x) => x.title), ['공고 0', '공고 1', '공고 2', '공고 3', '공고 4', '공고 5', '공고 6', '공고 7', '공고 8', '공고 9']);
   assert.equal(보고서.importedAt, '2026-12-03T01:30:00.000Z', '끝난 시각이 없으면 회차 시각');
+});
+
+test('내보내기 구조화 사실: 접수 상태 닫힌 두 값(마감 · 재개)과 트랙 세 값(SHIFT · 영상 · 일반)만 결정적으로 변환하고, 자유문장 바뀐 점이나 접수 중 · 마감 연장은 상태를 바꾸지 않는다(12-08)', async () => {
+  const { 공모보고서 } = await 부르기('lib/내보내기.mjs');
+  const { 사실이름 } = await 부르기('lib/카드검사.mjs');
+  const 그록 = require('../tools/lib/grok-contests.cjs');
+  const 지도 = require('../tools/공모지도.js');
+  assert.deepEqual([사실이름('접수상태'), 사실이름('트랙'), 사실이름('track'), 사실이름('분야'), 사실이름('바뀐점')], ['접수 상태', '트랙', '트랙', '분야', '바뀐 점']);
+
+  const 기본카드 = (title, id, { 접수상태 = null, 바뀐점 = null, 트랙 = null, 분야 = null, 영상 = '아니오' } = {}) => ({
+    title, officialUrl: `https://agent.synk-qa.kr/${id}`, url: null, deadline: '2026-12-20', aiClause: 'allowed',
+    facts: [
+      { name: '갈래', value: '해커톤' }, { name: '영상', value: 영상 },
+      ...(분야 ? [{ name: '분야', value: 분야 }] : []),
+      ...(트랙 ? [{ name: '트랙', value: 트랙 }] : []),
+      ...(바뀐점 ? [{ name: '바뀐 점', value: 바뀐점 }] : []),
+      ...(접수상태 ? [{ name: '접수상태', value: 접수상태 }] : []),
+    ],
+  });
+  const 항목 = (opt) => 공모보고서({
+    slot: '2026-12-04T01:30:00.000Z', who: 'grok', job: 'contest-grok', status: 'ok',
+    cards: [기본카드('테스트 해커톤', 99, opt)],
+  }).items[0];
+
+  // 닫힌 값(마감/취소 계열 · 재개 계열)만 accepting으로 변환한다(백틱 · 마침표 · 공백 정규화 포함).
+  for (const 닫힘 of ['마감', ' 마감. ', '`마감`', '조기 마감', '접수 취소', '취소', 'closed']) {
+    assert.equal(항목({ 접수상태: 닫힘 }).accepting, false, `접수 상태 닫힘: ${닫힘}`);
+  }
+  for (const 재개 of ['재개', '`재개`', '접수 재개', '모집 재개']) {
+    assert.equal(항목({ 접수상태: 재개 }).accepting, true, `접수 상태 재개: ${재개}`);
+  }
+  for (const 무시 of ['접수 중', '열림', 'open', '마감 연장', '마감 예정', '마감일 변경', '조기 마감 후 재개', '마감 임박']) {
+    assert.equal(항목({ 접수상태: 무시 }).accepting, undefined, `접수 상태 무시: ${무시}`);
+  }
+  // 자유문장 바뀐 점만으로는 accepting을 추측하지 않는다.
+  for (const 자유문장 of [
+    '접수 마감일을 12월 25일로 변경',
+    '정원 초과 신청도 추첨으로 선발',
+    '12월 15일부터 접수 재개',
+    '신청자가 많을 경우 조기 마감',
+  ]) assert.equal(항목({ 바뀐점: 자유문장 }).accepting, undefined, `자유문장 무시: ${자유문장}`);
+
+  // 구조화 트랙이 있으면 track을 싣고 video도 트랙에서 일관되게 도출한다(분야: 일반이 앞에 있어도 트랙: SHIFT를 가리지 않는다).
+  assert.deepEqual([항목({ 분야: '일반', 트랙: 'SHIFT', 영상: '예' }).track, 항목({ 분야: '일반', 트랙: 'SHIFT', 영상: '예' }).video], ['shift', false]);
+  assert.equal(항목({ 트랙: '`SHIFT`' }).track, 'shift');
+  assert.deepEqual([항목({ 트랙: '영상', 영상: '아니오' }).track, 항목({ 트랙: '영상', 영상: '아니오' }).video], ['video', true]);
+  assert.deepEqual([항목({ 트랙: '일반', 영상: '예' }).track, 항목({ 트랙: '일반', 영상: '예' }).video], ['general', false]);
+  assert.equal(항목({ 트랙: 'SHIFT (설명 붙임)' }).track, undefined, '닫힌 값 밖의 설명 문구는 track으로 받지 않는다');
+
+  // 지도 통합(닫힘 → 일반 회차 유지 → 재개)
+  const 첫보고 = 공모보고서({ slot: '2026-12-03T01:30:00.000Z', who: 'gpt', job: 'contest-gpt', status: 'ok', cards: [
+    기본카드('비 마이 에이전트 해커톤', 1, { 트랙: 'SHIFT' }),
+    기본카드('공공 AX 자동화 해커톤', 2, { 트랙: 'SHIFT' }),
+  ] });
+  const 조기마감보고 = 공모보고서({ slot: '2026-12-04T01:30:00.000Z', who: 'grok', job: 'contest-grok', status: 'ok', cards: [
+    기본카드('비 마이 에이전트 해커톤', 1, { 바뀐점: '12월 4일 선착순 조기 마감', 접수상태: '마감' }),
+  ] });
+  const 일반후속보고 = 공모보고서({ slot: '2026-12-04T12:00:00.000Z', who: 'muse', job: 'contest-muse', status: 'ok', cards: [
+    기본카드('비 마이 에이전트 해커톤', 1, { 접수상태: '접수 중' }),
+  ] });
+  const 닫힘열린 = 지도.열린영상(그록.합치기({ items: [] }, [첫보고, 조기마감보고, 일반후속보고]), { items: [] }, '2026-12-08');
+  assert.deepEqual(닫힘열린.map((x) => x.전체이름), ['공공 AX 자동화 해커톤'], '닫힌 공고는 일반 회차(접수 중)가 와도 닫힘을 유지한다');
+  const 재개보고 = 공모보고서({ slot: '2026-12-05T01:30:00.000Z', who: 'grok', job: 'contest-grok', status: 'ok', cards: [
+    기본카드('비 마이 에이전트 해커톤', 1, { 바뀐점: '추가 모집 시작', 접수상태: '재개' }),
+  ] });
+  const 재개열린 = 지도.열린영상(그록.합치기({ items: [] }, [첫보고, 조기마감보고, 일반후속보고, 재개보고]), { items: [] }, '2026-12-08');
+  assert.deepEqual(재개열린.map((x) => x.전체이름).sort(), ['공공 AX 자동화 해커톤', '비 마이 에이전트 해커톤']);
 });
 
 test('내보내기 공모 보고서: importedAt이 있어 회차 시각이 같은 서버 보고서 둘을 PC 공모 지도가 멈추지 않고 읽고, 같은 원문은 같은 본문이 된다', async () => {
@@ -260,4 +336,49 @@ test('요청문 · 조건표: 공모 일 넷은 마감을 새로 지원하는 �
   assert.match(조건, /「거를 것」이 먼저다/);
   const 예외 = 조건.indexOf('이 예외는'), 통과 = 조건.indexOf('근거 주소가 있으면 통과다');
   assert.ok(예외 > 0 && 통과 > 예외, '통과 문장은 예외 범위와 거를 것 우선 뒤에 온다');
+  for (const name of ['contest-gpt.md', 'contest-grok.md', 'contest-muse.md', 'gemini-contest-gemini.md']) {
+    const 글 = 읽기('요청문', name);
+    assert.match(글, /SHIFT/, `${name}: SYNK SHIFT 커리어 갈래 포함`);
+    assert.match(글, /해커톤.*경진대회|경진대회.*해커톤|해커톤과 경진대회/, `${name}: 해커톤 · 경진대회 수집 지시`);
+    assert.match(글, /글로 쓰는 공모전|글쓰기.*아이디어|글쓰기 · 기획/, `${name}: 글쓰기 · 기획 공모 수집 지시`);
+    assert.match(글, /새로 찾은 공고 가운데.*선착순.*조기 종료/, `${name}: 신규 선착순 조기 마감 제외`);
+    assert.match(글, /선착순 조기 마감.*바뀐 점|바뀐 점.*선착순 조기 마감/, `${name}: 기수집 공고 선착순 조기 마감 정정 공지 예외`);
+    assert.match(글, /접수 상태/, `${name}: 닫힌 구조화 사실 '접수 상태' 안내`);
+    assert.match(글, /트랙.*SHIFT|SHIFT.*영상.*일반/, `${name}: 닫힌 구조화 사실 '트랙' 안내`);
+  }
+  const 공모조건 = 읽기('조건표', 'contest.md');
+  assert.match(공모조건, /SYNK SHIFT 커리어/);
+  assert.match(공모조건, /글쓰기 · 수기 · 사례 · 정책 · 아이디어 · 기획서 공모/);
+  assert.match(공모조건, /선착순 인원 마감 등으로 조기 종료/);
+});
+
+test('contest-muse(12-08): 공식 게시판 훑기 공모도 contest-report로 PC 공모 지도에 내보내고, info-muse만 워크스페이스에 남긴다', async () => {
+  const { 목록읽기 } = await 부르기('lib/목록.mjs');
+  const 목록 = 목록읽기();
+  const 뮤즈 = 목록.find((j) => j.id === 'contest-muse');
+  assert.equal(뮤즈.export, 'contest-report');
+  assert.match(뮤즈.readers, /PC 공모 지도 갱신 15:30 · 21:00 · 다음 날 09:30\(공식 게시판 훑기 포함\)/);
+  const raw = JSON.parse(fs.readFileSync(path.join(코드, '목록.json'), 'utf8'));
+  assert.doesNotMatch(raw.설명, /contest-muse · info-muse/);
+  assert.match(raw.설명, /info-muse는 워크스페이스에만/);
+});
+
+test('요청문 · 조건표 · 카드검사(12-08): SHIFT 전문 고정 원천과 비용 · 수상 규모 사실, 유료 결제 필수 메모', async () => {
+  const 읽기 = (...p) => fs.readFileSync(path.join(코드, ...p), 'utf8');
+  for (const name of ['contest-gpt.md', 'contest-grok.md', 'contest-muse.md', 'gemini-contest-gemini.md']) {
+    const 글 = 읽기('요청문', name);
+    for (const 원천 of ['dacon.io', 'aifactory.space', 'devpost.com', 'kaggle.com', 'aihub.or.kr', 'event-us.kr', 'data.go.kr', 'k-startup.go.kr', 'nipa.kr', 'nia.or.kr', '과학기술정보통신부', '위비티 · 씽굿 · 올콘']) {
+      assert.ok(글.includes(원천), `${name}: ${원천}`);
+    }
+    assert.match(글, /논문\/리포트 · 기획\/아이디어 · 글쓰기\/에세이 · IT\/SW/, `${name}: 모음 사이트 카테고리`);
+    assert.match(글, /`비용`.*`유료 결제 필수`.*`무료 크레딧 지원`.*`무료`/, `${name}: 비용 사실`);
+    assert.match(글, /`수상 규모`.*총 22편, 750만 원/, `${name}: 수상 규모 사실`);
+  }
+  assert.match(읽기('요청문', 'contest-muse.md'), /20장 안에서 AI 영상 공고와 SHIFT 커리어 공고를 균형/);
+  const 공모조건 = 읽기('조건표', 'contest.md');
+  const 거르지않음 = 공모조건.indexOf('## 거르지 않을 것'), 유료 = 공모조건.indexOf('유료 결제 필수');
+  assert.ok(거르지않음 > 0 && 유료 > 거르지않음, '유료 결제 필수 공고는 거르지 않을 것에 든다');
+  const { 사실이름 } = await 부르기('lib/카드검사.mjs');
+  assert.deepEqual(['참가비', '유료 여부', 'cost', '수상 규모', '시상 규모', '수상편수', '시상 내역', '접수 상태', 'track'].map(사실이름),
+    ['비용', '비용', '비용', '수상 규모', '수상 규모', '수상 규모', '수상 규모', '접수 상태', '트랙']);
 });

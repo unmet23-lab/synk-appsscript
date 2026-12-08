@@ -118,7 +118,8 @@ if(OFF){
 }
 // ── 타이틀 ──
 if(FROM==='road'){
- await page.goto(`${base}/mobile.html?seoulAuto=1`,{waitUntil:'domcontentloaded'});
+ // 이어 가기는 ?seoul=1만 한다(12-08부터 주소로 그냥 들어오면 누구나 매번 첫 장면이다)
+ await page.goto(`${base}/mobile.html?seoul=1`,{waitUntil:'domcontentloaded'});
  await page.evaluate(({lang,dream,seed})=>{sessionStorage.setItem('synk.brand-opening.v1.seen','1');if(lang!=='ko')localStorage.setItem('synk.world.lang',lang);localStorage.setItem('synk.world.arrival.v1:guest',JSON.stringify({version:1,stage:'card',dream,name:seed.name,nameEn:seed.en,from:'몽골',call:'선배',look:'mn_m',sign:{w:seed.w,s:seed.sign}}));},{lang:LANG,dream:DREAM,seed:{name:SEED_NAME,w:SEED_W,en:SEED_EN,sign:SEED_SIGN}});
  await page.reload({waitUntil:'domcontentloaded'});
  await until('내 길',async()=>!!F()&&await inF(()=>document.querySelector('#s-path')?.classList.contains('on')),30000);
@@ -237,11 +238,24 @@ await F().click('#toPath');
 await until('내 길',()=>inF(()=>document.querySelector('#s-path').classList.contains('on')));
 await sleep(3000);await shot('14-내길');await overflow('내 길');
 
-// ── 새로고침: 내 길에서 이어진다 ──
-// 후보(스위치 꺼짐): 주소에 ?seoul=1이 없어도 이미 시작한 학생은 내 길로 온다
-if(CAND)await page.goto(`${base}/mobile.html`,{waitUntil:'domcontentloaded'});else await page.reload({waitUntil:'domcontentloaded'});
-await until('새로고침 뒤 내 길',async()=>!!F()&&await inF(()=>document.querySelector('#s-path')?.classList.contains('on')),20000);
-check(true,'새로고침 뒤 내 길로 이어짐');
+// ── 다시 들어오기: 주소로 그냥 들어오면 매번 첫 장면이다(12-08 유호님 「매번 링크 들어갈때마다 처음 하는 장면으로」) ──
+// 이 탭에서 본 오프닝 타이틀이 다시 뜨고, 누르면 빈 학생으로 서울행이 처음부터 열린다. 손님 사본은 이번 판이 새 학생증을 받을 때까지 그대로다.
+const guestStage=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('synk.world.arrival.v1:guest')||'null')?.stage);
+await page.goto(`${base}/mobile.html${CAND?'':'?seoulAuto=1'}${LANG!=='ko'&&!PICKER?`${CAND?'?':'&'}lang=${LANG}`:''}`,{waitUntil:'domcontentloaded'});
+await until('다시 들어오면 오프닝 타이틀',()=>page.evaluate(()=>window.__synkOpening?.stage?.()==='title'));
+await until('틀이 타이틀 아래에 미리 뜸(다시 들어옴)',()=>page.evaluate(()=>!!document.querySelector('.seoul-frame')?.contentWindow?.__seoulFrame));
+await sleep(400);await shot('15a-다시-타이틀');
+await page.mouse.click(W/2,H*.55);
+await until('다시 들어와 내 방부터',()=>inF(()=>document.querySelector('#roomStage')?.classList.contains('on')));
+check(await inF(()=>!window.__seoulQA.state.name&&!window.__seoulQA.state.dreamPicked&&!window.__seoulQA.state.issuedAt),'다시 들어오면 빈 학생으로 처음부터');
+check(await guestStage()==='card','첫 저장 전에는 손님 사본이 그대로');
+await sleep(400);await shot('15b-다시-내방');
+// ?seoul=1은 이어 간다: 내 길로 돌아와 1화를 이어서 본다
+await page.goto(`${base}/mobile.html?seoul=1${LANG!=='ko'&&!PICKER?`&lang=${LANG}`:''}`,{waitUntil:'domcontentloaded'});
+await until('?seoul=1 오프닝',()=>page.evaluate(()=>window.__synkOpening?.stage?.()==='title'||window.__synkOpening?.stage?.()==='closed'||!document.querySelector('.synk-opening')));
+if(await page.evaluate(()=>window.__synkOpening?.stage?.()==='title'))await page.mouse.click(W/2,H*.55);
+await until('?seoul=1로 내 길',async()=>!!F()&&await inF(()=>document.querySelector('#s-path')?.classList.contains('on')),20000);
+check(true,'?seoul=1로 들어오면 내 길로 이어짐');
 await sleep(800);await shot('15-이어짐');
 }
 if(END==='road'){await finish();}

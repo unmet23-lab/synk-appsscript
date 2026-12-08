@@ -117,7 +117,7 @@ async function workflowBoardLoad({quiet=false}={}){
   }catch(error){
     if(request!==workflowBoard.request||user!==workflowBoard.userId)return;
     // 메뉴 표시를 맞추려고 조용히 읽다 실패하면 오류로 굳히지 않는다. 계기판을 보고 있을 때만 알린다.
-    if(!quiet||state.tab==='workflow-board')workflowBoard.error=error?.message||'계기판을 불러오지 못했어요.';
+    if(!quiet||workflowBoardViewActive())workflowBoard.error=error?.message||'계기판을 불러오지 못했어요.';
   }finally{
     if(request===workflowBoard.request){workflowBoard.loading=false;workflowBoardPaint();}
   }
@@ -212,8 +212,11 @@ function workflowBoardStatus(){
   const when=gap?`${wfbWhen(synced)}, 자료는 ${wfbWhen(basis)} 기준`:wfbWhen(synced);
   return `<span class="wfb-fresh${wfbStale()?' is-stale':''}">마지막 PC 동기화 ${escape(when)}${ago?` (${escape(ago)})`:''}</span>`;
 }
+// 통합 운영 현황(ops-health) 안에서는 가이드 탭을 숨기므로 그리기와 키보드 이동 목록에서도 뺀다(검수 GC14).
+function wfbHostHidesGuide(){return typeof state!=='undefined'&&state.tab==='ops-health';}
+function wfbVisibleTabs(){return wfbHostHidesGuide()?WORKFLOW_BOARD_TABS.filter(([id])=>id!=='guide'):WORKFLOW_BOARD_TABS;}
 function workflowBoardTabs(){
-  return `<div class="wfb-track" role="tablist" aria-label="계기판 화면">${WORKFLOW_BOARD_TABS.map(([id,label])=>{
+  return `<div class="wfb-track" role="tablist" aria-label="계기판 화면">${wfbVisibleTabs().map(([id,label])=>{
     const on=workflowBoard.tab===id;
     return `<button type="button" role="tab" class="wfb-tab" id="wfb-tab-${id}" aria-selected="${on}" aria-controls="wfb-panel" tabindex="${on?0:-1}" data-wfb-action="tab" data-wfb-tab="${id}" data-wfb-key="tab:${id}">${escape(label)}</button>`;
   }).join('')}</div>`;
@@ -498,13 +501,14 @@ function workflowBoardBody(){
     return `${error}<div class="wfb-state wfb-empty-state"><p class="wfb-state-title">아직 PC에서 올린 계기판이 없어요.</p><p>PC가 계기판 스냅샷을 처음 올리면 여기서 웹과 휴대폰으로 언제든 볼 수 있어요.</p><p>올릴 때 내 PC 폴더 경로와 계정 정보는 가려서 보내요.</p></div>`;
   }
   const stale=wfbStale()?`<p class="wfb-stale" role="status">${wfbStaleNote()}</p>`:'';
+  if(!wfbVisibleTabs().some(([id])=>id===workflowBoard.tab))workflowBoard.tab='overview';
   const panel={overview:wfbOverview,workflows:wfbWorkflowsTab,github:wfbGithubTab,models:wfbModelsTab,guide:wfbGuideTab}[workflowBoard.tab]||wfbOverview;
   return `${error}${stale}<div class="wfb-panel" id="wfb-panel" role="tabpanel" aria-labelledby="wfb-tab-${escape(workflowBoard.tab)}">${panel()}</div>`;
 }
 
 // 1분 시계. 계기판 탭이 보이는 동안만 돈다. 다른 탭으로 옮기거나, 로그아웃하거나, 창이 숨으면 멈춘다.
 function workflowBoardClockWanted(){
-  return workflowBoardAllowed()&&state.tab==='workflow-board'&&!(typeof document!=='undefined'&&document.hidden);
+  return workflowBoardAllowed()&&workflowBoardViewActive()&&!(typeof document!=='undefined'&&document.hidden);
 }
 function workflowBoardClockStop(){
   if(workflowBoardClock===null)return;
@@ -578,11 +582,12 @@ function wfbRestoreScroll(root,saved){
   for(const node of root.querySelectorAll?.('.wfb-nav,.wfb-track')||[]){const left=saved.get(`x:${wfbScrollKey(node)}`);if(left!==undefined)node.scrollLeft=left;}
   for(const node of root.querySelectorAll?.(WFB_SHEET_SCROLL)||[]){const top=saved.get(`y:${wfbScrollKey(node)}`);if(top!==undefined)node.scrollTop=top;}
 }
+function workflowBoardViewActive(){return typeof state!=='undefined'&&(state.tab==='workflow-board'||(state.tab==='ops-health'&&typeof opsResearchState!=='undefined'&&opsResearchState.opsSection==='workflows'));}
 function workflowBoardPaint(){
   workflowBoardPaintBadges();
   workflowBoardClockSync();
   const root=document.querySelector?.('[data-wfb-root]');
-  if(!root||state.tab!=='workflow-board')return;
+  if(!root||!workflowBoardViewActive())return;
   const active=document.activeElement,activeKey=root.contains?.(active)?active?.dataset?.wfbKey||'':'';
   const status=root.querySelector('[data-wfb-status]'),tabs=root.querySelector('[data-wfb-tabs]'),body=root.querySelector('[data-wfb-body]'),detail=root.querySelector('[data-wfb-detail]'),refresh=root.querySelector('.wfb-head-actions [data-wfb-action="refresh"]');
   const scrolled=wfbSaveScroll(root);
@@ -627,7 +632,7 @@ document.addEventListener('click',event=>{
   const action=button.dataset.wfbAction;
   if(action==='refresh'){workflowBoard.error='';workflowBoard.focus=button.dataset.wfbKey||'refresh';void workflowBoardLoad({quiet:Boolean(workflowBoard.data)});return;}
   if(action==='tab'){
-    const next=WORKFLOW_BOARD_TABS.some(([id])=>id===button.dataset.wfbTab)?button.dataset.wfbTab:'overview';
+    const next=wfbVisibleTabs().some(([id])=>id===button.dataset.wfbTab)?button.dataset.wfbTab:'overview';
     workflowBoard.tab=next;workflowBoard.detail=null;workflowBoard.focus=workflowBoard.reveal=`tab:${next}`;workflowBoardPaint();return;
   }
   if(action==='beginner'){workflowBoard.beginner=!workflowBoard.beginner;workflowBoard.focus='beginner';workflowBoardPaint();return;}
@@ -667,7 +672,7 @@ document.addEventListener('visibilitychange',()=>{
   workflowBoardClockTick();workflowBoardClockSync();
 });
 document.addEventListener('keydown',event=>{
-  if(!workflowBoardAllowed()||state.tab!=='workflow-board')return;
+  if(!workflowBoardAllowed()||!workflowBoardViewActive())return;
   if(event.key==='Escape'&&workflowBoard.detail){event.preventDefault?.();workflowBoardCloseDetail();return;}
   // 상세 서랍이 열려 있으면 Tab 초점이 서랍 안에서만 돈다
   if(event.key==='Tab'&&workflowBoard.detail){
@@ -683,7 +688,7 @@ document.addEventListener('keydown',event=>{
   const tab=event.target?.closest?.('[role="tab"][data-wfb-tab]');
   if(!tab||event.altKey||event.ctrlKey||event.metaKey)return;
   const dir=event.key==='ArrowRight'?1:event.key==='ArrowLeft'?-1:0;
-  const ids=WORKFLOW_BOARD_TABS.map(([id])=>id);
+  const ids=wfbVisibleTabs().map(([id])=>id);
   const at=ids.indexOf(tab.dataset.wfbTab);
   const next=event.key==='Home'?ids[0]:event.key==='End'?ids.at(-1):dir?ids[(at+dir+ids.length)%ids.length]:'';
   if(!next)return;

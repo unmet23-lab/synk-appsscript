@@ -40,6 +40,10 @@
     if (typeof notify === 'function') notify(message);
   }
 
+  function ssViewActive() {
+    if (typeof state === 'undefined' || !state.user) return false;
+    return state.tab === 'home' || (state.tab === 'workroom' && typeof wr !== 'undefined' && wr.view === 'stories');
+  }
   function ssIsDemo() {
     return typeof isDemoMode === 'function' && Boolean(isDemoMode());
   }
@@ -288,7 +292,7 @@
   }
 
   function ssCaptureHeldReloadFocus() {
-    if (typeof state === 'undefined' || state.tab !== 'home' || !state.user || !ss.held.open) {
+    if (!ssViewActive() || !ss.held.open) {
       ss.heldFocus = null;
       return;
     }
@@ -318,7 +322,7 @@
   }
 
   function syncStaffStories() {
-    if (typeof state === 'undefined' || state.tab !== 'home' || !state.user) {
+    if (!ssViewActive()) {
       ss.heldFocus = null;
       return;
     }
@@ -434,7 +438,7 @@
         !ss.held.error &&
         ss.held.seq === heldSeq
       ) {
-        if (typeof state !== 'undefined' && state.tab === 'home') {
+        if (ssViewActive()) {
           void ssLoadHeld();
         } else {
           ss.held.loaded = false;
@@ -466,7 +470,7 @@
           if (stamp?.userId && nextStamp.userId === stamp.userId && ss.userId === stamp.userId && nextStamp.generation !== stamp.generation) {
             ss.loading = false;
             ss.csrfCache = '';
-            if (!authRetry && typeof state !== 'undefined' && state.tab === 'home' && !ssIsDemo()) {
+            if (!authRetry && ssViewActive() && !ssIsDemo()) {
               void ssLoad({ silent, authRetry: true, syncHeld });
             } else {
               syncStaffStories();
@@ -543,7 +547,7 @@
           if (stamp?.userId && nextStamp.userId === stamp.userId && ss.userId === stamp.userId && nextStamp.generation !== stamp.generation) {
             ss.held.loading = false;
             ss.csrfCache = '';
-            if (!authRetry && typeof state !== 'undefined' && state.tab === 'home' && !ssIsDemo() && ss.held.open && ssIsAdmin()) {
+            if (!authRetry && ssViewActive() && !ssIsDemo() && ss.held.open && ssIsAdmin()) {
               void ssLoadHeld({ authRetry: true });
             } else {
               ss.heldFocus = null;
@@ -876,7 +880,7 @@
         ss.queued = true;
         queueMicrotask(() => {
           ss.queued = false;
-          if (typeof state !== 'undefined' && state.tab === 'home' && ssIsAdmin() && ss.held.open && !ss.held.loaded && !ss.held.loading && !ss.held.error) {
+          if (ssViewActive() && ssIsAdmin() && ss.held.open && !ss.held.loaded && !ss.held.loading && !ss.held.error) {
             void ssLoadHeld();
           }
         });
@@ -2299,13 +2303,13 @@
   }, true);
 
   window.addEventListener('focus', () => {
-    if (typeof state !== 'undefined' && state.user && state.tab === 'home' && ss.data && !ss.loading && Date.now() - ss.loadedAt > 60000) {
+    if (ssViewActive() && ss.data && !ss.loading && Date.now() - ss.loadedAt > 60000) {
       void ssLoad({ silent: true });
     }
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && typeof state !== 'undefined' && state.user && state.tab === 'home' && ss.data && !ss.loading && Date.now() - ss.loadedAt > 60000) {
+    if (!document.hidden && ssViewActive() && ss.data && !ss.loading && Date.now() - ss.loadedAt > 60000) {
       void ssLoad({ silent: true });
     }
   });

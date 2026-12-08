@@ -117,12 +117,75 @@ body.y main{overflow-x:clip}
 .y-facts b{display:block;font:700 18px/1.35 var(--sans)}
 .y-facts span{display:block;margin-top:8px;font:500 16px/1.6 var(--sans);color:var(--mute)}
 
-/* 연출 */
-.y-cv{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(24px,3vw,48px)}
-.y-cv li{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:16px;padding:18px 0;border-top:1.5px solid var(--hair-y);font:500 16px/1.55 var(--sans)}
+/* 연출(2026-12-08 로스터 개편 시안): 크레딧, 살아있는 로스터 무대, 맞춤 제작.
+   이 구역 안에서는 둥근 카드, 그림자, 둥근 사진, 바탕 나눔 없이 바탕 위 1px 줄과 여백만 쓴다 */
+.y-who .y-lab{margin:0;font:600 12.5px/1.3 var(--sans);letter-spacing:.08em;color:var(--mute)}
+.y-credit{display:grid;grid-template-columns:minmax(0,8.6fr) minmax(0,3.4fr);grid-template-areas:"tag dir" "h dir" "cv dir";column-gap:clamp(32px,5vw,80px);align-items:start}
+.y-credit-tag{grid-area:tag}
+.y-credit-h{grid-area:h;text-wrap:balance}
+.y-credit-dir{grid-area:dir;justify-self:end;width:100%;max-width:240px;margin:0}
+.y-credit-dir img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;object-position:50% 18%;border-radius:0}
+.y-credit-dir figcaption{padding-top:14px}
+.y-dir-name{margin:0;font:700 17px/1.3 var(--sans)}
+.y-dir-name small{margin-left:6px;font-size:13px;font-weight:500;color:var(--mute)}
+.y-dir-line{margin:6px 0 0;font:500 14px/1.55 var(--sans);color:var(--mute)}
+.y-cv{grid-area:cv;list-style:none;margin:clamp(32px,3.6vw,52px) 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(24px,3vw,48px)}
+.y-cv li{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--hair-y);font:500 16px/1.55 var(--sans)}
 .y-cv b{font-weight:700}
-.y-cast{margin:36px 0 0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px}
-.y-cast img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;background:#F4EFE1}
+.y-cv span{color:var(--mute)}
+
+.y-roster{margin-top:clamp(64px,7vw,104px);padding-top:clamp(28px,3vw,40px);border-top:1px solid var(--hair-y)}
+.y-roster-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 48px;align-items:end;margin-bottom:clamp(22px,2.4vw,32px)}
+.y-roster-h{margin:14px 0 0;font:300 clamp(26px,2.6vw,38px)/1.25 var(--serif);letter-spacing:-.025em}
+.y-roster-p{margin:0;max-width:520px;justify-self:end;font:500 15.5px/1.65 var(--sans);color:var(--mute);text-wrap:pretty}
+/* 무대: 아홉 장을 겹쳐 두고 고른 한 장만 보인다. 글은 아래 어두운 막 위에 얹는다 */
+.y-live-stage{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:0;background:#cfd9e4;color:#fff}
+.y-stage-pics{position:absolute;inset:0}
+.y-stage-ph{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;border-radius:0;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .4s ease,visibility 0s linear .4s}
+.y-stage-ph.is-on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .4s ease,visibility 0s}
+.y-stage-scrim{position:absolute;left:0;right:0;bottom:0;height:42%;pointer-events:none;background:linear-gradient(180deg,rgba(8,14,26,0) 0%,rgba(8,14,26,.5) 45%,rgba(8,14,26,.82) 100%)}
+.y-stage-caps{position:absolute;left:0;right:0;bottom:0;display:grid;padding:0 clamp(20px,2.6vw,40px) clamp(20px,2.4vw,34px)}
+.y-stage-cap{grid-area:1/1;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;opacity:0;visibility:hidden;transition:opacity .4s ease,visibility 0s linear .4s}
+.y-stage-cap.is-on{opacity:1;visibility:visible;transition:opacity .4s ease,visibility 0s}
+.y-cap-id{min-width:0}
+.y-cap-logo{display:block;height:clamp(26px,3vw,40px);width:auto;max-width:min(340px,60vw);filter:drop-shadow(0 1px 6px rgba(8,14,26,.5))}
+.y-cap-logo[data-logo="rivet"]{height:clamp(34px,4vw,54px);filter:brightness(1.18) drop-shadow(0 1px 6px rgba(8,14,26,.5))}
+.y-cap-logo[data-logo="noctin"]{filter:brightness(1.42) contrast(1.08) drop-shadow(0 1px 6px rgba(8,14,26,.5))}
+.y-cap-title{margin:0;font:600 clamp(26px,3vw,40px)/1 var(--sans);letter-spacing:.04em}
+.y-cap-title small{margin-left:12px;font-size:15px;font-weight:600;letter-spacing:0;color:rgba(255,255,255,.82)}
+.y-cap-one{margin:12px 0 0;font:500 clamp(15px,1.25vw,18px)/1.45 var(--sans);text-wrap:pretty}
+.y-cap-sub{margin:6px 0 0;font:500 14px/1.5 var(--sans);color:rgba(255,255,255,.8)}
+.y-cap-go{flex:none;display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border:1px solid rgba(255,255,255,.88);border-radius:0;color:#fff;font:600 14.5px/1 var(--sans);transition:background-color .25s var(--ease)}
+.y-cap-go span,.y-bes-go span{transition:transform .25s var(--ease)}
+.y-cap-go:hover{background:rgba(255,255,255,.14)}
+.y-cap-go:hover span,.y-bes-go:hover span{transform:translateX(4px)}
+.y-cap-go:focus-visible{outline:2px solid #fff;outline-offset:3px}
+/* 무대 아래 두 줄 목록: 01 버추얼 아이돌 넷, 02 오리지널 캐릭터 다섯 */
+.y-roster-idx{margin-top:18px;display:grid;gap:10px}
+.y-idx-row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);column-gap:24px;align-items:start}
+.y-idx-lab{margin:0;padding-top:18px;font:600 12px/1.3 var(--sans);letter-spacing:.08em;color:var(--mute)}
+.y-idx-btns{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 24px}
+.y-idx-row:first-child .y-idx-btns{grid-template-columns:repeat(4,minmax(0,1fr))}
+.y-idx-btns button{display:grid;gap:4px;justify-items:start;width:100%;margin:0;padding:16px 0 6px;border:0;border-top:1px solid var(--hair-y);border-radius:0;background:none;color:var(--mute);text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .25s var(--ease),border-color .25s var(--ease)}
+.y-idx-btns button:hover{color:var(--ink)}
+.y-idx-btns button[aria-pressed="true"]{color:var(--ink);border-top:2px solid var(--ink);padding-top:15px}
+.y-idx-btns b{font:600 17px/1.2 var(--sans);letter-spacing:.06em}
+.y-idx-btns .k{font:500 13.5px/1.35 var(--sans);color:var(--mute)}
+.y-idx-btns button:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
+
+.y-bes{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px clamp(40px,5vw,88px);margin-top:clamp(72px,8vw,120px);padding-top:clamp(32px,3.4vw,48px);border-top:1px solid var(--hair-y)}
+.y-bes-h{margin:16px 0 0;font:300 clamp(28px,2.8vw,42px)/1.25 var(--serif);letter-spacing:-.03em}
+.y-bes-p{margin:18px 0 0;max-width:440px;font:500 15.5px/1.7 var(--sans);color:var(--mute);text-wrap:pretty}
+.y-bes-go{margin-top:28px;display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;border:1px solid var(--ink);border-radius:0;color:var(--ink);font:600 15px/1 var(--sans);transition:background-color .25s var(--ease)}
+.y-bes-go:hover{background:rgba(11,27,48,.06)}
+.y-bes-go:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.y-bes-list{list-style:none;margin:0;padding:0}
+.y-bes-list li{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-areas:"n b" "n p";column-gap:16px;row-gap:6px;padding:20px 0 22px;border-top:1px solid var(--hair-y)}
+.y-bes-list .num{grid-area:n;padding-top:2px;font:600 14px/1.4 var(--sans);color:var(--mute);font-variant-numeric:tabular-nums}
+.y-bes-list b{grid-area:b;font:700 17px/1.4 var(--sans)}
+.y-bes-list p{grid-area:p;margin:0;font:500 15px/1.6 var(--sans);color:var(--mute)}
+.y-bes-gain{margin:0;padding-top:18px;border-top:1px solid var(--hair-y);font:600 15px/1.65 var(--sans)}
+.y-who-end{margin-top:clamp(48px,5vw,72px);padding-top:22px;border-top:1px solid var(--hair-y)}
 
 /* 끝: 의뢰, 큰 이름, 솔리오 */
 .y-end{position:relative;margin-top:clamp(96px,11vw,160px);padding:clamp(64px,8vw,120px) var(--wide) 0;min-height:clamp(560px,80svh,820px);overflow:hidden;border-top:1.5px solid var(--hair-y)}
@@ -144,8 +207,18 @@ body.y .foot{background:#F5E6A8}
   .y-stage.tall{grid-template-columns:1fr}
   .y-stage.tall .y-scr{width:min(100%,400px);width:min(100%,400px,max(240px,calc((100svh - 130px)*.5625)));margin-inline:auto}
   .y-stage.tall .y-steps{grid-auto-rows:auto}
-  .y-cv{grid-template-columns:1fr}
-  .y-cast{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .y-cv{grid-template-columns:1fr;margin-top:8px}
+  .y-cv li:first-child{border-top:0}
+  .y-credit{grid-template-columns:1fr;grid-template-areas:"tag" "h" "dir" "cv"}
+  .y-credit-dir{justify-self:stretch;max-width:none;display:grid;grid-template-columns:76px minmax(0,1fr);gap:16px;align-items:center;margin-top:24px;padding:14px 0;border-top:1px solid var(--hair-y);border-bottom:1px solid var(--hair-y)}
+  .y-credit-dir img{width:76px;height:94px;aspect-ratio:auto}
+  .y-credit-dir figcaption{padding-top:0}
+  .y-roster-head{grid-template-columns:1fr;gap:14px}
+  .y-roster-p{justify-self:start}
+  .y-stage-scrim{height:58%}
+  .y-idx-row{grid-template-columns:1fr}
+  .y-idx-lab{padding-top:8px}
+  .y-bes{grid-template-columns:1fr}
 }
 @media (max-width:640px){
   .jelly-bar button{font-size:14px;padding:11px 14px}
@@ -165,11 +238,29 @@ body.y .foot{background:#F5E6A8}
   .y-stack{padding-top:138px}
   .y-facts{grid-template-columns:1fr}
   .y-cv li{grid-template-columns:1fr;gap:4px}
-  .y-cast{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-  .y-cast img:nth-child(n+9){display:none}
+  /* 무대: 사진은 4:3, 글은 사진 아래 하늘 바탕으로 내려 얼굴을 가리지 않는다.
+     아이돌 로고만 사진 아래쪽 어두운 막 위에 남겨 밝은 바탕에 묻히지 않게 한다(무대 폭 기준 75% 높이) */
+  .y-live-stage{container-type:inline-size;aspect-ratio:auto;overflow:visible;background:none;color:var(--ink)}
+  .y-stage-pics{position:relative;aspect-ratio:4/3;overflow:hidden;background:#cfd9e4}
+  .y-stage-scrim{height:36%}
+  .y-stage-caps{position:static;padding:16px 0 0}
+  .y-stage-cap{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:16px}
+  .y-cap-logo{position:absolute;left:16px;top:calc((100vw - 2 * var(--wide)) * .75 - 16px);top:calc(75cqw - 16px);transform:translateY(-100%);height:28px;max-width:calc(100% - 32px)}
+  .y-cap-logo[data-logo="rivet"]{height:38px}
+  .y-cap-one{margin-top:0}
+  .y-cap-title + .y-cap-one{margin-top:10px}
+  .y-cap-title small,.y-cap-sub{color:var(--mute)}
+  .y-cap-go{border-color:var(--ink);color:var(--ink);justify-content:space-between}
+  .y-cap-go:hover{background:rgba(11,27,48,.06)}
+  .y-cap-go:focus-visible{outline-color:var(--ink)}
+  .y-idx-btns,.y-idx-row:first-child .y-idx-btns{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px}
+  .y-idx-row:last-child .y-idx-btns{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .y-idx-btns b{font-size:15px;letter-spacing:.04em}
+  .y-idx-btns .k{font-size:13px}
+  .y-bes-go{width:100%;justify-content:space-between}
   .y-shot picture img{max-width:320px;margin-inline:auto}
   .y-end{min-height:660px}
   .y-word{font-size:22vw}
   .y-orb{width:150px;right:-6px;bottom:calc(22vw * .78 + 34px)}
 }
-@media (prefers-reduced-motion:reduce){.y-card,.y-btn,.y-btn .arr,.eyes,.eyes i,.jelly-bar button{transition:none}}
+@media (prefers-reduced-motion:reduce){.y-card,.y-btn,.y-btn .arr,.eyes,.eyes i,.jelly-bar button,.y-stage-ph,.y-stage-ph.is-on,.y-stage-cap,.y-stage-cap.is-on,.y-cap-go,.y-cap-go span,.y-bes-go,.y-bes-go span,.y-idx-btns button{transition:none}}

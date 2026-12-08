@@ -231,7 +231,7 @@ test('임시폴더정리는 24시간 넘은 synk-*만 지우고 활성 워크트
   }
 });
 
-test('문서건강점검은 핵심 문서 상한 초과와 결정 표 깨진 행을 잡아 아침 점검 1줄로 싣는다', async () => {
+test('문서건강점검은 핵심 문서 상한 초과와 결정 표 깨진 행을 잡아 반환값 docBloatAudit에 남기고, 유호님 텔레그램 본문에는 싣지 않는다(12-07)', async () => {
   const t = 임시장환경();
   const fakeRepo = path.join(t.dir, 'repo');
   try {
@@ -267,9 +267,10 @@ test('문서건강점검은 핵심 문서 상한 초과와 결정 표 깨진 행
       repoRoot: fakeRepo,
       실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
     });
-    assert.equal(r.status, 'dryrun');
-    assert.ok(r.attentionIds.includes('doc-bloat-audit'));
-    assert.match(r.text, /문서·장부 정리 필요/);
+    assert.ok(!r.attentionIds.includes('doc-bloat-audit'), '텔레그램 본문 밖');
+    assert.doesNotMatch(r.text || '', /문서·장부 정리 필요/);
+    assert.match(r.docBloatAudit.title, /문서·장부 정리 필요 \(2건\)/, '반환값 · 건강 기록에는 남는다');
+    assert.match(r.docBloatAudit.detail, /AI_계정과_크레딧\.md/);
   } finally {
     t.지우기();
   }
@@ -595,6 +596,88 @@ test('앱 예약: 지난 하루에 멈추거나 시작하지 못한 회차가 �
   const 모름 = await 앱예약시험({ 상태: '모름', 이유: '5분 안에 앱 기록을 다 읽지 못함', 회차들: [] });
   assert.deepEqual(모름.r.attentionIds, ['app-task-watch']);
   assert.match(모름.sent[0].text, /Claude 앱 예약 작업이 멈췄는지 확인하지 못했어요\n {2}5분 안에 앱 기록을 다 읽지 못함/);
+});
+
+test('GC12 앱 예약: APP_NOT_STOPPED 실패 기록만 있으면 이관된 작업으로 치지 않고, 정상 실행 기록이나 정본이 있을 때만 뺀다(12-07)', () => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-앱예약-미정지-'));
+  try {
+    const 목록 = { tasks: [
+      { id: 'stuck-a', mode: 'local-rotate' }, // 실행.js 상태값(app_not_stopped)
+      { id: 'stuck-b', mode: 'local-rotate' }, // failed + lastCode APP_NOT_STOPPED
+      { id: 'stuck-c', mode: 'local-rotate' }, // failed + lastError에 APP_NOT_STOPPED
+      { id: 'ok-after', mode: 'local-rotate' }, // 지금은 APP_NOT_STOPPED지만 정상 실행 기록이 있다
+      { id: 'canon', mode: 'local-rotate' }, // APP_NOT_STOPPED지만 정본이 있다
+      { id: 'other-fail', mode: 'local-rotate' }, // 다른 실패는 돈 기록으로 본다(예전 그대로)
+    ] };
+    fs.mkdirSync(path.join(폴더, 'skills', 'canon'), { recursive: true });
+    fs.writeFileSync(path.join(폴더, 'skills', 'canon', 'SKILL.md'), '---\nname: x\n---\n본문 지시문\n', 'utf8');
+    const at = '2026-12-06T16:40:00Z';
+    fs.writeFileSync(path.join(폴더, 'state.json'), JSON.stringify({ tasks: {
+      'stuck-a': { lastRunAt: at, lastStatus: 'app_not_stopped' },
+      'stuck-b': { lastRunAt: at, lastStatus: 'failed', lastCode: 'APP_NOT_STOPPED' },
+      'stuck-c': { lastRunAt: at, lastStatus: 'failed', lastError: 'skill: APP_NOT_STOPPED (앱 SKILL.md가 살아 있음)' },
+      'ok-after': { lastRunAt: at, lastStatus: 'app_not_stopped', lastSuccessAt: '2026-12-05T16:40:00Z' },
+      canon: { lastRunAt: at, lastStatus: 'app_not_stopped' },
+      'other-fail': { lastRunAt: at, lastStatus: 'failed', lastCode: 'EXIT_1' },
+    } }), 'utf8');
+    assert.deepEqual([...아침점검.이관된앱작업({ 목록, 상태폴더: 폴더 })].sort(), ['canon', 'ok-after', 'other-fail']);
+  } finally { fs.rmSync(폴더, { recursive: true, force: true }); }
+});
+
+test('앱 예약: Windows 예약으로 이관이 확인된 local-rotate 작업만 멈춤 경보에서 빼고, 미이관 작업과 앱 정본 작업(origin-plan · origin-chief)은 계속 감시한다(12-07)', async () => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-앱예약-이관-'));
+  const 환경 = 임시장환경();
+  try {
+    const 목록 = { tasks: [
+      { id: 'synk-daily-lab', mode: 'local-rotate' }, // 정본 SKILL.md가 있다
+      { id: 'session-retro', mode: 'local-rotate' }, // state.json에 돈 기록이 있다
+      { id: 'synk-daily-threads', mode: 'local-rotate' }, // 이관 흔적이 없다
+      { id: 'origin-plan', mode: 'app-keep' },
+      { id: 'origin-chief', mode: 'local-rotate' }, // 잘못 적혀 있어도 앱 정본 작업은 감시한다
+    ] };
+    fs.mkdirSync(path.join(폴더, 'skills', 'synk-daily-lab'), { recursive: true });
+    fs.writeFileSync(path.join(폴더, 'skills', 'synk-daily-lab', 'SKILL.md'), '---\nname: x\n---\n본문 지시문\n', 'utf8');
+    fs.mkdirSync(path.join(폴더, 'skills', 'origin-chief'), { recursive: true });
+    fs.writeFileSync(path.join(폴더, 'skills', 'origin-chief', 'SKILL.md'), '---\nname: x\n---\n본문\n', 'utf8');
+    fs.writeFileSync(path.join(폴더, 'state.json'), JSON.stringify({ tasks: { 'session-retro': { lastRunAt: '2026-11-30T16:40:00Z' }, 'synk-daily-threads': {} } }), 'utf8');
+    assert.deepEqual([...아침점검.이관된앱작업({ 목록, 상태폴더: 폴더 })].sort(), ['session-retro', 'synk-daily-lab']);
+
+    // GC10: 원복 정지 파일(restored-<id>.flag)이 있으면 앱으로 되돌아간 것 — 정본 · 돈 기록이 남아 있어도 이관으로 보지 않고 계속 감시한다
+    fs.writeFileSync(path.join(폴더, 'restored-synk-daily-lab.flag'), '', 'utf8');
+    assert.deepEqual([...아침점검.이관된앱작업({ 목록, 상태폴더: 폴더 })], ['session-retro']);
+    const 환경R = 임시장환경(); // 같은 날 알림 중복 막기가 아래 본 시험을 가리지 않게 점검방을 따로 쓴다
+    try {
+      const sentR = [];
+      const 원복 = await 아침점검.실행({ ...계기판공통(환경R, sentR), skipWorkflowBoardSync: true, claudeSchedStateDir: 폴더, claudeSchedCatalog: 목록,
+        appTaskCheck: async () => 앱상태(앱회차('synk-daily-lab', '2026-11-30T15:00:00', '시작 안 함')) });
+      assert.deepEqual(원복.attentionIds, ['app-task-stalls']);
+      assert.match(sentR[0].text, /synk-daily-lab/);
+    } finally { 환경R.지우기(); }
+    fs.rmSync(path.join(폴더, 'restored-synk-daily-lab.flag'));
+
+    const sent = [];
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, claudeSchedStateDir: 폴더, claudeSchedCatalog: 목록,
+      appTaskCheck: async () => 앱상태(
+        앱회차('synk-daily-lab', '2026-11-30T15:00:00', '시작 안 함'),
+        앱회차('session-retro', '2026-11-30T16:40:00', '시작 안 함'),
+        앱회차('synk-daily-threads', '2026-11-30T12:00:00', '시작 안 함'),
+        앱회차('origin-plan', '2026-11-30T10:00:00', '멈춤', { 세션: 's1' }),
+        앱회차('origin-chief', '2026-11-30T11:00:00', '멈춤', { 세션: 's2' })) });
+    assert.deepEqual(r.attentionIds, ['app-task-stalls']);
+    assert.match(sent[0].text, /작업 3건이/);
+    assert.doesNotMatch(sent[0].text, /synk-daily-lab|session-retro/);
+    assert.match(sent[0].text, /synk-daily-threads/);
+
+    // 이관된 작업만 멈췄으면 조용하다
+    const sent2 = [];
+    const 조용 = await 아침점검.실행({ ...계기판공통(환경, sent2), skipWorkflowBoardSync: true, migratedAppTasks: ['synk-daily-lab'],
+      appTaskCheck: async () => 앱상태(앱회차('synk-daily-lab', '2026-11-30T15:00:00', '시작 안 함')) });
+    assert.equal(조용.status, 'ok');
+    assert.equal(sent2.length, 0);
+  } finally {
+    환경.지우기();
+    fs.rmSync(폴더, { recursive: true, force: true });
+  }
 });
 
 test('앱 예약: 26시간 전~2시간 전 회차에서 작업·날짜마다 하나씩 고르고, 그날 다시 돌려 끝난 것은 뺀다', async () => {
@@ -953,4 +1036,180 @@ test('클로드 예약: 전부 한도는 최근 36시간 안 실패만 — 슬�
     const 목록 = { tasks: [{ id: 'x', mode: 'local-rotate', schedule: { type: 'daily' } }] };
     assert.match(아침점검.클로드예약건강점검({ 상태파일: f, 지금, 목록 }).join('\n'), /x: 오래 안 돈 작업\(72시간째/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('24시간 미응답 고객 문의는 맨 앞으로 강제 승격하고, 건수 · 긴급 · 최장 경과 · 링크만 싣는다(Wave 3C)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 비밀 = ['private-customer@example.test', 'SECRET-ORIGINAL-TEXT'];
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      expiryCheck: () => [{ 글: 'acct1 무료 크레딧 D-7(2026-12-15)', 짧은글: 'acct1 D-7(12-15)', 별칭: 'acct1', 만료일: '2026-12-15', 표시: 'D-7' }],
+      csOverdueCheck: async () => ({ count: 2, items: [
+        { id: 'web-1', tier: 'urgent', dept: 'SHIFT', overdueHours: 30, createdAt: '2026-12-06T00:00:00.000Z', email: 비밀[0], message: 비밀[1] },
+        { id: 'web-2', tier: 'normal', dept: 'ALL', overdueHours: 3, createdAt: '2026-12-06T20:00:00.000Z' },
+      ] }) });
+    assert.equal(r.status, 'dryrun');
+    assert.ok(r.attentionIds.includes('cs-overdue'));
+    assert.ok(r.attentionIds.indexOf('cs-overdue') < 2, r.attentionIds.join());
+    assert.match(r.text, /24시간 미응답 고객 문의 2건/);
+    assert.match(r.text, /긴급 1건 · 기한 넘긴 지 최장 30시간 · https:\/\/workspace\.synk\.im\/\?tab=crm/);
+    for (const 값 of 비밀) assert.ok(!r.text.includes(값), 값);
+
+    // 0건, 끄기, 주입 없는 시험 실행은 조용하다
+    for (const 옵션 of [{ csOverdueCheck: () => ({ count: 0, items: [] }) }, { csOverdueCheck: () => ({ count: 3, items: [] }), skipCsOverdueCheck: true }, {}]) {
+      const 조용 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, ...옵션 });
+      assert.ok(!조용.attentionIds.includes('cs-overdue'));
+      assert.ok(!조용.attentionIds.includes('cs-overdue-check-failed'));
+    }
+    // 점검 자체가 깨지면 승격 항목 없이 낮은 순위 경고 한 줄만 남고 아침 점검은 끝까지 간다(페이블 P2 #74).
+    const 깨짐 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, csOverdueCheck: () => { throw new Error('깨짐'); } });
+    assert.equal(깨짐.status, 'dryrun');
+    assert.ok(!깨짐.attentionIds.includes('cs-overdue'));
+    assert.ok(깨짐.attentionIds.includes('cs-overdue-check-failed'));
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('cs미응답점검: 주소와 운영 값이 모두 있을 때만 읽고, 실패해도 0건으로 조용히 돌아온다', async () => {
+  const 호출 = [];
+  const fetchImpl = async (url, opts) => { 호출.push({ url, auth: opts.headers.Authorization }); return { ok: true, json: async () => ({ count: 1, items: [{ id: 'web-1', tier: 'urgent', dept: 'SHIFT', overdueHours: 5, createdAt: '2026-12-06T00:00:00Z', email: 'x@example.test' }] }) }; };
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/api/cs-triage/overdue', token: '', fetchImpl }), { count: 0, items: [] });
+  assert.equal(호출.length, 0);
+  const r = await 아침점검.cs미응답점검({ url: 'https://ws.example.test/api/cs-triage/overdue', token: 'ops-token-value', fetchImpl });
+  assert.equal(호출[0].auth, 'Bearer ops-token-value');
+  assert.equal(r.count, 1);
+  assert.deepEqual(Object.keys(r.items[0]).sort(), ['createdAt', 'dept', 'id', 'overdueHours', 'tier']);
+  // 운영 값이 있는데 못 읽으면 0건과 함께 failed · 까닭을 돌려준다(조용히 묻지 않는다).
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: async () => { throw new Error('down'); } }), { count: 0, items: [], failed: true, reason: 'network' });
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: async () => ({ ok: false, status: 401 }) }), { count: 0, items: [], failed: true, reason: 'http_401' });
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: async () => ({ ok: false, status: 503 }) }), { count: 0, items: [], failed: true, reason: 'http_503' });
+  const 시간초과 = async () => { throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }); };
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: 시간초과 }), { count: 0, items: [], failed: true, reason: 'timeout' });
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: async () => ({ ok: true, json: async () => { throw new SyntaxError('x'); } }) }), { count: 0, items: [], failed: true, reason: 'invalid_json' });
+});
+
+test('cs미응답점검 실패 가시화: 운영 값이 있는데 401 · 5xx · 시간 초과 · 오프라인이면 낮은 순위 경고 한 줄, 아침 점검은 끝까지 간다(페이블 P2 #74)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    for (const reason of ['http_401', 'http_503', 'timeout', 'network']) {
+      const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+        csOverdueCheck: async () => ({ count: 0, items: [], failed: true, reason }) });
+      assert.equal(r.status, 'dryrun');
+      assert.ok(r.attentionIds.includes('cs-overdue-check-failed'), reason);
+      assert.ok(!r.attentionIds.includes('cs-overdue'));
+      assert.match(r.text, /고객 문의 미응답 점검 확인 못 함/);
+      assert.ok(r.text.includes(reason));
+    }
+    // 운영 값이 없으면(조용히 건너뜀) 경고가 없다.
+    const 값없음 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      csOverdueCheck: () => 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: '', fetchImpl: async () => { throw new Error('x'); } }) });
+    assert.ok(!값없음.attentionIds.includes('cs-overdue-check-failed'));
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('cs미응답점검 2차 마감(아스트라 P2 #5): HTTP 200이어도 건수 · 목록이 없는 본문은 invalid-payload 실패, 못 읽은 문의 수는 넘긴다', async () => {
+  const 응답 = (본문) => async () => ({ ok: true, json: async () => 본문 });
+  for (const 본문 of [{}, null, { count: 1 }, { items: [] }, { count: '2', items: [] }, { count: 1, items: {} }]) {
+    assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: 응답(본문) }), { count: 0, items: [], failed: true, reason: 'invalid-payload' }, JSON.stringify(본문));
+  }
+  assert.deepEqual(await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: 응답({ count: 0, items: [] }) }), { count: 0, items: [] });
+  const r = await 아침점검.cs미응답점검({ url: 'https://ws.example.test/x', token: 't', fetchImpl: 응답({ count: 0, items: [], unreadableCount: 3 }) });
+  assert.equal(r.unreadableCount, 3);
+  assert.equal(r.failed, undefined);
+});
+
+test('아침 점검 2차 마감(아스트라 P2 #6 · 페이블 P2): 점검 실패 · 못 읽은 문의 경고는 8건 자르기에 묻히지 않게 앞에 싣고, 실제 미응답보다는 뒤, 링크는 CRM 문의함', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 함께 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      csOverdueCheck: async () => ({ count: 1, unreadableCount: 2, items: [{ id: 'web-1', tier: 'urgent', dept: 'ALL', overdueHours: 4, createdAt: '2026-12-06T00:00:00.000Z' }] }) });
+    const 순서 = 함께.attentionIds;
+    assert.ok(순서.includes('cs-overdue-unreadable'), 순서.join());
+    assert.ok(순서.indexOf('cs-overdue') < 순서.indexOf('cs-overdue-unreadable'), 순서.join());
+    assert.ok(순서.indexOf('cs-overdue-unreadable') < 3, 순서.join());
+    assert.match(함께.text, /원문을 읽지 못한 고객 문의 2건/);
+    assert.match(함께.text, /https:\/\/workspace\.synk\.im\/\?tab=crm&section=inquiries/);
+    for (const reason of ['invalid-payload', 'http_401']) {
+      const 실패 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+        expiryCheck: () => [{ 글: 'acct1 D-7', 짧은글: 'acct1 D-7', 별칭: 'acct1', 만료일: '2026-12-15', 표시: 'D-7' }],
+        csOverdueCheck: async () => ({ count: 0, items: [], failed: true, reason }) });
+      const 위치 = 실패.attentionIds.indexOf('cs-overdue-check-failed');
+      assert.ok(위치 >= 0 && 위치 < 3, 실패.attentionIds.join());
+      assert.ok(실패.text.includes(reason));
+      assert.match(실패.text, /고객 문의 미응답 점검 확인 못 함/);
+    }
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('인스타릴스로그아웃점검: 파일 없음 0건, 24시간 안 로그아웃 멈춤은 경고, 24시간 지남 · 다른 사유는 0건, 깨진 파일은 경고(12-08)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-릴스멈춤-'));
+  try {
+    const 상태파일 = path.join(dir, '릴스_로그아웃_일시정지.json');
+    const 지금 = new Date('2026-12-08T00:00:00.000Z');
+    const 쓰기 = (v) => fs.writeFileSync(상태파일, typeof v === 'string' ? v : JSON.stringify(v));
+    assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), []);
+    쓰기({ 막힌때: '2026-12-07T10:00:00.000Z', 까닭: '로그인 화면(계정 로그아웃)', 알림보냄: true });
+    assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), ['인스타 릴스 수집 로그아웃 멈춤(ego 유호 프로필 재로그인 필요)']);
+    쓰기({ 막힌때: '2026-12-07T10:00:00.000Z', 까닭: '로그아웃 화면' });
+    assert.equal(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }).length, 1);
+    쓰기({ 막힌때: '2026-12-06T23:59:00.000Z', 까닭: '로그인 화면' });
+    assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), [], '24시간이 지나면 다음 회차가 다시 시도한다');
+    쓰기({ 막힌때: '2026-12-07T10:00:00.000Z', 까닭: '계정 보호 확인' });
+    assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), []);
+    쓰기({ 막힌때: '2026-12-08T01:00:00.000Z', 까닭: '로그인 화면' });
+    assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), [], '미래 시각은 믿지 않는다');
+    for (const 깨짐 of ['{ 깨짐', '[]', 'null', '3']) {
+      쓰기(깨짐);
+      assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), ['인스타 릴스 로그아웃 일시정지 파일을 읽지 못함'], 깨짐);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('아침 점검 실행: 인스타 릴스 로그아웃 일시정지는 reels-logout-pause로 싣고, 파일이나 함수를 넘기지 않은 시험은 보지 않는다(12-08)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 상태파일 = path.join(환경.점검방, '..', '릴스_로그아웃_일시정지.json');
+    fs.writeFileSync(상태파일, JSON.stringify({ 막힌때: '2026-12-07T20:00:00.000Z', 까닭: '로그인 화면' }));
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, reelsLogoutStateFile: 상태파일 });
+    assert.ok(r.attentionIds.includes('reels-logout-pause'), r.attentionIds.join());
+    assert.match(r.text, /인스타 릴스 수집 로그인 풀림/);
+    const 함수 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, reelsLogoutCheck: () => ['x'] });
+    assert.ok(함수.attentionIds.includes('reels-logout-pause'));
+    const 끔 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, reelsLogoutStateFile: 상태파일, skipReelsLogoutCheck: true });
+    assert.ok(!끔.attentionIds.includes('reels-logout-pause'));
+    const 안봄 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true });
+    assert.ok(!안봄.attentionIds.includes('reels-logout-pause'));
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('GA5 아침 점검 실행: 릴스 로그아웃 일시정지 파일이 깨졌으면 제목이 「로그인 풀림」이 아니라 「점검 필요」다', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 상태파일 = path.join(환경.점검방, '..', '릴스_로그아웃_일시정지.json');
+    fs.writeFileSync(상태파일, '{ 깨짐');
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, reelsLogoutStateFile: 상태파일 });
+    assert.ok(r.attentionIds.includes('reels-logout-pause'), r.attentionIds.join());
+    assert.match(r.text, /인스타 릴스 수집 점검 필요/);
+    assert.doesNotMatch(r.text, /로그인 풀림/);
+    assert.match(r.text, /일시정지 파일을 읽지 못함/);
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
 });

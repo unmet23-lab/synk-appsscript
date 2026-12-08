@@ -11,11 +11,12 @@ const wiTones={new:'wait',reviewing:'info',replied:'ok',closed:'off'};
 const wiRunStatus={'not-connected':'읽기 연결 필요',ready:'자동 수집 켜짐',paused:'자동 수집 꺼짐',running:'수집 중','catching-up':'지난 문의 수집 중',failed:'수집 멈춤'};
 function wiIdentity(){return state.user?[state.user.id,state.user.role||''].join(':'):'';}
 function websiteInquiriesReset(){Object.assign(websiteInquiryState,{identity:'',request:websiteInquiryState.request+1,loading:false,saving:false,busyKind:'',attempted:false,data:null,error:'',selected:null,draft:null,dirty:false,query:'',scope:'open',product:'',registrationStale:true,picking:false,folds:{},copied:{},lastTarget:'',erasure:null,eraseError:null});wiSalesReset();}
-function wiActive(){return !!state.user&&state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='tools'&&typeof makerTools!=='undefined'&&makerTools.view==='inquiries';}
+function wiActive(){return !!state.user&&(state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='inquiries'||state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='tools'&&typeof makerTools!=='undefined'&&makerTools.view==='inquiries');}
 function websiteInquiriesEnsure(){
   const s=websiteInquiryState;
   if(s.identity!==wiIdentity()){websiteInquiriesReset();s.identity=wiIdentity();}
-  if(state.user?.role!=='admin'||!wiActive())return;
+  // 문의 화면을 떠나면 마지막 깊은 링크 기억을 지운다(검수 GC7) — 사무실에서 같은 카드를 다시 눌러도 그 문의가 열린다.
+  if(state.user?.role!=='admin'||!wiActive()){s.lastTarget='';return;}
   if(!s.attempted&&!s.loading){void wiLoad();return;}
   if(s.data&&wiTarget())wiRender();
 }
@@ -28,6 +29,7 @@ function wiTarget(){
   s.lastTarget=target;if(s.selected!==target)wiSelect(target);if(s.product&&!wiProductMatch(row,s.product))s.product='';if(!wiVisibleOpen(row))s.scope='all';s.picking=false;return true;
 }
 function wiRender(){if(wiActive())render();}
+function wiForgetTargetUrl(){if(typeof location==='undefined'||typeof history==='undefined'||typeof history.replaceState!=='function')return;try{const url=new URL(location.href);if(!url.searchParams.has('inquiryId'))return;url.searchParams.delete('inquiryId');history.replaceState(history.state,'',url.pathname+url.search+url.hash);}catch{}}
 async function wiLoad(){
   const s=websiteInquiryState,identity=wiIdentity(),request=++s.request;
   if(!identity||!wiActive())return;s.loading=true;s.attempted=true;s.registrationStale=true;s.error='';wiRender();
@@ -45,6 +47,8 @@ async function wiLoad(){
 }
 function wiSelect(id){
   const s=websiteInquiryState,row=s.data?.items.find(item=>item.id===id);
+  // 깊은 링크가 아닌 다른 문의를 고르면 링크 기억과 주소의 inquiryId를 함께 지운다(검수 GC7).
+  if(s.lastTarget&&(row?.id||null)!==s.lastTarget){s.lastTarget='';wiForgetTargetUrl();}
   s.selected=row?.id||null;s.draft=row?{revision:row.revision,status:row.status,replyDraft:row.replyDraft}:null;s.dirty=false;
   if(s.erasure?.id!==s.selected)s.erasure=null;
   if(s.eraseError?.id!==s.selected)s.eraseError=null;
@@ -497,7 +501,7 @@ function purposeForm(item, surface) {
   const rawId = typeof wiSalesIdentity === 'function' ? wiSalesIdentity() : (typeof wiSalesIdentity !== 'undefined' ? wiSalesIdentity : '');
   const ident = rawId && typeof rawId === 'object' ? JSON.stringify(rawId) : String(rawId || '');
   const clsMsg = '', draftMsg = '';
-  return `<form data-purpose="1" data-surface="${esc(String(surface || 'google'))}" data-id="${esc(String(id))}" data-revision="${esc(rawRev == null ? '' : String(rawRev))}" data-rev-type="${rawRev === null ? 'null' : typeof rawRev}" data-eligible="${p.eligible ? '1' : '0'}" data-suspected="${p.suspected ? '1' : '0'}" data-decision="${esc(dec)}" data-identity="${esc(ident)}" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-right:8px">` +
+  return `<form class="wi-purpose-form" data-purpose="1" data-surface="${esc(String(surface || 'google'))}" data-id="${esc(String(id))}" data-revision="${esc(rawRev == null ? '' : String(rawRev))}" data-rev-type="${rawRev === null ? 'null' : typeof rawRev}" data-eligible="${p.eligible ? '1' : '0'}" data-suspected="${p.suspected ? '1' : '0'}" data-decision="${esc(dec)}" data-identity="${esc(ident)}">` +
     (clsMsg ? `<span data-purpose-classification>${esc(clsMsg)}</span>` : '') +
     (draftMsg ? `<span data-purpose-draft-basis>${esc(draftMsg)}</span>` : '') +
     `<select name="decision" aria-label="문의 목적 분류">` +

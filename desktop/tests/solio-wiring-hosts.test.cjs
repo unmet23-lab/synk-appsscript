@@ -829,9 +829,21 @@ function bridge() {
 test('preload: the new namespaces are frozen and pass only rebuilt, allowed values', async () => {
   const {api, calls, last} = bridge();
   const refused = async (p, why) => { const n = calls.length; assert.equal((await p).ok, false, why); assert.equal(calls.length, n, why + ': nothing crosses'); };
-  for (const name of ['solioExport', 'pcAudit']) assert.ok(Object.isFrozen(api[name]), name);
+  for (const name of ['solioExport', 'pcAudit', 'oneclickInspect', 'siteProbe']) assert.ok(Object.isFrozen(api[name]), name);
   assert.deepEqual(Object.keys(api.solioExport), ['preview', 'exportBundle', 'openLastFolder']);
   assert.deepEqual(Object.keys(api.pcAudit), ['snapshot', 'run', 'openSetting', 'onChanged']);
+  assert.deepEqual(Object.keys(api.oneclickInspect), ['snapshot', 'run', 'refreshOffice', 'onChanged']);
+  assert.deepEqual(Object.keys(api.siteProbe), ['snapshot', 'add', 'remove', 'run', 'onChanged']);
+
+  await api.oneclickInspect.run({scope: 'pc-hygiene', roots: ['C:\\x']}); assert.deepEqual(last(), ['synk:oneclick-inspect-run', {scope: 'pc-hygiene'}]);
+  await refused(api.oneclickInspect.run({scope: 'disk'}), 'unknown scope');
+  await api.oneclickInspect.refreshOffice({target: 'sns', account: OTHER}); assert.deepEqual(last(), ['synk:oneclick-refresh-office', {target: 'sns'}]);
+  await refused(api.oneclickInspect.refreshOffice({target: 'rsi'}), 'unknown target');
+  await api.siteProbe.add({url: 'https://example.com/', label: '홈', member: OTHER.synk_user_id}); assert.deepEqual(last(), ['synk:site-probe-add', {url: 'https://example.com/', label: '홈'}]);
+  await refused(api.siteProbe.add({url: 'C:\\Users\\yuho\\index.html'}), 'local path');
+  await refused(api.siteProbe.add({url: 'file:///C:/x'}), 'file URL');
+  await api.siteProbe.remove({id: 'default-synk'}); assert.deepEqual(last(), ['synk:site-probe-remove', {id: 'default-synk'}]);
+  await refused(api.siteProbe.remove({id: '../m-1.json'}), 'unsafe id');
 
 
   await api.solioExport.exportBundle({targets: ['cursor'], sections: ['folders'], folder: 'C:\\x'});
@@ -1024,8 +1036,14 @@ test('main: the export plan collector reads every department and keeps the newes
 /* ── 8. main 채널 줄 ── */
 test('main: the new channels are in handlers, go through the signed-in platform gate, and reach accountChanged', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
-  const channels = ['solio-export-preview', 'solio-export-run', 'solio-export-open', 'pc-audit-snapshot', 'pc-audit-run', 'pc-audit-open-setting'];
+  const channels = ['solio-export-preview', 'solio-export-run', 'solio-export-open', 'pc-audit-snapshot', 'pc-audit-run', 'pc-audit-open-setting',
+    'oneclick-inspect-snapshot', 'oneclick-inspect-run', 'oneclick-refresh-office', 'site-probe-snapshot', 'site-probe-add', 'site-probe-remove', 'site-probe-run'];
   for (const c of channels) assert.match(main, new RegExp(`^ {4}'synk:${c}':[^\\n]*=>solioHostCall\\(`, 'm'), c);
+  // 점검실 · 사무실 원클릭: 바뀜 알림과 계정 전환 배선
+  for (const c of ['oneclick-inspect-changed', 'site-probe-changed']) assert.match(main, new RegExp(`sendDesktop\\('synk:${c}'\\)`), c);
+  assert.match(main, /function solioHostsAccountChanged\(state\)\{[^\n]*oneclickInspectorService\?\.accountChanged\(\);siteProbeService\?\.accountChanged\(\);/);
+  assert.match(main, /createOneclickInspector\(\{getAuthState:accountStatus,[^\n]*isPackaged:packaged,/, 'the installed app passes isPackaged so only the operations copy runs');
+  assert.match(main, /createSiteProbe\(\{userData:app\.getPath\('userData'\),getAuthState:accountStatus,/);
   for (const c of ['handoff-status', 'handoff-trigger']) assert.match(main, new RegExp(`^ {4}'synk:office-${c}':[^\\n]*=>officeCall\\(`, 'm'), c);
   assert.match(main, /function publishAuthState\(state\)\{[^\n]*ideaOffice\?\.loginChanged\(\);solioHostsAccountChanged\(state\);/);
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');
@@ -1036,6 +1054,24 @@ test('main: the new channels are in handlers, go through the signed-in platform 
   assert.deepEqual(plain(ctx.solioHostCall(() => assert.fail('not made'), () => ({ok: true}))), {ok: false, code: 'SIGN_IN_REQUIRED'});
   ctx.runtime.clientId = 'world';
   assert.deepEqual(plain(ctx.solioHostCall(() => assert.fail('not made'), () => ({ok: true}))), {ok: false, code: 'LAUNCHER_ONLY'});
+});
+
+test('main: the secret hygiene check sees only this member\'s department and added office folders, and nothing when the office is closed', async () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  const ctx = {view: null, officeCall: async work => { if (ctx.view === 'throw') throw new Error('office down'); return work({snapshot: async account => { ctx.account = account; return ctx.view; }}, {synk_user_id: YUHO.synk_user_id, sessionGeneration: 3}); }};
+  vm.runInNewContext(mainPiece(main, 'async function oneclickOfficeRoots(') + String.fromCharCode(10) + 'this.roots=oneclickOfficeRoots;', ctx);
+  ctx.view = {ok: true, available: true, departments: [{folder: 'C:\\work\\a'}, {folder: null}, {}, {folder: 'C:\\work\\b'}], roots: {claude: ['C:\\Users\\x\\.claude\\projects'], added: ['D:\\code\\c']}};
+  assert.deepEqual(plain(await ctx.roots()), ['C:\\work\\a', 'C:\\work\\b', 'D:\\code\\c'], 'default watch roots are not repositories to scan');
+  assert.equal(ctx.account.sessionGeneration, 3, 'read through the member login');
+  for (const view of [{ok: true, available: false}, {ok: false, code: 'NOT_ALLOWED'}, {ok: false, code: 'NOT_AVAILABLE'}]) {
+    ctx.view = view;
+    assert.deepEqual(plain(await ctx.roots()), [], JSON.stringify(view));
+  }
+  // 읽지 못한 것은 「폴더 없음」(빈 목록)이 아니라 「모름」(null)이라 점검실이 idle 대신 unknown을 보인다
+  for (const view of [{ok: false, code: 'STORAGE'}, null, 'throw']) {
+    ctx.view = view;
+    assert.equal(await ctx.roots(), null, JSON.stringify(view));
+  }
 });
 
 test('auto-reply mail send: the task runtime builds a separate send host from the mail options, binds it to the login, and stops it on account change', async t => {

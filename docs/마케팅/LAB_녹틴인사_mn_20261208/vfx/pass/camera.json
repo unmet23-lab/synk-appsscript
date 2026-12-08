@@ -1,0 +1,6589 @@
+{
+  "width": 1080,
+  "height": 1920,
+  "fps": 24,
+  "frameStart": 1,
+  "frameEnd": 438,
+  "frames": [
+    {
+      "frame": 1,
+      "timeSec": 0,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 2,
+      "timeSec": 0.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 3,
+      "timeSec": 0.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 4,
+      "timeSec": 0.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 5,
+      "timeSec": 0.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 6,
+      "timeSec": 0.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 7,
+      "timeSec": 0.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 8,
+      "timeSec": 0.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 9,
+      "timeSec": 0.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 10,
+      "timeSec": 0.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 11,
+      "timeSec": 0.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 12,
+      "timeSec": 0.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 13,
+      "timeSec": 0.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 14,
+      "timeSec": 0.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 15,
+      "timeSec": 0.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 16,
+      "timeSec": 0.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 17,
+      "timeSec": 0.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 18,
+      "timeSec": 0.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 19,
+      "timeSec": 0.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 20,
+      "timeSec": 0.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 21,
+      "timeSec": 0.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 22,
+      "timeSec": 0.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 23,
+      "timeSec": 0.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 24,
+      "timeSec": 0.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 25,
+      "timeSec": 1,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 26,
+      "timeSec": 1.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 27,
+      "timeSec": 1.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 28,
+      "timeSec": 1.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 29,
+      "timeSec": 1.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 30,
+      "timeSec": 1.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 31,
+      "timeSec": 1.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 32,
+      "timeSec": 1.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 33,
+      "timeSec": 1.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 34,
+      "timeSec": 1.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 35,
+      "timeSec": 1.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 36,
+      "timeSec": 1.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 37,
+      "timeSec": 1.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 38,
+      "timeSec": 1.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 39,
+      "timeSec": 1.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 40,
+      "timeSec": 1.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 41,
+      "timeSec": 1.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 42,
+      "timeSec": 1.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 43,
+      "timeSec": 1.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 44,
+      "timeSec": 1.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 45,
+      "timeSec": 1.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 46,
+      "timeSec": 1.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 47,
+      "timeSec": 1.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 48,
+      "timeSec": 1.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 49,
+      "timeSec": 2,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 50,
+      "timeSec": 2.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 51,
+      "timeSec": 2.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 52,
+      "timeSec": 2.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 53,
+      "timeSec": 2.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 54,
+      "timeSec": 2.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 55,
+      "timeSec": 2.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 56,
+      "timeSec": 2.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 57,
+      "timeSec": 2.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 58,
+      "timeSec": 2.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 59,
+      "timeSec": 2.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 60,
+      "timeSec": 2.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 61,
+      "timeSec": 2.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 62,
+      "timeSec": 2.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 63,
+      "timeSec": 2.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 64,
+      "timeSec": 2.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 65,
+      "timeSec": 2.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 66,
+      "timeSec": 2.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 67,
+      "timeSec": 2.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 68,
+      "timeSec": 2.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 69,
+      "timeSec": 2.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 70,
+      "timeSec": 2.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 71,
+      "timeSec": 2.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 72,
+      "timeSec": 2.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 73,
+      "timeSec": 3,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 74,
+      "timeSec": 3.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 75,
+      "timeSec": 3.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 76,
+      "timeSec": 3.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 77,
+      "timeSec": 3.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 78,
+      "timeSec": 3.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 79,
+      "timeSec": 3.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 80,
+      "timeSec": 3.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 81,
+      "timeSec": 3.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 82,
+      "timeSec": 3.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 83,
+      "timeSec": 3.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 84,
+      "timeSec": 3.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 85,
+      "timeSec": 3.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 86,
+      "timeSec": 3.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 87,
+      "timeSec": 3.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 88,
+      "timeSec": 3.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 89,
+      "timeSec": 3.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 90,
+      "timeSec": 3.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 91,
+      "timeSec": 3.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 92,
+      "timeSec": 3.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 93,
+      "timeSec": 3.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 94,
+      "timeSec": 3.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 95,
+      "timeSec": 3.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 96,
+      "timeSec": 3.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 97,
+      "timeSec": 4,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 98,
+      "timeSec": 4.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 99,
+      "timeSec": 4.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 100,
+      "timeSec": 4.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 101,
+      "timeSec": 4.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 102,
+      "timeSec": 4.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 103,
+      "timeSec": 4.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 104,
+      "timeSec": 4.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 105,
+      "timeSec": 4.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 106,
+      "timeSec": 4.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 107,
+      "timeSec": 4.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 108,
+      "timeSec": 4.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 109,
+      "timeSec": 4.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 110,
+      "timeSec": 4.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 111,
+      "timeSec": 4.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 112,
+      "timeSec": 4.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 113,
+      "timeSec": 4.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 114,
+      "timeSec": 4.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 115,
+      "timeSec": 4.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 116,
+      "timeSec": 4.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 117,
+      "timeSec": 4.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 118,
+      "timeSec": 4.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 119,
+      "timeSec": 4.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 120,
+      "timeSec": 4.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 121,
+      "timeSec": 5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 122,
+      "timeSec": 5.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 123,
+      "timeSec": 5.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 124,
+      "timeSec": 5.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 125,
+      "timeSec": 5.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 126,
+      "timeSec": 5.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 127,
+      "timeSec": 5.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 128,
+      "timeSec": 5.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 129,
+      "timeSec": 5.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 130,
+      "timeSec": 5.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 131,
+      "timeSec": 5.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 132,
+      "timeSec": 5.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 133,
+      "timeSec": 5.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 134,
+      "timeSec": 5.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 135,
+      "timeSec": 5.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 136,
+      "timeSec": 5.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 137,
+      "timeSec": 5.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 138,
+      "timeSec": 5.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 139,
+      "timeSec": 5.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 140,
+      "timeSec": 5.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 141,
+      "timeSec": 5.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 142,
+      "timeSec": 5.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 143,
+      "timeSec": 5.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 144,
+      "timeSec": 5.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 145,
+      "timeSec": 6,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 146,
+      "timeSec": 6.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 147,
+      "timeSec": 6.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 148,
+      "timeSec": 6.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 149,
+      "timeSec": 6.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 150,
+      "timeSec": 6.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 151,
+      "timeSec": 6.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 152,
+      "timeSec": 6.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 153,
+      "timeSec": 6.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 154,
+      "timeSec": 6.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 155,
+      "timeSec": 6.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 156,
+      "timeSec": 6.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 157,
+      "timeSec": 6.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 158,
+      "timeSec": 6.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 159,
+      "timeSec": 6.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 160,
+      "timeSec": 6.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 161,
+      "timeSec": 6.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 162,
+      "timeSec": 6.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 163,
+      "timeSec": 6.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 164,
+      "timeSec": 6.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 165,
+      "timeSec": 6.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 166,
+      "timeSec": 6.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 167,
+      "timeSec": 6.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 168,
+      "timeSec": 6.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 169,
+      "timeSec": 7,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 170,
+      "timeSec": 7.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 171,
+      "timeSec": 7.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 172,
+      "timeSec": 7.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 173,
+      "timeSec": 7.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 174,
+      "timeSec": 7.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 175,
+      "timeSec": 7.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 176,
+      "timeSec": 7.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 177,
+      "timeSec": 7.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 178,
+      "timeSec": 7.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 179,
+      "timeSec": 7.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 180,
+      "timeSec": 7.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 181,
+      "timeSec": 7.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 182,
+      "timeSec": 7.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 183,
+      "timeSec": 7.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 184,
+      "timeSec": 7.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 185,
+      "timeSec": 7.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 186,
+      "timeSec": 7.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 187,
+      "timeSec": 7.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 188,
+      "timeSec": 7.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 189,
+      "timeSec": 7.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 190,
+      "timeSec": 7.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 191,
+      "timeSec": 7.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 192,
+      "timeSec": 7.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 193,
+      "timeSec": 8,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 194,
+      "timeSec": 8.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 195,
+      "timeSec": 8.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 196,
+      "timeSec": 8.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 197,
+      "timeSec": 8.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 198,
+      "timeSec": 8.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 199,
+      "timeSec": 8.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 200,
+      "timeSec": 8.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 201,
+      "timeSec": 8.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 202,
+      "timeSec": 8.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 203,
+      "timeSec": 8.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 204,
+      "timeSec": 8.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 205,
+      "timeSec": 8.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 206,
+      "timeSec": 8.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 207,
+      "timeSec": 8.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 208,
+      "timeSec": 8.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 209,
+      "timeSec": 8.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 210,
+      "timeSec": 8.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 211,
+      "timeSec": 8.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 212,
+      "timeSec": 8.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 213,
+      "timeSec": 8.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 214,
+      "timeSec": 8.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 215,
+      "timeSec": 8.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 216,
+      "timeSec": 8.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 217,
+      "timeSec": 9,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 218,
+      "timeSec": 9.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 219,
+      "timeSec": 9.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 220,
+      "timeSec": 9.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 221,
+      "timeSec": 9.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 222,
+      "timeSec": 9.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 223,
+      "timeSec": 9.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 224,
+      "timeSec": 9.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 225,
+      "timeSec": 9.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 226,
+      "timeSec": 9.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 227,
+      "timeSec": 9.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 228,
+      "timeSec": 9.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 229,
+      "timeSec": 9.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 230,
+      "timeSec": 9.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 231,
+      "timeSec": 9.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 232,
+      "timeSec": 9.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 233,
+      "timeSec": 9.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 234,
+      "timeSec": 9.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 235,
+      "timeSec": 9.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 236,
+      "timeSec": 9.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 237,
+      "timeSec": 9.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 238,
+      "timeSec": 9.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 239,
+      "timeSec": 9.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 240,
+      "timeSec": 9.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 241,
+      "timeSec": 10,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 242,
+      "timeSec": 10.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 243,
+      "timeSec": 10.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 244,
+      "timeSec": 10.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 245,
+      "timeSec": 10.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 246,
+      "timeSec": 10.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 247,
+      "timeSec": 10.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 248,
+      "timeSec": 10.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 249,
+      "timeSec": 10.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 250,
+      "timeSec": 10.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 251,
+      "timeSec": 10.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 252,
+      "timeSec": 10.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 253,
+      "timeSec": 10.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 254,
+      "timeSec": 10.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 255,
+      "timeSec": 10.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 256,
+      "timeSec": 10.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 257,
+      "timeSec": 10.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 258,
+      "timeSec": 10.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 259,
+      "timeSec": 10.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 260,
+      "timeSec": 10.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 261,
+      "timeSec": 10.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 262,
+      "timeSec": 10.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 263,
+      "timeSec": 10.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 264,
+      "timeSec": 10.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 265,
+      "timeSec": 11,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 266,
+      "timeSec": 11.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 267,
+      "timeSec": 11.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 268,
+      "timeSec": 11.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 269,
+      "timeSec": 11.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 270,
+      "timeSec": 11.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 271,
+      "timeSec": 11.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 272,
+      "timeSec": 11.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 273,
+      "timeSec": 11.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 274,
+      "timeSec": 11.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 275,
+      "timeSec": 11.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 276,
+      "timeSec": 11.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 277,
+      "timeSec": 11.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 278,
+      "timeSec": 11.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 279,
+      "timeSec": 11.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 280,
+      "timeSec": 11.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 281,
+      "timeSec": 11.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 282,
+      "timeSec": 11.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 283,
+      "timeSec": 11.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 284,
+      "timeSec": 11.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 285,
+      "timeSec": 11.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 286,
+      "timeSec": 11.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 287,
+      "timeSec": 11.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 288,
+      "timeSec": 11.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 289,
+      "timeSec": 12,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 290,
+      "timeSec": 12.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 291,
+      "timeSec": 12.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 292,
+      "timeSec": 12.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 293,
+      "timeSec": 12.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 294,
+      "timeSec": 12.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 295,
+      "timeSec": 12.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 296,
+      "timeSec": 12.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 297,
+      "timeSec": 12.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 298,
+      "timeSec": 12.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 299,
+      "timeSec": 12.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 300,
+      "timeSec": 12.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 301,
+      "timeSec": 12.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 302,
+      "timeSec": 12.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 303,
+      "timeSec": 12.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 304,
+      "timeSec": 12.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 305,
+      "timeSec": 12.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 306,
+      "timeSec": 12.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 307,
+      "timeSec": 12.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 308,
+      "timeSec": 12.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 309,
+      "timeSec": 12.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 310,
+      "timeSec": 12.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 311,
+      "timeSec": 12.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 312,
+      "timeSec": 12.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 313,
+      "timeSec": 13,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 314,
+      "timeSec": 13.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 315,
+      "timeSec": 13.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 316,
+      "timeSec": 13.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 317,
+      "timeSec": 13.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 318,
+      "timeSec": 13.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 319,
+      "timeSec": 13.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 320,
+      "timeSec": 13.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 321,
+      "timeSec": 13.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 322,
+      "timeSec": 13.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 323,
+      "timeSec": 13.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 324,
+      "timeSec": 13.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 325,
+      "timeSec": 13.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 326,
+      "timeSec": 13.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 327,
+      "timeSec": 13.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 328,
+      "timeSec": 13.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 329,
+      "timeSec": 13.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 330,
+      "timeSec": 13.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 331,
+      "timeSec": 13.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 332,
+      "timeSec": 13.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 333,
+      "timeSec": 13.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 334,
+      "timeSec": 13.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 335,
+      "timeSec": 13.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 336,
+      "timeSec": 13.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 337,
+      "timeSec": 14,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 338,
+      "timeSec": 14.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 339,
+      "timeSec": 14.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 340,
+      "timeSec": 14.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 341,
+      "timeSec": 14.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 342,
+      "timeSec": 14.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 343,
+      "timeSec": 14.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 344,
+      "timeSec": 14.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 345,
+      "timeSec": 14.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 346,
+      "timeSec": 14.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 347,
+      "timeSec": 14.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 348,
+      "timeSec": 14.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 349,
+      "timeSec": 14.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 350,
+      "timeSec": 14.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 351,
+      "timeSec": 14.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 352,
+      "timeSec": 14.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 353,
+      "timeSec": 14.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 354,
+      "timeSec": 14.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 355,
+      "timeSec": 14.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 356,
+      "timeSec": 14.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 357,
+      "timeSec": 14.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 358,
+      "timeSec": 14.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 359,
+      "timeSec": 14.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 360,
+      "timeSec": 14.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 361,
+      "timeSec": 15,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 362,
+      "timeSec": 15.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 363,
+      "timeSec": 15.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 364,
+      "timeSec": 15.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 365,
+      "timeSec": 15.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 366,
+      "timeSec": 15.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 367,
+      "timeSec": 15.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 368,
+      "timeSec": 15.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 369,
+      "timeSec": 15.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 370,
+      "timeSec": 15.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 371,
+      "timeSec": 15.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 372,
+      "timeSec": 15.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 373,
+      "timeSec": 15.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 374,
+      "timeSec": 15.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 375,
+      "timeSec": 15.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 376,
+      "timeSec": 15.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 377,
+      "timeSec": 15.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 378,
+      "timeSec": 15.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 379,
+      "timeSec": 15.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 380,
+      "timeSec": 15.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 381,
+      "timeSec": 15.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 382,
+      "timeSec": 15.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 383,
+      "timeSec": 15.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 384,
+      "timeSec": 15.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 385,
+      "timeSec": 16,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 386,
+      "timeSec": 16.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 387,
+      "timeSec": 16.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 388,
+      "timeSec": 16.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 389,
+      "timeSec": 16.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 390,
+      "timeSec": 16.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 391,
+      "timeSec": 16.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 392,
+      "timeSec": 16.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 393,
+      "timeSec": 16.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 394,
+      "timeSec": 16.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 395,
+      "timeSec": 16.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 396,
+      "timeSec": 16.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 397,
+      "timeSec": 16.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 398,
+      "timeSec": 16.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 399,
+      "timeSec": 16.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 400,
+      "timeSec": 16.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 401,
+      "timeSec": 16.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 402,
+      "timeSec": 16.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 403,
+      "timeSec": 16.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 404,
+      "timeSec": 16.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 405,
+      "timeSec": 16.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 406,
+      "timeSec": 16.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 407,
+      "timeSec": 16.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 408,
+      "timeSec": 16.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 409,
+      "timeSec": 17,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 410,
+      "timeSec": 17.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 411,
+      "timeSec": 17.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 412,
+      "timeSec": 17.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 413,
+      "timeSec": 17.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 414,
+      "timeSec": 17.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 415,
+      "timeSec": 17.25,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 416,
+      "timeSec": 17.291667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 417,
+      "timeSec": 17.333333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 418,
+      "timeSec": 17.375,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 419,
+      "timeSec": 17.416667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 420,
+      "timeSec": 17.458333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 421,
+      "timeSec": 17.5,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 422,
+      "timeSec": 17.541667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 423,
+      "timeSec": 17.583333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 424,
+      "timeSec": 17.625,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 425,
+      "timeSec": 17.666667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 426,
+      "timeSec": 17.708333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 427,
+      "timeSec": 17.75,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 428,
+      "timeSec": 17.791667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 429,
+      "timeSec": 17.833333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 430,
+      "timeSec": 17.875,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 431,
+      "timeSec": 17.916667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 432,
+      "timeSec": 17.958333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 433,
+      "timeSec": 18,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 434,
+      "timeSec": 18.041667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 435,
+      "timeSec": 18.083333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 436,
+      "timeSec": 18.125,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 437,
+      "timeSec": 18.166667,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    },
+    {
+      "frame": 438,
+      "timeSec": 18.208333,
+      "aePosition": [
+        540,
+        960,
+        -1500
+      ],
+      "aeOrientation": [
+        0,
+        0,
+        0
+      ],
+      "aeZoomPx": 1500
+    }
+  ],
+  "anchors": [
+    {
+      "name": "AE_Endcard",
+      "aePos": [
+        480,
+        432,
+        0
+      ]
+    }
+  ]
+}

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>시안 A · v12 두 회사 무대 — SYNK 2.0</title>
+<meta name="robots" content="noindex">
+<link rel="preload" href="/assets/v11/synk-sans-v11.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/common.css">
+<style>
+/* 시안 A: v12 흰 여백과 큰 무대를 그대로 두고, 세 칸을 두 회사 무대 둘로 다시 짠다 */
+.a-head{padding:2px var(--gut) 18px}
+.a-head h1{font:800 clamp(24px,2.45vw,38px)/1.25 var(--sans);letter-spacing:-.04em}
+.duo{display:flex;gap:10px;height:clamp(540px,calc(100svh - 262px),860px);padding:0 12px}
+.st{position:relative;flex:1 1 0;min-width:0;border-radius:26px;overflow:hidden;background:#010101;color:#fff;isolation:isolate}
+.st::after{content:"";position:absolute;z-index:1;inset:0;background:linear-gradient(rgba(0,0,0,.58),transparent 30%,transparent 50%,rgba(0,0,0,.72));pointer-events:none}
+.layer{position:absolute;inset:0;transition:opacity .8s var(--ease),scale 1.2s var(--ease)}
+.layer[data-off]{opacity:0;scale:1.04;visibility:hidden;transition:opacity .8s var(--ease),scale 1.2s var(--ease),visibility 0s .8s}
+.st h2{position:absolute;z-index:2;top:clamp(22px,2.2vw,34px);left:clamp(20px,2.2vw,36px);right:20px;font:inherit}
+.st h2 small{display:block;font:600 clamp(15px,1.15vw,19px)/1.4 var(--sans);letter-spacing:-.01em;opacity:.92}
+.st h2 b{display:block;margin-top:6px;font:800 clamp(32px,3.2vw,54px)/1.08 var(--sans);letter-spacing:-.045em}
+.dock{position:absolute;z-index:2;left:clamp(16px,2vw,32px);right:clamp(16px,2vw,32px);bottom:clamp(16px,2vw,28px);display:grid;gap:14px;justify-items:start}
+.dock .say{max-width:34em;font:600 clamp(16px,1.2vw,19px)/1.45 var(--sans);letter-spacing:-.01em;transition:opacity .35s}
+.dock .say.swap{opacity:0}
+.dock .act{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;min-height:52px;font:700 16px/1.3 var(--sans)}
+.dock .act a.go:hover{text-decoration:underline;text-underline-offset:5px}
+.ent .vid video{object-position:50% 30%}
+/* 왼쪽 엔터 무대: 얼굴이 놓이는 22%~72%는 완전히 비우고, 제목 · 아래 줄 자리만 얕게 누른다 */
+.ent::after{background:linear-gradient(rgba(0,0,0,.34),rgba(0,0,0,.12) 14%,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 72%,rgba(0,0,0,.26) 84%,rgba(0,0,0,.5))}
+.ent .dock .say,.ent h2{text-shadow:0 1px 12px rgba(0,0,0,.28)}
+/* 엔터 무대는 영상과 부서 전환이 주인공: 실행은 글자 링크 둘로만 가볍게 둔다 */
+.ent .dock .act{min-height:0;gap:6px 22px;font-size:15px}
+/* SHIFT 무대는 제품 실행이 주인공: 이름 아래 하는 일을 붙인 제품 줄 → 설명 → 흰 실행 단추 순서 */
+.shift .dock{gap:12px}
+.shift .jelly{order:-1;border-radius:20px}
+.shift .jelly .dot{border-radius:16px}
+.shift .jelly [role=tab]{display:grid;gap:2px;padding:9px 16px 10px;border-radius:16px;text-align:left}
+.shift .jelly [role=tab] small{font:600 12px/1.25 var(--sans);letter-spacing:0;opacity:.72}
+.shift .dock .act{margin-top:2px}
+.shift .hall-l{background:#d9cdbb}
+@media (hover:hover) and (min-width:901px) and (prefers-reduced-motion:no-preference){.st{transition:flex-grow .7s var(--ease)}.duo:has(.st:hover) .st:hover{flex-grow:1.2727}}
+@media (prefers-reduced-motion:no-preference){.st{animation:rise .9s var(--ease) both}.shift{animation-delay:.1s}@keyframes rise{from{translate:0 40px;opacity:0}to{translate:0 0;opacity:1}}}
+@media (max-width:900px){.duo{flex-direction:column;height:auto}.st{flex:none;height:max(560px,78svh)}}
+/* 좁은 화면: 다섯 부서 · 세 제품이 한 줄 안에 다 들어오게 칸을 나눠 갖는다 */
+@media (max-width:520px){
+  .dock .jelly{width:100%;gap:2px}
+  .dock .jelly [role=tab]{flex:1 1 0;min-width:0;text-align:center}
+  .ent .jelly [role=tab]{padding:9px 4px;font-size:13px}
+  .shift .jelly [role=tab]{padding:8px 4px 9px;font-size:13px;justify-items:center;text-align:center}
+  .shift .jelly [role=tab] small{font-size:11px}
+}
+
+/* 무대 아래 여정 입구: 1px 선 두 칸 */
+.entry{display:grid;grid-template-columns:1fr 1fr;margin:18px var(--gut) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.entry>div{display:grid;gap:4px;align-content:start;padding:18px 0}
+.entry>div+div{padding-left:clamp(20px,3vw,48px);border-left:1px solid var(--line)}
+.entry p{color:var(--sub)}
+.entry .big{font:800 clamp(19px,1.6vw,24px)/1.35 var(--sans);letter-spacing:-.03em}
+.entry .big:hover,.entry .sm:hover{text-decoration:underline;text-underline-offset:5px}
+.entry .row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 22px}
+.entry .sm{font:700 16px/1.4 var(--sans)}
+@media (max-width:760px){.entry{grid-template-columns:1fr}.entry>div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="#top" aria-label="SYNK 홈">synk</a>
+  <nav class="menu" aria-label="주요 메뉴"><a href="/diagnosis/">60초 진단</a><button type="button" data-open="solio" aria-haspopup="dialog">솔리오 앱</button><button type="button" data-open="ask" aria-haspopup="dialog">문의</button></nav>
+  <nav class="lang" aria-label="언어"><b aria-current="true">한글</b><a href="/en/" hreflang="en" lang="en">ENG</a><a href="/ub/?lang=mn" hreflang="mn" lang="mn">MN</a></nav>
+</header>
+<main id="top">
+<section class="a-head"><h1>콘텐츠와 교육으로 마음을 움직이고, AI 도구로 일을 줄입니다</h1></section>
+
+<div class="duo">
+  <article class="st ent" id="ent" aria-labelledby="ent-t">
+    <div class="layer vid" data-m="opalin"><div class="sc"><video data-film src="/assets/v12/home/opalin.mp4" poster="/assets/v12/home/opalin.webp" width="720" height="900" muted loop playsinline autoplay preload="metadata" aria-label="OPALIN 「시스루」 뮤직비디오의 장면"></video></div></div>
+    <div class="layer vid" data-m="drama" data-off><div class="sc"><video data-film src="/assets/v12/home/drama.mp4" poster="/assets/v12/home/drama.webp" muted loop playsinline preload="metadata" aria-label="SYNK 웹드라마의 한 장면"></video></div></div>
+    <div class="layer" data-m="town" data-off><div class="sc" style="background:#c5d3ed"><div class="m town"><img src="/assets/v12/home/town.webp" width="1040" height="1604" alt="집, 교실, 대학 정문, 회사, 카페가 한 길로 이어진 마을"></div></div></div>
+    <h2 id="ent-t"><small>사람 마음을 움직이는 콘텐츠·교육·유학·마케팅을 만듭니다.</small><b>SYNK 엔터테인먼트</b></h2>
+    <div class="dock">
+      <p class="say" id="ent-say" aria-live="polite">몽글·마린·까몽 캐릭터, PULSE AI 모델, 버추얼 아이돌, 굿즈</p>
+      <p class="act" id="ent-act"><a class="go" href="/pulse/casting/">PULSE 모델 캐스팅북</a><a class="go" href="/studio/">광고·콘텐츠 작업</a></p>
+      <div class="jelly dim" role="tablist" aria-label="SYNK 엔터테인먼트 5개 부서">
+        <button type="button" role="tab" data-k="artist" aria-selected="true">아티스트</button>
+        <button type="button" role="tab" data-k="contents" aria-selected="false">콘텐츠</button>
+        <button type="button" role="tab" data-k="academy" aria-selected="false">아카데미</button>
+        <button type="button" role="tab" data-k="life" aria-selected="false">라이프</button>
+        <button type="button" role="tab" data-k="marketing" aria-selected="false">마케팅</button>
+      </div>
+    </div>
+  </article>
+
+  <article class="st shift" id="shift" aria-labelledby="shift-t">
+    <div class="layer hall-l"><div class="sc"><div class="m hall"><img src="/assets/v12/home/hall.webp" width="1024" height="1536" alt="강사가 청중을 보며 큰 화면을 가리키는 강의장. 화면에 서울 지금 시각과 예약된 일이 흐릅니다"><div class="scr" aria-hidden="true"></div></div></div></div>
+    <h2 id="shift-t"><small>혼자서도 회사를 돌리는 AI 업무 도구를 설계합니다.</small><b>SYNK SHIFT</b></h2>
+    <div class="dock">
+      <p class="say" id="shift-say" aria-live="polite">1인 사업자와 팀의 AI 업무 앱, 고객 전용 AI 대표</p>
+      <p class="act" id="shift-act"><button type="button" class="pill light" data-open="solio" aria-haspopup="dialog">솔리오 내려받기</button><a class="go" href="/account/platform.html#home">웹에서 열기</a></p>
+      <div class="jelly dim" role="tablist" aria-label="SYNK SHIFT 3개 핵심 축">
+        <button type="button" role="tab" data-k="solio" aria-selected="true">솔리오 · 치프<small>AI 업무 앱</small></button>
+        <button type="button" role="tab" data-k="motif" aria-selected="false">SYNK 모티프<small>맥락 엔진</small></button>
+        <button type="button" role="tab" data-k="shorts" aria-selected="false">숏폼 자동 제작<small>마스코트 홍보 영상</small></button>
+      </div>
+    </div>
+  </article>
+</div>
+
+<section class="entry" aria-label="여정 입구">
+  <div><p>사업·업무 AI 도입이 필요하신가요?</p><a class="big" href="/diagnosis/">60초 통합 진단 시작하기 →</a></div>
+  <div><p>한국어 학습과 한국 유학을 준비 중이신가요?</p><p class="row"><a class="big" href="/study-abroad/check/">60초 유학 자격·비용 확인 →</a><a class="sm go" href="/path/workday/">실사 VR 체험</a></p></div>
+</section>
+
+<div class="map" id="map">
+  <section aria-labelledby="map-ent">
+    <h2 id="map-ent">SYNK 엔터테인먼트 (5개 부서)</h2><p class="tag">사람 마음을 움직이는 콘텐츠·교육·유학·마케팅을 만듭니다.</p>
+    <ul>
+      <li><h3><a href="/pulse/casting/">아티스트</a></h3><p>몽글·마린·까몽 캐릭터, PULSE AI 모델, 버추얼 아이돌, 굿즈</p><p class="subs"><a href="/pulse/casting/">PULSE 모델 캐스팅북</a></p></li>
+      <li><h3><a href="/studio/">콘텐츠</a></h3><p>K팝·K드라마 패러디 숏폼, 웹드라마, 라디오, 글로벌 채널</p><p class="subs"><a href="/studio/">광고·콘텐츠 작업</a><a href="/classroom/">교실</a></p></li>
+      <li><h3><a href="/korean/">아카데미</a></h3><p>한국어 앱 몽글·SYNK WORLD, 고밀도 AI 실무 교육·출강</p><p class="subs"><a href="/korean/">한국어</a><a href="/ai/">AI 강의</a><a href="/ai/book/">실전 AI 매뉴얼</a></p></li>
+      <li><h3><a href="/study-abroad/">라이프</a></h3><p>60초 유학 자격·비용 확인, 실사 VR 일터 체험, 입학·정착·취업 연계</p><p class="subs"><a href="/study-abroad/">유학</a><a href="/study-abroad/check/">60초 유학 자격·비용 확인</a><a href="/path/workday/">실사 VR 체험</a><a href="/reserve/path/">유학 사전예약</a><a href="/job/">취업</a><a href="/community/">모임</a></p></li>
+      <li><h3><a href="/studio/fit/">마케팅</a></h3><p>브랜드 광고·영상 제작 납품, 고전환 마케팅 자동화</p><p class="subs"><a href="/studio/fit/">내 가게 60초 광고 진단</a><a href="/studio/">광고 작업</a></p></li>
+    </ul>
+  </section>
+  <section aria-labelledby="map-shift">
+    <h2 id="map-shift">SYNK SHIFT (3개 핵심 기술·제품)</h2><p class="tag">혼자서도 회사를 돌리는 AI 업무 도구를 설계합니다.</p>
+    <ul>
+      <li><h3><a href="#platform">솔리오 · 솔리오 치프</a></h3><p>1인 사업자와 팀의 AI 업무 앱, 고객 전용 AI 대표</p><p class="subs"><a href="#platform">솔리오 내려받기</a><a href="/account/platform.html#home">웹에서 열기</a></p></li>
+      <li><h3><a href="/ai/manual/">SYNK 모티프</a></h3><p>내 방식과 판단 기준을 기억해 모든 AI에 연결하는 개인·팀 맥락 엔진, 휴대폰·PC 음성 대화 기본 포함</p><p class="subs"><a href="/ai/manual/">실전 AI 매뉴얼 웹북</a></p></li>
+      <li><h3><a href="/studio/fit/">가게 마스코트 숏폼 자동 제작</a></h3><p>고객사 고유 마스코트로 홍보 숏폼을 직접 만드는 솔리오 탑재 제작 도구</p><p class="subs"><a href="/studio/fit/">내 가게 60초 광고 진단</a></p></li>
+    </ul>
+  </section>
+  <p class="all"><a href="/diagnosis/">60초 통합 진단</a><a href="/reserve/">사전예약</a><a href="/founder/">회사</a></p>
+</div>
+
+<section class="end">
+  <p class="ask"><button type="button" data-open="ask" aria-haspopup="dialog">무엇이든 물어보세요</button> <a href="mailto:hello@synk.im">hello@synk.im</a></p>
+  <nav aria-label="바로 가기"><button type="button" data-open="now" aria-haspopup="dialog">새 소식</button><a href="/account/platform.html#home">내 홈</a></nav>
+</section>
+</main>
+<footer class="foot"><nav aria-label="바닥 메뉴"><a href="/founder/">회사</a><a href="/privacy/">개인정보처리방침</a><a href="/terms/">이용약관</a><a href="/data-deletion/">데이터 삭제</a><span>© 2026 SYNK</span></nav></footer>
+<div class="wm" aria-hidden="true"><span>synk</span></div>
+<script src="/common.js"></script>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  /* 링크 하나는 흰 알약, 하나는 글자 화살표. o:'solio'면 솔리오 받기 창을 연다 */
+  const act = (l, lead = 'pill light') => l.map(([t, h], i) => h === 'solio'
+    ? `<button type="button" class="${i ? 'go' : lead}" data-open="solio" aria-haspopup="dialog">${esc(t)}</button>`
+    : `<a class="${i ? 'go' : lead}" href="${h}">${esc(t)}</a>`).join('');
+  const ENT = {
+    artist: ['opalin', '몽글·마린·까몽 캐릭터, PULSE AI 모델, 버추얼 아이돌, 굿즈', [['PULSE 모델 캐스팅북', '/pulse/casting/'], ['광고·콘텐츠 작업', '/studio/']]],
+    contents: ['drama', 'K팝·K드라마 패러디 숏폼, 웹드라마, 라디오, 글로벌 채널', [['광고·콘텐츠 작업', '/studio/'], ['교실', '/classroom/']]],
+    academy: ['opalin', '한국어 앱 몽글·SYNK WORLD, 고밀도 AI 실무 교육·출강', [['AI 강의', '/ai/'], ['한국어', '/korean/']]],
+    life: ['town', '60초 유학 자격·비용 확인, 실사 VR 일터 체험, 입학·정착·취업 연계', [['60초 유학 자격·비용 확인', '/study-abroad/check/'], ['실사 VR 체험', '/path/workday/']]],
+    marketing: ['opalin', '브랜드 광고·영상 제작 납품, 고전환 마케팅 자동화', [['내 가게 60초 광고 진단', '/studio/fit/'], ['광고 작업', '/studio/']]],
+  };
+  const SHIFT = {
+    solio: ['1인 사업자와 팀의 AI 업무 앱, 고객 전용 AI 대표', [['솔리오 내려받기', 'solio'], ['웹에서 열기', '/account/platform.html#home']]],
+    motif: ['내 방식과 판단 기준을 기억해 모든 AI에 연결하는 개인·팀 맥락 엔진, 휴대폰·PC 음성 대화 기본 포함', [['실전 AI 매뉴얼 웹북', '/ai/manual/'], ['솔리오 내려받기', 'solio']]],
+    shorts: ['고객사 고유 마스코트로 홍보 숏폼을 직접 만드는 솔리오 탑재 제작 도구', [['내 가게 60초 광고 진단', '/studio/fit/'], ['솔리오 내려받기', 'solio']]],
+  };
+  function swap(say, actEl, text, links, lead) {
+    if (say.textContent === text) return;
+    say.classList.add('swap');
+    setTimeout(() => { say.textContent = text; actEl.innerHTML = act(links, lead); say.classList.remove('swap'); }, SYNK.calm ? 0 : 180);
+  }
+  SYNK.jelly(document.querySelector('#ent .jelly'), (k) => {
+    const [m, text, links] = ENT[k];
+    document.querySelectorAll('#ent .layer').forEach((l) => l.toggleAttribute('data-off', l.dataset.m !== m));
+    SYNK.refreshFilms();
+    swap($('#ent-say'), $('#ent-act'), text, links, 'go');
+  });
+  SYNK.jelly(document.querySelector('#shift .jelly'), (k) => swap($('#shift-say'), $('#shift-act'), ...SHIFT[k]));
+})();
+</script>
+</body>
+</html>

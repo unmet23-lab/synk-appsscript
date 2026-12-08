@@ -109,7 +109,7 @@ async function tipSharesLoad({quiet=false}={}){
   }catch(error){
     if(request!==tipShares.request||user!==tipShares.userId)return;
     // 조용한 읽기(서랍의 수, 주기 읽기)의 실패는 오류로 굳히지 않는다. 받은 것이 없는 채로 이 화면을 보고 있을 때만 오류를 보인다.
-    if(!quiet||!tipShares.data&&state.tab==='tips')tipShares.error=error.message||'공유한 게시물을 불러오지 못했어요.';
+    if(!quiet||!tipShares.data&&tipSharesViewActive())tipShares.error=error.message||'공유한 게시물을 불러오지 못했어요.';
     else tipShares.readFailed=true;
   }finally{
     if(request===tipShares.request){tipShares.loading=false;tipSharesPaint();}
@@ -596,11 +596,12 @@ function tipSharesMeasure(){
 let tipMeasureFrame=0,tipResizeTimer=0;
 function tipSharesMeasureSoon(){cancelAnimationFrame(tipMeasureFrame);tipMeasureFrame=requestAnimationFrame(tipSharesMeasure);}
 
+function tipSharesViewActive(){return typeof state!=='undefined'&&(state.tab==='tips'||(state.tab==='research'&&typeof opsResearchState!=='undefined'&&opsResearchState.researchSection==='tips'));}
 function tipSharesRestoreSel(){
   const sel=tipShares.savedSel;
   if(!sel||tipShares.focus)return;
   const root=document.querySelector('[data-tip-root]');
-  if(!root||state.tab!=='tips')return;
+  if(!root||!tipSharesViewActive())return;
   const input=root.querySelector?.(`[data-tip-input="${CSS.escape(sel.field)}"]`);
   if(!input||input.disabled||input.closest?.('[hidden]'))return;
   if(document.activeElement!==input){
@@ -638,7 +639,7 @@ function tipSharesPaint(){
   tipSharesPaintBadges();
   if(typeof workspaceTurnPaint==='function')workspaceTurnPaint();
   const root=document.querySelector('[data-tip-root]');
-  if(!root||state.tab!=='tips'){tipShares.painted='';tipShares.intakePainted='';tipShares.savedSel=null;return;}
+  if(!root||!tipSharesViewActive()){tipShares.painted='';tipShares.intakePainted='';tipShares.savedSel=null;return;}
   const formBox=root.querySelector?.('[data-tip-form]');
   const active=document.activeElement;
   const inForm=Boolean(formBox&&active&&formBox.contains?.(active));
@@ -765,8 +766,8 @@ window.addEventListener('resize',()=>{clearTimeout(tipResizeTimer);tipResizeTime
 document.fonts?.ready?.then(()=>tipSharesMeasureSoon());
 // 화면이 보이는 동안 조용히 다시 읽는다. 열린 링크 접수가 있으면 20초, 없으면 1분마다.
 setInterval(()=>{
-  if(document.visibilityState==='visible'&&state.tab==='tips'&&tipSharesAllowed()&&!tipShares.loading&&!tipShares.busy.size&&!tipShares.intakeBusy.size&&!tipShares.intakeRetryBusy.size&&!tipShares.submitting&&Date.now()-Math.max(tipShares.loadedAt,tipShares.triedAt)>=tipRefreshMs())void tipSharesLoad({quiet:true});
+  if(document.visibilityState==='visible'&&tipSharesViewActive()&&tipSharesAllowed()&&!tipShares.loading&&!tipShares.busy.size&&!tipShares.intakeBusy.size&&!tipShares.intakeRetryBusy.size&&!tipShares.submitting&&Date.now()-Math.max(tipShares.loadedAt,tipShares.triedAt)>=tipRefreshMs())void tipSharesLoad({quiet:true});
 },10000);
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'&&state.tab==='tips'&&tipSharesAllowed()&&!tipShares.loading&&Date.now()-tipShares.loadedAt>120000)void tipSharesLoad({quiet:true});
+  if(document.visibilityState==='visible'&&tipSharesViewActive()&&tipSharesAllowed()&&!tipShares.loading&&Date.now()-tipShares.loadedAt>120000)void tipSharesLoad({quiet:true});
 });

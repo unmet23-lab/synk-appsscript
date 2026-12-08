@@ -1,8 +1,8 @@
 import {esc,safeUrl,stamp} from './api.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
-import {CASTING_MODELS,modelLooks} from './casting-catalog.mjs';
-import {MODEL_PICKS,sceneSet} from './request-data.mjs';
-import {ROOM_STAGES,ROOM_COPY,CONFIRM_OF,PAY_TURN,modelCard,roomTab,lookOf,lookLine} from './room-view.mjs';
+import {rosterWith,modelLooks,isOriginalCharacter} from './casting-catalog.mjs';
+import {MODEL_PICKS,sceneSet,REVISION_BOUNDARY,MODEL_USE,RESPONSE_TIME} from './request-data.mjs';
+import {ROOM_STAGES,ROOM_COPY,CONFIRM_OF,PAY_TURN,modelCard,roomTab,lookOf,lookLine,ADDON_CATALOG,ADDON_OPEN} from './room-view.mjs';
 import {FINISHED_FILMS,filmNote,filmTitle} from './films-view.mjs';
 import {revealWords,riseAll,play,reduced} from './motion.mjs';
 import {arrow,slowData,pageLoaded} from './film-home.mjs';
@@ -16,7 +16,8 @@ const ASSET='./assets/request/';
 const pad=(value,size=2)=>String(value).padStart(size,'0');
 const secs=value=>t('{sec}초',{sec:Number(value).toFixed(value%1?2:0)});
 const cutName=(index,cut,react='',photo=false)=>{const vars={n:index+1,sec:cut.seconds.toFixed(1)};if(photo)return react==='ok'?t('{n}번째 장, 좋아요',vars):react==='fix'?t('{n}번째 장, 고칠 곳 있음',vars):t('{n}번째 장',vars);return react==='ok'?t('{n}번 컷, {sec}초, 좋아요',vars):react==='fix'?t('{n}번 컷, {sec}초, 고칠 곳 있음',vars):t('{n}번 컷, {sec}초',vars);};
-const modelScene=id=>`${ASSET}model-scene-${String(id).toLowerCase()}.webp`;
+// 오리지널 캐릭터(12-08)는 장면 사진이 없어 스튜디오 정본 그림을 쓴다(없는 model-scene-ip01.webp를 부르지 않는다).
+const modelScene=id=>isOriginalCharacter(id)?modelCard(id)?.image||'':`${ASSET}model-scene-${String(id).toLowerCase()}.webp`;
 // 고객 방의 장면 사진(11-13, 12-05 다시 잼): 화소비가 높은 큰 화면만 큰 판(폭 1600)을 받는다. sizes = 그려지는 폭 ÷ 1.47, 사진 비율은 0.805다.
 // 사진은 제 비율 그대로 선다. 넓은 창의 높이는 창 높이에서 머리와 제목(360px)을 뺀 만큼, 휴대폰은 창의 42%(많아도 310px)다.
 // 큰 판으로도 모자란 화면(5K 같은)과 다른 그림(받은 자료 · 소식 그림)은 data-cap이 칸을 실제 화소의 1.47배 안으로 줄인다(api.mjs capPixels).
@@ -126,6 +127,7 @@ export function briefView(p,{open=false,prep=''}={}){
     ${p.number?`<p class="sx-brief-no"><span class="sx-small">${esc(t('접수 번호'))}</span> <b class="sx-no">${esc(p.number)}</b> <button type="button" class="sx-quiet" data-room-do="copy-number" data-number="${esc(p.number)}">${esc(t('번호 복사'))}</button></p>`:''}
     <section class="sx-brief-doc">${paperRows(p)}</section>
     <section class="sx-brief-doc"><h3>${esc(t('받은 자료'))} <span class="sx-no">${p.files.length+(p.others?.length||0)}</span></h3>${paperFiles(p)}</section>
+    ${/* GA7(v3): 방향 제안 · 맞춤 인물처럼 다른 판이 방을 차지해도 의뢰서 서랍에서 진단서를 다시 연다(접힌 채). */p.audit&&p.state!=='write'?auditCard(p.audit):''}
     ${prep}
   </aside>`;
 }
@@ -169,7 +171,7 @@ const stageImg=src=>`<img class="sx-q-fill" src="${esc(src)}" data-cap alt="" de
 // 멈춘 복도(의뢰서 쓰기 차례 · 마지막 대체): 입장의 복도 그대로, 넘기지 않고 영상 없이. 꾸밈이라 누르거나 Tab에 걸리지 않는다(inert).
 const stoppedHall=()=>`<div class="sx-room-hall" inert>${hallView(hallItems(),{hold:false,key:'stopped'})}</div>`;
 // 모델 제안 차례의 복도: 지금 모델 벽과 같은 모든 모델, 제안 모델(또는 손님이 가운데로 데려온 모델)이 가운데. 누르면 가운데로 올 뿐 정해지지 않는다 — 정하는 것은 왼쪽 판 주 단추다.
-const modelHall=(m,ui)=>{const ids=CASTING_MODELS.map(item=>item.id),start=ids.includes(ui.pick)?ui.pick:m.id;return `${hallView(hallModels(ids),{start,key:`models:${m.key||m.id}`,hold:false,label:t('모델 고르기')})}<p class="sx-small sx-room-hint">${esc(t('사진을 누르면 그 모델이 가운데로 와요'))}</p>`;};
+const modelHall=(m,ui)=>{const ids=rosterWith(m.id,ui.pick).map(item=>item.id),start=ids.includes(ui.pick)?ui.pick:m.id;return `${hallView(hallModels(ids),{start,key:`models:${m.key||m.id}`,hold:false,label:t('모델 고르기')})}<p class="sx-small sx-room-hint">${esc(t('사진을 누르면 그 모델이 가운데로 와요'))}</p>`;};
 const draftCap=p=>`<p class="sx-small sx-room-cap">${esc(p.photo?t('첫 장 {round}판 · {count}장',{round:String(p.draft.round),count:p.draft.cuts.length}):t('{round}판 · {count}컷. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있어요.',{round:String(p.draft.round),count:p.draft.cuts.length}))}</p>`;
 function stageFall(p){
   const list=[],chosen=p.chosen?.id||'';
@@ -207,7 +209,8 @@ function roomStage(p,{main=false,ui={}}={}){
 // 조사 도우미(한국어 문장에만 — 다른 언어 사전은 그 자리표를 쓰지 않는다).
 const withRo=name=>{const last=String(name).trim().replace(/[^0-9A-Za-z가-힣]+$/,'').slice(-1),code=last.charCodeAt(0);const batchim=code>=0xAC00&&code<=0xD7A3?(code-0xAC00)%28:/[0-9]/.test(last)?('013678'.includes(last)?1:0):1;return batchim&&batchim!==8?'으로':'로';}; // i18n-skip
 // 값 · 받으실 날 · 수정(방향 화면과 고른 방향 칸이 같이 쓴다).
-const termsOf=d=>`<dl class="sx-dp-kv${d.queued?' is-queued':''}"><div><dt class="sx-small">${esc(t('값'))}</dt><dd class="sx-serif">${esc(d.price)}</dd></div><div><dt class="sx-small">${esc(t('받으실 날'))}</dt><dd class="sx-serif">${esc(d.due)}</dd></div><div><dt class="sx-small">${esc(t('수정'))}</dt><dd class="sx-serif">${esc(t('{count}회',{count:d.revisions},'revisions'))}</dd></div></dl>${d.seatNote?`<p class="sx-small sx-dp-seat">${esc(t('제작 자리가 차 있어 결제 안내는 자리가 나는 대로 드려요.'))}</p>`:''}`;
+// 크몽 결제를 확인한 의뢰(12-07): 값 칸 대신 「결제 · 크몽 결제 확인됨」 — 크몽에서 낸 값과 다른 금액이 보여 직거래로 오해하지 않게.
+const termsOf=d=>`<dl class="sx-dp-kv${d.queued?' is-queued':''}"><div><dt class="sx-small">${esc(d.kmong?t('결제'):t('값'))}</dt><dd class="sx-serif">${esc(d.kmong?t('크몽 결제 확인됨'):d.price)}</dd></div><div><dt class="sx-small">${esc(t('받으실 날'))}</dt><dd class="sx-serif">${esc(d.due)}</dd></div><div><dt class="sx-small">${esc(t('수정'))}</dt><dd class="sx-serif">${esc(t('{count}회',{count:d.revisions},'revisions'))}</dd></div></dl>${d.seatNote?`<p class="sx-small sx-dp-seat">${esc(t('제작 자리가 차 있어 결제 안내는 자리가 나는 대로 드려요.'))}</p>`:''}`;
 const PLAY_MARK='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 0.5 9.5 5 2 9.5z"/></svg>',STOP_MARK='<svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8"/></svg>';
 // 아이콘 줄의 그림(가는 선 하나씩 — 꾸밈. 이름은 그림 옆 글이 말한다).
 const DP_ICON={
@@ -299,7 +302,7 @@ function dpLookPicks(d,ui,key){
   return `<div class="sx-dp-picks" role="group" aria-label="${esc(key==='outfit'?t('옷'):t('머리'))}" data-model="${esc(id)}"><button type="button" class="sx-dp-keep${keep?' is-on':''}" aria-pressed="${keep?'true':'false'}" data-dp-look-pick="${key}" data-value=""><b>${esc(t('담당자에게 맡기기'))}</b><span class="sx-small">${esc(t('추천'))} · ${esc(t('방향에 맞춰 골라 드려요'))}</span></button>${items.map(cell).join('')}</div><p class="sx-small sx-dp-look-note">${esc(t('고른 옷 · 머리는 장면 이미지에서 이 사진 그대로 맞춰요.'))}</p>`;
 }
 // 포함 안내 여덟 칸(메일이 켜져 있으면 알림 칸 하나 더).
-const dpMore=(p,d)=>`<dl class="sx-dp-more sx-small"><div><dt>${esc(t('만드는 법'))}</dt><dd>${esc(t('사람과 목소리는 모두 AI로 만들어요. 제품 · 로고 · 글자는 보내 주신 파일을 그대로 얹어요. 지금 그림은 방향을 보여 드리는 첫 그림이에요'))}</dd></div>${d.gets?`<div><dt>${esc(t('받으시는 것'))}</dt><dd>${esc(t(d.gets))}</dd></div>`:''}<div><dt>${esc(t('쓸 수 있는 곳'))}</dt><dd>${esc(t('온라인 광고 · SNS · 자사몰 · 상세페이지(음악 · 목소리 포함). TV · 옥외 · 극장 · 인쇄는 따로 여쭤 주세요'))}</dd></div><div><dt>${esc(t('받으실 날'))}</dt><dd>${esc(t('결제한 날부터 세요. 주말과 공휴일을 포함한 날이고, 확인이 늦어지면 그만큼 함께 미뤄요'))}</dd></div><div><dt>${esc(t('수정'))}</dt><dd>${esc(d.photo?t('사진이 나온 뒤 {count}번. 글 콘티와 장면 이미지의 의견은 횟수에 세지 않아요',{count:d.revisions}):t('영상이 나온 뒤 {count}번. 글 콘티와 장면 이미지의 의견은 횟수에 세지 않아요',{count:d.revisions}))}</dd></div><div><dt>${esc(t('결제'))}</dt><dd>${esc(t('글 콘티를 보신 뒤, 장면 이미지 전에 해요. 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요. 글 콘티까지는 값을 받지 않아요'))}</dd></div><div><dt>${esc(t('취소 · 환불'))}</dt><dd>${esc(t('결제 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드려요. 제작을 시작한 뒤에는 맞춤 제작이라 수정 횟수 안에서 고쳐 드려요'))}</dd></div><div><dt>${esc(t('작품 소개'))}</dt><dd>${esc(t('완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요'))}</dd></div>${p.mail?`<div><dt>${esc(t('알림'))}</dt><dd>${esc(t('글 콘티가 오면 메일({mail})로도 알려 드려요',{mail:p.mail}))}</dd></div>`:''}</dl>`;
+const dpMore=(p,d)=>`<dl class="sx-dp-more sx-small"><div><dt>${esc(t('만드는 법'))}</dt><dd>${esc(t('사람과 목소리는 모두 AI로 만들어요. 제품 · 로고 · 글자는 보내 주신 파일을 그대로 얹어요. 지금 그림은 방향을 보여 드리는 첫 그림이에요'))}</dd></div>${d.gets?`<div><dt>${esc(t('받으시는 것'))}</dt><dd>${esc(t(d.gets))}</dd></div>`:''}<div><dt>${esc(t('쓸 수 있는 곳'))}</dt><dd>${esc(t('온라인 광고 · SNS · 자사몰 · 상세페이지(음악 · 목소리 포함). TV · 옥외 · 극장 · 인쇄는 따로 여쭤 주세요'))}</dd></div><div><dt>${esc(t('받으실 날'))}</dt><dd>${esc(d.kmong?t('주문 결제와 필수 자료 확인이 모두 끝난 날부터 세요. 주말과 공휴일을 포함한 날이고, 확인이 늦어지면 그만큼 함께 미뤄요'):t('결제한 날부터 세요. 주말과 공휴일을 포함한 날이고, 확인이 늦어지면 그만큼 함께 미뤄요'))}</dd></div><div><dt>${esc(t('수정'))}</dt><dd>${esc(d.photo?t('사진이 나온 뒤 {count}번. 글 콘티와 장면 이미지의 의견은 횟수에 세지 않아요',{count:d.revisions}):t('영상이 나온 뒤 {count}번. 글 콘티와 장면 이미지의 의견은 횟수에 세지 않아요',{count:d.revisions}))}</dd></div><div><dt>${esc(t('수정 경계'))}</dt><dd>${esc(t(REVISION_BOUNDARY))}</dd></div><div><dt>${esc(t('모델'))}</dt><dd>${esc(t(MODEL_USE))}</dd></div><div><dt>${esc(t('답변'))}</dt><dd>${esc(t(RESPONSE_TIME))}</dd></div><div><dt>${esc(t('결제'))}</dt><dd>${esc(d.kmong?t('크몽에서 결제를 마치셨어요. 이 방에서 따로 결제하실 일은 없어요'):t('글 콘티를 보신 뒤, 장면 이미지 전에 해요. 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요. 글 콘티까지는 값을 받지 않아요'))}</dd></div><div><dt>${esc(t('취소 · 환불'))}</dt><dd>${esc(t('결제 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드려요. 제작을 시작한 뒤에는 맞춤 제작이라 수정 횟수 안에서 고쳐 드려요'))}</dd></div><div><dt>${esc(t('작품 소개'))}</dt><dd>${esc(t('완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요'))}</dd></div>${p.mail?`<div><dt>${esc(t('알림'))}</dt><dd>${esc(t('글 콘티가 오면 메일({mail})로도 알려 드려요',{mail:p.mail}))}</dd></div>`:''}</dl>`;
 // 판 다섯(방향 · 옷 · 머리 · 한마디 · 자세히). 넓은 화면은 무대 오른쪽을 덮는 판(모달 아님), 휴대폰은 아래에서 올라오는 시트(mountDirection이 대화상자로 바꾼다).
 function dpSheets(p,d,ui){
   const box=(key,title,body)=>`<section class="sx-dp-panel is-${key}" id="dp-sheet-${key}" data-dp-sheet="${key}" aria-labelledby="dp-sheet-${key}-title"${ui.sheet===key?'':' hidden'}><header class="sx-dp-panel-head"><h2 class="sx-serif" id="dp-sheet-${key}-title" tabindex="-1">${esc(title)}</h2><button type="button" class="sx-quiet" data-dp-close>${esc(t('닫기'))}</button></header><div class="sx-dp-panel-body" data-dp-sheet-body>${body}</div></section>`;
@@ -330,7 +333,7 @@ export function directionView(p,{top='',ui={},journal='',bar=false}={}){
           ${d.lead?`<figure class="sx-room-say" data-room-in><blockquote class="sx-body">${esc(d.lead)}</blockquote><figcaption class="sx-small"><b>${esc(p.manager||t('담당자'))}</b></figcaption>${whoMark(p.manager)}</figure>`:''}
           ${dpOptions(d,ui)}
           ${dpFolds(d,ui)}
-          <div class="sx-dp-terms" data-room-in>${termsOf(d)}<p class="sx-small sx-dp-incl">${esc(t('어느 방향이든 값은 같고, 모델 · 목소리 · 음악 · 자막이 모두 들어 있어요. 결제는 글 콘티를 보신 뒤에 해요.'))} <button type="button" class="sx-link" data-dp-fold="more" aria-controls="dp-sheet-more" aria-expanded="${ui.sheet==='more'?'true':'false'}">${esc(t('자세히'))}</button></p></div>
+          <div class="sx-dp-terms" data-room-in>${termsOf(d)}<p class="sx-small sx-dp-incl">${esc(d.kmong?t('어느 방향이든 값은 같고, 모델 · 목소리 · 음악 · 자막이 모두 들어 있어요.')+' '+t('크몽에서 먼저 결제하신 주문이라 글 콘티를 확인하신 뒤 바로 장면 이미지를 만들어요.'):t('어느 방향이든 값은 같고, 모델 · 목소리 · 음악 · 자막이 모두 들어 있어요. 결제는 글 콘티를 보신 뒤에 해요.'))} <button type="button" class="sx-link" data-dp-fold="more" aria-controls="dp-sheet-more" aria-expanded="${ui.sheet==='more'?'true':'false'}">${esc(t('자세히'))}</button></p></div>
         </div>
         <div class="sx-room-side-foot"><form class="sx-room-go sx-dp-answer" id="dp-pick" data-form="direction-pick" data-room-in><input type="hidden" name="optionId" value="${esc(o.id)}"><input type="hidden" name="modelId" value="${esc(ui.modelId||'')}">${lookFields(d,ui)}<button type="submit" class="sx-go is-solid sx-dp-go" data-mutate><span data-dp-go>${esc(c.go)}</span><span class="sx-dp-go-name" data-dp-go-name${c.goName?'':' hidden'}>${esc(c.goName)}</span>${arrow}</button></form><button type="button" class="sx-quiet sx-dp-none" data-dp-do="neither">${esc(d.options.length>2?t('모두 아니에요'):t('둘 다 아니에요'))}</button></div>
         ${dpSheets(p,d,ui)}
@@ -539,7 +542,7 @@ function roomFolds(p){
   if(dir)out.push(chip({ico:dir.src&&safeUrl(dir.src,{media:true})?`<img src="${esc(safeUrl(dir.src,{media:true}))}" alt="" loading="lazy" decoding="async">`:FOLD_ICON.look,label:t('방향'),value:dir.name,attrs:toChosen,cls:' is-done'}));
   if(p.photo)out.push(round('images',t('첫 장'),t('만드는 중',null,'fold')));
   else out.push(round('script',t('글 콘티'),t('쓰는 중',null,'fold')),round('images',t('장면 이미지'),t('만드는 중',null,'fold')));
-  if(p.payStatus==='confirmed')out.push(chip({ico:FOLD_ICON.pay,label:t('결제'),value:t('확인됨',null,'fold'),cls:' is-done'}));
+  if(p.payStatus==='confirmed')out.push(chip({ico:FOLD_ICON.pay,label:t('결제'),value:p.kmong?t('크몽 결제 확인됨'):t('확인됨',null,'fold'),cls:' is-done'}));
   return `<div class="sx-folds" role="group" aria-label="${esc(t('지난 결정'))}" data-room-in>${out.join('')}</div>`;
 }
 // 모델 제안 차례의 주 단추: 가운데가 제안 모델이면 「이 모델로 할게요」(model-accept), 다른 모델이면 「{이름}으로 바꿀게요」(그 모델 값으로 answer_model).
@@ -548,7 +551,7 @@ function modelGo(m,ui={}){
   const pick=ui.pick&&ui.pick!==m.id?modelCard(ui.pick):null,name=pick?nameOf(pick.name):'';
   return `<div class="sx-room-go" data-room-in data-room-pick-go>${pick?`<button type="button" class="sx-go is-solid" data-room-model="${esc(pick.id)}"><span>${esc(t('{name}{ro} 바꿀게요',{name,ro:withRo(name)}))}</span>${arrow}</button>`:`<button type="button" class="sx-go is-solid" data-room-do="model-accept"><span>${esc(t('이 모델로 할게요'))}</span>${arrow}</button>`}</div>`;
 }
-export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail='',ui={}}={}){
+export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail='',ui={},share=null,addonOpen=''}={}){
   const room=copyOf(p),pc=p.persona?.card?personaCopy(p.persona):null,main=!!pc&&room.turn!=='you',copy=main?pc:room,confirm=main||p.photo?'':CONFIRM_OF[p.state];
   // 판 4: 인물 칸 바로 아래 「내 모델로 모아 두기」(앱이 회원 상태를 읽어 넘긴 p.keep이 있을 때만 — 없으면 판 4 전과 같다).
   const keep=p.persona&&p.keep?personaKeep(p.persona,p.keep):'';
@@ -562,6 +565,8 @@ export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail=
   const due=main?'':dueLine(p);
   // 지난 결정 줄: 칩이 펴는 고른 방향 카드는 늘 칩 줄 바로 뒤에 선다(칩 위에서 열리지 않게). 주 단추는 늘 보이는 판 아래 줄에 있다.
   const folds=main?'':roomFolds(p)+chosen;
+  const showShare=!main&&share&&['review','deliver','done'].includes(p.state);
+  const showAddons=!main&&p.canAddon&&(['deliver','done'].includes(p.state)||(p.addons||[]).length>0);
   return `<div class="sx-room" data-state="${esc(p.state)}" data-room-a${propose?` data-propose-key="${esc(p.proposal.key||p.proposal.id)}"`:''}>
     ${bar?exampleHead(p):''}
     <section class="sx-room-a" data-stage="${esc(stage.kind)}">
@@ -575,7 +580,9 @@ export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail=
       <div class="sx-room-side">
         <div class="sx-room-main">
           ${main?'':wordCard(p)}
-          ${p.state==='ask'?askList(p):''}${p.state==='pay'||p.pay?.phase==='open'?payCard(p):''}${p.state==='done'?doneCard(p):''}${propose?proposeCard(p.proposal,ui):''}${below}
+          ${p.state==='ask'?askList(p):''}${p.state==='pay'||p.pay?.phase==='open'?payCard(p):''}${p.state==='done'?doneCard(p):''}${propose?proposeCard(p.proposal,ui):''}${below}${!main&&p.audit&&p.state!=='write'?auditCard(p.audit):''}
+          ${showShare?shareCard(share,{review:p.state==='review'}):''}
+          ${showAddons?addonsCard(p,{openAddon:addonOpen}):''}
           ${after}
           ${main?personaCard(p.persona,{main:true})+keep+chosen:folds}
           ${entries}
@@ -623,7 +630,10 @@ function copyBase(p){
     if(phase==='seat')return {turn,title:p.photo?k('첫 장을 확인해 주셨어요'):k('글 콘티를 확인해 주셨어요'),text:k('지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요.')};
     if(p.photo)return {turn,title:k('첫 장을 확인해 주셨어요'),text:k('결제 안내를 곧 이 방에 적어 드려요. 결제가 확인되면 나머지 장을 만들어요.')};
   }
+  // 크몽 선결제(12-07): 크몽에서 먼저 결제하고 들어온 주문은 「결제를 확인했어요」를 다시 알리지 않고 바로 장면 이미지로 간다(서버 짝 pulse-room-facts.mjs copyOf).
+  if(p.state==='prepare-images'&&p.pay?.status==='confirmed'&&p.prepaid)return {turn:'us',title:k('글 콘티를 확인해 주셨어요'),text:k('크몽에서 먼저 결제하신 주문이라 바로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.')};
   if(p.state==='prepare-images'&&p.pay?.status==='confirmed')return {turn:'us',title:k('결제를 확인했어요'),text:k('확인하신 글 콘티대로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.')};
+  if(p.state==='prepare'&&p.direction?.chosen&&p.payStatus==='confirmed')return {turn:'us',title:k('이 방향으로 정했어요'),text:k('광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 결제는 이미 확인했으니 보시고 맞으면 바로 장면 이미지를 만들어요.')};
   if(p.state==='prepare'&&p.direction?.chosen)return {turn:'us',title:k('이 방향으로 정했어요'),text:k('광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 보시고 마음에 드시면 그때 결제를 안내해 드려요.')};
   if(p.state==='redirect'&&p.direction?.last)return {turn:'us',title:k('담당자가 직접 연락드려요'),text:k('주신 말씀을 들고 담당자가 연락드려 함께 정해요. 정해지면 글 콘티를 보내 드려요.')};
   // 사진 상품의 모델 제안: 장면이 아니라 첫 장을 만들기 전이다.
@@ -637,6 +647,7 @@ function copyBase(p){
   if(p.state==='review'&&p.photo)return {...ROOM_COPY.review,title:k('사진이 도착했어요'),text:k('사진을 보고 고칠 곳에 의견을 남겨 주세요.'),action:{label:k('사진 보기'),go:'review'}};
   if(p.state==='prepare'&&p.photo)return {turn:'us',title:k('첫 장을 만들고 있어요'),text:k('보내 주신 사진과 의뢰서대로 첫 장을 먼저 보내 드려요. 방향이 맞으면 나머지 장을 만들어요.')};
   if(p.state==='make'&&p.photo)return {turn:'us',title:k('확인하신 첫 장대로 만들고 있어요'),text:k('나머지 장을 같은 결로 만들고 있어요. 다음에 받으실 것은 완성 사진이에요.')};
+  if(p.state==='check'&&p.prepaid&&!p.photo)return {...ROOM_COPY.check,text:k('크몽 결제를 확인했어요. 보내 주신 의뢰서를 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 방향 두 안을 보내 드려요.')};
   if(p.state==='check'&&p.photo)return {...ROOM_COPY.check,text:k('보내 주신 의뢰서를 확인하고 있어요. 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 첫 장을 먼저 보내 드려요.')};
   if(p.state==='direction'&&p.options>2)return {...ROOM_COPY.direction,title:k('세 방향 중 하나를 골라 주세요')};
   return ROOM_COPY[p.state]||ROOM_COPY.check;
@@ -653,7 +664,7 @@ function payCard(p){
   return `<section class="sx-pay" data-room-in aria-label="${esc(t('결제 안내'))}">
     ${terms.length?`<dl class="sx-pay-terms">${terms.map(([key,value])=>`<div><dt class="sx-small">${esc(key)}</dt><dd class="sx-serif">${esc(value)}</dd></div>`).join('')}</dl>`:''}
     <p class="sx-small sx-pay-fee">${esc(pay.days?t('기간은 결제한 날부터 세요. 부가세는 따로 받지 않아요.'):t('부가세는 따로 받지 않아요.'))}</p>
-    ${open?`<div class="sx-pay-guide" data-pay-guide><p class="sx-small">${esc(t('담당자의 결제 안내'))}</p><p class="sx-body sx-pay-guide-text">${esc(pay.guide)}</p></div>`:''}
+    ${open?`<div class="sx-pay-guide-wrap"><div class="sx-pay-guide" data-pay-guide><p class="sx-small">${esc(t('담당자의 결제 안내'))}</p><p class="sx-body sx-pay-guide-text">${esc(pay.guide)}</p></div><button type="button" class="sx-quiet sx-pay-copy" data-room-do="copy-guide" data-guide="${esc(pay.guide)}">${esc(t('계좌 안내 복사'))}</button></div>`:''}
     ${pay.seat&&pay.status!=='requested'&&pay.status!=='confirmed'?`<p class="sx-small sx-pay-seat" data-seat>${esc(pay.seat.noticeDay?t('지금은 제작 자리가 차 있어요. 결제 안내는 {date}쯤 드려요.',{date:pay.seat.noticeDay}):t('지금은 제작 자리가 차 있어요. 결제 안내는 자리가 나는 대로 드려요.'))}</p>`:''}
     <ol class="sx-pay-steps sx-body">
       <li class="${requested?'is-done':''}"><span>${esc(step1)}</span></li>
@@ -666,8 +677,116 @@ function payCard(p){
 }
 // 끝맺음(판 4 B4): 수령 확인 뒤. 받은 파일 확인 · 같은 모델로 다음 편, 방이 닫히기 전에 파일을 따로 두라는 말(12-03 크몽 구매확정 · 후기 줄을 뺐다).
 // 진행 중인 인플루언서 광고 의뢰가 있으면(peopleOpen) 서버가 보관을 막으므로 방이 광고가 끝날 때까지 열려 있다고 쓴다(조각 ②).
+// 12-07 Track 1: 크몽 주문은 맨 앞에 크몽 구매확정 안내(후기는 바라는 말만 — 대가를 내걸지 않는다), 매체별 올리기 세 줄, 다음 주문(같은 자료로 이어 만들기 — 크몽 주문은 크몽 안전결제로),
+// 그다음에 고르면 여는 무료 1분 실습(홍보 문구 쓰기) 한 줄. 실습 링크는 값 · 결제가 없는 무료 도구라 크몽 직거래로 보이지 않는다(외부 유료 결제 · 가격표 링크는 두지 않는다).
+export const DONE_PRACTICE_URL='https://synk.im/shift/ai-one-task/?role=shop&task=adCopy';
+// 매체별 올리기 안내(GA5): 실제로 받은 최종 파일(이름에 적힌 비율 · 클린본)과 패키지에 맞는 줄만 낸다. 15초 패키지는 세로 9:16이 기준이다.
+// 비율을 알 수 없으면 받은 파일의 비율에 맞춰 올리라는 한 문장으로 쓴다(받지 않은 세로 · 가로 · 클린본을 지칭하지 않는다).
+export function doneGuideLines(p){
+  const labels=(Array.isArray(p?.finals)?p.finals:[]).map(label=>String(label||''));
+  /* 세로를 먼저 가른다(GB5): 「유튜브 쇼츠 9:16」은 세로이고, 가로는 세로가 아닌 파일에서만 「16:9 · 가로」로 읽는다(「유튜브」만으로는 가로라 하지 않는다). */ /* GA8(v3): 숫자 경계를 보고 x · × 꼴도 읽는다 — 「최종본 16x9」는 가로, 「19:16」 같은 다른 숫자는 세로로 읽지 않는다. */ const isVertical=label=>/(?:^|[^\d])9\s*[:x×]\s*16(?!\d)|세로|릴스|쇼츠|shorts|reels|vertical/i.test(label); /* GA17(v4-r2): 「Cleanser」처럼 clean 뒤에 글자가 붙은 이름은 클린본이 아니다. */ const isHorizontal=label=>!isVertical(label)&&/(?:^|[^\d])16\s*[:x×]\s*9(?!\d)|가로|horizontal|landscape/i.test(label); const vertical=labels.some(isVertical),horizontal=labels.some(isHorizontal),/* CB1(v4): 「클린뷰티」 · 「Cleanser」 같은 제품 이름은 클린본이 아니다. */clean=labels.some(label=>/(?:^|[\s_(\[-])(?:클린본|클린\s*버전|무자막|자막\s*없)|(?:[_(\[-]\s*clean(?=$|[\s_)\].-])|clean\s*(?:ver(?:sion)?|cut|본)|(?:^|[\s_(\[-])clean(?=\.[a-z0-9]{2,5}$|$))/i.test(label));
+  const lines=[];
+  /* GA17(v4-r2): 비율을 모르는 파일 이름에는 9:16을 미루어 말하지 않는다 — 파일 이름이 아직 없는 15초 안내만 세로로 본다. */ if(vertical||p?.pkg==='s15'&&!labels.length)lines.push(t('릴스 · 쇼츠: 9:16 세로 파일을 그대로 올려 주세요'));
+  if(horizontal)lines.push(t('유튜브: 16:9 가로 파일을 올리고, 첫 3초 장면을 썸네일로 써 보세요'));
+  if(clean)lines.push(t('상세페이지: 자막 없는 클린본을 넣고, 꼭 남길 문구는 페이지 글로 적어 주세요'));
+  return lines;
+}
+function doneGuide(p){
+  const lines=doneGuideLines(p);
+  if(!lines.length)return `<div class="sx-done-guide" data-done-guide><p class="sx-small">${esc(t('받으신 파일의 화면 비율에 맞춰 릴스 · 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요. 자막이 없는 클린본이 함께 있다면 상세페이지나 편집 소스로 활용하실 수 있어요.'))}</p></div>`;
+  return `<div class="sx-done-guide" data-done-guide><p class="sx-small">${esc(t('올리실 곳마다 이렇게 쓰시면 좋아요'))}</p><ul class="sx-small">${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul></div>`;
+}
 function doneCard(p){
-  return `<section class="sx-done" data-room-in><ol class="sx-pay-steps sx-body"><li><span>${esc(t('받은 파일이 잘 열리는지 확인해 주세요. 문제가 있으면 바로 알려 주세요'))}</span></li><li><span>${esc(p?.photo?t('같은 모델로 다음 사진을 이어 만들 수 있어요. 담당자에게 알려 주세요'):t('같은 모델 · 같은 자막 규격으로 다음 편을 이어 만들 수 있어요. 담당자에게 알려 주세요'))}</span></li></ol>${p?.people?`<p class="sx-done-next"><button type="button" class="sx-quiet" data-room-go="people">${esc(t('이 영상을 다른 채널에도 실어 보기'))}</button></p>`:''}<p class="sx-done-next"><button type="button" class="sx-quiet" data-room-do="journal" data-journal-say="${esc(p?.photo?t('다음 사진을 이어 만들고 싶어요.'):t('다음 편을 이어 만들고 싶어요.'))}">${esc(p?.photo?t('다음 사진 묻기'):t('다음 편 묻기'))}</button></p><p class="sx-small">${esc(p?.peopleOpen?t('광고가 끝날 때까지 이 방은 열려 있어요. 받은 파일은 따로 보관해 주세요.'):t('프로젝트를 마치면 이 방이 닫혀요. 받은 파일은 따로 보관해 주세요.'))}</p></section>`;
+  const kmong=!!p?.kmong,photo=!!p?.photo;
+  const lead=kmong?`<p class="sx-body sx-done-kmong" data-done-kmong>${esc(t('크몽에서 작업물 확인 후 구매확정을 눌러 주세요. 사용해 보신 솔직한 후기는 다음 개선에 큰 도움이 돼요.'))}</p>`:'';
+  const guide=photo?'':doneGuide(p);
+  const next=photo?'':`<p class="sx-small sx-done-reorder" data-done-reorder>${esc(kmong?t('다음 편은 크몽에서 안전결제로 다시 주문해 주시면 같은 자료로 바로 시작해요.'):t('다음 편이 필요하시면 아래 「다음 편 묻기」로 담당자에게 알려 주세요.'))}</p>`;
+  // 작품 소개 공개 동의(12-07): 수령 확인과 따로 고른다. 고르지 않았으면 두 단추, 골랐으면 지금 고름과 바꾸기.
+  const portfolio=p?.portfolio===null||p?.portfolio===undefined?'':p.portfolio?`<p class="sx-small sx-done-portfolio" data-done-portfolio>${esc(p.portfolio==='allow'?t('작품 소개: 공개하신 뒤에 소개해도 좋다고 하셨어요'):t('작품 소개: 소개하지 않을게요'))} <button type="button" class="sx-link" data-action="portfolio-consent" data-value="${p.portfolio==='allow'?'decline':'allow'}">${esc(p.portfolio==='allow'?t('소개하지 말아 주세요'):t('공개하신 뒤에 소개해도 좋아요'))}</button></p>`:`<div class="sx-done-portfolio" data-done-portfolio><p class="sx-small">${esc(t('완성한 광고를 SYNK PULSE 작품으로 소개해도 될까요? (선택)'))}</p><p class="sx-done-next"><button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="allow">${esc(t('공개하신 뒤에 소개해도 좋아요'))}</button> <button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="decline">${esc(t('소개하지 말아 주세요'))}</button></p></div>`;
+  const practice=photo?'':`<p class="sx-small sx-done-practice" data-done-practice>${esc(t('받은 영상으로 인스타 · 상세페이지 홍보 문구를 직접 써 보고 싶다면'))} <a class="sx-link" href="${DONE_PRACTICE_URL}" target="_blank" rel="noopener noreferrer">${esc(t('무료 1분 실습 열기'))}</a></p>`;
+  return `<section class="sx-done" data-room-in>${lead}<ol class="sx-pay-steps sx-body"><li><span>${esc(t('받은 파일이 잘 열리는지 확인해 주세요. 문제가 있으면 바로 알려 주세요'))}</span></li><li><span>${esc(photo?t('같은 모델로 다음 사진을 이어 만들 수 있어요. 담당자에게 알려 주세요'):t('이미 만들어 둔 모델과 제품 자료 그대로, 첫 3초 도입부 교체나 단골 구매 질문에 답하는 후속편을 이어 만들 수 있어요.'))}</span></li></ol>${next}${guide}${practice}${portfolio}${p?.people?`<p class="sx-done-next"><button type="button" class="sx-quiet" data-room-go="people">${esc(t('이 영상을 다른 채널에도 실어 보기'))}</button></p>`:''}<p class="sx-done-next"><button type="button" class="sx-quiet" data-room-do="journal" data-journal-say="${esc(p?.photo?t('다음 사진을 이어 만들고 싶어요.'):t('다음 편을 이어 만들고 싶어요.'))}">${esc(p?.photo?t('다음 사진 묻기'):t('다음 편 묻기'))}</button></p><p class="sx-small">${esc(p?.peopleOpen?t('광고가 끝날 때까지 이 방은 열려 있어요. 받은 파일은 따로 보관해 주세요.'):t('프로젝트를 마치면 이 방이 닫혀요. 받은 파일은 따로 보관해 주세요.'))}</p></section>`;
+}
+// 내 제품 광고 진단서 1장(12-07 Track 1): 접수 직후 서버가 만든 1차판, 담당자가 올린 정밀판. 접어 둔 채 요약 한 줄만 보이고 펼치면 세 칸.
+// 강점 · 주의 표현 · 첫 3초 글은 서버가 만든 글(저장값)이라 그대로 보이고, 칸 이름 · 면책 고지만 번역한다.
+const HOOK_LABEL={empathy:()=>t('공감형'),visual:()=>t('시각 임팩트형'),twist:()=>t('호기심 반전형')};
+function auditCard(a){
+  const summary=a.risks.length?t('살릴 강점 {strong}가지 · 조심할 표현 {risk}가지 · 첫 3초 {hook}가지',{strong:a.strengths.length,risk:a.risks.length,hook:a.hooks.length}):t('살릴 강점 {strong}가지 · 첫 3초 {hook}가지',{strong:a.strengths.length,hook:a.hooks.length});
+  return `<details class="sx-audit" data-room-in data-audit><summary><span class="sx-small">${esc(a.ai?(a.manual?t('내 제품 광고 진단서 · 담당자 확인판'):t('내 제품 광고 진단서 · 1차 분석판')):t('내 제품 광고 진단서'))}</span><b class="sx-body">${esc(summary)}</b></summary>
+    ${a.strengths.length?`<h3 class="sx-small">${esc(t('살릴 강점'))}</h3><ol class="sx-body">${a.strengths.map(item=>`<li>${esc(item)}</li>`).join('')}</ol>`:''}
+    ${a.risks.length?`<h3 class="sx-small">${esc(t('조심할 표현'))}</h3><ul class="sx-small sx-audit-risks">${a.risks.map(item=>`<li><b>${esc(item.word)}</b>${item.why?` ${esc(item.why)}`:''}${item.suggest?` <span>${esc(item.suggest)}</span>`:''}</li>`).join('')}</ul>`:''}
+    ${a.hooks.length?`<h3 class="sx-small">${esc(t('첫 3초 도입부'))}</h3><ul class="sx-body sx-audit-hooks">${a.hooks.map(item=>`<li><span class="sx-small">${esc((HOOK_LABEL[item.type]||HOOK_LABEL.empathy)())}</span> ${esc(item.line)}</li>`).join('')}</ul>`:''}
+    ${a.note?`<p class="sx-small">${esc(t('페이지 자동 읽기가 제한되어 입력하신 설명 기준으로 진단했어요.'))}</p>`:''}
+    <p class="sx-small sx-audit-note">${esc(t('이 진단서는 광고 기획을 돕기 위한 사전 참고용이며 법률 자문이 아닙니다.'))}</p></details>`;
+}
+// 팀원 · 대표님 읽기 전용 공유 카드(2026-12-07): 승인 · 수정 권한 없이 완성본과 판매 성과만 보여 준다.
+export function shareCard(share,{review=false}={}){
+  if(!share||typeof share!=='object')return '';
+  const url=typeof share.url==='string'?share.url:'';
+  const active=!!share.active||!!url;
+  const desc=review?t('수정이나 승인 권한 없이 지금 시안과 발행된 성과 요약만 보여 주는 읽기 전용 링크예요.'):t('수정이나 승인 권한 없이 완성본과 발행된 판매 결과만 보여 주는 읽기 전용 링크예요.');
+  return `<section class="sx-share-card" data-share-card data-room-in aria-label="${esc(t('팀원 · 대표님께 공유'))}">
+    <div class="sx-share-card-head">
+      <div><h2>${esc(t('팀원 · 대표님께 공유'))}</h2><p class="sx-small">${esc(desc)}</p></div>
+      ${url?`<button type="button" class="sx-quiet" data-room-do="customer-share-revoke" data-mutate>${esc(t('공유 닫기'))}</button>`:''}
+    </div>
+    ${url
+      ?`<div class="sx-share-card-row"><input class="sx-share-url" type="text" readonly value="${esc(url)}" aria-label="${esc(t('공유 링크'))}"><button type="button" class="sx-go is-solid sx-share-btn" data-room-do="customer-share-copy" data-url="${esc(url)}"><span>${esc(t('링크 복사'))}</span></button></div>`
+      :share.loading
+      ?`<p class="sx-small" role="status">${esc(t('공유 링크 상태를 확인하고 있어요.'))}</p>`
+      :share.error
+      ?`<p class="sx-small" role="alert">${esc(t('공유 링크 상태를 확인하지 못했어요. 새 링크를 만들면 기존 링크가 닫힐 수 있어요.'))}</p><div class="sx-share-card-acts"><button type="button" class="sx-go sx-share-btn" data-room-do="customer-share-retry"><span>${esc(t('다시 확인'))}</span></button><button type="button" class="sx-quiet" data-room-do="customer-share-issue" data-mutate>${esc(t('새 공유 링크 만들기'))}</button></div>`
+      :active
+      ?`<p class="sx-small sx-share-live">${esc(t('공유 링크가 열려 있어요. 새 링크를 만들면 이전 링크는 바로 닫혀요.'))}</p><div class="sx-share-card-acts"><button type="button" class="sx-go sx-share-btn" data-room-do="customer-share-issue" data-mutate><span>${esc(t('새 공유 링크 만들기'))}</span></button><button type="button" class="sx-quiet" data-room-do="customer-share-revoke" data-mutate>${esc(t('공유 닫기'))}</button></div>`
+      :`<div class="sx-share-card-acts"><button type="button" class="sx-go sx-share-btn" data-room-do="customer-share-issue" data-mutate><span>${esc(t('공유 링크 만들기'))}</span></button></div>`}
+  </section>`;
+}
+// 납품 후 마케팅 추가 서비스 허브(2026-12-07): 기존 영상 납품 방 안에서 판매 추적 · 전환 보강 · 채널 확산 · 월간 관리를 자연스럽게 이어 간다.
+const ADDON_STATUS={sent:k('요청함'),reviewing:k('검토 중'),quoted:k('안내 도착'),active:k('진행 중'),done:k('완료'),closed:k('닫힘')};
+const addonAmount=n=>n===0?t('무료 포함'):locale()==='en'?`KRW ${n.toLocaleString('en-US')}`:`${n.toLocaleString('ko-KR')}원`; // i18n-skip
+const ADDON_CANCELABLE=['sent','reviewing','quoted'];
+export function addonsCard(p,{openAddon='',compact=false}={}){
+  if(!p?.canAddon)return '';
+  const list=Array.isArray(p.addons)?p.addons:[];
+  const latestOf=id=>{
+    const hits=list.filter(r=>r.addonId===id);
+    if(!hits.length)return null;
+    const open=hits.filter(r=>ADDON_OPEN.includes(r.status)).at(-1);
+    if(open)return open;
+    // 진행 중 요청이 없으면 가장 최근에 갱신/요청된 완료·닫힘 건을 보여 준다(안내 메모 · 금액 유지).
+    return hits.slice().sort((a,b)=>String(a.updatedAt||a.at||'').localeCompare(String(b.updatedAt||b.at||''))).at(-1)||null;
+  };
+  const storeDefault=typeof p.storeUrl==='string'&&/^https:\/\//i.test(p.storeUrl.trim())?p.storeUrl.trim():'';
+  const cards=ADDON_CATALOG.map(item=>{
+    const req=latestOf(item.id),isOpen=req&&ADDON_OPEN.includes(req.status),isDone=req&&req.status==='done',isClosed=req&&req.status==='closed';
+    const expanded=!isOpen&&openAddon===item.id;
+    const statusText=req&&ADDON_STATUS[req.status]?t(ADDON_STATUS[req.status]):'';
+    const canCancel=isOpen&&ADDON_CANCELABLE.includes(req.status);
+    const actBtns=[
+      canCancel?`<button type="button" class="sx-quiet" data-room-do="addon-cancel" data-id="${esc(req.id)}" data-name="${esc(t(item.name))}" data-mutate>${esc(t('요청 취소'))}</button>`:'',
+      !isOpen&&!expanded?`<button type="button" class="sx-go is-solid sx-addon-go" data-room-do="addon-open" data-addon="${esc(item.id)}" aria-expanded="false"><span>${esc(isDone||isClosed?t('다시 요청하기'):t('요청하기'))}</span></button>`:'',
+    ].filter(Boolean).join('');
+    const metaLines=req?[
+      Number.isSafeInteger(req.amount)?`<p class="sx-small"><b>${esc(t('안내 금액'))}</b> ${esc(addonAmount(req.amount))}</p>`:'',
+      req.staffNote?`<p class="sx-small sx-addon-staff">${esc(req.staffNote)}</p>`:'',
+      req.note?`<p class="sx-small">${esc(t('남기신 말: {note}',{note:req.note}))}</p>`:'',
+    ].filter(Boolean).join(''):'';
+    return `<article class="sx-addon-card${isOpen?' is-open':isDone?' is-done':isClosed?' is-closed':''}" data-addon-card="${esc(item.id)}">
+      <div class="sx-addon-top"><span class="sx-addon-badge">${esc(t(item.badge))}</span>${statusText?`<span class="sx-addon-status is-${esc(req.status)}">${esc(statusText)}</span>`:`<span class="sx-addon-price">${esc(t(item.priceHint))}</span>`}</div>
+      <h3 class="sx-addon-name">${esc(t(item.name))}</h3>
+      <p class="sx-small sx-addon-sum">${esc(t(item.summary))}</p>
+      ${metaLines?`<div class="sx-addon-meta">${metaLines}</div>`:''}
+      ${actBtns?`<div class="sx-addon-act">${actBtns}</div>`:''}
+      ${expanded?`<form class="sx-addon-form" data-form="addon-request" data-id="${esc(item.id)}" data-addon="${esc(item.id)}">
+        ${item.needsStore?`<label class="sx-field"><span class="sx-small">${esc(t('가게 주소 · 선택'))}</span><input type="url" name="storeUrl" maxlength="1000" value="${esc(storeDefault)}" placeholder="https://"></label>`:''}
+        <label class="sx-field"><span class="sx-small">${esc(t('원하시는 점 · 선택'))}</span><textarea name="note" rows="2" maxlength="500" placeholder="${esc(t('예) 이번 주 안에 적용해 보고 싶어요'))}"></textarea></label>
+        <div class="sx-addon-form-act"><button type="submit" class="sx-go is-solid" data-mutate><span>${esc(t('요청 보내기'))}</span></button><button type="button" class="sx-quiet" data-room-do="addon-close" data-addon="${esc(item.id)}">${esc(t('닫기'))}</button></div>
+      </form>`:''}
+    </article>`;
+  }).join('');
+  return `<section class="sx-addons${compact?' is-compact':''}" data-addons data-room-in aria-labelledby="room-addons-h">
+    <div class="sx-addons-head"><h2 id="room-addons-h">${esc(t('이 광고로 손님 더 부르기'))}</h2><p class="sx-small">${esc(t('납품 뒤에도 판매 추적부터 전환 보강, 채널 확산까지 한 방에서 이어서 맡기실 수 있어요.'))}</p></div>
+    <div class="sx-addon-grid">${cards}</div>
+  </section>`;
 }
 // 고른 방향: 이름 · 한 문장 · 값 · 받으실 날 · 수정 · 다음 길. 판이 오기 전까지 다시 고를 수 있다.
 // road: 「방향 → 글 콘티 → 장면 이미지 → 영상」 줄은 글 콘티를 기다리는 차례에만 맞는다 — 뒤 차례에 칩으로 펼친 카드에는 그리지 않는다.
@@ -708,7 +827,10 @@ function mountStage(host){
   sweepHalls();
   const halls=()=>{
     stage.querySelectorAll('.sx-room-hall [data-hall]').forEach(box=>mountHall(box,{items:hallItems(),auto:false,still:()=>true,quiet:()=>true}));
-    stage.querySelectorAll('[data-hall-key^="models:"]').forEach(box=>mountHall(box,{items:hallModels(CASTING_MODELS.map(item=>item.id)),auto:false,center:true,still:stageStill}));
+    stage.querySelectorAll('[data-hall-key^="models:"]').forEach(box=>{
+      const ids=[...new Set([...box.querySelectorAll('[data-hall-id]')].map(el=>el.dataset.hallId).filter(Boolean))];
+      mountHall(box,{items:hallModels(ids.length?ids:rosterWith().map(item=>item.id)),auto:false,center:true,still:stageStill});
+    });
     stage.querySelectorAll('[data-hall-one]').forEach(box=>mountOne(box,{still:stageStill}));
   };
   const next=()=>{
@@ -770,8 +892,9 @@ export function mountRoom(root,{animate=true,onGo,onEdit,onContact,onModel,onFil
     if(what==='keep'){if(!button.disabled)onKeep?.();return;}
     if(what==='my-models'){onMyModels?.();return;}
     if(what==='edit')onEdit?.();
-    // 결제 안내 카드의 접수 번호 복사(판 4) — 크몽 「문의하기」에 붙여 넣는다.
+    // 결제 안내 카드의 접수 번호 복사(판 4) · 계좌 안내 복사(2026-12-07).
     if(what==='copy-number'){const number=button.dataset.number||'';const done=()=>{button.textContent=t('복사했어요');};navigator.clipboard?.writeText(number).then(done,()=>{});return;}
+    if(what==='copy-guide'){const guide=button.dataset.guide||'';const done=()=>{button.textContent=t('복사했어요');};navigator.clipboard?.writeText(guide).then(done,()=>{});return;}
     if(what==='contact')onContact?.();
     // 준비 칸(바뀐 내용 · 준비 자료 · 납품 규격): 같은 화면에 있으면 그리로, 아니면(영상 화면) 부른 쪽이 방으로 옮겨 보인다.
     if(what==='paper'){const box=host.querySelector(`[data-paper-for="${CSS.escape(button.dataset.paper||'')}"]`);if(box){box.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});}else onPaper?.(button.dataset.paper||'');}

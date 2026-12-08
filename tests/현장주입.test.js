@@ -13,7 +13,8 @@ const { 뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, 수확, 명�
 const 뿌리 = path.join(__dirname, '..');
 const 도구 = path.join(뿌리, 'tools', '현장주입.js');
 const 파이썬도우미 = path.join(뿌리, 'tools', 'lib', '현장주입.py');
-const 파이썬 = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' }).status === 0;
+// Windows는 python, 리눅스 일꾼은 python3만 있을 수 있다 — 3판이 도는 첫 이름을 쓴다
+const 파이썬 = ['python', 'python3'].find((p) => spawnSync(p, ['-I', '-X', 'utf8', '-c', 'import sys; assert sys.version_info[0] == 3'], { encoding: 'utf8' }).status === 0) || null;
 
 test('실제 docs/현장카드/*.json 다섯 원장이 스키마, 활성 스택, 유통기한(2026-12-02 기준)을 통과한다', () => {
   const r = 점검({ 뿌리, 기준일: '2026-12-02', 노트확인: false });
@@ -24,6 +25,31 @@ test('실제 docs/현장카드/*.json 다섯 원장이 스키마, 활성 스택,
   assert.deepEqual(r.오류, [], `스키마 오류: ${r.오류.join(' / ')}`);
   assert.deepEqual(r.스택충돌, [], `스택 충돌: ${JSON.stringify(r.스택충돌)}`);
   assert.deepEqual(r.만료, [], `기준일 만료: ${JSON.stringify(r.만료)}`);
+});
+
+test('AE 마감 · 직시청 계측 새 카드(VID-AE-01 · VID-AE-02 · VID-REV-06)는 12-02와 12-07 기준 모두 오류 · 스택충돌 · 만료가 없고 문맥대로 뽑힌다', () => {
+  const 새카드 = ['VID-AE-01', 'VID-AE-02', 'VID-REV-06'];
+  const 원장 = JSON.parse(fs.readFileSync(path.join(뿌리, 'docs', '현장카드', '영상.json'), 'utf8'));
+  for (const id of 새카드) assert.ok(원장.카드.some((c) => c.id === id && c.상태 === '활성'), `${id} 활성 카드 없음`);
+  for (const 기준일 of ['2026-12-02', '2026-12-07']) {
+    const r = 점검({ 뿌리, 기준일, 노트확인: false });
+    const 걸림 = (목록) => 목록.filter((x) => 새카드.some((id) => JSON.stringify(x).includes(id)));
+    assert.deepEqual(r.오류, [], `${기준일} 스키마 오류: ${r.오류.join(' / ')}`);
+    assert.deepEqual(r.스택충돌, [], `${기준일} 스택 충돌: ${JSON.stringify(r.스택충돌)}`);
+    assert.deepEqual(r.만료, [], `${기준일} 만료: ${JSON.stringify(r.만료)}`);
+    assert.deepEqual([...걸림(r.오류), ...걸림(r.스택충돌), ...걸림(r.만료)], []);
+  }
+
+  const 에펙 = 뽑기({ 뿌리, 명령: 'node tools/vfx/에펙_조립.mjs --계획 a.json --밖 out --모드 ai직결', 기준일: '2026-12-07' });
+  assert.ok(에펙.some((c) => c.id === 'VID-AE-01'), JSON.stringify(에펙.map((c) => c.id)));
+  assert.ok(에펙.some((c) => c.id === 'VID-AE-02'), JSON.stringify(에펙.map((c) => c.id)));
+  assert.ok(에펙.length <= 5);
+  assert.ok(줄글(에펙).length <= 1650);
+
+  const 직시청 = 뽑기({ 뿌리, 명령: 'node tools/영상직시청관문.mjs final.mp4', 기준일: '2026-12-07' });
+  assert.ok(직시청.some((c) => c.id === 'VID-REV-06'), JSON.stringify(직시청.map((c) => c.id)));
+  assert.ok(직시청.length <= 5);
+  assert.ok(줄글(직시청).length <= 1650);
 });
 
 test('영상·브라우저·배포·운영 문맥마다 딱 필요한 5장(1,500자 안쪽)만 뽑고, 무관한 작업은 빈 목록을 낸다', () => {
@@ -179,7 +205,7 @@ test('Python 헬퍼(tools/lib/현장주입.py)도 -I 격리 모드에서 같은 
     'ids = [c["id"] for c in mod.뽑기(단계=["마감검수"], 도구=["영상관문판.py"], 기준일="2026-12-01")]',
     'print(json.dumps(ids, ensure_ascii=False))',
   ].join('\n');
-  const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', 스크립트], { encoding: 'utf8' });
+  const r = spawnSync(파이썬, ['-I', '-X', 'utf8', '-c', 스크립트], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const ids = JSON.parse(r.stdout);
   assert.ok(ids.includes('VID-REV-01'));

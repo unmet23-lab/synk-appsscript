@@ -41,15 +41,16 @@ test('F3: the staff list names the payment wait by its state',()=>{
 test('F4: picking “recommend” or “no model” swaps the big portrait for the business picture, on first paint and on change',()=>{
   const flow=read('request-flow.mjs');
   assert.match(flow,/const choiceShot=a=>a\.modelChoice==='custom'&&personaPhoto\(a\)\?\.src\|\|a\.modelChoice==='persona'&&a\.personaPick\?\.image\|\|kindOf\(a\)\?\.shot\|\|FIRST_SHOT\.shot;/,'추천 · 사람 없이는 업종 그림 그대로(맞춤 인물은 판 3에서 인물 칸 사진, 내 모델은 판 4에서 그 인물 그림이 먼저)');
-  assert.match(flow,/\$\{portraitImg\(choiceText\(a\)\?choiceShot\(a\):bigScene\(lead\)\)\}/,'첫 그림도 같은 판단(장면 사진의 큰 판 srcset은 portraitImg가 붙인다 — pulse-model-scene-large 시험)');
-  assert.match(flow,/if\(lead\)lead\.textContent=text\.caption;crossfade\(\$\('\[data-portrait\]'\),choiceShot\(a\),sceneSet\(choiceShot\(a\)\)\);\}/);
+  assert.match(flow,/const tabChoice=\(a,tab\)=>a\.modelChoice==='custom'&&tab!=='custom'\?null:choiceText\(a\);/);
+  assert.match(flow,/const castLead=\(a,lead,tab='idol'\)=>\{const c=tabChoice\(a,tab\);[^\n]*\$\{portraitImg\(c\?choiceShot\(a\):bigScene\(lead\)\)\}/,'첫 그림도 같은 판단(장면 사진의 큰 판 srcset은 portraitImg가 붙인다 — pulse-model-scene-large 시험)');
+  assert.match(flow,/if\(lead\)lead\.textContent=leadChoice\.caption;crossfade\(\$\('\[data-portrait\]'\),choiceShot\(a\),sceneSet\(choiceShot\(a\)\)\);\}/);
 });
 
 test('F5 · F6: the refund notice and its tick ride with the consent the server records; past the agreed revisions the line says so',()=>{
   assert.match(read('app.mjs'),/\.\.\.\(terms\.terms\?\{note:t\('제작을 시작한 뒤에는[^']*'\),check:t\('이 안내를 확인했어요'\)\}:\{\}\)/);
   const rounds=read('feedback-rounds-view.mjs');
   // 운영 조각 2-A: 다 쓴 문장 끝에 제작 시작 때 약속 한 문장(FIX_PROMISE)을 잇고, 영어 단수형을 고르게 count를 넘긴다.
-  assert.match(rounds,/data\.nextNumber>total\?`\$\{t\('정한 수정 \{total\}회를 다 썼어요\. 이번 의견은 담당자와 범위를 정한 뒤 반영해요\.',\{total,count:total\}\)\} \$\{t\(FIX_PROMISE\)\}`:t\('수정 \{total\}회 중 \{used\}회째를 써요\.',\{total,used:data\.nextNumber\}\)/);
+  assert.match(rounds,/exhausted\?`\$\{t\('정한 수정 \{total\}회를 다 썼어요\. 이번 의견은 담당자와 범위를 정한 뒤 반영해요\.',\{total,count:total\}\)\} \$\{t\(FIX_PROMISE\)\}`:t\('약정 수정은 \{total\}회예요 \(제작상 오류 정정은 횟수에서 빼지 않아요\)\.',\{total,count:total\}\)/);
   assert.match(rounds,/const FIX_PROMISE=k\('합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요\.'\);/);
   assert.doesNotMatch(rounds,/Math\.min\(data\.nextNumber,total\)/);
 });

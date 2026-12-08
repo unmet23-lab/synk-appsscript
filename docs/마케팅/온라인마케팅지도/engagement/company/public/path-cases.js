@@ -20,7 +20,7 @@ function pathCasesVisible(){
   return (user.workspaceAccess?.memberships||[]).some(row=>row.company==='PATH'&&['counselor','manager'].includes(row.role));
 }
 function pathCasesReset(){Object.assign(pathCaseState,{identity:'',request:pathCaseState.request+1,loading:false,busy:'',attempted:false,data:null,error:'',selected:null,detail:null,forbidden:false,scope:'open',kind:'',reply:'',replyStudent:'',notes:{},newTask:'',erasure:null,folds:{},lastTarget:'',picking:false});}
-function pathCaseActive(){return !!state.user&&state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='tools'&&typeof makerTools!=='undefined'&&makerTools.view==='path-cases';}
+function pathCaseActive(){return !!state.user&&(state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='path'&&crmHubState.pathMode!=='schedule'||state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='tools'&&typeof makerTools!=='undefined'&&makerTools.view==='path-cases');}
 function pathCaseRender(){if(pathCaseActive())render();}
 function pathCasesEnsure(){
   const s=pathCaseState;
@@ -33,9 +33,18 @@ function pathCasesEnsure(){
 function pathCaseTarget(){
   const s=pathCaseState,target=typeof location!=='undefined'?new URLSearchParams(location.search).get('caseId'):'';
   if(!target||!PATH_CASE_UUID.test(target)||target===s.lastTarget||!s.data)return false;
-  s.lastTarget=target;const row=s.data.items.find(item=>item.id===target);if(!row)return false;
-  if(row.status==='closed')s.scope='all';s.kind='';s.selected=target;return true;
+  const row=s.data.items.find(item=>item.id===target);if(!row){s.lastTarget=target;return false;}
+  // 사무실 「바로 처리하기」 같은 바깥 링크로 다른 상담을 열 때도 쓰던 답 · 옮긴 초안을 말없이 버리지 않는다(검수 GA2·GA9).
+  // 취소하면 지금 상담과 초안을 그대로 두고 lastTarget도 남기지 않는다(검수 R3 GA5·GA9) — 초안을 정리한 뒤 같은 링크를 다시 열면 정상 이동한다.
+  // 대신 주소의 caseId는 지워, 다음 화면 갱신마다 같은 확인 창이 다시 뜨지 않게 한다.
+  if(target!==s.selected&&pathCaseHasDraft()&&!confirm('작성 중인 답변이나 번역 초안이 있어요. 저장하지 않고 다른 상담으로 이동할까요?')){pathCaseForgetTargetUrl();return false;}
+  s.lastTarget=target;
+  if(row.status==='closed')s.scope='all';s.kind='';pathCaseSelect(target);return true;
 }
+function pathCaseForgetTargetUrl(){if(typeof location==='undefined'||typeof history==='undefined'||typeof history.replaceState!=='function')return;try{const url=new URL(location.href);if(!url.searchParams.has('caseId'))return;url.searchParams.delete('caseId');history.replaceState(history.state,'',url.pathname+url.search+url.hash);}catch{}}
+function pathCaseHasDraft(){const s=pathCaseState;return Boolean(String(s.reply||'').trim()||String(s.replyStudent||'').trim());}
+// 다른 상담으로 옮길 때는 쓰던 답 · 옮긴 초안 · 메모를 비운다(검수 GC2) — 학생 A에게 쓰던 답이 학생 B에게 가지 않게.
+function pathCaseSelect(id){const s=pathCaseState;if(s.selected===id)return false;Object.assign(s,{selected:id,detail:null,reply:'',replyStudent:'',notes:{},newTask:'',erasure:null,folds:{},picking:false});return true;}
 async function pathCaseLoad(){
   const s=pathCaseState,identity=pathCaseIdentity(),request=++s.request;
   if(!identity||!pathCaseActive())return;s.loading=true;s.attempted=true;s.error='';pathCaseRender();
@@ -165,7 +174,7 @@ document.addEventListener('toggle',event=>{const node=event.target;if(node?.matc
 document.addEventListener('click',async event=>{
   const s=pathCaseState,open=event.target.closest?.('[data-pc-open]'),button=event.target.closest?.('[data-pc-action]');
   if((!open&&!button)||!pathCaseActive()||s.identity!==pathCaseIdentity())return;
-  if(open){const id=open.dataset.pcOpen;if(s.selected===id){s.picking=false;pathCaseRender();return;}if(s.reply.trim()&&!confirm('쓰던 답을 버릴까요?'))return;Object.assign(s,{selected:id,detail:null,reply:'',replyStudent:'',notes:{},newTask:'',erasure:null,folds:{},picking:false});await pathCaseOpen(id);return;}
+  if(open){const id=open.dataset.pcOpen;if(s.selected===id){s.picking=false;pathCaseRender();return;}if(pathCaseHasDraft()&&!confirm('쓰던 답을 버릴까요?'))return;pathCaseSelect(id);await pathCaseOpen(id);return;}
   if(button.disabled||s.busy)return;
   const action=button.dataset.pcAction,c=s.detail,base=c?'/api/path-cases/'+encodeURIComponent(c.id):'';
   if(action==='reload'){await pathCaseLoad();return;}

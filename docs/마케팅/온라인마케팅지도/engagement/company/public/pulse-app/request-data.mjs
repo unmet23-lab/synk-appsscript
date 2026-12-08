@@ -1,4 +1,4 @@
-import {CASTING_MODELS} from './casting-catalog.mjs';
+import {ALL_CASTING_MODELS} from './casting-catalog.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 
 // 의뢰서에서 무엇을 왜 묻는지(2026-11-04). 칸마다 근거는 docs/마케팅/PULSE_의뢰흐름_20261104/README.md 「받는 정보 판단」.
@@ -12,12 +12,12 @@ export const KINDS=Object.freeze([
   // 업종마다 남긴 작품이 있으면 그 작품 그림을 두고(기업 도담중공업 — 진열 정본 docs/마케팅/PULSE_포트폴리오_제작준비_20261012/진열), 없으면 모델의 예시 장면을 둔다(2026-11-26 내린 작품의 그림 다섯을 바꿈).
   // 11-12: shotShape는 업종 그림의 꼴(tall 세로 9:16 · wide 가로 16:9 · scene 모델 장면 사진 폭 960). 늘리지 않고 꼴대로 놓는다 — 작품 그림은 큰 판이 없고(작품 원본 720p),
   // 모델 장면 사진은 의뢰서 큰 칸에서만 큰 판(srcset)으로 채운다(스크린 · 광고 틀에서는 꼴대로).
-  {id:'food',label:k('음료 · 식품'),note:k('먹고 마시는 제품'),shot:shot('f02'),shotShape:'scene',who:k('예시 장면 · 하린 · 상큼한 막내'),group:'product'},
-  {id:'beauty',label:k('화장품 · 뷰티'),note:k('스킨케어, 색조, 뷰티 기기'),shot:shot('f01'),shotShape:'scene',who:k('예시 장면 · 유나 · 도시의 뮤즈'),group:'product'},
-  {id:'fashion',label:k('패션 · 잡화'),note:k('옷, 가방, 신발, 액세서리'),shot:shot('m09'),shotShape:'scene',who:k('예시 장면 · 서율 · 블루 그레이빛 차가운 비주얼'),group:'wear'},
-  {id:'living',label:k('생활용품 · 가전'),note:k('집과 일상에서 쓰는 물건'),shot:shot('f05'),shotShape:'scene',who:k('예시 장면 · 소연 · 믿고 사는 언니'),group:'product'},
-  {id:'app',label:k('앱 · 웹 서비스'),note:k('화면으로 쓰는 서비스'),shot:shot('f03'),shotShape:'scene',who:k('예시 장면 · 서진 · 똑 부러진 선배'),group:'app'},
-  {id:'place',label:k('매장 · 공간 · 서비스'),note:k('찾아오거나 예약하는 곳'),shot:shot('f08'),shotShape:'scene',who:k('예시 장면 · 윤슬 · 반달 웃음의 믿음직한 리더'),group:'place'},
+  {id:'food',label:k('음료 · 식품'),note:k('먹고 마시는 제품'),shot:shot('f10'),shotShape:'scene',who:k('예시 장면 · 미아 · 햇살 머금은 혼혈 하이틴 보컬'),group:'product'},
+  {id:'beauty',label:k('화장품 · 뷰티'),note:k('스킨케어, 색조, 뷰티 기기'),shot:shot('f09'),shotShape:'scene',who:k('예시 장면 · 세린 · 실버 라벤더빛 몽환 오팔 페어리'),group:'product'},
+  {id:'fashion',label:k('패션 · 잡화'),note:k('옷, 가방, 신발, 액세서리'),shot:shot('m08'),shotShape:'scene',who:k('예시 장면 · 시우 · 눈 밑 매력점 장발 센터'),group:'wear'},
+  {id:'living',label:k('생활용품 · 가전'),note:k('집과 일상에서 쓰는 물건'),shot:shot('m07'),shotShape:'scene',who:k('예시 장면 · 노아 · 햇살 같은 혼혈 리더'),group:'product'},
+  {id:'app',label:k('앱 · 웹 서비스'),note:k('화면으로 쓰는 서비스'),shot:shot('f11'),shotShape:'scene',who:k('예시 장면 · 소이 · 브레이드 포인트의 힙한 막내 댄서'),group:'app'},
+  {id:'place',label:k('매장 · 공간 · 서비스'),note:k('찾아오거나 예약하는 곳'),shot:shot('f08'),shotShape:'scene',who:k('예시 장면 · 윤슬 · 시크하고 맑은 칼단발 리더'),group:'place'},
   {id:'brand',label:k('브랜드 · 기업 전체'),note:k('제품 하나가 아니라 회사 이야기'),shot:'./assets/films/dodam-heavy-poster-v1.webp',shotShape:'wide',who:k('「이 아이를 보냅니다」 도담중공업 · 가상 브랜드로 만든 자체 작품'),group:'brand'},
 ]);
 export const CHANNELS=Object.freeze([
@@ -43,7 +43,8 @@ export const termsOf=pkg=>pkg?.days?t('{days}일 · 수정 {revisions}회',{day
 // 한국어 날짜 꼴은 값 포맷터라 번역 키가 아니다(i18n-skip).
 export function dueDay(pkg,from=new Date()){if(!pkg?.days)return '';const at=new Date(from);if(Number.isNaN(at.getTime()))return '';at.setDate(at.getDate()+pkg.days);if(locale()!=='ko')return new Intl.DateTimeFormat(intlLocale(locale()),{month:'short',day:'numeric'}).format(at);return `${at.getMonth()+1}월 ${at.getDate()}일`;} // i18n-skip
 // 수정 횟수 한 줄. 수가 드는 문장이라 자리표는 count다(영어 복수형).
-export const revisionNote=pkg=>!pkg?.days?'':pkg.photo?t('사진이 나온 뒤 {count}번. 첫 장으로 방향을 맞춘 뒤 나머지를 만들어요',{count:pkg.revisions}):t('영상이 나온 뒤 {count}번. 글 콘티 · 장면 이미지 의견은 세지 않아요',{count:pkg.revisions});
+// 수정 경계선(12-07 Track 1): 합의와 다르게 만든 제작상 오류는 횟수에서 빼고 바로잡는다는 말을 함께 둔다(크몽 글 · 권리와 안전 안내와 같은 약속).
+export const revisionNote=pkg=>!pkg?.days?'':pkg.photo?t('사진이 나온 뒤 {count}번. 첫 장으로 방향을 맞춘 뒤 나머지를 만들어요',{count:pkg.revisions}):t('영상이 나온 뒤 {count}번. 글 콘티 · 장면 이미지 의견은 세지 않고, 합의와 다르게 만든 제작상 오류는 횟수와 상관없이 바로잡아요',{count:pkg.revisions});
 // 준비물: 「꼭」은 없으면 그 자리를 비워 두고 1차안을 만들어야 하는 것, 「있으면」은 있으면 수정이 줄어드는 것이다. 어느 쪽도 보내기를 막지 않는다.
 const LOGO={id:'logo',label:k('로고 파일'),need:true,accept:'image/*,.svg,.ai,.eps,.pdf',why:k('끝 화면과 자막에 그대로 얹어요. AI · SVG가 가장 좋고, 배경이 없는 PNG도 괜찮아요.'),kind:'logo'};
 const USE={id:'use',label:k('쓰는 모습'),accept:'image/*,video/*',why:k('여는 법, 쓰는 법이 틀리면 장면을 다시 만들어야 해요. 찍어 둔 게 없으면 한 줄로 적어 주세요.'),note:k('예) 뚜껑을 돌려 열고 손등에 펴 발라요')};
@@ -175,24 +176,39 @@ export const MODEL_LINES=Object.freeze({
   F07:{line:k('운동하는 언니'),fits:['food','fashion','living','place']},
   M05:{line:k('믿음직한 생활형'),fits:['living','brand','place','app']},
   M06:{line:k('청량한 운동부 후배'),fits:['food','app','fashion']},
-  F08:{line:k('반달 웃음의 믿음직한 리더'),fits:['beauty','fashion']},
-  F09:{line:k('바이올렛빛 우아한 비주얼'),fits:['beauty','fashion']},
-  F10:{line:k('통통 튀는 애플 그린 막내'),fits:['food','fashion','app']},
-  F11:{line:k('맑은 블론드의 상큼한 리드보컬'),fits:['beauty','food','fashion']},
-  M07:{line:k('믿음직한 눈웃음 리더'),fits:['fashion','beauty']},
-  M08:{line:k('햇살 같은 메인댄서'),fits:['food','fashion']},
-  M09:{line:k('블루 그레이빛 차가운 비주얼'),fits:['fashion','beauty','brand']},
-  M10:{line:k('장난기 가득 래퍼 막내'),fits:['food','app','fashion']},
+  F08:{line:k('시크하고 맑은 칼단발 리더'),fits:['food','fashion','app','place','beauty','brand']},
+  F09:{line:k('실버 라벤더빛 몽환 오팔 페어리'),fits:['beauty','fashion','living']},
+  F10:{line:k('햇살 머금은 혼혈 하이틴 보컬'),fits:['food','fashion','beauty','place']},
+  F11:{line:k('브레이드 포인트의 힙한 막내 댄서'),fits:['app','food','fashion']},
+  M07:{line:k('햇살 같은 혼혈 리더'),fits:['food','fashion','beauty','living','place','brand']},
+  M08:{line:k('눈 밑 매력점 장발 센터'),fits:['fashion','beauty','brand']},
+  M09:{line:k('장난기 서린 무쌍 래퍼'),fits:['food','fashion','app']},
+  M10:{line:k('뿔테 안경 천재 작곡가'),fits:['app','food','fashion']},
+  F12:{line:k('아이스 백금발의 압도적 냉미녀 리더'),fits:['fashion','beauty','brand']},
+  F13:{line:k('짙은 눈썹과 와일드 웨이브의 록 디바'),fits:['fashion','beauty','brand']},
+  F14:{line:k('칠흑 울프컷의 걸크러시 무쌍 래퍼'),fits:['fashion','food','app']},
+  F15:{line:k('히피 컬리펌과 주근깨의 4차원 막내'),fits:['food','fashion','app']},
+  M11:{line:k('깊은 눈빛과 반듯한 선을 지닌 올백 하이패션 리더'),fits:['fashion','brand','beauty']},
+  M12:{line:k('따뜻한 헤이즐 눈빛과 조각 같은 윤곽의 혼혈 비주얼 센터'),fits:['beauty','fashion','brand']},
+  M13:{line:k('백금발 크롭과 날렵한 무쌍 눈매의 하이패션 퍼포머'),fits:['fashion','app','beauty']},
+  M14:{line:k('얇은 은테 사각 안경 너머 차분한 시선의 긱시크 프로듀서'),fits:['app','brand','fashion']},
+  // 12-08 오리지널 캐릭터 5종: 한 줄은 카탈로그 설명과 같은 확정 문구다.
+  IP01:{line:k('따뜻한 코랄 펠트 정령, 친근하고 포근한 무드'),fits:['living','food','brand','place']},
+  IP02:{line:k('매트 블랙 오브제 정령, 깔끔한 AI와 비즈니스 무드'),fits:['app','brand']},
+  IP03:{line:k('시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드'),fits:['food','place','fashion','brand']},
+  IP04:{line:k('포근한 유자빛 니트 요정, 웰니스와 감성 리빙 무드'),fits:['living','beauty','food']},
+  IP05:{line:k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드'),fits:['app','brand','living']},
 });
-// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷. 빛 · 나이 · 성별이 겹치지 않게 골랐다. 21명 전체는 손님이 「모두 보기」를 누를 때만 펼친다(맹검 6차 「얼굴 격자는 판매 목록 같다」).
+// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷(12-08 3축 개편 — 대표 아이돌 OPALIN · SWELL과 오리지널 캐릭터 IP01~IP05 중심). 예전 일반 모델 열세 명(M01~M06 · F01~F07)은 새 의뢰에 내놓지 않는다.
+// 그 판에 맞춰 대표 아이돌의 업종(fits)을 넓혔다(F08 뷰티 · 브랜드, F09 리빙, F10 공간, M07 리빙 · 공간 · 브랜드).
 export const MODEL_PICKS=Object.freeze({
-  beauty:['F01','F09','M09','F06'],
-  food:['F02','M02','F11','M06'],
-  fashion:['M09','F01','F08','M02'],
-  living:['F05','M04','F06','M05'],
-  app:['M04','F03','M10','F10'],
-  place:['F05','F07','M05','F06'],
-  brand:['F03','M01','F06','M02'],
+  beauty:['F08','F09','M08','IP04'],
+  food:['F10','M07','IP03','IP01'],
+  fashion:['F08','M08','F12','M11'],
+  living:['IP01','IP04','F09','M07'],
+  app:['IP02','IP05','M10','F11'],
+  place:['IP03','F10','M07','IP01'],
+  brand:['F08','M07','IP01','IP02'],
 });
 // 손님이 적은 제품 주소 다듬기: http(s) 주소만 받는다. 「smartstore.naver.com/…」처럼 앞을 뺀 주소는 https://를 붙이고, 빈칸 · 띄어 쓴 글 · 주소가 아닌 글 · 아이디와 비밀번호가 든 주소는 버린다.
 // 넘기는 값은 적은 글자 그대로다(서버도 의뢰서 주소를 적은 그대로 두고 보낼 때 다듬는다). 한글을 %로 바꾸면 몇 배로 길어져 서버의 1000자 한도를 넘는다.
@@ -203,13 +219,18 @@ export const hasPage=a=>!!startUrlOf(a?.pageUrl);
 export const needOf=(a,slot)=>!!slot?.need&&!(slot.kind==='photo'&&hasPage(a));
 // 권리와 안전 안내(2026-12-04): 첫 고객이 맡기기 전에 가장 많이 물어보는 다섯 가지. 첫 화면 1쪽 다이얼로그와 의뢰서 확인 단계가 같이 쓴다.
 // 실제 인물 출연 스위치(real)가 꺼져 있으면 「실존 인물을 닮게 만드는 요청은 받지 않아요」와 같은 기준으로 안내한다.
-const MODEL_RIGHTS_VIRTUAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 인물은 가상 모델이라 초상권 문제 없이 쓰실 수 있어요. 실존 인물을 닮게 만드는 요청은 받지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 계약하기 전에 일정 기간 전용 사용을 협의하실 수 있어요.');
-const MODEL_RIGHTS_REAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 인물은 가상 모델이라 초상권 문제 없이 쓰실 수 있어요. 실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만 만들고, 합의한 목적 밖에는 쓰지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 계약하기 전에 일정 기간 전용 사용을 협의하실 수 있어요.');
+// 모델 권리 분리(12-07 Track 1): 기본 출연 AI 모델(SYNK 간판 배우단 포함)은 여러 브랜드가 함께 쓰는 비전속 가상 모델이고, 동종 업계 중복을 피하는 브랜드 전속 모델은 별도 전용 인물 계약이다.
+const MODEL_RIGHTS_VIRTUAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 AI 모델은 SYNK 간판 배우단을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라, 초상권 걱정 없이 온라인 광고 · SNS · 자사몰 · 상세페이지에 상업적으로 쓰실 수 있어요. 실존 인물을 닮게 만드는 요청은 받지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 브랜드 전속 모델을 별도 전용 인물 계약으로 만들어 드려요.');
+const MODEL_RIGHTS_REAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 AI 모델은 SYNK 간판 배우단을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라, 초상권 걱정 없이 온라인 광고 · SNS · 자사몰 · 상세페이지에 상업적으로 쓰실 수 있어요. 실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만 만들고, 합의한 목적 밖에는 쓰지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 브랜드 전속 모델을 별도 전용 인물 계약으로 만들어 드려요.');
+// 수정 경계선 · 모델 쓰임 · 답 시간(12-07 Track 1): 방향 제안 카드 「더 보기」 · 크몽 글과 같은 약속 세 줄. 권리와 안전 안내는 같은 말을 문단 안에 품는다.
+export const REVISION_BOUNDARY=k('제품 형태나 로고, 글자 왜곡처럼 합의와 다르게 만든 제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드려요. 콘티와 대표 장면을 승인하신 뒤에 기획 방향이나 대본 자체를 바꾸실 때는 추가 주문으로 진행해요.');
+export const MODEL_USE=k('기본 출연 AI 모델은 SYNK 간판 배우단을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라 온라인 상업 이용이 가능해요. 동종 업계 중복을 피하는 브랜드 전속 모델은 별도 전용 인물 계약으로 만들어 드려요.');
+export const RESPONSE_TIME=k('진행 단계는 작업방에서 24시간 실시간으로 보실 수 있고, 담당자 직접 답변은 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 드려요.');
 export const TRUST_GUIDE=Object.freeze([
   {id:'commercial',q:k('완성한 광고를 자사몰이나 유료 SNS 광고에 바로 써도 되나요?'),a:k('네. 계약할 때 올릴 매체와 상업적 이용 범위를 먼저 정리해 드려요. 음악과 글꼴도 상업 이용이 확인된 자료만 써요.')},
   {id:'model-rights',q:k('AI 모델이라 초상권 문제는 없나요? 다른 브랜드와 중복되지 않나요?'),a:MODEL_RIGHTS_VIRTUAL},
   {id:'compliance',q:k('건강기능식품이나 화장품처럼 표시와 심의가 까다로운 업종은 어떻게 챙기나요?'),a:k('꼭 붙여야 하는 표시나 법적으로 제한되는 표현(예: 화장품과 식품에서 AI 전문가가 추천하는 연출)은 기획과 글 콘티 단계에서 먼저 알려 드려요. 최종 심의 문구는 확인을 받고 반영해요.')},
-  {id:'process-refund',q:k('연락 시간과 일정 변경, 수정과 환불은 어떻게 진행되나요?'),a:k('평일 10~19시에 확인하고 답해 드려요. 진행 중 일정이 달라질 것 같으면 미리 알려 드리고 다시 맞춰요. 영상은 글 콘티를 보신 뒤에 결제하고 장면을 확정하기 전에 그만두시면 전액 돌려드려요. 사진은 첫 장을 보신 뒤에 결제하며, 첫 장을 승인하기 전에 그만두시면 결제하셨더라도 전액 돌려드려요. 제작을 시작한 뒤에는 맞춤 제작이라 패키지 수정 횟수 안에서 고쳐 드리고, 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요.')},
+  {id:'process-refund',q:k('연락 시간과 일정 변경, 수정과 환불은 어떻게 진행되나요?'),a:k('진행 단계는 작업방에서 24시간 실시간으로 보실 수 있고, 담당자 직접 답변은 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 드려요. 진행 중 일정이 달라질 것 같으면 미리 알려 드리고 다시 맞춰요. 영상은 글 콘티를 보신 뒤에 결제하고 장면을 확정하기 전에 그만두시면 전액 돌려드려요. 크몽에서 먼저 결제하신 주문은 이 방에서 따로 결제하실 일 없이 그대로 이어서 만들어요. 사진은 첫 장을 보신 뒤에 결제하며, 첫 장을 승인하기 전에 그만두시면 결제하셨더라도 전액 돌려드려요. 제작을 시작한 뒤에는 맞춤 제작이라 패키지 수정 횟수 안에서 고쳐 드려요. 제품 형태나 로고, 글자 왜곡처럼 합의와 다르게 만든 제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드려요. 콘티와 대표 장면을 승인하신 뒤에 기획 방향이나 대본 자체를 바꾸실 때는 추가 주문으로 진행해요.')},
   {id:'fit',q:k('어떤 브랜드에 잘 맞고, 어떤 경우는 맞지 않을 수 있나요?'),a:k('이미 정해진 콘티를 낮은 가격으로 빠르게 대량 뽑아내는 작업만 원하시면 다른 곳이 더 맞을 수 있어요. 제품 디테일과 로고를 실제 파일 그대로 살리고, 영상 전에 모든 컷을 함께 확인하며 실제 반응까지 고민하는 브랜드에 잘 맞아요.')},
 ]);
 export const trustGuideFor=({real=false}={})=>real?TRUST_GUIDE.map(item=>item.id==='model-rights'?{...item,a:MODEL_RIGHTS_REAL}:item):TRUST_GUIDE;
@@ -260,6 +281,8 @@ export const emptyAnswers=()=>({
   contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',
   finish:'',endCard:'',endLine:'',
   personaRequest:{kind:'',look:'',use:'',keep:'',relation:'',consentWay:''},
+  // 후속 안내 메일 동의(12-07, 선택): 기본은 꺼짐이고 접수 · 제작과 상관없다(서버 pulse-requests.mjs marketingConsent).
+  marketingConsent:false,
 });
 // 다국어 · 전용 인물 판 1(11-09)에 더한 칸(서버 pulse-requests.mjs ANSWER_FIELDS와 같은 이름). 비어 있으면 보내지 않는다 —
 // 이 칸을 모르는 옛 서버도 자동 저장을 거절하지 않게. 서버는 빠진 칸을 빈 값으로 채우므로 지운 값도 그대로 전해진다.
@@ -267,7 +290,8 @@ export const emptyAnswers=()=>({
 // 옷(outfit, 11-10)은 의뢰서가 아니라 방향을 고를 때 받는 칸이라 의뢰서에서는 늘 비어 있다 — 같은 규칙으로 보내지 않는다.
 // 의뢰서 탭(11-13)의 과감함 · 꼭 붙일 표시 · 고지 문구 · 목소리도 같다.
 // 세 막(11-26)의 마무리 칸(finish · endCard · endLine)도 같다.
-const LATER_FIELDS=['bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine'];
+// 후속 안내 메일 동의(12-07)는 켰을 때만 보낸다 — 이 칸을 모르는 옛 서버가 자동 저장을 거절하지 않게(끈 값은 서버가 빈 값으로 채운다).
+const LATER_FIELDS=['bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent'];
 const blank=value=>value===''||value==null||Array.isArray(value)&&!value.length||typeof value==='object'&&!Array.isArray(value)&&Object.values(value).every(item=>item===''||item==null);
 // 이미지 원본 점검(브라우저에서 바로). 막지 않고, 어느 컷에 어떤 영향이 있는지만 말한다. 글은 부를 때의 언어다(화면은 그릴 때마다 다시 부른다).
 export function photoAdvice(width,height,kind){
@@ -283,7 +307,7 @@ export const DRAFT_FILES_GONE=k('쓰던 의뢰서의 보관 기간이 지나 올
 export const pkgOf=a=>PACKAGES.find(item=>item.id===a.package);
 export const kindOf=a=>KINDS.find(item=>item.id===a.kind);
 export const channelText=a=>a.channels.map(id=>CHANNELS.find(item=>item.id===id)?.label).filter(Boolean).map(label=>t(label)).join(', ');
-export const modelOf=id=>CASTING_MODELS.find(item=>item.id===id);
+export const modelOf=id=>ALL_CASTING_MODELS.find(item=>item.id===id);
 export const modelList=a=>a.models.map(id=>modelOf(id)?.name).filter(Boolean).map(name=>t(name,null,'model')).join(', ');
 export const filesOf=(a,id)=>a.slots[id]?.files||[];
 export const ratioOf=a=>[...new Set((a.channels||[]).map(id=>CHANNELS.find(item=>item.id===id)?.ratio).filter(Boolean))][0]||'9:16';
@@ -336,8 +360,41 @@ export function answersFromServer(stored={},files=[],previewOf=()=>''){
   return {...emptyAnswers(),...stored,slots,refs:refs.length?refs:[{url:'',points:[],why:''}]};
 }
 export function answersForServer(answers){
-  const out={};for(const key of Object.keys(emptyAnswers()))if(!(LATER_FIELDS.includes(key)&&blank(answers[key])))out[key]=answers[key];
+  const out={};for(const key of Object.keys(emptyAnswers()))if(!(LATER_FIELDS.includes(key)&&(blank(answers[key])||answers[key]===false)))out[key]=answers[key];
   if(pkgOf(answers)?.photo)delete out.voice;
   const slots={};for(const [key,value]of Object.entries(answers.slots||{}))if(value?.none)slots[key]={none:true};
   return {...out,slots,refs:(answers.refs||[]).filter(ref=>ref.url||ref.points?.length||ref.why)};
+}
+// 60초 광고 진단(studio-fit)에서 넘어온 미리 채움 쿼리(fit_*)를 허용 목록 안에서만 읽는다(2026-12-07).
+const FIT_CONTROL=/[\u0000-\u001f\u007f]/g;
+export function parseFitPrefill(search=''){
+  const params=new URLSearchParams(String(search||''));
+  const kindRaw=String(params.get('fit_kind')||'').trim();
+  const groupRaw=String(params.get('fit_group')||'').trim();
+  const chanRaw=String(params.get('fit_channel')||'').trim();
+  const pkgRaw=String(params.get('fit_pkg')||'').trim();
+  const winRaw=String(params.get('fit_win')||'').trim();
+  const nameRaw=String(params.get('fit_name')||'').replace(FIT_CONTROL,'').trim().slice(0,120);
+  const noteRaw=String(params.get('fit_note')||'').replace(FIT_CONTROL,'').trim().slice(0,200);
+  const kind=KINDS.some(item=>item.id===kindRaw)?kindRaw:'';
+  const group=GROUPS.some(item=>item.id===groupRaw)?groupRaw:(kind?groupOf(kind)?.id||'':'');
+  const channels=[...new Set(chanRaw.split(',').map(v=>v.trim()).filter(id=>CHANNELS.some(item=>item.id===id)))];
+  const pkg=PACKAGES.some(item=>item.id===pkgRaw)?pkgRaw:'';
+  const win=WIN.some(item=>item.id===winRaw)?winRaw:'';
+  if(!kind&&!group&&!channels.length&&!pkg&&!win&&!nameRaw&&!noteRaw)return null;
+  return {kind,group,channels,package:pkg,win,name:nameRaw,note:noteRaw};
+}
+// 새 빈 초안에만 60초 진단 결과를 채운다(기존에 쓰던 초안은 절대 덮지 않는다).
+export function applyFitPrefill(answers,prefill){
+  if(!answers||!prefill)return false;
+  const untouched=!answers.name&&!answers.kind&&!answers.package&&!(answers.channels||[]).length&&!answers.oneThing&&!answers.screenText;
+  if(!untouched)return false;
+  let changed=false;
+  if(prefill.kind){answers.kind=prefill.kind;changed=true;}
+  if(prefill.channels?.length){answers.channels=[...prefill.channels];changed=true;}
+  if(prefill.package){answers.package=prefill.package;changed=true;}
+  if(prefill.win){answers.win=prefill.win;changed=true;}
+  if(prefill.name){answers.name=prefill.name;changed=true;}
+  if(prefill.note){answers.oneThing=prefill.note;changed=true;}
+  return changed||!!prefill.group;
 }

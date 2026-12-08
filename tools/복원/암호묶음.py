@@ -50,6 +50,14 @@ PART_RAW_LIMIT = 4 << 30           # 조각 하나의 원문 상한(대화 기�
 MTIME_TOLERANCE_NS = 2000
 KEYS_RAW_LIMIT = 300 << 20         # 열쇠 묶음이 이보다 크면 엉뚱한 것이 끌려온 것으로 본다
 READ_WHOLE_LIMIT = 64 << 20        # 이보다 작은 파일은 먼저 다 읽어 머리에 실제 크기를 적는다(읽는 사이 바뀌어도 묶음이 안 깨진다)
+# 통째 묶음(열쇠)은 select와 seal 사이(1~2분)에 활성 AI 세션이 고쳐 쓰는 작은 파일(.claude.json · 사용 기록 등)을 seal 때 다시 재어
+# 읽는 동안 안 바뀐 판을 담는다. 계속 바뀌면 이 횟수만큼 기다렸다 다시 읽고, 끝내 안 멎으면 판을 버린다(12-07 WHOLE_BUNDLE_INCOMPLETE).
+WHOLE_STABLE_TRIES = 4
+WHOLE_STABLE_WAIT = 0.25
+# 이 초 안에 고친 파일만 「지금 쓰는 중」일 수 있는 것으로 본다. 그보다 오래 안 바뀐 파일의 구조 실패(주석 있는 JSONC ·
+# 깨진 줄이 남은 .jsonl · UTF-16 · 공백뿐 · 깊은 중첩)나 지난 판보다 줄어든 0바이트 .json은 디스크에 굳은 지속 상태라
+# 그대로 담는다 — 다음 회차에 스스로 풀리지 않는 영구 거절로 나머지 열쇠를 무기한 막지 않는다(12-07 Fable P1-1).
+WHOLE_LIVE_GRACE = 120
 G_MIN_FREE = 3 << 30               # 드라이브 데스크톱 캐시가 C:에 있다 — 이보다(또는 파일 크기의 두 배보다) 빠듯하면 G: 복사를 미룬다
 TEMP_BACKLOG_BYTES = 50 << 30      # 막힌 목적지 때문에 임시 조각이 이만큼 쌓이면 새 조각을 멈추고 알린다
 TEMP_MIN_FREE = 12 << 30
@@ -117,8 +125,15 @@ def is_reparse(entry_stat):
 
 
 def is_cloud_only(entry_stat):
-    # OFFLINE · RECALL_ON_OPEN · RECALL_ON_DATA_ACCESS — 읽으면 내려받기가 시작된다.
-    return bool(getattr(entry_stat, 'st_file_attributes', 0) & (0x1000 | 0x40000 | 0x400000))
+    # OFFLINE · RECALL_ON_DATA_ACCESS — 읽으면 내려받기가 시작된다.
+    attrs = getattr(entry_stat, 'st_file_attributes', 0)
+    if attrs & (0x1000 | 0x400000):
+        return True
+    # RECALL_ON_OPEN은 재분석 지점(클라우드 필터)과 함께일 때만 — Windows 11 + Python 3.14 os.stat은 순수 로컬 파일에도
+    # 0x40020을 줄 때가 있다(12-07 실제 PC installation_id 3건, scandir · GetFileAttributesW는 0x20).
+    # winnt.h에서 0x40000은 FILE_ATTRIBUTE_RECALL_ON_OPEN이자 FILE_ATTRIBUTE_EA(확장 속성)와 같은 값이라, 이 비트만으로는
+    # 확장 속성이 붙은 보통 로컬 파일과 가릴 수 없다.
+    return bool(attrs & 0x40000) and is_reparse(entry_stat)
 
 
 def error_code(error):
@@ -259,6 +274,8 @@ def define_bundles(home):
     # Higgsfield(.config/higgsfield/credentials.json · config.json)와 Gemini CLI(.gemini/oauth_creds.json · google_accounts.json · antigravity_state.pbtxt) 계정 파일도 넣는다.
     account_auth_files = re.compile(r'(^|[\\/])(\.claude\.json|\.credentials\.json|credentials\.json|config\.json|auth\.json|config\.toml|synk-account\.json|antigravity-oauth-token|oauth_creds\.json|google_accounts\.json|antigravity_state\.pbtxt|settings\.json|installation_id)$', re.I)
     ai_subs = home / 'AppData' / 'Roaming' / 'SYNK Desktop' / 'im.synk.platform.preview' / 'AiSubscriptions'
+    # antigravity-cli 아래 대화 · 지식 · 데몬 같은 큰 런타임 폴더는 걷지도 않는다(12-07 실측 걷기만 10~21초). 인증 · 설정 파일은 뿌리 직속과 oauth/ · config/에 있다.
+    antigravity_cli_skip = account_skip + ('annotations', 'daemon', 'implicit', 'knowledge', 'persistent_terminals', 'scratch', 'updater', 'browser_recordings', 'code_tracker')
     return {b.name: b for b in [
         Bundle('열쇠', 'whole', ('unmet23', '77yuhbs'), keep=30, roots=[
             Root(home / 'SYNK_보안', required=True), Root(home / '.ssh', required=True), Root(home / '.synk-backup-key', required=True),
@@ -274,7 +291,7 @@ def define_bundles(home):
             Root(home / '.ai-accounts' / 'higgsfield-founder'), Root(home / '.ai-accounts' / 'higgsfield-unmet23'), Root(home / '.ai-accounts' / 'typecast-unmet23'),
             Root(home / '.ai-accounts' / 'claude-unmet23', max_file=small, skip_dirs=config_skip + ('projects', 'file-history', 'shell-snapshots', 'telemetry', 'plugins', 'skills', 'cache', 'statsig', 'todos', 'paste-cache'), only_files=re.compile(r'[^\\/]+\.json$')),
             Root(home / '.grok' / 'auth.json'), Root(home / '.grok' / 'config.toml'), Root(home / '.agy-77yuhbs', max_file=small),
-            Root(home / '.gemini' / 'antigravity-cli', max_file=small, only_files=re.compile(r'(^|[\\/])(antigravity-oauth-token|oauth_creds\.json|google_accounts\.json|settings\.json|installation_id)$', re.I)),
+            Root(home / '.gemini' / 'antigravity-cli', max_file=small, skip_dirs=antigravity_cli_skip, only_files=re.compile(r'(^|[\\/])(antigravity-oauth-token|oauth_creds\.json|google_accounts\.json|settings\.json|installation_id)$', re.I)),
             Root(home / '.gemini' / 'settings.json', max_file=16 << 20), Root(home / '.gemini' / 'oauth_creds.json', max_file=small),
             Root(home / '.gemini' / 'google_accounts.json', max_file=small), Root(home / '.gemini' / 'installation_id', max_file=small),
             Root(home / '.gemini', max_file=small, skip_dirs=('antigravity', 'antigravity-cli', 'history', 'sandbox', 'tmp', 'node_modules', '__pycache__', '.venv'), only_files=re.compile(r'(^|[\\/])(settings\.json|oauth_creds\.json|google_accounts\.json|installation_id)$', re.I)),
@@ -328,11 +345,13 @@ def state_root(home):
     return home / 'Documents' / 'SYNK_원본창고' / '상태' / '복원꾸러미'
 
 
-def walk_root(root, home, problems=None):
+def walk_root(root, home, problems=None, *, root_links=None):
     """(절대 경로, arcname, 크기, 수정 시각 ns). 뿌리가 junction이면 따라가고(D:로 옮긴 폴더), 그 아래 junction · 심볼릭 링크 · 클라우드 자리표시자는 안 따라간다.
     다만 root.follow_targets 안(자신 또는 하위)으로 가는 링크는 따라가고 arcname은 링크가 있던 원래 자리로 둔다(D:로 옮긴 옛 대화 기록). 같은 폴더는 한 번만 걷는다.
     사라진 파일은 정상이고, 그 밖에 못 읽은 곳은 problems에 센다(조용히 빠지면 줄어든 묶음을 온전한 판으로 치게 된다).
-    집 밖 파일(C:\\SYNK-LoRA 등)은 SYNK복원_집밖/<드라이브>/ 아래 이름으로 넣는다 — 빠뜨리지 않고, 새 노트북에서 원래 자리를 덮지도 않는다."""
+    집 밖 파일(C:\\SYNK-LoRA 등)은 SYNK복원_집밖/<드라이브>/ 아래 이름으로 넣는다 — 빠뜨리지 않고, 새 노트북에서 원래 자리를 덮지도 않는다.
+    단일 파일 뿌리는 링크여도 원래 자리(base)를 넘긴다 — seal이 그 자리를 다시 따라가 읽어야 링크 자리의 원자 교체를 놓치지 않는다(GA2).
+    그런 뿌리의 arcname은 root_links(주어지면)에 적는다."""
     def note(error):
         if problems is not None and not isinstance(error, FileNotFoundError):
             problems.append(type(error).__name__)
@@ -348,7 +367,8 @@ def walk_root(root, home, problems=None):
         note(error)
         return
     real = base
-    if is_reparse(top):
+    root_is_link = stat.S_ISLNK(top.st_mode) or is_reparse(top)
+    if root_is_link:
         real = Path(os.path.realpath(base))  # D:로 옮긴 폴더(11-07 junction) — 맨 위만 따라가고 arcname은 원래 자리 그대로다
         try:
             top = os.stat(real, follow_symlinks=False)
@@ -370,6 +390,9 @@ def walk_root(root, home, problems=None):
 
     if stat.S_ISREG(top.st_mode):
         if accept(base, top):
+            # 뿌리가 링크여도 원래 자리(base)를 준다 — seal은 그 자리를 따라 읽어 링크 자리가 새 파일로 바뀐 것도 담는다(GA2).
+            if root_is_link and root_links is not None:
+                root_links.add(rel_base.as_posix())
             yield base, rel_base.as_posix(), top.st_size, top.st_mtime_ns
         return
 
@@ -469,13 +492,22 @@ def walk_root(root, home, problems=None):
                 yield path, (rel_base / arc_rel).as_posix(), st.st_size, st.st_mtime_ns
 
 
-def select(bundle, home, problems=None):
+def select(bundle, home, problems=None, *, meta=None):
+    """(경로, arcname, 크기, 수정 시각 ns) 목록. meta(dict)가 주어지면 처음 고른 뿌리의 정보를 적는다 —
+    'max_file': {arc: 그 뿌리의 max_file}(seal 실시간 읽기에도 같은 상한을 건다, GA3), 'root_links': {링크였던 단일 파일 뿌리의 arc}(GA2)."""
     seen = {}
     roots = list(bundle.roots) + (bundle.dynamic(home) if bundle.dynamic else [])
     for root in roots:
         count = 0
-        for path, arc, size, mtime in walk_root(root, home, problems):
-            seen.setdefault(arc, (path, arc, size, mtime))
+        links = set()
+        for path, arc, size, mtime in walk_root(root, home, problems, root_links=links):
+            if arc not in seen:
+                seen[arc] = (path, arc, size, mtime)
+                if meta is not None:
+                    if root.max_file and root.max_file > 0:
+                        meta.setdefault('max_file', {})[arc] = root.max_file
+                    if arc in links:
+                        meta.setdefault('root_links', set()).add(arc)
             count += 1
         if root.required and not count and problems is not None:
             problems.append('REQUIRED_ROOT_EMPTY')
@@ -642,8 +674,233 @@ def open_retry(path, tries=3, wait=0.5):
             time.sleep(wait)
 
 
-def seal(rows, generated, out, public_key=None):
-    """rows를 tar → zstd → 암호문으로. (암호화 결과, 온전히 담은 줄, 못 담은 이름들)을 준다. 조각 끝에 파일별 sha256 목록을 넣는다."""
+def _unsafe_whole_reason(st, max_bytes):
+    """통째 묶음에 담지 않을 stat이면 사유 코드('링크' · '클라우드' · '비정규' · '상한'), 아니면 None."""
+    if stat.S_ISLNK(st.st_mode) or is_reparse(st):
+        return '클라우드' if is_cloud_only(st) else '링크'
+    if is_cloud_only(st):
+        return '클라우드'
+    if not stat.S_ISREG(st.st_mode):
+        return '비정규'
+    if st.st_size > max_bytes:
+        return '상한'
+    return None
+
+
+def _unsafe_whole_stat(st, max_bytes):
+    return _unsafe_whole_reason(st, max_bytes) is not None
+
+
+def _whole_name_check(path, max_bytes, allow_root_link):
+    """이름 쪽 stat. (stat, None) 또는 거부할 것이면 (None, 사유 코드)를 준다(OSError는 그대로 올린다).
+    allow_root_link=False: 링크 · 재분석 지점 · 클라우드 자리표시자 · 보통 파일 아님 · 한도 초과를 거부(follow_symlinks=False).
+    allow_root_link=True: 링크였던 단일 파일 뿌리 — 링크 자체의 클라우드 여부를 본 뒤 따라가(follow_symlinks=True) 대상을 본다."""
+    if not allow_root_link:
+        st = os.stat(path, follow_symlinks=False)
+        why = _unsafe_whole_reason(st, max_bytes)
+        return (None, why) if why else (st, None)
+    if is_cloud_only(os.stat(path, follow_symlinks=False)):
+        return None, '클라우드'
+    st = os.stat(path, follow_symlinks=True)
+    if is_cloud_only(st):
+        return None, '클라우드'
+    if not stat.S_ISREG(st.st_mode):
+        return None, '비정규'
+    if st.st_size > max_bytes:
+        return None, '상한'
+    return st, None
+
+
+def _whole_name_stat(path, max_bytes, allow_root_link):
+    """이름 쪽 stat. 거부할 것이면 False를 준다(OSError는 그대로 올린다). read_stable_whole_file과 seal의 큰 파일 길이 함께 쓴다."""
+    st, _ = _whole_name_check(path, max_bytes, allow_root_link)
+    return False if st is None else st
+
+
+def _os_error_reason(error):
+    return '사라짐' if isinstance(error, FileNotFoundError) else '읽기오류'
+
+
+def _json_lines_ok(text):
+    # ASCII 줄바꿈만 레코드 경계다 — splitlines()는 JSON 문자열 안의 U+2028 · U+2029 · U+0085까지 잘라 정상 줄을 깬다(r3 GA3)
+    lines = [line for line in text.replace('\r\n', '\n').replace('\r', '\n').split('\n') if line.strip()]
+    if not lines:
+        return False
+    try:
+        for line in lines:
+            json.loads(line)
+    except (ValueError, RecursionError):  # 깊이 중첩된 JSON은 깨진 것으로 본다(r3 GA4)
+        return False
+    return True
+
+
+def _valid_live_structured(path, data):
+    """select 뒤에 바뀐 .json/.jsonl을 담아도 되는가. 덮어쓰는 도중의 반쪽(b'{"v":')이나 빈 판은 아니다(r2 GA2).
+    .json은 통째 JSON이거나, 실제 PC의 클로드_사용기록.json처럼 줄마다 JSON인 꼴(JSONL)이면 된다. 다른 확장자는 따지지 않는다."""
+    suffix = Path(path).suffix.lower()
+    if suffix not in ('.json', '.jsonl'):
+        return True
+    try:
+        text = data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return False
+    if suffix == '.json':
+        try:
+            json.loads(text)
+            return True
+        except RecursionError:
+            return False  # 깊이 중첩 — 줄 단위로 다시 풀어도 같은 꼴이다(r3 GA4)
+        except ValueError:
+            return _json_lines_ok(text)
+    return len(data) > 0 and _json_lines_ok(text)
+
+
+def _same_file_state(a, b):
+    return (a.st_size == b.st_size and a.st_mtime_ns == b.st_mtime_ns
+            and (not b.st_ino or (a.st_ino == b.st_ino and a.st_dev == b.st_dev)))
+
+
+def read_stable_whole_file(path, max_bytes=READ_WHOLE_LIMIT, *, expected_size=None, expected_mtime=None, prev_size=None,
+                           allow_root_link=False, tries=None, wait=None, sleep=time.sleep, now=None, reason=None):
+    """통째 묶음용: 읽는 동안 안 바뀐 (바이트, 수정 시각 ns)를 준다. 링크 · 재분석 지점 · 클라우드 자리표시자 · 보통 파일 아님 ·
+    한도 초과 · 사라짐은 곧바로 None. 쓰는 도중이거나 원자 교체 중이면 잠깐 기다렸다 다시 읽고, 끝내 안 멎으면 None.
+    expected_size(select 때 잰 크기)가 0보다 컸는데 지금 0바이트면 덮어쓰려고 막 비운 순간으로 보고 기다렸다 다시 읽는다 — 끝내 0이면 None(GA1).
+    prev_size(지난 판 장부의 크기)가 0보다 컸던 .json 문서는 select 전에 이미 0바이트로 비워졌어도, 수정 시각이 WHOLE_LIVE_GRACE 안이면
+    0바이트를 받지 않는다(r2 GA2). 그보다 오래 0바이트로 굳어 있었다면 지속 상태로 보고 받는다(Fable P1-1).
+    .jsonl은 0바이트가 정상적인 빈 기록(마지막 계정을 지운 history.jsonl 등)이라 select 때 0이었으면 받는다(r3 GA1).
+    비어 있지 않은 .json/.jsonl은 select 때 그대로여도 구조를 확인한다 — select 전부터 반쪽(b'{"v":')이면 받지 않는다(r3 GA5).
+    다만 구조 실패를 「쓰는 중인 반쪽」으로 치는 것은 select 뒤 바뀌었거나(changed) 수정 시각이 WHOLE_LIVE_GRACE 안일 때뿐이다.
+    select 때 그대로이고 그보다 오래 안 바뀐 파일(주석 있는 JSONC · 깨진 줄이 남은 .jsonl · UTF-16 · 공백뿐 · 깊은 중첩)은 그대로 받는다 —
+    다음 회차에 스스로 풀리지 않는 영구 거절을 두지 않는다(Fable P1-1).
+    expected_size/expected_mtime과 달라진 파일(select 뒤에 방금 고친 활성 파일)이나 한 번 반쪽으로 보였던 파일은 잠깐 쉰 뒤에도
+    그대로인지(안정화 대기) 본 다음에만 받는다 — 비원자 덮어쓰기가 잠깐 멈춘 사이의 반쪽을 확정하지 않는다(r2 GA2).
+    쉬는 동안에는 핸들을 닫아 둔다 — Windows에서 앱의 원자 저장(fs.renameSync · os.replace)을 막지 않는다(r3 GA2).
+    allow_root_link: 링크였던 단일 파일 뿌리 — 이름 쪽을 따라가(follow_symlinks=True) 본다. 링크가 그대로면 대상을, 링크 자리가
+    새 파일로 바뀌었으면 새 파일을 읽는다(GA2). 클라우드 자리표시자 · 보통 파일 아님 · 한도 초과는 그대로 곧바로 None.
+    now: 지금 시각(초, 시험용). reason: dict를 주면 None을 돌려주기 직전에 reason['code']에 사유 코드를 적는다
+    ('사라짐' · '읽기오류' · '링크' · '클라우드' · '비정규' · '상한' · '비움' · '구조' · '불안정'). 반환값은 그대로다(Fable P2-2)."""
+    tries = WHOLE_STABLE_TRIES if tries is None else tries
+    wait = WHOLE_STABLE_WAIT if wait is None else wait
+    now_ts = time.time() if now is None else now
+    suffix = Path(path).suffix.lower()
+    is_structured = suffix in ('.json', '.jsonl')
+    emptied_after_select = expected_size is not None and expected_size > 0
+    was_nonempty_json = suffix == '.json' and prev_size is not None and prev_size > 0
+    seen_bad = False  # 한 번이라도 반쪽 구조를 봤으면 그 뒤 판은 안정화 대기를 거쳐야 받는다(r3 GA5)
+    name_why = {}
+
+    def is_recent(mtime_ns):
+        return (now_ts - mtime_ns / 1e9) < WHOLE_LIVE_GRACE  # 미래 시각도 최근으로 본다
+
+    def reject_empty(st):
+        # select 뒤 비워졌으면 언제나(GA1), select 전에 비워진 내용 있던 .json은 방금 비웠을 때만(r2 GA2 · Fable P1-1)
+        return emptied_after_select or (was_nonempty_json and is_recent(st.st_mtime_ns))
+
+    def give_up(code):
+        if reason is not None:
+            reason['code'] = code
+        return None
+
+    def name_stat():
+        st, why = _whole_name_check(path, max_bytes, allow_root_link)
+        if st is None:
+            name_why['code'] = why
+            return False
+        return st
+
+    outcome = '불안정'
+    for attempt in range(max(1, tries)):
+        slept = False
+        outcome = '불안정'
+        try:
+            st_before = name_stat()
+        except OSError as error:
+            return give_up(_os_error_reason(error))
+        if st_before is False:
+            return give_up(name_why['code'])
+        if st_before.st_size == 0 and reject_empty(st_before):
+            outcome = '비움'  # 비운 채로 아직 안 쓴 순간이면 열지 않고 기다린다
+        else:
+            try:
+                fh = open_retry(path)
+            except OSError as error:
+                return give_up(_os_error_reason(error))
+            with fh:  # 읽고 재는 동안만 연다 — 쉬기 전에 닫는다(r3 GA2)
+                try:
+                    st1 = os.fstat(fh.fileno())
+                except OSError:
+                    return give_up('읽기오류')
+                if not stat.S_ISREG(st1.st_mode):
+                    return give_up('비정규')
+                if st1.st_size > max_bytes:
+                    return give_up('상한')
+                try:
+                    data = fh.read(max_bytes + 1)  # 한도까지만 — 읽는 사이 커져도 메모리가 불지 않는다
+                except OSError:
+                    return give_up('읽기오류')
+                if len(data) > max_bytes:
+                    return give_up('상한')
+                try:
+                    st2 = os.fstat(fh.fileno())
+                except OSError:
+                    return give_up('읽기오류')
+                st_after = None
+                try:
+                    st_after = name_stat()  # 핸들을 연 채로 이름 쪽을 본다(원자 교체 감지)
+                except FileNotFoundError:
+                    return give_up('사라짐')
+                except OSError:
+                    pass  # 잠깐 못 본 것 — 다시 해 본다
+            if st_after is False:
+                return give_up(name_why['code'])
+            if len(data) == 0 and reject_empty(st2):
+                outcome = '비움'
+            elif (st_after is not None
+                    and len(data) == st1.st_size == st2.st_size == st_after.st_size
+                    and st1.st_mtime_ns == st2.st_mtime_ns == st_after.st_mtime_ns
+                    and (not st2.st_ino or (st_after.st_ino == st2.st_ino and st_after.st_dev == st2.st_dev))):
+                changed = ((expected_size is not None and st1.st_size != expected_size)
+                           or (expected_mtime is not None and st1.st_mtime_ns != expected_mtime))
+                if changed or (is_structured and len(data) > 0):
+                    structured_ok = _valid_live_structured(path, data)
+                else:
+                    structured_ok = True
+                if not structured_ok and not changed and not seen_bad and not is_recent(st2.st_mtime_ns):
+                    # select 때 그대로이고 WHOLE_LIVE_GRACE 넘게 안 바뀐 지속 상태 — 구조가 엄격한 JSON이 아니어도 그대로 담는다(Fable P1-1)
+                    return data, st2.st_mtime_ns
+                if not structured_ok:
+                    seen_bad = True  # 방금 바뀌었거나 최근 고친 반쪽 — 받지 않고 다시 본다(r2 GA2 · r3 GA5)
+                    outcome = '구조'
+                elif not changed and not seen_bad:
+                    return data, st2.st_mtime_ns  # select 때 그대로이고 온전하다 — 더 기다리지 않는다
+                else:
+                    # 방금 고친 파일: 핸들을 닫은 채 잠깐 쉰 뒤에도 같은 파일 · 같은 크기 · 같은 시각이어야 확정한다(마지막 시도에서도 한 번은 본다)
+                    sleep(wait)
+                    slept = True
+                    try:
+                        st_quiet = name_stat()
+                    except FileNotFoundError:
+                        return give_up('사라짐')
+                    except OSError:
+                        st_quiet = None  # 잠깐 못 본 것 — 다시 해 본다
+                    if st_quiet is False:
+                        return give_up(name_why['code'])
+                    if st_quiet is not None and _same_file_state(st_quiet, st2):
+                        return data, st2.st_mtime_ns
+        if attempt < tries - 1 and not slept:
+            sleep(wait)
+    return give_up(outcome)
+
+
+def seal(rows, generated, out, public_key=None, *, whole_live_retry=False, max_files=None, root_links=None, prev_sizes=None,
+         skip_reasons=None):
+    """rows를 tar → zstd → 암호문으로. (암호화 결과, 온전히 담은 줄, 못 담은 이름들)을 준다. 조각 끝에 파일별 sha256 목록을 넣는다.
+    whole_live_retry(통째 묶음): 작은 파일은 select 때 잰 크기 대신 지금 안정된 판을 다시 재어 담는다(담긴 크기 · 시각이 captured에 간다).
+    max_files({arc: 뿌리의 max_file})는 그 상한을 지금 읽는 판에도 건다(GA3). root_links는 링크였던 단일 파일 뿌리의 arc다(GA2).
+    prev_sizes({arc: 지난 판 크기})는 내용 있던 .json 문서가 비워진 판을 거르는 데 쓴다(r2 GA2 · r3 GA1: .jsonl은 빈 기록이 정상).
+    어떤 예외(BaseException 포함)가 나도 자식 프로세스 · 파이프는 정리하고 반쪽 .enc는 지운 뒤 예외를 다시 올린다(r3 GA4).
+    큰 파일(READ_WHOLE_LIMIT 초과)은 select 때 잰 크기만큼 흘려 담되, 그 뒤 커졌거나 바뀌었거나 교체됐으면 못 담은 것으로 센다(r2 GA1).
+    skip_reasons(dict)를 주면 못 담은 이름마다 사유 코드를 적는다 — 반환값은 그대로 3-튜플이다(Fable P2-2)."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     args = [node_path(), str(CODE / '암호흐름.cjs'), str(out), out.name[:-4]]
@@ -654,6 +911,11 @@ def seal(rows, generated, out, public_key=None):
     errors = []
     manifest = []
 
+    def skip(arc, code):
+        skipped.append(arc)
+        if skip_reasons is not None:
+            skip_reasons[arc] = code
+
     def drain(stream, into):
         into.append(stream.read())
     outputs, error_output = [], []
@@ -661,62 +923,125 @@ def seal(rows, generated, out, public_key=None):
                threading.Thread(target=drain, args=(proc.stderr, error_output), daemon=True)]
     for t in threads:
         t.start()
+    finished = False
+    code = None
     try:
-        with tarfile.open(fileobj=proc.stdin, mode='w|zst', format=tarfile.PAX_FORMAT) as tar:
-            for arc, data in (generated or {}).items():
-                info = tarfile.TarInfo(arc)
-                info.size, info.mtime, info.mode = len(data), int(time.time()), 0o600
-                tar.addfile(info, io.BytesIO(data))
-                manifest.append([arc, len(data), hashlib.sha256(data).hexdigest()])
-            for path, arc, size, mtime in rows:
-                try:
-                    fh = open_retry(path)
-                except OSError:
-                    skipped.append(arc)
-                    continue
-                with fh:
+        try:
+            with tarfile.open(fileobj=proc.stdin, mode='w|zst', format=tarfile.PAX_FORMAT) as tar:
+                for arc, data in (generated or {}).items():
                     info = tarfile.TarInfo(arc)
-                    info.mtime, info.mode = mtime / 1e9, 0o600
-                    if size <= READ_WHOLE_LIMIT:
+                    info.size, info.mtime, info.mode = len(data), int(time.time()), 0o600
+                    tar.addfile(info, io.BytesIO(data))
+                    manifest.append([arc, len(data), hashlib.sha256(data).hexdigest()])
+                for path, arc, size, mtime in rows:
+                    is_root_link = bool(root_links and arc in root_links)
+                    big_limit = None
+                    zero_filled = False
+                    if whole_live_retry and size > READ_WHOLE_LIMIT:
+                        # 큰 파일은 select 때 잰 크기만큼만 흘려 담는다 — 열기 전에 이름 쪽이 그때 그대로인지 먼저 본다(r2 GA1)
+                        big_limit = min(KEYS_RAW_LIMIT, max_files[arc]) if (max_files and max_files.get(arc)) else KEYS_RAW_LIMIT
                         try:
-                            data = fh.read()
-                        except OSError:
-                            skipped.append(arc)
+                            st_before, why = _whole_name_check(path, big_limit, is_root_link)
+                        except OSError as error:
+                            st_before, why = None, _os_error_reason(error)
+                        if st_before is not None and (st_before.st_size != size or st_before.st_mtime_ns != mtime):
+                            st_before, why = None, '큰파일변경'
+                        if st_before is None:
+                            skip(arc, why)  # 아무것도 쓰지 않는다 — 판은 make_and_send가 버린다
                             continue
-                        info.size = len(data)
-                        tar.addfile(info, io.BytesIO(data))
-                        # 잰 크기와 다르면 읽는 사이 바뀐 것이다(덮어쓰는 도중일 수 있다). 묶음에는 두되 장부에 안 적어 다음 회차가 다시 넣고, 열쇠 판은 올리지 않는다.
-                        digest, short = hashlib.sha256(data).hexdigest(), len(data) != size
+                    if whole_live_retry and size <= READ_WHOLE_LIMIT:
+                        file_limit = min(READ_WHOLE_LIMIT, max_files[arc]) if (max_files and max_files.get(arc)) else READ_WHOLE_LIMIT
+                        why = {}
+                        snap = read_stable_whole_file(path, max_bytes=file_limit, expected_size=size, expected_mtime=mtime,
+                                                      prev_size=(prev_sizes or {}).get(arc), allow_root_link=is_root_link, reason=why)
+                        if snap is None:
+                            skip(arc, why.get('code', '미상'))  # 아무것도 쓰지 않는다 — 판은 make_and_send가 버린다
+                            continue
+                        data, real_mtime = snap
                         real_size = len(data)
+                        info = tarfile.TarInfo(arc)
+                        info.size, info.mtime, info.mode = real_size, real_mtime / 1e9, 0o600
+                        tar.addfile(info, io.BytesIO(data))
+                        digest = hashlib.sha256(data).hexdigest()
+                        manifest.append([arc, real_size, digest])
+                        captured.append((arc, real_size, real_mtime))
+                        continue
+                    try:
+                        fh = open_retry(path)
+                    except OSError as error:
+                        skip(arc, _os_error_reason(error))
+                        continue
+                    with fh:
+                        info = tarfile.TarInfo(arc)
+                        info.mtime, info.mode = mtime / 1e9, 0o600
+                        if size <= READ_WHOLE_LIMIT:
+                            try:
+                                data = fh.read()
+                            except OSError:
+                                skip(arc, '읽기오류')
+                                continue
+                            info.size = len(data)
+                            tar.addfile(info, io.BytesIO(data))
+                            # 잰 크기와 다르면 읽는 사이 바뀐 것이다(덮어쓰는 도중일 수 있다). 묶음에는 두되 장부에 안 적어 다음 회차가 다시 넣고, 열쇠 판은 올리지 않는다.
+                            digest, short = hashlib.sha256(data).hexdigest(), len(data) != size
+                            real_size = len(data)
+                        else:
+                            info.size = size
+                            exact = Exact(fh, size)
+                            tar.addfile(info, exact)
+                            digest, short, real_size = exact.hash.hexdigest(), exact.short, size
+                            zero_filled = short
+                            # 잰 크기만큼 담은 뒤에도 꼬리가 남았거나 핸들 쪽 · 이름 쪽이 달라졌으면 앞부분만 잘라 담은 것이다(r2 GA1)
+                            try:
+                                if fh.read(1):
+                                    short = True
+                                st2 = os.fstat(fh.fileno())
+                            except OSError:
+                                short, st2 = True, None
+                            if st2 is not None and (not stat.S_ISREG(st2.st_mode) or st2.st_size != size):
+                                short = True
+                            if st2 is not None and whole_live_retry and not short:
+                                # 기본(증분) 길은 mtime을 따지지 않는다 — 시험이 가짜 mtime을 넣는 옛 계약을 지킨다
+                                try:
+                                    st_after = _whole_name_stat(path, big_limit, is_root_link)
+                                except OSError:
+                                    st_after = False
+                                if (st2.st_mtime_ns != mtime or st_after is False or st_after.st_size != size
+                                        or st_after.st_mtime_ns != mtime
+                                        or (st2.st_ino and (st_after.st_ino != st2.st_ino or st_after.st_dev != st2.st_dev))):
+                                    short = True
+                    if short and size > READ_WHOLE_LIMIT and (zero_filled or whole_live_retry):
+                        skip(arc, '큰파일변경')
+                        manifest.append([arc, real_size, None])  # 0으로 채운 큰 파일 — 풀 때 버리고 더 옛 조각에서 찾는다
+                    elif short:
+                        # 작은 파일이 읽는 사이 바뀌었거나, 증분 묶음의 큰 파일이 담은 뒤 커졌다 — 담은 바이트는 진짜라 sha를 두되 장부에는 안 적는다
+                        skip(arc, '큰파일변경' if size > READ_WHOLE_LIMIT else '불안정')
+                        manifest.append([arc, real_size, digest])
                     else:
-                        info.size = size
-                        exact = Exact(fh, size)
-                        tar.addfile(info, exact)
-                        digest, short, real_size = exact.hash.hexdigest(), exact.short, size
-                if short and size > READ_WHOLE_LIMIT:
-                    skipped.append(arc)
-                    manifest.append([arc, real_size, None])  # 0으로 채운 큰 파일 — 풀 때 버리고 더 옛 조각에서 찾는다
-                elif short:
-                    skipped.append(arc)
-                    manifest.append([arc, real_size, digest])
-                else:
-                    manifest.append([arc, real_size, digest])
-                    captured.append((arc, size, mtime))
-            body = json.dumps(manifest, ensure_ascii=False).encode('utf-8')
-            info = tarfile.TarInfo(MANIFEST_DIR + out.name[:-len('.tar.zst.enc')] + '.json')
-            info.size, info.mtime, info.mode = len(body), int(time.time()), 0o600
-            tar.addfile(info, io.BytesIO(body))
-    except (OSError, ValueError, tarfile.TarError) as error:
-        errors.append(type(error).__name__)
-    try:
-        proc.stdin.close()
-    except OSError:
-        pass
-    code = proc.wait()
-    for t in threads:
-        t.join(timeout=30)
-    proc.stdout.close()
-    proc.stderr.close()
+                        manifest.append([arc, real_size, digest])
+                        captured.append((arc, size, mtime))
+                body = json.dumps(manifest, ensure_ascii=False).encode('utf-8')
+                info = tarfile.TarInfo(MANIFEST_DIR + out.name[:-len('.tar.zst.enc')] + '.json')
+                info.size, info.mtime, info.mode = len(body), int(time.time()), 0o600
+                tar.addfile(info, io.BytesIO(body))
+        except (OSError, ValueError, tarfile.TarError) as error:
+            errors.append(type(error).__name__)
+        finished = True
+    finally:
+        # 어떤 예외에서도 자식 프로세스 · 파이프 · 읽기 스레드를 정리한다(r3 GA4)
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            code = proc.wait()
+        finally:
+            for t in threads:
+                t.join(timeout=30)
+            proc.stdout.close()
+            proc.stderr.close()
+            if not finished:
+                out.unlink(missing_ok=True)  # 예상 밖 예외 — 반쪽 .enc를 남기지 않고 예외는 그대로 올라간다
     if code != 0 or errors:
         out.unlink(missing_ok=True)
         raise RuntimeError('BUNDLE_SEAL_FAILED')
@@ -1010,14 +1335,33 @@ def flush_leftovers(ctx, bundle, ledger):
     return errors, waiting, blocked
 
 
-def make_and_send(ctx, bundle, ledger, rows, generated, temp_dir, seq, at, fingerprint=None):
+def make_and_send(ctx, bundle, ledger, rows, generated, temp_dir, seq, at, fingerprint=None, *, select_meta=None, held=None):
+    """held(list)를 주면 온전하지 않아 판을 버렸을 때 못 담은 파일(앞 10개)의 경로와 사유를 넣는다(Fable P2-2)."""
     name = f'{bundle.name}-{at}-{seq:03}-{secrets.token_hex(3)}.tar.zst.enc'
     part = temp_dir / name
-    info, captured, skipped = seal(rows, generated, part, ctx.public_key)
+    select_meta = select_meta or {}
+    prev_sizes = skip_reasons = None
+    if bundle.mode == 'whole':
+        prev_sizes = {arc: row[0] for arc, row in ledger.files.items() if isinstance(row, (list, tuple)) and row}
+        skip_reasons = {}
+    info, captured, skipped = seal(rows, generated, part, ctx.public_key, whole_live_retry=(bundle.mode == 'whole'),
+                                   max_files=select_meta.get('max_file'), root_links=select_meta.get('root_links'), prev_sizes=prev_sizes,
+                                   skip_reasons=skip_reasons)
     if bundle.mode == 'whole' and skipped:
         # 온전하지 않은 열쇠 판은 올리지 않는다 — 복원은 가장 새 판 하나만 받으므로 빠진 열쇠가 그대로 빠진다. 옛 판은 그대로 둔다.
         part.unlink(missing_ok=True)
+        # 무엇이 왜 막았는지 경로와 사유 코드만 남긴다 — 파일 내용 · 비밀값은 찍지 않는다(Fable P2-2)
+        ctx.log(json.dumps({'묶음': bundle.name, '보류': [{'파일': a, '사유': skip_reasons.get(a, '미상')} for a in skipped[:10]]},
+                           ensure_ascii=False))
+        if held is not None:
+            held.extend({'file': a, 'reason': skip_reasons.get(a, '미상')} for a in skipped[:10])
         return ['WHOLE_BUNDLE_INCOMPLETE'], len(skipped), None, False
+    if bundle.mode == 'whole' and sum(r[1] for r in captured) > KEYS_RAW_LIMIT:
+        part.unlink(missing_ok=True)  # select 뒤에 커져 상한을 넘었다 — 엉뚱한 것이 끌려온 판으로 본다
+        return ['BUNDLE_WHOLE_TOO_BIG'], len(skipped), None, False
+    if bundle.mode == 'whole' and fingerprint is not None:
+        # 실제로 담긴 판으로 지문을 다시 낸다 — 다음 회차가 같은 파일을 보면 바뀜 없음으로 친다
+        fingerprint = fingerprint_of([(None, arc, sz, mt) for arc, sz, mt in sorted(captured)], generated)
     md5, _ = 드라이브.file_hashes(part)
     sidecar = {'at': at, 'rows': captured, 'raw': sum(r[1] for r in captured), 'zst': info['bytes'], 'enc': part.stat().st_size, 'md5': md5, 'sha256': info['sha256'],
                'keyId': info.get('keyId'), 'skipped': len(skipped), 'fingerprint': fingerprint, 'fileCount': len(rows) if bundle.mode == 'whole' else None, 'dests': {}}
@@ -1151,7 +1495,8 @@ def _run_locked(ctx, bundle, heartbeat, report):
     temp_dir.mkdir(parents=True, exist_ok=True)
     now = time.time()
     list_problems = []
-    rows = select(bundle, ctx.home, list_problems)
+    select_meta = {}
+    rows = select(bundle, ctx.home, list_problems, meta=select_meta)
     report['selected'] = len(rows)
     report['listErrors'] = len(list_problems)
     generated = bundle.generated(ctx.home) if bundle.generated else {}
@@ -1172,8 +1517,12 @@ def _run_locked(ctx, bundle, heartbeat, report):
             elif ledger.meta.get('wholeAt') and hours_since(ledger.meta['wholeAt']) < WHOLE_MIN_HOURS and not ctx.force_now:
                 report['notDue'] = True
             else:
-                problems, skipped, sidecar, part_wait = make_and_send(ctx, bundle, ledger, rows, generated, temp_dir, 1, at, fingerprint)
+                held = []
+                problems, skipped, sidecar, part_wait = make_and_send(ctx, bundle, ledger, rows, generated, temp_dir, 1, at, fingerprint,
+                                                                      select_meta=select_meta, held=held)
                 report['issues'] += problems
+                if held:
+                    report['skippedFiles'] = held  # 보류한 파일 경로와 사유 코드(앞 10개)
                 _add_part(report, sidecar, skipped)
                 report['waiting'] += int(part_wait)
                 if sidecar is not None and not problems and not part_wait:
@@ -1191,7 +1540,7 @@ def _run_locked(ctx, bundle, heartbeat, report):
         if ctx.stopped():
             report['issues'].append('BUNDLE_STOPPED')
             break
-        problems, skipped, sidecar, part_wait = make_and_send(ctx, bundle, ledger, batch, None, temp_dir, seq, at)
+        problems, skipped, sidecar, part_wait = make_and_send(ctx, bundle, ledger, batch, None, temp_dir, seq, at, select_meta=select_meta)
         _add_part(report, sidecar, skipped)
         ctx.log(json.dumps({'묶음': bundle.name, '조각': seq, '원문MB': sidecar['raw'] >> 20, '암호문MB': sidecar['enc'] >> 20}, ensure_ascii=False))
         heartbeat()

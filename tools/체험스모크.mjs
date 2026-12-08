@@ -11,6 +11,7 @@
  *           ③ 무반응 클릭 · 흐름 단절(기대한 다음 요소나 상태 변화가 시간 안에 안 나타남)
  *           ④ 넘침 · 잘림(문서 가로 넘침, 또는 overflow: hidden으로 글자가 잘린 보이는 button · a)
  *   --로컬 <폴더>: 127.0.0.1 임시 정적 서버로 그 폴더를 바로 본다(공개 전 사전 점검). 끝나면 서버를 닫는다.
+ *     shift-lectures(synk.im/ai/)는 폴더에 ai/index.html이 있으면(짓기.mjs 출력 폴더) 그 /ai/를, 없으면 폴더 첫 쪽을 본다.
  *   --url · --로컬을 대상 하나와 함께 주면 그 대상의 시나리오로, 대상 없이(또는 전부로) 주면 기본 시나리오(첫 버튼을 눌러 화면이 바뀌나)로 본다.
  *   공개 주소에는 ?nocount=1을 붙여 방문 집계를 늘리지 않는다. 읽기 요청(GET · HEAD · OPTIONS)만 보내고 POST · PUT · PATCH · DELETE는 막는다
  *   (운영 양식을 실제로 제출하지 않게). 결과의 url에는 쿼리 · 아이디 · 비밀번호를 빼고 남긴다.
@@ -30,7 +31,7 @@ const { 화면시험, 닫기 } = require('./lib/화면시험.cjs');
 
 export const 대상주소 = Object.freeze({
   'shift-one-task': 'https://synk.im/shift/ai-one-task/',
-  'shift-lectures': 'https://synk.im/shift/lectures/',
+  'shift-lectures': 'https://synk.im/ai/',
   'lab-idioms': 'https://synk.im/korean/idioms/',
   'pulse-fit': 'https://synk.im/studio/fit/',
   'path-check': 'https://synk.im/study-abroad/check/',
@@ -169,6 +170,13 @@ const 형식 = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; c
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.gif': 'image/gif', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8' };
 
+/** 로컬 폴더 안에서 대상이 사는 하위 경로(있을 때만). shift-lectures 는 짓기.mjs 출력 폴더의 ai/ 다. */
+const 로컬하위 = Object.freeze({ 'shift-lectures': 'ai/' });
+export function 로컬바탕(서버주소, 폴더, 대상, 있나 = fs.existsSync) {
+  const 하위 = Object.hasOwn(로컬하위, 대상) ? 로컬하위[대상] : '';
+  return 하위 && 있나(path.join(path.resolve(폴더), 하위, 'index.html')) ? new URL(하위, 서버주소).href : 서버주소;
+}
+
 /** 폴더를 127.0.0.1 임의 포트로 낸다. 폴더 밖으로 나가는 경로는 막는다. 돌려줌: { url, 닫기() } */
 export async function 정적서버(폴더) {
   const 뿌리 = fs.realpathSync(path.resolve(폴더));
@@ -217,18 +225,20 @@ async function 바뀜기다리기(page, 누르기, ms = 단계한도ms) {
 
 /**
  * SHIFT 출강 메일 선택 판정(순수 함수). 선택 배너가 보이고 글이 「선택한 X: <이름>」과 같으며,
- * 큰 메일 주소와 「메일 바로 쓰기」의 제목이 「SHIFT 출강 문의: <이름>」과 정확히 같고 본문 첫 줄이 배너 글과 같아야 참이다.
+ * 큰 메일 주소와 「메일 바로 쓰기」의 제목이 「<제목머리><이름>」(기본 「SHIFT 출강 문의: 」, synk.im/ai/는 「AI 출강 문의: 」)과 정확히 같고
+ * 본문 첫 줄이 배너 글과 같아야 참이다.
  * 공통 접두어만 맞고 다른 과정이나 포맷 이름이 남은 경우를 놓치지 않는다.
  */
-export function 메일선택맞나({ 숨김, 배너, hero, btn } = {}, 글, 주소 = 'hello@synk.im') {
+export function 메일선택맞나({ 숨김, 배너, hero, btn } = {}, 글, 주소 = 'hello@synk.im', { 제목머리 = 'SHIFT 출강 문의: ' } = {}) {
   const 이름 = /^선택한 [^:]+: (.+)$/.exec(글 || '')?.[1];
   if (!이름 || 숨김 !== false || 배너 !== 글) return false;
   for (const href of [hero, btn]) {
     let u;
     try { u = new URL(href || ''); } catch { return false; }
     if (!String(href).startsWith(`mailto:${주소}?`)) return false;
-    if (u.searchParams.get('subject') !== `SHIFT 출강 문의: ${이름}`) return false;
-    if ((u.searchParams.get('body') ?? '').split('\n')[0] !== 글) return false;
+    if (u.searchParams.get('subject') !== `${제목머리}${이름}`) return false;
+    // 본문 줄바꿈은 RFC 6068의 \r\n이든 \n이든 첫 줄만 본다
+    if ((u.searchParams.get('body') ?? '').split(/\r?\n/)[0] !== 글) return false;
   }
   return true;
 }
@@ -236,8 +246,9 @@ export function 메일선택맞나({ 숨김, 배너, hero, btn } = {}, 글, 주�
 /**
  * SHIFT 출강 「메일 주소 복사」 확인. 클립보드 쓰기가 실제로 끝났을 때(또는 대체 복사가 참을 돌려줄 때)만 복사한 글을 기록하고,
  * 단추 글이 「복사했습니다」이고 기록한 글이 기대 주소일 때만 통과한다. 「복사할 수 없습니다」는 실패다.
+ * 덧: { 단추(선택자), 실패(실패 알림 글 정규식) } — synk.im/ai/는 #copyBtn, 「직접 복사: hello@synk.im」.
  */
-export async function 메일복사확인(page, 기대 = 'hello@synk.im', ms = 단계한도ms) {
+export async function 메일복사확인(page, 기대 = 'hello@synk.im', ms = 단계한도ms, { 단추: 단추선택 = '[data-qa=inq-copy]', 실패 = /복사할 수 없습니다/ } = {}) {
   // 클립보드 읽기 권한은 주지 않으므로 화면이 넘긴 글을 가로채 본다.
   await page.evaluate(() => {
     window.__스모크복사 = undefined;
@@ -252,13 +263,13 @@ export async function 메일복사확인(page, 기대 = 'hello@synk.im', ms = �
       return 됨;
     };
   });
-  const 단추 = page.locator('[data-qa=inq-copy]');
+  const 단추 = page.locator(단추선택);
   await 단추.scrollIntoViewIfNeeded();
   await 단추.click();
-  const 알림 = await (await page.waitForFunction(() => {
-    const t = document.querySelector('[data-qa=inq-copy]')?.textContent || '';
-    return /복사했습니다|복사할 수 없습니다/.test(t) ? t : false;
-  }, null, { timeout: ms })).jsonValue();
+  const 알림 = await (await page.waitForFunction(([선택, 실패원본]) => {
+    const t = document.querySelector(선택)?.textContent || '';
+    return /복사했습니다/.test(t) || new RegExp(실패원본).test(t) ? t : false;
+  }, [단추선택, 실패.source], { timeout: ms })).jsonValue();
   if (!/복사했습니다/.test(알림)) throw new Error(`메일 주소 복사가 실패했다: 단추 글 「${String(알림).slice(0, 40)}」`);
   const 복사 = await page.evaluate(() => window.__스모크복사);
   if (복사 !== 기대) throw new Error(`복사한 글이 메일 주소가 아니다: ${String(복사).slice(0, 40)}`);
@@ -286,17 +297,22 @@ export const 시나리오 = {
     await 단계('「줄인 시간 보기」', async () => { await page.getByRole('button', { name: '줄인 시간 보기' }).click(); await page.locator('section.done').waitFor(); });
     // 앞 단계가 끊겼으면 단계가 건너뛰어 거짓 결함을 덧붙이지 않는다.
     await 단계('다음 도움 링크', async () => {
-      const 링크 = await page.locator('section.done a[href*="shift/lectures"]').count();
+      const 링크 = await page.locator('section.done a[href*="synk.im/ai"]').count();
       맥락.확인.다음도움링크 = 링크 > 0;
-      // 신판(로컬 원본)에는 있어야 한다. 공개본이 아직 구판이면 유무만 남긴다.
-      if (!링크 && 맥락.로컬) throw new Error('완료 화면에 맞춤 강의(shift/lectures) 링크가 없다');
+      if (!링크) throw new Error('완료 화면에 AI 강의(synk.im/ai) 링크가 없다');
     });
   },
-  // 2026-12-07 시안 A 메일 직통 판: 과정 고르기 → 진행 형태 4종 전환 → 출강 문의 가능 범위와 대형 메일 주소 → 「이 과정으로 문의하기」 → 「이 포맷으로 문의하기」 → 선택 해제 → 메일 주소 복사.
-  // data-qa 표식과 문의 구역의 id만 따라간다.
-  async 'shift-lectures'(page, 단계) {
-    const 과정 = (id) => page.locator(`[data-qa=lecture-pick][data-v=${id}]`);
-    const 무대과정 = (id) => page.waitForFunction((want) => document.querySelector('#stageIn')?.dataset.lecture === want, id, { timeout: 단계한도ms });
+  // 2026-12-07 synk.im/ai/ 이전판(짓기.mjs): 진행 형태 4종(#formats) → 커리큘럼 대상 탭과 8개 과정(#curriculum, .cur-row, #curStage) → 상세 펼치기
+  // → 출강 문의 가능 범위와 대형 메일 주소(#ask, #mailHero) → 「이 과정으로 문의하기」 → 형태 「문의하기」 → 선택 해제(#mailCtx) → 메일 주소 복사(#copyBtn) → PDF(#pdfBtn).
+  // 과정 · 형태 이름은 화면의 data-ask-label 에서 읽어 기대값을 만든다(문구가 바뀌어도 구조만 맞으면 통과).
+  async 'shift-lectures'(page, 단계, 맥락 = {}) {
+    const 행 = (id) => page.locator(`#curriculum .cur-row[data-id=${id}]`);
+    const 무대과정 = async (id) => {
+      const 제목 = (await 행(id).locator('b').textContent()) || '';
+      await page.waitForFunction(([want, t]) => document.querySelector(`#curriculum .cur-row[data-id=${want}]`)?.getAttribute('aria-pressed') === 'true'
+        && document.querySelector('#curStage #curStageTitle')?.textContent === t, [id, 제목], { timeout: 단계한도ms });
+    };
+    const 보이는과정 = () => page.$$eval('#curList .cur-row', (l) => l.filter((r) => !r.closest('li')?.hidden).map((r) => r.dataset.id));
     // 선택 배너 글, 큰 메일 주소와 「메일 바로 쓰기」의 제목과 본문이 고른 이름과 정확히 같아질 때까지 기다린다(메일선택맞나).
     const 메일선택 = async (글) => {
       const 끝 = Date.now() + 단계한도ms;
@@ -308,7 +324,7 @@ export const 시나리오 = {
           hero: document.querySelector('#mailHero')?.getAttribute('href') || '',
           btn: document.querySelector('#mailBtn')?.getAttribute('href') || '',
         }));
-        if (메일선택맞나(지금, 글)) return;
+        if (메일선택맞나(지금, 글, 'hello@synk.im', { 제목머리: 'AI 출강 문의: ' })) return;
         if (Date.now() > 끝) break;
         await page.waitForTimeout(100);
       }
@@ -316,54 +332,72 @@ export const 시나리오 = {
       try { 제목 = new URL(지금.hero).searchParams.get('subject') ?? ''; } catch { /* 주소가 아니다 */ }
       throw new Error(`메일 선택이 「${글}」과 다르다: 배너 「${지금.배너}」 제목 「${제목}」`);
     };
-    await 단계('첫 화면', async () => { await page.locator('[data-qa=hero]').waitFor(); await 과정('talk').waitFor(); });
-    await 단계('과정 고르기(도구 만들기)', async () => { await 과정('maker').click(); await 무대과정('maker'); await page.locator('[data-qa=takeaways] li').first().waitFor(); });
+    let 기본메일 = '';
+    await 단계('첫 화면', async () => {
+      await page.locator('header.hero').waitFor();
+      await page.locator('#formats .fmt-go').first().waitFor();
+      const 형태 = await page.locator('#formats .fmt-go').count();
+      if (형태 !== 4) throw new Error(`진행 형태가 4개가 아니다: ${형태}`);
+      const 과정수 = (await 보이는과정()).length;
+      if (과정수 !== 8) throw new Error(`커리큘럼 과정이 8개가 아니다: ${과정수}`);
+      기본메일 = (await page.locator('#mailHero').getAttribute('href')) || '';
+    });
+    await 단계('과정 고르기(도구 만들기)', async () => { await 행('maker').scrollIntoViewIfNeeded(); await 행('maker').click(); await 무대과정('maker'); await page.locator('#curStage .cur-out li').first().waitFor(); });
     await 단계('커리큘럼 상세 펼치기', async () => {
-      await page.locator('[data-qa=plan] summary').click();
-      await page.waitForFunction(() => document.querySelector('[data-qa=plan]')?.open === true, null, { timeout: 단계한도ms });
+      await page.locator('#curStage details summary').click();
+      await page.waitForFunction(() => document.querySelector('#curStage details')?.open === true && document.querySelectorAll('#curStage .cur-steps li').length > 0, null, { timeout: 단계한도ms });
     });
-    await 단계('진행 형태 4종 전환', async () => {
-      for (const id of ['workshop', 'oneday', 'custom', 'special']) {
-        await page.locator(`[data-qa=format-pick][data-fmt=${id}]`).click();
-        await page.waitForFunction((want) => document.querySelector(`#fmt-panel-${want}`)?.classList.contains('on') && document.querySelector(`[data-fmt=${want}]`)?.getAttribute('aria-selected') === 'true', id, { timeout: 단계한도ms });
+    await 단계('대상 탭 전환(기관 → 학교 → 전체)', async () => {
+      for (const [aud, 있어야] of [['public', 'promo'], ['school', 'pilot'], ['', 'video']]) {
+        await page.locator(`#curriculum [role=tab][data-aud="${aud}"]`).click();
+        const 탭id = `cur-t-${aud || 'all'}`;
+        await page.waitForFunction((t) => document.getElementById(t)?.getAttribute('aria-selected') === 'true' && document.querySelector('#curPanel')?.getAttribute('aria-labelledby') === t, 탭id, { timeout: 단계한도ms });
+        const 보임 = await 보이는과정();
+        if (!보임.includes(있어야)) throw new Error(`${탭id} 탭에 ${있어야} 과정이 없다: ${보임.join(',')}`);
       }
-    });
-    await 단계('진행 형태에서 연계 과정 열기', async () => {
-      await page.locator('[data-qa=format-pick][data-fmt=custom]').click();
-      await page.locator('#fmt-panel-custom [data-qa=format-lecture][data-go-lec=pilot]').click();
-      await 무대과정('pilot');
+      const 과정수 = (await 보이는과정()).length;
+      if (과정수 !== 8) throw new Error(`전체 탭으로 돌아왔는데 과정이 ${과정수}개다`);
     });
     await 단계('출강 문의 가능 범위와 메일 주소', async () => {
-      const 문의 = page.locator('#inquiry [data-qa=inq]');
-      await 문의.scrollIntoViewIfNeeded();
-      const 칸 = await page.locator('#inquiry .inq-scope dt').allInnerTexts();
+      await page.locator('#ask').scrollIntoViewIfNeeded();
+      const 칸 = await page.locator('#ask .ask-arms li b').allInnerTexts();
       if (칸.join() !== '문의 대상,가능한 강의 시간,출강 일정과 견적') throw new Error(`가능 범위 세 칸이 다르다: ${칸.join()}`);
-      const href = (await page.locator('#mailHero').getAttribute('href')) || '';
-      if (href !== 'mailto:hello@synk.im') throw new Error(`큰 메일 주소의 링크가 다르다: ${href.slice(0, 40)}`);
+      if (!기본메일.startsWith(`mailto:hello@synk.im?subject=${encodeURIComponent('AI 출강 문의')}&`)) throw new Error(`큰 메일 주소의 링크가 다르다: ${기본메일.slice(0, 60)}`);
       if (!(await page.locator('#mailCtx').isHidden())) throw new Error('아무것도 고르지 않았는데 선택 배너가 보인다');
       // 큰 메일 주소가 자기 칸 안에 들어온다(390px에서도 가로로 넘치지 않는다).
       const 폭 = await page.locator('#mailHero').evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth, right: e.getBoundingClientRect().right, iw: innerWidth }));
       if (폭.sw > 폭.cw || 폭.right > 폭.iw + 1) throw new Error(`큰 메일 주소가 넘친다: ${폭.sw}/${폭.cw}, 오른쪽 ${Math.round(폭.right)}/${폭.iw}`);
     });
     await 단계('「이 과정으로 문의하기」', async () => {
-      // 앞 단계에서 시범 수업을 열어 대상이 학교로 바뀌었으니 전체 목록으로 돌린다.
-      await page.locator('[data-qa=audience-pick][data-v=""]').click();
-      await 과정('video').scrollIntoViewIfNeeded();
-      await 과정('video').click();
+      await 행('video').scrollIntoViewIfNeeded();
+      await 행('video').click();
       await 무대과정('video');
-      await page.locator('[data-qa=lecture-ask][data-ask=video]').click();
-      await 메일선택('선택한 과정: 05 AI 영상, 싸 보이지 않게');
+      const 가기 = page.locator('#curStage .cur-go');
+      const 이름 = await 가기.getAttribute('data-ask-label');
+      await 가기.click();
+      await 메일선택(`선택한 과정: ${이름}`);
     });
-    await 단계('「이 포맷으로 문의하기」', async () => {
-      await page.locator('[data-qa=format-pick][data-fmt=oneday]').click();
-      await page.locator('#fmt-panel-oneday [data-qa=format-ask]').click();
-      await 메일선택('선택한 포맷: 03 하루 종일 마스터 과정 (7시간에서 8시간)');
+    await 단계('진행 형태 「문의하기」', async () => {
+      const 가기 = page.locator('#formats .fmt-go').nth(2);
+      await 가기.scrollIntoViewIfNeeded();
+      const 이름 = await 가기.getAttribute('data-ask-label');
+      await 가기.click();
+      await 메일선택(`선택한 출강 과정: ${이름}`);
     });
     await 단계('「선택 해제」', async () => {
-      await page.locator('#ctxClear').click();
-      await page.waitForFunction(() => document.querySelector('#mailCtx')?.hidden === true && document.querySelector('#mailHero')?.getAttribute('href') === 'mailto:hello@synk.im', null, { timeout: 단계한도ms });
+      await page.locator('#mailCtxClear').click();
+      await page.waitForFunction((h) => document.querySelector('#mailCtx')?.hidden === true && document.querySelector('#mailHero')?.getAttribute('href') === h && document.querySelector('#mailBtn')?.getAttribute('href') === h, 기본메일, { timeout: 단계한도ms });
     });
-    await 단계('「메일 주소 복사」', () => 메일복사확인(page));
+    await 단계('「메일 주소 복사」', () => 메일복사확인(page, 'hello@synk.im', 단계한도ms, { 단추: '#copyBtn', 실패: /직접 복사/ }));
+    await 단계('강사 소개서 PDF', async () => {
+      const [href, 받기] = await page.locator('#pdfBtn').evaluate((a) => [a.getAttribute('href') || '', a.hasAttribute('download')]);
+      if (맥락.확인) 맥락.확인.pdf경로 = href;
+      if (!받기 || href !== '/ai/files/shift-instructor-intro.pdf') throw new Error(`#pdfBtn PDF 내려받기 경로가 /ai/files/shift-instructor-intro.pdf 가 아니다: ${href.slice(0, 60)}`);
+      const 대상 = new URL(href, page.url()).href;
+      let 응답 = await page.request.head(대상).catch(() => null);
+      if (!응답 || 응답.status() === 405) 응답 = await page.request.get(대상);
+      if (!응답.ok()) throw new Error(`PDF 파일 응답 실패: ${응답.status()} (${href})`);
+    });
   },
   async 'lab-idioms'(page, 단계) {
     await 단계('첫 화면', () => page.locator('button.pick').first().waitFor());
@@ -496,7 +530,7 @@ export async function 스모크실행(o, 덧 = {}) {
     browser = 열림.browser; 알리기(`브라우저: ${열림.이름}`);
     const 결과들 = [];
     for (const 대상 of o.대상) {
-      const 바탕 = 서버 ? 서버.url : (o.url || 대상주소[대상]);
+      const 바탕 = 서버 ? 로컬바탕(서버.url, o.로컬, 대상) : (o.url || 대상주소[대상]);
       for (const 뷰포트 of o.뷰포트) {
         if (시간초과됨) return 결과들;
         결과들.push(await 한번보기(browser, { 대상, 뷰포트, 주소: 시험주소(바탕), 로컬: Boolean(서버) }));

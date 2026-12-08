@@ -126,10 +126,10 @@ function fixture({ withGit = false } = {}) {
 
 // ───────────────────────── 목록 ─────────────────────────
 
-test('목록: 스키마 · 19종(14 + 3 + 2) · 중복 없음 · 시각 형식', () => {
+test('목록: 스키마 · 20종(15 + 1 + 4) · 중복 없음 · 시각 형식', () => {
   const cat = C.loadCatalog();
   assert.equal(cat.schema, 'synk-claude-sched/v1');
-  assert.deepEqual(cat.concurrencyGroups, { 'video-heavy': 3, 'browser-publish': 1, general: 2, 'final-check': 1 });
+  assert.deepEqual(cat.concurrencyGroups, { 'video-heavy': 3, 'browser-publish': 1, general: 2, 'final-check': 1, 'origin-build': 2 });
   // 영상 풀렌더(video-heavy 3슬롯)와 프레임 추출 + 판정(final-check 1슬롯)을 나눈다(GA1 · CA8)
   assert.deepEqual(cat.tasks.filter((t) => t.concurrencyGroup === 'video-heavy').map((t) => t.id).sort(),
     ['synk-daily-lab', 'synk-daily-lab-versions', 'synk-daily-synkbrief', 'synk-daily-yuhobuilds']);
@@ -137,20 +137,28 @@ test('목록: 스키마 · 19종(14 + 3 + 2) · 중복 없음 · 시각 형식',
   // 07:00 LAB · 07:05 synkbrief · 07:10 yuhobuilds 세 편이 함께 시작할 수 있다
   const morning = cat.tasks.filter((t) => t.mode === 'local-rotate' && t.concurrencyGroup === 'video-heavy' && t.schedule.times.some((x) => /^07:/.test(x)));
   assert.ok(morning.length <= cat.concurrencyGroups['video-heavy']);
-  assert.equal(cat.tasks.length, 19);
+  assert.equal(cat.tasks.length, 20);
   const by = (m) => cat.tasks.filter((t) => t.mode === m).map((t) => t.id);
-  assert.equal(by('local-rotate').length, 14);
+  assert.equal(by('local-rotate').length, 15);
   assert.deepEqual(by('server-stopped'), ['synk-daily-mail-sweep']);
   assert.deepEqual(by('app-keep'), ['origin-plan', 'origin-chief', 'synk-contest-stall-watch', 'synk-card-apply']);
-  assert.equal(new Set(cat.tasks.map((t) => t.id)).size, 19);
+  assert.equal(new Set(cat.tasks.map((t) => t.id)).size, 20);
   for (const t of cat.tasks.filter((x) => x.mode === 'local-rotate')) {
     assert.equal(t.taskName, `SYNK 클로드예약 ${t.id}`);
     assert.equal(t.model, 'claude-opus-5-5');
     for (const tm of t.schedule.times) assert.match(tm, C.TIME_RE);
   }
-  const ob = cat.tasks.find((t) => t.id === 'origin-build');
-  assert.equal(ob.precheck, 'origin-board-next');
-  assert.deepEqual(ob.schedule.times, ['02:40', '10:40', '18:40']);
+  // origin-build는 전용 그룹(origin-build:2)의 두 줄기로 나뉜다(Wave 2C) — 예전 단일 id는 남지 않는다.
+  assert.equal(cat.tasks.find((t) => t.id === 'origin-build'), undefined);
+  for (const [id, track, range] of [['origin-build-shift', 'shift', '1-2'], ['origin-build-enter', 'enter', '3-4']]) {
+    const ob = cat.tasks.find((t) => t.id === id);
+    assert.equal(ob.precheck, 'origin-board-next');
+    assert.deepEqual(ob.schedule.times, ['02:30', '14:30']);
+    assert.equal(ob.concurrencyGroup, 'origin-build');
+    assert.equal(ob.track, track);
+    assert.equal(ob.remoteSlotRange, range);
+    assert.equal(ob.skillFrom, 'origin-build');
+  }
   assert.deepEqual(cat.tasks.find((t) => t.id === 'synk-friday-judgment').schedule, { type: 'weekly', days: ['Tuesday', 'Friday'], times: ['10:00'] });
   assert.equal(cat.tasks.find((t) => t.id === 'synk-sns-final-check').schedule.times.length, 8);
 });
@@ -334,7 +342,7 @@ test('이관: --끄기 · --켜기는 정지 파일을 만들고 지운다(없�
     assert.throws(() => 이관.run(['--끄기', '../x'], o), /INVALID_ID/);
     assert.throws(() => 이관.run(['--끄기', 'origin-plan'], o), /UNKNOWN_ID/);
     const st = 이관.run(['--상태'], o);
-    assert.equal(st.tasks.length, 19);
+    assert.equal(st.tasks.length, 20);
   } finally { f.cleanup(); }
 });
 
@@ -441,22 +449,22 @@ test('실행: browser-publish 1슬롯 — 잡혀 있으면 기다리다 건너�
 test('실행: origin-board-next 사전 점검(--json)이 장 0 · 진행 중 뺀 장 0이면 0토큰으로 건너뛴다(GB6)', async () => {
   const f = fixture();
   try {
-    f.writeSkill('origin-build');
+    f.writeSkill('origin-build'); // 두 줄기 회차는 origin-build 정본을 함께 쓴다(skillFrom)
     const args = f.out('args.json');
     const none = JSON.stringify({ 장: [], 뺀것: [{ id: 'y', 상태: '보류', 까닭: '기다림' }] });
-    let r = await f.run('origin-build', { workDir: f.ext, env: { FAKE_BOARD_OUT: none, FAKE_ARGS_OUT: args } });
+    let r = await f.run('origin-build-shift', { workDir: f.ext, env: { FAKE_BOARD_OUT: none, FAKE_ARGS_OUT: args } });
     assert.equal(r.status, 'skipped_no_work');
     assert.equal(fs.existsSync(args), false, '워커를 부르지 않는다');
-    r = await f.run('origin-build', { workDir: f.ext, env: { FAKE_BOARD_OUT: none, FAKE_BOARD_CODE: '4', FAKE_ARGS_OUT: args } });
+    r = await f.run('origin-build-shift', { workDir: f.ext, env: { FAKE_BOARD_OUT: none, FAKE_BOARD_CODE: '4', FAKE_ARGS_OUT: args } });
     assert.equal(r.status, 'ok', '점검이 실패하면 그냥 돈다');
     fs.rmSync(args);
-    r = await f.run('origin-build', { workDir: f.ext, env: { FAKE_BOARD_OUT: '집을 장 없음\n', FAKE_ARGS_OUT: args } });
+    r = await f.run('origin-build-shift', { workDir: f.ext, env: { FAKE_BOARD_OUT: '집을 장 없음\n', FAKE_ARGS_OUT: args } });
     assert.equal(r.status, 'ok', 'JSON이 아니면 그냥 돈다');
     fs.rmSync(args);
-    r = await f.run('origin-build', { workDir: f.ext, env: { FAKE_BOARD_OUT: JSON.stringify({ 장: [], 뺀것: [{ id: 'x', 상태: '만드는중', 까닭: '설계 바뀜' }] }), FAKE_ARGS_OUT: args } });
+    r = await f.run('origin-build-shift', { workDir: f.ext, env: { FAKE_BOARD_OUT: JSON.stringify({ 장: [], 뺀것: [{ id: 'x', 상태: '만드는중', 까닭: '설계 바뀜' }] }), FAKE_ARGS_OUT: args } });
     assert.equal(r.status, 'ok', '만드는중인 뺀 장이 있으면 건너뛰지 않는다');
     fs.rmSync(args);
-    r = await f.run('origin-build', { workDir: f.ext, skipPrecheck: true, env: { FAKE_BOARD_OUT: none, FAKE_ARGS_OUT: args } });
+    r = await f.run('origin-build-shift', { workDir: f.ext, skipPrecheck: true, env: { FAKE_BOARD_OUT: none, FAKE_ARGS_OUT: args } });
     assert.equal(r.status, 'ok');
     assert.ok(fs.existsSync(args));
   } finally { f.cleanup(); }
@@ -1060,7 +1068,7 @@ test('공통: BOM(\\uFEFF)이 붙은 목록.json · SKILL.md · state.json도 �
     assert.ok(!src.startsWith('\uFEFF'));
     const bomCat = path.join(f.dir, 'bom-목록.json');
     fs.writeFileSync(bomCat, `\uFEFF${src}`);
-    assert.equal(C.loadCatalog(bomCat).tasks.length, 19);
+    assert.equal(C.loadCatalog(bomCat).tasks.length, 20);
     const bomSkill = `\uFEFF${SKILL('session-retro')}`;
     const sp = C.splitFrontmatter(bomSkill);
     assert.match(sp.frontmatter, /^---\nname: session-retro/);
@@ -2474,4 +2482,106 @@ test('워크트리: buildLightSparsePatterns는 git-publish-core 가볍게()와 
   assert.ok(p.includes('!/docs/마케팅/**/*.[wW][aA][vV]'));
   assert.ok(p.includes('!/docs/마케팅/**/*.[mM][pP]4'));
   assert.equal(p.length, 1 + core.가볍게뺄.length + core.가볍게미디어.확장자.length);
+});
+
+test('[r4 병합 P1-5] 워크트리 생성 잠금을 기다리는 사이 공용 정지 파일(disabled-origin-build.flag)이 생기면 줄기 회차도 fetch · worktree add 없이 disabled로 끝난다', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('origin-build');
+    const held = OS잠금(WT_LOCK(f));
+    assert.ok(!held.busy);
+    const flagFile = path.join(f.stateDir, 'disabled-origin-build.flag');
+    setTimeout(() => { fs.writeFileSync(flagFile, 'manual\n'); held.풀기(); }, 150);
+    const spy = recordingSpawnSync();
+    const r = await f.run('origin-build-shift', { spawnSyncImpl: spy, worktreeLockPollMs: 20,
+      env: { FAKE_ARGS_OUT: f.out('args-ob.json'), FAKE_BOARD_OUT: JSON.stringify({ 장: [{ id: 'x' }], 뺀것: [] }) } });
+    assert.equal(r.status, 'disabled', JSON.stringify(r));
+    assert.equal(r.flag, 'disabled-origin-build.flag');
+    assert.equal(spy.find((a) => a[2] === 'fetch').length, 0, '정지 파일이 생겼는데 fetch를 불렀다');
+    assert.equal(spy.find(isAdd).length, 0, '정지 파일이 생겼는데 워크트리를 만들었다');
+    assert.equal(fs.existsSync(f.out('args-ob.json')), false);
+    const free = OS잠금(WT_LOCK(f));
+    assert.ok(!free.busy, 'disabled로 끝나도 잠금을 푼다');
+    free.풀기();
+  } finally { f.cleanup(); }
+});
+
+// ───────────────────────── 12-08 계정 임대 대기를 작업 예산에 맞춘다 ─────────────────────────
+
+test('leaseWaitSecForBudget: 예산의 1/4(300~900초), 10분 미만은 1/3', () => {
+  const { leaseWaitSecForBudget } = require('../tools/클로드예약/실행.js');
+  assert.equal(leaseWaitSecForBudget(5400_000), 900);
+  assert.equal(leaseWaitSecForBudget(1800_000), 450);
+  assert.equal(leaseWaitSecForBudget(900_000), 300);
+  assert.equal(leaseWaitSecForBudget(300_000), 100);
+  assert.equal(leaseWaitSecForBudget(0), 0);
+  assert.equal(leaseWaitSecForBudget(-5), 0);
+  assert.equal(leaseWaitSecForBudget(599_999), 199);
+  assert.equal(leaseWaitSecForBudget(600_000), 300);
+});
+
+test('workerEnvWithLeaseWait: 호출자가 정한 SYNK_OPUS_LEASE_WAIT_SEC · 시험 안(NODE_TEST_CONTEXT)은 덮지 않는다', () => {
+  const { workerEnvWithLeaseWait } = require('../tools/클로드예약/실행.js');
+  const 원래 = { KEEP: '1' };
+  const 새 = workerEnvWithLeaseWait(원래, 5400_000);
+  assert.equal(새.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(새.KEEP, '1');
+  assert.equal(원래.SYNK_OPUS_LEASE_WAIT_SEC, undefined, '받은 env를 바꾸지 않는다');
+  assert.equal(workerEnvWithLeaseWait({ SYNK_OPUS_LEASE_WAIT_SEC: '60' }, 5400_000).SYNK_OPUS_LEASE_WAIT_SEC, '60');
+  assert.equal(workerEnvWithLeaseWait({ SYNK_OPUS_LEASE_WAIT_SEC: '0' }, 5400_000).SYNK_OPUS_LEASE_WAIT_SEC, '0');
+  assert.equal(workerEnvWithLeaseWait({ NODE_TEST_CONTEXT: 'child-v8' }, 5400_000).SYNK_OPUS_LEASE_WAIT_SEC, undefined);
+});
+
+test('실행: 워커 env에 예산에 맞춘 SYNK_OPUS_LEASE_WAIT_SEC를 싣고, 이미 있으면 그대로 넘긴다', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('session-retro');
+    const realSpawn = require('node:child_process').spawn;
+    const 본 = [];
+    const spawnImpl = (cmd, args, opts) => { if (/오푸스워커/.test(String(args[0]))) 본.push(opts.env.SYNK_OPUS_LEASE_WAIT_SEC); return realSpawn(cmd, args, opts); };
+    let r = await f.run('session-retro', { workDir: f.ext, spawnImpl, timeoutMs: 1800_000, env: { NODE_TEST_CONTEXT: '', SYNK_OPUS_LEASE_WAIT_SEC: '' } });
+    assert.equal(r.status, 'ok');
+    r = await f.run('session-retro', { workDir: f.ext, spawnImpl, timeoutMs: 1800_000, env: { NODE_TEST_CONTEXT: '', SYNK_OPUS_LEASE_WAIT_SEC: '42' } });
+    assert.equal(r.status, 'ok');
+    assert.deepEqual(본, ['450', '42']);
+  } finally { f.cleanup(); }
+});
+
+test('GA3 workerEnvWithLeaseWait: Windows는 대소문자 무시로 기존 값 · NODE_TEST_CONTEXT를 보존하고, 빈 소문자 키는 대문자 단일 키로 바꾼다', () => {
+  const { workerEnvWithLeaseWait } = require('../tools/클로드예약/실행.js');
+  const 대기키들 = (e) => Object.keys(e).filter((k) => k.toUpperCase() === 'SYNK_OPUS_LEASE_WAIT_SEC');
+  // 소문자 '0'이 있으면 그대로(대문자 900을 덧붙여 덮지 않는다)
+  const 원래 = { synk_opus_lease_wait_sec: '0', PATH: 'x' };
+  const 보존 = workerEnvWithLeaseWait(원래, 5400_000, { platform: 'win32' });
+  assert.equal(보존, 원래);
+  assert.equal(보존.synk_opus_lease_wait_sec, '0');
+  assert.deepEqual(대기키들(보존), ['synk_opus_lease_wait_sec'], '중복 키 없음');
+  // 소문자 node_test_context도 시험 안으로 본다
+  assert.deepEqual(대기키들(workerEnvWithLeaseWait({ node_test_context: 'child-v8' }, 5400_000, { platform: 'win32' })), []);
+  // 빈 소문자 키만 있으면 지우고 대문자 하나만 넣는다
+  const 빈것 = { synk_opus_lease_wait_sec: '', PATH: 'x' };
+  const 바뀜 = workerEnvWithLeaseWait(빈것, 5400_000, { platform: 'win32' });
+  assert.deepEqual(대기키들(바뀜), ['SYNK_OPUS_LEASE_WAIT_SEC']);
+  assert.equal(바뀜.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(바뀜.PATH, 'x');
+  assert.equal(빈것.synk_opus_lease_wait_sec, '', '원래 env는 건드리지 않는다');
+  // POSIX는 예전처럼 대소문자를 가린다
+  const posix = workerEnvWithLeaseWait({ synk_opus_lease_wait_sec: '0' }, 5400_000, { platform: 'linux' });
+  assert.equal(posix.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(posix.synk_opus_lease_wait_sec, '0');
+});
+
+test('r2 GA3 workerEnvWithLeaseWait: Windows에서 빈 대문자 키와 소문자 \'0\'이 함께 있으면 \'0\' 대문자 단일 키로 정규화한다', () => {
+  const { workerEnvWithLeaseWait } = require('../tools/클로드예약/실행.js');
+  const 대기키들 = (e) => Object.keys(e).filter((k) => k.toUpperCase() === 'SYNK_OPUS_LEASE_WAIT_SEC');
+  const 원래 = { SYNK_OPUS_LEASE_WAIT_SEC: '', synk_opus_lease_wait_sec: '0' };
+  const 새 = workerEnvWithLeaseWait(원래, 5400_000, { platform: 'win32' });
+  assert.deepEqual(새, { SYNK_OPUS_LEASE_WAIT_SEC: '0' });
+  assert.deepEqual(대기키들(새), ['SYNK_OPUS_LEASE_WAIT_SEC'], '대소문자 중복 키 없음');
+  assert.deepEqual(원래, { SYNK_OPUS_LEASE_WAIT_SEC: '', synk_opus_lease_wait_sec: '0' }, '원래 env는 건드리지 않는다');
+  // 값 있는 키가 여럿이면 마지막 값 있는 키를 쓰고, 앞뒤 공백은 잘라낸다
+  assert.deepEqual(workerEnvWithLeaseWait({ synk_opus_lease_wait_sec: ' 60 ', Synk_Opus_Lease_Wait_Sec: '', PATH: 'x' }, 5400_000, { platform: 'win32' }), { PATH: 'x', SYNK_OPUS_LEASE_WAIT_SEC: '60' });
+  // 단일 키면 예전처럼 그대로
+  const 하나 = { synk_opus_lease_wait_sec: '0' };
+  assert.equal(workerEnvWithLeaseWait(하나, 5400_000, { platform: 'win32' }), 하나);
 });

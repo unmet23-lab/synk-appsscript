@@ -24,9 +24,9 @@ test('read-only fields still produce an accurate selection and submission strips
   const values={product:'기존 제품',cast_modelId:'F01',cast_voice:'B',cast_notes:'메모'},selection=takeCastingValues(values);
   assert.deepEqual(values,{product:'기존 제품'});assert.equal(selection.modelId,'F01');assert.equal(selection.voice,'B');
 });
-test('every casting-book model portrait (twenty-one), four photos of the chosen model, no voices, no film slots and escaped notes appear in summaries',()=>{
+test('every casting-book model portrait (twenty-nine), four photos of the chosen model, no voices, no film slots and escaped notes appear in summaries',()=>{
   const selection=normalizeDemoCasting({modelId:'F01',voice:'B',jacket:'blazer',notes:'<img src=x onerror=alert(1)>'});
-  const html=castingView(selection);assert.equal((html.match(/class="casting-model-card"/g)||[]).length,21);assert.equal(CASTING_MODELS.length,21);assert.equal((html.match(/alt="[^"]+ 대표 사진" loading="lazy"/g)||[]).length,21);assert.match(html,/모델 선택 <small>21명<\/small>/);assert.doesNotMatch(html,/대표 사진 준비 중|음성 샘플 준비 중/);assert.doesNotMatch(html,/영상 준비 중|casting-media-pending|영상은 만들고 있어요/);assert.equal((html.match(/class="casting-photo" data-action="image"/g)||[]).length,4);assert.doesNotMatch(html,/<audio|voice-play|cast_voice|인터뷰 원음/);assert.doesNotMatch(html,/<video|src=""/);assert.doesNotMatch(castingSummary(selection),/<img/);
+  const html=castingView(selection);assert.equal((html.match(/class="casting-model-card"/g)||[]).length,29);assert.equal(CASTING_MODELS.length,29);assert.equal((html.match(/alt="[^"]+ 대표 사진" loading="lazy"/g)||[]).length,29);assert.match(html,/모델 선택 <small>29명<\/small>/);assert.doesNotMatch(html,/대표 사진 준비 중|음성 샘플 준비 중/);assert.doesNotMatch(html,/영상 준비 중|casting-media-pending|영상은 만들고 있어요/);assert.equal((html.match(/class="casting-photo" data-action="image"/g)||[]).length,4);assert.doesNotMatch(html,/<audio|voice-play|cast_voice|인터뷰 원음/);assert.doesNotMatch(html,/<video|src=""/);assert.doesNotMatch(castingSummary(selection),/<img/);
   const project={studio:{strategy:{revision:2,data:{castingSelection:selection},history:[{revision:1,data:{castingSelection:selection}}]}}};
   assert.match(strategyView({project,mode:'staff',canEdit:false}),/유나/);assert.match(strategyHistory(project),/블레이저/);assert.doesNotMatch(castingView(selection,{editable:false}),/type="submit"/);
 });
@@ -62,7 +62,8 @@ test('the voice step is replaced by one line, the steps run 01 to 04, and no sum
 });
 
 // Portraits: f04 is the approved restored portrait; the later six (F05 · M04 · F06 · F07 · M05 · M06, 11-02) are the casting
-// book's site/img/<code>/hero-s.webp, and so are the two idol teams (F08~F11 · M07~M10, 11-03). No cross-model substitutions or transcoding.
+// book's site/img/<code>/hero-s.webp, and so are the two idol teams (F08~F11 · M07~M10, 11-03; M07~M10 replaced by SWELL 12-07, F08~F11 redesigned as OPALIN v5 12-08),
+// and so are the second girl and boy groups RIVET (F12~F15) and NOCTIN (M11~M14), added 12-08 (21 → 29). No cross-model substitutions or transcoding.
 const PORTRAIT_SHA256={
   "assets/casting/f04.webp": "2e58b62ce8039865bc4ed2a6165300c7a1147d5aabd745079c134bbe1d75cdfb",
   "assets/casting/f05.webp": "a9684afff3c8809e87d08aee4ff2e07317981eef6c3c3499cd6095761c59c510",
@@ -71,14 +72,22 @@ const PORTRAIT_SHA256={
   "assets/casting/f07.webp": "86aa5743d6b69c3bc1617b72487b1ccdad4c9edf291910f627f953cc5127dc94",
   "assets/casting/m05.webp": "494d073a8dfb8244ef0d491604737f09ff5fdf039d9984332bfcf1ebaaf37309",
   "assets/casting/m06.webp": "c54d656635aced652fb80f714330ba0f8645604f3eee05a1b7d9de3347b7f15c",
-  "assets/casting/f08.webp": "6683edca4def7433dfb282f9b4224ffa9d2cfec398d14245ed1de17121919050",
-  "assets/casting/f09.webp": "21ea31b184dcba783d08f0e107ecd4651aa11282a8b0b5785a295658bffbda32",
-  "assets/casting/f10.webp": "3c4f4ab199ca8b1ff7dd339438b492e86031b1bfb7453e0c554b9d8651b1f7ba",
-  "assets/casting/f11.webp": "b6eb83a6824e4fb13971e691434031356734c5ad144243f1ac4169d2022fb04b",
-  "assets/casting/m07.webp": "6da3ad5bc01209ddf655b6a39242d5b9e5a88dcabffbc271e28117cb0488ff69",
-  "assets/casting/m08.webp": "ab23ecc4f1a6367de758212a37262c06fb918f0be4a471453eb0e41f3fcb1ec5",
-  "assets/casting/m09.webp": "b3236cb582b8b98f295b6e1cd8d25fe92a5b027917273055a4b1fe7c9514e243",
-  "assets/casting/m10.webp": "e97dff1deb2313f919b255a737284c691a445d1bdeda8d40049a025dca72d990"
+  "assets/casting/f08.webp": "8179d16633723ecee99277cf323e7978285638a3e922ffccfa90027c2c165422",
+  "assets/casting/f09.webp": "d198f7cc0d4dddb509c3c6dea826e5ad396357d2f61438a9d5a41f59d9bfb3ff",
+  "assets/casting/f10.webp": "885cd7108d5eabddd37a66739dc09060c34e13ece5b614fd70020917df7b76b8",
+  "assets/casting/f11.webp": "9b861721e99c69c2c5574d31a9b4163fa52e69d6c2ab69ff51d890cfbd0164a2",
+  "assets/casting/m07.webp": "5c7e40d657458622a7c554fe2d7b1ef9fd9cdeeecfb1a97d69aec9e70e1f3ae8",
+  "assets/casting/m08.webp": "84227f3ccf8cc3a2eb5fe556756d1c72a13bab76597b2fd2bf4dae3e6ca2597f",
+  "assets/casting/m09.webp": "6171a4a1fff2c3d9b35eacc9f1ad371e95f030e48787f11e6167f89a68ef7a5e",
+  "assets/casting/m10.webp": "7e7bb5ec03cdc75565c60f09166274e55fb022a8a3aa3d51650456ebf445c6d9",
+  "assets/casting/f12.webp": "cdac6fa7f7a31bd2d1ccc0fa9e2cd9205cec0cffbc75704d2cb4c96aee0a3226",
+  "assets/casting/f13.webp": "d9c11e436d221fdf516e9f655f54f11a7edd2cc225721aedd7ca50f1f9544709",
+  "assets/casting/f14.webp": "94c2fd3e523fa1afb40bc803fff4ccfeb9cc85ce5ad222061cf509654ad2b1d6",
+  "assets/casting/f15.webp": "afe85b5ad2a737363afd1dd99f691d6859ce873f3d0799f4c78d2a24c7a5c70d",
+  "assets/casting/m11.webp": "bf250c59300fb15daa467dd61851e3120a7066837966d059fcf958004964cbf0",
+  "assets/casting/m12.webp": "bda271de026336f9a8a16b09c5644aadb7a0c620f03cd1ada5a64aaaa963c835",
+  "assets/casting/m13.webp": "035494e5fb113ba09a8b05b5b57f8f4730fc70faaf0f96d7577fed59323aa27f",
+  "assets/casting/m14.webp": "05ce7741def8702a9b1ac5ae1ee0fe922cefb7584050d84af271900c12bcc8aa"
 };
 
 test('portraits keep their approved bytes and no model carries voices',async()=>{
@@ -152,40 +161,72 @@ const PHOTO_SHA256={
   "m06-fullbody.webp": "8a40706e05589a9b615f0980a32a90d60557154b138e06aba34d4bbf8239bd6c",
   "m06-look-1.webp": "5be6c78f06df17fb6c48a6cdcf8110fa403c60ca824c387c56e739b75b6e5546",
   "m06-look-2.webp": "297f8166a949b64bbc9e11f3d19bb07844130936c91a71f316f5f17970c1c04d",
-  "f08-context.webp": "ba6afde313d45a0150d1b9d40abdb3b5509b7cd9232a09be0df865c49b8ccf48",
-  "f08-fullbody.webp": "a4a19e1c7d3f6a3e19072d8d67bf7c78ee8fcd32554c574f28765cc2492842f0",
-  "f08-look-1.webp": "33ea144cf928c4b4e4b9302008179c901e5cdcb858ac2838d5453397eb9596a7",
-  "f08-look-2.webp": "cf79dfe613665c766f148ff791493f28de30db645b75dd48b4cea842d7008337",
-  "f09-context.webp": "e26b4c128bef9fc8e5daa439bb22385c71cce325694f684e60e331612f6fc5c4",
-  "f09-fullbody.webp": "d9139cb79facaa7487ca8732ec539205ba8ddc583d58c3780107fd12fc22959e",
-  "f09-look-1.webp": "710b788601b76ec7ccc1cd43349c89ac5eded87c71cbe53e612c348750bab5c2",
-  "f09-look-2.webp": "8b5248c8672a0ef9567f16ffaa70d2f3873dea59a7a175149970c12fe690ed0f",
-  "f10-context.webp": "b34731c3f169d38a738b987c719f5e5a192a5bda30347a1c2281d8277440de3f",
-  "f10-fullbody.webp": "f4b0879fa0abd0eb5f8b741aae8412d2a32eb747d72f465bf4d8a264004ab3ab",
-  "f10-look-1.webp": "8bd9a113c285cf368ae9a367941c54f8338aceeaffd0eb550a593fbdb9a75f07",
-  "f10-look-2.webp": "f3ac525f0170885b976750f838bb0e14f90f69c6213bc07504ba5b0572e853fc",
-  "f11-context.webp": "e1b466c96b19c18752c4c8fa61466548631883ddee3da0c1584ae0b61de31d8c",
-  "f11-fullbody.webp": "6e2dc021936cdbfd6ec688d4028192d3565272c1bbd40610c8a07e3b4c0291d0",
-  "f11-look-1.webp": "a133593389bd26d442ec8bd7049e1603dbd393f26b2aea4fc1d213be9f4cc920",
-  "f11-look-2.webp": "4d3c9545e66d1bcc4ff6df206412f8d737d8a61da058ac8ee74ec5db11feca5d",
-  "m07-context.webp": "d4fa2c4eb80da49fe9b28b2bc85592fb6f527d27f584572b71236cc0613b2402",
-  "m07-fullbody.webp": "72086f178fceb818c3b37594733f07052f98fafc8ffa3870f9139a65ee5514bb",
-  "m07-look-1.webp": "0b5379cd0501c5927b6ebde85f8b486650bb6bc72684a524fd12f1c5bae87031",
-  "m07-look-2.webp": "6ee51e11e298f841a7bdfcc2cd9a3b0a706755327361f471e07a660beee92ebf",
-  "m08-context.webp": "16e900cf63977207d114f88a675a9ebdb66579109564d34f713ac7ba3704eeb5",
-  "m08-fullbody.webp": "9b299d7269e00f221ad9fab9c710e0bd2701c430a9551f7745f93725abdd9bca",
-  "m08-look-1.webp": "9803dc903af028404ef4b6a8c8f33da88de0de32ee890c4d8acfc41b3e11ff52",
-  "m08-look-2.webp": "6c36d9a922ec7f0cdaaf4accfb00d758e9764d16b56ab9ffd88326bc3e8ff772",
-  "m09-context.webp": "82fa9340ee6d89094f303a2ccbb25ab9b08ff28bff788ec8431c1d5b59630cdf",
-  "m09-fullbody.webp": "a226a2b47e80d175cd67d220780e13412b30273a4662bdf87820753145f2f018",
-  "m09-look-1.webp": "ea605262739a6fb630549550ef4e68c725588941ef4d98098c3277300a5c9c83",
-  "m09-look-2.webp": "589f886adc43f15104612a253c9e7947d26836d0d4e30661d1cea0ce596d1d09",
-  "m10-context.webp": "10bf34d803fd08f528705ad8333374df518c6c95a956c4a5672b5702b9fbfa88",
-  "m10-fullbody.webp": "8e52f36d20bcade01a4a14385d52de75c26a5fc20396d9571b1f9b583100b3a1",
-  "m10-look-1.webp": "82ccd96198c580bfbf4983b71e24d52a2e4cfaae284aeb414161b9f52548e25b",
-  "m10-look-2.webp": "3861ac1e42b0e7c25efbc6c329ae175cce24f3430fa2dfa157e243cfee23596b"
+  "f08-context.webp": "e74b45491bde8b1458aba35e27c9e534b4964fcc2d388ca4e8cb175754a4a431",
+  "f08-fullbody.webp": "76424fe6aa8375de9ce5b1a09ee6ef719975277578197acf721e48b25c6f6924",
+  "f08-look-1.webp": "a4c8820c68570d7db1f684cf2decad85f5df2a0d942b4c73b3be140339b47c90",
+  "f08-look-2.webp": "22a3457088b2c3ab8a01099a039e3ce983153cbc38d11df452628336ea10c92c",
+  "f09-context.webp": "ed45c1af8ce6ea53adace8d1f5d1829f38201a583c89048f40768a8d43a12a02",
+  "f09-fullbody.webp": "3ad17e6043b899c8ffcd8f83a909df886d2ad529b4ceda543a2cf2c9231c0cb3",
+  "f09-look-1.webp": "9d9ce0c7a54f20379d28788356c5f11e163ec668664c0fb97246713cc23d4b5c",
+  "f09-look-2.webp": "e0d78cb7ca2302534b5cf532263adf73986d183caad462cd1c90f4686cdbfb75",
+  "f10-context.webp": "e66cac3d9c5790d3360b8c01172b5c03e2358161184ea06175e274ecbac78656",
+  "f10-fullbody.webp": "eeeb6aa0fd218e8704d0f499df8cd293543360521ca8a68ac884133b77ce7427",
+  "f10-look-1.webp": "ad2e80e282695104c1f09e23197a421e3ecc792a490e9032be8a383d1b917e49",
+  "f10-look-2.webp": "48fd2abd3b9a819ed7f55093342f3448931b5f8b521702e02661ea2e693eab6d",
+  "f11-context.webp": "37cb3b6f438b6c862326bdfb891c75a07ead98fb93c002638909f88579b59ed6",
+  "f11-fullbody.webp": "560ee972e2e3bf2b3b48f7f6a132b98ddbc8af7d39aab702ffe55ccc5d5f6f2a",
+  "f11-look-1.webp": "8108817f4432af5498a730732bdfa8b8903801ed391acf76097551cd24933171",
+  "f11-look-2.webp": "edad9cfe48b5c6f169d6b558fcb68951bbd04e62124b1c4eae990c2e56fb3d5a",
+  "m07-context.webp": "7ecc4cd0b654645592ecff46abc6f28651ee1a1d601798bf2e8f84647e6473e5",
+  "m07-fullbody.webp": "cb0b2017ad9d1312678c88afde939353d9293ba7fccc23c69c759bacb6b9bf46",
+  "m07-look-1.webp": "a05731de7e8d651b0ae9c3aac4c849637ac8e7121ddfdade431f5e2ea7b22b64",
+  "m07-look-2.webp": "564b0d835dd95a4e2d658a88fd615223b90a353e69e8e3567c5133a9b4f07eab",
+  "m08-context.webp": "da9a6cb48cdfb783ec4229f05aa1f2eb6c9432e8b1ac8c342a6db616ce0ae06a",
+  "m08-fullbody.webp": "57c8028b59ea8e1cf417d88d3b82e93d003b57e919b69efad305d9357bc0c838",
+  "m08-look-1.webp": "be03136f7ad0cc5bb86bbac058d7a91425146cb7e2e494ebcafde9e938f0c46b",
+  "m08-look-2.webp": "297b36d636fc5b2c1af702b7c2421472e0ec7894152b6db92a4b63afe27b52cb",
+  "m09-context.webp": "9e6df52f5466ccba8a2b184834fbd3e4736332c2445cad10cec9d5bed1cc25cb",
+  "m09-fullbody.webp": "53dfba0c5e50db540e02955cc18379cad5dd8dbc3cff5fc90e37c2be2c08d436",
+  "m09-look-1.webp": "d1a1904a2e650424bc668702b5a2450a8d14bdd234d9a5e8f6ea9d4689516853",
+  "m09-look-2.webp": "70acaf55d7bbeedc20a07ba38004312b5e6ee7aaf5381b73fd1991e704508e3f",
+  "m10-context.webp": "2dcf05b163bd46a1edb3bb2a29d665723e06482bd407a037f74e81979c040cc6",
+  "m10-fullbody.webp": "637bd40d13292107aa47fb5fcf49f9e89af3ada55f590e3b944367c9a32f81c6",
+  "m10-look-1.webp": "00384a04c03f96a895c45312a5ef444a4e1583b96069bc767ade99fb54a0e54b",
+  "m10-look-2.webp": "dd683df3183150fc712f64200873b0ff64f87b5235cf2b03db17d1dbda656a86",
+  "f12-context.webp": "4a9e72e92517633e87bf942dea1d91da579fe67eb43129aa837a95751907df40",
+  "f12-fullbody.webp": "1ba1d32010274684a4fec7db6d9862056f80960e00ddaf4fef4a701505426502",
+  "f12-look-1.webp": "e65747364aab77198f5c79eb427918cc9ca7e7c4346669772fa53cb1a505779e",
+  "f12-look-2.webp": "f28c9afff86e4d92a751f43bdedd877025693a815e2c48a9dfa7795711133356",
+  "f13-context.webp": "9b86ae924da2056f29bc6230c46e284a27d08d2a7a8651616268f8707d3dd7ef",
+  "f13-fullbody.webp": "763642bb7c31be7684ea554a892150365e1658d5fc7b26d4d98f8deb6fbd0985",
+  "f13-look-1.webp": "8438b940ab768b1ce296417b89e86202a28a53ea1809f3405ccb93cb75a31db5",
+  "f13-look-2.webp": "5dd0e8f728db81216391920581d322f21e980c4236f4fe9da4d66f2201d5517e",
+  "f14-context.webp": "409019256009a6368399ceacf100af2f238ff920f47ae4c46d986aa78c3bc54e",
+  "f14-fullbody.webp": "d6dabebdfbee8c3ccfa5287a04ac39085de575c22cdbd6b5cecdf08f095ef761",
+  "f14-look-1.webp": "51117af1b60bf3ff4b46a3550ce0b9f2538b37e96130ce8c1c135e81d9c267f8",
+  "f14-look-2.webp": "2b054e6228875f5b32468618830851fcc7ee53657f460a91592c892a2388d2b6",
+  "f15-context.webp": "6e17e9f48d65b828cf0a6126b3db254a2748f3c26b0b60b89fc9003048732335",
+  "f15-fullbody.webp": "c2f843598eaf094d5d02c02b09c5dd896de8a61b1cccd5fc52d6db0b4163b261",
+  "f15-look-1.webp": "333c6dec96c495c180f6e8c54b5e2cdf8ae52f069dc138ed514f3db01ac8aa5d",
+  "f15-look-2.webp": "4495a91f704533e3d50c6a7eeb3988895e699323a0e29a10eeca13624081a025",
+  "m11-context.webp": "9d08336f834c3bdbc5ff64474c97ad269e434339c2e19f8903aaeb04bb3733d0",
+  "m11-fullbody.webp": "dd42b994196dac3f36f553f6b1cf10c539c48a5ff747d3fa0ad1b4aaf133f260",
+  "m11-look-1.webp": "7b0c3877012088365329d31a8283f84b169bd76a6ec0e322d5341f41e783b1e9",
+  "m11-look-2.webp": "9040b9affda0773add6d153ee69e15fc1db4d85994ccbf3e9ead64894588835f",
+  "m12-context.webp": "16a6fa4249432cdfbb607d7c133257de490f1d8664f2b4cccd4bc1e0c4717b77",
+  "m12-fullbody.webp": "8f6dbfa70853742761abed6d03cf7d071159bc60d97ca3d5417f6e428006575e",
+  "m12-look-1.webp": "063e23092d632df583f586d0aa5bb7a01c45775d767c8bbcfa9c4f242b299dc7",
+  "m12-look-2.webp": "cbda15bc8957d1142b7af381df221f306410aac130a14d09b86db397e9a86d39",
+  "m13-context.webp": "e11767bb0a910c5a1090b38c3df7108fb38ca1ba80f98d280e10e3d9739ac49d",
+  "m13-fullbody.webp": "5751f958a6b61a06c0dd950f80e67b4e65327553e30a733d5fefbe854083a72a",
+  "m13-look-1.webp": "5f63a598cddbe24a38f610e6ec85a613b33f27fc512c63f2d221e52a97289639",
+  "m13-look-2.webp": "1e7287a91db4c14c3d0f4c636b7ffc58ec439944d1b0071bfb1fe0d7d9d654cb",
+  "m14-context.webp": "bac7319e447b7db17cb6e869c293a70d2e759efb9ea94178fe134e1446995a11",
+  "m14-fullbody.webp": "8de57cacbafa8fb1f786c1645c0da9ddc29f1296d03fba0a735ca907f6d3a34b",
+  "m14-look-1.webp": "0577ee968a853459f3b3bc5b313b251155540613c9ec17572381e0722e0d8054",
+  "m14-look-2.webp": "752b08343c04e400e74a355a3b14e1dc6d144942fb9688f6fd603288e243c13d"
 };
-const LOOKS={M01:['셔츠 오피스','레더 스트리트','창가 카페 · 커피잔'],F01:['슬립 드레스','트렌치 캐주얼','화장대 · 립스틱 바르기'],F02:['파스텔 캐주얼','스트라이프 원피스','카페 카운터 · 딸기 라떼'],F03:['네이비 수트','코트 포멀','회의실 · 발표'],M02:['차콜 수트','스웨이드 캐주얼','바 라운지 · 위스키'],F04:['린넨 내추럴','니트 스커트','바닷가 산책로 · 탄산수'],M03:['스트리트','세미 포멀','음악 작업실 · 믹싱 데스크'],F05:['카디건 · 줄무늬 티','샴브레이 셔츠 · 앞치마','아침 주방 · 요리'],M04:['후드 집업 · 조거 팬츠','옥스퍼드 셔츠 · 치노(첫 출근)','원룸 · 택배 상자 열기'],F06:['캐멀 코트 · 터틀넥','실크 블라우스 · 진주 목걸이','창가 카페 · 책과 차'],F07:['크롭 스웻셔츠 · 레깅스','윈드브레이커 · 러닝 쇼츠','강변 러닝 뒤 · 스트레칭'],M05:['옥스퍼드 셔츠 · 치노(평일)','퀼팅 조끼 · 헨리넥(캠핑)','캠핑장 아침 · 커피 물 붓기'],M06:['러닝 윈드브레이커 · 쇼츠(운동)','오버핏 후드 · 카고 팬츠(캠퍼스)','농구장 벤치 · 경기 뒤 물 한 병'],F08:['검정 라이더 · 새틴 스커트(시티)','포플린 셔츠 · 체리 카디건 · 생지 데님(일상)','카페 창가 · 커피 한 잔'],F09:['프릴 블라우스 · 쉬폰 스커트 · 슬라우치 부츠(로맨틱)','자수 바시티 · 크림 쉬폰 원피스(스트리트)','꽃집 · 작은 꽃다발'],F10:['남색 니트 · 크림 셔츠 · 베이지 와이드(프레피)','애플 그린 바람막이 · 연청 와이드(스트리트)','연습실 · 쉬는 시간 물 한 병'],F11:['카키 필드 재킷 · 레이스 미디 · 레이스업 부츠','오간자 트렌치 · 포플린 셔츠 · 크링클 와이드','공원 피크닉 · 레모네이드'],M07:['스웨이드 초어 재킷 · 스트라이프 셔츠 · 에크루 치노','스웨이드 모토 재킷 · 빈티지 티 · 생지 데님','강변 벤치 · 아이스커피'],M08:['보틀 그린 항공 재킷 · 블루 니트 · 빈티지 데님','시어링 코트 · 하이넥 · 벨트 두 줄 데님','스튜디오 앞 계단 · 물 한 병'],M09:['멀티 스트라이프 니트 · 버건디 글로시 팬츠','케이프 차콜 블레이저 · 스카프 · 크림 팬츠','책방 창가 · 책 읽기'],M10:['코듀로이 블루종 · 레트로 저지 · 배기 데님 · 캡','크링클 수트 재킷 · 딥 틸 후드 · 골반에 걸친 팬츠','농구장 벤치 · 농구공']};
+const LOOKS={M01:['셔츠 오피스','레더 스트리트','창가 카페 · 커피잔'],F01:['슬립 드레스','트렌치 캐주얼','화장대 · 립스틱 바르기'],F02:['파스텔 캐주얼','스트라이프 원피스','카페 카운터 · 딸기 라떼'],F03:['네이비 수트','코트 포멀','회의실 · 발표'],M02:['차콜 수트','스웨이드 캐주얼','바 라운지 · 위스키'],F04:['린넨 내추럴','니트 스커트','바닷가 산책로 · 탄산수'],M03:['스트리트','세미 포멀','음악 작업실 · 믹싱 데스크'],F05:['카디건 · 줄무늬 티','샴브레이 셔츠 · 앞치마','아침 주방 · 요리'],M04:['후드 집업 · 조거 팬츠','옥스퍼드 셔츠 · 치노(첫 출근)','원룸 · 택배 상자 열기'],F06:['캐멀 코트 · 터틀넥','실크 블라우스 · 진주 목걸이','창가 카페 · 책과 차'],F07:['크롭 스웻셔츠 · 레깅스','윈드브레이커 · 러닝 쇼츠','강변 러닝 뒤 · 스트레칭'],M05:['옥스퍼드 셔츠 · 치노(평일)','퀼팅 조끼 · 헨리넥(캠핑)','캠핑장 아침 · 커피 물 붓기'],M06:['러닝 윈드브레이커 · 쇼츠(운동)','오버핏 후드 · 카고 팬츠(캠퍼스)','농구장 벤치 · 경기 뒤 물 한 병'],F08:['스카이 카디건 · 셔츠 · 생지 데님(일상)','오팔 펄 유틸리티 · 화이트 와이드(스테이지)','햇살 카페 창가 · 라떼'],F09:['펄 아이보리 니트 · 라벤더 플리츠(로맨틱)','오팔 오간자 트렌치 · 실버 와이드(스테이지)','유리 온실 · 플라워 화보'],F10:['버터 크림 카디건 · 베이지 와이드(일상)','스카이블루 크롭 재킷 · 아이보리 카고(스테이지)','바닷가 산책로 · 스파클링 워터'],F11:['네이비 집업 · 연청 와이드(일상)','실버 화이트 윈드브레이커 · 카고(스테이지)','연습실 · 댄스 후 휴식'],M07:['크림 후드 · 카키 유틸리티 재킷 · 연청 데님','스웰 블루 트랙 재킷 · 화이트 티 · 인디고 데님','루프탑 카페 · 아이스 라떼'],M08:['아이보리 립 니트 폴로 · 차콜 와이드 팬츠','글레이셔 블루 크롭 블루종 · 크림 셔츠 · 인디고 데님','햇살 드는 갤러리 · 유리 향수병'],M09:['차콜 스웨트셔츠 · 연청 카고 데님','네이비 테크 베스트 · 화이트 롱슬리브 · 실버 체인','서울 스케이트 광장 · 탄산 캔'],M10:['버터 크림 카디건 · 코발트 티 · 생지 데님','스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰','햇살 드는 음악 작업실 · 건반과 헤드폰'],F12:['오버사이즈 차콜 블레이저(하이패션)','스터드 레더 바이커 · 생지 데님(스테이지)','콘크리트 갤러리 · 하이패션'],F13:['차콜 오버사이즈 니트 · 생지 데님(일상)','워시드 블랙 리벳 데님 트러커(스테이지)','서울 옥상 · 어쿠스틱 록 무드'],F14:['슬레이트 후드집업 · 생지 데님(일상)','리벳 생지 데님 베스트 · 블랙 카고(스테이지)','서울 스케이트 플라자 · 스트리트'],F15:['오트밀 청키 니트 · 빈티지 데님(일상)','크롭 리벳 데님 · 코발트 스트라이프(스테이지)','인디 레코드 숍 · 바이닐'],M11:['차콜 더블 수트','미드나잇 롱 코트','서울 호텔 라운지 테라스 · 크리스탈 글라스'],M12:['네이비 울 코트 · 아이보리 터틀넥','블랙 이브닝 재킷 · 실버 실크 셔츠','블루아워 석조 미술관 · 유리 향수병'],M13:['차콜 테크니컬 트렌치','글로시 블랙 플라이트 블루종','블루아워 서울 건축 벽면 · 무선 오디오'],M14:['슬레이트 메리노 니트 레이어드','미드나잇 사파이어 셔츠 재킷','블루아워 디자인 스튜디오 · 실버 노트북']};
 
 test('every model shows exactly its four casting-book photos as zoomable buttons with labels, sizes and a casting book link, in editable and saved views',async()=>{
   const seen=new Set();
@@ -216,7 +257,7 @@ test('every model shows exactly its four casting-book photos as zoomable buttons
     }
     assert.deepEqual(selection,before);
   }
-  assert.equal(seen.size,84);
+  assert.equal(seen.size,116);
   assert.equal(CASTING_BOOK_URL,'https://synk.im/pulse/casting/');
   for(const [name,digest]of Object.entries(PHOTO_SHA256)){
     const bytes=await readFile(new URL('./public/pulse-app/assets/casting/photos/'+name,import.meta.url));

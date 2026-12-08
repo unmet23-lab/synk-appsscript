@@ -572,19 +572,50 @@ async function contestAlert(c) {
 async function contestElig(c) {
   // 리포는 읽기만 한다(synk-argon-ultra는 /srv/synk-ops/repo에 쓰지 못한다, GPT GB5). 최신화는 synk-ops 작업들이 한다.
   const m = 보고서합침(c);
-  const r = await 노드(c, 'tools/공모자격.js', ['--보관함', c.p.contest, '--분', '25'], {
-    env: { SYNK_AGY_BIN: c.agyBin, SYNK_AGY_SINGLE_ACCOUNT: '1', SYNK_AGY_SETTINGS: c.agySettings, HOME: c.env.HOME || os.homedir() }, timeoutMs: 35 * 60_000,
+  const r = await 노드(c, 'tools/공모자격.js', ['--보관함', c.p.contest, '--분', '35'], {
+    env: { SYNK_AGY_BIN: c.agyBin, SYNK_AGY_SINGLE_ACCOUNT: '1', SYNK_AGY_SETTINGS: c.agySettings, HOME: c.env.HOME || os.homedir() }, timeoutMs: 42 * 60_000,
   });
-  return 결과로(r, { reports: m });
+  // 공모자격.js는 로그인 · 한도로 일찍 그쳐도 끝 코드 0이다. 마지막 요약 JSON 줄의 stopped를 보고 실패로 남겨 health 경보에 걸리게 한다(12-08 GA6).
+  const elig = 자격요약(r.out);
+  if (r.code === 0 && elig?.stopped === 'login') return 실패로(r, '카본 로그인 오류로 중단(stopped: login)', { reports: m, elig });
+  if (r.code === 0 && elig?.stopped === 'quota' && elig.asked === 0 && (elig.due ?? 0) > 0) {
+    return 실패로(r, '카본 한도 오류로 한 건도 확인하지 못함(stopped: quota)', { reports: m, elig });
+  }
+  return 결과로(r, { reports: m, ...(elig && { elig }) });
+}
+
+/** 공모자격.js 출력에서 마지막 요약 JSON 객체 줄({"due":…}) → 객체 | null. */
+export function 자격요약(out) {
+  const 줄들 = String(out || '').split(/\r?\n/).map((x) => x.trim()).filter((x) => x.startsWith('{') && x.endsWith('}'));
+  for (let i = 줄들.length - 1; i >= 0; i--) {
+    try {
+      const v = JSON.parse(줄들[i]);
+      if (v && typeof v === 'object' && !Array.isArray(v) && 'due' in v) return v;
+    } catch { /* 다음 줄 */ }
+  }
+  return null;
+}
+
+/** 끝 코드는 0이지만 내용상 실패인 실행 → 실패 결과. */
+function 실패로(r, reason, extra = {}) {
+  return { status: 'failed', code: 'STOPPED', error: reason, reason, detail: { tail: 끝줄(r.out, 400), ...extra } };
 }
 
 async function contestMap(c) {
   const m = 보고서합침(c);
   const out = path.join(c.p.exports, 'contest', '공모지도.html');
+  // PC용 HTML 생성은 자격 파일 없이도 늘 돈다(12-08 r2 GA4). 워크스페이스 올리기는 별도 유닛 contest-map-upload가 맡는다.
   const r = await 노드(c, 'tools/공모지도.js', ['--보관함', c.p.contest, '--출력', out], { timeoutMs: 8 * 60_000 });
   try { fs.chmodSync(out, 0o640); } catch { /* 없음 */ }
   const exported = 자격내보내기(c);
   return 결과로(r, { reports: m, exported });
+}
+
+async function contestMapUpload(c) {
+  const 자격파일 = 자격(c, 'workspace.json');
+  const r = await 노드(c, 'tools/공모지도.js', ['--보관함', c.p.contest, '--워크스페이스만'],
+    { timeoutMs: 8 * 60_000, env: { SYNK_WORKSPACE_CREDENTIAL_FILE: 자격파일 } });
+  return 결과로(r);
 }
 
 const 날차 = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
@@ -921,6 +952,7 @@ const 작업표 = {
   'contest-alert': contestAlert,
   'contest-elig': contestElig,
   'contest-map': contestMap,
+  'contest-map-upload': contestMapUpload,
   'opensource-collect': opensourceCollect,
   'opensource-upload': opensourceUpload,
   health,

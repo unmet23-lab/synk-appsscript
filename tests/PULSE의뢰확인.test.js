@@ -24,7 +24,7 @@ function 가짜도구(줄들, 메모 = async () => {}) {
   return { 부름, 의뢰도구: {
     connect: async () => { 부름.push('connect'); return {}; },
     목록: async () => { 부름.push('목록'); return typeof 줄들 === 'function' ? 줄들() : 줄들; },
-    받기: async (ws, 번호) => { 부름.push(`받기 ${번호}`); return { 방: path.join(os.tmpdir(), 'pulse-orders-fake', 번호), 파일: 0 }; },
+    받기: async (ws, 번호) => { 부름.push(`받기 ${번호}`); return { 방: path.join(os.tmpdir(), 'pulse-orders-fake', 번호), 파일: 0, 핵심지문: '0123456789abcdef' }; },
     메모: async (ws, 번호, 메모글) => { 부름.push(`메모 ${번호}`); return 메모(번호, 메모글); },
   } };
 }
@@ -558,4 +558,214 @@ test('의뢰메모지우기 — 메모를 읽을 수 없거나 지운 뒤에도 
   try { assert.deepEqual(작업.의뢰메모지우기(방, ['P-1112-DDDD', 'P-1112-EEEE']), { 지움: 0, 못지움: ['P-1112-DDDD'] }); }
   finally { fs.lstatSync = 원래lstat; }
   assert.deepEqual(작업.의뢰메모지우기(방, ['P-1112-DDDD', 'P-1112-EEEE']), { 지움: 1, 못지움: [] });
+});
+
+// 12-07 Track 1 진단서 정밀판: 메모가 올라간 뒤 Claude 답의 auditCard를 손님 작업방 진단서로 올린다. 칸만 옮기고, 못 올려도 메모 흐름은 끝난다.
+test('진단서 정밀판 — 메모 뒤에 칸만 옮겨 올리고, 실패해도 메모는 끝난 것으로 본다 · 카드가 없으면 부르지 않는다', async () => {
+  const 방 = 방만들기();
+  const { 알림 } = 알림모음();
+  const 올린 = [];
+  const { 부름, 의뢰도구 } = 가짜도구([줄('P-1207-0001')]);
+  의뢰도구.진단서 = async (ws, 번호, 카드) => { 부름.push(`진단서 ${번호}`); 올린.push(카드); };
+  const ctx = { 방, 알림, 의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  const 자료 = await 작업.사전확인(ctx);
+  const 카드 = { strengths: ['바삭한 소리', '30g', '국내산', '넷째'], risks: [{ word: '다이어트', why: '일반 식품', suggest: '가볍게', 연락처: '010-0000-0000' }], hooks: ['봉지 소리', { type: 'twist', line: '뒤집기' }], 내부: '담당자 메모' };
+  assert.deepEqual(await 작업.사후(답({ auditCard: 카드 }), 자료, ctx), { 메모: true, 진단서: true });
+  assert.deepEqual(부름.slice(-2), ['메모 P-1207-0001', '진단서 P-1207-0001'], '메모를 먼저 올린다');
+  assert.deepEqual(올린[0], { strengths: ['바삭한 소리', '30g', '국내산'], risks: [{ word: '다이어트', why: '일반 식품', suggest: '가볍게' }], hooks: [{ type: 'empathy', line: '봉지 소리' }, { type: 'twist', line: '뒤집기' }] });
+  // 실패해도 메모는 끝난다.
+  const 방2 = 방만들기();
+  const 둘 = 가짜도구([줄('P-1207-0002')]);
+  둘.의뢰도구.진단서 = async () => { throw Object.assign(new Error('서버가 아직 모름'), { status: 400 }); };
+  const ctx2 = { 방: 방2, 알림, 의뢰도구: 둘.의뢰도구 };
+  const 자료2 = await 작업.사전확인(ctx2);
+  assert.deepEqual(await 작업.사후(답({ auditCard: 카드 }), 자료2, ctx2), { 메모: true, 진단서: false });
+  // 카드가 없거나 비면 부르지 않는다.
+  const 방3 = 방만들기();
+  const 셋 = 가짜도구([줄('P-1207-0003')]);
+  let 불림 = 0; 셋.의뢰도구.진단서 = async () => { 불림 += 1; };
+  const ctx3 = { 방: 방3, 알림, 의뢰도구: 셋.의뢰도구 };
+  const 자료3 = await 작업.사전확인(ctx3);
+  assert.deepEqual(await 작업.사후(답({ auditCard: { strengths: [] } }), 자료3, ctx3), { 메모: true });
+  assert.equal(불림, 0);
+  // 지시문은 손님에게 보이는 칸이라는 것과 auditCard 꼴을 알린다.
+  const 글 = 작업.지시문({ 번호: 'P-1207-0001', 방: 'C:/orders/P-1207-0001' });
+  assert.match(글, /이 칸만 손님에게 보이므로/);
+  assert.match(글, /"auditCard":\{"strengths"/);
+});
+
+test('PULSE의뢰.js 진단서 — 서버가 모르면 올리지 않고, 올릴 때는 request_audit 한 번', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  assert.equal(의뢰.진단서만({}), null);
+  assert.equal(의뢰.진단서만([]), null);
+  const 프로젝트 = (더 = {}) => ({ id: 'p1', revision: 4, studio: { request: { number: 'P-1207-0009', status: 'submitted', notes: [], rounds: [], ...더 } } });
+  const 보냄 = [];
+  const ws = (더) => ({ get: async (주소) => (주소 === '/api/client-projects' ? { projects: [프로젝트(더)] } : { project: 프로젝트(더) }), post: async (주소, 몸) => { 보냄.push([주소, 몸]); return {}; } });
+  await assert.rejects(의뢰.진단서(ws({}), 'P-1207-0009', { strengths: ['a'] }), /아직 진단서를 모릅니다/);
+  await assert.rejects(의뢰.진단서(ws({ auditCards: true }), 'P-1207-0009', {}), /하나는 있어야/);
+  assert.deepEqual(await 의뢰.진단서(ws({ auditCards: true }), 'P-1207-0009', { strengths: ['a'] }), { 번호: 'P-1207-0009', 진단서: true });
+  assert.deepEqual(보냄, [['/api/client-projects/p1/studio', { revision: 4, action: 'request_audit', auditCard: { strengths: ['a'], risks: [], hooks: [] }, ifUnset: true }]]);
+});
+
+// GE1: 손님에게 보이는 진단서 칸에서 전화번호 · 이메일 · 주소를 지우고, 「법적으로 문제없다」 · 「100% 보장」 같은 단정이 든 줄은 버린다(조심할 표현의 이름은 그대로).
+test('PULSE의뢰.js 진단서만 — 연락처 · 주소 · 단정 표현을 걸러 낸다', () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const 카드 = 의뢰.진단서만({
+    strengths: ['문의 010-1234-5678로 주세요 바삭한 소리', '법적으로 문제없는 성분', 'www.example.kr 에서 30g 확인'],
+    risks: [{ word: '100% · 완벽', why: '단정 표현이에요. 연락은 help@shop.example 또는 02 123 4567', suggest: '100% 보장된다고 쓰지 말고 https://shop.example/a 대신 과정을 보여 주세요' }],
+    hooks: [{ type: 'empathy', line: '오후 3시, 또 배고픈 순간 shop.co.kr' }],
+  });
+  assert.deepEqual(카드.strengths, ['문의 로 주세요 바삭한 소리', '에서 30g 확인']);
+  assert.equal(카드.risks[0].word, '100% · 완벽', '조심할 표현 이름은 남긴다');
+  assert.equal(카드.risks[0].why, '단정 표현이에요. 연락은 또는');
+  assert.doesNotMatch(카드.risks[0].why, /@|\d{3}/);
+  assert.equal(카드.risks[0].suggest, '', '단정이 든 줄은 버린다');
+  assert.equal(카드.hooks[0].line, '오후 3시, 또 배고픈 순간');
+});
+
+// GE3: 메모 올리기가 막혀 남겨 둔 회차에는 진단서 카드도 함께 남기고, 다음 회차에 메모가 올라가면 진단서도 이어서 올린다.
+test('진단서 정밀판 — 메모가 막히면 카드도 남겨 두었다가 다음 회차에 메모 뒤에 올린다', async () => {
+  const 방 = 방만들기();
+  const { 알림 } = 알림모음();
+  const { 부름, 의뢰도구 } = 가짜도구([줄('P-1207-0004')]);
+  const 원래메모 = 의뢰도구.메모;
+  let 막힘 = true;
+  의뢰도구.메모 = async (...인자) => { if (막힘) throw Object.assign(new Error('서버 쉼'), { status: 503 }); return 원래메모(...인자); };
+  의뢰도구.진단서 = async (ws, 번호) => { 부름.push(`진단서 ${번호}`); };
+  const ctx = { 방, 알림, 의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  const 자료 = await 작업.사전확인(ctx);
+  await assert.rejects(작업.사후(답({ auditCard: { strengths: ['바삭한 소리'] } }), 자료, ctx), /메모를 올리지 못했다/);
+  assert.ok(!부름.includes('진단서 P-1207-0004'));
+  const 남김 = JSON.parse(fs.readFileSync(path.join(방, '메모대기', 'P-1207-0004.json'), 'utf8'));
+  assert.deepEqual(남김.auditCard, { strengths: ['바삭한 소리'], risks: [], hooks: [] });
+  막힘 = false;
+  const 다음 = await 작업.사전확인(ctx);
+  assert.equal(다음.할일, false);
+  assert.ok(부름.includes('진단서 P-1207-0004'), '메모가 올라간 뒤 진단서도 올린다');
+  // 영어 의뢰는 진단서를 영어로 쓰라고 알린다(GE4).
+  assert.match(작업.지시문({ 번호: 'P-1207-0004', 방: 'C:/orders/P-1207-0004' }), /contactLocale이 en이거나[^\n]*영어로 씁니다/);
+});
+
+// v3 GE1: 분석을 시작할 때의 의뢰서 핵심지문을 request_audit에 함께 보내고, 서버(pulse-audit.mjs auditCoreHash)와 같은 지문이다.
+// v3 GE3: 유니코드 줄표 · 전각 숫자 전화번호도 지우고 「2024-2025」 · 「1000000개」는 그대로, 조사 붙은 · 영어 단정은 버리고 risks.why는 비우지 않는다.
+test('v3 진단서 — 핵심지문을 함께 보내고, 전화번호만 정확히 지우고, 단정을 더 넓게 거른다', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const 답 = { name: '바삭칩', kind: 'food', oneThing: '30g', facts: '국내산', pageUrl: '' };
+  const { auditCoreHash } = await import('../docs/마케팅/온라인마케팅지도/engagement/company/pulse-audit.mjs');
+  assert.equal(의뢰.핵심지문(답), auditCoreHash(답));
+  const 보냄 = [];
+  const 프로젝트 = { id: 'p1', revision: 4, studio: { request: { number: 'P-1207-0009', status: 'submitted', notes: [], rounds: [], auditCards: true } } };
+  const ws = { get: async (주소) => (주소 === '/api/client-projects' ? { projects: [프로젝트] } : { project: 프로젝트 }), post: async (주소, 몸) => { 보냄.push(몸); return {}; } };
+  await 의뢰.진단서(ws, 'P-1207-0009', { strengths: ['a'] }, { 기준지문: 의뢰.핵심지문(답) });
+  assert.equal(보냄[0].expectedCoreHash, 의뢰.핵심지문(답));assert.equal(보냄[0].ifUnset, true);
+  const 카드 = 의뢰.진단서만({
+    strengths: ['문의 010‑0000‑0000 바삭', '２０２４-2025 시즌 1000000개 판매', '법적으로 문제가 없는 성분', '100% guaranteed results'],
+    risks: [{ word: '보장', why: '법적으로 문제없다고 단정하면 안 돼요. 문의 ０１０-００００-００００', suggest: 'legally safe라고 쓰지 마세요' }],
+  });
+  assert.deepEqual(카드.strengths, ['문의 바삭', '2024-2025 시즌 1000000개 판매']);
+  assert.equal(카드.risks[0].why, '법적으로 문제없다고 단정하면 안 돼요. 문의', 'why는 설명이라 비우지 않고 연락처만 지운다');
+  assert.equal(카드.risks[0].suggest, '');
+});
+
+// v4 GF1 · GF2: 진단서에 보내는 기준지문은 분석을 시작할 때 받은 의뢰서의 것이다 — 분석 중 의뢰서.json이 바뀌어도, 메모를 다시 올리며 대기 파일이 지워져도 그대로 간다.
+test('v4 진단서 — 사전확인에서 잡은 지문을 쓰고, 메모 재시도 때도 대기 파일을 지우기 전에 읽은 지문을 보낸다', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const 방 = 방만들기(), 주문 = 방만들기();
+  const { 알림 } = 알림모음();
+  const 처음지문 = 의뢰.핵심지문({ name: '바삭칩', kind: 'food' }), 바뀐지문 = 의뢰.핵심지문({ name: '새 세럼', kind: 'beauty' });
+  const 의뢰서쓰기 = (지문) => fs.writeFileSync(path.join(주문, '의뢰서.json'), JSON.stringify({ 핵심지문: 지문 }));
+  const { 부름, 의뢰도구 } = 가짜도구([줄('P-1207-0011')]);
+  의뢰도구.받기 = async () => { 의뢰서쓰기(처음지문); return { 방: 주문, 파일: 0 }; };
+  const 보낸지문 = [];
+  의뢰도구.진단서 = async (ws, 번호, 카드, 옵션 = {}) => { 부름.push(`진단서 ${번호}`); 보낸지문.push(옵션.기준지문 || ''); };
+  const 원래메모 = 의뢰도구.메모;
+  let 막힘 = false;
+  의뢰도구.메모 = async (...인자) => { if (막힘) throw Object.assign(new Error('서버 쉼'), { status: 503 }); return 원래메모(...인자); };
+  const ctx = { 방, 알림, 의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  // GF2: 사전확인 뒤 손님이 제품을 바꿔 다시 보내 의뢰서.json이 바뀌어도 처음 지문을 보낸다.
+  const 자료 = await 작업.사전확인(ctx);
+  assert.equal(자료.기준, 처음지문);
+  의뢰서쓰기(바뀐지문);
+  assert.deepEqual(await 작업.사후(답({ auditCard: { strengths: ['바삭한 소리'] } }), 자료, ctx), { 메모: true, 진단서: true });
+  assert.deepEqual(보낸지문, [처음지문]);
+  // GF1: 메모가 막혀 남겨 둔 회차 — 다음 회차에 메모가 올라가 대기 파일이 지워져도 남겨 둔 기준지문이 진단서로 간다.
+  const 방2 = 방만들기();
+  const 둘 = 가짜도구([줄('P-1207-0012')]);
+  둘.의뢰도구.받기 = async () => { 의뢰서쓰기(처음지문); return { 방: 주문, 파일: 0 }; };
+  const 둘지문 = [];
+  둘.의뢰도구.진단서 = async (ws, 번호, 카드, 옵션 = {}) => { 둘지문.push(옵션.기준지문 || ''); };
+  const 둘메모 = 둘.의뢰도구.메모;
+  둘.의뢰도구.메모 = async (...인자) => { if (막힘) throw Object.assign(new Error('서버 쉼'), { status: 503 }); return 둘메모(...인자); };
+  const ctx2 = { 방: 방2, 알림, 의뢰도구: 둘.의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  const 자료2 = await 작업.사전확인(ctx2);
+  막힘 = true;
+  await assert.rejects(작업.사후(답({ auditCard: { strengths: ['바삭한 소리'] } }), 자료2, ctx2), /메모를 올리지 못했다/);
+  막힘 = false;
+  assert.equal((await 작업.사전확인(ctx2)).할일, false);
+  assert.ok(!대기있나(방2, 'P-1207-0012'), '메모가 올라가 대기 파일은 지워졌다');
+  assert.deepEqual(둘지문, [처음지문]);
+});
+
+// v4 GF3 · GF4 · GF5: 지문은 서버 9칸과 바이트까지 같고, 전화번호 꼴만 지우고 수치는 두며, risks.why의 안전 단정만 버린다.
+test('v4 진단서 — 서버와 지문 표본 일치 · 괄호 · 해외 전화번호 제거 · 수치 보존 · why 안전 단정 제거', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const { auditCoreHash } = await import('../docs/마케팅/온라인마케팅지도/engagement/company/pulse-audit.mjs');
+  const 기본 = { name: '바삭칩', kind: 'food', oneThing: '30g', audience: '직장인', facts: '국내산', screenText: '바삭', useNote: '간식', size: '9:16', pageUrl: 'https://shop.example/a' };
+  const 표본 = [기본, { ...기본, name: ' 바삭칩 ' }, { ...기본, facts: '국내산\n무첨가' }, { ...기본, oneThing: '30g|무설탕' }, { name: '바삭칩' }, {}, { ...기본, screenText: '바삭!' }, { ...기본, audience: '학생' }, { ...기본, size: 3 }];
+  for (const 답 of 표본) assert.equal(의뢰.핵심지문(답), auditCoreHash(답), JSON.stringify(답));
+  assert.notEqual(의뢰.핵심지문(기본), 의뢰.핵심지문({ ...기본, screenText: '바삭!' }), 'screenText가 바뀌면 지문이 바뀐다');
+  assert.notEqual(의뢰.핵심지문(기본), 의뢰.핵심지문({ ...기본, audience: '학생' }), 'audience가 바뀌면 지문이 바뀐다');
+  assert.notEqual(의뢰.핵심지문({ oneThing: 'a|b' }), 의뢰.핵심지문({ oneThing: 'a', audience: 'b' }), '| 구분으로 칸이 섞이지 않는다');
+  const 카드 = 의뢰.진단서만({
+    strengths: ['문의 (02) 1234-5678 바삭', '0507-1234-5678 안심번호', '해외 +1 (202) 555-0147 지점', '배터리 1500-2000mAh', '출력 1800-2000W', '누적 15000000개'],
+    risks: [{ word: '보장', why: '법적으로 문제가 없는 표현이라 그대로 쓰세요.' }, { word: '100% 보장', why: '「100% 보장」은 과장 광고로 보일 수 있어요.' }, { word: 'safe', why: 'This is legally safe to use.' }],
+  });
+  assert.deepEqual(카드.strengths, ['문의 바삭', '안심번호', '해외 지점'], '강점은 셋까지');
+  const 수치 = 의뢰.진단서만({ strengths: ['해외 +1 (202) 555-0147 지점', '배터리 1500-2000mAh', '출력 1800-2000W'] }).strengths;
+  assert.deepEqual(수치, ['해외 지점', '배터리 1500-2000mAh', '출력 1800-2000W']);
+  assert.deepEqual(의뢰.진단서만({ strengths: ['누적 15000000개', '1588-1234로 전화 주세요', '상담 15881234 바로 연결'] }).strengths, ['누적 15000000개', '로 전화 주세요', '상담 바로 연결']);
+  assert.deepEqual(카드.risks.map((v) => v.why), ['', '「100% 보장」은 과장 광고로 보일 수 있어요.', '']);
+  assert.equal(의뢰.진단서만({ risks: [{ word: '보장', why: '법적으로 문제없어요. 다만 100%라고 쓰지 마세요.' }] }).risks[0].why, '다만 100%라고 쓰지 마세요.');
+});
+
+// v4-r2 GA25 · GA26: 받기가 돌려준 지문을 먼저 쓰고, 분석 뒤 공용 의뢰서.json은 다시 읽지 않으며, 지문이 없으면 자동 진단서를 올리지 않는다.
+test('v4-r2 진단서 — 받기가 돌려준 지문 우선 · 사후에 공용 파일 재읽기 없음 · 지문 없으면 건너뜀', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const 방 = 방만들기(), 주문 = 방만들기();
+  const { 알림 } = 알림모음();
+  const 받은지문 = 의뢰.핵심지문({ name: '바삭칩' }), 다른지문 = 의뢰.핵심지문({ name: '다른 회차' });
+  const { 부름, 의뢰도구 } = 가짜도구([줄('P-1207-0021')]);
+  의뢰도구.받기 = async () => { fs.writeFileSync(path.join(주문, '의뢰서.json'), JSON.stringify({ 핵심지문: 다른지문 })); return { 방: 주문, 파일: 0, 핵심지문: 받은지문 }; };
+  const 보낸지문 = [];
+  의뢰도구.진단서 = async (ws, 번호, 카드, 옵션 = {}) => { 부름.push(`진단서 ${번호}`); 보낸지문.push(옵션.기준지문 || ''); };
+  const ctx = { 방, 알림, 의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  const 자료 = await 작업.사전확인(ctx);
+  assert.equal(자료.기준, 받은지문, '공용 폴더를 다른 회차가 덮어도 받기가 돌려준 지문');
+  assert.deepEqual(await 작업.사후(답({ auditCard: { strengths: ['바삭한 소리'] } }), 자료, ctx), { 메모: true, 진단서: true });
+  assert.deepEqual(보낸지문, [받은지문]);
+  // 지문이 없는 자료(옛 대기 파일 · 빈 지문)는 자동 진단서를 올리지 않는다 — 사후도 공용 의뢰서.json을 다시 읽지 않는다.
+  const 방2 = 방만들기();
+  const 둘 = 가짜도구([줄('P-1207-0022')]);
+  let 불림 = 0; 둘.의뢰도구.진단서 = async () => { 불림 += 1; };
+  const ctx2 = { 방: 방2, 알림, 의뢰도구: 둘.의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  const 자료2 = { ...(await 작업.사전확인(ctx2)), 방: 주문, 기준: '' };
+  assert.deepEqual(await 작업.사후(답({ auditCard: { strengths: ['바삭한 소리'] } }), 자료2, ctx2), { 메모: true, 진단서: false });
+  assert.equal(불림, 0);
+});
+
+// v4-r2 GA4 · GA11 · GA27 · GA28: PC와 서버(normalizeAuditCard)가 같은 표본에서 같은 연락처 제거 · 인용 밖 단정 제거를 한다.
+test('v4-r2 진단서 — 대표번호 뒤 한글 낱말 · 인용 속 단정 표본이 PC와 서버에서 같다', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const { normalizeAuditCard } = await import('../docs/마케팅/온라인마케팅지도/engagement/company/pulse-audit.mjs');
+  const 강점 = [['상담 1588-1234 일요일에도 가능해요.', '상담 일요일에도 가능해요.'], ['1588-1234로 전화', '로 전화'], ['15881234 바로', '바로'], ['(02) 1234-5678 문의', '문의'], ['+1 (202) 555-0147 지점', '지점'], ['1500-2000mAh', '1500-2000mAh'], ['1800-2000W', '1800-2000W'], ['15000000개', '15000000개']];
+  for (const [넣음, 나옴] of 강점) {
+    assert.deepEqual(의뢰.진단서만({ strengths: [넣음] }).strengths, [나옴], `PC ${넣음}`);
+    assert.deepEqual(normalizeAuditCard({ strengths: [넣음] }).strengths, [나옴], `서버 ${넣음}`);
+  }
+  const 이유 = [['「법적으로 안전」이라는 표현은 소비자를 오인하게 할 수 있어요.', '「법적으로 안전」이라는 표현은 소비자를 오인하게 할 수 있어요.'], ['법적으로 문제가 없는 표현이라 그대로 쓰세요.', ''], ['법적으로 문제없어요. 다만 100%라고 쓰지 마세요.', '다만 100%라고 쓰지 마세요.'], ['This is legally safe to use.', '']];
+  for (const [넣음, 나옴] of 이유) {
+    assert.equal(의뢰.진단서만({ risks: [{ word: '표현', why: 넣음 }] }).risks[0].why, 나옴, `PC ${넣음}`);
+    assert.equal(normalizeAuditCard({ risks: [{ word: '표현', why: 넣음 }] }).risks[0].why, 나옴, `서버 ${넣음}`);
+  }
+  assert.deepEqual(normalizeAuditCard({ strengths: ['법적으로 문제없는 성분', '문의 help@shop.example 바삭'], hooks: ['www.shop.kr 첫 장면'] }), { ...normalizeAuditCard({ strengths: ['문의 바삭'], hooks: ['첫 장면'] }) }, '서버도 단정 줄을 버리고 연락처를 지운다');
 });

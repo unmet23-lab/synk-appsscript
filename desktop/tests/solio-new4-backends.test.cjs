@@ -44,7 +44,7 @@ const leftovers = dir => (fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => n
 test('prefs: defaults, update, tutorial, feature tutorials and reset are saved per member under a hashed file', async () => {
   const userData = temp(), a = auth(); let changes = 0;
   const prefs = createSolioUserPrefs({userData, getAuthState: a.get, now: () => 1000, onChanged: () => { changes++; }});
-  assert.deepEqual(plain(await prefs.snapshot()), {ok: true, preferences: {reportStyle: 'brief', permissionMode: 'confirm', tutorialCompletedAt: null, featureTutorialsSeen: [], updatedAt: null}});
+  assert.deepEqual(plain(await prefs.snapshot()), {ok: true, preferences: {reportStyle: 'brief', permissionMode: 'confirm', tutorialCompletedAt: null, featureTutorialsSeen: [], customMenu: null, updatedAt: null}});
   assert.deepEqual(await prefs.update({reportStyle: 'loud'}), {ok: false, code: 'VALUE'});
   assert.deepEqual(await prefs.update({permissionMode: 'confirm', other: 1}), {ok: false, code: 'VALUE'});
   assert.deepEqual(await prefs.update({synk_user_id: OTHER.synk_user_id}), {ok: false, code: 'VALUE'}, 'the member never comes from the screen');
@@ -113,6 +113,67 @@ test('prefs: prompt guidance follows the chosen style and permission and is sile
   assert.equal(await roleWithRules(held(), {role: '계약서를 검토한다'}, async () => null), '계약서를 검토한다');
   const role = await roleWithRules(held(), {role: '계약서를 검토한다', prohibitions: ['고객 개인정보를 밖으로 보내지 않는다']}, acct => prefs.promptGuidance(acct));
   assert.match(role, /^계약서를 검토한다\n\n금지 사항\n- 고객 개인정보를 밖으로 보내지 않는다\n\n회원이 정한 보고와 실행 방식\n보고는 결론과 핵심 숫자/);
+});
+
+test('prefs: the custom menu is saved per member, strictly checked, normalised on read and never marks the style or permission as chosen', async () => {
+  const {CUSTOM_MENU_KEYS, normalise} = require('../src/solio-user-prefs.cjs');
+  assert.equal(CUSTOM_MENU_KEYS.length, 27);
+  assert.ok(Object.isFrozen(CUSTOM_MENU_KEYS));
+  const userData = temp(), a = auth();
+  const prefs = createSolioUserPrefs({userData, getAuthState: a.get, now: () => 2000});
+  assert.equal((await prefs.snapshot()).preferences.customMenu, null, 'null: never saved yet');
+  for (const bad of ['todo', {todo: 1}, ['todo', 'nope'], ['todo', 'todo'], ['todo', 3], [...CUSTOM_MENU_KEYS, 'todo'], Array(1), null]) {
+    assert.deepEqual(await prefs.update({customMenu: bad}), {ok: false, code: 'VALUE'}, JSON.stringify(bad));
+  }
+  const saved = await prefs.update({customMenu: ['todo', 'pc', 'contests']});
+  assert.deepEqual(saved.preferences.customMenu, ['todo', 'pc', 'contests']);
+  assert.equal(await prefs.promptGuidance(held()), null, 'saving only the custom menu never turns on the employee policy');
+  assert.equal(await prefs.executionPolicy(held()), null);
+  const disk = JSON.parse(fs.readFileSync(memberFile(prefs.root, YUHO.synk_user_id), 'utf8'));
+  assert.equal(disk.prefsChosenAt, null, 'prefsChosenAt untouched on disk');
+  assert.deepEqual(disk.customMenu, ['todo', 'pc', 'contests']);
+  assert.deepEqual((await prefs.update({customMenu: []})).preferences.customMenu, [], 'an empty list is an explicit choice');
+  const reloaded = createSolioUserPrefs({userData, getAuthState: a.get, now: () => 2001});
+  assert.deepEqual((await reloaded.snapshot()).preferences.customMenu, [], 'an empty list survives app restart');
+  // 고른 보고 스타일은 그대로 prefsChosenAt을 남기고, 커스텀 메뉴는 남는다
+  await prefs.update({customMenu: ['books']});
+  await prefs.update({reportStyle: 'detailed'});
+  assert.deepEqual((await prefs.snapshot()).preferences.customMenu, ['books']);
+  assert.match(await prefs.promptGuidance(held()), /자세히/);
+  // 다른 회원은 자기 목록만 본다
+  a.as(OTHER);
+  assert.equal((await prefs.snapshot()).preferences.customMenu, null);
+  // 읽을 때는 모르는 이름 · 겹침을 덜고, 옛 파일(customMenu 없음)도 깨진 것으로 보지 않는다
+  assert.deepEqual(normalise({permissionMode: 'confirm', customMenu: ['todo', 'x', 7, 'todo', 'pc']}).customMenu, ['todo', 'pc']);
+  assert.equal(normalise({permissionMode: 'confirm', customMenu: 'todo'}).customMenu, null);
+  const legacy = temp(), b = auth();
+  const p2 = createSolioUserPrefs({userData: legacy, getAuthState: b.get});
+  fs.mkdirSync(p2.root, {recursive: true});
+  fs.writeFileSync(memberFile(p2.root, YUHO.synk_user_id), JSON.stringify({v: 1, reportStyle: 'brief', permissionMode: 'readonly', prefsChosenAt: 10}));
+  assert.equal((await p2.snapshot()).preferences.customMenu, null);
+  assert.deepEqual((await p2.update({customMenu: ['oss']})).ok, true, 'an old file without customMenu is not broken');
+  assert.equal((await p2.executionPolicy(held())).permissionMode, 'readonly', 'the chosen permission stays');
+  const legacyDisk = JSON.parse(fs.readFileSync(memberFile(p2.root, YUHO.synk_user_id), 'utf8'));
+  assert.equal(legacyDisk.prefsChosenAt, 10, 'existing prefsChosenAt timestamp stays unchanged on disk');
+});
+
+test('preload: solioPrefs.update passes the custom menu only as a deduplicated list of known keys', async () => {
+  const {CUSTOM_MENU_KEYS} = require('../src/solio-user-prefs.cjs');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');
+  const sent = [];
+  let api;
+  const ipcRenderer = {invoke: async (ch, v) => { sent.push([ch, v]); return {ok: true}; }, send() {}, on() {}, removeListener() {}};
+  vm.runInNewContext(src, {require: () => ({contextBridge: {exposeInMainWorld: (_n, v) => { api = v; }}, ipcRenderer, webUtils: {getPathForFile: () => ''}}), process: {argv: []}});
+  assert.ok(api && api.solioPrefs, 'preload exposes solioPrefs');
+  assert.deepEqual(plain(Object.keys(api.solioPrefs)), ['snapshot', 'update', 'completeTutorial', 'markFeatureSeen', 'resetTutorials', 'onChanged']);
+  for (const bad of [{customMenu: 'todo'}, {customMenu: ['todo', 'nope']}, {customMenu: ['todo', 3]}, {customMenu: new Array(28).fill('todo')}, {customMenu: Array(1)}, {customMenu: ['todo'], other: 1}]) {
+    assert.deepEqual(plain(await api.solioPrefs.update(bad)), {ok: false, code: 'VALUE'});
+  }
+  const list = ['todo', 'pc', 'todo'];
+  await api.solioPrefs.update({customMenu: list});
+  await api.solioPrefs.update({customMenu: []});
+  await api.solioPrefs.update({customMenu: [...CUSTOM_MENU_KEYS]});
+  assert.deepEqual(plain(sent), [['synk:solio-prefs-update', {customMenu: ['todo', 'pc']}], ['synk:solio-prefs-update', {customMenu: []}], ['synk:solio-prefs-update', {customMenu: [...CUSTOM_MENU_KEYS]}]]);
 });
 
 /* ── 2. 워크플로우 지도(유료 9) ── */
@@ -994,7 +1055,7 @@ function loadPreload() {
 test('preload: the three new bridges are frozen and pass only rebuilt, allowed values', async () => {
   const {api, calls} = loadPreload();
   for (const name of ['solioPrefs', 'solioWorkflow', 'officeRules']) assert.ok(Object.isFrozen(api[name]), name);
-  assert.deepEqual(Object.keys(api.solioPrefs), ['snapshot', 'update', 'completeTutorial', 'markFeatureSeen', 'resetTutorials', 'onChanged']);
+  assert.deepEqual(plain(Object.keys(api.solioPrefs)), ['snapshot', 'update', 'completeTutorial', 'markFeatureSeen', 'resetTutorials', 'onChanged']);
   assert.deepEqual(Object.keys(api.solioWorkflow), ['snapshot', 'setAssignment', 'applyPreset', 'reset', 'onChanged']);
   assert.deepEqual(Object.keys(api.officeRules), ['snapshot', 'saveDepartmentRules', 'saveMarkdown', 'onChanged']);
   const refused = async (p, why) => { const n = calls.length; assert.deepEqual(plain(await p), {ok: false, code: 'VALUE'}, why); assert.equal(calls.length, n, why); };

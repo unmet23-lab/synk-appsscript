@@ -462,8 +462,15 @@ test('P2: safe with attention words leads with them; the engine-present failures
   const status = { ...B.normalizeStatus(sample()).status, attention: ['update'] };
   const base = { ok: true, available: true, engine: { installed: true }, feed: {}, install: { phase: 'idle' } };
   const v = solioBackupView({ ...base, view: 'status', status });
-  assert.match(v.then, /백업 부품 업데이트/);
-  assert.deepEqual([v.acts[0].arg, v.note], ['update', '확인 필요']);
+  assert.match(v.then, /업데이트/);
+  // 업데이트는 백업 방에서 따로 올리지 않고 설정 → 업데이트로 보낸다(2026-12-07 통합 업데이트)
+  assert.deepEqual([v.acts[0].label, v.acts[0].act, v.acts[0].arg, v.note], ['업데이트 보기', 'open-settings-update', '', '확인 필요']);
+  // 카본 A1: attention에 update와 다른 문제(space)가 함께 있으면 실제 백업 문제(space)가 맨 앞 단추가 된다
+  const mixed = solioBackupView({ ...base, view: 'status', status: { ...status, attention: ['update', 'space'] } });
+  assert.deepEqual([mixed.acts[0].label, mixed.acts[0].act, mixed.acts[0].arg], ['공간 화면 열기', 'backup-open', 'space']);
+  const att = solioBackupView({ ...base, view: 'status', status: { ...status, state: 'attention' } });
+  assert.deepEqual([att.acts[0].label, att.acts[0].act], ['업데이트 보기', 'open-settings-update']);
+  assert.match(att.then, /「업데이트 보기」를 눌러 확인해 주세요\./, 'the sentence names the button it shows');
   const failed = solioBackupView({ ...base, view: 'needs-setup', status: null, install: { phase: 'error', code: 'OPEN_FAILED', mode: 'protect' } });
   assert.match(failed.say, /백업 화면을 열지 못했습니다/);
   assert.equal(failed.acts[0].label, '다시 하기');
@@ -1602,7 +1609,7 @@ test('한 몸: 「업데이트」 says bye first, runs --update-install --quiet 
   snap = await r.service.snapshot(ME);
   assert.deepEqual([snap.update.phase, snap.engine.version], ['done', '0.8.1']);
   const { backupUpdateLine } = await import('../renderer/solio-backup-model.mjs');
-  assert.equal(backupUpdateLine(snap).say, '백업 부품을 0.8.1로 올렸습니다. 다시 하실 일은 없습니다.');
+  assert.equal(backupUpdateLine(snap).say, '자동 백업을 최신 판(0.8.1)으로 올렸습니다.');
   assert.deepEqual(await r.service.updateEngine(OTHER), { ok: false, code: 'NOT_AVAILABLE' });
 });
 
@@ -1701,7 +1708,7 @@ test('GPT workbackup-solio-one-be-20261127 A3 · A5 · A9: open checks the login
   assert.equal(runs.length, 1);
 });
 
-test('한 몸 화면: the room screen shows its path and the host state; ready leaves the path only; the foot line has the update card', async () => {
+test('한 몸 화면: the room screen shows its path and the host state; ready leaves the path only; the foot line only says an update is running or done', async () => {
   const { solioBackupView, backupUpdateLine } = await import('../renderer/solio-backup-model.mjs');
   const status = B.normalizeStatus(sample()).status, now = Date.parse(status.writtenAt);
   const base = { ok: true, available: true, view: 'status', status, engine: { installed: true, version: '0.8.0', host: true }, feed: {}, install: { phase: 'idle' } };
@@ -1722,15 +1729,20 @@ test('한 몸 화면: the room screen shows its path and the host state; ready l
   assert.match(room({ ui: 'installing' }).say, /새 판으로 바꾸는 중/);
   for (const v of [ready, busy, failed, room({ host: 'newer' }), room({ host: 'refused' })]) assert.doesNotMatch(JSON.stringify(v), /엔진/);
   // 맨 아래 한 줄
-  assert.equal(backupUpdateLine({ ...base, update: { available: '0.8.1', current: '0.8.0', phase: 'idle', code: null } }).say, '백업 부품 새 판 0.8.1 — Windows 확인 한 번');
-  assert.deepEqual(backupUpdateLine({ ...base, update: { available: '0.8.1', current: '0.8.0', phase: 'idle' } }).act, { label: '업데이트', act: 'backup-update', arg: '' });
+  // 맨 아래 한 줄(2026-12-07 통합 업데이트): 새 판 · 실패는 이 방에 따로 두지 않는다. 설정 → 업데이트가 솔리오와 한 번에 올린다
+  assert.equal(backupUpdateLine({ ...base, update: { available: '0.8.1', current: '0.8.0', phase: 'idle', code: null } }), null, 'no separate update line for a modern engine');
   assert.equal(backupUpdateLine({ ...base, update: { available: null, current: '0.8.0', phase: 'idle' } }), null);
+  assert.equal(backupUpdateLine({ ...base, update: { available: '0.8.1', phase: 'error', code: 'RUN_ACTIVE' } }), null);
+  assert.equal(backupUpdateLine({ ...base, update: { available: '0.8.1', phase: 'error', code: 'UPDATE_START' } }), null);
+  assert.equal(solioBackupView({ ...base, update: { available: '0.8.1', current: '0.8.0', phase: 'idle' } }, now).foot, undefined, 'the room has no duplicate update button');
+  assert.deepEqual(backupUpdateLine({ ...base, update: { available: '0.8.1', phase: 'running' } }), { say: '자동 백업 새 판을 올리고 있습니다. Windows 확인 창이 뜨면 「예」를 눌러 주세요.', act: null, busy: true });
+  assert.deepEqual(backupUpdateLine({ ...base, update: { available: '0.8.1', phase: 'installing' } }), { say: '자동 백업 새 판을 설치하고 있습니다. 매시간 백업은 끝나는 대로 그대로 이어집니다.', act: null, busy: true });
+  assert.deepEqual(backupUpdateLine({ ...base, update: { available: null, current: '0.8.1', phase: 'done' } }), { say: '자동 백업을 최신 판(0.8.1)으로 올렸습니다.', act: null, done: true });
+  // 호스트가 없는 옛 판(0.7.x)만 이 방에서 안내하고, 단추는 설정 → 업데이트로 간다
   const old = { ...base, engine: { installed: true, version: '0.7.5', host: false } };
-  assert.equal(backupUpdateLine({ ...old, update: { available: null, current: '0.7.5', phase: 'idle' } }).say, '백업 부품을 새 판으로 올리면 이 방에서 모두 할 수 있습니다.');
-  assert.equal(backupUpdateLine({ ...old, update: { available: '0.8.0', current: '0.7.5', phase: 'idle' } }).act.act, 'backup-update');
-  assert.equal(backupUpdateLine({ ...base, update: { available: '0.8.1', phase: 'error', code: 'RUN_ACTIVE' } }).say, '백업이 끝난 뒤 다시 눌러 주세요.');
-  assert.equal(backupUpdateLine({ ...base, update: { available: '0.8.1', phase: 'error', code: 'UPDATE_START' } }).say, '관리자 확인을 받지 못했습니다. 관리자 계정이 아니면 관리자에게 부탁해 주세요.');
-  assert.equal(solioBackupView({ ...base, update: { available: '0.8.1', current: '0.8.0', phase: 'idle' } }, now).foot.act.act, 'backup-update');
+  assert.deepEqual(backupUpdateLine({ ...old, update: { available: null, current: '0.7.5', phase: 'idle' } }), { say: '자동 백업을 새 판으로 올리면 이 방에서 모두 할 수 있습니다.', act: null });
+  assert.deepEqual(backupUpdateLine({ ...old, update: { available: '0.8.0', current: '0.7.5', phase: 'idle' } }).act, { label: '업데이트 보기', act: 'open-settings-update', arg: '' });
+  for (const u of [{ available: '0.8.1', phase: 'running' }, { available: '0.8.1', phase: 'installing' }, { available: null, current: '0.8.1', phase: 'done' }]) assert.doesNotMatch(backupUpdateLine({ ...base, update: u }).say, /[·—]/);
   // 설치: Windows 확인 직전 말과 창 없는 설치
   const admin = solioBackupView({ ...base, view: 'no-engine', engine: { installed: false }, install: { phase: 'admin', host: true } }, now);
   assert.equal(admin.then, 'Windows가 「SYNK 업무 백업」을 바꿔도 되는지 물으면 「예」를 눌러 주세요.');
@@ -1950,4 +1962,24 @@ test('r2 GA2: snapshot exposes feed.checking=true while an expired feed cache is
   releaseFeed();
   for (let i = 0; i < 50 && snap.feed.checking; i++) { await new Promise(r => setTimeout(r, 10)); snap = await service.snapshot(ME); }
   assert.deepEqual([snap.feed.state, snap.feed.version, snap.feed.checking, snap.update.available], ['available', '0.9.1', false, '0.9.1']);
+});
+
+test('Fable solio-unified-update-v4-20261207 F5: an engine update stuck at installing goes back to idle after 10 minutes, and a new service always starts idle', async () => {
+  const { spawn } = require('node:child_process');
+  let clock = Date.parse('2026-12-07T03:00:00Z');
+  const launch = (file, args, options) => spawn(process.execPath, ['-e', 'console.log(JSON.stringify({ok:true,installing:"0.8.1"})); console.log(JSON.stringify({ok:true,result:{}}));'], { ...options, env: process.env });
+  const engineState = { dir: engineDir() };
+  const env = appdata(temp(), { status: sample() });
+  const make = () => createBackup({ platform: 'win32', env, run: fakeEngineAt(engineState, '0.8.0'), door: fakeDoor(), launch, now: () => clock, updateWaitMs: 1, previewAccounts: MINE, wait: ms => new Promise(r => setTimeout(r, Math.min(ms, 1))) });
+  const service = make();
+  assert.deepEqual(await service.updateEngine(ME), { ok: true });
+  await service.whenUpdated();
+  // 판이 오르지 않았으므로 설치 중으로 남아 설정을 잠근다
+  assert.equal((await service.snapshot(ME)).update.phase, 'installing');
+  // 같은 APPDATA 폴더에서 10분이 지나기 전이라도 PC나 앱을 다시 켜면(새 서비스) 늘 idle로 시작한다(카본 A1)
+  assert.equal((await make().snapshot(ME)).update.phase, 'idle', 'restarting with the same APPDATA starts idle before expiry');
+  clock += 10 * 60000 - 1000;
+  assert.equal((await service.snapshot(ME)).update.phase, 'installing', 'still installing just before 10 minutes');
+  clock += 2000;
+  assert.equal((await service.snapshot(ME)).update.phase, 'idle', 'after 10 minutes without a new version the lock is released');
 });

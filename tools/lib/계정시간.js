@@ -66,11 +66,37 @@ function isoAt(ms, tz = DEFAULT_TZ) {
 const minuteOf = (t) => Number(String(t).slice(0, 2)) * 60 + Number(String(t).slice(3, 5));
 const isTime = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t || ''));
 
-// 그 계정의 하루 칸 전부(현지 시각 · 형식). dailyTimes가 없으면 칸 하나(형식 없음).
-function allSlots(account) {
+/* 시간표 전환 이력(12-07 GA1 · GB1 — 몽골 네 계정이 12-08부터 하루 3칸으로 바뀌자 12-07 앞 울란바토르 12:00 칸이 원장에서 사라져
+ * 지난 성과가 20:00 칸으로 옮겨지고, 12-07 13시 · 21시 예약이 한 칸 두 편으로 합쳐졌다). 원장 계정 칸 dailyHistory:
+ *   [{ "before": "YYYY-MM-DD", "dailyTimes": [...], "dailyFormats": [...], "dailyTimesFrom"?: …, "dailyFormatsFrom"?: {…} }]
+ * 현지 날짜 day가 entry.before 앞이면(before 오름차순 첫 항목) 그 항목의 시간표가 그날의 칸이다. dailyTimesFrom은 항목에 없으면 지금 값을
+ * 물려받지만, dailyFormatsFrom은 물려받지 않는다(지금 칸의 「새 형식 여는 날」이 옛 칸을 닫지 않게 — 항목에 적은 것만 쓴다). */
+function accountOn(account, day) {
+  if (!account || !Array.isArray(account.dailyHistory) || !account.dailyHistory.length || !isDay(day)) return account;
+  const list = account.dailyHistory.filter((e) => e && isDay(e.before)).sort((x, y) => x.before.localeCompare(y.before));
+  const entry = list.find((e) => day < e.before);
+  if (!entry) return account;
+  return { ...account, dailyTimes: entry.dailyTimes, dailyFormats: entry.dailyFormats,
+    dailyTimesFrom: entry.dailyTimesFrom ?? account.dailyTimesFrom, dailyFormatsFrom: entry.dailyFormatsFrom };
+}
+
+// 그 계정의 하루 칸 전부(현지 시각 · 형식). dailyTimes가 없으면 칸 하나(형식 없음). day(현지 날짜)를 주면 그날의 시간표(dailyHistory).
+function allSlots(account, day) {
+  if (day !== undefined) account = accountOn(account, day);
   const times = Array.isArray(account?.dailyTimes) && account.dailyTimes.length ? account.dailyTimes : null;
   if (!times) return [{ time: null, format: Array.isArray(account?.dailyFormats) ? account.dailyFormats[0] || null : null }];
   return times.map((time, i) => ({ time, format: Array.isArray(account.dailyFormats) ? account.dailyFormats[i] || null : null }));
+}
+
+// 지금 시간표와 dailyHistory 옛 시간표의 칸을 모두(시각마다 하나 — 같은 시각이면 지금 칸이 먼저, 이른 시각부터). 지난 판을 칸별로 묶는
+// 표(성과 표 등)가 옛 칸(몽골 12-07 앞 울란바토르 12:00)을 잃지 않게 쓴다.
+function everySlots(account) {
+  const out = [...allSlots(account)];
+  for (const entry of Array.isArray(account?.dailyHistory) ? account.dailyHistory : []) {
+    if (!entry || !isDay(entry.before)) continue;
+    for (const s of allSlots(account, addDay(entry.before, -1))) if (!out.some((o) => o.time === s.time)) out.push(s);
+  }
+  return out.every((s) => isTime(s.time)) ? out.sort((x, y) => minuteOf(x.time) - minuteOf(y.time)) : out;
 }
 
 // 「미정」은 아직 안 연 칸(여는 날 날짜로 바꾼다 — 11-15부터 비축을 기다리지 않는다, sns-계정.json labRotation.시작).
@@ -83,6 +109,7 @@ const notStarted = (account) => account?.dailyFrom === PENDING;
 // 11-10 밤 21:00 칸이 퀴즈에서 노래로 바뀌었다).
 function slotsOn(account, day) {
   if (before(day, account?.dailyFrom)) return [];
+  account = accountOn(account, day);
   let slots = allSlots(account);
   if (slots.length > 1 && before(day, account.dailyTimesFrom)) slots = slots.slice(-1);
   const byFormat = account?.dailyFormatsFrom;
@@ -94,8 +121,9 @@ function slotsOn(account, day) {
 // 칸 열쇠(「현지 날짜|칸 시각」)가 이 결과에 기대므로 바꾸지 않는다.
 function slotFor(timeIso, account, opts) {
   if (opts && typeof opts === 'object' && (opts.돌아서 || opts.열린칸만)) return slotAt(timeIso, account, opts).slot;
-  const slots = allSlots(account);
   const ms = Date.parse(timeIso || '');
+  // 그 판의 현지 날짜 시간표(dailyHistory)에서 고른다 — 시각을 못 읽으면 지금 시간표
+  const slots = Number.isFinite(ms) ? allSlots(account, localDate(ms, tzOf(account))) : allSlots(account);
   if (!Number.isFinite(ms) || slots.length === 1 || !slots[0].time) return slots[slots.length - 1];
   const m = localMinute(ms, tzOf(account));
   return slots.reduce((best, s) => (Math.abs(minuteOf(s.time) - m) < Math.abs(minuteOf(best.time) - m) ? s : best), slots[slots.length - 1]);
@@ -107,34 +135,49 @@ function addDay(day, n) {
   return d.toISOString().slice(0, 10);
 }
 
-/* 판 시각 → { slot, day }(day = 그 칸의 현지 날짜). 옵션:
+/* 판 시각 → { slot, day, rawDay, rawTime }(day = 그 칸의 현지 날짜, rawDay · rawTime = 판의 실제 현지 날짜 · 시각 「HH:MM」). 옵션:
  *   돌아서   자정을 넘긴다 — 앞 날 · 다음 날 칸까지 흐른 시간으로 견줘, 현지 01:55 판은 그날 13:00(11시간 뒤)이 아니라 앞 날 21:00 칸(5시간 전)이다.
+ *            이웃 날 칸은 최대이웃분(기본 360분 = 6시간) 안일 때만 고른다(12-07 v2 확인 검수 GC3 · GD2) — 자정 넘겨 늦게 · 일찍 올린 판만 돌아서고,
+ *            dailyFrom 앞 날에 손으로 올린 판이 다음 날(줄이 열리는 날) 칸을 차지하지 않게 한다.
  *   열린칸만 그날 열린 칸(slotsOn)만 고른다 — 앞 칸이 닫힌 날(dailyTimesFrom · dailyFormatsFrom 앞)의 판은 닫힌 칸으로 세지 않는다.
- *            고를 칸이 하나도 없으면(dailyFrom 앞에 손으로 올린 판 등) 열림을 보지 않고 가장 가까운 칸이다.
+ *            고를 칸이 하나도 없으면(dailyFrom 앞에 손으로 올린 판 등) 돌아서와 함께 부를 때는 칸 없음({ time: null, format: null } · day = 판의 현지 날짜) —
+ *            앞으로의 칸을 차지하지 않는다. 돌아서 없이 부르면 옛 셈대로 열림을 보지 않고 가장 가까운 칸이다.
  * 같은 거리면 판의 현지 날짜 · 늦은 칸이 먼저다. 시각을 못 읽거나 칸에 시각이 없으면 맨 끝 칸 · 판의 현지 날짜(못 읽으면 null).
  * 선택 인자 없이 부르면 slotFor의 옛 셈이 아니라 「돌아서도 열린칸만도 아닌」 셈(그날 칸 가운데 흐른 시간이 가장 가까운 칸)이다. */
-function slotAt(timeIso, account, opts = {}) {
-  const slots = allSlots(account);
+function slotAt(timeIso, account, { 돌아서 = false, 열린칸만 = false, 최대이웃분 = 360 } = {}) {
   const ms = Date.parse(timeIso || '');
   const tz = tzOf(account);
+  const today = Number.isFinite(ms) ? localDate(ms, tz) : null;
+  const raw = { rawDay: today, rawTime: Number.isFinite(ms) ? localTime(ms, tz) : null };
+  // 날마다 그날의 시간표(dailyHistory)로 견준다
+  const slotsOf = (day) => (day ? allSlots(account, day) : allSlots(account));
+  const slots = slotsOf(today);
   const last = slots[slots.length - 1];
-  if (!Number.isFinite(ms) || !last.time) return { slot: last, day: Number.isFinite(ms) ? localDate(ms, tz) : null };
-  const today = localDate(ms, tz);
-  const days = opts && opts.돌아서 ? [today, addDay(today, -1), addDay(today, 1)] : [today];
+  if (!Number.isFinite(ms) || !last.time) return { slot: last, day: today, ...raw };
+  const days = 돌아서 ? [today, addDay(today, -1), addDay(today, 1)] : [today];
+  const reach = Number.isFinite(Number(최대이웃분)) ? Number(최대이웃분) * 60000 : Infinity;
   const pick = (open) => {
     let best = null;
     for (const day of days) {
-      const list = open ? slots.filter((s) => slotsOn(account, day).some((o) => o.time === s.time)) : slots;
+      const mine = slotsOf(day);
+      const list = open ? mine.filter((s) => slotsOn(account, day).some((o) => o.time === s.time)) : mine;
       for (const s of [...list].reverse()) {
         if (!isTime(s.time)) continue;
         const gap = Math.abs(zonedMs(day, s.time, tz) - ms);
+        // 이웃 날 칸은 최대이웃분 안만(그날 칸은 늘 견준다)
+        if (day !== today && gap > reach) continue;
         if (!best || gap < best.gap) best = { slot: s, day, gap };
       }
     }
     return best;
   };
-  const best = (opts && opts.열린칸만 && pick(true)) || pick(false);
-  return best ? { slot: best.slot, day: best.day } : { slot: last, day: today };
+  let best;
+  if (열린칸만) {
+    best = pick(true);
+    if (!best && 돌아서) return { slot: { time: null, format: null }, day: today, ...raw };
+  }
+  best = best || pick(false);
+  return best ? { slot: best.slot, day: best.day, ...raw } : { slot: last, day: today, ...raw };
 }
 
 /* 원장 꼴 검사(11-11 Fable 5.2 P2-13). 여는 날 · 칸은 글자 그대로 견주므로 꼴이 틀리면 종료 0으로 조용히 칸이 닫히거나 열린다
@@ -145,9 +188,38 @@ const isFrom = (v) => v === PENDING || isDay(v);
 const shown = (v) => (typeof v === 'string' ? `「${v}」${v.trim() !== v ? `(${JSON.stringify(v)} — 앞뒤 빈칸)` : ''}` : JSON.stringify(v) ?? String(v));
 
 function checkAccount(key, account) {
-  if (!account || typeof account !== 'object' || account.brand !== 'LAB' || account.dailyTimes === undefined) return [];
+  // dailyTimes가 없어도 dailyHistory가 있으면 그 항목들은 본다(12-07 v2 확인 검수 GC10) — 옛 시간표만 적은 계정의 틀린 날짜 · 칸이 조용히 지나가지 않게
+  if (!account || typeof account !== 'object' || account.brand !== 'LAB' || (account.dailyTimes === undefined && account.dailyHistory === undefined)) return [];
   const out = [];
   const bad = (text) => out.push(`${key}: ${text}`);
+  // 원래 순서(칸 시각 · 형식 → 여는 날 → 형식 여는 날)대로 글을 낸다
+  const fromFields = () => {
+    for (const field of ['dailyFrom', 'dailyTimesFrom']) {
+      if (account[field] !== undefined && !isFrom(account[field])) bad(`${field} ${shown(account[field])} — 「YYYY-MM-DD」(있는 날짜) 또는 「${PENDING}」이어야 한다`);
+    }
+  };
+  if (account.dailyTimes !== undefined) checkSchedule(account, bad, fromFields);
+  else fromFields();
+  const history = account.dailyHistory;
+  if (history !== undefined) {
+    if (!Array.isArray(history)) bad(`dailyHistory ${shown(history)} — [{ before, dailyTimes, dailyFormats, … }] 목록이어야 한다`);
+    else {
+      history.forEach((entry, i) => {
+        const at = `dailyHistory[${i}]`;
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) { bad(`${at} ${shown(entry)} — { before, dailyTimes, dailyFormats } 객체여야 한다`); return; }
+        if (!isDay(entry.before)) bad(`${at}.before ${shown(entry.before)} — 「YYYY-MM-DD」(있는 날짜)여야 한다(이 날 앞의 현지 날짜에 이 시간표를 쓴다)`);
+        else if (i > 0 && isDay(history[i - 1]?.before) && entry.before <= history[i - 1].before) bad(`${at}.before ${shown(entry.before)} — 앞 항목(${history[i - 1].before})보다 늦은 날로, 겹치지 않게 오름차순으로 적는다`);
+        checkSchedule(entry, (text) => bad(`${at}.${text}`));
+        if (entry.dailyTimesFrom !== undefined && !isFrom(entry.dailyTimesFrom)) bad(`${at}.dailyTimesFrom ${shown(entry.dailyTimesFrom)} — 「YYYY-MM-DD」(있는 날짜) 또는 「${PENDING}」이어야 한다`);
+      });
+    }
+  }
+  if (account.timeZone !== undefined && !(typeof account.timeZone === 'string' && account.timeZone && validZone(account.timeZone))) bad(`timeZone ${shown(account.timeZone)} — Intl이 모르는 시간대 이름이다(IANA 이름, 예 Asia/Seoul)`);
+  return out;
+}
+
+// 시간표 한 벌(계정 자신 또는 dailyHistory 항목)의 dailyTimes · dailyFormats · dailyFormatsFrom 꼴
+function checkSchedule(account, bad, between = () => {}) {
   const times = account.dailyTimes;
   if (!Array.isArray(times) || !times.length) bad(`dailyTimes ${shown(times)} — 「HH:MM」 현지 시각 목록이어야 한다`);
   else {
@@ -161,9 +233,7 @@ function checkAccount(key, account) {
     if (Array.isArray(times) && formats.length !== times.length) bad(`dailyFormats ${formats.length}개 · dailyTimes ${times.length}개 — 칸마다 형식 하나씩 같은 길이여야 한다`);
     for (const f of formats) if (typeof f !== 'string' || !f.trim() || f.trim() !== f) bad(`dailyFormats ${shown(f)} — 앞뒤 빈칸 없는 형식 이름(이야기 · 노래 · 퀴즈)이어야 한다`);
   }
-  for (const field of ['dailyFrom', 'dailyTimesFrom']) {
-    if (account[field] !== undefined && !isFrom(account[field])) bad(`${field} ${shown(account[field])} — 「YYYY-MM-DD」(있는 날짜) 또는 「${PENDING}」이어야 한다`);
-  }
+  between();
   const byFormat = account.dailyFormatsFrom;
   if (byFormat !== undefined) {
     if (!byFormat || typeof byFormat !== 'object' || Array.isArray(byFormat)) bad(`dailyFormatsFrom ${shown(byFormat)} — {"<형식>": "YYYY-MM-DD" | "${PENDING}"} 꼴이어야 한다`);
@@ -174,8 +244,6 @@ function checkAccount(key, account) {
       }
     }
   }
-  if (account.timeZone !== undefined && !(typeof account.timeZone === 'string' && account.timeZone && validZone(account.timeZone))) bad(`timeZone ${shown(account.timeZone)} — Intl이 모르는 시간대 이름이다(IANA 이름, 예 Asia/Seoul)`);
-  return out;
 }
 
 function checkLedger(accounts) {
@@ -184,10 +252,10 @@ function checkLedger(accounts) {
 }
 
 // 칸 이름 — 맨 끝 칸은 계정 이름 그대로, 앞 칸은 「<계정> <형식>」(형식이 없으면 「<계정> <시>시」).
-function slotKey(key, account, slot) {
-  const slots = allSlots(account);
+function slotKey(key, account, slot, day) {
+  const slots = allSlots(account, day);
   if (slots.length < 2 || slot === slots[slots.length - 1] || slot?.time === slots[slots.length - 1].time) return key;
   return slot.format ? `${key} ${slot.format}` : `${key} ${Number(String(slot.time).slice(0, 2))}시`;
 }
 
-module.exports = { DEFAULT_TZ, PENDING, tzOf, validZone, localDate, localMinute, localTime, offsetMinutes, zonedMs, isoAt, minuteOf, isTime, allSlots, slotsOn, slotFor, slotAt, slotKey, notStarted, checkAccount, checkLedger };
+module.exports = { DEFAULT_TZ, PENDING, tzOf, validZone, localDate, localMinute, localTime, offsetMinutes, zonedMs, isoAt, minuteOf, isTime, isDay, accountOn, allSlots, everySlots, slotsOn, slotFor, slotAt, slotKey, notStarted, checkAccount, checkLedger };

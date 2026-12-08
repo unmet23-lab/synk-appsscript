@@ -3,7 +3,7 @@ const clientProjectNews={epoch:0,identity:null,selected:null,records:new Map()};
 function clientProjectNewsReset(){clientProjectNews.epoch++;clientProjectNews.identity=null;clientProjectNews.selected=null;clientProjectNews.records.clear();}
 function cnewsIdentity(){const identity=JSON.stringify([state.user?.id,state.user?.role,state.user?.teamId,clientDesk.session]);if(clientProjectNews.identity!==null&&clientProjectNews.identity!==identity)clientProjectNewsReset();clientProjectNews.identity=identity;return identity;}
 function cnewsProject(id){return clientDesk.data?.projects?.find(project=>project.id===id);}
-function cnewsVisible(id){return !!state.user&&clientDesk.userId===state.user.id&&state.tab==='workroom'&&wr.view==='clients'&&clientDesk.id===id&&!!cnewsProject(id);}
+function cnewsVisible(id){return !!state.user&&clientDesk.userId===state.user.id&&(typeof cdViewActive==='function'?cdViewActive():state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='clients')&&clientDesk.id===id&&!!cnewsProject(id);}
 function cnewsRecord(id){let row=clientProjectNews.records.get(id);if(!row){row={source:null,loading:false,reading:null,request:0,stale:false,error:'',notice:'',expanded:false,denied:false};clientProjectNews.records.set(id,row);}return row;}
 function cnewsSelect(id){if(clientProjectNews.selected===id)return;const previous=clientProjectNews.records.get(clientProjectNews.selected);if(previous){previous.request++;previous.loading=false;previous.reading=null;previous.stale=true;}clientProjectNews.selected=id;const row=clientProjectNews.records.get(id);if(row)row.stale=true;}
 function cnewsStamp(){return {identity:cnewsIdentity(),epoch:clientProjectNews.epoch};}

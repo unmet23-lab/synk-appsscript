@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { providers, createAuthorization, exchangeCode, refreshCredentials, verifyYouTubePublishingConnection, OAuthError } from './oauth.mjs';
+import { verifyThreadsConnection, threadsAuthorizationScopes, readLimitedText, threadsRegisteredHandle, THREADS_BASIC_SCOPE, THREADS_READ_REPLIES_SCOPE, THREADS_MANAGE_REPLIES_SCOPE, THREADS_PUBLISH_SCOPE, THREADS_INSIGHTS_SCOPE } from './oauth.mjs';
 
 const DAY = 86_400_000;
 const config = { clientId: 'fixture-client', clientSecret: 'fixture-secret', redirectUri: 'https://sns.example.test/api/oauth/youtube/callback' };
@@ -329,4 +330,251 @@ test('invalid grant, invalid client and permission failures keep the nonretrying
       return true;
     });
   }
+});
+
+// ───────── 2026-12-07: YouTube comment scope (force-ssl) is an explicit addition ─────────
+const YT_FORCE='https://www.googleapis.com/auth/youtube.force-ssl',YT_READ='https://www.googleapis.com/auth/youtube.readonly',YT_UPLOAD='https://www.googleapis.com/auth/youtube.upload',YT_ANALYTICS='https://www.googleapis.com/auth/yt-analytics.readonly';
+const ytScopes=options=>new URL(createAuthorization('youtube',{...flow,...options})).searchParams.get('scope').split(' ');
+test('YouTube upload consent is unchanged; force-ssl is asked only for comments and kept once granted',()=>{
+  assert.deepEqual(ytScopes({publishing:true}),[YT_READ,YT_UPLOAD],'the default upload scopes of the nine connected channels stay exactly the same');
+  assert.deepEqual(ytScopes({}),[YT_READ,YT_ANALYTICS]);
+  const comments=ytScopes({comments:true});assert.ok(comments.includes(YT_FORCE));assert.ok(comments.includes(YT_READ),'a comment reconnect keeps statistics reads');assert.ok(!comments.includes(YT_UPLOAD));
+  const both=ytScopes({comments:true,publishing:true,existingGrantedScopes:[YT_READ,YT_UPLOAD,'https://www.googleapis.com/auth/drive.file']});
+  assert.deepEqual([...both].sort(),[YT_FORCE,YT_READ,YT_UPLOAD].sort());
+  assert.ok(ytScopes({publishing:true,existingGrantedScopes:[YT_FORCE]}).includes(YT_FORCE),'an upload reconnect keeps an already granted reply scope');
+  assert.ok(ytScopes({comments:true,existingGrantedScopes:[YT_UPLOAD]}).includes(YT_UPLOAD),'a comment reconnect keeps an already granted upload scope');
+  assert.ok(!ytScopes({comments:true}).some(scope=>scope.includes('drive')));
+});
+
+test('YouTube comment proof requires force-ssl and channel ownership; publishing proof alone never needs it',async()=>{
+  const fetchImpl=async()=>({ok:true,json:async()=>({items:[{id:ytId}]})});
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:ytCredentials,clock:ytClock,fetchImpl:failNetwork,requireComments:true}),{code:'YOUTUBE_SCOPES_REQUIRED'});
+  const commentsOnly={...ytCredentials,scope:YT_READ+' '+YT_FORCE};
+  const verified=await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:commentsOnly,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false});assert.equal(verified.identity.id,ytId);
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:commentsOnly,clock:ytClock,fetchImpl:failNetwork,requireComments:true}),{code:'YOUTUBE_SCOPES_REQUIRED'},'publishing is still required by default');
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:ytCredentials,clock:ytClock,fetchImpl})).identity.id,ytId);
+  const other=async raw=>({ok:true,json:async()=>({items:[{id:new URL(raw).searchParams.get('mine')?ytOther:ytId}]})});
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:commentsOnly,clock:ytClock,fetchImpl:other,requireComments:true,requirePublishing:false}),{code:'YOUTUBE_ACCOUNT_MISMATCH'});
+});
+
+test('a YouTube reconnect that already had Analytics keeps it: a partial consent without yt-analytics is refused',async()=>{
+  const fetchImpl=async()=>({ok:true,json:async()=>({items:[{id:ytId}]})});
+  assert.ok(ytScopes({comments:true,existingGrantedScopes:[YT_READ,YT_ANALYTICS]}).includes(YT_ANALYTICS),'the existing statistics grant is asked again');
+  assert.ok(ytScopes({publishing:true,existingGrantedScopes:[YT_ANALYTICS]}).includes(YT_ANALYTICS));
+  const partial={...ytCredentials,scope:YT_READ+' '+YT_FORCE};
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:partial,clock:ytClock,fetchImpl:failNetwork,requireComments:true,requirePublishing:false,requireAnalytics:true}),{code:'YOUTUBE_SCOPES_REQUIRED'});
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:ytCredentials,clock:ytClock,fetchImpl:failNetwork,requireAnalytics:true}),{code:'YOUTUBE_SCOPES_REQUIRED'},'an upload reconnect cannot drop statistics either');
+  const full={...partial,scope:partial.scope+' '+YT_ANALYTICS};
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:full,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false,requireAnalytics:true})).identity.id,ytId);
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:partial,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false})).identity.id,ytId,'without a prior Analytics grant nothing extra is required');
+});
+
+test('a YouTube reconnect that keeps Analytics also needs youtube.readonly, which reports.query reads with it',async()=>{
+  const fetchImpl=async()=>({ok:true,json:async()=>({items:[{id:ytId}]})});
+  const noReadonly={...ytCredentials,scope:YT_ANALYTICS+' '+YT_FORCE};
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:noReadonly,clock:ytClock,fetchImpl:failNetwork,requireComments:true,requirePublishing:false,requireAnalytics:true}),{code:'YOUTUBE_SCOPES_REQUIRED'},'a consent that drops youtube.readonly never replaces the token');
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:noReadonly,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false})).identity.id,ytId,'comments alone still only need force-ssl');
+  const full={...noReadonly,scope:noReadonly.scope+' '+YT_READ};
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:full,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false,requireAnalytics:true})).identity.id,ytId);
+});
+
+test('GA1: a YouTube statistics reconnect can prove only the kept Analytics grant and refuses a consent without it',async()=>{
+  const fetchImpl=async()=>({ok:true,json:async()=>({items:[{id:ytId}]})}),analytics='https://www.googleapis.com/auth/yt-analytics.readonly';
+  const stats={...ytCredentials,scope:'https://www.googleapis.com/auth/youtube.readonly '+analytics};
+  const verified=await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:stats,clock:ytClock,fetchImpl,requirePublishing:false,requireAnalytics:true});assert.equal(verified.identity.id,ytId);
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:{...stats,scope:'https://www.googleapis.com/auth/youtube.readonly'},clock:ytClock,fetchImpl:failNetwork,requirePublishing:false,requireAnalytics:true}),{code:'YOUTUBE_SCOPES_REQUIRED'});
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:stats,clock:ytClock,fetchImpl:failNetwork,requirePublishing:false}),{code:'YOUTUBE_SCOPES_REQUIRED'},'nothing to prove is still refused');
+});
+
+test('GPT-GA1: a comment reconnect that must keep youtube.readonly refuses a consent that returns only force-ssl',async()=>{
+  const fetchImpl=async()=>({ok:true,json:async()=>({items:[{id:ytId}]})});
+  const forceOnly={...ytCredentials,scope:YT_FORCE};
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:forceOnly,clock:ytClock,fetchImpl:failNetwork,requireComments:true,requirePublishing:false,requireReadonly:true}),{code:'YOUTUBE_SCOPES_REQUIRED',status:409},'a consent that drops youtube.readonly never replaces the token');
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:forceOnly,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false})).identity.id,ytId,'without a kept readonly grant force-ssl alone is enough');
+  const kept={...forceOnly,scope:YT_READ+' '+YT_FORCE};
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:kept,clock:ytClock,fetchImpl,requireComments:true,requirePublishing:false,requireReadonly:true})).identity.id,ytId);
+  assert.equal((await verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:{...ytCredentials,scope:YT_READ},clock:ytClock,fetchImpl,requirePublishing:false,requireReadonly:true})).identity.id,ytId,'readonly alone is a provable grant');
+});
+
+test('GA5 (r2): a statistics reconnect that loses only youtube.readonly asks for the read grant, never for upload',async()=>{
+  const analytics='https://www.googleapis.com/auth/yt-analytics.readonly';
+  await assert.rejects(verifyYouTubePublishingConnection({channel:{externalId:ytId},credentials:{...ytCredentials,scope:analytics},clock:ytClock,fetchImpl:failNetwork,requireReadonly:true,requirePublishing:false,requireComments:false}),
+    error=>error.code==='YOUTUBE_SCOPES_REQUIRED'&&error.message.includes('조회')&&!error.message.includes('업로드'));
+});
+
+// ───────── Threads (graph.threads.net v1.0) ─────────
+const threadsFlow = { ...flow, redirectUri: 'https://workspace.example.test/api/oauth/threads/callback' };
+const threadsJson = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const threadsScopes = options => new URL(createAuthorization('threads', { ...threadsFlow, ...options })).searchParams.get('scope').split(',');
+
+test('Threads provider and authorization: exact scope sets, threads.net endpoint, comments always include threads_content_publish', () => {
+  assert.equal(THREADS_BASIC_SCOPE, 'threads_basic'); assert.equal(THREADS_READ_REPLIES_SCOPE, 'threads_read_replies'); assert.equal(THREADS_MANAGE_REPLIES_SCOPE, 'threads_manage_replies'); assert.equal(THREADS_PUBLISH_SCOPE, 'threads_content_publish'); assert.equal(THREADS_INSIGHTS_SCOPE, 'threads_manage_insights');
+  const provider = providers({}).find(item => item.id === 'threads');
+  assert.deepEqual({ name: provider.name, requiresHttps: provider.requiresHttps, refreshMode: provider.refreshMode, scopes: provider.scopes }, { name: 'Threads', requiresHttps: true, refreshMode: 'long-lived-token', scopes: ['threads_basic', 'threads_read_replies', 'threads_manage_replies', 'threads_content_publish'] });
+  const url = new URL(createAuthorization('threads', { ...threadsFlow, comments: true }));
+  assert.equal(url.origin + url.pathname, 'https://threads.net/oauth/authorize'); assert.equal(url.searchParams.get('response_type'), 'code'); assert.equal(url.searchParams.get('client_id'), 'fixture-client');
+  // P0-1: answering a comment publishes a reply container, so threads_content_publish is part of every comment request.
+  assert.deepEqual(threadsScopes({ comments: true }), ['threads_basic', 'threads_read_replies', 'threads_manage_replies', 'threads_content_publish']);
+  // GA4: only comment connections are supported; statistics (threads_manage_insights) or publishing alone is refused.
+  for (const options of [{}, { publishing: true }]) {
+    assert.throws(() => threadsScopes(options), { code: 'THREADS_COMMENTS_REQUIRED', status: 400, message: 'Threads는 현재 댓글 수집(comments=1) 연결만 지원해요.' });
+    assert.throws(() => threadsAuthorizationScopes(options), { code: 'THREADS_COMMENTS_REQUIRED' });
+  }
+  assert.deepEqual(threadsScopes({ comments: true, publishing: true }), threadsAuthorizationScopes({ comments: true, publishing: true }));
+  // P0-2: earlier unverified grants are never inherited, even allowlisted ones.
+  assert.deepEqual(threadsScopes({ comments: true, existingGrantedScopes: ['threads_manage_insights', 'forged', 'threads_delete'] }), ['threads_basic', 'threads_read_replies', 'threads_manage_replies', 'threads_content_publish']);
+  assert.throws(() => createAuthorization('threads', { ...threadsFlow, comments: true, redirectUri: 'http://localhost/api/oauth/threads/callback' }), { code: 'https_required' });
+  assert.equal(url.searchParams.get('code_challenge'), null);
+});
+
+test('Threads code exchange strips only a trailing #_, swaps for a 60-day token and never trusts a numeric user_id', async () => {
+  for (const [code, sent] of [['abc#_', 'abc'], ['a#_b', 'a#_b'], ['abc#', 'abc#']]) {
+    const calls = [];
+    const fetchImpl = async (raw, init) => { calls.push({ url: new URL(raw), init }); return calls.length === 1 ? threadsJson({ access_token: 'short-synthetic', user_id: 17841400000000001 }) : threadsJson({ access_token: 'long-synthetic', token_type: 'bearer', expires_in: 5184000 }); };
+    const value = await exchangeCode('threads', { ...threadsFlow, code }, { fetchImpl });
+    const [short, long] = calls;
+    assert.equal(short.url.href, 'https://graph.threads.net/oauth/access_token'); assert.equal(short.init.method, 'POST'); assert.equal(short.init.redirect, 'error');
+    assert.equal(short.init.headers['Content-Type'], 'application/x-www-form-urlencoded');
+    const body = new URLSearchParams(short.init.body); assert.equal(body.get('code'), sent); assert.equal(body.get('grant_type'), 'authorization_code'); assert.equal(body.get('client_id'), 'fixture-client'); assert.equal(body.get('client_secret'), 'fixture-secret'); assert.equal(body.get('redirect_uri'), threadsFlow.redirectUri);
+    assert.equal(long.url.origin + long.url.pathname, 'https://graph.threads.net/access_token'); assert.equal(long.init.method, 'GET'); assert.equal(long.init.redirect, 'error');
+    assert.equal(long.url.searchParams.get('grant_type'), 'th_exchange_token'); assert.equal(long.url.searchParams.get('access_token'), 'short-synthetic');
+    assert.equal(value.accessToken, 'long-synthetic'); assert.equal(value.authType, 'threads-login'); assert.equal(value.graphHost, 'graph.threads.net'); assert.equal(value.apiVersion, 'v1.0'); assert.equal(value.longLived, true); assert.equal(value.authorized, true);
+    assert.equal(value.scope, ''); assert.ok(Date.parse(value.expiresAt) > Date.now() + 59 * DAY);
+    // P1 (64-bit precision): a number user_id is dropped entirely, never turned into accountId.
+    assert.equal(value.accountId, undefined); assert.equal(value.unverifiedUserId, undefined);
+  }
+  let step = 0;
+  const kept = await exchangeCode('threads', { ...threadsFlow, code: 'c' }, { fetchImpl: async () => ++step === 1 ? threadsJson({ access_token: 's', user_id: '17841400000000001' }) : threadsJson({ access_token: 'l', expires_in: 5184000 }) });
+  assert.equal(kept.unverifiedUserId, '17841400000000001'); assert.equal(kept.accountId, undefined);
+});
+
+test('Threads exchange errors never expose the URL, code, secret or token', async () => {
+  for (const respond of [() => threadsJson({ error: { message: 'bad code fixture-secret' } }, 400), () => { throw new TypeError('fetch failed https://graph.threads.net/access_token?access_token=short-synthetic'); }, () => new Response('<html>', { status: 503 })]) {
+    let step = 0;
+    const error = await exchangeCode('threads', { ...threadsFlow, code: 'secret-code#_' }, { fetchImpl: async () => { step++; if (step === 1) return threadsJson({ access_token: 'short-synthetic' }); return respond(); } }).catch(e => e);
+    assert.ok(error instanceof OAuthError); for (const secret of ['short-synthetic', 'fixture-secret', 'secret-code', 'graph.threads.net', 'access_token=']) assert.ok(!error.message.includes(secret), secret);
+  }
+});
+
+test('Threads refresh: 30-day window, 24-hour cool-down, th_refresh_token only for long-lived threads-login, expired asks to reconnect', async () => {
+  const base = { accessToken: 'long-synthetic', authType: 'threads-login', longLived: true, accountId: '17841400000000001', scope: 'threads_basic,threads_read_replies', capabilityVerification: { comments: { verifiedRead: true, writeStatus: 'verified' } } };
+  // GA8: the same fixed instants feed the input and the expectation (no millisecond drift between two date() calls).
+  const expiresAt = date(31 * DAY), issuedAt = date(-29 * DAY);
+  assert.deepEqual(await refreshCredentials('threads', { ...base, expiresAt, issuedAt }, {}, { fetchImpl: failNetwork }), { ...base, expiresAt, issuedAt });
+  const young = { ...base, expiresAt: date(29 * DAY), issuedAt: date(-12 * 3_600_000) };
+  assert.deepEqual(await refreshCredentials('threads', young, {}, { fetchImpl: failNetwork }), young);
+  for (const other of [{ authType: 'manual' }, { longLived: false }]) { const value = { ...base, ...other, expiresAt: date(DAY), issuedAt: date(-40 * DAY) }; assert.deepEqual(await refreshCredentials('threads', value, {}, { fetchImpl: failNetwork }), value); }
+  await assert.rejects(refreshCredentials('threads', { ...base, expiresAt: date(-1000), issuedAt: date(-61 * DAY) }, {}, { fetchImpl: failNetwork }), error => error.code === 'reconnect_required' && error.status === 401);
+  const calls = [];
+  const renewed = await refreshCredentials('threads', { ...base, expiresAt: date(29 * DAY), issuedAt: date(-31 * DAY) }, {}, { fetchImpl: async (raw, init) => { calls.push({ url: new URL(raw), init }); return threadsJson({ access_token: 'renewed-synthetic', token_type: 'bearer', expires_in: 5184000, user_id: 1 }); } });
+  assert.equal(calls.length, 1); assert.equal(calls[0].url.origin + calls[0].url.pathname, 'https://graph.threads.net/refresh_access_token'); assert.equal(calls[0].url.searchParams.get('grant_type'), 'th_refresh_token'); assert.equal(calls[0].init.redirect, 'error');
+  assert.equal(renewed.accessToken, 'renewed-synthetic'); assert.equal(renewed.accountId, '17841400000000001'); assert.equal(renewed.scope, base.scope); assert.deepEqual(renewed.capabilityVerification, base.capabilityVerification); assert.ok(Date.parse(renewed.expiresAt) > Date.now() + 59 * DAY);
+});
+
+const publishingLimit = { data: [{ quota_usage: 0, config: { quota_total: 250, quota_duration: 86400 }, reply_quota_usage: 0, reply_config: { quota_total: 1000, quota_duration: 86400 } }] };
+function threadsVerifyFetch({ me = { id: '17841400000000001', username: 'Synk', name: 'SYNK' }, threads = { data: [] }, replies = { data: [] }, limits = publishingLimit, status = {} } = {}) {
+  const calls = [];
+  const fetchImpl = async (raw, init) => {
+    const url = new URL(raw); calls.push({ url, init }); const path = url.pathname.replace(/^\/v1\.0\//, '');
+    if (path === 'me') return threadsJson(me, status.me || 200);
+    if (path.endsWith('/threads')) return threadsJson(threads, status.threads || 200);
+    if (path.endsWith('/threads_publishing_limit')) return threadsJson(limits, status.limits || 200);
+    if (path.endsWith('/replies')) return threadsJson(replies, status.replies || 200);
+    throw Error('unexpected ' + path);
+  };
+  return { calls, fetchImpl };
+}
+const threadsCredentials = { accessToken: 'long-synthetic', authType: 'threads-login', expiresAt: date(60 * DAY), scope: '', longLived: true };
+const allThreadsScopes = threadsAuthorizationScopes({ comments: true });
+
+test('verifyThreadsConnection proves the /me string id, the read probes and the write grants through threads_publishing_limit', async () => {
+  const { calls, fetchImpl } = threadsVerifyFetch();
+  const result = await verifyThreadsConnection({ channel: { handle: '@synk' }, credentials: { ...threadsCredentials, unverifiedUserId: '17841400000000001' }, fetchImpl, requireComments: true, requestedScopes: allThreadsScopes });
+  assert.deepEqual(calls.map(call => call.url.pathname), ['/v1.0/me', '/v1.0/17841400000000001/threads', '/v1.0/17841400000000001/replies', '/v1.0/17841400000000001/threads_publishing_limit']);
+  assert.equal(calls[3].url.searchParams.get('fields'), 'quota_usage,config,reply_quota_usage,reply_config'); assert.equal(calls[3].init.method, 'GET');
+  for (const call of calls) { assert.equal(call.url.origin, 'https://graph.threads.net'); assert.equal(call.init.headers.Authorization, 'Bearer long-synthetic'); assert.equal(call.init.redirect, 'error'); assert.equal(call.url.searchParams.get('access_token'), null); }
+  assert.equal(calls[0].url.searchParams.get('fields'), 'id,username,name'); assert.equal(calls[1].url.searchParams.get('limit'), '1');
+  assert.deepEqual(result.identity, { id: '17841400000000001', username: 'Synk' }); assert.equal(result.credentials.accountId, '17841400000000001'); assert.equal(result.credentials.unverifiedUserId, undefined);
+  assert.deepEqual(result.credentials.verifiedScopes, ['threads_basic', 'threads_read_replies', 'threads_content_publish', 'threads_manage_replies']); assert.deepEqual(result.credentials.requestedWriteScopes, ['threads_manage_replies', 'threads_content_publish']);
+  assert.equal(result.credentials.scope, result.credentials.verifiedScopes.join(','));
+  assert.equal(result.credentials.capabilityVerification.comments.method, 'threads-replies-probe'); assert.equal(result.credentials.capabilityVerification.comments.verifiedRead, true); assert.equal(result.credentials.capabilityVerification.comments.writeStatus, 'verified'); assert.equal(result.credentials.capabilityVerification.comments.writeMethod, 'threads-publishing-limit');
+  // Usage numbers alone (no config objects) prove the grants as well.
+  const numbers = threadsVerifyFetch({ limits: { data: [{ quota_usage: 3, reply_quota_usage: 7 }] } });
+  assert.equal((await verifyThreadsConnection({ channel: { handle: 'synk' }, credentials: threadsCredentials, fetchImpl: numbers.fetchImpl, requestedScopes: allThreadsScopes })).credentials.capabilityVerification.comments.writeStatus, 'verified');
+  // GA4: statistics only is refused before any request.
+  const plain = threadsVerifyFetch();
+  await assert.rejects(verifyThreadsConnection({ channel: { externalId: '17841400000000001' }, credentials: threadsCredentials, fetchImpl: plain.fetchImpl, requireComments: false, requestedScopes: ['threads_basic', 'threads_manage_insights'] }), { code: 'THREADS_COMMENTS_REQUIRED', status: 400 });
+  assert.equal(plain.calls.length, 0);
+});
+
+test('GA1: verifyThreadsConnection refuses a read-only token whose publishing limit is refused or lacks the write fields', async () => {
+  const refused = [[403, { error: { code: 10 } }], [401, { error: { code: 190 } }], [400, { error: { code: 200 } }], [400, { error: { code: 10 } }]];
+  for (const [status, body] of refused) {
+    const { fetchImpl } = threadsVerifyFetch({ limits: body, status: { limits: status } });
+    const error = await verifyThreadsConnection({ channel: { handle: 'synk' }, credentials: threadsCredentials, fetchImpl, requestedScopes: allThreadsScopes }).catch(e => e);
+    assert.equal(error.code, 'THREADS_SCOPES_REQUIRED', String(status)); assert.equal(error.status, 409);
+    assert.equal(error.message, 'Threads 로그인에서 답글 게시·관리(threads_content_publish, threads_manage_replies) 권한을 모두 허용해 주세요. 권한이 빠진 연결로는 바꾸지 않았어요.');
+  }
+  // Publishing proven but the reply fields missing (no threads_manage_replies), the reverse, or an empty answer.
+  for (const limits of [{ data: [{ quota_usage: 0, config: { quota_total: 250 } }] }, { data: [{ reply_quota_usage: 0, reply_config: { quota_total: 1000 } }] }, { data: [] }, { data: [{}] }, {}]) {
+    const { fetchImpl } = threadsVerifyFetch({ limits });
+    await assert.rejects(verifyThreadsConnection({ channel: { handle: 'synk' }, credentials: threadsCredentials, fetchImpl, requestedScopes: allThreadsScopes }), { code: 'THREADS_SCOPES_REQUIRED' }, JSON.stringify(limits));
+  }
+});
+
+test('GA5: a registered handle (channel.handle or the profile URL) must match /me.username even when the numeric id matches', async () => {
+  assert.equal(threadsRegisteredHandle({ handle: '@SYNK' }), 'synk'); assert.equal(threadsRegisteredHandle({ url: 'https://www.threads.com/@Synk/post/ABC' }), 'synk'); assert.equal(threadsRegisteredHandle({ url: 'https://threads.net/@synk?x=1' }), 'synk'); assert.equal(threadsRegisteredHandle({}), '');
+  const renamed = threadsVerifyFetch({ me: { id: '17841400000000001', username: 'synk_new' } });
+  for (const channel of [{ externalId: '17841400000000001', handle: '@synk' }, { externalId: '17841400000000001', url: 'https://www.threads.com/@synk' }, { handle: 'synk' }]) {
+    await assert.rejects(verifyThreadsConnection({ channel, credentials: threadsCredentials, fetchImpl: renamed.fetchImpl, requestedScopes: allThreadsScopes }), { code: 'THREADS_ACCOUNT_MISMATCH' }, JSON.stringify(channel));
+  }
+  // The id alone (no registered handle) still connects, and a matching handle passes with any letter case.
+  const same = threadsVerifyFetch();
+  assert.equal((await verifyThreadsConnection({ channel: { externalId: '17841400000000001' }, credentials: threadsCredentials, fetchImpl: same.fetchImpl, requestedScopes: allThreadsScopes })).identity.id, '17841400000000001');
+  assert.equal((await verifyThreadsConnection({ channel: { externalId: '17841400000000001', url: 'https://www.threads.net/@SYNK' }, credentials: threadsCredentials, fetchImpl: same.fetchImpl, requestedScopes: allThreadsScopes })).identity.username, 'Synk');
+});
+
+test('GA6: readLimitedText cancels a stream without Content-Length as soon as it passes 2 MiB', async () => {
+  let pulled = 0, cancelled = false;
+  const chunk = new Uint8Array(512 * 1024).fill(97);
+  const body = new ReadableStream({ pull(controller) { pulled++; if (pulled > 64) { controller.close(); return; } controller.enqueue(chunk); }, cancel() { cancelled = true; } });
+  const response = new Response(body, { status: 200 });
+  assert.equal(response.headers.get('content-length'), null);
+  await assert.rejects(readLimitedText(response), { code: 'RESPONSE_TOO_LARGE' });
+  assert.equal(cancelled, true); assert.ok(pulled <= 7, `read ${pulled} chunks`);
+  // A declared Content-Length over the limit is refused before reading; a small stream and a body-less mock are read.
+  await assert.rejects(readLimitedText({ headers: new Headers({ 'content-length': String(3 * 1024 * 1024) }), text: async () => { throw Error('must not read'); } }), { code: 'RESPONSE_TOO_LARGE' });
+  assert.equal(await readLimitedText(new Response('{"한":1}')), '{"한":1}');
+  assert.equal(await readLimitedText({ headers: new Headers(), text: async () => '{}' }), '{}');
+  await assert.rejects(readLimitedText({ headers: new Headers(), text: async () => 'x'.repeat(2 * 1024 * 1024 + 1) }), { code: 'RESPONSE_TOO_LARGE' });
+  // verifyThreadsConnection uses it: an oversized streamed /me answer is a connection failure, never parsed.
+  let streamCancelled = false;
+  const big = () => new Response(new ReadableStream({ pull(controller) { controller.enqueue(chunk); }, cancel() { streamCancelled = true; } }), { status: 200 });
+  await assert.rejects(verifyThreadsConnection({ channel: { handle: 'synk' }, credentials: threadsCredentials, fetchImpl: async () => big(), requestedScopes: allThreadsScopes }), { code: 'THREADS_CONNECTION_FAILED' });
+  assert.equal(streamCancelled, true);
+});
+
+test('verifyThreadsConnection pins a known externalId (a matching handle never overrides it) and needs an account to compare', async () => {
+  const { fetchImpl } = threadsVerifyFetch({ me: { id: '17841400000000002', username: 'synk' } });
+  await assert.rejects(verifyThreadsConnection({ channel: { externalId: '17841400000000001', handle: 'synk' }, credentials: threadsCredentials, fetchImpl, requestedScopes: allThreadsScopes }), { code: 'THREADS_ACCOUNT_MISMATCH' });
+  await assert.rejects(verifyThreadsConnection({ channel: { handle: 'other' }, credentials: threadsCredentials, fetchImpl, requestedScopes: allThreadsScopes }), { code: 'THREADS_ACCOUNT_MISMATCH' });
+  await assert.rejects(verifyThreadsConnection({ channel: {}, credentials: threadsCredentials, fetchImpl, requestedScopes: allThreadsScopes }), { code: 'THREADS_ACCOUNT_REQUIRED' });
+  await assert.rejects(verifyThreadsConnection({ channel: { handle: 'synk' }, credentials: { ...threadsCredentials, unverifiedUserId: '17841400000000009' }, fetchImpl, requestedScopes: allThreadsScopes }), { code: 'THREADS_ACCOUNT_MISMATCH' });
+  // A numeric /me id (precision already lost) is never accepted.
+  const numeric = threadsVerifyFetch({ me: { id: 17841400000000001, username: 'synk' } });
+  await assert.rejects(verifyThreadsConnection({ channel: { handle: 'synk' }, credentials: threadsCredentials, fetchImpl: numeric.fetchImpl, requestedScopes: allThreadsScopes }), { code: 'THREADS_CONNECTION_FAILED' });
+  await assert.rejects(verifyThreadsConnection({ channel: { handle: 'synk' }, credentials: { ...threadsCredentials, expiresAt: date(-1) }, fetchImpl: failNetwork }), { code: 'THREADS_TOKEN_EXPIRED' });
+});
+
+test('verifyThreadsConnection refuses a token without threads_read_replies (401/403 or Meta code 10/190/200) and a publish request without its scope', async () => {
+  for (const [status, body] of [[403, { error: { code: 10 } }], [401, { error: { code: 190 } }], [400, { error: { code: 200 } }], [400, { error: { code: 10, message: 'Application does not have permission' } }]]) {
+    const { fetchImpl } = threadsVerifyFetch({ replies: body, status: { replies: status } });
+    const error = await verifyThreadsConnection({ channel: { handle: 'synk' }, credentials: threadsCredentials, fetchImpl, requestedScopes: allThreadsScopes }).catch(e => e);
+    assert.equal(error.code, 'THREADS_SCOPES_REQUIRED'); assert.equal(error.status, 409); assert.ok(!error.message.includes('long-synthetic'));
+  }
+  const { fetchImpl } = threadsVerifyFetch({ replies: { error: { code: 1 } }, status: { replies: 500 } });
+  await assert.rejects(verifyThreadsConnection({ channel: { handle: 'synk' }, credentials: threadsCredentials, fetchImpl, requestedScopes: allThreadsScopes }), { code: 'THREADS_CONNECTION_FAILED' });
+  await assert.rejects(verifyThreadsConnection({ channel: { handle: 'synk' }, credentials: threadsCredentials, fetchImpl: failNetwork, requireComments: true, requirePublishing: true, requestedScopes: ['threads_basic'] }), { code: 'THREADS_SCOPES_REQUIRED' });
+  const ok = threadsVerifyFetch(), published = await verifyThreadsConnection({ channel: { handle: 'synk' }, credentials: threadsCredentials, fetchImpl: ok.fetchImpl, requireComments: true, requirePublishing: true, requestedScopes: threadsAuthorizationScopes({ comments: true, publishing: true }) });
+  assert.equal(published.credentials.scope, 'threads_basic,threads_read_replies,threads_content_publish,threads_manage_replies');
 });

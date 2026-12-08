@@ -71,7 +71,7 @@ export const brandPlan = snap => (snap?.plan?.ready ? { on: true, text: '사업�
 export const tooLong = (v, n) => count(v) > n;
 
 /* 본체 attach와 같은 부서에 선다 */
-export const attachesBranding = d => ['기획부', '마케팅부'].includes(d?.name);
+export const attachesBranding = d => ['디자인부', '기획부', '마케팅부'].includes(d?.name);
 export function brandTaskLine(task) {
   return { line: task && ['queued', 'running'].includes(task.status) ? '브랜드 시안 3개를 만들고 있습니다' : '사업계획서로 브랜드 색과 시안 3개를 만듭니다', when: '' };
 }

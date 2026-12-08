@@ -214,6 +214,43 @@ test('--알림은 대조 경고·검사 「고칠 것」을 비축 목표 없이
   assert.equal(fs.readFileSync(sentFile, 'utf8').split('---').length, 2, '한 통만');
 });
 
+test('12-07 헤르메스 소음 정리 — 3일 넘게 지난 「슬롯이 지났는데 나가지 않음」만 텔레그램에서 빠지고, warnings · 서버에 없음 경고는 그대로', () => {
+  const { staleUnsent } = require('../tools/예약큐.js');
+  assert.equal(staleUnsent('슬롯이 지났는데 나가지 않음: lab-youtube · 2026-10-20 · lab-missing', '2026-10-23'), false, '3일째는 알린다');
+  assert.equal(staleUnsent('슬롯이 지났는데 나가지 않음: lab-youtube · 2026-10-20 · lab-missing', '2026-10-24'), true, '4일째부터 뺀다');
+  assert.equal(staleUnsent('슬롯이 지났는데 나가지 않음: lab-mx-youtube · 2026-10-11(현지 날짜, 한국 10-12 04:00) · 편', '2026-10-21'), true);
+  assert.equal(staleUnsent('예약됨인데 서버에 없음: yuhobuilds-youtube · yuho-gone', '2026-12-01'), false);
+  assert.equal(staleUnsent('거둔 판(보류)인데 작업실 서버에는 예약됨: lab-youtube · 2026-10-01', '2026-12-01'), false);
+  // GC11: 뉴욕(한국보다 늦은) 계정은 현지 날짜가 하루 앞으로 찍힌다 — 69시간 지난 경고는 숨지 않는다(72시간(3일) 넘게 지난 것만 뺀다)
+  const 뉴욕 = '슬롯이 지났는데 나가지 않음: lab-us-youtube · 2026-10-20(현지 날짜, 한국 10-21 10:00) · 편'; // 10-20 21:00 EDT = 10-21 01:00Z
+  const 뉴욕시각 = Date.parse('2026-10-20T21:00:00-04:00');
+  assert.equal(staleUnsent(뉴욕, '2026-10-24'), false, '글만 있을 때도 한국 날짜(10-21)로 세어 3일 — 알린다');
+  assert.equal(staleUnsent(뉴욕, '2026-10-24', { at: 뉴욕시각, now: 뉴욕시각 + 69 * 3600_000 }), false, '69시간은 알린다');
+  assert.equal(staleUnsent(뉴욕, '2026-10-24', { at: 뉴욕시각, now: 뉴욕시각 + 73 * 3600_000 }), true, '72시간 넘으면 뺀다');
+  assert.equal(staleUnsent(뉴욕, '2026-10-25'), true, '한국 날짜로 4일째부터 뺀다');
+  assert.equal(staleUnsent('슬롯이 지났는데 나가지 않음: lab-youtube · 2026-10-20 · x', '2026-10-24', { at: Date.parse('2026-10-20T23:00:00+09:00'), now: Date.parse('2026-10-23T22:00:00+09:00') }), false, '실제 시각이 있으면 날짜 차이보다 먼저');
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-묵은슬롯-'));
+  try {
+    const sentFile = path.join(state, '보낸글.txt');
+    const run = (today) => {
+      const env = { ...process.env, SYNK_QUEUE_DIR: path.join(state, today), SYNK_HERMES_EXE: 'file:' + sentFile };
+      delete env.SYNK_QUEUE_STOCK_ALERTS; // 부모 셸 환경이 「기본 꺼짐」 확인을 흔들지 않게(GB14)
+      return spawnSync(process.execPath, [tool, '--폴더', 대조, '--서버캐시', 캐시, '--오늘', today, '--json', '--알림'], { encoding: 'utf8', env });
+    };
+    const r = run('2026-10-25');
+    assert.equal(r.status, 0, r.stderr);
+    const j = JSON.parse(r.stdout);
+    assert.ok(j.warnings.some((w) => w.startsWith('슬롯이 지났는데 나가지 않음: lab-youtube · 2026-10-20 · lab-missing')), '--json warnings에는 남는다');
+    const text = fs.existsSync(sentFile) ? fs.readFileSync(sentFile, 'utf8') : '';
+    assert.doesNotMatch(text, /나가지 않음: lab-youtube · 2026-10-20/, '닷새 지난 슬롯은 텔레그램 밖');
+    assert.match(text, /^! 예약됨인데 서버에 없음: yuhobuilds-youtube · yuho-gone$/m, '서버에 없음 경고는 그대로');
+    // 비축 · 오늘 빈 계정 알림은 기본 꺼짐(SYNK_QUEUE_STOCK_ALERTS 없음)
+    assert.deepEqual(j.reserveAlert, { sent: false, reason: 'stock-alerts-muted' });
+    assert.deepEqual(j.todayAlert, { sent: false, reason: 'stock-alerts-muted' });
+    assert.doesNotMatch(text, /\[비축\]|\[오늘 빈 계정\]/);
+  } finally { fs.rmSync(state, { recursive: true, force: true }); }
+});
+
 // ── 비축 목표 없앰(10-23): 비축이 0일이어도 알릴 것이 없으면 보내지 않는다. 서버 캐시 없이(--폴더만) 돌린다. ──
 const 조용 = fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-조용-'));
 test.after(() => fs.rmSync(조용, { recursive: true, force: true }));
@@ -291,7 +328,7 @@ function 매일판(name, files) {
 
 function 매일큐(base, args, env = {}) {
   const r = spawnSync(process.execPath, [tool, '--폴더', base, '--json', ...args],
-    { encoding: 'utf8', env: { ...process.env, SYNK_QUEUE_DIR: path.join(base, '상태'), SYNK_HERMES_EXE: 'file:' + path.join(base, '보낸글.txt'), ...env } });
+    { encoding: 'utf8', env: { ...process.env, SYNK_QUEUE_DIR: path.join(base, '상태'), SYNK_HERMES_EXE: 'file:' + path.join(base, '보낸글.txt'), SYNK_QUEUE_STOCK_ALERTS: '1', ...env } });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 }
@@ -576,12 +613,22 @@ test('실제 sns-계정.json — LAB 43곳(11-19 캄보디아 틱톡, 12-03 네�
     assert.ok(a.dailyTimes.every(T.isTime), `${key}: 칸 시각 꼴`);
     // 우즈베크 텔레그램은 노래 칸이 닫혀 글이 끊겨 13:00 이야기 칸을 열었다(유호님 11-20 「열어」)
     const 한칸 = a.platform === 'telegram' && key !== 'lab-uz-telegram';
+    // 12-07 유호님 확정 하루 3편 B안 — 몽골 네 계정(인스타 · 페북 · 틱톡 · 유튜브)은 한국 09:00 손글씨이름 · 14:00 오팔린실사 · 21:00 이야기, 앞 두 칸은 12-08부터
+    const 세칸 = a.countryCode === 'MN' && line === 'LAB 몽골' && !한칸;
     if (한칸) assert.deepEqual(a.dailyFormats, ['노래'], `${key}: 텔레그램은 하루 한 편(21:00 노래)`);
-    else assert.deepEqual(a.dailyFormats, ['이야기', '노래'], `${key}: 13:00 이야기 · 21:00 노래`);
+    else if (세칸) {
+      assert.deepEqual(a.dailyFormats, ['손글씨이름', '오팔린실사', '이야기'], `${key}: 몽골 하루 3편 B안`);
+      assert.deepEqual(a.dailyFormatsFrom, { 손글씨이름: '2026-12-08', 오팔린실사: '2026-12-08' }, `${key}: 앞 두 칸은 12-08부터`);
+      // 12-07까지는 옛 시간표(dailyHistory — 울란바토르 12:00 이야기 · 20:00 노래)라 그날의 두 칸이 그대로 열린다(12-07 GA1 · GB1)
+      assert.deepEqual(a.dailyHistory.map((h) => [h.before, h.dailyTimes, h.dailyFormats]), [['2026-12-08', ['12:00', '20:00'], ['이야기', '노래']]], `${key}: 옛 시간표 이력`);
+      assert.deepEqual(T.slotsOn(a, '2026-12-07').map((s) => `${s.time} ${s.format}`), ['12:00 이야기', '20:00 노래'], `${key}: 12-07은 옛 두 칸`);
+      assert.equal(T.slotFor('2026-12-07T13:00:00+09:00', a).time, '12:00', `${key}: 12-07 한국 13시 판은 12:00 칸`);
+      assert.deepEqual(T.slotsOn(a, '2026-12-08').map((s) => s.format), ['손글씨이름', '오팔린실사', '이야기'], `${key}: 12-08부터 세 칸`);
+    } else assert.deepEqual(a.dailyFormats, ['이야기', '노래'], `${key}: 13:00 이야기 · 21:00 노래`);
     if (a.dailyFormatsFrom) assert.equal('퀴즈' in a.dailyFormatsFrom, false, `${key}: 닫아 둔 칸 열쇠도 노래다(퀴즈 열쇠가 남으면 21:00 칸이 열린다)`);
     // 현지 시각: 몽골 네 계정은 11-09 결정 시각(한국 13:00 · 21:00) 그대로, 나머지는 현지 13:00 · 21:00
     const korea = a.dailyTimes.map((t) => T.localTime(T.zonedMs('2026-11-20', t, a.timeZone), 'Asia/Seoul'));
-    if (a.countryCode === 'MN' && line === 'LAB 몽골') assert.deepEqual(korea, 한칸 ? ['21:00'] : ['13:00', '21:00'], `${key}: 몽골은 한국 시각 그대로`);
+    if (a.countryCode === 'MN' && line === 'LAB 몽골') assert.deepEqual(korea, 한칸 ? ['21:00'] : ['09:00', '14:00', '21:00'], `${key}: 몽골은 한국 09:00 · 14:00 · 21:00(B안)`);
     else assert.deepEqual(a.dailyTimes, 한칸 ? ['21:00'] : ['13:00', '21:00'], `${key}: 현지 13:00 · 21:00`);
     // 시작은 여는 날(그 전엔 「미정」)
     if (line === 'LAB 나라별') assert.ok(a.dailyFrom === '미정' || /^\d{4}-\d{2}-\d{2}$/.test(a.dailyFrom), `${key}: dailyFrom ${a.dailyFrom}`);
@@ -722,6 +769,84 @@ test('하루 두 칸 계정(LAB 몽골 12:00 · 21:00, 11-09 유호님 「두 �
   assert.match(spawnSync(process.execPath, [tool, '--폴더', base, '--계정표'], { encoding: 'utf8' }).stdout, /LAB 몽골 편 하루 2편\(12:00 이야기 · 21:00 노래 · 11-12부터\)/);
 });
 
+test('시간표 전환 이력(dailyHistory · 12-07 GA1 · GB1) — 몽골 B안 전환 앞 12-07 한국 13시 · 21시 예약은 옛 12:00 · 20:00 칸에 따로 들어 「같은 칸 두 편」이 아니고, 12-08부터는 세 칸이다', () => {
+  const base = path.join(매일, '시간표이력');
+  fs.mkdirSync(base, { recursive: true });
+  const 몽골 = (platform) => ({ brand: 'LAB', platform, dailyLine: 'LAB 몽골', timeZone: 'Asia/Ulaanbaatar', rotationSeed: true,
+    dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '오팔린실사', '이야기'], dailyTimesFrom: '2026-11-13',
+    dailyFormatsFrom: { 손글씨이름: '2026-12-08', 오팔린실사: '2026-12-08' },
+    dailyHistory: [{ before: '2026-12-08', dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'], dailyTimesFrom: '2026-11-13' }] });
+  fs.writeFileSync(path.join(base, 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': 몽골('instagram') } }));
+  assert.deepEqual(require('../tools/lib/계정시간.js').checkAccount('lab-instagram', 몽골('instagram')), []);
+  const 판 = (slot, 시각) => ({ 브랜드: 'LAB', 슬롯: slot, 성격: '상시', 제목: `몽골 ${slot} ${시각}`, 판: [{ 계정: 'lab-instagram', 시각: `${slot}T${시각}+09:00` }] });
+  const 걸림 = 결과([['lab-instagram', '예약됨']]);
+  편('mn-07-낮', 판('2026-12-07', '13:00'), 걸림, base);
+  편('mn-07-밤', 판('2026-12-07', '21:00'), 걸림, base);
+  편('mn-08-아침', 판('2026-12-08', '09:00'), 걸림, base);
+  편('mn-08-낮', 판('2026-12-08', '14:00'), 걸림, base);
+  편('mn-08-밤', 판('2026-12-08', '21:00'), 걸림, base);
+  const r = 매일큐(base, ['--오늘', '2026-12-06']);
+  assert.deepEqual(r.warnings.filter((w) => /두 편/.test(w)), [], '12-07 두 편은 서로 다른 칸이다');
+  const mn = r.lines.find((l) => l.line === 'LAB 몽골');
+  assert.deepEqual(Object.keys(mn.byDay['2026-12-07'].cells), ['lab-instagram 손글씨이름', 'lab-instagram 이야기', 'lab-instagram 오팔린실사', 'lab-instagram']);
+  assert.deepEqual(mn.byDay['2026-12-07'].cells, { 'lab-instagram 손글씨이름': '쉼', 'lab-instagram 이야기': '채움', 'lab-instagram 오팔린실사': '쉼', 'lab-instagram': '채움' });
+  assert.deepEqual(mn.byDay['2026-12-08'].cells, { 'lab-instagram 손글씨이름': '채움', 'lab-instagram 이야기': '쉼', 'lab-instagram 오팔린실사': '채움', 'lab-instagram': '채움' });
+  assert.equal(mn.byDay['2026-12-07'].mark, '●');
+  assert.equal(mn.byDay['2026-12-08'].mark, '●');
+  assert.equal(mn.times['lab-instagram 이야기'], '12:00', '옛 칸은 시각으로 적는다');
+  const 옛칸 = r.accounts.find((x) => x.account === 'lab-instagram 이야기');
+  assert.deepEqual([옛칸.base, 옛칸.slot, 옛칸.byDay['2026-12-07'].map((p) => p.folder)], ['lab-instagram', '12:00', ['mn-07-낮']]);
+  assert.ok(['2026-12-08', '2026-12-09', '2026-12-10'].every((d) => 옛칸.closed.includes(d)), '전환일부터 옛 칸은 쉼');
+  assert.deepEqual(r.accounts.find((x) => x.account === 'lab-instagram').byDay['2026-12-07'].map((p) => p.folder), ['mn-07-밤']);
+  // 범위에 전환 앞 날이 없으면 옛 칸 줄은 없다
+  const 뒤 = 매일큐(base, ['--오늘', '2026-12-08']).lines.find((l) => l.line === 'LAB 몽골');
+  assert.deepEqual(Object.keys(뒤.byDay['2026-12-09'].cells), ['lab-instagram 손글씨이름', 'lab-instagram 오팔린실사', 'lab-instagram']);
+});
+
+test('12-07 교차 검수 GC7 · GC8 — 빈 칸 글은 날마다 그날 시간표로 칸 이름을 짓고, 지금 맨 끝 칸과 시각이 같은 옛 앞 칸도 옛 날에는 따로 센다', () => {
+  // GC7 — 몽골 네 계정: 12-07은 옛 12:00 이야기 · 20:00 노래(노래 칸은 시각으로), 12-08부터 손글씨이름 · 오팔린실사 · 이야기
+  const base = path.join(매일, '시간표이력-빈칸');
+  fs.mkdirSync(base, { recursive: true });
+  const 몽골 = { brand: 'LAB', platform: 'instagram', dailyLine: 'LAB 몽골', timeZone: 'Asia/Ulaanbaatar', rotationSeed: true,
+    dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '오팔린실사', '이야기'], dailyTimesFrom: '2026-11-13',
+    dailyFormatsFrom: { 손글씨이름: '2026-12-08', 오팔린실사: '2026-12-08' },
+    dailyHistory: [{ before: '2026-12-08', dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'], dailyTimesFrom: '2026-11-13' }] };
+  fs.writeFileSync(path.join(base, 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': 몽골 } }));
+  const out = spawnSync(process.execPath, [tool, '--폴더', base, '--오늘', '2026-12-06'], { encoding: 'utf8', env: { ...process.env, SYNK_QUEUE_DIR: path.join(base, '상태') } }).stdout;
+  assert.match(out, /LAB 몽골 빈 칸: 12-07 만든 편 없음\(이야기 · 20:00 칸마다 한 편\) · 12-08 만든 편 없음\(손글씨이름 · 오팔린실사 · 이야기 칸마다 한 편\)/);
+  const mn = 매일큐(base, ['--오늘', '2026-12-06']).lines.find((l) => l.line === 'LAB 몽골');
+  assert.deepEqual(mn.timesByDay['2026-12-07'], { 'lab-instagram 이야기': '이야기', 'lab-instagram': '20:00' });
+  assert.deepEqual(mn.timesByDay['2026-12-08'], { 'lab-instagram 손글씨이름': '손글씨이름', 'lab-instagram 오팔린실사': '오팔린실사', 'lab-instagram': '이야기' });
+
+  // GC8 — 옛 13:00 이야기 · 21:00 노래가 12-08부터 09:00 손글씨이름 · 13:00 이야기로 바뀐 계정: 옛 앞 칸(13:00)이 새 맨 끝 칸 시각과 같아도
+  // 12-07에는 13:00 칸 줄이 따로 있어 13시 · 21시 예약이 한 칸 두 편으로 합쳐지지 않고, 12-08부터 13:00 판은 원래 줄 몫이다
+  const base2 = path.join(매일, '시간표이력-끝칸');
+  fs.mkdirSync(base2, { recursive: true });
+  const 계정 = { brand: 'LAB', platform: 'instagram', dailyLine: 'LAB 몽골', timeZone: 'Asia/Seoul', rotationSeed: true,
+    dailyTimes: ['09:00', '13:00'], dailyFormats: ['손글씨이름', '이야기'], dailyFormatsFrom: { 손글씨이름: '2026-12-08' },
+    dailyHistory: [{ before: '2026-12-08', dailyTimes: ['13:00', '21:00'], dailyFormats: ['이야기', '노래'] }] };
+  fs.writeFileSync(path.join(base2, 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-x': 계정 } }));
+  const 판 = (slot, 시각) => ({ 브랜드: 'LAB', 슬롯: slot, 성격: '상시', 제목: `끝칸 ${slot} ${시각}`, 판: [{ 계정: 'lab-x', 시각: `${slot}T${시각}+09:00` }] });
+  const 걸림 = 결과([['lab-x', '예약됨']]);
+  편('x-07-낮', 판('2026-12-07', '13:00'), 걸림, base2);
+  편('x-07-밤', 판('2026-12-07', '21:00'), 걸림, base2);
+  편('x-08-아침', 판('2026-12-08', '09:00'), 걸림, base2);
+  편('x-08-낮', 판('2026-12-08', '13:00'), 걸림, base2);
+  const r = 매일큐(base2, ['--오늘', '2026-12-06']);
+  assert.deepEqual(r.warnings.filter((w) => /두 편/.test(w)), [], '12-07 13시 · 21시는 서로 다른 칸');
+  const 옛칸 = r.accounts.find((x) => x.account === 'lab-x 이야기');
+  assert.ok(옛칸, '옛 13:00 이야기 칸 줄이 있다');
+  assert.deepEqual([옛칸.slot, 옛칸.past, 옛칸.byDay['2026-12-07'].map((p) => p.folder)], ['13:00', true, ['x-07-낮']]);
+  assert.ok(옛칸.closed.includes('2026-12-08'), '12-08부터 13:00은 원래 줄 몫');
+  const 원래 = r.accounts.find((x) => x.account === 'lab-x');
+  assert.deepEqual([원래.byDay['2026-12-07'], 원래.byDay['2026-12-08']].map((l) => l.map((p) => p.folder)), [['x-07-밤'], ['x-08-낮']]);
+  const line = r.lines.find((l) => l.line === 'LAB 몽골');
+  assert.deepEqual(line.byDay['2026-12-07'].cells, { 'lab-x 손글씨이름': '쉼', 'lab-x 이야기': '채움', 'lab-x': '채움' });
+  assert.deepEqual(line.byDay['2026-12-08'].cells, { 'lab-x 손글씨이름': '채움', 'lab-x 이야기': '쉼', 'lab-x': '채움' });
+  assert.deepEqual(line.timesByDay['2026-12-07'], { 'lab-x 이야기': '이야기', 'lab-x': '21:00' });
+  assert.deepEqual(line.timesByDay['2026-12-08'], { 'lab-x 손글씨이름': '손글씨이름', 'lab-x': '이야기' });
+});
+
 test('한 계정에 줄이 여럿이면 걸려 있는 줄로 읽는다 — 예약됨 뒤에 다른 작업의 취소됨이 와도 빈 칸이 아니다(11-10 게시 장부 rowOf와 같은 읽기)', () => {
   const base = 매일판('여러줄', [
     ['en-22', 한편('LAB', '2026-10-22', ['lab-youtube']), { 판: [{ 계정: 'lab-youtube', 상태: '예약됨', 방법: '작업실', 작업: 'job-a' }, { 계정: 'lab-youtube', 상태: '취소됨', 방법: '작업실', 작업: 'job-b' }] }],
@@ -787,8 +912,9 @@ function 돌림원본(t, { recorded = { MX: ['lab-mx-youtube'], PY: ['lab-py-you
 }
 function 돌림큐(base, args) {
   const sentFile = path.join(base, '보낸글.txt');
+  // 비축 · 오늘 빈 계정 알림은 12-07부터 기본 꺼짐 — 이 묶음은 알림 글을 보니 켜고 돈다
   const r = spawnSync(process.execPath, [tool, '--폴더', base, ...args],
-    { encoding: 'utf8', env: { ...process.env, SYNK_QUEUE_DIR: path.join(base, '상태'), SYNK_HERMES_EXE: 'file:' + sentFile } });
+    { encoding: 'utf8', env: { ...process.env, SYNK_QUEUE_DIR: path.join(base, '상태'), SYNK_HERMES_EXE: 'file:' + sentFile, SYNK_QUEUE_STOCK_ALERTS: '1' } });
   assert.equal(r.status, 0, r.stderr);
   return { out: r.stdout, sent: fs.existsSync(sentFile) ? fs.readFileSync(sentFile, 'utf8') : '' };
 }
@@ -1212,4 +1338,28 @@ test('게시 시각이 빈 게시됨 작업도 주소 누락을 알리고, --알
     assert.equal((text.match(/서버는 게시됨인데/g) || []).length, 1, '주소 누락은 한 줄로');
     assert.match(text, /주소가 없음: 8판\(synkbrief-instagram · sb-null-1 \/ synkbrief-instagram · sb-null-2 \/ synkbrief-instagram · sb-null-3 외\)/);
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('12-07 v2 확인 검수 GD1 · GD2 — 자정 넘긴 판(울란바토르 00:10)은 걸린 판 · 안 건 판 모두 T.slotAt(돌아서 · 열린칸만)과 같은 앞 날 20:00 칸에 든다', () => {
+  const T = require('../tools/lib/계정시간.js');
+  const base = path.join(매일, '자정넘김');
+  fs.mkdirSync(base, { recursive: true });
+  const 몽골 = { brand: 'LAB', platform: 'instagram', dailyLine: 'LAB 몽골', timeZone: 'Asia/Ulaanbaatar', rotationSeed: true,
+    dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'], dailyTimesFrom: '2026-11-13' };
+  fs.writeFileSync(path.join(base, 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': 몽골 } }));
+  const 판 = (slot, 시각) => ({ 브랜드: 'LAB', 슬롯: slot, 성격: '상시', 제목: `자정 ${시각}`, 판: [{ 계정: 'lab-instagram', 시각 }] });
+  // 한국 01:10 = 울란바토르 00:10 — 그 현지 날짜의 12:00 칸(11시간 50분 뒤)이 아니라 앞 날 20:00 칸(4시간 10분 전)
+  편('mn-걸림', 판('2026-12-07', '2026-12-08T01:10:00+09:00'), 결과([['lab-instagram', '예약됨']]), base);
+  편('mn-안건', 판('2026-12-08', '2026-12-09T01:10:00+09:00'), 결과([['lab-instagram', '승인 대기']]), base);
+  for (const [시각, day] of [['2026-12-08T01:10:00+09:00', '2026-12-07'], ['2026-12-09T01:10:00+09:00', '2026-12-08']]) {
+    const at = T.slotAt(시각, 몽골, { 돌아서: true, 열린칸만: true });
+    assert.deepEqual([at.day, at.slot.time, at.rawTime], [day, '20:00', '00:10']);
+  }
+  const r = 매일큐(base, ['--오늘', '2026-12-06']);
+  const 끝칸 = r.accounts.find((x) => x.account === 'lab-instagram');
+  const 앞칸 = r.accounts.find((x) => x.account === 'lab-instagram 이야기');
+  assert.deepEqual(끝칸.byDay['2026-12-07'].map((p) => p.folder), ['mn-걸림'], '걸린 판은 앞 날 20:00 칸');
+  assert.deepEqual(끝칸.byDay['2026-12-08'].map((p) => p.folder), ['mn-안건'], '안 건 판도 같은 셈');
+  assert.deepEqual([...(앞칸?.byDay['2026-12-08'] || []), ...(앞칸?.byDay['2026-12-09'] || [])], [], '그 현지 날짜의 12:00 이야기 칸에 들지 않는다');
+  assert.deepEqual(끝칸.byDay['2026-12-09'] || [], []);
 });

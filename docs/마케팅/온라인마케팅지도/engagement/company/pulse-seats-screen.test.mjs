@@ -163,14 +163,17 @@ const SEATS={video:{state:'queue',used:3,total:3,waiting:1},photo:{state:'open',
 const INTAKE={state:'open',open:true,pausedUntil:'',pauseNote:'',pauseNoteEn:'',reopened:'',seats:{video:3,photo:5,queue:6},held:[{id:'h1',kind:'photo',note:'도담 건'}],seatsNow:SEATS,canEdit:true};
 const base={mode:'staff',user:{id:'u1',name:'담당자'},workspace:{projects:[],canWrite:true}};
 
-test('직원 첫 화면: 큰 숫자 아래 자리 한 줄(종류마다 제작 중/자리 · 대기), 관리자만 「자리 고치기」, 칸에는 자리 수 셋 · 잡은 자리 풀기 · 더하기',()=>{
-  assert.doesNotMatch(picker({...base,staffIntake:{...INTAKE,seatsNow:undefined}}),/data-seats/,'자리 몫을 모르는 서버면 없다');
-  const home=picker({...base,staffIntake:INTAKE});
-  assert.match(text(home),/제작 자리 · 영상 3\/3 찼어요\(대기로 받는 중\) · 사진 1\/5 · 대기 1\/6 · 손으로 잡은 자리 1/);
-  assert.match(home,/data-action="seats-sheet"/);assert.doesNotMatch(home,/data-form="pulse-seats"/);
-  assert.doesNotMatch(picker({...base,staffIntake:{...INTAKE,canEdit:false}}),/seats-sheet/,'크루에게는 숫자만');
-  assert.doesNotMatch(picker({...base,staffIntake:{...INTAKE,canEdit:false},seatsSheet:true}),/data-form="pulse-seats"/,'크루는 칸을 열 수 없다');
-  const sheet=picker({...base,staffIntake:INTAKE,seatsSheet:true});
+const {staffAdminView}=await import('./public/pulse-app/staff-admin-view.mjs');
+test('통합 관리 허브(운영 설정 · 제작 자리): 보드 첫 화면에서는 덜어내고 관리 탭에서 관리자만 자리 수 셋 · 잡은 자리 풀기 · 더하기를 다룬다',()=>{
+  assert.doesNotMatch(picker({...base,staffIntake:INTAKE}),/data-seats/,'제작 보드 상단에서 수동 자리 줄을 덜어냈다');
+  const opsState=(intake)=>({...base,staffIntake:intake,admin:{tab:'ops',ops:{status:'ready',data:{bankGuide:{},kakaoTemplates:{},canEdit:!!intake.canEdit}}}});
+  assert.doesNotMatch(staffAdminView(opsState({...INTAKE,seatsNow:undefined})),/data-seats/,'자리 몫을 모르는 서버면 없다');
+  const crew=staffAdminView(opsState({...INTAKE,canEdit:false}));
+  assert.match(text(crew),/영상 3\/3 \(대기 받는 중\) · 사진 1\/5 · 대기 1\/6/);
+  assert.doesNotMatch(crew,/data-form="pulse-seats"/,'크루는 자리 수를 바꿀 수 없다');
+  assert.doesNotMatch(crew,/data-form="pulse-held"/,'크루는 잡은 자리를 추가할 수 없다(GC6/CC5)');
+  assert.doesNotMatch(crew,/data-action="seat-held-remove"/,'크루는 잡은 자리를 풀 수 없다(GC6/CC5)');
+  const sheet=staffAdminView(opsState(INTAKE));
   for(const [name,value] of [['video','3'],['photo','5'],['queue','6']]){
     const input=sheet.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))[0];
     assert.match(input,/type="number"/);assert.match(input,/min="0" max="50" step="1"/);assert.match(input,/required/);assert.match(input,new RegExp(`value="${value}"`));
@@ -178,9 +181,7 @@ test('직원 첫 화면: 큰 숫자 아래 자리 한 줄(종류마다 제작 �
   assert.match(sheet,/data-form="pulse-held"/);assert.match(sheet,/<select name="kind"><option value="video">영상<\/option><option value="photo">사진<\/option><\/select>/);
   assert.match(sheet,/data-action="seat-held-remove" data-id="h1" data-mutate>풀기<\/button>/);
   assert.match(sheet,/<input[^>]*name="note"[^>]*maxlength="80"/);
-  assert.doesNotMatch(sheet,/data-action="seats-sheet"/,'칸을 연 동안은 여는 단추가 없다');
-  assert.match(text(picker({...base,staffIntake:{...INTAKE,seatsNow:{...SEATS,video:{state:'full',used:3,total:3,waiting:6},queue:{used:6,total:6}}}})),/영상 3\/3 대기까지 찼어요/);
-  // 연결: 자리 수 저장은 칸을 닫고, 잡은 자리 더하기 · 풀기는 칸을 연 채 둔다. 다른 화면으로 가면 칸은 닫힌다.
+  assert.match(text(staffAdminView(opsState({...INTAKE,seatsNow:{...SEATS,video:{state:'full',used:3,total:3,waiting:6},queue:{used:6,total:6}}}))),/영상 3\/3 \(대기까지 참\)/);
   const app=read('app.mjs');
   assert.ok(app.includes("if(type==='pulse-seats'){await seatsSave('seats',{video:Number(values.video),photo:Number(values.photo),queue:Number(values.queue)},"));
   assert.ok(app.includes("{form,close:true});return;}"));
@@ -230,7 +231,7 @@ test('직원 방향 창: 이 건이 자리 차례를 기다리면 받으실 날�
   const corp=dialogContent('desk-direction',{round:1,models:[],price:290000,dueDate:'2026-11-28',revisions:2,seat:'제작 자리가 차 있어요(영상 3/3 · 대기 1/6). 이 구성은 기간이 정해져 있지 않아 받으실 날을 꼭 적어 주세요.'});
   assert.match(date(corp),/required/);assert.doesNotMatch(corp,/비워 두면/);assert.match(corp,/desk-seat-warn" role="note">제작 자리가 차 있어요\(영상 3\/3 · 대기 1\/6\)\. 이 구성은 기간이 정해져 있지 않아/);
   const app=read('app.mjs');
-  assert.ok(app.includes("dueDate:s.project.seat&&pkg?.days?'':today.toISOString().slice(0,10),revisions:pkg?.revisions??3})"),'기간이 있는 구성의 새 제안만 기본 날을 비운다');
+  assert.ok(app.includes("dueDate:prepaidDue||(s.project.seat&&pkg?.days?'':today.toISOString().slice(0,10)),revisions:pkg?.revisions??3})"),'기간이 있는 구성의 새 제안만 기본 날을 비운다');
   assert.ok(app.includes("...(s.project.seat&&pkg?.days?{seatUndated:true,seat:`제작 자리가 차 있어요(${seatCount(s.project)}). 받으실 날을 비우고 보내면 손님에게 「결제한 날부터 ${pkg.days}일 · 결제 안내는 자리가 나는 대로」로 보여요. 날짜를 적으면 그 날로 약속해요.`}:s.project.seat?{seat:`제작 자리가 차 있어요(${seatCount(s.project)}). 이 구성은 기간이 정해져 있지 않아 받으실 날을 꼭 적어 주세요.`}:{}),"));
   assert.doesNotMatch(app,/'며칠'\}일/,'「며칠일」 같은 말이 없다');
 });
@@ -240,8 +241,8 @@ test('6-B 화면 Fable F2 · F3 · F4 · F5: 쓰던 의뢰서는 연 단계에 �
   assert.ok(flow.includes('const seatAt=index;')&&flow.includes("if(index===seatAt&&backend.seat&&s.id!=='review')(form.querySelector('.sx-q-lead')"),'이번에 열어 처음 서는 단계(쓰던 의뢰서는 저장된 단계, 3판부터 날짜는 확인 화면)');
   assert.ok(app.includes("seatWait=async error=>{if(error?.code==='SYNK_PULSE_SEAT_WAIT'&&s.project)await loadProject(s.project.id).catch(()=>{});throw error;}")&&app.includes('.catch(seatWait)'),'자리 확인 409만(판 번호 충돌 409는 아님 — 다시 검수 P3) 다시 읽어 창을 다시 열면 경고가 선다');
   assert.ok(app.includes("seatWarn:model.payment?.status==='requested'?(!guided||typeof model.payment.guide==='string'&&model.payment.guide.trim()?`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 결제 안내는 이미 남겼어요. 다시 적어도 자리 수를 넘겨 받아요.`:"),'요청을 보낸 뒤에는 손님 화면 줄 말을 하지 않는다');
-  const sheet=picker({...base,staffIntake:INTAKE,seatsSheet:true});
-  assert.match(sheet,/<input[^>]*name="note"[^>]*required/);assert.match(sheet,/메모\(꼭\) · 직원만 봐요/);
+  const sheet=staffAdminView({...base,staffIntake:INTAKE,admin:{tab:'ops',ops:{status:'ready',data:{bankGuide:{},kakaoTemplates:{},canEdit:true}}}});
+  assert.match(sheet,/<input[^>]*name="note"[^>]*required/);assert.match(sheet,/메모\(직원만 봐요\)/);
 });
 
 test('셋째 서버 검수 GC2 · GC3: 결제 요청 창의 두 길이 모두 자리 409에 프로젝트를 다시 읽고, 자리 경고는 안내를 실제로 남겼을 때만 「이미 남겼어요」라 한다',async()=>{

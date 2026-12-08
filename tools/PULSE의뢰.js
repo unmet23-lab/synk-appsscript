@@ -9,10 +9,12 @@
  *                                                      --없는것 <번호…>: 작업실 목록에서 사라진 그 번호도 지운다 — 사람이 지운 의뢰라고 확인한 번호만
  *   node tools/PULSE의뢰.js 메모 <번호> <메모.json>      직원만 보는 1차 확인을 올린다
  *   node tools/PULSE의뢰.js 묻기 <번호> <묻기.json>      빠진 것만 손님에게 묻는다(손님에게 보이는 일 — 유호님 확인 뒤에)
+ *   node tools/PULSE의뢰.js 진단서 <번호> <진단서.json>  손님 작업방의 「내 제품 광고 진단서」를 정밀판으로 바꾼다(12-07 — request_audit)
  *   node tools/PULSE의뢰.js 소식 <번호> --글 "…" [--단계 check|draft|make|review] [--그림 a.png b.jpg …] [--영어 "…"]
  *                                                      작업 소식을 초안으로만 올린다 — 손님에게 올리기는 늘 사람이 직원 화면 「작업 소식」에서 누른다
  *
  * 메모.json: {"summary","lines":[한 문장 후보],"model","ref","risks":[…]}. 묻기.json: {"items":[{"label","why"}]}.
+ * 진단서.json: {"strengths":[셋까지],"risks":[{"word","why","suggest"} 다섯까지],"hooks":[{"type":"empathy|visual|twist","line"} 셋],"summary"}.
  * 로그인은 작업실 예약과 같은 Windows 자격 보관소 항목을 쓴다. 손님 자료는 공개 저장소에 넣지 않는다.
  */
 const fs = require('fs');
@@ -56,8 +58,8 @@ async function 받기(ws, 번호, { 폴더 = 보관 } = {}) {
   const { project } = await 찾기(ws, 번호);
   const 방 = path.join(폴더, 번호), 자료 = path.join(방, '손님자료');
   fs.mkdirSync(자료, { recursive: true });
-  const r = project.studio.request;
-  fs.writeFileSync(path.join(방, '의뢰서.json'), JSON.stringify({ 번호: r.number, 받은때: r.submittedAt, 제목: project.title, 고객: project.customerName, 연락처: project.contact, 답: r.answers, 파일: r.files, 물음: r.asks }, null, 2));
+  const r = project.studio.request, 지문 = 핵심지문(r.answers);
+  fs.writeFileSync(path.join(방, '의뢰서.json'), JSON.stringify({ 번호: r.number, 받은때: r.submittedAt, 핵심지문: 지문, 제목: project.title, 고객: project.customerName, 연락처: project.contact, 답: r.answers, 파일: r.files, 물음: r.asks }, null, 2));
   let 수 = 0;
   for (const asset of project.studio.assets || []) {
     await 내려받기(ws, `/api/client-projects/${project.id}/studio/media/${asset.id}`, path.join(자료, `${asset.id.slice(0, 8)}_${안전한이름(asset.fileName)}`));
@@ -67,7 +69,8 @@ async function 받기(ws, 번호, { 폴더 = 보관 } = {}) {
     await 내려받기(ws, `/api/client-projects/${project.id}/intake-files/${file.id}`, path.join(자료, `${file.id.slice(0, 8)}_${안전한이름(file.fileName)}`));
     수++;
   }
-  return { 방, 파일: 수 };
+  // GA26(v4-r2): 쓴 지문을 그대로 돌려준다 — 부른 쪽이 공용 폴더의 의뢰서.json을 다시 읽다 다른 회차의 덮어쓰기를 집지 않게.
+  return { 방, 파일: 수, 핵심지문: 지문 };
 }
 // ── PC 사본 정리(11-18) ──
 // 의뢰서 동의 줄 「제작으로 이어지지 않으면 90일 뒤 지워요」는 회사 서버가 지킨다(판 4 설계 11-7 — 예고 뒤 「지운 의뢰」, studio.request.status 'retired').
@@ -232,6 +235,56 @@ async function 메모(ws, 번호, note) {
   await 스튜디오(ws, project, { action: 'request_note', note: { by: 'Claude', ...note } });
   return { 번호, 남김: true };
 }
+// 내 제품 광고 진단서 정밀판(12-07 Track 1): 손님 작업방에 보이는 카드라 칸만 옮긴다(서버 pulse-audit.mjs normalizeAuditCard가 다시 다듬고 면책 고지를 붙인다).
+const 진단꼴 = ['empathy', 'visual', 'twist'];
+// GF5: risks.why는 설명이라 「100% 보장」 같은 경고 인용은 살리고, 안전 · 합법 단정만 버린다(「단정하면 안 돼요」 같은 경고 문장은 남긴다).
+const 안전단정 = /법적\s*(으로)?\s*(문제[가은는도]?\s*(없|안\s*됨|되지\s*않)|안전|괜찮)|완벽(하게|히)?\s*합법|무조건\s*(안전|합법|통과)|심의\s*(통과\s*)?보장|legally\s*safe|guaranteed\s*results/i;
+const 단정경고 = /단정하면\s*안|단정하지\s*마|라고\s*쓰지\s*마|다고\s*쓰지\s*마/;
+// 손님에게 보이는 칸이라(GE1) 전화번호(숫자 7자리 이상) · 이메일(@) · 주소(http · www · 이름.kr 꼴)는 지우고, 「법적으로 문제없다」 · 「100% 보장」 같은 단정이 든 줄은 버린다.
+// 조심할 표현의 이름(risks.word)은 그 표현 자체라 단정 검사는 하지 않는다(「100% · 완벽」을 짚는 줄이 사라지지 않게).
+// GE3(v3): 조사가 붙은 「법적으로 문제가 없」과 영어 단정(100% guaranteed · legally safe · guaranteed results)도 거른다.
+const 단정 = /법적\s*(으로)?\s*(문제[가은는도]?\s*(없|안\s*됨|되지\s*않)|안전|괜찮)|100\s*%\s*(보장|안전|합법)|완벽(하게|히)?\s*(보장|합법)|무조건\s*(안전|합법|통과)|심의\s*(통과\s*)?보장|100%\s*guarante|legally\s*safe|guaranteed\s*results/i;
+// GE3(v3): 유니코드 줄표 · 전각 숫자를 먼저 ASCII로 바꾼 뒤 전화번호 꼴만 지운다(「2024-2025」 · 「1000000개」 같은 수는 그대로).
+// GF4: 괄호 지역번호 · 0505/0507 · 해외 번호도 지우고, 「1500-2000mAh」 · 「15000000개」 같은 수치는 그대로 둔다.
+// GA4(v4-r2): 「1588-1234 일요일」처럼 빈칸 뒤 한글 낱말은 단위가 아니다 — 숫자 바로 뒤에 붙은 한 글자 단위만 수치로 본다(서버 pulse-audit.mjs AUDIT_PHONE과 같다).
+const 전화 = /(?<!\d)(?:\+?82[\s.-]*\(?0?\)?|\(?0)(?:1[016789]|2|[3-6]\d|50\d?|70|80)\)?[\s.-]*\d{3,4}[\s.-]*\d{4}(?!\d)|(?<!\d)\+[1-9]\d{0,2}[\s.-]*(?:\(\d{1,4}\)|\d{1,4})[\s.-]*\d{2,4}[\s.-]*\d{3,4}(?!\d)|(?<!\d)1[568]\d{2}[\s.-]\d{4}(?!\d|\s*(?:mAh|Wh|kW|mL|ml|mg|kg|cm|mm|km|Hz|[WVAgL])(?![A-Za-z])|(?:시간|개월|원|개|장|명|건|회|년|월(?!요일)|일(?!요일)|시|분|초|%|배))|(?<!\d)1[568]\d{2}\d{4}(?!\d|\s*(?:mAh|Wh|kW|mL|ml|mg|kg|cm|mm|km|Hz|[WVAgL])(?![A-Za-z])|\s*(?:시간|개월|원|개|장|명|건|회|년|월(?!요일)|일(?!요일)|시|분|초|%|배))/g;
+function 연락처빼기(글) {
+  return 글
+    .replace(/[‐-―−﹘﹣－]/g, '-')
+    .replace(/[０-９]/g, (숫자) => String.fromCharCode(숫자.charCodeAt(0) - 0xFEE0))
+    .replace(/\S*@\S*/g, ' ')
+    .replace(/(?:https?:\/\/|www\.)\S*/gi, ' ')
+    .replace(/[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.(?:kr|com|net|org|co|io|me|shop|store|site|xyz|kim)\b\S*/gi, ' ')
+    .replace(전화, ' ');
+}
+function 진단서만(카드) {
+  if (!카드 || typeof 카드 !== 'object' || Array.isArray(카드)) return null;
+  const 다듬기 = (값, 길이) => (typeof 값 === 'string' ? 연락처빼기(값).replace(/\s+/g, ' ').trim().slice(0, 길이) : '');
+  const 글 = (값, 길이) => { const 남은 = 다듬기(값, 길이); return 단정.test(남은) ? '' : 남은; };
+  const 이름 = (값, 길이) => 다듬기(값, 길이);
+  const 목록 = (값) => (Array.isArray(값) ? 값 : []);
+  const strengths = 목록(카드.strengths).map((v) => 글(typeof v === 'string' ? v : v?.text, 160)).filter(Boolean).slice(0, 3);
+  // GA11(v4-r2): 「…」 · '…' · "…" 인용 안의 표현은 설명하려고 든 것이라, 인용을 걷어 낸 문장에 안전 단정이 있을 때만 버린다(서버 auditWhy와 같다).
+  const 이유 = (값, 길이) => 이름(값, 길이).split(/(?<=[.!?。])\s+/).filter((문장) => 문장 && !(안전단정.test(문장.replace(/[「"'‘“][^」"'’”]{1,40}[」"'’”]/g, ' ')) && !단정경고.test(문장))).join(' ').trim();
+  const risks = 목록(카드.risks).map((v) => (typeof v === 'string' ? { word: 이름(v, 40), why: '', suggest: '' } : { word: 이름(v?.word, 40), why: 이유(v?.why, 200), suggest: 글(v?.suggest, 200) })).filter((v) => v.word).slice(0, 5);
+  const hooks = 목록(카드.hooks).map((v, i) => (typeof v === 'string' ? { type: 진단꼴[i] || 'empathy', line: 글(v, 200) } : { type: 진단꼴.includes(v?.type) ? v.type : 진단꼴[i] || 'empathy', line: 글(v?.line, 200) })).filter((v) => v.line).slice(0, 3);
+  if (!strengths.length && !risks.length && !hooks.length) return null;
+  return { strengths, risks, hooks, ...(글(카드.summary, 300) ? { summary: 글(카드.summary, 300) } : {}) };
+}
+// 직접(담당자가 손 명령으로 올림)이면 「담당자 확인판」(manual)으로 덮어 올리고, 자동화는 ifUnset으로 이미 있는 정밀판을 지킨다(GE1 · GE2).
+// 핵심지문(GE1 v3 · GF3): 서버 pulse-audit.mjs AUDIT_CORE_FIELDS · auditCoreHash와 바이트까지 같은 지문 — 분석을 시작할 때 받은 의뢰서의 진단 재료 9칸.
+const 핵심지문칸 = ['name', 'kind', 'oneThing', 'audience', 'facts', 'screenText', 'useNote', 'size', 'pageUrl'];
+const 핵심지문 = (답 = {}) => require('crypto').createHash('sha256').update(JSON.stringify(핵심지문칸.map((칸) => (typeof 답?.[칸] === 'string' ? 답[칸] : '')))).digest('hex').slice(0, 16);
+// 기준지문(GE1 v3): 자동화는 분석을 시작할 때의 지문을 함께 보내, 그사이 손님이 제품을 바꿔 다시 보냈으면 서버가 409로 옛 분석을 막는다.
+async function 진단서(ws, 번호, 카드, { 직접 = false, 기준지문 = '' } = {}) {
+  const auditCard = 진단서만(카드);
+  if (!auditCard) throw new Error('진단서에 강점 · 조심할 표현 · 첫 3초 가운데 하나는 있어야 합니다.');
+  const { project } = await 찾기(ws, 번호);
+  if (!project.studio?.request?.auditCards) throw new Error('이 서버는 아직 진단서를 모릅니다 — 회사 판이 오른 뒤 쓰세요.');
+  // ifUnset(GE2): 담당자가 이미 올린 정밀판이 있으면 서버가 409로 지킨다 — 자동화가 덮지 않는다.
+  await 스튜디오(ws, project, { action: 'request_audit', auditCard, ...(직접 ? { manual: true } : { ifUnset: true, ...(기준지문 ? { expectedCoreHash: 기준지문 } : {}) }) });
+  return { 번호, 진단서: true };
+}
 async function 묻기(ws, 번호, items) {
   const { project } = await 찾기(ws, 번호);
   await 스튜디오(ws, project, { action: 'request_ask', items });
@@ -291,9 +344,10 @@ async function main(argv) {
     return;
   }
   if (명령 === '메모') { await 메모(ws, 번호, JSON.parse(fs.readFileSync(파일, 'utf8'))); console.log('올렸습니다'); return; }
+  if (명령 === '진단서') { await 진단서(ws, 번호, JSON.parse(fs.readFileSync(파일, 'utf8')), { 직접: true }); console.log('진단서를 바꿨습니다'); return; }
   if (명령 === '묻기') { await 묻기(ws, 번호, JSON.parse(fs.readFileSync(파일, 'utf8')).items); console.log('물었습니다'); return; }
   if (명령 === '소식') { const r = await 소식(ws, 번호, 소식인자(argv.slice(2))); console.log(`초안으로 올렸습니다(${r.초안.slice(0, 8)} · 그림 ${r.그림}장) — 손님에게 올리기는 직원 화면 「작업 소식」에서 사람이 누릅니다`); return; }
-  console.log('쓰는 법: node tools/PULSE의뢰.js 목록 | 받기 <번호> | 정리 [--실행 [--없는것 <번호…>]] | 메모 <번호> <메모.json> | 묻기 <번호> <묻기.json> | 소식 <번호> --글 "…" [--단계 …] [--그림 …] [--영어 "…"]');
+  console.log('쓰는 법: node tools/PULSE의뢰.js 목록 | 받기 <번호> | 정리 [--실행 [--없는것 <번호…>]] | 메모 <번호> <메모.json> | 묻기 <번호> <묻기.json> | 진단서 <번호> <진단서.json> | 소식 <번호> --글 "…" [--단계 …] [--그림 …] [--영어 "…"]');
 }
 if (require.main === module) main(process.argv.slice(2)).catch((error) => { console.error(error.message); process.exit(error.status === 401 ? 3 : 1); });
-module.exports = { 의뢰줄, 목록, 찾기, 받기, 메모, 묻기, 소식, 소식인자, 안전한이름, 보관, 번호꼴, 주문폴더들, 번호묶음, 모두지운의뢰, 정리계획, PC사본정리, 정리장부표시, 다시알림날수, 없는번호읽기, 손정리, 기본작업방들 };
+module.exports = { 의뢰줄, 목록, 찾기, 받기, 메모, 묻기, 진단서, 진단서만, 핵심지문, 소식, 소식인자, 안전한이름, 보관, 번호꼴, 주문폴더들, 번호묶음, 모두지운의뢰, 정리계획, PC사본정리, 정리장부표시, 다시알림날수, 없는번호읽기, 손정리, 기본작업방들 };

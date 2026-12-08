@@ -264,17 +264,45 @@ function sectionOf(m,{head},i){
   return `<section class="sx-mk-sec" id="mk-${esc(kind)}" data-kind="${esc(kind)}" aria-labelledby="mk-${esc(kind)}-title" data-room-in><p class="sx-no sx-mk-sec-no" aria-hidden="true">${pad(i+1)}</p><div class="sx-mk-sec-body"><header class="sx-mk-sec-head"><div><h2 class="sx-serif" id="mk-${esc(kind)}-title">${esc(t(SECTION_TITLE[kind]))}</h2><p class="sx-small sx-mk-sec-meta">${esc((base?.title||head.title)||'')}${when?` · ${esc(t('{when}에 잰 것',{when}))}`:''}${tag?` · <span class="sx-mk-tag">${esc(tag)}</span>`:''}</p></div>${runPicker(m,kind)}</header>${report?`${notesOf(base.notes)}${BODY[kind](report,{open:m.open instanceof Set?m.open:null,run:head.runId,heads:m.heads})}`:waitOf(entry,kind)}</div></section>`;
 }
 
+// 판매 통계 10초 올리기(2026-12-07): 고객이 가게 판매 통계 파일(CSV · TSV)이나 화면 캡처(PNG · JPG)를 바로 올려 담당자에게 전달한다.
+function uploadPart(m){
+  if(!m?.canUpload)return '';
+  const list=Array.isArray(m.uploads)?m.uploads:[];
+  const statusLabel=st=>st==='applied'?t('결과에 반영됨'):st==='dismissed'?t('제외됨'):t('정리 대기');
+  const rows=list.map(item=>{
+    const summaryBuyers=item?.parsedSummary&&Number.isSafeInteger(item.parsedSummary.buyers)?item.parsedSummary.buyers:null;
+    const legacyBuyers=item?.parsed?.ok&&Number.isFinite(Number(item.parsed.total?.buyers))?Number(item.parsed.total.buyers):null;
+    const buyers=(item?.kind==='csv'||item?.kind==='stats')?(summaryBuyers??legacyBuyers):null;
+    const detail=buyers!==null?t('결제 고객 {buyers}명 읽음',{buyers:fmt(buyers),count:buyers}):item?.kind==='image'?t('화면 캡처'):t('통계 파일');
+    return `<li><div class="sx-mk-up-info"><b>${esc(item.fileName||'')}</b><span class="sx-small">${esc([detail,item.at?stamp(item.at):''].filter(Boolean).join(' · '))}</span></div><span class="sx-mk-up-st is-${esc(item.status||'pending')}">${esc(statusLabel(item.status))}</span></li>`;
+  }).join('');
+  return `<section class="sx-mk-upload" id="mk-upload" data-room-in aria-labelledby="mk-upload-h">
+    <div class="sx-mk-upload-head">
+      <div><p class="sx-small sx-mk-label">${esc(t('판매 통계 보내기'))}</p><h2 class="sx-serif" id="mk-upload-h">${esc(t('판매 통계 10초 만에 올리기'))}</h2><p class="sx-body">${esc(t('가게 판매 통계 파일(CSV · TSV)이나 화면 캡처(PNG · JPG)를 올려 주시면 담당자가 판매 결과표로 정리해 드려요.'))}</p></div>
+      <label class="sx-go is-solid sx-mk-upload-btn"><input type="file" class="sr" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain,image/png,image/jpeg" data-mk-upload${m.uploading?' disabled':''}><span>${esc(m.uploading?t('올리는 중이에요...'):t('통계 파일 · 캡처 고르기'))}</span>${arrow}</label>
+    </div>
+    <p class="sx-small sx-mk-upload-hint">${esc(t('CSV · TSV는 512KB까지, 화면 캡처(PNG · JPG)는 10MB까지 올릴 수 있어요.'))}</p>
+    ${m.uploadsStatus==='error'?`<p class="sx-small sx-mk-fail" role="alert">${esc(t('올린 통계 목록을 불러오지 못했어요.'))} <button type="button" class="sx-link" data-mk-do="retry">${esc(t('다시 불러오기'))}</button></p>`:''}
+    ${rows?`<ul class="sx-mk-upload-list" aria-label="${esc(t('올린 통계 파일'))}">${rows}</ul>`:''}
+  </section>`;
+}
+
 // 칸 전체. m은 app.mjs의 s.marketing({status, heads, picks, reports}). 끝까지 순수 — 같은 상태면 같은 글자다.
 export function marketingScreen(m){
   const page=inner=>`<div class="sx-mk-page">${inner}</div>`;
   const kicker=`<p class="sx-kicker sx-mk-kicker">${esc(t('마케팅 성과'))}</p>`;
   if(!m||m.status==='loading'||m.status==='idle')return page(`${kicker}<p class="sx-small sx-mk-wait" role="status">${esc(t('리포트를 불러오고 있어요.'))}</p>`);
   if(m.status==='error')return page(`${kicker}<h1 class="sx-display sx-mk-headline" data-room-title>${esc(t('리포트를 불러오지 못했어요'))}</h1><p class="sx-body sx-mk-lead">${esc(t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><div class="sx-mk-act"><button type="button" class="sx-go is-solid" data-mk-do="retry"><span>${esc(t('다시 불러오기'))}</span>${arrow}</button></div>`);
-  if(!m.heads.length)return page(`${kicker}<h1 class="sx-display sx-mk-headline" data-room-title>${esc(t('아직 잰 것이 없어요'))}</h1><p class="sx-body sx-mk-lead">${esc(t('첫 회차를 재면 이번 달 한 장과 함께 AI 검색 노출, 경쟁사 광고, 표기와 규제 검수 리포트가 여기에 올라와요.'))}</p><div class="sx-mk-act"><button type="button" class="sx-go" data-room-go="room"><span>${esc(t('내 광고 방으로'))}</span>${arrow}</button></div>`);
+  if(!m.heads.length){
+    const uploadOnly=!!m.canUpload&&m.wantedReports===false;
+    const emptyTitle=uploadOnly?t('판매 통계를 올려 주세요'):t('아직 잰 것이 없어요');
+    const emptyLead=uploadOnly?t('가게 판매 통계 파일이나 화면 캡처를 올려 주시면 담당자가 판매 결과표로 정리해 드려요.'):t('첫 회차를 재면 이번 달 한 장과 함께 AI 검색 노출, 경쟁사 광고, 표기와 규제 검수 리포트가 여기에 올라와요.');
+    return page(`${kicker}<h1 class="sx-display sx-mk-headline" data-room-title>${esc(emptyTitle)}</h1><p class="sx-body sx-mk-lead">${esc(emptyLead)}</p>${uploadPart(m)}<div class="sx-mk-act"><button type="button" class="sx-go" data-room-go="room"><span>${esc(t('내 광고 방으로'))}</span>${arrow}</button></div>`);
+  }
   const sections=MARKETING_ORDER.slice(1).map(kind=>({head:m.heads.find(item=>item.kind===kind&&item.runId===m.picks[kind])})).filter(item=>item.head);
   // 판매 결과가 있으면 맨 앞에 둔다. 판매 결과만 있는 프로젝트에는 「이번 달 한 장」 자리를 그리지 않는다.
   const sale=m.heads.find(item=>item.kind==='sales'&&item.runId===m.picks.sales),memoToo=!sale||sections.length>0||m.heads.some(item=>item.kind==='memo');
-  return `${HATCH}${page(`<header class="sx-mk-top" id="mk-top">${kicker}${sale?'':runPicker(m,'memo')}</header>${jumpBar(m,sections,sale)}${sale?salesPart(m,sale):''}${memoToo?memoPart(m,sections,sale?runPicker(m,'memo'):''):''}${sections.map((item,i)=>sectionOf(m,item,i)).join('')}${pageEnd()}`)}`;
+  return `${HATCH}${page(`<header class="sx-mk-top" id="mk-top">${kicker}${sale?'':runPicker(m,'memo')}</header>${jumpBar(m,sections,sale)}${sale?salesPart(m,sale):''}${uploadPart(m)}${memoToo?memoPart(m,sections,sale?runPicker(m,'memo'):''):''}${sections.map((item,i)=>sectionOf(m,item,i)).join('')}${pageEnd()}`)}`;
 }
 // 휴대폰 · 세로 화면의 바로 가기 줄(11-18): 넓은 화면은 오른쪽 「이번 회차에 잰 것」이 붙어 따라오지만, 휴대폰은 그 목록이 결론 아래로 내려가 긴 리포트에서
 // 다른 칸으로 가기 어렵다. 그래서 화면 위에 붙는 가로 한 줄을 둔다(넓은 화면에서는 숨긴다). 이동은 「이번 회차에 잰 것」과 같은 data-mk-jump다.

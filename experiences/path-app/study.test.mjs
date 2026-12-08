@@ -594,7 +594,7 @@ test('대학 찾기 목록(시안 B 마감, 11-30): 원 단위 금액을 앞세�
   assert.match(text, /TOPIK \d급이면 \+\d+개/, '몇 급을 따면 몇 개가 더 맞는지 적는다');
   assert.match(html, /<span class="jb-c is-lack">[\s\S]*?한국어<span class="sr-only"> 부족,<\/span>/, '조건 표시는 화면 읽기에도 상태를 말한다');
   assert.match(html, /aria-pressed="true" data-action="studySet" data-key="topik" data-id="0"/, '한국어 급수는 대학 찾기에서 바로 고른다');
-  assert.match(html, /<img class="jb-jelly" src="\.\/assets\/jelly-study\.webp" alt=""/, '젤리 비행기는 꾸밈 그림이다');
+  assert.doesNotMatch(html, /jb-jelly|jelly-study|<img\b/, '시안 A: 숫자 판에 젤리 비행기 스티커나 꾸밈 그림을 붙이지 않는다');
   const en = textOf(renderUniv(view(p, { lang: 'en', programs: progs, now })));
   assert.match(en, new RegExp(`Fits what you entered ${fit}`)); assert.match(en, new RegExp(`Something is missing ${short}`)); assert.doesNotMatch(en, /₩/);
   assert.doesNotMatch(html, /\sstyle=|undefined|NaN/);

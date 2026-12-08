@@ -88,7 +88,7 @@ export function createWorkspaceAccessService({store,clock=()=>new Date().toISOSt
   }
   function list(actor){
     admin(actor);
-    const rows=[...store.all('workspaceInvites'),...legacyPending()].map(({tokenHash,workspaceProfile,invitedBy,...row})=>({...row,status:row.status==='pending'&&Date.parse(row.expiresAt)<=Date.parse(clock())?'expired':row.status,memberships:workspaceProfile.memberships}));
+    const rows=[...store.all('workspaceInvites'),...legacyPending()].map(({tokenHash,workspaceProfile,invitedBy,...row})=>({...row,status:row.status==='pending'&&Date.parse(row.expiresAt)<=Date.parse(clock())?'expired':row.status,memberships:workspaceProfile.memberships,duties:Array.isArray(workspaceProfile?.duties)?workspaceProfile.duties:[]}));
     const newest=(a,b)=>(b.createdAt||b.acceptedAt||b.revokedAt||'').localeCompare(a.createdAt||a.acceptedAt||a.revokedAt||'');
     return [...rows.filter(row=>row.status==='pending').sort(newest),...rows.filter(row=>row.status!=='pending').sort(newest).slice(0,100)];
   }

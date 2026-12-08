@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="tools/주간AI레이더.js 굽기">
+<title>synkbrief 뉴스 주간 AI 레이더 1호 (2026.12 W1) 캐러셀</title>
+<link rel="stylesheet" href="../../디자인/SNS키트/kit.css">
+<style>
+  body{margin:0;background:#d9dbe0;display:flex;flex-direction:column;gap:40px;padding:40px;align-items:flex-start}
+
+  /* 이 편에만 쓰는 배치. 색 역할은 brief 테마 고정값만 쓴다 */
+  .k-slide{--ink:#0a0a0a;--ink-2:#3a3f47;--meta:#5b616e;--hair:#dfe3e9;--lapis:#3d6bc9;--lapis-ink:#24448c;--butter:#ffebb0}
+  .k-slide.k-field.k-corners{--corner-inset:52px}
+  .k-field .k-logo-tag{box-shadow:none;border-radius:12px}
+  .k-paper .k-in{top:172px;bottom:154px}
+  .k-paper .k-label{font:700 26px/1.3 var(--k-sans);letter-spacing:-.01em;color:var(--lapis-ink)}
+  .k-paper .k-label .num{font-family:var(--k-mono);font-weight:500;margin-right:8px}
+  .k-paper .k-foot .k-handle{font-size:26px}
+  .r-title{margin:14px 0 0;font:800 58px/1.18 var(--k-sans);letter-spacing:-.04em;color:var(--ink);text-wrap:balance}
+  .r-hl{color:var(--butter)}
+
+  /* 01 표지 */
+  .r-cover{top:186px;bottom:214px;justify-content:space-between}
+  .r-cover-top{display:flex;flex-direction:column}
+  .r-cover .k-label{font-size:28px;letter-spacing:.08em;color:rgba(255,255,255,.86)}
+  .r-nums{display:grid;grid-template-columns:352px 176px 1fr;margin-top:44px}
+  .r-nums .n{font:700 1px/1 var(--k-latin);font-variant-numeric:tabular-nums;letter-spacing:-.05em;align-self:end}
+  .r-nums .n24{font-size:268px;line-height:.74;color:rgba(255,255,255,.42)}
+  .r-nums .n8{font-size:440px;line-height:.74;color:var(--butter)}
+  .r-nums .arr{align-self:end;margin-bottom:72px;width:132px;height:36px}
+  .r-nums .cap{margin-top:42px;padding-top:18px;border-top:1px solid rgba(255,255,255,.42);font:600 26px/1.3 var(--k-sans);letter-spacing:-.01em;color:rgba(255,255,255,.86)}
+  .r-nums .cap.on{color:var(--butter)}
+  .r-cover-bot{padding-bottom:14px}
+  .r-cover-title{margin:0;font:800 78px/1.14 var(--k-sans);letter-spacing:-.045em;color:#fff}
+  .r-cover-sub{margin:28px 0 0;font:600 34px/1.45 var(--k-sans);letter-spacing:-.02em;color:rgba(255,255,255,.86)}
+
+  /* 02 전체 지도 — 핵심 8종만 청금석 강조, 나머지는 배경 없는 에디토리얼 인덱스 */
+  .r-lede{margin:16px 0 0;font:500 26px/1.42 var(--k-sans);letter-spacing:-.01em;color:var(--ink-2)}
+  .r-map{margin:34px 0 0;padding:0;list-style:none;border-bottom:1px solid var(--hair)}
+  .r-map li{padding:22px 0 24px;border-top:1px solid var(--hair)}
+  .r-map h3{margin:0;font:800 26px/1.3 var(--k-sans);letter-spacing:-.02em;color:var(--ink)}
+  .r-map h3 .c{font:500 24px/1 var(--k-mono);color:var(--meta);letter-spacing:0;margin-left:4px}
+  .r-tags{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:14px}
+  .r-tag{display:inline-block;padding:4px 0;background:none;color:#2c313a;font:600 24px/1.25 var(--k-sans);letter-spacing:-.02em;white-space:nowrap}
+  .r-tag.on{padding:5px 12px 6px;border-radius:6px;background:var(--lapis-ink);color:#fff;font-weight:700}
+  .r-src{margin:24px 0 0;font:500 24px/1.4 var(--k-sans);color:var(--meta)}
+
+  /* 03~06 핵심 모델 — 회색 상자 대신 1px 헤어라인 에디토리얼 데이터 바 + 좌측 주수치 위계 */
+  .r-models{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;margin-top:26px}
+  .r-m+.r-m{padding-top:44px;border-top:1px solid var(--hair)}
+  .r-m-top{display:flex;align-items:baseline;gap:18px}
+  .r-m-top h3{margin:0;font:800 46px/1.15 var(--k-sans);letter-spacing:-.035em;color:var(--ink);white-space:nowrap}
+  .r-m-top .dev{font:500 25px/1.2 var(--k-mono);color:var(--meta);white-space:nowrap}
+  .r-m-top .dev.ko{font:600 25px/1.2 var(--k-sans);letter-spacing:-.01em}
+  .r-badge{margin-left:auto;align-self:center;padding:5px 12px 6px;border-radius:6px;background:#ebf1fc;color:var(--lapis-ink);font:700 24px/1.2 var(--k-sans);letter-spacing:-.01em;white-space:nowrap}
+  .r-strip{display:grid;grid-template-columns:1.05fr 1fr;margin-top:22px;padding:22px 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair);background:none}
+  .r-strip>div{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .r-strip>div+div{padding-left:30px;border-left:1px solid var(--hair)}
+  .r-strip b{font:800 34px/1.15 var(--k-sans);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--ink)}
+  .r-strip>div:first-child b{font-size:44px;color:var(--lapis-ink)}
+  .r-strip span{font:600 24px/1.3 var(--k-sans);letter-spacing:-.01em;color:#4f535a}
+  /* 글자 →는 원문 그대로 두고(복사·낭독용), 서체의 꺾쇠 모양 대신 같은 자리에 화살표를 그린다 */
+  .r-strip b .r-arw{display:inline-block;width:1.1em;margin:0 .06em;font:inherit;color:transparent;text-align:center;vertical-align:-.06em;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 42 24' fill='none' stroke='%230a0a0a' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12H38M28 3L38 12L28 21'/%3E%3C/svg%3E") center/100% auto no-repeat}
+  .r-strip.dia{grid-template-columns:auto 1fr;align-items:center}
+  .r-strip.dia svg{display:block;width:276px;height:84px}
+  .r-strip.dia>div+div{padding-left:32px}
+  .r-strip.dia>div+div b{font-size:38px;color:var(--ink)}
+  .r-sum{margin:24px 0 0;font:700 30px/1.38 var(--k-sans);letter-spacing:-.025em;color:var(--ink)}
+  .r-use{display:flex;align-items:baseline;gap:16px;margin:14px 0 0}
+  .r-use b{flex:none;font:800 24px/1.42 var(--k-sans);color:var(--lapis-ink)}
+  .r-use span{font:500 26px/1.42 var(--k-sans);letter-spacing:-.015em;color:var(--ink-2)}
+
+  /* 07 주간 체크 — 장식선 최소화한 에디토리얼 브리핑 */
+  .r-sec{margin:0;font:800 26px/1.3 var(--k-sans);letter-spacing:-.02em;color:var(--lapis-ink)}
+  .r-now{margin-top:34px}
+  .r-now .r-sec{margin-bottom:14px}
+  .r-it{padding:18px 0 20px;border-top:1px solid var(--hair)}
+  .r-it:first-of-type{border-top:2px solid var(--lapis)}
+  .r-it-top{display:flex;align-items:center;gap:16px}
+  .r-it-top h3{margin:0;font:800 32px/1.25 var(--k-sans);letter-spacing:-.03em;color:var(--ink)}
+  .r-it-top .r-badge{margin-left:auto}
+  .r-it p{margin:8px 0 0;font:500 26px/1.42 var(--k-sans);letter-spacing:-.015em;color:#2d323b}
+  .r-next{margin-top:26px;padding:24px 28px 26px;border-radius:10px;background:#f4f7fc}
+  .r-next .r-sec{margin-bottom:14px}
+  .r-nx+.r-nx{margin-top:18px;padding-top:18px;border-top:1px solid #dce4f2}
+  .r-nx .r-it-top .r-badge{background:#fff}
+  .r-nx p{margin:8px 0 0;font:500 26px/1.42 var(--k-sans);letter-spacing:-.015em;color:#2d323b}
+  .r-note{margin:24px 0 0;font:500 24px/1.4 var(--k-sans);color:var(--meta)}
+
+  /* 08 끝 */
+  .r-end{top:186px;bottom:214px;justify-content:center}
+  .r-end .k-label{font:700 28px/1.3 var(--k-sans);letter-spacing:-.01em;color:rgba(255,255,255,.88)}
+  .r-end-title{margin:24px 0 0;font:800 96px/1.1 var(--k-sans);letter-spacing:-.05em;color:#fff}
+  .r-end-sub{margin:30px 0 0;font:600 34px/1.45 var(--k-sans);letter-spacing:-.02em;color:rgba(255,255,255,.86)}
+  .r-cta{display:inline-flex;align-self:flex-start;align-items:center;gap:22px;margin-top:52px;padding:24px 32px;border-radius:14px;background:#fff;color:var(--ink)}
+  .r-cta-txt{display:flex;flex-direction:column;gap:4px}
+  .r-cta-sub{font:700 24px/1.2 var(--k-sans);letter-spacing:-.01em;color:var(--lapis-ink)}
+  .r-cta-main{font:800 34px/1.2 var(--k-sans);letter-spacing:-.025em;color:var(--ink)}
+  .r-cta svg{flex:none;width:30px;height:30px}
+  .r-act{margin:40px 0 0;font:700 30px/1.4 var(--k-sans);letter-spacing:-.02em;color:#fff}
+  .r-share{margin:12px 0 0;font:500 28px/1.4 var(--k-sans);letter-spacing:-.015em;color:rgba(255,255,255,.86)}
+</style>
+</head>
+<body data-acc="brief">
+
+<!-- 01 표지 -->
+<section class="k-slide k-field k-corners" data-fmt="feed34" data-name="표지">
+  <div class="k-head"><b>synkbrief 뉴스</b><span class="k-count">2026.12 W1</span></div>
+  <div class="k-in r-cover">
+    <div class="r-cover-top">
+      <p class="k-label">WEEKLY AI RADAR</p>
+      <div class="r-nums">
+        <span class="n n24">24</span>
+        <svg class="arr" viewBox="0 0 132 36" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18H128M112 3L128 18L112 33"/></svg>
+        <span class="n n8">8</span>
+        <span class="cap">지난주 공개 24종</span>
+        <span class="cap" aria-hidden="true"></span>
+        <span class="cap on">실무 핵심 8종</span>
+      </div>
+    </div>
+    <div class="r-cover-bot">
+      <h1 class="r-cover-title"><span class="ln">지난주 새 AI 모델 24개,</span><span class="ln"><span class="r-hl">핵심 8개만</span> 추렸습니다</span></h1>
+      <p class="r-cover-sub"><span class="ln">대화, 이미지, 편집, 영상, 음성까지</span><span class="ln">실무에 바로 쓰이는 모델과 이번 주 일정 정리</span></p>
+    </div>
+  </div>
+  <div class="k-foot"><span class="k-logo-tag"><img class="k-logo" src="../../디자인/SNS키트/assets/logo-shift.webp" alt="synk SHIFT"></span><span class="k-handle">@synkbrief</span></div>
+</section>
+
+<!-- 02 전체 지도 -->
+<section class="k-slide k-paper" data-fmt="feed34" data-name="전체지도">
+  <div class="k-head"><b>synkbrief 뉴스</b><span class="k-count">02 / 08</span></div>
+  <div class="k-in">
+    <p class="k-label"><span class="num">01</span>전체 지도</p>
+    <h2 class="r-title">지난주 공개된 AI 24종 한눈에 보기</h2>
+    <p class="r-lede">파란 표시는 다음 장에서 자세히 다루는 핵심 8종입니다.</p>
+    <ul class="r-map">
+      <li><h3>대화 / 언어 / 코딩 <span class="c">(6)</span></h3>
+        <div class="r-tags"><span class="r-tag on">Gemini 4 Live</span><span class="r-tag on">MiniMax M4</span><span class="r-tag">Qwen4-35B-A3B</span><span class="r-tag">Step 5</span><span class="r-tag">Amazon Ergo</span><span class="r-tag">OLMicro</span></div></li>
+      <li><h3>이미지 / 디자인 / 편집 <span class="c">(6)</span></h3>
+        <div class="r-tags"><span class="r-tag on">FLUX 3.1</span><span class="r-tag on">Unlimited SVG</span><span class="r-tag on">BEN3</span><span class="r-tag on">RefocusCraft</span><span class="r-tag">AnyStitch</span><span class="r-tag">Molmo 3</span></div></li>
+      <li><h3>영상 / 3D <span class="c">(3)</span></h3>
+        <div class="r-tags"><span class="r-tag on">SANA-Video 2.5</span><span class="r-tag">HY3D 3.6</span><span class="r-tag">Mesh to Remember</span></div></li>
+      <li><h3>음성 / 오디오 <span class="c">(4)</span></h3>
+        <div class="r-tags"><span class="r-tag on">Higgs TTS 3.1</span><span class="r-tag">SeedAudio 1.5</span><span class="r-tag">VelvetVoice</span><span class="r-tag">MAI-Transcribe 2.5</span></div></li>
+      <li><h3>연구 / 로봇 / 수학 <span class="c">(5)</span></h3>
+        <div class="r-tags"><span class="r-tag">Post-quantum cryptography</span><span class="r-tag">Exotic Four-Spheres</span><span class="r-tag">VisionPsy2</span><span class="r-tag">LightNav 0.5</span><span class="r-tag">Holosoma Tracker</span></div></li>
+    </ul>
+    <p class="r-src">공식 발표 및 연구 공개 기준 (2026.12.08 확인)</p>
+  </div>
+  <div class="k-foot"><span class="k-handle">@synkbrief</span><span>synk SHIFT</span></div>
+</section>
+
+<!-- 03 대화 / 업무 -->
+<section class="k-slide k-paper" data-fmt="feed34" data-name="대화업무">
+  <div class="k-head"><b>synkbrief 뉴스</b><span class="k-count">03 / 08</span></div>
+  <div class="k-in">
+    <p class="k-label"><span class="num">02</span>대화 / 업무</p>
+    <h2 class="r-title">더 빨라진 실시간 대화와 초대형 모델</h2>
+    <div class="r-models">
+      <article class="r-m">
+        <div class="r-m-top"><h3>Gemini 4 Live</h3><span class="dev">Google</span><span class="r-badge">무료 체험 가능</span></div>
+        <div class="r-strip"><div><b>0.4초 미만</b><span>첫 음성 응답</span></div><div><b>70+ 언어</b><span>실시간 번역</span></div></div>
+        <p class="r-sum">카메라 화면을 보며 실시간으로 대화하고 통역하는 최신 업데이트입니다.</p>
+        <p class="r-use"><b>활용</b><span>해외 회의 실시간 통역, 화면을 비추며 바로 질문하는 업무 보조</span></p>
+      </article>
+      <article class="r-m">
+        <div class="r-m-top"><h3>MiniMax M4</h3><span class="dev">MiniMax</span><span class="r-badge">API / 유료</span></div>
+        <div class="r-strip"><div><b>100만</b><span>토큰 컨텍스트</span></div><div><b>2.74조</b><span>전체 파라미터</span></div></div>
+        <p class="r-sum">글, 이미지, 코딩을 한 번에 처리하는 차세대 멀티모달 플래그십입니다.</p>
+        <p class="r-use"><b>활용</b><span>긴 기획서와 코드베이스를 통째로 넣고 분석하는 에이전트 작업</span></p>
+      </article>
+    </div>
+  </div>
+  <div class="k-foot"><span class="k-handle">@synkbrief</span><span>synk SHIFT</span></div>
+</section>
+
+<!-- 04 이미지 / 디자인 -->
+<section class="k-slide k-paper" data-fmt="feed34" data-name="이미지디자인">
+  <div class="k-head"><b>synkbrief 뉴스</b><span class="k-count">04 / 08</span></div>
+  <div class="k-in">
+    <p class="k-label"><span class="num">03</span>이미지 / 디자인</p>
+    <h2 class="r-title"><span class="ln">3초 이미지 생성과</span><span class="ln">편집 가능한 벡터 변환</span></h2>
+    <div class="r-models">
+      <article class="r-m">
+        <div class="r-m-top"><h3>FLUX 3.1</h3><span class="dev">Black Forest Labs</span><span class="r-badge">유료 / 무료 데모</span></div>
+        <div class="r-strip"><div><b>약 3초</b><span>고화질 1장</span></div><div><b>최대 10장</b><span>레퍼런스 조합</span></div></div>
+        <p class="r-sum">이미지 속 글자를 정밀하게 수정하고 여러 참고 이미지를 한 컷에 맞춥니다.</p>
+        <p class="r-use"><b>활용</b><span>상세페이지 배너 수정, 브랜드 톤을 유지한 다량 시안 제작</span></p>
+      </article>
+      <article class="r-m">
+        <div class="r-m-top"><h3>Unlimited SVG</h3><span class="dev">Baidu</span><span class="r-badge">오픈소스 MIT</span></div>
+        <div class="r-strip dia">
+          <div>
+            <svg viewBox="0 0 270 82" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <!-- 픽셀 블록: 계단처럼 끊긴 곡선 -->
+              <g fill="#94a3b8" stroke="none">
+                <rect x="4" y="54" width="16" height="16" rx="2"/><rect x="22" y="38" width="16" height="16" rx="2"/>
+                <rect x="40" y="22" width="16" height="16" rx="2"/><rect x="58" y="22" width="16" height="16" rx="2"/>
+                <rect x="76" y="38" width="16" height="16" rx="2"/><rect x="94" y="54" width="16" height="16" rx="2"/>
+              </g>
+              <path d="M124 46H150M141 37L150 46L141 55" stroke="#94a3b8"/>
+              <!-- 벡터: 매끈한 베지어 곡선과 핸들 -->
+              <path d="M168 66C176 18 250 18 258 66" stroke="#24448c"/>
+              <path d="M168 66L176 18M258 66L250 18" stroke="#94a3b8" stroke-width="1.5"/>
+              <circle cx="176" cy="18" r="4.5" fill="#fff" stroke="#24448c"/><circle cx="250" cy="18" r="4.5" fill="#fff" stroke="#24448c"/>
+              <rect x="162.5" y="60.5" width="11" height="11" rx="1.5" fill="#24448c" stroke="none"/><rect x="252.5" y="60.5" width="11" height="11" rx="1.5" fill="#24448c" stroke="none"/>
+            </svg>
+          </div>
+          <div><b>PNG <span class="r-arw">→</span> SVG</b><span>고해상도 벡터 변환</span></div>
+        </div>
+        <p class="r-sum">복잡한 비트맵 이미지를 깨지지 않고 수정 가능한 SVG 벡터로 바꿉니다.</p>
+        <p class="r-use"><b>활용</b><span>로고, 아이콘, 일러스트를 디자이너가 바로 수정하는 작업</span></p>
+      </article>
+    </div>
+  </div>
+  <div class="k-foot"><span class="k-handle">@synkbrief</span><span>synk SHIFT</span></div>
+</section>
+
+<!-- 05 편집 / 보정 -->
+<section class="k-slide k-paper" data-fmt="feed34" data-name="편집보정">
+  <div class="k-head"><b>synkbrief 뉴스</b><span class="k-count">05 / 08</span></div>
+  <div class="k-in">
+    <p class="k-label"><span class="num">04</span>편집 / 보정</p>
+    <h2 class="r-title">초경량 배경 분리와 촬영 후 초점 재조정</h2>
+    <div class="r-models">
+      <article class="r-m">
+        <div class="r-m-top"><h3>BEN3</h3><span class="dev">Prama LLC</span><span class="r-badge">오픈소스 MIT</span></div>
+        <div class="r-strip"><div><b>500MB</b><span>구동 메모리</span></div><div><b>사진 + 영상</b><span>배경 분리</span></div></div>
+        <p class="r-sum">머리카락과 가는 윤곽까지 깔끔하게 따내는 초경량 배경 분리 모델입니다.</p>
+        <p class="r-use"><b>활용</b><span>쇼핑몰 상품 누끼 자동화, 숏폼 인물 배경 교체 작업</span></p>
+      </article>
+      <article class="r-m">
+        <div class="r-m-top"><h3>RefocusCraft</h3><span class="dev ko">공동 연구팀</span><span class="r-badge">연구 공개</span></div>
+        <div class="r-strip dia">
+          <div>
+            <svg viewBox="0 0 276 84" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <!-- 왼쪽 컷: 앞 피사체(산/원) 선명 + 뒤 피사체 점선 흐림 -->
+              <rect x="4" y="6" width="104" height="72" rx="6" stroke="#24448c"/>
+              <path d="M52 60L72 34L94 60" stroke="#94a3b8" stroke-dasharray="3 4"/>
+              <circle cx="80" cy="24" r="7" stroke="#94a3b8" stroke-dasharray="3 4"/>
+              <circle cx="34" cy="48" r="14" fill="#ebf1fc" stroke="#24448c"/>
+              <path d="M16 36V30H22M46 30H52V36M16 60V66H22M46 66H52V60" stroke="#24448c" stroke-width="2"/>
+              <!-- 중앙 초점 전환 화살표 -->
+              <path d="M120 42H156M128 34L120 42L128 50M148 34L156 42L148 50" stroke="#24448c"/>
+              <!-- 오른쪽 컷: 앞 피사체 점선 흐림 + 뒤 피사체 선명 초점 -->
+              <rect x="168" y="6" width="104" height="72" rx="6" stroke="#24448c"/>
+              <circle cx="198" cy="48" r="14" stroke="#94a3b8" stroke-dasharray="3 4"/>
+              <path d="M216 60L236 34L258 60Z" fill="#ebf1fc" stroke="#24448c"/>
+              <circle cx="244" cy="24" r="7" fill="#ebf1fc" stroke="#24448c"/>
+              <path d="M214 24V18H220M256 18H262V24M214 58V64H220M256 64H262V58" stroke="#24448c" stroke-width="2"/>
+            </svg>
+          </div>
+          <div><b>전경 ↔ 배경</b><span>촬영 후 초점 이동</span></div>
+        </div>
+        <p class="r-sum">이미 촬영이 끝난 영상의 초점 위치와 아웃포커싱을 다시 맞춥니다.</p>
+        <p class="r-use"><b>활용</b><span>초점이 살짝 나간 촬영본 복구, 인물과 제품 사이 시선 전환</span></p>
+      </article>
+    </div>
+  </div>
+  <div class="k-foot"><span class="k-handle">@synkbrief</span><span>synk SHIFT</span></div>
+</section>
+
+<!-- 06 영상 / 음성 -->
+<section class="k-slide k-paper" data-fmt="feed34" data-name="영상음성">
+  <div class="k-head"><b>synkbrief 뉴스</b><span class="k-count">06 / 08</span></div>
+  <div class="k-in">
+    <p class="k-label"><span class="num">05</span>영상 / 음성</p>
+    <h2 class="r-title"><span class="ln">소리까지 한 번에 만드는</span><span class="ln">영상과 다국어 음성</span></h2>
+    <div class="r-models">
+      <article class="r-m">
+        <div class="r-m-top"><h3>SANA-Video 2.5</h3><span class="dev">NVIDIA Research</span><span class="r-badge">비상업 공개</span></div>
+        <div class="r-strip"><div><b>5~15초</b><span>768p 24fps</span></div><div><b>영상 + 음향</b><span>동시 생성</span></div></div>
+        <p class="r-sum">영상과 함께 대사, 효과음, 배경음악까지 한 번에 맞춰 생성합니다.</p>
+        <p class="r-use"><b>활용</b><span>콘티 테스트 영상 제작, 사운드 시안이 필요한 기획 단계</span></p>
+      </article>
+      <article class="r-m">
+        <div class="r-m-top"><h3>Higgs TTS 3.1</h3><span class="dev">Boson AI</span><span class="r-badge">크리에이터 무료</span></div>
+        <div class="r-strip"><div><b>190+</b><span>지원 언어</span></div><div><b>감정 태그</b><span>억양 직접 제어</span></div></div>
+        <p class="r-sum">텍스트 안 태그로 감정과 억양, 효과음까지 세밀하게 조절하는 음성 AI입니다.</p>
+        <p class="r-use"><b>활용</b><span>유튜브 내레이션, 다국어 더빙 (출처 표기 시 수익 콘텐츠 무료)</span></p>
+      </article>
+    </div>
+  </div>
+  <div class="k-foot"><span class="k-handle">@synkbrief</span><span>synk SHIFT</span></div>
+</section>
+
+<!-- 07 이번 주와 다음 주 -->
+<section class="k-slide k-paper" data-fmt="feed34" data-name="주간체크">
+  <div class="k-head"><b>synkbrief 뉴스</b><span class="k-count">07 / 08</span></div>
+  <div class="k-in">
+    <p class="k-label"><span class="num">06</span>이번 주 / 다음 주</p>
+    <h2 class="r-title">지금 주목할 일정과 다음 관전 포인트</h2>
+    <div class="r-now">
+      <h3 class="r-sec">이번 주 주목 (12월 8일 ~ 14일)</h3>
+      <div class="r-it">
+        <div class="r-it-top"><h3>NeurIPS 2026 개막</h3><span class="r-badge">확정 일정</span></div>
+        <p>세계 최대 AI 학회가 시드니(12/6~12), 애틀랜타와 파리(12/9~13)에서 열립니다. 빅테크와 연구팀의 신기술 논문과 오픈소스 코드 공개가 이어집니다.</p>
+      </div>
+      <div class="r-it">
+        <div class="r-it-top"><h3>이번 주 바로 써 볼 오픈소스와 프리뷰</h3><span class="r-badge">공개 완료</span></div>
+        <p>알리바바 Qwen4-35B-A3B(Apache 2.0, 개인 PC 100만 토큰)와 마이크로소프트 MAI-Transcribe 2.5(65개 언어 받아쓰기 프리뷰)가 공개됐습니다.</p>
+      </div>
+    </div>
+    <div class="r-next">
+      <h3 class="r-sec">다음 주 이후 관전 포인트 (예고 / 추적)</h3>
+      <div class="r-nx">
+        <div class="r-it-top"><h3>Gemini 4 Live 번역 기능 순차 확대</h3><span class="r-badge">순차 적용</span></div>
+        <p>모바일 앱과 구글 검색, 번역으로 실시간 음성 대화가 확대되는 시점을 주목합니다.</p>
+      </div>
+      <div class="r-nx">
+        <div class="r-it-top"><h3>OpenAI와 Anthropic 공동 암호 보안 후속</h3><span class="r-badge">업계 이슈</span></div>
+        <p>차세대 모델이 암호 취약점을 찾은 뒤 양사가 2027년 상반기 전환을 예고했습니다. 미공개 모델 보안 검증 기조 변화를 추적합니다.</p>
+      </div>
+    </div>
+    <p class="r-note">확정된 일정과 예고 단계 이슈는 라벨로 구분해 전달합니다.</p>
+  </div>
+  <div class="k-foot"><span class="k-handle">@synkbrief</span><span>synk SHIFT</span></div>
+</section>
+
+<!-- 08 끝 -->
+<section class="k-slide k-field k-corners" data-fmt="feed34" data-name="끝">
+  <div class="k-head"><b>synkbrief 뉴스</b><span class="k-count">08 / 08</span></div>
+  <div class="k-in r-end">
+    <p class="k-label">매주 월요일 오전 8시</p>
+    <h2 class="r-end-title"><span class="ln">24개 전체 목록과</span><span class="ln r-hl">공식 링크 한 번에</span></h2>
+    <p class="r-end-sub"><span class="ln">소개하지 못한 나머지 16개 모델의 요약과</span><span class="ln">무료 여부, 공식 페이지 링크를 정리해 두었습니다.</span></p>
+    <div class="r-cta"><div class="r-cta-txt"><span class="r-cta-sub">프로필 링크 바로가기</span><span class="r-cta-main">네이버 블로그 synkshift</span></div><svg viewBox="0 0 30 30" fill="none" stroke="#3d6bc9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15H26M17 6L26 15L17 24"/></svg></div>
+    <p class="r-act">저장해 두고 매주 월요일 아침 1분 만에 흐름을 챙기세요.</p>
+    <p class="r-share">AI 소식을 놓치기 쉬운 동료에게 보내 두면 좋습니다.</p>
+  </div>
+  <div class="k-foot"><span class="k-logo-tag"><img class="k-logo" src="../../디자인/SNS키트/assets/logo-shift.webp" alt="synk SHIFT"></span><span class="k-handle">@synkbrief</span></div>
+</section>
+
+</body>
+</html>
+
+<!-- synk-radar-sha256:afacc87d74215964bc29d6f9258485f48f6e1cc5e6b0653b5390fd4b81899cb2 -->

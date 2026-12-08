@@ -197,7 +197,11 @@ class VideoChecks(unittest.TestCase):
         frames = np.full((90, 64, 96), 110, np.uint8)
         path = self.video(frames, 30)
         args = [path, "--종류", "말", "--밖", self.folder]
-        def face(moving):
+        import hashlib
+        def write_meta(video_path):
+            h = hashlib.sha256(Path(video_path).read_bytes()).hexdigest()
+            (self.folder / "입.npz.meta.json").write_text(json.dumps({"영상sha256": h}), encoding="utf-8")
+        def face(moving, video_path=None):
             rows = np.zeros((90, 12), np.float32)
             rows[:, 0] = np.arange(90)
             rows[:, 2:6] = [320, 160, 200, 200]
@@ -205,6 +209,7 @@ class VideoChecks(unittest.TestCase):
             if moving:
                 rows[:30, 6] += .04 * np.sin(np.arange(30) * .75)
             np.savez(self.folder / "입.npz", rows=rows, n=90)
+            write_meta(video_path or path)
         def run_lips(args, expected=None):
             proc = subprocess.run([sys.executable, "-I", "-X", "utf8", str(TOOLS / "입모양검사.py"),
                                    *map(str, args), "--json"], capture_output=True, encoding="utf-8")
@@ -221,18 +226,19 @@ class VideoChecks(unittest.TestCase):
         voiced = .2 * np.sin(np.arange(48000) * .15)
         for kind in ["노래", "말"]:
             path = self.video(frames, 30, voiced)
-            face(True)
+            face(True, path)
             out = run_lips([path, "--종류", kind, "--목소리", self.folder / "voice.wav", "--밖", self.folder])
             self.assertNotIn("무음입", out["컷"][0])
 
         # 같은 컷의 앞쪽에만 목소리가 있고, 실제 오디오 트랙이 끝난 뒤에만 입이 움직인다.
         path = self.video(frames, 30, voiced[:24000])
-        face(False)
+        face(False, path)
         z = np.load(self.folder / "입.npz")
         rows = z["rows"]
         z.close()
         rows[60:, 6] += .04 * np.sin(np.arange(30) * .75)
         np.savez(self.folder / "입.npz", rows=rows, n=90)
+        write_meta(path)
         out = run_lips([path, "--종류", "말", "--밖", self.folder])
         self.assertGreaterEqual(out["컷"][0]["무음입"][0][0], 1.5)
 

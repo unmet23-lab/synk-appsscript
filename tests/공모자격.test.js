@@ -150,8 +150,9 @@ test('읽기와 묻기를 번갈아 하고, 처음 보는 공고를 옛 판정 �
     return { selectedModel: 'gemini-4-carbon-high', text: JSON.stringify({ cases: ids.map(id => ({ id, quote: '응모자격: 전국 누구나', 누구나: true, 지역: [], 학생만: false, 직장인만: false, 단체만: false, 최소나이: -1, 최대나이: -1, 현장지역: [] })) }) };
   };
   const 후보 = [{ 제목: 옛, 주소: 'https://ex.kr/old' }, ...['a', 'b', 'c'].map(x => ({ 제목: `새 공모 ${x}`, 주소: `https://ex.kr/${x}` }))];
-  const r = await 자격.자격확인(dir, 후보, { fetchPage, carbon, budgetMs: 600000 });
-  assert.deepStrictEqual(차례, ['읽기 a', '읽기 b', '읽기 c', '묻기 2', '읽기 old', '묻기 2']);
+  // 한 건씩 읽고 두 건씩 묻는 옛 차례(batchSize 2 · concurrency 1)는 그대로 고를 수 있다.
+  const r = await 자격.자격확인(dir, 후보, { fetchPage, carbon, budgetMs: 600000, batchSize: 2, concurrency: 1 });
+  assert.deepStrictEqual(차례, ['읽기 a', '읽기 b', '묻기 2', '읽기 c', '읽기 old', '묻기 2'], '두 건이 차면 다음 공고를 읽기 전에 묻는다');
   assert.deepStrictEqual([r.due, r.checked, r.asked], [4, 4, 2]);
 });
 
@@ -268,4 +269,407 @@ test('자격확인은 두 문구의 카본 답을 받아 SHOWVY는 됨, 솔데�
   assert.strictEqual(자격.판정찾기(판정, 'SHOWVY NEXT AI 숏드라마 공모전').status, '됨');
   assert.strictEqual(자격.판정찾기(판정, '솔데스크 영상 홍보 공모전').status, '안 됨');
   assert.ok(물은글.every(p => p.includes('무료가입') && p.includes('OO 수강생 누구나')), '지시문이 무료 가입 회원과 수강생을 가른다');
+});
+
+test('기본값은 두 건씩 함께 읽고 두 건씩 묶어, 묶음이 차자마자 다음 읽기 전에 묻는다(처음 보는 공고를 먼저, 12-08 GA2 · GA4)', async () => {
+  const dir = 폴더();
+  const 옛 = '운영 조건 없는 옛 공모';
+  fs.writeFileSync(path.join(dir, '자격판정.json'), JSON.stringify({ schema: 'synk-contest-eligibility-v1', items: {
+    [자격.열쇠(옛)]: { title: 옛, status: '됨', reason: '누구나', by: '카본', checkedAt: new Date().toISOString() },
+  } }));
+  const 차례 = [];
+  let 동시 = 0, 최대동시 = 0;
+  const fetchPage = async (u) => {
+    차례.push('읽기 ' + u.split('/').pop());
+    동시++; 최대동시 = Math.max(최대동시, 동시);
+    await new Promise(r => setTimeout(r, 5));
+    동시--;
+    return { 됨: true, 글: '<p>응모자격: 전국 누구나</p>' };
+  };
+  const carbon = async ({ prompt }) => {
+    const ids = [...prompt.matchAll(/"id":"([^"]+)"/g)].map(m => m[1]);
+    차례.push('묻기 ' + ids.length);
+    return { selectedModel: 'gemini-4-carbon-high', text: JSON.stringify({ cases: ids.map(id => ({ id, quote: '응모자격: 전국 누구나', 누구나: true, 지역: [], 학생만: false, 직장인만: false, 단체만: false, 최소나이: -1, 최대나이: -1, 현장지역: [] })) }) };
+  };
+  const 후보 = [{ 제목: 옛, 주소: 'https://ex.kr/old' }, ...['a', 'b', 'c', 'd', 'e'].map(x => ({ 제목: `새 공모 ${x}`, 주소: `https://ex.kr/${x}` }))];
+  const r = await 자격.자격확인(dir, 후보, { fetchPage, carbon, budgetMs: 600000 });
+  assert.deepStrictEqual(차례, ['읽기 a', '읽기 b', '묻기 2', '읽기 c', '읽기 d', '묻기 2', '읽기 e', '읽기 old', '묻기 2']);
+  assert.strictEqual(최대동시, 2, '두 건씩 함께 읽는다(batchSize를 넘지 않는다)');
+  assert.deepStrictEqual([r.due, r.checked, r.asked, r.stopped], [6, 6, 3, undefined]);
+});
+
+test('카본 한도 오류(Individual quota reached)가 두 번 잇따르면 바로 그치고(stopped: quota) 남은 공고는 건드리지 않는다', async () => {
+  const dir = 폴더();
+  const 지금 = new Date('2026-12-07T03:00:00Z');
+  let 물음 = 0;
+  const carbon = async () => { 물음++; throw Error('Individual quota reached. Try again later.'); };
+  const fetchPage = async () => ({ 됨: true, 글: '<p>응모자격: 전국 누구나</p>' });
+  const 후보 = Array.from({ length: 20 }, (_, i) => ({ 제목: `한도 시험 공모 ${i}`, 주소: `https://ex.kr/q${i}` }));
+  const r = await 자격.자격확인(dir, 후보, { fetchPage, carbon, budgetMs: 600000, 지금, batchSize: 2, concurrency: 1 });
+  assert.strictEqual(물음, 2, '두 번 막히면 더 묻지 않는다');
+  assert.strictEqual(r.stopped, 'quota');
+  assert.strictEqual(r.asked, 0);
+  const 판정 = 자격.판정읽기(dir);
+  const 적힌 = 후보.filter(c => 자격.판정찾기(판정, c.제목));
+  assert.deepStrictEqual(적힌.map(c => c.제목), 후보.slice(0, 4).map(c => c.제목), '물었던 두 묶음(네 건)만 적힌다');
+  for (const c of 적힌) {
+    const v = 자격.판정찾기(판정, c.제목);
+    assert.strictEqual(v.status, '확인 필요');
+    assert.match(v.reason, /카본 확인 실패: Individual quota reached/);
+    assert.strictEqual(v.retry, true);
+  }
+  assert.ok(r.checked < 후보.length, `남은 공고를 다 읽지 않는다(${r.checked})`);
+
+  // 로그인 오류도 같다. 한도 · 로그인이 아닌 오류는 그치지 않는다.
+  const dir2 = 폴더();
+  let 물음2 = 0;
+  const r2 = await 자격.자격확인(dir2, 후보, { fetchPage, carbon: async () => { 물음2++; throw Error('401 Unauthorized: please log in'); }, budgetMs: 600000, 지금 });
+  assert.deepStrictEqual([물음2, r2.stopped], [2, 'login']);
+  const dir3 = 폴더();
+  let 물음3 = 0;
+  const r3 = await 자격.자격확인(dir3, 후보, { fetchPage, carbon: async () => { 물음3++; throw Error('구독 통로 실패 — agy가 빈 답을 냈다'); }, budgetMs: 600000, 지금 });
+  assert.deepStrictEqual([물음3, r3.stopped], [10, undefined], '빈 답 같은 오류는 끝까지 묻는다(두 건씩 열 묶음)');
+
+  // 한도 오류 사이에 성공이 끼면 다시 센다
+  const dir4 = 폴더();
+  const 답들 = ['quota', 'ok', 'quota', 'ok', 'quota'];
+  let n4 = 0;
+  const r4 = await 자격.자격확인(dir4, 후보.slice(0, 10), { fetchPage, budgetMs: 600000, 지금, batchSize: 2, concurrency: 1, carbon: async ({ prompt }) => {
+    const 할 = 답들[n4++];
+    if (할 === 'quota') throw Error('429 RESOURCE_EXHAUSTED');
+    const ids = [...prompt.matchAll(/"id":"([^"]+)"/g)].map(m => m[1]);
+    return { selectedModel: 'gemini-4-carbon-high', text: JSON.stringify({ cases: ids.map(id => ({ id, quote: '응모자격: 전국 누구나', 누구나: true, 지역: [], 학생만: false, 직장인만: false, 단체만: false, 최소나이: -1, 최대나이: -1, 현장지역: [] })) }) };
+  } });
+  assert.deepStrictEqual([n4, r4.asked, r4.stopped], [5, 2, undefined]);
+
+  assert.strictEqual(자격.한도또는로그인오류('You have exhausted your usage limit'), 'quota');
+  assert.strictEqual(자격.한도또는로그인오류('카본 한도에 닿았다'), 'quota');
+  assert.strictEqual(자격.한도또는로그인오류(Error('Not logged in. Run login first.')), 'login');
+  assert.strictEqual(자격.한도또는로그인오류('Authentication failed'), 'login');
+  assert.strictEqual(자격.한도또는로그인오류('agy가 빈 답을 냈다'), null);
+});
+
+const 됨답 = async ({ prompt }) => {
+  const ids = [...prompt.matchAll(/"id":"([^"]+)"/g)].map(m => m[1]);
+  return { selectedModel: 'gemini-4-carbon-high', text: JSON.stringify({ cases: ids.map(id => ({ id, quote: '응모자격: 전국 누구나', 누구나: true, 지역: [], 학생만: false, 직장인만: false, 단체만: false, 최소나이: -1, 최대나이: -1, 현장지역: [] })) }) };
+};
+
+test('카본 실패(retry) 공고의 확인 시각은 처음 실패 때 지금 - 7일 - 1초로 한 번 정하고, 회차를 거듭해도 과거로 밀거나 앞으로 당기지 않으며, 판정을 받으면 retry가 남지 않는다(12-08 GA1)', async () => {
+  const dir = 폴더();
+  const 제목 = '거듭 실패하는 공모';
+  const 후보 = [{ 제목, 주소: 'https://ex.kr/r' }];
+  const fetchPage = async () => ({ 됨: true, 글: '<p>응모자격: 전국 누구나</p>' });
+  const 실패 = async () => { throw Error('구독 통로 실패 — agy가 빈 답을 냈다'); };
+  const 시작 = Date.parse('2026-12-07T00:00:00Z');
+  const 처음시각 = new Date(시작 - 7 * 864e5 - 1000).toISOString();
+  let 물음 = 0;
+  const 세며실패 = async () => { 물음++; return 실패(); };
+  for (let 회 = 0; 회 < 4; 회++) {
+    const 지금 = new Date(시작 + 회 * 6 * 3600e3);
+    await 자격.자격확인(dir, 후보, { fetchPage, carbon: 세며실패, budgetMs: 600000, 지금 });
+    const v = 자격.판정찾기(자격.판정읽기(dir), 제목);
+    assert.strictEqual(v.retry, true);
+    assert.strictEqual(v.checkedAt, 처음시각, `${회}회차: 처음 실패 시각을 그대로 둔다`);
+  }
+  assert.strictEqual(물음, 4, '실패한 공고는 회차마다 다시 묻는다');
+  // 이번 회차에 묻지 않은 옛 retry 항목(후보 0건 · 다른 공고만 확인)은 시각을 앞으로 당기지 않는다
+  const 판정 = 자격.판정읽기(dir);
+  판정.items[자격.열쇠(제목)].checkedAt = '2026-11-20T00:00:00.000Z';
+  fs.writeFileSync(path.join(dir, '자격판정.json'), JSON.stringify(판정));
+  const 지금2 = new Date(시작 + 864e5);
+  await 자격.자격확인(dir, [], { fetchPage, carbon: 실패, budgetMs: 600000, 지금: 지금2 });
+  assert.strictEqual(자격.판정찾기(자격.판정읽기(dir), 제목).checkedAt, '2026-11-20T00:00:00.000Z', '후보 0건이면 옛 실패 시각 그대로');
+  await 자격.자격확인(dir, [{ 제목: '다른 공모 하나', 주소: 'https://ex.kr/o' }], { fetchPage, carbon: 실패, budgetMs: 600000, 지금: 지금2 });
+  const 뒤 = 자격.판정읽기(dir);
+  assert.strictEqual(자격.판정찾기(뒤, 제목).checkedAt, '2026-11-20T00:00:00.000Z', '다른 공고만 확인한 회차도 옛 실패 시각 그대로');
+  assert.strictEqual(자격.판정찾기(뒤, '다른 공모 하나').checkedAt, new Date(+지금2 - 7 * 864e5 - 1000).toISOString(), '새로 실패한 공고는 지금 - 7일 - 1초');
+  // 옛 retry 항목이 다시 실패해도 과거 시각을 앞으로 끌어올리지 않는다
+  await 자격.자격확인(dir, 후보, { fetchPage, carbon: 실패, budgetMs: 600000, 지금: 지금2 });
+  assert.strictEqual(자격.판정찾기(자격.판정읽기(dir), 제목).checkedAt, '2026-11-20T00:00:00.000Z');
+  // 성공하면 새 객체로 적어 retry가 남지 않는다
+  await 자격.자격확인(dir, 후보, { fetchPage, carbon: 됨답, budgetMs: 600000, 지금: 지금2 });
+  const v = 자격.판정찾기(자격.판정읽기(dir), 제목);
+  assert.strictEqual(v.status, '됨');
+  assert.strictEqual(v.retry, undefined);
+  assert.strictEqual(v.checkedAt, 지금2.toISOString());
+});
+
+test('앞서 정한 「안 됨」 · 「됨」은 카본 실패(retry)로 「확인 필요」가 되지 않고 확인 시각도 그대로다(12-08 GA1)', async () => {
+  const dir = 폴더();
+  const 옛때 = '2026-11-20T00:00:00.000Z';
+  fs.writeFileSync(path.join(dir, '자격판정.json'), JSON.stringify({ schema: 'synk-contest-eligibility-v1', items: {
+    [자격.열쇠('정해진 안 됨 공모')]: { title: '정해진 안 됨 공모', status: '안 됨', reason: '제천시 거주자만', by: '카본', checkedAt: 옛때 },
+    [자격.열쇠('정해진 됨 공모')]: { title: '정해진 됨 공모', status: '됨', reason: '누구나', by: '카본', checkedAt: 옛때 },
+  } }));
+  const fetchPage = async () => ({ 됨: true, 글: '<p>응모자격: 전국 누구나</p>' });
+  await 자격.자격확인(dir, [{ 제목: '정해진 안 됨 공모', 주소: 'https://ex.kr/n' }, { 제목: '정해진 됨 공모', 주소: 'https://ex.kr/y' }], {
+    fetchPage, carbon: async () => { throw Error('agy가 빈 답을 냈다'); }, budgetMs: 600000, 지금: new Date('2026-12-08T00:00:00Z'),
+  });
+  const 판정 = 자격.판정읽기(dir);
+  const 안됨 = 자격.판정찾기(판정, '정해진 안 됨 공모'), 됨 = 자격.판정찾기(판정, '정해진 됨 공모');
+  assert.deepStrictEqual([안됨.status, 안됨.checkedAt, 안됨.retry], ['안 됨', 옛때, undefined]);
+  assert.deepStrictEqual([됨.status, 됨.checkedAt, 됨.retry], ['됨', 옛때, undefined]);
+  assert.match(안됨.retryReason, /카본 확인 실패/);
+});
+
+test('묶음이 차면 남은 시간이 촉박해도 다음 읽기보다 먼저 묻는다(110초 남음, 12-08 GA2)', async () => {
+  // 시계를 시험이 쥔다. 첫 바퀴(a · b) 읽기는 10초, 다음 바퀴(c · d)는 40초 걸린다. 옛 차례는 찬 묶음(a · b)을 두고 c · d를 먼저 읽어
+  // 남은 시간이 60초(묻기 시한 20초 < 30초)로 떨어져 한 묶음도 묻지 못했다.
+  const 진짜 = Date.now;
+  let 시계 = 1_000_000_000_000;
+  Date.now = () => 시계;
+  try {
+    const dir = 폴더();
+    const 차례 = [];
+    const 걸림 = { a: 5000, b: 5000 };
+    const fetchPage = async (u) => { const x = u.split('/').pop(); 차례.push('읽기 ' + x); 시계 += 걸림[x] ?? 20000; return { 됨: true, 글: '<p>응모자격: 전국 누구나</p>' }; };
+    const carbon = async (o) => { 차례.push('묻기'); 시계 += 1000; return 됨답(o); };
+    const 후보 = ['a', 'b', 'c', 'd', 'e', 'f'].map(x => ({ 제목: `촉박 공모 ${x}`, 주소: `https://ex.kr/${x}` }));
+    const r = await 자격.자격확인(dir, 후보, { fetchPage, carbon, budgetMs: 110000, concurrency: 2 });
+    assert.deepStrictEqual(차례.slice(0, 3), ['읽기 a', '읽기 b', '묻기'], '찬 묶음을 다음 읽기 전에 묻는다');
+    assert.strictEqual(r.asked, 1, '준비된 첫 묶음은 묻고, 시간이 모자란 뒤 묶음은 묻지 않는다');
+    const 판정 = 자격.판정읽기(dir);
+    assert.strictEqual(자격.판정찾기(판정, '촉박 공모 a').status, '됨');
+    assert.strictEqual(자격.판정찾기(판정, '촉박 공모 b').status, '됨');
+  } finally { Date.now = 진짜; }
+});
+
+test('글 합이 글한도를 넘으면 두 건이 안 되어도 따로 묻는다(기본 7,000자, 12-08 실측 빈 답)', async () => {
+  const 길이들 = [];
+  const fetchPage = async () => ({ 됨: true, 글: '<p>응모자격: 전국 누구나 ' + '가'.repeat(600) + '</p>' });
+  const carbon = async (o) => { 길이들.push([...o.prompt.matchAll(/"id":"([^"]+)"/g)].length); return 됨답(o); };
+  const 후보 = ['a', 'b', 'c'].map(x => ({ 제목: `긴 공모 ${x}`, 주소: `https://ex.kr/${x}` }));
+  await 자격.자격확인(폴더(), 후보, { fetchPage, carbon, budgetMs: 600000, 글한도: 500 });
+  assert.deepStrictEqual(길이들, [1, 1, 1], '글한도를 넘는 둘은 한 건씩');
+  길이들.length = 0;
+  await 자격.자격확인(폴더(), 후보, { fetchPage, carbon, budgetMs: 600000 });
+  assert.deepStrictEqual(길이들, [2, 1], '기본 글한도(7,000자) 안이면 두 건씩');
+});
+
+test('한도 · 로그인 오류는 제미나이구독호출의 넘길까닭과 같은 말을 알아듣고, 두 번 잇따르면 그친다(12-08 GA5)', async () => {
+  for (const m of ['Too many requests', 'Rate-limit exceeded', '429', 'RESOURCE_EXHAUSTED', 'quota exhausted', '사용량 한도에 닿음']) assert.strictEqual(자격.한도또는로그인오류(m), 'quota', m);
+  for (const m of ['not signed in', 'UNAUTHENTICATED', '401', 'Unauthorized', 'authentication failed']) assert.strictEqual(자격.한도또는로그인오류(m), 'login', m);
+  assert.strictEqual(자격.한도또는로그인오류('port 4290 busy'), null, '숫자 일부는 429가 아니다');
+  const fetchPage = async () => ({ 됨: true, 글: '<p>응모자격: 전국 누구나</p>' });
+  const 후보 = Array.from({ length: 12 }, (_, i) => ({ 제목: `분류 시험 공모 ${i}`, 주소: `https://ex.kr/k${i}` }));
+  for (const [말, 기대] of [['Too many requests', 'quota'], ['Error: not signed in', 'login']]) {
+    let n = 0;
+    const r = await 자격.자격확인(폴더(), 후보, { fetchPage, budgetMs: 600000, carbon: async () => { n++; throw Error(말); } });
+    assert.deepStrictEqual([n, r.stopped, r.asked], [2, 기대, 0], 말);
+  }
+});
+
+test('읽기 조각은 batchSize를 넘지 않아, 먼저 준비된 두 건 묶음이 늦은 읽기를 기다리지 않고 바로 묻힌다(110초 남음, 12-08 GA4)', async () => {
+  // 시계를 시험이 쥔다. 함께 읽는 공고는 같은 때 시작해 가장 늦은 것이 끝날 때 끝난다. 1 · 2번은 2초, 3 · 4번은 44초.
+  // 옛 기본(네 건 함께 읽기)은 44초 뒤(66초 남음, 묻기 시한 26초 < 30초)에야 묶음을 보아 한 번도 묻지 못했다.
+  const 진짜 = Date.now;
+  try {
+    for (const 선택 of [{}, { concurrency: 4, batchSize: 2 }]) {
+      let 시계 = 1_000_000_000_000;
+      Date.now = () => 시계;
+      const dir = 폴더();
+      const 차례 = [];
+      const 걸림 = { 1: 2000, 2: 2000, 3: 44000, 4: 44000 };
+      let 묻던때 = null;
+      const fetchPage = async (u) => {
+        const x = u.split('/').pop(), 시작 = 시계;
+        차례.push('읽기 ' + x);
+        await Promise.resolve();
+        시계 = Math.max(시계, 시작 + 걸림[x]);
+        return { 됨: true, 글: '<p>응모자격: 전국 누구나</p>' };
+      };
+      const carbon = async (o) => { 차례.push('묻기'); 묻던때 ??= 시계; 시계 += 1000; return 됨답(o); };
+      const 후보 = [1, 2, 3, 4].map(x => ({ 제목: `늦은 읽기 공모 ${x}`, 주소: `https://ex.kr/${x}` }));
+      const 시작 = 시계;
+      const r = await 자격.자격확인(dir, 후보, { fetchPage, carbon, budgetMs: 110000, ...선택 });
+      const 이름 = JSON.stringify(선택);
+      assert.deepStrictEqual(차례.slice(0, 3), ['읽기 1', '읽기 2', '묻기'], 이름);
+      assert.strictEqual(묻던때 - 시작, 2000, `108초 남았을 때 바로 묻는다 ${이름}`);
+      assert.ok(r.asked >= 1, 이름);
+      const 판정 = 자격.판정읽기(dir);
+      assert.strictEqual(자격.판정찾기(판정, '늦은 읽기 공모 1').status, '됨', 이름);
+      assert.strictEqual(자격.판정찾기(판정, '늦은 읽기 공모 2').status, '됨', 이름);
+    }
+  } finally { Date.now = 진짜; }
+});
+
+test('일반 재시도 소진(Transient retries exhausted)은 한도 오류가 아니어서 두 번 잇따라도 회차를 그치지 않는다(12-08 GA2)', async () => {
+  assert.strictEqual(자격.한도또는로그인오류('Transient retries exhausted'), null);
+  assert.strictEqual(자격.한도또는로그인오류(Error('Transient retries exhausted after 3 attempts')), null);
+  for (const m of ['quota exhausted', 'credit exhausted', 'Capacity exhausted', 'rate limit exhausted', 'RESOURCE_EXHAUSTED']) assert.strictEqual(자격.한도또는로그인오류(m), 'quota', m);
+  const fetchPage = async () => ({ 됨: true, 글: '<p>응모자격: 전국 누구나</p>' });
+  const 후보 = Array.from({ length: 6 }, (_, i) => ({ 제목: `재시도 소진 공모 ${i}`, 주소: `https://ex.kr/t${i}` }));
+  let n = 0;
+  const dir = 폴더();
+  const r = await 자격.자격확인(dir, 후보, { fetchPage, budgetMs: 600000, carbon: async (o) => { n++; if (n <= 2) throw Error('Transient retries exhausted'); return 됨답(o); } });
+  assert.deepStrictEqual([n, r.asked, r.stopped], [3, 1, undefined]);
+  const 판정 = 자격.판정읽기(dir);
+  for (const i of [4, 5]) assert.strictEqual(자격.판정찾기(판정, `재시도 소진 공모 ${i}`).status, '됨', `세 번째 묶음 ${i}`);
+  for (const i of [0, 1]) assert.strictEqual(자격.판정찾기(판정, `재시도 소진 공모 ${i}`).retry, true);
+});
+
+// ── 12-08: 조기 마감 · 유료 툴 필수 · 수상 편수 · 참가 보상 ──
+const 조기원문 = '응모자격: 누구나 참가 신청은 선착순 100팀으로 12월 5일 모집 마감되었습니다. 총 22편 선정, 참가자 전원 기프티콘 증정';
+
+test('원문 조기 마감(인용 일치)은 자격과 상관없이 안 됨이고, 인용이 원문에 없으면 조기 마감으로 보지 않는다(12-08)', () => {
+  const 답 = 자격.답읽기({ quote: '응모자격: 누구나', 누구나: true, 조기마감: true, 조기마감quote: '선착순 100팀으로 12월 5일 모집 마감되었습니다' }, 조기원문);
+  assert.strictEqual(답.공고.조기마감, true);
+  assert.strictEqual(답.공고.조기마감quote, '선착순 100팀으로 12월 5일 모집 마감되었습니다');
+  assert.deepStrictEqual(자격.판정하기(답.제한, 조건, 답.공고), { status: '안 됨', reason: '선착순 조기 마감 또는 접수 종료된 공고다' });
+  const 지어냄 = 자격.답읽기({ quote: '응모자격: 누구나', 누구나: true, 조기마감: true, 조기마감quote: '접수가 종료되었습니다' }, 조기원문);
+  assert.strictEqual(지어냄.공고.조기마감, undefined, '원문에 없는 인용은 조기 마감이 아니다');
+  assert.strictEqual(자격.판정하기(지어냄.제한, 조건, 지어냄.공고).status, '됨');
+  assert.strictEqual(자격.판정하기({ ...빈제한, 누구나: true }, 조건).status, '됨', '3번째 인자 없이도 그대로다');
+  // 다시판정: 제한이 없어도 조기 마감이 저장돼 있으면 안 됨
+  const 판정 = { items: { x: { title: 'x', status: '확인 필요', reason: '못 읽음', by: '카본', 공고: { 조기마감: true } },
+    y: { title: 'y', status: '됨', reason: '누구나', by: '카본', 제한: { ...빈제한, 누구나: true }, 공고: { 조기마감: true } } } };
+  assert.strictEqual(자격.다시판정(판정, 조건), 2);
+  assert.strictEqual(판정.items.x.status, '안 됨');
+  assert.strictEqual(판정.items.y.reason, '선착순 조기 마감 또는 접수 종료된 공고다');
+});
+
+test('미래 · 가정의 조기 마감(「선착순 조기 마감될 수 있습니다」, 조기마감: false)은 빼지 않는다(12-08)', () => {
+  const 원문 = '응모자격: 누구나 참가 신청은 선착순으로 받으며 인원 초과 시 선착순 조기 마감될 수 있습니다';
+  const 답 = 자격.답읽기({ quote: '응모자격: 누구나', 누구나: true, 조기마감: false, 조기마감quote: '' }, 원문);
+  assert.strictEqual(답.공고.조기마감, undefined);
+  assert.strictEqual(자격.판정하기(답.제한, 조건, 답.공고).status, '됨');
+  assert.match(자격.공고문장(원문), /선착순/, '조기 마감 낱말 둘레를 카본에 보낸다');
+  assert.match(자격.공고문장(조기원문), /모집 마감되었습니다/);
+});
+
+test('자격 문장이 없어도 원문 조기 마감이 확인되면 「확인 필요」가 아니라 안 됨으로 정한다(12-08)', async () => {
+  const dir = 폴더();
+  const 원문 = '<p>접수 기간: 2026. 12. 1. ~ 12. 20. 참가 신청은 선착순 마감되었습니다. 상금 총 500만 원</p>';
+  const fetchPage = async () => ({ 됨: true, 글: 원문 });
+  const carbon = async () => ({ selectedModel: 'gemini-4-carbon-high', text: JSON.stringify({ cases: [{ id: 자격.열쇠('선착순 닫힌 해커톤'), quote: '', 누구나: false, 지역: [], 최소나이: -1, 최대나이: -1,
+    조기마감: true, 조기마감quote: '참가 신청은 선착순 마감되었습니다.' }] }) });
+  await 자격.자격확인(dir, [{ 제목: '선착순 닫힌 해커톤', 주소: 'https://closed.example.kr/n' }], { fetchPage, carbon, budgetMs: 600000 });
+  const v = 자격.판정찾기(자격.판정읽기(dir), '선착순 닫힌 해커톤');
+  assert.strictEqual(v.status, '안 됨');
+  assert.strictEqual(v.reason, '선착순 조기 마감 또는 접수 종료된 공고다');
+  assert.strictEqual(v.quote, '참가 신청은 선착순 마감되었습니다.');
+  assert.strictEqual(v.공고.조기마감, true);
+});
+
+test('유료 툴 결제 필수(인용 일치)는 공고.유료툴필수로 저장하되 자격은 됨으로 둔다(지도가 경고하고 추천에서 뺀다, 12-08)', async () => {
+  const dir = 폴더();
+  const 원문 = '<p>응모자격: 누구나</p><p>출품작은 반드시 주최사 플랫폼 유료 구독(월 30,000원) 결제 후 제작해야 합니다. 무료 체험은 제공하지 않습니다.</p>';
+  const fetchPage = async () => ({ 됨: true, 글: 원문 });
+  const carbon = async () => ({ selectedModel: 'gemini-4-carbon-high', text: JSON.stringify({ cases: [{ id: 자격.열쇠('유료 플랫폼 공모'), quote: '응모자격: 누구나', 누구나: true, 지역: [], 최소나이: -1, 최대나이: -1,
+    유료툴필수: true, 유료툴quote: '출품작은 반드시 주최사 플랫폼 유료 구독(월 30,000원) 결제 후 제작해야 합니다.' }] }) });
+  await 자격.자격확인(dir, [{ 제목: '유료 플랫폼 공모', 주소: 'https://paid.example.kr/n' }], { fetchPage, carbon, budgetMs: 600000 });
+  const v = 자격.판정찾기(자격.판정읽기(dir), '유료 플랫폼 공모');
+  assert.strictEqual(v.status, '됨');
+  assert.strictEqual(v.공고.유료툴필수, true);
+  assert.match(v.공고.유료툴quote, /유료 구독/);
+  // 인용이 원문에 없으면 유료툴필수로 보지 않는다
+  const 답 = 자격.답읽기({ quote: '응모자격: 누구나', 유료툴필수: true, 유료툴quote: '참가비 5만 원' }, 원문);
+  assert.strictEqual(답.공고.유료툴필수, undefined);
+});
+
+test('수상편수 · 참가보상은 정상 값만 받고 범위 밖 값은 버린다(12-08)', () => {
+  const 받음 = 자격.답읽기({ quote: '응모자격: 누구나', 수상편수: 22, 참가보상: true }, 조기원문);
+  assert.strictEqual(받음.공고.수상편수, 22);
+  assert.strictEqual(받음.공고.참가보상, true);
+  for (const n of [-1, 0, 10000, 3.5, '22']) assert.strictEqual(자격.답읽기({ quote: '응모자격: 누구나', 수상편수: n }, 조기원문).공고.수상편수, undefined, String(n));
+  assert.strictEqual(자격.답읽기({ quote: '응모자격: 누구나', 참가보상: 'true' }, 조기원문).공고.참가보상, undefined);
+});
+
+test('12-08 검수 보강(GA3·GA4·GA7·GA8·A3 · r2 GA1·GA2·GA6): 미래 가정 조기마감 차단, 확정 조기종료+대기 가능 유지, 자격 인용 불일치 시 조기마감 보존, 없는 날짜 차단, 접수 재개 시각 검증 및 파일 해제', async () => {
+  // GA8 · r3 GA1: 카본이 미래·가정 문구(「모집 마감될 수 있습니다」 포함)에 조기마감: true를 줘도 코드가 차단한다
+  const 가정원문 = '응모자격: 누구나 참가 신청은 인원 초과 시 선착순 조기 마감될 수 있습니다.';
+  const 오판방어 = 자격.답읽기({ quote: '응모자격: 누구나', 누구나: true, 조기마감: true, 조기마감quote: '선착순 조기 마감될 수 있습니다' }, 가정원문);
+  assert.strictEqual(오판방어.공고.조기마감, undefined);
+  assert.strictEqual(자격.판정하기(오판방어.제한, 조건, 오판방어.공고).status, '됨');
+  const 모집가정원문 = '응모자격: 누구나 정원이 찰 경우 모집 마감될 수 있습니다.';
+  const 모집오판방어 = 자격.답읽기({ quote: '응모자격: 누구나', 누구나: true, 조기마감: true, 조기마감quote: '정원이 찰 경우 모집 마감될 수 있습니다.' }, 모집가정원문);
+  assert.strictEqual(모집오판방어.공고.조기마감, undefined);
+  assert.strictEqual(자격.판정하기(모집오판방어.제한, 조건, 모집오판방어.공고).status, '됨');
+  // Fable 5.2 결함 2 · r4 GA1·GA3: 조건부 예고(「조기 마감 가능」 포함)는 차단하되, 끝이 명백한 종료 확정이면 유지한다
+  for (const 문구 of ['인원 마감 시 조기 종료됩니다', '선착순 조기 마감될 수 있으니 접수 마감 전에 신청해 주세요', '신청 상황에 따라 조기 마감 가능']) {
+    const 컷 = 자격.답읽기({ quote: '응모자격: 누구나', 누구나: true, 조기마감상태: '종료확정', 조기마감: true, 조기마감quote: 문구 }, `응모자격: 누구나 ${문구}`);
+    assert.strictEqual(컷.공고.조기마감, undefined, 문구);
+  }
+  const 복합종료 = '정원 초과 시 조기 마감한다는 공지에 따라 이번 모집은 조기 종료되었습니다.';
+  assert.strictEqual(자격.답읽기({ quote: '응모자격: 누구나', 누구나: true, 조기마감상태: '종료확정', 조기마감: true, 조기마감quote: 복합종료 }, `응모자격: 누구나 ${복합종료}`).공고.조기마감, true);
+  assert.strictEqual(자격.답읽기({ quote: '응모자격: 누구나', 누구나: true, 조기마감상태: '조건부예고', 조기마감: true, 조기마감quote: '모집 마감되었습니다' }, 조기원문).공고.조기마감, undefined);
+
+  // Fable 5.2 결함 1 · r4 GA4: 원문에서 닫힘 문구가 사라졌을 때만 고착을 해제하고, 기존 닫힘 문구가 그대로 있으면 카본 오타로 해제하지 않는다
+  const 고착폴더 = 폴더();
+  fs.writeFileSync(path.join(고착폴더, '자격판정.json'), JSON.stringify({
+    schema: 'synk-contest-eligibility-v1',
+    items: {
+      [자격.열쇠('무자격 재오픈 공모')]: { title: '무자격 재오픈 공모', status: '안 됨', reason: 자격.조기마감판정.reason, by: '카본', checkedAt: '2026-11-01T00:00:00Z', 공고: { 조기마감: true, 조기마감quote: '접수가 마감되었습니다' } },
+      [자격.열쇠('여전히 닫힌 공모')]: { title: '여전히 닫힌 공모', status: '안 됨', reason: 자격.조기마감판정.reason, by: '카본', checkedAt: '2026-11-01T00:00:00Z', 공고: { 조기마감: true, 조기마감quote: '접수가 마감되었습니다.' } },
+    },
+  }));
+  await 자격.자격확인(고착폴더, [
+    { 제목: '무자격 재오픈 공모', 주소: 'https://reopen2.example.kr/n' },
+    { 제목: '여전히 닫힌 공모', 주소: 'https://stillclosed.example.kr/n' },
+  ], {
+    fetchPage: async (u) => ({ 됨: true, 글: u.includes('reopen2') ? '<p>접수 기간: 2026. 12. 1. ~ 12. 25. 상금 총 500만 원</p>' : '<p>접수 기간: 2026. 12. 1. ~ 12. 25. 접수가 마감되었습니다.</p>' }),
+    carbon: async () => ({
+      selectedModel: 'gemini-4-carbon-high',
+      text: JSON.stringify({
+        cases: [
+          { id: 자격.열쇠('무자격 재오픈 공모'), quote: '', 조기마감상태: '없음', 조기마감: false, 조기마감quote: '' },
+          { id: 자격.열쇠('여전히 닫힌 공모'), quote: '', 조기마감상태: '종료확정', 조기마감: true, 조기마감quote: '접수가 마감되었습니다!' },
+        ],
+      }),
+    }),
+    지금: new Date('2026-12-08T02:00:00Z'), budgetMs: 600000,
+  });
+  const 풀림 = 자격.판정찾기(자격.판정읽기(고착폴더), '무자격 재오픈 공모');
+  assert.strictEqual(풀림.status, '확인 필요');
+  assert.strictEqual(풀림.공고.조기마감, undefined);
+  const 유지됨 = 자격.판정찾기(자격.판정읽기(고착폴더), '여전히 닫힌 공모');
+  assert.strictEqual(유지됨.status, '안 됨', 'r4 GA4: 기존 닫힘 문구가 원문에 그대로 있으면 오타 탈락으로 해제하지 않는다');
+  assert.strictEqual(유지됨.공고.조기마감, true);
+
+  // r2 GA2: 「정원 초과로 조기 종료되어 대기 신청만 가능합니다.」는 확정 조기 마감으로 유지한다
+  const 대기원문 = '응모자격: 누구나 정원 초과로 조기 종료되어 대기 신청만 가능합니다.';
+  const 대기판 = 자격.답읽기({ quote: '응모자격: 누구나', 누구나: true, 조기마감: true, 조기마감quote: '정원 초과로 조기 종료되어 대기 신청만 가능합니다.' }, 대기원문);
+  assert.strictEqual(대기판.공고.조기마감, true);
+
+  // GA7: 자격 인용 띄어쓰기가 어긋나도 원문 일치 조기 마감은 살린다
+  const 어긋남 = 자격.답읽기({ quote: '응모 자격: 누구나', 누구나: true, 조기마감: true, 조기마감quote: '선착순 100팀으로 12월 5일 모집 마감되었습니다' }, 조기원문);
+  assert.ok(어긋남);
+  assert.strictEqual(어긋남.quote, '');
+  assert.strictEqual(어긋남.공고.조기마감, true);
+
+  // A3: 존재하지 않는 날짜(2026-02-30)는 마감으로 받지 않는다
+  const 거짓날 = 자격.답읽기({ quote: '응모자격: 누구나', 마감: '2026-02-30', 마감quote: '응모자격: 누구나' }, 조기원문);
+  assert.strictEqual(거짓날.공고.마감, '');
+
+  // GA3 · r2 GA1 · r2 GA6: 회차 시각 없는 accepting: true는 재개로 보지 않고, 최신 보고서 시각이 있을 때만 조기마감과 옛 마감을 해제하며 자격확인 파일도 갱신한다
+  const 닫힌판정 = {
+    title: '재개 해커톤', status: '안 됨', reason: 자격.조기마감판정.reason, by: '카본',
+    checkedAt: '2026-12-07T00:00:00Z',
+    제한: { ...빈제한, 누구나: true }, 공고: { 마감: '2026-12-08', 마감quote: '12월 8일', 조기마감: true, 조기마감quote: '조기 마감되었습니다' },
+  };
+  assert.strictEqual(자격.접수재개됨(닫힌판정, { accepting: true }), false, 'r2 GA1: 시각 없는 보고서는 조기마감을 뒤집지 않는다');
+  assert.strictEqual(자격.접수재개됨(닫힌판정, { accepting: true, acceptingAt: '2026-12-08T01:00:00Z' }), true);
+  assert.strictEqual(자격.접수재개됨(닫힌판정, { accepting: true, acceptingAt: '2026-12-06T01:00:00Z' }), false);
+  const 열림 = 자격.조기마감해제(닫힌판정, 조건, { deadline: { date: '2026-12-20' } });
+  assert.strictEqual(열림.status, '됨');
+  assert.strictEqual(열림.공고.조기마감, undefined);
+  assert.strictEqual(열림.공고.마감, undefined, 'r2 GA6: 새 보고서 마감 날짜가 다르면 과거 닫힌 시절의 옛 마감도 비운다');
+  const 같은날판정 = { ...닫힌판정, 공고: { 마감: '2026-12-20 17:00', 마감quote: '12월 20일 17시', 조기마감: true, 조기마감quote: '조기 마감되었습니다' } };
+  assert.strictEqual(자격.조기마감해제(같은날판정, 조건, { deadline: { date: '2026-12-20' }, acceptingAt: '2026-12-20T10:00:00+09:00' }).공고.마감, '2026-12-20 17:00', 'r3 GA2: 마감 전 재개 보고서가 같은 날 날짜만 주면 확인된 마감 시각을 보존한다');
+  assert.strictEqual(자격.조기마감해제(같은날판정, 조건, { deadline: { date: '2026-12-20' }, acceptingAt: '2026-12-20T18:00:00+09:00' }).공고.마감, undefined, 'r4 GA2: 기존 마감 시각(17시)을 지나 재개(18시)했으면 지난 시각을 비운다');
+  const dir = 폴더();
+  fs.writeFileSync(path.join(dir, '자격판정.json'), JSON.stringify({ schema: 'synk-contest-eligibility-v1', items: { [자격.열쇠('재개 해커톤')]: 닫힌판정 } }));
+  const r = await 자격.자격확인(dir, [{
+    제목: '재개 해커톤', 주소: 'https://reopen.example.kr/n', 마감: '2026-12-20',
+    그록공고: { accepting: true, acceptingAt: '2026-12-08T01:00:00Z' },
+  }], {
+    fetchPage: async () => ({ 됨: true, 글: '<p>응모자격: 누구나 접수마감 2026-12-20</p>' }),
+    carbon: async () => ({ selectedModel: 'gemini-4-carbon-high', text: JSON.stringify({ cases: [{ id: 자격.열쇠('재개 해커톤'), quote: '응모자격: 누구나', 누구나: true, 마감: '2026-12-20', 마감quote: '2026-12-20' }] }) }),
+    지금: new Date('2026-12-08T02:00:00Z'), budgetMs: 600000,
+  });
+  assert.strictEqual(r.checked, 1, 'r2 GA6: 7일 안쪽이어도 재개 공고는 즉시 다시 확인한다');
+  const 저장됨 = 자격.판정찾기(자격.판정읽기(dir), '재개 해커톤');
+  assert.strictEqual(저장됨.status, '됨');
+  assert.strictEqual(저장됨.공고.마감, '2026-12-20');
+  assert.strictEqual(저장됨.공고.조기마감, undefined);
 });

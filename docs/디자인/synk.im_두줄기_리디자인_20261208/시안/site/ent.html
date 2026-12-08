@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SYNK 엔터테인먼트 — 시안(세 쪽 이어 보기)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../base.css">
+<link rel="stylesheet" href="site.css">
+<style>
+/* 엔터테인먼트: 시안 라(Dulcedo, Awwwards 오늘의 사이트 2026-02-24, Locomotive)의 짜임 — 검정 무대 가운데 작은 액자와 큰 문장, 아래로 다섯 부서가 화면 폭 큰 글 줄 */
+.dark{--fw:clamp(150px,min(19vw,28vh),290px);position:relative;height:100vh;min-height:600px;background:#0a0a0a;color:#fff;overflow:hidden}
+.frame{position:absolute;left:50%;top:37%;width:var(--fw);aspect-ratio:3/4;transform:translate(-50%,-50%);overflow:hidden;background:#161616}
+.frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease}
+.frame img.on{opacity:1}
+.cap{position:absolute;top:37%;transform:translateY(-50%);font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.cap.l{right:calc(50% + var(--fw)/2 + 56px);font-family:var(--logo);font-size:14px;letter-spacing:.02em}
+.cap.r{left:calc(50% + var(--fw)/2 + 56px)}
+.dark h1{position:absolute;left:0;right:0;bottom:44px;padding:0 24px;text-align:center;font-family:var(--kr);font-weight:800;font-size:clamp(42px,min(8.2vw,15vh),124px);line-height:1.04;letter-spacing:-.055em}
+
+.rows{background:#fff;padding:112px 0 120px}
+.rows .note{max-width:27em;margin:0 auto 72px;padding:0 24px;text-align:center;font-family:var(--kr);font-size:21px;font-weight:600;line-height:1.6;letter-spacing:-.02em;text-wrap:balance}
+.row{position:relative;display:block;text-align:center;transition:background .25s,color .25s;margin:0 60px;scroll-margin-top:24px}
+.row+.row{border-top:1px solid var(--line)}
+.row.on,.row.on+.row{border-top-color:transparent}
+.row .t{display:inline-block;font-family:var(--kr);font-weight:800;font-size:clamp(50px,10.4vw,156px);line-height:1.04;letter-spacing:-.06em;white-space:nowrap;padding:.06em 0 .04em}
+.nw{white-space:nowrap}
+/* 번호는 제목 어깨가 아니라 줄 왼쪽 한 축에 세운다(12-08 카본 맹검 C014 「번호 축 지그재그」).
+   켜진 줄 번호 아래에 붙던 꼬리표 셋은 한 줄 설명과 같은 말을 되풀이해 뺐다(12-08 카본 맹검 2 · 3차 K58) */
+.row .t sup{position:absolute;left:28px;top:26px;font-family:var(--logo);font-weight:700;font-size:14px;line-height:1;letter-spacing:.02em;vertical-align:baseline}
+/* 줄 사진은 띠 높이를 꽉 채운 오른쪽 판으로 둔다. 띠 위아래로 조금 걸치던 판은 두 회차 모두 「어정쩡하게 걸쳤다」는 지적을 받았다(12-08 카본 맹검 C014 · K48) */
+.row .ph{position:absolute;right:0;top:0;bottom:0;aspect-ratio:3/4;overflow:hidden;opacity:0;transition:opacity .3s;z-index:2;pointer-events:none;background:#161616;box-shadow:0 0 0 1px var(--line)}
+.row .ph img{width:100%;height:100%;object-fit:cover}
+.row .d{display:block;font-family:var(--kr);font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.5;padding:0 18% 26px}
+.row .d i{font-style:normal;display:inline-block;margin-left:8px;transition:transform .3s var(--ease)}
+.row.on .d i{transform:translateX(5px)}
+.row.on{background:#0a0a0a;color:#fff}
+.row.on .ph{opacity:1}
+
+@media (max-width:860px){
+  .dark{height:100svh}
+  .frame{top:38%;width:min(58vw,36svh)}
+  .cap.l{display:none}
+  .cap.r{left:0;right:0;top:calc(38% + min(58vw,36svh) * 2 / 3 + 18px);transform:none;text-align:center;opacity:.86}
+  .dark h1{bottom:40px;font-size:11.4vw;line-height:1.1}
+  .rows{padding:80px 0 64px}
+  .rows .note{font-size:17px;margin-bottom:44px}
+  .row{margin:0;padding:22px 0 26px;display:flex;flex-direction:column;align-items:center}
+  .row.on{background:none;color:inherit}
+  .row.on+.row{border-top-color:var(--line)}
+  .row .t{font-size:14.4vw;order:1}
+  .row .t sup{position:static;display:block;margin:0 0 6px;font-size:13px;line-height:1.2}
+  .row .d{order:2}
+  .row .ph{order:3}
+  .row .d{padding:0 22px 4px;font-size:15px}
+  .row .ph{position:relative;right:auto;top:auto;bottom:auto;display:block;width:40vw;aspect-ratio:2/3;margin:16px auto 0;opacity:1}
+}
+</style>
+</head>
+<body>
+<section class="dark" aria-label="SYNK 엔터테인먼트">
+  <header class="top on-dark">
+    <a class="logo" href="index.html" aria-label="synk 홈">synk</a>
+    <nav><a href="ent.html" aria-current="page">엔터테인먼트</a><a href="shift.html">SHIFT</a><a href="#">SYNK 소개</a><span class="lang"><b>한글</b><a href="#">ENG</a><a href="#">MN</a></span></nav>
+  </header>
+  <span class="cap l">SYNK ENTERTAINMENT</span>
+  <div class="frame" id="frame">
+    <img class="on" src="../img/pulse-noctin-m12.webp" alt="버추얼 아이돌 녹틴의 멤버. 푸른 어둠 속 남색 코트 차림" style="object-position:50% 30%">
+    <img src="../img/ent-mongle.webp" alt="돌 위에 앉은 펠트 캐릭터 몽글" style="object-position:58% 50%">
+    <img src="../img/lab-bangbbang.webp" alt="몽글 숏폼 〈방빵팡〉의 한 장면. 빵집 앞에서 빵을 안은 몽글과 아이" style="object-position:50% 62%">
+    <img src="../img/pulse-opalin-f10.webp" alt="버추얼 아이돌 오팔린의 멤버" style="object-position:50% 30%">
+    <img src="../img/ent-hotel.webp" alt="호텔 로비 카운터에서 손님을 맞는 지배인" style="object-position:46% 50%">
+    <img src="../img/pulse-swell-m07.webp" alt="버추얼 아이돌 스웰의 멤버" style="object-position:50% 30%">
+  </div>
+  <span class="cap r" id="cap">버추얼 아이돌 녹틴</span>
+  <h1 data-copy="D1">매일 보는 영상이<br>한국 생활이 됩니다</h1>
+</section>
+
+<section class="rows" id="rows" aria-label="다섯 부서">
+  <p class="note" data-copy="D2">캐릭터와 짧은 영상, 한국어 교육과 <span class="nw">유학 정착</span>, 브랜드 광고를 다섯 부서가 맡습니다.</p>
+
+  <a class="row on" id="artist" href="#">
+    <span class="t"><sup>01</sup>아티스트</span>
+    <span class="d"><span data-copy="E1">캐릭터 몽글, AI 버추얼 아이돌 네 팀과 굿즈 제작</span> <i aria-hidden="true">→</i></span>
+    <span class="ph"><img src="../img/ent-mongle.webp" alt="" style="object-position:66% 50%"></span>
+  </a>
+  <a class="row" id="contents" href="#">
+    <span class="t"><sup>02</sup>콘텐츠</span>
+    <span class="d"><span data-copy="E2">매일 올리는 나라말 한국어 영상과 웹드라마, 라이브</span> <i aria-hidden="true">→</i></span>
+    <span class="ph"><img src="../img/lab-bangbbang.webp" alt="" style="object-position:50% 40%"></span>
+  </a>
+  <a class="row" id="academy" href="#">
+    <span class="t"><sup>03</sup>아카데미</span>
+    <span class="d"><span data-copy="E3">TOPIK 4급 한국어 관리와 기관, 회사 AI 강의</span> <i aria-hidden="true">→</i></span>
+    <span class="ph"><img src="../img/acad-ai-book.webp" alt="" style="object-position:50% 50%"></span>
+  </a>
+  <a class="row" id="life" href="#">
+    <span class="t"><sup>04</sup>라이프</span>
+    <span class="d"><span data-copy="E4">유학 비자와 취업 정착, 앱 PATH와 실사 체험</span> <i aria-hidden="true">→</i></span>
+    <span class="ph"><img src="../img/ent-hotel.webp" alt="" style="object-position:47% 50%"></span>
+  </a>
+  <a class="row" id="marketing" href="#">
+    <span class="t"><sup>05</sup>마케팅</span>
+    <span class="d"><span data-copy="E5">가게와 브랜드 광고 영상 제작, 버추얼 모델 활용</span> <i aria-hidden="true">→</i></span>
+    <span class="ph"><img src="../img/mkt-omitok.webp" alt="" style="object-position:50% 50%"></span>
+  </a>
+</section>
+
+<a class="next" href="shift.html">
+  <b><sup>SYNK</sup>SHIFT <i aria-hidden="true">→</i></b>
+  <p data-copy="C2b">견적 답장부터 짧은 영상 제작까지 맡는 AI 도구</p>
+</a>
+
+<footer class="foot">
+  <div class="ask"><strong>무엇이든 물어보세요 › <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="#">새 소식</a><a href="#">내 홈</a></div></div>
+  <div class="small"><a href="#">회사</a><a href="#">개인정보처리방침</a><a href="#">이용약관</a><a href="#">데이터 삭제</a><a href="#">사업자 정보</a><span>© 2026 SYNK</span></div>
+  <div class="word" aria-hidden="true">synk</div>
+</footer>
+
+<script>
+(() => {
+  const caps = ['버추얼 아이돌 녹틴', '오리지널 캐릭터 몽글', '숏폼 〈방빵팡〉', '버추얼 아이돌 오팔린', '호텔 프런트 실사 체험', '버추얼 아이돌 스웰'];
+  const imgs = [...document.querySelectorAll('#frame img')], cap = document.getElementById('cap');
+  let i = 0;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    setInterval(() => { if (document.hidden) return; i = (i + 1) % imgs.length; imgs.forEach((el, k) => el.classList.toggle('on', k === i)); cap.textContent = caps[i]; }, 3600);
+  }
+  const rows = [...document.querySelectorAll('.row')];
+  rows.forEach((r) => {
+    const on = () => rows.forEach((x) => x.classList.toggle('on', x === r));
+    r.addEventListener('mouseenter', on); r.addEventListener('focus', on);
+  });
+})();
+</script>
+</body>
+</html>

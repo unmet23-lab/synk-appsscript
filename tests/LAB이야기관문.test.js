@@ -626,3 +626,424 @@ test('12-07 이후 편 — 칸표 전체 길이 26초 초과는 확인할 것(la
   // 22.0초 짧은 칸표는 20261207에서도 통과
   assert.deepEqual(관문.storyFindings(만들기('LAB_짧은새편_mn_20261207', 기획(기본위, 짧은칸))), []);
 });
+
+test('몽골 하루 3편 B안(12-07) — 손글씨이름 편은 짜임을 보지 않고, 오팔린실사 편은 입모양 기록 · 26초 권장만 확인할 것으로 낸다', (t) => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), '이야기관문-B안-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const 편 = (name, prep, { 글 = 기획(기본위, 좋은칸.slice(0, 5)), 입모양 = false, 길이 = null } = {}) => {
+    const dir = path.join(뿌리, name);
+    fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+    if (글 !== null) fs.writeFileSync(path.join(dir, '기획.md'), 글);
+    fs.writeFileSync(path.join(dir, '게시', '준비.json'), JSON.stringify(prep));
+    if (입모양) fs.writeFileSync(path.join(dir, '게시', '입모양검사.json'), '{"영상":"video.mp4","걸림":0,"확인":0,"컷":[]}');
+    if (길이 !== null) fs.writeFileSync(path.join(dir, '게시', '미디어지문.json'), JSON.stringify({ 항목: { a: { 지문: { 파일: { 길이초: 길이 } } } } }));
+    return { dir, name, prep };
+  };
+  // 손글씨이름 — 몽골 편(_mn_ 또는 몽골 계정 판)의 폴더 이름(몽골이름 · 손글씨이름) 또는 「형식」
+  for (const 이름 of ['LAB_몽골이름바트_mn_20261208', 'LAB_손글씨이름_mn_20261208']) {
+    assert.deepEqual(관문.storyFindings(편(이름, { 브랜드: 'LAB' })), [], 이름);
+    assert.equal(관문.대상({ name: 이름, prep: { 브랜드: 'LAB' } }).대상, false);
+  }
+  assert.deepEqual(관문.storyFindings(편('LAB_새편_mn_20261208', { 브랜드: 'LAB', 형식: '손글씨이름' })), [], '준비.json 형식');
+  assert.equal(관문.대상({ name: 'LAB_몽골이름바트_mn_20261208', prep: {} }, { 강제: true }).대상, false, '--강제로도 짜임을 보지 않는다');
+  assert.equal(관문.대상({ name: 'LAB_새이름_20261208', prep: { 판: [{ 계정: 'lab-tiktok' }], 포맷: '손글씨이름' } }).대상, false, '준비.json 「포맷」');
+  // 오팔린실사 — 짜임(칸 다섯 · 8칸 미만) 걸림 없이 실사 권장만
+  const 실사 = 관문.storyFindings(편('LAB_오팔린한단어억양_mn_20261208', { 브랜드: 'LAB' }));
+  assert.deepEqual(레벨(실사), ['확인할 것:lab-real-lipsync'], '입모양 기록이 없으면 권장 안내 하나');
+  assert.deepEqual(코드(실사), [], '고칠 것은 없다');
+  assert.deepEqual(레벨(관문.storyFindings(편('LAB_실사긴편_mn_20261208', { 브랜드: 'LAB', 형식: '오팔린실사' }, { 글: 기획(기본위, 좋은칸), 입모양: true }))), ['확인할 것:lab-real-runtime'], '칸표 31.85초 > 26초');
+  assert.deepEqual(관문.storyFindings(편('LAB_오팔린짧은편_mn_20261208', { 브랜드: 'LAB' }, { 글: null, 입모양: true, 길이: 22.5 })), [], '기획이 없으면 미디어 지문 길이로 — 26초 이하는 통과');
+  assert.deepEqual(레벨(관문.storyFindings(편('LAB_오팔린긴편_mn_20261208', { 브랜드: 'LAB' }, { 글: null, 입모양: true, 길이: 33.5 }))), ['확인할 것:lab-real-runtime'], '게시 영상이 아직 없으면 가장 늦게 잰 항목');
+  // 12-07 v2 확인 검수 GC17 · GB11: 게시 영상이 디스크에 있으면 실제 해시(또는 이름 · 바이트)가 맞는 항목만 — 맞으면 잰 길이, 안 맞으면 잰 값 없음(칸표)
+  const 영상편 = (name, 열쇠) => {
+    const b = 편(name, { 브랜드: 'LAB' }, { 글: null, 입모양: true });
+    fs.mkdirSync(path.join(b.dir, '게시', '01-instagram'));
+    fs.writeFileSync(path.join(b.dir, '게시', '01-instagram', 'video.mp4'), Buffer.alloc(77));
+    fs.writeFileSync(path.join(b.dir, '게시', '미디어지문.json'), JSON.stringify({ 항목: { [열쇠]: { 지문: { 파일: { 경로: '게시/01-instagram/video.mp4', 바이트: 77, 길이초: 33.5 } } } } }));
+    return b;
+  };
+  const 실해시 = require('node:crypto').createHash('sha256').update(Buffer.alloc(77)).digest('hex');
+  assert.deepEqual(레벨(관문.storyFindings(영상편('LAB_오팔린해시맞음_mn_20261208', 실해시.toUpperCase()))), ['확인할 것:lab-real-runtime'], '실제 해시 항목(대소문자 무관) 33.5초');
+  assert.deepEqual(관문.storyFindings(영상편('LAB_오팔린해시다름_mn_20261208', 'd'.repeat(64))), [], '해시가 다른 항목(같은 이름 · 바이트라도)은 지금 영상이 아니다 — 잰 값 · 칸표 없음');
+  assert.equal(관문.별칸형식('LAB_더먹어_mn_20261122', {}), null, '펠트 이야기 편은 그대로 짜임을 본다');
+});
+
+test('12-07 교차 검수 GA2 — 「처음쓰는」 같은 흔한 낱말은 별칸으로 고르지 않는다: lab-us-youtube 이야기 편은 ㉖ 대상이고 기획이 없으면 lab-story-plan', (t) => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), '이야기관문-GA2-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const prep = { 브랜드: 'LAB', 판: [{ 계정: 'lab-us-youtube' }] };
+  assert.equal(관문.별칸형식('LAB_처음쓰는닭_20261206', prep), null);
+  assert.deepEqual(관문.대상({ name: 'LAB_처음쓰는닭_20261206', prep }), { 대상: true });
+  const dir = path.join(뿌리, 'LAB_처음쓰는닭_20261206');
+  fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+  assert.deepEqual(관문.storyFindings({ dir, name: 'LAB_처음쓰는닭_20261206', prep }).map((f) => f.code), ['lab-story-plan']);
+  // 영어 계정 판이면 이름에 오팔린 · 손글씨이름이 있어도 별칸이 아니고, 계정 글이 없으면 _mn_ 표기가 있어야 이름으로 고른다
+  assert.equal(관문.별칸형식('LAB_오팔린인사_20261208', { 판: [{ 계정: 'lab-us-youtube' }] }), null);
+  // v2 GB3: LAB_오팔린 폴더는 계정이 아직 없는 기획 단계에서도 영상기준.js와 같이 오팔린실사(_mn_ 무관)
+  assert.equal(관문.별칸형식('LAB_오팔린인사_20261208', {}), '오팔린실사');
+  assert.equal(관문.별칸형식('LAB_손글씨이름_20261208', {}), null, '손글씨이름은 계정이 없으면 _mn_ 표기가 있어야 한다');
+  assert.equal(관문.별칸형식('LAB_오팔린인사_20261208', { 판: [{ 계정: 'lab-instagram' }] }), '오팔린실사');
+  assert.equal(관문.별칸형식('LAB_손글씨이름_20261208', { 계정: 'lab-youtube' }), '손글씨이름');
+  assert.equal(관문.별칸형식('LAB_처음쓰는닭_mn_20261208', {}), null, '몽골 편이어도 「처음쓰는」은 이름 표지가 아니다');
+  // 실제 편(있으면) — lab-us-youtube 판이라 ㉖ 대상
+  const 실제 = path.join(__dirname, '..', 'docs', '마케팅', 'LAB_처음쓰는닭_20261206');
+  if (fs.existsSync(path.join(실제, '게시', '준비.json'))) {
+    const p = JSON.parse(fs.readFileSync(path.join(실제, '게시', '준비.json'), 'utf8').replace(/^\uFEFF/, ''));
+    assert.equal(관문.대상({ name: 'LAB_처음쓰는닭_20261206', prep: p }).대상, true);
+  }
+});
+
+test('12-07 교차 검수 GA3 · GA9 — 입모양 기록은 표준 출력 자리 어디든 인정하고(안내에 절대경로 · --json 옮겨 적기 없음), 길이는 지금 게시 영상의 지문으로', (t) => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), '이야기관문-GA3-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const prep = { 브랜드: 'LAB', 형식: '오팔린실사' };
+  const 편 = (name) => { const dir = path.join(뿌리, name); fs.mkdirSync(path.join(dir, '게시'), { recursive: true }); return { dir, name, prep }; };
+  const 없음 = 관문.storyFindings(편('LAB_오팔린가_mn_20261208'));
+  assert.deepEqual(없음.map((f) => f.code), ['lab-real-lipsync']);
+  // 12-07 v2 확인 검수 GB9: 입모양검사.py는 저장소 절대 경로를 큰따옴표로(편 폴더에서 그대로 돈다) — 영상 · --밖은 편 폴더 기준 상대 경로
+  const 검사기 = `"${path.resolve(__dirname, '..', 'tools', '입모양검사.py')}"`;
+  assert.ok(없음[0].message.includes(`python -X utf8 ${검사기} 게시/<판>/video.mp4`), 없음[0].message);
+  assert.doesNotMatch(없음[0].message.replace(검사기, ''), /--json 결과를|[A-Za-z]:\\|\/Users\/|\/home\//, '검사기 밖에는 절대 경로가 없다');
+  assert.match(없음[0].message, /게시\/<판>\/video\.mp4 --종류 말 --밖 게시\/<판>\/video_입모양/, '12-07 GC1: 판마다 결과를 따로 남긴다');
+  assert.match(없음[0].message, /기록 없음/);
+  for (const 자리 of ['게시/입모양.json', '게시/입모양검사.json', 'video_입모양/입모양.json', '게시/video_입모양/입모양.json', '게시/01-instagram/video_입모양/입모양.json']) {
+    const b = 편(`LAB_오팔린${자리.replace(/[\/.]/g, '_')}_mn_20261208`);
+    fs.mkdirSync(path.dirname(path.join(b.dir, 자리)), { recursive: true });
+    fs.writeFileSync(path.join(b.dir, 자리), JSON.stringify({ 영상: 'C:\\Users\\someone\\video.mp4', 걸림: 0, 확인: 0, 컷: [] }));
+    assert.deepEqual(관문.storyFindings(b), [], 자리);
+  }
+  // GA9 — 옛 초안(33.5초) 항목이 남아도 지금 게시 영상(22초, 바이트가 같은 video.mp4)의 길이로 판정. 12-07 GB11 뒤로는 지금 영상의 실제 SHA-256이
+  // 열쇠인 항목만 지금 영상으로 고른다(지금 영상 항목 열쇠는 Buffer.alloc(1234)의 실제 해시)
+  const b = 편('LAB_오팔린길이_mn_20261208');
+  const 지금해시 = require('node:crypto').createHash('sha256').update(Buffer.alloc(1234)).digest('hex');
+  fs.writeFileSync(path.join(b.dir, '게시', '입모양.json'), '{"영상":"../01-instagram/video.mp4","걸림":0,"컷":[]}');
+  fs.mkdirSync(path.join(b.dir, '게시', '01-instagram'));
+  fs.writeFileSync(path.join(b.dir, '게시', '01-instagram', 'video.mp4'), Buffer.alloc(1234));
+  const 항목 = (경로, 바이트, 길이초, 시각) => ({ 경로, 바이트, 시각, 지문: { 파일: { 경로, 바이트, 길이초 } } });
+  const 지문 = (x) => fs.writeFileSync(path.join(b.dir, '게시', '미디어지문.json'), JSON.stringify({ 항목: x }));
+  지문({ ['a'.repeat(64)]: 항목('초안/video.mp4', 999, 33.5, '2026-12-09T00:00:00Z'), [지금해시]: 항목('게시/01-instagram/video.mp4', 1234, 22, '2026-12-08T00:00:00Z') });
+  assert.deepEqual(관문.storyFindings(b), [], '지금 영상 22초 — 초안 33.5초를 쓰지 않는다');
+  지문({ ['a'.repeat(64)]: 항목('초안/video.mp4', 999, 22, '2026-12-08T00:00:00Z'), [지금해시]: 항목('게시/01-instagram/video.mp4', 1234, 30, '2026-12-07T00:00:00Z') });
+  assert.deepEqual(관문.storyFindings(b).map((f) => f.code), ['lab-real-runtime'], '지금 영상이 30초면 초안이 짧아도 걸린다');
+});
+
+test('12-07 교차 검수 GB2 · CB2 · GB10 · GB11 — 적은 형식이 먼저 · 깨진 입모양 기록 · 실제 해시로 고른 잰 길이가 칸표보다 앞선다', (t) => {
+  const crypto = require('node:crypto');
+  const 실사기록 = require('../tools/lib/실사기록.js');
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), '이야기관문-GB-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  // GB2 · CB2 — 준비.json에 「이야기」를 적은 편은 폴더 이름에 오팔린 · 손글씨이름이 있어도 별칸이 아니다(이름 짐작은 형식이 빌 때만)
+  const 몽골판 = { 판: [{ 계정: 'lab-instagram' }] };
+  assert.equal(관문.별칸형식('LAB_오팔린인사_mn_20261208', { ...몽골판, 형식: '이야기' }), null);
+  assert.equal(관문.별칸형식('LAB_손글씨이름_mn_20261208', { ...몽골판, 포맷: '이야기' }), null);
+  assert.equal(관문.별칸형식('LAB_오팔린인사_mn_20261208', { ...몽골판, 돌림: { 형식: '노래' } }), null);
+  assert.equal(관문.별칸형식('LAB_오팔린인사_mn_20261208', { ...몽골판, 형식: ' 손글씨이름 ' }), '손글씨이름', '적은 형식이 이름보다 먼저');
+  assert.equal(관문.별칸형식('LAB_오팔린인사_mn_20261208', 몽골판), '오팔린실사', '형식이 비면 이름으로');
+  assert.deepEqual(관문.대상({ name: 'LAB_오팔린인사_mn_20261208', prep: { 브랜드: 'LAB', ...몽골판, 형식: '이야기' } }), { 대상: true });
+
+  const prep = { 브랜드: 'LAB', 형식: '오팔린실사' };
+  const 편 = (name) => { const dir = path.join(뿌리, name); fs.mkdirSync(path.join(dir, '게시'), { recursive: true }); return { dir, name, prep }; };
+  // GB10 — 입모양 파일이 있어도 읽히는 기록이 없으면(깨진 json · 배열) 깨진 파일 경로와 함께 lab-real-lipsync
+  const 깨짐 = 편('LAB_오팔린깨짐_mn_20261208');
+  fs.writeFileSync(path.join(깨짐.dir, '게시', '입모양.json'), '{"걸림":0, 컷');
+  fs.mkdirSync(path.join(깨짐.dir, 'video_입모양'));
+  fs.writeFileSync(path.join(깨짐.dir, 'video_입모양', '입모양.json'), '[1,2]');
+  const 깨진것 = 관문.storyFindings(깨짐);
+  assert.deepEqual(깨진것.map((f) => `${f.level}:${f.code}`), ['확인할 것:lab-real-lipsync']);
+  assert.match(깨진것[0].message, /게시\/입모양\.json/);
+  assert.match(깨진것[0].message, /video_입모양\/입모양\.json/);
+  assert.match(깨진것[0].where, /게시\/입모양\.json/);
+  // 하나라도 제대로 읽히면 통과
+  fs.writeFileSync(path.join(깨짐.dir, 'video_입모양', '입모양.json'), '{"걸림":0,"컷":[]}');
+  assert.deepEqual(관문.storyFindings(깨짐), []);
+
+  const 짧은칸 = 좋은칸.map((c, i) => [c[0], `${(i * 2.2).toFixed(2)}–${((i + 1) * 2.2).toFixed(2)}`, '2.20', c[3], c[4], c[5]]); // 22.0초
+  // GB11 · CA6 — 지금 게시 영상(Buffer.alloc(1234))의 실제 SHA-256 열쇠 항목을 고르고, 같은 경로 · 바이트의 옛 항목은 쓰지 않는다
+  const b = 편('LAB_오팔린잰길이_mn_20261208');
+  fs.writeFileSync(path.join(b.dir, '게시', '입모양.json'), '{"영상":"../01-instagram/video.mp4","걸림":0,"컷":[]}');
+  fs.mkdirSync(path.join(b.dir, '게시', '01-instagram'));
+  fs.writeFileSync(path.join(b.dir, '게시', '01-instagram', 'video.mp4'), Buffer.alloc(1234));
+  const 지금해시 = crypto.createHash('sha256').update(Buffer.alloc(1234)).digest('hex');
+  const 항목 = (길이초, 시각) => ({ 경로: '게시/01-instagram/video.mp4', 바이트: 1234, 시각, 지문: { 파일: { 경로: '게시/01-instagram/video.mp4', 바이트: 1234, 길이초 } } });
+  const 지문 = (x) => fs.writeFileSync(path.join(b.dir, '게시', '미디어지문.json'), JSON.stringify({ 항목: x }));
+  지문({ ['c'.repeat(64)]: 항목(33.5, '2026-12-09T00:00:00Z'), [지금해시]: 항목(22, '2026-12-08T00:00:00Z') });
+  assert.deepEqual(관문.storyFindings(b), [], '옛 항목(같은 경로 · 바이트, 더 늦게 잼 33.5초)이 아니라 실제 해시 항목 22초');
+  assert.equal(실사기록.지문항목고르기(b.dir, { ['c'.repeat(64)]: 항목(33.5, 'z') }, [지금해시]), null, '준 해시에 맞는 항목이 없으면 초안을 고르지 않는다');
+  // 잰 길이가 칸표 길이보다 먼저 — 칸표 31.85초(> 26)여도 잰 22초면 통과, 잰 30초면 칸표가 짧아도 걸린다
+  fs.writeFileSync(path.join(b.dir, '기획.md'), 기획(기본위, 좋은칸));
+  assert.deepEqual(관문.storyFindings(b), [], '잰 22초가 칸표 31.85초보다 앞선다');
+  지문({ [지금해시]: 항목(30, '2026-12-08T00:00:00Z') });
+  fs.writeFileSync(path.join(b.dir, '기획.md'), 기획(기본위, 짧은칸));
+  assert.deepEqual(관문.storyFindings(b).map((f) => f.code), ['lab-real-runtime'], '잰 30초 — 칸표 22초가 아니라 잰 값');
+  // 잰 값이 없으면(지금 영상 항목 없음) 칸표 길이로
+  지문({ ['c'.repeat(64)]: 항목(40, '2026-12-08T00:00:00Z') });
+  assert.deepEqual(관문.storyFindings(b), [], '잰 값이 없으면 칸표 22초');
+  fs.writeFileSync(path.join(b.dir, '기획.md'), 기획(기본위, 좋은칸));
+  assert.deepEqual(관문.storyFindings(b).map((f) => f.code), ['lab-real-runtime'], '잰 값이 없으면 칸표 31.85초');
+});
+
+test('12-07 교차 검수 GB8 — 최종확인.json에 해시가 없으면 최종확인_이력.jsonl의 가장 늦은 통과 · 작은 흠 줄의 파일 해시로 지문 항목을 고른다', (t) => {
+  const 실사기록 = require('../tools/lib/실사기록.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '이야기관문-GB8-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, '게시'));
+  // GA9: a~f가 든 64자리 해시 — 대소문자를 가리지 않는다
+  const [가, 나, 다, 라] = ['1a', '2b', '3c', 'ef'].map((c) => c.repeat(32));
+  // v2 GC7 · CC3: 최종확인.json이 미흡이면 그 해시(쓸 수 있는 꼴이어도)는 확정 영상이 아니다
+  fs.writeFileSync(path.join(dir, '게시', '최종확인.json'), JSON.stringify({ 결과: '미흡', 파일: [{ 경로: 'v.mp4', sha256: 라.toUpperCase() }] }));
+  fs.writeFileSync(path.join(dir, '게시', '최종확인_이력.jsonl'), [
+    JSON.stringify({ 결과: '통과', 파일: [{ sha256: 가 }] }),
+    JSON.stringify({ 결과: '작은 흠', 파일: [{ sha256: 나.toUpperCase() }] }),
+    '{깨진 줄',
+    JSON.stringify({ 결과: '미흡', 파일: [{ sha256: 다 }] }),
+  ].join('\n') + '\n');
+  assert.deepEqual(실사기록.최종확인해시들(dir), [나], '미흡 줄 · 깨진 줄은 건너뛰고 가장 늦은 통과 · 작은 흠 줄');
+  assert.match(나, /^[0-9a-f]{64}$/);
+  assert.match(나, /[a-f]/);
+  const 항목들 = { [가]: { 시각: '2026-12-09' }, [나.toUpperCase()]: { 시각: '2026-12-01' }, [라]: { 시각: '2026-12-10' } };
+  assert.equal(실사기록.지문항목고르기(dir, 항목들)[0], 나.toUpperCase(), '대문자 열쇠도 같은 해시');
+  // 최종확인.json에 쓸 해시가 있으면 그것이 먼저
+  fs.writeFileSync(path.join(dir, '게시', '최종확인.json'), JSON.stringify({ 결과: '통과', 파일: [{ sha256: 가 }] }));
+  assert.deepEqual(실사기록.최종확인해시들(dir), [가]);
+  // 확정 해시가 있는데 맞는 항목이 없으면 이름 · 늦은 항목으로 넘어가지 않는다
+  assert.equal(실사기록.지문항목고르기(dir, { [다]: { 시각: '2026-12-09' } }), null);
+});
+
+test('12-07 v2 확인 검수 GB1 · GB7 · CB4 — 편형식판정: 적은 「이야기」가 노래 폴더 이름보다 먼저 · 「포맷: 현지어인사」는 건너뜀 · LAB_OPALIN은 계정 없이도 오팔린실사 · 비몽골 계정 편은 제외', () => {
+  const 나라 = require('../tools/lib/게시성과나라.js');
+  assert.equal(관문.편형식판정('LAB_노래_새노래_20261205', { 형식: '이야기' }), '이야기', '적은 형식이 폴더 이름의 노래보다 먼저');
+  assert.equal(관문.편형식판정('LAB_노래_새노래_20261205', {}), '노래', '적은 형식이 없으면 폴더 이름');
+  assert.equal(관문.편형식판정('LAB_새이야기_mn_20261205', { 형식: '노래' }), '노래');
+  assert.equal(관문.편형식판정('LAB_오팔린인사_mn_20261208', { 포맷: '현지어인사' }), '오팔린실사', '세부 포맷은 건너뛰고 폴더 이름으로');
+  assert.equal(관문.편형식판정('LAB_오팔린인사_mn_20261208', { 포맷: '현지어인사', 돌림: { 형식: '이야기' } }), '이야기', '세부 포맷을 건너뛰고 다음 칸의 형식');
+  assert.equal(관문.편형식판정('LAB_OPALIN_hello_20261208', {}), '오팔린실사', '계정이 아직 없는 LAB_OPALIN');
+  assert.equal(관문.편형식판정('LAB_OPALIN_hello_20261208', { 판: [{ 계정: 'lab-us-youtube' }] }), null, '비몽골 계정만 적힌 편은 제외');
+  assert.equal(관문.편형식판정('LAB_오팔린인사_20261208', { 계정: ['lab-us-youtube', 'lab-jp-tiktok'] }), null);
+  assert.equal(관문.편형식판정('LAB_새이야기_20261208', {}), null);
+  // 성과 표(게시성과나라)도 같은 셈 — 모르면 줄 편
+  assert.equal(나라.형식Of({ 형식: '이야기' }, 'LAB_노래_새노래_20261205'), '이야기');
+  assert.equal(나라.형식Of({}, 'LAB_노래_새노래_20261205'), '노래');
+  assert.equal(나라.형식Of({ 포맷: '현지어인사' }, 'LAB_오팔린인사_mn_20261208'), '오팔린실사');
+  assert.equal(나라.형식Of({ 포맷: '현지어인사' }), 나라.LINE_PIECE);
+  assert.equal(나라.형식Of(null, 'LAB_OPALIN_hello_20261208'), '오팔린실사');
+  // ㉖ 대상: 「형식: 이야기」인 노래 이름 폴더는 대상, 「형식: 노래」는 제외
+  assert.deepEqual(관문.대상({ name: 'LAB_노래_새노래_20261205', prep: { 브랜드: 'LAB', 형식: '이야기' } }), { 대상: true });
+  assert.equal(관문.대상({ name: 'LAB_새이야기_mn_20261205', prep: { 브랜드: 'LAB', 형식: '노래' } }).대상, false);
+});
+
+test('12-07 v2 확인 검수 GB7 — 대상: 보통 실행은 LAB 브랜드 · STORY_FROM 날짜를 오팔린실사 · 손글씨이름 갈래보다 먼저 보고, --강제는 그대로 넘는다', () => {
+  const 옛오팔린 = { name: 'LAB_오팔린인사_mn_20261130', prep: { 브랜드: 'LAB' } };
+  const 옛 = 관문.대상(옛오팔린);
+  assert.equal(옛.대상, false);
+  assert.match(옛.까닭, new RegExp(관문.STORY_FROM));
+  assert.deepEqual(관문.대상(옛오팔린, { 강제: true }), { 대상: true, 형식: '오팔린실사' });
+  const 남의오팔린 = { name: 'PULSE_오팔린인사_mn_20261208', prep: { 브랜드: 'PULSE', 형식: '오팔린실사' } };
+  assert.deepEqual(관문.대상(남의오팔린), { 대상: false, 까닭: 'LAB 편이 아니다' });
+  assert.deepEqual(관문.대상(남의오팔린, { 강제: true }), { 대상: true, 형식: '오팔린실사' });
+  assert.match(관문.대상({ name: 'LAB_손글씨이름_mn_20261130', prep: { 브랜드: 'LAB' } }).까닭, /날짜/, '옛 손글씨이름 편은 날짜로 먼저 빠진다');
+  assert.equal(관문.대상({ name: 'LAB_손글씨이름_mn_20261130', prep: { 브랜드: 'LAB' } }, { 강제: true }).대상, false, '--강제여도 손글씨이름은 짜임을 보지 않는다');
+  assert.deepEqual(관문.대상({ name: 'LAB_오팔린인사_mn_20261208', prep: { 브랜드: 'LAB' } }), { 대상: true, 형식: '오팔린실사' });
+});
+
+test('12-07 v2 확인 검수 GB5 · CB1 · GB6 — 입모양 기록은 지금 게시 영상(해시 먼저, 없으면 이름)의 것만 · 걸림 N건 · 영상마다 잰 길이(없으면 칸표)', (t) => {
+  const crypto = require('node:crypto');
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), '이야기관문-v2-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const prep = { 브랜드: 'LAB', 형식: '오팔린실사' };
+  const 해시 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+  const 편 = (name, 영상들 = { '01-instagram': Buffer.alloc(500) }) => {
+    const dir = path.join(뿌리, name);
+    fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+    for (const [판, buf] of Object.entries(영상들)) { fs.mkdirSync(path.join(dir, '게시', 판)); fs.writeFileSync(path.join(dir, '게시', 판, 'video.mp4'), buf); }
+    return { dir, name, prep };
+  };
+  const 입 = (b, 값, 자리 = '게시/video_입모양/입모양.json') => { fs.mkdirSync(path.dirname(path.join(b.dir, 자리)), { recursive: true }); fs.writeFileSync(path.join(b.dir, 자리), JSON.stringify(값)); };
+  const 입모양 = (list) => list.filter((f) => f.code === 'lab-real-lipsync');
+  // 해시가 맞는 기록(대문자도) · 걸림 2 → 입모양 걸림 2건
+  const 가 = 편('LAB_오팔린걸림_mn_20261208');
+  입(가, { 영상: '../01-instagram/video.mp4', 영상sha256: 해시(Buffer.alloc(500)).toUpperCase(), 걸림: 2, 컷: [] });
+  const 걸림 = 입모양(관문.storyFindings(가));
+  assert.deepEqual(걸림.map((f) => f.level), ['확인할 것']);
+  assert.match(걸림[0].message, /입모양 걸림 2건/);
+  // 「걸림」 수가 없으면 컷 판정으로 센다
+  입(가, { 영상sha256: 해시(Buffer.alloc(500)), 컷: [{ 판정: '걸림' }, { 판정: '확인' }] });
+  assert.match(입모양(관문.storyFindings(가))[0].message, /입모양 걸림 1건/);
+  // 해시가 다르면 이름이 같아도 지금 영상 기록이 아니다 → 기록 없음
+  입(가, { 영상: 'video.mp4', 영상sha256: 'e'.repeat(64), 걸림: 0, 컷: [] });
+  const 다른 = 입모양(관문.storyFindings(가));
+  assert.equal(다른.length, 1);
+  assert.match(다른[0].message, /기록 없음/);
+  // 해시가 없으면 파일 이름으로 — 같은 이름 · 걸림 0은 조용하고, 다른 이름은 기록 없음
+  입(가, { 영상: 'video.mp4', 걸림: 0, 컷: [] });
+  assert.deepEqual(입모양(관문.storyFindings(가)), []);
+  입(가, { 영상: 'draft.mp4', 걸림: 0, 컷: [] });
+  assert.match(입모양(관문.storyFindings(가))[0].message, /기록 없음/);
+
+  // 게시 영상 둘 — 영상마다 제 해시 항목의 잰 길이. 하나라도 26초를 넘으면 lab-real-runtime
+  const [짧은, 긴] = [Buffer.alloc(600), Buffer.alloc(700)];
+  const 나 = 편('LAB_오팔린두판_mn_20261208', { '01-instagram': 짧은, '02-youtube': 긴 });
+  입(나, { 영상: 'video.mp4', 걸림: 0, 컷: [] });
+  // 12-07 GC2 · GA2: 두 판이 다 video.mp4이고 판을 가릴 수 없는 해시 없는 옛 기록뿐이면 영상마다 다시 잴 안내
+  assert.deepEqual(입모양(관문.storyFindings(나)).map((f) => f.where), ['게시/01-instagram/video.mp4', '게시/02-youtube/video.mp4']);
+  const 지문 = (항목) => fs.writeFileSync(path.join(나.dir, '게시', '미디어지문.json'), JSON.stringify({ 항목 }));
+  const 잰 = (길이초) => ({ 지문: { 파일: { 길이초 } } });
+  const 길이 = () => 관문.storyFindings(나).filter((f) => f.code === 'lab-real-runtime');
+  지문({ [해시(짧은)]: 잰(20), [해시(긴)]: 잰(28) });
+  const 넘음 = 길이();
+  assert.equal(넘음.length, 1, '둘째 판이 28초');
+  assert.match(넘음[0].message, /28초/);
+  assert.match(넘음[0].message, /02-youtube/);
+  지문({ [해시(짧은)]: 잰(20), [해시(긴)]: 잰(24) });
+  assert.deepEqual(길이(), []);
+  // 잰 값이 없는 영상(항목 없음 · 0 · null · 빈 글)은 칸표 길이로 — 칸표 22초면 조용, 31.85초면 걸린다
+  const 짧은칸 = 좋은칸.map((c, i) => [c[0], `${(i * 2.2).toFixed(2)}–${((i + 1) * 2.2).toFixed(2)}`, '2.20', c[3], c[4], c[5]]);
+  for (const 빈 of [undefined, 0, null, '']) {
+    지문({ [해시(짧은)]: 잰(20), ...(빈 === undefined ? {} : { [해시(긴)]: 잰(빈) }) });
+    fs.writeFileSync(path.join(나.dir, '기획.md'), 기획(기본위, 짧은칸));
+    assert.deepEqual(길이(), [], `잰 값 ${JSON.stringify(빈)} — 칸표 22초`);
+    fs.writeFileSync(path.join(나.dir, '기획.md'), 기획(기본위, 좋은칸));
+    const 칸표 = 길이();
+    assert.equal(칸표.length, 1, `잰 값 ${JSON.stringify(빈)} — 칸표 31.85초`);
+    assert.match(칸표[0].message, /31\.85초/);
+  }
+});
+
+test('12-07 v2 확인 검수 GC7 · CC3 · GC6 · GC17 — 실사기록: 미흡 최종확인은 해시를 주지 않고, 준 우선해시 밖으로 넘어가지 않으며, 게시 영상과 안 맞는 초안 지문은 고르지 않는다', (t) => {
+  const 실사기록 = require('../tools/lib/실사기록.js');
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), '이야기관문-실사기록-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const 새편 = (name) => { const dir = path.join(뿌리, name); fs.mkdirSync(path.join(dir, '게시'), { recursive: true }); return dir; };
+  const [가, 나, 다] = ['ab', 'cd', 'ef'].map((c) => c.repeat(32));
+  // GC7 · CC3 — 최종확인.json이 미흡이면 그 해시를 쓰지 않고 이력의 마지막 통과 줄로, 통과 · 작은 흠이면 그 해시
+  const 확인편 = 새편('확인');
+  const 확인 = (결과) => fs.writeFileSync(path.join(확인편, '게시', '최종확인.json'), JSON.stringify({ 결과, 파일: [{ sha256: 가 }] }));
+  확인('미흡');
+  assert.deepEqual(실사기록.최종확인해시들(확인편), [], '이력도 없으면 빈 배열');
+  fs.writeFileSync(path.join(확인편, '게시', '최종확인_이력.jsonl'), `${JSON.stringify({ 결과: '통과', 파일: [{ sha256: 나 }] })}\n${JSON.stringify({ 결과: '미흡', 파일: [{ sha256: 가 }] })}\n`);
+  assert.deepEqual(실사기록.최종확인해시들(확인편), [나]);
+  확인('작은 흠');
+  assert.deepEqual(실사기록.최종확인해시들(확인편), [가]);
+  // GC6 — 우선해시를 주면 그 안에서만: 맞는 항목이 없으면 최종확인 해시(가) 항목이 있어도 null
+  const 항목들 = { [가]: { 시각: '2026-12-09' }, [나]: { 시각: '2026-12-08' } };
+  assert.equal(실사기록.지문항목고르기(확인편, 항목들, [다]), null);
+  assert.equal(실사기록.지문항목고르기(확인편, 항목들, [나.toUpperCase()])[0], 나);
+  assert.equal(실사기록.지문항목고르기(확인편, 항목들)[0], 가, '우선해시가 없으면 최종확인 해시');
+  // GC17 — 해시가 없는 편: 게시 영상이 디스크에 있는데 이름 · 바이트가 맞는 항목이 없으면 null, 맞으면 그 항목, 게시 영상이 없으면 가장 늦은 항목
+  const 해시없음 = 새편('해시없음');
+  const 초안 = { [다]: { 경로: '초안/video.mp4', 바이트: 999, 시각: '2026-12-09' } };
+  assert.equal(실사기록.지문항목고르기(해시없음, 초안)[0], 다, '게시 영상이 없으면 가장 늦은 항목');
+  fs.mkdirSync(path.join(해시없음, '게시', '01-instagram'));
+  fs.writeFileSync(path.join(해시없음, '게시', '01-instagram', 'video.mp4'), Buffer.alloc(321));
+  assert.equal(실사기록.지문항목고르기(해시없음, 초안), null, '상관없는 초안 지문을 고르지 않는다');
+  // 12-07 GD4 · GA1: 이름 · 바이트가 맞아도 열쇠가 그 파일의 실제 SHA-256과 다르면 null, 실제 해시 열쇠면 고른다
+  assert.equal(실사기록.지문항목고르기(해시없음, { ...초안, [나]: { 경로: '게시/01-instagram/video.mp4', 바이트: 321, 시각: '2026-12-01' } }), null, '이름 · 바이트만 같은 옛 항목');
+  const 실해시 = require('node:crypto').createHash('sha256').update(Buffer.alloc(321)).digest('hex');
+  const 맞는항목 = { 경로: '게시/01-instagram/video.mp4', 바이트: 321, 시각: '2026-12-01' };
+  assert.equal(실사기록.지문항목고르기(해시없음, { ...초안, [나]: { ...맞는항목, 시각: '2026-12-09' }, [실해시]: 맞는항목 })[0], 실해시, '실제 SHA-256 열쇠 항목');
+  assert.equal(실사기록.지문항목고르기(해시없음, { [실해시.slice(0, 12).toUpperCase()]: 맞는항목 })[0], 실해시.slice(0, 12).toUpperCase(), '12자리 이상 앞자리 열쇠도 실제 해시와 맞으면');
+});
+
+test('12-07 GC1 · GC2 · GC3 · GA2 — 입모양 기록은 서로 다른 게시 영상(해시)마다 따로 · 해시 맞는 기록이 있으면 그것만 · 해시 없는 옛 기록은 영상 하나뿐이거나 판으로 묶일 때만', (t) => {
+  const crypto = require('node:crypto');
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), '이야기관문-GC2-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const prep = { 브랜드: 'LAB', 형식: '오팔린실사' };
+  const 해시 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+  const 편 = (name, 영상들) => {
+    const dir = path.join(뿌리, name);
+    fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+    for (const [판, buf] of Object.entries(영상들)) { fs.mkdirSync(path.join(dir, '게시', 판)); fs.writeFileSync(path.join(dir, '게시', 판, 'video.mp4'), buf); }
+    return { dir, name, prep };
+  };
+  const 입 = (b, 자리, 값) => { fs.mkdirSync(path.dirname(path.join(b.dir, 자리)), { recursive: true }); fs.writeFileSync(path.join(b.dir, 자리), JSON.stringify(값)); };
+  const 입모양 = (b) => 관문.storyFindings(b).filter((f) => f.code === 'lab-real-lipsync');
+  const [인스타, 유튜브] = [Buffer.alloc(800), Buffer.alloc(900)];
+
+  // 인스타판만 기록이 있으면 유튜브판 영상 경로를 짚고, 안내는 그 판의 --밖으로
+  const 가 = 편('LAB_오팔린두판기록_mn_20261208', { '01-instagram': 인스타, '02-youtube': 유튜브 });
+  입(가, '게시/01-instagram/video_입모양/입모양.json', { 영상: 'video.mp4', 영상sha256: 해시(인스타), 걸림: 0, 컷: [] });
+  const 빠짐 = 입모양(가);
+  assert.equal(빠짐.length, 1);
+  assert.equal(빠짐[0].where, '게시/02-youtube/video.mp4');
+  assert.match(빠짐[0].message, /지금 게시 영상\(게시\/02-youtube\/video\.mp4\)의 입모양검사 기록 없음/);
+  assert.match(빠짐[0].message, /게시\/02-youtube\/video\.mp4 --종류 말 --밖 게시\/02-youtube\/video_입모양/);
+  입(가, '게시/02-youtube/video_입모양/입모양.json', { 영상: 'video.mp4', 영상sha256: 해시(유튜브), 걸림: 2, 컷: [] });
+  const 유튜브걸림 = 입모양(가);
+  assert.equal(유튜브걸림.length, 1);
+  assert.match(유튜브걸림[0].message, /입모양 걸림 2건\(게시\/02-youtube\/video_입모양\/입모양\.json\)/);
+  입(가, '게시/02-youtube/video_입모양/입모양.json', { 영상: 'video.mp4', 영상sha256: 해시(유튜브), 걸림: 0, 컷: [] });
+  assert.deepEqual(입모양(가), [], '두 판 모두 제 해시 기록이 있으면 조용');
+
+  // 해시 맞는 기록이 있으면 같은 이름의 해시 없는 옛 기록(걸림 1)을 섞지 않는다
+  const 나 = 편('LAB_오팔린옛기록_mn_20261208', { '01-instagram': 인스타 });
+  입(나, '게시/입모양.json', { 영상: 'video.mp4', 걸림: 1, 컷: [] });
+  assert.match(입모양(나)[0].message, /입모양 걸림 1건/, '영상이 하나뿐이면 해시 없는 옛 기록도 보조로 본다');
+  입(나, '게시/01-instagram/video_입모양/입모양.json', { 영상: 'video.mp4', 영상sha256: 해시(인스타), 걸림: 0, 컷: [] });
+  assert.deepEqual(입모양(나), [], '해시 맞는 기록만으로 판정');
+
+  // 두 판 다 video.mp4 · 해시 없는 기록뿐: 판 폴더 아래 기록이나 「영상」의 판 폴더로 묶이면 인정, 못 묶으면 다시 잴 안내
+  const 다 = 편('LAB_오팔린해시없는두판_mn_20261208', { '01-instagram': 인스타, '02-youtube': 유튜브 });
+  입(다, '게시/01-instagram/video_입모양/입모양.json', { 영상: 'video.mp4', 걸림: 0, 컷: [] });
+  assert.deepEqual(입모양(다).map((f) => f.where), ['게시/02-youtube/video.mp4'], '판 폴더 아래 기록은 그 판에만');
+  입(다, '게시/입모양.json', { 영상: '../02-youtube/video.mp4', 걸림: 0, 컷: [] });
+  assert.deepEqual(입모양(다), [], '「영상」의 판 폴더로 묶인 기록');
+  입(다, '게시/입모양.json', { 영상: 'video.mp4', 걸림: 0, 컷: [] });
+  assert.deepEqual(입모양(다).map((f) => f.where), ['게시/02-youtube/video.mp4'], '판을 못 가리는 기록은 유튜브판 기록이 아니다');
+
+  // 두 판이 같은 내용(같은 해시)이면 한 영상 — 해시 없는 기록 하나로 둘 다 본다
+  const 라 = 편('LAB_오팔린같은영상_mn_20261208', { '01-instagram': 인스타, '02-youtube': 인스타 });
+  입(라, '게시/video_입모양/입모양.json', { 영상: 'video.mp4', 걸림: 0, 컷: [] });
+  assert.deepEqual(입모양(라), []);
+});
+
+test('12-07 GC4 · GA3 — 게시 영상이 디스크에 없고 최종확인 해시가 있으면 그 해시와 맞는 입모양 기록만 본다(초안 기록이 최종본 기록 없음을 가리지 않는다)', (t) => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), '이야기관문-GC4-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const dir = path.join(뿌리, 'LAB_오팔린최종본_mn_20261208');
+  fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+  const b = { dir, name: path.basename(dir), prep: { 브랜드: 'LAB', 형식: '오팔린실사' } };
+  const [최종, 초안] = ['5a', '6b'].map((c) => c.repeat(32));
+  const 입 = (값) => fs.writeFileSync(path.join(dir, '게시', '입모양.json'), JSON.stringify(값));
+  const 입모양 = () => 관문.storyFindings(b).filter((f) => f.code === 'lab-real-lipsync');
+  입({ 영상: 'video.mp4', 영상sha256: 초안, 걸림: 0, 컷: [] });
+  assert.deepEqual(입모양(), [], '최종확인 해시가 없으면(기획 · 굽기 단계) 읽힌 기록을 모두 본다');
+  fs.writeFileSync(path.join(dir, '게시', '최종확인.json'), JSON.stringify({ 결과: '통과', 파일: [{ 경로: 'video.mp4', sha256: 최종 }] }));
+  const 초안만 = 입모양();
+  assert.equal(초안만.length, 1);
+  assert.match(초안만[0].message, /최종확인한 영상.*입모양검사 기록 없음/);
+  입({ 영상: 'video.mp4', 걸림: 0, 컷: [] });
+  assert.equal(입모양().length, 1, '해시 없는 기록도 최종본 기록이 아니다');
+  입({ 영상: 'video.mp4', 영상sha256: 최종.toUpperCase(), 걸림: 0, 컷: [] });
+  assert.deepEqual(입모양(), []);
+  입({ 영상: 'video.mp4', 영상sha256: 최종, 걸림: 3, 컷: [] });
+  assert.match(입모양()[0].message, /입모양 걸림 3건/);
+});
+
+test('12-07 GC6 — 26초 상한(lab-real-runtime)은 LAB 몽골어 오팔린 학습 편에만: _en_ · _us_ · _jp_ · 비몽골 언어 · 공모전 · 광고 편은 길이를 보지 않고 입모양 권장만', (t) => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), '이야기관문-GC6-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const 편 = (name, prep = {}, 입모양 = true) => {
+    const dir = path.join(뿌리, name);
+    fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '기획.md'), 기획(기본위, 좋은칸)); // 칸표 31.85초
+    if (입모양) fs.writeFileSync(path.join(dir, '게시', '입모양.json'), '{"영상":"video.mp4","걸림":0,"컷":[]}');
+    return { dir, name, prep: { 브랜드: 'LAB', ...prep } };
+  };
+  assert.deepEqual(레벨(관문.storyFindings(편('LAB_오팔린귀테스트_mn_20261208'))), ['확인할 것:lab-real-runtime'], '몽골 편은 26초 상한');
+  assert.deepEqual(레벨(관문.storyFindings(편('LAB_오팔린귀테스트_20261208'))), ['확인할 것:lab-real-runtime'], '꼬리표가 없으면 몽골어 기본');
+  for (const [이름, prep] of [
+    ['LAB_오팔린귀테스트_en_20261208', {}],
+    ['LAB_오팔린귀테스트_us_20261208', {}],
+    ['LAB_OPALIN_hello_jp_20261208', {}],
+    ['LAB_오팔린귀테스트언어_20261208', { 언어: 'en' }],
+    ['LAB_오팔린공모_mn_20261208', {}],
+    ['LAB_오팔린출품편_mn_20261208', { 공모전: true }],
+    ['LAB_오팔린인사_AD_mn_20261208', {}],
+    ['LAB_오팔린인사광고_mn_20261208', {}],
+    ['LAB_오팔린인사_mn_20261209', { 광고: true }],
+  ]) {
+    assert.equal(관문.대상({ name: 이름, prep: { 브랜드: 'LAB', ...prep } }).형식, '오팔린실사', 이름);
+    assert.deepEqual(관문.storyFindings(편(이름, prep)), [], `${이름} — 26초 상한 없음`);
+  }
+  assert.deepEqual(레벨(관문.storyFindings(편('LAB_오팔린귀테스트입없음_en_20261208', {}, false))), ['확인할 것:lab-real-lipsync'], '실사 입모양 권장은 그대로');
+});

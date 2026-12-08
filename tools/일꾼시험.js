@@ -27,6 +27,7 @@ const 동시 = 10;         // 32 vCPU(c2d-highcpu-32)에 자리 셋 — 이 PC(C
 const 자리기다림초 = 120;  // 서버 자리 셋이 다 차 있으면 이만큼만 기다리고 이 PC로 돌린다
 const 서버한도초 = 300;    // 이 PC에서 15분 걸리던 시험이 서버에서 수십 초다 — 5분을 넘기면 걸린 것으로 보고 이 PC로 돌린다
 const 환경셈초 = 150;      // 시험.sh가 몰이 뒤 이 PC가 봐야 할 파일을 셈하는 한도(120초)에 여유를 더한 것
+const 읽기셈초 = 30;       // 시험.sh가 그 뒤 시험별 읽음(CI 희소 체크아웃 대조용, 12-07)을 묶는 한도(25초)에 여유를 더한 것
 const 설치초 = 300;        // 자리의 npm ci(꾸러미 잠금이 바뀌었을 때) 몫
 const 마감여유초 = 60;     // 서버 마감과 SSH 한도 사이 — 결과를 보내는 몫(시험.sh가 gzip해 보낸다 — 30 MiB TAP이 수 MiB로 줄어 2 Mbps에서도 수십 초 안)
 const 우리저장소 = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)unmet23-lab\/synk-appsscript(?:\.git)?\/?$/i;
@@ -141,27 +142,29 @@ async function 준비({ root, 머리, 바탕, 원격 = 'origin', 켜기기다림
     try { fs.rmSync(파일, { force: true }); } catch { /* 이미 없다 */ }
   }
   const 준비초 = Math.round((Date.now() - 시작) / 1000);
-  return { 주소, 작업, 준비초, 한도ms: 서버한도초 * 1000, 실행: (입력) => 실행({ ...입력, 주소, 작업, 머리, ssh인자: 서버.ssh인자 }) };
+  return { 주소, 작업, 머리, 준비초, 한도ms: 서버한도초 * 1000, 실행: (입력) => 실행({ ...입력, 주소, 작업, 머리, ssh인자: 서버.ssh인자 }) };
 }
 
 const b64 = (줄들) => Buffer.from(줄들.join('\n'), 'utf8').toString('base64');
 const 홑따옴 = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 /** 일꾼에서 한 판 → { 몰이, 장부글, taps, 초 } 또는 { 되돌림: 까닭 }(시험이 안 돌았다 — 이 PC에서 돈다).
- *  서버는 그 커밋의 tools/lib/관련시험몰이.cjs로 돈다. 판정은 관련시험.js 일꾼으로가 이 PC와 같은 몰이판정으로 한다. */
-function 실행({ 주소, 작업, 머리, ssh인자, 시험, 이PC전용 = [], 새파일 = [], 한도ms }) {
+ *  서버는 그 커밋의 tools/lib/관련시험몰이.cjs로 돈다. 판정은 관련시험.js 일꾼으로가 이 PC와 같은 몰이판정으로 한다.
+ *  희소읽기: 거짓이면(SYNK_희소읽기=끔) 서버도 읽기 기록기를 붙이지 않고 읽음을 묶지 않는다(SPARSE_TRACE=0, 12-07 GA4).
+ *  돌림: ssh를 부르는 함수(시험이 끼운다). */
+function 실행({ 주소, 작업, 머리, ssh인자, 시험, 이PC전용 = [], 새파일 = [], 한도ms, 희소읽기 = process.env.SYNK_희소읽기 !== '끔', 돌림 = spawnSync }) {
   const 한도초 = Math.max(30, Math.min(서버한도초, Math.floor(한도ms / 1000)));
   // SSH 한도 = 자리 기다림 · 설치 · 시험 · 몰이 끝 기다림 · 환경 셈 · 여유. 서버는 그보다 마감여유초 앞의 마감(DEADLINE, 스크립트 시작부터 초) 안에서
   // 설치 · 시험 · 환경 셈 한도를 줄여 결과가 SSH 한도 전에 닿게 한다(일꾼몰이-6 GA2 · -7 GA3)
-  const ssh한도초 = 자리기다림초 + 설치초 + 한도초 + 60 + 환경셈초 + 마감여유초;
+  const ssh한도초 = 자리기다림초 + 설치초 + 한도초 + 60 + 환경셈초 + 읽기셈초 + 마감여유초;
   const 머리말 = [`JOB=${홑따옴(작업)}`, `HEAD_SHA=${홑따옴(머리)}`, `TESTS_B64=${홑따옴(b64(시험))}`,
     `PC_TESTS_B64=${홑따옴(b64(이PC전용.map((p) => p.replace(/\\/g, '/'))))}`,
-    `NEW_JSON=${홑따옴(JSON.stringify(새파일))}`, `CONC=${동시}`, `LIMIT=${한도초}`, `SLOT_WAIT=${자리기다림초}`, `DEADLINE=${ssh한도초 - 마감여유초}`].join('\n');
+    `NEW_JSON=${홑따옴(JSON.stringify(새파일))}`, `CONC=${동시}`, `LIMIT=${한도초}`, `SLOT_WAIT=${자리기다림초}`, `DEADLINE=${ssh한도초 - 마감여유초}`, `SPARSE_TRACE=${희소읽기 ? 1 : 0}`].join('\n');
   const 규칙 = fs.readFileSync(path.join(__dirname, 'lib', '일꾼자리희소.txt'), 'utf8').replace(/\r\n/g, '\n');
   const 셸글 = (이름) => fs.readFileSync(path.join(__dirname, '일꾼', 이름), 'utf8').replace(/\r\n/g, '\n');
   const 글 = [`LEGACY_SPARSE_B64=${홑따옴(b64([규칙]))}`, 셸글('자리.sh'), 셸글('시험.sh')].join('\n');
   const 시작 = Date.now();
-  const p = spawnSync('ssh', [...ssh인자(주소), 'bash -s'], { input: `${머리말}\n${글}`, encoding: 'utf8', windowsHide: true, timeout: ssh한도초 * 1000, maxBuffer: 256 << 20 });
+  const p = 돌림('ssh', [...ssh인자(주소), 'bash -s'], { input: `${머리말}\n${글}`, encoding: 'utf8', windowsHide: true, timeout: ssh한도초 * 1000, maxBuffer: 256 << 20 });
   return 응답읽기(p, Math.round((Date.now() - 시작) / 1000));
 }
 
@@ -186,7 +189,15 @@ function 응답읽기(p, 초) {
     return { 되돌림: `일꾼 응답 자료의 꼴이 다르다${덧}` };
   }
   const 몰이 = 코드 === 124 ? { status: null, error: { code: 'ETIMEDOUT' } } : { status: 코드, signal: null };
-  return { 몰이, 장부글: 자료.장부, taps: 자료.taps, 환경: Array.isArray(자료.환경) ? 자료.환경 : null, 초 };
+  const 읽음 = 읽음꼴(자료.읽음) ? 자료.읽음 : null;
+  return { 몰이, 장부글: 자료.장부, taps: 자료.taps, 환경: Array.isArray(자료.환경) ? 자료.환경 : null, ...(읽음 ? { 읽음 } : {}), 초 };
+}
+
+/** 서버가 그 커밋의 tools/lib/희소읽기.cjs 시험읽음으로 묶은 시험별 읽음(12-07) — { 읽음, 인자: { 시험: [경로] }, 본: [시험] }.
+ *  꼴이 다르면 받지 않는다(null). 시험 결과는 그대로 쓰고, 관련시험.js 돌리기가 그 시험들의 희소 읽기를 못 봄으로 적는다. */
+function 읽음꼴(값) {
+  const 표 = (x) => x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every((v) => Array.isArray(v) && v.every((p) => typeof p === 'string'));
+  return Boolean(값 && typeof 값 === 'object' && 표(값.읽음) && 표(값.인자) && Array.isArray(값.본) && 값.본.every((p) => typeof p === 'string'));
 }
 
 // 사본의 .git에 복사해 시험 Node 프로세스에만 미리 읽힌다. 외부 준비물을 명시적으로 부르는 길은 그대로 쓴다.
@@ -333,6 +344,303 @@ function PC커밋시험(root, 머리, 시험) {
   }
 }
 
+// ── 격리 사본 재실행(12-07 3차 GA1) ───────────────────────────────────────────────
+// push가 거절돼 다시 쌓은 커밋(또는 작업본이 origin보다 뒤처진 첫 판의 올릴 커밋)에서 읽기 기록이 낡은 시험을, 일꾼을 못 쓸 때 이 PC의
+// 임시 사본에서 그 커밋 그대로 다시 돈다. 사본은 os.tmpdir() 아래에 둔다 — 작업본(.tmp)에 두면 .gitignore가 없는 저장소의 git status를 더럽힌다.
+// 같은 올리기 안의 재시도는 사본 하나를 다시 쓰고(커밋만 갈아 꺼낸다), 올리기가 끝나면 닫기로 치운다.
+
+const 격리흐름 = ['syntax-check', 'wide-tests', 'conditional-qa'];
+
+/** 사본에서 git을 부를 환경 — 훅에서 불러도 원래 작업본 · 색인을 가리키지 않게 저장소 지정 GIT_* 를 뺀다. */
+function 격리환경() {
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) {
+    if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|PREFIX|NAMESPACE|CEILING_DIRECTORIES)$/i.test(k)) delete env[k];
+  }
+  delete env.NODE_TEST_CONTEXT;
+  return env;
+}
+
+/** 빈 격리 사본을 연다 → { 사본, 원본, 닫기 }. 원본의 객체를 빌려 쓰는(--shared) 체크아웃 없는 클론이다. */
+function 격리사본만들기(root) {
+  const 원본 = fs.realpathSync(root);
+  const 폴더 = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-격리시험-')));
+  const env = 격리환경();
+  const 닫기 = () => {
+    try { fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 }); } catch (e) {
+      process.stderr.write(`[일꾼] 경고: 격리 시험 사본을 치우지 못했다 (${폴더}) — ${e.code || e.message}\n`);
+    }
+  };
+  try {
+    const p = git(폴더, ['clone', '-q', '--shared', '--no-checkout', '--single-branch', '--no-tags', '--', 원본, '.'], { env, timeout: 600000 });
+    if (p.status !== 0 || p.error) throw Error(`격리 사본 clone 실패 — ${(p.error?.message || String(p.stderr || '').trim()).slice(-300)}`);
+    for (const args of [['config', 'core.longpaths', 'true'], ['config', 'core.hooksPath', path.join(폴더, '.git', '빈훅')], ['config', 'core.autocrlf', 'false']]) {
+      const q = git(폴더, args, { env });
+      if (q.status !== 0 || q.error) throw Error(`격리 사본 설정 실패 — ${String(q.stderr || '').trim().slice(-300)}`);
+    }
+  } catch (e) { 닫기(); throw e; }
+  return { 사본: 폴더, 원본, 닫기 };
+}
+
+/** 커밋 안 파일 글(없으면 null). */
+function 커밋글(폴더, 커밋, rel, env) {
+  const t = git(폴더, ['-c', 'core.quotepath=false', 'ls-tree', '--format=%(objectname)', 커밋, '--', rel], { env });
+  if (t.status !== 0 || t.error) throw Error(`커밋 ${String(커밋).slice(0, 10)}의 ${rel}을 찾지 못했다`);
+  const 객체 = String(t.stdout).trim();
+  if (!객체) return null;
+  const b = git(폴더, ['cat-file', 'blob', 객체], { env });
+  if (b.status !== 0 || b.error) throw Error(`커밋 ${String(커밋).slice(0, 10)}의 ${rel}을 읽지 못했다`);
+  return String(b.stdout);
+}
+
+/** 격리 사본 안의 npm ci 폴더인가 → 정규화한 「/」 상대 경로(사본 자체는 '.') · 아니면 null(12-07 5차 GA2).
+ *  절대 경로 · 드라이브 경로 · 「..」(역슬래시 포함)를 거르고, package.json이 있는 폴더의 실제 경로(심볼릭 링크 · 정션을 따라간 것)도 사본 안이어야 한다. */
+function 사본안설치경로(폴더, p) {
+  const 사본실제 = fs.realpathSync(폴더);
+  if (p === '.') return '.';
+  if (typeof p !== 'string' || !p || path.isAbsolute(p) || path.win32.isAbsolute(p) || /^[a-zA-Z]:/.test(p)) return null;
+  const 바른 = p.replace(/\\/g, '/');
+  if (바른.startsWith('/') || 바른.split('/').includes('..')) return null;
+  const 안인가 = (상대) => Boolean(상대) && 상대 !== '..' && !상대.startsWith(`..${path.sep}`) && !path.isAbsolute(상대);
+  const 대상 = path.resolve(사본실제, 바른);
+  const 상대 = path.relative(사본실제, 대상);
+  if (!안인가(상대)) return null;
+  if (!fs.existsSync(path.join(대상, 'package.json'))) return null;
+  let 실제;
+  try { 실제 = fs.realpathSync(대상); } catch { return null; }
+  if (!안인가(path.relative(사본실제, 실제))) return null;
+  return 상대.split(path.sep).join('/');
+}
+
+/** conditional-qa가 고른 시험(도는것)을 도는 runner.os 집합(12-07 5차 GA3) — matrix include의 os · route 짝과 등록부(cases.json)의 route로 가른다.
+ *  짝 · 등록을 못 읽거나 모르는 os · route가 있으면 null(전부 설치 — 더 까는 쪽이 안전하다). */
+function 조건부OS목록(yaml, 파일읽기, 도는것) {
+  try {
+    const 항목 = [];
+    for (const 줄 of String(yaml).replace(/\r\n/g, '\n').split('\n')) {
+      const m = 줄.match(/^\s*(-\s+)?(os|route):\s*['"]?([\w.-]+)['"]?\s*$/);
+      if (!m) continue;
+      if (m[1] || !항목.length) 항목.push({});
+      항목[항목.length - 1][m[2]] = m[3];
+    }
+    const OS = (이름) => (/^windows-/.test(이름) ? 'Windows' : /^ubuntu-/.test(이름) ? 'Linux' : /^macos-/.test(이름) ? 'macOS' : null);
+    const 길OS = new Map();
+    for (const x of 항목) {
+      if (!x.os || !x.route) continue;
+      const o = OS(x.os);
+      if (!o) return null;
+      길OS.set(x.route, o);
+    }
+    if (!길OS.size) return null;
+    const 고른 = new Set(도는것);
+    const 길들 = new Set(JSON.parse(String(파일읽기('tools/conditional-qa/cases.json'))).cases.filter((c) => 고른.has(c.file)).map((c) => c.route));
+    if (!길들.size) return null;
+    const 집합 = new Set();
+    for (const 길 of 길들) if (길OS.has(길)) 집합.add(길OS.get(길));
+    return 집합.size ? 집합 : null;
+  } catch { return null; }
+}
+
+/** 단계의 if: 식이 특정 runner.os 집합에서만 참이라고 확정할 수 있으면 그 OS 배열을, 아니면 null(보수적으로 설치 유지, 12-07 6차 GA2).
+ *  예: 「runner.os == 'Windows'」 · 「runner.os == 'Windows' && steps.x.outputs.hit != 'true'」 → ['Windows'].
+ *  「runner.os == 'Windows' || matrix.route == 'linux'」 · 「!(runner.os == 'Windows')」 → null(다른 OS에서도 참일 수 있다). */
+function 조건OS제한(식) {
+  // YAML 스칼라부터 푼다 — 줄 끝 주석(「runner.os == 'Windows' # Windows archive」) · 인용 스칼라(「"runner.os == 'Windows'"」), 12-07 7차 GA4.
+  // 여러 줄 블록(if: >-)과 깨진 따옴표는 확정하지 않는다(null, 보수적으로 설치 유지).
+  let 풀림;
+  try { 풀림 = require('./lib/희소읽기.cjs').YAML스칼라풀기(식); } catch { return null; }
+  if (/^[|>]/.test(풀림)) return null;
+  const 본문 = 풀림.trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, '$1').trim();
+  if (!본문 || /!\s*\(/.test(본문)) return null;
+  const 단일OS = (항) => {
+    let s = 항.trim();
+    while (s.startsWith('(') && s.endsWith(')')) s = s.slice(1, -1).trim();
+    const m = s.match(/^runner\.os\s*==\s*['"](Windows|Linux|macOS)['"]$/);
+    return m ? m[1] : null;
+  };
+  if (본문.includes('||')) {
+    const 갈래 = 본문.split('||').map(단일OS);
+    return 갈래.every(Boolean) ? [...new Set(갈래)] : null;
+  }
+  const 필수 = 본문.split('&&').map(단일OS).filter(Boolean);
+  if (!필수.length) return null;
+  const 고유 = [...new Set(필수)];
+  // 서로 다른 두 OS를 &&로 묶은 모순 식은 어떤 OS에서도 거짓([])
+  return 고유.length === 1 ? 고유 : [];
+}
+
+/** 워크플로 글에서 npm ci를 하는 폴더 — 주석 줄은 빼고 「(cd <경로> && … npm ci …)」 · 「npm ci … --prefix <경로>」의 <경로>.
+ *  묶음(Set)을 주면(wide-tests) 「if [ "$BUNDLE" = "…" ]」 조건(한 줄 · 여러 줄 if … fi 블록)이 그 묶음에 맞을 때만 낸다. $BUNDLE 조건이 없는 줄은 늘 낸다.
+ *  os집합(Set)을 주면(conditional-qa) 단계 전체의 if: 조건이 그 OS에서 거짓이라고 확정할 수 있을 때만 npm ci를 건너뛴다(12-07 6차 GA2). */
+function 워크플로설치폴더(yaml, 묶음 = null, os집합 = null) {
+  const 나옴 = [];
+  let 현재OS = null;  // 지금 단계의 if:가 허용하는 runner.os 목록(확정 못 하면 null)
+  const 조건묶음 = (줄) => { const 이름 = [...줄.matchAll(/"\$BUNDLE"\s*=\s*"([^"]+)"/g)].map((m) => m[1]); return 이름.length ? 이름 : null; };
+  const 맞나 = (이름) => !묶음 || !이름 || 이름.some((x) => 묶음.has(x));
+  const 쌓임 = [];  // 여러 줄 if 블록의 $BUNDLE 조건(없으면 null)
+  for (const 원줄 of String(yaml).replace(/\r\n/g, '\n').split('\n')) {
+    const 줄 = 원줄.trim();
+    if (!줄 || 줄.startsWith('#')) continue;
+    if (/^-\s+(?:name|uses|run|id|if):/.test(줄)) 현재OS = null;
+    const 조건 = 줄.match(/^(?:-\s+)?if:\s*(.*)$/);
+    if (조건) {
+      현재OS = 조건OS제한(조건[1]);
+      continue;
+    }
+    if (/^fi\b/.test(줄)) { 쌓임.pop(); continue; }
+    if (/^if\b.*\bthen\s*$/.test(줄)) { 쌓임.push(조건묶음(줄)); continue; }
+    if (!/\bnpm\s+ci\b/.test(줄)) continue;
+    if (os집합 && 현재OS && !현재OS.some((o) => os집합.has(o))) continue;
+    if (!쌓임.every(맞나)) continue;
+    if (/^if\b/.test(줄) && !맞나(조건묶음(줄))) continue;
+    for (const m of 줄.matchAll(/\(\s*cd\s+("?)([^\s"&;)]+)\1\s*&&[^)]*\bnpm\s+ci\b/g)) 나옴.push(m[2]);
+    for (const m of 줄.matchAll(/\bnpm\s+ci\b[^#;&|)]*?--prefix(?:\s+|=)("?)([^\s"]+)\1/g)) 나옴.push(m[2]);
+  }
+  return 나옴.map((p) => p.replace(/^\.\//, '').replace(/\/+$/, '') || '.');
+}
+
+/** 격리 사본에서 npm ci할 폴더 → ['.', …정렬]. 고른 시험을 도는 CI 워크플로(커밋의 것)의 npm ci 규칙을 그대로 쓰고(wide-tests는 묶음 조건까지),
+ *  시험과 그 시험이 정적으로 불러오는 파일의 위 폴더 가운데 package.json · package-lock.json이 함께 있는 곳을 더한다(워크플로가 없는
+ *  저장소 · 새 꾸러미 대비, 12-07 4차 GA2). 폴더는 커밋이 꺼내진 사본(또는 작업본)이어야 한다 — 실제 package.json이 있는 곳만 남긴다. */
+function 격리설치폴더(폴더, 커밋, 시험, env = 격리환경()) {
+  const 고른 = 시험.map((t) => String(t).replace(/\\/g, '/'));
+  const 설치 = new Set(['.']);
+  const 희소 = require('./lib/희소읽기.cjs');
+  const 파일읽기 = (rel) => { const 글 = 커밋글(폴더, 커밋, rel, env); if (글 === null) throw Object.assign(Error(`${rel} 없음`), { code: 'ENOENT' }); return 글; };
+  for (const 이름 of 격리흐름) {
+    let yaml;
+    try { yaml = 파일읽기(`.github/workflows/${이름}.yml`); } catch { continue; }
+    let 도는것;
+    try {
+      const 흐름 = 희소.흐름들.find((x) => x.이름 === 이름);
+      const 도나 = 흐름.시험(폴더, yaml, 파일읽기);
+      도는것 = 고른.filter((t) => 도나(t));
+    } catch { continue; }
+    if (!도는것.length) continue;
+    let 묶음 = null;
+    if (이름 === 'wide-tests') {
+      const { 묶음들 } = require('./ci넓은시험.js');
+      묶음 = new Set(Object.entries(묶음들).filter(([, 맞음]) => 도는것.some((t) => 맞음(t))).map(([k]) => k));
+    }
+    const os집합 = 이름 === 'conditional-qa' ? 조건부OS목록(yaml, 파일읽기, 도는것) : null;
+    for (const p of 워크플로설치폴더(yaml, 묶음, os집합)) 설치.add(p);
+  }
+  // 정적 import를 따라 꾸러미 폴더를 찾는다(예: experiences/racing/… 시험이 packages/atlas/src를 불러오면 packages/atlas)
+  let 찾기 = null;
+  try { 찾기 = require('./관련시험.js').불러오는파일찾기(폴더); } catch { /* 시험 파일만 본다 */ }
+  const 경로들 = new Set();
+  for (const t of 고른) {
+    경로들.add(t);
+    let 이어진 = null;
+    try { 이어진 = 찾기 && 찾기(t); } catch { /* 모르면 시험 파일만 */ }
+    for (const p of 이어진 || []) 경로들.add(String(p).replace(/\\/g, '/'));
+  }
+  for (const p of 경로들) {
+    if (/(^|\/)node_modules\//.test(p)) continue;
+    for (let d = path.posix.dirname(p); d && d !== '.' && d !== '/'; d = path.posix.dirname(d)) {
+      if (fs.existsSync(path.join(폴더, d, 'package.json')) && fs.existsSync(path.join(폴더, d, 'package-lock.json'))) 설치.add(d);
+    }
+  }
+  if (고른.some((t) => path.posix.basename(t) === 'hermes-synk-validation-data.test.cjs')) 설치.add('영상');
+  // 사본 밖(「..\」 · 절대 경로 · 링크)을 가리키는 폴더는 버린다 — npm ci가 사본 밖 node_modules를 지우지 않게(12-07 5차 GA2)
+  const 남김 = [...설치].filter((p) => p !== '.').map((p) => 사본안설치경로(폴더, p)).filter((p) => p && p !== '.').sort();
+  return ['.', ...new Set(남김)];
+}
+
+/** 희소 규칙 — 커밋에 tools/lib/일꾼자리희소.txt가 없으면 null(전부 꺼냄). 있으면 그 줄들 뒤에, 고른 시험을 도는 CI 워크플로(못 가르면 셋 다)의
+ *  sparse-checkout에서 다시 넣는 줄(/로 시작)을 붙인다 — CI가 받는 파일은 사본에도 있어 가짜 ENOENT가 없고, CI가 뺀 파일은 읽기 기록과
+ *  바깥 희소판정이 잡는다. */
+function 격리희소규칙(폴더, 커밋, 시험, env) {
+  const 바탕 = 커밋글(폴더, 커밋, 'tools/lib/일꾼자리희소.txt', env);
+  if (바탕 === null) return null;
+  const { 희소단계들 } = require('./ci읽기대조.cjs');
+  const 희소 = require('./lib/희소읽기.cjs');
+  const 파일읽기 = (rel) => { const 글 = 커밋글(폴더, 커밋, rel, env); if (글 === null) throw Object.assign(Error(`${rel} 없음`), { code: 'ENOENT' }); return 글; };
+  const 더할 = [];
+  for (const 이름 of 격리흐름) {
+    let yaml;
+    try { yaml = 파일읽기(`.github/workflows/${이름}.yml`); } catch { continue; }
+    let 도는가 = true;
+    try {
+      const 흐름 = 희소.흐름들.find((x) => x.이름 === 이름);
+      const 도나 = 흐름.시험(폴더, yaml, 파일읽기);
+      도는가 = 시험.some((t) => 도나(String(t).replace(/\\/g, '/')));
+    } catch { /* 못 가르면 넣는다(더 받는 쪽이 안전하다) */ }
+    if (!도는가) continue;
+    for (const 단계 of 희소단계들(yaml)) for (const 줄 of 단계.규칙) if (줄.startsWith('/')) 더할.push(줄);
+  }
+  // 격리설치폴더가 npm ci할 꾸러미의 package.json · package-lock.json은 바탕 규칙이 무엇이든 꺼낸다(12-07 4차 GA2)
+  더할.push('/**/package.json', '/**/package-lock.json');
+  return [...바탕.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim()), ...new Set(더할)].join('\n') + '\n';
+}
+
+/** 격리 사본을 커밋으로 맞추고(희소 체크아웃 · 지난 커밋 잔재 정리 · 필요한 의존성 설치) → { 추가환경 }. */
+function 격리사본맞추기(사본, root, 커밋, 시험) {
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(String(커밋))) throw Error('격리 시험에 확정된 커밋 해시가 필요하다');
+  const 폴더 = typeof 사본 === 'string' ? 사본 : 사본.사본;
+  const env = 격리환경();
+  const 확인 = (p, 단계) => {
+    if (p.status !== 0 || p.error) throw Error(`격리 시험 ${단계} 실패 — ${(p.error?.message || String(p.stderr || '').trim()).slice(-500)}`);
+    return p.stdout;
+  };
+  const git실행 = (args, opts) => 확인(git(폴더, args, { env, timeout: 600000, ...opts }), args[0] === 'sparse-checkout' ? `sparse-checkout ${args[1]}` : args[0]);
+  git실행(['update-ref', '--no-deref', 'HEAD', 커밋]);
+  git실행(['update-ref', 'refs/remotes/origin/master', 커밋]);
+  const 규칙 = 격리희소규칙(폴더, 커밋, 시험, env);
+  if (규칙 === null) git실행(['sparse-checkout', 'disable']);
+  else git실행(['sparse-checkout', 'set', '--no-cone', '--stdin'], { input: 규칙 });
+  git실행(['checkout', '--detach', '--force', '-q', 커밋]);
+  git실행(['clean', '-q', '-fdx', '-e', 'node_modules']);
+
+  // 의존성 — 고른 시험을 도는 CI 워크플로의 npm ci 규칙 + 정적 import가 닿는 꾸러미(격리설치폴더), 잠금 파일이 바뀌었을 때만 npm ci(사본을 다시 쓰는 재시도는 건너뛴다)
+  const 설치 = 격리설치폴더(폴더, 커밋, 시험, env);
+  let 꾸러미있음 = false;
+  const 사본실제 = fs.realpathSync(폴더);
+  for (const 상대 of 설치) {
+    // 이중 잠금 — 사본 밖에서는 npm ci를 돌리지 않는다(12-07 5차 GA2)
+    const 안 = 사본안설치경로(폴더, 상대);
+    if (!안) throw Error(`격리 시험 설치 폴더 ${상대}가 사본 밖이거나 꾸러미가 아니다`);
+    const cwd = 안 === '.' ? 사본실제 : path.join(사본실제, 안);
+    const 패키지 = path.join(cwd, 'package.json'), 잠금 = path.join(cwd, 'package-lock.json');
+    if (!fs.existsSync(패키지)) continue;
+    꾸러미있음 = true;
+    if (!fs.existsSync(잠금)) continue;
+    const 지문 = crypto.createHash('sha256').update(fs.readFileSync(잠금)).digest('hex');
+    const 표 = path.join(cwd, 'node_modules', '.synk-lock');
+    let 앞지문 = null;
+    try { 앞지문 = fs.readFileSync(표, 'utf8').trim(); } catch { /* 처음 */ }
+    if (앞지문 === 지문) continue;
+    const args = ['ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--no-fund'];
+    const npmcli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    const node로 = fs.existsSync(npmcli);
+    if (node로) args.unshift(npmcli);
+    const npmEnv = { ...env };
+    delete npmEnv.NODE_OPTIONS;
+    확인(spawnSync(node로 ? process.execPath : 'npm', args, { cwd, env: npmEnv, shell: !node로 && process.platform === 'win32', windowsHide: true, encoding: 'utf8', timeout: 600000 }), `npm ci ${상대}`);
+    fs.writeFileSync(표, `${지문}\n`);
+  }
+  if (!꾸러미있음) return { 추가환경: null };
+  const 경계 = path.join(폴더, '.git', 'worker-pc-modules.cjs');
+  fs.writeFileSync(경계, `'use strict';\n(${PC모듈경계.toString()})();\n`);
+  return { 추가환경: { NODE_OPTIONS: '--no-global-search-paths --require=' + JSON.stringify(경계.split(path.sep).join('/')) } };
+}
+
+/** 격리 사본에서 커밋 그대로 시험을 돈다 → { 결과, 희소기록 }. 이 프로세스의 관련시험.돌리기를 직접 불러 기호 칸 · 콜백을 그대로 받는다
+ *  (사본 커밋에 tools/관련시험.js가 없어도 된다). 사본(격리사본만들기 결과)을 주면 다시 쓰고 닫지 않는다 — 주지 않으면 새로 열고 닫는다. */
+function 격리희소시험({ root, 커밋, 시험, 새파일 = [], 사본 = null, 한도ms = 15 * 60e3 }) {
+  const 열린 = 사본 || 격리사본만들기(root);
+  try {
+    const { 추가환경 } = 격리사본맞추기(열린, root, 커밋, 시험);
+    const 관련시험 = require('./관련시험.js');
+    let 희소기록 = null;
+    const 결과 = 관련시험.돌리기({ root: 열린.사본, 시험, 새파일, 워크트리: true, 자리: false, 한도ms, 머리: 커밋, 격리커밋: true, 추가환경,
+      희소기록받기: (v) => { 희소기록 = v; } });
+    return { 결과, 희소기록: 희소기록 || (결과 && 결과[관련시험.희소기록표]) || null };
+  } finally {
+    if (!사본) 열린.닫기();
+  }
+}
+
 function 실패판(판들) {
   const { 시간만넘김 } = require('./관련시험.js');
   return 판들.find((판) => !판.통과함 && !시간만넘김(판)) || 판들.find((판) => !판.통과함);
@@ -371,4 +679,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 
-module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판 };
+module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로 };

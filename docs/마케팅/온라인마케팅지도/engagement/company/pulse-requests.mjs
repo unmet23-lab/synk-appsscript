@@ -7,7 +7,7 @@ import {validMediaSignature} from './studio-media.mjs';
 import {ensureLocalMedia,MEDIA_NAME} from './studio-media-cloud.mjs';
 import {emptyPulseStudio} from './pulse-studio.mjs';
 import {recordSceneReview} from './client-scene-requests.mjs';
-import {CASTING_MODELS,OUTFIT_IDS,HAIR_IDS} from './public/pulse-app/casting-catalog.mjs';
+import {ALL_CASTING_MODELS,OUTFIT_IDS,HAIR_IDS,isOriginalCharacter} from './public/pulse-app/casting-catalog.mjs';
 import {castingOf,personaRefOf,MODEL_CHOICE_KINDS,MODEL_OPTIONAL_CHOICES} from './public/pulse-app/casting-choice.mjs';
 import {LOCALES} from './public/pulse-app/i18n.mjs';
 import {validPulseMailAddress} from './pulse-mail.mjs';
@@ -15,6 +15,8 @@ import {personaHoldsProject,PERSONA_SLOTS,requestClock,backfillOriginActivity,st
 import {workspaceMediaNames,personaMediaNameSet} from './workspace-media.mjs';
 import {applyInlineTranslations,missingTranslations,inlineObject,freshTranslation} from './pulse-translations.mjs';
 import {PROGRESS_FIELDS,applyProgressAction,progressOf,progressCustomerView} from './pulse-progress.mjs';
+import {auditFromAnswers,normalizeAuditCard,auditCoreHash,AUDIT_CORE_FIELDS} from './pulse-audit.mjs';
+import {kmongPaidRequest} from './pulse-room-facts.mjs';
 
 // 초대 없이 시작하는 공개 의뢰서(2026-11-04, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/README.md 5절).
 // 공개 경로라 프로젝트는 「보내기」에서만 생긴다. 그 전의 초안 · 파일은 따로 두어 스팸이 직원 서버의 프로젝트 · 백업으로 번지지 않게 하고,
@@ -67,8 +69,9 @@ const DRAFT_SLOTS=[...REQUEST_SLOTS,...PERSONA_SLOTS];
 // 다국어 · 전용 인물 판 1(2026-11-09, 기획 12-2 「답 구조」 — 더하기만): 고른 모델의 헤어(캐스팅북 헤어 1 · 2 · 3), 소통 언어,
 // 납품 언어, 대상 나라(ISO 두 글자), 견적을 보일 통화(표시만 — 값과 결제는 원화 그대로). 옛 화면이 안 보내면 빈 값으로 채운다.
 // 옷(outfit, 2026-11-10 옷 · 머리 고르기): 고른 모델의 옷 세 벌(fullbody 기본 옷 · look-1 · look-2). 의뢰서에는 칸이 없고 방향을 고를 때 받는다.
-const ANSWER_FIELDS=['name','kind','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine'];
-const MODEL_IDS=CASTING_MODELS.map(model=>model.id);
+const ANSWER_FIELDS=['name','kind','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent'];
+// 12-08 3축 개편: 오리지널 캐릭터(IP01~IP05)도 정식 출연진이다. 예전 일반 모델(M01~M06 · F01~F07)은 화면에서만 빠지고 진행 중인 방이 읽도록 계속 받는다.
+const MODEL_IDS=ALL_CASTING_MODELS.map(model=>model.id);
 const HAIRS=HAIR_IDS,OUTFITS=OUTFIT_IDS,CURRENCIES=['KRW','USD','JPY','EUR'];
 // 맞춤 인물 요청(판 3, modelChoice custom일 때만 쓰인다): 인물 종류, 원하는 인상 · 나이대 · 헤어와 참고할 점, 원하는 쓰임, 이번만 / 다음 광고에도,
 // 실제 인물이면 관계(본인 · 소속 모델 · 그 밖)와 당사자 동의 확인 방법(확인 링크 · 서류). 국적 · 신체 치수 · 학습 설정은 묻지 않는다.
@@ -81,7 +84,7 @@ function personaRequestOf(value){
 }
 const markets=value=>{const out=many(value,null,8,2);if(out.some(code=>!/^[A-Z]{2}$/.test(code)))throw fail('고른 값을 확인해 주세요.');return out;};
 
-export function emptyRequestAnswers(){return {name:'',kind:'',channels:[],paid:false,package:'',slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',audience:'',oneThing:'',action:'',screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',win:'',bold:'',refs:[],avoidFeel:'',models:[],modelChoice:'',hair:'',outfit:'',voice:'',date:'',dateFree:false,approver:'',approverName:'',contactName:'',company:'',email:'',phone:'',consent:false,rights:false,contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',personaRequest:emptyPersonaRequest(),finish:'',endCard:'',endLine:''};}
+export function emptyRequestAnswers(){return {name:'',kind:'',channels:[],paid:false,package:'',slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',audience:'',oneThing:'',action:'',screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',win:'',bold:'',refs:[],avoidFeel:'',models:[],modelChoice:'',hair:'',outfit:'',voice:'',date:'',dateFree:false,approver:'',approverName:'',contactName:'',company:'',email:'',phone:'',consent:false,rights:false,contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',personaRequest:emptyPersonaRequest(),finish:'',endCard:'',endLine:'',marketingConsent:false};}
 // 저장(strict 아님)은 길이 · 제어문자 · 고르는 값만 본다. 칸을 쓰는 중에 형식 때문에 자동 저장이 끊기면 안 된다.
 // 형식(메일 · 번호 · 주소 · 날짜)은 보낼 때 본다. 파일 목록은 서버가 쥐고, 답에서는 「지금 없어요」 표시만 받는다.
 export function normalizeRequestAnswers(input,{strict=false}={}){
@@ -93,16 +96,19 @@ export function normalizeRequestAnswers(input,{strict=false}={}){
   // 점으로 나눈 번호(010.1234.5678 · +1 415.555.0134)도 받는다 — 국내 명함 · 북미에서 흔한 꼴인데 보내기 단계에서 거절되던 것(11-11 판 6 시나리오 12).
   const phone=text(input.phone,30);if(strict&&phone&&!/^[0-9+\-(). ]{7,30}$/.test(phone))throw fail('휴대폰 번호를 확인해 주세요.');
   // 「모델이 직접 말해요」는 사람이 나올 때만 뜻이 있다 — 「사람 없이」와 함께 오면 목소리를 비운다(화면도 같은 규칙).
-  const modelChoice=one(input.modelChoice,MODEL_CHOICES),voice=one(input.voice,VOICES);
+  const modelChoice=one(input.modelChoice,MODEL_CHOICES),voice=one(input.voice,VOICES),models=many(input.models,MODEL_IDS,2),noLook=isOriginalCharacter(models[0]);
+  // 오리지널 캐릭터는 옷 · 머리 사진이 없다 — 첫 출연진이 캐릭터면 옷 · 머리를 비운다.
   return {
     name:text(input.name,120),kind:one(input.kind,REQUEST_KINDS),channels:many(input.channels,REQUEST_CHANNELS),paid:input.paid===true,package:one(input.package,REQUEST_PACKAGES),
     slots,size:text(input.size,120),useNote:text(input.useNote,200),pageUrl:link(input.pageUrl,strict,'제품 페이지 주소를 확인해 주세요.'),driveUrl:link(input.driveUrl,strict,'드라이브 주소를 확인해 주세요.'),
     audience:text(input.audience,300),oneThing:text(input.oneThing,300),action:one(input.action,ACTIONS),
     screenText:text(input.screenText,300),avoid:many(input.avoid,null,12,40),avoidNote:text(input.avoidNote,300),facts:text(input.facts,300),notice:one(input.notice,NOTICES),noticeText:text(input.noticeText,300),
-    win:one(input.win,WINS),bold:one(input.bold,BOLDS),refs,avoidFeel:text(input.avoidFeel,200),models:many(input.models,MODEL_IDS,2),modelChoice,hair:one(input.hair,HAIRS),outfit:one(input.outfit,OUTFITS),voice:modelChoice==='none'&&voice==='model'?'':voice,
+    win:one(input.win,WINS),bold:one(input.bold,BOLDS),refs,avoidFeel:text(input.avoidFeel,200),models,modelChoice,hair:noLook?'':one(input.hair,HAIRS),outfit:noLook?'':one(input.outfit,OUTFITS),voice:modelChoice==='none'&&voice==='model'?'':voice,
     date,dateFree:input.dateFree===true,approver:one(input.approver,APPROVERS),approverName:text(input.approverName,80),contactName:text(input.contactName,80),company:text(input.company,100),email,phone,consent:input.consent===true,rights:input.rights===true,
     contactLocale:one(input.contactLocale,LOCALES),outputLocales:many(input.outputLocales,LOCALES,LOCALES.length,8),targetMarket:markets(input.targetMarket),quoteCurrency:one(input.quoteCurrency,CURRENCIES),personaRequest:personaRequestOf(input.personaRequest),
     finish:one(input.finish,FINISHES),endCard:one(input.endCard,ENDS),endLine:text(input.endLine,80),
+    // 후속 안내 메일 동의(선택, 12-07 Track 1): 접수 · 제작 동의(consent · rights)와 따로다. 비워도 접수 · 제작에 아무 차이가 없고, 납품 뒤 3일 · 14일 후속 메일만 이 값을 본다.
+    marketingConsent:input.marketingConsent===true,
   };
 }
 // 업로드 형식. 화면에 바로 띄우는 것은 서명을 재서 확인한 PNG · JPEG · MP4 · WebM뿐이고, 나머지는 내려받기 전용으로만 둔다.
@@ -308,7 +314,7 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
       const {row}=draftOf(raw,csrf,{write:true});
       if(row.status==='submitted')return row;
       if(row.status==='sending')throw fail('보내는 중이에요. 잠시 뒤 다시 확인해 주세요.',409);
-      const at=clock(),locked={...row,status:'sending',sendingAt:at,sendingId:randomUUID(),updatedAt:at};store.put(KIND,row.id,locked);return locked;
+      const at=clock(),{consent,rights,...kept}=answers,locked={...row,answers:kept,status:'sending',sendingAt:at,sendingId:randomUUID(),updatedAt:at};store.put(KIND,row.id,locked);return locked;
     });
     if(sending.status==='submitted')return store.transaction(()=>again(sending));
     // 파일은 앞으로만 옮기고 되돌리지 않는다(옮기고 되돌리던 처음 설계는 잠금이 풀린 사이의 경쟁을 막지 못했다 — GPT 세 회차 · Fable 설계 검토).
@@ -332,7 +338,8 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
         const assets=files.filter(file=>file.inline).map(file=>({id:file.id,diskName:file.diskName,fileName:file.fileName,mimeType:file.mimeType,byteSize:file.byteSize,slot:file.slot,author:'customer',authorId:'customer',authorName:answers.contactName,at:file.at}));
         const attachments=files.filter(file=>!file.inline).map(file=>({id:file.id,diskName:file.diskName,fileName:file.fileName,byteSize:file.byteSize,mimeType:file.mimeType,sha256:file.sha256,kind:'attachment',slot:file.slot}));
         const {consent,rights,...kept}=answers;
-        const request={schemaVersion:1,number:no,status:'submitted',submittedAt:at,consentAt:at,answers:kept,files:files.map(fileView),asks:[],notes:[],rounds:[]};
+        // 내 제품 광고 진단서 1장(12-07): 접수 직후 작업방에 바로 보이는 1차판. 담당자 · 자동화가 request_audit로 정밀판을 올리면 바뀐다.
+        const request={schemaVersion:1,number:no,status:'submitted',submittedAt:at,consentAt:at,answers:kept,files:files.map(fileView),asks:[],notes:[],rounds:[],auditCard:auditFromAnswers(kept,at)};
         const studio={...emptyPulseStudio(),assets,request};
         const contact=[answers.contactName,answers.email,answers.phone].filter(Boolean).join(' · ').slice(0,300);
         // 다시 쓰기 의뢰는 붙임을 workspaceRequest로 옮겨 적고(직원이 접수 때 확인한다 — 설계 3-3), 담당자는 그 브랜드 담당(일하는 직원이면).
@@ -554,13 +561,13 @@ export async function streamDraftFile(res,{paths,file},req){
 const FIELDS={
   request_note:['note'],request_ask:['items'],request_confirm:[],propose_model:['modelId','note','translation'],send_draft:['oneLine','note','translation','kind'],
   request_answer:['askId','text','fileId'],answer_model:['accept','modelId','note','outfit','hair'],request_save:['answers'],request_submit:['answers'],submit_draft_review:['round','items'],approve_draft:['round','terms'],
-  propose_direction:['lead','options','modelId','price','dueDate','revisions','translation'],request_contact:['email','mailOff'],settle_direction:['optionId','note'],answer_direction:['optionId','modelId','note','neither','outfit','hair'],
-  payment_request:['amount','overSeat','guide','translation'],payment_confirm:['ref','dueDate','amount','channel','net','paidOn'],payment_cancel:['note'],due_change:['dueDate','reason','note'],
+  propose_direction:['lead','options','modelId','price','dueDate','revisions','translation'],request_contact:['email','mailOff','marketingConsent'],settle_direction:['optionId','note'],answer_direction:['optionId','modelId','note','neither','outfit','hair'],
+  payment_request:['amount','overSeat','guide','translation'],payment_confirm:['ref','dueDate','amount','channel','net','paidOn','prepaid','kmongOrderNo','package'],request_audit:['auditCard','ifUnset','manual','expectedCoreHash'],payment_cancel:['note'],due_change:['dueDate','reason','note'],
   // 작업 소식(운영 조각 4 · 설계 S1): 직원만 — 초안 쓰기 · 공개 · 거두기. 동작은 pulse-progress.mjs.
   ...PROGRESS_FIELDS,
 };
 export const requestActions=action=>Object.hasOwn(FIELDS,action)?FIELDS[action]:undefined;
-const STAFF_ONLY=['request_note','request_ask','request_confirm','propose_model','send_draft','propose_direction','settle_direction','request_contact','payment_request','payment_confirm','payment_cancel','due_change','progress_save','progress_post','progress_withdraw'],CUSTOMER_ONLY=['request_answer','answer_model','request_save','request_submit','submit_draft_review','approve_draft','answer_direction'];
+const STAFF_ONLY=['request_audit','request_note','request_ask','request_confirm','propose_model','send_draft','propose_direction','settle_direction','request_contact','payment_request','payment_confirm','payment_cancel','due_change','progress_save','progress_post','progress_withdraw'],CUSTOMER_ONLY=['request_answer','answer_model','request_save','request_submit','submit_draft_review','approve_draft','answer_direction'];
 // 카탈로그 모델로 정할 때는 붙어 있던 전용 인물 참조를 뗀다(「카탈로그로 바꿀 때만 교체」 — 기획 12-2 「선택 값」).
 // 옷 · 머리(2026-11-10): 값은 모델마다 다르다(머리 2는 그 모델의 헤어 2). 모델이 바뀌면 옛 모델의 값을 비우고, 손님이 이번에 보낸 값(look)만 쓴다.
 // 방향 고르기 · 직원 정리 · 글 콘티의 「다른 모델로 바꾸기」가 모두 이 한 자리를 지난다(설계 검토 1).
@@ -603,6 +610,20 @@ function assertCasting(casting,personas,row,{start=false}={}){
 // 결제(판 4, 결정 11-10 D2): 결제는 크몽에서 받고 담당자가 앱에 적는다 — 요청함(requested) → 확인함(confirmed) · 취소(cancelled).
 // 장면 이미지 판 보내기 · 제작 시작 승인 · 의뢰 흐름 시안 올리기는 확인함만 통과한다. 사진 상품은 첫 장을 승인하기 전의 판은 결제 없이 오간다(첫 장이 방향 확인 몫).
 const PACKAGE_DAYS={s15:10,s30:14,s60:21,photo:3};
+// 크몽 주문 번호: 빈칸 · 「#」 · 「주문번호」 같은 머리를 걷어 내고 숫자 · 영문 · 하이픈 4~40자만 받는다(손님 보기에 내리는 값이라 다른 글자는 남기지 않는다).
+function kmongOrder(value){
+  if(value===undefined||value===null||value==='')return '';
+  // 머리말(주문번호 · 주문 · order no · no)은 뒤에 구분자(. : # 빈칸)가 있을 때만 걷는다 — 「NO-1234」의 NO를 뜯어 「-1234」로 만들지 않게(GC6).
+  const cleaned=String(value).replace(/^\s*(?:크몽\s*)?(?:(?:주문\s*번호|주문|order\s*no|no)(?:\s*[.:#]+\s*|\s+))?/i,'').replace(/[\s#]+/g,'');
+  // 하이픈으로 시작하거나 끝나는 값은 받지 않는다.
+  if(!/^[0-9A-Za-z][0-9A-Za-z-]{2,38}[0-9A-Za-z]$/.test(cleaned))throw fail('크몽 주문 번호는 숫자 · 영문 · 하이픈 4~40자로 적어 주세요.');
+  return cleaned;
+}
+// 메모(ref)에서 크몽 주문 번호로 볼 낱말(GA1 · GA21 v4-r2): 앞뒤 기호를 벗겨 소문자로 맞추고, 날짜 꼴(2026-12-07 · 20261207)은 주문 번호로 보지 않는다.
+const KMONG_DATE_TOKEN=/^20\d{2}[-.]?(?:0[1-9]|1[0-2])[-.]?(?:0[1-9]|[12]\d|3[01])$/;
+export function kmongRefTokens(ref){
+  return String(ref||'').split(/[\s,:/()]+/).map(token=>token.replace(/^[#([{"']+|[\])}"'.,:;]+$/g,'').toLowerCase()).filter(token=>/^[0-9a-z-]{4,40}$/.test(token)&&/\d{4,}/.test(token)&&!KMONG_DATE_TOKEN.test(token));
+}
 // 받으실 날 고치기(운영 조각 6-A · 설계 S2): 결제를 확인한 뒤에는 받으실 날을 고칠 길이 없었는데, 메일은 「확인을 기다리는 날만큼 늦어져요」라고 말한다.
 // 담당자가 날과 까닭(정해 둔 넷 — 손님에게는 손님 언어의 문장으로 보인다)을 골라 고치고, 메모(note)는 직원만 본다.
 // 이력은 결제 이력에 due_changed 줄로 쌓인다(앞 날 from · 새 날 dueDate · 까닭 reason). 손님 일지 · 앱 알림 · 메일(due_changed 순간)이 이 줄에서 나온다.
@@ -611,7 +632,7 @@ const DUE_CHANGE_LIMIT=20,DAY=/^\d{4}-\d{2}-\d{2}$/;
 // 달력에 있는 날만 손님 보기에 내린다(꼴이 맞아도 「2026-13-40」은 뺀다 — 깨진 이력 문서).
 const realDay=day=>typeof day==='string'&&DAY.test(day)&&Number.isFinite(Date.parse(day+'T00:00:00Z'))&&new Date(Date.parse(day+'T00:00:00Z')).toISOString().slice(0,10)===day;
 export const requestPaid=request=>request?.payment?.status==='confirmed';
-// 결제 이력(2026-11-11 운영판 설계 S4): payment는 지금 상태 하나라, 취소한 뒤 다시 요청하면 앞 기록(취소 까닭 · 때)이 지워진다.
+/* 크몽 선결제의 받으실 날(GB4): 결제한 날(paidOn)과 필수 자료 확인일(KST) 중 늦은 날 + 패키지 일수. */ const prepaidDue=(paidOn,confirmedAt,days)=>{const confirmed=new Date(Date.parse(confirmedAt)+9*3600000).toISOString().slice(0,10),from=realDay(paidOn)&&paidOn>confirmed?paidOn:confirmed,base=new Date(Date.parse(from+'T00:00:00Z'));return new Date(Date.UTC(base.getUTCFullYear(),base.getUTCMonth(),base.getUTCDate()+days)).toISOString().slice(0,10);}; // 결제 이력(2026-11-11 운영판 설계 S4): payment는 지금 상태 하나라, 취소한 뒤 다시 요청하면 앞 기록(취소 까닭 · 때)이 지워진다.
 // 요청 · 확인 · 취소를 덮지 않고 paymentLog에 쌓는다 — 쓰는 자리는 logPayment 하나다(추가만, 고치거나 지우지 않는다).
 // 이력 없이 결제가 적힌 옛 건은 그때의 payment에서 한 번 만들어 잇는다(seeded). 직원만 본다 — requestView가 손님 보기에서 뺀다.
 const PAYMENT_LOG_LIMIT=100;
@@ -682,6 +703,8 @@ function seedPaymentLog(payment){
   if(payment.cancelledAt)log.push({kind:'cancelled',at:payment.cancelledAt,by:payment.cancelledBy||'',was:payment.confirmedAt?'confirmed':'requested',...amount,...(payment.note?{note:payment.note}:{}),seeded:true});
   return log;
 }
+// 크몽 결제 판정은 잎 모듈 pulse-room-facts.mjs 단일 함수를 그대로 재내보낸다(Fable 설계 검토 12-07).
+export {kmongPaidRequest};
 export const paymentLogOf=request=>Array.isArray(request?.paymentLog)?request.paymentLog:seedPaymentLog(request?.payment);
 // 손님 일지에 오르는 결제 줄의 종류(requestView paymentTrail). 환불처럼 뒤에 더할 종류는 화면이 그 문장을 가진 뒤에 여기 넣는다.
 // due_changed(받으실 날 고침 · 운영 조각 6-A): 옛 화면은 모르는 종류를 거르므로 먼저 실어도 깨지지 않는다.
@@ -698,7 +721,7 @@ const photoPackage=request=>request?.answers?.package==='photo';
 const photoSheetApproved=request=>photoPackage(request)&&(request.rounds||[]).some(round=>round.kind==='images'&&round.approvedAt);
 // locale: 이 프로젝트의 소통 언어(pulse-locale.mjs). 한국어가 아니면 손님에게 보일 직원 글은 번역을 함께 받아야 보낸다(pulse-translations.mjs).
 // seat(운영 조각 6-B): 그 프로젝트의 지금 자리(pulse-capacity.mjs seatFor — 자리가 모자라면 {state:'queue', noticeDate}, 있으면 null). 방향 제안이 보내는 순간에 굳힌다.
-export function applyRequestAction({studio,row,input,staff,stamp,personas,locale='ko',seat=null}){
+export function applyRequestAction({studio,row,input,staff,stamp,personas,locale='ko',seat=null,hasKmongOrderNo=null}){
   const action=input.action,now=stamp.at;
   if(STAFF_ONLY.includes(action)&&!staff)throw fail('담당자 화면에서만 할 수 있어요.',403);
   if(CUSTOMER_ONLY.includes(action)&&staff)throw fail('고객 화면에서만 할 수 있어요.',403);
@@ -707,9 +730,13 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(request.status==='confirmed'||request.confirmedAt)throw fail('확인이 끝난 의뢰서예요. 바꿀 내용은 담당자에게 알려 주세요.',409);
     const strict=action==='request_submit',answers=normalizeRequestAnswers(input.answers,{strict}),{consent,rights,...kept}=answers;
     if(strict&&!(consent&&rights))throw fail('동의 칸을 확인해 주세요.');
+    /* GD5(v3): 결제를 확인한 의뢰는 확인 전이라도 패키지를 바꾸지 않는다 — 결제한 구성과 만드는 구성이 갈리지 않게. */ const lockedPkg=request.answers?.package||''; /* GE6(v4): 미정('' · ask)으로 결제가 확인된 의뢰는 고객이 실제 구성을 채울 수 있고, 한 번 정해지면 잠근다. */ if(requestPaid(request)&&lockedPkg&&lockedPkg!=='ask'&&(kept.package??'')!==lockedPkg)throw fail('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.',409);
+    /* GE2(v4 · 설계검토): 저장 중 이메일이 바뀌면 앞 주소에 받은 후속 안내 동의를 끄고, 동의한 주소(marketingConsentEmail)와 다른 주소로는 자동 저장만으로 동의가 다시 켜지지 않게 한다. */ const consentEmail=String(request.marketingConsentEmail??(request.answers?.marketingConsent===true?request.answers?.email:'')??'').trim().toLowerCase(),nextEmail=String(kept.email||'').trim().toLowerCase(); if(!strict&&kept.marketingConsent===true&&(!consentEmail||consentEmail!==nextEmail))kept.marketingConsent=false;
     // 판 4(설계 4-5 · 5판 D8): 방 안 의뢰서는 내 모델 다시 쓰기를 시작하지 않는다(스위치와 상관없이) — 다시 쓰기 의뢰로 생긴 프로젝트가 이미 고른 persona만 그대로 두고 카탈로그 모델 · 헤어를 비운다.
     if(kept.modelChoice==='persona'){if(!(object(row?.workspaceRequest)&&request.answers?.modelChoice==='persona'))throw fail('내 모델 다시 쓰기는 「내 모델」에서 시작해 주세요.',409);kept.models=[];kept.hair='';}
-    studio.request={...request,answers:kept,...(strict?{status:'submitted',number:request.number||requestNumber(now),submittedAt:request.submittedAt||now,consentAt:now}:{}),updatedAt:now};
+    /* 진단서 1차판(12-07): 보낼 때마다 다시 만든다 — 담당자가 올린 정밀판(source ai)은 핵심 진단 입력이 그대로일 때만 둔다(GD7: 제품 · 강조점이 바뀌면 옛 정밀판이 새 의뢰를 설명하지 않게). */ const before=request.answers||{},/* GD6(v3): 진단서에 적힌 입력 지문으로 비교한다 — 보내기 전 자동 저장(request_save)이 답을 먼저 바꿔 놓아도 옛 정밀판이 남지 않게. 지문이 없는 옛 진단서만 앞 답과 비교한다. */ sameCore=request.auditCard?.coreHash?request.auditCard.coreHash===auditCoreHash(kept):AUDIT_CORE_FIELDS.every(key=>(before[key]??'')===(kept[key]??''));
+    const audit=strict&&!(request.auditCard?.source==='ai'&&sameCore)?{auditCard:auditFromAnswers(kept,now)}:{};
+    studio.request={...request,answers:kept,...(strict?{status:'submitted',number:request.number||requestNumber(now),submittedAt:request.submittedAt||now,consentAt:now,marketingConsentEmail:kept.marketingConsent===true?nextEmail:''}:!kept.marketingConsent&&consentEmail&&consentEmail!==nextEmail?{marketingConsentEmail:''}:{}),...audit,updatedAt:now};
     return;
   }
   if(!studio.request)throw fail('의뢰서가 아직 없어요.',409);
@@ -719,22 +746,31 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   // 손님이 그 뒤 의뢰서 주소를 고치면 손님 주소가 이긴다. 직원 화면의 연락처 줄도 함께 고친다.
   if(action==='request_contact'){
     const answers=request.answers||{},prev=request.contact||{};
-    if(input.email===undefined&&input.mailOff===undefined)throw fail('고칠 내용을 골라 주세요.');
+    if(input.email===undefined&&input.mailOff===undefined&&input.marketingConsent===undefined)throw fail('고칠 내용을 골라 주세요.');
     const answered=String(answers.email||'').trim(),stale=!!prev.email&&prev.basedOn!==undefined&&prev.basedOn!==answered;
     const typed=input.email===undefined?(stale?'':(prev.email||'')):text(input.email,254);
     if(typed&&!validPulseMailAddress(typed))throw fail('이메일 주소를 확인해 주세요.');
     // 의뢰서 주소를 그대로 저장하면(메일 끄기만 바꿀 때 등) 고친 주소로 치지 않는다.
     const email=typed&&typed.toLowerCase()!==answered.toLowerCase()?typed:'';
     if(input.mailOff!==undefined&&typeof input.mailOff!=='boolean')throw fail('메일 끄기를 다시 골라 주세요.');
-    const contact={email,mailOff:input.mailOff===undefined?prev.mailOff===true:input.mailOff,basedOn:answered,at:now,by:stamp.authorName};
+    // 후속 안내 수신 동의 철회(GC3 · CC3): 진행 메일(mailOff)은 켜 둔 채 후속 안내(3일 · 14일)만 끈다. 거두기만 받는다 — 손님이 하지 않은 동의를 담당자가 켜지 못하게.
+    if(input.marketingConsent!==undefined&&input.marketingConsent!==false)throw fail('후속 안내 동의는 거두기만 할 수 있어요.');
+    const withdrawn=input.marketingConsent===false||prev.marketingWithdrawn===true;
+    const contact={email,mailOff:input.mailOff===undefined?prev.mailOff===true:input.mailOff,...(withdrawn?{marketingWithdrawn:true,marketingWithdrawnAt:prev.marketingWithdrawnAt||now}:{}),basedOn:answered,at:now,by:stamp.authorName};
     studio.request={...request,contact};
-    row.contact=[answers.contactName,email||answers.email,answers.phone].filter(Boolean).join(' · ').slice(0,300);
+    /* GA3(v4): 주소를 고칠 때만 프로젝트 연락처를 다시 쓴다 — 동의 철회 · 메일 끄기만 바꿀 때 담당자가 따로 적은 직통 번호를 덮지 않게. */ if(input.email!==undefined)row.contact=[answers.contactName,email||answers.email,answers.phone].filter(Boolean).join(' · ').slice(0,300);
     return;
   }
   if(action==='request_note'){
     if(!object(input.note)||Object.keys(input.note).some(key=>!['summary','lines','model','ref','risks','by'].includes(key)))throw fail('메모 항목을 확인해 주세요.');
     const note={id:randomUUID(),at:now,by:text(input.note.by,40)||stamp.authorName,summary:text(input.note.summary,1000),lines:many(input.note.lines,null,5,200),model:text(input.note.model,300),ref:text(input.note.ref,500),risks:many(input.note.risks,null,8,300)};
     studio.request={...request,notes:[...request.notes,note].slice(-20)};
+    return;
+  }
+  // 진단서 정밀판(12-07): 담당자 · 자동화(PULSE의뢰확인.js)가 강점 셋 · 주의 표현 다섯 · 첫 3초 셋을 올린다. 면책 고지는 늘 서버 문장이다.
+  if(action==='request_audit'){
+    /* ifUnset(GE2): 자동화는 정밀판이 이미 있으면 덮지 않는다 — 담당자가 올린 정밀판을 지킨다. */ if(input.ifUnset!==undefined&&typeof input.ifUnset!=='boolean')throw fail('진단서 항목을 확인해 주세요.'); /* GA25(v4-r2): 자동화는 기준 지문 없이 올리지 못한다(fail-closed). */ if(input.ifUnset===true&&typeof input.expectedCoreHash!=='string')throw fail('자동 진단서는 기준 지문이 필요해요.',400); if(input.ifUnset===true&&request.auditCard?.source==='ai')throw fail('정밀 진단서가 이미 있어요.',409); /* manual(GE1): 담당자가 직접 올린 판만 손님 방에 「담당자 확인판」으로 보이고, 자동화가 올린 판은 「1차 분석판」이다. */ if(input.manual!==undefined&&typeof input.manual!=='boolean')throw fail('진단서 항목을 확인해 주세요.'); /* GE1(v3) · Fable 설계 검토: expectedCoreHash가 오면 ifUnset과 무관하게 현재 답의 지문과 대조한다. */ if(input.expectedCoreHash!==undefined&&(typeof input.expectedCoreHash!=='string'||!/^[0-9a-f]{16}$/.test(input.expectedCoreHash)))throw fail('진단서 항목을 확인해 주세요.'); const core=auditCoreHash(request.answers); if(input.expectedCoreHash!==undefined&&input.expectedCoreHash!==core)throw fail('의뢰서 핵심 내용이 바뀌었어요. 새 내용으로 다시 분석해 주세요.',409);
+    studio.request={...request,auditCard:{...normalizeAuditCard(input.auditCard,{source:'ai',at:now,by:stamp.authorName,manual:input.manual===true}),coreHash:core}};
     return;
   }
   if(action==='request_ask'){
@@ -757,6 +793,9 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   if(action==='request_confirm'){
     if(request.status==='confirmed')throw fail('이미 확인했어요.',409);
     studio.request={...request,status:'confirmed',confirmedAt:now,confirmedBy:stamp.authorName};
+    // 날 없이 확인해 둔 크몽 선결제(GC4 · GB4): 결제한 날과 자료를 확인한 오늘(KST) 중 늦은 날부터 패키지 기간으로 받으실 날을 정한다.
+    const pay=request.payment,days=PACKAGE_DAYS[request.answers?.package];
+    if(pay?.status==='confirmed'&&pay.prepaid===true&&!pay.dueDate&&days)studio.request.payment={...pay,dueDate:prepaidDue(pay.paidOn,now,days)};
     studio.strategy=carryToStrategy(studio.strategy,studio.request.answers,stamp);
     return;
   }
@@ -801,8 +840,10 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     // 받으실 날: 제작 자리가 모자란 때(대기) 보낸 제안은 날짜 없이도 받는다 — 결제 안내가 미뤄지면 적은 날이 거짓이 되므로 「결제한 날부터 N일」로 보이게
     // 제안에 seat:'queue'를 굳혀 둔다(볼 때마다 따지면 다른 손님의 결제에 따라 약속 날짜가 생겼다 사라진다 — 설계 S2 「언제쯤」). 자리가 있으면 전처럼 날짜가 꼭 든다.
     // 기간이 정해진 구성(PACKAGE_DAYS)만 — 기업 · 추천 구성은 「결제한 날부터 N일」로 보일 기간이 없어 대기여도 날이 꼭 든다(6-B 화면 Fable F1).
-    const waiting=typeof seat==='function'&&Object.hasOwn(PACKAGE_DAYS,request.answers?.package??'')?seat(row):null,undated=!!waiting&&(input.dueDate===undefined||input.dueDate===null||input.dueDate==='');
-    const dueDate=undated?'':kstDay(input.dueDate,now);
+    const waiting=typeof seat==='function'&&Object.hasOwn(PACKAGE_DAYS,request.answers?.package??'')?seat(row):null,undated=!(requestPaid(request)&&request.payment.prepaid===true&&realDay(request.payment.dueDate))&&!!waiting&&(input.dueDate===undefined||input.dueDate===null||input.dueDate===''); /* 받으실 날이 정해진 크몽 선결제(GD4): 날을 비우면 결제 때 정한 날을 그대로 쓴다 — 요약과 방향 카드가 다른 두 날을 보이지 않게. */ const fixedDue=requestPaid(request)&&request.payment.prepaid===true&&realDay(request.payment.dueDate)?request.payment.dueDate:'',blank=input.dueDate===undefined||input.dueDate===null||input.dueDate==='';
+    /* GC2(v4): 선결제 받으실 날은 결제 카드의 날 하나뿐이다 — 다른 날을 적으면 받지 않는다. GA6(v4-r2): 같은 날은 지난 날이어도 kstDay 과거 검사 없이 받는다. */ const rawDue=typeof input.dueDate==='string'?input.dueDate.trim():'';
+    if(fixedDue&&!blank&&rawDue!==fixedDue)throw fail('이미 결제 확인에서 정한 받으실 날과 달라요. 날짜를 바꾸려면 결제 카드의 「받으실 날 고치기」를 써 주세요.',409);
+    const dueDate=fixedDue?fixedDue:undated?'':kstDay(input.dueDate,now);
     const declined=prev?.status==='declined';
     const proposal={round:declined?prev.round+1:prev?.round||1,status:'open',at:now,by:stamp.authorName,lead:text(input.lead,200),options:directionOptions(input.options,studio),...(modelId?{modelId}:{}),price,dueDate,...(undated?{seat:'queue'}:{}),revisions,...(declined?{prior:{round:prev.round,names:prev.options.map(option=>option.name),ids:prev.options.map(option=>option.id),answer:prev.answer||'',...(prev.at?{at:prev.at}:{}),...(prev.by?{by:prev.by}:{}),...(prev.answeredAt?{answeredAt:prev.answeredAt}:{})}}:prev?.prior?{prior:prev.prior}:{})};
     // 영어 프로젝트: 리드 · 안마다 이름 · 한 문장 · 흐름 · 이유 · 움직임 견본 메모의 영어를 같은 순서로 함께 받는다(input.translation.options[i]).
@@ -868,43 +909,60 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     return;
   }
   if(action==='payment_confirm'){
-    if(request.status!=='confirmed')throw fail('의뢰서 확인을 먼저 끝내 주세요.',409);
+    // 크몽 선결제(12-07 Track 1): 크몽은 결제 전 외부 링크를 막아 크몽 손님은 먼저 결제하고 이 방에 들어온다. 담당자가 접수 직후(의뢰서 확인 · 글 콘티 승인 전)에도
+    // prepaid:true · 크몽 주문 번호로 결제를 확인해 두면, 글 콘티를 승인해도 결제 차례 · 결제 안내 · 결제 요청 메일이 다시 뜨지 않는다(payState는 confirmed면 false).
+    if(input.prepaid!==undefined&&typeof input.prepaid!=='boolean')throw fail('선결제 값을 확인해 주세요.');
+    const prepaid=input.prepaid===true;
+    if(prepaid&&input.channel!==undefined&&input.channel!=='kmong')throw fail('선결제는 크몽에서 받은 결제만 적을 수 있어요.');
+    if(prepaid?!['submitted','asking','confirmed'].includes(request.status):request.status!=='confirmed')throw fail(prepaid?'접수된 의뢰서에만 크몽 선결제를 적을 수 있어요.':'의뢰서 확인을 먼저 끝내 주세요.',409);
     if(requestPaid(request))throw fail('결제를 이미 확인했어요.',409);
+    if(input.kmongOrderNo!==undefined&&(typeof input.kmongOrderNo!=='string'||input.channel!=='kmong'&&!prepaid))throw fail('크몽 주문 번호는 크몽 결제에만 적어 주세요.');
+    const kmongOrderNo=kmongOrder(input.kmongOrderNo);
+    /* 같은 크몽 주문 번호가 다른 의뢰의 확인 결제에 있으면 받지 않는다(GD2 — 한 주문으로 두 의뢰를 열지 않게, 대소문자는 가리지 않는다). */ if(kmongOrderNo&&typeof hasKmongOrderNo==='function'&&hasKmongOrderNo(kmongOrderNo,row?.id))throw fail('이미 다른 의뢰에 등록된 크몽 주문 번호예요.',409); // 크몽 선결제는 크몽 주문 번호가 있어야 한다(GC5) — 번호 없이 적힌 선결제는 크몽 분쟁 때 근거가 없다.
+    if(prepaid&&!kmongOrderNo)throw fail('크몽 선결제는 크몽 주문 번호를 함께 적어 주세요.');
+    /* GA24(v4-r2): 크몽에서 실제로 산 구성을 담당자가 함께 적으면 의뢰서 구성을 그 구성으로 잠그고 납기도 그 구성으로 센다. */ if(input.package!==undefined&&(!prepaid||!['s15','s30','s60','corp','photo'].includes(input.package)))throw fail('구매 구성을 확인해 주세요.');
+    const confirmedPkg=input.package||'';
+    /* GA1 · GA2 · GA5(v4-r5): 크몽 선결제는 방향 제안이나 시안이 나가기 전(접수 · 검토 단계)에만 확인한다. 이미 제안 · 시안이 나간 의뢰는 일반 결제 확인을 쓴다. */ if(prepaid&&(request.directionProposal||(request.rounds||[]).length>0))throw fail('이미 방향 제안이나 시안이 나간 의뢰는 일반 결제 확인을 써 주세요.',409);
+    /* GA26(v4-r3): 구성이 미정인 의뢰의 크몽 선결제는 실제로 산 구성을 함께 받아야 한다 — 납기가 비고 손님도 못 고치는 상태를 막는다. */ if(prepaid){const finalPkg=confirmedPkg||request.answers?.package||'';if(!finalPkg||finalPkg==='ask')throw fail('의뢰서 구성이 미정이에요. 크몽에서 실제로 구매하신 구성을 골라 주세요.',400);}
     if(input.ref!==undefined&&typeof input.ref!=='string')throw fail('입금 메모를 확인해 주세요.');
     const ref=text(input.ref||'',40);
     // 받으실 날: 손님에게 「결제한 날부터 N일」이라 말하므로 입금한 날(paidOn, KST · 없으면 오늘) + 패키지 일수가 기본이고 담당자가 고칠 수 있다(12-03 서버 검수 GA4 —
     // 확인이 하루 늦어도 손님의 날이 밀리지 않게). 일수가 없는 패키지(기업 · 상담)는 방향 제안의 날을 쓴다.
     const cycle=payCycle(request),open=!!cycle.open;
-    const days=PACKAGE_DAYS[request.answers?.package],paidOn=paidDay(input.paidOn,now,cycle.since),paidAt=new Date(Date.parse(paidOn+'T00:00:00Z'));
-    const fallback=days?new Date(Date.UTC(paidAt.getUTCFullYear(),paidAt.getUTCMonth(),paidAt.getUTCDate()+days)).toISOString().slice(0,10):request.directionProposal?.dueDate||'';
+    const days=PACKAGE_DAYS[confirmedPkg||request.answers?.package],paidOn=paidDay(input.paidOn,now,prepaid?'':cycle.since),paidAt=new Date(Date.parse(paidOn+'T00:00:00Z'));
+    /* 의뢰서를 먼저 확인한 크몽 선결제(GB4): 결제한 날과 의뢰서 확인일(KST) 중 늦은 날부터 센다 — 결제를 먼저 적든 의뢰서를 먼저 확인하든 같은 날이 된다. */ const fallback=prepaid&&days&&request.confirmedAt?prepaidDue(paidOn,request.confirmedAt,days):days?new Date(Date.UTC(paidAt.getUTCFullYear(),paidAt.getUTCMonth(),paidAt.getUTCDate()+days)).toISOString().slice(0,10):request.directionProposal?.dueDate||'';
     // 비운 받으실 날의 기본값이 이미 지났으면 받지 않는다(결제 확인 설계 검토 ③-5): 확인이 늦은 결제가 지난 날을 손님 방과 메일에 약속으로 띄우지 않게. 담당자가 날을 고른다.
     const blankDue=input.dueDate===undefined||input.dueDate==='';
-    if(blankDue&&fallback&&fallback<new Date(Date.parse(now)+9*3600000).toISOString().slice(0,10))throw fail(days?'입금한 날부터 센 받으실 날이 이미 지났어요. 손님과 정한 받으실 날을 골라 주세요.':'방향 제안에 적은 받으실 날이 이미 지났어요. 손님과 정한 받으실 날을 골라 주세요.');
-    const dueDate=blankDue?fallback:kstDay(input.dueDate,now);
+    // 의뢰서 확인(필수 자료 확인) 전의 크몽 선결제는 받으실 날을 미리 정하지 않는다(GC4) — 크몽 상품 안내대로 「결제와 필수 자료가 다 모인 날부터」 세어
+    // 의뢰서를 확인할 때(request_confirm) 정한다. 담당자가 날을 직접 고르면 그 날을 쓴다.
+    const beforeConfirm=prepaid&&request.status!=='confirmed';
+    if(blankDue&&!beforeConfirm&&fallback&&fallback<new Date(Date.parse(now)+9*3600000).toISOString().slice(0,10))throw fail(days?'입금한 날부터 센 받으실 날이 이미 지났어요. 손님과 정한 받으실 날을 골라 주세요.':'방향 제안에 적은 받으실 날이 이미 지났어요. 손님과 정한 받으실 날을 골라 주세요.');
+    const dueDate=blankDue?(beforeConfirm?'':fallback):kstDay(input.dueDate,now);
     // 금액: 담당자가 적으면 그 값(실제 결제액), 아니면 요청한 값. 둘 다 없으면 금액 없이 확인한다(이 칸을 모르는 옛 직원 화면 — 운영판은 「금액 없음」으로 따로 센다).
     // channel: 받은 곳(크몽 · 직접), net: 수수료를 뺀 실수령(선택). 둘 다 직원만 본다. 받은 곳을 비운 확인(옛 화면 호환)은 크몽으로 적어 왔지만,
     // 결제 안내(받는 계좌)를 보낸 결제는 계좌이체라 비우면 직접으로 적는다(셋째 서버 검수 GB3).
     if(input.amount!==undefined&&!paymentAmount(input.amount))throw fail('값은 원 단위로 1만 원에서 1억 원 사이로 적어 주세요.');
     // 요청 사이에 금액이 바뀐 결제(넷째 서버 검수 GA2)와 금액을 모르는 요청이 낀 차례(여섯째 서버 검수 GA1의 같은 뿌리)는 어느 안내대로 입금했는지
     // 서버가 정할 수 없어, 받은 금액을 비운 확인은 받지 않는다. 금액이 하나면 그 금액이 기본이다.
-    if(input.amount===undefined&&cycle.unsure)throw fail(cycle.amounts.size>1?'이번 결제 요청 사이에 금액이 바뀌었어요. 손님이 실제로 보낸 금액을 적어 주세요.':'이번 결제 요청 가운데 금액이 적히지 않은 요청이 있어요. 손님이 실제로 보낸 금액을 적어 주세요.');
-    const amount=input.amount??(cycle.amounts.size===1?[...cycle.amounts][0]:undefined);
+    if(input.amount===undefined&&cycle.unsure&&!prepaid)throw fail(cycle.amounts.size>1?'이번 결제 요청 사이에 금액이 바뀌었어요. 손님이 실제로 보낸 금액을 적어 주세요.':'이번 결제 요청 가운데 금액이 적히지 않은 요청이 있어요. 손님이 실제로 보낸 금액을 적어 주세요.');
+    /* 크몽 선결제(GD4 v3)는 앞의 직접 결제 안내 금액을 물려받지 않는다 — 담당자가 적은 금액만 남긴다. */ const amount=input.amount??(!prepaid&&cycle.amounts.size===1?[...cycle.amounts][0]:undefined);
     if(input.channel!==undefined&&!['kmong','direct'].includes(input.channel))throw fail('결제를 받은 곳을 골라 주세요.');
     // 받은 곳을 비우면 차례에 결제 안내를 보냈을 때 직접(계좌이체), 아니면 크몽이다.
-    const channel=input.channel||(cycle.guides.length?'direct':'kmong'),net=input.net;
+    const channel=prepaid?'kmong':input.channel||(cycle.guides.length?'direct':'kmong'),net=input.net;
+    /* GE1(v4): 번호 칸 없이 메모(ref)에 적은 크몽 주문 번호도 다른 의뢰의 확인 결제와 겹치면 받지 않는다. */ if(channel==='kmong'&&!kmongOrderNo&&ref&&typeof hasKmongOrderNo==='function'&&kmongRefTokens(ref).some(token=>hasKmongOrderNo(token,row?.id)))throw fail('이미 다른 의뢰에 등록된 크몽 주문 번호예요.',409);
     if(net!==undefined&&(!amount||!Number.isSafeInteger(net)||net<0||net>amount))throw fail('실수령 금액은 결제 금액 안에서 원 단위로 적어 주세요.');
-    const paid={...(amount?{amount}:{}),...(ref?{ref}:{}),paidOn,...(dueDate?{dueDate}:{}),channel,...(net!==undefined?{net}:{})};
+    const paid={...(amount?{amount}:{}),...(ref?{ref}:{}),paidOn,...(dueDate?{dueDate}:{}),channel,...(net!==undefined?{net}:{}),...(prepaid?{prepaid:true}:{}),...(kmongOrderNo?{kmongOrderNo}:{}),...(input.channel==='kmong'?{kmongExplicit:true}:{})};
     // 보낸 결제 안내는 확인한 결제와 확인 줄(결제 이력)에 남긴다(셋째 서버 검수 GB1, 넷째 GA6): 어느 계좌로 안내했는지 직원이 보고, 환불한 뒤 다시 요청해 지금 결제가 덮여도 남는다.
     // 차례의 안내가 하나면 그 안내와 처음 보낸 때(guide · guideAt)를, 둘 이상이면 손님이 어느 안내대로 입금했는지 서버가 정하지 않고 차례에 보낸 안내를
     // 모두 순서대로(guides) 적는다(결제 확인 설계 검토 ③-1). 손님 보기는 요청 상태일 때만 안내를 내리고, 손님 일지(paymentTrail)는 허용 목록이라 내려가지 않는다.
     // 안내가 하나인데 처음 보낸 때를 읽을 수 없으면(손으로 고친 저장본) 그 안내를 보낸 때 가운데 읽을 수 있는 첫 때를 적는다(일곱째 서버 검수 GA1).
     const one=cycle.distinct.length===1?cycle.guides[0]:null,oneAt=one?cycle.guides.find(item=>item.at)?.at:'';
     const sent=one?{guide:one.guide,...(oneAt?{guideAt:oneAt}:{})}:cycle.distinct.length?{guides:cycle.guides.map(item=>({...(item.at?{at:item.at}:{}),...(item.amount?{amount:item.amount}:{}),guide:item.guide}))}:{};
-    studio.request={...request,payment:{status:'confirmed',...(open?{requestedAt:request.payment.requestedAt,requestedBy:request.payment.requestedBy}:{}),...sent,confirmedAt:now,confirmedBy:stamp.authorName,...paid},paymentLog:logPayment(request,{kind:'confirmed',at:now,by:stamp.authorName,...paid,...sent},{opens:!open})};
+    studio.request={...request,...(confirmedPkg?{answers:{...request.answers,package:confirmedPkg}}:{}),payment:{status:'confirmed',...(open?{requestedAt:request.payment.requestedAt,requestedBy:request.payment.requestedBy}:{}),...sent,confirmedAt:now,confirmedBy:stamp.authorName,...paid},paymentLog:logPayment(request,{kind:'confirmed',at:now,by:stamp.authorName,...paid,...sent},{opens:!open})};
     // 사진 상품이 첫 장을 이미 승인했으면 결제를 확인하는 이때 제작을 시작한다.
-    const sheet=photoPackage(request)&&!request.approvedRound?[...(request.rounds||[])].reverse().find(round=>round.kind==='images'&&round.approvedAt):null;
+    const sheet=photoPackage(studio.request)&&!studio.request.approvedRound?[...(studio.request.rounds||[])].reverse().find(round=>round.kind==='images'&&round.approvedAt):null;
     if(sheet){
-      assertCasting(castingOf(request,studio.strategy?.data?.castingSelection),personas,row,{start:true});
+      assertCasting(castingOf(studio.request,studio.strategy?.data?.castingSelection),personas,row,{start:true});
       studio.request={...studio.request,approvedRound:sheet.round,approvedAt:now};
       if(['received','planning'].includes(row.stage)){row.stage='producing';row.closeoutWorkRevision=(row.closeoutWorkRevision||0)+1;}
     }
@@ -1089,6 +1147,8 @@ export function requestView(studio,{staff=false}={}){
   // paymentLog(결제 이력 — 취소 까닭 · 담당자 이름 · 크몽 주문 번호 · 실수령)는 직원만 본다. 여기서 빼지 않으면 request가 통째로 손님에게 내려간다.
   // 작업 소식(운영 조각 4)은 studio.progress에 있다(request 밖 — 앞 판 서버로 되돌려도 새지 않게, pulse-progress.mjs). 혹시 request에 같은 이름 칸이 있어도 내리지 않는다.
   const {notes,contact,paymentLog,progress,...safe}=request;
+  // 진단서의 담당자 이름(by)은 손님 보기에 내리지 않는다(CC5).
+  if(!staff&&safe.auditCard&&typeof safe.auditCard==='object'){const {by:_by,coreHash:_core,...card}=safe.auditCard;safe.auditCard=card;}
   // 담당자가 고친 메일 주소 · 끈 사실은 손님 보기에 내리지 않는다(고객 방은 초대 링크를 가진 누구나 연다).
   // paymentFlow는 직원 보기에도 둔다 — 직원 화면의 결제 줄 · 글 콘티 판 고르기 · 의견 다시 묶기는 이 서버에서만 켠다(화면 묶음이 서버보다 먼저 나가도 옛 서버에 모르는 칸을 보내지 않게).
   // castingLooks(2026-11-10 옷 · 머리 고르기): 이 서버가 방향 고르기의 옷 · 머리(answer_direction outfit · hair)를 안다 — 화면은 이것이 있을 때만 그 줄을 그리고 칸을 보낸다.
@@ -1101,10 +1161,12 @@ export function requestView(studio,{staff=false}={}){
   // 직원 화면은 이것이 있을 때만 안내 칸 · 입금한 날 칸을 보내고(없으면 옛 결제 창 그대로), 손님 화면은 이것이 없으면(옛 서버) 옛 「나눈 말」 안내 글을 그대로 둔다.
   // paymentAmounts(결제 확인 설계 검토 ③-4): 이번 결제 차례(마지막 결제 확인 뒤)에 요청한 금액이 둘 이상이면 그 금액들을 요청한 차례대로 직원 보기에만 내린다.
   // 직원 확인 창은 이것이 있으면 받은 금액 칸을 마지막 요청 금액으로 채우지 않고 안내한 금액들을 보여, 손님이 실제로 보낸 금액을 담당자가 적게 한다.
-  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,dueChange:true,messagePhotos:true,paymentGuide:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
+  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,dueChange:true,messagePhotos:true,paymentGuide:true,kmongPrepaid:true,auditCards:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
   // 결제는 상태 · 때 · 값 · 받으실 날 · 받으실 날을 고친 때만 내린다(크몽 주문 번호 · 취소 사유 · 담당자 이름은 직원만).
   // 결제 안내(guide — 받는 계좌)는 요청 상태일 때만 내린다. 거두거나 확인하면 저장본에 남아도 손님 결제 카드에서 사라진다(12-03 서버 검수 GB1).
-  if(safe.payment){const {status,requestedAt,confirmedAt,cancelledAt,amount,dueDate,dueChangedAt,guide}=safe.payment;safe.payment={status,...(requestedAt?{requestedAt}:{}),...(confirmedAt?{confirmedAt}:{}),...(cancelledAt?{cancelledAt}:{}),...(amount?{amount}:{}),...(dueDate?{dueDate}:{}),...(dueChangedAt?{dueChangedAt}:{}),...(status==='requested'&&typeof guide==='string'&&guide?{guide}:{})};}
+  // 크몽 결제(12-07 Track 1): 확인한 크몽 결제는 받은 곳 · 선결제 · 크몽 주문 번호만 더 내린다 — 손님 방이 「크몽 결제 확인됨」을 띄우고 계좌 · 다른 금액 안내를 띄우지 않게.
+  // 실수령(net) · 입금 메모(ref) · 결제 안내 원문 · 담당자 이름은 그대로 직원만 본다.
+  if(safe.payment){const {status,requestedAt,confirmedAt,cancelledAt,amount,dueDate,dueChangedAt,guide,channel,prepaid,kmongOrderNo,kmongExplicit}=safe.payment,kmong=kmongPaidRequest(request);safe.payment={status,...(requestedAt?{requestedAt}:{}),...(confirmedAt?{confirmedAt}:{}),...(cancelledAt?{cancelledAt}:{}),...(amount?{amount}:{}),...(dueDate?{dueDate}:{}),...(dueChangedAt?{dueChangedAt}:{}),...(status==='requested'&&typeof guide==='string'&&guide?{guide}:{}),...(kmong?{channel:'kmong',...(prepaid===true?{prepaid:true}:{}),...(kmongExplicit===true||!(prepaid===true||kmongOrderNo)?{kmongExplicit:true}:{}),...(typeof kmongOrderNo==='string'&&/^[0-9A-Za-z-]{4,40}$/.test(kmongOrderNo)?{kmongOrderNo}:{})}:{})};}
   // paymentTrail(운영 조각 2 · 11-11): 일지의 결제 줄 — 다시 요청해도 앞 요청 · 취소 줄이 남게 이력에서 만든다.
   // 허용 목록으로 종류 · 때 · 값 · (확인 줄의) 받으실 날만 담는다. 담당자 이름 · 크몽 주문 번호 · 취소 까닭 · 받은 곳 · 실수령은 내리지 않는다.
   // 결제가 한 번도 없었으면 싣지 않는다. 옛 서버에는 이 칸이 없어 화면이 payment의 때로 대신 그린다(room-view.mjs journalModel).

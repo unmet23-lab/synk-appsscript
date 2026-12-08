@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V1",
+ "text": "영수증 세 장을 찍어 올렸더니,",
+ "dur": 1.466,
+ "words": [
+  {
+   "text": "영수증",
+   "start": 0.02,
+   "end": 0.344
+  },
+  {
+   "text": "세",
+   "start": 0.378,
+   "end": 0.448
+  },
+  {
+   "text": "장을",
+   "start": 0.494,
+   "end": 0.678
+  },
+  {
+   "text": "찍어",
+   "start": 0.714,
+   "end": 0.864
+  },
+  {
+   "text": "올렸더니,",
+   "start": 0.91,
+   "end": 1.466
+  }
+ ],
+ "source": {
+  "key": "86b501f329ee77012e0d2da505ed5b57",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 147
+ }
+}

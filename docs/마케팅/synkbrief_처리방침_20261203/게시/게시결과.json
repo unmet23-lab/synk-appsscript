@@ -26,13 +26,14 @@
     },
     {
       "계정": "synkbrief-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-07T21:00:00+09:00",
       "주소": "https://www.tiktok.com/@synkbrief/video/7715586879764139282",
       "방법": "ego-browser · Profile 10(TikTok synkbrief) · 공간 「게시 1205-0655 tiktok synkbrief」(48) · TikTok Studio 업로드(영상 docs/마케팅/synkbrief_처리방침_20261203/최종.mp4, 판 영상) · 표지 그림 올림(판 표지와 회색 차이 1.1) · 캡션 03-synkbrief-tiktok/원고.json caption 그대로, 넣기 insertText(클립보드 안 씀) · AI 표시 켬 · 스크립트 C:/Users/q1212/ego/publish-20261205-0655/tiktok/run-sb-1207-21.mjs · 원고 alteredContent true · 판 AI표시 true라 앞 회차 synkbrief 틱톡(sb-1206-21)처럼 AI-generated content 스위치를 켬(「Turn on」 확인 창은 뜨지 않았고 스위치가 켜진 것을 다시 읽음). Content check lite 「No issues found」를 기다린 뒤 한 번 눌러 걸었다(기록 sb-1207-21.txt)",
-      "확인": "TikTok Studio 콘텐츠 목록(@synkbrief) 줄 「Dec 7, 9:00 PM (GMT+9) Seoul Everyone」 · 글 첫 줄 「해외 쇼핑 앱 가입 전에 개인정보 처리방침을 통째로 ChatGPT에 붙이고 끝에 한 줄을 더했더니, 1만 5천 자가 세 줄로 왔어요.」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Dec 7, 2026 21:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 켬",
+      "확인": "로그인 없이 영상 쪽 statusCode 0 · createTime 2026-12-07 21:00 KST · 글 첫머리 「해외 쇼핑 앱 가입 전에 개인정보 처리방침을」 · 2026-12-08 14:2x KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(12-05 07시 회차 — 최종 확인 「작은 흠 — 등록 가능」 · 모아보기 24장 · 음량 −14.5~−14.6 LUFS · 무음 없음 · 글과 영상 맞음 · 링크 200)",
-      "게시물ID": "7715586879764139282"
+      "게시물ID": "7715586879764139282",
+      "기록시각": "2026-12-08T05:18:08.218Z"
     },
     {
       "계정": "shift-naverblog",

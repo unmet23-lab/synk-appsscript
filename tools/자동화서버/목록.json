@@ -1,6 +1,6 @@
 {
   "schema": "synk-auto-units/v1",
-  "about": "자동화 전용 서버(synk-auto-1)의 12개 단위. calendar는 systemd OnCalendar(서울 시간대를 함께 적음), kst는 사람이 읽는 한국 시각, maxAgeHours는 건강 점검이 마지막으로 제대로 돈 때부터 기다리는 시간이다. persistent가 false면 서버가 꺼져 놓친 시각을 나중에 보충하지 않는다.",
+  "about": "자동화 전용 서버(synk-auto-1)의 13개 단위. calendar는 systemd OnCalendar(서울 시간대를 함께 적음), kst는 사람이 읽는 한국 시각, maxAgeHours는 건강 점검이 마지막으로 제대로 돈 때부터 기다리는 시간이다. persistent가 false면 서버가 꺼져 놓친 시각을 나중에 보충하지 않는다.",
   "units": [
     {"id":"tip-sync","unit":"synk-auto-tip-sync","title":"팁 장부 동기와 새 링크 받기","user":"synk-auto","kst":"30분마다(:05 · :35)","calendar":["*:05,35:00 Asia/Seoul"],"timeoutMin":15,"memoryMax":"1536M","credentials":["workspace.json","tip-ledger.json","tip-ledger-status.json"],"maxAgeHours":2,"exports":[],"replaces":["SYNK tip ledger sync"]},
     {"id":"tip-judge","unit":"synk-auto-tip-judge","title":"새 팁 판단과 참고 카드","user":"synk-auto-agent","kst":"1시간마다(:20) · 새 팁이 오면 바로","calendar":["*:20:00 Asia/Seoul"],"pathChanged":"/srv/synk-auto/state/tip-judge.trigger","timeoutMin":45,"memoryMax":"1536M","credentials":["claude-keys.json","tip-ledger.json","tip-ledger-status.json","workspace.json","telegram.env"],"maxAgeHours":4,"exports":["patches/"],"replaces":["SYNK 팁 적용안"]},
@@ -13,6 +13,7 @@
     {"id":"path-refresh","paused":true,"pauseReason":"2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)","unit":"synk-auto-path-refresh","title":"PATH 공식 자료 확인","user":"synk-auto-agent","kst":"매일 04:30 · 16:30","calendar":["*-*-* 04,16:30:00 Asia/Seoul"],"persistent":false,"timeoutMin":75,"memoryMax":"1536M","credentials":["claude-keys.json","telegram.env"],"maxAgeHours":24,"exports":["patches/"],"replaces":["synk-path-refresh"]},
     {"id":"mail-sweep","unit":"synk-auto-mail-sweep","title":"메일 훑기(읽기 전용)","user":"synk-auto-mail","kst":"매일 18:30","calendar":["*-*-* 18:30:00 Asia/Seoul"],"timeoutMin":20,"memoryMax":"768M","credentials":["mail-accounts.json","claude-keys.json","telegram.env"],"maxAgeHours":36,"exports":["mail-sweep/"],"replaces":["synk-daily-mail-sweep"]},
     {"id":"nightly-qa","unit":"synk-auto-nightly-qa","title":"클라우드 야간 공개 화면 QA","user":"synk-auto","kst":"매일 03:30","calendar":["*-*-* 03:30:00 Asia/Seoul"],"timeoutMin":15,"memoryMax":"2G","credentials":[],"maxAgeHours":36,"exports":["qa/"],"replaces":[]},
+    {"id":"sns-comment-auto","unit":"synk-auto-sns-comment","title":"전 채널 SNS 댓글 자동 소통","user":"synk-auto","kst":"20분마다(:10 · :30 · :50)","calendar":["*:10,30,50:00 Asia/Seoul"],"timeoutMin":10,"memoryMax":"768M","credentials":["claude-keys.json","workspace.json","telegram.env"],"maxAgeHours":2,"exports":["name-queue/"],"replaces":[]},
     {"id":"health","unit":"synk-auto-health","title":"건강 점검(문제 있을 때만 알림)","user":"synk-auto","kst":"매일 09:10","calendar":["*-*-* 09:10:00 Asia/Seoul"],"timeoutMin":5,"memoryMax":"256M","credentials":["telegram.env"],"maxAgeHours":36,"exports":[],"replaces":[]}
   ]
 }

@@ -19,11 +19,15 @@
  * 기각색인.json(수집함, 커밋됨): 「안 씀」 카드 id와 게시물 주소의 sha256, 그 순번(seq · idSeq · urlSeq)만 담아 판 관문(tools/lib/오리진RSI.js)에 넘긴다.
  *   동기화 · 요약 · 사전채점은 결정 장부와 이 색인을 합쳐 본다. 뒤처진 PC의 옛 결정은 색인의 새 기각을 풀지도, 새로 푼 것을 되막지도 못한다.
  * 수집함 줄: 수집함의 10칸(날짜 · 부서 · 수집 · 제목 · 출처 · 대상 · 칭찬 · 불만 · 지표 · 시험)에 수집카드 · 유호님결정 · 근거상태 · 사전점수 · 분해표 · 수집순번(그 값을 적은 스냅샷 순번)을 더한다.
- *   이미 있는 줄은 같은 수집카드가 최신 스냅샷에 다시 오면 지표 · 분해표 · 근거상태 · 사전점수 · 유호님결정만 새 값으로 바꾸고 나머지 칸은 둔다(최신 순번이 줄의 수집순번과 색인의 seq보다 옛것이면 아무 칸도 고치지 않는다).
+ *   같은 수집카드가 다시 오면 지표 · 분해표 · 근거상태 · 사전점수 · 유호님결정을 갱신한다. v3는 이전에 자동으로 쓴 칭찬의 출처도 바로잡는다.
+ *   지표의 수동 확인 메모를 보존하고, 같은 순번의 실패나 사람이 수동실패로 고정한 줄은 실패로 둔다.
+ *   최신 순번이 줄의 수집순번과 색인의 seq보다 옛것이면 아무 칸도 고치지 않는다.
  *   공개 저장소라 인용(quote) · 메모(note)는 싣지 않고, 메일 · 전화 · 로컬 경로 · 열쇠 꼴은 가리고, 추적 매개변수는 뗀다. 열쇠나 개인정보가 든 주소는 들이지 않는다.
  * 맞춤요청.json(정본, 묶음 2가 쓴다): { version: 1, requests: [{ cardId, reasonKey, 부서, 질문, 핵심어?: [], 수집카드?, status: 'open' | 'answered' }] }.
  *   요청에 적힌 수집 카드가 확인됨으로 들어왔으면 answered로 바꾸고 요청.md의 그 줄을 - [x]로 닫는다. 그 밖에는 장(cardId)이 판에 있으면 관문을 다시 돌려
  *   그 사유가 풀렸을 때만(이미 집혔거나 끝난 장이면 card-closed로 바로), 장이 없으면 핵심어가 둘 이상 맞는 확인된 줄이 둘 이상일 때만 닫는다. 잠금은 정규화 경로 차례로 잡는다(요청발행과 같다).
+ * v1부터 v3까지 읽는다. v1은 옛 4키를 6키로 옮긴다(LAB → ACADEMY, PATH → LIFE, SHIFT 그대로, PULSE는 핵심말로 하나로 좁힐 수 있을 때만).
+ *   v2와 v3는 6키를 쓰고, v3는 사실별 출처를 대표 출처와 대조한다.
  * 끝 코드: 0 됨 · 1 다른 쪽이 잠갔다 · 2 쓰임 틀림이나 오류.
  * 시험: node --test tests/오리진수집연계.test.js
  */
@@ -33,13 +37,20 @@ const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { acquireLock, replaceFile } = require('./lib/backup-primitives.cjs');
 const { 공용작업본 } = require('./lib/공용작업본.js');
-const { 스냅샷파일식, 오리진스냅샷검사, 부서들, 판단들, 추적떼기, 안전한공개주소, 비밀꼴, 경로꼴, 인용모으기, 인용지우기 } = require('./lib/오리진스냅샷.cjs');
+const { 스냅샷꼴, 스냅샷파일식, 오리진스냅샷검사, 구스냅샷꼴, 판단들, 분해칸, 추적떼기, 안전한공개주소: 공개주소검사, 안전URL, 같은쪽주소, 비밀꼴, 경로꼴, 인용모으기, 인용지우기 } = require('./lib/오리진스냅샷.cjs');
+const 부서정의 = require('./lib/부서정의.cjs');
+const { 부서들, 주소떼기 } = 부서정의; // 6영문 키(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING · SHIFT): 수집함/<부서>.jsonl도 이 여섯이다
 const { 주소열쇠, 주소꺼내기, 게시물단위 } = require('./수집/오리진원천수집.js');
 
 const 저장소 = path.resolve(__dirname, '..');
 const 하루꼴 = /^\d{4}-\d{2}-\d{2}$/;
 const 기본원천 = () => process.env.SYNK_ORIGIN_SERVER_COLLECT_DIR || path.join(공용작업본(저장소), '.tmp', '오리진', '수집서버');
 const 기본수집함 = () => path.join(저장소, 'docs', '오리진', '수집함');
+/**
+ * 수집함 · 보고에 싣는 출처 주소(검수 r3 P1-2): 열쇠 · 개인정보가 든 주소는 거절하고(공개주소검사), 남은 주소도 안전URL로 공개 쿼리만 남긴다
+ * (SAMLResponse · RelayState처럼 처음 보는 인증 쿼리는 뗀다). 어느 한쪽이라도 거절하면 ''이다.
+ */
+const 안전한공개주소 = (u) => { const 깨끗 = 공개주소검사(u); return (깨끗 && 안전URL(깨끗)) || ''; };
 const 기본판 = () => path.join(저장소, 'docs', '오리진', '판');
 
 class 연계오류 extends Error { constructor(글, 코드 = 2) { super(글); this.코드 = 코드; } }
@@ -80,6 +91,23 @@ function 모두잠그기(대상들, 기다림ms) {
  * 원천의 스냅샷을 모두 검사해 순번 차례로 → { 정상: [{ 파일, 날, v }], 불량: [{ 파일, 까닭 }] }. 파일 이름은 원천 아래 상대 경로다.
  * 순번과 내용이 모두 같은 것은 하나로 보고, 순번은 같은데 내용이 다르면 SEQ_CONFLICT로 멈춘다(어느 쪽이 맞는지 알 수 없다).
  */
+/** v1 항목 하나의 부서를 새 6키로 옮긴다(내용 해시는 검사 때 이미 맞췄으므로 그대로 둔다). */
+function 옛항목옮기기(x) {
+  const t = x.teardown || {};
+  const 글 = [x.title, x.summary, x.whyUs, ...Object.values(t).flat().map((y) => (typeof y === 'string' ? y : y?.값))].filter((v) => typeof v === 'string').join('\n');
+  const depts = [];
+  for (const d of x.depts || []) {
+    const 새 = d === 'PULSE' ? 부서정의.PULSE좁히기(글) : 부서정의.옛부서정규화(d);
+    if (새 && !depts.includes(새)) depts.push(새);
+  }
+  return { ...x, dept: depts[0] ?? null, depts };
+}
+/** 검사를 지난 스냅샷의 부서를 6키로 읽는다. v2와 v3에는 이미 6키가 들어 있다. */
+function 스냅샷부서맞춤(v) {
+  if (v.schema !== 구스냅샷꼴) return v;
+  return { ...v, items: v.items.map(옛항목옮기기) };
+}
+
 function 스냅샷읽기(원천) {
   const 정상 = [], 불량 = [];
   let 날들 = [];
@@ -92,7 +120,7 @@ function 스냅샷읽기(원천) {
       if (!m || !e.isFile()) { 불량.push({ 파일, 까닭: 'NAME' }); continue; }
       let r;
       try { r = 오리진스냅샷검사(fs.readFileSync(path.join(원천, 날, e.name)), m[2], m[1]); } catch { r = { 됨: false, 까닭: 'UNREADABLE' }; }
-      if (r.됨) 정상.push({ 파일, 날, v: r.스냅샷 }); else 불량.push({ 파일, 까닭: r.까닭 });
+      if (r.됨) 정상.push({ 파일, 날, v: 스냅샷부서맞춤(r.스냅샷) }); else 불량.push({ 파일, 까닭: r.까닭 });
     }
   }
   // 같은 순번 · 같은 내용이 두 날짜에 있으면 나중 것을 남긴다.
@@ -161,7 +189,7 @@ function 장부쌓기(장부, 정상) {
     const 새 = (id, 칸) => { const 앞 = 근거.get(id); if (!앞 || 칸.seq >= 앞.seq) 근거.set(id, 칸); };
     for (const x of v.failed) 새(x.id, { 근거상태: '실패', checkedAt: x.checkedAt, seq: v.seq });
     // 실패했던 카드만 되살린다(확인된 카드를 모두 적지 않는다).
-    for (const x of v.items) if (x.근거상태 === '확인됨' && 근거.has(x.id)) 새(x.id, { 근거상태: '확인됨', seq: v.seq });
+    for (const x of v.items) if (근거.has(x.id) && 항목유효근거(x, undefined, v.schema) === '확인됨') 새(x.id, { 근거상태: '확인됨', seq: v.seq });
   }
   const 줄세움 = (m) => Object.fromEntries([...m].sort(([a], [b]) => (a < b ? -1 : 1)));
   return { version: 1, lastSeq, ids: 줄세움(ids), urls: 줄세움(urls), evidence: 줄세움(근거), seenSeq };
@@ -278,57 +306,194 @@ function 수집함읽기(폴더, 부서) {
   return { 글, 줄들 };
 }
 const 줄출처 = (o) => 주소꺼내기(o?.출처);
+const 순수URL출처 = (원문) => typeof 원문 === 'string' && 원문.trim() === 줄출처({ 출처: 원문 });
 
 const 값들 = (t, 칸) => t[칸].map((x) => x.값);
-/** 스냅샷 항목에서 글을 꺼내는 함수들(인용을 지우고 가린다). */
-function 항목글(item, 가리개들) {
+const 칭찬칸 = ['첫가치체감', '전환장치', '잘된까닭'];
+const 미확인상태 = new Set(['열리지 않음', '확인 못 함', '인용 없음']);
+const 자동상태꼬리표 = /\(\s*(?:인용\s*확인|다른\s*출처\s*확인(?:\s*:[^()]*)?|열리지\s*않음(?:\s*:[^()]*)?|확인\s*못\s*함(?:\s*:[^()]*)?|아직\s*확인\s*전(?:\s*:[^()]*)?|인용\s*없음(?:\s*:[^()]*)?|외\s*\d+건)\s*\)/g;
+const 분해항목들 = (t, 칸들) => 칸들.flatMap((k) => t[k] || []);
+const 출처있는항목 = (x) => Object.hasOwn(x, '출처');
+const 항목새형식 = (item, 스키마) => 스키마 === 스냅샷꼴 || 분해칸.some((칸) => item.teardown?.[칸]?.some(출처있는항목));
+const 항목대표출처 = (item, 가리개들) => 가리개들.주소(item.officialUrl) || 가리개들.주소(item.url);
+const 항목출처 = (x, 가리개들) => x.출처 ? 가리개들.주소(x.출처) : '';
+
+/** 새 스냅샷은 공개 가능한 대표 출처에서 근거를 다시 확인한다. */
+function 항목유효근거(item, 가리개들 = { 주소: 안전한공개주소 }, 스키마) {
+  if (item.근거상태 !== '확인됨' || !항목새형식(item, 스키마)) return item.근거상태;
+  const t = item.teardown || {};
+  const 대표 = 항목대표출처(item, 가리개들);
+  if (!대표) return '미확인';
+  const 일치 = (x) => x.확인 === '확인됨' && 같은쪽주소(대표, 항목출처(x, 가리개들));
+  const 수치들 = t.검증수치 || [];
+  const 칭찬들 = 분해항목들(t, 칭찬칸);
+  if (수치들.length && !수치들.some(일치)) return '미확인';
+  if (칭찬들.length && !칭찬들.some(일치)) return '미확인';
+  return 수치들.length || 칭찬들.length || 분해항목들(t, 분해칸).some(일치) ? '확인됨' : '미확인';
+}
+
+/** 스냅샷 항목의 값을 가리고, 기준 출처와 다른 쪽에서 확인한 사실에는 그 주소를 붙인다. */
+function 항목글(item, 가리개들, 기준출처 = 항목대표출처(item, 가리개들)) {
   // 스냅샷에는 인용이 없지만, 인용이 붙은 카드가 바로 들어와도 원문이 새지 않게 한 번 더 지운다.
   const 인용들 = 인용모으기(item.facts);
   const 글 = (v, n) => 가리개들.글(인용지우기(v, 인용들), n);
-  const t = item.teardown;
-  const 지운값들 = (칸) => 값들(t, 칸).map((v) => 인용지우기(v, 인용들)).filter(Boolean);
-  const 잇기 = (칸, n = 300) => 글(지운값들(칸).join(' / '), n);
-  const 수치 = 글(t.검증수치.map((x) => ({ ...x, 값: 인용지우기(x.값, 인용들) })).filter((x) => x.값).map((x) => `${x.값} (${x.확인 === '확인됨' ? '인용 확인' : x.확인 || '아직 확인 전'})`).join(' / '));
-  return { 인용들, 글, 지운값들, 잇기, 수치 };
+  const 지운항목들 = (칸) => (item.teardown[칸] || []).map((x) => {
+    const 값 = 인용지우기(x.값, 인용들);
+    const 새형식 = 출처있는항목(x);
+    const 출처 = 항목출처(x, 가리개들);
+    const 같은쪽 = 같은쪽주소(기준출처, 출처);
+    const 출처확인 = x.확인 === '확인됨' && (!새형식 || 같은쪽);
+    const 다른출처확인 = x.확인 === '확인됨' && !출처확인;
+    const 다른주소 = 출처 && !같은쪽 ? 출처 : '';
+    const 상태 = 다른출처확인 ? '다른 출처 확인' : x.확인 || '아직 확인 전';
+    const 꼬리 = ` (${상태}${다른주소 ? `: ${다른주소}` : ''})`;
+    const 미확인표시 = 새형식 && x.확인 !== '확인됨' && (미확인상태.has(x.확인) || 칭찬칸.includes(칸));
+    return {
+      값, 새형식, 출처확인,
+      일반: 다른출처확인 || 다른주소 || 미확인표시 ? 값 + 꼬리 : 값,
+      확인표시: 값 + (출처확인 ? ' (인용 확인)' : 꼬리),
+    };
+  }).filter((x) => x.값);
+  const 표시잇기 = (목록, 칸) => {
+    const 문구들 = 목록.map((x) => x[칸]);
+    const 값 = 문구들.join(' / ');
+    if (!목록.some((x) => x.새형식) || !/https?:\/\//i.test(값)) return 글(값, 300);
+    // URL이 있는 첫 항목은 값과 주소를 온전히 싣고, 이후 항목은 생략 표시까지 600자에 들어갈 때 붙인다.
+    const 항목들 = 문구들.map((문구) => 가리개들.글(문구, Infinity)).filter(Boolean);
+    let 결과 = 항목들[0] || '';
+    for (let i = 1; i < 항목들.length; i += 1) {
+      const 다음 = `${결과} / ${항목들[i]}`;
+      const 남음 = 항목들.length - i - 1;
+      const 꼬리 = 남음 ? ` (외 ${남음}건)` : '';
+      if (다음.length + 꼬리.length > 600) return `${결과} (외 ${남음 + 1}건)`;
+      결과 = 다음;
+    }
+    return 결과;
+  };
+  const 잇기 = (칸) => 표시잇기(지운항목들(칸), '일반');
+  const 수치 = 표시잇기(지운항목들('검증수치'), '확인표시');
+  const 칭찬목록 = 칭찬칸.flatMap(지운항목들);
+  const 대표확인 = 칭찬목록.filter((x) => x.출처확인);
+  const 새칭찬 = 칭찬목록.some((x) => x.새형식);
+  const 칭찬 = 새칭찬 && !대표확인.length
+    ? 표시잇기(칭찬목록, '확인표시')
+    : 표시잇기(새칭찬 ? 대표확인 : 칭찬목록, '값');
+  return { 인용들, 글, 잇기, 수치, 칭찬 };
 }
-/** 스냅샷 항목에서 이 도구가 관리하는 칸(다시 올 때마다 새 값으로 바꾼다). */
-function 관리칸(item, 결정, 가리개들) {
-  const { 잇기, 수치 } = 항목글(item, 가리개들);
+/** 스냅샷 항목에서 이 도구가 관리하는 칸. */
+function 관리칸(item, 결정, 가리개들, 스키마, 기준출처, { 글, 잇기, 수치, 칭찬 } = 항목글(item, 가리개들, 기준출처)) {
   return {
-    지표: 수치 || '숫자 확인 못 함', 유호님결정: 결정, 근거상태: item.근거상태, 사전점수: item.preScore,
+    지표: 수치 || '숫자 확인 못 함', 유호님결정: 결정, 근거상태: 항목유효근거(item, 가리개들, 스키마), 사전점수: item.preScore,
     분해표: { 핵심흐름: 잇기('핵심흐름'), 첫가치체감: 잇기('첫가치체감'), 전환장치: 잇기('전환장치'), 검증수치: 수치, 한계주의: 잇기('한계주의') },
+    칭찬: 칭찬 || 글(item.summary), 새형식: 항목새형식(item, 스키마),
   };
 }
 /** 스냅샷 항목 하나 → 수집함 줄(16칸). 공개해도 되는 주소가 없으면 null. */
-function 줄만들기(item, 결정, 가리개들, 오늘, 순번 = 0) {
-  const 출처 = 가리개들.주소(item.officialUrl) || 가리개들.주소(item.url);
+function 줄만들기(item, 결정, 가리개들, 오늘, 순번 = 0, 스키마) {
+  const 출처 = 항목대표출처(item, 가리개들);
   if (!출처) return null;
-  const { 인용들, 글, 지운값들, 잇기 } = 항목글(item, 가리개들);
-  const 관리 = 관리칸(item, 결정, 가리개들);
+  const 글모음 = 항목글(item, 가리개들, 출처);
+  const { 인용들, 글 } = 글모음;
+  const 관리 = 관리칸(item, 결정, 가리개들, 스키마, 출처, 글모음);
   return {
     날짜: item.lastSeenDate > 오늘 ? 오늘 : item.lastSeenDate, 부서: item.dept, 수집: '수집 서버 benchmark', 제목: 가리개들.글(인용지우기(item.title, 인용들, { 이름: true }), 200), 출처,
     대상: `${item.depts.join(' · ')} 벤치마킹`,
-    칭찬: 글([...지운값들('첫가치체감'), ...지운값들('전환장치'), ...지운값들('잘된까닭')].join(' / ')) || 글(item.summary),
-    불만: 잇기('한계주의'), 지표: 관리.지표, 시험: 글(item.whyUs),
+    칭찬: 관리.칭찬,
+    불만: 관리.분해표.한계주의, 지표: 관리.지표, 시험: 글(item.whyUs),
     수집카드: item.id, 유호님결정: 관리.유호님결정, 근거상태: 관리.근거상태, 사전점수: 관리.사전점수, 분해표: 관리.분해표, 수집순번: 순번,
   };
 }
 
+const 칭찬구절들 = (값) => typeof 값 === 'string' ? 값.split(/\s+\/\s+/).map((x) => x.trim()).filter(Boolean) : [];
+
+function* 이전스냅샷항목들(정상, 순번, id) {
+  for (const { v } of 정상) {
+    if (v.seq > 순번) break;
+    const 항목 = v.items.find((x) => x.id === id);
+    if (항목) yield 항목;
+  }
+}
+
+/** 이전에 자동으로 생성한 구절을 찾아 새 칭찬으로 바꾸고 사람이 쓴 구절은 남긴다. */
+function 칭찬합치기(기존줄, 관리, 이전항목들, 가리개들, 같은순번) {
+  if (!관리.새형식) return 기존줄.칭찬;
+  const 기존칭찬 = typeof 기존줄.칭찬 === 'string' ? 기존줄.칭찬.trim() : '';
+  const 새칭찬 = 관리.칭찬;
+  if (!기존칭찬) return 새칭찬;
+  const 이전분해칭찬 = [기존줄.분해표?.첫가치체감, 기존줄.분해표?.전환장치].filter(Boolean).join(' / ');
+  const 짧은분해칭찬 = 가리개들.글(이전분해칭찬, 300);
+  if (기존칭찬 === 이전분해칭찬 || 기존칭찬 === 짧은분해칭찬) return 새칭찬;
+  // 같은 스냅샷을 다시 읽을 때 이미 합친 사람 구절을 뒤늦게 포함된 이력으로 지우지 않는다.
+  if (같은순번 && 새칭찬 && 기존칭찬.startsWith(`${새칭찬} / `)) return 기존줄.칭찬;
+
+  const 이전자동구절들 = new Set();
+  const 담기 = (값) => {
+    for (const 구절 of 칭찬구절들(값)) {
+      이전자동구절들.add(구절);
+      이전자동구절들.add(가리개들.글(구절, 300));
+    }
+  };
+  담기(이전분해칭찬);
+  담기(짧은분해칭찬);
+  for (const 이전항목 of 이전항목들) {
+    const 과거 = 항목글(이전항목, 가리개들);
+    const 이전항목칭찬 = 과거.칭찬 || 과거.글(이전항목.summary);
+    if (기존칭찬 === 이전항목칭찬) return 새칭찬;
+    담기(이전항목칭찬);
+  }
+  const 기존구절들 = 칭찬구절들(기존칭찬);
+  const 사람구절들 = 기존구절들.filter((x) => !이전자동구절들.has(x));
+  if (!사람구절들.length) return 새칭찬;
+  if (사람구절들.length === 기존구절들.length) return 기존줄.칭찬;
+  const 새구절들 = new Set(칭찬구절들(새칭찬));
+  return [새칭찬, ...사람구절들.filter((x) => !새구절들.has(x))].filter(Boolean).join(' / ');
+}
+
+/** 분해표의 서버 수치를 기준으로 지표에 덧붙인 메모를 새 수치에 옮긴다. */
+function 지표합치기(기존줄, 새지표기본) {
+  const 기존지표 = typeof 기존줄?.지표 === 'string' ? 기존줄.지표.trim() : '';
+  const 기존서버수치 = typeof 기존줄?.분해표?.검증수치 === 'string' ? 기존줄.분해표.검증수치.trim() || '숫자 확인 못 함' : null;
+  if (기존서버수치 === null || !기존지표 || 기존지표 === 기존서버수치) return 새지표기본;
+  if (기존지표.startsWith(기존서버수치)) {
+    const 나머지 = 기존지표.slice(기존서버수치.length);
+    if (/^(?:\s|[(\[·/|—–\-,;:])/.test(나머지) || 기존서버수치.endsWith(')')) {
+      const 꼬리 = 나머지.trim();
+      if (새지표기본.includes(꼬리)) return 새지표기본;
+      return `${새지표기본}${/^[,;:]/.test(꼬리) ? '' : ' '}${꼬리}`;
+    }
+  }
+  if (새지표기본 === 기존서버수치) return 기존지표;
+  const 메모들 = (기존지표.match(/\([^()]+\)/g) || []).filter((메모) =>
+    !기존서버수치.includes(메모) && !메모.match(자동상태꼬리표) && /(?:확인|\d{4}[-.]\d{1,2}[-.]\d{1,2})/.test(메모));
+  return 메모들.reduce((지표, 메모) => 지표.includes(메모) ? 지표 : `${지표} ${메모}`, 새지표기본);
+}
+
+/** 명시적 수동 실패와 같은 순번의 실패를 보존한다. */
+function 수동실패유지(기존줄, 최신순번) {
+  return 기존줄?.근거상태 === '실패' && (기존줄.수동실패 === true || 최신순번 <= 줄순번(기존줄));
+}
+
+/** 스냅샷 항목이 장기 하드웨어(frozen_drop)인가: 제목 · 요약 · 우리에게 · 분해표의 모든 중첩 글을 부서정의.항목동결로 본다(오리진RSI와 같은 판정). */
+const 항목동결 = (item) => 부서정의.항목동결(item);
+/** 수집함 줄이 장기 하드웨어(frozen_drop)인가: 동결 전에 들어온 옛 줄도 요약 후보 · 요청 마감 근거로 쓰지 않는다. 제목 · 칭찬 · 시험 · 분해표의 모든 중첩 글. */
+const 줄동결 = (o) => 부서정의.줄동결(o);
+
 /** 들일 자격 → null(됨)이나 까닭. */
-function 자격(item, 결정, 최소점수) {
+function 자격(item, 결정, 최소점수, 가리개들, 스키마) {
   if (결정 === '안 씀') return '안 씀';
   if (!item.dept || !부서들.includes(item.dept)) return '부서 모름';
-  if (item.근거상태 === '실패') return '근거 실패';
+  const 근거 = 항목유효근거(item, 가리개들, 스키마);
+  if (근거 === '실패') return '근거 실패';
   if (결정 === '써 볼 것') return null;
   if (item.screenStatus !== 'pass') return '판정 통과 아님';
-  if (item.근거상태 !== '확인됨') return '근거 미확인';
+  if (근거 !== '확인됨') return '근거 미확인';
   return item.preScore >= 최소점수 ? null : '점수 모자람';
 }
 
 /* ── 맞춤 요청 ─────────────────────────────────────────────── */
 
 const 흔한말 = new Set(('있는 없는 가운데 같은 것과 것을 것은 무엇 어떤 얼마나 그때 그때의 사용자 사용자가 사람 사람이 제품 서비스 도구 기능 화면 사례 근거 숫자 숫자가 숫자로 수치 지표 검증 확인 출처 필요 관련 벤치마킹 벤치마크 '
-  + 'LAB SHIFT PULSE PATH lab shift pulse path 최근 실제 실제로 하는 되는 만든 쓰는 보여 주는 대한 위한 및 또는 있고 있게 하게 the and for with').split(' '));
+  + 'ARTIST CONTENTS ACADEMY LIFE MARKETING SHIFT ALL LAB PULSE PATH artist contents academy life marketing shift all lab pulse path 최근 실제 실제로 하는 되는 만든 쓰는 보여 주는 대한 위한 및 또는 있고 있게 하게 the and for with').split(' '));
 const 낱말 = (글) => [...new Set(String(글 || '').normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => [...w].length >= 2 && !흔한말.has(w) && !/^\d+$/.test(w)))];
 const 요청글 = (q) => String(q.질문 ?? q.question ?? q.글 ?? '').replace(/\s+/g, ' ').trim();
 const 요청부서 = (q) => q.부서 ?? q.dept;
@@ -346,7 +511,10 @@ function 요청맞나(q, item) {
 /** 열린 요청 하나와 수집함 줄이 낱말로 맞나. */
 function 요청줄맞나(q, o) {
   const t = o.분해표 && typeof o.분해표 === 'object' ? Object.values(o.분해표) : [];
-  return 낱말맞나(q, [o.제목, o.칭찬, o.불만, o.지표, o.시험, ...t].filter((v) => typeof v === 'string').join(' '));
+  const 주소뗀글 = (칸들) => 주소떼기(칸들.filter((v) => typeof v === 'string').join(' '));
+  const 제목시험 = 주소뗀글([o.제목, o.시험]);
+  const 근거글 = 주소뗀글([o.칭찬, o.불만, o.지표, ...t]).replace(자동상태꼬리표, ' ');
+  return 낱말맞나(q, `${제목시험} ${근거글}`);
 }
 function 낱말맞나(q, 글) {
   const 카드말 = 낱말(글);
@@ -405,7 +573,23 @@ async function 동기화(옵션 = {}) {
     const 새것 = [...정상].sort((a, b) => 견주기(a.날, b.날) || Date.parse(a.v.exportedAt) - Date.parse(b.v.exportedAt)).at(-1);
     if (새것 && 새것.v.seq < 장부.lastSeq) 알림.push(`순번역전: 가장 최근 스냅샷(${새것.파일})의 순번 ${새것.v.seq}이 전에 본 순번 ${장부.lastSeq}보다 작다. 서버가 초기화됐는지 확인한다`);
     const 함 = Object.fromEntries(부서들.map((d) => [d, 수집함읽기(수집함, d)]));
-    const 있는카드 = new Set(), 있는주소 = Object.fromEntries(부서들.map((d) => [d, new Set()]));
+    const 있는카드 = new Set();
+    const 주소소유자 = Object.fromEntries(부서들.map((d) => [d, new Map()]));
+    for (const d of 부서들) {
+      const 소유자 = 주소소유자[d];
+      for (const [i, { o }] of 함[d].줄들.entries()) {
+        if (!o) continue;
+        const u = 줄출처(o);
+        const id = typeof o.수집카드 === 'string' ? o.수집카드 : null;
+        if (id) 있는카드.add(id);
+        // 버린 카드의 회사 홈페이지는 같은 회사의 다른 카드를 막지 않는다.
+        if (!u || (id && 결정찾기(장부, id, []) === '안 씀' && !게시물단위(u))) continue;
+        const 열쇠 = 주소열쇠(u);
+        if (!소유자.has(열쇠)) 소유자.set(열쇠, new Set());
+        소유자.get(열쇠).add(i);
+      }
+    }
+    const 있는주소 = Object.fromEntries(부서들.map((d) => [d, new Set(주소소유자[d].keys())]));
     const 바뀐부서 = new Set(), 갱신 = [], 근거갱신 = [], 줄갱신 = [], 순번갱신 = [], 유입 = [], 제외 = {};
     // 이 PC의 최신 스냅샷이 다른 PC가 이미 올린 것보다 옛것이면 줄의 값을 되돌리지 않는다.
     const 최신인가 = Boolean(최신) && 최신.seq >= Math.max(장부.lastSeq, 앞색인?.seq ?? 0);
@@ -413,42 +597,69 @@ async function 동기화(옵션 = {}) {
 
     // 1. 이미 들어 있는 줄의 결정 — 뒤늦은 「안 씀」을 적고, 이 도구가 적었던 결정이 바뀌었으면 따라간다.
     for (const d of 부서들) {
-      for (const 줄 of 함[d].줄들) {
+      const 소유자 = 주소소유자[d];
+      for (const [i, 줄] of 함[d].줄들.entries()) {
         if (!줄.o) continue;
         const u = 줄출처(줄.o);
         const id = typeof 줄.o.수집카드 === 'string' ? 줄.o.수집카드 : null;
-        // 버린 카드의 회사 홈페이지는 같은 회사의 다른 카드를 막지 않는다.
-        if (u && (게시물단위(u) || !id || 결정찾기(장부, id, []) !== '안 씀')) 있는주소[d].add(주소열쇠(u));
-        if (id) 있는카드.add(id);
         // 더 새 스냅샷으로 적은 줄이나 색인이 있으면 이 PC의 옛 값으로 결정 · 근거 · 값을 고치지 않는다(기각은 색인으로 관문에 닿는다).
-        if (!최신인가 || 최신.seq < 줄순번(줄.o)) continue;
-        const 고침 = (칸들, 순번 = 최신.seq) => { 줄.o = { ...줄.o, ...칸들, 수집순번: 순번 }; 줄.원문 = JSON.stringify(줄.o); 바뀐부서.add(d); };
+        const 앞순번 = 줄순번(줄.o);
+        if (!최신인가 || 최신.seq < 앞순번) continue;
         const item = id ? 최신항목.get(id) : undefined;
+        const 결정 = 결정찾기(장부, id, item ? [item.url] : u ? [u] : []);
+        const 관리 = item ? 관리칸(item, 결정, 가리개들, 최신.schema) : null;
         // 실패는 늘 적고, 되살리는 것은 실패로 적혀 있던 줄만 한다. 최신 스냅샷에 다시 온 카드는 그 근거를 따르되, 미확인으로는 되살리지 않는다.
         // 실패는 그 실패를 실제로 본 순번으로 견주고 적는다: 8번 실패 → 10번 확인을 놓친 PC가 11번을 받아 10번 줄을 되돌리지 않게.
         // 복구도 같다: 10번 실패 줄을 8번 복구 기록이 덮지 않게.
-        const 장부근거 = 줄근거찾기(장부, id, 줄순번(줄.o));
-        const 근거 = 장부근거 === '실패' ? '실패' : item ? (줄.o.근거상태 === '실패' && item.근거상태 !== '확인됨' ? '실패' : item.근거상태)
-          : 장부근거 && 줄.o.근거상태 === '실패' ? 장부근거 : null;
+        const 장부근거 = 줄근거찾기(장부, id, 앞순번);
+        const 수동실패 = (관리?.근거상태 === '확인됨' || 줄.o.수동실패 === true)
+          && 수동실패유지(줄.o, 최신.seq);
+        const 고침 = (칸들, 순번 = 최신.seq) => {
+          줄.o = { ...줄.o, ...칸들, 수집순번: 순번 };
+          줄.원문 = JSON.stringify(줄.o);
+          바뀐부서.add(d);
+        };
+        let 근거 = 관리?.근거상태 ?? (줄.o.근거상태 === '실패' ? 장부근거 : null);
+        if (수동실패 || 장부근거 === '실패' || (줄.o.근거상태 === '실패' && 근거 !== '확인됨')) 근거 = '실패';
         if (근거 && 줄.o.근거상태 !== 근거) {
           근거갱신.push({ 부서: d, 수집카드: id, 앞: 줄.o.근거상태 ?? null, 근거상태: 근거 });
           고침({ 근거상태: 근거 }, 장부근거 === 근거 ? 장부.evidence[id].seq : 최신.seq);
-        } else if (장부근거 === '실패' && 줄.o.근거상태 === '실패' && 장부.evidence[id].seq > 줄순번(줄.o)) {
+        } else if (!수동실패 && 장부근거 === '실패' && 줄.o.근거상태 === '실패' && 장부.evidence[id].seq > 줄순번(줄.o)) {
           // 다시 확인한 실패도 순번을 남긴다: 7번 실패 → 10번 재실패 줄을 8번 복구가 덮지 않게.
           고침({}, 장부.evidence[id].seq);
           순번갱신.push({ 부서: d, 수집카드: id, 수집순번: 장부.evidence[id].seq });
         }
-        const 결정 = 결정찾기(장부, id, item ? [item.url] : u ? [u] : []);
         const 앞 = 줄.o.유호님결정 ?? null;
-        if (item) {
-          const { 지표, 사전점수, 분해표 } = 관리칸(item, 결정, 가리개들);
-          const 바뀐칸 = Object.entries({ 지표, 사전점수, 분해표 }).filter(([k, v]) => JSON.stringify(줄.o[k]) !== JSON.stringify(v));
+        if (관리) {
+          const 새출처 = 관리.새형식 ? 항목대표출처(item, 가리개들) : '';
+          const 새열쇠 = 주소열쇠(새출처);
+          const 새주소줄들 = 소유자.get(새열쇠);
+          const 중복출처 = 새주소줄들 && (새주소줄들.size > 1 || !새주소줄들.has(i));
+          const 출처갱신가능 = 새출처 && !수동실패 && 결정 !== '안 씀'
+            && 순수URL출처(줄.o.출처) && !같은쪽주소(u, 새출처) && !중복출처;
+          const 기준출처 = 관리.새형식 && !출처갱신가능 ? 가리개들.주소(u) : 새출처;
+          const 표시관리 = 기준출처 === 새출처 ? 관리 : 관리칸(item, 결정, 가리개들, 최신.schema, 기준출처);
+          const { 사전점수, 분해표 } = 표시관리;
+          const 지표 = 지표합치기(줄.o, 표시관리.지표);
+          const 새칸 = { 지표, 사전점수, 분해표 };
+          if (관리.새형식 && 줄.o.칭찬 !== 표시관리.칭찬) {
+            const 이전항목들 = 이전스냅샷항목들(정상, 앞순번, id);
+            새칸.칭찬 = 칭찬합치기(줄.o, 표시관리, 이전항목들, 가리개들, 앞순번 === 최신.seq);
+          }
+          if (출처갱신가능) {
+            새칸.출처 = 새출처;
+            const 옛열쇠 = 주소열쇠(u), 옛주소줄들 = 소유자.get(옛열쇠);
+            if (옛주소줄들?.delete(i) && !옛주소줄들.size) 소유자.delete(옛열쇠);
+            소유자.set(새열쇠, new Set([i]));
+            있는주소[d].add(새열쇠);
+          }
+          const 바뀐칸 = Object.entries(새칸).filter(([k, v]) => JSON.stringify(줄.o[k]) !== JSON.stringify(v));
           if (바뀐칸.length) {
             고침(Object.fromEntries(바뀐칸));
             줄갱신.push({ 부서: d, 수집카드: id, 칸: 바뀐칸.map(([k]) => k) });
           }
           // 값이 그대로여도 다시 확인한 순번은 남긴다: 7번 확인 → 10번 재확인 줄을 8번 실패가 덮지 않게.
-          if (item.근거상태 === '확인됨' && 줄.o.근거상태 === '확인됨' && 최신.seq > 줄순번(줄.o)) {
+          if (관리.근거상태 === '확인됨' && 줄.o.근거상태 === '확인됨' && 최신.seq > 줄순번(줄.o)) {
             고침({}, 최신.seq);
             순번갱신.push({ 부서: d, 수집카드: id, 수집순번: 최신.seq });
           }
@@ -460,15 +671,18 @@ async function 동기화(옵션 = {}) {
     }
 
     // 2. 새로 들일 카드
+    let frozenDropped = 0;
     for (const item of 최신?.items || []) {
       const 결정 = 결정찾기(장부, item.id, [item.url]);
       const 뺌 = (까닭) => { 제외[까닭] = (제외[까닭] || 0) + 1; };
-      const 까닭 = 근거찾기(장부, item.id) === '실패' ? '근거 실패' : 자격(item, 결정, 최소점수);
+      // 0번 동결 차단: 모든 스냅샷을 PC에서 다시 본다. 장기 하드웨어 항목은 수집함에 넣지 않고 센다.
+      if (항목동결(item)) { frozenDropped += 1; 뺌('동결 차단'); continue; }
+      const 까닭 = 근거찾기(장부, item.id) === '실패' ? '근거 실패' : 자격(item, 결정, 최소점수, 가리개들, 최신.schema);
       if (까닭) { 뺌(까닭); continue; }
       // 더 새 스냅샷을 본 PC가 있으면 이 PC의 「확인됨」은 그새 실패했을 수 있다.
       if (!최신인가) { 뺌('뒤처진 스냅샷'); continue; }
       if (있는카드.has(item.id)) { 뺌('이미 있음'); continue; }
-      const 줄 = 줄만들기(item, 결정, 가리개들, 오늘, 최신.seq);
+      const 줄 = 줄만들기(item, 결정, 가리개들, 오늘, 최신.seq, 최신.schema);
       if (!줄) { 뺌('공개할 주소 없음'); continue; }
       if ([item.url, item.officialUrl, 줄.출처].map(주소열쇠).some((k) => k && 있는주소[item.dept].has(k))) { 뺌('이미 있음'); continue; }
       if (!줄.제목) { 뺌('제목 없음'); continue; }
@@ -495,7 +709,8 @@ async function 동기화(옵션 = {}) {
       for (const q of RSI.수동마감찾기(큐값, 요청글값 ?? '')) 마감하기(q, 'manual');
       // 이미 집혔거나 끝난 장의 요청은 부서 자리만 붙잡으므로 닫는다.
       for (const q of RSI.끝난장요청들(큐값, (id) => RSI.장상태읽기(판폴더, id))) 마감하기(q, 'card-closed');
-      const 수집함글 = { ...Object.fromEntries(부서들.map((d) => [d, 함[d].줄들.map((l) => l.원문).join('\n')])), 기각색인: 새색인 ? JSON.stringify(새색인) : null };
+      // 요청 마감 판정(관문)에는 동결 줄을 뺀 수집함만 넘긴다(검수 r3 P1-6): 동결 줄을 인용한 카드가 요청을 gate로 닫지 못하게.
+      const 수집함글 = { ...Object.fromEntries(부서들.map((d) => [d, 함[d].줄들.filter((l) => !(l.o && 줄동결(l.o))).map((l) => l.원문).join('\n')])), 기각색인: 새색인 ? JSON.stringify(새색인) : null };
       // 버렸거나 실패한 카드와 그 게시물 주소로는 요청을 닫지 않는다(관문과 같이 카드의 「써 볼 것」만 주소의 막힘보다 앞선다).
       const 줄카드 = (o) => (typeof o.수집카드 === 'string' ? o.수집카드 : null);
       const 줄결정 = (o) => { const u = 줄출처(o); return 결정찾기(장부, 줄카드(o), u ? [u] : []); };
@@ -504,6 +719,7 @@ async function 동기화(옵션 = {}) {
       const 나쁜카드 = new Set(나쁜줄.map(줄카드).filter(Boolean));
       const 나쁜주소 = new Set(나쁜줄.map(줄출처).filter((u) => u && 게시물단위(u)).map(주소열쇠));
       const 막힌줄 = (o) => {
+        if (줄동결(o)) return true; // 장기 하드웨어 줄은 요청 마감 근거가 되지 않는다
         const id = 줄카드(o), 결정 = 줄결정(o);
         if (카드나쁨(o) || (id && (나쁜카드.has(id) || 결정찾기(장부, id, []) === '안 씀'))) return true;
         if (id && (결정 === '써 볼 것' || o.유호님결정 === '써 볼 것')) return false;
@@ -544,6 +760,7 @@ async function 동기화(옵션 = {}) {
     return {
       실행, 스냅샷: { 정상: 정상.length, 불량, 최신순번: 최신?.seq ?? null }, 장부: { 카드: Object.keys(장부.ids).length, 주소: Object.keys(장부.urls).length },
       유입: 유입.map((x) => ({ 부서: x.부서, 제목: x.제목, 출처: x.출처, 수집카드: x.수집카드, 유호님결정: x.유호님결정, 근거상태: x.근거상태, 사전점수: x.사전점수 })), 갱신, 근거갱신, 줄갱신, 순번갱신, 알림, 제외, 마감,
+      frozenDropped, 서버frozenDropped: 최신?.counts?.frozenDropped ?? 0,
     };
   } finally {
     if (풀기) 풀기();
@@ -580,12 +797,11 @@ async function 요약(옵션 = {}) {
   const 고른부서 = 옵션.부서 ? [옵션.부서] : 부서들;
   const 후보 = [], 본 = new Set();
   const 제외 = { '안 씀': 0, '판에 인용됨': 0, '근거 실패': 0 };
-  const 넣기 = ({ 부서, 제목, 주소들, 결정주소들 = 주소들, 출처, 수집카드, 결정, 근거상태, 사전점수, 지표, 날짜, 어디, 순번 = 0 }) => {
+  const 넣기 = ({ 부서, 제목, 주소들, 결정주소들 = 주소들, 출처, 수집카드, 결정, 근거상태, 사전점수, 지표, 날짜, 어디 }) => {
     const 열쇠들 = 주소들.map(주소열쇠).filter(Boolean);
     const 표 = [수집카드 && `카드 ${수집카드}`, ...열쇠들.map((k) => `${부서} ${k}`)].filter(Boolean);
     if (!표.length || 표.some((x) => 본.has(x))) return;
     const 마지막 = 결정찾기(장부, 수집카드, 결정주소들) || 결정;
-    근거상태 = 줄근거찾기(장부, 수집카드, 순번) || 근거상태;
     // 버린 카드의 회사 홈페이지가 같은 회사의 성한 카드를 숨기지 않게, 걸러낸 뒤에 주소를 적는다. 버린 것은 그 카드(카드 없는 줄은 게시물 주소)만 적는다.
     if (마지막 === '안 씀' || 근거상태 === '실패') {
       제외[마지막 === '안 씀' ? '안 씀' : '근거 실패'] += 1;
@@ -603,10 +819,14 @@ async function 요약(옵션 = {}) {
   };
   const 함줄 = Object.fromEntries(부서들.map((d) => [d, 수집함읽기(수집함, d).줄들.map((l) => l.o).filter(Boolean)]));
   const 줄넣기 = (d, o, 덧주소들 = []) => {
+    if (줄동결(o)) { 제외['동결 차단'] = (제외['동결 차단'] || 0) + 1; return; } // 동결 전에 들어온 옛 수집함 줄도 후보에 올리지 않는다
     const u = 줄출처(o);
+    const 수집카드 = typeof o.수집카드 === 'string' ? o.수집카드 : null;
+    const 줄근거 = o.근거상태 ?? (옛줄확인(o) ? '확인됨' : '미확인');
+    const 근거상태 = o.수동실패 === true && 줄근거 === '실패' ? 줄근거 : 줄근거찾기(장부, 수집카드, 줄순번(o)) || 줄근거;
     넣기({
-      부서: d, 제목: 가리개들.글(String(o.제목 || ''), 200), 주소들: [...(u ? [u] : []), ...덧주소들], 출처: 안전한공개주소(u) || null, 수집카드: typeof o.수집카드 === 'string' ? o.수집카드 : null, 결정: o.유호님결정 ?? null,
-      근거상태: o.근거상태 ?? (옛줄확인(o) ? '확인됨' : '미확인'), 사전점수: Number.isFinite(o.사전점수) ? o.사전점수 : null, 지표: 가리개들.글(String(o.지표 || '')), 날짜: String(o.날짜 || ''), 어디: '수집함', 순번: 줄순번(o),
+      부서: d, 제목: 가리개들.글(String(o.제목 || ''), 200), 주소들: [...(u ? [u] : []), ...덧주소들], 출처: 안전한공개주소(u) || null, 수집카드, 결정: o.유호님결정 ?? null,
+      근거상태, 사전점수: Number.isFinite(o.사전점수) ? o.사전점수 : null, 지표: 가리개들.글(String(o.지표 || '')), 날짜: String(o.날짜 || ''), 어디: '수집함',
     });
   };
   const 카드줄 = new Map(); // 카드 id → 순번이 가장 큰 수집함 줄
@@ -619,11 +839,20 @@ async function 요약(옵션 = {}) {
       continue;
     }
     if (!고른부서.includes(x.dept)) continue;
-    // 동기화와 같이, 실패한 카드는 미확인으로 다시 와도 되살리지 않는다. 수집함 줄이 실패면 실패로 두고, 성한 줄이 장부의 실패보다 새것이면 풀린 것으로 본다.
-    const 남은실패 = x.근거상태 !== '확인됨' && (새줄?.o.근거상태 === '실패' || 줄근거찾기(장부, x.id, 줄순번(새줄?.o)) === '실패');
+    if (항목동결(x)) { 제외['동결 차단'] = (제외['동결 차단'] || 0) + 1; continue; } // 동기화와 같이 장기 하드웨어는 후보에 올리지 않는다
+    const 관리 = 관리칸(x, x.유호님결정, 가리개들, 최신.schema);
+    const 장부근거 = 줄근거찾기(장부, x.id, 줄순번(새줄?.o));
+    const 줄실패 = 새줄?.o.근거상태 === '실패';
+    const 수동실패 = 줄실패 && 수동실패유지(새줄.o, 최신.seq);
+    const 남은실패 = 수동실패 || (관리.근거상태 !== '확인됨' && (줄실패 || 장부근거 === '실패'));
+    let 근거상태 = 남은실패 ? '실패' : 관리.근거상태;
+    const 최신근거 = 줄근거찾기(장부, x.id, 최신.seq);
+    // 장부의 실패는 적용하되, PC에서 미확인으로 내린 근거는 장부로 다시 올리지 않는다.
+    if (!수동실패 && 최신근거 && (최신근거 === '실패' || 관리.근거상태 === x.근거상태)) 근거상태 = 최신근거;
+    const 지표 = x.teardown.검증수치.some(출처있는항목) ? 관리.분해표.검증수치 : 가리개들.글(값들(x.teardown, '검증수치').join(' / '));
     넣기({
-      부서: x.dept, 제목: 가리개들.글(x.title, 200), 주소들: [x.url, x.officialUrl].filter(Boolean), 결정주소들: [x.url].filter(Boolean), 출처: 가리개들.주소(x.officialUrl) || 가리개들.주소(x.url) || null, 수집카드: x.id,
-      결정: x.유호님결정, 근거상태: 남은실패 ? '실패' : x.근거상태, 사전점수: x.preScore, 지표: 가리개들.글(값들(x.teardown, '검증수치').join(' / ')), 날짜: x.lastSeenDate, 어디: '스냅샷', 순번: 최신.seq,
+      부서: x.dept, 제목: 가리개들.글(x.title, 200), 주소들: [x.url, x.officialUrl].filter(Boolean), 결정주소들: [x.url].filter(Boolean), 출처: 항목대표출처(x, 가리개들) || null, 수집카드: x.id,
+      결정: x.유호님결정, 근거상태, 사전점수: x.preScore, 지표, 날짜: x.lastSeenDate, 어디: '스냅샷',
     });
   }
   for (const d of 고른부서) {
@@ -645,7 +874,7 @@ async function 요약(옵션 = {}) {
 
 const 쓰임 = `쓰임:
   node tools/오리진수집연계.js 동기화 [--실행] [--원천 <폴더>] [--수집함 <폴더>] [--판 <폴더>] [--요청 <요청.md> --큐 <맞춤요청.json>] [--최소점수 55] [--json]
-  node tools/오리진수집연계.js 요약 [--부서 <LAB|SHIFT|PULSE|PATH>] [--상위 10] [--원천 <폴더>] [--수집함 <폴더>] [--판 <폴더>] [--json]`;
+  node tools/오리진수집연계.js 요약 [--부서 <${부서들.join('|')}>] [--상위 10] [--원천 <폴더>] [--수집함 <폴더>] [--판 <폴더>] [--json]`;
 
 function 인자읽기(argv) {
   const [명령, ...나머지] = argv;
@@ -667,13 +896,14 @@ function 인자읽기(argv) {
   };
   수('최소점수', 0, 100);
   수('상위', 1, 1000);
+  if (o.부서 !== undefined) o.부서 = 부서정의.옛부서정규화(o.부서) ?? o.부서; // 소문자와 옛 키(LAB · PATH)도 받는다
   if (o.부서 !== undefined && !부서들.includes(o.부서)) throw new 연계오류(`모르는 부서: ${o.부서}`);
   return { 명령, 옵션: o };
 }
 
 function 동기화글(r) {
   const 순번글 = r.순번갱신?.length ? `, 순번 갱신 ${r.순번갱신.length}` : '';
-  const 줄 = [`${r.실행 ? '동기화했다' : '미리 보기(쓰지 않았다. 쓰려면 --실행)'}: 스냅샷 ${r.스냅샷.정상}개(최신 순번 ${r.스냅샷.최신순번 ?? '없음'}), 들임 ${r.유입.length}, 결정 갱신 ${r.갱신.length}, 근거 갱신 ${r.근거갱신.length}, 값 갱신 ${r.줄갱신.length}${순번글}, 요청 마감 ${r.마감.length}`];
+  const 줄 = [`${r.실행 ? '동기화했다' : '미리 보기(쓰지 않았다. 쓰려면 --실행)'}: 스냅샷 ${r.스냅샷.정상}개(최신 순번 ${r.스냅샷.최신순번 ?? '없음'}), 들임 ${r.유입.length}, 동결 차단 ${r.frozenDropped ?? 0}, 결정 갱신 ${r.갱신.length}, 근거 갱신 ${r.근거갱신.length}, 값 갱신 ${r.줄갱신.length}${순번글}, 요청 마감 ${r.마감.length}`];
   for (const x of r.유입) 줄.push(`  + ${x.부서} ${x.제목} (${x.사전점수}점 · ${x.근거상태}${x.유호님결정 ? ` · ${x.유호님결정}` : ''}) ${x.출처}`);
   for (const x of r.갱신) 줄.push(`  ~ ${x.부서} ${x.출처 || x.수집카드}: ${x.앞 ?? '결정 없음'} → ${x.결정}`);
   for (const x of r.근거갱신) 줄.push(`  ~ ${x.부서} ${x.수집카드}: 근거 ${x.앞 ?? '없음'} → ${x.근거상태}`);
@@ -706,5 +936,5 @@ async function main(argv = process.argv.slice(2)) {
   }
 }
 
-module.exports = { 동기화, 요약, 스냅샷읽기, 장부읽기, 장부쌓기, 결정찾기, 근거찾기, 기각색인읽기, 색인합치기, 기각색인만들기, 자격, 줄만들기, 가리개, 추적떼기, 요청맞나, 요청줄맞나, 요청줄닫기: (...a) => require('./lib/오리진RSI.js').요청줄닫기(...a), 인자읽기, main };
+module.exports = { 동기화, 요약, 항목동결, 줄동결, 스냅샷읽기, 스냅샷부서맞춤, 장부읽기, 장부쌓기, 결정찾기, 근거찾기, 기각색인읽기, 색인합치기, 기각색인만들기, 자격, 줄만들기, 가리개, 추적떼기, 요청맞나, 요청줄맞나, 요청줄닫기: (...a) => require('./lib/오리진RSI.js').요청줄닫기(...a), 인자읽기, main };
 if (require.main === module) main().then((c) => { process.exitCode = c; });

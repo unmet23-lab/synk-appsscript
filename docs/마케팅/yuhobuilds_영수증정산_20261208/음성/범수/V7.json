@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V7",
+ "text": "그런데 구만 오백 원이 나온 까몽이, 단톡방을 나갔어요.",
+ "dur": 2.663,
+ "words": [
+  {
+   "text": "그런데",
+   "start": 0.02,
+   "end": 0.262
+  },
+  {
+   "text": "구만",
+   "start": 0.424,
+   "end": 0.639
+  },
+  {
+   "text": "오백",
+   "start": 0.692,
+   "end": 0.814
+  },
+  {
+   "text": "원이",
+   "start": 0.854,
+   "end": 0.975
+  },
+  {
+   "text": "나온",
+   "start": 1.015,
+   "end": 1.164
+  },
+  {
+   "text": "까몽이,",
+   "start": 1.203,
+   "end": 1.54
+  },
+  {
+   "text": "단톡방을",
+   "start": 1.755,
+   "end": 2.146
+  },
+  {
+   "text": "나갔어요.",
+   "start": 2.186,
+   "end": 2.663
+  }
+ ],
+ "source": {
+  "key": "dd39d1c94fcca00617f5c1855f1ade9a",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 129
+ }
+}

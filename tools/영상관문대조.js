@@ -12,7 +12,21 @@
  *   판폴더가 기록된 다시 회차는 컷별 회차 수와 같은 화면의 승급을 함께 낸다. 옛 결과도 --순환으로 같은 표를 본다.
  *   node tools/영상관문대조.js <다시 검수 결과.json> --적기 "<이름>=고쳐짐:<본 것>" [--적기 "<이름>=그대로:<본 것>" …]
  *
- *   대조는 읽기만 한다. --적기만 그 결과.json의 「다시결과」에 줄을 더한다. 검수 세션이 「넣을 것」 · 「다시 보지 않은 것」을 직접 보고 정한 것을 남기는 길이다.
+ *   node tools/영상관문대조.js <마감 결과.json> [--직시청차단] [--직시청확인 "W1@<지문앞8자리>=확정|기각:<까닭>" …]
+ *   마감 회차는 판/모션색/결과.json(0토큰 모션색연속성)과 직시청_결과.json(네이티브 MP4 직시청)이 있으면, 그 증거가 지금 납품 후보 MP4
+ *   (결과.json 「최종」 파일의 SHA-256, 파일이 없으면 판/판목록.json 「최종지문」)를 잰 것인지 해시로 대조한다. 어긋나거나 깨졌거나
+ *   직시청이 실제 시청이 아니면(드라이런 · watched 아님 · 무효 답) 끝 코드 2다. 직시청 P0 · P1은 「W1@a1b2c3d4」 꼴(번호@지적지문 앞 8자리)로 찍고,
+ *   검수 세션이 --직시청확인으로 확정 · 기각을 적는다(첫 관문 결과에도 적는다). 지문 태그가 없는 맨 「W1=」은 받지 않는다(GA6 — 재시청으로
+ *   번호가 뒤바뀌어도 엉뚱한 지적에 적지 않는다). 「고쳐짐」은 없다(GA9 — 결함 수정은 재렌더 · 재시청으로만 풀린다). 확정은 끝 코드 2, 기각은 닫힘.
+ *   판정은 그 직시청의 영상 해시와 지적 지문(범주 · 등급 · 구간 · 컷 · 근거)에 묶인다 — 다시 시청해 W1이 다른 지적이 되면 옛 기각은 쓰지 않는다(GC1).
+ *   확정은 fail-closed로 이어진다(GA1) — 같은 MP4에서 관찰 문구만 달라져 다시 나온 같은 결함(범주 · 등급 · 컷이 같고 구간이 ±0.5초 안에서 겹침)도 확정으로 막는다.
+ *   모션색 증거는 판/모션색/결과.json · 모션색/결과.json이 없으면 판/판목록.json 「모션색」 칸으로 대조한다(GA2).
+ *   재렌더 · 재시청한 MP4에서 결함이 사라지면 새 직시청 결과만으로 풀린다(GC7). 기준 해시가 없는데 증거가 있으면 끝 코드 2(GC2).
+ *   --적기 · --직시청확인은 결과.json.lock.sqlite OS 잠금 안에서 함께 검증한 뒤 한 번에 원자적으로 쓴다(GC6 · GC8).
+ *   판정이 없는 P0 · P1은 기본(관찰 모드)에서 [직시청 관찰 경고]로 크게 찍기만 하고, --직시청차단(또는 SYNK_직시청차단=1)이면 끝 코드 2다.
+ *   두 파일 모두 없고 결과.json에 「직시청확인」도 없으면 출력과 끝 코드는 예전 그대로다.
+ *
+ *   대조는 읽기만 한다. --적기만 그 결과.json의 「다시결과」에 줄을 더한다(--직시청확인은 「직시청확인」에 줄을 더한다). 검수 세션이 「넣을 것」 · 「다시 보지 않은 것」을 직접 보고 정한 것을 남기는 길이다.
  *   이름은 이 도구가 찍은 그대로 적는다(「지난 F12」 꼴). 「그대로」로 적은 줄은 컷 판정에 들어간 줄이 되어 다음 다시 검수자가 넘겨받고,
  *   「고쳐짐」으로 적은 줄은 그 지적을 닫는다(같은 회차에 검수자의 「그대로」 줄이 있으면 닫히지 않는다). 열린 P0 · P1에만 적을 수 있다.
  *
@@ -34,7 +48,7 @@
  *   새 지적으로 읽는다(가릴 길이 없다). 그런 줄은 「다시 보지 않은 것」으로 한 번 더 나오니 검수 세션이 「무엇」을 읽어 정한다.
  * 끝 코드: 0 넣을 것 · 따져 볼 것 · 번호를 확인할 것 · 다시 보지 않은 것이 없고 사슬을 첫 관문까지 읽음 · 2 볼 것이 있거나 사슬이 끊김 · 1 입력 오류. 시험: node --test tests/영상관문대조.test.js
  *
- * 견줌과 귀(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 3부 「마감에는 내기 관문 같은 기계 문이 없다」): 결과.json이 편의 검수/<굽기전|마감>_* 아래이면
+ * 견줌과 귀(12-05 오리진 장 261205-ALL-video-gate-hear-and-compare 3부 「마감에는 내기 관문 같은 기계 문이 없다」): 결과.json이 편의 검수/<굽기전|마감>_* 아래이면
  *   끝에 tools/관문본보기.js 열린줄의 서 있는 컷과 까닭을, 마감이면 가장 최근 귀결과.json의 걸림 · 먼저 들어 보실 자리 · 다시 듣지 못한 줄 수를 찍는다(첫 관문 결과도).
  *   채점 전 · 견줌 파일 없음 · 정하지 않은 확인이 있거나, 이번 다시 회차에 고친 컷으로 넘겨받은 컷에 유지 줄이 걸렸으면(기록 「구현이 볼 것 2 (가)」) 끝 코드는 2다.
  *   판/귀.json은 있는데 귀결과.json이 없는 회차(가장 최근 귀결과보다 뒤)는 「싣기 전」으로 알린다. 견줌 파일도 귀 파일도 없으면 출력과 끝 코드는 예전 그대로다.
@@ -43,6 +57,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const 관문본보기 = require('./관문본보기.js');
 const { createHash } = require('node:crypto');
+const { OS잠금 } = require('./lib/OS잠금.js');
 
 const 무거운등급 = g => g === 'P0' || g === 'P1';
 const 등급순 = ['P0', 'P1', 'P2', 'P3'];
@@ -288,7 +303,7 @@ const 세션관점 = '검수 세션(대조)';
 /* 검수 세션이 직접 본 결과를 이번 결과.json의 「다시결과」에 적는다. 이 도구가 파일을 고쳐 쓰는 길은 이것뿐이다.
  * 항목: "<이름>=고쳐짐:<본 것>" 또는 "<이름>=그대로:<본 것>". 이름은 대조가 찍은 그대로(이번 표의 이름).
  * 열린 P0 · P1(장부에 있는 지적)에만 적는다. 등급 · 컷 · 고칠곳은 장부의 값을 쓴다. 같은 지적에 앞서 적은 세션 줄은 새 줄로 바꾼다. */
-function 적기(결과파일, 항목들) {
+function 적기계산(결과파일, 항목들) {
   // 결과.json에 적힌 「앞결과」 사슬로만 적는다. 다른 사슬(--앞결과)을 기준으로 적으면 뒤 회차의 대조가 그 줄을 저장된 사슬의 다른 지적으로 읽는다
   const { 회차, 끊김 } = 사슬읽기(결과파일, '');
   if (끊김) throw new Error(`앞 결과를 첫 관문까지 읽지 못해 적지 않았다 — ${끊김}`);
@@ -312,11 +327,11 @@ function 적기(결과파일, 항목들) {
   }
   const 이름들 = new Set(더할.map(x => x.번호));
   r.다시결과 = (r.다시결과 || []).filter(f => !(f.관점 === 세션관점 && 이름들.has(f.번호))).concat(더할);
-  const 임시 = `${결과파일}.대조-임시`;
-  fs.writeFileSync(임시, JSON.stringify(r), 'utf8');
-  try { fs.renameSync(임시, 결과파일); } catch (e) { fs.rmSync(임시, { force: true }); throw new Error(`결과 파일에 쓰지 못했다: ${결과파일} (${e.code || e.message})`); }
-  return 더할;
+  return { r, 더할 };
 }
+
+/** --적기만 적는다 — 잠금 안에서 한 번에 쓰는 저장하기를 거친다(GC6) */
+function 적기(결과파일, 항목들) { return 저장하기(결과파일, { 적을것: 항목들 }).적은; }
 
 function 보고글(d) {
   if (!d.다시) return ['첫 관문 결과라 대조할 지난 지적이 없다.'];
@@ -354,6 +369,337 @@ function 보고글(d) {
   if (!d.넣을것.length && !d.따져볼것.length && !d.번호확인.length && !d.안본것.length && !d.끊김) 줄.push('', '컷 판정을 바꿀 차이는 없다.');
   return 줄;
 }
+
+/* ── 모션색 · 직시청 증거(마감) ── */
+const 모션색스키마 = 'synk-motion-color-gate/v1';
+const 직시청스키마 = 'synk-native-watch/v1';
+const 해시꼴 = /^[0-9a-f]{64}$/i;
+// GA9 — 「고쳐짐」은 받지도 읽지도 않는다(같은 MP4의 결함을 손으로 닫는 구멍). 옛 「고쳐짐」 기록은 판정이 없는 것으로 본다(fail-closed)
+const 직시청판정들 = ['확정', '기각'];
+const 직시청등급들 = ['P0', 'P1', 'P2'];
+const 소문자해시 = h => (typeof h === 'string' && 해시꼴.test(h) ? h.toLowerCase() : '');
+
+/** 파일의 소문자 64자리 SHA-256 — 1MB 청크로 스트리밍(큰 MP4도 통째로 들지 않는다) */
+function 파일해시(파일) {
+  const h = createHash('sha256');
+  const 칸 = Buffer.allocUnsafe(1 << 20);
+  const fd = fs.openSync(파일, 'r');
+  try {
+    for (;;) {
+      const n = fs.readSync(fd, 칸, 0, 칸.length, null);
+      if (!n) break;
+      h.update(n === 칸.length ? 칸 : 칸.subarray(0, n));
+    }
+  } finally { fs.closeSync(fd); }
+  return h.digest('hex');
+}
+
+function 첫있는(후보) { return 후보.find(f => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || null; }
+const 모션색파일 = 자리 => 첫있는([path.join(자리.폴더, '판', '모션색', '결과.json'), path.join(자리.폴더, '모션색', '결과.json')]);
+const 직시청파일 = 자리 => 첫있는([path.join(자리.폴더, '직시청', '직시청_결과.json'), path.join(자리.폴더, '직시청_결과.json'), path.join(자리.폴더, '판', '직시청', '직시청_결과.json')]);
+
+/**
+ * 지금 납품 후보 MP4의 기준 해시 — ① 결과.json 「최종」 파일이 디스크에 있으면 그 파일을 새로 잰다(재인코딩으로 바뀐 파일을 바로 잡는다 — 판목록 최종지문보다 먼저)
+ * ② 없으면 판/판목록.json 「최종지문」 ③ 둘 다 없으면 null(GC2 — 증거가 있으면 「기준해시없음」으로 막는다). → { 해시, 출처 }
+ */
+function 대상해시(자리, r) {
+  const 최종 = r && typeof r.최종 === 'string' ? r.최종.trim() : '';
+  if (최종) {
+    const 파일 = path.isAbsolute(최종) || /^[A-Za-z]:[\\/]/.test(최종) ? 최종 : path.resolve(자리.폴더, 최종);
+    let 있음 = false;
+    try { 있음 = fs.statSync(파일).isFile(); } catch { 있음 = false; }
+    if (있음) return { 해시: 파일해시(파일), 출처: '최종 파일' };
+  }
+  const 판목록 = JSON읽기(path.join(자리.폴더, '판', '판목록.json'));
+  const 지문 = 판목록 && typeof 판목록.최종지문 === 'string' ? 소문자해시(판목록.최종지문.trim()) : '';
+  if (지문) return { 해시: 지문, 출처: '판목록 최종지문' };
+  return { 해시: null, 출처: '' };
+}
+
+function 증거읽기(파일) {
+  try { return { j: JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^﻿/, '')) }; } catch (e) { return { 탈: e instanceof SyntaxError ? 'JSON이 아니다' : (e.code || e.message) }; }
+}
+
+const 객체인가 = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const 유한수 = x => typeof x === 'number' && Number.isFinite(x);
+const 빈글아님 = x => typeof x === 'string' && x.trim() !== '';
+
+/** GA7 — focusWindows 원소마다 plain 객체 · 유한 startSec ≤ endSec · 문자열 reason. 어긋나면 까닭 글 */
+function 구간들깨짐(ws, 이름) {
+  for (let i = 0; i < ws.length; i += 1) {
+    const w = ws[i];
+    if (!객체인가(w)) return `${이름}[${i}]가 객체가 아니다`;
+    if (!유한수(w.startSec) || !유한수(w.endSec)) return `${이름}[${i}]의 startSec · endSec가 유한한 수가 아니다`;
+    if (w.endSec < w.startSec) return `${이름}[${i}]의 endSec가 startSec보다 앞이다`;
+    if (typeof w.reason !== 'string') return `${이름}[${i}]의 reason이 문자열이 아니다`;
+  }
+  return '';
+}
+
+/** GC3 — 모션색 결과 모양을 엄격히 본다. 어긋나면 까닭 글, 맞으면 '' */
+function 모션색깨짐(m) {
+  if (!객체인가(m)) return '객체가 아니다';
+  if (m.schema !== 모션색스키마) return `schema가 ${모션색스키마}가 아니다`;
+  if (!객체인가(m.summary)) return 'summary가 객체가 아니다';
+  if (!Array.isArray(m.summary.focusWindows)) return 'summary.focusWindows가 배열이 아니다';
+  const 구간 = 구간들깨짐(m.summary.focusWindows, 'summary.focusWindows');
+  if (구간) return 구간;
+  if (typeof m.summary.pass !== 'boolean') return 'summary.pass가 참 · 거짓이 아니다';
+  if (!소문자해시(m.videoSha256)) return 'videoSha256이 64자리 hex가 아니다';
+  return '';
+}
+
+/** GA2 — 판/판목록.json 「모션색」 칸(영상관문판이 판목록에 적은 계측) 모양. 어긋나면 까닭 글 */
+function 판목록모션색깨짐(m) {
+  if (!객체인가(m)) return '판목록 「모션색」이 객체가 아니다';
+  if (!소문자해시(m.videoSha256)) return '판목록 「모션색」 videoSha256이 64자리 hex가 아니다';
+  if (typeof m.pass !== 'boolean') return '판목록 「모션색」 pass가 참 · 거짓이 아니다';
+  if (!Array.isArray(m.focusWindows)) return '판목록 「모션색」 focusWindows가 배열이 아니다';
+  return 구간들깨짐(m.focusWindows, '판목록 「모션색」 focusWindows');
+}
+
+/** GC3 — 직시청 결과 모양(드라이런 · 미시청 · 무효 답은 미시청무효로 따로 가른 뒤 본다). 어긋나면 까닭 글 */
+function 직시청깨짐(w) {
+  if (!Array.isArray(w.findings)) return 'findings가 배열이 아니다';
+  for (let i = 0; i < w.findings.length; i += 1) {
+    // GA7 — 항목마다 엄격히 본다. 등급이 빠진 P1이 「가벼운 항목」으로 새어 나가지 않게 한다
+    const f = w.findings[i];
+    if (!객체인가(f)) return `findings[${i}]에 객체가 아닌 항목이 있다`;
+    if (!직시청등급들.includes(f.severity)) return `findings[${i}]의 severity가 P0 · P1 · P2가 아니다`;
+    if (!빈글아님(f.category)) return `findings[${i}]의 category가 비어 있지 않은 문자열이 아니다`;
+    if (!유한수(f.startSec) || !유한수(f.endSec)) return `findings[${i}]의 startSec · endSec가 유한한 수가 아니다`;
+    if (f.endSec < f.startSec) return `findings[${i}]의 endSec가 startSec보다 앞이다`;
+    if (!빈글아님(f.observedEvidence)) return `findings[${i}]의 observedEvidence가 비어 있지 않은 문자열이 아니다`;
+  }
+  if (typeof w.watched !== 'boolean') return 'watched가 참 · 거짓이 아니다';
+  if (!소문자해시(w.videoSha256)) return 'videoSha256이 64자리 hex가 아니다';
+  return '';
+}
+
+function 직시청무효(w) {
+  return w.dryRun === true ? '드라이런 요청이지 시청 결과가 아니다'
+    : w.watched !== true ? `실제로 시청하지 않았다(watched ${JSON.stringify(w.watched ?? null)}${w.skippedReason ? ` · ${w.skippedReason}` : ''})`
+      : w.invalidResponse === true ? `시청자 답이 무효다${w.error ? ` — ${w.error}` : ''}` : '';
+}
+
+const 무거운직시청 = w => (Array.isArray(w.findings) ? w.findings : []).filter(f => f && (f.severity === 'P0' || f.severity === 'P1'));
+
+/** GC1 — 직시청 P0 · P1 한 줄의 안정적 지문(범주 · 등급 · 구간 · 컷 · 관찰 근거). 같은 MP4를 다시 봐 W1이 다른 지적이 되면 지문이 바뀐다 */
+function 직시청지문(f) {
+  return createHash('sha256').update(JSON.stringify([f.category, f.severity, f.startSec, f.endSec, f.cutId || '', f.observedEvidence])).digest('hex').slice(0, 16);
+}
+
+const 표시번호 = (번호, 지문) => `${번호}@${String(지문).slice(0, 8)}`;
+const 컷글 = v => (v == null ? '' : String(v).trim());
+
+/** GA1 — 확정 기록의 항목메타(범주 · 등급 · 컷 · 구간)가 지금 지적과 같은 결함인가(구간은 ±0.5초 안에서 겹치면 같다) */
+function 같은결함(메타, f) {
+  if (!객체인가(메타)) return false;
+  const a = Number(메타.시작초);
+  const b = Number(메타.끝초);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+  return 메타.범주 === f.category && 메타.심각도 === f.severity && 컷글(메타.컷) === 컷글(f.cutId)
+    && a - 0.5 <= f.endSec && f.startSec <= b + 0.5;
+}
+
+/**
+ * 결과.json 「직시청확인」에서 이 지적(번호 · 지문)의 판정을 찾는다. 영상해시가 같은 기록만 본다.
+ *  - 기각: 영상해시 · 지적지문이 정확히 같을 때만 닫는다(지적지문이 없는 옛 기록은 맞지 않는다 — GC1).
+ *  - 확정: fail-closed(GA1) — 지적지문이 같거나, 지적지문 없는 옛 확정 기록(같은 번호)이거나, 항목메타가 같은 결함(범주 · 등급 · 컷 · 구간 겹침)이면
+ *    관찰 문구만 달라져 다시 나온 같은 결함으로 보고 확정을 잇는다. 이어진 확정은 정확히 맞은 기각보다 앞선다(같은 MP4의 확정 결함은 재렌더로만 풀린다).
+ */
+function 직시청판정찾기(r, 번호, 해시, 지문, f = {}) {
+  if (!해시) return null;
+  let 정확 = null;
+  let 이어진확정 = null;
+  for (const x of Array.isArray(r && r.직시청확인) ? r.직시청확인 : []) {
+    if (!객체인가(x)) continue;
+    const 판정 = x.상태 ?? x.판정;
+    if (!직시청판정들.includes(판정) || 소문자해시(x.영상해시) !== 해시) continue;
+    const 지문있음 = typeof x.지적지문 === 'string' && x.지적지문 !== '';
+    if (지문있음 && x.지적지문 === 지문) { 정확 = { ...x, 판정 }; continue; }
+    if (판정 === '확정' && ((!지문있음 && String(x.번호) === 번호) || 같은결함(x.항목메타, f))) 이어진확정 = { ...x, 판정, 이어받음: true };
+  }
+  if (정확 && 정확.판정 === '확정') return 정확;
+  return 이어진확정 || 정확;
+}
+
+const 기준해시없음까닭 = '납품 후보 MP4의 기준 해시가 없다(결과.json 「최종」 파일도 판/판목록.json 「최종지문」도 없음) — 증거가 어느 MP4를 잰 것인지 대조할 수 없어 통과로 치지 않는다';
+
+/**
+ * GA2 — 모션색 증거 고르기. 별도 결과 파일(판/모션색/결과.json · 모션색/결과.json)이 없으면 판/판목록.json 「모션색」 칸을 증거로 쓴다.
+ * 판목록 「모션색」이 있는데 그 「결과」가 비어 있으면(이번 회차는 결과 파일 없이 판목록에만 적었다) 디스크에 남은 옛 결과 파일보다 판목록을 앞세운다.
+ * → { 파일, 판목록: bool, m?, 탈? } | null
+ */
+function 모션색증거(자리) {
+  const 따로 = 모션색파일(자리);
+  const 판목록파일 = path.join(자리.폴더, '판', '판목록.json');
+  const 판목록 = JSON읽기(판목록파일);
+  const 칸있음 = 객체인가(판목록) && 판목록.모션색 !== undefined && 판목록.모션색 !== null;
+  if (칸있음 && (!따로 || !(객체인가(판목록.모션색) && 빈글아님(판목록.모션색.결과)))) return { 파일: 판목록파일, 판목록: true, m: 판목록.모션색 };
+  if (!따로) return null;
+  const { j, 탈 } = 증거읽기(따로);
+  return { 파일: 따로, 판목록: false, m: j, 탈 };
+}
+
+function 모션색덧(자리, 기준) {
+  const 증거 = 모션색증거(자리);
+  if (!증거) return null;
+  const { 파일, m, 탈 } = 증거;
+  const 출처칸 = 증거.판목록 ? { 출처칸: '판목록.모션색' } : {};
+  const 깨짐 = 탈 || (증거.판목록 ? 판목록모션색깨짐(m) : 모션색깨짐(m));
+  if (깨짐) return { 덧: { 상태: '깨짐', 파일, ...출처칸, 까닭: 깨짐 }, 볼것: 1 };
+  if (!기준.해시) return { 덧: { 상태: '기준해시없음', 파일, ...출처칸, videoSha256: 소문자해시(m.videoSha256), 까닭: 기준해시없음까닭 }, 볼것: 1 };
+  if (소문자해시(m.videoSha256) !== 기준.해시) {
+    return { 덧: { 상태: '해시불일치', 파일, ...출처칸, videoSha256: m.videoSha256 || '', 대상해시: 기준.해시, 출처: 기준.출처, 까닭: '최종 MP4가 바뀌어 모션색 계측 해시가 어긋난다 — 다시 계측 필요' }, 볼것: 1 };
+  }
+  const s = 증거.판목록 ? m : m.summary;
+  return {
+    덧: {
+      상태: '확인', 파일, ...출처칸, videoSha256: 소문자해시(m.videoSha256), pass: s.pass === true,
+      focusWindows: s.focusWindows,
+      motionCount: s.motionCount || 0, flickerCount: s.flickerCount || 0, colorJumpCount: s.colorJumpCount || 0,
+    },
+    볼것: 0,
+  };
+}
+
+function 직시청덧(자리, r, 기준, 차단) {
+  const 파일 = 직시청파일(자리);
+  if (!파일) {
+    if (!(Array.isArray(r && r.직시청확인) && r.직시청확인.length)) return null;
+    return { 덧: { 상태: '파일없음', 파일: '', 모드: 차단 ? '차단' : '관찰', 까닭: '결과.json에 직시청확인이 있는데 직시청_결과.json이 없다 — 직시청 증거를 되살리거나 다시 시청한다' }, 볼것: 1 };
+  }
+  const 모드 = 차단 ? '차단' : '관찰';
+  const { j: w, 탈 } = 증거읽기(파일);
+  if (탈 || !객체인가(w) || w.schema !== 직시청스키마) {
+    return { 덧: { 상태: '깨짐', 파일, 모드, 까닭: 탈 || `schema가 ${직시청스키마}가 아니다` }, 볼것: 1 };
+  }
+  const 무효 = 직시청무효(w);
+  if (무효) return { 덧: { 상태: '미시청무효', 파일, 모드, 까닭: `${무효} — 네이티브 MP4를 다시 직시청한다` }, 볼것: 1 };
+  const 깨짐 = 직시청깨짐(w);
+  if (깨짐) return { 덧: { 상태: '깨짐', 파일, 모드, 까닭: 깨짐 }, 볼것: 1 };
+  if (!기준.해시) return { 덧: { 상태: '기준해시없음', 파일, 모드, videoSha256: 소문자해시(w.videoSha256), 까닭: 기준해시없음까닭 }, 볼것: 1 };
+  if (소문자해시(w.videoSha256) !== 기준.해시) {
+    return { 덧: { 상태: '해시불일치', 파일, 모드, videoSha256: w.videoSha256 || '', 대상해시: 기준.해시, 출처: 기준.출처, 까닭: '최종 MP4가 교체되어 직시청 해시가 불일치한다 — 재시청 필요' }, 볼것: 1 };
+  }
+  const 해시 = 소문자해시(w.videoSha256);
+  const 열린지적 = (Array.isArray(r && r.지적) ? r.지적 : []).filter(f => f && 무거운등급(f.등급) && (f.상태 === '유지' || f.상태 === '확인'));
+  const 항목 = 무거운직시청(w).map((f, i) => {
+    const 번호 = `W${i + 1}`;
+    const 지문 = 직시청지문(f);
+    const 판 = 직시청판정찾기(r, 번호, 해시, 지문, f);
+    const 컷 = 컷글(f.cutId);
+    return {
+      번호, 지적지문: 지문, 표시번호: 표시번호(번호, 지문), ...(판 && 판.이어받음 ? { 이어받은확정: true } : {}), startSec: f.startSec, endSec: f.endSec, cutId: 컷, category: f.category, severity: f.severity, observedEvidence: f.observedEvidence,
+      판정: 판 ? 판.판정 : '', 까닭: 판 ? 판.까닭 || '' : '',
+      기존검수일치: !!컷 && 열린지적.some(z => 컷나눔(z.컷).includes(컷)),
+    };
+  });
+  const 차단항목 = 항목.filter(x => x.판정 === '확정' || (차단 && !x.판정));
+  const 미처리 = 항목.filter(x => !x.판정);
+  return {
+    덧: { 상태: '확인', 파일, 모드, videoSha256: 해시, model: w.model || '', 항목, 차단: 차단항목.map(x => x.번호), 미처리: 미처리.map(x => x.번호) },
+    볼것: 차단항목.length,
+  };
+}
+
+/**
+ * --직시청확인 "W1@<지문앞8자리>=확정|기각:<까닭>" — 메모리의 결과(r)에 판정을 더한다(쓰기는 저장하기가 잠금 안에서 한 번에 한다).
+ * GC5 — 적기 전에 직시청 결과의 모양 · 실제 시청 · 대상 해시 일치를 먼저 본다. 어긋나면 던진다(한 바이트도 쓰지 않는다).
+ * GA6 — 지문 태그(W1@a1b2c3d4)가 지금 W1의 지적지문과 맞아야 적는다(맨 「W1=」 · 맞지 않는 태그는 거부 — 재시청으로 번호가 뒤바뀐 TOCTOU).
+ * GA9 — 「고쳐짐」은 받지 않는다. GA1 — 항목메타(범주 · 심각도 · 컷 · 시작초 · 끝초)를 함께 남겨 문구만 달라진 재시청에서도 확정을 잇는다.
+ * 같은 (영상해시, 지적지문) 기록만 새 줄로 바꾸고, 다른 MP4 · 다른 지적의 기록은 그대로 둔다.
+ */
+function 직시청판정더하기(결과파일, r, 항목들) {
+  const 자리 = 회차자리(결과파일);
+  if (!자리 || 자리.관문 !== '마감') throw new Error('--직시청확인은 편의 검수/마감_* 폴더의 결과.json에만 적는다');
+  const 파일 = 직시청파일(자리);
+  if (!파일) throw new Error('직시청_결과.json이 없어 --직시청확인을 적지 않았다 — 먼저 node tools/영상직시청관문.mjs로 네이티브 MP4를 직시청한다');
+  const { j: w, 탈 } = 증거읽기(파일);
+  if (탈 || !객체인가(w) || w.schema !== 직시청스키마) throw new Error(`직시청_결과.json을 읽지 못해 적지 않았다: ${탈 || `schema가 ${직시청스키마}가 아니다`}`);
+  const 무효 = 직시청무효(w);
+  if (무효) throw new Error(`직시청_결과.json이 시청 증거가 아니라 적지 않았다 — ${무효}`);
+  const 깨짐 = 직시청깨짐(w);
+  if (깨짐) throw new Error(`직시청_결과.json 모양이 깨져 적지 않았다 — ${깨짐}`);
+  const 기준 = 대상해시(자리, r);
+  if (!기준.해시) throw new Error(`적지 않았다 — ${기준해시없음까닭}`);
+  const 해시 = 소문자해시(w.videoSha256);
+  if (해시 !== 기준.해시) throw new Error('직시청_결과.json의 영상 해시가 지금 납품 후보 MP4와 달라 적지 않았다 — 지금 MP4를 다시 직시청한 뒤 그 결과의 W 번호에 적는다');
+  const 무거운 = 무거운직시청(w);
+  const 시각 = new Date().toISOString();
+  const 더할 = [];
+  const 꼴안내 = '"W1@<지문앞8자리>=확정|기각:<까닭>"으로 적는다(대조가 찍은 W 번호@지문 그대로)';
+  for (const 글 of 항목들) {
+    const 줄 = String(글);
+    if (/^\s*[Ww]?\d+(?:@[^=]*)?\s*=\s*고쳐짐/.test(줄)) {
+      throw new Error(`「고쳐짐」은 적지 않는다: 「${글}」 — 같은 MP4의 결함은 손으로 닫지 않는다. 고친 뒤 재렌더한 새 MP4를 다시 직시청하면(findings: [] · 새 videoSha256) 저절로 풀린다`);
+    }
+    const m = /^\s*[Ww](\d+)@([0-9a-fA-F]{8,})\s*=\s*(확정|기각)\s*:([\s\S]+)$/.exec(줄);
+    if (!m || !m[4].trim()) {
+      if (/^\s*[Ww]?\d+\s*=/.test(줄)) throw new Error(`지문 태그가 없다: 「${글}」 — 재시청으로 W 번호가 다른 지적으로 바뀌었을 수 있어 맨 번호는 받지 않는다. ${꼴안내}`);
+      throw new Error(`--직시청확인 꼴이 아니다: 「${글}」 — ${꼴안내}`);
+    }
+    const n = Number(m[1]);
+    if (!(n >= 1 && n <= 무거운.length)) throw new Error(`「W${m[1]}」은 직시청 P0 · P1(${무거운.length}건) 번호가 아니다 — 대조가 찍은 W 번호를 그대로 적는다`);
+    const f = 무거운[n - 1];
+    const 지문 = 직시청지문(f);
+    if (!지문.startsWith(m[2].toLowerCase())) {
+      throw new Error(`「W${n}@${m[2]}」의 지문 태그가 지금 W${n}(${표시번호(`W${n}`, 지문)})과 맞지 않는다 — 그 사이 다시 시청해 W${n}이 다른 지적이 됐다. 대조를 다시 돌려 찍힌 태그로 적는다`);
+    }
+    더할.push({
+      번호: `W${n}`, 상태: m[3], 까닭: m[4].trim(), 영상해시: 해시, 지적지문: 지문, 시각,
+      항목메타: { 범주: f.category, 심각도: f.severity, 컷: 컷글(f.cutId), 시작초: f.startSec, 끝초: f.endSec },
+    });
+  }
+  const 열쇠 = x => JSON.stringify([소문자해시(x.영상해시), String(x.지적지문 ?? '')]);
+  const 바꿀 = new Set(더할.map(열쇠));
+  r.직시청확인 = (Array.isArray(r.직시청확인) ? r.직시청확인 : []).filter(x => !(객체인가(x) && 바꿀.has(열쇠(x)))).concat(더할);
+  return 더할;
+}
+
+/**
+ * GC6 · GC8 — 결과.json을 고치는 단 하나의 길. OS 잠금(결과.json.lock.sqlite) 안에서 결과를 새로 읽고, --적기 · --직시청확인을
+ * 둘 다 메모리에서 검증 · 계산한 뒤, 둘 다 통과했을 때만 고유 임시 파일에 써서 한 번에 바꿔 넣는다. 하나라도 실패하면 결과.json은 그대로다.
+ */
+/** 임시 파일로 결과.json을 바꿔 넣는다. Windows는 잠금 없이 결과.json을 읽는 중인 다른 프로세스(대조 읽기)가 있으면 rename이
+ *  EPERM · EACCES · EBUSY로 잠깐 실패한다 — 잠금을 쥔 채 짧게 몇 번 다시 해 본다(최대 약 3초). */
+function 바꿔넣기(임시, 결과파일) {
+  const 쉬기 = new Int32Array(new SharedArrayBuffer(4));
+  for (let 번 = 0; ; 번 += 1) {
+    try { fs.renameSync(임시, 결과파일); return; } catch (e) {
+      if (번 >= 30 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+      Atomics.wait(쉬기, 0, 0, 20 + 번 * 5);
+    }
+  }
+}
+
+function 저장하기(결과파일, { 적을것 = [], 직시청확인 = [] } = {}) {
+  const 잠금 = OS잠금(`${결과파일}.lock.sqlite`, { 기다림ms: 10000 });
+  if (잠금.busy) throw new Error('다른 대조가 이 결과.json을 고치는 중이라 10초 기다려도 잠금을 얻지 못했다 — 잠시 뒤 다시 돌린다');
+  let 임시 = '';
+  try {
+    let r;
+    let 적은 = [];
+    if (적을것.length) ({ r, 더할: 적은 } = 적기계산(결과파일, 적을것));
+    else r = 읽기(결과파일);
+    const 직시청적은 = 직시청확인.length ? 직시청판정더하기(결과파일, r, 직시청확인) : [];
+    잠금.지키기();
+    임시 = `${결과파일}.대조-임시-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+    try {
+      fs.writeFileSync(임시, JSON.stringify(r), { encoding: 'utf8', flag: 'wx' });
+      바꿔넣기(임시, 결과파일);
+      임시 = '';
+    } catch (e) { throw new Error(`결과 파일에 쓰지 못했다: ${결과파일} (${e.code || e.message})`); }
+    return { 적은, 직시청적은 };
+  } finally {
+    if (임시) fs.rmSync(임시, { force: true });
+    잠금.풀기();
+  }
+}
+
+/** --직시청확인만 적는다(저장하기의 짧은 이름) */
+function 직시청적기(결과파일, 항목들) { return 저장하기(결과파일, { 직시청확인: 항목들 }).직시청적은; }
 
 /* ── 견줌 · 귀 덧붙임 ── */
 
@@ -438,8 +784,8 @@ function 귀읽기(편) {
   };
 }
 
-/** → { 견줌?, 귀?, 볼것 } | null — 견줌 파일도 귀 파일도 없거나 편의 검수 폴더 아래가 아니면 null(출력과 끝 코드를 바꾸지 않는다) */
-function 덧붙임(결과파일, r) {
+/** → { 견줌?, 귀?, 모션색?, 직시청?, 볼것 } | null — 견줌 · 귀 · 모션색 · 직시청 파일이 없거나 편의 검수 폴더 아래가 아니면 null(출력과 끝 코드를 바꾸지 않는다) */
+function 덧붙임(결과파일, r, opts = {}) {
   const 자리 = 회차자리(결과파일);
   if (!자리) return null;
   const 덧 = { 볼것: 0 };
@@ -459,8 +805,22 @@ function 덧붙임(결과파일, r) {
     덧.볼것 += 덧.견줌.채점전.length + 덧.견줌.파일없음.length + 덧.견줌.확인.length + 덧.견줌.유지넘겨받음.length;
   }
   if (자리.관문 === '마감') { const 귀 = 귀읽기(자리.편); if (귀) 덧.귀 = 귀; }
-  return 덧.견줌 || 덧.귀 ? { ...덧, 자리 } : null;
+  if (자리.관문 === '마감') {
+    // 모션색 · 직시청 증거 — 둘 다 없고 직시청확인도 없으면 대상 해시도 재지 않는다(예전 출력 · 끝 코드 그대로)
+    const 증거있음 = 모션색증거(자리) || 직시청파일(자리) || (Array.isArray(r && r.직시청확인) && r.직시청확인.length);
+    if (증거있음) {
+      const 기준 = 대상해시(자리, r);
+      const 모 = 모션색덧(자리, 기준);
+      if (모) { 덧.모션색 = 모.덧; 덧.볼것 += 모.볼것; }
+      const 직 = 직시청덧(자리, r, 기준, !!opts.직시청차단);
+      if (직) { 덧.직시청 = 직.덧; 덧.볼것 += 직.볼것; }
+    }
+  }
+  return 덧.견줌 || 덧.귀 || 덧.모션색 || 덧.직시청 ? { ...덧, 자리, 결과파일: path.resolve(결과파일) } : null;
 }
+
+// GC7 — 판정이 아니라 재렌더 · 재시청으로 닫는 길을 먼저 알린다. 판정은 지금 시청본(그 해시 · 그 지적 지문)의 W 번호에만 붙는다
+const 직시청해소안내 = '고친 뒤 재렌더 · 재시청한 MP4에서 결함이 사라지면 새 직시청 결과(findings: [], 새 videoSha256)만으로 자동 해소되며, 현재 시청본의 판정만 바꿀 때 --직시청확인 "W1@<지문앞8자리>=확정|기각:<까닭>"을 쓴다(「고쳐짐」은 없다)';
 
 function 덧붙임글(덧) {
   const 줄 = [];
@@ -489,6 +849,45 @@ function 덧붙임글(덧) {
     else 줄.push('', '귀: 귀결과.json이 아직 없다.');
     if (g.싣기전.length) 줄.push(`  싣기 전: ${g.싣기전.join(' · ')} — 판/귀.json은 있는데 귀결과.json이 없다. 검수 세션이 node tools/마감귀.js 싣기 <검수 폴더>를 돌린다`);
   }
+  const 초 = x => (Number.isFinite(Number(x)) ? Number(x).toFixed(2) : '?');
+  const 짧은 = h => (h ? String(h).slice(0, 12) : '없음');
+  if (덧.모션색) {
+    const m = 덧.모션색;
+    if (m.상태 === '깨짐') 줄.push('', `모션색 결과를 읽지 못했다 — ${m.파일}: ${m.까닭}. 통과로 치지 않는다. node tools/모션색연속성.js로 다시 계측한다.`);
+    else if (m.상태 === '기준해시없음') 줄.push('', `모션색: ${m.까닭} — ${m.파일}`);
+    else if (m.상태 === '해시불일치') 줄.push('', `모션색: ${m.까닭} (계측 ${짧은(m.videoSha256)} · 지금 ${짧은(m.대상해시)}, ${m.출처}) — ${m.파일}`);
+    else {
+      줄.push('', `모션색(해시 일치): 움직임 ${m.motionCount} · 플리커 ${m.flickerCount} · 색 튐 ${m.colorJumpCount} · 의심 구간 ${m.focusWindows.length}`);
+      for (const w of m.focusWindows) 줄.push(`  ${초(w.startSec)}–${초(w.endSec)}초 ${w.reason || ''}`.trimEnd());
+    }
+  }
+  if (덧.직시청) {
+    const v = 덧.직시청;
+    if (v.상태 === '깨짐') 줄.push('', `직시청 결과를 읽지 못했다 — ${v.파일}: ${v.까닭}. 통과로 치지 않는다.`);
+    else if (v.상태 === '미시청무효') 줄.push('', `직시청 결과가 시청 증거가 아니다 — ${v.까닭} (${v.파일})`);
+    else if (v.상태 === '해시불일치') 줄.push('', `직시청: ${v.까닭} (시청 ${짧은(v.videoSha256)} · 지금 ${짧은(v.대상해시)}, ${v.출처}) — ${v.파일}`);
+    else if (v.상태 === '파일없음') 줄.push('', `직시청: ${v.까닭}`);
+    else if (v.상태 === '기준해시없음') 줄.push('', `직시청: ${v.까닭} — ${v.파일}`);
+    else {
+      const 한줄 = x => `${x.표시번호} ${초(x.startSec)}–${초(x.endSec)}초 · ${x.category} · ${x.severity}${x.cutId ? ` · ${x.cutId}` : ''} · ${x.observedEvidence || ''}${x.기존검수일치 ? ' (기존 검수 열린 P0 · P1과 같은 컷)' : ''}`;
+      const 센 = p => v.항목.filter(x => x.판정 === p).length;
+      줄.push('', `직시청(해시 일치, ${v.모드} 모드): P0 · P1 ${v.항목.length}건 — 확정 ${센('확정')} · 기각 ${센('기각')} · 미처리 ${v.미처리.length}`);
+      for (const x of v.항목.filter(y => y.판정)) 줄.push(`  ${한줄(x)} → ${x.판정}${x.까닭 ? `: ${x.까닭}` : ''}${x.이어받은확정 ? ' (같은 MP4의 같은 결함에 적힌 확정을 잇는다)' : ''}`);
+      const 차단표시 = v.항목.filter(x => v.차단.includes(x.번호)).map(x => x.표시번호);
+      if (v.차단.length) 줄.push(`  [직시청 차단] ${차단표시.join(' · ')} — 확정${v.모드 === '차단' ? ' · 미처리' : ''} P0 · P1은 끝 코드 2다. ${직시청해소안내}`);
+      const 미처리 = v.항목.filter(x => !x.판정);
+      if (미처리.length) {
+        if (v.모드 === '관찰') {
+          줄.push('', '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!', `[직시청 관찰 경고] 판정하지 않은 직시청 P0 · P1 ${미처리.length}건 — 관찰 모드라 끝 코드에 넣지 않았다. 검수 세션이 MP4를 직접 보고 판정을 적는다:`);
+        } else {
+          줄.push('', `[직시청 차단] 판정하지 않은 직시청 P0 · P1 ${미처리.length}건 — 검수 세션이 MP4를 직접 보고 판정을 적는다:`);
+        }
+        for (const x of 미처리) 줄.push(`  ${한줄(x)}`);
+        줄.push(`  node tools/영상관문대조.js "${덧.결과파일}" --직시청확인 "${미처리[0].표시번호}=확정|기각:<까닭>"`, `  ${직시청해소안내}`);
+        if (v.모드 === '관찰') 줄.push('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!');
+      }
+    }
+  }
   return 줄;
 }
 
@@ -502,28 +901,37 @@ function 실행(argv) {
   const 뺄자리 = new Set();
   if (앞자리 >= 0) { 뺄자리.add(앞자리); 뺄자리.add(앞자리 + 1); }
   인자.forEach((x, i) => { if (x === '--적기') { 뺄자리.add(i); 뺄자리.add(i + 1); 적을것.push(인자[i + 1]); } });
-  const 나머지 = 인자.filter((x, i) => x !== '--json' && x !== '--순환' && !뺄자리.has(i));
-  if (나머지.length !== 1 || (앞자리 >= 0 && !앞결과) || 적을것.some(x => !x)) {
-    return { 코드: 1, 줄: ['쓰는 법: node tools/영상관문대조.js <다시 검수 결과.json> [--앞결과 <지난 결과.json>] [--json] [--순환] [--적기 "<이름>=고쳐짐:<본 것>" …]'] };
+  const 직시청확인 = [];
+  인자.forEach((x, i) => { if (x === '--직시청확인') { 뺄자리.add(i); 뺄자리.add(i + 1); 직시청확인.push(인자[i + 1]); } });
+  const 직시청차단 = 인자.includes('--직시청차단') || process.env.SYNK_직시청차단 === '1';
+  const 나머지 = 인자.filter((x, i) => x !== '--json' && x !== '--순환' && x !== '--직시청차단' && !뺄자리.has(i));
+  if (나머지.length !== 1 || (앞자리 >= 0 && !앞결과) || 적을것.some(x => !x) || 직시청확인.some(x => !x)) {
+    return { 코드: 1, 줄: ['쓰는 법: node tools/영상관문대조.js <다시 검수 결과.json> [--앞결과 <지난 결과.json>] [--json] [--순환] [--적기 "<이름>=고쳐짐:<본 것>" …] [--직시청차단] [--직시청확인 "W1@<지문앞8자리>=확정|기각:<까닭>" …]'] };
   }
   const 결과파일 = path.resolve(나머지[0]);
   const 앞 = 앞결과 ? path.resolve(앞결과) : '';
   if (적을것.length && 앞) return { 코드: 1, 줄: ['--적기는 --앞결과와 함께 쓰지 않는다 — 결과.json에 적힌 「앞결과」 사슬로만 적는다. 앞 결과 파일의 자리가 바뀌었으면 결과.json의 「앞결과」를 먼저 바로잡는다'] };
   let d;
   let 적은 = [];
+  let 직시청적은 = [];
   try {
-    if (적을것.length) 적은 = 적기(결과파일, 적을것);
+    // GC8 — --적기와 --직시청확인을 함께 주면 둘 다 검증한 뒤 한 번에 쓴다(어느 쪽이든 실패하면 결과.json은 그대로 · 끝 코드 1)
+    if (적을것.length || 직시청확인.length) ({ 적은, 직시청적은 } = 저장하기(결과파일, { 적을것, 직시청확인 }));
     d = 대조(결과파일, 앞, 순환);
   } catch (e) { return { 코드: 1, 줄: [e.message] }; }
   // 끊긴 사슬은 열린 지적을 다 읽지 못한 것이라 통과(0)로 치지 않는다
   const 걸림 = d.넣을것.length + d.따져볼것.length + d.번호확인.length + d.안본것.length + (d.끊김 ? 1 : 0);
   const 머리 = 적은.length ? [`결과.json에 검수 세션이 본 것 ${적은.length}줄을 적었다: ${적은.map(x => `${x.번호} ${x.상태}`).join(' · ')}`, ''] : [];
+  if (직시청적은.length) 머리.push(`결과.json에 직시청 판정 ${직시청적은.length}줄을 적었다: ${직시청적은.map(x => `${표시번호(x.번호, x.지적지문)} ${x.상태}`).join(' · ')}`, '');
   // 견줌 · 귀 — 파일이 없으면 null이라 출력과 끝 코드가 예전 그대로다
   let 덧 = null;
-  try { 덧 = 덧붙임(결과파일, 읽기(결과파일)); } catch (e) { 덧 = { 볼것: 1, 견줌: { 못읽음: e.message }, 자리: 회차자리(결과파일) || { 편: '', 폴더: '' } }; }
+  try { 덧 = 덧붙임(결과파일, 읽기(결과파일), { 직시청차단 }); } catch (e) { 덧 = { 볼것: 1, 견줌: { 못읽음: e.message }, 자리: 회차자리(결과파일) || { 편: '', 폴더: '' } }; }
   const 끝코드 = 걸림 || (덧 && 덧.볼것) ? 2 : 0;
   if (json) {
-    const 덧값 = 덧 ? { ...(덧.견줌 ? { 견줌: 덧.견줌 } : {}), ...(덧.귀 ? { 귀: 덧.귀 } : {}) } : {};
+    const 덧값 = 덧 ? {
+      ...(덧.견줌 ? { 견줌: 덧.견줌 } : {}), ...(덧.귀 ? { 귀: 덧.귀 } : {}),
+      ...(덧.모션색 ? { 모션색: 덧.모션색 } : {}), ...(덧.직시청 ? { 직시청: 덧.직시청 } : {}),
+    } : {};
     return { 코드: 끝코드, 줄: [JSON.stringify({ ...d, 적은, ...덧값 }, null, 1)], 대조: d, 적은 };
   }
   return { 코드: 끝코드, 줄: 머리.concat(보고글(d), 덧 ? 덧붙임글(덧) : []), 대조: d, 적은 };
@@ -535,4 +943,4 @@ if (require.main === module) {
   process.exitCode = 코드;
 }
 
-module.exports = { 대조, 실행, 적기, 사슬읽기, 풀기, 장부짓기 };
+module.exports = { 대조, 실행, 적기, 직시청적기, 저장하기, 직시청지문, 사슬읽기, 풀기, 장부짓기, 파일해시 };

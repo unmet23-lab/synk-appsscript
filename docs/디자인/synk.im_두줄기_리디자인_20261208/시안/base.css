@@ -1,0 +1,52 @@
+/* synk.im 두 줄기 홈 첫 화면 시안 — 네 판이 함께 쓰는 서체, 머리줄, 바닥 */
+@font-face{font-family:'SYNK Sans';src:url(./fonts/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'SYNK Latin';src:url(./fonts/SYNKLatin-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'SYNK Latin';src:url(./fonts/SYNKLatin-SemiBold.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'SYNK Latin';src:url(./fonts/SYNKLatin-Bold.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url(./fonts/InterTight.woff2) format('woff2');font-weight:100 900;font-display:swap}
+
+:root{
+  --ink:#0a0a0a;--paper:#fff;--line:rgba(10,10,10,.14);--soft:#6b6b6b;
+  --solio:#fed027;
+  --kr:'SYNK Sans','SUIT','Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --mix:'Inter Tight','SYNK Sans','SUIT',system-ui,sans-serif;
+  --logo:'SYNK Latin','Inter Tight',system-ui,sans-serif;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--mix);color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
+/* 머리줄: 이름과 갈 곳 셋, 언어 */
+.top{position:absolute;left:0;right:0;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:30px 48px}
+.top .logo{font-family:var(--logo);font-weight:700;font-size:30px;letter-spacing:-.04em;line-height:1}
+.top nav{display:flex;align-items:center;gap:30px;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.top nav .lang{display:flex;gap:14px;margin-left:14px;font-weight:500;opacity:.72}
+.top nav .lang b{font-weight:700;opacity:1}
+.top.on-dark{color:#fff}
+.top nav a{transition:opacity .2s}
+.top nav a:hover{opacity:.6}
+
+/* 바닥: 지금 공개본의 조용한 한 줄을 그대로 잇는다 */
+.foot{padding:72px 48px 0;overflow:hidden}
+.foot .ask{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:16px 40px}
+.foot .ask strong{font-size:24px;font-weight:700;letter-spacing:-.02em}
+.foot .ask strong a{font-weight:500;margin-left:14px}
+.foot .ask .go{display:flex;gap:24px;font-size:15px;font-weight:700}
+.foot .small{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:36px;font-size:14px;color:#444}
+.foot .word{font-family:var(--logo);font-weight:700;font-size:31vw;line-height:.8;letter-spacing:-.05em;margin:56px 0 -5vw -1.4vw;white-space:nowrap}
+
+@media (max-width:760px){
+  .top{padding:20px 20px}
+  .top .logo{font-size:24px}
+  .top nav{gap:16px;font-size:14px}
+  .top nav .lang{display:none}
+  .foot{padding:56px 20px 0}
+  .foot .ask strong{font-size:19px}
+  .foot .ask strong a{display:block;margin:6px 0 0}
+}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important;animation-duration:.01ms !important}}

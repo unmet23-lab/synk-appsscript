@@ -40,17 +40,33 @@ test('판별 표', () => {
  // 처음 온 학생
  assert.deepEqual(d({mode:'auto'}),{run:true,at:'title',fresh:true});
  assert.deepEqual(d({mode:null}),{run:false});
- // 돌아온 학생
- assert.deepEqual(d({mode:'auto',tutor:true}),{run:false});
- assert.deepEqual(d({mode:'auto',owner:'a',tutor:true}),{run:false});
+ // 주소로 그냥 다시 들어온 학생도 매번 첫 장면부터다(12-08 유호님 「매번 링크 들어갈때마다 처음 하는 장면으로 바뀌어야」).
+ // 손님: 이번 판의 첫 저장이 이 기기 사본을 새로 쓴다(reset)
+ assert.deepEqual(d({mode:'auto',guest:{stage:'dream'}}),{run:true,at:'title',fresh:true,reset:true});
+ assert.deepEqual(d({mode:'auto',guest:{stage:'card'}}),{run:true,at:'title',fresh:true,reset:true});
+ assert.deepEqual(d({mode:'auto',guest:{stage:'left'}}),{run:true,at:'title',fresh:true,reset:true});
+ assert.deepEqual(d({mode:'auto',tutor:true}),{run:true,at:'title',fresh:true});
+ // 계정: 서울행을 끝냈거나 튜터를 고른 학생의 기록은 그대로 두고 이번 판은 저장하지 않는다(keep). 끝내지 않은 기록은 이번 판이 새로 쓴다(reset)
+ assert.deepEqual(d({mode:'auto',owner:'a',arrival:{stage:'left'}}),{run:true,at:'title',fresh:true,keep:true});
+ assert.deepEqual(d({mode:'auto',owner:'a',tutor:true}),{run:true,at:'title',fresh:true,keep:true});
+ assert.deepEqual(d({mode:'auto',owner:'a',arrival:{stage:'card'},tutor:true}),{run:true,at:'title',fresh:true,keep:true});
+ assert.deepEqual(d({mode:'auto',owner:'a',arrival:{stage:'card'}}),{run:true,at:'title',fresh:true,reset:true});
+ assert.deepEqual(d({mode:'auto',owner:'a'}),{run:true,at:'title',fresh:true});
+ // 계정에 없고 손님 사본이 있으면 주소로 들어와도 먼저 묻는다 — 손님으로 하다 로그인하고 돌아온 판(쿼리 없이 돌아와 auto)이 학생증을 잃지 않게. 튜터를 골랐어도 묻는다.
+ // 계정에 끝낸 기록이 있으면 그것을 지킨다
+ assert.deepEqual(d({mode:'auto',owner:'a',guest:{stage:'card'}}),{run:true,ask:true});
+ assert.deepEqual(d({mode:'auto',owner:'a',guest:{stage:'left'},tutor:true}),{run:true,ask:true});
+ assert.deepEqual(d({mode:'auto',owner:'a',arrival:{stage:'left'},guest:{stage:'card'}}),{run:true,at:'title',fresh:true,keep:true});
  // 막힘 · PC 앱
  assert.deepEqual(d({mode:'force',blocked:true}),{run:false});
  assert.deepEqual(d({mode:'force',native:true}),{run:false});
- // 이어 오기: 스위치와 상관없다
+ assert.deepEqual(d({mode:'auto',blocked:true}),{run:false});
+ assert.deepEqual(d({mode:'auto',owner:'a',arrival:{stage:'left'},native:true}),{run:false});
+ // 이어 오기: 스위치를 끈 판(mode null)과 ?seoul=1(아래)만 이어 간다
  assert.deepEqual(d({mode:null,guest:{stage:'card'}}),{run:true,at:'road'});
  assert.deepEqual(d({mode:null,guest:{stage:'dream'}}),{run:true,at:'title'});
  assert.deepEqual(d({mode:null,owner:'a',arrival:{stage:'card'}}),{run:true,at:'road'});
- assert.deepEqual(d({mode:'auto',guest:{stage:'left'}}),{run:false});
+ assert.deepEqual(d({mode:null,guest:{stage:'left'}}),{run:false});
  // 바로가기는 그 길 그대로: 손님 사본 · 계정 기록이 있어도 서울행 · 저장 묻기로 가로채지 않는다
  assert.deepEqual(d({mode:'bypass',guest:{stage:'card'}}),{run:false});
  assert.deepEqual(d({mode:'bypass',owner:'a',guest:{stage:'card'}}),{run:false});
@@ -66,6 +82,39 @@ test('판별 표', () => {
  // 손님 사본 + 계정에 없음 = 묻는다(저절로 안 옮긴다). 계정에 있으면 안 묻는다
  assert.deepEqual(d({mode:null,owner:'a',guest:{stage:'card'}}),{run:true,ask:true});
  assert.deepEqual(d({mode:null,owner:'a',arrival:{stage:'left'},guest:{stage:'card'}}),{run:false});
+ // 묻기에 답한 뒤의 다시 판별(resume)은 이어 간다: 옮긴 학생증이 끝낸 판이면 관문으로, 학생증까지면 내 길로, 그 앞이면 틀의 시작 화면으로.
+ // 옮기지 않았으면 처음부터이고, 튜터를 고른 학생은 서울행 없이 관문으로 간다
+ assert.deepEqual(d({mode:'resume',owner:'a',arrival:{stage:'left'}}),{run:false});
+ assert.deepEqual(d({mode:'resume',owner:'a',arrival:{stage:'card'}}),{run:true,at:'road'});
+ assert.deepEqual(d({mode:'resume',owner:'a',arrival:{stage:'dream'}}),{run:true,at:'title'});
+ assert.deepEqual(d({mode:'resume',owner:'a'}),{run:true,at:'title',fresh:true});
+ assert.deepEqual(d({mode:'resume',owner:'a',tutor:true}),{run:false});
+});
+
+test('링크로 들어오면 오프닝을 처음처럼 다시 보인다: 지우는 글자가 오프닝의 SEEN과 같다', () => {
+ const seen=read('experiences/brand-opening/opening.mjs').match(/const SEEN='([^']+)'/)?.[1];
+ assert.ok(seen,'opening.mjs의 SEEN');
+ assert.ok(entrySource.includes(`const OPENING_SEEN='${seen}';`),'seoul-entry.mjs의 OPENING_SEEN');
+ assert.match(entrySource,/if\(m==='auto'\)\{try\{rearmed=sessionStorage\.getItem\(OPENING_SEEN\)==='1';sessionStorage\.removeItem\(OPENING_SEEN\);\}catch\{\}\}/);
+});
+
+test('다시 보이게 한 타이틀에는 출시 안내 띠를 다시 붙인다: 띠가 먼저 물러났을 때만, 같은 스크립트로', () => {
+ // 띠(/assets/launch-notice.js overlay)는 문서가 서자마자 같은 「오프닝 봄」 표시로 이번 로드에 타이틀이 없다고 보고 물러난다
+ const notice=read('experiences/launch-notice/launch-notice.js');
+ const tag=notice.match(/const TAG = '([^']+)'/)?.[1];
+ assert.ok(tag,'launch-notice.js의 TAG');
+ assert.match(notice,/SEEN_KEYS = \{ '\.synk-opening': 'synk\.brand-opening\.v1\.seen' \}/,'띠도 같은 표시를 읽는다');
+ const shell=read('experiences/synk-world-app/app-shell.mjs').replace(/\r\n/g,'\n');
+ assert.match(shell,/if\(withSeoul&&seoul\.beforeTitle\(\)\)reviveLaunchNotice\(\);/,'beforeTitle이 표시를 지웠을 때만');
+ const revive=/function reviveLaunchNotice\(\)\{\n[\s\S]*?\n\}\n/.exec(shell)?.[0]??'';
+ assert.ok(revive.includes(`if(document.querySelector('${tag}'))return;`),'띠가 이미 있으면 붙이지 않는다');
+ assert.ok(revive.includes(`document.querySelector('script[src*="launch-notice.js"][data-mode="overlay"]')`),'쪽에 붙은 overlay 띠 스크립트를 그대로 다시 붙인다');
+});
+
+test('알림을 눌러 들어온 탭은 바로가기라 서울행을 띄우지 않는다', () => {
+ const shell=read('experiences/synk-world-app/app-shell.mjs');
+ assert.match(shell,/dramaPending:\(\)=>dramaRequested\|\|me2Requested\|\|reminderWaiting\(\)/);
+ assert.match(shell,/function reminderWaiting\(\)\{try\{const link=JSON\.parse\(sessionStorage\.getItem\(REMINDER_LINK\)/);
 });
 
 test('학생 칸: 이상한 값은 그 칸만 없는 것으로 읽는다', () => {

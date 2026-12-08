@@ -22,6 +22,27 @@ function source(start) {
   return lines.slice(i, end + 1).join('\n');
 }
 
+/** 주석(줄 주석 · 막음 주석)을 걷어 낸 실제 코드. 글자열 안의 「//」(주소)는 남긴다 */
+function activeCode(text) {
+  let out = '', i = 0, quote = null;
+  while (i < text.length) {
+    const c = text[i], d = text[i + 1];
+    if (quote) { out += c; if (c === '\\') { out += d ?? ''; i += 2; continue; } if (c === quote) quote = null; i++; continue; }
+    if (c === "'" || c === '"' || c === '`') { quote = c; out += c; i++; continue; }
+    if (c === '/' && d === '/') { while (i < text.length && text[i] !== '\n') i++; continue; }
+    if (c === '/' && d === '*') { const end = text.indexOf('*/', i + 2); i = end < 0 ? text.length : end + 2; continue; }
+    out += c; i++;
+  }
+  return out;
+}
+/** main.cjs의 designCatalog() 한 덩어리(만드는 줄부터 돌려주는 끝까지) */
+function designCatalogSource() {
+  const start = main.indexOf('function designCatalog(){');
+  const end = main.indexOf('return designCatalogService;}', start);
+  assert.ok(start > 0 && end > start, 'designCatalog() is found');
+  return main.slice(start, end + 'return designCatalogService;}'.length);
+}
+
 const IDEA_ACTIONS = ['snapshot', 'start', 'resume', 'cancel'];
 const CHANNELS = ['snapshot', ...IDEA_ACTIONS.map(action => 'idea-' + action), 'task-submit', 'mail-connect', 'mail-disconnect', 'mail-open', 'mail-more', 'task-action', 'feature-snapshot', 'feature-action', 'watch', 'department-save', 'department-remove', 'session-assign', 'settings-save', 'roots-add', 'roots-remove', 'seen', 'handoff-status', 'handoff-trigger',
   // 직원 특징(12-04): 적용된 규칙 · 부서 역할과 금지 사항 · 부서 폴더 MD
@@ -54,7 +75,22 @@ test('every synk:office-* channel is in handlers, on one line, and goes through 
     assert.match(line, /^ {4}'synk:office-[a-z-]+':(\(\)|[A-Za-z]+|\([A-Za-z,]+\))=>officeCall\(.*\),$/, `${channel} goes through officeCall on one line`);
   }
   const literals = [...main.matchAll(/'synk:office-[a-z-]+'/g)].map(m => m[0].slice(1, -1));
-  assert.deepEqual([...new Set(literals.filter(c => !CHANNELS.includes(c)))], ['synk:office-changed', 'synk:office-rules-changed'], 'no other office channel, besides office-changed and office-rules-changed that main sends');
+  assert.deepEqual([...new Set(literals.filter(c => !CHANNELS.includes(c)))], ['synk:office-changed', 'synk:office-homepage-catalog', 'synk:office-rules-changed'], 'no other office channel, besides office-changed, office-homepage-catalog and office-rules-changed that main sends');
+  // 디자인부 공동 템플릿 카탈로그 알림은 지금 로그인한 그 회원의 카탈로그가 바뀌었을 때 main이 보내기만 한다(받는 처리기가 없다)
+  // 주석으로 막아 둔 onUpdated는 통과시키지 않는다(GI7): 주석을 걷어 낸 designCatalog() 본문에서만 찾는다
+  const ON_UPDATED = /onUpdated:member=>\{if\(officeLoginOf\(accountStatus\(\)\)\?\.synk_user_id===member\)sendDesktop\('synk:office-homepage-catalog'\);\}/;
+  const catalogBody = activeCode(designCatalogSource());
+  assert.match(catalogBody, /createDesignCatalog\(\{/);
+  assert.match(catalogBody, ON_UPDATED);
+  assert.equal([...activeCode(main).matchAll(/'synk:office-homepage-catalog'/g)].length, 1);
+  assert.equal([...main.matchAll(/'synk:office-homepage-catalog'/g)].length, 1);
+  for (const commented of ["// onUpdated:member=>{if(officeLoginOf(accountStatus())?.synk_user_id===member)sendDesktop('synk:office-homepage-catalog');},",
+    "/* onUpdated:member=>{if(officeLoginOf(accountStatus())?.synk_user_id===member)sendDesktop('synk:office-homepage-catalog');}, */"]) {
+    assert.match(commented, ON_UPDATED, 'the probe really contains the line');
+    assert.doesNotMatch(activeCode(commented), ON_UPDATED, 'a commented-out onUpdated does not count');
+  }
+  // LOGIN 철회는 철회한 세션(세대)이 지금 로그인일 때만 대기 업무를 거두고, 철회 시각을 넘긴다(GE1)
+  assert.match(catalogBody, /onAuthRevoked:async\(member,code,info\)=>\{const a=officeLoginOf\(accountStatus\(\)\);if\(a\?\.synk_user_id!==member\)return;if\(code==='LOGIN'&&info&&info\.generation!==undefined&&a\.sessionGeneration!==info\.generation\)return;await officeTasks\(\)\?\.features\?\.revokeTemplateJobs\?\.\(a,code,\{at:info\?\.at\}\);/);
   assert.equal(literals.filter(c => CHANNELS.includes(c)).length, CHANNELS.length);
   assert.match(main, /onChange:\(\)=>sendDesktop\('synk:office-changed'\)/);
   assert.match(main, /for\(const \[channel,handler\]of Object\.entries\(handlers\)\)\{ipcMain\.removeHandler\(channel\);ipcMain\.handle\(channel,async\(event,\.\.\.args\)=>\{assertSender\(event,window,entry,runtime\.clientId\);/);
@@ -327,7 +363,7 @@ function bridge() {
 test('preload exposes exactly the office bridge, frozen, and rebuilds every argument', async () => {
   const { office, calls, listeners } = bridge();
   assert.ok(Object.isFrozen(office));
-  assert.deepEqual(Object.keys(office), ['snapshot','ideaSnapshot','ideaStart','ideaResume','ideaCancel','connectMail','disconnectMail','openMailResult','moreMail','submitTask', 'taskAction', 'featureSnapshot', 'featureAction', 'watch', 'saveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'addRoot', 'removeRoot', 'seen', 'handoffStatus', 'triggerHandoff', 'onChanged']);
+  assert.deepEqual(Object.keys(office), ['snapshot','ideaSnapshot','ideaStart','ideaResume','ideaCancel','connectMail','disconnectMail','openMailResult','moreMail','submitTask', 'taskAction', 'featureSnapshot', 'featureAction', 'watch', 'saveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'addRoot', 'removeRoot', 'seen', 'handoffStatus', 'triggerHandoff', 'onChanged', 'onHomepageCatalog']);
   const last = () => calls.at(-1);
   const refused = async (p, why) => { const before = calls.length; assert.deepEqual(plain(await p), { ok: false, code: 'VALUE' }, why); assert.equal(calls.length, before, `${why}: nothing crosses`); };
 
@@ -465,6 +501,47 @@ test('preload exposes exactly the office bridge, frozen, and rebuilds every argu
   off();
   assert.equal(listeners.length, 0);
   assert.throws(() => office.onChanged('nope'), /callback/);
+  // 공동 템플릿 카탈로그 알림도 같은 꼴로 듣고 끊는다
+  // 알림은 인자 0개로만 건넌다(이벤트 · 실린 값은 넘기지 않는다). 끊으면 그 듣기 함수가 실제로 빠진다
+  const woke = [];
+  const stop = office.onHomepageCatalog(function () { woke.push(arguments.length); });
+  assert.deepEqual([listeners.length, listeners[0][0]], [1, 'synk:office-homepage-catalog']);
+  const heardFn = listeners[0][1];
+  heardFn({ sender: { id: 1 } }, { secret: 'sk-x', member: 'owner-1234567890' });
+  heardFn({}, undefined);
+  assert.deepEqual(woke, [0, 0]);
+  stop();
+  assert.equal(listeners.length, 0);
+  for (const [, fn] of listeners) fn({}, {});
+  assert.deepEqual(woke, [0, 0], 'no callback after unsubscribe');
+  assert.throws(() => office.onHomepageCatalog('nope'), /callback/);
+
+  // 홈페이지 제작의 새 인자(I3): tpl_* · 12자리 주소 번호 8개까지, 희소 배열 차단, proceedWithoutReferences · expectedReferenceIds
+  const eight = ['tpl_builtin_dark_tech', 'tpl_server_a1', 'tpl_server_a2', 'tpl_server_a3', 'a'.repeat(12), 'b'.repeat(12), 'c'.repeat(12), 'd'.repeat(12)];
+  const home = async (action, args) => { await office.featureAction('homepage', 'dev001', action, args); assert.deepEqual(last(), ['synk:office-feature-action', 'homepage', 'dev001', action, plain(args)], action); };
+  await home('references-select', { referenceIds: eight });
+  await home('references-select', { referenceIds: ['tpl_builtin_dark_tech'] });
+  await home('generate', { proceedWithoutReferences: true });
+  await home('generate', { proceedWithoutReferences: false, expectedReferenceIds: eight.slice(0, 5) });
+  await home('generate', { expectedReferenceIds: eight });
+  await home('source-add', { url: 'https://example.com', expectedReferenceIds: eight });
+  await home('about-save', { goal: '목표', expectedReferenceIds: eight.slice(0, 6) });
+  await home('catalog-refresh', {});
+  await home('recommended-apply', { siteType: 'all' });
+  const nine = [...eight, 'e'.repeat(12)];
+  for (const [action, args, why] of [
+    ['references-select', { referenceIds: nine }, 'nine references'],
+    ['references-select', { referenceIds: Array(1) }, 'a sparse Array(1)'],
+    // eslint-disable-next-line no-sparse-arrays
+    ['references-select', { referenceIds: ['tpl_builtin_dark_tech', ,] }, 'a sparse array with a hole'],
+    ['references-select', { referenceIds: ['tpl_builtin_dark_tech', 'tpl_builtin_dark_tech'] }, 'a duplicate'],
+    ['references-select', { referenceIds: ['TPL_X'] }, 'a bad template id'],
+    ['generate', { expectedReferenceIds: nine }, 'nine expected ids'],
+    ['generate', { expectedReferenceIds: Array(2) }, 'sparse expected ids'],
+    ['generate', { proceedWithoutReferences: 'yes' }, 'a non-boolean proceed'],
+    ['source-add', { url: 'https://example.com', expectedReferenceIds: nine }, 'nine expected ids on source-add'],
+    ['catalog-refresh', { force: true }, 'an extra refresh field'],
+  ]) await refused(office.featureAction('homepage', 'dev001', action, args), why);
 });
 
 /* ── 첫 조각에는 훅이 없다(11-21 유호님 「훅 빼고 내기」, 구현설계.md 0절 · 3.4 · 12.3) ── */

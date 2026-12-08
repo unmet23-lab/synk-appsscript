@@ -67,22 +67,23 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     await w.js('window.__orbFixture.setBizplan(' + JSON.stringify(planView()) + ');true');
     let s = await settle(w, x => x.btn === '알림 6' || x.btn === '알림6');
     check('inbox 1 the quiet text button stands at the top right of the first screen with the number of new lines and touches nothing around it',
-      s.btn?.replace(/\s/g, '') === '알림6' && s.label === '알림, 새 알림 6개' && s.expanded === 'false' && s.cockpit && !s.card && s.lobby === '' && !s.open && noHit(s), s);
+      s.btn?.replace(/\s/g, '') === '알림7' && s.label === '알림, 새 알림 7개' && s.expanded === 'false' && s.cockpit && !s.card && s.lobby === '' && !s.open && noHit(s), s);
     await capture(w, 'inbox-button-1440');
     // 2. 자판: 단추에 초점을 두고 Enter로 열면 초점은 맨 위 문장, 낭독기 제목은 「알림」
     await w.js("document.querySelector('#portal-entry [data-inbox-btn]').focus();true");
     await key(w, 'Return');
     s = await settle(w, x => x.open && x.rows.length > 0);
     check('inbox 2 Enter opens it over the cockpit on the same Solio black, says how many are new and where the to-dos are, and the focus is on that sentence',
-      s.open && s.expanded === 'true' && s.focus === 'head' && s.heading === '알림' && s.lobby === '' && s.bg === 'black' && !s.card && s.head === '새 알림이 6개 있습니다.' && /^할 일 \d+개(와 오늘 끝낸 일 \d+개)?[는은] 첫 화면에 있습니다\.$/.test(s.then), s);
+      s.open && s.expanded === 'true' && s.focus === 'head' && s.heading === '알림' && s.lobby === '' && s.bg === 'black' && !s.card && s.head === '새 알림이 7개 있습니다.' && /^할 일 \d+개(와 오늘 끝낸 일 \d+개)?[는은] 첫 화면에 있습니다\.$/.test(s.then), s);
     const says = s.rows.map(r => r.say);
     check('inbox 3 the lines are what really happened: limits, login, the plan review, a failed job, a backup part, yesterday’s finished work and the new version',
-      ['Claude work 계정의 이번 주 한도를 다 썼습니다.', 'Claude studio 계정의 이번 주 한도가 8% 남았습니다.', 'Claude home 계정의 로그인이 풀렸습니다.', '「주간 보고 쓰기」 일을 끝내지 못했습니다.', '백업 부품 새 판이 나왔습니다(0.8.2).', '「가격표 쪽 오타 찾기」 일을 끝냈습니다.', '한가람님의 견적 문의에 보낼 답장 초안을 썼습니다.', 'SYNK가 새 판 0.4.95로 바뀌었습니다.', 'Codex lab 계정의 남은 양을 읽지 못했습니다.', '「랜딩 페이지 버튼 색 고치기」 일을 끝냈습니다.'].every(x => says.includes(x))
+      ['Claude work 계정의 이번 주 한도를 다 썼습니다.', 'Claude studio 계정의 이번 주 한도가 8% 남았습니다.', 'Claude home 계정의 로그인이 풀렸습니다.', '「주간 보고 쓰기」 일을 끝내지 못했습니다.', '솔리오 자동 백업 새 판(0.8.2)이 나왔습니다.', '「가격표 쪽 오타 찾기」 일을 끝냈습니다.', '한가람님의 견적 문의에 보낼 답장 초안을 썼습니다.', 'SYNK가 새 판 0.4.95로 바뀌었습니다.', 'Codex lab 계정의 남은 양을 읽지 못했습니다.', '「랜딩 페이지 버튼 색 고치기」 일을 끝냈습니다.'].every(x => says.includes(x))
       && says.some(x => /심사가 끝났습니다\.$/.test(x)) && s.days[0] === '오늘' && s.rows.every(r => /^\d\d:\d\d$/.test(r.time)), s);
     const by = t => s.rows.find(r => r.say.includes(t)) || {};
     check('inbox 4 a line whose card is up says 할 일 보기 and is not new; a settled one says so; a room line says where it goes; read lines are plain',
       by('로그인이 풀렸습니다').go === '할 일 보기' && !by('로그인이 풀렸습니다').fresh && by('주간 보고').go === '할 일 보기' && !by('주간 보고').fresh && by('이번 주 한도를 다').fresh && by('이번 주 한도를 다').go === '구독 보기' && /에 다시 열립니다\.$/.test(by('이번 주 한도를 다').more)
-      && by('Codex lab').more === '지금은 해결됐습니다.' && !by('Codex lab').fresh && by('심사가 끝났습니다').go === '사업계획서 보기' && !by('랜딩 페이지').fresh && by('가격표').label.startsWith('새 알림, '), s.rows);
+      && by('Codex lab').more === '지금은 해결됐습니다.' && !by('Codex lab').fresh && by('심사가 끝났습니다').go === '사업계획서 보기' && !by('랜딩 페이지').fresh && by('가격표').label.startsWith('새 알림, ')
+      && by('솔리오 자동 백업 새 판').fresh && by('솔리오 자동 백업 새 판').go === '업데이트 보기', s.rows);
     check('inbox 5 no text is cut and nothing runs over the width; no inner name is on the screen', !s.wide && s.cut.length === 0 && !JSON.stringify(s.rows).match(/[—]|한 번에 처리|Claude Code|섭니다/), { cut: s.cut, wide: s.wide });
     await capture(w, 'inbox-open-1440');
     await top(w, 99999);

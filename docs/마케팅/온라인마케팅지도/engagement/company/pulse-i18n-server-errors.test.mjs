@@ -29,15 +29,15 @@ const MODULES=[
   {file:'server.mjs',scope:['body'],blocks:["'/pulse/api/"]},
   {file:'pulse-requests.mjs',
     scope:['busy','text','link','one','many','markets','normalizeRequestAnswers','requestFileKind','inDraft','inMedia','count','assertDisk','draftOf','start','read','save','receive','removeFile','newNumber','submit','receiveProjectFile','receiveMessagePhoto','assertCasting','applyRequestAction','personaRequestOf','personaFileKind','receivePersonaFile'],
-    actions:{customer:['request_save','request_submit','request_answer','answer_model','answer_direction','submit_draft_review','approve_draft'],staff:['request_note','request_ask','request_confirm','propose_model','send_draft','propose_direction','request_contact','settle_direction','payment_request','payment_confirm','payment_cancel','due_change','progress_save','progress_post','progress_withdraw']},
+    actions:{customer:['request_save','request_submit','request_answer','answer_model','answer_direction','submit_draft_review','approve_draft'],staff:['request_audit','request_note','request_ask','request_confirm','propose_model','send_draft','propose_direction','request_contact','settle_direction','payment_request','payment_confirm','payment_cancel','due_change','progress_save','progress_post','progress_withdraw']},
     staffFlags:['staff'],messageArgs:{link:2}},
   {file:'pulse-studio.mjs',
     scope:['customer','customerWrite','revision','studioOf','keys','capacity','commit','mutate','customerMutate','customerState','addRequestFile','removeRequestFile','addMessagePhoto','customerAction'],
-    actions:{customer:['approve','confirm_delivery','submit_delivery_review','submit_kickoff_source','request_submit'],staff:['save_translation','request_strategy_review','save_concept','save_scene','reorder_scenes'],legacy:['save_strategy','confirm_strategy','save_preferences','save_reference','remove_reference','select_concept','review_scene','comment']},
+    actions:{customer:['approve','confirm_delivery','portfolio_consent','submit_delivery_review','submit_kickoff_source','request_submit'],staff:['save_translation','request_strategy_review','save_concept','save_scene','reorder_scenes'],legacy:['save_strategy','confirm_strategy','save_preferences','save_reference','remove_reference','select_concept','review_scene','comment']},
     staffFlags:['user'],indirect:{'approval.reason':'client-preview-approval.mjs'}},
   {file:'client-projects.mjs',
     scope:['object','revision','messageCapacity','requestOwner','reissueRequestInvite','open','session','read','customerAction','confirmDelivery','submitDeliveryReview','submitKickoffSource'],
-    actions:{customer:['submit_kickoff_source','confirm_delivery','submit_delivery_review','feedback','approve','support'],staff:[]},
+    actions:{customer:['submit_kickoff_source','confirm_delivery','portfolio_consent','submit_delivery_review','feedback','approve','support'],staff:[]},
     codeHelpers:{clean:{label:2,required:3,codes:4}}},
   // 수령 확인 뒤 짧은 후기(12-05): 고객이 보내는 세 문항 · 공개 동의 검사. 직원 초안(staffDeliveryReview)은 오류를 내지 않는다.
   {file:'client-delivery-review.mjs',scope:['str','normalizeDeliveryReviewInput']},
@@ -45,6 +45,13 @@ const MODULES=[
   // 인플루언서 광고 의뢰(조각 ② · 11-23): 손님 동작 셋. 직원 동작(값 안내 · 결제 확인 · 게시 · 결과 · 닫기)은 직원 화면이라 세지 않는다.
   {file:'pulse-people-requests.mjs',scope:['text','find','moved','applyPeopleAction'],
     actions:{customer:['people_request','people_agree','people_cancel'],staff:['people_quote','people_paid','people_posted','people_done','people_close']},staffFlags:['staff'],messageArgs:{text:2}},
+  // 납품 후 마케팅 추가 서비스(2026-12-07): 손님 동작 둘. 직원 동작(addon_update)은 직원 화면이라 세지 않는다.
+  {file:'pulse-addons.mjs',scope:['text','storeUrlOf','find','applyAddonAction'],
+    actions:{customer:['addon_request','addon_cancel'],staff:['addon_update']},staffFlags:['staff'],messageArgs:{text:2}},
+  // 읽기 전용 공유 링크(2026-12-07): 고객 발급 · 공개 열기 · 미디어 확인.
+  {file:'pulse-share.mjs',scope:['issue','verify','publicView','mediaDoc']},
+  // 고객 판매 통계 업로드(2026-12-07): 업로드 수신과 파일명 확인.
+  {file:'pulse-sales-upload.mjs',scope:['decodeFileName','receiveUpload']},
   // 문의 사진(운영 조각 8-B): 손님 문의 보내기(support의 photos)와 사진 올리기가 부르는 확인 — 모두 손님 길이다.
   {file:'pulse-message-photos.mjs',scope:'*'},
   {file:'pulse-feedback-rounds.mjs',scope:['text','seconds','requiredId','currentPreview','findDraft','applyFeedbackRoundAction'],

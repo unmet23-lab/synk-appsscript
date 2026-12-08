@@ -51,7 +51,10 @@ test('맞춤 인물 사진 칸은 서버와 같은 id이고, 받은 자료 수 �
 
 test('의뢰서: 맞춤 인물 칩 · 요청 칸 · 확인 줄 · 권리 문장은 스위치가 켜졌을 때만 갈린다(꺼지면 판 3 전 글자 그대로)',()=>{
   const flow=read('request-flow.mjs');
-  assert.match(flow,/\$\{ctx\.flags\?\.request\?chip\(t\('맞춤 인물 요청하기'\),a\.modelChoice==='custom','data-do="modelchoice" data-id="custom"'\):''\}/,'칩은 personaRequest일 때만');
+  // 12-08 3축 개편: 작은 칩 대신 브랜드 맞춤 전속 제작 카드(customAppeal)가 같은 고름(data-id="custom")을 맡는다 — 여전히 personaRequest일 때만.
+  assert.match(flow,/\$\{ctx\.flags\?\.request\?customAppeal\(a,ctx\):''\}/,'카드는 personaRequest일 때만');
+  assert.match(flow,/data-do="modelchoice" data-id="custom">\$\{esc\(t\('브랜드 맞춤 전속 제작 신청'\)\)\}/,'카드 단추가 맞춤 인물 요청을 고른다');
+  assert.match(flow,/\$\{ctx\.flags\?\.request\?`<button type="button" class="sx-cast-custom-go/,'맞춤 제작 탭의 고르는 단추도 personaRequest일 때만');
   assert.match(flow,/if\(a\.modelChoice==='custom'&&ctx\.flags\?\.request\)return personaBlock\(a,ctx\);/,'요청 칸은 맞춤 인물을 골랐고 스위치가 켜졌을 때만');
   // 판 3 Fable F3(판 4에서 고침): 비우는 것은 공개 초안 길(photos)뿐 — 프로젝트 길 의뢰서는 스위치를 끈 뒤에도 진행 중인 인물 요청을 비우지 않는다.
   assert.match(flow,/if\(ctx\.photos&&a\.modelChoice==='custom'&&!ctx\.flags\.request\)a\.modelChoice='';/,'꺼진 스위치에서 공개 초안에 저장돼 있던 맞춤 인물 고름은 비운다');
