@@ -5,6 +5,7 @@ export const MOTIF_TABS = Object.freeze([
   Object.freeze({ key: 'persona', label: '성격과 카테고리' }),
   Object.freeze({ key: 'guide', label: '나 설명서' }),
   Object.freeze({ key: 'connect', label: 'AI 연결' }),
+  Object.freeze({ key: 'catalyst', label: '제안과 초안' }),
 ]);
 
 export const MOTIF_CATEGORIES = Object.freeze([
@@ -168,7 +169,172 @@ export const MOTIF_CODE_TEXT = Object.freeze({
   TEMPORARY_UNAVAILABLE: '서버가 잠시 점검 중입니다. 잠시 후 다시 시도해 주세요.',
   RATE_LIMITED: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
   NETWORK: '서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
+  // 3단계 5단계 선제적 촉매(제안과 초안 탭) 오류
+  DRAFT_TOO_LONG: '초안은 4,000자 이하로 입력해 주세요.',
+  PROPOSAL_NOT_FOUND: '선택한 제안을 찾을 수 없습니다.',
+  HUMAN_CONFIRM_REQUIRED: '직접 확인한 뒤 실제 사용을 표시해 주세요.',
+  BRANCH_NOT_FOUND: '선택한 갈래를 찾을 수 없습니다. 다른 갈래를 골라 주세요.',
+  DRAFT_ALREADY_USED: '이미 실제 사용을 표시한 초안입니다.',
+  DRAFT_GENERATION_FAILED: '제안은 받아 두었지만 초안을 만들지 못했습니다. 잠시 후 다시 눌러 주세요.',
+  INTENT_NOT_ALLOWED: '회사 칸에서는 업무와 글쓰기, 학습 제안만 쓸 수 있습니다.',
 });
+
+// 설계서 3단계 5-1절 확정 문구표(원문 고정, 한 글자도 바꾸지 않는다)
+export const MOTIF_PHASE3_TEXT = Object.freeze({
+  tabCatalyst: '제안과 초안',
+  catalystHeading: '먼저 준비한 제안과 초안',
+  catalystNote: '자주 하시는 일과 확정된 선호를 바탕으로 바로 쓸 수 있는 3갈래 계획과 첫 초안을 미리 준비합니다.',
+  catalystRefreshBtn: '맞춤 제안 확인',
+  catalystReasonLabel: '준비한 이유',
+  catalystMetaLabel: '예상 시간과 비용',
+  catalystDoneLabel: '완료 기준',
+  catalystMapPrompt: '마음에 드는 갈래 하나를 고르면 바로 쓸 수 있는 초안 1장을 만들어 드립니다.',
+  catalystAcceptBtn: '이 갈래로 초안 만들기',
+  catalystDismissBtn: '이번에는 넘기기',
+  catalystDraftHeading: '선완성 초안',
+  catalystSaveEditBtn: '수정 내용 반영',
+  catalystCopyDraftBtn: '초안 복사',
+  catalystMarkUsedBtn: '실제로 사용했어요',
+  catalystHumanNotice: '새 결제, 한도 초과 작업, 대외 발송, 공개 게시는 내용을 직접 확인한 뒤 실행해 주세요.',
+  catalystEmpty: '반복 과업이나 작업 선호를 한두 가지 적어 두시면 바로 쓸 수 있는 제안과 초안을 준비해 드립니다.',
+  catalystWeeklyCap: '이번 주 맞춤 제안을 모두 준비해 두었습니다. 아래 제안에서 갈래를 골라 이어서 써 보세요.',
+  catalystWeeklyCapEmpty: '이번 주 맞춤 제안 2건을 모두 확인했습니다. 다음 주에 새 제안을 준비해 드립니다.',
+  catalystGuarded: '현재 보호 또는 삭제 유예 상태라 새 제안을 만들지 않습니다.',
+  catalystCopied: '초안을 클립보드에 복사했습니다.',
+  catalystUsedDone: '실제 사용 기록을 반영했습니다.',
+});
+
+export const MOTIF_CATALYST_DRAFT_MAX = 4000;
+const CATALYST_ACTIVE_STATUSES = new Set(['proposed', 'accepted', 'drafted']);
+
+// 촉매 동작 실패 문구: 보호 잠금은 이 탭의 확정 문구로 보이고, 나머지는 공통 오류 문구를 쓴다
+export function motifCatalystSay(result) {
+  if (result?.code === 'MOTIF_LOCKED' || result?.code === 'WIPE_PENDING' || result?.code === 'UNDER_14_QUARANTINED') {
+    return MOTIF_PHASE3_TEXT.catalystGuarded;
+  }
+  return motifCodeSay(result);
+}
+
+/**
+ * 「제안과 초안」 탭 순수 장면. 보호 잠금, 주간 상한 두 갈래, 빈 상태, 활성 제안, 고른 갈래, 활성 초안, 사람 직접 확인 고지를 계산한다.
+ * st: { catalystBranch: { [proposalId]: branchId }, catalystEdits: { [draftId]: text }, busy }
+ */
+export function buildCatalystScene(snapshot, st = {}) {
+  const T = MOTIF_PHASE3_TEXT;
+  const snap = snapshot && typeof snapshot === 'object' && snapshot.ok !== false ? snapshot : null;
+  const cat = snap?.catalyst && typeof snap.catalyst === 'object' ? snap.catalyst : null;
+  const guarded = !!(snap && (snap.pending_wipe || snap.access_quarantined || snap.storage_frozen_under_14 || snap.pending_under_14_confirm));
+  const rawProposals = Array.isArray(cat?.proposals) ? cat.proposals : [];
+  const rawDrafts = Array.isArray(cat?.active_drafts) ? cat.active_drafts : [];
+  const active = guarded
+    ? []
+    : rawProposals.filter(p => p && typeof p.proposal_id === 'string' && CATALYST_ACTIVE_STATUSES.has(p.status));
+  const capReached = cat?.weekly_cap_reached === true;
+  const weeklyCapWithItems = !guarded && capReached && active.length > 0;
+  const weeklyCapEmpty = !guarded && capReached && active.length === 0;
+  const empty = !guarded && !capReached && active.length === 0;
+  const bannerKey = guarded ? 'catalystGuarded'
+    : weeklyCapWithItems ? 'catalystWeeklyCap'
+      : weeklyCapEmpty ? 'catalystWeeklyCapEmpty'
+        : empty ? 'catalystEmpty'
+          : null;
+  const branchPick = st && typeof st.catalystBranch === 'object' && st.catalystBranch ? st.catalystBranch : {};
+  const edits = st && typeof st.catalystEdits === 'object' && st.catalystEdits ? st.catalystEdits : {};
+  const busy = st?.busy === true;
+
+  const proposals = active.map(p => {
+    const branches = (Array.isArray(p.branches) ? p.branches : [])
+      .filter(b => b && typeof b.branch_id === 'string')
+      .slice(0, 3);
+    const has = id => typeof id === 'string' && branches.some(b => b.branch_id === id);
+    // 같은 제안의 가장 최근 미사용 초안
+    const draftRaw = [...rawDrafts].reverse().find(d => d && d.proposal_id === p.proposal_id && !d.used && typeof d.draft_id === 'string') || null;
+    const selectedBranchId = has(branchPick[p.proposal_id]) ? branchPick[p.proposal_id]
+      : has(draftRaw?.branch_id) ? draftRaw.branch_id
+        : has(p.accepted_branch_id) ? p.accepted_branch_id
+          : (branches[0]?.branch_id || null);
+    const minutes = Number(p.estimated_time_min);
+    const costNote = motifCleanText(p.estimated_cost_note || '');
+    const metaLine = [Number.isFinite(minutes) && minutes > 0 ? `${minutes}분 안팎` : '', costNote].filter(Boolean).join(', ');
+    let draft = null;
+    if (draftRaw) {
+      const serverText = typeof draftRaw.text === 'string' ? draftRaw.text : '';
+      const text = typeof edits[draftRaw.draft_id] === 'string' ? edits[draftRaw.draft_id] : serverText;
+      const charCount = [...text].length;
+      const editsList = Array.isArray(draftRaw.edits) ? draftRaw.edits : [];
+      const last = editsList[editsList.length - 1];
+      draft = {
+        draftId: draftRaw.draft_id,
+        branchId: typeof draftRaw.branch_id === 'string' ? draftRaw.branch_id : null,
+        title: motifCleanText(draftRaw.title || p.title || ''),
+        text,
+        charCount,
+        maxChars: MOTIF_CATALYST_DRAFT_MAX,
+        tooLong: charCount > MOTIF_CATALYST_DRAFT_MAX,
+        dirty: text !== serverText,
+        editCount: editsList.length,
+        lastEditRatio: last && Number.isFinite(Number(last.edit_ratio)) ? Number(last.edit_ratio) : null,
+        countLine: `${charCount.toLocaleString('en-US')} / 4,000자`,
+        // 입력 중에는 다시 그리지 않으므로(커서 보존) 단추는 바쁨 여부로만 막고, 길이 초과는 누를 때 다시 확인한다
+        canSave: !busy,
+        canCopy: !busy,
+        canMarkUsed: !busy,
+      };
+    }
+    return {
+      proposalId: p.proposal_id,
+      templateId: p.template_id || null,
+      status: p.status,
+      title: motifCleanText(p.title || ''),
+      reasonLine: motifCleanText(p.reason_line || ''),
+      metaLine,
+      doneCriteria: motifCleanText(p.done_criteria || ''),
+      branches: branches.map(b => ({
+        branchId: b.branch_id,
+        label: motifCleanText(b.label || ''),
+        summary: motifCleanText(b.summary || ''),
+        steps: (Array.isArray(b.steps) ? b.steps : []).filter(x => typeof x === 'string').map(motifCleanText),
+        selected: b.branch_id === selectedBranchId,
+        hasDraft: !!draftRaw && draftRaw.branch_id === b.branch_id,
+      })),
+      selectedBranchId,
+      canAccept: !busy && !!selectedBranchId && !(draftRaw && draftRaw.branch_id === selectedBranchId),
+      canDismiss: !busy,
+      draft,
+    };
+  });
+
+  return {
+    heading: T.catalystHeading,
+    note: T.catalystNote,
+    refreshLabel: T.catalystRefreshBtn,
+    canRefresh: !!snap && !guarded && !capReached && !busy,
+    guarded,
+    weeklyCapReached: capReached,
+    weeklyCapWithItems,
+    weeklyCapEmpty,
+    empty,
+    bannerKey,
+    bannerText: bannerKey ? T[bannerKey] : '',
+    bannerWarn: guarded,
+    mapPrompt: T.catalystMapPrompt,
+    proposals,
+    // 사람 직접 확인 고지: 초안이 하나라도 보이면 초안 아래 1줄로 고정 표시한다
+    humanNotice: T.catalystHumanNotice,
+    showHumanNotice: proposals.some(p => p.draft),
+    labels: {
+      reason: T.catalystReasonLabel,
+      meta: T.catalystMetaLabel,
+      done: T.catalystDoneLabel,
+      accept: T.catalystAcceptBtn,
+      dismiss: T.catalystDismissBtn,
+      draftHeading: T.catalystDraftHeading,
+      saveEdit: T.catalystSaveEditBtn,
+      copyDraft: T.catalystCopyDraftBtn,
+      markUsed: T.catalystMarkUsedBtn,
+    },
+  };
+}
 
 // 설계서 6절 네온 확정 문구표(원문 고정, 한 글자도 바꾸지 않는다)
 export const MOTIF_PHASE2_TEXT = Object.freeze({
@@ -495,5 +661,7 @@ export function buildMotifScene(uiState = {}) {
     encryptionView: buildMotifEncryptionView(snap),
     runtimeLabel: motifRuntimeLabel(snap?.runtime_status),
     remoteMcpView: buildMotifRemoteMcpView(snap, { dest: uiState.remoteDest, issued: uiState.remoteIssued }),
+    // 3단계: 제안과 초안 탭(설계서 5-1절 확정 문구표)
+    catalystView: tab === 'catalyst' ? buildCatalystScene(snap, uiState) : null,
   };
 }

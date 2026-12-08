@@ -1580,6 +1580,8 @@ function createDesktopSolioMotif({
         hosts,
         allowed_intents: [...core.allowedIntentsForCompartment(compartmentId)],
         packet_summary: {},
+        // 3단계: 보호 상태에서는 원장을 읽지 않으므로 촉매도 빈 상태로만 돌려준다
+        catalyst: core.createEmptyCatalystState(),
       };
     }
 
@@ -1658,6 +1660,8 @@ function createDesktopSolioMotif({
       packet_summary: Object.fromEntries(
         Object.entries(compiled.packets).map(([k, p]) => [k, { total_tokens: p.total_tokens, count: p.items.length }]),
       ),
+      // 3단계 Pillar 1: 제안 · 초안 · 4단계 퍼널 · L4 강점(빈 원장도 createEmptyCatalystState 모양 그대로)
+      catalyst: state.catalyst && typeof state.catalyst === 'object' ? state.catalyst : core.createEmptyCatalystState(),
     };
   }
 
@@ -2394,16 +2398,21 @@ function createDesktopSolioMotif({
       if (!eventId) return { ok: false, code: 'VALUE' };
       // GB7 · GA1 · A3: 이번 호출이 대기열에 새로 넣은 경우에만, 원장 교체가 성공하기 전에 실패하면 같은 칸 잠금 안에서 되돌린다.
       // 원장 교체 뒤 meta · state · packets 쓰기가 실패하면 event_deleted가 이미 확정됐으므로 대기열을 되돌리지 않는다
-      let queuedByThisCall = false;
+      let queuedByThisCall = [];
+      // GA4 · CA6: 원본 기억에서 파생된 촉매 사건(제안 · 수락 · 초안 · 수정 · 사용 · 기각) 전이 폐포를 함께 물리 파기한다
+      let deletedIds = [eventId];
       const rollbackQueuedLocked = async () => {
-        if (!queuedByThisCall) return;
-        queuedByThisCall = false;
+        if (!queuedByThisCall.length) return;
+        const undo = new Set(queuedByThisCall);
+        queuedByThisCall = [];
         await updateSyncLocked(who.subjectHash, 'personal', doc => {
-          if (Array.isArray(doc.pending_cascade_ids)) doc.pending_cascade_ids = doc.pending_cascade_ids.filter(id => id !== eventId);
+          if (Array.isArray(doc.pending_cascade_ids)) doc.pending_cascade_ids = doc.pending_cascade_ids.filter(id => !undo.has(id));
           return doc;
         });
       };
       const res = await appendEventsLocked(core, who, compartmentId, async ({ events, curState }) => {
+        const cascadeIds = core.collectCascadeCatalystEventIds(events, [eventId]).filter(id => id !== eventId);
+        deletedIds = [eventId, ...cascadeIds];
         if (compartmentId === 'personal') {
           // GB6: 서버 회사 칸 연쇄 삭제 ID를 개인 원장 저장보다 먼저 sync.json에 남긴다(중간에 꺼져도 서버 삭제 ID 유실 0건).
           // GA4 · GB3: 개인 칸 또는 회사 칸 어느 쪽이든 동기화한 적이 있으면 예약한다.
@@ -2412,31 +2421,35 @@ function createDesktopSolioMotif({
           const pdoc = await readSync(who.subjectHash, 'personal');
           if (syncEverUsed(pdoc) || syncEverUsed(companyDoc)) {
             const queue = Array.isArray(pdoc.pending_cascade_ids) ? pdoc.pending_cascade_ids : [];
-            if (!queue.includes(eventId)) {
-              if (queue.length >= CASCADE_QUEUE_MAX) return { error: { ok: false, code: 'SYNC_REQUIRED' } };
+            const fresh = deletedIds.filter(id => !queue.includes(id));
+            if (fresh.length) {
+              if (queue.length + fresh.length > CASCADE_QUEUE_MAX) return { error: { ok: false, code: 'SYNC_REQUIRED' } };
               await updateSyncLocked(who.subjectHash, 'personal', doc => {
-                doc.pending_cascade_ids = [...new Set([...(doc.pending_cascade_ids || []), eventId])];
+                doc.pending_cascade_ids = [...new Set([...(doc.pending_cascade_ids || []), ...fresh])];
                 return doc;
               });
-              queuedByThisCall = true;
+              queuedByThisCall = fresh;
             }
           }
         }
-        const stripped = core.stripDeletedPayloads(events, [eventId]);
-        stripped.push(core.createEvent({
-          id: `ev-${randomUUID().slice(0, 12)}`,
-          ts: now(),
-          kind: 'event_deleted',
-          subject_id: who.id,
-          compartment_id: compartmentId,
-          wipe_epoch: curState.wipe_epoch,
-          payload: { target_event_id: eventId },
-        }));
+        const stripped = core.stripDeletedPayloads(events, deletedIds);
+        // 파생 촉매 사건마다 event_deleted 톰스톤을 남겨 동기화 · 압축 뒤에도 초안이 부활하지 않게 한다
+        for (const targetId of deletedIds) {
+          stripped.push(core.createEvent({
+            id: `ev-${randomUUID().slice(0, 12)}`,
+            ts: now(),
+            kind: 'event_deleted',
+            subject_id: who.id,
+            compartment_id: compartmentId,
+            wipe_epoch: curState.wipe_epoch,
+            payload: { target_event_id: targetId },
+          }));
+        }
         return { nextEvents: stripped };
       }, { onBeforeLedgerFail: rollbackQueuedLocked });
       if (!res.ok) return res;
       if (compartmentId === 'personal') {
-        await syncCompanyFromPersonalLocked(core, who, { deletedPersonalEventIds: [eventId] });
+        await syncCompanyFromPersonalLocked(core, who, { deletedPersonalEventIds: deletedIds });
         release();
         // GB8: 동기화가 켜져 있으면 곧바로 최선 노력으로 개인 칸을 올려 서버 회사 칸 사본 · 원격 브리프에서도 즉시 지운다.
         // 오프라인 · 네트워크 실패여도 로컬 삭제와 pending_cascade_ids는 그대로 남아 다음 동기화가 보낸다
@@ -2874,6 +2887,282 @@ function createDesktopSolioMotif({
       }));
       if (!res.ok) return res;
       return buildSnapshotFor(core, who, compartmentId);
+    }, { compartmentId: input?.compartmentId, mutate: true });
+  }
+
+  // ── 3단계 Pillar 1: 5단계 선제적 촉매(설계서 2절 · 5-1절) ──────────────────────
+  // 모든 촉매 쓰기는 appendEventsLocked(칸 잠금 + 계정 일치 + 보호 가드) 안에서만 원장을 바꾼다.
+  const CATALYST_ID_RE = /^[A-Za-z0-9._:-]{1,80}$/;
+  const CATALYST_BRANCH_RE = /^[A-Za-z0-9._:-]{1,40}$/;
+  const CATALYST_EDIT_KEEP = 10; // 한 초안당 본문을 그대로 남기는 최근 수정 사건 수
+  const CATALYST_GUARD_CODES = new Set(['WIPE_PENDING', 'UNDER_14_QUARANTINED']);
+  const catalystActive = p => !!p && (p.status === 'proposed' || p.status === 'accepted' || p.status === 'drafted');
+  const catalystGuardedMeta = m => !!(m && (m.pending_wipe || m.wipe_in_progress || m.access_quarantined || m.storage_frozen_under_14 || m.pending_under_14_confirm));
+
+  // 보호 상태 거절은 촉매 화면에서 한 코드(MOTIF_LOCKED)로 보여 준다
+  function catalystLockedCode(res) {
+    return res && res.ok === false && CATALYST_GUARD_CODES.has(res.code) ? { ok: false, code: 'MOTIF_LOCKED' } : res;
+  }
+
+  // 클라우드 동기화가 켜져 있으면 촉매 사건(memory_version을 올리지 않는다)도 '올릴 것 있음'으로 표시한다
+  async function markCatalystSyncDirty(who, compartmentId) {
+    const sdoc = await readSync(who.subjectHash, compartmentId).catch(() => null);
+    if (sdoc?.enabled !== true) return;
+    await updateSync(who.subjectHash, compartmentId, d => {
+      if (d.enabled === true) {
+        d.last_synced_memory_version = null;
+        if (d.status === 'synced' || d.status === 'off') d.status = 'dirty';
+      }
+      return d;
+    }).catch(() => {});
+  }
+
+  function catalystEvent(core, who, compartmentId, curState, kind, payload) {
+    return core.createEvent({
+      id: `ev-${randomUUID().slice(0, 12)}`,
+      ts: now(),
+      kind,
+      subject_id: who.id,
+      compartment_id: compartmentId,
+      sensitivity_tag: compartmentId === 'company' ? 'work_strength' : 'daily_taste',
+      wipe_epoch: curState.wipe_epoch,
+      payload,
+    });
+  }
+
+  async function finishCatalyst(core, who, compartmentId, res, extra = null) {
+    if (!res.ok) return catalystLockedCode(res);
+    await markCatalystSyncDirty(who, compartmentId);
+    const snap = await buildSnapshotFor(core, who, compartmentId);
+    return extra && snap?.ok !== false ? { ...snap, catalyst_result: extra } : snap;
+  }
+
+  async function isCatalystE2eLocked(who, compartmentId) {
+    const sdoc = await readSync(who.subjectHash, compartmentId).catch(() => null);
+    return sdoc?.status === 'e2e_passphrase_required';
+  }
+
+  async function generateCatalyst(input = {}) {
+    return runAuthorized(async ({ core, who, compartmentId }) => {
+      const maxCount = input?.maxCount === 1 || input?.maxCount === 2 ? input.maxCount : core.CATALYST_WEEKLY_CAP;
+      // E2E 잠금(복구 암호 입력 대기) 칸은 촉매 변경을 모두 막는다(fail-closed)
+      if (await isCatalystE2eLocked(who, compartmentId)) return { ok: false, code: 'E2E_MODE_LOCKED' };
+      let outcome = null;
+      const res = await appendEventsLocked(core, who, compartmentId, ({ curState, meta }) => {
+        if (catalystGuardedMeta(meta) || core.isCatalystGuarded(curState)) return { error: { ok: false, code: 'MOTIF_LOCKED' } };
+        const gen = core.generateCatalystProposals({
+          state: curState,
+          now: now(),
+          maxCount,
+          idGen: () => `cat-${randomUUID().slice(0, 18)}`,
+        });
+        if (gen.blocked_reason === 'guarded') return { error: { ok: false, code: 'MOTIF_LOCKED' } };
+        outcome = {
+          generated: gen.proposals.length,
+          blocked_reason: gen.blocked_reason || null,
+          weekly_cap_reached: gen.weekly_cap_reached === true,
+          remaining_slots: gen.remaining_slots,
+        };
+        if (!gen.proposals.length) return { error: { ok: true, noop: true } };
+        return {
+          append: gen.proposals.map(p => catalystEvent(core, who, compartmentId, curState, 'catalyst_proposed', {
+            proposal_id: p.proposal_id,
+            template_id: p.template_id,
+            intent_enum: p.intent_enum,
+            title: p.title,
+            reason_line: p.reason_line,
+            source_event_ids: [...p.source_event_ids],
+            branches: p.branches,
+            estimated_time_min: p.estimated_time_min,
+            estimated_cost_note: p.estimated_cost_note,
+            done_criteria: p.done_criteria,
+          })),
+        };
+      });
+      // 새 제안 0건(상한 · 근거 없음)은 원장을 바꾸지 않고 현재 화면과 사유만 돌려준다
+      if (res?.ok === true && res.noop === true) {
+        const snap = await buildSnapshotFor(core, who, compartmentId);
+        return snap?.ok === false ? snap : { ...snap, catalyst_result: outcome };
+      }
+      return finishCatalyst(core, who, compartmentId, res, outcome);
+    }, { compartmentId: input?.compartmentId, mutate: true });
+  }
+
+  async function acceptCatalyst(input = {}) {
+    return runAuthorized(async ({ core, who, compartmentId }) => {
+      const proposalId = typeof input?.proposalId === 'string' ? input.proposalId : '';
+      const branchId = typeof input?.branchId === 'string' ? input.branchId : '';
+      if (!CATALYST_ID_RE.test(proposalId) || !CATALYST_BRANCH_RE.test(branchId)) return { ok: false, code: 'VALUE' };
+      if (await isCatalystE2eLocked(who, compartmentId)) return { ok: false, code: 'E2E_MODE_LOCKED' };
+      let outcome = null;
+      const res = await appendEventsLocked(core, who, compartmentId, ({ curState, meta }) => {
+        if (catalystGuardedMeta(meta) || core.isCatalystGuarded(curState)) return { error: { ok: false, code: 'MOTIF_LOCKED' } };
+        const proposal = curState.catalyst.proposals.find(p => p.proposal_id === proposalId);
+        if (!catalystActive(proposal)) return { error: { ok: false, code: 'PROPOSAL_NOT_FOUND' } };
+        if (!Array.isArray(proposal.branches) || !proposal.branches.some(b => b?.branch_id === branchId)) {
+          return { error: { ok: false, code: 'BRANCH_NOT_FOUND' } };
+        }
+        // 같은 갈래 초안이 이미 있으면 다시 만들지 않는다(두 번 눌러도 퍼널이 부풀지 않게)
+        const existing = curState.catalyst.active_drafts.find(d => d.proposal_id === proposalId && d.branch_id === branchId);
+        if (existing) {
+          outcome = { accepted: true, draft_generated: true, draft_id: existing.draft_id, reused: true };
+          return { error: { ok: true, noop: true } };
+        }
+        const accepted = catalystEvent(core, who, compartmentId, curState, 'catalyst_accepted', {
+          proposal_id: proposal.proposal_id,
+          template_id: proposal.template_id,
+          branch_id: branchId,
+        });
+        const draft = core.buildPrebuiltDraft({
+          proposal,
+          branchId,
+          state: curState,
+          now: now(),
+          idGen: () => `draft-${randomUUID().slice(0, 18)}`,
+        });
+        // 수락은 기록하되 초안 생성이 실패하면 draft_generated를 남기지 않는다(퍼널에서 수락과 초안 생성을 따로 센다)
+        if (!draft || draft.ok !== true) {
+          outcome = { accepted: true, draft_generated: false, code: draft?.code || 'DRAFT_GENERATION_FAILED' };
+          return { append: [accepted] };
+        }
+        outcome = { accepted: true, draft_generated: true, draft_id: draft.draft_id };
+        return {
+          append: [accepted, catalystEvent(core, who, compartmentId, curState, 'catalyst_draft_generated', {
+            proposal_id: proposal.proposal_id,
+            branch_id: branchId,
+            draft_id: draft.draft_id,
+            draft_title: draft.title,
+            draft_text: draft.body_text,
+          })],
+        };
+      });
+      if (res?.ok === true && res.noop === true) {
+        const snap = await buildSnapshotFor(core, who, compartmentId);
+        return snap?.ok === false ? snap : { ...snap, catalyst_result: outcome };
+      }
+      const out = await finishCatalyst(core, who, compartmentId, res, outcome);
+      if (out?.ok !== false && outcome && outcome.draft_generated === false) {
+        return { ...out, ok: false, code: 'DRAFT_GENERATION_FAILED' };
+      }
+      return out;
+    }, { compartmentId: input?.compartmentId, mutate: true });
+  }
+
+  async function editCatalystDraft(input = {}) {
+    return runAuthorized(async ({ core, who, compartmentId }) => {
+      const proposalId = typeof input?.proposalId === 'string' ? input.proposalId : '';
+      const draftId = typeof input?.draftId === 'string' ? input.draftId : '';
+      if (!CATALYST_ID_RE.test(proposalId) || !CATALYST_ID_RE.test(draftId) || typeof input?.editedText !== 'string') return { ok: false, code: 'VALUE' };
+      if ([...input.editedText].length > core.CATALYST_DRAFT_MAX_CHARS) return { ok: false, code: 'DRAFT_TOO_LONG' };
+      if (await isCatalystE2eLocked(who, compartmentId)) return { ok: false, code: 'E2E_MODE_LOCKED' };
+      let outcome = null;
+      const res = await appendEventsLocked(core, who, compartmentId, ({ events, curState, meta }) => {
+        if (catalystGuardedMeta(meta) || core.isCatalystGuarded(curState)) return { error: { ok: false, code: 'MOTIF_LOCKED' } };
+        const proposal = curState.catalyst.proposals.find(p => p.proposal_id === proposalId);
+        const draft = curState.catalyst.active_drafts.find(d => d.draft_id === draftId && d.proposal_id === proposalId);
+        if (!draft || !proposal || proposal.status === 'dismissed') return { error: { ok: false, code: 'PROPOSAL_NOT_FOUND' } };
+        if (draft.used) return { error: { ok: false, code: 'DRAFT_ALREADY_USED' } };
+        const valid = core.validateCatalystDraftEdit({
+          editedText: input.editedText,
+          trialTier: meta.trial_tier || curState.trial_tier || 'T1',
+          ageStatus: curState.age_status,
+        });
+        if (!valid.ok) return { error: { ok: false, code: valid.code } };
+        if (valid.text === draft.text) {
+          outcome = { edited: false, unchanged: true };
+          return { error: { ok: true, noop: true } };
+        }
+        const metrics = core.computeDraftEditMetrics(draft.original_text, valid.text);
+        outcome = { edited: true, edit_distance: metrics.edit_distance, edit_ratio: metrics.edit_ratio };
+        const edited = catalystEvent(core, who, compartmentId, curState, 'catalyst_draft_edited', {
+          proposal_id: proposalId,
+          draft_id: draftId,
+          edited_text: valid.text,
+          edit_distance: metrics.edit_distance,
+          edit_ratio: metrics.edit_ratio,
+        });
+        // 같은 초안의 수정 사건이 10건을 넘으면 오래된 중간 본문은 메타와 비율만 남기고 압축한다
+        const prior = events.filter(ev => ev && ev.kind === 'catalyst_draft_edited' && ev.purged !== true
+          && ev.payload && ev.payload.draft_id === draftId && typeof ev.payload.edited_text === 'string');
+        const overflow = prior.length + 1 - CATALYST_EDIT_KEEP;
+        if (overflow <= 0) return { append: [edited] };
+        const compressIds = new Set(prior.slice(0, overflow).map(ev => ev.id));
+        const nextEvents = events.map(ev => {
+          if (!ev || !compressIds.has(ev.id)) return ev;
+          const p = ev.payload;
+          return {
+            ...ev,
+            payload: {
+              proposal_id: p.proposal_id,
+              draft_id: p.draft_id,
+              edit_distance: p.edit_distance,
+              edit_ratio: p.edit_ratio,
+              compressed: true,
+            },
+          };
+        });
+        nextEvents.push(edited);
+        return { nextEvents };
+      });
+      if (res?.ok === true && res.noop === true) {
+        const snap = await buildSnapshotFor(core, who, compartmentId);
+        return snap?.ok === false ? snap : { ...snap, catalyst_result: outcome };
+      }
+      return finishCatalyst(core, who, compartmentId, res, outcome);
+    }, { compartmentId: input?.compartmentId, mutate: true });
+  }
+
+  async function markCatalystUsed(input = {}) {
+    return runAuthorized(async ({ core, who, compartmentId }) => {
+      const proposalId = typeof input?.proposalId === 'string' ? input.proposalId : '';
+      const draftId = typeof input?.draftId === 'string' ? input.draftId : '';
+      if (!CATALYST_ID_RE.test(proposalId) || !CATALYST_ID_RE.test(draftId)) return { ok: false, code: 'VALUE' };
+      // 사람이 직접 확인했다는 명시 표시 없이는 실제 사용을 기록하지 않는다
+      if (input?.humanConfirmed !== true) return { ok: false, code: 'HUMAN_CONFIRM_REQUIRED' };
+      if (await isCatalystE2eLocked(who, compartmentId)) return { ok: false, code: 'E2E_MODE_LOCKED' };
+      const res = await appendEventsLocked(core, who, compartmentId, ({ curState, meta }) => {
+        if (catalystGuardedMeta(meta) || core.isCatalystGuarded(curState)) return { error: { ok: false, code: 'MOTIF_LOCKED' } };
+        const proposal = curState.catalyst.proposals.find(p => p.proposal_id === proposalId);
+        const draft = curState.catalyst.active_drafts.find(d => d.draft_id === draftId && d.proposal_id === proposalId);
+        if (!draft || !proposal || proposal.status === 'dismissed') return { error: { ok: false, code: 'PROPOSAL_NOT_FOUND' } };
+        if (draft.used || proposal.status === 'used') return { error: { ok: false, code: 'DRAFT_ALREADY_USED' } };
+        return {
+          append: [catalystEvent(core, who, compartmentId, curState, 'catalyst_used', {
+            proposal_id: proposalId,
+            draft_id: draftId,
+            human_confirmed: true,
+          })],
+        };
+      });
+      return finishCatalyst(core, who, compartmentId, res, { used: true });
+    }, { compartmentId: input?.compartmentId, mutate: true });
+  }
+
+  async function dismissCatalyst(input = {}) {
+    return runAuthorized(async ({ core, who, compartmentId }) => {
+      const proposalId = typeof input?.proposalId === 'string' ? input.proposalId : '';
+      if (!CATALYST_ID_RE.test(proposalId)) return { ok: false, code: 'VALUE' };
+      if (input?.reason !== undefined && (typeof input.reason !== 'string' || input.reason.length > 160)) return { ok: false, code: 'VALUE' };
+      const reason = typeof input?.reason === 'string' ? input.reason.trim() : '';
+      if ([...reason].length > 160) return { ok: false, code: 'VALUE' };
+      if (await isCatalystE2eLocked(who, compartmentId)) return { ok: false, code: 'E2E_MODE_LOCKED' };
+      const res = await appendEventsLocked(core, who, compartmentId, ({ curState, meta }) => {
+        if (catalystGuardedMeta(meta) || core.isCatalystGuarded(curState)) return { error: { ok: false, code: 'MOTIF_LOCKED' } };
+        const trialTier = meta.trial_tier || curState.trial_tier || 'T1';
+        if (reason && trialTier !== 'T2' && core.HEALTH_SENSITIVE_RAW_RE.test(reason)) {
+          return { error: { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' } };
+        }
+        const proposal = curState.catalyst.proposals.find(p => p.proposal_id === proposalId);
+        if (!catalystActive(proposal)) return { error: { ok: false, code: 'PROPOSAL_NOT_FOUND' } };
+        return {
+          append: [catalystEvent(core, who, compartmentId, curState, 'catalyst_dismissed', {
+            proposal_id: proposalId,
+            template_id: proposal.template_id,
+            reason,
+          })],
+        };
+      });
+      return finishCatalyst(core, who, compartmentId, res, { dismissed: true });
     }, { compartmentId: input?.compartmentId, mutate: true });
   }
 
@@ -4182,6 +4471,11 @@ function createDesktopSolioMotif({
     unbindMcp,
     rotateToken: bindMcp,
     recordCopiedCard,
+    generateCatalyst,
+    acceptCatalyst,
+    editCatalystDraft,
+    markCatalystUsed,
+    dismissCatalyst,
     setCloudSync,
     syncNow,
     rotateEncryptionKey,

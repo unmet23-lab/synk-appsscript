@@ -1,0 +1,452 @@
+'use strict';
+// 솔리오 「내 모티프」 3단계 구획 B: 5단계 선제적 촉매 데스크톱 연동 시험.
+// 설계 정본: docs/오리진/SYNK_모티프_3단계_확장설계.md 2절 · 1절 5항(GA4 · CA6) · 5-1절.
+// 모든 파일은 임시 디렉터리에서만 만들고 지운다(실제 PC 홈 디렉터리 미접촉).
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const { createDesktopSolioMotif, subjectHashOf } = require('../src/solio-motif-desktop.cjs');
+
+const CATALYST_KINDS = ['catalyst_proposed', 'catalyst_accepted', 'catalyst_draft_generated', 'catalyst_draft_edited', 'catalyst_used', 'catalyst_dismissed'];
+const DAY = 24 * 60 * 60 * 1000;
+
+async function makeHost({ userId = 'user-cat', ageStatus = 'adult' } = {}) {
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'synk-motif-catalyst-'));
+  const userData = path.join(root, 'userData');
+  const homeDir = path.join(root, 'home');
+  const appDataDir = path.join(root, 'appData');
+  for (const d of [userData, homeDir, appDataDir]) await fsp.mkdir(d, { recursive: true });
+  const clock = { ms: Date.parse('2026-12-08T09:00:00.000Z') };
+  const auth = { signedIn: true, sessionGeneration: 1, account: { synk_user_id: userId, is_adult_verified: ageStatus === 'adult' } };
+  const motif = createDesktopSolioMotif({
+    userData,
+    homeDir,
+    appDataDir,
+    platform: process.platform,
+    getAuthState: () => auth,
+    now: () => new Date(clock.ms).toISOString(),
+  });
+  const dirOf = comp => path.join(userData, 'motif', subjectHashOf(userId), comp);
+  const readLedger = async (comp = 'personal') => (await fsp.readFile(path.join(dirOf(comp), 'ledger.jsonl'), 'utf8'))
+    .split('\n').filter(Boolean).map(line => JSON.parse(line));
+  const readMeta = async (comp = 'personal') => JSON.parse(await fsp.readFile(path.join(dirOf(comp), 'meta.json'), 'utf8'));
+  return {
+    motif,
+    clock,
+    auth,
+    readLedger,
+    readMeta,
+    async cleanup() {
+      motif.dispose();
+      await fsp.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    },
+  };
+}
+
+const activeProposals = snap => snap.catalyst.proposals.filter(p => ['proposed', 'accepted', 'drafted'].includes(p.status));
+
+test('촉매 전체 흐름: 선언 → 제안(3갈래) → 수락 + 초안 생성 → 수정(edit_ratio, L4) → 실제 사용 → 넘기기', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    let snap = await motif.snapshot();
+    assert.equal(snap.ok, true);
+    // 빈 원장도 촉매 상태를 안전하게 돌려준다
+    assert.deepEqual(snap.catalyst.proposals, []);
+    assert.deepEqual(snap.catalyst.active_drafts, []);
+    assert.equal(snap.catalyst.weekly_cap_reached, false);
+    assert.equal(snap.catalyst.funnel.proposed, 0);
+
+    snap = await motif.declareCore({ slotKey: 'recurring_tasks', value: '고객 견적 답장과 회의 결론 요약 공유' });
+    assert.equal(snap.ok, true);
+    const declId = snap.universal_core.recurring_tasks.event_id;
+    assert.ok(declId);
+
+    snap = await motif.generateCatalyst({});
+    assert.equal(snap.ok, true, JSON.stringify(snap));
+    assert.equal(snap.catalyst_result.generated, 2);
+    assert.equal(snap.catalyst.proposals.length, 2);
+    assert.equal(snap.catalyst.funnel.proposed, 2);
+    assert.equal(snap.catalyst.weekly_cap_reached, true);
+    for (const p of snap.catalyst.proposals) {
+      assert.equal(p.branches.length, 3, '3갈래 마인드맵');
+      assert.ok(p.source_event_ids.includes(declId), '근거 사건 연결');
+      assert.ok(p.title && p.reason_line && p.done_criteria);
+      assert.ok(Number.isFinite(p.estimated_time_min));
+    }
+    const ledger1 = await h.readLedger();
+    assert.equal(ledger1.filter(e => e.kind === 'catalyst_proposed').length, 2);
+
+    const [first, second] = snap.catalyst.proposals;
+    const branchId = first.branches[1].branch_id;
+    snap = await motif.acceptCatalyst({ proposalId: first.proposal_id, branchId });
+    assert.equal(snap.ok, true, JSON.stringify(snap));
+    assert.equal(snap.catalyst_result.draft_generated, true);
+    const ledger2 = await h.readLedger();
+    const accepted = ledger2.filter(e => e.kind === 'catalyst_accepted');
+    const generated = ledger2.filter(e => e.kind === 'catalyst_draft_generated');
+    assert.equal(accepted.length, 1);
+    assert.equal(generated.length, 1);
+    assert.equal(accepted[0].payload.branch_id, branchId);
+    assert.equal(generated[0].payload.proposal_id, first.proposal_id);
+    assert.equal(snap.catalyst.funnel.accepted, 1);
+    assert.equal(snap.catalyst.funnel.draft_generated, 1);
+    const draft = snap.catalyst.active_drafts[0];
+    assert.equal(draft.branch_id, branchId);
+    assert.ok(draft.text.includes('[직접 입력:'), '자리표시자만 쓴다');
+
+    // 같은 갈래를 다시 눌러도 퍼널이 부풀지 않는다
+    snap = await motif.acceptCatalyst({ proposalId: first.proposal_id, branchId });
+    assert.equal(snap.ok, true);
+    assert.equal(snap.catalyst.funnel.accepted, 1);
+    assert.equal(snap.catalyst.active_drafts.length, 1);
+
+    // 작은 수정(비율 0.35 이하)은 L4 강점 행동 증거로 쌓인다
+    const edited = `${draft.text}\n감사합니다.`;
+    snap = await motif.editCatalystDraft({ proposalId: first.proposal_id, draftId: draft.draft_id, editedText: edited });
+    assert.equal(snap.ok, true, JSON.stringify(snap));
+    assert.equal(snap.catalyst_result.edited, true);
+    assert.ok(snap.catalyst_result.edit_ratio > 0 && snap.catalyst_result.edit_ratio <= 0.35);
+    assert.equal(snap.catalyst.funnel.edited, 1);
+    assert.ok(snap.catalyst.funnel.avg_edit_ratio > 0);
+    assert.equal(snap.catalyst.active_drafts[0].text, edited);
+    const l4 = snap.catalyst.l4_strengths.find(s => s.template_id === first.template_id);
+    assert.ok(l4, 'L4 강점 누적');
+    assert.equal(l4.low_edit_count, 1);
+    const editEv = (await h.readLedger()).find(e => e.kind === 'catalyst_draft_edited');
+    assert.equal(editEv.payload.edited_text, edited);
+    assert.equal(typeof editEv.payload.edit_distance, 'number');
+    assert.equal(typeof editEv.payload.edit_ratio, 'number');
+
+    // 사람 직접 확인 없이는 실제 사용을 기록하지 않는다
+    const noConfirm = await motif.markCatalystUsed({ proposalId: first.proposal_id, draftId: draft.draft_id });
+    assert.deepEqual(noConfirm, { ok: false, code: 'HUMAN_CONFIRM_REQUIRED' });
+    const noConfirm2 = await motif.markCatalystUsed({ proposalId: first.proposal_id, draftId: draft.draft_id, humanConfirmed: 'true' });
+    assert.equal(noConfirm2.code, 'HUMAN_CONFIRM_REQUIRED');
+    snap = await motif.markCatalystUsed({ proposalId: first.proposal_id, draftId: draft.draft_id, humanConfirmed: true });
+    assert.equal(snap.ok, true, JSON.stringify(snap));
+    assert.equal(snap.catalyst.funnel.used, 1);
+    assert.equal(snap.catalyst.proposals.find(p => p.proposal_id === first.proposal_id).status, 'used');
+    const l4b = snap.catalyst.l4_strengths.find(s => s.template_id === first.template_id);
+    assert.equal(l4b.used_count, 1);
+    assert.ok(l4b.score >= 3);
+    const usedEv = (await h.readLedger()).find(e => e.kind === 'catalyst_used');
+    assert.equal(usedEv.payload.human_confirmed, true);
+    // 사용 뒤 같은 초안 재사용 · 수정은 막는다
+    assert.equal((await motif.markCatalystUsed({ proposalId: first.proposal_id, draftId: draft.draft_id, humanConfirmed: true })).ok, false);
+    assert.equal((await motif.editCatalystDraft({ proposalId: first.proposal_id, draftId: draft.draft_id, editedText: 'x' })).ok, false);
+
+    // 넘기기: 사유 160자 이하
+    assert.equal((await motif.dismissCatalyst({ proposalId: second.proposal_id, reason: '가'.repeat(161) })).code, 'VALUE');
+    snap = await motif.dismissCatalyst({ proposalId: second.proposal_id, reason: '이번 주는 바빠요' });
+    assert.equal(snap.ok, true, JSON.stringify(snap));
+    assert.equal(snap.catalyst.funnel.dismissed, 1);
+    assert.equal(snap.catalyst.proposals.find(p => p.proposal_id === second.proposal_id).status, 'dismissed');
+    const dismissEv = (await h.readLedger()).find(e => e.kind === 'catalyst_dismissed');
+    assert.equal(dismissEv.payload.template_id, second.template_id);
+    assert.equal(dismissEv.payload.reason, '이번 주는 바빠요');
+    // 넘긴 제안은 다시 수락할 수 없다
+    assert.equal((await motif.acceptCatalyst({ proposalId: second.proposal_id, branchId: second.branches[0].branch_id })).code, 'PROPOSAL_NOT_FOUND');
+    assert.equal((await motif.acceptCatalyst({ proposalId: 'cat-missing', branchId: 'x' })).code, 'PROPOSAL_NOT_FOUND');
+    assert.equal(activeProposals(snap).length, 0);
+    assert.equal(snap.catalyst.weekly_cap_reached, true, '모두 넘기거나 쓴 뒤에도 주간 상한 유지');
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('초안 수정 검증: T1 건강 원사실 거부, 4,000자 초과 거부, 갈래 오류, 수정 10건 초과 시 오래된 본문 압축', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    await motif.declareCore({ slotKey: 'recurring_tasks', value: '고객 견적 답장 작성' });
+    let snap = await motif.generateCatalyst({ maxCount: 1 });
+    assert.equal(snap.catalyst_result.generated, 1);
+    const p = snap.catalyst.proposals[0];
+    assert.equal((await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId: 'no_such_branch' })).code, 'BRANCH_NOT_FOUND');
+    snap = await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId: p.branches[0].branch_id });
+    const d = snap.catalyst.active_drafts[0];
+
+    const health = await motif.editCatalystDraft({ proposalId: p.proposal_id, draftId: d.draft_id, editedText: `${d.text}\n저는 당뇨 진단을 받았습니다.` });
+    assert.deepEqual(health, { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' });
+    const tooLong = await motif.editCatalystDraft({ proposalId: p.proposal_id, draftId: d.draft_id, editedText: '가'.repeat(4001) });
+    assert.deepEqual(tooLong, { ok: false, code: 'DRAFT_TOO_LONG' });
+    const exact = await motif.editCatalystDraft({ proposalId: p.proposal_id, draftId: d.draft_id, editedText: '가'.repeat(4000) });
+    assert.equal(exact.ok, true, '4,000자는 허용');
+    let ledger = await h.readLedger();
+    assert.ok(!JSON.stringify(ledger).includes('당뇨'), '거부한 원사실은 원장 디스크에 0바이트');
+    assert.equal((await motif.dismissCatalyst({ proposalId: p.proposal_id, reason: '고혈압 때문에 쉬어요' })).code, 'SENSITIVE_RAW_BLOCKED_T1');
+
+    // 수정 11건 더(총 12건) → 오래된 2건은 본문 없이 메타와 비율만 남는다
+    for (let i = 1; i <= 11; i++) {
+      const r = await motif.editCatalystDraft({ proposalId: p.proposal_id, draftId: d.draft_id, editedText: `${d.text}\n추가 메모 ${i}` });
+      assert.equal(r.ok, true, JSON.stringify(r));
+    }
+    ledger = await h.readLedger();
+    const edits = ledger.filter(e => e.kind === 'catalyst_draft_edited');
+    assert.equal(edits.length, 12);
+    const compressed = edits.filter(e => e.payload.compressed === true);
+    assert.equal(compressed.length, 2);
+    for (const e of compressed) {
+      assert.equal('edited_text' in e.payload, false);
+      assert.equal(typeof e.payload.edit_ratio, 'number');
+      assert.equal(e.payload.draft_id, d.draft_id);
+    }
+    assert.equal(edits.filter(e => typeof e.payload.edited_text === 'string').length, 10);
+    snap = await motif.snapshot();
+    assert.equal(snap.catalyst.active_drafts[0].text, `${d.text}\n추가 메모 11`, '최신 본문은 그대로');
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('주 2회 상한: 2건을 모두 넘겨도 3건째는 생성되지 않고, 7일이 지나면 다시 준비한다', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    await motif.declareCore({ slotKey: 'recurring_tasks', value: '고객 견적 답장, 회의 결론 요약 공유, 공지 안내문 작성' });
+    let snap = await motif.generateCatalyst({ maxCount: 2 });
+    assert.equal(snap.catalyst_result.generated, 2);
+    for (const p of snap.catalyst.proposals) {
+      snap = await motif.dismissCatalyst({ proposalId: p.proposal_id });
+      assert.equal(snap.ok, true);
+    }
+    h.clock.ms += 60_000;
+    snap = await motif.generateCatalyst({ maxCount: 2 });
+    assert.equal(snap.ok, true);
+    assert.equal(snap.catalyst_result.generated, 0);
+    assert.equal(snap.catalyst_result.weekly_cap_reached, true);
+    assert.equal(snap.catalyst.proposals.length, 2, '3건째 없음');
+    assert.equal(activeProposals(snap).length, 0);
+    assert.equal(snap.catalyst.weekly_proposed_count, 2);
+    const ledger = await h.readLedger();
+    assert.equal(ledger.filter(e => e.kind === 'catalyst_proposed').length, 2);
+
+    h.clock.ms += 8 * DAY;
+    snap = await motif.generateCatalyst({ maxCount: 1 });
+    assert.equal(snap.catalyst_result.generated, 1, '7일 창이 지나면 다시 준비');
+    const before = new Set((await h.readLedger()).filter(e => e.kind === 'catalyst_proposed').slice(0, 2).map(e => e.payload.template_id));
+    const fresh = snap.catalyst.proposals.at(-1);
+    assert.ok(fresh.template_id);
+    assert.equal(before.size, 2);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('회사 칸은 routine_life 제안을 만들지 않고, 개인 칸은 같은 선언으로 생활 루틴 제안을 만든다', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    const value = '아침 루틴 정리와 생활 습관 재시작';
+    let snap = await motif.declareCore({ slotKey: 'recurring_tasks', value, compartmentId: 'company' });
+    assert.equal(snap.ok, true, JSON.stringify(snap));
+    snap = await motif.generateCatalyst({ compartmentId: 'company' });
+    assert.equal(snap.ok, true);
+    assert.equal(snap.compartment_id, 'company');
+    assert.ok(snap.catalyst.proposals.every(p => p.intent_enum !== 'routine_life'), '회사 칸 routine_life 제외');
+    assert.equal(snap.catalyst.proposals.length, 0);
+
+    await motif.declareCore({ slotKey: 'recurring_tasks', value, compartmentId: 'personal' });
+    snap = await motif.generateCatalyst({ compartmentId: 'personal' });
+    assert.ok(snap.catalyst.proposals.some(p => p.template_id === 'daily_routine_reset'), '개인 칸은 생활 루틴 제안');
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('삭제 유예(pending_wipe) 중에는 제안 생성 · 수락 · 수정 · 사용 · 넘기기를 모두 막고 빈 촉매 상태만 보인다', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    await motif.declareCore({ slotKey: 'recurring_tasks', value: '고객 견적 답장 작성' });
+    let snap = await motif.generateCatalyst({ maxCount: 1 });
+    const p = snap.catalyst.proposals[0];
+    snap = await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId: p.branches[0].branch_id });
+    const d = snap.catalyst.active_drafts[0];
+    const before = (await h.readLedger()).length;
+
+    const req = await motif.requestWipe({});
+    assert.equal(req.ok, true, JSON.stringify(req));
+    assert.ok(req.pending_wipe);
+    assert.deepEqual(req.catalyst.proposals, [], '보호 스냅샷은 원장을 읽지 않는다');
+
+    assert.equal((await motif.generateCatalyst({})).code, 'MOTIF_LOCKED');
+    assert.equal((await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId: p.branches[1].branch_id })).code, 'MOTIF_LOCKED');
+    assert.equal((await motif.editCatalystDraft({ proposalId: p.proposal_id, draftId: d.draft_id, editedText: 'x' })).code, 'MOTIF_LOCKED');
+    assert.equal((await motif.markCatalystUsed({ proposalId: p.proposal_id, draftId: d.draft_id, humanConfirmed: true })).code, 'MOTIF_LOCKED');
+    assert.equal((await motif.dismissCatalyst({ proposalId: p.proposal_id })).code, 'MOTIF_LOCKED');
+    const ledger = await h.readLedger();
+    assert.equal(ledger.filter(e => CATALYST_KINDS.includes(e.kind)).length, 3, '촉매 사건 증가 0건');
+    assert.ok(ledger.length <= before + 1, '유예 표식 외 새 사건 0건');
+
+    const cancel = await motif.cancelWipe({});
+    assert.equal(cancel.ok, true);
+    assert.equal(activeProposals(cancel).length, 1, '유예 취소 뒤 그대로 복원');
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('GA4 · CA6 연쇄 물리 파기: 원본 선언 삭제 시 파생 제안 · 수락 · 초안 · 수정 · 사용 · 기각 사건이 디스크에서 모두 파기된다', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    let snap = await motif.declareCore({ slotKey: 'recurring_tasks', value: '고객 견적 답장과 회의 결론 요약 공유' });
+    const declId = snap.universal_core.recurring_tasks.event_id;
+    snap = await motif.generateCatalyst({});
+    assert.equal(snap.catalyst.proposals.length, 2);
+    const [a, b] = snap.catalyst.proposals;
+    snap = await motif.acceptCatalyst({ proposalId: a.proposal_id, branchId: a.branches[0].branch_id });
+    const d = snap.catalyst.active_drafts[0];
+    const secretEdit = `${d.text}\n파기확인용 문장`;
+    snap = await motif.editCatalystDraft({ proposalId: a.proposal_id, draftId: d.draft_id, editedText: secretEdit });
+    assert.equal(snap.ok, true);
+    snap = await motif.markCatalystUsed({ proposalId: a.proposal_id, draftId: d.draft_id, humanConfirmed: true });
+    assert.equal(snap.ok, true);
+    snap = await motif.dismissCatalyst({ proposalId: b.proposal_id, reason: '다음에 볼게요' });
+    assert.equal(snap.ok, true);
+
+    const pre = await h.readLedger();
+    const derived = pre.filter(e => CATALYST_KINDS.includes(e.kind));
+    assert.equal(derived.length, 7, '제안 2건 + 수락 + 초안 생성 + 수정 + 사용 + 기각');
+    assert.deepEqual([...new Set(derived.map(e => e.kind))].sort(), [...CATALYST_KINDS].sort(), '6종 모두 포함');
+
+    snap = await motif.deleteEvent({ eventId: declId });
+    assert.equal(snap.ok, true, JSON.stringify(snap));
+    assert.deepEqual(snap.catalyst.proposals, []);
+    assert.deepEqual(snap.catalyst.active_drafts, []);
+    assert.deepEqual(snap.catalyst.l4_strengths, []);
+    assert.equal(snap.catalyst.funnel.proposed, 0);
+
+    const post = await h.readLedger();
+    const byId = new Map(post.map(e => [e.id, e]));
+    for (const ev of [...derived, pre.find(e => e.id === declId)]) {
+      const now = byId.get(ev.id);
+      assert.ok(now, `${ev.kind} 메타는 남는다`);
+      assert.equal(now.purged, true, `${ev.kind} purged`);
+      assert.equal(now.payload, null, `${ev.kind} payload null`);
+    }
+    const raw = JSON.stringify(post);
+    assert.ok(!raw.includes('파기확인용 문장'), '수정 본문 원문 0바이트');
+    assert.ok(!raw.includes('다음에 볼게요'), '기각 사유 원문 0바이트');
+    assert.ok(!raw.includes(d.text.slice(0, 20)), '초안 본문 0바이트');
+    // 파생 사건마다 event_deleted 톰스톤이 남는다
+    const deletedTargets = new Set(post.filter(e => e.kind === 'event_deleted').map(e => e.payload.target_event_id));
+    for (const ev of derived) assert.ok(deletedTargets.has(ev.id), `${ev.kind} 톰스톤`);
+    const meta = await h.readMeta();
+    for (const ev of derived) assert.ok(meta.tombstones.includes(ev.id), `${ev.kind} meta 톰스톤`);
+
+    // 다시 접어도 부활 0건
+    const again = await motif.snapshot();
+    assert.deepEqual(again.catalyst.proposals, []);
+    assert.deepEqual(again.catalyst.active_drafts, []);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('연쇄 파기는 동기화 톰스톤 대기열(pending_cascade_ids)에도 파생 촉매 사건을 함께 싣는다', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    let snap = await motif.declareCore({ slotKey: 'recurring_tasks', value: '고객 견적 답장 작성' });
+    const declId = snap.universal_core.recurring_tasks.event_id;
+    snap = await motif.generateCatalyst({ maxCount: 1 });
+    const p = snap.catalyst.proposals[0];
+    await motif.acceptCatalyst({ proposalId: p.proposal_id, branchId: p.branches[0].branch_id });
+    // 동기화를 한 번이라도 쓴 칸처럼 표시한다(서버 호출 없이 대기열만 확인)
+    const dir = path.join(h.motif.storeDir, subjectHashOf('user-cat'), 'personal');
+    const syncFile = path.join(dir, 'sync.json');
+    let doc = {};
+    try { doc = JSON.parse(await fsp.readFile(syncFile, 'utf8')); } catch { doc = {}; }
+    await fsp.writeFile(syncFile, JSON.stringify({ ...doc, v: 1, enabled: false, revision: 3, sync_attempted: true, pending_cascade_ids: [] }));
+    const derivedIds = (await h.readLedger()).filter(e => CATALYST_KINDS.includes(e.kind)).map(e => e.id);
+    assert.equal(derivedIds.length, 3);
+    snap = await motif.deleteEvent({ eventId: declId });
+    assert.equal(snap.ok, true, JSON.stringify(snap));
+    const after = JSON.parse(await fsp.readFile(syncFile, 'utf8'));
+    for (const id of [declId, ...derivedIds]) assert.ok(after.pending_cascade_ids.includes(id), id);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('E2E 잠금(복구 암호 입력 대기) 칸에서는 새 제안을 만들지 않는다(E2E_MODE_LOCKED)', async () => {
+  const h = await makeHost();
+  try {
+    const { motif } = h;
+    await motif.declareCore({ slotKey: 'recurring_tasks', value: '고객 견적 답장 작성' });
+    const syncFile = path.join(motif.storeDir, subjectHashOf('user-cat'), 'personal', 'sync.json');
+    await fsp.writeFile(syncFile, JSON.stringify({ v: 1, enabled: true, revision: 2, mode: 'client_sealed', status: 'e2e_passphrase_required', pending_cascade_ids: [] }));
+    const r = await motif.generateCatalyst({});
+    assert.deepEqual(r, { ok: false, code: 'E2E_MODE_LOCKED' });
+    assert.equal((await h.readLedger()).filter(e => e.kind === 'catalyst_proposed').length, 0);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('main.cjs SOLIO_MOTIF_ACTIONS와 preload.cjs가 촉매 5종을 엄격하게 다시 만든다', async () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  const set = main.match(/const SOLIO_MOTIF_ACTIONS=new Set\(\[([^\]]*)\]\);/)?.[1] || '';
+  for (const action of ['generateCatalyst', 'acceptCatalyst', 'editCatalystDraft', 'markCatalystUsed', 'dismissCatalyst']) {
+    assert.ok(set.includes(`'${action}'`), `main ${action}`);
+  }
+  // 기존 액션 보존
+  for (const action of ['deleteEvent', 'recordCopiedCard', 'setCloudSync', 'manageRemoteMcp']) assert.ok(set.includes(`'${action}'`), action);
+
+  const preloadSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');
+  const exposed = [];
+  const calls = [];
+  const ipcRenderer = { invoke: async (...a) => { calls.push(a); return { ok: true }; }, send: () => {}, on: () => {}, removeListener: () => {} };
+  vm.runInNewContext(preloadSource, { require: () => ({ contextBridge: { exposeInMainWorld: (name, value) => exposed.push([name, value]) }, ipcRenderer, webUtils: { getPathForFile: () => '' } }), process: { argv: [] } });
+  const motif = exposed.find(([name]) => name === 'synkDesktop')[1].solioMotif;
+  const last = () => calls.at(-1);
+  const pass = async (action, input, expected) => {
+    const before = calls.length;
+    const r = await motif.act(action, input);
+    assert.equal(r.ok, true, `${action} 통과`);
+    assert.equal(calls.length, before + 1);
+    assert.equal(last()[1], action);
+    assert.equal(JSON.stringify(last()[2]), JSON.stringify(expected));
+  };
+  const reject = async (action, input, label) => {
+    const before = calls.length;
+    const r = await motif.act(action, input);
+    assert.notEqual(r?.ok, true, label);
+    assert.equal(calls.length, before, `${label}: IPC 전에 거부`);
+  };
+
+  await pass('generateCatalyst', {}, {});
+  await pass('generateCatalyst', { compartmentId: 'company', maxCount: 2 }, { compartmentId: 'company', maxCount: 2 });
+  await pass('generateCatalyst', { maxCount: 1 }, { maxCount: 1 });
+  await pass('generateCatalyst', { maxCount: 7, extra: 'x' }, {});
+  await reject('generateCatalyst', { compartmentId: 'other' }, '칸 오류');
+
+  await pass('acceptCatalyst', { proposalId: 'cat-1', branchId: 'scope_first', junk: 1 }, { proposalId: 'cat-1', branchId: 'scope_first' });
+  await reject('acceptCatalyst', { proposalId: 'x'.repeat(81), branchId: 'b' }, '제안 ID 80자 초과');
+  await reject('acceptCatalyst', { proposalId: 'cat-1', branchId: 'b'.repeat(41) }, '갈래 40자 초과');
+  await reject('acceptCatalyst', { proposalId: 'cat-1' }, '갈래 없음');
+
+  await pass('editCatalystDraft', { proposalId: 'cat-1', draftId: 'draft-1', editedText: '가'.repeat(4000) }, { proposalId: 'cat-1', draftId: 'draft-1', editedText: '가'.repeat(4000) });
+  await reject('editCatalystDraft', { proposalId: 'cat-1', draftId: 'draft-1', editedText: '가'.repeat(4001) }, '4,000자 초과');
+  await reject('editCatalystDraft', { proposalId: 'cat-1', draftId: 'draft-1', editedText: 42 }, '문자열 아님');
+  await reject('editCatalystDraft', { proposalId: 'cat-1', draftId: 'd'.repeat(81), editedText: 'x' }, '초안 ID 80자 초과');
+
+  await pass('markCatalystUsed', { proposalId: 'cat-1', draftId: 'draft-1', humanConfirmed: true }, { proposalId: 'cat-1', draftId: 'draft-1', humanConfirmed: true });
+  await reject('markCatalystUsed', { proposalId: 'cat-1', draftId: 'draft-1' }, 'humanConfirmed 없음');
+  await reject('markCatalystUsed', { proposalId: 'cat-1', draftId: 'draft-1', humanConfirmed: 'true' }, 'humanConfirmed 문자열');
+  await reject('markCatalystUsed', { proposalId: 'cat-1', draftId: 'draft-1', humanConfirmed: 1 }, 'humanConfirmed 숫자');
+
+  await pass('dismissCatalyst', { proposalId: 'cat-1' }, { proposalId: 'cat-1' });
+  await pass('dismissCatalyst', { proposalId: 'cat-1', reason: '가'.repeat(160) }, { proposalId: 'cat-1', reason: '가'.repeat(160) });
+  await reject('dismissCatalyst', { proposalId: 'cat-1', reason: '가'.repeat(161) }, '사유 160자 초과');
+  await reject('dismissCatalyst', { proposalId: 'cat-1', reason: 3 }, '사유 문자열 아님');
+});

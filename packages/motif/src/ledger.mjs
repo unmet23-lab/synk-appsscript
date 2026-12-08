@@ -1240,12 +1240,22 @@ export function foldLedger(
 
       case 'catalyst_draft_edited': {
         const draft = state.catalyst.active_drafts.find(d => d.draft_id === p.draft_id && d.proposal_id === p.proposal_id);
-        if (!draft || typeof p.edited_text !== 'string') break;
-        // A4 · CA6: T1에서는 건강 원사실이 든 수정본을 접지 않는다(저장 전 검증의 이중 방어)
-        if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(p.edited_text)) break;
-        const metrics = computeDraftEditMetrics(draft.original_text, p.edited_text);
-        draft.text = p.edited_text;
-        draft.edits.push({ event_id: ev.id, ts: ev.ts, edit_distance: metrics.edit_distance, edit_ratio: metrics.edit_ratio });
+        if (!draft) break;
+        let metrics;
+        if (typeof p.edited_text === 'string') {
+          // A4 · CA6: T1에서는 건강 원사실이 든 수정본을 접지 않는다(저장 전 검증의 이중 방어)
+          if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(p.edited_text)) break;
+          metrics = computeDraftEditMetrics(draft.original_text, p.edited_text);
+          draft.text = p.edited_text;
+        } else if (p.compressed === true && Number.isFinite(Number(p.edit_ratio))) {
+          metrics = {
+            edit_distance: Math.max(0, Number(p.edit_distance) || 0),
+            edit_ratio: Math.min(1, Math.max(0, Number(p.edit_ratio))),
+          };
+        } else {
+          break;
+        }
+        draft.edits.push({ event_id: ev.id, ts: ev.ts, edit_distance: metrics.edit_distance, edit_ratio: metrics.edit_ratio, ...(p.compressed === true ? { compressed: true } : {}) });
         if (draft.edits.length > 10) draft.edits = draft.edits.slice(-10);
         catalystEditRatios.push(metrics.edit_ratio);
         state.catalyst.funnel.edited += 1;
