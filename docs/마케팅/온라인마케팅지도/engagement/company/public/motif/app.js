@@ -610,7 +610,9 @@ function renderEdu() {
   const items = Array.isArray(edu.strata?.items) ? edu.strata.items.slice(0, 3) : [];
   const list = el('ul', { class: 'reviews' });
   for (const item of items) {
-    const band = item.band ? `TOPIK ${item.band.minLevel}~${item.band.maxLevel}급` : '';
+    const band = item.band
+      ? (item.band.minLevel === item.band.maxLevel ? `TOPIK ${item.band.minLevel}급` : `TOPIK ${item.band.minLevel}~${item.band.maxLevel}급`)
+      : '';
     const why = item.reason === 'weak' ? UI.reasonWeak : item.reason === 'prerequisite' ? UI.reasonPre : UI.reasonFit;
     list.append(el('li', { class: 'review' },
       el('div', { class: 'review-main' }, el('span', { class: 'review-label', text: clean(item.label_ko) }), el('span', { class: 'review-meta', text: [band, why].filter(Boolean).join('  ') })),
