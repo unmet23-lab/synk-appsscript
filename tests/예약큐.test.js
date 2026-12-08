@@ -613,17 +613,17 @@ test('실제 sns-계정.json — LAB 43곳(11-19 캄보디아 틱톡, 12-03 네�
     assert.ok(a.dailyTimes.every(T.isTime), `${key}: 칸 시각 꼴`);
     // 우즈베크 텔레그램은 노래 칸이 닫혀 글이 끊겨 13:00 이야기 칸을 열었다(유호님 11-20 「열어」)
     const 한칸 = a.platform === 'telegram' && key !== 'lab-uz-telegram';
-    // 12-07 유호님 확정 하루 3편 B안 — 몽골 네 계정(인스타 · 페북 · 틱톡 · 유튜브)은 한국 09:00 손글씨이름 · 14:00 오팔린실사 · 21:00 이야기, 앞 두 칸은 12-08부터
+    // 12-07 유호님 확정 하루 3편 B안 — 몽골 네 계정(인스타 · 페북 · 틱톡 · 유튜브)은 한국 09:00 손글씨이름 · 14:00 PULSE실사(12-09 개편, 옛 오팔린실사 호환) · 21:00 이야기, 앞 두 칸은 12-08부터
     const 세칸 = a.countryCode === 'MN' && line === 'LAB 몽골' && !한칸;
     if (한칸) assert.deepEqual(a.dailyFormats, ['노래'], `${key}: 텔레그램은 하루 한 편(21:00 노래)`);
     else if (세칸) {
-      assert.deepEqual(a.dailyFormats, ['손글씨이름', '오팔린실사', '이야기'], `${key}: 몽골 하루 3편 B안`);
-      assert.deepEqual(a.dailyFormatsFrom, { 손글씨이름: '2026-12-08', 오팔린실사: '2026-12-08' }, `${key}: 앞 두 칸은 12-08부터`);
+      assert.deepEqual(a.dailyFormats, ['손글씨이름', 'PULSE실사', '이야기'], `${key}: 몽골 하루 3편 B안`);
+      assert.deepEqual(a.dailyFormatsFrom, { 손글씨이름: '2026-12-08', PULSE실사: '2026-12-08' }, `${key}: 앞 두 칸은 12-08부터`);
       // 12-07까지는 옛 시간표(dailyHistory — 울란바토르 12:00 이야기 · 20:00 노래)라 그날의 두 칸이 그대로 열린다(12-07 GA1 · GB1)
       assert.deepEqual(a.dailyHistory.map((h) => [h.before, h.dailyTimes, h.dailyFormats]), [['2026-12-08', ['12:00', '20:00'], ['이야기', '노래']]], `${key}: 옛 시간표 이력`);
       assert.deepEqual(T.slotsOn(a, '2026-12-07').map((s) => `${s.time} ${s.format}`), ['12:00 이야기', '20:00 노래'], `${key}: 12-07은 옛 두 칸`);
       assert.equal(T.slotFor('2026-12-07T13:00:00+09:00', a).time, '12:00', `${key}: 12-07 한국 13시 판은 12:00 칸`);
-      assert.deepEqual(T.slotsOn(a, '2026-12-08').map((s) => s.format), ['손글씨이름', '오팔린실사', '이야기'], `${key}: 12-08부터 세 칸`);
+      assert.deepEqual(T.slotsOn(a, '2026-12-08').map((s) => s.format), ['손글씨이름', 'PULSE실사', '이야기'], `${key}: 12-08부터 세 칸`);
     } else assert.deepEqual(a.dailyFormats, ['이야기', '노래'], `${key}: 13:00 이야기 · 21:00 노래`);
     if (a.dailyFormatsFrom) assert.equal('퀴즈' in a.dailyFormatsFrom, false, `${key}: 닫아 둔 칸 열쇠도 노래다(퀴즈 열쇠가 남으면 21:00 칸이 열린다)`);
     // 현지 시각: 몽골 네 계정은 11-09 결정 시각(한국 13:00 · 21:00) 그대로, 나머지는 현지 13:00 · 21:00

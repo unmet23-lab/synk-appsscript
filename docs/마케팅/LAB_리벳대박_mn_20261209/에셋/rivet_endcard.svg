@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920">
+  <!-- Pure matte-obsidian geometric vector RIVET wordmark for bright sunlit late-morning sky headroom in After Effects 2027 32bpc finish rail -->
+  <g id="rivet-wordmark" transform="translate(540 388) scale(0.86)">
+    <!-- R -->
+    <path fill="#111318" d="M-244 -48 L-184 -48 C-156 -48 -142 -34 -142 -12 C-142 6 -152 18 -169 22 L-138 52 L-164 52 L-191 25 L-223 25 L-223 52 L-244 52 Z M-223 -31 L-223 8 L-186 8 C-171 8 -163 1 -163 -11.5 C-163 -24 -171 -31 -186 -31 Z"/>
+    <!-- I (clean capital I without Turkish dot) -->
+    <rect x="-102" y="-48" width="21" height="100" fill="#111318"/>
+    <!-- V -->
+    <path fill="#111318" d="M-46 -48 L-23 -48 L12 31 L47 -48 L70 -48 L23 52 L1 52 Z"/>
+    <!-- E -->
+    <path fill="#111318" d="M104 -48 L184 -48 L184 -31 L125 -31 L125 -8 L176 -8 L176 9 L125 9 L125 35 L186 35 L186 52 L104 52 Z"/>
+    <!-- T -->
+    <path fill="#111318" d="M214 -48 L302 -48 L302 -31 L268.5 -31 L268.5 52 L247.5 52 L247.5 -31 L214 -31 Z"/>
+  </g>
+</svg>

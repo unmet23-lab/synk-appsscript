@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 303,
+  "expectedCount": 304,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2426,6 +2426,14 @@
       "id": "S303",
       "file": "tests/SHIFT_벤치마크.test.js",
       "name": "GD2 물리 분리(Windows 실제 8.3 단축 경로): 8.3 별칭과 긴 실경로 양방향 모두 거부한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S304",
+      "file": "desktop/tests/solio-design-r2-binder-brand-refs.test.cjs",
+      "name": "GC5: Windows에서 설정 파일과 .synk-design.bak의 NTFS ACL을 현재 사용자 전용으로 제한한다",
       "group": "Windows 전용",
       "route": "windows",
       "profile": "default"

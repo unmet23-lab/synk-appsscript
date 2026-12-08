@@ -1415,3 +1415,25 @@ test('12-07 v3 확인 검수 GE1 — 게시성과.js도 실사학습환류.js �
     assert.equal(실사상태.마지막수집읽기(dir, 실사학습파일), null, '수집 시각도 그대로');
   }
 });
+
+test('12-09 교차 검수 GA4 — 14시 실사 칸의 레거시 오팔린실사 편과 새 PULSE실사 편은 성과 표에서 PULSE실사 한 줄로 합산된다', () => {
+  const 나라 = require('../tools/lib/게시성과나라.js');
+  const accounts = {
+    'lab-instagram': {
+      brand: 'LAB', platform: 'instagram', countryCode: 'MN', language: 'mn', rotationSeed: true,
+      timeZone: 'Asia/Ulaanbaatar', metricsState: 'reading', metricsRoute: 'server',
+      dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', 'PULSE실사', '이야기'],
+      dailyFormatsFrom: { 손글씨이름: '2026-12-08', PULSE실사: '2026-12-08' },
+    },
+  };
+  const now = Date.parse('2026-12-12T12:00:00Z');
+  const ledger = [
+    { kind: '판정', account: 'lab-instagram', post: 'p1', point: '24h', at: '2026-12-10T06:00:00Z', publishedAt: '2026-12-09T14:00:00+09:00', metrics: { views: 100 } },
+    { kind: '판정', account: 'lab-instagram', post: 'p2', point: '24h', at: '2026-12-11T06:00:00Z', publishedAt: '2026-12-10T14:00:00+09:00', metrics: { views: 300 } },
+  ];
+  const rows = 나라.줄들({ ledger, accounts, now, 편형식: (l) => (l.post === 'p1' ? '오팔린실사' : 'PULSE실사') });
+  const realRows = rows.filter((r) => r.slot === '13:00');
+  assert.equal(realRows.length, 1, '오팔린실사와 PULSE실사가 두 줄로 갈라지지 않는다');
+  assert.equal(realRows[0].format, 'PULSE실사');
+  assert.deepEqual(realRows[0].v24.sort((a, b) => a - b), [100, 300]);
+});

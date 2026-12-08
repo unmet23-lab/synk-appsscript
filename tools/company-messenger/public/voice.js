@@ -139,6 +139,14 @@ export function createVoice(deps) {
   const { api, toast, esc, openModal, modal } = deps;
   // Tests inject a scripted SDK; browsers load the vendored build on first use.
   const sdkLoader = deps.loadSdk || loadSdk;
+  // 몽글 · 솔리오 그림은 (인물:표정)마다 한 번만 만들어 다시 쓴다. 그리기마다 그라데이션 id가 바뀌면 같은 상태에서도 줄을 다시 덮어 초점과 움직임이 끊긴다.
+  const stageCache = new Map();
+  const voiceStage = (actor, mood) => {
+    const key = actor + ':' + mood;
+    if (!stageCache.has(key)) stageCache.set(key, String(deps.charStage?.(actor, mood, 'inline') || ''));
+    return stageCache.get(key);
+  };
+  const VOICE_WAIT_PHASES = ['preparing', 'joining', 'connecting', 'securing', 'waiting', 'pausing'];
   const v = { caps: null, userId: null, gen: 0, rooms: new Map(), roomLoads: new Map(), roomTimers: new Map(), session: null, recover: null,
     invitations: [], prefs: null, otherTab: null, rung: new Set(), lastSummary: '', renderQueued: false, tick: null, owner: null,
     dockHtml: '', ringHtml: '', headerHtml: '', stageTrack: null, audioContext: null };
@@ -977,7 +985,7 @@ export function createVoice(deps) {
     if (recover) {
       const elsewhere = otherTabActive(recover.admission.id);
       dock.dataset.phase = 'recoverable';
-      html = `<div class="voice-strip-main"><span class="voice-chip" data-tone="warn">연결 끊김</span><strong class="voice-room-name">${esc(channelName(recover.admission.channelId))}</strong></div><p class="voice-notice">${elsewhere ? '다른 탭에서 이 통화를 하고 있어요.' : '새로고침 등으로 연결이 끊긴 통화가 있어요. 다시 연결하면 마이크를 다시 확인해요.'}</p><div class="voice-controls" role="toolbar" aria-label="끊긴 통화">${elsewhere ? '' : '<button type="button" class="voice-button primary" data-voice-action="recover">다시 연결</button>'}<button type="button" class="voice-button danger" data-voice-action="leave">${glyph('leave')}<span>나가기</span></button></div>`;
+      html = `<div class="voice-strip-main"><span class="voice-chip" data-tone="warn">연결 끊김</span><strong class="voice-room-name">${esc(channelName(recover.admission.channelId))}</strong></div>${(() => { const text = elsewhere ? '다른 탭에서 이 통화를 하고 있어요.' : '새로고침 등으로 연결이 끊긴 통화가 있어요. 다시 연결하면 마이크를 다시 확인해요.'; const stage = voiceStage('mongle', 'curious'); return stage ? `<p class="voice-notice has-motion">${stage}<span>${text}</span></p>` : `<p class="voice-notice">${text}</p>`; })()}<div class="voice-controls" role="toolbar" aria-label="끊긴 통화">${elsewhere ? '' : '<button type="button" class="voice-button primary" data-voice-action="recover">다시 연결</button>'}<button type="button" class="voice-button danger" data-voice-action="leave">${glyph('leave')}<span>나가기</span></button></div>`;
     } else {
       dock.dataset.phase = s.phase;
       const room = s.channelId, call = s.call || v.rooms.get(room)?.data?.call;
@@ -1002,10 +1010,13 @@ export function createVoice(deps) {
       if (!ended && share?.state === 'publishing') notices.push('승인된 화면을 암호화해 보내기 시작해요.');
       if (!ended && s.sessionEndsAt && Date.parse(s.sessionEndsAt) - Date.now() < 300000 && Date.parse(s.sessionEndsAt) > Date.now()) notices.push('5분 안에 최대 통화 시간이 끝나요.');
       const muted = !s.canSpeak || s.micMuted;
+      const waitPhase = !ended && VOICE_WAIT_PHASES.includes(s.phase), waitLine = waitPhase || (!ended && s.phase === 'reconnecting');
+      const noticeStage = waitPhase ? voiceStage('solio', 'scan') : (!ended && s.phase === 'reconnecting') ? voiceStage('mongle', 'curious') : '';
       const shareButton = !s.canSpeak || !perms.canShare || ended ? '' : share ? `<button type="button" class="voice-button active" data-voice-action="stop-share" aria-pressed="true">${glyph('screenStop')}<span>${share.state === 'live' ? '공유 중지' : '공유 취소'}</span></button>` : `<button type="button" class="voice-button" data-voice-action="share" ${live && !sharing ? '' : 'disabled'}${sharing ? ' title="다른 사람이 화면을 공유하고 있어요. 공유가 끝나면 시작할 수 있어요."' : ''} aria-pressed="false">${glyph('screen')}<span>화면 공유</span></button>`;
       html = `<div class="voice-strip-main"><span class="voice-chip" data-tone="${chip[0]}">${esc(chip[1])}</span><button type="button" class="voice-room-name" data-voice-action="open-room" title="통화 중인 대화방 열기">${esc(channelName(room))}</button>${s.startedAt && !ended ? `<time class="voice-elapsed" id="voice-elapsed">${clock(Date.now() - s.startedAt)}</time>` : ''}${ended ? '' : `<span class="voice-secure" title="소리와 화면은 기기에서 암호화돼요. 키는 SYNK 서버가 관리해요.">${glyph('lock')}<span>암호화</span></span>`}</div>`
+        + (waitLine ? '<span class="cm-loading-line voice-loading-line" aria-hidden="true"></span>' : '')
         + `<ul class="voice-people" aria-label="참가자">${people.map(person => `<li class="voice-person" data-status="${person.status}"${person.self && s.selfSpeaking && !muted ? ' data-speaking="true"' : ''}><span class="voice-avatar" aria-hidden="true">${esc([...person.name][0] || '?')}</span><span class="voice-person-text"><span class="voice-person-name">${esc(person.self ? `${person.name} (나)` : person.name)}</span><span class="voice-person-state">${esc(person.self ? (PHASES[s.phase] || '') : PARTICIPANT[person.status] || '')}${person.sharing ? ' · 화면 공유' : ''}</span></span>${(person.self ? muted : person.muted) ? `<span class="voice-person-muted" title="마이크 꺼짐" aria-label="마이크 꺼짐">${glyph('micOff')}</span>` : ''}</li>`).join('')}</ul>`
-        + (notices.length ? `<p class="voice-notice" role="status">${notices.map(esc).join(' ')}</p>` : '')
+        + (notices.length ? (noticeStage ? `<p class="voice-notice has-motion" role="status">${noticeStage}<span>${notices.map(esc).join(' ')}</span></p>` : `<p class="voice-notice" role="status">${notices.map(esc).join(' ')}</p>`) : '')
         + (ended ? `<div class="voice-controls"><button type="button" class="voice-button" data-voice-action="dismiss">닫기</button></div>` : `<div class="voice-controls" role="toolbar" aria-label="통화 조작">`
           + (s.canSpeak ? `<button type="button" class="voice-button${muted ? ' muted' : ''}" data-voice-action="mute" aria-pressed="${muted}">${glyph(muted ? 'micOff' : 'mic')}<span>${muted ? '마이크 켜기' : '마이크 끄기'}</span></button>` : '<span class="voice-chip" data-tone="muted">듣기 전용</span>')
           + (s.audioBlocked && live ? `<button type="button" class="voice-button primary" data-voice-action="audio">${glyph('speaker')}<span>소리 켜기</span></button>` : '')

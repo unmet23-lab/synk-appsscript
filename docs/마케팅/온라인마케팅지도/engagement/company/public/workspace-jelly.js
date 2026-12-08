@@ -695,12 +695,15 @@ const wjIsWaitText=text=>{const s=String(text||'');return WJ_WAIT_TEXT.test(s)&&
 // 빈 화면 · 다 끝냄 · 오류도 같은 무대를 쓴다: 다 끝냄(clear)은 듀오 반가움, 비었거나 못 불러옴은 몽글 갸웃.
 const WJ_WAIT=[
   {key:'panel',sel:'.loading-panel',actor:'solio',mood:'scan',size:'stage',line:true},
+  {key:'messenger-slot',sel:'.messenger-module-loading:not([hidden])',actor:'duo',mood:'calm',size:'stage',line:true},
+  {key:'team-load',sel:'.team-comparison-loading',actor:'solio',mood:'scan',size:'stage'},
   {key:'room',sel:'.wr-loading,.mt-loading',actor:'mongle',mood:'curious',size:'stage'},
   {key:'qd-load',sel:'.qd-line.is-loading',actor:'solio',mood:'scan',size:'inline'},
   {key:'qd-done',sel:'.qd-line.is-done',actor:'duo',mood:'happy',size:'inline'},
   {key:'p5-busy-compact',sel:'.qd-empty[aria-busy="true"]',actor:'solio',mood:'scan',size:'compact'},
   {key:'p5-busy',sel:'.ob-empty[aria-busy="true"],.oc-empty[aria-busy="true"]',actor:'solio',mood:'scan',size:'stage'},
   {key:'wait',sel:'.hub-loading,.crm-empty[role="status"],.grants-feedback[role="status"],.community-feedback[role="status"],.directory-feedback[role="status"],.admin-status-box.is-loading,.next-status[role="status"],.wscmd-empty[role="status"],.oa-loading[role="status"]',actor:'solio',mood:'scan',size:'inline',text:true},
+  {key:'wait-inline',sel:'.cd-loading,.work-loading,.device-notifications-loading',actor:'solio',mood:'scan',size:'inline',text:true},
   {key:'boot',sel:'#app.boot-shell .initial-loading,.synk-id-mask-note',actor:'duo',mood:'calm',size:'boot'},
   {key:'clear',sel:'[data-ws-state="clear"]',actor:'duo',mood:'happy',size:'stage'},
   {key:'find-empty',sel:'.wscmd-empty[data-ws-state="empty"]',actor:'mongle',mood:'curious',size:'compact'},
@@ -799,14 +802,14 @@ function wjEnhanceAuth(root){
 }
 
 // ── 상단 초슬림 진행 띠: 화면 안에 기다리는 표시가 하나라도 보이면 켜고, 모두 사라지면 옅게 끈다(fetch는 건드리지 않고 DOM만 본다) ──
-const WJ_BUSY='.loading-panel,.wr-loading,.hub-loading,.mt-loading,.admin-status-box.is-loading,.oa-loading[role="status"],[aria-busy="true"]';
+const WJ_BUSY='.loading-panel,.wr-loading,.hub-loading,.mt-loading,.admin-status-box.is-loading,.oa-loading[role="status"],[aria-busy="true"],.messenger-module-loading:not([hidden]),.cd-loading,.work-loading,.device-notifications-loading,.team-comparison-loading';
 const wjShown=node=>Boolean(node)&&(node.offsetParent!==null||(typeof node.getClientRects==='function'&&node.getClientRects().length>0));
 let wjTopBarRaf=0,wjTopBarBusy=false;
 function wjTopProgress(){
   if(!wjHas)return;
   const shell=document.querySelector('.app-shell.synk-workspace');if(!shell)return;
   let busy=false;
-  for(const node of document.querySelectorAll(`#app ${WJ_BUSY.split(',').join(',#app ')},#overlay .loading-panel`))if(wjShown(node)){busy=true;break;}
+  for(const node of document.querySelectorAll(`#app ${WJ_BUSY.split(',').join(',#app ')},#overlay .loading-panel,#overlay .work-loading`))if(wjShown(node)){busy=true;break;}
   if(!busy)for(const node of document.querySelectorAll('#app .next-status[role="status"]'))if(wjShown(node)&&wjIsWaitText(node.textContent)){busy=true;break;}
   wjTopBarBusy=busy;
   if(wjTopBarRaf&&typeof cancelAnimationFrame==='function'){cancelAnimationFrame(wjTopBarRaf);wjTopBarRaf=0;}

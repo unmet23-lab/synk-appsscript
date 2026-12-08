@@ -11,6 +11,8 @@ const pyScript = path.resolve(__dirname, '../tools/숨김실행.py');
 const exePath = fs.existsSync(installer.설치경로())
   ? installer.설치경로()
   : path.resolve(__dirname, '../tools/hidden-run/target/release', 'synk-hidden-run' + (process.platform === 'win32' ? '.exe' : ''));
+const HAS_BIN = fs.existsSync(exePath);
+const NEED_BIN = { skip: !HAS_BIN && (Boolean(process.env.CI) || process.platform !== 'win32') && 'CI/비Windows 환경(로컬 빌드 네이티브 바이너리 전용)' };
 
 function findPythonw() {
   for (const name of ['pythonw.exe', 'python.exe', 'python3', 'python']) {
@@ -20,7 +22,7 @@ function findPythonw() {
   return null;
 }
 
-test('hidden-run: Windows GUI 서브시스템(2) 확인 및 인자 없음 종료 코드 2', () => {
+test('hidden-run: Windows GUI 서브시스템(2) 확인 및 인자 없음 종료 코드 2', NEED_BIN, () => {
   assert.ok(fs.existsSync(exePath), `실행 파일 존재: ${exePath}`);
   if (process.platform === 'win32') {
     const sub = installer.peSubsystem(fs.readFileSync(exePath));
@@ -30,7 +32,7 @@ test('hidden-run: Windows GUI 서브시스템(2) 확인 및 인자 없음 종료
   assert.equal(empty.status, 2);
 });
 
-test('hidden-run: 정상 실행 · 비정상 종료 · 하위 폴더 로그 이름 · 연결 워크트리 common_git 패리티', (t) => {
+test('hidden-run: 정상 실행 · 비정상 종료 · 하위 폴더 로그 이름 · 연결 워크트리 common_git 패리티', NEED_BIN, (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hidden-run-test-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
   const mainRepo = path.join(tmp, 'main');
@@ -71,13 +73,18 @@ test('hidden-run: 정상 실행 · 비정상 종료 · 하위 폴더 로그 이�
     assert.equal(rsRun.status, 4);
     const rsLog = fs.readFileSync(path.join(mainGit, 'synk-숨김실행', `${path.basename(tmp)}-parity_echo.log`));
     assert.equal(rsLog.toString('utf8'), 'P-OUT\n--- stderr ---\nP-ERR\n--- 종료 4 ---\n');
-    // 숨김실행.py가 빈 인자일 때 동일하게 2 반환하는지 확인
-    const pyEmpty = spawnSync(py, ['-X', 'utf8', '-B', pyScript], { cwd: repoRoot, windowsHide: true, timeout: 15_000 });
-    assert.equal(pyEmpty.status, 2);
   }
 });
 
-test('hidden-run: 타임아웃(124) 시 부분 로그 보존 및 Job Object로 손자 프로세스까지 즉시 종료', (t) => {
+test('숨김실행.py: 인자 없음 시 종료 코드 2를 반환한다', () => {
+  const py = findPythonw();
+  assert.ok(py, 'Python 실행기가 필요하다');
+  const repoRoot = path.resolve(__dirname, '..');
+  const pyEmpty = spawnSync(py, ['-X', 'utf8', '-B', pyScript], { cwd: repoRoot, windowsHide: true, timeout: 15_000 });
+  assert.equal(pyEmpty.status, 2);
+});
+
+test('hidden-run: 타임아웃(124) 시 부분 로그 보존 및 Job Object로 손자 프로세스까지 즉시 종료', NEED_BIN, (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hidden-run-job-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
   fs.mkdirSync(path.join(tmp, '.git'), { recursive: true });

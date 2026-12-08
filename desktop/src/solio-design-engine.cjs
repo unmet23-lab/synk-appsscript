@@ -1721,8 +1721,8 @@ function createStudioStore({root, now = Date.now, maxBytes = MAX_STUDIO_BYTES, w
     }
     return false;
   }
-  /* GE3 · GG1 · GF1 · GF4 · r5 GA40 · r7 GH1 · GH5: 목록 항목 · 내부 참조 · 디스크 runs/<id>.json 실존과 내부 ID 일치를 검증하고, 비잠금 읽기가 동시 저장과 겹치면 한 번 재확인한다 */
-  async function readList(who, {retried = false} = {}) {
+  /* GE3 · GG1 · GF1 · GF4 · r5 GA40 · r7 GH1 · GH5 · GA6: list.json 자체의 스키마(묶음 항목 · active · preferences)를 검증한다. 전수 읽기와 단건 조회가 같은 규칙을 쓴다 */
+  async function readListBase(who) {
     const file = path.join(dirOf(who), 'list.json');
     let v;
     try {
@@ -1733,59 +1733,26 @@ function createStudioStore({root, now = Date.now, maxBytes = MAX_STUDIO_BYTES, w
     }
     if (v === MISSING) {
       if (await hasExistingStudioData(who)) throw fail('CORRUPT');
-      return emptyList();
+      return {file, v: null, list: emptyList()};
     }
     if (!C.plainObject(v) || v.v !== 1 || !Array.isArray(v.runs) || v.runs.length > MAX_RUNS * 2) throw fail('CORRUPT');
     const seenRuns = new Set();
+    const seenRevs = new Set();
     const runs = [];
     for (const r of v.runs) {
       if (!C.plainObject(r) || typeof r.id !== 'string' || !ID.test(r.id) || seenRuns.has(r.id)) throw fail('CORRUPT');
       seenRuns.add(r.id);
       if (!Array.isArray(r.revisions) || !r.revisions.every(id => typeof id === 'string' && ID.test(id))) throw fail('CORRUPT');
       const revSet = new Set(r.revisions);
+      // GA3: 같은 판 ID가 두 묶음에 중복 등록된 손상 목록을 단건 조회 · 전수 조회 모두에서 차단한다
+      for (const rid of revSet) {
+        if (seenRevs.has(rid)) throw fail('CORRUPT');
+        seenRevs.add(rid);
+      }
       if (!Array.isArray(r.drafts) || !r.drafts.every(d => C.plainObject(d)
         && ((typeof d.draftId === 'string' && !!d.draftId) || (typeof d.id === 'string' && !!d.id))
         && typeof d.head === 'string' && ID.test(d.head) && revSet.has(d.head)
         && (d.revisions === undefined || (Array.isArray(d.revisions) && d.revisions.every(id => typeof id === 'string' && ID.test(id) && revSet.has(id)))))) throw fail('CORRUPT');
-      // r6 GH1 · r7 GH1 · GH5: 묶음 파일 내부 id 일치와 부모 참조를 목록과 대조하고, 동시 쓰기와 겹친 경우 한 번만 최신 목록으로 재검증한다
-      let diskRun;
-      try {
-        diskRun = await C.readJsonSafe(fileOf(who, 'runs', r.id), MISSING, {strict: true});
-      } catch (e) {
-        if (e?.code === 'SYMLINK_FORBIDDEN') throw e;
-        throw fail('CORRUPT');
-      }
-      const retryIfListChanged = async () => {
-        if (retried) return false;
-        const fresh = await C.readJsonSafe(file, MISSING, {strict: true}).catch(() => MISSING);
-        return fresh !== MISSING && JSON.stringify(fresh) !== JSON.stringify(v);
-      };
-      if (diskRun === MISSING) {
-        if (await retryIfListChanged()) return readList(who, {retried: true});
-        throw fail('CORRUPT');
-      }
-      if (!C.plainObject(diskRun) || diskRun.id !== r.id) throw fail('CORRUPT');
-      const runRefs = [
-        ...(Array.isArray(diskRun.revisions) ? diskRun.revisions : []),
-        ...(Array.isArray(diskRun.drafts) ? diskRun.drafts.flatMap(d => (C.plainObject(d) ? [d.head, ...(Array.isArray(d.revisions) ? d.revisions : [])] : [])) : []),
-      ].filter(x => typeof x === 'string' && x);
-      if (runRefs.some(rid => !revSet.has(rid))) {
-        if (await retryIfListChanged()) return readList(who, {retried: true});
-        throw fail('CORRUPT');
-      }
-      for (const rid of r.revisions) {
-        let diskRev;
-        try {
-          diskRev = await C.readJsonSafe(fileOf(who, 'revisions', rid), MISSING, {strict: true});
-        } catch (e) {
-          if (e?.code === 'SYMLINK_FORBIDDEN') throw e;
-          throw fail('CORRUPT');
-        }
-        if (diskRev === MISSING) continue;
-        if (!C.plainObject(diskRev) || diskRev.id !== rid) throw fail('CORRUPT');
-        if (typeof diskRev.parent === 'string' && diskRev.parent && !revSet.has(diskRev.parent)) throw fail('CORRUPT');
-        if (typeof diskRev.runId === 'string' && diskRev.runId && diskRev.runId !== r.id) throw fail('CORRUPT');
-      }
       // r6 GH8: 레거시 id 필드로 저장된 초안 항목도 draftId로 정규화해 모든 소비자에게 동일하게 반환한다
       runs.push({
         ...r,
@@ -1802,7 +1769,82 @@ function createStudioStore({root, now = Date.now, maxBytes = MAX_STUDIO_BYTES, w
       }
     }
     if (v.preferences !== null && v.preferences !== undefined && !C.plainObject(v.preferences)) throw fail('CORRUPT');
-    return {v: 1, runs, active: C.plainObject(v.active) ? v.active : null, preferences: C.plainObject(v.preferences) ? v.preferences : null};
+    return {file, v, list: {v: 1, runs, active: C.plainObject(v.active) ? v.active : null, preferences: C.plainObject(v.preferences) ? v.preferences : null}};
+  }
+  const RETRY = Symbol('RETRY');
+  /* r6 GH1 · r7 GH1 · GH5: 묶음 파일 내부 id 일치와 부모 참조를 목록과 대조하고, 동시 쓰기와 겹친 경우 RETRY를 돌려 한 번만 최신 목록으로 재검증하게 한다 */
+  async function verifyRunDisk(who, base, r, retried) {
+    const revSet = new Set(r.revisions);
+    let diskRun;
+    try {
+      diskRun = await C.readJsonSafe(fileOf(who, 'runs', r.id), MISSING, {strict: true});
+    } catch (e) {
+      if (e?.code === 'SYMLINK_FORBIDDEN') throw e;
+      throw fail('CORRUPT');
+    }
+    const retryIfListChanged = async () => {
+      if (retried) return false;
+      const fresh = await C.readJsonSafe(base.file, MISSING, {strict: true}).catch(() => MISSING);
+      return fresh !== MISSING && JSON.stringify(fresh) !== JSON.stringify(base.v);
+    };
+    if (diskRun === MISSING) {
+      if (await retryIfListChanged()) return RETRY;
+      throw fail('CORRUPT');
+    }
+    if (!C.plainObject(diskRun) || diskRun.id !== r.id) throw fail('CORRUPT');
+    const runRefs = [
+      ...(Array.isArray(diskRun.revisions) ? diskRun.revisions : []),
+      ...(Array.isArray(diskRun.drafts) ? diskRun.drafts.flatMap(d => (C.plainObject(d) ? [d.head, ...(Array.isArray(d.revisions) ? d.revisions : [])] : [])) : []),
+    ].filter(x => typeof x === 'string' && x);
+    if (runRefs.some(rid => !revSet.has(rid))) {
+      if (await retryIfListChanged()) return RETRY;
+      throw fail('CORRUPT');
+    }
+    return revSet;
+  }
+  /* 판 파일 하나를 엄격 모드로 읽어 id · parent · runId를 목록의 묶음과 대조한다. 없으면 MISSING */
+  async function readRevisionChecked(who, runId, revSet, rid) {
+    let diskRev;
+    try {
+      diskRev = await C.readJsonSafe(fileOf(who, 'revisions', rid), MISSING, {strict: true});
+    } catch (e) {
+      if (e?.code === 'SYMLINK_FORBIDDEN') throw e;
+      throw fail('CORRUPT');
+    }
+    if (diskRev === MISSING) return MISSING;
+    if (!C.plainObject(diskRev) || diskRev.id !== rid) throw fail('CORRUPT');
+    // GA4: parent · runId가 null/undefined가 아닌데 문자열이 아니거나 묶음 범위를 벗어나면 손상으로 차단한다
+    if (diskRev.parent !== undefined && diskRev.parent !== null && (typeof diskRev.parent !== 'string' || (diskRev.parent && !revSet.has(diskRev.parent)))) throw fail('CORRUPT');
+    if (diskRev.runId !== undefined && diskRev.runId !== null && (typeof diskRev.runId !== 'string' || (diskRev.runId && diskRev.runId !== runId))) throw fail('CORRUPT');
+    return diskRev;
+  }
+  /* 전수 검증: 모든 묶음의 runs/<id>.json과 모든 판 파일을 확인한다(list · transaction · readRun이 쓴다) */
+  async function readList(who, {retried = false} = {}) {
+    const base = await readListBase(who);
+    if (!base.v) return base.list;
+    for (const r of base.v.runs) {
+      const revSet = await verifyRunDisk(who, base, r, retried);
+      if (revSet === RETRY) return readList(who, {retried: true});
+      for (const rid of r.revisions) await readRevisionChecked(who, r.id, revSet, rid);
+    }
+    return base.list;
+  }
+  /* GA6: 단건 조회용. list.json과 targetId를 가진 묶음 하나의 runs/<id>.json만 검증해 그 묶음 항목을 돌려준다 */
+  async function readScopedRunForRevision(who, targetId, {retried = false} = {}) {
+    if (!ID.test(String(targetId))) return null;
+    const base = await readListBase(who);
+    if (!base.v) return null;
+    const idx = base.v.runs.findIndex(r => r.revisions.includes(targetId));
+    if (idx < 0) return null;
+    const revSet = await verifyRunDisk(who, base, base.v.runs[idx], retried);
+    if (revSet === RETRY) return readScopedRunForRevision(who, targetId, {retried: true});
+    return base.list.runs[idx];
+  }
+  /* GA6: 검증된 묶음 항목 기준으로 판 파일 하나를 정확히 한 번 엄격 검증해 읽는다. 없으면 null */
+  async function readRevisionStrict(who, run, id) {
+    if (!ID.test(String(id)) || !run || !Array.isArray(run.revisions)) return null;
+    const rev = await readRevisionChecked(who, run.id, new Set(run.revisions), id);
+    return rev === MISSING ? null : rev;
   }
   const fileOf = (who, sub, id) => path.join(dirOf(who), sub, id + '.json');
   async function readRun(who, id, knownList = null) {
@@ -1814,10 +1856,10 @@ function createStudioStore({root, now = Date.now, maxBytes = MAX_STUDIO_BYTES, w
     const list = knownList || await readList(who);
     const entry = list?.runs?.find(r => r.id === id);
     if (!entry) return null;
-    // r5 GA41: 레거시 v1 다중 초안 목록에 ld.revisions가 없을 때, 누락된 중간 판의 draftId를 판 파일에서 복원한다
+    // r5 GA41 · GA1: 다중 초안 목록에 ld.revisions가 없거나 빈 배열일 때, 누락된 중간 판의 draftId를 판 파일에서 복원한다
     let draftByRev = null;
     if (Array.isArray(run.drafts) && run.drafts.length > 1 && Array.isArray(entry.revisions)
-      && (entry.drafts || []).some(ld => C.plainObject(ld) && !Array.isArray(ld.revisions))) {
+      && (entry.drafts || []).some(ld => C.plainObject(ld) && (!Array.isArray(ld.revisions) || ld.revisions.length === 0))) {
       const known = new Set([
         ...run.drafts.flatMap(d => (Array.isArray(d?.revisions) ? d.revisions : [])),
         ...(entry.drafts || []).map(ld => ld?.head).filter(Boolean),
@@ -2074,7 +2116,7 @@ function createStudioStore({root, now = Date.now, maxBytes = MAX_STUDIO_BYTES, w
     }
     return total;
   }
-  return {readList, readRun, readRevision, transaction, dirOf, safeUnlink, studioBytes, cleanupErrors};
+  return {readList, readScopedRunForRevision, readRevisionStrict, readRun, readRevision, transaction, dirOf, safeUnlink, studioBytes, cleanupErrors};
 }
 
 // ───────────── 엔진 ─────────────
@@ -2652,30 +2694,35 @@ function createDesignEngine({root, llm, images = null, now = Date.now, maxStudio
   }
   async function revision(who, id) {
     // r7 GH6: 목록에서 이미 탈락한 묶음의 판은 디스크 정리가 덜 끝났어도 반환하지 않는다
-    const l = await store.readList(who);
-    const run = l.runs.find(r => (r.revisions || []).includes(id));
+    // GA6: 전체 묶음을 읽지 않고 list.json, 대상 묶음 파일, 대상 판 파일만 한 번씩 검증해 읽는다
+    if (!ID.test(String(id))) return null;
+    const run = await store.readScopedRunForRevision(who, id);
     if (!run) return null;
-    const rev = await store.readRevision(who, id);
+    const rev = await store.readRevisionStrict(who, run, id);
     if (!rev || rev.pruned || rev.runId !== run.id) return null;
     return rev;
   }
   async function revisionChain(who, id) {
     // r8 GA18: 같은 묶음 · 같은 초안에 속한 판만 이력으로 따라간다
-    const l = await store.readList(who);
-    const run = l.runs.find(r => (r.revisions || []).includes(id));
+    // GA6: 대상 묶음과 사슬에 속한 판 파일만 한 번씩 읽는다
+    if (!ID.test(String(id))) return [];
+    const run = await store.readScopedRunForRevision(who, id);
     if (!run) return [];
     const runRevs = new Set(run.revisions || []);
-    let cur = await store.readRevision(who, id);
+    let cur = await store.readRevisionStrict(who, run, id);
     if (!cur || cur.runId !== run.id || !runRevs.has(cur.id)) return [];
     const draftId = cur.draftId;
     const draftEntry = (run.drafts || []).find(d => d.draftId === draftId);
-    const allowedRevs = Array.isArray(draftEntry?.revisions) ? new Set(draftEntry.revisions) : runRevs;
+    // GA5: 빈 draft.revisions 배열은 제한이 없는 것으로 보고 묶음 전체 판 집합을 쓴다(readRun의 reconcileRun과 일치)
+    const allowedRevs = Array.isArray(draftEntry?.revisions) && draftEntry.revisions.length > 0 ? new Set(draftEntry.revisions) : runRevs;
     const out = [];
     const seen = new Set();
     while (cur && !seen.has(cur.id) && cur.runId === run.id && cur.draftId === draftId && runRevs.has(cur.id) && allowedRevs.has(cur.id) && out.length < MAX_ACTIVE_REVISIONS) {
       seen.add(cur.id);
       out.push({id: cur.id, at: cur.at, instruction: cur.instruction || null, slopScore: cur.slop?.score ?? null, pruned: !!cur.pruned});
-      cur = cur.parent ? await store.readRevision(who, cur.parent) : null;
+      const next = cur.parent;
+      cur = next && !seen.has(next) && runRevs.has(next) && allowedRevs.has(next) && out.length < MAX_ACTIVE_REVISIONS
+        ? await store.readRevisionStrict(who, run, next) : null;
     }
     return out;
   }

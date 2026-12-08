@@ -239,6 +239,18 @@ jobs:
           echo "SYNK_PYTHON=$venv_dir/bin/python" >> "$GITHUB_ENV"
           export PYTHONPATH="$site_dir${PYTHONPATH:+:$PYTHONPATH}"
           echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
+      - name: setup Go for remote-ops-go tests
+        if: matrix.bundle == '루트'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: SYNK-appsscript/tools/remote-ops-go/go.mod
+          cache: false
+      - name: build remote-ops-go binary for root tests
+        if: matrix.bundle == '루트'
+        run: |
+          go_dir="$RUNNER_TEMP/remote-ops-go"
+          node tools/remote-ops-go/install.cjs --install-dir "$go_dir"
+          echo "SYNK_REMOTE_OPS_GO_DIR=$go_dir" >> "$GITHUB_ENV"
       - name: install the pinned manual font tools
         if: matrix.bundle == 'experiences'
         run: |

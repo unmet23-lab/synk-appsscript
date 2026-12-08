@@ -1547,9 +1547,12 @@ test('몽골 하루 3편 B안(12-07) — 손글씨이름 · 오팔린실사 칸�
   assert.equal(T.slotFor('2026-12-08T14:00:00+09:00', a).format, '오팔린실사'); // 한국 14:00 = 울란바토르 13:00
   assert.equal(T.slotFor('2026-12-08T09:00:00+09:00', a).format, '손글씨이름');
   assert.equal(T.slotKey('lab-instagram', a, T.allSlots(a)[1]), 'lab-instagram 오팔린실사');
-  assert.deepEqual(돌림.OWN_FORMATS, ['손글씨이름', '오팔린실사']);
+  assert.deepEqual(돌림.OWN_FORMATS, ['손글씨이름', 'PULSE실사', '오팔린실사']);
   const r = 돌림.plan({ accounts: { 'lab-instagram': a }, originals: [], from: '2026-12-08', days: 2 });
   assert.deepEqual(r.cells.map((c) => `${c.day} ${c.format}`), ['2026-12-08 이야기', '2026-12-09 이야기'], '앞 두 칸은 돌림 칸이 아니다');
+  const b = { ...a, dailyFormats: ['손글씨이름', 'PULSE실사', '이야기'], dailyFormatsFrom: { 손글씨이름: '2026-12-08', PULSE실사: '2026-12-08' } };
+  const rb = 돌림.plan({ accounts: { 'lab-instagram': b }, originals: [], from: '2026-12-08', days: 2 });
+  assert.deepEqual(rb.cells.map((c) => `${c.day} ${c.format}`), ['2026-12-08 이야기', '2026-12-09 이야기'], 'PULSE실사 칸도 돌림 칸이 아니다');
 });
 
 test('12-07 교차 검수 GB3 — 시간표 전환(dailyHistory) 경계: 12-07은 옛 이야기 · 노래 칸, 12-08은 이야기 칸만이고, 전환일 새벽 판은 앞 날 20:00 노래 칸을 막는다', () => {

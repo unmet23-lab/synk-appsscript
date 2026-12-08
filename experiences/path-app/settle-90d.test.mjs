@@ -140,5 +140,5 @@ test('상단 요약은 모든 사람의 기한으로 단정하지 않고, 영어
 });
 test('급한 법정 배지는 글자색을 따로 정한다', () => {
   const css = readFileSync(new URL('styles.css', import.meta.url), 'utf8');
-  assert.match(css, /\[data-group=legal\] \.sd-arr-item\[data-tone=soon\] \.sd-arr-top>span:first-child\{background:var\(--sd-urgent-ink\);color:#0b0c0e\}/);
+  assert.match(css, /\[data-group=legal\] \.sd-arr-item\[data-tone=soon\] \.sd-arr-top>span:first-child\{background:var\(--sd-urgent-ink\);color:#0b0b0b\}/);
 });

@@ -1782,6 +1782,12 @@ test('r2 Wave 1 regressions (GA1~GA10, GB1~GB4, GC10, GG14): account_changed/met
 
   // r7 회귀 (GA3 · GB1~GB4 · GE1 · GI5~GI6): 공용 회로 연동, Claude 무출력 거절 무과금, content_filter 거절, 이미지 0토큰/총량 보수 정산, _AQ._ 탐지, 디자인 업종/FFFFFF
   assert.equal(DC.hasSecret('강조 _' + aqKey + '_ 끝'), true, 'r7 GE1: 마크다운 밑줄 안 AQ. 키 탐지');
+  const scrubbedAq = DC.scrub('강조 _' + aqKey + '_ 끝');
+  assert.equal(scrubbedAq.includes(aqKey), false, 'GA8: 마크다운 밑줄 안 AQ. 키가 가림 결과에 남지 않음');
+  assert.equal(scrubbedAq, '강조 _[가림] 끝', 'GA8: 키 끝의 밑줄까지 보수적으로 가려 한 글자도 노출하지 않음');
+  assert.equal(DC.scrub('AQ.' + 'A'.repeat(20) + '_'), '[가림]', 'GA2: 평문 키 끝 _도 전부 가림');
+  assert.equal(DC.scrub('`_AQ.' + 'A'.repeat(20) + '_.`'), '`_[가림]`', 'r2 GA1: 백틱 안 키 끝 _·.도 전부 가림');
+  assert.equal(DC.scrub('\\_AQ.' + 'A'.repeat(20) + '_'), '[가림]', 'r2 GA2: 이스케이프 밑줄 뒤 키 끝 _도 전부 가림');
   const pRefuse = createSolioByokDesignProviders({fetch: async url => url.includes('anthropic')
     ? jsonReply({content: [], stop_reason: 'refusal', stop_details: {category: 'general_harms'}, usage: {input_tokens: 800, output_tokens: 0}})
     : url.includes('images/generations')
@@ -1869,6 +1875,69 @@ test('r2 Wave 1 regressions (GA1~GA10, GB1~GB4, GC10, GG14): account_changed/met
   assert.equal(sharedHost.getCircuit({provider: 'claude', accountId: 'acc-1'}), 'payment_required');
   assert.equal(sharedHost.acknowledgeBillingFix({provider: 'claude', accountId: 'acc-1'}), true, 'r8 GA3: DB 복구 뒤 같은 프로세스에서 차단 해제 성공');
   dbShare.close();
+
+  // GA7: 반대 방향. 디자인 요청 402가 제어 DB 기록 실패와 겹쳐도 일반 요청이 공급자 호출 없이 차단되고, 확인 뒤 정상 복구된다
+  const dbRev = new DatabaseSync(':memory:');
+  let blockRevWrite = false;
+  const origPrepareRev = dbRev.prepare.bind(dbRev);
+  dbRev.prepare = (sql, ...rest) => {
+    const stmt = origPrepareRev(sql, ...rest);
+    if (String(sql).includes('INSERT INTO solio_byok_v1')) {
+      const origRun = stmt.run.bind(stmt);
+      stmt.run = (bucket, ...args) => {
+        if (bucket === 'control' && blockRevWrite) throw new Error('disk_io_error');
+        return origRun(bucket, ...args);
+      };
+    }
+    return stmt;
+  };
+  let regularHits = 0;
+  let design402 = true;
+  const revProv = {
+    ...sharedProv,
+    claude: {
+      ...sharedProv.claude,
+      execute: async () => { regularHits++; return {value: 'ok', usage: {inputTokens: 10, outputTokens: 10}}; },
+    },
+  };
+  const revHost = createSolioByokHost({
+    db: dbRev,
+    safeStorage: {isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'gnome_libsecret', encryptString: s => Buffer.from(s), decryptString: b => b.toString('utf8')},
+    getMemberId: () => 'member-ga7-reverse',
+    providers: revProv,
+    designProviders: {
+      claude: {
+        text: {
+          prepare: ({prompt}) => ({model: 'claude-sonnet-5-5', request: {prompt}, rates: {inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000}, maxTokens: {inputTokens: 100, outputTokens: 100}}),
+          execute: async () => {
+            if (design402) { blockRevWrite = true; throw Object.assign(new Error('pay'), {status: 402}); }
+            return {value: 'ok', usage: {inputTokens: 10, outputTokens: 10}};
+          },
+        },
+      },
+    },
+    now: () => tickR8,
+    ensureSafeStorageReady: async () => true,
+  });
+  await revHost.registerKey('claude', DESIGN_KEYS.claude);
+  revHost.setPolicy({enabledProviders: ['claude'], limits: {dailyMicros: 1_000_000, monthlyMicros: 10_000_000}});
+  assert.equal(revHost.recordObservation({
+    provider: 'claude', accountId: 'acc-1',
+    observation: {memberId: 'member-ga7-reverse', accountId: 'acc-1', service: 'claude', source: 'auto', state: 'ok', transportOk: true, stateAt: tickR8,
+      live: {readAt: tickR8, session: {usedPercent: 100, resetsAt: tickR8 + 600_000}}},
+  }), true);
+  const desRes = await revHost.runDesignTask({provider: 'claude', kind: 'text', prompt: 'hi', requestId: 'req-ga7-des-402'});
+  assert.deepEqual([desRes.reason, desRes.circuitPersistFailed], ['payment_required', true], 'GA7: 디자인 402와 제어 DB 기록 실패를 함께 알림');
+  blockRevWrite = false; design402 = false;
+  const regBlocked = await revHost.run({provider: 'claude', accountId: 'acc-1', requestId: 'req-ga7-reg-after-des', payload: {text: 'hi'}});
+  // 일반 라우터는 이미 열린 차단기를 circuit_open으로 알리고(byok-fallback-router 계약), 차단 사유 자체는 getCircuit이 payment_required로 돌려준다
+  assert.deepEqual([regBlocked.route, regBlocked.reason, regularHits], ['blocked', 'circuit_open', 0], 'GA7: 디자인 보류 402 뒤 일반 요청이 공급자 호출 없이 차단');
+  assert.equal(revHost.getCircuit({provider: 'claude', accountId: 'acc-1'}), 'payment_required', 'GA7: 보류됐던 디자인 402 사유가 일반 차단기에 합쳐짐');
+  assert.equal(revHost.acknowledgeBillingFix({provider: 'claude', accountId: 'acc-1'}), true, 'GA7: DB 복구 뒤 차단 해제 성공');
+  const regOk = await revHost.run({provider: 'claude', accountId: 'acc-1', requestId: 'req-ga7-reg-ok', payload: {text: 'hi'}});
+  assert.equal(regOk.reason === 'payment_required' || regOk.route === 'blocked', false, 'GA7: 해제 뒤 일반 요청 정상 ' + JSON.stringify(regOk));
+  assert.equal(regularHits, 1, 'GA7: 해제 뒤 일반 공급자 1회 호출');
+  dbRev.close();
 
   // r8 GA5 · GA7 · GA12 · GA13: 경쟁사 미확인 메모 차단 · 절 단위 근거 필터 · 표식 반쪽/서로게이트 보존
   const Canon = require('../src/solio-canon.cjs');

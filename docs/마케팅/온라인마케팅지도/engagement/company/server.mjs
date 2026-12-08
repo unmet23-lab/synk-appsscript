@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { Store, now, today, token, hash, publicUser, passwordMatches, passwordHashAsync } from './store.mjs';
 import {createJsonCompressor,acceptsGzip} from './json-compression.mjs';
@@ -309,7 +309,8 @@ export function defaultCsReceiptMail(pulseMail,{store,env=process.env,clock=()=>
     if(!now.ready)return {ok:false,mailStatus:now.reason};
     let ticket;try{ticket=limiter.reserve(to,inquiryId);}catch{return {ok:false,mailStatus:'failed'};}
     if(!ticket?.ok)return {ok:false,mailStatus:'rate_limited'};
-    const key=('cs-receipt:'+(typeof inquiryId==='string'&&inquiryId?inquiryId:receiptNo)).slice(0,160);
+    const rawId=typeof inquiryId==='string'&&inquiryId?inquiryId:String(receiptNo||'');
+    const key=rawId.length>140?'cs-receipt:h:'+createHash('sha256').update(rawId).digest('hex'):'cs-receipt:'+rawId;
     try{
       const verdict=await pulseMail.sendDirect({key,to,subject,body:text});
       if(verdict?.kind==='sent')return {ok:true,mailStatus:'sent'};
@@ -403,6 +404,27 @@ export function createCompanyApp(options={}) {
       return workspaceLink;
     },
   }});
+  // 메신저 구판(direct-task-service.mjs 미포함 배포판 포함)에서도 삭제 취소된 requestId의 뒤늦은 할 일 생성 자체를 410으로 차단한다.
+  // UUID를 소문자로 정규화하고, company.sqlite BEGIN IMMEDIATE 거래로 생성·취소를 직렬화해 두 프로세스 경합을 막는다.
+  const rawCreateTask=messenger.createTaskForCompanyUser,rawRemoveTask=messenger.removeTaskForCompanyUser;
+  const inCancelTx=fn=>store.db.isTransaction?fn():store.transaction(fn);
+  const normReqId=requestId=>{if(typeof requestId!=='string')return null;const norm=requestId.trim().toLowerCase();return norm||null;};
+  const isTaskCancelled=(companyUserId,norm)=>Boolean(
+    store.get('directTaskCancellations',`${companyUserId}:${norm}`)||
+    store.db.prepare("SELECT 1 FROM documents WHERE kind='directTaskCancellations' AND substr(id,1,?)=? AND LOWER(substr(id,?))=? LIMIT 1")
+      .get(companyUserId.length+1,`${companyUserId}:`,companyUserId.length+2,norm)
+  );
+  messenger.removeTaskForCompanyUser=(companyUserId,input)=>inCancelTx(()=>{
+    const res=rawRemoveTask(companyUserId,input);
+    const norm=typeof companyUserId==='string'&&companyUserId?normReqId(input?.requestId):null;
+    if(norm)store.put('directTaskCancellations',`${companyUserId}:${norm}`,{id:`${companyUserId}:${norm}`,cancelledAt:clock()});
+    return res;
+  });
+  messenger.createTaskForCompanyUser=(companyUserId,input)=>inCancelTx(()=>{
+    const norm=typeof companyUserId==='string'&&companyUserId?normReqId(input?.requestId):null;
+    if(norm&&isTaskCancelled(companyUserId,norm))throw httpError('처음 등록한 업무가 지워졌거나 취소됐어요. 새 업무로 등록해 주세요.',410);
+    return rawCreateTask(companyUserId,input);
+  });
   const legacyPort=options.legacyMessengerPort??integrationConfig.legacyMessengerPort;
   if(legacyPort!==undefined&&(!Number.isInteger(legacyPort)||legacyPort<1||legacyPort>65535||legacyPort===port))throw new Error('이전 메신저 연결 포트를 확인해 주세요.');
   const redirectServer=legacyPort===undefined?null:createServer((req,res)=>{

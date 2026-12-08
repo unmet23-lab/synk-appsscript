@@ -222,6 +222,9 @@ export function parseDesktopHashRoute(rawHash) {
   if (body === 'solio/backup') {
     return { view: 'solio', section: 'backup', canonicalHash: '#solio/backup' };
   }
+  if (body === 'solio/design') {
+    return { view: 'solio', section: 'design', canonicalHash: '#solio/design' };
+  }
   if (body === 'benefits') return { view: 'benefits', benefitId: null, canonicalHash: '#benefits' };
   if (body.startsWith('benefits/')) {
     const benefitId = body.slice('benefits/'.length);
@@ -248,6 +251,7 @@ export function formatDesktopRouteHash(route) {
   if (view === 'solio') {
     if (route?.section === 'subscriptions') return '#solio/subscriptions';
     if (route?.section === 'backup') return '#solio/backup';
+    if (route?.section === 'design') return '#solio/design';
     return '#solio';
   }
   if (view === 'benefits') {

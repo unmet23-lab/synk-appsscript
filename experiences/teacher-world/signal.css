@@ -193,3 +193,8 @@ html[data-teacher-app][data-ready="workspace-entry"] #loading{margin-top:24px}
 html[data-teacher-app][data-ready="workspace-entry"] #loading p{margin:0}
 html[data-teacher-app][data-ready="workspace-entry"] #loading p+p{margin-top:16px}
 @media(max-width:820px){html[data-teacher-app][data-ready="workspace-entry"] .topbar{display:none}}
+/* 첫 로딩(준비 전)만: 순수 흑백 에디토리얼 부팅 카드. data-ready가 붙은 뒤 안내 · 오류 화면과 #retry 오류는 그대로 둔다. */
+html[data-teacher-app]:not([data-ready]) #loading:not(:has(#retry)){min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:40px 24px;text-align:center;color:var(--sg-ink-2);font-size:14px;letter-spacing:-.01em}
+html[data-teacher-app]:not([data-ready]) #loading:not(:has(#retry))::before{content:"SYNK WORKSPACE";display:block;font-size:11px;font-weight:700;letter-spacing:.26em;color:var(--sg-ink);opacity:.92}
+html[data-teacher-app]:not([data-ready]) #loading:not(:has(#retry))::after{content:"";display:block;width:min(136px,44vw);height:1px;background:linear-gradient(90deg,rgba(255,255,255,.14),rgba(255,255,255,.94) 50%,rgba(255,255,255,.14));background-size:200% 100%;animation:sg-load-sweep 1.55s var(--sg-ease) infinite}
+@keyframes sg-load-sweep{0%{background-position:140% 0}100%{background-position:-60% 0}}

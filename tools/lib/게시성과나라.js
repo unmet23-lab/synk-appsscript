@@ -19,7 +19,7 @@
  * 요약은 07시 제작이 읽는 글이라 표에는 숫자가 있는 계정만 두고, 숫자가 없는 계정은 까닭마다 한 줄로 모은다.
  */
 const T = require('./계정시간.js');
-const { 편형식판정 } = require('./LAB이야기관문.js');
+const { 편형식판정, 실사칸인가 } = require('./LAB이야기관문.js');
 
 // 편 형식(12-07 v2 확인 검수 GB1 · GB7 · CB4 · GD1) — LAB 이야기 관문의 편형식판정 하나를 함께 쓴다(올리기전검사와 같은 셈):
 // 준비.json 「형식」 · 「포맷」 · 「돌림」.형식 가운데 아는 칸 형식(이야기 · 노래 · 퀴즈 · 손글씨이름 · 오팔린실사)이 먼저 — 「포맷: 현지어인사」 같은
@@ -60,7 +60,12 @@ function 줄들({ ledger = [], accounts = {}, now = Date.now(), days = 21, 편�
   const cut = now - days * 86400000;
   const lab = Object.entries(accounts).filter(([, a]) => a && a.brand === 'LAB' && Array.isArray(a.dailyFormats));
   const judged = latestByPoint(ledger).filter((l) => Date.parse(l.publishedAt || '') >= cut && typeof l.metrics?.views === 'number');
-  const formatOf = (l) => (typeof 편형식 === 'function' ? 편형식(l) || '편 못 찾음' : '모름');
+  const formatOf = (l) => {
+    if (typeof 편형식 !== 'function') return '모름';
+    const f = 편형식(l);
+    if (!f) return '편 못 찾음';
+    return 실사칸인가(f) ? 'PULSE실사' : f;
+  };
   const rows = [];
   for (const [key, a] of lab) {
     const mine = judged.filter((l) => l.account === key).map((l) => ({ l, time: T.slotFor(l.publishedAt, a, SLOT_OPTS).time, format: formatOf(l) }));

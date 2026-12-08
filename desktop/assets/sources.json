@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "transformation": "world and messenger: approved existing assets; proportion preserved, centered on white; no recoloring or redrawing. platform: the black orb with dot eyes (decision 11-17), packed from hand-drawn transparent PNGs without redrawing.",
+  "transformation": "world and messenger: Blade Facet obsidian master SVGs (2026-12-09), rasterized full-bleed at 1024px without white border. platform: the black orb with dot eyes (decision 11-17), packed from hand-drawn transparent PNGs without redrawing.",
   "mac": {
     "canvas": 1024,
     "tile": 824,
@@ -30,12 +30,12 @@
       {
         "id": "world",
         "file": "world.png",
-        "sha256": "f590318880ad89fe93048982b84fc26a422b61df2342b35fd572f40f4d1be87c"
+        "sha256": "d7847fae3c6dd01b39075bde545f5c71c3f3ca20d477350904c43984d6d7ec59"
       },
       {
         "id": "messenger",
         "file": "messenger.png",
-        "sha256": "b39aaca54cdda0369faef5f33bc441c9684fbb2a1a9173c5072c4f8e3c4d4423"
+        "sha256": "7048a98aeefa199b2ada213fd59a5e8cfda8ed9d420319b3a6063cfc3b36890b"
       }
     ]
   },
@@ -90,13 +90,13 @@
     },
     {
       "id": "world",
-      "source": "experiences/synk-account/assets/sticker-book.webp",
-      "sha256": "c16dbf3db9716ae6d7d44a9d3d87dc6dded858d4027fb2a2cf0e31a1222c633e"
+      "source": "docs/디자인/브랜드로고_정본_20261209/desktop-icons/world-icon.svg",
+      "sha256": "8688bef4c99b100bf9ee3ea6ecc73438272d2b0fecfd3491c9fd25f2fe28d028"
     },
     {
       "id": "messenger",
-      "source": "experiences/synk-account/assets/laptop-felt.webp",
-      "sha256": "e7fec4f0b240f1d440041bb39cae6adec4784f0624f911605e119abc2d0e1689"
+      "source": "docs/디자인/브랜드로고_정본_20261209/desktop-icons/messenger-icon.svg",
+      "sha256": "27b51060e1e8503df628b465193b6a0e1147084937eb6db0faff878567c90e2b"
     }
   ]
 }

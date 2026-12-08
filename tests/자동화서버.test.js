@@ -739,6 +739,39 @@ test('클로드API요약: 같은 묶음의 무료 키만 차례로 쓰고, 다 �
   assert.deepEqual(fs.readdirSync(tmpRoot), []);
 });
 
+test('클로드API요약 max_tokens 잘림: 기본 8000 · effort는 output_config로만 싣고, stop_reason max_tokens는 텍스트가 없든 일부 있든 SUMMARY_TRUNCATED이며 키 건강은 ok로 남는다', async (t) => {
+  const { 클로드API요약 } = await imp('lib/클로드실행.mjs');
+  const d = tmp(t, 'api-trunc');
+  const tmpRoot = path.join(d, 'tmp'); fs.mkdirSync(tmpRoot);
+  const credFile = write(path.join(d, 'claude-keys.json'), JSON.stringify(번들()));
+  const 본문들 = [];
+  const 답 = (body) => async (u, o) => { 본문들.push(JSON.parse(o.body)); return 응답(200, body); };
+  const 정상 = { content: [{ type: 'text', text: '요약 줄' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } };
+  // 기본값: max_tokens 8000, output_config 없음
+  assert.equal(await 클로드API요약({ credFile, stateDir: path.join(d, 's1'), 입력: 'x', fetch: 답(정상), tmpRoot }), '요약 줄');
+  assert.equal(본문들[0].max_tokens, 8000);
+  assert.ok(!('output_config' in 본문들[0]), 'effort가 없으면 output_config를 싣지 않는다');
+  // effort medium
+  assert.equal(await 클로드API요약({ credFile, stateDir: path.join(d, 's2'), 입력: 'x', effort: 'medium', fetch: 답(정상), tmpRoot }), '요약 줄');
+  assert.deepEqual(본문들[1].output_config, { effort: 'medium' });
+  // 잘못된 effort는 부르지도 않고 거절한다
+  for (const effort of ['max', 'MEDIUM', '', 3]) {
+    await assert.rejects(클로드API요약({ credFile, stateDir: path.join(d, 's3'), 입력: 'x', effort, fetch: 답(정상), tmpRoot }), (e) => e.code === 'INVALID_EFFORT', String(effort));
+  }
+  assert.equal(본문들.length, 2, '잘못된 effort는 API를 부르지 않는다');
+  // stop_reason max_tokens: thinking만(텍스트 0) · 일부 잘린 텍스트
+  const 잘림들 = [
+    ['텍스트 0', { content: [{ type: 'thinking', thinking: '생각', signature: 'sig' }], stop_reason: 'max_tokens', usage: { input_tokens: 1, output_tokens: 8000 } }],
+    ['일부 텍스트', { content: [{ type: 'thinking', thinking: '생각', signature: 'sig' }, { type: 'text', text: '{"요약":["잘린' }], stop_reason: 'max_tokens', usage: { input_tokens: 1, output_tokens: 8000 } }],
+  ];
+  for (const [이름, body] of 잘림들) {
+    const stateDir = path.join(d, `t-${이름}`);
+    await assert.rejects(클로드API요약({ credFile, stateDir, 입력: 'x', effort: 'medium', fetch: 답(body), tmpRoot }), (e) => e.code === 'SUMMARY_TRUNCATED', 이름);
+    assert.equal(JSON.parse(읽(path.join(stateDir, 'claude-key-health.json'))).ok, true, `${이름}: 키 자체는 정상이다`);
+  }
+  assert.deepEqual(fs.readdirSync(tmpRoot), []);
+});
+
 // ---------- 메일 ----------
 
 /** 가짜 Gmail: 계정(refresh token)마다 편지들. */
@@ -1264,6 +1297,136 @@ test('Fable #3 mail-sweep 작업: 같은 묶음이 두 번 연속 SUMMARY_INVALI
   assert.deepEqual(둘째.보낸, ['[중요 메일] 2026-12-05 10:10\n- 메일 요약 형식 오류로 중요 메일을 자동 판별하지 못했어요(새 메일 2통, 메일함 확인 필요)']);
   assert.equal(JSON.parse(읽(cf)).accounts['a@x.com'].lastEpoch, 초 + 600, '두 번째에는 커서를 올린다');
   assert.match(읽(path.join(w.p.exports, 'mail-sweep', '2026-12-05.md')), /\(요약 형식 오류로 자동 분류에 실패했어요 — 새 메일 2통을 메일함에서 직접 확인해 주세요\.\)/);
+  assert.ok(!fs.existsSync(실패파일));
+});
+
+test('메일훑기 SUMMARY_TRUNCATED: 25통 묶음은 같은 회차에 절반 축소를 두 번까지(25→13→7) 하고, 7통만 커서를 올려 나머지 18통은 다음 회차가 읽는다', async (t) => {
+  const { 메일훑기 } = await imp('bin/메일훑기.mjs');
+  const 잘림 = () => Object.assign(new Error('잘림'), { code: 'SUMMARY_TRUNCATED' });
+  const w = await 서버폴더(t);
+  계정들(w.p, ['a@x.com']);
+  const g = 가짜메일({ 'rt-a@x.com': Array.from({ length: 25 }, (_, i) => 통(`m${i}`, 초 - 1000 + i)) });
+  const 받은 = [];
+  const 요약 = async (x) => { 받은.push(JSON.parse(x)); if (받은.length <= 2) throw 잘림(); return '{"요약":["일곱 통 요약"],"중요":[]}'; };
+  const r = await 메일훑기({ p: w.p, fetch: g.fetch, now: 지금ms, 요약 });
+  assert.deepEqual([r.status, r.detail.summarized, 받은.map((x) => x.length)], ['ok', 7, [25, 13, 7]]);
+  assert.deepEqual(받은[2].map((x) => x.제목), Array.from({ length: 7 }, (_, i) => `s-m${i}`));
+  const out = 읽(path.join(w.p.exports, 'mail-sweep', '2026-12-05.md'));
+  assert.match(out, /일곱 통 요약/);
+  assert.match(out, /새 메일 25통 가운데 오래된 것부터 7통을 요약했어요/);
+  assert.ok(!fs.existsSync(path.join(w.p.state, 'mail', 'summary-failures.json')));
+  const r2 = await 메일훑기({ p: w.p, fetch: g.fetch, now: 지금ms + 1000, 요약 });
+  assert.equal(r2.status, 'ok');
+  assert.deepEqual(받은[3].map((x) => x.제목), Array.from({ length: 18 }, (_, i) => `s-m${i + 7}`), '나머지 18통은 다음 회차가 읽는다');
+
+  // 2차 축소 직전에 요약마감(마감 + 3분)까지 15초가 안 남으면 부르지 않고 TIME_BUDGET으로 끝낸다(커서 유지, 횟수 안 쌓음)
+  const w2 = await 서버폴더(t);
+  계정들(w2.p, ['a@x.com']);
+  const g2 = 가짜메일({ 'rt-a@x.com': Array.from({ length: 25 }, (_, i) => 통(`m${i}`, 초 - 1000 + i)) });
+  let 지금 = 0;
+  const 받은2 = [];
+  // 예산 100초 + 요약여유 180초 = 요약마감 280초. 1차 축소가 끝나면 남은 시간이 10초다.
+  const 요약2 = async (x, o) => { 받은2.push([JSON.parse(x).length, o.timeoutMs]); 지금 += 받은2.length === 1 ? 80_000 : 190_000; throw 잘림(); };
+  const x = await 메일훑기({ p: w2.p, fetch: g2.fetch, now: 지금ms, 요약: 요약2, 예산ms: 100_000, 시계: () => 지금 });
+  assert.deepEqual([x.status, x.code], ['failed', 'TIME_BUDGET']);
+  assert.deepEqual(받은2, [[25, 180_000], [13, 180_000]], '남은 10초로는 2차 축소를 하지 않는다');
+  assert.equal(JSON.parse(읽(path.join(w2.p.state, 'mail', 'cursors.json'))).accounts['a@x.com'].lastEpoch, null, '커서는 그대로다');
+  assert.ok(!fs.existsSync(path.join(w2.p.state, 'mail', 'summary-failures.json')), '마감 부족은 형식 오류 횟수로 세지 않는다');
+});
+
+test('메일훑기 GPT GA1: 첫 요약과 축소 재시도는 모두 요약마감(시작 + 16분 + 3분) 안에서 timeoutMs를 받고, 진행 중 마감에 걸리면 TIME_BUDGET으로 커서와 횟수를 두지 않는다', async (t) => {
+  const { 메일훑기, 지시 } = await imp('bin/메일훑기.mjs');
+  const 요약마감 = 19 * 60_000;
+  const 세상 = async () => {
+    const w = await 서버폴더(t);
+    계정들(w.p, ['a@x.com']);
+    const g = 가짜메일({ 'rt-a@x.com': Array.from({ length: 25 }, (_, i) => 통(`m${i}`, 초 - 1000 + i)) });
+    return { w, g, 실패파일: path.join(w.p.state, 'mail', 'summary-failures.json'), 커서: () => JSON.parse(읽(path.join(w.p.state, 'mail', 'cursors.json'))).accounts['a@x.com'].lastEpoch };
+  };
+  // ① 조회 15분 + 첫 요약 160초 잘림(17분 40초) → 1차 축소는 남은 80초에 맞춰 75초로 묶이고, 진행 중 마감 타이머에 끊긴다
+  {
+    const s = await 세상();
+    let 지금 = 0;
+    const 부름 = [], 잰 = [];
+    const fetch = async (url, o = {}) => {
+      const u = new URL(url);
+      if (u.hostname === 'api.anthropic.com') {
+        const b = JSON.parse(o.body);
+        assert.equal(b.system, 지시);
+        부름.push({ 수: JSON.parse(b.messages[0].content).length, 신호: o.signal instanceof AbortSignal });
+        if (부름.length === 1) { 지금 += 160_000; return 응답(200, { stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"요약":["잘' }], usage: { input_tokens: 1, output_tokens: 8000 } }); }
+        // 응답 없이 걸려 있다가 신호가 끊기면 그 까닭으로 실패한다
+        return new Promise((_, no) => { o.signal.addEventListener('abort', () => no(o.signal.reason), { once: true }); });
+      }
+      if (지금 === 0) 지금 = 900_000;
+      return s.g.fetch(url, o);
+    };
+    const 원타임 = AbortSignal.timeout, 원 = globalThis.setTimeout, 제한 = [];
+    AbortSignal.timeout = (ms) => { 제한.push(ms); return 원타임.call(AbortSignal, ms); };
+    globalThis.setTimeout = (fn, ms, ...a) => { 잰.push(ms); return 원(fn, ms === 75_000 ? 20 : ms, ...a); };
+    let r;
+    try { r = await 메일훑기({ p: s.w.p, fetch, now: 지금ms, 시계: () => 지금 }); } finally { AbortSignal.timeout = 원타임; globalThis.setTimeout = 원; }
+    assert.deepEqual([r.status, r.code], ['failed', 'TIME_BUDGET']);
+    assert.deepEqual(부름, [{ 수: 25, 신호: true }, { 수: 13, 신호: true }]);
+    // 메일 조회(30초 제한)는 빼고 모델 호출 제한만 본다
+    assert.deepEqual(제한.filter((ms) => ms > 30_000), [180_000, 75_000], '첫 요약은 180초, 1차 축소는 남은 80초 - 5초');
+    assert.ok(잰.includes(요약마감 - 900_000 - 5_000) && 잰.includes(75_000), '키 요청마다 요약마감 5초 전 타이머를 건다');
+    assert.ok(900_000 + 160_000 + 75_000 < 1_200_000, '어떤 경우에도 systemd 20분 안에 끝난다');
+    assert.equal(s.커서(), null, '커서는 그대로다');
+    assert.ok(!fs.existsSync(s.실패파일), '마감 부족은 형식 오류 횟수로 세지 않는다');
+  }
+  // ② 첫 키가 크레딧 부족으로 실패하는 사이 요약마감 8초 전이 되면 두 번째 키로는 보내지 않는다
+  {
+    const s = await 세상();
+    let 지금 = 0;
+    const 키 = [];
+    const fetch = async (url, o = {}) => {
+      if (new URL(url).hostname === 'api.anthropic.com') {
+        키.push(o.headers['x-api-key'].slice(-3));
+        지금 = 요약마감 - 8_000;
+        return 응답(400, 부족);
+      }
+      return s.g.fetch(url, o);
+    };
+    const r = await 메일훑기({ p: s.w.p, fetch, now: 지금ms, 시계: () => 지금 });
+    assert.deepEqual([r.status, r.code], ['failed', 'TIME_BUDGET']);
+    assert.equal(키.length, 1, `두 번째 키로는 보내지 않는다: ${키}`);
+    assert.equal(s.커서(), null);
+    assert.ok(!fs.existsSync(s.실패파일));
+  }
+  // ③ 조회가 요약마감 10초 전까지 걸리면 첫 요약 자체를 부르지 않는다
+  {
+    const s = await 세상();
+    let 지금 = 0, 불림 = 0;
+    // 상세 조회 도중 시계가 흘러야 이미 띄운 조회는 읽은 것으로 남는다(목록 조회에서 흐르면 상세 조회를 아예 띄우지 않는다)
+    const fetch = async (url, o) => { if (지금 === 0 && /\/messages\/m\d+/.test(new URL(url).pathname)) 지금 = 요약마감 - 10_000; return s.g.fetch(url, o); };
+    const r = await 메일훑기({ p: s.w.p, fetch, now: 지금ms, 시계: () => 지금, 요약: async () => { 불림 += 1; return '{"요약":["x"],"중요":[]}'; } });
+    assert.deepEqual([r.status, r.code, 불림], ['failed', 'TIME_BUDGET', 0]);
+    assert.equal(s.커서(), null);
+    assert.ok(!fs.existsSync(s.실패파일));
+  }
+});
+
+test('메일훑기 SUMMARY_TRUNCATED 작업: 작은 묶음이 두 번 연속 잘리면 첫 회차는 커서를 두고, 둘째 회차는 커서를 올리고 메일함을 직접 보라고 알린다', async (t) => {
+  const { 실행 } = await imp('lib/작업.mjs');
+  const { 메일훑기 } = await imp('bin/메일훑기.mjs');
+  const w = await 서버폴더(t);
+  계정들(w.p, ['a@x.com']);
+  const g = 가짜메일({ 'rt-a@x.com': [통('m1', 초 - 100, { from: 'jury@contest.org', subject: '수상 안내' }), 통('m2', 초 - 90)] });
+  const dir = path.join(w.p.state, 'mail'), cf = path.join(dir, 'cursors.json'), 실패파일 = path.join(dir, 'summary-failures.json');
+  let 부른수 = 0;
+  const 요약 = async () => { 부른수 += 1; throw Object.assign(new Error('잘림'), { code: 'SUMMARY_TRUNCATED' }); };
+  const 첫 = 맥(w, { deps: { 메일: (o) => 메일훑기({ ...o, fetch: g.fetch, 요약 }) } });
+  const a = (await 실행('mail-sweep', {}, 첫.deps)).결과;
+  assert.deepEqual([a.status, a.code, 부른수], ['failed', 'SUMMARY_TRUNCATED', 1], '10통 이하는 줄이지 않는다');
+  assert.equal(JSON.parse(읽(cf)).accounts['a@x.com'].lastEpoch, null, '첫 실패는 커서를 그대로 둔다');
+  assert.deepEqual(Object.values(JSON.parse(읽(실패파일)).counts), [1]);
+  assert.match(첫.보낸[0], /^\[메일 훑기\] 다 읽지 못했어요\(SUMMARY_TRUNCATED\)/);
+  const 둘째 = 맥(w, { now: 지금ms + 600e3, deps: { 메일: (o) => 메일훑기({ ...o, fetch: g.fetch, 요약 }) } });
+  const b = (await 실행('mail-sweep', {}, 둘째.deps)).결과;
+  assert.deepEqual([b.status, b.detail.notified, b.detail.summaryInvalidFallback, b.detail.summarized], ['ok', true, true, 0]);
+  assert.deepEqual(둘째.보낸, ['[중요 메일] 2026-12-05 10:10\n- 메일 요약 형식 오류로 중요 메일을 자동 판별하지 못했어요(새 메일 2통, 메일함 확인 필요)']);
+  assert.equal(JSON.parse(읽(cf)).accounts['a@x.com'].lastEpoch, 초 + 600, '두 번째에는 커서를 올린다');
   assert.ok(!fs.existsSync(실패파일));
 });
 
@@ -3646,7 +3809,7 @@ test('답장 초안 CA4 본문뽑기: Content-Type의 charset(euc-kr · ks_c_560
   assert.deepEqual(['iso-2022-kr', 'ks_c_5601-1987', 'CP949', '', 'utf-8', 'unknown', 'replacement', 'ISO-8859-1'].map((c) => 글자표(c ? `text/plain; charset=${c}` : 'text/plain')), ['euc-kr', 'euc-kr', 'euc-kr', 'utf-8', 'utf-8', 'utf-8', 'utf-8', 'windows-1252']);
 });
 
-test('답장 초안 CA5: 초안생성을 주입하지 않으면 claude-keys.json 묶음으로 Messages API를 max_tokens 2400 · 용도 mail-draft · 남은 시간 timeoutMs로 부른다', async (t) => {
+test('답장 초안 CA5: 초안생성을 주입하지 않으면 claude-keys.json 묶음으로 Messages API를 max_tokens 8000 · effort medium · 용도 mail-draft · 남은 시간 timeoutMs로 부른다', async (t) => {
   const { 메일훑기, 지시, 초안지시 } = await imp('bin/메일훑기.mjs');
   const s = await 초안세상(t);
   const 부름 = [];
@@ -3654,7 +3817,7 @@ test('답장 초안 CA5: 초안생성을 주입하지 않으면 claude-keys.json
     const u = new URL(url);
     if (u.hostname === 'api.anthropic.com') {
       const b = JSON.parse(o.body);
-      부름.push({ 주소: u.href, max_tokens: b.max_tokens, 종류: b.system === 지시 ? '요약' : b.system === 초안지시 ? '초안' : '?', 키: /^sk-ant-api03-[AB]x+$/.test(o.headers['x-api-key']), 모델: b.model });
+      부름.push({ 주소: u.href, max_tokens: b.max_tokens, output_config: b.output_config, 종류: b.system === 지시 ? '요약' : b.system === 초안지시 ? '초안' : '?', 키: /^sk-ant-api03-[AB]x+$/.test(o.headers['x-api-key']), 모델: b.model });
       const text = b.system === 지시 ? await s.요약(b.messages[0].content) : s.초안답(JSON.parse(b.messages[0].content));
       return 응답(200, { content: [{ type: 'text', text }], usage: { input_tokens: 10, output_tokens: 10 } });
     }
@@ -3666,8 +3829,8 @@ test('답장 초안 CA5: 초안생성을 주입하지 않으면 claude-keys.json
   try { r = await 메일훑기({ p: s.w.p, fetch, now: 지금ms, 예산ms: 20_000, 시계: () => 0 }); } finally { AbortSignal.timeout = 원; }
   assert.deepEqual([r.status, r.drafts.length, r.detail.draftError], ['ok', 2, undefined]);
   assert.deepEqual(부름, [
-    { 주소: 'https://api.anthropic.com/v1/messages', max_tokens: 1500, 종류: '요약', 키: true, 모델: 'claude-opus-5-5' },
-    { 주소: 'https://api.anthropic.com/v1/messages', max_tokens: 2400, 종류: '초안', 키: true, 모델: 'claude-opus-5-5' },
+    { 주소: 'https://api.anthropic.com/v1/messages', max_tokens: 8000, output_config: { effort: 'medium' }, 종류: '요약', 키: true, 모델: 'claude-opus-5-5' },
+    { 주소: 'https://api.anthropic.com/v1/messages', max_tokens: 8000, output_config: { effort: 'medium' }, 종류: '초안', 키: true, 모델: 'claude-opus-5-5' },
   ]);
   // 요약은 180초, 본문 조회는 남은 20초, 초안은 남은 20초 - 5초
   assert.ok(잰.includes(180_000));
@@ -3676,6 +3839,29 @@ test('답장 초안 CA5: 초안생성을 주입하지 않으면 claude-keys.json
   const 장부 = 읽(path.join(s.w.p.state, 'mail', 'claude-key-ledger.jsonl')).trim().split('\n').map((l) => JSON.parse(l).용도);
   assert.deepEqual(장부, ['mail-sweep', 'mail-draft']);
   assert.doesNotMatch(파일들글(path.join(s.w.p.state, 'mail')), /sk-ant-api03/, '키 값은 남지 않는다');
+});
+
+test('답장 초안 max_tokens 잘림: 2단계 초안 응답이 stop_reason max_tokens면 초안은 버리고 draftError SUMMARY_TRUNCATED이며 1단계 요약 · 커서는 확정된다', async (t) => {
+  const { 메일훑기, 지시, 초안지시 } = await imp('bin/메일훑기.mjs');
+  const s = await 초안세상(t);
+  const fetch = async (url, o = {}) => {
+    const u = new URL(url);
+    if (u.hostname === 'api.anthropic.com') {
+      const b = JSON.parse(o.body);
+      if (b.system === 지시) return 응답(200, { content: [{ type: 'text', text: await s.요약(b.messages[0].content) }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10 } });
+      assert.equal(b.system, 초안지시);
+      return 응답(200, { content: [{ type: 'thinking', thinking: '생각', signature: 'sig' }, { type: 'text', text: '{"초안":[{"번호":1,"본문":"안녕하' }], stop_reason: 'max_tokens', usage: { input_tokens: 10, output_tokens: 8000 } });
+    }
+    return s.g.fetch(url, o);
+  };
+  const r = await 메일훑기({ p: s.w.p, fetch, now: 지금ms });
+  assert.deepEqual([r.status, r.drafts.length, r.detail.drafts, r.detail.draftError], ['ok', 0, 0, 'SUMMARY_TRUNCATED']);
+  const 글 = 읽(path.join(s.w.p.exports, 'mail-sweep', '2026-12-05.md'));
+  assert.match(글, /서류 보완 요청 1통/);
+  assert.doesNotMatch(글, /### 답장 초안/);
+  const 커서 = JSON.parse(읽(path.join(s.w.p.state, 'mail', 'cursors.json'))).accounts;
+  assert.equal(커서['a@x.com'].lastEpoch, s.n, '1단계 커서는 올라갔다');
+  assert.equal(JSON.parse(읽(path.join(s.w.p.state, 'mail', 'claude-key-health.json'))).ok, true);
 });
 
 // ---------- 답장 초안 교차 검수 r3(GA1~GA8 · CA1~CA4) ----------

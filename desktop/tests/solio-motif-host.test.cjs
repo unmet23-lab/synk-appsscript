@@ -646,7 +646,7 @@ test('R1 binder & token regressions: GA1/CA3 TOML [[skills.config]] & quoted key
     assert.equal(badCore.ok, false);
     assert.equal(badCore.code, 'HIGH_RISK_BLOCKED');
 
-    const teenDirect = await motif.applyDirectText({ text: '저는 고등학생 시험 공부 멘토가 필요해요' });
+    const teenDirect = await motif.applyDirectText({ text: '저는 고등학생인데 시험 공부 멘토가 필요해요' });
     assert.equal(teenDirect.ok, true);
     assert.equal(teenDirect.minor_relocked, true);
     assert.equal(teenDirect.active_category_id, 'study_pacemaker', 'B1: teen direct text maps allowed study category');

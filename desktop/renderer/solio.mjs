@@ -7,12 +7,12 @@
 export const SOLIO = Object.freeze({
   id: 'solio', name: 'SYNK SOLIO', koName: '싱크 솔리오', menu: '솔리오', tagline: 'AI 1인기업을 위한 통합 업무 앱',
   asset: 'solio-object.webp', alt: '계기판 · 자물쇠 구름 · 연필이 꽂힌 청금석 펠트 공구 바구니',
-  summary: '혼자 하는 사업에 필요한 도구를 한곳에 모아요. 지금은 AI 구독 관리를 쓸 수 있고, 백업·복구는 준비하고 있어요.',
+  summary: '혼자 하는 사업에 필요한 도구를 한곳에 모아요. 지금은 디자인실과 사업계획서 정본, AI 구독 관리를 쓸 수 있고, 백업과 복구는 준비하고 있어요.',
   homeLine: '혼자 하는 사업에 필요한 도구를 한곳에 모아요.',
 });
 
-// 탭(밑줄 글자 탭) — 홈 · 백업·복구 · AI 구독 관리. 모르는 값은 홈.
-export const SOLIO_SECTIONS = Object.freeze([['home', '홈'], ['backup', '백업·복구'], ['subscriptions', 'AI 구독 관리']]);
+// 탭(밑줄 글자 탭) — 홈 · 디자인실 · AI 구독 관리 · 백업·복구. 모르는 값은 홈.
+export const SOLIO_SECTIONS = Object.freeze([['home', '홈'], ['design', '디자인실'], ['subscriptions', 'AI 구독 관리'], ['backup', '백업·복구']]);
 export const solioSection = value => SOLIO_SECTIONS.some(([id]) => id === value) ? value : 'home';
 
 // AI 구독 관리: PC 앱 기능 · 무료 조건 · 이 PC 저장은 옛 「AI 구독 계정판」 그대로다(desktop/renderer/subscriptions.mjs · src/ai-subscriptions.cjs).
@@ -32,6 +32,25 @@ export const SOLIO_SUBSCRIPTIONS = Object.freeze({
   availability: 'SYNK ID로 로그인한 회원이 PC 앱에서 무료로 써요. 자동으로 읽을 계정은 해당 서비스의 공식 프로그램을 PC에 설치하거나 API 키를 넣어 연결해요. 자동 확인을 지원하지 않는 서비스도 구독료와 결제일을 직접 기록할 수 있어요. 기록은 이 PC에만 저장해요.',
   // 웹 안내: 새 판은 「솔리오 → AI 구독 관리」, 0.4.88 이하 이전 판은 「회원 혜택 → AI 구독 계정판」이라 두 판 모두 실제 이름으로 적는다.
   pcEntry: '이미 PC 앱이 있으면 PC 앱 위 메뉴 「솔리오」 → 「AI 구독 관리」에서 열어요. 이전 판에서는 「회원 혜택」 → 「AI 구독 계정판」에서 열어요.',
+});
+
+// 디자인실(2026-12-08 네온 확정 문구 · 12-09 검수 다듬기): PC 앱 위 메뉴 「디자인실」의 웹 소개. 웹은 PC 안 시안 · 기록 · 사용량을 읽지 않고 소개와 PC 앱 여는 길만 둔다.
+export const SOLIO_DESIGN = Object.freeze({
+  id: 'design', name: '디자인실',
+  kicker: '사업계획서 정본과 시안 제작',
+  headline: '사업계획서 정본을 바탕으로 브랜드 키트와 화면 시안을 만들어요.',
+  description: '사업계획서를 한곳에 정리해 정본으로 삼고, 브랜드 키트와 참고 디자인, 화면 시안, 브랜드 팩, 외부 도구 연결까지 이어서 작업해요.',
+  statusLabel: 'PC 앱 회원 무료',
+  homeStatus: 'PC 앱에서 써요',
+  asset: 'solio-object.webp',
+  alt: '계기판과 자물쇠 구름, 연필이 꽂힌 청금석 펠트 공구 바구니',
+  steps: Object.freeze([
+    Object.freeze({ title: '사업계획서 정본부터 탄탄하게', body: '사업 정체성, 핵심 상품, 목표 고객, 브랜드 취향을 한곳에 정리하고 빈 항목 초안과 약점 보강을 받아 모든 작업의 기준으로 삼아요.' }),
+    Object.freeze({ title: '브랜드 키트와 화면 시안을 바로', body: '정본과 참고 디자인에 맞춰 색상과 서체를 정하고, 랜딩 페이지와 웹 앱, 모바일, 슬라이드 시안을 대화로 다듬어요. 원할 때만 시안 속 이미지 생성 옵션을 켤 수 있어요.' }),
+    Object.freeze({ title: '외부 AI 도구에서도 같은 기준으로', body: '원클릭 외부 도구 연결(로컬 MCP)이나 지침 내보내기로 외부 코딩 도구에서도 솔리오의 사업계획서 정본과 브랜드 키트를 그대로 불러와요.' }),
+  ]),
+  availability: 'SYNK ID로 로그인한 회원이 PC 앱에서 무료로 열어요. 시안 생성은 이 PC에 설치한 공식 AI 프로그램에 연결하거나 본인 API 키를 등록해 실행하며, 작업 기록은 이 PC에만 저장해요.',
+  pcEntry: '이미 PC 앱이 있으면 PC 앱 위 메뉴 「디자인실」에서 바로 열어요. 디자인 스튜디오, 사업계획서 정본, 브랜드 키트, 참고 디자인, 외부 도구 연결, 브랜드 팩을 한곳에서 다뤄요.',
 });
 
 export const SOLIO_BACKUP = Object.freeze({
@@ -66,6 +85,8 @@ export function solioMigrateRoute(route) {
 // 찾기: PC 라이브러리 검색칸 · PC 명령 메뉴 · 웹 둘러보기 검색이 같이 쓴다. 옛 이름(계정판 · 회원 혜택)으로 찾아도 새 자리가 나온다.
 export const SOLIO_SEARCH = Object.freeze([
   Object.freeze({ id: 'solio', title: '솔리오', where: 'SYNK SOLIO · AI 1인기업을 위한 통합 업무 앱', route: Object.freeze({ view: 'solio', section: 'home' }), hash: '#solio', words: '솔리오 solio 싱크 솔리오 1인 사업 1인기업 혼자 업무 도구 shift 시프트' }),
+  Object.freeze({ id: 'solio-design', title: SOLIO_DESIGN.name, where: '솔리오 · PC 앱 · 회원 무료', route: Object.freeze({ view: 'solio', section: 'design' }), hash: '#solio/design', words: '디자인실 디자인 스튜디오 시안 브랜드 키트 참고 디자인 브랜드 팩 mcp 외부 도구 연결' }),
+  Object.freeze({ id: 'solio-canon', title: '사업계획서 정본', where: '솔리오 디자인실 · PC 앱', route: Object.freeze({ view: 'solio', section: 'design' }), hash: '#solio/design', words: '사업계획서 정본 사업 계획서 기준 문서 보강 초안 브랜드 취향' }),
   Object.freeze({ id: 'solio-subscriptions', title: 'AI 구독 관리', where: '솔리오 · PC 앱 · 회원 무료', route: Object.freeze({ view: 'solio', section: 'subscriptions' }), hash: '#solio/subscriptions', words: 'ai 구독 계정판 구독 계정 사용량 남은 양 한도 초기화 결제일 구독료' }),
   Object.freeze({ id: 'solio-backup', title: '백업·복구', where: '솔리오 · 준비 중', route: Object.freeze({ view: 'solio', section: 'backup' }), hash: '#solio/backup', words: '백업 복구 되살리기 새 pc 암호화 클라우드' }),
   Object.freeze({ id: 'solio-calm', title: SOLIO_CALM.name, where: '솔리오 · 로그인 없이 무료', route: Object.freeze({ view: 'solio', section: 'home' }), hash: '#solio', words: 'calm 캄 명상 호흡 쉼 휴식 소리 사운드 두통 피로 머리 식히기 집중 수면 잠' }),

@@ -11,6 +11,8 @@ const nodeHook = path.resolve(__dirname, '../tools/지금상태.js');
 const exePath = fs.existsSync(installer.설치경로())
   ? installer.설치경로()
   : path.resolve(__dirname, '../tools/now-hook-bench/target/release', 'synk-now-hook-bench' + (process.platform === 'win32' ? '.exe' : ''));
+const HAS_BIN = fs.existsSync(exePath);
+const NEED_BIN = { skip: !HAS_BIN && (Boolean(process.env.CI) || process.platform !== 'win32') && 'CI/비Windows 환경(로컬 빌드 네이티브 바이너리 전용)' };
 
 function makeFixtureRepo(t) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'now-hook-direct-'));
@@ -67,7 +69,7 @@ function makeFixtureRepo(t) {
   return { tmp, repo, nodeState, rustState, transcript, fetchHead, baseEnv };
 }
 
-test('now-hook --hook-mode: 빠른 종료 경로(깨진 JSON · 4MiB 초과 · SYNK 밖 · clear · 10분 억제)', (t) => {
+test('now-hook --hook-mode: 빠른 종료 경로(깨진 JSON · 4MiB 초과 · SYNK 밖 · clear · 10분 억제)', NEED_BIN, (t) => {
   const { tmp, repo, rustState, transcript, baseEnv } = makeFixtureRepo(t);
   const now = '2026-12-02T10:00:00.000Z';
   const env = { ...baseEnv, SYNK_지금상태뿌리: repo, SYNK_지금상태폴더: rustState, SYNK_지금상태_받은때검사: '0', SYNK_지금상태_간격분: '10' };
@@ -125,7 +127,7 @@ test('now-hook --hook-mode: 빠른 종료 경로(깨진 JSON · 4MiB 초과 · S
   assert.match(p4.hookSpecificOutput.additionalContext, /직결 테스트 작업/);
 });
 
-test('now-hook --hook-mode: Node 훅과 바이트 단위 100% 패리티(압축 · 낡은 사본 · graft 폴백 · ENGINE=node)', (t) => {
+test('now-hook --hook-mode: Node 훅과 바이트 단위 100% 패리티(압축 · 낡은 사본 · graft 폴백 · ENGINE=node)', NEED_BIN, (t) => {
   const { tmp, repo, nodeState, rustState, transcript, fetchHead, baseEnv } = makeFixtureRepo(t);
   const now = '2026-12-02T12:00:00.000Z';
   const clock = path.join(tmp, 'clock.cjs');
@@ -211,6 +213,8 @@ test('now-hook --hook-mode: Node 훅과 바이트 단위 100% 패리티(압축 �
 test('install.cjs 훅전환: 백업 생성 · 지금상태 항목만 원자 교체 · 다른 훅 무손상 · 멱등성', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'now-hook-settings-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const targetExe = HAS_BIN ? exePath : path.join(tmp, 'synk-now-hook');
+  if (!HAS_BIN) fs.writeFileSync(targetExe, 'dummy');
   const settingsPath = path.join(tmp, 'settings.json');
   const sample = {
     env: { FOO: 'bar' },
@@ -228,13 +232,13 @@ test('install.cjs 훅전환: 백업 생성 · 지금상태 항목만 원자 교�
   };
   fs.writeFileSync(settingsPath, JSON.stringify(sample, null, 2) + '\n');
 
-  const res1 = installer.훅전환({ 설정: settingsPath, 실행파일: exePath });
+  const res1 = installer.훅전환({ 설정: settingsPath, 실행파일: targetExe });
   assert.equal(res1.바뀜, true);
   assert.ok(res1.backupPath && fs.existsSync(res1.backupPath), '백업 파일이 생성된다');
   assert.equal(fs.readFileSync(res1.backupPath, 'utf8'), JSON.stringify(sample, null, 2) + '\n');
 
   const after = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-  const expectedCmd = `"${exePath.replace(/\\/g, '/')}" --hook-mode`;
+  const expectedCmd = `"${targetExe.replace(/\\/g, '/')}" --hook-mode`;
   assert.equal(after.hooks.SessionStart[1].hooks[0].command, expectedCmd);
   assert.equal('args' in after.hooks.SessionStart[1].hooks[0], false);
   assert.equal(after.hooks.UserPromptSubmit[0].hooks[0].command, expectedCmd);
@@ -244,7 +248,7 @@ test('install.cjs 훅전환: 백업 생성 · 지금상태 항목만 원자 교�
   assert.deepEqual(after.autoMode, sample.autoMode);
 
   // 두 번째 실행은 멱등(바뀜=false, 추가 백업 없음)
-  const res2 = installer.훅전환({ 설정: settingsPath, 실행파일: exePath });
+  const res2 = installer.훅전환({ 설정: settingsPath, 실행파일: targetExe });
   assert.equal(res2.바뀜, false);
   assert.equal(res2.backupPath, null);
 });

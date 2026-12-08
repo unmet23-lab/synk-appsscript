@@ -667,3 +667,20 @@ test('12-07 v2 확인 검수 GA8 · GD14 — 낡음은 .tmp/실사학습_마지�
   assert.equal(r.낡음, true);
   assert.equal(r.마지막수집시각, undefined);
 });
+
+test('12-09 교차 검수 A2·CA3 — 영상기준 실사편인가는 2음절(증시우려·출시우선·피아노아저씨)·영문 부분문자열(drivetime)을 오탐하지 않는다', () => {
+  const { 실사편인가 } = require('../tools/영상기준.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '영상기준-경계-'));
+  try {
+    for (const bad of ['synkbrief_증시우려_20261210', 'SHIFT_출시우선_20261210', 'LAB_피아노아저씨_20261210', 'LAB_drivetime_20261210']) {
+      const p = path.join(dir, bad);
+      fs.mkdirSync(p, { recursive: true });
+      assert.equal(실사편인가(p), false, `${bad} 오탐 금지`);
+    }
+    for (const ok of ['LAB_리벳인사_mn_20261209', 'LAB_윤슬_인사_mn_20261210', 'PULSE_RIVET_데뷔티저_20261208']) {
+      const p = path.join(dir, ok);
+      fs.mkdirSync(p, { recursive: true });
+      assert.equal(실사편인가(p), true, `${ok} 실사 인식`);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

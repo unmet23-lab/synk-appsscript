@@ -2,7 +2,7 @@
 // 옛 회원 혜택 주소 이음, 내 홈 솔리오 칸, 둘러보기 「솔리오와 회원 혜택」 묶음. 글은 PC와 같은 원천(desktop/renderer/solio.mjs)이다.
 // 웹은 이 PC의 AI 구독 사용량을 읽지 않는다 — AI 구독 관리는 소개와 PC 앱 여는 길만 둔다.
 // 공개본 묶음은 바뀐 조각만 얹으므로(qa/solio-20261113) 이 파일의 최상위 이름은 모두 solio로 시작한다.
-import { SOLIO, SOLIO_SECTIONS, SOLIO_SUBSCRIPTIONS, SOLIO_BACKUP, SOLIO_CALM, SOLIO_LEGACY_BENEFITS, solioSearch, solioSection } from '../../../desktop/renderer/solio.mjs';
+import { SOLIO, SOLIO_SECTIONS, SOLIO_DESIGN, SOLIO_SUBSCRIPTIONS, SOLIO_BACKUP, SOLIO_CALM, SOLIO_LEGACY_BENEFITS, solioSearch, solioSection } from '../../../desktop/renderer/solio.mjs';
 import { shelfItem, shelfColumns } from './platform-shelf.mjs';
 import { benefitItem } from './member-benefits.mjs';
 
@@ -24,14 +24,15 @@ function solioTabs(section) {
 
 function solioHome() {
   const rows = `<ul class="rows solio-rows">`
-    + `<li class="row"><a class="row-main" href="#solio/subscriptions">${SOLIO_SUBSCRIPTIONS.name}</a><span class="solio-state">${solioDot('ok')}지금 써요 · PC 앱</span><p class="solio-row-text">${SOLIO_SUBSCRIPTIONS.headline}</p></li>`
+    + `<li class="row"><a class="row-main" href="#solio/design">${SOLIO_DESIGN.name}</a><span class="solio-state">${solioDot('ok')}${SOLIO_DESIGN.homeStatus}</span><p class="solio-row-text">${SOLIO_DESIGN.headline}</p></li>`
+    + `<li class="row"><a class="row-main" href="#solio/subscriptions">${SOLIO_SUBSCRIPTIONS.name}</a><span class="solio-state">${solioDot('ok')}${SOLIO_DESIGN.homeStatus}</span><p class="solio-row-text">${SOLIO_SUBSCRIPTIONS.headline}</p></li>`
     + `<li class="row"><a class="row-main" href="#solio/backup">${SOLIO_BACKUP.name}</a><span class="solio-state">${solioDot('planned')}${SOLIO_BACKUP.statusLabel}</span><p class="solio-row-text">${SOLIO_BACKUP.headline}</p></li>`
     // Calm은 계정 없이 여는 공개 앱이라 계정 확인 · 열기 기록(data-web) 없이 새 창으로만 연다
     + `<li class="row"><a class="row-main" href="${SOLIO_CALM.url}" target="_blank" rel="noopener noreferrer">${SOLIO_CALM.name} ↗</a><span class="solio-state">${solioDot('ok')}${SOLIO_CALM.statusLabel}</span><p class="solio-row-text">${SOLIO_CALM.headline}</p></li></ul>`;
   return `<div class="detail solio-detail"><div class="detail-art"><div class="detail-stage"><img src="${solioArt(SOLIO.asset)}" alt="${solioEsc(SOLIO.alt)}"></div></div>`
     + `<div class="detail-text"><p class="aud">${SOLIO.tagline}</p><h1 id="solio-title">${SOLIO.menu}</h1><p class="sum">${SOLIO.summary}</p>`
-    + `<div class="acts"><a class="sb-btn" href="#solio/subscriptions">AI 구독 관리 보기 ${solioArrow}</a></div>`
-    + `<p class="state">${solioDot('ok')}AI 구독 관리 · PC 앱에서 써요 · 회원 무료</p>`
+    + `<div class="acts"><a class="sb-btn" href="#solio/design">디자인실 보기 ${solioArrow}</a><a class="sb-btn soft" href="#solio/subscriptions">AI 구독 관리 보기 ${solioArrow}</a></div>`
+    + `<p class="state">${solioDot('ok')}디자인실과 AI 구독 관리는 PC 앱에서 회원 무료로 써요.</p>`
     + `<section class="info solio-contents" aria-labelledby="solio-contents-title"><h2 id="solio-contents-title">들어 있는 것</h2>${rows}</section></div></div>`;
 }
 
@@ -51,9 +52,19 @@ function solioSubscriptions() {
     + `<section class="info benefit-how"><h2>이렇게 써요</h2><ol class="steps">${item.steps.map((step, index) => `<li><span class="step-number">0${index + 1}</span><div><h3>${step.title}</h3><p>${step.body}</p></div></li>`).join('')}</ol></section></div></div>`;
 }
 
+// 디자인실(웹): 소개와 PC 앱 여는 길. PC 안 정본 · 시안 · 기록 · 사용량은 보이지 않는다.
+function solioDesign() {
+  const item = SOLIO_DESIGN;
+  return `<div class="detail solio-detail solio-design"><div class="detail-art"><div class="detail-stage"><img src="${solioArt(item.asset)}" alt="${solioEsc(item.alt)}"></div></div>`
+    + `<div class="detail-text"><p class="aud">솔리오, ${item.kicker}</p><h1 id="solio-title">${item.name}</h1><p class="sub">${item.headline}</p><p class="sum">${item.description}</p>`
+    + `<div class="acts"><a class="sb-btn" href="#downloads">PC 앱 받기 ${solioArrow}</a></div>`
+    + `<p class="state">${solioDot('ok')}${item.statusLabel}</p><p class="benefit-availability">${item.availability}</p><p class="solio-pc-entry">${item.pcEntry}</p>`
+    + `<section class="info benefit-how"><h2>이렇게 써요</h2><ol class="steps">${item.steps.map((step, index) => `<li><span class="step-number">0${index + 1}</span><div><h3>${step.title}</h3><p>${step.body}</p></div></li>`).join('')}</ol></section></div></div>`;
+}
+
 export function solioPage(id) {
   const section = solioSection(id);
-  return solioTabs(section) + (section === 'backup' ? solioBackup() : section === 'subscriptions' ? solioSubscriptions() : solioHome());
+  return solioTabs(section) + (section === 'design' ? solioDesign() : section === 'backup' ? solioBackup() : section === 'subscriptions' ? solioSubscriptions() : solioHome());
 }
 
 // 내 홈 선반의 솔리오 칸(늘 하나). 처음 온 사람에게는 큰 첫 칸이다.

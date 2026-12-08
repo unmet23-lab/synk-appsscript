@@ -551,7 +551,8 @@ async function 돌리기(o, 주입 = {}) {
     const 갈래줄 = new Map(); // 갈래 → [채널id…] (그 갈래 편의 조회 큰 순)
     for (const p of [...편들].sort((a, b) => b.조회 - a.조회)) {
       for (const s of 규칙.get(p.id) || []) {
-        const 열쇠 = s.갈래 || s.출처;
+        // 12-09 개편: 누적에 남은 옛 「오팔린실사」와 새 「PULSE실사」를 같은 분산 버킷으로 묶어 실사 채널이 2배로 쏠리지 않게 한다
+        const 열쇠 = s.갈래 === '오팔린실사' ? 'PULSE실사' : (s.갈래 || s.출처);
         const 줄 = 갈래줄.get(열쇠) || [];
         if (!줄.includes(p.채널id)) 줄.push(p.채널id);
         갈래줄.set(열쇠, 줄);

@@ -184,6 +184,7 @@ const 코믹컨셉꼴 = /코믹|만화|comic/i;
 const 형식칸들 = (prep) => [prep?.형식, prep?.포맷, prep?.돌림?.형식].map((x) => String(x ?? '').replace(/\s+/g, ''));
 // 편틀 · 자산 은행 폴더(LAB_오팔린틀 · LAB_손글씨이름틀 · …은행)는 편이 아니다 — 실사 편으로 세지 않는다(Fable 설계 검토 #5)
 const 틀폴더꼴 = /틀$|은행$/;
+const 실사이름식 = /^LAB_(?:윤슬|노아|시우)(?=_|실사|$)|^PULSE_|(?:^|_)(?:OPALIN|RIVET|NOCTIN|PULSE)(?=_|실사|$)|오팔린|리벳|녹틴/i;
 function 실사편인가(이름, dir) {
   if (틀폴더꼴.test(String(이름))) return false;
   const { 값들 } = 준비읽기(dir);
@@ -194,8 +195,8 @@ function 실사편인가(이름, dir) {
   }
   const 컷표 = json읽기(path.join(dir, '컷표.json'));
   if (컷표 && typeof 컷표.컨셉 === 'string' && 코믹컨셉꼴.test(컷표.컨셉.trim())) return false;
-  if (값들.some((prep) => 형식칸들(prep).includes('오팔린실사') || prep.실사 === true)) return true;
-  if (/^LAB_오팔린|^PULSE_|오팔린|OPALIN/i.test(이름)) return true;
+  if (값들.some((prep) => 형식칸들(prep).some((x) => x === 'PULSE실사' || x === '오팔린실사') || prep.실사 === true)) return true;
+  if (실사이름식.test(이름)) return true;
   if (실사기록.입모양파일들(dir).length) return true;
   return Boolean(매니페스트찾기(dir));
 }
@@ -253,7 +254,14 @@ function 매니페스트고르기(파일들, 확정해시들) {
 const 언어꼬리표 = (이름) => [...String(이름).matchAll(/_([a-z]{2})(?=_|$)/g)].map((m) => m[1]);
 function 오팔린학습편인가(이름, prep = {}) {
   if (!/^LAB_/i.test(이름)) return false;
-  if (!(/오팔린|OPALIN/i.test(이름) || prep?.형식 === '오팔린실사' || /오팔린/.test(String(prep?.포맷 || prep?.오팔린포맷 || '')))) return false;
+  const p = prep && typeof prep === 'object' ? prep : {};
+  if (p.실사 === false) return false;
+  const 형식들 = 형식칸들(p);
+  if (형식들.some((x) => 비실사형식.has(x))) return false;
+  const 실사형식 = 형식들.some((x) => x === 'PULSE실사' || x === '오팔린실사');
+  const 실사이름 = 실사이름식.test(이름);
+  const 실사포맷 = Boolean(String(p.실사포맷 || p.오팔린포맷 || '').trim());
+  if (!(실사형식 || 실사이름 || 실사포맷)) return false;
   if (언어꼬리표(이름).some((x) => x !== 'mn')) return false;
   const 언어 = String(prep?.언어 || prep?.lang || prep?.language || '').trim().toLowerCase();
   if (언어 && !['mn', 'mon', '몽골어', 'mongolian'].includes(언어)) return false;
@@ -286,7 +294,7 @@ const 날짜of = (이름) => (String(이름).match(/_(\d{8})$/) || [])[1] || '';
 // 오팔린포맷을 먼저, 다음 포맷 — 등록된 세부 포맷(포맷들)에 실제로 맞는 값을 고른다(「포맷: 오팔린실사 · 오팔린포맷: 현지어인사」 → 현지어인사, 12-07 v3 확인 검수 GE7)
 function 포맷of(이름, prep) {
   const 낮춤 = (s) => String(s).toLowerCase().replace(/\s+/g, '');
-  for (const 적힘 of [prep?.오팔린포맷, prep?.포맷]) {
+  for (const 적힘 of [prep?.실사포맷, prep?.오팔린포맷, prep?.포맷]) {
     if (typeof 적힘 !== 'string' || !적힘.trim()) continue;
     const 맞음 = 포맷들.find((f) => 낮춤(적힘) === 낮춤(f));
     if (맞음) return 맞음;
