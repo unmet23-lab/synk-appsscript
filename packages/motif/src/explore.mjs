@@ -223,7 +223,14 @@ export const QUESTION_BANK = Object.freeze([
 
 function isUnderTopicPath(candidatePath, blockedPath) {
   if (!candidatePath || !blockedPath) return false;
-  return candidatePath === blockedPath || candidatePath.startsWith(`${blockedPath}>`);
+  if (candidatePath === blockedPath || candidatePath.startsWith(`${blockedPath}>`)) return true;
+  // GB2 · GD11: 음성 영구 차단('user>운동', 'user>마감')은 3단 주제 나무('루틴>운동>목표량조절', '업무>마감>압박대응')의 각 세그먼트와도 대조한다
+  if (blockedPath.startsWith('user>')) {
+    const tokens = blockedPath.slice(5).normalize('NFKC').toLowerCase().split(/\s+/u).filter(t => [...t].length >= 1);
+    const segments = String(candidatePath).normalize('NFKC').toLowerCase().split('>').map(s => s.trim()).filter(Boolean);
+    if (tokens.some(tok => segments.some(seg => ([...tok].length >= 2 ? seg.includes(tok) : seg === tok)))) return true;
+  }
+  return false;
 }
 
 function isTopicBlockedOrCooling(topicPath, state, nowMs) {
@@ -277,7 +284,8 @@ export function selectNextExploration({
   now = new Date().toISOString(),
   bank = QUESTION_BANK,
 } = {}) {
-  if (!state || state.pending_wipe || state.access_quarantined || state.storage_frozen_under_14) {
+  // B2: 만 14세 미만 확인 대기(pending_under_14_confirm) 중에는 탐색 문항을 출제하지 않는다(fail-closed)
+  if (!state || state.pending_wipe || state.access_quarantined || state.storage_frozen_under_14 || state.pending_under_14_confirm) {
     return { selected: null, reason: 'STATE_UNAVAILABLE' };
   }
   const budget = checkExploreBudget(recentTurns);
@@ -310,7 +318,9 @@ export function selectNextExploration({
     // EVI 점수: 카테고리 적합도 + 공통 필수 누락 방지 하한 보정
     const missingCoreBonus = q.layer === 'universal_core' && q.core_slot_key && !state.universal_core?.[q.core_slot_key] ? 1.5 : 0.4;
     const categoryFit = q.categories?.includes(activeCat) ? 1.2 : 0.8;
-    const acceptProb = Math.max(0.2, Math.min(0.95, 0.55 + (Number(sessionEnergy) || 0.5) * 0.35));
+    // B5: sessionEnergy가 0일 때 falsy로 0.5가 되지 않게 유한 숫자로 정확히 판정한다
+    const energy = sessionEnergy !== null && sessionEnergy !== '' && Number.isFinite(Number(sessionEnergy)) ? Number(sessionEnergy) : 0.5;
+    const acceptProb = Math.max(0.2, Math.min(0.95, 0.55 + energy * 0.35));
     const evi = Math.round((acceptProb * missingCoreBonus * categoryFit) * 1000) / 1000;
 
     if (!best || evi > best.evi) {

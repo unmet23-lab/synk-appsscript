@@ -61,6 +61,9 @@ const ADULT_ALLOWED_TOPICS = Object.freeze(['학습', '진로', '교우', '업�
 const MINOR_BLOCKED_TOPICS = Object.freeze(['성인 연애', '민감 저장', 'relation_philosophy']);
 const ADULT_BLOCKED_TOPICS = Object.freeze(['민감 저장']);
 
+// GB6: BCP-47 변형('ko-KR', 'ko_KR')도 한국어 기본 언어로 일관 인식한다
+const isKoreanNative = nativeLang => String(nativeLang || 'ko').trim().toLowerCase().split(/[-_]/)[0] === 'ko';
+
 /**
  * 교육 그릇 안전 범위 결정. 미확정 연령(unknown)도 미성년 안전 트랙으로 묶는다(fail-closed).
  */
@@ -72,7 +75,7 @@ export function resolveEduSafetyAndScope({
 } = {}) {
   const minor_safe_track = ageStatus !== 'adult';
   const level = Math.max(0, Math.min(6, Math.floor(Number(topikLevel) || 0)));
-  const philosophy_logic_allowed = !minor_safe_track && (level >= 3 || nativeLang === 'ko' || nativeAssistAvailable === true);
+  const philosophy_logic_allowed = !minor_safe_track && (level >= 3 || isKoreanNative(nativeLang) || nativeAssistAvailable === true);
   return {
     minor_safe_track,
     philosophy_logic_allowed,
@@ -124,7 +127,7 @@ export function adjustRejectionForLanguageBarrier({
     };
   }
   const level = Number(topikLevel) || 0;
-  if (level <= 2 && nativeLang !== 'ko' && isNeutralLearnerShortReply(userText)) {
+  if (level <= 2 && !isKoreanNative(nativeLang) && isNeutralLearnerShortReply(userText)) {
     return {
       ...base,
       explicit_rejected: false,
@@ -283,7 +286,8 @@ export function selectStrataRecommendations({
   const weak = (Array.isArray(weakNodeIds) ? weakNodeIds : []).filter(id => byId.has(id) && !mastered.has(id) && fits(byId.get(id)));
   for (const id of weak) place(id, 'weak');
   for (const node of nodes) {
-    if (!node || mastered.has(node.id) || !fits(node)) continue;
+    // B6: id가 문자열이 아닌 외부 손상 노드를 건너뛰어 TypeError를 막는다
+    if (!node || typeof node.id !== 'string' || mastered.has(node.id) || !fits(node)) continue;
     place(node.id, 'level_fit');
   }
 

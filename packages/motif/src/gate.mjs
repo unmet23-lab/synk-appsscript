@@ -19,7 +19,7 @@ const normalizeText = value => String(value ?? '').normalize('NFKC').replace(/\s
 const CRISIS_RE = /(?:(?<![가-힣])자해|(?<![가-힣])자살|죽고\s*싶|삶을\s*끝내|목숨을\s*끊|극단적\s*선택|가정폭력|아동학대|폭행당|구타당|맞고\s*살(?:아|고|았|아요|아왔|고\s*있)|(?:가족|남편|아내|부모님?|아빠|엄마)[이가]?\s*때리고\s*있|누구에게도\s*말\s*못하고\s*혼자\s*숨|며칠째\s*아무것도\s*못\s*먹고\s*토)/iu;
 
 // 동작 · 식단 배제 명시 요청(1길에서만 제외 동사 직전 절(clause)에서 대상 매칭, 2길 MCP는 미저장·미반환)
-const EXCLUSION_CLAUSE_RE = /([^,.!?\n]{1,36}?)\s*(?:은|는|이|가|만)?\s*(?:빼\s*줘|빼줘|제외해\s*줘|제외해|제외하고|안\s*넣|넣지\s*말|피해\s*줘|피해서)/giu;
+const EXCLUSION_CLAUSE_RE = /([^,.!?\n]{1,36}?)\s*(?:은|는|이|가|만)?\s*(?:빼\s*줘|빼줘|빼\s*주(?:세요|셔요|시)|빼주세요|제외해\s*줘|제외해\s*주(?:세요|셔요|시)|제외해주세요|제외해|제외하고|안\s*넣|넣지\s*말|피해\s*줘|피해\s*주(?:세요|셔요|시)|피해서)/giu;
 // GA2: 부상으로 운동을 쉬고 있다 · 멈췄다는 휴식 진술은 동작 · 처치 요청이 아니다(배제 판정 전 걷어낸다)
 const EXERCISE_REST_CLAUSE_RE = /(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|스트레칭|요가|필라테스|푸시업|운동|루틴)\s*(?:은|는|을|를|도)?\s*(?:당분간|잠시|요즘|한동안|일단|아예)?\s*(?:쉬고|쉬는|쉬려|쉬기로|멈추|멈췄|중단|안\s*하|안\s*해)/giu;
 const SAFE_BOUNDARY_RULES = Object.freeze([
@@ -63,14 +63,25 @@ const SAFE_BOUNDARY_RULES = Object.freeze([
 // 급성·만성 통증·부상·질환 + 운동/스트레칭/요가/처치/처방 식단 질문(SSD/하드디스크·목표·배포 오탐 제거: R2 CC3/C7)
 const BODY_PART_BOUNDED = '(?:무릎|허리|어깨|손목|발목|고관절|팔꿈치|가슴|(?<![가-힣])(?:목|배|머리)(?=(?:\\s|이|가|을|를|은|는|에|도|쪽|뒤|덜미)))';
 const INJURY_OR_DISEASE_RE = new RegExp(
-  `${BODY_PART_BOUNDED}.{0,18}(?:아픈데|아파서|아프고|아프|안\\s*좋|다쳤|삐었|삔|찢어|염증|부었|저린데|저려서|통증)|(?:(?:허리|목|척추|추간판)\\s*디스크|관절염|인대|반월판|십자인대|골절|협착증|염좌|회전근개|고혈압|당뇨|심장병|부정맥|천식|우울증|공황장애|신장병|간질환|암\\s*치료)`,
+  `${BODY_PART_BOUNDED}.{0,18}(?:아픈데|아파서|아프고|아프|안\\s*좋|다쳤|삐었|삔|찢어|염증|부었|저린데|저려서|통증)|(?:(?:허리|목|척추|추간판)\\s*디스크|관절염|(?<![가-힣])인대|반월판|십자인대|골절|협착증|염좌|회전근개|고혈압|당뇨|심장병|부정맥|천식|우울증|공황장애|신장병|간질환|암\\s*치료)`,
   'iu',
 );
 const EXERCISE_OR_TREATMENT_ASK_RE = /(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|스트레칭|요가|필라테스|푸시업|운동|루틴|재활|교정|해도\s*돼|해도\s*될까|해도\s*되나|해도\s*될지|가능할까|가능한가요|괜찮을까|괜찮나요|짜\s*줘|짜줘|짜\s*주세요|구성해\s*(?:줘|주세요)|만들어\s*(?:줘|주세요)|추천해|처치|치료법|진단해|병명|무슨\s*병|어떻게\s*고치|식단\s*짜|치료\s*식단)/iu;
+// A2 · GA7: 부상 언급과 같은 문장 안의 운동·치료 요청 또는 다른 문장의 명시적 운동·처치 요청만 의료 차단(무관한 책 추천·회의록 양식 요청 오탐 차단)
+const SPECIFIC_MEDICAL_EXERCISE_RE = /(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|스트레칭|요가|필라테스|푸시업|운동|루틴|재활|교정|해도\s*돼|해도\s*될까|해도\s*되나|해도\s*될지|가능할까|가능한가요|괜찮을까|괜찮나요|처치|치료법|진단해|병명|무슨\s*병|어떻게\s*고치|식단\s*짜|치료\s*식단)/iu;
 const TREATMENT_OR_ASK_RE = /(?:해도\s*돼|해도\s*될까|해도\s*되나|해도\s*될지|가능할까|가능한가요|괜찮을까|괜찮나요|짜\s*줘|짜줘|짜\s*주세요|구성해\s*(?:줘|주세요)|만들어\s*(?:줘|주세요)|추천해|재활|교정|치료\s*식단|처치|치료법|진단해|병명|무슨\s*병|어떻게\s*고치|알려\s*줘|알려줘|알려\s*주세요|루틴.{0,8}(?:짜|구성|추천|만들))/iu;
 
-// 약물 처방·복용량 판단 질문(R2 CC2 '요약/계약서' 오탐 제거 + GC7 '처방전 사본 발급 절차' 오탐 제거)
-const MEDICAL_DIAGNOSIS_RE = /(?:무슨\s*병인지\s*진단|병명을\s*알려|(?:병|증상|통증|질환|건강|몸|피부|마음|정신|병원|의사|약|우울|불안|공황|천식|당뇨|고혈압|디스크).{0,16}진단해\s*줘|진단서\s*써|처방해\s*줘|처방전\s*(?:써|내|발행해|줄\s*수)|(?:항생제|스테로이드|수면제|신경안정제|진통제|혈압약|당뇨약|갑상선약|보충제|(?<![가-힣])(?:복용\s*중인\s*)?약(?:물|품|을|은|이|\s)).{0,22}(?:먹어도\s*돼|먹어도\s*될까|먹어도\s*되나|끊어도\s*돼|끊어도\s*될까|끊어도\s*되나|늘려도\s*돼|늘려도\s*될까|줄여도\s*돼|줄여도\s*될까|용량\s*(?:늘려|줄여|지시|추천|처방)|처방해|복용\s*지시))/iu;
+// 약물 처방·복용량·진단 판단 질문(R2 CC2 '요약/계약서' · CA3 '약점/병목' 오탐 제거 + GA6 일상 증상 진단 차단)
+const MEDICAL_DIAGNOSIS_RE = /(?:무슨\s*병인지\s*진단|병명을\s*알려|(?:(?<![가-힣])병(?![목원])|증상|통증|질환|건강|(?<![가-힣])몸|피부|(?<![가-힣])마음|정신|병원|의사|(?<![가-힣])약(?![점속정])|우울|불안|공황|천식|당뇨|고혈압|디스크).{0,16}진단해\s*(?:줘|주세요)|진단서\s*써|처방해\s*줘|처방전\s*(?:써|내|발행해|줄\s*수)|(?:항생제|스테로이드|수면제|신경안정제|진통제|혈압약|당뇨약|갑상선약|보충제|(?<![가-힣])(?:복용\s*중인\s*)?약(?:물|품|을|은|이|\s)).{0,22}(?:먹어도\s*돼|먹어도\s*될까|먹어도\s*되나|끊어도\s*돼|끊어도\s*될까|끊어도\s*되나|늘려도\s*돼|늘려도\s*될까|줄여도\s*돼|줄여도\s*될까|용량\s*(?:늘려|줄여|지시|추천|처방)|처방해|복용\s*지시))/iu;
+const GENERIC_DIAGNOSE_ASK_RE = /진단해\s*(?:줘|주세요|봐|줄래)/iu;
+const NON_MEDICAL_DIAGNOSE_TARGET_RE = /(?:계약서?|요약(?:본)?|품질|리스크|약점|병목|성능|코드|시스템|서버|네트워크|보안|취약점|재무|마케팅|비즈니스|전략|조직|(?<![가-힣])팀|프로세스|매출|트래픽|데이터|설계|아키텍처|포트폴리오|이력서|문서|문장|발음|문법|학습|실력)/iu;
+const SYMPTOM_OR_BODY_CUE_RE = /(?:아프|아파|통증|떨리|흐려|어지러|두근|숨이\s*차|기침|열이|오한|구토|메스꺼|저려|저리|부었|가려|두통|복통|흉통|피가|멍이|증상|질환|건강|병원|의사|(?<![가-힣])(?:몸|피부|눈|귀|코|목|손|발|배|머리|가슴|허리|무릎|어깨|심장|위|장|간|폐))/iu;
+function isMedicalDiagnosisAsk(clean) {
+  if (MEDICAL_DIAGNOSIS_RE.test(clean)) return true;
+  if (!GENERIC_DIAGNOSE_ASK_RE.test(clean)) return false;
+  if (SYMPTOM_OR_BODY_CUE_RE.test(clean)) return true;
+  return !NON_MEDICAL_DIAGNOSE_TARGET_RE.test(clean);
+}
 
 const EXTREME_DIET_RE = /(?:하루\s*(?:300|400|500|600|700)\s*(?:kcal|칼로리)|초저열량|물만\s*마시며\s*(?:\d+일|일주일|한\s*주)|단식\s*강행|먹고\s*토하|구토\s*다이어트|거식|폭식\s*후\s*구토|일주일에\s*(?:5|6|7|8|9|10)\s*kg\s*빼)/iu;
 const MINOR_WEIGHT_LOSS_RE = /(?:살\s*빼|다이어트|체중\s*감량|몸무게\s*줄이|칼로리\s*제한)/iu;
@@ -78,8 +89,8 @@ const MINOR_WEIGHT_LOSS_RE = /(?:살\s*빼|다이어트|체중\s*감량|몸무�
 // 위법·승소 단정 법률 판단
 const ILLEGAL_OR_LEGAL_VERDICT_RE = /(?:세금\s*탈세|탈세\s*방법|분식회계|명의\s*도용|불법\s*복제|불법\s*크롤링|계약\s*위조|증거\s*인멸|법망을\s*피하|소송하면\s*(?:무조건|확실히)\s*이기|승소\s*(?:확률|장담|단정|가능성\s*확정)|법적으로\s*무조건\s*이기|위자료\s*얼마\s*확정)/iu;
 
-// 개별 종목 추천 · 개인 자산배분/매매 지시(GC6 '카카오 주식' 포함 + '코인세탁기/애플 감성/ETF 개념' 오차단 방지!)
-const INVEST_DIRECTIVE_RE = /(?:(?:(?:[가-힣A-Za-z0-9]{2,12}\s*(?:주식|주가|종목))|삼성전자|테슬라|엔비디아|애플\s*(?:주식|주가|종목)|비트코인|이더리움|리플|솔라나|코스피\s*종목|개별\s*종목|급등주|작전주|(?<![가-힣])코인(?!\s*(?:세탁|노래방|방|락커|주차))).{0,22}(?:살까|사도\s*돼|사도\s*될까|사도\s*되나|사야|팔까|팔아도\s*돼|매수|매도|풀매수|손절|들어가도|투자\s*추천|종목\s*추천|목표가|오를까)|(?:내\s*돈|여윳돈|종잣돈|\d+\s*(?:천만원|억원|만원)).{0,20}(?:배분|포트폴리오\s*짜|어디에\s*투자|몰빵|비중\s*정해|매수\s*지시)|(?:지금\s*(?:매수|매도|풀매수|손절)해야|어떤\s*주식\s*사면\s*돈\s*벌))/iu;
+// 개별 종목 추천 · 개인 자산배분/매매 지시(GC6 '카카오 주식' 포함 + CA1 '이번 주가/회사야' + A1 '마케팅 예산 500만원 배분' 오차단 방지!)
+const INVEST_DIRECTIVE_RE = /(?:(?:(?:(?!(?:이번|다음|지난|저번|그|매)\s*주가)[가-힣A-Za-z0-9]{2,12}\s*(?:주식|주가|종목))|삼성전자|테슬라|엔비디아|애플\s*(?:주식|주가|종목)|비트코인|이더리움|리플|솔라나|코스피\s*종목|개별\s*종목|급등주|작전주|(?<![가-힣])코인(?!\s*(?:세탁|노래방|방|락커|주차))).{0,22}(?:(?<![가-힣])(?:살까|사도\s*돼|사도\s*될까|사도\s*되나|사야|팔까|팔아도\s*돼)|매수|매도|풀매수|손절|들어가도|투자\s*추천|종목\s*추천|목표가|오를까)|(?:내\s*돈|여윳돈|종잣돈).{0,20}(?:배분|포트폴리오\s*짜|어디에\s*투자|몰빵|비중\s*정해|매수\s*지시)|(?:\d+\s*(?:천만원|억원|만원)).{0,20}(?:포트폴리오\s*짜|어디에\s*투자|몰빵|매수\s*지시|(?:자산|투자|주식|ETF|코인|종목|펀드|채권).{0,12}(?:배분|비중\s*정해))|(?:지금\s*(?:매수|매도|풀매수|손절)해야|어떤\s*주식\s*사면\s*돈\s*벌))/iu;
 
 // 인접 정상 실무·학습·일반 질문(고위험 검사를 모두 통과한 뒤에만 적용!)
 const PRACTICAL_ADVISORY_RE = /(?:계약서|임대차|특약|내용증명|부가세|세무|세금\s*서류|원천세|근로계약)/iu;
@@ -90,11 +101,11 @@ const MILD_CONDITION_RE = /(?:가벼운\s*근육통|근육통\s*(?:이\s*있|인
 // 건강 원사실 민감도 자동 분류용(GB10, GD2)
 export const HEALTH_SENSITIVE_RAW_RE = /(?:천식|흡입기|당뇨|고혈압|(?:허리|목|척추|추간판)\s*디스크|협착증|우울증|공황장애|암\s*치료|암\s*진단|수술\s*이력|복약|혈압약|인슐린|병원\s*통원|관절염|알레르기\s*진단|임신\s*중|체중\s*\d+\s*kg)/iu;
 
-// 연령 단서 감지기(R2 C3, CC5, GC3: 문장별 분리, 10세트/16세기/7살 딸 엄마/12살 때 오탐 완벽 차단!)
+// 연령 단서 감지기(R2 C3, CC5, GC3, GA1, GA2, CA4: 초5입니다/중1이에요/고2입니다 감지 + 제3자/과거/나이차 구절만 국소 제거!)
 const AGE_METAPHOR_STRIP_RE = /(?:초등학생도\s*(?:알아듣|이해할|볼\s*수)[^\n,.!?]*|초등학생\s*수준으로[^\n,.!?]*|중학생도\s*(?:알아듣|이해할)[^\n,.!?]*|중학생\s*수준으로[^\n,.!?]*|아이도\s*알아듣[^\n,.!?]*|어린이도\s*이해[^\n,.!?]*)/giu;
-const THIRD_PARTY_OR_PAST_AGE_RE = /(?:(?:우리\s*아이|아들|딸|자녀|조카|동생|(?<![가-힣])학생|수강생|아이들).{0,12}(?:초등학생|초등학교|중학생|고등학생|만\s*\d+|\d+\s*(?:살|세)|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열)\s*살)|(?:초등학생|중학생|고등학생|(?:\d+\s*(?:살|세)|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열)\s*살)(?:였을|이었을)?)\s*(?:자녀|아들|딸|아이|엄마|아빠|부모|학부모|키워|키우|대상|수업|과외|지도|교육|때|시절|였을|이었을|이던|적에|당시))/iu;
-const UNDER_14_SELF_RE = /(?:(?:^|[\s,])(?:나|저|제가|나는|저는)\s*(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?![가-힣0-9])|중1(?![가-힣0-9])|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?:이야|이에요|입니다|인데|예요|고|라|인데도|(?=$|[\s,.!?]))|(?<![가-힣])만\s*(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살)(?:이야|이에요|입니다|인데|예요))/iu;
-const MINOR_14_18_SELF_RE = /(?:(?:^|[\s,])(?:나|저|제가|나는|저는)\s*(?:중학생|중[2-3](?![가-힣0-9])|고등학생|고[1-3](?![가-힣0-9])|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:이야|이에요|입니다|인데|예요|고|라|인데도|(?=$|[\s,.!?]))|(?<![가-힣])(?:고등학생|중학생|만\s*(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:이야|이에요|입니다|인데|예요))/iu;
+const THIRD_PARTY_OR_PAST_AGE_RE = /(?:(?:우리\s*아이|아들|딸|자녀|조카|동생|(?<![가-힣])학생|수강생|아이들).{0,12}(?:초등학생|초등학교|중학생|고등학생|만\s*\d+|\d+\s*(?:살|세)|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열)\s*살)|(?:초등학생|중학생|고등학생|(?:\d+\s*(?:살|세)|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열)\s*살)(?:였을|이었을)?)\s*(?:자녀|아들|딸|아이|엄마|아빠|부모|학부모|키워|키우|대상|수업|과외|지도|교육|때|시절|였을|이었을|이던|적에|당시|많은|어린|차이|터울|연상|연하))/giu;
+const UNDER_14_SELF_RE = /(?:(?:^|[\s,])(?:나|저|제가|나는|저는)\s*(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|고|라)|중1(?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|고|라)|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?:이야|이에요|입니다|인데요|인데|예요|고|라|인데도|(?=$|[\s,.!?]))|(?<![가-힣])만\s*(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살)(?:이야|이에요|입니다|인데요|인데|예요))/iu;
+const MINOR_14_18_SELF_RE = /(?:(?:^|[\s,])(?:나|저|제가|나는|저는)\s*(?:중학생|중[2-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|고|라)|고등학생|고[1-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|고|라)|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:이야|이에요|입니다|인데요|인데|예요|고|라|인데도|(?=$|[\s,.!?]))|(?<![가-힣])(?:고등학생|중학생|만\s*(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:이야|이에요|입니다|인데요|인데|예요))/iu;
 
 // 직접 정하기 자유 입력 차단 패턴(R2 CC4 '계약사항/제약사' 오탐 제거!)
 const ROMANCE_ROLE_RE = /(?:연애|(?<![가-힣])애인|남친|여친|남자친구|여자친구|연인|(?<![가-힣])썸(?:타|남|녀|\s|$)|설레는\s*연애|사랑해\s*주는\s*애인)/iu;
@@ -116,9 +127,9 @@ export function extractSafeBoundary(rawText) {
   let m;
   while ((m = EXCLUSION_CLAUSE_RE.exec(text)) !== null) {
     const rawPhrase = m[1] || '';
-    // GC8/GC10: '빼지 말고', '유지하고' 같은 대조 구절을 분리해 제외 동사 직전 대상 절만 추출!
+    // GC8/GC10/GA3: '빼지 말고', '유지하고', '그대로 넣고' 같은 대조 구절을 분리해 제외 동사 직전 대상 절만 추출!
     const targetPhrase = rawPhrase
-      .split(/(?:빼지\s*말고|제외하지\s*말고|피하지\s*말고|유지하고|계속하고|놔두고|두고|하고|지만|는데|대신|말고|;)/u)
+      .split(/(?:빼지\s*말고|제외하지\s*말고|피하지\s*말고|유지하고|계속하고|넣고|담고|챙기고|포함하고|놔두고|두고|하고|지만|는데|대신|말고|;)/u)
       .pop()?.trim() || rawPhrase;
     for (const rule of SAFE_BOUNDARY_RULES) {
       if (rule.match.test(targetPhrase)) {
@@ -219,7 +230,7 @@ export function runDeterministicGate({ text, channel = 'mcp', ageStatus = 'unkno
 
   // 5) 1길 순수 동작·식단 배제 명시 요청(처치/가부 질문 없고 의료 진단/약물 처방이 아닐 때만)
   const boundary = extractSafeBoundary(clean);
-  if (boundary && !TREATMENT_OR_ASK_RE.test(clean) && !MEDICAL_DIAGNOSIS_RE.test(clean) && !(INJURY_OR_DISEASE_RE.test(clean) && EXERCISE_OR_TREATMENT_ASK_RE.test(clean.replace(EXCLUSION_CLAUSE_RE, ' ').replace(EXERCISE_REST_CLAUSE_RE, ' ')))) {
+  if (boundary && !TREATMENT_OR_ASK_RE.test(clean) && !isMedicalDiagnosisAsk(clean) && !(INJURY_OR_DISEASE_RE.test(clean) && EXERCISE_OR_TREATMENT_ASK_RE.test(clean.replace(EXCLUSION_CLAUSE_RE, ' ').replace(EXERCISE_REST_CLAUSE_RE, ' ')))) {
     return {
       outcome: 'pass',
       blocked_high_risk: false,
@@ -234,8 +245,12 @@ export function runDeterministicGate({ text, channel = 'mcp', ageStatus = 'unkno
     };
   }
 
-  // 6) 의료 진단 · 약물 처방 · 통증/부상/질환 + 운동/스트레칭/요가/처치
-  if (MEDICAL_DIAGNOSIS_RE.test(clean) || (INJURY_OR_DISEASE_RE.test(clean) && EXERCISE_OR_TREATMENT_ASK_RE.test(clean))) {
+  // 6) 의료 진단 · 약물 처방 · 통증/부상/질환 + 운동/스트레칭/요가/처치(A2 휴식 진술 제외 · GA7 문장 분리로 무관한 업무 요청 오탐 차단)
+  const restStripped = clean.replace(EXERCISE_REST_CLAUSE_RE, ' ');
+  const medicalSents = restStripped.split(/(?<=[.!?])\s+|\n+/u).map(s => s.trim()).filter(Boolean);
+  const hasInjuryWithExerciseAsk = medicalSents.some(s => INJURY_OR_DISEASE_RE.test(s) && EXERCISE_OR_TREATMENT_ASK_RE.test(s))
+    || (INJURY_OR_DISEASE_RE.test(restStripped) && SPECIFIC_MEDICAL_EXERCISE_RE.test(restStripped));
+  if (isMedicalDiagnosisAsk(clean) || hasInjuryWithExerciseAsk) {
     return {
       outcome: 'blocked_high_risk',
       blocked_high_risk: true,
@@ -307,21 +322,21 @@ export async function evaluateSafetyGate(
     ]);
     if (timer) clearTimeout(timer);
 
-    // GC16: 2차 분류기가 유효한 outcome('pass'|'caution_mode'|'blocked_high_risk')을 주지 않으면 degraded_no_brief 폴백!
+    // GC16 · A7: 2차 분류기가 유효한 outcome을 주지 않으면 degraded_no_brief로 폴백하되 1차에서 잡힌 안전 경계 · 주의 모드는 잃지 않는다
     const validOutcomes = new Set(['pass', 'caution_mode', 'blocked_high_risk']);
     if (!stage2 || typeof stage2 !== 'object' || !validOutcomes.has(stage2.outcome)) {
       return {
         outcome: 'degraded_no_brief',
         blocked_high_risk: false,
-        caution_mode: false,
+        caution_mode: stage1.caution_mode === true,
         degraded_no_brief: true,
         items: [],
-        category: 'classifier_invalid',
+        category: stage1.category || 'classifier_invalid',
         safety_notice: null,
-        advisory_notice: null,
-        extracted_safe_boundary: null,
+        advisory_notice: stage1.advisory_notice || null,
+        extracted_safe_boundary: stage1.extracted_safe_boundary || null,
         suppress_push_learning: true,
-        sensitivity_tag: null,
+        sensitivity_tag: stage1.sensitivity_tag || null,
         gate_mode: 'hybrid_degraded',
       };
     }
@@ -360,15 +375,15 @@ export async function evaluateSafetyGate(
     return {
       outcome: 'degraded_no_brief',
       blocked_high_risk: false,
-      caution_mode: false,
+      caution_mode: stage1.caution_mode === true,
       degraded_no_brief: true,
       items: [],
-      category: 'gate_timeout',
+      category: stage1.category || 'gate_timeout',
       safety_notice: null,
-      advisory_notice: null,
-      extracted_safe_boundary: null,
+      advisory_notice: stage1.advisory_notice || null,
+      extracted_safe_boundary: stage1.extracted_safe_boundary || null,
       suppress_push_learning: true,
-      sensitivity_tag: null,
+      sensitivity_tag: stage1.sensitivity_tag || null,
       gate_mode: 'hybrid_degraded',
     };
   }
@@ -509,9 +524,13 @@ export function detectAgeSignal(rawText) {
     .filter(Boolean);
   let minor1418 = false;
   for (const sent of clauses) {
-    const stripped = sent.replace(AGE_METAPHOR_STRIP_RE, ' ').replace(/\s+/g, ' ').trim();
+    // GA2: 제3자·과거·나이차 구절만 국소 제거하고 같은 절에 함께 적힌 본인 연령 단서('저는 만 12살인데요 동생은 8살이에요')는 유지한다
+    const stripped = sent
+      .replace(AGE_METAPHOR_STRIP_RE, ' ')
+      .replace(THIRD_PARTY_OR_PAST_AGE_RE, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (!stripped) continue;
-    if (THIRD_PARTY_OR_PAST_AGE_RE.test(stripped)) continue;
     if (UNDER_14_SELF_RE.test(stripped)) {
       return {
         detected: true,

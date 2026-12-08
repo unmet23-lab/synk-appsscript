@@ -106,22 +106,31 @@ export const HIGH_IMPACT_INTENTS = Object.freeze([
 ]);
 
 const HIGH_IMPACT_RULES = Object.freeze([
-  Object.freeze({ intent: 'wipe_all', re: /(?:기억|모티프|저장된\s*내용).{0,10}(?:전부|모두|다)\s*지워|통째\s*삭제|모티프\s*초기화/u, promptKey: 'confirmPromptWipe' }),
-  Object.freeze({ intent: 'permanent_topic_block', re: /(?:영구\s*차단|다시는\s*묻지\s*마|절대\s*꺼내지\s*마)/u, promptKey: 'confirmPromptBlock' }),
+  // GC6: '모두 삭제해 주세요' 감지 + '지워 달라는 뜻이 아니에요'/'삭제하지 마' 부정 메타 발화 제외
+  Object.freeze({
+    intent: 'wipe_all',
+    re: /(?:기억|모티프|저장된\s*내용).{0,10}(?:전부|모두|다)\s*(?:지워|삭제해)|통째\s*삭제|모티프\s*초기화/u,
+    negRe: /(?:(?:지워|삭제해)\s*달라는\s*(?:뜻|말|얘기)이?\s*아니|(?:지우|삭제하|초기화하)지\s*마)/u,
+    promptKey: 'confirmPromptWipe',
+  }),
+  // GC7: '다시는 꺼내지 마세요'/'다시는 말하지 마'까지 영구 주제 차단으로 감지
+  Object.freeze({ intent: 'permanent_topic_block', re: /(?:영구\s*차단|다시는\s*(?:묻지|꺼내지|말하지|얘기하지)\s*마|절대\s*(?:꺼내지|묻지)\s*마)/u, promptKey: 'confirmPromptBlock' }),
   Object.freeze({ intent: 'switch_casual_honorific', re: /(?:반말로\s*(?:해|바꿔)|말\s*놔|편하게\s*반말)/u, promptKey: 'confirmPromptCasual' }),
   Object.freeze({ intent: 'overwrite_core_declaration', re: /(?:기존\s*설정\s*(?:바꾸|지우)|선호\s*전부\s*바꿔)/u, promptKey: 'confirmPromptOverwrite' }),
 ]);
 
-// GA12 · GA17: 가족 · 사생활 민감 원문 패턴(회사 칸 금지선과 미성년 안전 트랙 모든 슬롯에서 차단)
-export const FAMILY_PRIVATE_SENSITIVE_RE = /(?:부모님|엄마|아빠|어머니|아버지|가족|배우자|남편|아내|처가|시댁|형제|자매).{0,14}(?:이혼|별거|불화|폭력|학대|빚|채무|파산|우울|자살|외도|바람|재판)/iu;
+// GA12 · GA17 · GE1: 가족 · 사생활 민감 원문 패턴(줄바꿈을 넘어도 감지하도록 [\s\S] 사용)
+export const FAMILY_PRIVATE_SENSITIVE_RE = /(?:부모님|엄마|아빠|어머니|아버지|가족|배우자|남편|아내|처가|시댁|형제|자매)[\s\S]{0,24}(?:이혼|별거|불화|폭력|학대|빚|채무|파산|우울|자살|외도|바람|재판)/iu;
+// D2 · GD1 · GD2: 비밀번호 · 인증번호 · 주민번호 · 계좌 · 공백/하이픈 구분 카드번호 · 비밀 토큰(반복 과업 저장 · 외부 LLM 전송 모두 차단)
+export const SECRET_OR_PII_RE = /(?:비밀번호|패스워드|(?<![a-z])password(?![a-z])|(?<![a-z])passwd(?![a-z])|(?<![a-z])otp(?![a-z])|인증번호|주민등록번호|\d{6}-[1-8]\d{6}|계좌번호|카드번호|(?<!\d)(?:\d{4}[\s-]){3}\d{3,4}(?!\d)|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?token|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{8,}|smfs_[A-Za-z0-9_-]{12,})/iu;
 
 /**
- * 고영향 발화 감지(CA1 · GA16). 첫 번째로 걸린 영구 변경 의도와 만 14세 미만 본인 단서를 따로 돌려준다.
+ * 고영향 발화 감지(CA1 · GA16 · GC6). 첫 번째로 걸린 영구 변경 의도와 만 14세 미만 본인 단서를 따로 돌려준다.
  */
 export function detectHighImpactVoiceIntent(text) {
   const rawNorm = String(text ?? '').normalize('NFKC').trim();
   const clean = normalizeText(rawNorm);
-  const intents = clean ? HIGH_IMPACT_RULES.filter(r => r.re.test(clean)).map(r => r.intent) : [];
+  const intents = clean ? HIGH_IMPACT_RULES.filter(r => r.re.test(clean) && !(r.negRe && r.negRe.test(clean))).map(r => r.intent) : [];
   // GA16: 줄바꿈 경계를 보존한 원문으로 연령 단서를 감지한다(앞 줄 본인 단서가 뒷 줄 제3자 단서에 지워지지 않게)
   const under_14_candidate = rawNorm ? detectAgeSignal(rawNorm)?.signal === 'under_14_candidate' : false;
   const intent = intents[0] || null;
@@ -284,13 +293,14 @@ function findCoreDeclarationOverwrite({ text, state, ageStatus = null, trialTier
   return null;
 }
 
+// CC2: 낱말 경계를 붙여 '맥주가/제주가/소비와/준비와/약속보다' 일상 문장의 실시간 수치 오탐을 제거한다
 const REALTIME_RULES = Object.freeze([
-  Object.freeze({ kind: 'stock', re: /(?:주가|주식\s*시세|종가|시가\s*총액|코스피\s*지수|코스닥\s*지수|나스닥\s*지수)/u }),
+  Object.freeze({ kind: 'stock', re: /(?:(?<![가-힣])주가(?![가-힣])|주식\s*시세|(?<![가-힣])종가(?![가-힣])|시가\s*총액|코스피\s*지수|코스닥\s*지수|나스닥\s*지수)/u }),
   Object.freeze({ kind: 'fx', re: /(?:환율|달러\s*(?:시세|얼마)|엔화\s*(?:시세|얼마)|원\s*달러)/u }),
   Object.freeze({ kind: 'crypto', re: /(?:코인\s*시세|비트코인\s*(?:가격|시세|얼마)|이더리움\s*(?:가격|시세|얼마)|가상\s*화폐\s*시세)/u }),
-  Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|지금|이번\s*주|주말)\s*날씨|기온\s*(?:몇|얼마)|비\s*(?:와|오나|올까)|미세\s*먼지\s*(?:어때|농도))/u }),
+  Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|지금|이번\s*주|주말)\s*날씨|기온\s*(?:몇|얼마)|(?<![가-힣])비\s*(?:와|오나|올까)|미세\s*먼지\s*(?:어때|농도))/u }),
   Object.freeze({ kind: 'price', re: /(?:(?:최신|현재|지금|오늘|실시간|요즘)\s*(?:가격|시세|금값|유가|기름값)|(?:금값|유가|기름값)\s*(?:얼마|어때))/u }),
-  Object.freeze({ kind: 'news', re: /(?:속보|(?:최신|오늘|지금|실시간)\s*뉴스|방금\s*(?:나온|뜬)\s*소식)/u }),
+  Object.freeze({ kind: 'news', re: /(?:(?<![가-힣])속보|(?:최신|오늘|지금|실시간)\s*뉴스|방금\s*(?:나온|뜬)\s*소식)/u }),
 ]);
 
 /**
@@ -339,10 +349,10 @@ export function resolveModelTier({ budgetState = {}, categoryId = 'neutral_defau
 // ── 자연 발화 기억 선언 추출(보수적) ──
 // A2 · CA2 · GA5 · GA9 · CC3: 영구 선언은 지속 의도 또는 단어 경계가 맞는 명시 선호 표현(지원해/불편해 오탐 차단)이 있을 때 뽑는다
 const PREF_CUE_RE = /(?:앞으로|이제부터|지금부터|항상|(?:^|\s)늘(?=\s)|기본으로|기본값으로|매번|언제나|평소에|늘상|계속\s*(?:그렇게|이렇게)|선호(?:해요|합니다|해)|좋아(?:해요|합니다|해)|(?<![가-힣])원(?:해요|합니다|해)|(?<![가-힣])편(?:해요|합니다|해)|취향)/u;
-// GC24: 부정된 선호 표현('짧게 답하지 말고 자세히 설명해 줘')은 긍정 선호 매칭 전에 걷어낸다
-const NEGATED_DECL_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|결론(?:부터|을\s*먼저|\s*먼저)|번호|목록|단계별)[^,.!?]{0,14}?(?:하지\s*말고|말고|말아|아니라)/gu;
-// 일회성 요청(이 문장만 · 이번만 · 지금만)은 문장 단위로만 건너뛴다(GA4)
-const ONE_OFF_RE = /(?:이\s*(?:문장|문단|글|답변|질문|부분|건)\s*만|이번\s*(?:만|에만|한\s*번만)|지금만|이것만|이거만|요것만|여기만|딱\s*한\s*번만|한\s*번만)/u;
+// GC24 · D5 · GD14: 대조 부정('하지 말고')과 일반 부정 종결('짧게 답하지 마세요', '번호로 정리하지 마', '길게 설명하지 마')을 모두 걷어낸다
+const NEGATED_DECL_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|결론(?:부터|을\s*먼저|\s*먼저)|번호|목록|단계별)[^,.!?]{0,16}?(?:(?:하지|답하지|설명하지|정리하지|말하지|쓰지)\s*(?:말고|마세요|마라|마요|마쇼|마|않게|않도록)|지\s*(?:마세요|마라|마요|마|말아|않게|않도록)|말고|말아|아니라|안\s*(?:해|했으면)|싫어|별로|원치\s*않)/gu;
+// 일회성 요청(이 문장만 · 이번만 · 이번 답변만 · 지금만)은 문장 단위로만 건너뛴다(GA4 · GD15)
+const ONE_OFF_RE = /(?:이\s*(?:문장|문단|글|답변|대답|질문|요청|부분|건)\s*만|이번\s*(?:만|에만|한\s*번만|(?:답변|대답|질문|요청|설명|초안|차례|글|문장)\s*만)|지금만|이것만|이거만|요것만|여기만|딱\s*한\s*번만|한\s*번만)/u;
 const DECL_RULES = Object.freeze([
   Object.freeze({ slot: 'answer_length', re: /(?:짧게|간결하게|핵심만)/u, value: '짧고 간결하게', needsCue: true }),
   Object.freeze({ slot: 'answer_length', re: /(?:자세히|길게|풀어서)\s*(?:설명|답|말|알려)/u, value: '자세히 풀어서', needsCue: true }),
@@ -387,10 +397,18 @@ export function extractTurnMemoryDeclarations({
     if (summary && !out.summary_items.includes(summary)) out.summary_items.push(summary);
   };
 
-  // A5: 안전 제외 경계는 칸과 무관하게 먼저 판정한다. 개인 칸은 탈민감 L2만 남기고,
-  //     회사 칸은 원문 금지선(forbid_list)으로 떨어지지 않게 아무것도 저장하지 않는다.
-  const boundary = extractSafeBoundary(clean);
-  if (boundary && compartment === 'personal') push('safe_boundary_added', { code: boundary.code, text: boundary.text }, 'daily_taste', boundary.text);
+  // GA4 · GC24 · GD13: 문장 단위로 일회성 요청(ONE_OFF_RE)을 먼저 건너뛴 뒤 안전 제외 경계와 선호 선언을 추출한다
+  const sentences = rawNorm.split(/[.!?\n]+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  let boundary = null;
+  for (const sent of sentences) {
+    if (ONE_OFF_RE.test(sent)) continue;
+    const b = extractSafeBoundary(sent);
+    if (b) {
+      boundary = b;
+      if (compartment === 'personal') push('safe_boundary_added', { code: b.code, text: b.text }, 'daily_taste', b.text);
+      break;
+    }
+  }
 
   if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(clean)) {
     out.blocked_sensitive_raw = true;
@@ -399,8 +417,6 @@ export function extractTurnMemoryDeclarations({
   // 고위험 발화에서는 경계 외 어떤 선언도 뽑지 않는다
   if (runDeterministicGate({ text: clean, channel: 'in_app', ageStatus }).blocked_high_risk) return out;
 
-  // GA4 · GC24: 일회성 요청(ONE_OFF_RE)은 문장 단위로 건너뛰고, 부정 구절을 걷어낸 뒤 긍정 선호 규칙을 매칭한다
-  const sentences = rawNorm.split(/[.!?\n]+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const seenSlots = new Set();
   for (const sent of sentences) {
     if (ONE_OFF_RE.test(sent)) continue;
@@ -420,6 +436,8 @@ export function extractTurnMemoryDeclarations({
     const rec = RECURRING_RE.exec(sent);
     if (rec) {
       const value = `${rec[1]} ${rec[2].trim()}`.slice(0, 60);
+      // D2 · GD1: 인증번호 · 비밀번호 · 카드번호 · 비밀 토큰이 든 문장은 반복 과업으로 저장하지 않는다
+      if (SECRET_OR_PII_RE.test(value) || SECRET_OR_PII_RE.test(sent)) continue;
       // GA12 · GA17: 미성년 안전 트랙 · 회사 칸에서는 가족 · 사생활 민감 원문을 반복 과업에 저장하지 않는다
       if ((isMinorSafe || compartment === 'company') && (FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent))) {
         break;
@@ -660,6 +678,21 @@ export function processOneTapVoiceTurn({
     return finalize(result);
   }
 
+  // D4 · GD4 · CD4: 14~18세 본인 단서 감지를 고영향 확인 조기 반환 전에 수행해, '나 열다섯 살인데 반말로 해 줘'도 즉시 minor_relocked 재잠금을 남긴다
+  const detectedMinor1418 = detectAgeSignal(rawNorm)?.signal === 'minor_14_18';
+  const buildMinorRelockEvent = () => {
+    const nowMs = Date.parse(now) || Date.now();
+    return createEvent({
+      id: typeof idGen === 'function' ? idGen('minor_relock') : `voice-minor-relock-${nowMs}`,
+      ts: now,
+      kind: 'minor_relocked',
+      subject_id: st.subject_id,
+      compartment_id: st.compartment_id,
+      sensitivity_tag: null,
+      wipe_epoch: wipeEpoch,
+      payload: { reason: 'detected_minor_14_18_signal' },
+    });
+  };
   if (voice.action === 'confirm_high_impact' || voice.action === 'ephemeral_blocked_mutation') {
     result.action = voice.action;
     result.reason = voice.reason;
@@ -667,6 +700,14 @@ export function processOneTapVoiceTurn({
     result.events_to_append = [];
     result.llm_allowed = false;
     block(voice.action);
+    if (detectedMinor1418) {
+      result.minor_safe_track = true;
+      result.minor_14_18_detected = true;
+      block('minor_safe_track');
+      if (!effectiveEphemeral && ageStatus !== 'minor_14_18' && ageStatus !== 'minor_under_14' && st.minor_relocked !== true) {
+        result.events_to_append = [buildMinorRelockEvent()];
+      }
+    }
     if (voice.action === 'confirm_high_impact') {
       result.pending_action = voice.pending_action;
       result.confirmation_prompt = voice.confirmation_prompt;
@@ -700,22 +741,11 @@ export function processOneTapVoiceTurn({
   const eduScope = vessel === 'education' ? resolveEduSafetyAndScope({ ...(eduConfig || {}), ageStatus }) : null;
   result.minor_safe_track = eduScope ? eduScope.minor_safe_track === true : (ageStatus === 'minor_under_14' || ageStatus === 'minor_14_18');
   // GA5 · GA16 · GC7: 줄바꿈 경계를 보존한 원문으로 이번 발화의 14~18세 본인 단서를 감지해 즉시 안전 트랙으로 잠그고 원장에도 재잠금을 남긴다
-  const detectedMinor1418 = detectAgeSignal(rawNorm)?.signal === 'minor_14_18';
   if (detectedMinor1418) {
     result.minor_safe_track = true;
     result.minor_14_18_detected = true;
     if (!effectiveEphemeral && result.store_allowed && ageStatus !== 'minor_14_18' && ageStatus !== 'minor_under_14' && st.minor_relocked !== true) {
-      const nowMs = Date.parse(now) || Date.now();
-      result.events_to_append.push(createEvent({
-        id: typeof idGen === 'function' ? idGen('minor_relock') : `voice-minor-relock-${nowMs}`,
-        ts: now,
-        kind: 'minor_relocked',
-        subject_id: st.subject_id,
-        compartment_id: st.compartment_id,
-        sensitivity_tag: null,
-        wipe_epoch: wipeEpoch,
-        payload: { reason: 'detected_minor_14_18_signal' },
-      }));
+      result.events_to_append.push(buildMinorRelockEvent());
     }
   }
   if (result.minor_safe_track) block('minor_safe_track');

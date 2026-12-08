@@ -357,7 +357,9 @@ const toMs = value => {
 };
 
 export function isCatalystGuarded(state) {
-  return !!(state && (state.pending_wipe || state.access_quarantined || state.storage_frozen_under_14 || state.pending_under_14_confirm));
+  // CB4: state가 비어 있으면 fail-closed로 보호 잠금 판정한다
+  if (!state || typeof state !== 'object') return true;
+  return !!(state.pending_wipe || state.access_quarantined || state.storage_frozen_under_14 || state.pending_under_14_confirm);
 }
 
 // ── 금지선 핵심어 추출(원문은 비교에만 쓰고 어떤 출력에도 싣지 않는다) ──
@@ -365,8 +367,11 @@ const FORBID_STOPWORDS = new Set([
   '먼저', '꺼내지', '꺼내', '말아', '말아줘', '말고', '마세요', '마', '하지', '하지마', '제안', '제안하지', '금지', '절대', '이야기', '얘기',
   '주제', '대화', '관련', '싫어', '싫어요', '않기', '하기', '하는', '마라', '줘', '주세요', '앞으로', '다시', '묻지', '물어보지', '언급',
   '언급하지', '내용', '것', '거', '추천', '추천하지', '하지말', '않게', '않도록', '해줘', '해주세요', '나에게', '저에게', '제게', '나한테',
+  '나', '내', '저', '제', '우리', '요즘', '최근', '대한', '관한',
 ]);
-const PARTICLE_TAIL_RE = /(?:으로는|에서는|에게는|이라도|까지는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|은|는|이|가|을|를|에|도|만|의|로|와|과|랑)$/u;
+// B4: 한국어 접속·복합 보조사(이나/나/에는/에도/와는/과는)까지 벗겨 금지선 핵심어 누락을 막는다
+const PARTICLE_TAIL_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)$/u;
+const SINGLE_CHAR_PARTICLE_TAIL = '(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)?';
 
 export function extractForbiddenKeywords(state) {
   const raws = [];
@@ -381,19 +386,29 @@ export function extractForbiddenKeywords(state) {
   const topicPaths = Array.isArray(blocked) ? blocked : Object.keys(blocked && typeof blocked === 'object' ? blocked : {});
   for (const tp of topicPaths) {
     const pathText = typeof tp === 'string' ? tp : tp?.topic_path;
-    if (typeof pathText === 'string') raws.push(pathText.split('>').join(' '));
-  }
-  const keywords = new Set();
-  for (const raw of raws) {
-    for (const tok of String(raw).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
-      if (!tok) continue;
-      const stem = tok.replace(PARTICLE_TAIL_RE, '');
-      const word = stem.length >= 2 ? stem : tok;
-      if ([...word].length < 2 || FORBID_STOPWORDS.has(word) || FORBID_STOPWORDS.has(tok)) continue;
-      keywords.add(word);
+    // B1 · CB1: 3단 주제 경로('창작>초안>완성속도', '학습>오답>교정방식')는 상위 분류가 아니라 마지막 잎(소분류)만 금지어로 쓴다
+    if (typeof pathText === 'string') {
+      const leaf = pathText.split('>').pop()?.trim();
+      if (leaf) raws.push(leaf);
     }
   }
-  return { keywords: [...keywords], raw_lines: raws.map(r => String(r).normalize('NFKC').trim()).filter(Boolean) };
+  const keywords = new Set();
+  const singleKeywords = new Set();
+  for (const raw of raws) {
+    for (const tok of String(raw).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+      if (!tok || FORBID_STOPWORDS.has(tok)) continue;
+      const stem = tok.replace(PARTICLE_TAIL_RE, '');
+      const word = [...stem].length >= 1 && !FORBID_STOPWORDS.has(stem) ? stem : tok;
+      if (FORBID_STOPWORDS.has(word)) continue;
+      if ([...word].length >= 2) keywords.add(word);
+      else if ([...word].length === 1 && /\p{L}/u.test(word)) singleKeywords.add(word);
+    }
+  }
+  return {
+    keywords: [...keywords],
+    single_keywords: [...singleKeywords],
+    raw_lines: raws.map(r => String(r).normalize('NFKC').trim()).filter(Boolean),
+  };
 }
 
 function templateCorpus(t) {
@@ -410,6 +425,11 @@ const hitsForbidden = (text, forbid) => {
   const norm = String(text ?? '').normalize('NFKC').toLowerCase();
   if (!norm) return false;
   if (forbid.keywords.some(k => norm.includes(k))) return true;
+  // GB3 · CB2 · GD10 · GE7: 한 글자 금지 주제('돈', '술', '살', '빚')는 앞 경계 + 한국어 조사 호응으로 매칭해 '돈으로/돈은/돈에는'은 잡고 '돈가스/예술'은 오탐하지 않는다
+  if (Array.isArray(forbid.single_keywords) && forbid.single_keywords.some(ch => {
+    const escaped = ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|[\\s,.!?("'])${escaped}${SINGLE_CHAR_PARTICLE_TAIL}(?=$|[\\s,.!?)"'])`, 'iu').test(norm);
+  })) return true;
   return forbid.raw_lines.some(r => r.length >= 2 && norm.includes(r.toLowerCase()));
 };
 
@@ -437,7 +457,7 @@ function collectEvidence(state) {
 export function isProposalBlockedByForbid(proposal, state) {
   if (!proposal || !state || typeof state !== 'object') return false;
   const forbid = extractForbiddenKeywords(state);
-  if (!forbid.keywords.length && !forbid.raw_lines.length) return false;
+  if (!forbid.keywords.length && !forbid.single_keywords?.length && !forbid.raw_lines.length) return false;
   const t = getCatalystTemplate(proposal.template_id);
   if (hitsForbidden(proposal.title || '', forbid)) return true;
   if (t && hitsForbidden(templateCorpus(t), forbid)) return true;
@@ -445,13 +465,16 @@ export function isProposalBlockedByForbid(proposal, state) {
 }
 
 /**
- * GC19: 수정된 초안 본문 · 제목 등 임의 문장이 현재 금지선 · 차단 주제에 걸리는지 검사한다.
+ * GC19 · GB1 · GE5: 수정된 초안 본문 · 제목 등 임의 문장이 현재 금지선 · 차단 주제에 걸리는지 검사한다.
+ * 시스템 고정 안전 고지(CATALYST_TEXT.catalystHumanNotice)의 '새 결제' 문구는 사용자 초안 본문 판정에서 제외한다.
  */
 export function isTextBlockedByForbid(text, state) {
   if (!text || !state || typeof state !== 'object') return false;
   const forbid = extractForbiddenKeywords(state);
-  if (!forbid.keywords.length && !forbid.raw_lines.length) return false;
-  return hitsForbidden(String(text), forbid);
+  if (!forbid.keywords.length && !forbid.single_keywords?.length && !forbid.raw_lines.length) return false;
+  const userPortion = String(text).replaceAll(CATALYST_TEXT.catalystHumanNotice, ' ').trim();
+  if (!userPortion) return false;
+  return hitsForbidden(userPortion, forbid);
 }
 
 /**
@@ -582,7 +605,8 @@ export function generateCatalystProposals({ state, now = new Date().toISOString(
 const RULE_MATCHERS = Object.freeze({
   answer_length: [
     { re: /짧|간결|핵심만|요약|한\s*줄|단답/u, mode: 'short' },
-    { re: /자세|길게|풀어|구체|상세|차근차근/u, mode: 'detailed' },
+    // GB5: 탐색 문항 선택지('배경 이유와 실천 팁을 함께 담은 설명형 답변', '근거와 장단점 비교를 포함한 구조화 답변')까지 상세 모드로 정확히 연결한다
+    { re: /자세|길게|풀어|구체|상세|차근차근|설명형|이유와\s*(?:실천\s*)?팁|장단점\s*비교|선택지\s*비교|근거와\s*(?:장단점|선택지)/u, mode: 'detailed' },
   ],
   conclusion_order: [
     { re: /결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞)|두괄|결론\s*우선/u, mode: 'conclusion_first' },
@@ -602,15 +626,18 @@ const RULE_MATCHERS = Object.freeze({
   ],
 });
 
-const NEGATED_PREF_CLAUSE_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|목록|번호|표로|단정|확실히|분명하게|딱\s*잘라|빠르게|신속하게|신중하게|부드럽게)[^,.!?]{0,12}?(?:하지\s*말고|말고|말아|아니라)/gu;
+// GB16 · GB4: 부정 구절('결론을 먼저 쓰지 말고', '단정하지 말고', '짧게 답하지 마세요')을 걷어낸 뒤 긍정 선호를 판별한다
+const NEGATED_PREF_CLAUSE_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|목록|번호|표로|단정|확실히|분명하게|딱\s*잘라|빠르게|신속하게|신중하게|부드럽게)[^,.!?]{0,16}?(?:(?:하지|쓰지|말하지|답하지|정리하지|설명하지)\s*(?:말고|마세요|마라|마요|마|않게)|말고|말아|아니라)/gu;
 
 function resolveRuleModes(state) {
   const core = state?.universal_core || {};
   const modes = {};
   for (const [slot, matchers] of Object.entries(RULE_MATCHERS)) {
-    const value = core[slot]?.value;
+    const entry = core[slot];
+    // B3: 확정(confirmed)된 선언만 선완성 초안 규칙에 적용한다
+    if (entry?.status && entry.status !== 'confirmed') continue;
+    const value = entry?.value;
     if (typeof value !== 'string' || !value.trim()) continue;
-    // GB16: '단정하지 말고 부드럽게' 같은 부정 구절을 먼저 걷어내 반대 선호 오적용을 막는다
     const positiveValue = value.normalize('NFKC').replace(NEGATED_PREF_CLAUSE_RE, ' ');
     const hit = matchers.find(m => m.re.test(positiveValue));
     if (hit) modes[slot] = hit.mode;
@@ -621,6 +648,15 @@ function resolveRuleModes(state) {
 }
 
 const say = (honorific, polite, casual) => (honorific === 'casual' ? casual : polite);
+// CB3: 반말 종결 조사('야'/'이야')를 받침 유무에 맞게 붙여 비문을 없앤다
+function koreanIaParticle(text) {
+  const s = String(text ?? '').trim();
+  if (!s) return '야';
+  const last = [...s].at(-1);
+  const cp = last ? last.codePointAt(0) : 0;
+  if (cp >= 0xAC00 && cp <= 0xD7A3) return (cp - 0xAC00) % 28 === 0 ? '야' : '이야';
+  return '야';
+}
 
 /**
  * 고른 갈래 1개로 되돌릴 수 있는 선완성 초안 1장을 만든다. 금지선 원문은 절대 싣지 않는다.
@@ -648,7 +684,7 @@ export function buildPrebuiltDraft({ proposal, branchId, state, now = new Date()
 
   const lines = [];
   lines.push(`${t.title} (${b.label})`);
-  const conclusion = say(h, `먼저 결론부터 말씀드리면, 이번 초안의 방향은 ${b.summary}입니다.`, `결론부터 말하면, 이번 초안 방향은 ${b.summary}야.`);
+  const conclusion = say(h, `먼저 결론부터 말씀드리면, 이번 초안의 방향은 ${b.summary}입니다.`, `결론부터 말하면, 이번 초안 방향은 ${b.summary}${koreanIaParticle(b.summary)}.`);
   if (modes.conclusion_order !== 'conclusion_last') lines.push(conclusion);
   else lines.push(say(h, '고르신 갈래에 맞춰 바로 쓸 수 있는 초안을 준비했습니다.', '고른 갈래에 맞춰 바로 쓸 수 있는 초안을 준비했어.'));
 
@@ -676,7 +712,7 @@ export function buildPrebuiltDraft({ proposal, branchId, state, now = new Date()
     lines.push(say(h, '상황에 맞게 표현을 조금씩 다듬어 보셔도 좋습니다.', '상황에 맞게 표현을 조금씩 다듬어 봐도 좋아.'));
   }
   if (modes.decision_style === 'fast') {
-    lines.push(say(h, `지금 바로 할 일은 ${b.steps[0]}입니다.`, `지금 바로 할 일은 ${b.steps[0]}이야.`));
+    lines.push(say(h, `지금 바로 할 일은 ${b.steps[0]}입니다.`, `지금 바로 할 일은 ${b.steps[0]}${koreanIaParticle(b.steps[0])}.`));
   } else if (modes.decision_style === 'careful') {
     lines.push(say(h, '쓰기 전에 다른 갈래와 견줘 빠진 내용이 없는지 확인해 보세요.', '쓰기 전에 다른 갈래와 견줘 빠진 내용이 없는지 확인해 봐.'));
   }

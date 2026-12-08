@@ -181,7 +181,10 @@ export function computeEffectivePersona(
       pLong[axis] = applyCharacterEnvelope(clampRange(pBase[axis] + delta, floor, ceil), axis, characterEnvelope);
     }
 
-    const l5 = clampRange(Number(sessionOffset?.[axis] ?? 0), -PERSONA_LIMITS.sessionMaxOffset, PERSONA_LIMITS.sessionMaxOffset);
+    // A8: 비유한(NaN 등) sessionOffset은 최솟값(-0.15)이 아니라 중립 0으로 처리한다
+    const rawOffset = sessionOffset?.[axis];
+    const numOffset = rawOffset === null || rawOffset === undefined || rawOffset === '' ? 0 : Number(rawOffset);
+    const l5 = Number.isFinite(numOffset) ? clampRange(numOffset, -PERSONA_LIMITS.sessionMaxOffset, PERSONA_LIMITS.sessionMaxOffset) : 0;
     pEff[axis] = applyCharacterEnvelope(clamp01(pLong[axis] + l5), axis, characterEnvelope);
   }
 
@@ -227,15 +230,18 @@ export function applyDirectionalFeedback(
     beforeByDomain[d] = computeEffectivePersona(next, { domainId: d }).p_long[axis];
   }
 
+  const prevPCore = scope === 'global' ? (next.p_core[axis] ?? 0.5) : null;
   if (scope === 'global') {
     next.p_core[axis] = clamp01((next.p_core[axis] ?? 0.5) + dir * PERSONA_LIMITS.stepShift);
   }
+  const pCoreShift = scope === 'global' ? Math.round((next.p_core[axis] - prevPCore) * 10000) / 10000 : 0;
 
   for (const d of targets) {
     if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
     const before = beforeByDomain[d];
     const targetVal = clamp01(before + dir * PERSONA_LIMITS.stepShift);
     const pBaseNow = computeEffectivePersona(next, { domainId: d }).p_base[axis];
+    const prevGuard = { floor: next.guards.floor[d][axis], ceil: next.guards.ceil[d][axis] };
 
     // GD7/CD1: 새 목표 방향으로 이동할 때 이전 반대 방향 가드가 목표를 막지 않도록 즉시 해제!
     if (dir > 0) {
@@ -257,6 +263,7 @@ export function applyDirectionalFeedback(
       next.last_confirmed_checkpoint.p_long_snapshot = snapshotPLong(next);
     }
     if (eventId) {
+      // A3: 직접 피드백 삭제 시 체크포인트 · 단방향 가드 · p_core까지 정확히 되돌릴 수 있게 원복 메타를 함께 기록한다
       next.delta_contributions.push({
         event_id: eventId,
         source_event_ids: [eventId],
@@ -264,6 +271,10 @@ export function applyDirectionalFeedback(
         axis,
         delta: Math.round((newDelta - oldDelta) * 10000) / 10000,
         kind: 'directional_feedback',
+        confirmed_at_seq: next.confirm_seq,
+        scope,
+        p_core_shift: d === targets[0] ? pCoreShift : 0,
+        prev_guard: prevGuard,
       });
     }
   }
@@ -292,7 +303,10 @@ export function setAxisHardLock(state, { scope = 'global', axis, value, locked =
       // D5/GD8: 핀 고정 시 확인 체크포인트의 기준 auto_deltas/deltas도 함께 0으로 맞춰 추후 핀 해제 시 허위 주간 카드 방지!
       if (next.last_confirmed_checkpoint?.deltas?.[d]) next.last_confirmed_checkpoint.deltas[d][axis] = 0;
       if (next.last_confirmed_checkpoint?.auto_deltas?.[d]) next.last_confirmed_checkpoint.auto_deltas[d][axis] = 0;
+      if (next.pending_signals) delete next.pending_signals[`${d}:${axis}`];
     }
+    // A5 · CA3: 핀으로 덮어쓴 축의 과거 기여 내역 · 대기 신호를 제거해 추후 기억 삭제 시 이중 차감 방지
+    next.delta_contributions = (next.delta_contributions || []).filter(c => !(targets.includes(c.domain_id) && c.axis === axis));
   } else {
     delete next.locked[scope][axis];
     delete next.declared[scope][axis];
@@ -302,6 +316,7 @@ export function setAxisHardLock(state, { scope = 'global', axis, value, locked =
       if (scope === 'global') {
         next.p_core[axis] = targetVal;
       }
+      const updatedDomains = [];
       for (const d of targets) {
         if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
         const alpha = computePriorDecay(next.domain_interactions[d] || 0);
@@ -309,15 +324,17 @@ export function setAxisHardLock(state, { scope = 'global', axis, value, locked =
         if (next.guards.floor[d][axis] > targetVal) next.guards.floor[d][axis] = 0;
         if (next.guards.ceil[d][axis] < targetVal) next.guards.ceil[d][axis] = 1;
         const newDelta = Math.round((targetVal - pBase) * 10000) / 10000;
-        const oldDelta = next.deltas[d][axis] || 0;
         next.deltas[d][axis] = newDelta;
-        // GB14: 사용자가 핀 없이 슬라이더로 직접 정한 값은 미확인 자동 학습분을 대체하므로 auto_deltas를 직전 기준선으로 맞춘다
+        // GB14 · A2: 사용자가 핀 없이 슬라이더로 직접 정한 값은 미확인 자동 학습분을 대체하므로 auto_deltas는 기준선으로, 확인 deltas는 직접 지정값(newDelta)으로 맞춘다
         next.auto_deltas[d][axis] = next.last_confirmed_checkpoint?.auto_deltas?.[d]?.[axis] ?? 0;
         if (next.last_confirmed_checkpoint?.deltas?.[d]) {
-          next.last_confirmed_checkpoint.deltas[d][axis] = Math.round(
-            ((next.last_confirmed_checkpoint.deltas[d][axis] || 0) + (newDelta - oldDelta)) * 10000,
-          ) / 10000;
+          next.last_confirmed_checkpoint.deltas[d][axis] = newDelta;
         }
+        if (next.pending_signals) delete next.pending_signals[`${d}:${axis}`];
+        updatedDomains.push(d);
+      }
+      if (updatedDomains.length) {
+        next.delta_contributions = (next.delta_contributions || []).filter(c => !(updatedDomains.includes(c.domain_id) && c.axis === axis));
       }
     }
   }
@@ -448,6 +465,7 @@ export function applySlowLearningSignal(
     }
   }
 
+  const beforeDriftKey = checkWeeklyDriftCard(state).drifts.map(x => `${x.domain_id}:${x.axis}`).sort().join(',');
   next.auto_deltas[domainId][axis] = Math.round(((next.auto_deltas[domainId][axis] || 0) + actualMove) * 10000) / 10000;
   next.session_delta_used[sKey] = Math.round((usedSession + Math.abs(actualMove)) * 10000) / 10000;
   next.weekly_delta_used[wKey] = Math.round((usedWeekly + Math.abs(actualMove)) * 10000) / 10000;
@@ -464,6 +482,14 @@ export function applySlowLearningSignal(
     session_id: String(sessionId),
     kind: 'slow_learning',
   });
+  // GA5: 새 축이 주간 드리프트 카드에 추가되어 카드 내용이 바뀌면 card_checkpoint_id를 갱신해 예전 카드의 확정·되돌리기를 CAS로 막는다
+  const afterDriftKey = checkWeeklyDriftCard(next).drifts.map(x => `${x.domain_id}:${x.axis}`).sort().join(',');
+  if (beforeDriftKey && afterDriftKey && beforeDriftKey !== afterDriftKey) {
+    const suffix = String(eventId || next.delta_contributions.length).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
+    const reissued = `ckpt-${next.wipe_epoch}-${next.confirm_seq}-d${suffix}`;
+    next.card_checkpoint_id = reissued;
+    if (next.last_confirmed_checkpoint) next.last_confirmed_checkpoint.card_checkpoint_id = reissued;
+  }
 
   const afterLong = computeEffectivePersona(next, { domainId }).p_long[axis];
   return { ok: true, applied: true, actualMove, beforeLong, afterLong, state: next };
@@ -522,13 +548,16 @@ export function switchCategory(
   if (mode === 'B') {
     next.active_chat_category_id = nextCategoryId;
     next.category_chosen = true;
+    // GA6: 옵션 B로 카테고리를 바꾼 뒤에는 앞선 옵션 A 전환 취소가 최신 선택을 덮지 않도록 체크포인트를 무효화한다
+    if (next.pre_switch_checkpoint) next.pre_switch_checkpoint.valid = false;
     return { ok: true, mode: 'B', state: next };
   }
 
   const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${next.wipe_epoch}-${next.confirm_seq + 1}`;
   const nowMs = Date.parse(now) || Date.now();
-  // r10 GA2: grace_days가 '7일' 같은 비정수 문자열 · 범위 밖이어도 RangeError로 죽지 않게 0~365일로 정규화(기본 7일) — 서버 사본과 동치
-  const safeGraceDays = Number.isFinite(Number(graceDays)) && Number(graceDays) >= 0 && Number(graceDays) <= 365 ? Number(graceDays) : 7;
+  // r10 GA2 · A8: grace_days가 null · 빈 문자열 · '7일' 등 비유한 값이면 기본 7일로 정규화한다
+  const parsedGrace = graceDays === null || graceDays === undefined || graceDays === '' ? NaN : Number(graceDays);
+  const safeGraceDays = Number.isFinite(parsedGrace) && parsedGrace >= 0 && parsedGrace <= 365 ? parsedGrace : 7;
   // CB5: 극단적인 ev.ts(Date 상한 근처)에서도 toISOString RangeError가 나지 않게 범위를 클램핑한다
   const expMs = Math.min(8_640_000_000_000_000, Math.max(-8_640_000_000_000_000, nowMs + safeGraceDays * 24 * 60 * 60 * 1000));
   const expiresAt = new Date(expMs).toISOString();
@@ -681,6 +710,9 @@ export function rollbackWeeklyCard(
       const baseAuto = savedAuto?.[d]?.[axis] ?? 0;
       const unconfirmedAuto = curAuto - baseAuto;
       const desiredPLong = clamp01((beforePLong[d]?.[axis] ?? 0.5) - unconfirmedAuto);
+      // A4: 주간 되돌리기로 목표 실효값이 이전 단방향 가드 바깥으로 돌아갈 때 가드를 함께 완화한다
+      if (next.guards?.floor?.[d]?.[axis] > desiredPLong) next.guards.floor[d][axis] = 0;
+      if (next.guards?.ceil?.[d]?.[axis] < desiredPLong) next.guards.ceil[d][axis] = 1;
       const newBase = newAlpha * (next.seed_domain[d]?.[axis] ?? 0.5) + (1 - newAlpha) * (next.p_core[axis] ?? 0.5);
       next.deltas[d][axis] = Math.round((desiredPLong - newBase) * 10000) / 10000;
       next.auto_deltas[d][axis] = baseAuto;
@@ -759,7 +791,8 @@ export function cancelCategorySwitch(
       }
     }
   }
-  next.delta_contributions = JSON.parse(JSON.stringify(snap.previous_contributions || []));
+  next.delta_contributions = JSON.parse(JSON.stringify(snap.previous_contributions || []))
+    .filter(c => !(next.locked[c.domain_id]?.[c.axis] || next.locked.global?.[c.axis]));
   next.pending_signals = {};
 
   const nextSeq = next.confirm_seq + 1;
@@ -767,8 +800,18 @@ export function cancelCategorySwitch(
   const newCardId = genId('ckpt');
   next.confirm_seq = nextSeq;
   next.card_checkpoint_id = newCardId;
+  const restoredCkpt = JSON.parse(JSON.stringify(snap.previous_last_confirmed_checkpoint || {}));
+  // A6: 전환 유예 중 핀 고정된 축은 전환 취소 뒤에도 체크포인트 deltas/auto_deltas를 0으로 맞춰 핀 해제 시 허위 드리프트 차단
+  for (const d of PERSONA_DOMAINS) {
+    for (const axis of PERSONA_AXES) {
+      if (next.locked[d]?.[axis] || next.locked.global?.[axis]) {
+        if (restoredCkpt.deltas?.[d]) restoredCkpt.deltas[d][axis] = 0;
+        if (restoredCkpt.auto_deltas?.[d]) restoredCkpt.auto_deltas[d][axis] = 0;
+      }
+    }
+  }
   next.last_confirmed_checkpoint = {
-    ...(snap.previous_last_confirmed_checkpoint || {}),
+    ...restoredCkpt,
     card_checkpoint_id: newCardId,
     confirm_seq: nextSeq,
     wipe_epoch: next.wipe_epoch,
@@ -808,13 +851,22 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
     if (ids.includes(deletedEventId)) {
       touchedDelta = true;
       if (!next.locked[item.domain_id]?.[item.axis] && !next.locked.global?.[item.axis]) {
+        if (item.kind === 'directional_feedback') {
+          // A3: 직접 피드백 삭제 시 p_core 이동분 · 단방향 가드 · deltas · 체크포인트를 함께 원복한다
+          if (item.scope === 'global' && typeof item.p_core_shift === 'number' && item.p_core_shift !== 0 && !next.locked.global?.[item.axis]) {
+            next.p_core[item.axis] = clamp01((next.p_core[item.axis] ?? 0.5) - item.p_core_shift);
+          }
+          if (item.prev_guard && next.guards?.floor?.[item.domain_id] && next.guards?.ceil?.[item.domain_id]) {
+            next.guards.floor[item.domain_id][item.axis] = item.prev_guard.floor;
+            next.guards.ceil[item.domain_id][item.axis] = item.prev_guard.ceil;
+          }
+        }
         next.deltas[item.domain_id][item.axis] = Math.round(((next.deltas[item.domain_id][item.axis] || 0) - item.delta) * 10000) / 10000;
         if (item.kind === 'slow_learning') {
           next.auto_deltas[item.domain_id][item.axis] = Math.round(((next.auto_deltas[item.domain_id][item.axis] || 0) - item.delta) * 10000) / 10000;
         }
-        // GD3/CD5: 확인 완료된 사건을 지울 때 체크포인트 전체를 현재(미확인 학습 포함!) 값으로 덮지 않고,
-        // 체크포인트 스냅샷에서 지워진 사건의 기여분만 정확히 차감해 이후 미확인 학습분(+0.15)을 보존한다!
-        if (item.confirmed_at_seq !== undefined && next.last_confirmed_checkpoint?.deltas?.[item.domain_id]) {
+        // GD3/CD5/A3: 확인 완료된 사건(및 직접 피드백)을 지울 때 체크포인트 스냅샷에서 지워진 사건의 기여분만 정확히 차감한다
+        if ((item.confirmed_at_seq !== undefined || item.kind === 'directional_feedback') && next.last_confirmed_checkpoint?.deltas?.[item.domain_id]) {
           next.last_confirmed_checkpoint.deltas[item.domain_id][item.axis] = Math.round(
             ((next.last_confirmed_checkpoint.deltas[item.domain_id][item.axis] || 0) - item.delta) * 10000,
           ) / 10000;

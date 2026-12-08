@@ -134,6 +134,8 @@ const UI = Object.freeze({
   draftCount: '자',
   branchPick: '갈래 고르기',
   retryLoad: '다시 불러오기',
+  retrySend: '다시 보내기',
+  sendFailed: '보내지 못했습니다.',
   loadFailed: '상태를 불러오지 못했습니다. 다시 시도해 주세요.',
   copyFailed: '복사하지 못했습니다. 직접 선택해 복사해 주세요.',
 });
@@ -184,9 +186,21 @@ const S = {
   loginFailed: false,
   loggingOut: false,
   refreshSeq: 0,
+  switchSeq: 0,
+  runSeq: 0,
   authEpoch: 0,
+  cancellingWipe: false,
+  sessionSyncAt: 0,
+  sessionSyncing: false,
   pendingFocus: null,
 };
+
+function storeGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function storeSet(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* 저장소 차단 무시 */ }
+}
 
 const $ = id => document.getElementById(id);
 function el(tag, attrs = {}, ...kids) {
@@ -214,19 +228,28 @@ const btn = (label, onclick, cls = 'btn', extra = {}) => el('button', { type: 'b
 class MotifError extends Error {
   constructor(status, code, data) { super(code); this.status = status; this.code = code; this.data = data; }
 }
-async function api(path, { method = 'GET', body } = {}) {
-  const init = { method, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } };
+async function api(path, { method = 'GET', body, timeoutMs = 25_000 } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const init = { method, credentials: 'same-origin', cache: 'no-store', signal: ctrl.signal, headers: { Accept: 'application/json' } };
   if (body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.headers['X-CSRF-Token'] = S.csrf;
     init.body = JSON.stringify(body);
   }
-  let res;
-  try { res = await fetch(API + path, init); } catch { throw new MotifError(0, 'NETWORK', null); }
-  let data = null;
-  try { data = await res.json(); } catch { data = null; }
-  if (!res.ok) throw new MotifError(res.status, data?.error?.code || 'TEMPORARY_UNAVAILABLE', data);
-  return data;
+  try {
+    let res;
+    try { res = await fetch(API + path, init); } catch { throw new MotifError(0, 'NETWORK', null); }
+    let data = null;
+    try { data = await res.json(); } catch (err) {
+      if (ctrl.signal.aborted || err?.name === 'AbortError') throw new MotifError(0, 'NETWORK', null);
+      data = null;
+    }
+    if (!res.ok) throw new MotifError(res.status, data?.error?.code || 'TEMPORARY_UNAVAILABLE', data);
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 const post = (path, body) => api(path, { method: 'POST', body });
 
@@ -270,6 +293,9 @@ function resetCompartmentView() {
 function resetSessionState() {
   S.authEpoch += 1;
   S.refreshSeq += 1;
+  S.switchSeq += 1;
+  S.runSeq += 1;
+  S.busy = false;
   abortListening();
   closeDrawer();
   setPendingWipe(null);
@@ -314,10 +340,13 @@ async function handleError(err, { inBoot = false } = {}) {
   }
   if (err?.status === 409) await refresh().catch(() => {});
 }
-// 같은 단추를 두 번 눌러 겹치지 않게 한 번에 하나만 보낸다(A8: 비활성화 직전 포커스 키 기록)
-async function run(task, button = null) {
+// 같은 단추를 두 번 눌러 겹치지 않게 한 번에 하나만 보낸다(A8: 비활성화 직전 포커스 키 기록, A1/GA2: 로그아웃과 칸 전환 뒤 도착한 늦은 응답 차단)
+async function run(task, button = null, { checkCompartment = true } = {}) {
   if (S.busy) { toast(UI.errBusy); return null; }
   S.busy = true;
+  const myRun = ++S.runSeq;
+  const epoch = S.authEpoch;
+  const reqComp = S.compartment;
   let ok = false;
   if (button) {
     const key = button.dataset?.focusKey || button.id || null;
@@ -329,14 +358,16 @@ async function run(task, button = null) {
   }
   try {
     const res = await task();
+    if (epoch !== S.authEpoch || !S.user || (checkCompartment && reqComp !== S.compartment)) return null;
     ok = true;
     return res;
   } catch (err) {
+    if (epoch !== S.authEpoch || !S.user) return null;
     await handleError(err);
     return null;
   } finally {
-    if (!ok) S.pendingFocus = null;
-    S.busy = false;
+    if (!ok && myRun === S.runSeq) S.pendingFocus = null;
+    if (myRun === S.runSeq) S.busy = false;
     if (button && button.isConnected) button.disabled = false;
   }
 }
@@ -353,8 +384,8 @@ function toast(message) {
 // ── 바탕과 글씨 ──
 function applyLook() {
   const root = document.documentElement;
-  const theme = localStorage.getItem('motif.theme') === 'light' ? 'light' : 'dark';
-  const large = localStorage.getItem('motif.largeText') === '1';
+  const theme = storeGet('motif.theme') === 'light' ? 'light' : 'dark';
+  const large = storeGet('motif.largeText') === '1';
   root.dataset.theme = theme;
   if (large) root.dataset.largeText = '1'; else delete root.dataset.largeText;
   $('themeBtn').textContent = theme === 'light' ? T.themeToggleDark : T.themeToggleLight;
@@ -483,7 +514,7 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
   }
 }
 function applyState(data) {
-  if (!data || data.ok !== true) return;
+  if (!S.user || !data || data.ok !== true) return;
   if (typeof data.compartment === 'string' && data.compartment !== S.compartment) return;
   S.refreshSeq += 1;
   S.state = data;
@@ -491,6 +522,34 @@ function applyState(data) {
   if (data.catalyst !== undefined) S.catalyst = data.catalyst;
   setPendingWipe(data.pending_wipe || null);
   renderAll();
+}
+// GA1: 다른 탭에서 로그아웃하거나 계정을 바꾼 뒤 돌아오면 즉시 세션을 대조해 이전 계정 화면을 비운다
+async function checkSessionSync({ force = false } = {}) {
+  if (!S.user || S.loggingOut || S.sessionSyncing) return;
+  const now = Date.now();
+  if (!force && now - S.sessionSyncAt < 3000) return;
+  S.sessionSyncing = true;
+  S.sessionSyncAt = now;
+  const prevUserId = S.user.id;
+  const epoch = S.authEpoch;
+  try {
+    const session = await api('/session', { timeoutMs: 10_000 });
+    if (epoch !== S.authEpoch) return;
+    if (typeof session?.csrfToken === 'string') S.csrf = session.csrfToken;
+    if (!session?.authenticated) {
+      resetSessionState();
+      S.user = null;
+      show('login');
+      $('loginNote').textContent = T.errAuth;
+      $('loginBtn').disabled = session?.loginAvailable === false;
+      return;
+    }
+    if (session.user?.id && session.user.id !== prevUserId) {
+      await boot();
+    }
+  } catch { /* 일시 네트워크 끊김은 다음 동작에서 처리 */ } finally {
+    S.sessionSyncing = false;
+  }
 }
 function renderAll() {
   renderNotices();
@@ -503,10 +562,11 @@ function renderAll() {
 
 // ── 기능 탭 ──
 function setVessel(vessel, load = true, force = false) {
-  // A1, A4, CA1: 이미 선택된 탭을 다시 누르면 불필요한 재렌더를 건너뛴다
-  if (!force && S.vessel === vessel && !$(`panel-${vessel}`).hidden) return;
+  // A1, A4, CA1, CA4: 이미 선택된 탭이라도 교육 데이터가 비어 있으면 재조회로 복구한다
+  const needsEduRetry = vessel === 'education' && !S.edu;
+  if (!force && !needsEduRetry && S.vessel === vessel && !$(`panel-${vessel}`).hidden) return;
   // A1, A2, CA1: 탭이 바뀌면 마이크를 무조건 강제 중단하고 취소 발화는 전송하지 않는다
-  if (!force || S.listening) abortListening();
+  if ((!force && S.vessel !== vessel) || S.listening) abortListening();
   S.vessel = vessel;
   for (const tab of document.querySelectorAll('.tab')) {
     const on = tab.dataset.vessel === vessel;
@@ -551,7 +611,7 @@ function renderNotices() {
   const expired = S.pendingWipe ? remainingSeconds() <= 0 : false;
   const card = st.weekly_card;
   const showCard = !!(card?.needed && !st.locked && S.vessel !== 'catalyst');
-  const showDay1 = S.vessel === 'voice' && localStorage.getItem(day1Key()) !== 'seen' && !st.e2e_sealed_local_only;
+  const showDay1 = S.vessel === 'voice' && storeGet(day1Key()) !== 'seen' && !st.e2e_sealed_local_only;
   // A4, GA4, CA1: 주간 카드의 CAS 3토큰과 칸, 계정을 서명에 포함해 갱신된 토큰이 항상 단추에 반영되게 한다
   const sig = JSON.stringify([
     S.user?.id || '',
@@ -644,7 +704,7 @@ function toggleListening() {
   S.finals = [];
   const finalsByIndex = new Map();
   rec.onresult = event => {
-    if (S.abortedRec || session !== S.recSession) return;
+    if (S.abortedRec || session !== S.recSession || S.compartment !== origin.compartment || S.vessel !== origin.vessel) return;
     let interim = '';
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const r = event.results[i];
@@ -750,7 +810,7 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, restoreIn
   renderComposer();
   scrollToEnd(stream);
   const ephemeral = $('ephemeral').checked || S.state.e2e_sealed_local_only === true;
-  if (!ephemeral) { try { localStorage.setItem(day1Key(), 'seen'); } catch { /* 저장소 용량 초과 무시 */ } }
+  if (!ephemeral) storeSet(day1Key(), 'seen');
   const body = { compartment: reqComp, text: value, inputMode, vessel, ephemeral, localHour: new Date().getHours() };
   if (inputMode === 'voice' && typeof confidence === 'number') body.confidence = confidence;
   const data = await run(() => post('/turn', body));
@@ -759,9 +819,23 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, restoreIn
     return;
   }
   if (!data) {
-    // A9, CA5: 전송 실패 시 방금 붙인 사용자 말풍선을 되돌리고 입력창 텍스트를 복원한다
-    userBubble.remove();
-    if (restoreInput && !$('textInput').value) $('textInput').value = value;
+    // A9, CA5, GA5: 입력창이 비어 있으면 복원하고, 이미 새 글을 적고 있으면 실패 말풍선과 다시 보내기 단추로 두 메시지를 모두 지킨다
+    const input = $('textInput');
+    if (restoreInput && input && !input.value.trim()) {
+      userBubble.remove();
+      input.value = value;
+    } else {
+      userBubble.classList.add('bubble-failed');
+      const retryRow = el('div', { class: 'failed-row' },
+        el('span', { text: UI.sendFailed }),
+        btn(UI.retrySend, () => {
+          userBubble.remove();
+          retryRow.remove();
+          sendTurn(value, { inputMode, confidence, restoreInput: false });
+        }, 'btn'));
+      userBubble.after(retryRow);
+      scrollToEnd(stream);
+    }
     renderComposer();
     return;
   }
@@ -770,17 +844,20 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, restoreIn
   if (data.action === 'confirm_high_impact' && data.pending_action?.type) stream.append(confirmCard(data, value));
   if (data.suggest_category_cards && !S.state?.persona?.category_chosen) S.showCategories = true;
   scrollToEnd(stream);
-  // 저장이나 보호 상태가 바뀐 턴만 서버 정본을 다시 받는다(계정당 분당 요청 상한을 아낀다)
-  if (data.stored_event_ids?.length || data.under_14_detected || data.weekly_card?.needed) refresh(vessel).catch(() => {});
-  else renderAll();
+  // A2: 응답 대기 중 다른 탭으로 옮겼을 수 있으므로 현재 열린 탭(S.vessel)으로 서버 정본을 다시 받는다
+  if (data.stored_event_ids?.length || data.under_14_detected || data.weekly_card?.needed) {
+    refresh(S.vessel === 'education' ? 'education' : 'voice').catch(() => {});
+  } else renderAll();
 }
 function receiptRow(receipt) {
   const prefix = receipt.prefix || T.receiptPrefix;
   const text = el('span', { class: 'receipt-text', text: `${prefix}: ${clean(receipt.summary_line)}` });
   const row = el('div', { class: 'receipt' }, text);
   const undo = btn(receipt.undo_label || T.receiptUndoBtn, async e => {
-    const data = await run(() => post('/action', { type: 'undo_receipt', compartment: S.compartment, event_ids: receipt.event_ids }), e.currentTarget);
-    if (!data) return;
+    const epoch = S.authEpoch;
+    const reqComp = S.compartment;
+    const data = await run(() => post('/action', { type: 'undo_receipt', compartment: reqComp, event_ids: receipt.event_ids }), e.currentTarget);
+    if (!data || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
     row.classList.add('is-undone');
     text.textContent = UI.undone;
     undo.remove();
@@ -793,10 +870,12 @@ function confirmCard(data, text) {
   const intent = data.pending_action.type;
   const card = el('div', { class: 'confirm', role: 'group' }, el('p', { class: 'confirm-text', text: data.confirmation_prompt || '' }));
   const decide = async (decision, button) => {
-    const body = { type: 'confirm_voice_action', compartment: S.compartment, intent, decision };
+    const epoch = S.authEpoch;
+    const reqComp = S.compartment;
+    const body = { type: 'confirm_voice_action', compartment: reqComp, intent, decision };
     if (intent !== 'wipe_all' && intent !== 'switch_casual_honorific') body.text = text;
     const res = await run(() => post('/action', body), button);
-    if (!res) return;
+    if (!res || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
     row.remove();
     applyState(res);
     if (decision === 'confirm') {
@@ -831,7 +910,13 @@ function renderEdu() {
   let focusKey = box.contains(active) ? (active?.dataset?.focusKey || active?.id || null) : null;
   if (!focusKey && S.pendingFocus?.scope === 'edu') { focusKey = S.pendingFocus.key; S.pendingFocus = null; }
   box.replaceChildren();
-  if (!edu) return;
+  if (!edu) {
+    // CA4: 교육 초기 조회가 실패했을 때 빈 화면 대신 다시 불러오기 단추를 제공한다
+    box.append(el('section', { class: 'section' },
+      el('p', { class: 'section-note', text: UI.loadFailed }),
+      el('div', { class: 'btn-row' }, btn(UI.retryLoad, e => run(() => refresh('education'), e.currentTarget), 'btn btn-strong', { 'data-focus-key': 'edu-retry' }))));
+    return;
+  }
   const profile = edu.profile || {};
   if (edu.minor_notice || edu.scope?.minor_safe_track) {
     box.append(el('div', { class: 'note note-strong' }, el('p', { class: 'note-text', text: T.eduMinorNotice })));
@@ -918,8 +1003,10 @@ function renderCatalyst() {
   for (const p of active) box.append(proposalCard(p, (snap.active_drafts || []).filter(d => d.proposal_id === p.proposal_id).slice(-1)));
 }
 async function catalystAction(body, button) {
-  const data = await run(() => post('/catalyst', { compartment: S.compartment, ...body }), button);
-  if (!data) return null;
+  const epoch = S.authEpoch;
+  const reqComp = S.compartment;
+  const data = await run(() => post('/catalyst', { compartment: reqComp, ...body }), button);
+  if (!data || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return null;
   S.refreshSeq += 1;
   if (data.catalyst) S.catalyst = data.catalyst;
   renderCatalyst();
@@ -1146,8 +1233,10 @@ function tickWipe() {
   if (left <= 0) { clearInterval(S.wipeTimer); S.wipeTimer = 0; }
 }
 async function requestWipe(button) {
-  const data = await run(() => post('/wipe', { action: 'request', compartment: S.compartment }), button);
-  if (!data) return;
+  const epoch = S.authEpoch;
+  const reqComp = S.compartment;
+  const data = await run(() => post('/wipe', { action: 'request', compartment: reqComp }), button);
+  if (!data || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
   setPendingWipe(data.pending_wipe);
   // A10: 서랍을 닫아도 잠금, 보호 상태가 즉시 보이게 로컬 잠금을 반영하고 서버 상태를 재조회한다
   if (S.state) S.state.locked = true;
@@ -1158,23 +1247,50 @@ async function requestWipe(button) {
   await refresh().catch(() => {});
 }
 async function cancelWipe(button) {
-  if (!S.pendingWipe) return;
-  const data = await run(() => post('/wipe', { action: 'cancel', compartment: S.compartment, wipe_id: S.pendingWipe.wipe_id }), button);
-  if (!data) return;
+  if (!S.pendingWipe || S.cancellingWipe) return;
+  // CA1, GA6, A3, CA3: 30초 유예 취소는 진행 중인 다른 요청에 막히지 않게 바로 전송하고 성공 즉시 본문과 서랍을 함께 해제한다
+  const epoch = S.authEpoch;
+  const reqComp = S.compartment;
+  const wipeId = S.pendingWipe.wipe_id;
+  S.cancellingWipe = true;
+  if (button) button.disabled = true;
+  let data = null;
+  try {
+    data = await post('/wipe', { action: 'cancel', compartment: reqComp, wipe_id: wipeId });
+  } catch (err) {
+    if (epoch === S.authEpoch && S.user) await handleError(err);
+    return;
+  } finally {
+    S.cancellingWipe = false;
+    if (button && button.isConnected) button.disabled = false;
+  }
+  if (!data || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
   setPendingWipe(null);
-  await refresh().catch(handleError);
+  if (S.state) {
+    S.state.pending_wipe = null;
+    S.state.locked = Boolean(S.state.storage_frozen_under_14 || S.state.access_quarantined || S.state.under_14_pending || (S.state.lock_reason && S.state.lock_reason !== 'pending_wipe'));
+  }
+  if (S.catalyst) S.catalyst.guarded = Boolean(S.state?.locked);
+  S.noticeSig = '';
+  toast(UI.done);
+  renderAll();
   renderDrawer();
+  await refresh().catch(handleError);
 }
 async function finalizeWipe(button) {
   if (!S.pendingWipe || remainingSeconds() > 0) return;
-  const data = await run(() => post('/wipe', { action: 'finalize', compartment: S.compartment, wipe_id: S.pendingWipe.wipe_id }), button);
-  if (!data) return;
+  const epoch = S.authEpoch;
+  const reqComp = S.compartment;
+  const data = await run(() => post('/wipe', { action: 'finalize', compartment: reqComp, wipe_id: S.pendingWipe.wipe_id }), button);
+  if (!data || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
   resetCompartmentView();
   S.draftInputs.delete(draftInputKey());
   if ($('textInput')) $('textInput').value = '';
   toast(UI.done);
-  await refresh().catch(handleError);
+  renderAll();
   renderDrawer();
+  await refresh().catch(handleError);
+  if (epoch === S.authEpoch && S.user) renderDrawer();
 }
 
 // ── 맞춤 설정 서랍 ──
@@ -1256,18 +1372,20 @@ function renderDrawer() {
 }
 async function switchCompartment(next, button) {
   if (next === S.compartment) return;
-  abortListening();
+  abortListening({ clearInput: true });
   await run(async () => {
-    // GA7: 새 칸 접근 권한과 상태를 먼저 확인한 뒤 성공할 때만 기존 칸의 대화와 미저장 초안을 비운다
+    // GA7, GA3, GA4, A5: 전용 순번(switchSeq)으로 탭 조회와 분리하고, 적용 직전 진행 중 음성 인식도 강제 중단하며, 401은 즉시 로그인 전환한다
     const prevComp = S.compartment;
-    const vessel = S.vessel === 'education' ? 'education' : 'voice';
-    const seq = ++S.refreshSeq;
+    const requestedVessel = S.vessel === 'education' ? 'education' : 'voice';
+    const sw = ++S.switchSeq;
     const epoch = S.authEpoch;
     try {
-      const data = await api(`/state?compartment=${encodeURIComponent(next)}&vessel=${vessel}`);
-      if (seq !== S.refreshSeq || epoch !== S.authEpoch) return;
+      const data = await api(`/state?compartment=${encodeURIComponent(next)}&vessel=${requestedVessel}`);
+      if (sw !== S.switchSeq || epoch !== S.authEpoch || !S.user) return;
+      abortListening({ clearInput: true });
       if ($('textInput')) S.draftInputs.set(draftInputKey(prevComp), $('textInput').value);
       S.compartment = next;
+      S.refreshSeq += 1;
       clearStreams();
       clearPanelDom();
       S.edu = null;
@@ -1277,11 +1395,16 @@ async function switchCompartment(next, button) {
       S.noticeSig = '';
       if ($('textInput')) $('textInput').value = S.draftInputs.get(draftInputKey(next)) || '';
       applyState(data);
+      if (S.vessel === 'education' && !S.edu) refresh('education').catch(handleError);
     } catch (err) {
-      if (err?.code === 'COMPANY_ACCESS_REVOKED') toast(T.errCompanyRevoked); else toast(errorText(err));
+      if (epoch !== S.authEpoch || !S.user) return;
+      if (err?.status === 401 || err?.code === 'AUTH_REQUIRED' || err?.code === 'CSRF_REJECTED') {
+        await handleError(err);
+      } else if (err?.code === 'COMPANY_ACCESS_REVOKED') toast(T.errCompanyRevoked);
+      else toast(errorText(err));
     }
-  }, button);
-  renderDrawer();
+  }, button, { checkCompartment: false });
+  if (S.user) renderDrawer();
 }
 function openDrawer(focusSection = null) {
   S.drawerReturn = document.activeElement;
@@ -1334,18 +1457,22 @@ function wire() {
     if (!S.state?.e2e_sealed_local_only) S.userEphemeral = Boolean(event.currentTarget.checked);
   });
   $('largeTextBtn').addEventListener('click', () => {
-    try { localStorage.setItem('motif.largeText', document.documentElement.dataset.largeText === '1' ? '0' : '1'); } catch { /* ignore */ }
+    storeSet('motif.largeText', document.documentElement.dataset.largeText === '1' ? '0' : '1');
     applyLook();
     if (S.vessel === 'catalyst') renderCatalyst();
     saveLook();
   });
   $('themeBtn').addEventListener('click', () => {
-    try { localStorage.setItem('motif.theme', document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'); } catch { /* ignore */ }
+    storeSet('motif.theme', document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
     applyLook();
     saveLook();
   });
-  window.addEventListener('pageshow', () => {
+  window.addEventListener('pageshow', event => {
     if ($('loginBtn') && !$('login').hidden) $('loginBtn').disabled = false;
+    if (S.user) checkSessionSync({ force: Boolean(event?.persisted) });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.user) checkSessionSync();
   });
   $('settingsBtn').addEventListener('click', () => openDrawer());
   $('settingsBtn').setAttribute('aria-expanded', 'false');

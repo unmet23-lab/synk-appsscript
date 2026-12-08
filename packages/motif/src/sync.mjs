@@ -297,6 +297,11 @@ export function compactLedgerEvents(
           ts: ev.ts,
           mode: ev.payload?.mode || null,
           proposal_id: ev.payload?.proposal_id || ev.ref_proposal_id || null,
+          // GC2: 파기된 초안의 draft_id · branch_id 참조도 압축 앵커에 보존해 오프라인 중복 초안 연쇄 파기를 유지한다
+          ...(ev.kind === 'catalyst_draft_generated' ? {
+            draft_id: ev.payload?.draft_id || ev.ref_draft_id || null,
+            branch_id: ev.payload?.branch_id || ev.ref_branch_id || null,
+          } : {}),
           class: cls, // F1: 병합 시 흡수 사유(dead | superseded) 판별용
         };
         if ((deletedIds.has(ev.id) || (CATALYST_COMPACT_KINDS.has(ev.kind) && isDead(ev))) && VERSION_BUMPING_KINDS.has(ev.kind)) {

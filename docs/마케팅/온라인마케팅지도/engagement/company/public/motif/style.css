@@ -109,9 +109,12 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 
 /* 대화 흐름 */
 .panel { display: flex; flex-direction: column; gap: var(--gap); }
-.stream { display: flex; flex-direction: column; gap: 12px; }
+.stream { display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px; }
+.stream > * { scroll-margin-bottom: 280px; }
 .stream:empty { display: none; }
 .bubble { max-width: 86%; padding: 12px 16px; border-radius: 18px; font-size: 1rem; line-height: 1.6; white-space: pre-wrap; }
+.bubble-failed { opacity: .65; }
+.failed-row { align-self: flex-end; display: flex; align-items: center; gap: 8px; font-size: .875rem; color: var(--alert); }
 .bubble-user { align-self: flex-end; background: var(--ink); color: var(--bg); border-bottom-right-radius: 6px; }
 .bubble-motif { align-self: flex-start; border: 1px solid var(--line); border-bottom-left-radius: 6px; }
 .bubble-meta { display: block; margin-bottom: 4px; font-family: var(--mono); font-size: .75rem; color: var(--ink-soft); letter-spacing: .02em; }
@@ -207,8 +210,10 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .mm-node text { fill: var(--ink); font-weight: 700; }
 .mm-node:hover rect { stroke: var(--ink); }
 .mm-node:focus { outline: none; }
+.mm-node:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 .mm-node:focus-visible rect { stroke: var(--ink); stroke-width: 3; }
 .mm-node.is-on rect { fill: var(--ink); stroke: var(--ink); }
+.mm-node.is-on:focus-visible rect { stroke: var(--bg); stroke-width: 2; }
 .mm-node.is-on text { fill: var(--bg); }
 .mindmap text { font-family: var(--font); font-size: 15px; }
 :root[data-large-text="1"] .mindmap text { font-size: 18px; }
