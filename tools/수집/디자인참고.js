@@ -21,9 +21,10 @@
  *   (tools/디자인기준판.js, 브랜드마다 120초 한도 · 잠금, 실패해도 수집은 그대로).
  *   node tools/수집/디자인참고.js 모으기 | 재기 | 읽기 | 올리기 [같은 공통 인자]
  *
- * 결과(git 밖): <보관함>/<날짜>/모음.json · 실측.json · shots/*.jpg · 답_<조사관>.json · 판.json, <보관함>/본것.json.
+ * 결과(git 밖): <보관함>/<날짜>/모음.json · 실측.json · shots/*.jpg · 답_<조사관>.json · 판.json(.판상태.sqlite 한 행의 사본), <보관함>/본것.json.
  * 끝줄에 요약 JSON 한 줄(tools/수집/돌리기.js가 읽는 꼴). 끝 코드: 0 받음 · 2 오류 · 3 모으지 못함.
  */
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -365,13 +366,14 @@ function 하루줄들(보관함, 날, 본것, { 답들: 받은답들, 허용조�
 }
 /** 지난 30일 판(새것부터, 같은 id는 새 회차 것). 답들(이번 회차 읽기단계 결과)은 오늘 날 것으로만 쓰고 그날은 디스크를 읽지 않는다.
  *  허용조사관 · 허용세션ID는 하루줄들에 그대로 넘긴다 */
-function 디자인판(보관함, { 오늘 = 서울날(), 일수 = 30, 한도 = 200, 답들, 허용조사관, 허용세션ID } = {}) {
+/*  제외(Set)를 주면 그 출처(워크스페이스에서 삭제 · 안 씀으로 고른 것)는 한도를 세기 전에 뺀다(공동 템플릿 설계 9절) */
+function 디자인판(보관함, { 오늘 = 서울날(), 일수 = 30, 한도 = 200, 답들, 허용조사관, 허용세션ID, 제외 } = {}) {
   const 끝 = Date.parse(오늘) - 일수 * 86400e3;
   let 날들 = [];
   try { 날들 = fs.readdirSync(보관함).filter((n) => 날꼴.test(n) && n <= 오늘 && Date.parse(n) >= 끝).sort().reverse(); } catch { /* 없음 */ }
   const 본것 = 읽기(path.join(보관함, '본것.json')) || {};
   const rows = [], 본 = new Set();
-  for (const 날 of 날들) for (const r of 하루줄들(보관함, 날, 본것, { ...(답들 && 날 === 오늘 ? { 답들 } : {}), 허용조사관, 허용세션ID })) if (!본.has(r.id) && rows.length < 한도) { 본.add(r.id); rows.push(r); }
+  for (const 날 of 날들) for (const r of 하루줄들(보관함, 날, 본것, { ...(답들 && 날 === 오늘 ? { 답들 } : {}), 허용조사관, 허용세션ID })) if (!본.has(r.id) && !(제외 && 제외.has(r.id)) && rows.length < 한도) { 본.add(r.id); rows.push(r); }
   return rows;
 }
 function 본것적기(o) {
@@ -484,12 +486,171 @@ async function 주간기준판갱신(o, rows, 딸린 = {}) {
   return { 상태: 생성.length ? '생성' : 실패.length ? '실패' : '최신', 생성, 건너뜀, 실패 };
 }
 
-/** 딸린: 부르기 · 엔드포인트 · userData · 설정env · 기준판만들기(시험과 데스크톱 연동용) */
+/* ── 판.json 쓰기: .판상태.sqlite 한 행이 진실, 판.json은 그 사본(Fable 5.2 설계 검토 · GPT r3 GA1 · GA5 · GA7 · GA9) ──
+ * 날 폴더의 .판상태.sqlite에 board_state 한 행(id = 1)만 둔다. body는 판.json에 쓸 글 그대로, hash는 그 SHA-256이다.
+ * 키 (run_ms, accepted, hash)를 사전순으로 비교해 새 키가 엄격히 클 때만 행을 바꾼다(전순서 · GA5). 회차가 늦으면 수락 여부와 상관없이 이긴다.
+ * 판.json 내보내기는 기록과 다른 잠금 구간에서, 지금 커밋된 행을 다시 읽어 맞춘다. 비교에서 진 회차도 맞추기를 하므로
+ * 앞 회차가 기록 뒤 내보내기에서 EPERM · 크래시로 멈췄어도 다음 회차가 판.json을 최신 행으로 고친다(GA1 · GA7 · GA9). */
+const 판상태파일 = '.판상태.sqlite';
+const 해시 = (값) => crypto.createHash('sha256').update(값, typeof 값 === 'string' ? 'utf8' : undefined).digest('hex');
+/** 두 키 { run_ms, accepted, hash }를 사전순으로 비교한다(순수 함수) */
+function 키비교(a, b) {
+  if (a.run_ms !== b.run_ms) return a.run_ms - b.run_ms;
+  if (a.accepted !== b.accepted) return a.accepted - b.accepted;
+  if (a.hash !== b.hash) return a.hash < b.hash ? -1 : 1;
+  return 0;
+}
+/** 임시 파일에 쓰고 fs.renameSync로 바꿔 끼운다. 실패하면 임시 파일을 치우고 던진다 */
+const 원자쓰기문자 = (파일, 글) => {
+  const 임시 = `${파일}.${process.pid}.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    fs.writeFileSync(임시, 글);
+    fs.renameSync(임시, 파일);
+  } catch (e) { try { fs.rmSync(임시, { force: true }); } catch { /* 이미 없음 */ } throw e; }
+};
+const 판상태표 = `CREATE TABLE IF NOT EXISTS board_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  run_at TEXT NOT NULL,
+  run_ms INTEGER NOT NULL,
+  accepted INTEGER NOT NULL,
+  hash TEXT NOT NULL,
+  body TEXT NOT NULL,
+  session_id TEXT
+)`;
+/** 옛 .판상태.sqlite(session_id 칸 없음)에 칸을 더한다(r5 GA4). 잠금 안에서 부른다 */
+function 판상태표맞추기(db) {
+  db.exec(판상태표);
+  if (!db.prepare('PRAGMA table_info(board_state)').all().some((c) => c.name === 'session_id')) db.exec('ALTER TABLE board_state ADD COLUMN session_id TEXT');
+}
+const 미올림파일 = '판.미올림.json';
+/** 행이 없는 옛 폴더: 디스크의 판.json(파일일 때만)을 씨앗 행으로 넣는다. 옛 .판메타.json이 있으면 그 회차시각 · 수락됨, 없으면 파일 수정 시각 · 미수락 */
+function 씨앗심기(db, 폴더, 판파일) {
+  let 통계;
+  try { 통계 = fs.statSync(판파일); } catch (e) { if (e?.code === 'ENOENT') return; throw e; }
+  if (!통계.isFile()) return;
+  const body = fs.readFileSync(판파일, 'utf8');
+  const 메타 = 읽기(path.join(폴더, '.판메타.json'));
+  const 메타Ms = typeof 메타?.회차시각 === 'string' ? Date.parse(메타.회차시각) : NaN;
+  const run_ms = Math.trunc(Number.isFinite(메타Ms) ? 메타Ms : 통계.mtimeMs);
+  db.prepare('INSERT INTO board_state (id, run_at, run_ms, accepted, hash, body) VALUES (1, ?, ?, ?, ?, ?)')
+    .run(new Date(run_ms).toISOString(), run_ms, Number.isFinite(메타Ms) && 메타?.수락됨 === true ? 1 : 0, 해시(body), body);
+}
+/**
+ * 판상태 잠금(.판상태.sqlite의 BEGIN IMMEDIATE)을 비차단으로 잡는다(GPT r4 GA2 · r5 GA4). 연결 내내 busy_timeout = 0이고
+ * BEGIN IMMEDIATE → 동기 일(db) → COMMIT을 모두 기다리지 않고 한 번에 시도한다. 어느 쪽이든 바쁘면(SQLITE_BUSY) ROLLBACK하고 연결을 닫은 뒤
+ * 15ms를 비동기로 기다렸다가 세션 확인부터 다시 한다. 그래서 잠금 · COMMIT을 기다리는 사이 세션이 허용세션ID에서 바뀌거나 로그아웃되면
+ * 잠금을 얻기 전에 멈추고 아무것도 쓰지 않는다.
+ * 잠금 불변식은 잠금안에서와 같다: OS 파일 잠금(프로세스가 죽으면 커널이 회수), 저널 기본(DELETE), 잠금 안의 일은 동기 · await 없음.
+ * 일(db, 확인세션) → 값. 확인세션은 이번 시도 직전에 본 세션(로그아웃이면 null). 세션은 허용세션ID가 있거나 늘확인일 때만 보고,
+ * 보지 않았으면 확인세션은 undefined다.
+ * → { 잠금얻음: true, 값 } 또는 { 잠금얻음: false, 세션바뀜: true }. 기다림ms 안에 못 얻으면 code=ELOCKED로 던진다.
+ */
+async function 세션지키며잠금안에서(db파일, { 허용세션ID = null, 세션확인 = null, 늘확인 = false, 기다림ms = 5000 } = {}, 일) {
+  const { DatabaseSync } = require('node:sqlite');
+  fs.mkdirSync(path.dirname(db파일), { recursive: true });
+  const 시작 = Date.now();
+  for (;;) {
+    let 확인세션;
+    if (typeof 세션확인 === 'function' && (허용세션ID !== null || 늘확인)) {
+      확인세션 = (await 세션확인()) || null;
+      if (허용세션ID !== null && 확인세션 !== 허용세션ID) return { 잠금얻음: false, 세션바뀜: true };
+    }
+    const db = new DatabaseSync(db파일);
+    try {
+      db.exec('PRAGMA busy_timeout = 0');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const 값 = 일(db, 확인세션);
+        if (값 && typeof 값.then === 'function') throw new Error('잠금 안의 일은 동기여야 한다');
+        db.exec('COMMIT');
+        return { 잠금얻음: true, 값 };
+      } catch (e) {
+        try { db.exec('ROLLBACK'); } catch { /* 닫을 때 되돌려진다 */ }
+        throw e;
+      }
+    } catch (e) {
+      if (e?.errcode !== 5) throw e;
+    } finally {
+      db.close();
+    }
+    if (Date.now() - 시작 >= 기다림ms) throw Object.assign(new Error(`잠금을 잡지 못했다: ${db파일}`), { code: 'ELOCKED' });
+    await 잠깐(15);
+  }
+}
+/**
+ * 날 폴더의 판.json을 쓴다. 두 단계다.
+ *  1. 기록(세션 지키는 잠금 한 번): 잠금 · COMMIT을 기다리는 동안 시도마다 솔리오 세션을 다시 보고, 바뀌었으면 DB도 파일도 건드리지 않는다(GA2 · r4 GA2 · r5 GA4).
+ *     새 키가 커밋된 행보다 엄격히 클 때만 행을 바꾼다. 단 업로드 실패 길(실패경로)은 그날 행이 이미 있으면(서버 수락판이든
+ *     --올리지않음 로컬판이든, 앞 실패판이든) 그 행을 덮지 않고 수락판있음 · 기존판있음으로 물러난다(r4 GA1 · GA5 · r5 GA3 · GA6).
+ *     물러난 실패 회차의 판은 같은 날 폴더 판.미올림.json에 따로 남긴다(2단계 잠금 안, 세션이 그대로일 때만. 못 써도 경고만).
+ *     행에는 기록한 세션(session_id)도 적는다.
+ *  2. 맞추기(세션 지키는 잠금 한 번): 기다리는 사이 세션이 바뀌면 판.json을 쓰지 않고 세션바뀜으로 멈춘다. 잠금을 얻으면 커밋된 행을 다시 읽어,
+ *     세션확인이 있고 행의 session_id가 지금 본 세션과 다르면(옛 세션 A의 행을 B · 로그아웃 상태에서 내보내려 하면) 내보내지 않고 세션바뀜으로 멈춘다.
+ *     그 밖에는 판.json의 SHA-256이 다르거나 없으면 행의 body로 바꿔 끼운다. 진 회차도 이 단계를 한다.
+ *     내보내기가 실패(EPERM 등)해도 기록은 이미 커밋돼 있으므로 던지지 않고 내보냄 false로 알린다.
+ * → { 썼음(행을 바꿨나), 내보냄(판.json이 커밋된 행과 같나), 까닭: null · 세션바뀜 · 더새판있음 · 수락판있음 · 기존판있음 · 내보내기오류, 오류?, 미올림오류? }
+ */
+async function 판파일쓰기(폴더, rows, { 회차시각, 수락됨 = false, 실패경로 = false, 허용세션ID = null, 세션확인 = null } = {}) {
+  const 판파일 = path.join(폴더, '판.json'), db파일 = path.join(폴더, 판상태파일);
+  const body = JSON.stringify(rows, null, 1);
+  const 회차Ms = typeof 회차시각 === 'string' ? Date.parse(회차시각) : NaN;
+  const 새키 = { run_ms: Math.trunc(Number.isFinite(회차Ms) ? 회차Ms : Date.now()), accepted: 수락됨 ? 1 : 0, hash: 해시(body) };
+  const run_at = Number.isFinite(회차Ms) ? 회차시각 : new Date(새키.run_ms).toISOString();
+  const 지킴 = { 허용세션ID, 세션확인 };
+  const 기록 = await 세션지키며잠금안에서(db파일, 지킴, (db) => {
+    판상태표맞추기(db);
+    let 행 = db.prepare('SELECT run_ms, accepted, hash FROM board_state WHERE id = 1').get();
+    if (!행) { 씨앗심기(db, 폴더, 판파일); 행 = db.prepare('SELECT run_ms, accepted, hash FROM board_state WHERE id = 1').get(); }
+    if (행 && 키비교(새키, { run_ms: Number(행.run_ms), accepted: Number(행.accepted), hash: 행.hash }) <= 0) return '더새판있음';
+    // 업로드가 실패한 회차의 판은 그날 이미 있는 행(수락판 · --올리지않음 로컬판 · 앞 실패판)을 덮지 않는다(r4 GA1 · GA5 · r5 GA3 · GA6).
+    // 명시적 로컬 실행(--올리지않음, 실패경로 아님)은 그대로 이긴다(r3 GA5)
+    if (행 && 실패경로 === true) return Number(행.accepted) === 1 ? '수락판있음' : '기존판있음';
+    db.prepare('INSERT OR REPLACE INTO board_state (id, run_at, run_ms, accepted, hash, body, session_id) VALUES (1, ?, ?, ?, ?, ?, ?)')
+      .run(run_at, 새키.run_ms, 새키.accepted, 새키.hash, body, 허용세션ID || null);
+    return null;
+  });
+  if (!기록.잠금얻음) return { 썼음: false, 내보냄: false, 까닭: '세션바뀜' };
+  const 기록됨 = 기록.값 === null;
+  const 미올림남김 = 기록.값 === '수락판있음' || 기록.값 === '기존판있음';
+  let 미올림오류 = null, 미올림씀 = false;
+  let 맞춤;
+  try {
+    // 허용세션ID가 없는(로그아웃) 회차는 평소 세션을 보지 않는다. 행에 세션이 적혀 있으면 지금 세션을 보고 다시 맞춘다(한 번만)
+    for (let 늘확인 = false; ; 늘확인 = true) {
+      맞춤 = await 세션지키며잠금안에서(db파일, { ...지킴, 늘확인 }, (db, 확인세션) => {
+        const 행 = db.prepare('SELECT hash, body, session_id FROM board_state WHERE id = 1').get();
+        const 행세션 = 행 ? (행.session_id ?? null) : null;
+        if (typeof 세션확인 === 'function' && 행세션 !== null && 확인세션 === undefined) return '세션확인필요';
+        // 이번 회차의 세션은 방금 다시 봤다(바뀌었으면 여기 오지 않는다). 실패판 초안은 행 · 판.json과 따로 남긴다
+        if (미올림남김 && !미올림씀) {
+          미올림씀 = true;
+          try { 원자쓰기문자(path.join(폴더, 미올림파일), body); }
+          catch (e) { 미올림오류 = `${e?.code || ''} ${오류글(e)}`.trim(); }
+        }
+        if (!행) return null;
+        if (typeof 세션확인 === 'function' && 행세션 !== null && 행세션 !== 확인세션) return '세션바뀜';
+        let 디스크해시 = null;
+        try { 디스크해시 = 해시(fs.readFileSync(판파일)); } catch (e) { if (!['ENOENT', 'EISDIR'].includes(e?.code)) throw e; }
+        if (디스크해시 !== 행.hash) 원자쓰기문자(판파일, 행.body);
+        return null;
+      });
+      if (!(맞춤.잠금얻음 && 맞춤.값 === '세션확인필요') || 늘확인) break;
+    }
+  } catch (e) {
+    return { 썼음: 기록됨, 내보냄: false, 까닭: '내보내기오류', 오류: `${e?.code || ''} ${오류글(e)}`.trim(), ...(미올림오류 ? { 미올림오류 } : {}) };
+  }
+  if (!맞춤.잠금얻음 || 맞춤.값 === '세션바뀜' || 맞춤.값 === '세션확인필요') return { 썼음: 기록됨, 내보냄: false, 까닭: '세션바뀜' };
+  return { 썼음: 기록됨, 내보냄: true, 까닭: 기록.값, ...(미올림오류 ? { 미올림오류 } : {}) };
+}
+
+/** 딸린: 부르기 · 엔드포인트 · userData · 설정env · 기준판만들기 · generatedAt(회차 시각, 시험과 데스크톱 연동용) */
 async function main(argv, 딸린 = {}) {
   const o = 인자(argv);
   const 환경 = 딸린.설정env || process.env;
   const 찾기 = { 엔드포인트: 딸린.엔드포인트, userData: 딸린.userData };
   const 요약 = { 때: new Date().toISOString(), 날짜: o.날짜 };
+  // 이 회차의 시각. 올리기 generatedAt과 판.json 회차 비교에 같은 값을 쓴다(GA1 · GA6)
+  const 회차시각 = typeof 딸린.generatedAt === 'string' && 딸린.generatedAt ? 딸린.generatedAt : new Date().toISOString();
   let 모음 = 읽기(path.join(날폴더(o), '모음.json'));
   if (['전부', '모으기'].includes(o.명령) && !모음) 모음 = await 모으기(o);
   if (o.명령 === '모으기') { console.log(JSON.stringify({ ...요약, 결과: 모음.어워즈.length + 모음.리센트.length ? '받음' : '못 모음', 어워즈: 모음.어워즈.length, 리센트: 모음.리센트.length })); return 0; }
@@ -505,7 +666,7 @@ async function main(argv, 딸린 = {}) {
   const 허용조사관 = String(환경.SYNK_DESIGN_REVIEWERS || '').trim() ? 조사관고르기(환경) : undefined;
   // 판.json을 쓰기 바로 앞에서 지금 세션을 다시 본다. 읽기단계가 돌려준 메모리 답도 이 세션 것만 싣는다(WFCLI-R11 P0-1)
   let 허용세션ID = await 수집모델.현재세션({ ...찾기, env: 환경 });
-  const 판짓기 = (세션) => 디자인판(o.보관함, { 오늘: o.날짜, 답들: 이번답들 && 세션거른답들(이번답들, 세션), 허용조사관, 허용세션ID: 세션 });
+  const 판짓기 = (세션, 제외) => 디자인판(o.보관함, { 오늘: o.날짜, 답들: 이번답들 && 세션거른답들(이번답들, 세션), 허용조사관, 허용세션ID: 세션, 제외 });
   let rows = 판짓기(허용세션ID);
   // 30일치 파일을 읽어 판을 짓는 사이 세션이 바뀌었을 수 있다. 판.json 쓰기 · 올리기 바로 앞에서 한 번 더 보고,
   // 바뀌었으면 새 세션 기준으로 다시 짓는다. 두 번 다시 지어도 계속 바뀌면 솔리오 답을 모두 뺀다(WFCLI-R12 P0-2)
@@ -517,21 +678,72 @@ async function main(argv, 딸린 = {}) {
     허용세션ID = 지금;
     rows = 판짓기(지금);
   }
-  쓰기(path.join(날폴더(o), '판.json'), rows);
+  const 세션확인 = async () => (await 수집모델.워크플로우읽기({ ...찾기, env: 환경 }))?.sessionId || null;
+  let 세션바뀜 = false, 판결과 = null;
+  // 판.json 쓰기는 부산물이다. 잠금 · EPERM 등으로 못 써도 경고만 남기고 업로드 결과와 끝 코드를 지킨다(GA4).
+  // 결과 { 썼음, 내보냄, 까닭 }은 판결과에 남겨 기준판 · 요약이 본다(GA5)
+  const 판남기기 = async (수락됨, 기준세션ID = 허용세션ID, { 실패경로 = false } = {}) => {
+    const 못씀 = (까닭) => console.warn(`디자인 참고: 판.json을 보관함에 적지 못했다${수락됨 ? '(서버 결과는 그대로)' : ''} — ${글(까닭, 160)}`);
+    try {
+      판결과 = await 판파일쓰기(날폴더(o), rows, { 회차시각, 수락됨, 실패경로, 허용세션ID: 기준세션ID, 세션확인 });
+      if (판결과.까닭 === '세션바뀜') { 세션바뀜 = true; console.log('디자인 판: 저장 직전 솔리오 세션이 바뀌어 판.json을 덮지 않았다'); }
+      else if (판결과.내보냄 === false) 못씀(판결과.오류 || 판결과.까닭);
+      else if (판결과.까닭 === '더새판있음') console.log('디자인 판: 더 새 회차의 판이 있어 판.json을 그 판으로 맞췄다');
+      else if (판결과.까닭 === '수락판있음') console.log('디자인 판: 올리지 못한 판이라 같은 날 서버가 받은 판.json을 덮지 않고 판.미올림.json에 따로 남겼다');
+      else if (판결과.까닭 === '기존판있음') console.log('디자인 판: 올리지 못한 판이라 같은 날 판.json을 덮지 않고 판.미올림.json에 따로 남겼다');
+      if (판결과.미올림오류) console.warn(`디자인 판: 판.미올림.json을 적지 못했다 — ${글(판결과.미올림오류, 160)}`);
+    } catch (e) {
+      못씀(오류글(e));
+      판결과 = { 썼음: false, 내보냄: false, 까닭: '오류' };
+    }
+    return 판결과;
+  };
   let 올림 = '안 함';
   if (['전부', '올리기'].includes(o.명령) && o.올림) {
-    try { const 답 = await 올.올리기('design', rows); 올.판단쓰기(o.보관함, 'design', 답.decisions); 올림 = 답.stored ? (답.changed ? '바뀜' : '같음') : '앞 판이 더 새것'; }
-    catch (e) { 올림 = `못 올림 — ${글(오류글(e), 160)}`; }
-  }
+    // 올리기 직전에 워크스페이스의 삭제 · 안 씀 제외 목록을 선조회해 걸러 올린다. 번호가 그사이 바뀌면(409) 최초 generatedAt 그대로 다시 거른다(설계 9절)
+    // 판을 다시 지을 때마다(선조회 뒤 · 409 재시도마다) 지금 솔리오 세션을 다시 본다. 처음 잡은 세션에서 바뀌었거나 로그아웃됐으면
+    // 옛 세션의 조사 답을 싣지 않고 지금 세션 기준으로 짓는다(GPT 6.2 SOL MAX GI1)
+    let 올림세션ID = 허용세션ID;
+    const 올릴판짓기 = async (제외) => {
+      const 지금 = (await 수집모델.워크플로우읽기({ ...찾기, env: 환경 }))?.sessionId || null;
+      if (지금 !== 올림세션ID) {
+        console.log('디자인 판: 올리는 사이 솔리오 세션이 바뀌어 옛 세션의 답을 빼고 지금 세션 기준으로 다시 짓는다');
+        올림세션ID = 지금;
+      }
+      return 판짓기(올림세션ID, 제외);
+    };
+    let 답;
+    try {
+      답 = await 올.디자인올리기(올릴판짓기, { 보관함: o.보관함, generatedAt: 회차시각 });
+      올림 = 답.stored ? (답.changed ? '바뀜' : '같음') : '앞 판이 더 새것';
+    } catch (e) { 올림 = `못 올림 — ${글(오류글(e), 160)}`; }
+    // 올리지 못했으면 지은 판(허용세션ID로 지은 rows)을 보관함에 남긴다. 단 서버가 받은 판 · 더 새 회차의 판은 덮지 않고, 세션이 바뀌었어도 쓰지 않는다(GA1 · GA2).
+    // 그날 판(수락판 · 로컬판)이 이미 있으면 더 늦은 회차의 실패판도 덮지 않고 판.미올림.json에 따로 남긴다(실패경로 · r4 GA1 · GA5 · r5 GA3 · GA6)
+    if (!답) await 판남기기(false, 허용세션ID, { 실패경로: true });
+    else {
+      // 판.json은 서버가 이 판을 받았을 때(stored === true)만 올린 판으로 맞춘다. stored:false면 더 새 회차 B가 이미 저장된 것이라
+      // 늦게 끝난 A가 B의 판.json을 덮지 않는다(GI2). 줄 id만이 아니라 내용(take.how 등) 변화도 본다(GI3).
+      // 받은 판이어도 더 새 회차의 받은 판은 덮지 않고(GA6), 그사이 솔리오 세션이 바뀌었으면 쓰지 않는다(GA2).
+      if (답.stored === true) {
+        if (Array.isArray(답.rows) && JSON.stringify(답.rows) !== JSON.stringify(rows)) rows = 답.rows;
+        await 판남기기(true, 올림세션ID, { 실패경로: false });
+      }
+      // 받은 판단은 디자인올리기가 POST 성공 응답의 목록과 함께 잠금 한 번으로 이미 적었다(GA3 · GA8). 여기서 따로 적지 않는다
+    }
+  } else await 판남기기(false, 허용세션ID, { 실패경로: false });
   // 기준판은 판.json 쓰기 · 워크스페이스 올리기가 끝난 뒤에 짓는다. 느리거나 멈춰도 수집 결과는 이미 나가 있다.
   let 기준판;
-  if (o.명령 === '전부') {
+  // 저장 직전 세션이 바뀌었으면 옛 세션의 조사 답으로 공유 보관함의 기준판을 짓지 않는다(GA2).
+  // 판.json을 최신 판으로 내보내지 못했으면(내보냄 false) 옛 판.json으로 기준판을 짓지 않는다(GA5)
+  if (o.명령 === '전부' && 세션바뀜) 기준판 = { 상태: '건너뜀', 생성: [], 건너뜀: [{ 브랜드: '*', 까닭: '세션바뀜' }], 실패: [] };
+  else if (o.명령 === '전부' && 판결과?.내보냄 === false) 기준판 = { 상태: '건너뜀', 생성: [], 건너뜀: [{ 브랜드: '*', 까닭: '판미갱신' }], 실패: [] };
+  else if (o.명령 === '전부') {
     try { 기준판 = await 주간기준판갱신(o, rows, 딸린); }
     catch (e) { 기준판 = { 상태: '실패', 생성: [], 건너뜀: [], 실패: [{ 브랜드: '*', 까닭: 글(오류글(e), 200) }] }; }
   }
   const 새것 = 모음.어워즈.length + 모음.리센트.length;
   const 기준판요약 = 기준판 ? { 기준판: { 상태: 기준판.상태, 생성수: 기준판.생성.length, 건너뜀수: 기준판.건너뜀.length, 실패수: (기준판.실패 || []).length } } : {};
-  console.log(JSON.stringify({ ...요약, 결과: 새것 || rows.length ? '받음' : '못 모음', 새것, 판: rows.length, 올림, ...기준판요약 }));
+  console.log(JSON.stringify({ ...요약, 결과: 새것 || rows.length ? '받음' : '못 모음', 새것, 판: rows.length, 올림, ...기준판요약, 판쓰기: 판결과 ? (판결과.까닭 || '씀') : '안 함' }));
   return 새것 || rows.length ? 0 : 3;
 }
 
@@ -539,4 +751,4 @@ if (require.main === module) {
   try { require('../현장주입.js').도구안내({ 단계: ['수집', '디자인참고'], 도구: ['디자인참고.js'], 최대: 3, 머리말: '디자인 참고 수집 주의', argv: process.argv.slice(2) }); } catch {}
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); console.log(JSON.stringify({ 결과: '오류', 까닭: 글(e.message, 200) })); process.exitCode = 2; });
 }
-module.exports = { main, 읽기단계, 재기, 브라우저옵션, 조사관고르기, 인자, 오늘의사이트, 리센트줄, 모으기, 사실칸, 지시문, 답고르기, 하루줄들, 디자인판, 본것적기, 기본보관함, 세션메타, 세션거른답들, 최근기준판날, 주간기준판필요하나, 주간기준판갱신, 주간기준판브랜드, 주간기준판간격일, 주간락잡기 };
+module.exports = { main, 판파일쓰기, 세션지키며잠금안에서, 키비교, 판상태파일, 읽기단계, 재기, 브라우저옵션, 조사관고르기, 인자, 오늘의사이트, 리센트줄, 모으기, 사실칸, 지시문, 답고르기, 하루줄들, 디자인판, 본것적기, 기본보관함, 세션메타, 세션거른답들, 최근기준판날, 주간기준판필요하나, 주간기준판갱신, 주간기준판브랜드, 주간기준판간격일, 주간락잡기 };

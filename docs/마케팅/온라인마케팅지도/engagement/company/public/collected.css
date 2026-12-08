@@ -850,3 +850,263 @@
     white-space: normal;
   }
 }
+
+/* 솔리오 디자인부 공동 템플릿(2026-12-08, 설계 6절): 디자인 참고 칸에서만 쓰는 요약 줄 · 제공 조작 줄 · 삭제됨 카드 · 편집 창 */
+.collected .cl-tpl-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ws-line-muted);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface);
+  min-width: 0;
+}
+.collected .cl-tpl-summary-line {
+  margin: 0;
+  min-width: 0;
+  color: var(--ws-ink);
+  font-size: 14px;
+  font-weight: 620;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+/* 보기 여덟(수집 넷 + 큐레이션 넷)은 좁은 화면에서 접혀 내려가 가로로 넘치지 않는다 */
+.collected .cl-views.is-design {
+  flex-wrap: wrap;
+}
+.collected .cl-tpl-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--ws-line-muted);
+}
+.collected .cl-tpl-bar .cl-block-title {
+  margin: 0;
+}
+.collected .cl-tpl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.collected .cl-tpl-actions .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+.collected .cl-tpl-actions .btn.is-on {
+  border-color: var(--ws-accent-line);
+  color: var(--ws-accent);
+}
+.collected .cl-tpl-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ws-danger-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-danger-bg);
+}
+.collected .cl-tpl-confirm p {
+  margin: 0;
+  color: var(--ws-danger);
+  font-size: 13px;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.collected .cl-tpl-site {
+  padding: 2px 8px;
+  border: 1px solid var(--ws-line);
+  border-radius: 999px;
+  color: var(--ws-ink-secondary);
+  font-size: 12px;
+}
+.collected .cl-tpl-detail dd {
+  overflow-wrap: anywhere;
+}
+.collected .cl-tpl-flow {
+  margin: 0;
+  padding-left: 18px;
+}
+.collected .cl-tpl-card.is-deleted {
+  background: transparent;
+}
+.collected .cl-tpl-pick {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ws-accent);
+}
+.collected .cl-tpl-bulk {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 12px;
+}
+
+/* 편집 창: 화면 위에 덮는 창. 좁은 화면에서는 가로를 꽉 채우고 세로로 스크롤한다. */
+.collected .cl-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.55);
+}
+.collected .cl-modal {
+  width: min(100%, 720px);
+  min-width: 0;
+  padding: 22px 22px 18px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-lg);
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+}
+.collected .cl-tpl-form h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.collected .cl-tpl-alert {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ws-warn-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-warn-bg);
+  color: var(--ws-warn);
+  font-size: 13.5px;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.collected .cl-tpl-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.collected .cl-tpl-optional {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ws-line-muted);
+}
+.collected .cl-tpl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  font-weight: 620;
+}
+.collected .cl-tpl-field legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.collected .cl-tpl-field input[type="text"],
+.collected .cl-tpl-field textarea,
+.collected .cl-tpl-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.collected .cl-tpl-field textarea {
+  resize: vertical;
+}
+.collected .cl-tpl-field input:focus-visible,
+.collected .cl-tpl-field textarea:focus-visible,
+.collected .cl-tpl-field select:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 1px;
+}
+/* 공동 제공을 켜려면 채워야 하는 칸 */
+.collected .cl-tpl-field.is-missing > span,
+.collected .cl-tpl-field.is-missing > legend {
+  color: var(--ws-warn);
+}
+.collected .cl-tpl-field.is-missing input[type="text"],
+.collected .cl-tpl-field.is-missing textarea,
+.collected .cl-tpl-sites.is-missing .cl-tpl-checks {
+  border-color: var(--ws-warn);
+  box-shadow: 0 0 0 1px var(--ws-warn);
+}
+/* 참고 색 힌트에서 꼴이 틀린 칸 하나만 */
+.collected .cl-tpl-palette label.is-invalid > span {
+  color: var(--ws-warn);
+}
+.collected .cl-tpl-palette label.is-invalid input[type="text"] {
+  border-color: var(--ws-warn);
+  box-shadow: 0 0 0 1px var(--ws-warn);
+}
+/* 편집 창 틀 · 오류 줄은 포커스를 받아 두기만 한다(창 밖으로 새지 않게) */
+.collected .cl-modal:focus,
+.collected .cl-tpl-alert:focus {
+  outline: none;
+}
+.collected .cl-tpl-checks,
+.collected .cl-tpl-palette,
+.collected .cl-tpl-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-width: 0;
+  border-radius: var(--ws-radius-sm);
+}
+.collected .cl-tpl-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  color: var(--ws-ink);
+  font-weight: 400;
+}
+.collected .cl-tpl-palette label,
+.collected .cl-tpl-row > .cl-tpl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.collected .cl-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+@media (max-width: 560px) {
+  .collected .cl-modal-backdrop {
+    padding: 12px 8px;
+  }
+  .collected .cl-modal {
+    padding: 18px 14px 14px;
+  }
+  .collected .cl-tpl-summary {
+    align-items: flex-start;
+  }
+}

@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {Store,hash} from './store.mjs';
-import {createCollectedService,contestMapDoc,collectedRow,collectedLink,collectedPushSource,collectedPushPlace,collectedPushFileDoc,collectedStatusDoc,COLLECTED_PUSH_BUNDLED,COLLECTED_KINDS,COLLECTED_LIMITS,COLLECTED_PUSH_FILE,COLLECTED_PUSH_FILE_BYTES} from './collected.mjs';
+import {createCollectedService,contestMapDoc,collectedRow,collectedLink,collectedPushSource,collectedPushPlace,collectedPushFileDoc,collectedStatusDoc,COLLECTED_PUSH_BUNDLED,COLLECTED_KINDS,COLLECTED_LIMITS,COLLECTED_PUSH_FILE,COLLECTED_PUSH_FILE_BYTES,designMetaOf} from './collected.mjs';
 import {createCollectedRoutes} from './collected-routes.mjs';
 
 const ORIGIN='https://workspace.example.test';
@@ -36,7 +36,8 @@ const row=(overrides={})=>({id:'github:huggingface/smolagents',title:'smolagents
   collectedAt:'2026-12-02',firstSeenAt:'2026-11-26',facts:[{label:'라이선스',value:'Apache-2.0'},{label:'마지막 올림',value:'2026-11-30'}],
   readme:{quote:'pip install smolagents',url:'https://github.com/huggingface/smolagents#readme',matched:true},
   take:{where:'검수 도구',how:'작은 에이전트 고리로 묶음 검수 시험',gain:'',cost:'반나절',risk:''},reviewers:['카본','SOL'],localPath:'',...overrides});
-const push=(f,section,rows,generatedAt=f.iso(),who=f.robot)=>f.service.snapshot(who,section,{version:1,generatedAt,rows});
+// 디자인 참고 칸은 지금 제외 목록 번호(expectedExclusionsSeq)를 함께 보내야 판이 커밋된다(공동 템플릿 설계 5.2)
+const push=(f,section,rows,generatedAt=f.iso(),who=f.robot)=>f.service.snapshot(who,section,{version:1,generatedAt,rows,...(section==='design'?{expectedExclusionsSeq:designMetaOf(f.store).exclusionsSeq}:{})});
 // 2판 줄(수집 서버가 올리는 공모 카드)
 const card=(overrides={})=>({id:'contest:k-startup-2027',title:'2027 예비창업패키지',url:'https://www.k-startup.go.kr/notice/1',source:'K-Startup',
   collectedAt:'2026-12-02',firstSeenAt:'2026-12-01',
@@ -140,21 +141,21 @@ test('a person records a decision; the pushing session cannot, and the PC gets e
 test('pushing sessions stay blocked until they end and a full list refuses new pushers',t=>{
   const f=fixture(t);
   const ctx=n=>({session:'push-'+n,expiresAt:new Date(Date.parse(f.iso())+86400000).toISOString()});
-  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[]},ctx(1));
+  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[],expectedExclusionsSeq:0},ctx(1));
   assert.equal(f.service.view(f.admin,'design',ctx(1)).canDecide,false);
   // 끝난 세션은 등록 때 빠진다
   f.dead.add('push-1');f.advance(1000);
-  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[]},ctx(2));
+  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[],expectedExclusionsSeq:0},ctx(2));
   assert.deepEqual(f.store.get(COLLECTED_KINDS.snapshot,'pushers').sessions.map(s=>s.hash),['push-2']);
   // 세션이 8일보다 오래 살아 있어도 8일 동안은 막고 그 뒤에 풀린다(GPT collected-backend GA6)
   const longCtx={session:'push-long',expiresAt:new Date(Date.parse(f.iso())+30*86400000).toISOString()};
-  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[]},longCtx);
+  f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[],expectedExclusionsSeq:0},longCtx);
   f.advance(COLLECTED_LIMITS.pusherSessionMs-60000);
   assert.equal(f.service.view(f.admin,'design',longCtx).canDecide,false);
   f.advance(120000);
   assert.equal(f.service.view(f.admin,'design',longCtx).canDecide,true);
   f.store.put(COLLECTED_KINDS.snapshot,'pushers',{sessions:Array.from({length:COLLECTED_LIMITS.pushers},(_,i)=>({hash:'live-'+i,until:new Date(Date.parse(f.iso())+86400000).toISOString(),at:f.iso()}))});
-  assert.throws(()=>f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[]},ctx(3)),{code:'SYNK_COLLECTED_PUSHERS_FULL'});
+  assert.throws(()=>f.service.snapshot(f.robot,'design',{version:1,generatedAt:f.iso(),rows:[],expectedExclusionsSeq:0},ctx(3)),{code:'SYNK_COLLECTED_PUSHERS_FULL'});
 });
 
 test('a session is fixed by its first act: one that decided (even only cleared) cannot push, one that pushed cannot decide (Fable 판단 모델 검토 · GPT collected-backend c GA1 ~ GA4)',t=>{
@@ -236,12 +237,13 @@ test('a 1판 board and decisions already on the server read the same, keep their
   assert.deepEqual([design.ready,design.count,design.undecided,design.label],[true,2,1,'디자인 참고']);
   const view=f.service.view(f.admin,'design');
   assert.deepEqual(view.rows.map(r=>r.decision),[null,{status:'써 볼 것',note:'홈 첫 화면에 써 보기',decidedAt:'2026-12-01T10:00:00.000Z'}]);
-  assert.deepEqual(view.rows.map(({decision,...rest})=>rest),stored,'rows come back as they were stored');
+  assert.deepEqual(view.rows.map(({decision,curation,deleted,...rest})=>rest),stored,'rows come back as they were stored');
+  assert.deepEqual(view.rows.map(r=>[r.curation,r.deleted]),[[null,false],[null,false]],'design rows carry the template summary and the deleted flag');
   // 같은 줄을 PC가 다시 올리면(손질 전 꼴 그대로) 해시가 같아 바뀌지 않았다고 본다
   const raw=[row(),row({id:'site:example',title:'  Example  ',url:'https://Example.test',facts:[{label:' 제목 글꼴 ',value:'Inter 72px 700'}],readme:null,reviewers:[' SOL ']})];
   f.advance(1000);
   const again=push(f,'design',raw);
-  assert.deepEqual(again,{stored:true,changed:false,decisions:[{id:'site:example',status:'써 볼 것'}]},'the PC reply keeps its 1판 shape');
+  assert.deepEqual(again,{stored:true,changed:false,decisions:[{id:'site:example',status:'써 볼 것'}],deletedSourceIds:[],skippedSourceIds:[],exclusionsSeq:0},'the PC reply keeps its 1판 shape and adds the full exclusion lists');
   assert.equal(f.store.get(COLLECTED_KINDS.snapshot,'design').contentHash,V1_HASH);
   // 수집 서버 길은 같은 판단을 메모와 함께 읽는다
   assert.deepEqual(f.service.pushDecisions(TOKEN,'design'),{section:'design',decisions:[{id:'site:example',status:'써 볼 것',note:'홈 첫 화면에 써 보기',decidedAt:'2026-12-01T10:00:00.000Z'}]});
@@ -804,7 +806,7 @@ test('the real company server serves the collected API to an admin login with it
       assert.equal((await call(person,'/api/collected')).body.sections.length,6);
       const item={id:'site:example',title:'Example studio',url:'https://example.test/',source:'Awwwards',collectedAt:'2026-12-02',firstSeenAt:'2026-12-02',
         facts:[{label:'제목 글꼴',value:'Inter 72px 700'}],readme:null,take:{where:'홈 첫 화면',how:'',gain:'',cost:'',risk:''},reviewers:['SOL'],localPath:''};
-      const pushed=await call(tool,'/api/collected/design/snapshot','POST',{version:1,generatedAt:new Date().toISOString(),rows:[item]});
+      const pushed=await call(tool,'/api/collected/design/snapshot','POST',{version:1,generatedAt:new Date().toISOString(),rows:[item],expectedExclusionsSeq:0});
       assert.equal(pushed.status,200);assert.equal(pushed.body.stored,true);
       // 올린 세션은 고르지 못하고, 같은 계정의 다른 로그인은 브라우저 화면에서 고른다
       assert.equal((await call(tool,'/api/collected/design/decision','POST',{id:item.id,status:'안 씀'})).status,403);
@@ -988,7 +990,7 @@ test('the real session check drops a pushing login that ended or never existed, 
   const robot=store.createUser({email:'robot@example.test',name:'Automation',role:'admin'});
   const until=new Date(Date.now()+3600000).toISOString();
   const ended=store.mint('session',robot.id,{},60),live=store.mint('session',robot.id,{},60),next=store.mint('session',robot.id,{},60);
-  const board=()=>({version:1,generatedAt:new Date().toISOString(),rows:[]});
+  const board=()=>({version:1,generatedAt:new Date().toISOString(),rows:[],expectedExclusionsSeq:0});
   // 살아 있는 세션을 먼저 올린다 — 「최근 둘만 남기기」 같은 회귀가 이 시험을 통과하지 못하게(GPT collected-backend-p2 GA2)
   service.snapshot(robot,'design',board(),{session:hash(live),expiresAt:until});
   service.snapshot(robot,'design',board(),{session:hash(ended),expiresAt:until});

@@ -380,6 +380,27 @@ function pushReader(setting){
   return ()=>fixed;
 }
 
+// 솔리오 디자인부 공동 템플릿(2026-12-08, docs/설계_솔리오_디자인부_공동템플릿_20261208.md 4·5절)과 함께 쓰는 원장 이름과 도우미.
+// 템플릿 원장 · 삭제 출처 원장 · 카탈로그 메타는 design-templates.mjs가 쓰고, 여기서는 「안 씀」 판단과 판 올리기가 같은 트랜잭션에서
+// 메타의 exclusionsSeq를 올리고 삭제 출처를 읽는 데만 쓴다. collectedDecisions는 사람 판단 전용으로 남는다.
+export const DESIGN_TEMPLATE_KINDS=Object.freeze({meta:'designTemplateMeta',items:'designTemplateItems',idempotency:'designTemplateIdempotency',deleted:'designDeletedSources'});
+export const DESIGN_META_ID='catalog';
+const sha256Hex=value=>createHash('sha256').update(value).digest('hex');
+// 삭제 출처 문서 열쇠: sha256(sourceId) 앞 40자리, 수집함 승격 템플릿 열쇠: tpl_ + 앞 16자리
+export const designSourceKey=sourceId=>sha256Hex(sourceId).slice(0,40);
+export const designTemplateIdOf=sourceId=>`tpl_${sha256Hex(sourceId).slice(0,16)}`;
+export function designMetaOf(store){
+  const doc=store.get(DESIGN_TEMPLATE_KINDS.meta,DESIGN_META_ID);
+  const int=value=>Number.isSafeInteger(value)&&value>=0?value:0;
+  return {version:1,nextSeq:int(doc?.nextSeq),exclusionsSeq:int(doc?.exclusionsSeq),recentPurgedFloorSeq:int(doc?.recentPurgedFloorSeq),
+    recentPurged:Array.isArray(doc?.recentPurged)?doc.recentPurged.filter(item=>typeof item?.sourceId==='string'&&Number.isSafeInteger(item.seq)):[],
+    catalogRevision:int(doc?.catalogRevision),updatedAt:typeof doc?.updatedAt==='string'?doc.updatedAt:null,publishedCount:int(doc?.publishedCount),pinnedCount:int(doc?.pinnedCount),
+    catalogBytes:int(doc?.catalogBytes),catalogHash:typeof doc?.catalogHash==='string'?doc.catalogHash:null,etag:typeof doc?.etag==='string'?doc.etag:null};
+}
+export const putDesignMeta=(store,meta)=>store.put(DESIGN_TEMPLATE_KINDS.meta,DESIGN_META_ID,meta);
+// 재수집 차단 중인(active === true) 출처 id 전부. 날짜로 자르지 않는다.
+export const designActiveDeletedIds=store=>store.all(DESIGN_TEMPLATE_KINDS.deleted).filter(doc=>doc?.active===true&&typeof doc.sourceId==='string').map(doc=>doc.sourceId);
+
 // 세션이 아직 살아 있는지(서버 토큰 표에 그 해시의 로그인 세션이 남았는지). 읽지 못하면 살아 있다고 본다(막는 쪽으로).
 function storeSessionAlive(store){
   return (hash,at)=>{try{return Boolean(store.db.prepare("SELECT 1 FROM tokens WHERE hash=? AND purpose='session' AND expiresAt>?").get(hash,at));}catch{return true;}};
@@ -420,21 +441,42 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
 
   // 칸 목록과 칸마다의 수(서랍 · 머리에 쓰는 요약). 판단 전 줄 수는 판단이 없고 걸러짐 · 지남이 아닌 줄이다.
   // 수집 서버 소식 문서가 있으면 받은 때와 함께 싣는다(칸 머리의 「수집 상태」).
+  // 디자인 참고 칸에서 삭제(재수집 차단)된 줄은 판단 전 수에 세지 않는다. 삭제 출처 원장은 design 칸을 셀 때만 한 번 읽는다(설계 5.2).
+  const deletedOf=section=>section==='design'?new Set(designActiveDeletedIds(store)):null;
+  // 판단 전 수: 판단도 없고 걸러짐 · 지남도 아닌 줄 가운데 삭제(재수집 차단)되지 않은 줄. 그런 줄이 하나도 없으면(빈 판 · 모두 판단함)
+  // 차단 원장(최대 3,300건)을 읽지 않고 0이다(GPT 6.2 SOL MAX GB3).
+  const undecidedOf=(section,rows,decided)=>{
+    const waiting=rows.filter(row=>!decided?.has(row.id)&&waitsForDecision(row));
+    if(!waiting.length)return 0;
+    const deleted=deletedOf(section);
+    return deleted?waiting.filter(row=>!deleted.has(row.id)).length:waiting.length;
+  };
   function sections(user){
     admin(user);
     return {sections:COLLECTED_SECTIONS.map(section=>{
       const current=snapshotOf(section),rows=current?.rows||[],decided=new Set(decisionsOf(section).map(item=>item.id));
       return {section,label:COLLECTED_LABELS[section],ready:Boolean(current),generatedAt:current?.generatedAt||null,receivedAt:current?.receivedAt||null,
-        count:rows.length,undecided:rows.filter(row=>!decided.has(row.id)&&waitsForDecision(row)).length};
+        count:rows.length,undecided:undecidedOf(section,rows,decided)};
     }),status:store.get(COLLECTED_KINDS.status,STATUS_ID)||null};
   }
 
+  // 디자인 참고 줄에 붙이는 공동 템플릿 요약(설계 5.2): 결정론적 tpl_<hash> 문서가 있으면 상태 · 고정 · 판 번호만
+  function curationIndex(){
+    const map=new Map();
+    for(const doc of store.all(DESIGN_TEMPLATE_KINDS.items))if(typeof doc?.sourceId==='string'&&doc.id===designTemplateIdOf(doc.sourceId))
+      map.set(doc.sourceId,{id:doc.id,status:doc.status,pinned:doc.pinned===true,pinOrder:Number.isSafeInteger(doc.pinOrder)?doc.pinOrder:null,revision:doc.revision,publishedAt:doc.publishedAt||null});
+    return map;
+  }
   function view(user,section,ctx){
     admin(user);collectedSection(section);
     const current=snapshotOf(section),decided=new Map(decisionsOf(section).map(item=>[item.id,item]));
-    const rows=(current?.rows||[]).map(row=>({...row,decision:decisionView(decided.get(row.id))}));
+    const canDecide=Boolean(current)&&typeof ctx?.session==='string'&&Boolean(ctx.session)&&!isPusher(ctx.session);
+    // 공동 템플릿 요약(미공개 초안 id · 상태 · 판 번호)은 판단할 수 있는 브라우저 관리자 세션에만 싣는다.
+    // 판을 올린 자동화 세션(pusher)에는 curation을 null로 내린다(GPT 6.2 SOL MAX GB1). 삭제 여부는 수집 도구도 선조회로 아는 값이라 그대로 싣는다.
+    const deleted=deletedOf(section),curation=section==='design'&&canDecide?curationIndex():null;
+    const rows=(current?.rows||[]).map(row=>({...row,decision:decisionView(decided.get(row.id)),...(section==='design'?{curation:curation?.get(row.id)||null,deleted:deleted.has(row.id)}:{})}));
     return {section,label:COLLECTED_LABELS[section],ready:Boolean(current),generatedAt:current?.generatedAt||null,receivedAt:current?.receivedAt||null,
-      canDecide:Boolean(current)&&typeof ctx?.session==='string'&&Boolean(ctx.session)&&!isPusher(ctx.session),rows};
+      canDecide,rows};
   }
 
   // 사람의 판단. status ''는 판단을 지운다. 판에 있는 줄만 고를 수 있다(지우기는 판 밖 줄도 된다).
@@ -448,6 +490,8 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
     const note=Object.hasOwn(input,'note')?text(input.note,COLLECTED_LIMITS.note,'note').trim():'';
     store.transaction(()=>{
       if(isPusher(hash))throw collectedError('수집 자료를 올리는 자동화 연결로는 고를 수 없어요.',403,'SYNK_COLLECTED_PUSHER');
+      // 공동 템플릿에서 삭제한 디자인 참고 줄의 판단은 저장 · 수정 · 지우기 모두 막는다 — 삭제 직전에 열어 둔 탭이 사람 메모를 건드리지 못하게(설계 5.2)
+      if(section==='design'&&store.get(DESIGN_TEMPLATE_KINDS.deleted,designSourceKey(id))?.active===true)throw collectedError('솔리오 디자인부 제공에서 삭제한 항목이에요. 되살린 뒤 다시 골라 주세요.',409,'SYNK_DESIGN_TPL_DELETED');
       const key=decisionKey(section,id),prev=store.get(COLLECTED_KINDS.decision,key);
       if(input.status!==''&&!(snapshotOf(section)?.rows||[]).some(row=>row.id===id))throw collectedError('목록이 바뀌었어요. 새로 고침한 뒤 다시 골라 주세요.',409,'SYNK_COLLECTED_ROW_CHANGED');
       if(input.status!==''&&!prev&&decisionsOf(section).length>=COLLECTED_LIMITS.decisions)throw collectedError('이 칸의 판단이 너무 많아요. 서버 담당에게 알려 주세요.',409,'SYNK_COLLECTED_DECISIONS_FULL');
@@ -455,6 +499,10 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
       enrollIn(DECIDERS_ID,ctx,'판단을 남기는 연결이 너무 많이 남아 있어요. 서버 담당에게 알려 주세요.','SYNK_COLLECTED_DECIDERS_FULL');
       if(input.status==='')store.remove(COLLECTED_KINDS.decision,key);
       else store.put(COLLECTED_KINDS.decision,key,{section,id,status:input.status,note,decidedAt:iso(nowMs()),decidedBy:user.id});
+      // 디자인 참고의 「안 씀」 소속이 바뀌면(더하기 · 바꾸기 · 지우기) 수집 도구의 제외 목록 번호를 같은 트랜잭션에서 올린다(설계 4.2)
+      if(section==='design'&&(COLLECTED_STATUSES.includes(prev?.status)&&prev.status==='안 씀')!==(input.status==='안 씀')){
+        const meta=designMetaOf(store);meta.nextSeq+=1;meta.exclusionsSeq=meta.nextSeq;putDesignMeta(store,meta);
+      }
     });
     return view(user,section,ctx);
   }
@@ -487,19 +535,47 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
 
   // PC 수집 도구가 부른다(로그인 세션). 칸의 판을 통째로 갈아 끼우고, 그 칸의 판단을 모두 돌려준다(PC가 「안 씀」을 다시 추천하지 않게).
   // 버전 1 판만 받는다(지금 계약 그대로).
+  // 디자인 참고 칸의 판 올리기는 expectedExclusionsSeq(제외 목록 번호)를 함께 받는다(설계 5.2 · 9절). 다른 칸에 보내면 400이다.
   function snapshot(user,section,input,ctx){
     admin(user);collectedSection(section);
     const hash=sessionOf(ctx);
+    let expectedSeq;
+    if(plain(input)&&Object.hasOwn(input,'expectedExclusionsSeq')){
+      if(section!=='design')invalid('expectedExclusionsSeq');
+      ({expectedExclusionsSeq:expectedSeq,...input}=input);
+      if(!Number.isSafeInteger(expectedSeq)||expectedSeq<0)invalid('expectedExclusionsSeq');
+    }
     const board=boardOf(input,{versions:[1],time:isoTime,maxRows:COLLECTED_LIMITS.rows});
-    return store.transaction(()=>{
+    const result=store.transaction(()=>{
       // 수집 서버가 2판을 올린 칸은 1판으로 덮지 않는다 — 넘기기 전에 시작한 PC 회차가 늦게 끝나도 2판 카드가 남게(GPT collect-server-backend GA1)
       if((snapshotOf(section)?.version??1)>=COLLECTED_PUSH_VERSION)throw collectedError('이 칸은 수집 서버가 올리는 칸이에요. PC 수집 도구의 목록에서 빼 주세요.',403,'SYNK_COLLECTED_SERVER_SECTION');
       if(inList(DECIDERS_ID,hash))throw collectedError('판단을 남긴 연결로는 수집 자료를 올릴 수 없어요. 새로 로그인해 올려 주세요.',403,'SYNK_COLLECTED_DECIDER');
       // 판을 올리는 세션은 자동화 연결이다 — 올린 판이 옛 판이라 받지 않아도 등록한다.
       enrollIn(PUSHERS_ID,ctx,'수집 자료를 올리는 연결이 너무 많이 남아 있어요. 서버 담당에게 알려 주세요.','SYNK_COLLECTED_PUSHERS_FULL');
+      if(section!=='design'){
+        const {stored,changed}=storeBoard(section,board,user.id);
+        return {stored,changed,decisions:decisionsOf(section).map(item=>({id:item.id,status:item.status}))};
+      }
+      // 제외 목록 번호를 빠뜨렸거나 그사이 바뀌었으면 판을 커밋하지 않고 최신 제외 목록을 돌려준다(자동화 등록은 남긴다).
+      const exclusions=designExclusions();
+      if(expectedSeq!==exclusions.exclusionsSeq)return {stale:true,exclusions};
       const {stored,changed}=storeBoard(section,board,user.id);
-      return {stored,changed,decisions:decisionsOf(section).map(item=>({id:item.id,status:item.status}))};
+      return {stored,changed,decisions:decisionsOf(section).map(item=>({id:item.id,status:item.status})),...exclusions};
     });
+    if(result.stale)throw Object.assign(collectedError('삭제하거나 안 씀으로 고른 디자인 참고가 바뀌었어요. 최신 제외 목록으로 다시 걸러 올려 주세요.',409,'SYNK_COLLECTED_EXCLUSIONS_STALE'),{exclusions:result.exclusions});
+    return result;
+  }
+  // 디자인 참고 칸에서 다시 올리지 않을 출처 전부(날짜로 자르지 않는다): 삭제한 출처 · 사람이 「안 씀」으로 고른 출처 · 지금 번호
+  const getDesignSkipIds=()=>decisionsOf('design').filter(item=>item.status==='안 씀').map(item=>item.id);
+  function designExclusions(){
+    return {deletedSourceIds:designActiveDeletedIds(store),skippedSourceIds:getDesignSkipIds(),exclusionsSeq:designMetaOf(store).exclusionsSeq};
+  }
+  // 공동 템플릿 원장(design-templates.mjs)이 같은 세션 가르기를 같은 트랜잭션 안에서 쓴다(설계 5.1). 둘 다 트랜잭션을 열지 않는다.
+  function assertNotPusher(ctx){
+    if(isPusher(sessionOf(ctx)))throw collectedError('수집 자료를 올리는 자동화 연결로는 공동 템플릿을 다룰 수 없어요.',403,'SYNK_COLLECTED_PUSHER');
+  }
+  function enrollDecider(ctx){
+    enrollIn(DECIDERS_ID,ctx,'판단을 남기는 연결이 너무 많이 남아 있어요. 서버 담당에게 알려 주세요.','SYNK_COLLECTED_DECIDERS_FULL');
   }
 
   // 수집 서버 토큰 길(설계 6-8). 토큰 원문의 sha256과 설정한 해시를 상수 시간으로 견준다. 이 길은 판단을 쓰지 못한다.
@@ -595,11 +671,11 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
     }
     let undecided=0;
     for(const section of COLLECTED_SECTIONS){
-      const rows=snapshotOf(section)?.rows||[],decided=bySection.get(section);
-      for(const row of rows)if(!decided?.has(row.id)&&waitsForDecision(row))undecided++;
+      undecided+=undecidedOf(section,snapshotOf(section)?.rows||[],bySection.get(section));
     }
     return {undecided};
   }
 
-  return {sections,badgeCount,view,decide,snapshot,contestMap,saveContestMap,pushEnabled,authenticatePush,pushBoard,pushDecisions,pushStatus};
+  return {sections,badgeCount,view,decide,snapshot,contestMap,saveContestMap,pushEnabled,authenticatePush,pushBoard,pushDecisions,pushStatus,
+    isPusher,assertNotPusher,enrollDecider,getDesignSkipIds,designExclusions,snapshotOf};
 }

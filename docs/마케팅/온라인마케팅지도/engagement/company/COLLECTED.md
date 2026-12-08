@@ -4,6 +4,7 @@
 
 - 1판(2026-12-01): 디자인 참고, 오픈소스, 공모전 세 칸을 PC 수집 도구가 올렸습니다. 유호님 말씀과 Fable 설계 검토는 [수집 자료 설계](../../../../디자인/수집자료_워크스페이스_20261201/설계.md)에 있습니다.
 - 2판(2026-12-03): 칸을 여섯으로 넓히고, 24시간 수집 서버가 올리기 토큰으로 판을 올리는 길 셋을 더했습니다. 설계는 [수집 서버 24시간 설계](../../../../수집서버_24시간_설계.md)의 6-7(맞추기와 선별), 6-8(워크스페이스), 6-12(유호님이 보시는 흐름)입니다.
+- 솔리오 디자인부 공동 템플릿(2026-12-08): 디자인 참고 칸에 공동 템플릿 큐레이션 원장, 삭제(재수집 차단), PC 수집 도구 선조회, 솔리오 PC 앱 고객 카탈로그를 더했습니다. 정본은 [솔리오 디자인부 공동 템플릿 설계](../../../../설계_솔리오_디자인부_공동템플릿_20261208.md) 4절, 5절, 9절이고, 이 문서의 「디자인 참고 칸: 공동 템플릿」에 계약을 모았습니다.
 
 ## 칸과 올리는 곳
 
@@ -38,6 +39,7 @@
 - 두 목록의 막는 기간과 정리 규칙은 공유한 게시물의 [세션으로 가르는 규칙](TIP-SHARES.md#pusher-sessions)과 같습니다.
 - `collectedDecisions`/`<칸>:<출처 열쇠 해시 40자>`: `{section, id, status, note, decidedAt, decidedBy}`. 줄이 판 밖으로 나가도 남습니다. 그래야 「안 씀」을 다시 추천하지 않습니다. 지우기는 문서를 지웁니다. 판 밖 줄의 판단도 지울 수 있습니다.
 - `collectedStatus`/`server`: 수집 서버 소식 문서(아래)에 서버가 받은 때 `receivedAt`을 붙여 통째로 둡니다. 올 때마다 갈아 끼웁니다.
+- 디자인 참고 칸의 공동 템플릿은 `designTemplateMeta`/`catalog`, `designTemplateItems`/`<templateId>`, `designTemplateIdempotency`/`<requestId>`, `designDeletedSources`/`<sha256(sourceId) 앞 40자>` 네 종류를 더 씁니다(아래 「디자인 참고 칸: 공동 템플릿」). 삭제와 복원은 `collectedDecisions`를 읽지도 쓰지도 않습니다.
 - 세션의 종류는 첫 행동으로 굳습니다. 그래서 「올리기 전에 쓴 판단」이 없습니다. 도구 세션이 잘못 판단을 쓰면 그 세션의 올리기가 403이 됩니다. 화면에 「나흘 넘게 새 판이 오지 않았어요」가 떠서 드러납니다. 브라우저 화면은 판을 올리지 않습니다.
 - 한계: 도구가 브라우저 머리말을 일부러 꾸며 세션 A로 판단하고 세션 B로 올리면 서버가 가를 수 없습니다. 같은 관리자 계정을 쓰기 때문입니다. PC 도구는 올릴 때마다 새로 로그인하고, 판단 경로를 부르지 않으며, 끝나면 로그아웃합니다.
 
@@ -75,12 +77,86 @@
 |---|---|
 | `GET /api/collected` | 칸 여섯의 요약 `{sections:[{section, label, ready, generatedAt, receivedAt, count, undecided}], status}`. `status`는 소식 문서에 `receivedAt`을 붙인 것이고, 아직 없으면 `null`입니다 |
 | `GET /api/collected/<칸>` | 그 칸의 줄에 판단 `{status, note, decidedAt}`을 붙여 돌려줍니다. `canDecide`는 판을 올린 세션이면 거짓입니다 |
-| `POST /api/collected/<칸>/snapshot` | `{version:1, generatedAt, rows}`. 판을 통째로 갈아 끼웁니다. 저장된 판보다 먼저 읽은 판과, 같은 때인데 내용이 다른 판은 받지 않습니다. 수집 서버가 2판을 올린 칸은 403 `SYNK_COLLECTED_SERVER_SECTION`입니다. 답은 `{stored, changed, decisions:[{id, status}]}`입니다 |
-| `POST /api/collected/<칸>/decision` | `{id, status, note?}`. 판에 있는 줄만 고릅니다. `status:''`는 판단을 지웁니다. 판을 올린 세션은 403입니다 |
+| `POST /api/collected/<칸>/snapshot` | `{version:1, generatedAt, rows}`. 판을 통째로 갈아 끼웁니다. 저장된 판보다 먼저 읽은 판과, 같은 때인데 내용이 다른 판은 받지 않습니다. 수집 서버가 2판을 올린 칸은 403 `SYNK_COLLECTED_SERVER_SECTION`입니다. 답은 `{stored, changed, decisions:[{id, status}]}`입니다. `design` 칸은 `expectedExclusionsSeq`가 반드시 있어야 하고 답에 제외 목록이 붙습니다(아래). 다른 칸에 `expectedExclusionsSeq`를 보내면 400입니다 |
+| `POST /api/collected/<칸>/decision` | `{id, status, note?}`. 판에 있는 줄만 고릅니다. `status:''`는 판단을 지웁니다. 판을 올린 세션은 403입니다. `design` 칸에서 삭제(재수집 차단) 중인 줄은 저장, 수정, 지우기 모두 409 `SYNK_DESIGN_TPL_DELETED`입니다 |
 | `GET /api/collected/contest-map` | 공모 지도 `{ready, generatedAt, receivedAt, map}`. 아직 없으면 `{ready:false, generatedAt:null, receivedAt:null, map:null}`입니다 |
 | `POST /api/collected/contest-map` | 공모 지도 한 판(아래 「공모 지도」)을 통째로 바꿉니다. 본문 1,000,000바이트까지. 판단을 남긴 세션은 403 `SYNK_COLLECTED_DECIDER`, 올린 세션은 판 올리기와 같이 판단을 쓰지 못합니다. 더 오래된 판과 같은 때인데 내용이 다른 판은 받지 않습니다. 답은 `{stored, changed, contentHash, receivedAt}`입니다 |
 
 모든 경로가 관리자만입니다. 디자인과 개발 직무에 열 때는 서버 읽기 검사와 체험 차단을 함께 넣습니다. 체험(데모) 요청과 주소 뒤 쿼리는 거절합니다. POST는 같은 출처와 세션의 CSRF 토큰을 요구하고, 본문을 읽은 뒤 세션이 그대로인지 다시 봅니다. 1판은 200줄 · 본문 1,000,000바이트, 수집 서버 2판은 300줄 · 본문 1,500,000바이트, 판단 본문은 4,000바이트까지입니다. 칸마다 판단이 있는 줄은 3,000개까지입니다. 판단은 브라우저가 스스로 붙이는 `Sec-Fetch-Site: same-origin`이 있는 요청만 받습니다. PC 수집 도구(Node)는 이 머리말을 보내지 않아 어느 세션으로도 판단을 쓰지 못합니다.
+
+## 디자인 참고 칸: 공동 템플릿
+
+워크스페이스에서 고른 디자인 참고를 솔리오 디자인부 홈페이지 제작에 공동 템플릿으로 내보냅니다. 남의 사이트 원문, CSS, 그림, 캡처는 받지도 내보내지도 않고, 사람이 정리한 추상 설계도(`blueprint`)만 둡니다. 코드는 `design-templates.mjs`(서비스), `design-templates-routes.mjs`(길), 시험은 `design-templates.test.mjs`입니다.
+
+### 원장
+
+| 종류 / 열쇠 | 담는 것 |
+|---|---|
+| `designTemplateMeta` / `catalog` | `{version, nextSeq, exclusionsSeq, recentPurgedFloorSeq, recentPurged:[{sourceId, seq}](500건), catalogRevision, updatedAt, publishedCount, pinnedCount, catalogBytes, catalogHash, etag}` |
+| `designTemplateItems` / `<templateId>` | 승격 또는 직접 추가한 템플릿(`draft`, `published`, `deleted`). 모두 합쳐 300개, 꽉 차면 409 `SYNK_DESIGN_TPL_STORAGE_FULL`. 삭제한 템플릿도 `purge` 전까지 자리를 차지합니다 |
+| `designTemplateIdempotency` / `<requestId>` | 직접 추가의 멱등 기록 `{templateId, payloadHash, createdAt}` |
+| `designDeletedSources` / `sha256(sourceId)` 앞 40자 | 삭제(재수집 차단) `{version, sourceId, templateId, active, revision, deletedAt, deletedBy, restoredAt, reason, rowSnapshot}`. `rowSnapshot`은 `{title, source, url, collectedAt, summary, facts, take}` 한 꼴, UTF-8 8,192바이트 안입니다 |
+
+- 템플릿 id는 `^tpl_[a-z0-9][a-z0-9_-]{3,47}$`입니다. 수집 줄에서 승격하면 `tpl_` + `sha256(sourceId)` 앞 16자(같은 출처는 늘 같은 id), 직접 추가하면 `tpl_cur_` + 무작위 12자입니다.
+- 모든 생성, 수정, 삭제, 복원, 참조 정리는 `revision = ++nextSeq`를 씁니다. 출처 없는 직접 추가 템플릿을 `purge`할 때도 `nextSeq`를 하나 올립니다. `nextSeq`는 줄지 않으므로, 지운 뒤 다시 만들어도 옛 판 번호를 다시 쓰지 않습니다.
+- `exclusionsSeq`는 제외 목록(삭제 중인 출처와 사람이 고른 「안 씀」)이 바뀔 때 같은 트랜잭션에서 `nextSeq`로 올립니다. 삭제, 복원, 차단 정리, 그리고 `decide()`에서 「안 씀」 소속이 바뀔 때(더하기, 다른 판단으로 바꾸기, 지우기)입니다.
+- `catalogRevision`, `updatedAt`, `etag`는 고객에게 나가는 DTO 집합의 해시가 실제로 바뀔 때만 바뀝니다. 초안 수정과 게시 중 템플릿의 `adminNote`만 수정은 `nextSeq`와 문서 `revision`만 올리고, 차단 원장 변경(삭제, 복원, 차단 정리)은 여기에 더해 `exclusionsSeq`도 올립니다. 어느 경우든 고객 `catalogRevision`과 `etag`는 그대로입니다. `etag`는 `"dtpl-v1-<catalogRevision>-<해시 16자>"`입니다.
+- 비연결 활성 차단(`active && templateId === null`)은 3,000개까지입니다. 수집 줄 삭제와 `purge`가 넘기려 하면 409 `SYNK_DESIGN_TPL_EXCLUSIONS_FULL`입니다. 템플릿 삭제는 템플릿에 연결된 차단이라 이 상한에 막히지 않고, 연결 차단은 템플릿 300개 안이므로 활성 차단은 3,300개를 넘지 않습니다. 활성 차단은 날짜로 지우지 않습니다.
+
+### 판 번호 한 기준과 충돌 차례
+
+- 요청에 `sourceId`가 있으면 결정론적 `tpl_<hash>` 템플릿과 차단 원장을 함께 봅니다. `id`가 있으면 그 템플릿과, 출처가 있으면 그 출처의 차단 원장을 봅니다. `id`와 `sourceId`가 함께 오면 서로 맞아야 합니다(400).
+- `sourceId: null`은 「생략」이 아니라 「출처 없는 직접 추가 템플릿」이라는 주장입니다. `save`, `delete`, `restore`에서 `{id, sourceId:null}`이 출처 있는 템플릿을 가리키거나, `{id, sourceId:'awwwards:…'}`가 직접 추가 템플릿을 가리키면 400 `SYNK_DESIGN_TPL_INVALID`입니다. `id` 없이 `sourceId:null`만 보낸 `delete`, `restore`도 400입니다.
+- `expectedRevision`은 **템플릿 문서가 있으면 템플릿 `revision`, 없을 때만 차단 원장 `revision`**과 견줍니다. 틀리면 409 `SYNK_DESIGN_TPL_CONFLICT`입니다.
+- `{sourceId}`만으로 저장: 템플릿이 이미 있으면(삭제된 것도) 409 `SYNK_DESIGN_TPL_CONFLICT`, 없고 차단 중이면 409 `SYNK_DESIGN_TPL_DELETED`, 둘 다 없는데 지금 판에 그 줄이 없으면 409 `SYNK_COLLECTED_ROW_CHANGED`입니다.
+- `{sourceId}`로 삭제: 템플릿이 있으면 `expectedRevision`이 맞을 때만 템플릿과 차단 원장을 함께 지웁니다. 없고 이미 차단 중이면 409 `SYNK_DESIGN_TPL_CONFLICT`. 미등록 줄은 `baseSeq`가 꼭 있어야 하고(없으면 400), `baseSeq < recentPurgedFloorSeq`이거나 `recentPurged`에 같은 출처의 `seq > baseSeq`가 있으면 다른 탭이 방금 차단을 정리한 것이므로 409 `SYNK_DESIGN_TPL_CONFLICT`, 그다음 지금 판에 줄이 없으면 409 `SYNK_COLLECTED_ROW_CHANGED`입니다.
+- 삭제된 템플릿의 저장과 전환은 409 `SYNK_DESIGN_TPL_DELETED`입니다. 먼저 `restore`로 초안에 되돌립니다.
+
+### 게시 게이트
+
+- 7대 필수 칸: `title`(1~60자), `summary`(1~140자), `siteTypes`(1개 이상), `blueprint.layoutArchetype`(1~60자), `blueprint.sectionFlow`(3개 이상), `blueprint.typography.heroScale`(1~100자), `blueprint.designRules.adopt`와 `avoid`(각 1개 이상). 모자라면 422 `SYNK_DESIGN_TPL_INCOMPLETE`와 `missingFields:string[]`입니다. 게시 중인 템플릿을 저장할 때도 다시 봅니다.
+- 한 건은 가장 긴 직렬화 모양(`pinned:false, pinOrder:null`과 `pinned:true, pinOrder:12` 가운데 더 긴 쪽)으로 6,144바이트까지(422 `SYNK_DESIGN_TPL_ITEM_TOO_BIG`, `itemBytes`, `maxItemBytes`), 제공 중인 전체는 가장 긴 응답 모양으로 307,200바이트까지(409 `SYNK_DESIGN_TPL_CATALOG_TOO_BIG`, `catalogBytes`, `maxCatalogBytes`)입니다. 자르지 않습니다.
+- 동시 게시 60개(409 `SYNK_DESIGN_TPL_PUBLISHED_FULL`), 상단 고정 12개(409 `SYNK_DESIGN_TPL_PINNED_FULL`). 고정은 게시 중에만 됩니다(409 `SYNK_DESIGN_TPL_NOT_PUBLISHED`). 새로 고정할 때 지금 고정 항목의 `pinOrder`를 1..N으로 다시 매기고(순서가 바뀐 항목만 새 `revision`) 새 항목을 N+1로 두므로 `pinOrder`는 12를 넘지 않습니다.
+- 글 칸은 UTF-16 길이로 재고, 제어 문자, 짝 없는 대리 문자, 비밀값 꼴(솔리오 PC 앱 `solio-member-file.cjs`의 `CONTROL`, `SECRET`과 같은 꼴)을 받지 않습니다(400 `SYNK_DESIGN_TPL_INVALID`, `field`). `siteTypes`는 `brand`, `product`, `service`, `portfolio` 가운데 겹치지 않게 4개까지, `targets`는 빼면 `['homepage']`이고 적으면 `['homepage']` 하나만, `moodTags`는 6개까지 각 20자, `sectionFlow`는 8개까지 각 60자, `visualSystem`은 `surfaceTone`(light, dark, mixed), `density`(airy, balanced, compact), `radiusStyle`(sharp, soft, pill), `paletteHint`는 `surface`, `ink`, `accent` 세 열쇠만 `#RRGGBB`, `typography`의 세 칸은 각 100자, `adopt`와 `avoid`는 각 4개까지 140자, `adminNote`는 300자입니다. 모르는 칸은 400입니다.
+- `sourceUrl`과 `provenance`는 본문으로 받지 않고 서버가 채웁니다. 승격은 지금 판의 그 줄에서 주소(안전한 http(s), 없으면 `null`. 쿼리나 해시에 `token`, `key`, `secret`, `auth`, `sig`, `password`, `code`, `session`, `jwt`, `credential` 같은 이름의 파라미터나 비밀값 꼴이 있으면 쿼리와 해시를 둘 다 벗기고, 호스트나 경로에 비밀값 꼴이 있으면 비웁니다. 차단 그림의 `url`도 같습니다), 출처 이름(60자, 없으면 `SYNK 수집`), 수집한 날(없으면 오늘)을, 직접 추가는 `sourceUrl:null`, `provenance:{origin:'SYNK 큐레이션', collectedAt:오늘}`을 둡니다. 기존 템플릿 수정은 이 셋을 그대로 둡니다.
+
+### 큐레이션 길(관리자 브라우저 전용)
+
+관리자 로그인 세션만, 체험 요청 403 `SYNK_COLLECTED_DEMO`, 주소 뒤 쿼리 400, 조회에 본문 400입니다. 판을 올린 자동화 세션(pusher)은 `GET`과 `POST` 모두 403 `SYNK_COLLECTED_PUSHER`입니다. `POST`는 같은 출처와 세션 CSRF 토큰(403 `SYNK_COLLECTED_CSRF`), `Sec-Fetch-Site: same-origin`(403 `SYNK_COLLECTED_BROWSER`)이 있어야 하고, 이 검사는 본문을 읽기 전에 합니다. 본문은 65,536바이트까지이고, 읽은 뒤 세션과 CSRF를 다시 봅니다(401 또는 403). 쓰는 세션은 판단 세션(decider)으로 등록되어 판을 올리지 못합니다. 오류 답은 `{error, code}`에 `missingFields`, `field`, `itemBytes`, `maxItemBytes`, `catalogBytes`, `maxCatalogBytes` 가운데 있는 것을 붙입니다.
+
+| 경로 | 본문 | 하는 일과 답 |
+|---|---|---|
+| `GET /api/collected/design/curation` | 없음 | `{items, deletedSources, meta, canManage}`. `items`는 `draft`, `published`, `deleted` 전부. `deletedSources`는 `active === true`인 차단의 가벼운 요약 `{sourceId, templateId, active, revision, deletedAt, reason, preview:{title, source, url, collectedAt}}`이고 `rowSnapshot` 본문은 싣지 않습니다. `meta`는 `{nextSeq, exclusionsSeq, catalogRevision, etag, publishedCount, pinnedCount, draftCount, deletedCount, itemCount, maxItems, unlinkedExclusionCount, maxUnlinkedExclusions, catalogBytes, maxCatalogBytes}` |
+| `POST /api/collected/design/curation/save` | `{id?, sourceId?, requestId?, expectedRevision?, title, summary, siteTypes, targets?, moodTags, blueprint, adminNote?, publish?}` | 승격(`{sourceId, ...}`, `expectedRevision` 없음), 직접 추가(`sourceId` 없음 또는 `null`, `requestId` UUID 필수), 수정(`{id, expectedRevision, ...}`, 빠진 칸은 그대로). `publish:true`면 게시 게이트를 거쳐 게시합니다. 게시 중 템플릿에 `publish:false`는 400(내리기는 `toggle`). 직접 추가를 같은 `requestId`와 같은 본문으로 다시 보내면 새로 만들지 않고 `{item, duplicate:true}`, 본문이 다르거나 이미 `purge`된 뒤면 409 `SYNK_DESIGN_TPL_CONFLICT`. 답은 `{item, duplicate?, meta}` |
+| `POST /api/collected/design/curation/toggle` | `{id, expectedRevision, action}` | `action`은 `publish`, `unpublish`, `pin`, `unpin`. `unpublish`는 고정도 풉니다. `pin`은 다른 고정 항목의 `pinOrder`를 1..N으로 정규화합니다. 이미 그 상태면 바꾸지 않고 `unchanged:true`. 답은 `{item, meta}` |
+| `POST /api/collected/design/curation/reorder` | `{expectedCatalogRevision, pinnedIds}` | `pinnedIds`가 지금 고정된 템플릿 집합과 정확히 같고 `catalogRevision`이 맞을 때만 `pinOrder`를 1..N으로 저장. 아니면 409 `SYNK_DESIGN_TPL_CONFLICT`. 답은 `{items(바뀐 것), meta}` |
+| `POST /api/collected/design/curation/delete` | `{id?, sourceId?, baseSeq?, expectedRevision?, reason?}` | 템플릿 삭제(`status:'deleted'`, 고정 해제, 출처가 있으면 차단 원장 `active:true, templateId:<id>` 함께 기록) 또는 미등록 수집 줄 삭제(`{sourceId, baseSeq}`, 차단 원장 `templateId:null`). 사람 판단 문서는 그대로입니다. 답은 `{item, deletedSource, meta}` |
+| `POST /api/collected/design/curation/restore` | `{id?, sourceId?, expectedRevision}` | 삭제된 템플릿을 `draft`로 되돌리거나, 템플릿 문서가 없는 차단은 `rowSnapshot`에서 결정론적 `tpl_<hash>` 초안을 새로 만듭니다(원장 300개가 꽉 차면 409 `SYNK_DESIGN_TPL_STORAGE_FULL`로 통째로 되돌림). 차단은 `active:false`가 되고 자동으로 공개하지 않습니다 |
+| `POST /api/collected/design/curation/purge` | `{id, expectedRevision}` | 삭제된 템플릿 문서를 지워 자리를 돌려받습니다. 연결된 활성 차단은 `templateId:null`로 바꾸고 차단은 그대로 둡니다(비연결 3,000 상한을 먼저 봄). 답은 `{item:null, purgedId, deletedSource, meta}` |
+| `POST /api/collected/design/curation/purge-exclusions` | `{items:[{sourceId, expectedRevision}]}` | 템플릿에 연결되지 않은 활성 차단을 100건까지 한 번에 지웁니다. 하나라도 판 번호가 틀리거나 연결 중이면 통째로 409 `SYNK_DESIGN_TPL_CONFLICT`. 지운 출처는 `recentPurged`(500건, 넘치면 `recentPurgedFloorSeq`)에 적습니다. 답은 `{purgedSourceIds, meta}` |
+
+### PC 수집 도구 선조회와 디자인 참고 판 올리기
+
+- `GET /api/collected/design/exclusions`: 관리자 로그인만, 판을 올리는 세션도 읽습니다. 쿼리와 본문은 400, `GET` 밖은 405입니다. 답은 `{deletedSourceIds, skippedSourceIds, exclusionsSeq}`로, 삭제 중인 출처 전부와 사람이 「안 씀」으로 고른 출처 전부입니다. 날짜로 자르지 않습니다(최대 3,300개와 3,000개).
+- `POST /api/collected/design/snapshot`은 `expectedExclusionsSeq`(0 이상의 안전한 정수)를 받습니다. 빠졌거나 지금 `exclusionsSeq`와 다르면 판을 저장하지 않고 409 `SYNK_COLLECTED_EXCLUSIONS_STALE`와 함께 최신 `{deletedSourceIds, skippedSourceIds, exclusionsSeq}`를 돌려줍니다(그 세션의 자동화 등록은 남습니다). 맞으면 저장하고 답 `{stored, changed, decisions}`에 같은 세 칸을 붙입니다.
+- `tools/수집/디자인참고.js`는 올리기 직전에 같은 자동화 세션으로 선조회하고, 받은 목록으로 보관함 `워크스페이스판단.json`의 `design` 칸(`삭제`, `안씀목록`, `exclusionsSeq`)을 통째로 바꾼 뒤 그 출처를 빼고 판을 지어 번호와 함께 올립니다(`tools/수집/워크스페이스올리기.js`의 `디자인올리기`). 선조회가 404(옛 서버)일 때만 보관함 목록으로 걸러 번호 없이 보내고, 401, 403, 그 밖의 서버 오류, 네트워크 오류, 시간 초과는 올리지 않고 멈춥니다. 409 `SYNK_COLLECTED_EXCLUSIONS_STALE`이면 처음 정한 `generatedAt`을 그대로 두고 받은 최신 목록으로 다시 걸러 최대 3번 다시 보냅니다(모두 네 번). 그사이 더 새 회차가 저장됐으면 판 시각 비교로 `stored:false`가 되어 덮지 않습니다. 네 번 모두 충돌하면 저장하지 않은 채 이번 회차를 「못 올림」으로 알립니다.
+- 수집 도구 쪽 약속: 판을 다시 지을 때마다(선조회 뒤, 409 재시도마다) 지금 솔리오 세션을 다시 보고, 세션이 바뀌었거나 로그아웃됐으면 옛 세션의 조사 답을 싣지 않습니다. 보관함 `판.json`은 서버가 `stored:true`로 받은 때만 올린 판(줄 id뿐 아니라 내용까지 비교)으로 맞추고, `stored:false`면 더 새 회차의 `판.json`을 덮지 않습니다. 보관함의 `exclusionsSeq`는 줄지 않게(더 작은 번호의 목록은 버림) 쓰기 직전 파일을 다시 읽어 합친 뒤 원자 저장하고, 서버 저장이 성공한 뒤의 보관함 쓰기 실패(`EPERM` 등)는 경고만 남깁니다. 옛 서버(404) 대체 길에서는 받은 사람 판단이 「안 씀」이 아닌 출처를 보관함 `안씀목록`에서 뺍니다.
+- **반영 순서:** 서버의 `expectedExclusionsSeq` 검사는 번호 없는 판을 409로 거절합니다. 그래서 3단계 수집 도구(`tools/수집/디자인참고.js`, `tools/수집/워크스페이스올리기.js`)는 1단계 회사 서버와 **같은 때 또는 서버보다 먼저** 반영해야 합니다. 새 도구는 옛 서버의 404 선조회를 대체 길로 견디지만, 옛 도구는 새 서버에 판을 올리지 못합니다.
+
+### 수집 자료 길에 더한 것
+
+- `GET /api/collected/design`의 줄마다 `curation:{id, status, pinned, pinOrder, revision, publishedAt} | null`(결정론적 승격 템플릿이 있을 때)과 `deleted:boolean`(지금 차단 중인지)을 붙입니다. `curation`은 판단할 수 있는 브라우저 관리자 세션(`canDecide:true`)에만 싣고, 판을 올린 자동화 세션(pusher)에는 미공개 초안이 새지 않게 모든 줄에서 `null`입니다. 다른 다섯 칸의 줄은 그대로입니다.
+- `deleted:true`인 줄은 요약(`GET /api/collected`)과 서랍 수의 「판단 전」에서 뺍니다. 차단 원장은 `design` 칸에 판단을 기다리는 줄이 있을 때만 한 번 읽고, 판이 비었거나 모두 판단한 줄이면 읽지 않습니다.
+- `collected-routes.mjs`는 `/api/collected/design/curation`, `/api/collected/design/exclusions` 아래 주소를 404로 막지 않고 넘기고, `server.mjs`는 공동 템플릿 길을 수집 자료 길보다 먼저 부릅니다.
+
+### 솔리오 PC 앱 고객 카탈로그
+
+`GET /api/native/solio/design-templates`
+
+- 인증은 다른 `/api/native/solio/*` 길과 같은 `createNativeBearerIdentity`입니다. `Authorization: Bearer`만 받고, 쿠키 머리말이 있으면 403 `COOKIE_REJECTED`, 토큰이 없거나 틀리면 401 `AUTH_REQUIRED`, 다른 앱 토큰은 403 `CLIENT_FORBIDDEN`, 쉬는 계정은 403 `ACCOUNT_UNAVAILABLE`입니다. 쿼리나 본문은 400 `INVALID_INPUT`, `GET` 밖은 405 `METHOD_NOT_ALLOWED`(`Allow: GET` 머리말), 주소마다와 계정마다 분당 60회를 넘으면 429 `RATE_LIMITED`(`Retry-After: 60`), 그 밖은 503 `TEMPORARY_UNAVAILABLE`입니다. 오류 답은 `{error:{code, retryable}}`입니다.
+- 이용권: 환경변수 `SYNK_SOLIO_CATALOG_REQUIRE_ENTITLEMENT=1`이면 `accessMode:'entitlement'`로 막는 쪽으로 동작합니다. 확인 훅(`createCompanyApp`의 `solioCatalogAccess`, `canAccessCatalog(synkUserId)`)이 없거나 실패하거나 10초(`accessTimeoutMs`) 안에 답하지 않으면 503 `TEMPORARY_UNAVAILABLE`, 이용권이 없으면 403 `ENTITLEMENT_REQUIRED`입니다. 꺼져 있으면 `accessMode:'open'`이고, 훅이 있을 때만 그 답을 따르며 없으면 로그인한 PC 앱 회원 모두에게 엽니다(T2 전 확정 범위).
+- 캐시: `Cache-Control: private, no-cache`, `ETag: "dtpl-v1-<o|e>-<catalogRevision>-<해시 16자>"`(정책마다 다른 태그라, 이용권을 켜면 옛 `o` 태그로는 304를 받지 못합니다). `If-None-Match`는 앞뒤 빈칸을 뺀 전체가 `*`일 때만 와일드카드이고, 그 밖에는 따옴표 경계를 지키는 태그 목록으로 읽어 앞의 `W/`를 뗀 값이 같을 때만 304입니다. 따옴표 안의 쉼표와 `*`는 태그 글자이고, 태그 안에 빈칸, 탭, 제어 문자가 있거나(RFC 9110 `etagc`) 문법이 틀리면 목록 전체가 맞지 않는 것으로 봅니다. 이용권 확인은 304보다 먼저 합니다.
+- 답(200): `{version:1, accessMode, catalogRevision, updatedAt, templates}`. `templates`는 `status === 'published'`이고 `targets`에 `homepage`가 있는 템플릿만, 고정 먼저, `pinOrder` 오름차순, `publishedAt` 내림차순, `id` 순으로 60개까지입니다. 한 건은 `{id, title, summary, siteTypes, targets, moodTags, pinned, pinOrder, blueprint, provenance:{origin, collectedAt}, publishedAt}`뿐입니다. `adminNote`, `updatedBy`, `sourceUrl`, `localPath`, `deletedAt`, `deletedReason`, `status`, 초안과 삭제된 템플릿은 절대 싣지 않습니다.
 
 ## 공모 지도
 
@@ -180,4 +256,4 @@
 
 ## 파일
 
-`collected.mjs`(서비스, 토큰 설정 읽기), `collected-routes.mjs`(세션 길 넷과 공모 지도, 토큰 길 셋), `collected.test.mjs`(시험 36, FIFO 시험 하나는 리눅스와 macOS에서만 돕니다), 화면 `public/collected.js`, `public/collected.css`와 `collected-client.test.mjs`(시험 31). `server.mjs`에는 선택 기능 묶음 한 줄, 경로를 만드는 한 줄(토큰 길 설정은 이 앱이 연 저장소 폴더에서 읽음), `/api/collected` 갈래 한 줄, 정적 파일 한 줄이 있습니다. 셸은 `index.html` 두 줄, `app.js`의 화면 표와 관리자 막기와 로그인 뒤 다시 고르기, `workspace.js`의 관리자 묶음 단추와 「더보기」 줄, `workspace-access.js`의 관리자만 보기입니다. 환경변수 자리는 `cloud.env.example`에 있습니다.
+`collected.mjs`(서비스, 토큰 설정 읽기, 디자인 참고 칸의 제외 목록 번호와 삭제 줄 표시), `collected-routes.mjs`(세션 길 넷과 공모 지도, 토큰 길 셋. 공동 템플릿 주소는 넘김), `collected.test.mjs`(시험 36, FIFO 시험 하나는 리눅스와 macOS에서만 돕니다), 공동 템플릿 `design-templates.mjs`, `design-templates-routes.mjs`, `design-templates.test.mjs`, 화면 `public/collected.js`, `public/collected.css`와 `collected-client.test.mjs`(시험 31). `server.mjs`에는 선택 기능 묶음 한 줄, 경로를 만드는 한 줄(토큰 길 설정은 이 앱이 연 저장소 폴더에서 읽음), `/api/collected` 갈래 한 줄, 정적 파일 한 줄이 있고, 공동 템플릿 선택 기능 묶음, 서비스와 길을 만드는 줄, 수집 자료 길보다 앞선 큐레이션 갈래, 솔리오 고객 카탈로그 갈래가 더 있습니다. 셸은 `index.html` 두 줄, `app.js`의 화면 표와 관리자 막기와 로그인 뒤 다시 고르기, `workspace.js`의 관리자 묶음 단추와 「더보기」 줄, `workspace-access.js`의 관리자만 보기입니다. 환경변수 자리는 `cloud.env.example`에 있습니다.

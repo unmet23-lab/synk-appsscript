@@ -15,6 +15,9 @@ const PATTERN=/^\/api\/collected\/([a-z]+)(?:\/(snapshot|decision))?$/;
 // 토큰 길의 칸 자리는 어떤 글자든 받아 칸 검사(모르는 칸 404)까지 보낸다 — 대문자 · 하이픈 오타가 세션 길의 401로 새지 않게(GPT collect-server-backend GA4)
 const TOKEN_PATTERN=/^\/api\/collected\/(?:([^/]+)\/(push|decisions)|(status))$/;
 const BEARER=/^Bearer ([!-~]+)$/i;
+// 솔리오 디자인부 공동 템플릿 경로(design-templates-routes.mjs)는 여기서 404로 막지 않고 넘긴다(설계 5.1 이중 방어 — server.mjs도 그 경로를 먼저 연결한다)
+const DESIGN_CURATION='/api/collected/design/curation',DESIGN_EXCLUSIONS='/api/collected/design/exclusions';
+export const isDesignTemplatesCollectedPath=path=>path===DESIGN_CURATION||path.startsWith(DESIGN_CURATION+'/')||path===DESIGN_EXCLUSIONS||path.startsWith(DESIGN_EXCLUSIONS+'/');
 
 export function createCollectedRoutes({service,body,send,session,origin,isStopped=()=>false}){
   function running(){if(isStopped())throw collectedError('서버가 잠시 멈추는 중이에요. 조금 뒤 다시 해 주세요.',503,'SYNK_COLLECTED_STOPPING');}
@@ -74,6 +77,7 @@ export function createCollectedRoutes({service,body,send,session,origin,isStoppe
   return async function collectedRoutes(req,res,{url,demoRequest=false}){
     const path=url.pathname;
     if(path!==ROOT&&!path.startsWith(ROOT+'/'))return false;
+    if(isDesignTemplatesCollectedPath(path))return false;
     res.setHeader('Cache-Control','no-store');
     running();
     const tokenPath=TOKEN_PATTERN.exec(path);
@@ -103,7 +107,15 @@ export function createCollectedRoutes({service,body,send,session,origin,isStoppe
     const input=await body(req,action==='decision'?{maxBytes:4000,maxChars:2000}:{maxBytes:COLLECTED_LIMITS.bytes,maxChars:COLLECTED_LIMITS.bytes});
     running();
     const {user,latestCtx}=sessionStill(req,auth);
-    send(res,200,action==='decision'?service.decide(user,section,input,latestCtx):service.snapshot(user,section,input,latestCtx));
+    if(action==='decision'){send(res,200,service.decide(user,section,input,latestCtx));return true;}
+    let result;
+    try{result=service.snapshot(user,section,input,latestCtx);}
+    catch(error){
+      // 디자인 참고 판의 제외 목록 번호가 낡았으면 최신 목록(날짜로 자르지 않은 전부)을 409 답에 싣는다(설계 5.2)
+      if(error?.code==='SYNK_COLLECTED_EXCLUSIONS_STALE'&&error.exclusions){send(res,409,{error:error.message,code:error.code,...error.exclusions});return true;}
+      throw error;
+    }
+    send(res,200,result);
     return true;
   };
 }

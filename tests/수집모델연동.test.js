@@ -993,9 +993,10 @@ test('R12 P0-1 오픈소스 전부 · 올리기: 워크스페이스 응답을 �
 });
 
 test('R12 P0-2 디자인참고: 디자인판을 지은 뒤 판.json 쓰기 · 올리기 직전에 로그아웃되면 A의 솔리오 답을 빼고 판을 다시 지어 저장 · 업로드한다', async () => {
-  const 앞 = { 올리기: 올모듈.올리기, 판단쓰기: 올모듈.판단쓰기 };
+  const 앞 = { 디자인올리기: 올모듈.디자인올리기, 판단쓰기: 올모듈.판단쓰기 };
   const 올린 = [];
-  올모듈.올리기 = async (칸, rows) => { 올린.push({ 칸, rows }); return { stored: true, changed: true, decisions: [] }; };
+  // 디자인 참고는 선조회 → 거르기 → 올리기 한 길(디자인올리기)로 올린다. 짓기는 판을 지을 때마다 세션을 다시 보느라 Promise다(GPT 6.2 SOL MAX GI4)
+  올모듈.디자인올리기 = async (짓기) => { const rows = await 짓기(new Set()); 올린.push({ 칸: 'design', rows }); return { stored: true, changed: true, decisions: [], rows }; };
   올모듈.판단쓰기 = () => {};
   try {
     const 돌려 = async (바꿈) => {
@@ -1181,4 +1182,50 @@ test('R13 P1-6 오픈소스: 합침.json에 지정조사관을 남기고, 올리
   assert.deepEqual(Object.keys(보냄[0].조사), ['sol'], 'claude가 끼지 않는다');
   assert.equal(보냄[0].조사.sol.세션ID, 세션B);
   assert.deepEqual(읽기(path.join(날폴더, '합침.json')).지정조사관, ['sol']);
+});
+
+test('GPT 6.2 SOL MAX GI1 · GI2 · GI3 디자인참고: 409 재시도로 판을 다시 지을 때 세션을 다시 보고, stored:true일 때만 판.json을 내용까지 맞춘다', async () => {
+  const 앞 = { 디자인올리기: 올모듈.디자인올리기, 판단쓰기: 올모듈.판단쓰기 };
+  올모듈.판단쓰기 = () => {};
+  try {
+    // GI1: 선조회 뒤 첫 판은 A, 409를 받고 다시 짓기 직전 B(또는 로그아웃)로 바뀌면 두 번째 판에서 A의 답이 빠진다
+    for (const 바꿈 of [null, (s) => s.바꾸기(꺼짐), (s) => s.바꾸기(활성({ collectDesign: 'gpt-6.2-astra' }, { sessionId: 세션B }))]) {
+      const { 보관함, 날짜 } = 디자인보관함();
+      fs.writeFileSync(path.join(보관함, 날짜, '답_sol.json'), 솔리오답(세션A, { a1: { when: 'A', take: 'A 답', skip: '' } }));
+      const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.2-astra' }));
+      const 지은 = [];
+      올모듈.디자인올리기 = async (짓기) => {
+        지은.push((await 짓기(new Set()))[0].reviewers);
+        if (바꿈) 바꿈(서버); // 409 충돌 뒤 다시 짓기 전에 세션이 바뀐다
+        const rows = await 짓기(new Set());
+        지은.push(rows[0].reviewers);
+        return { stored: true, changed: true, decisions: [], rows };
+      };
+      await 조용히(() => 디.main(['올리기', '--보관함', 보관함, '--날짜', 날짜], { 엔드포인트: 서버.엔드포인트, 설정env: {} }));
+      assert.deepEqual(지은, 바꿈 ? [['SOL'], []] : [['SOL'], ['SOL']], '다시 지은 판은 지금 세션 기준이다');
+      assert.deepEqual(읽기(path.join(보관함, 날짜, '판.json'))[0].reviewers, 바꿈 ? [] : ['SOL'], '판.json도 올린 판이다');
+    }
+    // GI2: stored:false면(더 새 회차 B가 이미 저장) 늦게 끝난 A는 B의 판.json을 덮지 않는다
+    {
+      const { 보관함, 날짜 } = 디자인보관함();
+      const 서버 = await 시험서버(꺼짐);
+      const B판 = JSON.stringify([{ id: 'b-run', title: 'B 회차' }]);
+      fs.writeFileSync(path.join(보관함, 날짜, '판.json'), B판);
+      올모듈.디자인올리기 = async (짓기) => ({ stored: false, changed: false, decisions: [], rows: await 짓기(new Set()) });
+      await 조용히(() => 디.main(['올리기', '--보관함', 보관함, '--날짜', 날짜], { 엔드포인트: 서버.엔드포인트, 설정env: {} }));
+      assert.equal(fs.readFileSync(path.join(보관함, 날짜, '판.json'), 'utf8'), B판);
+    }
+    // GI3: 줄 id가 같아도 내용(take.how)이 다르면 판.json은 서버가 받은 판으로 바뀐다
+    {
+      const { 보관함, 날짜 } = 디자인보관함();
+      const 서버 = await 시험서버(꺼짐);
+      올모듈.디자인올리기 = async (짓기) => {
+        const rows = (await 짓기(new Set())).map((r) => ({ ...r, take: { ...r.take, how: '다시 거른 판의 가져올 것' } }));
+        return { stored: true, changed: true, decisions: [], rows };
+      };
+      await 조용히(() => 디.main(['올리기', '--보관함', 보관함, '--날짜', 날짜], { 엔드포인트: 서버.엔드포인트, 설정env: {} }));
+      const 판 = 읽기(path.join(보관함, 날짜, '판.json'));
+      assert.deepEqual([판.length, 판[0].id, 판[0].take.how], [1, 'a1', '다시 거른 판의 가져올 것']);
+    }
+  } finally { Object.assign(올모듈, 앞); }
 });

@@ -176,6 +176,12 @@ const createTipShareRoutes=tipShareModules?.[1].createTipShareRoutes;
 const collectedModules=await loadOptionalFeature('collectedModules',[{file:'./collected.mjs',exports:['createCollectedService']},{file:'./collected-routes.mjs',exports:['createCollectedRoutes']},{file:'./public/collected.js',kind:'asset'},{file:'./public/collected.css',kind:'asset'}]);
 const createCollectedService=collectedModules?.[0].createCollectedService;
 const createCollectedRoutes=collectedModules?.[1].createCollectedRoutes;
+// 솔리오 디자인부 공동 템플릿(2026-12-08, docs/설계_솔리오_디자인부_공동템플릿_20261208.md · COLLECTED.md): 수집함 디자인 참고 칸의 큐레이션 원장과
+// PC 수집 도구 선조회, 솔리오 PC 앱 고객 카탈로그. 수집 자료(collected.mjs)의 세션 가르기를 같은 트랜잭션에서 쓰므로 수집 자료가 있을 때만 켠다.
+const designTemplateModules=await loadOptionalFeature('designTemplateModules',[{file:'./design-templates.mjs',exports:['createDesignTemplatesService']},{file:'./design-templates-routes.mjs',exports:['createDesignTemplatesRoutes','isDesignTemplatesPath']}]);
+const createDesignTemplatesService=designTemplateModules?.[0].createDesignTemplatesService;
+const createDesignTemplatesRoutes=designTemplateModules?.[1].createDesignTemplatesRoutes;
+const isDesignTemplatesPath=designTemplateModules?.[1].isDesignTemplatesPath;
 // 워크플로우 계기판(2026-12-02): PC의 통합 계기판이 마스킹 스냅샷을 올리고, 관리자가 더보기 서랍에서 본다. 화면은 public/workflow-board.js, workflow-board.css.
 const workflowBoardModules=await loadOptionalFeature('workflowBoardModules',[{file:'./workflow-board.mjs',exports:['createWorkflowBoardService']},{file:'./workflow-board-routes.mjs',exports:['createWorkflowBoardRoutes']},{file:'./public/workflow-board.js',kind:'asset'},{file:'./public/workflow-board.css',kind:'asset'}]);
 const createWorkflowBoardService=workflowBoardModules?.[0].createWorkflowBoardService;
@@ -678,6 +684,7 @@ export function createCompanyApp(options={}) {
   // 로컬 실행기(launch.mjs)와 dataDir을 따로 준 앱은 꺼진 채로 남는다(GPT collect-server-backend GB2 · b GB1).
   const collectedService=collectedModules?createCollectedService({store,clock,push:options.collectedPush??{env:process.env,dataDir:store.directory,log:line=>console.error(line)}}):null;
   const collectedRoutes=collectedService?createCollectedRoutes({service:collectedService,body,send,session,origin,isStopped:()=>stopRequested}):null;
+  const designTemplatesService=collectedService&&designTemplateModules?createDesignTemplatesService({store,collected:collectedService,clock}):null;
   const workflowBoardService=workflowBoardModules?createWorkflowBoardService({store,clock}):null;
   const workflowBoardRoutes=workflowBoardService?createWorkflowBoardRoutes({service:workflowBoardService,body,send,session,origin,isStopped:()=>stopRequested}):null;
   const opsApprovalsService=opsApprovalModules?createOpsApprovalsService({store,clock}):null;
@@ -839,6 +846,11 @@ export function createCompanyApp(options={}) {
   const bookStoreRoutes=createBookStoreRoutes({books:bookStore,
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
     staffSession:req=>session(req),origin,send:writeResponse,audit:(user,action,subject)=>audit(user,action,subject),now:()=>Date.parse(clock()),stopping:()=>stopRequested,clientAddress});
+  // 솔리오 디자인부 공동 템플릿: 관리자 큐레이션 · PC 수집 도구 선조회(회사 관리자 세션)와 솔리오 PC 앱 고객 카탈로그(같은 PC 앱 로그인 토큰 확인).
+  // SYNK_SOLIO_CATALOG_REQUIRE_ENTITLEMENT=1이면 이용권 확인 훅(options.solioCatalogAccess)이 없거나 실패할 때 막는다.
+  const designTemplatesRoutes=designTemplatesService?createDesignTemplatesRoutes({service:designTemplatesService,body,send,session,origin,isStopped:()=>stopRequested,
+    identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
+    clientAddress,env:options.solioCatalogEnv??process.env,canAccessCatalog:typeof options.solioCatalogAccess==='function'?options.solioCatalogAccess:null,now:()=>Date.parse(clock())}):null;
   // 솔리오 「사람 멘토 피드백」 1단계(12-05): 멘토 정보 · 정산 원장 · 멘토 웹. 운영자는 회사 관리자 세션, 멘토는 SYNK ID 고객 세션, 자료는 get-mentor-packet 관문 한 길(solio-mentor-ops.mjs)
   const solioMentorEnv=options.solioMentorEnv??process.env;
   const solioMentorOps=createSolioMentorOps({store,now:()=>Date.parse(clock()),gateway:createMentorGateway({env:solioMentorEnv,fetchImpl:options.solioMentorFetch??globalThis.fetch}),
@@ -1403,6 +1415,7 @@ export function createCompanyApp(options={}) {
     if(path===SOLIO_FEEDBACK_PATH&&await solioFeedback(req,res,url))return;
     if(isSolioMotifPath(path)&&await solioMotif(req,res,url))return;
     if(isBookStorePath(path)&&await bookStoreRoutes(req,res,url))return;
+    if(designTemplatesRoutes&&path==='/api/native/solio/design-templates'&&await designTemplatesRoutes(req,res,{url}))return;
     if((path==='/mentor-review'||path==='/mentor-review.js'||path==='/mentor-review.css'||path.startsWith('/api/admin/solio-mentor/')||path.startsWith('/api/mentor-portal/'))&&await solioMentorOps(req,res,url))return;
     // PATH 앱 학생 경로: Bearer만 받고 쿠키 · 세션을 만들지 않는다. 고객 경로와 직원 세션 확인보다 먼저 끝내고, 오류 답에도 CORS 머리말을 싣는다.
     if(path.startsWith('/api/path-student/')&&await pathStudentRoutes(req,res,url))return;
@@ -1773,6 +1786,8 @@ export function createCompanyApp(options={}) {
     if(path.startsWith('/api/social/')){await socialRoutes(req,res,{url,demoRequest});return;}
     if(path.startsWith('/api/trial-feedback/')&&await trialFeedbackRoutes.staffRoutes(req,res,{url,demoRequest}))return;
     if(tipShareRoutes&&(path==='/api/tip-shares'||path.startsWith('/api/tip-shares/'))&&await tipShareRoutes(req,res,{url,demoRequest}))return;
+    // 공동 템플릿 경로는 수집 자료 길보다 먼저 받는다(수집 자료 길은 /api/collected/ 아래 모르는 경로를 404로 막는다, 설계 5.1)
+    if(designTemplatesRoutes&&isDesignTemplatesPath(path)&&await designTemplatesRoutes(req,res,{url,demoRequest}))return;
     if(collectedRoutes&&(path==='/api/collected'||path.startsWith('/api/collected/'))&&await collectedRoutes(req,res,{url,demoRequest}))return;
     if(workflowBoardRoutes&&(path==='/api/workflow-board'||path.startsWith('/api/workflow-board/'))&&await workflowBoardRoutes(req,res,{url,demoRequest}))return;
     if(opsApprovalRoutes&&(path==='/api/ops-approvals'||path.startsWith('/api/ops-approvals/'))&&await opsApprovalRoutes(req,res,{url,demoRequest}))return;

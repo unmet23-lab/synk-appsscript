@@ -1598,6 +1598,8 @@ html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([
 .collected .cl-map-badge.is-warn{border-color:var(--ws-warn-line);background-color:var(--ws-warn-bg);color:var(--ws-warn)}
 .collected .cl-map-badge.is-danger{color:var(--ws-danger)}
 .collected .cl-map-badge.is-ok{background-color:var(--ws-ok-bg);color:var(--ws-ok)}
+.collected .cl-tpl-actions .btn.is-on{border-color:var(--ws-accent-line);color:var(--ws-accent)}
+.collected .cl-modal-backdrop{background-color:rgba(0,0,0,.55)}
 /* workflow-board.css */
 .wfb{--wfb-track:#21242E;--wfb-paper:#1A1D24;--wfb-yellow:#FED027;--wfb-yellow-soft:#484122}
 .wfb .wfb-tab{background-image:none}
