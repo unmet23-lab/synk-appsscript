@@ -40,6 +40,9 @@ export const SOLIO_MOTIF_KINDS = Object.freeze({
   tokenIndex: 'solioMotifMcpTokenIndex',
   limits: 'solioMotifMcpLimits',
   oauthCodes: 'solioMotifMcpOAuthCodes',
+  // 3단계(docs/오리진/SYNK_모티프_3단계_확장설계.md 1절 1항): 월별 모델 예산 선차감 · 칸별 교육 그릇 메타(암호화). 새 표 · 색인은 없다.
+  phase3Usage: 'solioMotifPhase3Usage',
+  phase3Edu: 'solioMotifPhase3Edu',
 });
 
 // 저널 줄 수 기록 문서(solioMotifMcpLimits 안의 고정 줄 — 새 표 없음). 저널 유실 · 절단 감지(설계 검토 C)
@@ -548,6 +551,47 @@ export function buildServerMotifBrief({ bundle, compartmentId, intentEnum, taskS
     items,
     ...(packetExpired ? { packet_expired: true } : {}),
   };
+}
+
+// 3단계 GA4 · CA6: packages/motif/src/ledger.mjs collectCascadeCatalystEventIds 글자 그대로 사본(개별 삭제 · 기억 취소의 파생 촉매 사건 전이 폐포).
+// packages/motif/test/motif-phase3-parity.test.mjs가 정본과 직접 대조한다. 한쪽을 고치면 다른 쪽도 같이 고친다.
+const MOTIF_CATALYST_CASCADE_KINDS = new Set([
+  'catalyst_proposed',
+  'catalyst_accepted',
+  'catalyst_draft_generated',
+  'catalyst_draft_edited',
+  'catalyst_used',
+  'catalyst_dismissed',
+]);
+export function collectMotifCatalystCascadeIds(events = [], deletedIds = []) {
+  const list = Array.isArray(events) ? events : [];
+  const seed = deletedIds instanceof Set ? deletedIds : new Set(Array.isArray(deletedIds) ? deletedIds : []);
+  const dead = new Set(seed);
+  const deadProposals = new Set();
+  const deadDrafts = new Set();
+  const out = new Set();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const ev of list) {
+      if (!ev || typeof ev !== 'object' || !MOTIF_CATALYST_CASCADE_KINDS.has(ev.kind) || !ev.id) continue;
+      const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
+      let hit = dead.has(ev.id);
+      if (ev.kind === 'catalyst_proposed') {
+        const sources = Array.isArray(p.source_event_ids) ? p.source_event_ids : [];
+        if (!hit && sources.some(id => dead.has(id))) hit = true;
+        if (!hit && p.proposal_id && deadProposals.has(p.proposal_id)) hit = true;
+        if (hit && p.proposal_id && !deadProposals.has(p.proposal_id)) { deadProposals.add(p.proposal_id); changed = true; }
+      } else {
+        if (!hit && p.proposal_id && deadProposals.has(p.proposal_id)) hit = true;
+        if (!hit && p.draft_id && deadDrafts.has(p.draft_id)) hit = true;
+        if (hit && ev.kind === 'catalyst_draft_generated' && p.draft_id && !deadDrafts.has(p.draft_id)) { deadDrafts.add(p.draft_id); changed = true; }
+      }
+      if (hit && !dead.has(ev.id)) { dead.add(ev.id); changed = true; }
+      if (hit && !seed.has(ev.id)) out.add(ev.id);
+    }
+  }
+  return [...out];
 }
 
 // 설계 검토 A: 단조 연령 · 안전 플래그(행 평문 메타 safetyFlags). 값이 있는 것만 담는다.
@@ -2209,6 +2253,8 @@ export function createSolioMotifSync({
   };
   const keyed = (...parts) => createHmac('sha256', store.key).update(parts.join('\0')).digest('hex');
   const syncIdOf = (subject, compartmentId) => keyed('solio-motif-sync', subject.toLowerCase(), compartmentId);
+  // 3단계 교육 그릇 메타 줄(칸별 HMAC — 계정 평문 없음)
+  const eduIdOf = (subject, compartmentId) => keyed('solio-motif-phase3-edu', subject.toLowerCase(), compartmentId);
   const indexIdOf = (subject, compartmentId) => keyed('solio-motif-mcp-index', subject.toLowerCase(), compartmentId);
   const limitIdOf = (subject, compartmentId) => keyed('solio-motif-mcp-limit', subject.toLowerCase(), compartmentId);
   const tokenKeyOf = secret => keyed('solio-motif-mcp-token', secret);
@@ -2724,7 +2770,8 @@ export function createSolioMotifSync({
     let ok;
     try { ok = hasCompanyAccess(subject) === true; } catch { throw fault(503, 'TEMPORARY_UNAVAILABLE', { retryable: true }); }
     if (ok) return;
-    tx(() => revokeAll(subject, 'company'));
+    // A1 · CA2 · GA3: 회사 칸 권한 회수 때 원격 열쇠와 함께 회사 칸 교육 그릇 메타도 같은 거래에서 물리 삭제한다
+    tx(() => { revokeAll(subject, 'company'); store.remove(SOLIO_MOTIF_KINDS.phase3Edu, eduIdOf(subject, 'company')); });
     throw fault(403, 'COMPANY_ACCESS_REVOKED');
   }
   function signAccess(doc) {
@@ -3154,6 +3201,8 @@ export function createSolioMotifSync({
         ...(Array.isArray(row.wipedEventIdHashes) && row.wipedEventIdHashes.length ? { wipedEventIdHashes: row.wipedEventIdHashes } : {}),
         ...(Array.isArray(row.usedWipeIds) && row.usedWipeIds.length ? { usedWipeIds: row.usedWipeIds } : {}),
         ...carriedMarkers(row),
+        // 3단계 GA2: 웹 · 네이티브 통째 삭제 30초 유예 표식은 기기 동기화가 끼어들어도 그대로 남긴다(확정 · 취소 전까지)
+        ...(isObject(row.pendingWipe) ? { pendingWipe: row.pendingWipe } : {}),
         // GB12: 봉인 본문이 어느 서버 등급에서 올라왔는지 남긴다(T2 봉인본은 T1 강등 뒤 내려보내지 않는다)
         ...(input.mode === 'client_sealed' ? { sealedAtTier: serverTrialTier } : {}),
         // 설계 검토 A: server_encrypted는 병합 결과를, client_sealed는 직전 플래그를 그대로 평문 메타로 남긴다
@@ -3246,6 +3295,9 @@ export function createSolioMotifSync({
       store.remove(SOLIO_MOTIF_KINDS.limits, limitId);
       purgeOutcomeRows(limitId);
       purgeCodes(doc => doc.syncId === id);
+      // A1 · CA2 · GA3: 같은 거래에서 이 칸(회사 연쇄면 회사 칸까지)의 3단계 교육 그릇 메타를 물리 삭제한다
+      store.remove(SOLIO_MOTIF_KINDS.phase3Edu, eduIdOf(subject, compartmentId));
+      if (cascade) store.remove(SOLIO_MOTIF_KINDS.phase3Edu, eduIdOf(subject, 'company'));
       if (cascade) {
         // GA7 · A2: 회사 줄이 아직 없어도 연쇄 파기 표식을 단 빈 회사 줄을 만든다
         // GB4: 개인 칸 파기 직전 사건 ID 해시 · 파기 에포크 · 시각을 회사 줄에 남겨 오프라인 기기의 옛 연동 사본을 막는다
@@ -3265,6 +3317,278 @@ export function createSolioMotifSync({
       return envelope(next, { withBody: false });
     });
   }
+
+  // ── 3단계 단일 관문(phase3Bridge) ── docs/오리진/SYNK_모티프_3단계_확장설계.md 1절 5항
+  // solio-motif-phase3.mjs는 solioMotifSync 줄 · 삭제 저널 · 증인 파일에 직접 쓰지 않고 이 관문만 부른다.
+  // 같은 SQLite 거래 · 같은 저널 파이프라인(tx · journalLater)을 그대로 써서 저널 줄 수 · 체인 값 · 증인이 어긋나지 않는다.
+  const PHASE3_GRACE_MAX_MS = 24 * 3600 * 1000;
+  const PHASE3_EDU_MAX_CHARS = 16_384;
+  const PHASE3_UNDER14_KINDS = new Set(['under_14_confirmed', 'under_14_dismissed']);
+  const phase3Fault = (status, code, extra = {}) => Object.assign(fault(status, code, { retryable: status === 409 && code === 'STATE_CHANGED_RETRY' }), extra);
+  // 회사 칸 권한을 거래 밖에서 확인한다(거짓이면 열쇠 · 교육 메타를 지우는 회수가 거래 되돌림에 휩쓸리지 않게 먼저 끝낸다)
+  const phase3CompanyGate = (subject, compartmentId) => { if (compartmentId === 'company') companyGate(subject); };
+  // 거래 안 재확인은 부수 효과 없이 던지고, 바깥에서 companyGate로 회수를 마친다
+  function phase3CompanyRecheck(subject, compartmentId) {
+    if (compartmentId !== 'company') return;
+    let ok;
+    try { ok = hasCompanyAccess(subject) === true; } catch { throw fault(503, 'TEMPORARY_UNAVAILABLE', { retryable: true }); }
+    if (!ok) throw fault(403, 'COMPANY_ACCESS_REVOKED');
+  }
+  function phase3Tx(subject, compartmentId, fn) {
+    try { return tx(fn); } catch (error) {
+      if (compartmentId === 'company' && error instanceof MotifFault && error.code === 'COMPANY_ACCESS_REVOKED') companyGate(subject);
+      throw error;
+    }
+  }
+  const phase3Subject = subject => {
+    if (typeof subject !== 'string' || !UUID.test(subject)) throw fault(400, 'INVALID_INPUT');
+    return subject.toLowerCase();
+  };
+  const PHASE3_LOCK_FLAGS = ['storage_frozen_under_14', 'access_quarantined'];
+  // 서버가 처음 꾸러미를 만들 때의 meta(주체 · 연령 · 톰스톤). 파기된 칸이면 파기 무덤 헤더 1줄부터 시작한다(설계서 2-2 purgeForWipe 모양)
+  function phase3FreshBundle(row, subject, memoryVersion) {
+    const safety = rowSafety(row);
+    const events = (row.wipeEpoch ?? 0) > 0 ? [{ id: `wipe-header-${row.wipeEpoch}`, ts: row.wipedAt || iso(), kind: 'wipe_header', subject_id: subject, compartment_id: row.compartmentId,
+      sensitivity_tag: null, memory_version: 0, wipe_epoch: row.wipeEpoch, purged: true, payload: { storage_frozen_under_14: Boolean(safety.storage_frozen_under_14) } }] : [];
+    return { meta: { subject_id: subject, ...(safety.age_status ? { age_status: safety.age_status } : {}), memory_version: memoryVersion, tombstones: [] }, events, packets: {} };
+  }
+  function phase3ValidEvent(ev) {
+    return isObject(ev) && typeof ev.id === 'string' && SAFE_ID.test(ev.id) && typeof ev.kind === 'string' && /^[a-z0-9_]{1,64}$/.test(ev.kind) && !isWipeKind(ev.kind)
+      && typeof ev.ts === 'string' && Number.isFinite(Date.parse(ev.ts)) && (ev.payload === null || isObject(ev.payload));
+  }
+  const phase3SensitiveRaw = ev => ev.sensitivity_tag === 'sensitive_raw' || HEALTH_SENSITIVE_RAW_RE.test(JSON.stringify(ev.payload ?? {}).normalize('NFKC'));
+  function phase3ReadState(subject, compartmentId) {
+    available();
+    const who = phase3Subject(subject);
+    compartmentOf(compartmentId);
+    phase3CompanyGate(who, compartmentId);
+    const row = tx(() => readRow(syncIdOf(who, compartmentId))) ?? emptyRow(compartmentId);
+    const bundle = row.status === 'active' && row.mode === 'server_encrypted' ? tierSafeBundle(decryptRow(row).bundle) : null;
+    return { row: envelope(row, { withBody: false }), bundle, e2eSealed: row.mode === 'client_sealed', safetyFlags: rowSafety(row), pendingWipe: isObject(row.pendingWipe) ? { ...row.pendingWipe } : null, serverTrialTier };
+  }
+  // 사건 덧붙이기 · 개별 삭제(전이 폐포 연쇄 물리 파기). 낙관적 동시성(expectedWipeEpoch · expectedMode)은 거래 안에서 검사한다(A5)
+  function phase3AppendEvents(subject, compartmentId, newEvents = [], { deleteEventIds = [], safetyFlagsPatch = null, expectedWipeEpoch = null, expectedMode = null } = {}) {
+    const who = phase3Subject(subject);
+    compartmentOf(compartmentId);
+    if (!Array.isArray(newEvents) || newEvents.length > 200 || newEvents.some(ev => !phase3ValidEvent(ev))) throw fault(400, 'INVALID_INPUT');
+    if (new Set(newEvents.map(ev => ev.id)).size !== newEvents.length) throw fault(400, 'INVALID_INPUT');
+    const removeIds = stringIds(deleteEventIds, L.idsMax);
+    if (safetyFlagsPatch !== null && !isObject(safetyFlagsPatch)) throw fault(400, 'INVALID_INPUT');
+    if (expectedWipeEpoch !== null && !isInt(expectedWipeEpoch)) throw fault(400, 'INVALID_INPUT');
+    if (expectedMode !== null && !['server_encrypted', 'client_sealed'].includes(expectedMode)) throw fault(400, 'INVALID_INPUT');
+    phase3CompanyGate(who, compartmentId);
+    const id = syncIdOf(who, compartmentId);
+    return phase3Tx(who, compartmentId, () => {
+      available();
+      phase3CompanyRecheck(who, compartmentId);
+      const at = iso();
+      const row = readRow(id) ?? emptyRow(compartmentId);
+      if ((expectedWipeEpoch !== null && (row.wipeEpoch ?? 0) !== expectedWipeEpoch) || (expectedMode !== null && (row.mode || 'server_encrypted') !== expectedMode)) {
+        throw phase3Fault(409, 'STATE_CHANGED_RETRY');
+      }
+      if (row.mode === 'client_sealed') throw phase3Fault(409, 'E2E_SEALED_LOCAL_ONLY');
+      // 유예 중에는 만 14세 확인 · 해제 말고는 어떤 영구 쓰기도 받지 않는다(GA2 · GA5)
+      if (isObject(row.pendingWipe) && (removeIds.length || newEvents.some(ev => !PHASE3_UNDER14_KINDS.has(ev.kind)))) throw phase3Fault(409, 'MOTIF_LOCKED');
+      if (serverTrialTier !== 'T2' && newEvents.some(phase3SensitiveRaw)) throw fault(400, 'SENSITIVE_RAW_BLOCKED_T1');
+      if (row.revision >= Number.MAX_SAFE_INTEGER) throw fault(503, 'TEMPORARY_UNAVAILABLE', { retryable: true });
+      const previous = row.status === 'active' ? decryptRow(row) : { bundle: null, clientCiphertext: null, quarantine: [] };
+      const memoryVersion = bundleMemoryVersion(row, previous.bundle) + 1;
+      let bundle = previous.bundle && row.status === 'active' ? previous.bundle : phase3FreshBundle(row, who, memoryVersion);
+      if (!Array.isArray(bundle.events)) bundle = { ...bundle, events: [] };
+      const existing = new Set(bundle.events.filter(isObject).map(ev => ev.id));
+      if (newEvents.some(ev => existing.has(ev.id))) throw fault(409, 'STATE_CHANGED_RETRY');
+      let removed = [];
+      if (removeIds.length) {
+        if (removeIds.some(eid => !existing.has(eid))) throw fault(404, 'EVENT_NOT_FOUND');
+        if (removeIds.some(eid => isWipeKind(bundle.events.find(ev => isObject(ev) && ev.id === eid)?.kind))) throw fault(400, 'INVALID_INPUT');
+        // GA4 · CA6: 원본 기억에서 파생된 촉매 사건(제안 · 수락 · 초안 · 수정 · 사용 · 넘기기) 전이 폐포까지 함께 물리 파기
+        removed = [...new Set([...removeIds, ...collectMotifCatalystCascadeIds(bundle.events, removeIds)])];
+        bundle = dropEvents(bundle, removed, memoryVersion);
+        const companyKeyId = compartmentId === 'personal' ? syncIdOf(who, 'company') : null;
+        if (companyKeyId) {
+          const base = readRow(companyKeyId) ?? emptyRow('company');
+          const next = applyDeletedSources(base, new Set([...(journal.deletedSources.get(companyKeyId) || []), ...removed]), at);
+          if (next !== base) store.put(SOLIO_MOTIF_KINDS.sync, companyKeyId, next);
+        }
+        journalLater({ v: 1, type: 'tombstone', keyId: id, compartmentId, wipeEpoch: row.wipeEpoch, eventIds: removed,
+          ...(companyKeyId ? { companyKeyId, sourceEventIds: removed } : {}), at });
+      } else {
+        const meta = isObject(bundle.meta) ? bundle.meta : {};
+        bundle = { ...bundle, meta: { ...meta, memory_version: memoryVersion }, packets: bumpPackets(bundle.packets ?? {}, memoryVersion) };
+      }
+      const stamped = newEvents.map(ev => ({ ...ev, compartment_id: compartmentId, wipe_epoch: row.wipeEpoch ?? 0, memory_version: memoryVersion }));
+      bundle = { ...bundle, events: [...bundle.events, ...stamped] };
+      if (bundle.events.length > L.maxEvents) throw fault(413, 'PAYLOAD_TOO_LARGE');
+      const prevSafety = mergeSafetyFlags(row.safetyFlags, previous.bundle?.meta);
+      const safety = safetyFlagsPatch ? mergeSafetyFlags(prevSafety, safetyFlagsPatch) : prevSafety;
+      if (Object.keys(safety).length) {
+        const meta = isObject(bundle.meta) ? bundle.meta : {};
+        bundle = { ...bundle, meta: { ...meta, ...safety } };
+      }
+      const next = {
+        ...row,
+        version: 1,
+        compartmentId,
+        revision: row.revision + 1,
+        status: 'active',
+        memoryVersion,
+        mode: 'server_encrypted',
+        updatedAt: at,
+        ...(Object.keys(safety).length ? { safetyFlags: safety } : {}),
+        ciphertext: store.encrypt({ bundle, clientCiphertext: null }),
+      };
+      store.put(SOLIO_MOTIF_KINDS.sync, id, next);
+      return { row: envelope(next, { withBody: false }), bundle: tierSafeBundle(bundle), removedEventIds: removed, appendedEventIds: stamped.map(ev => ev.id) };
+    });
+  }
+  // 유예 사건(wipe_requested · wipe_cancelled)을 서버 암호화 활성 칸 원장에 붙인다(봉인 칸 · 빈 칸은 행 평문 메타만)
+  function phase3PendingRow(row, pendingWipe, event, at) {
+    const base = { ...row };
+    if (pendingWipe) base.pendingWipe = pendingWipe; else delete base.pendingWipe;
+    if (row.status !== 'active' || row.mode !== 'server_encrypted') return base;
+    const previous = decryptRow(row);
+    if (!previous.bundle) return base;
+    const memoryVersion = bundleMemoryVersion(row, previous.bundle) + 1;
+    const meta = isObject(previous.bundle.meta) ? previous.bundle.meta : {};
+    const subjectId = typeof meta.subject_id === 'string' && meta.subject_id ? meta.subject_id : undefined;
+    const bundle = { ...previous.bundle, meta: { ...meta, memory_version: memoryVersion }, packets: bumpPackets(previous.bundle.packets ?? {}, memoryVersion),
+      events: [...(Array.isArray(previous.bundle.events) ? previous.bundle.events : []), { ...event, ...(subjectId ? { subject_id: subjectId } : {}), wipe_epoch: row.wipeEpoch ?? 0, memory_version: memoryVersion }] };
+    return { ...base, revision: row.revision + 1, memoryVersion, updatedAt: at, ciphertext: store.encrypt({ bundle, clientCiphertext: null }) };
+  }
+  function phase3WipeInput(subject, input, { needGrace = false } = {}) {
+    if (!isObject(input)) throw fault(400, 'INVALID_INPUT');
+    const who = phase3Subject(subject);
+    const compartmentId = compartmentOf(input.compartmentId);
+    if (typeof input.wipeId !== 'string' || !UUID.test(input.wipeId)) throw fault(400, 'INVALID_INPUT');
+    const cascadeCompany = input.cascadeCompany === undefined ? false : input.cascadeCompany;
+    if (typeof cascadeCompany !== 'boolean' || (cascadeCompany && compartmentId !== 'personal')) throw fault(400, 'INVALID_INPUT');
+    const graceMs = input.graceMs === undefined ? 30_000 : input.graceMs;
+    if (needGrace && (!Number.isSafeInteger(graceMs) || graceMs < 0 || graceMs > PHASE3_GRACE_MAX_MS)) throw fault(400, 'INVALID_INPUT');
+    return { who, compartmentId, wipeId: input.wipeId.toLowerCase(), cascadeCompany, graceMs };
+  }
+  const publicPending = pw => (isObject(pw) ? { wipeId: pw.wipeId, requestedAt: pw.requestedAt, graceUntil: pw.graceUntil, cascadeCompany: pw.cascadeCompany === true } : null);
+  // GA2 · CA3: 통째 삭제 1단계 — 30초 유예 기록(서버 암호화 · E2E 봉인 칸 모두). 유예 동안 모든 영구 쓰기가 막힌다
+  function phase3RequestWipe(subject, input) {
+    const { who, compartmentId, wipeId, cascadeCompany, graceMs } = phase3WipeInput(subject, input, { needGrace: true });
+    phase3CompanyGate(who, compartmentId);
+    const id = syncIdOf(who, compartmentId);
+    return phase3Tx(who, compartmentId, () => {
+      available();
+      phase3CompanyRecheck(who, compartmentId);
+      const at = iso();
+      const row = readRow(id) ?? emptyRow(compartmentId);
+      if (isObject(row.pendingWipe)) {
+        if (row.pendingWipe.wipeId === wipeId) return { row: envelope(row, { withBody: false }), pendingWipe: publicPending(row.pendingWipe), idempotent: true };
+        throw phase3Fault(409, 'WIPE_PENDING', { pendingWipe: publicPending(row.pendingWipe) });
+      }
+      const used = new Set([...(Array.isArray(row.usedWipeIds) ? row.usedWipeIds : []), ...(journal.usedWipeIds.get(id) || [])]);
+      if (row.lastWipeId) used.add(row.lastWipeId);
+      if (used.has(wipeId)) throw fault(409, 'WIPE_EPOCH_STALE');
+      const pendingWipe = { wipeId, requestedAt: at, graceUntil: new Date(now() + graceMs).toISOString(), cascadeCompany: Boolean(cascadeCompany) };
+      const next = phase3PendingRow(row, pendingWipe, { id: `p3-wipe-req-${wipeId}`, ts: at, kind: 'wipe_requested', compartment_id: compartmentId, sensitivity_tag: null,
+        payload: { finalize_at: pendingWipe.graceUntil, target_wipe_epoch: (row.wipeEpoch ?? 0) + 1, wipe_id: wipeId, source: 'phase3' } }, at);
+      store.put(SOLIO_MOTIF_KINDS.sync, id, next);
+      return { row: envelope(next, { withBody: false }), pendingWipe: publicPending(pendingWipe) };
+    });
+  }
+  function phase3CancelWipe(subject, input) {
+    const { who, compartmentId, wipeId } = phase3WipeInput(subject, input);
+    phase3CompanyGate(who, compartmentId);
+    const id = syncIdOf(who, compartmentId);
+    return phase3Tx(who, compartmentId, () => {
+      available();
+      phase3CompanyRecheck(who, compartmentId);
+      const at = iso();
+      const row = readRow(id) ?? emptyRow(compartmentId);
+      if (!isObject(row.pendingWipe) || row.pendingWipe.wipeId !== wipeId) throw phase3Fault(409, 'NO_PENDING_WIPE');
+      const next = phase3PendingRow(row, null, { id: `p3-wipe-cancel-${wipeId}`, ts: at, kind: 'wipe_cancelled', compartment_id: compartmentId, sensitivity_tag: null,
+        payload: { wipe_id: wipeId, source: 'phase3' } }, at);
+      store.put(SOLIO_MOTIF_KINDS.sync, id, next);
+      return { row: envelope(next, { withBody: false }), cancelled: true };
+    });
+  }
+  // GA2 · CA3: 통째 삭제 2단계 — 유예 만료와 같은 파기 ID를 확인한 뒤 기존 wipe()로 저널 · 증인 · 원격 열쇠 폐기 · 교육 메타 파기를 모두 한다
+  function phase3FinalizeWipe(subject, input) {
+    const { who, compartmentId, wipeId } = phase3WipeInput(subject, input);
+    phase3CompanyGate(who, compartmentId);
+    const id = syncIdOf(who, compartmentId);
+    return phase3Tx(who, compartmentId, () => {
+      available();
+      phase3CompanyRecheck(who, compartmentId);
+      const row = readRow(id) ?? emptyRow(compartmentId);
+      const pw = row.pendingWipe;
+      if (!isObject(pw) || pw.wipeId !== wipeId) throw phase3Fault(409, 'NO_PENDING_WIPE');
+      const graceUntil = Date.parse(pw.graceUntil);
+      const stamp = now();
+      if (!Number.isFinite(graceUntil)) throw phase3Fault(409, 'NO_PENDING_WIPE');
+      if (stamp < graceUntil) throw phase3Fault(409, 'WIPE_GRACE_ACTIVE', { remainingMs: graceUntil - stamp, pendingWipe: publicPending(pw) });
+      const result = wipe(who, { compartmentId, expectedRevision: row.revision, targetWipeEpoch: (row.wipeEpoch ?? 0) + 1, wipeId,
+        ...(compartmentId === 'personal' ? { cascadeCompanyFromPersonal: pw.cascadeCompany === true } : {}) });
+      return { row: result, finalized: true };
+    });
+  }
+  // 교육 그릇 메타(solioMotifPhase3Edu): store.encrypt 본문 + 평문 wipeEpoch. 칸 파기 에포크보다 옛 문서는 읽는 즉시 파기(백업 부활 0건)
+  function phase3ReadEduDoc(subject, compartmentId) {
+    available();
+    const who = phase3Subject(subject);
+    compartmentOf(compartmentId);
+    phase3CompanyGate(who, compartmentId);
+    return phase3Tx(who, compartmentId, () => {
+      phase3CompanyRecheck(who, compartmentId);
+      const row = readRow(syncIdOf(who, compartmentId)) ?? emptyRow(compartmentId);
+      const eduId = eduIdOf(who, compartmentId);
+      const doc = store.get(SOLIO_MOTIF_KINDS.phase3Edu, eduId);
+      if (!doc) return { profile: null, wipeEpoch: row.wipeEpoch ?? 0, updatedAt: null };
+      let body = null;
+      try { body = typeof doc.ciphertext === 'string' ? store.decrypt(doc.ciphertext) : null; } catch { body = null; }
+      if (!isObject(body) || !isInt(doc.wipeEpoch) || doc.wipeEpoch < (row.wipeEpoch ?? 0) || row.mode === 'client_sealed') {
+        store.remove(SOLIO_MOTIF_KINDS.phase3Edu, eduId);
+        return { profile: null, wipeEpoch: row.wipeEpoch ?? 0, updatedAt: null, purged: true };
+      }
+      return { profile: isObject(body.profile) ? body.profile : null, wipeEpoch: doc.wipeEpoch, updatedAt: typeof doc.updatedAt === 'string' ? doc.updatedAt : null };
+    });
+  }
+  function phase3WriteEduDoc(subject, compartmentId, profile, { expectedWipeEpoch = null } = {}) {
+    const who = phase3Subject(subject);
+    compartmentOf(compartmentId);
+    if (!isObject(profile)) throw fault(400, 'INVALID_INPUT');
+    const text = JSON.stringify(profile);
+    if (text.length > PHASE3_EDU_MAX_CHARS) throw fault(413, 'PAYLOAD_TOO_LARGE');
+    if (serverTrialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(text.normalize('NFKC'))) throw fault(400, 'SENSITIVE_RAW_BLOCKED_T1');
+    if (expectedWipeEpoch !== null && !isInt(expectedWipeEpoch)) throw fault(400, 'INVALID_INPUT');
+    phase3CompanyGate(who, compartmentId);
+    return phase3Tx(who, compartmentId, () => {
+      available();
+      phase3CompanyRecheck(who, compartmentId);
+      const row = readRow(syncIdOf(who, compartmentId)) ?? emptyRow(compartmentId);
+      if (expectedWipeEpoch !== null && (row.wipeEpoch ?? 0) !== expectedWipeEpoch) throw phase3Fault(409, 'STATE_CHANGED_RETRY');
+      if (row.mode === 'client_sealed') throw phase3Fault(409, 'E2E_SEALED_LOCAL_ONLY');
+      const safety = rowSafety(row);
+      if (isObject(row.pendingWipe) || PHASE3_LOCK_FLAGS.some(f => safety[f])) throw phase3Fault(409, 'MOTIF_LOCKED');
+      const at = iso();
+      const doc = { v: 1, wipeEpoch: row.wipeEpoch ?? 0, updatedAt: at, ciphertext: store.encrypt({ profile }) };
+      store.put(SOLIO_MOTIF_KINDS.phase3Edu, eduIdOf(who, compartmentId), doc);
+      return { profile, wipeEpoch: doc.wipeEpoch, updatedAt: at };
+    });
+  }
+  function phase3PurgeEduDoc(subject, compartmentId) {
+    const who = phase3Subject(subject);
+    compartmentOf(compartmentId);
+    return tx(() => { store.remove(SOLIO_MOTIF_KINDS.phase3Edu, eduIdOf(who, compartmentId)); return { purged: true }; });
+  }
+  const phase3Bridge = Object.freeze({
+    readState: phase3ReadState,
+    appendEvents: phase3AppendEvents,
+    requestWipe: phase3RequestWipe,
+    cancelWipe: phase3CancelWipe,
+    finalizeWipe: phase3FinalizeWipe,
+    readEduDoc: phase3ReadEduDoc,
+    writeEduDoc: phase3WriteEduDoc,
+    purgeEduDoc: phase3PurgeEduDoc,
+    assertCompanyAccess: subject => companyGate(phase3Subject(subject)),
+    available: () => available(),
+    serverTrialTier,
+  });
 
   // ── ④ POST /mcp-token ──
   const publicItem = item => ({ tokenId: item.tokenId, clientId: item.clientId, label: item.label, destinationKey: item.destinationKey, wipeEpoch: item.wipeEpoch, createdAt: item.createdAt, lastUsedAt: item.lastUsedAt ?? null });
@@ -3878,6 +4202,7 @@ export function createSolioMotifSync({
     }
   }
   handler.reapplyWipeJournal = reapplyWipeJournal;
+  handler.phase3Bridge = phase3Bridge;
   handler.serverTrialTier = serverTrialTier;
   handler.journalFile = journalFile;
   handler.journalWitnessFile = journalWitnessFile;

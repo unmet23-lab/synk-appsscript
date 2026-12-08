@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark light">
+<title>SYNK 모티프</title>
+<link rel="icon" href="/brand-logo.svg" type="image/svg+xml">
+<link rel="preload" href="/font.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/motif/style.css">
+<script type="module" src="/motif/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 바로 가기</a>
+
+<header class="top" id="top">
+  <div class="top-row">
+    <div class="brand">
+      <h1 class="brand-title">SYNK 모티프</h1>
+      <p class="brand-sub" id="brandSub">말 한마디로 시작하고 쓸수록 나에게 맞춰지는 AI 파트너</p>
+    </div>
+    <div class="top-tools" id="topTools">
+      <button type="button" class="pill-ghost" id="largeTextBtn" aria-pressed="false">큰 글씨</button>
+      <button type="button" class="pill-ghost" id="themeBtn">밝은 바탕</button>
+      <button type="button" class="pill-ghost" id="settingsBtn" aria-haspopup="dialog" aria-controls="drawer" hidden>맞춤 설정</button>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="모티프 그릇" hidden>
+    <button type="button" class="tab" role="tab" id="tab-voice" data-vessel="voice" aria-selected="true" aria-controls="panel-voice">일상과 업무</button>
+    <button type="button" class="tab" role="tab" id="tab-education" data-vessel="education" aria-selected="false" aria-controls="panel-education" tabindex="-1">한국어 학습</button>
+    <button type="button" class="tab" role="tab" id="tab-catalyst" data-vessel="catalyst" aria-selected="false" aria-controls="panel-catalyst" tabindex="-1">제안과 초안</button>
+  </nav>
+</header>
+
+<main id="main" class="main" tabindex="-1">
+  <section class="boot" id="boot" aria-live="polite">
+    <p class="boot-line">모티프를 불러오는 중입니다.</p>
+  </section>
+
+  <section class="login" id="login" hidden aria-labelledby="loginHeading">
+    <h2 class="login-heading" id="loginHeading">로그인하고 내 모티프를 이어 쓰세요</h2>
+    <p class="login-note" id="loginNote">휴대폰과 PC 어디서나 같은 기억과 말투로 바로 대화를 이어 갈 수 있습니다.</p>
+    <button type="button" class="cta" id="loginBtn">SYNK ID로 시작하기</button>
+  </section>
+
+  <div class="app" id="app" hidden>
+    <div class="notices" id="notices" aria-live="polite"></div>
+
+    <section class="panel" id="panel-voice" role="tabpanel" aria-labelledby="tab-voice">
+      <div class="stream" id="stream-voice" aria-live="polite" aria-label="대화"></div>
+    </section>
+
+    <section class="panel" id="panel-education" role="tabpanel" aria-labelledby="tab-education" hidden>
+      <div class="edu" id="edu"></div>
+      <div class="stream" id="stream-education" aria-live="polite" aria-label="학습 대화"></div>
+    </section>
+
+    <section class="panel" id="panel-catalyst" role="tabpanel" aria-labelledby="tab-catalyst" hidden>
+      <div class="catalyst" id="catalyst"></div>
+    </section>
+
+    <section class="dock" id="dock" aria-label="말하기와 입력">
+      <div class="categories" id="categories" hidden></div>
+      <div class="orb-wrap">
+        <button type="button" class="orb" id="orb" aria-pressed="false" aria-describedby="orbPrompt">
+          <span class="orb-core" aria-hidden="true"></span>
+          <span class="sr-only" id="orbName">말하기</span>
+        </button>
+        <p class="orb-prompt" id="orbPrompt">버튼을 누르고 편하게 말씀해 주세요</p>
+      </div>
+      <label class="switch" for="ephemeral">
+        <input type="checkbox" id="ephemeral" role="switch">
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        <span class="switch-label">이번만 대화 (기억에 남기지 않음)</span>
+      </label>
+      <form class="composer" id="composer" autocomplete="off">
+        <label class="sr-only" for="textInput">말로 하거나 여기에 편하게 적어 주세요</label>
+        <textarea id="textInput" rows="1" maxlength="2000" placeholder="말로 하거나 여기에 편하게 적어 주세요"></textarea>
+        <button type="submit" class="send" id="sendBtn">보내기</button>
+      </form>
+    </section>
+  </div>
+
+  <p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
+  <div class="drawer-head">
+    <h2 class="drawer-title" id="drawerTitle">맞춤 설정</h2>
+    <button type="button" class="pill-ghost" id="drawerClose">닫기</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+</body>
+</html>
