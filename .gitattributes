@@ -112,3 +112,5 @@ tools/자동화서버/** text eol=lf
 tools/colab/notebooks/*.ipynb text eol=lf
 # 워크스페이스 index.html은 CSS·스크립트 적재 순서 시험(ops-approvals.test.mjs)과 공개 바이트가 LF 기준이다(2026-12-07).
 docs/마케팅/온라인마케팅지도/engagement/company/public/index.html text eol=lf
+# SNS 고정 링크 허브(synk.im/go/) 생성 산출물은 --check와 공개 바이트가 LF 기준이다(2026-12-09).
+experiences/synk-go-hub/dist/** text eol=lf

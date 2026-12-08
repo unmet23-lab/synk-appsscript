@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-08",
+  "updatedAt": "2026-12-09",
   "registrationStatus": "계정_가입현황.md",
   "labInternationalSetup": "온라인마케팅지도/youtube-setup-20260920.json",
   "labInternationalSocialSetup": "온라인마케팅지도/intl-social/execution-20260920.json",
@@ -2016,7 +2016,9 @@
       "loginIdentityRef": "meta-main",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "profileAudit20261118": "11-19 02:47 소개를 새 방향 원고(builds-ig-bio)로 바꾸고 로그인하지 않은 공개 화면에서 네 줄 같음을 확인 — ego Profile 20 「IG yuhobuilds」(이 계정 전용) · docs/마케팅/프로필점검_20261118/README.md",
-      "egoProfile": "Profile 20"
+      "egoProfile": "Profile 20",
+      "recommendedBioLink": "https://synk.im/go/yuho/",
+      "bioLinkHubNote": "2026-12-09 synk.im/go/yuho/ 고정 링크 허브 라이브 공개 완료(synk-policy ba80f39). 휴대폰 인스타 앱에서 프로필 링크를 한 번만 이 주소로 바꾸면 이후 링크·콘텐츠 변경은 experiences/synk-go-hub/links.json으로 AI가 자동 갱신한다."
     },
     "yuhobuilds-tiktok": {
       "brand": "SHIFT",
@@ -2073,7 +2075,9 @@
       "loginIdentityRef": "meta-main",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "profileAudit20261118": "11-18 23:44 소개를 새 방향 원고(brief-ig-bio)로 바꾸고 로그인하지 않은 공개 화면에서 네 줄 같음을 확인 — ego Profile 19 「IG synkbrief」(이 계정 전용) · docs/마케팅/프로필점검_20261118/README.md",
-      "egoProfile": "Profile 19"
+      "egoProfile": "Profile 19",
+      "recommendedBioLink": "https://synk.im/go/brief/",
+      "bioLinkHubNote": "2026-12-09 synk.im/go/brief/ 고정 링크 허브 라이브 공개 완료(synk-policy ba80f39). 휴대폰 인스타 앱에서 프로필 링크를 한 번만 이 주소로 바꾸면 매주 주간 AI 레이더 최신호 등 링크 변경은 experiences/synk-go-hub/links.json으로 AI가 자동 갱신한다."
     },
     "synkbrief-tiktok": {
       "brand": "SHIFT",
@@ -2772,7 +2776,9 @@
       "loginIdentityRef": "meta-main",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "profileAudit20261118": "11-19 02:47 소개 셋째 줄 띄어쓰기(「AI 광고 영상」)를 고치고 로그인하지 않은 공개 화면에서 같음을 확인 — ego Profile 21 「IG synkpulse」(이 계정 전용)",
-      "egoProfile": "Profile 21"
+      "egoProfile": "Profile 21",
+      "recommendedBioLink": "https://synk.im/go/pulse/",
+      "bioLinkHubNote": "2026-12-09 synk.im/go/pulse/ 고정 링크 허브 라이브 공개 완료(synk-policy ba80f39). 휴대폰 인스타 앱에서 프로필 링크를 한 번만 이 주소로 바꾸면 캐스팅북·신규 티저·문의 링크 변경은 experiences/synk-go-hub/links.json으로 AI가 자동 갱신한다."
     },
     "pulse-facebook": {
       "brand": "PULSE",
