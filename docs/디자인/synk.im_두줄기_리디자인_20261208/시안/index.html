@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>synk.im 두 줄기 시안</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="base.css">
+<style>
+/* 시안을 고르는 보기 화면. 유호님만 보는 자리라 공개 문구가 아니다. */
+html,body{height:100%}
+body{display:flex;flex-direction:column;background:#f2f2f2;font-family:var(--kr);color:#0a0a0a;overflow:hidden}
+.bar{flex:none;display:flex;align-items:center;gap:18px;padding:10px 16px;background:#fff;border-bottom:1px solid #e6e6e6}
+.bar h1{font-size:15px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+.seg{display:flex;gap:2px;padding:3px;border-radius:999px;background:#ececec}
+.seg button{border:0;background:none;font:inherit;font-size:14px;font-weight:600;letter-spacing:-.01em;padding:7px 14px;border-radius:999px;cursor:pointer;color:#444;white-space:nowrap}
+.seg button[aria-pressed="true"]{background:#0a0a0a;color:#fff}
+.bar .sp{flex:1}
+.bar a{font-size:13px;font-weight:600;color:#444;white-space:nowrap}
+.work{flex:1;min-height:0;display:flex}
+.view{flex:1;min-width:0;display:flex;justify-content:center;align-items:stretch;padding:0}
+.view iframe{border:0;background:#fff;width:100%;height:100%}
+.view.m{padding:14px 0;overflow:auto}
+.view.m iframe{width:390px;height:844px;flex:none;border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.14)}
+.side{flex:none;width:430px;overflow:auto;background:#fff;border-left:1px solid #e6e6e6;padding:22px 22px 40px}
+.side[hidden]{display:none}
+.side h2{font-size:20px;font-weight:800;letter-spacing:-.03em;line-height:1.3}
+.side .kick{display:block;font-size:13px;font-weight:700;color:#666;margin-bottom:6px;letter-spacing:-.01em}
+.side .here{margin:0 0 18px;padding:14px 16px;border-radius:10px;background:#f4f4f4;font-size:14px;line-height:1.6;letter-spacing:-.01em}
+.side .here b{display:block;font-size:13px;color:#666;margin-bottom:4px}
+.side .proof{margin-top:8px;font-size:14px;font-weight:600;line-height:1.55;letter-spacing:-.01em}
+.side .site{display:inline-block;margin-top:6px;font-size:13px;font-weight:600;color:#555}
+.side h3{margin:22px 0 8px;font-size:13px;font-weight:700;color:#666;letter-spacing:-.01em}
+.side ul{list-style:none}
+.side li{font-size:14px;line-height:1.55;letter-spacing:-.01em;padding:7px 0;border-top:1px solid #ececec}
+.side figure{margin:10px 0 0}
+.side figure img{width:100%;border-radius:6px;background:#eee}
+.side figcaption{font-size:12px;font-weight:600;color:#666;margin-top:5px}
+@media (max-width:900px){
+  body{overflow:auto;height:auto}
+  .bar{flex-wrap:wrap;gap:10px}
+  .bar h1{width:100%}
+  .work{flex-direction:column}
+  .view{height:88vh}
+  .side{width:auto;border-left:0;border-top:1px solid #e6e6e6}
+  #size{display:none}
+}
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>synk.im 두 줄기 시안</h1>
+  <div class="seg" id="mode" role="group" aria-label="보기 방식">
+    <button data-m="site" aria-pressed="true">세 쪽 이어 보기</button>
+    <button data-m="first" aria-pressed="false">첫 시안 네 판</button>
+  </div>
+  <div class="seg" id="pick" role="group" aria-label="쪽 고르기"></div>
+  <div class="seg" id="size" role="group" aria-label="화면 폭">
+    <button data-s="pc" aria-pressed="true">PC</button>
+    <button data-s="m" aria-pressed="false">휴대폰</button>
+  </div>
+  <span class="sp"></span>
+  <div class="seg" role="group" aria-label="참고 보기"><button id="refBtn" aria-pressed="true">참고와 나란히</button></div>
+  <a id="solo" href="site/index.html" target="_blank" rel="noopener">이 쪽만 새 창으로 →</a>
+</div>
+<div class="work">
+  <div class="view" id="view"><iframe id="frame" src="site/index.html" title="시안"></iframe></div>
+  <aside class="side" id="side"></aside>
+</div>
+
+<script>
+(() => {
+  const D = {
+    a: {
+      name: 'Wolverine Worldwide', url: 'wolverineworldwide.com',
+      proof: 'Awwwards 오늘의 사이트(2026-06-24), 심사 평점 7.45. 만든 곳은 Locomotive.',
+      why: '여러 브랜드를 거느린 회사가 첫 화면을 장면 하나와 문장 하나로 엽니다. 엔터테인먼트와 SHIFT를 함께 둔 우리와 처지가 가장 닮았습니다.',
+      take: ['화면 가장자리에 좁은 여백을 두고 둥근 모서리로 덮는 전면 장면', '왼쪽 아래에 놓인 아주 큰 문장 하나', '오른쪽 아래의 작은 「다음 장면」 카드', '그 아래 흰 바탕의 받침 문장과 나란한 두 문'],
+      skip: ['전면 영상(지금은 사진 네 장이 천천히 바뀝니다. 영상은 확정 뒤에 넣습니다)', '스크롤에 맞춰 크게 움직이는 전환'],
+      shots: [['wolverine-0.jpg', '첫 화면'], ['wolverine-1.jpg', '받침 문장'], ['wolverine-2.jpg', '브랜드로 가는 문']],
+    },
+    b: {
+      name: 'Lando Norris', url: 'landonorris.com',
+      proof: 'Awwwards 올해의 사이트 2025(심사 43표), 이용자 선택상(596표), 오늘의 사이트 평점 8.18.',
+      why: '선언문 안의 두 낱말이 그대로 좌우 두 문이 됩니다. 「재미」와 「쓸모」, 엔터테인먼트와 SHIFT처럼 둘로 나뉘는 이야기에 꼭 맞는 짜임입니다. 다만 회사가 아니라 선수 개인의 사이트라 짜임만 가져왔습니다.',
+      take: ['화면을 가득 채운 선언문, 가는 글씨 속에 굵은 두 낱말', '선언문 아래에 SYNK가 실제로 만든 장면 다섯(본보기의 첫 화면이 얼굴과 헬멧 그림이라, 글만 두지 않았습니다)', '가운데에 두 이름을 맞대고 좌우 끝에 그림을 둔 두 문', '한쪽에 올리면 반대쪽이 물러나는 반응'],
+      skip: ['3D 헬멧과 가로로 흐르는 큰 움직임(멀미가 날 수 있어 뺐습니다)', '형광 연두 바탕'],
+      shots: [['lando-norris-0.jpg', '첫 화면'], ['lando-norris-2.jpg', '선언문'], ['lando-norris-x7.jpg', '좌우 두 문']],
+    },
+    c: {
+      name: 'Floema', url: 'floema.com',
+      proof: 'Awwwards 이달의 사이트(2026-05), 오늘의 사이트(2026-05-13) 평점 7.65.',
+      why: '네 판 가운데 가장 조용합니다. 첫 화면에 문장 하나만 두고, 아래로 내리면 사업이 한 화면에 하나씩 똑같은 자리와 틀로 나옵니다. 같은 틀이 줄기 쪽에서 부서 다섯, 제품 셋으로 그대로 이어집니다.',
+      take: ['흰 첫 화면에 크지 않은 문장 하나와 받침 한 줄(아래 장면이 살짝 보이게 높이를 줄였습니다)', '알약으로 묶은 메뉴', '한 화면에 하나씩, 번호와 이름표와 문장과 단추가 늘 같은 자리', '오른쪽 아래의 작은 목록 카드'],
+      skip: ['스크롤을 붙잡아 화면을 통째로 넘기는 전환', '본문이 영어 세리프인 점(우리는 SUIT로 통일)'],
+      shots: [['floema-0.jpg', '첫 화면'], ['floema-1.jpg', '한 화면에 하나'], ['floema-3.jpg', '같은 자리 같은 틀']],
+    },
+    d: {
+      name: 'Dulcedo', url: 'dulcedo.com',
+      proof: 'Awwwards 오늘의 사이트(2026-02-24), 심사 평점 7.39. 만든 곳은 Locomotive.',
+      why: '모델과 인플루언서를 맡는 매니지먼트 회사로, 부문 다섯을 화면 폭 큰 글 줄로 세웁니다. 엔터테인먼트 회사의 결에 가장 가깝고, 줄기 쪽에서 부서 다섯을 그대로 다섯 줄로 세울 수 있습니다.',
+      take: ['검정 바탕 가운데의 작은 사진과 아래 큰 문장', '큰 글 줄마다 한 줄 설명과 화살표(누르는 자리임을 알리려고 더했습니다)', '사업 이름이 화면 폭을 채우는 큰 글 줄', '올린 줄만 검정 띠가 되고 사진과 목록이 나타나는 반응'],
+      skip: ['마우스를 따라다니는 사진', '줄이 여러 개라 생기는 긴 목록(홈은 두 줄뿐입니다)'],
+      shots: [['dulcedo-0.jpg', '첫 화면'], ['dulcedo-1.jpg', '부문 큰 글 줄'], ['dulcedo-2.jpg', '올렸을 때']],
+    },
+  };
+  const P = {
+    home: { file: 'site/index.html', label: '홈', shell: 'b', here: '홈은 시안 나의 틀입니다. 첫 화면은 회사가 무엇을 하는지 한 문장과 실제로 만든 장면 다섯, 아래는 엔터테인먼트와 SHIFT로 가는 두 문입니다. 문을 누르면 이 창 안에서 그 줄기 쪽으로 넘어갑니다.' },
+    ent: { file: 'site/ent.html', label: '엔터테인먼트', shell: 'd', here: '엔터테인먼트 쪽은 시안 라의 틀입니다. 검정 첫 화면 가운데 액자에 아이돌, 몽글, 숏폼, 실사 체험이 차례로 지나가고, 아래로 다섯 부서가 화면 폭 큰 글 줄로 섭니다. 줄에 올리면 그 부서의 실제 작업이 나타납니다.' },
+    shift: { file: 'site/shift.html', label: 'SHIFT', shell: 'c', here: 'SHIFT 쪽은 시안 다의 틀입니다. 첫 화면은 문장 하나, 아래로 솔리오, 숏폼 자동 제작, 모티프가 한 화면에 하나씩 같은 자리에 나옵니다. 오른쪽 위는 각 제품의 실제 화면입니다.' },
+  };
+  const FIRST = { a: '가 장면이 먼저', b: '나 선언문', c: '다 문장 하나', d: '라 큰 글 줄' };
+  const $ = (s) => document.querySelector(s);
+  const frame = $('#frame'), side = $('#side'), view = $('#view'), solo = $('#solo'), pick = $('#pick');
+  const h = location.hash.slice(1);
+  let mode = /^[abcd]$/.test(h) ? 'first' : 'site';
+  let v = mode === 'first' ? h : ((h.match(/^site\/(home|ent|shift)$/) || [])[1] || 'home');
+  const li = (arr) => arr.map((t) => `<li>${t}</li>`).join('');
+  const fileOf = () => (mode === 'site' ? P[v].file : v + '.html');
+  const drawPick = () => {
+    const items = mode === 'site' ? Object.entries(P).map(([k, p]) => [k, p.label]) : Object.entries(FIRST);
+    pick.innerHTML = items.map(([k, t]) => `<button data-v="${k}" aria-pressed="${k === v}">${t}</button>`).join('');
+    document.querySelectorAll('#mode button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.m === mode));
+  };
+  const drawSide = () => {
+    const shell = mode === 'site' ? P[v].shell : v;
+    const d = D[shell];
+    const here = mode === 'site' ? `<p class="here"><b>이 쪽</b>${P[v].here}</p>` : '';
+    side.innerHTML = `${here}<span class="kick">${mode === 'site' ? '틀을 가져온 사례' : '본보기 사례'}</span><h2>${d.name}</h2><span class="site">${d.url}</span><p class="proof">${d.proof}</p>
+      <h3>왜 이 사례인가</h3><p class="proof" style="font-weight:500">${d.why}</p>
+      <h3>가져온 것</h3><ul>${li(d.take)}</ul>
+      <h3>가져오지 않은 것</h3><ul>${li(d.skip)}</ul>
+      <h3>참고 사이트 화면</h3>${d.shots.map(([f, c]) => `<figure><img src="ref/${f}" alt="${d.name} ${c}" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>${c}</figcaption></figure>`).join('')}`;
+    side.scrollTop = 0;
+  };
+  const draw = (load = true) => {
+    drawPick(); drawSide();
+    const f = fileOf();
+    if (load && !frame.src.split('#')[0].endsWith(f)) frame.src = f;
+    solo.href = f;
+    history.replaceState(null, '', '#' + (mode === 'site' ? 'site/' + v : v));
+  };
+  // 창 안에서 문을 눌러 쪽을 옮기면 위 단추와 오른쪽 설명도 따라간다
+  frame.addEventListener('load', () => {
+    let path = '';
+    try { path = frame.contentWindow.location.pathname; } catch (e) { return; }
+    const hit = Object.entries(P).find(([, p]) => path.endsWith(p.file));
+    if (hit && (mode !== 'site' || v !== hit[0])) { mode = 'site'; v = hit[0]; draw(false); }
+  });
+  $('#mode').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return;
+    mode = b.dataset.m; v = mode === 'site' ? 'home' : 'b'; draw();
+  });
+  pick.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { v = b.dataset.v; draw(); } });
+  $('#size').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#size button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    view.classList.toggle('m', b.dataset.s === 'm');
+  });
+  $('#refBtn').addEventListener('click', (e) => { const on = side.hidden; side.hidden = !on; e.currentTarget.setAttribute('aria-pressed', on); });
+  draw();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>시안 다 · 한 문장과 한 화면에 하나씩</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* 다: Floema(Awwwards 이달의 사이트 2026-05)의 짜임 — 첫 화면은 문장 하나, 아래로 한 화면에 사업 하나씩 같은 자리 같은 틀 */
+.one{position:relative;height:80vh;min-height:520px;display:grid;place-items:center;padding:0 32px;text-align:center;background:#fff}
+.one .top nav{gap:0;background:#f1f1f1;border-radius:999px;padding:5px}
+.one .top nav a{padding:8px 16px;border-radius:999px;font-size:14px}
+.one .top nav a:hover{opacity:1;background:#fff}
+.one .top nav .lang{margin-left:6px;padding:0 12px 0 8px;gap:12px}
+.one .top nav .lang a{padding:0}
+.one .top nav .lang a:hover{background:none;opacity:.6}
+.one h1{font-family:var(--kr);font-weight:500;font-size:clamp(30px,4.2vw,62px);letter-spacing:-.04em;line-height:1.2}
+.one .lead{font-family:var(--kr);font-size:19px;font-weight:500;line-height:1.6;letter-spacing:-.02em;margin:20px auto 0;max-width:27em}
+.one .hint{position:absolute;left:48px;bottom:36px;font-family:var(--kr);font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+.one .hint i{font-style:normal;display:inline-block;animation:nudge 2.4s var(--ease) infinite}
+@keyframes nudge{0%,60%,100%{transform:none}30%{transform:translateY(5px)}}
+
+.stage{position:relative;height:100vh;min-height:560px;overflow:hidden;color:#fff;display:block}
+.stage>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.stage .veil{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 30%,rgba(0,0,0,.34) 52%,rgba(0,0,0,.6) 100%)}
+.slot{position:absolute;left:0;right:0;top:50%;display:grid;grid-template-columns:23vw minmax(0,34em) 1fr;align-items:start;padding:0 48px 0 48px}
+.slot .no{font-family:var(--mix);font-size:15px;font-weight:600;letter-spacing:.02em;padding-top:8px;display:flex;flex-direction:column;gap:10px}
+.slot .no small{font-family:var(--kr);font-size:13px;font-weight:500;opacity:.8;letter-spacing:-.01em}
+.tag{display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 10px;border-radius:999px;font-family:var(--mix);font-size:14px;font-weight:700;letter-spacing:-.01em}
+.tag::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.ent .tag{background:#f96859;color:#fff}
+.shift .tag{background:#0a0a0a;color:var(--solio)}
+.slot h2{font-family:var(--kr);font-weight:500;font-size:clamp(24px,2.5vw,36px);line-height:1.28;letter-spacing:-.035em;margin:18px 0 26px}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:11px 18px 11px 14px;border-radius:999px;background:#fff;color:#0a0a0a;font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em}
+.btn i{font-style:normal;transition:transform .3s var(--ease)}
+.stage:hover .btn i{transform:translateX(5px)}
+.list{position:absolute;right:48px;bottom:40px;width:300px;background:#fff;color:#0a0a0a;border-radius:10px;padding:16px 18px 6px}
+.list small{display:block;font-family:var(--kr);font-size:13px;font-weight:600;color:#666;margin-bottom:8px}
+.list ul{list-style:none}
+.list li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em}
+.list li span{font-weight:500;color:#555;text-align:right}
+
+.stage.shift{background:var(--solio);color:#0a0a0a}
+.stage.shift .win{position:absolute;right:48px;top:21%;width:44vw;aspect-ratio:1200/750;border-radius:10px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.28)}
+.stage.shift .win img{display:block;width:100%;height:100%;object-fit:cover}
+.wcap{position:absolute;right:48px;width:44vw;top:calc(21% + 44vw*.625 + 12px);font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em}
+.credit{position:absolute;left:48px;bottom:40px;font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em;opacity:.9}
+.stage.ent>img{object-position:0% 30%}
+.stage.shift .veil{display:none}
+.stage.shift .btn{background:#0a0a0a;color:#fff}
+.stage.shift .no small{opacity:.9}
+
+@media (max-width:860px){
+  .one{height:84svh}
+  .one .lead{font-size:16px}
+  .credit{display:none}
+  .one .top nav{background:none;padding:0;gap:14px}
+  .one .top nav a{padding:0}
+  .one h1{font-size:8.6vw}
+  .one .hint{left:20px;bottom:24px}
+  .stage{height:auto;min-height:100svh;display:flex;flex-direction:column;justify-content:flex-end}
+  .slot{position:relative;top:auto;display:block;padding:0 20px;margin-top:46svh}
+  .slot .no{flex-direction:row;gap:12px;align-items:baseline;margin-bottom:14px}
+  .list{position:relative;right:auto;bottom:auto;width:auto;margin:28px 20px 24px}
+  .stage.shift{justify-content:flex-start}
+  .stage.shift .win{position:relative;right:auto;top:auto;width:auto;margin:72px 20px 0}
+  .stage.shift .slot{margin-top:36px}
+  .wcap{position:relative;right:auto;top:auto;width:auto;order:1;margin:10px 20px 0}
+  .stage.shift .slot{order:2}.stage.shift .list{order:3}
+  .stage.ent>img{object-position:44% 0;inset:0 0 auto 0;height:62svh}
+  .stage.ent{background:#0b0d12}
+  .stage.ent .veil{inset:0 0 auto 0;height:62svh;background:linear-gradient(180deg,rgba(11,13,18,0) 55%,#0b0d12 100%)}
+}
+</style>
+</head>
+<body>
+<section class="one" aria-label="SYNK">
+  <header class="top">
+    <a class="logo" href="#" aria-label="synk 홈">synk</a>
+    <nav><a href="#ent">엔터테인먼트</a><a href="#shift">SHIFT</a><a href="#">회사</a><span class="lang"><b>한글</b><a href="#">ENG</a><a href="#">MN</a></span></nav>
+  </header>
+  <div><h1>재미와 쓸모가 꼭 맞물리는 곳</h1><p class="lead">이야기와 배움, 한국 정착과 AI 업무 도구를 가장 쉽고 흥미롭게 풀어냅니다.</p></div>
+  <a class="hint" href="#ent">즐겁고 쓸모 있는 두 길 <i aria-hidden="true">↓</i></a>
+</section>
+
+<a class="stage ent" id="ent" href="#">
+  <img src="img/ent-noctin.webp" alt="밤 건물 앞에 선 버추얼 아이돌 네 사람">
+  <div class="veil"></div>
+  <div class="slot">
+    <div class="no">01<small>/ 02</small></div>
+    <div>
+      <span class="tag">SYNK 엔터테인먼트</span>
+      <h2>보는 재미에<br>배움과 생활의 쓸모를 더합니다</h2>
+      <span class="btn">엔터테인먼트 보기 <i aria-hidden="true">→</i></span>
+    </div>
+  </div>
+  <span class="credit">버추얼 아이돌 녹틴</span>
+  <div class="list">
+    <small>엔터테인먼트가 하는 일</small>
+    <ul>
+      <li>아티스트<span>캐릭터와 버추얼 아이돌</span></li>
+      <li>콘텐츠<span>숏폼과 웹드라마</span></li>
+      <li>아카데미<span>한국어와 AI 교육</span></li>
+      <li>라이프<span>한국 유학과 취업, 정착</span></li>
+      <li>마케팅<span>광고 제작</span></li>
+    </ul>
+  </div>
+</a>
+
+<a class="stage shift" id="shift" href="#">
+  <span class="wcap">솔리오 앱 화면. AI 심사위원 셋이 발표 연습을 듣고 점수를 매깁니다.</span>
+  <span class="win"><img src="img/shift-office.webp" alt="솔리오 앱 화면. 심사위원 역할의 AI 셋이 발표를 읽고 있는 사무실"></span>
+  <div class="slot">
+    <div class="no">02<small>/ 02</small></div>
+    <div>
+      <span class="tag">SYNK SHIFT</span>
+      <h2>큰 틀만 정하면<br>신나게 돌아가는 AI 도구</h2>
+      <span class="btn">SHIFT 보기 <i aria-hidden="true">→</i></span>
+    </div>
+  </div>
+  <div class="list">
+    <small>SHIFT가 만드는 것</small>
+    <ul>
+      <li>솔리오<span>1인 사장님 AI 사무실</span></li>
+      <li>숏폼 자동 제작<span>바로 올릴 영상까지</span></li>
+      <li>모티프<span>나를 기억하는 AI</span></li>
+    </ul>
+  </div>
+</a>
+
+<footer class="foot">
+  <div class="ask"><strong>무엇이든 물어보세요 › <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="#">새 소식</a><a href="#">내 홈</a></div></div>
+  <div class="small"><a href="#">회사</a><a href="#">개인정보처리방침</a><a href="#">이용약관</a><a href="#">데이터 삭제</a><a href="#">사업자 정보</a><span>© 2026 SYNK</span></div>
+  <div class="word" aria-hidden="true">synk</div>
+</footer>
+</body>
+</html>
