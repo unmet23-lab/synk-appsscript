@@ -277,8 +277,8 @@ const fonts = fontCss(브랜드폰트.면(), (file, mime) => uri(fontFile(file),
 const homeFonts = fontCss("@font-face{font-family:'SUIT Variable';font-weight:100 900;font-display:swap;src:url(assets/fonts/SUIT-Variable.woff2) format('woff2');}",
   (file) => `assets/fonts/${file}`);
 
-const pulse = path.join(root, 'docs/마케팅/클라이언트_발주서_20260930/assets');
-const faviconFile = path.join(root, 'docs/마케팅/맞춤도구/assets/favicon-32.png'), logoFile = path.join(pulse, 'brand-pulse.webp');
+// 2026-12-09 확정 통합 브랜드 로고 정본(블레이드 패싯 심볼 + 퓨어 컷 워드마크)
+const faviconFile = path.join(root, 'docs/디자인/브랜드로고_정본_20261209/png/favicon-32.png'), logoFile = path.join(pulseAssets, 'brand-pulse.webp');
 const rep = {
   FAVICON: uri(faviconFile, 'image/png'),
   LOGO: uri(logoFile, 'image/webp'),
