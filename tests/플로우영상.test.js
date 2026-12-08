@@ -86,14 +86,14 @@ test('key는 제 글에 한 번만, 다른 칸 글에는 없어야 하고, 몽�
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
-test('영상 공통 글은 표정을 막지 않고, 「NO mouth … ever」가 든 글은 멈추지 않고 알린다(11-25 유호님)', () => {
+test('영상 공통 글은 12-09 몽글 입 없음 정본으로 알림이 없고, 옛 입 허용 글이 들면 멈추지 않고 알린다', () => {
   const { base, 편폴더 } = 편({ S1: 칸() }, 글());
-  const 옛 = 편({ S1: 칸() }, { 공통: 'Mongle has NO mouth, NO arms, NO legs, NO hands and NO neck, ever.', 클립: 글().클립 });
+  const 옛 = 편({ S1: 칸() }, { 공통: 'MONGLE has no nose and no mouth at rest; a small simple felt mouth may open when feeling changes.', 클립: 글().클립 });
   try {
     assert.deepEqual(점검(편폴더).알림, []);
     const r = 점검(옛.편폴더);
     assert.deepEqual(r.문제, []);
-    assert.match(r.알림.join('\n'), /S1: 「NO mouth … ever」가 표정을 막는다/);
+    assert.match(r.알림.join('\n'), /S1: 옛 입 허용 글/);
   } finally { fs.rmSync(base, { recursive: true, force: true }); fs.rmSync(옛.base, { recursive: true, force: true }); }
 });
 

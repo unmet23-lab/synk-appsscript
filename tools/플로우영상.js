@@ -131,9 +131,9 @@ function 점검(편) {
     else {
       if (!p.key || 글[id].split(p.key).length - 1 !== 1) 문제.push(`${id}: key가 이 칸 글에 한 번이 아님`);
       for (const [oid, t] of Object.entries(글)) if (oid !== id && p.key && t.includes(p.key)) 문제.push(`${id}: key가 ${oid} 글에도 있음`);
-      // 기본 상태의 몽글은 코와 입이 없고, 감정이 바뀌면 입까지 바뀌어도 된다(11-25 유호님 — 제작 절차 「몽글 표정」). LAB 편과 몽글이 나오는 샷만
+      // 몽글은 감정이 바뀌어도 코와 입을 그리지 않는다(12-09 유호님 정본화 4d6b5e956f — 눈 · 볼 · 땀 · 눈물로 표정). LAB 편과 몽글이 나오는 샷만
       if ((LAB편(편) || /MONGLE/i.test(글[id])) && !/no mouth/i.test(글[id])) 문제.push(`${id}: 지시문에 몽글의 기본 얼굴(코 · 입 없음) 글이 없음(제작 절차 「편 전체를 영상으로」의 영상 공통 글을 쓴다)`);
-      if (/no mouth[^.]{0,80}\bever\b/i.test(글[id])) 알림.push(`${id}: 「NO mouth … ever」가 표정을 막는다 — 영상 공통 글로 바꾼다(제작 절차 「몽글 표정」)`);
+      if ((LAB편(편) || /MONGLE/i.test(글[id])) && /felt mouth\b|\bmouth may open\b/i.test(글[id])) 알림.push(`${id}: 옛 입 허용 글(「felt mouth」)이 들어 있음 — 12-09 영상 공통 글(코 · 입 없음)로 바꾼다`);
     }
   }
   if (합 > 예산) 문제.push(`계획 합 ${합}이 편 예산 ${예산}을 넘음`);
