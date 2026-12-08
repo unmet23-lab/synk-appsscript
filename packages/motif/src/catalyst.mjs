@@ -392,13 +392,29 @@ export function extractForbiddenKeywords(state) {
       if (leaf) raws.push(leaf);
     }
   }
+  const isHangul = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3; };
+  const hasBatchim = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3 && ((cp - 0xAC00) % 28) !== 0; };
   const keywords = new Set();
   const singleKeywords = new Set();
   for (const raw of raws) {
     for (const tok of String(raw).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
       if (!tok || FORBID_STOPWORDS.has(tok)) continue;
-      const stem = tok.replace(PARTICLE_TAIL_RE, '');
-      const word = [...stem].length >= 1 && !FORBID_STOPWORDS.has(stem) ? stem : tok;
+      const chars = [...tok];
+      let word = tok;
+      if (chars.length === 2) {
+        // CB1: 2글자 명사('사랑', '휴가', '평가', '진로', '아이', '회의')의 끝 글자를 조사로 오잘라 1글자 금지어로 망가뜨리지 않도록 받침 호응이 맞는 은/을/는/를만 뗀다
+        const prev = chars[0];
+        const last = chars[1];
+        if (isHangul(prev)) {
+          const b = hasBatchim(prev);
+          if (((b && (last === '은' || last === '을')) || (!b && (last === '는' || last === '를'))) && !FORBID_STOPWORDS.has(prev)) {
+            word = prev;
+          }
+        }
+      } else if (chars.length >= 3) {
+        const stem = tok.replace(PARTICLE_TAIL_RE, '');
+        if ([...stem].length >= 1 && !FORBID_STOPWORDS.has(stem)) word = stem;
+      }
       if (FORBID_STOPWORDS.has(word)) continue;
       if ([...word].length >= 2) keywords.add(word);
       else if ([...word].length === 1 && /\p{L}/u.test(word)) singleKeywords.add(word);
@@ -425,10 +441,10 @@ const hitsForbidden = (text, forbid) => {
   const norm = String(text ?? '').normalize('NFKC').toLowerCase();
   if (!norm) return false;
   if (forbid.keywords.some(k => norm.includes(k))) return true;
-  // GB3 · CB2 · GD10 · GE7: 한 글자 금지 주제('돈', '술', '살', '빚')는 앞 경계 + 한국어 조사 호응으로 매칭해 '돈으로/돈은/돈에는'은 잡고 '돈가스/예술'은 오탐하지 않는다
+  // GB3 · CB2 · GD10 · GE7 · GB8: 한 글자 금지 주제('돈', '술', '살', '빚')는 앞/뒤 기호(·/대괄호/슬래시/콜론 포함) + 한국어 조사 호응으로 매칭해 '술·안주'/'[술]'/'돈으로'는 잡고 '돈가스/예술'은 오탐하지 않는다
   if (Array.isArray(forbid.single_keywords) && forbid.single_keywords.some(ch => {
     const escaped = ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`(?:^|[\\s,.!?("'])${escaped}${SINGLE_CHAR_PARTICLE_TAIL}(?=$|[\\s,.!?)"'])`, 'iu').test(norm);
+    return new RegExp(`(?:^|[\\s,.!?("'·•\\[<「『/:-])${escaped}${SINGLE_CHAR_PARTICLE_TAIL}(?=$|[\\s,.!?)"'·•\\]>」』/:-])`, 'iu').test(norm);
   })) return true;
   return forbid.raw_lines.some(r => r.length >= 2 && norm.includes(r.toLowerCase()));
 };
@@ -626,8 +642,8 @@ const RULE_MATCHERS = Object.freeze({
   ],
 });
 
-// GB16 · GB4: 부정 구절('결론을 먼저 쓰지 말고', '단정하지 말고', '짧게 답하지 마세요')을 걷어낸 뒤 긍정 선호를 판별한다
-const NEGATED_PREF_CLAUSE_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|목록|번호|표로|단정|확실히|분명하게|딱\s*잘라|빠르게|신속하게|신중하게|부드럽게)[^,.!?]{0,16}?(?:(?:하지|쓰지|말하지|답하지|정리하지|설명하지)\s*(?:말고|마세요|마라|마요|마|않게)|말고|말아|아니라)/gu;
+// GB16 · GB4 · B9: 부정 구절('요약하지 말고', '불릿으로 쓰지 말고', '두괄식으로 쓰지 말고', '결론을 먼저 쓰지 말고', '단정하지 말고', '짧게 답하지 마세요')을 걷어낸 뒤 긍정 선호를 판별한다
+const NEGATED_PREF_CLAUSE_RE = /(?:짧게|짧은|간결하게|핵심만|요약|한\s*줄|단답|자세히|길게|풀어서|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실히|분명하게|명확|딱\s*잘라|빠르게|즉시|바로|빨리|신속하게|신중하게|부드럽게)[^,.!?]{0,16}?(?:(?:하지|쓰지|말하지|답하지|정리하지|설명하지)\s*(?:말고|마세요|마라|마요|마|않게)|말고|말아|아니라)/gu;
 
 function resolveRuleModes(state) {
   const core = state?.universal_core || {};
@@ -638,7 +654,12 @@ function resolveRuleModes(state) {
     if (entry?.status && entry.status !== 'confirmed') continue;
     const value = entry?.value;
     if (typeof value !== 'string' || !value.trim()) continue;
-    const positiveValue = value.normalize('NFKC').replace(NEGATED_PREF_CLAUSE_RE, ' ');
+    // GB10: 절 경계('두고/하고/는데/지만/,') 단위로 먼저 나눈 뒤 각 절 안에서만 부정 구절을 제거해 앞 절의 긍정 선호('결론은 마지막에 두고')를 지킨다
+    const positiveValue = value
+      .normalize('NFKC')
+      .split(/(?:[,.;!?\n]+|(?<=두고|하고|는데|지만)\s+)/u)
+      .map(clause => clause.replace(NEGATED_PREF_CLAUSE_RE, ' '))
+      .join(' ');
     const hit = matchers.find(m => m.re.test(positiveValue));
     if (hit) modes[slot] = hit.mode;
   }

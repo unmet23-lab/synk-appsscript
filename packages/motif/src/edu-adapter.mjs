@@ -126,7 +126,8 @@ export function adjustRejectionForLanguageBarrier({
       suppressed_by_language_barrier: false,
     };
   }
-  const level = Number(topikLevel) || 0;
+  // B8: resolveEduSafetyAndScope · selectStrataRecommendations와 동일하게 소수 급수(예: 2.5)를 Math.floor로 내려 판정한다
+  const level = Math.max(0, Math.floor(Number(topikLevel) || 0));
   if (level <= 2 && !isKoreanNative(nativeLang) && isNeutralLearnerShortReply(userText)) {
     return {
       ...base,

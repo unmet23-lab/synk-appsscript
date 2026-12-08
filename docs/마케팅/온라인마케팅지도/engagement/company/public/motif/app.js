@@ -189,9 +189,11 @@ const S = {
   switchSeq: 0,
   runSeq: 0,
   authEpoch: 0,
-  cancellingWipe: false,
+  cancellingWipeSet: new Set(),
   sessionSyncAt: 0,
   sessionSyncing: false,
+  sessionSyncQueued: false,
+  eduLoadFailed: false,
   pendingFocus: null,
 };
 
@@ -228,7 +230,7 @@ const btn = (label, onclick, cls = 'btn', extra = {}) => el('button', { type: 'b
 class MotifError extends Error {
   constructor(status, code, data) { super(code); this.status = status; this.code = code; this.data = data; }
 }
-async function api(path, { method = 'GET', body, timeoutMs = 25_000 } = {}) {
+async function api(path, { method = 'GET', body, timeoutMs = 35_000 } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const init = { method, credentials: 'same-origin', cache: 'no-store', signal: ctrl.signal, headers: { Accept: 'application/json' } };
@@ -251,7 +253,7 @@ async function api(path, { method = 'GET', body, timeoutMs = 25_000 } = {}) {
     clearTimeout(timer);
   }
 }
-const post = (path, body) => api(path, { method: 'POST', body });
+const post = (path, body, opts) => api(path, { method: 'POST', body, ...opts });
 
 function errorText(err) {
   const code = err?.code || '';
@@ -284,6 +286,7 @@ function resetCompartmentView() {
   setPendingWipe(null);
   S.state = null;
   S.edu = null;
+  S.eduLoadFailed = false;
   S.catalyst = null;
   S.draftEdits.clear();
   S.pickedBranches.clear();
@@ -304,7 +307,11 @@ function resetSessionState() {
   if ($('textInput')) $('textInput').value = '';
   S.state = null;
   S.edu = null;
+  S.eduLoadFailed = false;
   S.catalyst = null;
+  S.cancellingWipeSet.clear();
+  S.sessionSyncAt = 0;
+  S.sessionSyncQueued = false;
   S.compartment = 'personal';
   S.userEphemeral = false;
   S.showCategories = false;
@@ -363,7 +370,8 @@ async function run(task, button = null, { checkCompartment = true } = {}) {
     return res;
   } catch (err) {
     if (epoch !== S.authEpoch || !S.user) return null;
-    await handleError(err);
+    const authErr = err?.status === 401 || err?.code === 'AUTH_REQUIRED' || err?.code === 'CSRF_REJECTED';
+    if (authErr || !checkCompartment || reqComp === S.compartment) await handleError(err);
     return null;
   } finally {
     if (!ok && myRun === S.runSeq) S.pendingFocus = null;
@@ -434,6 +442,7 @@ async function boot() {
   if (S.user && S.user.id !== nextUser?.id) resetSessionState();
   S.loginFailed = false;
   S.user = nextUser;
+  S.sessionSyncAt = Date.now();
   const epoch = S.authEpoch;
   show('app');
   try {
@@ -506,10 +515,15 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
     const data = await api(`/state?compartment=${encodeURIComponent(reqComp)}&vessel=${vessel}`);
     // GA1, A7: 칸 전환이나 로그아웃, 더 최신 조회가 먼저 반영됐으면 늦게 온 옛 응답은 버린다
     if (seq !== S.refreshSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
+    S.eduLoadFailed = false;
     applyState(data);
     return data;
   } catch (err) {
     if (seq !== S.refreshSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
+    if (vessel === 'education') {
+      S.eduLoadFailed = true;
+      if (S.vessel === 'education') renderEdu();
+    }
     throw err;
   }
 }
@@ -518,20 +532,29 @@ function applyState(data) {
   if (typeof data.compartment === 'string' && data.compartment !== S.compartment) return;
   S.refreshSeq += 1;
   S.state = data;
-  if (data.edu) S.edu = data.edu;
+  if (data.edu !== undefined) {
+    S.edu = data.edu;
+    S.eduLoadFailed = false;
+  }
   if (data.catalyst !== undefined) S.catalyst = data.catalyst;
   setPendingWipe(data.pending_wipe || null);
   renderAll();
 }
-// GA1: 다른 탭에서 로그아웃하거나 계정을 바꾼 뒤 돌아오면 즉시 세션을 대조해 이전 계정 화면을 비운다
-async function checkSessionSync({ force = false } = {}) {
-  if (!S.user || S.loggingOut || S.sessionSyncing) return;
+// GA1, A1, A2, GA7: 탭 숨김 뒤 복귀나 bfcache 복원 시 이전 계정 대화를 먼저 가리고 즉시 세션을 대조한다
+async function checkSessionSync({ force = false, mask = false } = {}) {
+  if (!S.user || S.loggingOut) return;
+  if (S.sessionSyncing) {
+    if (force) S.sessionSyncQueued = true;
+    return;
+  }
   const now = Date.now();
-  if (!force && now - S.sessionSyncAt < 3000) return;
+  if (!force && S.sessionSyncAt > 0 && now - S.sessionSyncAt < 3000) return;
   S.sessionSyncing = true;
   S.sessionSyncAt = now;
   const prevUserId = S.user.id;
   const epoch = S.authEpoch;
+  const masked = Boolean(mask && !$('app').hidden);
+  if (masked) show('boot');
   try {
     const session = await api('/session', { timeoutMs: 10_000 });
     if (epoch !== S.authEpoch) return;
@@ -546,9 +569,17 @@ async function checkSessionSync({ force = false } = {}) {
     }
     if (session.user?.id && session.user.id !== prevUserId) {
       await boot();
+      return;
     }
-  } catch { /* 일시 네트워크 끊김은 다음 동작에서 처리 */ } finally {
+    if (masked && S.user) show('app');
+  } catch {
+    if (masked && epoch === S.authEpoch && S.user) show('app');
+  } finally {
     S.sessionSyncing = false;
+    if (S.sessionSyncQueued && S.user && !S.loggingOut) {
+      S.sessionSyncQueued = false;
+      checkSessionSync({ force: true, mask: true });
+    }
   }
 }
 function renderAll() {
@@ -562,8 +593,10 @@ function renderAll() {
 
 // ── 기능 탭 ──
 function setVessel(vessel, load = true, force = false) {
-  // A1, A4, CA1, CA4: 이미 선택된 탭이라도 교육 데이터가 비어 있으면 재조회로 복구한다
-  const needsEduRetry = vessel === 'education' && !S.edu;
+  // A1, A4, CA1, CA4, GA5: 교육 조회가 실패했거나 보호 잠금이 아닌데 비어 있을 때만 재조회로 복구한다
+  const sf = S.state?.safety_flags || {};
+  const eduLocked = Boolean(S.state && (S.state.e2e_sealed_local_only || sf.storage_frozen_under_14 || sf.access_quarantined || S.state.locked));
+  const needsEduRetry = vessel === 'education' && !S.edu && (S.eduLoadFailed || !eduLocked);
   if (!force && !needsEduRetry && S.vessel === vessel && !$(`panel-${vessel}`).hidden) return;
   // A1, A2, CA1: 탭이 바뀌면 마이크를 무조건 강제 중단하고 취소 발화는 전송하지 않는다
   if ((!force && S.vessel !== vessel) || S.listening) abortListening();
@@ -785,9 +818,17 @@ function clearStreams() { streamOf('voice').replaceChildren(); streamOf('educati
 function bubble(who, text) {
   return el('div', { class: `bubble bubble-${who}` }, el('span', { class: 'bubble-meta', text: who === 'user' ? UI.you : UI.motif }), el('span', { text }));
 }
-function scrollToEnd(node) { node.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+function syncDockInset() {
+  const dock = $('dock');
+  const h = dock && !dock.hidden ? Math.ceil(dock.getBoundingClientRect().height) : 0;
+  document.documentElement.style.setProperty('--dock-h', `${Math.max(240, h + 32)}px`);
+}
+function scrollToEnd(node) {
+  syncDockInset();
+  node.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+}
 
-async function sendTurn(text, { inputMode = 'text', confidence = null, restoreInput = false } = {}) {
+async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral = null, restoreInput = false } = {}) {
   const value = String(text || '').trim();
   if (!value) return;
   const epoch = S.authEpoch;
@@ -809,17 +850,21 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, restoreIn
   stream.append(userBubble);
   renderComposer();
   scrollToEnd(stream);
-  const ephemeral = $('ephemeral').checked || S.state.e2e_sealed_local_only === true;
-  if (!ephemeral) storeSet(day1Key(), 'seen');
-  const body = { compartment: reqComp, text: value, inputMode, vessel, ephemeral, localHour: new Date().getHours() };
+  // GA1: 최초 전송 시점의 이번만 대화 설정을 고정해 재시도 시 토글이 바뀌어도 원래 선택을 유지한다
+  const isEphemeral = typeof ephemeral === 'boolean'
+    ? (ephemeral || S.state.e2e_sealed_local_only === true)
+    : ($('ephemeral').checked || S.state.e2e_sealed_local_only === true);
+  if (!isEphemeral) storeSet(day1Key(), 'seen');
+  const body = { compartment: reqComp, text: value, inputMode, vessel, ephemeral: isEphemeral, localHour: new Date().getHours() };
   if (inputMode === 'voice' && typeof confidence === 'number') body.confidence = confidence;
-  const data = await run(() => post('/turn', body));
+  // GA4: 외부 모델 턴은 서버 재인증 3회와 모델 응답(12초)을 합쳐도 여유 있게 기다린다
+  const data = await run(() => post('/turn', body, { timeoutMs: 40_000 }));
   if (epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) {
     userBubble.remove();
     return;
   }
   if (!data) {
-    // A9, CA5, GA5: 입력창이 비어 있으면 복원하고, 이미 새 글을 적고 있으면 실패 말풍선과 다시 보내기 단추로 두 메시지를 모두 지킨다
+    // A9, CA5, GA5, GA8: 다른 전송이 진행 중이면 다시 보내기 시 말풍선을 지우지 않고 보존하며 최초 ephemeral을 유지한다
     const input = $('textInput');
     if (restoreInput && input && !input.value.trim()) {
       userBubble.remove();
@@ -829,9 +874,10 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, restoreIn
       const retryRow = el('div', { class: 'failed-row' },
         el('span', { text: UI.sendFailed }),
         btn(UI.retrySend, () => {
+          if (S.busy) { toast(UI.errBusy); return; }
           userBubble.remove();
           retryRow.remove();
-          sendTurn(value, { inputMode, confidence, restoreInput: false });
+          sendTurn(value, { inputMode, confidence, ephemeral: isEphemeral, restoreInput: false });
         }, 'btn'));
       userBubble.after(retryRow);
       scrollToEnd(stream);
@@ -911,7 +957,14 @@ function renderEdu() {
   if (!focusKey && S.pendingFocus?.scope === 'edu') { focusKey = S.pendingFocus.key; S.pendingFocus = null; }
   box.replaceChildren();
   if (!edu) {
-    // CA4: 교육 초기 조회가 실패했을 때 빈 화면 대신 다시 불러오기 단추를 제공한다
+    // GA5, CA4: 보호 잠금이나 E2E 봉인으로 서버가 의도적으로 교육 프로필을 숨긴 상태는 오류 재시도 대신 보호 안내를 보여 준다
+    const sf = S.state?.safety_flags || {};
+    const protectedEmpty = Boolean(S.state && !S.eduLoadFailed && (S.state.e2e_sealed_local_only || sf.storage_frozen_under_14 || sf.access_quarantined || S.state.locked));
+    if (protectedEmpty) {
+      const msg = S.state.e2e_sealed_local_only ? (S.state.e2e_notice || T.e2eWebNotice) : UI.errLocked;
+      box.append(el('section', { class: 'section' }, el('p', { class: 'section-note', text: msg })));
+      return;
+    }
     box.append(el('section', { class: 'section' },
       el('p', { class: 'section-note', text: UI.loadFailed }),
       el('div', { class: 'btn-row' }, btn(UI.retryLoad, e => run(() => refresh('education'), e.currentTarget), 'btn btn-strong', { 'data-focus-key': 'edu-retry' }))));
@@ -1247,30 +1300,41 @@ async function requestWipe(button) {
   await refresh().catch(() => {});
 }
 async function cancelWipe(button) {
-  if (!S.pendingWipe || S.cancellingWipe) return;
-  // CA1, GA6, A3, CA3: 30초 유예 취소는 진행 중인 다른 요청에 막히지 않게 바로 전송하고 성공 즉시 본문과 서랍을 함께 해제한다
-  const epoch = S.authEpoch;
   const reqComp = S.compartment;
+  if (!S.pendingWipe || S.cancellingWipeSet.has(reqComp)) return;
+  // CA1, GA2, GA3, GA6, A3, CA3: 칸별 독립 취소 전송, 이전 칸 오류 격리, safety_flags 기반 잠금 복원
+  const epoch = S.authEpoch;
   const wipeId = S.pendingWipe.wipe_id;
-  S.cancellingWipe = true;
+  S.cancellingWipeSet.add(reqComp);
   if (button) button.disabled = true;
   let data = null;
   try {
     data = await post('/wipe', { action: 'cancel', compartment: reqComp, wipe_id: wipeId });
   } catch (err) {
-    if (epoch === S.authEpoch && S.user) await handleError(err);
+    if (epoch === S.authEpoch && S.user) {
+      const authErr = err?.status === 401 || err?.code === 'AUTH_REQUIRED' || err?.code === 'CSRF_REJECTED';
+      if (authErr || reqComp === S.compartment) await handleError(err);
+    }
     return;
   } finally {
-    S.cancellingWipe = false;
+    S.cancellingWipeSet.delete(reqComp);
     if (button && button.isConnected) button.disabled = false;
   }
   if (!data || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
   setPendingWipe(null);
   if (S.state) {
     S.state.pending_wipe = null;
-    S.state.locked = Boolean(S.state.storage_frozen_under_14 || S.state.access_quarantined || S.state.under_14_pending || (S.state.lock_reason && S.state.lock_reason !== 'pending_wipe'));
+    const sf = S.state.safety_flags || {};
+    const stillLocked = Boolean(
+      sf.storage_frozen_under_14 || sf.access_quarantined ||
+      S.state.storage_frozen_under_14 || S.state.access_quarantined ||
+      S.state.under_14_pending ||
+      (S.state.lock_reason && S.state.lock_reason !== 'pending_wipe')
+    );
+    S.state.locked = stillLocked;
+    if (!stillLocked && S.state.lock_reason === 'pending_wipe') S.state.lock_reason = null;
   }
-  if (S.catalyst) S.catalyst.guarded = Boolean(S.state?.locked);
+  if (S.catalyst) S.catalyst.guarded = Boolean(S.state?.locked || S.state?.e2e_sealed_local_only);
   S.noticeSig = '';
   toast(UI.done);
   renderAll();
@@ -1459,6 +1523,7 @@ function wire() {
   $('largeTextBtn').addEventListener('click', () => {
     storeSet('motif.largeText', document.documentElement.dataset.largeText === '1' ? '0' : '1');
     applyLook();
+    syncDockInset();
     if (S.vessel === 'catalyst') renderCatalyst();
     saveLook();
   });
@@ -1469,11 +1534,22 @@ function wire() {
   });
   window.addEventListener('pageshow', event => {
     if ($('loginBtn') && !$('login').hidden) $('loginBtn').disabled = false;
-    if (S.user) checkSessionSync({ force: Boolean(event?.persisted) });
+    if (S.user && (event?.persisted || S.sessionSyncAt === 0)) {
+      checkSessionSync({ force: true, mask: Boolean(event?.persisted) });
+    }
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && S.user) checkSessionSync();
+    if (document.visibilityState === 'hidden') {
+      S.sessionSyncAt = 0;
+      return;
+    }
+    if (document.visibilityState === 'visible' && S.user) {
+      checkSessionSync({ force: true, mask: true });
+    }
   });
+  if (typeof ResizeObserver === 'function' && $('dock')) {
+    new ResizeObserver(() => syncDockInset()).observe($('dock'));
+  }
   $('settingsBtn').addEventListener('click', () => openDrawer());
   $('settingsBtn').setAttribute('aria-expanded', 'false');
   $('drawerClose').addEventListener('click', closeDrawer);

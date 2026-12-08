@@ -224,11 +224,11 @@ export const QUESTION_BANK = Object.freeze([
 function isUnderTopicPath(candidatePath, blockedPath) {
   if (!candidatePath || !blockedPath) return false;
   if (candidatePath === blockedPath || candidatePath.startsWith(`${blockedPath}>`)) return true;
-  // GB2 · GD11: 음성 영구 차단('user>운동', 'user>마감')은 3단 주제 나무('루틴>운동>목표량조절', '업무>마감>압박대응')의 각 세그먼트와도 대조한다
+  // GB2 · GD11 · GB3: 음성 영구 차단('user>운동', 'user>마감')은 3단 주제 나무 각 세그먼트와 대조하되, 복합 주제('user>출근 시간')는 모든 낱말이 일치해야 차단한다
   if (blockedPath.startsWith('user>')) {
     const tokens = blockedPath.slice(5).normalize('NFKC').toLowerCase().split(/\s+/u).filter(t => [...t].length >= 1);
     const segments = String(candidatePath).normalize('NFKC').toLowerCase().split('>').map(s => s.trim()).filter(Boolean);
-    if (tokens.some(tok => segments.some(seg => ([...tok].length >= 2 ? seg.includes(tok) : seg === tok)))) return true;
+    if (tokens.length > 0 && tokens.every(tok => segments.some(seg => ([...tok].length >= 2 ? seg.includes(tok) : seg === tok)))) return true;
   }
   return false;
 }
