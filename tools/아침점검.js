@@ -398,6 +398,65 @@ function 오리진매일동기화점검({ 상태파일, 지금 = new Date() } = 
   return 문제;
 }
 
+/**
+ * 최근 24시간 오푸스 라우팅 요약(설계 3-2-2 · GA10) — .tmp/opus-routing.jsonl의 완료 레코드(resolvedTarget remote|local · 숫자 exitCode)만 센다.
+ * 같은 runId는 마지막 줄만 쓴다. 파일 없음 · 깨진 줄 · 권한 오류는 조용히 넘긴다.
+ * unspecified_local 3건 이상이거나 원격 4건 이상에 원격 실패율 50% 이상이면 event(opus-routing-anomaly)를 내고, 아니면 event: null(소음 0건).
+ * SYNK_LOAD_GUARD=off면 읽지 않고 skipped를 돌려준다.
+ */
+function 오푸스라우팅점검({ 장부파일, 지금 = new Date(), env = process.env } = {}) {
+  const 빈 = { total: 0, remote: 0, local: 0, remotePct: null, unspecifiedLocal: 0, remoteFailed: 0, remoteFailPct: null, event: null };
+  if (/^(?:0|false|off|끔)$/i.test(String(env?.SYNK_LOAD_GUARD ?? '').trim())) return { skipped: true, ...빈 };
+  const 파일 = 장부파일 || require('./lib/오푸스라우팅장부.js').기본장부파일경로(env);
+  const 시작 = 지금.getTime() - 24 * 3600 * 1000;
+  const 끝 = 지금.getTime() + 60_000;
+  const 레코드 = new Map();
+  let 순번 = 0;
+  // 5 MiB 로테이션 직후에도 최근 24시간 기록이 빠지지 않도록 .1 → 본 파일 순으로 읽는다.
+  for (const 후보 of [`${파일}.1`, 파일]) {
+    let 글 = '';
+    try { 글 = fs.readFileSync(후보, 'utf8'); } catch { continue; }
+    for (const 줄 of 글.split(/\r?\n/)) {
+      if (!줄.trim()) continue;
+      let r;
+      try { r = JSON.parse(줄); } catch { continue; }
+      if (!r || typeof r !== 'object') continue;
+      if (r.resolvedTarget !== 'remote' && r.resolvedTarget !== 'local') continue;
+      if (typeof r.exitCode !== 'number') continue;
+      const 때 = Date.parse(r.ts);
+      if (!Number.isFinite(때) || 때 < 시작 || 때 > 끝) continue;
+      const 열쇠 = typeof r.runId === 'string' && r.runId ? `id:${r.runId}` : `n:${순번++}`;
+      레코드.delete(열쇠); // 같은 runId는 마지막 줄만 남긴다
+      레코드.set(열쇠, r);
+    }
+  }
+  const 목록 = [...레코드.values()];
+  const total = 목록.length;
+  const remote = 목록.filter(r => r.resolvedTarget === 'remote').length;
+  const local = total - remote;
+  const unspecifiedLocal = 목록.filter(r => r.resolvedTarget === 'local' && r.reasonCode === 'unspecified_local').length;
+  const remoteFailed = 목록.filter(r => r.resolvedTarget === 'remote' && r.exitCode !== 0).length;
+  const remotePct = total ? Math.round((remote / total) * 100) : null;
+  const remoteFailPct = remote ? Math.round((remoteFailed / remote) * 100) : null;
+  // 실패율 50%는 반올림한 백분율이 아니라 정수로 견준다(GB15) — 50/101(49.50%)이 반올림 50%로 경보를 내지 않게
+  const 원격실패경보 = remote >= 4 && remoteFailed * 2 >= remote;
+  let event = null;
+  if (unspecifiedLocal >= 3 || 원격실패경보) {
+    const 까닭 = [];
+    if (unspecifiedLocal >= 3) 까닭.push(`사유 없는 --로컬(unspecified_local) ${unspecifiedLocal}건`);
+    if (원격실패경보) 까닭.push(`원격 실패 ${remoteFailed}/${remote}건(${remoteFailPct}%)`);
+    event = {
+      id: 'opus-routing-anomaly',
+      kind: 'opus_routing',
+      needs_attention: true,
+      notify: true,
+      title: `오푸스 워커 라우팅 점검 필요 (원격 ${remotePct ?? 0}% · unspecified_local ${unspecifiedLocal}건 · 원격 실패 ${remoteFailed}건)`,
+      detail: `최근 24시간 ${total}건 중 원격 ${remote}건(${remotePct ?? 0}%) · 로컬 ${local}건 · unspecified_local ${unspecifiedLocal}건 · 원격 실패 ${remoteFailed}건${remoteFailPct == null ? '' : `(${remoteFailPct}%)`} · ${까닭.join(' · ')}`,
+    };
+  }
+  return { total, remote, local, remotePct, unspecifiedLocal, remoteFailed, remoteFailPct, event };
+}
+
 function 로컬앱폴더() {
   return process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
 }
@@ -904,6 +963,19 @@ async function 실행(옵션 = {}) {
     } catch { /* 오리진 동기화 점검 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
+  // 오푸스 워커 라우팅(최근 24시간 · 이상할 때만 1건). 시험에서는 함수나 파일을 넘겼을 때만 본다.
+  let opusRouting = null;
+  if (옵션.skipOpusRoutingCheck !== true && (옵션.opusRoutingCheck || 옵션.opusRoutingFile || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 결과 = await (옵션.opusRoutingCheck || 오푸스라우팅점검)({ 장부파일: 옵션.opusRoutingFile, 지금: now, env: process.env });
+      if (결과 && !결과.skipped) {
+        opusRouting = { total: 결과.total, remote: 결과.remote, local: 결과.local, remotePct: 결과.remotePct,
+          unspecifiedLocal: 결과.unspecifiedLocal, remoteFailed: 결과.remoteFailed, remoteFailPct: 결과.remoteFailPct };
+      }
+      if (결과?.event) 수집이벤트.push(결과.event);
+    } catch { /* 라우팅 점검 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+
   // Claude 로컬 예약 자동 순환 · 티스토리 세션 유지 · 클라우드 야간 QA · 2차 GCS 암호 백업 · 인스타 릴스 로그아웃 일시정지 (미설치/미실행 · 건강하면 0건). 시험에서는 함수나 파일을 넘겼을 때만 본다.
   for (const 점검 of [
     { 끔: 옵션.skipClaudeSchedCheck, 함수: 옵션.claudeSchedCheck, 파일: 옵션.claudeSchedStateFile, 기본: 클로드예약건강점검, id: 'claude-sched-health', kind: 'claude_sched', 이름: '클로드 예약 자동 순환' },
@@ -1098,6 +1170,7 @@ async function 실행(옵션 = {}) {
       ignoredRumors: radarRes.ignoredRumors || 0,
     } : null,
     radarNotified: null,
+    opusRouting,
   };
 
   if (!알림항목.length && !되살림?.예약) {
@@ -1166,7 +1239,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, radarNotified, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, cs미응답점검, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 인스타릴스로그아웃점검, 앱예약읽기, 클로드예약목록읽기 };
+module.exports = { 실행, 오푸스라우팅점검, cs미응답점검, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 인스타릴스로그아웃점검, 앱예약읽기, 클로드예약목록읽기 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

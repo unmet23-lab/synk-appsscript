@@ -470,6 +470,21 @@ test('실행: origin-board-next 사전 점검(--json)이 장 0 · 진행 중 뺀
   } finally { f.cleanup(); }
 });
 
+test('실행(축 2): 워커 인자 끝에 --로컬사유 scheduler를 붙이고 앞 3개(--로컬 --model 모델)는 그대로 둔다 · 환경변수로 사유를 넘기지 않는다', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('synk-daily-threads');
+    const args = f.out('args.json');
+    const r = await f.run('synk-daily-threads', { workDir: f.ext, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'ok');
+    const got = JSON.parse(fs.readFileSync(args, 'utf8'));
+    assert.deepEqual(got.argv.slice(0, 3), ['--로컬', '--model', 'claude-opus-5-5']);
+    assert.deepEqual(got.argv.slice(-2), ['--로컬사유', 'scheduler']);
+    assert.equal(got.argv.filter(a => a === '--로컬사유').length, 1);
+    assert.ok(!fs.readFileSync(path.join(__dirname, '..', 'tools', '클로드예약', '실행.js'), 'utf8').includes('SYNK_LOCAL_REASON'));
+  } finally { f.cleanup(); }
+});
+
 test('실행: 워커 인자 · 어댑터 지시문 · 임시 파일 정리 · 로그', async () => {
   const f = fixture();
   try {

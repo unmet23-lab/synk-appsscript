@@ -294,7 +294,13 @@ function 줄a() {
 }
 
 // ego 페이지 스크립트 한 번 — 두 관을 합쳐 읽는다(ego는 console 출력을 표준 오류로 낸다). 원문은 날짜 폴더 카본조사_실행/에
+// 이 PC의 ego 동시 상한(축 3-C, lib/ego차례.js) 안에서 돈다 — 수요 스캔과 PATH 카본조사(tools/path자료/카본조사.js)가 모두 여기를 지난다.
+// 기다림 상한을 넘겨도 예약을 날리지 않고 진행한다(Fail-Open).
 function ego돌리기(script, 원문경로, 상한ms, 서버 = '') {
+  return require('../lib/ego차례.js').ego실행감싸기({ tag: 'carbon-research' }, () => ego한번(script, 원문경로, 상한ms, 서버));
+}
+
+function ego한번(script, 원문경로, 상한ms, 서버 = '') {
   fs.mkdirSync(path.dirname(원문경로), { recursive: true });
   fs.writeFileSync(원문경로, '');
   return new Promise((resolve) => {

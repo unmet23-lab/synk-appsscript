@@ -1420,7 +1420,7 @@ test('라우팅 · 우리저장소인가는 우리 저장소의 https · git@ �
   for (const u of 안됨) assert.equal(오푸스워커.우리저장소인가(u), false, String(u));
 });
 
-test('라우팅 auto · 켜진 서버면 --로컬대체 · 잠금 5초 · 받은 주소 · 원래 지시 · 로컬실행 콜백을 넘기고 그 종료 코드를 낸다', async t => {
+test('라우팅 auto · 켜진 서버면 --로컬대체 · 잠금 30초(축 2 · SYNK_LOAD_GUARD=off면 5초) · 받은 주소 · 원래 지시 · 로컬실행 콜백을 넘기고 그 종료 코드를 낸다', async t => {
   const 뿌리 = 저장소만들기(t);
   const 판값 = 라우팅판();
   const r = await stderr잡기(() => 오푸스워커.실행(['--model', 'm', '--작업폴더', 뿌리], {}, 판값.덧));
@@ -1434,7 +1434,7 @@ test('라우팅 auto · 켜진 서버면 --로컬대체 · 잠금 5초 · 받은
   assert.equal(판값.기록.원격.length, 1);
   const { argv, 덧 } = 판값.기록.원격[0];
   assert.deepEqual(argv, ['--로컬대체', '--model', 'm', '--작업폴더', 뿌리]);
-  assert.equal(덧.잠금대기초, 5);
+  assert.equal(덧.잠금대기초, 30);
   assert.equal(덧.원래글, '라우팅 지시');
   assert.equal(typeof 덧.로컬실행, 'function');
   assert.equal(await 덧.일꾼서버.주소얻기({ 켜기: true }), '1.2.3.4');

@@ -497,7 +497,8 @@ test('위임 · 오푸스워커가 던져도 임시 지시문을 지운다', asy
   let 본;
   const 오푸스판 = { 실행: async argv => { 본 = argv; assert.equal(fs.readFileSync(argv[1], 'utf8'), '글'); throw new Error('터짐'); } };
   await assert.rejects(원격.로컬실행(['--model', 'm'], {}, { 원래글: '글', 오푸스: 오푸스판 }), /터짐/);
-  assert.deepEqual([본[0], ...본.slice(2)], ['--지시문', '--model', 'm']);
+  // 축 2(CA2): 이 PC 대체 실행에는 `--` 앞에 --로컬사유 fallback이 붙는다.
+  assert.deepEqual([본[0], ...본.slice(2)], ['--지시문', '--로컬사유', 'fallback', '--model', 'm']);
   assert.ok(!fs.existsSync(path.dirname(본[1])));
 });
 

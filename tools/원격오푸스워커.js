@@ -69,6 +69,7 @@ const { DatabaseSync } = require('node:sqlite');
 const 기본오푸스 = require('./오푸스워커.js');
 const { 셸따옴, 안전상대경로 } = require('./일꾼렌더.js');
 const 무료크레딧 = require('./lib/오푸스워커크레딧.js');
+const 라우팅장부 = require('./lib/오푸스라우팅장부.js');
 
 const 작업ID꼴 = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/;
 const MiB = 1 << 20;
@@ -450,11 +451,11 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
 
 // ── 인자 ─────────────────────────────────────────────────────────────
 // 값을 받는 인자 바로 뒤의 낱말은 값이다(--지시문 --json 같은 모양을 잘못 떼지 않는다).
-const 값받는인자 = new Set(['--model', '--지시문', '--작업폴더', '--시간한도', '--슬롯', '--슬롯범위', '--크레딧임박일']);
+const 값받는인자 = new Set(['--model', '--지시문', '--작업폴더', '--시간한도', '--슬롯', '--슬롯범위', '--크레딧임박일', '--동기화경로']);
 
 function 인자읽기(argv) {
   const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 점검: false, json: false, 로컬대체: false, 유지: false, 시간한도: 기본시간한도초, 슬롯: null, 슬롯범위: null,
-    크레딧: false, 구독만: false, 크레딧임박일: null };
+    크레딧: false, 구독만: false, 크레딧임박일: null, 동기화경로: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { 옵션.넘길 = argv.slice(i + 1); break; }
@@ -482,6 +483,7 @@ function 인자읽기(argv) {
     } else if (a === '--크레딧' || a === '--크레딧만') 옵션.크레딧 = true;
     else if (a === '--구독만' || a === '--크레딧안씀') 옵션.구독만 = true;
     else if (a === '--크레딧임박일') { const v = 값(); try { 옵션.크레딧임박일 = 무료크레딧.임박일값(v); } catch (e) { throw new 인자오류(e.message); } }
+    else if (a === '--동기화경로') { const v = 값(); try { 옵션.동기화경로.push(...라우팅장부.동기화경로풀기(v)); } catch (e) { throw new 인자오류(e.message); } }
     else throw new 인자오류(`모르는 인자: ${a}`);
   }
   if (옵션.슬롯 != null && 옵션.슬롯범위) throw new 인자오류('--슬롯과 --슬롯범위는 함께 쓰지 않는다(하나만 준다)');
@@ -558,22 +560,28 @@ function 로컬인자(argv) {
   const 남김 = [];
   for (let i = 0; i < 앞.length; i++) {
     const 조각 = 값받는인자.has(앞[i]) ? 앞.slice(i, i + 2) : [앞[i]];
-    if (!['--로컬대체', '--유지', '--시간한도', '--슬롯', '--슬롯범위'].includes(앞[i])) 남김.push(...조각);
+    if (!['--로컬대체', '--유지', '--시간한도', '--슬롯', '--슬롯범위', '--동기화경로'].includes(앞[i])) 남김.push(...조각);
     i += 조각.length - 1;
   }
   return [...남김, ...(끝 < 0 ? [] : argv.slice(끝))];
 }
 
 /** 이 PC의 오푸스워커로 대신 돈다. stdin은 이미 읽었으므로 그 글을 나만 읽는 임시 파일로 넘기고 끝나면 지운다. */
-async function 로컬실행(argv, env, { 원래글, 지시문파일 = null, 오푸스 = 기본오푸스 }) {
+async function 로컬실행(argv, env, { 원래글, 지시문파일 = null, 오푸스 = 기본오푸스, 요청모드덧 = null, 시작ms덧 = null }) {
   // 이 PC에서 대신 돌 때는 오푸스워커가 다시 서버로 보내지 않게 로컬로 못 박는다(무한 재귀 방지).
   const 로컬env = { ...env, SYNK_OPUS_LOCAL: '1' };
-  if (지시문파일) return 오푸스.실행(argv, 로컬env);
+  // 라우팅 장부에 원격→로컬 대체로 남게 사유를 CLI 플래그로 붙인다(환경변수로는 넘기지 않는다 · CA2 · CA3). `--` 앞에만 붙인다.
+  const 끝 = argv.indexOf('--');
+  if (!(끝 < 0 ? argv : argv.slice(0, 끝)).includes('--로컬사유')) argv = ['--로컬사유', 'fallback', ...argv];
+  // 직접 원격오푸스워커 호출의 폴백은 장부 한 줄에 요청 모드(remote-direct)와 원격 대기까지 합친 시간을 남기게 덧으로 넘긴다(GB14 · 환경변수 아님).
+  const 장부덧 = 요청모드덧 ? { 요청모드덧, ...(Number.isFinite(시작ms덧) ? { 시작ms덧 } : {}) } : null;
+  const 부르기 = (a) => (장부덧 ? 오푸스.실행(a, 로컬env, 장부덧) : 오푸스.실행(a, 로컬env));
+  if (지시문파일) return 부르기(argv);
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-prompt-'));
   try {
     const 파일 = path.join(방, 'prompt.md');
     fs.writeFileSync(파일, 원래글, { flag: 'wx', mode: 0o600 });
-    return await 오푸스.실행(['--지시문', 파일, ...argv], 로컬env);
+    return await 부르기(['--지시문', 파일, ...argv]);
   } finally { fs.rmSync(방, { recursive: true, force: true }); }
 }
 
@@ -674,7 +682,8 @@ const 글0나누기 = s => s.split('\0').filter(Boolean);
  * 파일은 링크를 따라가지 않고 열어(O_NOFOLLOW) 연 그 핸들로 확인하고 읽는다 — 확인과 읽기 사이에 링크로 바꿔치기해도 밖을 읽지 않는다.
  * 강제: 인덱스에 새로 올렸지만 .gitignore에 걸리는 파일(git add -f) — 서버의 기준 커밋에도 git add -f로 넣는다.
  */
-function 로컬스냅샷(뿌리) {
+function 로컬스냅샷(뿌리, { 동기화경로 = null } = {}) {
+  // 호출자가 명시한 --동기화경로 전송 범위 제한은 SYNK_LOAD_GUARD=off여도 유지한다(r2 GA2).
   const 상태들 = new Map();
   const 보낼 = [], 지울 = [], 제외 = [];
   let 전체 = 0;
@@ -705,6 +714,8 @@ function 로컬스냅샷(뿌리) {
     return 인덱스모드표;
   };
   for (const [p, 표] of 표들) {
+    // --동기화경로를 주면 그 밖의 미커밋은 보내지 않고 제외(충돌 보호)에 남긴다(3-2-1 · 미지정이면 그대로).
+    if (!라우팅장부.동기화경로안(p, 동기화경로)) { 제외.push({ path: p, 까닭: '동기화경로 밖' }); continue; }
     if (막은폴더경로(p)) { 제외.push({ path: p, 까닭: '막은 폴더' }); continue; }
     if (비밀경로(p)) { 제외.push({ path: p, 까닭: '비밀 파일 이름' }); continue; }
     if (p.endsWith('/')) { 제외.push({ path: p, 까닭: '안에 든 다른 git 저장소' }); continue; }
@@ -2391,7 +2402,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       else 부르기('저장소 동기화', 동기화명령({ 작업ID, 머리, ...자리 }), { input: 묶음, timeout: 600000 });
     }
     // 2) 이 PC의 미커밋 변경 — 빈 폴더를 넘긴 뒤 claude-worker로 내려가 기준 커밋을 만든다.
-    const 스냅샷 = 로컬스냅샷(뿌리);
+    const 스냅샷 = 로컬스냅샷(뿌리, { 동기화경로: 옵션.동기화경로, env });
     const 보낼변경 = 스냅샷.보낼.length || 스냅샷.지울.length;
     부르기('작업 폴더 만들기', 작업본명령({ 작업ID, 머리, 앞길, 넘김: !보낼변경 && !슬롯묶음, 꺼냄: !슬롯묶음, ...자리 }), { timeout: 300000 });
     if (슬롯묶음) {
@@ -2809,15 +2820,42 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   try { 원래 = 덧.원래글 != null ? 덧.원래글 : fs.readFileSync(옵션.지시문 || 0, 'utf8').replace(/^﻿/, ''); } catch (e) { 알림(`지시문을 읽지 못했다(${e?.code || e?.message})`); return 2; }
   if (!원래.trim()) { 알림('지시문이 비었다'); return 2; }
   const 흐름 = { 지시문시도: false, 기준머리: 처음저장소.머리, 기준지문: 처음저장소.지문 };
-  try { return await 원격으로(env, 옵션, 원래, 흐름, 도구); } catch (e) {
+  // 직접 원격오푸스워커를 호출한 실행도 원격 성공 · 실패를 PC 공용 장부에 1줄 남긴다(오푸스워커 위임은 장부생략: true · 폴백 시는 오푸스워커가
+  // requestedMode remote-direct · local/fallback 한 줄로 기록). 시험 맥락(NODE_TEST_CONTEXT · SYNK_CLAUDE_BIN · 시험 실행기 안 · 가짜 ssh실행/실행로컬을
+  // 장부파일 없이 넣은 호출)은 장부를 쓰지 않는다 — 장부를 시험하려면 덧.장부강제: true와 함께 덧.장부파일을 준다(CB4).
+  const 가드끔 = 라우팅장부.가드꺼짐(env);
+  const 시험맥락 = !덧.장부강제 && Boolean(env.NODE_TEST_CONTEXT || env.SYNK_CLAUDE_BIN || process.env.NODE_TEST_CONTEXT || (!덧.장부파일 && (덧.실행로컬 || 덧.ssh실행)));
+  const 장부씀 = !덧.장부생략 && !시험맥락 && !가드끔;
+  const runId = crypto.randomUUID();
+  const 시작ms = Date.now();
+  let 로컬폴백됨 = false;
+  let 종료코드 = 1;
+  try {
+    종료코드 = await 원격으로(env, 옵션, 원래, 흐름, 도구);
+    return 종료코드;
+  } catch (e) {
     const 까닭 = 짧게(e?.message || e, 400);
-    if (흐름.지시문시도) { 알림(`🔴 지시문을 보낸 뒤 실패했다 · 이 PC에서 다시 돌리지 않는다 · ${까닭}`); return 1; }
-    if (e?.로컬대체불가) { 알림(`🔴 이 PC의 상태 때문에 멈췄다 · 이 PC에서 대신 돌지도 않는다 · ${까닭}`); return 1; }
-    if (!옵션.로컬대체) { 알림(`🔴 서버를 쓰지 못했다 · ${까닭}`); return 1; }
+    if (흐름.지시문시도) { 알림(`🔴 지시문을 보낸 뒤 실패했다 · 이 PC에서 다시 돌리지 않는다 · ${까닭}`); 종료코드 = 1; return 1; }
+    if (e?.로컬대체불가) { 알림(`🔴 이 PC의 상태 때문에 멈췄다 · 이 PC에서 대신 돌지도 않는다 · ${까닭}`); 종료코드 = 1; return 1; }
+    if (!옵션.로컬대체) { 알림(`🔴 서버를 쓰지 못했다 · ${까닭}`); 종료코드 = 1; return 1; }
     // 잠금을 기다리다 시간이 다 된 사이 브랜치가 바뀌었을 수 있다 — 처음 HEAD가 아니면 이 PC에서도 돌지 않는다.
-    if (지금헤드지문(폴더) !== 흐름.기준지문) { 알림(`🔴 서버를 쓰지 못했고, 그 사이 이 PC의 HEAD가 바뀌어 이 PC에서 대신 돌지도 않는다 · ${까닭}`); return 1; }
+    if (지금헤드지문(폴더) !== 흐름.기준지문) { 알림(`🔴 서버를 쓰지 못했고, 그 사이 이 PC의 HEAD가 바뀌어 이 PC에서 대신 돌지도 않는다 · ${까닭}`); 종료코드 = 1; return 1; }
     알림(`서버를 쓰지 못해 이 PC에서 돈다 · ${까닭}`);
-    return (덧.로컬실행 || 로컬실행)(로컬인자(argv), env, { 원래글: 원래, 지시문파일: 옵션.지시문, ...(덧.로컬실행 ? {} : { 오푸스 }) });
+    로컬폴백됨 = true;
+    return (덧.로컬실행 || 로컬실행)(로컬인자(argv), env, { 원래글: 원래, 지시문파일: 옵션.지시문, ...(덧.로컬실행 ? {} : { 오푸스, 요청모드덧: 'remote-direct', 시작ms덧: 시작ms }) });
+  } finally {
+    if (장부씀 && !로컬폴백됨) {
+      // 지시문이 서버에 한 번도 나가지 않은 실패(열쇠 없음 · 서버 꺼짐 · 준비 실패 · 이 PC 상태)는 원격 실행도 로컬 실행도 아니다(r2 GA12).
+      // resolvedTarget: 'aborted'로 남겨 아침점검의 실제 remote/local 실행 수와 원격 비율을 왜곡하지 않는다.
+      const 원격감 = 흐름.지시문시도;
+      try {
+        라우팅장부.장부기록(덧.장부파일 || 라우팅장부.기본장부파일경로(env), {
+          ts: new Date().toISOString(), runId, requestedMode: 'remote-direct',
+          resolvedTarget: 원격감 ? 'remote' : 'aborted', reasonCode: 원격감 ? 'remote-direct' : 'remote-precheck-failed',
+          exitCode: 종료코드, durationMs: Date.now() - 시작ms, model: 옵션.model,
+        });
+      } catch { /* 장부 쓰기 실패는 워커 종료 코드를 바꾸지 않는다 */ }
+    }
   }
 }
 

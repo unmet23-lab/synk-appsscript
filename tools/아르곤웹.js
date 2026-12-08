@@ -1099,7 +1099,23 @@ function 실행기기록(job, u, mode) {
 
 // 페이지 스크립트 한 번. 파일을 올리는 보내기는 올리기 잠금을 쥐고 띄워, 스크립트가 스스로 풀 때까지(누르기 직전 · 그 앞에서 끝남 · 마감) 본다.
 // 실행기 출력은 끝에 한꺼번에 올 때가 있어(현장노트 gemini_사진) 잠금이 풀렸는지는 owner.json으로 본다. 선택 = { 이름(줄 이름), 그만() }
+// ego 차례(축 3-C, lib/ego차례.js) — 실제 ego-browser를 띄우는 한 번을 이 PC의 ego 동시 상한(평시 2 · LoRA 학습 중 1) 안에서 돈다.
+// 하위 미학맹검.js는 이 도구를 부르므로 따로 잡지 않는다. 시험이 실행기를 가짜로 바꿨거나 시험 맥락이면 그대로 지난다(기다림 상한을 넘겨도 진행).
+const 기본에고 = 설정.에고;
 async function 페이지돌리기(job, u, mode, 계정, 선택 = {}) {
+  if (설정.에고 !== 기본에고 || process.env.NODE_TEST_CONTEXT) return 페이지한번(job, u, mode, 계정, 선택);
+  return require('./lib/ego차례.js').ego실행감싸기({ tag: 'argonweb' }, () => {
+    // 자리를 기다린(최대 15분) 사이 보내기가 그만되었으면 페이지를 띄우지 않는다(GA6) — 아래 올리기 잠금 대기의 그만과 같은 꼴로 돌려준다
+    if (mode === '보내기' && typeof 선택.그만 === 'function' && 선택.그만()) {
+      const 기록 = 실행기기록(job, u, mode);
+      기록.끝({ code: null, 그만: true });
+      return { code: null, 출력: '', 기록: 기록.기록, 그만: true };
+    }
+    return 페이지한번(job, u, mode, 계정, 선택);
+  });
+}
+
+async function 페이지한번(job, u, mode, 계정, 선택 = {}) {
   const 기록 = 실행기기록(job, u, mode); // 파일을 못 쓰면 잠금 · 브라우저를 잡기 전에 멈춘다
   let 잠금 = null;
   if (mode === '보내기' && (job.files || []).length) {
