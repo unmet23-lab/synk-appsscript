@@ -849,6 +849,13 @@
 - 고침: 메모리가 풀린 뒤 다시 시작한다. 브리프가 거둬들여졌으므로 같은 브리프로 새 세션을 띄운다. 실패한 창에서 다시 시도할 때 브리프가 다시 가는지는 확인 안 함. 끝난 세션을 보관하면 Claude 프로세스가 줄어든다. 20:30쯤 잰 값은 실제 메모리 63.4GB 중 23.4GB 남음, 약속 한도(메모리와 페이지 파일) 113.4GB 중 44.9GB 남음이었다. 이때 claude.exe 43개가 약속 21.3GB를, python 10개가 8.2GB를 쓰고 있었다.
 - 다시 확인: `main.log`에서 `full checkout`, `Out of memory`, `memory pressure`를 찾아 그 세션 id 근처의 오류 줄을 본다. 다시 띄운 세션은 같은 기록에 「Full checkout done」 줄을 남기고 첫 차례를 시작해야 한다.
 
+### 예약 회차의 EnterWorktree가 「registration was left in place」로 실패하면 사본은 반쯤 채워지고 색인은 비어 있다 — PowerShell의 git으로 색인부터 되살린다 (2026-12-09 Claude)
+
+- 증상: 12-09 04:24 `origin-plan` 회차의 `EnterWorktree`(name)가 약 48분 붙들린 뒤 「worktree registration … was left in place」로 실패했다. 같은 이름의 사본과 가지는 생겼고, `EnterWorktree`(path)로는 들어가졌다. 안에서 `git ls-files`는 0개, `git status`는 모든 파일을 지움으로 보였고, 디스크에는 파일이 절반쯤만 있었다(지운 표시 36,224개). 회차 시간 80분 가운데 50분이 여기서 나갔다.
+- 원인: 사본을 채우던 checkout(04:25:34에 뜬 git)이 끝나지 못하고 색인을 쓰기 전에 멈췄다. 그 사이 `index.lock`이 남아 다른 git을 막았다. 같은 시각 Bash(MSYS)의 git은 `git restore`에서 `Out of memory, malloc failed`로 죽었고 `wc`도 cygheap 오류를 냈다. 실제 메모리(64GB 중 39GB 남음)는 넉넉했으니 Bash 쪽 프로세스 공간 문제로 본다.
+- 고침: `index.lock`이 없어질 때까지(멈춘 git이 끝날 때까지) 기다린 뒤 PowerShell에서 `git reset -q`로 색인을 HEAD로 채운다(3분 남짓). 빠진 파일 가운데 그림 · 소리 · 영상이 아닌 것만 `git ls-files --deleted -z`로 골라 `git restore --worktree --pathspec-from-file=<목록> --pathspec-file-nul`로 되살린다(PowerShell에서 3분). 그다음 `들기 --실행` · `따라가기 --실행`은 그대로 된다. 다만 `들기`의 `가볍게`는 빠진 미디어를 「커밋하지 않은 파일」로 세어 멈추므로, 올리기는 경로를 지정해서 한다.
+- 다시 확인: 회차 시작에 `git ls-files | Measure-Object`가 0이거나 `git status --short`가 수만 줄이면 이 경우다. 같은 일이 또 나면 `%LOCALAPPDATA%\Claude\logs\main.log`에서 그 시각의 `Out of memory` · `memory pressure` 줄을 함께 본다(이번 회차는 보지 않았다).
+
 ### 앱 세션에서 띄운 `claude -p`는 앱 계정이 아니라 CLI 로그인(`~/.claude`) 계정으로 돈다 — 그 계정의 주간 몫이 차면 앱이 멀쩡해도 막힌다 (2026-11-18 Claude · 첫 컷 다른 눈)
 
 - 증상: 첫 컷 검사의 Claude 눈(`node tools/크레딧실행.js 중계 -- -p --model claude-opus-5-5 …`)이 「경로=구독」으로 떠서 「Credit balance is too low」로 끝났다. 같은 자리에서 키 없이 `claude -p`를 바로 부르니 opus · fable · sonnet 모두 「You've hit your weekly limit · resets Nov 23」였다. 그때 이 앱 세션은 다른 계정으로 멀쩡히 돌고 있었다.
