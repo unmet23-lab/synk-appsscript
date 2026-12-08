@@ -10,7 +10,10 @@
 <style>
 /* 홈: 시안 나(Lando Norris, Awwwards 올해의 사이트 2025)의 짜임 — 화면을 채운 선언문과 장면 띠, 아래 두 이름이 좌우 두 문 */
 .say{position:relative;min-height:100vh;background:#0b0b0b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:110px 48px 120px;text-align:center}
-.say h1{font-family:var(--kr);font-weight:300;font-size:clamp(34px,5.3vw,80px);line-height:1.13;letter-spacing:-.05em;max-width:13em;text-wrap:balance}
+/* 회사의 가치를 한마디로 보이는 짧은 문장(12-08 카본 2회차)은 앞 판 크기로는 두 줄에 그쳐 화면이 비었다. 글자를 키워 서너 줄로 화면을 채운다.
+   높이가 낮은 노트북 화면에서도 장면 띠까지 첫 화면에 들도록 높이(vh)로도 묶는다. .was는 앞 판 문장을 견줄 때의 크기다 */
+.say h1{font-family:var(--kr);font-weight:300;font-size:clamp(40px,min(7vw,11.8vh),108px);line-height:1.1;letter-spacing:-.05em;max-width:9.4em;text-wrap:balance}
+.say h1.was{font-size:clamp(34px,5.3vw,80px);line-height:1.13;max-width:13em}
 .say h1 b{font-weight:800;white-space:nowrap}
 .reel{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:100%;max-width:1344px;margin-top:52px;text-align:left}
 .reel a{display:block}
@@ -58,7 +61,8 @@
   .reel{display:flex;overflow-x:auto;margin:36px -22px 0;padding:0 22px;width:auto;max-width:none;align-self:stretch;scrollbar-width:none}
   .reel::-webkit-scrollbar{display:none}
   .reel figure{flex:none;width:58vw}
-  .say h1{font-size:10.2vw;line-height:1.16}
+  .say h1{font-size:11.6vw;line-height:1.14}
+  .say h1.was{font-size:10.2vw;line-height:1.16}
   .gate{display:flex;flex-direction:column;height:auto;min-height:0}
   .side{height:46vh;min-height:280px}
   .side.l{order:1}
@@ -79,7 +83,7 @@
     <a class="logo" href="index.html" aria-label="synk 홈">synk</a>
     <nav><a href="ent.html">엔터테인먼트</a><a href="shift.html">SHIFT</a><a href="#">SYNK 소개</a><span class="lang"><b>한글</b><a href="#">ENG</a><a href="#">MN</a></span></nav>
   </header>
-  <h1 data-copy="A">영상으로 익히는 <b>한국어와 생활</b>, 초안부터 써 두는 <b>AI 사무실</b>을 함께 만듭니다.</h1>
+  <h1 data-copy="A">따분한 공부와 어려운 일이 AI로 <b>재밌고</b> <b>쉬워집니다</b>.</h1>
   <div class="reel" aria-label="SYNK가 만든 장면">
     <figure><a href="ent.html#artist"><img src="../img/ent-opalin.webp" alt="돌계단에 선 버추얼 아이돌 오팔린 네 사람"></a><figcaption>버추얼 아이돌 오팔린</figcaption></figure>
     <figure><a href="ent.html#contents"><img src="../img/lab-bangbbang.webp" alt="몽글 숏폼 〈방빵팡〉의 한 장면. 빵집 앞에서 빵을 안은 몽글과 아이" style="object-position:50% 64%"></a><figcaption>한국어 숏폼 〈방빵팡〉</figcaption></figure>
@@ -112,5 +116,28 @@
   <div class="small"><a href="#">회사</a><a href="#">개인정보처리방침</a><a href="#">이용약관</a><a href="#">데이터 삭제</a><a href="#">사업자 정보</a><span>© 2026 SYNK</span></div>
   <div class="word" aria-hidden="true">synk</div>
 </footer>
+<script>
+/* 첫 문구 후보 견줌(12-08 유호님 「이 첫 문구가 회사의 가치를 좀 안보여줘 … 카본이랑 한번 협업해볼래」).
+   ?h=번호로 바꿔 끼운다. 0은 앞 판 문구다. 문구는 카본이 지었고, 굵은 낱말은 b 칸이다. 하나로 정해지면 이 표를 지운다 */
+(() => {
+  // 1~3은 카본 2회차 최종 후보(1은 카본 「나」 결의 대안, 2는 카본 추천, 3은 「다」 결), 4는 카본 「가」 결이다. 1회차 열 개는 폴더 README에 있다
+  const H = [
+    { t: '영상으로 익히는 한국어와 생활, 초안부터 써 두는 AI 사무실을 함께 만듭니다.', b: ['한국어와 생활', 'AI 사무실'] },
+    { t: '따분한 공부와 어려운 일이 AI로 재밌고 쉬워집니다.', b: ['재밌고', '쉬워집니다'] },
+    { t: '어려운 공부와 일이 AI로 재밌고 쉬워집니다.', b: ['재밌고', '쉬워집니다'] },
+    { t: '숙제 같던 공부와 일을 AI로 즐겁게 끝냅니다.', b: ['즐겁게'] },
+    { t: '따분하던 공부와 복잡한 일을 AI로 재밌게 해결합니다.', b: ['재밌게'] },
+  ];
+  const q = new URLSearchParams(location.search).get('h');
+  const one = q === null ? null : H[Number(q)];
+  if (!one) return;
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  let html = esc(one.t);
+  for (const w of one.b) html = html.replace(esc(w), `<b>${esc(w)}</b>`);
+  const h1 = document.querySelector('.say h1');
+  h1.innerHTML = html;
+  h1.classList.toggle('was', q === '0');
+})();
+</script>
 </body>
 </html>
