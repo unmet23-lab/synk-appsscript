@@ -156,6 +156,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     clear:owner=>ipcRenderer.invoke('orb-qa-cards','clear',owner)
   })} : {}),
   openEstimate:async()=>{calls.push('openEstimate');return {ok:true};},
+  // SYNK Calm 창 다리(main.cjs openCalm)는 --orb-qa-calm으로 연 창에만 둔다. 커스텀 목록 「휴식」과 Ctrl+K가 이 다리를 부르는지 본다
+  ...(process.argv.includes('--orb-qa-calm') ? {openCalm:async()=>{calls.push('openCalm');return {ok:true};}} : {}),
   openPublicApp:async id=>{calls.push('openPublicApp:'+id);return {ok:true,id,externalBrowser:true};},
   pulseView:Object.freeze({
     place:async value=>{pulsePlaced.push({visible:value?.visible===true,top:value?.top});pulseCover(value);return {ok:true,open:pulseOpen};},

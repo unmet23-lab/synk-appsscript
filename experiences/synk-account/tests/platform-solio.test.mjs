@@ -43,6 +43,21 @@ test('the SOLIO page: underline tabs, home with what works now, backup only in p
   assert.equal(solioPage('unknown'), solioPage());
 });
 
+test('the SOLIO home lists SYNK Calm as a public app that opens synk.im/calm in a new window without the account launch path', () => {
+  const home = solioPage();
+  const row = /<li class="row"><a class="row-main" href="([^"]+)"([^>]*)>SYNK Calm ↗<\/a><span class="solio-state">([^]*?)<\/span><p class="solio-row-text">([^<]+)<\/p><\/li><\/ul>/.exec(home);
+  assert.ok(row, 'Calm row closes the list');
+  assert.equal(row[1], 'https://synk.im/calm/');
+  assert.match(row[2], /target="_blank"/);assert.match(row[2], /rel="noopener noreferrer"/);
+  // data-web은 계정 확인 · 열기 기록 길이다. 계정이 필요 없는 Calm에는 붙이지 않는다
+  assert.doesNotMatch(row[2], /data-web/);
+  assert.match(row[3], /data-tone="ok"[^]*로그인 없이 무료$/);
+  assert.equal(row[4], '호흡 리듬과 소리로 과열된 머리를 식혀요.');
+  // 앞의 두 줄(AI 구독 관리 → 백업·복구)은 그대로이고 Calm은 그 뒤다
+  assert.ok(home.indexOf('AI 구독 관리</a>') < home.indexOf('백업·복구</a><span') && home.indexOf('백업·복구</a><span') < home.indexOf('SYNK Calm ↗'));
+  for (const word of ['명상', '호흡', 'calm', '두통']) assert.match(solioDiscoverSection(word), /<a class="row-main" href="#solio">SYNK Calm<\/a>/, word);
+});
+
 test('home and discover: SOLIO has one home cell, and search finds the moved places by their old names', () => {
   const cell = solioHomeItem(true);
   assert.match(cell, /^<li class="shelf-item big home-item solio-item" data-shortcut="solio"><a class="shelf-link" href="#solio">/);

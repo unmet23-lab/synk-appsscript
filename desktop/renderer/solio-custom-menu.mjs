@@ -23,6 +23,7 @@ export const CUSTOM_MENU_GROUPS = Object.freeze([
   Object.freeze({ key: 'checkup', label: '점검실' }),
   Object.freeze({ key: 'office', label: '사무실' }),
   Object.freeze({ key: 'tools', label: '실무 도구' }),
+  Object.freeze({ key: 'rest', label: '휴식' }),
   Object.freeze({ key: 'app', label: '앱과 계정' }),
 ]);
 const item = (group, key, label, desc, run, need, keywords = []) => Object.freeze({ key, group, label, desc, run: Object.freeze(run), need, keywords: Object.freeze(keywords) });
@@ -52,6 +53,8 @@ export const CUSTOM_MENU_CATALOG = Object.freeze([
   item('tools', 'export', '설정 내보내기', '현재 설정과 작업 지침을 파일 하나로 내보냅니다.', { kind: 'room', key: 'export' }, 'export', ['내보내기', 'export']),
   item('tools', 'books', 'SYNK 서재', '보유한 도서와 읽기 링크를 확인합니다.', { kind: 'room', key: 'books' }, 'books', ['서재', '도서', '책', 'books']),
   item('tools', 'community', '커뮤니티', '다른 사용자의 규칙과 활용 사례를 봅니다.', { kind: 'nav', target: 'community' }, 'community', ['커뮤니티', 'community']),
+  // SYNK Calm(2026-12-08): 본체가 띄우는 Calm 전용 창을 연다(orb-face.mjs openCalm). 그 다리가 있는 PC에서만 고를 수 있다
+  item('rest', 'calm', 'SYNK Calm', '호흡 리듬과 소리로 과열된 머리를 식힙니다.', { kind: 'calm' }, 'calm', ['calm', '캄', '명상', '호흡', '휴식', '쉼', '소리', '두통', '피로', '집중', '수면']),
   item('app', 'settings', '설정', '화면 테마, 보고 스타일, 업데이트와 앱 환경을 설정합니다.', { kind: 'aside', key: 'settings' }, 'member', ['설정', 'settings', '테마']),
   item('app', 'account', '내 계정', '로그인 정보와 계정 설정을 확인합니다.', { kind: 'aside', key: 'account' }, 'account', ['계정', 'account', '로그인']),
 ]);

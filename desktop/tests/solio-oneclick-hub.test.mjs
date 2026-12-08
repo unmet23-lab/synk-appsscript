@@ -1806,3 +1806,18 @@ test('Fable solio-unified-update-v4-20261207 F4: cockpit 05 and the one-click bo
     assert.doesNotMatch(want, /[·—]/);
   }
 });
+
+test('command palette: SYNK Calm stands under 휴식 right before the screen and account rows, only on a PC with the Calm window bridge (2026-12-08)', () => {
+  const hub = buildOneclickHub(FULL);
+  const seg = { tabs: ['oneclick', 'office'], on: 'oneclick' };
+  assert.equal(buildCommandPalette({ hub, seg }).items.some(i => i.id === 'calm'), false, 'Calm 창 다리가 없으면 줄이 없다');
+  const all = buildCommandPalette({ hub, seg, calmOn: true });
+  const calm = all.items.find(i => i.id === 'calm');
+  assert.deepEqual([calm.section, calm.label, calm.hint, calm.desc, calm.run], ['휴식', 'SYNK Calm', '호흡과 소리로 머리를 식힙니다', '호흡 리듬과 소리로 과열된 머리를 식힙니다.', { kind: 'calm' }]);
+  assert.deepEqual(all.items.map(i => i.id).slice(-4), ['calm', 'theme', 'settings', 'account']);
+  assert.doesNotMatch(calm.label + calm.hint + calm.desc, /[·—]|해요|드려요/);
+  for (const query of ['calm', 'Calm', '명상', '호흡', '두통', '쉼', '수면']) assert.equal(buildCommandPalette({ query, hub, seg, calmOn: true }).items[0]?.id, 'calm', query);
+  // 얼굴 화면이 방 장면의 calmOn을 팔레트까지 그대로 넘긴다
+  assert.ok(fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8').includes('calmOn: ocRoom?.calmOn === true'));
+  assert.ok(fs.readFileSync(new URL('../renderer/solio-oneclick-hub-view.mjs', import.meta.url), 'utf8').includes('calmOn: !!m.calmOn'));
+});

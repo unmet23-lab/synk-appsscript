@@ -21,10 +21,10 @@ async function settle(n = 12) { for (let i = 0; i < n; i++) { await tick(); if (
 const ALL_CAN = { pc: true, backup: true, workflows: true, office: true, health: true, visits: true, rsi: true, officeTasking: true, idea: true, motif: true, export: true, books: true, community: true, account: true };
 
 /* ── 1. 순수 모델 ── */
-test('model: 27 keys in four groups with the fixed names, the same list as the prefs store and the preload bridge', () => {
-  assert.equal(CUSTOM_MENU_CATALOG.length, 27);
-  assert.deepEqual(CUSTOM_MENU_GROUPS.map(g => [g.key, g.label]), [['checkup', '점검실'], ['office', '사무실'], ['tools', '실무 도구'], ['app', '앱과 계정']]);
-  assert.deepEqual([...CUSTOM_MENU_KEYS], ['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'settings', 'account']);
+test('model: 28 keys in five groups with the fixed names, the same list as the prefs store and the preload bridge', () => {
+  assert.equal(CUSTOM_MENU_CATALOG.length, 28);
+  assert.deepEqual(CUSTOM_MENU_GROUPS.map(g => [g.key, g.label]), [['checkup', '점검실'], ['office', '사무실'], ['tools', '실무 도구'], ['rest', '휴식'], ['app', '앱과 계정']]);
+  assert.deepEqual([...CUSTOM_MENU_KEYS], ['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'calm', 'settings', 'account']);
   const { CUSTOM_MENU_KEYS: stored } = require('../src/solio-user-prefs.cjs');
   assert.deepEqual([...stored], [...CUSTOM_MENU_KEYS], '본체 저장의 허용 목록과 같다');
   const preload = fs.readFileSync(new URL('../src/preload.cjs', import.meta.url), 'utf8');
@@ -35,6 +35,9 @@ test('model: 27 keys in four groups with the fixed names, the same list as the p
   assert.deepEqual([byKey.contests.label, byKey.contests.run, byKey.contests.need], ['공모전 조사관', { kind: 'office-feature', feature: 'contests' }, 'officeTasking']);
   assert.deepEqual([byKey.idea.run, byKey.community.run, byKey.books.run, byKey.account.run], [{ kind: 'office-idea' }, { kind: 'nav', target: 'community' }, { kind: 'room', key: 'books' }, { kind: 'aside', key: 'account' }]);
   assert.equal(byKey.settings.desc, '화면 테마, 보고 스타일, 업데이트와 앱 환경을 설정합니다.');
+  // SYNK Calm(12-08): 「휴식」 묶음의 하나뿐인 항목이다. 본체가 Calm 창 다리를 줄 때(can.calm)만 고를 수 있다
+  assert.deepEqual([byKey.calm.group, byKey.calm.label, byKey.calm.desc, byKey.calm.run, byKey.calm.need], ['rest', 'SYNK Calm', '호흡 리듬과 소리로 과열된 머리를 식힙니다.', { kind: 'calm' }, 'calm']);
+  assert.deepEqual([customMenuAvailable('calm', {}), customMenuAvailable('calm', { calm: true })], [false, true]);
   for (const c of CUSTOM_MENU_CATALOG) assert.ok(!BANNED.test(c.label + c.desc), c.key);
   for (const s of Object.values(CUSTOM_MENU_TEXT)) assert.ok(!BANNED.test(s), s);
   assert.deepEqual([CUSTOM_MENU_TEXT.tab, CUSTOM_MENU_TEXT.subnavLabel, CUSTOM_MENU_TEXT.subnavFirst, CUSTOM_MENU_TEXT.title], ['커스텀', '커스텀의 방', '커스텀 목록', '커스텀 목록']);
@@ -109,6 +112,8 @@ test('model: the scene shows only openable keys with live lines from the cockpit
   assert.deepEqual(pick.groups.map(g => [g.label, g.items.map(i => [i.key, i.selected])]), [['점검실', [['oneclick', false], ['pc', true], ['subs', false]]], ['사무실', [['office-oneclick', false], ['todo', false], ['bizplan', false]]], ['앱과 계정', [['settings', false]]]]);
   assert.deepEqual(customMenuPicker([], ALL_CAN, '공모').groups.flatMap(g => g.items.map(i => i.key)), ['contests']);
   assert.deepEqual(customMenuPicker([], ALL_CAN, '없는낱말zz').empty, true);
+  assert.deepEqual(customMenuPicker([], { ...ALL_CAN, calm: true }, '명상').groups.map(g => [g.label, g.items.map(i => i.key)]), [['휴식', ['calm']]]);
+  assert.equal(customMenuPicker([], ALL_CAN, '명상').empty, true, 'Calm 창 다리가 없는 PC에서는 고르기 목록에 서지 않는다');
   assert.equal(customMenuAvailable('account', {}), false);
   assert.equal(customMenuAvailable('settings', {}), true);
 });
@@ -349,6 +354,97 @@ test('controller: opening items keeps the 커스텀 tab; asides and windows come
   // 목록에 없는 열쇠는 열지 않는다
   assert.equal(act(h, { act: 'open', key: 'oss' }), false);
   assert.equal(act(h, { act: 'open', key: 'nope' }), false);
+});
+
+test('controller: SYNK Calm opens its own window from the 커스텀 list and from Ctrl K without moving the tab, and a failed open says one line in the switch (2026-12-08)', async t => {
+  const prefs = prefsBridge({ customMenu: ['calm', 'todo'], updatedAt: 6 });
+  let opened = 0, answer = { ok: true };
+  const h = await enter(t, rich(prefs, { onOpenCalm: async () => { opened++; return answer; } }));
+  h.face.handle('seg', 'custom');
+  await settle();
+  let r = h.room();
+  assert.deepEqual([r.calmOn, r.custom.items.map(i => i.key)], [true, ['calm', 'todo']]);
+  assert.equal(act(h, { act: 'open', key: 'calm' }), true);
+  await settle();
+  r = h.room();
+  assert.deepEqual([opened, r.prog, r.seg.on, r.subnav.on], [1, 'custom', 'custom', 'custom'], '따로 뜨는 창이라 커스텀 목록 그대로다');
+  // 커스텀에서 연 일감 확인 위에서 Ctrl K로 열어도 탭과 하위 탭이 그대로다
+  act(h, { act: 'open', key: 'todo' });
+  await settle();
+  assert.equal(h.face.handle('oneclick-run', { kind: 'calm' }), true);
+  await settle();
+  r = h.room();
+  assert.deepEqual([opened, r.todo.open, r.seg.on, r.subnav.axis, r.subnav.on], [2, true, 'custom', 'custom', 'todo']);
+  // 커스텀 하위 탭의 「SYNK Calm」을 일감 확인 위에서 눌러도 하위 탭 활성은 보이는 일감 확인에 남는다(카본 검수 A1)
+  assert.ok(r.subnav.items.some(i => i.key === 'calm'), 'Calm도 커스텀 하위 탭에 선다');
+  const progBefore = r.prog;
+  assert.equal(h.face.handle('subnav', 'calm'), true);
+  await settle();
+  r = h.room();
+  assert.deepEqual([opened, r.todo.open, r.prog, r.seg.on, r.subnav.axis, r.subnav.on], [3, true, progBefore, 'custom', 'custom', 'todo'], '본체 화면도 하위 탭도 그대로다');
+  // 커스텀 목록으로 돌아와 하위 탭에서 누르면 활성은 「커스텀 목록」 그대로다
+  assert.equal(h.face.handle('subnav', 'custom'), true);
+  await settle();
+  assert.equal(h.face.handle('subnav', 'calm'), true);
+  await settle();
+  r = h.room();
+  assert.deepEqual([opened, r.prog, r.todo.open, r.seg.on, r.subnav.on], [4, 'custom', false, 'custom', 'custom']);
+  // 창을 열지 못하면 펼침에 한 줄로 알린다
+  answer = { ok: false, code: 'CALM_OPEN_FAILED', message: 'Calm을 열지 못했습니다. 인터넷 연결을 확인한 뒤 다시 열어 주세요.' };
+  assert.equal(h.face.handle('oneclick-run', { kind: 'calm' }), true);
+  await settle();
+  assert.equal(h.view.last().fan?.error, 'Calm을 열지 못했습니다. 인터넷 연결을 확인한 뒤 다시 열어 주세요.');
+});
+
+test('controller: a late Calm failure stays quiet when a side room opened, closed or the place moved meanwhile, but speaks over the same side room it was opened from (Fable F3)', async t => {
+  const prefs = prefsBridge({ customMenu: ['calm', 'todo'], updatedAt: 6 });
+  let answer = null;
+  const h = await enter(t, rich(prefs, { onOpenCalm: () => { answer = Promise.withResolvers(); return answer.promise; } }));
+  const failed = { ok: false, code: 'CALM_OPEN_FAILED', message: 'Calm을 열지 못했습니다. 인터넷 연결을 확인한 뒤 다시 열어 주세요.' };
+  h.face.handle('seg', 'custom');
+  await settle();
+  // 인터넷이 끊긴 채 목록에서 누르고, 답이 오기 전에 머리의 「설정」을 열면 설정 위에 펼침이 서지 않는다
+  assert.equal(act(h, { act: 'open', key: 'calm' }), true);
+  await settle();
+  assert.equal(h.face.handle('settings-toggle'), true);
+  await settle();
+  answer.resolve(failed);
+  await settle();
+  let last = h.view.last();
+  assert.deepEqual([last.aside, last.fan?.error || ''], ['settings', ''], '곁방이 바뀌었으면 말하지 않는다');
+  // 설정을 열었다 닫고 돌아와 곁방이 같아 보여도 그 사이 옮겨 다녔으면 말하지 않는다
+  assert.equal(h.face.handle('settings-toggle'), true);
+  await settle();
+  assert.equal(act(h, { act: 'open', key: 'calm' }), true);
+  await settle();
+  assert.equal(h.face.handle('settings-toggle'), true);
+  await settle();
+  assert.equal(h.face.handle('settings-toggle'), true);
+  await settle();
+  answer.resolve(failed);
+  await settle();
+  last = h.view.last();
+  assert.deepEqual([last.aside, last.fan?.error || ''], [null, '']);
+  // 설정 위에서 Ctrl K로 열었고 설정이 그대로이면 그 실패는 말한다
+  assert.equal(h.face.handle('settings-toggle'), true);
+  await settle();
+  assert.equal(h.face.handle('oneclick-run', { kind: 'calm' }), true);
+  await settle();
+  answer.resolve(failed);
+  await settle();
+  last = h.view.last();
+  assert.deepEqual([last.aside, last.fan?.error], ['settings', failed.message]);
+});
+
+test('controller: without the Calm bridge a saved Calm key stays hidden and neither the list nor Ctrl K opens it', async t => {
+  const prefs = prefsBridge({ customMenu: ['calm', 'todo'], updatedAt: 6 });
+  const h = await enter(t, rich(prefs));
+  h.face.handle('seg', 'custom');
+  await settle();
+  const r = h.room();
+  assert.deepEqual([r.calmOn, r.custom.items.map(i => i.key), r.custom.hidden, r.custom.saved], [false, ['todo'], 1, ['calm', 'todo']]);
+  assert.equal(act(h, { act: 'open', key: 'calm' }), false);
+  assert.equal(h.face.handle('oneclick-run', { kind: 'calm' }), false);
 });
 
 test('controller: the prefs value wins over this PC, a late old snapshot never overwrites a fresher edit, and only the latest failure shows the error', async t => {

@@ -68,6 +68,7 @@ const {createMacApplicationLocationGate}=require('./mac-application-location.cjs
 const {createAiSubscriptions}=require('./ai-subscriptions.cjs');
 const {createCardReconciliation}=require('./card-reconciliation-service.cjs');
 const {createEstimateWindow}=require('./estimate-window.cjs');
+const {createCalmWindow}=require('./calm-window.cjs');
 const {createLocalServerGate}=require('./local-server-owner.cjs');
 const {createOffice,loadOfficeModel}=require('./office.cjs');
 const {enabled:officeTasksEnabled,createTaskRuntime}=require('./office-task-runtime.cjs');
@@ -135,7 +136,7 @@ const ARRIVE_SCENE_MS=4130;
 let waitingForFirstWindow=false,openBeforeStartupGate=false;
 let startupGate,startupWindow,updateRecovery,suiteStore,suitePublisher,suiteDeviceId=null,pendingDesktopAction,mainInitialized=false,mainWindowReady=false,quittingRequested=false;
 let companyEntry,companyPartitions,companyDestinations;
-let estimateWindow,cardReconciliation,cardContents;
+let estimateWindow,calmWindow,cardReconciliation,cardContents;
 let startupAllowed=runtime.clientId!=='platform'||!packaged||smoke;
 let appLocationReady=process.platform!=='darwin'||!packaged||smoke;
 const appLocation=createMacApplicationLocationGate({app,dialog,platform:process.platform,packaged,smoke,productName:current.productName});
@@ -283,6 +284,12 @@ function openEstimate(){
   if(runtime.clientId!=='platform'||smoke||!estimateBinding())return {ok:false,code:'SIGN_IN_REQUIRED'};
   estimateWindow ||= createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData:app.getPath('userData'),getParent:()=>window,getBinding:estimateBinding});
   return estimateWindow.open();
+}
+// SYNK Calm 전용 창(calm-window.cjs): 계정 없이 공개 주소 하나만 여는 플랫폼 창의 곁창이다. 로그인과 상관없이 연다.
+function openCalm(){
+  if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'CALM_UNAVAILABLE'};
+  calmWindow ||= createCalmWindow({BrowserWindow,session,shell,preferences});
+  return calmWindow.open();
 }
 // The company entry (company-entry.cjs, company-entry-destinations.cjs) binds every hand-off and lookup to main's own
 // account: auth's UUID generation and numeric epoch (the generation masked like PULSE's while the suite hides the
@@ -853,6 +860,7 @@ app.on('before-quit',()=>aiSubscriptions?.dispose());
 app.on('quit',()=>billingAssistant?.close());
 app.on('before-quit',()=>{chatgptConnection?.close();chatgptConnection=undefined;});
 app.on('before-quit',()=>estimateWindow?.close());
+app.on('before-quit',()=>calmWindow?.close());
 app.on('before-quit',()=>officeService?.close());
 app.on('before-quit',()=>{officeEmployeeTasks?.close();solioBizplanService?.dispose();solioWorkflowService?.dispose();});
 // 앱이 끝날 때 호스트에 bye만 보낸다. 죽이지 않는다. 하던 되살리기 · 옮겨 오기는 호스트가 마친다(SOLIO_ONE_CLIENT.md 2.1 「끝」)
@@ -1500,6 +1508,7 @@ function createWindow(){
     'synk:draft-recovery-save':(slot,value,owner)=>isPlatform?draftRecoveryRequests.save(slot,value,owner):{ok:false,code:'LAUNCHER_ONLY'},
     'synk:draft-recovery-clear':(slot,owner)=>isPlatform?draftRecoveryRequests.clear(slot,owner):{ok:false,code:'LAUNCHER_ONLY'},
     'synk:open-estimate':openEstimate,
+    'synk:open-calm':openCalm,
     'synk:open-public-app':id=>requireSuite(()=>publicApps.open(id)),
     'synk:open-portal-purpose':id=>isPlatform&&!smoke?requireSuite(()=>portalNavigation.openPurpose(id)):{ok:false,code:'PORTAL_PURPOSE_UNAVAILABLE'},
     'synk:teacher-preview':()=>requireSuite(()=>teacherPreview.open()),
