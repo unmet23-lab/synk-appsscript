@@ -6,7 +6,7 @@ import { createCafeStage } from './cafe_stage.mjs';
 import { createVoiceMic } from './voice_mic.mjs';
 import { createVrSfx } from './sfx_vr.mjs';
 import { LANGS, LANG_LABELS, LANG_STORAGE_KEY, captionJoined, dockHint, hintUi, initialLang, normalizeLang } from './hint_lang.mjs?v=2';
-import { recordCardSpec, saveRecordCard, shareRecordCard } from './record_card.mjs?v=2';
+import { recordCardSpec, saveRecordCard, shareRecordCard } from './record_card.mjs?v=3';
 import {
   PULSE_AT,
   VOICE_STUCK,

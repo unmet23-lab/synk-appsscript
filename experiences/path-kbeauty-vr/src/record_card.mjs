@@ -7,16 +7,16 @@ export const RECORD_H = 1350;
 
 // Seongsu K-beauty flagship palette: deep plum espresso, warm rose-gold, soft petal mint.
 export const RECORD_COLORS = Object.freeze({
-  bgTop: '#1a1118',
-  bgBottom: '#2b1b26',
-  panel: 'rgba(26, 17, 24, 0.90)',
-  ink: '#f8f2ee',
-  soft: '#dfd0ca',
+  bgTop: '#0a0a0a',
+  bgBottom: '#0b0b0b',
+  panel: 'rgba(11, 11, 11, 0.90)',
+  ink: '#ffffff',
+  soft: '#d4d4d4',
   faint: '#c4b1aa',
-  gold: '#eebfa3',
-  mint: '#9cdbd1',
-  line: 'rgba(238, 191, 163, 0.44)',
-  caseLine: 'rgba(156, 219, 209, 0.28)'
+  gold: '#fed027',
+  mint: '#ffffff',
+  line: 'rgba(255, 255, 255, 0.44)',
+  caseLine: 'rgba(255, 255, 255, 0.28)'
 });
 
 const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
@@ -130,8 +130,8 @@ export function drawRecordCard(g, spec) {
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
   const glow = g.createRadialGradient(W * 0.82, H * 0.08, 20, W * 0.82, H * 0.08, W * 0.7);
-  glow.addColorStop(0, 'rgba(238, 191, 163, 0.18)');
-  glow.addColorStop(1, 'rgba(238, 191, 163, 0)');
+  glow.addColorStop(0, 'rgba(255, 255, 255, 0.18)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
   g.fillStyle = glow;
   g.fillRect(0, 0, W, H);
 
@@ -217,7 +217,7 @@ export function drawRecordCard(g, spec) {
       by += 62;
     }
     roundRect(g, bx, by, cw, 50, 25);
-    g.fillStyle = 'rgba(238, 191, 163, 0.15)';
+    g.fillStyle = 'rgba(255, 255, 255, 0.15)';
     g.fill();
     g.strokeStyle = C.gold;
     g.lineWidth = 2;
@@ -233,7 +233,7 @@ export function drawRecordCard(g, spec) {
     g.fillText(spec.langLine, L, H - 132);
   }
 
-  g.strokeStyle = 'rgba(238, 191, 163, 0.22)';
+  g.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   g.lineWidth = 1;
   g.beginPath();
   g.moveTo(L, H - 108);

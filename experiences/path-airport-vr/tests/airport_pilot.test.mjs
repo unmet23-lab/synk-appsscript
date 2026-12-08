@@ -457,11 +457,11 @@ test('언어 단추 여섯 개와 캐시 토큰: 같은 모듈은 어디서나 �
     const attr = l.id === 'zh' ? 'zh-Hans' : l.id;
     assert.ok(box.includes(`data-lang="${l.id}" lang="${attr}" aria-label="${l.label}"><span class="lang-full">${l.label}</span><span class="lang-short" aria-hidden="true">${l.short}</span></button>`), l.id);
   }
-  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=2" \/>/);
-  assert.match(html, /<script type="module" src="src\/app\.mjs\?v=2"><\/script>/);
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=3" \/>/);
+  assert.match(html, /<script type="module" src="src\/app\.mjs\?v=3"><\/script>/);
   const app = read('src/app.mjs');
   assert.match(app, /from '\.\/hint_lang\.mjs\?v=2';/);
-  assert.match(app, /from '\.\/record_card\.mjs\?v=2';/);
+  assert.match(app, /from '\.\/record_card\.mjs\?v=3';/);
   assert.match(app, /from '\.\/airport_ui\.mjs\?v=2';/);
   assert.match(read('src/record_card.mjs'), /from '\.\/hint_lang\.mjs\?v=2';/);
   assert.match(read('src/airport_ui.mjs'), /from '\.\/hint_lang\.mjs\?v=2';/);

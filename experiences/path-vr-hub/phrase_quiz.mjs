@@ -1,6 +1,6 @@
 // Commute auto-play helper & non-evaluative blind listening drill for the SYNK PATH phrasebook.
 // Uses only baked cast MP3 clips with zero device TTS and zero server storage.
-import { pickLang } from './copy.mjs?v=5';
+import { pickLang } from './copy.mjs?v=6';
 
 export const AUTOPLAY_GAP_MS = 2000;
 export const QUIZ_ROUND_SIZE = 5;

@@ -7,16 +7,16 @@ export const RECORD_H = 1350;
 
 // Yeonnam specialty cafe palette: deep espresso, roasted caramel gold, matcha sage mint.
 export const RECORD_COLORS = Object.freeze({
-  bgTop: '#16110e',
-  bgBottom: '#241a13',
-  panel: 'rgba(22, 17, 14, 0.90)',
-  ink: '#f6eee4',
-  soft: '#dfd2c3',
+  bgTop: '#0a0a0a',
+  bgBottom: '#0b0b0b',
+  panel: 'rgba(11, 11, 11, 0.90)',
+  ink: '#ffffff',
+  soft: '#d4d4d4',
   faint: '#c3b4a4',
-  gold: '#e2a86b',
-  mint: '#8fc7ad',
+  gold: '#fed027',
+  mint: '#ffffff',
   line: 'rgba(226, 168, 107, 0.44)',
-  caseLine: 'rgba(143, 199, 173, 0.28)'
+  caseLine: 'rgba(255, 255, 255, 0.28)'
 });
 
 const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";

@@ -2,10 +2,10 @@
 // One live workplace rotates every day; three short steps (shadow 3 phrases, 3 blind listening
 // questions, one live shift) fill a browser-local streak calendar. Nothing is sent to any server:
 // the record lives only in localStorage on this device and the 1080x1350 card is drawn locally.
-import { COPY, pickLang, withLang, CARDS } from './copy.mjs?v=5';
-import { PHRASES } from './phrases_data.mjs?v=5';
-import { drawQrToCanvas } from './qr_svg.mjs?v=5';
-import { roundRect, fitFont, fitWrappedLines, isoStamp, canvasToPngBlob } from './canvas_text.mjs?v=5';
+import { COPY, pickLang, withLang, CARDS } from './copy.mjs?v=6';
+import { PHRASES } from './phrases_data.mjs?v=6';
+import { drawQrToCanvas } from './qr_svg.mjs?v=6';
+import { roundRect, fitFont, fitWrappedLines, isoStamp, canvasToPngBlob } from './canvas_text.mjs?v=6';
 
 export const DAILY_STORAGE_KEY = 'synk-path-vr-daily';
 export const DAILY_WORKPLACES = Object.freeze(['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'airport']);
@@ -466,31 +466,31 @@ export function renderDailyCardCanvas(model, doc = globalThis.document) {
   const innerW = W - L * 2;
 
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#120f0c');
-  bg.addColorStop(1, '#0f0c0a');
+  bg.addColorStop(0, '#0b0b0b');
+  bg.addColorStop(1, '#0a0a0a');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
   const glow = ctx.createRadialGradient(W * 0.78, 120, 30, W * 0.78, 120, 560);
-  glow.addColorStop(0, 'rgba(232, 198, 128, 0.22)');
-  glow.addColorStop(1, 'rgba(232, 198, 128, 0)');
+  glow.addColorStop(0, 'rgba(255, 255, 255, 0.06)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, 620);
   roundRect(ctx, 32, 32, W - 64, H - 64, 30);
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.38)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   ctx.font = `700 26px ${LATIN}`;
   ctx.fillText('SYNK PATH', L, 112);
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#bdb2a0';
+  ctx.fillStyle = '#a8a8a8';
   ctx.font = `600 24px ${LATIN}`;
   ctx.fillText(model.dateLabel, W - L, 112);
   ctx.textAlign = 'left';
 
-  ctx.fillStyle = '#f6efe2';
+  ctx.fillStyle = '#ffffff';
   const titleFit = fitWrappedLines(ctx, model.title, 800, 62, 38, FONT, innerW, 2);
   let y = 196;
   for (const line of titleFit.lines) {
@@ -498,7 +498,7 @@ export function renderDailyCardCanvas(model, doc = globalThis.document) {
     ctx.fillText(line, L, y);
     y += Math.round(titleFit.px * 1.24);
   }
-  ctx.fillStyle = '#d9cdb8';
+  ctx.fillStyle = '#d4d4d4';
   const subFit = fitWrappedLines(ctx, model.sub, 500, 28, 20, FONT, innerW, 2);
   y += 2;
   for (const line of subFit.lines) {
@@ -510,18 +510,18 @@ export function renderDailyCardCanvas(model, doc = globalThis.document) {
   // Streak headline
   y = Math.max(y + 34, 340);
   roundRect(ctx, L, y, innerW, 96, 26);
-  ctx.fillStyle = 'rgba(232, 198, 128, 0.14)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.5)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
   ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.fillStyle = '#f5e0ad';
+  ctx.fillStyle = '#fed027';
   fitFont(ctx, model.streakLine, 800, 50, 30, FONT, innerW - 56);
   ctx.fillText(model.streakLine, L + 28, y + 64);
 
   // 7-day calendar
   y += 150;
-  ctx.fillStyle = '#9cdbd1';
+  ctx.fillStyle = '#ffffff';
   fitFont(ctx, model.calendarLabel, 700, 24, 18, FONT, innerW);
   ctx.fillText(model.calendarLabel, L, y);
   y += 26;
@@ -530,14 +530,14 @@ export function renderDailyCardCanvas(model, doc = globalThis.document) {
   model.calendar.forEach((cell, i) => {
     const x = L + i * (cellW + cellGap);
     roundRect(ctx, x, y, cellW, 112, 18);
-    ctx.fillStyle = cell.active ? '#e8c680' : 'rgba(255, 255, 255, 0.05)';
+    ctx.fillStyle = cell.active ? '#fed027' : 'rgba(255, 255, 255, 0.05)';
     ctx.fill();
-    ctx.strokeStyle = cell.active ? '#e8c680' : 'rgba(232, 198, 128, 0.3)';
+    ctx.strokeStyle = cell.active ? '#fed027' : 'rgba(255, 255, 255, 0.18)';
     ctx.lineWidth = 1.6;
     ctx.stroke();
-    if (cell.active) drawCheck(ctx, x + cellW / 2, y + 44, 40, '#1a140c');
+    if (cell.active) drawCheck(ctx, x + cellW / 2, y + 44, 40, '#0a0a0a');
     ctx.textAlign = 'center';
-    ctx.fillStyle = cell.active ? '#1a140c' : '#bdb2a0';
+    ctx.fillStyle = cell.active ? '#0a0a0a' : '#a8a8a8';
     fitFont(ctx, cell.label, 700, 20, 12, FONT, cellW - 12);
     ctx.fillText(cell.label, x + cellW / 2, y + 96);
     ctx.textAlign = 'left';
@@ -545,13 +545,13 @@ export function renderDailyCardCanvas(model, doc = globalThis.document) {
 
   // Today's workplace
   y += 158;
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   fitFont(ctx, model.workplaceLabel, 700, 22, 16, FONT, innerW);
   ctx.fillText(model.workplaceLabel, L, y);
-  ctx.fillStyle = '#f6efe2';
+  ctx.fillStyle = '#ffffff';
   fitFont(ctx, model.workplaceTitle, 800, 40, 26, FONT, innerW);
   ctx.fillText(model.workplaceTitle, L, y + 50);
-  ctx.fillStyle = '#bdb2a0';
+  ctx.fillStyle = '#a8a8a8';
   fitFont(ctx, model.workplacePlace, 500, 22, 16, FONT, innerW);
   ctx.fillText(model.workplacePlace, L, y + 86);
 
@@ -560,20 +560,20 @@ export function renderDailyCardCanvas(model, doc = globalThis.document) {
   const stepW = innerW - 250;
   for (const st of model.steps) {
     roundRect(ctx, L, y, stepW, 76, 18);
-    ctx.fillStyle = st.done ? 'rgba(156, 219, 209, 0.14)' : 'rgba(255, 255, 255, 0.04)';
+    ctx.fillStyle = st.done ? 'rgba(254, 208, 39, 0.12)' : 'rgba(255, 255, 255, 0.04)';
     ctx.fill();
-    ctx.strokeStyle = st.done ? 'rgba(156, 219, 209, 0.6)' : 'rgba(255, 255, 255, 0.14)';
+    ctx.strokeStyle = st.done ? 'rgba(254, 208, 39, 0.65)' : 'rgba(255, 255, 255, 0.14)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
     roundRect(ctx, L + 16, y + 18, 40, 40, 10);
-    ctx.fillStyle = st.done ? '#9cdbd1' : 'rgba(255, 255, 255, 0.06)';
+    ctx.fillStyle = st.done ? '#ffffff' : 'rgba(255, 255, 255, 0.06)';
     ctx.fill();
-    if (st.done) drawCheck(ctx, L + 36, y + 38, 30, '#0e1918');
-    ctx.fillStyle = '#f6efe2';
+    if (st.done) drawCheck(ctx, L + 36, y + 38, 30, '#0a0a0a');
+    ctx.fillStyle = '#ffffff';
     fitFont(ctx, st.title, 600, 23, 15, FONT, stepW - 200);
     ctx.fillText(st.title, L + 72, y + 47);
     ctx.textAlign = 'right';
-    ctx.fillStyle = st.done ? '#cef0ea' : '#9f9484';
+    ctx.fillStyle = st.done ? '#ffffff' : '#a8a8a8';
     fitFont(ctx, st.status, 700, 20, 14, FONT, 110);
     ctx.fillText(st.status, L + stepW - 18, y + 46);
     ctx.textAlign = 'left';
@@ -587,13 +587,13 @@ export function renderDailyCardCanvas(model, doc = globalThis.document) {
   roundRect(ctx, qrX, qrY, qrBox, qrBox + 40, 20);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
-  drawQrToCanvas(ctx, model.qrUrl, qrX + 14, qrY + 14, qrBox - 28, { dark: '#110e0b', light: '#ffffff' });
+  drawQrToCanvas(ctx, model.qrUrl, qrX + 14, qrY + 14, qrBox - 28, { dark: '#0a0a0a', light: '#ffffff' });
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#110e0b';
+  ctx.fillStyle = '#0a0a0a';
   ctx.font = `700 16px ${LATIN}`;
   ctx.fillText('synk.im/path/vr/', qrX + qrBox / 2, qrY + qrBox + 24);
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#9f9484';
+  ctx.fillStyle = '#a8a8a8';
   fitFont(ctx, model.footer, 600, 22, 14, FONT, innerW - qrBox - 30);
   ctx.fillText(model.footer, L, H - 92);
   return canvas;

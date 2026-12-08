@@ -7,8 +7,8 @@ export const CARD_H = 1350;
 export const SAID_MAX = 46;
 
 export const CARD_THEMES = Object.freeze({
-  hotel: { bgTop: '#120e0a', bgBottom: '#1e1711', accent: '#e8c680', ink: '#f6efe2', soft: '#d6cab8', panel: 'rgba(246, 239, 226, 0.05)' },
-  trade: { bgTop: '#0d1420', bgBottom: '#172235', accent: '#e2c078', ink: '#eef2f8', soft: '#c9d2e0', panel: 'rgba(238, 242, 248, 0.05)' }
+  hotel: { bgTop: '#0b0b0b', bgBottom: '#0a0a0a', accent: '#fed027', ink: '#ffffff', soft: '#d4d4d4', panel: 'rgba(255, 255, 255, 0.05)' },
+  trade: { bgTop: '#0b0b0b', bgBottom: '#0a0a0a', accent: '#fed027', ink: '#ffffff', soft: '#d4d4d4', panel: 'rgba(238, 242, 248, 0.05)' }
 });
 
 export const CARD_TITLES = Object.freeze({

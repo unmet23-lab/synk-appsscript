@@ -32,7 +32,7 @@ import {
   voiceHintView,
   withLang
 } from './i18n_hints.mjs?v=5';
-import { buildRecordCardModel, downloadRecordCard, shareRecordCard, formatCardDate } from './record_card.mjs?v=3';
+import { buildRecordCardModel, downloadRecordCard, shareRecordCard, formatCardDate } from './record_card.mjs?v=4';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);

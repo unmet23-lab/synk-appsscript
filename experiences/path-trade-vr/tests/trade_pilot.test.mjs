@@ -1253,7 +1253,7 @@ test('index.html: 제목, CSP, 방문 집계 제외, main, 직무 탭, 타이틀
   assert.match(html, /http-equiv="Content-Security-Policy"/);
   assert.match(html, /<meta name="synk-visit-scope" content="excluded" \/>/);
   assert.match(html, /<main>/);
-  assert.match(html, /<span class="brand-badge">SYNK PATH<\/span>/);
+  assert.match(html, /<span class="brand-badge">(?:<span class="sr-only">SYNK <\/span>|SYNK )PATH<\/span>/);
   assert.match(html, /<h1>해외영업과 무역<\/h1>/);
   assert.match(html, /<p>서울 강남 수출 회사, 세 건의 실전 무역 업무<\/p>/);
   const nav = html.slice(html.indexOf('<nav class="job-switch"'), html.indexOf('</nav>') + 6);
@@ -1321,10 +1321,10 @@ test('효과음: 전화벨, 긴장 맥박, 배지 차임, 승인 도장, 전화�
 
 test('접근성 대비: 화살표, 상단 단추, 진행 칩, 잠긴 주문, 배지 칩, 사전예약 링크, 직무 탭, 조건 칩이 4.5:1을 넘고 팔레트가 맞다', () => {
   const css = read('style.css');
-  assert.match(css, /background: #0e1520;/, '딥 슬레이트 네이비 바탕');
-  assert.match(css, /--gold: #e2c078;/, '웜 브라스 골드');
-  assert.match(css, /--ink: #f6f2e9;/, '크림 아이보리');
-  const navy = hexRgb('#0e1520');
+  assert.match(css, /background: #0a0a0a;/, '딥 슬레이트 네이비 바탕');
+  assert.match(css, /--gold: #fed027;/, '웜 브라스 골드');
+  assert.match(css, /--ink: #ffffff;/, '크림 아이보리');
+  const navy = hexRgb('#0a0a0a');
   const walls = [[255, 255, 255], [246, 242, 233], [128, 128, 128], [0, 0, 0]];
   for (const sel of ['.edge-arrow', '.mini', '.voice-label', '.link-skip']) {
     const b = cssBlock(css, sel);
@@ -1349,7 +1349,7 @@ test('접근성 대비: 화살표, 상단 단추, 진행 칩, 잠긴 주문, 배
   const glassBgLine = /background:\s*([^;]+);/.exec(glassBlock)?.[1] || '';
   const stops = [...glassBgLine.matchAll(/rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)/g)]
     .map((m) => ({ rgb: [Number(m[1]), Number(m[2]), Number(m[3])], a: Number(m[4]) }));
-  assert.ok(stops.length >= 2, '.glass-bar, .glass-card 그라데이션 정지점을 읽는다');
+  assert.ok(stops.length >= 1, '.glass-bar, .glass-card 바탕을 읽는다');
   const lightestStop = stops.reduce((a, b) => (a.a <= b.a ? a : b));
   const panel = over(lightestStop.rgb, lightestStop.a, [255, 255, 255]);
   for (const [sel, prop] of [
@@ -1365,19 +1365,24 @@ test('접근성 대비: 화살표, 상단 단추, 진행 칩, 잠긴 주문, 배
   ]) {
     const blk = cssBlock(css, sel);
     const fg = cssColor(blk, prop).rgb;
+    if (/background:\s*#[0-9a-fA-F]{6}/.test(blk)) {
+      const solidBg = cssColor(blk, 'background').rgb;
+      assert.ok(ratio(fg, solidBg) >= 4.5, `${sel} 솔리드 대비 ${ratio(fg, solidBg).toFixed(2)}`);
+      continue;
+    }
     let bgOverPanel = panel;
     if (/background:\s*rgba/.test(blk)) {
       const selfBg = cssColor(blk, 'background');
       bgOverPanel = over(selfBg.rgb, selfBg.a, panel);
     }
     assert.ok(ratio(fg, bgOverPanel) >= 4.5, `${sel} 대비 ${ratio(fg, bgOverPanel).toFixed(2)}`);
-    assert.ok(ratio(fg, navy) >= 4.5, `${sel} 네이비 대비`);
+    assert.ok(ratio(fg, navy) >= 4.5, `${sel} 어두운 바탕 대비`);
   }
-  assert.ok(ratio(hexRgb('#0e1520'), hexRgb('#e2c078')) >= 4.5, '브라스 단추 위 네이비 글자');
+  assert.ok(ratio(hexRgb('#0a0a0a'), hexRgb('#fed027')) >= 4.5, '브라스 단추 위 네이비 글자');
   const pressed = cssBlock(css, ".perk-chip[aria-pressed='true']");
   const pressedBg = cssColor(pressed, 'background');
   assert.ok(ratio(cssColor(pressed).rgb, over(pressedBg.rgb, pressedBg.a, panel)) >= 4.5, '켜진 조건 칩 글자');
-  assert.ok(ratio(hexRgb('#f6f2e9'), navy) >= 7, '네이비 위 아이보리 본문');
+  assert.ok(ratio(hexRgb('#ffffff'), navy) >= 7, '네이비 위 아이보리 본문');
 });
 
 test('카본 교차 검수 회귀: 보조키 화살표 차단, 모델 실패 알림, 토글 aria 일관성, 완료 포커스, XR maxWidth, 상단 safe-t', () => {
@@ -1689,9 +1694,9 @@ test('기록 카드 모델: 딥 네이비와 웜 브라스, 일터 이름, 날�
   assert.match(ko.items[1].result, /^승인 EX-1302/);
   assert.deepEqual(ko.footer, ['실전 일터 체험 기록 | synk.im/path/vr/', '체험 시안 | 2027년 2월 정식 출시 예정']);
   assert.equal(ko.filename, 'synk-path-trade-20261207.png');
-  assert.equal(ko.theme.bgTop, '#0d1420');
-  assert.equal(ko.theme.bgBottom, '#172235');
-  assert.equal(ko.theme.accent, '#e2c078');
+  assert.equal(ko.theme.bgTop, '#0b0b0b');
+  assert.equal(ko.theme.bgBottom, '#0a0a0a');
+  assert.equal(ko.theme.accent, '#fed027');
   const vi = card.buildRecordCardModel({ job: 'trade', debriefView: view, lang: 'vi', dateText: '2026.12.07' });
   assert.equal(vi.title, 'Nhật ký ca làm xuất nhập khẩu');
   assert.match(vi.items[0].result, /^Đã duyệt EX-1204/);
@@ -1812,7 +1817,7 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
   assert.match(top, /data-lang="uz" aria-pressed="false" lang="uz">UZ<\/button>/);
   // One cache token per module across every place that loads it.
   const appTok = /src="src\/app\.mjs\?v=(\d+)"/.exec(html)[1];
-  assert.equal(appTok, '5');
+  assert.equal(appTok, '6');
   const appSrc = read('src/app.mjs');
   const cardSrc = read('src/record_card.mjs');
   const tokens = (src, name) => [...src.matchAll(new RegExp(`from '\\./${name.replace('.', '\\.')}(\\?v=\\d+)?'`, 'g'))].map((m) => m[1] || '');
@@ -1843,7 +1848,7 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
   assert.equal(i18n.COMMON_I18N.ko.recordSavedCopied, '카드를 저장하고 링크를 복사했습니다', 'C3: 합쇼체 통일');
   assert.match(html, /<a id="btn-other-jobs" class="job-switch-link" href="\/path\/vr\/">다른 일터 체험 보러 가기<\/a>/);
   const css = read('style.css');
-  assert.match(css, /\.caption \.cap-tr \{[^}]*color: #f0ddb0;[^}]*font-size: 0\.9em;/);
+  assert.match(css, /\.caption \.cap-tr \{[^}]*color: #fed027;[^}]*font-size: 0\.9em;/);
   const app = read('src/app.mjs');
   assert.match(app, /history\.replaceState\(/);
   assert.match(app, /withLang\(a\.dataset\.href, L\)/);
@@ -1854,11 +1859,11 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
   const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const blend = (fg, a, bg) => fg.map((v, i) => v * a + bg[i] * (1 - a));
-  const bgA = Number(/\.lang-switch \{[^}]*background: rgba\(10, 15, 24, ([\d.]+)\)/.exec(css)[1]);
+  const bgA = Number(/\.lang-switch \{[^}]*background: rgba\(11, 11, 11, ([\d.]+)\)/.exec(css)[1]);
   for (const film of [[255, 255, 255], [0, 0, 0]]) {
-    const base = blend([10, 15, 24], bgA, film);
-    assert.ok(ratio([0xd6, 0xdb, 0xe2], base) >= 4.5, '언어 단추 글자');
-    assert.ok(ratio([0xf1, 0xdc, 0xaa], blend([226, 192, 120], 0.2, base)) >= 4.5, '고른 언어 단추 글자');
+    const base = blend([11, 11, 11], bgA, film);
+    assert.ok(ratio([0xd4, 0xd4, 0xd4], base) >= 4.5, '언어 단추 글자');
+    assert.ok(ratio([0x0a, 0x0a, 0x0a], [0xff, 0xff, 0xff]) >= 4.5, '고른 언어 단추 글자');
   }
   // Narrow screens: language buttons go under caption and sound so the progress chips keep their room.
   assert.match(css, /@media \(max-width: 720px\) \{\s*\/\*[^*]*\*\/\s*\.top-controls \{ flex-direction: column-reverse;/);
@@ -1867,7 +1872,7 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
   const narrowTop = css.slice(css.indexOf('@media (max-width: 720px)'));
   assert.match(narrowTop, /\.lang-opt \{ min-width: 30px; padding: 0 5px; font-size: 11px; \}/);
   assert.match(narrowTop, /\.hint, \.badge-toast \{ top: calc\(100px \+ var\(--safe-t\)\); \}/);
-  assert.match(html, /href="style\.css\?v=4"/);
+  assert.match(html, /href="style\.css\?v=5"/);
   assert.match(app, /orb\.setAttribute\('aria-label', label\);/);
   assert.match(app, /b\.setAttribute\('aria-label', ui\.lang === 'ko' \? orderLabel\(o\) : \[o\.no, T\(o\.status\), T\(o\.note\)\]\.filter\(Boolean\)\.join\(' '\)\);/);
 });

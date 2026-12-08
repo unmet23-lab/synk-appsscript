@@ -1,10 +1,10 @@
 // Classroom pack for language schools and universities: a 4-week course of 8 workplaces (24 phrases),
 // a big-screen presentation mode with real scene audio, and a print-friendly white A4 worksheet PNG
 // (1240x1754) with two scannable workplace QR codes. Drawn locally with Canvas 2D; nothing is uploaded.
-import { COPY, CARDS, pickLang, withLang } from './copy.mjs?v=5';
-import { PHRASES } from './phrases_data.mjs?v=5';
-import { drawQrToCanvas } from './qr_svg.mjs?v=5';
-import { roundRect, fitFont, fitWrappedLines, isoStamp, canvasToPngBlob } from './canvas_text.mjs?v=5';
+import { COPY, CARDS, pickLang, withLang } from './copy.mjs?v=6';
+import { PHRASES } from './phrases_data.mjs?v=6';
+import { drawQrToCanvas } from './qr_svg.mjs?v=6';
+import { roundRect, fitFont, fitWrappedLines, isoStamp, canvasToPngBlob } from './canvas_text.mjs?v=6';
 
 export const WORKSHEET_W = 1240;
 export const WORKSHEET_H = 1754;

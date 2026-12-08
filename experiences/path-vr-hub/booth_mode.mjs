@@ -1,7 +1,7 @@
 // Offline expo / university booth kiosk mode (?booth=1) helper.
 // Handles idle attract screen timing, 7-workplace highlight slides, and safe next-visitor reset.
-import { STAMP_STORAGE_KEY } from './passport_card.mjs?v=5';
-import { PRACTICED_STORAGE_KEY } from './shadow_recorder.mjs?v=5';
+import { STAMP_STORAGE_KEY } from './passport_card.mjs?v=6';
+import { PRACTICED_STORAGE_KEY } from './shadow_recorder.mjs?v=6';
 
 export const BOOTH_SESSION_KEY = 'synk-path-vr-booth';
 export const DEFAULT_BOOTH_IDLE_SEC = 30;

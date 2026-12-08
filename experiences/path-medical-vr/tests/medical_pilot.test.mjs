@@ -1567,9 +1567,9 @@ test('체험 기록 카드: 대비 4.5:1 이상, 저장은 PNG 내려받기, 실
     const fg = hexRgb(RECORD_COLORS[key]);
     for (const base of [bg, bg2, panel]) assert.ok(ratio(fg, base) >= 4.5, `${key} 대비 ${ratio(fg, base).toFixed(2)}`);
   }
-  assert.equal(RECORD_COLORS.panel, 'rgba(12, 24, 28, 0.88)');
-  assert.equal(RECORD_COLORS.gold, '#e4c78a');
-  assert.equal(RECORD_COLORS.mint, '#7fd1c6');
+  assert.equal(RECORD_COLORS.panel, 'rgba(11, 11, 11, 0.88)');
+  assert.equal(RECORD_COLORS.gold, '#fed027');
+  assert.equal(RECORD_COLORS.mint, '#ffffff');
 
   const spec = recordCardSpec(walkTo('complete').buildDebrief(), { pilot, date: new Date(2026, 11, 7) });
   const clicks = [];
@@ -1648,9 +1648,9 @@ test('index.html: 제목, CSP, 방문 집계 제외, main, 직무 탭 네 개, �
   assert.match(html, /<title>SYNK PATH \| 의료 코디네이터 실사 VR<\/title>/);
   assert.match(html, /http-equiv="Content-Security-Policy"/);
   assert.match(html, /<meta name="synk-visit-scope" content="excluded" \/>/);
-  assert.match(html, /<meta name="theme-color" content="#0c181c" \/>/);
+  assert.match(html, /<meta name="theme-color" content="#0a0a0a" \/>/);
   assert.match(html, /<main>/);
-  assert.match(html, /<span class="brand-badge">SYNK PATH<\/span>/);
+  assert.match(html, /<span class="brand-badge">(?:<span class="sr-only">SYNK <\/span>|SYNK )PATH<\/span>/);
   assert.match(html, /<h1>의료 코디네이터<\/h1>/);
   assert.match(html, /<p>서울 강남 국제진료실, 세 건의 실전 환자 응대<\/p>/);
   const nav = html.slice(html.indexOf('<nav class="job-switch"'), html.indexOf('</nav>') + 6);
@@ -1717,9 +1717,9 @@ test('index.html: 제목, CSP, 방문 집계 제외, main, 직무 탭 네 개, �
 
 test('캐시 토큰: 바뀐 모듈은 한 앱 안에서 같은 ?v= 값으로만 부르고, 쪽은 새 app.mjs와 style.css를 부른다', () => {
   const html = read('index.html');
-  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=3" \/>/);
-  assert.match(html, /<script type="module" src="src\/app\.mjs\?v=5"><\/script>/);
-  const want = { 'hint_lang.mjs': '?v=2', 'record_card.mjs': '?v=3', 'medical_ui.mjs': '?v=2' };
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=4" \/>/);
+  assert.match(html, /<script type="module" src="src\/app\.mjs\?v=6"><\/script>/);
+  const want = { 'hint_lang.mjs': '?v=2', 'record_card.mjs': '?v=4', 'medical_ui.mjs': '?v=2' };
   const seen = {};
   for (const rel of SRC_FILES) {
     for (const m of read(rel).matchAll(/from '\.\/([a-z_]+\.mjs)(\?v=\d+)?'/g)) {
@@ -1758,13 +1758,13 @@ test('효과음: 전화벨, 긴장 맥박, 배지 차임, 안내 카드, 전화 
 
 test('접근성 대비: 딥 슬레이트 틸 글래스, 웜 샴페인, 민트 틸 팔레트에서 모든 글자가 4.5:1을 넘는다', () => {
   const css = read('style.css');
-  assert.match(css, /background: #0c181c;/, '딥 슬레이트 틸 바탕');
-  assert.match(css, /--gold: #e4c78a;/, '웜 샴페인 골드');
-  assert.match(css, /--mint: #7fd1c6;/, '소프트 민트 틸');
-  assert.match(css, /--glass-strong: rgba\(12, 24, 28, 0\.88\);/, '딥 슬레이트 틸 글래스');
-  assert.match(css, /--ink: #f4f1e8;/, '크림 아이보리');
+  assert.match(css, /background: #0a0a0a;/, '딥 슬레이트 틸 바탕');
+  assert.match(css, /--gold: #fed027;/, '웜 샴페인 골드');
+  assert.match(css, /--mint: #ffffff;/, '소프트 민트 틸');
+  assert.match(css, /--glass-strong: rgba\(11, 11, 11, 0\.88\);/, '순흑 글래스');
+  assert.match(css, /--ink: #ffffff;/, '크림 아이보리');
   assert.doesNotMatch(css, /#0e1520|rgba\(10, 15, 24,|#e2c078/i, '무역 편 네이비와 브라스가 남지 않는다');
-  const base = hexRgb('#0c181c');
+  const base = hexRgb('#0a0a0a');
   const walls = [[255, 255, 255], [244, 241, 232], [128, 128, 128], [0, 0, 0]];
   for (const sel of ['.edge-arrow', '.mini', '.voice-label', '.link-skip', '.lang-switch']) {
     const b = cssBlock(css, sel);
@@ -1800,7 +1800,7 @@ test('접근성 대비: 딥 슬레이트 틸 글래스, 웜 샴페인, 민트 �
   const glassBgLine = /background:\s*([^;]+);/.exec(glassBlock)?.[1] || '';
   const stops = [...glassBgLine.matchAll(/rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)/g)]
     .map((m) => ({ rgb: [Number(m[1]), Number(m[2]), Number(m[3])], a: Number(m[4]) }));
-  assert.ok(stops.length >= 2, '.glass-bar, .glass-card 그라데이션 정지점을 읽는다');
+  assert.ok(stops.length >= 1, '.glass-bar, .glass-card 바탕을 읽는다');
   const lightestStop = stops.reduce((a, b) => (a.a <= b.a ? a : b));
   const panel = over(lightestStop.rgb, lightestStop.a, [255, 255, 255]);
   for (const [sel, prop] of [
@@ -1827,14 +1827,16 @@ test('접근성 대비: 딥 슬레이트 틸 글래스, 웜 샴페인, 민트 �
     const blk = cssBlock(css, sel);
     const fg = cssColor(blk, prop);
     let bgOverPanel = panel;
+    let bgOverBase = base;
     if (/background:\s*(?:rgba\(|#)/.test(blk)) {
       const selfBg = cssColor(blk, 'background');
       bgOverPanel = over(selfBg.rgb, selfBg.a, panel);
+      bgOverBase = over(selfBg.rgb, selfBg.a, base);
     }
     const textOverPanel = over(fg.rgb, fg.a, bgOverPanel);
-    const textOverBase = over(fg.rgb, fg.a, base);
+    const textOverBase = over(fg.rgb, fg.a, bgOverBase);
     assert.ok(ratio(textOverPanel, bgOverPanel) >= 4.5, `${sel} 대비 ${ratio(textOverPanel, bgOverPanel).toFixed(2)}`);
-    assert.ok(ratio(textOverBase, base) >= 4.5, `${sel} 바탕 대비`);
+    assert.ok(ratio(textOverBase, bgOverBase) >= 4.5, `${sel} 바탕 대비`);
   }
   // The dock hint box carries its own glass, so its lines are checked over every wall too.
   const hintBox = cssColor(cssBlock(css, '.voice-hint'), 'background');
@@ -1852,13 +1854,13 @@ test('접근성 대비: 딥 슬레이트 틸 글래스, 웜 샴페인, 민트 �
   assert.ok(ratio([255, 255, 255], capUnder) >= 4.5, '흰 벽 위에서도 자막 띠가 4.5:1을 지킨다');
   const capNative = cssColor(cssBlock(css, '.caption-native'));
   assert.ok(ratio(over(capNative.rgb, capNative.a, capUnder), capUnder) >= 4.5, '모국어 자막 줄');
-  assert.ok(ratio(hexRgb('#0c181c'), hexRgb('#e4c78a')) >= 4.5, '샴페인 단추 위 딥 틸 글자');
+  assert.ok(ratio(hexRgb('#0a0a0a'), hexRgb('#fed027')) >= 4.5, '샴페인 단추 위 딥 틸 글자');
   const pressed = cssBlock(css, ".perk-chip[aria-pressed='true']");
   const pressedBg = cssColor(pressed, 'background');
   const pressedFg = cssColor(pressed);
   const pressedUnder = over(pressedBg.rgb, pressedBg.a, panel);
   assert.ok(ratio(over(pressedFg.rgb, pressedFg.a, pressedUnder), pressedUnder) >= 4.5, '켜진 요청 칩 글자');
-  assert.ok(ratio(hexRgb('#f4f1e8'), base) >= 7, '딥 틸 위 아이보리 본문');
+  assert.ok(ratio(hexRgb('#ffffff'), base) >= 7, '딥 틸 위 아이보리 본문');
   assert.ok(ratio(hexRgb('#7fd1c6'), base) >= 4.5, '딥 틸 위 민트');
 });
 

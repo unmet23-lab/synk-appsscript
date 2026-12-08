@@ -8,16 +8,16 @@ export const RECORD_H = 1350;
 
 // Clinic palette: deep slate teal glass, warm champagne, soft mint teal.
 export const RECORD_COLORS = Object.freeze({
-  bgTop: '#0c181c',
-  bgBottom: '#12282c',
-  panel: 'rgba(12, 24, 28, 0.88)',
-  ink: '#f4f1e8',
-  soft: '#c8d6d3',
+  bgTop: '#0a0a0a',
+  bgBottom: '#0b0b0b',
+  panel: 'rgba(11, 11, 11, 0.88)',
+  ink: '#ffffff',
+  soft: '#d4d4d4',
   faint: '#a9bdb9',
-  gold: '#e4c78a',
-  mint: '#7fd1c6',
-  line: 'rgba(228, 199, 138, 0.42)',
-  caseLine: 'rgba(127, 209, 198, 0.26)'
+  gold: '#fed027',
+  mint: '#ffffff',
+  line: 'rgba(255, 255, 255, 0.42)',
+  caseLine: 'rgba(255, 255, 255, 0.26)'
 });
 
 const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
@@ -137,8 +137,8 @@ export function drawRecordCard(g, spec) {
   g.fillRect(0, 0, W, H);
   // Faint mint glow in the upper right, like the glass of the clinic lounge.
   const glow = g.createRadialGradient(W * 0.82, H * 0.08, 20, W * 0.82, H * 0.08, W * 0.7);
-  glow.addColorStop(0, 'rgba(127, 209, 198, 0.16)');
-  glow.addColorStop(1, 'rgba(127, 209, 198, 0)');
+  glow.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
   g.fillStyle = glow;
   g.fillRect(0, 0, W, H);
 
@@ -227,7 +227,7 @@ export function drawRecordCard(g, spec) {
       by += 62;
     }
     roundRect(g, bx, by, cw, 50, 25);
-    g.fillStyle = 'rgba(228, 199, 138, 0.14)';
+    g.fillStyle = 'rgba(255, 255, 255, 0.14)';
     g.fill();
     g.strokeStyle = C.gold;
     g.lineWidth = 2;
@@ -243,7 +243,7 @@ export function drawRecordCard(g, spec) {
     g.fillText(spec.langLine, L, H - 132);
   }
 
-  g.strokeStyle = 'rgba(228, 199, 138, 0.2)';
+  g.strokeStyle = 'rgba(255, 255, 255, 0.2)';
   g.lineWidth = 1;
   g.beginPath();
   g.moveTo(L, H - 108);

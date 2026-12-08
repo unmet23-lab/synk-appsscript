@@ -7,16 +7,16 @@ export const RECORD_H = 1350;
 
 // Incheon Airport Terminal 2 palette: deep aviation navy, clear sky silver-blue, warm boarding amber.
 export const RECORD_COLORS = Object.freeze({
-  bgTop: '#0c1422',
-  bgBottom: '#132036',
-  panel: 'rgba(12, 20, 34, 0.90)',
-  ink: '#eef4fc',
-  soft: '#c5d3e8',
+  bgTop: '#0a0a0a',
+  bgBottom: '#0b0b0b',
+  panel: 'rgba(11, 11, 11, 0.90)',
+  ink: '#ffffff',
+  soft: '#d4d4d4',
   faint: '#9fb3cf',
-  gold: '#85c8ff',
-  mint: '#f2cb7a',
-  line: 'rgba(133, 200, 255, 0.44)',
-  caseLine: 'rgba(242, 203, 122, 0.28)'
+  gold: '#fed027',
+  mint: '#ffffff',
+  line: 'rgba(255, 255, 255, 0.44)',
+  caseLine: 'rgba(255, 255, 255, 0.28)'
 });
 
 const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
@@ -130,8 +130,8 @@ export function drawRecordCard(g, spec) {
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
   const glow = g.createRadialGradient(W * 0.82, H * 0.08, 20, W * 0.82, H * 0.08, W * 0.7);
-  glow.addColorStop(0, 'rgba(133, 200, 255, 0.18)');
-  glow.addColorStop(1, 'rgba(133, 200, 255, 0)');
+  glow.addColorStop(0, 'rgba(255, 255, 255, 0.18)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
   g.fillStyle = glow;
   g.fillRect(0, 0, W, H);
 
@@ -217,7 +217,7 @@ export function drawRecordCard(g, spec) {
       by += 62;
     }
     roundRect(g, bx, by, cw, 50, 25);
-    g.fillStyle = 'rgba(133, 200, 255, 0.15)';
+    g.fillStyle = 'rgba(255, 255, 255, 0.15)';
     g.fill();
     g.strokeStyle = C.gold;
     g.lineWidth = 2;
@@ -233,7 +233,7 @@ export function drawRecordCard(g, spec) {
     g.fillText(spec.langLine, L, H - 132);
   }
 
-  g.strokeStyle = 'rgba(133, 200, 255, 0.22)';
+  g.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   g.lineWidth = 1;
   g.beginPath();
   g.moveTo(L, H - 108);

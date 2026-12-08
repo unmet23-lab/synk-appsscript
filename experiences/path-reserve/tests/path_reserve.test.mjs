@@ -204,16 +204,16 @@ test('index.html 짜임: 자산, CSP, 방문 집계 제외, main, 폼 칸', () =
   assert.match(html, /<meta name="synk-visit-scope" content="excluded">/);
   assert.ok(html.includes(`content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://docs.google.com; form-action https://docs.google.com; object-src 'none'; base-uri 'none'"`));
   assert.match(html, /<main id="main">/);
-  assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,/);
+  assert.match(html, /<link rel="icon" href="assets\/brand\/favicon\.svg"/);
   assert.match(html, /id="live"[^>]*aria-live="polite"|aria-live="polite"[^>]*id="live"/);
   assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/.test(html), false, '인라인 스크립트 없음');
   assert.equal(/\sstyle="/.test(html), false, '인라인 style 없음');
   assert.match(html, /<img class="pr-hero-img" src="assets\/hero\.webp" width="1920" height="1080"/);
   assert.match(css, /\.pr-hero-img\s*\{[^}]*object-position: 72% 28%/);
   assert.match(css, /prefers-reduced-motion: reduce/);
-  assert.match(css, /background: var\(--ivory\)/);
-  assert.match(css, /--ivory: #f7f4ee/);
-  assert.match(css, /--sumi: #181410/);
+  assert.match(css, /background: var\(--paper\)/);
+  assert.match(css, /--paper: #ffffff/);
+  assert.match(css, /--ink: #0a0a0a/);
   assert.match(html, /<div class="pr-lang" role="group"[^>]*>\s*<button type="button" data-lang="ko" aria-pressed="true"[^>]*>한국어<\/button>\s*<button type="button" data-lang="en" aria-pressed="false"[^>]*>English<\/button>/);
   assert.match(html, /<a class="pr-navvr" href="\/path\/vr\/"/);
   assert.match(html, /<input type="checkbox" name="interest" value="study" checked>/);
@@ -244,7 +244,7 @@ test('교차 검수 회귀: aria-invalid 정리, 공유 상태 언어 전환, �
   assert.match(appSrc, /form\.querySelectorAll\('\[aria-invalid\]'\)/);
   assert.match(appSrc, /shareOut\.dataset\.mode === 'copied'/);
   assert.match(appSrc, /shareOut\.dataset\.mode === 'url'/);
-  assert.match(css, /--input-border:\s*rgba\(232,\s*198,\s*128,\s*0\.64\)/);
+  assert.match(css, /--input-border:\s*rgba\(10,\s*10,\s*10,\s*0\.36\)/);
   assert.equal(ko.shareText.includes('출시합니다'), false);
   assert.equal(ko.shareText.includes('있어요'), false);
   assert.match(html, /data-href-en="\/en\/study-abroad\/"/);
@@ -295,7 +295,7 @@ test('일곱 일터 미리 보기: 통합 로비 단추 하나와 호텔 프런�
   const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const fg = hex(/color: (#[0-9a-f]{6});/.exec(chip)[1]);
-  for (const bg of [hex(/background: (#[0-9a-f]{6});/.exec(chip)[1]), hex('#f7f4ee')]) assert.ok(ratio(fg, bg) >= 4.5, `칩 대비 ${ratio(fg, bg).toFixed(2)}`);
+  for (const bg of [hex(/background: (#[0-9a-f]{6});/.exec(chip)[1]), hex('#ffffff')]) assert.ok(ratio(fg, bg) >= 4.5, `칩 대비 ${ratio(fg, bg).toFixed(2)}`);
 });
 
 test('머리줄 실사 VR 링크는 통합 로비(/path/vr/)로 가고, 영어 화면에서는 ?lang=en으로 이어진다', () => {

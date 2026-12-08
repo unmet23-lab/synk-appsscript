@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" />
   <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0e131b" />
+  <meta name="theme-color" content="#0b0b0b" />
   <meta name="synk-visit-scope" content="excluded" />
   <meta name="description" content="별도 VR 헤드셋 없이 교실 PC와 학생 스마트폰 브라우저만으로 바로 여는 7개 한국 일터 실사 VR, 6개국어 동시 자막, 4주 수업 자료, 박람회 무인 키오스크 기관 도입 안내와 A4 인쇄 제안서입니다." />
   <meta property="og:type" content="website" />
@@ -15,40 +15,51 @@
   <meta property="og:image" content="https://synk.im/path/vr/assets/og/og-partners.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <title>SYNK PATH | 대학 어학당과 유학원을 위한 실사 VR 한국어 도입 안내</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e131b'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23e8c680' stroke-width='2.4'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=2" />
-  <script type="module" src="app.mjs?v=2"></script>
+  <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="style.css?v=3" />
+  <script type="module" src="app.mjs?v=3"></script>
 </head>
 <body>
-  <header class="top no-print">
-    <a class="brand" href="/study-abroad/">SYNK PATH</a>
-    <div class="top-actions">
-      <a class="top-link" data-link="lobby" href="/path/vr/" data-copy="navLobby">일터 로비 열기</a>
-      <button id="btn-print-proposal" class="top-print" type="button" data-copy="navPrint">A4 제안서 인쇄</button>
-      <div id="lang-switch" class="lang-switch" role="group" aria-label="언어 선택" data-copy-aria="langLabel">
-        <button type="button" class="lang-btn" data-lang="ko" aria-pressed="true" lang="ko">KO</button>
-        <button type="button" class="lang-btn" data-lang="mn" aria-pressed="false" lang="mn">MN</button>
-        <button type="button" class="lang-btn" data-lang="en" aria-pressed="false" lang="en">EN</button>
-        <button type="button" class="lang-btn" data-lang="vi" aria-pressed="false" lang="vi">VI</button>
-        <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false" lang="zh">ZH</button>
-        <button type="button" class="lang-btn" data-lang="uz" aria-pressed="false" lang="uz">UZ</button>
+  <div class="band band-stage band-stage-head">
+    <header class="top no-print">
+      <a class="brand" href="/study-abroad/" aria-label="SYNK PATH">
+        <img class="brand-logo" src="assets/brand/synk-master-white.svg" alt="SYNK" height="26" />
+        <span class="brand-sub">PATH</span>
+      </a>
+      <div class="top-actions">
+        <a class="top-link" data-link="lobby" href="/path/vr/" data-copy="navLobby">일터 로비 열기</a>
+        <button id="btn-print-proposal" class="top-print" type="button" data-copy="navPrint">A4 제안서 인쇄</button>
+        <div id="lang-switch" class="lang-switch" role="group" aria-label="언어 선택" data-copy-aria="langLabel">
+          <button type="button" class="lang-btn" data-lang="ko" aria-pressed="true" lang="ko">KO</button>
+          <button type="button" class="lang-btn" data-lang="mn" aria-pressed="false" lang="mn">MN</button>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false" lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="vi" aria-pressed="false" lang="vi">VI</button>
+          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false" lang="zh">ZH</button>
+          <button type="button" class="lang-btn" data-lang="uz" aria-pressed="false" lang="uz">UZ</button>
+        </div>
+      </div>
+    </header>
+  </div>
+
+  <main class="partners-main">
+    <div class="band band-stage">
+      <div class="band-inner">
+      <p class="print-head print-only"><span class="print-brand">SYNK PATH</span> <span data-copy="printHead">SYNK PATH 기관 도입 제안서</span> <span class="print-url">synk.im/path/partners/</span></p>
+
+      <section class="hero" aria-labelledby="h1">
+        <p class="tag" data-copy="tag">대학교 국제처, 한국어 어학당, 유학원 기관 도입 안내</p>
+        <h1 id="h1" data-copy="h1">별도 VR 장비 없이 교실과 박람회에서 바로 여는 한국 일터 실사 회화</h1>
+        <p class="lead" data-copy="lead">앱 설치나 회원 가입 없이 학생 스마트폰과 교실 PC 브라우저만으로 7개 한국 실사 일터와 요양보호사 지원 면접을 바로 시작합니다. 한 교실에 모인 6개국 유학생이 각자 자기 모국어 힌트를 켜고 같은 한국어 장면을 동시에 연습합니다.</p>
+        <div class="hero-ctas no-print">
+          <a class="btn btn-gold" data-link="reserve" href="/reserve/path/?from=path-partners&amp;lang=ko" data-copy="heroPrimaryCta">시범 수업과 기관 안내 신청</a>
+          <button id="btn-print-hero" class="btn btn-mint" type="button" data-copy="heroSecondaryCta">A4 제안서 인쇄 및 PDF 저장</button>
+          <a class="btn btn-ghost" data-link="lobby" href="/path/vr/" data-copy="heroLobbyCta">8개 실사 체험 직접 열어 보기</a>
+        </div>
+      </section>
       </div>
     </div>
-  </header>
 
-  <main class="page">
-    <p class="print-head print-only"><span class="print-brand">SYNK PATH</span> <span data-copy="printHead">SYNK PATH 기관 도입 제안서</span> <span class="print-url">synk.im/path/partners/</span></p>
-
-    <section class="hero" aria-labelledby="h1">
-      <p class="tag" data-copy="tag">대학교 국제처, 한국어 어학당, 유학원 기관 도입 안내</p>
-      <h1 id="h1" data-copy="h1">별도 VR 장비 없이 교실과 박람회에서 바로 여는 한국 일터 실사 회화</h1>
-      <p class="lead" data-copy="lead">앱 설치나 회원 가입 없이 학생 스마트폰과 교실 PC 브라우저만으로 7개 한국 실사 일터와 요양보호사 지원 면접을 바로 시작합니다. 한 교실에 모인 6개국 유학생이 각자 자기 모국어 힌트를 켜고 같은 한국어 장면을 동시에 연습합니다.</p>
-      <div class="hero-ctas no-print">
-        <a class="btn btn-gold" data-link="reserve" href="/reserve/path/?from=path-partners&amp;lang=ko" data-copy="heroPrimaryCta">시범 수업과 기관 안내 신청</a>
-        <button id="btn-print-hero" class="btn btn-mint" type="button" data-copy="heroSecondaryCta">A4 제안서 인쇄 및 PDF 저장</button>
-        <a class="btn btn-ghost" data-link="lobby" href="/path/vr/" data-copy="heroLobbyCta">8개 실사 체험 직접 열어 보기</a>
-      </div>
-    </section>
+    <div class="page">
 
     <section class="block" aria-labelledby="benefits-title">
       <h2 id="benefits-title" class="block-title" data-copy="benefitsTitle">기관이 바로 얻는 네 가지</h2>
@@ -60,7 +71,7 @@
       </ul>
     </section>
 
-    <section class="block no-print" aria-labelledby="audio-title">
+    <section class="block block-audio no-print" aria-labelledby="audio-title">
       <h2 id="audio-title" class="block-title" data-copy="audioSectionTitle">실제 일터 장면 음성 미리 들어 보기</h2>
       <p class="block-sub" data-copy="audioSectionSub">기계 합성음이 아닌 실제 출연진의 현장 한국어 억양을 1.0배속과 0.8배속으로 바로 확인해 보세요.</p>
       <div class="samples">
@@ -92,7 +103,7 @@
       <p class="block-sub no-print" data-copy="gallerySub">카드를 누르면 학생이 보는 실제 화면 그대로 새 창에서 열립니다.</p>
       <ul class="works">
         <li class="work-card">
-          <img class="work-thumb" src="assets/cards/hotel.webp" alt="" width="640" height="360" decoding="async" />
+          <img class="work-thumb" src="assets/cards/hotel.webp" alt="" width="640" height="360" loading="eager" decoding="sync" />
           <div class="work-body">
             <h3 class="work-title" data-copy="cards.hotel.title">호텔 프런트</h3>
             <p class="work-place" data-copy="cards.hotel.place">서울 5성급 호텔 로비</p>
@@ -101,7 +112,7 @@
           </div>
         </li>
         <li class="work-card">
-          <img class="work-thumb" src="assets/cards/trade.webp" alt="" width="640" height="360" decoding="async" />
+          <img class="work-thumb" src="assets/cards/trade.webp" alt="" width="640" height="360" loading="eager" decoding="sync" />
           <div class="work-body">
             <h3 class="work-title" data-copy="cards.trade.title">해외영업과 무역</h3>
             <p class="work-place" data-copy="cards.trade.place">서울 강남 수출 회사</p>
@@ -110,7 +121,7 @@
           </div>
         </li>
         <li class="work-card">
-          <img class="work-thumb" src="assets/cards/medical.webp" alt="" width="640" height="360" decoding="async" />
+          <img class="work-thumb" src="assets/cards/medical.webp" alt="" width="640" height="360" loading="eager" decoding="sync" />
           <div class="work-body">
             <h3 class="work-title" data-copy="cards.medical.title">의료 코디네이터</h3>
             <p class="work-place" data-copy="cards.medical.place">서울 강남 국제진료실</p>
@@ -119,7 +130,7 @@
           </div>
         </li>
         <li class="work-card">
-          <img class="work-thumb" src="assets/cards/kbeauty.webp" alt="" width="640" height="360" decoding="async" />
+          <img class="work-thumb" src="assets/cards/kbeauty.webp" alt="" width="640" height="360" loading="eager" decoding="sync" />
           <div class="work-body">
             <h3 class="work-title" data-copy="cards.kbeauty.title">K-뷰티 어드바이저</h3>
             <p class="work-place" data-copy="cards.kbeauty.place">서울 성수 플래그십 스토어</p>
@@ -128,7 +139,7 @@
           </div>
         </li>
         <li class="work-card">
-          <img class="work-thumb" src="assets/cards/cafe.webp" alt="" width="640" height="360" decoding="async" />
+          <img class="work-thumb" src="assets/cards/cafe.webp" alt="" width="640" height="360" loading="eager" decoding="sync" />
           <div class="work-body">
             <h3 class="work-title" data-copy="cards.cafe.title">카페 바리스타</h3>
             <p class="work-place" data-copy="cards.cafe.place">서울 연남동 스페셜티 카페</p>
@@ -137,7 +148,7 @@
           </div>
         </li>
         <li class="work-card">
-          <img class="work-thumb" src="assets/cards/startup.webp" alt="" width="640" height="360" decoding="async" />
+          <img class="work-thumb" src="assets/cards/startup.webp" alt="" width="640" height="360" loading="eager" decoding="sync" />
           <div class="work-body">
             <h3 class="work-title" data-copy="cards.startup.title">IT 스타트업 오피스</h3>
             <p class="work-place" data-copy="cards.startup.place">서울 성수 프로덕트 스튜디오</p>
@@ -146,7 +157,7 @@
           </div>
         </li>
         <li class="work-card">
-          <img class="work-thumb" src="assets/cards/airport.webp" alt="" width="640" height="360" decoding="async" />
+          <img class="work-thumb" src="assets/cards/airport.webp" alt="" width="640" height="360" loading="eager" decoding="sync" />
           <div class="work-body">
             <h3 class="work-title" data-copy="cards.airport.title">인천공항 체크인</h3>
             <p class="work-place" data-copy="cards.airport.place">인천공항 제2여객터미널</p>
@@ -155,7 +166,7 @@
           </div>
         </li>
         <li class="work-card">
-          <img class="work-thumb" src="assets/cards/care.webp" alt="" width="640" height="360" decoding="async" />
+          <img class="work-thumb" src="assets/cards/care.webp" alt="" width="640" height="360" loading="eager" decoding="sync" />
           <div class="work-body">
             <h3 class="work-title" data-copy="cards.care.title">요양보호사 지원 면접</h3>
             <p class="work-place" data-copy="cards.care.place">요양기관 면접실</p>
@@ -218,11 +229,28 @@
         </figure>
       </div>
     </section>
+    </div>
+
+    <a class="next-band no-print" data-link="lobby" href="/path/vr/">
+      <span class="next-inner">
+        <b><sup>SYNK PATH</sup><span data-copy="nextTitle">8개 실사 체험 로비</span> <i aria-hidden="true">→</i></b>
+        <span class="next-sub" data-copy="nextSub">호텔, 무역, 의료, 뷰티, 카페, 스타트업, 인천공항, 요양 면접을 지금 바로 열어 보세요</span>
+      </span>
+    </a>
   </main>
 
   <footer class="foot">
-    <p class="foot-draft" data-copy="footerDraft">체험 시안 | 2027년 2월 정식 출시 예정</p>
-    <p class="foot-note" data-copy="footerNote">SYNK는 입학이나 비자, 취업 결과를 약속하지 않으며, 준비 과정과 현장 체험을 돕습니다.</p>
+    <div class="foot-inner">
+      <div class="ask no-print">
+        <strong><span data-copy="footAsk">무엇이든 물어보세요</span> › <a href="mailto:hello@synk.im">hello@synk.im</a></strong>
+        <div class="go"><a data-link="lobby" href="/path/vr/" data-copy="footLobby">일터 로비</a><a data-link="reserve" href="/reserve/path/?from=path-partners&amp;lang=ko" data-copy="footReserve">도입 신청</a></div>
+      </div>
+      <div class="foot-legal">
+        <p class="foot-draft" data-copy="footerDraft">체험 시안 | 2027년 2월 정식 출시 예정</p>
+        <p class="foot-note" data-copy="footerNote">SYNK는 입학이나 비자, 취업 결과를 약속하지 않으며, 준비 과정과 현장 체험을 돕습니다.</p>
+      </div>
+    </div>
+    <div class="word no-print" aria-hidden="true">synk</div>
   </footer>
 </body>
 </html>

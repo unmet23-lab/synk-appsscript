@@ -1,6 +1,6 @@
 // Browser-only workplace completion stamp passport and 1080x1350 PNG card generator.
 // Reads and writes localStorage key 'synk-path-vr-stamps'. Nothing leaves the device.
-import { COPY, CARDS, pickLang } from './copy.mjs?v=5';
+import { COPY, CARDS, pickLang } from './copy.mjs?v=6';
 
 export const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
 export const WORKPLACE_IDS = Object.freeze(['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'airport']);
@@ -167,38 +167,38 @@ export function renderPassportCardCanvas(model, doc = globalThis.document) {
   const innerW = W - L * 2;
 
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, '#14100d');
-  grad.addColorStop(1, '#211913');
+  grad.addColorStop(0, '#0b0b0b');
+  grad.addColorStop(1, '#0a0a0a');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
   // Subtle gold radial highlight
   const glow = ctx.createRadialGradient(W * 0.85, H * 0.08, 20, W * 0.85, H * 0.08, W * 0.72);
-  glow.addColorStop(0, model.allDone ? 'rgba(232, 198, 128, 0.24)' : 'rgba(232, 198, 128, 0.14)');
-  glow.addColorStop(1, 'rgba(232, 198, 128, 0)');
+  glow.addColorStop(0, model.allDone ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.08)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
 
   // Outer gold frame
   roundRect(ctx, 36, 36, W - 72, H - 72, 36);
-  ctx.strokeStyle = model.allDone ? 'rgba(232, 198, 128, 0.78)' : 'rgba(232, 198, 128, 0.36)';
+  ctx.strokeStyle = model.allDone ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.20)';
   ctx.lineWidth = model.allDone ? 3 : 2;
   ctx.stroke();
 
   // Brand pill + date
-  ctx.fillStyle = 'rgba(232, 198, 128, 0.14)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
   roundRect(ctx, L, 84, 210, 48, 24);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.65)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
   ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   ctx.font = `700 22px ${LATIN}`;
   ctx.textAlign = 'center';
   ctx.fillText(model.pill, L + 105, 116);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#d9cdb8';
+  ctx.fillStyle = '#d4d4d4';
   ctx.font = `600 22px ${LATIN}`;
   ctx.fillText(model.dateText, W - L, 116);
 
@@ -207,20 +207,20 @@ export function renderPassportCardCanvas(model, doc = globalThis.document) {
   const pillW = Math.max(134, Math.min(280, Math.ceil(ctx.measureText(model.countLabel).width) + 44));
   // Title
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#f6efe2';
+  ctx.fillStyle = '#ffffff';
   fitFont(ctx, model.title, 800, 56, 34, FONT, innerW - pillW - 20);
   ctx.fillText(model.title, L, 208);
 
-  ctx.fillStyle = model.allDone ? '#e8c680' : 'rgba(232, 198, 128, 0.18)';
+  ctx.fillStyle = model.allDone ? '#fed027' : 'rgba(255, 255, 255, 0.12)';
   roundRect(ctx, W - L - pillW, 158, pillW, 58, 29);
   ctx.fill();
-  ctx.fillStyle = model.allDone ? '#1a140c' : '#f0dcae';
+  ctx.fillStyle = model.allDone ? '#0a0a0a' : '#ffffff';
   fitFont(ctx, model.countLabel, 800, 26, 18, FONT, pillW - 24);
   ctx.textAlign = 'center';
   ctx.fillText(model.countLabel, W - L - pillW / 2, 196);
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#d9cdb8';
+  ctx.fillStyle = '#d4d4d4';
   fitFont(ctx, model.subline, 500, 26, 18, FONT, innerW);
   ctx.fillText(model.subline, L, 260);
 
@@ -230,9 +230,9 @@ export function renderPassportCardCanvas(model, doc = globalThis.document) {
   const gap = 12;
   for (const item of model.items) {
     roundRect(ctx, L, y, innerW, rowH, 18);
-    ctx.fillStyle = item.done ? 'rgba(232, 198, 128, 0.11)' : 'rgba(255, 255, 255, 0.03)';
+    ctx.fillStyle = item.done ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.03)';
     ctx.fill();
-    ctx.strokeStyle = item.done ? 'rgba(232, 198, 128, 0.62)' : 'rgba(246, 239, 226, 0.16)';
+    ctx.strokeStyle = item.done ? 'rgba(255, 255, 255, 0.38)' : 'rgba(255, 255, 255, 0.14)';
     ctx.lineWidth = item.done ? 2.5 : 1.5;
     ctx.stroke();
 
@@ -241,15 +241,15 @@ export function renderPassportCardCanvas(model, doc = globalThis.document) {
     const cy = y + rowH / 2;
     ctx.beginPath();
     ctx.arc(cx, cy, 22, 0, Math.PI * 2);
-    ctx.fillStyle = item.done ? '#e8c680' : 'rgba(246, 239, 226, 0.06)';
+    ctx.fillStyle = item.done ? '#fed027' : 'rgba(255, 255, 255, 0.06)';
     ctx.fill();
-    ctx.strokeStyle = item.done ? '#f6e1ad' : 'rgba(246, 239, 226, 0.25)';
+    ctx.strokeStyle = item.done ? '#fed027' : 'rgba(255, 255, 255, 0.22)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
     if (item.done) {
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#1a140c';
+      ctx.fillStyle = '#0a0a0a';
       ctx.font = `800 20px ${LATIN}`;
       ctx.fillText('✓', cx, cy + 7);
     }
@@ -258,11 +258,11 @@ export function renderPassportCardCanvas(model, doc = globalThis.document) {
     ctx.textAlign = 'left';
     const textX = L + 90;
     const textMaxW = innerW - 318;
-    ctx.fillStyle = item.done ? '#f6efe2' : '#bdb2a0';
+    ctx.fillStyle = item.done ? '#ffffff' : '#a8a8a8';
     fitFont(ctx, item.title, 800, 26, 18, FONT, textMaxW);
     ctx.fillText(item.title, textX, y + 43);
 
-    ctx.fillStyle = item.done ? '#d9cdb8' : '#8f8578';
+    ctx.fillStyle = item.done ? '#d4d4d4' : '#8f8578';
     fitFont(ctx, item.place, 500, 18, 13, FONT, textMaxW);
     ctx.fillText(item.place, textX, y + 74);
 
@@ -270,7 +270,7 @@ export function renderPassportCardCanvas(model, doc = globalThis.document) {
     const badgeW = 168;
     const badgeX = W - L - badgeW - 24;
     roundRect(ctx, badgeX, y + 16, badgeW, 34, 17);
-    ctx.fillStyle = item.done ? 'rgba(232, 198, 128, 0.22)' : 'rgba(255, 255, 255, 0.05)';
+    ctx.fillStyle = item.done ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 255, 255, 0.05)';
     ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = item.done ? '#f5dca4' : '#9c9284';
@@ -278,7 +278,7 @@ export function renderPassportCardCanvas(model, doc = globalThis.document) {
     ctx.fillText(item.statusLabel, badgeX + badgeW / 2, y + 39);
 
     if (item.doneAt) {
-      ctx.fillStyle = '#d9cdb8';
+      ctx.fillStyle = '#d4d4d4';
       ctx.font = `600 15px ${LATIN}`;
       ctx.fillText(item.doneAt, badgeX + badgeW / 2, y + 78);
     }
@@ -288,18 +288,18 @@ export function renderPassportCardCanvas(model, doc = globalThis.document) {
 
   // Footer
   ctx.textAlign = 'left';
-  ctx.strokeStyle = 'rgba(232, 198, 128, 0.24)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(L, H - 146);
   ctx.lineTo(W - L, H - 146);
   ctx.stroke();
 
-  ctx.fillStyle = '#e8c680';
+  ctx.fillStyle = '#fed027';
   ctx.font = `700 24px ${FONT}`;
   ctx.fillText(model.footer[0], L, H - 104, innerW);
 
-  ctx.fillStyle = '#bdb2a0';
+  ctx.fillStyle = '#a8a8a8';
   ctx.font = `500 20px ${FONT}`;
   ctx.fillText(model.footer[1], L, H - 68, innerW);
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://docs.google.com; form-action https://docs.google.com; object-src 'none'; base-uri 'none'">
   <meta name="synk-visit-scope" content="excluded">
-  <meta name="theme-color" content="#120e0a">
+  <meta name="theme-color" content="#0b0b0b">
   <title data-t="title">SYNK PATH 사전예약 | 2027년 2월 출시</title>
   <meta name="description" data-t-attr="content:description" content="한국 유학 준비부터 실사 VR 일터 체험과 취업 연계까지, SYNK PATH가 2027년 2월에 정식으로 문을 엽니다. 이메일을 남기시면 출시 때 가장 먼저 알려 드립니다.">
   <meta property="og:type" content="website">
@@ -18,14 +18,14 @@
   <meta property="og:image:alt" data-t-attr="content:imgAlt" content="햇살이 들어오는 5성급 호텔 로비 대리석 카운터 앞에서 박은정 지배인이 환하게 웃으며 맞이하는 모습">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="https://synk.im/reserve/path/">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23120e0a'/%3E%3Cpath d='M20 44c4 3 9 4 13 4 7 0 12-3 12-9s-5-8-12-9c-6-1-10-2-10-6s4-6 9-6c4 0 8 1 11 3' fill='none' stroke='%23e8c680' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/SUIT.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.mjs"></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script type="module" src="app.mjs?v=2"></script>
 </head>
 <body>
   <header class="pr-bar">
-    <a class="pr-logo" href="/" data-href-ko="/" data-href-en="/en/" data-t-attr="aria-label:logoLabel" aria-label="SYNK 홈">synk</a>
+    <a class="pr-logo" href="/" data-href-ko="/" data-href-en="/en/" data-t-attr="aria-label:logoLabel" aria-label="SYNK 홈"><img class="pr-logo-svg" src="assets/brand/synk-master-white.svg" alt="SYNK" height="24"></a>
     <div class="pr-bar-end">
       <div class="pr-lang" role="group" data-t-attr="aria-label:langLabel" aria-label="화면 언어">
         <button type="button" data-lang="ko" aria-pressed="true" lang="ko">한국어</button>
@@ -123,16 +123,19 @@
   </main>
 
   <footer class="pr-foot">
-    <nav data-t-attr="aria-label:footLabel" aria-label="바닥 메뉴">
-      <a href="/" data-href-ko="/" data-href-en="/en/" data-t="home">SYNK 홈</a>
-      <a href="/study-abroad/" data-href-ko="/study-abroad/" data-href-en="/en/study-abroad/" data-t="studyLink">유학 안내</a>
-      <a href="/job/" data-href-ko="/job/" data-href-en="/en/job/" data-t="jobLink">취업 안내</a>
-      <a href="/privacy/" data-t="privacyFoot">개인정보 처리방침</a>
-      <a href="/terms/" data-t="terms">이용약관</a>
-      <a href="mailto:hello@synk.im">hello@synk.im</a>
-      <span>&copy; 2026 SYNK</span>
-    </nav>
-    <p class="pr-fine" data-t="fine">SYNK는 입학이나 비자, 취업 결과를 약속하지 않으며, 준비 과정과 현장 체험을 돕습니다.</p>
+    <div class="pr-foot-inner">
+      <nav data-t-attr="aria-label:footLabel" aria-label="바닥 메뉴">
+        <a href="/" data-href-ko="/" data-href-en="/en/" data-t="home">SYNK 홈</a>
+        <a href="/study-abroad/" data-href-ko="/study-abroad/" data-href-en="/en/study-abroad/" data-t="studyLink">유학 안내</a>
+        <a href="/job/" data-href-ko="/job/" data-href-en="/en/job/" data-t="jobLink">취업 안내</a>
+        <a href="/privacy/" data-t="privacyFoot">개인정보 처리방침</a>
+        <a href="/terms/" data-t="terms">이용약관</a>
+        <a href="mailto:hello@synk.im">hello@synk.im</a>
+        <span>&copy; 2026 SYNK</span>
+      </nav>
+      <p class="pr-fine" data-t="fine">SYNK는 입학이나 비자, 취업 결과를 약속하지 않으며, 준비 과정과 현장 체험을 돕습니다.</p>
+    </div>
+    <div class="pr-word" aria-hidden="true">synk</div>
   </footer>
 
   <p id="live" class="pr-sr" aria-live="polite"></p>

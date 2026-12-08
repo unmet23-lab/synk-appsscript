@@ -155,7 +155,7 @@ test('strict CSP, no inline script or style, visit scope excluded and OG meta se
   assert.match(HTML, /<meta property="og:url" content="https:\/\/synk\.im\/path\/partners\/" \/>/);
   assert.match(HTML, /<meta property="og:image" content="https:\/\/synk\.im\/path\/vr\/assets\/og\/og-partners\.png" \/>/);
   assert.match(HTML, /id="btn-print-proposal"/);
-  assert.match(HTML, /<a class="brand" href="\/study-abroad\/">SYNK PATH<\/a>/);
+  assert.match(HTML, /<a class="brand" href="\/study-abroad\/"[^>]*>[\s\S]*synk-master-white\.svg/);
   for (const b of LANG_BUTTONS) assert.match(HTML, new RegExp(`data-lang="${b.lang}"[^>]*>${b.label}<`));
   assert.doesNotMatch(APP, /innerHTML\s*=(?!\s*renderQrSvg)/, 'innerHTML only for generated QR SVG');
 });
@@ -208,15 +208,16 @@ function rootVars(block) {
 test('screen and print colors meet WCAG AA 4.5:1 and print rules exist', () => {
   const screenRoot = /:root\s*\{([^}]+)\}/.exec(CSS)[1];
   const v = rootVars(screenRoot);
-  assert.equal(v.bg, '#0e131b');
-  assert.equal(v.text, '#f4f1ea');
-  assert.equal(v.sub, '#c9d2df');
-  assert.equal(v.gold, '#e8c680');
-  assert.equal(v.mint, '#9cdbd1');
+  assert.equal(v.bg, '#ffffff');
+  assert.equal(v.stage, '#0b0b0b');
+  assert.equal(v.text, '#0a0a0a');
+  assert.equal(v.sub, '#595959');
+  assert.equal(v['muted-dark'], '#a8a8a8');
+  assert.equal(v.accent, '#fed027');
   const pairs = [
-    [v.text, v.bg], [v.sub, v.bg], [v.gold, v.bg], [v.mint, v.bg],
-    [v.text, v.panel], [v.sub, v.panel], [v.gold, v.panel], [v.mint, v.panel],
-    [v['ink-on-accent'], v.gold], [v['ink-on-accent'], v.mint], [v['ink-on-accent'], v.text]
+    [v.text, v.bg], [v.sub, v.bg], [v.text, v.panel], [v.sub, v.panel],
+    ['#ffffff', v.stage], [v['muted-dark'], v.stage], [v.accent, v.stage],
+    [v['ink-on-accent'], v.accent], ['#ffffff', v.text]
   ];
   for (const [fg, bg] of pairs) assert.ok(contrast(fg, bg) >= 4.5, `${fg} on ${bg} = ${contrast(fg, bg).toFixed(2)}`);
 
@@ -226,8 +227,8 @@ test('screen and print colors meet WCAG AA 4.5:1 and print rules exist', () => {
   const print = CSS.slice(printAt);
   const pv = rootVars(/:root\s*\{([^}]+)\}/.exec(print)[1]);
   assert.equal(pv.bg, '#ffffff');
-  assert.equal(pv.text, '#111827');
-  for (const fg of [pv.text, pv.sub, pv.gold, pv.mint]) assert.ok(contrast(fg, '#ffffff') >= 4.5, `print ${fg}`);
+  assert.equal(pv.text, '#0a0a0a');
+  for (const fg of [pv.text, pv.sub, pv.accent]) assert.ok(contrast(fg, '#ffffff') >= 4.5, `print ${fg}`);
   assert.match(print, /display:\s*none\s*!important/);
   assert.match(print, /\.no-print/);
   assert.match(print, /\.sample-controls/);
@@ -328,7 +329,7 @@ test('r6 review: Chinese uses zh-Hans like every other PATH page (A1)', () => {
 
 test('r6 review: Chinese text wraps between characters instead of only at commas (F5)', () => {
   assert.match(CSS, /:lang\(zh-Hans\) \{\s*word-break: normal;\s*line-break: strict;\s*\}/);
-  assert.match(HTML, /href="style\.css\?v=2"/);
+  assert.match(HTML, /href="style\.css\?v=3"/);
 });
 
 test('r6 review: Vietnamese names the care worker job, not a licensed nurse (B1)', () => {
