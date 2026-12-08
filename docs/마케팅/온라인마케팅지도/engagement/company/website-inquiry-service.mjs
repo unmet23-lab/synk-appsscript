@@ -177,7 +177,9 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
         store.put('socialInbox',id,{...row,revision:row.revision+1,updatedAt:at});
       }else{
         const privacyChanged=changePurpose&&((row.salesPurpose==='privacy')!==(input.decision==='privacy'));
-        let next={...row,...patch,...(privacyChanged?{csTriaged:false,csTriagePending:{isUpdate:true,token:randomUUID()}}:{}),revision:row.revision+1,updatedAt:at};
+        // 최초 접수 메일(isUpdate:false)이 아직 완료되지 않았으면 용도 변경 뒤에도 최초 접수 메일 필요 상태를 계승한다.
+        const pendingIsUpdate=row.csTriagePending?.isUpdate===false?false:true;
+        let next={...row,...patch,...(privacyChanged?{csTriaged:false,csTriagePending:{isUpdate:pendingIsUpdate,token:randomUUID()}}:{}),revision:row.revision+1,updatedAt:at};
         // A reopened legacy inquiry stays editable until the manager closes it again.
         if(row.salesLegacyPending&&row.status==='closed'&&changePurpose&&input.decision){
           next=finalizeForm(next);scrubbed=true;
@@ -188,7 +190,7 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       return {ok:true};
     }));
     if(reclassifyRow&&typeof onImported==='function'){
-      try{triage(reclassifyRow,store.decrypt(reclassifyRow.payload),{isUpdate:true});}catch{/* 다음 수집 복구 루프에서 다시 분류한다 */}
+      try{triage(reclassifyRow,store.decrypt(reclassifyRow.payload),{isUpdate:reclassifyRow.csTriagePending?.isUpdate===true});}catch{/* 다음 수집 복구 루프에서 다시 분류한다 */}
     }
     if(scrubbed)cleanWal(true);
     return result;
@@ -392,25 +394,26 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     const needsTriage=!prior||!sameRoute||!sameCategory||prior.csTriaged!==true;
     const row={id,payload:store.encrypt(data),fingerprint,classification,replyDraft:prior?.draftEdited||keepReply||priorFaqDraft?prior.replyDraft:classification.draft,
       draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,
-      ...(!needsTriage&&prior?.csTriaged===true?{csTriaged:true}:{csTriagePending:{isUpdate:!!prior,token:randomUUID()}}),
+      ...(!needsTriage&&prior?.csTriaged===true?{csTriaged:true}:{csTriagePending:{isUpdate:!!prior&&prior?.csTriagePending?.isUpdate!==false,token:randomUUID()}}),
       ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),importedAt:prior?.importedAt||now(),updatedAt:now(),task:prior?.task||null};
     putRow(id,row);
     // 고객응대관에 알린다: 처음 들어온 응답, 원문 · 유형 · 자동 분류가 바뀐 수정, 앞서 알리지 못한 응답. 수정이면 접수 확인 메일 없이 다시 분류만 한다(isUpdate).
     // 실패해도 수집은 그대로다(csTriaged가 비어 있고 csTriagePending이 남아 다음 수집 복구 루프에서 워터마크와 무관하게 다시 분류한다).
     if(typeof onImported==='function'&&needsTriage)
-      return triage(row,data,{isUpdate:!!prior});
+      return triage(row,data,{isUpdate:row.csTriagePending?.isUpdate===true});
     return row;
   }
   const FAQ_DRAFT_SET=new Set(Object.values(FAQ_DRAFTS));
   function triage(row,data,{isUpdate}){
     if(store.get(ERASED,row.id)||!store.get(ROWS,row.id))return null;
-    const snapPayload=row.payload,snapPurpose=row.salesPurpose??null,snapToken=row.csTriagePending?.token??null;
-    // 현재 행이 삭제되지 않았고 원문 · 용도 · 대기 토큰(구판 null 포함)이 그대로인지 확인한다.
+    const snapPayload=row.payload,snapPurpose=row.salesPurpose??null,snapHasPending=!!row.csTriagePending,snapToken=row.csTriagePending?.token??null;
+    // 현재 행이 삭제되지 않았고 원문 · 용도 · 대기 표식 존재/완료 상태 · 대기 토큰(구판 null 포함)이 그대로인지 확인한다.
     // 메타 · 메일 발송 예약 거래(cs-triage)와 행 완료 저장 거래 양쪽에서 같은 버전 검사를 적용한다.
     const matchesCurrent=()=>{
       if(store.get(ERASED,row.id))return false;
       const latest=store.get(ROWS,row.id);
       if(!latest)return false;
+      if(snapHasPending&&(!latest.csTriagePending||latest.csTriaged===true))return false;
       return latest.payload===snapPayload&&(latest.salesPurpose??null)===snapPurpose&&(latest.csTriagePending?.token??null)===snapToken;
     };
     const effectiveClassification=row.salesPurpose==='privacy'?classifyWebsiteInquiry(data,{confirmedPrivacy:true}):rowClassification(row,data);
@@ -452,22 +455,38 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
   }
   function linkTask(row,user){
     if(row.classification.isTest)return;
+    if(store.get(ERASED,row.id)||!store.get(ROWS,row.id))return;
     // Existing tasks and pending receipts keep their lifecycle. Only a new, plain registration skips a task.
     if(!row.task&&websiteInquiryRegistration({...store.decrypt(row.payload),classification:row.classification})?.waitlistOnly)return;
     user=current(user);
     if(row.task?.state==='linked'||row.task?.state==='unavailable')return;
-    let task=row.task;
-    if(!task){
-      const target=personalTarget(user);
-      task={state:'pending',requestId:randomUUID(),actorId:user.id,...target,createdAt:now()};
-      row={...row,task};putRow(row.id,row);
-    }
+    // personalTarget()은 외부 tasks.options()를 호출하므로 거래 바깥에서 먼저 계산해 중첩 거래를 피한다.
+    const resolvedTarget=row.task?null:personalTarget(user);
+    // 할 일 예약을 저장하는 거래 안에서 삭제 표식과 최신 행을 확인해 삭제된 문의의 원문 복원 및 할 일 생성을 차단한다.
+    const reserved=store.transaction(()=>{
+      if(store.get(ERASED,row.id))return null;
+      const latest=store.get(ROWS,row.id);
+      if(!latest)return null;
+      if(latest.task?.state==='linked'||latest.task?.state==='unavailable')return {skip:true};
+      if(latest.task)return {row:latest,task:latest.task};
+      const pendingTask={state:'pending',requestId:randomUUID(),actorId:user.id,...resolvedTarget,createdAt:now()};
+      const updated={...latest,task:pendingTask};
+      putRow(row.id,updated);
+      return {row:updated,task:pendingTask};
+    });
+    if(!reserved||reserved.skip)return;
+    row=reserved.row;let task=reserved.task;
     if(task.actorId!==user.id)throw fail('INQUIRY_TASK_ACTOR','다른 관리자가 이 문의의 할 일을 만들던 중이에요. 그 관리자 계정으로 다시 모아 주세요.',409);
     let result;
     try{result=synchronous(tasks.find(user,{requestId:task.requestId}));}
     catch(error){
       if(error.status!==410)throw error;
-      putRow(row.id,{...store.get(ROWS,row.id),task:{...task,state:'unavailable'}});
+      store.transaction(()=>{
+        if(store.get(ERASED,row.id))return;
+        const latest=store.get(ROWS,row.id);
+        if(!latest)return;
+        putRow(row.id,{...latest,task:{...task,state:'unavailable'}});
+      });
       return;
     }
     if(!result){
@@ -480,8 +499,12 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     }
     if(!result?.task?.id||!result.message?.id||result.task.channelId!==task.roomId||String(result.task.messageId)!==String(result.message.id))
       throw fail('INQUIRY_TASK_RESULT','후속 할 일이 만들어졌는지 확인하지 못했어요. 다음 수집 때 다시 확인해요.',502);
-    const latest=store.get(ROWS,row.id);
-    putRow(row.id,{...latest,task:{...task,state:'linked',taskId:result.task.id,messageId:String(result.message.id),linkedAt:now()}});
+    store.transaction(()=>{
+      if(store.get(ERASED,row.id))return;
+      const latest=store.get(ROWS,row.id);
+      if(!latest)return;
+      putRow(row.id,{...latest,task:{...task,state:'linked',taskId:result.task.id,messageId:String(result.message.id),linkedAt:now()}});
+    });
   }
   async function scan({force=false,user,context={},signal}={}){
     if(stopped)throw fail('INQUIRY_STOPPED','문의 수집을 멈추는 중이에요. 잠시 뒤 다시 해 주세요.',503);

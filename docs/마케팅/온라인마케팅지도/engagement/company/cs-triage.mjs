@@ -420,17 +420,26 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
       dispatched=dispatchFixedReceipt({store,inquiryId,receiptNo:number,receivedAt:created,locale,idempotencyKey:idempotencyKey||`${source||'inquiry'}:${inquiryId}`,
         sendMail:test?null:sendReceiptMail,recipientEmail,retryFailed:!!prior,isAlive:aliveNow,clock:now});
       if(!dispatched)return null;
-      if(!meta){
-        meta=inTransaction(store,()=>{
-          if(!aliveNow())return null;
-          const existing=store.get(META,inquiryId);
-          if(existing)return existing;
-          const fresh={...triageMeta({inquiryId,source,number,created,message,type,category,locale,confirmedPrivacy,test}),triagedAt:now(),urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,escalatedAt:null};
-          store.put(META,inquiryId,fresh);
-          return fresh;
-        });
-        if(!meta)return null;
-      }
+      meta=inTransaction(store,()=>{
+        if(!aliveNow())return null;
+        const existing=store.get(META,inquiryId);
+        const fresh=triageMeta({inquiryId,source:existing?.source||source,number:existing?.receiptNo||number,created:existing?.createdAt||created,message,type,category,locale,confirmedPrivacy,test});
+        if(!existing){
+          const createdMeta={...fresh,triagedAt:now(),urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,escalatedAt:null};
+          store.put(META,inquiryId,createdMeta);
+          return createdMeta;
+        }
+        const changed=fresh.tier!==existing.tier||fresh.dept!==existing.dept||fresh.faqId!==(existing.faqId||null)||String(fresh.urgentReasons)!==String(existing.urgentReasons||[]);
+        if(!changed)return existing;
+        reclassified=true;
+        const priorReasons=existing.tier==='urgent'?existing.urgentReasons||[]:[];
+        const newAlert=fresh.tier==='urgent'&&(existing.tier!=='urgent'||fresh.urgentReasons.some(reason=>!priorReasons.includes(reason)));
+        const reset=newAlert?{alertGeneration:(existing.alertGeneration||0)+1,urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,telegramInFlightAt:null,telegramClaimId:null,telegramSuppressedAt:null}:{};
+        const nextMeta={...existing,...fresh,...reset,source:existing.source||fresh.source,triagedAt:existing.triagedAt,reclassifiedAt:now()};
+        store.put(META,inquiryId,nextMeta);
+        return nextMeta;
+      });
+      if(!meta)return null;
     }
     if(link.handoffLinked&&!meta.handoffCode){
       const linkedMeta=inTransaction(store,()=>{
