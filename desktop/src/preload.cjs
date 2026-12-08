@@ -250,18 +250,34 @@ function officeBrandingArgs(action,a){
   else if(action==='handoff-prepare')ok=only(['to'])&&(a.to===undefined||['marketing','development'].includes(a.to));
   return ok?copy():null;
 }
+// 홈페이지 제작의 참고 번호: 공동 템플릿(tpl_*) 또는 직접 넣은 주소(12자리), 겹침 없이 8개까지(롤백 직후 templateIds 4 + selected 4를 모두 보이려고)
+const OFFICE_HOME_TEMPLATE=/^tpl_[a-z0-9][a-z0-9_-]{3,47}$/;
+// 희소 배열의 빈 칸(Array(1) · [a, ,])은 every가 건너뛰므로 칸마다 있는지부터 본다
+const officeHomeRefs=v=>{
+  if(!Array.isArray(v)||v.length>8)return false;
+  const seen=new Set();
+  for(let i=0;i<v.length;i++){
+    if(!Object.hasOwn(v,i))return false;
+    const k=v[i];
+    if(typeof k!=='string'||!(OFFICE_HOME_TEMPLATE.test(k)||/^[a-f0-9]{12}$/.test(k))||seen.has(k))return false;
+    seen.add(k);
+  }
+  return true;
+};
 function officeHomepageArgs(action,a){
   if(a==null)a={};
   if(!officeMakerPlain(a))return null;
   const keys=Object.keys(a),only=list=>keys.every(k=>list.includes(k)&&a[k]!==undefined),copy=()=>Object.fromEntries(keys.map(k=>[k,Array.isArray(a[k])?[...a[k]]:a[k]]));
-  const record=v=>typeof v==='string'&&OFFICE_CONTEST_READ.test(v);
+  const record=v=>typeof v==='string'&&OFFICE_CONTEST_READ.test(v),expected=()=>a.expectedReferenceIds===undefined||officeHomeRefs(a.expectedReferenceIds);
   let ok=false;
-  if(action==='about-save')ok=keys.length>0&&only(['siteType','goal','pagesNote'])&&(a.siteType===undefined||['brand','product','service','portfolio'].includes(a.siteType))&&(a.goal===undefined||officeReplyLine(a.goal,400,true))&&(a.pagesNote===undefined||officeReplyLine(a.pagesNote,600,true));
+  if(action==='about-save')ok=keys.some(k=>k!=='expectedReferenceIds')&&only(['siteType','goal','pagesNote','expectedReferenceIds'])&&expected()&&(a.siteType===undefined||['brand','product','service','portfolio'].includes(a.siteType))&&(a.goal===undefined||officeReplyLine(a.goal,400,true))&&(a.pagesNote===undefined||officeReplyLine(a.pagesNote,600,true));
   else if(action==='preset-apply')ok=keys.length===1&&['dark_tech','editorial_saas','modern_studio'].includes(a.packId);
-  else if(action==='references-select')ok=keys.length===1&&Array.isArray(a.referenceIds)&&a.referenceIds.length<=4&&a.referenceIds.every(k=>typeof k==='string'&&/^(?:[a-z]{2,16}|[a-f0-9]{12})$/.test(k));
-  else if(action==='source-add')ok=only(['url','label'])&&typeof a.url==='string'&&a.url.length<=2048&&/^https:\/\/[^\s/@]+(?:[/?#]\S*)?$/i.test(a.url)&&(a.label===undefined||officeReplyLine(a.label,80,true));
+  else if(action==='references-select')ok=keys.length===1&&officeHomeRefs(a.referenceIds);
+  else if(action==='recommended-apply')ok=keys.length===1&&['all','brand','product','service','portfolio'].includes(a.siteType);
+  else if(action==='catalog-refresh')ok=!keys.length;
+  else if(action==='source-add')ok=only(['url','label','expectedReferenceIds'])&&expected()&&typeof a.url==='string'&&a.url.length<=2048&&/^https:\/\/[^\s/@]+(?:[/?#]\S*)?$/i.test(a.url)&&(a.label===undefined||officeReplyLine(a.label,80,true));
   else if(action==='source-remove')ok=keys.length===1&&typeof a.id==='string'&&OFFICE_CONTEST_SOURCE.test(a.id);
-  else if(action==='generate')ok=only(['provider','proceedWithoutReferences'])&&officeMakerProvider(a.provider)&&(a.proceedWithoutReferences===undefined||typeof a.proceedWithoutReferences==='boolean');
+  else if(action==='generate')ok=only(['provider','proceedWithoutReferences','expectedReferenceIds'])&&expected()&&officeMakerProvider(a.provider)&&(a.proceedWithoutReferences===undefined||typeof a.proceedWithoutReferences==='boolean');
   else if(action==='select')ok=keys.length===2&&record(a.runId)&&['A','B'].includes(a.draftId);
   else if(action==='revise')ok=only(['instruction','provider'])&&officeReplyBody(a.instruction,1000)&&officeMakerProvider(a.provider);
   else if(action==='revert')ok=keys.length===1&&record(a.revisionId);
@@ -685,6 +701,9 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     handoffStatus:()=>ipcRenderer.invoke('synk:office-handoff-status'),
     triggerHandoff:input=>{const value=officeHandoffInput(input);return value?ipcRenderer.invoke('synk:office-handoff-trigger',value):officeInvalid();},
     onChanged:callback=>subscribe('synk:office-changed',callback),
+    // 디자인부 공동 템플릿 카탈로그를 뒤에서 새로 읽었다(열린 홈페이지 방이 판을 다시 읽는다). 값은 건너오지 않는다
+    // 카탈로그를 뒤에서 새로 읽었다는 알림만 건넨다. 이벤트와 값은 넘기지 않는다(인자 0개)
+    onHomepageCatalog:callback=>{if(typeof callback!=='function')throw new TypeError('A callback is required');const listener=()=>{callback();};ipcRenderer.on('synk:office-homepage-catalog',listener);return ()=>ipcRenderer.removeListener('synk:office-homepage-catalog',listener);},
   }),
   // 솔리오 기본 6(12-04): 보고 스타일 · 실행 권한 · 처음 안내 · 기능별 첫 진입 안내
   solioPrefs:Object.freeze({
