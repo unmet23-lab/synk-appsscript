@@ -84,6 +84,20 @@ export function createStaticResponder({read=readFile,inspect=stat,maxBytes=16*10
     }
     return entry.representations.get(encoding);
   }
+  // One send path for files and prepared virtual entries: encoding choice, 406, ETag, immutable/must-revalidate, 304 and HEAD.
+  async function sendEntry(req,res,{entry,type,headers,versioned,encode}){
+    const html=type.startsWith('text/html');
+    const canCompress=entry.raw.length>=512&&compressible(type);
+    const encoding=preferredEncoding(req.headers['accept-encoding'],canCompress);
+    if(!encoding){res.writeHead(406,{...headers,'Cache-Control':'no-store','Vary':'Accept-Encoding','Content-Length':'0'});res.end();return;}
+    const etag='"'+entry.digest+'.'+encoding+'"';
+    // Match the exact entry whose bytes are sent, never a separate preliminary lookup.
+    const immutable=versioned&&scriptOrStyle(type)&&exactVersion(req.url,entry.digest);
+    const responseHeaders={...headers,'Content-Type':type,'Cache-Control':html?'no-store':immutable?'public, max-age=31536000, immutable':'public, max-age=0, must-revalidate',...(compressible(type)?{'Vary':'Accept-Encoding'}:{}),...(!html?{'ETag':etag}:{}),...(encoding==='identity'?{}:{'Content-Encoding':encoding})};
+    if(!html&&notModified(req.headers['if-none-match'],etag)){res.writeHead(304,responseHeaders);res.end();return;}
+    const content=await encode(entry,encoding);
+    res.writeHead(200,{...responseHeaders,'Content-Length':String(content.length)});res.end(req.method==='HEAD'?undefined:content);
+  }
   async function respond(req,res,{path,type,headers={},versioned=false,transformHTML=null}){
     if(/^(?:video|audio)\//i.test(type)){
       if(transformHTML)throw new TypeError('Only HTML may use a document transform');
@@ -93,17 +107,25 @@ export function createStaticResponder({read=readFile,inspect=stat,maxBytes=16*10
     const html=type.startsWith('text/html');let entry=await load(path);
     // HTML dependencies are checked on every request; the file's mtime alone is insufficient.
     if(transformHTML){if(!html)throw new TypeError('Only HTML may use a document transform');const raw=Buffer.from(await transformHTML(entry.raw));entry={raw,digest:createHash('sha256').update(raw).digest('base64url'),representations:new Map(),bytes:raw.length};}
-    const canCompress=entry.raw.length>=512&&compressible(type);
-    const encoding=preferredEncoding(req.headers['accept-encoding'],canCompress);
-    if(!encoding){res.writeHead(406,{...headers,'Cache-Control':'no-store','Vary':'Accept-Encoding','Content-Length':'0'});res.end();return;}
-    const etag='"'+entry.digest+'.'+encoding+'"';
-    // Match the exact entry whose bytes are sent, never a separate preliminary lookup.
-    const immutable=versioned&&scriptOrStyle(type)&&exactVersion(req.url,entry.digest);
-    const responseHeaders={...headers,'Content-Type':type,'Cache-Control':html?'no-store':immutable?'public, max-age=31536000, immutable':'public, max-age=0, must-revalidate',...(compressible(type)?{'Vary':'Accept-Encoding'}:{}),...(!html?{'ETag':etag}:{}),...(encoding==='identity'?{}:{'Content-Encoding':encoding})};
-    if(!html&&notModified(req.headers['if-none-match'],etag)){res.writeHead(304,responseHeaders);res.end();return;}
-    const content=await representation(path,entry,encoding);
-    res.writeHead(200,{...responseHeaders,'Content-Length':String(content.length)});res.end(req.method==='HEAD'?undefined:content);
+    return sendEntry(req,res,{entry,type,headers,versioned,encode:(value,encoding)=>representation(path,value,encoding)});
   }
+  // A prepared entry ({raw,digest,representations}) built outside this responder, such as a bundle of several
+  // allowlisted files, gets the same headers and policy as one file. Its compressed copies live only on the entry
+  // itself (the owner bounds how many entries exist), never in the file cache above.
+  function preparedRepresentation(entry,encoding){
+    if(encoding==='identity')return entry.raw;
+    if(!entry.representations.has(encoding)){
+      const operation=encoding==='br'?compressBrotli(entry.raw,{params:{[constants.BROTLI_PARAM_QUALITY]:4}}):compressGzip(entry.raw,{level:5});
+      entry.representations.set(encoding,operation);
+      operation.catch(()=>{if(entry.representations.get(encoding)===operation)entry.representations.delete(encoding);});
+    }
+    return entry.representations.get(encoding);
+  }
+  respond.prepared=async(req,res,{entry,type,headers={},versioned=false})=>{
+    if(!entry||!Buffer.isBuffer(entry.raw)||typeof entry.digest!=='string'||!(entry.representations instanceof Map))throw new TypeError('A prepared entry needs raw bytes, a digest and a representations map');
+    if(type.startsWith('text/html')||/^(?:video|audio)\//i.test(type))throw new TypeError('Prepared entries are scripts and styles only');
+    return sendEntry(req,res,{entry,type,headers,versioned,encode:preparedRepresentation});
+  };
   respond.version=digest;
   respond.versionHTML=async(content,{documentPath,resolveAsset})=>{
     let source=content.toString('utf8');

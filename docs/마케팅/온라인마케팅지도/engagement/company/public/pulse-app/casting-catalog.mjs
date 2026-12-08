@@ -260,10 +260,10 @@ export const ORIGINAL_CHARACTERS = Object.freeze([
   character('IP05', '비토', 'BITO', 'bito', k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드')), // i18n-skip
 ]);
 export const IDOL_TEAMS = Object.freeze([
-  { id: 'OPALIN', name: 'OPALIN', gender: '여', featured: true, tagline: k('대표 걸그룹 4인'), members: ['F08', 'F09', 'F10', 'F11'] }, // i18n-skip
-  { id: 'SWELL', name: 'SWELL', gender: '남', featured: true, tagline: k('대표 보이그룹 4인'), members: ['M07', 'M08', 'M09', 'M10'] }, // i18n-skip
-  { id: 'RIVET', name: 'RIVET', gender: '여', featured: false, tagline: k('스트리트 록 걸그룹 4인'), members: ['F12', 'F13', 'F14', 'F15'] }, // i18n-skip
-  { id: 'NOCTIN', name: 'NOCTIN', gender: '남', featured: false, tagline: k('하이패션 시크 보이그룹 4인'), members: ['M11', 'M12', 'M13', 'M14'] }, // i18n-skip
+  { id: 'RIVET', name: 'RIVET', gender: '여', featured: true, tagline: k('대표 걸그룹 4인'), members: ['F12', 'F13', 'F14', 'F15'] }, // i18n-skip
+  { id: 'NOCTIN', name: 'NOCTIN', gender: '남', featured: true, tagline: k('대표 보이그룹 4인'), members: ['M11', 'M12', 'M13', 'M14'] }, // i18n-skip
+  { id: 'OPALIN', name: 'OPALIN', gender: '여', featured: false, tagline: k('영 팝 걸그룹 4인'), members: ['F08', 'F09', 'F10', 'F11'] }, // i18n-skip
+  { id: 'SWELL', name: 'SWELL', gender: '남', featured: false, tagline: k('청춘 팝 보이그룹 4인'), members: ['M07', 'M08', 'M09', 'M10'] }, // i18n-skip
 ]);
 export const ACTIVE_IDOL_MODELS = Object.freeze(IDOL_TEAMS.flatMap(team => team.members.map(id => CASTING_MODELS.find(model => model.id === id))));
 export const ACTIVE_ROSTER_MODELS = Object.freeze([...ACTIVE_IDOL_MODELS, ...ORIGINAL_CHARACTERS]);

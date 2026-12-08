@@ -1,0 +1,1022 @@
+<title>SYNK PULSE Casting Book</title>
+<meta name="description" content="Explore SYNK PULSE's 4 virtual idol groups (16 artists), 5 original characters, and bespoke brand-exclusive production with trained LoRA delivery, character sheets, and 10 interactive commercial perks.">
+<link rel="icon" href="@@FAVICON@@">
+<style>@@FONTS@@
+@@STYLE@@</style>
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- ───── Sticky Header ───── -->
+<header class="hd">
+  <a class="hd-logo" href="#roster" aria-label="SYNK PULSE"><img src="@@LOGO@@" alt="SYNK PULSE"></a>
+  <nav class="hd-nav" aria-label="Primary navigation">
+    <a href="#roster" data-nav="roster">Artists</a>
+    <a href="#all" data-nav="all">All 16</a>
+    <a href="#lineup" data-nav="lineup">Height Scale</a>
+    <a href="#guide" data-nav="guide">Guide</a>
+  </nav>
+  <div class="hd-util">
+    <button type="button" class="hd-find" id="find-toggle" aria-expanded="false" aria-controls="brief">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" stroke-width="1.25"/><path d="M11 11l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square"/></svg>
+      <span class="hd-find-t">Match Brief</span>
+    </button>
+    <a class="hd-sl" href="#pkg" id="sl-link">Shortlist <span class="sl-badge num" id="sl-count">0</span></a>
+    <a class="hd-lang" href="/pulse/casting/" lang="ko" aria-label="한국어 캐스팅북으로 이동">KO</a>
+    <a class="btn ink hd-cta" href="#pkg-inq" data-inq="artist">Inquire</a>
+  </div>
+</header>
+
+<!-- ───── Slim Brief Match Bar ───── -->
+<section class="brief" id="brief" aria-label="What campaign are you planning?" inert>
+  <div class="brief-in">
+    <div class="brief-row">
+      <label class="brief-lab" for="brief-q">What campaign are you planning?</label>
+      <div class="brief-field">
+        <input id="brief-q" type="search" autocomplete="off" placeholder="Example: Summer drink launch, luxury fragrance, streetwear, tech app">
+        <button type="button" class="txt-btn" id="brief-clear">Reset</button>
+        <button type="button" class="txt-btn" id="brief-close">Close</button>
+      </div>
+    </div>
+    <div class="brief-chips">
+      <button type="button" class="chip" data-chip="Summer drink launch">Summer drink launch</button>
+      <button type="button" class="chip" data-chip="Luxury fragrance">Luxury fragrance</button>
+      <button type="button" class="chip" data-chip="Streetwear">Streetwear</button>
+      <button type="button" class="chip" data-chip="Tech &amp; app">Tech &amp; app</button>
+    </div>
+    <p class="brief-res" id="brief-res" aria-live="polite"></p>
+  </div>
+</section>
+
+<main id="main" tabindex="-1">
+
+<!-- ═════════ View A: Main Roster ═════════ -->
+<div class="view v-roster" id="view-roster" data-filter="idol">
+  <div class="r-wrap">
+    <nav class="rail" aria-label="Casting book sections">
+      <p class="rail-mark">SYNK PULSE<span>MODEL BOOK</span></p>
+      <div class="rail-grp">
+        <p class="rail-k">SECTION</p>
+        <button type="button" class="rail-i" data-rail="idol" data-target="idol">01 Virtual Idols</button>
+        <button type="button" class="rail-i" data-rail="character" data-target="character">02 Original Characters</button>
+        <button type="button" class="rail-i" data-rail="bespoke" data-target="bespoke">03 Bespoke Production</button>
+      </div>
+      <p class="rail-note">Ready-to-book virtual artists, original characters, and brand-exclusive model production in one casting book.</p>
+    </nav>
+
+    <div class="r-main">
+      <div class="m-filter seg-bar" role="group" aria-label="Choose section"><span class="seg-ind" aria-hidden="true"></span><button type="button" data-v="idol" aria-pressed="true">Idols</button><button type="button" data-v="all" aria-pressed="false">All 16</button><button type="button" data-v="character" aria-pressed="false">Characters</button><button type="button" data-v="bespoke" aria-pressed="false">Bespoke</button></div>
+
+      <!-- 01 Virtual Idols -->
+      <section class="sec" id="idol" data-cat="idol" aria-labelledby="idol-k">
+        <div class="intro-row">
+          <h1 class="intro-lead" id="idol-k">Exclusive virtual artists ready for campaigns and editorials</h1>
+          <button type="button" class="intro-find" id="intro-find">Match by campaign brief <span aria-hidden="true">→</span></button>
+        </div>
+        <div class="switch">
+          <div class="teams" id="teams" role="group" aria-label="Choose artist group"></div>
+          <div class="cut-pick seg-bar" id="cut-pick" role="group" aria-label="Choose editorial cut"><span class="seg-ind" aria-hidden="true"></span><button type="button" data-v="0" aria-pressed="true">Cut 1</button><button type="button" data-v="1" aria-pressed="false">Cut 2</button></div>
+        </div>
+        <div class="stage" id="stage">
+          <div class="stage-pics" id="stage-pics"><span class="stage-scrim" aria-hidden="true"></span></div>
+          <div class="stage-cap" id="stage-cap" aria-live="polite"></div>
+        </div>
+        <ul class="grid g4" id="team-grid"></ul>
+        <div class="concept" id="team-concept"></div>
+        <div class="bes-bridge" role="region" aria-labelledby="bb-idol-h">
+          <div class="bb-txt">
+            <p class="bb-k">BESPOKE PRODUCTION</p>
+            <h2 class="bb-h" id="bb-idol-h">Need an exclusive brand model and film that preserves every letter on your product label?</h2>
+            <p class="bb-p">From exact product-label preservation to 3D brand films, we also deliver your trained LoRA file, character sheet, and hands-on usage guidebook as your brand's own asset.</p>
+          </div>
+          <a class="btn ink sm bb-act" href="#bespoke">See what DIY tools miss <span aria-hidden="true">→</span></a>
+          <div class="bb-thumbs" aria-hidden="true"><img src="media/prod-cosmetic-final.webp" alt="" width="720" height="1280" loading="lazy"><img src="media/prod-can-final.webp" alt="" width="720" height="1280" loading="lazy"><img src="media/ip-hero.webp" alt="" width="1376" height="768" loading="lazy"></div>
+        </div>
+      </section>
+
+      <!-- 02 Original Characters -->
+      <section class="sec" id="character" data-cat="character" aria-labelledby="char-h">
+        <div class="sec-head">
+          <p class="sec-k">02 / CHARACTER</p>
+          <h2 class="sec-h" id="char-h">Original Characters</h2>
+          <p class="sec-lede">Five original SYNK characters with warmth and tactile presence distinct from our idol roster. Ready for short-form films, packaging, campaigns, and merchandise.</p>
+        </div>
+        <div class="char-grid">
+          <figure class="char-fig" data-char="mongle">
+            <button type="button" class="char-shot" data-act="char-open" data-i="0" data-video="video/char-mongle.mp4" aria-label="View Mongle motion and editorial"><span class="char-motion-tag" aria-hidden="true">MOTION</span><img src="img/mongle-studio-169.webp" alt="Coral wool-felt character Mongle on a sunlit studio plinth" width="1400" height="788" loading="lazy"></button>
+            <figcaption>
+              <p class="char-name">MONGLE</p>
+              <p class="char-desc">SYNK's signature coral wool-felt spirit crafted to feel tangible and warm. Ideal for education, living, F&amp;B, and physical merchandise collaborations.</p>
+              <button type="button" class="btn line" data-inq="mongle">Inquire for Mongle <span aria-hidden="true">→</span></button>
+            </figcaption>
+          </figure>
+          <figure class="char-fig" data-char="solio">
+            <button type="button" class="char-shot" data-act="char-open" data-i="1" data-video="video/char-solio.mp4" aria-label="View Solio motion and editorial"><span class="char-motion-tag" aria-hidden="true">MOTION</span><img src="img/solio-studio-169.webp" alt="Floating satin-matte black sphere Solio in a sunlit studio" width="1400" height="788" loading="lazy"></button>
+            <figcaption>
+              <p class="char-name">SOLIO</p>
+              <p class="char-desc">A floating satin-matte black sphere with an 11-dot LED gaze representing SYNK's technology side. Built for AI, software, B2B, and enterprise campaigns.</p>
+              <button type="button" class="btn line" data-inq="solio">Inquire for Solio <span aria-hidden="true">→</span></button>
+            </figcaption>
+          </figure>
+          <figure class="char-fig" data-char="noya">
+            <button type="button" class="char-shot" data-act="char-open" data-i="2" data-video="video/char-noya.mp4" aria-label="View Noya motion and editorial"><span class="char-motion-tag" aria-hidden="true">MOTION</span><img src="img/noya-studio-169.webp" alt="Midnight-indigo velvet cat spirit Noya on a sunlit studio plinth" width="1400" height="788" loading="lazy"></button>
+            <figcaption>
+              <p class="char-name">NOYA</p>
+              <p class="char-desc">A midnight-indigo velvet cat spirit with an unbothered half-lidded amber gaze and cream tail tip. Made for cafes, desserts, tech reviews, and witty short-form films.</p>
+              <button type="button" class="btn line" data-inq="noya">Inquire for Noya <span aria-hidden="true">→</span></button>
+            </figcaption>
+          </figure>
+          <figure class="char-fig" data-char="yuzu">
+            <button type="button" class="char-shot" data-act="char-open" data-i="3" data-video="video/char-yuzu.mp4" aria-label="View Yuzu motion and editorial"><span class="char-motion-tag" aria-hidden="true">MOTION</span><img src="img/yuzu-studio-169.webp" alt="Warm yuzu ribbed-knit hooded sprite Yuzu on a sunlit studio plinth" width="1400" height="788" loading="lazy"></button>
+            <figcaption>
+              <p class="char-name">YUZU</p>
+              <p class="char-desc">A cozy sprite in a warm yuzu ribbed-knit hood with smiling honey-crescent eyes. Tailored for wellness, bedding, tea and drinks, and comfort goods.</p>
+              <button type="button" class="btn line" data-inq="yuzu">Inquire for Yuzu <span aria-hidden="true">→</span></button>
+            </figcaption>
+          </figure>
+          <figure class="char-fig" data-char="bito">
+            <button type="button" class="char-shot" data-act="char-open" data-i="4" data-video="video/char-bito.mp4" aria-label="View Bito motion and editorial"><span class="char-motion-tag" aria-hidden="true">MOTION</span><img src="img/bito-studio-169.webp" alt="Steel-blue little astronaut character Bito on a sunlit studio plinth" width="1400" height="788" loading="lazy"></button>
+            <figcaption>
+              <p class="char-name">BITO</p>
+              <p class="char-desc">A curious tech explorer in a steel-blue spacesuit with a coral capsule pack. Brings lively clarity to apps, consumer electronics, fintech, and product stories.</p>
+              <button type="button" class="btn line" data-inq="bito">Inquire for Bito <span aria-hidden="true">→</span></button>
+            </figcaption>
+          </figure>
+        </div>
+        <div class="bes-bridge" role="region" aria-labelledby="bb-char-h">
+          <div class="bb-txt">
+            <p class="bb-k">3D IP MASTER</p>
+            <h3 class="bb-h" id="bb-char-h">More than a single picture: 4-view 3D turnarounds, 9 expressions, physical goods, and animated Reels</h3>
+            <p class="bb-p">Build a dedicated 3D brand mascot IP for cafes, retail, and e-commerce with trained LoRA files, character master sheets, and commercial motion clips.</p>
+          </div>
+          <a class="btn ink sm bb-act" href="#bespoke" data-bes-type="3D Original IP &amp; Mascot" data-bes-ind="Cafes, F&amp;B &amp; Local Brands">Explore 3D IP Master Pack <span aria-hidden="true">→</span></a>
+          <div class="bb-thumbs wide" aria-hidden="true"><img src="media/ip-turnaround.webp" alt="" width="1376" height="768" loading="lazy"><img src="media/ip-expressions.webp" alt="" width="1200" height="896" loading="lazy"><img src="media/ip-merch.webp" alt="" width="1376" height="768" loading="lazy"></div>
+        </div>
+      </section>
+
+      <!-- 03 Bespoke Exclusive Production -->
+      <section class="sec" id="bespoke" data-cat="bespoke" aria-labelledby="bes-h">
+        <div class="sec-head">
+          <p class="sec-k">03 / BESPOKE PRODUCTION</p>
+          <h2 class="sec-h" id="bes-h">Bespoke Exclusive Production</h2>
+          <p class="sec-lede">This is not a batch of one-off generated images. We solve the exact failure points where DIY tools break down (distorted labels, drifting faces, flat stills) and hand over your brand's trained LoRA file, character sheet, and practical usage guidebook as your exclusive long-term asset.</p>
+        </div>
+
+        <!-- 2-1 WHY SYNK PRODUCTION: 4 Barriers -->
+        <div class="bp" id="bespoke-proof">
+          <div class="blk-head">
+            <p class="blk-k">WHY SYNK PRODUCTION</p>
+            <h3 class="blk-h" id="pf-h">4 barriers where DIY generation breaks down, compared side by side</h3>
+            <p class="blk-sub">Anyone can generate one nice picture. Commercial campaigns that actually ship and convert are won on these four standards.</p>
+          </div>
+          <div class="pf-tabs" role="tablist" aria-labelledby="pf-h">
+            <button type="button" role="tab" id="pft-logo" data-proof="logo" aria-controls="pfp-logo" aria-selected="true"><span class="num">01</span> Exact Product Labels</button>
+            <button type="button" role="tab" id="pft-consistency" data-proof="consistency" aria-controls="pfp-consistency" aria-selected="false" tabindex="-1"><span class="num">02</span> Locked Face &amp; Proportion</button>
+            <button type="button" role="tab" id="pft-motion" data-proof="motion" aria-controls="pfp-motion" aria-selected="false" tabindex="-1"><span class="num">03</span> Film &amp; 3D Expansion</button>
+            <button type="button" role="tab" id="pft-rights" data-proof="rights" aria-controls="pfp-rights" aria-selected="false" tabindex="-1"><span class="num">04</span> LoRA Handover &amp; Exclusivity</button>
+          </div>
+
+          <!-- Proof 01 -->
+          <div class="pf-panel" id="pfp-logo" role="tabpanel" aria-labelledby="pft-logo">
+            <div class="pf-ev">
+              <div class="cmp" data-pair>
+                <div class="cmp-cases" role="group" aria-label="Comparison cases">
+                  <button type="button" class="cmp-case" aria-pressed="true" data-a="media/prod-can-raw.webp" data-b="media/prod-can-final.webp" data-la="1 raw product photo sent by client" data-lb="Finished ad with 100% intact Korean label">Case A: Sparkling Beverage Can</button>
+                  <button type="button" class="cmp-case" aria-pressed="false" data-a="media/prod-cosmetic-raw.webp" data-b="media/prod-cosmetic-final.webp" data-la="1 raw product photo sent by client" data-lb="3D product CG with intact bottle &amp; logo">Case B: Luxury Skincare Set</button>
+                </div>
+                <div class="pair-stage">
+                  <button type="button" class="pair-card raw" data-act="bes-zoom" data-src="media/prod-can-raw.webp" data-cap="1 raw product photo sent by client">
+                    <span class="pair-lab">1 raw product photo sent by client</span>
+                    <img class="pair-a" src="media/prod-can-raw.webp" alt="" width="560" height="700">
+                  </button>
+                  <span class="pair-arr" aria-hidden="true">→</span>
+                  <button type="button" class="pair-card out" data-act="bes-zoom" data-src="media/prod-can-final.webp" data-cap="Finished ad with 100% intact Korean label">
+                    <span class="pair-lab">Finished ad with 100% intact Korean label</span>
+                    <img class="pair-b" src="media/prod-can-final.webp" alt="" width="720" height="1280">
+                  </button>
+                </div>
+                <p class="cmp-note">Send just one product photo. We preserve exact Korean, English, and Chinese typography and bottle geometry across editorial cuts and live video. Click either image to zoom.</p>
+              </div>
+            </div>
+            <div class="pf-vs">
+              <p class="bp-tag">BARRIER 01 / PRODUCT INTEGRITY</p>
+              <h4 class="pf-t">Zero distortion on logos and fine print</h4>
+              <div class="vs-a"><p class="vs-k">When making it alone with AI</p><p class="vs-p">Bottle silhouettes warp and small typography melts into unreadable artifacts, making the output unusable for real e-commerce or paid media.</p></div>
+              <div class="vs-b"><p class="vs-k">SYNK Exclusive Production</p><p class="vs-p">We combine your original product photos with precision 3D compositing so vessel proportions, surface reflections, and fine print stay sharp in the model's hands and in motion.</p></div>
+              <button type="button" class="btn line pf-go" data-act="bes-show" data-bes-key="brand">Watch finished brand films <span aria-hidden="true">→</span></button>
+            </div>
+          </div>
+
+          <!-- Proof 02 -->
+          <div class="pf-panel" id="pfp-consistency" role="tabpanel" aria-labelledby="pft-consistency" hidden>
+            <div class="pf-ev">
+              <div class="cmp" data-cmp>
+                <div class="cmp-cases" role="group" aria-label="Comparison cases">
+                  <button type="button" class="cmp-case" aria-pressed="true" data-shape="board" data-ratio="4 / 3" data-a="media/proof-runway-before.webp" data-b="media/proof-runway-after.webp" data-la="Raw draft" data-lb="SYNK directed master">Case A: Full-Body 6-Cut Proportion &amp; Pose</button>
+                  <button type="button" class="cmp-case" aria-pressed="false" data-shape="board" data-ratio="1366 / 1151" data-a="media/proof-coffee-before.webp" data-b="media/proof-coffee-after.webp" data-la="Raw draft" data-lb="SYNK directed master">Case B: Close-Up Texture &amp; Staging</button>
+                </div>
+                <div class="cmp-stage" data-shape="board" style="--pos:50%;aspect-ratio:4 / 3">
+                  <img class="cmp-a" src="media/proof-runway-before.webp" alt="Raw draft" width="1366" height="1152" draggable="false" loading="lazy">
+                  <div class="cmp-b"><img src="media/proof-runway-after.webp" alt="SYNK directed master" width="1572" height="1001" draggable="false" loading="lazy"></div>
+                  <span class="cmp-lab l">Raw draft</span>
+                  <span class="cmp-lab r">SYNK directed master</span>
+                  <span class="cmp-line" aria-hidden="true"><span class="cmp-handle">↔</span></span>
+                  <input class="cmp-range" type="range" min="0" max="100" step="1" value="50" aria-label="Compare raw draft and directed master">
+                </div>
+                <p class="cmp-note">Real production boards before and after direction. Drag the handle to inspect posture, hand placement, and surface realism.</p>
+              </div>
+            </div>
+            <div class="pf-vs">
+              <p class="bp-tag">BARRIER 02 / IDENTITY &amp; DIRECTION</p>
+              <h4 class="pf-t">Same face and body proportion across every angle</h4>
+              <div class="vs-a"><p class="vs-k">When making it alone with AI</p><p class="vs-p">One close-up may look fine, but switching to full-body shots, side profiles, or next season's wardrobe turns the model into a stranger with awkward hands.</p></div>
+              <div class="vs-b"><p class="vs-k">SYNK Exclusive Production</p><p class="vs-p">We train a dedicated LoRA model and build a 15-cut front, profile, and full-body master sheet first, then direct gaze, hands, and body scale on every frame.</p></div>
+              <button type="button" class="btn line pf-go" data-act="bes-show" data-bes-key="brand">View exclusive model master pack <span aria-hidden="true">→</span></button>
+            </div>
+          </div>
+
+          <!-- Proof 03 -->
+          <div class="pf-panel" id="pfp-motion" role="tabpanel" aria-labelledby="pft-motion" hidden>
+            <div class="pf-ev">
+              <div class="pf-reel">
+                <figure class="reel">
+                  <div class="reel-v tall">
+                    <video data-auto muted loop playsinline preload="metadata" poster="media/prod-cosmetic-final.webp" src="media/film-cosmetic.mp4"></video>
+                    <button type="button" class="v-big" data-act="vm-open" data-src="media/film-cosmetic.mp4" data-poster="media/prod-cosmetic-final.webp" data-title="3D Product CG Brand Film">Expand</button>
+                  </div>
+                  <figcaption>3D Product CG Brand Film</figcaption>
+                </figure>
+                <figure class="reel">
+                  <div class="reel-v">
+                    <video data-auto muted loop playsinline preload="metadata" poster="media/ip-hero.webp" src="media/ip-motion.mp4"></video>
+                    <button type="button" class="v-big" data-act="vm-open" data-src="media/ip-motion.mp4" data-poster="media/ip-hero.webp" data-title="Animated 3D Mascot Short-Form">Expand</button>
+                  </div>
+                  <figcaption>Animated 3D Mascot Short-Form</figcaption>
+                </figure>
+              </div>
+            </div>
+            <div class="pf-vs">
+              <p class="bp-tag">BARRIER 03 / FULL PIPELINE</p>
+              <h4 class="pf-t">Seamless expansion into commercial film and 3D</h4>
+              <div class="vs-a"><p class="vs-k">When making it alone with AI</p><p class="vs-p">Generating still images is easy, but extending them into broadcast-grade motion, 3D mascot turnarounds, and multilingual lip-synced videos breaks continuity.</p></div>
+              <div class="vs-b"><p class="vs-k">SYNK Exclusive Production</p><p class="vs-p">Design your exclusive model or 3D IP once and scale cleanly into 15-second brand films, 3D product renders, 9-expression sticker packs, and multilingual voice videos.</p></div>
+              <button type="button" class="btn line pf-go" data-act="bes-show" data-bes-key="mascot">See 3D IP &amp; multilingual demos <span aria-hidden="true">→</span></button>
+            </div>
+          </div>
+
+          <!-- Proof 04 -->
+          <div class="pf-panel" id="pfp-rights" role="tabpanel" aria-labelledby="pft-rights" hidden>
+            <div class="pf-ev">
+              <ol class="pf-matrix">
+                <li><span class="num">01</span><b>Publicity &amp; Lookalike Screening</b><p>We cross-check reference sheets early so your face and voice never overlap with real celebrities or existing roster talent.</p></li>
+                <li><span class="num">02</span><b>Isolated Client Vault</b><p>Approved exclusive models and 3D mascots are locked solely to your brand and never deployed on SYNK channels or rival campaigns.</p></li>
+                <li><span class="num">03</span><b>Trained LoRA, Character Sheet &amp; Guidebook Delivery</b><p>We do not stop at final JPEGs. You receive your trained LoRA file, full character master sheet, and a step-by-step guidebook so your team can reuse the asset anytime.</p></li>
+                <li><span class="num">04</span><b>Full Commercial Media Usage</b><p>Deploy freely within contract scope across product pages, Meta and YouTube ads, outdoor displays, packaging print, and international launches.</p></li>
+              </ol>
+            </div>
+            <div class="pf-vs">
+              <p class="bp-tag">BARRIER 04 / EXCLUSIVE ASSET</p>
+              <h4 class="pf-t">Trained LoRA handover and compounding brand equity</h4>
+              <div class="vs-a"><p class="vs-k">When making it alone with AI</p><p class="vs-p">Competitors can prompt nearly identical faces, and unclear lookalike or commercial rights make legal teams hesitant to approve major ad spend.</p></div>
+              <div class="vs-b"><p class="vs-k">SYNK Exclusive Production</p><p class="vs-p">Your model or mascot is engineered as an independent brand asset with exclusive rights, trained LoRA delivery, character sheets, and a usage guidebook that grows in value every season.</p></div>
+              <button type="button" class="btn ink pf-go" data-inq="bespoke">Ask about exclusive terms <span aria-hidden="true">→</span></button>
+            </div>
+          </div>
+
+          <div class="pf-table-wrap">
+            <table class="pf-table">
+              <thead><tr><th scope="col">Standard</th><th scope="col">DIY AI Generation</th><th scope="col">SYNK Exclusive Production</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Real Product Fidelity</th><td>Warped vessels, garbled logos and labels</td><td>Precision 3D compositing from client photo, 100% intact labels</td></tr>
+                <tr><th scope="row">Model Consistency</th><td>Face and body proportions drift every cut</td><td>Dedicated trained LoRA + 15-cut master sheet + human art direction</td></tr>
+                <tr><th scope="row">Deliverable Range</th><td>Stops at a handful of static pictures</td><td>Brand films, 3D IP turnarounds, 9 expressions, multilingual voice</td></tr>
+                <tr><th scope="row">Asset Handover &amp; Rights</th><td>Rival overlap, lookalike risk, disposable output</td><td>Trained LoRA, character sheet, guidebook, and isolated exclusive vault</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 2-2 PRODUCTION LINEUP -->
+        <div class="pl" id="bespoke-lineup">
+          <div class="blk-head">
+            <p class="blk-k">PRODUCTION LINEUP</p>
+            <h3 class="blk-h" id="pl-h">Three exclusive production tracks, previewed with real film and voice</h3>
+          </div>
+          <div class="bes-tabs seg-bar" id="bes-tabs" role="tablist" aria-labelledby="pl-h"><span class="seg-ind" aria-hidden="true"></span><button type="button" role="tab" id="bt-brand" data-bes-tab="brand" data-v="Brand-Exclusive Model &amp; Full Campaign" aria-controls="bp-brand" aria-selected="true"><span class="num">01</span> Brand-Exclusive Model &amp; Full Campaign</button><button type="button" role="tab" id="bt-mascot" data-bes-tab="mascot" data-v="3D Original IP &amp; Mascot" aria-controls="bp-mascot" aria-selected="false" tabindex="-1"><span class="num">02</span> 3D Original IP &amp; Mascot</button><button type="button" role="tab" id="bt-founder" data-bes-tab="founder" data-v="Founder &amp; Global Multilingual Twin" aria-controls="bp-founder" aria-selected="false" tabindex="-1"><span class="num">03</span> Founder &amp; Global Multilingual Twin</button></div>
+
+          <!-- Panel 1: Brand-Exclusive Model -->
+          <div class="bes-panel" id="bp-brand" role="tabpanel" aria-labelledby="bt-brand" tabindex="0">
+            <div class="bes-lead-row">
+              <h4 class="bes-lead">From a single product photo to an exclusive model and TVC-grade brand film</h4>
+            </div>
+            <p class="bes-sub">Not fictional mockups: real packaging, crisp typography, 6-cut continuity boards, and commercial motion built together.</p>
+            <div class="films">
+              <figure class="film">
+                <div class="film-v">
+                  <video data-auto muted loop playsinline preload="metadata" poster="media/prod-cosmetic-final.webp" src="media/film-cosmetic.mp4"></video>
+                </div>
+                <figcaption class="film-info">
+                  <p class="io-chip"><img src="media/prod-cosmetic-raw.webp" alt="" width="52" height="52" loading="lazy"><span>Input: 1 raw product photo</span><span class="io-arr" aria-hidden="true">→</span><b>Output: 3D product CG film</b></p>
+                  <p class="film-t"><span class="num">01</span> Luxury Beauty 3D Product CG Film</p>
+                  <p class="film-d">Preserved glass ampoule geometry and fine bottle lettering from one raw photo inside an ice-crystal 3D commercial sequence.</p>
+                  <div class="v-ctl" role="group" aria-label="Controls for 01 Luxury Beauty 3D Product CG Film">
+                    <button type="button" class="v-btn" data-act="v-sound" aria-pressed="false">Sound On</button>
+                    <button type="button" class="v-btn" data-act="v-play">Pause</button>
+                    <button type="button" class="v-btn" data-act="vm-open" data-src="media/film-cosmetic.mp4" data-poster="media/prod-cosmetic-final.webp" data-title="01 Luxury Beauty 3D Product CG Film">Full Aspect Preview</button>
+                  </div>
+                </figcaption>
+              </figure>
+              <figure class="film">
+                <div class="film-v">
+                  <video data-auto muted loop playsinline preload="metadata" poster="media/prod-can-final.webp" src="media/film-can.mp4"></video>
+                </div>
+                <figcaption class="film-info">
+                  <p class="io-chip"><img src="media/prod-can-raw.webp" alt="" width="52" height="52" loading="lazy"><span>Input: 1 beverage can photo</span><span class="io-arr" aria-hidden="true">→</span><b>Output: Live-action model CF</b></p>
+                  <p class="film-t"><span class="num">02</span> Beverage Model Handling Commercial</p>
+                  <p class="film-d">Live-action sunlit commercial where the model holds and interacts with the real can design while every character on the label stays intact.</p>
+                  <div class="v-ctl" role="group" aria-label="Controls for 02 Beverage Model Handling Commercial">
+                    <button type="button" class="v-btn" data-act="v-sound" aria-pressed="false">Sound On</button>
+                    <button type="button" class="v-btn" data-act="v-play">Pause</button>
+                    <button type="button" class="v-btn" data-act="vm-open" data-src="media/film-can.mp4" data-poster="media/prod-can-final.webp" data-title="02 Beverage Model Handling Commercial">Full Aspect Preview</button>
+                  </div>
+                </figcaption>
+              </figure>
+            </div>
+            <div class="bes-gallery strip">
+              <figure class="bes-cut">
+                <button type="button" class="bes-shot" data-act="bes-open" data-label="01 6-Cut Continuity Campaign Board" aria-label="Zoom 01 6-Cut Continuity Campaign Board"><img src="media/proof-perfume-6cut.webp" alt="01 6-Cut Continuity Campaign Board" width="1672" height="941" loading="lazy"></button>
+                <figcaption><p class="bes-cut-t"><span class="num">01</span><b>6-Cut Continuity Campaign Board</b></p><p class="bes-cut-d">Storyboard master keeping face and bottle tone locked across lighting and framing changes</p></figcaption>
+              </figure>
+              <figure class="bes-cut">
+                <button type="button" class="bes-shot" data-act="bes-open" data-label="02 Product Launch Editorial" aria-label="Zoom 02 Product Launch Editorial"><img src="img/bespoke/brand-2.webp" alt="02 Product Launch Editorial" width="896" height="1200" loading="lazy"></button>
+                <figcaption><p class="bes-cut-t"><span class="num">02</span><b>Product Launch Editorial</b></p><p class="bes-cut-d">Studio-grade launch visuals paired with new SKUs without booking a physical shoot</p></figcaption>
+              </figure>
+              <figure class="bes-cut">
+                <button type="button" class="bes-shot" data-act="bes-open" data-label="03 Next-Season Wardrobe Expansion" aria-label="Zoom 03 Next-Season Wardrobe Expansion"><img src="img/bespoke/brand-3.webp" alt="03 Next-Season Wardrobe Expansion" width="896" height="1200" loading="lazy"></button>
+                <figcaption><p class="bes-cut-t"><span class="num">03</span><b>Next-Season Wardrobe Expansion</b></p><p class="bes-cut-d">Carry the exact same brand face smoothly into new seasons and collections</p></figcaption>
+              </figure>
+            </div>
+            <div class="bes-benefits">
+              <div>
+                <h5 class="bes-bn-k">Ideal when you need</h5>
+                <ul>
+                  <li>An unmistakable face for your brand without celebrity retainers or image-rights renewal fees</li>
+                  <li>Product-page editorials and paid social films delivered together from just raw product photos</li>
+                  <li>A reliable pipeline after DIY attempts distorted packaging labels or shifted the model's face</li>
+                </ul>
+              </div>
+              <div>
+                <h5 class="bes-bn-k">Included deliverables</h5>
+                <ul>
+                  <li>Trained exclusive LoRA file, 15-cut character master sheet, and hands-on usage guidebook</li>
+                  <li>Product-page editorial cuts and a 15-second TVC-grade film with 100% label integrity</li>
+                  <li>Dedicated voice profile and isolated exclusive vault registration for contract term</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 2: 3D Original IP & Mascot -->
+          <div class="bes-panel" id="bp-mascot" role="tabpanel" aria-labelledby="bt-mascot" tabindex="0" hidden>
+            <div class="bes-lead-row">
+              <h4 class="bes-lead">A commercial 3D brand IP with turnarounds, 9 expressions, physical goods, and live motion</h4>
+            </div>
+            <p class="bes-sub">Engineered beyond cute one-off drawings into a production-ready 3D master system for packaging print, figurines, stickers, and storefront Reels.</p>
+            <div class="ip-grid">
+              <figure class="ip-cell">
+                <div class="ip-v">
+                  <video data-auto muted loop playsinline preload="metadata" poster="media/ip-hero.webp" src="media/ip-motion.mp4"></video>
+                  <p class="ip-badge"><b class="lat">LIVE 3D MOTION</b><span>Sample 3D brand IP production</span></p>
+                  <div class="ip-v-ctl">
+                    <button type="button" class="v-btn dark" data-act="v-play">Pause</button>
+                    <button type="button" class="v-btn dark" data-act="vm-open" data-src="media/ip-motion.mp4" data-poster="media/ip-hero.webp" data-title="01 Animated 3D Mascot Short-Form">Expand</button>
+                  </div>
+                </div>
+                <figcaption><p class="bes-cut-t"><span class="num">01</span><b>Animated 3D Mascot Short-Form</b></p><p class="bes-cut-d">Living 3D commercial clips with natural blinks, expressions, and atmospheric prop motion.</p></figcaption>
+              </figure>
+              <figure class="ip-cell">
+                <button type="button" class="bes-shot" data-act="bes-open" data-label="02 360-Degree 4-View 3D Turnaround Sheet" aria-label="Zoom 02 360-Degree 4-View 3D Turnaround Sheet"><img src="media/ip-turnaround.webp" alt="02 360-Degree 4-View 3D Turnaround Sheet" width="1376" height="768" loading="lazy"></button>
+                <figcaption><p class="bes-cut-t"><span class="num">02</span><b>360-Degree 4-View 3D Turnaround Sheet</b></p><p class="bes-cut-d">Locked front, 3/4, side, and back blueprints ready for 3D printing, plushies, goods, and every video cut.</p></figcaption>
+              </figure>
+              <figure class="ip-cell">
+                <button type="button" class="bes-shot fit" data-act="bes-open" data-label="03 9-Expression Sticker Master Sheet" aria-label="Zoom 03 9-Expression Sticker Master Sheet"><img src="media/ip-expressions.webp" alt="03 9-Expression Sticker Master Sheet" width="1200" height="896" loading="lazy"></button>
+                <figcaption><p class="bes-cut-t"><span class="num">03</span><b>9-Expression Sticker Master Sheet</b></p><p class="bes-cut-d">Nine consistent emotions (joy, wink, surprise, cheer, welcome) rendered in identical 3D texture for stickers and customer chats.</p></figcaption>
+              </figure>
+              <figure class="ip-cell">
+                <button type="button" class="bes-shot" data-act="bes-open" data-label="04 Figurines, Packaging &amp; Merch Ecosystem" aria-label="Zoom 04 Figurines, Packaging &amp; Merch Ecosystem"><img src="media/ip-merch.webp" alt="04 Figurines, Packaging &amp; Merch Ecosystem" width="1376" height="768" loading="lazy"></button>
+                <figcaption><p class="bes-cut-t"><span class="num">04</span><b>Figurines, Packaging &amp; Merch Ecosystem</b></p><p class="bes-cut-d">Art toys, blind boxes, tumblers, keychains, and storefront cups unified under one IP design language.</p></figcaption>
+              </figure>
+            </div>
+            <div class="bes-benefits">
+              <div>
+                <h5 class="bes-bn-k">Ideal when you need</h5>
+                <ul>
+                  <li>A memorable symbol for cafes, F&amp;B, retail, or D2C brands that customers recognize and want on merch</li>
+                  <li>Consistent side/back angles and animated scenes after a single cute sketch kept breaking in motion</li>
+                  <li>One unified mascot universe spanning packaging print, CS stickers, and Instagram Reels</li>
+                </ul>
+              </div>
+              <div>
+                <h5 class="bes-bn-k">Included deliverables</h5>
+                <ul>
+                  <li>Trained exclusive LoRA file, 4-view 3D turnaround sheet, and hands-on usage guidebook</li>
+                  <li>9-expression set ready for stickers and product pages plus packaging and merch mockups</li>
+                  <li>Animated 3D short-form commercial clip and exclusive client-only vault storage</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 3: Founder & Global Multilingual Twin -->
+          <div class="bes-panel" id="bp-founder" role="tabpanel" aria-labelledby="bt-founder" tabindex="0" hidden>
+            <div class="bes-lead-row">
+              <h4 class="bes-lead">Record once and speak fluently in English, Korean, and Japanese as your founder or brand model</h4>
+            </div>
+            <p class="bes-sub">Select a speaker and language below to hear our multilingual digital twin pipeline keep one natural face and voice tone across three languages.</p>
+            <div class="twin" id="twin">
+              <div class="twin-v">
+                <video id="twin-video" data-auto muted loop playsinline preload="metadata" poster="img/bespoke/founder-2.webp" src="media/founder-twin.mp4"></video>
+                <p class="twin-state" id="twin-state"><i aria-hidden="true"></i><b class="lat">SPEAKING</b><span id="twin-state-t">Select a language to listen</span></p>
+                <p class="twin-sub" id="twin-sub" aria-live="polite"></p>
+              </div>
+              <div class="twin-con">
+                <div class="twin-step">
+                  <p class="twin-k" id="twin-sp-k"><span class="num">01</span>Choose speaker</p>
+                  <div class="twin-opts" role="group" aria-labelledby="twin-sp-k">
+                    <button type="button" class="twin-opt" data-twin-speaker="founder" aria-pressed="true">Founder Digital Twin</button>
+                    <button type="button" class="twin-opt" data-twin-speaker="model" aria-pressed="false">Global Exclusive Brand Model</button>
+                  </div>
+                </div>
+                <div class="twin-step">
+                  <p class="twin-k" id="twin-lang-k"><span class="num">02</span>Choose language &amp; listen</p>
+                  <div class="twin-opts three" role="group" aria-labelledby="twin-lang-k">
+                    <button type="button" class="twin-opt" data-twin-lang="en" aria-pressed="true">English EN</button>
+                    <button type="button" class="twin-opt" data-twin-lang="kr" aria-pressed="false">Korean KR</button>
+                    <button type="button" class="twin-opt" data-twin-lang="jp" aria-pressed="false">Japanese JP</button>
+                  </div>
+                </div>
+                <div class="twin-player">
+                  <button type="button" class="twin-play" id="twin-play" aria-pressed="false">Play / Pause</button>
+                  <div class="twin-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  <span class="twin-time num" id="twin-time">0:00 / 0:00</span>
+                  <div class="twin-prog" id="twin-prog" role="slider" tabindex="0" aria-label="Audio playback position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00"><span class="twin-prog-fill" id="twin-prog-fill"></span></div>
+                  <audio id="twin-audio" preload="metadata" src="media/voice-founder-en.mp3"></audio>
+                </div>
+                <div class="twin-script">
+                  <p class="twin-orig" id="twin-orig"></p>
+                  <p class="twin-tr" id="twin-tr"></p>
+                </div>
+                <p class="twin-note">These three-language voice tracks are real outputs from our multilingual voice consistency pipeline.</p>
+              </div>
+            </div>
+            <ol class="steps twin-steps">
+              <li><span class="num">01</span><b>One 3-Minute Reference Shoot</b><p>Your founder or specialist records a single 3-minute video and voice reference once.</p></li>
+              <li><span class="num">02</span><b>Locked 4K Twin &amp; Voice Vault</b><p>Expressions, gestures, and vocal tone are stored securely and never generated without explicit approval.</p></li>
+              <li><span class="num">03</span><b>Script-to-Multilingual Publishing</b><p>Produce weekly Reels, product explainers, online lectures, and buyer briefings in three languages without studio bookings.</p></li>
+            </ol>
+            <div class="bes-benefits">
+              <div>
+                <h5 class="bes-bn-k">Ideal when you need</h5>
+                <ul>
+                  <li>Founder or specialist authority on camera without spending hours filming every week</li>
+                  <li>English, Korean, and Japanese videos for international buyers and overseas e-commerce launches</li>
+                  <li>10+ consistent educational, IR, or product-update videos every month</li>
+                </ul>
+              </div>
+              <div>
+                <h5 class="bes-bn-k">Included deliverables</h5>
+                <ul>
+                  <li>Consent-verified trained LoRA file, character sheet, guidebook, and 3-language voice profile</li>
+                  <li>Script-to-video pipeline for weekly Reels, courses, and global pitch videos</li>
+                  <li>Approval-locked vault access with guaranteed full deletion upon contract completion</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2-2b VALUE-ADD PRODUCTION PACK: 10 Interactive Commercial Perks -->
+        <div class="bx" id="bespoke-extras">
+          <div class="blk-head">
+            <p class="blk-k">BEYOND IMAGE DELIVERY</p>
+            <h3 class="blk-h" id="bx-h">10 commercial assets you will not get elsewhere, interactive right here</h3>
+            <p class="blk-sub">We engineer every stage after delivery: in-house shooting presets, ad performance hooks, legal sign-off, print-ready goods, daily CS stickers, ad compliance, global store expansion, and team rulebooks.</p>
+          </div>
+          <div class="bx-tabs" role="tablist" aria-labelledby="bx-h">
+            <button type="button" role="tab" id="bxt-preset" data-extra="preset" aria-controls="bxp-preset" aria-selected="true"><span class="num">01</span> One-Click Shoot Presets</button>
+            <button type="button" role="tab" id="bxt-hooks" data-extra="hooks" aria-controls="bxp-hooks" aria-selected="false" tabindex="-1"><span class="num">02</span> 3-Second A/B Hook Pack</button>
+            <button type="button" role="tab" id="bxt-cert" data-extra="cert" aria-controls="bxp-cert" aria-selected="false" tabindex="-1"><span class="num">03</span> Exclusive IP Certificate</button>
+            <button type="button" role="tab" id="bxt-sound" data-extra="sound" aria-controls="bxp-sound" aria-selected="false" tabindex="-1"><span class="num">04</span> Brand Sonic Identity</button>
+            <button type="button" role="tab" id="bxt-ambassador" data-extra="ambassador" aria-controls="bxp-ambassador" aria-selected="false" tabindex="-1"><span class="num">05</span> Pop-Up &amp; Store QR Ambassador</button>
+            <button type="button" role="tab" id="bxt-goods" data-extra="goods" aria-controls="bxp-goods" aria-selected="false" tabindex="-1"><span class="num">06</span> Print-Ready Goods &amp; Pack Kit</button>
+            <button type="button" role="tab" id="bxt-stickers" data-extra="stickers" aria-controls="bxp-stickers" aria-selected="false" tabindex="-1"><span class="num">07</span> 12 Daily CS &amp; Social Stickers</button>
+            <button type="button" role="tab" id="bxt-compliance" data-extra="compliance" aria-controls="bxp-compliance" aria-selected="false" tabindex="-1"><span class="num">08</span> AI Law &amp; Ad Compliance Kit</button>
+            <button type="button" role="tab" id="bxt-global" data-extra="global" aria-controls="bxp-global" aria-selected="false" tabindex="-1"><span class="num">09</span> EN / JP / ZH Global Store Pack</button>
+            <button type="button" role="tab" id="bxt-rulebook" data-extra="rulebook" aria-controls="bxp-rulebook" aria-selected="false" tabindex="-1"><span class="num">10</span> Brand Rulebook &amp; 30-Day Tuning</button>
+          </div>
+
+          <!-- Extra 01: One-Click Shoot Presets -->
+          <div class="bx-panel" id="bxp-preset" role="tabpanel" aria-labelledby="bxt-preset">
+            <div class="bx-ev">
+              <p class="bx-note" id="bx-pre-k">Try each scene preset. Designed so your in-house team generates on-brand cuts in one click.</p>
+              <div class="bx-presets" role="group" aria-labelledby="bx-pre-k">
+                <button type="button" class="bx-preset" data-preset="studio" aria-pressed="true" data-src="img/bespoke/brand-2.webp" data-ratio="3:4" data-spec="Vertical 3:4, E-commerce hero editorial" data-auto="Locked exclusive LoRA weight, product label preservation layer, 5200K daylight studio">White Studio Product Hero</button>
+                <button type="button" class="bx-preset" data-preset="autumn" aria-pressed="false" data-src="img/bespoke/brand-3.webp" data-ratio="3:4" data-spec="Vertical 3:4, Seasonal banner &amp; social feed" data-auto="Locked exclusive LoRA face, autumn outerwear texture preset, warm afternoon backlight">Autumn Lookbook Editorial</button>
+                <button type="button" class="bx-preset" data-preset="mascot" aria-pressed="false" data-src="media/ip-merch.webp" data-ratio="16:9" data-spec="Wide 16:9, Pop-up display &amp; merch mockup" data-auto="Locked 3D IP LoRA, matte vinyl texture profile, limestone showroom lighting">3D Mascot Pop-Up Merch Cut</button>
+              </div>
+              <figure class="bx-studio">
+                <div class="bx-stage">
+                  <img id="bx-pre-img" src="img/bespoke/brand-2.webp" alt="White Studio Product Hero" width="896" height="1200" loading="lazy">
+                  <span class="bx-ratio num" id="bx-pre-ratio">OUTPUT 3:4</span>
+                </div>
+                <dl class="bx-spec" aria-live="polite">
+                  <dt>Output Format</dt><dd id="bx-pre-spec">Vertical 3:4, E-commerce hero editorial</dd>
+                  <dt>Auto-Locked Settings</dt><dd id="bx-pre-auto">Locked exclusive LoRA weight, product label preservation layer, 5200K daylight studio</dd>
+                </dl>
+              </figure>
+            </div>
+            <div class="bx-desc">
+              <p class="bx-tag">EXTRA 01 / IN-HOUSE MINI STUDIO</p>
+              <h4 class="bx-t">Not a complex file collecting dust: an in-house studio your team can run tomorrow</h4>
+              <p class="bx-p">Alongside your trained LoRA file and guidebook, we deliver 30 battle-tested presets and runnable workflows so busy marketers can swap in new products and render clean e-commerce and seasonal visuals immediately. Optional private web studio link available with zero local setup.</p>
+              <p class="bx-list-k">What is included</p>
+              <ul class="bx-list">
+                <li><span class="num">01</span><span>Original trained exclusive LoRA file + practical step-by-step guidebook</span></li>
+                <li><span class="num">02</span><span>30 verified presets for product pages, seasonal lookbooks, and social thumbnails</span></li>
+                <li><span class="num">03</span><span>Optional private web studio link for zero-install button-click shooting</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Extra 02: 3-Second A/B Hook Pack -->
+          <div class="bx-panel stack" id="bxp-hooks" role="tabpanel" aria-labelledby="bxt-hooks" hidden>
+            <div class="bx-hooks-hd">
+              <div>
+                <p class="bx-tag">EXTRA 02 / PERFORMANCE CREATIVE</p>
+                <h4 class="bx-t">Beyond one pretty film: test 3 winning first-3-second hooks out of the box</h4>
+              </div>
+              <p class="bx-p">On Meta, TikTok, and Shorts, if the opening 3 seconds miss, ad spend vanishes. We ship 3 distinct opening hooks and all three aspect ratios together so your growth team can A/B test on day one.</p>
+            </div>
+            <ol class="bx-hooks">
+              <li class="bx-hook">
+                <p class="bx-hook-k"><b class="lat">HOOK A</b> / 0s to 3s</p>
+                <button type="button" class="bx-hook-im" data-act="bes-open" data-label="HOOK A High-Impact Product Macro" aria-label="Zoom HOOK A High-Impact Product Macro"><img src="media/prod-cosmetic-final.webp" alt="HOOK A High-Impact Product Macro" width="720" height="1280" loading="lazy" style="object-position:50% 50%"></button>
+                <h5 class="bx-hook-t">High-Impact Product Macro</h5>
+                <p class="bx-hook-d">Shattering ice crystal reveal filling the frame with your exact bottle and label to halt scrolling in one second.</p>
+                <p class="bx-hook-m"><span>Best for</span>Cold-traffic Reels and YouTube Shorts</p>
+              </li>
+              <li class="bx-hook">
+                <p class="bx-hook-k"><b class="lat">HOOK B</b> / 0s to 3s</p>
+                <button type="button" class="bx-hook-im" data-act="bes-open" data-label="HOOK B Relatable Problem &amp; Story" aria-label="Zoom HOOK B Relatable Problem &amp; Story"><img src="media/proof-perfume-6cut.webp" alt="HOOK B Relatable Problem &amp; Story" width="1672" height="941" loading="lazy" style="object-position:100% 50%"></button>
+                <h5 class="bx-hook-t">Relatable Problem &amp; Story</h5>
+                <p class="bx-hook-d">Opens on an everyday customer pain point with crisp captions and eye-contact close-ups to lift watch-through rate.</p>
+                <p class="bx-hook-m"><span>Best for</span>Meta retargeting and product-page conversion ads</p>
+              </li>
+              <li class="bx-hook">
+                <p class="bx-hook-k"><b class="lat">HOOK C</b> / 0s to 3s</p>
+                <button type="button" class="bx-hook-im" data-act="bes-open" data-label="HOOK C Direct Gaze &amp; Product Handling" aria-label="Zoom HOOK C Direct Gaze &amp; Product Handling"><img src="media/prod-can-final.webp" alt="HOOK C Direct Gaze &amp; Product Handling" width="720" height="1280" loading="lazy" style="object-position:50% 55%"></button>
+                <h5 class="bx-hook-t">Direct Gaze &amp; Product Handling</h5>
+                <p class="bx-hook-d">The exclusive model smiles straight into lens while lifting the real product to maximize warmth and click-through.</p>
+                <p class="bx-hook-m"><span>Best for</span>Instagram Feed and TikTok performance campaigns</p>
+              </li>
+            </ol>
+            <p class="bx-ratios"><b class="bx-ratios-k">All ratios included:</b><span><b class="num">9:16</b> Vertical (Reels, Shorts, TikTok)</span><span><b class="num">1:1</b> Square (Instagram Feed, Meta Carousel)</span><span><b class="num">16:9</b> Wide (YouTube, Website Hero)</span></p>
+          </div>
+
+          <!-- Extra 03: Exclusive IP Certificate -->
+          <div class="bx-panel" id="bxp-cert" role="tabpanel" aria-labelledby="bxt-cert" hidden>
+            <div class="bx-ev">
+              <article class="bx-doc" aria-label="Sample Exclusive Commercial Asset Certificate">
+                <div class="bx-doc-top"><b class="lat">SYNK PULSE</b><span class="num">DOC NO. SP-2026-EXCL-084</span></div>
+                <p class="bx-doc-h">Exclusive AI Model &amp; IP Safety Certificate</p>
+                <p class="bx-doc-en">EXCLUSIVE COMMERCIAL ASSET CERTIFICATE (SAMPLE)</p>
+                <table class="bx-doc-tb">
+                  <tbody>
+                    <tr><th scope="row">Client Entity</th><td>Exclusive Client Brand Name Listed Here</td></tr>
+                    <tr><th scope="row">Asset Scope</th><td>Brand-Exclusive Model + Trained LoRA File + Character Master Sheet</td></tr>
+                    <tr><th scope="row">Lookalike Screening</th><td>Pre-production cross-check passed (no overlap with real celebrities or roster)</td></tr>
+                    <tr><th scope="row">Exclusive Isolation</th><td>Permanently excluded from third-party campaigns and SYNK channels</td></tr>
+                    <tr><th scope="row">Asset Fingerprint</th><td class="num">SHA256-9F4A-7C12-PULSE-LOCKED</td></tr>
+                  </tbody>
+                </table>
+                <p class="bx-doc-ft">Official delivery document confirming commercial usage scope, lookalike clearance, and exclusive client ownership.</p>
+              </article>
+            </div>
+            <div class="bx-desc">
+              <p class="bx-tag">EXTRA 03 / LEGAL &amp; APPROVAL READY</p>
+              <h4 class="bx-t">A one-page safety certificate built to clear legal and executive review fast</h4>
+              <p class="bx-p">Enterprise brands and clinics often hesitate over lookalike disputes and unclear rights. Instead of informal promises, we issue a formal PDF certificate documenting pre-launch similarity screening, exclusive registration ID, commercial scope, and your LoRA file's SHA-256 hash.</p>
+              <p class="bx-list-k">How teams use it</p>
+              <ul class="bx-list">
+                <li><span class="num">01</span><span>Attach directly to internal approval memos and legal review packets</span></li>
+                <li><span class="num">02</span><span>Documents lookalike clearance and strict non-reuse exclusivity terms</span></li>
+                <li><span class="num">03</span><span>Records the delivered LoRA file hash for clear asset custody and integrity</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Extra 04: Brand Sonic Identity -->
+          <div class="bx-panel" id="bxp-sound" role="tabpanel" aria-labelledby="bxt-sound" hidden>
+            <div class="bx-ev">
+              <p class="bx-note">Press play on the three tracks below to audition our bespoke sonic identity kit.</p>
+              <ol class="bx-kit">
+                <li class="bx-track">
+                  <button type="button" class="bx-play" aria-pressed="false" data-name="01 3-Second Brand Signature Jingle" aria-label="Play 01 3-Second Brand Signature Jingle"><svg class="i-play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><svg class="i-stop" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 2h12v12H2z" fill="currentColor"/></svg></button>
+                  <div class="bx-tr-info"><p class="bx-tr-t"><span class="num">01</span> 3-Second Brand Signature Jingle</p><p class="bx-tr-d">Minimal piano and crystal chime audio logo built to stamp brand recall in the opening second</p></div>
+                  <span class="bx-tr-len num">0:03</span>
+                  <div class="bx-wave" aria-hidden="true" data-wave="96,96,95,93,96,97,96,95,96,100,100,100,98,98,99,98,96,92,91,87,84,80,76,71,69,66,62,59,56,51,45,44,39,33,26,21,15,6,6,6,6,6,6,6"></div>
+                  <audio preload="none" src="media/sfx-jingle.mp3"></audio>
+                </li>
+                <li class="bx-track">
+                  <button type="button" class="bx-play" aria-pressed="false" data-name="02 3D Mascot Entrance Cue" aria-label="Play 02 3D Mascot Entrance Cue"><svg class="i-play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><svg class="i-stop" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 2h12v12H2z" fill="currentColor"/></svg></button>
+                  <div class="bx-tr-info"><p class="bx-tr-t"><span class="num">02</span> 3D Mascot Entrance Cue</p><p class="bx-tr-d">Playful marimba pop signature cue whenever your 3D mascot waves or enters frame</p></div>
+                  <span class="bx-tr-len num">0:02</span>
+                  <div class="bx-wave" aria-hidden="true" data-wave="100,98,87,68,62,52,44,41,30,26,21,21,18,15,11,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6"></div>
+                  <audio preload="none" src="media/sfx-mascot.mp3"></audio>
+                </li>
+                <li class="bx-track">
+                  <button type="button" class="bx-play" aria-pressed="false" data-name="03 Product Texture Foley Sound" aria-label="Play 03 Product Texture Foley Sound"><svg class="i-play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><svg class="i-stop" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 2h12v12H2z" fill="currentColor"/></svg></button>
+                  <div class="bx-tr-info"><p class="bx-tr-t"><span class="num">03</span> Product Texture Foley Sound</p><p class="bx-tr-d">Crisp can-pop and carbonation foley tailored to make viewers feel your product through sound</p></div>
+                  <span class="bx-tr-len num">0:03</span>
+                  <div class="bx-wave" aria-hidden="true" data-wave="6,100,49,8,6,6,6,6,6,6,9,9,56,14,17,19,18,16,16,15,14,13,9,12,13,13,13,12,12,9,11,10,7,6,6,6,6,6,6,6,6,6,6,6"></div>
+                  <audio preload="none" src="media/sfx-product.mp3"></audio>
+                </li>
+              </ol>
+            </div>
+            <div class="bx-desc">
+              <p class="bx-tag">EXTRA 04 / SONIC IDENTITY</p>
+              <h4 class="bx-t">A signature sound kit audiences remember before they even look up</h4>
+              <p class="bx-p">Viewers pause on audio before visuals. Alongside your 3-language model voice, we bundle a 3-second signature jingle, mascot entrance cue, and product-specific foley into one cohesive commercial audio kit.</p>
+              <p class="bx-list-k">What is included</p>
+              <ul class="bx-list">
+                <li><span class="num">01</span><span>3-second signature jingle for Reels, YouTube, and in-store intro/outro bumpers</span></li>
+                <li><span class="num">02</span><span>Dedicated mascot entrance cue and subtle UI notification tones</span></li>
+                <li><span class="num">03</span><span>High-resolution commercial foley tuned to beverage, skincare, or unboxing texture</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Extra 05: QR Ambassador -->
+          <div class="bx-panel" id="bxp-ambassador" role="tabpanel" aria-labelledby="bxt-ambassador" hidden>
+            <div class="bx-ev">
+              <div class="bx-amb" id="bx-amb">
+                <div class="bx-amb-bar">
+                  <p class="bx-amb-k"><b class="lat">LIVE DEMO</b> / Pop-Up &amp; Online Store QR Preview</p>
+                  <span class="bx-qr"><svg viewBox="0 0 12 12" width="26" height="26" aria-hidden="true" shape-rendering="crispEdges"><path d="M0 0h4v4H0zM8 0h4v4H8zM0 8h4v4H0zM5 0h1v1H5zM6 1h1v2H6zM5 3h1v1H5zM0 5h2v1H0zM3 5h1v2H3zM1 7h1v1H1zM5 5h2v1H5zM6 7h1v1H6zM8 5h1v1H8zM10 5h2v1h-2zM9 7h1v2H9zM11 8h1v1h-1zM5 9h1v1H5zM6 10h2v1H6zM5 11h1v1H5zM8 11h2v1H8zM10 9h1v2h-1zM11 11h1v1h-1z"/></svg>Launches on QR scan</span>
+                </div>
+                <div class="bx-amb-body">
+                  <div class="bx-amb-v">
+                    <video id="amb-video" data-auto muted loop playsinline preload="none" poster="media/ip-hero.webp" src="media/ip-motion.mp4"></video>
+                    <p class="bx-amb-state"><i aria-hidden="true"></i><span id="amb-state">Select a question to preview</span></p>
+                  </div>
+                  <div class="bx-amb-con">
+                    <div class="bx-amb-qs" role="group" aria-label="Sample customer questions">
+                      <button type="button" class="bx-amb-q" data-amb="q3" aria-pressed="true" data-video="media/model-twin.mp4" data-poster="img/bespoke/brand-1.webp" data-audio="media/amb-q3.mp3" data-lang="en" data-who="Global Brand Model (English)" data-say="Welcome! This botanical serum locks in hydration for 24 hours without heaviness. Tap the link below for full English ingredients and worldwide shipping.">Can you explain this product in English?</button>
+                      <button type="button" class="bx-amb-q" data-amb="q1" aria-pressed="false" data-video="media/ip-motion.mp4" data-poster="media/ip-hero.webp" data-audio="media/amb-q1.mp3" data-lang="ko" data-who="3D Store Mascot (Korean Audio)" data-say="Today's signature is our house latte topped with vanilla cream over rich espresso. Order via QR now for a fresh croissant set.">Recommend today's store signature menu (KR voice)</button>
+                      <button type="button" class="bx-amb-q" data-amb="q2" aria-pressed="false" data-video="media/model-twin.mp4" data-poster="img/bespoke/brand-1.webp" data-audio="media/amb-q2.mp3" data-lang="ko" data-who="Exclusive Brand Model (Korean Audio)" data-say="Yes! It is a low-irritation calming formula free of artificial fragrance and alcohol, gentle enough for morning and evening sensitive skin routines.">Is this safe for daily sensitive skin? (KR voice)</button>
+                    </div>
+                    <div class="bx-amb-ans">
+                      <p class="bx-amb-who" id="amb-who">Global Brand Model (English)</p>
+                      <p class="bx-amb-say" id="amb-say" aria-live="polite">Welcome! This botanical serum locks in hydration for 24 hours without heaviness. Tap the link below for full English ingredients and worldwide shipping.</p>
+                      <div class="bx-amb-prog" aria-hidden="true"><span id="amb-prog-fill"></span></div>
+                    </div>
+                    <div class="bx-amb-ctl">
+                      <button type="button" class="v-btn" id="amb-replay">Replay</button>
+                      <button type="button" class="v-btn" id="amb-stop">Stop</button>
+                      <audio id="amb-audio" preload="none" src="media/amb-q3.mp3"></audio>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="bx-desc">
+              <p class="bx-tag">EXTRA 05 / INTERACTIVE AMBASSADOR</p>
+              <h4 class="bx-t">Not a frozen poster: an interactive brand ambassador that speaks directly to shoppers</h4>
+              <p class="bx-p">Place your exclusive model or 3D mascot behind a pop-up QR code or online product page. When visitors tap ingredients, sizing, or menu questions, your brand face responds in their language with your dedicated voice.</p>
+              <p class="bx-list-k">Where it shines</p>
+              <ul class="bx-list">
+                <li><span class="num">01</span><span>Pop-up stores, trade show booths, and retail table QR guides</span></li>
+                <li><span class="num">02</span><span>Product-page brand docent answering ingredient and routine questions</span></li>
+                <li><span class="num">03</span><span>Multilingual product concierge for international travelers and buyers</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Extra 06: Print-Ready Goods Kit -->
+          <div class="bx-panel" id="bxp-goods" role="tabpanel" aria-labelledby="bxt-goods" hidden>
+            <div class="bx-ev">
+              <p class="bx-note" id="bx-gd-k">Toggle both print masters below. Delivered in press-ready specs accepted directly by print vendors.</p>
+              <div class="bx-presets" role="group" aria-labelledby="bx-gd-k">
+                <button type="button" class="bx-preset" data-goods="stamp" aria-pressed="true">1-Color Stamp (Cups &amp; Boxes)</button>
+                <button type="button" class="bx-preset" data-goods="cut" aria-pressed="false">Sticker Die-Cut Sheet (3mm Bleed)</button>
+              </div>
+              <figure class="bx-studio">
+                <div class="bx-gd-stage" id="bx-gd-stamp">
+                  <div class="bx-kraft">
+                    <svg class="bx-stamp" viewBox="0 0 240 240" aria-hidden="true">
+                      <defs><filter id="bx-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.4"/></filter></defs>
+                      <g filter="url(#bx-ink)" fill="none" stroke="currentColor">
+                        <circle cx="120" cy="120" r="112" stroke-width="5"/>
+                        <circle cx="120" cy="120" r="100" stroke-width="1.6"/>
+                      </g>
+                      <g filter="url(#bx-ink)" fill="currentColor">
+                        <path fill-rule="evenodd" d="M72 70 L92 40 L110 66 Q120 63 130 66 L148 40 L168 70 L168 116 Q168 150 120 172 Q72 150 72 116 Z M100 104 a7 8 0 1 0 0.1 0 Z M140 104 a7 8 0 1 0 0.1 0 Z M112 132 L128 132 L120 141 Z"/>
+                        <rect x="96" y="44" width="48" height="16" rx="8"/>
+                      </g>
+                    </svg>
+                    <p class="bx-stamp-t lat">FOX &amp; BEAN</p>
+                    <p class="bx-stamp-s lat">COFFEE ROASTERS / EST. 2026</p>
+                    <span class="bx-ratio num">1 COLOR / K100</span>
+                  </div>
+                </div>
+                <div class="bx-gd-stage" id="bx-gd-cut" hidden>
+                  <div class="bx-cutboard">
+                    <img src="media/ip-merch.webp" alt="Sticker die-cut sheet showing 3mm bleed and spot cut line over mascot goods" width="1376" height="768" loading="lazy">
+                    <svg class="bx-cutline" viewBox="0 0 1376 768" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                      <rect class="bl" x="412" y="148" width="396" height="500" rx="84"/>
+                      <rect class="ct" x="430" y="166" width="360" height="464" rx="66"/>
+                      <rect class="bl" x="818" y="574" width="258" height="124" rx="54"/>
+                      <rect class="ct" x="834" y="590" width="226" height="92" rx="40"/>
+                    </svg>
+                    <span class="bx-ratio num">CUT LINE / SPOT</span>
+                    <p class="bx-cut-key"><span><i class="bl"></i>3mm Bleed</span><span><i class="ct"></i>Die-Cut Line</span></p>
+                  </div>
+                </div>
+                <dl class="bx-spec" aria-live="polite">
+                  <dt>Print Method</dt><dd id="bx-gd-a">1-Color Monochrome Stamp</dd>
+                  <dt>Finish</dt><dd id="bx-gd-b">Foil &amp; Kraft Press</dd>
+                  <dt>Ready For</dt><dd id="bx-gd-c">Cup Sleeves &amp; Shipping Boxes</dd>
+                </dl>
+              </figure>
+            </div>
+            <div class="bx-desc">
+              <p class="bx-tag">EXTRA 06 / PRINT-READY GOODS MASTER</p>
+              <h4 class="bx-t">Physical goods and packaging files print houses accept on the first send</h4>
+              <p class="bx-p">Printers routinely reject raster mascot images because monochrome stamp vectors and die-cut layers are missing. We bundle your 1-color vector silhouette, 3mm bleed die-cut SVG, and 300DPI CMYK master so you can go straight to production without extra design fees.</p>
+              <p class="bx-list-k">What is included</p>
+              <ul class="bx-list">
+                <li><span class="num">01</span><span>1-color stamp silhouette SVG ready for kraft boxes, cup sleeves, and foil stamping</span></li>
+                <li><span class="num">02</span><span>Separated 3mm bleed and spot die-cut vectors for stickers and acrylic keychains</span></li>
+                <li><span class="num">03</span><span>Print-grade 300DPI CMYK high-resolution transparent masters</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Extra 07: 12 Daily CS & Social Stickers -->
+          <div class="bx-panel" id="bxp-stickers" role="tabpanel" aria-labelledby="bxt-stickers" hidden>
+            <div class="bx-ev">
+              <p class="bx-note" id="bx-st-k">Tap any sticker below to preview the matching customer reply template.</p>
+              <div class="bx-stk-board">
+                <div class="bx-stk" role="group" aria-labelledby="bx-st-k">
+                  <button type="button" class="bx-stk-b" aria-pressed="true" data-face="1" data-say="Thank you so much for your order! We are packing it carefully and will ship on the earliest dispatch date."><i class="f" aria-hidden="true"></i><span><b class="num">01</b> Order Thanks</span></button>
+                  <button type="button" class="bx-stk-b" aria-pressed="false" data-face="2" data-say="Your order is on the way today! We have sent your tracking link so you can follow every step easily."><i class="f" aria-hidden="true"></i><span><b class="num">02</b> Shipped</span></button>
+                  <button type="button" class="bx-stk-b" aria-pressed="false" data-face="3" data-say="Only a few pieces remain in stock for this item. If you have your eye on it, we recommend securing yours today."><i class="f" aria-hidden="true"></i><span><b class="num">03</b> Low Stock</span></button>
+                  <button type="button" class="bx-stk-b" aria-pressed="false" data-face="7" data-say="Our new seasonal collection just dropped! Launch perks are live for the first three days only."><i class="f" aria-hidden="true"></i><span><b class="num">04</b> New Drop</span></button>
+                  <button type="button" class="bx-stk-b" aria-pressed="false" data-face="4" data-say="Thank you for your thoughtful review! Your kind words brighten our day, and your thank-you reward points are ready in your account."><i class="f" aria-hidden="true"></i><span><b class="num">05</b> Review Thanks</span></button>
+                  <button type="button" class="bx-stk-b" aria-pressed="false" data-face="6" data-say="We received your message! Our specialist is reviewing the details and will reply within one business day."><i class="f" aria-hidden="true"></i><span><b class="num">06</b> Inquiry Got It</span></button>
+                  <button type="button" class="bx-stk-b" aria-pressed="false" data-face="5" data-say="Our seasonal sale is officially live! Items saved in your cart already reflect the special price."><i class="f" aria-hidden="true"></i><span><b class="num">07</b> Sale Live</span></button>
+                  <button type="button" class="bx-stk-b" aria-pressed="false" data-face="7" data-say="Happy Birthday! To celebrate your special day, we have added a birthday gift voucher directly to your account."><i class="f" aria-hidden="true"></i><span><b class="num">08</b> Birthday Gift</span></button>
+                  <button type="button" class="bx-stk-b" aria-pressed="false" data-face="9" data-say="Your exchange request is confirmed. Pickup is scheduled within two days and your replacement ships as soon as it arrives."><i class="f" aria-hidden="true"></i><span><b class="num">09</b> Easy Exchange</span></button>
+                  <button type="button" class="bx-stk-b" aria-pressed="false" data-face="2" data-say="The item on your waitlist is back in stock! Restock quantities move fast, so take a look while it is available."><i class="f" aria-hidden="true"></i><span><b class="num">10</b> Back in Stock</span></button>
+                  <button type="button" class="bx-stk-b" aria-pressed="false" data-face="8" data-say="Welcome to the community! Here is a first-order welcome coupon ready to use at checkout right away."><i class="f" aria-hidden="true"></i><span><b class="num">11</b> First Order</span></button>
+                  <button type="button" class="bx-stk-b" aria-pressed="false" data-face="4" data-say="Thank you for always coming back to us! We tucked a small VIP thank-you gift into your parcel this time."><i class="f" aria-hidden="true"></i><span><b class="num">12</b> VIP Thanks</span></button>
+                </div>
+              </div>
+              <div class="bx-chat">
+                <p class="bx-chat-hd"><b class="lat">CS PREVIEW</b> / Live Chat &amp; DM Reply Preview</p>
+                <div class="bx-chat-row">
+                  <i class="bx-chat-face f" id="bx-chat-face" data-face="1" aria-hidden="true"></i>
+                  <div class="bx-chat-bub">
+                    <p class="bx-chat-who" id="bx-chat-who">01 Order Thanks</p>
+                    <p class="bx-chat-say" id="bx-chat-say" aria-live="polite">Thank you so much for your order! We are packing it carefully and will ship on the earliest dispatch date.</p>
+                  </div>
+                </div>
+                <div class="bx-chat-ctl"><button type="button" class="v-btn" id="bx-chat-copy" data-label="Copy Reply">Copy Reply</button></div>
+              </div>
+            </div>
+            <div class="bx-desc">
+              <p class="bx-tag">EXTRA 07 / DAILY CUSTOMER TOUCHPOINT</p>
+              <h4 class="bx-t">12 everyday brand stickers that greet shoppers in DMs, live chat, and Stories</h4>
+              <p class="bx-p">Your customers interact most often in order updates, live support chats, and Instagram Stories. We ship 12 transparent PNG and animated GIF stickers with tailored response templates covering order confirmation through VIP retention.</p>
+              <p class="bx-list-k">Where teams deploy them</p>
+              <ul class="bx-list">
+                <li><span class="num">01</span><span>12 transparent PNG and animated GIF stickers for live chat, WhatsApp, and DMs</span></li>
+                <li><span class="num">02</span><span>Instant reaction stickers for Instagram Stories and TikTok overlays</span></li>
+                <li><span class="num">03</span><span>Order-complete, review-reward, and back-in-stock popup graphics</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Extra 08: AI Law & Ad Compliance Kit -->
+          <div class="bx-panel" id="bxp-compliance" role="tabpanel" aria-labelledby="bxt-compliance" hidden>
+            <div class="bx-ev">
+              <p class="bx-note" id="bx-cp-k">Choose an ad platform below to preview disclosure badge placement and pre-launch checks.</p>
+              <div class="bx-presets" role="group" aria-labelledby="bx-cp-k">
+                <button type="button" class="bx-preset" data-media="meta" aria-pressed="true">Meta &amp; Instagram</button>
+                <button type="button" class="bx-preset" data-media="youtube" aria-pressed="false">YouTube Shorts</button>
+                <button type="button" class="bx-preset" data-media="amazon" aria-pressed="false">Amazon &amp; D2C</button>
+                <button type="button" class="bx-preset" data-media="tiktok" aria-pressed="false">TikTok Ads</button>
+              </div>
+              <div class="bx-end" id="bx-end" data-pos="tr">
+                <img src="img/bespoke/brand-1.webp" alt="" width="896" height="1200" loading="lazy">
+                <span class="bx-ratio num" id="bx-end-ratio">ENDING 9:16</span>
+                <p class="bx-end-copy"><b>One calm drop for today</b><span class="lat">YOUR BRAND</span></p>
+                <span class="bx-ai-badge" id="bx-ai-badge"><i aria-hidden="true"></i>AI-Generated Model</span>
+              </div>
+              <div class="bx-check">
+                <p class="bx-check-k" id="bx-cp-name">Meta &amp; Instagram Pre-Launch 3-Step Checklist</p>
+                <ol class="bx-check-l" id="bx-cp-list" aria-live="polite"></ol>
+                <div class="bx-notice">
+                  <p class="bx-notice-k">Product Page Footer Disclosure</p>
+                  <p class="bx-notice-t" id="bx-cp-notice"></p>
+                  <button type="button" class="v-btn" id="bx-cp-copy" data-label="Copy">Copy</button>
+                </div>
+              </div>
+            </div>
+            <div class="bx-desc">
+              <p class="bx-tag">EXTRA 08 / AI LAW &amp; AD COMPLIANCE</p>
+              <h4 class="bx-t">Launch cleanly under 2026 AI disclosure rules and platform ad reviews</h4>
+              <p class="bx-p">Avoid rejected ad sets or compliance headaches without ruining creative polish. We include minimal AI disclosure ending cards, ready-to-paste storefront notices, and platform-specific pre-flight checklists.</p>
+              <p class="bx-list-k">What is included</p>
+              <ul class="bx-list">
+                <li><span class="num">01</span><span>Minimal AI disclosure ending templates in 9:16, 1:1, and 16:9 safe zones</span></li>
+                <li><span class="num">02</span><span>Clean disclosure copy ready for Shopify, Amazon A+, and D2C footers</span></li>
+                <li><span class="num">03</span><span>Pre-launch checklists for Meta, YouTube, Amazon, and TikTok ad reviews</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Extra 09: Global Store Pack -->
+          <div class="bx-panel" id="bxp-global" role="tabpanel" aria-labelledby="bxt-global" hidden>
+            <div class="bx-ev">
+              <p class="bx-note" id="bx-gl-k">Pick a target market below to see how one exclusive face adapts cleanly across languages and shopping cultures.</p>
+              <div class="bx-presets" role="group" aria-labelledby="bx-gl-k">
+                <button type="button" class="bx-preset" data-glb="en" aria-pressed="true">English (Amazon US)</button>
+                <button type="button" class="bx-preset" data-glb="jp" aria-pressed="false">Japanese (Qoo10 Japan)</button>
+                <button type="button" class="bx-preset" data-glb="zh" aria-pressed="false">Chinese (Xiaohongshu)</button>
+              </div>
+              <div class="bx-glb" id="bx-glb">
+                <div class="bx-glb-v">
+                  <img src="img/bespoke/brand-1.webp" alt="Same exclusive brand model" width="896" height="1200" loading="lazy">
+                  <span class="bx-ratio num" id="bx-glb-mk">AMAZON / US</span>
+                  <p class="bx-glb-hook" id="bx-glb-hook"></p>
+                </div>
+                <div class="bx-glb-con">
+                  <p class="bx-glb-lab">Listing Title</p>
+                  <p class="bx-glb-title" id="bx-glb-title"></p>
+                  <p class="bx-glb-lab">Key Selling Points</p>
+                  <ol class="bx-glb-usp" id="bx-glb-usp"></ol>
+                  <p class="bx-glb-memo" id="bx-glb-memo"></p>
+                  <div class="bx-glb-ctl">
+                    <button type="button" class="bx-play" id="bx-glb-play" aria-pressed="false" aria-label="Listen to voice sample"><svg class="i-play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><svg class="i-stop" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 2h12v12H2z" fill="currentColor"/></svg></button>
+                    <p class="bx-glb-ctl-t"><b id="bx-glb-ctl-b">Listen to voice sample</b><span id="bx-glb-ctl-s"></span></p>
+                    <audio id="glb-audio" preload="none" src="media/voice-model-en.mp3"></audio>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="bx-desc">
+              <p class="bx-tag">EXTRA 09 / GLOBAL STORE EXPANSION</p>
+              <h4 class="bx-t">Enter US, Japan, and China marketplaces with the same face and zero re-shoots</h4>
+              <p class="bx-p">Hiring separate local models for Amazon US, Qoo10 Japan, and Xiaohongshu multiplies production cost. We extend your approved exclusive model or founder into native English, Japanese, and Chinese dubbing, subtitles, and marketplace-tuned copy in one step.</p>
+              <p class="bx-list-k">What is included</p>
+              <ul class="bx-list">
+                <li><span class="num">01</span><span>Native-accent English, Japanese, and Chinese dubbing with natural lip sync</span></li>
+                <li><span class="num">02</span><span>Marketplace-tuned listing titles and key bullets for Amazon, Qoo10, and Xiaohongshu</span></li>
+                <li><span class="num">03</span><span>Localized subtitle packs screened for regional ad rules and tone</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Extra 10: Brand Rulebook & 30-Day Tuning -->
+          <div class="bx-panel" id="bxp-rulebook" role="tabpanel" aria-labelledby="bxt-rulebook" hidden>
+            <div class="bx-ev">
+              <p class="bx-note">Share one clean link with freelancers or new teammates so your brand look never drifts.</p>
+              <article class="bx-rb" aria-label="Brand Model Rulebook Preview">
+                <div class="bx-doc-top"><b class="lat">BRAND MODEL RULEBOOK</b><span class="num">VER 1.0 / 1 PAGE</span></div>
+                <div class="bx-rb-cols">
+                  <div class="bx-rb-col do">
+                    <p class="bx-rb-h"><b class="lat">DO</b> Follow these standards</p>
+                    <ul>
+                      <li>Shoot between front and 45-degree eye-level angles</li>
+                      <li>Keep natural daylight and approved palette backdrops</li>
+                      <li>Use concise, polite captions under 14 characters per line</li>
+                      <li>Show product labels crisp and front-facing</li>
+                    </ul>
+                  </div>
+                  <div class="bx-rb-col dont">
+                    <p class="bx-rb-h"><b class="lat">DON'T</b> Avoid these mistakes</p>
+                    <ul>
+                      <li>Stretching facial proportions or horizontal mirroring</li>
+                      <li>Heavy neon filters or off-palette backgrounds</li>
+                      <li>Slang, exaggerated claims, or crowded overlays</li>
+                      <li>Placing competing products in the same frame</li>
+                    </ul>
+                  </div>
+                </div>
+                <div class="bx-rb-pal">
+                  <p class="bx-rb-pal-k">Official Color Palette</p>
+                  <ul>
+                    <li><i style="background:#141311"></i><span class="num">#141311</span>Ink</li>
+                    <li><i style="background:#FAF9F6;box-shadow:inset 0 0 0 1px var(--hair)"></i><span class="num">#FAF9F6</span>Ivory</li>
+                    <li><i style="background:#A3265F"></i><span class="num">#A3265F</span>Berry</li>
+                    <li><i style="background:#C9B8A6"></i><span class="num">#C9B8A6</span>Sand</li>
+                  </ul>
+                </div>
+                <div class="bx-rb-pass">
+                  <p class="bx-rb-pass-k"><b class="lat">GUARANTEE</b><span class="num">D+30</span></p>
+                  <p class="bx-rb-pass-t">30-Day Data-Driven Free Tuning Pass</p>
+                  <p class="bx-rb-pass-d">Within 30 days of your first live campaign, we refine 1 preset set and opening hook free using real CTR and watch-time data.</p>
+                </div>
+              </article>
+            </div>
+            <div class="bx-desc">
+              <p class="bx-tag">EXTRA 10 / BRAND GUARD &amp; 30-DAY TUNING</p>
+              <h4 class="bx-t">Keep brand polish intact across new hires and agencies, plus 30-day performance tuning</h4>
+              <p class="bx-p">Prevent inconsistent edits whenever a new marketer or external studio touches your assets. You get a shareable one-page Do/Don't rulebook alongside one complimentary 30-day optimization round guided by your live campaign data.</p>
+              <p class="bx-list-k">What is included</p>
+              <ul class="bx-list">
+                <li><span class="num">01</span><span>One-page Do &amp; Don't model rulebook ready to share with agencies and new hires</span></li>
+                <li><span class="num">02</span><span>Approved camera angles, forbidden looks, hex palette, and caption tone sheet</span></li>
+                <li><span class="num">03</span><span>One free preset and opening hook tuning pass within 30 days of launch</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2-3 3-Second Production Finder -->
+        <div class="bes-sim" id="bes-sim">
+          <div class="bes-sim-hd">
+            <p class="bes-sim-k">3-Second Production Finder</p>
+            <p class="bes-sim-note">Pick your industry and scope to sync the showcase above and pre-fill your inquiry.</p>
+          </div>
+          <div class="bes-step">
+            <p class="bes-step-k" id="bes-ind-k"><span class="num">01</span>Your industry</p>
+            <div class="bes-chips" role="group" aria-labelledby="bes-ind-k">
+              <button type="button" class="bes-chip" data-sim-ind="Beauty, Fashion &amp; Lifestyle" aria-pressed="true">Beauty, Fashion &amp; Lifestyle</button>
+              <button type="button" class="bes-chip" data-sim-ind="Cafes, F&amp;B &amp; Local Brands" aria-pressed="false">Cafes, F&amp;B &amp; Local Brands</button>
+              <button type="button" class="bes-chip" data-sim-ind="Clinics, Education &amp; Enterprise" aria-pressed="false">Clinics, Education &amp; Enterprise</button>
+              <button type="button" class="bes-chip" data-sim-ind="Apps, Tech &amp; E-Commerce" aria-pressed="false">Apps, Tech &amp; E-Commerce</button>
+            </div>
+          </div>
+          <div class="bes-step">
+            <p class="bes-step-k" id="bes-type-k"><span class="num">02</span>Production scope</p>
+            <div class="bes-chips" role="group" aria-labelledby="bes-type-k">
+              <button type="button" class="bes-chip" data-sim-type="brand" aria-pressed="true">Brand-Exclusive Model &amp; Full Campaign</button>
+              <button type="button" class="bes-chip" data-sim-type="mascot" aria-pressed="false">3D Original IP &amp; Mascot</button>
+              <button type="button" class="bes-chip" data-sim-type="founder" aria-pressed="false">Founder &amp; Global Multilingual Twin</button>
+            </div>
+          </div>
+          <div class="bes-sim-res">
+            <p class="bes-sim-msg" id="bes-sim-msg" aria-live="polite">Best match for beauty and fashion brands. We build everything from e-commerce editorials with 100% intact bottle labels to 15-second 3D product CG films.</p>
+            <a class="btn ink sm" href="#pkg-inq" data-inq="bespoke">Inquire with this setup <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+
+        <!-- 2-4 PRODUCTION PROCESS -->
+        <p class="sub-k">PRODUCTION PROCESS</p>
+        <ol class="steps">
+          <li><span class="num">01</span><b>Product &amp; Brand Audit</b><p>We review your raw product photos, brand tone, film deliverables, and target languages first.</p></li>
+          <li><span class="num">02</span><b>Master Reference Lock</b><p>Approve your 15-cut model sheet, 4-view 3D turnaround, or dedicated voice profile before full production.</p></li>
+          <li><span class="num">03</span><b>Real Product Compositing &amp; Film</b><p>Deliver label-intact editorials, 3D product CG, brand films, and localized multilingual clips.</p></li>
+          <li><span class="num">04</span><b>LoRA, Sheet &amp; Guidebook Handover</b><p>Receive your trained LoRA file, character sheet, practical guidebook, and isolated client vault registration for future seasons.</p></li>
+        </ol>
+        <button type="button" class="btn ink bes-go" data-inq="bespoke">Start a bespoke production inquiry <span aria-hidden="true">→</span></button>
+      </section>
+
+      <!-- Guide -->
+      <section class="sec" id="guide" aria-labelledby="guide-h">
+        <div class="sec-head">
+          <p class="sec-k">INFO</p>
+          <h2 class="sec-h" id="guide-h">Booking Guide</h2>
+        </div>
+        <ul class="guide">
+          <li><b>Virtual Talent Disclosure</b><p>Advertisements featuring AI-generated virtual talent require transparent disclosure under applicable guidelines. We align exact disclosure wording and placement before publication.</p></li>
+          <li><b>Consistency &amp; Exclusivity</b><p>Every frame is produced from approved master references. In-house artists and original characters are booked non-exclusively, while bespoke brand-exclusive models are built from scratch solely for your brand.</p></li>
+          <li><b>Scope &amp; Voice Direction</b><p>Media channels, term, deliverable volume, and multilingual voice direction are confirmed during consultation, with voice samples shared for review before final render.</p></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════ View B: All Artists ═════════ -->
+<div class="view wrap" id="view-all" hidden></div>
+<!-- ═════════ View C: Artist Detail Book ═════════ -->
+<div class="view wrap" id="view-model" hidden></div>
+<!-- ═════════ View D: Full Height Comparison ═════════ -->
+<div class="view wrap" id="view-lineup" hidden></div>
+<!-- ═════════ View E: Shortlist ═════════ -->
+<div class="view wrap" id="view-pkg" hidden></div>
+
+</main>
+
+<footer class="ft">
+  <p class="ft-l">SYNK PULSE / CASTING BOOK / 2026-12-09</p>
+  <p class="ft-r">All artists and characters on this page are AI-generated virtual talent.</p>
+</footer>
+
+<dialog class="lb" id="lightbox" aria-label="Full-size viewer"></dialog>
+<dialog class="vm" id="video-modal" aria-label="Video player"><div class="vm-top"><span class="vm-t"></span><button type="button" class="btn line sm vm-close" data-act="vm-close">Close</button></div><div class="vm-body"><video controls playsinline preload="metadata"></video></div></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>@@LOGIC@@</script>
+<script>@@APP@@</script>

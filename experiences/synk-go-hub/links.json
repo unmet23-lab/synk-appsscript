@@ -1,0 +1,208 @@
+{
+  "schema": "synk-go-hub/v1",
+  "updatedAt": "2026-12-09",
+  "baseUrl": "https://synk.im",
+  "ogImage": "https://synk.im/assets/v11/og/ai-ko.jpg",
+  "clarityId": "z67ez8kfp3",
+  "index": {
+    "lang": "ko",
+    "theme": "light",
+    "ogImage": "https://synk.im/assets/v11/og/home-ko.jpg",
+    "pageTitle": "SYNK 공식 채널 링크 허브",
+    "metaDescription": "SYNK 브리핑, SYNK PULSE, 유호 작업실, SYNK 몽골 한국어 학습 사전예약 등 공식 채널 바로가기 허브입니다.",
+    "brandMark": "synk",
+    "handle": "synk.im/go",
+    "headline": "SYNK 공식 채널 바로가기",
+    "subtitle": "관심 있는 채널을 고르면 최신 콘텐츠와 안내 페이지로 바로 이동합니다.",
+    "navLabel": "SYNK 공식 채널 목록",
+    "links": [
+      {
+        "title": "SYNK 브리핑 (@synkbrief)",
+        "desc": "매주 월요일 실무 AI 소식과 주간 AI 레이더 전체 정리",
+        "url": "/go/brief/",
+        "external": false
+      },
+      {
+        "title": "SYNK PULSE (@synkpulse)",
+        "desc": "AI 광고 영상, 버추얼 아이돌 캐스팅북과 제작 문의",
+        "url": "/go/pulse/",
+        "external": false
+      },
+      {
+        "title": "유호 작업실 (@yuhobuilds)",
+        "desc": "실전 AI & 바이브 코딩 매뉴얼과 AI로 회사 만들기 기록",
+        "url": "/go/yuho/",
+        "external": false
+      },
+      {
+        "title": "SYNK 몽골 (@synk.mn)",
+        "desc": "몽골어 화자를 위한 한국어 학습 앱, 2027년 2월 출시 사전예약 안내",
+        "url": "/mn/",
+        "external": false
+      }
+    ],
+    "footerNote": "SYNK",
+    "footerLinkLabel": "SYNK 공식 홈페이지",
+    "footerLinkUrl": "https://synk.im/"
+  },
+  "hubs": [
+    {
+      "slug": "brief",
+      "lang": "ko",
+      "theme": "light",
+      "accent": "lapis",
+      "ogImage": "https://synk.im/assets/v11/og/ai-ko.jpg",
+      "pageTitle": "SYNK 브리핑 링크 | @synkbrief",
+      "metaDescription": "매주 월요일 아침 8시, 실무에 바로 쓰는 AI 모델과 소식을 정리하는 SYNK 브리핑(@synkbrief) 공식 링크 모음입니다.",
+      "brandMark": "synk",
+      "brandSub": "SHIFT",
+      "handle": "@synkbrief",
+      "headline": "실무에 바로 쓰는 AI 소식",
+      "subtitle": "매주 월요일 아침 8시, 한 주 동안 나온 새 AI 모델 중 꼭 볼 것만 골라 정리합니다.",
+      "navLabel": "SYNK 브리핑 공식 링크",
+      "featured": {
+        "eyebrow": "최신호 (2026.12.07)",
+        "title": "주간 AI 레이더 1호 (24종 전체 정리)",
+        "desc": "새로 공개된 AI 모델 24종 전체 표와 실무 핵심 8종 요약, 무료 여부, 공식 링크를 한 번에 확인하세요.",
+        "cta": "네이버 블로그에서 바로 보기",
+        "url": "https://blog.naver.com/synkshift/224508900227",
+        "external": true
+      },
+      "links": [
+        {
+          "title": "티스토리 1호 아카이브 (24종 정리)",
+          "desc": "구글과 다음 검색에서도 보기 편하게 정리한 주간 AI 레이더 1호 전체 원고입니다.",
+          "url": "https://yuhobuilds.tistory.com/50",
+          "external": true
+        },
+        {
+          "title": "내 일 하나, AI로 줄여 보기",
+          "desc": "빈칸 몇 개만 채우면 내 업무에 바로 쓸 수 있는 AI 요청문을 1분 만에 만들어 드립니다.",
+          "url": "https://synk.im/shift/ai-one-task/?from=go-brief",
+          "external": false
+        },
+        {
+          "title": "AI 특강과 업무 자동화 안내 (SYNK SHIFT)",
+          "desc": "기관과 기업 현장에 맞춘 AI 실무 강의와 자동화 도입 사례를 확인하세요.",
+          "url": "https://synk.im/ai/?from=go-brief",
+          "external": false
+        },
+        {
+          "title": "SYNK 공식 홈페이지",
+          "desc": "SYNK의 AI 교육, 영상 제작, 한국어 학습 프로젝트를 한눈에 살펴보세요.",
+          "url": "https://synk.im/?from=go-brief",
+          "external": false
+        }
+      ],
+      "footerNote": "SYNK SHIFT 공식 채널 허브",
+      "footerLinkLabel": "전체 SYNK 링크 보기",
+      "footerLinkUrl": "/go/"
+    },
+    {
+      "slug": "pulse",
+      "lang": "en",
+      "theme": "dark",
+      "accent": "coral",
+      "ogImage": "https://synk.im/assets/v11/og/studio-en.jpg",
+      "pageTitle": "SYNK PULSE Links | @synkpulse",
+      "metaDescription": "Official links for SYNK PULSE: AI video ads, short dramas, virtual idol casting book, and commercial inquiries.",
+      "brandMark": "synk",
+      "brandSub": "PULSE",
+      "handle": "@synkpulse",
+      "headline": "AI models can look real. We make them act.",
+      "subtitle": "AI video ads and short dramas, directed beat by beat by an actor in Seoul.",
+      "navLabel": "SYNK PULSE official links",
+      "featured": {
+        "eyebrow": "CASTING BOOK",
+        "title": "Explore the SYNK PULSE Casting Book",
+        "desc": "4 virtual idol groups (16 models across OPALIN, RIVET, SWELL, and NOCTIN), 5 original characters, and custom brand-exclusive talent.",
+        "cta": "Open Casting Book",
+        "url": "https://synk.im/pulse/casting/?from=go-pulse",
+        "external": false
+      },
+      "links": [
+        {
+          "title": "AI Video Ads & Commercial Inquiries",
+          "desc": "See how we approve every shot as a still image before motion begins, and request a film.",
+          "url": "https://synk.im/en/studio/?from=go-pulse",
+          "external": false
+        },
+        {
+          "title": "Watch RIVET Debut Teaser (Shorts)",
+          "desc": "20-second alternative rock debut teaser for our second virtual girl group, directed like a live set.",
+          "url": "https://www.youtube.com/shorts/EOUr1dv8cgg",
+          "external": true
+        },
+        {
+          "title": "내 가게 60초 광고 방향과 견적 진단 (한국어)",
+          "desc": "의뢰 전에 우리 브랜드에 맞는 AI 광고 방향과 준비 메모 한 장을 먼저 받아 보세요.",
+          "url": "https://synk.im/studio/fit/?from=go-pulse",
+          "external": false,
+          "lang": "ko"
+        },
+        {
+          "title": "SYNK PULSE 한국어 소개",
+          "desc": "배우가 직접 연출하는 AI 광고 영상 제작 방식과 대표작을 한국어로 안내합니다.",
+          "url": "https://synk.im/studio/?from=go-pulse",
+          "external": false,
+          "lang": "ko"
+        }
+      ],
+      "footerNote": "SYNK PULSE, Seoul",
+      "footerLinkLabel": "All SYNK Links",
+      "footerLinkUrl": "/go/"
+    },
+    {
+      "slug": "yuho",
+      "lang": "ko",
+      "theme": "light",
+      "accent": "black",
+      "ogImage": "https://synk.im/assets/v11/og/ai-ko.jpg",
+      "pageTitle": "유호 작업실 링크 | @yuhobuilds",
+      "metaDescription": "개발을 몰랐던 사람이 AI로 회사와 제품을 만드는 기록과 실전 가이드, 유호(@yuhobuilds) 공식 링크 모음입니다.",
+      "brandMark": "synk",
+      "brandSub": "SHIFT",
+      "handle": "@yuhobuilds",
+      "headline": "AI로 회사와 제품을 만드는 기록",
+      "subtitle": "현장에서 직접 부딪히며 정리한 AI 실전 매뉴얼, 주간 모델 정리, 작업 노트를 모아 두었습니다.",
+      "navLabel": "유호 작업실 공식 링크",
+      "featured": {
+        "eyebrow": "공식 매뉴얼",
+        "title": "실전 AI & 바이브 코딩 매뉴얼",
+        "desc": "비전공자도 AI와 함께 실제 서비스와 자동화 도구를 끝까지 완성하는 실전 안내서입니다.",
+        "cta": "매뉴얼 자세히 보기",
+        "url": "https://synk.im/ai/book/?from=go-yuho",
+        "external": false
+      },
+      "links": [
+        {
+          "title": "AI 작업 기록 블로그 (티스토리)",
+          "desc": "막힌 문제를 풀고 도구를 검증하며 남긴 실전 기록과 주간 AI 레이더 전체 글입니다.",
+          "url": "https://yuhobuilds.tistory.com/",
+          "external": true
+        },
+        {
+          "title": "주간 AI 레이더 1호 (네이버 블로그)",
+          "desc": "새로 공개된 AI 모델 24종 전체 정리와 실무 핵심 8종 요약, 공식 링크를 한 편에 담았습니다.",
+          "url": "https://blog.naver.com/synkshift/224508900227",
+          "external": true
+        },
+        {
+          "title": "AI 특강과 업무 자동화 (SYNK SHIFT)",
+          "desc": "팀과 조직의 일하는 방식을 바꾸는 실무 강의와 자동화 컨설팅 안내입니다.",
+          "url": "https://synk.im/ai/?from=go-yuho",
+          "external": false
+        },
+        {
+          "title": "내 일 하나, AI로 줄여 보기",
+          "desc": "지금 반복하는 업무 하나를 골라 1분 만에 실전 AI 요청문으로 바꿔 보세요.",
+          "url": "https://synk.im/shift/ai-one-task/?from=go-yuho",
+          "external": false
+        }
+      ],
+      "footerNote": "SYNK 대표 유호 공식 허브",
+      "footerLinkLabel": "전체 SYNK 링크 보기",
+      "footerLinkUrl": "/go/"
+    }
+  ]
+}

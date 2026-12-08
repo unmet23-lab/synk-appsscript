@@ -50,10 +50,11 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { handleOf, VIDEO, load: 묶음읽기, plates: 묶음판 } = require('./lib/게시묶음.js');
+const { handleOf, VIDEO, load: 묶음읽기, plates: 묶음판, platformOf } = require('./lib/게시묶음.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const { uploadBitrateProblem, probeUploadProblemSync, hasInspectionHash } = require('./lib/upload-audio-bitrate.cjs');
 const { aestheticBlock } = require('./lib/미학관문.js');
+const { aiLabelFindings, formatAiLabelBlock } = require('./lib/AI표시관문.js');
 const T = require('./lib/계정시간.js');
 const { rowOf, TRIAL, WITHDRAWN } = require('./게시장부.js');
 const { bookedVersionProblem } = require('./돌림표.js');
@@ -314,6 +315,22 @@ function collect(server, accounts, now) {
     // ⑱ 미학 맹검(11-08 유호님 「그냥 지금부터 걸어」) — 준비.json 「검사」가 ⑱ 전에 남은 기록이어도, 아직 걸 판이 남은 편은
     // 지금의 게시/미학맹검.json으로 다시 본다(11-08 14시 회차가 옛 검사 기록만 보고 맹검 없는 비축 편을 건 뒤).
     const aesthetic = needsBooking ? aestheticBlock({ dir: path.join(ROOT, dir.name), prep }, videosOf(prep, path.join(ROOT, dir.name)), { 판본영상: 판본영상of(prep, path.join(ROOT, dir.name)) }) : null;
+    // ⑦ AI 표시 정책 관문(12-08 · A1 · GA3 · GA4 · CA1):
+    //   - 이미 나간 판의 원고 JSON 오류로 대기 판 검사가 무력화되지 않게 브랜드 묶음별 대기 판만 정규화하되,
+    //     편 날짜 · LAB 형식 판정은 전체 판(allDatePlates)을 함께 넘겨 구판 강등 우회를 막는다.
+    //   - 구판 조기 반환 없이 공용 관문의 플랫폼·날짜 규칙을 그대로 따르며, 대기 판 읽기 실패 시 fail-closed(「다시 검사」)로 알린다.
+    const epDir = path.join(ROOT, dir.name);
+    const repoRoot = path.resolve(ROOT, '..', '..');
+    const mainRoot = 공용작업본(repoRoot);
+    const aiBundle = needsBooking
+      ? { dir: epDir, name: dir.name, repo: repoRoot, ...(mainRoot !== repoRoot ? { mediaRoot: mainRoot } : {}), prep, accounts }
+      : null;
+    const allDatePlates = aiBundle
+      ? (prep.판 || []).map((p) => {
+        const plat = platformOf(aiBundle, p?.계정);
+        return { account: p?.계정 || null, time: p?.시각 || null, blog: ['naver-blog', 'tistory'].includes(plat) };
+      })
+      : [];
     const groups = { [prep.브랜드]: [], SHIFT: [] };
     for (const p of prep.판 || []) (String(p.계정 || '').startsWith('shift-') ? groups.SHIFT : groups[prep.브랜드]).push(p);
     for (const [brand, plates] of Object.entries(groups)) {
@@ -396,13 +413,28 @@ function collect(server, accounts, now) {
       });
       // 검사 뒤 판이 더해진 편은 「다시 검사」 — 까닭에 그 판 계정을 적는다(검사 뒤 영상이 바뀐 것과 함께면 둘 다)
       const plus = added.filter((a) => plates.some((p) => p.계정 === a));
+      const groupPendingRaw = plates.filter((p) => p && !DONE.has(done.get(p.계정)?.상태) && !WITHDRAWN.has(done.get(p.계정)?.상태) && !(Date.parse(p.시각) < now));
+      let aiBlock = null;
+      let groupAiError = null;
+      if (aiBundle && groupPendingRaw.length) {
+        try {
+          const pendingPlates = 묶음판({ ...aiBundle, prep: { ...prep, 판: groupPendingRaw } });
+          aiBlock = formatAiLabelBlock(aiLabelFindings(aiBundle, pendingPlates, { datePlates: allDatePlates }));
+        } catch (error) {
+          groupAiError = `AI 표시 재검사 실패(${String(error?.message || error).slice(0, 120)})`;
+        }
+      }
       items.push({
         brand, folder: dir.name, title: prep.제목 || dir.name, slot: slotOf(prep),
         kind: prep.성격 || null, role: prep.역할 || null, deadline: prep.시한 || null,
         state: pieceState(states),
         failed: states.filter((s) => s.state === '실패').length,
-        check: check.stale || plus.length ? '다시 검사' : aesthetic ? '고칠 것' : check.result,
-        checkWhy: plus.length ? `검사 뒤 ${check.stale ? '영상 바뀜 · ' : ''}판이 더해짐(${plus.join(', ')})` : !check.stale && aesthetic ? aesthetic : null,
+        check: check.stale || plus.length || groupAiError ? '다시 검사' : (aesthetic || aiBlock) ? '고칠 것' : check.result,
+        checkWhy: plus.length
+          ? `검사 뒤 ${check.stale ? '영상 바뀜 · ' : ''}판이 더해짐(${plus.join(', ')})`
+          : groupAiError
+            ? groupAiError
+            : !check.stale && (aesthetic || aiBlock) ? (aesthetic || aiBlock) : null,
         ...(plus.length ? { added: plus } : {}),
         plates: states, warnings,
       });

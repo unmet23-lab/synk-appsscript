@@ -372,11 +372,13 @@ test('앱 종료 때 소켓을 닫고 파일을 지운다, 크래시로 남은 �
   }
 });
 
-test('package.cjs가 프록시 파일을 asar 밖으로 푼다', () => {
+test('package.cjs와 build-platform-release.cjs가 프록시 파일을 asar 밖으로 푼다', () => {
   const {configFor} = require('../tools/package.cjs');
   const cfg = configFor('platform', {mode: 'development', platform: 'win32', arch: 'x64'});
   assert.ok(cfg.asarUnpack.includes('src/solio-design-mcp-server.cjs'));
   assert.ok(cfg.asarUnpack.includes('src/solio-motif-mcp-server.cjs'));
+  const buildSource = fs.readFileSync(path.join(__dirname, '..', 'tools', 'build-platform-release.cjs'), 'utf8');
+  assert.match(buildSource, /asarUnpack:\[\.\.\.MOTIF_ASAR_UNPACK,\s*'src\/solio-design-mcp-server\.cjs'\]/);
 });
 
 // ───────────── R3 회귀(GE1 ~ GE12, GC5 ~ GC21, GB12 ~ GB23) ─────────────

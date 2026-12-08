@@ -17,8 +17,8 @@ const COPIES=3,STEP_MS=4000,HOLD_MS=7000;
 const canHover=()=>typeof matchMedia==='function'&&matchMedia('(hover:hover)').matches;
 // 캐스팅북(wall.json · publish-candidate.cjs)에 세로 벽 그림과 -wall.mp4가 실린 레거시 12명(MOVING_MODELS)만 참. 현행 아이돌 16명 · 오리지널 캐릭터 5종 · M03은 앱 내 정본 사진, 걷는 영상 없음.
 export const inHall=id=>MOVING_MODELS.includes(id)&&!!modelCard(id);
-// 처음 가운데에 설 사람: 대표 걸그룹 OPALIN 리더 윤슬(12-08 3축 개편).
-const FIRST='F08';
+// 처음 가운데에 설 사람: 대표 걸그룹 RIVET 리더 카린(12-09 메인 대표팀 승격).
+const FIRST='F12';
 // 모델 셋마다 세로 완성 광고 하나. 광고는 포스터만 걸고, 누르면 소리와 함께 상영한다(앱의 상영 창).
 // 공모전 작품(entry)이나 함께 적어야 할 문구(fine)가 있는 작품은 걸지 않는다. 가운데가 아닌 칸은 이름표가 숨어 「공모전 출품작」과 필수 문구를 보일 수 없다(12-06, 깨노니 출품작).
 export function hallItems(){

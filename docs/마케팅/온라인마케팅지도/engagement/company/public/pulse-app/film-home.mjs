@@ -33,8 +33,8 @@ const CHECK_THREE=['방향과 모델 고르기','광고가 남길 한 문장과 
 const CHECK_WORD={one:k('우리가 만든 기계는 어디서든 잘 돌아가요'),rows:[['0:00',k('푸른 도면이 비친 눈에서 시작해요. 용접 불꽃이 튀고 날개를 한 장씩 손으로 달아요.')],['0:25',k('다 만든 터빈이 트레일러에 실려요. 뒤에는 노란 아기 그림 표지가 붙어 있어요.')],['0:46',k('손바닥이 터빈에 닿는 순간 모든 소리가 끊겨요.')],['0:50',k('노을이 드는 문 앞에서 「이 아이를 보냅니다」 한마디만 남기고 이름이 떠요.')]]};
 // 세 번 확인의 모델 판: 얼굴을 늘어놓지 않고 한 사람씩 크게. 이름과 맡은 역할이 함께 간다.
 // 이름 · 역할은 카탈로그(고객 방 모델 카드와 같은 modelCard)에서 — 원문 낱말은 같고(유나 · 도시의 뮤즈 …) 번역도 한 곳이다.
-// 12-08 3축 개편: OPALIN 윤슬 · 세린 + SWELL 노아 · 시우(모두 장면 사진 960 · 1600 판이 있다). 예전 일반 모델은 쓰지 않는다.
-const CHECK_CAST=['F08','M07','F09','M08'];
+// 12-09 메인 대표팀 승격: RIVET 카린 · 레아 + NOCTIN 태혁 · 카일(모두 장면 사진 960 · 1600 판이 있다). 예전 일반 모델은 쓰지 않는다.
+const CHECK_CAST=['F12','M11','F13','M12'];
 // PULSE 소개글(2026-11-04): 사실과 낱말은 그대로 옮겼다. 처음 들어온 사람이 읽는 첫 화면에만 두고, 작업 중인 손님의 고객 방에는 넣지 않는다. 모델 수가 늘면 시험(pulse-client-review-fixes)이 알린다.
 // 캐스팅북 링크(둘째 약속 끝)는 글이 지금 언어를 따라야 해서 그릴 때 만든다.
 const castingLink=()=>`<a class="sx-link sx-promise-link" href="${CASTING_BOOK_URL}" target="_blank" rel="noopener noreferrer">${esc(t('캐스팅북 보기'))} <span aria-hidden="true">↗</span><span class="sr"> ${esc(t('(새 탭)'))}</span></a>`;
@@ -188,7 +188,7 @@ export function applyEntryIntake({starts,notes,slots,say=null},state){
 // 「내 광고 방」은 다시 여는 양식이다. 받은 링크 오류가 있으면 방 칸이 열린 채 그린다. 문서 차례는 제목 → 유리 판 → 예시라 휴대폰은 그 차례로 쌓인다.
 // 값은 여기 두지 않는다(11-05 결정). 약속 셋은 지금 사실인 것만 — 글 콘티 뒤 결제, 장면 확정 전 전액 환불, 보내 주신 파일 그대로 합성. 11-24 문 판과 복도는 걷었다.
 const doorAsk=resume=>resume?t('쓰던 의뢰서가 있어요'):'';
-// 1쪽 출연진(12-08 3축 개편): ① 버추얼 아이돌 대표 두 팀(OPALIN · SWELL)과 접힌 두 팀(RIVET · NOCTIN, 「다른 팀 더보기」),
+// 1쪽 출연진(12-09 메인 대표팀 승격): ① 버추얼 아이돌 대표 두 팀(RIVET · NOCTIN)과 접힌 두 팀(OPALIN · SWELL, 「다른 팀 더보기」),
 // ② 오리지널 캐릭터 5종의 스튜디오 정본 그림, ③ 브랜드 맞춤 전속 제작 카드(누르면 맞춤 전속 제작을 고른 채 의뢰서가 열린다). 예전 일반 모델 열세 명은 여기 서지 않는다.
 const DOOR_MORE=k('다른 팀 더보기 (+2팀)'),DOOR_LESS=k('추가 팀 접기');
 const DOOR_CUSTOM_VIRTUAL=k('우리 브랜드 전용 AI 모델과 가게 마스코트를 새로 제작해 내 광고 방에 보관하고 다음 편에도 이어 써요.');
@@ -206,7 +206,7 @@ const doorFace=m=>`<li><img src="${esc(m.image)}" alt="" width="540" height="720
 const doorTeam=team=>`<div class="sx-door-team" role="group" aria-label="${esc(team.name)}"><p class="sx-door-team-name">${esc(team.name)}</p><ol>${team.members.map(modelCard).filter(Boolean).map(doorFace).join('')}</ol></div>`;
 const doorChar=m=>`<li><img class="is-char-img" src="${esc(m.image)}" alt="" width="1400" height="788" loading="lazy" decoding="async"><span>${esc(t(m.name,null,'model'))}</span></li>`;
 const doorCast=({customPaused=false,custom=false,real=false}={})=>`<div class="sx-door-cast" role="group" aria-labelledby="door-cast-head"><p class="sx-door-cast-head" id="door-cast-head">${esc(t('광고에 나올 출연진'))}</p>
-          <div class="sx-door-idols"><div class="sx-door-axis"><p class="sx-door-axis-label"><b>${esc(t('버추얼 아이돌'))}</b><span>${esc(t('대표 여자 1팀 OPALIN, 남자 1팀 SWELL'))}</span></p><button type="button" class="sx-door-more" data-door-more-teams aria-expanded="false" aria-controls="door-more-teams">${esc(t(DOOR_MORE))}</button></div>
+          <div class="sx-door-idols"><div class="sx-door-axis"><p class="sx-door-axis-label"><b>${esc(t('버추얼 아이돌'))}</b><span>${esc(t('대표 여자 1팀 RIVET, 남자 1팀 NOCTIN'))}</span></p><button type="button" class="sx-door-more" data-door-more-teams aria-expanded="false" aria-controls="door-more-teams">${esc(t(DOOR_MORE))}</button></div>
             <div class="sx-door-team-grid">${IDOL_TEAMS.filter(team=>team.featured).map(doorTeam).join('')}</div>
             <div id="door-more-teams" class="sx-door-team-grid is-extra" data-door-extra-teams hidden>${IDOL_TEAMS.filter(team=>!team.featured).map(doorTeam).join('')}</div></div>
           <div class="sx-door-chars"><p class="sx-door-axis-label"><b>${esc(t('오리지널 캐릭터 5종'))}</b></p><ol>${ORIGINAL_CHARACTERS.map(doorChar).join('')}</ol></div>

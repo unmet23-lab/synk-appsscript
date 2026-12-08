@@ -556,19 +556,67 @@ test('wjCharSvg draws Mongle, Solio and the duo as inline SVG with fresh gradien
   assert.match(solio, /data-actor="solio" data-mood="scan"/);
   assert.match(mongle, /data-actor="mongle" data-mood="curious"/);
   assert.match(duo, /data-actor="duo" data-mood="happy"/);
-  // 조형 정본: 몽글은 코랄 펠트 · 크림 실땀 · 까만 유리 구슬 눈, 솔리오는 새틴 블랙 · 아이보리 두 점 눈 · 시선 피할 때 가로선
+  // 조형 정본: 몽글은 코랄 펠트 · 크림 실땀 · 까만 유리 구슬 눈, 솔리오는 새틴 블랙 · 아이보리 11도트 LED 눈 · 시선 피할 때 가로 4도트 줄
   assert.match(mongle, /stop-color="#E66E56"/);
   assert.match(mongle, /stroke="#F0E8DA" stroke-width="1\.8" stroke-linecap="round" stroke-dasharray="3\.2 4\.2"/);
   assert.match(mongle, /fill="#121212"/);
   assert.doesNotMatch(mongle, /ws-s-wrap/, 'Mongle alone');
   assert.match(solio, /stop-color="#1E1E22"/);
   assert.match(solio, /fill="#FFF6E5"/);
-  assert.match(solio, /class="ws-s-lids"/, 'the closed-eye lines are ready for the shy pose');
+  assert.match(solio, /class="ws-s-lids" opacity="0"/, 'the closed-eye dot rows are ready for the shy pose');
   assert.match(solio, /class="ws-s-rim-ring"[^>]*fill="none"[^>]*stroke-opacity="0"/, 'the moonlight rim is off until the night theme');
   assert.ok(duo.includes('class="ws-m-wrap"') && duo.includes('class="ws-s-wrap"') && duo.includes('class="ws-duo-sparks"'));
   assert.equal(run("wjCharSvg('robot','dance')").includes('data-actor="solio" data-mood="calm"'), true, 'unknown values fall back');
   // 밤에는 솔리오 둘레에 달빛 테가 켜진다
   assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .ws-s-rim-ring,html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .ws-s-rim-ring{stroke:rgba(255,246,229,.22);stroke-opacity:1;'));
+});
+
+// 2026-12-08 솔리오 정본(docs/캐릭터/오리지널5종_화보_20261208/가이드.md): 두 눈은 각각 11도트(1-3-3-3-1 마름모) LED, 눈을 감을 때는 각각 가로 4도트 LED 줄.
+// 기대값은 정본 좌표식(k = r / 23)으로 이 테스트가 따로 계산한다.
+const solioEyesExpected = (id, cx, cy, r) => {
+  const f = n => +n.toFixed(2), k = r / 23, ey = cy + 1.6 * k, eyes = [cx - 7.4 * k, cx + 7.4 * k], dr = f(0.72 * k);
+  const grid = [[0, -2], [-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1], [0, 2]];
+  const dot = (x, y) => `<circle cx="${f(x)}" cy="${f(y)}" r="${dr}" fill="#FFF6E5"></circle>`;
+  const glow = eyes.map(x => `<circle cx="${f(x)}" cy="${f(ey)}" r="${f(5.5 * k)}" fill="url(#${id}eye-glow)"></circle>`).join('');
+  const blink = eyes.map(x => grid.map(([col, row]) => dot(x + col * 2.05 * k, ey + row * 1.85 * k)).join('')).join('');
+  const lids = eyes.map(x => [-1.5, -0.5, 0.5, 1.5].map(step => dot(x + step * 1.62 * k, ey + 0.6 * k)).join('')).join('');
+  return `<g class="ws-s-eyes"><g class="ws-s-blink">${glow}${blink}</g><g class="ws-s-lids" opacity="0">${lids}</g></g>`;
+};
+const solioEyesOf = svg => {
+  const eyes = /<g class="ws-s-eyes">[\s\S]*?<g class="ws-s-lids" opacity="0">[\s\S]*?<\/g><\/g>/.exec(svg)?.[0] || '';
+  const blink = /<g class="ws-s-blink">([\s\S]*?)<\/g>/.exec(eyes)?.[1] || '', lids = /<g class="ws-s-lids" opacity="0">([\s\S]*?)<\/g>/.exec(eyes)?.[1] || '';
+  const dots = part => (part.match(/<circle [^>]*r="[\d.]+" fill="#FFF6E5"><\/circle>/g) || []).length;
+  return { eyes, blinkDots: dots(blink), lidDots: dots(lids) };
+};
+test('Solio eyes follow the 12-08 canon: 11 LED dots per eye (1-3-3-3-1) and a 4-dot row per eye when looking away, in the script and in every inline copy', () => {
+  const ctx = jellyContext(), run = src => vm.runInContext(src, ctx);
+  for (const [actor, cx, cy, r] of [['solio', 32, 27, 20], ['duo', 126, 44, 23]]) {
+    const svg = run(`wjCharSvg('${actor}','scan')`), id = /id="(ws-c\d+-)solio-g"/.exec(svg)[1], eyes = solioEyesOf(svg);
+    assert.equal(eyes.blinkDots, 22, actor + ': 11 dots x 2 eyes');
+    assert.equal(eyes.lidDots, 8, actor + ': 4 dots x 2 eyes');
+    assert.equal(eyes.eyes, solioEyesExpected(id, cx, cy, r), actor + ' matches the canon geometry');
+    assert.match(svg, new RegExp(`<radialGradient id="${id}eye-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFF6E5" stop-opacity="\\.46"></stop>`), actor + ': the LED glow stays bright on a 1x screen');
+    assert.doesNotMatch(svg, /<ellipse[^>]*fill="#FFF6E5"/, 'no more solid oval eyes');
+    assert.doesNotMatch(svg, /<path class="ws-s-lids"/, 'no more line lids');
+    assert.doesNotMatch(svg, /\/>|\sstyle=/);
+  }
+  // 첫 프레임 인라인 사본 넷(워크스페이스 첫 카드, 손님 글 화면, 멘토 피드백, 고객 게시물 검토)도 같은 눈이다
+  for (const [file, id, cx, cy, r, rim] of [
+    ['./public/index.html', 'ws-boot-', 126, 44, 23, '0'],
+    ['./public/staff-story.html', 'ws-story-solio-', 32, 27, 20, '0'],
+    ['./public/mentor-review.html', 'ws-mr-solio-', 32, 27, 20, '.24'],
+    ['./public/social-review.html', 'ws-sr-solio-', 32, 27, 20, '.24'],
+  ]) {
+    const html = read(file), svg = new RegExp(`<svg class="ws-char-svg"[^>]*>(?:(?!</svg>)[\\s\\S])*?id="${id}solio-g"[\\s\\S]*?</svg>`).exec(html)?.[0];
+    assert.ok(svg, file);
+    const eyes = solioEyesOf(svg);
+    assert.equal(eyes.blinkDots, 22, file);
+    assert.equal(eyes.lidDots, 8, file);
+    assert.equal(eyes.eyes, solioEyesExpected(id, cx, cy, r), file + ' matches the canon geometry');
+    assert.match(html, new RegExp(`<radialGradient id="${id}eye-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFF6E5" stop-opacity="\\.46"></stop>`), file + ': the LED glow stays bright on a 1x screen');
+    assert.match(svg, new RegExp(`<circle class="ws-s-rim-ring" cx="${cx}" cy="${cy}" r="${+(r + .7).toFixed(2)}" fill="none" stroke="#FFF6E5" stroke-width="1" stroke-opacity="${rim.replace('.', '\\.')}"></circle><circle cx="${cx}" cy="${cy}" r="${r}" fill="url\\(#${id}solio-g\\)"></circle>`), file + ' keeps the satin body and the moonlight rim');
+    assert.doesNotMatch(svg, /\/>|\sstyle=|<ellipse[^>]*fill="#FFF6E5"/, file);
+  }
 });
 
 // 가짜 DOM: 선택자 목록에 그 요소의 선택자가 들어 있으면 고른다

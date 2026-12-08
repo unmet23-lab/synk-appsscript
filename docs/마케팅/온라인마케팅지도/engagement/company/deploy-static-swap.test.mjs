@@ -122,3 +122,130 @@ test('the public check waits out the server one-second reread of the current lin
   calls=-100;const stuck=await checkPublic({changed:[],changes:{},expectId:'fedcba9876543210'},{fetch,origin:'https://example.test',attempts:2,sleep:async()=>{}});
   assert.equal(stuck.matches,false);
 });
+
+// GA1: GET / now ships the entry with its styles and classic scripts folded into /ws-bundle.css and /ws-bundle.js.
+test('the public check accepts the real bundled entry and still catches a one-byte markup difference',async t=>{
+  const {checkPublic}=await import('./deploy/static/swap.mjs'),{createCompanyApp}=await import('./server.mjs');
+  const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os');
+  const root=await mkdtemp(join(tmpdir(),'synk-swap-entry-'));
+  const app=createCompanyApp({dataDir:root,port:0,allowTestHost:true,schedule:false,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local',connections:[]})},synkIdentityConfig:null});
+  t.after(async()=>{await app.stop();await rm(root,{recursive:true,force:true});});
+  const base='http://127.0.0.1:'+(await app.start()).port,asked=[];
+  const fetch=async(url,options)=>{const path=url.slice('https://example.test'.length);asked.push(path);if(path==='/api/static-set')return {json:async()=>({mode:'host',set:'fedcba9876543210'})};return globalThis.fetch(base+path,options);};
+  const source=readFileSync(join(here,'public/index.html')),path=C+'/public/index.html';
+  const served=Buffer.from(await (await globalThis.fetch(base+'/',{headers:{'accept-encoding':'identity'}})).arrayBuffer()).toString();
+  assert.match(served,/\/ws-bundle\.css\?v=[A-Za-z0-9_-]{43}/);assert.match(served,/\/ws-bundle\.js\?v=[A-Za-z0-9_-]{43}/);
+  const check=bytes=>checkPublic({changed:[path],changes:{[path]:{sha256:sha(bytes),base64:bytes.toString('base64')}},expectId:'fedcba9876543210'},{fetch,origin:'https://example.test',sleep:async()=>{}});
+  const ok=await check(source);
+  assert.equal(ok.checks[0].result,'match');assert.equal(ok.matches,true);
+  assert.ok(asked.some(url=>url.startsWith('/ws-bundle.css?v='))&&asked.some(url=>url.startsWith('/ws-bundle.js?v=')),'both bundles the page names are fetched and checked');
+  // The plan's bytes differ from what the server serves by a comment, one boot-card byte, or an added script/style tag: still differs.
+  for(const planned of [
+    Buffer.from(source.toString().replace('</body>','<!-- x --></body>')),
+    Buffer.from(source.toString().replace('class="boot-card"','class="boot-cart"')),
+    Buffer.from(source.toString().replace('<script src="/app.js"></script>','<script src="/added-only.js"></script>\n  <script src="/app.js"></script>')),
+    Buffer.from(source.toString().replace('<link rel="stylesheet" href="/workspace-jelly.css">','<link rel="stylesheet" href="/workspace-jelly.css">\n  <link rel="stylesheet" href="/added-only.css">')),
+  ]){
+    const bad=await check(planned);assert.equal(bad.checks[0].result,'differs');assert.equal(bad.matches,false);
+  }
+  // A bundle answering with bytes that do not hash to its ?v= digest fails the check.
+  const lying=async(url,options)=>url.includes('/ws-bundle.js?v=')?new Response('tampered'):fetch(url,options);
+  const tampered=await checkPublic({changed:[path],changes:{[path]:{sha256:sha(source),base64:source.toString('base64')}},expectId:'fedcba9876543210'},{fetch:lying,origin:'https://example.test',sleep:async()=>{}});
+  assert.equal(tampered.checks[0].result,'differs');
+
+  // A1/CA1/GA3: CSS만 번들되고 JS가 개별 태그로 폴백한 응답에서도 JS 태그 목록 불일치를 잡는다.
+  const cssOnlyServed=served.replace(/<script src="\/ws-bundle\.js\?v=[A-Za-z0-9_-]{43}"><\/script>/,'<script src="/benchmark.js?v='+'a'.repeat(43)+'"></script>');
+  const cssOnlyFetch=async(url,options)=>url==='https://example.test/'?new Response(cssOnlyServed):fetch(url,options);
+  const partialBad=await checkPublic({changed:[path],changes:{[path]:{sha256:sha(source),base64:source.toString('base64')}},expectId:'fedcba9876543210'},{fetch:cssOnlyFetch,origin:'https://example.test',sleep:async()=>{}});
+  assert.equal(partialBad.checks[0].result,'differs');
+
+  // GA2: app.js만 바꾼 계획에서 /app.js는 새 바이트를 주더라도 /의 /ws-bundle.js가 옛 app.js를 담고 있으면 differs로 잡는다.
+  const appPath=C+'/public/app.js',liveApp=readFileSync(join(here,'public/app.js')),newApp=Buffer.from(liveApp.toString()+'\n// new app\n');
+  const staleBundleFetch=async(url,options)=>url==='https://example.test/app.js'?new Response(newApp):fetch(url,options);
+  const staleApp=await checkPublic({changed:[appPath],changes:{[appPath]:{sha256:sha(newApp),base64:newApp.toString('base64')}},expectId:'fedcba9876543210'},{fetch:staleBundleFetch,origin:'https://example.test',sleep:async()=>{}});
+  assert.equal(staleApp.checks[0].result,'differs');assert.equal(staleApp.matches,false);
+  const freshApp=await checkPublic({changed:[appPath],changes:{[appPath]:{sha256:sha(liveApp),base64:liveApp.toString('base64')}},expectId:'fedcba9876543210'},{fetch,origin:'https://example.test',sleep:async()=>{}});
+  assert.equal(freshApp.checks[0].result,'match');assert.equal(freshApp.matches,true);
+
+  // GA5 + A4/A6: 중간 선택 기능(workflow-board)이 비활성이라 개별 링크가 남겨져도 정상 반영된 index.html은 match, 중복 링크는 differs로 판정한다.
+  const cssUrl=served.match(/\/ws-bundle\.css\?v=[A-Za-z0-9_-]{43}/)[0];
+  const liveCss=await (await globalThis.fetch(base+cssUrl,{headers:{'accept-encoding':'identity'}})).text();
+  const strippedCss=liveCss.replace(/\n\/\* \/workflow-board\.css \*\/\n[\s\S]*?(?=\n\/\* \/rsi-health\.css \*\/\n)/,'');
+  assert.notEqual(strippedCss,liveCss,'removed workflow-board.css from synthetic bundle');
+  const strippedDigest=createHash('sha256').update(strippedCss).digest('base64url');
+  const optServed=served.replace(cssUrl,'/ws-bundle.css?v='+strippedDigest).replace(`<link rel="stylesheet" href="/ws-bundle.css?v=${strippedDigest}">`,`<link rel="stylesheet" href="/ws-bundle.css?v=${strippedDigest}">\n  <link rel="stylesheet" href="/workflow-board.css">`);
+  const optFetch=async(url,options)=>{
+    if(url==='https://example.test/')return new Response(optServed);
+    if(url===`https://example.test/ws-bundle.css?v=${strippedDigest}`)return new Response(strippedCss);
+    return fetch(url,options);
+  };
+  const optOk=await checkPublic({changed:[path],changes:{[path]:{sha256:sha(source),base64:source.toString('base64')}},expectId:'fedcba9876543210'},{fetch:optFetch,origin:'https://example.test',sleep:async()=>{}});
+  assert.equal(optOk.checks[0].result,'match');assert.equal(optOk.matches,true);
+
+  // r3 GA1/A4/A6/GA5: 중복 번들 태그나 중복 미번들 태그는 differs로 잡는다.
+  const dupBundleHtml=served.replace(/<link rel="stylesheet" href="(\/ws-bundle\.css\?v=[A-Za-z0-9_-]{43})">/,'<link rel="stylesheet" href="$1">\n  <link rel="stylesheet" href="$1">');
+  const dupBundleFetch=async(url,options)=>url==='https://example.test/'?new Response(dupBundleHtml):fetch(url,options);
+  const dupBundle=await checkPublic({changed:[path],changes:{[path]:{sha256:sha(source),base64:source.toString('base64')}},expectId:'fedcba9876543210'},{fetch:dupBundleFetch,origin:'https://example.test',sleep:async()=>{}});
+  assert.equal(dupBundle.checks[0].result,'differs');
+
+  const dupUnbundledHtml=optServed.replace('<link rel="stylesheet" href="/workflow-board.css">','<link rel="stylesheet" href="/workflow-board.css">\n  <link rel="stylesheet" href="/workflow-board.css">');
+  assert.notEqual(dupUnbundledHtml,optServed,'inserted duplicate unbundled link');
+  const dupUnbundledFetch=async(url,options)=>url==='https://example.test/'?new Response(dupUnbundledHtml):optFetch(url,options);
+  const dupUnbundled=await checkPublic({changed:[path],changes:{[path]:{sha256:sha(source),base64:source.toString('base64')}},expectId:'fedcba9876543210'},{fetch:dupUnbundledFetch,origin:'https://example.test',sleep:async()=>{}});
+  assert.equal(dupUnbundled.checks[0].result,'differs');
+
+  // r3 A5 + r4 GA4/GA8: 번들 바깥 첫 화면 자산(/workspace-theme.js)이 바뀌었는데 /가 이전 ?v=(상대 경로 ./ 포함)를 가리키면 differs, 주석 속 옛 참조는 무시.
+  const themePath=C+'/public/workspace-theme.js',liveTheme=readFileSync(join(here,'public/workspace-theme.js')),newTheme=Buffer.from(liveTheme.toString()+'\n// theme v2\n');
+  const staleThemeFetch=async(url,options)=>url==='https://example.test/workspace-theme.js'?new Response(newTheme):fetch(url,options);
+  const staleTheme=await checkPublic({changed:[themePath],changes:{[themePath]:{sha256:sha(newTheme),base64:newTheme.toString('base64')}},expectId:'fedcba9876543210'},{fetch:staleThemeFetch,origin:'https://example.test',sleep:async()=>{}});
+  assert.equal(staleTheme.checks[0].result,'differs');
+  const relThemeHtml=served.replace('/workspace-theme.js?v=','./workspace-theme.js?v=');
+  const relThemeFetch=async(url,options)=>url==='https://example.test/'?new Response(relThemeHtml):staleThemeFetch(url,options);
+  assert.equal((await checkPublic({changed:[themePath],changes:{[themePath]:{sha256:sha(newTheme),base64:newTheme.toString('base64')}},expectId:'fedcba9876543210'},{fetch:relThemeFetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'differs','relative ./workspace-theme.js stale digest caught');
+  const commentedOldHtml=served.replace('</head>','<!-- <script src="/workspace-theme.js?v='+'a'.repeat(43)+'"></script> <script src="/ws-bundle.js?v='+'b'.repeat(43)+'"></script> --></head>');
+  const commentedFetch=async(url,options)=>url==='https://example.test/'?new Response(commentedOldHtml):fetch(url,options);
+  assert.equal((await checkPublic({changed:[themePath],changes:{[themePath]:{sha256:sha(liveTheme),base64:liveTheme.toString('base64')}},expectId:'fedcba9876543210'},{fetch:commentedFetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'match','old URLs inside HTML comments are ignored');
+  const freshTheme=await checkPublic({changed:[themePath],changes:{[themePath]:{sha256:sha(liveTheme),base64:liveTheme.toString('base64')}},expectId:'fedcba9876543210'},{fetch,origin:'https://example.test',sleep:async()=>{}});
+  assert.equal(freshTheme.checks[0].result,'match');
+
+  // r4 GA2/GA7/GA9/GA12/GA10/GA16: 번들-미번들 상대 위치 역전, 단독 자산 계획의 중복 번들, entryAssets 누락 검출.
+  const reorderedOptHtml=served.replace(cssUrl,'/ws-bundle.css?v='+strippedDigest).replace(`<link rel="stylesheet" href="/ws-bundle.css?v=${strippedDigest}">`,`<link rel="stylesheet" href="/workflow-board.css">\n  <link rel="stylesheet" href="/ws-bundle.css?v=${strippedDigest}">`);
+  const reorderedOptFetch=async(url,options)=>url==='https://example.test/'?new Response(reorderedOptHtml):optFetch(url,options);
+  assert.equal((await checkPublic({changed:[path],changes:{[path]:{sha256:sha(source),base64:source.toString('base64')}},expectId:'fedcba9876543210'},{fetch:reorderedOptFetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'differs','unbundled link moved ahead of bundle is rejected');
+  assert.equal((await checkPublic({changed:[appPath],changes:{[appPath]:{sha256:sha(liveApp),base64:liveApp.toString('base64')}},expectId:'fedcba9876543210'},{fetch:dupBundleFetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'differs','duplicate CSS bundle tag fails asset-only swap too');
+  const jsUrl=served.match(/\/ws-bundle\.js\?v=[A-Za-z0-9_-]{43}/)[0];
+  const liveJs=await (await globalThis.fetch(base+jsUrl,{headers:{'accept-encoding':'identity'}})).text();
+  const droppedAppJs=liveJs.slice(0,liveJs.lastIndexOf('\n;\n/* /app.js */\n'))+'\n';
+  const droppedDigest=createHash('sha256').update(droppedAppJs).digest('base64url');
+  const droppedHtml=served.replace(jsUrl,'/ws-bundle.js?v='+droppedDigest);
+  const droppedFetch=async(url,options)=>url==='https://example.test/'?new Response(droppedHtml):url===`https://example.test/ws-bundle.js?v=${droppedDigest}`?new Response(droppedAppJs):fetch(url,options);
+  assert.equal((await checkPublic({changed:[appPath],changes:{[appPath]:{sha256:sha(liveApp),base64:liveApp.toString('base64')}},entryAssets:{css:[],js:['/app.js']},expectId:'fedcba9876543210'},{fetch:droppedFetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'differs','missing entry asset marker is caught via entryAssets');
+  const socialCssPath=C+'/public/social-review.css',liveSocialCss=readFileSync(join(here,'public/social-review.css'));
+  assert.equal((await checkPublic({changed:[socialCssPath],changes:{[socialCssPath]:{sha256:sha(liveSocialCss),base64:liveSocialCss.toString('base64')}},entryAssets:{css:['/style.css'],js:['/app.js']},expectId:'fedcba9876543210'},{fetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'match','root CSS not in index.html passes even when absent from ws-bundle.css');
+  // r4/r5 GA2: 계획 A -> B -> A 에서 [bundle(B, A), A]와 계획 A -> B -> A -> D 에서 [A, bundle(A, B, D)] 모두 거부한다.
+  const abaPlanned=Buffer.from('<!doctype html><html><head></head><body>\n  <script src="/a.js"></script>\n  <script src="/b.js"></script>\n  <script src="/a.js"></script>\n</body></html>');
+  const abaBundle="/* /b.js */\nwindow.b=1;\n;\n/* /a.js */\nwindow.a=1;\n";
+  const abaDig=createHash('sha256').update(abaBundle).digest('base64url');
+  const abaServed=`<!doctype html><html><head></head><body>\n  <script src="/ws-bundle.js?v=${abaDig}"></script>\n  <script src="/a.js"></script>\n</body></html>`;
+  const abaFetch=async url=>url.endsWith('/api/static-set')?{json:async()=>({mode:'host',set:'fedcba9876543210'})}:url==='https://example.test/'?new Response(abaServed):new Response(abaBundle);
+  assert.equal((await checkPublic({changed:[path],changes:{[path]:{sha256:sha(abaPlanned),base64:abaPlanned.toString('base64')}},expectId:'fedcba9876543210'},{fetch:abaFetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'differs','A->B->A rejects [bundle(B,A), A] reordering');
+  const abadPlanned=Buffer.from('<!doctype html><html><head></head><body>\n  <script src="/a.js"></script>\n  <script src="/b.js"></script>\n  <script src="/a.js"></script>\n  <script src="/d.js"></script>\n</body></html>');
+  const abadBundle="/* /a.js */\nwindow.a=1;\n;\n/* /b.js */\nwindow.b=1;\n;\n/* /d.js */\nwindow.d=1;\n";
+  const abadDig=createHash('sha256').update(abadBundle).digest('base64url');
+  const abadServed=`<!doctype html><html><head></head><body>\n  <script src="/a.js"></script>\n  <script src="/ws-bundle.js?v=${abadDig}"></script>\n</body></html>`;
+  const abadFetch=async url=>url.endsWith('/api/static-set')?{json:async()=>({mode:'host',set:'fedcba9876543210'})}:url==='https://example.test/'?new Response(abadServed):new Response(abadBundle);
+  assert.equal((await checkPublic({changed:[path],changes:{[path]:{sha256:sha(abadPlanned),base64:abadPlanned.toString('base64')}},expectId:'fedcba9876543210'},{fetch:abadFetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'differs','A->B->A->D rejects [A, bundle(A,B,D)]');
+  // r5 A2/GA3/GA4/GA9/A3/GA10/GA13: data-src 뒤의 src, media (width > 600px), preload as="script", 번들+개별 참조 동시 누락 검증.
+  const dataSrcHtml=served.replace(/<script src="(\/workspace-theme\.js\?v=[A-Za-z0-9_-]{43})"><\/script>/,'<script src="./workspace-theme.js?v='+'a'.repeat(43)+'" data-src="/other.js"></script>');
+  const dataSrcFetch=async(url,options)=>url==='https://example.test/'?new Response(dataSrcHtml):staleThemeFetch(url,options);
+  assert.equal((await checkPublic({changed:[themePath],changes:{[themePath]:{sha256:sha(newTheme),base64:newTheme.toString('base64')}},expectId:'fedcba9876543210'},{fetch:dataSrcFetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'differs','data-src after src never hides stale src');
+  const mediaGtHtml=served.replace('</head>','<link rel="stylesheet" media="(width > 600px)" href="/social-review.css?v='+'a'.repeat(43)+'"></head>');
+  const mediaGtFetch=async(url,options)=>url==='https://example.test/'?new Response(mediaGtHtml):fetch(url,options);
+  assert.equal((await checkPublic({changed:[socialCssPath],changes:{[socialCssPath]:{sha256:sha(liveSocialCss),base64:liveSocialCss.toString('base64')}},expectId:'fedcba9876543210'},{fetch:mediaGtFetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'differs','media="(width > 600px)" never hides stale href');
+  const preloadHtml=served.replace('</head>',`<link rel="preload" as="script" href="${jsUrl}"></head>`);
+  const preloadFetch=async(url,options)=>url==='https://example.test/'?new Response(preloadHtml):fetch(url,options);
+  assert.equal((await checkPublic({changed:[appPath],changes:{[appPath]:{sha256:sha(liveApp),base64:liveApp.toString('base64')}},entryAssets:{css:[],js:['/app.js']},expectId:'fedcba9876543210'},{fetch:preloadFetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'match','preload link for bundle does not count as duplicate script tag');
+  const noJsBundleHtml=served.replace(/<script src="\/ws-bundle\.js\?v=[A-Za-z0-9_-]{43}"><\/script>/,'');
+  const noJsBundleFetch=async(url,options)=>url==='https://example.test/'?new Response(noJsBundleHtml):fetch(url,options);
+  assert.equal((await checkPublic({changed:[appPath],changes:{[appPath]:{sha256:sha(liveApp),base64:liveApp.toString('base64')}},entryAssets:{css:[],js:['/app.js']},expectId:'fedcba9876543210'},{fetch:noJsBundleFetch,origin:'https://example.test',sleep:async()=>{}})).checks[0].result,'differs','missing both JS bundle and direct tag fails when expectedInEntry');
+});

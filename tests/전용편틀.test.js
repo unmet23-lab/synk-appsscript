@@ -309,6 +309,18 @@ test('오팔린 — --실행: 기획(18~24초 · 5~7컷 칸표 · 캐스팅 · �
   assert.deepEqual(준비.판.map((p) => p.계정), ['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube']);
   assert.deepEqual(판시각들(준비), Array(4).fill('2026-12-09T14:00:00+09:00'));
   assert.match(fs.readFileSync(path.join(편, '에셋', 'opalin_endcard.svg'), 'utf8'), /윤슬/);
+  // 몽골어 판 언어(12-08) — 캡션 속 한국어 예시 낱말이 relative-date에 오탐 걸리지 않게
+  assert.deepEqual(준비.판.map((p) => p.언어), ['mn', 'mn', 'mn', undefined]);
+  // 12fps 끊김 차단 · 48fps 광학 흐름 · 박스 없는 자막 · 댓글 참여 체크리스트(12-08)
+  assert.match(기획, /trim=start_frame=<시작>:end_frame=<끝>,setpts=N\/\(24\*TB\)/);
+  assert.match(기획, /trim=start_frame=24:end_frame=72,setpts=N\/\(24\*TB\)/);
+  assert.match(기획, /-fps_mode cfr -r 24/);
+  assert.match(기획, /48fps 광학 흐름/);
+  assert.match(기획, /박스 없는 에디토리얼 자막/);
+  assert.match(기획, /댓글 참여/);
+  assert.match(기획, /가치 훅/);
+  assert.match(기획, /frame-stutter/);
+  assert.match(fs.readFileSync(path.join(편, '검문', '대본_mn.txt'), 'utf8'), /가치 훅/);
   assert.ok(fs.existsSync(path.join(편, '검문', '대본_mn.txt')));
   // 덮어쓰기 막기
   assert.throws(() => 편세우기({ 편폴더: 편, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true }), /덮어쓰기/);

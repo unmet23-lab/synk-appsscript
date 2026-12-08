@@ -187,9 +187,9 @@ export const MODEL_LINES=Object.freeze({
   F12:{line:k('아이스 백금발의 압도적 냉미녀 리더'),fits:['fashion','beauty','brand']},
   F13:{line:k('짙은 눈썹과 와일드 웨이브의 록 디바'),fits:['fashion','beauty','brand']},
   F14:{line:k('칠흑 울프컷의 걸크러시 무쌍 래퍼'),fits:['fashion','food','app']},
-  F15:{line:k('히피 컬리펌과 주근깨의 4차원 막내'),fits:['food','fashion','app']},
-  M11:{line:k('깊은 눈빛과 반듯한 선을 지닌 올백 하이패션 리더'),fits:['fashion','brand','beauty']},
-  M12:{line:k('따뜻한 헤이즐 눈빛과 조각 같은 윤곽의 혼혈 비주얼 센터'),fits:['beauty','fashion','brand']},
+  F15:{line:k('히피 컬리펌과 주근깨의 4차원 막내'),fits:['food','fashion','app','living','place']},
+  M11:{line:k('깊은 눈빛과 반듯한 선을 지닌 올백 하이패션 리더'),fits:['fashion','brand','beauty','place']},
+  M12:{line:k('따뜻한 헤이즐 눈빛과 조각 같은 윤곽의 혼혈 비주얼 센터'),fits:['beauty','fashion','brand','food','living']},
   M13:{line:k('백금발 크롭과 날렵한 무쌍 눈매의 하이패션 퍼포머'),fits:['fashion','app','beauty']},
   M14:{line:k('얇은 은테 사각 안경 너머 차분한 시선의 긱시크 프로듀서'),fits:['app','brand','fashion']},
   // 12-08 오리지널 캐릭터 5종: 한 줄은 카탈로그 설명과 같은 확정 문구다.
@@ -199,16 +199,16 @@ export const MODEL_LINES=Object.freeze({
   IP04:{line:k('포근한 유자빛 니트 요정, 웰니스와 감성 리빙 무드'),fits:['living','beauty','food']},
   IP05:{line:k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드'),fits:['app','brand','living']},
 });
-// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷(12-08 3축 개편 — 대표 아이돌 OPALIN · SWELL과 오리지널 캐릭터 IP01~IP05 중심). 예전 일반 모델 열세 명(M01~M06 · F01~F07)은 새 의뢰에 내놓지 않는다.
-// 그 판에 맞춰 대표 아이돌의 업종(fits)을 넓혔다(F08 뷰티 · 브랜드, F09 리빙, F10 공간, M07 리빙 · 공간 · 브랜드).
+// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷(12-09 메인 대표팀 승격 — 대표 아이돌 RIVET · NOCTIN과 오리지널 캐릭터 IP01~IP05 중심). 예전 일반 모델 열세 명(M01~M06 · F01~F07)은 새 의뢰에 내놓지 않는다.
+// 그 판에 맞춰 대표 아이돌의 업종(fits)을 넓혔다(F15 리빙 · 공간, M11 공간, M12 식음료 · 리빙).
 export const MODEL_PICKS=Object.freeze({
-  beauty:['F08','F09','M08','IP04'],
-  food:['F10','M07','IP03','IP01'],
-  fashion:['F08','M08','F12','M11'],
-  living:['IP01','IP04','F09','M07'],
-  app:['IP02','IP05','M10','F11'],
-  place:['IP03','F10','M07','IP01'],
-  brand:['F08','M07','IP01','IP02'],
+  beauty:['F12','M12','F13','IP04'],
+  food:['F15','M12','IP03','IP01'],
+  fashion:['F12','M11','F14','M13'],
+  living:['IP01','IP04','M12','F15'],
+  app:['IP02','IP05','M14','F14'],
+  place:['IP03','M11','F15','IP01'],
+  brand:['F12','M11','IP01','IP02'],
 });
 // 손님이 적은 제품 주소 다듬기: http(s) 주소만 받는다. 「smartstore.naver.com/…」처럼 앞을 뺀 주소는 https://를 붙이고, 빈칸 · 띄어 쓴 글 · 주소가 아닌 글 · 아이디와 비밀번호가 든 주소는 버린다.
 // 넘기는 값은 적은 글자 그대로다(서버도 의뢰서 주소를 적은 그대로 두고 보낼 때 다듬는다). 한글을 %로 바꾸면 몇 배로 길어져 서버의 1000자 한도를 넘는다.

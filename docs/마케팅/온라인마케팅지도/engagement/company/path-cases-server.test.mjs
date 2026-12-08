@@ -172,7 +172,13 @@ test('HTTP 왕복: 학생이 보내고 · 담당이 보고 · 오늘 할 일에�
   assert.equal((await f.studentRequest('/api/path-student/cases/' + id, { token: s.token, method: 'DELETE' })).data.deleted, true);
   assert.equal((await f.staff('/api/path-cases')).data.items.length, 0);
   const html = await (await fetch(f.base + '/')).text();
-  assert.match(html, /path-cases\.js/); assert.match(html, /path-cases\.css/);
+  // 첫 화면 묶음(/ws-bundle.js · /ws-bundle.css) 안에 건 화면 파일이 그대로 들어 있다
+  for (const [kind, file] of [['js', 'path-cases.js'], ['css', 'path-cases.css']]) {
+    const link = new RegExp(`(?:src|href)="(/ws-bundle\\.${kind}\\?v=[A-Za-z0-9_-]{43})"`).exec(html);
+    assert.ok(link, 'ws-bundle.' + kind);
+    const bundled = await (await fetch(f.base + link[1])).text();
+    assert.ok(bundled.includes(`/* /${file} */\n` + readFileSync(new URL('./public/' + file, import.meta.url), 'utf8')), file);
+  }
   assert.equal((await fetch(f.base + '/path-cases.js')).status, 200);
 });
 

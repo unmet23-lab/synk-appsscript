@@ -78,6 +78,7 @@ import { CASTING_MODELS } from './public/pulse-app/casting-catalog.mjs';
 import { createClientIntake,discardIntakeFiles,serveIntakeFile } from './client-intake.mjs';
 import { createBrandQualityService } from './brand-quality-service.mjs';
 import { createStaticResponder, publicScriptAndStylePaths } from './static-response.mjs';
+import { createWorkspaceBundler } from './workspace-bundle.mjs';
 import { createStaticSet } from './static-set.mjs';
 import { workroomGuide,workroomSource } from './workroom-guide.mjs';
 import { companyGuide } from './company-guide.mjs';
@@ -1385,6 +1386,9 @@ export function createCompanyApp(options={}) {
       audit(user,'import-legacy',`${added.length} channels`);return {added:added.length,skipped};});
   }
   const respondStatic=createStaticResponder({maxEntries:384,maxDigestEntries:512,maxBytes:32*1024*1024});
+  // GET /의 첫 화면 스타일 · 스크립트를 /ws-bundle.css · /ws-bundle.js 둘로 묶는다(개별 파일 주소는 그대로 남는다).
+  // dataDir 아래에 최근 번들 스냅샷을 제한 보관해 정적 세트 교체 뒤 프로세스가 재시작돼도 직전 HTML의 ?v= 요청이 깨지지 않는다(GA6).
+  const workspaceBundler=createWorkspaceBundler({cacheDir:join(dataDir,'ws-bundle-cache')});
   // Only assets directly named by the public workspace entry may be immutable.
   // A new static set may name new ones, so the list follows the entry being served.
   let versionedEntry=null,versionedCompanyAssets=new Set();
@@ -1394,6 +1398,8 @@ export function createCompanyApp(options={}) {
     const next=publicScriptAndStylePaths(content,'/');next.delete('/notification-sw.js');versionedEntry=entry;versionedCompanyAssets=next;return next;
   }
   companyVersionedAssets();
+  // 지금 내보낼 워크스페이스 입구 문서. 정적 세트에 없거나 읽을 수 없으면 이미지의 사본으로 돌아간다(companyVersionedAssets와 같은 기준).
+  function companyEntryPath(){companyVersionedAssets();return versionedEntry;}
   function responseHeaders(type){return{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"};}
   function withVaryAcceptEncoding(headers,res){
     const existing=res.getHeader?.('vary');
@@ -3359,7 +3365,20 @@ export function createCompanyApp(options={}) {
         return await respondStatic(req,res,{path:staticSet.file(join(here,'public/staff-story.html')),type:'text/html; charset=utf-8',headers,versioned:false});
       }
     }
-    if(['GET','HEAD'].includes(method)&&files[path]){const [file,type]=files[path];messenger.disconnectRevoked();const headers=responseHeaders(type);if(['/social-review','/social-review.js','/social-review.css'].includes(path))headers['Content-Security-Policy']="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";if(path==='/teacher-world/'){headers['X-Frame-Options']='SAMEORIGIN';headers['Content-Security-Policy']=headers['Content-Security-Policy'].replace("frame-ancestors 'none'","frame-ancestors 'self'");}return await respondStatic(req,res,{path:staticSet.file(join(here,file)),type,headers,versioned:companyVersionedAssets().has(path),...(path==='/'?{transformHTML:content=>respondStatic.versionHTML(content,{documentPath:'/',resolveAsset:urlPath=>companyVersionedAssets().has(urlPath)&&files[urlPath]?staticSet.file(join(here,files[urlPath][0])):null})}:{})});}
+    // 묶음에 넣는 파일: 입구 문서가 이름을 적었고 이 서버가 실제로 여는(기능이 켜진) 파일만. @import는 열려 있는 CSS만 펼친다.
+    const companyBundleAsset=urlPath=>companyVersionedAssets().has(urlPath)&&files[urlPath]?staticSet.file(join(here,files[urlPath][0])):null;
+    const companyBundleImport=urlPath=>files[urlPath]&&files[urlPath][1].startsWith('text/css')?staticSet.file(join(here,files[urlPath][0])):null;
+    if(['GET','HEAD'].includes(method)&&(path==='/ws-bundle.css'||path==='/ws-bundle.js')){
+      messenger.disconnectRevoked();
+      const css=path==='/ws-bundle.css',type=css?'text/css; charset=utf-8':'text/javascript; charset=utf-8',headers=responseHeaders(type);
+      // 쿼리가 정확히 v=<43자> 하나일 때만 그 digest를 넘긴다. 정적 세트가 막 바뀌었어도 그 문서와 짝인 바로 앞 묶음을 돌려받고,
+      // 현재 묶음에도 최근 이력에도 없는 43자 digest는 다른 버전의 묶음을 200으로 내보내지 않고 404(no-store)로 거절한다(GA1).
+      const query=url.searchParams,requestedDigest=query.size===1&&query.getAll('v').length===1&&/^[A-Za-z0-9_-]{43}$/.test(query.get('v'))?query.get('v'):null;
+      const entry=css?await workspaceBundler.cssBundle(companyEntryPath(),{resolveAsset:companyBundleAsset,resolveCssImport:companyBundleImport,requestedDigest}):await workspaceBundler.jsBundle(companyEntryPath(),{resolveAsset:companyBundleAsset,requestedDigest});
+      if(!entry){res.writeHead(404,{...responseHeaders('text/plain; charset=utf-8'),'Cache-Control':'no-store'});return res.end(method==='HEAD'?undefined:'묶음 버전을 찾을 수 없습니다.');}
+      return await respondStatic.prepared(req,res,{entry,type,headers,versioned:true});
+    }
+    if(['GET','HEAD'].includes(method)&&files[path]){const [file,type]=files[path];messenger.disconnectRevoked();const headers=responseHeaders(type);if(['/social-review','/social-review.js','/social-review.css'].includes(path))headers['Content-Security-Policy']="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";if(path==='/teacher-world/'){headers['X-Frame-Options']='SAMEORIGIN';headers['Content-Security-Policy']=headers['Content-Security-Policy'].replace("frame-ancestors 'none'","frame-ancestors 'self'");}return await respondStatic(req,res,{path:staticSet.file(join(here,file)),type,headers,versioned:companyVersionedAssets().has(path),...(path==='/'?{transformHTML:content=>workspaceBundler.transformEntryHTML(content,{entryPath:companyEntryPath(),resolveAsset:companyBundleAsset,resolveCssImport:companyBundleImport,versionHTML:html=>respondStatic.versionHTML(html,{documentPath:'/',resolveAsset:companyBundleAsset})})}:{})});}
     throw httpError('페이지를 찾을 수 없습니다.',404);
   }catch(e){const failure=publicRequestError(e,{production});if(res.headersSent){res.destroy();return;}writeResponse(res,failure.status,{error:safeError(failure.message),...(typeof e.code==='string'&&(/^(?:SYNK|TEACHING)_[A-Z0-9_]{1,80}$/.test(e.code)||e.replySafe&&['EXISTING_REPLY_REQUIRES_CONFIRMATION','REPLY_HISTORY_CHANGED'].includes(e.code))?{code:e.code}:{})});}});
   function listen(listener,listenPort,listenHost){

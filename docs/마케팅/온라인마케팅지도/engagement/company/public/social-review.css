@@ -46,6 +46,21 @@ h1{font-size:clamp(24px,3.6vw,34px);font-weight:700;line-height:1.2;letter-spaci
 .facts .fact-state.is-rejected::before{background:var(--led-alert)}
 .closed{margin-top:16px;max-width:640px;padding:16px 18px;border:1px solid rgba(249,112,102,.32);border-radius:10px;background:rgba(249,112,102,.10);color:#FFDAD6;font-size:15px;line-height:1.55}
 
+/* ── 검토 링크 확인 중: 첫 프레임부터 서 있는 솔리오(11도트 LED 눈)와 은은한 줄 ── */
+.review-loading{display:flex;flex-direction:column;align-items:center;max-width:640px;margin-top:16px;padding:28px 22px 24px;border:1px solid var(--line);border-radius:var(--r-paper);background:var(--paper-2);text-align:center}
+.review-loading-text{margin-top:12px;font-size:15px;line-height:1.55;color:var(--ink-2)}
+.sr-solio{display:block;width:64px;line-height:0;pointer-events:none}
+.sr-solio svg{display:block;width:100%;height:auto;overflow:visible}
+.sr-solio :is(.ws-s-wrap,.ws-s-eyes,.ws-s-blink){transform-box:fill-box;transform-origin:50% 50%}
+.sr-solio .ws-s-wrap{animation:sr-solio-float 3.2s ease-in-out infinite}
+.sr-solio .ws-s-eyes{animation:sr-solio-scan 2.6s ease-in-out infinite}
+.sr-solio .ws-s-blink{animation:sr-eye-blink 3.4s ease-in-out .6s infinite}
+.sr-loading-line{display:block;width:120px;height:2px;margin-top:14px;border-radius:999px;background:linear-gradient(90deg,rgba(255,255,255,.06) 0%,rgba(255,255,255,.46) 50%,rgba(255,255,255,.06) 100%);background-size:200% 100%;animation:sr-loading-line 1.4s ease-in-out infinite}
+@keyframes sr-solio-float{0%,100%{transform:translateY(2px)}50%{transform:translateY(-5px)}}
+@keyframes sr-solio-scan{0%,100%{transform:translateX(0)}22%,38%{transform:translateX(-2.6px)}62%,78%{transform:translateX(2.6px)}}
+@keyframes sr-eye-blink{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.1)}}
+@keyframes sr-loading-line{0%{background-position:100% 0}100%{background-position:-100% 0}}
+
 /* ── 두 칸 레이아웃 ── */
 .layout{display:grid;gap:16px;align-items:start}
 .content{display:grid;gap:16px;min-width:0}
@@ -243,10 +258,14 @@ h1{font-size:clamp(24px,3.6vw,34px);font-weight:700;line-height:1.2;letter-spaci
   .slot-who{grid-column:1/-1;grid-row:2}
   .diff-row{grid-template-columns:20px minmax(0,1fr);gap:6px;padding:5px 8px}
   .post-flag{padding:8px 14px}
+  .review-loading{margin-top:12px;padding:22px 16px 20px}
 }
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important;scroll-behavior:auto!important}
+  .sr-solio,.sr-solio *,.sr-loading-line{animation:none!important}
+}
 @media (forced-colors:active){
-  .sheet,.post,.facts li,.load,.actions button,.retry,.msg,.copy,.closed,.dock{border:1px solid CanvasText}
+  .sheet,.post,.facts li,.load,.actions button,.retry,.msg,.copy,.closed,.dock,.review-loading{border:1px solid CanvasText}
   .facts .fact-state::before,.msg-tag::before{forced-color-adjust:none}
   .diff-row,.tag,.post-flag,.frame-tag,.facts .fact-diff button,.more,.view-post{border:1px solid CanvasText}
   .diff ins{text-decoration:underline}

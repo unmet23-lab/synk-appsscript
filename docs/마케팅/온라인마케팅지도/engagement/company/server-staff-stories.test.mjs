@@ -218,9 +218,16 @@ test('HTTP: installing the optional screens enables only live stories, with stri
       const entry=await fetch(base+'/');
       assert.equal(entry.status,200);
       const homeHtml=await entry.text();
-      assert.match(homeHtml,/<script src="\/app\.js\?v=/);
+      // 첫 화면 스타일 · 스크립트는 두 묶음으로 실리고, 내 글감 자산은 묶음에 들어가지 않고 <template> 안에 그대로 남는다
+      assert.match(homeHtml,/<link rel="stylesheet" href="\/ws-bundle\.css\?v=[A-Za-z0-9_-]{43}">/);
+      assert.match(homeHtml,/<script src="\/ws-bundle\.js\?v=[A-Za-z0-9_-]{43}"><\/script>/);
+      assert.doesNotMatch(homeHtml,/<script src="\/app\.js/,'app.js rides inside the bundle');
       const originalEntry=await readFile(staticSet.file(join(here,'public/index.html')),'utf8');
-      assert.equal(homeHtml.replace(/\?v=[A-Za-z0-9_-]{43}/g,''),originalEntry);
+      const templates=html=>[...html.matchAll(/<template\b[\s\S]*?<\/template>/g)].map(match=>match[0]);
+      assert.equal(templates(originalEntry).length,2);
+      assert.deepEqual(templates(homeHtml.replace(/\?v=[A-Za-z0-9_-]{43}/g,'')),templates(originalEntry),'the deferred templates keep their exact tags');
+      const bundled=await (await fetch(base+/src="(\/ws-bundle\.js\?v=[^"]+)"/.exec(homeHtml)[1])).text();
+      assert.ok(bundled.includes('/* /app.js */')&&!bundled.includes('/* /staff-stories.js */'),'the bundle carries app.js and never the deferred staff stories script');
       assert.equal(/src="\/staff-stories\.js\?v=[A-Za-z0-9_-]{43}"/.test(homeHtml),installed);
       assert.equal(/href="\/staff-stories\.css\?v=[A-Za-z0-9_-]{43}"/.test(homeHtml),installed);
       const user=app.store.createUser({name:'합성 직원',email:'page@staff-story.test',role:'member'});

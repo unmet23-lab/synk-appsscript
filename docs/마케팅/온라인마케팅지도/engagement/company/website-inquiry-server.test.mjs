@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
-import {existsSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve,dirname} from 'node:path';
 import {createCompanyApp} from './server.mjs';
@@ -235,7 +235,12 @@ test('company HTTP routes enforce admin, CSRF and live sessions while collection
   const saved=await f.request('/api/website-inquiries/'+row.id,{body:{revision:row.revision,replyDraft:'검토한 합성 답변',status:'reviewing'}});
   assert.equal(saved.status,200);assert.equal(saved.data.item.status,'reviewing');
   assert.equal((await f.request('/api/website-inquiries/'+row.id,{user:'member'})).status,403);
-  const html=await (await fetch(f.base+'/')).text();assert.match(html,/website-inquiries.js/);assert.match(html,/website-inquiries.css/);
+  // 첫 화면 묶음(/ws-bundle.js · /ws-bundle.css) 안에 문의 화면 파일이 그대로 들어 있다
+  const html=await (await fetch(f.base+'/')).text();
+  for(const [kind,file] of [['js','website-inquiries.js'],['css','website-inquiries.css']]){
+    const link=new RegExp(`(?:src|href)="(/ws-bundle\\.${kind}\\?v=[A-Za-z0-9_-]{43})"`).exec(html);assert.ok(link,'ws-bundle.'+kind);
+    const bundled=await (await fetch(f.base+link[1])).text();assert.ok(bundled.includes(`/* /${file} */\n`+readFileSync(new URL('./public/'+file,import.meta.url),'utf8')),file);
+  }
   assert.equal((await fetch(f.base+'/website-inquiries.js')).status,200);
 });
 test('HTTP erase is admin-only, needs its check first, audits the row number and the time, and keeps the response out',async t=>{

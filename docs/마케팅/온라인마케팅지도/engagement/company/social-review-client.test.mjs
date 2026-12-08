@@ -226,3 +226,29 @@ test('brand fonts (2026-10-24): every face is a consultation asset and the page 
   assert.deepEqual(preloads,['/consultation/assets/SUIT-Variable.woff2']);assert.ok(faces.includes(preloads[0]),'the preload is the file a face names, so it is fetched once');
   assert.ok(html.indexOf('rel="preload"')<html.indexOf('rel="stylesheet"'),'the font starts with the stylesheet, not after it');
 });
+
+test('loading (12-08): the review link check shows Solio with 11-dot LED eyes from the first frame, the fixed words and a quiet line, and stops moving when motion is reduced',()=>{
+  const stage=/<div id="review-notice" class="review-loading" role="status" aria-live="polite">\s*<span class="sr-solio" data-actor="solio" data-mood="scan" aria-hidden="true">(<svg class="ws-char-svg" viewBox="0 0 64 64" aria-hidden="true" focusable="false">[\s\S]*?<\/svg>)<\/span>\s*<p class="review-loading-text">검토 링크를 확인하고 있어요\.<\/p>\s*<span class="sr-loading-line" aria-hidden="true"><\/span>\s*<\/div>/.exec(html);
+  assert.ok(stage,'Solio above the fixed words, the line below');
+  const svg=stage[1],ids=[...svg.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
+  assert.ok(ids.length&&ids.every(id=>id.startsWith('ws-sr-solio-')),ids.join());
+  assert.match(svg,/class="ws-s-rim-ring"[^>]*stroke="#FFF6E5" stroke-width="1" stroke-opacity="\.24"/,'a moonlight rim on pure black');
+  const blink=/<g class="ws-s-blink">([\s\S]*?)<\/g>/.exec(svg)[1],lids=/<g class="ws-s-lids" opacity="0">([\s\S]*?)<\/g>/.exec(svg)[1];
+  assert.equal((blink.match(/fill="#FFF6E5"/g)||[]).length,22,'11 LED dots per eye');
+  assert.equal((lids.match(/fill="#FFF6E5"/g)||[]).length,8,'4 dots per eye when looking away');
+  assert.doesNotMatch(svg,/\/>/,'explicit end tags');
+  assert.doesNotMatch(html,/\sstyle=|\son\w+=|<script(?![^>]*\ssrc=)[^>]*>/,'no inline style, handler or script (CSP)');
+  assert.equal((html.match(/검토 링크를 확인하고 있어요\./g)||[]).length,1);
+  // social-review.js는 이 상자를 숨기기만 한다
+  assert.match(source,/notice\.hidden=true/);
+  const css=readFileSync(new URL('./public/social-review.css',import.meta.url),'utf8');
+  assert.match(css,/\.review-loading\{[^}]*border:1px solid var\(--line\);[^}]*border-radius:var\(--r-paper\);[^}]*background:var\(--paper-2\)/);
+  assert.match(css,/\.review-loading-text\{[^}]*color:var\(--ink-2\)/);
+  assert.match(css,/\.sr-solio\{[^}]*width:64px/);
+  assert.match(css,/\.sr-loading-line\{[^}]*width:120px;height:2px/);
+  for(const name of ['sr-solio-float','sr-solio-scan','sr-eye-blink','sr-loading-line'])assert.match(css,new RegExp('@keyframes '+name+'\\{'),name);
+  const reduced=/@media \(prefers-reduced-motion:reduce\)\{([\s\S]*?)\n\}/.exec(css)[1];
+  assert.match(reduced,/\.sr-solio,\.sr-solio \*,\.sr-loading-line\{animation:none!important\}/);
+  assert.match(/@media \(forced-colors:active\)\{([\s\S]*?)\n\}/.exec(css)[1],/\.review-loading\{border:1px solid CanvasText\}|,\.review-loading\{border:1px solid CanvasText\}/);
+  assert.match(css,/--paper:#000000;/,'pure black stays');
+});
