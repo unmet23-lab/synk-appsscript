@@ -1,8 +1,8 @@
 // 1080x1350 PNG generators for the Workplace Phrasebook summary sheet and Offline Booth QR poster.
 // Pure browser Canvas 2D, zero network calls, zero external dependencies.
-import { PHRASES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=3';
-import { COPY, pickLang } from './copy.mjs?v=3';
-import { drawQrToCanvas } from './qr_svg.mjs?v=3';
+import { PHRASES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=4';
+import { COPY, pickLang } from './copy.mjs?v=4';
+import { drawQrToCanvas } from './qr_svg.mjs?v=4';
 
 export const SHEET_W = 1080;
 export const SHEET_H = 1350;
@@ -86,7 +86,7 @@ export function buildPhraseSheetModel({ workplace = 'all', lang = 'ko', practice
   const pb = PHRASEBOOK_COPY[code];
   const hub = COPY[code];
   const filtered = workplace === 'all'
-    ? ['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'care'].map((id) => PHRASES.find((p) => p.workplace === id)).filter(Boolean)
+    ? ['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'airport', 'care'].map((id) => PHRASES.find((p) => p.workplace === id)).filter(Boolean)
     : PHRASES.filter((p) => p.workplace === workplace);
   const title = workplace === 'all'
     ? pb.cardTitle
@@ -108,7 +108,7 @@ export function buildPhraseSheetModel({ workplace = 'all', lang = 'ko', practice
     sub: practicedLabel ? `${pb.cardSub} | ${practicedLabel}` : pb.cardSub,
     practicedCount,
     practicedBadge: pb.practicedBadge,
-    items: filtered.slice(0, 7).map((p) => ({
+    items: filtered.slice(0, 8).map((p) => ({
       id: p.id,
       badge: pb.workplaceNames[p.workplace] || p.workplace,
       practiced: Boolean(practicedMap[p.id]),
@@ -168,10 +168,10 @@ export function renderPhraseSheetCanvas(model, doc = globalThis.document) {
   ctx.fillText(model.sub, L, 226);
 
   const count = Math.max(1, model.items.length);
-  const availH = H - 258 - 148;
-  const gap = count <= 3 ? 24 : 11;
+  const availH = H - 252 - 144;
+  const gap = count <= 3 ? 24 : 9;
   const cardH = Math.floor((availH - gap * (count - 1)) / count);
-  let y = 256;
+  let y = 250;
 
   for (const item of model.items) {
     roundRect(ctx, L, y, innerW, cardH, 18);
@@ -195,23 +195,23 @@ export function renderPhraseSheetCanvas(model, doc = globalThis.document) {
     }
 
     ctx.fillStyle = '#f6efe2';
-    const koSize = count <= 3 ? 27 : 20;
+    const koSize = count <= 3 ? 27 : 19;
     ctx.font = `800 ${koSize}px ${FONT}`;
     const koLines = wrapLines(ctx, item.ko, textW, count <= 3 ? 2 : 1);
-    let cy = y + (count <= 3 ? 74 : 60);
+    let cy = y + (count <= 3 ? 74 : 55);
     for (const line of koLines) {
       ctx.fillText(line, padX, cy);
-      cy += count <= 3 ? 36 : 26;
+      cy += count <= 3 ? 36 : 24;
     }
 
     ctx.fillStyle = '#d9cdb8';
-    const meanSize = count <= 3 ? 21 : 16;
+    const meanSize = count <= 3 ? 21 : 15;
     ctx.font = `500 ${meanSize}px ${FONT}`;
     const meanLines = wrapLines(ctx, item.meaning, textW, count <= 3 ? 2 : 1);
     cy += count <= 3 ? 4 : 2;
     for (const line of meanLines) {
       ctx.fillText(line, padX, cy);
-      cy += count <= 3 ? 28 : 20;
+      cy += count <= 3 ? 28 : 19;
     }
 
     if (count <= 3 && item.tip) {

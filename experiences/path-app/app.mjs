@@ -112,9 +112,9 @@ const DICT = {
   heroSub0: ['실제 대학 모집 요강 비교, 한국 일터 실사 VR 체험, 공식 채용 안내를 한 화면에서 확인할 수 있습니다.', 'Compare real admissions guides, try live-action VR of Korean workplaces and check official job links on one screen.'],
   vrTitle: ['지금 바로 체험하는 한국 일터와 면접', 'Korean workplaces and interviews to try now'],
   reserve: ['사전예약', 'Pre-register'],
-  statVr: ['실사 VR', 'Live VR'], statVrV: ['6곳', '6 sites'], statProg: ['공개 과정', 'Programs'], statJobs: ['실시간 공고', 'Live jobs'],
+  statVr: ['실사 VR', 'Live VR'], statVrV: ['7곳', '7 sites'], statProg: ['공개 과정', 'Programs'], statJobs: ['실시간 공고', 'Live jobs'],
   vrDoneBadge: ['완주함', 'Completed'],
-  vrProgress: ['이 브라우저 실사 일터 완주 {n} / 6', 'Completed live VR workplaces in this browser: {n} / 6'],
+  vrProgress: ['이 브라우저 실사 일터 완주 {n} / 7', 'Completed live VR workplaces in this browser: {n} / 7'],
   vrProgressNote: ['도장은 이 브라우저에만 저장되며 계정으로 전송되지 않습니다', 'Stamps stay only in this browser and are never sent to servers'],
   vrLobbyBtn: ['일터 실사 VR 로비 열기', 'Open live VR workplace lobby'],
   vrPhraseBtn: ['일터 표현 수첩 음성 듣기', 'Listen to workplace phrasebook'],
@@ -365,7 +365,7 @@ const doneMark = () => `<span class="done-mark" aria-hidden="true">${ICON.check}
 
 /* ── 시네마 스테이지: 좌측 대형 실사 무대(16:10) + 4칸 장면 전환 줄 ── */
 const VR_STAMP_KEY = 'synk-path-vr-stamps';
-const VR_WORKPLACE_IDS = ['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup'];
+const VR_WORKPLACE_IDS = ['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'airport'];
 function readVrStamps() {
   try {
     const store = globalThis.localStorage;

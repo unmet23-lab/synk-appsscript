@@ -1,7 +1,8 @@
-// SYNK PATH live VR lobby: 7 workplaces (6 live-action + care interview), browser-local stamp passport,
-// 30-second first-workplace explorer & First-Day Card PNG, 21-phrase 0.8x shadowing voice phrasebook,
-// mobile one-tap sharing, offline booth QR modal, and expo booth kiosk mode (?booth=1).
-import { COPY, CARDS, LANGS, pickLang, withLang, reserveHref, lobbySearch } from './copy.mjs?v=3';
+// SYNK PATH live VR lobby: 8 workplaces (7 live-action + care interview), browser-local stamp passport,
+// 30-second first-workplace explorer & First-Day Card PNG, 24-phrase 0.8x shadowing voice phrasebook
+// with commute auto-play & blind listening drill, mobile one-tap sharing, offline expo print kit,
+// booth QR modal, and expo booth kiosk mode (?booth=1).
+import { COPY, CARDS, LANGS, pickLang, withLang, reserveHref, lobbySearch } from './copy.mjs?v=4';
 import {
   readStamps,
   passportSummary,
@@ -10,20 +11,30 @@ import {
   buildPassportCardModel,
   renderPassportCardBlob,
   downloadPassportCard,
-} from './passport_card.mjs?v=3';
-import { PHRASES, PHRASE_WORKPLACES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=3';
-import { buildPhraseSheetModel, renderPhraseSheetBlob, renderQrPosterBlob } from './phrase_card.mjs?v=3';
-import { renderQrSvg } from './qr_svg.mjs?v=3';
-import { sharePngOrLink, copyTextSafe, triggerBlobDownload, SHARE_LABELS } from './share_kit.mjs?v=3';
+} from './passport_card.mjs?v=4';
+import { PHRASES, PHRASE_WORKPLACES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=4';
+import { buildPhraseSheetModel, renderPhraseSheetBlob, renderQrPosterBlob } from './phrase_card.mjs?v=4';
+import { renderQrSvg } from './qr_svg.mjs?v=4';
+import { sharePngOrLink, copyTextSafe, triggerBlobDownload, SHARE_LABELS } from './share_kit.mjs?v=4';
 import {
   normalizeSpeed,
   readPracticed,
   markPracticed,
   createShadowRecorder,
-} from './shadow_recorder.mjs?v=3';
-import { EXPLORER_QUESTIONS, EXPLORER_COPY, matchWorkplaces } from './explorer_data.mjs?v=3';
-import { buildExplorerCardModel, renderExplorerCardBlob } from './explorer_card.mjs?v=3';
-import { BOOTH_SLIDES, BOOTH_COPY, parseBoothConfig, resetBoothStorage, withBoothParams } from './booth_mode.mjs?v=3';
+} from './shadow_recorder.mjs?v=4';
+import { EXPLORER_QUESTIONS, EXPLORER_COPY, matchWorkplaces } from './explorer_data.mjs?v=4';
+import { buildExplorerCardModel, renderExplorerCardBlob } from './explorer_card.mjs?v=4';
+import { BOOTH_SLIDES, BOOTH_COPY, parseBoothConfig, resetBoothStorage, withBoothParams } from './booth_mode.mjs?v=4';
+import { AUTOPLAY_GAP_MS, QUIZ_COPY, buildQuizRound, evaluateQuizPick } from './phrase_quiz.mjs?v=4';
+import {
+  KIT_COPY,
+  KIT_IDLE_PRESETS,
+  buildKioskLaunchUrl,
+  buildA4PosterModel,
+  renderA4PosterBlob,
+  buildMiniCardModel,
+  renderMiniCardBlob,
+} from './expo_kit.mjs?v=4';
 
 const ALL_PHRASE_IDS = PHRASES.map((p) => p.id);
 
@@ -125,12 +136,28 @@ function boot() {
   const boothCfg = parseBoothConfig(location.search);
 
   let activeFilter = 'all';
+  let phraseMode = 'browse'; // 'browse' | 'quiz'
   let playbackSpeed = 1;
   let activeAudio = null;
   let activePhraseId = null;
-  let activePlayKind = null; // 'scene' | 'mine' | 'compare'
+  let activePlayKind = null; // 'scene' | 'mine' | 'compare' | 'autoplay' | 'quiz'
   let compareTimer = null;
   let compareSeq = 0;
+  let autoPlayActive = false;
+  let autoPlayQueue = [];
+  let autoPlayIdx = 0;
+  let autoPlayTimer = null;
+  let autoPlaySeq = 0;
+  let quizSeed = 1;
+  let quizRound = [];
+  let quizIdx = 0;
+  let quizPickedId = null;
+  let quizHits = 0;
+  let quizAnswered = 0;
+  let quizDone = false;
+  let kitLang = lang;
+  let kitIdleSec = 30;
+  let kitStartAttract = true;
   let recordingId = null;
   let explorerAnswers = {};
   let lastTriggerEl = null;
@@ -157,11 +184,47 @@ function boot() {
     },
   });
 
-  function stopAudio() {
-    const wasPlaying = Boolean(activeAudio || compareTimer);
+  function syncAutoPlayControls() {
+    const qc = QUIZ_COPY[lang];
+    const btn = document.getElementById('btn-phrase-autoplay');
+    const statusEl = document.getElementById('phrase-autoplay-status');
+    if (btn) {
+      btn.hidden = phraseMode !== 'browse';
+      btn.setAttribute('aria-pressed', autoPlayActive ? 'true' : 'false');
+      btn.textContent = autoPlayActive ? qc.autoPlayStopBtn : qc.autoPlayBtn;
+    }
+    if (statusEl) {
+      if (autoPlayActive && autoPlayQueue.length) {
+        statusEl.hidden = false;
+        statusEl.textContent = qc.autoPlayStatus
+          .replace('{cur}', String(Math.min(autoPlayIdx + 1, autoPlayQueue.length)))
+          .replace('{total}', String(autoPlayQueue.length))
+          .replace('{speed}', playbackSpeed === 0.8 ? '0.8' : '1.0');
+      } else {
+        statusEl.hidden = true;
+        statusEl.textContent = '';
+      }
+    }
+  }
+
+  function stopAutoPlay() {
+    const wasActive = autoPlayActive || Boolean(autoPlayTimer);
+    autoPlaySeq += 1;
+    clearTimeout(autoPlayTimer);
+    autoPlayTimer = null;
+    autoPlayActive = false;
+    autoPlayQueue = [];
+    autoPlayIdx = 0;
+    syncAutoPlayControls();
+    return wasActive;
+  }
+
+  function stopAudio({ keepAutoPlay = false } = {}) {
+    const wasPlaying = Boolean(activeAudio || compareTimer || autoPlayActive || autoPlayTimer);
     compareSeq += 1;
     clearTimeout(compareTimer);
     compareTimer = null;
+    if (!keepAutoPlay) stopAutoPlay();
     if (activeAudio) {
       try {
         activeAudio.pause();
@@ -172,7 +235,343 @@ function boot() {
     activePhraseId = null;
     activePlayKind = null;
     syncPhraseStates();
-    if (wasPlaying && boothCfg.enabled) scheduleBoothIdle();
+    if (wasPlaying && !autoPlayActive && boothCfg.enabled) scheduleBoothIdle();
+  }
+
+  function filteredPhrases() {
+    return activeFilter === 'all' ? PHRASES : PHRASES.filter((x) => x.workplace === activeFilter);
+  }
+
+  function playAutoPlayItem(index, seq) {
+    if (!autoPlayActive || seq !== autoPlaySeq) return;
+    const item = autoPlayQueue[index];
+    const toastEl = document.getElementById('phrase-toast');
+    if (!item) {
+      stopAudio();
+      showToast(toastEl, QUIZ_COPY[lang].autoPlayDoneToast);
+      return;
+    }
+    autoPlayIdx = index;
+    syncAutoPlayControls();
+    if (activeAudio) {
+      try { activeAudio.pause(); activeAudio.currentTime = 0; } catch {}
+    }
+    try {
+      const audio = new Audio(item.audio);
+      audio.playbackRate = playbackSpeed;
+      activeAudio = audio;
+      activePhraseId = item.id;
+      activePlayKind = 'autoplay';
+      syncPhraseStates();
+      const card = document.querySelector(`.phrase-card[data-phrase-id="${item.id}"]`);
+      if (card && typeof card.scrollIntoView === 'function') {
+        try { card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
+      }
+      audio.addEventListener('ended', () => {
+        if (activeAudio !== audio || !autoPlayActive || seq !== autoPlaySeq) return;
+        activeAudio = null;
+        if (index + 1 >= autoPlayQueue.length) {
+          stopAudio();
+          showToast(toastEl, QUIZ_COPY[lang].autoPlayDoneToast);
+          return;
+        }
+        autoPlayTimer = setTimeout(() => {
+          autoPlayTimer = null;
+          playAutoPlayItem(index + 1, seq);
+        }, AUTOPLAY_GAP_MS);
+      });
+      audio.addEventListener('error', () => {
+        if (activeAudio === audio) {
+          stopAudio();
+          showToast(toastEl, PHRASEBOOK_COPY[lang].audioError);
+        }
+      });
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          if (activeAudio === audio) {
+            stopAudio();
+            showToast(toastEl, PHRASEBOOK_COPY[lang].audioError);
+          }
+        });
+      }
+    } catch {
+      stopAudio();
+      showToast(toastEl, PHRASEBOOK_COPY[lang].audioError);
+    }
+  }
+
+  function toggleAutoPlay() {
+    if (autoPlayActive) {
+      stopAudio();
+      return;
+    }
+    if (recordingId) recorder.stop();
+    stopAudio();
+    const queue = filteredPhrases();
+    if (!queue.length) return;
+    phraseMode = 'browse';
+    autoPlaySeq += 1;
+    autoPlayActive = true;
+    autoPlayQueue = queue;
+    autoPlayIdx = 0;
+    const seq = autoPlaySeq;
+    syncModeButtons();
+    syncAutoPlayControls();
+    playAutoPlayItem(0, seq);
+  }
+
+  function syncModeButtons() {
+    const qc = QUIZ_COPY[lang];
+    const browseBtn = document.getElementById('btn-mode-browse');
+    const quizBtn = document.getElementById('btn-mode-quiz');
+    const listEl = document.getElementById('phrase-list');
+    const quizEl = document.getElementById('phrase-quiz-panel');
+    if (browseBtn) {
+      browseBtn.textContent = qc.modeBrowseBtn;
+      browseBtn.setAttribute('aria-pressed', phraseMode === 'browse' ? 'true' : 'false');
+    }
+    if (quizBtn) {
+      quizBtn.textContent = qc.modeQuizBtn;
+      quizBtn.setAttribute('aria-pressed', phraseMode === 'quiz' ? 'true' : 'false');
+    }
+    if (listEl) listEl.hidden = phraseMode !== 'browse';
+    if (quizEl) quizEl.hidden = phraseMode !== 'quiz';
+    syncAutoPlayControls();
+  }
+
+  function startQuizRound({ nextSeed = false } = {}) {
+    if (nextSeed) quizSeed += 1;
+    quizRound = buildQuizRound({ phrases: PHRASES, workplace: activeFilter, lang, seed: quizSeed });
+    quizIdx = 0;
+    quizPickedId = null;
+    quizHits = 0;
+    quizAnswered = 0;
+    quizDone = false;
+  }
+
+  function playQuizAudio(item, speed = 1) {
+    const toastEl = document.getElementById('phrase-toast');
+    if (!item?.audio) return;
+    if (recordingId) recorder.stop();
+    stopAudio();
+    try {
+      const audio = new Audio(item.audio);
+      audio.playbackRate = normalizeSpeed(speed);
+      activeAudio = audio;
+      activePhraseId = item.id;
+      activePlayKind = 'quiz';
+      audio.addEventListener('ended', () => {
+        if (activeAudio === audio) stopAudio();
+      });
+      audio.addEventListener('error', () => {
+        if (activeAudio === audio) {
+          stopAudio();
+          showToast(toastEl, PHRASEBOOK_COPY[lang].audioError);
+        }
+      });
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          if (activeAudio === audio) {
+            stopAudio();
+            showToast(toastEl, PHRASEBOOK_COPY[lang].audioError);
+          }
+        });
+      }
+    } catch {
+      stopAudio();
+      showToast(toastEl, PHRASEBOOK_COPY[lang].audioError);
+    }
+  }
+
+  function jumpToShadowPhrase(phrase) {
+    if (!phrase) return;
+    stopAudio();
+    phraseMode = 'browse';
+    playbackSpeed = 0.8;
+    if (activeFilter !== 'all' && activeFilter !== phrase.workplace) {
+      activeFilter = phrase.workplace;
+    }
+    renderPhrasebook();
+    const card = document.querySelector(`.phrase-card[data-phrase-id="${phrase.id}"]`);
+    if (card) {
+      try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+      const recBtn = card.querySelector('.phrase-record');
+      if (recBtn) recBtn.focus();
+    }
+  }
+
+  function renderQuizPanel() {
+    const panel = document.getElementById('phrase-quiz-panel');
+    if (!panel) return;
+    if (phraseMode !== 'quiz') {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    if (!quizRound.length) startQuizRound();
+    const qc = QUIZ_COPY[lang];
+    const pb = PHRASEBOOK_COPY[lang];
+    const total = quizRound.length;
+    panel.textContent = '';
+
+    const head = document.createElement('div');
+    head.className = 'quiz-head';
+    const headCopy = document.createElement('div');
+    const eye = document.createElement('p');
+    eye.className = 'quiz-eyebrow';
+    eye.textContent = qc.quizEyebrow;
+    const h3 = document.createElement('h3');
+    h3.className = 'quiz-title';
+    h3.textContent = quizDone ? qc.quizDoneTitle : qc.quizTitle;
+    const sub = document.createElement('p');
+    sub.className = 'quiz-sub';
+    sub.textContent = quizDone
+      ? qc.quizDoneBody.replace('{hits}', String(quizHits)).replace('{total}', String(total))
+      : qc.quizSub;
+    headCopy.append(eye, h3, sub);
+
+    const badges = document.createElement('div');
+    badges.className = 'quiz-badges';
+    const stepPill = document.createElement('span');
+    stepPill.className = 'quiz-pill';
+    stepPill.textContent = qc.quizStep.replace('{cur}', String(Math.min(quizIdx + 1, total))).replace('{total}', String(total));
+    const hitPill = document.createElement('span');
+    hitPill.className = 'quiz-pill';
+    hitPill.textContent = qc.quizHits.replace('{hits}', String(quizHits)).replace('{answered}', String(quizAnswered));
+    badges.append(stepPill, hitPill);
+    head.append(headCopy, badges);
+    panel.append(head);
+
+    if (quizDone) {
+      const doneRow = document.createElement('div');
+      doneRow.className = 'quiz-actions';
+      const restartBtn = document.createElement('button');
+      restartBtn.id = 'btn-quiz-restart';
+      restartBtn.type = 'button';
+      restartBtn.className = 'quiz-play-btn';
+      restartBtn.textContent = qc.quizRestartBtn;
+      restartBtn.addEventListener('click', () => {
+        stopAudio();
+        startQuizRound({ nextSeed: true });
+        renderQuizPanel();
+        document.getElementById('btn-quiz-play')?.focus();
+      });
+      const backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'quiz-slow-btn';
+      backBtn.textContent = qc.modeBrowseBtn;
+      backBtn.addEventListener('click', () => {
+        stopAudio();
+        phraseMode = 'browse';
+        renderPhrasebook();
+        document.getElementById('btn-mode-browse')?.focus();
+      });
+      doneRow.append(restartBtn, backBtn);
+      panel.append(doneRow);
+      return;
+    }
+
+    const q = quizRound[quizIdx];
+    const phrase = q.phrase;
+    const audioBar = document.createElement('div');
+    audioBar.className = 'quiz-audio-bar';
+    const playBtn = document.createElement('button');
+    playBtn.id = 'btn-quiz-play';
+    playBtn.type = 'button';
+    playBtn.className = 'quiz-play-btn';
+    playBtn.textContent = quizPickedId ? qc.quizReplayBtn : qc.quizPlayBtn;
+    playBtn.addEventListener('click', () => playQuizAudio(phrase, 1));
+    const slowBtn = document.createElement('button');
+    slowBtn.id = 'btn-quiz-slow';
+    slowBtn.type = 'button';
+    slowBtn.className = 'quiz-slow-btn';
+    slowBtn.textContent = qc.quizSlowBtn;
+    slowBtn.addEventListener('click', () => playQuizAudio(phrase, 0.8));
+    audioBar.append(playBtn, slowBtn);
+    panel.append(audioBar);
+
+    const prompt = document.createElement('p');
+    prompt.className = 'quiz-prompt';
+    prompt.textContent = qc.quizPrompt;
+    panel.append(prompt);
+
+    const choicesBox = document.createElement('div');
+    choicesBox.className = 'quiz-choices';
+    const phraseById = new Map(PHRASES.map((p) => [p.id, p]));
+    for (const ch of q.choices) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'quiz-choice';
+      btn.dataset.choiceId = ch.id;
+      const livePhrase = phraseById.get(ch.id);
+      const jobTag = pb.workplaceNames[ch.workplace] || ch.workplace;
+      const liveLabel = livePhrase?.meaning?.[lang] || livePhrase?.meaning?.ko || ch.label;
+      btn.textContent = `[${jobTag}] ${liveLabel}`;
+      if (quizPickedId) {
+        btn.disabled = true;
+        if (ch.id === q.correctId) btn.classList.add('is-correct');
+        else if (ch.id === quizPickedId) btn.classList.add('is-wrong');
+      }
+      btn.addEventListener('click', () => {
+        if (quizPickedId) return;
+        const evalRes = evaluateQuizPick(q, ch.id);
+        quizPickedId = ch.id;
+        quizAnswered += 1;
+        if (evalRes.correct) quizHits += 1;
+        renderQuizPanel();
+        const nextBtn = document.getElementById('btn-quiz-next');
+        if (nextBtn) nextBtn.focus();
+      });
+      choicesBox.append(btn);
+    }
+    panel.append(choicesBox);
+
+    if (quizPickedId) {
+      const reveal = document.createElement('div');
+      reveal.className = 'quiz-reveal';
+      const isRight = quizPickedId === q.correctId;
+      const fb = document.createElement('p');
+      fb.className = `quiz-feedback${isRight ? '' : ' is-miss'}`;
+      fb.textContent = isRight ? qc.quizRight : qc.quizWrong;
+      const koLine = document.createElement('p');
+      koLine.className = 'quiz-reveal-ko';
+      koLine.lang = 'ko';
+      koLine.textContent = phrase.ko;
+      const tipLine = document.createElement('p');
+      tipLine.className = 'quiz-reveal-tip';
+      tipLine.textContent = phrase.tip[lang] || phrase.tip.ko;
+
+      const actRow = document.createElement('div');
+      actRow.className = 'quiz-actions';
+      const nextBtn = document.createElement('button');
+      nextBtn.id = 'btn-quiz-next';
+      nextBtn.type = 'button';
+      nextBtn.className = 'quiz-play-btn';
+      nextBtn.textContent = quizIdx + 1 < total ? qc.quizNextBtn : qc.quizDoneTitle;
+      nextBtn.addEventListener('click', () => {
+        stopAudio();
+        if (quizIdx + 1 < total) {
+          quizIdx += 1;
+          quizPickedId = null;
+        } else {
+          quizDone = true;
+        }
+        renderQuizPanel();
+        const focusAfter = document.getElementById(quizDone ? 'btn-quiz-restart' : 'btn-quiz-play');
+        if (focusAfter) focusAfter.focus();
+      });
+      const shadowBtn = document.createElement('button');
+      shadowBtn.id = 'btn-quiz-shadow';
+      shadowBtn.type = 'button';
+      shadowBtn.className = 'quiz-slow-btn';
+      shadowBtn.textContent = qc.quizShadowBtn;
+      shadowBtn.addEventListener('click', () => jumpToShadowPhrase(phrase));
+      actRow.append(nextBtn, shadowBtn);
+      reveal.append(fb, koLine, tipLine, actRow);
+      panel.append(reveal);
+    }
   }
 
   function syncSpeedButtons() {
@@ -437,6 +836,7 @@ function boot() {
     setText('btn-save-phrases', pb.saveSheet);
     setText('btn-share-phrases', pb.shareSheet);
     setText('phrase-mic-privacy', pb.micPrivacy);
+    syncModeButtons();
     syncSpeedButtons();
     syncPracticedCounter();
 
@@ -457,6 +857,8 @@ function boot() {
           activeFilter = id;
           stopAudio();
           if (recordingId) recorder.stop();
+          if (phraseMode === 'quiz') startQuizRound({ nextSeed: true });
+          else { quizRound = []; quizIdx = 0; quizPickedId = null; quizHits = 0; quizAnswered = 0; quizDone = false; }
           renderPhrasebook();
         });
         filterBox.append(btn);
@@ -465,6 +867,10 @@ function boot() {
         const nextBtn = filterBox.querySelector(`[data-filter="${focusedFilter}"]`);
         if (nextBtn) nextBtn.focus();
       }
+    }
+
+    if (phraseMode === 'quiz') {
+      renderQuizPanel();
     }
 
     const listEl = document.getElementById('phrase-list');
@@ -722,24 +1128,104 @@ function boot() {
     });
   }
 
+  function renderKitModal() {
+    const kc = KIT_COPY[lang];
+    const setText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    setText('btn-open-kit', kc.openBtn);
+    setText('kit-title', kc.modalTitle);
+    setText('kit-sub', kc.modalSub);
+    setText('kit-print-head', kc.printSectionTitle);
+    setText('btn-kit-a4', kc.a4Btn);
+    setText('btn-kit-mini', kc.miniBtn);
+    setText('kit-kiosk-head', kc.kioskSectionTitle);
+    setText('kit-lang-label', kc.langLabel);
+    setText('kit-idle-label', kc.idleLabel);
+    setText('kit-attract-label', kc.attractLabel);
+    setText('btn-kit-copy', kc.copyUrlBtn);
+    setText('btn-kit-open', kc.openKioskBtn);
+    const closeBtn = document.getElementById('btn-close-kit');
+    if (closeBtn) closeBtn.setAttribute('aria-label', COPY[lang].qr.closeBtn);
+
+    document.querySelectorAll('#kit-lang-group [data-kit-lang]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', btn.dataset.kitLang === kitLang ? 'true' : 'false');
+    });
+    document.querySelectorAll('#kit-idle-group [data-kit-idle]').forEach((btn) => {
+      const sec = Number(btn.dataset.kitIdle);
+      btn.setAttribute('aria-pressed', sec === kitIdleSec ? 'true' : 'false');
+      btn.textContent = kc.secUnit.replace('{sec}', String(sec));
+    });
+    const attractCb = document.getElementById('kit-attract-toggle');
+    if (attractCb) attractCb.checked = kitStartAttract;
+
+    const origin = /^https?:/.test(location.origin) ? location.origin : 'https://synk.im';
+    const pathname = location.pathname.endsWith('/') ? location.pathname : '/path/vr/';
+    const url = buildKioskLaunchUrl({
+      origin,
+      pathname,
+      lang: kitLang,
+      idleSec: kitIdleSec,
+      startAttract: kitStartAttract,
+    });
+    const urlEl = document.getElementById('kit-kiosk-url');
+    if (urlEl) urlEl.textContent = url;
+    const openLink = document.getElementById('btn-kit-open');
+    if (openLink) openLink.setAttribute('href', url);
+  }
+
+  function hasAnyOpenOverlay() {
+    const ids = ['qr-modal', 'kit-modal', 'booth-attract'];
+    return ids.some((id) => {
+      const el = document.getElementById(id);
+      return Boolean(el && !el.hidden);
+    });
+  }
+
   function openQrModal(trigger = null) {
     const modal = document.getElementById('qr-modal');
     if (!modal) return;
+    closeKitModal({ restoreFocus: false });
     lastTriggerEl = trigger || document.activeElement;
     renderQrModal(document, lang);
+    stopAudio();
+    if (recordingId || recorder.isBusy()) recorder.stop();
     modal.hidden = false;
     setBackgroundInert(true);
     const closeBtn = document.getElementById('btn-close-qr');
     if (closeBtn) closeBtn.focus();
   }
 
-  function closeQrModal() {
+  function closeQrModal({ restoreFocus = true } = {}) {
     const modal = document.getElementById('qr-modal');
     if (!modal || modal.hidden) return;
     modal.hidden = true;
-    const boothOverlay = document.getElementById('booth-attract');
-    if (!boothOverlay || boothOverlay.hidden) setBackgroundInert(false);
-    if (lastTriggerEl && typeof lastTriggerEl.focus === 'function') lastTriggerEl.focus();
+    if (!hasAnyOpenOverlay()) setBackgroundInert(false);
+    if (restoreFocus && lastTriggerEl && typeof lastTriggerEl.focus === 'function') lastTriggerEl.focus();
+  }
+
+  function openKitModal(trigger = null) {
+    const modal = document.getElementById('kit-modal');
+    if (!modal) return;
+    closeQrModal({ restoreFocus: false });
+    lastTriggerEl = trigger || document.activeElement;
+    kitLang = lang;
+    renderKitModal();
+    stopAudio();
+    if (recordingId || recorder.isBusy()) recorder.stop();
+    modal.hidden = false;
+    setBackgroundInert(true);
+    const closeBtn = document.getElementById('btn-close-kit');
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function closeKitModal({ restoreFocus = true } = {}) {
+    const modal = document.getElementById('kit-modal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    if (!hasAnyOpenOverlay()) setBackgroundInert(false);
+    if (restoreFocus && lastTriggerEl && typeof lastTriggerEl.focus === 'function') lastTriggerEl.focus();
   }
 
   function resetForNextVisitor({ showNotice = true } = {}) {
@@ -749,17 +1235,32 @@ function boot() {
     resetBoothStorage();
     explorerAnswers = {};
     activeFilter = 'all';
+    phraseMode = 'browse';
+    quizRound = [];
+    quizIdx = 0;
+    quizPickedId = null;
+    quizHits = 0;
+    quizAnswered = 0;
+    quizDone = false;
     playbackSpeed = 1;
-    closeQrModal();
-    renderPassport(document, lang);
-    renderExplorer();
-    renderPhrasebook();
+    closeQrModal({ restoreFocus: false });
+    closeKitModal({ restoreFocus: false });
+    if (boothCfg?.enabled && boothCfg.baseLang) {
+      // The next visitor starts in the kiosk's own language, not the one the last visitor picked.
+      lang = pickLang(boothCfg.baseLang);
+      applyLang(document, lang);
+      try { history.replaceState(null, '', `${location.pathname}${lobbySearch(location.search, lang)}${location.hash}`); } catch {}
+    } else {
+      renderPassport(document, lang);
+      renderExplorer();
+      renderPhrasebook();
+    }
     if (showNotice) showToast(document.getElementById('passport-toast'), BOOTH_COPY[lang].resetToast);
     try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch {}
   }
 
   function isVisitorActiveMedia() {
-    return Boolean(recordingId || activeAudio || compareTimer || recorder.isBusy());
+    return Boolean(recordingId || activeAudio || compareTimer || autoPlayActive || autoPlayTimer || recorder.isBusy());
   }
 
   function openBoothAttract({ clearVisitor = true } = {}) {
@@ -772,7 +1273,8 @@ function boot() {
     } else {
       stopAudio();
       if (recordingId || recorder.isBusy()) recorder.stop();
-      closeQrModal();
+      closeQrModal({ restoreFocus: false });
+      closeKitModal({ restoreFocus: false });
     }
     renderBoothUi();
     overlay.hidden = false;
@@ -873,6 +1375,7 @@ function boot() {
     renderExplorer();
     renderPhrasebook();
     renderQrModal(doc, nextLang);
+    renderKitModal();
     renderBoothUi();
   }
 
@@ -889,14 +1392,30 @@ function boot() {
     });
   });
 
-  // Phrasebook speed toggle
+  // Phrasebook mode toggle, commute auto-play, and speed toggle
+  document.querySelectorAll('#phrase-mode-group [data-phrase-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.phraseMode === 'quiz' ? 'quiz' : 'browse';
+      if (next === phraseMode) return;
+      stopAudio();
+      if (recordingId) recorder.stop();
+      phraseMode = next;
+      if (phraseMode === 'quiz' && !quizRound.length) startQuizRound();
+      renderPhrasebook();
+    });
+  });
+
+  const autoPlayBtn = document.getElementById('btn-phrase-autoplay');
+  if (autoPlayBtn) autoPlayBtn.addEventListener('click', toggleAutoPlay);
+
   document.querySelectorAll('#phrase-speed-group [data-speed]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const next = normalizeSpeed(btn.dataset.speed);
       if (next === playbackSpeed) return;
       playbackSpeed = next;
       syncSpeedButtons();
-      if (activeAudio && (activePlayKind === 'scene' || activePlayKind === 'compare')) {
+      syncAutoPlayControls();
+      if (activeAudio && (activePlayKind === 'scene' || activePlayKind === 'compare' || activePlayKind === 'autoplay')) {
         try { activeAudio.playbackRate = playbackSpeed; } catch {}
       }
     });
@@ -1075,6 +1594,78 @@ function boot() {
     });
   }
 
+  // Expo Print Kit & Kiosk Launcher modal events
+  const openKitBtn = document.getElementById('btn-open-kit');
+  if (openKitBtn) openKitBtn.addEventListener('click', () => openKitModal(openKitBtn));
+  const closeKitBtn = document.getElementById('btn-close-kit');
+  if (closeKitBtn) closeKitBtn.addEventListener('click', () => closeKitModal());
+  document.querySelectorAll('[data-kit-close]').forEach((el) => el.addEventListener('click', () => closeKitModal()));
+
+  document.querySelectorAll('#kit-lang-group [data-kit-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      kitLang = pickLang(btn.dataset.kitLang);
+      renderKitModal();
+    });
+  });
+  document.querySelectorAll('#kit-idle-group [data-kit-idle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sec = Number(btn.dataset.kitIdle);
+      if (KIT_IDLE_PRESETS.includes(sec)) {
+        kitIdleSec = sec;
+        renderKitModal();
+      }
+    });
+  });
+  const kitAttractCb = document.getElementById('kit-attract-toggle');
+  if (kitAttractCb) {
+    kitAttractCb.addEventListener('change', () => {
+      kitStartAttract = Boolean(kitAttractCb.checked);
+      renderKitModal();
+    });
+  }
+  const kitToast = document.getElementById('kit-toast');
+  const kitCopyBtn = document.getElementById('btn-kit-copy');
+  if (kitCopyBtn) {
+    kitCopyBtn.addEventListener('click', async () => {
+      const urlEl = document.getElementById('kit-kiosk-url');
+      const ok = await copyTextSafe(urlEl ? urlEl.textContent : '');
+      const sl = SHARE_LABELS[lang] || SHARE_LABELS.ko;
+      showToast(kitToast, ok ? KIT_COPY[lang].copiedToast : sl.shareError);
+    });
+  }
+  const kitA4Btn = document.getElementById('btn-kit-a4');
+  if (kitA4Btn) {
+    kitA4Btn.addEventListener('click', async () => {
+      if (kitA4Btn.disabled) return;
+      kitA4Btn.disabled = true;
+      try {
+        const model = buildA4PosterModel({ lang: kitLang, date: new Date() });
+        const blob = await renderA4PosterBlob(model);
+        const sl = SHARE_LABELS[lang] || SHARE_LABELS.ko;
+        if (blob && triggerBlobDownload(blob, model.filename)) showToast(kitToast, KIT_COPY[lang].a4SavedToast);
+        else showToast(kitToast, sl.shareError);
+      } finally {
+        kitA4Btn.disabled = false;
+      }
+    });
+  }
+  const kitMiniBtn = document.getElementById('btn-kit-mini');
+  if (kitMiniBtn) {
+    kitMiniBtn.addEventListener('click', async () => {
+      if (kitMiniBtn.disabled) return;
+      kitMiniBtn.disabled = true;
+      try {
+        const model = buildMiniCardModel({ lang: kitLang, date: new Date() });
+        const blob = await renderMiniCardBlob(model);
+        const sl = SHARE_LABELS[lang] || SHARE_LABELS.ko;
+        if (blob && triggerBlobDownload(blob, model.filename)) showToast(kitToast, KIT_COPY[lang].miniSavedToast);
+        else showToast(kitToast, sl.shareError);
+      } finally {
+        kitMiniBtn.disabled = false;
+      }
+    });
+  }
+
   // Booth kiosk controls & attract overlay
   const boothAttractBtn = document.getElementById('btn-booth-attract');
   if (boothAttractBtn) boothAttractBtn.addEventListener('click', () => openBoothAttract({ clearVisitor: true }));
@@ -1094,21 +1685,24 @@ function boot() {
       }
       return;
     }
-    const modal = document.getElementById('qr-modal');
-    if (!modal || modal.hidden) return;
+    const qrModal = document.getElementById('qr-modal');
+    const kitModal = document.getElementById('kit-modal');
+    const activeModal = (kitModal && !kitModal.hidden) ? kitModal : ((qrModal && !qrModal.hidden) ? qrModal : null);
+    if (!activeModal) return;
     if (e.key === 'Escape') {
-      closeQrModal();
+      if (activeModal === kitModal) closeKitModal();
+      else closeQrModal();
       return;
     }
     if (e.key === 'Tab') {
-      const focusables = [...modal.querySelectorAll('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')];
+      const focusables = [...activeModal.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])')];
       if (!focusables.length) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
-      if (e.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+      if (e.shiftKey && (document.activeElement === first || !activeModal.contains(document.activeElement))) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+      } else if (!e.shiftKey && (document.activeElement === last || !activeModal.contains(document.activeElement))) {
         e.preventDefault();
         first.focus();
       }

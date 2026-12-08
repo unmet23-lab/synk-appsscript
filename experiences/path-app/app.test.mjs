@@ -2211,41 +2211,42 @@ test('일자리 사다리: 연 탭으로 돌아가고 활성 탭도 그 탭이�
   assert.match(app.root.querySelector('#cl-paper').textContent, /E-7-1/);
 });
 
-test('실사 VR 7카드, 6곳 통계, 브라우저 로컬 완주 도장 표시(서버 전송 없음), 영어 ?lang=en 링크 전파', async t => {
+test('실사 VR 8카드, 7곳 통계, 브라우저 로컬 완주 도장 표시(서버 전송 없음), 영어 ?lang=en 링크 전파', async t => {
   const vrStore = {
     getItem(key) {
       return key === 'synk-path-vr-stamps'
-        ? JSON.stringify({ hotel: { doneAt: '2026-12-08' }, startup: { doneAt: '2026-12-08' } })
+        ? JSON.stringify({ hotel: { doneAt: '2026-12-08' }, startup: { doneAt: '2026-12-08' }, airport: { doneAt: '2026-12-08' } })
         : null;
     },
     setItem() { throw new Error('path-app must never write vr localStorage'); }
   };
   const app = await boot(t, { vrLocalStorage: vrStore });
   const cards = app.root.querySelectorAll('.vr-card');
-  assert.equal(cards.length, 7);
-  assert.equal(app.root.querySelectorAll('.vr-done').length, 2);
-  assert.match(app.root.querySelector('.vr-progress-count').textContent, /2 \/ 6/);
+  assert.equal(cards.length, 8);
+  assert.equal(app.root.querySelectorAll('.vr-done').length, 3);
+  assert.match(app.root.querySelector('.vr-progress-count').textContent, /3 \/ 7/);
   const lobbyLinks = app.root.querySelector('.vr-more').querySelectorAll('a').map(a => a.getAttribute('href'));
   assert.ok(lobbyLinks.includes('https://synk.im/path/vr/'));
   assert.ok(lobbyLinks.includes('https://synk.im/path/vr/#phrasebook'));
 
   app.click('setLang', '[data-id="en"]');
-  assert.match(app.root.querySelector('.vr-progress-count').textContent, /2 \/ 6/);
+  assert.match(app.root.querySelector('.vr-progress-count').textContent, /3 \/ 7/);
   const enLobbyLinks = app.root.querySelector('.vr-more').querySelectorAll('a').map(a => a.getAttribute('href'));
   assert.ok(enLobbyLinks.includes('https://synk.im/path/vr/?lang=en'));
   assert.ok(enLobbyLinks.includes('https://synk.im/path/vr/?lang=en#phrasebook'));
   const enCardLinks = app.root.querySelector('.vr-grid').querySelectorAll('a').map(a => a.getAttribute('href'));
   assert.ok(enCardLinks.includes('https://synk.im/path/cafe/?lang=en'));
   assert.ok(enCardLinks.includes('https://synk.im/path/startup/?lang=en'));
+  assert.ok(enCardLinks.includes('https://synk.im/path/airport/?lang=en'));
   assert.ok(enCardLinks.includes('https://synk.im/path/interview/study/'));
 
   const landing = await boot(t, { raw: JSON.stringify(createPathDocument('ko')), vrLocalStorage: vrStore });
-  assert.match(landing.root.querySelector('.cine-stats').textContent, /6곳/);
+  assert.match(landing.root.querySelector('.cine-stats').textContent, /7곳/);
   landing.click('setLang', '[data-id="en"]');
-  assert.match(landing.root.querySelector('.cine-stats').textContent, /6 sites/);
+  assert.match(landing.root.querySelector('.cine-stats').textContent, /7 sites/);
 
   const blocked = await boot(t, { vrLocalStorage: { getItem() { throw new Error('blocked'); } } });
-  assert.equal(blocked.root.querySelectorAll('.vr-card').length, 7);
+  assert.equal(blocked.root.querySelectorAll('.vr-card').length, 8);
   assert.equal(blocked.root.querySelectorAll('.vr-done').length, 0);
-  assert.match(blocked.root.querySelector('.vr-progress-count').textContent, /0 \/ 6/);
+  assert.match(blocked.root.querySelector('.vr-progress-count').textContent, /0 \/ 7/);
 });
