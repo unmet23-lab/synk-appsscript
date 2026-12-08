@@ -12,7 +12,17 @@ const 자산 = require('../tools/lib/마스코트자산');
 const 루트 = path.join(__dirname, '..');
 const 시트경로 = path.join(루트, 자산.오리지널시트);
 const 바이블경로 = path.join(루트, 자산.오리지널바이블);
+const 가이드경로 = path.join(루트, 'docs/캐릭터/오리지널5종_화보_20261208/가이드.md');
 const 후처리도구 = path.join(루트, 'tools/캐릭터음성후처리.py');
+
+const 필수대사상황 = [
+  '첫인사',
+  '칭찬과 감동',
+  '실수와 사고 수습',
+  '브랜드 제품 리뷰',
+  '숏폼 밈 한 줄',
+  '밤 11시 스튜디오',
+];
 
 // 기존 PULSE 아이돌 16명 + 학습 가이드 2명(까몽 모르 · 마린 우니) — 오리지널 5종과 절대 겹치면 안 된다.
 const 기존점유보이스 = new Set([
@@ -73,14 +83,91 @@ function wav측정(파일경로) {
 test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 존재하고 5종 규격·자산 경로가 완전하다', () => {
   const 시트 = JSON.parse(fs.readFileSync(시트경로, 'utf8'));
   const 바이블 = fs.readFileSync(바이블경로, 'utf8');
+  const 가이드 = fs.readFileSync(가이드경로, 'utf8');
 
-  assert.equal(시트.schemaVersion, '1.0');
+  assert.equal(시트.schemaVersion, '1.1');
   assert.equal(시트.dspTool, 'tools/캐릭터음성후처리.py');
   assert.deepEqual(시트.characters.map((c) => c.id), ['mongle', 'solio', 'noya', 'yuzu', 'bito']);
   assert.equal(시트.worldview.fiveLineRule.length, 5);
-  assert.equal(시트.relationships.length, 6);
+  assert.equal(시트.relationships.length, 10);
   assert.equal(시트.storyEngine.beats.length, 5);
-  assert.equal(시트.storyEngine.episodes.length, 6);
+  assert.equal(시트.storyEngine.episodes.length, 7);
+  const 박자요약 = 시트.storyEngine.beats.map((b) => b.step.replace(/^\d+박\s+/, '')).join(' → ');
+  assert.ok(시트.storyEngine.name.includes(박자요약), `storyEngine.name이 하위 beats(${박자요약})와 불일치: ${시트.storyEngine.name}`);
+
+  // 5종 전체 C(5,2)=10쌍 관계도가 빠짐없이 중복 없이 채워지고 호칭 규칙과 2인 화자 샘플 대사를 갖춰야 한다
+  const 이름표 = Object.fromEntries(시트.characters.map((c) => [c.id, c.name]));
+  const 캐릭터집합 = new Set(Object.keys(이름표));
+  const 쌍중복검사 = new Set();
+  const 관계도솔리오발화 = [];
+  const 관계도대사집합 = new Set();
+  for (const rel of 시트.relationships) {
+    assert.ok(Array.isArray(rel.ids) && rel.ids.length === 2, `관계도 ids 누락: ${rel.pair}`);
+    assert.ok(캐릭터집합.has(rel.ids[0]) && 캐릭터집합.has(rel.ids[1]), `알 수 없는 캐릭터 ID: ${rel.ids}`);
+    assert.notEqual(rel.ids[0], rel.ids[1], `자기 자신 관계 금지: ${rel.pair}`);
+    const 기대쌍이름 = `${이름표[rel.ids[0]]} + ${이름표[rel.ids[1]]}`;
+    assert.equal(rel.pair, 기대쌍이름, `관계도 pair가 ids와 불일치: ${rel.pair} !== ${기대쌍이름}`);
+    assert.ok(typeof rel.tag === 'string' && rel.tag.trim().length >= 4, `관계도 tag 누락: ${rel.pair}`);
+    assert.ok(typeof rel.dynamic === 'string' && rel.dynamic.trim().length >= 20, `관계도 dynamic 누락: ${rel.pair}`);
+    const key = [...rel.ids].sort().join('+');
+    assert.ok(!쌍중복검사.has(key), `관계도 중복 쌍 발견: ${key}`);
+    쌍중복검사.add(key);
+    assert.ok(typeof rel.addressing === 'string' && rel.addressing.length >= 10, `호칭 규칙 누락: ${rel.pair}`);
+    const 두줄 = String(rel.sample || '').split(' / ').map((s) => s.trim()).filter(Boolean);
+    assert.equal(두줄.length, 2, `2줄 샘플 대사 형식 오류: ${rel.pair}`);
+    const 기대화자 = new Set([이름표[rel.ids[0]], 이름표[rel.ids[1]]]);
+    const 실제화자 = new Set();
+    for (const 줄 of 두줄) {
+      const m = /^([^:]+):\s*(.+)$/.exec(줄);
+      assert.ok(m, `샘플 대사 화자 접두사 오류(${rel.pair}): ${줄}`);
+      assert.ok(기대화자.has(m[1]), `관계도 화자가 쌍 구성원과 불일치(${rel.pair}): ${m[1]}`);
+      실제화자.add(m[1]);
+      관계도대사집합.add(m[2].trim());
+      if (m[1] === '솔리오') 관계도솔리오발화.push(m[2].trim());
+    }
+    assert.equal(실제화자.size, 2, `관계도 샘플에 두 캐릭터가 모두 말해야 한다: ${rel.pair}`);
+  }
+  assert.equal(쌍중복검사.size, 10);
+
+  // 에피소드 번호 연속성(EP.01~EP.07) 및 효과음 ID 실존 교차 검증
+  const 등록효과음 = new Set(시트.characters.flatMap((c) => c.soundDesign.sfx.map((s) => s.id)));
+  assert.equal(등록효과음.size, 15);
+  const 에피소드솔리오발화 = [];
+  for (let i = 0; i < 시트.storyEngine.episodes.length; i++) {
+    const ep = 시트.storyEngine.episodes[i];
+    const 기대번호 = `EP.${String(i + 1).padStart(2, '0')}`;
+    assert.equal(ep.no, 기대번호, `에피소드 번호 순서 오류: ${ep.no} !== ${기대번호}`);
+    assert.ok(typeof ep.title === 'string' && ep.title.trim().length >= 4, `${ep.no} 제목 누락`);
+    assert.ok(typeof ep.format === 'string' && ep.format.trim().length >= 4, `${ep.no} 포맷 누락`);
+    assert.ok(Array.isArray(ep.beats) && ep.beats.length >= 3, `${ep.no} beats 누락`);
+    for (const b of ep.beats) {
+      const sfxMatch = /\(([a-z0-9_]+(?:\s*\+\s*[a-z0-9_]+)*)\)/.exec(b);
+      if (sfxMatch) {
+        for (const sfxId of sfxMatch[1].split('+').map((x) => x.trim())) {
+          assert.ok(등록효과음.has(sfxId), `${ep.no}에 미등록 SFX ID 사용: ${sfxId}`);
+        }
+      }
+      if (/\[[^\]]*,\s*솔리오\]/.test(b)) {
+        const q = /'([^']+)'/.exec(b);
+        if (q) 에피소드솔리오발화.push(q[1].trim());
+      }
+    }
+  }
+
+  function 솔리오문법검사(문구, 출처) {
+    assert.ok(문구.endsWith('.'), `솔리오 대사는 마침표로 끝나야 한다(${출처}): ${문구}`);
+    assert.ok(!/[!?]/.test(문구), `솔리오 대사에 느낌표·물음표 금지(${출처}): ${문구}`);
+    const 문장수 = 문구.replace(/\d+\.\d+/g, 'N').split(/[.!?]+/).map((x) => x.trim()).filter(Boolean).length;
+    assert.ok(문장수 <= 2, `솔리오 대사가 2문장 규칙 초과(${출처}, ${문장수}문장): ${문구}`);
+  }
+
+  const 금지표현검사표 = {
+    mongle: ['안 돼', '싫어', '틀렸어'],
+    solio: ['대충', '아무거나', '글쎄요', 'ㅋㅋ'],
+    noya: ['우와!', '최고야!!', '대박!!', '시끄러워'],
+    yuzu: ['빨리!', '당장', '밤새우자'],
+    bito: ['어차피 안 돼', '나중에 볼래', '귀찮아'],
+  };
 
   const 보이스중복검사 = new Set();
   for (const c of 시트.characters) {
@@ -89,6 +176,27 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
     assert.equal(c.layers.contradictions.length, 3);
     assert.equal(c.speech.grammarRules.length, 4);
     assert.equal(c.soundDesign.sfx.length, 3);
+    assert.ok(c.speech.dialogueBank && typeof c.speech.dialogueBank === 'object', `${c.id} 상황별 대사 은행 누락`);
+    assert.deepEqual(Object.keys(c.speech.dialogueBank), 필수대사상황, `${c.id} 대사 은행 키 목록 불일치`);
+    assert.ok(!c.speech.interjections.includes(',,'), `${c.id} interjections 이중 쉼표 금지: ${c.speech.interjections}`);
+    assert.ok(!c.speech.interjections.trim().endsWith(','), `${c.id} interjections 끝 매달린 쉼표 금지: ${c.speech.interjections}`);
+    if (c.id === 'solio') 솔리오문법검사(c.oneLiner, 'solio.oneLiner');
+    for (const 금지 of 금지표현검사표[c.id]) {
+      assert.ok(!c.oneLiner.includes(금지), `${c.id} oneLiner 금지어('${금지}') 검출: ${c.oneLiner}`);
+    }
+    if (c.id === 'bito') assert.ok(!c.oneLiner.startsWith('오!'), `비토 oneLiner 옛 감탄사 '오!' 잔존: ${c.oneLiner}`);
+    for (const 상황 of 필수대사상황) {
+      const 대사 = c.speech.dialogueBank[상황];
+      assert.ok(typeof 대사 === 'string' && 대사.trim().length >= 8, `${c.id} 대사 은행 '${상황}' 누락`);
+      assert.ok(!관계도대사집합.has(대사.trim()), `${c.id} '${상황}' 대사가 관계도 샘플과 100% 중복됨: ${대사}`);
+      if (c.id === 'solio') 솔리오문법검사(대사, `solio.dialogueBank.${상황}`);
+      if (c.id === 'bito') assert.ok(!대사.includes('오!'), `비토 '${상황}' 대사에 옛 감탄사 '오!' 잔존: ${대사}`);
+      for (const 금지 of 금지표현검사표[c.id]) {
+        assert.ok(!대사.includes(금지), `${c.id} '${상황}' 대사 금지어('${금지}') 검출: ${대사}`);
+      }
+      assert.ok(바이블.includes(대사), `캐릭터바이블_상세.md에 ${c.id} '${상황}' 대사 미반영`);
+    }
+    assert.ok(바이블.includes(c.oneLiner), `캐릭터바이블_상세.md에 ${c.id} oneLiner 미반영`);
 
     // assets 경로가 마스코트자산.js 정본 창구 및 실제 디스크 파일과 일치해야 한다
     assert.equal(c.assets.hero, 자산.오리지널경로(c.id, '화보'));
@@ -132,9 +240,26 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
     }
   }
 
+  // 솔리오 관계도·에피소드 대사 문법 검사 + 바이블·가이드 MD 동기화 검증
+  for (const 발화 of 관계도솔리오발화) 솔리오문법검사(발화, 'relationships.sample');
+  for (const 발화 of 에피소드솔리오발화) 솔리오문법검사(발화, 'storyEngine.episodes');
+  assert.ok(바이블.includes(시트.storyEngine.name), '캐릭터바이블_상세.md에 storyEngine.name 미반영');
+  for (const rel of 시트.relationships) {
+    assert.ok(바이블.includes(`${rel.pair} (${rel.tag})`), `캐릭터바이블_상세.md에 관계도 '${rel.pair}' 미반영`);
+  }
+  for (const ep of 시트.storyEngine.episodes) {
+    assert.ok(바이블.includes(`${ep.no}. ${ep.title}`), `캐릭터바이블_상세.md에 에피소드 '${ep.no}' 미반영`);
+  }
+  for (const 구문구 of ['시큰둥하지만 정이 깊은 도도한 관찰자', '쉽고 다정한 존댓말', '낮고 부드러운 느린 문장']) {
+    assert.ok(!가이드.includes(구문구), `가이드.md에 개편 전 구버전 문구 잔존: ${구문구}`);
+  }
+  assert.ok(가이드.includes('10쌍 전체 관계도') && 가이드.includes('상황별 대사 은행 30선'), '가이드.md에 v1.1 개편 요약 누락');
+
   // 문서와 JSON 전체(최상위 메타·worldview·characters·relationships·storyEngine)에 가운뎃점·줄표가 없어야 한다
   assert.ok(!바이블.includes('·'), '캐릭터바이블_상세.md에 가운뎃점(·)이 남아 있다');
   assert.ok(!바이블.includes('—'), '캐릭터바이블_상세.md에 줄표(—)가 남아 있다');
+  assert.ok(!가이드.includes('·'), '가이드.md에 가운뎃점(·)이 남아 있다');
+  assert.ok(!가이드.includes('—'), '가이드.md에 줄표(—)가 남아 있다');
   for (const str of 텍스트모으기(시트)) {
     assert.ok(!str.includes('·'), `캐릭터시트_정본.json에 가운뎃점(·)이 남아 있다: ${str.slice(0, 60)}`);
     assert.ok(!str.includes('—'), `캐릭터시트_정본.json에 줄표(—)가 남아 있다: ${str.slice(0, 60)}`);
