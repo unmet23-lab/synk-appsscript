@@ -153,10 +153,23 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
   const docs=()=>store.all(HIT_FOLLOWUP_KIND).filter(doc=>plain(doc)&&typeof doc.id==='string'&&typeof doc.entryId==='string');
   const docOf=id=>{const doc=store.get(HIT_FOLLOWUP_KIND,id);return plain(doc)&&typeof doc.entryId==='string'?doc:null;};
 
-  // 메모리 캐시: 사용자마다 { key(postPerformanceEntries 세대), at, cards }. 저장 상태는 캐시하지 않는다(매번 합친다).
+  // 메모리 캐시: 사용자마다 { key(성과 학습이 읽는 모든 저장소 세대 + SQLite data_version), at, cards }. 저장 상태는 캐시하지 않는다(매번 합친다).
+  // 채널 보관 · 게시 준비 · 제작 · 팀 · 사용자 변경도 후보를 바꾸므로 모두 열쇠에 넣는다(GPT 5pillars-wire GA2).
+  // data_version은 다른 프로세스가 같은 DB에 쓴 변경도 잡는다. opsHitFollowups 쓰기는 이 목록에 없어 캐시 효율은 그대로다.
   const cache=new Map();
+  const SOURCE_KINDS=['postPerformanceEntries','channels','studioPublicationPackages','studioProductions','teams','users'];
+  let dataVersionStmt=null,dataVersionDb=null;
+  function sourceVersion(){
+    const gens=typeof store.generation==='function'?SOURCE_KINDS.map(kind=>String(store.generation(kind))).join(':'):'';
+    let external='';
+    if(store.db&&typeof store.db.prepare==='function'){
+      if(dataVersionDb!==store.db){dataVersionStmt=store.db.prepare('PRAGMA data_version');dataVersionDb=store.db;}
+      external=String(dataVersionStmt.get()?.data_version??'');
+    }
+    return `${gens}|${external}`;
+  }
   function readyCards(user,{fresh=false}={}){
-    const now=nowMs(),gen=typeof store.generation==='function'?String(store.generation('postPerformanceEntries')):'',key=`${user.id}\0${gen}`;
+    const now=nowMs(),key=`${user.id}\0${sourceVersion()}`;
     const hit=cache.get(user.id);
     let cards;
     if(!fresh&&hit&&hit.key===key&&now-hit.at<HIT_FOLLOWUP_LIMITS.cacheMs)cards=hit.cards;

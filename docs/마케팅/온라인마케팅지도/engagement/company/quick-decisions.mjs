@@ -93,7 +93,7 @@ function fromCollected(views,todayKst,limit=QUICK_DECISION_LIMITS.collected){
   for(const view of views){
     if(!view?.canDecide)continue;
     for(const row of Array.isArray(view.rows)?view.rows:[]){
-      if(!plain(row)||row.decision||['filtered','expired'].includes(row.screen?.status))continue;
+      if(!plain(row)||row.decision||row.deleted===true||['filtered','expired'].includes(row.screen?.status))continue;
       rows.push({section:view.section,row});
     }
   }
@@ -113,7 +113,7 @@ function fromCollected(views,todayKst,limit=QUICK_DECISION_LIMITS.collected){
       summary:str((typeof row.summary==='string'&&row.summary)||takeText(row.take),QUICK_DECISION_LIMITS.summary),detail:str(facts.join('\n'),QUICK_DECISION_LIMITS.detail),
       badge:COLLECTED_LABELS[section]||'수집 자료',href:`${SOURCE_HREF.collected}&section=${encodeURIComponent(section)}`,
       okLabel:'써 볼 것',noLabel:'안 씀',multiChoice:false,payload:base,
-      decide:{method:'POST',url:`/api/collected/${encodeURIComponent(section)}/decision`,ok:{id:row.id,status:'써 볼 것'},no:{id:row.id,status:'안 씀'}}};
+      decide:{method:'POST',url:`/api/collected/${encodeURIComponent(section)}/decision`,ok:{id:row.id,status:'써 볼 것',expectedDecidedAt:null},no:{id:row.id,status:'안 씀',expectedDecidedAt:null}}};
     if(row.url)card.url=row.url;
     if(row.deadline)card.deadline=row.deadline;
     return card;
