@@ -2,27 +2,57 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<!-- 사전예약 링크 미리보기(1200×630) 원고. build.mjs가 world-drama.webp · mg-*.webp와 글꼴을 옆에 두고 찍어 reserve/og.jpg로 굽는다.
+     첫 화면과 같은 두 칸: 왼쪽 SYNK WORLD(비 오는 저녁 골목의 드라마 촬영), 오른쪽 몽글의 하루(간판이 켜진 분홍 새벽 골목). 몽글 조각 자리는 reserve.css와 같다.
+     앱 이름 자리({world} · {mongle})는 build.mjs가 copy.js의 NAMES로 채운다. 이름을 바꿀 때 이 파일은 고치지 않아도 된다. -->
 <style>
 @font-face{font-family:'Reserve Sans';src:url(reserve/assets/reserve-sans.woff2) format('woff2');font-weight:100 900}
-html,body{margin:0;width:1200px;height:630px;overflow:hidden}
-body{position:relative;background:#FAF1ED;font-family:'Reserve Sans',sans-serif;color:#1d1d1f;word-break:keep-all}
-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:70% 50%}
-.fade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(250,241,237,.97) 0%,rgba(250,241,237,.9) 34%,rgba(250,241,237,0) 62%)}
-.say{position:absolute;left:72px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:18px;width:560px}
-.logo{font:800 34px/1 'Reserve Sans';letter-spacing:-.03em}
-.tag{font:700 30px/1.2 'Reserve Sans';color:#F2573F;margin-top:40px}
-h1{margin:0;font:700 92px/1.02 'Reserve Sans';letter-spacing:-.045em}
-p{margin:0;font:600 28px/1.45 'Reserve Sans';letter-spacing:-.01em}
+*{box-sizing:border-box}
+html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#fff}
+body{display:flex;gap:10px;padding:12px;font-family:'Reserve Sans',sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased}
+.pn{position:relative;isolation:isolate;flex:1;border-radius:26px;overflow:hidden}
+.w{background:#184470;color:#fff}
+.w>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0} /* 붐 마이크 머리(그림 34%)가 글 아래끝(240px) 밑 264px에(검수 reserve-world-screen 카본 B2) */
+.w::after{content:"";position:absolute;z-index:1;inset:0;background:linear-gradient(rgba(6,14,32,.5),rgba(6,14,32,0) 50%)}
+.m{background:#e19eb4;color:#2b1a22}
+.m::after{content:"";position:absolute;z-index:1;inset:0;background:radial-gradient(115% 64% at 0 0,rgba(244,196,208,.82),rgba(244,196,208,.5) 42%,rgba(244,196,208,0) 72%)}
+.mg{position:absolute;left:0;width:100%;aspect-ratio:1024/1536;bottom:-11%}
+.mg img{position:absolute;height:auto}
+.mg .base{inset:0;width:100%;height:100%}
+.ga{left:59.961%;top:25.391%;width:17.871%}
+.bang{left:77.832%;top:25.391%;width:16.992%}
+.mo{left:16.016%;top:62.565%;width:33.984%}
+.t{position:absolute;z-index:2;left:34px;top:30px;right:30px}
+.logo{display:flex;align-items:baseline;gap:10px;margin-bottom:40px;font:800 30px/1 'Reserve Sans';letter-spacing:-.04em}
+.logo span{font:600 19px/1 'Reserve Sans';letter-spacing:-.01em}
+small{display:block;font:600 22px/1.3 'Reserve Sans';letter-spacing:-.01em}
+b{display:block;margin-top:8px;font:800 60px/1.08 'Reserve Sans';letter-spacing:-.04em;white-space:nowrap}
+.when{margin-top:14px;font:600 19px/1.3 'Reserve Sans';opacity:.88}
+.m .t{top:100px}
 </style>
 </head>
 <body>
-<img src="town-road.webp" alt="">
-<div class="fade"></div>
-<div class="say">
-  <div class="logo">synk</div>
-  <div class="tag">2027년 2월 정식 출시</div>
-  <h1>SYNK 사전예약</h1>
-  <p>이메일을 남기시면 출시 때<br>가장 먼저 알려 드립니다.</p>
+<div class="pn w">
+  <img src="world-drama.webp" alt="">
+  <div class="t">
+    <div class="logo">synk <span>사전예약</span></div>
+    <small>한국에 사는 유학생을 위한</small>
+    <b>{world}</b>
+    <div class="when">2027년 2월 정식 출시</div>
+  </div>
+</div>
+<div class="pn m">
+  <div class="mg">
+    <img class="base" src="mg-street.webp" alt="">
+    <img class="ga" src="mg-ga.webp" alt="">
+    <img class="bang" src="mg-bang.webp" alt="">
+    <img class="mo" src="mg-mongle.webp" alt="">
+  </div>
+  <div class="t">
+    <small>한글을 처음 배우는 사람을 위한</small>
+    <b>{mongle}</b>
+    <div class="when">2027년 2월 출시</div>
+  </div>
 </div>
 </body>
 </html>

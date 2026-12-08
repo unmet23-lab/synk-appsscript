@@ -65,7 +65,7 @@ test('a plain app pre-reservation waits in the list without a reply review, in a
     const parsed=websiteInquiryRegistration(reserve({},['관심: 유학',`들어온 곳: direct · 화면 언어 ${screen}`]));
     assert.equal(parsed.language,language,screen);assert.equal(parsed.waitlistOnly,true,screen);assert.equal(parsed.source,'direct',screen);
   }
-  for(const value of ['(안 고름)','한국어','한국어 · 유학 · 취업','취업 · 한국어','솔리오','한국어 · 유학 · 취업 · 솔리오']){
+  for(const value of ['(안 고름)','한국어','한국어 · 유학 · 취업','취업 · 한국어','솔리오','한국어 · 유학 · 취업 · 솔리오','몽글 앱','SYNK WORLD','몽글 앱 · SYNK WORLD','몽글 앱 · SYNK WORLD · 솔리오']){
     const parsed=websiteInquiryRegistration(reserve({},['관심: '+value,'들어온 곳: direct · 화면 언어 영어']));
     assert.equal(parsed.waitlistOnly,true,value);assert.equal(parsed.manualReviewRequired,false,value);
   }
@@ -88,10 +88,28 @@ test('the pre-reservation summary counts unique emails apart from the class prod
   const rows=[reserve(),reserve({email:' RESERVE@EXAMPLE.COM ',message:reserve().message.replace('fb-test','ig-test')}),reserve({email:'second@example.com',message:reserve().message.replace('관심: 한국어 · 취업','관심: (안 고름)')}),
     reserve({email:'third@example.com',status:'closed'}),reserve({email:'not-an-email'}),topik()];
   const result=summarizeWebsiteRegistrations(rows),app=result.products.find(p=>p.id==='app-reserve');
-  assert.deepEqual({...app,sources:null},{id:'app-reserve',label:'SYNK 사전예약',records:3,uniqueEmails:2,duplicateRecords:1,waitlistRecords:3,needsReviewRecords:0,resubmittedRecords:0,sources:null});
+  assert.deepEqual({...app,sources:null,interests:null},{id:'app-reserve',label:'SYNK 사전예약',records:3,uniqueEmails:2,duplicateRecords:1,waitlistRecords:3,needsReviewRecords:0,resubmittedRecords:0,sources:null,interests:null});
   assert.deepEqual(app.sources,[{source:'fb-test',records:2,uniqueEmails:2},{source:'ig-test',records:1,uniqueEmails:1}]);
+  assert.deepEqual(app.interests,[{label:'몽글 앱',records:0,uniqueEmails:0},{label:'SYNK WORLD',records:0,uniqueEmails:0},{label:'솔리오',records:0,uniqueEmails:0},
+    {label:'한국어',records:2,uniqueEmails:1},{label:'취업',records:2,uniqueEmails:1},{label:'(안 고름)',records:1,uniqueEmails:1}],'older interest values stay readable');
+  assert.equal('interests' in result.products[0],false,'class products have no interest tally');
   assert.equal(result.products[0].records,1,'the TOPIK row stays in its own product');
   assert.doesNotMatch(JSON.stringify(result),/@|한국어 · 취업/);
+});
+
+test('the two-app page (12-07) counts Mongle and SYNK WORLD apart, a both-apps registration in each, and unknown values only as review',()=>{
+  const pick=(email,value,patch={})=>reserve({email,...patch},['관심: '+value,'들어온 곳: ig-synkmn · 화면 언어 몽골어']);
+  const rows=[pick('a@example.com','몽글 앱'),pick('b@example.com','SYNK WORLD'),pick('c@example.com','몽글 앱 · SYNK WORLD'),pick('A@EXAMPLE.COM','몽글 앱'),
+    pick('d@example.com','몽글 앱',{status:'closed'}),pick('e@example.com','몽글앱'),pick('f@example.com','SYNK WORLD · SYNK WORLD')];
+  for(const row of rows.slice(0,4))assert.equal(websiteInquiryRegistration(row).waitlistOnly,true,row.message);
+  assert.equal(websiteInquiryRegistration(rows[5]).manualReviewRequired,true,'a value the page never sends goes to a person');
+  const app=summarizeWebsiteRegistrations(rows).products.find(p=>p.id==='app-reserve');
+  assert.equal(app.records,6);
+  assert.deepEqual(app.interests,[{label:'몽글 앱',records:3,uniqueEmails:2},{label:'SYNK WORLD',records:3,uniqueEmails:3},{label:'솔리오',records:0,uniqueEmails:0}],'a repeated value in one line counts once, an unreadable value not at all');
+  assert.doesNotMatch(JSON.stringify(app),/@/);
+  const noted=summarizeWebsiteRegistrations([reserve({email:'g@example.com'},['궁금한 점: 출시 시기가 궁금해요','관심: SYNK WORLD','들어온 곳: direct · 화면 언어 한국어'])]).products.find(p=>p.id==='app-reserve');
+  assert.equal(noted.records,1);assert.equal(noted.needsReviewRecords,1);
+  assert.deepEqual(noted.interests.map(row=>row.records),[0,0,0],'a 관심 line written under the question is the writer’s own text, not a pick');
 });
 
 // synk.im/ai/manual/ 사전예약 판(12-07): experiences/synk-ai-manual/src/preorder.js buildBody가 보내는 세 줄.
