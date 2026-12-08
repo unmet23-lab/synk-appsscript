@@ -1151,3 +1151,65 @@ test('아침 점검 2차 마감(아스트라 P2 #6 · 페이블 P2): 점검 실�
     환경.지우기();
   }
 });
+
+test('인스타릴스로그아웃점검: 파일 없음 0건, 24시간 안 로그아웃 멈춤은 경고, 24시간 지남 · 다른 사유는 0건, 깨진 파일은 경고(12-08)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-릴스멈춤-'));
+  try {
+    const 상태파일 = path.join(dir, '릴스_로그아웃_일시정지.json');
+    const 지금 = new Date('2026-12-08T00:00:00.000Z');
+    const 쓰기 = (v) => fs.writeFileSync(상태파일, typeof v === 'string' ? v : JSON.stringify(v));
+    assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), []);
+    쓰기({ 막힌때: '2026-12-07T10:00:00.000Z', 까닭: '로그인 화면(계정 로그아웃)', 알림보냄: true });
+    assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), ['인스타 릴스 수집 로그아웃 멈춤(ego 유호 프로필 재로그인 필요)']);
+    쓰기({ 막힌때: '2026-12-07T10:00:00.000Z', 까닭: '로그아웃 화면' });
+    assert.equal(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }).length, 1);
+    쓰기({ 막힌때: '2026-12-06T23:59:00.000Z', 까닭: '로그인 화면' });
+    assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), [], '24시간이 지나면 다음 회차가 다시 시도한다');
+    쓰기({ 막힌때: '2026-12-07T10:00:00.000Z', 까닭: '계정 보호 확인' });
+    assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), []);
+    쓰기({ 막힌때: '2026-12-08T01:00:00.000Z', 까닭: '로그인 화면' });
+    assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), [], '미래 시각은 믿지 않는다');
+    for (const 깨짐 of ['{ 깨짐', '[]', 'null', '3']) {
+      쓰기(깨짐);
+      assert.deepEqual(아침점검.인스타릴스로그아웃점검({ 상태파일, 지금 }), ['인스타 릴스 로그아웃 일시정지 파일을 읽지 못함'], 깨짐);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('아침 점검 실행: 인스타 릴스 로그아웃 일시정지는 reels-logout-pause로 싣고, 파일이나 함수를 넘기지 않은 시험은 보지 않는다(12-08)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 상태파일 = path.join(환경.점검방, '..', '릴스_로그아웃_일시정지.json');
+    fs.writeFileSync(상태파일, JSON.stringify({ 막힌때: '2026-12-07T20:00:00.000Z', 까닭: '로그인 화면' }));
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, reelsLogoutStateFile: 상태파일 });
+    assert.ok(r.attentionIds.includes('reels-logout-pause'), r.attentionIds.join());
+    assert.match(r.text, /인스타 릴스 수집 로그인 풀림/);
+    const 함수 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, reelsLogoutCheck: () => ['x'] });
+    assert.ok(함수.attentionIds.includes('reels-logout-pause'));
+    const 끔 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, reelsLogoutStateFile: 상태파일, skipReelsLogoutCheck: true });
+    assert.ok(!끔.attentionIds.includes('reels-logout-pause'));
+    const 안봄 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true });
+    assert.ok(!안봄.attentionIds.includes('reels-logout-pause'));
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('GA5 아침 점검 실행: 릴스 로그아웃 일시정지 파일이 깨졌으면 제목이 「로그인 풀림」이 아니라 「점검 필요」다', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 상태파일 = path.join(환경.점검방, '..', '릴스_로그아웃_일시정지.json');
+    fs.writeFileSync(상태파일, '{ 깨짐');
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, reelsLogoutStateFile: 상태파일 });
+    assert.ok(r.attentionIds.includes('reels-logout-pause'), r.attentionIds.join());
+    assert.match(r.text, /인스타 릴스 수집 점검 필요/);
+    assert.doesNotMatch(r.text, /로그인 풀림/);
+    assert.match(r.text, /일시정지 파일을 읽지 못함/);
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});

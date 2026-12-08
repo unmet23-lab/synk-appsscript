@@ -41,11 +41,15 @@ const ALERT_COOLDOWN_MS = 24 * 3600_000;
 const CLIP_STALE_MS = 20 * 60_000;
 const CLIP_PID_MAX_MS = 120 * 60_000;
 const PROFILES_TIMEOUT_MS = 15_000;
+const PROFILE_RETRY_COUNT = 4; // aside host profiles가 처음 null이면 더 물을 횟수(확장 연결 지연)
+const PROFILE_RETRY_DELAY_MS = 2_500;
+const PROFILE_RETRY_BUDGET_MS = 25_000; // 재시도 전체 한도(조회마다 15초 시간 초과가 나도 85초씩 붙잡지 않게)
 const ENSURE_WAIT_MS = 25_000;
 const SCRIPT_TIMEOUT_MS = 120_000;
 const CLOSE_GRACE_MS = 3000;
 const OK = new Set(['already', 'relogged']);
 const SKIP = new Set(['busy', 'busy_clip']);
+const ACCOUNT_STEPS = new Set(['no_account', 'bad_account']);
 
 function maskAccount(acc) {
   const s = String(acc || '');
@@ -196,6 +200,31 @@ function resolveCliAsideAccount(options = {}) {
     }
   } catch { /* aside 없음 */ }
   return null;
+}
+
+/**
+ * resolveCliAsideAccount를 기다리며 다시 묻는다. Aside를 막 띄우거나 다시 이은 직후에는 확장 WebSocket이 아직 붙지 않아
+ * `aside host profiles`가 disconnected만 주므로(2026-12-08 06:15 기동 1ms 뒤 한 번 묻고 no_account), 처음 null이면
+ * profileRetryCount(기본 4회)번 더 profileRetryDelayMs(기본 2.5초) 간격으로 다시 묻는다. → 계정 | null
+ * 첫 조회는 늘 하되, 시작부터 profileRetryBudgetMs(기본 25초)가 지났으면 더 쉬지 않고 null을 준다(nowImpl 주입 가능).
+ */
+async function resolveCliAsideAccountAsync(options = {}) {
+  const retries = Number.isInteger(options.profileRetryCount) && options.profileRetryCount >= 0 ? options.profileRetryCount : PROFILE_RETRY_COUNT;
+  const delayMs = Number.isFinite(options.profileRetryDelayMs) && options.profileRetryDelayMs >= 0 ? options.profileRetryDelayMs : PROFILE_RETRY_DELAY_MS;
+  const budgetMs = Number.isFinite(options.profileRetryBudgetMs) && options.profileRetryBudgetMs >= 0 ? options.profileRetryBudgetMs : PROFILE_RETRY_BUDGET_MS;
+  const nowImpl = options.nowImpl || (() => Date.now());
+  const now = () => { const v = nowImpl(); return typeof v === 'number' ? v : new Date(v).getTime(); };
+  const sleep = options.sleepImpl || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const started = now();
+  for (let i = 0; ; i += 1) {
+    const cli = resolveCliAsideAccount(options);
+    if (cli) return cli;
+    // 다음 조회를 하기 전에 한도를 본다 — 쉬고 나면 한도에 닿을 때도 멈추고(r2 GA2), 쉰 뒤 타이머가 늦어 한도를 넘겼어도 멈춘다.
+    const elapsed = now() - started;
+    if (i >= retries || elapsed >= budgetMs || (delayMs > 0 && elapsed + delayMs >= budgetMs)) return null;
+    await sleep(delayMs);
+    if (now() - started >= budgetMs) return null;
+  }
 }
 
 /** 정적 설정 + (useAsideCli가 false가 아니면) CLI 조회. 시험 · 예전 호출용 합본. */
@@ -564,7 +593,7 @@ function alertText(status, n, blogHost) {
   return `[SYNK 티스토리] ${blogHost}\n세션 유지가 ${n}번 연속 실패했어요(${status}). Aside가 켜져 있는지 확인해 주세요.`;
 }
 
-const HOST_FIELDS = ['status', 'step', 'firstSeenAt', 'lastRunAt', 'lastOkAt', 'consecutiveFailures', 'lastPasswordAlertAt', 'lastErrorAlertAt', 'lastSkippedAt', 'lastSkipReason'];
+const HOST_FIELDS = ['status', 'step', 'firstSeenAt', 'lastRunAt', 'lastOkAt', 'consecutiveFailures', 'consecutiveAccountFailures', 'lastPasswordAlertAt', 'lastErrorAlertAt', 'lastSkippedAt', 'lastSkipReason'];
 
 /** 호스트별 칸 — 옛 판(최상위만 있는 상태)이면 그 블로그 칸으로 옮겨 시작한다. */
 function hostEntry(s, host) {
@@ -648,6 +677,7 @@ async function runTistoryKeepalive(options = {}) {
     const nowIso = nowDate().toISOString();
     let alertKind = null;
     let failures = 0;
+    let accountFailures = 0;
     let stepOut = extra.step || '';
     withStateFile(stateDir, (s) => {
       const h = hostEntry(s, who.blogHost);
@@ -658,9 +688,20 @@ async function runTistoryKeepalive(options = {}) {
         h.lastSkippedAt = nowIso;
         h.lastSkipReason = status;
       } else {
+        // 이전 계정 실패 횟수는 status · step을 덮기 전에 센다. consecutiveAccountFailures가 없던 옛 state.json이
+        // 이미 no_account · bad_account 오류였다면 그 한 번을 이어 센다(r2 GA1 — 업그레이드 직후 두 번째 연속 실패 경보 누락 방지).
+        const prevAccountFailures = h.consecutiveAccountFailures !== undefined
+          ? (Number(h.consecutiveAccountFailures) || 0)
+          : (h.status === 'error' && ACCOUNT_STEPS.has(h.step) && (Number(h.consecutiveFailures) || 0) >= 1 ? 1 : 0);
         h.status = status;
         h.step = stepOut;
         h.lastRunAt = nowIso;
+        // 계정 찾기 실패만 따로 센다 — timeout 뒤 no_account 한 번을 「계정 찾기 연속 2회」로 부풀리지 않게(GA4).
+        if (status === 'error' && ACCOUNT_STEPS.has(stepOut)) {
+          h.consecutiveAccountFailures = prevAccountFailures + 1;
+        } else {
+          h.consecutiveAccountFailures = 0;
+        }
         if (OK.has(status)) {
           // 연속 실패만 0으로. 알림 쿨다운 시각은 남겨 24시간 안에 다시 실패해도 또 울리지 않게 한다(GB17).
           h.consecutiveFailures = 0;
@@ -676,6 +717,7 @@ async function runTistoryKeepalive(options = {}) {
         }
       }
       failures = Number(h.consecutiveFailures) || 0;
+      accountFailures = Number(h.consecutiveAccountFailures) || 0;
       stepOut = SKIP.has(status) ? (h.step || '') : stepOut;
       if (isDefault) syncSummary(s, who.defaultHost, masked);
     }, log);
@@ -703,7 +745,7 @@ async function runTistoryKeepalive(options = {}) {
       }
     }
     const exitCode = OK.has(status) || SKIP.has(status) ? 0 : 1;
-    return { status, exitCode, account: masked || null, blogHost: who.blogHost, step: stepOut, consecutiveFailures: failures, notified };
+    return { status, exitCode, account: masked || null, blogHost: who.blogHost, step: stepOut, consecutiveFailures: failures, consecutiveAccountFailures: accountFailures, notified };
   };
 
   // ③ 자체 OS 잠금
@@ -728,10 +770,13 @@ async function runTistoryKeepalive(options = {}) {
 
     // ⑥ 아직 계정이 없으면 그때 `aside host profiles`
     if (!account && options.useAsideCli !== false) {
-      const cli = resolveCliAsideAccount(options);
+      const cli = await resolveCliAsideAccountAsync(options);
       if (cli) { account = cli.account; masked = cli.masked; }
     }
     if (!account) return await record('error', { step: 'no_account' });
+
+    // Aside 기동 · 프로필 재시도 대기 동안 네이버 클립이 잠금을 잡았을 수 있다 — 실행 직전에 한 번 더 양보한다(GA2).
+    if (clipAlive()) return await record('busy_clip');
 
     const scriptText = buildKeepaliveAsideScript(who.blogHost);
     const runScript = (options.asideImpl && options.asideImpl.runAsideScript) || runAsideScriptSafe;
@@ -787,6 +832,7 @@ module.exports = {
   resolveAsideAccount,
   resolveStaticAsideConfig,
   resolveCliAsideAccount,
+  resolveCliAsideAccountAsync,
   runAsideScriptSafe,
   buildAsideSpawn,
   findAsideOnWindows,

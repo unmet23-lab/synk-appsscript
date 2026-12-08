@@ -2505,3 +2505,83 @@ test('[r4 병합 P1-5] 워크트리 생성 잠금을 기다리는 사이 공용 
     free.풀기();
   } finally { f.cleanup(); }
 });
+
+// ───────────────────────── 12-08 계정 임대 대기를 작업 예산에 맞춘다 ─────────────────────────
+
+test('leaseWaitSecForBudget: 예산의 1/4(300~900초), 10분 미만은 1/3', () => {
+  const { leaseWaitSecForBudget } = require('../tools/클로드예약/실행.js');
+  assert.equal(leaseWaitSecForBudget(5400_000), 900);
+  assert.equal(leaseWaitSecForBudget(1800_000), 450);
+  assert.equal(leaseWaitSecForBudget(900_000), 300);
+  assert.equal(leaseWaitSecForBudget(300_000), 100);
+  assert.equal(leaseWaitSecForBudget(0), 0);
+  assert.equal(leaseWaitSecForBudget(-5), 0);
+  assert.equal(leaseWaitSecForBudget(599_999), 199);
+  assert.equal(leaseWaitSecForBudget(600_000), 300);
+});
+
+test('workerEnvWithLeaseWait: 호출자가 정한 SYNK_OPUS_LEASE_WAIT_SEC · 시험 안(NODE_TEST_CONTEXT)은 덮지 않는다', () => {
+  const { workerEnvWithLeaseWait } = require('../tools/클로드예약/실행.js');
+  const 원래 = { KEEP: '1' };
+  const 새 = workerEnvWithLeaseWait(원래, 5400_000);
+  assert.equal(새.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(새.KEEP, '1');
+  assert.equal(원래.SYNK_OPUS_LEASE_WAIT_SEC, undefined, '받은 env를 바꾸지 않는다');
+  assert.equal(workerEnvWithLeaseWait({ SYNK_OPUS_LEASE_WAIT_SEC: '60' }, 5400_000).SYNK_OPUS_LEASE_WAIT_SEC, '60');
+  assert.equal(workerEnvWithLeaseWait({ SYNK_OPUS_LEASE_WAIT_SEC: '0' }, 5400_000).SYNK_OPUS_LEASE_WAIT_SEC, '0');
+  assert.equal(workerEnvWithLeaseWait({ NODE_TEST_CONTEXT: 'child-v8' }, 5400_000).SYNK_OPUS_LEASE_WAIT_SEC, undefined);
+});
+
+test('실행: 워커 env에 예산에 맞춘 SYNK_OPUS_LEASE_WAIT_SEC를 싣고, 이미 있으면 그대로 넘긴다', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('session-retro');
+    const realSpawn = require('node:child_process').spawn;
+    const 본 = [];
+    const spawnImpl = (cmd, args, opts) => { if (/오푸스워커/.test(String(args[0]))) 본.push(opts.env.SYNK_OPUS_LEASE_WAIT_SEC); return realSpawn(cmd, args, opts); };
+    let r = await f.run('session-retro', { workDir: f.ext, spawnImpl, timeoutMs: 1800_000, env: { NODE_TEST_CONTEXT: '', SYNK_OPUS_LEASE_WAIT_SEC: '' } });
+    assert.equal(r.status, 'ok');
+    r = await f.run('session-retro', { workDir: f.ext, spawnImpl, timeoutMs: 1800_000, env: { NODE_TEST_CONTEXT: '', SYNK_OPUS_LEASE_WAIT_SEC: '42' } });
+    assert.equal(r.status, 'ok');
+    assert.deepEqual(본, ['450', '42']);
+  } finally { f.cleanup(); }
+});
+
+test('GA3 workerEnvWithLeaseWait: Windows는 대소문자 무시로 기존 값 · NODE_TEST_CONTEXT를 보존하고, 빈 소문자 키는 대문자 단일 키로 바꾼다', () => {
+  const { workerEnvWithLeaseWait } = require('../tools/클로드예약/실행.js');
+  const 대기키들 = (e) => Object.keys(e).filter((k) => k.toUpperCase() === 'SYNK_OPUS_LEASE_WAIT_SEC');
+  // 소문자 '0'이 있으면 그대로(대문자 900을 덧붙여 덮지 않는다)
+  const 원래 = { synk_opus_lease_wait_sec: '0', PATH: 'x' };
+  const 보존 = workerEnvWithLeaseWait(원래, 5400_000, { platform: 'win32' });
+  assert.equal(보존, 원래);
+  assert.equal(보존.synk_opus_lease_wait_sec, '0');
+  assert.deepEqual(대기키들(보존), ['synk_opus_lease_wait_sec'], '중복 키 없음');
+  // 소문자 node_test_context도 시험 안으로 본다
+  assert.deepEqual(대기키들(workerEnvWithLeaseWait({ node_test_context: 'child-v8' }, 5400_000, { platform: 'win32' })), []);
+  // 빈 소문자 키만 있으면 지우고 대문자 하나만 넣는다
+  const 빈것 = { synk_opus_lease_wait_sec: '', PATH: 'x' };
+  const 바뀜 = workerEnvWithLeaseWait(빈것, 5400_000, { platform: 'win32' });
+  assert.deepEqual(대기키들(바뀜), ['SYNK_OPUS_LEASE_WAIT_SEC']);
+  assert.equal(바뀜.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(바뀜.PATH, 'x');
+  assert.equal(빈것.synk_opus_lease_wait_sec, '', '원래 env는 건드리지 않는다');
+  // POSIX는 예전처럼 대소문자를 가린다
+  const posix = workerEnvWithLeaseWait({ synk_opus_lease_wait_sec: '0' }, 5400_000, { platform: 'linux' });
+  assert.equal(posix.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(posix.synk_opus_lease_wait_sec, '0');
+});
+
+test('r2 GA3 workerEnvWithLeaseWait: Windows에서 빈 대문자 키와 소문자 \'0\'이 함께 있으면 \'0\' 대문자 단일 키로 정규화한다', () => {
+  const { workerEnvWithLeaseWait } = require('../tools/클로드예약/실행.js');
+  const 대기키들 = (e) => Object.keys(e).filter((k) => k.toUpperCase() === 'SYNK_OPUS_LEASE_WAIT_SEC');
+  const 원래 = { SYNK_OPUS_LEASE_WAIT_SEC: '', synk_opus_lease_wait_sec: '0' };
+  const 새 = workerEnvWithLeaseWait(원래, 5400_000, { platform: 'win32' });
+  assert.deepEqual(새, { SYNK_OPUS_LEASE_WAIT_SEC: '0' });
+  assert.deepEqual(대기키들(새), ['SYNK_OPUS_LEASE_WAIT_SEC'], '대소문자 중복 키 없음');
+  assert.deepEqual(원래, { SYNK_OPUS_LEASE_WAIT_SEC: '', synk_opus_lease_wait_sec: '0' }, '원래 env는 건드리지 않는다');
+  // 값 있는 키가 여럿이면 마지막 값 있는 키를 쓰고, 앞뒤 공백은 잘라낸다
+  assert.deepEqual(workerEnvWithLeaseWait({ synk_opus_lease_wait_sec: ' 60 ', Synk_Opus_Lease_Wait_Sec: '', PATH: 'x' }, 5400_000, { platform: 'win32' }), { PATH: 'x', SYNK_OPUS_LEASE_WAIT_SEC: '60' });
+  // 단일 키면 예전처럼 그대로
+  const 하나 = { synk_opus_lease_wait_sec: '0' };
+  assert.equal(workerEnvWithLeaseWait(하나, 5400_000, { platform: 'win32' }), 하나);
+});

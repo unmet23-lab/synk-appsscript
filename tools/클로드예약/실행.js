@@ -138,6 +138,42 @@ function workerBudgetMs(task, hardDeadlineMs, nowMs) {
   if (left < MIN_WORKER_MS) return 0;
   return Math.min(task.timeoutMin * 60_000, left);
 }
+/**
+ * 계정 임대 대기(오푸스워커 SYNK_OPUS_LEASE_WAIT_SEC, 기본 300초) — 다른 회차가 계정을 쥐고 있을 때 작업 예산 안에서 더 기다린다
+ * (2026-12-08 06:42 synk-sns-final-check가 예산 90분 중 5분만 기다리고 종료 1). 예산의 1/4(300~900초), 예산이 10분 미만이면 1/3.
+ */
+function leaseWaitSecForBudget(budgetMs) {
+  const sec = Math.floor((Number(budgetMs) || 0) / 1000);
+  if (!(sec > 0)) return 0;
+  if (sec < 600) return Math.max(0, Math.floor(sec / 3));
+  return Math.min(900, Math.max(300, Math.floor(sec / 4)));
+}
+/**
+ * 워커에 넘길 env — 호출자가 SYNK_OPUS_LEASE_WAIT_SEC를 이미 정했거나 시험 안(NODE_TEST_CONTEXT)이면 그대로 둔다.
+ * Windows 환경 변수는 대소문자를 가리지 않으므로 win32에서는 두 이름을 대소문자 무시로 찾고, 새 값을 넣을 때는
+ * 대소문자만 다른 빈 키를 지워 SYNK_OPUS_LEASE_WAIT_SEC 하나만 남긴다(소문자 키가 대문자 키에 덮이지 않게).
+ */
+function workerEnvWithLeaseWait(env, budgetMs, { platform = process.platform } = {}) {
+  const win = platform === 'win32';
+  const 같은키 = (name) => Object.keys(env).filter((k) => (win ? k.toUpperCase() === name : k === name));
+  const 값있음 = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+  if (같은키('NODE_TEST_CONTEXT').some((k) => env[k])) return env;
+  const 대기키 = 같은키('SYNK_OPUS_LEASE_WAIT_SEC');
+  const 값있는키 = 대기키.filter((k) => 값있음(env[k]));
+  if (값있는키.length > 0) {
+    if (대기키.length === 1) return env;
+    // Windows 대소문자 충돌 키(예: 빈 SYNK_OPUS_LEASE_WAIT_SEC + synk_opus_lease_wait_sec=0)는 자식이 어느 쪽을 읽을지 모르니
+    // 값 있는 마지막 키 하나로 정규화한다(r2 GA3).
+    const 정규 = { ...env };
+    for (const k of 대기키) delete 정규[k];
+    정규.SYNK_OPUS_LEASE_WAIT_SEC = String(env[값있는키[값있는키.length - 1]]).trim();
+    return 정규;
+  }
+  const 새 = { ...env };
+  for (const k of 대기키) delete 새[k];
+  새.SYNK_OPUS_LEASE_WAIT_SEC = String(leaseWaitSecForBudget(budgetMs));
+  return 새;
+}
 function slotWaitBudgetMs(slotWaitMs, hardDeadlineMs, nowMs) {
   return Math.min(slotWaitMs, Math.max(0, hardDeadlineMs - nowMs - CLEANUP_RESERVE_MS - MIN_WORKER_MS));
 }
@@ -785,7 +821,7 @@ async function runScheduledTask(o = {}) {
     C.writeFileAtomic(promptFile, buildAdapterPrompt(task, skill.text, workDir, startIso, { remoteEnabled }), { mode: 0o600 });
 
     const worker = await runWorker({
-      spawnImpl, spawnSyncImpl, nodeBin, platform, env, logStream, cwd: workDir, closeGraceMs: o.closeGraceMs,
+      spawnImpl, spawnSyncImpl, nodeBin, platform, env: workerEnvWithLeaseWait(env, budget, { platform }), logStream, cwd: workDir, closeGraceMs: o.closeGraceMs,
       timeoutMs: budget,
       args: [path.join(repoRoot, 'tools', '오푸스워커.js'), '--로컬', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir],
     });
@@ -952,7 +988,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  runScheduledTask, parseArgs, main, workerBudgetMs, slotWaitBudgetMs, hardDeadlineOf, readSkill, readFlagState, recordResult, mergePreserved,
+  runScheduledTask, parseArgs, main, workerBudgetMs, slotWaitBudgetMs, leaseWaitSecForBudget, workerEnvWithLeaseWait, hardDeadlineOf, readSkill, readFlagState, recordResult, mergePreserved,
   parseEndJson, uncheckedIgnored, marketingSnapshot, cleanupWorktree, runWorker, FAIL_STATUSES, ALERT_COOLDOWN_MS,
   OUTER_EXTRA_MIN, CLEANUP_RESERVE_MS, MIN_WORKER_MS, checkResourceBackpressure, readResourceLedger, countActiveSiblings, decideAccountHeadroom,
   WORKTREE_ADD_TIMEOUT_MS, WORKTREE_LOCK_WAIT_MS, buildLightSparsePatterns, cleanupFailedWorktree, acquireWorktreeCreateLock,

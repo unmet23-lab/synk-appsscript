@@ -517,11 +517,42 @@ function 티스토리세션건강점검({ 상태파일, 지금 = new Date() } = 
     const 처음 = Date.parse(값.firstSeenAt || 값.lastRunAt || 값.lastSkippedAt || '');
     if (양보만 && Number.isFinite(처음) && 지금.getTime() - 처음 <= 24 * 3600_000) return [];
   }
+  // 계정을 못 찾는 설정 오류(no_account · bad_account)는 기다려도 저절로 풀리지 않으니 연속 2회부터 바로 알린다(12-08).
+  // 계정 찾기 실패만 센 consecutiveAccountFailures로 본다 — timeout 1회 뒤 no_account 1회를 「연속 2회」로 부풀리지 않게(GA4).
+  const 계정오류 = 값.status === 'error' && ['no_account', 'bad_account'].includes(값.step);
+  if (값.consecutiveAccountFailures !== undefined) {
+    const 계정실패 = Number(값.consecutiveAccountFailures) || 0;
+    if (계정오류 && 계정실패 >= 2) return [`티스토리 세션 유지 계정 찾기 실패(연속 ${계정실패}회, ${값.step})`];
+  } else if (계정오류 && 실패 >= 2) {
+    // 옛 state.json(계정 실패 칸 없음) — 전체 연속 실패라 「계정 찾기 연속」으로 과장하지 않는다.
+    return [`티스토리 세션 유지 계정 찾기 실패(${값.step}, 연속 실패 ${실패}회)`];
+  }
   if (경과 > 30 || 실패 >= 3) {
     const 언제 = Number.isFinite(경과) ? `${Math.floor(경과)}시간째 성공 없음` : '성공 기록 없음';
     return [`티스토리 세션 유지 ${언제}(연속 실패 ${실패}회, 마지막 ${값.status || '모름'})`];
   }
   return [];
+}
+
+/**
+ * 인스타 릴스 수집의 로그아웃 일시정지(tools/수요스캔/릴스.js가 <공용 작업본>/.tmp/수요스캔/릴스_로그아웃_일시정지.json에 남긴다).
+ * 24시간 안의 로그아웃(로그인 화면) 막힘이면 그동안 수집이 조용히 0건이 되므로 알린다. 파일이 없거나 24시간이 지났으면 0건.
+ */
+function 인스타릴스로그아웃점검({ 상태파일, 지금 = new Date() } = {}) {
+  const 파일 = 상태파일 || path.join(공용작업본(path.join(__dirname, '..')), '.tmp', '수요스캔', '릴스_로그아웃_일시정지.json');
+  let 글;
+  try { 글 = fs.readFileSync(파일, 'utf8'); } catch (e) {
+    if (e && e.code === 'ENOENT') return [];
+    return ['인스타 릴스 로그아웃 일시정지 파일을 읽지 못함'];
+  }
+  let 값 = null;
+  try { 값 = JSON.parse(글.replace(/^\uFEFF/, '')); } catch { /* 아래에서 알린다 */ }
+  if (!값 || typeof 값 !== 'object' || Array.isArray(값)) return ['인스타 릴스 로그아웃 일시정지 파일을 읽지 못함'];
+  const 때 = Date.parse(값.막힌때);
+  const 경과 = 지금.getTime() - 때;
+  if (!Number.isFinite(때) || 경과 < 0 || 경과 >= 24 * 3600_000) return [];
+  if (!/로그아웃 화면|로그인 화면/.test(String(값.까닭 || ''))) return [];
+  return ['인스타 릴스 수집 로그아웃 멈춤(ego 유호 프로필 재로그인 필요)'];
 }
 
 const 자르기 = (v, n) => {
@@ -873,12 +904,15 @@ async function 실행(옵션 = {}) {
     } catch { /* 오리진 동기화 점검 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
-  // Claude 로컬 예약 자동 순환 · 티스토리 세션 유지 · 클라우드 야간 QA · 2차 GCS 암호 백업 (미설치/미실행 · 건강하면 0건). 시험에서는 함수나 파일을 넘겼을 때만 본다.
+  // Claude 로컬 예약 자동 순환 · 티스토리 세션 유지 · 클라우드 야간 QA · 2차 GCS 암호 백업 · 인스타 릴스 로그아웃 일시정지 (미설치/미실행 · 건강하면 0건). 시험에서는 함수나 파일을 넘겼을 때만 본다.
   for (const 점검 of [
     { 끔: 옵션.skipClaudeSchedCheck, 함수: 옵션.claudeSchedCheck, 파일: 옵션.claudeSchedStateFile, 기본: 클로드예약건강점검, id: 'claude-sched-health', kind: 'claude_sched', 이름: '클로드 예약 자동 순환' },
     { 끔: 옵션.skipTistoryKeepaliveCheck, 함수: 옵션.tistoryKeepaliveCheck, 파일: 옵션.tistoryKeepaliveStateFile, 기본: 티스토리세션건강점검, id: 'tistory-keepalive-health', kind: 'tistory_keepalive', 이름: '티스토리 세션 유지' },
     { 끔: 옵션.skipNightlyQaCheck, 함수: 옵션.nightlyQaCheck, 파일: 옵션.nightlyQaFile, 기본: ({ 상태파일, 지금 }) => 야간QA점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'nightly-qa-health', kind: 'nightly_qa', 이름: '클라우드 야간 QA' },
     { 끔: 옵션.skipGcsBackupCheck, 함수: 옵션.gcsBackupCheck, 파일: 옵션.gcsBackupFile, 기본: ({ 상태파일, 지금 }) => GCS백업점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'gcs-backup-health', kind: 'gcs_backup', 이름: '2차 GCS 암호 백업' },
+    { 끔: 옵션.skipReelsLogoutCheck, 함수: 옵션.reelsLogoutCheck, 파일: 옵션.reelsLogoutStateFile, 기본: 인스타릴스로그아웃점검, id: 'reels-logout-pause', kind: 'reels_logout', 이름: '인스타 릴스 수집',
+      // 파일이 깨져 못 읽은 것까지 「로그인 풀림」으로 보이지 않게, 실제 로그아웃 멈춤일 때만 그 제목을 쓴다(GA5).
+      제목: (문제) => (문제.some((m) => m.includes('로그아웃 멈춤')) ? '인스타 릴스 수집 로그인 풀림' : '인스타 릴스 수집 점검 필요') },
   ]) {
     if (점검.끔 === true || !(점검.함수 || 점검.파일 || !process.env.NODE_TEST_CONTEXT)) continue;
     try {
@@ -889,7 +923,7 @@ async function 실행(옵션 = {}) {
           kind: 점검.kind,
           needs_attention: true,
           notify: true,
-          title: `${점검.이름} 점검 필요 (${문제.length}건)`,
+          title: (typeof 점검.제목 === 'function' ? 점검.제목(문제) : 점검.제목) || `${점검.이름} 점검 필요 (${문제.length}건)`,
           detail: 문제.slice(0, 5).join(' · '),
         });
       }
@@ -1132,7 +1166,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, radarNotified, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, cs미응답점검, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 앱예약읽기, 클로드예약목록읽기 };
+module.exports = { 실행, cs미응답점검, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 인스타릴스로그아웃점검, 앱예약읽기, 클로드예약목록읽기 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
