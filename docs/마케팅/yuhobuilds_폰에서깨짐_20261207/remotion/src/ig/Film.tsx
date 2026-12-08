@@ -36,12 +36,12 @@ const Bg: React.FC<{ dim?: number }> = ({ dim = 0.42 }) => (
 );
 
 /** 큰 글자 한 줄 — 줄 단위 28px 올림 + 불투명도(장부 「화면 결」 ③). at~to 동안 보인다. */
-const Head: React.FC<{ t: number; at: number; to?: number; text: string; butter?: boolean; top?: number; size?: number }> = ({ t, at, to = 99, text, butter, top = 286, size = 104 }) => {
+const Head: React.FC<{ t: number; at: number; to?: number; text: string; butter?: boolean; top?: number; size?: number; left?: number }> = ({ t, at, to = 99, text, butter, top = 286, size = 104, left = 74 }) => {
   const p = interpolate(t, [at, at + 0.3], [0, 1], { ...clamp, easing: OUT });
   const q = interpolate(t, [to - 0.12, to], [1, 0], clamp);
   if (t < at || t > to) return null;
   return (
-    <p style={{ position: 'absolute', left: 74, top, margin: 0, fontFamily: KO, fontSize: size, fontWeight: 800, letterSpacing: '-0.045em', lineHeight: 1.12, whiteSpace: 'nowrap', color: butter ? BUTTER : '#fff', opacity: p * q, transform: `translateY(${(1 - p) * 28}px)`, textShadow: '0 4px 24px rgba(0,0,0,0.55)' }}>
+    <p style={{ position: 'absolute', left, top, margin: 0, fontFamily: KO, fontSize: size, fontWeight: 800, letterSpacing: '-0.045em', lineHeight: 1.12, whiteSpace: 'nowrap', color: butter ? BUTTER : '#fff', opacity: p * q, transform: `translateY(${(1 - p) * 28}px)`, textShadow: '0 4px 24px rgba(0,0,0,0.55)' }}>
       {text}
     </p>
   );
@@ -52,7 +52,7 @@ const WIDTHS = Array.from({ length: 55 }, (_, i) => 1440 - i * 20);
 const shownW = (w: number) => 1040 * Math.sqrt(w / 1440) * 0.96;
 const WIN_H = 1440;
 const WIN_TOP = 446;
-const Win: React.FC<{ kind: 'before' | 'after'; w: number; bar?: boolean; mark?: number }> = ({ kind, w, bar = true, mark = 0 }) => {
+const Win: React.FC<{ kind: 'before' | 'after'; w: number; bar?: boolean; mark?: number; tag?: string }> = ({ kind, w, bar = true, mark = 0, tag }) => {
   const snap = WIDTHS.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a), 1440);
   const W = shownW(snap);
   const left = (1080 - W) / 2;
@@ -63,6 +63,7 @@ const Win: React.FC<{ kind: 'before' | 'after'; w: number; bar?: boolean; mark?:
           {['#FF5F57', '#FEBC2E', '#28C840'].map((c) => (
             <div key={c} style={{ width: 15, height: 15, borderRadius: 8, background: c }} />
           ))}
+          {tag && <span style={{ marginLeft: 12, fontFamily: KO, fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em', color: INK }}>{tag}</span>}
         </div>
       )}
       <Img src={staticFile(`sweep/${kind}_${String(snap).padStart(4, '0')}.jpg`)} style={{ position: 'absolute', left: 0, top: bar ? 46 : 0, width: W, height: WIN_H }} />
@@ -144,12 +145,26 @@ const LowShade: React.FC = () => (
 );
 
 /** 몽글 정지 그림 — 잡은 그림에서 아주 천천히 다가간다 */
-/** 펠트 폰 화면 자리(1080×1920 그림 기준 · 위 880~1000 · 아래 775~955로 기울어 skewX로 맞춤 — 세 그림 모두 같은 자리) */
-const Still: React.FC<{ src: string; s: number; screen?: 'before' | 'after' }> = ({ src, s, screen }) => (
+/** 펠트 폰 안쪽 화면 자리(1080×1920 그림 기준 · 위 y964 x879~987 · 아래 y1367 x790~898로 기울어 skewX로 맞춤 — 세 그림 모두 같은 자리).
+ *  최종 확인 12-08 작은 흠 「웹 화면이 오른쪽 테두리를 넘음」으로 안쪽 솔기 안까지 좁혔다(폭 138 → 108 · 기울기 13.5° → 12.4°). */
+const SCR = { left: 879, top: 964, w: 108, h: 400 };
+const ScreenImg: React.FC<{ kind: 'before' | 'after' }> = ({ kind }) => (
+  <Img src={staticFile(`sweep/${kind}_phone390.jpg`)} style={{ position: 'absolute', left: 0, top: 0, width: SCR.w, height: SCR.h, objectFit: 'cover', objectPosition: '0% 3%' }} />
+);
+/** wipe(0~1)를 주면 고치기 전 화면 위로 고친 화면이 왼쪽부터 밀려 들어온다(가운데 버터 선) */
+const Still: React.FC<{ src: string; s: number; screen?: 'before' | 'after'; wipe?: number }> = ({ src, s, screen, wipe }) => (
   <div style={{ position: 'absolute', width: 1080, height: 1920, transform: `scale(${s})`, transformOrigin: '42% 62%' }}>
     <Img src={staticFile(`still/${src}.jpg`)} style={{ position: 'absolute', width: 1080, height: 1920 }} />
     {screen && (
-      <Img src={staticFile(`sweep/${screen}_phone390.jpg`)} style={{ position: 'absolute', left: 884, top: 966, width: 138, height: 406, objectFit: 'cover', objectPosition: '0% 3%', transform: 'skewX(-13.5deg)', transformOrigin: '0 0', borderRadius: 10, mixBlendMode: 'multiply', opacity: 0.95 }} />
+      <div style={{ position: 'absolute', left: SCR.left, top: SCR.top, width: SCR.w, height: SCR.h, overflow: 'hidden', transform: 'skewX(-12.4deg)', transformOrigin: '0 0', borderRadius: 8, mixBlendMode: 'multiply', opacity: 0.95 }}>
+        <ScreenImg kind={screen} />
+        {wipe !== undefined && wipe > 0 && (
+          <div style={{ position: 'absolute', left: 0, top: 0, width: SCR.w * wipe, height: SCR.h, overflow: 'hidden' }}>
+            <ScreenImg kind="after" />
+          </div>
+        )}
+        {wipe !== undefined && wipe > 0 && wipe < 1 && <div style={{ position: 'absolute', left: SCR.w * wipe - 1.5, top: 0, width: 3, height: SCR.h, background: BUTTER }} />}
+      </div>
     )}
   </div>
 );
@@ -195,14 +210,18 @@ const Fix: React.FC = () => {
   const t = useT();
   const w = interpolate(t, [T.fixA, T.fixB], [1440, 360], { ...clamp, easing: IO });
   const lineP = interpolate(t, [T.line - 0.1, T.line + 0.25], [0, 1], { ...clamp, easing: OUT });
+  // 최종 확인 12-08: 첫 장이 고치기 전 창과 같아 보임 → 처음부터 제목 테(버터)와 창 막대의 「고친 뒤」 · 「세 번」은 대화 셋에 체크가 하나씩
+  const markP = interpolate(t, [T.fix, T.fix + 0.25], [0, 1], { ...clamp, easing: OUT });
+  const checks = [T.three, T.three + 0.3, T.three + 0.6];
   return (
     <AbsoluteFill>
       <Bg />
-      <Win kind="after" w={w} />
-      <AbsoluteFill style={{ background: `linear-gradient(0deg, rgba(10,10,10,${0.94 * lineP}) 0%, rgba(10,10,10,${0.9 * lineP}) 44%, rgba(10,10,10,0) 56%)` }} />
+      <Win kind="after" w={w} mark={markP} tag="고친 뒤" />
+      <AbsoluteFill style={{ background: `linear-gradient(0deg, rgba(10,10,10,${0.94 * lineP}) 0%, rgba(10,10,10,${0.9 * lineP}) 50%, rgba(10,10,10,0) 62%)` }} />
       <Head t={t} at={T.fix} to={T.allFixed - 0.05} text="새 대화창에 세 번" />
       <Head t={t} at={T.allFixed} text="세 번 다 고침" butter />
-      <div style={{ position: 'absolute', left: 74, top: 1240, width: 860, opacity: lineP, transform: `translateY(${(1 - lineP) * 24}px)` }}>
+      {/* 최종 확인 12-08 큰 흠: 둘째 줄이 아래 그늘(1330~)에 묻혔다 → 블록 전체를 그늘 위(1000~1300)로 올림 */}
+      <div style={{ position: 'absolute', left: 74, top: 1000, width: 932, opacity: lineP, transform: `translateY(${(1 - lineP) * 24}px)` }}>
         <p style={{ margin: 0, fontFamily: KO, fontSize: 58, fontWeight: 700, lineHeight: 1.3, letterSpacing: '-0.03em', color: '#fff', textShadow: '0 3px 16px rgba(0,0,0,0.6)' }}>
           <span style={{ fontSize: 42, fontWeight: 700, color: BUTTER }}>붙인 한 줄</span>
           <br />
@@ -210,6 +229,19 @@ const Fix: React.FC = () => {
           <br />
           꺾이는 곳을 찾아 고쳐 줘」
         </p>
+        <div style={{ display: 'flex', gap: 44, marginTop: 18 }}>
+          {checks.map((at, i) => {
+            const c = interpolate(t, [at, at + 0.18], [0, 1], { ...clamp, easing: OUT });
+            return (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, opacity: c, transform: `translateY(${(1 - c) * 14}px)` }}>
+                <span style={{ fontFamily: KO, fontSize: 46, fontWeight: 800, letterSpacing: '-0.03em', color: '#fff' }}>대화 {i + 1}</span>
+                <svg width={44} height={44} viewBox="0 0 44 44">
+                  <path d="M 8 23 L 18 33 L 37 11" stroke={BUTTER} strokeWidth={7} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+            );
+          })}
+        </div>
       </div>
       <LowShade />
     </AbsoluteFill>
@@ -242,43 +274,32 @@ const Side: React.FC = () => {
   );
 };
 
-/** ⑥-1 15.8~16.9 몽글 기쁨 */
+/** ⑥ 15.95~19.0 몽글 기쁨 → 펠트 폰으로 다가가 가운데 선을 밀어 전 → 후.
+ *  최종 확인 12-08 · 올리기 전 검사 「같은 그림의 컷이 13.0 · 17.08초」(점검표 50): 17.05초의 큰 폰 한 대(Bg 위 640px)가 13초 폰 두 대와 같은 그림으로 읽혀,
+ *  이 칸을 몽글 장면 안에서 끊지 않고 펠트 폰 화면으로 다가가는 한 칸으로 바꿨다(자른 판 이어 붙임이 아니라 한 칸 안의 다가가기). */
+const STILL_O = { x: 1080 * 0.42, y: 1920 * 0.62 };
+const FELT_SCREEN = { x: 889, y: 1164 }; // 펠트 폰 화면 가운데(기운 화면의 높이 가운데)
 const Happy: React.FC = () => {
   const t = useT();
   const after = t >= T.bounce;
   const j = interpolate(t, [T.bounce, T.bounce + 0.12, T.bounce + 0.26, T.bounce + 0.4, T.bounce + 0.52], [0, 1, 0, 0.6, 0], clamp);
-  const s = interpolate(t, [T.happy, T.wipe], [1.08, 1.14], clamp);
+  const z = interpolate(t, [T.wipe, T.wipe + 0.4], [0, 1], { ...clamp, easing: IO });
+  const s = interpolate(t, [T.happy, T.wipe], [1.08, 1.14], clamp) + z * (1.9 - 1.14) + interpolate(t, [T.wipe + 0.4, T.cta], [0, 0.1], clamp);
+  const px = STILL_O.x + (FELT_SCREEN.x - STILL_O.x) * s;
+  const py = STILL_O.y + (FELT_SCREEN.y - STILL_O.y) * s;
+  const tx = z * (760 - px); // 가운데(540)로 끌면 그림 오른쪽 끝이 화면 안으로 들어와 검은 띠가 생긴다 — 760이면 오른쪽 끝 1123px
+  const ty = z * (1010 - py);
+  const close = t >= T.wipe;
+  const p = interpolate(t, [T.wipeA, T.wipeB], [0, 1], { ...clamp, easing: IO });
   return (
     <AbsoluteFill style={{ background: INK }}>
-      <div style={{ position: 'absolute', inset: 0, transform: `translateY(${-j * 26}px)` }}>
-        <Still src={after ? 'i_happy' : 'i_phone'} s={s} screen="after" />
+      <div style={{ position: 'absolute', inset: 0, transform: `translate(${tx}px, ${ty - j * 26}px)` }}>
+        <Still src={after ? 'i_happy' : 'i_phone'} s={s} screen={close ? 'before' : 'after'} wipe={close ? p : undefined} />
       </div>
       <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(10,10,10,0.6) 0%, rgba(10,10,10,0) 30%)' }} />
-      <Head t={t} at={T.happy} text="AI가 만든 화면은" />
-    </AbsoluteFill>
-  );
-};
-
-/** ⑥-2 16.9~18.9 — 한 대의 폰에서 가운데 선을 밀어 전 → 후 */
-const Wipe: React.FC = () => {
-  const t = useT();
-  const W = 640;
-  const k = W / 390;
-  const x = (1080 - W) / 2;
-  const p = interpolate(t, [T.wipeA, T.wipeB], [0, 1], { ...clamp, easing: IO });
-  const h = W * PH_RATIO;
-  return (
-    <AbsoluteFill>
-      <Bg />
-      <Phone kind="before" x={x} y={452} w={W}>
-        <div style={{ position: 'absolute', left: 0, top: 0, width: W * p, height: h, overflow: 'hidden' }}>
-          <Img src={staticFile('sweep/after_phone390.jpg')} style={{ width: W, height: h }} />
-          <TitleMark rect={TITLE_AFTER} k={k} p={interpolate(t, [T.wipeB, T.wipeB + 0.25], [0, 1], clamp)} />
-        </div>
-        <div style={{ position: 'absolute', left: W * p - 4, top: 0, width: 8, height: h, background: BUTTER, opacity: p > 0 && p < 1 ? 1 : 0 }} />
-      </Phone>
+      <Head t={t} at={T.happy} to={T.wipe - 0.05} text="AI가 만든 화면은" />
       <Head t={t} at={T.wipe} text="폰 크기까지 줄여 보기" butter size={96} />
-      <LowShade />
+      {/* 다가간 펠트 폰 화면 아래 끝은 1410px — 아래 앱 글자 자리(1428~) 위라 LowShade를 깔지 않는다 */}
     </AbsoluteFill>
   );
 };
@@ -287,26 +308,30 @@ const Wipe: React.FC = () => {
 const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
   const t = useT();
   const post = ending === 'post';
-  const W = 360;
-  const k = W / 390;
+  // 최종 확인 12-08 작은 흠: 「한 줄은 복사해 가세요」인데 이 칸에 한 줄 글이 없었다 → 붙일 한 줄 전문을 크게.
+  // 올리기 전 검사 12-08 「같은 그림 13.0 · 19.0초」(점검표 50): 여기 폰 두 대가 13초 전후 폰과 같은 그림으로 읽혀, 받는 자료(PDF 「복사해서 붙여 넣기」 쪽)를 대신 보인다.
   const a = interpolate(t, [T.cta, T.cta + 0.3], [0, 1], { ...clamp, easing: OUT });
-  const drift = interpolate(t, [T.cta, T.cta + 3.6], [1, 1.06], clamp);
+  const q = interpolate(t, [T.cta + 0.1, T.cta + 0.45], [0, 1], { ...clamp, easing: OUT });
+  const drift = interpolate(t, [T.cta, T.cta + 3.6], [1, 1.07], clamp);
   const hits = post ? [TG.pdf, TG.word] : [T.word, T.pdf];
   const kick = hits.reduce((acc, h) => acc + interpolate(t, [h, h + 0.08, h + 0.3], [0, 1, 0], clamp), 0);
+  const PW = 350; // PDF 쪽(404×720pt) 폭 — 높이 623, 위 끝 290(안전선 269 아래)
   return (
     <AbsoluteFill>
       <Bg dim={0.32} />
-      <Phone kind="before" x={96} y={290} w={W} style={{ opacity: a, transform: `scale(${drift})`, transformOrigin: '50% 0%' }}>
-        <TitleMark rect={TITLE_BEFORE} k={k} p={1} />
-      </Phone>
-      <Phone kind="after" x={1080 - 196 - W} y={290} w={W} style={{ opacity: a, transform: `scale(${drift + kick * 0.04})`, transformOrigin: '50% 0%' }}>
-        <TitleMark rect={TITLE_AFTER} k={k} p={1} />
-      </Phone>
-      <svg width={1080} height={1920} style={{ position: 'absolute', left: 0, top: 0, opacity: a }}>
-        <path d="M 474 680 L 508 680 M 494 664 L 510 680 L 494 696" stroke={BUTTER} strokeWidth={9} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      <Head t={t} at={T.cta + 0.1} text="한 줄 + 점검표 PDF" top={1196} size={88} />
-      <Head t={t} at={post ? TG.word - 0.1 : T.word - 0.1} text={post ? '게시글 주소에서' : '댓글에 「폰」'} butter top={1312} size={96} />
+      <div style={{ position: 'absolute', left: (1080 - PW) / 2, top: 290, width: PW, height: PW * (720 / 404.88), borderRadius: 14, overflow: 'hidden', background: '#fff', boxShadow: '0 30px 70px rgba(0,0,0,0.55)', opacity: a, transform: `translateY(${(1 - a) * 30}px) rotate(-2.5deg) scale(${drift + kick * 0.035})`, transformOrigin: '50% 0%' }}>
+        <Img src={staticFile('still/pdf_copy.png')} style={{ width: PW, height: PW * (720 / 404.88) }} />
+      </div>
+      <p style={{ position: 'absolute', left: 92, top: 950, width: 914, margin: 0, fontFamily: KO, fontSize: 62, fontWeight: 800, lineHeight: 1.24, letterSpacing: '-0.035em', color: '#fff', opacity: q, transform: `translateY(${(1 - q) * 24}px) scale(${1 + kick * 0.012})`, transformOrigin: '0% 50%', textShadow: '0 4px 24px rgba(0,0,0,0.55)' }}>
+        「창 폭을 폰 크기(360)까지
+        <br />
+        줄여 가며 꺾이는 곳을
+        <br />
+        찾아 고쳐 줘」
+      </p>
+      <Head t={t} at={T.cta + 0.1} text="한 줄 + 점검표 PDF" top={1196} size={88} left={92} />
+      {/* 올리기 전 검사 12-08: 「게시글 주소에서」 왼쪽 끝 58px(안전선 65) → 자료 안내 두 줄을 92px에서 시작 */}
+      <Head t={t} at={post ? TG.word - 0.1 : T.word - 0.1} text={post ? '게시글 주소에서' : '댓글에 「폰」'} butter top={1312} size={96} left={92} />
     </AbsoluteFill>
   );
 };
@@ -338,8 +363,7 @@ export const Film: React.FC<{ bgm?: boolean; voice?: boolean; ending?: Ending_ }
       {seq(T.sweep, T.fix, '창 줄임 · 무너짐', <Sweep />)}
       {seq(T.fix, T.side, '고친 창 · 한 줄 붙여 세 번', <Fix />)}
       {seq(T.side, T.happy, '전후 폰 두 대', <Side />)}
-      {seq(T.happy, T.wipe, '몽글 기쁨', <Happy />)}
-      {seq(T.wipe, T.cta, '가운데 선 밀기 · 폰 크기까지', <Wipe />)}
+      {seq(T.happy, T.cta, '몽글 기쁨 → 펠트 폰 다가가 선 밀기 · 폰 크기까지', <Happy />)}
       <Sequence from={F(end)} durationInFrames={F(len) - F(end)} name="고정 엔딩">
         <Ending channel="yuhobuilds" voice={voice} />
       </Sequence>
