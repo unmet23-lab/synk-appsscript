@@ -1,0 +1,1615 @@
+{
+  "schema": "synk-pulse-idol-voices/v5",
+  "updatedAt": "2026-12-08",
+  "summary": {
+    "teams": 4,
+    "members": 16,
+    "samplesBaked": 64,
+    "typecastSamples": 48,
+    "elevenlabsV4Samples": 16,
+    "qaPassed": 64,
+    "qaFlagged": 0,
+    "loudnessTarget": "-17 LUFS / -1.5 dBTP",
+    "uniqueTypecastVoices": 16,
+    "uniqueElevenlabsVoices": 16
+  },
+  "models": [
+    {
+      "code": "F08",
+      "name": "윤슬",
+      "group": "OPALIN",
+      "gender": "female",
+      "script": "안녕하세요, 오팔린 윤슬입니다. 맑은 빛이 스치는 순간, 오늘의 무드가 선명해져요.",
+      "typecast": {
+        "voice": "로미",
+        "voiceEn": "Romi",
+        "voiceId": "tc_61377f7ca4d286537b5aba6c",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 297,
+          "hnr": 17.56,
+          "tilt": -6.57,
+          "rate": 7.03,
+          "age": 25.8,
+          "ar": 0.7,
+          "dom": 0.68,
+          "val": 0.545,
+          "cer": 0,
+          "use": "Voicemail/Voice Assistant"
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 1,
+            "label": "맑고 세련된",
+            "note": "맑고 세련된 리더 톤 · 뷰티·브랜드 필름"
+          },
+          {
+            "emotion": "happy",
+            "tempo": 1.02,
+            "label": "밝고 신뢰감 있는",
+            "note": "밝고 믿음직한 톤 · 음료·캠페인"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.96,
+            "label": "차분하고 감각적인",
+            "note": "차분하고 감각적인 톤 · 주얼리·무드"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "Tidwm4B0bzuRBhn59G2P",
+        "name": "Yoori - Clear, Natural, Engaging Korean",
+        "descriptive": "confident",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Zephyr",
+        "note": "OPALIN 1호 릴스 확정(LAB_오팔린인사)"
+      },
+      "qa": [
+        {
+          "id": "F08-voice-1",
+          "engine": "typecast",
+          "durSec": 6.65,
+          "f0Hz": 286.4,
+          "rmsDb": -16.8,
+          "peakDb": -1.5,
+          "cer": 0.0,
+          "pass": true
+        },
+        {
+          "id": "F08-voice-2",
+          "engine": "typecast",
+          "durSec": 6.06,
+          "f0Hz": 329.1,
+          "rmsDb": -16.9,
+          "peakDb": -1.5,
+          "cer": 0.03,
+          "pass": true
+        },
+        {
+          "id": "F08-voice-3",
+          "engine": "typecast",
+          "durSec": 6.83,
+          "f0Hz": 235.8,
+          "rmsDb": -16.9,
+          "peakDb": -1.5,
+          "cer": 0.0,
+          "pass": true
+        },
+        {
+          "id": "F08-el-1",
+          "engine": "elevenlabs",
+          "durSec": 6.88,
+          "f0Hz": 250.6,
+          "rmsDb": -17.9,
+          "peakDb": -1.5,
+          "cer": 0.0,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "F09",
+      "name": "세린",
+      "group": "OPALIN",
+      "gender": "female",
+      "script": "안녕하세요, 오팔린 세린이에요. 고요한 빛결처럼 부드럽게 스며드는 순간을 기억해요.",
+      "typecast": {
+        "voice": "수윤",
+        "voiceEn": "Suyoon",
+        "voiceId": "tc_6763bef751dc3fb17792acaf",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 243.2,
+          "hnr": 17.24,
+          "tilt": -8.38,
+          "rate": 8.54,
+          "age": 25.7,
+          "ar": 0.649,
+          "dom": 0.649,
+          "val": 0.516,
+          "cer": 0,
+          "use": "Documentary"
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 0.98,
+            "label": "몽환적이고 우아한",
+            "note": "몽환적이고 우아한 톤 · 향수·주얼리"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.94,
+            "label": "고요하고 깊은",
+            "note": "고요하고 부드러운 톤 · 스킨케어·무드"
+          },
+          {
+            "emotion": "whisper",
+            "tempo": 0.95,
+            "label": "가까이 속삭이는",
+            "note": "가까이 속삭이는 페어리 톤 · 코스메틱"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "KskNcZKER6u1MvrjKobp",
+        "name": "Yunhae - Natural & Clear Female",
+        "descriptive": "calm",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Aoede",
+        "note": "OPALIN 1호 릴스 확정(LAB_오팔린인사)"
+      },
+      "qa": [
+        {
+          "id": "F09-voice-1",
+          "engine": "typecast",
+          "durSec": 5.72,
+          "f0Hz": 260.2,
+          "rmsDb": -17.1,
+          "peakDb": -1.7,
+          "cer": 0.029,
+          "pass": true
+        },
+        {
+          "id": "F09-voice-2",
+          "engine": "typecast",
+          "durSec": 6.5,
+          "f0Hz": 234.6,
+          "rmsDb": -16.3,
+          "peakDb": -1.5,
+          "cer": 0.029,
+          "pass": true
+        },
+        {
+          "id": "F09-voice-3",
+          "engine": "typecast",
+          "durSec": 5.72,
+          "f0Hz": 169.3,
+          "rmsDb": -17.0,
+          "peakDb": -1.5,
+          "cer": 0.029,
+          "pass": true
+        },
+        {
+          "id": "F09-el-1",
+          "engine": "elevenlabs",
+          "durSec": 6.75,
+          "f0Hz": 257.9,
+          "rmsDb": -18.7,
+          "peakDb": -1.5,
+          "cer": 0.029,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "F10",
+      "name": "미아",
+      "group": "OPALIN",
+      "gender": "female",
+      "script": "안녕하세요! 오팔린 미아예요. 햇살 가득한 오늘, 기분 좋은 설렘으로 함께 시작해 볼까요?",
+      "typecast": {
+        "voice": "다은",
+        "voiceEn": "Daeun",
+        "voiceId": "tc_692799c46508f6b9468c54c7",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 272.7,
+          "hnr": 18.48,
+          "tilt": -3.63,
+          "rate": 8.91,
+          "age": 24.2,
+          "ar": 0.684,
+          "dom": 0.694,
+          "val": 0.609,
+          "cer": 0,
+          "use": "TikTok/Reels/Shorts/Conversational"
+        },
+        "tones": [
+          {
+            "emotion": "happy",
+            "tempo": 1.02,
+            "label": "햇살처럼 환한",
+            "note": "햇살처럼 환한 톤 · 음료·디저트·여행"
+          },
+          {
+            "emotion": "normal",
+            "tempo": 1,
+            "label": "상큼하고 친근한",
+            "note": "상큼하고 친근한 톤 · 캐주얼·앱"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.97,
+            "label": "다정하고 포근한",
+            "note": "다정하고 포근한 톤 · 데일리 브이로그"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "3TIJuP53f43TXi08ZJE1",
+        "name": "Jiae - Friendly Korean Creator",
+        "descriptive": "pleasant",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Leda",
+        "note": "OPALIN 1호 릴스 확정(LAB_오팔린인사)"
+      },
+      "qa": [
+        {
+          "id": "F10-voice-1",
+          "engine": "typecast",
+          "durSec": 5.19,
+          "f0Hz": 296.0,
+          "rmsDb": -19.4,
+          "peakDb": -1.6,
+          "cer": 0.029,
+          "pass": true
+        },
+        {
+          "id": "F10-voice-2",
+          "engine": "typecast",
+          "durSec": 6.38,
+          "f0Hz": 264.9,
+          "rmsDb": -17.8,
+          "peakDb": -1.5,
+          "cer": 0.029,
+          "pass": true
+        },
+        {
+          "id": "F10-voice-3",
+          "engine": "typecast",
+          "durSec": 6.64,
+          "f0Hz": 217.2,
+          "rmsDb": -17.6,
+          "peakDb": -2.0,
+          "cer": 0.029,
+          "pass": true
+        },
+        {
+          "id": "F10-el-1",
+          "engine": "elevenlabs",
+          "durSec": 7.28,
+          "f0Hz": 279.1,
+          "rmsDb": -17.5,
+          "peakDb": -2.0,
+          "cer": 0.0,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "F11",
+      "name": "소이",
+      "group": "OPALIN",
+      "gender": "female",
+      "script": "안녕! 오팔린 막내 소이예요! 망설이지 말고 지금 바로 리듬에 몸을 맡겨 봐요!",
+      "typecast": {
+        "voice": "정아",
+        "voiceEn": "Jeongah",
+        "voiceId": "tc_641c10c956c8ba415e6a1101",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 294.8,
+          "hnr": 14.9,
+          "tilt": -7.61,
+          "rate": 9.78,
+          "age": 24.9,
+          "ar": 0.772,
+          "dom": 0.736,
+          "val": 0.505,
+          "cer": 0,
+          "use": "Radio/Podcast"
+        },
+        "tones": [
+          {
+            "emotion": "happy",
+            "tempo": 1.04,
+            "label": "톡톡 튀고 발랄한",
+            "note": "톡톡 튀고 에너지 넘치는 톤 · 챌린지·스트릿"
+          },
+          {
+            "emotion": "normal",
+            "tempo": 1.02,
+            "label": "경쾌하고 당찬",
+            "note": "경쾌하고 당찬 막내 톤 · 스낵·게임"
+          },
+          {
+            "emotion": "toneup",
+            "tempo": 1.02,
+            "label": "힘차게 외치는",
+            "note": "힘차고 리드미컬한 톤 · 숏폼·이벤트"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "XfOUWwmaVeeoarsTYigF",
+        "name": "Ajin - Bright, Sweet, Soft",
+        "descriptive": "casual",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Kore",
+        "note": "OPALIN 1호 릴스 확정(LAB_오팔린인사)"
+      },
+      "qa": [
+        {
+          "id": "F11-voice-1",
+          "engine": "typecast",
+          "durSec": 4.51,
+          "f0Hz": 319.6,
+          "rmsDb": -16.9,
+          "peakDb": -2.0,
+          "cer": 0.033,
+          "pass": true
+        },
+        {
+          "id": "F11-voice-2",
+          "engine": "typecast",
+          "durSec": 4.41,
+          "f0Hz": 242.3,
+          "rmsDb": -16.1,
+          "peakDb": -1.7,
+          "cer": 0.1,
+          "pass": true
+        },
+        {
+          "id": "F11-voice-3",
+          "engine": "typecast",
+          "durSec": 4.93,
+          "f0Hz": 277.4,
+          "rmsDb": -16.3,
+          "peakDb": -2.8,
+          "cer": 0.033,
+          "pass": true
+        },
+        {
+          "id": "F11-el-1",
+          "engine": "elevenlabs",
+          "durSec": 6.58,
+          "f0Hz": 252.0,
+          "rmsDb": -17.0,
+          "peakDb": -1.5,
+          "cer": 0.1,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "F12",
+      "name": "카린",
+      "group": "RIVET",
+      "gender": "female",
+      "script": "리벳 카린입니다. 시선을 끄는 데 긴 말은 필요 없죠. 기준은 우리가 새로 만듭니다.",
+      "typecast": {
+        "voice": "다현",
+        "voiceEn": "Dahyeon",
+        "voiceId": "tc_646f0dac2465b38f37787f64",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 215.2,
+          "hnr": 19.51,
+          "tilt": -5.04,
+          "rate": 7.28,
+          "age": 19.2,
+          "ar": 0.676,
+          "dom": 0.66,
+          "val": 0.432,
+          "cer": 0
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 0.97,
+            "label": "차갑고 강렬한",
+            "note": "차갑고 압도적인 리더 톤 · 하이패션·향수"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.93,
+            "label": "낮고 서늘한",
+            "note": "낮고 서늘한 카리스마 톤 · 럭셔리·아이웨어"
+          },
+          {
+            "emotion": "whisper",
+            "tempo": 0.95,
+            "label": "나지막이 속삭이는",
+            "note": "나지막이 시선을 끄는 톤 · 무드 필름"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "l9GzD9dSj1MfqaciIXaK",
+        "name": "Jihyun - Composed, Trustworthy",
+        "descriptive": "calm",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Callirrhoe",
+        "note": "RIVET 냉미녀 저음 리더 배정"
+      },
+      "qa": [
+        {
+          "id": "F12-voice-1",
+          "engine": "typecast",
+          "durSec": 6.42,
+          "f0Hz": 206.1,
+          "rmsDb": -17.2,
+          "peakDb": -1.6,
+          "cer": 0.031,
+          "pass": true
+        },
+        {
+          "id": "F12-voice-2",
+          "engine": "typecast",
+          "durSec": 7.35,
+          "f0Hz": 201.4,
+          "rmsDb": -16.9,
+          "peakDb": -1.5,
+          "cer": 0.031,
+          "pass": true
+        },
+        {
+          "id": "F12-voice-3",
+          "engine": "typecast",
+          "durSec": 5.94,
+          "f0Hz": 196.0,
+          "rmsDb": -17.1,
+          "peakDb": -1.5,
+          "cer": 0.031,
+          "pass": true
+        },
+        {
+          "id": "F12-el-1",
+          "engine": "elevenlabs",
+          "durSec": 6.74,
+          "f0Hz": 245.0,
+          "rmsDb": -17.5,
+          "peakDb": -1.5,
+          "cer": 0.062,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "F13",
+      "name": "레아",
+      "group": "RIVET",
+      "gender": "female",
+      "script": "안녕, 리벳 레아예요. 틀에 맞춘 리듬은 지루하잖아요. 지금 가장 뜨거운 소리를 켜 볼까요.",
+      "typecast": {
+        "voice": "라연",
+        "voiceEn": "Rayeon",
+        "voiceId": "tc_68413e12459cfdf27b481183",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 215.4,
+          "hnr": 15.55,
+          "tilt": -7.77,
+          "rate": 9.06,
+          "age": 26.2,
+          "ar": 0.586,
+          "dom": 0.63,
+          "val": 0.456,
+          "cer": 0
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 1,
+            "label": "거칠고 매력적인",
+            "note": "허스키하고 강렬한 록 디바 톤 · 음악·오디오"
+          },
+          {
+            "emotion": "toneup",
+            "tempo": 1.02,
+            "label": "에너지 넘치는",
+            "note": "당차고 시원한 에너지 톤 · 스포츠·스트릿"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.95,
+            "label": "깊고 진한",
+            "note": "낮고 짙은 여운의 톤 · 색조·캠페인"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "Z7pHpgc8e1eHDCZ8QfSX",
+        "name": "Sora - Clear, Deep & Confident",
+        "descriptive": "calm",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Despina",
+        "note": "RIVET 록 디바 보컬 배정"
+      },
+      "qa": [
+        {
+          "id": "F13-voice-1",
+          "engine": "typecast",
+          "durSec": 6.56,
+          "f0Hz": 228.5,
+          "rmsDb": -17.4,
+          "peakDb": -1.5,
+          "cer": 0.086,
+          "pass": true
+        },
+        {
+          "id": "F13-voice-2",
+          "engine": "typecast",
+          "durSec": 5.99,
+          "f0Hz": 249.9,
+          "rmsDb": -17.5,
+          "peakDb": -1.5,
+          "cer": 0.057,
+          "pass": true
+        },
+        {
+          "id": "F13-voice-3",
+          "engine": "typecast",
+          "durSec": 6.74,
+          "f0Hz": 173.6,
+          "rmsDb": -17.8,
+          "peakDb": -1.5,
+          "cer": 0.057,
+          "pass": true
+        },
+        {
+          "id": "F13-el-1",
+          "engine": "elevenlabs",
+          "durSec": 7.24,
+          "f0Hz": 227.3,
+          "rmsDb": -18.6,
+          "peakDb": -1.5,
+          "cer": 0.086,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "F14",
+      "name": "루이",
+      "group": "RIVET",
+      "gender": "female",
+      "script": "리벳 루이입니다. 따라 하는 건 재미없죠. 우리만의 속도로 판을 뒤집어 볼게요.",
+      "typecast": {
+        "voice": "진서",
+        "voiceEn": "Jinseo",
+        "voiceId": "tc_65bb3a1976b69213594357fc",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 276,
+          "hnr": 15.89,
+          "tilt": -8.82,
+          "rate": 8.86,
+          "age": 24.9,
+          "ar": 0.736,
+          "dom": 0.693,
+          "val": 0.531,
+          "cer": 0,
+          "use": "Ads/Promotion/TikTok/Reels/Shorts/Documentary/Audiobook/Storytelling/Radio/Podcast"
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 1.02,
+            "label": "시크하고 리드미컬한",
+            "note": "쿨하고 또렷한 래퍼 톤 · 스트릿·스니커즈"
+          },
+          {
+            "emotion": "happy",
+            "tempo": 1.04,
+            "label": "쿨하고 여유로운",
+            "note": "여유롭고 힙한 톤 · 음료·테크 액세서리"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.96,
+            "label": "무심하고 묵직한",
+            "note": "무심하고 세련된 저음 톤 · 룩북·브랜드"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "p2xZkzkFxWKwxEX7emTj",
+        "name": "Song Minji - Casual",
+        "descriptive": "casual",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Autonoe",
+        "note": "RIVET 걸크러시 래퍼 배정"
+      },
+      "qa": [
+        {
+          "id": "F14-voice-1",
+          "engine": "typecast",
+          "durSec": 4.76,
+          "f0Hz": 270.6,
+          "rmsDb": -17.3,
+          "peakDb": -2.4,
+          "cer": 0.032,
+          "pass": true
+        },
+        {
+          "id": "F14-voice-2",
+          "engine": "typecast",
+          "durSec": 4.46,
+          "f0Hz": 283.6,
+          "rmsDb": -17.3,
+          "peakDb": -1.5,
+          "cer": 0.032,
+          "pass": true
+        },
+        {
+          "id": "F14-voice-3",
+          "engine": "typecast",
+          "durSec": 5.08,
+          "f0Hz": 211.0,
+          "rmsDb": -17.3,
+          "peakDb": -2.5,
+          "cer": 0.032,
+          "pass": true
+        },
+        {
+          "id": "F14-el-1",
+          "engine": "elevenlabs",
+          "durSec": 5.82,
+          "f0Hz": 261.7,
+          "rmsDb": -19.1,
+          "peakDb": -1.5,
+          "cer": 0.065,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "F15",
+      "name": "보니",
+      "group": "RIVET",
+      "gender": "female",
+      "script": "안녕! 리벳 막내 보니예요! 좀 엉뚱하면 어때요? 재미있는 건 다 우리가 먼저 해 볼 거예요!",
+      "typecast": {
+        "voice": "주은",
+        "voiceEn": "Jooeun",
+        "voiceId": "tc_63b6650cd4db9f9f9bc4ad84",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 317,
+          "hnr": 15.69,
+          "tilt": -3.58,
+          "rate": 8.33,
+          "age": 20.6,
+          "ar": 0.772,
+          "dom": 0.736,
+          "val": 0.551,
+          "cer": 0,
+          "use": "News Reporter"
+        },
+        "tones": [
+          {
+            "emotion": "happy",
+            "tempo": 1.03,
+            "label": "엉뚱하고 발랄한",
+            "note": "개성 있고 자유분방한 톤 · 키치·스낵·앱"
+          },
+          {
+            "emotion": "normal",
+            "tempo": 1,
+            "label": "통통 튀고 솔직한",
+            "note": "솔직하고 친근한 막내 톤 · 데일리·숏폼"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.97,
+            "label": "호기심 어린",
+            "note": "속닥이듯 호기심 어린 톤 · 굿즈·브이로그"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "gT64YmObGzsf52kf6Vpk",
+        "name": "Duri - Gentle and cute",
+        "descriptive": "cute",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Laomedeia",
+        "note": "RIVET 4차원 막내 배정"
+      },
+      "qa": [
+        {
+          "id": "F15-voice-1",
+          "engine": "typecast",
+          "durSec": 5.89,
+          "f0Hz": 280.9,
+          "rmsDb": -17.0,
+          "peakDb": -1.5,
+          "cer": 0.118,
+          "pass": true
+        },
+        {
+          "id": "F15-voice-2",
+          "engine": "typecast",
+          "durSec": 6.1,
+          "f0Hz": 282.7,
+          "rmsDb": -16.9,
+          "peakDb": -2.3,
+          "cer": 0.118,
+          "pass": true
+        },
+        {
+          "id": "F15-voice-3",
+          "engine": "typecast",
+          "durSec": 7.01,
+          "f0Hz": 257.9,
+          "rmsDb": -16.9,
+          "peakDb": -1.5,
+          "cer": 0.118,
+          "pass": true
+        },
+        {
+          "id": "F15-el-1",
+          "engine": "elevenlabs",
+          "durSec": 7.8,
+          "f0Hz": 278.2,
+          "rmsDb": -18.1,
+          "peakDb": -1.5,
+          "cer": 0.118,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "M07",
+      "name": "노아",
+      "group": "SWELL",
+      "gender": "male",
+      "script": "안녕하세요, 스웰 노아입니다. 맑은 바람이 부는 오늘, 기분 좋은 하루를 함께 열어 볼까요?",
+      "typecast": {
+        "voice": "현준",
+        "voiceEn": "Hyunjun",
+        "voiceId": "tc_6a6194d59eea84806aea652c",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 153.1,
+          "hnr": 12.68,
+          "tilt": -8.25,
+          "rate": 8.54,
+          "age": 19.3,
+          "ar": 0.664,
+          "dom": 0.674,
+          "val": 0.599,
+          "cer": 0,
+          "use": "Ads/Promotion/TikTok/Reels/Shorts"
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 1,
+            "label": "따뜻하고 청량한",
+            "note": "따뜻하고 환한 리더 톤 · 음료·라이프스타일"
+          },
+          {
+            "emotion": "happy",
+            "tempo": 1.02,
+            "label": "햇살처럼 다정한",
+            "note": "밝고 친근한 미소 톤 · 여행·캐주얼"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.96,
+            "label": "포근하고 진심 어린",
+            "note": "포근하고 담백한 톤 · 스킨케어·캠페인"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "xRBTYoVpYsYZeuj3j8Tc",
+        "name": "ChiWoo C - Natural, Friendly and Clear",
+        "descriptive": "calm",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Puck",
+        "note": "SWELL 1호 릴스 확정(LAB_스웰인사)"
+      },
+      "qa": [
+        {
+          "id": "M07-voice-1",
+          "engine": "typecast",
+          "durSec": 5.17,
+          "f0Hz": 144.1,
+          "rmsDb": -16.9,
+          "peakDb": -2.4,
+          "cer": 0.086,
+          "pass": true
+        },
+        {
+          "id": "M07-voice-2",
+          "engine": "typecast",
+          "durSec": 4.91,
+          "f0Hz": 207.0,
+          "rmsDb": -17.2,
+          "peakDb": -2.4,
+          "cer": 0.086,
+          "pass": true
+        },
+        {
+          "id": "M07-voice-3",
+          "engine": "typecast",
+          "durSec": 5.36,
+          "f0Hz": 104.1,
+          "rmsDb": -16.0,
+          "peakDb": -1.5,
+          "cer": 0.086,
+          "pass": true
+        },
+        {
+          "id": "M07-el-1",
+          "engine": "elevenlabs",
+          "durSec": 6.61,
+          "f0Hz": 167.4,
+          "rmsDb": -17.6,
+          "peakDb": -2.0,
+          "cer": 0.0,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "M08",
+      "name": "시우",
+      "group": "SWELL",
+      "gender": "male",
+      "script": "안녕하세요, 스웰 시우예요. 스쳐 가는 바람에도 문득 오래 남는 장면이 있잖아요.",
+      "typecast": {
+        "voice": "도윤",
+        "voiceEn": "Doyoon",
+        "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 137.1,
+          "hnr": 14.65,
+          "tilt": -10.48,
+          "rate": 7.29,
+          "age": 19.7,
+          "ar": 0.518,
+          "dom": 0.568,
+          "val": 0.508,
+          "cer": 0,
+          "use": "Conversational/TikTok/Reels/Shorts"
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 0.98,
+            "label": "맑고 감성적인",
+            "note": "맑고 섬세한 미성 톤 · 뷰티·주얼리"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.95,
+            "label": "부드럽고 잔잔한",
+            "note": "잔잔하고 청순한 톤 · 향수·무드 필름"
+          },
+          {
+            "emotion": "happy",
+            "tempo": 1,
+            "label": "산뜻하고 스윗한",
+            "note": "산뜻하고 다정한 톤 · 카페·디저트"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "UK1eVlwc1cZYC3XJJa4H",
+        "name": "Hyuk - Romantic Male Lead",
+        "descriptive": "casual",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Enceladus",
+        "note": "SWELL 1호 릴스 확정(LAB_스웰인사)"
+      },
+      "qa": [
+        {
+          "id": "M08-voice-1",
+          "engine": "typecast",
+          "durSec": 6.43,
+          "f0Hz": 124.6,
+          "rmsDb": -16.9,
+          "peakDb": -1.9,
+          "cer": 0.031,
+          "pass": true
+        },
+        {
+          "id": "M08-voice-2",
+          "engine": "typecast",
+          "durSec": 6.46,
+          "f0Hz": 107.8,
+          "rmsDb": -16.8,
+          "peakDb": -1.5,
+          "cer": 0.031,
+          "pass": true
+        },
+        {
+          "id": "M08-voice-3",
+          "engine": "typecast",
+          "durSec": 5.68,
+          "f0Hz": 142.7,
+          "rmsDb": -17.5,
+          "peakDb": -2.2,
+          "cer": 0.031,
+          "pass": true
+        },
+        {
+          "id": "M08-el-1",
+          "engine": "elevenlabs",
+          "durSec": 6.69,
+          "f0Hz": 117.6,
+          "rmsDb": -18.2,
+          "peakDb": -1.9,
+          "cer": 0.125,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "M09",
+      "name": "재윤",
+      "group": "SWELL",
+      "gender": "male",
+      "script": "안녕! 스웰 재윤입니다! 고민할 시간에 일단 부딪혀 보는 거예요. 같이 즐길 준비됐죠?",
+      "typecast": {
+        "voice": "우성",
+        "voiceEn": "Woosung",
+        "voiceId": "tc_668f4f533ea5c6ce5e43fd48",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 147.8,
+          "hnr": 11.66,
+          "tilt": -9.87,
+          "rate": 8.96,
+          "age": 21.9,
+          "ar": 0.704,
+          "dom": 0.685,
+          "val": 0.578,
+          "cer": 0
+        },
+        "tones": [
+          {
+            "emotion": "happy",
+            "tempo": 1.04,
+            "label": "장난기 있고 경쾌한",
+            "note": "경쾌하고 장난스러운 래퍼 톤 · 스낵·게임"
+          },
+          {
+            "emotion": "normal",
+            "tempo": 1.02,
+            "label": "힙하고 자유로운",
+            "note": "리드미컬하고 쿨한 톤 · 스트릿·스포츠"
+          },
+          {
+            "emotion": "toneup",
+            "tempo": 1.03,
+            "label": "신나게 끌어올리는",
+            "note": "에너지 폭발 톤 · 챌린지·이벤트"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "eEuciJH3CfLUGtQI7Gyh",
+        "name": "HJ - Casual",
+        "descriptive": "upbeat",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Fenrir",
+        "note": "SWELL 1호 릴스 확정(LAB_스웰인사)"
+      },
+      "qa": [
+        {
+          "id": "M09-voice-1",
+          "engine": "typecast",
+          "durSec": 5.16,
+          "f0Hz": 179.3,
+          "rmsDb": -17.6,
+          "peakDb": -1.6,
+          "cer": 0.061,
+          "pass": true
+        },
+        {
+          "id": "M09-voice-2",
+          "engine": "typecast",
+          "durSec": 5.14,
+          "f0Hz": 153.1,
+          "rmsDb": -17.8,
+          "peakDb": -1.7,
+          "cer": 0.061,
+          "pass": true
+        },
+        {
+          "id": "M09-voice-3",
+          "engine": "typecast",
+          "durSec": 4.48,
+          "f0Hz": 202.3,
+          "rmsDb": -17.7,
+          "peakDb": -1.5,
+          "cer": 0.061,
+          "pass": true
+        },
+        {
+          "id": "M09-el-1",
+          "engine": "elevenlabs",
+          "durSec": 6.26,
+          "f0Hz": 148.0,
+          "rmsDb": -18.1,
+          "peakDb": -1.7,
+          "cer": 0.061,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "M10",
+      "name": "유찬",
+      "group": "SWELL",
+      "gender": "male",
+      "script": "안녕하세요, 스웰 유찬입니다. 작은 소리 하나에도 이야기가 담겨 있죠. 천천히 들려드릴게요.",
+      "typecast": {
+        "voice": "강일",
+        "voiceEn": "Kangil",
+        "voiceId": "tc_68d4b115f0486108a7eefb37",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 157.6,
+          "hnr": 11.72,
+          "tilt": -7.63,
+          "rate": 7.99,
+          "age": 21.1,
+          "ar": 0.623,
+          "dom": 0.63,
+          "val": 0.543,
+          "cer": 0,
+          "use": "Radio/Podcast/Announcer"
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 1,
+            "label": "또렷하고 지적인",
+            "note": "단정하고 영리한 작곡가 톤 · 테크·오디오"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.97,
+            "label": "차분하고 섬세한",
+            "note": "차분하게 설명하는 톤 · 앱·교육·아이웨어"
+          },
+          {
+            "emotion": "happy",
+            "tempo": 1.01,
+            "label": "친근하고 유쾌한",
+            "note": "친근하게 풀어 주는 톤 · 리뷰·일상"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "urtTeIdJ8mafiKUjcae6",
+        "name": "Wook - Calm, Clear & Relaxed",
+        "descriptive": "calm",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Achird",
+        "note": "SWELL 1호 릴스 확정(LAB_스웰인사)"
+      },
+      "qa": [
+        {
+          "id": "M10-voice-1",
+          "engine": "typecast",
+          "durSec": 5.91,
+          "f0Hz": 150.0,
+          "rmsDb": -17.2,
+          "peakDb": -1.5,
+          "cer": 0.054,
+          "pass": true
+        },
+        {
+          "id": "M10-voice-2",
+          "engine": "typecast",
+          "durSec": 6.04,
+          "f0Hz": 107.6,
+          "rmsDb": -16.9,
+          "peakDb": -2.1,
+          "cer": 0.054,
+          "pass": true
+        },
+        {
+          "id": "M10-voice-3",
+          "engine": "typecast",
+          "durSec": 4.85,
+          "f0Hz": 189.3,
+          "rmsDb": -17.3,
+          "peakDb": -2.4,
+          "cer": 0.081,
+          "pass": true
+        },
+        {
+          "id": "M10-el-1",
+          "engine": "elevenlabs",
+          "durSec": 7.46,
+          "f0Hz": 121.7,
+          "rmsDb": -18.8,
+          "peakDb": -1.5,
+          "cer": 0.054,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "M11",
+      "name": "태혁",
+      "group": "NOCTIN",
+      "gender": "male",
+      "script": "녹틴 태혁입니다. 밤이 깊어질수록 진짜 실루엣은 더 선명해지죠. 지금부터 시작합니다.",
+      "typecast": {
+        "voice": "이겸",
+        "voiceEn": "Igyeom",
+        "voiceId": "tc_67bfd35fda120cfcc76b9cb9",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 129.1,
+          "hnr": 11.07,
+          "tilt": -12.03,
+          "rate": 10.54,
+          "age": 20.8,
+          "ar": 0.665,
+          "dom": 0.673,
+          "val": 0.518,
+          "cer": 0,
+          "use": "Audiobook/Storytelling"
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 0.96,
+            "label": "깊고 묵직한",
+            "note": "깊고 듬직한 저음 리더 톤 · 하이패션·시계"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.93,
+            "label": "낮고 압도적인",
+            "note": "낮고 고급스러운 톤 · 향수·자동차"
+          },
+          {
+            "emotion": "whisper",
+            "tempo": 0.94,
+            "label": "나지막이 울리는",
+            "note": "나지막이 여운을 남기는 톤 · 캠페인 필름"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "6Xm2Zt2645PEKQsDN1aw",
+        "name": "Suhyun - Low-to-mid pitch",
+        "descriptive": "relaxed",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Charon",
+        "note": "NOCTIN 1호 릴스 확정(LAB_녹틴인사)"
+      },
+      "qa": [
+        {
+          "id": "M11-voice-1",
+          "engine": "typecast",
+          "durSec": 5.12,
+          "f0Hz": 149.0,
+          "rmsDb": -16.7,
+          "peakDb": -1.5,
+          "cer": 0.029,
+          "pass": true
+        },
+        {
+          "id": "M11-voice-2",
+          "engine": "typecast",
+          "durSec": 5.6,
+          "f0Hz": 118.9,
+          "rmsDb": -16.8,
+          "peakDb": -1.5,
+          "cer": 0.029,
+          "pass": true
+        },
+        {
+          "id": "M11-voice-3",
+          "engine": "typecast",
+          "durSec": 4.78,
+          "f0Hz": 131.6,
+          "rmsDb": -16.7,
+          "peakDb": -1.5,
+          "cer": 0.029,
+          "pass": true
+        },
+        {
+          "id": "M11-el-1",
+          "engine": "elevenlabs",
+          "durSec": 7.33,
+          "f0Hz": 129.3,
+          "rmsDb": -17.6,
+          "peakDb": -1.5,
+          "cer": 0.029,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "M12",
+      "name": "카일",
+      "group": "NOCTIN",
+      "gender": "male",
+      "script": "안녕하세요, 녹틴 카일입니다. 서두르지 않아도 좋아요. 오래 기억될 밤은 이제 막 열렸으니까요.",
+      "typecast": {
+        "voice": "휘민",
+        "voiceEn": "Hwimin",
+        "voiceId": "tc_6747f7d2398a837cb27616a1",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 138.9,
+          "hnr": 12.21,
+          "tilt": -11.82,
+          "rate": 9.01,
+          "age": 22.1,
+          "ar": 0.601,
+          "dom": 0.604,
+          "val": 0.558,
+          "cer": 0,
+          "use": "Documentary"
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 0.97,
+            "label": "나른하고 고급스러운",
+            "note": "나른하고 신비로운 센터 톤 · 주얼리·향수"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.94,
+            "label": "깊고 매혹적인",
+            "note": "낮고 부드러운 톤 · 럭셔리 패션·화보"
+          },
+          {
+            "emotion": "whisper",
+            "tempo": 0.95,
+            "label": "가까이 속삭이는",
+            "note": "가까이 속삭이는 무드 톤 · 브랜드 필름"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "9wRywvNDV9ZqRYcUarba",
+        "name": "Hanul - Soothing",
+        "descriptive": "chill",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Algieba",
+        "note": "NOCTIN 비주얼 센터 고유 배정(LAB_녹틴인사 시안은 Enceladus 사용)"
+      },
+      "qa": [
+        {
+          "id": "M12-voice-1",
+          "engine": "typecast",
+          "durSec": 6.53,
+          "f0Hz": 125.3,
+          "rmsDb": -16.1,
+          "peakDb": -1.5,
+          "cer": 0.079,
+          "pass": true
+        },
+        {
+          "id": "M12-voice-2",
+          "engine": "typecast",
+          "durSec": 6.43,
+          "f0Hz": 110.3,
+          "rmsDb": -16.3,
+          "peakDb": -1.5,
+          "cer": 0.079,
+          "pass": true
+        },
+        {
+          "id": "M12-voice-3",
+          "engine": "typecast",
+          "durSec": 6.05,
+          "f0Hz": 123.2,
+          "rmsDb": -16.5,
+          "peakDb": -1.5,
+          "cer": 0.079,
+          "pass": true
+        },
+        {
+          "id": "M12-el-1",
+          "engine": "elevenlabs",
+          "durSec": 7.38,
+          "f0Hz": 124.6,
+          "rmsDb": -19.0,
+          "peakDb": -1.5,
+          "cer": 0.026,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "M13",
+      "name": "제이든",
+      "group": "NOCTIN",
+      "gender": "male",
+      "script": "녹틴 제이든입니다. 시선이 멈추는 단 한 컷, 그게 우리가 무대 위에 서는 이유죠.",
+      "typecast": {
+        "voice": "연우",
+        "voiceEn": "Yeonwoo",
+        "voiceId": "tc_5eb55cf1f0b0a700071f89c7",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 150.5,
+          "hnr": 9.93,
+          "tilt": -8.28,
+          "rate": 10.13,
+          "age": 23.3,
+          "ar": 0.733,
+          "dom": 0.712,
+          "val": 0.434,
+          "cer": 0,
+          "use": "Documentary"
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 1.02,
+            "label": "날렵하고 시크한",
+            "note": "날렵하고 엣지 있는 퍼포머 톤 · 스트릿·테크"
+          },
+          {
+            "emotion": "toneup",
+            "tempo": 1.03,
+            "label": "강렬하고 긴장감 있는",
+            "note": "강렬하고 속도감 있는 톤 · 스포츠·런웨이"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.97,
+            "label": "차갑고 절제된",
+            "note": "차갑고 시크한 톤 · 아이웨어·뷰티"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "4tnmdm623RXdJI9qJ3yn",
+        "name": "Mr.J - Korean Creator ",
+        "descriptive": "confident",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Orus",
+        "note": "NOCTIN 1호 릴스 확정(LAB_녹틴인사)"
+      },
+      "qa": [
+        {
+          "id": "M13-voice-1",
+          "engine": "typecast",
+          "durSec": 4.91,
+          "f0Hz": 143.6,
+          "rmsDb": -16.8,
+          "peakDb": -1.5,
+          "cer": 0.0,
+          "pass": true
+        },
+        {
+          "id": "M13-voice-2",
+          "engine": "typecast",
+          "durSec": 4.94,
+          "f0Hz": 183.8,
+          "rmsDb": -16.9,
+          "peakDb": -1.5,
+          "cer": 0.065,
+          "pass": true
+        },
+        {
+          "id": "M13-voice-3",
+          "engine": "typecast",
+          "durSec": 6.97,
+          "f0Hz": 101.4,
+          "rmsDb": -16.6,
+          "peakDb": -1.5,
+          "cer": 0.0,
+          "pass": true
+        },
+        {
+          "id": "M13-el-1",
+          "engine": "elevenlabs",
+          "durSec": 6.3,
+          "f0Hz": 155.6,
+          "rmsDb": -17.6,
+          "peakDb": -1.5,
+          "cer": 0.0,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "code": "M14",
+      "name": "도하",
+      "group": "NOCTIN",
+      "gender": "male",
+      "script": "녹틴 도하입니다. 군더더기를 덜어내면 남는 건 본질뿐이죠. 차분하게 보여 드릴게요.",
+      "typecast": {
+        "voice": "원우",
+        "voiceEn": "Wonwoo",
+        "voiceId": "tc_686dc43ebd6351e06ee64d74",
+        "model": "ssfm-v30",
+        "seed": 1208,
+        "poolMetrics": {
+          "f0": 131.2,
+          "hnr": 13.13,
+          "tilt": -9.33,
+          "rate": 9.42,
+          "age": 25.1,
+          "ar": 0.559,
+          "dom": 0.584,
+          "val": 0.423,
+          "cer": 0,
+          "use": "Conversational/Radio/Podcast"
+        },
+        "tones": [
+          {
+            "emotion": "normal",
+            "tempo": 0.98,
+            "label": "담백하고 지적인",
+            "note": "차분하고 세련된 프로듀서 톤 · 오디오·IT"
+          },
+          {
+            "emotion": "tonedown",
+            "tempo": 0.95,
+            "label": "고요하고 분석적인",
+            "note": "낮고 깔끔한 톤 · 아이웨어·미니멀 브랜드"
+          },
+          {
+            "emotion": "happy",
+            "tempo": 1,
+            "label": "은은하고 편안한",
+            "note": "은은하게 미소 띤 톤 · 라이프스타일·인터뷰"
+          }
+        ]
+      },
+      "elevenlabs": {
+        "voiceId": "nuOT4mQEuQlPQtsIYH0a",
+        "name": "Jaemok - Calm & Warm",
+        "descriptive": "crisp",
+        "noticePeriodDays": 730,
+        "model": "eleven_v4"
+      },
+      "geminiTts": {
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Umbriel",
+        "note": "NOCTIN 1호 릴스 확정(LAB_녹틴인사)"
+      },
+      "qa": [
+        {
+          "id": "M14-voice-1",
+          "engine": "typecast",
+          "durSec": 5.61,
+          "f0Hz": 120.0,
+          "rmsDb": -17.2,
+          "peakDb": -1.6,
+          "cer": 0.088,
+          "pass": true
+        },
+        {
+          "id": "M14-voice-2",
+          "engine": "typecast",
+          "durSec": 6.02,
+          "f0Hz": 103.0,
+          "rmsDb": -17.0,
+          "peakDb": -1.5,
+          "cer": 0.059,
+          "pass": true
+        },
+        {
+          "id": "M14-voice-3",
+          "engine": "typecast",
+          "durSec": 5.05,
+          "f0Hz": 158.1,
+          "rmsDb": -17.5,
+          "peakDb": -1.5,
+          "cer": 0.029,
+          "pass": true
+        },
+        {
+          "id": "M14-el-1",
+          "engine": "elevenlabs",
+          "durSec": 6.31,
+          "f0Hz": 136.1,
+          "rmsDb": -18.0,
+          "peakDb": -1.5,
+          "cer": 0.029,
+          "pass": true
+        }
+      ]
+    }
+  ]
+}
