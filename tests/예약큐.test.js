@@ -450,7 +450,7 @@ test('⑱ 돌림 원본 — 씨앗 판이 나간 뒤 다시 검사해 기록에 
     const mx = path.join(dir, '판본', 'MX', 'video.mp4');
     fs.writeFileSync(mx, 'mx');
     const st = fs.statSync(mx);
-    const prep = { 브랜드: 'LAB', 슬롯: '2026-11-12', 성격: '상시', 제목: name,
+    const prep = { 브랜드: 'LAB', 슬롯: '2026-11-12', 성격: '상시', 제목: name, AI표시: false,
       판: [{ 계정: 'lab-instagram', 시각: '2026-11-05T21:00+09:00', 파일: 'seed/video.mp4' },
         { 계정: 'lab-mx-youtube', 시각: '2026-11-12T13:00:00-06:00', 파일: '판본/MX/video.mp4', 돌림: true }],
       돌림: { 판본: { MX: { 파일: '게시/판본/MX/video.mp4' } } },
@@ -901,7 +901,7 @@ function 돌림원본(t, { recorded = { MX: ['lab-mx-youtube'], PY: ['lab-py-you
     const st = fs.statSync(path.join(repo, rel));
     return { 경로: rel, 판, 바이트: st.size, 수정: new Date(st.mtimeMs).toISOString(), sha256: '1'.repeat(64), 오디오비트레이트: [{ channels: 2, actualBps: 333421 }] };
   };
-  편('LAB_원본', { 브랜드: 'LAB', 슬롯: '2026-11-02', 성격: '상시', 제목: '돌림 원본',
+  편('LAB_원본', { 브랜드: 'LAB', 슬롯: '2026-11-02', 성격: '상시', 제목: '돌림 원본', AI표시: false,
     돌림: { 판본: { MX: { 파일: '게시/판본/MX/video.mp4' }, PY: { 파일: '게시/판본/PY/video.mp4' } } },
     판: [{ 계정: 'lab-instagram', 시각: '2026-11-02T20:00:00+08:00', 파일: 'seed/video.mp4' },
       { 계정: 'lab-mx-youtube', 시각: '2026-11-12T13:00:00-06:00', 파일: '판본/MX/video.mp4', 돌림: true },
@@ -1091,7 +1091,7 @@ test('⑱ --폴더가 저장소 꼴이 아니어서(옆에 tools 폴더 없음) 
     fs.writeFileSync(seed, 'seed');
     const st = fs.statSync(seed);
     const 경로 = `docs/마케팅/${name}/게시/seed/video.mp4`;
-    const prep = { 브랜드: 'LAB', 슬롯: '2026-11-12', 성격: '상시', 제목: name,
+    const prep = { 브랜드: 'LAB', 슬롯: '2026-11-12', 성격: '상시', 제목: name, AI표시: false,
       판: [{ 계정: 'lab-instagram', 시각: '2026-11-12T21:00+09:00', 파일: 경로 }], // 판 경로가 저장소 기준(docs/마케팅/…)이다
       검사: { 결과: '확인할 것', 파일: [{ 경로, 바이트: st.size, 수정: new Date(st.mtimeMs).toISOString(), sha256: '1'.repeat(64), 오디오비트레이트: [{ channels: 2, actualBps: 333421 }] }] } };
     편(name, prep, null, base, { 만든때: new Date(Date.now() + 5000).toISOString(), 영상: [맹검영상], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
@@ -1362,4 +1362,95 @@ test('12-07 v2 확인 검수 GD1 · GD2 — 자정 넘긴 판(울란바토르 00
   assert.deepEqual(끝칸.byDay['2026-12-08'].map((p) => p.folder), ['mn-안건'], '안 건 판도 같은 셈');
   assert.deepEqual([...(앞칸?.byDay['2026-12-08'] || []), ...(앞칸?.byDay['2026-12-09'] || [])], [], '그 현지 날짜의 12:00 이야기 칸에 들지 않는다');
   assert.deepEqual(끝칸.byDay['2026-12-09'] || [], []);
+});
+
+test('⑦ 예약큐 AI 표시 재차단(r2 A1 · A3 · CA1 · GA3 · GA4): 구판 API 누락 · 신판 틱톡 누락/false 오기재 · 전체 판 날짜 유지 · 기게시 원고 오류 격리 · 대기 판 원고 오류 fail-closed', (t) => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-AI표시-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const base = path.join(repo, 'docs', '마케팅');
+  fs.mkdirSync(path.join(repo, 'tools'), { recursive: true });
+  fs.mkdirSync(base, { recursive: true });
+  fs.writeFileSync(path.join(base, 'sns-계정.json'), JSON.stringify({ accounts: {
+    'lab-facebook': { brand: 'LAB', platform: 'facebook' },
+    'lab-tiktok': { brand: 'LAB', platform: 'tiktok' },
+    'lab-youtube': { brand: 'LAB', platform: 'youtube' },
+  } }));
+  const makeEp = (name, prep, postRes = null, extraFiles = {}) => {
+    const ep = path.join(base, name);
+    fs.mkdirSync(path.join(ep, '게시', '01'), { recursive: true });
+    const vf = path.join(ep, '게시', '01', 'video.mp4');
+    fs.writeFileSync(vf, 'video-bytes');
+    const st = fs.statSync(vf);
+    const rel = `docs/마케팅/${name}/게시/01/video.mp4`;
+    const fullPrep = {
+      ...prep,
+      검사: {
+        결과: '통과',
+        파일: [{ 경로: rel, 판: prep.판.map((p) => p.계정), 바이트: st.size, 수정: new Date(st.mtimeMs).toISOString(), sha256: '1'.repeat(64), 오디오비트레이트: [{ channels: 2, actualBps: 333421 }] }],
+      },
+    };
+    for (const [k, v] of Object.entries(extraFiles)) {
+      fs.mkdirSync(path.dirname(path.join(ep, k)), { recursive: true });
+      fs.writeFileSync(path.join(ep, k), v);
+    }
+    편(name, fullPrep, postRes, base);
+  };
+
+  // 1. A1-① · GA3: 2026-12-08 구판 페이스북 판에서 검사 통과 후 AI표시를 삭제(null)해도 고칠 것으로 차단한다
+  makeEp('LAB_구판페북누락_20261208', {
+    브랜드: 'LAB', 슬롯: '2026-12-08', 성격: '상시', 제목: '구판 페북 누락',
+    판: [{ 계정: 'lab-facebook', 시각: '2026-12-08T14:00:00+09:00', 파일: '게시/01/video.mp4' }],
+  });
+  // 2. CA1: 2026-12-09 신판 오팔린실사 편에서 틱톡 AI표시 누락을 고칠 것으로 차단한다
+  makeEp('LAB_오팔린신판_mn_20261209', {
+    브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-09', 성격: '상시', 제목: '오팔린 신판',
+    판: [
+      { 계정: 'lab-tiktok', 시각: '2026-12-09T14:00:00+09:00', 파일: '게시/01/video.mp4' },
+      { 계정: 'lab-youtube', 시각: '2026-12-09T14:00:00+09:00', 파일: '게시/01/video.mp4', AI표시: true },
+    ],
+  });
+  // 2-2. GA5(r3): 유튜브 AI표시: false 오기재 단독 편도 독립적으로 고칠 것 차단과 사유를 검증한다
+  makeEp('LAB_오팔린오기재단독_mn_20261209', {
+    브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-09', 성격: '상시', 제목: '오팔린 오기재 단독',
+    판: [
+      { 계정: 'lab-youtube', 시각: '2026-12-09T14:00:00+09:00', 파일: '게시/01/video.mp4', AI표시: false },
+    ],
+  });
+  // 3. A1-②: 날짜 없는 폴더에서 12-09 판은 이미 게시되고 12-08 틱톡 판만 대기 중이어도 전체 판 시각(12-09)을 유지해 틱톡 누락을 차단한다
+  makeEp('LAB_혼합시각', {
+    브랜드: 'LAB', 성격: '상시', 제목: '혼합 시각',
+    판: [
+      { 계정: 'lab-youtube', 시각: '2026-12-09T14:00:00+09:00', 파일: '게시/01/video.mp4', AI표시: true },
+      { 계정: 'lab-tiktok', 시각: '2026-12-08T14:00:00+09:00', 파일: '게시/01/video.mp4' },
+    ],
+  }, { 판: [{ 계정: 'lab-youtube', 상태: '게시됨' }] });
+  // 4. GA4: 이미 게시된 유튜브 판의 원고.json이 깨져 있어도 대기 중인 페이스북 판의 AI표시 누락을 정상 차단한다
+  makeEp('LAB_기게시원고깨짐_20261209', {
+    브랜드: 'LAB', 슬롯: '2026-12-09', 성격: '상시', 제목: '기게시 깨짐',
+    판: [
+      { 계정: 'lab-youtube', 시각: '2026-12-09T14:00:00+09:00', 파일: '게시/01/video.mp4', 원고: '게시/01/broken_yt.json', AI표시: true },
+      { 계정: 'lab-facebook', 시각: '2026-12-09T14:00:00+09:00', 파일: '게시/01/video.mp4' },
+    ],
+  }, { 판: [{ 계정: 'lab-youtube', 상태: '게시됨' }] }, { '게시/01/broken_yt.json': '{not-json' });
+  // 5. CA1 · GA4: 대기 판의 원고.json 자체가 깨져 있으면 예외를 삼키지 않고 fail-closed(「다시 검사」)로 알린다
+  makeEp('LAB_대기원고깨짐_20261209', {
+    브랜드: 'LAB', 슬롯: '2026-12-09', 성격: '상시', 제목: '대기 깨짐',
+    판: [{ 계정: 'lab-tiktok', 시각: '2026-12-09T14:00:00+09:00', 파일: '게시/01/video.mp4', 원고: '게시/01/broken_tt.json', AI표시: true }],
+  }, null, { '게시/01/broken_tt.json': '{broken' });
+
+  const r = 돌리기(base, '--오늘', '2026-12-08', '--일수', '5', '--json');
+  assert.equal(r.status, 0, r.stderr);
+  const byFolder = Object.fromEntries(JSON.parse(r.stdout).fix.map((x) => [x.folder, { check: x.check, why: x.checkWhy }]));
+  assert.equal(byFolder.LAB_구판페북누락_20261208?.check, '고칠 것');
+  assert.match(byFolder.LAB_구판페북누락_20261208?.why || '', /「AI표시」 칸이 없다/);
+  assert.equal(byFolder.LAB_오팔린신판_mn_20261209?.check, '고칠 것');
+  assert.match(byFolder.LAB_오팔린신판_mn_20261209?.why || '', /lab-tiktok/);
+  assert.equal(byFolder.LAB_오팔린오기재단독_mn_20261209?.check, '고칠 것');
+  assert.match(byFolder.LAB_오팔린오기재단독_mn_20261209?.why || '', /lab-youtube.*「AI표시」가 false지만 AI 생성 근거/);
+  assert.equal(byFolder.LAB_혼합시각?.check, '고칠 것');
+  assert.match(byFolder.LAB_혼합시각?.why || '', /lab-tiktok/);
+  assert.equal(byFolder.LAB_기게시원고깨짐_20261209?.check, '고칠 것');
+  assert.match(byFolder.LAB_기게시원고깨짐_20261209?.why || '', /lab-facebook/);
+  assert.equal(byFolder.LAB_대기원고깨짐_20261209?.check, '다시 검사');
+  assert.match(byFolder.LAB_대기원고깨짐_20261209?.why || '', /AI 표시 재검사 실패/);
 });

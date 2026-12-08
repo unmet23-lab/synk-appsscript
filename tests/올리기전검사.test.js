@@ -1420,3 +1420,389 @@ test('㉘ · ㉙ run 연결: 오팔린 멤버 잇달음은 확인할 것, 깨진
     assert.ok(꺼짐.record.건너뜀.includes('자료 PDF') && 꺼짐.record.건너뜀.includes('시각 다양성'));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('⑦ AI 표시 정책 보강(2026-12-08): 틱톡 누락 2026-12-09부터 고칠 것 · AI표시 false 오기재 교차 검사 · 구조화 AI표시판단 예외 · 1·2차 교차 검수 전수 반영', () => {
+  const 경고정리 = require('../tools/lib/경고정리.js');
+  const plate = (platform, ai, account = `acc-${platform}`, time = null) => ({ account, platform, blog: false, video: { path: 'v.mp4', exists: true, reduced: false }, ai, time, index: 0 });
+  // 1. 날짜 해석(A1 · GA4 · GA6): 단일 날짜·시각만 채택, 범위 문자열(20261208~20261209)은 거절해 다음 출처(슬롯)로 넘김, 미확인 날짜는 fail-closed
+  assert.equal(검사.bundleDateYmd({ name: 'LAB_녹틴인사_mn_20261208', prep: { 슬롯: '2026-12-09' } }), '20261208');
+  assert.equal(검사.bundleDateYmd({ name: 'LAB_오팔린억양_mn_20261209', prep: { 슬롯: '2026-12-08' } }), '20261209');
+  assert.equal(검사.bundleDateYmd({ name: 'promo-20261210', prep: {} }), '20261210');
+  assert.equal(검사.bundleDateYmd({ name: 'promo_20261210_v2', prep: {} }), '20261210');
+  assert.equal(검사.bundleDateYmd({ name: '20261211_special', prep: {} }), '20261211');
+  assert.equal(검사.bundleDateYmd({ name: 'bad_20260230', prep: { 날짜: '2026-12-09 13:00' } }), '20261209');
+  assert.equal(검사.bundleDateYmd({ name: 'undated', prep: { 슬롯: '20261210' } }), '20261210');
+  // GA6: 날짜 범위(20261208~20261209 · 2026-12-08~2026-12-09)는 시작일로 확정하지 않고 다음 유효 출처(슬롯)로 넘긴다
+  assert.equal(검사.bundleDateYmd({ name: 'undated', prep: { 날짜: '20261208~20261209', 슬롯: '2026-12-09' } }), '20261209');
+  assert.equal(검사.bundleDateYmd({ name: 'undated', prep: { 날짜: '2026-12-08~2026-12-09', 슬롯: '2026-12-09' } }), '20261209');
+  assert.equal(검사.bundleDateYmd({ name: 'undated', prep: { 슬롯: '2026-12-32' } }, [plate('tiktok', null, 'acc-tiktok', '2026-12-12T14:00:00+09:00')]), '20261212');
+  assert.equal(검사.bundleDateYmd({ name: 'undated', prep: {} }), null);
+  // 날짜 미확인 편도 fail-closed(고칠 것)
+  const undatedNull = 검사.aiLabelFindings({ name: 'PULSE_무날짜', prep: { 브랜드: 'PULSE', 슬롯: '2026-12-32' } }, [plate('tiktok', null), plate('youtube', false)]);
+  assert.deepEqual(undatedNull.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '고칠 것:ai-label:acc-tiktok',
+    '고칠 것:ai-label-mismatch:acc-youtube',
+  ]);
+  // GA6: 날짜 범위 + 2026-12-09 슬롯 틱톡 누락은 고칠 것
+  assert.deepEqual(
+    검사.aiLabelFindings({ name: 'undated', prep: { 날짜: '20261208~20261209', 슬롯: '2026-12-09' } }, [plate('tiktok', null)]).map((f) => `${f.level}:${f.code}`),
+    ['고칠 것:ai-label'],
+  );
+
+  // 2. 틱톡 AI표시 누락: 확인된 구판(<= 2026-12-08)은 확인할 것, 2026-12-09부터는 고칠 것. 유튜브·인스타·페북은 늘 고칠 것, 샤오홍수는 늘 확인할 것
+  const oldNull = 검사.aiLabelFindings({ name: 'LAB_시험_20261208', prep: { 브랜드: 'LAB' } }, [
+    plate('youtube', null), plate('tiktok', null), plate('xiaohongshu', null),
+  ]);
+  assert.deepEqual(oldNull.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '고칠 것:ai-label:acc-youtube',
+    '확인할 것:ai-label:acc-tiktok',
+    '확인할 것:ai-label:acc-xiaohongshu',
+  ]);
+  const newNull = 검사.aiLabelFindings({ name: 'LAB_시험_20261209', prep: { 브랜드: 'LAB' } }, [
+    plate('youtube', null), plate('instagram', null), plate('facebook', null), plate('tiktok', null), plate('xiaohongshu', null),
+  ]);
+  assert.deepEqual(newNull.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '고칠 것:ai-label:acc-youtube',
+    '고칠 것:ai-label:acc-instagram',
+    '고칠 것:ai-label:acc-facebook',
+    '고칠 것:ai-label:acc-tiktok',
+    '확인할 것:ai-label:acc-xiaohongshu',
+  ]);
+  assert.match(newNull.find((f) => f.where === 'acc-tiktok').message, /C2PA/);
+  // CA3: 영상 없는 판(plate.video === null)은 기존 run() 루프의 `if (!plate.video) continue`와 동일하게 건너뛴다
+  assert.deepEqual(검사.aiLabelFindings({ name: 'LAB_시험_20261209', prep: { 브랜드: 'LAB' } }, [
+    { account: 'acc-ig', platform: 'instagram', blog: false, video: null, ai: null, index: 0 },
+  ]), []);
+
+  // 3. 실사 AI 인물(GA2 · A3): LAB은 편형식판정과 통일, 브랜드 공백·대소문자 정규화 및 LAB_ 접두사 폴백
+  const realOld = 검사.aiLabelFindings(
+    { name: 'LAB_녹틴인사_mn_20261208', prep: { 브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-09' } },
+    [plate('youtube', false), plate('tiktok', false)],
+  );
+  assert.deepEqual(realOld.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '확인할 것:ai-label-mismatch:acc-youtube',
+    '확인할 것:ai-label-mismatch:acc-tiktok',
+  ]);
+  const opalinEn = 검사.aiLabelFindings(
+    { name: 'LAB_OPALIN_hello_20261209', prep: { 브랜드: 'LAB' } },
+    [plate('youtube', false, 'lab-youtube')],
+  );
+  assert.deepEqual(opalinEn.map((f) => `${f.level}:${f.code}:${f.where}`), ['고칠 것:ai-label-mismatch:lab-youtube']);
+  assert.deepEqual(검사.aiLabelFindings(
+    { name: 'LAB_오팔린이름_20261210', prep: { 브랜드: 'LAB', 형식: '손글씨이름' } },
+    [plate('youtube', false, 'lab-youtube')],
+  ), []);
+  assert.deepEqual(검사.aiLabelFindings(
+    { name: 'campaign_20261209', prep: { 브랜드: ' pulse ' } },
+    [plate('instagram', false)],
+  ).map((f) => `${f.level}:${f.code}`), ['고칠 것:ai-label-mismatch']);
+  for (const b of [{ name: 'LAB_계란달걀_20261209', prep: { 브랜드: 'lab' } }, { name: 'LAB_계란달걀_20261209', prep: { 브랜드: 'LAB ' } }, { name: 'LAB_계란달걀_20261209', prep: {} }]) {
+    assert.deepEqual(검사.aiLabelFindings(b, [plate('youtube', false), plate('tiktok', false)], { voiceList: [{ wav: 'a.wav' }] }), []);
+  }
+  assert.deepEqual(검사.aiLabelFindings({ name: 'LAB_오팔린틀', prep: { 브랜드: 'LAB' } }, [plate('youtube', false)]), []);
+  assert.deepEqual(검사.aiLabelFindings(
+    { name: 'LAB_오팔린억양_mn_20261209', prep: { 브랜드: 'LAB', 형식: '오팔린실사' } },
+    [plate('youtube', true), plate('tiktok', true)],
+  ), []);
+
+  // 4. 비-LAB(synkbrief · yuhobuilds) AI 나레이션 음성 근거
+  const sbVoice = 검사.aiLabelFindings(
+    { name: 'synkbrief_테스트_20261209', prep: { 브랜드: 'synkbrief' } },
+    [plate('instagram', false), plate('tiktok', false)],
+    { voiceList: [{ wav: 'n1.wav' }] },
+  );
+  assert.deepEqual(sbVoice.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '고칠 것:ai-label-mismatch:acc-instagram',
+    '고칠 것:ai-label-mismatch:acc-tiktok',
+  ]);
+  assert.deepEqual(검사.aiLabelFindings(
+    { name: 'synkbrief_무음화면녹화_20261209', prep: { 브랜드: 'synkbrief' } },
+    [plate('instagram', false)],
+    { voiceList: [] },
+  ), []);
+
+  // 5. 엄격 열거형 AI표시판단 예외(설계 검토 2C · r1 A2/GA3/GA5 · r2 GA1/GA7 · r3 GA6):
+  //   - 자유 문자열, 까닭 키 포함(TTS 자백 문장 포함), 알 수 없는 키, 잘못된 열거형 값, 와일드카드는 모두 거절(GA6 원천 소멸)
+  const badReasons = [
+    '', '짧음', '*', '전체', '*****', '-----', '가가가가가', '전체 예외입니다', 'all plates exempt', 123,
+    '직접 촬영 없이 실사 AI 영상으로 만들었고 사람 목소리 대신 TTS를 사용했다',
+    { 근거: { 시각: '직접촬영', 음성: '직접녹음' }, 까닭: '직접 촬영 없이 실사 AI 영상으로 만들었고 사람 목소리 대신 TTS를 사용했다' },
+    { 근거: { 시각: '직접촬영' }, 까닭: '직접 촬영한 카메라 원본 영상' },
+    { 근거: { 시각: '직접촬영', 기타: 'x' } },
+    { 근거: { 시각: ['직접촬영'] } },
+    { 근거: { 시각: 'AI영상' } },
+    { 근거: {} },
+  ];
+  for (const bad of badReasons) {
+    const rejected = 검사.aiLabelFindings(
+      { name: 'PULSE_광고_20261209', prep: { 브랜드: 'PULSE', AI표시판단: bad } },
+      [plate('youtube', false)],
+    );
+    assert.deepEqual(rejected.map((f) => `${f.level}:${f.code}`), [
+      '확인할 것:ai-label-reason',
+      '고칠 것:ai-label-mismatch',
+    ], `bad=${JSON.stringify(bad)}`);
+  }
+  //   - GA3: 준비.json 명시 AI 표식(AI음성: true 등)은 자기 모순이라 엄격 열거형 AI표시판단으로도 완화 불가
+  const hardConflict = 검사.aiLabelFindings(
+    { name: 'synkbrief_모순_20261209', prep: { 브랜드: 'synkbrief', AI음성: true, AI표시판단: { 근거: { 시각: '직접촬영', 음성: '직접녹음' } } } },
+    [plate('youtube', false)],
+  );
+  assert.deepEqual(hardConflict.map((f) => `${f.level}:${f.code}`), ['고칠 것:ai-label-mismatch']);
+  assert.match(hardConflict[0].message, /모순되어/);
+  //   - GA3: 실사 시각 + 음성 근거가 둘 다 있는데 시각 근거만 채우면 음성 근거 미해소로 고칠 것 유지
+  const partialReason = 검사.aiLabelFindings(
+    { name: 'PULSE_혼합_20261209', prep: { 브랜드: 'PULSE', AI표시판단: { 근거: { 시각: '직접촬영' } } } },
+    [plate('youtube', false)],
+    { voiceList: [{ wav: 'v.wav' }] },
+  );
+  assert.deepEqual(partialReason.map((f) => `${f.level}:${f.code}`), ['고칠 것:ai-label-mismatch']);
+  assert.match(partialReason[0].message, /AI 나레이션 음성 파일/);
+  //   - GA3 · GA5 · GA7 · 2C: 모든 추론 축을 엄격 열거형으로 선언한 판만 완화, 경고 본문은 true 강제 대신 확인 안내 + enum 고정 문구, 경고정리 호환
+  const scoped = 검사.aiLabelFindings(
+    { name: 'PULSE_실사촬영_20261209', prep: { 브랜드: 'PULSE', AI표시판단: {
+      'pulse-yt': { 근거: { 시각: '직접촬영', 음성: '직접녹음' } },
+      '*': { 근거: { 시각: '직접촬영', 음성: '직접녹음' } },
+    } } },
+    [plate('youtube', false, 'pulse-yt'), plate('tiktok', false, 'pulse-tt'), plate('tiktok', null, 'pulse-tt-null')],
+    { voiceList: [{ wav: 'v.wav' }] },
+  );
+  assert.deepEqual(scoped.map((f) => `${f.level}:${f.code}:${f.where}`), [
+    '확인할 것:ai-label-reason:준비.json',
+    '확인할 것:ai-label-mismatch:pulse-yt',
+    '고칠 것:ai-label-mismatch:pulse-tt',
+    '고칠 것:ai-label:pulse-tt-null',
+  ]);
+  const excusedItem = scoped.find((f) => f.where === 'pulse-yt');
+  assert.match(excusedItem.message, /현재 AI 표시와 비AI 제작 근거를 확인한다 · 「AI표시판단」: 시각=직접촬영 · 음성=직접녹음$/);
+  assert.doesNotMatch(excusedItem.message, /true로 고친다/);
+  assert.match(경고정리.이력글(excusedItem), /^「AI표시판단」: 시각=직접촬영 · 음성=직접녹음 · pulse-yt · /);
+  const folded = 경고정리.경고분류([excusedItem], new Set());
+  assert.equal(folded.접힘.length, 1);
+  assert.equal(folded.새로뜸.length, 0);
+});
+
+test('⑦ 단일 음성 수집기 · 세 진입점 패리티(설계 검토 1A · r2 A2/GA2/GA5 · r3 GA1/GA2/GA3/GA7 · E1~E5)', async () => {
+  const 작업실예약 = require('../tools/작업실예약.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai음성탐색-'));
+  const mainRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai공용본-'));
+  try {
+    fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'docs', '마케팅'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify({ accounts: {
+      'synkbrief-youtube': { platform: 'youtube', madeForKids: false, handle: '@synkbrief' },
+    } }));
+    const prepBase = (more = {}) => ({
+      브랜드: 'synkbrief', 슬롯: '2026-12-09',
+      판: [{ 계정: 'synkbrief-youtube', 파일: '게시/01/video.mp4', 시각: '2099-12-09T14:00:00+09:00', 게시글: '게시/01/게시문안.txt', 원고: '게시/01/원고.json', AI표시: false }],
+      ...more,
+    });
+    const baseFiles = {
+      '게시/01/video.mp4': 'x',
+      '게시/01/원고.json': JSON.stringify({ title: 'T', caption: 'D', language: 'ko', audioLanguage: 'ko', madeForKids: false }),
+      '게시/01/게시문안.txt': '[제목]\nT\n\n[설명]\nD',
+    };
+    const ytChannel = { channels: [{ id: 'ch-sb', name: 'synkbrief', platform: 'youtube', active: true, canPublish: true, capability: { canPublish: true, mode: 'automatic', connection: { profile: 'synkbrief' }, options: ['language', 'audioLanguage', 'madeWithAi'] } }] };
+    const runOpts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+
+    const checkParity = (dir, { withMain = false, expectBlocked, label }) => {
+      const b = withMain ? { ...묶음.load(dir), mediaRoot: mainRoot } : 묶음.load(dir);
+      const direct = 검사.aiLabelFindings(b, 묶음.plates(b)).filter((f) => f.level === '고칠 것' && f.code === 'ai-label-mismatch');
+      const planned = 작업실예약.planBundle(b, ytChannel)[0];
+      const planBlocked = planned.reasons.some((r) => /AI 나레이션 음성 파일/.test(r));
+      assert.equal(direct.length > 0, expectBlocked, `[aiLabelFindings] ${label}`);
+      assert.equal(planBlocked, expectBlocked, `[작업실예약.planBundle] ${label}`);
+      return b;
+    };
+
+    // 1. r2 A2-①: 준비.json 「목소리」 오타 경로 뒤에도 remotion/public/vo/*.wav 폴백 검출
+    const typoDir = 편만들기(root, 'synkbrief_오타목소리_20261209', prepBase({ 목소리: ['없는폴더/vo'] }), { ...baseFiles, 'remotion/public/vo/n1.wav': 'wav' });
+    checkParity(typoDir, { expectBlocked: true, label: 'A2 오타 목소리 폴백' });
+
+    // 2. r2 A2-②: remotion/public/vo/vo.json에 .wav 없이 lines: []만 있으면 오탐 0건
+    const emptyVoDir = 편만들기(root, 'synkbrief_빈vo_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [] }) });
+    checkParity(emptyVoDir, { expectBlocked: false, label: 'A2 빈 vo.json' });
+
+    // 3. r2 GA5 + 2C: WAV 삭제 후 vo.json(lines 1개 이상)만 남아도 검출되고 나레이션굽기 매니페스트라 AI표시판단으로 완화 불가
+    const voOnlyDir = 편만들기(root, 'synkbrief_vo만남김_20261209', prepBase({ AI표시판단: { 근거: { 음성: '직접녹음' } } }), { ...baseFiles, '음성/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [{ id: 'n1', src: 'n1.wav' }] }) });
+    assert.equal(검사.voiceFiles(묶음.load(voOnlyDir)).length, 0);
+    const voOnlyB = checkParity(voOnlyDir, { expectBlocked: true, label: 'GA5 삭제된 WAV + vo.json(강한 근거)' });
+    assert.match(검사.aiLabelFindings(voOnlyB, 묶음.plates(voOnlyB))[0].message, /모순되어/);
+
+    // 4. r3 GA1: 준비.json 「목소리」에 직접 지정한 n1.mp3를 올리기전검사.run과 작업실예약.planBundle 모두 동일 차단
+    const mp3Dir = 편만들기(root, 'synkbrief_직접mp3_20261209', prepBase({ 목소리: ['음성/n1.mp3'] }), { ...baseFiles, '음성/n1.mp3': 'mp3' });
+    checkParity(mp3Dir, { expectBlocked: true, label: 'GA1 직접 지정 n1.mp3' });
+    const mp3Run = await 검사.run(mp3Dir, runOpts);
+    assert.ok(mp3Run.findings.some((f) => f.level === '고칠 것' && f.code === 'ai-label-mismatch'));
+
+    // 5. r3 GA2 · GA7 · E4: 깊이 6 경로 remotion/public/vo/ko/voice/v2/n1.wav 및 vo.json 단독 모두 검출
+    const deepWavDir = 편만들기(root, 'synkbrief_깊은wav_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/ko/voice/v2/n1.wav': 'wav' });
+    checkParity(deepWavDir, { expectBlocked: true, label: 'GA2 깊이 6 wav' });
+    const deepVoDir = 편만들기(root, 'synkbrief_깊은vo_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/ko/voice/v2/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [{ id: 'n1', src: 'n1.wav' }] }) });
+    checkParity(deepVoDir, { expectBlocked: true, label: 'GA7 깊이 6 vo.json' });
+
+    // 6. r2 GA2: 운영 사본에 wav가 없고 공용 작업본(mainRoot)에만 remotion/public/vo/n1.wav가 있으면 차단
+    const wtDir = 편만들기(root, 'synkbrief_공용음성_20261209', prepBase(), baseFiles);
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_공용음성_20261209', 'remotion', 'public', 'vo'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_공용음성_20261209', 'remotion', 'public', 'vo', 'n1.wav'), 'wav');
+    checkParity(wtDir, { withMain: true, expectBlocked: true, label: 'GA2 공용 작업본 fallback wav' });
+
+    // 7. r3 GA3: 운영 사본의 음성/vo.json이 lines: []이면 공용 작업본(mainRoot)의 옛 음성/vo.json을 섀도우해 오차단하지 않는다
+    const shadowDir = 편만들기(root, 'synkbrief_섀도우_20261209', prepBase(), { ...baseFiles, '음성/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [] }) });
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_섀도우_20261209', '음성'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_섀도우_20261209', '음성', 'vo.json'), JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [{ id: 'old', src: 'old.wav' }] }));
+    checkParity(shadowDir, { withMain: true, expectBlocked: false, label: 'GA3 primary 빈 vo.json이 fallback vo.json 섀도우' });
+
+    // 8. E1 매니페스트 권위: 운영 사본의 remotion/public/vo/vo.json이 lines: []이면 공용 작업본의 옛 remotion/public/vo/n1.wav도 억제한다
+    const authDir = 편만들기(root, 'synkbrief_매니페스트권위_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [] }) });
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_매니페스트권위_20261209', 'remotion', 'public', 'vo'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_매니페스트권위_20261209', 'remotion', 'public', 'vo', 'n1.wav'), 'old-wav');
+    checkParity(authDir, { withMain: true, expectBlocked: false, label: 'E1 빈 vo.json이 fallback 잔여 wav 억제' });
+
+    // 9. E2 fail-closed: 손상된 vo.json은 근거 있음으로 안전 차단
+    const corruptDir = 편만들기(root, 'synkbrief_손상vo_20261209', prepBase(), { ...baseFiles, '음성/vo.json': '{broken-json' });
+    checkParity(corruptDir, { expectBlocked: true, label: 'E2 손상 vo.json fail-closed' });
+
+    // 10. E3 + E8: remotion/public/sfx/boom.mp3 · bgm/track.mp3 · 빈 음성/계획.json은 과차단하지 않는다
+    const cleanDir = 편만들기(root, 'synkbrief_효과음만_20261209', prepBase(), {
+      ...baseFiles,
+      'remotion/public/sfx/boom.mp3': 'sfx',
+      'bgm/track.mp3': 'bgm',
+      '음성/계획.json': JSON.stringify({ lines: [] }),
+    });
+    checkParity(cleanDir, { expectBlocked: false, label: 'E3/E8 sfx·bgm·빈 계획 오탐 없음' });
+
+    // 11. r4 GA1-①: 공용 작업본에만 빈 vo.json과 n1.wav가 함께 있으면 fallback 빈 vo.json이 fallback wav를 억제하지 않는다
+    const fbBothDir = 편만들기(root, 'synkbrief_공용빈vo와wav_20261209', prepBase(), baseFiles);
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_공용빈vo와wav_20261209', 'remotion', 'public', 'vo'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_공용빈vo와wav_20261209', 'remotion', 'public', 'vo', 'vo.json'), JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [] }));
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_공용빈vo와wav_20261209', 'remotion', 'public', 'vo', 'n1.wav'), 'wav');
+    checkParity(fbBothDir, { withMain: true, expectBlocked: true, label: 'r4 GA1 fallback 빈 vo.json은 fallback wav 미억제' });
+
+    // 12. r4 GA1-②: 운영 사본 상위 remotion/public/vo/vo.json이 lines: []이면 공용 작업본 하위 ko/vo.json도 억제된다
+    const subShadowDir = 편만들기(root, 'synkbrief_상위빈vo하위공용_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [] }) });
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_상위빈vo하위공용_20261209', 'remotion', 'public', 'vo', 'ko'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_상위빈vo하위공용_20261209', 'remotion', 'public', 'vo', 'ko', 'vo.json'), JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: [{ id: 'old', src: 'old.wav' }] }));
+    checkParity(subShadowDir, { withMain: true, expectBlocked: false, label: 'r4 GA1 상위 primary 빈 vo.json이 하위 fallback vo.json 억제' });
+
+    // 13. r4 GA2: 운영 사본 vo.json에 lines가 문자열이거나 누락되면 손상(fail-closed)으로 처리해 fallback wav를 억제하지 않는다
+    const badLinesDir = 편만들기(root, 'synkbrief_손상lines_20261209', prepBase(), { ...baseFiles, 'remotion/public/vo/vo.json': JSON.stringify({ tool: 'tools/나레이션굽기.mjs', lines: 'not-array' }) });
+    fs.mkdirSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_손상lines_20261209', 'remotion', 'public', 'vo'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', '마케팅', 'synkbrief_손상lines_20261209', 'remotion', 'public', 'vo', 'n1.wav'), 'wav');
+    checkParity(badLinesDir, { withMain: true, expectBlocked: true, label: 'r4 GA2 비배열 lines 손상 fail-closed' });
+
+    // 14. r4 GA3: 음성/계획.json의 배열 versions([{ lines: [...] }])도 나레이션굽기 로더와 동일하게 근거로 검출한다
+    const arrVerDir = 편만들기(root, 'synkbrief_배열versions_20261209', prepBase(), {
+      ...baseFiles,
+      '음성/계획.json': JSON.stringify({ versions: [{ lines: [{ id: 'n1', text: '한 줄 해설입니다.' }] }] }),
+    });
+    checkParity(arrVerDir, { expectBlocked: true, label: 'r4 GA3 배열 versions 계획.json 검출' });
+
+    // 15. r4 GA4: 공용 작업본에 편 미러 폴더가 없어도 목소리 저장소 기준 공용 경로(docs/shared/n1.wav)를 조회한다
+    const sharedDir = 편만들기(root, 'synkbrief_공용직접경로_20261209', prepBase({ 목소리: ['docs/shared/n1.wav'] }), baseFiles);
+    fs.mkdirSync(path.join(mainRoot, 'docs', 'shared'), { recursive: true });
+    fs.writeFileSync(path.join(mainRoot, 'docs', 'shared', 'n1.wav'), 'shared-wav');
+    checkParity(sharedDir, { withMain: true, expectBlocked: true, label: 'r4 GA4 미러 폴더 없는 mediaRoot 저장소 기준 목소리' });
+
+    // 16. r5 GA1: versions를 쓰는 계획.json에서는 사용하지 않는 상위 lines를 읽지 않아 빈 versions가 오차단되지 않는다
+    const verOnlyDir = 편만들기(root, 'synkbrief_버전상위무시_20261209', prepBase(), {
+      ...baseFiles,
+      '음성/계획.json': JSON.stringify({ versions: { ko: { lines: [] } }, lines: [{ id: 'n1', text: '이전 해설' }] }),
+    });
+    checkParity(verOnlyDir, { expectBlocked: false, label: 'r5 GA1 versions 계획의 미사용 상위 lines 무시' });
+
+    // 17. r5 GA2: 단일 판 계획.json의 배열 variants는 강한 음성 근거(nonEmpty)로 남아 AI표시판단으로 완화할 수 없다
+    const arrVarDir = 편만들기(root, 'synkbrief_배열variants_20261209', prepBase({ AI표시판단: { 근거: { 음성: '직접녹음' } } }), {
+      ...baseFiles,
+      '음성/계획.json': JSON.stringify({ lines: [], variants: [{ text: '한 줄 해설입니다.' }] }),
+    });
+    const arrVarB = checkParity(arrVarDir, { expectBlocked: true, label: 'r5 GA2 배열 variants 강한 근거 유지' });
+    assert.match(검사.aiLabelFindings(arrVarB, 묶음.plates(arrVarB))[0].message, /모순되어/);
+
+    // 18. r5 GA3: versions.en의 미사용 segments 오류가 versions.ko의 확인된 강한 음성 근거를 지우지 않는다
+    const multiVerDir = 편만들기(root, 'synkbrief_판혼합오류_20261209', prepBase({ AI표시판단: { 근거: { 음성: '직접녹음' } } }), {
+      ...baseFiles,
+      '음성/계획.json': JSON.stringify({ versions: { ko: { lines: [{ id: 'n1', text: '한 줄' }] }, en: { lines: [], segments: '이전 계획' } } }),
+    });
+    const multiVerB = checkParity(multiVerDir, { expectBlocked: true, label: 'r5 GA3 ko 강한 근거 보존' });
+    assert.match(검사.aiLabelFindings(multiVerB, 묶음.plates(multiVerB))[0].message, /모순되어/);
+
+    // 19. r6 GA1: {"lines":false}처럼 유효한 lines·segments가 없는 손상 계획.json은 empty가 아니라 unreadable(fail-closed)로 차단한다
+    const falseLinesDir = 편만들기(root, 'synkbrief_손상linesFalse_20261209', prepBase(), {
+      ...baseFiles,
+      '음성/계획.json': JSON.stringify({ lines: false }),
+    });
+    checkParity(falseLinesDir, { expectBlocked: true, label: 'r6 GA1 lines:false 손상 계획 fail-closed' });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(mainRoot, { recursive: true, force: true });
+  }
+});
+
+test('⑦ run · 작업실예약 연결(GA1 · GA4 · CA2): 2026-12-09 오팔린실사 편 차단, 잘못된 슬롯 2026-12-32 차단, 검사 후 AI표시 false 변조·누락 시 작업실예약 차단', async () => {
+  const 작업실예약 = require('../tools/작업실예약.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai표시정책-'));
+  const mkt = path.join(root, 'docs', '마케팅');
+  fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
+  fs.mkdirSync(mkt, { recursive: true });
+  fs.writeFileSync(path.join(mkt, 'sns-계정.json'), JSON.stringify({ accounts: {
+    'lab-youtube': { platform: 'youtube', madeForKids: false, handle: '@synkmn' },
+    'lab-tiktok': { platform: 'tiktok', handle: '@synkmn' },
+  } }));
+  try {
+    const dir = 편만들기(root, 'LAB_오팔린억양_mn_20261209', {
+      브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-09', 출연멤버: '세린',
+      판: [
+        { 계정: 'lab-youtube', 파일: '게시/01-yt/video.mp4', 시각: '2026-12-09T14:00:00+09:00', 게시글: '게시/01-yt/게시문안.txt', 원고: '게시/01-yt/원고.json', AI표시: false },
+        { 계정: 'lab-tiktok', 파일: '게시/02-tt/upload_10MB.mp4', 시각: '2026-12-09T14:00:00+09:00', 게시글: '게시/02-tt/캡션.txt' },
+      ],
+    }, {
+      '게시/01-yt/video.mp4': 'x',
+      '게시/01-yt/원고.json': JSON.stringify({ title: 'Title', caption: 'Desc', language: 'mn', audioLanguage: 'ko', madeForKids: false }),
+      '게시/01-yt/게시문안.txt': '[제목]\nTitle\n\n[설명]\nDesc',
+      '게시/02-tt/upload_10MB.mp4': 'x',
+      '게시/02-tt/캡션.txt': 'Caption',
+    });
+    const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+    const { findings } = await 검사.run(dir, opts);
+    const list = findings.map((f) => `${f.level}:${f.code}:${f.where}`);
+    assert.ok(list.includes('고칠 것:ai-label-mismatch:lab-youtube'), list.join('\n'));
+    assert.ok(list.includes('고칠 것:ai-label:lab-tiktok'), list.join('\n'));
+    assert.ok(list.includes('확인할 것:reduced-copy:lab-tiktok'), list.join('\n'));
+
+    // GA4: 존재하지 않는 달력 슬롯(2026-12-32)은 slot 고칠 것으로 잡히고 날짜 없는 PULSE 틱톡 판도 고칠 것 유지
+    const badSlotDir = 편만들기(root, 'PULSE_잘못된슬롯', {
+      브랜드: 'PULSE', 슬롯: '2026-12-32',
+      판: [{ 계정: 'lab-tiktok', 파일: '게시/01/video.mp4', 시각: '2026-12-12T14:00:00+09:00', 게시글: '게시/01/캡션.txt' }],
+    }, { '게시/01/video.mp4': 'x', '게시/01/캡션.txt': 'Caption' });
+    const badSlotRes = await 검사.run(badSlotDir, opts);
+    const badList = badSlotRes.findings.map((f) => `${f.level}:${f.code}:${f.where}`);
+    assert.ok(badList.includes('고칠 것:slot:준비.json'), badList.join('\n'));
+    assert.ok(badList.includes('고칠 것:ai-label:lab-tiktok'), badList.join('\n'));
+
+    // GA1 · CA2: 검사 통과 뒤 AI표시 false 변조와 AI표시 삭제(null) 모두 작업실예약.planBundle이 중복 메시지 없이 차단한다
+    const vFile = path.join(dir, '게시', '01-yt', 'video.mp4');
+    const st = fs.statSync(vFile);
+    const sha = require('node:crypto').createHash('sha256').update(fs.readFileSync(vFile)).digest('hex');
+    const prepPath = path.join(dir, '게시', '준비.json');
+    const prep = JSON.parse(fs.readFileSync(prepPath, 'utf8'));
+    prep.판[0].시각 = '2099-12-09T14:00:00+09:00';
+    prep.검사 = {
+      도구: 'tools/올리기전검사.js', 시각: '2026-12-08T12:00:00+09:00', 결과: '통과',
+      고칠것: [], 확인할것: [],
+      파일: [{ 경로: 'docs/마케팅/LAB_오팔린억양_mn_20261209/게시/01-yt/video.mp4', 바이트: st.size, 수정: new Date(st.mtimeMs).toISOString(), sha256: sha }],
+    };
+    fs.writeFileSync(prepPath, JSON.stringify(prep, null, 2));
+    const ws = { channels: [{ id: 'ch-yt', name: 'synkmn', platform: 'youtube', active: true, canPublish: true, capability: { canPublish: true, mode: 'automatic', connection: { profile: 'synkmn' }, options: ['language', 'audioLanguage', 'madeWithAi'] } }] };
+    const planned = 작업실예약.planBundle(묶음.load(dir), ws);
+    const ytRow = planned.find((r) => r.account === 'lab-youtube');
+    assert.equal(ytRow.eligible, false);
+    assert.ok(ytRow.reasons.some((r) => /「AI표시」가 false지만 AI 생성 근거/.test(r)), ytRow.reasons.join('\n'));
+
+    delete prep.판[0].AI표시;
+    fs.writeFileSync(prepPath, JSON.stringify(prep, null, 2));
+    const plannedNull = 작업실예약.planBundle(묶음.load(dir), ws).find((r) => r.account === 'lab-youtube');
+    assert.equal(plannedNull.eligible, false);
+    assert.equal(plannedNull.reasons.filter((r) => /「AI표시」 칸이 없다/.test(r)).length, 1);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

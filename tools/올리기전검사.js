@@ -16,7 +16,7 @@
  *      준비.json에 「키트원고」(SNS 키트 원고 HTML)가 있으면 tools/SNS키트굽기.js 검사를 그대로 돌린다.
  *   ⑥ 게시글 규칙(tools/lib/게시글규칙.js) — 첫 125자 훅, 인스타 해시태그 5개, 상대 날짜·내부 번호·도구 이름, 플랫폼 한도,
  *      블로그·링크드인 원고의 숫자가 영상(화면 글·나레이션)·게시글과 맞는지
- *   ⑦ 올릴 칸 — 원본 파일(화질 낮춘 사본 아님), 유튜브 제목·언어·아동용 아님, AI 표시, 시각·슬롯·시한, 글 속 링크 응답 200
+ *   ⑦ 올릴 칸 — 원본 파일(화질 낮춘 사본 아님), 유튜브 제목·언어·아동용 아님, AI 표시(유튜브·인스타·페북 누락은 고칠 것, 틱톡 누락과 실사 AI·AI 나레이션의 AI표시: false 오기재는 2026-12-09 편부터 고칠 것 · 이전 편은 확인할 것 · 실사 촬영/육성 예외는 준비.json 「AI표시판단」), 시각·슬롯·시한, 글 속 링크 응답 200
  *   ⑧ 가져갈 프롬프트(10-22, yuhobuilds만) — 준비.json 「프롬프트」가 없으면 확인할 것, 있으면 synk.im/prompts 응답 200과 그 항목이 공개본에 있는지
  *   ⑨ 틱톡 판(10-26, 제작 절차 4) — 인스타 영상 판에 짝 틱톡 판이 없거나(「틱톡없음」에 까닭이 없을 때), 틱톡 판이 키워드 DM 인스타 판 ·
  *      고정 댓글 유튜브 판과 같은 영상이면(끝 말이 틱톡에 없는 길을 가리킬 수 있다) 확인할 것
@@ -144,6 +144,10 @@ const 장부 = require('./게시장부.js');
 const 그림검사 = require('./그림검사.js');
 const { FORMATS, OWN_FORMATS } = require('./lib/돌림.js'); // 이야기 · 노래 · 퀴즈(21:00 칸은 11-10 밤부터 노래)
 const { 미디어경로 } = require('./lib/공용작업본.js');
+const {
+  AI_LABEL_PLATFORMS, AI_POLICY_FIX_FROM, validYmd, bundleDateInfo, bundleDateYmd,
+  aiLabelReason, aiEvidenceItems, aiEvidenceOf, reasonCoversEvidence, aiLabelFindings, aiLabelBlock,
+} = require('./lib/AI표시관문.js');
 
 const { FIX, LOOK } = 규칙;
 const SAFE = { left: 65, right: 920, top: 269, bottom: 1428 };
@@ -1371,8 +1375,8 @@ async function run(dir, opts = {}) {
   } catch { /* 아직 없다 */ }
 
   if (!prep.브랜드) add(FIX, 'brand', '준비.json', '「브랜드」가 없다');
-  const slotOk = /^\d{4}-\d{2}-\d{2}$/.test(prep.슬롯 || '');
-  if (!slotOk) add(FIX, 'slot', '준비.json', '「슬롯」(올릴 날 YYYY-MM-DD)이 없다');
+  const slotOk = /^\d{4}-\d{2}-\d{2}$/.test(prep.슬롯 || '') && Boolean(validYmd(String(prep.슬롯).replace(/-/g, '')));
+  if (!slotOk) add(FIX, 'slot', '준비.json', prep.슬롯 ? `「슬롯」이 올바른 날짜(YYYY-MM-DD)가 아니다: ${prep.슬롯}` : '「슬롯」(올릴 날 YYYY-MM-DD)이 없다');
   if (prep.시한 && slotOk && prep.슬롯 > prep.시한) add(FIX, 'deadline', '준비.json', `슬롯 ${prep.슬롯}이 시한 ${prep.시한}을 넘는다`);
   if (!prep.기획) add(LOOK, 'pitch', '준비.json', '「기획」(기획 장부 줄 — 10-23부터 고른 기획만 만든다)이 없다');
   if (!(prep.판 || []).length) add(FIX, 'plates', '준비.json', '「판」이 비었다');
@@ -1412,9 +1416,10 @@ async function run(dir, opts = {}) {
       else if (plate.kids === true) add(LOOK, 'kids-true', where, '아동용으로 적혀 있다 — 댓글·알림이 막힌다. 맞는지 본다');
       if (plate.video?.exists && fs.statSync(plate.video.path).size > SERVER_YOUTUBE_LIMIT) add(LOOK, 'youtube-size', where, '100MiB가 넘는다 — 작업실 직접 게시는 100MiB까지다');
     }
-    if (plate.ai === null) add(API_PLATFORMS.has(plate.platform) ? FIX : LOOK, 'ai-label', where, '「AI표시」 칸이 없다(AI 목소리·AI 그림이 있으면 true)');
     if (!plate.cover && ['youtube', 'instagram', 'tiktok', 'xiaohongshu'].includes(plate.platform)) add(LOOK, 'cover', where, '표지 파일이 없다 — 첫 화면이 표지가 된다');
   }
+  const voices = voiceFiles(bundle);
+  findings.push(...aiLabelFindings(bundle, plates));
   const groups = videoGroups(plates);
   const { videos } = groups;
   // 영상 판 지문(12-04) — 준비.json 「판단」에 {까닭, 판}으로 묶은 까닭이 이 영상의 것인지 볼 때만 잰다(검사이력 「판」과 같은 셈)
@@ -1452,7 +1457,7 @@ async function run(dir, opts = {}) {
   findings.push(...bedNoiseFindings(bundle, [...videos.keys()]));
   // ㉕ 오디오 청취(12-02 v4) — BGM 없는 순수 목소리 wav(⑭와 같은 voiceFiles 목록)를 구독 네온에게 양극단 기준과 블라인드로 들린다(기준 없을 때만 대본 참고)
   const script = 묶음.scriptText(bundle);
-  findings.push(...await audioAuditFindings(bundle, [...videos.keys()], { save: !opts.noSave, skipAudioAudit: opts.skipAudioAudit, scriptText: script.text, voiceList: voiceFiles(bundle) }));
+  findings.push(...await audioAuditFindings(bundle, [...videos.keys()], { save: !opts.noSave, skipAudioAudit: opts.skipAudioAudit, scriptText: script.text, voiceList: voices }));
   // ㉗ 소리 박자(12-07 Track D) — 미디어 지문을 파일당 한 번 재어 게시/미디어지문.json에 남긴다. 처음 2주는 등급 「기록」만 내 결과를 바꾸지 않는다
   findings.push(...await 소리박자안전(bundle, [...videos.keys()], { save: !opts.noSave, skipSoundRhythm: 소리박자끔(opts) }));
   // ㉘ 시각 다양성(12-07) — 편 안 단조 · 오팔린 멤버/포맷 잇달음 · 표지 색 쏠림. 확인할 것 · 기록만
@@ -1638,4 +1643,5 @@ if (require.main === module) main().catch((error) => { console.error(error.stack
 module.exports = { run, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
   scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록,
   visualDiversityFindings, resourcePdfFindings, 시각다양성안전, 자료PDF안전, 시각다양성끔, 자료PDF끔,
+  AI_LABEL_PLATFORMS, AI_POLICY_FIX_FROM, bundleDateInfo, bundleDateYmd, aiEvidenceItems, aiEvidenceOf, aiLabelReason, reasonCoversEvidence, aiLabelFindings, aiLabelBlock,
   homageFindings, aestheticFindings, AESTHETIC_FROM, compositionLikeOriginal, stillLikeOriginal, gapFinding, SAFE };
