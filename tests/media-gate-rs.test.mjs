@@ -18,6 +18,8 @@ process.on('exit', () => {
 });
 
 const BIN = mediaGateBin();
+const HAS_BIN = Boolean(BIN && fs.existsSync(BIN));
+const NEED_BIN = { skip: !HAS_BIN && (Boolean(process.env.CI) || process.platform !== 'win32') && 'CI/비Windows 환경(로컬 빌드 네이티브 바이너리 전용)' };
 function ff(args) {
   execFileSync('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...args], { stdio: ['ignore', 'ignore', 'pipe'] });
 }
@@ -82,7 +84,7 @@ ff([
   '-filter_complex', '[0][1]concat=n=2:v=1:a=0,format=yuv420p', ...ENC, fpSilent,
 ]);
 
-test('설치된 synk-media-gate.exe가 존재하고 SIMD(avx2/sse2) 정보를 반환한다', () => {
+test('설치된 synk-media-gate.exe가 존재하고 SIMD(avx2/sse2) 정보를 반환한다', NEED_BIN, () => {
   assert.ok(fs.existsSync(BIN), `설치된 바이너리가 없다: ${BIN}`);
   const r = spawnSync(BIN, ['--simd-info'], { encoding: 'utf8', windowsHide: true });
   assert.equal(r.status, 0, r.stderr);
@@ -91,7 +93,7 @@ test('설치된 synk-media-gate.exe가 존재하고 SIMD(avx2/sse2) 정보를 �
   assert.match(info.simd, /^(avx2|sse2)$/);
 });
 
-test('motion-color: 기본 경로가 Rust+SIMD(rust-simd-blockmatch)로 실행되고 Python과 판정이 일치한다', async () => {
+test('motion-color: 기본 경로가 Rust+SIMD(rust-simd-blockmatch)로 실행되고 Python과 판정이 일치한다', NEED_BIN, async () => {
   for (const [label, file, expectedType] of [
     ['smooth', smooth, null],
     ['reversal', reversal, 'direction_reversal'],
@@ -119,7 +121,7 @@ test('motion-color: 기본 경로가 Rust+SIMD(rust-simd-blockmatch)로 실행�
   }
 });
 
-test('motion-color: 색경계_비교.jpg 및 결과.json을 원자 교체하고 기존 파일 덮어쓰기도 성공한다', async () => {
+test('motion-color: 색경계_비교.jpg 및 결과.json을 원자 교체하고 기존 파일 덮어쓰기도 성공한다', NEED_BIN, async () => {
   const out = path.join(dir, 'overwrite-out');
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, '색경계_비교.jpg'), 'STALE');
@@ -147,7 +149,7 @@ test('motion-color: SYNK_MOTION_ENGINE=python 및 바이너리 미설치 시 Pyt
   assert.equal(missingBin.summary.pass, true);
 });
 
-test('motion-color: FFmpeg 타임아웃 초과 시 데드락 없이 종료 2로 즉시 종료한다', () => {
+test('motion-color: FFmpeg 타임아웃 초과 시 데드락 없이 종료 2로 즉시 종료한다', NEED_BIN, () => {
   const r = spawnSync(BIN, ['motion-color', smooth, '--json'], {
     encoding: 'utf8',
     windowsHide: true,
@@ -158,10 +160,14 @@ test('motion-color: FFmpeg 타임아웃 초과 시 데드락 없이 종료 2로 
   assert.match(r.stderr, /시간 초과/);
 });
 
-test('media-fp: Rust+SIMD 출력이 Node 4단계 출력과 수치 100% 일치한다(오디오 있음 + 무성)', () => {
+test('media-fp: Rust+SIMD 출력이 Node 4단계 출력과 수치 100% 일치한다(오디오 있음 + 무성)', NEED_BIN, () => {
+  assert.ok(HAS_BIN, `설치된 바이너리가 없다: ${BIN}`);
   const prevEngine = process.env.SYNK_MEDIA_FP_ENGINE;
   try {
     for (const [label, file] of [['오디오있음', fpWithAudio], ['무성', fpSilent]]) {
+      const probe = spawnSync(BIN, ['media-fp', file, '--no-lufs'], { encoding: 'utf8', windowsHide: true });
+      assert.equal(probe.status, 0, `${label}: Rust media-fp 직접 실행 실패 (${probe.stderr})`);
+      assert.ok(JSON.parse(probe.stdout.trim()).파일해시, `${label}: Rust media-fp JSON 출력 확인`);
       delete process.env.SYNK_MEDIA_FP_ENGINE;
       const rs = 지문.지문뽑기(file, { earshot없음: true, 지금: () => 1765065600000 });
       process.env.SYNK_MEDIA_FP_ENGINE = 'node';
@@ -174,7 +180,7 @@ test('media-fp: Rust+SIMD 출력이 Node 4단계 출력과 수치 100% 일치한
   }
 });
 
-test('media-fp: --no-lufs 직접 실행과 바이너리 미설치 시 Node 폴백이 동작한다', () => {
+test('media-fp: --no-lufs 직접 실행이 동작한다', NEED_BIN, () => {
   const direct = spawnSync(BIN, ['media-fp', fpWithAudio, '--no-lufs'], { encoding: 'utf8', windowsHide: true });
   assert.equal(direct.status, 0, direct.stderr);
   const j = JSON.parse(direct.stdout.trim());
@@ -182,13 +188,18 @@ test('media-fp: --no-lufs 직접 실행과 바이너리 미설치 시 Node 폴�
   assert.equal(j.probe.오디오있음, true);
   assert.deepEqual(j.시각.컷, [0, 2, 4]);
   assert.ok(Number.isFinite(j.음향.음량LUFS), '--no-lufs일 때도 RMS 어림 LUFS를 돌려준다');
+  const expectedSha = crypto.createHash('sha256').update(fs.readFileSync(fpWithAudio)).digest('hex');
+  assert.equal(j.파일해시, expectedSha);
+});
 
+test('media-fp: 바이너리 미설치 시 Node 폴백이 동작한다', () => {
+  const expectedSha = crypto.createHash('sha256').update(fs.readFileSync(fpWithAudio)).digest('hex');
   const prevBin = process.env.SYNK_MEDIA_GATE_BIN;
   try {
     process.env.SYNK_MEDIA_GATE_BIN = path.join(dir, 'missing.exe');
     const fallback = 지문.지문뽑기(fpWithAudio, { earshot없음: true });
     assert.deepEqual(fallback.시각.컷, [0, 2, 4]);
-    assert.equal(fallback.파일.sha256, j.파일해시);
+    assert.equal(fallback.파일.sha256, expectedSha);
   } finally {
     if (prevBin === undefined) delete process.env.SYNK_MEDIA_GATE_BIN;
     else process.env.SYNK_MEDIA_GATE_BIN = prevBin;

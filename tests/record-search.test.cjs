@@ -12,6 +12,8 @@ const repoRoot = path.resolve(__dirname, '..');
 const exePath = fs.existsSync(installer.설치경로())
   ? installer.설치경로()
   : path.resolve(__dirname, '../tools/record-search/target/release', 'synk-record-search' + (process.platform === 'win32' ? '.exe' : ''));
+const HAS_BIN = fs.existsSync(exePath);
+const NEED_BIN = { skip: !HAS_BIN && (Boolean(process.env.CI) || process.platform !== 'win32') && 'CI/비Windows 환경(로컬 빌드 네이티브 바이너리 전용)' };
 
 function runBoth(args, envExtra = {}) {
   const envNode = { ...process.env, SYNK_기록뿌리: repoRoot, ...envExtra, SYNK_RECORD_SEARCH_ENGINE: 'node' };
@@ -21,7 +23,7 @@ function runBoth(args, envExtra = {}) {
   return { js, rs };
 }
 
-test('record-search: 실제 저장소 전 경로 Node 100% 바이트 패리티', () => {
+test('record-search: 실제 저장소 전 경로 Node 100% 바이트 패리티', NEED_BIN, () => {
   const cases = [
     ['솔리오'],
     ['오리진', '검수'],
@@ -46,7 +48,7 @@ test('record-search: 실제 저장소 전 경로 Node 100% 바이트 패리티',
   }
 });
 
-test('record-search: 백틱 안 파이프 · 24,000자 출력 한도 · 150자 절단 · 메모 점검 전 경계 패리티', (t) => {
+test('record-search: 백틱 안 파이프 · 24,000자 출력 한도 · 150자 절단 · 메모 점검 전 경계 패리티', NEED_BIN, (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'record-search-parity-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const write = (rel, text) => {
@@ -106,16 +108,24 @@ test('record-search: 백틱 안 파이프 · 24,000자 출력 한도 · 150자 �
   }
 });
 
-test('record-search: --현재 Node 위임 및 tools/기록찾기.js 자동 위임 · 폴백', () => {
+test('record-search: --현재 Node 위임 및 tools/기록찾기.js 자동 위임', NEED_BIN, () => {
   // Rust 직접 호출 시 --현재는 Node로 위임되어 동일 출력
   const { js, rs } = runBoth(['--현재', '오리진', '--json']);
   assert.equal(rs.status, js.status);
   assert.equal(rs.stdout, js.stdout);
 
-  // tools/기록찾기.js 기본 실행(Rust 위임) vs SYNK_RECORD_SEARCH_ENGINE=node vs 깨진 바이너리 폴백
+  // tools/기록찾기.js 기본 실행(Rust 위임) vs SYNK_RECORD_SEARCH_ENGINE=node
   const byDefault = spawnSync(process.execPath, [nodeTool, '--곳', '결정', '솔리오'], {
     env: { ...process.env, SYNK_기록뿌리: repoRoot }, encoding: 'utf8', windowsHide: true, timeout: 30_000,
   });
+  const byNode = spawnSync(process.execPath, [nodeTool, '--곳', '결정', '솔리오'], {
+    env: { ...process.env, SYNK_기록뿌리: repoRoot, SYNK_RECORD_SEARCH_ENGINE: 'node' }, encoding: 'utf8', windowsHide: true, timeout: 30_000,
+  });
+  assert.equal(byDefault.status, 0);
+  assert.equal(byDefault.stdout, byNode.stdout);
+});
+
+test('record-search: 바이너리 미설치·강제 Node 모드에서 tools/기록찾기.js 폴백이 동작한다', () => {
   const byNode = spawnSync(process.execPath, [nodeTool, '--곳', '결정', '솔리오'], {
     env: { ...process.env, SYNK_기록뿌리: repoRoot, SYNK_RECORD_SEARCH_ENGINE: 'node' }, encoding: 'utf8', windowsHide: true, timeout: 30_000,
   });
@@ -123,7 +133,7 @@ test('record-search: --현재 Node 위임 및 tools/기록찾기.js 자동 위�
     env: { ...process.env, SYNK_기록뿌리: repoRoot, SYNK_RECORD_SEARCH_BINARY: path.join(repoRoot, 'nonexistent-binary.exe') },
     encoding: 'utf8', windowsHide: true, timeout: 30_000,
   });
-  assert.equal(byDefault.status, 0);
-  assert.equal(byDefault.stdout, byNode.stdout);
+  assert.equal(byNode.status, 0);
+  assert.equal(byBrokenBin.status, 0);
   assert.equal(byBrokenBin.stdout, byNode.stdout);
 });

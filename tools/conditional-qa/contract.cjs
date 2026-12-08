@@ -92,6 +92,10 @@ const INTERNAL_TOOL_ONLY_TESTS = new Set([
   'tests/화면글관문.test.js',
   'tests/화면글판정.test.js',
   'tests/흠장부.test.js',
+  'tests/hidden-run.test.cjs',
+  'tests/media-gate-rs.test.mjs',
+  'tests/now-hook-direct.test.cjs',
+  'tests/record-search.test.cjs',
   'tools/field-cards-hook/install.test.cjs',
 ]);
 function isCoreProductTest(file) {

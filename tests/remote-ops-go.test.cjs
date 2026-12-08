@@ -54,18 +54,22 @@ function withEnv(vars, fn) {
   }
 }
 
-test('설치된 synk-remote-ops.exe 무결성 검증 · version · SYNK_REMOTE_OPS_GO=0 폴백 · 변조 차단', (t) => {
+test('설치된 synk-remote-ops 바이너리 무결성 검증 · version', () => {
   const bin = 엔진.verifiedBinary();
-  assert.ok(bin && fs.existsSync(bin), '설치된 synk-remote-ops.exe가 존재해야 한다');
+  assert.ok(bin && fs.existsSync(bin), '설치된 synk-remote-ops 바이너리가 존재해야 한다');
   assert.equal(엔진.isAvailable(), true);
 
+  const expectedOs = process.platform === 'win32' ? 'windows' : process.platform;
+  const expectedArch = process.arch === 'x64' ? 'amd64' : process.arch === 'arm64' ? 'arm64' : process.arch;
   const ver = 엔진.version();
   assert.equal(ver.ok, true);
-  assert.equal(ver.os, 'windows');
-  assert.equal(ver.arch, 'amd64');
+  assert.equal(ver.os, expectedOs);
+  assert.equal(ver.arch, expectedArch);
   assert.match(ver.goVersion, /^go1\.27\./);
   assert.deepEqual(ver.commands, ['pull-rpc', 'batch-hash', 'sync-bundle', 'probe-slots', 'version']);
+});
 
+test('SYNK_REMOTE_OPS_GO=0 폴백 · 미설치 디렉터리 · 바이너리 변조 · 소스 해시 불일치 차단', (t) => {
   // SYNK_REMOTE_OPS_GO=0이면 모든 API가 null을 돌려줘 안전 폴백한다.
   withEnv({ SYNK_REMOTE_OPS_GO: '0' }, () => {
     assert.equal(엔진.verifiedBinary(), null);
@@ -81,13 +85,17 @@ test('설치된 synk-remote-ops.exe 무결성 검증 · version · SYNK_REMOTE_O
   const emptyDir = makeTempDir(t, 'empty-install');
   assert.equal(엔진.verifiedBinary({ installDir: emptyDir }), null);
 
-  // 바이너리 변조 / 해시 불일치 / 소스 해시 불일치 -> null
+  // 바이너리 변조 / 해시 불일치 / 소스 해시 불일치 -> null (네이티브 바이너리 없이도 순수 JS 검증)
   const fakeDir = makeTempDir(t, 'tamper-install');
-  const realDir = 설치기.defaultInstallDir();
-  const meta = JSON.parse(fs.readFileSync(path.join(realDir, 'installed.json'), 'utf8'));
   const fakeBin = path.join(fakeDir, 설치기.BINARY_NAME);
-  fs.copyFileSync(bin, fakeBin);
-  fs.writeFileSync(path.join(fakeDir, 'installed.json'), JSON.stringify(meta));
+  const body = Buffer.from('synk-remote-ops-integrity-fixture');
+  fs.writeFileSync(fakeBin, body);
+  const validMeta = {
+    schema: 설치기.SCHEMA,
+    sourceSha256: 설치기.sourceDigest(),
+    exeSha256: 설치기.sha256(body),
+  };
+  fs.writeFileSync(path.join(fakeDir, 'installed.json'), JSON.stringify(validMeta));
   assert.equal(엔진.verifiedBinary({ installDir: fakeDir }), fakeBin);
 
   // 1) 바이너리 1바이트 변조
@@ -95,8 +103,8 @@ test('설치된 synk-remote-ops.exe 무결성 검증 · version · SYNK_REMOTE_O
   assert.equal(엔진.verifiedBinary({ installDir: fakeDir }), null, '변조된 바이너리는 실행하지 않는다');
 
   // 2) sourceSha256 불일치
-  fs.copyFileSync(bin, fakeBin);
-  fs.writeFileSync(path.join(fakeDir, 'installed.json'), JSON.stringify({ ...meta, sourceSha256: '0'.repeat(64) }));
+  fs.writeFileSync(fakeBin, body);
+  fs.writeFileSync(path.join(fakeDir, 'installed.json'), JSON.stringify({ ...validMeta, sourceSha256: '0'.repeat(64) }));
   assert.equal(엔진.verifiedBinary({ installDir: fakeDir }), null, '소스 해시가 다르면 낡은 바이너리를 거부한다');
 });
 

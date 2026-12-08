@@ -104,7 +104,7 @@ function buildTarget({ compiler, goos, goarch, outFile, workDir }) {
   };
 }
 
-function verifyWindowsBinary(exePath) {
+function verifyHostBinary(exePath, expectedOs = process.platform === 'win32' ? 'windows' : process.platform, expectedArch = process.arch === 'x64' ? 'amd64' : process.arch === 'arm64' ? 'arm64' : process.arch) {
   const out = execFileSync(exePath, ['version'], {
     encoding: 'utf8',
     windowsHide: true,
@@ -112,10 +112,14 @@ function verifyWindowsBinary(exePath) {
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   const parsed = JSON.parse(out);
-  if (!parsed || parsed.ok !== true || parsed.os !== 'windows' || parsed.arch !== 'amd64') {
-    throw new Error('Windows 바이너리 version 자가 점검에 실패했습니다.');
+  if (!parsed || parsed.ok !== true || parsed.os !== expectedOs || parsed.arch !== expectedArch) {
+    throw new Error(`${expectedOs}/${expectedArch} 바이너리 version 자가 점검에 실패했습니다.`);
   }
   return parsed;
+}
+
+function verifyWindowsBinary(exePath) {
+  return verifyHostBinary(exePath, 'windows', 'amd64');
 }
 
 function verifyLinuxElf(binPath) {
@@ -163,21 +167,32 @@ function install(opts = {}) {
   const targetExe = path.join(installDir, BINARY_NAME);
   const metaFile = path.join(installDir, 'installed.json');
   const srcSha = sourceDigest();
+  const hostOs = process.platform === 'win32' ? 'windows' : process.platform;
+  const hostArch = process.arch === 'x64' ? 'amd64' : process.arch === 'arm64' ? 'arm64' : process.arch;
+  if (hostOs !== 'windows' && opts.skipLinux) {
+    throw new Error('Linux 호스트 설치에서는 --skip-linux를 사용할 수 없습니다.');
+  }
 
   const buildFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-remote-ops-build-'));
-  const staging = `${targetExe}.${process.pid}.${randomUUID()}.stage.exe`;
+  const staging = `${targetExe}.${process.pid}.${randomUUID()}.stage${hostOs === 'windows' ? '.exe' : ''}`;
   try {
     stageSources(buildFolder);
 
     const winOut = path.join(buildFolder, 'synk-remote-ops.exe');
     const winBuild = buildTarget({ compiler, goos: 'windows', goarch: 'amd64', outFile: winOut, workDir: buildFolder });
-    if (process.platform === 'win32') {
+    if (hostOs === 'windows') {
       verifyWindowsBinary(winOut);
     }
 
     let linuxBuild = null;
+    let hostBuild = winBuild;
+    let hostOut = winOut;
     if (!opts.skipLinux) {
-      const linuxOut = opts.linuxOut || path.join(REPO, '.tmp', 'remote-ops-go-linux', 'synk-remote-ops-linux-amd64');
+      const linuxOut = opts.linuxOut || (
+        hostOs === 'linux'
+          ? path.join(buildFolder, 'synk-remote-ops-linux-amd64')
+          : path.join(REPO, '.tmp', 'remote-ops-go-linux', 'synk-remote-ops-linux-amd64')
+      );
       const res = buildTarget({ compiler, goos: 'linux', goarch: 'amd64', outFile: linuxOut, workDir: buildFolder });
       verifyLinuxElf(linuxOut);
       linuxBuild = {
@@ -188,22 +203,31 @@ function install(opts = {}) {
         sha256: res.sha256,
         buildMs: res.buildMs,
       };
+      if (hostOs === 'linux' && hostArch === 'amd64') {
+        hostBuild = res;
+        hostOut = linuxOut;
+      }
+    }
+    if (hostOs !== 'windows' && !(hostOs === 'linux' && hostArch === 'amd64')) {
+      hostOut = path.join(buildFolder, `synk-remote-ops-${hostOs}-${hostArch}`);
+      hostBuild = buildTarget({ compiler, goos: hostOs, goarch: hostArch, outFile: hostOut, workDir: buildFolder });
     }
 
     fs.mkdirSync(installDir, { recursive: true });
-    fs.writeFileSync(staging, fs.readFileSync(winOut), { flag: 'wx' });
-    if (process.platform === 'win32') {
-      verifyWindowsBinary(staging);
+    fs.writeFileSync(staging, fs.readFileSync(hostOut), { flag: 'wx', mode: 0o755 });
+    if (hostOs !== 'windows') {
+      fs.chmodSync(staging, 0o755);
     }
+    verifyHostBinary(staging, hostOs, hostArch);
     fs.renameSync(staging, targetExe);
 
     const meta = {
       schema: SCHEMA,
       binary: targetExe,
-      goVersion: winBuild.goVersion,
+      goVersion: hostBuild.goVersion,
       sourceSha256: srcSha,
-      exeSha256: winBuild.sha256,
-      exeBytes: winBuild.bytes,
+      exeSha256: hostBuild.sha256,
+      exeBytes: hostBuild.bytes,
       windowsBuildMs: winBuild.buildMs,
       linuxBuild,
       installedAt: new Date().toISOString(),
@@ -244,6 +268,7 @@ module.exports = {
   defaultInstallDir,
   findGo,
   buildTarget,
+  verifyHostBinary,
   verifyWindowsBinary,
   verifyLinuxElf,
   install,
