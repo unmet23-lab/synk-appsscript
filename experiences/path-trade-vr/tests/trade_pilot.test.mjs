@@ -1713,7 +1713,8 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
   assert.match(nav, /<a class="job-tab" href="\/path\/medical\/" data-job="medical">의료 코디네이터<\/a>/);
   assert.match(nav, /<a class="job-tab" href="\/path\/kbeauty\/" data-job="kbeauty">K-뷰티 어드바이저<\/a>/);
   assert.match(nav, /<a class="job-tab" href="\/path\/cafe\/" data-job="cafe">카페 바리스타<\/a>/);
-  assert.equal((nav.match(/class="job-tab/g) || []).length, 6);
+  assert.match(nav, /<a class="job-tab" href="\/path\/startup\/" data-job="startup">IT 스타트업 오피스<\/a>/);
+  assert.equal((nav.match(/class="job-tab/g) || []).length, 7);
   assert.ok(html.indexOf('id="voice-hint-box"') > html.indexOf('id="voice-prompt"'));
   const actions = html.slice(html.indexOf('class="done-actions"'), html.indexOf('</div>', html.indexOf('class="done-actions"')));
   assert.match(actions, /<button id="btn-save-record" class="btn-ghost" type="button">체험 기록 저장<\/button>/);

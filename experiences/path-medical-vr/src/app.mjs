@@ -666,13 +666,69 @@ async function boot() {
     return ok;
   }
 
+  const BOOTH_SESSION_KEY = 'synk-path-vr-booth';
+  const boothKiosk = (() => {
+    const raw = String(params.get('booth') || '').trim().toLowerCase();
+    if (raw === '0' || raw === 'false' || raw === 'off') {
+      try { sessionStorage.removeItem(BOOTH_SESSION_KEY); } catch {}
+      return null;
+    }
+    if (raw === '1' || raw === 'true' || raw === 'on') {
+      const n = Number(params.get('idle'));
+      const idleSec = Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30;
+      try { sessionStorage.setItem(BOOTH_SESSION_KEY, JSON.stringify({ enabled: true, idleSec })); } catch {}
+      return { enabled: true, idleSec };
+    }
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(BOOTH_SESSION_KEY) || 'null');
+      if (saved && saved.enabled) {
+        const n = Number(saved.idleSec);
+        return { enabled: true, idleSec: Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30 };
+      }
+    } catch {}
+    return null;
+  })();
+
   // ---------- hint language ----------
   const NAV_LINKS = [...document.querySelectorAll('nav.job-switch a.job-tab'), $('btn-back-lobby')].filter(Boolean);
   NAV_LINKS.forEach((a) => { a.dataset.href = a.getAttribute('href'); });
 
   function withHintLang(href, lang) {
     if (!href) return '';
-    return lang === 'ko' ? href : `${href}${href.includes('?') ? '&' : '?'}lang=${lang}`;
+    let out = lang === 'ko' ? href : `${href}${href.includes('?') ? '&' : '?'}lang=${lang}`;
+    if (boothKiosk?.enabled && !/(?:^|[?&])booth=/.test(out)) {
+      const extra = boothKiosk.idleSec !== 30 ? `booth=1&idle=${boothKiosk.idleSec}` : 'booth=1';
+      out = `${out}${out.includes('?') ? '&' : '?'}${extra}`;
+    }
+    return out;
+  }
+
+  if (boothKiosk?.enabled) {
+    let boothIdleTimer = null;
+    let lastMoveAt = 0;
+    const isMediaBusy = () => Boolean(ui.voiceListening || ui.voiceBusy || [...document.querySelectorAll('video')].some((v) => !v.paused && !v.ended && !v.loop));
+    const scheduleBoothReturn = () => {
+      clearTimeout(boothIdleTimer);
+      boothIdleTimer = setTimeout(() => {
+        if (isMediaBusy()) { scheduleBoothReturn(); return; }
+        try {
+          localStorage.removeItem(STAMP_STORAGE_KEY);
+          localStorage.removeItem('synk-path-vr-practiced');
+        } catch {}
+        const q = new URLSearchParams({ booth: '1', attract: '1' });
+        if (boothKiosk.idleSec !== 30) q.set('idle', String(boothKiosk.idleSec));
+        if (ui.lang && ui.lang !== 'ko') q.set('lang', ui.lang);
+        location.replace(`/path/vr/?${q.toString()}`);
+      }, boothKiosk.idleSec * 1000);
+    };
+    for (const ev of ['pointerdown', 'keydown', 'touchstart', 'wheel']) window.addEventListener(ev, scheduleBoothReturn, { passive: true });
+    window.addEventListener('pointermove', () => {
+      const now = Date.now();
+      if (now - lastMoveAt < 1000) return;
+      lastMoveAt = now;
+      scheduleBoothReturn();
+    }, { passive: true });
+    scheduleBoothReturn();
   }
 
   function setLang(next, { remember = true } = {}) {

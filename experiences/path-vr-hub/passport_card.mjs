@@ -1,10 +1,10 @@
 // Browser-only workplace completion stamp passport and 1080x1350 PNG card generator.
 // Reads and writes localStorage key 'synk-path-vr-stamps'. Nothing leaves the device.
-import { COPY, CARDS, pickLang } from './copy.mjs?v=2';
+import { COPY, CARDS, pickLang } from './copy.mjs?v=3';
 
 export const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
-export const WORKPLACE_IDS = Object.freeze(['hotel', 'trade', 'medical', 'kbeauty', 'cafe']);
-export const ALL_PASSPORT_IDS = Object.freeze(['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'care']);
+export const WORKPLACE_IDS = Object.freeze(['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup']);
+export const ALL_PASSPORT_IDS = Object.freeze(['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'care']);
 export const PASSPORT_W = 1080;
 export const PASSPORT_H = 1350;
 
@@ -224,12 +224,12 @@ export function renderPassportCardCanvas(model, doc = globalThis.document) {
   fitFont(ctx, model.subline, 500, 26, 18, FONT, innerW);
   ctx.fillText(model.subline, L, 260);
 
-  // Six stamp rows
-  let y = 292;
-  const rowH = 124;
-  const gap = 16;
+  // Seven stamp rows (6 live workplaces + 1 care interview)
+  let y = 286;
+  const rowH = 112;
+  const gap = 14;
   for (const item of model.items) {
-    roundRect(ctx, L, y, innerW, rowH, 22);
+    roundRect(ctx, L, y, innerW, rowH, 20);
     ctx.fillStyle = item.done ? 'rgba(232, 198, 128, 0.11)' : 'rgba(255, 255, 255, 0.03)';
     ctx.fill();
     ctx.strokeStyle = item.done ? 'rgba(232, 198, 128, 0.62)' : 'rgba(246, 239, 226, 0.16)';
@@ -237,10 +237,10 @@ export function renderPassportCardCanvas(model, doc = globalThis.document) {
     ctx.stroke();
 
     // Circular stamp icon on left
-    const cx = L + 54;
+    const cx = L + 50;
     const cy = y + rowH / 2;
     ctx.beginPath();
-    ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 25, 0, Math.PI * 2);
     ctx.fillStyle = item.done ? '#e8c680' : 'rgba(246, 239, 226, 0.06)';
     ctx.fill();
     ctx.strokeStyle = item.done ? '#f6e1ad' : 'rgba(246, 239, 226, 0.25)';
@@ -250,37 +250,37 @@ export function renderPassportCardCanvas(model, doc = globalThis.document) {
     if (item.done) {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#1a140c';
-      ctx.font = `800 24px ${LATIN}`;
-      ctx.fillText('✓', cx, cy + 9);
+      ctx.font = `800 22px ${LATIN}`;
+      ctx.fillText('✓', cx, cy + 8);
     }
 
     // Title and place
     ctx.textAlign = 'left';
-    const textX = L + 104;
-    const textMaxW = innerW - 332;
+    const textX = L + 96;
+    const textMaxW = innerW - 324;
     ctx.fillStyle = item.done ? '#f6efe2' : '#bdb2a0';
-    fitFont(ctx, item.title, 800, 30, 20, FONT, textMaxW);
-    ctx.fillText(item.title, textX, y + 54);
+    fitFont(ctx, item.title, 800, 28, 19, FONT, textMaxW);
+    ctx.fillText(item.title, textX, y + 48);
 
     ctx.fillStyle = item.done ? '#d9cdb8' : '#8f8578';
-    fitFont(ctx, item.place, 500, 20, 15, FONT, textMaxW);
-    ctx.fillText(item.place, textX, y + 92);
+    fitFont(ctx, item.place, 500, 19, 14, FONT, textMaxW);
+    ctx.fillText(item.place, textX, y + 84);
 
     // Status pill & date on right
     const badgeW = 168;
     const badgeX = W - L - badgeW - 24;
-    roundRect(ctx, badgeX, y + 26, badgeW, 40, 20);
+    roundRect(ctx, badgeX, y + 20, badgeW, 38, 19);
     ctx.fillStyle = item.done ? 'rgba(232, 198, 128, 0.22)' : 'rgba(255, 255, 255, 0.05)';
     ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = item.done ? '#f5dca4' : '#9c9284';
-    fitFont(ctx, item.statusLabel, 700, 19, 14, FONT, badgeW - 18);
-    ctx.fillText(item.statusLabel, badgeX + badgeW / 2, y + 53);
+    fitFont(ctx, item.statusLabel, 700, 18, 13, FONT, badgeW - 18);
+    ctx.fillText(item.statusLabel, badgeX + badgeW / 2, y + 46);
 
     if (item.doneAt) {
       ctx.fillStyle = '#d9cdb8';
-      ctx.font = `600 17px ${LATIN}`;
-      ctx.fillText(item.doneAt, badgeX + badgeW / 2, y + 96);
+      ctx.font = `600 16px ${LATIN}`;
+      ctx.fillText(item.doneAt, badgeX + badgeW / 2, y + 88);
     }
 
     y += rowH + gap;

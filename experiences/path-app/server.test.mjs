@@ -217,7 +217,7 @@ test('승인된 대학 그림만 image/webp로 주고, 목록에 없는 그림�
   for (const target of ['/assets/univ-z.webp', '/assets/univ-a.png', '/assets/univ-a.webp/', '/assets/UNIV-A.webp']) assert.equal((await request(target)).status, 404, target);
 });
 
-test('히어로 실사 그림(UI_IMAGES 7종)만 image/webp로 주고, 대학 과정 그림 목록과 섞지 않는다', async () => {
+test('히어로 실사 그림(UI_IMAGES 8종)만 image/webp로 주고, 대학 과정 그림 목록과 섞지 않는다', async () => {
   const { UI_IMAGES } = await import('../../tools/prepare-path-app-public.mjs');
   const { IMAGE_IDS } = await import('./study-data.mjs');
   assert.deepEqual([...UI_IMAGES], [
@@ -227,6 +227,7 @@ test('히어로 실사 그림(UI_IMAGES 7종)만 image/webp로 주고, 대학 �
     'assets/interview-study.webp',
     'assets/kbeauty-vr.webp',
     'assets/medical-vr.webp',
+    'assets/startup-vr.webp',
     'assets/trade-vr.webp',
   ]);
   for (const name of UI_IMAGES) assert.ok(!IMAGE_IDS.includes(path.basename(name, '.webp')), name + ' is a UI scene, not a program image');

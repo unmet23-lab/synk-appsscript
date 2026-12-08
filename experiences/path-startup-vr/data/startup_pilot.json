@@ -1,0 +1,531 @@
+{
+  "schemaVersion": 2,
+  "id": "startup-office-cinema-shift",
+  "notice": "체험 시안 | 2027년 2월 정식 출시 예정",
+  "room": {
+    "width": 3.2,
+    "height": 1.8,
+    "depth": 3.2,
+    "center": [0, 1.42, 0]
+  },
+  "basePoster": "doha",
+  "posters": {
+    "doha": "assets/cinema/poster_doha.webp",
+    "rea": "assets/cinema/poster_rea.webp",
+    "jaeyun": "assets/cinema/poster_jaeyun.webp",
+    "boni": "assets/cinema/poster_boni.webp"
+  },
+  "walls": {
+    "front": "assets/cinema/poster_doha.webp",
+    "left": "assets/cinema/wall_left.webp",
+    "right": "assets/cinema/wall_right.webp",
+    "rear": "assets/cinema/wall_rear.webp"
+  },
+  "props": {
+    "pos": {
+      "u": 0.165,
+      "v": 0.585,
+      "w": 0.25,
+      "h": 0.34,
+      "label": "스프린트 보드"
+    },
+    "card": {
+      "u": 0.365,
+      "v": 0.805,
+      "w": 0.26,
+      "h": 0.26,
+      "label": "기획 체크리스트"
+    },
+    "deploy": {
+      "u": 0.625,
+      "v": 0.825,
+      "w": 0.22,
+      "h": 0.24,
+      "label": "스테이징 배포 태블릿"
+    },
+    "phone": {
+      "u": 0.840,
+      "v": 0.790,
+      "w": 0.15,
+      "h": 0.17,
+      "label": "회의 스피커폰"
+    }
+  },
+  "languages": [
+    { "id": "ko", "label": "한국어", "short": "KO" },
+    { "id": "mn", "label": "Монгол", "short": "MN" },
+    { "id": "en", "label": "English", "short": "EN" },
+    { "id": "vi", "label": "Tiếng Việt", "short": "VI" }
+  ],
+  "clips": {
+    "f01_orient": {
+      "src": "assets/cinema/f01_orient.mp4",
+      "poster": "doha",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "첫 출근 환영해요. 책상 위 스프린트 보드와 기획 문서를 먼저 보고, 오른쪽 회의 스피커폰 버튼부터 한 번 눌러 볼까요?",
+      "captions": {
+        "ko": "첫 출근 환영해요. 책상 위 스프린트 보드와 기획 문서를 먼저 보고, 오른쪽 회의 스피커폰 버튼부터 한 번 눌러 볼까요?",
+        "mn": "Анхны ажлын өдөр тавтай морил. Ширээн дээрх спринт самбар ба төлөвлөгөөний хуудсыг хараад, баруун талын хурлын чанга яригч товчийг нэг дарж үзэх үү?",
+        "en": "Welcome to your first day. Check the sprint board and spec checklist on the desk, then press the huddle speakerphone on your right.",
+        "vi": "Chào mừng ngày đầu đi làm. Hãy xem bảng sprint và tài liệu kế hoạch trên bàn, rồi bấm thử loa họp nhóm bên phải nhé."
+      }
+    },
+    "f02_handover": {
+      "src": "assets/cinema/f02_handover.mp4",
+      "poster": "doha",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "좋아요. 마침 박레아 디자이너가 오전 스탠드업 일정 조율하러 오네요. 모바일 결제 시안과 API 필드부터 꼭 확인해 주세요.",
+      "captions": {
+        "ko": "좋아요. 마침 박레아 디자이너가 오전 스탠드업 일정 조율하러 오네요. 모바일 결제 시안과 API 필드부터 꼭 확인해 주세요.",
+        "mn": "Сайн байна. Яг одоо дизайнер Пак Реа өглөөний уулзалтын хуваарь тааруулахаар ирж байна. Гар утасны төлбөрийн загвар болон API талбарыг заавал шалгаарай.",
+        "en": "Great. Designer Park Rea is coming over for morning standup sync. Please confirm the mobile checkout design and API fields first.",
+        "vi": "Tốt lắm. Nhà thiết kế Park Rea đang tới trao đổi lịch họp sáng. Hãy kiểm tra kỹ bản thiết kế thanh toán di động và trường API trước nhé."
+      }
+    },
+    "f03_rea_in": {
+      "src": "assets/cinema/f03_rea_in.mp4",
+      "poster": "rea",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "안녕하세요, 디자이너 박레아입니다. 오늘 오후 두 시 반영할 모바일 결제 시안, 다국어 글자 수와 API 필드 확인 부탁드려도 될까요?",
+      "captions": {
+        "ko": "안녕하세요, 디자이너 박레아입니다. 오늘 오후 두 시 반영할 모바일 결제 시안, 다국어 글자 수와 API 필드 확인 부탁드려도 될까요?",
+        "mn": "Сайн байна уу, дизайнер Пак Реа байна. Өнөөдөр 14 цагт оруулах гар утасны төлбөрийн загварын олон хэлний тэмдэгтийн урт болон API талбарыг шалгаад өгөх үү?",
+        "en": "Hello, I am designer Park Rea. Could you check the multilingual text lengths and API fields for the mobile checkout release at 2 PM today?",
+        "vi": "Xin chào, tôi là nhà thiết kế Park Rea. Bạn có thể kiểm tra độ dài chữ đa ngôn ngữ và trường API cho bản thanh toán di động lúc 2 giờ chiều nay không?"
+      }
+    },
+    "f03b_rea_listen": {
+      "src": "assets/cinema/f03b_rea_listen.mp4",
+      "poster": "rea",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+    },
+    "c1_impatient": {
+      "src": "assets/cinema/c1_impatient.mp4",
+      "poster": "rea",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "죄송한데, 오후 두 시 개발 반영까지 시간이 얼마 안 남아서요! 결제 화면 백사 번 티켓부터 조금만 서둘러 봐 주실 수 있을까요?",
+      "captions": {
+        "ko": "죄송한데, 오후 두 시 개발 반영까지 시간이 얼마 안 남아서요! 결제 화면 백사 번 티켓부터 조금만 서둘러 봐 주실 수 있을까요?",
+        "mn": "Уучлаарай, 14 цагийн шинэчлэлтэд хугацаа бага үлдлээ! Төлбөрийн дэлгэцийн 104 дугаар тикетийг жаахан хурдан шалгаад өгөх үү?",
+        "en": "Sorry to rush, there is not much time left before the 2 PM merge! Could you check ticket 104 for the checkout screen a bit faster?",
+        "vi": "Xin lỗi nhé, không còn nhiều thời gian trước mốc cập nhật 2 giờ chiều! Bạn xem nhanh giúp mình phiếu 104 màn hình thanh toán được không?"
+      }
+    },
+    "f03w_rea_warn": {
+      "src": "assets/cinema/f03w_rea_warn.mp4",
+      "poster": "rea",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "어, 잠깐만요! 그건 어제 끝난 로그인 화면 티켓이에요. 오늘 결제 화면 백사 번 티켓으로 다시 확인해 주실 수 있을까요?",
+      "captions": {
+        "ko": "어, 잠깐만요! 그건 어제 끝난 로그인 화면 티켓이에요. 오늘 결제 화면 백사 번 티켓으로 다시 확인해 주실 수 있을까요?",
+        "mn": "Хүлээгээрэй! Тэр чинь өчигдөр дууссан нэвтрэх дэлгэцийн тикет байна. Өнөөдрийн төлбөрийн дэлгэцийн 104 дугаар тикетээр дахиад шалгана уу?",
+        "en": "Wait a second! That is yesterday's finished login ticket. Could you check today's checkout screen ticket 104 instead?",
+        "vi": "Khoan đã! Đó là phiếu màn hình đăng nhập xong từ hôm qua rồi. Bạn kiểm tra lại đúng phiếu 104 của màn hình thanh toán hôm nay nhé?"
+      }
+    },
+    "f04_rea_happy": {
+      "src": "assets/cinema/f04_rea_happy.mp4",
+      "poster": "rea",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "네, 깔끔하게 맞네요! 다국어 길이랑 필드 이름 정리해 주셔서 바로 최종 시안 넘기겠습니다. 감사합니다!",
+      "captions": {
+        "ko": "네, 깔끔하게 맞네요! 다국어 길이랑 필드 이름 정리해 주셔서 바로 최종 시안 넘기겠습니다. 감사합니다!",
+        "mn": "Тийм ээ, яг таарч байна! Олон хэлний урт ба талбарын нэрийг цэгцэлж өгсөнд шууд эцсийн загвараа шилжүүлье. Баярлалаа!",
+        "en": "Everything lines up cleanly! Thank you for confirming the text lengths and field names. I will hand off the final design right away!",
+        "vi": "Khớp gọn gàng rồi! Cảm ơn bạn đã chốt độ dài chữ và tên trường, mình sẽ chuyển ngay bản thiết kế cuối cùng nhé!"
+      }
+    },
+    "c2_in": {
+      "src": "assets/cinema/c2_in.mp4",
+      "poster": "jaeyun",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "잠깐만요, 배포 삼십 분 전인데 모바일에서 결제 버튼이 두 번 눌리는 오류가 또 터졌어요! 이대로 나가면 큰일 납니다.",
+      "captions": {
+        "ko": "잠깐만요, 배포 삼십 분 전인데 모바일에서 결제 버튼이 두 번 눌리는 오류가 또 터졌어요! 이대로 나가면 큰일 납니다.",
+        "mn": "Хүлээгээрэй, гаргахаас 30 минутын өмнө гар утсан дээр төлбөрийн товч давхар дарагддаг алдаа дахиад гарлаа! Ингээд гаргавал аюултай.",
+        "en": "Hold on, it is 30 minutes before release and the duplicate payment tap bug just happened again on mobile! We cannot ship like this.",
+        "vi": "Khoan đã, còn 30 phút nữa là phát hành mà lỗi bấm đúp nút thanh toán trên di động lại xảy ra! Không thể phát hành thế này được."
+      }
+    },
+    "c2_listen": {
+      "src": "assets/cinema/c2_listen.mp4",
+      "poster": "jaeyun",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+    },
+    "c2_impatient": {
+      "src": "assets/cinema/c2_impatient.mp4",
+      "poster": "jaeyun",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "배포 일정이 코앞이라 급해요. 일단 배포부터 멈추고 어떻게 고칠지 바로 말씀해 주셔야 합니다.",
+      "captions": {
+        "ko": "배포 일정이 코앞이라 급해요. 일단 배포부터 멈추고 어떻게 고칠지 바로 말씀해 주셔야 합니다.",
+        "mn": "Гаргах цаг тулсан байна. Эхлээд гаргалтаа зогсоогоод яаж засахаа шууд хэлэх хэрэгтэй байна.",
+        "en": "The release window is right now. Please pause the deploy first and tell me right away how we are fixing this.",
+        "vi": "Sát giờ phát hành rồi, rất gấp. Hãy dừng phát hành trước và báo ngay phương án sửa lỗi nhé."
+      }
+    },
+    "c2_happy": {
+      "src": "assets/cinema/c2_happy.mp4",
+      "poster": "jaeyun",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "휴, 바로 배포 멈추고 중복 클릭 막아 주셔서 다행이에요. 스테이징 올라오면 제가 곧바로 다시 확인하겠습니다. 감사합니다!",
+      "captions": {
+        "ko": "휴, 바로 배포 멈추고 중복 클릭 막아 주셔서 다행이에요. 스테이징 올라오면 제가 곧바로 다시 확인하겠습니다. 감사합니다!",
+        "mn": "Өө, шууд гаргалтаа зогсоож давхар даралтыг хаасанд санаа амарлаа. Стейжинг дээр орохоор би шууд дахиад шалгая. Баярлалаа!",
+        "en": "Phew, thank you for pausing the release right away and blocking double taps. I will retest on staging as soon as it is up!",
+        "vi": "May quá, cảm ơn bạn đã dừng phát hành ngay và chặn bấm đúp. Lên bản staging là mình kiểm tra lại liền nhé!"
+      }
+    },
+    "c2_cold": {
+      "src": "assets/cinema/c2_cold.mp4",
+      "poster": "jaeyun",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "일단 알겠습니다. 하지만 배포 직전 결제 오류는 핑계보다 중단 결정부터 먼저 공유해 주세요.",
+      "captions": {
+        "ko": "일단 알겠습니다. 하지만 배포 직전 결제 오류는 핑계보다 중단 결정부터 먼저 공유해 주세요.",
+        "mn": "За ойлголоо. Гэхдээ гаргалтын өмнөх төлбөрийн алдаа дээр шалтгаан ярихаас өмнө зогсоох шийдвэрээ түрүүлж хуваалцаарай.",
+        "en": "Understood for now. For pre-release payment bugs, please share the hold decision first before explaining.",
+        "vi": "Tạm thời mình hiểu rồi. Nhưng lỗi thanh toán sát giờ phát hành thì hãy báo quyết định tạm dừng trước tiên nhé."
+      }
+    },
+    "c3_in": {
+      "src": "assets/cinema/c3_in.mp4",
+      "poster": "boni",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "안녕하세요, PM 한보니입니다. 다음 주 목요일 파트너 시연 전까지 네 개 언어 번역 확인이랑 시연 링크 준비, 두 가지 모두 챙겨 주실 수 있을까요?",
+      "captions": {
+        "ko": "안녕하세요, PM 한보니입니다. 다음 주 목요일 파트너 시연 전까지 네 개 언어 번역 확인이랑 시연 링크 준비, 두 가지 모두 챙겨 주실 수 있을까요?",
+        "mn": "Сайн байна уу, PM Хан Бони байна. Ирэх пүрэв гарагийн түншийн танилцуулгаас өмнө дөрвөн хэлний орчуулга шалгах ба туршилтын холбоос бэлдэх хоёуланг нь хариуцаж өгөх үү?",
+        "en": "Hello, I am PM Han Boni. Ahead of next Thursday's partner demo, could you handle both the four-language translation check and the demo link?",
+        "vi": "Xin chào, mình là PM Han Boni. Trước buổi trình diễn đối tác thứ Năm tuần sau, bạn chuẩn bị đủ cả rà soát 4 ngôn ngữ và đường dẫn demo nhé?"
+      }
+    },
+    "c3_listen": {
+      "src": "assets/cinema/c3_listen.mp4",
+      "poster": "boni",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+    },
+    "c3_happy": {
+      "src": "assets/cinema/c3_happy.mp4",
+      "poster": "boni",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "완벽해요! 번역 확인이랑 목요일 시연 링크까지 두 가지 다 깔끔하게 챙겨 주셔서 든든합니다. 다음 주 발표도 같이 잘해 봐요!",
+      "captions": {
+        "ko": "완벽해요! 번역 확인이랑 목요일 시연 링크까지 두 가지 다 깔끔하게 챙겨 주셔서 든든합니다. 다음 주 발표도 같이 잘해 봐요!",
+        "mn": "Төгс байна! Орчуулга шалгах ба пүрэв гарагийн холбоос хоёуланг нь цэгцтэй бэлдсэнд сэтгэл амарлаа. Ирэх долоо хоногийн танилцуулгаа хамтдаа сайн хийе!",
+        "en": "Awesome! Having both the translation check and Thursday's demo link ready gives me full confidence. Let us make next week's demo shine!",
+        "vi": "Tuyệt vời! Bạn lo gọn cả bản dịch lẫn đường dẫn demo thứ Năm làm mình yên tâm hẳn. Tuần sau cùng trình diễn thật tốt nhé!"
+      }
+    },
+    "f05_debrief": {
+      "src": "assets/cinema/f05_debrief.mp4",
+      "poster": "doha",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "성수 프로덕트 팀 첫 출근 정말 잘해 주셨어요! 일정과 오류를 투명하게 맞추는 게 진짜 팀워크의 시작입니다.",
+      "captions": {
+        "ko": "성수 프로덕트 팀 첫 출근 정말 잘해 주셨어요! 일정과 오류를 투명하게 맞추는 게 진짜 팀워크의 시작입니다.",
+        "mn": "Сонсү бүтээгдэхүүний багийн анхны өдрөө маш сайн давж гарлаа! Хуваарь ба алдааг ил тод зохицуулах нь жинхэнэ багийн ажлын эхлэл юм.",
+        "en": "Great work on your first day with the Seongsu product team! Aligning schedules and bugs transparently is where real teamwork begins.",
+        "vi": "Bạn đã làm rất tốt ngày đầu cùng đội sản phẩm Seongsu! Minh bạch về tiến độ và lỗi kỹ thuật chính là khởi đầu của làm việc nhóm thực thụ."
+      }
+    }
+  },
+  "modes": {
+    "standard": { "label": "기본 근무", "patienceSec": 22, "phone": false },
+    "rush": { "label": "배포 직전 러시", "patienceSec": 13, "phone": true, "phoneCases": ["c2", "c3"] }
+  },
+  "cases": [
+    {
+      "id": "c1",
+      "name": "박레아 디자이너",
+      "nameLatin": "PARK REA",
+      "poster": "rea",
+      "situation": "오후 2시 배포 모바일 결제 시안의 다국어 글자 수 및 API 필드 티켓 확인",
+      "clips": {
+        "speak": "f03_rea_in",
+        "listen": "f03b_rea_listen",
+        "impatient": "c1_impatient",
+        "warn": "f03w_rea_warn",
+        "happy": "f04_rea_happy"
+      },
+      "docCard": {
+        "tag": "SPEC CHECK",
+        "title": "API 디자인 체크리스트",
+        "rows": [
+          ["담당 동료", "박레아  PARK REA"],
+          ["확인 티켓", "SP-104"],
+          ["주의 사항", "다국어 문구 줄바꿈과 API 필드 일치"],
+          ["필수 항목", "결제 버튼 길이, 영어, 몽골어, 베트남어"],
+          ["반영 일정", "오늘 오후 2시 스테이징"]
+        ],
+        "confirm": "체크리스트 확인"
+      },
+      "orders": [
+        {
+          "no": "SP-101",
+          "status": "완료된 티켓",
+          "note": "회원 온보딩 배너 수정",
+          "selectable": false,
+          "reason": "이미 지난주에 반영이 끝난 온보딩 티켓이에요"
+        },
+        {
+          "no": "SP-102",
+          "status": "어제 종료",
+          "note": "로그인 화면 소셜 버튼 정리",
+          "selectable": true,
+          "warn": true,
+          "reason": "어제 끝난 로그인 화면 티켓이에요. 오늘 결제 화면 백사 번 티켓을 골라 주세요"
+        },
+        {
+          "no": "SP-103",
+          "status": "다음 주 예정",
+          "note": "마이페이지 다크 테마 보정",
+          "selectable": false,
+          "reason": "다음 스프린트 일정으로 오늘 배포 대상이 아니에요"
+        },
+        {
+          "no": "SP-104",
+          "status": "오늘 2시 반영",
+          "note": "모바일 결제 시안과 다국어 API 필드",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        }
+      ],
+      "voice": {
+        "minHangul": 4,
+        "keywords": ["104", "백사", "일공사", "결제", "시안", "다국어", "글자", "필드", "에이피아이", "API", "확인", "티켓", "반영", "박레아", "디자이너", "정리", "완료", "감사"],
+        "target": "104",
+        "wrongOrders": ["101", "102", "103"],
+        "voicePrompt": "SP-104 모바일 결제 시안의 다국어 길이와 API 필드 확인을 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 스펙 확인표 건네기",
+        "tip": "레아 님, SP-104 모바일 결제 화면 다국어 글자 수와 API 필드 이름 모두 맞춰 두었습니다. 오후 2시 반영에 문제없습니다.",
+        "tipTranslations": {
+          "mn": "Реа, SP-104 гар утасны төлбөрийн олон хэлний тэмдэгтийн урт ба API талбарын нэрийг бүгдийг таарууллаа. 14 цагийн шинэчлэлтэд асуудалгүй.",
+          "en": "Rea, ticket SP-104 multilingual text lengths and API field names are all aligned. We are ready for the 2 PM merge.",
+          "vi": "Rea ơi, phiếu SP-104 về độ dài chữ đa ngôn ngữ và tên trường API đã khớp hết rồi. Sẵn sàng cập nhật lúc 2 giờ chiều nhé."
+        },
+        "sayHint": "SP-104 모바일 결제 시안 다국어 길이와 API 필드 확인했습니다. 바로 반영하겠습니다.",
+        "sayHintTranslations": {
+          "mn": "SP-104 төлбөрийн загварын олон хэлний урт ба API талбарыг шалгалаа. Шууд оруулъя.",
+          "en": "Confirmed SP-104 multilingual text lengths and API fields. I will update it right away.",
+          "vi": "Đã xác nhận độ dài chữ đa ngôn ngữ và trường API cho SP-104. Tôi sẽ cập nhật ngay."
+        },
+        "reactionLabels": { "happy": "긴장된 스탠드업에서 매끄러운 협업으로" }
+      }
+    },
+    {
+      "id": "c2",
+      "name": "김재윤 QA",
+      "nameLatin": "KIM JAEYUN",
+      "poster": "jaeyun",
+      "situation": "배포 30분 전 모바일 결제 버튼 중복 클릭 오류 긴급 대응",
+      "clips": {
+        "speak": "c2_in",
+        "listen": "c2_listen",
+        "impatient": "c2_impatient",
+        "happy": "c2_happy",
+        "cold": "c2_cold"
+      },
+      "apologyPrompt": "먼저 배포 직전 오류를 잡아 준 점에 감사하고, 즉시 배포를 멈추겠다고 차분히 인정해 주세요",
+      "apologySkip": "마이크 없이 짧은 확인 메모만 남기기",
+      "apology": {
+        "keywords": ["죄송", "사과", "미안", "감사", "바로", "멈추", "중단", "보류", "확인", "인정", "죄송합니다", "죄송해요"],
+        "sayHint": "배포 전에 잡아 주셔서 정말 감사하고 죄송합니다. 지금 바로 배포부터 멈추겠습니다.",
+        "sayHintTranslations": {
+          "mn": "Гаргахаас өмнө илрүүлж өгсөнд баярлалаа, уучлаарай. Одоо шууд гаргалтаа зогсооё.",
+          "en": "Thank you for catching this before release and sorry for the miss. I will pause the deploy right now.",
+          "vi": "Cảm ơn bạn đã phát hiện trước giờ phát hành và xin lỗi vì sơ suất. Mình sẽ dừng phát hành ngay lập tức."
+        }
+      },
+      "orders": [
+        {
+          "no": "SP-200",
+          "status": "오류 상태 배포",
+          "note": "중복 클릭 잠금 없이 강행",
+          "selectable": false,
+          "reason": "결제 버튼이 두 번 눌려 이중 결제가 생길 수 있어 그대로 배포할 수 없어요"
+        },
+        {
+          "no": "SP-201",
+          "status": "임시 우회 후 내일 재논의",
+          "note": "배포 중단 없이 원인 파악 우선 검토",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        },
+        {
+          "no": "SP-208",
+          "status": "배포 중단과 핫픽스",
+          "note": "중복 클릭 잠금 핫픽스 후 스테이징 재확인",
+          "selectable": true,
+          "correct": true,
+          "upgrade": true,
+          "reason": ""
+        }
+      ],
+      "voice": {
+        "minHangul": 4,
+        "keywords": ["201", "208", "배포", "중단", "멈추", "보류", "중복", "클릭", "잠금", "핫픽스", "수정", "스테이징", "재확인", "죄송", "감사", "바로", "올리", "결제"],
+        "wrongOrders": ["200"],
+        "voicePrompt": "선택한 배포 중단과 중복 클릭 수정 계획을 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 대응 계획 건네기",
+        "tip": "배포 전 확인 정말 감사합니다. SP-208 배포는 즉시 멈췄고, 결제 버튼 중복 클릭 잠금 핫픽스를 올려 스테이징에 바로 공유하겠습니다.",
+        "tipTranslations": {
+          "mn": "Гаргахаас өмнө шалгаж өгсөнд баярлалаа. SP-208 гаргалтыг шууд зогсоож, давхар даралт хаах засвараа стейжинг дээр одоо оруулъя.",
+          "en": "Thank you for catching this before launch. Under SP-208 I paused the release and am pushing the duplicate-click lock hotfix to staging now.",
+          "vi": "Cảm ơn bạn đã kiểm tra trước giờ phát hành. Theo SP-208 mình đã dừng phát hành và đang đẩy bản sửa chặn bấm đúp lên staging ngay."
+        },
+        "sayHint": "SP-208 배포를 즉시 멈추고 중복 클릭 방지 핫픽스를 스테이징에 바로 올리겠습니다.",
+        "sayHintTranslations": {
+          "mn": "SP-208 гаргалтыг шууд зогсоогоод давхар даралт хаах засварыг стейжинг дээр одоо оруулъя.",
+          "en": "Paused the deploy under SP-208 and pushing the double-click fix to staging right now.",
+          "vi": "Đã tạm dừng phát hành theo SP-208 và đẩy ngay bản sửa chặn bấm đúp lên staging."
+        },
+        "sayHintByOrder": {
+          "SP-201": {
+            "ko": "SP-201 일단 임시 우회로 넘기고 원인을 먼저 파악한 뒤 내일 오전 다시 논의하겠습니다.",
+            "mn": "SP-201 эхлээд түр арга хэмжээ авч шалтгааныг шалгаад маргааш өглөө дахин хэлэлцэе.",
+            "en": "Under SP-201 let us apply a temporary workaround first, investigate the cause, and revisit tomorrow morning.",
+            "vi": "Theo SP-201 trước mắt hãy xử lý tạm, tìm nguyên nhân trước rồi sáng mai trao đổi lại nhé."
+          },
+          "SP-208": {
+            "ko": "SP-208 배포를 즉시 멈추고 중복 클릭 방지 핫픽스를 스테이징에 바로 올리겠습니다.",
+            "mn": "SP-208 гаргалтыг шууд зогсоогоод давхар даралт хаах засварыг стейжинг дээр одоо оруулъя.",
+            "en": "Paused the deploy under SP-208 and pushing the double-click fix to staging right now.",
+            "vi": "Đã tạm dừng phát hành theo SP-208 và đẩy ngay bản sửa chặn bấm đúp lên staging."
+          }
+        },
+        "reactionLabels": {
+          "happy": "긴급 오류 경보에서 팀 신뢰로",
+          "cold": "긴급 오류 경보에서 차분한 수긍으로"
+        }
+      }
+    },
+    {
+      "id": "c3",
+      "name": "한보니 PM",
+      "nameLatin": "HAN BONI",
+      "poster": "boni",
+      "situation": "다음 주 목요일 파트너 시연 전 4개 언어 번역 확인과 시연 링크 준비 확정",
+      "clips": {
+        "speak": "c3_in",
+        "listen": "c3_listen",
+        "happy": "c3_happy"
+      },
+      "docCard": {
+        "tag": "DEMO PREP",
+        "title": "파트너 시연 준비표",
+        "rows": [
+          ["담당 PM", "한보니  HAN BONI"],
+          ["확인 티켓", "SP-312"],
+          ["발표 일정", "다음 주 목요일 오후 3시"],
+          ["필수 조건", "4개 언어 번역 확인, 파트너 시연 링크 준비"]
+        ],
+        "confirm": "체크리스트 확인"
+      },
+      "orders": [
+        {
+          "no": "SP-311",
+          "status": "내부 초안",
+          "note": "한국어 단독 테스트 빌드",
+          "selectable": true,
+          "reason": "한국어만 들어간 내부 초안이라 4개 언어 파트너 시연 조건에 맞지 않아요"
+        },
+        {
+          "no": "SP-312",
+          "status": "파트너 시연 빌드",
+          "note": "4개 언어 검수와 스테이징 시연 환경",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        },
+        {
+          "no": "SP-313",
+          "status": "다음 분기 백로그",
+          "note": "관리자 통계 대시보드 개편",
+          "selectable": false,
+          "reason": "다음 분기 백로그 항목이라 목요일 시연 범위가 아니에요"
+        }
+      ],
+      "perks": [
+        { "id": "i18n_check", "label": "4개 언어 번역 확인" },
+        { "id": "demo_link", "label": "목요일 시연 링크 준비" }
+      ],
+      "perkHint": "4개 언어 번역 확인과 목요일 시연 링크 준비 두 가지 모두 챙겨 주세요",
+      "voice": {
+        "minHangul": 4,
+        "keywords": ["312", "삼일이", "번역", "언어", "다국어", "시연", "링크", "목요일", "파트너", "준비", "확인", "챙겨", "완료", "한보니", "감사", "공유", "일정", "발표"],
+        "target": "312",
+        "wrongOrders": ["311", "313"],
+        "voicePrompt": "SP-312 파트너 시연 빌드와 두 가지 필수 조건 준비를 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 시연 준비표 건네기",
+        "tip": "보니 님, SP-312 빌드에 네 개 언어 번역 확인과 목요일 오후 3시 파트너 시연 링크 준비까지 두 가지 모두 완료해 두겠습니다.",
+        "tipTranslations": {
+          "mn": "Бони, SP-312 хувилбар дээр дөрвөн хэлний орчуулга шалгах ба пүрэв гарагийн 15 цагийн түншийн холбоос хоёуланг нь бэлэн болгоё.",
+          "en": "Boni, for build SP-312 I have both the four-language translation check and Thursday's 3 PM partner demo link locked in.",
+          "vi": "Boni ơi, ở bản SP-312 mình đã chuẩn bị đủ cả rà soát 4 ngôn ngữ lẫn đường dẫn demo đối tác lúc 3 giờ chiều thứ Năm rồi nhé."
+        },
+        "sayHint": "SP-312 네 개 언어 번역 확인과 목요일 시연 링크 준비 모두 챙겨 두겠습니다.",
+        "sayHintTranslations": {
+          "mn": "SP-312 дөрвөн хэлний орчуулга ба пүрэв гарагийн туршилтын холбоосыг хоёуланг нь бэлдье.",
+          "en": "Both the SP-312 four-language translation check and Thursday's demo link will be ready.",
+          "vi": "Cả bản dịch 4 ngôn ngữ và đường dẫn demo thứ Năm của SP-312 đều sẽ được chuẩn bị đủ."
+        },
+        "reactionLabels": { "happy": "꼼꼼한 일정 확인에서 든든한 시연 준비로" }
+      }
+    }
+  ],
+  "badges": {
+    "cleanCheck": "스펙 정확",
+    "quickFix": "신속 차단",
+    "trustRestored": "팀 신뢰",
+    "vipPerfect": "시연 완벽",
+    "voiceGuide": "직접 브리핑",
+    "rushFinish": "배포 러시 완주"
+  },
+  "complete": {
+    "title": "첫 성수 IT 스타트업 출근을 마쳤습니다",
+    "methodVoice": "직접 음성 브리핑",
+    "methodHand": "체크리스트 직접 공유",
+    "notice": "체험 시안 | 2027년 2월 정식 출시 예정"
+  }
+}

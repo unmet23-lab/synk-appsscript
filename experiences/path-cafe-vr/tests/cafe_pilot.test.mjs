@@ -313,6 +313,7 @@ test('HTML, CSS, 대비 4.5:1, 6직무 탭, OG 메타, 로컬 완주 도장, 금
   assert.match(html, /href="\/path\/trade\/"/);
   assert.match(html, /href="\/path\/medical\/"/);
   assert.match(html, /href="\/path\/kbeauty\/"/);
+  assert.match(html, /href="\/path\/startup\/"/);
   assert.match(html, /<span class="job-tab is-active" aria-current="page">카페 바리스타<\/span>/);
   assert.match(html, /id="btn-share-record"/);
   assert.match(html, /id="btn-sound"[^>]*aria-pressed="true"/);

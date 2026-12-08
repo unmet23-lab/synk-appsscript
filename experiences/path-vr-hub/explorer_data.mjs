@@ -1,0 +1,290 @@
+// 30-second non-evaluative first-workplace explorer in 4 languages (ko, mn, en, vi).
+// Zero evaluative/banned wording; helps newcomers pick 2 workplaces to open first.
+
+export const EXPLORER_WORKPLACES = Object.freeze([
+  'hotel',
+  'trade',
+  'medical',
+  'kbeauty',
+  'cafe',
+  'startup',
+  'care',
+]);
+
+export const EXPLORER_QUESTIONS = Object.freeze([
+  {
+    id: 'who',
+    options: [
+      { id: 'guests', weights: { hotel: 3, cafe: 3, kbeauty: 3 } },
+      { id: 'team', weights: { startup: 3, trade: 3, hotel: 1 } },
+      { id: 'care', weights: { medical: 3, care: 3, kbeauty: 1 } },
+    ],
+  },
+  {
+    id: 'moment',
+    options: [
+      { id: 'detail', weights: { kbeauty: 3, cafe: 3, medical: 2 } },
+      { id: 'solve', weights: { startup: 3, trade: 3, hotel: 2 } },
+      { id: 'listen', weights: { care: 3, hotel: 2, medical: 3 } },
+    ],
+  },
+  {
+    id: 'space',
+    options: [
+      { id: 'seongsu', weights: { startup: 3, kbeauty: 3, cafe: 3 } },
+      { id: 'gangnam', weights: { hotel: 3, trade: 3, medical: 3 } },
+      { id: 'warm', weights: { care: 3, cafe: 2, hotel: 2 } },
+    ],
+  },
+]);
+
+export function matchWorkplaces(answers = {}) {
+  const tallies = Object.fromEntries(EXPLORER_WORKPLACES.map((id) => [id, 0]));
+  let answered = 0;
+  for (const q of EXPLORER_QUESTIONS) {
+    const picked = answers?.[q.id];
+    const opt = q.options.find((o) => o.id === picked);
+    if (!opt) continue;
+    answered += 1;
+    for (const [jobId, w] of Object.entries(opt.weights)) {
+      if (jobId in tallies) tallies[jobId] += w;
+    }
+  }
+  if (answered < EXPLORER_QUESTIONS.length) {
+    return { complete: false, answered, total: EXPLORER_QUESTIONS.length, picks: [] };
+  }
+  const ranked = [...EXPLORER_WORKPLACES].sort((a, b) => {
+    const diff = tallies[b] - tallies[a];
+    if (diff !== 0) return diff;
+    return EXPLORER_WORKPLACES.indexOf(a) - EXPLORER_WORKPLACES.indexOf(b);
+  });
+  return {
+    complete: true,
+    answered,
+    total: EXPLORER_QUESTIONS.length,
+    picks: ranked.slice(0, 2),
+  };
+}
+
+export const EXPLORER_COPY = Object.freeze({
+  ko: {
+    eyebrow: '30초 첫 일터 탐색기',
+    title: '어디부터 들어가 볼지 30초 만에 골라 보세요',
+    sub: '간단한 질문 세 가지를 탭하면 지금 고른 취향과 가장 닮은 한국 일터 두 곳을 바로 열어 볼 수 있습니다.',
+    stepHint: '질문 {n} / 3 선택됨',
+    resetBtn: '다시 고르기',
+    resultLabel: '내 선택과 닮은 첫 체험 일터 2곳',
+    resultSub: '둘 중 마음이 끌리는 공간부터 눌러서 한국어 대화를 직접 겪어 보세요.',
+    openBtn: '바로 체험 열기',
+    saveCardBtn: '서울 첫 출근 카드 저장',
+    shareCardBtn: '첫 출근 카드 공유',
+    cardTitle: '나의 서울 첫 출근 카드',
+    cardSub: '30초 탐색으로 고른 첫 한국 일터',
+    cardPicksHead: '먼저 열어 볼 한국 일터 2곳',
+    cardChoicesHead: '내가 고른 일터 분위기',
+    cardSavedToast: '서울 첫 출근 카드를 저장했습니다',
+    cardSharedToast: '서울 첫 출근 카드를 공유했습니다',
+    cardSavedCopiedToast: '첫 출근 카드를 저장하고 주소를 복사했습니다',
+    cardFooter: '30초 첫 일터 탐색기',
+    questions: {
+      who: {
+        prompt: '1. 누구와 마주 서는 자리가 편한가요?',
+        options: {
+          guests: '손님과 여행객을 환대하는 자리',
+          team: '바이어나 팀 동료와 일정을 맞추는 자리',
+          care: '환자나 어르신을 차분히 돕는 자리',
+        },
+      },
+      moment: {
+        prompt: '2. 어떤 순간에 더 몰입되나요?',
+        options: {
+          detail: '성분, 알레르기, 주문 옵션을 꼼꼼히 챙길 때',
+          solve: '마감 일정, 오류, 클레임을 침착하게 풀 때',
+          listen: '상대 이야기를 끝까지 듣고 따뜻하게 안내할 때',
+        },
+      },
+      space: {
+        prompt: '3. 먼저 걸어 들어가 보고 싶은 서울 공간은?',
+        options: {
+          seongsu: '성수나 연남의 감각적인 오피스, 뷰티, 카페',
+          gangnam: '강남의 5성급 호텔, 무역 사무실, 국제진료실',
+          warm: '따뜻한 돌봄 기관 면접실과 사람 중심 공간',
+        },
+      },
+    },
+    reasons: {
+      hotel: '환대와 침착한 상황 수습을 5성급 서울 호텔 로비에서 바로 겪어 볼 수 있습니다.',
+      trade: '수출 서류 확인과 해외 바이어 협의를 강남 무역 사무실에서 실전처럼 연습합니다.',
+      medical: '환자 알레르기 확인과 차분한 통역 연결을 강남 국제진료실에서 직접 체험합니다.',
+      kbeauty: '민감성 피부 성분 확인과 세심한 매장 응대를 성수 플래그십에서 경험합니다.',
+      cafe: '알레르기 대체 주문과 피크타임 응대를 연남동 스페셜티 카페에서 익힙니다.',
+      startup: '오전 스탠드업과 배포 직전 오류 대응을 성수 IT 스타트업에서 직접 협업합니다.',
+      care: '진정성 있는 돌봄 동기와 현장 대응을 면접관 세 분 앞에서 차분히 말해 봅니다.',
+    },
+  },
+  mn: {
+    eyebrow: '30 секундын анхны ажил хайгч',
+    title: 'Аль ажлаас эхлэхээ 30 секундэд сонгоорой',
+    sub: 'Гурван энгийн асуултад дарж хариулахад таны сонголттой хамгийн ойр хоёр Солонгос ажлын байрыг шууд харуулна.',
+    stepHint: 'Асуулт {n} / 3 сонгогдлоо',
+    resetBtn: 'Дахин сонгох',
+    resultLabel: 'Таны сонголттой ойр анхны 2 ажлын байр',
+    resultSub: 'Аль таалагдсанаа дарж солонгос ярианы туршлагаа шууд эхлүүлээрэй.',
+    openBtn: 'Шууд турших',
+    saveCardBtn: 'Анхны ажлын карт хадгалах',
+    shareCardBtn: 'Карт хуваалцах',
+    cardTitle: 'Миний Сөүлийн анхны ажлын карт',
+    cardSub: '30 секундын хайлтаар сонгосон ажлын байр',
+    cardPicksHead: 'Эхлээд нээж үзэх 2 ажлын байр',
+    cardChoicesHead: 'Миний сонгосон орчин',
+    cardSavedToast: 'Сөүлийн анхны ажлын картыг хадгаллаа',
+    cardSharedToast: 'Сөүлийн анхны ажлын картыг хуваалцлаа',
+    cardSavedCopiedToast: 'Картыг хадгалж, холбоосыг хууллаа',
+    cardFooter: '30 секундын ажил хайгч',
+    questions: {
+      who: {
+        prompt: '1. Хэнтэй нүүр тулан харилцах нь танд илүү тухтай вэ?',
+        options: {
+          guests: 'Зочид, аялагчдыг угтан үйлчлэх',
+          team: 'Худалдан авагч, багийн гишүүдтэй ажил зохицуулах',
+          care: 'Өвчтөн, ахмадуудад тайван туслах',
+        },
+      },
+      moment: {
+        prompt: '2. Ямар мөчид илүү анхаарал төвлөрдөг вэ?',
+        options: {
+          detail: 'Найрлага, харшил, захиалгын нарийн сонголтыг шалгах',
+          solve: 'Хугацаа, алдаа, гомдлыг тайван шийдвэрлэх',
+          listen: 'Яриаг анхааралтай сонсоод дулаан чиглүүлэх',
+        },
+      },
+      space: {
+        prompt: '3. Сөүлийн ямар орон зайд эхлээд орж үзмээр байна вэ?',
+        options: {
+          seongsu: 'Сонсү, Ённамын орчин үеийн оффис, гоо сайхан, кафе',
+          gangnam: 'Каннамын 5 одтой зочид буудал, худалдаа, эмнэлэг',
+          warm: 'Асаргааны ярилцлагын дулаан орчин',
+        },
+      },
+    },
+    reasons: {
+      hotel: 'Сөүлийн 5 одтой зочид буудлын лоббид угталт ба тайван зохицуулалтыг туршина.',
+      trade: 'Каннамын экспортын оффист баримт шалгах ба худалдан авагчийн хэлэлцээ хийнэ.',
+      medical: 'Олон улсын эмнэлэгт харшил шалгах ба орчуулгын зохицуулалт хийнэ.',
+      kbeauty: 'Сонсү дэлгүүрт арьсны найрлага зөвлөж, нарийн үйлчилгээг туршина.',
+      cafe: 'Ённамын тусгай кофе шопт харшлын захиалга ба ачааллын зохицуулалт хийнэ.',
+      startup: 'Сонсү IT стартапд өглөөний уулзалт ба гаргалтын өмнөх алдааг хамтран шийднэ.',
+      care: 'Гурван ярилцлага авагчийн өмнө асаргааны зорилгоо тайван илэрхийлж дадлагажина.',
+    },
+  },
+  en: {
+    eyebrow: '30-second first workplace finder',
+    title: 'Pick where to start in 30 seconds',
+    sub: 'Tap three quick choices to see two Korean workplaces closest to the style you picked and jump straight in.',
+    stepHint: '{n} of 3 picked',
+    resetBtn: 'Pick again',
+    resultLabel: 'Two workplaces closest to your choices',
+    resultSub: 'Open either space first and try speaking Korean in a live scene.',
+    openBtn: 'Start this shift',
+    saveCardBtn: 'Save First-Day Card PNG',
+    shareCardBtn: 'Share First-Day Card',
+    cardTitle: 'My Seoul First-Day Card',
+    cardSub: 'First Korean workplaces picked in 30 seconds',
+    cardPicksHead: 'Two workplaces to open first',
+    cardChoicesHead: 'Vibe I picked',
+    cardSavedToast: 'Saved your Seoul First-Day Card',
+    cardSharedToast: 'Shared your Seoul First-Day Card',
+    cardSavedCopiedToast: 'Saved your card and copied the link',
+    cardFooter: '30-second workplace finder',
+    questions: {
+      who: {
+        prompt: '1. Who do you feel most comfortable talking with?',
+        options: {
+          guests: 'Welcoming guests, shoppers, and cafe regulars',
+          team: 'Coordinating specs and terms with teammates or buyers',
+          care: 'Supporting patients or seniors calmly one-on-one',
+        },
+      },
+      moment: {
+        prompt: '2. Which moment draws your focus most?',
+        options: {
+          detail: 'Double-checking ingredients, allergies, and custom options',
+          solve: 'Solving deadlines, bugs, or claims calmly under pressure',
+          listen: 'Listening carefully and guiding someone warmly',
+        },
+      },
+      space: {
+        prompt: '3. Which Seoul space do you want to step into first?',
+        options: {
+          seongsu: 'Creative Seongsu or Yeonnam studio, beauty flagship, cafe',
+          gangnam: 'Gangnam five-star hotel, export office, or medical clinic',
+          warm: 'Warm care interview room and people-first space',
+        },
+      },
+    },
+    reasons: {
+      hotel: 'Step behind a five-star Seoul hotel front desk for warm hospitality and calm recovery.',
+      trade: 'Review export cutoffs and negotiate buyer claims inside a Gangnam trading office.',
+      medical: 'Verify allergy charts and coordinate interpretation at a Gangnam international clinic.',
+      kbeauty: 'Guide sensitive-skin ingredients and flagship service in trendy Seongsu.',
+      cafe: 'Handle oat-milk allergy swaps and peak-hour rushes at a Yeonnam specialty roastery.',
+      startup: 'Join morning standups and stop a pre-release bug inside a Seongsu tech studio.',
+      care: 'Practice calm, sincere Korean answers in front of three care facility interviewers.',
+    },
+  },
+  vi: {
+    eyebrow: 'Tìm nơi làm việc đầu tiên trong 30 giây',
+    title: 'Chọn nơi bắt đầu chỉ trong 30 giây',
+    sub: 'Chạm ba câu hỏi ngắn để xem hai nơi làm việc tại Hàn Quốc gần với lựa chọn của bạn nhất và mở trải nghiệm ngay.',
+    stepHint: 'Đã chọn {n} / 3 câu',
+    resetBtn: 'Chọn lại',
+    resultLabel: 'Hai nơi làm việc gần với lựa chọn của bạn',
+    resultSub: 'Hãy bấm vào không gian bạn thích trước để thử đối đáp tiếng Hàn trực tiếp.',
+    openBtn: 'Mở trải nghiệm ngay',
+    saveCardBtn: 'Lưu thẻ ngày đầu ở Seoul',
+    shareCardBtn: 'Chia sẻ thẻ',
+    cardTitle: 'Thẻ ngày đầu đi làm tại Seoul',
+    cardSub: 'Hai nơi làm việc đầu tiên chọn trong 30 giây',
+    cardPicksHead: 'Hai nơi làm việc nên thử trước',
+    cardChoicesHead: 'Không khí bạn đã chọn',
+    cardSavedToast: 'Đã lưu thẻ ngày đầu ở Seoul',
+    cardSharedToast: 'Đã chia sẻ thẻ ngày đầu ở Seoul',
+    cardSavedCopiedToast: 'Đã lưu thẻ và sao chép liên kết',
+    cardFooter: 'Tìm nơi làm việc trong 30 giây',
+    questions: {
+      who: {
+        prompt: '1. Bạn thấy thoải mái nhất khi trò chuyện với ai?',
+        options: {
+          guests: 'Đón tiếp khách hàng, du khách và khách quen',
+          team: 'Phối hợp tiến độ với đồng nghiệp hoặc đối tác mua hàng',
+          care: 'Lắng nghe và hỗ trợ bệnh nhân hoặc người cao tuổi',
+        },
+      },
+      moment: {
+        prompt: '2. Khoảnh khắc nào khiến bạn tập trung nhất?',
+        options: {
+          detail: 'Kiểm tra kỹ thành phần, dị ứng và tùy chọn chi tiết',
+          solve: 'Bình tĩnh xử lý hạn chốt, lỗi kỹ thuật hoặc khiếu nại',
+          listen: 'Lắng nghe trọn vẹn và hướng dẫn tận tình',
+        },
+      },
+      space: {
+        prompt: '3. Bạn muốn bước vào không gian nào ở Seoul trước tiên?',
+        options: {
+          seongsu: 'Văn phòng sáng tạo, cửa hàng K-Beauty, quán cà phê Seongsu và Yeonnam',
+          gangnam: 'Khách sạn 5 sao, công ty xuất khẩu, phòng khám quốc tế Gangnam',
+          warm: 'Phòng phỏng vấn chăm sóc ấm áp và gần gũi con người',
+        },
+      },
+    },
+    reasons: {
+      hotel: 'Trải nghiệm đón tiếp và xử lý tình huống bình tĩnh tại sảnh khách sạn 5 sao Seoul.',
+      trade: 'Kiểm tra chứng từ xuất khẩu và thương lượng với đối tác tại văn phòng Gangnam.',
+      medical: 'Đối chiếu hồ sơ dị ứng và kết nối thông dịch tại phòng khám quốc tế Gangnam.',
+      kbeauty: 'Tư vấn thành phần da nhạy cảm và chăm sóc khách hàng tại cửa hàng Seongsu.',
+      cafe: 'Xử lý đơn dị ứng sữa yến mạch và giờ cao điểm tại quán rang xay Yeonnam.',
+      startup: 'Họp sáng và chặn lỗi trước giờ phát hành tại văn phòng IT Startup Seongsu.',
+      care: 'Tập trả lời chân thành bằng tiếng Hàn trước ba người phỏng vấn cơ sở chăm sóc.',
+    },
+  },
+});

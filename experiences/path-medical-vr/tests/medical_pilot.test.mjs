@@ -1553,7 +1553,7 @@ test('index.html: 제목, CSP, 방문 집계 제외, main, 직무 탭 네 개, �
   const nav = html.slice(html.indexOf('<nav class="job-switch"'), html.indexOf('</nav>') + 6);
   assert.match(nav, /<nav class="job-switch" aria-label="직무 선택">/);
   const tabs = [...nav.matchAll(/<(a|span) class="job-tab[^"]*"(?: href="([^"]+)")?[^>]*>([^<]+)<\/\1>/g)].map((m) => [m[3], m[2] || null]);
-  assert.deepEqual(tabs, [['일터 로비', '/path/vr/'], ['호텔 프런트', '/path/workday/'], ['해외영업과 무역', '/path/trade/'], ['의료 코디네이터', null], ['K-뷰티 어드바이저', '/path/kbeauty/'], ['카페 바리스타', '/path/cafe/']]);
+  assert.deepEqual(tabs, [['일터 로비', '/path/vr/'], ['호텔 프런트', '/path/workday/'], ['해외영업과 무역', '/path/trade/'], ['의료 코디네이터', null], ['K-뷰티 어드바이저', '/path/kbeauty/'], ['카페 바리스타', '/path/cafe/'], ['IT 스타트업 오피스', '/path/startup/']]);
   assert.match(nav, /<span class="job-tab is-active" aria-current="page">의료 코디네이터<\/span>/);
   assert.match(html, /property="og:image" content="https:\/\/synk\.im\/path\/vr\/assets\/og\/og-medical\.png"/);
   assert.match(html, /href="style\.css\?v=\d+"/);

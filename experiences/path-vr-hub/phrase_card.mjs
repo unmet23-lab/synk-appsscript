@@ -1,8 +1,8 @@
 // 1080x1350 PNG generators for the Workplace Phrasebook summary sheet and Offline Booth QR poster.
 // Pure browser Canvas 2D, zero network calls, zero external dependencies.
-import { PHRASES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=2';
-import { COPY, pickLang } from './copy.mjs?v=2';
-import { drawQrToCanvas } from './qr_svg.mjs?v=2';
+import { PHRASES, PHRASEBOOK_COPY } from './phrases_data.mjs?v=3';
+import { COPY, pickLang } from './copy.mjs?v=3';
+import { drawQrToCanvas } from './qr_svg.mjs?v=3';
 
 export const SHEET_W = 1080;
 export const SHEET_H = 1350;
@@ -81,16 +81,21 @@ function wrapLines(ctx, text, maxW, maxLines = 2) {
   return lines.slice(0, maxLines);
 }
 
-export function buildPhraseSheetModel({ workplace = 'all', lang = 'ko', date = new Date() } = {}) {
+export function buildPhraseSheetModel({ workplace = 'all', lang = 'ko', practiced = {}, date = new Date() } = {}) {
   const code = pickLang(lang);
   const pb = PHRASEBOOK_COPY[code];
   const hub = COPY[code];
   const filtered = workplace === 'all'
-    ? ['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'care'].map((id) => PHRASES.find((p) => p.workplace === id)).filter(Boolean)
+    ? ['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'care'].map((id) => PHRASES.find((p) => p.workplace === id)).filter(Boolean)
     : PHRASES.filter((p) => p.workplace === workplace);
   const title = workplace === 'all'
     ? pb.cardTitle
     : `${pb.workplaceNames[workplace] || ''} | ${pb.cardTitle}`.trim();
+  const practicedMap = practiced && typeof practiced === 'object' ? practiced : {};
+  const practicedCount = PHRASES.filter((p) => Boolean(practicedMap[p.id])).length;
+  const practicedLabel = practicedCount > 0
+    ? pb.practicedProgress.replace('{n}', String(practicedCount)).replace('{total}', String(PHRASES.length))
+    : '';
   return {
     width: SHEET_W,
     height: SHEET_H,
@@ -100,10 +105,13 @@ export function buildPhraseSheetModel({ workplace = 'all', lang = 'ko', date = n
     pill: 'SYNK PATH',
     dateText: formatDisplayDate(date),
     title,
-    sub: pb.cardSub,
-    items: filtered.slice(0, 6).map((p) => ({
+    sub: practicedLabel ? `${pb.cardSub} | ${practicedLabel}` : pb.cardSub,
+    practicedCount,
+    practicedBadge: pb.practicedBadge,
+    items: filtered.slice(0, 7).map((p) => ({
       id: p.id,
       badge: pb.workplaceNames[p.workplace] || p.workplace,
+      practiced: Boolean(practicedMap[p.id]),
       ko: p.ko,
       meaning: p.meaning[code] || p.meaning.ko,
       tip: p.tip[code] || p.tip.ko,
@@ -160,43 +168,50 @@ export function renderPhraseSheetCanvas(model, doc = globalThis.document) {
   ctx.fillText(model.sub, L, 226);
 
   const count = Math.max(1, model.items.length);
-  const availH = H - 260 - 150;
-  const gap = count <= 3 ? 24 : 14;
+  const availH = H - 258 - 148;
+  const gap = count <= 3 ? 24 : 11;
   const cardH = Math.floor((availH - gap * (count - 1)) / count);
-  let y = 258;
+  let y = 256;
 
   for (const item of model.items) {
-    roundRect(ctx, L, y, innerW, cardH, 20);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+    roundRect(ctx, L, y, innerW, cardH, 18);
+    ctx.fillStyle = item.practiced ? 'rgba(156, 219, 209, 0.07)' : 'rgba(255, 255, 255, 0.035)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(232, 198, 128, 0.28)';
+    ctx.strokeStyle = item.practiced ? 'rgba(156, 219, 209, 0.45)' : 'rgba(232, 198, 128, 0.28)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    const padX = L + 26;
-    const textW = innerW - 52;
+    const padX = L + 24;
+    const textW = innerW - 48;
     ctx.fillStyle = '#e8c680';
-    ctx.font = `700 18px ${FONT}`;
-    ctx.fillText(item.badge, padX, y + 34);
+    ctx.font = `700 ${count <= 3 ? 18 : 16}px ${FONT}`;
+    ctx.fillText(item.badge, padX, y + (count <= 3 ? 34 : 28));
+    if (item.practiced && model.practicedBadge) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#9cdbd1';
+      ctx.font = `700 ${count <= 3 ? 17 : 15}px ${FONT}`;
+      ctx.fillText(`✓ ${model.practicedBadge}`, W - L - 24, y + (count <= 3 ? 34 : 28));
+      ctx.textAlign = 'left';
+    }
 
     ctx.fillStyle = '#f6efe2';
-    const koSize = count <= 3 ? 27 : 22;
+    const koSize = count <= 3 ? 27 : 20;
     ctx.font = `800 ${koSize}px ${FONT}`;
-    const koLines = wrapLines(ctx, item.ko, textW, 2);
-    let cy = y + (count <= 3 ? 74 : 64);
+    const koLines = wrapLines(ctx, item.ko, textW, count <= 3 ? 2 : 1);
+    let cy = y + (count <= 3 ? 74 : 60);
     for (const line of koLines) {
       ctx.fillText(line, padX, cy);
-      cy += count <= 3 ? 36 : 29;
+      cy += count <= 3 ? 36 : 26;
     }
 
     ctx.fillStyle = '#d9cdb8';
-    const meanSize = count <= 3 ? 21 : 17;
+    const meanSize = count <= 3 ? 21 : 16;
     ctx.font = `500 ${meanSize}px ${FONT}`;
     const meanLines = wrapLines(ctx, item.meaning, textW, count <= 3 ? 2 : 1);
-    cy += 4;
+    cy += count <= 3 ? 4 : 2;
     for (const line of meanLines) {
       ctx.fillText(line, padX, cy);
-      cy += count <= 3 ? 28 : 22;
+      cy += count <= 3 ? 28 : 20;
     }
 
     if (count <= 3 && item.tip) {
