@@ -61,14 +61,18 @@ export function createEvent({
   source_personal_event_id = null,
   ref_proposal_id = null,
   ref_draft_id = null,
+  ref_branch_id = null,
+  ref_switch_mode = null,
   payload = {},
 }) {
   if (!id || typeof id !== 'string') throw new TypeError('Event id is required');
   if (!kind || typeof kind !== 'string') throw new TypeError('Event kind is required');
-  // A7 · GA2: 촉매 사건은 payload가 물리 제거된 뒤에도 연쇄 파기를 따라갈 수 있게 불투명 ID 메타만 따로 싣는다(사용자 글 0바이트)
+  // A7 · GA2 · GB10 · GB11 · GB12: payload가 물리 제거된 뒤에도 연쇄 파기 · 검역소 거절 · 옵션 B confirm_seq 판별이 유지되게 불변 참조 메타를 싣는다(사용자 글 0바이트)
   const isCatalyst = CATALYST_REF_KINDS.has(kind);
-  const refProposal = isCatalyst ? safeRefId(ref_proposal_id) || safeRefId(payload?.proposal_id) : null;
+  const refProposal = (isCatalyst || kind === 'quarantine_approved') ? (safeRefId(ref_proposal_id) || safeRefId(payload?.proposal_id)) : null;
   const refDraft = isCatalyst ? safeRefId(ref_draft_id) || safeRefId(payload?.draft_id) : null;
+  const refBranch = kind === 'catalyst_draft_generated' ? (safeRefId(ref_branch_id) || safeRefId(payload?.branch_id)) : null;
+  const refSwitchMode = kind === 'category_switched' ? ((ref_switch_mode || payload?.mode) === 'B' ? 'B' : 'A') : null;
   return {
     id,
     ts: ts || new Date().toISOString(),
@@ -81,17 +85,21 @@ export function createEvent({
     ...(source_personal_event_id ? { source_personal_event_id } : {}),
     ...(refProposal ? { ref_proposal_id: refProposal } : {}),
     ...(refDraft ? { ref_draft_id: refDraft } : {}),
+    ...(refBranch ? { ref_branch_id: refBranch } : {}),
+    ...(refSwitchMode ? { ref_switch_mode: refSwitchMode } : {}),
     payload: payload && typeof payload === 'object' ? payload : {},
   };
 }
 
 /**
  * 디스크 쓰기 직전 삭제된 사건들의 payload를 물리 제거한다(불변 메타 + purged 표식만 보존).
+ * GB1: wipe_header는 원래 purged: true이며 storage_frozen_under_14 표식을 본문에 싣므로 절대 비우지 않는다.
  */
 export function stripDeletedPayloads(events, deletedIds) {
   const set = deletedIds instanceof Set ? deletedIds : new Set(deletedIds || []);
   return (events || []).map(ev => {
     if (!ev || typeof ev !== 'object') return ev;
+    if (ev.kind === 'wipe_header') return ev;
     if (set.has(ev.id) || ev.purged === true) {
       const { payload: _drop, ...meta } = ev;
       return { ...meta, purged: true, payload: null };
@@ -164,6 +172,8 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
   const dead = new Set(seed);
   const deadProposals = new Set();
   const deadDrafts = new Set();
+  // GB12: 정본 초안이 삭제되면 같은 (proposal_id, branch_id)로 병합된 별칭 초안과 그 파생 사건까지 함께 파기한다
+  const deadBranches = new Set();
   const out = new Set();
   let changed = true;
   while (changed) {
@@ -171,9 +181,11 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
     for (const ev of list) {
       if (!ev || typeof ev !== 'object' || !CATALYST_CASCADE_KINDS.has(ev.kind) || !ev.id) continue;
       const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
-      // A7 · GA2: payload가 지워진 사건도 불변 메타(ref_proposal_id · ref_draft_id)로 따라간다
+      // A7 · GA2: payload가 지워진 사건도 불변 메타(ref_proposal_id · ref_draft_id · ref_branch_id)로 따라간다
       const proposalId = p.proposal_id || ev.ref_proposal_id || null;
       const draftId = p.draft_id || ev.ref_draft_id || null;
+      const branchId = p.branch_id || ev.ref_branch_id || null;
+      const branchKey = proposalId && branchId ? `${proposalId}::${branchId}` : null;
       const alreadyPurged = ev.purged === true || ev.payload === null;
       let hit = dead.has(ev.id);
       if (ev.kind === 'catalyst_proposed') {
@@ -185,10 +197,14 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
       } else {
         if (!hit && proposalId && deadProposals.has(proposalId)) hit = true;
         if (!hit && draftId && deadDrafts.has(draftId)) hit = true;
-        if ((hit || alreadyPurged) && ev.kind === 'catalyst_draft_generated' && draftId && !deadDrafts.has(draftId)) { deadDrafts.add(draftId); changed = true; }
+        if (!hit && ev.kind === 'catalyst_draft_generated' && branchKey && deadBranches.has(branchKey)) hit = true;
+        if ((hit || alreadyPurged) && ev.kind === 'catalyst_draft_generated') {
+          if (draftId && !deadDrafts.has(draftId)) { deadDrafts.add(draftId); changed = true; }
+          if (branchKey && !deadBranches.has(branchKey)) { deadBranches.add(branchKey); changed = true; }
+        }
       }
       if (hit && !dead.has(ev.id)) { dead.add(ev.id); changed = true; }
-      // D2: 이미 물리 파기된 촉매 사건 6종은 전파(deadProposals · deadDrafts)만 유지하고 out에서는 제외해 반복 방출을 막는다
+      // D2: 이미 물리 파기된 촉매 사건 6종은 전파(deadProposals · deadDrafts · deadBranches)만 유지하고 out에서는 제외해 반복 방출을 막는다
       if (hit && !seed.has(ev.id) && !alreadyPurged) out.add(ev.id);
     }
   }
@@ -395,6 +411,12 @@ export function foldLedger(
     if (!ev || typeof ev !== 'object') continue;
     if (ev.subject_id && ev.subject_id !== subjectId) continue;
     if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
+    // GB2: 확정 파기(highestFinalWipeEpoch) 이후 배열에 뒤늦게 끼어든 이전 에포크(명시적 wipe_epoch < highestFinalWipeEpoch) 사건은 절대 재생하지 않는다
+    if (highestFinalWipeEpoch > 0 && ev.kind !== 'wipe_header' && ev.kind !== 'wipe_finalized' && ev.kind !== 'compacted_checkpoint'
+      && ev.wipe_epoch !== undefined && ev.wipe_epoch !== null && Number.isFinite(Number(ev.wipe_epoch))
+      && Number(ev.wipe_epoch) < highestFinalWipeEpoch) {
+      continue;
+    }
     if (ev.kind === 'compacted_checkpoint') {
       // 압축으로 원장에서 빠진 사건들의 불변 메타(kind · 원래 위치 · mode · proposal_id)를 투명하게 되살린다.
       for (const [cid, m] of Object.entries(ev.payload?.compacted_meta || {})) {
@@ -414,8 +436,8 @@ export function foldLedger(
         kind: ev.kind,
         index: vIndex[i],
         ts: ev.ts,
-        mode: ev.payload?.mode || null,
-        proposal_id: ev.payload?.proposal_id || null,
+        mode: ev.payload?.mode || ev.ref_switch_mode || null,
+        proposal_id: ev.payload?.proposal_id || ev.ref_proposal_id || null,
       });
     }
     if ((ev.kind === 'wipe_header' || ev.kind === 'wipe_finalized') && Number(ev.wipe_epoch) >= highestFinalWipeEpoch) {
@@ -428,6 +450,12 @@ export function foldLedger(
       if (target?.kind === 'quarantine_approved' && target.proposal_id) {
         deletedApprovedProposalIds.add(target.proposal_id);
       }
+    }
+  }
+  // GB10: 물리 파기된 quarantine_approved가 event_deleted보다 앞/뒤 어디에 있더라도 ref_proposal_id로 거절 표식을 복구한다
+  for (const [eid, meta] of metaById.entries()) {
+    if (meta.kind === 'quarantine_approved' && meta.proposal_id && deletedIds.has(eid)) {
+      deletedApprovedProposalIds.add(meta.proposal_id);
     }
   }
 
@@ -490,11 +518,15 @@ export function foldLedger(
     catalyst: createEmptyCatalystState(),
   };
 
-  // GA4 · CA6: 개별 삭제된 사건에서 파생된 촉매 사건 전이 폐포(물리 삭제 전 원장도 접을 때 함께 무효화)
-  const catalystCascade = new Set(collectCascadeCatalystEventIds(
-    list.filter(ev => ev && typeof ev === 'object' && (!ev.subject_id || ev.subject_id === subjectId) && (!ev.compartment_id || ev.compartment_id === compartmentId)),
-    deletedIds,
-  ));
+  // GA4 · CA6 · GB9: 개별 삭제된 사건뿐 아니라 개인 원본 연쇄 삭제로 purged된 회사 사본까지 시작점으로 촉매 전이 폐포를 계산한다
+  const scopedEvents = list.filter(ev => ev && typeof ev === 'object' && (!ev.subject_id || ev.subject_id === subjectId) && (!ev.compartment_id || ev.compartment_id === compartmentId));
+  const cascadeSeed = new Set(deletedIds);
+  for (const ev of scopedEvents) {
+    if (ev.id && ev.kind !== 'wipe_header' && ev.kind !== 'wipe_finalized' && (ev.purged === true || ev.payload === null)) {
+      cascadeSeed.add(ev.id);
+    }
+  }
+  const catalystCascade = new Set(collectCascadeCatalystEventIds(scopedEvents, cascadeSeed));
   // 파생 촉매 사건도 톰스톤에 함께 실어 동기화 · 디스크 쓰기에서 payload가 물리 제거되게 한다
   for (const id of catalystCascade) if (!state.tombstones.includes(id)) state.tombstones.push(id);
   const catalystEditRatios = [];
@@ -568,7 +600,8 @@ export function foldLedger(
       case 'catalyst_accepted': {
         const prop = findProposal(p.proposal_id);
         if (!prop) return !p.proposal_id;
-        if (prop.status === 'dismissed') return true;
+        // GB13: 이미 사용 완료(used)되거나 기각된 제안은 다른 기기의 뒤늦은 수락 사건이 확정 갈래 · 집계를 덮지 못한다
+        if (prop.status === 'dismissed' || prop.status === 'used') return true;
         prop.status = prop.status === 'proposed' ? 'accepted' : prop.status;
         prop.accepted_branch_id = p.branch_id || prop.accepted_branch_id;
         state.catalyst.funnel.accepted += 1;
@@ -694,6 +727,12 @@ export function foldLedger(
     if (!ev || typeof ev !== 'object') continue;
     if (ev.subject_id && ev.subject_id !== subjectId) continue;
     if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
+    // GB2: 확정 파기(highestFinalWipeEpoch) 이후 배열에 뒤늦게 끼어든 이전 에포크(명시적 wipe_epoch < highestFinalWipeEpoch) 사건은 절대 재생하지 않는다
+    if (highestFinalWipeEpoch > 0 && ev.kind !== 'wipe_header' && ev.kind !== 'wipe_finalized' && ev.kind !== 'compacted_checkpoint'
+      && ev.wipe_epoch !== undefined && ev.wipe_epoch !== null && Number.isFinite(Number(ev.wipe_epoch))
+      && Number(ev.wipe_epoch) < highestFinalWipeEpoch) {
+      continue;
+    }
 
     // GA13: 현재 에포크의 제안은 개별 삭제로 파기됐어도 주간 상한 집계에 남긴다(통째 삭제 · 만 14세 미만 파기에서만 초기화)
     if (ev.kind === 'catalyst_proposed') {
@@ -777,6 +816,8 @@ export function foldLedger(
         started_at: ev.ts,
         finalize_at: ev.payload?.finalize_at || ev.ts,
         target_wipe_epoch: nextEpoch,
+        wipe_epoch: Number(ev.wipe_epoch) || 0,
+        wipe_id: typeof ev.payload?.wipe_id === 'string' ? ev.payload.wipe_id : null,
       };
       continue;
     }
@@ -785,6 +826,17 @@ export function foldLedger(
     const evIdGen = tag => `${tag}-${highestFinalWipeEpoch}-${ev.id || vIndex[i]}`;
 
     if (ev.kind === 'wipe_cancelled') {
+      // GB3: 이전 세대 · 다른 wipe_id의 지연 취소 사건이 현재 진행 중인 새 삭제 유예를 취소하지 못하게 검증한다
+      if (state.pending_wipe) {
+        const curPw = state.pending_wipe;
+        const cancelWipeId = typeof ev.payload?.wipe_id === 'string' ? ev.payload.wipe_id : null;
+        const cancelTargetEpoch = Number(ev.payload?.target_wipe_epoch);
+        const cancelEpoch = Number(ev.wipe_epoch) || 0;
+        const idMismatch = cancelWipeId && curPw.wipe_id && cancelWipeId !== curPw.wipe_id;
+        const targetEpochStale = Number.isFinite(cancelTargetEpoch) && cancelTargetEpoch < curPw.target_wipe_epoch;
+        const epochStale = !cancelWipeId && !Number.isFinite(cancelTargetEpoch) && cancelEpoch < curPw.wipe_epoch;
+        if (idMismatch || targetEpochStale || epochStale) continue;
+      }
       state.pending_wipe = null;
       const reissued = evIdGen('ckpt');
       state.persona.card_checkpoint_id = reissued;
@@ -838,7 +890,9 @@ export function foldLedger(
       if (CATALYST_REF_KINDS.has(ev.kind)) state.memory_version += 1;
       else if (deletedIds.has(ev.id)) {
         if (VERSION_BUMPING_KINDS.has(ev.kind)) state.memory_version += 1;
-        if (CONFIRM_SEQ_BUMPING_KINDS.has(ev.kind) || (ev.kind === 'category_switched' && ev.payload?.mode !== 'B')) {
+        // GB11 · CB3: 물리 파기된 category_switched의 옵션 B 여부도 ref_switch_mode / metaById에서 읽어 confirm_seq 왜곡을 막는다
+        const switchMode = ev.payload?.mode ?? ev.ref_switch_mode ?? metaById.get(ev.id)?.mode;
+        if (CONFIRM_SEQ_BUMPING_KINDS.has(ev.kind) || (ev.kind === 'category_switched' && switchMode !== 'B')) {
           state.persona.confirm_seq += 1;
         }
       }
@@ -1005,8 +1059,8 @@ export function foldLedger(
         if (!gd || !p.slot_key || typeof p.value !== 'string' || !p.value.trim()) break;
         // 회사 칸에는 개인 생활/관계 도메인 오버레이 저장 금지
         if (compartmentId === 'company' && ['routine_life', 'daily_taste', 'relation_values'].includes(gd)) break;
-        // 미성년/재잠금 시 relation_values 차단
-        if (gd === 'relation_values' && (state.age_status !== 'adult' || state.minor_relocked)) break;
+        // 미성년/재잠금 또는 민감 파생 동의 철회 시 relation_values 차단(GB5)
+        if (gd === 'relation_values' && (state.age_status !== 'adult' || state.minor_relocked || !state.sensitive_derived_consent)) break;
         const bucket = state.domain_overlays[gd];
         const existingKeys = Object.keys(bucket);
         if (!Object.prototype.hasOwnProperty.call(bucket, p.slot_key) && existingKeys.length >= MAX_OVERLAY_SLOTS_PER_DOMAIN) {
@@ -1235,7 +1289,8 @@ export function foldLedger(
       case 'quarantine_approved': {
         const item = state.quarantine.find(q => q.id === p.proposal_id && q.status === 'pending');
         if (item) {
-          const isHealthRaw = HEALTH_SENSITIVE_RAW_RE.test(item.claim);
+          // GB8 · CB4: NFD 분해형 한글 우회까지 잡도록 NFKC 정규화 후 건강 원사실 판정
+          const isHealthRaw = HEALTH_SENSITIVE_RAW_RE.test(String(item.claim || '').normalize('NFKC'));
           if (p.guide_domain && GUIDE_DOMAINS.includes(p.guide_domain)) {
             // D2/CD2: 회사 칸 개인 도메인 금지 및 미성년·재잠금 시 relation_values 차단!
             if (compartmentId === 'company' && ['routine_life', 'daily_taste', 'relation_values'].includes(p.guide_domain)) {
@@ -1349,6 +1404,11 @@ export function foldLedger(
         const zeroSocial = Object.fromEntries(Object.keys(state.persona.deltas.daily_social).map(a => [a, 0]));
         state.persona.deltas.daily_social = { ...zeroSocial };
         if (state.persona.auto_deltas?.daily_social) state.persona.auto_deltas.daily_social = { ...zeroSocial };
+        // GB6: 재잠금 이전에 쌓여 있던 대기 중 관계 학습 신호(pending_signals)와 기여 내역도 즉시 비운다
+        for (const k of Object.keys(state.persona.pending_signals || {})) {
+          if (k.startsWith('daily_social:')) delete state.persona.pending_signals[k];
+        }
+        state.persona.delta_contributions = (state.persona.delta_contributions || []).filter(c => c.domain_id !== 'daily_social');
         // GC3/CD1/D3/GD3: 전환 취소나 주간 롤백으로 미성년 daily_social 오프셋이 부활하지 않도록 모든 체크포인트에서 완전 정화!
         if (state.persona.pre_switch_checkpoint?.previous_deltas?.daily_social) {
           state.persona.pre_switch_checkpoint.previous_deltas.daily_social = { ...zeroSocial };
@@ -1445,7 +1505,9 @@ export function foldLedger(
  */
 export function extractCompanySyncEvents(personalState, { now = new Date().toISOString(), idGen = null } = {}) {
   if (!personalState || personalState.compartment_id !== 'personal') return [];
-  if (!personalState.company_sync_enabled || personalState.pending_wipe || personalState.storage_frozen_under_14) return [];
+  // GB7: 만 14세 미만 확인 대기(pending_under_14_confirm) · 접근 격리(access_quarantined) 중에도 회사 칸 복제를 차단한다
+  if (!personalState.company_sync_enabled || personalState.pending_wipe || personalState.storage_frozen_under_14
+    || personalState.pending_under_14_confirm || personalState.access_quarantined) return [];
   const gen = typeof idGen === 'function' ? idGen : slot => `sync-${slot}-${personalState.memory_version}`;
   const out = [];
 

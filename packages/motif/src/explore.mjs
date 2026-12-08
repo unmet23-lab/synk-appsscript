@@ -290,10 +290,12 @@ export function selectNextExploration({
     ? state.persona.active_chat_category_id
     : 'neutral_default';
   const answeredIds = new Set((state.explore_history || []).map(h => h.question_id));
+  // GC22: 이미 예측 선기록으로 물어본 문항은 같은 질문으로 반복 출제하지 않는다
+  const predictedIds = new Set(Object.keys(state.explore_predictions || {}));
 
   let best = null;
   for (const q of bank) {
-    if (!q || answeredIds.has(q.id)) continue;
+    if (!q || answeredIds.has(q.id) || predictedIds.has(q.id)) continue;
     if (q.layer === 'category_overlay' && q.guide_domain === 'relation_values' && state.compartment_id === 'company') continue;
 
     // 6키 중 현재 활성 카테고리 프레이밍 선택(없으면 neutral_default)

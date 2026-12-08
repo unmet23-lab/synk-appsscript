@@ -1948,8 +1948,14 @@ test('설계 검토 A-1: 14세 미만 · 저장 동결 칸을 /wipe한 뒤 성�
   assert.equal(wiped.status, 'wiped');
   assert.equal(wiped.ciphertext, undefined, '본문은 지워진다');
   assert.deepEqual(wiped.safetyFlags, { age_status: 'minor_under_14', storage_frozen_under_14: true }, '파기 뒤에도 남는다');
-  const fresh = bundleFor([ev('n1', 10, 'core_declared', { slot_key: 'answer_length', value: '길게' }, { wipe_epoch: 1 })],
+  // GC4: 저장 동결 칸은 /wipe 뒤에도 새 기억 사건(core_declared)을 /sync로 덧붙일 수 없다(409 MOTIF_LOCKED)
+  const freshWithMem = bundleFor([ev('n1', 10, 'core_declared', { slot_key: 'answer_length', value: '길게' }, { wipe_epoch: 1 })],
     { meta: { wipe_epoch: 1, age_status: 'adult', storage_frozen_under_14: false } }).bundle;
+  const blockedMem = await f.push(pushInput(freshWithMem, { expectedRevision: 2, wipeEpoch: 1, basedOnWipeId: W }));
+  assert.equal(blockedMem.status, 409, JSON.stringify(blockedMem.data));
+  assert.equal(blockedMem.data.error.code, 'MOTIF_LOCKED');
+  // 빈 원장으로 성인 재활성화 푸시를 해도 행 safetyFlags와 동결 · 원격 MCP 잠금이 그대로 남는다
+  const fresh = bundleFor([], { meta: { wipe_epoch: 1, age_status: 'adult', storage_frozen_under_14: false } }).bundle;
   const revived = await f.push(pushInput(fresh, { expectedRevision: 2, wipeEpoch: 1, basedOnWipeId: W }));
   assert.equal(revived.status, 200, JSON.stringify(revived.data));
   assert.equal(rowOf().safetyFlags.age_status, 'minor_under_14');
@@ -3411,4 +3417,19 @@ test('r10 GA2: category_switched의 grace_days가 \'7일\' 같은 비정수 문�
     assert.ok(lines instanceof Map, String(grace));
     assert.deepEqual([...lines.keys()], [...expected.keys()], `기대 줄 집합이 같다: ${grace}`);
   }
+});
+
+test('ship-review GC16: 원장 상한(maxEvents - 1)에서 통째 삭제 유예 요청 후 취소해도 상한을 넘기지 않아 다음 일반 기억 쓰기가 성공한다', async t => {
+  const f = await harness(t, { limits: { maxEvents: 6 } });
+  const bridge = f.handler.phase3Bridge;
+  const seed = Array.from({ length: 5 }, (_, i) => ev(`e${i + 1}`, i + 1, 'core_declared', { slot_key: 'answer_length', value: `값${i + 1}` }));
+  assert.equal((await f.push(pushInput(bundleFor(seed).bundle))).status, 200);
+  const wId = randomUUID();
+  bridge.requestWipe(ALICE, { compartmentId: 'personal', wipeId: wId, graceMs: 30_000 });
+  bridge.cancelWipe(ALICE, { compartmentId: 'personal', wipeId: wId });
+  const afterCancel = bridge.readState(ALICE, 'personal');
+  assert.ok(afterCancel.bundle.events.length <= 5, `상한 초과 없음(${afterCancel.bundle.events.length})`);
+  const appended = bridge.appendEvents(ALICE, 'personal', [ev('e6', 10, 'core_declared', { slot_key: 'answer_length', value: '마지막' })]);
+  assert.equal(appended.appendedEventIds.length, 1);
+  assert.equal(appended.bundle.events.length, 6);
 });

@@ -445,6 +445,16 @@ export function isProposalBlockedByForbid(proposal, state) {
 }
 
 /**
+ * GC19: 수정된 초안 본문 · 제목 등 임의 문장이 현재 금지선 · 차단 주제에 걸리는지 검사한다.
+ */
+export function isTextBlockedByForbid(text, state) {
+  if (!text || !state || typeof state !== 'object') return false;
+  const forbid = extractForbiddenKeywords(state);
+  if (!forbid.keywords.length && !forbid.raw_lines.length) return false;
+  return hitsForbidden(String(text), forbid);
+}
+
+/**
  * 최근 7일(rolling) 제안 수. 기각 · 사용 완료 · 삭제된 제안 시각까지 모두 호출 시점 now 기준으로 센다(A2 · GA7).
  */
 export function countRecentCatalystProposals(state, now = new Date().toISOString()) {
@@ -592,13 +602,17 @@ const RULE_MATCHERS = Object.freeze({
   ],
 });
 
+const NEGATED_PREF_CLAUSE_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|목록|번호|표로|단정|확실히|분명하게|딱\s*잘라|빠르게|신속하게|신중하게|부드럽게)[^,.!?]{0,12}?(?:하지\s*말고|말고|말아|아니라)/gu;
+
 function resolveRuleModes(state) {
   const core = state?.universal_core || {};
   const modes = {};
   for (const [slot, matchers] of Object.entries(RULE_MATCHERS)) {
     const value = core[slot]?.value;
     if (typeof value !== 'string' || !value.trim()) continue;
-    const hit = matchers.find(m => m.re.test(value));
+    // GB16: '단정하지 말고 부드럽게' 같은 부정 구절을 먼저 걷어내 반대 선호 오적용을 막는다
+    const positiveValue = value.normalize('NFKC').replace(NEGATED_PREF_CLAUSE_RE, ' ');
+    const hit = matchers.find(m => m.re.test(positiveValue));
     if (hit) modes[slot] = hit.mode;
   }
   // 반말은 본인 명시 요청으로 persona.honorific이 casual로 바뀐 경우에만 쓴다(foldLedger가 보장)

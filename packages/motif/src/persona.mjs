@@ -311,6 +311,8 @@ export function setAxisHardLock(state, { scope = 'global', axis, value, locked =
         const newDelta = Math.round((targetVal - pBase) * 10000) / 10000;
         const oldDelta = next.deltas[d][axis] || 0;
         next.deltas[d][axis] = newDelta;
+        // GB14: 사용자가 핀 없이 슬라이더로 직접 정한 값은 미확인 자동 학습분을 대체하므로 auto_deltas를 직전 기준선으로 맞춘다
+        next.auto_deltas[d][axis] = next.last_confirmed_checkpoint?.auto_deltas?.[d]?.[axis] ?? 0;
         if (next.last_confirmed_checkpoint?.deltas?.[d]) {
           next.last_confirmed_checkpoint.deltas[d][axis] = Math.round(
             ((next.last_confirmed_checkpoint.deltas[d][axis] || 0) + (newDelta - oldDelta)) * 10000,
@@ -527,7 +529,9 @@ export function switchCategory(
   const nowMs = Date.parse(now) || Date.now();
   // r10 GA2: grace_days가 '7일' 같은 비정수 문자열 · 범위 밖이어도 RangeError로 죽지 않게 0~365일로 정규화(기본 7일) — 서버 사본과 동치
   const safeGraceDays = Number.isFinite(Number(graceDays)) && Number(graceDays) >= 0 && Number(graceDays) <= 365 ? Number(graceDays) : 7;
-  const expiresAt = new Date(nowMs + safeGraceDays * 24 * 60 * 60 * 1000).toISOString();
+  // CB5: 극단적인 ev.ts(Date 상한 근처)에서도 toISOString RangeError가 나지 않게 범위를 클램핑한다
+  const expMs = Math.min(8_640_000_000_000_000, Math.max(-8_640_000_000_000_000, nowMs + safeGraceDays * 24 * 60 * 60 * 1000));
+  const expiresAt = new Date(expMs).toISOString();
   const nextSeq = next.confirm_seq + 1;
   const switchId = genId('switch');
   const newCardId = genId('ckpt');

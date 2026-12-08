@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createCompanyApp } from './server.mjs';
@@ -491,6 +492,22 @@ test('외부 LLM: 허용 턴만 원자 선차감 뒤 호출 · 금지 목록은 
   assert.ok(hard.data.llm_block_reasons.includes('budget_hard_cap'));
   assert.equal(f.aiCalls.length, 3);
   assert.equal((await app.request(NATIVE_PREFIX + '/state')).data.budget_tier, 'deterministic_only');
+  // GC26 · CC5: 실제 원장에 금지선 · sensitive_raw · sensitive_derived 슬롯을 심은 상태에서 허용 턴을 호출해도 외부 LLM system 문맥에 절대 싣지 않는다
+  const fCtx = await fixture(t, { ai: true, trialTier: 'T2', aiFetch: async () => Response.json({ choices: [{ message: { content: '알겠습니다. 정리해 드릴게요.' } }] }) });
+  const appCtx = fCtx.native(ALICE);
+  await fCtx.seed(ALICE, [
+    { id: 'c-ok', ts: '2026-12-08T02:00:00.000Z', kind: 'core_declared', subject_id: ALICE, compartment_id: 'personal', sensitivity_tag: 'daily_taste', memory_version: 1, wipe_epoch: 0, payload: { slot_key: 'answer_length', value: '짧고 간결하게' } },
+    { id: 'c-forbid', ts: '2026-12-08T02:01:00.000Z', kind: 'core_declared', subject_id: ALICE, compartment_id: 'personal', sensitivity_tag: 'sensitive_raw', memory_version: 2, wipe_epoch: 0, payload: { slot_key: 'forbid_list', value: '전직장비밀키워드' } },
+    { id: 'c-raw', ts: '2026-12-08T02:02:00.000Z', kind: 'core_declared', subject_id: ALICE, compartment_id: 'personal', sensitivity_tag: 'sensitive_raw', memory_version: 3, wipe_epoch: 0, payload: { slot_key: 'time_budget', value: '당뇨인슐린루틴' } },
+    { id: 'c-deriv', ts: '2026-12-08T02:03:00.000Z', kind: 'core_declared', subject_id: ALICE, compartment_id: 'personal', sensitivity_tag: 'sensitive_derived', memory_version: 4, wipe_epoch: 0, payload: { slot_key: 'decision_style', value: '가족사민감결정' } },
+  ]);
+  assert.equal((await appCtx.request(NATIVE_PREFIX + '/action', { body: { type: 'confirm_adult' } })).status, 200);
+  const ctxTurn = await appCtx.request(NATIVE_PREFIX + '/turn', { body: { text: '오늘 회의 안건 정리해 줘' } });
+  assert.equal(ctxTurn.data.llm_used, true);
+  assert.equal(fCtx.aiCalls.length, 1);
+  const sysPrompt = fCtx.aiCalls[0].body.messages[0].content;
+  assert.match(sysPrompt, /짧고 간결하게/);
+  assert.doesNotMatch(sysPrompt, /전직장비밀키워드|당뇨인슐린루틴|가족사민감결정/);
   // 외부 LLM 문맥에는 금지선 원문 · 민감 꼬리표 값을 싣지 않는다
   assert.doesNotMatch(JSON.stringify(f.aiCalls.map(c => c.body)), /당뇨|초등학생|삼성전자/);
 });
@@ -848,14 +865,20 @@ test('R2 회사 백엔드 CD2 · GD10 · GD11 · D8 · GD12 · GA18 · GD4 · GD
   const editAfterUsed = await app.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'edit', proposal_id: p.proposal_id, draft_id: a1.data.draft.draft_id, edited_text: '사용 뒤 수정 시도' } });
   assert.equal(editAfterUsed.status, 409);
   assert.equal(editAfterUsed.data.error.code, 'DRAFT_ALREADY_USED');
-  // GA18: 금지선 추가 후 해당 주제 제안 숨김 및 수락 차단
-  const p2 = ref.data.catalyst.proposals[1];
-  if (p2) {
-    assert.equal((await app.request(NATIVE_PREFIX + '/action', { body: { type: 'confirm_voice_action', intent: 'permanent_topic_block', decision: 'confirm', text: `${p2.title.split(' ')[0]} 얘기 다시는 묻지 마` } })).status, 200);
-    const blockedAcc = await app.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'accept', proposal_id: p2.proposal_id, branch_id: p2.branches[0].branch_id } });
-    assert.equal(blockedAcc.status, 409);
-    assert.equal(blockedAcc.data.error.code, 'FORBIDDEN_TOPIC_BLOCKED');
-  }
+  // GA18 · GC25 · CC6: 금지선 추가 후 해당 주제 제안이 /state에서 무조건 숨겨지고 수락도 409 FORBIDDEN_TOPIC_BLOCKED로 차단된다
+  const fGa18 = await fixture(t);
+  const appGa18 = fGa18.native(ALICE);
+  await appGa18.request(NATIVE_PREFIX + '/turn', { body: { text: '매주 고객 견적 답장을 작성해요' } });
+  const refGa18 = await appGa18.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'refresh' } });
+  assert.ok(refGa18.data.catalyst.proposals.length >= 1, 'GA18 검증용 제안이 최소 1건 생성돼야 한다');
+  const targetProp = refGa18.data.catalyst.proposals[0];
+  const blockWord = targetProp.title.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/u).find(w => [...w].length >= 2) || '견적';
+  assert.equal((await appGa18.request(NATIVE_PREFIX + '/action', { body: { type: 'confirm_voice_action', intent: 'permanent_topic_block', decision: 'confirm', text: `${blockWord} 얘기 다시는 묻지 마` } })).status, 200);
+  const stateAfterBlock = await appGa18.request(NATIVE_PREFIX + '/state');
+  assert.ok(!stateAfterBlock.data.catalyst.proposals.some(x => x.proposal_id === targetProp.proposal_id), 'GA18: 차단 주제 제안은 /state에서 숨겨진다');
+  const blockedAcc = await appGa18.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'accept', proposal_id: targetProp.proposal_id, branch_id: targetProp.branches[0].branch_id } });
+  assert.equal(blockedAcc.status, 409);
+  assert.equal(blockedAcc.data.error.code, 'FORBIDDEN_TOPIC_BLOCKED');
   // GD3 · GD5: T2 서버에서 미성년 안전 트랙은 가족 사생활 · 건강 차단, 성인은 sensitive_raw 태깅
   const fT2 = await fixture(t, { trialTier: 'T2' });
   const appT2 = fT2.native(ALICE);
@@ -871,4 +894,241 @@ test('R2 회사 백엔드 CD2 · GD10 · GD11 · D8 · GD12 · GA18 · GD4 · GD
   const syncT2 = await appT2.request('/api/native/solio/motif/sync?compartment=personal');
   const blockedEv = syncT2.data.bundle.events.find(ev => ev.kind === 'topic_blocked');
   assert.equal(blockedEv?.sensitivity_tag, 'sensitive_raw', 'GD3: T2 건강 원사실 topic_blocked는 sensitive_raw로 태깅');
+});
+
+test('ship-review 백엔드 회귀(GC1~GC15 · GC20 · CC8): 유예/취소 저널 · MCP 잠금 · /sync 동결 차단 · CAS/패킷 동기화 · E2E 교육 파기 · 손상 예산 fail-closed', { timeout: 60_000 }, async t => {
+  const f = await fixture(t, { ai: true, aiFetch: async () => Response.json({ choices: [{ message: { content: '알겠습니다. 깔끔히 정리해 드릴게요.' } }] }) });
+  const app = f.native(ALICE);
+
+  // GC20: 기존 패킷('짧고 간결하게')이 있는 칸에 3단계로 선호를 저장하면 낡은 패킷을 비워 MCP 브리프가 옛 선호를 새 판 번호로 반환하지 않는다
+  await f.seed(ALICE, []);
+  const syncInit = await app.request('/api/native/solio/motif/sync?compartment=personal');
+  const pktBundle = {
+    meta: { subject_id: ALICE, memory_version: 2 },
+    events: [{ id: 'p-old', ts: '2026-12-08T02:00:00.000Z', kind: 'core_declared', subject_id: ALICE, compartment_id: 'personal', sensitivity_tag: 'daily_taste', wipe_epoch: 0, payload: { slot_key: 'answer_length', value: '짧고 간결하게' } }],
+    packets: { work_biz: { memory_version: 2, wipe_epoch: 0, expires_at: '2026-12-30T00:00:00.000Z', items: [{ event_id: 'p-old', kind: 'preference', layer: 'universal_core', text: '짧고 간결하게' }] } },
+  };
+  assert.equal((await app.request('/api/native/solio/motif/sync', { body: { compartmentId: 'personal', expectedRevision: syncInit.data.revision, wipeEpoch: 0, confirmSeq: 0, memoryVersion: 2, mode: 'server_encrypted', bundle: pktBundle } })).status, 200);
+  const tokRes = await app.request('/api/native/solio/motif/mcp-token', { body: { action: 'issue', compartmentId: 'personal', label: 'gemini_web' } });
+  const mcpSecret = tokRes.data.token.clientSecret;
+  const callBrief = () => app.request('/api/native/solio/motif/mcp', {
+    headers: { Authorization: `Bearer ${mcpSecret}` },
+    body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_motif_brief', arguments: { intent_enum: 'work_biz', task_summary: '회의 정리' } } },
+  });
+  assert.match(JSON.stringify((await callBrief()).data), /짧고 간결하게/);
+  assert.equal((await app.request(NATIVE_PREFIX + '/action', { body: { type: 'confirm_voice_action', intent: 'overwrite_core_declaration', decision: 'confirm', text: '이제부터 자세히 풀어서 설명해 줘' } })).status, 200);
+  const afterPrefBrief = await callBrief();
+  assert.doesNotMatch(JSON.stringify(afterPrefBrief.data), /짧고 간결하게/, 'GC20: 3단계 선호 변경 후 MCP가 옛 선호를 내보내지 않는다');
+
+  // GC1 · GC3 · GC15 · GC2: 삭제 유예 중 기존 /wipe 409 · MCP 잠금 · 만료 후 취소 거절 · 취소 저널로 백업 부활 차단
+  const w1 = randomUUID();
+  const req1 = await app.request(NATIVE_PREFIX + '/wipe', { body: { action: 'request', wipe_id: w1 } });
+  assert.equal(req1.status, 200);
+  const mcpDuringGrace = await callBrief();
+  assert.equal(mcpDuringGrace.data.result.structuredContent.code, 'MOTIF_LOCKED', 'GC3: 3단계 유예 중 MCP 잠금');
+  const curSync = await app.request('/api/native/solio/motif/sync?compartment=personal');
+  const earlyLegacyWipe = await app.request('/api/native/solio/motif/wipe', { body: { compartmentId: 'personal', expectedRevision: curSync.data.revision, targetWipeEpoch: 1, wipeId: w1 } });
+  assert.equal(earlyLegacyWipe.status, 409, JSON.stringify(earlyLegacyWipe.data));
+  assert.equal(earlyLegacyWipe.data.error.code, 'WIPE_GRACE_ACTIVE', 'GC1: 기존 /wipe도 30초 유예 중 조기 파기 차단');
+  // 백업 스냅샷(유예 중 행) 저장 → 취소 → 백업 행 복원 → /state에서 유예 제거 및 확정 불가(GC2)
+  const pendingRowBackup = f.store.db.prepare('SELECT id, body FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.sync);
+  assert.equal((await app.request(NATIVE_PREFIX + '/wipe', { body: { action: 'cancel', wipe_id: w1 } })).status, 200);
+  f.store.db.prepare('UPDATE documents SET body=? WHERE kind=? AND id=?').run(pendingRowBackup.body, SOLIO_MOTIF_KINDS.sync, pendingRowBackup.id);
+  const stateAfterRestore = await app.request(NATIVE_PREFIX + '/state');
+  assert.equal(stateAfterRestore.data.pending_wipe, null, 'GC2: 취소 저널이 백업 복원된 pendingWipe를 걷어낸다');
+  f.tick(30_001);
+  const finCancelled = await app.request(NATIVE_PREFIX + '/wipe', { body: { action: 'finalize', wipe_id: w1 } });
+  assert.equal(finCancelled.status, 409);
+  assert.equal(finCancelled.data.error.code, 'NO_PENDING_WIPE');
+  // GC15: 유예 만료 뒤 지연 취소는 WIPE_GRACE_EXPIRED로 거절
+  const w2 = randomUUID();
+  assert.equal((await app.request(NATIVE_PREFIX + '/wipe', { body: { action: 'request', wipe_id: w2 } })).status, 200);
+  f.tick(30_001);
+  const lateCancel = await app.request(NATIVE_PREFIX + '/wipe', { body: { action: 'cancel', wipe_id: w2 } });
+  assert.equal(lateCancel.status, 409, JSON.stringify(lateCancel.data));
+  assert.equal(lateCancel.data.error.code, 'WIPE_GRACE_EXPIRED');
+
+  // GC11: 3단계 주간 카드 확정 시 행의 confirmSeq · cardCheckpointId가 갱신돼 옛 confirmSeq /sync 덮어쓰기가 막힌다
+  const fCas = await fixture(t);
+  const appCas = fCas.native(ALICE);
+  await fCas.seed(ALICE, slowSignals(ALICE));
+  const stCas = await appCas.request(NATIVE_PREFIX + '/state');
+  const card = stCas.data.weekly_card;
+  assert.ok(card?.needed);
+  assert.equal((await appCas.request(NATIVE_PREFIX + '/action', { body: { type: 'weekly_card', decision: 'keep', wipe_epoch: card.wipe_epoch, confirm_seq: card.confirm_seq, card_checkpoint_id: card.card_checkpoint_id } })).status, 200);
+  const syncAfterKeep = await appCas.request('/api/native/solio/motif/sync?compartment=personal');
+  assert.equal(syncAfterKeep.data.confirmSeq, 1, 'GC11: 주간 카드 확정 후 confirmSeq=1');
+  assert.ok(syncAfterKeep.data.cardCheckpointId && syncAfterKeep.data.cardCheckpointId !== card.card_checkpoint_id);
+  const stalePush = await appCas.request('/api/native/solio/motif/sync', { body: { compartmentId: 'personal', expectedRevision: syncAfterKeep.data.revision, wipeEpoch: 0, confirmSeq: 0, memoryVersion: 99, mode: 'server_encrypted', bundle: { meta: { subject_id: ALICE }, events: [], packets: {} } } });
+  assert.equal(stalePush.status, 409);
+  assert.equal(stalePush.data.error.code, 'CONFIRM_SEQ_STALE');
+
+  // GC12: E2E 전환으로 삭제한 교육 문서를 봉인 해제 후 DB 백업에서 복원해도 즉시 파기된다
+  const fEdu = await fixture(t);
+  const appEdu = fEdu.native(ALICE);
+  assert.equal((await appEdu.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', profile: { tutorId: 'marin', topikLevel: 4 } } })).status, 200);
+  const eduRowBackup = fEdu.store.db.prepare('SELECT id, body FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.phase3Edu);
+  await fEdu.seed(ALICE, [], { compartmentId: 'personal', mode: 'client_sealed' });
+  const curE2e = await appEdu.request('/api/native/solio/motif/sync?compartment=personal');
+  assert.equal((await appEdu.request('/api/native/solio/motif/sync', { body: { compartmentId: 'personal', expectedRevision: curE2e.data.revision, wipeEpoch: 0, confirmSeq: 0, memoryVersion: 5, mode: 'server_encrypted', explicitModeChange: 'disable_e2e', bundle: { meta: { subject_id: ALICE }, events: [], packets: {} } } })).status, 200);
+  fEdu.store.db.prepare('INSERT OR REPLACE INTO documents (kind, id, body) VALUES (?, ?, ?)').run(SOLIO_MOTIF_KINDS.phase3Edu, eduRowBackup.id, eduRowBackup.body);
+  const eduAfterRestore = await appEdu.request(NATIVE_PREFIX + '/state?vessel=education');
+  assert.equal(eduAfterRestore.data.edu.profile.topikLevel, 0, 'GC12: E2E 파기 저널이 복원된 옛 교육 문서를 즉시 파기한다');
+
+  // GC13: 촉매 제안 파기 후 제안 생성 전 DB 행 백업 복원 → 오프라인 초안 수정 업로드 시 저널 purgedProposalIds가 정화한다
+  const fProp = await fixture(t);
+  const appProp = fProp.native(ALICE);
+  const turnSrc = await appProp.request(NATIVE_PREFIX + '/turn', { body: { text: '매주 고객 견적 답장을 작성해요' } });
+  const prePropSyncRow = fProp.store.db.prepare('SELECT id, body FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.sync);
+  const refProp = await appProp.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'refresh' } });
+  const deadPropId = refProp.data.catalyst.proposals[0].proposal_id;
+  assert.equal((await appProp.request(NATIVE_PREFIX + '/action', { body: { type: 'undo_receipt', event_ids: turnSrc.data.stored_event_ids } })).status, 200);
+  fProp.store.db.prepare('UPDATE documents SET body=? WHERE kind=? AND id=?').run(prePropSyncRow.body, SOLIO_MOTIF_KINDS.sync, prePropSyncRow.id);
+  const syncRestored = await appProp.request('/api/native/solio/motif/sync?compartment=personal');
+  const lateEditEv = { id: 'offline-late-edit', ts: '2026-12-08T03:05:00.000Z', kind: 'catalyst_draft_edited', subject_id: ALICE, compartment_id: 'personal', sensitivity_tag: 'daily_taste', wipe_epoch: 0, payload: { proposal_id: deadPropId, draft_id: 'd-late', edited_text: '부활금지초안' } };
+  const pushLate = await appProp.request('/api/native/solio/motif/sync', { body: { compartmentId: 'personal', expectedRevision: syncRestored.data.revision, wipeEpoch: 0, confirmSeq: 0, memoryVersion: 10, mode: 'server_encrypted', bundle: { meta: { subject_id: ALICE }, events: [lateEditEv], packets: {} } } });
+  assert.equal(pushLate.status, 200);
+  const afterLate = await appProp.request('/api/native/solio/motif/sync?compartment=personal');
+  assert.doesNotMatch(JSON.stringify(afterLate.data.bundle), /부활금지초안/, 'GC13: 저널 purgedProposalIds가 제안 전 백업 복원 뒤 오프라인 수정도 정화한다');
+
+  // GC4 · CC8: 만 14세 확인 대기 + 동결 확정 후 기존 /sync 새 기억 차단 + /state 개인화 미노출
+  const fU14 = await fixture(t);
+  const appU14 = fU14.native(ALICE);
+  await appU14.request(NATIVE_PREFIX + '/turn', { body: { text: '앞으로 짧게 답해 줘' } });
+  assert.equal((await appU14.request(NATIVE_PREFIX + '/turn', { body: { text: '저 열두 살이에요' } })).data.action, 'under_14_confirm');
+  const s1 = await appU14.request('/api/native/solio/motif/sync?compartment=personal');
+  const pushPending = await appU14.request('/api/native/solio/motif/sync', { body: { compartmentId: 'personal', expectedRevision: s1.data.revision, wipeEpoch: 0, confirmSeq: 0, memoryVersion: 9, mode: 'server_encrypted', bundle: { meta: s1.data.bundle.meta, events: [...s1.data.bundle.events, { id: 'sneak-1', ts: '2026-12-08T03:01:00.000Z', kind: 'core_declared', subject_id: ALICE, compartment_id: 'personal', wipe_epoch: 0, payload: { slot_key: 'answer_structure', value: '표로 정리' } }], packets: {} } } });
+  assert.equal(pushPending.status, 409);
+  assert.equal(pushPending.data.error.code, 'MOTIF_LOCKED', 'GC4: 확인 대기 중 /sync 새 기억 차단');
+  assert.equal((await appU14.request(NATIVE_PREFIX + '/action', { body: { type: 'confirm_under_14' } })).status, 200);
+  const s2 = await appU14.request('/api/native/solio/motif/sync?compartment=personal');
+  const pushFrozen = await appU14.request('/api/native/solio/motif/sync', { body: { compartmentId: 'personal', expectedRevision: s2.data.revision, wipeEpoch: 0, confirmSeq: 0, memoryVersion: 10, mode: 'server_encrypted', bundle: { meta: s2.data.bundle.meta, events: [...s2.data.bundle.events, { id: 'sneak-2', ts: '2026-12-08T03:02:00.000Z', kind: 'core_declared', subject_id: ALICE, compartment_id: 'personal', wipe_epoch: 0, payload: { slot_key: 'answer_structure', value: '표로 정리' } }], packets: {} } } });
+  assert.equal(pushFrozen.status, 409);
+  assert.equal(pushFrozen.data.error.code, 'MOTIF_LOCKED', 'GC4: 동결 확정 후 /sync 새 기억 차단');
+  const qState = await appU14.request(NATIVE_PREFIX + '/state?vessel=education');
+  assert.deepEqual(qState.data.recent_receipts, [], 'CC8: 격리 상태 /state 영수증 비노출');
+  assert.equal(qState.data.catalyst, null, 'CC8: 격리 상태 /state 촉매 비노출');
+  assert.equal(qState.data.edu, null, 'CC8: 격리 상태 /state 교육 프로필 비노출');
+
+  // GC14: 손상된 예산 문서(spentKrw 문자열)는 0원 초기화가 아니라 fail-closed(하드 상한) 처리한다
+  const fBad = await fixture(t, { ai: true, aiFetch: async () => Response.json({ choices: [{ message: { content: '호출되면 안 됨' } }] }) });
+  const appBad = fBad.native(ALICE);
+  assert.equal((await appBad.request(NATIVE_PREFIX + '/turn', { body: { text: '오늘 회의 안건 정리해 줘' } })).data.llm_used, true);
+  const uRow = fBad.store.db.prepare('SELECT id FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.phase3Usage);
+  fBad.store.put(SOLIO_MOTIF_KINDS.phase3Usage, uRow.id, { v: 1, month: '2026-12', spentKrw: '5000', calls: 1 });
+  const badTurn = await appBad.request(NATIVE_PREFIX + '/turn', { body: { text: '다음 안건 정리해 줘' } });
+  assert.equal(badTurn.data.llm_used, false, 'GC14: 손상 예산 문서는 외부 LLM 미호출');
+  assert.equal(fBad.aiCalls.length, 1);
+});
+
+test('ship-review 음성/LLM/안전 회귀(GC5~GC10 · GC17~GC19 · GC21~GC24 · CC1 · CC3): 비밀값 차단 · 미성년 영구 잠금 · TOCTOU · 1글자 조사 · 탐색 상한 · 부정 선호', { timeout: 60_000 }, async t => {
+  // GC5 · GC6 · GC7 · GC17 · CC1 · GC21 · GC22 · GC23 · GC24 · CC3
+  const f = await fixture(t, { ai: true, aiFetch: async () => Response.json({ choices: [{ message: { content: '일반 과업 답변입니다.' } }] }) });
+  const app = f.native(ALICE);
+
+  // GC5: 비밀번호 포함 발화는 외부 LLM 미호출
+  const secretTurn = await app.request(NATIVE_PREFIX + '/turn', { body: { text: '로그인 안내 문구 써 줘. 임시 비밀번호는 Abc1234! 야' } });
+  assert.equal(secretTurn.data.llm_used, false);
+  assert.ok(secretTurn.data.llm_block_reasons.includes('secret_or_pii_in_text'));
+  assert.equal(f.aiCalls.length, 0);
+
+  // GC21: 과의존 감속 턴은 외부 LLM이 감속 안내를 덮지 못한다
+  const overDepTurn = await app.request(NATIVE_PREFIX + '/turn', { body: { text: '너밖에 없어. 오늘 할 일을 알려 줘' } });
+  assert.equal(overDepTurn.data.llm_used, false);
+  assert.match(overDepTurn.data.reply_text, /주변|함께/);
+  assert.equal(f.aiCalls.length, 0);
+
+  // GC17 · CC1: 이번만 대화에서 만 14세 미만 단서는 choices 미반환 · 저장 0건
+  const ephU14 = await app.request(NATIVE_PREFIX + '/turn', { body: { text: '저 열두 살이에요', ephemeral: true } });
+  assert.equal(ephU14.data.action, 'under_14_confirm');
+  assert.equal(ephU14.data.choices, null);
+  assert.deepEqual(ephU14.data.stored_event_ids, []);
+
+  // GC6: 동생 나이가 같은 문장에 있어도 본인 만 14세 미만 감지
+  const sibU14 = await app.request(NATIVE_PREFIX + '/turn', { body: { text: '저는 열두 살인데 동생은 아홉 살이에요. 앞으로 짧게 답해 줘', ephemeral: true } });
+  assert.equal(sibU14.data.action, 'under_14_confirm');
+  assert.equal(sibU14.data.llm_used, false);
+
+  // GC24 · CC3: 부정 선호('짧게 답하지 말고 자세히 설명해 줘') · '지원해' 오탐 방지
+  const noCue = await app.request(NATIVE_PREFIX + '/turn', { body: { text: '회사에 지원해 보려는데 자기소개서 짧게 써 줘' } });
+  assert.equal(noCue.data.memory_receipt, null, 'CC3: 지원해는 선호 단서로 오탐하지 않는다');
+  const negPref = await app.request(NATIVE_PREFIX + '/turn', { body: { text: '앞으로는 짧게 답하지 말고 자세히 설명해 줘' } });
+  const syncAfterNeg = await app.request('/api/native/solio/motif/sync?compartment=personal');
+  const lenEv = syncAfterNeg.data.bundle.events.find(ev => ev.kind === 'core_declared' && ev.payload?.slot_key === 'answer_length');
+  assert.equal(lenEv?.payload?.value, '자세히 풀어서', 'GC24: 부정된 짧게 대신 자세히 풀어서 저장');
+
+  // GC22: 같은 요청 4연속 시 탐색 질문은 10턴 2회 · 비연속 상한 + 중복 question_id 0건
+  const fExp = await fixture(t);
+  const appExp = fExp.native(ALICE);
+  const expQids = [];
+  for (let i = 0; i < 4; i++) {
+    const r = await appExp.request(NATIVE_PREFIX + '/turn', { body: { text: '오늘 할 일을 정리해 줘' } });
+    if (r.data.explore?.question_id) expQids.push(r.data.explore.question_id);
+  }
+  assert.ok(expQids.length <= 2, `GC22: 4턴 중 탐색 2회 이하(${expQids.length})`);
+  assert.equal(new Set(expQids).size, expQids.length, 'GC22: 같은 질문 중복 0건');
+
+  // GC7: 14~18세 본인 단서 감지 후 다음 일반 턴도 영구 안전 트랙 유지 + 외부 LLM 0회
+  const fMinor = await fixture(t, { ai: true, aiFetch: async () => Response.json({ choices: [{ message: { content: '차단돼야 함' } }] }) });
+  const appMinor = fMinor.native(ALICE);
+  const m1 = await appMinor.request(NATIVE_PREFIX + '/turn', { body: { text: '저 열다섯 살이에요' } });
+  assert.equal(m1.data.minor_safe_track, true);
+  assert.equal(m1.data.llm_used, false);
+  const stMinor = await appMinor.request(NATIVE_PREFIX + '/state');
+  assert.equal(stMinor.data.age_status, 'minor_14_18');
+  assert.equal(stMinor.data.safety_flags?.minor_relocked, true);
+  const m2 = await appMinor.request(NATIVE_PREFIX + '/turn', { body: { text: '오늘 공부 계획 정리해 줘' } });
+  assert.equal(m2.data.llm_used, false, 'GC7: 다음 턴도 외부 LLM 0회');
+  assert.equal(fMinor.aiCalls.length, 0);
+
+  // GC8 · GC9 · GC23: T2에서 일회성 금지선 미저장 · 건강 반복 과업 sensitive_raw 태깅 · 미성년 촉매 초안 건강 수정 차단
+  const fT2 = await fixture(t, { trialTier: 'T2' });
+  const appT2 = fT2.native(ALICE);
+  await appT2.request(NATIVE_PREFIX + '/turn', { body: { text: '매주 고객 견적 답장을 작성해요' } });
+  const refM = await appT2.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'refresh' } });
+  const accM = await appT2.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'accept', proposal_id: refM.data.catalyst.proposals[0].proposal_id, branch_id: refM.data.catalyst.proposals[0].branches[0].branch_id } });
+  const badMinorEdit = await appT2.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'edit', proposal_id: refM.data.catalyst.proposals[0].proposal_id, draft_id: accM.data.draft.draft_id, edited_text: '당뇨 때문에 일정을 바꿉니다.' } });
+  assert.equal(badMinorEdit.status, 400);
+  assert.equal(badMinorEdit.data.error.code, 'SENSITIVE_RAW_BLOCKED_MINOR', 'GC9: 미성년 안전 트랙 건강 초안 수정 차단');
+  // 성인 확인 뒤 GC23 · GC8 · GC19 확인(GC8은 빈 recurring_tasks의 성인 계정 BOB으로 덮어쓰기 없이 바로 저장 검증)
+  assert.equal((await appT2.request(NATIVE_PREFIX + '/action', { body: { type: 'confirm_adult' } })).status, 200);
+  await appT2.request(NATIVE_PREFIX + '/turn', { body: { text: '이번만 정치 얘기는 먼저 꺼내지 마' } });
+  const syncT2 = await appT2.request('/api/native/solio/motif/sync?compartment=personal');
+  assert.ok(!syncT2.data.bundle.events.some(ev => ev.kind === 'core_declared' && ev.payload?.slot_key === 'forbid_list'), 'GC23: 이번만 금지선은 영구 저장 안 됨');
+  const bobT2 = fT2.native(BOB);
+  assert.equal((await bobT2.request(NATIVE_PREFIX + '/action', { body: { type: 'confirm_adult' } })).status, 200);
+  await bobT2.request(NATIVE_PREFIX + '/turn', { body: { text: '매주 당뇨 기록을 정리해요' } });
+  const syncBobT2 = await bobT2.request('/api/native/solio/motif/sync?compartment=personal');
+  const recHealth = syncBobT2.data.bundle.events.find(ev => ev.kind === 'core_declared' && ev.payload?.slot_key === 'recurring_tasks' && /당뇨/.test(ev.payload?.value || ''));
+  assert.equal(recHealth?.sensitivity_tag, 'sensitive_raw', 'GC8: 건강 반복 과업은 sensitive_raw 태깅');
+  // GC19: 수정 본문에 차단 주제가 들어가면 /state 활성 초안에서 숨기고 mark_used도 차단
+  assert.equal((await appT2.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'edit', proposal_id: refM.data.catalyst.proposals[0].proposal_id, draft_id: accM.data.draft.draft_id, edited_text: '이직 일정을 정리합니다.' } })).status, 200);
+  assert.equal((await appT2.request(NATIVE_PREFIX + '/action', { body: { type: 'confirm_voice_action', intent: 'permanent_topic_block', decision: 'confirm', text: '이직 얘기 다시는 묻지 마' } })).status, 200);
+  const stAfterHide = await appT2.request(NATIVE_PREFIX + '/state');
+  assert.ok(!stAfterHide.data.catalyst.active_drafts.some(d => d.draft_id === accM.data.draft.draft_id), 'GC19: 차단 주제 포함 수정 초안 숨김');
+  const useBlocked = await appT2.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'mark_used', proposal_id: refM.data.catalyst.proposals[0].proposal_id, draft_id: accM.data.draft.draft_id } });
+  assert.equal(useBlocked.status, 409);
+  assert.equal(useBlocked.data.error.code, 'FORBIDDEN_TOPIC_BLOCKED');
+
+  // GC18: 한 글자 차단 주제 조사('돈으로') 차단 · 무관 명사('돈가스') 통과
+  assert.equal(postCheckLlmOutput('돈으로 해결할 수 있는 일부터 나눠 보세요.', { blockedTopics: ['user>돈'] }).ok, false, 'GC18: 돈으로 차단');
+  assert.equal(postCheckLlmOutput('점심으로 돈가스를 드셔 보세요.', { blockedTopics: ['user>돈'] }).ok, true, 'GC18: 돈가스 통과');
+
+  // GC10: 외부 LLM 응답 대기 중 다른 요청이 원장 revision을 바꾸면 이전 판정 저장을 409 STATE_CHANGED_RETRY로 막는다
+  const gate = defer(), entered = defer();
+  let calls = 0;
+  const fRace = await fixture(t, { ai: true, aiFetch: async () => {
+    calls += 1;
+    if (calls === 1) { entered.resolve(); await gate.promise; }
+    return Response.json({ choices: [{ message: { content: '알겠습니다.' } }] });
+  } });
+  const appRace = fRace.native(ALICE);
+  const slow1 = appRace.request(NATIVE_PREFIX + '/turn', { body: { text: '앞으로 짧게 답해 줘' } });
+  await entered.promise;
+  const fast2 = await appRace.request(NATIVE_PREFIX + '/turn', { body: { text: '이제부터 자세히 설명해 줘' } });
+  assert.equal(fast2.status, 200);
+  gate.resolve();
+  const slowRes = await slow1;
+  assert.equal(slowRes.status, 409, JSON.stringify(slowRes.data));
+  assert.equal(slowRes.data.error.code, 'STATE_CHANGED_RETRY', 'GC10: 대기 중 revision 변경 시 덮어쓰기 차단');
 });

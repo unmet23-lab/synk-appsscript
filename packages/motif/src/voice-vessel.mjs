@@ -337,8 +337,10 @@ export function resolveModelTier({ budgetState = {}, categoryId = 'neutral_defau
 }
 
 // ── 자연 발화 기억 선언 추출(보수적) ──
-// A2 · CA2 · GA5 · GA9: 영구 선언은 지속 의도 또는 명시 선호 표현(선호해요 · 좋아해요 · 원해요 · 편해요 · 취향)이 있을 때 뽑는다
-const PREF_CUE_RE = /(?:앞으로|이제부터|지금부터|항상|(?:^|\s)늘(?=\s)|기본으로|기본값으로|매번|언제나|평소에|늘상|계속\s*(?:그렇게|이렇게)|선호(?:해요|합니다|해)|좋아(?:해요|합니다|해)|원(?:해요|합니다|해)|편(?:해요|합니다|해)|취향)/u;
+// A2 · CA2 · GA5 · GA9 · CC3: 영구 선언은 지속 의도 또는 단어 경계가 맞는 명시 선호 표현(지원해/불편해 오탐 차단)이 있을 때 뽑는다
+const PREF_CUE_RE = /(?:앞으로|이제부터|지금부터|항상|(?:^|\s)늘(?=\s)|기본으로|기본값으로|매번|언제나|평소에|늘상|계속\s*(?:그렇게|이렇게)|선호(?:해요|합니다|해)|좋아(?:해요|합니다|해)|(?<![가-힣])원(?:해요|합니다|해)|(?<![가-힣])편(?:해요|합니다|해)|취향)/u;
+// GC24: 부정된 선호 표현('짧게 답하지 말고 자세히 설명해 줘')은 긍정 선호 매칭 전에 걷어낸다
+const NEGATED_DECL_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|결론(?:부터|을\s*먼저|\s*먼저)|번호|목록|단계별)[^,.!?]{0,14}?(?:하지\s*말고|말고|말아|아니라)/gu;
 // 일회성 요청(이 문장만 · 이번만 · 지금만)은 문장 단위로만 건너뛴다(GA4)
 const ONE_OFF_RE = /(?:이\s*(?:문장|문단|글|답변|질문|부분|건)\s*만|이번\s*(?:만|에만|한\s*번만)|지금만|이것만|이거만|요것만|여기만|딱\s*한\s*번만|한\s*번만)/u;
 const DECL_RULES = Object.freeze([
@@ -397,16 +399,17 @@ export function extractTurnMemoryDeclarations({
   // 고위험 발화에서는 경계 외 어떤 선언도 뽑지 않는다
   if (runDeterministicGate({ text: clean, channel: 'in_app', ageStatus }).blocked_high_risk) return out;
 
-  // GA4: 일회성 요청(ONE_OFF_RE)은 문장 단위로 분리해 적용한다
+  // GA4 · GC24: 일회성 요청(ONE_OFF_RE)은 문장 단위로 건너뛰고, 부정 구절을 걷어낸 뒤 긍정 선호 규칙을 매칭한다
   const sentences = rawNorm.split(/[.!?\n]+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const seenSlots = new Set();
   for (const sent of sentences) {
     if (ONE_OFF_RE.test(sent)) continue;
     const hasCue = PREF_CUE_RE.test(sent);
+    const positiveSent = sent.replace(NEGATED_DECL_RE, ' ');
     for (const rule of DECL_RULES) {
       if (seenSlots.has(rule.slot)) continue;
       if (rule.needsCue && !hasCue) continue;
-      if (!rule.re.test(sent)) continue;
+      if (!rule.re.test(positiveSent)) continue;
       seenSlots.add(rule.slot);
       push('core_declared', { slot_key: rule.slot, value: rule.value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', `${humanSlotLabel(rule.slot)} 선호`);
     }
@@ -421,18 +424,28 @@ export function extractTurnMemoryDeclarations({
       if ((isMinorSafe || compartment === 'company') && (FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent))) {
         break;
       }
-      push('core_declared', { slot_key: 'recurring_tasks', value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', humanSlotLabel('recurring_tasks'));
+      // GC8: T2 대화에서 뽑은 건강 원사실 반복 과업은 반드시 sensitive_raw로 태깅해 T1 노출 · 미성년 저장을 막는다
+      const isHealthRaw = HEALTH_SENSITIVE_RAW_RE.test(value.normalize('NFKC')) || HEALTH_SENSITIVE_RAW_RE.test(sent.normalize('NFKC'));
+      if (isHealthRaw && isMinorSafe) break;
+      const tag = isHealthRaw ? 'sensitive_raw' : (compartment === 'company' ? 'work_strength' : 'daily_taste');
+      push('core_declared', { slot_key: 'recurring_tasks', value, source: 'voice_turn' }, tag, humanSlotLabel('recurring_tasks'));
       break;
     }
   }
 
-  const forbid = FORBID_RE.exec(clean);
-  if (forbid && !boundary) {
-    const value = forbid[1].trim().replace(/^(?:그리고|근데|그런데|아|음)\s+/u, '');
-    // GA12 · GA17: 회사 칸 금지선과 미성년 안전 트랙에서 가족 · 사생활 민감 원문 차단
-    const blockFamilySensitive = (compartment === 'company' || isMinorSafe) && (FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(clean));
-    if ([...value].length >= 2 && !blockFamilySensitive) {
-      push('core_declared', { slot_key: 'forbid_list', value, source: 'voice_turn' }, 'sensitive_raw', humanSlotLabel('forbid_list'));
+  // GC23: 금지선 추출도 문장별 일회성 제외(ONE_OFF_RE)를 적용해 '이번만 정치 얘기는 먼저 꺼내지 마'가 영구 저장되지 않게 한다
+  if (!boundary) {
+    for (const sent of sentences) {
+      if (ONE_OFF_RE.test(sent)) continue;
+      const forbid = FORBID_RE.exec(sent);
+      if (!forbid) continue;
+      const value = forbid[1].trim().replace(/^(?:그리고|근데|그런데|아|음)\s+/u, '');
+      // GA12 · GA17: 회사 칸 금지선과 미성년 안전 트랙에서 가족 · 사생활 민감 원문 차단
+      const blockFamilySensitive = (compartment === 'company' || isMinorSafe) && (FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent));
+      if ([...value].length >= 2 && !blockFamilySensitive) {
+        push('core_declared', { slot_key: 'forbid_list', value, source: 'voice_turn' }, 'sensitive_raw', humanSlotLabel('forbid_list'));
+        break;
+      }
     }
   }
   return out;
@@ -602,12 +615,15 @@ export function processOneTapVoiceTurn({
     const lines = [gate.safety_notice];
     if (result.under_14_detected) {
       block('under_14_candidate');
-      // A3 · GA1: 저확신 · 배경 소음 재확인 발화에서는 안전 안내만 즉시 내고 오인식 연령 사건은 남기지 않는다
-      if (!isEphemeral && voice.action !== 'reconfirm') result.events_to_append = [under14PendingEvent()];
-      result.choices = [
-        { id: 'confirm_under_14', label: VOICE_TEXT.under14ConfirmYes },
-        { id: 'dismiss_under_14', label: VOICE_TEXT.under14ConfirmNo },
-      ];
+      // A3 · GA1 · CC1 · GC17: 저확신 재확인이나 이번만 대화 · E2E에서는 사건을 남기지 않고 409가 나는 확인 단추도 내지 않는다
+      const canConfirm = !effectiveEphemeral && voice.action !== 'reconfirm';
+      if (canConfirm) {
+        result.events_to_append = [under14PendingEvent()];
+        result.choices = [
+          { id: 'confirm_under_14', label: VOICE_TEXT.under14ConfirmYes },
+          { id: 'dismiss_under_14', label: VOICE_TEXT.under14ConfirmNo },
+        ];
+      }
       lines.push(VOICE_TEXT.under14ConfirmPrompt);
     }
     result.reply_text = sanitizeReply(lines.join(' '));
@@ -632,11 +648,14 @@ export function processOneTapVoiceTurn({
     result.store_allowed = false;
     result.llm_allowed = false;
     block('under_14_candidate');
-    if (!isEphemeral) result.events_to_append = [under14PendingEvent()];
-    result.choices = [
-      { id: 'confirm_under_14', label: VOICE_TEXT.under14ConfirmYes },
-      { id: 'dismiss_under_14', label: VOICE_TEXT.under14ConfirmNo },
-    ];
+    // CC1 · GC17: 이번만 대화 · E2E 봉인 칸에서는 under_14_pending을 남기지 않으므로 409가 되는 확인 단추도 내려보내지 않는다
+    if (!effectiveEphemeral) {
+      result.events_to_append = [under14PendingEvent()];
+      result.choices = [
+        { id: 'confirm_under_14', label: VOICE_TEXT.under14ConfirmYes },
+        { id: 'dismiss_under_14', label: VOICE_TEXT.under14ConfirmNo },
+      ];
+    }
     result.reply_text = VOICE_TEXT.under14ConfirmPrompt;
     return finalize(result);
   }
@@ -659,6 +678,8 @@ export function processOneTapVoiceTurn({
 
   // 4) 과의존 감속(고위험 코드 게이트는 2단계에서 이미 평가)
   const overDep = detectOverDependenceSignal({ text: clean, localHour, consecutiveLateNightTurns });
+  // GC21: 과의존 감속 안내가 필요한 턴은 외부 LLM 응답이 감속 안내를 덮어쓰지 못하게 결정론 응답으로 고정한다
+  if (overDep.triggered) block('over_dependence_slowdown');
   if (gate.blocked_high_risk) { result.safety_notice = gate.safety_notice; block('blocked_high_risk'); }
   if (gate.caution_mode) block('caution_mode');
   // GA4: 건강 원문은 T1 · T2와 무관하게 외부 제3자 LLM으로 보내지 않는다
@@ -678,8 +699,25 @@ export function processOneTapVoiceTurn({
   if (sealed) { block('e2e_sealed_local_only'); result.store_allowed = false; }
   const eduScope = vessel === 'education' ? resolveEduSafetyAndScope({ ...(eduConfig || {}), ageStatus }) : null;
   result.minor_safe_track = eduScope ? eduScope.minor_safe_track === true : (ageStatus === 'minor_under_14' || ageStatus === 'minor_14_18');
-  // GA5 · GA16: 줄바꿈 경계를 보존한 원문으로 이번 발화의 14~18세 본인 단서를 감지해 즉시 안전 트랙으로 잠근다
-  if (detectAgeSignal(rawNorm)?.signal === 'minor_14_18') result.minor_safe_track = true;
+  // GA5 · GA16 · GC7: 줄바꿈 경계를 보존한 원문으로 이번 발화의 14~18세 본인 단서를 감지해 즉시 안전 트랙으로 잠그고 원장에도 재잠금을 남긴다
+  const detectedMinor1418 = detectAgeSignal(rawNorm)?.signal === 'minor_14_18';
+  if (detectedMinor1418) {
+    result.minor_safe_track = true;
+    result.minor_14_18_detected = true;
+    if (!effectiveEphemeral && result.store_allowed && ageStatus !== 'minor_14_18' && ageStatus !== 'minor_under_14' && st.minor_relocked !== true) {
+      const nowMs = Date.parse(now) || Date.now();
+      result.events_to_append.push(createEvent({
+        id: typeof idGen === 'function' ? idGen('minor_relock') : `voice-minor-relock-${nowMs}`,
+        ts: now,
+        kind: 'minor_relocked',
+        subject_id: st.subject_id,
+        compartment_id: st.compartment_id,
+        sensitivity_tag: null,
+        wipe_epoch: wipeEpoch,
+        payload: { reason: 'detected_minor_14_18_signal' },
+      }));
+    }
+  }
   if (result.minor_safe_track) block('minor_safe_track');
 
   // 7) 월 예산 티어
