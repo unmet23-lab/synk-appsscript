@@ -894,6 +894,7 @@ input[type="radio"] {
   margin: 0 8px 0 0;
   vertical-align: middle;
 }
+.ws-motion-stage[data-size="inline"][data-actor="duo"] { width: 46px; }
 /* 창 안의 작은 빈 자리(검색 0건 등): 너무 크지 않게 */
 .ws-motion-stage[data-size="compact"] { width: 48px; margin: 2px auto 8px; }
 .ws-motion-stage[data-size="compact"][data-actor="duo"] { width: 92px; }
@@ -915,6 +916,28 @@ input[type="radio"] {
   min-width: 0;
 }
 :is(.hub-alert, .admin-status-box)[data-wj-motion] > .ws-motion-stage[data-size="inline"] {
+  margin: 0;
+}
+/* 5대 생산성 화면(1분 결재판 · 오리진 현황판 · 조종석): 크기와 자리만 맞춘다(색 없음) */
+:is(.qd-line, .qd-inline-error)[data-wj-motion] > .ws-motion-stage[data-size="inline"] {
+  margin: 0;
+}
+.qd-line.is-done[data-wj-motion] > .qd-done-mark {
+  display: none;
+}
+.qd-empty[data-wj-motion] > .ws-motion-stage[data-size="compact"] {
+  display: block;
+  margin: 0 auto 8px;
+}
+:is(.ob-empty, .oc-empty)[data-wj-motion] > .ws-motion-stage[data-size="stage"] {
+  margin: 0 auto 2px;
+}
+:is(.oc-history-empty, .ob-inline-error, .oc-inline-error)[data-wj-motion] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:is(.oc-history-empty, .ob-inline-error, .oc-inline-error)[data-wj-motion] > .ws-motion-stage[data-size="inline"] {
   margin: 0;
 }
 .ws-loader {
