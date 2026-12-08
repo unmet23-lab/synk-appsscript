@@ -36,6 +36,7 @@ export function createDirectTaskService({ db, assert, textField, validateRequest
       // different room, while ordinary message UUIDs remain independent.
       const prior = one('SELECT * FROM message_send_requests WHERE user_id=? AND request_id=?', userId, receiptId);
       if (prior) {
+        assert(prior.state !== 'cancelled', 410, '처음 등록한 업무가 지워졌거나 취소됐어요. 새 업무로 등록해 주세요.');
         assert(prior.payload_hash === fingerprint, 409, '다른 업무와 등록 정보가 겹쳐 등록하지 않았어요. 새로고침한 뒤 다시 등록해 주세요.');
         const message = prior.state === 'sent' && prior.message_id && one('SELECT * FROM messages WHERE id=?', prior.message_id);
         const task = message && collaboration.productivity.getTask(String(message.id), userId);
@@ -57,14 +58,29 @@ export function createDirectTaskService({ db, assert, textField, validateRequest
   function remove(userId, input) {
     assert(input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).every(key => ['requestId', 'messageId'].includes(key)), 400, '지울 업무 정보가 맞지 않아요. 새로고침한 뒤 다시 해 주세요.');
     const requestId = validateRequestId(input.requestId, '업무 등록');
+    const receiptId = 'direct-task:' + requestId;
     return unitOfWork.run(({ afterCommit }) => {
-      const receipt = one('SELECT * FROM message_send_requests WHERE user_id=? AND request_id=?', userId, 'direct-task:' + requestId);
+      const receipt = one('SELECT * FROM message_send_requests WHERE user_id=? AND request_id=?', userId, receiptId);
       const message = receipt?.state === 'sent' && receipt.message_id ? one('SELECT * FROM messages WHERE id=?', receipt.message_id) : null;
-      if (!message) return { removed: false };
+      if (!message) {
+        // 아직 메신저에 저장되기 전 대기 requestId도 삭제 시 취소 영수증(cancelled)을 남겨 뒤늦은 create() 생성 자체를 DB 원자성으로 거절한다.
+        // 반환 모양은 기존 계약({ removed: false })을 그대로 유지한다.
+        if (receipt) {
+          if (receipt.state !== 'cancelled') db.prepare("UPDATE message_send_requests SET state='cancelled',message_id=NULL WHERE user_id=? AND request_id=?").run(userId, receiptId);
+          return { removed: false };
+        }
+        const cancelRoom = one("SELECT c.id FROM channels c JOIN memberships m ON m.channel_id=c.id WHERE m.user_id=? ORDER BY CASE WHEN c.kind='self' THEN 0 ELSE 1 END, c.created_at, c.id LIMIT 1", userId);
+        if (cancelRoom) {
+          db.prepare("INSERT OR IGNORE INTO message_send_requests(user_id,channel_id,request_id,payload_hash,message_id,state,created_at) VALUES(?,?,?,'cancelled',NULL,'cancelled',?)")
+            .run(userId, cancelRoom.id, receiptId, now());
+        }
+        return { removed: false };
+      }
       assert(message.user_id === userId && (input.messageId === undefined || String(input.messageId) === String(message.id)), 409, '지울 업무가 등록한 업무와 달라요. 새로고침한 뒤 다시 해 주세요.');
       assert(!one('SELECT 1 FROM files WHERE message_id=? LIMIT 1', message.id), 409, '파일이 붙은 업무라 저절로 지우지 않았어요. 메신저에서 그 업무를 직접 지워 주세요.');
       collaboration.productivity.assertMessageMutable(message.id);
       db.prepare('DELETE FROM messages WHERE id=?').run(message.id);
+      db.prepare("UPDATE message_send_requests SET state='cancelled',message_id=NULL WHERE user_id=? AND request_id=?").run(userId, receiptId);
       afterCommit(() => publish('message', message.channel_id));
       return { removed: true, messageId: String(message.id) };
     }, { onPublishError });

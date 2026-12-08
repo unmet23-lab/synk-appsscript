@@ -337,30 +337,46 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     user=current(user,context);
     // A repeated call after a lost response answers from the erasure record.
     const done=store.get(ERASED,id);if(done&&!store.get(ROWS,id))return {erased:{id,erasedAt:done.erasedAt,task:'none',repeated:true}};
-    const row=erasable(id,input,['revision','token']);
+    let row=erasable(id,input,['revision','token']);
     if(!confirmed(user,row,input.token))throw fail('INQUIRY_ERASE_CONFIRM','지우기 확인 시간이 지났거나 확인한 내용과 달라요. 「지우기 전에 확인」을 다시 눌러 주세요.',409);
-    // The task goes first. If anything stops here the inquiry is still whole, and the next try finishes.
-    let task=eraseTask(row),extraTask=null;
+    // The task goes first. If a new task attaches or a pending task finishes linking before commit,
+    // abort the delete transaction without erasing the row and re-run eraseTask() so any 409 keeps the inquiry whole.
+    let task=eraseTask(row);
+    const cancelledPendingIds=new Set();
+    if(row.task?.state==='pending'&&task==='none')cancelledPendingIds.add(row.task.requestId);
     const erasedAt=now();
     try{
-      secure(()=>store.transaction(()=>{
-        const latest=store.get(ROWS,id);
-        if(latest?.revision!==row.revision)throw fail('INQUIRY_REVISION','그사이 문의가 바뀌었어요. 새로 읽어 주세요.',409);
-        // eraseTask()가 'none'을 돌려준 뒤 같은 requestId가 연결됐거나 다른 requestId의 새 할 일이 붙었으면 거래 완료 뒤 즉시 회수한다.
-        if(latest.task&&['linked','pending'].includes(latest.task.state)&&(task!=='removed'||latest.task.requestId!==row.task?.requestId))extraTask=latest.task;
-        store.remove(ROWS,id);store.put(ERASED,id,{id,erasedAt});
-        // 고객응대관 분류 메타 · 접수 확인 기록도 같은 거래에서 지운다.
-        if(typeof onErased==='function')onErased(id);
-        // 솔리오 글: 같은 글로 이어 둔 번호(solio-feedback.mjs aliases)로 다시 와도 되살아나지 않게 한다.
-        for(const alias of row.aliases||[])store.put(ERASED,alias,{id:alias,erasedAt,of:id});
-      }));
+      for(let attempt=0;attempt<3;attempt++){
+        const tx=secure(()=>store.transaction(()=>{
+          const latest=store.get(ROWS,id);
+          if(latest?.revision!==row.revision)throw fail('INQUIRY_REVISION','그사이 문의가 바뀌었어요. 새로 읽어 주세요.',409);
+          const needRetry=latest.task&&['linked','pending'].includes(latest.task.state)&&
+            (latest.task.requestId!==row.task?.requestId||(task!=='removed'&&latest.task.state==='linked'&&row.task?.state!=='linked'));
+          if(needRetry)return {retryTask:latest.task};
+          store.remove(ROWS,id);store.put(ERASED,id,{id,erasedAt});
+          // 고객응대관 분류 메타 · 접수 확인 기록도 같은 거래에서 지운다.
+          if(typeof onErased==='function')onErased(id);
+          // 솔리오 글: 같은 글로 이어 둔 번호(solio-feedback.mjs aliases)로 다시 와도 되살아나지 않게 한다.
+          for(const alias of row.aliases||[])store.put(ERASED,alias,{id:alias,erasedAt,of:id});
+          return {done:true};
+        }));
+        if(tx.done)break;
+        if(attempt===2)throw fail('INQUIRY_REVISION','그사이 문의의 후속 할 일이 바뀌었어요. 새로 읽어 주세요.',409);
+        const retryStatus=eraseTask({task:tx.retryTask});
+        if(retryStatus==='removed')task='removed';
+        else if(task==='none')task=retryStatus;
+        if(tx.retryTask?.state==='pending'&&retryStatus==='none')cancelledPendingIds.add(tx.retryTask.requestId);
+        row={...row,task:tx.retryTask};
+      }
     }catch(error){
-      // The task is gone already: mark it, so the screen offers no dead link and the next try goes straight to the row.
-      if(task==='removed'){try{const latest=store.get(ROWS,id);if(latest?.task)putRow(id,{...latest,task:{...latest.task,state:'unavailable'}});}catch{}}
+      // The task is gone or its pending requestId was cancelled: mark unavailable only when no live linked task failed removal.
+      try{
+        const latest=store.get(ROWS,id);
+        if(latest?.task&&(task==='removed'||(latest.task.state==='pending'&&cancelledPendingIds.has(latest.task.requestId))))
+          putRow(id,{...latest,task:{...latest.task,state:'unavailable'}});
+      }catch{}
       throw error;
     }
-    // eraseTask() 직후 linkTask()가 붙이거나 연결을 끝낸 할 일이 있으면 거래 완료 뒤 즉시 취소한다.
-    if(extraTask){try{if(eraseTask({task:extraTask})==='removed')task='removed';}catch{}}
     // wal 'pending' when a reader kept the -wal file from being truncated; cleanWal() tries again on its own. It says
     // nothing about free pages that versions before every write was zeroed may have left in the database file.
     const wal=cleanWal(true)?'truncated':'pending';
@@ -377,8 +393,8 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       const finalized=prior&&finalizedForm(prior);
       if(finalized||prior?.salesLegacyPending)delete data.receivedChannel;
       const fingerprint=hash(data);
-      // 같은 내용이어도 앞서 고객응대관 분류(csTriaged)가 실패한 응답이면 최초 · 수정 · 메일 대기 구분을 지켜 다시 분류한다.
-      if(prior?.fingerprint===fingerprint)return {row:prior,shouldTriage:prior.csTriaged!==true,flags:pendingFlags(prior.csTriagePending,true)};
+      // 같은 내용이어도 앞서 고객응대관 분류(csTriaged)가 실패한 응답이면 최초 · 수정 · 메일 대기 구분을 지켜 다시 분류한다(구판 대기 표식 없음은 최초 접수).
+      if(prior?.fingerprint===fingerprint)return {row:prior,shouldTriage:prior.csTriaged!==true,flags:pendingFlags(prior.csTriagePending,false)};
       const previousData=prior&&store.decrypt(prior.payload);
       const sameMessage=previousData?.message===data.message;
       // 본문이 같아도 고른 유형(type)이나 자동 분류(category)가 바뀌면 다시 분류한다.
@@ -502,6 +518,7 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     let result;
     try{result=synchronous(tasks.find(user,{requestId:task.requestId}));}
     catch(error){
+      if(store.get(ERASED,row.id)||!store.get(ROWS,row.id))return;
       if(error.status!==410)throw error;
       store.transaction(()=>{
         if(store.get(ERASED,row.id))return;
@@ -517,9 +534,22 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       // 대상 조회(personalTarget) 도중 문의가 삭제됐으면 메신저 할 일을 만들지 않고 즉시 멈춘다.
       if(store.get(ERASED,row.id)||!store.get(ROWS,row.id))return;
       // No customer text/email or model-generated claims are copied to chat.
-      result=synchronous(tasks.create(user,{requestId:task.requestId,channelId:task.roomId,title:'홈페이지 문의 답변 검토',
-        body:'문의 원문과 분류 근거를 읽고 답변 초안을 다듬어요.\n고객에게 보내는 일은 담당자가 따로 해요.\n\n문의 접수함: '+sourceOrigin+sourceHref(row.id),
-        assigneeId:task.taskUserId,reviewerId:null,dueDate:null}));
+      try{
+        result=synchronous(tasks.create(user,{requestId:task.requestId,channelId:task.roomId,title:'홈페이지 문의 답변 검토',
+          body:'문의 원문과 분류 근거를 읽고 답변 초안을 다듬어요.\n고객에게 보내는 일은 담당자가 따로 해요.\n\n문의 접수함: '+sourceOrigin+sourceHref(row.id),
+          assigneeId:task.taskUserId,reviewerId:null,dueDate:null}));
+      }catch(error){
+        if(error.status===410){
+          store.transaction(()=>{
+            if(store.get(ERASED,row.id))return;
+            const latest=store.get(ROWS,row.id);
+            if(!latest)return;
+            putRow(row.id,{...latest,task:{...task,state:'unavailable'}});
+          });
+          return;
+        }
+        throw error;
+      }
     }
     if(!result?.task?.id||!result.message?.id||result.task.channelId!==task.roomId||String(result.task.messageId)!==String(result.message.id))
       throw fail('INQUIRY_TASK_RESULT','후속 할 일이 만들어졌는지 확인하지 못했어요. 다음 수집 때 다시 확인해요.',502);

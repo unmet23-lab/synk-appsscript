@@ -283,13 +283,15 @@ export function buildWebsiteTriageEvent({id,row,data,isUpdate=false,needsReceipt
   const nowMs=Date.parse(nowIso);
   const within=at=>{const time=Date.parse(at);return Number.isFinite(time)&&Number.isFinite(nowMs)&&nowMs-time<=86400000;};
   const recent=within(data?.createdAt);
-  const alertRecent=isUpdate===true?within(row?.updatedAt||nowIso):recent;
+  const privacyConfirmed=row?.salesPurpose==='privacy';
+  // 구판 {isUpdate:false, token} 대기 행이라도 관리자가 privacy를 확정한 문의는 재분류 허용 및 수정 시각(row.updatedAt)을 긴급 경보 기준 시각으로 쓴다.
+  const alertRecent=(isUpdate===true||privacyConfirmed)?within(row?.updatedAt||nowIso):recent;
   const reclassifyOnly=needsReceipt===undefined?isUpdate===true:needsReceipt!==true;
   return {
     inquiryId:id,source:'website-form',message:data?.message||'',type:data?.type||'',category:row?.classification?.category||'',
     createdAt:data?.createdAt,confirmedPrivacy:row?.classification?.category==='privacy',isTest:row?.classification?.isTest===true,
     idempotencyKey:'website-form:'+id,recipientEmail:!waitlistOnly&&recent?data?.email:undefined,
-    reclassifyOnly,reclassify:isUpdate===true,suppressExternalAlerts:!alertRecent,isAlive,
+    reclassifyOnly,reclassify:isUpdate===true||privacyConfirmed,suppressExternalAlerts:!alertRecent,isAlive,
   };
 }
 
@@ -409,7 +411,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     const number=prior?.receiptNo||(typeof receiptNo==='string'&&RECEIPT_NO.test(receiptNo)?receiptNo:receiptNumberFor(inquiryId,created));
     const test=isTest===true||TEST_MARKER.test(String(message||''));
     const link=handoffLink(handoffCode);
-    let meta=prior,reclassified=false,dispatched=null;
+    let meta=prior,reclassified=false,dispatched=null,skippedExisting=false;
     if(reclassifyOnly){
       // 분류 전용 호출(원문 수정 · 관리자 용도 확정): 기존 메타가 없어도 접수 확인 메일을 보내지 않고 메타만 생성 · 갱신한다.
       const saved=inTransaction(store,()=>{
@@ -447,7 +449,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
           return createdMeta;
         }
         // 일반 접수 재시도(reclassify!==true)는 이미 확정된 분류(예: 관리자 privacy urgent)를 덮지 않는다.
-        if(!reclassify)return existing;
+        if(!reclassify){skippedExisting=true;return existing;}
         const changed=fresh.tier!==existing.tier||fresh.dept!==existing.dept||fresh.faqId!==(existing.faqId||null)||String(fresh.urgentReasons)!==String(existing.urgentReasons||[]);
         if(!changed)return existing;
         reclassified=true;
@@ -472,7 +474,8 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
       if(!linkedMeta)return null;
       meta=linkedMeta;
     }
-    const alerted=notifyUrgent(meta,{suppressExternalAlerts});meta=alerted.meta;
+    // 일반 중복 재시도가 기존 urgent 메타를 그대로 돌려줄 때는 옛 요청의 suppressExternalAlerts로 최신 경보를 억제하지 않는다.
+    const alerted=skippedExisting&&suppressExternalAlerts?{meta,attempted:false}:notifyUrgent(meta,{suppressExternalAlerts});meta=alerted.meta;
     const receipt=dispatched?{...dispatched.receipt,mailStatus:dispatched.record.mailStatus,duplicate:dispatched.duplicate}:null;
     // 앞서 이은 코드도 지금 다시 본다(그사이 철회 · 만료된 코드는 이어졌다고 하지 않는다).
     const linkedNow=!!meta.handoffCode&&(meta.handoffCode===link.handoffCode?link.handoffLinked:handoffLink(meta.handoffCode).handoffLinked);
