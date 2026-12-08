@@ -10,6 +10,7 @@ import {
   cleanUi, runtimeNote, canonBand, slopBadge, imageNotice, studioDrafts, previousRevision, studioScene, generateRequest,
   emptyCanon, normalizeCanon, setCanonField, canonFieldValue, canonDirty, keywordList, missingKeys, readinessView, weakList, normalizeSuggestions, normalizeQuestions, applySuggestions, canonScene, historyRows,
   contrastRatio, contrastGrade, brandOption, brandScene, brandConfirmRequest, refsScene, toggleRef, refUrlOk, hostStatus, mcpScene, designRoomOf, bridgeState, failText, allDesignStrings,
+  PACK_TEXT, PACK_UI, PACK_FIELDS, packScene, packUpdateRequest, packUrlOk, FAIL_TEXT, PACK_MICRO,
 } from '../renderer/solio-design-model.mjs';
 import { AXIS, AXIS_TABS, DESIGN_AXIS_PROGS, SUBNAV_LABEL, ONECLICK_TOOLS } from '../renderer/solio-oneclick-hub.mjs';
 import { CUSTOM_MENU_CATALOG, CUSTOM_MENU_GROUPS } from '../renderer/solio-custom-menu.mjs';
@@ -298,7 +299,7 @@ async function enter(t, options = {}) {
 }
 const subKeys = r => r.subnav?.items.map(i => i.key) || [];
 
-test('4축: every member gets 점검실 | 사무실 | 디자인실 | 커스텀, and 디자인실 opens 디자인 스튜디오 with its five sub tabs', async t => {
+test('4축: every member gets 점검실 | 사무실 | 디자인실 | 커스텀, and 디자인실 opens 디자인 스튜디오 with its six sub tabs', async t => {
   const h = await enter(t);
   let r = h.room();
   assert.deepEqual([r.seg.tabs, r.seg.on, r.prog], [['oneclick', 'office', 'design', 'custom'], 'oneclick', 'oneclick']);
@@ -308,7 +309,7 @@ test('4축: every member gets 점검실 | 사무실 | 디자인실 | 커스텀, 
   await settle();
   r = h.room();
   assert.deepEqual([r.prog, r.seg.on, r.subnav.axis, r.subnav.on, subKeys(r)], ['design-studio', 'design', 'design', 'design-studio', DESIGN_AXIS_PROGS]);
-  assert.deepEqual(r.subnav.items.map(i => i.label), ['디자인 스튜디오', '사업계획서 정본', '브랜드 키트', '참고 디자인', '외부 도구 연결']);
+  assert.deepEqual(r.subnav.items.map(i => i.label), ['디자인 스튜디오', '사업계획서 정본', '브랜드 키트', '참고 디자인', '브랜드 팩', '외부 도구 연결']);
   assert.deepEqual(r.design, { open: true, room: 'design-studio', account: ACCOUNT });
   assert.deepEqual(r.designSubnav, r.subnav);
   // 다른 축의 하위 탭 줄은 이 축에서 서지 않는다
@@ -439,6 +440,7 @@ function bridges({ canon = canonSnap(), design = designSnap() } = {}) {
     refsSelect: ok('refsSelect'), refsApplyPreset: ok('refsApplyPreset'), refsAutoPick: ok('refsAutoPick'), refsAdd: ok('refsAdd'), refsRemove: ok('refsRemove'),
     mcpConnect: ok('mcpConnect'), mcpDisconnect: ok('mcpDisconnect'), mcpRotateToken: ok('mcpRotateToken'),
     mcpSkillText: async () => { calls.push(['design.mcpSkillText']); return { ok: true, text: '# skill' }; }, mcpSaveSkill: ok('mcpSaveSkill'),
+    packGenerate: ok('packGenerate'), packUpdate: ok('packUpdate'), packExport: ok('packExport'),
     onChanged: () => () => {},
     set: next => { ds = next; },
   };
@@ -1138,4 +1140,551 @@ test('Fable final regressions (F1~F8): real backend slop judge shape, studio bus
   mDstamp.click(mDstamp.q('[data-act="canon-rejudge"]'));
   await settle();
   assert.equal(mDstamp.calls.find(c => c[0] === 'canon.bizplan')?.[1]?.sessionStamp, 'c'.repeat(32));
+});
+
+/* ── 브랜드 팩(6번째 방, 2026-12-08) ── */
+const STAMP = 'c'.repeat(32);
+function packFixture(over = {}) {
+  const cats = ['detail', 'season', 'sns'];
+  const catLabel = { detail: '상세페이지', season: '시즌 화보', sns: 'SNS 썸네일' };
+  const items = Array.from({ length: 30 }, (_, i) => {
+    const no = String(i + 1).padStart(2, '0'), cat = cats[Math.floor(i / 10)];
+    return { no, cat, catLabel: catLabel[cat], title: `프리셋 ${no}`, ratio: '4:5', light: '창가 자연광', framing: '85mm 정면', scene: '장면', prompt: `PROMPT ${no} · 달빛`, negative: '흐린 초점' };
+  });
+  const hook = (key, type) => ({ key, type, beats: [{ t: '0~1초', label: '시선 멈춤', text: `${key} 첫 장면` }, { t: '1~3초', label: '전개', text: `${key} 전개` }],
+    caption: `${key} 자막`, narration: `${key} 내레이션`, camera: `${key} 카메라`, script: `SCRIPT ${key}` });
+  const track = (key, title, seconds, kind) => ({ key, title, seconds, usage: `${key} 활용`, design: `${key} 설계`, instruments: '마림바', prompt: `PROMPT ${key}`, preview: { kind, notes: [261.63, 329.63, 392], beatMs: 556 } });
+  return {
+    saved: true, brandName: '달빛 공방', polished: { hooks: false, sound: false, ambassador: false },
+    inputs: {
+      presets: { subjectName: '달이', loraTrigger: 'DALI_V1', loraWeight: '0.80', studioUrl: '' },
+      hooks: { productFocus: '손잡이 머그', campaignGoal: '첫 달 구독', aspect: '9:16' },
+      certificate: { brandName: '달빛 공방', modelName: '달이', exclusiveId: 'SYNK-IP-2026-ABCD1234', loraHash: '', assetScope: '전용 LoRA 학습 파일', mediaScope: '자사몰 상세페이지', similarityChecked: false, exclusiveLocked: false },
+      sound: { soundMood: '맑고 포근한', tempoBpm: 108, keySignature: 'C Major', instruments: '마림바' },
+      ambassador: { personaName: '달이', roleLine: '안내 담당', greeting: '안녕하세요', targetUrl: 'https://synk.im', voiceTone: '다정한 존댓말',
+        faqs: [{ q: '배송은요?', a: '매달 보냅니다.' }, { q: '해지는요?', a: '바로 됩니다.' }, { q: '선물은요?', a: '됩니다.' }] },
+    },
+    presets: { items, guidebook: { steps: ['하나', '둘', '셋', '넷'] } },
+    hooks: { aspect: '9:16', aspectGuides: { '9:16': { label: '9:16 릴스 쇼츠', safe: '세로 세이프존', caption: '세로 자막 자리' }, '1:1': { label: '1:1 피드', safe: '정사각 세이프존', caption: '정사각 자막 자리' }, '16:9': { label: '16:9 유튜브 웹', safe: '가로 세이프존', caption: '가로 자막 자리' } },
+      items: [hook('A', '제품 접사 충격형'), hook('B', '공감 질문형'), hook('C', '모델 시선 고정형')] },
+    certificate: { html: page('전속 IP 안전 보증서'), summary: 'SUMMARY 보증서' },
+    sound: { tracks: [track('jingle', '3초 브랜드 시그니처 징글', 3, 'arp'), track('mascot', '마스코트 전용 등장음', 1.8, 'pop'), track('foley', '제품 질감 폴리 효과음', 2.8, 'foley')] },
+    ambassador: { html: page('QR 앰배서더'), qrSvg: '<svg></svg>', guide: 'GUIDE 앰배서더' },
+    ...over,
+  };
+}
+
+test('copy table: 브랜드 팩 strings stand exactly as the fixed table, and every one is in allDesignStrings', () => {
+  assert.equal(PACK_TEXT.title, '전속 모델과 브랜드 운영 자산을 한곳에서 준비합니다.');
+  assert.equal(PACK_TEXT.sub, '사업계획서 정본과 브랜드 키트를 바탕으로 촬영 프리셋, 광고 훅, 안전 보증서, 시그니처 사운드와 QR 앰배서더를 바로 만듭니다.');
+  assert.deepEqual(PACK_TEXT.tabs.map(t => [t.key, t.label]), [['presets', '원클릭 프리셋'], ['hooks', '첫 3초 훅 팩'], ['certificate', '전속 IP 보증서'], ['sound', '시그니처 사운드'], ['ambassador', 'QR 앰배서더'],
+    ['goods', '실물 굿즈 키트'], ['stickers', 'CS 스티커 12종'], ['compliance', '광고 안심 키트'], ['localization', '다국어 해외몰'], ['rulebook', '운영 룰북']]);
+  assert.deepEqual(PACK_TEXT.presets.cats.map(c => c.label), ['전체 30종', '상세페이지 10', '시즌 화보 10', 'SNS 썸네일 10']);
+  assert.deepEqual(PACK_TEXT.hooks.aspects.map(a => [a.key, a.label]), [['9:16', '9:16 릴스 쇼츠'], ['1:1', '1:1 피드'], ['16:9', '16:9 유튜브 웹']]);
+  assert.equal(PACK_TEXT.ambassador.urlBad, 'https:// 로 시작하는 공개 주소를 입력해 주세요.');
+  assert.equal(PACK_TEXT.sound.previewDone, '브라우저 합성음으로 소리 결을 미리 들려드렸습니다.');
+  assert.equal(PACK_TEXT.builtAll, '정본과 브랜드 키트로 브랜드 팩 10종을 채웠습니다.');
+  assert.equal(DESIGN_ROOM_LABEL['design-pack'], '브랜드 팩');
+  assert.equal(SUBNAV_LABEL['design-pack'], '브랜드 팩');
+  assert.deepEqual(DESIGN_ROOMS, ['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
+  const all = new Set(allDesignStrings());
+  const walk = v => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(walk) : v && typeof v === 'object' ? Object.values(v).flatMap(walk) : []);
+  for (const str of walk(PACK_TEXT)) { assert.ok(all.has(str), str); assert.ok(!BANNED.test(str), str); }
+  assert.deepEqual(PACK_FIELDS.presets.map(f => f.label), ['전속 모델 또는 마스코트 이름', '전용 LoRA 트리거 낱말', '추천 가중치', '전용 스튜디오 주소 (선택)']);
+  assert.deepEqual(PACK_FIELDS.ambassador.map(f => f.label), ['응대 모델 또는 마스코트 이름', '한 줄 역할 소개', '첫 인사말', 'QR 연결 주소 (HTTPS)', '응대 말투']);
+});
+
+test('model 브랜드 팩: packScene keeps one main button, ten module tabs, honest locks, edits become strict patches, and URLs stay public HTTPS', () => {
+  // 팩 판이 없으면 주 단추는 정본으로 전체 채우기다
+  const empty = packScene(designSnap());
+  assert.deepEqual([empty.ready, empty.main.act, empty.main.label, empty.main.disabled, empty.buildAll, empty.polish], [false, 'pack-build-all', '정본으로 전체 채우기', false, null, null]);
+  assert.deepEqual(empty.tabs.map(t => [t.key, t.on]), [['presets', true], ['hooks', false], ['certificate', false], ['sound', false], ['ambassador', false],
+    ['goods', false], ['stickers', false], ['compliance', false], ['localization', false], ['rulebook', false]]);
+  assert.equal(empty.band.label, '사업계획서 정본 적용 중');
+  assert.equal(packScene(designSnap(), { busy: true, busyKind: 'build' }).main.label, '브랜드 팩 채우는 중');
+  // 저장된 판: 주 단추는 변경 내용 저장(바뀐 것이 없으면 잠김), 전체 채우기와 다시 채우기는 보조
+  const snap = designSnap({ pack: packFixture() });
+  const sc = packScene(snap);
+  assert.deepEqual([sc.main.act, sc.main.label, sc.main.disabled, sc.buildAll.label, sc.rebuild.label, sc.polish], ['pack-save', '변경 내용 저장', true, '정본으로 전체 채우기', '정본 기준으로 다시 채우기', null]);
+  assert.equal(sc.part.items.length, 30);
+  assert.equal(packScene(snap, { presetCat: 'sns' }).part.items.length, 10);
+  assert.ok(packScene(snap, { presetCat: 'sns' }).part.items.every(x => x.cat === 'sns'));
+  assert.equal(sc.part.items[0].prompt, 'PROMPT 01 달빛', '본체 글의 가운뎃점도 걸러 보인다');
+  // 고치기: 바뀐 칸만, 숫자는 숫자로
+  const ed = { edits: { presets: { subjectName: '새 모델', loraWeight: '0.80' } } };
+  assert.deepEqual(packUpdateRequest(snap, { ...PACK_UI, ...ed }), { module: 'presets', patch: { subjectName: '새 모델' } });
+  assert.deepEqual([packScene(snap, ed).main.disabled, packScene(snap, ed).dirty], [false, true]);
+  assert.equal(packUpdateRequest(snap, { tab: 'presets', edits: { presets: { loraWeight: '1.5' } } }), null, '범위 밖 가중치');
+  assert.equal(packUpdateRequest(snap, { tab: 'presets', edits: { presets: { loraTrigger: '한글 트리거' } } }), null);
+  assert.deepEqual(packUpdateRequest(snap, { tab: 'sound', edits: { sound: { tempoBpm: '120' } } }), { module: 'sound', patch: { tempoBpm: 120 } });
+  assert.equal(packUpdateRequest(snap, { tab: 'sound', edits: { sound: { tempoBpm: '200' } } }), null);
+  // 훅 비율을 고르면 안내가 바로 바뀌고 저장 요청이 된다
+  const hk = packScene(snap, { tab: 'hooks', edits: { hooks: { aspect: '1:1' } } });
+  assert.deepEqual([hk.part.aspect, hk.part.guide.safe, hk.part.aspects.find(a => a.on).key, hk.polish.label, hk.polish.disabled], ['1:1', '정사각 세이프존', '1:1', 'AI로 문구 다듬기', true]);
+  assert.deepEqual(packUpdateRequest(snap, { tab: 'hooks', edits: { hooks: { aspect: '1:1' } } }), { module: 'hooks', patch: { aspect: '1:1' } });
+  assert.equal(packScene(snap, { tab: 'hooks', busy: true, busyKind: 'polish' }).polish.label, 'AI로 다듬는 중');
+  // 보증서 스위치
+  const ct = packScene(snap, { tab: 'certificate', edits: { certificate: { similarityChecked: true } } });
+  assert.deepEqual(ct.switches.map(x => [x.label, x.on]), [['실존 인물 유사도 사전 점검 통과', true], ['타사 미사용 독점 보관 등록', false]]);
+  assert.deepEqual(packUpdateRequest(snap, { tab: 'certificate', edits: { certificate: { similarityChecked: true } } }), { module: 'certificate', patch: { similarityChecked: true } });
+  assert.equal(packUpdateRequest(snap, { tab: 'certificate', edits: { certificate: { loraHash: 'zz' } } }), null);
+  // 앰배서더: 주소는 공개 HTTPS만, FAQ는 빈 칸 없이
+  const bad = packScene(snap, { tab: 'ambassador', edits: { ambassador: { targetUrl: 'http://shop.example.com' } } });
+  assert.deepEqual([bad.urlBad, bad.main.disabled, bad.dirty], [PACK_TEXT.ambassador.urlBad, true, true]);
+  for (const u of ['javascript:alert(1)', 'https://localhost/x', 'https://user@shop.example.com', 'https://nodot']) assert.equal(packUrlOk(u), false, u);
+  assert.equal(packUrlOk('https://shop.example.com/a'), true);
+  const faqs = [{ q: '배송은요?', a: '매주 보냅니다.' }, { q: '해지는요?', a: '바로 됩니다.' }, { q: '선물은요?', a: '됩니다.' }];
+  assert.deepEqual(packUpdateRequest(snap, { tab: 'ambassador', edits: { ambassador: { faqs } } }), { module: 'ambassador', patch: { faqs } });
+  assert.equal(packUpdateRequest(snap, { tab: 'ambassador', edits: { ambassador: { faqs: [{ q: '', a: '답' }] } } }), null);
+  // 팩 판이 손상되면 정직하게 알리고 잠근다
+  const broken = packScene(designSnap({ pack: { ok: false, code: 'CORRUPT' } }));
+  assert.deepEqual([broken.error, broken.main.disabled, broken.ready], [FAIL_TEXT.CORRUPT, true, false]);
+});
+
+test('view 브랜드 팩: ten jelly tabs, one main button, sandboxed previews, edits saved with the session stamp, exports, copies, AI polish and the sound preview', async t => {
+  const m = await mounted(t, { design: designSnap({ pack: packFixture(), sessionStamp: STAMP }) });
+  m.view.show('design-pack');
+  await settle();
+  assert.deepEqual([text(m.q('.sdz-title')), text(m.q('.sdz-sub'))], [PACK_TEXT.title, PACK_TEXT.sub]);
+  assert.ok(text(m.q('.sdz-band')).includes('사업계획서 정본 적용 중'));
+  assert.deepEqual(m.qa('[data-act="pack-tab"]').map(b => [text(b), b.getAttribute('aria-checked')]), [['원클릭 프리셋', 'true'], ['첫 3초 훅 팩', 'false'], ['전속 IP 보증서', 'false'], ['시그니처 사운드', 'false'], ['QR 앰배서더', 'false'],
+    ['실물 굿즈 키트', 'false'], ['CS 스티커 12종', 'false'], ['광고 안심 키트', 'false'], ['다국어 해외몰', 'false'], ['운영 룰북', 'false']]);
+  assert.equal(m.q('[data-act="pack-tab"]').closest('.sdz-seg').getAttribute('aria-label'), PACK_TEXT.ariaModule);
+  assert.equal(m.qa('.sdz-main').length, 1);
+  assert.deepEqual([text(m.q('.sdz-main')), m.q('.sdz-main').disabled], ['변경 내용 저장', true]);
+  assert.equal(text(m.q('.sdz-pack-mod .sdz-h2')), PACK_TEXT.presets.heading);
+  // 프리셋 30종, 분류 탭, 복사와 내보내기
+  assert.equal(m.qa('.sdz-pack-card').length, 30);
+  m.click(m.q('[data-act="pack-cat"][data-arg="season"]'));
+  await settle();
+  assert.equal(m.qa('.sdz-pack-card').length, 10);
+  assert.equal(m.q('[data-act="pack-cat"]').closest('.sdz-seg').getAttribute('aria-label'), PACK_TEXT.ariaPresetCat);
+  m.click(m.q('[data-act="pack-copy"][data-arg="preset:11"]'));
+  await settle();
+  assert.equal(m.copied.at(-1), 'PROMPT 11 · 달빛', '복사는 본체 원문 그대로다');
+  assert.ok(m.qa('.sdz-note').map(text).includes(PACK_TEXT.copied));
+  assert.deepEqual(m.qa('.sdz-pack-steps li').map(text), ['하나', '둘', '셋', '넷']);
+  assert.equal(text(m.q('.sdz-pack-guide .sdz-h2')), PACK_TEXT.presets.guideTitle);
+  assert.deepEqual(m.qa('[data-act="pack-export"]').map(b => [text(b), b.dataset.arg]), [['프리셋 JSON 저장', 'presets-json'], ['가이드북 저장', 'presets-md']]);
+  m.click(m.q('[data-act="pack-export"][data-arg="presets-json"]'));
+  await settle();
+  assert.deepEqual(m.calls.find(c => c[0] === 'design.packExport')[1], { format: 'presets-json' }, '내보내기에는 경로도 도장도 싣지 않는다');
+  assert.ok(m.qa('.sdz-note').map(text).includes(PACK_TEXT.savedFile));
+  // 칸을 고치면 주 단추가 풀리고, 저장은 바뀐 칸만 도장과 함께 보낸다
+  const subject = m.q('[data-field="pack"][data-key="subjectName"]');
+  assert.equal(subject.value, '달이');
+  assert.equal(m.q(`label[for="${subject.id}"]`).textContent, PACK_TEXT.presets.subjectLabel);
+  m.type(subject, '달이 둘째');
+  assert.equal(m.q('.sdz-main').disabled, false);
+  m.click(m.q('[data-act="pack-save"]'));
+  await settle();
+  assert.deepEqual(m.calls.find(c => c[0] === 'design.packUpdate')[1], { module: 'presets', patch: { subjectName: '달이 둘째' }, sessionStamp: STAMP });
+  assert.ok(m.qa('.sdz-note').map(text).includes(PACK_TEXT.updated));
+  // 훅: 비율 탭, 대본 복사, AI 다듬기
+  m.click(m.q('[data-act="pack-tab"][data-arg="hooks"]'));
+  await settle();
+  assert.equal(m.qa('.sdz-pack-hook').length, 3);
+  assert.ok(text(m.q('.sdz-pack-guide-line')).includes('세로 세이프존'));
+  m.click(m.q('[data-act="pack-aspect"][data-arg="16:9"]'));
+  await settle();
+  assert.ok(text(m.q('.sdz-pack-guide-line')).includes('가로 세이프존'));
+  assert.equal(m.q('[data-act="pack-aspect"][data-arg="16:9"]').getAttribute('aria-checked'), 'true');
+  assert.equal(m.q('[data-act="pack-polish"]').disabled, true, '고친 것을 저장하기 전에는 AI로 다듬지 않는다');
+  m.click(m.q('[data-act="pack-save"]'));
+  await settle();
+  assert.deepEqual(m.calls.filter(c => c[0] === 'design.packUpdate').at(-1)[1], { module: 'hooks', patch: { aspect: '16:9' }, sessionStamp: STAMP });
+  m.click(m.q('[data-act="pack-copy"][data-arg="hook:B"]'));
+  await settle();
+  assert.equal(m.copied.at(-1), 'SCRIPT B');
+  m.click(m.q('[data-act="pack-polish"]'));
+  await settle();
+  assert.deepEqual(m.calls.find(c => c[0] === 'design.packGenerate')[1], { module: 'hooks', useAi: true, sessionStamp: STAMP });
+  assert.ok(m.qa('.sdz-note').map(text).includes(PACK_TEXT.polished));
+  // 보증서: sandbox 틀, 스위치는 틀을 다시 세우지 않는다
+  m.click(m.q('[data-act="pack-tab"][data-arg="certificate"]'));
+  await settle();
+  const fr = m.q('iframe');
+  assert.ok(fr);
+  assert.deepEqual([fr.getAttribute('sandbox'), fr.getAttribute('referrerpolicy'), fr.getAttribute('src')], ['', 'no-referrer', null]);
+  assert.ok(fr.getAttribute('srcdoc').startsWith('<!doctype html>') && fr.getAttribute('srcdoc').includes('전속 IP 안전 보증서'));
+  assert.equal(text(m.q('.sdz-pack-pv .sdz-h2')), PACK_TEXT.certificate.previewTitle);
+  assert.deepEqual(m.qa('.sdz-switch').map(b => [b.dataset.arg, b.getAttribute('aria-checked')]), [['similarityChecked', 'false'], ['exclusiveLocked', 'false']]);
+  assert.ok(text(m.host).includes(PACK_TEXT.certificate.similarityDesc));
+  m.click(m.q('[data-act="pack-switch"][data-arg="similarityChecked"]'));
+  await settle();
+  assert.equal(m.q('[data-act="pack-switch"][data-arg="similarityChecked"]').getAttribute('aria-checked'), 'true');
+  assert.equal(m.q('iframe'), fr, '같은 문서면 틀을 다시 세우지 않는다');
+  m.click(m.q('[data-act="pack-save"]'));
+  await settle();
+  assert.deepEqual(m.calls.filter(c => c[0] === 'design.packUpdate').at(-1)[1], { module: 'certificate', patch: { similarityChecked: true }, sessionStamp: STAMP });
+  m.click(m.q('[data-act="pack-copy"][data-arg="certificate"]'));
+  await settle();
+  assert.equal(m.copied.at(-1), 'SUMMARY 보증서');
+  assert.deepEqual(m.qa('[data-act="pack-export"]').map(text), ['보증서 HTML 저장']);
+  // 사운드: 세 트랙, 미리듣기(소리 장치가 없으면 정직한 안내, 있으면 합성음)
+  m.click(m.q('[data-act="pack-tab"][data-arg="sound"]'));
+  await settle();
+  assert.equal(m.q('iframe'), null);
+  assert.equal(m.qa('.sdz-pack-track').length, 3);
+  m.click(m.q('[data-act="pack-play"][data-arg="jingle"]'));
+  await settle();
+  assert.ok(m.qa('.sdz-note').map(text).includes(PACK_TEXT.sound.previewUnavailable));
+  const started = [];
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const node = () => ({ connect() {}, gain: param(), frequency: param(), Q: param(), type: '', start: at => started.push(at), stop() {} });
+  m.window.AudioContext = class { constructor() { this.currentTime = 0; this.sampleRate = 8000; this.destination = {}; } createGain() { return node(); } createOscillator() { return node(); }
+    createBiquadFilter() { return node(); } createBuffer(_c, len) { const d = new Float32Array(len); return { getChannelData: () => d }; } createBufferSource() { return node(); } resume() { return Promise.resolve(); } close() { return Promise.resolve(); } };
+  for (const k of ['jingle', 'mascot', 'foley']) { m.click(m.q(`[data-act="pack-play"][data-arg="${k}"]`)); await settle(); }
+  assert.ok(started.length >= 7, '세 트랙이 모두 소리를 낸다');
+  assert.ok(m.qa('.sdz-note').map(text).includes(PACK_TEXT.sound.previewDone));
+  m.click(m.q('[data-act="pack-copy"][data-arg="track:mascot"]'));
+  await settle();
+  assert.equal(m.copied.at(-1), 'PROMPT mascot');
+  // 앰배서더: 틀, 틀린 주소 안내, FAQ 고치기
+  m.click(m.q('[data-act="pack-tab"][data-arg="ambassador"]'));
+  await settle();
+  assert.ok(m.q('iframe').getAttribute('srcdoc').includes('QR 앰배서더'));
+  assert.equal(m.q('iframe').getAttribute('sandbox'), '');
+  assert.equal(m.q('.sdz-pack-urlbad').hidden, true);
+  m.type(m.q('[data-field="pack"][data-key="targetUrl"]'), 'http://shop.example.com');
+  assert.equal(m.q('.sdz-pack-urlbad').hidden, false);
+  assert.equal(text(m.q('.sdz-pack-urlbad')), PACK_TEXT.ambassador.urlBad);
+  assert.equal(m.q('.sdz-main').disabled, true);
+  m.type(m.q('[data-field="pack"][data-key="targetUrl"]'), 'https://shop.example.com/a');
+  assert.equal(m.q('.sdz-pack-urlbad').hidden, true);
+  assert.equal(m.qa('[data-field="pack-faq"]').length, 6);
+  m.type(m.q('[data-field="pack-faq"][data-i="1"][data-part="a"]'), '마이페이지에서 바로 됩니다.');
+  m.click(m.q('[data-act="pack-save"]'));
+  await settle();
+  assert.deepEqual(m.calls.filter(c => c[0] === 'design.packUpdate').at(-1)[1], { module: 'ambassador', sessionStamp: STAMP, patch: { targetUrl: 'https://shop.example.com/a',
+    faqs: [{ q: '배송은요?', a: '매달 보냅니다.' }, { q: '해지는요?', a: '마이페이지에서 바로 됩니다.' }, { q: '선물은요?', a: '됩니다.' }] } });
+  m.click(m.q('[data-act="pack-copy"][data-arg="ambassador"]'));
+  await settle();
+  assert.equal(m.copied.at(-1), 'GUIDE 앰배서더');
+  assert.deepEqual(m.qa('[data-act="pack-export"]').map(text), ['위젯 HTML 저장', 'QR SVG 저장']);
+  // 다시 채우기와 전체 채우기
+  m.click(m.q('[data-act="pack-rebuild"]'));
+  await settle();
+  assert.deepEqual(m.calls.filter(c => c[0] === 'design.packGenerate').at(-1)[1], { module: 'ambassador', useAi: false, sessionStamp: STAMP });
+  m.click(m.q('[data-act="pack-build-all"]'));
+  await settle();
+  assert.deepEqual(m.calls.filter(c => c[0] === 'design.packGenerate').at(-1)[1], { module: 'all', useAi: false, sessionStamp: STAMP });
+  assert.ok(m.qa('.sdz-note').map(text).includes(PACK_TEXT.builtAll));
+  // 모든 모듈에서 채운 주 단추는 하나이고 화면 글에 금지 글자가 없다
+  for (const tab of ['presets', 'hooks', 'certificate', 'sound', 'ambassador']) {
+    m.click(m.q(`[data-act="pack-tab"][data-arg="${tab}"]`));
+    await settle();
+    assert.equal(m.qa('.sdz-main').length, 1, tab);
+    const words = text(m.host) + m.qa('[aria-label],[placeholder]').map(n => (n.getAttribute('aria-label') || '') + (n.getAttribute('placeholder') || '')).join('');
+    assert.ok(!BANNED.test(words.replace(/PROMPT \d+ · 달빛/g, '')), tab);
+  }
+});
+
+test('view 브랜드 팩: an empty pack offers 정본으로 전체 채우기 as the only main button, and the source never uses innerHTML', async t => {
+  const m = await mounted(t, { design: designSnap({ sessionStamp: STAMP }) });
+  m.view.show('design-pack');
+  await settle();
+  assert.equal(m.qa('.sdz-main').length, 1);
+  assert.equal(text(m.q('.sdz-main')), '정본으로 전체 채우기');
+  assert.equal(m.qa('.sdz-pack-card').length, 0);
+  assert.equal(m.q('iframe'), null);
+  m.click(m.q('.sdz-main'));
+  await settle();
+  assert.deepEqual(m.calls.find(c => c[0] === 'design.packGenerate')[1], { module: 'all', useAi: false, sessionStamp: STAMP });
+  const src = read('../renderer/solio-design-view.mjs');
+  assert.ok(!/innerHTML/.test(src));
+  assert.ok(src.indexOf("fr.setAttribute('sandbox', '')") < src.indexOf("fr.setAttribute('srcdoc', d.html)"), '막는 속성을 먼저 건다');
+  assert.ok(read('../renderer/solio-design.css').includes('.sdz-pack-grid'));
+});
+
+/* ── 브랜드 팩 10종 확장(12-08): 실물 굿즈, CS 스티커 12종, 광고 안심, 다국어 해외몰, 운영 룰북 ── */
+function packFixtureFull(over = {}) {
+  const base = packFixture();
+  const stickerItems = Array.from({ length: 12 }, (_, i) => {
+    const no = String(i + 1).padStart(2, '0');
+    return { no, situation: `상황 ${no}`, badgeText: `배지 ${no}`, replyText: `응대 ${no} · 문구`, expression: '웃음', motionCue: '인사', prompt: `P${no}`, iconSvg: '<svg></svg>' };
+  });
+  const lang = (code, label, market) => ({ code, label, market, hookSubtitle: `${code} hook`, voiceScript: `${code} voice`, storeTitle: `${code} title`,
+    bullets: [`${code} b1`, `${code} b2`, `${code} b3`], cta: `${code} cta`, culturalNote: `${code} 현지 메모`, script: `SCRIPT ${code}` });
+  return {
+    ...base,
+    polished: { ...base.polished, localization: false },
+    inputs: {
+      ...base.inputs,
+      goods: { itemName: '달이', productTypes: '컵홀더, 택배 박스', stickerShape: 'diecut', bleedMm: 3, stampInk: '#2B2118' },
+      stickers: { characterName: '달이', speechStyle: 'friendly', channels: '카카오톡 채널' },
+      compliance: { brandName: '달빛 공방', adChannels: '쿠팡', aiUsageScope: '모델 이미지', disclosureStyle: 'minimal', hasHealthClaim: false },
+      localization: { brandName: '달빛 공방', heroProduct: '손잡이 머그', keyBenefit: '손에 맞는 곡선', pricePoint: '19달러', activeLang: 'en' },
+      rulebook: { brandName: '달빛 공방', modelName: '달이', allowedAngles: '정면', forbiddenLook: '네온', captionRule: '짧게', tuningIncluded: true },
+    },
+    goods: { html: page('굿즈 사양서'), summary: 'SUMMARY 굿즈', stampSvg: '<svg></svg>', diecutSvg: '<svg></svg>' },
+    stickers: { items: stickerItems, html: page('스티커 시트'), copyAll: 'ALL 응대' },
+    compliance: { endingBadge: 'AI로 제작된 가상 모델이 출연했습니다 (달빛 공방)', detailNotice: '고지 문구', html: page('광고 안심'), summary: 'SUMMARY 안심' },
+    localization: { langs: [lang('en', '영어 Amazon', 'Amazon US'), lang('ja', '일본어 Qoo10', 'Qoo10 Japan'), lang('zh', '중국어 Xiaohongshu', 'Xiaohongshu')], activeLang: 'en' },
+    rulebook: { html: page('운영 룰북'), summary: 'SUMMARY 룰북', voucherCode: 'SYNK-TUNE-2026-ABC123' },
+    ...over,
+  };
+}
+
+test('copy table 10종: the five new 브랜드 팩 modules stand exactly as the fixed table (네온), every string is in allDesignStrings, and none carries a banned mark', () => {
+  assert.deepEqual([PACK_TEXT.ariaGoodsShape, PACK_TEXT.ariaStickerSpeech, PACK_TEXT.ariaComplianceStyle, PACK_TEXT.ariaLocalLang], ['스티커 칼선 모양 선택', '스티커 말투 선택', 'AI 표시 형식 선택', '현지화 언어 선택']);
+  assert.deepEqual(PACK_TEXT.goods, {
+    heading: '인쇄소 바로 납품용 실물 굿즈와 패키지 마스터 키트',
+    desc: '컵홀더, 택배 박스, 스티커와 아크릴 키링을 추가 외주 없이 바로 접수할 수 있게 1도 단색 스탬프와 칼선 SVG, 300DPI 사양서를 함께 준비합니다.',
+    itemLabel: '인쇄할 캐릭터 또는 마스코트 이름', typesLabel: '제작할 실물 품목', bleedLabel: '도련 여백 mm', inkLabel: '1도 단색 스탬프 색',
+    shapes: [{ key: 'diecut', label: '캐릭터 윤곽 칼선' }, { key: 'round', label: '원형 스티커' }, { key: 'rounded', label: '둥근 사각' }, { key: 'arch', label: '아치형 라벨' }],
+    previewTitle: '인쇄용 굿즈 키트 미리보기', exportHtml: '굿즈 사양서 HTML 저장', exportDiecut: '칼선 SVG 저장', exportStamp: '1도 스탬프 SVG 저장', copySummary: '인쇄 사양 복사',
+  });
+  assert.deepEqual(PACK_TEXT.stickers, {
+    heading: '매일 고객 접점에 쓰는 CS와 SNS 전용 브랜드 스티커 12종 팩',
+    desc: '카카오톡 채널, 네이버 톡톡, 채널톡 CS 답변과 인스타 스토리에 바로 쓰는 12가지 상황 스티커와 응대 문구를 한 번에 정리합니다.',
+    characterLabel: '모델 또는 마스코트 이름', channelsLabel: '활용할 고객 접점 채널',
+    speeches: [{ key: 'friendly', label: '친근한 해요체' }, { key: 'polite', label: '정중한 합니다체' }],
+    previewTitle: '스티커 12종 시트 미리보기', exportHtml: '스티커 시트 HTML 저장', exportJson: '스티커 제작팩 JSON 저장', copyReply: '응대 문구 복사', copyAll: '전체 응대 복사',
+  });
+  assert.deepEqual(PACK_TEXT.compliance, {
+    heading: '2026 AI 기본법과 매체 심의 대응 광고 안심 키트',
+    desc: '광고 감도를 해치지 않는 미니멀 AI 표시 엔딩과 상세페이지 고지 문구, 메타와 네이버, 유튜브, 쿠팡 심사 체크리스트를 함께 준비합니다.',
+    brandLabel: '고객사 브랜드 이름', channelsLabel: '광고 집행 매체', scopeLabel: 'AI 활용 범위',
+    styles: [{ key: 'minimal', label: '초미니멀 엔딩' }, { key: 'standard', label: '표준 고지' }, { key: 'detailed', label: '상세페이지 풀 고지' }],
+    healthLabel: '기능성, 화장품, 건강식품 심의 항목 포함', healthDesc: '효능 과장 금지와 실증 근거 확인 기준을 매체별 점검표에 함께 넣습니다.',
+    previewTitle: '광고 안심 키트 미리보기', exportHtml: '안심 키트 HTML 저장', exportMd: '고지 문구와 점검표 저장', copySummary: '고지 문구 복사',
+  });
+  assert.deepEqual(PACK_TEXT.localization, {
+    heading: '해외몰과 수출을 바로 여는 영, 일, 중 다국어 현지화 팩',
+    desc: '승인된 전속 모델과 대표 얼굴 그대로 미국 아마존, 일본 큐텐, 중국 샤오홍슈용 원어민 대본과 자막, 해외몰 상세 카피를 함께 구성합니다.',
+    brandLabel: '고객사 브랜드 이름', productLabel: '해외 주력 상품', benefitLabel: '핵심 장점과 근거', priceLabel: '현지 가격과 프로모션',
+    langs: [{ key: 'en', label: '영어 Amazon' }, { key: 'ja', label: '일본어 Qoo10' }, { key: 'zh', label: '중국어 Xiaohongshu' }],
+    exportMd: '다국어 캠페인 저장', exportJson: '다국어 JSON 저장', copyLang: '이 언어 대본 복사',
+  });
+  assert.deepEqual(PACK_TEXT.rulebook, {
+    heading: '외주와 신입 마케터 10초 공유용 브랜드 모델 운영 룰북',
+    desc: '허용 각도와 금지 연출, 자막 말투 기준을 한 장으로 정리하고 첫 집행 후 30일 데이터 피드백 무료 튜닝 보장권까지 함께 담습니다.',
+    brandLabel: '고객사 브랜드 이름', modelLabel: '전속 모델 또는 마스코트 이름', allowedLabel: '허용 각도와 표정 기준', forbiddenLabel: '금지 연출과 피할 느낌', captionLabel: '자막과 말투 기준',
+    tuningLabel: '첫 집행 후 30일 데이터 피드백 1회 무료 튜닝 포함', tuningDesc: '초기 광고 반응 데이터를 보고 프리셋과 첫 3초 훅 1세트를 무료로 보정해 드리는 보장권을 함께 발행합니다.',
+    previewTitle: '브랜드 운영 룰북 미리보기', exportHtml: '운영 룰북 HTML 저장', exportMd: '룰북 마크다운 저장', copySummary: '룰북 요약 복사',
+  });
+  for (const k of ['goods', 'stickers', 'compliance', 'localization', 'rulebook']) assert.ok(Object.isFrozen(PACK_TEXT[k]), k);
+  const all = new Set(allDesignStrings());
+  const walk = v => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(walk) : v && typeof v === 'object' ? Object.values(v).flatMap(walk) : []);
+  for (const str of walk([PACK_TEXT.goods, PACK_TEXT.stickers, PACK_TEXT.compliance, PACK_TEXT.localization, PACK_TEXT.rulebook, PACK_MICRO])) { assert.ok(all.has(str), str); assert.ok(!BANNED.test(str), str); }
+  // 칸 이름은 문구표의 글 그대로다
+  assert.deepEqual(PACK_FIELDS.goods.map(f => [f.key, f.label]), [['itemName', '인쇄할 캐릭터 또는 마스코트 이름'], ['productTypes', '제작할 실물 품목'], ['bleedMm', '도련 여백 mm'], ['stampInk', '1도 단색 스탬프 색']]);
+  assert.deepEqual(PACK_FIELDS.stickers.map(f => f.label), ['모델 또는 마스코트 이름', '활용할 고객 접점 채널']);
+  assert.deepEqual(PACK_FIELDS.compliance.map(f => f.label), ['고객사 브랜드 이름', '광고 집행 매체', 'AI 활용 범위']);
+  assert.deepEqual(PACK_FIELDS.localization.map(f => f.label), ['고객사 브랜드 이름', '해외 주력 상품', '현지 가격과 프로모션', '핵심 장점과 근거']);
+  assert.deepEqual(PACK_FIELDS.rulebook.map(f => f.label), ['고객사 브랜드 이름', '전속 모델 또는 마스코트 이름', '허용 각도와 표정 기준', '금지 연출과 피할 느낌', '자막과 말투 기준']);
+});
+
+test('source 10종: the three design renderer files carry no 가운뎃점, 줄표 or the old tool name, even in comments, and Brand Pack labels stay clean in hub and custom menu', () => {
+  for (const f of ['../renderer/solio-design-model.mjs', '../renderer/solio-design-view.mjs', '../renderer/solio-design.css']) {
+    const src = read(f);
+    assert.ok(!src.includes('·'), `${f} 가운뎃점`);
+    assert.ok(!src.includes('—'), `${f} 줄표`);
+    assert.ok(!src.includes('Claude Code'), `${f} 옛 도구 이름`);
+  }
+  // 브랜드 팩은 허브와 커스텀 메뉴에서 같은 설명으로 남고 금지 기호가 없다
+  assert.equal(SUBNAV_LABEL['design-pack'], '브랜드 팩');
+  const item = CUSTOM_MENU_CATALOG.find(c => c.key === 'design-pack');
+  assert.deepEqual([item.label, item.desc], ['브랜드 팩', '원클릭 촬영 프리셋, 첫 3초 훅, 전속 보증서, 시그니처 사운드와 QR 앰배서더를 한곳에서 만듭니다.']);
+  assert.ok(!BANNED.test(SUBNAV_LABEL['design-pack'] + item.label + item.desc));
+});
+
+test('model 브랜드 팩 10종: choice tabs, switches, hex ink and bleed range become strict patches, previews open only where a document exists, and localization rows follow the chosen language', () => {
+  const snap = designSnap({ pack: packFixtureFull() });
+  // 굿즈: 젤리 탭, 도련 2~5, 스탬프 색 #RRGGBB(대문자로 맞춤), 미리보기
+  const g = packScene(snap, { tab: 'goods' });
+  assert.deepEqual([g.tab, g.preview, g.polish, g.main.act, g.main.disabled], ['goods', true, null, 'pack-save', true]);
+  assert.deepEqual(g.fields.map(f => [f.key, f.kind, f.value]), [['itemName', 'line', '달이'], ['productTypes', 'line', '컵홀더, 택배 박스'], ['bleedMm', 'number', '3'], ['stampInk', 'hex', '#2B2118']]);
+  assert.deepEqual([g.part.choice.aria, g.part.choice.items.map(i => [i.key, i.on])], [PACK_TEXT.ariaGoodsShape, [['diecut', true], ['round', false], ['rounded', false], ['arch', false]]]);
+  assert.deepEqual(g.part.exports.map(x => x.format), ['goods-html', 'goods-diecut-svg', 'goods-stamp-svg']);
+  const up = (tab, edits) => packUpdateRequest(snap, { tab, edits: { [tab]: edits } });
+  assert.deepEqual(up('goods', { stickerShape: 'round', bleedMm: '5', stampInk: '#0a3d62' }), { module: 'goods', patch: { stickerShape: 'round', bleedMm: 5, stampInk: '#0A3D62' } });
+  for (const bad of [{ bleedMm: '9' }, { bleedMm: '1' }, { bleedMm: '3.5' }, { stampInk: 'red' }, { stampInk: '#12345' }]) assert.equal(up('goods', bad), null, JSON.stringify(bad));
+  assert.equal(up('goods', { stickerShape: 'star' }), null, '모르는 모양은 보내지 않는다');
+  const badInk = packScene(snap, { tab: 'goods', edits: { goods: { stampInk: 'red' } } });
+  assert.deepEqual([badInk.fields.find(f => f.key === 'stampInk').invalid, badInk.main.disabled, badInk.dirty], [true, true, true]);
+  // 스티커: 말투 탭
+  assert.deepEqual(up('stickers', { speechStyle: 'polite' }), { module: 'stickers', patch: { speechStyle: 'polite' } });
+  const st = packScene(snap, { tab: 'stickers' });
+  assert.deepEqual([st.part.items.length, st.part.items[0].replyText, st.part.copyAllLabel, st.preview], [12, '응대 01 문구', '전체 응대 복사', true]);
+  // 광고 안심: 표시 형식 탭과 건강 심의 스위치
+  const c = packScene(snap, { tab: 'compliance', edits: { compliance: { hasHealthClaim: true, disclosureStyle: 'detailed' } } });
+  assert.deepEqual(c.switches.map(x => [x.key, x.label, x.on]), [['hasHealthClaim', '기능성, 화장품, 건강식품 심의 항목 포함', true]]);
+  assert.equal(c.part.choice.items.find(i => i.on).key, 'detailed');
+  assert.deepEqual(packUpdateRequest(snap, { tab: 'compliance', edits: { compliance: { hasHealthClaim: true, disclosureStyle: 'detailed' } } }), { module: 'compliance', patch: { disclosureStyle: 'detailed', hasHealthClaim: true } });
+  assert.deepEqual([c.part.endingLabel, c.part.endingBadge, c.part.noticeLabel], ['영상 엔딩 표시', 'AI로 제작된 가상 모델이 출연했습니다 (달빛 공방)', '상세페이지 고지']);
+  // 다국어: 미리보기 틀 없이 고른 언어의 여섯 줄, AI 다듬기 단추
+  const l = packScene(snap, { tab: 'localization' });
+  assert.deepEqual([l.preview, l.polish.label, l.polish.disabled, l.part.lang.code, l.part.lang.market], [false, 'AI로 문구 다듬기', false, 'en', 'Amazon US']);
+  assert.deepEqual(l.part.lang.rows.map(r => r.label), ['훅 자막', '15초 대본', '해외몰 상품 제목', '핵심 장점 3가지', '행동 유도 문구', '현지화 포인트']);
+  assert.deepEqual(l.part.lang.rows[3].items, ['en b1', 'en b2', 'en b3']);
+  const ja = packScene(snap, { tab: 'localization', edits: { localization: { activeLang: 'ja' } } });
+  assert.deepEqual([ja.part.lang.code, ja.part.lang.rows[0].text, ja.dirty, ja.polish.disabled, ja.main.disabled], ['ja', 'ja hook', true, true, false]);
+  assert.deepEqual(up('localization', { activeLang: 'ja' }), { module: 'localization', patch: { activeLang: 'ja' } });
+  assert.equal(up('localization', { activeLang: 'fr' }), null);
+  // 룰북: 보장권 스위치는 켜진 채로 시작한다
+  const r = packScene(snap, { tab: 'rulebook' });
+  assert.deepEqual([r.switches.map(x => [x.key, x.on]), r.preview, r.part.exports.map(x => x.format)], [[['tuningIncluded', true]], true, ['rulebook-html', 'rulebook-md']]);
+  assert.deepEqual(up('rulebook', { tuningIncluded: false, captionRule: '두 줄 금지' }), { module: 'rulebook', patch: { captionRule: '두 줄 금지', tuningIncluded: false } });
+  // 열 탭 어디서나 채운 주 단추는 하나의 행동이다
+  for (const t of PACK_TEXT.tabs) { const sc = packScene(snap, { tab: t.key }); assert.equal(sc.tab, t.key); assert.ok(['pack-save', 'pack-build-all'].includes(sc.main.act)); }
+});
+
+test('view 브랜드 팩 10종: goods, stickers, compliance, localization and rulebook render with one main button, sandboxed previews, choice tabs, switches, copies and exports', async t => {
+  const m = await mounted(t, { design: designSnap({ pack: packFixtureFull(), sessionStamp: STAMP }) });
+  m.view.show('design-pack');
+  await settle();
+  const tabs = m.q('.sdz-pack-tabs');
+  assert.ok(tabs && tabs.classList.contains('sdz-seg'), '열 탭은 한 젤리 트랙이다');
+  assert.equal(tabs.querySelectorAll('[data-act="pack-tab"]').length, 10);
+  const lastCall = name => m.calls.filter(c => c[0] === name).at(-1)?.[1];
+  const exportsOf = () => m.qa('[data-act="pack-export"]').map(b => [text(b), b.dataset.arg]);
+  const assertFrame = needle => {
+    const fr = m.q('iframe');
+    assert.ok(fr, needle);
+    assert.deepEqual([fr.getAttribute('sandbox'), fr.getAttribute('referrerpolicy'), fr.getAttribute('src'), fr.getAttribute('loading')], ['', 'no-referrer', null, null]);
+    assert.ok(fr.getAttribute('srcdoc').includes(needle));
+    assert.equal(m.q('.sdz-pack-pv').hidden, false);
+  };
+
+  // 실물 굿즈
+  m.click(m.q('[data-act="pack-tab"][data-arg="goods"]'));
+  await settle();
+  assert.equal(text(m.q('.sdz-pack-mod .sdz-h2')), PACK_TEXT.goods.heading);
+  assert.equal(text(m.q('.sdz-pack-desc')), PACK_TEXT.goods.desc);
+  assert.equal(m.q('[data-act="pack-choice"]').closest('.sdz-seg').getAttribute('aria-label'), PACK_TEXT.ariaGoodsShape);
+  assert.deepEqual(m.qa('[data-act="pack-choice"]').map(b => [text(b), b.getAttribute('aria-checked')]), [['캐릭터 윤곽 칼선', 'true'], ['원형 스티커', 'false'], ['둥근 사각', 'false'], ['아치형 라벨', 'false']]);
+  assert.deepEqual(m.qa('.sdz-pack-form .sdz-label').map(text), ['인쇄할 캐릭터 또는 마스코트 이름', '제작할 실물 품목', '도련 여백 mm', '1도 단색 스탬프 색']);
+  const ink = m.q('[data-field="pack"][data-key="stampInk"]');
+  assert.ok(ink.className.includes('sdz-hex'));
+  assert.equal(m.q('.sdz-pack-ink').getAttribute('style'), 'background:#2B2118');
+  assert.equal(m.q('[data-act="pack-polish"]'), null, '굿즈는 AI로 다듬지 않는다');
+  assertFrame('굿즈 사양서');
+  assert.equal(text(m.q('.sdz-pack-pv .sdz-h2')), PACK_TEXT.goods.previewTitle);
+  assert.deepEqual(exportsOf(), [['굿즈 사양서 HTML 저장', 'goods-html'], ['칼선 SVG 저장', 'goods-diecut-svg'], ['1도 스탬프 SVG 저장', 'goods-stamp-svg']]);
+  m.click(m.q('[data-act="pack-choice"][data-arg="round"]'));
+  await settle();
+  assert.equal(m.q('[data-act="pack-choice"][data-arg="round"]').getAttribute('aria-checked'), 'true');
+  assert.deepEqual([text(m.q('.sdz-main')), m.q('.sdz-main').disabled], ['변경 내용 저장', false]);
+  m.type(m.q('[data-field="pack"][data-key="bleedMm"]'), '9');
+  assert.deepEqual([m.q('[data-key="bleedMm"]').getAttribute('aria-invalid'), m.q('.sdz-main').disabled], ['true', true]);
+  m.type(m.q('[data-field="pack"][data-key="bleedMm"]'), '5');
+  const inkNow = () => m.q('[data-field="pack"][data-key="stampInk"]');
+  m.type(inkNow(), 'red');
+  assert.deepEqual([inkNow().getAttribute('aria-invalid'), m.q('.sdz-pack-ink').getAttribute('style'), m.q('.sdz-main').disabled], ['true', 'background:transparent', true]);
+  m.type(inkNow(), '#0a3d62');
+  assert.deepEqual([inkNow().getAttribute('aria-invalid'), m.q('.sdz-pack-ink').getAttribute('style'), m.q('.sdz-main').disabled], [null, 'background:#0a3d62', false]);
+  m.click(m.q('[data-act="pack-save"]'));
+  await settle();
+  assert.deepEqual(lastCall('design.packUpdate'), { module: 'goods', patch: { stickerShape: 'round', bleedMm: 5, stampInk: '#0A3D62' }, sessionStamp: STAMP });
+  m.click(m.q('[data-act="pack-copy"][data-arg="goods"]'));
+  await settle();
+  assert.equal(m.copied.at(-1), 'SUMMARY 굿즈');
+  m.click(m.q('[data-act="pack-export"][data-arg="goods-diecut-svg"]'));
+  await settle();
+  assert.deepEqual(lastCall('design.packExport'), { format: 'goods-diecut-svg' }, '내보내기에는 경로도 도장도 싣지 않는다');
+
+  // CS 스티커 12종
+  m.click(m.q('[data-act="pack-tab"][data-arg="stickers"]'));
+  await settle();
+  assert.equal(m.qa('.sdz-pack-sticker').length, 12);
+  assert.deepEqual([text(m.q('.sdz-pack-sticker .sdz-pack-card-t')), text(m.q('.sdz-pack-sticker .sdz-pack-caption')), text(m.q('.sdz-pack-sticker .sdz-pack-design'))], ['상황 01', '배지 01', '응대 01 문구']);
+  assert.equal(m.q('[data-act="pack-choice"]').closest('.sdz-seg').getAttribute('aria-label'), PACK_TEXT.ariaStickerSpeech);
+  assertFrame('스티커 시트');
+  m.click(m.q('[data-act="pack-copy"][data-arg="sticker:03"]'));
+  await settle();
+  assert.equal(m.copied.at(-1), '응대 03 · 문구', '복사는 본체 원문 그대로다');
+  m.click(m.q('[data-act="pack-copy"][data-arg="stickers-all"]'));
+  await settle();
+  assert.equal(m.copied.at(-1), 'ALL 응대');
+  assert.equal(text(m.q('[data-act="pack-copy"][data-arg="stickers-all"]')), '전체 응대 복사');
+  assert.deepEqual(exportsOf(), [['스티커 시트 HTML 저장', 'stickers-html'], ['스티커 제작팩 JSON 저장', 'stickers-json']]);
+  m.click(m.q('[data-act="pack-choice"][data-arg="polite"]'));
+  await settle();
+  m.click(m.q('[data-act="pack-save"]'));
+  await settle();
+  assert.deepEqual(lastCall('design.packUpdate'), { module: 'stickers', patch: { speechStyle: 'polite' }, sessionStamp: STAMP });
+
+  // 광고 안심 키트
+  m.click(m.q('[data-act="pack-tab"][data-arg="compliance"]'));
+  await settle();
+  assert.deepEqual(m.qa('[data-act="pack-choice"]').map(text), ['초미니멀 엔딩', '표준 고지', '상세페이지 풀 고지']);
+  assert.deepEqual(m.qa('.sdz-switch').map(b => [b.dataset.arg, b.getAttribute('aria-checked')]), [['hasHealthClaim', 'false']]);
+  assert.ok(text(m.host).includes(PACK_TEXT.compliance.healthLabel) && text(m.host).includes(PACK_TEXT.compliance.healthDesc));
+  assert.deepEqual(m.qa('.sdz-pack-lines dt').map(text), ['영상 엔딩 표시', '상세페이지 고지']);
+  assert.ok(text(m.q('.sdz-pack-lines')).includes('AI로 제작된 가상 모델이 출연했습니다 (달빛 공방)'));
+  assertFrame('광고 안심');
+  const frame1 = m.q('iframe');
+  m.click(m.q('[data-act="pack-switch"][data-arg="hasHealthClaim"]'));
+  await settle();
+  assert.equal(m.q('[data-act="pack-switch"][data-arg="hasHealthClaim"]').getAttribute('aria-checked'), 'true');
+  assert.equal(m.q('iframe'), frame1, '같은 문서면 틀을 다시 세우지 않는다');
+  m.click(m.q('[data-act="pack-choice"][data-arg="detailed"]'));
+  await settle();
+  m.click(m.q('[data-act="pack-save"]'));
+  await settle();
+  assert.deepEqual(lastCall('design.packUpdate'), { module: 'compliance', patch: { hasHealthClaim: true, disclosureStyle: 'detailed' }, sessionStamp: STAMP });
+  m.click(m.q('[data-act="pack-copy"][data-arg="compliance"]'));
+  await settle();
+  assert.equal(m.copied.at(-1), 'SUMMARY 안심');
+  assert.deepEqual(exportsOf(), [['안심 키트 HTML 저장', 'compliance-html'], ['고지 문구와 점검표 저장', 'compliance-md']]);
+
+  // 다국어 해외몰: 틀 없이 고른 언어의 여섯 줄, 언어 탭은 바로 바뀌고 저장하면 주력 시장이 된다
+  m.click(m.q('[data-act="pack-tab"][data-arg="localization"]'));
+  await settle();
+  assert.equal(m.q('iframe'), null);
+  assert.equal(m.q('.sdz-pack-pv').hidden, true);
+  assert.equal(m.q('[data-act="pack-choice"]').closest('.sdz-seg').getAttribute('aria-label'), PACK_TEXT.ariaLocalLang);
+  assert.deepEqual(m.qa('[data-act="pack-choice"]').map(b => [text(b), b.getAttribute('aria-checked')]), [['영어 Amazon', 'true'], ['일본어 Qoo10', 'false'], ['중국어 Xiaohongshu', 'false']]);
+  assert.equal(m.q('.sdz-pack-lang').dataset.lang, 'en');
+  assert.deepEqual(m.qa('.sdz-pack-lang dt').map(text), ['훅 자막', '15초 대본', '해외몰 상품 제목', '핵심 장점 3가지', '행동 유도 문구', '현지화 포인트']);
+  assert.deepEqual(m.qa('.sdz-pack-lang dd li').map(text), ['en b1', 'en b2', 'en b3']);
+  assert.equal(m.q('.sdz-pack-lang dd').getAttribute('lang'), 'en');
+  assert.deepEqual(m.qa('.sdz-pack-form .sdz-label').map(text), ['고객사 브랜드 이름', '해외 주력 상품', '현지 가격과 프로모션', '핵심 장점과 근거']);
+  assert.equal(m.q('[data-act="pack-polish"]').disabled, false);
+  m.click(m.q('[data-act="pack-choice"][data-arg="ja"]'));
+  await settle();
+  assert.equal(m.q('.sdz-pack-lang').dataset.lang, 'ja');
+  assert.ok(text(m.q('.sdz-pack-lang')).includes('ja hook') && text(m.q('.sdz-pack-lang')).includes('Qoo10 Japan'));
+  assert.deepEqual([m.q('.sdz-main').disabled, m.q('[data-act="pack-polish"]').disabled], [false, true]);
+  m.click(m.q('[data-act="pack-copy"][data-arg="loc:ja"]'));
+  await settle();
+  assert.equal(m.copied.at(-1), 'SCRIPT ja');
+  assert.equal(text(m.q('[data-act="pack-copy"][data-arg="loc:ja"]')), '이 언어 대본 복사');
+  m.click(m.q('[data-act="pack-save"]'));
+  await settle();
+  assert.deepEqual(lastCall('design.packUpdate'), { module: 'localization', patch: { activeLang: 'ja' }, sessionStamp: STAMP });
+  m.click(m.q('[data-act="pack-polish"]'));
+  await settle();
+  assert.deepEqual(lastCall('design.packGenerate'), { module: 'localization', useAi: true, sessionStamp: STAMP });
+  assert.deepEqual(exportsOf(), [['다국어 캠페인 저장', 'localization-md'], ['다국어 JSON 저장', 'localization-json']]);
+
+  // 운영 룰북
+  m.click(m.q('[data-act="pack-tab"][data-arg="rulebook"]'));
+  await settle();
+  assert.equal(text(m.q('.sdz-pack-mod .sdz-h2')), PACK_TEXT.rulebook.heading);
+  assert.deepEqual(m.qa('.sdz-switch').map(b => [b.dataset.arg, b.getAttribute('aria-checked')]), [['tuningIncluded', 'true']]);
+  assert.ok(text(m.host).includes(PACK_TEXT.rulebook.tuningLabel) && text(m.host).includes(PACK_TEXT.rulebook.tuningDesc));
+  assert.equal(m.qa('.sdz-pack-form .sdz-label').length, 5);
+  assertFrame('운영 룰북');
+  m.click(m.q('[data-act="pack-switch"][data-arg="tuningIncluded"]'));
+  await settle();
+  m.click(m.q('[data-act="pack-save"]'));
+  await settle();
+  assert.deepEqual(lastCall('design.packUpdate'), { module: 'rulebook', patch: { tuningIncluded: false }, sessionStamp: STAMP });
+  m.click(m.q('[data-act="pack-copy"][data-arg="rulebook"]'));
+  await settle();
+  assert.equal(m.copied.at(-1), 'SUMMARY 룰북');
+  assert.deepEqual(exportsOf(), [['운영 룰북 HTML 저장', 'rulebook-html'], ['룰북 마크다운 저장', 'rulebook-md']]);
+
+  // 열 모듈 모두: 채운 주 단추는 하나, 화면 글과 이름표에 금지 글자가 없다
+  for (const tab of PACK_TEXT.tabs.map(x => x.key)) {
+    m.click(m.q(`[data-act="pack-tab"][data-arg="${tab}"]`));
+    await settle();
+    assert.equal(m.qa('.sdz-main').length, 1, tab);
+    assert.equal(m.q(`[data-act="pack-tab"][data-arg="${tab}"]`).getAttribute('aria-checked'), 'true');
+    const words = text(m.host) + m.qa('[aria-label],[placeholder]').map(n => (n.getAttribute('aria-label') || '') + (n.getAttribute('placeholder') || '')).join('');
+    assert.ok(!BANNED.test(words.replace(/PROMPT \d+ · 달빛/g, '')), tab);
+  }
 });

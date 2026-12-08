@@ -724,8 +724,8 @@ function solioDesignStart(service){
 }
 const SOLIO_CANON_ACTIONS=new Set(['save','importBizplan','guideDraft','strengthen','revert','exportMarkdown','sendToBizplan']);
 const SOLIO_CANON_MUTATING=new Set(['save','importBizplan','guideDraft','strengthen','revert','sendToBizplan']);
-const SOLIO_DESIGN_ACTIONS=new Set(['generate','selectDraft','revise','revert','exportHtml','exportReact','checkSlop','setPreference','brandGenerate','brandConfirm','brandImportOffice','refsSelect','refsApplyPreset','refsAutoPick','refsAdd','refsRemove','mcpConnect','mcpDisconnect','mcpRotateToken','mcpSkillText','mcpSaveSkill']);
-const SOLIO_DESIGN_MUTATING=new Set(['generate','selectDraft','revise','revert','setPreference','brandGenerate','brandConfirm','brandImportOffice','refsSelect','refsApplyPreset','refsAutoPick','refsAdd','refsRemove','mcpConnect','mcpDisconnect','mcpRotateToken']);
+const SOLIO_DESIGN_ACTIONS=new Set(['generate','selectDraft','revise','revert','exportHtml','exportReact','checkSlop','setPreference','brandGenerate','brandConfirm','brandImportOffice','refsSelect','refsApplyPreset','refsAutoPick','refsAdd','refsRemove','packGenerate','packUpdate','packExport','mcpConnect','mcpDisconnect','mcpRotateToken','mcpSkillText','mcpSaveSkill']);
+const SOLIO_DESIGN_MUTATING=new Set(['generate','selectDraft','revise','revert','setPreference','brandGenerate','brandConfirm','brandImportOffice','refsSelect','refsApplyPreset','refsAutoPick','refsAdd','refsRemove','packGenerate','packUpdate','mcpConnect','mcpDisconnect','mcpRotateToken']);
 function solioDesignAi(){return solioDesignLlm??=require('./solio-design-llm.cjs').createDesignLlm({subscriptions,getByokApp:()=>solioByok()});}
 function solioCanon(){return solioCanonService??=require('./solio-canon.cjs').createSolioCanon({userData:app.getPath('userData'),getAuthState:accountStatus,getLlm:solioDesignAi,saveFile:officeSaveFeatureFile,
   bizplanPlace:(account,paths)=>solioBizplan().act(account,'drop',{paths}),onChanged:()=>sendDesktop('synk:solio-canon-changed')});}

@@ -288,8 +288,8 @@ const OFFICE_FEATURE_ARGS={branding:officeBrandingArgs,homepage:officeHomepageAr
 // 솔리오 기본 6(보고 스타일 · 실행 권한 · 처음 안내), 유료 9(워크플로우 지도), 유료 3(직원 규칙 · MD): 정해진 값과 꼴만 새 객체로 건너간다. 계정 번호는 건너가지 않는다
 const SOLIO_REPORT_STYLES=['detailed','brief','ultrabrief'],SOLIO_PERMISSION_MODES=['readonly','confirm','auto_scoped'];
 const SOLIO_FEATURE_TUTORIALS=['office','competitors','market-demand','harness-clean','contests','pc-audit','workflows','export','employee-rules','auto-reply','branding','homepage'];
-// 솔리오 커스텀 메뉴(12-07 · 12-08 디자인실 5방 · SYNK Calm 추가): 손님이 고른 방과 도구의 차례. 정해진 33개 이름만, 겹침을 덜어 새 배열로 건너간다
-const SOLIO_CUSTOM_MENU_KEYS=['oneclick','pc','backup','subs','workflows','office-oneclick','todo','office','bizplan','health','visits','rsi','design-studio','design-canon','design-brand','design-refs','design-mcp','contests','competitors','market-demand','idea','branding','homepage','auto-reply','harness-clean','oss','motif','export','books','community','calm','settings','account'];
+// 솔리오 커스텀 메뉴(12-07 · 12-08 디자인실 5방 · SYNK Calm 추가): 손님이 고른 방과 도구의 차례. 정해진 34개 이름만, 겹침을 덜어 새 배열로 건너간다
+const SOLIO_CUSTOM_MENU_KEYS=['oneclick','pc','backup','subs','workflows','office-oneclick','todo','office','bizplan','health','visits','rsi','design-studio','design-canon','design-brand','design-refs','design-pack','design-mcp','contests','competitors','market-demand','idea','branding','homepage','auto-reply','harness-clean','oss','motif','export','books','community','calm','settings','account'];
 const SOLIO_WORKFLOW_NODES=['writer','reviewPrimary','reviewFinal','collectDesign','collectOss','collectContests'];
 const SOLIO_WORKFLOW_MODELS=['claude-opus-5-5','claude-fable-5-2','claude-haiku-5-5','gpt-6.2-sol-max','gpt-6.2-astra','gpt-6-luna','gemini-4-neon','gemini-4-carbon-high'];
 const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','claude_lead'];
@@ -691,6 +691,24 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     const bytes=v=>{let n=0;for(const ch of v){const c=ch.codePointAt(0);n+=c<0x80?1:c<0x800?2:c<0x10000?3:4;if(n>204800)break;}return n;};
     const custom=c=>c===undefined||c===null||only(c,['tagline','voice','palette'])&&opt(c.tagline,v=>line(v,200))&&opt(c.voice,v=>line(v,200))
       &&opt(c.palette,p=>only(p,COLORS)&&Object.values(p).every(x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x)));
+    const PACK_MODULES=['presets','hooks','certificate','sound','ambassador','goods','stickers','compliance','localization','rulebook'];
+    const PACK_EXPORTS=['presets-json','presets-md','hooks-md','certificate-html','sound-md','ambassador-html','ambassador-qr-svg',
+      'goods-html','goods-diecut-svg','goods-stamp-svg','stickers-html','stickers-json','compliance-html','compliance-md','localization-md','localization-json','rulebook-html','rulebook-md'];
+    const PACK_FIELDS={presets:['subjectName','loraTrigger','loraWeight','studioUrl'],hooks:['productFocus','campaignGoal','aspect'],
+      certificate:['brandName','modelName','exclusiveId','loraHash','assetScope','mediaScope','similarityChecked','exclusiveLocked'],
+      sound:['soundMood','tempoBpm','keySignature','instruments'],ambassador:['personaName','roleLine','greeting','targetUrl','voiceTone','faqs'],
+      goods:['itemName','productTypes','stickerShape','bleedMm','stampInk'],stickers:['characterName','speechStyle','channels'],
+      compliance:['brandName','adChannels','aiUsageScope','disclosureStyle','hasHealthClaim'],localization:['brandName','heroProduct','keyBenefit','pricePoint','activeLang'],
+      rulebook:['brandName','modelName','allowedAngles','forbiddenLook','captionRule','tuningIncluded']};
+    const PACK_BOOL=['similarityChecked','exclusiveLocked','hasHealthClaim','tuningIncluded'];
+    // 새 다섯 모듈(12-08): 고르는 칸은 정해진 낱말만, 스탬프 색은 #RRGGBB, 도련은 2~5 정수, 여러 줄 칸은 줄바꿈까지 받는다
+    const PACK_CHOICE={stickerShape:['round','rounded','arch','diecut'],speechStyle:['friendly','polite'],disclosureStyle:['minimal','standard','detailed'],activeLang:['en','ja','zh']};
+    const PACK_MULTI=['keyBenefit','allowedAngles','forbiddenLook','captionRule'];
+    const faqs=v=>Array.isArray(v)&&v.length>=1&&v.length<=5&&v.every(x=>only(x,['q','a'])&&line(x.q??'',120)&&text(x.a??'',320));
+    const packPatch=(mod,p)=>only(p,PACK_FIELDS[mod])&&Object.keys(p).length>0&&Object.entries(p).every(([k,v])=>PACK_BOOL.includes(k)?bool(v)
+      :k==='faqs'?faqs(v):k==='tempoBpm'||k==='loraWeight'?(typeof v==='number'&&Number.isFinite(v))||line(v,8)
+      :k==='bleedMm'?Number.isInteger(v)&&v>=2&&v<=5:k==='stampInk'?typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)
+      :Object.prototype.hasOwnProperty.call(PACK_CHOICE,k)?PACK_CHOICE[k].includes(v):PACK_MULTI.includes(k)?text(v,512):line(v,512));
     return Object.freeze({
       snapshot:()=>ipcRenderer.invoke('synk:solio-design-snapshot'),
       generate:input=>{
@@ -720,6 +738,12 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       refsAutoPick:input=>{const st=reqStamp(input);return st&&only(input,['sessionStamp'])?go('refsAutoPick',{sessionStamp:st}):solioInvalid();},
       refsAdd:input=>{const st=reqStamp(input);return st&&only(input,['url','label','sessionStamp'])&&line(input.url,512)&&/^https:\/\/[^\s/]+/i.test(input.url)&&opt(input.label,v=>line(v,80))?go('refsAdd',{url:input.url,label:input.label??'',sessionStamp:st}):solioInvalid();},
       refsRemove:input=>{const st=reqStamp(input);return st&&only(input,['id','sessionStamp'])&&typeof input.id==='string'&&/^url-[0-9a-f]{12}$/.test(input.id)?go('refsRemove',{id:input.id,sessionStamp:st}):solioInvalid();},
+      // 브랜드 팩(12-08 6번째 방): 모듈 이름과 칸 이름을 정해진 것만 받고, 경로나 여분 칸은 건너지 않는다
+      packGenerate:input=>{const st=reqStamp(input);return st&&only(input,['module','useAi','sessionStamp'])&&opt(input.module,v=>PACK_MODULES.includes(v)||v==='all')&&opt(input.useAi,bool)
+        ?go('packGenerate',{module:input.module??'all',useAi:input.useAi??false,sessionStamp:st}):solioInvalid();},
+      packUpdate:input=>{const st=reqStamp(input);return st&&only(input,['module','patch','sessionStamp'])&&PACK_MODULES.includes(input.module)&&packPatch(input.module,input.patch)
+        ?go('packUpdate',{module:input.module,patch:JSON.parse(JSON.stringify(input.patch)),sessionStamp:st}):solioInvalid();},
+      packExport:input=>only(input,['format'])&&PACK_EXPORTS.includes(input.format)?go('packExport',{format:input.format}):solioInvalid(),
       mcpConnect:input=>{const st=reqStamp(input);return st&&only(input,['hostId','sessionStamp'])&&HOSTS.includes(input.hostId)?go('mcpConnect',{hostId:input.hostId,sessionStamp:st}):solioInvalid();},
       mcpDisconnect:input=>{const st=reqStamp(input);return st&&only(input,['hostId','sessionStamp'])&&HOSTS.includes(input.hostId)?go('mcpDisconnect',{hostId:input.hostId,sessionStamp:st}):solioInvalid();},
       mcpRotateToken:input=>{const st=reqStamp(input);return st&&only(input,['hostId','sessionStamp'])&&HOSTS.includes(input.hostId)?go('mcpRotateToken',{hostId:input.hostId,sessionStamp:st}):solioInvalid();},

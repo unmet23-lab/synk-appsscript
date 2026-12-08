@@ -9,6 +9,7 @@ import {
   brandScene, brandConfirmRequest, BRAND_UI, isHex,
   refsScene, toggleRef, refUrlOk,
   mcpScene, bridgeState, failText, MICRO, CANON_TEXT, STUDIO_TEXT, BRAND_TEXT, REFS_TEXT, MCP_TEXT, studioDrafts,
+  packScene, packUpdateRequest, packModuleOf, packChoiceOf, PACK_UI, PACK_TEXT,
 } from './solio-design-model.mjs';
 
 function h(doc, tag, attrs = {}, ...kids) {
@@ -53,9 +54,12 @@ export function mountSolioDesign(host, {
   let studioUi = { ...STUDIO_UI };
   let brandUi = { ...BRAND_UI };
   const refsUi = { url: '', label: '', busy: false };
-  const roomBusy = { 'design-studio': false, 'design-brand': false, 'design-refs': false, 'design-mcp': false };
+  const roomBusy = { 'design-studio': false, 'design-brand': false, 'design-refs': false, 'design-pack': false, 'design-mcp': false };
   let studioBusyKind = null;
-  const notes = { 'design-studio': '', 'design-brand': '', 'design-refs': '', 'design-mcp': '' };
+  const notes = { 'design-studio': '', 'design-brand': '', 'design-refs': '', 'design-pack': '', 'design-mcp': '' };
+  let packUi = { ...PACK_UI };
+  let packBusyKind = null;
+  let packPvKey = '';
   const offs = [];
   const AUTH_FAIL = new Set(['UNAUTHENTICATED', 'SIGNED_OUT', 'AUTH_CHANGED', 'FORBIDDEN', 'NO_SESSION', 'SIGN_IN_REQUIRED']);
   const isAuthFail = r => isObj(r) && r.ok === false && (r.authenticated === false || AUTH_FAIL.has(r.code));
@@ -75,6 +79,9 @@ export function mountSolioDesign(host, {
     refsUi.url = ''; refsUi.label = ''; refsUi.busy = false;
     for (const k of Object.keys(roomBusy)) roomBusy[k] = false;
     studioBusyKind = null;
+    packUi = { ...PACK_UI };
+    packBusyKind = null;
+    packPvKey = '';
     for (const k of Object.keys(notes)) notes[k] = '';
     pvKey = '';
     if (fail) activeMember = null;
@@ -172,9 +179,9 @@ export function mountSolioDesign(host, {
     h(doc, 'button', { type: 'button', class: cls, 'data-act': act, 'data-arg': arg, 'data-k': k || `${act}:${arg ?? ''}`, disabled: disabled || null, ...extra }, label);
   const main = (label, act, arg = null, opts = {}) => btn(label, act, arg, { ...opts, cls: 'sdz-btn sdz-main' });
   /* 젤리 탭: 고르는 줄 */
-  const seg = (label, act, items, { k = act } = {}) => {
+  const seg = (label, act, items, { k = act, cls = '' } = {}) => {
     const anyOn = items.some(it => it.on);
-    return h(doc, 'div', { class: 'sdz-seg', role: 'radiogroup', 'aria-label': label },
+    return h(doc, 'div', { class: 'sdz-seg' + (cls ? ' ' + cls : ''), role: 'radiogroup', 'aria-label': label },
       items.map((it, i) => h(doc, 'button', { type: 'button', role: 'radio', 'aria-checked': it.on ? 'true' : 'false', class: 'sdz-seg-b', 'data-act': act, 'data-arg': it.key, 'data-k': `${k}:${it.key}`, tabindex: it.on || (!anyOn && i === 0) ? '0' : '-1', disabled: it.disabled ? true : null }, it.label)));
   };
   const sw = (on, act, arg, label, disabled = false) => h(doc, 'button', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', class: 'sdz-switch', 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label, disabled: disabled || null }, h(doc, 'i', { 'aria-hidden': 'true' }));
@@ -194,13 +201,13 @@ export function mountSolioDesign(host, {
   const studioPv = h(doc, 'div', { class: 'sdz-pv', 'data-compare': 'side', 'data-device': 'desktop' });
   const studioBot = h(doc, 'div', { class: 'sdz-part' });
   studioRoot.append(studioTop, studioPv, studioBot);
-  function frame(d) {
+  function frame(d, { lazy = true } = {}) {
     const box = h(doc, 'div', { class: 'sdz-frame' });
     const fr = doc.createElement('iframe');
     // 막는 속성을 먼저 걸고 문서를 넣는다. sandbox=""는 스크립트, 같은 출처, 양식, 팝업을 모두 막는다
     fr.setAttribute('sandbox', '');
     fr.setAttribute('referrerpolicy', 'no-referrer');
-    fr.setAttribute('loading', 'lazy');
+    if (lazy) fr.setAttribute('loading', 'lazy');
     fr.setAttribute('title', d.label);
     fr.setAttribute('tabindex', '-1');
     fr.setAttribute('srcdoc', d.html);
@@ -469,6 +476,240 @@ export function mountSolioDesign(host, {
     return out;
   }
 
+  /* ── 브랜드 팩 ── */
+  // 보증서와 앰배서더 미리보기는 같은 HTML이면 틀을 다시 세우지 않는다(위아래 칸만 다시 그린다)
+  const packRoot = h(doc, 'div', { class: 'sdz sdz-pack', 'data-design-room': 'design-pack' });
+  const packTop = h(doc, 'div', { class: 'sdz-part' });
+  const packPv = h(doc, 'div', { class: 'sdz-pack-pv' });
+  const packBot = h(doc, 'div', { class: 'sdz-part' });
+  packRoot.append(packTop, packPv, packBot);
+  const packScn = () => packScene(design.snap, { ...packUi, busy: roomBusy['design-pack'], busyKind: packBusyKind });
+  function packField(f, mod) {
+    const id = `sdz-p-${mod}-${f.key}`;
+    const attrs = { id, class: 'sdz-input', maxlength: String(f.kind === 'number' ? 3 : f.max), 'data-field': 'pack', 'data-mod': mod, 'data-key': f.key, 'data-k': `pack:${mod}:${f.key}`,
+      'aria-invalid': f.invalid ? 'true' : null };
+    const input = f.kind === 'text' ? h(doc, 'textarea', { ...attrs, rows: '2' })
+      : h(doc, 'input', { ...attrs, type: 'text', class: f.kind === 'hex' ? 'sdz-input sdz-hex' : 'sdz-input', placeholder: f.placeholder || null,
+        inputmode: f.kind === 'number' || f.key === 'loraWeight' ? 'decimal' : f.kind === 'url' ? 'url' : null, spellcheck: f.kind === 'url' || f.kind === 'hex' || f.key === 'loraHash' ? 'false' : null });
+    input.value = f.value;
+    // 색 칸은 옆에 견본을 둔다(틀린 값이면 비운다)
+    const body = f.kind === 'hex' ? h(doc, 'span', { class: 'sdz-hex-w' }, h(doc, 'i', { class: 'sdz-pack-ink', style: `background:${f.invalid ? 'transparent' : f.value}`, 'aria-hidden': 'true' }), input) : input;
+    return h(doc, 'div', { class: 'sdz-field' + (f.kind === 'text' || f.key === 'loraHash' ? ' sdz-field-wide' : '') }, h(doc, 'label', { class: 'sdz-label', for: id }, f.label), body);
+  }
+  const packExportsRow = list => h(doc, 'div', { class: 'sdz-row sdz-pack-exports' }, list.map(x => btn(x.label, 'pack-export', x.format, { extra: { 'data-lock': '' } })));
+  function packPresets(part) {
+    return [
+      seg(PACK_TEXT.ariaPresetCat, 'pack-cat', part.cats),
+      h(doc, 'ol', { class: 'sdz-pack-grid', 'aria-label': part.heading }, part.items.map(x => h(doc, 'li', { class: 'sdz-pack-card', 'data-preset': x.no },
+        h(doc, 'div', { class: 'sdz-pack-card-top' }, h(doc, 'span', { class: 'sdz-num sdz-pack-no' }, x.no), h(doc, 'b', { class: 'sdz-pack-card-t' }, x.title)),
+        h(doc, 'p', { class: 'sdz-fine' }, [x.catLabel, x.ratio, x.light].filter(Boolean).join(', ')),
+        h(doc, 'p', { class: 'sdz-fine' }, x.framing),
+        h(doc, 'p', { class: 'sdz-pack-prompt' }, x.prompt),
+        btn(PACK_TEXT.copy, 'pack-copy', 'preset:' + x.no, { cls: 'sdz-text', extra: { 'aria-label': `${x.no} ${x.title} ${PACK_TEXT.copy}` } })))),
+      h(doc, 'section', { class: 'sdz-sec sdz-pack-guide', 'aria-label': part.guideTitle }, h(doc, 'h2', { class: 'sdz-h2' }, part.guideTitle),
+        h(doc, 'ol', { class: 'sdz-pack-steps' }, part.steps.map(t => h(doc, 'li', {}, t)))),
+      packExportsRow(part.exports),
+    ];
+  }
+  function packHooks(part) {
+    return [
+      h(doc, 'div', { class: 'sdz-pack-guide-line' }, h(doc, 'p', { class: 'sdz-fine' }, part.guide.safe), h(doc, 'p', { class: 'sdz-fine' }, part.guide.caption)),
+      h(doc, 'ul', { class: 'sdz-pack-hooks' }, part.items.map(x => h(doc, 'li', { class: 'sdz-pack-hook', 'data-hook': x.key },
+        h(doc, 'div', { class: 'sdz-pack-card-top' }, h(doc, 'span', { class: 'sdz-num sdz-pack-no' }, x.key), h(doc, 'b', { class: 'sdz-pack-card-t' }, x.type)),
+        h(doc, 'dl', { class: 'sdz-pack-beats' }, x.beats.map(b => [h(doc, 'dt', {}, h(doc, 'span', { class: 'sdz-num' }, b.t), ' ', b.label), h(doc, 'dd', {}, b.text)])),
+        h(doc, 'p', { class: 'sdz-pack-caption' }, x.caption),
+        h(doc, 'p', { class: 'sdz-fine' }, x.narration),
+        h(doc, 'p', { class: 'sdz-fine' }, x.camera),
+        btn(part.copyLabel, 'pack-copy', 'hook:' + x.key, { cls: 'sdz-text', extra: { 'aria-label': `${x.key} ${x.type} ${part.copyLabel}` } })))),
+      packExportsRow(part.exports),
+    ];
+  }
+  function packSound(part) {
+    return [
+      h(doc, 'ul', { class: 'sdz-pack-tracks' }, part.tracks.map(t => h(doc, 'li', { class: 'sdz-pack-track', 'data-track': t.key },
+        h(doc, 'div', { class: 'sdz-pack-card-top' }, h(doc, 'b', { class: 'sdz-pack-card-t' }, t.title), t.seconds != null ? h(doc, 'span', { class: 'sdz-num sdz-fine' }, `${t.seconds.toFixed(1)}s`) : null),
+        h(doc, 'p', { class: 'sdz-fine' }, t.usage),
+        h(doc, 'p', { class: 'sdz-pack-design' }, t.design),
+        h(doc, 'p', { class: 'sdz-fine' }, t.instruments),
+        h(doc, 'p', { class: 'sdz-pack-prompt' }, t.prompt),
+        h(doc, 'div', { class: 'sdz-row' },
+          btn(part.previewLabel, 'pack-play', t.key, { extra: { 'aria-label': `${t.title} ${part.previewLabel}` } }),
+          btn(part.copyLabel, 'pack-copy', 'track:' + t.key, { cls: 'sdz-text', extra: { 'aria-label': `${t.title} ${part.copyLabel}` } }))))),
+      packExportsRow(part.exports),
+    ];
+  }
+  function packFaqEditor(part) {
+    return h(doc, 'section', { class: 'sdz-sec sdz-pack-faq', 'aria-label': part.faqTitle }, h(doc, 'h2', { class: 'sdz-h2' }, part.faqTitle),
+      h(doc, 'ol', { class: 'sdz-pack-faq-list' }, part.faqs.map((f, i) => {
+        const q = h(doc, 'input', { type: 'text', class: 'sdz-input', maxlength: '120', 'aria-label': `${part.qLabel} ${i + 1}`, 'data-field': 'pack-faq', 'data-i': String(i), 'data-part': 'q', 'data-k': `pack-faq:${i}:q` });
+        q.value = f.q;
+        const a = h(doc, 'textarea', { class: 'sdz-input', rows: '2', maxlength: '320', 'aria-label': `${part.aLabel} ${i + 1}`, 'data-field': 'pack-faq', 'data-i': String(i), 'data-part': 'a', 'data-k': `pack-faq:${i}:a` });
+        a.value = f.a;
+        return h(doc, 'li', { class: 'sdz-pack-faq-row' }, q, a);
+      })));
+  }
+  /* 복사 단추와 내보내기 단추를 한 줄에 */
+  const packCopyExports = (part, tab) => [h(doc, 'div', { class: 'sdz-row sdz-pack-exports' }, btn(part.copyLabel, 'pack-copy', tab, { cls: 'sdz-text' }), ...packExportsRow(part.exports).childNodes)];
+  function packStickers(part) {
+    return [
+      h(doc, 'ol', { class: 'sdz-pack-grid sdz-pack-stickers', 'aria-label': part.heading }, part.items.map(x => h(doc, 'li', { class: 'sdz-pack-card sdz-pack-sticker', 'data-sticker': x.no },
+        h(doc, 'div', { class: 'sdz-pack-card-top' }, h(doc, 'span', { class: 'sdz-num sdz-pack-no' }, x.no), h(doc, 'b', { class: 'sdz-pack-card-t' }, x.situation)),
+        h(doc, 'p', { class: 'sdz-pack-caption' }, x.badgeText),
+        h(doc, 'p', { class: 'sdz-pack-design' }, x.replyText),
+        btn(part.copyLabel, 'pack-copy', 'sticker:' + x.no, { cls: 'sdz-text', extra: { 'aria-label': `${x.no} ${x.situation} ${part.copyLabel}` } })))),
+      h(doc, 'div', { class: 'sdz-row sdz-pack-exports' }, btn(part.copyAllLabel, 'pack-copy', 'stickers-all', { cls: 'sdz-text' }), ...packExportsRow(part.exports).childNodes),
+    ];
+  }
+  function packCompliance(part) {
+    return [
+      h(doc, 'dl', { class: 'sdz-pack-lines' },
+        h(doc, 'dt', {}, part.endingLabel), h(doc, 'dd', { class: 'sdz-pack-caption' }, part.endingBadge),
+        h(doc, 'dt', {}, part.noticeLabel), h(doc, 'dd', {}, part.detailNotice)),
+      ...packCopyExports(part, 'compliance'),
+    ];
+  }
+  function packLocalization(part) {
+    const l = part.lang;
+    return [
+      l ? h(doc, 'section', { class: 'sdz-sec sdz-pack-lang', 'data-lang': l.code, 'aria-label': l.label },
+        h(doc, 'div', { class: 'sdz-pack-card-top' }, h(doc, 'b', { class: 'sdz-pack-card-t' }, l.label), h(doc, 'span', { class: 'sdz-fine' }, l.market)),
+        h(doc, 'dl', { class: 'sdz-pack-lines' }, l.rows.map(r => [h(doc, 'dt', {}, r.label),
+          r.items ? h(doc, 'dd', { lang: l.code }, h(doc, 'ol', { class: 'sdz-pack-steps' }, r.items.map(t => h(doc, 'li', {}, t))))
+            : h(doc, 'dd', { class: r.key === 'hook' || r.key === 'title' ? 'sdz-pack-caption' : null, lang: r.key === 'note' ? null : l.code }, r.text)])),
+        btn(part.copyLabel, 'pack-copy', 'loc:' + l.code, { cls: 'sdz-text', extra: { 'aria-label': `${l.label} ${part.copyLabel}` } })) : null,
+      packExportsRow(part.exports),
+    ];
+  }
+  function paintPack() {
+    const sn = design.snap;
+    const stState = bridgeState({ api: designApi, snap: sn, loading: design.loading });
+    const clearRest = () => { packPv.replaceChildren(); packBot.replaceChildren(); packPvKey = ''; };
+    if (stState === 'unavailable') { packTop.replaceChildren(head(PACK_TEXT.title, PACK_TEXT.sub), ...unavailableBody()); clearRest(); return; }
+    if (stState === 'loading') { packTop.replaceChildren(head(PACK_TEXT.title, PACK_TEXT.sub), ...loadingBody()); clearRest(); return; }
+    if (stState === 'error') { packTop.replaceChildren(head(PACK_TEXT.title, PACK_TEXT.sub), ...errorBody(sn, 'retry-design')); clearRest(); return; }
+    const sc = packScn();
+    const part = sc.part;
+    const band = sc.band;
+    const top = [
+      head(sc.title, sc.sub),
+      h(doc, 'div', { class: 'sdz-band' + (band.ready ? ' ready' : '') },
+        h(doc, 'p', { class: 'sdz-band-t' }, band.label, band.ready && band.pctText ? h(doc, 'span', { class: 'sdz-num sdz-band-n' }, band.pctText) : null),
+        btn(band.action, 'nav', 'design-canon')),
+      seg(PACK_TEXT.ariaModule, 'pack-tab', sc.tabs, { cls: 'sdz-pack-tabs' }),
+      h(doc, 'div', { class: 'sdz-row sdz-acts sdz-pack-acts' },
+        main(sc.main.label, sc.main.act, sc.tab, { disabled: sc.main.disabled }),
+        sc.buildAll ? btn(sc.buildAll.label, 'pack-build-all', null, { disabled: sc.buildAll.disabled }) : null,
+        sc.rebuild ? btn(sc.rebuild.label, 'pack-rebuild', sc.tab, { cls: 'sdz-text', disabled: sc.rebuild.disabled }) : null,
+        sc.polish ? btn(sc.polish.label, 'pack-polish', sc.tab, { cls: 'sdz-text', disabled: sc.polish.disabled }) : null),
+      note(sc.error, 'sdz-note sdz-warn', 'alert'),
+      note(notes['design-pack']),
+    ];
+    if (part) {
+      top.push(h(doc, 'section', { class: 'sdz-sec sdz-pack-mod', 'aria-label': part.heading },
+        h(doc, 'h2', { class: 'sdz-h2' }, part.heading),
+        h(doc, 'p', { class: 'sdz-fine sdz-pack-desc' }, part.desc),
+        sc.tab === 'hooks' ? seg(PACK_TEXT.ariaHookAspect, 'pack-aspect', part.aspects) : null,
+        part.choice ? seg(part.choice.aria, 'pack-choice', part.choice.items, { k: `pack-choice:${sc.tab}` }) : null,
+        h(doc, 'div', { class: 'sdz-pack-form' }, sc.fields.map(f => packField(f, sc.tab))),
+        h(doc, 'p', { class: 'sdz-note sdz-warn sdz-pack-urlbad', role: 'alert', hidden: sc.urlBad ? null : true }, PACK_TEXT.ambassador.urlBad),
+        sc.switches.length ? h(doc, 'ul', { class: 'sdz-toggles' }, sc.switches.map(t => h(doc, 'li', { class: 'sdz-toggle' },
+          h(doc, 'div', {}, h(doc, 'p', { class: 'sdz-toggle-n' }, t.label), h(doc, 'p', { class: 'sdz-fine' }, t.desc)),
+          sw(t.on, 'pack-switch', t.key, t.label, sc.busy)))) : null,
+        sc.tab === 'ambassador' ? packFaqEditor(part) : null));
+    }
+    packTop.replaceChildren(...top.filter(Boolean));
+    // 미리보기 틀: 보증서, 앰배서더, 굿즈, 스티커, 광고 안심, 룰북. 숨김을 먼저 푼 뒤 iframe을 넣어야 srcdoc이 바로 그려진다
+    const pvHtml = sc.preview ? part.html : '';
+    const key = pvHtml ? `${sc.tab}:${hash(pvHtml)}` : '';
+    packPv.hidden = !pvHtml;
+    if (key !== packPvKey) {
+      packPvKey = key;
+      packPv.replaceChildren(...(pvHtml ? [h(doc, 'h2', { class: 'sdz-h2' }, part.previewTitle), frame({ label: part.previewTitle, html: pvHtml }, { lazy: false })] : []));
+    }
+    let bot = [];
+    if (part && sc.tab === 'presets') bot = packPresets(part);
+    else if (part && sc.tab === 'hooks') bot = packHooks(part);
+    else if (part && sc.tab === 'sound') bot = packSound(part);
+    else if (part && sc.tab === 'stickers') bot = packStickers(part);
+    else if (part && sc.tab === 'compliance') bot = packCompliance(part);
+    else if (part && sc.tab === 'localization') bot = packLocalization(part);
+    else if (part) bot = packCopyExports(part, sc.tab);
+    packBot.replaceChildren(...bot.filter(Boolean));
+    for (const b of packRoot.querySelectorAll('[data-lock]')) b.disabled = sc.busy;
+  }
+  /* 글을 고칠 때는 방을 다시 세우지 않고 주 단추, 다듬기 단추, 주소 안내만 제자리에서 고친다 */
+  function syncPackInPlace() {
+    if (!design.snap) return;
+    const sc = packScn();
+    const m = packTop.querySelector('.sdz-main');
+    if (m && m.dataset.act !== sc.main.act) { paint(); return; }
+    if (m) { m.disabled = sc.main.disabled; if (m.textContent !== sc.main.label) m.textContent = sc.main.label; }
+    const pol = packTop.querySelector('[data-act="pack-polish"]');
+    if (pol && sc.polish) pol.disabled = sc.polish.disabled;
+    const bad = packTop.querySelector('.sdz-pack-urlbad');
+    if (bad) bad.hidden = !sc.urlBad;
+    for (const f of sc.fields) {
+      const el = packTop.querySelector(`[data-field="pack"][data-key="${f.key}"]`);
+      if (!el) continue;
+      if (f.invalid) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+      if (f.kind === 'hex') { const sw = el.parentNode?.querySelector?.('.sdz-pack-ink'); if (sw) sw.setAttribute('style', `background:${f.invalid ? 'transparent' : f.value}`); }
+    }
+  }
+  /* 미리듣기: 브라우저 합성음(Web Audio). 소리 장치가 없는 곳에서는 조용히 안내만 한다 */
+  let audioCtx = null;
+  function playPreview(track) {
+    const w = doc?.defaultView || globalThis.window || null;
+    const AC = w ? (w.AudioContext || w.webkitAudioContext) : null;
+    const p = track?.preview;
+    if (typeof AC !== 'function' || !p || !p.notes.length) return false;
+    try {
+      audioCtx = audioCtx || new AC();
+      const ctx = audioCtx;
+      if (typeof ctx.resume === 'function') void Promise.resolve(ctx.resume()).catch(() => {});
+      const t0 = ctx.currentTime + 0.04;
+      const out = ctx.createGain();
+      out.gain.value = 0.2;
+      out.connect(ctx.destination);
+      const tone = (freq, at, dur, type, peak) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq, at);
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(peak, at + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+        o.connect(g); g.connect(out);
+        o.start(at); o.stop(at + dur + 0.05);
+      };
+      const step = Math.max(0.09, Math.min(0.45, p.beatMs / 2000));
+      if (p.kind === 'arp') {
+        // 징글: 으뜸화음 세 음을 위로 펼치고 마지막 음을 길게 남긴다
+        p.notes.forEach((f, i) => tone(f, t0 + i * step, i === p.notes.length - 1 ? 1.4 : step * 1.8, 'triangle', 0.8));
+        tone(p.notes[0] / 2, t0 + (p.notes.length - 1) * step, 1.4, 'sine', 0.4);
+      } else if (p.kind === 'pop') {
+        // 등장음: 마림바처럼 짧게 두드리는 두 음과 위쪽 반짝임
+        p.notes.forEach((f, i) => { tone(f, t0 + i * 0.13, 0.32, 'sine', 0.9); tone(f * 4, t0 + i * 0.13, 0.07, 'sine', 0.2); });
+      } else {
+        // 폴리: 걸러 낸 짧은 잡음(여는 소리) 뒤에 맑은 벨 한 번
+        const len = Math.floor(ctx.sampleRate * 0.35);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 0.8;
+        const g = ctx.createGain();
+        g.gain.value = 0.5;
+        src.connect(bp); bp.connect(g); g.connect(out);
+        src.start(t0);
+        tone(p.notes[0], t0 + 0.45, 1.6, 'sine', 0.7);
+        tone(p.notes[0] * 2.76, t0 + 0.45, 0.5, 'sine', 0.15);
+      }
+      return true;
+    } catch { return false; }
+  }
+
   /* ── 그리기 ── */
   const otherRoot = h(doc, 'div', { class: 'sdz' });
   // 한글을 조합하는 동안 칸을 다시 세우면 조합이 끊긴다. 조합이 끝난 뒤에 한 번 그린다
@@ -483,6 +724,9 @@ export function mountSolioDesign(host, {
     if (room === 'design-studio') {
       if (host.firstChild !== studioRoot || host.childNodes.length !== 1) host.replaceChildren(studioRoot);
       paintStudio();
+    } else if (room === 'design-pack') {
+      if (host.firstChild !== packRoot || host.childNodes.length !== 1) host.replaceChildren(packRoot);
+      paintPack();
     } else {
       otherRoot.dataset.designRoom = room;
       otherRoot.className = 'sdz sdz-room-' + room.slice(7);
@@ -514,11 +758,12 @@ export function mountSolioDesign(host, {
   }
   const studioOf = () => design.snap?.studio || {};
   function draftById(id) { return (studioOf().activeRun?.drafts || []).find(d => d && String(d.id) === id) || null; }
-  const DESIGN_MUTATING = new Set(['generate', 'selectDraft', 'revise', 'revert', 'setPreference', 'brandGenerate', 'brandConfirm', 'brandImportOffice', 'refsSelect', 'refsApplyPreset', 'refsAutoPick', 'refsAdd', 'refsRemove', 'mcpConnect', 'mcpDisconnect', 'mcpRotateToken']);
+  const DESIGN_MUTATING = new Set(['generate', 'selectDraft', 'revise', 'revert', 'setPreference', 'brandGenerate', 'brandConfirm', 'brandImportOffice', 'refsSelect', 'refsApplyPreset', 'refsAutoPick', 'refsAdd', 'refsRemove', 'packGenerate', 'packUpdate', 'mcpConnect', 'mcpDisconnect', 'mcpRotateToken']);
   async function designAct(method, args, roomKey, { reload = true, kind = 'other' } = {}) {
     if (roomBusy[roomKey]) return { ok: false, code: 'BUSY' };
     roomBusy[roomKey] = true;
     if (roomKey === 'design-studio') studioBusyKind = kind;
+    if (roomKey === 'design-pack') packBusyKind = kind;
     notes[roomKey] = '';
     paint();
     const my = gen;
@@ -536,6 +781,7 @@ export function mountSolioDesign(host, {
       if (!disposed && my === gen) {
         roomBusy[roomKey] = false;
         if (roomKey === 'design-studio') studioBusyKind = null;
+        if (roomKey === 'design-pack') packBusyKind = null;
         if (r && !isAuthFail(r)) {
           if (reload) await loadDesign(); else paint();
         }
@@ -716,6 +962,82 @@ export function mountSolioDesign(host, {
         return;
       }
       case 'refs-remove': await designAct('refsRemove', { id: arg }, 'design-refs'); return;
+      /* 브랜드 팩 */
+      case 'pack-tab': packUi = { ...packUi, tab: packModuleOf(arg) }; notes['design-pack'] = ''; paint(); return;
+      case 'pack-cat': packUi = { ...packUi, presetCat: arg }; paint(); return;
+      case 'pack-aspect': packUi = { ...packUi, edits: { ...(packUi.edits || {}), hooks: { ...(packUi.edits?.hooks || {}), aspect: arg } } }; paint(); return;
+      case 'pack-choice': {
+        const mod = packModuleOf(packUi.tab);
+        const ch = packChoiceOf(mod);
+        if (!ch || !ch.items.some(it => it.key === arg)) return;
+        packUi = { ...packUi, edits: { ...(packUi.edits || {}), [mod]: { ...(packUi.edits?.[mod] || {}), [ch.key]: arg } } };
+        paint();
+        return;
+      }
+      case 'pack-switch': {
+        const cur = packScn().switches.find(x => x.key === arg);
+        if (!cur) return;
+        const mod = packModuleOf(packUi.tab);
+        packUi = { ...packUi, edits: { ...(packUi.edits || {}), [mod]: { ...(packUi.edits?.[mod] || {}), [arg]: !cur.on } } };
+        paint();
+        return;
+      }
+      case 'pack-build-all': {
+        const r = await designAct('packGenerate', { module: 'all', useAi: false }, 'design-pack', { kind: 'build' });
+        if (r?.ok) { packUi = { ...packUi, edits: null }; notes['design-pack'] = PACK_TEXT.builtAll; paint(); }
+        return;
+      }
+      case 'pack-rebuild': {
+        const mod = packModuleOf(arg);
+        const r = await designAct('packGenerate', { module: mod, useAi: false }, 'design-pack', { kind: 'rebuild' });
+        if (r?.ok) { const edits = { ...(packUi.edits || {}) }; delete edits[mod]; packUi = { ...packUi, edits }; notes['design-pack'] = PACK_TEXT.updated; paint(); }
+        return;
+      }
+      case 'pack-polish': {
+        const r = await designAct('packGenerate', { module: packModuleOf(arg), useAi: true }, 'design-pack', { kind: 'polish' });
+        if (r?.ok) { notes['design-pack'] = PACK_TEXT.polished; paint(); }
+        return;
+      }
+      case 'pack-save': {
+        const req = packUpdateRequest(design.snap, packUi, packUi.tab);
+        if (!req) return;
+        const r = await designAct('packUpdate', req, 'design-pack', { kind: 'save' });
+        if (r?.ok) { const edits = { ...(packUi.edits || {}) }; delete edits[req.module]; packUi = { ...packUi, edits }; notes['design-pack'] = PACK_TEXT.updated; paint(); }
+        return;
+      }
+      case 'pack-export': {
+        const r = await designAct('packExport', { format: arg }, 'design-pack', { reload: false });
+        if (r?.ok) { notes['design-pack'] = PACK_TEXT.savedFile; paint(); }
+        return;
+      }
+      case 'pack-copy': {
+        const pk = design.snap?.pack || {};
+        const [kindName, id] = String(arg || '').split(':');
+        let text = '';
+        if (kindName === 'preset') text = (pk.presets?.items || []).find(x => x?.no === id)?.prompt || '';
+        else if (kindName === 'hook') text = (pk.hooks?.items || []).find(x => x?.key === id)?.script || '';
+        else if (kindName === 'track') text = (pk.sound?.tracks || []).find(x => x?.key === id)?.prompt || '';
+        else if (kindName === 'certificate') text = pk.certificate?.summary || '';
+        else if (kindName === 'ambassador') text = pk.ambassador?.guide || '';
+        else if (kindName === 'goods') text = pk.goods?.summary || '';
+        else if (kindName === 'sticker') text = (pk.stickers?.items || []).find(x => x?.no === id)?.replyText || '';
+        else if (kindName === 'stickers-all') text = pk.stickers?.copyAll || '';
+        else if (kindName === 'compliance') text = pk.compliance?.summary || '';
+        else if (kindName === 'loc') text = (pk.localization?.langs || []).find(x => x?.code === id)?.script || '';
+        else if (kindName === 'rulebook') text = pk.rulebook?.summary || '';
+        const c = clip();
+        let ok = false;
+        if (c && typeof c.writeText === 'function' && text) { try { await c.writeText(String(text)); ok = true; } catch { ok = false; } }
+        notes['design-pack'] = ok ? PACK_TEXT.copied : MICRO.failed;
+        paint();
+        return;
+      }
+      case 'pack-play': {
+        const t = (packScn().part?.tracks || []).find(x => x.key === arg);
+        notes['design-pack'] = playPreview(t) ? PACK_TEXT.sound.previewDone : PACK_TEXT.sound.previewUnavailable;
+        paint();
+        return;
+      }
       /* 외부 도구 */
       case 'mcp-connect': await designAct('mcpConnect', { hostId: arg }, 'design-mcp'); return;
       case 'mcp-disconnect': await designAct('mcpDisconnect', { hostId: arg }, 'design-mcp'); return;
@@ -747,6 +1069,20 @@ export function mountSolioDesign(host, {
       refsUi[f === 'refs-url' ? 'url' : 'label'] = v;
       const add = host.querySelector('[data-act="refs-add"]');
       if (add) add.disabled = refsUi.busy || !refUrlOk(refsUi.url) || (design.snap ? refsScene(design.snap).own.full : true);
+    } else if (f === 'pack') {
+      const mod = packModuleOf(el.dataset.mod);
+      const key = String(el.dataset.key || '');
+      packUi = { ...packUi, edits: { ...(packUi.edits || {}), [mod]: { ...(packUi.edits?.[mod] || {}), [key]: el.tagName?.toLowerCase() === 'textarea' ? v : v.replace(/[\r\n]+/g, ' ') } } };
+      syncPackInPlace();
+    } else if (f === 'pack-faq') {
+      const i = Number(el.dataset.i);
+      const part = el.dataset.part === 'a' ? 'a' : 'q';
+      const base = (packUi.edits?.ambassador?.faqs) || (design.snap?.pack?.inputs?.ambassador?.faqs || []).map(x => ({ q: String(x?.q ?? ''), a: String(x?.a ?? '') }));
+      if (Number.isInteger(i) && i >= 0 && i < base.length) {
+        const faqs = base.map((x, j) => (j === i ? { ...x, [part]: v } : x));
+        packUi = { ...packUi, edits: { ...(packUi.edits || {}), ambassador: { ...(packUi.edits?.ambassador || {}), faqs } } };
+        syncPackInPlace();
+      }
     } else if (f === 'brand-slogan' || f === 'brand-tone') {
       const clean = v.replace(/[\r\n]+/g, ' ').slice(0, f === 'brand-slogan' ? 100 : 200);
       brandUi = { ...brandUi, edits: { ...(brandUi.edits || {}), [f === 'brand-slogan' ? 'slogan' : 'tone']: clean } };
@@ -882,6 +1218,9 @@ export function mountSolioDesign(host, {
       disposed = true; gen += 1;
       for (const off of offs.splice(0)) { try { off(); } catch { /* 이미 끊겼다 */ } }
       try { ro?.disconnect(); } catch { /* 이미 끊겼다 */ }
+      try { void audioCtx?.close?.(); audioCtx = null; } catch { /* 이미 닫혔다 */ }
+      try { if (audioCtx && typeof audioCtx.close === 'function') void Promise.resolve(audioCtx.close()).catch(() => {}); } catch { /* 이미 닫혔다 */ }
+      audioCtx = null;
       host.removeEventListener('click', onClick);
       host.removeEventListener('keydown', onKeyDown);
       host.removeEventListener('input', onInput);

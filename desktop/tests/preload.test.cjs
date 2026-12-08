@@ -247,7 +247,7 @@ test('solioCanon and solioDesign are frozen, use their own channels, and pass on
   assert.ok(Object.isFrozen(solioCanon) && Object.isFrozen(solioDesign));
   assert.deepEqual(Object.keys(solioCanon), ['snapshot', 'save', 'importBizplan', 'guideDraft', 'strengthen', 'revert', 'exportMarkdown', 'sendToBizplan', 'onChanged']);
   assert.deepEqual(Object.keys(solioDesign), ['snapshot', 'generate', 'selectDraft', 'revise', 'revert', 'exportHtml', 'exportReact', 'checkSlop', 'setPreference',
-    'brandGenerate', 'brandConfirm', 'brandImportOffice', 'refsSelect', 'refsApplyPreset', 'refsAutoPick', 'refsAdd', 'refsRemove', 'mcpConnect', 'mcpDisconnect', 'mcpRotateToken',
+    'brandGenerate', 'brandConfirm', 'brandImportOffice', 'refsSelect', 'refsApplyPreset', 'refsAutoPick', 'refsAdd', 'refsRemove', 'packGenerate', 'packUpdate', 'packExport', 'mcpConnect', 'mcpDisconnect', 'mcpRotateToken',
     'mcpSkillText', 'mcpSaveSkill', 'onChanged']);
   let seen = calls.length;
   const sent = async p => { const out = await p; const fresh = calls.length > seen; seen = calls.length; return fresh ? plain(calls.at(-1)) : plain(out); };
@@ -320,9 +320,70 @@ test('solioCanon and solioDesign are frozen, use their own channels, and pass on
   assert.deepEqual(await sent(solioDesign.mcpSkillText()), ['synk:solio-design-act', 'mcpSkillText', {}]);
   assert.deepEqual(await sent(solioDesign.mcpSaveSkill({path: '/tmp/SKILL.md'})), VALUE, '스킬 저장 위치도 본체 저장 창만 정한다');
 
+  // 브랜드 팩(12-08 6번째 방): 쓰기 둘은 sessionStamp 필수, 내보내기는 정해진 형식 이름만, 경로와 여분 칸은 건너지 않는다
+  assert.deepEqual(await sent(solioDesign.packGenerate({sessionStamp: ST})), ['synk:solio-design-act', 'packGenerate', {module: 'all', useAi: false, sessionStamp: ST}]);
+  assert.deepEqual(await sent(solioDesign.packGenerate({module: 'hooks', useAi: true, sessionStamp: ST})), ['synk:solio-design-act', 'packGenerate', {module: 'hooks', useAi: true, sessionStamp: ST}]);
+  for (const bad of [{module: 'all'}, {module: 'all', sessionStamp: 'x'.repeat(32)}, {module: 'logo', sessionStamp: ST}, {useAi: 'yes', sessionStamp: ST}, {module: 'all', path: 'C:\\x', sessionStamp: ST}, null, 'all'])
+    assert.deepEqual(await sent(solioDesign.packGenerate(bad)), VALUE, JSON.stringify(bad));
+  const faqs = [{q: '배송은요?', a: '매달 첫째 주에\n보냅니다.'}];
+  assert.deepEqual(await sent(solioDesign.packUpdate({module: 'ambassador', patch: {targetUrl: 'https://shop.example.com', faqs}, sessionStamp: ST})),
+    ['synk:solio-design-act', 'packUpdate', {module: 'ambassador', patch: {targetUrl: 'https://shop.example.com', faqs}, sessionStamp: ST}]);
+  assert.deepEqual(await sent(solioDesign.packUpdate({module: 'sound', patch: {tempoBpm: 120, keySignature: 'A minor'}, sessionStamp: ST})),
+    ['synk:solio-design-act', 'packUpdate', {module: 'sound', patch: {tempoBpm: 120, keySignature: 'A minor'}, sessionStamp: ST}]);
+  assert.deepEqual(await sent(solioDesign.packUpdate({module: 'certificate', patch: {similarityChecked: true}, sessionStamp: ST})),
+    ['synk:solio-design-act', 'packUpdate', {module: 'certificate', patch: {similarityChecked: true}, sessionStamp: ST}]);
+  for (const bad of [{module: 'hooks', patch: {aspect: '1:1'}}, {module: 'hooks', patch: {aspect: '1:1'}, sessionStamp: ST, extra: 1}, {module: 'hooks', patch: {}, sessionStamp: ST},
+    {module: 'hooks', patch: {path: 'C:\\x'}, sessionStamp: ST}, {module: 'presets', patch: {aspect: '1:1'}, sessionStamp: ST}, {module: 'certificate', patch: {similarityChecked: 'yes'}, sessionStamp: ST},
+    {module: 'hooks', patch: {productFocus: 'a\nb'}, sessionStamp: ST}, {module: 'ambassador', patch: {faqs: []}, sessionStamp: ST}, {module: 'ambassador', patch: {faqs: [{q: 'x', a: 'y', z: 1}]}, sessionStamp: ST},
+    {module: 'ambassador', patch: {faqs: new Array(6).fill({q: 'x', a: 'y'})}, sessionStamp: ST}, {module: 'nope', patch: {a: 'b'}, sessionStamp: ST}, {module: 'hooks', patch: 'x', sessionStamp: ST}])
+    assert.deepEqual(await sent(solioDesign.packUpdate(bad)), VALUE, JSON.stringify(bad));
+  for (const format of ['presets-json', 'presets-md', 'hooks-md', 'certificate-html', 'sound-md', 'ambassador-html', 'ambassador-qr-svg'])
+    assert.deepEqual(await sent(solioDesign.packExport({format})), ['synk:solio-design-act', 'packExport', {format}]);
+  for (const bad of [{format: 'exe'}, {format: 'hooks-md', path: '/tmp/x.md'}, {format: 'hooks-md', sessionStamp: ST}, {}, null])
+    assert.deepEqual(await sent(solioDesign.packExport(bad)), VALUE, JSON.stringify(bad));
+
   solioCanon.onChanged(() => {});
   solioDesign.onChanged(() => {});
   assert.deepEqual(listeners.slice(-2).map(x => x[0]), ['synk:solio-canon-changed', 'synk:solio-design-changed']);
+});
+
+test('solioDesign brand pack 10 (12-08): the five new modules pass strict whitelists for packGenerate, packUpdate and packExport, and refuse bad values, paths and missing stamps', async () => {
+  const {exposed, calls} = load();
+  const {solioDesign} = exposed[0][1];
+  let seen = calls.length;
+  const sent = async p => { const out = await p; const fresh = calls.length > seen; seen = calls.length; return fresh ? plain(calls.at(-1)) : plain(out); };
+  const VALUE = {ok: false, code: 'VALUE'};
+  const ST = 'd'.repeat(32);
+  for (const module of ['goods', 'stickers', 'compliance', 'localization', 'rulebook'])
+    assert.deepEqual(await sent(solioDesign.packGenerate({module, sessionStamp: ST})), ['synk:solio-design-act', 'packGenerate', {module, useAi: false, sessionStamp: ST}], module);
+  assert.deepEqual(await sent(solioDesign.packGenerate({module: 'localization', useAi: true, sessionStamp: ST})), ['synk:solio-design-act', 'packGenerate', {module: 'localization', useAi: true, sessionStamp: ST}]);
+  assert.deepEqual(await sent(solioDesign.packGenerate({module: 'goods'})), VALUE, '새 모듈도 sessionStamp 필수');
+  const good = {
+    goods: {itemName: '달이', productTypes: '컵홀더, 택배 박스', stickerShape: 'arch', bleedMm: 4, stampInk: '#0A3D62'},
+    stickers: {characterName: '달이', speechStyle: 'polite', channels: '카카오톡 채널'},
+    compliance: {brandName: '달빛 공방', adChannels: '쿠팡', aiUsageScope: '모델 이미지', disclosureStyle: 'detailed', hasHealthClaim: true},
+    localization: {brandName: '달빛 공방', heroProduct: '손잡이 머그', keyBenefit: '손에 꼭\n맞는 곡선', pricePoint: '19달러', activeLang: 'zh'},
+    rulebook: {brandName: '달빛 공방', modelName: '달이', allowedAngles: '정면과 45도', forbiddenLook: '네온\n조명', captionRule: '한 줄 16자', tuningIncluded: false},
+  };
+  for (const [module, patch] of Object.entries(good))
+    assert.deepEqual(await sent(solioDesign.packUpdate({module, patch, sessionStamp: ST})), ['synk:solio-design-act', 'packUpdate', {module, patch, sessionStamp: ST}], module);
+  for (const stickerShape of ['round', 'rounded', 'arch', 'diecut']) assert.equal((await sent(solioDesign.packUpdate({module: 'goods', patch: {stickerShape}, sessionStamp: ST})))[1], 'packUpdate');
+  for (const bleedMm of [2, 3, 4, 5]) assert.equal((await sent(solioDesign.packUpdate({module: 'goods', patch: {bleedMm}, sessionStamp: ST})))[1], 'packUpdate');
+  for (const bad of [
+    {module: 'goods', patch: {bleedMm: 9}}, {module: 'goods', patch: {bleedMm: 1}}, {module: 'goods', patch: {bleedMm: 3.5}}, {module: 'goods', patch: {bleedMm: '3'}},
+    {module: 'goods', patch: {stampInk: 'red'}}, {module: 'goods', patch: {stampInk: '#12345'}}, {module: 'goods', patch: {stampInk: '#GGGGGG'}}, {module: 'goods', patch: {stampInk: '#0A3D62;x'}},
+    {module: 'goods', patch: {stickerShape: 'star'}}, {module: 'goods', patch: {path: 'C:/x'}}, {module: 'goods', patch: {speechStyle: 'polite'}},
+    {module: 'stickers', patch: {speechStyle: 'casual'}}, {module: 'stickers', patch: {characterName: 'a\nb'}},
+    {module: 'compliance', patch: {disclosureStyle: 'none'}}, {module: 'compliance', patch: {hasHealthClaim: 'yes'}},
+    {module: 'localization', patch: {activeLang: 'fr'}}, {module: 'localization', patch: {activeLang: 'en', file: '/tmp/x'}}, {module: 'localization', patch: {heroProduct: 'a\nb'}},
+    {module: 'rulebook', patch: {tuningIncluded: 1}}, {module: 'rulebook', patch: {captionRule: 'x'.repeat(513)}}, {module: 'rulebook', patch: {}},
+  ]) assert.deepEqual(await sent(solioDesign.packUpdate({...bad, sessionStamp: ST})), VALUE, JSON.stringify(bad));
+  assert.deepEqual(await sent(solioDesign.packUpdate({module: 'goods', patch: {bleedMm: 3}})), VALUE, '쓰기는 sessionStamp 필수');
+  assert.deepEqual(await sent(solioDesign.packUpdate({module: 'goods', patch: {bleedMm: 3}, sessionStamp: 'z'.repeat(32)})), VALUE);
+  for (const format of ['goods-html', 'goods-diecut-svg', 'goods-stamp-svg', 'stickers-html', 'stickers-json', 'compliance-html', 'compliance-md', 'localization-md', 'localization-json', 'rulebook-html', 'rulebook-md'])
+    assert.deepEqual(await sent(solioDesign.packExport({format})), ['synk:solio-design-act', 'packExport', {format}], format);
+  for (const bad of [{format: 'goods-png'}, {format: 'goods-html', path: '/tmp/x.html'}, {format: 'rulebook-pdf'}])
+    assert.deepEqual(await sent(solioDesign.packExport(bad)), VALUE, JSON.stringify(bad));
 });
 
 test('solioCanon.guideDraft passes an optional unsaved draft rebuilt to the four canon sections and competitors only (GA8 · GA10)', async () => {

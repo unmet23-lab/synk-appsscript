@@ -1,14 +1,14 @@
 /* 솔리오 「디자인실」(2026-12-08, 4축: 점검실 | 사무실 | 디자인실 | 커스텀)의 순수 모델. DOM이 없다.
    docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md 2.2절과 3절 「확정 화면 문구표」를 그대로 따른다.
-   다섯 방(디자인 스튜디오, 사업계획서 정본, 브랜드 키트, 참고 디자인, 외부 도구 연결)의 장면을 본체 판(solioCanon.snapshot, solioDesign.snapshot)과
+   여섯 방(디자인 스튜디오, 사업계획서 정본, 브랜드 키트, 참고 디자인, 브랜드 팩, 외부 도구 연결)의 장면을 본체 판(solioCanon.snapshot, solioDesign.snapshot)과
    화면이 쥔 작은 상태(ui)만으로 짓는다. 새로 묻지 않는다.
    확정 문구는 한 글자도 바꾸지 않는다. 문구표에 없는 짧은 글(MICRO)은 따로 모아 두고 보고한다.
    화면 글에는 가운뎃점, 줄표, 외부 도구의 옛 이름을 쓰지 않는다. 본체가 보낸 글도 cleanUi로 걸러 넣는다 */
 
 /* ── 확정 문구표(설계 3절) ── */
-export const DESIGN_ROOMS = Object.freeze(['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-mcp']);
+export const DESIGN_ROOMS = Object.freeze(['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
 export const DESIGN_ROOM_LABEL = Object.freeze({
-  'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-mcp': '외부 도구 연결',
+  'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
 });
 export const DESIGN_AXIS_LABEL = '디자인실';
 export const DESIGN_FAN_DESC = '사업계획서 정본과 화면 시안';
@@ -138,6 +138,216 @@ export const MCP_TOOL_LABEL = Object.freeze({
   check_design_slop: 'AI 티 점검',
   list_recent_designs: '최근 시안 목록 조회',
 });
+/* 브랜드 팩(6번째 방) 확정 문구표(네온 작성). 한 글자도 바꾸지 않는다 */
+export const PACK_TEXT = Object.freeze({
+  roomLabel: '브랜드 팩',
+  title: '전속 모델과 브랜드 운영 자산을 한곳에서 준비합니다.',
+  sub: '사업계획서 정본과 브랜드 키트를 바탕으로 촬영 프리셋, 광고 훅, 안전 보증서, 시그니처 사운드와 QR 앰배서더를 바로 만듭니다.',
+  buildAll: '정본으로 전체 채우기',
+  buildingAll: '브랜드 팩 채우는 중',
+  rebuildModule: '정본 기준으로 다시 채우기',
+  polishAi: 'AI로 문구 다듬기',
+  polishingAi: 'AI로 다듬는 중',
+  saveSettings: '변경 내용 저장',
+  saving: '저장하는 중',
+  copied: '클립보드에 복사했습니다.',
+  savedFile: '파일로 저장했습니다.',
+  updated: '변경 내용을 반영했습니다.',
+  builtAll: '정본과 브랜드 키트로 브랜드 팩 10종을 채웠습니다.',
+  polished: 'AI로 문구를 다듬어 반영했습니다.',
+  copy: '복사',
+  tabs: Object.freeze([
+    Object.freeze({ key: 'presets', label: '원클릭 프리셋' }),
+    Object.freeze({ key: 'hooks', label: '첫 3초 훅 팩' }),
+    Object.freeze({ key: 'certificate', label: '전속 IP 보증서' }),
+    Object.freeze({ key: 'sound', label: '시그니처 사운드' }),
+    Object.freeze({ key: 'ambassador', label: 'QR 앰배서더' }),
+    Object.freeze({ key: 'goods', label: '실물 굿즈 키트' }),
+    Object.freeze({ key: 'stickers', label: 'CS 스티커 12종' }),
+    Object.freeze({ key: 'compliance', label: '광고 안심 키트' }),
+    Object.freeze({ key: 'localization', label: '다국어 해외몰' }),
+    Object.freeze({ key: 'rulebook', label: '운영 룰북' }),
+  ]),
+  ariaModule: '브랜드 팩 구성 선택',
+  ariaPresetCat: '촬영 프리셋 분류 선택',
+  ariaHookAspect: '광고 매체 비율 선택',
+  ariaGoodsShape: '스티커 칼선 모양 선택',
+  ariaStickerSpeech: '스티커 말투 선택',
+  ariaComplianceStyle: 'AI 표시 형식 선택',
+  ariaLocalLang: '현지화 언어 선택',
+  presets: Object.freeze({
+    heading: '사내 마케터용 원클릭 촬영 프리셋 팩',
+    desc: '전용 LoRA와 실무 가이드북, 상황별 검증 프리셋 30종을 묶어 내부 팀이 바로 새 컷을 뽑을 수 있게 준비합니다.',
+    subjectLabel: '전속 모델 또는 마스코트 이름',
+    triggerLabel: '전용 LoRA 트리거 낱말',
+    weightLabel: '추천 가중치',
+    studioUrlLabel: '전용 스튜디오 주소 (선택)',
+    cats: Object.freeze([
+      Object.freeze({ key: 'all', label: '전체 30종' }),
+      Object.freeze({ key: 'detail', label: '상세페이지 10' }),
+      Object.freeze({ key: 'season', label: '시즌 화보 10' }),
+      Object.freeze({ key: 'sns', label: 'SNS 썸네일 10' }),
+    ]),
+    guideTitle: '실무 활용 가이드북 요약',
+    exportJson: '프리셋 JSON 저장',
+    exportGuide: '가이드북 저장',
+  }),
+  hooks: Object.freeze({
+    heading: '광고 효율용 첫 3초 훅 3종 테스트 팩',
+    desc: '같은 캠페인에서도 가장 반응이 좋은 오프닝을 고를 수 있게 3가지 훅 대본과 매체별 비율 가이드를 함께 구성합니다.',
+    productLabel: '주력 상품과 핵심 포인트',
+    goalLabel: '광고 목표와 전환 행동',
+    aspects: Object.freeze([
+      Object.freeze({ key: '9:16', label: '9:16 릴스 쇼츠' }),
+      Object.freeze({ key: '1:1', label: '1:1 피드' }),
+      Object.freeze({ key: '16:9', label: '16:9 유튜브 웹' }),
+    ]),
+    exportMd: '훅 팩 저장',
+    copyHook: '대본 복사',
+  }),
+  certificate: Object.freeze({
+    heading: '대표와 법무팀 결재용 전속 IP 안전 보증서',
+    desc: '실존 인물 유사도 점검 결과, 타사 미사용 독점 등록 번호, LoRA 고유 지문과 상업 매체 활용 범위를 문서 한 장으로 정리합니다.',
+    brandLabel: '고객사 브랜드 이름',
+    modelLabel: '전속 모델 또는 마스코트 이름',
+    exclusiveIdLabel: '독점 등록 번호',
+    hashLabel: '전용 LoRA 고유 지문',
+    assetScopeLabel: '제공 자산 범위',
+    mediaScopeLabel: '상업 매체 활용 범위',
+    similarityLabel: '실존 인물 유사도 사전 점검 통과',
+    similarityDesc: '특정 실존 인물과 혼동되지 않도록 사전 유사도 기준을 확인했습니다.',
+    exclusiveLabel: '타사 미사용 독점 보관 등록',
+    exclusiveDesc: '승인된 모델과 캐릭터 시트를 고객사 전용 보관함에 분리 등록했습니다.',
+    previewTitle: '보증서 미리보기',
+    exportHtml: '보증서 HTML 저장',
+    copySummary: '요약 복사',
+  }),
+  sound: Object.freeze({
+    heading: '브랜드 시그니처 사운드 키트',
+    desc: '3초 브랜드 징글, 마스코트 전용 등장음, 제품 질감 폴리 효과음의 설계와 제작 프롬프트를 브랜드 결에 맞춰 정리합니다.',
+    moodLabel: '원하는 소리 분위기',
+    bpmLabel: '추천 템포 BPM',
+    keyLabel: '음정과 화성',
+    instrumentsLabel: '주요 악기와 질감',
+    previewAudio: '멜로디 미리듣기',
+    previewDone: '브라우저 합성음으로 소리 결을 미리 들려드렸습니다.',
+    previewUnavailable: '이 환경에서는 미리듣기를 재생할 수 없습니다.',
+    exportMd: '사운드 키트 저장',
+    copyPrompt: '프롬프트 복사',
+  }),
+  ambassador: Object.freeze({
+    heading: '자사몰과 팝업스토어 대화형 QR 앰배서더',
+    desc: '전속 모델이나 마스코트가 고객 질문에 직접 답하는 체험 위젯과 실제 스캔 가능한 QR 코드를 함께 만듭니다.',
+    personaLabel: '응대 모델 또는 마스코트 이름',
+    roleLabel: '한 줄 역할 소개',
+    greetingLabel: '첫 인사말',
+    urlLabel: 'QR 연결 주소 (HTTPS)',
+    toneLabel: '응대 말투',
+    faqTitle: '자주 묻는 질문과 답변',
+    faqQuestionLabel: '질문',
+    faqAnswerLabel: '답변',
+    urlBad: 'https:// 로 시작하는 공개 주소를 입력해 주세요.',
+    previewTitle: 'QR 앰배서더 미리보기',
+    exportHtml: '위젯 HTML 저장',
+    exportQr: 'QR SVG 저장',
+    copyGuide: '안내 문구 복사',
+  }),
+  goods: Object.freeze({
+    heading: '인쇄소 바로 납품용 실물 굿즈와 패키지 마스터 키트',
+    desc: '컵홀더, 택배 박스, 스티커와 아크릴 키링을 추가 외주 없이 바로 접수할 수 있게 1도 단색 스탬프와 칼선 SVG, 300DPI 사양서를 함께 준비합니다.',
+    itemLabel: '인쇄할 캐릭터 또는 마스코트 이름',
+    typesLabel: '제작할 실물 품목',
+    bleedLabel: '도련 여백 mm',
+    inkLabel: '1도 단색 스탬프 색',
+    shapes: Object.freeze([
+      Object.freeze({ key: 'diecut', label: '캐릭터 윤곽 칼선' }),
+      Object.freeze({ key: 'round', label: '원형 스티커' }),
+      Object.freeze({ key: 'rounded', label: '둥근 사각' }),
+      Object.freeze({ key: 'arch', label: '아치형 라벨' }),
+    ]),
+    previewTitle: '인쇄용 굿즈 키트 미리보기',
+    exportHtml: '굿즈 사양서 HTML 저장',
+    exportDiecut: '칼선 SVG 저장',
+    exportStamp: '1도 스탬프 SVG 저장',
+    copySummary: '인쇄 사양 복사',
+  }),
+  stickers: Object.freeze({
+    heading: '매일 고객 접점에 쓰는 CS와 SNS 전용 브랜드 스티커 12종 팩',
+    desc: '카카오톡 채널, 네이버 톡톡, 채널톡 CS 답변과 인스타 스토리에 바로 쓰는 12가지 상황 스티커와 응대 문구를 한 번에 정리합니다.',
+    characterLabel: '모델 또는 마스코트 이름',
+    channelsLabel: '활용할 고객 접점 채널',
+    speeches: Object.freeze([
+      Object.freeze({ key: 'friendly', label: '친근한 해요체' }),
+      Object.freeze({ key: 'polite', label: '정중한 합니다체' }),
+    ]),
+    previewTitle: '스티커 12종 시트 미리보기',
+    exportHtml: '스티커 시트 HTML 저장',
+    exportJson: '스티커 제작팩 JSON 저장',
+    copyReply: '응대 문구 복사',
+    copyAll: '전체 응대 복사',
+  }),
+  compliance: Object.freeze({
+    heading: '2026 AI 기본법과 매체 심의 대응 광고 안심 키트',
+    desc: '광고 감도를 해치지 않는 미니멀 AI 표시 엔딩과 상세페이지 고지 문구, 메타와 네이버, 유튜브, 쿠팡 심사 체크리스트를 함께 준비합니다.',
+    brandLabel: '고객사 브랜드 이름',
+    channelsLabel: '광고 집행 매체',
+    scopeLabel: 'AI 활용 범위',
+    styles: Object.freeze([
+      Object.freeze({ key: 'minimal', label: '초미니멀 엔딩' }),
+      Object.freeze({ key: 'standard', label: '표준 고지' }),
+      Object.freeze({ key: 'detailed', label: '상세페이지 풀 고지' }),
+    ]),
+    healthLabel: '기능성, 화장품, 건강식품 심의 항목 포함',
+    healthDesc: '효능 과장 금지와 실증 근거 확인 기준을 매체별 점검표에 함께 넣습니다.',
+    previewTitle: '광고 안심 키트 미리보기',
+    exportHtml: '안심 키트 HTML 저장',
+    exportMd: '고지 문구와 점검표 저장',
+    copySummary: '고지 문구 복사',
+  }),
+  localization: Object.freeze({
+    heading: '해외몰과 수출을 바로 여는 영, 일, 중 다국어 현지화 팩',
+    desc: '승인된 전속 모델과 대표 얼굴 그대로 미국 아마존, 일본 큐텐, 중국 샤오홍슈용 원어민 대본과 자막, 해외몰 상세 카피를 함께 구성합니다.',
+    brandLabel: '고객사 브랜드 이름',
+    productLabel: '해외 주력 상품',
+    benefitLabel: '핵심 장점과 근거',
+    priceLabel: '현지 가격과 프로모션',
+    langs: Object.freeze([
+      Object.freeze({ key: 'en', label: '영어 Amazon' }),
+      Object.freeze({ key: 'ja', label: '일본어 Qoo10' }),
+      Object.freeze({ key: 'zh', label: '중국어 Xiaohongshu' }),
+    ]),
+    exportMd: '다국어 캠페인 저장',
+    exportJson: '다국어 JSON 저장',
+    copyLang: '이 언어 대본 복사',
+  }),
+  rulebook: Object.freeze({
+    heading: '외주와 신입 마케터 10초 공유용 브랜드 모델 운영 룰북',
+    desc: '허용 각도와 금지 연출, 자막 말투 기준을 한 장으로 정리하고 첫 집행 후 30일 데이터 피드백 무료 튜닝 보장권까지 함께 담습니다.',
+    brandLabel: '고객사 브랜드 이름',
+    modelLabel: '전속 모델 또는 마스코트 이름',
+    allowedLabel: '허용 각도와 표정 기준',
+    forbiddenLabel: '금지 연출과 피할 느낌',
+    captionLabel: '자막과 말투 기준',
+    tuningLabel: '첫 집행 후 30일 데이터 피드백 1회 무료 튜닝 포함',
+    tuningDesc: '초기 광고 반응 데이터를 보고 프리셋과 첫 3초 훅 1세트를 무료로 보정해 드리는 보장권을 함께 발행합니다.',
+    previewTitle: '브랜드 운영 룰북 미리보기',
+    exportHtml: '운영 룰북 HTML 저장',
+    exportMd: '룰북 마크다운 저장',
+    copySummary: '룰북 요약 복사',
+  }),
+});
+/* 브랜드 팩 새 다섯 모듈의 짧은 칸 이름(문구표에 없는 글). 최종 보고에 그대로 올린다 */
+export const PACK_MICRO = Object.freeze({
+  locHook: '훅 자막',
+  locVoice: '15초 대본',
+  locTitle: '해외몰 상품 제목',
+  locBullets: '핵심 장점 3가지',
+  locCta: '행동 유도 문구',
+  locNote: '현지화 포인트',
+  endingBadge: '영상 엔딩 표시',
+  detailNotice: '상세페이지 고지',
+});
+
 export const BIZPLAN_LINK_TEXT = Object.freeze({ canon: '사업계획서 정본 편집', review: '파일 심사' });
 
 /* ── 문구표에 없는 짧은 글(미지정 마이크로카피). 최종 보고에 그대로 올린다 ── */
@@ -769,6 +979,282 @@ export function failText(res, { context = 'canon' } = {}) {
   return MICRO.failed;
 }
 
+/* ── 브랜드 팩 ── */
+export const PACK_MODULE_KEYS = Object.freeze(PACK_TEXT.tabs.map(t => t.key));
+export const PACK_UI = Object.freeze({ tab: 'presets', presetCat: 'all', edits: null });
+const PACK_AI_MODULES = Object.freeze(['hooks', 'sound', 'ambassador', 'localization']);
+const pf = (key, label, kind, max, extra = {}) => Object.freeze({ key, label, kind, max, ...extra });
+const HEX6 = /^#[0-9a-fA-F]{6}$/;
+/* 모듈마다 고칠 수 있는 칸. kind: line(한 줄), text(여러 줄), url(공개 HTTPS), number(정수), hex(#RRGGBB 색) */
+export const PACK_FIELDS = Object.freeze({
+  presets: Object.freeze([
+    pf('subjectName', PACK_TEXT.presets.subjectLabel, 'line', 80),
+    pf('loraTrigger', PACK_TEXT.presets.triggerLabel, 'line', 40, { pattern: /^[A-Za-z0-9_-]{2,40}$/ }),
+    pf('loraWeight', PACK_TEXT.presets.weightLabel, 'line', 4, { check: v => { const n = Number(v); return /^\d(?:\.\d{1,2})?$/.test(v) && n >= 0.5 && n <= 1; } }),
+    pf('studioUrl', PACK_TEXT.presets.studioUrlLabel, 'url', 512, { optional: true }),
+  ]),
+  hooks: Object.freeze([
+    pf('productFocus', PACK_TEXT.hooks.productLabel, 'line', 160),
+    pf('campaignGoal', PACK_TEXT.hooks.goalLabel, 'line', 160),
+  ]),
+  certificate: Object.freeze([
+    pf('brandName', PACK_TEXT.certificate.brandLabel, 'line', 80),
+    pf('modelName', PACK_TEXT.certificate.modelLabel, 'line', 80),
+    pf('exclusiveId', PACK_TEXT.certificate.exclusiveIdLabel, 'line', 40, { pattern: /^[A-Za-z0-9][A-Za-z0-9-]{3,39}$/ }),
+    pf('loraHash', PACK_TEXT.certificate.hashLabel, 'line', 64, { optional: true, pattern: /^[0-9a-fA-F]{64}$/ }),
+    pf('assetScope', PACK_TEXT.certificate.assetScopeLabel, 'text', 240),
+    pf('mediaScope', PACK_TEXT.certificate.mediaScopeLabel, 'text', 240),
+  ]),
+  sound: Object.freeze([
+    pf('soundMood', PACK_TEXT.sound.moodLabel, 'line', 100),
+    pf('tempoBpm', PACK_TEXT.sound.bpmLabel, 'number', 3, { min: 60, max: 180 }),
+    pf('keySignature', PACK_TEXT.sound.keyLabel, 'line', 40),
+    pf('instruments', PACK_TEXT.sound.instrumentsLabel, 'line', 160),
+  ]),
+  ambassador: Object.freeze([
+    pf('personaName', PACK_TEXT.ambassador.personaLabel, 'line', 80),
+    pf('roleLine', PACK_TEXT.ambassador.roleLabel, 'line', 120),
+    pf('greeting', PACK_TEXT.ambassador.greetingLabel, 'text', 240),
+    pf('targetUrl', PACK_TEXT.ambassador.urlLabel, 'url', 512),
+    pf('voiceTone', PACK_TEXT.ambassador.toneLabel, 'line', 120),
+  ]),
+  goods: Object.freeze([
+    pf('itemName', PACK_TEXT.goods.itemLabel, 'line', 80),
+    pf('productTypes', PACK_TEXT.goods.typesLabel, 'line', 160),
+    pf('bleedMm', PACK_TEXT.goods.bleedLabel, 'number', 1, { min: 2, max: 5 }),
+    pf('stampInk', PACK_TEXT.goods.inkLabel, 'hex', 7, { pattern: HEX6 }),
+  ]),
+  stickers: Object.freeze([
+    pf('characterName', PACK_TEXT.stickers.characterLabel, 'line', 80),
+    pf('channels', PACK_TEXT.stickers.channelsLabel, 'line', 160),
+  ]),
+  compliance: Object.freeze([
+    pf('brandName', PACK_TEXT.compliance.brandLabel, 'line', 80),
+    pf('adChannels', PACK_TEXT.compliance.channelsLabel, 'line', 160),
+    pf('aiUsageScope', PACK_TEXT.compliance.scopeLabel, 'line', 160),
+  ]),
+  localization: Object.freeze([
+    pf('brandName', PACK_TEXT.localization.brandLabel, 'line', 80),
+    pf('heroProduct', PACK_TEXT.localization.productLabel, 'line', 160),
+    pf('pricePoint', PACK_TEXT.localization.priceLabel, 'line', 120),
+    pf('keyBenefit', PACK_TEXT.localization.benefitLabel, 'text', 200),
+  ]),
+  rulebook: Object.freeze([
+    pf('brandName', PACK_TEXT.rulebook.brandLabel, 'line', 80),
+    pf('modelName', PACK_TEXT.rulebook.modelLabel, 'line', 80),
+    pf('allowedAngles', PACK_TEXT.rulebook.allowedLabel, 'text', 240),
+    pf('forbiddenLook', PACK_TEXT.rulebook.forbiddenLabel, 'text', 240),
+    pf('captionRule', PACK_TEXT.rulebook.captionLabel, 'text', 240),
+  ]),
+});
+const PACK_SWITCHES = Object.freeze([
+  Object.freeze({ key: 'similarityChecked', label: PACK_TEXT.certificate.similarityLabel, desc: PACK_TEXT.certificate.similarityDesc }),
+  Object.freeze({ key: 'exclusiveLocked', label: PACK_TEXT.certificate.exclusiveLabel, desc: PACK_TEXT.certificate.exclusiveDesc }),
+]);
+/* 모듈별 켜고 끄는 스위치 */
+const PACK_SWITCHES_OF = Object.freeze({
+  certificate: PACK_SWITCHES,
+  compliance: Object.freeze([Object.freeze({ key: 'hasHealthClaim', label: PACK_TEXT.compliance.healthLabel, desc: PACK_TEXT.compliance.healthDesc })]),
+  rulebook: Object.freeze([Object.freeze({ key: 'tuningIncluded', label: PACK_TEXT.rulebook.tuningLabel, desc: PACK_TEXT.rulebook.tuningDesc })]),
+});
+/* 모듈별 하나만 고르는 젤리 탭(훅 비율은 따로 둔다) */
+const PACK_CHOICES = Object.freeze({
+  goods: Object.freeze({ key: 'stickerShape', aria: PACK_TEXT.ariaGoodsShape, items: PACK_TEXT.goods.shapes }),
+  stickers: Object.freeze({ key: 'speechStyle', aria: PACK_TEXT.ariaStickerSpeech, items: PACK_TEXT.stickers.speeches }),
+  compliance: Object.freeze({ key: 'disclosureStyle', aria: PACK_TEXT.ariaComplianceStyle, items: PACK_TEXT.compliance.styles }),
+  localization: Object.freeze({ key: 'activeLang', aria: PACK_TEXT.ariaLocalLang, items: PACK_TEXT.localization.langs }),
+});
+/* 미리보기 틀(sandbox iframe)을 쓰는 모듈 */
+const PACK_PREVIEW = Object.freeze(['certificate', 'ambassador', 'goods', 'stickers', 'compliance', 'rulebook']);
+export const packModuleOf = key => (PACK_MODULE_KEYS.includes(key) ? key : 'presets');
+export const packChoiceOf = mod => PACK_CHOICES[packModuleOf(mod)] || null;
+/* 공개 HTTPS 주소인지(본체가 다시 엄격히 본다) */
+export function packUrlOk(url) {
+  const v = str(url).trim();
+  if (!/^https:\/\/[^\s/?#]+\.[^\s/?#]+/i.test(v) || /[\s<>"'`\\]/.test(v) || v.length > 512) return false;
+  const host = v.slice(8).split(/[/?#]/)[0].toLowerCase();
+  return !host.includes('@') && !/^(?:localhost|127\.|10\.|192\.168\.|0\.0\.0\.0)/.test(host);
+}
+const packInputs = snap => (isObj(snap?.pack?.inputs) ? snap.pack.inputs : {});
+function packFaqs(snap, ui) {
+  const edit = ui?.edits?.ambassador?.faqs;
+  const list = Array.isArray(edit) ? edit : arr(packInputs(snap).ambassador?.faqs);
+  return list.slice(0, 5).map(f => ({ q: str(f?.q), a: str(f?.a) }));
+}
+/* 지금 칸 값: 고치는 중이면 고친 값, 아니면 저장된 값 */
+export function packValue(snap, ui, mod, key) {
+  const e = ui?.edits?.[mod];
+  if (isObj(e) && Object.prototype.hasOwnProperty.call(e, key)) return e[key];
+  const v = packInputs(snap)[mod]?.[key];
+  return v == null ? '' : v;
+}
+function fieldOk(f, raw) {
+  const v = str(raw).trim();
+  if (!v) return !!f.optional;
+  if ([...v].length > f.max) return false;
+  if (f.kind === 'url') return packUrlOk(v);
+  if (f.kind === 'number') { const n = Number(v); return /^\d{1,3}$/.test(v) && n >= f.min && n <= f.max; }
+  if (f.pattern && !f.pattern.test(v)) return false;
+  if (f.check && !f.check(v)) return false;
+  return true;
+}
+/* 모듈 하나에서 바뀐 칸만 모은 저장 요청. 바뀐 것이 없거나 틀린 칸이 있으면 null */
+export function packUpdateRequest(snap, ui = PACK_UI, mod = ui?.tab) {
+  const m = packModuleOf(mod);
+  const e = ui?.edits?.[m];
+  if (!isObj(e)) return null;
+  const saved = packInputs(snap)[m] || {};
+  const patch = {};
+  for (const f of PACK_FIELDS[m]) {
+    if (!Object.prototype.hasOwnProperty.call(e, f.key)) continue;
+    if (!fieldOk(f, e[f.key])) return null;
+    const v = str(e[f.key]).trim();
+    const next = f.kind === 'number' ? Number(v) : f.kind === 'hex' ? v.toUpperCase() : v;
+    if (String(next) !== String(saved[f.key] ?? '')) patch[f.key] = next;
+  }
+  if (m === 'hooks' && Object.prototype.hasOwnProperty.call(e, 'aspect') && PACK_TEXT.hooks.aspects.some(a => a.key === e.aspect) && e.aspect !== saved.aspect) patch.aspect = e.aspect;
+  const ch = PACK_CHOICES[m];
+  if (ch && Object.prototype.hasOwnProperty.call(e, ch.key) && ch.items.some(it => it.key === e[ch.key]) && e[ch.key] !== saved[ch.key]) patch[ch.key] = e[ch.key];
+  for (const sw of PACK_SWITCHES_OF[m] || []) if (typeof e[sw.key] === 'boolean' && e[sw.key] !== saved[sw.key]) patch[sw.key] = e[sw.key];
+  if (m === 'ambassador' && Array.isArray(e.faqs)) {
+    const list = e.faqs.map(f => ({ q: str(f?.q).replace(/[\r\n]+/g, ' ').trim().slice(0, 120), a: str(f?.a).trim().slice(0, 320) }));
+    if (!list.length || list.length > 5 || list.some(f => !f.q || !f.a)) return null;
+    if (JSON.stringify(list) !== JSON.stringify(arr(saved.faqs).map(f => ({ q: str(f?.q), a: str(f?.a) })))) patch.faqs = list;
+  }
+  return Object.keys(patch).length ? { module: m, patch } : null;
+}
+const packExports = list => list.map(([label, format]) => ({ label, format }));
+function presetsPart(pk, ui) {
+  const T = PACK_TEXT.presets;
+  const cat = T.cats.some(c => c.key === ui.presetCat) ? ui.presetCat : 'all';
+  const items = arr(pk?.presets?.items).filter(x => cat === 'all' || x?.cat === cat).map(x => ({
+    no: str(x.no), cat: str(x.cat), catLabel: cleanUi(x.catLabel), title: cleanUi(x.title), ratio: str(x.ratio),
+    light: cleanUi(x.light), framing: cleanUi(x.framing), scene: cleanUi(x.scene), prompt: cleanUi(x.prompt), negative: cleanUi(x.negative) }));
+  return { heading: T.heading, desc: T.desc, cats: T.cats.map(c => ({ ...c, on: c.key === cat })), cat, items,
+    guideTitle: T.guideTitle, steps: arr(pk?.presets?.guidebook?.steps).map(cleanUi).filter(Boolean),
+    exports: packExports([[T.exportJson, 'presets-json'], [T.exportGuide, 'presets-md']]) };
+}
+function hooksPart(pk, ui, snap) {
+  const T = PACK_TEXT.hooks;
+  const saved = str(pk?.hooks?.aspect) || '9:16';
+  const aspect = str(packValue(snap, ui, 'hooks', 'aspect')) || saved;
+  const g = isObj(pk?.hooks?.aspectGuides?.[aspect]) ? pk.hooks.aspectGuides[aspect] : {};
+  const items = arr(pk?.hooks?.items).map(x => ({ key: str(x.key), type: cleanUi(x.type),
+    beats: arr(x.beats).map(b => ({ t: str(b?.t), label: cleanUi(b?.label), text: cleanUi(b?.text) })),
+    caption: cleanUi(x.caption), narration: cleanUi(x.narration), camera: cleanUi(x.camera), script: str(x.script).split('\n').map(cleanUi).join('\n') }));
+  return { heading: T.heading, desc: T.desc, aspects: T.aspects.map(a => ({ ...a, on: a.key === aspect })), aspect,
+    guide: { label: cleanUi(g.label), safe: cleanUi(g.safe), caption: cleanUi(g.caption) }, items, copyLabel: T.copyHook,
+    exports: packExports([[T.exportMd, 'hooks-md']]) };
+}
+function certificatePart(pk, ui, snap) {
+  const T = PACK_TEXT.certificate;
+  return { heading: T.heading, desc: T.desc, previewTitle: T.previewTitle, html: str(pk?.certificate?.html), summary: str(pk?.certificate?.summary),
+    switches: PACK_SWITCHES.map(sw => ({ ...sw, on: packValue(snap, ui, 'certificate', sw.key) === true })),
+    copyLabel: T.copySummary, exports: packExports([[T.exportHtml, 'certificate-html']]) };
+}
+function soundPart(pk) {
+  const T = PACK_TEXT.sound;
+  const tracks = arr(pk?.sound?.tracks).map(t => ({ key: str(t.key), title: cleanUi(t.title), seconds: finiteNum(t.seconds), usage: cleanUi(t.usage), design: cleanUi(t.design),
+    instruments: cleanUi(t.instruments), prompt: cleanUi(t.prompt),
+    preview: isObj(t.preview) ? { kind: str(t.preview.kind), notes: arr(t.preview.notes).map(finiteNum).filter(n => n != null && n > 20 && n < 5000).slice(0, 6), beatMs: finiteNum(t.preview.beatMs) || 500 } : null }));
+  return { heading: T.heading, desc: T.desc, tracks, previewLabel: T.previewAudio, copyLabel: T.copyPrompt, exports: packExports([[T.exportMd, 'sound-md']]) };
+}
+function ambassadorPart(pk, ui, snap) {
+  const T = PACK_TEXT.ambassador;
+  return { heading: T.heading, desc: T.desc, previewTitle: T.previewTitle, faqTitle: T.faqTitle, qLabel: T.faqQuestionLabel, aLabel: T.faqAnswerLabel,
+    faqs: packFaqs(snap, ui), html: str(pk?.ambassador?.html), qrSvg: str(pk?.ambassador?.qrSvg), guide: str(pk?.ambassador?.guide),
+    copyLabel: T.copyGuide, exports: packExports([[T.exportHtml, 'ambassador-html'], [T.exportQr, 'ambassador-qr-svg']]) };
+}
+/* 젤리 탭 하나: 고치는 중이면 고친 값, 아니면 저장된 값에 불을 켠다 */
+function choicePart(snap, ui, mod) {
+  const ch = PACK_CHOICES[mod];
+  if (!ch) return null;
+  const cur = str(packValue(snap, ui, mod, ch.key));
+  const on = ch.items.some(it => it.key === cur) ? cur : ch.items[0].key;
+  return { key: ch.key, aria: ch.aria, value: on, items: ch.items.map(it => ({ ...it, on: it.key === on })) };
+}
+function goodsPart(pk, ui, snap) {
+  const T = PACK_TEXT.goods;
+  return { heading: T.heading, desc: T.desc, previewTitle: T.previewTitle, html: str(pk?.goods?.html), summary: str(pk?.goods?.summary), choice: choicePart(snap, ui, 'goods'),
+    copyLabel: T.copySummary, exports: packExports([[T.exportHtml, 'goods-html'], [T.exportDiecut, 'goods-diecut-svg'], [T.exportStamp, 'goods-stamp-svg']]) };
+}
+function stickersPart(pk, ui, snap) {
+  const T = PACK_TEXT.stickers;
+  const items = arr(pk?.stickers?.items).slice(0, 12).map(x => ({ no: str(x?.no), situation: cleanUi(x?.situation), badgeText: cleanUi(x?.badgeText), replyText: cleanUi(x?.replyText) }));
+  return { heading: T.heading, desc: T.desc, previewTitle: T.previewTitle, html: str(pk?.stickers?.html), items, choice: choicePart(snap, ui, 'stickers'),
+    copyLabel: T.copyReply, copyAllLabel: T.copyAll, exports: packExports([[T.exportHtml, 'stickers-html'], [T.exportJson, 'stickers-json']]) };
+}
+function compliancePart(pk, ui, snap) {
+  const T = PACK_TEXT.compliance;
+  return { heading: T.heading, desc: T.desc, previewTitle: T.previewTitle, html: str(pk?.compliance?.html), choice: choicePart(snap, ui, 'compliance'),
+    endingLabel: PACK_MICRO.endingBadge, endingBadge: cleanUi(pk?.compliance?.endingBadge), noticeLabel: PACK_MICRO.detailNotice, detailNotice: cleanUi(pk?.compliance?.detailNotice),
+    copyLabel: T.copySummary, exports: packExports([[T.exportHtml, 'compliance-html'], [T.exportMd, 'compliance-md']]) };
+}
+function localizationPart(pk, ui, snap) {
+  const T = PACK_TEXT.localization;
+  const choice = choicePart(snap, ui, 'localization');
+  const langs = arr(pk?.localization?.langs);
+  const x = langs.find(l => l?.code === choice.value) || null;
+  // 순서: 훅 자막, 15초 대본, 해외몰 상품 제목, 핵심 장점 3가지, 행동 유도 문구, 현지화 포인트
+  const lang = x ? { code: str(x.code), label: cleanUi(x.label), market: cleanUi(x.market), rows: [
+    { key: 'hook', label: PACK_MICRO.locHook, text: cleanUi(x.hookSubtitle) },
+    { key: 'voice', label: PACK_MICRO.locVoice, text: cleanUi(x.voiceScript) },
+    { key: 'title', label: PACK_MICRO.locTitle, text: cleanUi(x.storeTitle) },
+    { key: 'bullets', label: PACK_MICRO.locBullets, items: arr(x.bullets).slice(0, 3).map(cleanUi).filter(Boolean) },
+    { key: 'cta', label: PACK_MICRO.locCta, text: cleanUi(x.cta) },
+    { key: 'note', label: PACK_MICRO.locNote, text: cleanUi(x.culturalNote) },
+  ] } : null;
+  return { heading: T.heading, desc: T.desc, choice, lang, copyLabel: T.copyLang,
+    exports: packExports([[T.exportMd, 'localization-md'], [T.exportJson, 'localization-json']]) };
+}
+function rulebookPart(pk) {
+  const T = PACK_TEXT.rulebook;
+  return { heading: T.heading, desc: T.desc, previewTitle: T.previewTitle, html: str(pk?.rulebook?.html), summary: str(pk?.rulebook?.summary),
+    copyLabel: T.copySummary, exports: packExports([[T.exportHtml, 'rulebook-html'], [T.exportMd, 'rulebook-md']]) };
+}
+/* 브랜드 팩 장면. ui: { tab, presetCat, edits, busy, busyKind('build' | 'rebuild' | 'save' | 'polish' | 'other'), notice } */
+export function packScene(snapshot, ui = PACK_UI) {
+  const u = { ...PACK_UI, ...(isObj(ui) ? ui : {}) };
+  const tab = packModuleOf(u.tab);
+  const raw = snapshot?.pack;
+  const failed = isObj(raw) && raw.ok === false;
+  const pk = isObj(raw) && !failed ? raw : null;
+  const busy = u.busy === true;
+  const saved = pk?.saved === true;
+  const fields = PACK_FIELDS[tab].map(f => {
+    const value = str(packValue(snapshot, u, tab, f.key));
+    const placeholder = tab === 'certificate' && f.key === 'loraHash' && !value ? str(pk?.certificate?.loraHash) : '';
+    return { ...f, value, placeholder, invalid: !!pk && !fieldOk(f, value) };
+  });
+  const req = pk ? packUpdateRequest(snapshot, u, tab) : null;
+  const invalid = fields.some(f => f.invalid) || (tab === 'ambassador' && !!pk && packFaqs(snapshot, u).some(f => !f.q.trim() || !f.a.trim()));
+  const dirty = !!req || (isObj(u.edits?.[tab]) && invalid);
+  const urlBad = fields.some(f => f.kind === 'url' && f.invalid) ? PACK_TEXT.ambassador.urlBad : '';
+  const kind = busy ? u.busyKind : null;
+  const mainLabel = dirty || saved
+    ? (kind === 'save' ? PACK_TEXT.saving : PACK_TEXT.saveSettings)
+    : (kind === 'build' ? PACK_TEXT.buildingAll : PACK_TEXT.buildAll);
+  const main = { label: mainLabel, act: dirty || saved ? 'pack-save' : 'pack-build-all', disabled: busy || failed || (dirty || saved ? !req || invalid : false), busy };
+  const PARTS = { presets: () => presetsPart(pk, u), hooks: () => hooksPart(pk, u, snapshot), certificate: () => certificatePart(pk, u, snapshot), sound: () => soundPart(pk),
+    ambassador: () => ambassadorPart(pk, u, snapshot), goods: () => goodsPart(pk, u, snapshot), stickers: () => stickersPart(pk, u, snapshot),
+    compliance: () => compliancePart(pk, u, snapshot), localization: () => localizationPart(pk, u, snapshot), rulebook: () => rulebookPart(pk) };
+  const part = !pk ? null : PARTS[tab]();
+  const switches = !part ? [] : tab === 'certificate' ? part.switches
+    : (PACK_SWITCHES_OF[tab] || []).map(sw => ({ ...sw, on: packValue(snapshot, u, tab, sw.key) === true }));
+  return {
+    title: PACK_TEXT.title, sub: PACK_TEXT.sub, band: canonBand(snapshot?.canonSummary ?? snapshot?.canon),
+    tabs: PACK_TEXT.tabs.map(t => ({ ...t, on: t.key === tab })), tab, ready: !!pk, saved, busy, dirty, invalid, urlBad,
+    error: failed ? failText(raw, { context: 'design' }) : '', notice: cleanUi(u.notice),
+    main,
+    buildAll: main.act === 'pack-build-all' ? null : { label: kind === 'build' ? PACK_TEXT.buildingAll : PACK_TEXT.buildAll, disabled: busy || failed },
+    rebuild: pk ? { label: kind === 'rebuild' ? PACK_TEXT.buildingAll : PACK_TEXT.rebuildModule, disabled: busy } : null,
+    polish: pk && PACK_AI_MODULES.includes(tab) ? { label: kind === 'polish' ? PACK_TEXT.polishingAi : PACK_TEXT.polishAi, disabled: busy || dirty, polished: pk?.polished?.[tab] === true } : null,
+    fields, switches,
+    preview: !!part && PACK_PREVIEW.includes(tab) && !!part.html,
+    part,
+  };
+}
+
 /* 이 모듈의 모든 화면 글(시험이 금지 글자를 훑는다) */
 export function allDesignStrings() {
   const out = [];
@@ -778,6 +1264,6 @@ export function allDesignStrings() {
     else if (Array.isArray(v)) v.forEach(walk);
     else if (isObj(v)) Object.values(v).forEach(walk);
   };
-  walk([DESIGN_ROOM_LABEL, DESIGN_AXIS_LABEL, DESIGN_FAN_DESC, STUDIO_TEXT, STUDIO_FORMATS, IMAGE_FALLBACK, CANON_TEXT, CANON_STAGES, CANON_SECTIONS, BRAND_TEXT, REFS_TEXT, MCP_TEXT, MCP_HOSTS, MCP_TOOL_LABEL, BIZPLAN_LINK_TEXT, MICRO, FAIL_TEXT]);
+  walk([DESIGN_ROOM_LABEL, DESIGN_AXIS_LABEL, DESIGN_FAN_DESC, STUDIO_TEXT, STUDIO_FORMATS, IMAGE_FALLBACK, CANON_TEXT, CANON_STAGES, CANON_SECTIONS, BRAND_TEXT, REFS_TEXT, PACK_TEXT, PACK_MICRO, MCP_TEXT, MCP_HOSTS, MCP_TOOL_LABEL, BIZPLAN_LINK_TEXT, MICRO, FAIL_TEXT]);
   return out;
 }

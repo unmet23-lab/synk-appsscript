@@ -22,9 +22,9 @@ const ALL_CAN = { pc: true, backup: true, workflows: true, office: true, health:
 
 /* ── 1. 순수 모델 ── */
 test('model: 33 keys in six groups with the fixed names, the same list as the prefs store and the preload bridge (2026-12-08 디자인실 다섯 방 · SYNK Calm)', () => {
-  assert.equal(CUSTOM_MENU_CATALOG.length, 33);
+  assert.equal(CUSTOM_MENU_CATALOG.length, 34);
   assert.deepEqual(CUSTOM_MENU_GROUPS.map(g => [g.key, g.label]), [['checkup', '점검실'], ['office', '사무실'], ['design', '디자인실'], ['tools', '실무 도구'], ['rest', '휴식'], ['app', '앱과 계정']]);
-  assert.deepEqual([...CUSTOM_MENU_KEYS], ['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-mcp', 'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'calm', 'settings', 'account']);
+  assert.deepEqual([...CUSTOM_MENU_KEYS], ['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp', 'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'calm', 'settings', 'account']);
   const { CUSTOM_MENU_KEYS: stored } = require('../src/solio-user-prefs.cjs');
   assert.deepEqual([...stored], [...CUSTOM_MENU_KEYS], '본체 저장의 허용 목록과 같다');
   const preload = fs.readFileSync(new URL('../src/preload.cjs', import.meta.url), 'utf8');
@@ -37,6 +37,7 @@ test('model: 33 keys in six groups with the fixed names, the same list as the pr
     ['design-canon', '사업계획서 정본', '전 기능이 참고하는 사업 본질과 브랜드 취향을 정리합니다.', 'member', { kind: 'room', key: 'design-canon' }],
     ['design-brand', '브랜드 키트', '정본을 바탕으로 브랜드 색, 글꼴과 말투를 확정합니다.', 'member', { kind: 'room', key: 'design-brand' }],
     ['design-refs', '참고 디자인', '사업 결에 맞는 참고 사이트와 최신 트렌드를 고릅니다.', 'member', { kind: 'room', key: 'design-refs' }],
+    ['design-pack', '브랜드 팩', '원클릭 촬영 프리셋, 첫 3초 훅, 전속 보증서, 시그니처 사운드와 QR 앰배서더를 한곳에서 만듭니다.', 'member', { kind: 'room', key: 'design-pack' }],
     ['design-mcp', '외부 도구 연결', '외부 코딩 도구에서 솔리오 디자인실을 바로 불러 씁니다.', 'member', { kind: 'room', key: 'design-mcp' }],
   ]);
   const byKey = Object.fromEntries(CUSTOM_MENU_CATALOG.map(c => [c.key, c]));
@@ -133,7 +134,7 @@ test('model: the scene shows only openable keys with live lines from the cockpit
   assert.equal(customSubnavOf(empty, 'custom'), null);
   // 고르기: 열 수 있는 것만, 그룹별, 찾기 낱말로
   const pick = customMenuPicker(['pc'], { pc: true });
-  assert.deepEqual(pick.groups.map(g => [g.label, g.items.map(i => [i.key, i.selected])]), [['점검실', [['oneclick', false], ['pc', true], ['subs', false]]], ['사무실', [['office-oneclick', false], ['todo', false], ['bizplan', false]]], ['디자인실', [['design-studio', false], ['design-canon', false], ['design-brand', false], ['design-refs', false], ['design-mcp', false]]], ['앱과 계정', [['settings', false]]]]);
+  assert.deepEqual(pick.groups.map(g => [g.label, g.items.map(i => [i.key, i.selected])]), [['점검실', [['oneclick', false], ['pc', true], ['subs', false]]], ['사무실', [['office-oneclick', false], ['todo', false], ['bizplan', false]]], ['디자인실', [['design-studio', false], ['design-canon', false], ['design-brand', false], ['design-refs', false], ['design-pack', false], ['design-mcp', false]]], ['앱과 계정', [['settings', false]]]]);
   assert.deepEqual(customMenuPicker([], ALL_CAN, '공모').groups.flatMap(g => g.items.map(i => i.key)), ['contests']);
   assert.deepEqual(customMenuPicker([], ALL_CAN, '없는낱말zz').empty, true);
   assert.deepEqual(customMenuPicker([], { ...ALL_CAN, calm: true }, '명상').groups.map(g => [g.label, g.items.map(i => i.key)]), [['휴식', ['calm']]]);

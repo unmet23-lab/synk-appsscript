@@ -266,8 +266,8 @@ test('command palette: 디자인실 is an axis, its five rooms are found, and th
   const nav = pal.items.find(i => i.id === 'nav:design');
   assert.deepEqual([nav.label, nav.hint, nav.run], ['디자인실', '지금 여기', { kind: 'nav', target: 'design' }]);
   // 디자인 스튜디오와 사업계획서 정본은 원클릭 도구 줄이 같은 방을 연다. 나머지 셋은 디자인실 하위 방 줄이다
-  assert.deepEqual(ids.filter(i => i.startsWith('sub:design')), ['sub:design-brand', 'sub:design-refs', 'sub:design-mcp']);
-  for (const id of ['sub:design-brand', 'sub:design-refs', 'sub:design-mcp']) assert.equal(pal.items.find(i => i.id === id).section, '디자인실');
+  assert.deepEqual(ids.filter(i => i.startsWith('sub:design')), ['sub:design-brand', 'sub:design-refs', 'sub:design-pack', 'sub:design-mcp']);
+  for (const id of ['sub:design-brand', 'sub:design-refs', 'sub:design-pack', 'sub:design-mcp']) assert.equal(pal.items.find(i => i.id === id).section, '디자인실');
   assert.deepEqual(pal.items.find(i => i.id === 'sub:design-mcp').run, { kind: 'room', key: 'design-mcp' });
   const first = q => buildCommandPalette({ query: q, hub, seg, designSubnav }).items[0]?.id;
   assert.equal(first('디자인실'), 'nav:design');
@@ -275,12 +275,14 @@ test('command palette: 디자인실 is an axis, its five rooms are found, and th
   assert.equal(first('사업계획서 정본'), 'tool:design-canon');
   assert.equal(first('브랜드 키트'), 'sub:design-brand');
   assert.equal(first('참고 디자인'), 'sub:design-refs');
+  assert.equal(first('브랜드 팩'), 'sub:design-pack');
+  assert.equal(first('앰배서더'), 'sub:design-pack');
   assert.equal(first('외부 도구 연결'), 'sub:design-mcp');
   // mcp는 디자인실 축의 찾기 낱말이기도 하다(설계 지시). 축과 외부 도구 연결이 함께 걸린다
   assert.deepEqual(buildCommandPalette({ query: 'mcp', hub, seg, designSubnav }).items.map(i => i.id).slice(0, 2).sort(), ['nav:design', 'sub:design-mcp']);
   // 하위 탭 판을 넘겨받지 못한 화면(팔레트 뷰)도 머리 탭에 디자인실이 서 있으면 다섯 방을 찾는다
   const bare = buildCommandPalette({ hub, seg });
-  assert.deepEqual(bare.items.filter(i => i.id.startsWith('sub:design')).map(i => i.id), ['sub:design-brand', 'sub:design-refs', 'sub:design-mcp']);
+  assert.deepEqual(bare.items.filter(i => i.id.startsWith('sub:design')).map(i => i.id), ['sub:design-brand', 'sub:design-refs', 'sub:design-pack', 'sub:design-mcp']);
   assert.equal(buildCommandPalette({ hub, seg: { tabs: ['oneclick', 'office'] } }).items.some(i => i.id.startsWith('sub:design')), false, '디자인실 탭이 없으면 길도 없다');
 });
 
@@ -1474,8 +1476,8 @@ function inspectOk(now, over = {}) {
 test('4축 상수: 점검실, 사무실, 디자인실의 하위 방이 섞이지 않고, 탭 이름에 가운뎃점이 없다(설계 0절 P1-4 · P2-1, 2026-12-08 디자인실)', () => {
   assert.deepEqual(AXIS.map(a => [a.key, a.label]), [['oneclick', '점검실'], ['office', '사무실'], ['design', '디자인실'], ['custom', '커스텀'], ['community', '커뮤니티']]);
   assert.deepEqual(AXIS_TABS, ['oneclick', 'office', 'design', 'custom'], '머리 젤리 탭은 4축이다(2026-12-08)');
-  assert.deepEqual(DESIGN_AXIS_PROGS, ['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-mcp']);
-  assert.deepEqual(DESIGN_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['디자인 스튜디오', '사업계획서 정본', '브랜드 키트', '참고 디자인', '외부 도구 연결']);
+  assert.deepEqual(DESIGN_AXIS_PROGS, ['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
+  assert.deepEqual(DESIGN_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['디자인 스튜디오', '사업계획서 정본', '브랜드 키트', '참고 디자인', '브랜드 팩', '외부 도구 연결']);
   for (const w of ['디자인실', '디자인', '스튜디오', '브랜드', '시안', '정본', 'design', 'studio', 'brand', 'mcp']) assert.ok(AXIS[2].keywords.includes(w), w);
   assert.ok(!DESIGN_AXIS_PROGS.some(k => CHECKUP_AXIS_PROGS.includes(k) || OFFICE_AXIS_PROGS.includes(k)), '디자인실 방은 다른 축과 섞이지 않는다');
   assert.equal(SUBNAV_LABEL.custom, '커스텀 목록');

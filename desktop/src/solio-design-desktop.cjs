@@ -24,6 +24,7 @@ const {createDesignLlm} = require('./solio-design-llm.cjs');
 const {createDesignImages} = require('./solio-design-images.cjs');
 const {createDesignBrand} = require('./solio-design-brand.cjs');
 const {createDesignRefs, createSignalFetcher} = require('./solio-design-refs.cjs');
+const {createDesignPack, PACK_MODULES, EXPORT_FORMATS: PACK_EXPORTS} = require('./solio-design-pack.cjs');
 const {canonicalDesignBrief} = require('./solio-canon.cjs');
 
 const READ_TOOLS = new Set(['get_design_context', 'list_recent_designs', 'check_design_slop']);
@@ -181,6 +182,7 @@ function createDesktopSolioDesign({userData, getAuthState, getByokApp = () => nu
   const engine = createDesignEngine();
   const brand = deps.brand || createDesignBrand({root, llm, userData, now});
   const refs = deps.refs || createDesignRefs({root, ...(archiveDir ? {archiveDir} : {}), fetchSignals: deps.fetchSignals !== undefined ? deps.fetchSignals : createSignalFetcher(), now});
+  const pack = deps.pack || createDesignPack({root, llm, now});
   const readCanonBrief = deps.canonicalDesignBrief || canonicalDesignBrief;
   const envOpts = {...(homeDir !== undefined ? {homeDir} : {}), ...(appDataDir !== undefined ? {appDataDir} : {}), platform, env};
   const sharedBase = homeDir !== undefined && homeDir !== null ? path.resolve(homeDir)
@@ -1387,11 +1389,19 @@ function createDesktopSolioDesign({userData, getAuthState, getByokApp = () => nu
       const rt = runtime(meta.preferredProvider);
       const canonSummary = canonBrief ? {ready: canonBrief.canonReady, completeness: canonBrief.completeness, brandName: canonBrief.brandName, oneLiner: canonBrief.oneLiner, version: canonBrief.version} : null;
       const limits = await limitsView(who);
+      const brandSnap = await brand.snapshot(who, {canonBrief});
+      // 브랜드 팩 판이 손상되어도 다른 방은 열리게 팩 오류는 팩 칸에만 담는다
+      let packView;
+      try { packView = await pack.snapshot(who, {canonBrief, brandKit: brandSnap.kit}); }
+      catch (e) {
+        if (['AUTH_CHANGED', 'AUTH_SESSION_MISMATCH'].includes(e?.code)) throw e;
+        packView = {ok: false, code: ['CORRUPT', 'SYMLINK_FORBIDDEN', 'UNSAFE_PATH'].includes(e?.code) ? e.code : 'STORAGE'};
+      }
       return {ok: true, runtime: {...rt, available: rt.mode !== 'none', preferredProvider: meta.preferredProvider, nodeFound: nodeAvailable()},
         preference: {preferredProvider: meta.preferredProvider, allowMcpImages: meta.allowMcpImages},
         canon: canonSummary, canonSummary, ...(canonError ? {canonError} : {}),
         studio: {format: activeRun?.format || 'landing', runs: list.runs, active: activeObj, activeRun, activeRevision: activeObj, revisions: [...chain].reverse().map(x => ({...x, draftId: activeRev?.draftId || null})), running: limits.busy, progress: null, lastError: null},
-        brand: await brand.snapshot(who, {canonBrief}), refs: await refs.snapshot(who, {canonBrief}), mcp: await mcpView(who), limits, formats: E.FORMATS};
+        brand: brandSnap, refs: await refs.snapshot(who, {canonBrief}), pack: packView, mcp: await mcpView(who), limits, formats: E.FORMATS};
     });
   }
   const api = {
@@ -1455,6 +1465,27 @@ function createDesktopSolioDesign({userData, getAuthState, getByokApp = () => nu
     refsAutoPick: () => asMember(async (who, isCurrent) => mutated(await refs.autoPick(who, {canonBrief: await canonOf(who, isCurrent), isCurrent}))),
     refsAdd: ({url, label = ''} = {}) => asMember(async (who, isCurrent) => mutated(await refs.add(who, {url, label, isCurrent}))),
     refsRemove: ({id} = {}) => asMember(async (who, isCurrent) => mutated(await refs.remove(who, {id, isCurrent}))),
+    packGenerate: ({module = 'all', useAi = false} = {}) => asMember(async (who, isCurrent) => {
+      if (!(module === 'all' || PACK_MODULES.includes(module)) || !isBool(useAi)) return {ok: false, code: 'VALUE'};
+      const meta = await readMeta(who);
+      const canonBrief = await canonOf(who, isCurrent);
+      const brandKit = await readBrandKit(who);
+      if (!isCurrent()) return {ok: false, code: 'AUTH_CHANGED'};
+      return mutated(await pack.generate(who, {module, useAi, canonBrief, brandKit, isCurrent, preferred: meta.preferredProvider}));
+    }),
+    packUpdate: ({module, patch = {}} = {}) => asMember(async (who, isCurrent) => {
+      if (!PACK_MODULES.includes(module) || !C.plainObject(patch)) return {ok: false, code: 'VALUE'};
+      const canonBrief = await canonOf(who, isCurrent);
+      const brandKit = await readBrandKit(who);
+      if (!isCurrent()) return {ok: false, code: 'AUTH_CHANGED'};
+      return mutated(await pack.update(who, {module, patch, canonBrief, brandKit, isCurrent}));
+    }),
+    packExport: ({format} = {}) => asMember(async (who, isCurrent) => {
+      if (!PACK_EXPORTS.includes(format)) return {ok: false, code: 'VALUE'};
+      const canonBrief = await canonOf(who, isCurrent);
+      const brandKit = await readBrandKit(who);
+      return pack.exportArtifact(who, {format, canonBrief, brandKit, saveFile, isCurrent});
+    }),
     mcpConnect: ({hostId, force = false} = {}) => asMember((who, isCurrent) => (!isBool(force) ? {ok: false, code: 'VALUE'} : bindWithNewToken(who, hostId, isCurrent, {requireActive: false, force}))),
     mcpRotateToken: ({hostId} = {}) => asMember((who, isCurrent) => bindWithNewToken(who, hostId, isCurrent, {requireActive: true})),
     mcpDisconnect: ({hostId} = {}) => asMember((who, isCurrent) => disconnect(who, hostId, isCurrent)),

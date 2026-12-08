@@ -46,6 +46,7 @@ export const CUSTOM_MENU_CATALOG = Object.freeze([
   item('design', 'design-canon', '사업계획서 정본', '전 기능이 참고하는 사업 본질과 브랜드 취향을 정리합니다.', { kind: 'room', key: 'design-canon' }, 'member', ['정본', '사업계획서', '기준', 'canon']),
   item('design', 'design-brand', '브랜드 키트', '정본을 바탕으로 브랜드 색, 글꼴과 말투를 확정합니다.', { kind: 'room', key: 'design-brand' }, 'member', ['브랜드', '키트', '색', '글꼴', 'brand']),
   item('design', 'design-refs', '참고 디자인', '사업 결에 맞는 참고 사이트와 최신 트렌드를 고릅니다.', { kind: 'room', key: 'design-refs' }, 'member', ['참고', '레퍼런스', '트렌드', 'refs']),
+  item('design', 'design-pack', '브랜드 팩', '원클릭 촬영 프리셋, 첫 3초 훅, 전속 보증서, 시그니처 사운드와 QR 앰배서더를 한곳에서 만듭니다.', { kind: 'room', key: 'design-pack' }, 'member', ['브랜드팩', '프리셋', '훅', '보증서', '사운드', '앰배서더', 'qr', 'pack']),
   item('design', 'design-mcp', '외부 도구 연결', '외부 코딩 도구에서 솔리오 디자인실을 바로 불러 씁니다.', { kind: 'room', key: 'design-mcp' }, 'member', ['외부', '도구', '연결', 'mcp', '스킬']),
   item('tools', 'contests', '공모전 조사관', '사업에 맞는 공모전과 지원사업을 마감 순으로 찾습니다.', { kind: 'office-feature', feature: 'contests' }, 'officeTasking', ['공모전', '지원사업', 'contest']),
   item('tools', 'competitors', '경쟁사', '경쟁사의 가격, 조건, 새 글 변화를 확인합니다.', { kind: 'office-feature', feature: 'competitors' }, 'officeTasking', ['경쟁사', '경쟁', 'competitor']),

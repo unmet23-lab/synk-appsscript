@@ -36,11 +36,11 @@ export const CHECKUP_AXIS_PROGS = Object.freeze(['oneclick', 'pc', 'backup', 'su
 export const OFFICE_ROOM_PROGS = Object.freeze(['office', 'health', 'visits', 'rsi']);
 export const OFFICE_AXIS_PROGS = Object.freeze(['office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi']);
 // 디자인실의 다섯 방(설계 2.2절). 모두 회원이면 열리고 부서나 개발판에 기대지 않는다
-export const DESIGN_AXIS_PROGS = Object.freeze(['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-mcp']);
+export const DESIGN_AXIS_PROGS = Object.freeze(['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
 export const SUBNAV_LABEL = Object.freeze({
   oneclick: '점검실 원클릭', pc: '내 PC 진단', backup: '업무 백업', subs: '구독과 정산', workflows: '협업 흐름',
   'office-oneclick': '사무실 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강',
-  'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-mcp': '외부 도구 연결',
+  'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
   custom: '커스텀 목록',
 });
 // 예전 이름. 하위 호환으로 같은 표를 내보낸다
@@ -62,6 +62,7 @@ const SUBNAV_KEYWORDS = Object.freeze({
   'design-canon': ['사업계획서정본', '정본', '기준문서', '사업본질', 'canon'],
   'design-brand': ['브랜드키트', '브랜드', '색', '글꼴', '말투', 'brand', 'kit'],
   'design-refs': ['참고디자인', '참고', '레퍼런스', '트렌드', 'reference', 'refs'],
+  'design-pack': ['브랜드팩', '전속팩', '프리셋', '촬영프리셋', '훅', '보증서', '사운드', '징글', '앰배서더', 'qr', 'lora', 'pack'],
   'design-mcp': ['외부도구연결', '외부도구', '연결', '스킬', 'mcp', 'skill'],
   custom: ['커스텀목록', '커스텀', '내목록', 'custom'],
 });

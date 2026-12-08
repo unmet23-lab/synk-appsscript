@@ -1,4 +1,4 @@
-/* 솔리오 「디자인실」 다섯 방([data-room="solio-design"], 2026-12-08, docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md).
+/* 솔리오 「디자인실」 여섯 방([data-room="solio-design"], 2026-12-08, docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md).
    솔리오 정본 순흑 옵시디언 톤을 그대로 잇는다: #000 무대, #F3F1EC 아이보리, 1px 헤어라인, Inter Tight 가는 숫자, SUIT 문장.
    라이트를 고른 사람에게만 커스텀 목록과 같은 로비 라이트 토큰(data-lobby="oneclick": #111113 먹색, #B45309 손볼 곳, #2F7D55 양호)으로 바뀐다.
    카드 안의 카드, 이중 테두리, 번지는 글로우, 장식용 알약 칩, 밑줄과 형광펜 강조를 쓰지 않는다. 채운 주 단추는 한 화면에 하나다(.sdz-main).
@@ -244,3 +244,90 @@
   #portal-entry .orb-stage .here .seg button{padding:0 10px;font-size:13px}
 }
 html[data-motion="reduced"] #portal-entry .room-design *{transition:none !important}
+
+/* ── 브랜드 팩(6번째 방): 프리셋 30종, 첫 3초 훅, 전속 보증서, 시그니처 사운드, QR 앰배서더, 굿즈 키트, CS 스티커, 광고 안심 키트, 다국어 해외몰, 운영 룰북 ──
+   카드는 헤어라인 한 줄로만 나누고(상자 안 상자 없음), 주 단추는 위쪽 실행 줄의 하나뿐이다. 좁은 창에서는 한 단으로 접는다 */
+#portal-entry .room-design .sdz-pack > .sdz-part > .sdz-seg{margin:0 0 18px}
+#portal-entry .room-design .sdz-pack-acts{margin:0 0 8px;gap:10px 18px}
+#portal-entry .room-design .sdz-pack-mod{margin-top:22px}
+#portal-entry .room-design .sdz-pack-desc{margin:-6px 0 18px;max-width:72ch}
+#portal-entry .room-design .sdz-pack-mod > .sdz-seg{margin:0 0 18px}
+#portal-entry .room-design .sdz-pack-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 22px}
+#portal-entry .room-design .sdz-pack-form .sdz-input[aria-invalid="true"]{border-color:var(--sdz-fix)}
+#portal-entry .room-design .sdz-pack-urlbad{margin-top:10px}
+#portal-entry .room-design .sdz-pack-mod .sdz-toggles{margin-top:20px}
+#portal-entry .room-design .sdz-pack-card-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px 12px;margin:0 0 6px}
+#portal-entry .room-design .sdz-pack-card-top .sdz-pack-card-t{flex:1 1 auto;min-width:0}
+#portal-entry .room-design .sdz-pack-no{flex:none;order:-1;min-width:22px;font-size:12px;color:var(--sdz-mute)}
+#portal-entry .room-design .sdz-pack-card-t{font:600 14px/1.4 var(--orb-sans);color:var(--sdz-ink);word-break:keep-all}
+#portal-entry .room-design .sdz-pack-prompt{margin:10px 0 4px;padding:10px 0 0;border-top:1px solid var(--sdz-hair);font:400 12.5px/1.6 var(--orb-sans);color:var(--sdz-ink);word-break:break-word;white-space:pre-wrap}
+#portal-entry .room-design .sdz-pack-design{margin:8px 0 0;font:400 13.5px/1.6 var(--orb-sans);color:var(--sdz-ink);word-break:keep-all}
+#portal-entry .room-design .sdz-pack-caption{margin:12px 0 4px;font:600 15px/1.45 var(--orb-sans);color:var(--sdz-ink);word-break:keep-all}
+
+/* 프리셋 30종: 세 단 격자, 칸 사이는 헤어라인 */
+#portal-entry .room-design .sdz-pack > .sdz-part:last-child > .sdz-seg{margin:28px 0 16px}
+#portal-entry .room-design .sdz-pack-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 26px;list-style:none;margin:0;padding:0}
+#portal-entry .room-design .sdz-pack-card{display:flex;flex-direction:column;min-width:0;padding:16px 0;border-top:1px solid var(--sdz-hair)}
+#portal-entry .room-design .sdz-pack-card .sdz-text{align-self:flex-start}
+#portal-entry .room-design .sdz-pack-steps{margin:0;padding:0 0 0 20px;font:400 13.5px/1.7 var(--orb-sans);color:var(--sdz-ink);word-break:keep-all}
+#portal-entry .room-design .sdz-pack-steps li{margin:0 0 6px}
+#portal-entry .room-design .sdz-pack-steps li::marker{font-family:var(--sdz-num);color:var(--sdz-mute)}
+
+/* 훅 3종과 사운드 3트랙: 세 단 */
+#portal-entry .room-design .sdz-pack-guide-line{margin:26px 0 4px;padding:14px 0 0;border-top:1px solid var(--sdz-hair)}
+#portal-entry .room-design .sdz-pack-hooks,#portal-entry .room-design .sdz-pack-tracks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 26px;list-style:none;margin:14px 0 0;padding:0}
+#portal-entry .room-design .sdz-pack-hook,#portal-entry .room-design .sdz-pack-track{display:flex;flex-direction:column;min-width:0;padding:16px 0;border-top:1px solid var(--sdz-hair)}
+#portal-entry .room-design .sdz-pack-tracks{margin-top:26px}
+#portal-entry .room-design .sdz-pack-hook > .sdz-text,#portal-entry .room-design .sdz-pack-track .sdz-row{align-self:flex-start;margin-top:8px}
+#portal-entry .room-design .sdz-pack-beats{margin:4px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px}
+#portal-entry .room-design .sdz-pack-beats dt{margin:0;font:500 12px/1.6 var(--orb-sans);color:var(--sdz-mute);white-space:nowrap}
+#portal-entry .room-design .sdz-pack-beats dd{margin:0;font:400 13.5px/1.6 var(--orb-sans);color:var(--sdz-ink);word-break:keep-all}
+
+/* 자주 묻는 질문 편집: 질문 한 줄, 답변 두 줄 */
+#portal-entry .room-design .sdz-pack-faq-list{list-style:none;margin:0;padding:0;counter-reset:faq}
+#portal-entry .room-design .sdz-pack-faq-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px 14px;padding:12px 0;border-top:1px solid var(--sdz-hair)}
+
+/* 보증서와 앰배서더 미리보기: 실제 문서를 축소하지 않고 칸 폭 그대로 보인다 */
+#portal-entry .room-design .sdz-pack-pv{margin:28px 0 0;padding:22px 0 0;border-top:1px solid var(--sdz-hair)}
+#portal-entry .room-design .sdz-pack-pv .sdz-frame{height:min(78vh,880px);background:#fff}
+#portal-entry .room-design .sdz-pack-pv .sdz-frame iframe{position:static;width:100%;height:100%;transform:none}
+#portal-entry .room-design .sdz-pack-exports{margin:20px 0 0;padding:16px 0 0;border-top:1px solid var(--sdz-hair);gap:10px 16px}
+
+/* 구성 탭 열 개: 한 젤리 트랙 안에 다섯 칸씩 두 줄로 고르게 선다 */
+#portal-entry .room-design .sdz-pack > .sdz-part > .sdz-seg.sdz-pack-tabs{display:inline-grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;border-radius:20px}
+#portal-entry .room-design .sdz-pack-tabs .sdz-seg-b{width:100%;padding:0 16px}
+
+/* 굿즈 스탬프 색: 칸 옆 견본 */
+#portal-entry .room-design .sdz-pack-form .sdz-hex-w .sdz-hex{width:120px}
+
+/* 스티커 12종: 네 단, 상황 이름과 스티커 문구, 응대 문구 */
+#portal-entry .room-design .sdz-pack-stickers{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:26px}
+#portal-entry .room-design .sdz-pack-sticker .sdz-pack-caption{margin:2px 0 0}
+
+/* 광고 안심 문구와 현지화 대본: 이름표와 글 두 칸 */
+#portal-entry .room-design .sdz-pack-lines{display:grid;grid-template-columns:minmax(120px,max-content) minmax(0,1fr);gap:10px 20px;margin:26px 0 0;padding:16px 0 0;border-top:1px solid var(--sdz-hair)}
+#portal-entry .room-design .sdz-pack-lines dt{margin:0;font:500 12.5px/1.6 var(--orb-sans);color:var(--sdz-mute)}
+#portal-entry .room-design .sdz-pack-lines dd{margin:0;font:400 13.5px/1.65 var(--orb-sans);color:var(--sdz-ink);word-break:keep-all}
+#portal-entry .room-design .sdz-pack-lines dd.sdz-pack-caption{margin:0;font-size:15px}
+#portal-entry .room-design .sdz-pack-lines .sdz-pack-steps{margin:0}
+#portal-entry .room-design .sdz-pack-lang{margin-top:26px;padding-top:16px;border-top:1px solid var(--sdz-hair)}
+#portal-entry .room-design .sdz-pack-lang .sdz-pack-lines{margin-top:8px;padding-top:0;border-top:0}
+#portal-entry .room-design .sdz-pack-lang > .sdz-text{margin-top:12px}
+
+@media (max-width:1100px){
+  #portal-entry .room-design .sdz-pack-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #portal-entry .room-design .sdz-pack-stickers{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:820px){
+  #portal-entry .room-design .sdz-pack-hooks,#portal-entry .room-design .sdz-pack-tracks{grid-template-columns:minmax(0,1fr)}
+  #portal-entry .room-design .sdz-pack-stickers{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* 다섯 칸이 한 줄에 들지 않으면 두 칸씩 다섯 줄로 고르게 접는다 */
+@media (max-width:740px){
+  #portal-entry .room-design .sdz-pack > .sdz-part > .sdz-seg.sdz-pack-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  #portal-entry .room-design .sdz-pack-form,#portal-entry .room-design .sdz-pack-grid,#portal-entry .room-design .sdz-pack-faq-row{grid-template-columns:minmax(0,1fr)}
+  #portal-entry .room-design .sdz-pack-lines{grid-template-columns:minmax(0,1fr);gap:2px 0}
+  #portal-entry .room-design .sdz-pack-lines dd{margin-bottom:8px}
+}
