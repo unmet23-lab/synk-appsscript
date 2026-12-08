@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import { createCompanyApp } from './server.mjs';
 import { NATIVE_ENTRY_IDENTITY } from './entry-destinations.mjs';
 import { SOLIO_MOTIF_KINDS } from './solio-motif-sync.mjs';
-import { NATIVE_PREFIX, WEB_PREFIX, isSolioMotifPhase3Path, postCheckLlmOutput } from './solio-motif-phase3.mjs';
+import { NATIVE_PREFIX, PHASE3_PARITY_EXPORTS, WEB_PREFIX, isSolioMotifPhase3Path, postCheckLlmOutput } from './solio-motif-phase3.mjs';
 
 const ALICE = '11111111-1111-4111-8111-111111111111', BOB = '22222222-2222-4222-8222-222222222222';
 const ORIGIN = 'https://company.example.test', CUSTOMER_ISSUER = NATIVE_ENTRY_IDENTITY.issuer, NATIVE_ISSUER = NATIVE_ENTRY_IDENTITY.issuer;
@@ -568,4 +568,70 @@ test('속도 제한: 계정당 분당 40회 · IP당 분당 240회를 넘으면 
   let ip;
   for (let i = 0; i < 240; i++) ip = await fetch(f.base + WEB_PREFIX + '/session');
   assert.equal(ip.status, 429, '교실 NAT도 IP당 분당 240회까지는 받는다');
+});
+
+test('웹 1길 화면(/motif/): 정적 HTML, CSS, JS 200 · 인라인 스크립트와 인라인 스타일 0건 · 금지 문자 0건 · 확정 문구 원문 · 자체 글꼴만', { timeout: 60_000 }, async t => {
+  const f = await fixture(t);
+  const assets = {};
+  for (const [path, type] of [['/motif/', 'text/html'], ['/motif/style.css', 'text/css'], ['/motif/app.js', 'text/javascript']]) {
+    const res = await fetch(f.base + path);
+    assert.equal(res.status, 200, path);
+    assert.ok(res.headers.get('content-type').startsWith(type), path);
+    const csp = res.headers.get('content-security-policy') || '';
+    assert.match(csp, /script-src 'self'(?:;|$)/, path + ' CSP는 자기 출처 스크립트만');
+    assert.match(csp, /style-src 'self'(?:;|$)/, path + ' CSP는 자기 출처 스타일만');
+    assets[path] = await res.text();
+  }
+  const html = assets['/motif/'], css = assets['/motif/style.css'], js = assets['/motif/app.js'];
+  // 금지 문자: 가운뎃점, 줄표, Claude Code 0건(세 파일 모두)
+  for (const [path, text] of Object.entries(assets)) {
+    assert.equal(text.includes('·'), false, path + ' 가운뎃점 0건');
+    assert.equal(text.includes('—'), false, path + ' 줄표 0건');
+    assert.equal(/Claude\s*Code/i.test(text), false, path + ' Claude Code 0건');
+  }
+  // CSP: 인라인 스크립트, 인라인 style, 인라인 이벤트 처리기 0건
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scripts.length >= 1);
+  for (const [, attrs, body] of scripts) {
+    assert.match(attrs, /\bsrc="\/motif\/app\.js"/, '스크립트는 /motif/app.js 파일로만 싣는다');
+    assert.equal(body.trim(), '', '인라인 스크립트 0건');
+  }
+  assert.match(html, /<script type="module" src="\/motif\/app\.js"><\/script>/);
+  assert.match(html, /<link rel="stylesheet" href="\/motif\/style\.css">/);
+  assert.equal(/<style\b/i.test(html), false, '인라인 <style> 0건');
+  assert.equal(/\sstyle\s*=/i.test(html), false, '인라인 style 속성 0건');
+  assert.equal(/\son[a-z]+\s*=/i.test(html), false, '인라인 이벤트 처리기 0건');
+  assert.equal(/javascript:/i.test(html + js), false);
+  // 외부 CDN 0건: 글꼴은 회사 서버 기존 경로만
+  assert.equal(/https?:\/\//i.test(html.replace(/https?:\/\/www\.w3\.org\/2000\/svg/g, '')), false, 'HTML 외부 주소 0건');
+  assert.equal(/https?:\/\/|@import/i.test(css), false, 'CSS 외부 주소와 @import 0건');
+  const fontUrls = [...css.matchAll(/url\("([^"]+)"\)/g)].map(m => m[1]).sort();
+  assert.deepEqual([...new Set(fontUrls)], ['/font.woff2', '/inter-semibold.ttf', '/inter.ttf', '/mono.ttf']);
+  for (const family of ['"SUIT"', '"Inter Tight"', '"DM Mono"']) assert.ok(css.includes(`font-family: ${family}`), family);
+  for (const url of ['/font.woff2', '/inter.ttf', '/inter-semibold.ttf', '/mono.ttf']) assert.equal((await fetch(f.base + url)).status, 200, url);
+  // 순흑 기본 + 순백 밝은 바탕 + 큰 글씨
+  assert.match(html, /<html lang="ko" data-theme="dark">/);
+  assert.match(css, /--bg: #000000;/);
+  assert.match(css, /:root\[data-theme="light"\] \{[^}]*--bg: #FFFFFF;[^}]*--ink: #000000;/);
+  assert.match(css, /:root\[data-large-text="1"\] \{[^}]*--fs: 20px;/);
+  // 안전한 DOM: 사용자 발화를 HTML로 해석하는 길 0건
+  assert.equal(/\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write/.test(js), false);
+  // 확정 문구(5-1절, 5-2절) 원문이 그대로 들어 있다
+  const { VOICE_TEXT, CATALYST_TEXT } = PHASE3_PARITY_EXPORTS;
+  for (const [key, value] of Object.entries(VOICE_TEXT)) {
+    if (key === 'ephemeralBlockedMutation') continue;
+    assert.ok(js.includes(`'${value}'`), `5-2절 ${key} 원문`);
+  }
+  for (const [key, value] of Object.entries(CATALYST_TEXT)) assert.ok(js.includes(`'${value}'`), `5-1절 ${key} 원문`);
+  for (const key of ['webTitle', 'webSubtitle', 'loginHeading', 'loginNote', 'loginBtn', 'vesselVoice', 'vesselEdu', 'vesselCatalyst', 'voiceIdlePrompt', 'ephemeralToggle',
+    'largeTextToggle', 'themeToggleLight', 'settingsBtn', 'textInputPlaceholder', 'sendBtn']) assert.ok(html.includes(VOICE_TEXT[key]), `HTML ${key} 원문`);
+  // API 계약: CSRF 헤더, 로그인 주소, 액션 type 키, Strata 꼬리표 가운뎃점 정제
+  assert.ok(js.includes("init.headers['X-CSRF-Token'] = S.csrf"));
+  assert.ok(js.includes("'/auth/start'") && js.includes('window.location.assign(target)'));
+  for (const type of ['undo_receipt', 'confirm_voice_action', 'weekly_card', 'select_category', 'update_edu_profile', 'record_edu_progress', 'set_honorific', 'confirm_adult',
+    'confirm_under_14', 'dismiss_under_14']) assert.ok(js.includes(`'${type}'`), type);
+  for (const action of ['refresh', 'accept', 'dismiss', 'edit', 'mark_used']) assert.ok(js.includes(`action: '${action}'`), action);
+  for (const action of ['request', 'cancel', 'finalize']) assert.ok(js.includes(`action: '${action}'`), 'wipe ' + action);
+  assert.ok(js.includes(".replace(/\\u00B7/g, '와 ')"), 'Strata label_ko 가운뎃점은 그릴 때만 정제');
+  assert.ok(js.includes('window.SpeechRecognition || window.webkitSpeechRecognition'));
 });
