@@ -24,16 +24,16 @@
     },
     {
       "계정": "lab-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-08T09:00:00+09:00",
       "지문": "6a9c6f0ceffc729265aafe3b16aa0744b774858770b876db1e9824776f49e186",
       "게시글지문": "a10a6f8d275f3d7aa0c63b5c9db03f8e4c3e0c71c6aaffdd157c46a8aeea8bfe",
       "방법": "ego",
       "게시물ID": "7716394341618535698",
       "주소": "https://www.tiktok.com/@synk.mn/video/7716394341618535698",
-      "확인": "하루 3편 B안 2순위 손글씨이름(09:00) — TikTok Studio(ego Profile 8 공간 177 · synk.mn, 12:11 KST 읽음) 예약 「Dec 8, 9:00 AM (GMT+9) Seoul」 · 캡션 427/427 5/5줄 일치(insertText) · 표지 cover.png(차이 4.8) · AI 표시 꺼짐 · Content check lite 「No issues found」 · 영상 지문 6a9c6f0c",
+      "확인": "로그인 없이 영상 쪽 statusCode 0 · createTime 2026-12-08 09:00 KST · 글 첫머리 「Таны монгол нэрийг солонгос үсгээр」 · 2026-12-08 14:2x KST 읽음",
       "승인": "유호님 12-07 「하루 3편 B안 지금 준비해서 전부 올려보자」 · 독립 최종 검수 통과(research 0396826a)",
-      "기록시각": "2026-12-07T03:11:30.000Z"
+      "기록시각": "2026-12-08T05:18:08.114Z"
     },
     {
       "계정": "lab-youtube",
