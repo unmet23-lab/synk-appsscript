@@ -404,19 +404,30 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
   const FAQ_DRAFT_SET=new Set(Object.values(FAQ_DRAFTS));
   function triage(row,data,{isUpdate}){
     if(store.get(ERASED,row.id)||!store.get(ROWS,row.id))return null;
-    const snapPayload=row.payload,snapPurpose=row.salesPurpose??null,snapToken=row.csTriagePending?.token||null;
+    const snapPayload=row.payload,snapPurpose=row.salesPurpose??null,snapToken=row.csTriagePending?.token??null;
+    // 현재 행이 삭제되지 않았고 원문 · 용도 · 대기 토큰(구판 null 포함)이 그대로인지 확인한다.
+    // 메타 · 메일 발송 예약 거래(cs-triage)와 행 완료 저장 거래 양쪽에서 같은 버전 검사를 적용한다.
+    const matchesCurrent=()=>{
+      if(store.get(ERASED,row.id))return false;
+      const latest=store.get(ROWS,row.id);
+      if(!latest)return false;
+      return latest.payload===snapPayload&&(latest.salesPurpose??null)===snapPurpose&&(latest.csTriagePending?.token??null)===snapToken;
+    };
     const effectiveClassification=row.salesPurpose==='privacy'?classifyWebsiteInquiry(data,{confirmedPrivacy:true}):rowClassification(row,data);
     const viewRow=effectiveClassification===row.classification?row:{...row,classification:effectiveClassification};
     let result=null;
     try{result=onImported({id:row.id,row:viewRow,data,isUpdate,waitlistOnly:!!websiteInquiryRegistration({...data,classification:effectiveClassification})?.waitlistOnly,
-      isAlive:()=>!store.get(ERASED,row.id)&&!!store.get(ROWS,row.id)});}catch{result=undefined;}
-    if(result===undefined||result===null)return row;
+      isAlive:matchesCurrent});}catch{result=undefined;}
+    if(result===undefined||result===null){
+      // 삭제된 문의는 null을 돌려주어 최초 수집(importOne → linkTask)이 삭제 전 행을 되살리거나 할 일을 만들지 않게 한다.
+      if(store.get(ERASED,row.id))return null;
+      return store.get(ROWS,row.id)||null;
+    }
     return store.transaction(()=>{
-      // 분류 콜백이 도는 사이 삭제되었거나 원문 · 용도 · 대기 표식이 바뀐 최신 행에는 이전 분류 결과를 적용하지 않는다.
       if(store.get(ERASED,row.id))return null;
       const latest=store.get(ROWS,row.id);
       if(!latest)return null;
-      if(latest.payload!==snapPayload||(latest.salesPurpose??null)!==snapPurpose||(snapToken&&latest.csTriagePending?.token!==snapToken))return latest;
+      if(!matchesCurrent())return latest;
       const merged={...latest,csTriaged:true};
       delete merged.csTriagePending;
       if(!latest.draftEdited&&latest.salesPurpose!=='privacy'&&result?.triage){
