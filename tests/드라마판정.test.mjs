@@ -3670,7 +3670,7 @@ test('CA3: 반말 금지와 여러 활용의 「-지 말-」을 부정으로 세
 // ── 부르는 말(2026-12-08, WORLD 그룹 합류 설계 docs/WORLD_그룹합류_설계_20261207.md 5절 판정기 줄 · 7절 「부르는 말 판정」) ──
 // 본보기 줄, 두 표, 문을 적은 예는 tests/fixtures/부르는말-본보기.mjs에 있다(talk 사본 시험이 같은 것을 돌린다). 대본에 기대지 않는다.
 const 결과꼴=result=>result.verdict==='pass'?'pass':result.note?.kind??result.status;
-const 칸명세=(calls,wrongCalls,callName='윤슬')=>({id:'x-call-table',line:calls.length?`${calls[0]}, 내일 3시에 갈게요.`:'내일 3시에 갈게요.',to:'senior',
+const 칸명세=(calls,wrongCalls,callName='카린')=>({id:'x-call-table',line:calls.length?`${calls[0]}, 내일 3시에 갈게요.`:'내일 3시에 갈게요.',to:'senior',
  keys:[{word:'내일'},{word:'갈게요'}],calls,wrongCalls,callName,names:[callName]});
 const 펼친칸=(id,door,addr,team)=>{const raw=원문명세(id);return expandCallCell(raw,{door,addr,team,name:이름[team][raw.상대]});};
 const 칸이름=({door,addr,team})=>`${door} ${team} ${addr}`;
@@ -3678,11 +3678,11 @@ const 칸이름=({door,addr,team})=>`${door} ${team} ${addr}`;
 test('부르는 말: 규칙판은 call-rules-1, 여섯 호칭과 칸 여덟(문 둘과 addr · team 짝 넷)은 설계 3-5 표 그대로이고 talk 칸 항목 id는 줄 id 뒤 「:문.addr.team」이다',()=>{
  assert.equal(CALL_RULES,'call-rules-1');
  assert.deepEqual([...CALL_WORDS],[...여섯호칭]);
- assert.deepEqual(CALL_CELLS.map(칸이름),['idol opalin 언니','idol swell 형','idol opalin 선배','idol swell 선배','actor opalin 언니','actor swell 형','actor opalin 선배','actor swell 선배']);
- assert.deepEqual(CALL_CELLS.map(cell=>callCellId('s1e05-r2',cell)),['s1e05-r2:idol.eonni.opalin','s1e05-r2:idol.hyeong.swell','s1e05-r2:idol.seonbae.opalin',
-  's1e05-r2:idol.seonbae.swell','s1e05-r2:actor.eonni.opalin','s1e05-r2:actor.hyeong.swell','s1e05-r2:actor.seonbae.opalin','s1e05-r2:actor.seonbae.swell']);
- // 언니는 늘 오팔린, 형은 늘 스웰이다. 표에 없는 칸은 id를 만들지 않는다.
- for(const cell of [{door:'idol',addr:'언니',team:'swell'},{door:'actor',addr:'형',team:'opalin'},{door:'singer',addr:'선배',team:'opalin'},{door:'idol',addr:'선배님',team:'opalin'}])
+ assert.deepEqual(CALL_CELLS.map(칸이름),['idol rivet 언니','idol noctin 형','idol rivet 선배','idol noctin 선배','actor rivet 언니','actor noctin 형','actor rivet 선배','actor noctin 선배']);
+ assert.deepEqual(CALL_CELLS.map(cell=>callCellId('s1e05-r2',cell)),['s1e05-r2:idol.eonni.rivet','s1e05-r2:idol.hyeong.noctin','s1e05-r2:idol.seonbae.rivet',
+  's1e05-r2:idol.seonbae.noctin','s1e05-r2:actor.eonni.rivet','s1e05-r2:actor.hyeong.noctin','s1e05-r2:actor.seonbae.rivet','s1e05-r2:actor.seonbae.noctin']);
+ // 언니는 늘 리벳, 형은 늘 녹틴이다. 표에 없는 칸은 id를 만들지 않는다.
+ for(const cell of [{door:'idol',addr:'언니',team:'noctin'},{door:'actor',addr:'형',team:'rivet'},{door:'singer',addr:'선배',team:'rivet'},{door:'idol',addr:'선배님',team:'rivet'}])
   assert.throws(()=>callCellId('s1e05-r2',cell),TypeError,칸이름(cell));
 });
 
@@ -3691,14 +3691,14 @@ test('부르는 말 첫 표(여섯 호칭 모두): 어절이 호칭 그대로, �
   const 꼴=어절꼴(h);
   assert.ok(꼴.length>=조사.length+12,h);
   for(const [said,counted] of 꼴){
-   assert.deepEqual(callCheck({calls:[h],wrongCalls:[],callName:'윤슬'},said).heard,counted?[h]:[],`받는 말 ${h}: ${said}`);
+   assert.deepEqual(callCheck({calls:[h],wrongCalls:[],callName:'카린'},said).heard,counted?[h]:[],`받는 말 ${h}: ${said}`);
    // 같은 어절이 받지 않는 말이면 센 것만 틀린 호칭이다.
-   assert.equal(callCheck({calls:[],wrongCalls:[h],callName:'윤슬'},said).note?.kind??null,counted?'call-wrong':null,`받지 않는 말 ${h}: ${said}`);
+   assert.equal(callCheck({calls:[],wrongCalls:[h],callName:'카린'},said).note?.kind??null,counted?'call-wrong':null,`받지 않는 말 ${h}: ${said}`);
   }
  }
  // 이름이 붙은 꼴은 그 상대의 이름만 센다(다른 멤버의 이름이거나 상대 이름을 모르면 세지 않는다).
- assert.deepEqual(callCheck({calls:['언니'],wrongCalls:[],callName:'윤슬'},'세린언니, 내일 3시에 갈게요.').heard,[]);
- assert.deepEqual(callCheck({calls:['언니'],wrongCalls:[]},'윤슬언니, 내일 3시에 갈게요.').heard,[]);
+ assert.deepEqual(callCheck({calls:['언니'],wrongCalls:[],callName:'카린'},'루이언니, 내일 3시에 갈게요.').heard,[]);
+ assert.deepEqual(callCheck({calls:['언니'],wrongCalls:[]},'카린언니, 내일 3시에 갈게요.').heard,[]);
  // 「선배님」은 「선배」에 「님」이 붙은 꼴이 아니다(님은 조사 목록에 없다). 두 호칭이 다 칸에 있으면 어절마다 긴 것으로 센다.
  assert.deepEqual(callCheck({calls:['선배'],wrongCalls:[]},'선배님, 선배님께서').heard,[]);
  assert.deepEqual(callCheck({calls:['선배','선배님'],wrongCalls:[]},'선배님, 선배, 선배님께서').heard,['선배님','선배','선배님']);
@@ -3740,14 +3740,14 @@ test('부르는 말 문을 적은 예(설계 7절 전부와 장 A 완료 조건)
   if(want==='call-unheard')assert.deepEqual(result.note,{kind:'call-unheard',want:spec.calls[0]},label);
  }
  // 틀린 호칭 노트는 들린 말과 받는 말을 함께 보인다(막내에게는 받는 말이 없다).
- assert.deepEqual(say(펼친칸('x-call-leader','idol','언니','opalin'),'형, 내일 3시에 갈게요').note,{kind:'call-wrong',got:'형',want:'언니'});
- assert.deepEqual(say(펼친칸('x-call-visual','actor','선배','swell'),'선배님, 내일 대본을 읽어 올게요').note,{kind:'call-wrong',got:'선배님',want:'선배'});
- assert.deepEqual(say(펼친칸('x-call-maknae','idol','형','swell'),'형, 우리 말 놓자').note,{kind:'call-wrong',got:'형',want:null});
- assert.deepEqual(say(펼친칸('x-call-leader','idol','언니','opalin'),'선배님, 내일 3시에 갈게요').note,{kind:'call-unheard',want:'언니'});
+ assert.deepEqual(say(펼친칸('x-call-leader','idol','언니','rivet'),'형, 내일 3시에 갈게요').note,{kind:'call-wrong',got:'형',want:'언니'});
+ assert.deepEqual(say(펼친칸('x-call-visual','actor','선배','noctin'),'선배님, 내일 대본을 읽어 올게요').note,{kind:'call-wrong',got:'선배님',want:'선배'});
+ assert.deepEqual(say(펼친칸('x-call-maknae','idol','형','noctin'),'형, 우리 말 놓자').note,{kind:'call-wrong',got:'형',want:null});
+ assert.deepEqual(say(펼친칸('x-call-leader','idol','언니','rivet'),'선배님, 내일 3시에 갈게요').note,{kind:'call-unheard',want:'언니'});
  // 두 노트는 끝맺음 노트보다 먼저다. 받아 적기가 호칭을 놓친 답도 노트를 받는다(짧은 열쇠말을 단정하지 않는 규칙의 예외).
- assert.equal(say(펼친칸('x-call-leader','idol','언니','opalin'),'형, 내일 3시에 갈게').note.kind,'call-wrong');
- assert.equal(say(펼친칸('x-call-leader','idol','언니','opalin'),'내일 3시에 갈게').note.kind,'call-unheard');
- assert.equal(say(펼친칸('x-call-leader','idol','언니','opalin'),'언니, 내일 3시에 갈게').note.kind,'ending');
+ assert.equal(say(펼친칸('x-call-leader','idol','언니','rivet'),'형, 내일 3시에 갈게').note.kind,'call-wrong');
+ assert.equal(say(펼친칸('x-call-leader','idol','언니','rivet'),'내일 3시에 갈게').note.kind,'call-unheard');
+ assert.equal(say(펼친칸('x-call-leader','idol','언니','rivet'),'언니, 내일 3시에 갈게').note.kind,'ending');
 });
 
 test('부르는 말 칸 펼치기: 5화 리더 첫 답은 아이돌 문이 칸에 따라 「언니,」 「형,」 「선배,」로, 배우 문은 네 칸 모두 「선배님,」으로 시작하고, 막내 답에는 호칭이 없다(원문은 그대로, 표가 없으면 같은 명세)',()=>{
@@ -3774,12 +3774,12 @@ test('부르는 말 칸 펼치기: 5화 리더 첫 답은 아이돌 문이 칸�
  }
  // 허용 변형의 호칭 자리도 같은 호칭으로 채운다.
  const withVariant={...원문명세('x-call-greet'),variants:['{호칭}, 앞으로 잘 부탁드려요.']};
- assert.deepEqual(expandCallCell(withVariant,{door:'idol',addr:'형',team:'swell',name:'노아'}).variants,['형, 앞으로 잘 부탁드려요.']);
+ assert.deepEqual(expandCallCell(withVariant,{door:'idol',addr:'형',team:'noctin',name:'태혁'}).variants,['형, 앞으로 잘 부탁드려요.']);
  // 표가 없는 명세는 같은 명세를 돌려주고, 표에 없는 칸은 던진다. 이름을 주지 않으면 names와 callName을 더하지 않는다.
- assert.equal(expandCallCell(L1,{door:'idol',addr:'언니',team:'opalin',name:'윤슬'}),L1);
- assert.throws(()=>expandCallCell(원문명세('x-call-leader'),{door:'idol',addr:'언니',team:'swell',name:'노아'}),TypeError);
+ assert.equal(expandCallCell(L1,{door:'idol',addr:'언니',team:'rivet',name:'카린'}),L1);
+ assert.throws(()=>expandCallCell(원문명세('x-call-leader'),{door:'idol',addr:'언니',team:'noctin',name:'태혁'}),TypeError);
  assert.throws(()=>expandCallCell(원문명세('x-call-leader'),{}),TypeError);
- const nameless=expandCallCell(원문명세('x-call-leader'),{door:'idol',addr:'언니',team:'opalin'});
+ const nameless=expandCallCell(원문명세('x-call-leader'),{door:'idol',addr:'언니',team:'rivet'});
  assert.equal('callName' in nameless,false);
  assert.equal('names' in nameless,false);
 });
@@ -3798,16 +3798,16 @@ test('부르는 말 checkSpec: 본보기 네 줄(호칭 자리 없는 막내 줄
   ['호칭 자리 뒤에 조사',{...leader(),line:'{호칭}이, 내일 3시에 갈게요.'},/맨 앞에 두고 바로 뒤에 쉼표/],
   ['허용 변형에 호칭 자리 없음',{...leader(),variants:['내일 3시에 갈게요.']},/꼭 하나여야 함\(0개\): 내일 3시에 갈게요\./],
   ['막내 줄에 호칭 자리',{...maknae(),line:'{호칭}, 우리 말 놓자.'},/받는 말이 없는 줄\(막내\)에는 호칭 자리/],
-  ['받는 말이 빈 칸과 있는 칸이 섞임',고친표(leader(),table=>{table.배우.swell.형={calls:[],wrongCalls:[...여섯호칭]};}),/빈 칸과 있는 칸이 섞임/],
-  ['받는 말과 받지 않는 말이 겹침',고친표(leader(),table=>{table.아이돌.opalin.언니.wrongCalls.push('언니');}),/아이돌 opalin 언니 칸: 받는 말과 받지 않는 말이 겹침: 언니/],
-  ['칸이 빠짐',고친표(leader(),table=>{delete table.아이돌.swell.형;}),/칸이 빠짐: 아이돌 swell 형/],
+  ['받는 말이 빈 칸과 있는 칸이 섞임',고친표(leader(),table=>{table.배우.noctin.형={calls:[],wrongCalls:[...여섯호칭]};}),/빈 칸과 있는 칸이 섞임/],
+  ['받는 말과 받지 않는 말이 겹침',고친표(leader(),table=>{table.아이돌.rivet.언니.wrongCalls.push('언니');}),/아이돌 rivet 언니 칸: 받는 말과 받지 않는 말이 겹침: 언니/],
+  ['칸이 빠짐',고친표(leader(),table=>{delete table.아이돌.noctin.형;}),/칸이 빠짐: 아이돌 noctin 형/],
   ['문이 빠짐',고친표(leader(),table=>{delete table.배우;}),/배우 문이 없음/],
   ['모르는 문',고친표(leader(),table=>{table.가수=table.아이돌;}),/모르는 문: 가수/],
-  ['없는 칸',고친표(leader(),table=>{table.아이돌.opalin.형=table.아이돌.swell.형;}),/없는 칸: 아이돌 opalin 형/],
-  ['여섯 호칭 밖의 말',고친표(leader(),table=>{table.아이돌.opalin.언니.calls=['언니님'];}),/여섯 호칭/],
+  ['없는 칸',고친표(leader(),table=>{table.아이돌.rivet.형=table.아이돌.noctin.형;}),/없는 칸: 아이돌 rivet 형/],
+  ['여섯 호칭 밖의 말',고친표(leader(),table=>{table.아이돌.rivet.언니.calls=['언니님'];}),/여섯 호칭/],
   ['상대가 둘',{...leader(),상대:['리더','비주얼']},/상대는 한 사람/],
   ['상대가 없음',(({상대:_,...rest})=>rest)(leader()),/상대는 한 사람/],
-  ['허용 변형에 받지 않는 말',{...leader(),variants:['{호칭}, 형이랑 내일 3시에 갈게요.']},/아이돌 opalin 언니 칸: 받지 않는 말\(형\)이 모범 대사나 허용 변형에 있음/],
+  ['허용 변형에 받지 않는 말',{...leader(),variants:['{호칭}, 형이랑 내일 3시에 갈게요.']},/아이돌 rivet 언니 칸: 받지 않는 말\(형\)이 모범 대사나 허용 변형에 있음/],
   ['막내 줄에 호칭',{...maknae(),line:'그래, 형도 우리 말 놓자.'},/받는 말이 없는 줄에 호칭\(형\)/],
   ['id 없음',(({id:_,...rest})=>rest)(leader()),/id 없음/],
   ['표가 문 꼴이 아님',{...leader(),부르는말:['call-rules-1']},/\{규칙판, 아이돌, 배우\} 꼴/],
@@ -3817,7 +3817,7 @@ test('부르는 말 checkSpec: 본보기 네 줄(호칭 자리 없는 막내 줄
   assert.ok(problems.some(problem=>pattern.test(problem)),`${label}: ${problems.join(' | ')}`);
  }
  // 펼친 명세도 바로 본다: 받는 말의 첫 호칭이 한 어절이 아니거나, 호칭 자리가 남거나, 두 칸이 여섯 호칭에서 고른 목록이 아니거나, 받지 않는 말이 있으면 문제다.
- const cell=펼친칸('x-call-leader','idol','언니','opalin');
+ const cell=펼친칸('x-call-leader','idol','언니','rivet');
  assert.deepEqual(checkSpec(cell),[]);
  for(const [label,spec,pattern] of [
   ['첫 호칭이 한 어절이 아님',{...cell,line:'언니가, 내일 3시에 갈게요.'},/첫 호칭\(언니\)이 한 어절로 없음/],
@@ -3842,7 +3842,7 @@ test('부르는 말: 표가 있는 명세를 칸 펼치기 없이 판정기에 �
 
 test('부르는 말: 두 칸도 표도 없는 명세는 새 검사를 건너뛰어 판정이 그대로다(이름 목록에 호칭을 둔 줄도 지금처럼 판정, 판정기 판도 그대로)',()=>{
  const titled={id:'call-names',line:'언니, 내일 3시에 갈게요.',to:'senior',names:['누나','언니','형','오빠'],keys:[{word:'3시'},{word:'갈게요'}],상대:'리더'};
- const heardList=['','안녕하세요.','형, 내일 3시에 갈게요.','언니, 내일 3시에 갈게요.','윤슬언니, 내일 3시에 갈게요.','선배님, 안녕하세요.','내일 3시에 갈게요, 언니.',
+ const heardList=['','안녕하세요.','형, 내일 3시에 갈게요.','언니, 내일 3시에 갈게요.','카린언니, 내일 3시에 갈게요.','선배님, 안녕하세요.','내일 3시에 갈게요, 언니.',
   '고마워, 내일 봐.','형광펜으로 표시하고 내일 갈게요','I am a new student'];
  for(const spec of [...SPECS,titled])for(const transcript of [spec.line,...(spec.variants||[]),...heardList])for(const whole of [true,false]){
   const label=`${spec.id} ${whole?'통째':'나눠'}: ${transcript}`,result=judgeLine(spec,{transcript,seconds:6},{whole});
@@ -3855,7 +3855,7 @@ test('부르는 말: 두 칸도 표도 없는 명세는 새 검사를 건너뛰�
  }
  // 부르는 말 검사를 더하기 전 판정기에서 옮긴 값: 표가 없으면 「형」도 「선배님」도 지금처럼 노트 없이 확실히 붙는다(이름 목록의 호칭을 건너뛰는 규칙 그대로).
  for(const [transcript,verdict,kind,sure] of [
-  ['형, 내일 3시에 갈게요.','pass',null,true],['윤슬언니, 내일 3시에 갈게요.','pass',null,true],['선배님, 내일 3시에 갈게요.','pass',null,true],
+  ['형, 내일 3시에 갈게요.','pass',null,true],['카린언니, 내일 3시에 갈게요.','pass',null,true],['선배님, 내일 3시에 갈게요.','pass',null,true],
   ['내일 3시에 갈게요.','pass',null,true],['형광펜으로 표시하고 내일 3시에 갈게요','pass',null,true],['내일 3시에 갈게.','note','ending',false],
  ]){
   const result=say(titled,transcript,{seconds:6});
@@ -3865,7 +3865,7 @@ test('부르는 말: 두 칸도 표도 없는 명세는 새 검사를 건너뛰�
 });
 
 test('부르는 말 노트 뒤의 흐름은 지금 대사 화면의 차례 그대로다: 첫 어긋남은 노트와 다시 하기, 둘째는 모범 읽기, 셋째는 그대로 통과',()=>{
- const spec=펼친칸('x-call-leader','idol','언니','opalin');
+ const spec=펼친칸('x-call-leader','idol','언니','rivet');
  for(const said of ['형, 내일 3시에 갈게요.','내일 3시에 갈게요.']){
   const result=say(spec,said);
   assert.deepEqual([result.status,result.verdict,result.sure],['ok','note',false],said);
@@ -3884,7 +3884,7 @@ test('부르는 말 노트 문구(제품 글 표 experiences/drama/pilot/strings
  assert.equal(ko.noteCallWrong('형',null),'동갑이니까 호칭 없이 말해 봐요.');
  assert.equal(ko.noteCallUnheard('언니'),'「언니」 하고 먼저 불러 볼까요?');
  // 판정기 노트를 그대로 글로 옮긴다.
- const note=say(펼친칸('x-call-leader','idol','언니','opalin'),'형, 내일 3시에 갈게요.').note;
+ const note=say(펼친칸('x-call-leader','idol','언니','rivet'),'형, 내일 3시에 갈게요.').note;
  assert.equal(ko.noteCallWrong(note.got,note.want),'「형」 말고 「언니」로 불러 볼까요?');
  for(const [lang,table] of Object.entries(STR)){
   for(const want of 여섯호칭){

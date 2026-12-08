@@ -20,7 +20,7 @@
 //   addr · team 짝 넷)마다 칸 펼치기(expandCallCell)로 펴서 항목 하나씩 싣는다. 상대 이름은 그 칸 팀의 인물표(experiences/drama/s1/인물표.mjs)에서
 //   명세의 상대(멤버 자리 키 하나)로 찾는다. 원문 줄 id는 은행에 없어 서버가 그 줄을 판정하지 않는다. 검수 상태는 원문 줄의 것을 따른다.
 //   칸 항목 id는 「<줄 id>:<문>.<addr 로마자>.<team>」이다(callCellId — addr는 언니 eonni · 형 hyeong · 선배 seonbae).
-//   예: s1e05-r2:idol.eonni.opalin, s1e05-r2:actor.seonbae.swell. 글자는 학습 기록과 WORLD 화면이 받는 줄 id 글자([a-zA-Z0-9_.:-], 120자까지)만
+//   예: s1e05-r2:idol.eonni.rivet, s1e05-r2:actor.seonbae.noctin. 글자는 학습 기록과 WORLD 화면이 받는 줄 id 글자([a-zA-Z0-9_.:-], 120자까지)만
 //   쓰고, 빌더가 어긋나면 멈춘다(talk 함수는 받은 line_id를 은행 항목 id와 글자 그대로 견줄 뿐이다). 항목의 spec.id도 칸 항목 id다.
 //   재생 화면은 판정을 보낼 때 학생 칸의 항목 id를 보내고, 학습 기록과 엔진에는 지금처럼 원문 줄 id를 적는다.
 import {createHash} from 'node:crypto';

@@ -1,5 +1,5 @@
 // 이야기 맹검 재료: 2화~8화 대본을 한 학생 칸으로 펼쳐 사람이 읽는 글로 만든다(대본은 읽기만 한다).
-//   node 대본펼치기.mjs <작업본> --문 idol|actor --팀 opalin|swell --부름 언니|형|선배 --이름 투야
+//   node 대본펼치기.mjs <작업본> --문 idol|actor --팀 rivet|noctin --부름 언니|형|선배 --이름 투야
 //        [--선배 태오|유나] [--나라 있는나라|없는나라] [--고향 울란바토르] [--뜻] 2 3 4 5
 // 모르는 줄 꼴은 [줄 꼴: 칸들]로 남겨 빠뜨린 것이 보이게 한다.
 import { pathToFileURL } from 'node:url';
@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const argv = process.argv.slice(2);
 const root = argv.shift();
-const opt = { 문: 'idol', 팀: 'opalin', 부름: '언니', 이름: '투야', 선배: '태오', 나라: '없는나라', 고향: '울란바토르', 뜻: false };
+const opt = { 문: 'idol', 팀: 'rivet', 부름: '언니', 이름: '투야', 선배: '태오', 나라: '없는나라', 고향: '울란바토르', 뜻: false };
 const eps = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];

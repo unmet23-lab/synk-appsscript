@@ -140,7 +140,7 @@ test('빌더가 talk에 쓴 드라마 두 사본은 지금 원본에서 만든 �
 // 대본에 표 있는 줄이 아직 없어도 돌도록 시험 안의 본보기 줄(tests/fixtures/부르는말-본보기.mjs, 계약 3의 꼴)로 본다.
 test('대사 은행: 부르는 말 표가 있는 줄은 원문 줄 id 없이 칸 여덟(문 둘과 addr · team 짝 넷)을 펼친 항목으로 싣고, 상대 이름은 그 팀 인물표에서, 검수 상태는 원문 줄의 것을 따른다',()=>{
  // 본보기의 상대 이름이 인물표와 같아야 판정기 시험과 같은 칸을 본다.
- for(const team of ['opalin','swell'])for(const [자리,name] of Object.entries(이름[team]))assert.equal(자리사람(team,자리).이름,name,`${team} ${자리}`);
+ for(const team of ['rivet','noctin'])for(const [자리,name] of Object.entries(이름[team]))assert.equal(자리사람(team,자리).이름,name,`${team} ${자리}`);
  const greet=dramaReviewRows(본보기편()).find(entry=>entry.row.id==='x-call-greet');
  const rows=본보기줄().map(row=>row.id==='x-call-greet'?{...row,검수:'passed',검수지문:dramaSpecHash(dramaSpecUnit(greet,'s1e05'))}
   :row.id==='x-call-visual'?{...row,검수:'passed',검수지문:'0'.repeat(16)}:row);
@@ -166,7 +166,7 @@ test('대사 은행: 부르는 말 표가 있는 줄은 원문 줄 id 없이 칸
   ['언니, 내일 3시에 갈게요.','형, 내일 3시에 갈게요.','선배, 내일 3시에 갈게요.','선배, 내일 3시에 갈게요.',
    '선배님, 내일 3시에 갈게요.','선배님, 내일 3시에 갈게요.','선배님, 내일 3시에 갈게요.','선배님, 내일 3시에 갈게요.']);
  assert.ok(lines.filter(line=>line.id.startsWith('x-call-maknae:')).every(line=>line.line==='그래, 우리 말 놓자.'&&!line.spec.calls.length));
- assert.deepEqual([lineOf('x-call-leader:idol.hyeong.swell').spec.callName,lineOf('x-call-maknae:actor.eonni.opalin').spec.callName],['노아','소이']);
+ assert.deepEqual([lineOf('x-call-leader:idol.hyeong.noctin').spec.callName,lineOf('x-call-maknae:actor.eonni.rivet').spec.callName],['태혁','보니']);
  // 표가 없는 줄은 섞여 있어도 지금처럼 원문 그대로 싣는다.
  const ep=본보기편();
  const mixed=dramaLines([{...ep,촬영일:[...ep.촬영일,{줄:[{누가:'리더',말:'내일 봐요.'},{누가:'학생',id:'x-plain',말:'교수님, 안녕하세요.',명세:{to:'professor',keys:[{word:'안녕하세요'}]}}]}]}]);
@@ -188,13 +188,13 @@ test('부르는 말: talk 은행의 칸 항목을 판정 사본에 넣으면 두
  }
  // 첫 표(어절 꼴)와 둘째 표(칸)도 사본이 정본과 같은 답을 낸다.
  for(const h of 여섯호칭)for(const [said,counted] of 어절꼴(h)){
-  const spec={calls:[h],wrongCalls:[],callName:'윤슬'},fromCopy=plain(copy.callCheck(spec,said));
+  const spec={calls:[h],wrongCalls:[],callName:'카린'},fromCopy=plain(copy.callCheck(spec,said));
   assert.deepEqual(fromCopy,judge.callCheck(spec,said),`${h}: ${said}`);
   assert.deepEqual(fromCopy.heard,counted?[h]:[],`${h}: ${said}`);
  }
  for(const [h,column,,calls,wrongCalls,said,want,compare] of 칸표경우()){
   const spec={id:'x-call-table',line:calls.length?`${calls[0]}, 내일 3시에 갈게요.`:'내일 3시에 갈게요.',to:'senior',keys:[{word:'내일'},{word:'갈게요'}],
-   calls,wrongCalls,callName:'윤슬',names:['윤슬']};
+   calls,wrongCalls,callName:'카린',names:['카린']};
   for(const transcript of [said,compare].filter(text=>text!==undefined))
    assert.deepEqual(plain(copy.judgeLine(spec,{transcript})),plain(judge.judgeLine(spec,{transcript})),`${h} ${column}: ${transcript}`);
   const result=copy.judgeLine(spec,{transcript:said});
@@ -239,8 +239,8 @@ test('부르는 말 표는 검수 지문에 든다: 표의 한 칸, 규칙판, �
  };
  const base=hashOf(row=>row);
  assert.equal(hashOf(row=>row),base);
- assert.notEqual(hashOf(row=>{row.명세.부르는말.아이돌.opalin.언니.wrongCalls.pop();return row;}),base,'한 칸');
- assert.notEqual(hashOf(row=>{row.명세.부르는말.배우.swell.선배.calls=['선배'];return row;}),base,'다른 칸');
+ assert.notEqual(hashOf(row=>{row.명세.부르는말.아이돌.rivet.언니.wrongCalls.pop();return row;}),base,'한 칸');
+ assert.notEqual(hashOf(row=>{row.명세.부르는말.배우.noctin.선배.calls=['선배'];return row;}),base,'다른 칸');
  assert.notEqual(hashOf(row=>{row.명세.부르는말.규칙판='call-rules-2';return row;}),base,'규칙판');
  assert.notEqual(hashOf(row=>{row.명세.상대='비주얼';return row;}),base,'상대');
 });

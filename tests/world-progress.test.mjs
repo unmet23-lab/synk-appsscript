@@ -49,19 +49,19 @@ const 칸 = (calls, wrongCalls) => ({ calls, wrongCalls });
 const 손위표 = 배우부름 => ({
   규칙판: 'call-rules-1',
   아이돌: {
-    opalin: { 언니: 칸(['언니'], ['형', '누나', '오빠']), 선배: 칸(['선배', '선배님'], ['형', '오빠']) },
-    swell: { 형: 칸(['형'], ['언니', '누나', '오빠']), 선배: 칸(['선배', '선배님'], ['언니', '누나']) },
+    rivet: { 언니: 칸(['언니'], ['형', '누나', '오빠']), 선배: 칸(['선배', '선배님'], ['형', '오빠']) },
+    noctin: { 형: 칸(['형'], ['언니', '누나', '오빠']), 선배: 칸(['선배', '선배님'], ['언니', '누나']) },
   },
   배우: {
-    opalin: { 언니: 칸([배우부름], ['언니', '형']), 선배: 칸([배우부름], ['언니', '형']) },
-    swell: { 형: 칸([배우부름], ['언니', '형']), 선배: 칸([배우부름], ['언니', '형']) },
+    rivet: { 언니: 칸([배우부름], ['언니', '형']), 선배: 칸([배우부름], ['언니', '형']) },
+    noctin: { 형: 칸([배우부름], ['언니', '형']), 선배: 칸([배우부름], ['언니', '형']) },
   },
 });
 const 리더첫답표 = 손위표('선배님'); // 배우 문은 리더 첫 답에서 네 칸 모두 「선배님」
 const 편한부름표 = 손위표('선배'); // 리더가 편하게 부르라고 한 뒤
 const 막내표 = (() => {
   const 없음 = 칸([], ['언니', '형', '누나', '오빠', '선배', '선배님']);
-  const 문 = { opalin: { 언니: 없음, 선배: 없음 }, swell: { 형: 없음, 선배: 없음 } };
+  const 문 = { rivet: { 언니: 없음, 선배: 없음 }, noctin: { 형: 없음, 선배: 없음 } };
   return { 규칙판: 'call-rules-1', 아이돌: 문, 배우: 문 };
 })();
 const 방이름 = { 아이돌: '{팀}', 배우: '「안녕, 서울」 출연진' };
@@ -317,7 +317,7 @@ const 진도칸기본 = { team: null, addr: null, auditionDoor: null, door: null
 
 function 지난화다시하기(나) {
   나.그대로(진도.화열기, 's1e02', { 때: 지금() });
-  assert.equal(나.그대로(진도.지원서내기, { call: '선배', picked: 'opalin' }).처음, false);
+  assert.equal(나.그대로(진도.지원서내기, { call: '선배', picked: 'rivet' }).처음, false);
   나.그대로(진도.화마침, 's1e02', { 때: 지금() });
   assert.equal(진도.자리에서열것(나.기록, '1급').열것, '지나감');
   나.그대로(진도.화열기, 's1e05', { 때: 지금() });
@@ -336,10 +336,10 @@ function 지난화다시하기(나) {
 }
 
 for (const 경우 of [
-  { 이름: '부스 「언니」, 아이돌 문', 부스: '언니', call: '언니', picked: null, 꿈: 'idol', 꿈바꿈: null, team: 'opalin', addr: '언니', door: 'idol', auditionDoor: 'idol' },
-  { 이름: '부스 빈 값, 지원서 「선배」와 스웰, ① 뒤 배우로 바꿈', 부스: null, call: '선배', picked: 'swell', 꿈: 'idol', 꿈바꿈: 'actor', team: 'swell', addr: '선배', door: 'actor', auditionDoor: 'idol' },
-  { 이름: '부스 「선배」, 배우로 ①을 보고 아이돌로 바꿈', 부스: '선배', call: '선배', picked: 'opalin', 꿈: 'actor', 꿈바꿈: 'idol', team: 'opalin', addr: '선배', door: 'idol', auditionDoor: 'actor' },
-  { 이름: '부스 「누나」, 아이돌 문', 부스: '누나', call: '누나', picked: null, 꿈: 'idol', 꿈바꿈: null, team: 'swell', addr: '형', door: 'idol', auditionDoor: 'idol' },
+  { 이름: '부스 「언니」, 아이돌 문', 부스: '언니', call: '언니', picked: null, 꿈: 'idol', 꿈바꿈: null, team: 'rivet', addr: '언니', door: 'idol', auditionDoor: 'idol' },
+  { 이름: '부스 빈 값, 지원서 「선배」와 녹틴, ① 뒤 배우로 바꿈', 부스: null, call: '선배', picked: 'noctin', 꿈: 'idol', 꿈바꿈: 'actor', team: 'noctin', addr: '선배', door: 'actor', auditionDoor: 'idol' },
+  { 이름: '부스 「선배」, 배우로 ①을 보고 아이돌로 바꿈', 부스: '선배', call: '선배', picked: 'rivet', 꿈: 'actor', 꿈바꿈: 'idol', team: 'rivet', addr: '선배', door: 'idol', auditionDoor: 'actor' },
+  { 이름: '부스 「누나」, 아이돌 문', 부스: '누나', call: '누나', picked: null, 꿈: 'idol', 꿈바꿈: null, team: 'noctin', addr: '형', door: 'idol', auditionDoor: 'idol' },
 ]) {
   test(`정상 경로(${경우.이름}): 나갔다 돌아오기, 다시 하기를 거쳐도 불변식 넷을 지키고 값이 한 번만 적힌다`, () => {
     const 처음 = 일화기록({ dream: 경우.꿈 });
@@ -401,8 +401,8 @@ for (const 경우 of [
 test('불변식어김은 네 불변식을 하나씩 짚는다', () => {
   assert.deepEqual(진도.불변식어김({ door: 'idol' }), ['door가 있는데 team이 없다', 'door가 있는데 auditionDoor가 없다']);
   assert.deepEqual(진도.불변식어김({ epDone: { s1e05: 1 } }), ['5화를 마쳤는데 door가 없다']);
-  assert.deepEqual(진도.불변식어김({ team: 'opalin', auditionDoor: 'idol', door: 'idol', epDone: { s1e05: 1 } }), ['아이돌 문으로 5화를 마쳤는데 memberColor가 없다']);
-  assert.deepEqual(진도.불변식어김({ team: 'swell', auditionDoor: 'idol', door: 'actor', epDone: { s1e05: 1 } }), []);
+  assert.deepEqual(진도.불변식어김({ team: 'rivet', auditionDoor: 'idol', door: 'idol', epDone: { s1e05: 1 } }), ['아이돌 문으로 5화를 마쳤는데 memberColor가 없다']);
+  assert.deepEqual(진도.불변식어김({ team: 'noctin', auditionDoor: 'idol', door: 'actor', epDone: { s1e05: 1 } }), []);
 });
 
 test('차례에 맞지 않는 쓰기는 거절되고 기록은 그대로다', () => {
@@ -541,7 +541,7 @@ test('계측: 지원서는 처음 낼 때 한 번, 화를 처음 연 사건과 �
   나.나갔다돌아오기();
   const 다시 = 나.그대로(진도.지원서내기, { call: '언니' });
   assert.equal(다시.처음, false);
-  assert.deepEqual(다시.값, { call: '언니', team: 'opalin', addr: '언니' });
+  assert.deepEqual(다시.값, { call: '언니', team: 'rivet', addr: '언니' });
   나.쓰기(진도.화마침, 's1e02', { 때: 지금() });
   응시하기(나, '1급'); 화지나기(나, 's1e03'); 화지나기(나, 's1e04'); 응시하기(나, '2급');
   // 5화를 처음 연 사건(첫 답 비율의 분모)은 첫 답 전에 나간 학생에게도 남는다
@@ -1107,8 +1107,8 @@ test('지원서와 부스의 부르는 말', () => {
   나.쓰기(진도.화열기, 's1e02', { 때: 지금() });
   나.거절(진도.지원서내기, '낼수없음', { call: '선배' });
   나.거절(진도.지원서내기, '낼수없음', { call: '선배', picked: 'blue' });
-  const r = 나.쓰기(진도.지원서내기, { call: '선배', picked: 'opalin' });
-  assert.deepEqual(r.patch, { call: '선배', team: 'opalin', addr: '선배' });
+  const r = 나.쓰기(진도.지원서내기, { call: '선배', picked: 'rivet' });
+  assert.deepEqual(r.patch, { call: '선배', team: 'rivet', addr: '선배' });
   assert.equal(진도.부스고정(나.기록), '선배');
   나.거절(진도.부스부르는말, '지원서냄', '언니');
 });
@@ -1144,7 +1144,7 @@ test('진도칸읽기는 망가진 값을 그 칸이나 그 줄만 없는 것으
   망가짐.auditions = [...망가짐.auditions, { 자리: '1급', 판: '공통', 회차: 9, 벌: 1, 벌물음: ['a', 'b'], 읽기: ['a', 'b', 'c'], 듣기: ['d', 'e', 'f'], 시작: 1 }, { 자리: '9급' }];
   const 읽음 = 진도.진도칸읽기(망가짐);
   assert.equal(읽음.addr, null);
-  assert.equal(읽음.team, 'opalin');
+  assert.equal(읽음.team, 'rivet');
   assert.deepEqual(Object.keys(읽음.epOpen).sort(), ['s1e02', 's1e03', 's1e04', 's1e05']);
   assert.deepEqual(ids(읽음.room), [...오화ids, 'ok-1']);
   assert.equal(읽음.room.at(-1).값, null);

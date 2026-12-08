@@ -61,8 +61,13 @@ for (const d of ep.촬영일) for (const {row, list, i} of rowsOf(d)) {
 }
 // 4. 금지 낱말 · 줄표 · id 자리
 const 글만 = src.split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join('\n');
-for (const w of ['윤슬', '세린', '미아', '소이', '노아', '시우', '재윤', '유찬', '오팔린', '스웰', 'OPALIN', 'SWELL', 'Opalin', 'Swell', '쇼케이스', '영화제', '시사회', '티저', '수민', '계약', '정산', '출연료', '숙소']) if (글만.includes(w)) 문제.push(`금지 낱말 ${w}`);
-for (const w of ['윤슬', '세린', '미아', '소이', '노아', '시우', '재윤', '유찬', '오팔린', '스웰', '쇼케이스', '영화제']) if (src.includes(w)) 문제.push(`주석까지 ${w}`);
+// 두 팀 이름과 여덟 멤버 이름은 옛 팀(오팔린 · 스웰)과 지금 팀(리벳 · 녹틴, 12-09) 모두 막는다. 「보니」(가 보니까)와 「Rea」(Really)는 낱말 경계로만 본다.
+const 이름낱말 = ['윤슬', '세린', '미아', '소이', '노아', '시우', '재윤', '유찬', '오팔린', '스웰', 'OPALIN', 'SWELL', 'Opalin', 'Swell', '카린', '루이', '레아', '보니', '태혁', '카일', '제이든', '도하', '리벳', '녹틴', 'RIVET', 'NOCTIN', 'Rivet', 'Noctin', 'Karin', 'Rui', 'Rea', 'Bonnie', 'Taehyuk', 'Kyle', 'Jayden', 'Doha'];
+const 낱말로 = w => new RegExp(/^[A-Za-z]/.test(w) ? `\b${w}\b` : `(?<![가-힣])${w}(?![가-힣])|${w}(?:아|야|언니|형|누나|오빠|님|씨)(?![가-힣])`);
+for (const w of 이름낱말) if (낱말로(w).test(글만)) 문제.push(`금지 낱말 ${w}`);
+for (const w of ['쇼케이스', '영화제', '시사회', '티저', '수민', '계약', '정산', '출연료', '숙소']) if (글만.includes(w)) 문제.push(`금지 낱말 ${w}`);
+for (const w of 이름낱말) if (낱말로(w).test(src)) 문제.push(`주석까지 ${w}`);
+for (const w of ['쇼케이스', '영화제']) if (src.includes(w)) 문제.push(`주석까지 ${w}`);
 const 멤버글 = [...room.줄.filter(r => r.글).flatMap(r => [r.말, r.제목, ...Object.values(r.꿈판 || {}).flatMap(v => [v.말, v.제목])]), ...['리더', '막내', '비주얼', '상대역'].flatMap(k => ep.되묻기[k])].filter(Boolean);
 for (const t of 멤버글) if (/언니|형|누나|오빠/.test(t)) 문제.push(`멤버 줄 호칭 ${t}`);
 for (const t of [ep.지난회, ep.목표, ep.카드.제목, ...ep.카드.줄, ep.예고.한줄]) if (t.includes('—')) 문제.push(`줄표 ${t}`);

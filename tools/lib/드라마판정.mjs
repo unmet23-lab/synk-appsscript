@@ -5366,14 +5366,14 @@ function numericPostscript(pairs,line,models){
 // 위의 열쇠말 길은 말이 받아 적은 답 어디에 들어 있기만 하면 말한 것으로 본다(findIn). 그래서 「선배」 자리의 「대선배님」, 「형」 자리의
 // 「형광펜」도 붙는다. 부르는 말은 열쇠말에 넣지 않고 이 검사가 따로 본다. 열쇠말 · 통째 닮음 · 끝맺음 · nextTake 길은 그대로다.
 // · 멤버 한 사람에게 하는 학생 줄은 원문 명세 안에 부르는 말 표를 둔다(대본 원문이라 검수 지문에 든다 — 한 칸이나 규칙판을 바꾸면 다시 검수).
-//     부르는말: {규칙판:'call-rules-1', 아이돌|배우: {opalin|swell: {언니|형|선배: {calls:[받는 말], wrongCalls:[받지 않는 말]}}}}
-//   칸은 문마다 넷(언니와 opalin, 형과 swell, 선배와 opalin, 선배와 swell)이고, 두 칸에 없는 호칭은 어느 쪽도 아니다.
+//     부르는말: {규칙판:'call-rules-1', 아이돌|배우: {rivet|noctin: {언니|형|선배: {calls:[받는 말], wrongCalls:[받지 않는 말]}}}}
+//   칸은 문마다 넷(언니와 rivet, 형과 noctin, 선배와 rivet, 선배와 noctin)이고, 두 칸에 없는 호칭은 어느 쪽도 아니다.
 //   받는 말이 있는 줄의 모범 대사와 허용 변형은 호칭을 글자로 적지 않고 맨 앞에 호칭 자리 하나({호칭}, 바로 뒤에 쉼표, 조사 없음)를 둔다.
 //   받는 말이 없는 칸(막내)의 줄에는 호칭 자리가 없다.
 // · 칸 펼치기(expandCallCell)가 학생의 문 · addr · team과 상대 이름으로 그 칸을 편다. 표가 있는 명세를 펼치지 않고 judgeLine에 넣으면
 //   판정하지 않고 던진다(표를 모르는 쪽이 표를 건너뛰고 틀린 호칭을 붙이지 않게).
 // · 부르는 말 검사(callCheck)는 숫자 읽기 · 자모 바꾸기 전의 받아 적은 글을 띄어쓰기와 문장 부호로 나눈 어절로 본다. 어절이 호칭 그대로이거나,
-//   호칭 뒤에 조사 하나만 붙었거나, 그 상대의 이름 바로 뒤에 호칭이 붙은 꼴(윤슬언니, 뒤에 조사 하나까지)이면 그 호칭을 부른 것으로 센다.
+//   호칭 뒤에 조사 하나만 붙었거나, 그 상대의 이름 바로 뒤에 호칭이 붙은 꼴(카린언니, 뒤에 조사 하나까지)이면 그 호칭을 부른 것으로 센다.
 //   받지 않는 말을 하나라도 불렀으면 call-wrong, 그렇지 않은데 받는 말이 있고 하나도 부르지 않았으면 call-unheard 노트를 통째 닮음과
 //   다른 노트보다 먼저 준다. call-unheard는 받아 적기가 호칭을 놓친 답도 받는다(짧은 열쇠말을 단정하지 않는 규칙의 예외 — 배울 것이 호칭이라서).
 // · 두 칸(calls · wrongCalls)도 표도 없는 명세는 이 검사를 건너뛰어 판정이 그대로다. 그래서 DRAMA_JUDGE_VERSION을 올리지 않는다(1화 검수 지문 그대로).
@@ -5386,10 +5386,10 @@ const CALL_PARTICLES=Object.freeze(['아','야','이','가','은','는','을','�
 const CALL_SLOT='{호칭}';
 // 학생의 문(door 값)과 표의 문 키.
 const CALL_DOORS=Object.freeze({idol:'아이돌',actor:'배우'});
-// addr와 team의 짝(설계 3-2): 언니는 늘 오팔린, 형은 늘 스웰, 선배만 두 팀에 있다. id는 talk 은행 칸 항목 id에 쓰는 로마자다.
+// addr와 team의 짝(설계 3-2): 언니는 늘 리벳, 형은 늘 녹틴, 선배만 두 팀에 있다. id는 talk 은행 칸 항목 id에 쓰는 로마자다.
 const CALL_PAIRS=Object.freeze([
- Object.freeze({addr:'언니',team:'opalin',id:'eonni'}),Object.freeze({addr:'형',team:'swell',id:'hyeong'}),
- Object.freeze({addr:'선배',team:'opalin',id:'seonbae'}),Object.freeze({addr:'선배',team:'swell',id:'seonbae'})
+ Object.freeze({addr:'언니',team:'rivet',id:'eonni'}),Object.freeze({addr:'형',team:'noctin',id:'hyeong'}),
+ Object.freeze({addr:'선배',team:'rivet',id:'seonbae'}),Object.freeze({addr:'선배',team:'noctin',id:'seonbae'})
 ]);
 /** 부르는 말 표의 칸 여덟(문 둘과 addr · team 짝 넷). talk 은행 빌더가 이 차례로 펼친다. */
 export const CALL_CELLS=Object.freeze(Object.keys(CALL_DOORS).flatMap(door=>CALL_PAIRS.map(({addr,team})=>Object.freeze({door,addr,team}))));
@@ -5397,7 +5397,7 @@ const CALL_TABLE_ERROR='부르는말 표가 있는 명세는 칸 펼치기(expan
 const hasCallTable=spec=>spec?.부르는말!=null;
 const callPair=(addr,team)=>CALL_PAIRS.find(pair=>pair.addr===addr&&pair.team===team)||null;
 const callList=value=>Array.isArray(value)?value.filter(word=>typeof word==='string'&&word):[];
-/** talk 은행에서 부르는 말 표가 있는 줄의 칸 항목 id: 줄 id 뒤에 「:문.addr.team」(addr는 로마자 eonni · hyeong · seonbae). 예 s1e05-r2:idol.eonni.opalin. */
+/** talk 은행에서 부르는 말 표가 있는 줄의 칸 항목 id: 줄 id 뒤에 「:문.addr.team」(addr는 로마자 eonni · hyeong · seonbae). 예 s1e05-r2:idol.eonni.rivet. */
 export function callCellId(lineId,{door,addr,team}={}){
  const pair=callPair(addr,team);
  if(!Object.hasOwn(CALL_DOORS,door)||!pair)throw new TypeError(`부르는말 표에 없는 칸: ${door} ${team} ${addr}`);
@@ -5405,7 +5405,7 @@ export function callCellId(lineId,{door,addr,team}={}){
 }
 /**
  * 칸 펼치기 — 원문 명세(drama-spec-review-unit.mjs dramaSpecOf가 낸 꼴)를 학생의 칸으로 편다. 셈하지 않는다.
- * door: 'idol'|'actor', addr: '언니'|'형'|'선배', team: 'opalin'|'swell', name: 그 상대의 이름(부르는 쪽이 명세의 상대로 인물표에서 찾아 넘긴다.
+ * door: 'idol'|'actor', addr: '언니'|'형'|'선배', team: 'rivet'|'noctin', name: 그 상대의 이름(부르는 쪽이 명세의 상대로 인물표에서 찾아 넘긴다.
  * 원문에 없는 값이라 검수 지문에 들지 않는다). 그 칸의 calls · wrongCalls를 넣고, 상대 이름을 names와 callName에 넣고, line과 variants의
  * {호칭}을 calls의 첫 호칭으로 채우고, 표는 뺀다. 표가 없는 명세는 그대로 돌려주고, 표에 그 칸이 없으면 던진다.
  */
