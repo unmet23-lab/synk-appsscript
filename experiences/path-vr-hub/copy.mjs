@@ -1,14 +1,16 @@
-// SYNK PATH live VR lobby: fixed wording in four languages (ko, mn, en, vi).
+// SYNK PATH live VR lobby: fixed wording in six languages (ko, mn, en, vi, zh, uz).
 // Every language carries the same keys; card order and links live in CARDS.
 
-export const LANGS = Object.freeze(['ko', 'mn', 'en', 'vi']);
+export const LANGS = Object.freeze(['ko', 'mn', 'en', 'vi', 'zh', 'uz']);
 export const DEFAULT_LANG = 'ko';
 
 export const LANG_BUTTONS = Object.freeze([
   { lang: 'ko', label: 'KO' },
   { lang: 'mn', label: 'MN' },
   { lang: 'en', label: 'EN' },
-  { lang: 'vi', label: 'VI' }
+  { lang: 'vi', label: 'VI' },
+  { lang: 'zh', label: 'ZH' },
+  { lang: 'uz', label: 'UZ' }
 ]);
 
 export const CARDS = Object.freeze([
@@ -348,7 +350,7 @@ export const COPY = Object.freeze({
     passport: {
       title: 'Hộ chiếu trải nghiệm nơi làm việc Hàn Quốc',
       subEmpty: 'Mỗi ca thực cảnh hoàn thành sẽ tự động đóng dấu trên thiết bị này.',
-      subCareOnly: 'Bạn đã nhận dấu phỏng vấn điều dưỡng. Hãy tiếp tục trải nghiệm bảy nơi làm việc thực cảnh nhé.',
+      subCareOnly: 'Bạn đã nhận dấu phỏng vấn nhân viên chăm sóc. Hãy tiếp tục trải nghiệm bảy nơi làm việc thực cảnh nhé.',
       subProgress: 'Bạn đã hoàn thành {n} trên 7 nơi làm việc. Hoàn thành cả bảy để đủ dấu hộ chiếu.',
       subFull: 'Bạn đã hoàn thành trọn vẹn cả bảy nơi làm việc thực cảnh tại Hàn Quốc!',
       chipsLabel: 'Dấu hoàn thành nơi làm việc',
@@ -415,7 +417,7 @@ export const COPY = Object.freeze({
       },
       care: {
         badge: 'Phỏng vấn chăm sóc',
-        title: 'Phỏng vấn điều dưỡng chăm sóc',
+        title: 'Phỏng vấn nhân viên chăm sóc',
         place: 'Phòng phỏng vấn cơ sở chăm sóc',
         desc: 'Luyện phỏng vấn thực cảnh, tự trả lời bằng tiếng Hàn trước ba người phỏng vấn về động lực ứng tuyển và các tình huống chăm sóc.',
         cta: 'Mở luyện phỏng vấn'
@@ -425,6 +427,206 @@ export const COPY = Object.freeze({
     bannerDesc: 'Từ chuẩn bị du học Hàn Quốc đến trải nghiệm nơi làm việc bằng VR thực cảnh và kết nối việc làm, chỉ cần một dòng email để nhận thông báo ra mắt.',
     bannerCta: 'Đăng ký trước ra mắt 02/2027',
     notice: 'Bản trải nghiệm | Dự kiến ra mắt tháng 2/2027'
+  },
+  zh: {
+    htmlLang: 'zh-Hans',
+    title: 'SYNK PATH | 韩国职场实景 VR',
+    langLabel: '选择语言',
+    gridLabel: '职场体验列表',
+    tag: 'SYNK PATH 实战职场体验',
+    h1: '提前体验在韩国职场上班的第一天',
+    lead: '这不是看题选答案的问卷，而是由真人演员扮演的客人、买家和患者与您面对面，由您亲口用韩语接待的实景 VR 体验。在上方选择母语，就能带着提示字幕开始体验。',
+    qr: {
+      openBtn: '现场二维码',
+      title: '展会现场扫码入口',
+      sub: '用手机相机扫一扫，就能直接以您所选的语言打开职场实景 VR 大厅。',
+      scanHint: '用相机扫描二维码，马上开始',
+      copyBtn: '复制链接',
+      copiedToast: '已复制大厅链接',
+      posterBtn: '保存二维码海报',
+      posterSavedToast: '已保存现场二维码海报',
+      closeBtn: '关闭'
+    },
+    passport: {
+      title: '我的韩国职场体验护照',
+      subEmpty: '每完成一个实景职场，本设备都会自动为您盖上完成章。',
+      subCareOnly: '您已获得护理员面试印章。接着把七个实景职场也一一盖满吧。',
+      subProgress: '您已完成 {n} 个职场。走完全部七个职场，就能集齐整本护照。',
+      subFull: '您已走完全部七个韩国实景职场！',
+      chipsLabel: '职场完成印章',
+      careTag: '面试',
+      doneBadge: '已完成',
+      pendingBadge: '未体验',
+      saveBtn: '保存护照卡',
+      shareBtn: '马上分享护照',
+      savedToast: '已保存职场护照卡',
+      sharedToast: '已分享职场护照卡',
+      savedAndCopiedToast: '已保存护照卡并复制链接',
+      cardTitle: '韩国职场体验护照',
+      cardFullTitle: '韩国 7 大职场全部完成'
+    },
+    cards: {
+      hotel: {
+        badge: '旅游服务',
+        title: '酒店前台',
+        place: '首尔五星级酒店大堂',
+        desc: '亲口为三位客人办理入住：赶着开视频会议的商务客、对房间不满的客人，还有细心的老顾客。',
+        cta: '体验酒店前台'
+      },
+      trade: {
+        badge: '海外销售与贸易',
+        title: '海外销售与贸易',
+        place: '首尔江南的出口公司',
+        desc: '在装船截止前揪出单据错字，为漏发货向买家致歉，再与老买家敲定条件，就像真的在上班一样。',
+        cta: '体验海外销售'
+      },
+      medical: {
+        badge: '国际诊疗中心',
+        title: '医疗协调员',
+        place: '首尔江南国际诊疗中心',
+        desc: '术前核对过敏记录，安抚久等的患者并安排优先就诊，再亲自说明复诊处方。',
+        cta: '体验医疗协调员'
+      },
+      kbeauty: {
+        badge: '美妆旗舰店',
+        title: 'K-Beauty 美妆顾问',
+        place: '首尔圣水旗舰店',
+        desc: '为敏感肌核对成分，处理免税单和赠品漏给的投诉，再为老顾客下礼盒订单。',
+        cta: '体验 K-Beauty 美妆顾问'
+      },
+      cafe: {
+        badge: '精品咖啡馆',
+        title: '咖啡师',
+        place: '首尔延南洞精品咖啡馆',
+        desc: '确认牛奶过敏客人的燕麦奶低因订单，补上漏掉的自带杯折扣重新结账，再为老顾客磨豆打包。',
+        cta: '体验咖啡师'
+      },
+      startup: {
+        badge: 'IT 产品团队',
+        title: 'IT 初创公司办公室',
+        place: '首尔圣水产品工作室',
+        desc: '在晨会上核对 API 和多语言设计稿，发布前 30 分钟拦下重复付款的点击错误，再和团队一起准备合作方演示。',
+        cta: '体验 IT 初创公司'
+      },
+      airport: {
+        badge: '航空地勤',
+        title: '仁川机场值机',
+        place: '仁川机场第二航站楼',
+        desc: '提醒旅客随身携带充电宝并确认重量，补上转机音响设备漏贴的标签，再为 VIP 办理贵宾室手续。',
+        cta: '体验仁川机场值机'
+      },
+      care: {
+        badge: '护理面试',
+        title: '护理员求职面试',
+        place: '养老机构面试室',
+        desc: '面对三位面试官，用韩语亲口回答求职动机和护理情境问题的实景面试练习。',
+        cta: '打开面试练习'
+      }
+    },
+    bannerTitle: '抢先获取 2027 年 2 月正式上线的消息',
+    bannerDesc: '从准备赴韩留学，到实景 VR 职场体验和就业对接，留下一个邮箱就能收到上线通知。',
+    bannerCta: '预约 2027 年 2 月上线',
+    notice: '体验版 | 预计 2027 年 2 月正式上线'
+  },
+  uz: {
+    htmlLang: 'uz',
+    title: 'SYNK PATH | Koreya ish joylari jonli VR',
+    langLabel: 'Tilni tanlang',
+    gridLabel: 'Ish joyi tajribalari roʻyxati',
+    tag: 'SYNK PATH jonli ish joyi tajribasi',
+    h1: 'Koreyadagi birinchi ish kuningizni oldindan sinab koʻring',
+    lead: 'Bu oʻqib belgilanadigan soʻrovnoma emas. Haqiqiy aktyorlar oʻynagan mehmon, xaridor va bemorlar bilan yuzma-yuz turib, koreys tilida oʻzingiz gapirib xizmat koʻrsatadigan jonli VR tajribasi. Yuqorida ona tilingizni tanlasangiz, yordamchi subtitrlar bilan sinab koʻrasiz.',
+    qr: {
+      openBtn: 'QR kod',
+      title: 'Koʻrgazma uchun tezkor QR',
+      sub: 'Telefon kamerasi bilan skanerlang, ish joyi VR zali siz tanlagan tilda darhol ochiladi.',
+      scanHint: 'QR kodni kamera bilan skanerlab, hoziroq boshlang',
+      copyBtn: 'Havolani nusxalash',
+      copiedToast: 'Zal havolasi nusxalandi',
+      posterBtn: 'QR posterni saqlash',
+      posterSavedToast: 'Koʻrgazma QR posteri saqlandi',
+      closeBtn: 'Yopish'
+    },
+    passport: {
+      title: 'Mening Koreya ish joyi pasportim',
+      subEmpty: 'Har bir jonli ish joyini tugatganingizda, bu qurilmada avtomatik muhr bosiladi.',
+      subCareOnly: 'Parvarish xodimi suhbati muhrini oldingiz. Endi yetti jonli ish joyini ham toʻldirib chiqing.',
+      subProgress: '{n} ta ish joyini tugatdingiz. Yettitasini ham tugatsangiz, toʻliq pasport tayyor boʻladi.',
+      subFull: 'Koreyadagi yetti jonli ish joyining hammasini tugatdingiz!',
+      chipsLabel: 'Ish joyi muhrlari',
+      careTag: 'Suhbat',
+      doneBadge: 'Tugatildi',
+      pendingBadge: 'Hali emas',
+      saveBtn: 'Pasportni saqlash',
+      shareBtn: 'Pasportni ulashish',
+      savedToast: 'Ish joyi pasport kartasi saqlandi',
+      sharedToast: 'Ish joyi pasport kartasi ulashildi',
+      savedAndCopiedToast: 'Pasport kartasi saqlandi, havola nusxalandi',
+      cardTitle: 'Koreya ish joyi pasporti',
+      cardFullTitle: 'Koreyadagi 7 ish joyi toʻliq tugatildi'
+    },
+    cards: {
+      hotel: {
+        badge: 'Turizm xizmati',
+        title: 'Mehmonxona qabulxonasi',
+        place: 'Seuldagi besh yulduzli mehmonxona zali',
+        desc: 'Uch mehmonni oʻzingiz gapirib joylashtirasiz: videoqoʻngʻiroq kutayotgan xizmat safaridagi mehmon, xonadan norozi mehmon va eʼtiborli doimiy mijoz.',
+        cta: 'Mehmonxona qabulxonasini sinash'
+      },
+      trade: {
+        badge: 'Xorijiy savdo',
+        title: 'Xorijiy savdo va eksport',
+        place: 'Seul Gangnamdagi eksport kompaniyasi',
+        desc: 'Yuk joʻnatish muddatidan oldin hujjatdagi xatoni toping, kam yetkazilgan yuk uchun xaridordan uzr soʻrang va doimiy xaridor bilan shartlarni kelishing.',
+        cta: 'Xorijiy savdoni sinash'
+      },
+      medical: {
+        badge: 'Xalqaro klinika',
+        title: 'Tibbiy koordinator',
+        place: 'Seul Gangnamdagi xalqaro klinika',
+        desc: 'Muolajadan oldin allergiya kartasini solishtiring, uzoq kutgan bemorni tinchlantirib navbatsiz qabulga yoʻllang va takroriy tashrif retseptini tushuntiring.',
+        cta: 'Tibbiy koordinatorni sinash'
+      },
+      kbeauty: {
+        badge: 'K-Beauty doʻkoni',
+        title: 'K-Beauty maslahatchisi',
+        place: 'Seul Seongsudagi flagman doʻkon',
+        desc: 'Sezgir teri uchun tarkibni tekshiring, soliq qaytarish cheki va sovgʻa tushib qolgani haqidagi shikoyatni hal qiling, doimiy mijozning sovgʻa toʻplami buyurtmasini oling.',
+        cta: 'K-Beauty maslahatchisini sinash'
+      },
+      cafe: {
+        badge: 'Maxsus kofexona',
+        title: 'Kafe baristasi',
+        place: 'Seul Yeonnamdongdagi maxsus kofexona',
+        desc: 'Sutga allergiyasi bor mijozning suli suti va kofeinsiz buyurtmasini tekshiring, unutilgan termos chegirmasini qayta hisoblang, doimiy mijozga kofe donini maydalab qadoqlang.',
+        cta: 'Kafe baristasini sinash'
+      },
+      startup: {
+        badge: 'IT mahsulot jamoasi',
+        title: 'IT startap ofisi',
+        place: 'Seul Seongsudagi mahsulot studiyasi',
+        desc: 'Ertalabki yigʻilishda API va koʻp tilli maketlarni tekshiring, chiqarishdan 30 daqiqa oldin ikki marta toʻlov xatosini toʻxtating va hamkorlar taqdimotini jamoa bilan tayyorlang.',
+        cta: 'IT startapni sinash'
+      },
+      airport: {
+        badge: 'Aviatsiya yer xizmati',
+        title: 'Incheon aeroportida roʻyxatdan oʻtish',
+        place: 'Incheon aeroporti 2-terminal',
+        desc: 'Powerbankni qoʻl yukiga ajratib ogʻirlikni tekshiring, tranzit audio uskunadagi tushib qolgan yorliqni tiklang va VIP zal rasmiyatini bajaring.',
+        cta: 'Incheon aeroportini sinash'
+      },
+      care: {
+        badge: 'Parvarish suhbati',
+        title: 'Parvarish xodimi ish suhbati',
+        place: 'Parvarish muassasasining suhbat xonasi',
+        desc: 'Uch nafar suhbatdosh oldida ishga kirish sababingiz va parvarish holatlari haqidagi savollarga koreys tilida oʻzingiz javob beradigan jonli suhbat mashqi.',
+        cta: 'Suhbat mashqini ochish'
+      }
+    },
+    bannerTitle: '2027-yil fevraldagi rasmiy ochilish xabarini birinchilardan boʻlib oling',
+    bannerDesc: 'Koreyada oʻqishga tayyorgarlikdan tortib jonli VR ish joyi tajribasi va ishga joylashishgacha, bitta email bilan ochilish xabarini olasiz.',
+    bannerCta: '2027-yil fevral uchun oldindan roʻyxatdan oʻtish',
+    notice: 'Sinov versiyasi | 2027-yil fevralda rasmiy ochiladi'
   }
 });
 

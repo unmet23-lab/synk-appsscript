@@ -26,7 +26,9 @@
     { "id": "ko", "label": "한국어", "short": "KO" },
     { "id": "mn", "label": "Монгол", "short": "MN" },
     { "id": "en", "label": "English", "short": "EN" },
-    { "id": "vi", "label": "Tiếng Việt", "short": "VI" }
+    { "id": "vi", "label": "Tiếng Việt", "short": "VI" },
+    { "id": "zh", "label": "中文", "short": "ZH" },
+    { "id": "uz", "label": "Oʻzbek", "short": "UZ" }
   ],
   "clips": {
     "f01_orient": {
@@ -40,7 +42,9 @@
         "ko": "인천공항 첫 출근 환영해요. 카운터 위 체크인 단말기와 여권 안내표를 먼저 보고, 오른쪽 게이트 무전기부터 한 번 눌러 볼까요?",
         "mn": "Инчон нисэх буудалд анхны өдөр тавтай морил. Лангуу дээрх бүртгэлийн дэлгэц, паспортын зааврыг хараад баруун талын гарцын станцыг нэг дарж үзье.",
         "en": "Welcome to your first shift at Incheon Airport. Check the desk monitor and passport guide on the counter, then tap the gate intercom on your right.",
-        "vi": "Chào mừng ca làm đầu tiên tại sân bay Incheon. Hãy xem màn hình làm thủ tục và bảng hướng dẫn hộ chiếu, rồi nhấn máy liên lạc cổng bên phải nhé."
+        "vi": "Chào mừng ca làm đầu tiên tại sân bay Incheon. Hãy xem màn hình làm thủ tục và bảng hướng dẫn hộ chiếu, rồi nhấn máy liên lạc cổng bên phải nhé.",
+        "zh": "欢迎第一天在仁川机场上班。先看看柜台上的值机终端和护照指南，再按一下右边的登机口对讲机好吗？",
+        "uz": "Incheon aeroportidagi birinchi ish kuningizga xush kelibsiz. Peshtaxtadagi roʻyxatga olish terminali va pasport yoʻriqnomasini koʻrib, oʻng tomondagi chiqish eshigi ratsiyasini bir bosib koʻrasizmi?"
       }
     },
     "f02_handover": {
@@ -54,7 +58,9 @@
         "ko": "좋아요. 마침 도쿄행 비행기 수속하러 강유찬 승객이 오네요. 위탁 가방 안 보조배터리와 수하물 무게부터 꼭 확인해 주세요.",
         "mn": "Сайн байна. Яг Токио чиглэлийн нислэгт бүртгүүлэхээр Кан Юүчан зорчигч ирж байна. Тээш доторх зөөврийн цэнэглэгч ба жинг заавал шалгаарай.",
         "en": "Great. Passenger Kang Yuchan is here to check in for Tokyo. Please check the power bank inside his suitcase and the baggage weight first.",
-        "vi": "Tốt lắm. Hành khách Kang Yuchan đang đến làm thủ tục chuyến bay Tokyo. Nhớ kiểm tra pin dự phòng trong hành lý ký gửi và cân nặng trước nhé."
+        "vi": "Tốt lắm. Hành khách Kang Yuchan đang đến làm thủ tục chuyến bay Tokyo. Nhớ kiểm tra pin dự phòng trong hành lý ký gửi và cân nặng trước nhé.",
+        "zh": "很好。正好乘客Kang Yuchan来办理飞往东京的值机。请务必先确认托运箱里的充电宝和行李重量。",
+        "uz": "Yaxshi. Tokioga uchadigan yoʻlovchi Kang Yuchan roʻyxatdan oʻtish uchun kelyapti. Avval topshiriladigan chamadon ichidagi powerbank va bagaj ogʻirligini albatta tekshiring."
       }
     },
     "f03_yuchan_in": {
@@ -68,7 +74,9 @@
         "ko": "안녕하세요, 강유찬입니다. 도쿄행 체크인하려는데 캐리어가 25킬로그램이고 안에 보조배터리가 들어 있어요. 그냥 위탁해도 될까요?",
         "mn": "Сайн байна уу, Кан Юүчан байна. Токиогийн нислэгт бүртгүүлэх гэсэн юм, чемодан 25 кг бөгөөд дотор нь зөөврийн цэнэглэгч бий. Ингээд өгчихөж болох уу?",
         "en": "Hello, I am Kang Yuchan checking in for Tokyo. My suitcase is 25 kilograms and has a power bank inside. Can I just check it in as is?",
-        "vi": "Xin chào, tôi là Kang Yuchan làm thủ tục đi Tokyo. Vali nặng 25 kg và có pin dự phòng bên trong, gửi ký gửi luôn có được không ạ?"
+        "vi": "Xin chào, tôi là Kang Yuchan làm thủ tục đi Tokyo. Vali nặng 25 kg và có pin dự phòng bên trong, gửi ký gửi luôn có được không ạ?",
+        "zh": "您好，我是Kang Yuchan。我要办理飞往东京的值机，行李箱有25公斤，里面有充电宝。可以直接托运吗？",
+        "uz": "Assalomu alaykum, men Kang Yuchan. Tokio reysiga roʻyxatdan oʻtmoqchiman, chamadonim 25 kilogramm va ichida powerbank bor. Shundayligicha topshirsam boʻladimi?"
       }
     },
     "f03b_yuchan_listen": {
@@ -78,7 +86,7 @@
       "loop": true,
       "muted": true,
       "caption": "",
-      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "", "zh": "", "uz": "" }
     },
     "c1_impatient": {
       "src": "assets/cinema/c1_impatient.mp4",
@@ -91,7 +99,9 @@
         "ko": "저기, 탑승 마감 시간이 얼마 안 남아서요. 보조배터리랑 수하물 확인이 오래 걸리나요?",
         "mn": "Уучлаарай, суух хугацаа дуусах дөхөж байна. Цэнэглэгч болон тээш шалгахад удах уу?",
         "en": "Excuse me, boarding closes soon. Will checking the power bank and baggage take long?",
-        "vi": "Xin lỗi, sắp hết giờ lên máy bay rồi. Kiểm tra pin dự phòng và hành lý có mất nhiều thời gian không ạ?"
+        "vi": "Xin lỗi, sắp hết giờ lên máy bay rồi. Kiểm tra pin dự phòng và hành lý có mất nhiều thời gian không ạ?",
+        "zh": "不好意思，登机快截止了。充电宝和行李的确认要很久吗？",
+        "uz": "Kechirasiz, samolyotga chiqish tugashiga oz vaqt qoldi. Powerbank va bagajni tekshirish uzoq choʻziladimi?"
       }
     },
     "f03w_yuchan_warn": {
@@ -105,7 +115,9 @@
         "ko": "어? 잠깐만요, 보조배터리가 위탁 가방 안에 그대로 들어가 있는데 빼서 기내로 들고 타야 하지 않나요?",
         "mn": "Хүлээгээрэй, зөөврийн цэнэглэгч тээш дотор хэвээрээ байгаа шүү дээ, гаргаад гар тээшиндээ авч орох ёстой биш билүү?",
         "en": "Wait a moment, the power bank is still inside my checked bag. Should I not take it out for carry-on?",
-        "vi": "Khoan đã, pin dự phòng vẫn nằm trong vali ký gửi mà, chẳng phải phải lấy ra xách tay lên cabin sao ạ?"
+        "vi": "Khoan đã, pin dự phòng vẫn nằm trong vali ký gửi mà, chẳng phải phải lấy ra xách tay lên cabin sao ạ?",
+        "zh": "哎？等一下，充电宝还原样放在托运箱里，不是应该拿出来随身带上飞机吗？",
+        "uz": "Voy, bir daqiqa, powerbank hali ham topshiriladigan chamadon ichida turibdi. Uni chiqarib, salonga oʻzim bilan olib kirishim kerak emasmi?"
       }
     },
     "f04_yuchan_happy": {
@@ -119,7 +131,9 @@
         "ko": "아, 보조배터리는 기내로 빼고 무게도 무료로 조정해 주셨군요! 덕분에 안전하게 출발하겠습니다. 감사합니다!",
         "mn": "Аан, цэнэглэгчийг гар тээшинд гаргаж жинг үнэгүй тохируулж өгсөнд баярлалаа! Аюулгүй сайхан нисье.",
         "en": "Oh, taking the power bank as carry-on and waiving the 2 kg difference! Thank you so much for a safe start!",
-        "vi": "À, tách pin dự phòng sang xách tay và điều chỉnh miễn phí 2 kg giúp mình rồi! Cảm ơn bạn nhiều lắm nhé!"
+        "vi": "À, tách pin dự phòng sang xách tay và điều chỉnh miễn phí 2 kg giúp mình rồi! Cảm ơn bạn nhiều lắm nhé!",
+        "zh": "啊，充电宝拿出来随身带，超重也免费帮我调整了！托您的福，我可以安全出发了。谢谢！",
+        "uz": "Aa, powerbankni salonga ajratib, ogʻirlikni ham bepul moslab berdingiz! Sizning tufayli xavfsiz yoʻlga chiqaman. Rahmat!"
       }
     },
     "c2_in": {
@@ -133,7 +147,9 @@
         "ko": "실례합니다, 박제이든인데요. 환승 편으로 넘어오면서 제 음향 장비 기내 취급주의 태그랑 우선 탑승이 전부 빠졌어요. 게이트 마감 전인데 어떡하실 건가요?",
         "mn": "Уучлаарай, Пак Жэйдэн байна. Дамжин нисэх үед миний хөгжмийн төхөөрөмжийн эмзэг шошго ба түрүүлж суух эрх бүгд хасагдчихаж. Гарц хаагдахаас өмнө яах вэ?",
         "en": "Excuse me, I am Park Jayden. My fragile cabin equipment tag and priority boarding both dropped on transfer. The gate is about to close!",
-        "vi": "Xin lỗi, tôi là Park Jayden. Khi nối chuyến thì thẻ hàng dễ vỡ cho thiết bị âm thanh và ưu tiên lên máy bay đều bị mất. Sắp đóng cổng rồi phải làm sao đây?"
+        "vi": "Xin lỗi, tôi là Park Jayden. Khi nối chuyến thì thẻ hàng dễ vỡ cho thiết bị âm thanh và ưu tiên lên máy bay đều bị mất. Sắp đóng cổng rồi phải làm sao đây?",
+        "zh": "打扰一下，我是Park Jayden。转机过来以后，我的音响设备客舱易碎标签和优先登机全都没了。登机口马上要关了，您打算怎么办？",
+        "uz": "Kechirasiz, men Park Jayden. Tranzit reysga oʻtganimda ovoz uskunamning salon uchun moʻrt buyum yorligʻi ham, ustuvor bortga chiqish huquqi ham tushib qolibdi. Chiqish eshigi yopilish arafasida, nima qilasiz?"
       }
     },
     "c2_listen": {
@@ -143,7 +159,7 @@
       "loop": true,
       "muted": true,
       "caption": "",
-      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "", "zh": "", "uz": "" }
     },
     "c2_impatient": {
       "src": "assets/cinema/c2_impatient.mp4",
@@ -156,7 +172,9 @@
         "ko": "지금 탑승 시작 방송 나오고 있잖아요. 장비 태그랑 좌석부터 빨리 확인해 주실 수 없나요?",
         "mn": "Одоо суулт эхлэх зар явж байна шүү дээ. Төхөөрөмжийн шошго болон суудлыг хурдан шалгаад өгөхгүй юу?",
         "en": "Boarding is already being announced. Could you check my equipment tag and seat right away?",
-        "vi": "Đã có thông báo bắt đầu lên máy bay rồi. Bạn kiểm tra nhanh thẻ thiết bị và chỗ ngồi giúp tôi được không?"
+        "vi": "Đã có thông báo bắt đầu lên máy bay rồi. Bạn kiểm tra nhanh thẻ thiết bị và chỗ ngồi giúp tôi được không?",
+        "zh": "现在已经在广播开始登机了。能不能快点先确认我的设备标签和座位？",
+        "uz": "Hozir bortga chiqish boshlangani eʼlon qilinyapti-ku. Uskuna yorligʻi va oʻrindiqni tezroq tekshirib bera olmaysizmi?"
       }
     },
     "c2_happy": {
@@ -170,7 +188,9 @@
         "ko": "아, 바로 사과해 주시고 우선 탑승이랑 취급주의 태그까지 챙겨 주셔서 다행입니다. 덕분에 안심하고 탑승하겠습니다. 고맙습니다!",
         "mn": "Өө, шууд уучлалт гуйж түрүүлж суух эрх ба эмзэг шошго гаргаж өгсөнд санаа амарлаа. Баярлалаа!",
         "en": "Thank you for apologizing right away and issuing both priority boarding and the fragile tag. I can board with peace of mind now!",
-        "vi": "May quá, cảm ơn bạn đã xin lỗi ngay và cấp đủ ưu tiên lên máy bay cùng thẻ dễ vỡ. Tôi yên tâm lên máy bay rồi!"
+        "vi": "May quá, cảm ơn bạn đã xin lỗi ngay và cấp đủ ưu tiên lên máy bay cùng thẻ dễ vỡ. Tôi yên tâm lên máy bay rồi!",
+        "zh": "啊，您马上道歉，还帮我办好了优先登机和易碎标签，太好了。托您的福，我可以安心登机了。谢谢！",
+        "uz": "Aa, darhol uzr soʻrab, ustuvor bortga chiqish va moʻrt buyum yorligʻini ham tayyorlab berganingiz yaxshi boʻldi. Sizning tufayli xotirjam bortga chiqaman. Rahmat!"
       }
     },
     "c2_cold": {
@@ -184,7 +204,9 @@
         "ko": "일단 알겠습니다. 하지만 중요한 장비가 빠진 문제인데 먼저 사과하시고 바로 해결 방법부터 안내해 주셔야죠.",
         "mn": "За ойлголоо. Гэхдээ чухал төхөөрөмжийн асуудал тул эхлээд уучлалт гуйгаад шийдлээ шууд хэлэх ёстой байсан юм.",
         "en": "Understood for now. Still, when essential equipment tags drop, please apologize first and offer an immediate fix.",
-        "vi": "Tạm thời tôi hiểu rồi. Nhưng khi thiết bị quan trọng gặp sự cố, bạn cần xin lỗi trước và hướng dẫn cách xử lý ngay chứ."
+        "vi": "Tạm thời tôi hiểu rồi. Nhưng khi thiết bị quan trọng gặp sự cố, bạn cần xin lỗi trước và hướng dẫn cách xử lý ngay chứ.",
+        "zh": "好吧，我知道了。不过这是重要设备出了问题，您应该先道歉，再马上告诉我解决办法。",
+        "uz": "Hozircha mayli. Lekin bu muhim uskuna bilan bogʻliq muammo, avval uzr soʻrab, darhol yechimini aytishingiz kerak edi."
       }
     },
     "c3_in": {
@@ -198,7 +220,9 @@
         "ko": "안녕하세요, 런던행 탑승하는 한카일입니다. 이번에도 비즈니스 라운지 초대권이랑 우선 수하물 태그, 두 가지 모두 챙겨 주실 수 있을까요?",
         "mn": "Сайн байна уу, Лондон руу нисэх Хан Кайл байна. Энэ удаа ч бизнес амралтын урилга ба түрүү тээшний шошго хоёуланг нь бэлдэж өгөх үү?",
         "en": "Hello, I am Han Kyle departing for London. Could you arrange both the business lounge invitation and the priority baggage tag again today?",
-        "vi": "Xin chào, tôi là Han Kyle bay đi London. Hôm nay bạn chuẩn bị giúp tôi cả phiếu mời phòng chờ thương gia và thẻ hành lý ưu tiên nhé?"
+        "vi": "Xin chào, tôi là Han Kyle bay đi London. Hôm nay bạn chuẩn bị giúp tôi cả phiếu mời phòng chờ thương gia và thẻ hành lý ưu tiên nhé?",
+        "zh": "您好，我是飞往伦敦的Han Kyle。这次也能帮我准备好商务休息室邀请券和优先行李标签这两样吗？",
+        "uz": "Assalomu alaykum, men Londonga uchayotgan Han Kyle. Bu safar ham biznes zal taklifnomasi va ustuvor bagaj yorligʻi, ikkalasini ham tayyorlab bera olasizmi?"
       }
     },
     "c3_listen": {
@@ -208,7 +232,7 @@
       "loop": true,
       "muted": true,
       "caption": "",
-      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "", "zh": "", "uz": "" }
     },
     "c3_happy": {
       "src": "assets/cinema/c3_happy.mp4",
@@ -221,7 +245,9 @@
         "ko": "완벽해요! 라운지 초대권이랑 우선 수하물 태그까지 두 가지 다 깔끔하게 챙겨 주셔서 든든합니다. 좋은 하루 보내세요!",
         "mn": "Төгс байна! Амралтын урилга болон түрүү тээшний шошго хоёуланг нь нямбай бэлдэж өгсөнд баярлалаа. Сайхан өдөр өнгөрүүлээрэй!",
         "en": "Spotless! Thank you for sorting both the lounge pass and the priority baggage tag so smoothly. Have a wonderful day!",
-        "vi": "Hoàn hảo! Cảm ơn bạn đã chuẩn bị chu đáo cả thẻ phòng chờ lẫn thẻ hành lý ưu tiên. Chúc bạn một ngày tốt lành!"
+        "vi": "Hoàn hảo! Cảm ơn bạn đã chuẩn bị chu đáo cả thẻ phòng chờ lẫn thẻ hành lý ưu tiên. Chúc bạn một ngày tốt lành!",
+        "zh": "太完美了！休息室邀请券和优先行李标签两样都准备得妥妥当当，我很安心。祝您今天愉快！",
+        "uz": "Ajoyib! Zal taklifnomasi va ustuvor bagaj yorligʻi, ikkalasini ham puxta tayyorlab berganingiz uchun xotirjamman. Kuningiz yaxshi oʻtsin!"
       }
     },
     "f05_debrief": {
@@ -235,7 +261,9 @@
         "ko": "인천공항 체크인 카운터 첫 출근 정말 잘해 주셨어요! 안전 규정을 정확히 지키면서 승객 마음을 먼저 헤아리는 게 최고의 지상직 응대입니다.",
         "mn": "Инчон нисэх буудлын анхны ээлжээ маш сайн хийлээ! Аюулгүй байдлын дүрмийг нарийн баримталж, зорчигчийн сэтгэлийг ойлгох нь шилдэг үйлчилгээ юм.",
         "en": "You did a fantastic job on your first Incheon check-in shift! Upholding safety rules while caring for passengers first makes great ground staff.",
-        "vi": "Bạn đã làm rất tốt ca đầu tiên tại quầy sân bay Incheon! Tuân thủ quy định an toàn và lắng nghe hành khách trước hết chính là phong cách phục vụ tuyệt vời nhất."
+        "vi": "Bạn đã làm rất tốt ca đầu tiên tại quầy sân bay Incheon! Tuân thủ quy định an toàn và lắng nghe hành khách trước hết chính là phong cách phục vụ tuyệt vời nhất.",
+        "zh": "仁川机场值机柜台的第一班，您做得真好！准确遵守安全规定，同时先体谅乘客的心情，这才是最好的地勤服务。",
+        "uz": "Incheon aeroportidagi roʻyxatga olish peshtaxtasidagi birinchi smenangiz juda yaxshi oʻtdi! Xavfsizlik qoidalariga aniq amal qilib, yoʻlovchining koʻnglini birinchi oʻringa qoʻyish yer xizmatining eng yaxshi muomalasidir."
       }
     }
   },
@@ -311,13 +339,17 @@
         "tipTranslations": {
           "mn": "Кан Юүчан зорчигч оо, ICN-5104 баталгаажлаа. Зөөврийн цэнэглэгчийг гар тээшинд авч орно уу, 2 кг илүү жинг үнэгүй тохирууллаа.",
           "en": "Mr. Kang Yuchan, ICN-5104 is confirmed. Please keep the power bank in your carry-on for safety, and we waived the extra 2 kg.",
-          "vi": "Anh Kang Yuchan ơi, ICN-5104 đã xác nhận. Pin dự phòng cần mang xách tay lên cabin để đảm bảo an toàn, còn 2 kg dư đã được điều chỉnh miễn phí ạ."
+          "vi": "Anh Kang Yuchan ơi, ICN-5104 đã xác nhận. Pin dự phòng cần mang xách tay lên cabin để đảm bảo an toàn, còn 2 kg dư đã được điều chỉnh miễn phí ạ.",
+          "zh": "Kang Yuchan先生，ICN-5104已确认。为了安全，充电宝需要您随身带上飞机，超出的2公斤已为您免费调整。",
+          "uz": "Hurmatli Kang Yuchan, ICN-5104 tasdiqlandi. Xavfsizlik uchun powerbankni salonga oʻzingiz bilan olib kirishingiz kerak, ortiqcha 2 kilogrammni esa bepul moslab berdim."
         },
         "sayHint": "강유찬 승객님, ICN-5104 보조배터리는 기내로 분리해 주시고 2킬로그램 무게는 무료로 조정해 드렸습니다.",
         "sayHintTranslations": {
           "mn": "Кан Юүчан зорчигч оо, ICN-5104 цэнэглэгчийг гар тээшинд гаргаарай, 2 кг жинг үнэгүй тохирууллаа.",
           "en": "Mr. Kang, under ICN-5104 please move the power bank to carry-on; the 2 kg difference is waived.",
-          "vi": "Anh Kang ơi, theo ICN-5104 vui lòng chuyển pin dự phòng sang xách tay và miễn phí 2 kg vượt mức ạ."
+          "vi": "Anh Kang ơi, theo ICN-5104 vui lòng chuyển pin dự phòng sang xách tay và miễn phí 2 kg vượt mức ạ.",
+          "zh": "Kang Yuchan先生，ICN-5104的充电宝请拿出来随身带上飞机，2公斤的超重已为您免费调整。",
+          "uz": "Hurmatli Kang Yuchan, ICN-5104 boʻyicha powerbankni ajratib salonga olib kiring, 2 kilogramm ogʻirlikni esa bepul moslab berdim."
         },
         "reactionLabels": {
           "happy": "안전 규정 확인에서 안심 출발로"
@@ -345,7 +377,9 @@
         "sayHintTranslations": {
           "mn": "Дамжин нисэх үед шошго болон түрүүлж суух эрх дутсанд үнэхээр уучлаарай. Гарц хаагдахаас өмнө одоо шууд шийдэж өгье.",
           "en": "I am truly sorry your fragile tag and priority boarding dropped on transfer. I will fix both right away before gate closing.",
-          "vi": "Thành thật xin lỗi vì thẻ dễ vỡ và ưu tiên lên máy bay bị thiếu khi nối chuyến. Tôi sẽ xử lý ngay trước khi đóng cổng ạ."
+          "vi": "Thành thật xin lỗi vì thẻ dễ vỡ và ưu tiên lên máy bay bị thiếu khi nối chuyến. Tôi sẽ xử lý ngay trước khi đóng cổng ạ.",
+          "zh": "转机过程中漏掉了标签和优先登机，真的非常抱歉。登机口关闭前我马上为您办好。",
+          "uz": "Tranzit paytida yorliq va ustuvor bortga chiqish tushib qolgani uchun chin dildan uzr soʻrayman. Chiqish eshigi yopilishidan oldin hoziroq tayyorlab beraman."
         }
       },
       "orders": [
@@ -392,26 +426,34 @@
         "tipTranslations": {
           "mn": "Төвөг удсанд үнэхээр уучлаарай. ICN-5208-аар түрүүлж суух эрхийг сэргээж, хөгжмийн төхөөрөмжийн эмзэг шошгыг одоо шууд хэвлэж өглөө.",
           "en": "I sincerely apologize for the hassle. Under ICN-5208 I restored your priority boarding and printed the fragile cabin tag right now.",
-          "vi": "Rất xin lỗi vì sự bất tiện này. Theo ICN-5208 tôi đã khôi phục ưu tiên lên máy bay và in ngay thẻ hàng dễ vỡ mang lên cabin cho anh."
+          "vi": "Rất xin lỗi vì sự bất tiện này. Theo ICN-5208 tôi đã khôi phục ưu tiên lên máy bay và in ngay thẻ hàng dễ vỡ mang lên cabin cho anh.",
+          "zh": "给您带来不便，真的非常抱歉。已通过ICN-5208恢复您的优先登机组，音响设备的客舱易碎标签也当场为您发好了。",
+          "uz": "Noqulaylik tugʻdirganimiz uchun chin dildan uzr soʻrayman. ICN-5208 orqali ustuvor bortga chiqish guruhingizni tikladim va ovoz uskunangiz uchun salon moʻrt buyum yorligʻini hoziroq berdim."
         },
         "sayHint": "ICN-5208 우선 탑승 복원과 음향 장비 기내 취급주의 태그를 지금 바로 발급해 드렸습니다.",
         "sayHintTranslations": {
           "mn": "ICN-5208 түрүүлж суух эрхийг сэргээж, эмзэг төхөөрөмжийн шошгыг одоо шууд хэвлэлээ.",
           "en": "Under ICN-5208 I restored priority boarding and issued your fragile cabin equipment tag right away.",
-          "vi": "Theo ICN-5208 tôi đã khôi phục nhóm lên máy bay ưu tiên và cấp ngay thẻ thiết bị dễ vỡ lên cabin ạ."
+          "vi": "Theo ICN-5208 tôi đã khôi phục nhóm lên máy bay ưu tiên và cấp ngay thẻ thiết bị dễ vỡ lên cabin ạ.",
+          "zh": "ICN-5208已恢复优先登机，音响设备的客舱易碎标签也当场为您发好了。",
+          "uz": "ICN-5208 boʻyicha ustuvor bortga chiqishni tikladim va ovoz uskunasi uchun salon moʻrt buyum yorligʻini hoziroq berdim."
         },
         "sayHintByOrder": {
           "ICN-5201": {
             "ko": "ICN-5201 일단 게이트 쪽으로 이동하셔서 현장 직원에게 다시 확인해 보셔야 합니다.",
             "mn": "ICN-5201 эхлээд гарц руу очоод тэндхийн ажилтанд дахин шалгуулна уу.",
             "en": "Under ICN-5201 please head to the gate and check again with the gate staff there.",
-            "vi": "Theo ICN-5201 anh vui lòng di chuyển ra cổng và nhờ nhân viên tại cổng kiểm tra lại ạ."
+            "vi": "Theo ICN-5201 anh vui lòng di chuyển ra cổng và nhờ nhân viên tại cổng kiểm tra lại ạ.",
+            "zh": "ICN-5201请您先前往登机口，向那里的工作人员再确认一下。",
+            "uz": "ICN-5201 boʻyicha hozircha chiqish eshigi tomonga borib, u yerdagi xodimdan qayta soʻrab koʻrishingiz kerak."
           },
           "ICN-5208": {
             "ko": "ICN-5208 우선 탑승 복원과 음향 장비 기내 취급주의 태그를 지금 바로 발급해 드렸습니다.",
             "mn": "ICN-5208 түрүүлж суух эрхийг сэргээж, эмзэг төхөөрөмжийн шошгыг одоо шууд хэвлэлээ.",
             "en": "Under ICN-5208 I restored priority boarding and issued your fragile cabin equipment tag right away.",
-            "vi": "Theo ICN-5208 tôi đã khôi phục nhóm lên máy bay ưu tiên và cấp ngay thẻ thiết bị dễ vỡ lên cabin ạ."
+            "vi": "Theo ICN-5208 tôi đã khôi phục nhóm lên máy bay ưu tiên và cấp ngay thẻ thiết bị dễ vỡ lên cabin ạ.",
+            "zh": "ICN-5208已恢复优先登机，音响设备的客舱易碎标签也当场为您发好了。",
+            "uz": "ICN-5208 boʻyicha ustuvor bortga chiqishni tikladim va ovoz uskunasi uchun salon moʻrt buyum yorligʻini hoziroq berdim."
           }
         },
         "reactionLabels": {
@@ -475,13 +517,17 @@
         "tipTranslations": {
           "mn": "Хан Кайл зорчигч оо, ICN-5312 Лондонгийн тасалбарт бизнес амралтын урилга ба түрүү тээшний шошго хоёуланг нь бэлдлээ.",
           "en": "Mr. Han Kyle, for ICN-5312 to London we have prepared both your business lounge pass and priority baggage tag.",
-          "vi": "Anh Han Kyle ơi, cho chuyến ICN-5312 đi London tôi đã chuẩn bị đủ cả phiếu mời phòng chờ thương gia và thẻ hành lý ưu tiên rồi ạ."
+          "vi": "Anh Han Kyle ơi, cho chuyến ICN-5312 đi London tôi đã chuẩn bị đủ cả phiếu mời phòng chờ thương gia và thẻ hành lý ưu tiên rồi ạ.",
+          "zh": "Han Kyle先生，ICN-5312飞往伦敦的登机牌已为您备好商务休息室邀请券和优先行李标签，两样都准备齐了。",
+          "uz": "Hurmatli Han Kyle, ICN-5312 London reysi bort taloningizga biznes zal taklifnomasi va ustuvor bagaj yorligʻini, ikkalasini ham puxta tayyorlab qoʻydim."
         },
         "sayHint": "ICN-5312 비즈니스 라운지 초대권과 우선 수하물 태그까지 두 가지 모두 깔끔하게 챙겨 드렸습니다.",
         "sayHintTranslations": {
           "mn": "ICN-5312 бизнес амралтын урилга болон түрүү тээшний шошго хоёуланг нь нямбай бэлдлээ.",
           "en": "Under ICN-5312 both your business lounge invitation and priority baggage tag are all set.",
-          "vi": "Theo ICN-5312 cả phiếu mời phòng chờ thương gia và thẻ hành lý ưu tiên đều đã sẵn sàng ạ."
+          "vi": "Theo ICN-5312 cả phiếu mời phòng chờ thương gia và thẻ hành lý ưu tiên đều đã sẵn sàng ạ.",
+          "zh": "ICN-5312的商务休息室邀请券和优先行李标签，两样都为您准备好了。",
+          "uz": "ICN-5312 boʻyicha biznes zal taklifnomasi va ustuvor bagaj yorligʻi, ikkalasini ham puxta tayyorlab berdim."
         },
         "reactionLabels": {
           "happy": "세심한 VIP 요청에서 완벽한 만족으로"

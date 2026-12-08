@@ -1,7 +1,7 @@
 // Offline expo / university booth kiosk mode (?booth=1) helper.
 // Handles idle attract screen timing, 7-workplace highlight slides, and safe next-visitor reset.
-import { STAMP_STORAGE_KEY } from './passport_card.mjs?v=4';
-import { PRACTICED_STORAGE_KEY } from './shadow_recorder.mjs?v=4';
+import { STAMP_STORAGE_KEY } from './passport_card.mjs?v=5';
+import { PRACTICED_STORAGE_KEY } from './shadow_recorder.mjs?v=5';
 
 export const BOOTH_SESSION_KEY = 'synk-path-vr-booth';
 export const DEFAULT_BOOTH_IDLE_SEC = 30;
@@ -32,7 +32,7 @@ function clampIdleSec(raw) {
     : DEFAULT_BOOTH_IDLE_SEC;
 }
 
-const BOOTH_LANGS = Object.freeze(['ko', 'mn', 'en', 'vi']);
+const BOOTH_LANGS = Object.freeze(['ko', 'mn', 'en', 'vi', 'zh', 'uz']);
 
 function boothLang(raw) {
   const v = String(raw || '').trim().toLowerCase();
@@ -102,6 +102,7 @@ export function resetBoothStorage(storage = null) {
     store.removeItem(STAMP_STORAGE_KEY);
     store.removeItem(PRACTICED_STORAGE_KEY);
     for (const key of HINT_LANG_STORAGE_KEYS) store.removeItem(key);
+    store.removeItem('synk-path-vr-daily');
     return true;
   } catch {
     return false;
@@ -160,5 +161,31 @@ export const BOOTH_COPY = Object.freeze({
     attractTap: 'Chạm màn hình để bắt đầu lượt trải nghiệm mới',
     attractQrHint: 'Quét mã QR để tiếp tục trên điện thoại của bạn',
     attractDialogLabel: 'Màn hình chờ sự kiện',
+  },
+  zh: {
+    barBadge: '展会自助终端模式',
+    barInfo: '访客 {sec} 秒内没有操作时，会回到待机画面并自动清除上一位访客的记录。',
+    attractBtn: '查看待机画面',
+    resetBtn: '为下一位访客重置',
+    resetToast: '已为新访客清空体验记录',
+    attractTag: 'SYNK PATH 韩国职场实景 VR',
+    attractTitle: '现在就来体验韩国职场的第一天',
+    attractSub: '酒店、贸易、国际诊疗中心、K-Beauty、咖啡馆、IT 初创公司和仁川机场值机，与画面中的人物直接用韩语对话的实景 VR 体验。',
+    attractTap: '轻触屏幕，开始新的体验',
+    attractQrHint: '想用自己的手机继续，请扫描二维码',
+    attractDialogLabel: '展会无人值守待机画面',
+  },
+  uz: {
+    barBadge: 'Koʻrgazma kiosk rejimi',
+    barInfo: '{sec} soniya hech narsa bosilmasa, kutish ekraniga qaytadi va oldingi mehmon yozuvlarini avtomatik tozalaydi.',
+    attractBtn: 'Kutish ekranini koʻrsatish',
+    resetBtn: 'Keyingi mehmon uchun tozalash',
+    resetToast: 'Yangi mehmon uchun tajriba yozuvlari tozalandi',
+    attractTag: 'SYNK PATH Koreya ish joylari jonli VR',
+    attractTitle: 'Koreyadagi birinchi ish kuningizni hoziroq sinab koʻring',
+    attractSub: 'Mehmonxona, savdo, klinika, K-Beauty, kafe, IT startap va Incheon aeroportida ekrandagi inson bilan koreys tilida bevosita gaplashadigan jonli VR tajribasi.',
+    attractTap: 'Yangi tajribani boshlash uchun ekranga bosing',
+    attractQrHint: 'Oʻz telefoningizda davom ettirish uchun QR kodni skanerlang',
+    attractDialogLabel: 'Koʻrgazma kutish ekrani',
   },
 });

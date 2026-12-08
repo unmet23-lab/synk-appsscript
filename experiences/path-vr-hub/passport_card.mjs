@@ -1,6 +1,6 @@
 // Browser-only workplace completion stamp passport and 1080x1350 PNG card generator.
 // Reads and writes localStorage key 'synk-path-vr-stamps'. Nothing leaves the device.
-import { COPY, CARDS, pickLang } from './copy.mjs?v=4';
+import { COPY, CARDS, pickLang } from './copy.mjs?v=5';
 
 export const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
 export const WORKPLACE_IDS = Object.freeze(['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'airport']);
@@ -8,8 +8,8 @@ export const ALL_PASSPORT_IDS = Object.freeze(['hotel', 'trade', 'medical', 'kbe
 export const PASSPORT_W = 1080;
 export const PASSPORT_H = 1350;
 
-const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
-const LATIN = "InterTight, SUIT, sans-serif";
+const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
+const LATIN = "InterTight, SUIT, 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
 
 function pad2(n) {
   return String(n).padStart(2, '0');

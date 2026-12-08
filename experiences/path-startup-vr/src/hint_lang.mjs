@@ -1,14 +1,16 @@
 // Hint languages for international students: Korean stays the working language on screen, and the
 // visitor's own language sits under it (captions, the speaking dock, the closing card's expressions).
 
-export const LANGS = Object.freeze(['ko', 'mn', 'en', 'vi']);
+export const LANGS = Object.freeze(['ko', 'mn', 'en', 'vi', 'zh', 'uz']);
 export const LANG_STORAGE_KEY = 'synk-path-startup-hint-lang';
 
 export const LANG_LABELS = Object.freeze({
   ko: '한국어',
   mn: 'Монгол',
   en: 'English',
-  vi: 'Tiếng Việt'
+  vi: 'Tiếng Việt',
+  zh: '中文',
+  uz: 'Oʻzbek'
 });
 
 export const HINT_UI = Object.freeze({
@@ -29,6 +31,18 @@ export const HINT_UI = Object.freeze({
     say: 'Hãy thử nói bằng tiếng Hàn như sau',
     tip: 'Giải thích tiếng Việt',
     record: 'Luyện tập với gợi ý tiếng Việt'
+  }),
+  zh: Object.freeze({
+    title: '每句韩语下方都会显示中文翻译',
+    say: '试着用韩语这样说',
+    tip: '中文说明',
+    record: '使用中文提示完成练习'
+  }),
+  uz: Object.freeze({
+    title: 'Har bir koreyscha satr ostida oʻzbekcha tarjima chiqadi',
+    say: 'Koreys tilida shunday aytib koʻring',
+    tip: 'Oʻzbekcha izoh',
+    record: 'Oʻzbekcha yordam bilan mashq qilindi'
   })
 });
 

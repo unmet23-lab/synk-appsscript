@@ -5,7 +5,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { COPY, CARDS, LANGS, LANG_BUTTONS, pickLang, withLang, reserveHref, lobbySearch } from '../copy.mjs';
-import { cardLinks, publicLobbyUrl } from '../app.mjs';
+import { cardLinks, publicLobbyUrl, langAttr } from '../app.mjs';
 import {
   STAMP_STORAGE_KEY,
   PASSPORT_W,
@@ -49,6 +49,40 @@ import {
   buildMiniCardModel,
   renderMiniCardCanvas
 } from '../expo_kit.mjs';
+import {
+  DAILY_STORAGE_KEY,
+  DAILY_WORKPLACES,
+  DAILY_COPY,
+  DAILY_CARD_W,
+  DAILY_CARD_H,
+  formatLocalDateKey,
+  pickDailyWorkplace,
+  shiftDateKey,
+  readDailyState,
+  writeDailyState,
+  markDailyStep,
+  recordDailyPhrasePlay,
+  recordDailyQuizAnswer,
+  syncDailyAuto,
+  computeStreak,
+  dailySummary,
+  buildDailyCardModel,
+  renderDailyCardCanvas,
+  renderDailyCardBlob
+} from '../daily_mission.mjs';
+import {
+  CLASSROOM_WEEKS,
+  CLASSROOM_COPY,
+  WORKSHEET_W,
+  WORKSHEET_H,
+  weekPhrases,
+  buildPresentSlides,
+  buildWeekWorksheetModel,
+  renderWeekWorksheetCanvas,
+  renderWeekWorksheetBlob,
+  partnersHref
+} from '../classroom_kit.mjs';
+import { wrapLines, fitWrappedLines } from '../canvas_text.mjs';
 import { createHubServer, parseRange, resolveRequestPath, DEFAULT_PORT } from '../server.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -92,10 +126,10 @@ function mockCanvasDoc() {
   return { doc, calls, anchors };
 }
 
-test('네 언어(ko, mn, en, vi)가 모든 모듈에서 같은 키를 갖고 빈 문구가 없다', () => {
-  assert.deepEqual(LANGS, ['ko', 'mn', 'en', 'vi']);
+test('여섯 언어(ko, mn, en, vi, zh, uz)가 모든 모듈에서 같은 키를 갖고 빈 문구가 없다', () => {
+  assert.deepEqual(LANGS, ['ko', 'mn', 'en', 'vi', 'zh', 'uz']);
   assert.deepEqual(Object.keys(COPY), LANGS);
-  assert.deepEqual(LANG_BUTTONS.map((b) => b.label), ['KO', 'MN', 'EN', 'VI']);
+  assert.deepEqual(LANG_BUTTONS.map((b) => b.label), ['KO', 'MN', 'EN', 'VI', 'ZH', 'UZ']);
   const base = keyShape(COPY.ko);
   for (const lang of LANGS) {
     assert.deepEqual(keyShape(COPY[lang]), base, `${lang} 키 모양`);
@@ -108,8 +142,12 @@ test('네 언어(ko, mn, en, vi)가 모든 모듈에서 같은 키를 갖고 빈
     ['booth', BOOTH_COPY],
     ['quiz', QUIZ_COPY],
     ['kit', KIT_COPY],
+    ['share', SHARE_LABELS],
+    ['daily', DAILY_COPY],
+    ['classroom', CLASSROOM_COPY],
   ]) {
     const shape = keyShape(dict.ko);
+    assert.deepEqual(Object.keys(dict), LANGS, `${label} 언어 목록`);
     for (const lang of LANGS) {
       assert.deepEqual(keyShape(dict[lang]), shape, `${label} ${lang}`);
       for (const s of strings(dict[lang])) assert.ok(typeof s === 'string' && s.trim().length > 0, `${label} ${lang} 빈 문구`);
@@ -126,12 +164,25 @@ test('한국어 확정 문구(8카드 + 30초 탐색기 + 완주 여권 + 표현
   assert.equal(ko.passport.title, '내 한국 일터 체험 여권');
   assert.equal(ko.qr.openBtn, '현장 QR');
   assert.equal(KIT_COPY.ko.openBtn, '현장 키트');
+  assert.equal(DAILY_COPY.ko.title, '오늘의 5분 출근 미션');
+  assert.equal(DAILY_COPY.ko.streakBadge, '연속 출근 {n}일 / 7일');
+  assert.equal(DAILY_COPY.ko.cardFooter, '매일 5분 실전 루틴 | synk.im/path/vr/');
+  assert.equal(CLASSROOM_COPY.ko.openBtn, '교실 수업');
+  assert.equal(CLASSROOM_COPY.ko.weekTitles.week4, '4주차: 긴급 대응과 면접 마무리 (인천공항과 돌봄 면접)');
+  assert.deepEqual(CLASSROOM_COPY.ko.wsCheckLabels, ['듣기', '0.8배속 따라 말하기', '실사 VR 완주']);
   const html = read('index.html');
   for (const s of [
     ko.h1, ko.lead, ko.passport.title, ko.passport.saveBtn, ko.passport.shareBtn,
     ko.qr.openBtn, ko.qr.title, KIT_COPY.ko.openBtn, KIT_COPY.ko.modalTitle, KIT_COPY.ko.a4Btn, KIT_COPY.ko.miniBtn,
     PHRASEBOOK_COPY.ko.title, PHRASEBOOK_COPY.ko.speedSlow, QUIZ_COPY.ko.autoPlayBtn, QUIZ_COPY.ko.modeQuizBtn,
     EXPLORER_COPY.ko.title, EXPLORER_COPY.ko.saveCardBtn, BOOTH_COPY.ko.barBadge,
+    DAILY_COPY.ko.eyebrow, DAILY_COPY.ko.title, DAILY_COPY.ko.sub, DAILY_COPY.ko.todayJobLabel,
+    DAILY_COPY.ko.step1Title, DAILY_COPY.ko.step1Btn, DAILY_COPY.ko.step2Title, DAILY_COPY.ko.step2Btn,
+    DAILY_COPY.ko.step3Title, DAILY_COPY.ko.step3Btn, DAILY_COPY.ko.stepTodo, DAILY_COPY.ko.saveCardBtn, DAILY_COPY.ko.shareCardBtn,
+    CLASSROOM_COPY.ko.openBtn, CLASSROOM_COPY.ko.partnersBtn, CLASSROOM_COPY.ko.modalTitle, CLASSROOM_COPY.ko.modalSub,
+    CLASSROOM_COPY.ko.weekTitles.week1, CLASSROOM_COPY.ko.weekFlow, CLASSROOM_COPY.ko.presentBtn, CLASSROOM_COPY.ko.worksheetBtn,
+    CLASSROOM_COPY.ko.slidePlayBtn, CLASSROOM_COPY.ko.slideSlowBtn, CLASSROOM_COPY.ko.slideToggleTrBtn,
+    CLASSROOM_COPY.ko.slidePrevBtn, CLASSROOM_COPY.ko.slideNextBtn, CLASSROOM_COPY.ko.slideQrHint, CLASSROOM_COPY.ko.slideExitBtn,
     ko.bannerTitle, ko.bannerCta, ...Object.values(ko.cards).flatMap((c) => Object.values(c))
   ]) {
     assert.ok(html.includes(s), `HTML 기본 한국어: ${s}`);
@@ -152,6 +203,9 @@ test('화면 글 어디에도 가운뎃점, 줄표, 금지 낱말, 내부 기술
     'phrase_quiz.mjs': read('phrase_quiz.mjs'),
     'expo_kit.mjs': read('expo_kit.mjs'),
     'share_kit.mjs': read('share_kit.mjs'),
+    'daily_mission.mjs': read('daily_mission.mjs'),
+    'classroom_kit.mjs': read('classroom_kit.mjs'),
+    'canvas_text.mjs': read('canvas_text.mjs'),
     'index.html': read('index.html'),
     'README.md': read('README.md'),
     'style.css content': (read('style.css').match(/content:\s*(?:'[^']*'|"[^"]*")/g) || []).join('\n'),
@@ -162,7 +216,9 @@ test('화면 글 어디에도 가운뎃점, 줄표, 금지 낱말, 내부 기술
     BOOTH_COPY: JSON.stringify(BOOTH_COPY),
     QUIZ_COPY: JSON.stringify(QUIZ_COPY),
     KIT_COPY: JSON.stringify(KIT_COPY),
-    SHARE_LABELS: JSON.stringify(SHARE_LABELS)
+    SHARE_LABELS: JSON.stringify(SHARE_LABELS),
+    DAILY_COPY: JSON.stringify(DAILY_COPY),
+    CLASSROOM_COPY: JSON.stringify(CLASSROOM_COPY)
   };
   for (const [name, blob] of Object.entries(blobs)) {
     for (const bad of BANNED) assert.equal(blob.includes(bad), false, `${name}: ${bad}`);
@@ -170,7 +226,8 @@ test('화면 글 어디에도 가운뎃점, 줄표, 금지 낱말, 내부 기술
   for (const rel of [
     'index.html', 'app.mjs', 'copy.mjs', 'passport_card.mjs', 'phrases_data.mjs', 'phrase_card.mjs',
     'shadow_recorder.mjs', 'explorer_data.mjs', 'explorer_card.mjs', 'booth_mode.mjs',
-    'phrase_quiz.mjs', 'expo_kit.mjs', 'qr_svg.mjs', 'share_kit.mjs', 'server.mjs', 'style.css', 'README.md'
+    'phrase_quiz.mjs', 'expo_kit.mjs', 'qr_svg.mjs', 'share_kit.mjs', 'server.mjs', 'style.css', 'README.md',
+    'daily_mission.mjs', 'classroom_kit.mjs', 'canvas_text.mjs'
   ]) {
     assert.equal(DEVICE_VOICE.test(read(rel)), false, `기기 음성: ${rel}`);
   }
@@ -402,12 +459,14 @@ test('30초 첫 일터 탐색기: 결정적 2곳 매칭, 한국 첫 출근 카�
     ko: { saveCardBtn: '한국 첫 출근 카드 저장', cardTitle: '나의 한국 첫 출근 카드', cardSavedToast: '한국 첫 출근 카드를 저장했습니다', cardSharedToast: '한국 첫 출근 카드를 공유했습니다' },
     mn: { saveCardBtn: 'Солонгосын анхны ажлын карт хадгалах', cardTitle: 'Миний Солонгосын анхны ажлын карт', cardSavedToast: 'Солонгосын анхны ажлын картыг хадгаллаа', cardSharedToast: 'Солонгосын анхны ажлын картыг хуваалцлаа' },
     en: { saveCardBtn: 'Save Korea First-Day Card PNG', cardTitle: 'My Korea First-Day Card', cardSavedToast: 'Saved your Korea First-Day Card', cardSharedToast: 'Shared your Korea First-Day Card' },
-    vi: { saveCardBtn: 'Lưu thẻ ngày đầu tại Hàn Quốc', cardTitle: 'Thẻ ngày đầu đi làm tại Hàn Quốc', cardSavedToast: 'Đã lưu thẻ ngày đầu tại Hàn Quốc', cardSharedToast: 'Đã chia sẻ thẻ ngày đầu tại Hàn Quốc' }
+    vi: { saveCardBtn: 'Lưu thẻ ngày đầu tại Hàn Quốc', cardTitle: 'Thẻ ngày đầu đi làm tại Hàn Quốc', cardSavedToast: 'Đã lưu thẻ ngày đầu tại Hàn Quốc', cardSharedToast: 'Đã chia sẻ thẻ ngày đầu tại Hàn Quốc' },
+    zh: { saveCardBtn: '保存韩国首日上班卡', cardTitle: '我的韩国首日上班卡', cardSavedToast: '已保存韩国首日上班卡', cardSharedToast: '已分享韩国首日上班卡' },
+    uz: { saveCardBtn: 'Koreyadagi birinchi ish kuni kartasini saqlash', cardTitle: 'Mening Koreyadagi birinchi ish kunim kartasi', cardSavedToast: 'Koreyadagi birinchi ish kuni kartasi saqlandi', cardSharedToast: 'Koreyadagi birinchi ish kuni kartasi ulashildi' }
   };
   for (const lang of LANGS) {
     for (const [key, want] of Object.entries(CARD_NAMES[lang])) assert.equal(EXPLORER_COPY[lang][key], want, `${lang}.${key}`);
     for (const key of ['saveCardBtn', 'cardTitle', 'cardSavedToast', 'cardSharedToast']) {
-      assert.doesNotMatch(EXPLORER_COPY[lang][key], /서울|Seoul|Сөүл/, `${lang}.${key}에 서울이 남음`);
+      assert.doesNotMatch(EXPLORER_COPY[lang][key], /서울|Seoul|Сөүл|首尔|Seul/, `${lang}.${key}에 서울이 남음`);
     }
   }
   assert.match(read('index.html'), /<button id="btn-save-explorer"[^>]*>한국 첫 출근 카드 저장<\/button>/);
@@ -486,6 +545,8 @@ test('박람회 무인 키오스크 모드(?booth=1): 파싱, 유휴 시간 범�
   assert.equal(publicLobbyUrl('en'), 'https://synk.im/path/vr/?lang=en', 'F1: 손님 휴대폰용 QR 주소에는 booth=1을 넣지 않는다');
   // Explicit ?booth=0 exits kiosk mode and clears session
   assert.deepEqual(parseBoothConfig('?booth=0', fakeSession), { enabled: false, idleSec: 30, startAttract: false, baseLang: 'ko' });
+  assert.equal(parseBoothConfig('?booth=1&lang=zh', memSession()).baseLang, 'zh', '중국어 키오스크 기본 언어');
+  assert.equal(parseBoothConfig('?booth=1&lang=uz', memSession()).baseLang, 'uz', '우즈베크어 키오스크 기본 언어');
   assert.equal(sessMap.has(BOOTH_SESSION_KEY), false);
 
   assert.match(BOOTH_COPY.mn.barInfo, /секундийн турш дэлгэцэнд хүрэхгүй бол/, 'C4: 몽골어 유휴 안내 문구 정확성');
@@ -553,9 +614,11 @@ test('오프라인 표준 QR 인코더, 부스 QR 포스터, 모바일 바로 �
   assert.match(appSrc, /if \(activeAudio === audio\)/, 'D5: Audio 인스턴스 가드');
   assert.match(appSrc, /setBackgroundInert\(true\)/, 'D6: QR 모달 배경 inert');
   assert.match(appSrc, /header\.hub-top, main\.hub-main/, 'F3: QR 모달 배경 header.hub-top 포함');
-  assert.match(appSrc, /from '\.\/copy\.mjs\?v=4'/, 'F1: 하위 모듈 캐시 갱신 토큰 v=4');
-  assert.match(appSrc, /from '\.\/phrase_quiz\.mjs\?v=4'/, '블라인드 퀴즈 모듈 캐시 토큰 v=4');
-  assert.match(appSrc, /from '\.\/expo_kit\.mjs\?v=4'/, '현장 키트 모듈 캐시 토큰 v=4');
+  assert.match(appSrc, /from '\.\/copy\.mjs\?v=5'/, 'F1: 하위 모듈 캐시 갱신 토큰 v=5');
+  assert.match(appSrc, /from '\.\/phrase_quiz\.mjs\?v=5'/, '블라인드 퀴즈 모듈 캐시 토큰 v=5');
+  assert.match(appSrc, /from '\.\/expo_kit\.mjs\?v=5'/, '현장 키트 모듈 캐시 토큰 v=5');
+  assert.match(appSrc, /from '\.\/daily_mission\.mjs\?v=5'/, '출근 미션 모듈 캐시 토큰 v=5');
+  assert.match(appSrc, /from '\.\/classroom_kit\.mjs\?v=5'/, '교실 수업 모듈 캐시 토큰 v=5');
   assert.match(appSrc, /e\.key === 'Tab'/, 'D6: QR 모달 포커스 트랩');
   assert.match(appSrc, /filterBox\.setAttribute\('aria-label', pb\.filterAriaLabel\)/, 'D7: 필터 aria-label 다국어');
   assert.equal(appSrc.includes("playBtn.setAttribute('aria-pressed'"), false, 'D8: 멈추기 토글 이중부정 제거');
@@ -661,12 +724,18 @@ test('?lang= 전파: 한국어는 깨끗한 주소, 다른 언어는 8카드와 
   assert.equal(lobbySearch('?lang=vi', 'mn'), '?lang=mn');
 });
 
-test('CSP media-src/blob 허용, 버전 토큰 ?v=4, 인라인 스크립트와 스타일 없음, 글자 대비 4.5:1', () => {
+test('CSP media-src/blob 허용, 버전 토큰 ?v=5, 인라인 스크립트와 스타일 없음, 글자 대비 4.5:1', () => {
   const html = read('index.html');
   assert.match(html, /img-src 'self' data: blob:/);
   assert.match(html, /media-src 'self' blob:/);
-  assert.match(html, /href="style\.css\?v=4"/);
-  assert.match(html, /src="app\.mjs\?v=4"/);
+  assert.match(html, /href="style\.css\?v=5"/);
+  assert.match(html, /src="app\.mjs\?v=5"/);
+  assert.doesNotMatch(html, /\?v=[0-46-9]/, 'index.html에 옛 토큰 없음');
+  for (const file of fs.readdirSync(ROOT).filter((f) => f.endsWith('.mjs') && f !== 'server.mjs')) {
+    const src = read(file);
+    const rel = [...src.matchAll(/(?:from|import)\s*\(?\s*'(\.\/[^']+)'/g)].map((m) => m[1]);
+    for (const spec of rel) assert.match(spec, /\.mjs\?v=5$/, `${file}: ${spec} 토큰 v=5`);
+  }
   assert.match(read('style.css'), /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/, 'CSS display가 HTML hidden 속성을 덮지 못하게 보호');
   assert.match(html, /<meta name="synk-visit-scope" content="excluded"/);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/);
@@ -684,7 +753,11 @@ test('CSP media-src/blob 허용, 버전 토큰 ?v=4, 인라인 스크립트와 �
     ['#1a140c', '#e8c680', '버튼'],
     ['#f5e0ad', '#241c14', '완료 칩'],
     ['#cef0ea', '#1b1612', 'QR/공유 버튼'],
-    ['#0e1918', '#9cdbd1', '키오스크 배지']
+    ['#0e1918', '#9cdbd1', '키오스크 배지'],
+    ['#1a140c', '#e8c680', '교실 수업 버튼'],
+    ['#fffaf0', '#0b0907', '발표 대사'],
+    ['#f5e0ad', '#0b0907', '발표 번역'],
+    ['#0e1918', '#9cdbd1', '출근 단계 완료']
   ]) assert.ok(ratio(fg, bg) >= 4.5, `${what} 대비 ${ratio(fg, bg).toFixed(2)}`);
 });
 
@@ -729,6 +802,9 @@ test('서버: 기본 포트 4299, 정적 파일, 표현 MP3, RFC 9110 Range(206/
       ['/expo_kit.mjs', /javascript/],
       ['/qr_svg.mjs', /javascript/],
       ['/share_kit.mjs', /javascript/],
+      ['/daily_mission.mjs', /javascript/],
+      ['/classroom_kit.mjs', /javascript/],
+      ['/canvas_text.mjs', /javascript/],
       ['/assets/cards/airport.webp', /image\/webp/],
       ['/assets/og/og-airport.png', /image\/png/],
       ['/assets/phrases/airport_01.mp3', /audio\/mpeg/]
@@ -861,7 +937,11 @@ test('6차 회귀(F2): 일곱 일터 앱 모두 헤드셋 보기 중 유휴 복�
       assert.ok(src.includes(`'${key}'`), `${dir}: ${key}`);
     }
     if (/function storeLang\(/.test(src)) assert.match(src, /if \(remember && !boothKiosk\?\.enabled\) storeLang\(ui\.lang\);/, `${dir}: 키오스크에서는 언어를 기억하지 않음`);
-    if (ver) assert.ok(fs.readFileSync(path.join(ROOT, '..', dir, 'index.html'), 'utf8').includes(`src="src/app.mjs?${ver}"`), `${dir}: 버전 토큰 ${ver}`);
+    if (ver) {
+      // 다른 회차가 일터 앱 토큰을 올려도 깨지지 않게, 적어도 이 버전 이상인지만 본다.
+      const got = /src="src\/app\.mjs\?v=(\d+)"/.exec(fs.readFileSync(path.join(ROOT, '..', dir, 'index.html'), 'utf8'));
+      assert.ok(got && Number(got[1]) >= Number(ver.slice(2)), `${dir}: 버전 토큰 ${ver} 이상`);
+    }
   }
 });
 
@@ -875,4 +955,391 @@ test('6차 회귀(F3): 로비 8카드 사진은 스크롤 직후 비지 않게 �
     assert.match(img, /decoding="sync"/);
   }
   assert.doesNotMatch(html, /decoding="async"/);
+});
+
+function memStorage(entries = []) {
+  const map = new Map(entries);
+  return { map, getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+}
+
+test('오늘의 5분 출근 미션: 날짜별 일터 결정적 순환과 일곱 실사 일터 순회', () => {
+  assert.equal(DAILY_STORAGE_KEY, 'synk-path-vr-daily');
+  assert.deepEqual([...DAILY_WORKPLACES], ['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'airport']);
+  assert.equal(formatLocalDateKey(new Date(2026, 11, 9)), '2026-12-09');
+  assert.equal(shiftDateKey('2026-12-31', 1), '2027-01-01');
+  assert.equal(shiftDateKey('2027-03-01', -1), '2027-02-28');
+  assert.equal(pickDailyWorkplace('2026-12-09'), pickDailyWorkplace('2026-12-09'), '같은 날은 같은 일터');
+  const week = Array.from({ length: 7 }, (_, i) => pickDailyWorkplace(shiftDateKey('2026-12-09', i)));
+  assert.equal(new Set(week).size, 7, '7일 동안 일곱 일터를 한 번씩');
+  for (let i = 0; i < 6; i++) {
+    const a = DAILY_WORKPLACES.indexOf(week[i]);
+    assert.equal(week[i + 1], DAILY_WORKPLACES[(a + 1) % 7], '다음 날은 다음 일터');
+  }
+  assert.equal(pickDailyWorkplace('2026-12-16'), week[0], '8일째에 처음 일터로 돌아온다');
+});
+
+test('오늘의 5분 출근 미션: 세 단계 자동 연동, 완료일 기록, 1일부터 7일까지 연속 출근 집계', () => {
+  const store = memStorage();
+  const day0 = '2026-12-09';
+  const s0 = dailySummary({ dateKey: day0, storage: store });
+  assert.equal(s0.doneCount, 0);
+  assert.equal(s0.canSave, false, '0단계면 카드 저장 비활성');
+  assert.equal(s0.phraseIds.length, 3);
+
+  // 1단계: 오늘 일터 세 문장을 듣거나 따라 말하면 완료 (다른 일터 문장은 세지 않음)
+  const other = PHRASES.find((p) => p.workplace !== s0.workplace);
+  assert.equal(recordDailyPhrasePlay(other.id, { dateKey: day0, storage: store }).plays.length, 0);
+  recordDailyPhrasePlay(s0.phraseIds[0], { dateKey: day0, storage: store });
+  const afterOne = recordDailyPhrasePlay(s0.phraseIds[1], { dateKey: day0, storage: store });
+  assert.equal(afterOne.steps.phrases, false);
+  assert.equal(afterOne.canSave, false);
+  const afterThree = recordDailyPhrasePlay(s0.phraseIds[2], { dateKey: day0, storage: store });
+  assert.equal(afterThree.steps.phrases, true);
+  assert.equal(afterThree.canSave, true, '1단계 이상이면 카드 저장 가능');
+
+  // 2단계: 오늘 답변 3회
+  recordDailyQuizAnswer({ dateKey: day0, storage: store });
+  assert.equal(recordDailyQuizAnswer({ dateKey: day0, storage: store }).steps.quiz, false);
+  assert.equal(recordDailyQuizAnswer({ dateKey: day0, storage: store }).steps.quiz, true);
+
+  // 3단계: 오늘 날짜로 찍힌 오늘 일터 도장만 인정
+  const stale = syncDailyAuto({ dateKey: day0, storage: store, stamps: { [s0.workplace]: { doneAt: '2026-12-01' } } });
+  assert.equal(stale.steps.shift, false);
+  const done = syncDailyAuto({ dateKey: day0, storage: store, stamps: { [s0.workplace]: { doneAt: day0 } } });
+  assert.equal(done.allDone, true);
+  assert.equal(done.streak, 1);
+  assert.deepEqual(readDailyState(store).completedDates, [day0]);
+
+  // 표현 수첩에서 오늘 따라 말해 둔 세 문장은 1단계로 인정
+  const store2 = memStorage();
+  const practiced = Object.fromEntries(s0.phraseIds.map((id) => [id, { at: day0 }]));
+  assert.equal(syncDailyAuto({ dateKey: day0, storage: store2, practiced }).steps.phrases, true);
+
+  // 예전 날짜에 연습한 문장은 같은 일터가 다시 돌아와도 오늘 1단계로 찍히지 않는다
+  const prevDateKey = shiftDateKey(day0, -1);
+  const storeOld = memStorage();
+  const practicedOld = Object.fromEntries(s0.phraseIds.map((id) => [id, { at: prevDateKey }]));
+  assert.equal(syncDailyAuto({ dateKey: day0, storage: storeOld, practiced: practicedOld }).steps.phrases, false);
+  const weekAgo = Object.fromEntries(s0.phraseIds.map((id) => [id, { at: shiftDateKey(day0, -7) }]));
+  assert.equal(syncDailyAuto({ dateKey: day0, storage: storeOld, practiced: weekAgo }).steps.phrases, false);
+  // 세 문장 중 하나라도 어제 것이면 아직 미완료, 오늘 다시 말하면 완료
+  const mixed = { ...practiced, [s0.phraseIds[2]]: { at: prevDateKey } };
+  assert.equal(syncDailyAuto({ dateKey: day0, storage: storeOld, practiced: mixed }).steps.phrases, false);
+  assert.equal(syncDailyAuto({ dateKey: day0, storage: storeOld, practiced }).steps.phrases, true);
+
+  // 연속 일수: 매일 세 단계를 마치면 1..7일
+  const store3 = memStorage();
+  for (let i = 0; i < 9; i++) {
+    const key = shiftDateKey('2026-12-01', i);
+    for (const step of ['phrases', 'quiz', 'shift']) markDailyStep(step, { dateKey: key, storage: store3 });
+    const sum = dailySummary({ dateKey: key, storage: store3 });
+    assert.equal(sum.streak, i + 1);
+    assert.equal(sum.calendarActive, Math.min(7, i + 1));
+  }
+  // 오늘 아직 안 했어도 어제까지의 연속은 유지, 하루 건너뛰면 끊김
+  assert.equal(dailySummary({ dateKey: '2026-12-10', storage: store3 }).streak, 9);
+  assert.equal(dailySummary({ dateKey: '2026-12-11', storage: store3 }).streak, 0);
+  assert.equal(computeStreak(['2026-12-05', '2026-12-07', '2026-12-08'], '2026-12-08'), 2);
+  assert.equal(computeStreak([], '2026-12-08'), 0);
+
+  // 깨진 저장 값도 안전하게 읽는다
+  const broken = memStorage([[DAILY_STORAGE_KEY, '{oops']]);
+  assert.deepEqual(readDailyState(broken), { days: {}, completedDates: [] });
+  assert.equal(writeDailyState({ days: {}, completedDates: ['bad', '2026-12-01'] }, broken), true);
+  assert.deepEqual(readDailyState(broken).completedDates, ['2026-12-01']);
+});
+
+test('출근 인증 카드: 6개국어 1080x1350 PNG, 7일 완주 제목, 서버 전송 없음, 키오스크 초기화', async () => {
+  const store = memStorage();
+  for (let i = 0; i < 7; i++) {
+    const key = shiftDateKey('2026-12-03', i);
+    for (const step of ['phrases', 'quiz', 'shift']) markDailyStep(step, { dateKey: key, storage: store });
+  }
+  const summary = dailySummary({ dateKey: '2026-12-09', storage: store });
+  assert.equal(summary.streak, 7);
+  for (const lang of LANGS) {
+    const model = buildDailyCardModel({ summary, lang, date: new Date(2026, 11, 9) });
+    assert.equal(model.width, DAILY_CARD_W);
+    assert.equal(model.height, DAILY_CARD_H);
+    assert.equal(model.filename, 'synk-path-streak-20261209.png');
+    assert.equal(model.title, DAILY_COPY[lang].cardFullTitle);
+    assert.equal(model.calendar.filter((c) => c.active).length, 7);
+    assert.equal(model.workplaceTitle, COPY[lang].cards[summary.workplace].title);
+    const { doc, calls } = mockCanvasDoc();
+    const canvas = renderDailyCardCanvas(model, doc);
+    assert.equal(canvas.width, 1080);
+    assert.equal(canvas.height, 1350);
+    assert.ok(calls.length >= 18, `${lang} 그린 글 ${calls.length}`);
+    assert.ok(calls.some((c) => c.text === model.streakLine));
+  }
+  const first = buildDailyCardModel({ summary: dailySummary({ dateKey: '2026-12-09', storage: memStorage() }), lang: 'ko', date: new Date(2026, 11, 9) });
+  assert.equal(first.title, DAILY_COPY.ko.cardTitle);
+  assert.equal(first.canSave, false);
+  assert.equal(first.qrUrl, 'https://synk.im/path/vr/#daily-mission');
+  assert.equal(buildDailyCardModel({ summary, lang: 'uz' }).qrUrl, 'https://synk.im/path/vr/?lang=uz#daily-mission');
+  const { doc } = mockCanvasDoc();
+  assert.ok(await renderDailyCardBlob(buildDailyCardModel({ summary, lang: 'zh' }), doc));
+  assert.equal(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(read('daily_mission.mjs')), false, '출근 미션 서버 전송 없음');
+
+  const kiosk = memStorage([[DAILY_STORAGE_KEY, '{"days":{},"completedDates":["2026-12-08"]}'], ['unrelated-key', 'keep-me']]);
+  assert.equal(resetBoothStorage(kiosk), true);
+  assert.equal(kiosk.map.has(DAILY_STORAGE_KEY), false, '다음 손님 초기화 때 출근 기록도 비운다');
+  assert.equal(kiosk.map.get('unrelated-key'), 'keep-me');
+
+  const html = read('index.html');
+  const passportAt = html.indexOf('id="passport-bar"');
+  const dailyAt = html.indexOf('id="daily-mission-sec"');
+  assert.ok(passportAt > 0 && dailyAt > passportAt && dailyAt < html.indexOf('id="explorer-sec"'), '여권 바로 아래 배치');
+  assert.equal((html.match(/data-daily-day="/g) || []).length, 7);
+  assert.match(html, /<button id="btn-save-daily"[^>]*disabled/);
+  const appSrc = read('app.mjs');
+  assert.match(appSrc, /recordDailyQuizAnswer\(\);/, '퀴즈 답변 연동');
+  assert.match(appSrc, /noteDailyPhrase\(item\.id\);/, '표현 듣기와 따라 말하기 연동');
+  assert.match(appSrc, /syncDailyAuto\(\{ stamps: readStamps\(\), practiced: readPracticed\(ALL_PHRASE_IDS\) \}\)/, '여권 도장과 연습 기록 자동 연동');
+});
+
+test('교실 수업 패킷: 4주 x 2일터 = 8일터 24문장 완전 커버리지와 6개국어 문구', () => {
+  assert.deepEqual(CLASSROOM_WEEKS.map((w) => [w.id, w.weekNo, [...w.workplaces]]), [
+    ['week1', 1, ['hotel', 'cafe']],
+    ['week2', 2, ['kbeauty', 'medical']],
+    ['week3', 3, ['trade', 'startup']],
+    ['week4', 4, ['airport', 'care']]
+  ]);
+  const allIds = CLASSROOM_WEEKS.flatMap((w) => [...w.phraseIds]);
+  assert.equal(allIds.length, 24);
+  assert.deepEqual([...new Set(allIds)].sort(), PHRASES.map((p) => p.id).sort(), '24문장을 빠짐없이 한 번씩');
+  for (const w of CLASSROOM_WEEKS) {
+    assert.equal(w.phraseIds.length, 6);
+    for (const p of weekPhrases(w.id)) assert.ok(w.workplaces.includes(p.workplace));
+  }
+  assert.equal(new Set(CLASSROOM_WEEKS.flatMap((w) => w.workplaces)).size, 8);
+  for (const lang of LANGS) {
+    const cc = CLASSROOM_COPY[lang];
+    assert.deepEqual(Object.keys(cc.weekTitles), ['week1', 'week2', 'week3', 'week4'], `${lang} 주차 제목`);
+    assert.equal(cc.wsCheckLabels.length, 3);
+    assert.ok(cc.weekLabel.includes('{n}') && cc.worksheetSavedToast.includes('{n}'));
+    assert.ok(cc.slideStep.includes('{i}') && cc.slideStep.includes('{n}'));
+    const slides = buildPresentSlides({ weekId: 'week2', lang });
+    assert.equal(slides.length, 6);
+    for (const s of slides) {
+      assert.ok(s.audio.endsWith('.mp3'));
+      assert.ok(fs.existsSync(path.join(ROOT, s.audio.replace(/^\.\//, ''))));
+      assert.equal(s.translation, PHRASES.find((p) => p.id === s.id).meaning[lang]);
+      assert.match(s.qrUrl, /^https:\/\/synk\.im\/path\//);
+    }
+  }
+  assert.equal(buildPresentSlides({ weekId: 'week4', lang: 'zh' }).at(-1).qrUrl, 'https://synk.im/path/interview/film/rehearsal.html?lang=zh');
+  assert.equal(partnersHref('ko'), '/path/partners/');
+  assert.equal(partnersHref('uz'), '/path/partners/?lang=uz');
+});
+
+test('A4 과제 워크시트: 1240x1754 흰 바탕, 6문장, 체크박스, 스캔 가능한 QR 2개, 서버 전송 없음', async () => {
+  for (const lang of ['ko', 'zh', 'uz', 'mn', 'en', 'vi']) {
+    for (const w of CLASSROOM_WEEKS) {
+      const model = buildWeekWorksheetModel({ weekId: w.id, lang, date: new Date(2026, 11, 9) });
+      assert.equal(model.width, WORKSHEET_W);
+      assert.equal(model.height, WORKSHEET_H);
+      assert.equal(model.filename, `synk-path-week${w.weekNo}-worksheet-${lang}-20261209.png`);
+      assert.equal(model.items.length, 6);
+      assert.equal(model.qrs.length, 2);
+      assert.deepEqual(model.qrs.map((q) => q.workplace), [...w.workplaces]);
+    }
+  }
+  const fills = [];
+  const calls = [];
+  const ctx = new Proxy({
+    font: '20px sans-serif',
+    fillStyle: '#000000',
+    measureText(s) {
+      const px = Number((/(\d+)px/.exec(this.font) || [0, 20])[1]);
+      return { width: [...String(s)].length * px * 0.62 };
+    },
+    fillText(text, x, y) { calls.push({ text: String(text), x, y, font: this.font }); },
+    fillRect(x, y, w, h) { fills.push({ x, y, w, h, style: this.fillStyle }); },
+    createLinearGradient() { return { addColorStop() {} }; },
+    createRadialGradient() { return { addColorStop() {} }; }
+  }, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  const doc = { fonts: { ready: Promise.resolve() }, createElement: () => ({ width: 0, height: 0, getContext: () => ctx, toBlob: (cb) => cb({ size: 1 }) }) };
+  for (const lang of ['ko', 'zh', 'uz']) {
+    fills.length = 0;
+    calls.length = 0;
+    const model = buildWeekWorksheetModel({ weekId: 'week3', lang, date: new Date(2026, 11, 9) });
+    const canvas = renderWeekWorksheetCanvas(model, doc);
+    assert.equal(canvas.width, 1240);
+    assert.equal(canvas.height, 1754);
+    assert.deepEqual(fills[0], { x: 0, y: 0, w: 1240, h: 1754, style: '#ffffff' }, `${lang} 흰 바탕`);
+    assert.ok(fills.filter((f) => f.style === '#141820').length > 200, `${lang} 진한 잉크 QR 두 개`);
+    for (const item of model.items) assert.ok(calls.some((c) => c.text === item.ko || item.ko.replace(/\s/g, '').startsWith(c.text.replace(/\s/g, ''))), `${lang} 한국어 문장`);
+    for (const label of model.checkLabels) assert.equal(calls.filter((c) => c.text === label).length, 6, `${lang} 체크 칸 ${label}`);
+    for (const c of calls) {
+      assert.ok(c.y > 0 && c.y < 1754, `${lang} 세로 넘침: ${c.text}`);
+      assert.equal(c.text.includes('…'), false, `${lang} 말줄임 없음: ${c.text}`);
+    }
+    assert.ok(Math.max(...calls.map((c) => c.y)) <= 1754 - 40);
+  }
+  assert.ok(await renderWeekWorksheetBlob(buildWeekWorksheetModel({ weekId: 'week1', lang: 'zh' }), doc));
+  assert.equal(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(read('classroom_kit.mjs')), false, '워크시트 서버 전송 없음');
+});
+
+test('교실 화면 연결: 상단 교실 수업과 기관 안내, 발표 모달 접근성, 6개 언어 칩', () => {
+  const html = read('index.html');
+  assert.match(html, /<button id="btn-open-class"[^>]*>교실 수업<\/button>/);
+  assert.match(html, /<a id="link-partners"[^>]*href="\/path\/partners\/"[^>]*>기관 안내<\/a>/);
+  for (const l of ['ZH', 'UZ']) {
+    assert.match(html, new RegExp(`data-lang="${l.toLowerCase()}"[^>]*>${l}</button>`));
+    assert.match(html, new RegExp(`data-kit-lang="${l.toLowerCase()}"[^>]*>${l}</button>`));
+  }
+  assert.equal((html.match(/data-class-lang="/g) || []).length, 6);
+  assert.equal((html.match(/data-class-week="/g) || []).length, 4);
+  assert.match(html, /<div id="class-modal"[^>]*role="dialog"[^>]*aria-modal="true"/);
+  assert.match(html, /<div id="class-present-modal"[^>]*role="dialog"[^>]*aria-modal="true"/);
+  assert.match(html, /<a id="link-class-partners"[^>]*href="\/path\/partners\/"/);
+  assert.match(read('style.css'), /\.present-ko \{[^}]*font-size: clamp\(28px, 3\.6vw, 48px\)/);
+  const appSrc = read('app.mjs');
+  const openBody = appSrc.slice(appSrc.indexOf('function openClassModal('), appSrc.indexOf('function closeClassModal('));
+  assert.match(openBody, /stopAudio\(\);/);
+  assert.match(openBody, /recorder\.stop\(\)/);
+  assert.match(openBody, /setBackgroundInert\(true\)/);
+  assert.match(appSrc, /e\.key === 'ArrowRight'/);
+  assert.match(appSrc, /e\.key === 'ArrowLeft'/);
+  assert.match(appSrc, /playPresentAudio\(0\.8\)/);
+  assert.match(appSrc, /partnersHref\(lang\)/, '기관 안내 주소에 ?lang= 전파');
+  assert.match(appSrc, /'class-modal', 'class-present-modal'/, '열린 겹창 목록에 교실 창 포함');
+});
+
+test('모든 PNG 생성기가 중국어 글꼴을 포함하고, 중국어는 글자 사이에서 줄을 바꾼다', () => {
+  for (const file of ['passport_card.mjs', 'phrase_card.mjs', 'explorer_card.mjs', 'expo_kit.mjs', 'daily_mission.mjs', 'classroom_kit.mjs']) {
+    const src = read(file);
+    for (const font of ["'Noto Sans SC'", "'Microsoft YaHei'", "'PingFang SC'"]) {
+      assert.ok(src.includes(font), `${file}: ${font}`);
+    }
+  }
+  const ctx = { font: '20px x', measureText(s) { return { width: [...String(s)].length * 20 }; } };
+  const zh = '每天换一个职场，只练五分钟，填满七天连续上班日历。';
+  const lines = wrapLines(ctx, zh, 200, 4);
+  assert.ok(lines.length >= 3, '공백 없는 중국어도 여러 줄');
+  for (const line of lines) assert.ok(line.length * 20 <= 200);
+  assert.equal(lines.join(''), zh);
+  const fit = fitWrappedLines(ctx, 'K-Beauty 美妆顾问 咨询', 700, 30, 14, 'x', 120, 3);
+  assert.equal(fit.lines.join('').replace(/\s/g, ''), 'K-Beauty美妆顾问咨询');
+  assert.ok(fit.lines.every((l) => !l.endsWith('…')));
+  const mini = buildMiniCardModel({ lang: 'zh', date: new Date(2026, 11, 9) });
+  const { doc, calls } = mockCanvasDoc();
+  renderMiniCardCanvas(mini, doc);
+  for (const c of calls) assert.ok(c.text.length * 14 <= 1050, `중국어 미니 카드 넘침: ${c.text}`);
+});
+
+test('r6 검수: 첫 응대 띄어쓰기와 교실 수업 자료 명칭 통일 (F5, H3, H4)', () => {
+  const html = read('index.html');
+  const kit = read('classroom_kit.mjs');
+  assert.equal(CLASSROOM_COPY.ko.modalTitle, '어학당과 대학 교실 수업 자료');
+  assert.equal(CLASSROOM_COPY.ko.weekTitles.week1, '1주차: 환대와 첫 응대 (호텔과 카페)');
+  assert.match(html, /<h2 id="class-title" class="qr-title">어학당과 대학 교실 수업 자료<\/h2>/);
+  assert.match(html, />1주차: 환대와 첫 응대 \(호텔과 카페\)<\/h3>/);
+  for (const [name, src] of [['index.html', html], ['classroom_kit.mjs', kit]]) {
+    assert.ok(!src.includes('첫응대'), `${name}: 첫응대 붙여 쓰기 없음`);
+    assert.ok(!src.includes('패킷'), `${name}: 패킷 표현 없음`);
+  }
+});
+
+test('r6 검수: canvas_text의 한자 범위 정규식은 ASCII 이스케이프만 쓴다 (F6)', () => {
+  const src = read('canvas_text.mjs');
+  const line = src.split(/\r?\n/).find((l) => l.startsWith('const CJK = '));
+  const esc = (hex) => String.fromCharCode(92) + 'u' + hex;
+  assert.equal(line, 'const CJK = /[' + [['2E80', '9FFF'], ['F900', 'FAFF'], ['FF00', 'FFEF'], ['3000', '303F']].map(([a, b]) => esc(a) + '-' + esc(b)).join('') + ']/;');
+  assert.ok(/^[\x20-\x7e]+$/.test(line), 'CJK 줄은 ASCII 문자만');
+});
+
+test('r6 검수: 우즈베크어 퀴즈 완료 문구는 oʻting 명령형 (H1)', () => {
+  assert.match(QUIZ_COPY.uz.quizDoneBody, /Yana bir bosqichdan oʻting/);
+  assert.ok(!QUIZ_COPY.uz.quizDoneBody.includes('oʻtang'));
+});
+
+test('r6 검수: 발표 모달 이름은 안정된 주차 제목을 가리킨다 (H2)', () => {
+  const html = read('index.html');
+  assert.match(html, /<div id="class-present-modal" class="present-modal" role="dialog" aria-modal="true" aria-labelledby="present-week" hidden>/);
+  assert.ok(!html.includes('aria-labelledby="present-ko"'));
+  assert.match(html, /<span id="present-week" class="present-week">/);
+});
+
+test('r6 검수: 출근 인증 카드 저장과 공유 단추 이름 통일 (H5)', () => {
+  const html = read('index.html');
+  assert.equal(DAILY_COPY.ko.saveCardBtn, '출근 인증 카드 저장');
+  assert.equal(DAILY_COPY.ko.shareCardBtn, '출근 인증 카드 공유');
+  assert.match(html, /<button id="btn-share-daily"[^>]*>출근 인증 카드 공유<\/button>/);
+  assert.match(html, /<button id="btn-save-daily"[^>]*>출근 인증 카드 저장<\/button>/);
+});
+
+test('r6 검수: 첫날 1~2단계만 마친 카드는 연속 0일 대신 오늘 진행을 보여 준다', () => {
+  const want = {
+    ko: '오늘 미션 {done} / 3 완료',
+    mn: 'Өнөөдрийн даалгавар {done} / 3',
+    en: 'Today {done} / 3 done',
+    vi: 'Hôm nay xong {done} / 3',
+    zh: '今日完成 {done} / 3',
+    uz: 'Bugun {done} / 3 bajarildi'
+  };
+  for (const lang of LANGS) assert.equal(DAILY_COPY[lang].cardTodayLine, want[lang], `${lang} cardTodayLine`);
+  const store = memStorage();
+  const day = '2026-12-09';
+  markDailyStep('quiz', { dateKey: day, storage: store });
+  const one = dailySummary({ dateKey: day, storage: store });
+  assert.equal(one.streak, 0);
+  for (const lang of LANGS) {
+    const model = buildDailyCardModel({ summary: one, lang, date: new Date(2026, 11, 9) });
+    assert.equal(model.streakLine, want[lang].replace('{done}', '1'), `${lang} 1단계`);
+    assert.ok(!model.streakLine.includes(DAILY_COPY[lang].cardStreakLine.replace('{n}', '0')), `${lang}: 연속 0일 표시 없음`);
+  }
+  markDailyStep('phrases', { dateKey: day, storage: store });
+  const two = dailySummary({ dateKey: day, storage: store });
+  assert.equal(buildDailyCardModel({ summary: two, lang: 'ko' }).streakLine, '오늘 미션 2 / 3 완료');
+  markDailyStep('shift', { dateKey: day, storage: store });
+  const three = dailySummary({ dateKey: day, storage: store });
+  assert.ok(three.streak >= 1, '세 단계를 마치면 연속 기록이 시작된다');
+  assert.equal(buildDailyCardModel({ summary: three, lang: 'ko' }).streakLine, `연속 출근 ${three.streak}일`);
+});
+
+test('r6 검수: 발표 모달 닫기, 재생 단추 토글, 포커스 유지, 중국어 lang 태그 (F1~F4)', () => {
+  const app = read('app.mjs');
+  const html = read('index.html');
+  // F1: 발표 중 초기화되면 소리를 멈추고 두 모달을 모두 닫은 뒤 배경 잠금을 푼다
+  const close = app.slice(app.indexOf('function closeClassOverlays()'), app.indexOf('function hasAnyOpenOverlay()'));
+  assert.match(close, /stopAudio\(\);/);
+  assert.match(close, /present\.hidden = true;/);
+  assert.match(close, /classModal\.hidden = true;/);
+  assert.match(close, /if \(!hasAnyOpenOverlay\(\)\) setBackgroundInert\(false\);/);
+  // F2: 재생 중인 단추만 정지 문구와 aria-pressed=true
+  assert.match(html, /<button id="btn-present-play"[^>]*aria-pressed="false"/);
+  assert.match(html, /<button id="btn-present-slow"[^>]*aria-pressed="false"/);
+  const render = app.slice(app.indexOf('function renderPresent()'), app.indexOf('function playPresentAudio('));
+  assert.match(render, /el\.textContent = on \? PHRASEBOOK_COPY\[lang\]\.stop : text;/);
+  assert.match(render, /el\.setAttribute\('aria-pressed', on \? 'true' : 'false'\);/);
+  assert.match(render, /setToggle\('btn-present-play', playingNormal, cc\.slidePlayBtn\);/);
+  assert.match(render, /setToggle\('btn-present-slow', playingSlow, cc\.slideSlowBtn\);/);
+  // F3: 끝 슬라이드에서 막힌 단추의 포커스를 모달 안 다른 단추로 옮긴다
+  assert.match(render, /const focused = document\.activeElement;/);
+  assert.match(render, /target\.focus\(\)/);
+  assert.match(render, /document\.getElementById\('btn-present-play'\)/);
+  // r6 F5: 한국어용 keep-all이 중국어 문단을 쉼표에서만 끊지 않게 zh-Hans는 보통 줄바꿈
+  assert.match(read('style.css'), /:lang\(zh-Hans\) \{\s*word-break: normal;\s*line-break: strict;\s*\}/);
+  // r6 F4: 호텔 2번 손님은 호텔 체험과 같은 박태준
+  const hotel2 = PHRASES.find((p) => p.id === 'hotel_02');
+  assert.deepEqual(hotel2.speaker, { ko: '박태준 손님', mn: 'Зочин Пак Тэжүн', en: 'Guest Taejun Park', vi: 'Khách hàng Park Taejun', zh: '客人 朴泰俊', uz: 'Mehmon Park Tejun' });
+  assert.ok(fs.readFileSync(path.join(ROOT, '..', 'path-vr-expo', 'data', 'cinema_pilot.json'), 'utf8').includes('박태준'), '호텔 체험의 손님 이름과 같다');
+  // F4: 번역 언어 요소마다 lang, 중국어는 zh-Hans
+  assert.equal(langAttr('zh'), 'zh-Hans');
+  assert.equal(langAttr('mn'), 'mn');
+  assert.equal(COPY.zh.htmlLang, 'zh-Hans');
+  assert.match(app, /job\.lang = langAttr\(classLang\);/);
+  assert.match(app, /tr\.lang = langAttr\(classLang\);/);
+  assert.match(render, /for \(const id of \['present-job', 'present-speaker'\]\)/);
+  assert.match(render, /tr\.lang = langAttr\(classLang\);/);
+});
+
+test('r6 검수: 베트남어 요양보호사는 nhân viên chăm sóc로 통일', () => {
+  const nurse = ['đi', 'ều dưỡng'].join('');
+  for (const file of ['copy.mjs', 'phrases_data.mjs', 'explorer_data.mjs', 'classroom_kit.mjs', 'booth_mode.mjs']) {
+    assert.ok(!read(file).includes(nurse), `${file}: ${nurse} 없음`);
+  }
+  assert.equal(COPY.vi.cards.care.title, 'Phỏng vấn nhân viên chăm sóc');
 });

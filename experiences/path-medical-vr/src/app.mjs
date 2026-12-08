@@ -6,8 +6,8 @@ import { createMedicalState } from './medical_state.mjs';
 import { createMedicalStage } from './medical_stage.mjs';
 import { createVoiceMic } from './voice_mic.mjs';
 import { createVrSfx } from './sfx_vr.mjs';
-import { LANGS, LANG_LABELS, LANG_STORAGE_KEY, captionJoined, dockHint, hintUi, initialLang, normalizeLang } from './hint_lang.mjs';
-import { recordCardSpec, saveRecordCard, shareRecordCard } from './record_card.mjs?v=2';
+import { LANGS, LANG_LABELS, LANG_STORAGE_KEY, captionJoined, dockHint, hintUi, initialLang, langTag, normalizeLang } from './hint_lang.mjs?v=2';
+import { recordCardSpec, saveRecordCard, shareRecordCard } from './record_card.mjs?v=3';
 import {
   PULSE_AT,
   VOICE_STUCK,
@@ -25,7 +25,7 @@ import {
   tensionLevel,
   voiceStatusText,
   xrPanelSpec
-} from './medical_ui.mjs';
+} from './medical_ui.mjs?v=2';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -180,7 +180,7 @@ async function boot() {
     const el = $('caption');
     $('caption-ko').textContent = pair.ko;
     $('caption-native').textContent = pair.native;
-    $('caption-native').lang = pair.native ? ui.lang : '';
+    $('caption-native').lang = pair.native ? langTag(ui.lang) : '';
     el.classList.toggle('hidden', !pair.ko);
     el.classList.toggle('two-line', Boolean(pair.native));
     stage.setXrCaption(captionJoined(pair));
@@ -406,7 +406,7 @@ async function boot() {
     $('voice-hint-label').textContent = say ? say.label : '';
     $('voice-hint-ko').textContent = say ? say.ko : '';
     $('voice-hint-native').textContent = say ? say.native : '';
-    $('voice-hint-native').lang = say ? ui.lang : '';
+    $('voice-hint-native').lang = say ? langTag(ui.lang) : '';
   }
 
   function renderDebrief() {
@@ -459,7 +459,7 @@ async function boot() {
       if (c.tipNative) {
         const native = document.createElement('p');
         native.className = 'case-tip-native';
-        native.lang = ui.lang;
+        native.lang = langTag(ui.lang);
         const label = document.createElement('span');
         label.className = 'case-tip-native-label';
         label.textContent = c.tipNative.label;
@@ -754,7 +754,7 @@ async function boot() {
     document.querySelectorAll('.lang-opt').forEach((b) => b.setAttribute('aria-checked', b.dataset.lang === ui.lang ? 'true' : 'false'));
     const help = hintUi(ui.lang);
     $('lang-help').textContent = help ? help.title : '';
-    $('lang-help').lang = help ? ui.lang : '';
+    $('lang-help').lang = help ? langTag(ui.lang) : '';
     NAV_LINKS.forEach((a) => a.setAttribute('href', withHintLang(a.dataset.href, ui.lang)));
     const reserve = $('btn-reserve-path');
     if (reserve) reserve.setAttribute('href', `/reserve/path/?from=path-medical-vr&lang=${ui.lang === 'ko' ? 'ko' : 'en'}`);

@@ -2,7 +2,7 @@
 // visitor's own language sits under it (captions, the speaking dock, the closing card's expressions).
 // Pure helpers, no DOM, so every wording is testable in Node.
 
-export const LANGS = Object.freeze(['ko', 'mn', 'en', 'vi']);
+export const LANGS = Object.freeze(['ko', 'mn', 'en', 'vi', 'zh', 'uz']);
 export const LANG_STORAGE_KEY = 'synk-path-medical-hint-lang';
 
 // Each option is written in its own language so a visitor finds theirs at a glance.
@@ -10,7 +10,9 @@ export const LANG_LABELS = Object.freeze({
   ko: '한국어',
   mn: 'Монгол',
   en: 'English',
-  vi: 'Tiếng Việt'
+  vi: 'Tiếng Việt',
+  zh: '中文',
+  uz: 'Oʻzbek'
 });
 
 // Short strings shown in the visitor's language. Korean mode shows none of them.
@@ -32,13 +34,31 @@ export const HINT_UI = Object.freeze({
     say: 'Hãy thử nói bằng tiếng Hàn như sau',
     tip: 'Giải thích tiếng Việt',
     record: 'Luyện tập với gợi ý tiếng Việt'
+  }),
+  zh: Object.freeze({
+    title: '每句韩语下方都会显示中文翻译',
+    say: '试着用韩语这样说',
+    tip: '中文说明',
+    record: '使用中文提示完成练习'
+  }),
+  uz: Object.freeze({
+    title: 'Har bir koreyscha satr ostida oʻzbekcha tarjima chiqadi',
+    say: 'Koreys tilida shunday aytib koʻring',
+    tip: 'Oʻzbekcha izoh',
+    record: 'Oʻzbekcha yordam bilan mashq qilindi'
   })
 });
 
-/** Any input to one of the four language ids; unknown values fall back to Korean. */
+/** Any input to one of the six language ids (zh-Hans reads as zh); unknown values fall back to Korean. */
 export function normalizeLang(lang) {
   const id = String(lang ?? '').trim().toLowerCase().slice(0, 2);
   return LANGS.includes(id) ? id : 'ko';
+}
+
+/** The lang attribute for text in that language: Chinese hints are Simplified, so zh-Hans. */
+export function langTag(lang) {
+  const id = normalizeLang(lang);
+  return id === 'zh' ? 'zh-Hans' : id;
 }
 
 /** Start language: the address (?hint=mn, then ?lang=mn) wins over the remembered choice. */

@@ -1,12 +1,14 @@
 // Companion module for the live-action care worker interview rehearsal.
-// Adds 4-language hints (ko, mn, en, vi), a 1080x1350 PNG interview record card,
+// Adds 6-language hints (ko, mn, en, vi, zh, uz), a 1080x1350 PNG interview record card,
 // local completion stamping for the VR lobby passport, and lobby / pre-registration links
 // without altering rehearsal.mjs's core voice, film, or keyboard harnesses.
 
-export const LANGS = Object.freeze(['ko', 'mn', 'en', 'vi']);
+export const LANGS = Object.freeze(['ko', 'mn', 'en', 'vi', 'zh', 'uz']);
 export const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
 export const CARD_W = 1080;
 export const CARD_H = 1350;
+// Canvas text falls back to a Simplified Chinese face so Chinese and Uzbek Latin lines never show boxes.
+export const CARD_FONT = '"PATH Sans UI", "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif';
 
 export const COPY = Object.freeze({
   ko: Object.freeze({
@@ -83,7 +85,7 @@ export const COPY = Object.freeze({
     lobbyLink: 'Sảnh trải nghiệm',
     langLabel: 'Chọn ngôn ngữ',
     title: 'Hãy thử trả lời trước ba người phỏng vấn trước nhé.',
-    intro: 'Hãy trả lời lý do ứng tuyển điều dưỡng chăm sóc bằng giọng nói hoặc gõ chữ. Nghe xong câu đầu, người phỏng vấn sẽ hỏi thêm một câu tiếp theo.',
+    intro: 'Hãy trả lời lý do ứng tuyển nhân viên chăm sóc bằng giọng nói hoặc gõ chữ. Nghe xong câu đầu, người phỏng vấn sẽ hỏi thêm một câu tiếp theo.',
     exampleLabel: 'Hãy thử trả lời bằng tiếng Hàn như sau',
     saveRecord: 'Lưu thẻ phỏng vấn',
     shareRecord: 'Chia sẻ ngay',
@@ -93,13 +95,59 @@ export const COPY = Object.freeze({
     recordShareError: 'Không thể chia sẻ lúc này. Hãy bấm lại',
     reserve: 'Đăng ký trước ra mắt 02/2027',
     backLobby: 'Quay lại sảnh VR nơi làm việc',
-    cardTitle: 'Nhật ký phỏng vấn điều dưỡng',
+    cardTitle: 'Nhật ký phỏng vấn nhân viên chăm sóc',
     cardBadge: 'Hoàn thành phỏng vấn thực tế',
     cardQ1: 'Câu trả lời đầu tiên',
     cardFollowup: 'Câu hỏi tiếp theo',
     cardTipLabel: 'Mẫu câu tiếng Hàn thực tế',
     cardTip: 'Tôi sẽ giao tiếp ấm áp với người cao tuổi và tuân thủ quy tắc an toàn để chăm sóc tận tâm.',
     notice: 'Bản trải nghiệm | Dự kiến ra mắt tháng 2/2027'
+  }),
+  zh: Object.freeze({
+    htmlLang: 'zh-Hans',
+    lobbyLink: '职场大厅',
+    langLabel: '选择语言',
+    title: '先在三位面试官面前试着回答看看。',
+    intro: '请用语音或文字回答申请照护师的原因。听完第一段回答后，面试官会再追问一个问题。',
+    exampleLabel: '试着用韩语这样回答',
+    saveRecord: '保存面试记录',
+    shareRecord: '立即分享卡片',
+    recordSaved: '已保存面试记录卡片',
+    recordShared: '已分享面试记录卡片',
+    recordSavedCopied: '已保存卡片并复制链接',
+    recordShareError: '暂时无法分享，请再试一次',
+    reserve: '预约2027年2月正式上线',
+    backLobby: '返回职场实景VR大厅',
+    cardTitle: '照护师实景面试记录',
+    cardBadge: '实景面试完成',
+    cardQ1: '首轮回答记录',
+    cardFollowup: '面试官追问',
+    cardTipLabel: '现场韩语表达',
+    cardTip: '我会与长辈温暖沟通，遵守安全规范，认真细致地照顾好每一位老人。',
+    notice: '体验预览 | 预计2027年2月正式上线'
+  }),
+  uz: Object.freeze({
+    htmlLang: 'uz',
+    lobbyLink: 'Ish lobbisi',
+    langLabel: 'Tilni tanlash',
+    title: 'Avval uch nafar suhbatdosh oldida javob berib koʻring.',
+    intro: 'Parvarishchi lavozimiga ariza topshirish sababini ovoz yoki matn bilan ayting. Birinchi javobingizdan keyin suhbatdosh yana bitta savol beradi.',
+    exampleLabel: 'Koreys tilida shunday javob berib koʻring',
+    saveRecord: 'Suhbat kartasini saqlash',
+    shareRecord: 'Kartani ulashish',
+    recordSaved: 'Suhbat kartasi rasm sifatida saqlandi',
+    recordShared: 'Suhbat kartasi ulashildi',
+    recordSavedCopied: 'Karta saqlandi va havola nusxalandi',
+    recordShareError: 'Ulashib boʻlmadi. Qayta bosing',
+    reserve: '2027-yil fevral ochilishiga yozilish',
+    backLobby: 'VR ish lobbisiga qaytish',
+    cardTitle: 'Parvarishchi amaliy suhbat yozuvi',
+    cardBadge: 'Amaliy suhbat yakunlandi',
+    cardQ1: 'Birinchi javob',
+    cardFollowup: 'Keyingi savol',
+    cardTipLabel: 'Ish joyi koreyscha iborasi',
+    cardTip: 'Keksalarga mehr bilan munosabatda boʻlib, xavfsizlik qoidalariga amal qilgan holda sidqidildan gʻamxoʻrlik qilaman.',
+    notice: 'Sinov versiyasi | 2027-yil fevralda rasmiy ochiladi'
   })
 });
 
@@ -108,39 +156,51 @@ export const QUESTION_HINTS = Object.freeze({
     tr: Object.freeze({
       mn: 'Асрагчаар ажилд орохоор өргөдөл гаргасан шалтгаанаа хэлнэ үү.',
       en: 'Please tell us why you applied to work as a care worker.',
-      vi: 'Hãy cho biết lý do bạn ứng tuyển vị trí điều dưỡng chăm sóc.'
+      vi: 'Hãy cho biết lý do bạn ứng tuyển vị trí nhân viên chăm sóc.',
+      zh: '请说说您申请做照护师的原因。',
+      uz: 'Parvarishchi lavozimiga nima uchun ariza topshirganingizni aytib bering.'
     }),
     exampleKo: '어르신들과 따뜻하게 소통하며 도움이 되는 일을 하고 싶어 요양보호사에 지원했습니다.',
     exampleTr: Object.freeze({
       mn: 'Ахмадуудтай дулаан харилцаж туслах ажил хийхийг хүссэн тул асрагчаар өргөдөл өгсөн.',
       en: 'I applied as a care worker because I want to communicate warmly with older adults and help them.',
-      vi: 'Tôi ứng tuyển điều dưỡng chăm sóc vì muốn giao tiếp ấm áp và giúp đỡ người cao tuổi.'
+      vi: 'Tôi ứng tuyển nhân viên chăm sóc vì muốn giao tiếp ấm áp và giúp đỡ người cao tuổi.',
+      zh: '我想和长辈们温暖地沟通，做对他们有帮助的工作，所以申请了照护师。',
+      uz: 'Keksalar bilan mehr bilan muloqot qilib, ularga foydali ish qilishni istaganim uchun parvarishchi lavozimiga ariza topshirdim.'
     })
   }),
   '그 경험에서 직접 맡았던 일과 그 결과를 구체적으로 말씀해 주세요.': Object.freeze({
     tr: Object.freeze({
       mn: 'Тэр туршлага дээр өөрөө хариуцсан ажил болон үр дүнгээ тодорхой ярина уу.',
       en: 'Please describe specifically what you handled in that experience and the result.',
-      vi: 'Hãy kể cụ thể công việc bạn trực tiếp đảm nhận trong trải nghiệm đó và kết quả đạt được.'
+      vi: 'Hãy kể cụ thể công việc bạn trực tiếp đảm nhận trong trải nghiệm đó và kết quả đạt được.',
+      zh: '请具体说说您在那段经历中亲自负责的工作以及结果。',
+      uz: 'Oʻsha tajribada oʻzingiz bajargan ishlar va ularning natijasi haqida aniq gapirib bering.'
     }),
     exampleKo: '식사와 이동을 도우며 어르신 상태를 매일 기록해 안전하게 돌본 경험이 있습니다.',
     exampleTr: Object.freeze({
       mn: 'Хооллолт, шилжилт хөдөлгөөнд тусалж, биеийн байдлыг өдөр бүр тэмдэглэн аюулгүй асарсан туршлагатай.',
       en: 'I helped with meals and mobility and logged their condition daily to care for them safely.',
-      vi: 'Tôi từng hỗ trợ ăn uống, di chuyển và ghi chép tình trạng hằng ngày để chăm sóc an toàn.'
+      vi: 'Tôi từng hỗ trợ ăn uống, di chuyển và ghi chép tình trạng hằng ngày để chăm sóc an toàn.',
+      zh: '我曾协助老人用餐和移动，每天记录他们的身体状况，安全地照顾他们。',
+      uz: 'Ovqatlanish va harakatlanishda yordam berib, keksalarning holatini har kuni qayd etgan holda ularni xavfsiz parvarish qilganman.'
     })
   }),
   '현장에 투입되기 전에 무엇을 어떻게 준비하실 겁니까.': Object.freeze({
     tr: Object.freeze({
       mn: 'Ажлын талбарт гарахаасаа өмнө юуг хэрхэн бэлдэх вэ?',
       en: 'What will you prepare, and how, before stepping into the workplace?',
-      vi: 'Trước khi vào làm thực tế, bạn sẽ chuẩn bị những gì và như thế nào?'
+      vi: 'Trước khi vào làm thực tế, bạn sẽ chuẩn bị những gì và như thế nào?',
+      zh: '正式上岗前，您打算准备什么，又会怎样准备？',
+      uz: 'Ishga kirishishdan oldin nimani va qanday tayyorlaysiz?'
     }),
     exampleKo: '현장 한국어 표현과 안전 수칙을 미리 익히고, 기본 돌봄 절차를 반복 연습하겠습니다.',
     exampleTr: Object.freeze({
       mn: 'Ажлын байрны солонгос хэллэг, аюулгүй ажиллагааны дүрмийг урьдчилан сурч, үндсэн асаргаагаа давтан бэлдэнэ.',
       en: 'I will learn workplace Korean and safety rules in advance and practice core care routines repeatedly.',
-      vi: 'Tôi sẽ học trước tiếng Hàn thực tế cùng quy tắc an toàn và luyện tập kỹ quy trình chăm sóc cơ bản.'
+      vi: 'Tôi sẽ học trước tiếng Hàn thực tế cùng quy tắc an toàn và luyện tập kỹ quy trình chăm sóc cơ bản.',
+      zh: '我会提前熟悉现场韩语表达和安全规范，并反复练习基本的照护流程。',
+      uz: 'Ish joyida kerak boʻladigan koreyscha iboralar va xavfsizlik qoidalarini oldindan oʻrganaman, asosiy parvarish tartiblarini qayta-qayta mashq qilaman.'
     })
   })
 });
@@ -246,7 +306,18 @@ export function buildInterviewRecordModel({ lang = 'ko', answerQuote = '', follo
 }
 
 export function wrapLines(ctx, text, maxWidth, maxLines = 4) {
-  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const fits = (s) => ctx.measureText(s).width <= maxWidth;
+  // A run without spaces (Chinese) wider than the line breaks by characters instead of being squeezed.
+  const words = String(text || '').split(/\s+/).filter(Boolean).flatMap((w) => {
+    if (fits(w)) return [w];
+    const parts = [];
+    let run = '';
+    for (const ch of [...w]) {
+      if (run && !fits(run + ch)) { parts.push(run); run = ch; } else run += ch;
+    }
+    if (run) parts.push(run);
+    return parts;
+  });
   if (!words.length) return [''];
   const lines = [];
   let cur = '';
@@ -312,7 +383,7 @@ export function renderInterviewRecordCanvas(model, doc = document) {
   ctx.strokeStyle = 'rgba(232, 198, 128, 0.65)';
   ctx.stroke();
   ctx.fillStyle = '#e8c680';
-  ctx.font = '700 20px "PATH Sans UI", sans-serif';
+  ctx.font = `700 20px ${CARD_FONT}`;
   ctx.textAlign = 'center';
   ctx.fillText(model.pill, 182, 119, 170);
 
@@ -325,7 +396,7 @@ export function renderInterviewRecordCanvas(model, doc = document) {
   // Title
   ctx.textAlign = 'left';
   ctx.fillStyle = '#f6efe2';
-  ctx.font = '800 50px "PATH Sans UI", sans-serif';
+  ctx.font = `800 50px ${CARD_FONT}`;
   ctx.fillText(model.title, 84, 214, model.width - 168);
 
   // Badge chip
@@ -333,7 +404,7 @@ export function renderInterviewRecordCanvas(model, doc = document) {
   roundRect(ctx, 84, 246, 320, 50, 25);
   ctx.fill();
   ctx.fillStyle = '#f3dfb1';
-  ctx.font = '700 22px "PATH Sans UI", sans-serif';
+  ctx.font = `700 22px ${CARD_FONT}`;
   ctx.fillText(model.badge, 112, 279, 270);
 
   // Content blocks
@@ -347,11 +418,11 @@ export function renderInterviewRecordCanvas(model, doc = document) {
     ctx.stroke();
 
     ctx.fillStyle = '#e8c680';
-    ctx.font = '700 22px "PATH Sans UI", sans-serif';
+    ctx.font = `700 22px ${CARD_FONT}`;
     ctx.fillText(blk.label, 120, y + 48, model.width - 240);
 
     ctx.fillStyle = '#f6efe2';
-    ctx.font = '600 28px "PATH Sans UI", sans-serif';
+    ctx.font = `600 28px ${CARD_FONT}`;
     const lines = wrapLines(ctx, blk.body, model.width - 240, 3);
     lines.forEach((line, idx) => {
       ctx.fillText(line, 120, y + 98 + idx * 42, model.width - 240);
@@ -359,7 +430,7 @@ export function renderInterviewRecordCanvas(model, doc = document) {
 
     if (blk.sub) {
       ctx.fillStyle = '#c8d6d3';
-      ctx.font = '500 22px "PATH Sans UI", sans-serif';
+      ctx.font = `500 22px ${CARD_FONT}`;
       const subLines = wrapLines(ctx, blk.sub, model.width - 240, 2);
       subLines.forEach((line, idx) => {
         ctx.fillText(line, 120, y + 190 + idx * 32, model.width - 240);
@@ -375,10 +446,10 @@ export function renderInterviewRecordCanvas(model, doc = document) {
   ctx.lineTo(model.width - 84, model.height - 150);
   ctx.stroke();
   ctx.fillStyle = '#e8c680';
-  ctx.font = '700 24px "PATH Sans UI", sans-serif';
+  ctx.font = `700 24px ${CARD_FONT}`;
   ctx.fillText(model.footer[0], 84, model.height - 106, model.width - 168);
   ctx.fillStyle = '#bdb2a0';
-  ctx.font = '500 20px "PATH Sans UI", sans-serif';
+  ctx.font = `500 20px ${CARD_FONT}`;
   ctx.fillText(model.footer[1], 84, model.height - 70, model.width - 168);
   return canvas;
 }
@@ -487,7 +558,7 @@ function mount() {
     const activeCap = Boolean((elCaption?.textContent || '').trim());
     if (elCaptionNative) {
       elCaptionNative.textContent = activeCap && view ? view.questionTr : '';
-      elCaptionNative.lang = activeCap && view ? lang : '';
+      elCaptionNative.lang = activeCap && view ? COPY[lang].htmlLang : '';
       elCaptionNative.hidden = !(activeCap && view && view.questionTr);
     }
     const phase = document.body.dataset.phase || 'idle';
@@ -499,13 +570,20 @@ function mount() {
         if (elHintKo) elHintKo.textContent = view.exampleKo;
         if (elHintNative) {
           elHintNative.textContent = view.exampleTr;
-          elHintNative.lang = lang;
+          elHintNative.lang = COPY[lang].htmlLang;
         }
       }
     }
   }
 
   const BOOTH_SESSION_KEY = 'synk-path-vr-booth';
+  const BOOTH_HINT_LANG_KEYS = [
+    'synk-path-airport-hint-lang',
+    'synk-path-medical-hint-lang',
+    'synk-path-kbeauty-hint-lang',
+    'synk-path-cafe-hint-lang',
+    'synk-path-startup-hint-lang'
+  ];
   const boothKiosk = (() => {
     const sp = new URLSearchParams(location.search || '');
     const raw = String(sp.get('booth') || '').trim().toLowerCase();
@@ -513,19 +591,22 @@ function mount() {
       try { sessionStorage.removeItem(BOOTH_SESSION_KEY); } catch {}
       return null;
     }
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(BOOTH_SESSION_KEY) || 'null'); } catch {}
     if (raw === '1' || raw === 'true' || raw === 'on') {
       const n = Number(sp.get('idle'));
       const idleSec = Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30;
-      try { sessionStorage.setItem(BOOTH_SESSION_KEY, JSON.stringify({ enabled: true, idleSec })); } catch {}
-      return { enabled: true, idleSec };
+      // Keep the kiosk's own language; a visitor arriving with ?lang= must not replace it.
+      const baseLang = saved?.enabled && saved?.baseLang
+        ? normalizeLang(saved.baseLang)
+        : normalizeLang(sp.get('lang') || sp.get('hint') || 'ko');
+      try { sessionStorage.setItem(BOOTH_SESSION_KEY, JSON.stringify({ enabled: true, idleSec, baseLang })); } catch {}
+      return { enabled: true, idleSec, baseLang };
     }
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(BOOTH_SESSION_KEY) || 'null');
-      if (saved && saved.enabled) {
-        const n = Number(saved.idleSec);
-        return { enabled: true, idleSec: Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30 };
-      }
-    } catch {}
+    if (saved && saved.enabled) {
+      const n = Number(saved.idleSec);
+      return { enabled: true, idleSec: Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(10, Math.round(n))) : 30, baseLang: normalizeLang(saved.baseLang || 'ko') };
+    }
     return null;
   })();
 
@@ -552,10 +633,12 @@ function mount() {
         try {
           localStorage.removeItem(STAMP_STORAGE_KEY);
           localStorage.removeItem('synk-path-vr-practiced');
+          localStorage.removeItem('synk-path-vr-daily');
+          for (const key of BOOTH_HINT_LANG_KEYS) localStorage.removeItem(key);
         } catch {}
         const q = new URLSearchParams({ booth: '1', attract: '1' });
         if (boothKiosk.idleSec !== 30) q.set('idle', String(boothKiosk.idleSec));
-        if (lang && lang !== 'ko') q.set('lang', lang);
+        if (boothKiosk.baseLang && boothKiosk.baseLang !== 'ko') q.set('lang', boothKiosk.baseLang);
         location.replace(`/path/vr/?${q.toString()}`);
       }, boothKiosk.idleSec * 1000);
     };

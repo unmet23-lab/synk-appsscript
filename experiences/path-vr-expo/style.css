@@ -748,7 +748,14 @@ a.job-tab:hover { color: var(--ink); border-color: rgba(232, 198, 128, 0.5); bac
 }
 .save-toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (max-width: 720px) {
-  .top-controls { top: 10px; right: 10px; gap: 6px; }
+  /* Six language codes do not fit beside the dots and the caption and sound buttons at 360 to 375px:
+     the dots and buttons stay on the first line and the languages move to a second line under them. */
+  .top-controls { top: 10px; right: 10px; gap: 6px; display: grid; grid-template-columns: auto auto; justify-content: end; justify-items: end; align-items: center; }
+  .top-controls .shift-dots { grid-column: 1; grid-row: 1; }
+  .top-controls .top-toolbar { grid-column: 2; grid-row: 1; }
+  .top-controls .lang-switch { grid-column: 1 / -1; grid-row: 2; }
+  .hint { top: calc(96px + var(--safe-t)); }
+  .badge-toast { top: 96px; }
   .lang-opt { min-width: 30px; padding: 0 5px; font-size: 11px; }
   .job-tab { padding: 6px 10px; font-size: 12px; }
   .voice-hint-box { padding: 6px 12px; }

@@ -1,6 +1,6 @@
 // "My live shift record" card: one 1080 x 1350 PNG made in the browser with Canvas 2D.
 // No library, nothing sent anywhere. buildRecordCardModel() is pure so Node can check every line.
-import { common, durationText, normalizeLang, personName, tr } from './i18n_hints.mjs?v=2';
+import { common, durationText, normalizeLang, personName, tr } from './i18n_hints.mjs?v=5';
 
 export const CARD_W = 1080;
 export const CARD_H = 1350;
@@ -16,13 +16,17 @@ export const CARD_TITLES = Object.freeze({
     ko: '호텔 프런트 실전 체험 기록',
     mn: 'Зочид буудлын бодит ажлын тэмдэглэл',
     en: 'Hotel Front Desk Shift Record',
-    vi: 'Nhật ký ca làm lễ tân khách sạn'
+    vi: 'Nhật ký ca làm lễ tân khách sạn',
+    zh: '酒店前台实景体验记录',
+    uz: 'Mehmonxona amaliy tajriba yozuvi'
   },
   trade: {
     ko: '해외영업과 무역 실전 체험 기록',
     mn: 'Гадаад худалдааны бодит ажлын тэмдэглэл',
     en: 'Export Trade Shift Record',
-    vi: 'Nhật ký ca làm xuất nhập khẩu'
+    vi: 'Nhật ký ca làm xuất nhập khẩu',
+    zh: '海外贸易实景体验记录',
+    uz: 'Eksport savdo amaliy tajriba yozuvi'
   }
 });
 
@@ -30,12 +34,14 @@ export const CARD_LABELS = Object.freeze({
   ko: { time: '소요 시간', footer: '실전 일터 체험 기록 | synk.im/path/vr/', assigned: '배정', approved: '승인' },
   mn: { time: 'Хугацаа', footer: 'Бодит ажлын туршлагын тэмдэглэл | synk.im/path/vr/', assigned: 'Өрөө', approved: 'Баталсан' },
   en: { time: 'Time', footer: 'Live workplace record | synk.im/path/vr/', assigned: 'Room', approved: 'Approved' },
-  vi: { time: 'Thời gian', footer: 'Nhật ký trải nghiệm nơi làm việc | synk.im/path/vr/', assigned: 'Phòng', approved: 'Đã duyệt' }
+  vi: { time: 'Thời gian', footer: 'Nhật ký trải nghiệm nơi làm việc | synk.im/path/vr/', assigned: 'Phòng', approved: 'Đã duyệt' },
+  zh: { time: '用时', footer: '实景职场体验记录 | synk.im/path/vr/', assigned: '分配', approved: '批准' },
+  uz: { time: 'Vaqt', footer: 'Amaliy ish tajribasi yozuvi | synk.im/path/vr/', assigned: 'Xona', approved: 'Tasdiqlandi' }
 });
 
 const FILE_PREFIX = Object.freeze({ hotel: 'synk-path-hotel', trade: 'synk-path-trade' });
-const FONT = '"SUIT", "InterTight", "Apple SD Gothic Neo", system-ui, sans-serif';
-const LATIN = '"InterTight", "SUIT", system-ui, sans-serif';
+const FONT = '"SUIT", "InterTight", "Apple SD Gothic Neo", "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif';
+const LATIN = '"InterTight", "SUIT", "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif';
 
 /** YYYY.MM.DD in local time. */
 export function formatCardDate(date = new Date()) {
@@ -57,7 +63,7 @@ export function ellipsize(text, max = SAID_MAX) {
   return chars.length <= max ? chars.join('') : `${chars.slice(0, Math.max(1, max - 1)).join('').trimEnd()}…`;
 }
 
-const UPGRADE = Object.freeze({ ko: '업그레이드', mn: 'дэвшүүлсэн', en: 'upgrade', vi: 'nâng hạng' });
+const UPGRADE = Object.freeze({ ko: '업그레이드', mn: 'дэвшүүлсэн', en: 'upgrade', vi: 'nâng hạng', zh: '升级', uz: 'yuqori toifa' });
 
 // "802호 업그레이드" or "승인 EX-1204 확정" into the chosen language.
 function resultText(lang, item) {
@@ -67,6 +73,8 @@ function resultText(lang, item) {
     const up = room[2] ? ` ${UPGRADE[lang]}` : '';
     if (lang === 'ko') return `${L.assigned} ${room[1]}호${up}`;
     if (lang === 'mn') return `${room[1]} тоот өрөө${up}`;
+    if (lang === 'zh') return `${L.assigned} ${room[1]}号房${up}`;
+    if (lang === 'uz') return `${room[1]}-xona${up}`;
     return `${L.assigned} ${room[1]}${up}`;
   }
   const order = /^승인 (\S+)(?: (.+))?$/.exec(item.order || '');

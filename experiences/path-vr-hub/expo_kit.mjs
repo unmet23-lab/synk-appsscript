@@ -1,8 +1,9 @@
 // Offline Expo & Language School Print Kit (A4 Stand Poster + Pocket Mini QR Card)
 // and Booth Kiosk Staff Configurator. Pure browser Canvas 2D, zero server calls.
-import { COPY, pickLang } from './copy.mjs?v=4';
-import { DEFAULT_BOOTH_IDLE_SEC, MIN_BOOTH_IDLE_SEC, MAX_BOOTH_IDLE_SEC } from './booth_mode.mjs?v=4';
-import { drawQrToCanvas } from './qr_svg.mjs?v=4';
+import { COPY, pickLang } from './copy.mjs?v=5';
+import { DEFAULT_BOOTH_IDLE_SEC, MIN_BOOTH_IDLE_SEC, MAX_BOOTH_IDLE_SEC } from './booth_mode.mjs?v=5';
+import { drawQrToCanvas } from './qr_svg.mjs?v=5';
+import { wrapLines, fitWrappedLines } from './canvas_text.mjs?v=5';
 
 export const A4_W = 1240;
 export const A4_H = 1754;
@@ -10,8 +11,8 @@ export const MINI_W = 1050;
 export const MINI_H = 600;
 export const KIT_IDLE_PRESETS = Object.freeze([15, 30, 60, 120]);
 
-const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
-const LATIN = "InterTight, SUIT, sans-serif";
+const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
+const LATIN = "InterTight, SUIT, 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";
 
 const WORKPLACE_IDS = Object.freeze(['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'airport', 'care']);
 
@@ -144,6 +145,70 @@ export const KIT_COPY = Object.freeze({
     miniSub: 'Khách sạn, Xuất nhập khẩu, Phòng khám, K-Beauty, Cà phê, IT, Sân bay Incheon và Phỏng vấn.',
     miniScan: 'Quét QR để bắt đầu',
   },
+  zh: {
+    openBtn: '现场物料包',
+    modalTitle: '展会与语言学校现场物料包',
+    modalSub: '为海外展会展位或语言学校教室，一次备好可直接打印的海报、派发卡片和自助终端链接。',
+    printSectionTitle: '保存打印用现场物料',
+    a4Btn: '保存 A4 展位海报',
+    miniBtn: '保存迷你二维码邀请卡',
+    a4SavedToast: '已保存 A4 展位立式海报',
+    miniSavedToast: '已保存口袋迷你二维码卡',
+    kioskSectionTitle: '生成展位平板自助终端链接',
+    langLabel: '默认语言',
+    idleLabel: '待机画面切换时间',
+    attractLabel: '打开时直接显示待机画面',
+    copyUrlBtn: '复制终端链接',
+    openKioskBtn: '在新窗口打开终端',
+    copiedToast: '已复制终端链接',
+    secUnit: '{sec} 秒',
+    a4Kicker: 'SYNK PATH 韩国职场实景 VR 体验区',
+    a4Headline: '韩国职场的第一天，现在用手机就能体验',
+    a4Sub: '与真实的韩语同事和客人面对面，亲口开口练习的八种实战体验',
+    a4StepsHead: '现场体验步骤',
+    a4Steps: [
+      '01  用手机相机对准下方二维码',
+      '02  选择母语，打开您感兴趣的韩国职场',
+      '03  与实景人物用韩语对话，并保存体验卡',
+    ],
+    a4ScanLabel: '用相机扫码，马上开始',
+    miniKicker: 'SYNK PATH 实景 VR 邀请卡',
+    miniTitle: '韩国职场第一天，3 分钟实景体验',
+    miniSub: '酒店、贸易、医院、K-Beauty、咖啡馆、IT、仁川机场和面试，在手机上直接开口练习。',
+    miniScan: '扫码马上开始',
+  },
+  uz: {
+    openBtn: 'Koʻrgazma toʻplami',
+    modalTitle: 'Koʻrgazma va til maktabi toʻplami',
+    modalSub: 'Xorijiy koʻrgazma stendi yoki til maktabi sinfi uchun darhol chop etiladigan poster, tarqatma karta va kiosk havolasini bir joyda tayyorlang.',
+    printSectionTitle: 'Chop etish uchun materiallarni saqlash',
+    a4Btn: 'A4 stend posterini saqlash',
+    miniBtn: 'Mini QR taklif kartasini saqlash',
+    a4SavedToast: 'A4 stend posteri saqlandi',
+    miniSavedToast: 'Choʻntak mini QR kartasi saqlandi',
+    kioskSectionTitle: 'Stend plansheti uchun kiosk havolasi',
+    langLabel: 'Asosiy til',
+    idleLabel: 'Kutish ekraniga oʻtish vaqti',
+    attractLabel: 'Ochilganda darhol kutish ekranini koʻrsatish',
+    copyUrlBtn: 'Kiosk havolasini nusxalash',
+    openKioskBtn: 'Kioskni yangi oynada ochish',
+    copiedToast: 'Kiosk havolasi nusxalandi',
+    secUnit: '{sec} soniya',
+    a4Kicker: 'SYNK PATH Koreya ish joylari jonli VR zonasi',
+    a4Headline: 'Koreyadagi birinchi ish kuningizni telefoningizda sinab koʻring',
+    a4Sub: 'Haqiqiy koreys hamkasblar va mijozlar bilan yuzma-yuz gaplashib mashq qiladigan sakkizta jonli sahna',
+    a4StepsHead: 'Stendda qanday sinab koʻrish mumkin',
+    a4Steps: [
+      '01  Pastdagi QR kodni telefon kamerasi bilan skanerlang',
+      '02  Tilingizni tanlab, yoqqan Koreya ish joyini oching',
+      '03  Ekrandagi inson bilan koreyscha gaplashib, tajriba kartangizni saqlang',
+    ],
+    a4ScanLabel: 'Kamera bilan skanerlab, hoziroq boshlang',
+    miniKicker: 'SYNK PATH jonli VR taklifnomasi',
+    miniTitle: 'Koreyadagi birinchi ish kuni, 3 daqiqalik tajriba',
+    miniSub: 'Mehmonxona, savdo, klinika, K-Beauty, kafe, IT, Incheon aeroporti va ish suhbatini telefoningizda gapirib mashq qiling.',
+    miniScan: 'QR skanerlab boshlang',
+  },
 });
 
 function pad2(n) {
@@ -175,42 +240,7 @@ function fitFont(ctx, text, weight, start, min, family, maxW) {
   return px;
 }
 
-function wrapLines(ctx, text, maxW, maxLines = 2) {
-  const raw = String(text || '').replace(/\s+/g, ' ').trim();
-  if (!raw) return [];
-  const words = raw.split(' ');
-  const lines = [];
-  let cur = '';
-  for (const w of words) {
-    const cand = cur ? `${cur} ${w}` : w;
-    if (ctx.measureText(cand).width <= maxW) { cur = cand; continue; }
-    if (lines.length === maxLines - 1) {
-      let clip = cur ? `${cur} ${w}` : w;
-      while (clip.length > 1 && ctx.measureText(`${clip}…`).width > maxW) clip = clip.slice(0, -1).trimEnd();
-      lines.push(`${clip}…`);
-      return lines;
-    }
-    if (cur) { lines.push(cur); cur = w; }
-    else { lines.push(w); cur = ''; }
-  }
-  if (cur) lines.push(cur);
-  return lines.slice(0, maxLines);
-}
 
-// Shrink the font 2px at a time from maxPx to minPx and keep the largest size whose wrapped lines
-// fit within maxLines without any ellipsis. Only when even minPx overflows, fall back to wrapLines.
-function fitWrappedLines(ctx, text, weight, maxPx, minPx, family, maxW, maxLines = 2) {
-  const raw = String(text || '').replace(/\s+/g, ' ').trim();
-  for (let px = maxPx; px >= minPx; px -= 2) {
-    ctx.font = `${weight} ${px}px ${family}`;
-    const lines = wrapLines(ctx, raw, maxW, maxLines);
-    const fits = lines.join(' ') === raw
-      && lines.every((line) => !line.endsWith('…') && ctx.measureText(line).width <= maxW);
-    if (fits) return { px, lines };
-  }
-  ctx.font = `${weight} ${minPx}px ${family}`;
-  return { px: minPx, lines: wrapLines(ctx, raw, maxW, maxLines) };
-}
 
 export function buildKioskLaunchUrl({
   origin = 'https://synk.im',

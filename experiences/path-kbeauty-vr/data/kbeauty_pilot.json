@@ -75,6 +75,16 @@
       "id": "vi",
       "label": "Tiếng Việt",
       "short": "VI"
+    },
+    {
+      "id": "zh",
+      "label": "中文",
+      "short": "ZH"
+    },
+    {
+      "id": "uz",
+      "label": "Oʻzbek",
+      "short": "UZ"
     }
   ],
   "clips": {
@@ -89,7 +99,9 @@
         "ko": "첫 출근 환영해요. 카운터 위 성분 상담표와 포스 화면을 먼저 보고, 오른쪽 매장 내선 전화기부터 한 번 눌러 볼까요?",
         "mn": "Анхны ажлын өдөр тавтай морил. Лангуун дээрх найрлагын хуудас ба ПОС дэлгэцийг хараад баруун талын дотуур утсыг нэг дарж үзэх үү?",
         "en": "Welcome to your first day. Look over the ingredient sheet and POS screen on the counter, then press the store phone on your right.",
-        "vi": "Chào mừng ngày làm việc đầu tiên. Hãy xem phiếu thành phần và màn hình POS trên quầy, rồi bấm thử điện thoại nội bộ bên phải nhé."
+        "vi": "Chào mừng ngày làm việc đầu tiên. Hãy xem phiếu thành phần và màn hình POS trên quầy, rồi bấm thử điện thoại nội bộ bên phải nhé.",
+        "zh": "欢迎第一天上班。先看看柜台上的成分咨询表和POS屏幕，再按一下右边的店内电话好吗？",
+        "uz": "Birinchi ish kuniga xush kelibsiz. Peshtaxtadagi tarkib varaqasi va POS ekranini koʻrib, oʻng tomondagi ichki telefonni bir bosib koʻrasizmi?"
       }
     },
     "k02_handover": {
@@ -103,7 +115,9 @@
         "ko": "좋아요. 마침 민감성 피부 진정 세럼을 찾는 첫 손님이 오시네요. 알코올과 향료가 빠진 제품인지 꼭 확인하고 안내해 주세요.",
         "mn": "Сайн байна. Яг эмзэг арьсны тайвшруулах серум хайсан анхны зочин ирж байна. Спирт, үнэртүүлэгчгүй бүтээгдэхүүн эсэхийг заавал шалгаад танилцуулаарай.",
         "en": "Great. Your first customer looking for a calming serum for sensitive skin is arriving. Make sure it is free of alcohol and fragrance before guiding her.",
-        "vi": "Tốt lắm. Vị khách đầu tiên đang tìm serum làm dịu cho da nhạy cảm. Nhớ kiểm tra kỹ sản phẩm không cồn và không hương liệu trước khi tư vấn nhé."
+        "vi": "Tốt lắm. Vị khách đầu tiên đang tìm serum làm dịu cho da nhạy cảm. Nhớ kiểm tra kỹ sản phẩm không cồn và không hương liệu trước khi tư vấn nhé.",
+        "zh": "很好。正好第一位客人来了，她在找敏感肌用的舒缓精华。请务必确认产品不含酒精和香料，再为她介绍。",
+        "uz": "Yaxshi. Sezgir teri uchun tinchlantiruvchi serum izlayotgan birinchi mijoz kelyapti. Mahsulotda spirt va xushboʻylashtiruvchi yoʻqligini albatta tekshirib, keyin tushuntiring."
       }
     },
     "k03_yunseul_in": {
@@ -117,7 +131,9 @@
         "ko": "안녕하세요, 최윤슬입니다. 피부가 많이 민감해서 알코올이랑 향료가 전혀 없는 비건 진정 세럼을 찾고 있는데, 확인해 주실 수 있을까요?",
         "mn": "Сайн байна уу, Чой Юнсүл байна. Арьс их эмзэг тул спирт болон үнэртүүлэгч огт ороогүй веган тайвшруулах серум хайж байна, шалгаад өгч болох уу?",
         "en": "Hello, I am Choi Yunseul. My skin is very sensitive, so I am looking for a vegan calming serum with zero alcohol or fragrance. Could you check for me?",
-        "vi": "Xin chào, tôi là Choi Yunseul. Da tôi rất nhạy cảm nên đang tìm serum làm dịu thuần chay hoàn toàn không cồn và không hương liệu, bạn kiểm tra giúp tôi nhé?"
+        "vi": "Xin chào, tôi là Choi Yunseul. Da tôi rất nhạy cảm nên đang tìm serum làm dịu thuần chay hoàn toàn không cồn và không hương liệu, bạn kiểm tra giúp tôi nhé?",
+        "zh": "您好，我是Choi Yunseul。我的皮肤很敏感，想找完全不含酒精和香料的纯素舒缓精华，能帮我确认一下吗？",
+        "uz": "Assalomu alaykum, men Choi Yunseul. Terim juda sezgir, shuning uchun spirt va xushboʻylashtiruvchisiz vegan tinchlantiruvchi serum qidiryapman. Tekshirib bera olasizmi?"
       }
     },
     "k03b_yunseul_listen": {
@@ -131,7 +147,9 @@
         "ko": "",
         "mn": "",
         "en": "",
-        "vi": ""
+        "vi": "",
+        "zh": "",
+        "uz": ""
       }
     },
     "c1_impatient": {
@@ -145,7 +163,9 @@
         "ko": "죄송한데, 공항 리무진 시간이 가까워져서요! 저자극 진정 세럼 성분 확인 조금만 서둘러 주실 수 있을까요?",
         "mn": "Уучлаарай, нисэх буудлын автобусны цаг дөхөж байна! Зөөлөн тайвшруулах серумийн найрлагыг жаахан хурдан шалгаж өгөх үү?",
         "en": "Excuse me, my airport limousine bus is coming up soon! Could you check the gentle calming serum ingredients a little faster?",
-        "vi": "Xin lỗi, sắp đến giờ xe buýt ra sân bay rồi! Bạn kiểm tra nhanh thành phần serum làm dịu dịu nhẹ giúp tôi một chút được không?"
+        "vi": "Xin lỗi, sắp đến giờ xe buýt ra sân bay rồi! Bạn kiểm tra nhanh thành phần serum làm dịu dịu nhẹ giúp tôi một chút được không?",
+        "zh": "不好意思，机场大巴快到点了！低刺激舒缓精华的成分能帮我快点确认一下吗？",
+        "uz": "Kechirasiz, aeroport avtobusi vaqti yaqinlashib qoldi! Yumshoq tinchlantiruvchi serum tarkibini biroz tezroq tekshira olasizmi?"
       }
     },
     "k03w_yunseul_warn": {
@@ -159,7 +179,9 @@
         "ko": "어, 잠깐만요! 그 제품은 에탄올이랑 향료가 들어 있는 세럼 아닌가요? 제 피부에 자극될 것 같아요. 다시 확인해 주세요!",
         "mn": "Хүлээгээрэй! Тэр бүтээгдэхүүн этанол, үнэртүүлэгчтэй серум биш үү? Миний арьсанд харших байх. Дахиад шалгаж өгөөрэй!",
         "en": "Wait a second! Doesn't that serum contain ethanol and fragrance? It might irritate my skin. Please check again!",
-        "vi": "Khoan đã! Sản phẩm đó có cồn và hương liệu phải không? Tôi sợ sẽ kích ứng da mất. Làm ơn kiểm tra lại giúp tôi!"
+        "vi": "Khoan đã! Sản phẩm đó có cồn và hương liệu phải không? Tôi sợ sẽ kích ứng da mất. Làm ơn kiểm tra lại giúp tôi!",
+        "zh": "哎，等一下！那款不是含乙醇和香料的精华吗？我的皮肤可能会受刺激，请再确认一下！",
+        "uz": "Voy, bir daqiqa! Bu serumda etanol va xushboʻylashtiruvchi bor emasmi? Terimni tirnashtirib qoʻyishi mumkin. Yana bir tekshirib bering!"
       }
     },
     "k04_yunseul_happy": {
@@ -173,7 +195,9 @@
         "ko": "와, 성분표까지 꼼꼼하게 짚어 주셔서 정말 안심이 돼요! 바로 이걸로 결제할게요. 친절한 안내 감사합니다!",
         "mn": "Хөөх, найрлагын жагсаалтыг хүртэл нямбай шалгаж өгсөнд санаа амарлаа! Яг үүнийг авъя. Найрсаг үйлчилгээнд баярлалаа!",
         "en": "Thank you for checking the ingredient list so carefully! I feel completely at ease. I will take this one right away. Thanks for your kind help!",
-        "vi": "Cảm ơn bạn đã xem kỹ cả bảng thành phần! Tôi thấy rất yên tâm. Tôi lấy chai này luôn nhé. Cảm ơn bạn đã tư vấn tận tình!"
+        "vi": "Cảm ơn bạn đã xem kỹ cả bảng thành phần! Tôi thấy rất yên tâm. Tôi lấy chai này luôn nhé. Cảm ơn bạn đã tư vấn tận tình!",
+        "zh": "哇，连成分表都帮我仔细核对，真的很放心！我马上就买这款。谢谢您的热情介绍！",
+        "uz": "Voy, tarkib roʻyxatini ham sinchiklab koʻrib berdingiz, juda xotirjam boʻldim! Shuni hoziroq olaman. Mehribon xizmatingiz uchun rahmat!"
       }
     },
     "c2_in": {
@@ -187,7 +211,9 @@
         "ko": "저기요, 방금 십오만 원 넘게 결제했는데 면세 택스리펀 영수증도 빠지고 사은품 트래블 키트도 안 들어 있잖아요! 바로 환불해 주세요!",
         "mn": "Хөөе, сая 150 мянган воноос дээш төлбөр хийсэн чинь татварын буцаалтын баримт ч алга, бэлгийн аяллын багц ч ороогүй байна шүү дээ! Шууд буцаалт хийж өг!",
         "en": "Excuse me, I just spent over 150,000 won, and both my tax-refund slip and gift travel kit are missing! Please refund this right now!",
-        "vi": "Này, tôi vừa thanh toán hơn 150 nghìn won mà thiếu cả hóa đơn hoàn thuế lẫn bộ quà du lịch! Hãy hoàn tiền ngay cho tôi!"
+        "vi": "Này, tôi vừa thanh toán hơn 150 nghìn won mà thiếu cả hóa đơn hoàn thuế lẫn bộ quà du lịch! Hãy hoàn tiền ngay cho tôi!",
+        "zh": "喂，我刚付了十五万多韩元，退税单没给，赠品旅行套装也没放进去！马上给我退款！",
+        "uz": "Qarang, hozirgina 150 ming vondan ortiq toʻladim, soliq qaytarish cheki ham, sovgʻa sayohat toʻplami ham yoʻq! Pulimni darhol qaytaring!"
       }
     },
     "c2_listen": {
@@ -201,7 +227,9 @@
         "ko": "",
         "mn": "",
         "en": "",
-        "vi": ""
+        "vi": "",
+        "zh": "",
+        "uz": ""
       }
     },
     "c2_impatient": {
@@ -215,7 +243,9 @@
         "ko": "지금 제 말 듣고 계신 건가요? 곧 출국하러 공항에 가야 하니까 어떻게 처리해 주실지 빨리 말씀해 주세요.",
         "mn": "Та миний хэлснийг сонсож байна уу? Удахгүй нисэх буудал руу явах тул яаж шийдэхээ хурдан хэлнэ үү.",
         "en": "Are you listening to me? I have to head to the airport soon, so please tell me right now how you will handle this.",
-        "vi": "Bạn có đang nghe tôi nói không? Tôi sắp phải ra sân bay rồi, hãy nói ngay bạn sẽ xử lý thế nào."
+        "vi": "Bạn có đang nghe tôi nói không? Tôi sắp phải ra sân bay rồi, hãy nói ngay bạn sẽ xử lý thế nào.",
+        "zh": "您在听我说话吗？我马上要去机场出境，请快点告诉我您打算怎么处理。",
+        "uz": "Gapimni eshityapsizmi? Tez orada aeroportga ketishim kerak, qanday hal qilishingizni tezroq ayting."
       }
     },
     "c2_happy": {
@@ -229,7 +259,9 @@
         "ko": "바로 사과하시고 면세 영수증 재발행에 트래블 키트까지 챙겨 주시니 마음이 놓입니다. 깔끔하게 처리해 주셔서 감사합니다!",
         "mn": "Шууд уучлалт гуйгаад татварын баримт дахин гаргаж, аяллын багц хүртэл бэлдэж өгсөнд сэтгэл тайвширлаа. Цэгцтэй шийдсэнд баярлалаа!",
         "en": "Apologizing right away, reissuing my tax-refund slip, and adding the travel kit puts my mind at ease. Thank you for handling this so cleanly!",
-        "vi": "Xin lỗi ngay, cấp lại hóa đơn hoàn thuế và chuẩn bị đủ bộ quà du lịch khiến tôi rất yên tâm. Cảm ơn bạn đã xử lý gọn gàng!"
+        "vi": "Xin lỗi ngay, cấp lại hóa đơn hoàn thuế và chuẩn bị đủ bộ quà du lịch khiến tôi rất yên tâm. Cảm ơn bạn đã xử lý gọn gàng!",
+        "zh": "您马上道歉，重新开了退税单，还把旅行套装也备好了，我就放心了。谢谢您处理得这么干脆！",
+        "uz": "Darhol uzr soʻrab, soliq qaytarish chekini qayta chiqarib, sayohat toʻplamini ham qoʻshib berdingiz. Koʻnglim tinchidi. Tez va aniq hal qilganingiz uchun rahmat!"
       }
     },
     "c2_cold": {
@@ -243,7 +275,9 @@
         "ko": "일단 알겠습니다. 하지만 다음에는 포장하기 전에 사은품이랑 면세 서류를 꼭 확인해 주세요.",
         "mn": "За ойлголоо. Гэхдээ дараагийн удаа боохоосоо өмнө бэлэг болон татварын бичиг баримтаа заавал шалгаарай.",
         "en": "Understood for now. Next time, please make sure to check the gift kit and tax-refund papers before packing.",
-        "vi": "Tạm thời tôi hiểu rồi. Lần sau nhớ kiểm tra kỹ quà tặng và giấy hoàn thuế trước khi đóng gói nhé."
+        "vi": "Tạm thời tôi hiểu rồi. Lần sau nhớ kiểm tra kỹ quà tặng và giấy hoàn thuế trước khi đóng gói nhé.",
+        "zh": "我先知道了。不过下次包装前，请一定确认好赠品和退税单据。",
+        "uz": "Mayli, hozircha tushundim. Lekin keyingi safar qadoqlashdan oldin sovgʻa va soliq hujjatlarini albatta tekshiring."
       }
     },
     "c3_in": {
@@ -257,7 +291,9 @@
         "ko": "안녕하세요, 박소이입니다. 오늘 시그니처 선물 세트 다섯 개 주문할 건데, 면세 택스리펀 처리랑 영문 사용법 카드 동봉까지 꼭 챙겨 주세요.",
         "mn": "Сайн байна уу, Пак Сои байна. Өнөөдөр нэрийн бэлгийн багц тавыг захиалах гэсэн юм, татварын буцаалт болон англи хэрэглэх зааврын картыг заавал хамт хийгээд өгөөрэй.",
         "en": "Hello, I am Park Soi. I would like five signature gift sets today, and please make sure to process the tax refund and enclose English usage cards.",
-        "vi": "Xin chào, tôi là Park Soi. Hôm nay tôi đặt năm bộ quà tặng đặc trưng, nhớ làm hoàn thuế và kèm thẻ hướng dẫn sử dụng tiếng Anh giúp tôi nhé."
+        "vi": "Xin chào, tôi là Park Soi. Hôm nay tôi đặt năm bộ quà tặng đặc trưng, nhớ làm hoàn thuế và kèm thẻ hướng dẫn sử dụng tiếng Anh giúp tôi nhé.",
+        "zh": "您好，我是Park Soi。今天要订五套招牌礼盒，请务必帮我办好退税，并附上英文使用说明卡。",
+        "uz": "Assalomu alaykum, men Park Soi. Bugun beshta firmaviy sovgʻa toʻplamiga buyurtma beraman. Soliq qaytarishni rasmiylashtirib, inglizcha foydalanish kartasini ham albatta qoʻshib qoʻying."
       }
     },
     "c3_listen": {
@@ -271,7 +307,9 @@
         "ko": "",
         "mn": "",
         "en": "",
-        "vi": ""
+        "vi": "",
+        "zh": "",
+        "uz": ""
       }
     },
     "c3_happy": {
@@ -285,7 +323,9 @@
         "ko": "역시 성수 플래그십은 늘 세심하네요. 면세 처리랑 영문 사용법 카드까지 완벽하게 챙겨 주셔서 감사합니다. 다음 달에도 또 올게요!",
         "mn": "Сонсүгийн салбар үнэхээр үргэлж нямбай байдаг шүү. Татварын буцаалт, англи зааврын карт хүртэл бүрэн бэлдэж өгсөнд баярлалаа. Ирэх сард дахиад ирнэ ээ!",
         "en": "The Seongsu flagship is always so thoughtful. Thank you for taking care of both the tax refund and English usage cards completely. See you next month!",
-        "vi": "Cửa hàng Seongsu lúc nào cũng chu đáo thật. Cảm ơn bạn đã lo trọn vẹn cả hoàn thuế lẫn thẻ hướng dẫn tiếng Anh. Tháng sau tôi sẽ quay lại!"
+        "vi": "Cửa hàng Seongsu lúc nào cũng chu đáo thật. Cảm ơn bạn đã lo trọn vẹn cả hoàn thuế lẫn thẻ hướng dẫn tiếng Anh. Tháng sau tôi sẽ quay lại!",
+        "zh": "圣水旗舰店果然一直这么细心。退税和英文使用说明卡都准备得这么周到，谢谢您。下个月我还会再来！",
+        "uz": "Seongsu flagman doʻkoni har doim shunday eʼtiborli. Soliq qaytarish va inglizcha foydalanish kartasini ham bekamu koʻst tayyorlab berganingiz uchun rahmat. Keyingi oy yana kelaman!"
       }
     },
     "k05_debrief": {
@@ -299,7 +339,9 @@
         "ko": "성수 플래그십 첫 근무 정말 잘해 주셨어요! 성분 하나와 손님의 마음까지 세심하게 챙기는 게 진짜 뷰티 어드바이저의 시작입니다.",
         "mn": "Сонсүгийн анхны ээлжээ маш сайн дуусгалаа! Найрлага бүрийг болон зочны сэтгэлийг нямбай анхаарах нь жинхэнэ гоо сайхны зөвлөхийн эхлэл юм.",
         "en": "Wonderful work on your first Seongsu flagship shift! Caring carefully for every ingredient and every customer's feelings is where a true beauty advisor begins.",
-        "vi": "Bạn đã làm rất tốt ca đầu tiên tại cửa hàng Seongsu! Chăm chút từng thành phần và cảm xúc của khách hàng chính là khởi đầu của cố vấn làm đẹp thực thụ."
+        "vi": "Bạn đã làm rất tốt ca đầu tiên tại cửa hàng Seongsu! Chăm chút từng thành phần và cảm xúc của khách hàng chính là khởi đầu của cố vấn làm đẹp thực thụ.",
+        "zh": "圣水旗舰店的第一班，您做得真好！细心照顾好每一种成分和顾客的心情，才是真正美妆顾问的开始。",
+        "uz": "Seongsu flagman doʻkonidagi birinchi smenangiz juda yaxshi oʻtdi! Har bir tarkibiy qism va mijoz kayfiyatiga eʼtibor berish haqiqiy goʻzallik maslahatchisining boshlanishidir."
       }
     }
   },
@@ -427,13 +469,17 @@
         "tipTranslations": {
           "mn": "Чой Юнсүл хатагтай, KB-3104 веган сика тайвшруулах серумд этанол, хиймэл үнэртүүлэгч огт ороогүй. Одоо нямбай боож өгье.",
           "en": "Ms. Choi, vegan cica calming serum KB-3104 contains zero ethanol or artificial fragrance. I will wrap it carefully for you right away.",
-          "vi": "Chị Choi Yunseul, serum làm dịu thuần chay KB-3104 hoàn toàn không chứa cồn và hương liệu nhân tạo. Tôi sẽ gói cẩn thận cho chị ngay."
+          "vi": "Chị Choi Yunseul, serum làm dịu thuần chay KB-3104 hoàn toàn không chứa cồn và hương liệu nhân tạo. Tôi sẽ gói cẩn thận cho chị ngay.",
+          "zh": "Choi Yunseul女士，KB-3104纯素积雪草舒缓精华完全不含乙醇和人工香料。我马上为您用心包装。",
+          "uz": "Choi Yunseul xonim, KB-3104 vegan sika tinchlantiruvchi serumida etanol va sunʼiy xushboʻylashtiruvchi umuman yoʻq. Hoziroq ehtiyotkorlik bilan qadoqlab beraman."
         },
         "sayHint": "KB-3104 무알코올 무향료 비건 진정 세럼 확인했습니다. 바로 포장해 드릴게요.",
         "sayHintTranslations": {
           "mn": "KB-3104 спирт, үнэртүүлэгчгүй веган тайвшруулах серумийг шалгалаа. Шууд боож өгье.",
           "en": "I confirmed alcohol-free, fragrance-free vegan calming serum KB-3104. I will pack it right away.",
-          "vi": "Tôi đã kiểm tra serum làm dịu thuần chay không cồn, không hương liệu KB-3104. Tôi gói ngay cho chị nhé."
+          "vi": "Tôi đã kiểm tra serum làm dịu thuần chay không cồn, không hương liệu KB-3104. Tôi gói ngay cho chị nhé.",
+          "zh": "已确认KB-3104无酒精、无香料的纯素舒缓精华。马上为您包装。",
+          "uz": "KB-3104 spirtsiz, xushboʻylashtiruvchisiz vegan tinchlantiruvchi serumni tekshirdim. Hoziroq qadoqlab beraman."
         },
         "reactionLabels": {
           "happy": "조심스러움에서 안심으로"
@@ -470,7 +516,9 @@
         "sayHintTranslations": {
           "mn": "Татварын баримт болон бэлэг дутсанд төвөг удсандаа үнэхээр уучлаарай.",
           "en": "I am truly sorry for the trouble caused by the missing tax-refund slip and gift kit.",
-          "vi": "Thành thật xin lỗi vì đã làm phiền anh do thiếu hóa đơn hoàn thuế và bộ quà tặng."
+          "vi": "Thành thật xin lỗi vì đã làm phiền anh do thiếu hóa đơn hoàn thuế và bộ quà tặng.",
+          "zh": "退税单和赠品没有放进去，给您添麻烦了，真的非常抱歉。",
+          "uz": "Soliq qaytarish cheki va sovgʻa tushib qolgani uchun noqulaylik tugʻdirganimizdan chin dildan uzr soʻrayman."
         }
       },
       "orders": [
@@ -531,26 +579,34 @@
         "tipTranslations": {
           "mn": "Боохдоо дутуу шалгасанд үнэхээр уучлаарай. KB-3202 татварын баримтыг одоо дахин гаргаж, VIP аяллын багцыг хүртэл нямбай бэлдэж өглөө.",
           "en": "I am truly sorry we missed checking your bag. I have reissued tax-refund slip KB-3202 right away and packed your VIP travel kit carefully.",
-          "vi": "Thành thật xin lỗi vì sơ suất khi đóng gói. Tôi đã cấp lại hóa đơn hoàn thuế KB-3202 ngay và chuẩn bị đầy đủ bộ quà du lịch VIP cho anh."
+          "vi": "Thành thật xin lỗi vì sơ suất khi đóng gói. Tôi đã cấp lại hóa đơn hoàn thuế KB-3202 ngay và chuẩn bị đầy đủ bộ quà du lịch VIP cho anh.",
+          "zh": "包装时没有仔细确认，真的非常抱歉。KB-3202退税单已经马上重新开好，VIP旅行套装也为您仔细备齐了。",
+          "uz": "Qadoqlashda yaxshi tekshirmaganimiz uchun chin dildan uzr soʻrayman. KB-3202 soliq qaytarish chekini hoziroq qayta chiqardim, VIP sayohat toʻplamini ham sinchiklab qoʻshib qoʻydim."
         },
         "sayHint": "KB-3202 면세 영수증 재발행과 VIP 트래블 키트 바로 챙겨 드렸습니다.",
         "sayHintTranslations": {
           "mn": "KB-3202 татварын баримтыг дахин гаргаж, VIP аяллын багцыг шууд бэлдэж өглөө.",
           "en": "I reissued tax-refund slip KB-3202 and packed your VIP travel kit right away.",
-          "vi": "Tôi đã cấp lại hóa đơn hoàn thuế KB-3202 và chuẩn bị ngay bộ quà du lịch VIP cho anh."
+          "vi": "Tôi đã cấp lại hóa đơn hoàn thuế KB-3202 và chuẩn bị ngay bộ quà du lịch VIP cho anh.",
+          "zh": "已为您马上重开KB-3202退税单，并备好VIP旅行套装。",
+          "uz": "KB-3202 soliq qaytarish chekini qayta chiqarib, VIP sayohat toʻplamini darhol tayyorlab berdim."
         },
         "sayHintByOrder": {
           "KB-3201": {
             "ko": "KB-3201 일반 사후 환급 절차 안내서 준비했습니다. 공항에서 신청하실 수 있습니다.",
             "mn": "KB-3201 энгийн нөхөн буцаалтын заавар бэлдлээ. Нисэх буудлаас мэдүүлэх боломжтой.",
             "en": "Here is the standard post-refund guide KB-3201. You can apply at the airport refund counter.",
-            "vi": "Tôi đã chuẩn bị hướng dẫn hoàn thuế sau mã KB-3201. Anh có thể đăng ký tại quầy sân bay."
+            "vi": "Tôi đã chuẩn bị hướng dẫn hoàn thuế sau mã KB-3201. Anh có thể đăng ký tại quầy sân bay.",
+            "zh": "已为您准备好KB-3201一般事后退税流程说明。您可以在机场申请。",
+            "uz": "KB-3201 keyinroq soliq qaytarish tartibi boʻyicha yoʻriqnomani tayyorladim. Aeroportda ariza berishingiz mumkin."
           },
           "KB-3202": {
             "ko": "KB-3202 면세 영수증 재발행과 VIP 트래블 키트 바로 챙겨 드렸습니다.",
             "mn": "KB-3202 татварын баримтыг дахин гаргаж, VIP аяллын багцыг шууд бэлдэж өглөө.",
             "en": "I reissued tax-refund slip KB-3202 and packed your VIP travel kit right away.",
-            "vi": "Tôi đã cấp lại hóa đơn hoàn thuế KB-3202 và chuẩn bị ngay bộ quà du lịch VIP cho anh."
+            "vi": "Tôi đã cấp lại hóa đơn hoàn thuế KB-3202 và chuẩn bị ngay bộ quà du lịch VIP cho anh.",
+            "zh": "已为您马上重开KB-3202退税单，并备好VIP旅行套装。",
+            "uz": "KB-3202 soliq qaytarish chekini qayta chiqarib, VIP sayohat toʻplamini darhol tayyorlab berdim."
           }
         },
         "reactionLabels": {
@@ -662,13 +718,17 @@
         "tipTranslations": {
           "mn": "Дахин ирсэнд баярлалаа. KB-3302 нэрийн бэлгийн таван багцад татварын буцаалт болон англи хэрэглэх зааврын картыг бүгдийг нь хамт бэлдлээ.",
           "en": "Thank you for visiting again. All five KB-3302 signature gift sets are packed with tax-refund processing and English usage cards enclosed.",
-          "vi": "Cảm ơn chị đã ghé lại. Cả năm bộ quà tặng đặc trưng KB-3302 đều đã được hoàn thuế và đính kèm thẻ hướng dẫn tiếng Anh đầy đủ."
+          "vi": "Cảm ơn chị đã ghé lại. Cả năm bộ quà tặng đặc trưng KB-3302 đều đã được hoàn thuế và đính kèm thẻ hướng dẫn tiếng Anh đầy đủ.",
+          "zh": "感谢您再次光临。KB-3302招牌礼盒五套都已办好退税，英文使用说明卡也都放好了。",
+          "uz": "Yana tashrif buyurganingiz uchun rahmat. KB-3302 firmaviy sovgʻa toʻplamlarining beshtasiga soliq qaytarishni rasmiylashtirib, inglizcha foydalanish kartalarini ham solib qoʻydim."
         },
         "sayHint": "KB-3302 시그니처 선물 세트 다섯 개와 면세 처리, 영문 사용법 카드 모두 챙겼습니다.",
         "sayHintTranslations": {
           "mn": "KB-3302 таван бэлгийн багц, татварын буцаалт, англи зааврын картыг бүгдийг нь бэлдлээ.",
           "en": "Five KB-3302 signature gift sets, tax refund, and English usage cards are all ready.",
-          "vi": "Năm bộ quà KB-3302, hoàn thuế và thẻ hướng dẫn tiếng Anh đều đã chuẩn bị đủ."
+          "vi": "Năm bộ quà KB-3302, hoàn thuế và thẻ hướng dẫn tiếng Anh đều đã chuẩn bị đủ.",
+          "zh": "KB-3302招牌礼盒五套、退税手续和英文使用说明卡都准备好了。",
+          "uz": "KB-3302 beshta firmaviy sovgʻa toʻplami, soliq qaytarish va inglizcha foydalanish kartalari tayyor."
         },
         "reactionLabels": {
           "happy": "세심한 요청에서 단골 만족으로"
