@@ -370,3 +370,93 @@ test('the sign-in card carries a small Solio that looks at the fields and closes
   assert.ok(plain.includes('body:has(.synk-workspace) #toast.visible::before,body:has(.synk-workspace) #toast.show::before{animation:ws-spark-pulse 1.8s ease-in-out infinite}'), 'the toast dot pulses only when visible');
 });
 
+
+// 12-08 Release 137 후보: 주소창 색(theme-color)과 기본 바탕(color-scheme)이 지금 보이는 바탕을 따른다
+test('syncMeta paints the browser bar yellow at the entry and paper or night inside, and stays quiet on a minimal page', async () => {
+  const vm = await import('node:vm');
+  const src = read('./public/workspace-theme.js');
+  const html = read('./public/index.html'), manifest = JSON.parse(read('./public/manifest.webmanifest'));
+  assert.match(html, /<meta name="theme-color" content="#FED027">/, 'the first paint is the yellow entry, no white flash');
+  assert.equal(manifest.background_color, '#FED027');
+  assert.equal(manifest.theme_color, '#FED027');
+  const page = ({ inside = false, stored = 'paper' } = {}) => {
+    const attrs = {}, writes = [], listeners = {};
+    const meta = name => { const m = { content: name === 'theme-color' ? '#FED027' : 'light' }; return { getAttribute: () => m.content, setAttribute: (k, v) => { writes.push([name, v]); m.content = v; }, m }; };
+    const theme = meta('theme-color'), scheme = meta('color-scheme');
+    const doc = {
+      documentElement: { getAttribute: k => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = String(v); }, style: { colorScheme: '' } },
+      querySelectorAll: () => [], addEventListener: (type, fn) => { listeners[type] = fn; },
+      querySelector: sel => sel === '.synk-workspace, .teaching-only-shell' ? (doc.inside ? {} : null) : sel === 'meta[name="theme-color"]' ? theme : sel === 'meta[name="color-scheme"]' ? scheme : null,
+      inside,
+    };
+    const win = { addEventListener() {}, localStorage: { getItem: () => stored, setItem() {} } };
+    vm.runInNewContext(src, { window: win, document: doc });
+    return { doc, theme, scheme, writes, listeners, api: win.SynkLobbyTheme };
+  };
+  const entry = page({ stored: 'night' });
+  assert.equal(entry.theme.m.content, '#FED027', 'boot and sign-in stay yellow even when night is picked');
+  assert.equal(entry.scheme.m.content, 'light');
+  assert.equal(entry.doc.documentElement.style.colorScheme, 'light');
+  assert.equal(entry.writes.length, 0, 'unchanged values are not written again');
+  assert.equal(typeof entry.listeners.DOMContentLoaded, 'function', 'checks again once the page is parsed');
+  entry.doc.inside = true;
+  entry.api.syncMeta();
+  assert.equal(entry.theme.m.content, '#0E0F12');
+  assert.equal(entry.scheme.m.content, 'dark');
+  assert.equal(entry.doc.documentElement.style.colorScheme, 'dark');
+  entry.api.set('paper');
+  assert.equal(entry.theme.m.content, '#F3F1EB', 'switching to paper follows at once');
+  assert.equal(entry.scheme.m.content, 'light');
+  entry.doc.inside = false;
+  entry.listeners.DOMContentLoaded();
+  assert.equal(entry.theme.m.content, '#FED027', 'back at the entry after signing out');
+  const inside = page({ inside: true });
+  assert.equal(inside.theme.m.content, '#F3F1EB');
+  // 최소 환경(querySelector · documentElement.style 없음)에서도 예외 없이 그린다
+  const attrs = {}, win = { addEventListener() {}, localStorage: { getItem: () => 'night', setItem() {} } };
+  assert.doesNotThrow(() => vm.runInNewContext(src, { window: win, document: { documentElement: { getAttribute: k => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = v; } }, querySelectorAll: () => [], addEventListener() {} } }));
+  assert.equal(attrs['data-lobby-theme'], 'night');
+  assert.doesNotThrow(() => win.SynkLobbyTheme.syncMeta());
+  // 젤리 스크립트가 화면을 맞출 때마다 부른다(입구 ↔ 워크스페이스)
+  const jelly = read('./public/workspace-jelly.js');
+  assert.equal((jelly.match(/window\.SynkLobbyTheme\?\.syncMeta\?\.\(\)/g) || []).length, 2, 'wjWaitTick and wjAfterRender');
+});
+
+// 외부 손님 페이지(직접 문의 글 · 솔리오 멘토 피드백)도 첫 프레임에 몽글 · 솔리오가 선다
+test('the guest story page and the mentor page draw Mongle and Solio inline from the first frame, and stop moving when motion is reduced', () => {
+  const story = read('./public/staff-story.html'), storyCss = read('./public/staff-story.css');
+  const mentor = read('./public/mentor-review.html'), mentorCss = read('./public/mentor-review.css');
+  const ids = svg => [...svg.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+  const loading = /<div id="story-loading" class="state-card" role="status" aria-live="polite">\s*(<div class="story-motion-stage" data-actor="solio" data-mood="scan" aria-hidden="true"><svg[\s\S]*?<\/svg><\/div>)\s*<p class="state-lead">글과 문의 창구를 불러오고 있어요…<\/p>\s*<span class="story-loading-line" aria-hidden="true"><\/span>/.exec(story);
+  assert.ok(loading, 'Solio above the words, the line below');
+  const error = /<section id="story-error-state"[^>]*>\s*(<div class="story-motion-stage" data-actor="mongle" data-mood="curious" aria-hidden="true"><svg[\s\S]*?<\/svg><\/div>)\s*<h1 id="story-error-title"/.exec(story);
+  assert.ok(error, 'Mongle above the error title');
+  const solioIds = ids(loading[1]), mongleIds = ids(error[1]);
+  assert.ok(solioIds.length && solioIds.every(id => id.startsWith('ws-story-solio-')), solioIds.join());
+  assert.ok(mongleIds.length && mongleIds.every(id => id.startsWith('ws-story-mongle-')), mongleIds.join());
+  const mr = /<div class="mr-loading-stage">\s*<span class="mr-solio" data-actor="solio" data-mood="scan" aria-hidden="true">(<svg[\s\S]*?<\/svg>)<\/span>\s*<p class="mr-sub">불러오는 중입니다\.<\/p>\s*<span class="mr-loading-line" aria-hidden="true"><\/span>\s*<\/div>/.exec(mentor);
+  assert.ok(mr, 'the mentor page loads with Solio');
+  assert.ok(ids(mr[1]).length && ids(mr[1]).every(id => id.startsWith('ws-mr-solio-')));
+  assert.match(mr[1], /class="ws-s-rim-ring"[^>]*stroke="#FFF6E5" stroke-width="1" stroke-opacity="\.24"/, 'a moonlight rim on black');
+  assert.ok(mentor.includes('<noscript><p class="mr-sub">이 화면은 JavaScript가 필요합니다. 브라우저 설정에서 JavaScript를 켠 뒤 다시 열어 주세요.</p></noscript>'));
+  for (const tag of ['<meta name="color-scheme" content="dark">', '<meta name="theme-color" content="#000000">', '<link rel="icon" href="/brand-logo.svg" type="image/svg+xml">']) assert.ok(mentor.split('</head>')[0].includes(tag), tag);
+  for (const svg of [loading[1], error[1], mr[1]]) {
+    assert.doesNotMatch(svg, /\sstyle=/, 'no style attribute (CSP)');
+    assert.doesNotMatch(svg, /\/>/, 'explicit end tags');
+    for (const ref of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids(svg).includes(ref[1]), 'own gradient: ' + ref[1]);
+  }
+  // 조형 정본: 몽글 코랄 펠트 · 크림 실땀 · 구슬 눈, 솔리오 새틴 블랙 · 아이보리 두 점 눈
+  for (const stop of ['#F28973', '#E66E56', '#C24E3A']) assert.ok(error[1].includes(`stop-color="${stop}"`), stop);
+  assert.match(error[1], /stroke="#F0E8DA" stroke-width="1\.8" stroke-linecap="round" stroke-dasharray="3\.2 4\.2"/);
+  assert.match(error[1], /fill="#121212"/);
+  for (const svg of [loading[1], mr[1]]) {
+    for (const stop of ['#48474D', '#1E1E22', '#0E0E11']) assert.ok(svg.includes(`stop-color="${stop}"`), stop);
+    assert.match(svg, /fill="#FFF6E5"/);
+  }
+  for (const name of ['story-solio-float', 'story-solio-scan', 'story-mongle-curious', 'story-shadow-breathe', 'story-eye-blink', 'story-loading-line']) assert.match(storyCss, new RegExp(`@keyframes ${name} \\{`), name);
+  assert.match(storyCss, /\.state-card:is\(#story-loading, #story-error-state\) \{[^}]*align-items: center;[^}]*text-align: center;/);
+  assert.match(storyCss, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.story-motion-stage,\s*\.story-motion-stage \*,\s*\.story-loading-line \{\s*animation: none !important;/);
+  for (const name of ['mr-solio-float', 'mr-solio-scan', 'mr-eye-blink', 'mr-loading-line']) assert.match(mentorCss, new RegExp(`@keyframes ${name}\\{`), name);
+  assert.match(mentorCss, /\.mr-loading-stage\{/);
+  assert.match(mentorCss, /@media \(prefers-reduced-motion:reduce\)\{\*\{transition:none!important;animation:none!important\}\}/);
+});

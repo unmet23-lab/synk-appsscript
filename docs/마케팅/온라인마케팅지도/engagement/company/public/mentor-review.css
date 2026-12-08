@@ -33,6 +33,20 @@ textarea.mr-input{resize:vertical;min-height:72px}
 /* 워터마크는 본문(.mr-main z-index:1)과 의뢰 자료 카드(.mr-card)보다 위에 깐다. 글자색만 옅게 두고 누르기 · 고르기는 아래로 통과시킨다 */
 .mr-mark{position:fixed;inset:-20%;z-index:50;pointer-events:none;display:flex;flex-wrap:wrap;align-content:flex-start;gap:72px 96px;padding:40px;transform:rotate(-28deg);user-select:none}
 .mr-mark span{font:500 15px/1 var(--sans);color:rgba(243,241,236,.09);white-space:nowrap}
+/* 처음 불러오는 동안: 달빛 테를 두른 솔리오가 가운데에서 살피고, 아래 옅은 막대가 흐른다(mentor-review.js의 show()가 통째로 바꾼다) */
+.mr-loading-stage{display:flex;flex-direction:column;align-items:center;padding:56px 0 24px;text-align:center}
+.mr-loading-stage .mr-sub{margin-top:14px}
+.mr-solio{display:block;width:64px;line-height:0;pointer-events:none}
+.mr-solio svg{display:block;width:100%;height:auto;overflow:visible}
+.mr-solio :is(.ws-s-wrap,.ws-s-eyes,.ws-s-blink){transform-box:fill-box;transform-origin:50% 50%}
+.mr-solio .ws-s-wrap{animation:mr-solio-float 3.2s ease-in-out infinite}
+.mr-solio .ws-s-eyes{animation:mr-solio-scan 2.6s ease-in-out infinite}
+.mr-solio .ws-s-blink{animation:mr-eye-blink 3.4s ease-in-out .6s infinite}
+.mr-loading-line{display:block;width:120px;height:2px;margin-top:16px;border-radius:999px;background:linear-gradient(90deg,rgba(243,241,236,.06) 0%,rgba(243,241,236,.46) 50%,rgba(243,241,236,.06) 100%);background-size:200% 100%;animation:mr-loading-line 1.4s ease-in-out infinite}
+@keyframes mr-solio-float{0%,100%{transform:translateY(2px)}50%{transform:translateY(-5px)}}
+@keyframes mr-solio-scan{0%,100%{transform:translateX(0)}22%,38%{transform:translateX(-2.6px)}62%,78%{transform:translateX(2.6px)}}
+@keyframes mr-eye-blink{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.1)}}
+@keyframes mr-loading-line{0%{background-position:100% 0}100%{background-position:-100% 0}}
 /* 인쇄: 문서 전체와 본문 칸(#mr-main) · 자료 카드를 모두 비운다 */
 @media print{html,body,.mr-main,.mr-packet{display:none!important}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

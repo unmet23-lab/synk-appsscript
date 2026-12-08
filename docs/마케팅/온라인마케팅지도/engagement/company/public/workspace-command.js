@@ -125,7 +125,7 @@ function wscmdRenderResults() {
     if (wscmdState.loading) {
       sections.push('<p class="wscmd-empty" role="status">워크스페이스 전체에서 찾고 있어요…</p>');
     } else if (wscmdState.error) {
-      sections.push(`<p class="wscmd-empty" role="alert">${escape(wscmdState.error)}</p>`);
+      sections.push(`<p class="wscmd-empty" role="alert" data-ws-state="error">${escape(wscmdState.error)}</p>`);
     } else if (wscmdState.serverItems.length) {
       const grouped = new Map();
       for (const item of wscmdState.serverItems) {
@@ -138,7 +138,7 @@ function wscmdRenderResults() {
         ).join(''));
       }
     } else {
-      sections.push('<p class="wscmd-empty">일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요.</p>');
+      sections.push('<p class="wscmd-empty" data-ws-state="empty">일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요.</p>');
     }
   }
 

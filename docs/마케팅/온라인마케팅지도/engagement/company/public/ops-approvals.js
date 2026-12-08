@@ -5,7 +5,7 @@
 // 화면 문구에는 가운뎃점과 줄표를 쓰지 않는다. 판에서 온 글도 제목과 요약은 쉼표로 바꾸고 모두 이스케이프한다.
 // CSP(style-src 'self') 때문에 인라인 style과 onclick을 쓰지 않는다. 동작은 data-oa-action과 문서 하나의 click 듣기로 처리한다.
 const opsApprovals={userId:null,data:null,loading:false,queued:false,error:'',request:0,loadedAt:0,triedAt:0,badgeOrder:0,
-  filter:'all',expanded:new Set(),busy:'',feedbackOpen:'',feedback:{},focus:'',staleTimer:null,renderedStale:null};
+  filter:'all',expanded:new Set(),busy:'',busyKey:'',feedbackOpen:'',feedback:{},focus:'',staleTimer:null,renderedStale:null};
 const OPS_APPROVALS_FILTERS=[['all','전체'],['pending','승인 대기'],['reels-dm','릴스 댓글 DM'],['auto-patch','서버 대기 패치'],
   ['sales-followup','영업 팔로업'],['preview-approval','시안 승인'],['done','완료와 기록']];
 const OPS_APPROVALS_KIND_LABELS={'reels-dm':'릴스 댓글 DM','auto-patch':'서버 대기 패치','sales-followup':'영업 팔로업','preview-approval':'시안 승인'};
@@ -24,7 +24,7 @@ function opsApprovalsIdentity(){
   if(opsApprovals.userId===id)return;
   opsApprovalsClearStaleTimer();
   Object.assign(opsApprovals,{userId:id,data:null,loading:false,queued:false,error:'',request:opsApprovals.request+1,loadedAt:0,triedAt:0,badgeOrder:0,
-    filter:'all',expanded:new Set(),busy:'',feedbackOpen:'',feedback:{},focus:'',renderedStale:null});
+    filter:'all',expanded:new Set(),busy:'',busyKey:'',feedbackOpen:'',feedback:{},focus:'',renderedStale:null});
 }
 // 마지막 동기화가 24시간이 되는 순간 동기화 시각, 오래됨 경고, 서버 전환 점검 세 칸만 다시 그려, 「앱에서 꺼도 되는 예약」 안내가
 // 탭을 열어 둔 채로도 보류 안내로 바뀌게 한다. 카드 목록과 쓰던 사유 칸은 건드리지 않는다(선택 범위와 입력 커서를 지킨다).
@@ -285,6 +285,21 @@ function oaDecisionLabel(item,pending){
   if(item.kind==='preview-approval')return pending.decision==='approve'?'좋아를 골랐어요':'다시 요청했어요';
   return pending.decision==='approve'?'승인됨':'건너뛰기로 정함';
 }
+// 처리 중인 단추 하나에만 aria-busy를 단다(workspace-jelly.css가 글 옆에 숨 쉬는 점을 붙인다)
+function oaBusy(key){return opsApprovals.busyKey&&opsApprovals.busyKey===key?' aria-busy="true"':'';}
+// 승인이나 후보 고르기가 받아들여지면 그 카드의 결정 줄이 부드럽게 들어서고 작은 반짝임이 한 번 핀다(젤리 스크립트가 있을 때만)
+function oaCelebrate(id){
+  const root=document.querySelector?.('[data-oa-root]');if(!root)return;
+  const card=root.querySelector(`[data-oa-card="${typeof CSS!=='undefined'&&CSS.escape?CSS.escape(id):id}"]`);
+  const decidedEl=card?.querySelector?.('.oa-decided');
+  if(decidedEl){
+    decidedEl.classList?.add('oa-decided-fresh');
+    if(typeof window!=='undefined'&&typeof window.wjSparkBurst==='function')window.wjSparkBurst(decidedEl);
+    return;
+  }
+  const clearEl=root.querySelector('.oa-empty[data-ws-state="clear"]');
+  if(clearEl&&typeof window!=='undefined'&&typeof window.wjSparkBurst==='function')window.wjSparkBurst(clearEl);
+}
 function oaActions(item){
   const group=oaGroup(item),busy=opsApprovals.busy===item.id,dis=busy||opsApprovals.loading&&!opsApprovals.data?' disabled':'',idAttr=`data-oa-id="${escape(item.id)}"`;
   if(group==='waiting'&&item.pendingDecision){
@@ -292,7 +307,7 @@ function oaActions(item){
     const reason=pending.feedback?`<span class="oa-decided-reason">보낸 사유: ${oaEsc(pending.feedback)}</span>`:'';
     // PC가 받아 간 뒤에도 무엇을 어떤 사유로 보냈는지는 남겨 두고, 되돌리기 단추만 감춘다
     if(pending.canCancel===false)return `<div class="oa-decided" role="status"><p class="oa-decided-copy">${icon('check')}<span><b>${escape(oaDecisionLabel(item,pending))}</b>${reason}</span></p><p class="oa-locked">PC가 결정을 받아 처리하고 있어요. 이제는 되돌릴 수 없어요.</p></div>`;
-    return `<div class="oa-decided" role="status"><p class="oa-decided-copy">${icon('check')}<span><b>${escape(oaDecisionLabel(item,pending))}</b>, 다음 PC 동기화에서 실행됩니다.${reason}</span></p><button type="button" class="btn small quiet" data-oa-action="cancel" ${idAttr} data-oa-key="cancel:${escape(item.id)}"${dis}>되돌리기</button></div>`;
+    return `<div class="oa-decided" role="status"><p class="oa-decided-copy">${icon('check')}<span><b>${escape(oaDecisionLabel(item,pending))}</b>, 다음 PC 동기화에서 실행됩니다.${reason}</span></p><button type="button" class="btn small quiet" data-oa-action="cancel" ${idAttr} data-oa-key="cancel:${escape(item.id)}"${oaBusy(`cancel:${item.id}`)}${dis}>되돌리기</button></div>`;
   }
   if(group==='waiting')return '<p class="oa-locked">PC가 결정을 받아 처리하고 있어요. 이제는 되돌릴 수 없어요.</p>';
   if(group==='active')return '<p class="oa-locked">PC에서 처리하고 있어요. 끝나면 결과가 이곳에 나타나요.</p>';
@@ -301,19 +316,19 @@ function oaActions(item){
     const meta=oaObj(item.meta),choices=oaList(meta.choices).map(oaObj).filter(choice=>Number.isSafeInteger(choice.index)&&choice.name);
     const picks=choices.length>1?`<div class="oa-choices" role="group" aria-label="후보 고르기">${choices.map(choice=>{
       const recommended=meta.recommended&&String(meta.recommended)===String(choice.name)?'<span class="oa-recommended">추천</span>':'';
-      return `<button type="button" class="oa-choice" data-oa-action="choose" ${idAttr} data-oa-choice="${choice.index}" data-oa-key="choose:${escape(item.id)}:${choice.index}"${dis}><span class="oa-choice-name">${oaEsc(choice.name)}${recommended}</span>${choice.description?`<span class="oa-choice-desc">${oaEsc(choice.description)}</span>`:''}</button>`;
+      return `<button type="button" class="oa-choice" data-oa-action="choose" ${idAttr} data-oa-choice="${choice.index}" data-oa-key="choose:${escape(item.id)}:${choice.index}"${oaBusy(`choose:${item.id}:${choice.index}`)}${dis}><span class="oa-choice-name">${oaEsc(choice.name)}${recommended}</span>${choice.description?`<span class="oa-choice-desc">${oaEsc(choice.description)}</span>`:''}</button>`;
     }).join('')}</div>`:'';
     const open=opsApprovals.feedbackOpen===item.id,fieldId=`oa-feedback-${oaDomId(item.id)}`;
-    const form=open?`<div class="oa-feedback"><label for="${fieldId}">다시 요청할 까닭을 적어 주세요</label><textarea id="${fieldId}" rows="3" maxlength="${OPS_APPROVALS_FEEDBACK_MAX}" data-oa-feedback="${escape(item.id)}" data-oa-key="feedback:${escape(item.id)}" placeholder="예: 글씨를 더 크게, 배경은 밝게">${escape(opsApprovals.feedback[item.id]||'')}</textarea><div class="oa-feedback-actions"><button type="button" class="btn small quiet" data-oa-action="feedback-cancel" ${idAttr}${dis}>그만두기</button><button type="button" class="btn small primary" data-oa-action="feedback-send" ${idAttr} data-oa-key="feedback-send:${escape(item.id)}"${dis}>다시 요청 보내기</button></div></div>`:'';
+    const form=open?`<div class="oa-feedback"><label for="${fieldId}">다시 요청할 까닭을 적어 주세요</label><textarea id="${fieldId}" rows="3" maxlength="${OPS_APPROVALS_FEEDBACK_MAX}" data-oa-feedback="${escape(item.id)}" data-oa-key="feedback:${escape(item.id)}" placeholder="예: 글씨를 더 크게, 배경은 밝게">${escape(opsApprovals.feedback[item.id]||'')}</textarea><div class="oa-feedback-actions"><button type="button" class="btn small quiet" data-oa-action="feedback-cancel" ${idAttr}${dis}>그만두기</button><button type="button" class="btn small primary" data-oa-action="feedback-send" ${idAttr} data-oa-key="feedback-send:${escape(item.id)}"${oaBusy(`feedback-send:${item.id}`)}${dis}>다시 요청 보내기</button></div></div>`:'';
     const again=`<button type="button" class="btn" aria-expanded="${open}" data-oa-action="feedback-open" ${idAttr} data-oa-key="feedback-open:${escape(item.id)}"${dis}>${oaEsc(item.noLabel||(choices.length>1?'모두 다시 요청':'다시 요청'))}</button>`;
     if(choices.length>1)return `${picks}<div class="oa-actions">${again}</div>${form}`;
-    return `<div class="oa-actions"><button type="button" class="btn primary" data-oa-action="approve" ${idAttr} data-oa-key="approve:${escape(item.id)}"${dis}>${oaEsc(item.okLabel||'좋아')}</button>${again}</div>${form}`;
+    return `<div class="oa-actions"><button type="button" class="btn primary" data-oa-action="approve" ${idAttr} data-oa-key="approve:${escape(item.id)}"${oaBusy(`approve:${item.id}`)}${dis}>${oaEsc(item.okLabel||'좋아')}</button>${again}</div>${form}`;
   }
-  return `<div class="oa-actions"><button type="button" class="btn primary" data-oa-action="approve" ${idAttr} data-oa-key="approve:${escape(item.id)}"${dis}>${oaEsc(item.okLabel||'승인')}</button><button type="button" class="btn" data-oa-action="reject" ${idAttr} data-oa-key="reject:${escape(item.id)}"${dis}>${oaEsc(item.noLabel||'건너뛰기')}</button></div>`;
+  return `<div class="oa-actions"><button type="button" class="btn primary" data-oa-action="approve" ${idAttr} data-oa-key="approve:${escape(item.id)}"${oaBusy(`approve:${item.id}`)}${dis}>${oaEsc(item.okLabel||'승인')}</button><button type="button" class="btn" data-oa-action="reject" ${idAttr} data-oa-key="reject:${escape(item.id)}"${oaBusy(`reject:${item.id}`)}${dis}>${oaEsc(item.noLabel||'건너뛰기')}</button></div>`;
 }
 function opsApprovalsCard(item){
   const group=oaGroup(item),when=oaWhen(item.updatedAt||item.createdAt);
-  return `<article class="oa-card is-${group}" data-oa-card="${escape(item.id)}" aria-labelledby="oa-title-${oaDomId(item.id)}">
+  return `<article class="oa-card is-${group}" data-oa-card="${escape(item.id)}" aria-labelledby="oa-title-${oaDomId(item.id)}"${opsApprovals.busy===item.id?' aria-busy="true"':''}>
     <div class="oa-card-meta"><span class="oa-kind" data-kind="${escape(item.kind)}">${escape(OPS_APPROVALS_KIND_LABELS[item.kind]||'기타')}</span>${oaStatusBadge(item)}${when?`<time class="oa-time" datetime="${escape(item.updatedAt||item.createdAt)}">${escape(when)}</time>`:''}</div>
     <h3 class="oa-card-title" id="oa-title-${oaDomId(item.id)}">${oaEsc(item.title)}</h3>
     ${item.summary?`<p class="oa-card-summary">${oaEsc(item.summary)}</p>`:''}
@@ -325,9 +340,9 @@ function opsApprovalsCard(item){
 }
 function opsApprovalsEmpty(){
   const filter=opsApprovals.filter;
-  if(filter==='pending'||filter==='all')return '<div class="oa-empty"><b>지금 결정할 항목이 없어요.</b><p>새 승인 요청이 오면 이곳에 바로 나타나요.</p></div>';
-  if(filter==='done')return '<div class="oa-empty"><b>아직 끝난 항목이 없어요.</b><p>처리가 끝나면 결과가 이곳에 쌓여요.</p></div>';
-  return '<div class="oa-empty"><b>이 종류에는 보여 드릴 항목이 없어요.</b><p>다른 종류를 골라 보세요.</p></div>';
+  if(filter==='pending'||filter==='all')return '<div class="oa-empty" data-ws-state="clear"><b>지금 결정할 항목이 없어요.</b><p>새 승인 요청이 오면 이곳에 바로 나타나요.</p></div>';
+  if(filter==='done')return '<div class="oa-empty" data-ws-state="empty"><b>아직 끝난 항목이 없어요.</b><p>처리가 끝나면 결과가 이곳에 쌓여요.</p></div>';
+  return '<div class="oa-empty" data-ws-state="empty"><b>이 종류에는 보여 드릴 항목이 없어요.</b><p>다른 종류를 골라 보세요.</p></div>';
 }
 function opsApprovalsStaleNote(now=Date.now()){
   return oaStale(now)?'<p class="oa-stale" role="status"><b>PC 동기화가 24시간 넘게 멈춰 있어요.</b> 지금 결정해도 PC가 켜져 동기화할 때까지 실행되지 않아요.</p>':'';
@@ -344,7 +359,7 @@ function opsApprovalsOrphaned(now=Date.now()){
     const title=oaEsc(entry.title||entry.id);
     // 되돌릴 수 있는 결정만 단추를 둔다. PC가 이미 받아 간 결정에는 되돌릴 수 있다는 말을 쓰지 않는다.
     const tail=entry.canCancel===true
-      ?`<span>항목이 다시 올라오면 전해져요</span><button type="button" class="btn small quiet" data-oa-action="cancel-orphan" data-oa-id="${escape(entry.id)}" data-oa-decision-id="${escape(entry.decisionId)}" data-oa-key="cancel-orphan:${escape(entry.decisionId)}" aria-label="${title} 결정 되돌리기"${dis}>되돌리기</button>`
+      ?`<span>항목이 다시 올라오면 전해져요</span><button type="button" class="btn small quiet" data-oa-action="cancel-orphan" data-oa-id="${escape(entry.id)}" data-oa-decision-id="${escape(entry.decisionId)}" data-oa-key="cancel-orphan:${escape(entry.decisionId)}" aria-label="${title} 결정 되돌리기"${oaBusy(`cancel-orphan:${entry.decisionId}`)}${dis}>되돌리기</button>`
       :'<span>PC가 이미 받아 처리 중이에요</span>';
     return `<li><span><b>${escape(label)}</b> ${title}, ${at}</span>${tail}</li>`;
   }).join('');
@@ -352,7 +367,7 @@ function opsApprovalsOrphaned(now=Date.now()){
 }
 async function opsApprovalsCancelOrphan(id,decisionId){
   if(opsApprovals.busy||!oaOrphans().some(entry=>entry.id===id&&entry.decisionId===decisionId&&entry.canCancel===true))return;
-  opsApprovals.busy=id;opsApprovalsPaint();
+  opsApprovals.busy=id;opsApprovals.busyKey=`cancel-orphan:${decisionId}`;opsApprovalsPaint();
   try{
     await api('/api/ops-approvals/cancel',{id,decisionId});
     opsApprovals.data.orphanedDecisions=oaOrphans().filter(entry=>entry.decisionId!==decisionId);
@@ -361,7 +376,7 @@ async function opsApprovalsCancelOrphan(id,decisionId){
   }catch(error){
     notify(error?.message||'되돌리지 못했어요. 새로고침해 주세요.');
   }finally{
-    opsApprovals.busy='';opsApprovalsPaint();
+    opsApprovals.busy='';opsApprovals.busyKey='';opsApprovalsPaint();
     void opsApprovalsLoad({quiet:true});
   }
 }
@@ -369,8 +384,8 @@ function opsApprovalsBody(now=Date.now()){
   const data=opsApprovals.data;
   opsApprovals.renderedStale=oaStale(now);
   const error=opsApprovals.error?`<p class="oa-error" role="alert">${escape(opsApprovals.error)}</p>`:'';
-  if(!data)return `${error}${opsApprovals.loading?'<p class="oa-loading">운영 승인함을 불러오는 중이에요.</p>':''}`;
-  if(!data.hasSnapshot)return `${error}<div class="oa-empty is-first"><b>아직 PC에서 올라온 승인 목록이 없어요.</b><p>PC가 다음에 동기화하면 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인이 이곳에 나타나요.</p></div>`;
+  if(!data)return `${error}${opsApprovals.loading?'<p class="oa-loading" role="status">운영 승인함을 불러오는 중이에요.</p>':''}`;
+  if(!data.hasSnapshot)return `${error}<div class="oa-empty is-first" data-ws-state="empty"><b>아직 PC에서 올라온 승인 목록이 없어요.</b><p>PC가 다음에 동기화하면 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인이 이곳에 나타나요.</p></div>`;
   const list=oaFiltered();
   return `${error}<div data-oa-stale>${opsApprovalsStaleNote(now)}</div>${opsApprovalsStats()}<div data-oa-handoff>${opsApprovalsHandoff(now)}</div>${opsApprovalsFilters()}${opsApprovalsOrphaned(now)}
     <div class="oa-list" data-oa-list>${list.length?list.map(opsApprovalsCard).join(''):opsApprovalsEmpty()}</div>`;
@@ -422,25 +437,29 @@ async function opsApprovalsDecide(item,decision,{choiceIndex,feedback}={}){
   const payload={id:item.id,fingerprint:item.fingerprint,decision};
   if(decision==='choose')payload.choiceIndex=choiceIndex;
   if(feedback)payload.feedback=feedback;
-  opsApprovals.busy=item.id;opsApprovalsPaint();
+  opsApprovals.busy=item.id;opsApprovals.busyKey=decision==='choose'?`choose:${item.id}:${choiceIndex}`:feedback?`feedback-send:${item.id}`:`${decision}:${item.id}`;opsApprovalsPaint();
+  let celebrate=false;
   try{
     const result=await api('/api/ops-approvals/decide',payload);
     const decided=oaObj(result?.decision);
-    if(decided.decisionId){item.pendingDecision={decisionId:decided.decisionId,decision:decided.decision,choiceIndex:decided.choiceIndex??null,feedback:decided.feedback||'',decidedAt:decided.decidedAt,decidedBy:decided.decidedBy,canCancel:true};}
+    if(decided.decisionId){item.pendingDecision={decisionId:decided.decisionId,decision:decided.decision,choiceIndex:decided.choiceIndex??null,feedback:decided.feedback||'',decidedAt:decided.decidedAt,decidedBy:decided.decidedBy,canCancel:true};celebrate=decision==='approve'||decision==='choose';}
     delete opsApprovals.feedback[item.id];if(opsApprovals.feedbackOpen===item.id)opsApprovals.feedbackOpen='';
     opsApprovals.focus=`cancel:${item.id}`;
     notify(decision==='reject'&&item.kind==='preview-approval'?'다시 요청을 남겼어요. 다음 PC 동기화에서 전해져요.':'결정을 남겼어요. 다음 PC 동기화에서 실행돼요.');
   }catch(error){
     notify(error?.message||'결정을 남기지 못했어요. 새로고침한 뒤 다시 해 주세요.');
   }finally{
-    opsApprovals.busy='';opsApprovalsPaint();
+    opsApprovals.busy='';opsApprovals.busyKey='';opsApprovalsPaint();
+    // Fable F1: opsApprovalsLoad가 첫 await 전에 동기로 opsApprovalsPaint를 다시 부르므로,
+    // 축하 클래스(oa-decided-fresh)와 반짝임은 그 동기 그리기 뒤에 붙여야 등장 움직임이 살아남는다.
     void opsApprovalsLoad({quiet:true});
+    if(celebrate)oaCelebrate(item.id);
   }
 }
 async function opsApprovalsCancel(item){
   const pending=oaObj(item.pendingDecision);
   if(opsApprovals.busy||!pending.decisionId||pending.canCancel===false)return;
-  opsApprovals.busy=item.id;opsApprovalsPaint();
+  opsApprovals.busy=item.id;opsApprovals.busyKey=`cancel:${item.id}`;opsApprovalsPaint();
   try{
     await api('/api/ops-approvals/cancel',{id:item.id,decisionId:pending.decisionId});
     item.pendingDecision=null;
@@ -450,7 +469,7 @@ async function opsApprovalsCancel(item){
   }catch(error){
     notify(error?.message||'되돌리지 못했어요. 새로고침해 주세요.');
   }finally{
-    opsApprovals.busy='';opsApprovalsPaint();
+    opsApprovals.busy='';opsApprovals.busyKey='';opsApprovalsPaint();
     void opsApprovalsLoad({quiet:true});
   }
 }

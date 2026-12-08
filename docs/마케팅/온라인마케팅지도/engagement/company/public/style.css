@@ -894,6 +894,29 @@ input[type="radio"] {
   margin: 0 8px 0 0;
   vertical-align: middle;
 }
+/* 창 안의 작은 빈 자리(검색 0건 등): 너무 크지 않게 */
+.ws-motion-stage[data-size="compact"] { width: 48px; margin: 2px auto 8px; }
+.ws-motion-stage[data-size="compact"][data-actor="duo"] { width: 92px; }
+/* 빈 화면 · 다 끝냄 · 오류 카드: 무대는 글 위 가운데, 기다림 · 오류 한 줄은 글 앞에 작게 선다 */
+:is(.crm-empty, .oa-empty, .wscmd-empty, .hub-empty, .error-panel)[data-wj-motion] > .ws-motion-stage:not([data-size="inline"]) {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+}
+:is(.crm-empty, .oa-empty, .hub-empty, .error-panel)[data-wj-motion]:has(> .ws-motion-stage:not([data-size="inline"])) { text-align: center; word-break: keep-all; }
+:is(.oa-loading, .wscmd-empty, .crm-empty)[data-wj-motion] > .ws-motion-stage[data-size="inline"] {
+  margin: -4px 8px -2px 0;
+}
+:is(.hub-alert, .admin-status-box)[data-wj-motion] {
+  justify-content: flex-start;
+}
+:is(.hub-alert, .admin-status-box)[data-wj-motion] > :is(.admin-status-copy, p) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:is(.hub-alert, .admin-status-box)[data-wj-motion] > .ws-motion-stage[data-size="inline"] {
+  margin: 0;
+}
 .ws-loader {
   display: flex;
   flex-direction: column;
@@ -1014,6 +1037,30 @@ input[type="radio"] {
   0% { transform: translateX(-100%) scaleX(.35); }
   60% { transform: translateX(30%) scaleX(.6); }
   100% { transform: translateX(100%) scaleX(.35); }
+}
+@keyframes ws-btn-pulse {
+  0%, 100% { opacity: .35; transform: scale(.7); }
+  50% { opacity: 1; transform: scale(1); }
+}
+@keyframes ws-spark-pop {
+  0% { opacity: 0; transform: translate(0, 0) scale(.4); }
+  25% { opacity: 1; }
+  70% { opacity: 1; transform: translate(var(--wj-sx, 0), var(--wj-sy, -24px)) scale(1); }
+  100% { opacity: 0; transform: translate(var(--wj-sx, 0), var(--wj-sy, -24px)) scale(.6); }
+}
+@keyframes ws-decided-in {
+  from { opacity: 0; transform: translateY(6px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ws-net-in {
+  from { opacity: 0; transform: translateY(10px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ws-net-nudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  55% { transform: translateX(4px); }
+  80% { transform: translateX(-2px); }
 }
 @keyframes ws-goo-sheen {
   from { transform: translateX(-120%); opacity: .9; }

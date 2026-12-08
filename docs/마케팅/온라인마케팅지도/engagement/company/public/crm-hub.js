@@ -31,6 +31,7 @@ const crmHubState = {
   inquiryMeta: {},
   inquiryMetaLoaded: false,
   assistBusy: false,
+  assistBusyKey: '',
   assistRequest: 0,
   assistResult: null,
   urgentCount: 0,
@@ -72,6 +73,7 @@ function crmHubReset() {
     inquiryMeta: {},
     inquiryMetaLoaded: false,
     assistBusy: false,
+    assistBusyKey: '',
     assistRequest: crmHubState.assistRequest + 1,
     assistResult: null,
     urgentCount: 0,
@@ -446,6 +448,7 @@ function crmAssistItemKey(target) {
 function crmAssistBarHtml({ target, lang = 'ko', showPolish = true, showTranslate = false, showSummary = true } = {}) {
   if (typeof isViewer === 'function' && isViewer()) return '';
   const busy = crmHubState.assistBusy ? ' disabled' : '';
+  const busyAttr = (m, l) => (crmHubState.assistBusy && crmHubState.assistBusyKey === `${m}:${target}:${l}` ? ' aria-busy="true"' : '');
   const currentItemKey = crmAssistItemKey(target);
   const summaryHtml = crmHubState.assistResult
     && crmHubState.assistResult.target === target
@@ -454,9 +457,9 @@ function crmAssistBarHtml({ target, lang = 'ko', showPolish = true, showTranslat
     ? `<div class="crm-assist-box" role="status">${escape(crmHubState.assistResult.text)}${crmHubState.assistResult.note ? `<p class="crm-assist-note">${escape(crmHubState.assistResult.note)}</p>` : ''}</div>`
     : '';
   return `<div class="crm-assist-wrap"><div class="crm-assist-bar" role="group" aria-label="문맥형 AI 도우미"><span class="crm-assist-title">AI 빠른 도우미</span>`
-    + (showPolish ? `<button type="button" class="crm-assist-btn" data-crm-assist="polish" data-crm-target="${escape(target)}" data-crm-lang="${escape(lang)}"${busy}>정중하게 다듬기</button>` : '')
-    + (showTranslate ? `<button type="button" class="crm-assist-btn" data-crm-assist="translate" data-crm-target="${escape(target)}" data-crm-lang="mn"${busy}>몽골어 초안</button><button type="button" class="crm-assist-btn" data-crm-assist="translate" data-crm-target="${escape(target)}" data-crm-lang="en"${busy}>영어 초안</button>` : '')
-    + (showSummary ? `<button type="button" class="crm-assist-btn" data-crm-assist="summarize" data-crm-target="${escape(target)}"${busy}>대화 3줄 요약</button>` : '')
+    + (showPolish ? `<button type="button" class="crm-assist-btn" data-crm-assist="polish" data-crm-target="${escape(target)}" data-crm-lang="${escape(lang)}"${busyAttr('polish', lang)}${busy}>정중하게 다듬기</button>` : '')
+    + (showTranslate ? `<button type="button" class="crm-assist-btn" data-crm-assist="translate" data-crm-target="${escape(target)}" data-crm-lang="mn"${busyAttr('translate', 'mn')}${busy}>몽골어 초안</button><button type="button" class="crm-assist-btn" data-crm-assist="translate" data-crm-target="${escape(target)}" data-crm-lang="en"${busyAttr('translate', 'en')}${busy}>영어 초안</button>` : '')
+    + (showSummary ? `<button type="button" class="crm-assist-btn" data-crm-assist="summarize" data-crm-target="${escape(target)}"${busyAttr('summarize', 'ko')}${busy}>대화 3줄 요약</button>` : '')
     + `</div>${summaryHtml}</div>`;
 }
 
@@ -465,11 +468,11 @@ function crmCustomersTabHtml() {
   const rows = s.customers;
   const selected = s.detail && s.detail.key === s.selectedKey ? s.detail : rows.find(c => c.key === s.selectedKey) || null;
   const listHtml = s.customersLoading && !s.customersLoaded
-    ? '<p class="crm-empty">고객 목록을 불러오고 있어요.</p>'
+    ? '<p class="crm-empty" role="status">고객 목록을 불러오고 있어요.</p>'
     : s.customersError
-      ? `<div class="crm-empty"><strong>고객 목록을 불러오지 못했어요</strong><p>${escape(s.customersError)}</p><button type="button" class="btn small" data-crm-action="reload-customers">다시 불러오기</button></div>`
+      ? `<div class="crm-empty" data-ws-state="error"><strong>고객 목록을 불러오지 못했어요</strong><p>${escape(s.customersError)}</p><button type="button" class="btn small" data-crm-action="reload-customers">다시 불러오기</button></div>`
       : !rows.length
-        ? '<div class="crm-empty"><strong>조건에 맞는 고객이 없어요</strong><p>홈페이지 문의, 광고 프로젝트, 유학 상담이 들어오면 한 사람 단위로 자동 정리돼요.</p></div>'
+        ? '<div class="crm-empty" data-ws-state="empty"><strong>조건에 맞는 고객이 없어요</strong><p>홈페이지 문의, 광고 프로젝트, 유학 상담이 들어오면 한 사람 단위로 자동 정리돼요.</p></div>'
         : `<div class="crm-list" role="listbox" aria-label="통합 고객 목록">${rows.map(row => {
           const trackLabel = crmTrackLabel(row.journey?.track);
           const counts = [
@@ -485,11 +488,11 @@ function crmCustomersTabHtml() {
         }).join('')}</div>`;
 
   const hasFullDetail = Boolean(s.detail && s.detail.key === s.selectedKey);
-  let detailHtml = '<div class="crm-empty"><strong>왼쪽에서 고객을 골라 주세요</strong><p>문의, 광고 프로젝트, 유학 상담, 메모, 브랜드 킷을 한 화면에서 볼 수 있어요.</p></div>';
+  let detailHtml = '<div class="crm-empty" data-ws-state="empty"><strong>왼쪽에서 고객을 골라 주세요</strong><p>문의, 광고 프로젝트, 유학 상담, 메모, 브랜드 킷을 한 화면에서 볼 수 있어요.</p></div>';
   if (s.detailLoading && !selected) {
     detailHtml = '<p class="crm-empty" role="status">고객 상세를 불러오고 있어요…</p>';
   } else if (s.detailError && !hasFullDetail) {
-    detailHtml = `<div class="crm-empty" role="alert"><strong>고객 정보를 불러오지 못했어요</strong><p>${escape(s.detailError)}</p>${s.selectedKey ? `<button type="button" class="btn small" data-crm-action="reload-detail" data-key="${escape(s.selectedKey)}">다시 불러오기</button>` : ''}</div>`;
+    detailHtml = `<div class="crm-empty" role="alert" data-ws-state="error"><strong>고객 정보를 불러오지 못했어요</strong><p>${escape(s.detailError)}</p>${s.selectedKey ? `<button type="button" class="btn small" data-crm-action="reload-detail" data-key="${escape(s.selectedKey)}">다시 불러오기</button>` : ''}</div>`;
   } else if (selected) {
     const bk = selected.brandKit || {};
     const stages = Array.isArray(selected.journey?.stages) ? selected.journey.stages : [];
@@ -503,7 +506,7 @@ function crmCustomersTabHtml() {
     const detailStatusNote = s.detailLoading && !hasFullDetail
       ? '<p class="crm-empty" role="status">상세 활동 타임라인을 불러오고 있어요…</p>'
       : s.detailError
-        ? `<div class="crm-empty" role="alert"><p>${escape(s.detailError)}</p></div>`
+        ? `<div class="crm-empty" role="alert" data-ws-state="error"><p>${escape(s.detailError)}</p></div>`
         : '';
     detailHtml = `
       <header class="crm-detail-head">
@@ -532,7 +535,7 @@ function crmCustomersTabHtml() {
       <section class="crm-section">
         <div class="crm-section-head"><h3>통합 활동 타임라인 (${timeline.length}건)</h3><small>각 항목을 누르면 원본 화면으로 바로 이동해요.</small></div>
         ${crmAssistBarHtml({ target: 'customer-summary', showPolish: false, showTranslate: false, showSummary: true })}
-        ${detailStatusNote || (timeline.length ? `<ul class="crm-timeline">${timeline.map(ev => `<li class="crm-tl-item"><div class="crm-tl-main"><div class="crm-tl-head"><span class="crm-badge">${escape(ev.source || '기록')}</span><span>${escape(crmTimeLabel(ev.at))}</span></div><p class="crm-tl-title">${escape(ev.title || '')}</p>${ev.summary ? `<p class="crm-tl-text">${escape(ev.summary)}</p>` : ''}</div>${ev.href ? `<a class="btn small quiet" href="${escape(ev.href)}" data-crm-jump="${escape(ev.href)}">열기</a>` : ''}</li>`).join('')}</ul>` : '<p class="crm-empty">아직 연결된 활동 기록이 없어요.</p>')}
+        ${detailStatusNote || (timeline.length ? `<ul class="crm-timeline">${timeline.map(ev => `<li class="crm-tl-item"><div class="crm-tl-main"><div class="crm-tl-head"><span class="crm-badge">${escape(ev.source || '기록')}</span><span>${escape(crmTimeLabel(ev.at))}</span></div><p class="crm-tl-title">${escape(ev.title || '')}</p>${ev.summary ? `<p class="crm-tl-text">${escape(ev.summary)}</p>` : ''}</div>${ev.href ? `<a class="btn small quiet" href="${escape(ev.href)}" data-crm-jump="${escape(ev.href)}">열기</a>` : ''}</li>`).join('')}</ul>` : '<p class="crm-empty" data-ws-state="empty">아직 연결된 활동 기록이 없어요.</p>')}
       </section>
 
       ${readOnly ? '' : `<section class="crm-section">
@@ -584,7 +587,7 @@ function crmCustomersTabHtml() {
 }
 
 function crmInquiriesTabHtml() {
-  const basePanel = typeof websiteInquiriesPanel === 'function' ? websiteInquiriesPanel() : '<p class="crm-empty">문의 접수 모듈을 준비하고 있어요.</p>';
+  const basePanel = typeof websiteInquiriesPanel === 'function' ? websiteInquiriesPanel() : '<p class="crm-empty" role="status">문의 접수 모듈을 준비하고 있어요.</p>';
   const selectedId = typeof websiteInquiryState !== 'undefined' ? websiteInquiryState.selected : null;
   const row = selectedId && websiteInquiryState.data?.items?.find(item => item.id === selectedId);
   const wrapped = `<div class="maker-tools mt" data-mt="inquiries">${basePanel}</div>`;
@@ -631,9 +634,9 @@ function crmPathTabHtml() {
 
 function crmRemindersTabHtml() {
   const s = crmHubState;
-  if (s.remindersLoading && !s.remindersLoaded) return '<div class="crm-panel"><p class="crm-empty">방치 및 마감 임박 건을 확인하고 있어요.</p></div>';
-  if (s.remindersError) return `<div class="crm-panel"><div class="crm-empty"><strong>리마인더를 불러오지 못했어요</strong><p>${escape(s.remindersError)}</p><button type="button" class="btn small" data-crm-action="reload-reminders">다시 확인</button></div></div>`;
-  if (!s.reminders.length) return '<div class="crm-panel"><div class="crm-empty"><strong>지금 챙겨야 할 방치 건이나 마감 임박 건이 없어요</strong><p>시안 확인 72시간 경과, 문의 24시간 지연, 유학 기한 7일 전이 되면 자동으로 초안을 준비해 드려요.</p></div></div>';
+  if (s.remindersLoading && !s.remindersLoaded) return '<div class="crm-panel"><p class="crm-empty" role="status">방치 및 마감 임박 건을 확인하고 있어요.</p></div>';
+  if (s.remindersError) return `<div class="crm-panel"><div class="crm-empty" data-ws-state="error"><strong>리마인더를 불러오지 못했어요</strong><p>${escape(s.remindersError)}</p><button type="button" class="btn small" data-crm-action="reload-reminders">다시 확인</button></div></div>`;
+  if (!s.reminders.length) return '<div class="crm-panel"><div class="crm-empty" data-ws-state="clear"><strong>지금 챙겨야 할 방치 건이나 마감 임박 건이 없어요</strong><p>시안 확인 72시간 경과, 문의 24시간 지연, 유학 기한 7일 전이 되면 자동으로 초안을 준비해 드려요.</p></div></div>';
   return `<div class="crm-reminder-grid">${s.reminders.map(rem => {
     const lang = s.reminderLangs[rem.id] || rem.recommendedLang || 'ko';
     const editKey = `${rem.id}:${lang}`;
@@ -873,8 +876,14 @@ async function crmRunAssist(mode, target, lang = 'ko') {
     && crmAssistItemKey(target) === snapItemKey
   );
 
+  const busyKey = `${mode}:${target}:${mode === 'summarize' ? 'ko' : lang}`;
   crmHubState.assistBusy = true;
-  for (const btn of document.querySelectorAll('[data-crm-assist]')) btn.disabled = true;
+  crmHubState.assistBusyKey = busyKey;
+  for (const btn of document.querySelectorAll('[data-crm-assist]')) {
+    btn.disabled = true;
+    const btnKey = `${btn.dataset?.crmAssist || ''}:${btn.dataset?.crmTarget || ''}:${btn.dataset?.crmLang || 'ko'}`;
+    if (btnKey === busyKey) btn.setAttribute?.('aria-busy', 'true');
+  }
   let applyResult = '';
   let applied = false;
   try {
@@ -909,6 +918,7 @@ async function crmRunAssist(mode, target, lang = 'ko') {
   } finally {
     if (reqId === crmHubState.assistRequest) {
       crmHubState.assistBusy = false;
+      crmHubState.assistBusyKey = '';
       if (applied && stillSameContext()) {
         render();
         if (applyResult && selector) {
@@ -920,7 +930,10 @@ async function crmRunAssist(mode, target, lang = 'ko') {
           }
         }
       } else {
-        for (const btn of document.querySelectorAll('[data-crm-assist]')) btn.disabled = false;
+        for (const btn of document.querySelectorAll('[data-crm-assist]')) {
+          btn.disabled = false;
+          btn.removeAttribute?.('aria-busy');
+        }
       }
     }
   }
