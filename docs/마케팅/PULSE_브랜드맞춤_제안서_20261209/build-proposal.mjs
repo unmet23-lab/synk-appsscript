@@ -42,19 +42,30 @@ function imgSrcFor(rel, offline) {
   return 'data:image/webp;base64,' + fs.readFileSync(full).toString('base64');
 }
 
+// 시안 폴더의 Inter Tight는 굵은 한 벌(Bold) 라틴 부분 글꼴이라 번호, 라벨, 워드마크에만 쓴다.
+const INTER_TIGHT_PATH = path.join(ROOT, 'docs/디자인/synk.im_두줄기_리디자인_20261208/시안/fonts/InterTight.woff2');
+
 function fontCssFor(offline) {
   if (offline) {
     const b64 = brandFont.woff2().toString('base64');
-    return `@font-face{font-family:'SUIT Variable';font-weight:100 900;font-display:swap;src:url(data:font/woff2;base64,${b64}) format('woff2');}`;
+    const rules = [`@font-face{font-family:'SUIT Variable';font-weight:100 900;font-display:swap;src:url(data:font/woff2;base64,${b64}) format('woff2');}`];
+    if (fs.existsSync(INTER_TIGHT_PATH)) {
+      const inter = fs.readFileSync(INTER_TIGHT_PATH).toString('base64');
+      rules.push(`@font-face{font-family:'Inter Tight';font-weight:700;font-display:swap;src:url(data:font/woff2;base64,${inter}) format('woff2');}`);
+    }
+    return rules.join('\n');
   }
   return [
     `@font-face{font-family:'SUIT Variable';font-weight:100 900;font-display:swap;src:url(/pulse/casting/assets/fonts/SUIT-Variable.woff2) format('woff2');}`,
-    `@font-face{font-family:'SYNK Latin';font-weight:400 700;font-display:swap;src:url(/pulse/casting/assets/fonts/SYNKLatin-Regular.woff2) format('woff2');}`,
+    `@font-face{font-family:'SYNK Latin';font-weight:400;font-display:swap;src:url(/pulse/casting/assets/fonts/SYNKLatin-Regular.woff2) format('woff2');}`,
+    `@font-face{font-family:'SYNK Latin';font-weight:600;font-display:swap;src:url(/pulse/casting/assets/fonts/SYNKLatin-SemiBold.woff2) format('woff2');}`,
+    `@font-face{font-family:'SYNK Latin';font-weight:700;font-display:swap;src:url(/pulse/casting/assets/fonts/SYNKLatin-Bold.woff2) format('woff2');}`,
   ].join('\n');
 }
 
 function renderHtml(c, { offline = false } = {}) {
-  const qr = renderQrSvg(c.demoUrlFull, { dark: '#0D0E12', light: '#FFFFFF', label: c.qrLabel, px: 120 });
+  const ko = c.lang === 'ko';
+  const qr = renderQrSvg(c.demoUrlFull, { dark: '#0a0a0a', light: '#ffffff', label: c.qrLabel, px: 120 });
   if (!qr.ok) throw new Error('QR SVG 생성 실패');
   const koUrl = 'https://synk.im/pulse/casting/proposal/';
   const enUrl = 'https://synk.im/en/pulse/casting/proposal/';
@@ -63,45 +74,43 @@ function renderHtml(c, { offline = false } = {}) {
   const favicon = offline ? '' : `<link rel="icon" href="/pulse/casting/assets/favicon-32.png">`;
 
   const tracksHtml = c.tracks.map((t) => `
-      <article class="track">
-        <div class="track-pic"><img src="${esc(imgSrcFor(t.img, offline))}" alt="${esc(t.alt)}" style="object-position:${esc(t.pos)}"></div>
-        <div class="track-body">
-          <p class="track-no">${esc(t.no)}</p>
-          <h3>${esc(t.title)}</h3>
-          <p>${esc(t.desc)}</p>
-        </div>
-      </article>`).join('');
+        <figure class="track">
+          <div class="track-pic"><img src="${esc(imgSrcFor(t.img, offline))}" alt="${esc(t.alt)}" style="object-position:${esc(t.pos)}"></div>
+          <figcaption>
+            <span class="track-no">${esc(t.no)}</span>
+            <h3>${esc(t.title)}</h3>
+            <p>${esc(t.desc)}</p>
+          </figcaption>
+        </figure>`).join('');
 
   const handoverHtml = c.handover.map((h) => `
-      <div class="ho-item">
-        <span class="ho-code">${esc(h.code)}</span>
-        <div>
+        <div class="ho-item">
+          <span class="ho-code">${esc(h.code)}</span>
           <h3>${esc(h.title)}</h3>
           <p>${esc(h.desc)}</p>
-        </div>
-      </div>`).join('');
+        </div>`).join('');
 
   const perksHtml = c.perks.map((p) => `
-      <div class="perk">
-        <span class="perk-no">${esc(p.no)}</span>
-        <div class="perk-t"><b>${esc(p.title)}</b><span>${esc(p.desc)}</span></div>
-      </div>`).join('');
+        <li class="perk">
+          <span class="perk-no">${esc(p.no)}</span>
+          <div class="perk-t"><b>${esc(p.title)}</b><span>${esc(p.desc)}</span></div>
+        </li>`).join('');
 
   const stepsHtml = c.steps.map((s) => `
-      <li>
-        <span class="st-no">${esc(s.no)}</span>
-        <b>${esc(s.title)}</b>
-        <span>${esc(s.desc)}</span>
-      </li>`).join('');
+        <li>
+          <span class="st-no">${esc(s.no)}</span>
+          <b>${esc(s.title)}</b>
+          <span>${esc(s.desc)}</span>
+        </li>`).join('');
 
   const toolbarHtml = offline ? '' : `
-  <nav class="screen-bar" aria-label="${c.lang === 'ko' ? '제안서 도구 막대' : 'Proposal toolbar'}">
+  <nav class="screen-bar" aria-label="${ko ? '제안서 도구 막대' : 'Proposal toolbar'}">
     <div class="sb-left">
       <a class="sb-link" href="${esc(c.toolbar.backHref)}">← ${esc(c.toolbar.back)}</a>
       <a class="sb-link" href="${esc(c.toolbar.demoHref)}">${esc(c.toolbar.demo)}</a>
     </div>
     <div class="sb-right">
-      <a class="sb-lang" href="${esc(c.altHref)}" lang="${c.lang === 'ko' ? 'en' : 'ko'}" aria-label="${esc(c.altAria)}">${esc(c.altLabel)}</a>
+      <a class="sb-lang" href="${esc(c.altHref)}" lang="${ko ? 'en' : 'ko'}" aria-label="${esc(c.altAria)}">${esc(c.altLabel)}</a>
       <a class="sb-btn line" href="${esc(c.toolbar.inqHref)}">${esc(c.toolbar.inq)}</a>
       <button type="button" class="sb-btn ink" id="btn-print">${esc(c.toolbar.print)}</button>
     </div>
@@ -121,293 +130,336 @@ ${offline ? '' : hreflang + ogMeta}
 ${favicon}
 <style>
 ${fontCssFor(offline)}
+/* 새 홈 두 줄기 리디자인(나 판 검정 무대 + 라 판 흰 지면)의 순수 흑백 에디토리얼 결 */
 :root{
-  --ink:#0D0E12;
-  --ink-2:#3C3E44;
-  --ink-3:#5E616B;
-  --paper:#FFFFFF;
-  --desk:#EAEAE4;
-  --surface:#F5F5F1;
-  --hair:#DFDFD9;
-  --hair-strong:#1A1C22;
-  --accent:#B8324F;
-  --sans:'SUIT Variable','SYNK Latin',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
-  --lat:'SYNK Latin','SUIT Variable',sans-serif;
+  --ink:#0a0a0a;
+  --stage:#0b0b0b;
+  --paper:#ffffff;
+  --line:rgba(10,10,10,.14);
+  --line-dark:rgba(255,255,255,.14);
+  --soft:#6b6b6b;
+  --muted-dark:#a8a8a8;
+  --kr:'SUIT Variable','SYNK Latin',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --lat:'SYNK Latin','Inter Tight','SUIT Variable',sans-serif;
+  --sans:var(--kr);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-text-size-adjust:100%}
 body{
   font-family:var(--sans);
   color:var(--ink);
-  background:${offline ? '#FFFFFF' : 'var(--desk)'};
+  background:${offline ? 'var(--paper)' : '#f2f2f2'};
   line-height:1.45;
   -webkit-font-smoothing:antialiased;
-  ${c.lang === 'ko' ? 'word-break:keep-all;overflow-wrap:break-word;' : ''}
+  ${ko ? 'word-break:keep-all;overflow-wrap:break-word;' : ''}
 }
 a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+ul,ol{list-style:none}
+:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
+/* 화면 도구 막대: 새 홈 .stack .go 결의 흑백 단추 */
 .screen-bar{
-  position:sticky;top:0;z-index:20;
+  position:sticky;top:12px;z-index:20;
   display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
-  max-width:210mm;margin:14px auto 12px;padding:10px 16px;
-  background:rgba(255,255,255,.94);backdrop-filter:blur(8px);
-  border:1px solid #D5D5CE;box-shadow:0 4px 18px rgba(13,14,18,.06);
+  max-width:210mm;margin:16px auto 14px;padding:8px 8px 8px 14px;
+  background:rgba(255,255,255,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1px solid var(--line);border-radius:12px;
 }
-.sb-left,.sb-right{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.sb-link{font-size:13px;font-weight:600;color:var(--ink-2);padding:4px 6px}
-.sb-link:hover{color:var(--ink);text-decoration:underline}
+.sb-left,.sb-right{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sb-link{font-size:13px;font-weight:600;letter-spacing:-.01em;color:var(--ink);padding:6px 8px;border-radius:8px;transition:opacity .2s}
+.sb-link:hover{opacity:.55}
 .sb-lang{
   display:inline-flex;align-items:center;justify-content:center;
-  min-width:34px;height:32px;padding:0 8px;
-  border:1px solid var(--hair);font-size:12px;font-weight:700;letter-spacing:.06em;
+  min-width:38px;height:36px;padding:0 10px;border-radius:8px;
+  font:700 12px/1 var(--lat);letter-spacing:.06em;color:var(--ink);
+  transition:opacity .2s;
 }
-.sb-lang:hover{border-color:var(--ink)}
+.sb-lang:hover{opacity:.55}
 .sb-btn{
   display:inline-flex;align-items:center;justify-content:center;
-  height:34px;padding:0 14px;border:1px solid var(--ink);
-  font:600 12.5px/1 var(--sans);cursor:pointer;background:transparent;color:var(--ink);
+  height:36px;padding:0 16px;border-radius:8px;border:1px solid var(--ink);
+  font:700 13px/1 var(--sans);letter-spacing:-.01em;white-space:nowrap;cursor:pointer;
+  background:transparent;color:var(--ink);transition:background .25s,color .25s;
 }
-.sb-btn.ink{background:var(--ink);color:#FFFFFF}
-.sb-btn.ink:hover{background:#23252E}
-.sb-btn.line:hover{background:var(--surface)}
+.sb-btn.ink{background:var(--stage);border-color:var(--stage);color:#fff}
+.sb-btn.ink:hover{background:#2a2a2a;border-color:#2a2a2a}
+.sb-btn.line:hover{background:var(--ink);color:#fff}
 
+/* 한 장 */
 .sheet{
+  position:relative;
   width:210mm;
   min-height:297mm;
-  margin:${offline ? '0 auto' : '0 auto 36px'};
+  margin:${offline ? '0 auto' : '0 auto 40px'};
   background:var(--paper);
-  ${offline ? '' : 'box-shadow:0 14px 44px rgba(13,14,18,.12);'}
+  ${offline ? '' : 'box-shadow:0 18px 50px rgba(10,10,10,.10);'}
   display:flex;
   flex-direction:column;
   overflow:hidden;
 }
 
-/* Masthead */
+/* 검정 무대(홈 나 판 .say) */
 .mast{
-  background:var(--ink);
-  color:#FFFFFF;
-  padding:6mm 10mm 5.2mm;
+  background:var(--stage);
+  color:#fff;
+  padding:5mm 10mm 0;
+  text-align:center;
 }
 .mast-top{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
-  margin-bottom:3mm;
+  text-align:left;
 }
-.brand-logo{height:15px;width:auto;display:block}
+.brand-logo{height:13px;width:auto;display:block}
 .mast-meta{
-  font:600 8px/1.2 var(--lat);
-  letter-spacing:.14em;
-  color:#B7B9C0;
+  font:600 6.6pt/1 var(--lat);
+  letter-spacing:.16em;
+  color:var(--muted-dark);
   text-transform:uppercase;
 }
 .mast h1{
-  font-size:${c.lang === 'ko' ? '16pt' : '15.2pt'};
-  font-weight:700;
-  line-height:1.25;
-  letter-spacing:-0.03em;
-  white-space:pre-line;
-  margin-bottom:2mm;
+  margin-top:${ko ? '5.4mm' : '5.2mm'};
+  font-size:${ko ? '19.5pt' : '18.4pt'};
+  line-height:1.16;
+  letter-spacing:-0.045em;
+  color:#fff;
 }
+.mast h1>span{display:block}
+.mast h1 .l1{font-weight:300}
+.mast h1 .l2{font-weight:700;letter-spacing:-0.045em}
 .mast-sub{
-  font-size:${c.lang === 'ko' ? '8.2pt' : '8pt'};
-  line-height:1.46;
-  color:#D2D4DA;
-  max-width:186mm;
-}
-.trust-row{
-  display:flex;flex-wrap:wrap;gap:4px 14px;
-  margin-top:3mm;padding-top:2.4mm;
-  border-top:1px solid rgba(255,255,255,.16);
-  list-style:none;
-}
-.trust-row li{
-  display:inline-flex;align-items:center;gap:5px;
-  font-size:7.6pt;font-weight:600;color:#F2F2EE;
-}
-.trust-row li::before{
-  content:"";width:4.5px;height:4.5px;background:#E65C78;flex:none;
+  max-width:${ko ? '158mm' : '172mm'};
+  margin:2.6mm auto 0;
+  font-size:${ko ? '8pt' : '7.9pt'};
+  font-weight:400;
+  line-height:1.5;
+  letter-spacing:-0.01em;
+  color:var(--muted-dark);
+  text-wrap:balance;
 }
 
-/* Body container */
-.body{
-  padding:4.8mm 10mm 5mm;
-  display:flex;
-  flex-direction:column;
-  gap:3.6mm;
-  flex:1;
+/* 세 가지 전속 제작 방식: 홈 .reel 둥근 사진 띠 */
+.reel-head{
+  display:flex;align-items:baseline;justify-content:space-between;gap:6mm;
+  margin-top:4.2mm;
+  text-align:left;
 }
-.sec-k{
-  font:700 6.9pt/1.15 var(--lat);
-  letter-spacing:.13em;
-  color:var(--ink-3);
-  margin-bottom:.8mm;
+.reel-head .k{
+  font:600 6.4pt/1.2 var(--lat);letter-spacing:.14em;color:var(--muted-dark);white-space:nowrap;
 }
-.sec-h{
-  font-size:10pt;
-  font-weight:700;
-  letter-spacing:-0.02em;
-  color:var(--ink);
-  margin-bottom:2mm;
+.reel-head h2{
+  font-size:8.4pt;font-weight:600;letter-spacing:-0.02em;color:#fff;text-align:right;
 }
-
-/* 01 Tracks */
-.tracks{
-  display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:2.8mm;
-}
-.track{
-  border:1px solid var(--hair);
-  background:var(--paper);
-  display:flex;
-  flex-direction:column;
-}
-.track-pic{
-  width:100%;
-  aspect-ratio:2 / 1;
-  overflow:hidden;
-  background:#141519;
-}
-.track-pic img{
-  width:100%;height:100%;object-fit:cover;display:block;
-}
-.track-body{
-  padding:2mm 2.5mm 2.2mm;
-}
-.track-no{
-  font:700 7pt/1 var(--lat);
-  letter-spacing:.1em;
-  color:var(--accent);
-  margin-bottom:.7mm;
-}
-.track-body h3{
-  font-size:8.6pt;font-weight:700;letter-spacing:-0.02em;margin-bottom:.8mm;
-}
-.track-body p{
-  font-size:7.2pt;line-height:1.38;color:var(--ink-2);
-}
-
-/* 02 Core Asset Handover */
-.handover-box{
-  background:var(--surface);
-  border:1px solid var(--hair);
-  border-left:3px solid var(--ink);
-  padding:2.8mm 3.8mm 3mm;
-}
-.handover-box .sec-h{
-  margin-bottom:1.8mm;
-  font-size:9.5pt;
-}
-.ho-grid{
+.reel{
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
   gap:3mm;
+  margin-top:2mm;
+  text-align:left;
 }
-.ho-item{
-  display:flex;align-items:flex-start;gap:2mm;
+.track-pic{
+  aspect-ratio:16 / 9;
+  border-radius:6px;
+  outline:1px solid rgba(255,255,255,.12);
+  outline-offset:-1px;
+  overflow:hidden;
+  background:#161616;
 }
-.ho-code{
-  display:inline-flex;align-items:center;justify-content:center;
-  width:16px;height:16px;flex:none;
-  background:var(--ink);color:#FFFFFF;
-  font:700 7.4pt/1 var(--lat);
-  margin-top:1px;
+.track-pic img{width:100%;height:100%;object-fit:cover}
+.track figcaption{padding-top:1.8mm}
+.track-no{
+  display:block;
+  font:600 6.4pt/1 var(--lat);letter-spacing:.1em;color:var(--muted-dark);
+  margin-bottom:.9mm;
 }
-.ho-item h3{
-  font-size:8.1pt;font-weight:700;letter-spacing:-0.02em;margin-bottom:.6mm;
+.track h3{
+  font-size:8.7pt;font-weight:700;line-height:1.25;letter-spacing:-0.025em;color:#fff;
+  margin-bottom:.9mm;
 }
-.ho-item p{
-  font-size:7.1pt;line-height:1.35;color:var(--ink-2);
+.track p{
+  font-size:${ko ? '7.1pt' : '7pt'};line-height:1.44;color:var(--muted-dark);
+  word-break:keep-all;
 }
 
-/* 03 10 Perks */
+.trust-row{
+  display:flex;flex-wrap:wrap;justify-content:center;align-items:center;
+  margin-top:3.4mm;padding:2.5mm 0 2.7mm;
+  border-top:1px solid var(--line-dark);
+}
+.trust-row li{
+  font-size:7.2pt;font-weight:500;letter-spacing:-0.01em;color:#f2f2f2;
+  padding:0 4.2mm;
+}
+.trust-row li+li{border-left:1px solid rgba(255,255,255,.22)}
+
+/* 흰 지면(엔터테인먼트 라 판) */
+.body{
+  padding:4.2mm 10mm 0;
+  display:flex;
+  flex-direction:column;
+  gap:3.4mm;
+  flex:1;
+}
+.sec-k{
+  font:600 6.4pt/1.2 var(--lat);
+  letter-spacing:.14em;
+  color:var(--soft);
+  margin-bottom:.8mm;
+}
+.sec-h{
+  font-size:10.2pt;
+  font-weight:700;
+  line-height:1.3;
+  letter-spacing:-0.03em;
+  color:var(--ink);
+  margin-bottom:1.9mm;
+}
+
+/* 02 원본 자산 인도: ent.html .row.on 반전 검정 띠 */
+.handover{
+  background:var(--ink);
+  color:#fff;
+  padding:3.2mm 5mm 3.4mm;
+}
+.handover .sec-k{color:var(--muted-dark)}
+.handover .sec-h{color:#fff;font-size:9.6pt;margin-bottom:2.4mm}
+.ho-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:5mm;
+  border-top:1px solid var(--line-dark);
+  padding-top:2.4mm;
+}
+.ho-code{
+  display:block;
+  font:700 11.5pt/1 var(--lat);
+  letter-spacing:-0.02em;
+  color:#fff;
+  margin-bottom:1.2mm;
+}
+.ho-item h3{
+  font-size:8.4pt;font-weight:700;letter-spacing:-0.025em;color:#fff;margin-bottom:.9mm;
+}
+.ho-item p{
+  font-size:${ko ? '7.05pt' : '6.95pt'};line-height:1.42;color:#b8b8b8;
+}
+
+/* 03 10가지 브랜드 팩: 스위스 헤어라인 2열 */
 .perks-grid{
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:.8mm 3.6mm;
+  column-gap:7mm;
+  border-bottom:1px solid var(--line);
 }
 .perk{
-  display:flex;align-items:flex-start;gap:2mm;
-  padding:1.15mm 0;
-  border-bottom:1px solid #EAEAE4;
+  display:flex;align-items:baseline;gap:2.4mm;
+  padding:.9mm 0 .95mm;
+  border-top:1px solid var(--line);
 }
 .perk-no{
-  font:700 7.2pt/1.3 var(--lat);
-  color:var(--ink-3);
-  min-width:15px;
+  flex:none;width:6mm;
+  font:700 7.6pt/1.2 var(--lat);
+  letter-spacing:-0.01em;
+  color:var(--ink);
 }
 .perk-t{min-width:0}
 .perk-t b{
   display:block;
-  font-size:8pt;font-weight:700;letter-spacing:-0.015em;color:var(--ink);
-  margin-bottom:.25mm;
+  font-size:8.2pt;font-weight:700;line-height:1.3;letter-spacing:-0.025em;color:var(--ink);
 }
 .perk-t span{
   display:block;
-  font-size:7.05pt;line-height:1.32;color:var(--ink-2);
+  margin-top:0;
+  font-size:${ko ? '6.95pt' : '6.85pt'};line-height:1.38;color:#555555;
 }
 
-/* 04 Process */
+/* 04 진행 절차 */
 .steps{
   display:grid;
   grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:2.4mm;
-  list-style:none;
+  gap:4mm;
+  margin-top:.6mm;
 }
 .steps li{
   border-top:1.5px solid var(--ink);
-  padding-top:1.4mm;
+  padding-top:1.6mm;
 }
 .st-no{
-  display:inline-block;
-  font:700 7pt/1 var(--lat);
-  color:var(--accent);
-  letter-spacing:.08em;
-  margin-bottom:.5mm;
+  display:block;
+  font:700 9pt/1 var(--lat);
+  letter-spacing:-0.01em;
+  color:var(--ink);
+  margin-bottom:1mm;
 }
 .steps b{
   display:block;
-  font-size:8pt;font-weight:700;letter-spacing:-0.02em;margin-bottom:.4mm;
+  font-size:8.2pt;font-weight:700;line-height:1.3;letter-spacing:-0.025em;margin-bottom:.6mm;
 }
 .steps span{
   display:block;
-  font-size:6.9pt;line-height:1.32;color:var(--ink-2);
+  font-size:${ko ? '6.95pt' : '6.85pt'};line-height:1.42;color:#555555;
 }
 
-/* Footer + QR */
+/* 바닥: base.css .foot 결 */
 .foot{
   margin-top:auto;
-  padding-top:2.8mm;
-  border-top:1.5px solid var(--ink);
+  padding-top:3.4mm;
+  border-top:1px solid var(--line);
   display:flex;
-  align-items:center;
+  align-items:flex-start;
   justify-content:space-between;
-  gap:5mm;
+  gap:8mm;
 }
 .foot-l{min-width:0;flex:1}
-.foot-h{
-  font-size:9.4pt;font-weight:700;letter-spacing:-0.02em;margin-bottom:.8mm;
+.foot .ask{
+  font-size:12.5pt;font-weight:700;line-height:1.25;letter-spacing:-0.02em;color:var(--ink);
 }
+.foot .ask a{font-weight:500;margin-left:2.4mm}
 .foot-sub{
-  font-size:7.4pt;color:var(--ink-2);margin-bottom:2mm;
+  margin-top:1.2mm;
+  font-size:7.3pt;line-height:1.45;color:#444444;
 }
 .foot-links{
-  display:flex;flex-wrap:wrap;gap:4px 12px;
-  font-size:7.7pt;font-weight:600;color:var(--ink);
+  display:flex;flex-wrap:wrap;gap:1mm 5mm;
+  margin-top:1.6mm;
+  font-size:7.3pt;font-weight:600;color:var(--ink);
 }
-.foot-links a{border-bottom:1px solid #C8C8C0;padding-bottom:1px}
+.foot-links a{border-bottom:1px solid var(--line);padding-bottom:.3mm;transition:border-color .2s}
 .foot-links a:hover{border-bottom-color:var(--ink)}
+.foot-copy{
+  margin-top:1.6mm;
+  font:500 6.6pt/1.2 var(--lat);letter-spacing:.02em;color:var(--soft);
+}
 .qr-card{
-  display:flex;align-items:center;gap:2.4mm;flex:none;
-  padding:1.6mm 2.4mm 1.6mm 1.6mm;
-  border:1px solid var(--hair);
-  background:var(--surface);
+  display:flex;align-items:center;gap:3mm;flex:none;
+  padding:1.6mm 3.2mm 1.6mm 1.6mm;
+  border:1px solid var(--line);
+  background:var(--paper);
 }
-.qr-card svg{
-  width:18mm;height:18mm;display:block;flex:none;
-  border:1px solid #E2E2DC;
-}
+.qr-card svg{width:17mm;height:17mm;display:block;flex:none}
 .qr-cap{
-  font-size:7pt;font-weight:700;line-height:1.34;color:var(--ink);
-  white-space:pre-line;max-width:26mm;
+  font-size:7pt;font-weight:600;line-height:1.45;letter-spacing:-0.01em;color:var(--ink);
+  white-space:pre-line;max-width:30mm;
+}
+
+/* 시그니처 크롭 워드마크: base.css .foot .word를 A4 바닥에 걸친다 */
+.word-crop{
+  position:relative;
+  height:18mm;
+  margin:2.4mm 10mm 0;
+  overflow:hidden;
+  flex:none;
+}
+.word{
+  position:absolute;left:-1.2mm;top:0;
+  margin-top:-0.08em;
+  font-family:var(--lat);
+  font-weight:700;
+  font-size:44mm;
+  line-height:1;
+  letter-spacing:-0.05em;
+  white-space:nowrap;
+  color:var(--ink);
 }
 
 @page{
@@ -415,7 +467,7 @@ a{color:inherit;text-decoration:none}
   margin:0;
 }
 @media print{
-  html,body{background:#FFFFFF!important}
+  html,body{background:#ffffff!important}
   .screen-bar{display:none!important}
   .sheet{
     width:210mm;
@@ -427,13 +479,36 @@ a{color:inherit;text-decoration:none}
   }
 }
 @media screen and (max-width:780px){
-  body{background:#FFFFFF}
-  .screen-bar{margin:0;border-left:0;border-right:0;border-top:0;box-shadow:none}
+  body{background:var(--paper)}
+  .screen-bar{top:0;margin:0;border-radius:0;border-left:0;border-right:0;border-top:0}
   .sheet{width:100%;min-height:auto;margin:0;box-shadow:none}
-  .mast{padding:24px 18px 20px}
-  .body{padding:20px 18px 24px;gap:22px}
-  .tracks,.ho-grid,.perks-grid,.steps{grid-template-columns:1fr;gap:12px}
-  .foot{flex-direction:column;align-items:flex-start}
+  .mast{padding:24px 20px 0}
+  .mast h1{margin-top:44px;font-size:clamp(22px,6.6vw,34px)}
+  .mast-sub{font-size:14px;margin-top:18px}
+  .reel-head{flex-direction:column;align-items:flex-start;gap:6px;margin-top:40px}
+  .reel-head h2{text-align:left;font-size:15px}
+  .reel{grid-template-columns:1fr;gap:24px;margin-top:16px}
+  .track h3{font-size:16px}
+  .track p{font-size:13.5px}
+  .trust-row{flex-direction:column;align-items:flex-start;gap:8px;margin-top:32px;padding:18px 0 22px}
+  .trust-row li{padding:0;font-size:13px}
+  .trust-row li+li{border-left:0}
+  .body{padding:32px 20px 0;gap:36px}
+  .sec-h{font-size:18px}
+  .handover{margin:0 -20px;padding:28px 20px}
+  .handover .sec-h{font-size:17px}
+  .ho-grid,.perks-grid,.steps{grid-template-columns:1fr;gap:18px}
+  .perks-grid{gap:0}
+  .perk{padding:12px 0}
+  .perk-no{width:28px;font-size:13px}
+  .perk-t b,.steps b,.ho-item h3{font-size:15px}
+  .perk-t span,.steps span,.ho-item p{font-size:13px}
+  .foot{flex-direction:column;gap:20px;padding-top:28px}
+  .foot .ask{font-size:19px}
+  .foot .ask a{display:block;margin:6px 0 0}
+  .foot-sub,.foot-links{font-size:13px}
+  .word-crop{height:21vw;margin-top:32px}
+  .word{font-size:84vw;left:-1.4vw}
 }
 </style>
 </head>
@@ -445,46 +520,53 @@ ${toolbarHtml}
       ${LOGO_WHITE_SVG}
       <p class="mast-meta">${esc(c.eyebrow)}</p>
     </div>
-    <h1>${esc(c.headline)}</h1>
+    <h1><span class="l1">${esc(c.headlineLight)}</span> <span class="l2">${esc(c.headlineBold)}</span></h1>
     <p class="mast-sub">${esc(c.sub)}</p>
+
+    <section aria-labelledby="sec-tracks">
+      <div class="reel-head">
+        <p class="k">${esc(c.tracksK)}</p>
+        <h2 id="sec-tracks">${esc(c.tracksH)}</h2>
+      </div>
+      <div class="reel">${tracksHtml}
+      </div>
+    </section>
+
     <ul class="trust-row">
       ${c.trust.map((x) => `<li>${esc(x)}</li>`).join('')}
     </ul>
   </header>
 
   <div class="body">
-    <section aria-labelledby="sec-tracks">
-      <p class="sec-k">${esc(c.tracksK)}</p>
-      <h2 class="sec-h" id="sec-tracks">${esc(c.tracksH)}</h2>
-      <div class="tracks">${tracksHtml}</div>
-    </section>
-
-    <section class="handover-box" aria-labelledby="sec-handover">
+    <section class="handover" aria-labelledby="sec-handover">
       <p class="sec-k">${esc(c.handoverK)}</p>
       <h2 class="sec-h" id="sec-handover">${esc(c.handoverH)}</h2>
-      <div class="ho-grid">${handoverHtml}</div>
+      <div class="ho-grid">${handoverHtml}
+      </div>
     </section>
 
     <section aria-labelledby="sec-perks">
       <p class="sec-k">${esc(c.perksK)}</p>
       <h2 class="sec-h" id="sec-perks">${esc(c.perksH)}</h2>
-      <div class="perks-grid">${perksHtml}</div>
+      <ul class="perks-grid">${perksHtml}
+      </ul>
     </section>
 
     <section aria-labelledby="sec-steps">
-      <p class="sec-k">${esc(c.stepsK)}</p>
-      <ol class="steps" id="sec-steps">${stepsHtml}</ol>
+      <p class="sec-k" id="sec-steps">${esc(c.stepsK)}</p>
+      <ol class="steps">${stepsHtml}
+      </ol>
     </section>
 
     <footer class="foot">
       <div class="foot-l">
-        <p class="foot-h">${esc(c.footerTitle)}</p>
+        <p class="ask"><strong>${esc(c.footerAsk)}</strong><a href="mailto:${esc(c.contactEmail)}">${esc(c.contactEmail)}</a></p>
         <p class="foot-sub">${esc(c.footerSub)}</p>
         <div class="foot-links">
-          <a href="mailto:${esc(c.contactEmail)}">${esc(c.contactEmail)}</a>
           <a href="${esc(c.demoUrlFull)}">${esc(c.demoUrlText)}</a>
           <a href="${esc(c.studioUrlFull)}">${esc(c.studioUrlText)}</a>
         </div>
+        <p class="foot-copy">${esc(c.footerCopy)}</p>
       </div>
       <div class="qr-card">
         ${qr.svg}
@@ -492,11 +574,13 @@ ${toolbarHtml}
       </div>
     </footer>
   </div>
+  <div class="word-crop" aria-hidden="true"><div class="word">synk</div></div>
 </main>
 ${printScript}
 </body>
 </html>
 `;
+
 
   const leak = html.replace(/data:[^;]+;base64,[A-Za-z0-9+/=]+/g, 'data:inline').match(LEAK_RE);
   if (leak) throw new Error(`제안서(${c.lang})에 금지된 도구 이름 또는 로컬 경로가 포함되었습니다: ${leak[0]}`);

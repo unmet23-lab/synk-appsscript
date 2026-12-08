@@ -16,9 +16,11 @@
       "back": "캐스팅북으로",
       "backHref": "/pulse/casting/"
     },
-    "eyebrow": "BESPOKE EXCLUSIVE PRODUCTION ONE-SHEET",
+    "eyebrow": "SYNK ENTERTAINMENT / PULSE",
     "location": "SYNK PULSE, SEOUL",
-    "headline": "우리 브랜드에만 존재하는 전속 얼굴과 캐릭터,\n원본 파일까지 온전히 소유합니다",
+    "headlineLight": "우리 브랜드에만 존재하는 전속 얼굴과 캐릭터,",
+    "headlineBold": "원본 파일까지 온전히 소유합니다.",
+    "headline": "우리 브랜드에만 존재하는 전속 얼굴과 캐릭터,\n원본 파일까지 온전히 소유합니다.",
     "sub": "넷플릭스와 tvN 출연, 1,000만 뷰 웹드라마 주연 배우가 시선과 손끝, 제품 라벨 한 글자까지 직접 연출합니다. 완성 영상은 물론 학습된 전용 LoRA 파일, 캐릭터 시트, 활용 가이드북까지 브랜드 자산으로 드립니다.",
     "trust": [
       "배우 직접 연출 및 프레임 검수",
@@ -93,6 +95,8 @@
       { "no": "03", "title": "연출 및 원본 합성", "desc": "라벨과 로고 왜곡 없이 본편 영상 완성" },
       { "no": "04", "title": "원본 자산 일괄 납품", "desc": "영상, LoRA, 시트, 가이드북, 10대 특전 일괄 인도" }
     ],
+    "footerAsk": "무엇이든 물어보세요 ›",
+    "footerCopy": "© 2026 SYNK PULSE",
     "footerTitle": "제품 사진 한 장과 올릴 곳만 있으면 바로 시작할 수 있습니다",
     "footerSub": "상세 견적과 10가지 특전 인터랙티브 체험은 아래 주소나 오른쪽 QR 코드로 바로 확인하세요.",
     "contactEmail": "hello@synk.im",
@@ -120,9 +124,11 @@
       "back": "Casting Book",
       "backHref": "/en/pulse/casting/"
     },
-    "eyebrow": "BESPOKE EXCLUSIVE PRODUCTION ONE-SHEET",
+    "eyebrow": "SYNK ENTERTAINMENT / PULSE",
     "location": "SYNK PULSE, SEOUL",
-    "headline": "An exclusive face and mascot built only for your brand,\nwith full asset ownership included",
+    "headlineLight": "An exclusive face and mascot for your brand,",
+    "headlineBold": "with full asset ownership included.",
+    "headline": "An exclusive face and mascot for your brand,\nwith full asset ownership included.",
     "sub": "Directed beat by beat by an actor from Netflix and tvN productions, preserving every letter on your product label. Alongside your campaign films, we hand over your trained LoRA file, character sheet, and practical usage guidebook as your own brand asset.",
     "trust": [
       "Directed by a Seoul screen actor",
@@ -197,6 +203,8 @@
       { "no": "03", "title": "Direction & Compositing", "desc": "Produce motion with real labels and logos intact" },
       { "no": "04", "title": "Full Asset Handover", "desc": "Deliver films, LoRA, character sheet, guidebook, and 10 perks" }
     ],
+    "footerAsk": "Ask anything ›",
+    "footerCopy": "© 2026 SYNK PULSE",
     "footerTitle": "One product photo and your target channel is all it takes to start",
     "footerSub": "Try all 10 interactive commercial perks live or reach out directly by email.",
     "contactEmail": "hello@synk.im",
