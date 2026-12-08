@@ -233,7 +233,7 @@ function rememberSent(name,at){const key=nameKey(name);if(key.length<2)return;tr
 // 담당자 제작 메모(서버 pulse-requests.mjs finishLines · carryToStrategy)가 그 고름을 그대로 옮기므로, 손님이 본 목록과 메모가 같다. 사진 주문에는 마지막 화면 · 문구가 없고 첫 장으로 맞춘다.
 // 세 번째 칸이 참이면 값은 손님이 쓴 글(번역하지 않는다).
 export const recList=(a,photo,ctx={})=>{
-  const win=FEEL_LABELS[a.win],bold=BOLD.find(item=>item.id===a.bold),voice=!photo&&!ctx.hasModel&&VOICES.find(item=>item.id===a.voice);
+  const win=FEEL_LABELS[a.win],bold=BOLD.find(item=>item.id===a.bold),voice=!photo&&VOICES.find(item=>item.id===a.voice);
   return [...(photo?[]:[[k('마지막 화면'),k('로고 + 한 줄')],[k('문구 한 줄'),k('담당자가 써서 미리 보여 드려요')]]),
     [k('느낌'),win||(photo?k('첫 장을 먼저 보여 드리고 맞춰요'):k('두 가지 안으로 미리 제안해요'))],
     ...(a.oneThing?[[k('참고 연출 · 남길 것'),a.oneThing,true]]:[]),
@@ -440,7 +440,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 12-08: 첫 화면 「맞춤 전속 제작으로 의뢰하기」로 열면(backend.customExclusive) 출연진 단계를 세우고, 스위치가 켜져 있으면 브랜드 맞춤 전속 제작을 고른 채 시작한다(쓰던 고름이 있으면 그대로).
   if(backend.customExclusive&&ctx.flags.request&&!a.modelChoice&&!a.models.length)a.modelChoice='custom';
   const savedStep=OLD_STEPS[backend.step]||backend.step;
-  const steps=STEPS.filter(item=>item.id!=='model'||a.modelChoice==='persona'||a.modelChoice==='custom'||(Array.isArray(a.models)&&a.models.length>0)||savedStep==='model'||!!backend.customExclusive),hasModel=steps.some(item=>item.id==='model');
+  const steps=STEPS.filter(item=>item.id!=='model'||!!a.modelChoice||(Array.isArray(a.models)&&a.models.length>0)||savedStep==='model'||!!backend.customExclusive),hasModel=steps.some(item=>item.id==='model');
   let index=Math.max(0,steps.findIndex(step=>step.id===savedStep));
   // 제작 자리 한 줄은 이번에 열어 처음 서는 단계에 — 쓰던 의뢰서는 저장된 단계에서 열린다(6-B 화면 최종 검수 F2).
   const seatAt=index;

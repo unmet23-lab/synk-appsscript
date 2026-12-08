@@ -410,13 +410,41 @@ async function withFlow(run){
   try{await run(mount);}finally{for(const key of keys){if(prev[key]===undefined)delete globalThis[key];else globalThis[key]=prev[key];}}
 }
 
-test('F2: a saved draft that picked an original character on the cast step reopens on that step and keeps the model line',async()=>{
+test('F2: a saved draft that picked an original character on the cast step reopens on that step and renders the model row on review',async()=>{
   await withFlow(async mount=>{
     const {flow,host,mon,slate}=mount({...emptyAnswers(),kind:'food',models:['IP03'],modelChoice:''},{step:'model',customExclusive:false});
     assert.equal(host.dataset.step,'model','the cast step stays in the flow and the draft opens on it');
     assert.match(mon.innerHTML,/<button type="button" class="sx-cast is-on" aria-pressed="true"[^>]*data-do="model" data-id="IP03">/,'IP03 stays picked on the board');
-    assert.equal(slate()['모델'],'네로','the confirm sheet keeps the model line');
+    assert.equal(slate()['모델'],'네로','the slate keeps the model line');
     flow.unmount?.();
+    const rev=mount({...emptyAnswers(),kind:'food',models:['IP03'],modelChoice:''},{step:'review',customExclusive:false});
+    assert.equal(rev.host.dataset.step,'review');
+    assert.match(rev.form.innerHTML,/네로/,'the review screen itself renders the picked character');
+    assert.match(rev.form.innerHTML,/data-do="goto" data-id="model"/,'the review screen lets the customer jump back to the cast step');
+    rev.flow.unmount?.();
+  });
+});
+
+test('F2 follow-up: drafts that picked only the recommend or no-person chip keep the cast step and review row, while untouched drafts still hide it',async()=>{
+  await withFlow(async mount=>{
+    for(const [choice,label] of [['none','사람 없이 제품만'],['ask','추천해 주세요']]){
+      const more=mount({...emptyAnswers(),kind:'food',package:'s15',finish:'rec',voice:'narration',models:[],modelChoice:choice},{step:'more',customExclusive:false});
+      assert.equal(more.host.dataset.step,'more',choice);
+      assert.ok(more.form.innerHTML.includes('내레이션이 이끌어요'),`${choice}: finish recommendation keeps saved legacy voice`);
+      more.flow.unmount?.();
+      const who=mount({...emptyAnswers(),kind:'food',models:[],modelChoice:choice},{step:'who',customExclusive:false});
+      assert.equal(who.host.dataset.step,'who',choice);
+      who.flow.unmount?.();
+      const rev=mount({...emptyAnswers(),kind:'food',models:[],modelChoice:choice},{step:'review',customExclusive:false});
+      assert.equal(rev.host.dataset.step,'review',choice);
+      assert.ok(rev.form.innerHTML.includes(label),`${choice}: review screen renders ${label}`);
+      assert.match(rev.form.innerHTML,/data-do="goto" data-id="model"/,`${choice}: review screen links back to the cast step`);
+      rev.flow.unmount?.();
+    }
+    const plain=mount({...emptyAnswers(),kind:'food',models:[],modelChoice:''},{step:'review',customExclusive:false});
+    assert.equal(plain.host.dataset.step,'review');
+    assert.doesNotMatch(plain.form.innerHTML,/data-do="goto" data-id="model"/,'an untouched default draft still hides the cast step');
+    plain.flow.unmount?.();
   });
 });
 

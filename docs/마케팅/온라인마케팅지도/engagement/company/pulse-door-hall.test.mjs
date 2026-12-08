@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 globalThis.location??=new URL('http://localhost/pulse-app/');
 const {entryView}=await import('./public/pulse-app/film-home.mjs');
 const {hallItems,hallView,inHall}=await import('./public/pulse-app/hall.mjs');
-const {MOVING_MODELS,MODEL_FILM_BASE}=await import('./public/pulse-app/request-flow.mjs');
+const {ACTIVE_ROSTER_MODELS,ACTIVE_IDOL_MODELS,ORIGINAL_CHARACTERS}=await import('./public/pulse-app/casting-catalog.mjs');
 const {FINISHED_FILMS}=await import('./public/pulse-app/films-view.mjs');
 const {startUrlOf}=await import('./public/pulse-app/request-data.mjs');
 const appDir=new URL('./public/pulse-app/',import.meta.url);
@@ -81,15 +81,20 @@ test('쪽 번호는 모든 쪽에서 제목 열 왼쪽 끝에 서서 오른쪽 �
   assert.ok(css.indexOf('(max-height:660px){.sx-door-film{--pH')>css.indexOf('(max-height:700px){.sx-door-hero{padding-top:20px}'),'700px 규칙보다 뒤라 이긴다');
   // 12-08 출연진 3축: 낮은 창에서도 출연진을 접지 않는다 — 유리 판이 창보다 길면 판 안에서 내린다.
   assert.doesNotMatch(css,/\.sx-door-cast\{display:none\}/);
-  assert.match(css,/@media \(min-width:821px\) and \(min-aspect-ratio:1001\/1000\)\{\n  \.sx-door\{max-height:calc\(100vh - clamp\(84px,11vh,104px\) - clamp\(20px,3\.4vh,36px\)\);overflow-y:auto;/);
+  assert.match(css,/@media \(min-width:821px\) and \(min-aspect-ratio:1001\/1000\)\{\r?\n  \.sx-door\{max-height:calc\(100vh - clamp\(84px,11vh,104px\) - clamp\(20px,3\.4vh,36px\)\);overflow-y:auto;/);
 });
 
-test('복도: 캐스팅북 모델(실제 인물 없이) 사이에 세로 완성 광고, 그림 · 영상은 캐스팅북 주소, 세 벌 중 가운데 벌만 화면 읽기에',()=>{
+test('복도: 현행 출연진 21명(버추얼 아이돌 16명 · 오리지널 캐릭터 5종)과 세로 완성 광고, 현행 출연진은 앱 내 정본 사진, 세 벌 중 가운데 벌만 화면 읽기에',()=>{
   const items=hallItems(),models=items.filter(item=>item.kind==='model'),films=items.filter(item=>item.kind==='film');
-  assert.deepEqual(models.map(item=>item.id).sort(),[...MOVING_MODELS].sort(),'움직이는 모델 스물 — M03 없음');
-  assert.equal(inHall('M03'),false);assert.equal(inHall('F02'),true);
-  assert.equal(models[0].id,'F02','하린부터');
-  for(const item of models){assert.equal(item.still,`${MODEL_FILM_BASE}img/${item.id}/wall.webp`);assert.equal(item.walk,`${MODEL_FILM_BASE}video/${item.id}-loop.mp4`);}
+  assert.deepEqual(models.map(item=>item.id).sort(),ACTIVE_ROSTER_MODELS.map(item=>item.id).sort(),'현행 21명(아이돌 16 + 오리지널 캐릭터 5) — 예전 일반 모델 없음');
+  assert.equal(inHall('M03'),false);assert.equal(inHall('IP01'),false);assert.equal(inHall('F08'),false,'현행 아이돌은 앱 내 정본 사진 사용(외부 wall.webp 누락 · 무정지 자동재생 방지)');assert.equal(inHall('F02'),true,'기존 레거시 방 호환(MOVING_MODELS)');
+  assert.equal(models[0].id,'F08','대표 걸그룹 리더 윤슬부터');
+  const idolIds=new Set(ACTIVE_IDOL_MODELS.map(item=>item.id)),charIds=new Set(ORIGINAL_CHARACTERS.map(item=>item.id));
+  for(const item of models){
+    if(idolIds.has(item.id)){assert.equal(item.still,`./assets/casting/${item.id.toLowerCase()}.webp`);assert.equal(item.walk,'');assert.equal(item.char,false);}
+    else{assert.ok(charIds.has(item.id),item.id);assert.match(item.still,/^\.\/assets\/casting\/ip\/[a-z]+-studio-169\.webp$/);assert.equal(item.walk,'');assert.equal(item.char,true);}
+  }
+  assert.doesNotMatch(read('hall.mjs'),/-loop\.mp4/,'404가 나는 옛 -loop.mp4 주소를 쓰지 않는다');
   for(const item of films)assert.equal(FINISHED_FILMS.find(film=>film.id===item.id)?.orientation,'portrait',item.id);
   // 2026-11-26: 남긴 세 편은 모두 가로라 복도에는 모델만 섰다. 세로 작품을 다시 올리면 저절로 사이에 선다.
   // 12-06: 세로라도 공모전 작품(entry)이나 함께 적어야 할 문구(fine)가 있으면 서지 않는다. 깨노니 출품작은 2쪽과 상영 창에서만 표기 · 문구와 함께 보인다.

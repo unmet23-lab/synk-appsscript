@@ -88,6 +88,11 @@ html.sx.view-entry .app-header{display:none!important}
 .sx-hall-strip.is-on{width:var(--sx-w1,40vw);filter:none}
 .sx-hall-strip>:is(img,video){position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 22%}
 .sx-hall-strip>img.is-char-img{object-position:56% 48%}
+.sx-hall-strip[data-hall-id="IP01"]>img.is-char-img{object-position:59% 50%}
+.sx-hall-strip[data-hall-id="IP02"]>img.is-char-img{object-position:60% 48%}
+.sx-hall-strip[data-hall-id="IP03"]>img.is-char-img{object-position:59% 48%}
+.sx-hall-strip[data-hall-id="IP04"]>img.is-char-img{object-position:50% 48%}
+.sx-hall-strip[data-hall-id="IP05"]>img.is-char-img{object-position:60% 48%}
 .sx-hall-strip.is-film>img{object-position:50% 40%}
 .sx-hall-strip>video{opacity:0;transition:opacity .5s var(--sx-io)}
 .sx-hall-strip.is-live>video{opacity:1}

@@ -44,9 +44,10 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-kkenoni'","'kkenoni-wake'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v85-roster3axis-20261208';/);
-  // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24).
-  assert.doesNotMatch(sw,/-loop\.mp4|wall\.webp/,'the corridor media are not stored on the device');
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v86-hall-polish-20261208';/);
+  // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
+  const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
+  assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
 });
 test('the seven home pages stand on one sky picture and the last one on the same field at night, with sky colour before the picture arrives',()=>{
   // 12-04 하늘 2판: 쪽마다 다른 그림을 깔던 무대가 하늘 한 장(의뢰서와 같은 그림)과 끝 쪽의 밤 한 장이 됐다.
@@ -379,6 +380,22 @@ test('the model proposal corridor centres the proposed original character, marks
   const one=hallOne('IP02');
   assert.match(one,/^<div class="sx-hall is-one" data-hall-one data-hall-key="one:IP02" role="img"/);
   assert.match(one,/<img class="is-char-img" src="[^"]+" alt="" decoding="async">/);
+  assert.doesNotMatch(one,/data-walk=/,'original characters do not carry a walking video URL');
   assert.match(one,/<p class="sx-hall-note sx-small">저희가 만든 오리지널 캐릭터예요<\/p><\/div>$/);
-  assert.ok(read('film.css').includes('.sx-hall-strip>img.is-char-img{object-position:56% 48%}'));
+  const css=read('film.css');
+  assert.ok(css.includes('.sx-hall-strip>img.is-char-img{object-position:56% 48%}'));
+  for(const [id,pos] of [['IP01','59% 50%'],['IP02','60% 48%'],['IP03','59% 48%'],['IP04','50% 48%'],['IP05','60% 48%']])
+    assert.ok(css.includes(`.sx-hall-strip[data-hall-id="${id}"]>img.is-char-img{object-position:${pos}}`),`${id} vertical strip focal point`);
+  // 멈춘 복도(의뢰서 쓰기 · 모델 없는 방)도 현행 출연진(F08 중심, 아이돌 16 + 캐릭터 5)으로 통일되고 예전 일반 모델은 서지 않는다.
+  const writing=projectView({mode:'customer',tab:'overview',live:{},project:{id:'p2',title:'오미톡',stage:'received',versions:[],studio:{assets:[],scenes:[],request:{number:'P-2',status:'writing',answers:{...emptyAnswers(),models:[]},files:[],asks:[],notes:[],rounds:[]},strategy:{data:{}}}}});
+  const stoppedFirst=writing.match(/<div class="sx-hall" data-hall data-first="(\d+)" data-hall-key="stopped"/)?.[1];
+  assert.ok(stoppedFirst,'stopped hall renders');
+  assert.equal(writing.match(new RegExp(`data-hall-i="${stoppedFirst}" data-hall-id="([^"]+)"`))?.[1],'F08','stopped hall centres on OPALIN leader F08');
+  assert.doesNotMatch(writing,/data-hall-id="(F02|M01)"/,'stopped hall excludes retired stock models');
+  for(const id of ['IP01','IP02','IP03','IP04','IP05'])assert.ok(writing.includes(`data-hall-id="${id}"`),`stopped hall includes ${id}`);
+  // 현행 아이돌(F08)은 앱 내 정본 사진을 쓰고(외부 wall.webp · 자동 반복 영상 없음), 레거시 호환 12명(F02) 걷는 영상은 404인 -loop.mp4 대신 실서버 200인 -wall.mp4를 쓴다.
+  const oneF08=hallOne('F08');
+  assert.match(oneF08,/src="\.\/assets\/casting\/f08\.webp"/);
+  assert.doesNotMatch(oneF08,/data-walk=/,'active idols do not depend on omitted external wall video or unpausable autoplay');
+  assert.match(hallOne('F02'),/data-walk="https:\/\/synk\.im\/pulse\/casting\/video\/F02-wall\.mp4"/);
 });

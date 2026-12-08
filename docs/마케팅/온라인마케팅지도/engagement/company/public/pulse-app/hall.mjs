@@ -9,23 +9,24 @@ import {FINISHED_FILMS,filmTitle} from './films-view.mjs';
 import {modelCard} from './room-view.mjs';
 import {MODEL_FILM_BASE,MOVING_MODELS} from './request-flow.mjs';
 import {reduced} from './motion.mjs';
-import {isOriginalCharacter} from './casting-catalog.mjs';
+import {ACTIVE_ROSTER_MODELS,isOriginalCharacter} from './casting-catalog.mjs';
 
-const wallOf=id=>`${MODEL_FILM_BASE}img/${id}/wall.webp`,walkOf=id=>`${MODEL_FILM_BASE}video/${id}-loop.mp4`;
+const wallOf=id=>`${MODEL_FILM_BASE}img/${id}/wall.webp`,walkOf=id=>`${MODEL_FILM_BASE}video/${id}-wall.mp4`;
 const COPIES=3,STEP_MS=4000,HOLD_MS=7000;
 // 터치 화면은 누른 뒤에도 :hover가 남는다 — 손을 올린 멈춤은 마우스가 있는 화면에서만.
 const canHover=()=>typeof matchMedia==='function'&&matchMedia('(hover:hover)').matches;
-// 들어가는 순간에 멈출 수 있는 모델인지(복도에 선 모델만).
+// 캐스팅북(wall.json · publish-candidate.cjs)에 세로 벽 그림과 걷는 영상이 실린 모델인지(기존 레거시 방 호환 12명, 현행 아이돌 16명 · 오리지널 캐릭터 5종 · M03은 앱 내 정본 사진).
 export const inHall=id=>MOVING_MODELS.includes(id)&&!!modelCard(id);
-// 처음 가운데에 설 사람: 하린(시안 A와 같음). 띠는 하린부터 캐스팅북 차례로 선다.
-const FIRST='F02';
+// 처음 가운데에 설 사람: 대표 걸그룹 OPALIN 리더 윤슬(12-08 3축 개편).
+const FIRST='F08';
 // 모델 셋마다 세로 완성 광고 하나. 광고는 포스터만 걸고, 누르면 소리와 함께 상영한다(앱의 상영 창).
 // 공모전 작품(entry)이나 함께 적어야 할 문구(fine)가 있는 작품은 걸지 않는다. 가운데가 아닌 칸은 이름표가 숨어 「공모전 출품작」과 필수 문구를 보일 수 없다(12-06, 깨노니 출품작).
 export function hallItems(){
   const films=FINISHED_FILMS.filter(film=>film.orientation==='portrait'&&film.poster&&film.full?.src&&!film.entry&&!film.fine);
+  const ids=[FIRST,...ACTIVE_ROSTER_MODELS.map(m=>m.id).filter(id=>id!==FIRST)];
   const out=[];
-  [FIRST,...MOVING_MODELS.filter(id=>id!==FIRST)].map(modelCard).filter(Boolean).forEach((m,i)=>{
-    out.push({kind:'model',id:m.id,name:t(m.name,null,'model'),line:t(m.line),still:wallOf(m.id),walk:walkOf(m.id)});
+  ids.map(modelItem).filter(Boolean).forEach((item,i)=>{
+    out.push(item);
     if(i%3===2&&films.length){const film=films.shift();out.push({kind:'film',id:film.id,name:filmTitle(film),still:film.poster});}
   });
   return out;
