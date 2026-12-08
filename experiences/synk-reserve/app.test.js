@@ -514,7 +514,8 @@ test('3자 교차 검수(reserve-live-final-20261209) 회귀: 보내는 중 추�
   assert.match(stop, /clearTimeout\(M\.t\)/);
   assert.match(stop, /M\.walk = null;/);
   assert.match(stop, /if \(!mCss\(a\)\) \{ if \(a\.cancel\) a\.cancel\(\); continue; \}/);
-  assert.match(stop, /if \(a\.playState === 'paused'\)/);
+  assert.match(stop, /if \(a\.playState === 'paused' && a\.play\) a\.play\(\);/);
+  assert.ok(!stop.includes('.finish('), 'finish()는 다른 날을 누를 때 앞 목적지로 먼저 튀므로 쓰지 않는다');
   const walk = fn('walkMongle');
   assert.match(walk, /b\.addEventListener\('click', \(\) => \{ mStop\(\); mSet\(k \+ 1\)/, '날 누르기');
   assert.match(walk, /if \(paused\) mPause\(\); else mResume\(700\);/, '멈추기');
@@ -1279,11 +1280,13 @@ test('설계 검토(reserve-live-final-20261209) GA6: 몽글 띠를 멈추면 �
   assert.ok([1, 2, 3, 4, 5].every(h.litOn));
 });
 
-test('재검수(reserve-live-final-20261209-r4) GA1 · GA2: 멈춘 채 같은 날을 누르면 멈춰 있던 둘레 빛 전환이 풀리고, 같은 폼에서 앱만 고르면 이메일 · 동의 오류가 남는다', async () => {
-  // GA1: 둘째 날로 걷는 중 멈추고 둘째 날을 누르면 --sx CSS 전환이 paused에 굳지 않고 끝난다(무한 반복 CSS는 play로 안전하게 푼다).
+test('재검수(reserve-live-final-20261209-r4 · r5) GA1 · GA2: 멈춘 채 날을 누르면 둘레 빛 전환을 앞 목적지로 튀기지 않고 현재 자리에서 풀고, 같은 폼에서 앱만 고르면 이메일 · 동의 오류가 남는다', async () => {
+  // r4 · r5 GA1: 둘째 날로 걷는 중 멈추고 둘째 날을 누르면 --sx CSS 전환이 paused에 굳지 않고 현재 자리에서 이어서 풀린다(finish()로 튀지 않는다).
   const h = mongleBand();
   const { M, clock } = h;
+  let finishedCalled = 0;
   const spot = h.cssAnim(h.ms, '--sx', 1);
+  spot.finish = () => { finishedCalled += 1; spot.playState = 'finished'; };
   const inf = h.cssAnim(h.ms, '--pulse', Infinity);
   h.see(true);
   clock.tick(500 + 900 + 2200 + 300); // 둘째 날 걷기 중간
@@ -1295,10 +1298,23 @@ test('재검수(reserve-live-final-20261209-r4) GA1 · GA2: 멈춘 채 같은 �
   assert.equal(M.d, 2);
   assert.ok(h.litOn(2));
   assert.equal(h.mo.style.left, h.at(2));
-  assert.equal(spot.playState, 'finished', '멈춰 있던 유한 CSS 전환은 끝내 2일째 조명에 맞춘다');
-  assert.equal(inf.playState, 'running', '무한 CSS 애니메이션은 finish 대신 play로 안전하게 푼다');
+  assert.equal(spot.playState, 'running', '멈춰 있던 둘레 빛 전환은 play로 풀어 2일째 조명으로 이어진다');
+  assert.equal(inf.playState, 'running', '무한 CSS 애니메이션도 안전하게 풀린다');
+  assert.equal(finishedCalled, 0, 'finish()를 부르지 않는다');
 
-  // GA2: 앱 미선택 + 잘못된 이메일 + 미동의로 보내기를 누른 뒤 WORLD 칸을 누르면 app 오류만 풀리고 email · consent 오류는 남는다.
+  // r5 GA1: 셋째 날로 걷는 중 멈추고 1일째를 눌러도 3일째 좌표로 finish() 튀지 않고 현재 자리에서 1일째로 돌아간다.
+  h.pause(false);
+  clock.tick(2600 + 300); // 날 클릭 뒤 mHold(2)=2600ms 머문 뒤 셋째 날 걷기 중간
+  assert.equal(M.walk.d, 3);
+  h.pause(true);
+  assert.equal(spot.playState, 'paused');
+  h.days[0].click(); // 1일째 클릭
+  assert.equal(M.d, 1);
+  assert.equal(h.ms.style['--sx'], `${h.MS.at[0][0]}%`);
+  assert.equal(spot.playState, 'running');
+  assert.equal(finishedCalled, 0, '1일째로 돌릴 때도 앞 목적지로 finish() 튀지 않는다');
+
+  // r4 GA2: 앱 미선택 + 잘못된 이메일 + 미동의로 보내기를 누른 뒤 WORLD 칸을 누르면 app 오류만 풀리고 email · consent 오류는 남는다.
   const f = formFlow();
   f.fill('not-an-email', false);
   await f.send();

@@ -1157,18 +1157,15 @@
     mSet(M.d);
     mGo(M.hold || (M.d === 7 ? mHold(7) : wait));
   }
-  /** 날을 누르면 무대의 스크립트 움직임을 바로 끊고, 멈춰 있던 유한 CSS 전환(가게 둘레 빛 --sx · --sy 등)은 끝내 그날 자리에 맞춘다.
+  /** 날을 누르면 무대의 스크립트 움직임을 바로 끊고, 멈춰 있던 CSS 전환(가게 둘레 빛 --sx · --sy 등)은 현재 자리에서 다시 풀어 준다.
    *  걷기를 끊지 않으면 걷기가 mPlace()의 인라인 자리를 덮어 누른 날로 가지 않고(검수 GB3), 간판 팝을 끊지 않으면 누르는 순간 꺼진 간판이 잠깐 켜져 보이며(설계 검토 P2),
-   *  멈춘 CSS 전환을 두면 같은 날을 눌렀을 때 조명이 이동 중간에 굳는다(검수 r4 GA1). */
+   *  멈춘 CSS 전환을 두면 같은 날을 눌렀을 때 조명이 이동 중간에 굳고(검수 r4 GA1), finish()로 끝내면 다른 날을 눌렀을 때 앞 목적지로 먼저 튄다(검수 r5 GA1). */
   function mStop() {
     clearTimeout(M.t);
     M.walk = null;
     for (const a of mAnims()) {
       if (!mCss(a)) { if (a.cancel) a.cancel(); continue; }
-      if (a.playState === 'paused') {
-        if (a.finish && (!a.effect || !a.effect.getTiming || a.effect.getTiming().iterations !== Infinity)) a.finish();
-        else if (a.play) a.play();
-      }
+      if (a.playState === 'paused' && a.play) a.play();
     }
   }
   function walkMongle() {

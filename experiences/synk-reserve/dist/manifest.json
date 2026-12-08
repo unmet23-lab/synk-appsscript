@@ -4,8 +4,8 @@
     "sha256": "6708b9296df9c0e019715a548c55979b36d8fb42bd88536f52c660d7e9b113cb"
   },
   "reserve/app.js": {
-    "bytes": 74939,
-    "sha256": "29c15486893a478eb24f391cb3c11876a31774382e755bdc4ebfc20fff3edb66"
+    "bytes": 74888,
+    "sha256": "5db59d70136ad9101e0348dbce019f9eecebcf09e7dce118d66b46d36d61d1c7"
   },
   "reserve/assets/reserve-inter-500.woff2": {
     "bytes": 29560,
@@ -16,8 +16,8 @@
     "sha256": "27e0264fe7d1ddaff844ccba5cc9d00cddd18a8353a76935ffeafc665091c7f4"
   },
   "reserve/assets/reserve-sans.woff2": {
-    "bytes": 150144,
-    "sha256": "d176e7e0c43bbce974edc57d08bd8ad6397e461a0bf0eab7c26e1828366455bc"
+    "bytes": 150696,
+    "sha256": "abc0746ea1d836edb84f710527ce173b2ddf497184f12a69061c853817a8d66b"
   },
   "reserve/clips/en/card-actor.mp4": {
     "bytes": 409469,
@@ -189,7 +189,7 @@
   },
   "reserve/index.html": {
     "bytes": 24196,
-    "sha256": "0eb0c67fe0b98b9b39f25b2d70e942bc30d59ad2ad7dc60f6409a4795dc32cd8"
+    "sha256": "13073db5eaf1e2ca0f2ad826a55fb3561109950bbadec6cc9dd5071220c46d28"
   },
   "reserve/og.jpg": {
     "bytes": 144903,
@@ -197,11 +197,11 @@
   },
   "reserve/play/index.html": {
     "bytes": 1341,
-    "sha256": "9874d7b83f7b45f7d3c224e91685895c56f737d4d4004223074eb157473894b1"
+    "sha256": "cccb34323572c26625f2772b39f05a6ce530d48616581e2ec6ee42efc519e599"
   },
   "reserve/play/play.css": {
     "bytes": 4481,
-    "sha256": "9f7adfa5528cd7ec3ee823bd6ad1eb514569a7d9073a4595980df5b9a0da135b"
+    "sha256": "b9facfe5cad08cbeba8eadb6507994d102b4a28d7ab10ea68abb7e42c2d70078"
   },
   "reserve/play/play.mjs": {
     "bytes": 10165,
@@ -209,11 +209,11 @@
   },
   "reserve/reserve.css": {
     "bytes": 63450,
-    "sha256": "657dbe34c79aceafb8105100c3ea83a0e02d41f4c5fd4b5eeb50c081c0e96226"
+    "sha256": "d7acb24d7b69ec625bdc52ea43124a47eaa464fe5bd860b72b4fbf5852d8c585"
   },
   "reserve/solio/index.html": {
     "bytes": 6176,
-    "sha256": "0bb193f35c809909e92dd285ec98063608769e03694ef1843196d50429a06391"
+    "sha256": "4d241ad8741be2749fc90aea4f5c5a1e1a636f3f62f966d0f98c6d2ce1a3f283"
   },
   "reserve/solio/og.jpg": {
     "bytes": 47136,
