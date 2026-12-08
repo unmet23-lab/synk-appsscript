@@ -38,6 +38,15 @@ function wscmdQuickActions() {
   const canOps = typeof waViewAllowed === 'function'
     ? waViewAllowed('ops-health')
     : (typeof isAdmin === 'function' && isAdmin() && !(typeof isDemoMode === 'function' && isDemoMode()));
+  // 오리진 직통(12-07): 관리자 전용, 체험에는 없다. 화면 파일(origin-command.js)이 있을 때만 보인다.
+  const canOrigin = typeof isAdmin === 'function' && isAdmin() && !(typeof isDemoMode === 'function' && isDemoMode())
+    && (typeof waViewAllowed !== 'function' || waViewAllowed('origin-board'));
+  if (canOrigin && typeof openOriginDirectiveModal === 'function') {
+    list.push({ id: 'origin-directive', title: '오리진에 바로 지시하기', subtitle: '대표 지시를 오리진 요청함에 바로 등록해요', badge: '실행', keywords: '오리진 지시 요청 대표 지시 origin directive' });
+  }
+  if (canOrigin && typeof originBoardPage === 'function') {
+    list.push({ id: 'origin-board', title: '오리진 현황판 열기', subtitle: '모바일과 웹에서 보낸 지시와 오리진 기획, 구현, 검수 진행 상황을 한눈에 봐요', badge: '이동', keywords: '오리진 현황판 판 기획 설계 구현 검수 origin board' });
+  }
   if (canOps) {
     list.push({ id: 'ops-health', title: '운영 현황 열기', subtitle: '자동화, 워크플로우, 시스템 건강 이상 항목을 한눈에 봐요', badge: '이동' });
   }
@@ -67,6 +76,7 @@ function wscmdLocalMenus(q) {
     research: '수집함 공유한 게시물 수집 자료 오늘 트렌드 팁 공모전',
     'ops-health': '운영 현황 자동화 워크플로우 계기판 시스템 건강 자기개선 rsi',
     'ops-approvals': '운영 승인함 승인 릴스 댓글 dm 패치 영업 팔로업 시안 헤르메스 텔레그램',
+    'origin-board': '오리진 현황판 판 기획 설계 구현 검수 origin board 오리진 지시 요청 대표 지시 origin directive',
     admin: '관리자 권한 초대 계정',
     settings: '설정 비밀번호 알림',
   };
@@ -107,7 +117,7 @@ function wscmdRenderResults() {
   const sections = [];
 
   if (kind === 'all' || kind === 'action') {
-    const actions = wscmdQuickActions().filter(a => !q || `${a.title} ${a.subtitle}`.toLowerCase().includes(q.toLowerCase()));
+    const actions = wscmdQuickActions().filter(a => !q || `${a.title} ${a.subtitle} ${a.keywords || ''}`.toLowerCase().includes(q.toLowerCase()));
     if (actions.length) {
       sections.push(`<div class="wscmd-group">빠른 실행</div>` + actions.map(a =>
         `<button type="button" class="wscmd-item" data-wscmd-exec="${escape(a.id)}"><span class="wscmd-item-main"><span class="wscmd-item-title">${escape(a.title)}</span><span class="wscmd-item-sub">${escape(a.subtitle)}</span></span><span class="wscmd-badge">${escape(a.badge)}</span></button>`
@@ -226,6 +236,8 @@ function wscmdRunAction(actionId) {
     else { selectWorkspaceView('workroom', 'clients'); render(); }
     return;
   }
+  if (actionId === 'origin-directive') { if (typeof openOriginDirectiveModal === 'function') openOriginDirectiveModal(); return; }
+  if (actionId === 'origin-board') { selectWorkspaceView('origin-board'); render(); window.scrollTo(0, 0); return; }
   if (actionId === 'ops-health') { selectWorkspaceView('ops-health'); render(); return; }
   if (actionId === 'research-hub') { selectWorkspaceView('research'); render(); return; }
   if (actionId === 'my-stories') { selectWorkspaceView('workroom', 'stories'); render(); return; }

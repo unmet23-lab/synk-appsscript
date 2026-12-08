@@ -225,7 +225,7 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
 
   function paint() {
     const m = model() || {};
-    const p = buildCommandPalette({ query: input.value, hub: m.hub || null, seg: m.seg || null, officeSubnav: m.officeSubnav || null, theme: m.theme || 'light', communityOn: !!m.communityOn, subsOn: !!m.subsOn, motifable: !!m.motifable });
+    const p = buildCommandPalette({ query: input.value, hub: m.hub || null, seg: m.seg || null, officeSubnav: m.officeSubnav || null, theme: m.theme || 'light', communityOn: !!m.communityOn, subsOn: !!m.subsOn, motifable: !!m.motifable, calmOn: !!m.calmOn });
     items = p.items;
     const kept = selId === null ? -1 : items.findIndex(it => it.id === selId);
     if (kept >= 0) sel = kept;

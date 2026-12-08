@@ -195,6 +195,18 @@ const createOpsApprovalRoutes=opsApprovalModules?.[1].createOpsApprovalRoutes;
 const rsiHealthModules=await loadOptionalFeature('rsiHealthModules',[{file:'./rsi-health.mjs',exports:['createRsiHealthService']},{file:'./rsi-health-routes.mjs',exports:['createRsiHealthRoutes']},{file:'./public/rsi-health.js',kind:'asset'},{file:'./public/rsi-health.css',kind:'asset'}]);
 const createRsiHealthService=rsiHealthModules?.[0].createRsiHealthService;
 const createRsiHealthRoutes=rsiHealthModules?.[1].createRsiHealthRoutes;
+// 5대 생산성(2026-12-07, docs/설계_워크스페이스_5대생산성_20261207.md): 오리진 직통 지시창(기능 3), AI 연료통과 서버 조종석(기능 5),
+// 오늘 1분 결재판(기능 2), 72시간 상위 25% 후속 제안(기능 4). 서버 모듈과 화면을 함께 싣는다(일부만 있으면 시작하지 않는다).
+const originBoardModules=await loadOptionalFeature('originBoardModules',[{file:'./origin-board.mjs',exports:['createOriginBoardService']},{file:'./origin-board-routes.mjs',exports:['createOriginBoardRoutes']},{file:'./public/origin-command.js',kind:'asset'},{file:'./public/origin-command.css',kind:'asset'}]);
+const createOriginBoardService=originBoardModules?.[0].createOriginBoardService;
+const createOriginBoardRoutes=originBoardModules?.[1].createOriginBoardRoutes;
+const opsCockpitModules=await loadOptionalFeature('opsCockpitModules',[{file:'./ops-cockpit.mjs',exports:['createOpsCockpitService']},{file:'./ops-cockpit-routes.mjs',exports:['createOpsCockpitRoutes']},{file:'./public/ops-cockpit.js',kind:'asset'},{file:'./public/ops-cockpit.css',kind:'asset'}]);
+const createOpsCockpitService=opsCockpitModules?.[0].createOpsCockpitService;
+const createOpsCockpitRoutes=opsCockpitModules?.[1].createOpsCockpitRoutes;
+const quickDecisionModules=await loadOptionalFeature('quickDecisionModules',[{file:'./quick-decisions.mjs',exports:['createQuickDecisionsService']},{file:'./public/quick-decisions.js',kind:'asset'},{file:'./public/quick-decisions.css',kind:'asset'}]);
+const createQuickDecisionsService=quickDecisionModules?.[0].createQuickDecisionsService;
+const hitFollowupModules=await loadOptionalFeature('hitFollowupModules',[{file:'./hit-followup.mjs',exports:['createHitFollowupService']}]);
+const createHitFollowupService=hitFollowupModules?.[0].createHitFollowupService;
 const aiMarketModules=await loadOptionalFeature('aiMarketModules',[{file:'./ai-market-store.mjs',exports:['createAiMarketStore']},{file:'./ai-market-routes.mjs',exports:['createAiMarketRoutes']},{file:'../../../../../experiences/ai-market/index.html',kind:'asset'},{file:'../../../../../experiences/ai-market/app.mjs',kind:'asset'},{file:'../../../../../experiences/ai-market/style.css',kind:'asset'}]);
 const createAiMarketStore=aiMarketModules?.[0].createAiMarketStore;
 const createAiMarketRoutes=aiMarketModules?.[1].createAiMarketRoutes;
@@ -688,10 +700,22 @@ export function createCompanyApp(options={}) {
   const designTemplatesService=collectedService&&designTemplateModules?createDesignTemplatesService({store,collected:collectedService,clock}):null;
   const workflowBoardService=workflowBoardModules?createWorkflowBoardService({store,clock}):null;
   const workflowBoardRoutes=workflowBoardService?createWorkflowBoardRoutes({service:workflowBoardService,body,send,session,origin,isStopped:()=>stopRequested}):null;
-  const opsApprovalsService=opsApprovalModules?createOpsApprovalsService({store,clock}):null;
-  const opsApprovalRoutes=opsApprovalsService?createOpsApprovalRoutes({service:opsApprovalsService,body,send,session,origin,isStopped:()=>stopRequested}):null;
+  // 상위 25% 후속 제안(기능 4): 성과 학습(publicationLearning)은 아래에서 만들어지므로 부를 때 찾는다(만들기 전에는 부르지 않는다).
+  const hitFollowup=opsApprovalModules&&hitFollowupModules?createHitFollowupService({store,publicationLearning:{workspace:user=>publicationLearning.workspace(user)},clock}):null;
+  // 운영 승인함 시안 캐시(GB2): 백업 · 복원과 mediaCloud가 다루는 studio-media와 섞지 않게 전용 루트에 둔다.
+  // 파일은 <dataDir>/ops-approval-cache/studio-media/<uuid>.<ext>. PC가 원본을 갖고 있어 사라지면 missingMediaIds로 다시 올린다.
+  const opsMediaRoot=join(store.directory,'ops-approval-cache');
+  const opsApprovalsService=opsApprovalModules?createOpsApprovalsService({store,clock,hitFollowup,mediaDirectory:join(opsMediaRoot,'studio-media')}):null;
+  const opsApprovalRoutes=opsApprovalsService?createOpsApprovalRoutes({service:opsApprovalsService,body,send,session,origin,isStopped:()=>stopRequested,
+    storeDirectory:opsMediaRoot,receiveStudioMedia,commitStudioMedia,discardStudioMedia,serveStudioMedia}):null;
   const rsiHealthService=rsiHealthModules?createRsiHealthService({store,clock}):null;
   const rsiHealthRoutes=rsiHealthService?createRsiHealthRoutes({service:rsiHealthService,body,send,session,origin,isStopped:()=>stopRequested}):null;
+  const originBoardService=originBoardModules?createOriginBoardService({store,clock}):null;
+  const originBoardRoutes=originBoardService?createOriginBoardRoutes({service:originBoardService,body,send,session,origin,isStopped:()=>stopRequested}):null;
+  const opsCockpitService=opsCockpitModules?createOpsCockpitService({store,clock}):null;
+  const opsCockpitRoutes=opsCockpitService?createOpsCockpitRoutes({service:opsCockpitService,body,send,session,origin,isStopped:()=>stopRequested}):null;
+  // 오늘 1분 결재판(기능 2): 네 출처를 읽기만 한다. 결정은 화면이 카드의 decide 정보대로 기존 정본 POST를 부른다.
+  const quickDecisionsService=quickDecisionModules?createQuickDecisionsService({opsApprovals:opsApprovalsService,tipShares:tipShareService,collected:collectedService,rsiHealth:rsiHealthService,clock}):null;
   function adminBadgesFor(user){
     const out={};
     const read=(key,service)=>{if(!service||typeof service.badgeCount!=='function')return;try{out[key]=service.badgeCount(user);}catch(error){console.error('[workspace-summary] adminBadges',key,error?.message||error);}};
@@ -700,6 +724,10 @@ export function createCompanyApp(options={}) {
     read('collected',collectedService);
     read('workflowBoard',workflowBoardService);
     read('rsiHealth',rsiHealthService);
+    // 오리진 현황판 · 서버 조종석 배지는 보일 숫자가 있을 때만 싣는다(없으면 0으로 읽는다, 기존 다섯 배지 꼴 유지).
+    const readNonZero=(key,service)=>{read(key,service);if(out[key]&&!Object.values(out[key]).some(value=>Number(value)>0))delete out[key];};
+    readNonZero('originBoard',originBoardService);
+    readNonZero('opsCockpit',opsCockpitService);
     return out;
   }
   const pulseMarketingRoutes=pulseMarketing?createPulseMarketingRoutes({service:pulseMarketing,salesUploads:pulseSalesUploads,serveUploadMedia:(req,res,doc,authorize)=>serveStudioMedia(req,res,store.directory,doc,authorize),body,send,session,origin,audit,isStopped:()=>stopRequested}):null;
@@ -1376,7 +1404,8 @@ export function createCompanyApp(options={}) {
   let dataResponseSeq=0;
   const dataVersionPath=rawUrl=>{
     const p=String(rawUrl||'').split('?')[0];
-    return p==='/api/workspace-summary'||p==='/api/ops-approvals'||p.startsWith('/api/ops-approvals/')||p==='/api/tip-shares'||p.startsWith('/api/tip-shares/')||p==='/api/collected'||p.startsWith('/api/collected/')||p==='/api/workflow-board'||p.startsWith('/api/workflow-board/')||p==='/api/rsi-health'||p.startsWith('/api/rsi-health/');
+    return p==='/api/workspace-summary'||p==='/api/ops-approvals'||p.startsWith('/api/ops-approvals/')||p==='/api/tip-shares'||p.startsWith('/api/tip-shares/')||p==='/api/collected'||p.startsWith('/api/collected/')||p==='/api/workflow-board'||p.startsWith('/api/workflow-board/')||p==='/api/rsi-health'||p.startsWith('/api/rsi-health/')
+      ||p==='/api/origin-board'||p.startsWith('/api/origin-board/')||p==='/api/ops-cockpit'||p.startsWith('/api/ops-cockpit/')||p==='/api/ops-quick-decisions';
   };
   function writeResponse(res,status,body,type='application/json; charset=utf-8'){
     const headers=responseHeaders(type);
@@ -1801,6 +1830,27 @@ export function createCompanyApp(options={}) {
     if(workflowBoardRoutes&&(path==='/api/workflow-board'||path.startsWith('/api/workflow-board/'))&&await workflowBoardRoutes(req,res,{url,demoRequest}))return;
     if(opsApprovalRoutes&&(path==='/api/ops-approvals'||path.startsWith('/api/ops-approvals/'))&&await opsApprovalRoutes(req,res,{url,demoRequest}))return;
     if(rsiHealthRoutes&&(path==='/api/rsi-health'||path.startsWith('/api/rsi-health/'))&&await rsiHealthRoutes(req,res,{url,demoRequest}))return;
+    if(originBoardRoutes&&(path==='/api/origin-board'||path.startsWith('/api/origin-board/'))&&await originBoardRoutes(req,res,{url,demoRequest}))return;
+    if(opsCockpitRoutes&&(path==='/api/ops-cockpit'||path.startsWith('/api/ops-cockpit/'))&&await opsCockpitRoutes(req,res,{url,demoRequest}))return;
+    if(quickDecisionsService&&path==='/api/ops-quick-decisions'){
+      // 오늘 1분 결재판: 관리자 · 비데모 · 순수 읽기(store.readScope, CA7). 결정 저장은 기존 정본 POST가 한다.
+      res.setHeader('Cache-Control','no-store');
+      if(method!=='GET')throw Object.assign(httpError('오늘 1분 결재판 요청을 확인해 주세요.',405),{code:'SYNK_QD_METHOD'});
+      const qdAuth=session(req),qdUser=qdAuth?.user;
+      if(!qdUser)throw Object.assign(httpError('먼저 로그인해 주세요.',401),{code:'SYNK_QD_LOGIN'});
+      if(qdUser.role!=='admin')throw Object.assign(httpError('관리자만 볼 수 있어요.',403),{code:'SYNK_QD_ADMIN'});
+      if(demoRequest||req.headers['x-synk-demo']==='1')throw Object.assign(httpError('체험 화면에서는 쓸 수 없어요.',403),{code:'SYNK_QD_DEMO'});
+      // 쿼리는 없거나 ?source=<출처 4종 가운데 하나> 하나뿐이다(GA10 · B2). 모르는 열쇠, 겹친 열쇠, 틀린 값은 400.
+      let qdSource='';
+      if(url.search){
+        const keys=[...url.searchParams.keys()],value=url.searchParams.get('source');
+        if(keys.length!==1||keys[0]!=='source'||!['ops-approvals','tip-shares','collected','rsi-health'].includes(value))
+          throw Object.assign(httpError('오늘 1분 결재판 주소를 확인해 주세요.',400),{code:'SYNK_QUICK_INVALID'});
+        qdSource=value;
+      }
+      if(req.headers['transfer-encoding']||Number(req.headers['content-length']||0)>0)throw Object.assign(httpError('오늘 1분 결재판 조회 요청을 확인해 주세요.',400),{code:'SYNK_QD_INVALID'});
+      return send(res,200,store.readScope(()=>quickDecisionsService.workspace(qdUser,{session:qdAuth.hash,expiresAt:qdAuth.expiresAt},{source:qdSource})));
+    }
     if(staffStoryRoutes&&(path==='/api/my-stories'||path.startsWith('/api/my-stories/'))&&await staffStoryRoutes.staffRoutes(req,res,{url,demoRequest}))return;
     if(pulseMarketingRoutes&&(path==='/api/pulse/results'||path.startsWith('/api/client-projects/')&&/\/marketing(?:\/|$)/.test(path))&&await pulseMarketingRoutes(req,res,{url,demoRequest}))return;
     if((path==='/api/pulse/crm'||path==='/api/pulse/crm/save')&&await pulseCrmRoutes(req,res,{url,demoRequest}))return;
@@ -3149,6 +3199,9 @@ export function createCompanyApp(options={}) {
     if(workflowBoardRoutes)Object.assign(files,{'/workflow-board.js':['public/workflow-board.js','text/javascript; charset=utf-8'],'/workflow-board.css':['public/workflow-board.css','text/css; charset=utf-8']});
     if(opsApprovalRoutes)Object.assign(files,{'/ops-approvals.js':['public/ops-approvals.js','text/javascript; charset=utf-8'],'/ops-approvals.css':['public/ops-approvals.css','text/css; charset=utf-8']});
     if(rsiHealthRoutes)Object.assign(files,{'/rsi-health.js':['public/rsi-health.js','text/javascript; charset=utf-8'],'/rsi-health.css':['public/rsi-health.css','text/css; charset=utf-8']});
+    if(originBoardRoutes)Object.assign(files,{'/origin-command.js':['public/origin-command.js','text/javascript; charset=utf-8'],'/origin-command.css':['public/origin-command.css','text/css; charset=utf-8']});
+    if(opsCockpitRoutes)Object.assign(files,{'/ops-cockpit.js':['public/ops-cockpit.js','text/javascript; charset=utf-8'],'/ops-cockpit.css':['public/ops-cockpit.css','text/css; charset=utf-8']});
+    if(quickDecisionsService)Object.assign(files,{'/quick-decisions.js':['public/quick-decisions.js','text/javascript; charset=utf-8'],'/quick-decisions.css':['public/quick-decisions.css','text/css; charset=utf-8']});
     Object.assign(files,{'/admin-workspace.js':['public/admin-workspace.js','text/javascript; charset=utf-8'],'/admin-hub.js':['public/admin-hub.js','text/javascript; charset=utf-8'],'/admin-workspace.css':['public/admin-workspace.css','text/css; charset=utf-8'],'/admin-grants.js':['public/admin-grants.js','text/javascript; charset=utf-8'],'/admin-grants.css':['public/admin-grants.css','text/css; charset=utf-8'],'/admin-community.js':['public/admin-community.js','text/javascript; charset=utf-8'],'/admin-community.css':['public/admin-community.css','text/css; charset=utf-8']});
     Object.assign(files,{'/crm-hub.js':['public/crm-hub.js','text/javascript; charset=utf-8'],'/crm-hub.css':['public/crm-hub.css','text/css; charset=utf-8'],'/workspace-command.js':['public/workspace-command.js','text/javascript; charset=utf-8'],'/workspace-command.css':['public/workspace-command.css','text/css; charset=utf-8'],'/ops-research.js':['public/ops-research.js','text/javascript; charset=utf-8'],'/ops-research.css':['public/ops-research.css','text/css; charset=utf-8']});
     Object.assign(files,{'/workspace.js':['public/workspace.js','text/javascript; charset=utf-8'],'/workspace.css':['public/workspace.css','text/css; charset=utf-8'],'/signal.css':['public/signal.css','text/css; charset=utf-8'],'/member-organization.js':['public/member-organization.js','text/javascript; charset=utf-8'],'/member-organization.css':['public/member-organization.css','text/css; charset=utf-8'],'/team-overview.js':['public/team-overview.js','text/javascript; charset=utf-8']});
@@ -3228,7 +3281,7 @@ export function createCompanyApp(options={}) {
     // 11-10 옷 · 머리 고르기: 머리 2 · 3 사진(hair-2 · hair-3)도 같은 폴더 · 같은 규칙(캐스팅북 빌드 바이트 복사)으로 둔다.
     // F04만 대표 사진이 더 가까운 틀이라 머리 1(캐스팅북 hero-s)을 따로 둔다(casting-catalog modelLooks).
     // 12-08 오리지널 캐릭터 5종(IP01~IP05)의 스튜디오 정본 그림(16:9) — 카탈로그 ORIGINAL_CHARACTERS의 image와 같은 주소다.
-    for(const name of ['mongle','solio','nero','yuzu','bito'])files['/pulse-app/assets/casting/ip/'+name+'-studio-169.webp']=['public/pulse-app/assets/casting/ip/'+name+'-studio-169.webp','image/webp'];
+    for(const name of ['mongle','solio','noya','yuzu','bito'])files['/pulse-app/assets/casting/ip/'+name+'-studio-169.webp']=['public/pulse-app/assets/casting/ip/'+name+'-studio-169.webp','image/webp'];
     files['/pulse-app/assets/casting/photos/f04-hair-1.webp']=['public/pulse-app/assets/casting/photos/f04-hair-1.webp','image/webp'];
     for(const id of castingIds.map(value=>value.toLowerCase()))for(const shot of ['fullbody','look-1','look-2','context','hair-2','hair-3'])files['/pulse-app/assets/casting/photos/'+id+'-'+shot+'.webp']=['public/pulse-app/assets/casting/photos/'+id+'-'+shot+'.webp','image/webp'];
     // 완성 광고(films-view.mjs): 2026-11-26부터 남긴 세 편만 공개한다(유호님 11-25 「포트폴리오 영상 전부 내리고 … 3개만 일단 남기자」).

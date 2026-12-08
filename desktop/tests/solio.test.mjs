@@ -1,7 +1,7 @@
 // SYNK SOLIO 판(2026-11-13): 솔리오 공용 글 · 옛 회원 혜택 경로 옮김 · 찾기 · 홈 후보 · 내 계정 「맞춤 정보」.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SOLIO,SOLIO_SECTIONS,SOLIO_BACKUP,SOLIO_SUBSCRIPTIONS,SOLIO_SEARCH,solioSection,solioMigrateRoute,solioSearch} from '../renderer/solio.mjs';
+import {SOLIO,SOLIO_SECTIONS,SOLIO_BACKUP,SOLIO_SUBSCRIPTIONS,SOLIO_CALM,SOLIO_SEARCH,solioSection,solioMigrateRoute,solioSearch} from '../renderer/solio.mjs';
 import {MEMBER_BENEFITS,MEMBER_INSIGHT,memberBenefit} from '../renderer/benefits.mjs';
 import {normalizeRoute} from '../renderer/convenience-state.mjs';
 import {renderAccountPage} from '../renderer/account-page.mjs';
@@ -53,6 +53,17 @@ test('search finds the new places by their old names too',()=>{
   assert.ok(ids('회원 혜택').includes('care'));assert.deepEqual(ids('   '),[]);
   assert.equal(SOLIO_SEARCH.find(item=>item.id==='insight').where,'내 계정 · 맞춤 정보');
   assert.equal(SOLIO_SEARCH.find(item=>item.id==='solio-subscriptions').hash,'#solio/subscriptions');
+});
+
+test('SYNK Calm is one public address shared by the web row and the PC window, free without sign-in, and searchable',()=>{
+  assert.equal(SOLIO_CALM.id,'calm');assert.equal(SOLIO_CALM.name,'SYNK Calm');assert.equal(SOLIO_CALM.url,'https://synk.im/calm/');
+  assert.equal(SOLIO_CALM.statusLabel,'로그인 없이 무료');
+  assert.ok(Object.isFrozen(SOLIO_CALM));
+  // Calm 화면 문구 규칙: 가운뎃점 · 줄표를 새 글에 쓰지 않는다
+  assert.doesNotMatch(SOLIO_CALM.headline+SOLIO_CALM.statusLabel,/[·—]/);
+  const ids=query=>solioSearch(query).map(item=>item.id);
+  for(const word of ['명상','호흡','쉼','calm','Calm','두통'])assert.ok(ids(word).includes('solio-calm'),word);
+  assert.equal(SOLIO_SEARCH.find(item=>item.id==='solio-calm').hash,'#solio');
 });
 
 test('the account page shows 맞춤 정보 with 내 성향 right after the profile and before sign-in',()=>{

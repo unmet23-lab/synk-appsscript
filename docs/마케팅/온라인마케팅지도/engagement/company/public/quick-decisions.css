@@ -1,0 +1,611 @@
+/* 오늘 1분 결재판(2026-12-07). 사무실 첫 화면(data-view="home") 상단 슬롯 #ws-quick-decisions 전용.
+   첫 화면은 검정 안쪽 색 층(tools/워크스페이스검정색층.mjs)이 덮지 않으므로 종이와 검정 값을 이 파일 안의 --qd-* 토큰으로 직접 갖는다.
+   인라인 style을 쓰지 않는다(CSP style-src 'self'). 진행 게이지는 SVG rect 속성으로 길이를 준다. */
+
+.wj-stage .qd-root {
+  --qd-ink: var(--ws-ink, #0B0B0C);
+  --qd-ink-2: var(--ws-ink-secondary, #46464A);
+  --qd-ink-3: var(--ws-ink-muted, #6B6B6E);
+  --qd-paper: rgba(255, 254, 250, 0.94);
+  --qd-surface: var(--ws-surface, #F6F6F7);
+  --qd-line: var(--ws-line, rgba(11, 11, 12, 0.1));
+  --qd-control-line: var(--ws-control-line, rgba(11, 11, 12, 0.22));
+  --qd-control-hover: var(--ws-control-hover, rgba(11, 11, 12, 0.42));
+  --qd-primary: #141414;
+  --qd-primary-ink: #FFFFFF;
+  --qd-primary-hover: #000000;
+  --qd-track: rgba(11, 11, 12, 0.08);
+  --qd-fill: #141414;
+  --qd-ok: var(--ws-ok, #12805C);
+  --qd-danger: var(--ws-danger, #C2352B);
+  --qd-badge-ops: rgba(254, 208, 39, 0.28);
+  --qd-badge-ops-ink: #5C4700;
+  --qd-badge-tip: rgba(52, 120, 246, 0.12);
+  --qd-badge-tip-ink: #1F4FB0;
+  --qd-badge-col: rgba(18, 128, 92, 0.12);
+  --qd-badge-col-ink: #0E6B4C;
+  --qd-badge-rsi: rgba(124, 58, 237, 0.12);
+  --qd-badge-rsi-ink: #5B2BB5;
+  --qd-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 0 0 0.5px rgba(11, 11, 12, 0.08), 0 14px 32px -22px rgba(11, 11, 12, 0.35);
+  --qd-radius: 20px;
+  --qd-radius-sm: 12px;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 16px;
+  color: var(--qd-ink);
+  font-family: var(--ws-sans, inherit);
+}
+
+.wj-stage .qd-root:empty {
+  display: none;
+}
+
+.wj-stage .qd-root *,
+.wj-stage .qd-root *::before,
+.wj-stage .qd-root *::after {
+  box-sizing: border-box;
+}
+
+.wj-stage .qd-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 한 줄 상태(불러오는 중, 오류, 완료 배너) */
+.wj-stage .qd-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--qd-paper);
+  box-shadow: var(--qd-shadow);
+  color: var(--qd-ink-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.wj-stage .qd-line-title {
+  color: var(--qd-ink);
+  font-weight: 650;
+}
+
+.wj-stage .qd-line-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: keep-all;
+}
+
+.wj-stage .qd-line.is-error {
+  color: var(--qd-danger);
+}
+
+.wj-stage .qd-done-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--qd-badge-col);
+  color: var(--qd-ok);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.wj-stage .qd-skeleton {
+  flex: 1 1 auto;
+  height: 8px;
+  max-width: 220px;
+  border-radius: 4px;
+  background: var(--qd-track);
+  animation: qd-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes qd-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* 머리 */
+.wj-stage .qd-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 14px 18px;
+  border-radius: var(--qd-radius);
+  background: var(--qd-paper);
+  box-shadow: var(--qd-shadow);
+}
+
+.wj-stage .qd-root:has(.qd-body) .qd-head {
+  border-radius: var(--qd-radius) var(--qd-radius) 0 0;
+  box-shadow: none;
+  border-bottom: 1px solid var(--qd-line);
+}
+
+.wj-stage .qd-head-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wj-stage .qd-title {
+  margin: 0;
+  color: var(--qd-ink);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.wj-stage .qd-remaining {
+  color: var(--qd-ink-2);
+  font-size: 13.5px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wj-stage .qd-head-gauge {
+  flex: 1 1 160px;
+  min-width: 120px;
+  max-width: 360px;
+}
+
+.wj-stage .qd-gauge {
+  display: block;
+  width: 100%;
+  height: 8px;
+}
+
+.wj-stage .qd-gauge-track {
+  fill: var(--qd-track);
+}
+
+.wj-stage .qd-gauge-fill {
+  fill: var(--qd-fill);
+}
+
+.wj-stage .qd-toggle {
+  margin-left: auto;
+}
+
+/* 몸 */
+.wj-stage .qd-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px 18px 18px;
+  border-radius: 0 0 var(--qd-radius) var(--qd-radius);
+  background: var(--qd-paper);
+  box-shadow: var(--qd-shadow);
+}
+
+.wj-stage .qd-sub {
+  margin: 0;
+  color: var(--qd-ink-3);
+  font-size: 13px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.wj-stage .qd-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wj-stage .qd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--qd-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--qd-ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wj-stage .qd-pill:hover {
+  border-color: var(--qd-control-hover);
+  color: var(--qd-ink);
+}
+
+.wj-stage .qd-pill.is-on {
+  border-color: var(--qd-primary);
+  background: var(--qd-primary);
+  color: var(--qd-primary-ink);
+}
+
+.wj-stage .qd-pill-n {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.wj-stage .qd-empty {
+  margin: 0;
+  padding: 18px 4px;
+  color: var(--qd-ink-3);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* 카드 */
+.wj-stage .qd-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--qd-line);
+  border-radius: var(--qd-radius-sm);
+  background: var(--qd-surface);
+}
+
+.wj-stage .qd-card-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wj-stage .qd-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--qd-track);
+  color: var(--qd-ink-2);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.wj-stage .qd-badge.is-ops-approvals { background: var(--qd-badge-ops); color: var(--qd-badge-ops-ink); }
+.wj-stage .qd-badge.is-tip-shares { background: var(--qd-badge-tip); color: var(--qd-badge-tip-ink); }
+.wj-stage .qd-badge.is-collected { background: var(--qd-badge-col); color: var(--qd-badge-col-ink); }
+.wj-stage .qd-badge.is-rsi-health { background: var(--qd-badge-rsi); color: var(--qd-badge-rsi-ink); }
+.wj-stage .qd-badge.is-soft { background: transparent; border: 1px solid var(--qd-line); }
+
+.wj-stage .qd-card-pos {
+  margin-left: auto;
+  color: var(--qd-ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wj-stage .qd-card-title {
+  margin: 0;
+  color: var(--qd-ink);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.wj-stage .qd-card-summary,
+.wj-stage .qd-card-detail {
+  margin: 0;
+  color: var(--qd-ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  white-space: pre-line;
+}
+
+.wj-stage .qd-card-detail {
+  color: var(--qd-ink-3);
+  font-size: 13px;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 미리보기 */
+.wj-stage .qd-media {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.wj-stage .qd-media-tile {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+}
+
+.wj-stage .qd-media-el {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  border-radius: 10px;
+  background: #0B0B0C;
+  object-fit: contain;
+}
+
+/* 세로형(9:16) 릴스 시안도 위아래가 잘리지 않게 전체를 담아 보여 준다. */
+.wj-stage .qd-media-tile.is-image .qd-media-el {
+  height: auto;
+  max-height: 280px;
+  object-fit: contain;
+  background: var(--ws-surface-muted, rgba(15, 16, 18, 0.06));
+}
+
+/* 시안이 한 장이면 카드 폭을 넉넉히 쓴다. */
+.wj-stage .qd-media-tile.is-image:only-child {
+  grid-column: 1 / -1;
+}
+
+.wj-stage .qd-media-tile figcaption {
+  color: var(--qd-ink-3);
+  font-size: 12px;
+}
+
+/* 판이 있는 상태에서 다시 읽기가 실패했을 때 덱 위에 붙는 알림 */
+.wj-stage .qd-inline-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(185, 28, 28, 0.28);
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #8A1C1C;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* 단추 */
+.wj-stage .qd-choices,
+.wj-stage .qd-actions,
+.wj-stage .qd-feedback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wj-stage .qd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--qd-control-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--qd-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wj-stage .qd-btn:hover:not(:disabled) {
+  border-color: var(--qd-control-hover);
+}
+
+.wj-stage .qd-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.wj-stage .qd-btn-primary {
+  border-color: var(--qd-primary);
+  background: var(--qd-primary);
+  color: var(--qd-primary-ink);
+}
+
+.wj-stage .qd-btn-primary:hover:not(:disabled) {
+  border-color: var(--qd-primary-hover);
+  background: var(--qd-primary-hover);
+}
+
+.wj-stage .qd-btn-ghost {
+  border-color: var(--qd-line);
+  color: var(--qd-ink-2);
+}
+
+.wj-stage .qd-choice {
+  white-space: normal;
+  text-align: left;
+}
+
+.wj-stage .qd-feedback {
+  display: grid;
+  gap: 8px;
+}
+
+.wj-stage .qd-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--qd-control-line);
+  border-radius: 10px;
+  background: var(--qd-paper);
+  color: var(--qd-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.wj-stage .qd-input::placeholder {
+  color: var(--qd-ink-3);
+}
+
+.wj-stage .qd-input:focus {
+  outline: 2px solid var(--qd-primary);
+  outline-offset: 1px;
+}
+
+.wj-stage .qd-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.wj-stage .qd-nav {
+  display: flex;
+  gap: 6px;
+}
+
+.wj-stage .qd-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--qd-line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--qd-ink-2);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.wj-stage .qd-icon-btn:hover:not(:disabled) {
+  border-color: var(--qd-control-hover);
+  color: var(--qd-ink);
+}
+
+.wj-stage .qd-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.wj-stage .qd-open {
+  color: var(--qd-ink-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.wj-stage .qd-open:hover {
+  color: var(--qd-ink);
+}
+
+.wj-stage .qd-root :focus-visible {
+  outline: 2px solid var(--qd-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .wj-stage .qd-head {
+    padding: 12px 14px;
+  }
+
+  .wj-stage .qd-head-gauge {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .wj-stage .qd-body {
+    padding: 12px 14px 14px;
+  }
+
+  .wj-stage .qd-actions .qd-btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wj-stage .qd-skeleton {
+    animation: none;
+  }
+}
+
+/* ── 검정(html[data-lobby-theme="night"]): 첫 화면 카드와 같은 흑요석 프로스트드 유리 ── */
+html[data-lobby-theme="night"] .wj-stage .qd-root {
+  --qd-ink: #F3F1EC;
+  --qd-ink-2: #C8C6C0;
+  --qd-ink-3: #A4A29C;
+  --qd-paper: rgba(24, 26, 32, 0.9);
+  --qd-surface: rgba(255, 255, 255, 0.05);
+  --qd-line: rgba(255, 255, 255, 0.1);
+  --qd-control-line: rgba(255, 255, 255, 0.32);
+  --qd-control-hover: rgba(255, 255, 255, 0.58);
+  --qd-primary: #FED027;
+  --qd-primary-ink: #141414;
+  --qd-primary-hover: #FFE054;
+  --qd-track: rgba(255, 255, 255, 0.1);
+  --qd-fill: #FED027;
+  --qd-ok: #8CE6AE;
+  --qd-danger: #FCA5A5;
+  --qd-badge-ops: rgba(254, 208, 39, 0.18);
+  --qd-badge-ops-ink: #FFE28A;
+  --qd-badge-tip: rgba(96, 165, 250, 0.18);
+  --qd-badge-tip-ink: #BFDBFE;
+  --qd-badge-col: rgba(52, 211, 153, 0.16);
+  --qd-badge-col-ink: #A7F3D0;
+  --qd-badge-rsi: rgba(167, 139, 250, 0.2);
+  --qd-badge-rsi-ink: #DDD6FE;
+  --qd-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 16px 36px -22px rgba(0, 0, 0, 0.85);
+  color: #F3F1EC;
+  color-scheme: dark;
+}
+
+html[data-lobby-theme="night"] .wj-stage .qd-root .qd-line,
+html[data-lobby-theme="night"] .wj-stage .qd-root .qd-head,
+html[data-lobby-theme="night"] .wj-stage .qd-root .qd-body {
+  background: linear-gradient(180deg, rgba(28, 30, 37, 0.92), rgba(20, 22, 27, 0.9));
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+}
+
+html[data-lobby-theme="night"] .wj-stage .qd-root .qd-card {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+html[data-lobby-theme="night"] .wj-stage .qd-root .qd-pill.is-on {
+  border-color: #F3F1EC;
+  background: #F3F1EC;
+  color: #141414;
+}
+
+html[data-lobby-theme="night"] .wj-stage .qd-root .qd-input {
+  background: #13151A;
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #F3F1EC;
+}
+
+html[data-lobby-theme="night"] .wj-stage .qd-root .qd-media-el {
+  background: #050506;
+}
+
+html[data-lobby-theme="night"] .wj-stage .qd-root .qd-badge.is-soft {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+html[data-lobby-theme="night"] .wj-stage .qd-root .qd-inline-error {
+  border-color: rgba(252, 165, 165, 0.32);
+  background: rgba(239, 68, 68, 0.16);
+  color: #FCA5A5;
+}

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 302,
+  "expectedCount": 303,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2420,6 +2420,14 @@
       "name": "미리보기 서버: 실사이트 미디어를 git blob에서 읽고 Range 206으로 영상을 준다",
       "group": "synk.im 시안 미리보기 서버(로컬 공개본 git 사본)",
       "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S303",
+      "file": "tests/SHIFT_벤치마크.test.js",
+      "name": "GD2 물리 분리(Windows 실제 8.3 단축 경로): 8.3 별칭과 긴 실경로 양방향 모두 거부한다",
+      "group": "Windows 전용",
+      "route": "windows",
       "profile": "default"
     }
   ]

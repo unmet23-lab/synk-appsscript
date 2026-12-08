@@ -95,8 +95,14 @@ export const ADDON_CATALOG=Object.freeze([
   {id:'detail-boost',name:k('상세페이지 상단 전환 보강'),badge:k('전환 보강'),summary:k('광고를 보고 들어온 손님이 바로 구매하도록 핵심 컷과 첫 문구를 맞춰 드려요.'),priceHint:k('협의 안내')},
   {id:'influencer-spread',name:k('인플루언서 채널 확산'),badge:k('채널 확산'),summary:k('완성된 광고를 업종에 잘 맞는 크리에이터 채널에 실어 더 많은 분께 보여 드려요.'),priceHint:k('채널별 안내')},
   {id:'monthly-hooks',name:k('월간 숏폼 훅 변형과 성과 점검'),badge:k('월간 관리'),summary:k('반응 좋은 광고의 새 도입 변형본을 매달 만들고 판매 숫자를 함께 점검해요.'),priceHint:k('월간 협의')},
+  {id:'goods-print-kit',name:k('실물 굿즈와 패키지 마스터 키트'),badge:k('굿즈 인쇄'),summary:k('컵홀더, 택배 박스, 스티커 인쇄소에서 반려되지 않도록 1도 단색 스탬프 실루엣, 칼선 SVG와 300DPI 인쇄판을 함께 드려요.'),priceHint:k('협의 안내')},
+  {id:'cs-sticker-pack',name:k('CS와 SNS 전용 브랜드 스티커 12종 팩'),badge:k('고객 접점'),summary:k('카카오톡 채널, 네이버 톡톡, 채널톡과 인스타 스토리에 바로 쓰는 12가지 상황 투명 스티커와 움직이는 GIF를 제작해 드려요.'),priceHint:k('협의 안내')},
+  {id:'ai-compliance-kit',name:k('2026 AI 기본법과 매체 심의 안심 키트'),badge:k('안심 심의'),summary:k('광고 감도를 해치지 않는 미니멀 AI 표시 엔딩과 상세페이지 고지 문구, 메타와 네이버, 유튜브, 쿠팡 심사 체크리스트를 챙겨 드려요.'),priceHint:k('협의 안내')},
+  {id:'global-localization-pack',name:k('영, 일, 중 다국어 현지화 캠페인 팩'),badge:k('해외 진출'),summary:k('승인된 전속 모델이나 대표님 얼굴 그대로 영어, 일본어, 중국어 원어민 음성과 현지 문구, 해외몰 상세 카피까지 한 번에 확장해 드려요.'),priceHint:k('언어별 안내')},
+  {id:'brand-rulebook-tuning',name:k('브랜드 모델 운영 룰북과 30일 튜닝 보장'),badge:k('품질 관리'),summary:k('외주와 새 담당자에게 10초 만에 넘기는 Do와 Don\'t 룰북 한 장과 첫 집행 30일 안 실제 반응 반영 1회 무료 튜닝을 묶어 드려요.'),priceHint:k('협의 안내')},
 ]);
 export const ADDON_OPEN=Object.freeze(['sent','reviewing','quoted','active']);
+export const ADDON_LIMITS=Object.freeze({requests:20,open:4}); // 서버 pulse-addons.mjs ADDON_LIMITS와 같은 수
 export const addonRequests=p=>(Array.isArray(p?.studio?.addons?.requests)?p.studio.addons.requests:[]).filter(item=>item&&typeof item==='object'&&typeof item.id==='string');
 export const canRequestAddon=p=>!!p&&p.stage!=='archived'&&((p.versions||[]).length>0||['delivered','producing'].includes(p.stage)||p.studio?.request?.payment?.status==='confirmed');
 // 마케팅 성과(11-16 계약): GET /pulse/api/marketing의 reports를 화면이 믿는 꼴로만 남긴다(최신 회차가 앞). 종류마다 앞의 것이 그 종류의 최신이다.

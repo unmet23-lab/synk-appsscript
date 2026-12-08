@@ -1,0 +1,91 @@
+[
+  {
+    "id": "C01",
+    "file": "C01.mp4",
+    "frames": 84,
+    "member": "TAEHYUK",
+    "role": "NOCTIN",
+    "korean": "진짜",
+    "pron": "jin-jja",
+    "lines": [
+      "Нэг үг, дөрвөн утга!",
+      "Сайн сонсоорой."
+    ],
+    "accent": "#E2E8F0",
+    "sfx": "pop.wav"
+  },
+  {
+    "id": "C02",
+    "file": "C02.mp4",
+    "frames": 69,
+    "member": "DOHA",
+    "role": "NOCTIN",
+    "stepNum": 1,
+    "korean": "진짜.",
+    "pron": "jin-jja",
+    "lines": [
+      "Үнэн шүү."
+    ],
+    "accent": "#CBD5E1",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C03",
+    "file": "C03.mp4",
+    "frames": 78,
+    "member": "KYLE",
+    "role": "NOCTIN",
+    "stepNum": 2,
+    "korean": "진짜?",
+    "pron": "jin-jja?",
+    "lines": [
+      "Үнэн үү?"
+    ],
+    "accent": "#60A5FA",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C04",
+    "file": "C04.mp4",
+    "frames": 96,
+    "member": "JAYDEN",
+    "role": "NOCTIN",
+    "stepNum": 3,
+    "korean": "진짜?!",
+    "pron": "jin-jja?!",
+    "lines": [
+      "Нээрээ юу?!"
+    ],
+    "accent": "#38BDF8",
+    "sfx": "pop.wav"
+  },
+  {
+    "id": "C05",
+    "file": "C05.mp4",
+    "frames": 86,
+    "member": "TAEHYUK",
+    "role": "NOCTIN",
+    "stepNum": 4,
+    "korean": "진짜…",
+    "pron": "jin-jja…",
+    "subHint": "(сэтгэл хөдлөх үед)",
+    "lines": [
+      "Ямар гоё юм бэ…"
+    ],
+    "accent": "#FDE68A",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C06",
+    "file": "C06.mp4",
+    "frames": 118,
+    "member": "NOCTIN",
+    "role": "SYNK LAB",
+    "lines": [
+      "Аль нь танд хамгийн дотно вэ?",
+      "1-4 сонголтоо хуваалцаарай!"
+    ],
+    "accent": "#60A5FA",
+    "sfx": "sparkle.wav"
+  }
+]

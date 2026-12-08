@@ -609,12 +609,31 @@ async function 보내기(o = {}) {
     // 워크스페이스 채널(운영 기본)은 텔레그램을 부르지 않으므로 망 검사가 필요 없다
     const 채널정보 = 액션.전달채널정보(o.env || process.env, o.fetchImpl);
     let 채널 = 채널정보.channel;
-    // 단일 불변식: 로컬 시안 파일은 워크스페이스에 실물을 띄울 수 없으므로 워크스페이스 카드로 올리지 않는다.
-    // 명시한 workspace면 장부도 쓰지 않고 거절하고, 운영 기본(자동)이면 텔레그램 단독으로 실물 파일을 보낸다
+    // 로컬 시안 파일: 25 MiB 이하 png · jpg · jpeg · mp4 · webm 일반 파일(심볼릭 링크 아님)이면 워크스페이스 운영 승인함에도 올린다 —
+    // state에 첨부경로(절대 경로, 로컬 전용)만 남기고, 워크스페이스 동기화가 실물을 올려 meta.media로 붙인다.
+    //   workspace 채널: 워크스페이스로만 보낸다. both 채널: 채널을 both 그대로 두어 워크스페이스 카드와 텔레그램 실물 발송을 둘 다 한다(GD1).
+    // 그 밖의 파일(비지원 형식 · 25 MiB 초과 · 없음)은 예전 불변식 그대로: 명시한 workspace면 장부도 쓰지 않고 그 까닭(검사.이유)을 알려 거절하고(GD11),
+    // 운영 기본(자동)이면 텔레그램 단독으로 실물 파일을 보낸다. both는 텔레그램 첨부로만 보낸다(워크스페이스 카드에는 오르지 않는다)
     const 파일있음 = Boolean(o.파일 && String(o.파일).trim()) && !o.미리보기;
     let 자동파일 = false;
-    if (채널 === 'workspace' && 파일있음) {
-      if (채널정보.explicit) return { ok: false, 코드: 2, error: '시안 파일(--파일)은 아직 워크스페이스 운영 승인함에 직접 올릴 수 없다 — SYNK_OPS_APPROVAL_CHANNEL=both 또는 telegram으로 보내거나 파일 없이 보낸다' };
+    let 워크스페이스첨부 = '';
+    let 파일검사 = null;
+    let 워크스페이스첨부해시 = '';
+    if ((채널 === 'workspace' || 채널 === 'both') && 파일있음) {
+      const 동기 = require('./lib/워크스페이스승인동기.js');
+      파일검사 = 동기.미디어파일검사(String(o.파일));
+      if (파일검사.ok) {
+        // 등록 때의 첨부 내용(SHA-256)을 state에 함께 적는다 — 첫 동기화 전에 파일이 바뀌면 동기화가 알아보고 바뀐 시안을 올리지 않는다(GPT GD1)
+        try { 워크스페이스첨부해시 = crypto.createHash('sha256').update(동기.미디어읽기판(파일검사.경로).버퍼).digest('hex'); } catch (e) {
+          return { ok: false, 코드: 2, error: '시안 파일(--파일)이 읽는 사이 바뀌었거나 읽을 수 없어요. 잠시 뒤 다시 보내 주세요.', reason: e?.reason || 'READ_ERROR' };
+        }
+        워크스페이스첨부 = 파일검사.경로;
+      }
+    }
+    if (채널 === 'workspace' && 파일있음 && !워크스페이스첨부) {
+      if (채널정보.explicit) {
+        return { ok: false, 코드: 2, error: `시안 파일(--파일) — ${파일검사?.이유 || '워크스페이스에 직접 올릴 수 없는 파일이에요.'}`, ...(파일검사?.reason ? { reason: 파일검사.reason } : {}) };
+      }
       채널 = 'telegram'; 자동파일 = true;
     }
     // both나 운영 자동 전환으로 보낼 시안 파일은 장부 · state를 쓰기 전에 실제로 있는 일반 파일인지 본다 — 없는 파일을 글로 대체해 첨부 없이 승인받지 않게.
@@ -645,8 +664,12 @@ async function 보내기(o = {}) {
     const 화면 = { channel: 채널, displayText: 안내글(묶음, o.설명).slice(0, 액션.화면글최대), ...(묶음.편 ? { 편: String(묶음.편) } : {}), ...(묶음.단계 ? { 단계: String(묶음.단계) } : {}),
       후보설명: 묶음.후보.map((c) => String(c.설명 || '').slice(0, 500)),
       // 워크스페이스 카드에서 첨부를 알아보게 파일 이름만 남긴다(로컬 경로는 저장하지 않는다)
-      ...(첨부보냄 ? { 첨부이름: path.basename(path.resolve(String(o.파일))).slice(0, 120), 첨부전달: 'telegram' } : {}),
-      ...(파일있음 ? { hasFile: true } : {}) };
+      // both + 워크스페이스에 올릴 수 있는 파일은 두 곳 모두로 간다 — 첨부이름(텔레그램 전용 표시)을 남기면 워크스페이스 카드에서 빠지므로 남기지 않는다(GD1)
+      ...(첨부보냄 && !워크스페이스첨부 ? { 첨부이름: path.basename(path.resolve(String(o.파일))).slice(0, 120), 첨부전달: 'telegram' } : {}),
+      ...(첨부보냄 && 워크스페이스첨부 ? { 첨부전달: 'both' } : {}),
+      // 워크스페이스로 올릴 시안 파일은 절대 경로만 로컬 state에 남긴다(서버에는 동기화가 올린 media id와 중립 라벨만 간다, CA8)
+      ...(워크스페이스첨부 ? { 첨부경로: 워크스페이스첨부, 첨부해시: [워크스페이스첨부해시] } : {}),
+      ...(파일있음 && !워크스페이스첨부 ? { hasFile: true } : {}) };
     if (채널 === 'workspace') {
       // 텔레그램 0회 — OS 잠금 안에서 곧바로 pending으로 저장하고 같은 묶음의 앞선 대기는 superseded로 닫는다
       const 잠금 = 잠그기(잠금파일, { 기다림ms: 보내기잠금ms });
@@ -666,7 +689,7 @@ async function 보내기(o = {}) {
         상태쓰기(판.상태경로, 상태);
       } finally { 잠금.풀기(); }
       const 결과 = await 게시하기();
-      return { ok: true, token: 토큰, 묶음: o.묶음, status: 'pending', channel: 'workspace', method: 'workspace', superseded: 밀림, 게시: 결과 };
+      return { ok: true, token: 토큰, 묶음: o.묶음, status: 'pending', channel: 'workspace', method: 'workspace', ...(워크스페이스첨부 ? { 첨부: 'workspace-media' } : {}), superseded: 밀림, 게시: 결과 };
     }
     // ① 텔레그램을 부르기 전에 토큰을 sending으로 먼저 등록한다 — 발송 직후 message_id 기록 전에 눌린 버튼도 받기가 알아보고
     //    수신 위치를 전진하지 않은 채 다음 회차로 미룬다(GB2 · GA7)
@@ -1427,10 +1450,18 @@ function 예약받기동기({ 시간제한ms = 예약한도ms, env = process.env
 
 // ── 워크스페이스 결정 반영(2026-12-07, docs/설계_워크스페이스_운영승인함_20261207.md) ─────────────────
 
-/** 워크스페이스에 올리는 시안 지문 — 토큰 · 묶음 · 후보 · 예약 번호가 같을 때만 같은 지문이다 */
-function 시안지문(it) {
-  return `pv:${crypto.createHash('sha256').update([it?.token, it?.묶음, ...(Array.isArray(it?.후보) ? it.후보 : []), it?.seq ?? ''].map((x) => String(x ?? '')).join('\u0001')).digest('hex').slice(0, 40)}`;
+/**
+ * 워크스페이스에 올리는 시안 지문 — 토큰 · 묶음 · 후보 · 예약 번호가 같을 때만 같은 지문이다.
+ * 첨부해시들(로컬 첨부 파일 내용의 SHA-256 목록)을 주면 첨부 순서 그대로 함께 섞는다(정렬하지 않는다 — [A, B]와 [B, A]는 후보 i ↔ 파일 i
+ * 대응이 달라 다른 지문이다, GD1 · GE1 · D1). 같은 경로의 파일을 A에서 B로 바꾸면 지문이 달라져
+ * 서버가 옛 A 승인을 B 카드에 적용하지 못한다(GC1). 첨부가 없는 시안은 예전 지문 그대로다
+ */
+function 시안지문(it, 첨부해시들) {
+  const 해시 = Array.isArray(첨부해시들) && 첨부해시들.length ? ['\u0002media', ...첨부해시들.map((x) => String(x ?? ''))] : [];
+  return `pv:${crypto.createHash('sha256').update([it?.token, it?.묶음, ...(Array.isArray(it?.후보) ? it.후보 : []), it?.seq ?? '', ...해시].map((x) => String(x ?? '')).join('\u0001')).digest('hex').slice(0, 40)}`;
 }
+/** 시안 항목에 워크스페이스로 올린 로컬 첨부가 있는가 */
+const 첨부있음 = (it) => (Array.isArray(it?.첨부목록) && it.첨부목록.some((p) => typeof p === 'string' && p.trim())) || (typeof it?.첨부경로 === 'string' && Boolean(it.첨부경로.trim()));
 
 /**
  * 워크스페이스 운영 승인함에서 고른 시안 결정을 정본 장부에 반영한다(OS 잠금 안, 텔레그램 0회).
@@ -1440,7 +1471,8 @@ function 시안지문(it) {
  * 옵션: env · 상태파일(별도 state) · 장부(별도 장부, 상태파일과 함께) · 저장소(운영 사본) · 운영상태폴더 · 시간제한ms
  */
 async function 외부결정적용({ token, decision, choiceIndex, feedback, fingerprint, decidedAt, decidedBy, decisionId, source = 'workspace' } = {},
-  { env = process.env, 상태파일, 장부, 저장소, 운영상태폴더, 시간제한ms = 8000, _게시, _정본저장소인가, _원격장부읽기 } = {}) {
+  { env = process.env, 상태파일, 장부, 저장소, 운영상태폴더, 시간제한ms = 8000, _게시, _정본저장소인가, _원격장부읽기, _첨부해시들, 미디어캐시파일 } = {}) {
+  const 원래env = env;
   if (!['approve', 'reject', 'choose'].includes(decision)) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
   if (typeof token !== 'string' || !/^[0-9a-f]{10}$/.test(token)) return { ok: false, skipped: true, reason: 'NOT_FOUND' };
   if (typeof decisionId !== 'string' || !decisionId.trim()) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
@@ -1489,8 +1521,24 @@ async function 외부결정적용({ token, decision, choiceIndex, feedback, fing
     const it = ctx.상태.items[token];
     if (!it) return (결과 = { ok: false, skipped: true, reason: 'NOT_FOUND' });
     if (it.decisionId && it.decisionId === decisionId) return (결과 = { ok: true, alreadyApplied: true, status: it.status });
-    if (fingerprint !== undefined && fingerprint !== null && fingerprint !== 시안지문(it)) return (결과 = { ok: false, skipped: true, reason: 'FINGERPRINT_MISMATCH' });
+    // 이미 닫힌 시안은 첨부를 해시하지 않고 곧바로 건너뛴다(카본 D1)
     if (it.status !== 'pending') return (결과 = { ok: false, skipped: true, reason: 'NOT_PENDING', status: it.status });
+    // 첨부 시안은 판에 올린 지문과 같은 규칙(첨부 내용 해시)으로 대조한다 — 파일을 바꿨으면 FINGERPRINT_MISMATCH(GC1)
+    let 지금지문 = 시안지문(it);
+    if (첨부있음(it)) {
+      // 첨부 시안은 지문 없는 결정을 받지 않는다 — 어떤 첨부 내용을 보고 내린 결정인지 확인할 수 없다(GF4)
+      if (fingerprint === undefined || fingerprint === null || fingerprint === '') return (결과 = { ok: false, skipped: true, reason: 'FINGERPRINT_MISMATCH' });
+      const 해시들 = typeof _첨부해시들 === 'function' ? _첨부해시들(it)
+        : require('./lib/워크스페이스승인동기.js').시안첨부해시들(it, { env: 원래env, ...(미디어캐시파일 ? { cacheFile: 미디어캐시파일 } : {}) });
+      // 첨부 파일이 있는데 지금 읽을 수 없으면(0바이트 덮어쓰기 중 · 읽는 사이 바뀜 · 잠김) 옛 해시로 대조하지도, 무효로 확정하지도 않고
+      // 다음 동기화로 미룬다(GPT GC1 · 카본 C2). 원본이 옮겨지고 경로 기록도 없어 missing:만 남은 첨부도 같은 까닭으로
+      // FINGERPRINT_MISMATCH로 영구 무효화하지 않고 미룬다(고아무효인가와 같은 규칙, R4-P2-1)
+      if (Array.isArray(해시들) && 해시들.some((h) => String(h).startsWith('unreadable:') || String(h).startsWith('missing:'))) {
+        return (결과 = { ok: false, reason: 'MEDIA_BUSY', error: '시안 첨부 파일을 지금 읽을 수 없어 다음 동기화로 미뤘다' });
+      }
+      if (Array.isArray(해시들) && 해시들.length) 지금지문 = 시안지문(it, 해시들);
+    }
+    if (fingerprint !== undefined && fingerprint !== null && fingerprint !== 지금지문) return (결과 = { ok: false, skipped: true, reason: 'FINGERPRINT_MISMATCH' });
     const 후보 = Array.isArray(it.후보) ? it.후보 : [];
     const 지적 = String(feedback ?? '').trim().slice(0, 600);
     let d;

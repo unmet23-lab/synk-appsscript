@@ -22,20 +22,25 @@ export const ONECLICK_NEED_DEPT = '부서를 먼저 만듭니다';
 export const AXIS = Object.freeze([
   Object.freeze({ key: 'oneclick', label: '점검실', keywords: ['점검실', '점검', '원클릭', 'oneclick', 'pc', 'ai세팅', '세팅', '최적화', '한번에', '홈', 'home', '도구', 'tools', 'checkup'] }),
   Object.freeze({ key: 'office', label: '사무실', keywords: ['사무실', 'office', '직원', '부서', '팀'] }),
-  // 셋째 칸 「커스텀」(2026-12-07): 손님이 고른 방과 도구만 모은 목록(solio-custom-menu.mjs)
+  // 셋째 칸 「디자인실」(2026-12-08, docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md 2.2절): 사업계획서 정본과 화면 시안. 설치판 모든 회원에게 열린다
+  Object.freeze({ key: 'design', label: '디자인실', keywords: ['디자인실', '디자인', '스튜디오', '브랜드', '시안', '정본', 'design', 'studio', 'brand', 'mcp'] }),
+  // 넷째 칸 「커스텀」(2026-12-07): 손님이 고른 방과 도구만 모은 목록(solio-custom-menu.mjs)
   Object.freeze({ key: 'custom', label: '커스텀', keywords: ['커스텀', '커스텀목록', '내목록', '즐겨찾기', '바로가기', 'custom', 'favorites'] }),
   Object.freeze({ key: 'community', label: '커뮤니티', keywords: ['커뮤니티', 'community', '게시판', '글'] }),
 ]);
-export const AXIS_TABS = Object.freeze(['oneclick', 'office', 'custom']);
+export const AXIS_TABS = Object.freeze(['oneclick', 'office', 'design', 'custom']);
 
 /* 두 축의 하위 방(설계 0절 P1-4). 축마다 목록을 따로 두어 협업 흐름(workflows)이 사무실 길에 섞이지 않게 한다.
    OFFICE_ROOM_PROGS는 사무실 축 가운데 그 방을 열 수 있는 계정에만 서는 운영 방이다. 화면의 하위 탭 줄과 팔레트가 같은 이름을 쓴다 */
 export const CHECKUP_AXIS_PROGS = Object.freeze(['oneclick', 'pc', 'backup', 'subs', 'workflows']);
 export const OFFICE_ROOM_PROGS = Object.freeze(['office', 'health', 'visits', 'rsi']);
 export const OFFICE_AXIS_PROGS = Object.freeze(['office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi']);
+// 디자인실의 다섯 방(설계 2.2절). 모두 회원이면 열리고 부서나 개발판에 기대지 않는다
+export const DESIGN_AXIS_PROGS = Object.freeze(['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
 export const SUBNAV_LABEL = Object.freeze({
   oneclick: '점검실 원클릭', pc: '내 PC 진단', backup: '업무 백업', subs: '구독과 정산', workflows: '협업 흐름',
   'office-oneclick': '사무실 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강',
+  'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
   custom: '커스텀 목록',
 });
 // 예전 이름. 하위 호환으로 같은 표를 내보낸다
@@ -53,12 +58,18 @@ const SUBNAV_KEYWORDS = Object.freeze({
   visits: ['방문자와사이트', '방문자', '사이트', '링크', '생존', 'visits', 'site', 'analytics'],
   health: ['sns', 'sns상태', '계정건강', 'health'],
   rsi: ['시스템건강', '시스템', 'system', 'rsi'],
+  'design-studio': ['디자인스튜디오', '스튜디오', '시안', '화면시안', '랜딩페이지', '웹앱', '슬라이드', 'design', 'studio'],
+  'design-canon': ['사업계획서정본', '정본', '기준문서', '사업본질', 'canon'],
+  'design-brand': ['브랜드키트', '브랜드', '색', '글꼴', '말투', 'brand', 'kit'],
+  'design-refs': ['참고디자인', '참고', '레퍼런스', '트렌드', 'reference', 'refs'],
+  'design-pack': ['브랜드팩', '전속팩', '프리셋', '촬영프리셋', '훅', '보증서', '사운드', '징글', '앰배서더', 'qr', 'lora', 'pack'],
+  'design-mcp': ['외부도구연결', '외부도구', '연결', '스킬', 'mcp', 'skill'],
   custom: ['커스텀목록', '커스텀', '내목록', 'custom'],
 });
 /* 하위 탭 하나가 여는 곳. 내 PC 진단은 곁방이고 나머지는 솔리오 방이다 */
 export const subnavRun = key => (key === 'pc' ? { kind: 'aside', key: 'pc' } : { kind: 'room', key });
 
-/* 세 묶음과 13개 도구. need는 열 수 있는 조건의 이름이다(oneclickAllowed가 푼다) */
+/* 세 묶음과 15개 도구(2026-12-08 디자인실의 디자인 스튜디오와 사업계획서 정본을 「브랜드와 고객」에 더했다). need는 열 수 있는 조건의 이름이다(oneclickAllowed가 푼다) */
 export const ONECLICK_GROUPS = Object.freeze([
   Object.freeze({ key: 'plan', label: '사업 기획' }),
   Object.freeze({ key: 'brand', label: '브랜드와 고객' }),
@@ -71,6 +82,8 @@ export const ONECLICK_TOOLS = Object.freeze([
   tool('plan', 'competitors', '경쟁사', '경쟁 가게의 값과 배송 조건, 새 글을 다시 읽고 바뀐 것만 알려 드립니다.', { kind: 'office-feature', feature: 'competitors' }, 'office', ['경쟁사 분석', '경쟁사 조사관', '경쟁사', '경쟁', '비교', 'competitor', 'competitors']),
   tool('plan', 'market-demand', '시장 수요 조사', '공개 통계와 검색 흐름으로 시장 크기를 확인합니다.', { kind: 'office-feature', feature: 'market-demand' }, 'office', ['시장', '수요', '통계', 'market', 'demand']),
   tool('plan', 'idea', '아이디어 띵킹', '주제를 적으면 AI 직원 둘이 답하고 팀장이 견줘 추천합니다.', { kind: 'office-idea' }, 'idea', ['아이디어 정리', '아이디어', '메모', '기획', '띵킹', 'idea', 'ideas', 'brainstorm']),
+  tool('brand', 'design-studio', '디자인 스튜디오', '사업계획서 정본을 바탕으로 화면 시안 둘을 짓습니다.', { kind: 'room', key: 'design-studio' }, 'member', ['디자인 스튜디오', '디자인실', '디자인', '시안', '화면 시안', '랜딩 페이지', '슬라이드', 'design', 'studio']),
+  tool('brand', 'design-canon', '사업계획서 정본', '모든 솔리오 기능이 함께 보는 기준 문서를 채우고 보강합니다.', { kind: 'room', key: 'design-canon' }, 'member', ['사업계획서 정본', '정본', '기준 문서', '사업 본질', 'canon']),
   tool('brand', 'branding', '브랜딩 시안', '색과 글꼴, 말투가 다른 브랜드 시안 셋을 만들어 고르게 합니다.', { kind: 'office-feature', feature: 'branding' }, 'office', ['브랜딩 스튜디오', '브랜딩', '브랜드', '로고', '이름', 'brand', 'branding', 'logo']),
   tool('brand', 'homepage', '홈페이지 제작', '참고 사이트를 읽고 첫 화면 초안 둘을 짓습니다.', { kind: 'office-feature', feature: 'homepage' }, 'office', ['홈페이지 초안', '홈페이지', '사이트', '웹사이트', 'homepage', 'website', 'site', 'web']),
   tool('brand', 'auto-reply', '자동 답장 비서', '자주 오는 문의에 보낼 답장을 미리 써 둡니다.', { kind: 'office-feature', feature: 'auto-reply' }, 'office', ['메일 자동 답장', '자동 답장', '자동답장', '답장', '메일', '문의', 'mail', 'email', 'reply']),
@@ -225,11 +238,11 @@ function toolScore(item, q) {
 }
 
 /* 전역 명령 팔레트(Ctrl+K)의 장면.
-   hub: buildOneclickHub의 결과(거르지 않은 것). seg: 머리 젤리 탭({ tabs, on }). checkupSubnav · officeSubnav: 두 축의 하위 탭({ items }).
+   hub: buildOneclickHub의 결과(거르지 않은 것). seg: 머리 젤리 탭({ tabs, on }). checkupSubnav · officeSubnav · designSubnav: 세 축의 하위 탭({ items }).
    theme: 지금 테마(light · dark). communityOn: 커뮤니티를 열 수 있다.
    subsOn: 이 계정이 구독 방을 열 수 있다. 하위 탭 판이 아직 없어도 「구독과 정산」으로 가는 길을 둔다(GPT 검수 GA4).
    하위 탭이 이미 도구 묶음에 있는 곳(사업계획서 심사, 업무 폴더 백업, PC 보안 진단)을 같은 실행으로 연다면 줄을 둘 세우지 않고 그 도구 줄이 탭 이름으로도 찾힌다 */
-export function buildCommandPalette({ query = '', hub = null, seg = null, checkupSubnav = null, officeSubnav = null, theme = 'light', communityOn = false, subsOn = false, motifable = false } = {}) {
+export function buildCommandPalette({ query = '', hub = null, seg = null, checkupSubnav = null, officeSubnav = null, designSubnav = null, theme = 'light', communityOn = false, subsOn = false, motifable = false, calmOn = false } = {}) {
   const items = [];
   const add = (it, order) => items.push({ ...it, label: cleanText(it.label), hint: cleanText(it.hint || ''), order });
   const runSig = r => JSON.stringify([r?.kind, r?.key ?? r?.target ?? r?.feature ?? null, r?.focus ?? null]);
@@ -245,7 +258,9 @@ export function buildCommandPalette({ query = '', hub = null, seg = null, checku
     add({ id: 'nav:' + a.key, section: '이동', label: a.label, hint: seg?.on === a.key ? '지금 여기' : '', run: { kind: 'nav', target: a.key }, keywords: a.keywords }, order++);
   }
   // 두 축의 하위 방
-  for (const [nav, section] of [[checkupSubnav, '점검실'], [officeSubnav, '사무실']]) {
+  // 디자인실의 방은 회원이면 늘 다섯이다. 하위 탭 판을 넘겨받지 못해도 머리 젤리 탭에 디자인실이 서 있으면 다섯 방으로 가는 길을 둔다
+  const designNav = designSubnav || (Array.isArray(seg?.tabs) && seg.tabs.includes('design') ? { items: DESIGN_AXIS_PROGS.map(key => ({ key })) } : null);
+  for (const [nav, section] of [[checkupSubnav, '점검실'], [officeSubnav, '사무실'], [designNav, '디자인실']]) {
     for (const s of Array.isArray(nav?.items) ? nav.items : []) {
       if (!SUBNAV_LABEL[s.key] || items.some(it => it.id === 'sub:' + s.key)) continue;
       const run = subnavRun(s.key), same = items.find(it => runSig(it.run) === runSig(run));
@@ -256,6 +271,10 @@ export function buildCommandPalette({ query = '', hub = null, seg = null, checku
   if (subsOn && !items.some(it => it.id === 'sub:subs')) add({ id: 'sub:subs', section: '점검실', label: SUBNAV_LABEL.subs, hint: '연결한 AI 구독과 결제', run: { kind: 'room', key: 'subs' }, keywords: SUBNAV_KEYWORDS.subs }, order++);
   if (motifable) {
     add({ id: 'tool:motif', section: '원클릭', label: '내 모티프', hint: '성격 카테고리, 나 설명서, AI 원클릭 연결', desc: '성격 카테고리, 나 설명서, AI 원클릭 연결을 관리합니다.', run: { kind: 'room', key: 'motif' }, keywords: ['모티프', '내모티프', '성격', '나설명서', 'mcp', 'ai연결', 'motif', 'persona'] }, order++);
+  }
+  // SYNK Calm(2026-12-08): 본체가 띄우는 Calm 전용 창. 그 다리가 있는 PC에서만 선다
+  if (calmOn) {
+    add({ id: 'calm', section: '휴식', label: 'SYNK Calm', hint: '호흡과 소리로 머리를 식힙니다', desc: '호흡 리듬과 소리로 과열된 머리를 식힙니다.', run: { kind: 'calm' }, keywords: ['calm', '캄', '명상', '호흡', '휴식', '쉼', '소리', '두통', '피로', '집중', '수면', 'meditation', 'breathing'] }, order++);
   }
   // 화면과 계정
   add({ id: 'theme', section: '화면', label: '화면 테마 바꾸기 (라이트/다크)', hint: theme === 'dark' ? '라이트로 바꿉니다' : '다크로 바꿉니다', run: { kind: 'theme-toggle' }, keywords: ['테마', '다크', '라이트', '어둡게', '밝게', 'theme', 'dark', 'light', 'mode'] }, order++);

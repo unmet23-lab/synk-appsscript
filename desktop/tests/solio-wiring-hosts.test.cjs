@@ -1164,3 +1164,792 @@ test('GC6: 실제 preload 다리가 remote_mcp:gemini_web 동의는 통과시키
   assert.equal((await motif.act('enableE2eSync', { passphrase: '😀'.repeat(512) })).ok, true);
   assert.equal(calls.length, 3);
 });
+
+test('main: 정본 · 디자인실은 플랫폼 창 로그인 회원에게 열리고, 로그인 변경과 종료가 소켓 호스트에 닿는다(12-08)', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  assert.match(main, /function publishAuthState\(state\)\{[^\n]*solioDesignAccountChanged\(state\);/);
+  assert.match(main, /function solioDesignAccountChanged\(state\)\{if\(runtime\.clientId!=='platform'\|\|smoke\)return;[^\n]*\?\.accountChanged\(\);/);
+  assert.match(main, /app\.on\('will-quit',\(\)=>\{void solioDesignService\?\.close\(\)/);
+  assert.match(main, /designAdapters:createSolioByokDesignProviders\(\)/);
+  for (const ch of ['synk:solio-canon-snapshot', 'synk:solio-canon-act', 'synk:solio-design-snapshot', 'synk:solio-design-act']) {
+    assert.match(main, new RegExp(`'${ch}':[^\\n]*solioHostCall\\(solio(Canon|Design),`), ch);
+  }
+  // 정해진 동작 이름만 서비스 함수로 간다
+  const actions = new Set();
+  for (const name of ['SOLIO_CANON_ACTIONS', 'SOLIO_DESIGN_ACTIONS']) {
+    const m = main.match(new RegExp(`const ${name}=new Set\\(\\[([^\\]]+)\\]\\)`));
+    assert.ok(m, name);
+    for (const a of m[1].match(/'[^']+'/g)) actions.add(a.slice(1, -1));
+  }
+  const {createDesktopSolioDesign} = require('../src/solio-design-desktop.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-wiring-design-'));
+  made.push(dir);
+  const design = createDesktopSolioDesign({userData: dir, getAuthState: auth().get, deps: {llm: {describe: () => ({mode: 'none'}), runJson: async () => ({ok: false, code: 'NO_AI'})}, images: null, fetchSignals: null}});
+  const canon = require('../src/solio-canon.cjs').createSolioCanon({userData: dir, getAuthState: auth().get});
+  for (const a of actions) assert.ok(typeof design[a] === 'function' || typeof canon[a] === 'function', a);
+  assert.ok(!actions.has('handleRequest') && !actions.has('close') && !actions.has('accountChanged') && !actions.has('socketPath'), '내부 함수는 화면에서 부를 수 없다');
+});
+
+/* ── R1 (GA1~GA15): BYOK 디자인 어댑터 · 원장 · 앱, 디자인 HTML 계측, 시장 수요 정본 오류, 디자인실 시작 재시도 ── */
+const {createSolioByokDesignProviders, DESIGN_OUTPUT, DESIGN_TIMEOUT, satisfiesSchema} = require('../src/solio-byok-providers.cjs');
+const DESIGN_KEYS = {openai: 'sk-' + 'design-fixture-key-'.repeat(2), claude: 'sk-ant-' + 'design-fixture-key'.repeat(2), gemini: 'AIza' + 'G'.repeat(35)};
+const PNG_BYTES = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+const jsonReply = (body, status = 200) => new Response(JSON.stringify(body), {status, headers: {'content-type': 'application/json'}});
+/* 기다림이 끝날 때까지 답하지 않는 공급자(부른 쪽 신호가 끊기면 그 이유로 실패) */
+const hangingFetch = sent => (url, init) => { sent?.push({url, init}); return new Promise((_, reject) => {
+  if (init.signal.aborted) reject(init.signal.reason); else init.signal.addEventListener('abort', () => reject(init.signal.reason), {once: true}); }); };
+async function rejection(promise) { try { await promise; } catch (e) { return e; } assert.fail('expected a rejection'); }
+
+test('BYOK design adapters: active models, standard prices and request bodies (GA1 · GA2 · GA3)', async () => {
+  const sent = [];
+  const b64 = PNG_BYTES.toString('base64');
+  const fetch = async (url, init) => {
+    sent.push({url, body: JSON.parse(init.body), signal: init.signal});
+    if (url.includes('anthropic')) return jsonReply({content: [{type: 'text', text: '{"ok":true}'}], usage: {input_tokens: 12, output_tokens: 7}});
+    if (url.includes('images/generations')) return jsonReply({data: [{b64_json: b64}], usage: {input_tokens: 20, output_tokens: 1000}});
+    return jsonReply({candidates: [{content: {parts: [{text: '설명'}, {inlineData: {mimeType: 'image/png', data: b64}}]}}], usageMetadata: {promptTokenCount: 10, totalTokenCount: 1130}});
+  };
+  const d = createSolioByokDesignProviders({fetch});
+  // GA1: Sonnet 5.5, $2 / $10 per MTok
+  const claude = d.claude.text.prepare({prompt: '빵집 랜딩'});
+  assert.equal(claude.model, 'claude-sonnet-5-5');
+  assert.deepEqual(claude.rates, {inputMicrosPerMillion: 2000000, outputMicrosPerMillion: 10000000});
+  assert.equal(claude.maxTokens.outputTokens, DESIGN_OUTPUT);
+  const said = await d.claude.text.execute({key: DESIGN_KEYS.claude, ...claude});
+  assert.deepEqual(said, {value: '{"ok":true}', usage: {inputTokens: 12, outputTokens: 7}});
+  assert.deepEqual(sent[0].body, {model: 'claude-sonnet-5-5', max_tokens: DESIGN_OUTPUT, service_tier: 'standard_only', messages: [{role: 'user', content: '빵집 랜딩'}]});
+  // GA2: gpt-image-2.6-flare, JPEG
+  const img = d.openai.image.prepare({prompt: '새벽 빵집', size: '1536x1024'});
+  assert.equal(img.model, 'gpt-image-2.6-flare');
+  assert.deepEqual(img.rates, {inputMicrosPerMillion: 5000000, outputMicrosPerMillion: 30000000});
+  assert.equal(img.maxTokens.outputTokens, 6240);
+  const pic = await d.openai.image.execute({key: DESIGN_KEYS.openai, ...img});
+  assert.deepEqual(sent[1].body, {model: 'gpt-image-2.6-flare', prompt: '새벽 빵집', n: 1, size: '1536x1024', quality: 'medium', complexity: 'medium', output_format: 'jpeg', moderation: 'auto'});
+  assert.equal(pic.mime, 'image/jpeg');
+  assert.ok(pic.binary.equals(PNG_BYTES));
+  assert.deepEqual(pic.usage, {inputTokens: 20, outputTokens: 1000});
+  // GA2 · GA3 · r5 GA3: gemini-3.1-flash-image, 공식 표준 단가(입력 $0.50 · 추론 $3 · 이미지 출력 $60=20x/MTok), 비율 · 1K
+  const gem = d.gemini.image.prepare({prompt: '새벽 빵집', size: '1024x1536'});
+  assert.equal(gem.model, 'gemini-3.1-flash-image');
+  assert.deepEqual(gem.rates, {inputMicrosPerMillion: 500000, outputMicrosPerMillion: 3000000});
+  assert.deepEqual(gem.maxTokens, {inputTokens: Buffer.byteLength('새벽 빵집') + 1024, outputTokens: 40960});
+  const gpic = await d.gemini.image.execute({key: DESIGN_KEYS.gemini, ...gem});
+  assert.equal(sent[2].url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent');
+  assert.deepEqual(sent[2].body, {contents: [{role: 'user', parts: [{text: '새벽 빵집'}]}], generationConfig: {candidateCount: 1, maxOutputTokens: 2048, responseModalities: ['IMAGE'], imageConfig: {aspectRatio: '2:3', imageSize: '1K'}}});
+  assert.equal(gpic.mime, 'image/png');
+  assert.ok(gpic.binary.equals(PNG_BYTES));
+  assert.deepEqual(gpic.usage, {inputTokens: 10, outputTokens: 22400});
+  for (const [size, ratio] of [['1536x1024', '3:2'], ['1024x1024', '1:1']]) {
+    await d.gemini.image.execute({key: DESIGN_KEYS.gemini, ...d.gemini.image.prepare({prompt: 'x', size})});
+    assert.equal(sent.at(-1).body.generationConfig.imageConfig.aspectRatio, ratio);
+  }
+  assert.ok(sent.every(s => s.signal instanceof AbortSignal));
+});
+
+test('BYOK design adapters: maxTokens is defaulted only when omitted and refused out of range before any reservation (GA6)', () => {
+  const d = createSolioByokDesignProviders({fetch: async () => assert.fail('no send')});
+  assert.equal(d.openai.text.prepare({prompt: 'x'}).request.out, DESIGN_OUTPUT);
+  assert.equal(d.openai.text.prepare({prompt: 'x', maxTokens: 256}).maxTokens.outputTokens, 256);
+  assert.equal(d.openai.text.prepare({prompt: 'x', maxTokens: DESIGN_OUTPUT}).request.out, DESIGN_OUTPUT);
+  for (const bad of [0, 255, DESIGN_OUTPUT + 1, 1000.5, '1000', null, NaN]) {
+    assert.throws(() => d.claude.text.prepare({prompt: 'x', maxTokens: bad}), e => e.code === 'invalid_max_tokens' && e.unbilled === true, String(bad));
+  }
+});
+
+test('BYOK design adapters: timeouts and caller signals end as TIMEOUT, with the right billing hint (GA10)', async () => {
+  assert.deepEqual(DESIGN_TIMEOUT, {text: 240000, image: 35000});
+  const sent = [];
+  const d = createSolioByokDesignProviders({fetch: hangingFetch(sent)});
+  for (const bad of [0, -1, 1.5, '100', 240001]) assert.throws(() => d.openai.text.prepare({prompt: 'x', timeoutMs: bad}), e => e.code === 'invalid_timeout', String(bad));
+  assert.throws(() => d.openai.image.prepare({prompt: 'x', timeoutMs: 35001}), e => e.code === 'invalid_timeout');
+  assert.equal(d.openai.image.prepare({prompt: 'x', timeoutMs: 35000}).request.timeoutMs, 35000);
+  // 헤더를 기다리다 한도가 지나면 보냈을 수 있으므로 과금 가능(unbilled=false)한 TIMEOUT이다
+  const text = d.openai.text.prepare({prompt: 'x', timeoutMs: 30});
+  const late = await rejection(d.openai.text.execute({key: DESIGN_KEYS.openai, ...text}));
+  assert.deepEqual([late.code, late.unbilled], ['TIMEOUT', false]);
+  // 부른 쪽 신호가 끊겨도 TIMEOUT
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 20);
+  const cut = await rejection(d.openai.image.execute({key: DESIGN_KEYS.openai, ...d.openai.image.prepare({prompt: 'x'}), signal: stop.signal}));
+  assert.deepEqual([cut.code, cut.unbilled], ['TIMEOUT', false]);
+  // 이미 끊긴 신호면 한 바이트도 보내지 않는다(unbilled=true)
+  const before = sent.length;
+  const early = await rejection(d.gemini.text.execute({key: DESIGN_KEYS.gemini, ...d.gemini.text.prepare({prompt: 'x'}), signal: AbortSignal.abort()}));
+  assert.deepEqual([early.code, early.unbilled], ['TIMEOUT', true]);
+  assert.equal(sent.length, before);
+  assert.equal((await rejection(d.gemini.text.execute({key: DESIGN_KEYS.gemini, ...d.gemini.text.prepare({prompt: 'x'}), signal: 'stop'}))).code, 'invalid_signal');
+  // 성공 응답의 본문을 읽다 한도가 지나도 TIMEOUT(과금 가능)이다
+  const slowBody = createSolioByokDesignProviders({fetch: async (_url, init) => new Response(new ReadableStream({start(c) {
+    c.enqueue(new TextEncoder().encode('{"choices":'));
+    init.signal.addEventListener('abort', () => c.error(init.signal.reason), {once: true});
+  }}), {status: 200})});
+  const body = await rejection(slowBody.openai.text.execute({key: DESIGN_KEYS.openai, ...slowBody.openai.text.prepare({prompt: 'x', timeoutMs: 30})}));
+  assert.deepEqual([body.code, body.unbilled], ['TIMEOUT', false]);
+});
+
+test('BYOK design adapters: a requested JSON schema is checked on the answer, and a miss is AI_FORMAT with its usage (GA9)', async () => {
+  const schema = {type: 'object', required: ['title', 'sections'], properties: {title: {type: 'string'}, count: {type: 'integer'},
+    sections: {type: 'array', items: {type: 'object', required: ['id'], properties: {id: {type: 'string'}, wide: {type: 'boolean'}}}}, meta: {type: 'object', properties: {score: {type: 'number'}}}}};
+  assert.equal(satisfiesSchema('{"title":"x","sections":[{"id":"a","wide":true}],"count":2,"meta":{"score":1.5}}', schema), true);
+  assert.equal(satisfiesSchema('```json\n{"title":"x","sections":[]}\n```', schema), true, '앞뒤 코드 울타리 하나는 벗긴다');
+  for (const bad of ['', 'not json', '[]', '{"title":"x"}', '{"title":1,"sections":[]}', '{"title":"x","sections":{}}', '{"title":"x","sections":[{"wide":true}]}',
+    '{"title":"x","sections":[{"id":1}]}', '{"title":"x","sections":[],"count":1.5}', '{"title":"x","sections":[],"meta":{"score":"1"}}', '{"title":"x","sections":[],"meta":[]}'])
+    assert.equal(satisfiesSchema(bad, schema), false, bad);
+  let answer = '{"title":"x"}';
+  const d = createSolioByokDesignProviders({fetch: async () => jsonReply({choices: [{message: {content: answer}}], usage: {prompt_tokens: 30, completion_tokens: 40}})});
+  const prepared = d.openai.text.prepare({prompt: 'x', schema});
+  assert.deepEqual(prepared.request.schema, schema);
+  assert.notEqual(prepared.request.schema, schema, '스키마는 새 객체로 다시 만든다');
+  const miss = await rejection(d.openai.text.execute({key: DESIGN_KEYS.openai, ...prepared}));
+  assert.deepEqual([miss.code, miss.unbilled, miss.usage], ['AI_FORMAT', false, {inputTokens: 30, outputTokens: 40}]);
+  answer = '{"title":"x","sections":[{"id":"hero"}]}';
+  assert.equal((await d.openai.text.execute({key: DESIGN_KEYS.openai, ...prepared})).value, answer);
+  // 스키마가 없으면 예전처럼 글을 그대로 돌려준다
+  answer = 'plain';
+  assert.equal((await d.openai.text.execute({key: DESIGN_KEYS.openai, ...d.openai.text.prepare({prompt: 'x'})})).value, 'plain');
+  for (const bad of ['x', [], {type: 'date'}, {required: 'title'}, {properties: {a: 1}}, {items: []}])
+    assert.throws(() => d.openai.text.prepare({prompt: 'x', schema: bad}), e => e.code === 'invalid_schema', JSON.stringify(bad));
+});
+
+/* 디자인실 원장 위의 host. patchLedger로 원장의 한 함수를 바꿔 끼울 수 있다(GA7) */
+function designHost(t, {fetch, patchLedger, patchStores, designProviders} = {}) {
+  const {DatabaseSync} = require('node:sqlite');
+  const dir = temp(t, 'solio-byok-design-');
+  const db = new DatabaseSync(path.join(dir, 'byok.sqlite'));
+  t.after(() => db.close());
+  let createSolioByokHost;
+  const ledgerPath = require.resolve('../src/byok-fallback-ledger.cjs'), storePath = require.resolve('../src/byok-fallback-store.cjs'), hostPath = require.resolve('../src/solio-byok-host.cjs');
+  const ledgerModule = require(ledgerPath), original = ledgerModule.createBudgetLedger;
+  const storeModule = require(storePath), originalStores = storeModule.createFallbackStores;
+  delete require.cache[hostPath];
+  if (patchLedger) ledgerModule.createBudgetLedger = opts => patchLedger(original(opts));
+  if (patchStores) storeModule.createFallbackStores = d => patchStores(originalStores(d));
+  try { ({createSolioByokHost} = require(hostPath)); } finally { ledgerModule.createBudgetLedger = original; storeModule.createFallbackStores = originalStores; delete require.cache[hostPath]; }
+  const mask = input => Buffer.from(input.map(b => b ^ 0x5c));
+  const safeStorage = {isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'gnome_libsecret', encryptString: text => mask(Buffer.from(text)), decryptString: bytes => mask(bytes).toString('utf8')};
+  const verify = {async verifyKey() { return true; }, prepare() { throw new Error('unused'); }, async execute() { throw new Error('unused'); }};
+  let tick = Date.UTC(2026, 11, 7, 3);
+  const host = createSolioByokHost({db, safeStorage, providers: {openai: verify, claude: verify, gemini: verify}, designProviders: designProviders ?? createSolioByokDesignProviders({fetch}),
+    platform: 'win32', now: () => tick, getMemberId: () => 'member-design-1', ensureSafeStorageReady: () => true});
+  let n = 0;
+  const run = (extra = {}) => host.runDesignTask({provider: 'openai', kind: 'text', prompt: '빵집 랜딩', requestId: 'req-ga-' + (++n), ...extra});
+  return {host, run, async ready(providers = ['openai']) {
+    for (const p of providers) await host.registerKey(p, DESIGN_KEYS[p]);
+    host.setPolicy({enabledProviders: providers, limits: {dailyMicros: 50_000_000, monthlyMicros: 200_000_000}});
+  }};
+}
+
+test('BYOK design host: a paid send without a readable answer still reports the charge, the estimate and the request id (GA4)', async t => {
+  const h = designHost(t, {fetch: async () => new Response(new ReadableStream({start(c) { c.enqueue(new TextEncoder().encode('{"data":')); c.error(new Error('socket reset')); }}), {status: 200})});
+  await h.ready();
+  const out = await h.run({kind: 'image', requestId: 'req-ga4-body'});
+  assert.equal(out.route, 'blocked');
+  assert.equal(out.reason, 'provider_failure');
+  assert.ok(Number.isSafeInteger(out.chargedMicros) && out.chargedMicros > 0, JSON.stringify(out));
+  assert.equal(out.settlementEstimated, true);
+  assert.equal(out.requestId, 'req-ga4-body');
+  // 같은 요청 번호로 다시 보내면 원장이 중복으로 막는다
+  assert.equal((await h.run({kind: 'image', requestId: 'req-ga4-body'})).reason, 'duplicate_request');
+  assert.deepEqual(await h.host.listPending(), []);
+});
+
+test('BYOK design host: a schema miss is settled on the real usage and returned as AI_FORMAT, not as a success (GA9)', async t => {
+  let answer = '{"wrong":true}';
+  const h = designHost(t, {fetch: async () => jsonReply({choices: [{message: {content: answer}}], usage: {prompt_tokens: 1000, completion_tokens: 2000}})});
+  await h.ready();
+  const schema = {type: 'object', required: ['title'], properties: {title: {type: 'string'}}};
+  const miss = await h.run({schema, requestId: 'req-ga9-miss'});
+  // gpt-6-luna 표준 구간(<=272K): 1000 × $0.10 + 2000 × $0.50 per MTok = 100 + 1000 micros (r4 GA5)
+  assert.deepEqual([miss.route, miss.reason, miss.chargedMicros, miss.settlementEstimated, miss.requestId], ['blocked', 'AI_FORMAT', 1100, false, 'req-ga9-miss']);
+  answer = '{"title":"새벽 빵집"}';
+  const ok = await h.run({schema, requestId: 'req-ga9-ok'});
+  assert.deepEqual([ok.route, ok.value, ok.chargedMicros, ok.requestId], ['byok', answer, 1100, 'req-ga9-ok']);
+  assert.equal((await h.run({kind: 'image', schema})).reason, 'invalid_request', '스키마는 글 요청에만');
+  assert.equal((await h.run({maxTokens: 10})).reason, 'invalid_max_tokens', 'GA6: 범위 밖 maxTokens는 예약 전에 거절');
+  assert.equal((await h.run({schema: {type: 'date'}})).reason, 'invalid_schema');
+  assert.deepEqual(await h.host.listPending(), []);
+});
+
+test('BYOK design host: TIMEOUT reaches the caller; a pre-send cancel releases the hold (GA10)', async t => {
+  const sent = [];
+  const h = designHost(t, {fetch: hangingFetch(sent)});
+  await h.ready();
+  const late = await h.run({timeoutMs: 30, requestId: 'req-ga10-late'});
+  assert.deepEqual([late.reason, late.settlementEstimated, late.requestId], ['TIMEOUT', true, 'req-ga10-late']);
+  assert.ok(late.chargedMicros > 0, '보냈을 수 있으므로 상한으로 정산한다');
+  const before = sent.length;
+  const early = await h.run({signal: AbortSignal.abort(), requestId: 'req-ga10-early'});
+  assert.equal(early.reason, 'CANCELLED');
+  assert.equal(early.chargedMicros, undefined, '보내기 전 취소는 예약을 잡지도 않고 CANCELLED를 돌려준다');
+  assert.equal(sent.length, before);
+  assert.equal((await h.run({timeoutMs: 240001})).reason, 'invalid_timeout');
+  assert.equal((await h.run({signal: {aborted: false}})).reason, 'invalid_request');
+  assert.deepEqual(await h.host.listPending(), []);
+});
+
+test('BYOK design host: a throwing beginDispatch releases the reservation, or reports a pending hold when release fails too (GA7)', async t => {
+  const sent = [];
+  let releaseFails = false;
+  const h = designHost(t, {fetch: async (url) => { sent.push(url); return jsonReply({}); }, patchLedger: ledger => ({...ledger,
+    beginDispatch: async () => { throw new Error('disk busy'); },
+    release: async ticket => { if (releaseFails) throw new Error('disk busy'); return ledger.release(ticket); }})});
+  await h.ready();
+  const released = await h.run({requestId: 'req-ga7-a'});
+  assert.deepEqual(released, {route: 'blocked', reason: 'reservation_unavailable'});
+  assert.deepEqual(await h.host.listPending(), [], '예약이 남지 않는다');
+  releaseFails = true;
+  const stuck = await h.run({requestId: 'req-ga7-b'});
+  assert.deepEqual(stuck, {route: 'blocked', reason: 'release_pending', settlementPending: true, requestId: 'req-ga7-b'});
+  assert.equal((await h.host.listPending()).length, 1, '못 푼 예약은 복구 목록에 남는다');
+  assert.equal(sent.length, 0, '어느 쪽도 공급자에 보내지 않는다');
+});
+
+test('BYOK app: requestId is generated only when omitted; schema, timeoutMs and signal reach the adapter; paid failures keep their facts (GA5 · GA4 · GA9 · GA10)', async t => {
+  const {createSolioByokApp} = require('../src/solio-byok-app.cjs');
+  const dir = temp(t, 'solio-byok-app-ga-');
+  const wrapped = Buffer.concat([Buffer.from('DPAPI'), Buffer.from('01000000d08c9ddf0115d1118c7a00c04fc297eb', 'hex'), Buffer.alloc(96, 0x5a)]);
+  fs.writeFileSync(path.join(dir, 'Local State'), JSON.stringify({os_crypt: {encrypted_key: wrapped.toString('base64')}}));
+  const mask = buf => Buffer.from(buf.map(b => b ^ 0x5a));
+  const seen = [];
+  let mode = 'ok';
+  const designAdapters = {openai: {text: {
+    prepare(input) { seen.push(['prepare', input]); return {request: {text: input.prompt}, rates: {inputMicrosPerMillion: 1000000, outputMicrosPerMillion: 1000000}, maxTokens: {inputTokens: 100, outputTokens: 100}, model: 'fake'}; },
+    async execute(input) {
+      seen.push(['execute', input]);
+      if (mode === 'format') throw Object.assign(new Error('AI_FORMAT'), {code: 'AI_FORMAT', unbilled: false, usage: {inputTokens: 10, outputTokens: 20}});
+      if (mode === 'timeout') throw Object.assign(new Error('TIMEOUT'), {code: 'TIMEOUT', unbilled: false});
+      return {value: '{"a":1}', usage: {inputTokens: 10, outputTokens: 20}};
+    }}}};
+  const app = createSolioByokApp({directory: dir, sessionDataPath: dir, designAdapters,
+    accountStatus: () => ({signedIn: true, account: {synk_user_id: 'member-app-1'}, sessionGeneration: 1}),
+    subscriptions: () => ({}), adapters: {openai: {verifyKey: async () => true}},
+    safeStorage: {isEncryptionAvailable: () => true, encryptString: text => mask(Buffer.from(text)), decryptString: buf => mask(buf).toString(), getSelectedStorageBackend: () => 'gnome_libsecret'}});
+  t.after(() => app.close());
+  // GA5: 주어졌는데 틀린 번호는 새 번호로 바꾸지 않고 예약 전에 거절한다
+  for (const bad of ['', 'bad id!', 'x'.repeat(81), 123, null, {}]) {
+    assert.deepEqual(await app.runDesignTask({provider: 'openai', prompt: 'x', requestId: bad}), {ok: false, code: 'invalid_request'}, JSON.stringify(bad));
+  }
+  assert.equal(seen.length, 0);
+  const {stamp} = await app.call('state', {provider: 'openai', accountId: 'acct-1'});
+  assert.equal((await app.call('register', {provider: 'openai', accountId: 'acct-1', stamp, key: DESIGN_KEYS.openai})).ok, true);
+  assert.deepEqual(await app.call('policy', {provider: 'openai', accountId: 'acct-1', stamp, enabled: true, dailyMicros: 50_000_000, monthlyMicros: 200_000_000}), {ok: true});
+  const schema = {type: 'object', required: ['a']};
+  const signal = new AbortController().signal;
+  const ok = await app.runDesignTask({provider: 'openai', prompt: 'x', requestId: 'req-app-1', schema, timeoutMs: 5000, signal});
+  assert.deepEqual([ok.ok, ok.value, ok.requestId, ok.chargedMicros], [true, '{"a":1}', 'req-app-1', 30]);
+  assert.deepEqual(seen[0], ['prepare', {prompt: 'x', maxTokens: undefined, timeoutMs: 5000, schema}]);
+  assert.equal(seen[1][1].signal, signal);
+  // 생략하면 새 번호
+  const fresh = await app.runDesignTask({provider: 'openai', prompt: 'x'});
+  assert.match(fresh.requestId, /^[0-9a-f-]{36}$/);
+  // 스키마 · 신호의 꼴
+  assert.deepEqual(await app.runDesignTask({provider: 'openai', prompt: 'x', schema: 'json'}), {ok: false, code: 'invalid_request'});
+  assert.deepEqual(await app.runDesignTask({provider: 'openai', kind: 'image', prompt: 'x', schema}), {ok: false, code: 'invalid_request'});
+  assert.deepEqual(await app.runDesignTask({provider: 'openai', prompt: 'x', signal: {}}), {ok: false, code: 'invalid_request'});
+  // 이미 과금된 실패: 코드 · 정산액 · 요청 번호를 함께
+  mode = 'format';
+  assert.deepEqual(await app.runDesignTask({provider: 'openai', prompt: 'x', requestId: 'req-app-format', schema}), {ok: false, code: 'AI_FORMAT', chargedMicros: 30, requestId: 'req-app-format'});
+  mode = 'timeout';
+  assert.deepEqual(await app.runDesignTask({provider: 'openai', prompt: 'x', requestId: 'req-app-timeout'}),
+    {ok: false, code: 'TIMEOUT', chargedMicros: 200, requestId: 'req-app-timeout', settlementEstimated: true});
+});
+
+test('design HTML: only real image slots are measured or stripped, jpg is refused, and the design sanitizer enforces the limits (GA11 · GA12 · GA13)', () => {
+  const H = require('../src/office-homepage-html.cjs');
+  const data = (mime, n) => `data:image/${mime};base64,${'A'.repeat(n)}`;
+  // GA13
+  assert.equal(H.DESIGN_DATA_IMAGE.test(data('jpeg', 8)), true);
+  assert.equal(H.DESIGN_DATA_IMAGE.test(data('jpg', 8)), false);
+  assert.doesNotMatch(H.sanitizeHomepageHtml(`<p>x</p><img src="${data('jpg', 40)}">`, {allowEmbeddedImages: true}), /image\/jpg/);
+  assert.match(H.sanitizeHomepageHtml(`<p>x</p><img src="${data('jpeg', 40)}">`, {allowEmbeddedImages: true}), /image\/jpeg/);
+  // GA12: 본문 글 속 예시는 마크업으로 세고 그대로 둔다. img src · <style> url() · style 속성 url()만 그림이다
+  const example = 'data:image/svg+xml;base64,PHN2Zz4=';
+  const img = data('png', 100), css = data('webp', 60), inline = data('jpeg', 50);
+  const html = `<p>예시: ${example}</p><p title="${data('png', 10)}">x</p><img alt="a" src="${img}"><style>.hero{background:url("${css}")}</style><div style="background:url(&quot;${inline}&quot;)"></div>`;
+  const m = H.measureDesignHtml(html);
+  assert.deepEqual([m.count, m.total, m.largest, m.badMime], [3, img.length + css.length + inline.length, img.length, false]);
+  assert.equal(m.markupBytes, Buffer.byteLength(html) - m.total);
+  assert.equal(H.fitsDesignHtml(html), true, '글 속 SVG 예시는 그림 MIME 검사 대상이 아니다');
+  const stripped = H.stripEmbeddedImages(html, '');
+  assert.ok(stripped.includes(example) && stripped.includes(data('png', 10)), '예시 글과 다른 속성은 지우지 않는다');
+  assert.ok(!stripped.includes(img) && !stripped.includes(css) && !stripped.includes(inline));
+  assert.equal(H.fitsDesignHtml(`<img src="${data('svg+xml', 10)}">`), false, '실제 그림 자리의 다른 MIME은 거절');
+  // GA11: 같은 한도로 다시 재고 넘으면 빈 글
+  const page = `<p>${'가'.repeat(200)}</p><img src="${data('png', 400)}"><img src="${data('png', 300)}">`;
+  assert.notEqual(H.sanitizeHomepageHtml(page, {allowEmbeddedImages: true}), '');
+  assert.equal(H.sanitizeHomepageHtml(page, {allowEmbeddedImages: true, maxMarkupBytes: 300}), '', '마크업 한도');
+  assert.equal(H.sanitizeHomepageHtml(page, {allowEmbeddedImages: true, maxImageDataChars: 600}), '', '그림 합계 한도');
+  const single = H.sanitizeHomepageHtml(page, {allowEmbeddedImages: true, maxSingleImageDataChars: 350});
+  assert.ok(single && !single.includes(data('png', 400)), '한 장 한도를 넘는 그림은 무해화에서 빠진다');
+  assert.ok(H.fitsDesignHtml(single, {maxSingleImageDataChars: 350}));
+  // 홈페이지 기본 판은 그대로
+  assert.notEqual(H.sanitizeHomepageHtml(page), '');
+});
+
+test('market-demand: a failing canon merge is surfaced as canonError instead of silently using the department plan (GA14)', async t => {
+  const canonModule = require('../src/solio-canon.cjs'), real = canonModule.resolveMergedPlan;
+  t.after(() => { canonModule.resolveMergedPlan = real; });
+  const o = officeFixture(t, {readCountry: async () => assert.fail('run must not start')});
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  await o.act('market-demand', 'plan01', 'set-countries', {countries: ['KR']});
+  // 정본 파일이 없는 정상 경우: 부서 계획서를 그대로 쓰고 표시는 없다
+  const normal = await o.snap('market-demand', 'plan01');
+  assert.equal(normal.plan.ready, true);
+  assert.equal(normal.plan.canonError, undefined);
+  canonModule.resolveMergedPlan = async () => { throw new Error('canon.json: Unexpected token'); };
+  const snap = await o.snap('market-demand', 'plan01');
+  assert.equal(snap.ok, true);
+  assert.equal(snap.plan.canonError, true);
+  assert.deepEqual(snap.plan.industries, normal.plan.industries, '부서 판은 보이되 오류 표시가 함께 간다');
+  assert.deepEqual(await o.act('market-demand', 'plan01', 'run', {}), {ok: false, code: 'CANON_ERROR'});
+  const direct = await marketHost.latestPlanSnapshot({store: {}, member: YUHO.synk_user_id, dept: {id: 'none'}, io: fs, current: () => true});
+  assert.deepEqual(direct, {at: 0, profile: null, snap: null, departmentId: null, canonError: true});
+  assert.equal(await marketHost.latestPlanProfile({store: {}, member: YUHO.synk_user_id, dept: {id: 'none'}, io: fs, current: () => true}), null);
+});
+
+test('main: a failed design socket start is recorded and retried by the next solioDesign() call (GA15)', async () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8').replace(/\r\n/g, '\n');
+  assert.doesNotMatch(main, /solioDesignService\.start\(\)\.catch\(\(\)=>\{\}\)/, '시작 실패를 버리지 않는다');
+  assert.match(main, /function solioDesign\(\)\{[^\n]*\n[^\n]*\}if\(!solioDesignStarted\)void solioDesignStart\(solioDesignService\);return solioDesignService;\}/);
+  const from = main.indexOf('let solioDesignStarted='), to = main.indexOf('return solioDesignStarting;\n}', from) + 'return solioDesignStarting;\n}'.length;
+  assert.ok(from > 0 && to > from);
+  const warned = [];
+  const box = {console: {warn: (...a) => warned.push(a)}, Promise, Date, Error, Object};
+  vm.runInNewContext(`let solioDesignService=null;${main.slice(from, to)}
+    this.api={set:s=>{solioDesignService=s;},start:()=>solioDesignStart(solioDesignService),state:()=>({started:solioDesignStarted,error:solioDesignStartError,starting:!!solioDesignStarting})};`, box);
+  const answers = [{ok: false, code: 'SOCKET'}, Promise.reject(Object.assign(new Error('x'), {code: 'EACCES'})), {ok: true}];
+  let calls = 0;
+  box.api.set({start: () => { const a = answers[calls++]; return a; }});
+  await box.api.start();
+  assert.deepEqual(plain(box.api.state()), {started: false, error: {code: 'SOCKET', at: box.api.state().error.at}, starting: false});
+  await box.api.start();
+  assert.equal(box.api.state().error.code, 'EACCES');
+  await box.api.start();
+  assert.deepEqual([box.api.state().started, box.api.state().error, calls], [true, null, 3]);
+  await box.api.start();
+  assert.equal(calls, 3, '시작한 뒤에는 다시 부르지 않는다');
+  assert.equal(warned.length, 2);
+  // 시작하는 동안에는 겹쳐 부르지 않는다
+  const fresh = {console: {warn() {}}, Promise, Date, Error, Object};
+  vm.runInNewContext(`let solioDesignService=null;${main.slice(from, to)}
+    this.api={set:s=>{solioDesignService=s;},start:()=>solioDesignStart(solioDesignService),state:()=>({started:solioDesignStarted})};`, fresh);
+  let release, opened = 0;
+  fresh.api.set({start: () => { opened++; return new Promise(r => { release = r; }); }});
+  const first = fresh.api.start();
+  assert.equal(fresh.api.start(), first);
+  await Promise.resolve();
+  release({ok: true});
+  await first;
+  assert.deepEqual([opened, fresh.api.state().started], [1, true]);
+});
+
+test('r2 Wave 1 regressions (GA1~GA10, GB1~GB4, GC10, GG14): account_changed/meterOverrun, pre-send cancel & beginDispatch false & release_pending, schema wire+strict, image quote+aspect, design href strip & CSS string literal, planBrief canonError, preload competitors+sourceKind, loginOf generation', async t => {
+  const {createSolioByokApp} = require('../src/solio-byok-app.cjs');
+  const {createSolioByokDesignProviders, satisfiesSchema} = require('../src/solio-byok-providers.cjs');
+  const H = require('../src/office-homepage-html.cjs');
+  const C = require('../src/solio-design-common.cjs');
+
+  // GC10: sessionGeneration 누락 시 유효 로그인으로 취급하지 않는다
+  assert.equal(C.loginOf(() => ({signedIn: true, account: {synk_user_id: 'u1'}})), null);
+  assert.equal(C.loginOf(() => ({signedIn: true, account: {synk_user_id: 'u1'}, sessionGeneration: -1})), null);
+  assert.equal(C.loginOf(() => ({signedIn: true, account: {synk_user_id: 'u1'}, sessionGeneration: 2})).generation, 2);
+
+  // GB1 · GB2 · GB3 · GB4: 스키마 본문 전달 + 입력 토큰 포함 + 엄격 검증 + 이미지 quote/4000B + Gemini 3:2/2:3
+  const bodies = [];
+  const prov = createSolioByokDesignProviders({fetch: async (url, init) => {
+    bodies.push({url, body: JSON.parse(init.body)});
+    if (url.includes('gemini-3.1-flash-image')) {
+      return jsonReply({candidates: [{content: {parts: [{inlineData: {data: Buffer.from('img').toString('base64'), mimeType: 'image/png'}}]}}], usageMetadata: {promptTokenCount: 10, totalTokenCount: 110}});
+    }
+    return jsonReply({choices: [{message: {content: '{"fields":{"identity.brandName":"솔리오"},"questions":["질문1","질문2"]}'}}], usage: {prompt_tokens: 20, completion_tokens: 10, total_tokens: 30}});
+  }});
+  const strictSchema = {
+    type: 'object', additionalProperties: false, required: ['fields', 'questions'],
+    properties: {
+      fields: {type: 'object', additionalProperties: false, properties: {'identity.brandName': {type: 'string', maxLength: 80}}},
+      questions: {type: 'array', minItems: 2, maxItems: 3, items: {type: 'string', maxLength: 200}},
+    },
+  };
+  assert.equal(satisfiesSchema('{"fields":{"typo":"초안"},"questions":[]}', strictSchema), false, 'GB2: additionalProperties/minItems 위반 거절');
+  assert.equal(satisfiesSchema('{"fields":{"identity.brandName":"솔리오"},"questions":["a","b"]}', strictSchema), true);
+  assert.throws(() => prov.openai.text.prepare({prompt: 'x', schema: {type: 'object', unsupportedKeyword: true}}), /invalid_schema/, 'GB2: 미지원 스키마 키워드는 예약 전 거절');
+  const pNoSchema = prov.openai.text.prepare({prompt: 'hello'});
+  const pWithSchema = prov.openai.text.prepare({prompt: 'hello', schema: strictSchema});
+  assert.ok(pWithSchema.maxTokens.inputTokens > pNoSchema.maxTokens.inputTokens, 'GB1: 스키마 바이트가 입력 예약에 포함된다');
+  await prov.openai.text.execute({key: DESIGN_KEYS.openai, request: pWithSchema.request, maxTokens: pWithSchema.maxTokens});
+  assert.ok(bodies.at(-1).body.messages[0].content.includes('identity.brandName'), 'GB1: 스키마가 실제 공급자 요청 본문에 실린다');
+  // GB3: 이미지 execute에서도 4000B 제한과 inputTokens quote 대조
+  const imgPrep = prov.gemini.image.prepare({prompt: 'hi', size: '1536x1024'});
+  await assert.rejects(() => prov.gemini.image.execute({key: DESIGN_KEYS.gemini, request: {...imgPrep.request, text: 'a'.repeat(4001)}, maxTokens: imgPrep.maxTokens}), /invalid_text/);
+  await assert.rejects(() => prov.gemini.image.execute({key: DESIGN_KEYS.gemini, request: {...imgPrep.request, text: 'much longer prompt'}, maxTokens: imgPrep.maxTokens}), /invalid_quote/);
+  // GB4: Gemini aspectRatio 3:2 / 2:3
+  await prov.gemini.image.execute({key: DESIGN_KEYS.gemini, request: imgPrep.request, maxTokens: imgPrep.maxTokens});
+  assert.equal(bodies.at(-1).body.generationConfig.imageConfig.aspectRatio, '3:2');
+  const imgVert = prov.gemini.image.prepare({prompt: 'hi', size: '1024x1536'});
+  await prov.gemini.image.execute({key: DESIGN_KEYS.gemini, request: imgVert.request, maxTokens: imgVert.maxTokens});
+  assert.equal(bodies.at(-1).body.generationConfig.imageConfig.aspectRatio, '2:3');
+
+  // GA2 · GA3 · GA4: 예약 대기 중 취소, beginDispatch ok:false 해제, release_pending에 settlementPending+requestId
+  let activeAc = new AbortController();
+  let abortOnReserve = false, dispatchReturnsFalse = false, releaseFails = false;
+  const h = designHost(t, {fetch: async () => jsonReply({choices: [{message: {content: 'ok'}}], usage: {prompt_tokens: 1, completion_tokens: 1, total_tokens: 2}}),
+    patchLedger: ledger => ({...ledger,
+      reserve: async args => { const r = await ledger.reserve(args); if (abortOnReserve) activeAc.abort(); return r; },
+      beginDispatch: async ticket => (dispatchReturnsFalse ? {ok: false} : ledger.beginDispatch(ticket)),
+      release: async ticket => (releaseFails ? {ok: false} : ledger.release(ticket)),
+    })});
+  await h.ready();
+  abortOnReserve = true;
+  const cancelled = await h.run({requestId: 'req-r2-ga2', signal: activeAc.signal});
+  assert.deepEqual(cancelled, {route: 'blocked', reason: 'CANCELLED'});
+  assert.deepEqual(await h.host.listPending(), [], 'GA2: 전송 직전 취소는 예약을 풀고 CANCELLED를 반환한다');
+  abortOnReserve = false;
+  dispatchReturnsFalse = true;
+  const dispFail = await h.run({requestId: 'req-r2-ga3'});
+  assert.deepEqual(dispFail, {route: 'blocked', reason: 'reservation_unavailable'});
+  assert.deepEqual(await h.host.listPending(), [], 'GA3: beginDispatch {ok:false}는 예약을 해제한다');
+  dispatchReturnsFalse = false;
+  releaseFails = true;
+  const relPending = await h.run({requestId: 'req-r2-ga4', signal: AbortSignal.abort()});
+  assert.equal(relPending.reason, 'CANCELLED'); // pre-reserve abort needs no release
+  activeAc = new AbortController();
+  abortOnReserve = true;
+  const relPending2 = await h.run({requestId: 'req-r2-ga4b', signal: activeAc.signal});
+  assert.deepEqual(relPending2, {route: 'blocked', reason: 'release_pending', settlementPending: true, requestId: 'req-r2-ga4b'});
+  abortOnReserve = false; releaseFails = false;
+
+  // GA1 · GA5: 앱에서 실패 경로 세션 전환 차단 및 meterOverrun 전달
+  const dir = temp(t, 'solio-byok-app-r2-');
+  const wrapped = Buffer.concat([Buffer.from('DPAPI'), Buffer.from('01000000d08c9ddf0115d1118c7a00c04fc297eb', 'hex'), Buffer.alloc(96, 0x5a)]);
+  fs.writeFileSync(path.join(dir, 'Local State'), JSON.stringify({os_crypt: {encrypted_key: wrapped.toString('base64')}}));
+  const mask = buf => Buffer.from(buf.map(b => b ^ 0x5a));
+  let curMember = 'member-A', appMode = 'switch-during';
+  const designAdapters = {openai: {text: {
+    prepare(input) { return {request: {text: input.prompt}, rates: {inputMicrosPerMillion: 1000000, outputMicrosPerMillion: 1000000}, maxTokens: {inputTokens: 10, outputTokens: 10}, model: 'fake'}; },
+    async execute() {
+      if (appMode === 'switch-during') { curMember = 'member-B'; return {value: 'ok', usage: {inputTokens: 5, outputTokens: 5}}; }
+      throw Object.assign(new Error('AI_FORMAT'), {code: 'AI_FORMAT', unbilled: false, usage: {inputTokens: 25, outputTokens: 5}});
+    }}}};
+  const app = createSolioByokApp({directory: dir, sessionDataPath: dir, designAdapters,
+    accountStatus: () => ({signedIn: true, account: {synk_user_id: curMember}, sessionGeneration: 1}),
+    subscriptions: () => ({}), adapters: {openai: {verifyKey: async () => true}},
+    safeStorage: {isEncryptionAvailable: () => true, encryptString: text => mask(Buffer.from(text)), decryptString: buf => mask(buf).toString(), getSelectedStorageBackend: () => 'gnome_libsecret'}});
+  t.after(() => app.close());
+  const {stamp} = await app.call('state', {provider: 'openai', accountId: 'acct-1'});
+  await app.call('register', {provider: 'openai', accountId: 'acct-1', stamp, key: DESIGN_KEYS.openai});
+  await app.call('policy', {provider: 'openai', accountId: 'acct-1', stamp, enabled: true, dailyMicros: 50_000_000, monthlyMicros: 200_000_000});
+  const switched = await app.runDesignTask({provider: 'openai', prompt: 'x', requestId: 'req-r2-ga1'});
+  assert.deepEqual(switched, {ok: false, code: 'account_changed'}, 'GA1: 전환된 세션에는 이전 회원의 정산액과 요청 번호가 새지 않는다');
+  curMember = 'member-A';
+  appMode = 'overrun-fail';
+  const overrunFail = await app.runDesignTask({provider: 'openai', prompt: 'x', requestId: 'req-r2-ga5'});
+  assert.deepEqual([overrunFail.ok, overrunFail.code, overrunFail.meterOverrun, overrunFail.requestId], [false, 'AI_FORMAT', true, 'req-r2-ga5']);
+
+  // GA6 · GA8 · GA9: 디자인 모드 외부 링크 제거, CSS 문자열 리터럴 url() 제외 및 [from,to] 제한 스캔
+  const designHtml = H.sanitizeHomepageHtml('<a href="https://evil.example">외부</a><a href="#sec1">내부</a><p>hi</p>', {allowEmbeddedImages: true});
+  assert.doesNotMatch(designHtml, /evil\.example|target="_blank"/, 'GA6: 디자인 시안은 외부 이동 링크를 남기지 않는다');
+  assert.match(designHtml, /href="#sec1"/);
+  const rawCssHtml = '<style>.a::before{content:"url(data:image/png;base64,QQ==)"}.b{background:url("data:image/png;base64,QQ==")}</style><div style="color:red"></div><p>hi</p>';
+  const measured = H.measureDesignHtml(rawCssHtml);
+  assert.equal(measured.count, 1, 'GA9: CSS content 문자열 안의 url(data:...)은 이미지로 세지 않는다');
+  const stripped = H.stripEmbeddedImages(rawCssHtml, '');
+  assert.ok(stripped.includes('content:"url(data:image/png;base64,QQ==)"'), 'GA9: CSS 표시 글 안의 url()을 지우지 않는다');
+  assert.ok(!stripped.includes('background:url("data:image/png;base64,QQ==")'), 'GA9: 실제 CSS url() 이미지는 제거된다');
+  const officeHtml = H.sanitizeHomepageHtml('<a href="https://example.com">밖</a><p>hi</p>');
+  assert.match(officeHtml, /href="https:\/\/example\.com\/" target="_blank"/, '기존 사무실 홈페이지 외부 링크 동작은 그대로다');
+
+  // GA7: planBrief가 canonError를 전파하고 ready:false로 반환
+  const {planBrief} = require('../src/office-feature-files.cjs');
+  const canonMod = require('../src/solio-canon.cjs'), realMerge = canonMod.resolveMergedPlan;
+  t.after(() => { canonMod.resolveMergedPlan = realMerge; });
+  canonMod.resolveMergedPlan = async () => { throw new Error('corrupt canon'); };
+  const badBrief = await planBrief({store: {}, member: YUHO.synk_user_id, dept: {id: 'none'}, io: fs, current: () => true});
+  canonMod.resolveMergedPlan = realMerge;
+  assert.deepEqual([badBrief.ready, badBrief.canonError, badBrief.title], [false, true, []]);
+
+  // GA10 · GB11: preload canonPatch에 competitors 포함 및 save sourceKind 검증
+  const preloadSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');
+  assert.match(preloadSrc, /Object\.hasOwn\(draft,'competitors'\)/, 'GA10: preload canonPatch가 competitors를 전달한다');
+  assert.match(preloadSrc, /CANON_SOURCES=\['manual','imported','guided'\]/, 'GB11: preload save가 sourceKind를 검증·전달한다');
+  // GG14: solio-user-prefs.cjs 주석이 실제 34개(디자인실 6방 · SYNK Calm)와 일치
+  const prefsSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'solio-user-prefs.cjs'), 'utf8');
+  assert.match(prefsSrc, /34개 이하/);
+
+  // r3 P1 (GA1, GB1~GB5): 결제 차단 회로, Gemini maxOutputTokens, 코드 울타리 제거 JSON 반환, request.out 누락 거절, 비지원 크기 거절, 빈 type 배열 거절
+  assert.throws(() => prov.openai.text.prepare({prompt: 'x', schema: {type: []}}), /invalid_schema/, 'GB5: 빈 type 배열은 예약 전 거절');
+  assert.throws(() => prov.openai.image.prepare({prompt: 'x', size: '1920x1080'}), /invalid_size/, 'GB4: 미지원 이미지 크기는 거절');
+  const pOut = prov.openai.text.prepare({prompt: 'hello'});
+  await assert.rejects(() => prov.openai.text.execute({key: DESIGN_KEYS.openai, request: {text: 'hello'}, maxTokens: {inputTokens: pOut.maxTokens.inputTokens}}), /invalid_quote/, 'GB3: request.out 누락 거절');
+  const fencedProv = createSolioByokDesignProviders({fetch: async () => jsonReply({choices: [{message: {content: '```json\n{"ok":true}\n```'}}], usage: {prompt_tokens: 5, completion_tokens: 5, total_tokens: 10}})});
+  const fp = fencedProv.openai.text.prepare({prompt: 'x', schema: {type: 'object', required: ['ok'], properties: {ok: {type: 'boolean'}}}});
+  const fres = await fencedProv.openai.text.execute({key: DESIGN_KEYS.openai, request: fp.request, maxTokens: fp.maxTokens});
+  assert.deepEqual(JSON.parse(fres.value), {ok: true}, 'GB2: 코드 울타리를 벗긴 순수 JSON 반환');
+  // GA1: 디자인 요청이 결제 차단 회로(payment_required)를 열면 이후 호출도 차단된다
+  let fail402 = true;
+  const hc = designHost(t, {fetch: async () => (fail402 ? new Response('{}', {status: 402}) : jsonReply({choices: [{message: {content: 'ok'}}], usage: {prompt_tokens: 1, completion_tokens: 1, total_tokens: 2}}))});
+  await hc.ready();
+  assert.deepEqual(await hc.run({requestId: 'req-r3-ga1-open'}), {route: 'blocked', reason: 'payment_required'});
+  fail402 = false;
+  assert.deepEqual(await hc.run({requestId: 'req-r3-ga1-blocked'}), {route: 'blocked', reason: 'payment_required'}, 'GA1: 결제 회로가 열려 있으면 acknowledgeBillingFix 전까지 차단');
+
+  // r4 Wave 1 (GA1~GA8, GD2, GD7): Gemini 이미지 단가($0.065 예산 거절) · AQ. 키 · 400/403/404 무과금 · Luna 표준 단가(510 micros) · 빈 본문 거절 · mailto/tel 차단 · GD2 sync checkpoint · GD7 개행 비밀값
+  const DC = require('../src/solio-design-common.cjs');
+  assert.throws(() => DC.assertNoSecret({note: '첫줄\nsk-proj-1234567890abcdefghij'}), /SECRET_DETECTED/, 'GD7: 객체 안 여러 줄 비밀값 탐지');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gd2-'));
+  t.after(() => fs.rmSync(tmpDir, {recursive: true, force: true}));
+  let alive = true;
+  await DC.writeJson(path.join(tmpDir, 'a.json'), {v: 1}, tmpDir, {checkpoint: () => alive});
+  alive = false;
+  await assert.rejects(() => DC.writeJson(path.join(tmpDir, 'a.json'), {v: 2}, tmpDir, {checkpoint: () => alive}), e => e.code === 'AUTH_CHANGED', 'GD2: rename 직전 세션 종료 거절');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(tmpDir, 'a.json'), 'utf8')), {v: 1});
+  const mHtml = H.sanitizeHomepageHtml('<a href="mailto:a@b.com">메일</a><a href="tel:01012345678">전화</a><a href="#top">위</a><p>본문</p>', {allowEmbeddedImages: true});
+  assert.doesNotMatch(mHtml, /mailto:|tel:/, 'GA8: 디자인 모드에서 mailto/tel 제거');
+  assert.match(mHtml, /href="#top"/);
+  const aqKey = 'AQ.' + 'AbCdEf0123456789_-xyz123456';
+  assert.equal(DC.hasSecret(aqKey), true, 'r5 GA2: AQ. 키도 디자인실 비밀값 검사에서 탐지');
+  assert.equal(DC.scrub(`키: ${aqKey}`).includes(aqKey), false, 'r5 GA2: AQ. 키 마스킹');
+  const aqProv = createSolioByokDesignProviders({fetch: async () => jsonReply({candidates: [{content: {parts: [{inlineData: {mimeType: 'image/png', data: PNG_BYTES.toString('base64')}}]}}], usageMetadata: {promptTokenCount: 4, candidatesTokenCount: 1120, thoughtsTokenCount: 1, totalTokenCount: 1125}})});
+  const aqPrep = aqProv.gemini.image.prepare({prompt: '빵'});
+  const aqExec = await aqProv.gemini.image.execute({key: aqKey, ...aqPrep});
+  assert.deepEqual(aqExec.usage, {inputTokens: 4, outputTokens: 22401}, 'r5 GA3: 추론 1토큰 + 이미지 1120토큰 무오차 환산');
+  const hExact = designHost(t, {fetch: async () => jsonReply({candidates: [{content: {parts: [{inlineData: {mimeType: 'image/png', data: PNG_BYTES.toString('base64')}}]}}], usageMetadata: {promptTokenCount: 4, candidatesTokenCount: 1120, thoughtsTokenCount: 1, totalTokenCount: 1125}})});
+  await hExact.host.registerKey('gemini', aqKey);
+  hExact.host.setPolicy({enabledProviders: ['gemini'], limits: {dailyMicros: 500_000, monthlyMicros: 2_000_000}});
+  assert.equal((await hExact.run({provider: 'gemini', kind: 'image', prompt: '빵', requestId: 'req-ga3-exact'})).chargedMicros, 67205, 'r5 GA3: 정확히 67,205 micros 정산');
+  const formHtml = H.sanitizeHomepageHtml('<input type="email" required autocomplete="email" inputmode="email"><p>x</p>', {allowEmbeddedImages: true});
+  assert.match(formHtml, /required=""|required\b/);
+  assert.match(formHtml, /autocomplete="email"/);
+  assert.match(formHtml, /inputmode="email"/);
+  const hLow = designHost(t, {fetch: async () => { throw new Error('must not send'); }});
+  await hLow.host.registerKey('gemini', aqKey);
+  hLow.host.setPolicy({enabledProviders: ['gemini'], limits: {dailyMicros: 65_000, monthlyMicros: 200_000}});
+  assert.equal((await hLow.run({provider: 'gemini', kind: 'image', prompt: '빵', requestId: 'req-ga2-cap'})).reason, 'daily_budget', 'GA2: $0.065 한도에서 Gemini 1K 이미지 전송 전 거절');
+  for (const status of [400, 403, 404]) {
+    const h4 = designHost(t, {fetch: async () => new Response('{"error":{"message":"bad"}}', {status})});
+    await h4.ready();
+    await h4.run({requestId: `req-ga4-${status}`});
+    assert.equal((await h4.host.snapshot()).daily.spentMicros, 0, `GA4: HTTP ${status} 거절은 예약 해제`);
+  }
+  const h5 = designHost(t, {fetch: async () => jsonReply({choices: [{message: {content: 'ok'}}], usage: {prompt_tokens: 100, completion_tokens: 1000, total_tokens: 1100}})});
+  await h5.ready();
+  assert.equal((await h5.run({requestId: 'req-ga5-luna'})).chargedMicros, 510, 'GA5: GPT-6 Luna 표준 단가 510 micros');
+  const h6 = designHost(t, {fetch: async () => jsonReply({choices: [{message: {content: ''}, finish_reason: 'stop'}], usage: {prompt_tokens: 10, completion_tokens: 256, total_tokens: 266}})});
+  await h6.ready();
+  const r6 = await h6.run({requestId: 'req-ga6-empty'});
+  assert.deepEqual([r6.route, r6.reason, r6.requestId], ['blocked', 'AI_FORMAT', 'req-ga6-empty'], 'GA6: 스키마 없는 빈 본문 실패 반환');
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  assert.match(mainSrc, /getBizplanSnapshot:solioExportBizplanView/, 'GA7: 작업 지침 내보내기가 정본 병합 조회 사용');
+  assert.match(mainSrc, /SOLIO_CANON_MUTATING\.has\(action\)/, 'GA1: 정본 변경 IPC가 sessionStamp 검증');
+  assert.match(mainSrc, /SOLIO_DESIGN_MUTATING\.has\(action\)/, 'r6 GA2: 디자인실 변경 IPC가 sessionStamp 검증');
+
+  // r6 Wave 1 (GA3 · GA4 · GA5 · GB1~GB4): withKey 마스킹, 사무실 AQ. 비밀값, 제어 DB 실패 보류, 캐시 쓰기/읽기 단가, 이미지 총량 불일치, length 절단 거절
+  const {hasSecret: officeHasSecret} = require('../src/office-feature-files.cjs');
+  assert.equal(officeHasSecret(`키=${aqKey}`), true, 'r6 GA4: 사무실 비밀값 검사도 AQ. 키 차단');
+  const hMask = designHost(t, {designProviders: {openai: {text: {
+    prepare: () => ({request: {}, rates: {inputMicrosPerMillion: 100000, outputMicrosPerMillion: 500000}, maxTokens: {inputTokens: 100, outputTokens: 100}, model: 'gpt-6-luna'}),
+    execute: async ({key}) => ({value: `노출=${key}`, usage: {inputTokens: 10, outputTokens: 10}}),
+  }}}});
+  await hMask.ready();
+  const maskedOut = await hMask.run({requestId: 'req-r6-ga3'});
+  assert.equal(maskedOut.value.includes(DESIGN_KEYS.openai), false, 'r6 GA3: withKey 반환 마스킹 결과만 돌려줌');
+  let failCtrl = false, failQuota = true;
+  const hCtrl = designHost(t, {
+    patchStores: s => ({...s, control: {transact(k, fn) { if (failCtrl) throw new Error('db_down'); return s.control.transact(k, fn); }}}),
+    designProviders: {openai: {text: {
+      prepare: () => ({request: {}, rates: {inputMicrosPerMillion: 100000, outputMicrosPerMillion: 500000}, maxTokens: {inputTokens: 100, outputTokens: 100}, model: 'gpt-6-luna'}),
+      execute: async () => { if (failQuota) { failCtrl = true; throw Object.assign(new Error('quota'), {code: 'insufficient_quota', unbilled: true}); } return {value: 'ok', usage: {inputTokens: 1, outputTokens: 1}}; },
+    }}},
+  });
+  await hCtrl.ready();
+  const q1 = await hCtrl.run({requestId: 'req-r6-ga5-1'});
+  assert.deepEqual([q1.reason, q1.circuitPersistFailed], ['insufficient_quota', true], 'r6 GA5: 제어 DB 기록 실패 알림');
+  failCtrl = false; failQuota = false;
+  assert.equal((await hCtrl.run({requestId: 'req-r6-ga5-2'})).reason, 'insufficient_quota', 'r6 GA5: DB 복구 뒤에도 보류 차단 유지');
+  const pCache = createSolioByokDesignProviders({fetch: async url => url.includes('openai')
+    ? jsonReply({choices: [{message: {content: 'ok'}, finish_reason: 'stop'}], usage: {prompt_tokens: 4096, completion_tokens: 10, total_tokens: 4106, prompt_tokens_details: {cached_tokens: 0, cache_write_tokens: 4096}}})
+    : jsonReply({candidates: [{content: {parts: [{text: 'ok'}]}, finishReason: 'STOP'}], usageMetadata: {promptTokenCount: 12000, cachedContentTokenCount: 10000, candidatesTokenCount: 10, totalTokenCount: 12010}})});
+  const oPrep = pCache.openai.text.prepare({prompt: 'x'});
+  assert.equal((await pCache.openai.text.execute({key: DESIGN_KEYS.openai, ...oPrep})).usage.inputTokens, 5120, 'r6 GB1: Luna 캐시 쓰기 1.25배 반영');
+  const gPrep = pCache.gemini.text.prepare({prompt: 'x'});
+  assert.equal((await pCache.gemini.text.execute({key: aqKey, ...gPrep})).usage.inputTokens, 3000, 'r6 GB2: Gemini 캐시 입력 0.1배 할인');
+  const pBadImg = createSolioByokDesignProviders({fetch: async () => jsonReply({candidates: [{content: {parts: [{inlineData: {mimeType: 'image/png', data: PNG_BYTES.toString('base64')}}]}}], usageMetadata: {promptTokenCount: 10, candidatesTokenCount: 0, thoughtsTokenCount: 0, totalTokenCount: 1130}})});
+  assert.equal((await pBadImg.gemini.image.execute({key: aqKey, ...pBadImg.gemini.image.prepare({prompt: '빵'})})).usage, null, 'r6 GB3: 총량-세부 불일치 시 0 대신 보수 정산(null)');
+  const hTrunc = designHost(t, {fetch: async () => jsonReply({choices: [{message: {content: '<html><body><main'}, finish_reason: 'length'}], usage: {prompt_tokens: 10, completion_tokens: 256, total_tokens: 266}})});
+  await hTrunc.ready();
+  const rTrunc = await hTrunc.run({requestId: 'req-r6-gb4'});
+  assert.deepEqual([rTrunc.route, rTrunc.reason, rTrunc.chargedMicros > 0], ['blocked', 'AI_TRUNCATED', true], 'r6 GB4: length 절단 HTML은 사용량과 함께 AI_TRUNCATED');
+
+  // r7 회귀 (GA3 · GB1~GB4 · GE1 · GI5~GI6): 공용 회로 연동, Claude 무출력 거절 무과금, content_filter 거절, 이미지 0토큰/총량 보수 정산, _AQ._ 탐지, 디자인 업종/FFFFFF
+  assert.equal(DC.hasSecret('강조 _' + aqKey + '_ 끝'), true, 'r7 GE1: 마크다운 밑줄 안 AQ. 키 탐지');
+  const pRefuse = createSolioByokDesignProviders({fetch: async url => url.includes('anthropic')
+    ? jsonReply({content: [], stop_reason: 'refusal', stop_details: {category: 'general_harms'}, usage: {input_tokens: 800, output_tokens: 0}})
+    : url.includes('images/generations')
+      ? jsonReply({data: [{b64_json: PNG_BYTES.toString('base64')}], usage: {input_tokens: 10, output_tokens: 0, total_tokens: 1130}})
+      : url.includes('gemini')
+        ? jsonReply({candidates: [{content: {parts: [{inlineData: {mimeType: 'image/png', data: PNG_BYTES.toString('base64')}}]}}], usageMetadata: {promptTokenCount: 10, candidatesTokenCount: 0, thoughtsTokenCount: 3, totalTokenCount: 13}})
+        : jsonReply({choices: [{message: {content: '<main>draft'}, finish_reason: 'content_filter'}], usage: {prompt_tokens: 10, completion_tokens: 10, total_tokens: 20}})});
+  await assert.rejects(pRefuse.claude.text.execute({key: DESIGN_KEYS.claude, ...pRefuse.claude.text.prepare({prompt: 'x'})}), e => e.code === 'AI_FORMAT' && e.unbilled === true, 'r7 GB1: Claude 무출력 거절 무과금');
+  await assert.rejects(pRefuse.openai.text.execute({key: DESIGN_KEYS.openai, ...pRefuse.openai.text.prepare({prompt: 'x'})}), e => e.code === 'AI_FORMAT' && e.unbilled === false, 'r7 GB2: content_filter 미완성 HTML 거절');
+  assert.equal((await pRefuse.openai.image.execute({key: DESIGN_KEYS.openai, ...pRefuse.openai.image.prepare({prompt: '빵'})})).usage, null, 'r7 GB3: OpenAI 이미지 total 불일치 보수 정산');
+  assert.equal((await pRefuse.gemini.image.execute({key: aqKey, ...pRefuse.gemini.image.prepare({prompt: '빵'})})).usage, null, 'r7 GB4: Gemini 이미지 candidates 0 보수 정산');
+  const Refs = require('../src/solio-design-refs.cjs');
+  assert.equal(Refs.recommendReferencesForCanon({industry: '디자인'}, Refs.PRESETS).some(r => r.id === 'modern_studio' && r.matched), true, 'r7 GI5: 업종 디자인 매칭 유지');
+  assert.deepEqual(Refs.hexesIn('FFFFFF'), ['#ffffff'], 'r7 GI6: 샵 없는 대문자 FFFFFF 인식');
+
+  // r8 회귀 (GA2 · GA3 · GA5 · GA7 · GA8 · GA10 · GA12 · GA13 · GA19 · GA20)
+  const pBilledRefuse = createSolioByokDesignProviders({fetch: async () => jsonReply({
+    content: [], stop_reason: 'refusal', stop_details: {category: 'reasoning_extraction'}, usage: {input_tokens: 800, output_tokens: 0},
+  })});
+  await assert.rejects(pBilledRefuse.claude.text.execute({key: DESIGN_KEYS.claude, ...pBilledRefuse.claude.text.prepare({prompt: 'x'})}),
+    e => e.code === 'AI_FORMAT' && e.unbilled === false, 'r8 GA2: reasoning_extraction 거절은 유료 정산 유지');
+  assert.equal(Refs.recommendReferencesForCanon({visualKeywords: ['디자인']}, Refs.PRESETS).some(r => r.id === 'modern_studio' && r.matched), true, 'r8 GA19: visualKeywords 디자인 매칭');
+  assert.deepEqual(Refs.hexesIn('aabbcc AaBbCc decade facade'), ['#aabbcc'], 'r8 GA20: 소문자 · 혼합 6자리 HEX 인식 및 영문 단어 제외');
+
+  // r8 GA3 · GA10: 일반 BYOK 402 제어 DB 기록 실패 뒤에도 디자인 경로가 즉시 차단되고 DB 복구 뒤 차단 해제 가능
+  const {DatabaseSync} = require('node:sqlite');
+  const {createSolioByokHost} = require('../src/solio-byok-host.cjs');
+  const dbShare = new DatabaseSync(':memory:');
+  let blockControlWrite = false;
+  const origPrepare = dbShare.prepare.bind(dbShare);
+  dbShare.prepare = (sql, ...rest) => {
+    const stmt = origPrepare(sql, ...rest);
+    if (String(sql).includes('INSERT INTO solio_byok_v1')) {
+      const origRun = stmt.run.bind(stmt);
+      stmt.run = (bucket, ...args) => {
+        if (bucket === 'control' && blockControlWrite) throw new Error('disk_io_error');
+        return origRun(bucket, ...args);
+      };
+    }
+    return stmt;
+  };
+  let reg402 = true;
+  const sharedProv = {
+    claude: {
+      verifyKey: async () => true,
+      prepare: ({text}) => ({request: {text}, rates: {inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000}, maxTokens: {inputTokens: 100, outputTokens: 100}}),
+      execute: async () => {
+        if (reg402) { blockControlWrite = true; throw Object.assign(new Error('pay'), {status: 402}); }
+        return {value: 'ok', usage: {inputTokens: 10, outputTokens: 10}};
+      },
+    },
+    openai: {verifyKey: async () => true, prepare: () => ({request: {}, rates: {inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000}, maxTokens: {inputTokens: 10, outputTokens: 10}}), execute: async () => ({value: 'ok', usage: {inputTokens: 1, outputTokens: 1}})},
+    gemini: {verifyKey: async () => true, prepare: () => ({request: {}, rates: {inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000}, maxTokens: {inputTokens: 10, outputTokens: 10}}), execute: async () => ({value: 'ok', usage: {inputTokens: 1, outputTokens: 1}})},
+  };
+  let designHits = 0;
+  const tickR8 = Date.UTC(2026, 11, 8);
+  const sharedHost = createSolioByokHost({
+    db: dbShare,
+    safeStorage: {isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'gnome_libsecret', encryptString: s => Buffer.from(s), decryptString: b => b.toString('utf8')},
+    getMemberId: () => 'member-r8-shared',
+    providers: sharedProv,
+    designProviders: {
+      claude: {
+        text: {
+          prepare: ({prompt}) => ({model: 'claude-sonnet-5-5', request: {prompt}, rates: {inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000}, maxTokens: {inputTokens: 100, outputTokens: 100}}),
+          execute: async () => { designHits++; return {value: 'ok', usage: {inputTokens: 10, outputTokens: 10}}; },
+        },
+      },
+    },
+    now: () => tickR8,
+    ensureSafeStorageReady: async () => true,
+  });
+  await sharedHost.registerKey('claude', DESIGN_KEYS.claude);
+  sharedHost.setPolicy({enabledProviders: ['claude'], limits: {dailyMicros: 1_000_000, monthlyMicros: 10_000_000}});
+  assert.equal(sharedHost.recordObservation({
+    provider: 'claude', accountId: 'acc-1',
+    observation: {memberId: 'member-r8-shared', accountId: 'acc-1', service: 'claude', source: 'auto', state: 'ok', transportOk: true, stateAt: tickR8,
+      live: {readAt: tickR8, session: {usedPercent: 100, resetsAt: tickR8 + 600_000}}},
+  }), true);
+  const regRes = await sharedHost.run({provider: 'claude', accountId: 'acc-1', requestId: 'req-r8-reg-402', payload: {text: 'hi'}});
+  assert.equal(regRes.reason, 'payment_required', 'r8 GA10: 일반 요청 402 발생');
+  blockControlWrite = false; reg402 = false;
+  const desBlocked = await sharedHost.runDesignTask({provider: 'claude', kind: 'text', prompt: 'hi', requestId: 'req-r8-des-after-reg'});
+  assert.deepEqual([desBlocked.route, desBlocked.reason, designHits], ['blocked', 'payment_required', 0], 'r8 GA10: 일반 보류 402 뒤 디자인 즉시 차단');
+  assert.equal(sharedHost.getCircuit({provider: 'claude', accountId: 'acc-1'}), 'payment_required');
+  assert.equal(sharedHost.acknowledgeBillingFix({provider: 'claude', accountId: 'acc-1'}), true, 'r8 GA3: DB 복구 뒤 같은 프로세스에서 차단 해제 성공');
+  dbShare.close();
+
+  // r8 GA5 · GA7 · GA12 · GA13: 경쟁사 미확인 메모 차단 · 절 단위 근거 필터 · 표식 반쪽/서로게이트 보존
+  const Canon = require('../src/solio-canon.cjs');
+  const tmpCanon = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-r8-canon-'));
+  t.after(() => fs.rmSync(tmpCanon, {recursive: true, force: true}));
+  const authCanon = {signedIn: true, sessionGeneration: 1, account: {synk_user_id: 'u-r8-canon'}};
+  const canonSvc = Canon.createSolioCanon({
+    userData: tmpCanon,
+    getAuthState: () => authCanon,
+    llm: {
+      describe: () => ({mode: 'cli', provider: 'claude'}),
+      runJson: async () => ({
+        ok: true,
+        value: {
+          fields: {
+            'identity.brandName': '가'.repeat(71) + '🌱' + '나'.repeat(4) + ' 9%',
+            'identity.oneLiner': '가'.repeat(198) + ' 9%',
+            'essence.proof': '월 매출 500만원 달성',
+          },
+          questions: ['질문 1?', '질문 2?'],
+          notes: [],
+        },
+      }),
+    },
+  });
+  const s0 = await canonSvc.snapshot();
+  const savedC = await canonSvc.save({
+    expectedVersion: s0.expectedVersion, sessionStamp: s0.sessionStamp,
+    canon: {identity: {brandName: '', oneLiner: ''}, competitors: [{name: '경쟁A', note: '월 매출 500만원 [확인 필요]'}]},
+  });
+  assert.equal(savedC.ok, true);
+  const prop = await canonSvc.guideDraft({expectedVersion: savedC.canon.version, sessionStamp: s0.sessionStamp});
+  assert.equal(prop.ok, true);
+  const bn = prop.proposal.identity.brandName;
+  assert.equal(bn.isWellFormed() && bn.endsWith('[확인 필요]'), true, 'r8 GA7: 이모지 서로게이트 보존 + 완전한 [확인 필요]');
+  assert.equal(prop.proposal.identity.oneLiner.endsWith('[확인 필요]'), true, 'r8 GA13: 끝부분 [ 잘림 없이 [확인 필요] 보존');
+  assert.match(prop.proposal.essence.proof, /\[확인 필요\]/, 'r8 GA12: 경쟁사 미확인 메모 숫자는 근거로 승격 금지');
+  // r8 GA5: 근거 문장 다른 절의 [확인 필요] 때문에 확인된 사실이 빠지지 않음
+  const {memberSubjectHash} = require('../src/solio-design-common.cjs');
+  const mergedGa5 = await Canon.resolveMergedPlan({
+    userData: tmpCanon,
+    member: 'u-r8-canon',
+    departmentBest: {
+      at: 1000,
+      profile: {
+        fields: {
+          products: [
+            {status: 'known', value: '시제품 20개', sourceSnippet: '시제품 20개, 출시일 [확인 필요]'},
+            {status: 'known', value: '확정되지 않은 99개', sourceSnippet: '확정되지 않은 99개 [확인 필요]'},
+          ],
+        },
+      },
+    },
+  });
+  assert.deepEqual(mergedGa5.fields.products, ['시제품 20개'], 'r8 GA5: 확정 절 사실 보존 + 미확인 절 제외');
+
+  // r8 GA8: 사무실 브랜드 키트 가져오기 시 보정 후 contrast와 기존 corrected 병합 저장
+  const Brand = require('../src/solio-design-brand.cjs');
+  const tmpBrand = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-r8-brand-'));
+  t.after(() => fs.rmSync(tmpBrand, {recursive: true, force: true}));
+  const whoBrand = {id: 'u-r8-brand', subjectHash: memberSubjectHash('u-r8-brand'), generation: 1};
+  const offDir = path.join(tmpBrand, 'Office', whoBrand.id, 'features', 'branding', 'dept01');
+  fs.mkdirSync(offDir, {recursive: true});
+  const offReadId = '20261208T010203Z-11111111-2222-3333-4444-555555555555';
+  const whiteKit = {
+    id: 'abcdef123456', v: 1, readId: offReadId, brandName: '샘플', code: 'A', name: '화이트톤', summary: '밝은 톤',
+    tagline: '밝은 하루', voice: '담백한 말투', keywords: ['밝음', '신뢰', '단정'],
+    palette: {primary: '#1A4FD6', secondary: '#E9EDF5', accent: '#B8643A', surface: '#FFFFFF', ink: '#FFFFFF'},
+    corrected: ['accent'],
+    typography: {heading: 'SUIT', body: 'Pretendard', numeral: 'Inter Tight', note: '기본'},
+    doList: ['명확한 위계', '충분한 여백'], dontList: ['과한 장식', '원색 남용'],
+    heroCopy: {headline: '밝게 시작합니다', subline: '단정한 안내 문구', cta: '시작하기'},
+    confirmedAt: 1000, updatedAt: 1000,
+  };
+  fs.writeFileSync(path.join(offDir, 'list.json'), JSON.stringify({
+    v: 1, about: {brandName: '', work: '', target: '', audienceMood: '', avoidColors: ''},
+    selected: {readId: offReadId, optionId: 'abcdef123456'}, custom: null, activeKit: whiteKit, pending: null, lastError: null,
+  }));
+  const brandSvc = Brand.createDesignBrand({root: path.join(tmpBrand, 'SolioDesign'), userData: tmpBrand});
+  const bImp = await brandSvc.importOffice(whoBrand);
+  assert.equal(bImp.ok, true, JSON.stringify(bImp));
+  const savedBrandList = JSON.parse(fs.readFileSync(path.join(tmpBrand, 'SolioDesign', whoBrand.subjectHash, 'brand', 'list.json'), 'utf8'));
+  assert.equal(savedBrandList.activeKit.contrast.inkOnSurface.grade, 'AAA', 'r8 GA8: 저장된 activeKit.contrast도 보정 후 AAA');
+  assert.deepEqual(savedBrandList.activeKit.corrected.sort(), ['accent', 'ink'], 'r8 GA8: 기존 corrected와 신규 ink 보정 병합');
+});

@@ -760,7 +760,7 @@ function wsOfficeHtml(){
   // 더 볼 것은 왼쪽 칸 끝(끝낸 카드 줄 밑)에, 선반은 아래에 선다. 휴대폰은 같은 차례로 한 줄에 선다.
   return `<section class="next-home wj-office" id="ws-office" aria-labelledby="ws-office-hello" data-room="${room}">
     <svg class="wj-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><filter id="wj-goo-f" x="-10%" y="-60%" width="120%" height="220%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b"/><feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 11 -4.25" result="g"/><feComposite in="SourceGraphic" in2="g" operator="atop"/></filter></defs></svg>
-    <div class="wj-stage">
+    <div class="wj-stage">${room?'':`${typeof quickDecisionsHomeHtml==='function'?quickDecisionsHomeHtml():''}`}
       <div class="wj-left">
         <p class="ws-office-date"><span class="ws-day" data-ws-day>${escape(wsDayNow())}</span><span class="ws-clock" data-ws-clock>${escape(wsClockNow())}</span></p>
         <h1 id="ws-office-hello" class="ws-hello wj-hello">${wsHelloHtml(model)}</h1>
@@ -909,6 +909,15 @@ function wsInboxHtml(){
   </section>`;
 }
 // 그리기 훅: 자료가 바뀌면(읽기 끝 · 시안 고름 · 일정 · SNS) 수와 사무실 · 받은편지함의 해당 칸만 바꾼다. 초점과 목록 스크롤은 지킨다.
+// 오늘 1분 결재판은 방을 고르지 않았을 때만 무대 맨 위에 선다. 방 고르기는 다시 그리지 않고 칠하기만 하므로 여기서 자리를 넣고 뺀다.
+function wsQuickDecisionsSlotSync(){
+  if(typeof document.querySelector!=='function'||typeof document.getElementById!=='function')return;
+  const stage=document.querySelector('#ws-office .wj-stage');if(!stage)return;
+  const slot=document.getElementById('ws-quick-decisions'),show=typeof quickDecisionsHomeHtml==='function'&&!workspaceInbox.open&&!wsOfficeRoom();
+  if(!show){slot?.remove?.();return;}
+  if(slot)return;
+  const html=quickDecisionsHomeHtml();if(html)stage.insertAdjacentHTML('afterbegin',html);
+}
 function workspaceTurnPaint(){
   if(typeof document==='undefined'||typeof document.querySelectorAll!=='function'||typeof state==='undefined'||!state.user)return;
   let model;try{model=workspaceTurnModel();}catch{return;}
@@ -919,6 +928,7 @@ function workspaceTurnPaint(){
   for(const badge of document.querySelectorAll('[data-crm-nav-count]')){badge.hidden=!crmTotal;badge.textContent=crmTotal>99?'99+':crmTotal?String(crmTotal):'';}
   for(const label of document.querySelectorAll('[data-crm-nav-sr]'))label.textContent=crmTotal?`, 긴급 ${crmTotal}건`:'';
   if(state.tab!=='home')return;
+  wsQuickDecisionsSlotSync();
   const active=document.activeElement,focusKey=active?.dataset?.key||'',focusAction=active?.dataset?.action||'',focusRoom=active?.dataset?.room,focusTip=active?.dataset?.tipAction||'';
   if(workspaceInbox.open)wsInboxPaint(model);
   else if(typeof wjOfficePaint==='function')wjOfficePaint(model);
@@ -1201,6 +1211,7 @@ function syncMarinHome({scroll=false}={}){
   if(state.tab!=='home'||!state.user)return;
   if(typeof waSyncMine==='function')waSyncMine();
   syncMarinNext();
+  if(typeof ensureQuickDecisions==='function')ensureQuickDecisions();
   const section=document.getElementById('marin-home'),log=document.getElementById('marin-conversation'),input=document.getElementById('marin-input'),send=document.getElementById('marin-send'),error=document.getElementById('marin-error');
   section?.classList.toggle('has-conversation',Boolean(marinHome.entries.length));
   if(log){log.innerHTML=marinConversationHtml();if(scroll)log.scrollTop=log.scrollHeight;}

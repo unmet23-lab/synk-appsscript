@@ -44,6 +44,14 @@ export const SOLIO_BACKUP = Object.freeze({
   ]),
 });
 
+// SYNK Calm(2026-12-08 유호님 승인): AI 일로 과열된 머리를 호흡 리듬과 소리로 식히는 앱이다. 로그인 없이 무료로 연다.
+// 웹 솔리오 홈은 synk.im/calm을 새 창으로, PC 앱은 Calm 전용 창(desktop/src/calm-window.cjs)으로 연다. 앱 원천은 experiences/synk-calm이다.
+export const SOLIO_CALM = Object.freeze({
+  id: 'calm', name: 'SYNK Calm', url: 'https://synk.im/calm/',
+  statusLabel: '로그인 없이 무료',
+  headline: '호흡 리듬과 소리로 과열된 머리를 식혀요.',
+});
+
 // 옛 회원 혜택 경로(저장된 PC 마지막 화면 · 뒤로 가기 기록 · 웹 #benefits/… 주소 · 옛 단추)를 새 자리로 잇는다.
 export const SOLIO_LEGACY_BENEFITS = Object.freeze({
   insight: Object.freeze({ view: 'insight', hash: '#account/insight' }),
@@ -60,6 +68,7 @@ export const SOLIO_SEARCH = Object.freeze([
   Object.freeze({ id: 'solio', title: '솔리오', where: 'SYNK SOLIO · AI 1인기업을 위한 통합 업무 앱', route: Object.freeze({ view: 'solio', section: 'home' }), hash: '#solio', words: '솔리오 solio 싱크 솔리오 1인 사업 1인기업 혼자 업무 도구 shift 시프트' }),
   Object.freeze({ id: 'solio-subscriptions', title: 'AI 구독 관리', where: '솔리오 · PC 앱 · 회원 무료', route: Object.freeze({ view: 'solio', section: 'subscriptions' }), hash: '#solio/subscriptions', words: 'ai 구독 계정판 구독 계정 사용량 남은 양 한도 초기화 결제일 구독료' }),
   Object.freeze({ id: 'solio-backup', title: '백업·복구', where: '솔리오 · 준비 중', route: Object.freeze({ view: 'solio', section: 'backup' }), hash: '#solio/backup', words: '백업 복구 되살리기 새 pc 암호화 클라우드' }),
+  Object.freeze({ id: 'solio-calm', title: SOLIO_CALM.name, where: '솔리오 · 로그인 없이 무료', route: Object.freeze({ view: 'solio', section: 'home' }), hash: '#solio', words: 'calm 캄 명상 호흡 쉼 휴식 소리 사운드 두통 피로 머리 식히기 집중 수면 잠' }),
   Object.freeze({ id: 'insight', title: '내 성향', where: '내 계정 · 맞춤 정보', route: Object.freeze({ view: 'insight' }), hash: '#account/insight', words: '성향 내 성향 맞춤 맞춤 정보 관심사 도움 방식 배우는 이유 학습 기록' }),
   Object.freeze({ id: 'care', title: '플레저', where: '회원 혜택', route: Object.freeze({ view: 'benefits', benefitId: 'care' }), hash: '#benefits/care', words: '플레저 회원 혜택 경조사 생일 음력 기념일 연락 안부 장부 마음' }),
 ]);

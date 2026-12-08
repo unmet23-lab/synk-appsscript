@@ -221,6 +221,12 @@ test('payCard includes 1-click bank guide copy button, shareCard and addonsCard 
   assert.match(addonsHtml, /상세페이지 상단 전환 보강/);
   assert.match(addonsHtml, /인플루언서 채널 확산/);
   assert.match(addonsHtml, /월간 숏폼 훅 변형과 성과 점검/);
+  assert.match(addonsHtml, /실물 굿즈와 패키지 마스터 키트/);
+  assert.match(addonsHtml, /CS와 SNS 전용 브랜드 스티커 12종 팩/);
+  assert.match(addonsHtml, /2026 AI 기본법과 매체 심의 안심 키트/);
+  assert.match(addonsHtml, /영, 일, 중 다국어 현지화 캠페인 팩/);
+  assert.match(addonsHtml, /브랜드 모델 운영 룰북과 30일 튜닝 보장/);
+  assert.equal((addonsHtml.match(/data-addon-card="/g) || []).length, 9);
   assert.match(addonsHtml, /안내 도착/);
   assert.match(addonsHtml, /무료 포함/);
   assert.match(addonsHtml, /상단 GIF 시안 준비 완료/);
@@ -255,6 +261,48 @@ test('payCard includes 1-click bank guide copy button, shareCard and addonsCard 
   assert.match(multiAddonsHtml, /닫힘/);
   assert.match(multiAddonsHtml, /이번 달 마감으로 닫았어요/);
   assert.doesNotMatch(multiAddonsHtml, /<div class="sx-addon-meta"><\/div>/);
+
+  // GPT GA2: 동시 진행 중 요청 4건 한도에 닿으면 나머지 카드의 요청 버튼과 입력 양식을 닫고 안내를 보인다
+  const fullOpenHtml = addonsCard({
+    canAddon: true,
+    addons: [
+      { id: 'o1', addonId: 'sales-tracking', status: 'sent', at: '2026-12-08T01:00:00Z' },
+      { id: 'o2', addonId: 'detail-boost', status: 'reviewing', at: '2026-12-08T02:00:00Z' },
+      { id: 'o3', addonId: 'influencer-spread', status: 'quoted', at: '2026-12-08T03:00:00Z' },
+      { id: 'o4', addonId: 'monthly-hooks', status: 'active', at: '2026-12-08T04:00:00Z' },
+    ],
+  }, { openAddon: 'goods-print-kit' });
+  assert.match(fullOpenHtml, /진행 중인 추가 서비스 요청 4건이 모두 찼어요/);
+  assert.doesNotMatch(fullOpenHtml, /data-room-do="addon-open"/);
+  assert.doesNotMatch(fullOpenHtml, /data-form="addon-request"/);
+
+  // GPT GA2: 누적 기록 20건(종료 17 + 진행 3)에 닿으면 4건 미만이어도 새 요청을 닫고 누적 한도 안내를 보인다
+  const fullTotalList = [
+    ...Array.from({ length: 17 }, (_, i) => ({ id: `c${i}`, addonId: 'sales-tracking', status: 'closed', at: `2026-12-08T00:${String(i).padStart(2, '0')}:00Z` })),
+    { id: 'a1', addonId: 'detail-boost', status: 'sent', at: '2026-12-08T01:00:00Z' },
+    { id: 'a2', addonId: 'influencer-spread', status: 'reviewing', at: '2026-12-08T02:00:00Z' },
+    { id: 'a3', addonId: 'monthly-hooks', status: 'quoted', at: '2026-12-08T03:00:00Z' },
+  ];
+  const fullTotalHtml = addonsCard({ canAddon: true, addons: fullTotalList }, { openAddon: 'goods-print-kit' });
+  assert.match(fullTotalHtml, /이 방의 추가 서비스 요청 20건이 모두 찼어요/);
+  assert.doesNotMatch(fullTotalHtml, /진행 중인 추가 서비스 요청 4건이 모두 찼어요/);
+  assert.doesNotMatch(fullTotalHtml, /data-room-do="addon-open"/);
+  assert.doesNotMatch(fullTotalHtml, /data-form="addon-request"/);
+
+  // GPT GA3: 카탈로그 밖 열린 요청 1건 + 현재 카탈로그 3건 = 4건이어도 동시 한도 안내를 보이고 9카드만 유지한다
+  const mixedOpenHtml = addonsCard({
+    canAddon: true,
+    addons: [
+      { id: 'u1', addonId: 'legacy-unknown-addon', status: 'sent', at: '2026-12-08T01:00:00Z' },
+      { id: 'o2', addonId: 'detail-boost', status: 'reviewing', at: '2026-12-08T02:00:00Z' },
+      { id: 'o3', addonId: 'influencer-spread', status: 'quoted', at: '2026-12-08T03:00:00Z' },
+      { id: 'o4', addonId: 'monthly-hooks', status: 'active', at: '2026-12-08T04:00:00Z' },
+    ],
+  }, { openAddon: 'goods-print-kit' });
+  assert.match(mixedOpenHtml, /진행 중인 추가 서비스 요청 4건이 모두 찼어요/);
+  assert.equal((mixedOpenHtml.match(/data-addon-card="/g) || []).length, 9);
+  assert.doesNotMatch(mixedOpenHtml, /data-room-do="addon-open"/);
+  assert.doesNotMatch(mixedOpenHtml, /data-form="addon-request"/);
 });
 
 test('marketingScreen renders 10-second sales stats upload block only when canUpload is enabled', () => {

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920">
+  <!-- Pure-path official NOCTIN vector wordmark for Adobe After Effects 2027 finish rail (moonlight silver over twilight sky, aligned x=480) -->
+  <g id="noctin-emblem" transform="translate(540 340) scale(0.088) translate(-2446 -500)">
+    <rect x="0.0" y="0.0" width="118.0" height="1000.0" fill="#F8FAFC"/>
+    <rect x="648.0" y="0.0" width="118.0" height="1000.0" fill="#F8FAFC"/>
+    <path fill="#F8FAFC" d="M0 0L145.6 0L760 1000L614.4 1000Z"/>
+    <path d="M1831.8 377.6A444.0 444.0 0 1 1 1571.3 88.3" fill="none" stroke="#F8FAFC" stroke-width="118"/>
+    <circle cx="1735.0" cy="202.9" r="154" fill="#60A5FA"/>
+    <path d="M2865.0 797.1A444.0 444.0 0 1 1 2865.0 202.9" fill="none" stroke="#F8FAFC" stroke-width="118"/>
+    <rect x="3000.0" y="0.0" width="740.0" height="118.0" fill="#F8FAFC"/>
+    <rect x="3314.0" y="0.0" width="118.0" height="1000.0" fill="#F8FAFC"/>
+    <rect x="3875.0" y="0.0" width="118.0" height="1000.0" fill="#F8FAFC"/>
+    <rect x="4132.0" y="0.0" width="118.0" height="1000.0" fill="#F8FAFC"/>
+    <rect x="4780.0" y="0.0" width="118.0" height="1000.0" fill="#F8FAFC"/>
+    <path fill="#F8FAFC" d="M4131.956302511963 0L4277.6 0L4891.956302511963 1000L4746.4 1000Z"/>
+  </g>
+</svg>

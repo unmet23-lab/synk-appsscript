@@ -138,7 +138,7 @@ ROSTER = {
     'yuho-context.webp': 'docs/디자인/synk.im_PULSE로스터개편_시안_20261208/img/yuho-context.webp',
     **{f'roster-{k.lower()}.webp': f'{CAST}/site/img/groups/{k}/1.webp' for k in ('OPALIN', 'RIVET', 'SWELL', 'NOCTIN')},
     **{f'logo-{k.lower()}.webp': f'{CAST}/그룹로고/{k}.webp' for k in ('OPALIN', 'RIVET', 'SWELL', 'NOCTIN')},
-    **{f'char-{k}.webp': f'{CHAR}/{k}-studio-169.webp' for k in ('mongle', 'solio', 'nero', 'yuzu', 'bito')},
+    **{f'char-{k}.webp': f'{CHAR}/{k}-studio-169.webp' for k in ('mongle', 'solio', 'noya', 'yuzu', 'bito')},
 }
 ROSTER_DIR = os.path.join(V11, 'roster')
 os.makedirs(ROSTER_DIR, exist_ok=True)

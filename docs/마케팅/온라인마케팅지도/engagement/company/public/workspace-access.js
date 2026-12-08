@@ -102,6 +102,8 @@ function waViewAllowed(view,section=''){
   if(['content','studio'].includes(view))return waFeature('production');
   if(['social','marketing','mine','team','all','overview','analysis','history','summary','channels','collection'].includes(view))return waFeature('social');
   if(view==='admin'||view==='tips'||view==='rsi'||view==='collected'||view==='workflow-board')return isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode());
+  // 오리진 현황판(12-07): 관리자 전용, 체험에는 없다. 화면 파일이 없는 배포에서는 열지 않는다.
+  if(view==='origin-board')return isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode())&&typeof originBoardPage==='function';
   if(view==='members')return Boolean(state.user);if(view==='settings')return isAdmin();
   return true;
 }

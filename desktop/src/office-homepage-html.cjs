@@ -18,12 +18,19 @@ const VOID = set('area base br col embed hr img input link meta param source tra
 const DROP = set('script iframe object embed applet noscript noembed noframes xmp plaintext template math foreignobject audio video frameset portal fencedframe');
 const SVG = set('svg g path circle ellipse rect line polyline polygon defs lineargradient radialgradient stop clippath');
 const TAGS = new Set([...SVG, ...set('a abbr address article aside b blockquote br button caption cite code col colgroup dd details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input kbd label li main mark meter nav ol optgroup option p pre progress q s section select small span strong sub summary sup table tbody td textarea tfoot th thead time tr u ul wbr')]);
-const TEXT_ATTR = set('class title alt placeholder role lang dir datetime scope');
+const TEXT_ATTR = set('class title alt placeholder role lang dir datetime scope autocomplete inputmode');
 const NUMBER_ATTR = set('width height colspan rowspan span start value min max low high optimum tabindex');
-const FLAG_ATTR = set('checked disabled open hidden readonly selected reversed');
+const FLAG_ATTR = set('checked disabled open hidden readonly selected reversed required multiple novalidate autofocus');
 const SVG_ATTR = set('viewbox preserveaspectratio fill fill-rule fill-opacity clip-rule clip-path clippathunits stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset stroke-opacity stroke-miterlimit d cx cy r rx ry x y x1 y1 x2 y2 fx fy points transform offset stop-color stop-opacity opacity gradientunits gradienttransform vector-effect width height');
 const INPUT_TYPES = set('text email tel search number checkbox radio range date');
 const DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
+/* 디자인실 시안(2026-12-08 설계 2.2 A4 · CA6 · GA10 · GA11): 생성기 · 삽입기 · 무해화기가 같은 세 가지 MIME만 쓴다 */
+/* GA13: image/jpg 같은 비표준 이름은 받지 않는다(png · jpeg · webp 세 가지만) */
+const DESIGN_DATA_IMAGE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i;
+const DESIGN_HTML_LIMITS = Object.freeze({maxInputBytes: 3 * 1024 * 1024, maxMarkupBytes: 120 * 1024, maxImageDataChars: 2_400_000, maxSingleImageDataChars: 700_000});
+/* 한 번의 무해화 동안만 바뀌는 그림 규칙. 무해화는 동기 함수라 호출 사이에 섞이지 않는다 */
+let imageRule = {pattern: DATA_IMAGE, single: Infinity};
+const imageOK = v => v.length <= imageRule.single && imageRule.pattern.test(v);
 const NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_:.-]{0,79}$/u;
 
 const lower = s => s.replace(/[A-Z]+/g, m => m.toLowerCase()); // 글자 수가 바뀌지 않게 영문만 내린다
@@ -118,7 +125,7 @@ const escapeHard = s => escapeSoft(s.replace(/&/g, '&amp;'));
 // ───────────── CSS ─────────────
 
 const URL_CALL = /url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)"']*))\s*\)?/gi;
-const URL_OK = v => /^#[\w-]{1,80}$/.test(v) || DATA_IMAGE.test(v);
+const URL_OK = v => /^#[\w-]{1,80}$/.test(v) || imageOK(v);
 const CSS_BAD = /@(?:import|charset|namespace|-moz-document)|expression\s*\(|(?:java|vb)script\s*:|-moz-binding|(?<![\w-])behavior\s*:|image-set\s*\(|(?<![\w-])(?:src|image|cross-fade|element)\s*\(|<\s*[/!]|-->|\\/i;
 /* CSS 주석을 빈칸으로. 따옴표 글 안의 「/*」는 글이다. 따옴표는 줄이 바뀌면 끝나고, 닫지 않은 주석 뒤는 버린다 */
 function stripComments(css) {
@@ -207,13 +214,13 @@ const DASH_RANGE = new RegExp('(\\d) ?' + DASH + ' ?(?=\\d)', 'gi'), MARK_HEAD =
 const plainMarks = (text, head = true) => { const t = text.replace(DASH_RANGE, '$1~'); return (head ? t.replace(MARK_HEAD, '$1') : t).replace(MARK, ', '); };
 /* CSS에서 화면에 보이는 글은 content의 따옴표 글뿐이다. 선택자와 이름은 바꾸지 않는다 */
 const cssMarks = css => css.replace(/(?<![\w-])content\s*:(?:"[^"\n]*"|'[^'\n]*'|[^;{}"'])*/gi, decl => decl.replace(/"[^"\n]*"|'[^'\n]*'/g, q => q.replace(/·/g, ',').replace(/—/g, '-')));
-function attributes(name, attrs, tidy = false) {
+function attributes(name, attrs, tidy = false, allowExternalHref = true) {
   const say = v => (tidy ? plainMarks(v) : v);
   const out = [], svg = SVG.has(name), kind = name === 'input' ? lower(attrs.get('type') || '').trim() : '';
   let external = false;
   for (const [k, raw] of attrs) {
     if (k === 'id' || k === 'for') { if (NAME.test(raw)) out.push([k, raw]); }
-    else if (TEXT_ATTR.has(k) || /^aria-[a-z]{2,24}$/.test(k)) out.push([k, textValue(/^(?:class|role|lang|dir|datetime|scope)$/.test(k) || /^aria-(?!label$|description$|roledescription$|valuetext$|placeholder$)/.test(k) ? raw : say(raw)), true]);
+    else if (TEXT_ATTR.has(k) || /^aria-[a-z]{2,24}$/.test(k)) out.push([k, textValue(/^(?:class|role|lang|dir|datetime|scope|autocomplete|inputmode)$/.test(k) || /^aria-(?!label$|description$|roledescription$|valuetext$|placeholder$)/.test(k) ? raw : say(raw)), true]);
     else if (k === 'style') { const css = sanitizeCss(decode(raw, true).replace(/[{}]/g, ' ')); if (css) out.push([k, escapeHard(css), true]); }
     else if (svg && SVG_ATTR.has(k)) { if (/^(?:[\w\s#.,%()+-]*|url\(#[\w-]+\))$/.test(raw) && (!/url/i.test(raw) || /^url\(#[\w-]+\)$/.test(raw))) out.push([k, raw]); }
     // 하나만 고르는 단추의 묶음 이름과 날짜 칸의 처음 값
@@ -221,8 +228,13 @@ function attributes(name, attrs, tidy = false) {
     else if (k === 'value' && kind === 'date') { if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) out.push([k, raw]); }
     else if (NUMBER_ATTR.has(k)) { if (/^-?\d{1,5}(?:\.\d{1,3})?%?$/.test(raw)) out.push([k, raw]); }
     else if (FLAG_ATTR.has(k)) out.push([k, '']);
-    else if (k === 'href' && name === 'a') { const h = safeHref(raw); external = !!h.external; out.push([k, escapeHard(h.href), true]); }
-    else if (k === 'src' && name === 'img') { const v = raw.trim(); if (DATA_IMAGE.test(v)) out.push([k, v]); }
+    else if (k === 'href' && name === 'a') {
+      const h = safeHref(raw);
+      // GA6 · GA8: 자립형 디자인 시안(allowEmbeddedImages)에서는 검증된 내부 앵커(#...)만 남기고 HTTPS · mailto · tel 등 모든 외부 이동을 막는다
+      if (!allowExternalHref) { out.push([k, h.href.startsWith('#') ? escapeHard(h.href) : '#', true]); }
+      else { external = !!h.external; out.push([k, escapeHard(h.href), true]); }
+    }
+    else if (k === 'src' && name === 'img') { const v = raw.trim(); if (imageOK(v)) out.push([k, v]); }
     else if (k === 'type' && name === 'input') out.push([k, INPUT_TYPES.has(raw.toLowerCase()) ? raw.toLowerCase() : 'text']);
   }
   if (external) out.push(['target', '_blank'], ['rel', 'noopener noreferrer']);
@@ -230,12 +242,32 @@ function attributes(name, attrs, tidy = false) {
   return out.map(([k, v, done]) => ` ${k}="${done ? v : escapeSoft(v)}"`).join('');
 }
 /* 자립형 HTML 문서 하나를 무해하게 다시 짓는다. 글이 아니거나 너무 크면 빈 글이다 */
-function sanitizeHomepageHtml(source, {tidy = false} = {}) {
-  if (typeof source !== 'string' || Buffer.byteLength(source) > MAX_INPUT) return '';
+function sanitizeHomepageHtml(source, options = {}) {
+  const {tidy = false, allowEmbeddedImages = false} = options || {};
+  const limits = allowEmbeddedImages ? {...DESIGN_HTML_LIMITS, ...pickLimits(options)} : {maxInputBytes: MAX_INPUT, ...pickLimits(options)};
+  if (typeof source !== 'string' || Buffer.byteLength(source) > limits.maxInputBytes) return '';
+  const before = imageRule;
+  imageRule = allowEmbeddedImages ? {pattern: DESIGN_DATA_IMAGE, single: limits.maxSingleImageDataChars ?? DESIGN_HTML_LIMITS.maxSingleImageDataChars} : {pattern: DATA_IMAGE, single: Infinity};
+  let out;
+  try { out = rebuild(source, tidy, !allowEmbeddedImages); } finally { imageRule = before; }
+  // GA11: 디자인 판은 돌려주기 전에 같은 한도(마크업 · 그림 합계 · 그림 한 장)로 다시 재고, 넘으면 실패 규약(빈 글)을 따른다
+  if (allowEmbeddedImages && out) {
+    const {maxMarkupBytes, maxImageDataChars, maxSingleImageDataChars} = limits;
+    if (!fitsDesignHtml(out, {maxInputBytes: Number.MAX_SAFE_INTEGER, maxMarkupBytes, maxImageDataChars, maxSingleImageDataChars})) return '';
+  }
+  return out;
+}
+const LIMIT_KEYS = ['maxInputBytes', 'maxMarkupBytes', 'maxImageDataChars', 'maxSingleImageDataChars'];
+function pickLimits(options) {
+  const out = {};
+  for (const k of LIMIT_KEYS) if (Number.isSafeInteger(options?.[k]) && options[k] > 0) out[k] = options[k];
+  return out;
+}
+function rebuild(source, tidy, allowExternalHref = true) {
   const body = [], styles = [], stack = [];
   let title = '', root = '', bodyAttrs = null, skip = null, depth = 0, head = true;
   const say = (text, first = head) => (tidy ? plainMarks(text, first) : text);
-  const open = (name, attrs) => { body.push(`<${name}${attributes(name, attrs, tidy)}>`); if (!VOID.has(name)) stack.push(name); };
+  const open = (name, attrs) => { body.push(`<${name}${attributes(name, attrs, tidy, allowExternalHref)}>`); if (!VOID.has(name)) stack.push(name); };
   const closeTop = () => body.push(`</${stack.pop()}>`);
   for (const t of tokens(source.toWellFormed())) {
     if (skip) {
@@ -278,6 +310,83 @@ function sanitizeHomepageHtml(source, {tidy = false} = {}) {
 }
 /* 저장해도 되는 판인지: 무해화를 거쳐도 그대로이고 80KB 안이다 */
 const fits = html => !!html && Buffer.byteLength(html) <= MAX_BYTES;
+/* 디자인실 시안의 크기 검사. 그림 한 장 · 그림 합계 · 그림을 뺀 마크업과 CSS 바이트를 따로 잰다 */
+const DATA_URI = /data:image\/[a-z0-9.+-]{1,20};base64,[A-Za-z0-9+/=]*/iy;
+/*
+ * GA12: 실제로 그림이 되는 자리만 잰다 — <img src="data:..."> 속성과 CSS url(...) 값(<style> 안과 style 속성).
+ * 본문 글이나 다른 속성에 적힌 예시 「data:image/...」 글은 마크업으로 세고 지우지 않는다.
+ * 돌려주는 값: [{start, end, value}] (겹치지 않고 앞에서 뒤로)
+ */
+function embeddedImageRanges(html) {
+  const out = [];
+  const grab = at => {
+    DATA_URI.lastIndex = at;
+    const m = DATA_URI.exec(html);
+    if (!m || !m[0].length) return null;
+    const item = {start: at, end: at + m[0].length, value: m[0]};
+    out.push(item);
+    return item;
+  };
+  // GA8 · GA9: 해당 CSS 구간 [from, to]만 잘라 훑고, 주석과 CSS 문자열 리터럴("...", '...', &quot;...&quot;, &#39;...&#39;) 안의 url(은 건너뛴다
+  const cssUrls = (from, to) => {
+    if (to <= from) return;
+    const sub = html.slice(from, to);
+    const tok = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|&quot;(?:\\[\s\S]|(?!&quot;)[\s\S])*?&quot;|&#39;(?:\\[\s\S]|(?!&#39;)[\s\S])*?&#39;|url\(\s*(&quot;|&#39;|["'])?/gi;
+    for (let m; (m = tok.exec(sub));) {
+      if (!/^url\(/i.test(m[0])) continue;
+      const hit = grab(from + tok.lastIndex);
+      const q = m[1] || '';
+      if (hit) {
+        let next = hit.end - from;
+        if (q && sub.startsWith(q, next)) next += q.length;
+        tok.lastIndex = Math.max(tok.lastIndex, next);
+      } else if (q) {
+        const close = sub.indexOf(q, tok.lastIndex);
+        if (close >= 0) tok.lastIndex = close + q.length;
+      }
+    }
+  };
+  const scan = /<!--[\s\S]*?(?:-->|$)|(<style\b[^>]*>)([\s\S]*?)(?:<\/style\s*>|$)|<([a-z][a-z0-9-]*)\b([^>]*)>?/gi;
+  for (let m; (m = scan.exec(html));) {
+    if (m[1] !== undefined) { const from = m.index + m[1].length; cssUrls(from, from + m[2].length); continue; }
+    if (m[3] === undefined) continue;
+    const attrsAt = m.index + 1 + m[3].length, attrs = m[4] || '', end = attrsAt + attrs.length;
+    const attr = /\s([a-z][a-z0-9:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+    for (let a; (a = attr.exec(attrs));) {
+      const name = a[1].toLowerCase(), value = a[2] ?? a[3] ?? a[4] ?? '';
+      const valueAt = attrsAt + a.index + a[0].length - value.length - (a[4] === undefined ? 1 : 0);
+      if (name === 'src' && m[3].toLowerCase() === 'img') { const lead = value.length - value.trimStart().length; grab(valueAt + lead); }
+      else if (name === 'style') cssUrls(valueAt, valueAt + value.length);
+    }
+    scan.lastIndex = Math.max(scan.lastIndex, end);
+  }
+  return out;
+}
+function measureDesignHtml(html) {
+  const text = String(html || '');
+  let total = 0, largest = 0, count = 0, badMime = false, imageBytes = 0;
+  for (const r of embeddedImageRanges(text)) {
+    count++; total += r.value.length; largest = Math.max(largest, r.value.length); imageBytes += r.value.length; // base64는 ASCII라 글자 수 = 바이트
+    if (!DESIGN_DATA_IMAGE.test(r.value)) badMime = true;
+  }
+  const markupBytes = Buffer.byteLength(text) - imageBytes;
+  return {count, total, largest, badMime, markupBytes};
+}
+function fitsDesignHtml(html, options = {}) {
+  if (!html || typeof html !== 'string') return false;
+  const limits = {...DESIGN_HTML_LIMITS, ...pickLimits(options)};
+  if (Buffer.byteLength(html) > limits.maxInputBytes) return false;
+  const m = measureDesignHtml(html);
+  return !m.badMime && m.largest <= limits.maxSingleImageDataChars && m.total <= limits.maxImageDataChars && m.markupBytes <= limits.maxMarkupBytes;
+}
+/* 내장 그림을 모두 뺀 판(그림 예산을 넘었을 때 SVG로 바꾸기 전 단계, 슬롭 검사의 글 부분) */
+function stripEmbeddedImages(html, replacement = '') {
+  const text = String(html || ''), parts = [];
+  let at = 0;
+  for (const r of embeddedImageRanges(text)) { parts.push(text.slice(at, r.start), replacement); at = r.end; }
+  parts.push(text.slice(at));
+  return parts.join('');
+}
 
 // ───────────── 디자인 시그널 ─────────────
 
@@ -459,4 +568,5 @@ function designPrint(html) {
   return out.join('');
 }
 
-module.exports = {sanitizeHomepageHtml, sectionsOf, designPrint, plainMarks, sanitizeCss, extractDesignSignals, fits, tokens, CSP, MAX_BYTES, MAX_INPUT};
+module.exports = {sanitizeHomepageHtml, sectionsOf, designPrint, plainMarks, sanitizeCss, extractDesignSignals, fits, tokens, CSP, MAX_BYTES, MAX_INPUT,
+  fitsDesignHtml, measureDesignHtml, stripEmbeddedImages, DESIGN_HTML_LIMITS, DESIGN_DATA_IMAGE};

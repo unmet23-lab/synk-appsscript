@@ -1,0 +1,613 @@
+/* 오리진 직통 지시창과 진행 현황판(2026-12-07). 워크스페이스 토큰(--ws-*)을 쓰고 .origin-board, .ob-modal-form 아래에 가둔다.
+   현황판(안쪽 판)과 지시 창(#overlay)은 밤에 워크스페이스 흑요석 토큰을 받는다. 아래 검정 규칙은 토큰이 닿지 않는 강조만 보탠다.
+   인라인 style을 쓰지 않는다(CSP style-src 'self'). */
+
+.origin-board,
+.ob-modal-form {
+  --ob-wait-bg: var(--ws-warn-bg, rgba(251, 191, 36, 0.16));
+  --ob-wait-ink: var(--ws-warn, #8A5A00);
+  --ob-info-bg: var(--ws-accent-soft, rgba(11, 11, 12, 0.06));
+  --ob-info-ink: var(--ws-ink-secondary, #46464A);
+  --ob-ok-bg: var(--ws-ok-bg, rgba(18, 128, 92, 0.12));
+  --ob-ok-ink: var(--ws-ok, #12805C);
+  --ob-danger-bg: var(--ws-danger-bg, rgba(194, 53, 43, 0.1));
+  --ob-danger-ink: var(--ws-danger, #C2352B);
+  --ob-primary: var(--ws-cta, #141414);
+  --ob-primary-ink: var(--ws-cta-ink, #FFFFFF);
+  --ob-primary-hover: var(--ws-cta-hover, #000000);
+  color: var(--ws-ink);
+  font-family: var(--ws-sans);
+}
+
+.origin-board {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.origin-board *,
+.origin-board *::before,
+.origin-board *::after,
+.ob-modal-form *,
+.ob-modal-form *::before,
+.ob-modal-form *::after {
+  box-sizing: border-box;
+}
+
+.ob-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 머리 */
+.origin-board .ob-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--ws-line);
+}
+
+.origin-board .ob-head-copy {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+
+.origin-board .ob-eyebrow {
+  margin: 0 0 6px;
+  color: var(--ws-accent);
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.origin-board h1 {
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.origin-board .ob-desc {
+  margin: 8px 0 0;
+  max-width: 640px;
+  color: var(--ws-ink-secondary);
+  font-size: 14.5px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.origin-board .ob-head-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 즉시 지시 바 */
+.origin-board .ob-bar {
+  display: grid;
+  grid-template-columns: minmax(110px, 140px) minmax(84px, 100px) minmax(0, 1fr) auto;
+  gap: 8px;
+  margin: 18px 0 14px;
+  padding: 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-md, 14px);
+  background: var(--ws-surface);
+}
+
+.ob-select,
+.ob-input,
+.ob-textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--ws-control-line);
+  border-radius: var(--ws-radius-sm, 10px);
+  background: var(--ws-canvas);
+  color: var(--ws-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.ob-select,
+.ob-input {
+  min-height: 40px;
+  padding: 0 12px;
+}
+
+.ob-textarea {
+  padding: 10px 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.ob-input::placeholder,
+.ob-textarea::placeholder {
+  color: var(--ws-ink-muted);
+}
+
+.ob-select:focus,
+.ob-input:focus,
+.ob-textarea:focus {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 1px;
+  border-color: var(--ws-control-hover);
+}
+
+/* 단추 */
+.ob-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--ws-control-line);
+  border-radius: 999px;
+  background: var(--ws-canvas);
+  color: var(--ws-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ob-btn:hover:not(:disabled) {
+  border-color: var(--ws-control-hover);
+}
+
+.ob-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ob-btn-primary {
+  border-color: var(--ob-primary);
+  background: var(--ob-primary);
+  color: var(--ob-primary-ink);
+}
+
+.ob-btn-primary:hover:not(:disabled) {
+  border-color: var(--ob-primary-hover);
+  background: var(--ob-primary-hover);
+}
+
+.ob-btn-ghost {
+  border-color: var(--ws-line);
+  background: transparent;
+  color: var(--ws-ink-secondary);
+}
+
+.ob-link {
+  color: var(--ws-ink-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ob-link:hover {
+  color: var(--ws-ink);
+}
+
+/* 레인 */
+.origin-board .ob-lanes {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 4px;
+  border: 1px solid var(--ws-line);
+  border-radius: 999px;
+  background: var(--ws-surface);
+  scrollbar-width: none;
+}
+
+.origin-board .ob-lanes::-webkit-scrollbar {
+  display: none;
+}
+
+.origin-board .ob-lane {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ws-ink-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.origin-board .ob-lane:hover {
+  color: var(--ws-ink);
+}
+
+.origin-board .ob-lane.is-on {
+  background: var(--ws-canvas);
+  color: var(--ws-ink);
+  box-shadow: 0 0 0 1px var(--ws-line), var(--ws-shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.06));
+}
+
+.origin-board .ob-lane-n {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ws-surface-subtle);
+  color: var(--ws-ink-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.origin-board .ob-sync {
+  margin: 12px 2px;
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+}
+
+.origin-board .ob-inline-error {
+  margin: 12px 2px 0;
+  color: var(--ws-danger);
+  font-size: 13.5px;
+}
+
+/* 카드 */
+.origin-board .ob-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.origin-board .ob-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-md, 14px);
+  background: var(--ws-canvas);
+}
+
+.origin-board .ob-card-top,
+.origin-board .ob-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.ob-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--ws-surface-subtle);
+  color: var(--ws-ink-secondary);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ob-badge.is-wait { background: var(--ob-wait-bg); color: var(--ob-wait-ink); }
+.ob-badge.is-info { background: var(--ob-info-bg); color: var(--ob-info-ink); }
+.ob-badge.is-accent { background: var(--ws-ink); color: var(--ws-canvas); }
+.ob-badge.is-ok { background: var(--ob-ok-bg); color: var(--ob-ok-ink); }
+.ob-badge.is-warn { background: var(--ob-wait-bg); color: var(--ob-wait-ink); }
+.ob-badge.is-danger { background: var(--ob-danger-bg); color: var(--ob-danger-ink); }
+.ob-badge.is-muted { background: transparent; border: 1px solid var(--ws-line); color: var(--ws-ink-muted); }
+.ob-badge.is-soft { background: transparent; border: 1px solid var(--ws-line); color: var(--ws-ink-secondary); }
+
+.origin-board .ob-card-title {
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.origin-board .ob-card-body,
+.origin-board .ob-card-note,
+.origin-board .ob-card-kv {
+  margin: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  white-space: pre-line;
+}
+
+.origin-board .ob-card-body {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.origin-board .ob-card-body.is-expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.origin-board .ob-more {
+  justify-self: start;
+  min-height: 32px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ws-ink-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.origin-board .ob-more:hover {
+  color: var(--ws-ink);
+}
+
+.origin-board .ob-card-note {
+  padding: 8px 10px;
+  border-radius: var(--ws-radius-sm, 10px);
+  background: var(--ws-surface);
+  font-size: 13px;
+}
+
+.origin-board .ob-card-kv span {
+  display: inline-block;
+  margin-right: 8px;
+  color: var(--ws-ink-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.origin-board .ob-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.origin-board .ob-meta {
+  margin: 0;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.origin-board .ob-decision {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--ws-line);
+}
+
+.origin-board .ob-decision-label {
+  color: var(--ws-ink);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.origin-board .ob-revise {
+  display: grid;
+  gap: 8px;
+}
+
+.origin-board .ob-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 40px 16px;
+  border: 1px dashed var(--ws-line);
+  border-radius: var(--ws-radius-md, 14px);
+  color: var(--ws-ink-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.origin-board .ob-empty p {
+  margin: 0;
+}
+
+.origin-board .ob-empty.is-error {
+  color: var(--ws-danger);
+}
+
+.ob-nav-badge:empty {
+  display: none;
+}
+
+/* 지시 창(모달) */
+.ob-modal-form {
+  display: grid;
+  gap: 14px;
+}
+
+.ob-form-error:empty {
+  display: none;
+}
+
+.ob-chips {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.ob-chips-legend,
+.ob-field-label {
+  display: block;
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.ob-field-label small {
+  color: var(--ws-ink-muted);
+  font-weight: 500;
+}
+
+.ob-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ob-chip {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.ob-chip input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.ob-chip span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ws-line-muted, var(--ws-line));
+  border-radius: 999px;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.ob-chip:hover span {
+  border-color: var(--ws-control-hover);
+  color: var(--ws-ink);
+}
+
+.ob-chip input:checked + span {
+  border-color: var(--ws-ink);
+  background: var(--ws-ink);
+  color: var(--ws-canvas);
+}
+
+.ob-chip input:focus-visible + span {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
+}
+
+.ob-field {
+  display: block;
+}
+
+.ob-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.origin-board :focus-visible,
+.ob-modal-form :focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .origin-board .ob-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .origin-board .ob-bar-title {
+    grid-column: 1 / -1;
+  }
+
+  .origin-board .ob-bar [data-ob-submit] {
+    grid-column: 1 / -1;
+  }
+
+  .origin-board .ob-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .origin-board h1 {
+    font-size: 24px;
+  }
+}
+
+/* 휴대폰에서는 손가락으로 누르기 쉽게 조작 요소를 44px 이상으로 둔다. */
+@media (max-width: 640px) {
+  .ob-btn,
+  .ob-select,
+  .ob-input,
+  .origin-board .ob-lane,
+  .origin-board .ob-more {
+    min-height: 44px;
+  }
+
+  .ob-chip span {
+    min-height: 44px;
+  }
+}
+
+/* ── 검정(html[data-lobby-theme="night"]) ── */
+html[data-lobby-theme="night"] .origin-board,
+html[data-lobby-theme="night"] .ob-modal-form {
+  --ob-wait-bg: rgba(251, 191, 36, 0.16);
+  --ob-wait-ink: #FCD34D;
+  --ob-info-bg: rgba(255, 255, 255, 0.09);
+  --ob-info-ink: #C8C6C0;
+  --ob-ok-bg: rgba(52, 211, 153, 0.14);
+  --ob-ok-ink: #8CE6AE;
+  --ob-danger-bg: rgba(239, 68, 68, 0.18);
+  --ob-danger-ink: #FCA5A5;
+  --ob-primary: #FED027;
+  --ob-primary-ink: #141414;
+  --ob-primary-hover: #FFE054;
+}
+
+html[data-lobby-theme="night"] .origin-board .ob-badge.is-accent {
+  background: #F3F1EC;
+  color: #141414;
+}
+
+html[data-lobby-theme="night"] .ob-chip input:checked + span {
+  border-color: #F3F1EC;
+  background: #F3F1EC;
+  color: #141414;
+}
+
+html[data-lobby-theme="night"] .origin-board .ob-select,
+html[data-lobby-theme="night"] .origin-board .ob-input,
+html[data-lobby-theme="night"] .origin-board .ob-textarea,
+html[data-lobby-theme="night"] .ob-modal-form .ob-input,
+html[data-lobby-theme="night"] .ob-modal-form .ob-textarea {
+  background: #13151A;
+  color: #F3F1EC;
+}

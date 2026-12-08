@@ -33,7 +33,7 @@ import { createWorkflowMap } from './solio-workflow-map-model.mjs';
 import { FIRSTRUN_KEY, FIRSTRUN_PLAN_WAIT, firstrunMemoRead, firstrunMemoAfter, firstrunScene, FIRSTRUN_SAVE_FAILED, firstrunTodoItems, firstrunSettingsRow } from './solio-firstrun.mjs';
 import { exportSettingsRow } from './solio-export-model.mjs';
 import { motifSettingsRow } from './solio-motif-model.mjs';
-import { buildOneclickHub, buildOneclickCockpit, buildOfficeCockpit, cockpitAudit, cockpitHygiene, cockpitReclaim, cockpitRuntime, cockpitSubs, AXIS_TABS, CHECKUP_AXIS_PROGS, OFFICE_AXIS_PROGS, OFFICE_ROOM_PROGS, SUBNAV_LABEL, SWEEP_STEPS } from './solio-oneclick-hub.mjs';
+import { buildOneclickHub, buildOneclickCockpit, buildOfficeCockpit, cockpitAudit, cockpitHygiene, cockpitReclaim, cockpitRuntime, cockpitSubs, AXIS_TABS, CHECKUP_AXIS_PROGS, OFFICE_AXIS_PROGS, OFFICE_ROOM_PROGS, DESIGN_AXIS_PROGS, SUBNAV_LABEL, SWEEP_STEPS } from './solio-oneclick-hub.mjs';
 import { attachesContests, CONTESTS_FEATURE } from './office-contests-model.mjs';
 import { buildCustomMenuScene, customSubnavOf, customMenuFanDesc, customMenuItem, normalizeCustomMenu, toggleCustomMenuItem, moveCustomMenuItem, reorderCustomMenuItem, removeCustomMenuItem, clearCustomMenu, CUSTOM_MENU_ERROR } from './solio-custom-menu.mjs';
 import { attachesAutoReply, REPLY_FEATURE } from './office-auto-reply-model.mjs';
@@ -272,6 +272,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   let prog = 'subs'; // 솔리오 안에서 지금 연 프로그램(SOLIO_PROGRAMS의 key)
   // 사무실 축에서 마지막으로 본 하위 탭(처음은 사무실 원클릭, 설계 0절 P1-1). 머리의 「사무실」을 누르면 이리로 간다
   let officeLast = 'office-oneclick';
+  // 디자인실 축(2026-12-08)에서 마지막으로 본 하위 탭(처음은 디자인 스튜디오). 머리의 「디자인실」을 누르면 이리로 간다. 계정이 바뀌거나 로그아웃하면 처음으로 돌린다
+  let designLast = 'design-studio';
   /* 셋째 축 「커스텀」(2026-12-07). customAxis: 지금 커스텀 축 안에 있다(커스텀에서 연 방도 커스텀 탭에 남는다). customActiveKey: 커스텀 하위 탭에서 지금 칸('custom'은 목록 자신).
      customMenuEdit: 목록 편집 중. customMenuError: 저장 실패 글. customNav: 커스텀이 방을 여는 동안 참이라, 그 길의 roomGo 따위가 축을 풀지 않는다.
      customMenuCache: 이 계정의 목록과 저장 회차. savedAt은 마지막으로 받아들인 저장의 updatedAt이다. 그보다 옛 회원 설정 판이 새 목록을 덮지 않는다 */
@@ -557,6 +559,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const list = [{ key: 'oneclick', axis: 'oneclick', label: '점검실', desc: room.cockpit?.warns ? `확인할 영역 ${room.cockpit.warns}곳` : '' },
       // go: 펼침 단추가 room-go로 보내는 이름. 사무실은 머리 탭과 같은 길(office-axis)로 간다(GPT 2차 검수 GA6)
       { key: 'office', go: 'office-axis', axis: 'office', label: '사무실', desc: ow ? `확인할 영역 ${ow}곳` : t?.count ? `할 일 ${t.count}` : '' },
+      // 디자인실(2026-12-08): 마지막으로 본 디자인실 방으로 간다(room-go 'design')
+      { key: 'design', axis: 'design', label: '디자인실', desc: '사업계획서 정본과 화면 시안' },
       // 셋째 축 커스텀: 지금 열 수 있는 고른 항목 수만 말한다
       { key: 'custom', axis: 'custom', label: '커스텀', desc: customMenuFanDesc(room.custom?.count || 0) },
       ...(communityOn(state) ? [{ key: 'community', axis: 'community', label: '커뮤니티', desc: '' }] : [])];
@@ -1312,7 +1316,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (aside) { aside = null; rooms.close(); }
     asideBack = null;
     // 사업계획서 방은 「‹ 솔리오」 · 「다음 일」 · 일감으로 닫는다. 카드 뒤에 열린 채 남기지 않는다. 두 원클릭 콕핏도 카드 뒤에 남지 않는다
-    if (prog === 'bizplan' || prog === 'oneclick' || prog === 'office-oneclick') prog = 'subs';
+    if (prog === 'bizplan' || prog === 'oneclick' || prog === 'office-oneclick' || DESIGN_AXIS_PROGS.includes(prog)) prog = 'subs';
     // 커스텀에서 연 일감 확인은 그 뒤에 커스텀 목록을 둔다. 커스텀 밖에서 열면 목록을 카드 뒤에 남기지 않는다
     if (customNav) prog = 'custom'; else if (prog === 'custom') prog = 'subs';
     // 「다음 일」: 다른 방에 다녀온 일이 아직 줄에 있으면 이번 차례의 끝으로 보내고 다음 일을 연다(워크스페이스 13절, 카본 A7).
@@ -1367,6 +1371,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       return todoStart({ keepFocus });
     }
     if (key === 'bizplan') return openBizplan({ keepFocus });
+    // 디자인실(2026-12-08): 다섯 방과 축 이름(design). 회원이면 부서 없이 열린다
+    if (key === 'design') return openDesign(designLast, { keepFocus });
+    if (DESIGN_AXIS_PROGS.includes(key)) return openDesign(key, { keepFocus });
     if (key === 'motif') { if (!motifable(state)) return false; openTalk('motif'); return true; }
     if (key === 'export') { if (!exportable(state)) return false; openTalk('export'); return true; }
     // 「SYNK 서재」: 펼침의 서재와 같은 창이다(커스텀 목록이 연다)
@@ -1459,6 +1466,22 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     render();
     return true;
   }
+  /* 「디자인실」의 다섯 방(docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md 2.2절). 설치판 모든 회원(member && accountKey)에게 열린다.
+     카드 · 곁방 · 알림함 · 펼침을 접고 그 방 한 장을 세운다. 방 안의 판은 화면(solio-design-view.mjs)이 본체에서 직접 읽는다 */
+  function openDesign(key, { keepFocus = false } = {}) {
+    const state = machine.read();
+    if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey || !DESIGN_AXIS_PROGS.includes(key)) return false;
+    navSeq += 1;
+    inboxShut();
+    if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
+    if (todo.open) { todo.open = false; todo.paused = !!todo.current; }
+    if (aside) { aside = null; rooms.close(); }
+    asideBack = null;
+    prog = key;
+    if (!keepFocus) focus('design');
+    render();
+    return true;
+  }
   /* 「‹ 솔리오」: 첫 화면(카드)으로 돌아간다. 초점은 카드의 문장에 둔다. 꽉 찬 단추로 보내면 다음 Enter가 그 일을 해 버린다 */
   function bizplanBack() {
     if (prog !== 'bizplan' || !todoStart({ keepFocus: true })) return false;
@@ -1477,6 +1500,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function segGoHere(key, { keepFocus = true } = {}) {
     if (key === 'work' || key === 'todo') return todoStart({ keepFocus: true });
     if (key === 'oneclick') return roomGo('oneclick', { keepFocus: true });
+    // 디자인실은 직전에 보던 디자인실 방(처음은 디자인 스튜디오)으로 간다
+    if (key === 'design') return roomGo(designLast, { keepFocus });
     if (key !== 'office') return false;
     const last = officeLast;
     if (last === 'office-oneclick') return roomGo('office-oneclick', { keepFocus });
@@ -1630,6 +1655,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         ok = roomGo(run.key, { keepFocus });
       } else if (run.kind === 'office-feature' || run.kind === 'office-idea') {
         ok = oneclickRun({ ...run, deptId: ocDept || null });
+      } else if (run.kind === 'calm') {
+        // Calm은 따로 뜨는 창이다. 지금 보이는 커스텀 목록이나 커스텀에서 연 방과 그 하위 탭 활성은 그대로 둔다(카본 검수 A1)
+        ok = openCalm();
+        active = customAxis ? customActiveKey : 'custom';
       }
     } finally { customNav = false; }
     if (ok !== true) { render(); return false; }
@@ -1663,7 +1692,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     return !!o && ['ideaSnapshot', 'ideaStart', 'ideaCancel', 'ideaResume'].every(k => typeof o[k] === 'function');
   }
   /* 원클릭 허브와 Ctrl+K 팔레트의 실행(solio-oneclick-hub.mjs의 run). 연 곳이 있으면 true */
-  function oneclickRun(run) { return outsideCustom(() => oneclickRunHere(run)); }
+  function oneclickRun(run) {
+    // Ctrl+K의 「SYNK Calm」은 따로 뜨는 창이라 커스텀 탭과 거기서 연 방의 자리를 그대로 둔다
+    if (run?.kind === 'calm') return oneclickRunHere(run);
+    return outsideCustom(() => oneclickRunHere(run));
+  }
   function oneclickRunHere(run) {
     if (!run || typeof run !== 'object') return false;
     const state = machine.read();
@@ -1689,6 +1722,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         return segGo(run.target);
       }
       case 'theme-toggle': return view?.toggleTheme?.() === true;
+      // Ctrl+K의 「SYNK Calm」: 따로 뜨는 창이라 지금 방은 그대로다
+      case 'calm': return openCalm();
       // 콕핏 아래 「모든 도구 찾기」: 전역 찾기(Ctrl+K)
       case 'palette': return view?.openPalette?.() === true;
       // 두 원클릭 콕핏의 주 단추
@@ -2359,7 +2394,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const visitsOpen = programs.some(p => p.key === 'visits') || !!siteProbeApi;
       // 커스텀 목록은 계정마다다. 계정이 바뀌었으면 여기서 앞 계정의 축과 목록을 먼저 버린다(prog가 커스텀이었으면 점검실 원클릭으로)
       const customList = customMenuSync(member && state.accountKey ? state.accountKey : null);
-      const at = (prog === 'bizplan' || prog === 'oneclick' || prog === 'office-oneclick' || prog === 'custom') && member && state.accountKey ? prog
+      const at = (prog === 'bizplan' || prog === 'oneclick' || prog === 'office-oneclick' || prog === 'custom' || DESIGN_AXIS_PROGS.includes(prog)) && member && state.accountKey ? prog
         : programs.some(p => p.key === prog) || (prog === 'visits' && visitsOpen && member && state.accountKey) ? prog : 'subs';
       const t = todoScene(state, scenes), officeOn = programs.find(p => p.key === 'office');
       // 머리의 젤리 탭(2축, 2026-12-07 점검실 | 사무실): 회원이면 둘이 늘 선다. 일감 확인과 사업계획서는 모든 회원이 쓴다
@@ -2372,9 +2407,12 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const inCustom = !!member && !!state.accountKey && aside !== 'settings' && aside !== 'account' && (customAxis || (at === 'custom' && !todoOn && !aside));
       const officeSub = inCustom ? null : todoOn ? 'todo' : aside ? null : OFFICE_AXIS_PROGS.includes(at) && at !== 'todo' ? at : null;
       const checkupSub = inCustom || officeSub ? null : aside ? (aside === 'pc' ? 'pc' : aside === 'manage' ? 'subs' : null) : t && t.open ? null : CHECKUP_AXIS_PROGS.includes(at) ? at : null;
-      const segOn = inCustom ? 'custom' : officeSub ? 'office' : checkupSub ? 'oneclick' : t && t.open && !aside ? 'office' : null;
+      // 디자인실(2026-12-08): 다섯 방 가운데 지금 방. 곁방이나 일감 확인이 서면 그 축을 따른다
+      const designSub = inCustom || officeSub || checkupSub || aside || (t && t.open) ? null : DESIGN_AXIS_PROGS.includes(at) ? at : null;
+      const segOn = inCustom ? 'custom' : officeSub ? 'office' : designSub ? 'design' : checkupSub ? 'oneclick' : t && t.open && !aside ? 'office' : null;
       // 커스텀 안에서 사무실 방을 열어 보아도 「사무실」 탭이 기억한 직전 하위 탭은 그대로다
       if (!customAxis && officeSub) officeLast = officeSub;
+      if (!customAxis && designSub) designLast = designSub;
       const due = firstrunDue(state);
       const seg = member ? { tabs, on: segOn, alert: !!officeOn?.alert || (t?.count || 0) > 0 || due } : null;
       const hasProg = k => programs.some(p => p.key === k);
@@ -2386,6 +2424,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         .map(k => ({ key: k, label: SUBNAV_LABEL[k], alert: k === 'office' ? !!officeOn?.alert : k === 'todo' ? (t?.count || 0) > 0 || due : false })) : [];
       const checkupSubnav = checkItems.length ? { axis: 'oneclick', items: checkItems, on: segOn === 'oneclick' ? checkupSub : null } : null;
       const officeSubnav = offItems.length ? { axis: 'office', items: offItems, on: segOn === 'office' ? officeSub : null } : null;
+      // 디자인실 하위 탭: 다섯 방 모두 회원이면 늘 선다
+      const designSubnav = member && state.accountKey ? { axis: 'design', items: DESIGN_AXIS_PROGS.map(k => ({ key: k, label: SUBNAV_LABEL[k], alert: false })), on: segOn === 'design' ? designSub : null } : null;
+      // 디자인실 방: 열림과 고른 방. account가 바뀌면 화면이 방을 새로 세워 앞 계정의 판이 남지 않게 한다
+      const design = member && state.accountKey ? { open: DESIGN_AXIS_PROGS.includes(at) && !todoOn && !aside, room: DESIGN_AXIS_PROGS.includes(at) ? at : designLast, account: state.accountKey } : null;
       // 원클릭 통합 허브: 이미 가진 사무실 · 백업 · 사업계획서 판만 읽는다
       const mineRes = key => (readApi[key] && reads[key].account === state.accountKey ? reads[key].result : null);
       const offRes = mineRes('office');
@@ -2416,7 +2458,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const officeCockpit = member && state.accountKey ? officeCockpitOf(state, { scenes, programs, t, due, otherRunning: runningOf('checkup') ? 'checkup' : null }) : null;
       // 커스텀 목록: 이미 지은 두 콕핏 · 원클릭 허브 · 사무실 방 줄 · 사업계획서 판만 읽는다(새로 묻지 않는다)
       const customCan = { pc: !!pcBridge, backup: hasProg('backup'), workflows: hasProg('workflows'), office: hasProg('office'), health: hasProg('health'), visits: visitsOpen, rsi: hasProg('rsi'),
-        officeTasking: !!oneclick?.officeOn, idea: !!oneclick?.officeOn && ideaOn(), motif: motifable(state), export: exportable(state), books: shelfable(state), community: communityOn(state), account: !!rooms.hasAccount?.() };
+        officeTasking: !!oneclick?.officeOn, idea: !!oneclick?.officeOn && ideaOn(), motif: motifable(state), export: exportable(state), books: shelfable(state), community: communityOn(state), account: !!rooms.hasAccount?.(), calm: calmOn() };
       const custom = member && state.accountKey ? buildCustomMenuScene({ keys: customList, can: customCan, cockpit, officeCockpit, oneclick, officeOn, bizplan: mineRes('bizplan'), todo: t,
         departments: scenes.office?.departments, selectedDeptId: ocDept, edit: customMenuEdit, error: customMenuError }) : null;
       customVisible = new Set(custom ? custom.items.map(it => it.key) : []);
@@ -2424,7 +2466,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       if (segOn === 'custom' && at === 'custom' && !todoOn && !aside && customActiveKey !== 'custom') customActiveKey = 'custom';
       const customSubnav = custom ? customSubnavOf(custom, segOn === 'custom' ? customActiveKey : null) : null;
       // 화면에 서는 하위 탭 줄은 지금 축의 것 하나다
-      const subnav = segOn === 'oneclick' ? checkupSubnav : segOn === 'office' ? officeSubnav : segOn === 'custom' ? customSubnav : null;
+      const subnav = segOn === 'oneclick' ? checkupSubnav : segOn === 'office' ? officeSubnav : segOn === 'design' ? designSubnav : segOn === 'custom' ? customSubnav : null;
       customSubnavOn = segOn === 'custom' && !!customSubnav;
       // 구독과 정산 · 협업 흐름 맨 위의 AI 도구 연결 상태 줄과 방문자와 사이트의 생존 점검 패널이 쓰는 계정 열쇠(화면이 그 계정의 다리를 직접 부른다)
       const runtimeBar = member && state.accountKey && inspectApi ? { account: state.accountKey } : null;
@@ -2432,12 +2474,12 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const side = solioSideRail({ member: memberShown(state), office: scenes.office, subs: sol.account === state.accountKey ? sol.snapshot : null,
         subsOpenable: subsOn, tasks: Array.isArray(offRes?.tasking?.tasks) ? offRes.tasking.tasks : null,
         backup: programs.some(p => p.key === 'backup'), pc: !!pcBridge, exportable: exportable(state), exclude: mainBizplan ? ['bizplan'] : [], now: now() });
-      return { space, account: member && state.accountKey ? state.accountKey : null, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, checkupSubnav, officeSubnav, customSubnav, subnav, custom, oneclick, cockpit, officeCockpit, runtimeBar, siteProbe, subsOn, motifable: motifable(state), communityOn: communityOn(state), bizplan, side, inbox: inboxOf(state, scenes, programs, at, t),
+      return { space, account: member && state.accountKey ? state.accountKey : null, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, checkupSubnav, officeSubnav, designSubnav, customSubnav, subnav, custom, design, oneclick, cockpit, officeCockpit, runtimeBar, siteProbe, subsOn, motifable: motifable(state), communityOn: communityOn(state), calmOn: calmOn(), bizplan, side, inbox: inboxOf(state, scenes, programs, at, t),
         canOpenEstimate: memberShown(state) && typeof options.onOpenEstimate === 'function', estimateError };
     }
     // 다른 공간으로 가면 알림함과 사업계획서 방을 닫는다(솔리오 안의 방이다)
     inboxShut();
-    if (prog === 'bizplan' || prog === 'oneclick' || prog === 'office-oneclick' || prog === 'custom') { prog = 'subs'; bizFocus = null; }
+    if (prog === 'bizplan' || prog === 'oneclick' || prog === 'office-oneclick' || prog === 'custom' || DESIGN_AXIS_PROGS.includes(prog)) { prog = 'subs'; bizFocus = null; }
     customAxis = false; customActiveKey = 'custom'; customMenuEdit = false; customSubnavOn = false;
     // 다른 공간으로 가면 카드와 「다음 일」을 거둔다(솔리오 안의 일이다)
     if (todo.open || todo.paused) { todo.open = false; todo.paused = false; todo.current = null; todo.skipped = []; todo.went = null; todo.copied = null; todo.waiting = null; todo.busy = null; todo.note = ''; }
@@ -3809,6 +3851,24 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     void runOpenSpace(target);
   }
 
+  /* SYNK Calm(2026-12-08): 본체가 띄우는 Calm 전용 창(desktop/src/calm-window.cjs)으로 연다. 계정과 상관없는 창이고 지금 방은 그대로다.
+     열지 못하면(인터넷이 끊겼거나 주소가 아직 없을 때) 그 까닭을 펼침에 말한다. 답이 오는 사이 다른 일이 시작됐거나 계정이 바뀌었으면 말하지 않는다 */
+  function calmOn() { return typeof options.onOpenCalm === 'function'; }
+  function openCalm() {
+    if (disposed || !calmOn()) return false;
+    // 누를 때의 곁방과 이동 차례도 적는다. 답을 기다리는 사이 곁방을 열고 닫았거나 다른 방으로 갔으면 말하지 않아 곁방과 펼침이 함께 서지 않는다(Fable F3).
+    // 곁방 위에서 Ctrl K로 연 경우는 그 곁방 그대로이면 말한다
+    const from = { space, account: machine.read().accountKey || null, aside, nav: navSeq };
+    void Promise.resolve().then(() => options.onOpenCalm()).catch(() => null).then(result => {
+      if (disposed || result?.ok) return;
+      const moved = legacyKind !== null || busyAction !== null || signingOut || space !== from.space || (machine.read().accountKey || null) !== from.account
+        || aside !== from.aside || navSeq !== from.nav;
+      if (moved) return;
+      sayInSwitch(faceSentence(result?.message) || 'Calm을 열지 못했습니다. 인터넷 연결을 확인한 뒤 다시 열어 주세요.');
+    });
+    return true;
+  }
+
   /* PATH는 브라우저로 연다. 펼침을 닫고 지금 공간에 남는다. 열지 못하면 그 까닭을 펼침에 말한다 */
   function openPath() {
     if (disposed || typeof options.onOpenPath !== 'function') return;
@@ -3949,6 +4009,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     enteredAs = null;
     // 마지막으로 본 사무실 하위 탭도 이 계정의 것이다. 다음 계정의 첫 사무실은 사무실 원클릭이다(GPT 2차 검수 GA7, 설계 0절 P1-1)
     officeLast = 'office-oneclick';
+    // 디자인실에서 마지막으로 본 방도 이 계정의 것이다
+    designLast = 'design-studio';
     // 커스텀 축과 목록도 이 계정의 것이다
     customReset();
     assigned = [];
@@ -4100,6 +4162,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     // 원클릭 「한 번에 점검」과 PC 진단 판도 앞 계정의 것을 버린다
     sweepStop();
     officeLast = 'office-oneclick';
+    // 디자인실의 직전 방도 앞 계정의 것이다. 디자인실 안에서 계정이 바뀌면 새 계정은 디자인 스튜디오에서 시작한다
+    designLast = 'design-studio';
+    if (DESIGN_AXIS_PROGS.includes(prog)) prog = 'design-studio';
     // 점검실 · 사무실 원클릭이 더 읽은 판(AI 도구와 PC 위생, 사이트 생존, 명세 대조, 결제 비서, 부서 기능)도 앞 계정의 것을 버린다
     extraReset();
     deskReset();
@@ -4509,7 +4574,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       // 하위 탭 줄(두 축). 점검실의 내 PC 진단은 닫으면 점검실 원클릭으로 돌아온다(설계 0절 P1-3)
       // 커스텀 축의 하위 탭 줄은 고른 항목을 커스텀 안에서 연다
       case 'subnav': if (customSubnavOn && typeof payload === 'string') return customOpen(payload, { keepFocus: true });
-        return typeof payload === 'string' && (CHECKUP_AXIS_PROGS.includes(payload) || OFFICE_AXIS_PROGS.includes(payload)) ? roomGo(payload, { keepFocus: true, checkup: payload === 'pc' }) : false;
+        return typeof payload === 'string' && (CHECKUP_AXIS_PROGS.includes(payload) || OFFICE_AXIS_PROGS.includes(payload) || DESIGN_AXIS_PROGS.includes(payload)) ? roomGo(payload, { keepFocus: true, checkup: payload === 'pc' }) : false;
       case 'workflow-map': return workflowMapAct(payload);
       case 'feature-tour': return featureTourAct(payload);
       case 'seg': return segGo(payload);

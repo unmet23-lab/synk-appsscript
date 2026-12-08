@@ -22,12 +22,13 @@ const PERMISSION_GUIDANCE = Object.freeze({
   auto_scoped: '맡은 부서 폴더 안의 일은 확인 없이 실행하되, 그 밖의 파일 수정이나 외부 전송은 실행 전에 확인을 받는다.',
 });
 const DEFAULTS = Object.freeze({reportStyle: 'brief', permissionMode: 'confirm'});
-// 솔리오 커스텀 메뉴(12-07): 손님이 고른 방과 도구의 차례. renderer/solio-custom-menu.mjs의 카탈로그와 같은 27개만 받는다.
+// 솔리오 커스텀 메뉴(12-07 · 12-08 디자인실 5방 · SYNK Calm 추가): 손님이 고른 방과 도구의 차례. renderer/solio-custom-menu.mjs의 카탈로그와 같은 33개만 받는다.
 // null은 아직 한 번도 저장하지 않음, []는 손님이 모두 비움이다. 고른 차례만 바꾸는 저장은 prefsChosenAt을 건드리지 않는다
 const CUSTOM_MENU_KEYS = Object.freeze(['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi',
-  'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'settings', 'account']);
-const CUSTOM_MENU_MAX = 32;
-/* 넘어온 커스텀 메뉴가 그대로 저장할 수 있는 꼴인지: 빈 칸 없는 배열, 27개 이하, 모두 아는 이름, 겹침 없음 */
+  'design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp',
+  'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'calm', 'settings', 'account']);
+const CUSTOM_MENU_MAX = 34;
+/* 넘어온 커스텀 메뉴가 그대로 저장할 수 있는 꼴인지: 빈 칸 없는 배열, 34개 이하, 모두 아는 이름, 겹침 없음 */
 function customMenuValid(v) {
   if (!Array.isArray(v) || v.length > CUSTOM_MENU_KEYS.length) return false;
   const seen = new Set();

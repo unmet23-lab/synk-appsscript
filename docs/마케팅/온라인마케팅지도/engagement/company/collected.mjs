@@ -484,15 +484,24 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
   function decide(user,section,input,ctx){
     admin(user);collectedSection(section);
     const hash=sessionOf(ctx);
-    exactKeys(input,['id','status','note'],['id','status'],'body');
+    exactKeys(input,['id','status','note','expectedDecidedAt'],['id','status'],'body');
     const id=itemId(input.id,'id');
     if(input.status!==''&&!COLLECTED_STATUSES.includes(input.status))invalid('status');
     const note=Object.hasOwn(input,'note')?text(input.note,COLLECTED_LIMITS.note,'note').trim():'';
+    // expectedDecidedAt(화면이 본 판단 시각, 판단 전이면 null)이 오면 지금 저장된 판단 시각과 같을 때만 바꾼다 — 두 화면이 엇갈려 덮지 않게(GPT 5pillars-wire GA1).
+    // 보내지 않는 기존 호출은 그대로 덮어쓴다.
+    const checkExpected=Object.hasOwn(input,'expectedDecidedAt');
+    const expected=!checkExpected||input.expectedDecidedAt===null?null:isoTime(input.expectedDecidedAt,'expectedDecidedAt');
     store.transaction(()=>{
       if(isPusher(hash))throw collectedError('수집 자료를 올리는 자동화 연결로는 고를 수 없어요.',403,'SYNK_COLLECTED_PUSHER');
       // 공동 템플릿에서 삭제한 디자인 참고 줄의 판단은 저장 · 수정 · 지우기 모두 막는다 — 삭제 직전에 열어 둔 탭이 사람 메모를 건드리지 못하게(설계 5.2)
       if(section==='design'&&store.get(DESIGN_TEMPLATE_KINDS.deleted,designSourceKey(id))?.active===true)throw collectedError('솔리오 디자인부 제공에서 삭제한 항목이에요. 되살린 뒤 다시 골라 주세요.',409,'SYNK_DESIGN_TPL_DELETED');
       const key=decisionKey(section,id),prev=store.get(COLLECTED_KINDS.decision,key);
+      if(checkExpected){
+        // 밀리초를 생략한 같은 시각도 같은 때로 본다(rsi-health와 같은 비교)
+        const stored=Boolean(prev)&&COLLECTED_STATUSES.includes(prev.status),at=stored?Date.parse(prev.decidedAt):null;
+        if(!(expected===null?!stored:stored&&Number.isFinite(at)&&at===expected))throw collectedError('다른 화면에서 판단이 바뀌었어요. 새로 고침한 뒤 다시 골라 주세요.',409,'SYNK_COLLECTED_DECISION_CHANGED');
+      }
       if(input.status!==''&&!(snapshotOf(section)?.rows||[]).some(row=>row.id===id))throw collectedError('목록이 바뀌었어요. 새로 고침한 뒤 다시 골라 주세요.',409,'SYNK_COLLECTED_ROW_CHANGED');
       if(input.status!==''&&!prev&&decisionsOf(section).length>=COLLECTED_LIMITS.decisions)throw collectedError('이 칸의 판단이 너무 많아요. 서버 담당에게 알려 주세요.',409,'SYNK_COLLECTED_DECISIONS_FULL');
       // 이 세션은 이제 판단한 세션이다 — 판을 올리지 못한다(지우기도 판단이다)

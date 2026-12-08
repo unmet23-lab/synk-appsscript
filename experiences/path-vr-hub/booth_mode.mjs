@@ -1,12 +1,19 @@
 // Offline expo / university booth kiosk mode (?booth=1) helper.
-// Handles idle attract screen timing, 6-workplace highlight slides, and safe next-visitor reset.
-import { STAMP_STORAGE_KEY } from './passport_card.mjs?v=3';
-import { PRACTICED_STORAGE_KEY } from './shadow_recorder.mjs?v=3';
+// Handles idle attract screen timing, 7-workplace highlight slides, and safe next-visitor reset.
+import { STAMP_STORAGE_KEY } from './passport_card.mjs?v=4';
+import { PRACTICED_STORAGE_KEY } from './shadow_recorder.mjs?v=4';
 
 export const BOOTH_SESSION_KEY = 'synk-path-vr-booth';
 export const DEFAULT_BOOTH_IDLE_SEC = 30;
 export const MIN_BOOTH_IDLE_SEC = 10;
 export const MAX_BOOTH_IDLE_SEC = 300;
+export const HINT_LANG_STORAGE_KEYS = Object.freeze([
+  'synk-path-airport-hint-lang',
+  'synk-path-medical-hint-lang',
+  'synk-path-kbeauty-hint-lang',
+  'synk-path-cafe-hint-lang',
+  'synk-path-startup-hint-lang',
+]);
 
 export const BOOTH_SLIDES = Object.freeze([
   { id: 'hotel', img: 'assets/cards/hotel.webp' },
@@ -15,6 +22,7 @@ export const BOOTH_SLIDES = Object.freeze([
   { id: 'kbeauty', img: 'assets/cards/kbeauty.webp' },
   { id: 'cafe', img: 'assets/cards/cafe.webp' },
   { id: 'startup', img: 'assets/cards/startup.webp' },
+  { id: 'airport', img: 'assets/cards/airport.webp' },
 ]);
 
 function clampIdleSec(raw) {
@@ -24,41 +32,57 @@ function clampIdleSec(raw) {
     : DEFAULT_BOOTH_IDLE_SEC;
 }
 
+const BOOTH_LANGS = Object.freeze(['ko', 'mn', 'en', 'vi']);
+
+function boothLang(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  return BOOTH_LANGS.includes(v) ? v : null;
+}
+
+function readBoothSession(store) {
+  if (!store) return null;
+  try {
+    const raw = store.getItem(BOOTH_SESSION_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+// baseLang is the kiosk's own language picked by the staff (new kiosk address or attract screen).
+// A visitor who switches language mid-visit comes back with ?lang=..., which must not overwrite it.
 export function parseBoothConfig(search = '', session = null) {
   const store = session || (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
   const params = new URLSearchParams(search || '');
   const hasBooth = params.has('booth');
   const rawBooth = String(params.get('booth') || '').trim().toLowerCase();
+  const saved = readBoothSession(store);
 
   if (hasBooth && (rawBooth === '0' || rawBooth === 'false' || rawBooth === 'off')) {
     if (store) { try { store.removeItem(BOOTH_SESSION_KEY); } catch {} }
-    return { enabled: false, idleSec: DEFAULT_BOOTH_IDLE_SEC, startAttract: false };
+    return { enabled: false, idleSec: DEFAULT_BOOTH_IDLE_SEC, startAttract: false, baseLang: 'ko' };
   }
 
   if (rawBooth === '1' || rawBooth === 'true' || rawBooth === 'on') {
     const idleSec = clampIdleSec(params.get('idle'));
     const startAttract = params.get('attract') === '1';
+    const urlLang = boothLang(params.get('lang') || params.get('hint'));
+    const savedLang = saved?.enabled ? boothLang(saved.baseLang) : null;
+    const baseLang = startAttract || !saved?.enabled || !savedLang ? (urlLang || 'ko') : savedLang;
     if (store) {
-      try { store.setItem(BOOTH_SESSION_KEY, JSON.stringify({ enabled: true, idleSec })); } catch {}
+      try { store.setItem(BOOTH_SESSION_KEY, JSON.stringify({ enabled: true, idleSec, baseLang })); } catch {}
     }
-    return { enabled: true, idleSec, startAttract };
+    return { enabled: true, idleSec, startAttract, baseLang };
   }
 
-  if (!hasBooth && store) {
-    try {
-      const raw = store.getItem(BOOTH_SESSION_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.enabled === true) {
-          const idleSec = params.has('idle') ? clampIdleSec(params.get('idle')) : clampIdleSec(parsed.idleSec);
-          const startAttract = params.get('attract') === '1';
-          return { enabled: true, idleSec, startAttract };
-        }
-      }
-    } catch {}
+  if (!hasBooth && saved?.enabled === true) {
+    const idleSec = params.has('idle') ? clampIdleSec(params.get('idle')) : clampIdleSec(saved.idleSec);
+    const startAttract = params.get('attract') === '1';
+    return { enabled: true, idleSec, startAttract, baseLang: boothLang(saved.baseLang) || 'ko' };
   }
 
-  return { enabled: false, idleSec: DEFAULT_BOOTH_IDLE_SEC, startAttract: false };
+  return { enabled: false, idleSec: DEFAULT_BOOTH_IDLE_SEC, startAttract: false, baseLang: 'ko' };
 }
 
 export function withBoothParams(href, boothCfg = null) {
@@ -77,6 +101,7 @@ export function resetBoothStorage(storage = null) {
   try {
     store.removeItem(STAMP_STORAGE_KEY);
     store.removeItem(PRACTICED_STORAGE_KEY);
+    for (const key of HINT_LANG_STORAGE_KEYS) store.removeItem(key);
     return true;
   } catch {
     return false;
@@ -92,7 +117,7 @@ export const BOOTH_COPY = Object.freeze({
     resetToast: '새 손님용으로 체험 기록을 비웠습니다',
     attractTag: 'SYNK PATH 한국 일터 실사 VR',
     attractTitle: '한국 일터의 첫 출근을 지금 바로 겪어 보세요',
-    attractSub: '호텔, 무역, 국제진료실, K-뷰티, 카페, IT 스타트업까지 화면 속 인물과 직접 한국어로 대화하는 실사 VR 체험입니다.',
+    attractSub: '호텔, 무역, 국제진료실, K-뷰티, 카페, IT 스타트업, 인천공항 체크인까지 화면 속 인물과 직접 한국어로 대화하는 실사 VR 체험입니다.',
     attractTap: '화면을 터치해 새 체험 시작하기',
     attractQrHint: '내 휴대폰으로 이어서 보려면 QR을 찍어 보세요',
     attractDialogLabel: '박람회 무인 대기 화면',
@@ -105,7 +130,7 @@ export const BOOTH_COPY = Object.freeze({
     resetToast: 'Шинэ зочинд зориулж туршлагын бүртгэлийг цэвэрлэлээ',
     attractTag: 'SYNK PATH Солонгос ажлын бодит VR',
     attractTitle: 'Солонгос дахь анхны ажлын өдрөө одоо туршаарай',
-    attractSub: 'Зочид буудал, худалдаа, эмнэлэг, K-Beauty, кафе, IT стартап хүртэл дэлгэц дээрх хүнтэй солонгосоор шууд ярина.',
+    attractSub: 'Зочид буудал, худалдаа, эмнэлэг, K-Beauty, кафе, IT стартап, Инчон нисэх буудал хүртэл дэлгэц дээрх хүнтэй солонгосоор шууд ярина.',
     attractTap: 'Дэлгэц дээр дарж шинэ туршлага эхлүүлэх',
     attractQrHint: 'Өөрийн утсаараа үргэлжлүүлэх бол QR уншуулна уу',
     attractDialogLabel: 'Үзэсгэлэнгийн хүлээлгийн дэлгэц',
@@ -118,7 +143,7 @@ export const BOOTH_COPY = Object.freeze({
     resetToast: 'Cleared local progress for the next visitor',
     attractTag: 'SYNK PATH Live VR Korean Workplaces',
     attractTitle: 'Experience your first day at a Korean workplace now',
-    attractSub: 'Speak Korean face-to-face across six live-action workplaces: Hotel, Trade, Clinic, K-Beauty, Cafe, and IT Startup.',
+    attractSub: 'Speak Korean face-to-face across seven live-action workplaces: Hotel, Trade, Clinic, K-Beauty, Cafe, IT Startup, and Incheon Airport.',
     attractTap: 'Tap anywhere to start a fresh session',
     attractQrHint: 'Scan QR to continue on your own phone',
     attractDialogLabel: 'Expo kiosk attract screen',
@@ -131,7 +156,7 @@ export const BOOTH_COPY = Object.freeze({
     resetToast: 'Đã làm mới dữ liệu cho lượt trải nghiệm tiếp theo',
     attractTag: 'SYNK PATH VR thực cảnh nơi làm việc Hàn Quốc',
     attractTitle: 'Trải nghiệm ngay ngày đầu làm việc tại Hàn Quốc',
-    attractSub: 'Đối thoại trực tiếp bằng tiếng Hàn tại sáu nơi làm việc thực cảnh: Khách sạn, Xuất nhập khẩu, Phòng khám, K-Beauty, Cà phê và IT Startup.',
+    attractSub: 'Đối thoại trực tiếp bằng tiếng Hàn tại bảy nơi làm việc thực cảnh: Khách sạn, Xuất nhập khẩu, Phòng khám, K-Beauty, Cà phê, IT Startup và Sân bay Incheon.',
     attractTap: 'Chạm màn hình để bắt đầu lượt trải nghiệm mới',
     attractQrHint: 'Quét mã QR để tiếp tục trên điện thoại của bạn',
     attractDialogLabel: 'Màn hình chờ sự kiện',

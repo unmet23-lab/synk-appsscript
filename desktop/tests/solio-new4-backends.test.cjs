@@ -117,7 +117,7 @@ test('prefs: prompt guidance follows the chosen style and permission and is sile
 
 test('prefs: the custom menu is saved per member, strictly checked, normalised on read and never marks the style or permission as chosen', async () => {
   const {CUSTOM_MENU_KEYS, normalise} = require('../src/solio-user-prefs.cjs');
-  assert.equal(CUSTOM_MENU_KEYS.length, 27);
+  assert.equal(CUSTOM_MENU_KEYS.length, 34, '12-08 디자인실 6방(브랜드 팩 포함) · SYNK Calm까지 34개');
   assert.ok(Object.isFrozen(CUSTOM_MENU_KEYS));
   const userData = temp(), a = auth();
   const prefs = createSolioUserPrefs({userData, getAuthState: a.get, now: () => 2000});
@@ -166,7 +166,7 @@ test('preload: solioPrefs.update passes the custom menu only as a deduplicated l
   vm.runInNewContext(src, {require: () => ({contextBridge: {exposeInMainWorld: (_n, v) => { api = v; }}, ipcRenderer, webUtils: {getPathForFile: () => ''}}), process: {argv: []}});
   assert.ok(api && api.solioPrefs, 'preload exposes solioPrefs');
   assert.deepEqual(plain(Object.keys(api.solioPrefs)), ['snapshot', 'update', 'completeTutorial', 'markFeatureSeen', 'resetTutorials', 'onChanged']);
-  for (const bad of [{customMenu: 'todo'}, {customMenu: ['todo', 'nope']}, {customMenu: ['todo', 3]}, {customMenu: new Array(28).fill('todo')}, {customMenu: Array(1)}, {customMenu: ['todo'], other: 1}]) {
+  for (const bad of [{customMenu: 'todo'}, {customMenu: ['todo', 'nope']}, {customMenu: ['todo', 3]}, {customMenu: new Array(CUSTOM_MENU_KEYS.length + 1).fill('todo')}, {customMenu: Array(1)}, {customMenu: ['todo'], other: 1}]) {
     assert.deepEqual(plain(await api.solioPrefs.update(bad)), {ok: false, code: 'VALUE'});
   }
   const list = ['todo', 'pc', 'todo'];

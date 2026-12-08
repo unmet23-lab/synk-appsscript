@@ -152,6 +152,7 @@ function opsrEnsureOps() {
   } else if (opsResearchState.opsSection === 'overview' && opsResearchState.summary && !opsResearchState.summaryLoading && !opsResearchState.summaryError && Date.now() - (opsResearchState.summaryAt || 0) >= OPSR_SUMMARY_STALE_MS) {
     void opsrLoadSummary({ force: true });
   }
+  if (opsResearchState.opsSection === 'overview' && typeof ensureOpsCockpit === 'function') void ensureOpsCockpit();
   if (opsResearchState.opsSection === 'automation' && typeof automationHealthEnsure === 'function') {
     automationHealthEnsure();
   }
@@ -181,11 +182,13 @@ function opsrEnsureResearch() {
 
 function opsrOpsOverviewHtml() {
   const s = opsResearchState;
+  // AI 연료통과 서버 조종석(ops-cockpit.js, 관리자 전용)은 운영 현황 맨 위에 선다. 요약을 못 읽어도 조종석은 그대로 보인다.
+  const cockpit = typeof opsCockpitPanelHtml === 'function' ? opsCockpitPanelHtml() : '';
   if (s.summaryError && !s.summary) {
-    return `<div class="opsr-alerts"><p class="form-error" role="alert">${escape(s.summaryError)}</p><button type="button" class="btn small" data-opsr-action="reload-ops">다시 불러오기</button></div>`;
+    return `${cockpit}<div class="opsr-alerts"><p class="form-error" role="alert">${escape(s.summaryError)}</p><button type="button" class="btn small" data-opsr-action="reload-ops">다시 불러오기</button></div>`;
   }
   if (!s.summary) {
-    return '<div class="opsr-alerts"><p class="muted" role="status">자동화, 워크플로우, 시스템 건강 상태를 모으고 있어요…</p></div>';
+    return `${cockpit}<div class="opsr-alerts"><p class="muted" role="status">자동화, 워크플로우, 시스템 건강 상태를 모으고 있어요…</p></div>`;
   }
   const data = s.summary;
   const statusLabel = st => ({ alert: '조치 필요', warn: '확인 대기', ok: '정상', off: '스냅샷 없음' })[st] || st;
@@ -193,7 +196,7 @@ function opsrOpsOverviewHtml() {
   const staleBanner = s.summaryError
     ? `<div class="opsr-stale-banner" role="alert"><strong>최신 운영 현황을 불러오지 못했어요.</strong> 지금 보이는 숫자는 이전 조회 결과예요. (${escape(s.summaryError)}) <button type="button" class="btn small" data-opsr-action="reload-ops">다시 시도</button></div>`
     : '';
-  return `
+  return `${cockpit}
     ${staleBanner}
     <div class="opsr-kpis">
       <div class="opsr-kpi${data.problemCount ? ' is-alert' : ' is-ok'}"><small>조치할 문제</small><strong>${escape(String(data.problemCount || 0))}건</strong></div>
@@ -320,6 +323,7 @@ document.addEventListener('click', event => {
   }
   if (target.dataset.opsrAction === 'reload-ops') {
     const sec = opsResearchState.opsSection;
+    if (sec === 'overview' && typeof ensureOpsCockpit === 'function') void ensureOpsCockpit({ force: true });
     if (sec === 'overview') void opsrLoadSummary({ force: true });
     else if (sec === 'automation' && typeof ahLoad === 'function') void ahLoad({ force: true });
     else if (sec === 'workflows' && typeof workflowBoardLoad === 'function') void workflowBoardLoad();

@@ -255,7 +255,7 @@ const character = (id, name, nameEn, file, description) => ({
 export const ORIGINAL_CHARACTERS = Object.freeze([
   character('IP01', '몽글', 'MONGLE', 'mongle', k('따뜻한 코랄 펠트 정령, 친근하고 포근한 무드')), // i18n-skip
   character('IP02', '솔리오', 'SOLIO', 'solio', k('매트 블랙 오브제 정령, 깔끔한 AI와 비즈니스 무드')), // i18n-skip
-  character('IP03', '네로', 'NERO', 'nero', k('시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드')), // i18n-skip
+  character('IP03', '노야', 'NOYA', 'noya', k('시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드')), // i18n-skip
   character('IP04', '유주', 'YUZU', 'yuzu', k('포근한 유자빛 니트 요정, 웰니스와 감성 리빙 무드')), // i18n-skip
   character('IP05', '비토', 'BITO', 'bito', k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드')), // i18n-skip
 ]);

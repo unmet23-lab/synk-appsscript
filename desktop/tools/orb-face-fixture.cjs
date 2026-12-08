@@ -142,6 +142,24 @@ function workspaceCover(value){
 }
 const openWorkspace=()=>{if(!workspaceOpen){workspaceOpen=true;tellWorkspace();}};
 const desktopActions=new Set();
+// 솔리오 「디자인실」(2026-12-08, main.cjs synk:solio-canon-* · synk:solio-design-*)의 합성 판. 로그인한 회원에게만 답한다.
+// 실제 CLI · API 키 · 이미지 생성 · MCP 바인더는 없다. 단추는 부른 것만 적고 판을 본체와 같은 꼴로 조금 바꾼다(아래 값은 꾸민 것)
+const canonListeners=new Set(),designListeners=new Set();
+const canonBlank=()=>({v:1,version:0,identity:{brandName:'',oneLiner:'',industry:'',stage:'idea'},essence:{problem:'',solution:'',products:'',pricing:'',differentiators:'',proof:''},audience:{targetCustomers:'',customerPain:'',conversionGoal:'',channels:''},taste:{brandMood:'',voiceTone:'',visualKeywords:[],avoidStyle:'',avoidColors:'',referenceNotes:''},competitors:[]});
+let canonDoc={...canonBlank(),version:3,identity:{brandName:'달빛 공방',oneLiner:'손으로 빚은 생활 도자기를 정기 구독으로 보냅니다',industry:'생활 도자기',stage:'early'},essence:{...canonBlank().essence,products:'머그, 접시, 계절 한정 세트',differentiators:'작가가 직접 고른 유약과 작은 수량'},audience:{...canonBlank().audience,targetCustomers:'30대 1인 가구'},taste:{...canonBlank().taste,brandMood:'따뜻하고 차분한',visualKeywords:['흙','햇빛']}};
+let canonHistory=[{id:'h-qa-2',version:2,at:Date.now()-3600e3,sourceKind:'manual'},{id:'h-qa-1',version:1,at:Date.now()-7200e3,sourceKind:'imported'}];
+const canonView=()=>({ok:true,canon:JSON.parse(JSON.stringify(canonDoc)),readiness:{score:46,axes:[],missingFields:['essence.problem','essence.solution','essence.pricing','essence.proof','audience.customerPain','audience.conversionGoal']},history:canonHistory.slice(),bizplanAvailable:true,weakCriteria:[{label:'시장 근거',mark:'△',why:'수요를 보인 숫자가 없습니다'}],running:false,lastError:null});
+const draftHtml=(t,bg,ink)=>'<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>body{margin:0;font-family:sans-serif;background:'+bg+';color:'+ink+'}main{padding:64px 48px}h1{font-size:44px;margin:0 0 16px}p{font-size:18px;max-width:560px}@media (max-width:600px){main{padding:32px 20px}h1{font-size:30px}}</style></head><body><main><h1>'+t+'</h1><p>손으로 빚은 생활 도자기를 정기 구독으로 받아 보세요.</p></main></body></html>';
+let design=null;
+const designBase=()=>({ok:true,runtime:{available:true,mode:'cli',cliProviders:['claude'],byokProviders:[],imageProviders:[],preferredProvider:'auto',nodeFound:true},canonSummary:{ready:true,brandName:'달빛 공방',completeness:46,version:canonDoc.version},
+  brand:{kit:null,latestRun:{readId:'b-qa-1',options:[{id:'A',name:'흙빛',palette:[{role:'ink',hex:'#2B2118'},{role:'accent',hex:'#B5643C'},{role:'bg',hex:'#F6EFE6'}],fonts:{heading:'Noto Serif KR',body:'SUIT'},slogan:'매일 쓰는 그릇을 천천히',tone:'다정하고 담백하게'},{id:'B',name:'새벽',palette:[{role:'ink',hex:'#F2F4F7'},{role:'accent',hex:'#7FA7C9'},{role:'bg',hex:'#14181D'}],fonts:{heading:'SUIT',body:'SUIT'},slogan:'조용한 아침의 그릇',tone:'차분하게'},{id:'C',name:'올리브',palette:[{role:'ink',hex:'#1F2A1E'},{role:'accent',hex:'#6B7F3A'},{role:'bg',hex:'#EEF0E4'}],fonts:{heading:'Pretendard',body:'Pretendard'},slogan:'식탁 위의 작은 계절',tone:'밝고 또렷하게'}]},hasOfficeBrand:false,running:false,lastError:null},
+  refs:{presets:[{id:'pack-calm-black',packId:'pack-calm-black',label:'차분한 검정 제품형',tags:['어두운 바탕','제품']},{id:'pack-editorial',packId:'pack-editorial',label:'밝은 에디토리얼 서비스형',tags:['밝은 바탕']},{id:'pack-bold-studio',packId:'pack-bold-studio',label:'대담한 스튜디오 브랜드형',tags:['큰 글자']},{id:'pack-warm-craft',packId:'pack-warm-craft',label:'따뜻한 생활 공방형',tags:['따뜻한 색']}],own:[],trends:[],recommended:[{id:'pack-warm-craft',label:'따뜻한 생활 공방형',why:'생활 도자기와 따뜻한 분위기에 맞습니다',tags:['따뜻한 색']}],selected:['pack-warm-craft'],lastCrawl:null,maxSelected:4,maxOwn:10},
+  studio:{format:'landing',runs:[],activeRun:null,activeRevision:null,revisions:[],running:false,progress:null,lastError:null},
+  mcp:{socketActive:true,allowMcpImages:false,hosts:[{id:'claude_cli',label:'Claude 터미널',fileLabel:'~/.claude.json',connected:true,status:'connected',lastDeliveryAt:Date.now()-600e3},{id:'claude_desktop',label:'Claude 데스크톱',fileLabel:'claude_desktop_config.json',connected:false,status:'disconnected'},{id:'codex',label:'Codex',fileLabel:'~/.codex/config.toml',connected:false,status:'disconnected'},{id:'cursor',label:'Cursor',fileLabel:'~/.cursor/mcp.json',connected:false,status:'disconnected'},{id:'gemini_cli',label:'Gemini 터미널',fileLabel:'~/.gemini/settings.json',connected:false,status:'disconnected'}],recentLogs:[{at:Date.now()-600e3,hostId:'claude_cli',tool:'generate_design',format:'landing',ok:true,ms:41200}]}});
+const designNow=()=>{if(!design)design=designBase();return design;};
+const designTell=()=>setTimeout(()=>tell(designListeners,{type:'changed'}),0);
+const designGate=name=>{calls.push('design-'+name);return auth.signedIn===true?null:{ok:false,code:'SIGN_IN_REQUIRED'};};
+const designDo=(name,fn)=>async input=>{const refused=designGate(name);if(refused)return refused;const out=fn?fn(designNow(),input):null;designTell();return out||{ok:true};};
 contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   // 커뮤니티 다리(main.cjs solioCommunity)는 --orb-qa-community로 연 창에만 둔다. 머리 오른쪽 「커뮤니티」 단추가 서는지와 자리만 본다. 글은 없는 빈 판이다
   ...(process.argv.includes('--orb-qa-community') ? {solioCommunity:Object.freeze({
@@ -156,6 +174,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     clear:owner=>ipcRenderer.invoke('orb-qa-cards','clear',owner)
   })} : {}),
   openEstimate:async()=>{calls.push('openEstimate');return {ok:true};},
+  // SYNK Calm 창 다리(main.cjs openCalm)는 --orb-qa-calm으로 연 창에만 둔다. 커스텀 목록 「휴식」과 Ctrl+K가 이 다리를 부르는지 본다
+  ...(process.argv.includes('--orb-qa-calm') ? {openCalm:async()=>{calls.push('openCalm');return {ok:true};}} : {}),
   openPublicApp:async id=>{calls.push('openPublicApp:'+id);return {ok:true,id,externalBrowser:true};},
   pulseView:Object.freeze({
     place:async value=>{pulsePlaced.push({visible:value?.visible===true,top:value?.top});pulseCover(value);return {ok:true,open:pulseOpen};},
@@ -451,6 +471,43 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     run:async()=>{calls.push('site-run');siteChecked=Date.now();for(const i of siteItems)i.result={id:i.id,redirected:false,...i.ok};siteTell();return {ok:true,checkedAt:siteChecked,items:siteItems.map(i=>({...i.result,url:i.url,label:i.label}))};},
     onChanged:fn=>{siteListeners.add(fn);return ()=>siteListeners.delete(fn);},
   }),
+  solioCanon:Object.freeze({
+    snapshot:async()=>{calls.push('canon-snapshot');return auth.signedIn===true?canonView():{ok:false,code:'SIGN_IN_REQUIRED'};},
+    save:async input=>{calls.push('canon-save');if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};if(input?.expectedVersion!==canonDoc.version)return {ok:false,code:'VERSION_CONFLICT',...canonView()};
+      canonHistory=[{id:'h-qa-'+(canonDoc.version+1),version:canonDoc.version,at:Date.now(),sourceKind:'manual'},...canonHistory].slice(0,20);canonDoc={...JSON.parse(JSON.stringify(input.canon)),version:canonDoc.version+1};setTimeout(()=>tell(canonListeners,{type:'changed'}),0);return canonView();},
+    importBizplan:async input=>{calls.push('canon-import:'+input?.mode);return auth.signedIn===true?{...canonView(),importedFields:[]}:{ok:false,code:'SIGN_IN_REQUIRED'};},
+    guideDraft:async()=>{calls.push('canon-guide');return {ok:true,suggestions:[{field:'essence.problem',value:'매일 쓰는 그릇을 고르기 어렵고 [확인 필요]'}],questions:['정기 구독 가격은 얼마인가요?'],providerUsed:'claude',usedByok:false};},
+    strengthen:async input=>{calls.push('canon-strengthen:'+input?.section);return {ok:true,suggestions:[{field:'audience.customerPain',value:'작은 집에 어울리는 그릇을 찾기 어렵습니다'}],questions:[],summary:'',providerUsed:'claude',usedByok:false};},
+    revert:async input=>{calls.push('canon-revert:'+input?.historyId);return canonView();},
+    exportMarkdown:async()=>{calls.push('canon-markdown');return {ok:false,code:'CANCELLED'};},
+    sendToBizplan:async()=>{calls.push('canon-bizplan');return {ok:true};},
+    onChanged:fn=>{canonListeners.add(fn);return ()=>canonListeners.delete(fn);},
+  }),
+  solioDesign:Object.freeze({
+    snapshot:async()=>{calls.push('design-snapshot');return auth.signedIn===true?JSON.parse(JSON.stringify(designNow())):{ok:false,code:'SIGN_IN_REQUIRED'};},
+    generate:designDo('generate',(d,input)=>{const id='r-qa-'+Date.now();d.studio={...d.studio,format:input?.format||'landing',activeRun:{id,format:input?.format||'landing',drafts:[{id:'a',revisionId:'v-a1',html:draftHtml('매일 쓰는 그릇을 천천히','#F6EFE6','#2B2118'),slop:{score:86,judge:{ok:true,crossVendor:true,provider:'codex'},badge:'교차 점검 완료'},images:{requested:!!input?.includeImages,generated:0,fallback:3,reason:input?.includeImages?'no_key':'none'}},{id:'b',revisionId:'v-b1',html:draftHtml('식탁 위의 작은 계절','#14181D','#F2F4F7'),slop:{score:79,judge:{ok:true,crossVendor:true,provider:'codex'},badge:'교차 점검 완료'},images:{requested:false}}]},activeRevision:null,revisions:[]};return {ok:true,runId:id};}),
+    selectDraft:designDo('select',(d,input)=>{const dr=d.studio.activeRun?.drafts?.find(x=>x.id===input?.draftId);if(!dr)return {ok:false,code:'NOT_FOUND'};d.studio.activeRun.selectedDraftId=dr.id;d.studio.activeRevision={id:dr.revisionId,draftId:dr.id,at:Date.now(),html:dr.html,slop:dr.slop};d.studio.revisions=[{id:dr.revisionId,draftId:dr.id,at:Date.now()}];return null;}),
+    revise:designDo('revise',(d,input)=>{const r=d.studio.activeRevision;if(!r)return {ok:false,code:'NOT_FOUND'};const id='v-'+r.draftId+(d.studio.revisions.length+1);d.studio.activeRevision={...r,id,at:Date.now(),html:r.html.replace('</h1>',' 새 판</h1>')};d.studio.revisions=[...d.studio.revisions,{id,draftId:r.draftId,at:Date.now()}];return null;}),
+    revert:designDo('revert',(d,input)=>{const at=d.studio.revisions.findIndex(x=>x.id===input?.revisionId);if(at<0)return {ok:false,code:'NOT_FOUND'};d.studio.revisions=d.studio.revisions.slice(0,at+1);const dr=d.studio.activeRun.drafts.find(x=>x.id===d.studio.activeRevision.draftId);d.studio.activeRevision={...d.studio.activeRevision,id:input.revisionId,html:dr.html};return null;}),
+    exportHtml:designDo('export-html',()=>({ok:false,code:'CANCELLED'})),
+    exportReact:designDo('export-react',()=>({ok:true,code:'export default function Page(){return null;}'})),
+    checkSlop:designDo('check-slop',()=>({ok:true,score:90,issues:[],recommendations:[]})),
+    setPreference:designDo('preference',(d,input)=>{if(typeof input?.allowMcpImages==='boolean')d.mcp.allowMcpImages=input.allowMcpImages;return null;}),
+    brandGenerate:designDo('brand-generate'),
+    brandConfirm:designDo('brand-confirm',(d,input)=>{const o=d.brand.latestRun?.options?.find(x=>x.id===input?.optionId);if(!o)return {ok:false,code:'NOT_FOUND'};d.brand.kit={...o,...(input.custom||{})};return null;}),
+    brandImportOffice:designDo('brand-import'),
+    refsSelect:designDo('refs-select',(d,input)=>{d.refs.selected=(input?.ids||[]).slice(0,4);return null;}),
+    refsApplyPreset:designDo('refs-preset',(d,input)=>{d.refs.selected=[input?.packId].filter(Boolean);return null;}),
+    refsAutoPick:designDo('refs-auto',d=>{d.refs.selected=['pack-warm-craft'];return null;}),
+    refsAdd:designDo('refs-add',(d,input)=>{d.refs.own=[...d.refs.own,{id:'own-'+(d.refs.own.length+1),url:input?.url,label:input?.label||''}];return null;}),
+    refsRemove:designDo('refs-remove',(d,input)=>{d.refs.own=d.refs.own.filter(x=>x.id!==input?.id);d.refs.selected=d.refs.selected.filter(x=>x!==input?.id);return null;}),
+    mcpConnect:designDo('mcp-connect',(d,input)=>{const h=d.mcp.hosts.find(x=>x.id===input?.hostId);if(h){h.connected=true;h.status='connected';}return null;}),
+    mcpDisconnect:designDo('mcp-disconnect',(d,input)=>{const h=d.mcp.hosts.find(x=>x.id===input?.hostId);if(h){h.connected=false;h.status='disconnected';}return null;}),
+    mcpRotateToken:designDo('mcp-rotate'),
+    mcpSkillText:designDo('mcp-skill-text',()=>({ok:true,text:'# synk design skill'})),
+    mcpSaveSkill:designDo('mcp-skill-save',()=>({ok:false,code:'CANCELLED'})),
+    onChanged:fn=>{designListeners.add(fn);return ()=>designListeners.delete(fn);},
+  }),
   cardReconciliation:Object.freeze({
     status:async owner=>{calls.push('card-status');return auth.signedIn===true?{ok:true,statementFiles:1,receiptFiles:1,statementRows:12,receiptRows:10,pending:0,invalid:0,report:{unmatchedReceipts:2,unmatchedStatements:0}}:{ok:false,code:'SIGN_IN_REQUIRED'};},
     select:async role=>({ok:true,canceled:true}),compare:async()=>({ok:true}),clear:async()=>({ok:true}),
@@ -464,6 +521,8 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   setFeedback:value=>{feedbackAnswers=Array.isArray(value?.answers)?value.answers:[];if(value?.hold){let release;const gate=new Promise(r=>{release=r;});feedbackHold={gate,release};}else{feedbackHold?.release();feedbackHold=null;}},
   feedbackSends:()=>JSON.parse(JSON.stringify(feedbackSends)),
   // 사업계획서 판을 바꾸고 본체처럼 바뀜을 알린다
+  // 디자인실 판을 바꾸고(null이면 처음 판) 본체처럼 바뀜을 알린다. runtime 같은 일부만 덮을 수도 있다
+  setDesign:value=>{design=value?{...designNow(),...value}:null;designTell();},
   setBizplan:value=>{bizplan=value||null;setTimeout(()=>{for(const fn of bizplanListeners){try{fn({type:'changed'});}catch{}}},0);},
   // 사무실의 판을 바꾸고 본체처럼 바뀜을 알린다. office()는 지금 판(짧은 꼴)이다
   setOffice:value=>{office=value||null;officeEmit();},

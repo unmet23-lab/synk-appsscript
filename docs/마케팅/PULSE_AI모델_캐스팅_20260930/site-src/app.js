@@ -23,14 +23,41 @@
   const CMP_KEYS = ['hero', 'exp-smile', 'fullbody', 'look-1', 'look-2', 'angle-front'];
   const CMP_KO = { hero: '기본', 'exp-smile': '웃음', fullbody: '전신', 'look-1': '룩 1', 'look-2': '룩 2', 'angle-front': '정면' };
   const TICKS = [150, 160, 170, 180, 190];
-  const BES_TYPES = ['브랜드 전용 AI 모델', '가게 전용 마스코트', '대표 또는 직원 전용 모델'];
-  const BES_OLD = { '대표 직원 디지털 모델': '대표 또는 직원 전용 모델' };
+  const BES_KEYS = ['brand', 'mascot', 'founder'];
+  const BES_TYPES = ['브랜드 전속 모델과 풀 캠페인', '3D 오리지널 IP와 마스코트', '대표님과 글로벌 다국어 트윈'];
+  // 옛 형태 이름(브랜드 전용 AI 모델 등)으로 저장된 조합도 새 구성으로 잇는다
+  const BES_OLD = { '브랜드 전용 AI 모델': BES_TYPES[0], '가게 전용 마스코트': BES_TYPES[1], '대표 또는 직원 전용 모델': BES_TYPES[2], '대표 직원 디지털 모델': BES_TYPES[2] };
+  const keyOfType = (t) => BES_KEYS[Math.max(0, BES_TYPES.indexOf(t))];
+  const typeOfKey = (k) => BES_TYPES[Math.max(0, BES_KEYS.indexOf(k))];
+  // 3초 맞춤 프로덕션 찾기: 업종 넷, 업종을 고르면 먼저 켜는 구성, 구성과 업종 조합마다 한 줄 추천
+  const BES_INDS = ['뷰티, 패션, 라이프스타일', '카페, 음식점, 로컬 가게', '병원, 교육, 전문직, 기업', '앱, IT, 온라인 스토어'];
+  const BES_REC = { [BES_INDS[0]]: BES_TYPES[0], [BES_INDS[1]]: BES_TYPES[1], [BES_INDS[2]]: BES_TYPES[2], [BES_INDS[3]]: BES_TYPES[0] };
+  const BES_NOTE = {
+    [BES_TYPES[0]]: {
+      [BES_INDS[0]]: '뷰티와 패션 브랜드에 가장 추천합니다. 제품 용기와 라벨을 100% 보존한 상세페이지 화보부터 15초 3D 제품 CG 브랜드 필름까지 한 번에 세워 드립니다.',
+      [BES_INDS[1]]: '우리 매장과 음료, 디저트 실물을 그대로 살린 전속 모델 화보와 계절 신메뉴 실사 광고 영상을 촬영 없이 이어 갑니다.',
+      [BES_INDS[2]]: '신뢰감 있는 전속 브랜드 모델과 전용 목소리로 홈페이지, 서비스 소개 영상, 메타 광고 소재를 한 톤으로 정리합니다.',
+      [BES_INDS[3]]: '앱과 커머스 브랜드에 가장 추천합니다. 실제 제품과 앱 화면을 자연스럽게 결합한 전속 모델 화보와 15초 성과형 광고 필름을 제작합니다.',
+    },
+    [BES_TYPES[1]]: {
+      [BES_INDS[0]]: '패키지와 팝업스토어에서 눈에 띄는 3D 마스코트를 4면 턴어라운드, 표정 9종, 실물 굿즈와 움직이는 숏폼 영상까지 한 세트로 구축합니다.',
+      [BES_INDS[1]]: '카페와 로컬 브랜드에 가장 추천합니다. 4면 3D 턴어라운드와 표정 9종 시트, 굿즈 패키지, 실제 움직이는 3D 숏폼 영상까지 하나의 브랜드 IP로 구축해 드립니다.',
+      [BES_INDS[2]]: '딱딱해 보이기 쉬운 의료, 교육, 기업 서비스를 친근하게 풀어 주는 3D 마스코트 IP와 이모티콘, 안내 숏폼을 제작합니다.',
+      [BES_INDS[3]]: '앱 온보딩과 알림톡, 상세페이지, 릴스 광고까지 하나로 묶는 3D 브랜드 마스코트 턴어라운드와 표정 9종, 무빙 영상을 세워 드립니다.',
+    },
+    [BES_TYPES[2]]: {
+      [BES_INDS[0]]: '브랜드 창립자가 직접 제품 철학을 전하는 한국어, 영어, 일본어 글로벌 런칭 영상과 숏폼을 촬영 없이 매주 발행합니다.',
+      [BES_INDS[1]]: '사장님이 직접 신메뉴와 매장 이야기를 전하는 숏폼과 외국인 관광객용 영어, 일본어 안내 영상을 촬영 부담 없이 제작합니다.',
+      [BES_INDS[2]]: '병원장, 강사, B2B 대표님께 가장 추천합니다. 단 한 번의 기준 촬영으로 매주 촬영 없이 한국어, 영어, 일본어 설명과 강의 영상을 꾸준히 발행할 수 있습니다.',
+      [BES_INDS[3]]: '제품 데모와 업데이트 브리핑, 해외 투자자와 고객 대상 다국어 소개 영상을 대표님 디지털 트윈으로 빠르게 발행합니다.',
+    },
+  };
   // 02 오리지널 캐릭터 5종(12-08 확정 정본 화보). 차례는 원고(template.html)의 data-i와 같고, 화보 라이트박스와 캐릭터 협업 문의 글이 함께 쓴다.
   // video는 스튜디오 모션 루프다. 공개 후보 모음이 index.html에서 큰따옴표 경로를 잡으므로 큰따옴표로 적는다.
   const ORIG_CHARS = [
     { id: 'mongle', name: '몽글', en: 'MONGLE', src: 'img/mongle-studio-169.webp', video: "video/char-mongle.mp4", label: '자연광 스튜디오 받침 위에 놓인 산호색 양모 펠트 캐릭터 몽글' },
     { id: 'solio', name: '솔리오', en: 'SOLIO', src: 'img/solio-studio-169.webp', video: "video/char-solio.mp4", label: '자연광 스튜디오 받침 위로 떠 있는 새틴 매트 블랙 구체 솔리오' },
-    { id: 'nero', name: '네로', en: 'NERO', src: 'img/nero-studio-169.webp', video: "video/char-nero.mp4", label: '자연광 스튜디오 받침 위의 미드나이트 인디고 벨벳 고양이 정령 네로' },
+    { id: 'noya', name: '노야', en: 'NOYA', src: 'img/noya-studio-169.webp', video: "video/char-noya.mp4", label: '자연광 스튜디오 받침 위의 미드나이트 인디고 벨벳 고양이 정령 노야' },
     { id: 'yuzu', name: '유주', en: 'YUZU', src: 'img/yuzu-studio-169.webp', video: "video/char-yuzu.mp4", label: '자연광 스튜디오 받침 위의 유자빛 골지 니트 후드 요정 유주' },
     { id: 'bito', name: '비토', en: 'BITO', src: 'img/bito-studio-169.webp', video: "video/char-bito.mp4", label: '자연광 스튜디오 받침 위의 스틸 블루 꼬마 우주비행사 캐릭터 비토' },
   ];
@@ -76,7 +103,7 @@
         v = { pkg: pkg2, sel: v2.sel && typeof v2.sel === 'object' ? v2.sel : {}, q: typeof v2.ask === 'string' ? v2.ask : '' };
       }
     }
-    const o = Object.assign({ pkg: [], sel: {}, q: '', lead: '', team: '', inqMode: 'artist', besType: BES_TYPES[0], allF: 'all', pkgMode: 'cards', cmpShot: 'hero', luF: 'all' }, v && typeof v === 'object' ? v : {});
+    const o = Object.assign({ pkg: [], sel: {}, q: '', lead: '', team: '', inqMode: 'artist', besType: BES_TYPES[0], besInd: BES_INDS[0], allF: 'all', pkgMode: 'cards', cmpShot: 'hero', luF: 'all' }, v && typeof v === 'object' ? v : {});
     if (typeof o.ask === 'string' && !o.q) o.q = o.ask; // 구판의 광고 내용 칸(ask)은 찾기 바(q)로 이어받는다
     delete o.ask; delete o.format;
     if (typeof o.q !== 'string') o.q = '';
@@ -95,6 +122,7 @@
     if (!groupOf(state.team)) state.team = '';
     if (BES_OLD[state.besType]) state.besType = BES_OLD[state.besType];
     if (!BES_TYPES.includes(state.besType)) state.besType = BES_TYPES[0];
+    if (!BES_INDS.includes(state.besInd)) state.besInd = BES_INDS[0];
     if (typeof state.q !== 'string') state.q = '';
   }
   cleanState();
@@ -277,12 +305,15 @@
       if (scrollY > top) scrollTo({ top, behavior: 'auto' });
     });
     $('#teams').addEventListener('click', (e) => { const b = e.target.closest('.team'); if (b) showTeam(b.dataset.team); });
-    const besBar = jelly($('.bes-pick'), (v, b) => {
-      state.besType = v; save();
-      $$('.bes-panel').forEach((p) => { p.hidden = p.id !== b.getAttribute('aria-controls'); });
-    });
-    const bb = besBar.by(state.besType);
-    if (bb) besBar.set(bb, { move: false });
+    besBar = jelly($('#bes-tabs'), (v) => { state.besType = v; save(); syncBes(); });
+    $$('[data-sim-type]').forEach((c) => c.addEventListener('click', () => { state.besType = typeOfKey(c.dataset.simType); save(); syncBes(); }));
+    initProduction();
+    $$('[data-sim-ind]').forEach((c) => c.addEventListener('click', () => {
+      state.besInd = c.dataset.simInd;
+      state.besType = BES_REC[state.besInd] || state.besType;
+      save(); syncBes();
+    }));
+    syncBes();
     showTeam(groupOf(state.team) ? state.team : D.groups[0].id, true);
     // 레일: 화면에 지금 보이는 구역 표시
     let railLock = 0;
@@ -307,6 +338,20 @@
       if (el) el.scrollIntoView({ behavior: smooth, block: 'start' });
     }));
     markRail('idol');
+  }
+  // 맞춤 제작 조합(업종, 형태)을 칩, 탭, 패널, 추천 한 줄에 함께 맞춘다
+  let besBar = null;
+  function syncBes() {
+    $$('[data-sim-ind]').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.simInd === state.besInd)));
+    const key = keyOfType(state.besType);
+    $$('[data-sim-type]').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.simType === key)));
+    const b = besBar && besBar.by(state.besType);
+    if (b && b.getAttribute('aria-selected') !== 'true') besBar.set(b, { silent: true });
+    let moved = false;
+    $$('.bes-panel').forEach((p) => { const off = p.id !== 'bp-' + key; if (p.hidden !== off) moved = true; p.hidden = off; });
+    const msg = $('#bes-sim-msg');
+    if (msg) msg.textContent = (BES_NOTE[state.besType] || {})[state.besInd] || '';
+    if (moved) { twinStop(); mediaRefresh(); }
   }
   let railNow = 'idol';
   function markRail(k) {
@@ -683,7 +728,13 @@
   function inquiryText() {
     const items = itemsNow(), c = charOf(state.inqMode);
     if (c) return [HELLO, `[${c.name} 협업 문의]\n캐릭터: ${c.name} ${c.en}`, '상담에서 함께 정하고 싶은 것: 협업 분야와 사용 매체, 기간, 제작 수량'].join('\n\n');
-    if (state.inqMode === 'bespoke') return [HELLO, `[브랜드 맞춤 전속 제작]\n유형: ${BES_TYPES.includes(state.besType) ? state.besType : BES_TYPES[0]}`, '상담에서 함께 정하고 싶은 것: 브랜드 분위기와 매체, 원하는 인상, 사용 기간'].join('\n\n');
+    if (state.inqMode === 'bespoke') return [HELLO, [
+      '[브랜드 맞춤 전속 프로덕션 문의]',
+      `- 업종: ${BES_INDS.includes(state.besInd) ? state.besInd : BES_INDS[0]}`,
+      `- 희망 구성: ${BES_TYPES.includes(state.besType) ? state.besType : BES_TYPES[0]}`,
+      '- 관심 요소: 학습된 LoRA 파일과 활용 가이드북, 캐릭터 시트, 실제 제품 원본 보존 합성, 브랜드 필름 영상, 3D IP 마스터, 다국어 보이스 중 필요한 항목을 적어 주세요.',
+      '- 예상 일정 및 참고 링크:',
+    ].join('\n')].join('\n\n');
     const q = String(state.q || '').trim();
     const brief = { product: q, industry: '', moods: [], touched: !!q };
     if (!items.length) return [HELLO, ...(q ? [`[광고 내용]\n제품, 서비스: ${q}`] : []), '상담에서 함께 정하고 싶은 것: 사용 매체와 기간, 업종 전속 여부, 사진, 영상 수량'].join('\n\n');
@@ -694,7 +745,7 @@
   function subjectOf() {
     const c = charOf(state.inqMode);
     if (c) return `[SYNK PULSE] ${c.name} 협업 문의`;
-    if (state.inqMode === 'bespoke') return '[SYNK PULSE] 브랜드 맞춤 전속 제작 문의';
+    if (state.inqMode === 'bespoke') return '[SYNK PULSE] 브랜드 맞춤 전속 프로덕션 문의';
     const items = itemsNow(), first = byCode(leadNow() || (items[0] && items[0].code));
     return first ? `[SYNK PULSE] 캐스팅 문의 ${first.name}${items.length > 1 ? ` 외 ${items.length - 1}명` : ''}` : '[SYNK PULSE] 캐스팅 문의';
   }
@@ -842,6 +893,7 @@
   const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   function openLb(list, i, title) {
     stopCharMotion();
+    hushAll('film');
     Object.assign(lb, { list, i, title });
     drawLb();
     const d = $('#lightbox');
@@ -929,19 +981,505 @@
     });
   }
 
+  /* ═════════ 맞춤 제작 v2: 전후 비교 슬라이더, 영상 재생, 다국어 트윈, 영상 크게 보기 ═════════ */
+  const TWIN = {
+    founder: {
+      video: "media/founder-twin.mp4", poster: "img/bespoke/founder-2.webp",
+      lines: {
+        kr: { src: "media/voice-founder-kr.mp3", orig: '스튜디오에 매번 가지 않으셔도 됩니다. 대본 한 줄만 넣으면 한국어부터 해외 바이어용 영어, 일본어 영상까지 제 목소리 그대로 완성됩니다.', tr: '같은 대표님 목소리로 국내 릴스와 글로벌 바이어 브리핑을 한 번에 제작합니다.' },
+        en: { src: "media/voice-founder-en.mp3", orig: 'You do not need to book a studio every week. From a single script, your digital twin delivers natural briefings in Korean, English, and Japanese in one consistent voice.', tr: '매주 스튜디오를 예약할 필요 없이 대본 하나로 한국어, 영어, 일본어 브리핑을 같은 목소리로 완성합니다.' },
+        jp: { src: "media/voice-founder-jp.mp3", orig: '毎回スタジオで撮影する必要はありません。台本を一つ入れるだけで、韓国語から英語、日本語まで同じ声と雰囲気で届けられます。', tr: '매번 스튜디오에서 촬영할 필요 없이 대본 하나로 한국어부터 영어, 일본어까지 같은 목소리와 분위기로 전합니다.' },
+      },
+    },
+    model: {
+      video: "media/model-twin.mp4", poster: "img/bespoke/brand-1.webp",
+      lines: {
+        kr: { src: "media/voice-model-kr.mp3", orig: '단 한 번의 전속 모델 설계로 국내 상세페이지부터 미국, 일본 글로벌 런칭 캠페인까지 변하지 않는 얼굴과 목소리로 이어집니다.', tr: '전속 모델 한 명으로 국내외 전 채널의 얼굴과 목소리 톤을 하나로 묶습니다.' },
+        en: { src: "media/voice-model-en.mp3", orig: 'One bespoke brand model powers every market, from flagship campaigns in Seoul to global launches in New York and Tokyo, with one unmistakable voice.', tr: '한 번의 전속 모델 설계로 서울 플래그십 캠페인부터 뉴욕, 도쿄 글로벌 런칭까지 변하지 않는 목소리로 이어 갑니다.' },
+        jp: { src: "media/voice-model-jp.mp3", orig: '一度の専属モデル設計で、韓国のキャンペーンから日本、グローバルローンチまで、変わらない顔と声でブランドの世界観を届けます。', tr: '한 번의 전속 모델 설계로 한국 캠페인부터 일본, 글로벌 런칭까지 변하지 않는 얼굴과 목소리로 브랜드 세계관을 전합니다.' },
+      },
+    },
+  };
+  const LANG_ATTR = { kr: 'ko', en: 'en', jp: 'ja' };
+  const twin = { sp: '', lang: 'kr' };
+  const autoVids = () => $$('video[data-auto]');
+  const vidOf = (b) => { const c = b.closest('.film, .ip-cell, .reel'); return c ? $('video', c) : null; };
+  const vmOpenNow = () => { const d = $('#video-modal'); return !!(d && d.open); };
+  // 자동 재생 영상: 화면에 보이고, 숨은 탭 밖이고, 직접 멈추지 않았고, 크게 보기 창이 닫혀 있을 때만 돈다
+  function vidWant(v) {
+    return !v.dataset.userPaused && v.dataset.seen === '1' && !v.closest('[hidden]') && document.body.dataset.view === 'roster' && !vmOpenNow();
+  }
+  function vidSync(v) {
+    if (vidWant(v)) { if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } }
+    else if (!v.paused) v.pause();
+    const c = v.closest('.film, .ip-cell, .reel');
+    const pb = c && $('[data-act="v-play"]', c);
+    if (pb) pb.textContent = v.dataset.userPaused ? '재생' : '일시정지';
+  }
+  function mediaRefresh() { autoVids().forEach(vidSync); }
+  function syncSound() { $$('[data-act="v-sound"]').forEach((b) => { const v = vidOf(b); b.setAttribute('aria-pressed', String(!!v && !v.muted)); }); }
+  function muteFilms(except) { autoVids().forEach((v) => { if (v !== except) v.muted = true; }); syncSound(); }
+
+  function initProduction() {
+    if (still) autoVids().forEach((v) => { v.dataset.userPaused = '1'; });
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((ents) => ents.forEach((en) => { en.target.dataset.seen = en.isIntersecting ? '1' : ''; vidSync(en.target); }), { threshold: 0.15 });
+      autoVids().forEach((v) => io.observe(v));
+    } else autoVids().forEach((v) => { v.dataset.seen = '1'; });
+    autoVids().forEach((v) => vidSync(v));
+    initProofTabs();
+    initCmp();
+    initTwin();
+    initExtras();
+    const d = $('#video-modal');
+    d.addEventListener('close', vmClosed);
+    d.addEventListener('click', (e) => { if (e.target === d || e.target.classList.contains('vm-body')) vmClose(); });
+  }
+
+  // 4대 장벽 탭: 클릭, 좌우 화살표, Home, End
+  function initProofTabs() {
+    const tabs = $$('.pf-tabs [role="tab"]');
+    const set = (b, focus) => {
+      tabs.forEach((x) => {
+        const on = x === b;
+        x.setAttribute('aria-selected', String(on)); x.tabIndex = on ? 0 : -1;
+        const p = document.getElementById(x.getAttribute('aria-controls')); if (p) p.hidden = !on;
+      });
+      if (focus) b.focus({ preventScroll: true });
+      mediaRefresh();
+    };
+    tabs.forEach((b, i) => {
+      b.addEventListener('click', () => set(b));
+      b.addEventListener('keydown', (e) => {
+        if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); set(tabs[e.key === 'Home' ? 0 : tabs.length - 1], true); return; }
+        const k = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (k) { e.preventDefault(); set(tabs[(i + k + tabs.length) % tabs.length], true); }
+      });
+    });
+  }
+
+  // 전후 드래그 비교: 마우스, 터치 드래그, 키보드(좌우 5%씩), 범위 입력 모두 같은 --pos 하나를 움직인다
+  function initCmp() {
+    $$('[data-cmp]').forEach((box) => {
+      const st = $('.cmp-stage', box), rg = $('.cmp-range', st);
+      const imA = $('.cmp-a', st), imB = $('.cmp-b img', st), labA = $('.cmp-lab.l', st), labB = $('.cmp-lab.r', st);
+      let pos = 50, drag = false;
+      const setPos = (p) => {
+        pos = Math.max(0, Math.min(100, Number(p) || 0));
+        st.style.setProperty('--pos', pos + '%');
+        rg.value = String(Math.round(pos));
+        rg.setAttribute('aria-valuetext', `${Math.round(pos)}%`);
+      };
+      const fromX = (x) => { const r = st.getBoundingClientRect(); return r.width ? ((x - r.left) / r.width) * 100 : 50; };
+      st.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        drag = true; st.classList.add('drag');
+        try { st.setPointerCapture(e.pointerId); } catch { /* 무시 */ }
+        setPos(fromX(e.clientX));
+      });
+      // 끌기를 마친 뒤 범위 입력에 초점을 둬 바로 키보드 화살표로 이어 움직일 수 있게 한다
+      st.addEventListener('mousedown', (e) => e.preventDefault());
+      st.addEventListener('pointermove', (e) => { if (drag) setPos(fromX(e.clientX)); });
+      const end = () => { if (drag) rg.focus({ preventScroll: true }); drag = false; st.classList.remove('drag'); };
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => st.addEventListener(t, end));
+      st.addEventListener('dragstart', (e) => e.preventDefault());
+      rg.addEventListener('input', () => setPos(rg.value));
+      rg.addEventListener('keydown', (e) => {
+        const k = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 5 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -5 : 0;
+        if (k) { e.preventDefault(); setPos(pos + k); }
+      });
+      $$('.cmp-case', box).forEach((c) => c.addEventListener('click', () => {
+        $$('.cmp-case', box).forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
+        st.dataset.shape = c.dataset.shape || 'tall';
+        st.style.aspectRatio = c.dataset.ratio || '';
+        imA.src = c.dataset.a; imA.alt = '';
+        imB.src = c.dataset.b; imB.alt = '';
+        labA.textContent = c.dataset.la; labB.textContent = c.dataset.lb;
+        setPos(50);
+      }));
+      setPos(50);
+    });
+    $$('[data-pair]').forEach((box) => {
+      const cardA = $('.pair-card.raw', box), cardB = $('.pair-card.out', box);
+      const imA = $('.pair-a', box), imB = $('.pair-b', box);
+      const labA = $('.pair-lab', cardA), labB = $('.pair-lab', cardB);
+      $$('.cmp-case', box).forEach((c) => c.addEventListener('click', () => {
+        $$('.cmp-case', box).forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
+        imA.src = c.dataset.a; imA.alt = c.dataset.la;
+        imB.src = c.dataset.b; imB.alt = c.dataset.lb;
+        labA.textContent = c.dataset.la; labB.textContent = c.dataset.lb;
+        cardA.dataset.src = c.dataset.a; cardA.dataset.cap = c.dataset.la;
+        cardB.dataset.src = c.dataset.b; cardB.dataset.cap = c.dataset.lb;
+      }));
+    });
+  }
+
+  // 다국어 보이스 체험: 화자를 바꾸면 영상과 대본이, 언어를 누르면 그 음성이 바로 재생된다
+  const fmtT = (s) => { const n = Math.max(0, Math.floor(Number.isFinite(s) ? s : 0)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
+  function initTwin() {
+    const au = $('#twin-audio'), v = $('#twin-video'), prog = $('#twin-prog');
+    if (!au || !v || !prog) return;
+    $$('[data-twin-speaker]').forEach((b) => b.addEventListener('click', () => twinSet(b.dataset.twinSpeaker, twin.lang, false)));
+    $$('[data-twin-lang]').forEach((b) => b.addEventListener('click', () => twinSet(twin.sp, b.dataset.twinLang, true)));
+    $('#twin-play').addEventListener('click', () => { if (au.paused) twinPlay(); else au.pause(); });
+    ['play', 'playing', 'pause'].forEach((t) => au.addEventListener(t, twinUi));
+    au.addEventListener('ended', () => { twinUi(); twinTime(); });
+    ['loadedmetadata', 'durationchange', 'timeupdate', 'seeked', 'emptied'].forEach((t) => au.addEventListener(t, twinTime));
+    const unswap = () => v.classList.remove('swap');
+    v.addEventListener('loadeddata', unswap); v.addEventListener('error', unswap);
+    let seeking = false;
+    const seekX = (x) => { const r = prog.getBoundingClientRect(); if (au.duration && r.width) au.currentTime = Math.max(0, Math.min(1, (x - r.left) / r.width)) * au.duration; twinTime(); };
+    prog.addEventListener('pointerdown', (e) => { seeking = true; try { prog.setPointerCapture(e.pointerId); } catch { /* 무시 */ } seekX(e.clientX); });
+    prog.addEventListener('pointermove', (e) => { if (seeking) seekX(e.clientX); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => prog.addEventListener(t, () => { seeking = false; }));
+    prog.addEventListener('keydown', (e) => {
+      if (!au.duration) return;
+      const k = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+      if (k) { e.preventDefault(); au.currentTime = Math.max(0, Math.min(au.duration, au.currentTime + k)); twinTime(); }
+      else if (e.key === 'Home') { e.preventDefault(); au.currentTime = 0; twinTime(); }
+      else if (e.key === 'End') { e.preventDefault(); au.currentTime = au.duration; twinTime(); }
+    });
+    twinSet('founder', 'kr', false);
+  }
+  function twinSet(sp, lang, play) {
+    const S = TWIN[sp] ? sp : 'founder', T = TWIN[S], Lg = T.lines[lang] ? lang : 'kr', line = T.lines[Lg];
+    const au = $('#twin-audio'), v = $('#twin-video');
+    const spChanged = S !== twin.sp;
+    twin.sp = S; twin.lang = Lg;
+    $$('[data-twin-speaker]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.twinSpeaker === S)));
+    $$('[data-twin-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.twinLang === Lg)));
+    if (spChanged && v.getAttribute('src') !== T.video) {
+      v.classList.add('swap');
+      setTimeout(() => v.classList.remove('swap'), 1400);
+      v.poster = T.poster; v.src = T.video;
+      vidSync(v);
+    }
+    if (au.getAttribute('src') !== line.src) { au.pause(); au.src = line.src; }
+    else if (play) au.currentTime = 0;
+    const orig = $('#twin-orig'), sub = $('#twin-sub');
+    orig.textContent = line.orig; orig.lang = LANG_ATTR[Lg];
+    sub.textContent = line.orig; sub.lang = LANG_ATTR[Lg];
+    $('#twin-tr').textContent = line.tr;
+    if (play) twinPlay(); else { twinUi(); twinTime(); }
+  }
+  function twinPlay() {
+    const au = $('#twin-audio'); if (!au) return;
+    hushAll('twin');
+    if (au.ended) au.currentTime = 0;
+    const p = au.play(); if (p && p.catch) p.catch(() => twinUi());
+  }
+  function twinStop() { const au = $('#twin-audio'); if (au && !au.paused) au.pause(); }
+  function twinUi() {
+    const au = $('#twin-audio'); if (!au) return;
+    const on = !au.paused && !au.ended;
+    $('#twin').classList.toggle('is-playing', on);
+    $('#twin-state-t').textContent = on ? '음성 재생 중' : '언어 버튼을 눌러 들어 보세요';
+    $('#twin-play').setAttribute('aria-pressed', String(on));
+  }
+  function twinTime() {
+    const au = $('#twin-audio'); if (!au) return;
+    const d = Number.isFinite(au.duration) ? au.duration : 0, c = au.currentTime || 0, pct = d ? Math.min(100, (c / d) * 100) : 0;
+    $('#twin-time').textContent = `${fmtT(c)} / ${fmtT(d)}`;
+    $('#twin-prog-fill').style.width = pct + '%';
+    const prog = $('#twin-prog');
+    prog.setAttribute('aria-valuenow', String(Math.round(pct)));
+    prog.setAttribute('aria-valuetext', `${fmtT(c)} / ${fmtT(d)}`);
+  }
+
+  /* ═════════ 맞춤 제작: 10대 특전 체험 (특전 탭, 촬영 프리셋, 사운드 키트, QR 앰배서더) ═════════ */
+  // 소리는 한 번에 하나만 난다(다국어 트윈 음성, 사운드 키트, 앰배서더 응답, 브랜드 필름 소리). keep에 적은 쪽만 그대로 둔다
+  function hushAll(keep) {
+    if (keep !== 'twin') twinStop();
+    if (keep !== 'sfx') sfxStop();
+    if (keep !== 'amb') ambStop();
+    if (keep !== 'film') muteFilms();
+    if (keep !== 'glb') glbStop();
+  }
+  function initExtras() {
+    const box = $('#bespoke-extras'); if (!box) return;
+    // 특전 탭: 클릭, 좌우 화살표, Home, End. 탭을 옮기면 그 안에서 나던 소리를 멈춘다
+    const tabs = $$('.bx-tabs [role="tab"]', box);
+    const setTab = (b, focus) => {
+      if (b.getAttribute('aria-selected') !== 'true') {
+        tabs.forEach((x) => {
+          const on = x === b;
+          x.setAttribute('aria-selected', String(on)); x.tabIndex = on ? 0 : -1;
+          const p = document.getElementById(x.getAttribute('aria-controls')); if (p) p.hidden = !on;
+        });
+        sfxStop(); ambStop(); glbStop();
+        mediaRefresh();
+      }
+      if (focus) b.focus({ preventScroll: true });
+    };
+    tabs.forEach((b, i) => {
+      b.addEventListener('click', () => setTab(b));
+      b.addEventListener('keydown', (e) => {
+        if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); setTab(tabs[e.key === 'Home' ? 0 : tabs.length - 1], true); return; }
+        const k = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (k) { e.preventDefault(); setTab(tabs[(i + k + tabs.length) % tabs.length], true); }
+      });
+    });
+
+    // 01 촬영 프리셋: 누르면 결과 컷, 출력 규격, 자동 반영 요소가 함께 바뀐다
+    const img = $('#bx-pre-img'), presets = $$('[data-preset]', box);
+    let want = img ? img.getAttribute('src') : '';
+    if (img) {
+      const unswap = () => img.classList.remove('swap');
+      img.addEventListener('load', unswap); img.addEventListener('error', unswap);
+      presets.forEach((b) => b.addEventListener('click', () => {
+        presets.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        $('#bx-pre-ratio').textContent = `OUTPUT ${b.dataset.ratio}`;
+        $('#bx-pre-spec').textContent = b.dataset.spec;
+        $('#bx-pre-auto').textContent = b.dataset.auto;
+        const src = b.dataset.src, alt = b.textContent.trim();
+        if (want === src) return;
+        want = src;
+        img.classList.add('swap');
+        setTimeout(() => {
+          if (want !== src) return;
+          img.alt = alt;
+          if (img.getAttribute('src') === src) unswap(); else img.src = src;
+          setTimeout(unswap, 1200);
+        }, still ? 0 : 160);
+      }));
+    }
+
+    // 04 사운드 키트: 실제 파형을 그리고, 하나를 틀면 다른 소리는 모두 멈춘다
+    $$('.bx-track', box).forEach((row) => {
+      const au = $('audio', row), btn = $('.bx-play', row), wave = $('.bx-wave', row);
+      if (!au || !btn) return;
+      if (wave) {
+        // 거의 무음인 칸(8% 이하)은 막대 대신 가운데 가는 선만 보여 점선처럼 끊겨 보이지 않게 한다
+        const bars = (wave.dataset.wave || '').split(',').map(Number).filter((n) => n > 0).map((h) => (h <= 8 ? '<i class="z"></i>' : `<i style="height:${Math.min(100, h)}%"></i>`)).join('');
+        wave.innerHTML = `<span class="bx-wave-base">${bars}</span><span class="bx-wave-fill">${bars}</span>`;
+      }
+      btn.addEventListener('click', () => { if (au.paused || au.ended) sfxPlay(row); else sfxStop(); });
+      ['play', 'playing', 'pause', 'ended'].forEach((t) => au.addEventListener(t, () => sfxUi(row)));
+    });
+
+    // 05 QR 앰배서더: 질문을 누르면 그 응답 음성, 화자 영상, 말풍선이 함께 바뀐다
+    const ambAu = $('#amb-audio'), ambV = $('#amb-video');
+    if (ambAu && ambV) {
+      $$('[data-amb]', box).forEach((c) => c.addEventListener('click', () => ambSet(c, true)));
+      $('#amb-replay').addEventListener('click', () => ambPlay(true));
+      $('#amb-stop').addEventListener('click', ambStop);
+      ['play', 'playing', 'pause', 'ended'].forEach((t) => ambAu.addEventListener(t, ambUi));
+      ['loadedmetadata', 'durationchange', 'timeupdate', 'seeked', 'emptied'].forEach((t) => ambAu.addEventListener(t, ambTime));
+      const unswapV = () => ambV.classList.remove('swap');
+      ambV.addEventListener('loadeddata', unswapV); ambV.addEventListener('error', unswapV);
+      ambSet($('[data-amb="q1"]', box), false);
+    }
+
+    // 06 굿즈 키트: 스탬프와 칼선 시트를 바꾸면 인쇄 규격 표도 함께 바뀐다
+    const GOODS = {
+      stamp: [['인쇄 방식', '1도 흑백 스탬프'], ['후가공', '박 인쇄'], ['접수처', '컵홀더 즉시 접수']],
+      cut: [['해상도와 색상', '300DPI CMYK'], ['도련', '도련 3mm'], ['칼선', '칼선 별색 레이어']],
+    };
+    const goodsBtns = $$('[data-goods]', box);
+    goodsBtns.forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.goods, v = GOODS[k]; if (!v) return;
+      goodsBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      $('#bx-gd-stamp').hidden = k !== 'stamp'; $('#bx-gd-cut').hidden = k !== 'cut';
+      ['#bx-gd-a', '#bx-gd-b', '#bx-gd-c'].forEach((id, i) => {
+        const dd = $(id); dd.textContent = v[i][1]; dd.previousElementSibling.textContent = v[i][0];
+      });
+    }));
+
+    // 복사 버튼은 잠깐 '복사 완료'로 바뀌었다가 원래 이름으로 돌아온다
+    const copyBtn = (btn, getText, done) => {
+      if (!btn) return;
+      let t = 0;
+      btn.addEventListener('click', () => {
+        copy(getText(), done);
+        btn.textContent = '복사 완료'; btn.classList.add('is-done');
+        clearTimeout(t); t = setTimeout(() => { btn.textContent = btn.dataset.label; btn.classList.remove('is-done'); }, 1800);
+      });
+    };
+
+    // 07 스티커 12종: 누르면 상담 창 말풍선이 그 상황의 추천 응대 문구로 바뀐다
+    const stk = $$('.bx-stk-b', box);
+    stk.forEach((b) => b.addEventListener('click', () => {
+      stk.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      $('#bx-chat-face').dataset.face = b.dataset.face;
+      $('#bx-chat-who').textContent = $('span', b).textContent.replace(/\s+/g, ' ').trim();
+      $('#bx-chat-say').textContent = b.dataset.say;
+    }));
+    copyBtn($('#bx-chat-copy'), () => $('#bx-chat-say').textContent, '응대 문구를 복사했습니다.');
+
+    // 08 컴플라이언스: 매체를 고르면 AI 표시 배지 위치, 점검표, 고지 문구가 함께 바뀐다
+    const MEDIA = {
+      meta: { name: '메타 인스타그램', pos: 'tr', ratio: 'ENDING 9:16', list: ['릴스와 스토리 하단 캡션 영역을 피해 우측 상단 안전 여백에 AI 표시 배지 배치', '광고 관리자 업로드 시 AI 생성 콘텐츠 라벨 항목 체크', '전후 비교와 과장 효능 문구를 빼고 사용 경험 위주 자막으로 정리'], notice: '본 광고와 상세 이미지에 등장하는 모델은 AI 기술로 생성된 가상 인물이며, 실제 사용 후기와 효능은 개인에 따라 다를 수 있습니다.' },
+      naver: { name: '네이버 쇼핑', pos: 'br', ratio: 'ENDING 1:1', list: ['쇼핑 검색 썸네일 텍스트 비율 기준에 맞춰 배지를 우측 하단 최소 크기로 배치', '스마트스토어 상세페이지 하단에 AI 생성 모델 고지 문구 삽입', '최고, 최초, 유일처럼 근거 없는 최상급 표현을 상세 타이틀에서 제외'], notice: '이 상세페이지의 모델 이미지는 AI 기술로 제작된 가상 인물입니다. 제품 색상과 질감은 모니터 환경에 따라 실제와 조금 다를 수 있습니다.' },
+      youtube: { name: '유튜브 쇼츠', pos: 'tl', ratio: 'ENDING 9:16', list: ['하단 구독 버튼과 설명 영역을 피해 좌측 상단에 배지 배치', '업로드 시 변경되거나 합성된 콘텐츠 공개 항목을 예로 체크', '첫 3초 훅 자막을 화면 중앙 안전 영역 안에 두어 화면 가림 방지'], notice: '이 영상에 출연하는 모델은 AI 기술로 생성된 가상 인물이며, 브랜드의 승인을 받아 제작된 광고 콘텐츠입니다.' },
+      coupang: { name: '쿠팡 로켓', pos: 'tr', ratio: 'ENDING 1:1', list: ['대표 이미지는 흰 배경 제품 단독 컷으로 두고, 모델 컷은 추가 이미지로 등록', '상세페이지 하단 고지 영역에 AI 생성 모델 문구와 제작 일자 표기', '의약품 오인 표현과 치료, 개선 같은 효능 단어를 상세 카피에서 제외'], notice: '상세 이미지 속 모델은 AI 기술로 생성된 가상 인물입니다. 표시된 사용 장면은 연출된 이미지이며 실제 효과는 개인에 따라 다를 수 있습니다.' },
+    };
+    const mediaBtns = $$('[data-media]', box);
+    const setMedia = (b) => {
+      const m = MEDIA[b.dataset.media]; if (!m) return;
+      mediaBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      $('#bx-end').dataset.pos = m.pos;
+      $('#bx-end-ratio').textContent = m.ratio;
+      $('#bx-cp-name').textContent = `${m.name} 등록 전 3단계 점검`;
+      const list = $('#bx-cp-list'); list.textContent = '';
+      m.list.forEach((s) => { const li = document.createElement('li'); li.textContent = s; list.append(li); });
+      $('#bx-cp-notice').textContent = m.notice;
+    };
+    mediaBtns.forEach((b) => b.addEventListener('click', () => setMedia(b)));
+    if (mediaBtns[0]) setMedia(mediaBtns[0]);
+    copyBtn($('#bx-cp-copy'), () => $('#bx-cp-notice').textContent, '고지 문구를 복사했습니다.');
+
+    // 09 다국어 해외몰: 언어를 고르면 카드가 바뀌고, 영어와 일본어는 실제 음성 샘플을 들려준다
+    const GLB = {
+      en: { mk: 'AMAZON / US', lang: 'en', hook: 'Your skin, calm in 3 seconds.', title: 'Botanical Calming Serum, Fragrance Free, 24H Hydration for Sensitive Skin, 1.01 fl oz', usp: ['Fragrance free and alcohol free for daily sensitive skin care', 'Lightweight texture that absorbs in seconds, no sticky finish', 'Made in Korea with a plant based soothing complex'], memo: '아마존 검색 노출에 맞춰 핵심 키워드를 타이틀 앞쪽에 두고, 미국 광고 기준에 맞게 치료 효능 표현을 뺐습니다.', audio: "media/voice-model-en.mp3", sub: '전속 모델 영어 원어민 억양 샘플' },
+      jp: { mk: 'QOO10 / JAPAN', lang: 'ja', hook: '3秒で、肌がほっとする。', title: '【韓国コスメ】低刺激 鎮静セラム 無香料 敏感肌 毎日ケア 30ml', usp: ['無香料、アルコールフリーで敏感肌にもやさしい', 'べたつかず、すっとなじむ軽いテクスチャー', '植物由来の鎮静成分で毎日のゆらぎ肌ケア'], memo: '큐텐 재팬 검색 관습대로 【韓国コスメ】 태그를 앞에 두고, 일본 약기법에 걸리는 효능 단정 표현을 부드럽게 바꿨습니다.', audio: "media/voice-model-jp.mp3", sub: '전속 모델 일본어 원어민 억양 샘플' },
+      zh: { mk: 'XIAOHONGSHU', lang: 'zh', hook: '3秒，让肌肤安静下来。', title: '韩国小众宝藏精华，敏感肌闭眼入，无香精温和舒缓', usp: ['无香精、无酒精，敏感肌日常也安心', '轻薄水润，一抹就吸收不黏腻', '植物舒缓配方，换季泛红稳稳的'], memo: '샤오홍슈 노트 문화에 맞춰 후기형 말투의 타이틀로 바꾸고, 중국 광고법의 최상급 금지어를 걸러 냈습니다. 중국어 음성은 실제 제작 때 함께 납품합니다.', audio: '', sub: '' },
+    };
+    const glbBtns = $$('[data-glb]', box), glbAu = $('#glb-audio');
+    const setGlb = (b) => {
+      const g = GLB[b.dataset.glb]; if (!g) return;
+      glbBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      glbStop();
+      $('#bx-glb-mk').textContent = g.mk;
+      const hook = $('#bx-glb-hook'); hook.textContent = g.hook; hook.lang = g.lang;
+      const title = $('#bx-glb-title'); title.textContent = g.title; title.lang = g.lang;
+      const usp = $('#bx-glb-usp'); usp.lang = g.lang; usp.textContent = '';
+      g.usp.forEach((s) => { const li = document.createElement('li'); li.textContent = s; usp.append(li); });
+      $('#bx-glb-memo').textContent = g.memo;
+      $('.bx-glb-ctl', box).hidden = !g.audio;
+      $('#bx-glb-ctl-s').textContent = g.sub;
+      if (g.audio && glbAu.getAttribute('src') !== g.audio) glbAu.src = g.audio;
+    };
+    if (glbAu) {
+      glbBtns.forEach((b) => b.addEventListener('click', () => setGlb(b)));
+      $('#bx-glb-play').addEventListener('click', () => { if (glbAu.paused || glbAu.ended) glbPlay(); else glbStop(); });
+      ['play', 'playing', 'pause', 'ended'].forEach((t) => glbAu.addEventListener(t, glbUi));
+      if (glbBtns[0]) setGlb(glbBtns[0]);
+    }
+  }
+  function glbPlay() {
+    const au = $('#glb-audio'); if (!au) return;
+    hushAll('glb');
+    if (au.currentTime) au.currentTime = 0;
+    const p = au.play(); if (p && p.catch) p.catch(() => glbUi());
+  }
+  function glbStop() {
+    const au = $('#glb-audio'); if (!au) return;
+    if (!au.paused) au.pause();
+    if (au.currentTime) au.currentTime = 0;
+    glbUi();
+  }
+  function glbUi() {
+    const au = $('#glb-audio'), btn = $('#bx-glb-play'), w = $('#bx-glb'); if (!au || !btn || !w) return;
+    const on = !au.paused && !au.ended;
+    w.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', on ? '음성 샘플 정지' : '음성 샘플 듣기');
+    $('#bx-glb-ctl-b').textContent = on ? '음성 샘플 재생 중' : '음성 샘플 듣기';
+  }
+  const sfxRows = () => $$('#bespoke-extras .bx-track');
+  let sfxRaf = 0;
+  function sfxTick() {
+    sfxRaf = 0;
+    let live = false;
+    sfxRows().forEach((row) => {
+      const au = $('audio', row), d = Number.isFinite(au.duration) ? au.duration : 0;
+      if (au.paused || au.ended) return; // 멈춘 행은 sfxUi가 0%로 되돌린다
+      row.style.setProperty('--p', (d ? Math.min(100, (au.currentTime / d) * 100) : 0).toFixed(2) + '%');
+      live = true;
+    });
+    if (live) sfxRaf = requestAnimationFrame(sfxTick);
+  }
+  function sfxPlay(row) {
+    hushAll('sfx');
+    sfxRows().forEach((r) => { if (r !== row) { const a = $('audio', r); if (!a.paused) a.pause(); if (a.currentTime) a.currentTime = 0; } });
+    const au = $('audio', row);
+    if (au.currentTime) au.currentTime = 0;
+    const p = au.play(); if (p && p.catch) p.catch(() => sfxUi(row));
+  }
+  function sfxStop() {
+    sfxRows().forEach((r) => { const a = $('audio', r); if (!a) return; if (!a.paused) a.pause(); if (a.currentTime) a.currentTime = 0; sfxUi(r); });
+  }
+  function sfxUi(row) {
+    const au = $('audio', row), btn = $('.bx-play', row); if (!au || !btn) return;
+    const on = !au.paused && !au.ended;
+    row.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', `${btn.dataset.name} ${on ? '정지' : '재생'}`);
+    if (on) { if (!sfxRaf) sfxRaf = requestAnimationFrame(sfxTick); }
+    else row.style.setProperty('--p', '0%');
+  }
+  function ambSet(c, play) {
+    const au = $('#amb-audio'), v = $('#amb-video'); if (!c || !au || !v) return;
+    $$('#bespoke-extras [data-amb]').forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
+    $('#amb-who').textContent = c.dataset.who;
+    const say = $('#amb-say'); say.textContent = c.dataset.say; say.lang = c.dataset.lang || 'ko';
+    if (v.getAttribute('src') !== c.dataset.video) {
+      v.classList.add('swap');
+      setTimeout(() => v.classList.remove('swap'), 1400);
+      v.poster = c.dataset.poster; v.src = c.dataset.video;
+      vidSync(v);
+    }
+    if (au.getAttribute('src') !== c.dataset.audio) { au.pause(); au.src = c.dataset.audio; }
+    if (play) ambPlay(true); else { ambUi(); ambTime(); }
+  }
+  function ambPlay(restart) {
+    const au = $('#amb-audio'); if (!au) return;
+    hushAll('amb');
+    if (restart || au.ended) au.currentTime = 0;
+    const p = au.play(); if (p && p.catch) p.catch(() => ambUi());
+  }
+  function ambStop() {
+    const au = $('#amb-audio'); if (!au) return;
+    if (!au.paused) au.pause();
+    if (au.currentTime) au.currentTime = 0;
+    ambUi(); ambTime();
+  }
+  function ambUi() {
+    const au = $('#amb-audio'), w = $('#bx-amb'); if (!au || !w) return;
+    const on = !au.paused && !au.ended;
+    w.classList.toggle('is-on', on);
+    $('#amb-state').textContent = on ? '음성 응답 중' : '질문을 눌러 보세요';
+  }
+  function ambTime() {
+    const au = $('#amb-audio'), f = $('#amb-prog-fill'); if (!au || !f) return;
+    const d = Number.isFinite(au.duration) ? au.duration : 0;
+    f.style.width = (d ? Math.min(100, ((au.currentTime || 0) / d) * 100) : 0) + '%';
+  }
+
+  // 영상 크게 보기: 다크 창에서 소리 켜고 재생, ESC나 닫기로 닫으면 멈춘다
+  function vmOpen(src, poster, title) {
+    if (!src) return;
+    hushAll('film');
+    const d = $('#video-modal'), v = $('video', d);
+    $('.vm-t', d).textContent = title || '';
+    v.poster = poster || ''; v.src = src; v.muted = false; v.volume = 1;
+    if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+    mediaRefresh();
+    const p = v.play(); if (p && p.catch) p.catch(() => {});
+  }
+  function vmClose() {
+    const d = $('#video-modal'); if (!d || !d.open) return;
+    if (d.close) d.close(); else { d.removeAttribute('open'); vmClosed(); }
+  }
+  function vmClosed() {
+    const v = $('#video-modal video'); if (!v) return;
+    v.pause(); v.removeAttribute('src'); v.removeAttribute('poster'); v.load();
+    mediaRefresh();
+  }
+
   /* ═════════ 라우팅 ═════════ */
   const VIEWS = ['roster', 'all', 'model', 'lineup', 'pkg'];
-  const ROSTER_ANCHORS = { idol: 'idol', character: 'character', 'next-ip': 'character', bespoke: 'bespoke', guide: '' };
+  const ROSTER_ANCHORS = { idol: 'idol', character: 'character', 'next-ip': 'character', bespoke: 'bespoke', 'bespoke-proof': 'bespoke', 'bespoke-lineup': 'bespoke', 'bespoke-extras': 'bespoke', guide: '' };
   let lastPkgKey = '';
   const savedScroll = {};
   function show(view, opt = {}) {
     const prev = document.body.dataset.view;
     if (prev && prev !== view && view === 'model' && (prev === 'roster' || prev === 'all' || prev === 'lineup')) savedScroll[prev] = scrollY;
     if (view !== 'pkg') { shared = null; sharedCode = ''; sharedRaw = ''; sharedMissing = []; sharedLead = ''; lastPkgKey = ''; } // 받은 조합은 그 화면에서만
-    if (view !== 'roster') stopCharMotion();
+    if (view !== 'roster') { stopCharMotion(); hushAll('film'); }
     VIEWS.forEach((k) => { $('#view-' + k).hidden = k !== view; });
     document.body.dataset.view = view;
-    const navKey = view === 'roster' && opt.anchor === 'guide' ? 'guide' : view;
+    const navKey = view === 'roster' && opt.anchor === 'guide' ? 'guide' : view === 'roster' && /^bespoke/.test(opt.anchor || '') ? 'bespoke' : view;
     $$('.hd-nav a').forEach((a) => { if (a.dataset.nav === navKey) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     const sl = $('#sl-link'); if (view === 'pkg') sl.setAttribute('aria-current', 'page'); else sl.removeAttribute('aria-current');
     if (view === 'roster') {
@@ -960,11 +1498,12 @@
     }
     // 상단 「섭외 문의」: 받은 조합 화면에서는 그 조합의 문의 글(Ctrl · ⌘ 클릭 새 탭도 같은 조합), 다른 화면에서는 내 문의 글
     $('.hd-cta').setAttribute('href', shared !== null ? `#p-${sharedCode}-inq` : '#pkg-inq');
+    mediaRefresh();
     fitAll();
     requestAnimationFrame(() => {
       // 옛 「다음 캐릭터 준비 중」 칸 주소(#next-ip)는 그 칸이 빠졌으므로 오리지널 캐릭터 구역으로 연다
       const el = opt.anchor && document.getElementById(opt.anchor === 'next-ip' ? 'character' : opt.anchor);
-      if (el) { if (view === 'roster' && ROSTER_ANCHORS[opt.anchor] !== undefined) markRail(opt.anchor === 'next-ip' ? 'character' : opt.anchor); el.scrollIntoView({ behavior: prev === view ? smooth : 'auto', block: 'start' }); }
+      if (el) { if (view === 'roster' && ROSTER_ANCHORS[opt.anchor] !== undefined) markRail(opt.anchor === 'next-ip' ? 'character' : /^bespoke/.test(opt.anchor) ? 'bespoke' : opt.anchor); el.scrollIntoView({ behavior: prev === view ? smooth : 'auto', block: 'start' }); }
       else if (prev === 'model' && savedScroll[view] !== undefined) { const y = savedScroll[view]; delete savedScroll[view]; scrollTo({ top: y, behavior: 'auto' }); }
       else if (!opt.keep) scrollTo({ top: 0, behavior: 'auto' });
       if (prev !== view && !$('#brief').contains(document.activeElement)) $('#main').focus({ preventScroll: true });
@@ -1018,6 +1557,11 @@
         if (m) { m.focus(); m.scrollIntoView({ behavior: 'auto', block: 'start' }); }
         return;
       }
+      const besJump = e.target.closest('[data-bes-type]');
+      if (besJump && BES_TYPES.includes(besJump.dataset.besType)) {
+        if (besJump.dataset.besInd && BES_INDS.includes(besJump.dataset.besInd)) state.besInd = besJump.dataset.besInd;
+        state.besType = besJump.dataset.besType; save(); syncBes();
+      }
       const inq = e.target.closest('[data-inq]');
       if (inq) {
         const before = state.inqMode;
@@ -1047,6 +1591,17 @@
         case 'vw-pick': vw.i = Number(t.dataset.i); vw.mode = 'one'; renderViewer(); break;
         case 'vw-mode': vw.mode = vw.mode === 'one' ? 'grid' : 'one'; renderViewer(); break;
         case 'vw-open': { const m = byCode(vw.code); const idx = t.dataset.i !== undefined ? Number(t.dataset.i) : vw.i; openLb(shotsOf(m, vw.tab), idx, m.name); break; }
+        case 'bes-open': {
+          const panel = t.closest('.bes-panel'), shots = panel ? $$('.bes-shot', panel) : [t];
+          const tab = panel && $(`[aria-controls="${panel.id}"]`);
+          openLb(shots.map((s) => ({ l: $('img', s).getAttribute('src'), label: s.dataset.label || '' })), Math.max(0, shots.indexOf(t)), tab ? tab.dataset.v : '브랜드 맞춤 전속 제작');
+          break;
+        }
+        case 'bes-zoom': {
+          const stage = t.closest('.pair-stage'), cards = stage ? $$('[data-act="bes-zoom"]', stage) : [t];
+          openLb(cards.map((c) => ({ l: c.dataset.src || $('img', c).getAttribute('src'), label: c.dataset.cap || '' })), Math.max(0, cards.indexOf(t)), '제품 로고와 글씨 보존 비교');
+          break;
+        }
         case 'char-open': { const idx = Math.max(0, Math.min(Number(t.dataset.i) || 0, ORIG_CHARS.length - 1)); openLb(ORIG_CHARS.map((c) => ({ l: c.src, video: c.video, label: c.en })), idx, '오리지널 캐릭터'); break; }
         case 'hair': {
           selOf(vw.code).hair = Number(t.dataset.i); save();
@@ -1077,6 +1632,24 @@
         case 'lb-prev': lbStep(-1); break;
         case 'lb-next': lbStep(1); break;
         case 'lb-close': closeLb(); break;
+        case 'bes-show': {
+          state.besType = typeOfKey(t.dataset.besKey); save(); syncBes();
+          const el = $('#bespoke-lineup'); if (el) el.scrollIntoView({ behavior: smooth, block: 'start' });
+          break;
+        }
+        case 'vm-open': vmOpen(t.dataset.src, t.dataset.poster, t.dataset.title); break;
+        case 'vm-close': vmClose(); break;
+        case 'v-play': {
+          const v = vidOf(t); if (!v) break;
+          if (v.dataset.userPaused) delete v.dataset.userPaused; else v.dataset.userPaused = '1';
+          vidSync(v); break;
+        }
+        case 'v-sound': {
+          const v = vidOf(t); if (!v) break;
+          if (v.muted) { hushAll('film'); muteFilms(v); v.muted = false; delete v.dataset.userPaused; vidSync(v); }
+          else v.muted = true;
+          syncSound(); break;
+        }
         default: break;
       }
     });
@@ -1099,11 +1672,11 @@
     $('#lightbox').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeLb(); });
     $('#lightbox').addEventListener('close', () => resetLbVid($('#lightbox .lb-body video')));
     bindCharMotion();
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCharMotion(); const lv = $('#lightbox .lb-body video'); if (lv && !lv.paused) lv.pause(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCharMotion(); hushAll(); const lv = $('#lightbox .lb-body video'); if (lv && !lv.paused) lv.pause(); } });
     addEventListener('hashchange', route);
     addEventListener('storage', (e) => {
       if (e.key !== KEY || !e.newValue) return;
-      try { Object.assign(state, JSON.parse(e.newValue)); cleanState(); syncPkg(); } catch { /* 무시 */ }
+      try { Object.assign(state, JSON.parse(e.newValue)); cleanState(); syncPkg(); syncBes(); } catch { /* 무시 */ }
     });
     matchMedia('(max-width: 900px)').addEventListener?.('change', fitAll);
   }

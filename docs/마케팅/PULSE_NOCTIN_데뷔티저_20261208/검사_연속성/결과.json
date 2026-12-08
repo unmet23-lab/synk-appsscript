@@ -1,0 +1,57 @@
+{
+  "schema": "synk-motion-color-gate/v1",
+  "video": "video.mp4",
+  "videoSha256": "539dc0134efa133dcf3a7d236b373a37d08ebdde2f35d3135a23720ddba2bb80",
+  "durationSec": 21.803,
+  "fps": 8.0,
+  "sourceFps": 24.0,
+  "flickerFps": 24.0,
+  "analysisSize": [
+    50,
+    90
+  ],
+  "engine": "cv2-farneback",
+  "hasAudio": true,
+  "cuts": [
+    {
+      "id": "c1",
+      "startSec": 0.0,
+      "endSec": 4.292,
+      "source": "auto"
+    },
+    {
+      "id": "c2",
+      "startSec": 4.292,
+      "endSec": 8.208,
+      "source": "auto"
+    },
+    {
+      "id": "c3",
+      "startSec": 8.208,
+      "endSec": 12.625,
+      "source": "auto"
+    },
+    {
+      "id": "c4",
+      "startSec": 12.625,
+      "endSec": 17.125,
+      "source": "auto"
+    },
+    {
+      "id": "c5",
+      "startSec": 17.125,
+      "endSec": 21.803,
+      "source": "auto"
+    }
+  ],
+  "suspectMotion": [],
+  "suspectFlicker": [],
+  "suspectColorJumps": [],
+  "summary": {
+    "motionCount": 0,
+    "flickerCount": 0,
+    "colorJumpCount": 0,
+    "pass": true,
+    "focusWindows": []
+  }
+}

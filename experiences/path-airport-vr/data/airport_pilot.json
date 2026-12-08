@@ -1,0 +1,506 @@
+{
+  "schemaVersion": 2,
+  "id": "airport-checkin-cinema-shift",
+  "notice": "체험 시안 | 2027년 2월 정식 출시 예정",
+  "room": { "width": 3.2, "height": 1.8, "depth": 3.2, "center": [0, 1.42, 0] },
+  "basePoster": "yunseul",
+  "posters": {
+    "yunseul": "assets/cinema/poster_yunseul.webp",
+    "yuchan": "assets/cinema/poster_yuchan.webp",
+    "jayden": "assets/cinema/poster_jayden.webp",
+    "kyle": "assets/cinema/poster_kyle.webp"
+  },
+  "walls": {
+    "front": "assets/cinema/poster_yunseul.webp",
+    "left": "assets/cinema/wall_left.webp",
+    "right": "assets/cinema/wall_right.webp",
+    "rear": "assets/cinema/wall_rear.webp"
+  },
+  "props": {
+    "pos": { "u": 0.155, "v": 0.585, "w": 0.24, "h": 0.39, "label": "체크인 단말기" },
+    "card": { "u": 0.330, "v": 0.815, "w": 0.29, "h": 0.16, "label": "여권과 탑승 안내표" },
+    "tag": { "u": 0.630, "v": 0.815, "w": 0.23, "h": 0.24, "label": "수하물 태그 프린터" },
+    "phone": { "u": 0.785, "v": 0.780, "w": 0.10, "h": 0.27, "label": "게이트 무전기" }
+  },
+  "languages": [
+    { "id": "ko", "label": "한국어", "short": "KO" },
+    { "id": "mn", "label": "Монгол", "short": "MN" },
+    { "id": "en", "label": "English", "short": "EN" },
+    { "id": "vi", "label": "Tiếng Việt", "short": "VI" }
+  ],
+  "clips": {
+    "f01_orient": {
+      "src": "assets/cinema/f01_orient.mp4",
+      "poster": "yunseul",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "인천공항 첫 출근 환영해요. 카운터 위 체크인 단말기와 여권 안내표를 먼저 보고, 오른쪽 게이트 무전기부터 한 번 눌러 볼까요?",
+      "captions": {
+        "ko": "인천공항 첫 출근 환영해요. 카운터 위 체크인 단말기와 여권 안내표를 먼저 보고, 오른쪽 게이트 무전기부터 한 번 눌러 볼까요?",
+        "mn": "Инчон нисэх буудалд анхны өдөр тавтай морил. Лангуу дээрх бүртгэлийн дэлгэц, паспортын зааврыг хараад баруун талын гарцын станцыг нэг дарж үзье.",
+        "en": "Welcome to your first shift at Incheon Airport. Check the desk monitor and passport guide on the counter, then tap the gate intercom on your right.",
+        "vi": "Chào mừng ca làm đầu tiên tại sân bay Incheon. Hãy xem màn hình làm thủ tục và bảng hướng dẫn hộ chiếu, rồi nhấn máy liên lạc cổng bên phải nhé."
+      }
+    },
+    "f02_handover": {
+      "src": "assets/cinema/f02_handover.mp4",
+      "poster": "yunseul",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "좋아요. 마침 도쿄행 비행기 수속하러 강유찬 승객이 오네요. 위탁 가방 안 보조배터리와 수하물 무게부터 꼭 확인해 주세요.",
+      "captions": {
+        "ko": "좋아요. 마침 도쿄행 비행기 수속하러 강유찬 승객이 오네요. 위탁 가방 안 보조배터리와 수하물 무게부터 꼭 확인해 주세요.",
+        "mn": "Сайн байна. Яг Токио чиглэлийн нислэгт бүртгүүлэхээр Кан Юүчан зорчигч ирж байна. Тээш доторх зөөврийн цэнэглэгч ба жинг заавал шалгаарай.",
+        "en": "Great. Passenger Kang Yuchan is here to check in for Tokyo. Please check the power bank inside his suitcase and the baggage weight first.",
+        "vi": "Tốt lắm. Hành khách Kang Yuchan đang đến làm thủ tục chuyến bay Tokyo. Nhớ kiểm tra pin dự phòng trong hành lý ký gửi và cân nặng trước nhé."
+      }
+    },
+    "f03_yuchan_in": {
+      "src": "assets/cinema/f03_yuchan_in.mp4",
+      "poster": "yuchan",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "안녕하세요, 강유찬입니다. 도쿄행 체크인하려는데 캐리어가 25킬로그램이고 안에 보조배터리가 들어 있어요. 그냥 위탁해도 될까요?",
+      "captions": {
+        "ko": "안녕하세요, 강유찬입니다. 도쿄행 체크인하려는데 캐리어가 25킬로그램이고 안에 보조배터리가 들어 있어요. 그냥 위탁해도 될까요?",
+        "mn": "Сайн байна уу, Кан Юүчан байна. Токиогийн нислэгт бүртгүүлэх гэсэн юм, чемодан 25 кг бөгөөд дотор нь зөөврийн цэнэглэгч бий. Ингээд өгчихөж болох уу?",
+        "en": "Hello, I am Kang Yuchan checking in for Tokyo. My suitcase is 25 kilograms and has a power bank inside. Can I just check it in as is?",
+        "vi": "Xin chào, tôi là Kang Yuchan làm thủ tục đi Tokyo. Vali nặng 25 kg và có pin dự phòng bên trong, gửi ký gửi luôn có được không ạ?"
+      }
+    },
+    "f03b_yuchan_listen": {
+      "src": "assets/cinema/f03b_yuchan_listen.mp4",
+      "poster": "yuchan",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+    },
+    "c1_impatient": {
+      "src": "assets/cinema/c1_impatient.mp4",
+      "poster": "yuchan",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "저기, 탑승 마감 시간이 얼마 안 남아서요. 보조배터리랑 수하물 확인이 오래 걸리나요?",
+      "captions": {
+        "ko": "저기, 탑승 마감 시간이 얼마 안 남아서요. 보조배터리랑 수하물 확인이 오래 걸리나요?",
+        "mn": "Уучлаарай, суух хугацаа дуусах дөхөж байна. Цэнэглэгч болон тээш шалгахад удах уу?",
+        "en": "Excuse me, boarding closes soon. Will checking the power bank and baggage take long?",
+        "vi": "Xin lỗi, sắp hết giờ lên máy bay rồi. Kiểm tra pin dự phòng và hành lý có mất nhiều thời gian không ạ?"
+      }
+    },
+    "f03w_yuchan_warn": {
+      "src": "assets/cinema/f03w_yuchan_warn.mp4",
+      "poster": "yuchan",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "어? 잠깐만요, 보조배터리가 위탁 가방 안에 그대로 들어가 있는데 빼서 기내로 들고 타야 하지 않나요?",
+      "captions": {
+        "ko": "어? 잠깐만요, 보조배터리가 위탁 가방 안에 그대로 들어가 있는데 빼서 기내로 들고 타야 하지 않나요?",
+        "mn": "Хүлээгээрэй, зөөврийн цэнэглэгч тээш дотор хэвээрээ байгаа шүү дээ, гаргаад гар тээшиндээ авч орох ёстой биш билүү?",
+        "en": "Wait a moment, the power bank is still inside my checked bag. Should I not take it out for carry-on?",
+        "vi": "Khoan đã, pin dự phòng vẫn nằm trong vali ký gửi mà, chẳng phải phải lấy ra xách tay lên cabin sao ạ?"
+      }
+    },
+    "f04_yuchan_happy": {
+      "src": "assets/cinema/f04_yuchan_happy.mp4",
+      "poster": "yuchan",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "아, 보조배터리는 기내로 빼고 무게도 무료로 조정해 주셨군요! 덕분에 안전하게 출발하겠습니다. 감사합니다!",
+      "captions": {
+        "ko": "아, 보조배터리는 기내로 빼고 무게도 무료로 조정해 주셨군요! 덕분에 안전하게 출발하겠습니다. 감사합니다!",
+        "mn": "Аан, цэнэглэгчийг гар тээшинд гаргаж жинг үнэгүй тохируулж өгсөнд баярлалаа! Аюулгүй сайхан нисье.",
+        "en": "Oh, taking the power bank as carry-on and waiving the 2 kg difference! Thank you so much for a safe start!",
+        "vi": "À, tách pin dự phòng sang xách tay và điều chỉnh miễn phí 2 kg giúp mình rồi! Cảm ơn bạn nhiều lắm nhé!"
+      }
+    },
+    "c2_in": {
+      "src": "assets/cinema/c2_in.mp4",
+      "poster": "jayden",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "실례합니다, 박제이든인데요. 환승 편으로 넘어오면서 제 음향 장비 기내 취급주의 태그랑 우선 탑승이 전부 빠졌어요. 게이트 마감 전인데 어떡하실 건가요?",
+      "captions": {
+        "ko": "실례합니다, 박제이든인데요. 환승 편으로 넘어오면서 제 음향 장비 기내 취급주의 태그랑 우선 탑승이 전부 빠졌어요. 게이트 마감 전인데 어떡하실 건가요?",
+        "mn": "Уучлаарай, Пак Жэйдэн байна. Дамжин нисэх үед миний хөгжмийн төхөөрөмжийн эмзэг шошго ба түрүүлж суух эрх бүгд хасагдчихаж. Гарц хаагдахаас өмнө яах вэ?",
+        "en": "Excuse me, I am Park Jayden. My fragile cabin equipment tag and priority boarding both dropped on transfer. The gate is about to close!",
+        "vi": "Xin lỗi, tôi là Park Jayden. Khi nối chuyến thì thẻ hàng dễ vỡ cho thiết bị âm thanh và ưu tiên lên máy bay đều bị mất. Sắp đóng cổng rồi phải làm sao đây?"
+      }
+    },
+    "c2_listen": {
+      "src": "assets/cinema/c2_listen.mp4",
+      "poster": "jayden",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+    },
+    "c2_impatient": {
+      "src": "assets/cinema/c2_impatient.mp4",
+      "poster": "jayden",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "지금 탑승 시작 방송 나오고 있잖아요. 장비 태그랑 좌석부터 빨리 확인해 주실 수 없나요?",
+      "captions": {
+        "ko": "지금 탑승 시작 방송 나오고 있잖아요. 장비 태그랑 좌석부터 빨리 확인해 주실 수 없나요?",
+        "mn": "Одоо суулт эхлэх зар явж байна шүү дээ. Төхөөрөмжийн шошго болон суудлыг хурдан шалгаад өгөхгүй юу?",
+        "en": "Boarding is already being announced. Could you check my equipment tag and seat right away?",
+        "vi": "Đã có thông báo bắt đầu lên máy bay rồi. Bạn kiểm tra nhanh thẻ thiết bị và chỗ ngồi giúp tôi được không?"
+      }
+    },
+    "c2_happy": {
+      "src": "assets/cinema/c2_happy.mp4",
+      "poster": "jayden",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "아, 바로 사과해 주시고 우선 탑승이랑 취급주의 태그까지 챙겨 주셔서 다행입니다. 덕분에 안심하고 탑승하겠습니다. 고맙습니다!",
+      "captions": {
+        "ko": "아, 바로 사과해 주시고 우선 탑승이랑 취급주의 태그까지 챙겨 주셔서 다행입니다. 덕분에 안심하고 탑승하겠습니다. 고맙습니다!",
+        "mn": "Өө, шууд уучлалт гуйж түрүүлж суух эрх ба эмзэг шошго гаргаж өгсөнд санаа амарлаа. Баярлалаа!",
+        "en": "Thank you for apologizing right away and issuing both priority boarding and the fragile tag. I can board with peace of mind now!",
+        "vi": "May quá, cảm ơn bạn đã xin lỗi ngay và cấp đủ ưu tiên lên máy bay cùng thẻ dễ vỡ. Tôi yên tâm lên máy bay rồi!"
+      }
+    },
+    "c2_cold": {
+      "src": "assets/cinema/c2_cold.mp4",
+      "poster": "jayden",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "일단 알겠습니다. 하지만 중요한 장비가 빠진 문제인데 먼저 사과하시고 바로 해결 방법부터 안내해 주셔야죠.",
+      "captions": {
+        "ko": "일단 알겠습니다. 하지만 중요한 장비가 빠진 문제인데 먼저 사과하시고 바로 해결 방법부터 안내해 주셔야죠.",
+        "mn": "За ойлголоо. Гэхдээ чухал төхөөрөмжийн асуудал тул эхлээд уучлалт гуйгаад шийдлээ шууд хэлэх ёстой байсан юм.",
+        "en": "Understood for now. Still, when essential equipment tags drop, please apologize first and offer an immediate fix.",
+        "vi": "Tạm thời tôi hiểu rồi. Nhưng khi thiết bị quan trọng gặp sự cố, bạn cần xin lỗi trước và hướng dẫn cách xử lý ngay chứ."
+      }
+    },
+    "c3_in": {
+      "src": "assets/cinema/c3_in.mp4",
+      "poster": "kyle",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "안녕하세요, 런던행 탑승하는 한카일입니다. 이번에도 비즈니스 라운지 초대권이랑 우선 수하물 태그, 두 가지 모두 챙겨 주실 수 있을까요?",
+      "captions": {
+        "ko": "안녕하세요, 런던행 탑승하는 한카일입니다. 이번에도 비즈니스 라운지 초대권이랑 우선 수하물 태그, 두 가지 모두 챙겨 주실 수 있을까요?",
+        "mn": "Сайн байна уу, Лондон руу нисэх Хан Кайл байна. Энэ удаа ч бизнес амралтын урилга ба түрүү тээшний шошго хоёуланг нь бэлдэж өгөх үү?",
+        "en": "Hello, I am Han Kyle departing for London. Could you arrange both the business lounge invitation and the priority baggage tag again today?",
+        "vi": "Xin chào, tôi là Han Kyle bay đi London. Hôm nay bạn chuẩn bị giúp tôi cả phiếu mời phòng chờ thương gia và thẻ hành lý ưu tiên nhé?"
+      }
+    },
+    "c3_listen": {
+      "src": "assets/cinema/c3_listen.mp4",
+      "poster": "kyle",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": "",
+      "captions": { "ko": "", "mn": "", "en": "", "vi": "" }
+    },
+    "c3_happy": {
+      "src": "assets/cinema/c3_happy.mp4",
+      "poster": "kyle",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "완벽해요! 라운지 초대권이랑 우선 수하물 태그까지 두 가지 다 깔끔하게 챙겨 주셔서 든든합니다. 좋은 하루 보내세요!",
+      "captions": {
+        "ko": "완벽해요! 라운지 초대권이랑 우선 수하물 태그까지 두 가지 다 깔끔하게 챙겨 주셔서 든든합니다. 좋은 하루 보내세요!",
+        "mn": "Төгс байна! Амралтын урилга болон түрүү тээшний шошго хоёуланг нь нямбай бэлдэж өгсөнд баярлалаа. Сайхан өдөр өнгөрүүлээрэй!",
+        "en": "Spotless! Thank you for sorting both the lounge pass and the priority baggage tag so smoothly. Have a wonderful day!",
+        "vi": "Hoàn hảo! Cảm ơn bạn đã chuẩn bị chu đáo cả thẻ phòng chờ lẫn thẻ hành lý ưu tiên. Chúc bạn một ngày tốt lành!"
+      }
+    },
+    "f05_debrief": {
+      "src": "assets/cinema/f05_debrief.mp4",
+      "poster": "yunseul",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "인천공항 체크인 카운터 첫 출근 정말 잘해 주셨어요! 안전 규정을 정확히 지키면서 승객 마음을 먼저 헤아리는 게 최고의 지상직 응대입니다.",
+      "captions": {
+        "ko": "인천공항 체크인 카운터 첫 출근 정말 잘해 주셨어요! 안전 규정을 정확히 지키면서 승객 마음을 먼저 헤아리는 게 최고의 지상직 응대입니다.",
+        "mn": "Инчон нисэх буудлын анхны ээлжээ маш сайн хийлээ! Аюулгүй байдлын дүрмийг нарийн баримталж, зорчигчийн сэтгэлийг ойлгох нь шилдэг үйлчилгээ юм.",
+        "en": "You did a fantastic job on your first Incheon check-in shift! Upholding safety rules while caring for passengers first makes great ground staff.",
+        "vi": "Bạn đã làm rất tốt ca đầu tiên tại quầy sân bay Incheon! Tuân thủ quy định an toàn và lắng nghe hành khách trước hết chính là phong cách phục vụ tuyệt vời nhất."
+      }
+    }
+  },
+  "modes": {
+    "standard": { "label": "기본 근무", "patienceSec": 22, "rushPhone": false },
+    "rush": { "label": "오전 출국 러시", "patienceSec": 13, "rushPhone": true, "phoneCases": ["c2", "c3"] }
+  },
+  "cases": [
+    {
+      "id": "c1",
+      "name": "강유찬 승객",
+      "role": "도쿄행 교환학생 수하물 수속",
+      "poster": "yuchan",
+      "situation": "위탁 캐리어 안 보조배터리 분리와 25kg 무게 초과 안내",
+      "clips": {
+        "speak": "f03_yuchan_in",
+        "listen": "f03b_yuchan_listen",
+        "impatient": "c1_impatient",
+        "warn": "f03w_yuchan_warn",
+        "happy": "f04_yuchan_happy"
+      },
+      "docCard": {
+        "tag": "SAFETY RULE",
+        "title": "여권과 수하물 안전 규정표",
+        "confirm": "안전 규정표 확인",
+        "rows": [
+          ["승객 이름", "강유찬 (도쿄 나리타행)"],
+          ["확인 예약", "ICN-5104"],
+          ["주의 사항", "리튬 보조배터리 위탁 불가, 기내 휴대 필수"],
+          ["수하물 기준", "무료 위탁 23kg (배터리 분리 후 2kg 조정 가능)"]
+        ]
+      },
+      "orders": [
+        {
+          "no": "ICN-5101",
+          "status": "전액 추가 요금 부과",
+          "note": "배터리 분리 확인 없이 초과 청구",
+          "selectable": false,
+          "reason": "보조배터리를 위탁 가방에서 빼지 않으면 보안 검색에서 바로 걸려요"
+        },
+        {
+          "no": "ICN-5102",
+          "status": "캐리어 그대로 위탁",
+          "note": "보조배터리 포함 상태로 수하물 투입",
+          "selectable": true,
+          "warn": true,
+          "reason": "보조배터리는 위탁 수하물에 절대 넣을 수 없어요"
+        },
+        {
+          "no": "ICN-5103",
+          "status": "탑승 편 변경 안내",
+          "note": "다음 시간대 항공편으로 미룸",
+          "selectable": false,
+          "reason": "지금 탑승 편 그대로 수속할 수 있는 승객이에요"
+        },
+        {
+          "no": "ICN-5104",
+          "status": "배터리 기내 분리 및 무료 조정",
+          "note": "보조배터리 휴대 전환 후 2kg 무료 조정",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        }
+      ],
+      "voice": {
+        "target": "5104",
+        "wrongOrders": ["5101", "5102", "5103"],
+        "minHangul": 4,
+        "keywords": ["5104", "보조배터리", "배터리", "기내", "분리", "위탁", "무게", "무료", "조정", "도쿄", "안전", "출발", "확인", "안내", "유찬"],
+        "voicePrompt": "ICN-5104 보조배터리 기내 분리와 수하물 무게 안내를 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 안전 안내표 건네기",
+        "tip": "강유찬 승객님, ICN-5104 확인했습니다. 보조배터리는 안전상 기내로 직접 들고 타셔야 하고, 2킬로그램 초과 무게는 무료로 조정해 드렸습니다.",
+        "tipTranslations": {
+          "mn": "Кан Юүчан зорчигч оо, ICN-5104 баталгаажлаа. Зөөврийн цэнэглэгчийг гар тээшинд авч орно уу, 2 кг илүү жинг үнэгүй тохирууллаа.",
+          "en": "Mr. Kang Yuchan, ICN-5104 is confirmed. Please keep the power bank in your carry-on for safety, and we waived the extra 2 kg.",
+          "vi": "Anh Kang Yuchan ơi, ICN-5104 đã xác nhận. Pin dự phòng cần mang xách tay lên cabin để đảm bảo an toàn, còn 2 kg dư đã được điều chỉnh miễn phí ạ."
+        },
+        "sayHint": "강유찬 승객님, ICN-5104 보조배터리는 기내로 분리해 주시고 2킬로그램 무게는 무료로 조정해 드렸습니다.",
+        "sayHintTranslations": {
+          "mn": "Кан Юүчан зорчигч оо, ICN-5104 цэнэглэгчийг гар тээшинд гаргаарай, 2 кг жинг үнэгүй тохирууллаа.",
+          "en": "Mr. Kang, under ICN-5104 please move the power bank to carry-on; the 2 kg difference is waived.",
+          "vi": "Anh Kang ơi, theo ICN-5104 vui lòng chuyển pin dự phòng sang xách tay và miễn phí 2 kg vượt mức ạ."
+        },
+        "reactionLabels": {
+          "happy": "안전 규정 확인에서 안심 출발로"
+        }
+      }
+    },
+    {
+      "id": "c2",
+      "name": "박제이든 승객",
+      "role": "환승 누락 긴급 탑승 대응",
+      "poster": "jayden",
+      "situation": "환승 편 음향 장비 기내 취급주의 태그와 우선 탑승 누락 클레임",
+      "clips": {
+        "speak": "c2_in",
+        "listen": "c2_listen",
+        "impatient": "c2_impatient",
+        "happy": "c2_happy",
+        "cold": "c2_cold"
+      },
+      "apologyPrompt": "먼저 환승 누락으로 불편을 드린 점에 진심으로 사과하고, 게이트 마감 전에 바로 해결하겠다고 말씀해 주세요",
+      "apologySkip": "마이크 없이 짧은 접수 메모만 남기기",
+      "apology": {
+        "keywords": ["죄송", "사과", "미안", "유감", "송구", "불편", "바로", "확인", "죄송합니다", "죄송해요"],
+        "sayHint": "환승 과정에서 태그와 우선 탑승이 빠져 정말 죄송합니다. 게이트 마감 전에 지금 바로 챙겨 드리겠습니다.",
+        "sayHintTranslations": {
+          "mn": "Дамжин нисэх үед шошго болон түрүүлж суух эрх дутсанд үнэхээр уучлаарай. Гарц хаагдахаас өмнө одоо шууд шийдэж өгье.",
+          "en": "I am truly sorry your fragile tag and priority boarding dropped on transfer. I will fix both right away before gate closing.",
+          "vi": "Thành thật xin lỗi vì thẻ dễ vỡ và ưu tiên lên máy bay bị thiếu khi nối chuyến. Tôi sẽ xử lý ngay trước khi đóng cổng ạ."
+        }
+      },
+      "orders": [
+        {
+          "no": "ICN-5200",
+          "status": "일반 화물칸 강제 위탁",
+          "note": "취급주의 보호 없이 수하물 투입",
+          "selectable": false,
+          "reason": "정밀 음향 장비를 보호 태그 없이 일반 화물칸으로 보낼 수 없어요"
+        },
+        {
+          "no": "ICN-5201",
+          "status": "게이트 현장 일반 대기",
+          "note": "태그 재발급 없이 게이트 직원에게 인계",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        },
+        {
+          "no": "ICN-5208",
+          "status": "우선 탑승과 취급주의 태그 즉시 발급",
+          "note": "우선 탑승 그룹 복원 및 기내 장비 태그 발급",
+          "selectable": true,
+          "correct": true,
+          "upgrade": true,
+          "reason": ""
+        }
+      ],
+      "voice": {
+        "minHangul": 4,
+        "keywords": ["5201", "5208", "우선", "탑승", "취급주의", "태그", "장비", "기내", "발급", "복원", "게이트", "죄송", "바로", "안내", "제이든"],
+        "wrongOrders": ["5200"],
+        "voicePrompt": "확정한 탑승과 음향 장비 안내 내역을 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 탑승 안내 건네기",
+        "voicePromptByOrder": {
+          "ICN-5201": "확정한 게이트 현장 확인 안내 내역을 직접 말씀해 주세요",
+          "ICN-5208": "확정한 우선 탑승과 음향 장비 취급주의 태그 발급 내역을 직접 말씀해 주세요"
+        },
+        "voiceSkipByOrder": {
+          "ICN-5201": "마이크 없이 게이트 안내표 건네기",
+          "ICN-5208": "마이크 없이 재발급 탑승권 건네기"
+        },
+        "tip": "불편을 드려 정말 죄송합니다. ICN-5208로 우선 탑승 그룹을 복원하고 음향 장비 기내 취급주의 태그까지 지금 바로 발급해 드렸습니다.",
+        "tipTranslations": {
+          "mn": "Төвөг удсанд үнэхээр уучлаарай. ICN-5208-аар түрүүлж суух эрхийг сэргээж, хөгжмийн төхөөрөмжийн эмзэг шошгыг одоо шууд хэвлэж өглөө.",
+          "en": "I sincerely apologize for the hassle. Under ICN-5208 I restored your priority boarding and printed the fragile cabin tag right now.",
+          "vi": "Rất xin lỗi vì sự bất tiện này. Theo ICN-5208 tôi đã khôi phục ưu tiên lên máy bay và in ngay thẻ hàng dễ vỡ mang lên cabin cho anh."
+        },
+        "sayHint": "ICN-5208 우선 탑승 복원과 음향 장비 기내 취급주의 태그를 지금 바로 발급해 드렸습니다.",
+        "sayHintTranslations": {
+          "mn": "ICN-5208 түрүүлж суух эрхийг сэргээж, эмзэг төхөөрөмжийн шошгыг одоо шууд хэвлэлээ.",
+          "en": "Under ICN-5208 I restored priority boarding and issued your fragile cabin equipment tag right away.",
+          "vi": "Theo ICN-5208 tôi đã khôi phục nhóm lên máy bay ưu tiên và cấp ngay thẻ thiết bị dễ vỡ lên cabin ạ."
+        },
+        "sayHintByOrder": {
+          "ICN-5201": {
+            "ko": "ICN-5201 일단 게이트 쪽으로 이동하셔서 현장 직원에게 다시 확인해 보셔야 합니다.",
+            "mn": "ICN-5201 эхлээд гарц руу очоод тэндхийн ажилтанд дахин шалгуулна уу.",
+            "en": "Under ICN-5201 please head to the gate and check again with the gate staff there.",
+            "vi": "Theo ICN-5201 anh vui lòng di chuyển ra cổng và nhờ nhân viên tại cổng kiểm tra lại ạ."
+          },
+          "ICN-5208": {
+            "ko": "ICN-5208 우선 탑승 복원과 음향 장비 기내 취급주의 태그를 지금 바로 발급해 드렸습니다.",
+            "mn": "ICN-5208 түрүүлж суух эрхийг сэргээж, эмзэг төхөөрөмжийн шошгыг одоо шууд хэвлэлээ.",
+            "en": "Under ICN-5208 I restored priority boarding and issued your fragile cabin equipment tag right away.",
+            "vi": "Theo ICN-5208 tôi đã khôi phục nhóm lên máy bay ưu tiên và cấp ngay thẻ thiết bị dễ vỡ lên cabin ạ."
+          }
+        },
+        "reactionLabels": {
+          "happy": "긴박한 항의에서 안심 신뢰로",
+          "cold": "긴박한 항의에서 아쉬운 수긍으로"
+        }
+      }
+    },
+    {
+      "id": "c3",
+      "name": "한카일 VIP 승객",
+      "role": "런던행 비즈니스 라운지 및 우선 태그",
+      "poster": "kyle",
+      "situation": "비즈니스 라운지 초대권과 우선 수하물 태그 두 가지 동시 요청",
+      "clips": {
+        "speak": "c3_in",
+        "listen": "c3_listen",
+        "happy": "c3_happy"
+      },
+      "docCard": {
+        "tag": "VIP REQUEST",
+        "title": "VIP 탑승 요청표",
+        "confirm": "VIP 요청표 확인",
+        "rows": [
+          ["승객 이름", "한카일 (런던 히스로행)"],
+          ["확인 예약", "ICN-5312"],
+          ["필수 요청 1", "비즈니스 라운지 초대권 발급"],
+          ["필수 요청 2", "우선 수하물 태그 부착"]
+        ]
+      },
+      "orders": [
+        {
+          "no": "ICN-5310",
+          "status": "일반 탑승권만 발급",
+          "note": "라운지와 우선 태그 미포함",
+          "selectable": false,
+          "reason": "VIP 단골 승객의 라운지 초대권과 우선 태그가 빠져 있어요"
+        },
+        {
+          "no": "ICN-5312",
+          "status": "VIP 풀 패키지 수속 확정",
+          "note": "비즈니스 라운지 초대권 및 우선 수하물 태그",
+          "selectable": true,
+          "correct": true,
+          "reason": ""
+        }
+      ],
+      "perks": [
+        { "id": "lounge_pass", "label": "비즈니스 라운지 초대권" },
+        { "id": "priority_tag", "label": "우선 수하물 태그 부착" }
+      ],
+      "perkHint": "비즈니스 라운지 초대권과 우선 수하물 태그 두 가지를 모두 켜 주세요",
+      "voice": {
+        "target": "5312",
+        "wrongOrders": ["5310"],
+        "minHangul": 4,
+        "keywords": ["5312", "라운지", "초대권", "우선", "수하물", "태그", "런던", "비즈니스", "준비", "발급", "챙겨", "감사", "카일"],
+        "voicePrompt": "ICN-5312 라운지 초대권과 우선 수하물 태그 발급 안내를 직접 말씀해 주세요",
+        "voiceSkip": "마이크 없이 VIP 탑승권 건네기",
+        "tip": "한카일 승객님, ICN-5312 런던행 탑승권에 비즈니스 라운지 초대권과 우선 수하물 태그까지 두 가지 모두 깔끔하게 준비해 드렸습니다.",
+        "tipTranslations": {
+          "mn": "Хан Кайл зорчигч оо, ICN-5312 Лондонгийн тасалбарт бизнес амралтын урилга ба түрүү тээшний шошго хоёуланг нь бэлдлээ.",
+          "en": "Mr. Han Kyle, for ICN-5312 to London we have prepared both your business lounge pass and priority baggage tag.",
+          "vi": "Anh Han Kyle ơi, cho chuyến ICN-5312 đi London tôi đã chuẩn bị đủ cả phiếu mời phòng chờ thương gia và thẻ hành lý ưu tiên rồi ạ."
+        },
+        "sayHint": "ICN-5312 비즈니스 라운지 초대권과 우선 수하물 태그까지 두 가지 모두 깔끔하게 챙겨 드렸습니다.",
+        "sayHintTranslations": {
+          "mn": "ICN-5312 бизнес амралтын урилга болон түрүү тээшний шошго хоёуланг нь нямбай бэлдлээ.",
+          "en": "Under ICN-5312 both your business lounge invitation and priority baggage tag are all set.",
+          "vi": "Theo ICN-5312 cả phiếu mời phòng chờ thương gia và thẻ hành lý ưu tiên đều đã sẵn sàng ạ."
+        },
+        "reactionLabels": {
+          "happy": "세심한 VIP 요청에서 완벽한 만족으로"
+        }
+      }
+    }
+  ],
+  "badges": {
+    "cleanCheck": "안전 규정 정확 안내",
+    "quickFix": "위탁 위험 신속 차단",
+    "trustRestored": "긴급 탑승 신뢰 회복",
+    "vipPerfect": "VIP 요청 완벽 수속",
+    "voiceGuide": "직접 한국어 승객 응대",
+    "rushFinish": "오전 출국 러시 완주"
+  },
+  "complete": {
+    "title": "첫 인천공항 체크인 근무를 마쳤습니다",
+    "methodVoice": "직접 음성 안내",
+    "methodHand": "안내표 직접 전달",
+    "notice": "체험 시안 | 2027년 2월 정식 출시 예정"
+  }
+}

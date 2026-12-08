@@ -179,7 +179,7 @@ export const EXISTING_TOOLS = [
   {
     id: 'vr-hub',
     title: { ko: '일터 실사 VR 로비와 표현 수첩', en: 'Live VR workplace lobby and phrasebook' },
-    summary: { ko: '여섯 실사 일터와 요양보호사 면접 연습, 체험 장면 음성 표현 수첩을 한곳에서 엽니다.', en: 'Open all six live-action workplaces, care interview practice and the scene-voiced phrasebook in one lobby.' },
+    summary: { ko: '일곱 실사 일터와 요양보호사 면접 연습, 체험 장면 음성 표현 수첩을 한곳에서 엽니다.', en: 'Open all seven live-action workplaces, care interview practice and the scene-voiced phrasebook in one lobby.' },
     url: 'https://synk.im/path/vr/'
   },
   {
@@ -219,6 +219,12 @@ export const EXISTING_TOOLS = [
     url: 'https://synk.im/path/startup/'
   },
   {
+    id: 'airport-vr',
+    title: { ko: '인천공항 체크인 실사 VR', en: 'Incheon Airport check-in live VR' },
+    summary: { ko: '인천공항 제2여객터미널 카운터에서 보조배터리 안전 확인과 환승 누락 수습, VIP 탑승 수속을 말로 응대합니다.', en: 'Handle power-bank safety checks, urgent transfer fixes and VIP lounge requests at Incheon Terminal 2.' },
+    url: 'https://synk.im/path/airport/'
+  },
+  {
     id: 'interview-study',
     title: { ko: '대학 입학 면접 연습', en: 'University admission interview practice' },
     summary: { ko: '실제 입학 면접 질문 여섯 가지를 면접관 앞에서 미리 연습합니다.', en: 'Rehearse six real admission interview questions in front of interviewers.' },
@@ -250,7 +256,7 @@ export const EXISTING_TOOLS = [
   }
 ];
 
-/** 시안 A 시네마 스테이지의 실사 장면 8종(히어로 4종 + 체험 카드 7종). 그림은 UI_IMAGES에만 있고 대학 과정 그림과 섞지 않는다. */
+/** 시안 A 시네마 스테이지의 실사 장면 9종(히어로 4종 + 체험 카드 8종). 그림은 UI_IMAGES에만 있고 대학 과정 그림과 섞지 않는다. */
 export const PATH_SCENES = [
   {
     id: 'hotel', stampId: 'hotel', langParam: true, hero: true, img: './assets/hotel-vr.webp', w: 1920, h: 1080, url: 'https://synk.im/path/workday/', card: true,
@@ -299,6 +305,14 @@ export const PATH_SCENES = [
     desc: { ko: '서울 성수 스타트업에서 스탠드업 스펙 확인과 배포 직전 오류 대응, 시연 준비를 체험합니다.', en: 'Handle standup spec checks, pre-release bug fixes and demo prep at a Seongsu studio.' },
     tags: [{ ko: '실사 16편', en: '16 live clips' }, { ko: '음성 발화', en: 'Voice' }],
     cta: { ko: 'IT 스타트업 오피스 VR 체험', en: 'Try IT startup office VR' }
+  },
+  {
+    id: 'airport', stampId: 'airport', langParam: true, hero: false, img: './assets/airport-vr.webp', w: 1920, h: 1080, url: 'https://synk.im/path/airport/', card: true,
+    title: { ko: '인천공항 체크인 실사 VR', en: 'Incheon Airport check-in live VR' },
+    place: { ko: '인천공항 제2여객터미널', en: 'Incheon Airport Terminal 2' },
+    desc: { ko: '인천공항 체크인 카운터에서 보조배터리 분리 안내, 환승 누락 클레임 수습, VIP 수속을 체험합니다.', en: 'Handle power-bank checks, urgent transfer fixes and VIP boarding at Incheon Airport.' },
+    tags: [{ ko: '실사 16편', en: '16 live clips' }, { ko: '음성 발화', en: 'Voice' }],
+    cta: { ko: '인천공항 체크인 VR 체험', en: 'Try Incheon check-in VR' }
   },
   {
     id: 'interview', stampId: null, langParam: false, hero: true, img: './assets/interview-study.webp', w: 1280, h: 960, url: 'https://synk.im/path/interview/study/', card: true,

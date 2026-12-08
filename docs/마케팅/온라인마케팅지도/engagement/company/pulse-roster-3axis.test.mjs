@@ -23,13 +23,13 @@ const {normalizeRequestAnswers}=await import('./pulse-requests.mjs');
 const LEGACY_IDS=['M01','M02','M03','M04','M05','M06','F01','F02','F03','F04','F05','F06','F07'];
 const LEGACY_NAMES=['유나','하린','이안','지유','태준','서진','소연','민재','은정','채원','준호','한결'];
 const LEGACY_FILES=LEGACY_IDS.map(id=>`${id.toLowerCase()}.webp`);
-const CHAR_FILES=['mongle','solio','nero','yuzu','bito'].map(name=>`${name}-studio-169.webp`);
+const CHAR_FILES=['mongle','solio','noya','yuzu','bito'].map(name=>`${name}-studio-169.webp`);
 const doorOf=html=>{const at=html.indexOf('<section class="sx-p is-door"');return html.slice(at,html.indexOf('</section>',at));};
 const extraOf=html=>{const at=html.indexOf('data-door-extra-teams');return html.slice(at,html.indexOf('<div class="sx-door-chars">',at));};
 
 test('카탈로그: 활성 출연진은 아이돌 16명 + 오리지널 캐릭터 5종(21)이고 예전 일반 모델은 0명, 조회 정본은 34종',()=>{
   assert.equal(CASTING_MODELS.length,29,'예전 방 · 서버 호환을 위해 사람 카탈로그는 그대로');
-  assert.deepEqual(ORIGINAL_CHARACTERS.map(item=>[item.id,item.name,item.nameEn]),[['IP01','몽글','MONGLE'],['IP02','솔리오','SOLIO'],['IP03','네로','NERO'],['IP04','유주','YUZU'],['IP05','비토','BITO']]);
+  assert.deepEqual(ORIGINAL_CHARACTERS.map(item=>[item.id,item.name,item.nameEn]),[['IP01','몽글','MONGLE'],['IP02','솔리오','SOLIO'],['IP03','노야','NOYA'],['IP04','유주','YUZU'],['IP05','비토','BITO']]);
   for(const item of ORIGINAL_CHARACTERS){assert.equal(item.category,'character');assert.match(item.image,/^\.\/assets\/casting\/ip\/[a-z]+-studio-169\.webp$/);assert.equal(item.photos[0].src,item.image);assert.equal(modelLooks(item.id),null,`${item.id}: 옷 · 머리 없음`);assert.ok(isOriginalCharacter(item.id));}
   assert.deepEqual(IDOL_TEAMS.map(team=>[team.id,team.featured,team.members.join(',')]),[['OPALIN',true,'F08,F09,F10,F11'],['SWELL',true,'M07,M08,M09,M10'],['RIVET',false,'F12,F13,F14,F15'],['NOCTIN',false,'M11,M12,M13,M14']]);
   assert.deepEqual(ACTIVE_IDOL_MODELS.map(item=>item.id),IDOL_TEAMS.flatMap(team=>team.members));
@@ -63,7 +63,7 @@ test('첫 화면 1쪽: 대표 두 팀은 처음부터, 추가 두 팀은 접힌 
 test('첫 화면 1쪽: 오리지널 캐릭터 5종의 스튜디오 정본 그림과 브랜드 맞춤 전속 제작 입구',()=>{
   const html=entryView({custom:true}),door=doorOf(html);
   assert.ok(door.includes('<b>오리지널 캐릭터 5종</b>'));
-  for(const name of ['몽글','솔리오','네로','유주','비토'])assert.ok(door.includes(`<span>${name}</span>`),name);
+  for(const name of ['몽글','솔리오','노야','유주','비토'])assert.ok(door.includes(`<span>${name}</span>`),name);
   for(const file of CHAR_FILES)assert.ok(door.includes(`<img class="is-char-img" src="./assets/casting/ip/${file}"`),file);
   assert.ok(door.includes('<span class="sx-door-custom-badge">전속 제작</span><p class="sx-door-custom-title">브랜드 맞춤 전속 제작</p>'));
   assert.ok(door.includes('우리 브랜드 전용 AI 모델과 가게 마스코트를 새로 제작해 내 광고 방에 보관하고 다음 편에도 이어 써요.'));
@@ -144,7 +144,7 @@ test('의뢰서 출연진 단계: 안내 문구, 브랜드 맞춤 전속 제작 
   const chars=castStageView(a,{tab:'character',more:false},on);
   assert.ok(chars.includes('<p class="sx-cast-group sx-small">오리지널 캐릭터 5종</p>'));
   for(const item of ORIGINAL_CHARACTERS){assert.ok(chars.includes(`data-do="model" data-id="${item.id}"><img class="is-char-img" src="${item.image}"`),item.id);}
-  assert.ok(chars.includes(`<img data-portrait src="./assets/casting/ip/nero-studio-169.webp"`),'food: 첫 추천 캐릭터(네로)가 큰 칸에');
+  assert.ok(chars.includes(`<img data-portrait src="./assets/casting/ip/noya-studio-169.webp"`),'food: 첫 추천 캐릭터(노야)가 큰 칸에');
   assert.doesNotMatch(chars+idol,/model-scene-ip\d/);
   // 맞춤 제작 탭
   const custom=castStageView(a,{tab:'custom',more:false},on);
@@ -269,9 +269,9 @@ test('HTTP: 예전 일반 모델로 진행 중인 방(F01)도 계속 제안 · �
 
 test('정적 파일: 캐릭터 그림 다섯 장이 디스크에 있고, 서버가 image/webp로 내주고, 셸 캐시에 들어 있다',async t=>{
   const server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),sw=read('sw.js');
-  assert.ok(server.includes("for(const name of ['mongle','solio','nero','yuzu','bito'])files['/pulse-app/assets/casting/ip/'+name+'-studio-169.webp']=['public/pulse-app/assets/casting/ip/'+name+'-studio-169.webp','image/webp'];"));
-  assert.ok(sw.includes("for(const name of ['mongle','solio','nero','yuzu','bito'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');"));
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v87-orig5-eyes-20261208';/);
+  assert.ok(server.includes("for(const name of ['mongle','solio','noya','yuzu','bito'])files['/pulse-app/assets/casting/ip/'+name+'-studio-169.webp']=['public/pulse-app/assets/casting/ip/'+name+'-studio-169.webp','image/webp'];"));
+  assert.ok(sw.includes("for(const name of ['mongle','solio','noya','yuzu','bito'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');"));
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v90-blade-facet-logo-20261209';/);
   for(const item of ORIGINAL_CHARACTERS)assert.ok(CHAR_FILES.some(file=>item.image.endsWith('/'+file)),item.id);
   const f=await fixture(t);
   for(const file of CHAR_FILES){

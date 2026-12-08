@@ -3,11 +3,12 @@
 const {createHash} = require('node:crypto');
 const {isPromise} = require('node:util/types');
 
+const GEMINI_AQ_SOURCE = String.raw`AQ\.[A-Za-z0-9._-]{20,}`;
 // These are local format checks, not remote verification of ownership or credit.
 const formats = new Map([
   ['claude', /^sk-ant-[A-Za-z0-9_-]{10,}$/u],
   ['openai', /^sk-(?!ant-)[A-Za-z0-9_-]{10,}$/u],
-  ['gemini', /^AIza[A-Za-z0-9_-]{35}$/u],
+  ['gemini', new RegExp(String.raw`^(?:AIza[A-Za-z0-9_-]{35}|${GEMINI_AQ_SOURCE})$`, 'u')],
 ]);
 const protectedLinuxBackends = new Set(['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6']);
 const mask = '[REDACTED]';
@@ -20,13 +21,14 @@ const issuedCredentialField = /^.*(?:accesstoken|refreshtoken|authtoken|sessiont
 // Provider key shapes, case-sensitive. A key must start a token (or follow a percent
 // escape such as %3D), so words like "risk-adjusted-return" and base64 runs stay intact.
 const keyStart = String.raw`(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))`;
+const GEMINI_AQ_PATTERN = new RegExp(String.raw`${keyStart}${GEMINI_AQ_SOURCE}`, 'u');
 const keyShape = String.raw`sk-(?:ant|proj|svcacct|admin|live|test)-[A-Za-z0-9_-]{10,}` +
-  String.raw`|sk-[A-Za-z0-9]{20,}[A-Za-z0-9_-]*|AIza[0-9A-Za-z_-]{35}`;
+  String.raw`|sk-[A-Za-z0-9]{20,}[A-Za-z0-9_-]*|AIza[0-9A-Za-z_-]{35}|${GEMINI_AQ_SOURCE}`;
 const keyPattern = new RegExp(String.raw`${keyStart}(?:${keyShape})`, 'gu');
 // Logs also mask every sk- key the vault accepts (see formats), and distinct key prefixes
 // glued to a preceding word. Over-masking a log line is harmless.
 const logKeyPattern = new RegExp(String.raw`${keyStart}sk-[A-Za-z0-9_-]{10,}` +
-  String.raw`|sk-(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{10,}|AIza[0-9A-Za-z_-]{35}`, 'gu');
+  String.raw`|sk-(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{10,}|AIza[0-9A-Za-z_-]{35}|${GEMINI_AQ_SOURCE}`, 'gu');
 // An answer may discuss "Bearer authentication"; only a credential-length token is masked.
 const answerBearer = /(?<![A-Za-z0-9])Bearer\s+[A-Za-z0-9._~+/-]{20,}=*/gu;
 const logBearer = /\bBearer\s+[^\s"',;]+/giu;
@@ -257,4 +259,4 @@ function createKeyVault({safeStorage, store, isKeyVerified, platform = process.p
   return Object.freeze({saveKey, hasUsableKey, withKey, removeKey});
 }
 
-module.exports = {createKeyVault, maskDiagnostics, maskProviderResult, classifyProviderError};
+module.exports = {createKeyVault, maskDiagnostics, maskProviderResult, classifyProviderError, GEMINI_AQ_PATTERN};
