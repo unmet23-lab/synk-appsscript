@@ -419,10 +419,80 @@ test('r2 GA2 서비스: 캐시 히트 직후 거래 시작 직전에 다른 SQLi
   assert.ok(learning.calls>calls,'거래 안에서 바뀐 data_version을 보고 후보를 다시 계산한다');
   assert.equal(store.get('channels',R2_CHANNEL).active,false);
   assert.ok(!store.get(HIT_FOLLOWUP_KIND,item.id)?.decision,'승인이 저장되지 않았다');
-  // scan도 거래 안에서 계산하므로 보관된 채널의 후보를 굳히지 않는다
   store.transaction=original;
-  assert.equal(hits.scan(admin).created,0);
-  assert.equal(store.get(HIT_FOLLOWUP_KIND,item.id),null);
+
+  // scan도 같은 거래 경계에서 확인한다(r3 GA2): 채널을 되살려 후보를 캐시에 올린 뒤, 거래 시작 직전에 다른 연결이 보관을 커밋한다.
+  // 후보를 거래 밖에서 계산하던 예전 코드라면 살아 있는 채널로 보고 문서를 굳혔을 것이다.
+  archiveChannel(store,true);
+  assert.equal(hits.candidates(admin)[0]?.id,item.id,'채널이 살아 있으면 다시 후보다');
+  let scanInjected=0;
+  store.transaction=function(fn){
+    if(!scanInjected++){
+      const other=new Store(directory);
+      try{other.put('channels',R2_CHANNEL,{...other.get('channels',R2_CHANNEL),active:false});}finally{other.close();}
+    }
+    return original.call(this,fn);
+  };
+  const scanned=hits.scan(admin);
+  store.transaction=original;
+  assert.equal(scanInjected,1,'scan도 거래 경계를 지난다');
+  assert.equal(store.get('channels',R2_CHANNEL).active,false);
+  assert.equal(scanned.created,0,'보관된 채널의 후보는 굳히지 않는다');
+  assert.equal(scanned.pending,0);
+  assert.deepEqual(scanned.items,[]);
+  assert.equal(store.get(HIT_FOLLOWUP_KIND,item.id),null,'후보 문서가 저장되지 않았다');
+});
+
+// ── r3(ws-5pillars-wire-r3-20261208) GA1 ──
+// 승인 뒤 첫 PC 동기화 전에 관측 30일 창이 지나도, 후보 판정(채널 · 영상 원본 · repeat-format)이 살아 있으면 승인을 지우지 않고 내려보낸다.
+// 채널 보관 · studioMedia 삭제로 후보가 빠졌으면 30일이 지났어도 예전처럼 막고 정리한다.
+function r3WindowFixture(t){
+  const fx=storeFixture(t),{store}=fx;
+  store.put('channels',R2_CHANNEL,{id:R2_CHANNEL,platform:'youtube',active:true});
+  store.put('studioMedia',R2_MEDIA,{id:R2_MEDIA,productionId:'wire-r2-production',publicationPackageId:'wire-r2-package'});
+  const learning=r2Learning(store);
+  const observedAt=Date.parse(r2Card().observedAt);
+  const clock={now:observedAt+30*DAY-60000};
+  const hits=createHitFollowupService({store,publicationLearning:learning,clock:()=>clock.now});
+  const admin=store.createUser({email:`wire-r3-${Math.random().toString(16).slice(2)}@example.test`,name:'Admin',role:'admin'});
+  // 관측 30일 1분 전에 승인
+  const [item]=hits.candidates(admin);
+  assert.equal(item?.id,'hit:entry-r2','관측 30일 1분 전에는 아직 후보다');
+  assert.equal(hits.recordDecision(admin,{id:item.id,fingerprint:item.fingerprint},{decision:'approve'}).ok,true);
+  // 2분 전진: 관측 30일 1분 경과
+  clock.now+=2*60000;
+  assert.deepEqual(hits.candidates(admin),[],'30일 창이 지나 새 후보로는 보이지 않는다');
+  return {...fx,learning,hits,admin,clock,item};
+}
+
+test('r3 GA1 서비스: 관측 30일 1분 전에 승인하고 30일 1분 뒤 첫 PC 동기화가 돌아도 채널이 살아 있으면 승인을 지우지 않고 내려보낸다',t=>{
+  const {store,hits,admin,clock,item}=r3WindowFixture(t);
+  const before=JSON.stringify(store.get(HIT_FOLLOWUP_KIND,item.id));
+  const peek=hits.pendingDecisions(admin,{markDispatched:false});
+  assert.deepEqual(peek.map(row=>[row.id,row.decision]),[[item.id,'approve']],'조회 전용에도 실린다');
+  assert.equal(JSON.stringify(store.get(HIT_FOLLOWUP_KIND,item.id)),before,'조회 전용은 저장소를 건드리지 않는다');
+  const out=hits.pendingDecisions(admin,{markDispatched:true});
+  assert.deepEqual(out.map(row=>[row.id,row.decision]),[[item.id,'approve']],'승인이 PC로 내려간다');
+  const saved=store.get(HIT_FOLLOWUP_KIND,item.id);
+  assert.equal(saved.decision.decision,'approve','승인이 지워지지 않는다');
+  assert.equal(saved.decision.dispatchedAt,new Date(clock.now).toISOString(),'dispatchedAt이 찍힌다');
+  assert.equal(out[0].decisionId,saved.decision.decisionId);
+  // ACK로 정상 확정된다
+  assert.deepEqual(hits.applyAck(admin,[saved.decision.decisionId]).acked.map(row=>row.status),['done']);
+});
+
+test('r3 GA1 서비스: 30일 창이 지난 뒤에도 채널 보관 · studioMedia 삭제로 후보가 빠졌으면 미전달 승인은 내려가지 않고 정리된다',t=>{
+  for(const [label,drop] of [['채널 보관',store=>archiveChannel(store)],['studioMedia 삭제',store=>store.remove('studioMedia',R2_MEDIA)]]){
+    const {store,hits,admin,item}=r3WindowFixture(t);
+    drop(store);
+    const before=JSON.stringify(store.get(HIT_FOLLOWUP_KIND,item.id));
+    assert.deepEqual(hits.pendingDecisions(admin,{markDispatched:false}),[],`${label}: 조회 전용에도 싣지 않는다`);
+    assert.equal(JSON.stringify(store.get(HIT_FOLLOWUP_KIND,item.id)),before,`${label}: 조회 전용은 저장소를 건드리지 않는다`);
+    assert.deepEqual(hits.pendingDecisions(admin,{markDispatched:true}),[],`${label}: 승인이 내려가지 않는다`);
+    const cleared=store.get(HIT_FOLLOWUP_KIND,item.id);
+    assert.equal(cleared.decision,null,`${label}: 미전달 승인은 정리된다`);
+    assert.equal(cleared.status,'pending');
+  }
 });
 
 test('r2 GA3 서비스: 같은 연결에서 게시 묶음의 studioMedia 원본만 지워도 캐시가 풀려 후보가 승인함과 승인 요청에서 바로 빠진다',t=>{

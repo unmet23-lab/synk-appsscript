@@ -169,7 +169,7 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
     }
     return `${gens}|${external}`;
   }
-  function readyCards(user,{fresh=false}={}){
+  function readyCards(user,{fresh=false,includeExpiredWindow=false}={}){
     const now=nowMs(),key=`${user.id}\0${sourceVersion()}`;
     const hit=cache.get(user.id);
     let cards;
@@ -182,7 +182,10 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
       while(cache.size>HIT_FOLLOWUP_LIMITS.cacheUsers)cache.delete(cache.keys().next().value);
     }
     // 최근 30일 안에 관측(observedAt, 없으면 dueAt)한 카드만. 시각 창은 캐시와 상관없이 매번 지금 시각으로 다시 본다.
-    return cards.filter(card=>{const at=instant(card.observedAt||card.dueAt);return at!==null&&at>=now-HIT_FOLLOWUP_LIMITS.windowMs&&at<=now+HIT_FOLLOWUP_LIMITS.futureSkewMs;});
+    // includeExpiredWindow면 30일 하한만 빼고 본다(r3 GA1): 이미 승인한 후보가 첫 PC 동기화 전에 30일을 넘겨도 살아 있는 것으로 인정한다.
+    // 채널 보관 · 성과 삭제 · studioMedia 삭제 · repeat-format 탈락(위 publicationLearning 판정)과 미래 시각 상한은 그대로 적용한다.
+    return cards.filter(card=>{const at=instant(card.observedAt||card.dueAt);
+      return at!==null&&(includeExpiredWindow||at>=now-HIT_FOLLOWUP_LIMITS.windowMs)&&at<=now+HIT_FOLLOWUP_LIMITS.futureSkewMs;});
   }
 
   // 저장된 문서와 지금 후보를 합친 화면 항목. pendingDecision · pcReceived는 운영 승인함 viewItem과 같은 꼴이다.
@@ -310,6 +313,7 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
   // markDispatched:false면 dispatchedAt을 찍지 않고 목록만 돌려준다(ACK 확인 전용 요청).
   // 아직 한 번도 내려보내지 않은 승인(approve)은 거래 안에서 지금 후보로 살아 있을 때만 싣는다(r2 GA1).
   // 채널 보관 · 영상 원본 삭제 · 후보 탈락으로 빠졌으면 싣지 않고 dispatchedAt도 찍지 않으며, markDispatched면 결정을 정리한다.
+  // 승인 뒤 30일 관측 창이 지나도 후보 판정 자체가 살아 있으면 전달한다(includeExpiredWindow, r3 GA1).
   // 후보 계산이 401 · 403이 아닌 이유로 실패하면 이번 응답에서만 미전달 승인을 건너뛴다(fail-closed, 결정은 남겨 복구 뒤 다시 본다).
   // 이미 내려보낸 결정의 재전송과 반려(reject)는 그대로 둔다.
   function pendingDecisions(user,{markDispatched=true}={}){
@@ -321,7 +325,7 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
       const fresh=doc=>doc.status==='pending'&&plain(doc.decision)&&!doc.decision.dispatchedAt&&doc.decision.decision==='approve';
       let live=null,liveFailed=false;
       if(all.some(fresh)){
-        try{({live}=liveDocs(user));}
+        try{({live}=liveDocs(user,{includeExpiredWindow:true}));}
         catch(failure){if(failure?.status===401||failure?.status===403)throw failure;liveFailed=true;}
       }
       for(const doc of all){
