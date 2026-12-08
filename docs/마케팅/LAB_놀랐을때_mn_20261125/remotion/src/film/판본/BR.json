@@ -108,19 +108,31 @@
     }
   },
   "_원문": {
-    "hello": "깜짝이야 — 이 편의 낱말"
+    "hello": "깜짝이야 — 이 편의 낱말",
+    "hookTop": "귀신의 집",
+    "hook": "깜짝 놀랐어?\n한국어 네 마디",
+    "sits.0": "유령이 국수를\n먹고 있어?!",
+    "sits.1": "거미 한 마리가 내려왔다!",
+    "sits.2": "문이 안 열려…",
+    "sits.3": "직원이 숨었다\n겁주려고…",
+    "means.0": "깜짝이야!(놀랐잖아!)",
+    "means.1": "어?…",
+    "means.2": "아이고, 우리 엄마!\n무서움이 확 올 때",
+    "means.3": "이제 어떡해?!\n일이 꼬였을 때",
+    "staffMean": "깜짝이야!(놀랐잖아!)",
+    "end": "그런데 더 놀란 건\n직원이었다"
   },
   "lang": "pt-BR",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "hookTop": "",
-  "hook": "",
+  "hookTop": "Casa mal-assombrada",
+  "hook": "Levou um susto?\n4 frases em coreano",
   "hookSize": 78,
   "sits": [
-    "",
-    "",
-    "",
-    ""
+    "O fantasma tá comendo\nmacarrão?!",
+    "Desceu uma aranha!",
+    "A porta não abre…",
+    "O funcionário se escondeu\npra dar um susto…"
   ],
   "sitSize": 50,
   "reads": [
@@ -130,15 +142,15 @@
     "eo-tteo-kae!"
   ],
   "means": [
-    "",
-    "",
-    "",
-    ""
+    "Que susto!",
+    "Ué…",
+    "Ai, minha mãe!\nquando bate o medo",
+    "E agora?!\nquando dá ruim"
   ],
   "meanSize": 56,
-  "staffMean": "",
-  "end": "",
-  "endSize": 70,
+  "staffMean": "Que susto!",
+  "end": "Mas quem se assustou\nmais foi o funcionário",
+  "endSize": 64,
   "coverAt": 2.95,
   "hello": "Kkamjjagiya,",
   "helloName": "브라질!",
