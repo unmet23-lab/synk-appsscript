@@ -295,3 +295,233 @@ test('GA2 실제 회사 서버 HTTP: 상위 25% 후보가 캐시된 뒤 채널�
   const result=await runServerScript(run);
   assert.match(result.stdout,/5pillars wire GA2 verified/);
 });
+
+// ── r2(ws-5pillars-wire-r2-20261208) GA1 · GA2 · GA3 ──
+// GA1: PC가 받아 가기 전의 승인은 sync 거래 안에서 지금 후보로 살아 있을 때만 내려간다(채널 보관 뒤 유령 승인 금지).
+// GA2: recordDecision · scan은 후보를 거래(BEGIN IMMEDIATE) 안에서 계산한다(거래 직전 다른 연결의 커밋도 잡는다).
+// GA3: 캐시 열쇠에 studioMedia가 들어가 같은 연결에서 영상 원본만 지워도 후보가 바로 빠진다.
+
+const R2_CHANNEL='wire-r2-channel',R2_MEDIA='wire-r2-media';
+function r2Card(entryId='entry-r2'){
+  return {entryId,title:'터진 쇼츠',channelName:'SYNK 랩',platform:'youtube',url:'https://www.youtube.com/shorts/wireR2aaaaa',
+    format:{id:'youtube-shorts',label:'쇼츠'},status:'ready',observedAt:new Date(NOW-2*DAY).toISOString(),dueAt:new Date(NOW-2*DAY).toISOString(),
+    facts:[{id:'views',label:'조회수',value:900,unit:'count',comparison:{status:'ready',median:300,deltaPercent:200,sampleCount:4,standing:{label:'top25',sampleCount:4}}}],
+    experiments:[{id:'repeat-format',title:'같은 형식으로 세 편 더',change:'형식과 길이, 도입은 그대로',measure:'72시간 숫자를 같은 방식으로 남겨요'}]};
+}
+// 성과 학습 대역: 실제 저장소에서 채널 보관과 게시 묶음 영상 원본(studioMedia)을 읽어 카드를 정한다.
+// 채널이 보관되면 카드가 없고, 영상 원본이 없으면 형식을 확정하지 못해 repeat-format 실험이 빠진다.
+function r2Learning(store){
+  return {calls:0,fail:null,workspace(){
+    this.calls++;
+    if(this.fail)throw this.fail;
+    if(store.get('channels',R2_CHANNEL)?.active!==true)return {cards:[]};
+    const card=r2Card();
+    if(!store.get('studioMedia',R2_MEDIA))return {cards:[{...card,format:null,experiments:[]}]};
+    return {cards:[card]};
+  }};
+}
+function r2Fixture(t){
+  const fx=storeFixture(t),{store}=fx;
+  store.put('channels',R2_CHANNEL,{id:R2_CHANNEL,platform:'youtube',active:true});
+  store.put('studioMedia',R2_MEDIA,{id:R2_MEDIA,productionId:'wire-r2-production',publicationPackageId:'wire-r2-package'});
+  const learning=r2Learning(store);
+  const hits=createHitFollowupService({store,publicationLearning:learning,clock:()=>NOW});
+  const admin=store.createUser({email:`wire-r2-${Math.random().toString(16).slice(2)}@example.test`,name:'Admin',role:'admin'});
+  return {...fx,learning,hits,admin};
+}
+const archiveChannel=(store,active=false)=>store.put('channels',R2_CHANNEL,{...store.get('channels',R2_CHANNEL),active});
+
+test('r2 GA1 서비스: 미전달 승인은 채널 보관 뒤 pendingDecisions에 실리지 않고 dispatchedAt도 찍히지 않으며, markDispatched면 정리되고 false면 저장소를 건드리지 않는다',t=>{
+  const {store,hits,admin,learning}=r2Fixture(t);
+  const [item]=hits.candidates(admin);
+  assert.equal(item.id,'hit:entry-r2');
+  assert.equal(hits.recordDecision(admin,{id:item.id,fingerprint:item.fingerprint},{decision:'approve'}).ok,true);
+  assert.equal(store.get(HIT_FOLLOWUP_KIND,item.id).decision.dispatchedAt,null);
+  archiveChannel(store);
+  // markDispatched:false는 제외만 하고 저장소를 쓰지 않는다
+  const before=JSON.stringify(store.get(HIT_FOLLOWUP_KIND,item.id));
+  assert.deepEqual(hits.pendingDecisions(admin,{markDispatched:false}),[]);
+  assert.equal(JSON.stringify(store.get(HIT_FOLLOWUP_KIND,item.id)),before,'조회 전용은 저장소를 건드리지 않는다');
+  // 동기화 전 취소는 정상 동작한다
+  assert.deepEqual(hits.cancelDecision(admin,item.id),{ok:true,cancelled:true});
+  assert.equal(store.get(HIT_FOLLOWUP_KIND,item.id).decision,null);
+  // 채널을 잠깐 되살려 다시 승인 → 다시 보관 → markDispatched 동기화
+  archiveChannel(store,true);
+  const again=hits.candidates(admin)[0];
+  hits.recordDecision(admin,{id:again.id,fingerprint:again.fingerprint},{decision:'approve'});
+  archiveChannel(store);
+  assert.deepEqual(hits.pendingDecisions(admin,{markDispatched:true}),[],'보관된 채널의 승인은 내려가지 않는다');
+  const cleared=store.get(HIT_FOLLOWUP_KIND,item.id);
+  assert.equal(cleared.decision,null,'유령 승인은 정리된다');
+  assert.equal(cleared.status,'pending');
+  assert.equal(cleared.updatedAt,new Date(NOW).toISOString());
+  // 채널을 복원해도 예전 승인이 저절로 내려가지 않는다
+  archiveChannel(store,true);
+  assert.deepEqual(hits.pendingDecisions(admin,{markDispatched:true}),[]);
+  assert.equal(hits.candidates(admin)[0].pendingDecision,null);
+
+  // 반려(reject)와 이미 내려간 승인의 재전송은 예전처럼 유지된다
+  const live=hits.candidates(admin)[0];
+  hits.recordDecision(admin,{id:live.id,fingerprint:live.fingerprint},{decision:'reject'});
+  archiveChannel(store);
+  const rejected=hits.pendingDecisions(admin,{markDispatched:true});
+  assert.deepEqual(rejected.map(row=>[row.id,row.decision]),[[item.id,'reject']]);
+  assert.equal(store.get(HIT_FOLLOWUP_KIND,item.id).decision.dispatchedAt,new Date(NOW).toISOString());
+  store.put(HIT_FOLLOWUP_KIND,item.id,{...store.get(HIT_FOLLOWUP_KIND,item.id),decision:{...store.get(HIT_FOLLOWUP_KIND,item.id).decision,decision:'approve'}});
+  const calls=learning.calls;
+  assert.deepEqual(hits.pendingDecisions(admin,{markDispatched:true}).map(row=>[row.id,row.decision]),[[item.id,'approve']],'이미 내려간 승인은 계속 재전송한다');
+  assert.equal(learning.calls,calls,'미전달 승인이 없으면 후보를 계산하지 않는다');
+});
+
+test('r2 GA1 서비스: 후보 계산이 일시 실패하면 미전달 승인만 이번 응답에서 건너뛰고 결정은 남기며, 401 · 403은 그대로 던진다',t=>{
+  const {store,hits,admin,learning}=r2Fixture(t);
+  const [item]=hits.candidates(admin);
+  hits.recordDecision(admin,{id:item.id,fingerprint:item.fingerprint},{decision:'approve'});
+  // 다른 문서(반려, 미전달)는 그대로 내려간다
+  store.put(HIT_FOLLOWUP_KIND,'hit:other',{id:'hit:other',entryId:'other',status:'pending',fingerprint:'f',
+    decision:{decisionId:'00000000-0000-4000-8000-000000000001',decision:'reject',feedback:'',decidedAt:new Date(NOW-1000).toISOString(),decidedBy:admin.id,dispatchedAt:null}});
+  learning.fail=Object.assign(new Error('성과 학습 일시 오류'),{status:500});
+  hits.clearCache();
+  const out=hits.pendingDecisions(admin,{markDispatched:true});
+  assert.deepEqual(out.map(row=>row.id),['hit:other']);
+  const kept=store.get(HIT_FOLLOWUP_KIND,item.id).decision;
+  assert.equal(kept.decision,'approve','결정은 지우지 않는다');
+  assert.equal(kept.dispatchedAt,null,'dispatchedAt도 찍지 않는다');
+  for(const status of [401,403]){
+    learning.fail=Object.assign(new Error('권한'),{status});
+    assert.throws(()=>hits.pendingDecisions(admin,{markDispatched:true}),{status});
+  }
+  // 복구 뒤에는 다시 내려간다
+  learning.fail=null;
+  const recovered=hits.pendingDecisions(admin,{markDispatched:true});
+  assert.ok(recovered.some(row=>row.id===item.id&&row.decision==='approve'));
+  assert.equal(store.get(HIT_FOLLOWUP_KIND,item.id).decision.dispatchedAt,new Date(NOW).toISOString());
+});
+
+test('r2 GA2 서비스: 캐시 히트 직후 거래 시작 직전에 다른 SQLite 연결이 채널 보관을 커밋하면 recordDecision은 409 SYNK_OPS_CHANGED로 거절하고 승인을 저장하지 않는다',t=>{
+  const {directory,store,hits,admin,learning}=r2Fixture(t);
+  const [item]=hits.candidates(admin);
+  hits.candidates(admin);
+  const calls=learning.calls;
+  // 거래 경계에 다른 연결(new Store)의 커밋을 끼워 넣는다
+  const original=store.transaction;
+  let injected=0;
+  store.transaction=function(fn){
+    if(!injected++){
+      const other=new Store(directory);
+      try{other.put('channels',R2_CHANNEL,{...other.get('channels',R2_CHANNEL),active:false});}finally{other.close();}
+    }
+    return original.call(this,fn);
+  };
+  t.after(()=>{store.transaction=original;});
+  assert.throws(()=>hits.recordDecision(admin,{id:item.id,fingerprint:item.fingerprint},{decision:'approve'}),{status:409,code:'SYNK_OPS_CHANGED'});
+  assert.equal(injected,1);
+  assert.ok(learning.calls>calls,'거래 안에서 바뀐 data_version을 보고 후보를 다시 계산한다');
+  assert.equal(store.get('channels',R2_CHANNEL).active,false);
+  assert.ok(!store.get(HIT_FOLLOWUP_KIND,item.id)?.decision,'승인이 저장되지 않았다');
+  // scan도 거래 안에서 계산하므로 보관된 채널의 후보를 굳히지 않는다
+  store.transaction=original;
+  assert.equal(hits.scan(admin).created,0);
+  assert.equal(store.get(HIT_FOLLOWUP_KIND,item.id),null);
+});
+
+test('r2 GA3 서비스: 같은 연결에서 게시 묶음의 studioMedia 원본만 지워도 캐시가 풀려 후보가 승인함과 승인 요청에서 바로 빠진다',t=>{
+  const {store,hits,admin,learning}=r2Fixture(t);
+  const [item]=hits.candidates(admin);
+  assert.ok(hits.workspaceItems(admin).some(row=>row.id===item.id));
+  const calls=learning.calls;
+  hits.candidates(admin);
+  assert.equal(learning.calls,calls,'바뀐 것이 없으면 캐시를 쓴다');
+  store.remove('studioMedia',R2_MEDIA);
+  assert.deepEqual(hits.candidates(admin),[],'영상 원본이 사라지면 형식을 확정하지 못해 후보에서 빠진다');
+  assert.equal(learning.calls,calls+1,'studioMedia 변경은 캐시를 푼다');
+  assert.ok(!hits.workspaceItems(admin).some(row=>row.id===item.id),'승인함에서도 빠진다');
+  assert.throws(()=>hits.recordDecision(admin,{id:item.id,fingerprint:item.fingerprint},{decision:'approve'}),{status:409,code:'SYNK_OPS_CHANGED'});
+  assert.ok(!store.get(HIT_FOLLOWUP_KIND,item.id)?.decision);
+});
+
+test('r2 GA1 실제 회사 서버 HTTP: 후속 3편을 승인한 뒤 PC가 받아 가기 전에 채널을 보관하면 sync 응답에 승인이 실리지 않고 dispatchedAt 없이 결정이 정리된다',{timeout:120000},async()=>{
+  const run=async function(){
+    const {default:assert}=await import('node:assert/strict');
+    const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join,dirname,resolve}=await import('node:path');
+    const {createCompanyApp}=await import(process.argv[1]);
+    const directory=await mkdtemp(join(tmpdir(),'synk-5pillars-wire-r2-'));
+    process.env.MESSENGER_DATA_DIR=join(directory,'host-messenger-must-stay-untouched');
+    const HOUR=3600000,started=Date.now(),before=hours=>new Date(started-hours*HOUR).toISOString();
+    const lookupPosts=new Map();let externalCalls=0;
+    const deny=async()=>{externalCalls++;throw new Error('No external calls in this test');};
+    const postPerformanceFetch=async input=>{
+      const url=new URL(input);
+      if(url.origin!=='https://www.googleapis.com'||url.pathname!=='/youtube/v3/videos'){externalCalls++;throw new Error('unexpected lookup');}
+      const item=lookupPosts.get(url.searchParams.get('id'));
+      return new Response(JSON.stringify({items:item?[item]:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+    };
+    let app;
+    try{
+      app=createCompanyApp({dataDir:directory,messengerDataDir:join(directory,'messenger'),port:0,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,
+        synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null,collector:deny,contentFetch:deny,postPerformanceFetch});
+      const address=await app.start(),base=`http://127.0.0.1:${address.port}`;
+      const boss=app.store.createUser({name:'Synthetic boss',email:'wire-r2-boss@example.test',role:'admin'});
+      const token=app.store.mint('session',boss.id,{csrfToken:'wire-r2'},20);
+      const channel={id:'wire-r2-youtube',platform:'youtube',externalId:'UC'+'r'.repeat(22),displayName:'Synthetic r2 channel',active:true,ownerIds:[boss.id]};
+      app.store.put('channels',channel.id,channel);app.store.setSecret('channel:'+channel.id,{apiKey:'synthetic-r2-api-key'});
+      const request=async(path,input)=>{
+        const r=await fetch(base+path,{method:input===undefined?'GET':'POST',headers:{Cookie:'synk_company_session='+token,...(input===undefined?{}:{Origin:app.origin,'Content-Type':'application/json','X-CSRF-Token':'wire-r2'})},...(input===undefined?{}:{body:JSON.stringify(input)})});
+        const type=r.headers.get('content-type')||'';return {status:r.status,data:type.includes('json')?await r.json():await r.text()};
+      };
+      const post=async(id,hours,metrics)=>{
+        const publishedAt=before(hours);
+        lookupPosts.set(id,{id,snippet:{channelId:channel.externalId,publishedAt,title:'Synthetic '+id},contentDetails:{duration:'PT30S'}});
+        const created=await request('/api/post-performance',{channelId:channel.id,url:'https://www.youtube.com/shorts/'+id,title:'Synthetic '+id,publishedAt,publicationFormat:'youtube-shorts'});
+        assert.equal(created.status,201,JSON.stringify(created.data));
+        const recorded=await request('/api/post-performance/'+created.data.entry.id+'/checkpoints/72',{metrics,measuredAt:new Date(Date.parse(publishedAt)+72*HOUR).toISOString(),note:'Synthetic historical observation; not real SNS data.'});
+        assert.equal(recorded.status,200,JSON.stringify(recorded.data));
+        return created.data.entry;
+      };
+      for(const [i,rate] of [40,50,60,70].entries())await post('wireRRRR00'+i,240-i*24,{views:100+i*10,completionRatePct:rate});
+      const target=await post('wireRRRR009',96,{views:300,completionRatePct:95});
+      const hitId=`hit:${target.id}`;
+      const sync=pull=>request('/api/ops-approvals/sync',{version:1,generatedAt:new Date(Date.now()+(sync.n=(sync.n||0)+1)).toISOString(),channel:'workspace',items:[],...(pull===false?{pullDecisions:false}:{})});
+      const opened=await request('/api/ops-approvals');
+      const hit=opened.data.items.find(item=>item.id===hitId);
+      assert.ok(hit,JSON.stringify(opened.data.items.map(item=>item.id)));
+      // 동기화 전 승인 → 취소는 정상 동작한다
+      const first=await request('/api/ops-approvals/decide',{id:hitId,fingerprint:hit.fingerprint,decision:'approve'});
+      assert.equal(first.status,200,JSON.stringify(first.data));
+      const cancelled=await request('/api/ops-approvals/cancel',{id:hitId,decisionId:first.data.decision.decisionId});
+      assert.equal(cancelled.status,200,JSON.stringify(cancelled.data));
+      assert.equal(app.store.get('opsHitFollowups',hitId).decision,null);
+      // 다시 승인한 뒤 PC가 받아 가기 전에 채널 보관
+      const decided=await request('/api/ops-approvals/decide',{id:hitId,fingerprint:hit.fingerprint,decision:'approve'});
+      assert.equal(decided.status,200,JSON.stringify(decided.data));
+      assert.equal(app.store.get('opsHitFollowups',hitId).decision.dispatchedAt,null);
+      const archived=await request(`/api/channels/${channel.id}/archive`,{active:false});
+      assert.equal(archived.status,200,JSON.stringify(archived.data));
+      // ACK 확인 전용 동기화는 결정을 건드리지 않는다
+      const ackOnly=await sync(false);
+      assert.equal(ackOnly.status,200,JSON.stringify(ackOnly.data));
+      assert.equal(app.store.get('opsHitFollowups',hitId).decision.decision,'approve');
+      // 결정을 받아 가는 동기화: 승인이 실리지 않고 dispatchedAt 없이 정리된다
+      const synced=await sync();
+      assert.equal(synced.status,200,JSON.stringify(synced.data));
+      assert.ok(!synced.data.pendingDecisions.some(item=>item.id===hitId||item.kind==='hit-followup'),JSON.stringify(synced.data.pendingDecisions));
+      const doc=app.store.get('opsHitFollowups',hitId);
+      assert.equal(doc.decision,null,'유령 승인이 정리된다');
+      assert.equal(doc.status,'pending');
+      // 채널을 복원해도 예전 승인이 PC 후속 대기열로 넘어가지 않는다
+      assert.equal((await request(`/api/channels/${channel.id}/archive`,{active:true})).status,200);
+      const restored=await sync();
+      assert.ok(!restored.data.pendingDecisions.some(item=>item.kind==='hit-followup'),JSON.stringify(restored.data.pendingDecisions));
+      const back=(await request('/api/ops-approvals')).data.items.find(item=>item.id===hitId);
+      assert.ok(back,'복원한 채널의 후보는 다시 보인다');
+      assert.equal(back.pendingDecision,null,'다시 결정해야 한다');
+      assert.equal(externalCalls,0);
+      console.log('5pillars wire r2 GA1 verified');
+    }finally{
+      await app?.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));
+      await rm(directory,{recursive:true,force:true});
+    }
+  };
+  const result=await runServerScript(run);
+  assert.match(result.stdout,/5pillars wire r2 GA1 verified/);
+});

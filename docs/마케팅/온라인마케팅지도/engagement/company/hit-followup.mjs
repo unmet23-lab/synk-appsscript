@@ -154,10 +154,11 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
   const docOf=id=>{const doc=store.get(HIT_FOLLOWUP_KIND,id);return plain(doc)&&typeof doc.entryId==='string'?doc:null;};
 
   // 메모리 캐시: 사용자마다 { key(성과 학습이 읽는 모든 저장소 세대 + SQLite data_version), at, cards }. 저장 상태는 캐시하지 않는다(매번 합친다).
-  // 채널 보관 · 게시 준비 · 제작 · 팀 · 사용자 변경도 후보를 바꾸므로 모두 열쇠에 넣는다(GPT 5pillars-wire GA2).
+  // 채널 보관 · 게시 준비 · 제작 · 영상 원본(studioMedia) · 팀 · 사용자 변경도 후보를 바꾸므로 모두 열쇠에 넣는다(GPT 5pillars-wire GA2 · r2 GA3).
+  // studioMedia: 게시 묶음의 원본 영상이 지워지면 성과 학습이 형식을 확정하지 못해 repeat-format 후보에서 빠진다.
   // data_version은 다른 프로세스가 같은 DB에 쓴 변경도 잡는다. opsHitFollowups 쓰기는 이 목록에 없어 캐시 효율은 그대로다.
   const cache=new Map();
-  const SOURCE_KINDS=['postPerformanceEntries','channels','studioPublicationPackages','studioProductions','teams','users'];
+  const SOURCE_KINDS=['postPerformanceEntries','channels','studioPublicationPackages','studioProductions','studioMedia','teams','users'];
   let dataVersionStmt=null,dataVersionDb=null;
   function sourceVersion(){
     const gens=typeof store.generation==='function'?SOURCE_KINDS.map(kind=>String(store.generation(kind))).join(':'):'';
@@ -244,8 +245,9 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
   // 지금 후보를 문서로 굳힌다(쓰기 경로: POST /api/ops-approvals/scan-hits). 이미 있는 문서는 건드리지 않는다.
   function scan(user){
     admin(user);
-    const {live}=liveDocs(user,{fresh:true});
+    // 후보는 거래(BEGIN IMMEDIATE) 안에서 계산해 쓰기와 같은 스냅샷을 본다(r2 GA2).
     return tx(()=>{
+      const {live}=liveDocs(user,{fresh:true});
       let created=0;
       for(const doc of live.values()){
         if(docOf(doc.id))continue;
@@ -266,9 +268,10 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
     const feedback=decisionRecord.feedback===undefined||decisionRecord.feedback===null?'':String(decisionRecord.feedback);
     if(feedback.length>HIT_FOLLOWUP_LIMITS.feedback||CONTROL.test(feedback))invalid('feedback');
     if(decisionRecord.decisionId!==undefined&&(typeof decisionRecord.decisionId!=='string'||!UUID_RE.test(decisionRecord.decisionId)))invalid('decisionId');
-    // 후보 계산은 거래 밖에서 한다(성과 학습은 무겁고 쓰지 않는다). 거래 안에서는 저장 문서만 다시 본다.
-    const {live}=liveDocs(user);
+    // 후보는 거래(BEGIN IMMEDIATE) 안에서 계산한다(r2 GA2). 쓰기 잠금을 잡은 뒤 PRAGMA data_version과 후보를 읽으므로
+    // 거래 시작 직전에 다른 SQLite 연결이 채널 보관 등을 커밋해도 캐시가 풀려 최신 후보로 판정하고 409로 거절한다.
     return tx(()=>{
+      const {live}=liveDocs(user);
       // 새 결정은 지금 후보로 살아 있고 지문이 같을 때만 받는다(GA7). 판정에서 빠졌거나 내용이 바뀌었으면 409.
       const stored=docOf(item.id),candidate=live.get(item.id);
       if(!candidate||candidate.fingerprint!==item.fingerprint)throw hitFollowupError('그 사이 후보 판정이나 내용이 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.',409,'SYNK_OPS_CHANGED');
@@ -305,13 +308,31 @@ export function createHitFollowupService({store,publicationLearning,clock=()=>Da
 
   // PC에 내려보낼 결정(쓰기 경로: POST /api/ops-approvals/sync). ACK 전까지 같은 결정을 계속 내려보낸다(응답 유실 대비).
   // markDispatched:false면 dispatchedAt을 찍지 않고 목록만 돌려준다(ACK 확인 전용 요청).
+  // 아직 한 번도 내려보내지 않은 승인(approve)은 거래 안에서 지금 후보로 살아 있을 때만 싣는다(r2 GA1).
+  // 채널 보관 · 영상 원본 삭제 · 후보 탈락으로 빠졌으면 싣지 않고 dispatchedAt도 찍지 않으며, markDispatched면 결정을 정리한다.
+  // 후보 계산이 401 · 403이 아닌 이유로 실패하면 이번 응답에서만 미전달 승인을 건너뛴다(fail-closed, 결정은 남겨 복구 뒤 다시 본다).
+  // 이미 내려보낸 결정의 재전송과 반려(reject)는 그대로 둔다.
   function pendingDecisions(user,{markDispatched=true}={}){
     admin(user);
     return tx(()=>{
       const nowIso=new Date(nowMs()).toISOString();
       const out=[];
-      for(const doc of docs()){
+      const all=docs();
+      const fresh=doc=>doc.status==='pending'&&plain(doc.decision)&&!doc.decision.dispatchedAt&&doc.decision.decision==='approve';
+      let live=null,liveFailed=false;
+      if(all.some(fresh)){
+        try{({live}=liveDocs(user));}
+        catch(failure){if(failure?.status===401||failure?.status===403)throw failure;liveFailed=true;}
+      }
+      for(const doc of all){
         if(doc.status!=='pending'||!plain(doc.decision))continue;
+        if(fresh(doc)){
+          if(liveFailed)continue;
+          if(!live.has(doc.id)){
+            if(markDispatched)store.put(HIT_FOLLOWUP_KIND,doc.id,{...doc,decision:null,updatedAt:nowIso});
+            continue;
+          }
+        }
         let decision=doc.decision;
         if(markDispatched&&!decision.dispatchedAt){decision={...decision,dispatchedAt:nowIso};store.put(HIT_FOLLOWUP_KIND,doc.id,{...doc,decision});}
         out.push({decisionId:decision.decisionId,id:doc.id,kind:HIT_FOLLOWUP_ITEM_KIND,fingerprint:doc.fingerprint,decision:decision.decision,choiceIndex:null,
