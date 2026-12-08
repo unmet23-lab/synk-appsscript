@@ -454,6 +454,12 @@
 - 고침: 공개하면 안 되는 대화에서는 「공유」를 누르지 않는다. 시험으로 만든 링크는 `gemini.google.com/u/<n>/sharing`의 「내 공개 링크」에서 행마다 「삭제」로 지운다(확인 창 「공개 링크를 삭제하시겠습니까?」가 뜬다). 행 이름은 Canvas 제목이 아니라 대화 제목이고, 만든 시각이 함께 보이므로 그것으로 고른다. 「모든 링크 삭제」는 남의 링크까지 지우므로 쓰지 않는다.
 - 다시 확인: 로그인하지 않은 브라우저에서 지운 링크 셋이 모두 열리지 않았다(Gemini 첫 화면이나 「링크가 존재하지 않음」). 주인 쪽 대화와 Canvas는 남았다. 로그인하지 않은 쪽에서는 「이 앱은 다른 사용자가 만들었습니다」 경고 뒤 도구만 보였고, 만든 사람의 이름과 대화는 보이지 않았다.
 
+### Gemini 예약 실행(Scheduled Actions)에서만 Google Drive · Docs MCP가 전역 내부 오류로 실패한다 (2026-12-08 Gemini)
+- 증상: 12-07 아침부터 `unmet25` 수집 예약 10개와 `77yuhbs` 주간 브리핑 예약, 그리고 12-08 20:00에 신규 커넥터·본인 소유 새 문서로 돌린 `yuhobuilds` 1회 테스트 예약까지 독립 Ultra 3계정 모두에서 예약 실행 자체는 돌고 JSON·텍스트는 생성되지만 구글 문서 읽기·쓰기만 `ABORTED: Failed to verify file permissions: Drive Agent returned error: Received error response from MCP tool call: Internal error encountered`로 실패했다. 같은 계정의 예약 실행 Gmail · Google Calendar와 일반 대화창의 `@Google Drive` 읽기 · `@Google Docs` 새 문서 생성은 정상 작동했다.
+- 원인: 계정 부하나 특정 계정의 커넥터 만료가 아니라 12-07 이후 구글 Gemini Scheduled Actions 백엔드에서 Drive Agent MCP 권한 확인 호출이 내부 오류를 반환하는 구글 측 전역 장애로 확인됐다(3계정 교차 실증).
+- 고침: 막다른 길(구글 백엔드 패치 대기 중). 계정 과밀 예방 차원에서 `unmet25` 10개를 `unmet25` 4개 + `yuhobuilds` 6개로 분산하고 `unmet25` Workspace 커넥터를 재연결했으며, 당일 누락된 `contest-gemini` 11건은 채팅방에서 JSON 블록을 추출해 서버 `gws-docs-unmet25`의 `docs documents batchUpdate`로 문서 끝에 반영해 자동 수신시켰다. 장애가 이어지면 구글 문서 예약 대신 `synk-auto-1`의 `agy` 직접 무인 수집으로 전환한다.
+- 다시 확인: `synk-auto-1`에서 `/srv/synk-collect/state/lane-docs.json`의 `runs`가 `2026-12-09` 이후 회차를 자동 수신(`ok`)하는지와, `ego`의 `unmet25`(`06:00`) · `yuhobuilds`(`01:00`) 첫 분산 실행 채팅에 `Drive Agent returned error`가 사라졌는지 본다.
+
 ## 결과물
 
 ### 프로가 참조 얼굴에서 더 멀어진다
