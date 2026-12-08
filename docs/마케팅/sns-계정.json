@@ -2060,7 +2060,13 @@
       "loginIdentityRef": "unmet23",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "loginAlias": "unmet23",
-      "profileAudit20261118": "채널 설명을 11-09 새 방향으로 바꿨다(공개 확인). 배너는 11-19 「A 걸고 B 짓기」에 따라 글만 바꾼 판 A를 걸었다(공개 그림 대조 평균 차 3.2). 재연 장면 판 B를 짓는다 · docs/마케팅/프로필점검_20261118/README.md"
+      "profileAudit20261118": "채널 설명을 11-09 새 방향으로 바꿨다(공개 확인). 배너는 11-19 「A 걸고 B 짓기」에 따라 글만 바꾼 판 A를 걸었다(공개 그림 대조 평균 차 3.2). 재연 장면 판 B를 짓는다 · docs/마케팅/프로필점검_20261118/README.md",
+      "avatarStatus": "blade-facet-shift-dark-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-shift-dark.png",
+      "avatarVerifiedAt": "2026-12-09",
+      "coverStatus": "blade-facet-shift-youtube-banner-live-verified-2026-12-09",
+      "coverAsset": "docs/디자인/브랜드로고_정본_20261209/social/banner-youtube-shift.png",
+      "coverVerifiedAt": "2026-12-09"
     },
     "synkbrief-instagram": {
       "brand": "SHIFT",
@@ -2077,7 +2083,10 @@
       "profileAudit20261118": "11-18 23:44 소개를 새 방향 원고(brief-ig-bio)로 바꾸고 로그인하지 않은 공개 화면에서 네 줄 같음을 확인 — ego Profile 19 「IG synkbrief」(이 계정 전용) · docs/마케팅/프로필점검_20261118/README.md",
       "egoProfile": "Profile 19",
       "recommendedBioLink": "https://synk.im/go/brief/",
-      "bioLinkHubNote": "2026-12-09 synk.im/go/brief/ 고정 링크 허브 라이브 공개 완료(synk-policy ba80f39). 휴대폰 인스타 앱에서 프로필 링크를 한 번만 이 주소로 바꾸면 매주 주간 AI 레이더 최신호 등 링크 변경은 experiences/synk-go-hub/links.json으로 AI가 자동 갱신한다."
+      "bioLinkHubNote": "2026-12-09 synk.im/go/brief/ 고정 링크 허브 라이브 공개 완료(synk-policy ba80f39). 휴대폰 인스타 앱에서 프로필 링크를 한 번만 이 주소로 바꾸면 매주 주간 AI 레이더 최신호 등 링크 변경은 experiences/synk-go-hub/links.json으로 AI가 자동 갱신한다.",
+      "avatarStatus": "blade-facet-shift-dark-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-shift-dark.png",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "synkbrief-tiktok": {
       "brand": "SHIFT",
@@ -2094,7 +2103,10 @@
       "loginIdentityRef": "unmet25",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "egoProfileNote": "2026-11-12 ego 「TikTok synkbrief」(Profile 10)에 로그인 확인 — Google unmet25. 틱톡 웹은 계정 전환이 없어 프로필 하나에 계정 하나.",
-      "profileAudit20261118": "소개를 새 방향 원고로 바꿨다(66/80, 공개 확인) · docs/마케팅/프로필점검_20261118/README.md"
+      "profileAudit20261118": "소개를 새 방향 원고로 바꿨다(66/80, 공개 확인) · docs/마케팅/프로필점검_20261118/README.md",
+      "avatarStatus": "blade-facet-shift-dark-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-shift-dark.png",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "lab-facebook": {
       "brand": "LAB",
@@ -2250,7 +2262,13 @@
       "dailyOff": "회사 페이지 — 개인 프로필 글을 공유하는 쪽(개인 로그인 뒤 함께)",
       "loginIdentityRef": "unmet25",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
-      "profileAudit20261118": "태그라인과 소개를 지금 네 사업(PULSE = AI 광고 제작)으로 바꿨다(회원 보기로 확인). 커버는 광고 제작을 빼고 있어 새로 지을지 여쭘 · docs/마케팅/프로필점검_20261118/README.md"
+      "profileAudit20261118": "태그라인과 소개를 지금 네 사업(PULSE = AI 광고 제작)으로 바꿨다(회원 보기로 확인). 커버는 광고 제작을 빼고 있어 새로 지을지 여쭘 · docs/마케팅/프로필점검_20261118/README.md",
+      "avatarStatus": "blade-facet-synk-dark-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-synk-dark.png",
+      "avatarVerifiedAt": "2026-12-09",
+      "coverStatus": "blade-facet-synk-banner-live-verified-2026-12-09",
+      "coverAsset": "docs/디자인/브랜드로고_정본_20261209/social/banner-x-linkedin-synk.png",
+      "coverVerifiedAt": "2026-12-09"
     },
     "lab-telegram": {
       "brand": "LAB",
@@ -2462,7 +2480,10 @@
       "dailyOff": "핀터레스트 — API 승인 전, 나중",
       "loginIdentityRef": "pinterest-owner",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
-      "profileAudit20261118": "소개를 바꿨다(공개 확인) · docs/마케팅/프로필점검_20261118/README.md"
+      "profileAudit20261118": "소개를 바꿨다(공개 확인) · docs/마케팅/프로필점검_20261118/README.md",
+      "avatarStatus": "blade-facet-shift-dark-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-shift-dark.png",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "yuhobuilds-x": {
       "brand": "PULSE",
@@ -2483,7 +2504,8 @@
       "loginAlias": "unmet23",
       "loginVerifiedAt": "2026-10-26",
       "loginIdentityRef": "unmet23",
-      "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json"
+      "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
+      "brandRollout20261209Note": "2026-12-09 X Premium Under review 잠금으로 프로필 사진 편집 차단 — 검토 해제 후 profile-pulse-dark.png · banner-x-linkedin-pulse.png 반영 예정"
     },
     "yuhobuilds-behance": {
       "brand": "SHIFT",
@@ -2759,7 +2781,13 @@
       "loginIdentityRef": "unmet23",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "loginAlias": "unmet23",
-      "profileAudit20261118": "설명 영어 두 문장(starred in · every shot as a still image)과 한국어 띄어쓰기 · 긴 문장을 고쳤다(공개 확인). 배너는 유호님 「C로 걸어」로 시안 C(도담 25번 컷 · 영어 제목)를 11-18 15:40에 처음 걸었다(공개 확인) · docs/마케팅/프로필점검_20261118/README.md"
+      "profileAudit20261118": "설명 영어 두 문장(starred in · every shot as a still image)과 한국어 띄어쓰기 · 긴 문장을 고쳤다(공개 확인). 배너는 유호님 「C로 걸어」로 시안 C(도담 25번 컷 · 영어 제목)를 11-18 15:40에 처음 걸었다(공개 확인) · docs/마케팅/프로필점검_20261118/README.md",
+      "avatarStatus": "blade-facet-pulse-dark-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-pulse-dark.png",
+      "avatarVerifiedAt": "2026-12-09",
+      "coverStatus": "blade-facet-pulse-youtube-banner-live-verified-2026-12-09",
+      "coverAsset": "docs/디자인/브랜드로고_정본_20261209/social/banner-youtube-pulse.png",
+      "coverVerifiedAt": "2026-12-09"
     },
     "pulse-instagram": {
       "brand": "PULSE",
@@ -2778,7 +2806,10 @@
       "profileAudit20261118": "11-19 02:47 소개 셋째 줄 띄어쓰기(「AI 광고 영상」)를 고치고 로그인하지 않은 공개 화면에서 같음을 확인 — ego Profile 21 「IG synkpulse」(이 계정 전용)",
       "egoProfile": "Profile 21",
       "recommendedBioLink": "https://synk.im/go/pulse/",
-      "bioLinkHubNote": "2026-12-09 synk.im/go/pulse/ 고정 링크 허브 라이브 공개 완료(synk-policy ba80f39). 휴대폰 인스타 앱에서 프로필 링크를 한 번만 이 주소로 바꾸면 캐스팅북·신규 티저·문의 링크 변경은 experiences/synk-go-hub/links.json으로 AI가 자동 갱신한다."
+      "bioLinkHubNote": "2026-12-09 synk.im/go/pulse/ 고정 링크 허브 라이브 공개 완료(synk-policy ba80f39). 휴대폰 인스타 앱에서 프로필 링크를 한 번만 이 주소로 바꾸면 캐스팅북·신규 티저·문의 링크 변경은 experiences/synk-go-hub/links.json으로 AI가 자동 갱신한다.",
+      "avatarStatus": "blade-facet-pulse-dark-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-pulse-dark.png",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "pulse-facebook": {
       "brand": "PULSE",
@@ -2797,7 +2828,8 @@
       "expectedHandle": "@synkpulse",
       "loginIdentityRef": "meta-main",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
-      "profileAudit20261118": "그대로 — 영어 통과, 「광고영상」 띄어쓰기 한 곳은 ego 페이스북 로그인이 풀려 두었다 · docs/마케팅/프로필점검_20261118/README.md"
+      "profileAudit20261118": "그대로 — 영어 통과, 「광고영상」 띄어쓰기 한 곳은 ego 페이스북 로그인이 풀려 두었다 · docs/마케팅/프로필점검_20261118/README.md",
+      "brandRollout20261209Note": "2026-12-09 ego Profile 7 알림 권한 창으로 일시 대기 — 알림 창 처리 후 profile-pulse-dark.png · banner-x-linkedin-pulse.png 반영 예정"
     },
     "pulse-tiktok": {
       "brand": "PULSE",
@@ -2818,14 +2850,16 @@
       "targetDisplayName": "SYNK PULSE",
       "displayNameChangeableFrom": "2026-11-19",
       "publicBio": "AI models can look real. We make them act.\nAI ad films · synk.im/en/pulse",
-      "avatarStatus": "approved-square-pulse-logo-saved-2026-11-12 (SHA256 32acfe983ac4)",
+      "avatarStatus": "blade-facet-pulse-dark-live-verified-2026-12-09",
       "accountRegion": "South Korea (가입 시점 · 장소로 정해짐)",
       "profileEvidence": "계정_가입현황.md",
       "loginIdentityRef": "tiktok-pulse-email",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "postRoute": "tiktok-studio",
       "postRouteVerified": false,
-      "profileAudit20261118": "소개 「AI video ads」 판은 웹에서 저장해도 반영되지 않아 옛 소개(「AI ad films」) 그대로 둔다 — 11-19 유호님 「이건 그냥 넘어가」. 웹에서 프로필 사진이 기본 그림으로 보인다."
+      "profileAudit20261118": "소개 「AI video ads」 판은 웹에서 저장해도 반영되지 않아 옛 소개(「AI ad films」) 그대로 둔다 — 11-19 유호님 「이건 그냥 넘어가」. 웹에서 프로필 사진이 기본 그림으로 보인다.",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-pulse-dark.png",
+      "avatarVerifiedAt": "2026-12-09"
     }
   },
   "loginRoutingAuditedAt": "2026-11-09",
