@@ -1,4 +1,5 @@
-// 서울행 계정 길 시험: 로그인 판 · 손님 사본 묻고 옮기기 · 주인 바뀜. 운영 계정 없이 seoul-entry.mjs에 가짜 계정을 물려 실제 브라우저에서 돌린다.
+// 서울행 계정 길 시험: 링크마다 첫 장면(12-08) · 손님 사본 묻고 옮기기 · 주인 바뀜. 운영 계정 없이 seoul-entry.mjs에 가짜 계정을 물려 실제 브라우저에서 돌린다.
+// 주소에 쿼리가 없으면(auto) 누구나 매번 첫 장면부터이고, 이어 가는 판(내 길 · 저장이 바로 쓰이는 판)을 보는 경우는 ?seoul=1로 연다(seoul-entry.mjs seoulDecision).
 //   node experiences/seoul-arrival/qa/계정길.mjs
 import fs from 'node:fs';
 import os from 'node:os';
@@ -40,21 +41,45 @@ window.__h=async function({owner=null,arrival=null,tutor=false,operating=true,bl
 const setup=async(page,opts)=>{await page.evaluate(harness+';0');return page.evaluate(o=>window.__h(o),opts);};
 const GUEST={version:1,stage:'card',dream:'idol',name:'볼로르',nameEn:'Bolor',from:'몽골',call:'선배',look:'mn_m'};
 const guestKey='synk.world.arrival.v1:guest';
+// 서울행 틀이 떠서 시작 화면을 그릴 때까지 기다리고 그 틀을 돌려준다
+const seoulFrame=async page=>{
+ await page.waitForFunction(()=>document.querySelector('#seoul-layer')?.matches(':modal'),null,{timeout:20000});
+ await page.waitForFunction(()=>[...document.querySelectorAll('iframe')].some(i=>i.contentWindow?.__seoulFrame));
+ await sleep(800);
+ return page.frames().find(x=>x!==page.mainFrame()&&x.url().includes('/seoul-arrival/'));
+};
+// 첫 장면: 틀의 시작 화면이고, 앞 기록(이름 · 꿈 고름 · 다시 보기 · 「정문부터」 건너뛰기 단추)이 틀에 실리지 않았다. 다르면 그 값을 함께 찍는다
+const firstScene=async(f,what)=>{
+ const v=await f.evaluate(()=>{const s=window.__seoulQA?.state,$=q=>document.querySelector(q);
+  return {title:$('#s-title').classList.contains('on'),path:$('#s-path').classList.contains('on'),skip:!$('#titleSkip').hidden,name:s?s.name:'틀 상태 없음',dreamPicked:!!s?.dreamPicked,replay:!!s?.replayOf};});
+ const ok=v.title&&!v.path&&!v.skip&&v.name===null&&!v.dreamPicked&&!v.replay;
+ check(ok,what,ok?'':JSON.stringify(v));
+};
 
-// 1. 손님이 1화를 누르면 로그인 판, 상태 signin
+// 1. 학생증까지 간 손님도 링크로 들어오면 첫 장면부터이고, 1화는 로그인 없이 연다(11-23 「1화까지는 열어두는거」).
+//    앞 학생증은 이번 판이 새 학생증을 받을 때까지 그대로이고, 받으면 앞 기록과 섞지 않고 새로 쓴다
 {const page=await fresh();
  await page.evaluate(([k,g])=>{localStorage.setItem(k,JSON.stringify(g));},[guestKey,GUEST]);
  await setup(page,{owner:null,operating:true});
- const run=page.evaluate(()=>{window.__done=window.__seoul.run();return true;});await run;
- await page.waitForFunction(()=>document.querySelector('#seoul-layer')?.matches(':modal'),null,{timeout:20000});
+ await page.evaluate(()=>{window.__done=window.__seoul.run();});
+ const f=await seoulFrame(page);
+ await firstScene(f,'손님 · 링크로 들어오면 첫 장면(내 길이 아님 · 앞 기록을 틀에 싣지 않음)');
  const out=await page.evaluate(()=>window.SYNKSeoulHost.prepareEpisode());
- check(out.status==='signin','손님 · 1화 시작 → 로그인 판');
- check(await page.evaluate(()=>/내 길/.test(window.__st.guestLabel||'')),'로그인 판 둘째 단추는 내 길로 돌아간다는 말',await page.evaluate(()=>window.__st.guestLabel));
- check(await page.evaluate(()=>window.__st.signIns.length===1&&/학생증/.test(window.__st.signIns[0])),'로그인 판 글이 이야기 말',await page.evaluate(()=>window.__st.signIns[0]));
- const f=page.frames().find(x=>x.url().includes('/seoul-arrival/')&&x!==page.mainFrame());
- await page.waitForFunction(()=>[...document.querySelectorAll('iframe')].some(i=>i.contentWindow?.__seoulFrame));
- await sleep(800);
- check(await f.evaluate(()=>document.querySelector('#s-path').classList.contains('on')),'내 길에서 시작');
+ check(out.status==='ok'&&await page.evaluate(()=>window.__st.signIns.length===0),'손님 · 1화는 로그인 판 없이',JSON.stringify(out));
+ await page.evaluate(()=>window.SYNKSeoulHost.save({stage:'dream',dream:'actor',name:'가'}));
+ check(await page.evaluate(k=>{const g=JSON.parse(localStorage.getItem(k));return g?.name==='볼로르'&&g.stage==='card';},guestKey),'손님 · 새 학생증 전에는 앞 학생증 그대로');
+ await page.evaluate(()=>window.SYNKSeoulHost.save({stage:'card'}));
+ const after=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),guestKey);
+ check(after?.name==='가'&&after.dream==='actor'&&after.stage==='card'&&!after.nameEn&&!after.from&&!after.look,'손님 · 새 학생증은 앞 기록과 섞지 않고 새로 씀',JSON.stringify(after));
+ await page.close();}
+
+// 1b. ?seoul=1은 이어 간다: 학생증까지 간 손님은 내 길에서 시작한다
+{const page=await fresh();
+ await page.evaluate(([k,g])=>{localStorage.setItem(k,JSON.stringify(g));history.replaceState(null,'','?seoul=1');},[guestKey,GUEST]);
+ await setup(page,{owner:null,operating:true});
+ await page.evaluate(()=>{window.__done=window.__seoul.run();});
+ const f=await seoulFrame(page);
+ check(await f.evaluate(()=>document.querySelector('#s-path').classList.contains('on')),'손님 · ?seoul=1은 내 길에서 이어 감');
  await page.close();}
 
 // 2. 로그인한 계정에 기록이 없고 손님 사본이 있으면 묻는다 → 저장
@@ -94,17 +119,44 @@ const guestKey='synk.world.arrival.v1:guest';
  check(await page.evaluate(k=>localStorage.getItem(k)!==null,guestKey),'판을 닫으면 사본은 그대로');
  await page.close();}
 
-// 5. 계정에 기록이 있으면 묻지 않고 사본을 지운다. 끝난 기록이면 서울행 없음
-{const page=await fresh();
- await page.evaluate(([k,g])=>{localStorage.setItem(k,JSON.stringify(g));},[guestKey,GUEST]);
- await setup(page,{owner:'acc-4',arrival:{version:1,stage:'left',dream:'actor',name:'안나'},operating:true});
- const res=await page.evaluate(()=>window.__seoul.run());
- check(res==='skipped','끝난 계정: 서울행 없음');
- check(await page.evaluate(k=>localStorage.getItem(k)===null,guestKey),'앞사람 손님 사본을 지움');
- await page.close();}
+// 5. 서울행을 끝낸 계정과 튜터를 고른 계정도 링크로 오면 첫 장면부터 보고, 이번 판은 계정에 쓰지 않는다(keep — 학생증 · 내 팬 · 학교 기록을 지킨다).
+//    계정에 기록이 있으면 묻지 않고 이 기기의 손님 사본(앞사람 것)을 지운다
+for(const [what,opts,withGuest] of [['끝낸 계정',{owner:'acc-4',arrival:{version:1,stage:'left',dream:'actor',name:'안나'}},true],['튜터를 고른 계정',{owner:'acc-5',tutor:true},false]]){
+ const page=await fresh();
+ if(withGuest)await page.evaluate(([k,g])=>{localStorage.setItem(k,JSON.stringify(g));},[guestKey,GUEST]);
+ await setup(page,{...opts,operating:true});
+ await page.evaluate(()=>{window.__done=window.__seoul.run();});
+ const f=await seoulFrame(page);
+ await firstScene(f,`${what}: 링크로 오면 첫 장면(앞 기록을 틀에 싣지 않음)`);
+ if(withGuest)check(await page.evaluate(k=>localStorage.getItem(k)===null,guestKey),`${what}: 앞사람 손님 사본을 지움`);
+ await page.evaluate(()=>{window.SYNKSeoulHost.save({stage:'card',dream:'idol',name:'가'});window.SYNKSeoulHost.leave();});
+ check(await page.evaluate(()=>window.__done)==='done',`${what}: 판이 끝나면 앱으로`);
+ check(await page.evaluate(()=>window.__st.saved.length===0),`${what}: 이번 판은 계정에 안 씀`);
+ if(opts.arrival)check(await page.evaluate(()=>window.__st.arrival?.name==='안나'&&window.__st.arrival.stage==='left'),`${what}: 계정 기록 그대로`);
+ await page.close();
+}
 
-// 6. 돌아온 계정 · PC 앱 · 기록 충돌: 서울행 없음(스위치가 켜져 있어도)
-for(const [what,opts] of [['돌아온 계정',{owner:'acc-5',tutor:true}],['PC 앱',{owner:'acc-6',native:true}],['기록 충돌',{owner:'acc-7',blocked:true}],['로그인을 못 되살림',{owner:null,restoreFailed:true}],['계정 진도를 못 엶',{owner:'acc-8',unscoped:true}]]){
+// 5b. 서울행을 끝내지 않은 계정이 링크로 오면 첫 장면이고(reset), 새 학생증 전 저장은 계정에 쓰지 않는다.
+//     새 학생증이 나오면 앞 기록을 비우고 이번 판으로 한 번에 쓰고, 학생증 전에 떠나면 앞 기록이 그대로다
+for(const card of [true,false]){
+ const what=card?'끝내지 않은 계정 · 새 학생증까지':'끝내지 않은 계정 · 학생증 전에 떠남';
+ const page=await fresh();
+ await setup(page,{owner:card?'acc-22':'acc-23',arrival:{version:1,stage:'card',dream:'actor',name:'안나',look:'mn_f'},operating:true});
+ await page.evaluate(()=>{window.__done=window.__seoul.run();});
+ const f=await seoulFrame(page);
+ await firstScene(f,`${what}: 링크로 오면 첫 장면(앞 기록을 틀에 싣지 않음)`);
+ await page.evaluate(()=>window.SYNKSeoulHost.save({stage:'dream',dream:'idol',name:'가'}));
+ check(await page.evaluate(()=>window.__st.saved.length===0&&window.__st.arrival.name==='안나'),`${what}: 새 학생증 전 저장은 계정에 안 씀`);
+ await page.evaluate(c=>{if(c)window.SYNKSeoulHost.save({stage:'card'});window.SYNKSeoulHost.leave();},card);
+ check(await page.evaluate(()=>window.__done)==='done',`${what}: 판이 끝나면 앱으로`);
+ const a=await page.evaluate(()=>({saved:window.__st.saved.length,first:window.__st.saved[0]||null,arrival:window.__st.arrival}));
+ if(card)check(a.saved===1&&a.first.stage==='card'&&a.first.dream==='idol'&&a.first.name==='가'&&a.first.look===null,`${what}: 앞 기록을 비우고 이번 판으로 한 번에 씀`,JSON.stringify(a.first));
+ else check(a.saved===0&&a.arrival.name==='안나'&&a.arrival.stage==='card'&&a.arrival.look==='mn_f',`${what}: 앞 기록 그대로`,JSON.stringify(a.arrival));
+ await page.close();
+}
+
+// 6. PC 앱 · 기록 충돌 · 로그인을 못 되살림 · 계정 진도를 못 엶: 서울행 없음(스위치가 켜져 있어도)
+for(const [what,opts] of [['PC 앱',{owner:'acc-6',native:true}],['기록 충돌',{owner:'acc-7',blocked:true}],['로그인을 못 되살림',{owner:null,restoreFailed:true}],['계정 진도를 못 엶',{owner:'acc-8',unscoped:true}]]){
  const page=await fresh();
  await page.evaluate(()=>history.replaceState(null,'','?seoulAuto=1'));
  await setup(page,{...opts,operating:true});
@@ -112,8 +164,9 @@ for(const [what,opts] of [['돌아온 계정',{owner:'acc-5',tutor:true}],['PC �
  await page.close();
 }
 
-// 7. 저장은 그때의 주인에게만: 주인이 바뀐 뒤 들어온 저장은 버린다
+// 7. 저장은 그때의 주인에게만: 주인이 바뀐 뒤 들어온 저장은 버린다(?seoul=1 — 이어 가는 판이라 저장이 바로 쓰인다)
 {const page=await fresh();
+ await page.evaluate(()=>history.replaceState(null,'','?seoul=1'));
  await setup(page,{owner:'acc-8',arrival:{version:1,stage:'card',dream:'idol'},operating:true});
  await page.evaluate(()=>{window.__seoul.run();});
  await page.waitForFunction(()=>document.querySelector('#seoul-layer')?.matches(':modal'),null,{timeout:20000});
@@ -123,9 +176,9 @@ for(const [what,opts] of [['돌아온 계정',{owner:'acc-5',tutor:true}],['PC �
  check(await page.evaluate(()=>window.__st.arrival.name==='가'),'주인이 바뀐 뒤: 안 씀');
  await page.close();}
 
-// 8. 틀에서 온 값(다른 창의 객체)도 검사를 지난다
+// 8. 틀에서 온 값(다른 창의 객체)도 검사를 지난다(?seoul=1 — 이어 가는 판이라 저장이 바로 쓰인다)
 {const page=await fresh();
- await page.evaluate(([k,g])=>{localStorage.setItem(k,JSON.stringify(g));},[guestKey,GUEST]);
+ await page.evaluate(([k,g])=>{localStorage.setItem(k,JSON.stringify(g));history.replaceState(null,'','?seoul=1');},[guestKey,GUEST]);
  await setup(page,{owner:null,operating:false});
  await page.evaluate(()=>{window.__seoul.run();});
  await page.waitForFunction(()=>document.querySelector('#seoul-layer')?.matches(':modal'),null,{timeout:20000});
@@ -184,13 +237,19 @@ for(const search of ['?drama=1','?wardrobe=1','?cafe=1']){
  await page.close();
 }
 
-// 13. 끝낸 손님: 틀을 미리 받지 않는다. 다음 방문에 서울행도 없다. 로그인했으면 저장을 묻는다
+// 13. 끝낸 손님도 링크로 오면 첫 장면부터: 틀을 미리 받고, 새 학생증 전에 떠나면 앞 기록이 그대로다.
+//     로그인했으면 저장을 묻고, 옮긴 기록이 끝난 기록이면 이어 가는 판이라 서울행 없이 앱으로 간다
 {const page=await fresh();
  await page.evaluate(([k,g])=>{localStorage.setItem(k,JSON.stringify({...g,stage:'left'}));},[guestKey,GUEST]);
  await setup(page,{owner:null,operating:true});
  await page.evaluate(()=>window.__seoul.beforeTitle());
- check(await page.evaluate(()=>!document.querySelector('#seoul-layer')),'끝낸 손님: 틀을 미리 받지 않음');
- check(await page.evaluate(()=>window.__seoul.run())==='skipped','끝낸 손님: 서울행 없음');
+ check(await page.evaluate(()=>!!document.querySelector('#seoul-layer')),'끝낸 손님: 틀을 미리 받음');
+ await page.evaluate(()=>{window.__done=window.__seoul.run();});
+ const f=await seoulFrame(page);
+ await firstScene(f,'끝낸 손님: 링크로 오면 첫 장면(다시 보기가 아님 · 앞 기록을 틀에 싣지 않음)');
+ await page.evaluate(()=>{window.SYNKSeoulHost.save({stage:'dream',name:'가'});window.SYNKSeoulHost.leave();});
+ check(await page.evaluate(()=>window.__done)==='done','끝낸 손님: 판이 끝나면 앱으로');
+ check(await page.evaluate(k=>{const g=JSON.parse(localStorage.getItem(k));return g?.stage==='left'&&g.name==='볼로르';},guestKey),'끝낸 손님: 새 학생증 전에 떠나면 앞 기록 그대로');
  await page.close();}
 {const page=await fresh();
  await page.evaluate(([k,g])=>{localStorage.setItem(k,JSON.stringify({...g,stage:'left'}));},[guestKey,GUEST]);
@@ -228,8 +287,9 @@ for(const [stage,screen] of [['dream','#s-title'],['card','#s-path']]){
  await page.close();
 }
 
-// 14c. 생활 기록을 다시 세우는 사이의 저장은 잃지 않고 다음 저장이 함께 쓴다
+// 14c. 생활 기록을 다시 세우는 사이의 저장은 잃지 않고 다음 저장이 함께 쓴다(?seoul=1 — 이어 가는 판이라 저장이 바로 쓰인다)
 {const page=await fresh();
+ await page.evaluate(()=>history.replaceState(null,'','?seoul=1'));
  await setup(page,{owner:'acc-19',arrival:{version:1,stage:'card',dream:'idol'},operating:true});
  await page.evaluate(()=>{window.__seoul.run();});
  await page.waitForFunction(()=>document.querySelector('#seoul-layer')?.matches(':modal'),null,{timeout:20000});
