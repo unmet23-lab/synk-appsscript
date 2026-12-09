@@ -1,10 +1,10 @@
-/* SYNK Calm 클라이언트 스타일 v5
- * - 화면 전체가 한 장의 살아 있는 장면(WebGL2 캔버스)이고, 글과 조작은 그 위에 얇게 뜬다.
- * - 채운 단추는 그 순간 먼저 할 일 하나(아이보리)뿐이다. 나머지는 글자 단추와 유리 한 겹.
- * - 고르는 줄은 젤리 알약(회색 홈 안의 흰 알약, 가는 쪽 끝이 먼저 닿는다).
- * - 움직임은 스프링 곡선(linear())으로, 큰 이동 없이 짧게 멈춘다.
- * - 글꼴은 저장소 안 브랜드 폰트만 쓴다(외부 CDN 없음).
+/* SYNK Calm 숨 곡선판 (2026-12-09)
+ * 바닥선: 대표 홈페이지 시안(docs/디자인/synk.im_두줄기_리디자인_20261208/시안/site)의 순흑, 1px 선, 가는 글과 굵은 글의 대비.
+ * 세 층으로 쌓는다. 앞쪽은 소리 판, 기록 판, 메뉴 같은 바탕 부품, 가운데는 여는 순간과 그림 단추 같은 공통 결,
+ * 뒤쪽(.calm-app[data-look="ink"] 아래)은 사진 판, 글 판, 숨 곡선 자리를 짓는 숨 곡선판 규칙이다. 뒤쪽이 앞쪽을 덮는다.
  */
+
+/* ================================================================== 바탕 부품 */
 
 @font-face {
   font-family: 'SUIT Variable';
@@ -44,17 +44,20 @@
 }
 
 :root {
-  /* 대표 홈페이지 순수 흑백 바닥선: 순백 글자, 1px 헤어라인, 브랜드 노랑(#FED027)은 포인트와 활성에만 절제 */
-  --ink: #FFFFFF;
-  --ink-2: rgba(255, 255, 255, 0.78);
-  --ink-3: rgba(255, 255, 255, 0.56);
-  --hair: rgba(255, 255, 255, 0.12);
+  /* 글자 색: 본문, 보조, 흐린 설명 */
+  --ink: #F5F3EE;
+  --ink-2: rgba(245, 243, 238, 0.80);
+  --ink-3: rgba(245, 243, 238, 0.62);
+  /* 판 */
+  --hair: rgba(255, 255, 255, 0.08);
   --well: rgba(255, 255, 255, 0.08);
-  --glass: rgba(11, 11, 11, 0.72);
-  --glass-panel: rgba(10, 10, 10, 0.88);
-  --ivory: #FFFFFF;
-  --ivory-ink: #0B0B0B;
-  --accent: #FED027;
+  --glass: rgba(22, 24, 30, 0.52);
+  --glass-panel: rgba(17, 19, 25, 0.72);
+  /* 먼저 할 일 하나 */
+  --ivory: #F3F1EC;
+  --ivory-ink: #0B0C10;
+  /* 켜짐 상태(장면 색) */
+  --accent: #6BA4FF;
 
   --spring-soft: linear(0, 0.0199 2.8%, 0.0718 5.6%, 0.1453 8.3%, 0.2321 11.1%, 0.3253 13.9%, 0.4198 16.7%, 0.5116 19.4%, 0.598 22.2%, 0.6771 25%, 0.7478 27.8%, 0.8096 30.6%, 0.8625 33.3%, 0.9068 36.1%, 0.9431 38.9%, 0.972 41.7%, 0.9945 44.4%, 1.0113 47.2%, 1.0233 50%, 1.0313 52.8%, 1.036 55.6%, 1.0381 58.3%, 1.0383 61.1%, 1.0369 63.9%, 1.0345 66.7%, 1.0314 69.4%, 1.0279 72.2%, 1.0243 75%, 1.0207 77.8%, 1.0173 80.6%, 1.0141 83.3%, 1.0112 86.1%, 1.0086 88.9%, 1.0064 91.7%, 1.0045 94.4%, 1.0029 97.2%, 1);
   --spring-jelly: linear(0, 0.0336 2.8%, 0.1198 5.6%, 0.2388 8.3%, 0.374 11.1%, 0.5123 13.9%, 0.6442 16.7%, 0.7629 19.4%, 0.8644 22.2%, 0.947 25%, 1.0104 27.8%, 1.056 30.6%, 1.0855 33.3%, 1.1016 36.1%, 1.1068 38.9%, 1.1037 41.7%, 1.0949 44.4%, 1.0824 47.2%, 1.0681 50%, 1.0533 52.8%, 1.0391 55.6%, 1.0263 58.3%, 1.0153 61.1%, 1.0063 63.9%, 0.9994 66.7%, 0.9943 69.4%, 0.9911 72.2%, 0.9892 75%, 0.9886 77.8%, 0.9889 80.6%, 0.9898 83.3%, 0.9911 86.1%, 0.9926 88.9%, 0.9942 91.7%, 0.9957 94.4%, 0.9971 97.2%, 1);
@@ -101,7 +104,7 @@ body { position: fixed; inset: 0; }
 button, input { font: inherit; color: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 :focus { outline: none; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+:focus-visible { outline: 2px solid rgba(245, 243, 238, 0.92); outline-offset: 3px; }
 
 #app { position: fixed; inset: 0; }
 
@@ -113,14 +116,6 @@ button { -webkit-tap-highlight-color: transparent; }
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
-}
-
-.stage-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
 }
 
 /* ------------------------------------------------------------------ 화면 층 */
@@ -139,52 +134,16 @@ button { -webkit-tap-highlight-color: transparent; }
   transition: opacity 620ms var(--ease-out) 140ms, visibility 0s;
 }
 
-/* ------------------------------------------------------------------ 창 머리(홈과 회복실 공통) */
-.titlebar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 3;
-  padding: calc(var(--safe-t) + 14px) calc(var(--safe-r) + 18px) 0 calc(var(--safe-l) + 18px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.titlebar-start,
-.titlebar-end {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-}
-
-.brand-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font: 700 13px/1 var(--font-num);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink);
-  padding: 8px 10px 8px 4px;
-  white-space: nowrap;
-}
-.brand-logo { display: block; height: 20px; width: auto; }
-.brand-sub { color: var(--ink-2); padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, 0.22); }
-
-.quiet-btn,
 .quiet-link {
   appearance: none;
-  border: 1px solid transparent;
+  border: 0;
   background: transparent;
   color: var(--ink-2);
-  font: 600 13.5px/1 var(--font-ko);
-  letter-spacing: -0.01em;
-  height: 36px;
+  font: 500 13.5px/1 var(--font-ko);
+  letter-spacing: -0.005em;
+  height: 34px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -193,237 +152,19 @@ button { -webkit-tap-highlight-color: transparent; }
   cursor: pointer;
   transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out), transform 420ms var(--spring-soft);
 }
-.has-fine-pointer .quiet-btn:hover,
 .has-fine-pointer .quiet-link:hover {
   color: var(--ink);
   background: rgba(255, 255, 255, 0.08);
 }
-.quiet-btn:active { transform: scale(0.96); }
-.quiet-btn[aria-pressed="true"],
-.quiet-btn[aria-expanded="true"] {
-  color: var(--ink);
-  background: rgba(255, 255, 255, 0.13);
-}
-.back-arrow {
-  display: inline-block;
-  font-family: var(--font-num);
-  transition: transform 420ms var(--spring-soft);
-}
-.has-fine-pointer .back-btn:hover .back-arrow { transform: translateX(-3px); }
-
-.calm-app:not(.has-fine-pointer) .only-fine { display: none; }
 .calm-app:not(.can-fullscreen) .only-fullscreen { display: none; }
 
 /* ------------------------------------------------------------------ 홈: 무대와 작은 창 */
 .home-layer { touch-action: none; }
 
-.home-question {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 34%;
-  margin: 0;
-  padding: 0 24px;
-  transform: translateY(-50%);
-  text-align: center;
-  font: 500 clamp(28px, 3.15vw, 46px)/1.22 var(--font-ko);
-  letter-spacing: -0.032em;
-  color: var(--ink);
-  text-shadow: 0 2px 30px rgba(0, 0, 0, 0.4);
-  transition: transform 760ms var(--settle), filter 520ms var(--ease-out);
-}
-.calm-app:not([data-view="home"]) .home-question {
-  transform: translateY(calc(-50% - 16px));
-  filter: blur(6px);
-}
-
-/* 장면 이름표: 화면 가운데, 장면 줄 바로 위에 선다. 고른 창을 따라 옮겨 다니지 않는다. */
-.home-caption {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--row-bottom) + var(--tile-h) + 22px);
-  width: max-content;
-  max-width: calc(100% - 32px);
-  transform: translateX(-50%);
-  text-align: center;
-  pointer-events: none;
-  transition: opacity 150ms var(--ease-out), transform 520ms var(--settle);
-}
-.home-caption.is-swapping {
-  opacity: 0;
-  transform: translate(-50%, 3px);
-}
-.caption-title {
-  margin: 0;
-  font: 600 22px/1.3 var(--font-ko);
-  letter-spacing: -0.022em;
-  color: var(--ink);
-  text-shadow: 0 1px 18px rgba(0, 0, 0, 0.55);
-}
-.caption-feeling {
-  margin: 6px 0 0;
-  font: 400 16px/1.45 var(--font-ko);
-  color: var(--ink-2);
-  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.6);
-}
-
-.scene-row {
-  position: absolute;
-  left: 50%;
-  bottom: var(--row-bottom);
-  display: flex;
-  gap: var(--tile-gap);
-  transform: translateX(-50%);
-  transition: transform 760ms var(--settle);
-}
-.calm-app:not([data-view="home"]) .scene-row { transform: translate(-50%, 64px); }
-
-.scene-tile {
-  position: relative;
-  flex: 0 0 var(--tile-w);
-  height: var(--tile-h);
-  padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 8px;
-  background: transparent;
-  cursor: pointer;
-  transition: flex-basis 560ms var(--spring-soft), transform 420ms var(--spring-soft), border-color 220ms var(--ease-out);
-}
-.tile-go {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 6px;
-  background: #FFFFFF;
-  color: #0B0B0B;
-  font: 700 12.5px/1 var(--font-ko);
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
-  opacity: 0;
-  transform: translateY(3px);
-  transition: opacity 160ms var(--ease-out), transform 420ms var(--spring-soft), background-color 200ms var(--ease-out);
-  pointer-events: none;
-}
-.scene-tile.is-focused { flex-basis: var(--tile-w-focus); border-color: rgba(255, 255, 255, 0.42); }
-.scene-tile:hover .tile-go { background: var(--accent); }
-.scene-tile.is-focused .tile-go {
-  opacity: 1;
-  transform: none;
-  transition-delay: 240ms;
-}
-.tile-go-mark {
-  width: 7px;
-  height: 8px;
-  background: currentColor;
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-}
-.scene-tile:active { transform: scale(0.965); }
-.scene-tile:focus-visible { outline-offset: 4px; border-radius: 10px; }
-
 /* ------------------------------------------------------------------ 회복실 */
 .session-layer { touch-action: none; }
 .calm-app.is-ambient,
 .calm-app.is-ambient * { cursor: none !important; }
-
-.session-titlebar {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-}
-.session-titlebar .titlebar-end { justify-self: end; }
-.session-title {
-  margin: 0;
-  font: 600 13.5px/1.2 var(--font-ko);
-  letter-spacing: -0.005em;
-  color: var(--ink);
-  white-space: nowrap;
-  text-align: center;
-}
-
-.session-layer .titlebar,
-.player {
-  transition: opacity 640ms var(--ease-out), transform 760ms var(--settle);
-}
-.calm-app.is-ambient .session-layer .titlebar {
-  opacity: 0;
-  transform: translateY(-6px);
-  pointer-events: none;
-}
-.calm-app.is-ambient .player {
-  opacity: 0;
-  transform: translateY(10px);
-  pointer-events: none;
-}
-
-.guide {
-  position: absolute;
-  left: 50%;
-  top: 35%;
-  width: min(840px, calc(100vw - 40px));
-  transform: translate(-50%, -50%);
-  text-align: center;
-  pointer-events: none;
-  transition: opacity 600ms var(--ease-out);
-}
-.calm-app.is-paused .guide { opacity: 0.66; }
-.guide-stage {
-  margin: 0 0 16px;
-  font: 500 13px/1.4 var(--font-ko);
-  letter-spacing: 0.04em;
-  color: var(--ink-2);
-  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.5);
-  transition: opacity 640ms var(--ease-out);
-}
-/* 조작부가 물러나면 작은 단계 이름도 함께 물러나, 가운데에는 숨 안내만 남는다. 자리는 그대로라 글이 흔들리지 않는다. */
-.calm-app.is-ambient .guide-stage { opacity: 0; }
-.guide-primary {
-  margin: 0;
-  font: 500 clamp(30px, 4.5vw, 60px)/1.16 var(--font-ko);
-  letter-spacing: -0.036em;
-  color: var(--ink);
-  text-shadow: 0 2px 36px rgba(0, 0, 0, 0.38);
-  transition: opacity 260ms var(--ease-out), filter 260ms var(--ease-out), transform 520ms var(--settle);
-}
-.guide-primary.is-switching {
-  opacity: 0;
-  filter: blur(8px);
-  transform: translateY(5px);
-}
-.guide-secondary {
-  margin: 16px auto 0;
-  max-width: 560px;
-  min-height: 1.6em;
-  font: 400 16px/1.6 var(--font-ko);
-  color: var(--ink-2);
-  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.55);
-}
-/* 숨 글 차오름: 흐린 글 위로 밝은 글이 숨 길이만큼 왼쪽에서 오른쪽으로 찬다.
-   두 줄이면 첫 줄 끝에서 다음 줄로 잇는다(slice). 가장 흐린 색(--text-floor)도 대비 4.5:1을 넘는다. */
-.breath-fill {
-  --fill: 1;
-  --soft: 0.6em;
-  --text-floor: rgba(255, 255, 255, 0.78);
-  color: transparent;
-  text-shadow: none;
-  background-image: linear-gradient(90deg,
-    var(--ink) calc(var(--fill) * (100% + 2 * var(--soft)) - 2 * var(--soft)),
-    var(--text-floor) calc(var(--fill) * (100% + 2 * var(--soft))));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-box-decoration-break: slice;
-  box-decoration-break: slice;
-}
-.touch-hint {
-  margin: 24px 0 0;
-  font: 400 13.5px/1.5 var(--font-ko);
-  color: var(--ink-2);
-  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.6);
-}
 
 .cooldown-notice {
   position: absolute;
@@ -432,7 +173,7 @@ button { -webkit-tap-highlight-color: transparent; }
   z-index: 4;
   margin: 0;
   padding: 10px 16px;
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--glass);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   backdrop-filter: blur(24px) saturate(160%);
@@ -448,132 +189,30 @@ button { -webkit-tap-highlight-color: transparent; }
   transform: translate(-50%, 0);
 }
 
-/* 아래 조작: 남은 시간과 진행을 단추 바로 위 가운데에 두어 시선이 오가지 않게 한다(낮은 가로 화면만 왼쪽).
-   소리와 더보기는 위 오른쪽에 함께 둔다. */
-.player {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 3;
-  padding: 0 calc(var(--safe-r) + 26px) calc(var(--safe-b) + 26px) calc(var(--safe-l) + 26px);
-  display: grid;
-  grid-template-columns: 1fr;
-  justify-items: center;
-  align-items: center;
-  row-gap: 14px;
-  column-gap: 16px;
-}
-.player-time {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-.player-clock {
-  font: 500 15px/1 var(--font-num);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  color: var(--ink);
-}
-.player-progress {
-  display: flex;
-  gap: 3px;
-  width: 168px;
-  height: 3px;
-}
-.player-progress .seg {
-  position: relative;
-  flex: var(--w) 1 0;
-  border-radius: 3px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.16);
-  transition: background-color 600ms var(--ease-out);
-}
-.player-progress .seg.is-now { background: rgba(255, 255, 255, 0.36); }
-.seg-fill {
-  position: absolute;
-  inset: 0;
-  background: var(--ink);
-  transform-origin: left center;
-  transform: scaleX(0);
-}
-.player-main {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 /* ------------------------------------------------------------------ 단추 */
-.btn-ivory,
-.btn-glass {
+.btn-ivory {
   appearance: none;
-  height: 46px;
+  height: 44px;
   padding: 0 22px;
-  border-radius: 8px;
-  font: 700 14.5px/1 var(--font-ko);
+  border-radius: 22px;
+  font: 600 14.5px/1 var(--font-ko);
   letter-spacing: -0.012em;
   white-space: nowrap;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 420ms var(--spring-soft), background-color 200ms var(--ease-out), border-color 200ms var(--ease-out), color 200ms var(--ease-out);
+  transition: transform 420ms var(--spring-soft), background-color 200ms var(--ease-out), border-color 200ms var(--ease-out);
 }
 .btn-ivory {
   min-width: 124px;
   border: 0;
-  background: #FFFFFF;
-  color: #0B0B0B;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+  background: var(--ivory);
+  color: var(--ivory-ink);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.08);
 }
-.has-fine-pointer .btn-ivory:hover { background: var(--accent); color: #0B0B0B; }
-.btn-glass {
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  background: rgba(28, 30, 37, 0.46);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  backdrop-filter: blur(24px) saturate(160%);
-  color: var(--ink);
-  font-weight: 500;
-}
-.has-fine-pointer .btn-glass:hover {
-  background: rgba(44, 46, 54, 0.58);
-  border-color: rgba(255, 255, 255, 0.2);
-}
-.btn-ivory:active,
-.btn-glass:active { transform: scale(0.965); }
-/* 숨 쉬는 동안의 아래 단추: 옅은 회색 알약이라 누를 곳으로는 보이되 숨 글과 장면이 시선을 갖는다 */
-.player-main .is-quiet {
-  min-width: 0;
-  padding: 0 20px;
-  border-color: transparent;
-  background: rgba(255, 255, 255, 0.10);
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  color: var(--ink);
-  font-weight: 500;
-}
-.has-fine-pointer .player-main .is-quiet:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: transparent;
-}
-.player-main .is-plain {
-  min-width: 0;
-  padding: 0 16px;
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  color: var(--ink-2);
-  font-weight: 500;
-}
-.has-fine-pointer .player-main .is-plain:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: transparent;
-  color: var(--ink);
-}
+.has-fine-pointer .btn-ivory:hover { background: #FFFFFF; }
+.btn-ivory:active { transform: scale(0.965); }
 .btn-small {
   height: 38px;
   min-width: 0;
@@ -591,9 +230,9 @@ button { -webkit-tap-highlight-color: transparent; }
   display: grid;
   grid-template-columns: repeat(var(--n), minmax(0, 1fr));
   padding: 3px;
-  border-radius: 8px;
-  border: 1px solid var(--hair);
+  border-radius: 999px;
   background: var(--well);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
 }
 .jelly-thumb {
   position: absolute;
@@ -602,9 +241,9 @@ button { -webkit-tap-highlight-color: transparent; }
   bottom: 3px;
   left: calc(3px + var(--slot) * var(--idx));
   right: calc(3px + var(--slot) * (var(--n) - 1 - var(--idx)));
-  border-radius: 6px;
-  background: #FFFFFF;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #FFFFFF, #ECEAE4);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.06);
   opacity: 0;
   transition: left 460ms var(--spring-soft), right 460ms var(--spring-soft), opacity 200ms var(--ease-out);
 }
@@ -621,7 +260,7 @@ button { -webkit-tap-highlight-color: transparent; }
   background: transparent;
   height: 34px;
   padding: 0 12px;
-  border-radius: 6px;
+  border-radius: 999px;
   color: var(--ink-2);
   font: 500 13.5px/1 var(--font-ko);
   white-space: nowrap;
@@ -726,19 +365,6 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 [aria-checked="true"] > .mini-switch { background: var(--accent); }
 [aria-checked="true"] > .mini-switch span { transform: translateX(14px); }
-/* 글 단추 안의 작은 스위치(미리듣기): 켜짐과 꺼짐이 모양으로 보인다. */
-.quiet-btn > .mini-switch {
-  width: 28px;
-  height: 16px;
-  border-radius: 8px;
-}
-.quiet-btn > .mini-switch span {
-  width: 12px;
-  height: 12px;
-  border-radius: 6px;
-}
-.quiet-btn[aria-checked="true"] { color: var(--ink); }
-.quiet-btn[aria-checked="true"] > .mini-switch span { transform: translateX(12px); }
 
 /* ------------------------------------------------------------------ 완료 */
 .done-layer {
@@ -746,49 +372,6 @@ button { -webkit-tap-highlight-color: transparent; }
   place-items: center;
   padding: calc(var(--safe-t) + 24px) 24px calc(var(--safe-b) + 24px);
   overflow-y: auto;
-}
-.done-col {
-  width: min(660px, 100%);
-  text-align: center;
-  transform: translateY(12px);
-  transition: transform 820ms var(--settle) 120ms;
-}
-.calm-app[data-view="done"] .done-col { transform: none; }
-.done-heading {
-  margin: 0;
-  font: 500 clamp(30px, 3.5vw, 46px)/1.2 var(--font-ko);
-  letter-spacing: -0.036em;
-  color: var(--ink);
-}
-.done-meta {
-  margin: 12px 0 0;
-  font: 500 14px/1.4 var(--font-ko);
-  color: var(--ink-2);
-}
-.done-question {
-  margin: 44px 0 16px;
-  font: 500 17px/1.5 var(--font-ko);
-  color: var(--ink);
-}
-.rating-jelly { width: 100%; }
-.rating-jelly .jelly-btn {
-  height: 44px;
-  font-size: 14px;
-  padding: 0 8px;
-}
-.done-saved-msg {
-  min-height: 1.5em;
-  margin: 16px 0 0;
-  font: 400 14px/1.5 var(--font-ko);
-  color: var(--ink-2);
-}
-.done-actions {
-  margin-top: 34px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 
 /* ------------------------------------------------------------------ 시트: 넓은 화면은 오른쪽 판, 휴대폰은 아래에서 올라오는 판 */
@@ -812,12 +395,12 @@ button { -webkit-tap-highlight-color: transparent; }
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 24px;
   background: var(--glass-panel);
-  -webkit-backdrop-filter: blur(44px) saturate(140%);
-  backdrop-filter: blur(44px) saturate(140%);
-  border: 1px solid var(--hair);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.56);
+  -webkit-backdrop-filter: blur(44px) saturate(170%);
+  backdrop-filter: blur(44px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   transform: translate3d(calc(100% + 28px), 0, 0);
   transition: transform 560ms var(--settle);
   user-select: text;
@@ -907,8 +490,7 @@ button { -webkit-tap-highlight-color: transparent; }
   isolation: isolate;
   height: 46px;
   padding: 0 14px;
-  border-radius: 8px;
-  border: 1px solid var(--hair);
+  border-radius: 14px;
   background: var(--well);
   overflow: hidden;
   display: flex;
@@ -930,7 +512,7 @@ button { -webkit-tap-highlight-color: transparent; }
   left: 0;
   width: var(--pct);
   /* 여섯 소리 모두 같은 한 색으로 찬다. 소리마다 색을 달리하지 않는다(색은 고른 것 한 가지 역할만). */
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.24));
+  background: linear-gradient(90deg, rgba(245, 243, 238, 0.10), rgba(245, 243, 238, 0.24));
   transition: width 180ms var(--ease-out);
 }
 .cc-slider.is-dragging .cc-fill { transition: none; }
@@ -991,7 +573,7 @@ button { -webkit-tap-highlight-color: transparent; }
   min-width: 0;
   height: 38px;
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
   color: var(--ink);
@@ -1119,8 +701,8 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .bar-rect {
   width: 100%;
-  border-radius: 3px 3px 0 0;
-  background: rgba(255, 255, 255, 0.34);
+  border-radius: 5px 5px 1px 1px;
+  background: rgba(245, 243, 238, 0.34);
 }
 .bar-col.is-today .bar-rect { background: var(--ink); }
 .bar-day {
@@ -1197,33 +779,6 @@ button { -webkit-tap-highlight-color: transparent; }
     --tile-gap: 8px;
     --row-bottom: calc(var(--safe-b) + 30px);
   }
-  .titlebar {
-    padding-left: calc(var(--safe-l) + 10px);
-    padding-right: calc(var(--safe-r) + 10px);
-  }
-  .home-titlebar .quiet-btn { padding: 0 9px; font-size: 13px; }
-  .brand-mark { padding-left: 6px; padding-right: 6px; }
-  .home-question { top: 31%; font-size: 28px; }
-  .caption-title { font-size: 17px; }
-  .caption-feeling { font-size: 13.5px; }
-
-  .session-title { display: none; }
-  .session-titlebar .titlebar-end { grid-column: 3; }
-  .session-titlebar .quiet-btn { padding: 0 10px; }
-  .guide { top: 34%; }
-  .guide-primary { font-size: clamp(28px, 8.4vw, 38px); }
-  .guide-secondary { font-size: 15px; }
-
-  .player {
-    grid-template-columns: 1fr;
-    grid-template-areas: "time" "main";
-    row-gap: 18px;
-    padding: 0 calc(var(--safe-r) + 16px) calc(var(--safe-b) + 18px) calc(var(--safe-l) + 16px);
-  }
-  .player-time { grid-area: time; }
-  .player-main { grid-area: main; }
-  .player-main .btn-ivory { flex: 1 1 auto; }
-  .player-progress { width: 148px; }
 
   .more-menu {
     left: calc(var(--safe-l) + 10px);
@@ -1233,35 +788,6 @@ button { -webkit-tap-highlight-color: transparent; }
   }
   /* 첫 화면 메뉴는 두 줄뿐이라 폭 전체로 펴지 않고 오른쪽 작은 판으로 둔다 */
   .home-menu { left: auto; width: 208px; }
-
-  .done-question { margin-top: 34px; }
-  .rating-jelly {
-    grid-template-columns: 1fr;
-    border-radius: 8px;
-  }
-  .rating-jelly .jelly-thumb {
-    left: 3px;
-    right: 3px;
-    top: calc(3px + (100% - 6px) / 5 * var(--idx));
-    bottom: calc(3px + (100% - 6px) / 5 * (4 - var(--idx)));
-    border-radius: 6px;
-    transition: top 460ms var(--spring-soft), bottom 460ms var(--spring-soft), opacity 200ms var(--ease-out);
-  }
-  .rating-jelly[data-dir="fwd"] .jelly-thumb {
-    transition: bottom 380ms var(--spring-jelly), top 560ms var(--spring-soft) 50ms, opacity 200ms var(--ease-out);
-  }
-  .rating-jelly[data-dir="back"] .jelly-thumb {
-    transition: top 380ms var(--spring-jelly), bottom 560ms var(--spring-soft) 50ms, opacity 200ms var(--ease-out);
-  }
-  .rating-jelly .jelly-btn { height: 46px; border-radius: 6px; }
-  .done-actions {
-    flex-direction: column;
-    align-items: stretch;
-    width: min(320px, 100%);
-    margin-left: auto;
-    margin-right: auto;
-  }
-  .done-actions .quiet-btn { justify-content: center; height: 40px; }
 
   .scrim { background: rgba(0, 0, 0, 0.42); }
   .sheet {
@@ -1290,8 +816,6 @@ button { -webkit-tap-highlight-color: transparent; }
     touch-action: none;
     cursor: grab;
   }
-  .tile-go { left: 7px; bottom: 7px; height: 20px; gap: 5px; padding: 0 8px 0 7px; font-size: 11.5px; }
-  .tile-go-mark { width: 6px; height: 7px; }
   .sheet-body { padding-bottom: calc(var(--safe-b) + 24px); }
   .sheet-footer { padding-bottom: calc(var(--safe-b) + 18px); }
 }
@@ -1304,40 +828,7 @@ button { -webkit-tap-highlight-color: transparent; }
     --tile-h: 54px;
     --row-bottom: calc(var(--safe-b) + 16px);
   }
-  .home-question { top: 32%; font-size: clamp(24px, 5.4vh, 30px); }
-  .home-caption { bottom: calc(var(--row-bottom) + var(--tile-h) + 12px); }
-  .caption-title { font-size: 16px; }
-  .caption-feeling { margin-top: 2px; font-size: 13px; }
-  .tile-go { left: 7px; bottom: 7px; height: 20px; gap: 5px; padding: 0 8px 0 7px; font-size: 11.5px; }
-  .tile-go-mark { width: 6px; height: 7px; }
-  .guide { top: 42%; }
-  .guide-stage { margin-bottom: 8px; }
-  .guide-primary { font-size: clamp(26px, 7vh, 34px); }
-  .guide-secondary { margin-top: 8px; font-size: 14.5px; }
-  .touch-hint { margin-top: 12px; }
-  .player { padding-bottom: calc(var(--safe-b) + 14px); grid-template-columns: 1fr auto 1fr; justify-items: stretch; }
-  .player-time { justify-self: start; align-items: flex-start; }
-  .player-main { justify-self: center; }
-  .btn-ivory, .btn-glass { height: 40px; }
-  .done-question { margin: 20px 0 10px; }
-  .done-actions { margin-top: 18px; }
-}
-
-/* 설치한 앱의 창 제목 줄 겹침(PWA) */
-@media (display-mode: window-controls-overlay) {
-  .titlebar {
-    left: env(titlebar-area-x, 0);
-    right: auto;
-    width: env(titlebar-area-width, 100%);
-    padding-top: 6px;
-    app-region: drag;
-    -webkit-app-region: drag;
-  }
-  .titlebar button,
-  .titlebar a {
-    app-region: no-drag;
-    -webkit-app-region: no-drag;
-  }
+  .btn-ivory { height: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1346,4 +837,968 @@ button { -webkit-tap-highlight-color: transparent; }
     transition-delay: 0ms !important;
     animation-duration: 1ms !important;
   }
+}
+
+/* ================================================================== 공통 결 */
+
+@font-face {
+  font-family: 'Inter Tight Var';
+  src: url('./assets/fonts/InterTight-Variable.woff2') format('woff2-variations'),
+       url('./assets/fonts/InterTight-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --tile-w: 100px;
+  --tile-w-focus: 176px;
+  --tile-h: 64px;
+  --tile-gap: 10px;
+  --font-thin-num: 'Inter Tight Var', 'Inter Tight', 'SUIT Variable', system-ui, sans-serif;
+}
+#previewToggle[aria-checked="false"] { color: var(--ink-3); }
+#previewToggle[aria-checked="false"] .wave { opacity: 0; }
+#previewToggle[aria-checked="false"] .mute { opacity: 1; }
+.lift {
+  --v: 0.5;
+  --pad: 14px;
+  position: relative;
+  width: min(440px, 100%);
+  height: 60px;
+  margin: 0 auto;
+  cursor: pointer;
+  touch-action: none;
+}
+.lift:focus-visible { outline: none; }
+.lift-knob {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--pad) + (100% - var(--pad) * 2) * var(--v));
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(245, 243, 238, 0.78);
+  background: rgba(20, 22, 28, 0.5);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition: left 460ms var(--spring-soft), transform 420ms var(--spring-soft), background-color 260ms var(--ease-out), border-color 260ms var(--ease-out), box-shadow 260ms var(--ease-out);
+}
+.has-fine-pointer .lift:hover .lift-knob { transform: scale(1.08); }
+.lift.is-rated .lift-knob {
+  border-color: transparent;
+  background: linear-gradient(180deg, #FFFFFF, #ECEAE4);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.4), inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+}
+.lift.is-dragging .lift-knob {
+  transform: scale(1.14);
+  transition: transform 420ms var(--spring-soft), background-color 260ms var(--ease-out);
+}
+.lift:focus-visible .lift-knob {
+  outline: 2px solid rgba(245, 243, 238, 0.92);
+  outline-offset: 4px;
+}
+
+/* ------------------------------------------------------------------ 사운드 공간: 막대가 곧 값이다 */
+.cc-val { display: none; }
+.cc-slider:not(.is-on) .cc-name { color: var(--ink-3); }
+
+/* ------------------------------------------------------------------ 휴대폰 */
+@media (max-width: 720px) {
+  :root {
+    --tile-w: 62px;
+    --tile-w-focus: 116px;
+    --tile-h: 56px;
+    --tile-gap: 8px;
+  }
+}
+
+/* 낮은 가로 화면(가로로 든 휴대폰, 낮은 노트북 창) */
+@media (max-height: 540px) {
+  .lift { height: 48px; }
+}
+
+/* ================================================================== 겉: 유리 구슬(look=glass)
+ * 구슬 하나가 시작, 숨 안내, 멈춤, 끝 화면의 손잡이를 모두 맡는다.
+ * 보고 알게 되는 것: 구슬 안의 재생 그림 = 누르면 시작. 구슬이 부풂 = 들이마심, 가라앉음 = 내쉼.
+ * 구슬의 유리와 굴절은 장면 캔버스가 그린다. 여기 단추는 누르는 자리와 그림 글자만 가진다.
+ */
+:root { --orb: 148px; --orb-y: 41%; }
+
+@media (max-width: 720px) {
+  :root { --orb: 126px; --orb-y: 40%; }
+}
+@media (max-height: 540px) {
+  :root { --orb: 96px; --orb-y: 38%; }
+}
+
+/* ================================================================== 숨 곡선판 */
+
+@font-face {
+  font-family: 'SYNK Num';
+  src: url('./assets/fonts/InterTight-Variable.woff2') format('woff2-variations'),
+       url('./assets/fonts/InterTight-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.calm-app[data-look="ink"] {
+  --bg: #0a0a0a;
+  --ink: #fff;
+  --ink-2: #a8a8a8;
+  --ink-3: #8a8a8a;
+  --ink-press: #dcdcdc;
+  --hair: rgba(255, 255, 255, 0.16);
+  --well: rgba(255, 255, 255, 0.08);
+  --glass: #141414;
+  --glass-panel: #121212;
+  --ivory: #fff;
+  --ivory-ink: #0a0a0a;
+  --accent: #fff;
+  --kr: 'SUIT Variable', 'SUIT', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  --num: 'SYNK Num', 'Inter Tight', 'SUIT Variable', system-ui, sans-serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --pad: 20px;
+  --panel-h: min(432px, 66svh);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------------ 사진 판 */
+[data-look="ink"] .k-plate {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(100% - var(--panel-h));
+  overflow: hidden;
+  background: #000;
+  border-bottom: 1px solid var(--hair);
+}
+[data-look="ink"] .k-plate img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 700ms var(--ease);
+  -webkit-user-drag: none;
+}
+[data-look="ink"] .k-plate img.is-on { opacity: 1; }
+[data-look="ink"] .k-shade {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  opacity: 0.1;
+  will-change: opacity;
+}
+.calm-app[data-look="ink"].is-opening .k-plate img { opacity: 0; }
+.calm-app[data-look="ink"].is-opening .k-panel { opacity: 0; }
+
+/* ------------------------------------------------------------------ 머리줄 */
+[data-look="ink"] .k-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: calc(var(--safe-t) + 60px);
+  padding: var(--safe-t) calc(var(--safe-r) + var(--pad) - 10px) 0 calc(var(--safe-l) + var(--pad));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: opacity 600ms var(--ease);
+}
+[data-look="ink"] .k-top-start,
+[data-look="ink"] .k-top-end { display: flex; align-items: center; gap: 2px; }
+[data-look="ink"] .session-layer .k-top { padding-left: calc(var(--safe-l) + var(--pad) - 11px); }
+[data-look="ink"] .k-brand { display: inline-flex; align-items: center; gap: 1px; }
+[data-look="ink"] .k-logo { display: block; height: 22px; width: auto; margin-left: -3px; }
+[data-look="ink"] .k-calm {
+  font: 300 21px/1 var(--num);
+  letter-spacing: -0.035em;
+  color: #fff;
+  transform: translateY(0.5px);
+}
+[data-look="ink"] .k-ibtn,
+[data-look="ink"] .k-tbtn {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: #fff;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 14px/1 var(--kr);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 200ms;
+}
+/* 머리줄 단추는 흰색 그대로(누를 수 없는 회색 글과 갈리게). 마우스를 올리면 흐려진다 */
+[data-look="ink"] .k-ibtn { padding: 0; width: 44px; }
+.has-fine-pointer[data-look="ink"] .k-ibtn:hover,
+.has-fine-pointer[data-look="ink"] .k-tbtn:hover { opacity: 0.6; }
+[data-look="ink"] .k-tbtn[aria-expanded="true"] { opacity: 1; font-weight: 800; }
+[data-look="ink"] .k-ibtn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-look="ink"] .k-ibtn[aria-checked="true"] .mute,
+[data-look="ink"] .k-ibtn[aria-checked="false"] .wave { display: none; }
+[data-look="ink"] .platform-back { color: var(--ink-2); font: 500 13px/1 var(--kr); margin-left: 12px; text-decoration: none; }
+
+/* ------------------------------------------------------------------ 글 판(공통) */
+[data-look="ink"] .k-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--panel-h);
+  margin: 0;
+  padding: 26px calc(var(--safe-r) + var(--pad)) calc(var(--safe-b) + 20px) calc(var(--safe-l) + var(--pad));
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  transition: opacity 500ms var(--ease);
+}
+[data-look="ink"] .k-title {
+  margin: 0;
+  font: 300 44px/1.1 var(--kr);
+  letter-spacing: -0.05em;
+  color: #fff;
+  transition: opacity 170ms linear;
+}
+[data-look="ink"] .k-title span,
+[data-look="ink"] .k-title b { display: block; }
+[data-look="ink"] .k-title > span > span { font-weight: 300; }
+[data-look="ink"] .k-title b { font-weight: 700; }
+[data-look="ink"] .k-feel {
+  margin: 10px 0 0;
+  font: 400 16px/1.4 var(--kr);
+  letter-spacing: -0.02em;
+  color: var(--ink-2);
+  transition: opacity 170ms linear;
+}
+[data-look="ink"] .is-swapping { opacity: 0; }
+[data-look="ink"] .k-spec { display: none; }
+
+/* 숨 도면: 이 장면의 숨 한 주기, 구간마다 몇 초 */
+[data-look="ink"] .k-score { margin-top: auto; }
+[data-look="ink"] .k-score canvas { display: block; width: 100%; height: 56px; }
+[data-look="ink"] .k-dims {
+  position: relative;
+  height: 20px;
+  font: 500 12px/20px var(--num);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+[data-look="ink"] .k-dims span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+
+/* 장면 넷: 선 하나 위에 놓인 한 줄. 칸을 세로선으로 나누지 않는다(시간표처럼 보이지 않게). 고른 장면만 희고 굵다.
+ * 이름 사이를 같은 간격으로 벌리고(첫 이름은 왼쪽 끝, 마지막 이름은 오른쪽 끝), 고른 표시선은 이름 너비만큼만 긋는다
+ * (12-09 밤 맹검 두 판: 네 칸 격자에 왼쪽 맞춤으로 두면 이름 사이가 들쭉날쭉했고 표시선이 글자보다 길게 남았다).
+ * 누르는 자리는 이름 양옆 12px까지 넓힌다 */
+[data-look="ink"] .k-tabs {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14px;
+  border-top: 1px solid var(--hair);
+}
+[data-look="ink"] .k-tab {
+  position: relative;
+  flex: none;
+  appearance: none;
+  background: none;
+  border: 0;
+  height: 58px;
+  margin: 0 -12px;
+  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: left;
+  color: var(--ink-press);
+  cursor: pointer;
+  transition: color 200ms;
+}
+/* 고르면 굵어져도 이름 너비가 그대로다(굵은 글 너비를 미리 잡아 옆 이름이 밀리지 않게) */
+[data-look="ink"] .k-tab-name { font: 400 14px/1 var(--kr); letter-spacing: -0.03em; white-space: nowrap; }
+[data-look="ink"] .k-tab-name::after { content: attr(data-label); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 700; }
+[data-look="ink"] .k-tab.is-focused { color: #fff; }
+[data-look="ink"] .k-tab.is-focused .k-tab-name { font-weight: 700; }
+.has-fine-pointer[data-look="ink"] .k-tab:not(.is-focused):hover { color: #fff; }
+
+/* 먼저 할 일 하나: 흰 단추. 「시작하기」와 고른 장면의 분을 양끝에 둔다. 몇 분인지는 이 단추에만 쓰고 장면 줄에는 이름만 둔다
+ * (12-09 맹검: 「3분」이 장면 줄과 단추에 두 번 나와 정보가 실제보다 많아 보였고, 분을 뺀 가운데 맞춤 단추는 흔한 꼴로 읽혔다) */
+[data-look="ink"] .k-go {
+  appearance: none;
+  margin-top: 14px;
+  height: 56px;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: #0a0a0a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  font: 700 17px/1 var(--kr);
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  transition: transform 300ms var(--ease), background-color 200ms;
+}
+[data-look="ink"] .k-go-min { font: 400 17px/1 var(--num); letter-spacing: -0.02em; }
+[data-look="ink"] .k-go:active { transform: scale(0.985); }
+.has-fine-pointer[data-look="ink"] .k-go:hover { background: #e8e8e8; }
+
+/* ------------------------------------------------------------------ 세션: 계기 */
+[data-look="ink"] .k-count {
+  height: 78px;
+  font: 300 88px/78px var(--num);
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  transition: opacity 400ms var(--ease);
+}
+[data-look="ink"][data-count="clock"] .k-count { font-size: 64px; letter-spacing: -0.04em; }
+[data-look="ink"][data-count="none"] .k-count { visibility: hidden; }
+[data-look="ink"] .k-guide {
+  margin: 8px 0 0;
+  height: 24px;
+  font: 500 17px/24px var(--kr);
+  letter-spacing: -0.02em;
+  color: #fff;
+  opacity: 0;
+  transition: opacity 500ms var(--ease);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-look="ink"] .k-guide.is-on { opacity: 1; }
+[data-look="ink"] .k-guide-text { transition: opacity 240ms linear; }
+[data-look="ink"] .k-guide.is-switching .k-guide-text { opacity: 0; }
+[data-look="ink"] .k-live { margin-top: auto; transition: opacity 400ms var(--ease); }
+[data-look="ink"] .k-live canvas { display: block; width: 100%; height: 128px; }
+/* 남은 시간: 맨 아래 한 줄의 오른쪽 끝에 글 하나로 「−02:57」. 숨 쉬는 동안은 멈춤과 같은 줄이고, 멈추면 단추 위 오른쪽으로 오른다.
+ * 남은 시간 막대는 두지 않는다(12-09 밤 맹검 두 판: 막대와 남은 시간, 멈춤이 겹쳐 음악 재생기 틀로 읽혔고,
+ * 큰 숫자와 곡선에 막대까지 시간이 세 군데로 흩어졌다. 같은 값을 글과 막대로 두 번 말할 까닭도 없다) */
+[data-look="ink"] .k-foot {
+  position: relative;
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+[data-look="ink"] .k-time {
+  order: 2;
+  display: flex;
+  align-items: center;
+  height: 18px;
+  font: 500 14px/1 var(--num);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  transition: opacity 600ms var(--ease);
+}
+[data-look="ink"] .k-actions { display: flex; gap: 10px; transition: opacity 600ms var(--ease); }
+[data-look="ink"] .k-foot .k-actions { order: 1; }
+/* 멈추면 단추 둘이 너비를 채우고 남은 시간은 그 위 오른쪽에 뜬다. 아래 줄의 높이가 그대로라 곡선과 숫자가 움직이지 않는다 */
+.calm-app[data-look="ink"].is-paused .k-foot .k-actions { flex: 1; }
+.calm-app[data-look="ink"].is-paused .k-foot .k-time { position: absolute; right: 0; bottom: calc(100% + 14px); }
+[data-look="ink"] .k-btn {
+  appearance: none;
+  flex: 1 1 0;
+  height: 56px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: none;
+  color: #fff;
+  font: 600 16px/1 var(--kr);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 300ms var(--ease), background-color 200ms, border-color 200ms, color 200ms;
+}
+[data-look="ink"] .k-btn:active { transform: scale(0.985); }
+[data-look="ink"] .k-btn.is-solid { background: #fff; border-color: #fff; color: #0a0a0a; font-weight: 700; }
+.has-fine-pointer[data-look="ink"] .k-btn:not(.is-solid):hover { border-color: #fff; }
+.has-fine-pointer[data-look="ink"] .k-btn.is-solid:hover { background: #e8e8e8; border-color: #e8e8e8; }
+[data-look="ink"] .k-stop { display: none; }
+.calm-app[data-look="ink"].is-paused .k-stop { display: block; }
+.calm-app[data-look="ink"].is-paused .session-layer .k-btn.is-solid { flex: 1.5 1 0; }
+.calm-app[data-look="ink"].is-paused .k-live,
+.calm-app[data-look="ink"].is-paused .k-count { opacity: 0.42; }
+
+/* 손을 떼면 조작은 물러나고 계기만 남는다. 멈춤 단추는 흐리게 남아 어디를 누르면 되는지 잃지 않는다 */
+.calm-app[data-look="ink"].is-ambient .session-layer .k-top { opacity: 0; }
+.calm-app[data-look="ink"].is-ambient .k-actions { opacity: 0.4; }
+.calm-app[data-look="ink"].is-ambient .k-time { opacity: 0.6; }
+
+/* ------------------------------------------------------------------ 끝 화면 */
+[data-look="ink"] .k-done-h { font-size: 36px; line-height: 1.12; }
+[data-look="ink"] .k-done-q {
+  margin: auto 0 0;
+  font: 600 16px/1.4 var(--kr);
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+[data-look="ink"] .k-lift {
+  position: relative;
+  height: 56px;
+  margin-top: 4px;
+  cursor: pointer;
+  touch-action: none;
+  --v: 0.5;
+}
+[data-look="ink"] .k-lift-line {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 50%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.3);
+}
+[data-look="ink"] .k-lift-fill {
+  position: absolute;
+  left: 0;
+  top: -0.5px;
+  height: 2px;
+  width: calc(var(--v) * 100%);
+  background: #fff;
+  opacity: 0;
+}
+[data-look="ink"] .k-lift.is-rated .k-lift-fill { opacity: 1; }
+[data-look="ink"] .k-lift-stops i {
+  position: absolute;
+  top: 50%;
+  left: calc(14px + (100% - 28px) * var(--i) / 4);
+  width: 1px;
+  height: 9px;
+  margin-top: -4px;
+  background: rgba(255, 255, 255, 0.42);
+}
+[data-look="ink"] .k-lift-knob {
+  position: absolute;
+  top: 50%;
+  left: calc(14px + (100% - 28px) * var(--v));
+  width: 18px;
+  height: 36px;
+  margin: -18px 0 0 -9px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid #fff;
+  transition: left 360ms var(--ease), background-color 200ms;
+}
+[data-look="ink"] .k-lift.is-rated .k-lift-knob { background: #fff; }
+[data-look="ink"] .k-lift.is-dragging .k-lift-knob { transition: background-color 200ms; }
+[data-look="ink"] .k-lift-ends {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font: 400 13px/18px var(--kr);
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
+}
+[data-look="ink"] .k-now { color: #fff; font-weight: 700; }
+[data-look="ink"] .k-done .k-actions { margin-top: 22px; }
+
+/* ------------------------------------------------------------------ 곁 판(메뉴, 시트, 알림): 유리와 큰 둥근 모서리를 걷어 낸다 */
+[data-look="ink"] .more-menu {
+  top: calc(var(--safe-t) + 54px);
+  right: calc(var(--safe-r) + var(--pad) - 4px);
+  border-radius: 10px;
+  background: #141414;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--hair);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+[data-look="ink"] .sheet {
+  border-radius: 12px;
+  background: #111;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--hair);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+[data-look="ink"] .scrim { background: rgba(0, 0, 0, 0.6); }
+[data-look="ink"] .cooldown-notice {
+  border-radius: 8px;
+  background: #141414;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ------------------------------------------------------------------ 넓은 화면: 왼쪽 사진 판, 오른쪽 글 판 */
+@media (min-width: 861px), (orientation: landscape) and (min-width: 620px) {
+  .calm-app[data-look="ink"] { --pad: 48px; --panel-w: clamp(440px, 40vw, 620px); }
+  /* 노트북 브라우저 창처럼 낮은 화면(높이 540~900px)에서는 위 여백, 큰 글, 곡선, 장면 줄이 화면 높이에 맞춰 함께 줄어든다.
+   * 글 판 밖으로 단추가 밀려나거나 안내 줄이 눌려 잘리지 않게 한다. 높이 900px 이상은 그대로다 */
+  [data-look="ink"] .k-plate {
+    right: var(--panel-w);
+    height: 100%;
+    border-bottom: 0;
+    border-right: 1px solid var(--hair);
+  }
+  [data-look="ink"] .k-top { height: calc(var(--safe-t) + 86px); }
+  [data-look="ink"] .k-logo { height: 26px; }
+  [data-look="ink"] .k-calm { font-size: 25px; }
+  [data-look="ink"] .k-ibtn,
+  [data-look="ink"] .k-tbtn { font-size: 15px; }
+  [data-look="ink"] .k-panel {
+    left: auto;
+    top: 0;
+    width: var(--panel-w);
+    height: auto;
+    padding: 110px calc(var(--safe-r) + var(--pad)) calc(var(--safe-b) + 48px) var(--pad);
+  }
+  [data-look="ink"] .k-title { margin-top: auto; font-size: clamp(min(56px, 10.6vh), min(6vw, 10.6vh), 96px); line-height: 1.08; }
+  [data-look="ink"] .k-feel { margin-top: clamp(10px, 2.22vh, 18px); font-size: 19px; }
+  [data-look="ink"] .k-spec {
+    display: block;
+    margin: 10px 0 0;
+    font: 400 13px/1.4 var(--kr);
+    letter-spacing: -0.01em;
+    color: var(--ink-3);
+  }
+  [data-look="ink"] .k-score { margin-top: 44px; }
+  /* 넓은 화면에서는 숨 곡선이 이 화면의 주인공이다. 화면 높이에 맞춰 키워 부제 아래가 비지 않게 한다 */
+  [data-look="ink"] .k-score canvas { height: clamp(64px, 17.2vh - 29px, 132px); }
+  [data-look="ink"] .k-dims { font-size: 13px; }
+  [data-look="ink"] .k-tabs { margin-top: 20px; }
+  [data-look="ink"] .k-tab { height: 68px; }
+  [data-look="ink"] .k-tab-name { font-size: 14px; }
+  [data-look="ink"] .k-go { height: 60px; margin-top: clamp(12px, 2.22vh, 20px); padding: 0 24px; font-size: 18px; }
+  [data-look="ink"] .k-go-min { font-size: 18px; }
+
+  [data-look="ink"] .k-count {
+    margin-top: auto;
+    height: clamp(80px, 12.22vh + 14px, 124px);
+    font-size: clamp(90px, 13.89vh + 15px, 140px);
+    line-height: clamp(80px, 12.22vh + 14px, 124px);
+  }
+  [data-look="ink"][data-count="clock"] .k-count { font-size: clamp(66px, 8.33vh + 21px, 96px); }
+  [data-look="ink"] .k-guide { margin-top: 14px; height: 28px; font-size: 20px; line-height: 28px; }
+  [data-look="ink"] .k-live { margin-top: 40px; }
+  [data-look="ink"] .k-live canvas { height: 176px; }
+  [data-look="ink"] .k-time { font-size: 15px; }
+  [data-look="ink"] .k-actions { gap: 12px; }
+  [data-look="ink"] .k-btn { height: 60px; font-size: 17px; }
+
+  [data-look="ink"] .k-done-h { font-size: clamp(48px, 4.6vw, 72px); }
+  [data-look="ink"] .k-done-q { margin-top: 56px; font-size: 18px; }
+  [data-look="ink"] .k-lift { margin-top: 8px; }
+  [data-look="ink"] .k-done .k-actions { margin-top: 32px; }
+  [data-look="ink"] .more-menu { top: calc(var(--safe-t) + 74px); }
+}
+
+/* 낮은 화면 */
+@media (max-width: 860px) and (max-height: 700px) {
+  .calm-app[data-look="ink"] { --panel-h: min(404px, 70svh); }
+  [data-look="ink"] .k-panel { padding-top: 20px; }
+  [data-look="ink"] .k-title { font-size: 38px; }
+  [data-look="ink"] .k-done-h { font-size: 32px; }
+  [data-look="ink"] .k-score canvas { height: 48px; }
+  [data-look="ink"] .k-count { height: 66px; font-size: 74px; line-height: 66px; }
+  [data-look="ink"] .k-live canvas { height: 112px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .calm-app[data-look="ink"] { --pad: 24px; --panel-w: clamp(340px, 46vw, 460px); }
+  [data-look="ink"] .k-top { height: calc(var(--safe-t) + 56px); }
+  [data-look="ink"] .k-panel { padding-top: 56px; padding-bottom: calc(var(--safe-b) + 16px); }
+  [data-look="ink"] .k-title { font-size: 34px; }
+  [data-look="ink"] .k-feel { margin-top: 6px; font-size: 14px; }
+  [data-look="ink"] .k-spec { display: none; }
+  [data-look="ink"] .k-score { margin-top: 10px; }
+  [data-look="ink"] .k-score canvas { height: 36px; }
+  [data-look="ink"] .k-tabs { margin-top: 8px; }
+  [data-look="ink"] .k-tab { height: 48px; }
+  [data-look="ink"] .k-go { height: 48px; margin-top: 10px; }
+  [data-look="ink"] .k-count { height: 56px; font-size: 60px; line-height: 56px; }
+  [data-look="ink"] .k-guide { margin-top: 4px; font-size: 15px; }
+  [data-look="ink"] .k-live { margin-top: 8px; }
+  [data-look="ink"] .k-live canvas { height: 84px; }
+  [data-look="ink"] .k-btn { height: 48px; }
+  [data-look="ink"] .k-done-h { font-size: 28px; }
+  [data-look="ink"] .k-done-q { margin-top: 14px; font-size: 15px; }
+  [data-look="ink"] .k-done .k-actions { margin-top: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-look="ink"] .k-plate img { transition-duration: 1ms; }
+}
+
+/* ------------------------------------------------------------------ 곁 판 안의 부품: 알약과 그러데이션을 걷고 모서리 8px, 선과 굵기로 */
+.calm-app[data-look="ink"] .sheet-close {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: none;
+  border: 1px solid var(--hair);
+  color: #fff;
+}
+.calm-app[data-look="ink"] .cc-slider { height: 48px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
+.calm-app[data-look="ink"] .cc-fill { background: rgba(255, 255, 255, 0.2); border-right: 1px solid #fff; }
+.calm-app[data-look="ink"] .jelly { border-radius: 8px; box-shadow: none; background: rgba(255, 255, 255, 0.06); }
+.calm-app[data-look="ink"] .jelly-thumb { border-radius: 6px; background: #fff; box-shadow: none; }
+.calm-app[data-look="ink"] .btn-ivory { border-radius: 8px; }
+.calm-app[data-look="ink"] .preset-input { border-radius: 8px; }
+.calm-app[data-look="ink"] .menu-item { border-radius: 6px; }
+@media (max-width: 720px) {
+  .calm-app[data-look="ink"] .sheet { border-radius: 12px 12px 0 0; }
+}
+
+/* 끝 화면: 양 끝을 골랐을 때는 그 끝의 글이 희고 굵어진다(가운데에 같은 글을 한 번 더 쓰지 않는다) */
+[data-look="ink"] .k-lift.is-rated[data-score="1"] + .k-lift-ends .k-now,
+[data-look="ink"] .k-lift.is-rated[data-score="5"] + .k-lift-ends .k-now { visibility: hidden; }
+[data-look="ink"] .k-lift.is-rated[data-score="1"] + .k-lift-ends span:first-child,
+[data-look="ink"] .k-lift.is-rated[data-score="5"] + .k-lift-ends span:last-child { color: #fff; font-weight: 700; }
+
+/* ================================================================== 독립 검토 뒤 다듬기(12-09)
+ * 선은 두 가지만 쓴다: 구조선(--hair)과 조작선(--ctrl). 글 회색도 둘(--ink-2, --ink-3). */
+.calm-app[data-look="ink"] { --ctrl: rgba(255, 255, 255, 0.32); }
+[data-look="ink"] .k-btn { border-color: var(--ctrl); }
+[data-look="ink"] .k-lift-line { background: var(--ctrl); }
+
+/* 사진 판: 계조가 끊겨 띠가 보이지 않게 아주 고운 결을 한 겹 얹는다(아래 「맹검 뒤 다듬기」에서 잦아들기 덧칠과 한 층에 그린다) */
+.calm-app[data-look="ink"] {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.027 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* 세션: 숫자 바로 아래 첫 줄은 숨 방향(늘 보인다, 따라 할 동작이라 숫자의 주석이 되지 않게 크고 굵게), 둘째 줄은 그 밖의 안내(회색).
+ * 글은 세 단이다. 따라 할 말은 크고 굵은 흰 글, 누를 멈춤은 그보다 작은 중간 굵기의 연회색 글, 읽기만 하는 남은 시간은 회색 숫자
+ * (12-09 밤 맹검: 숨 방향과 멈춤이 같은 굵은 글로 세 판 이어 읽혔고, 멈춤을 보통 굵기로 낮추면 이번에는 남은 시간과 갈리지 않았다) */
+[data-look="ink"] .k-phase {
+  margin: 8px 0 0;
+  height: 28px;
+  font: 700 20px/28px var(--kr);
+  letter-spacing: -0.02em;
+  color: #fff;
+  white-space: nowrap;
+  transition: opacity 400ms var(--ease);
+}
+[data-look="ink"] .k-guide {
+  margin-top: 2px;
+  height: 22px;
+  font: 400 15px/22px var(--kr);
+  color: var(--ink-2);
+}
+/* 휴대폰 글 판(높이 432px) 안에 숫자, 숨 방향, 안내, 곡선, 남은 시간, 단추가 눌리지 않고 다 들어가는 높이 */
+[data-look="ink"] .k-live canvas { height: 132px; }
+.calm-app[data-look="ink"].is-paused .k-phase { opacity: 0.42; }
+/* 초점 장면은 큰 숫자가 남은 시간이다. 같은 값을 아래에 한 번 더 쓰지 않는다 */
+[data-look="ink"][data-count="clock"] .k-clock { display: none; }
+/* 손을 떼도 멈춤 단추와 남은 시간은 읽힌다(대비 4.5 대 1 이상) */
+.calm-app[data-look="ink"].is-ambient .k-actions { opacity: 0.66; }
+.calm-app[data-look="ink"].is-ambient .k-time { opacity: 0.86; }
+[data-look="ink"] .k-time { color: var(--ink-2); }
+
+/* 첫 화면: 눈금 숫자는 곡선의 것이다. 장면 줄과는 넉넉히 띄운다 */
+[data-look="ink"] .k-dims { height: 18px; line-height: 18px; }
+[data-look="ink"] .k-tabs { margin-top: 26px; }
+
+/* 끝 화면: 선은 글 기둥의 처음부터 끝까지. 손잡이는 그 안에서 움직인다 */
+[data-look="ink"] .k-lift-line { left: 0; right: 0; }
+[data-look="ink"] .k-lift-stops i { left: calc(9px + (100% - 18px) * var(--i) / 4); }
+[data-look="ink"] .k-lift-knob { left: calc(9px + (100% - 18px) * var(--v)); }
+[data-look="ink"] .k-lift-fill { width: calc(9px + (100% - 18px) * var(--v)); }
+[data-look="ink"] .k-done .k-actions { margin-top: 28px; }
+
+/* 소리 시트: 덩어리 막대 대신 이름과 선. 채운 만큼 선이 굵고 희다(끝 화면 손잡이와 같은 말) */
+.calm-app[data-look="ink"] .cc-slider {
+  height: 52px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+  border-bottom: 1px solid var(--ctrl);
+}
+.calm-app[data-look="ink"] .cc-slider.is-dragging { transform: none; }
+.calm-app[data-look="ink"] .cc-fill {
+  top: auto;
+  bottom: -1.5px;
+  height: 2px;
+  background: #fff;
+  border: 0;
+}
+.calm-app[data-look="ink"] .sheet-close { border: 0; }
+.calm-app[data-look="ink"] .calm-switch[aria-checked="true"] .switch-knob,
+.calm-app[data-look="ink"] [aria-checked="true"] > .mini-switch span { background: #0a0a0a; }
+.calm-app[data-look="ink"]:not(.has-fine-pointer) .menu-key { display: none; }
+[data-look="ink"] .more-menu { right: calc(var(--safe-r) + var(--pad) - 8px); }
+
+@media (min-width: 861px), (orientation: landscape) and (min-width: 620px) {
+  /* 큰 글의 윗선은 첫 화면, 세션, 끝 화면에서 같은 높이다. 조작은 아래에 붙는다 */
+  [data-look="ink"] .k-panel { padding-top: clamp(104px, 31.11vh - 64px, 232px); }
+  [data-look="ink"] .k-title,
+  [data-look="ink"] .k-count { margin-top: 0; }
+  [data-look="ink"] .k-score,
+  [data-look="ink"] .k-live { margin-top: auto; }
+  [data-look="ink"] .k-done-q { margin-top: auto; }
+  [data-look="ink"] .k-done-h { font-size: clamp(min(56px, 10.6vh), min(6vw, 10.6vh), 96px); line-height: 1.08; }
+  [data-look="ink"] .k-phase { margin-top: 18px; height: 38px; font-size: 28px; line-height: 38px; letter-spacing: -0.03em; }
+  [data-look="ink"] .k-guide { margin-top: 6px; height: 28px; font-size: 18px; line-height: 28px; }
+  [data-look="ink"] .k-live canvas { height: clamp(84px, 29.44vh - 75px, 190px); }
+  [data-look="ink"] .k-tabs { margin-top: clamp(14px, 3.33vh - 4px, 26px); }
+  [data-look="ink"] .k-spec { margin: 0 0 14px; font-size: 14px; order: 0; }
+  [data-look="ink"] .k-feel + .k-spec { margin-top: auto; }
+  [data-look="ink"] .k-feel + .k-spec + .k-score { margin-top: 0; }
+  [data-look="ink"] .k-tab-name { font-size: 15px; }
+  [data-look="ink"] .k-dims { font-size: 15px; }
+  [data-look="ink"] .k-lift-ends { font-size: 14px; }
+  /* 곁 판은 글 판 기둥을 그대로 덮는다(사진 판과의 경계가 그대로 남는다) */
+  .calm-app[data-look="ink"] .sheet {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: var(--panel-w);
+    border-radius: 0;
+    border: 0;
+    border-left: 1px solid var(--hair);
+    box-shadow: none;
+    padding-left: calc(var(--pad) - 24px);
+    padding-right: calc(var(--pad) - 24px);
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  [data-look="ink"] .k-panel { padding-top: 56px; }
+  [data-look="ink"] .k-phase { margin-top: 2px; height: 20px; font-size: 14px; line-height: 20px; }
+  [data-look="ink"] .k-guide { display: none; }
+  [data-look="ink"] .k-live canvas { height: 84px; }
+  [data-look="ink"] .k-done-h { font-size: 28px; }
+  [data-look="ink"] .k-tabs { margin-top: 8px; }
+}
+@media (max-width: 860px) and (max-height: 700px) {
+  [data-look="ink"] .k-live canvas { height: 104px; }
+  [data-look="ink"] .k-tabs { margin-top: 14px; }
+}
+
+/* 끝 화면: 답하기 전에는 속이 빈 손잡이가 가운데에 있다. 손잡이가 없으면 선만 그은 그림으로 읽히고,
+ * 흰 손잡이가 한쪽 끝에 있으면 답을 권하는 것처럼 읽힌다. 누르거나 끌면 그 자리로 가며 희게 찬다 */
+[data-look="ink"] .k-lift:focus-visible { outline: 1px solid #fff; outline-offset: 6px; }
+/* 멈춘 동안에는 둘째 줄 안내도 함께 가라앉는다 */
+.calm-app[data-look="ink"].is-paused .k-guide.is-on { opacity: 0.42; }
+
+/* ================================================================== 맹검 뒤 다듬기(12-09 낮)
+ * 사진과 글 판을 가르는 선이 화면을 따로 붙인 두 장처럼 보이게 했다.
+ * 선을 걷고 사진이 글 판의 검정으로 잦아들게 한다. 경계의 자리는 세 화면에서 그대로다.
+ * 잦아들기는 가림(mask) 대신 글 판 바탕색(#0a0a0a)을 사진 위에 덧칠해 만든다. 크롬은 가림 기울기를 굵은 계단으로 그려
+ * 어두운 사진 끝에 곧은 세로 줄무늬가 생긴다(가림만 빼면 줄무늬가 사라지는 것으로 확인). 결은 덧칠 아래에 둔다.
+ * 사진의 가장 어두운 곳(밤하늘, 약 5·6·9)이 글 판(10·10·10)보다 어두워 경계 위쪽에 밝은 세로 띠가 비쳤다(12-09 저녁 맹검).
+ * 사진 위에 어두운 회색을 「밝게」 섞기로 한 겹 얹어, 사진의 검정이 글 판의 검정보다 깊어지지 않게 한다.
+ * 바닥값 7에 위에 얹는 고운 결(평균 약 3)이 더해져 글 판의 10과 같아진다(10으로 두면 사진 위쪽이 13으로 도리어 밝았다) */
+[data-look="ink"] .k-plate { border: 0; isolation: isolate; background: var(--bg); }
+[data-look="ink"] .k-plate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: #070707;
+  mix-blend-mode: lighten;
+}
+[data-look="ink"] .k-plate::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background-image: linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, rgba(10, 10, 10, 0) 60%, rgba(10, 10, 10, 0.28) 77%, rgba(10, 10, 10, 0.72) 91%, #0a0a0a 100%), var(--grain);
+  background-size: 100% 100%, 180px 180px;
+  background-repeat: no-repeat, repeat;
+}
+
+/* 고른 장면은 이름 위 선이 굵어진다(고른 것은 굵게). 장면 줄에는 이름만 둔다(몇 분인지는 시작 단추가 말한다) */
+[data-look="ink"] .k-tab.is-focused::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: -1px;
+  height: 2px;
+  background: #fff;
+}
+
+/* 기법과 주파수 줄은 처음 온 사람에게 사양서로 읽힌다. 화면에서는 뺀다 */
+[data-look="ink"] .k-spec { display: none !important; }
+
+/* 세션: 큰 숫자는 이번 숨에서 남은 초다. 단위를 붙인다 */
+[data-look="ink"] .k-unit {
+  margin-left: 6px;
+  font: 500 17px/1 var(--kr);
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+[data-look="ink"][data-count="clock"] .k-unit,
+[data-look="ink"] .k-num:empty + .k-unit { display: none; }
+
+/* 세션: 숫자, 숨 방향, 곡선은 위에 한 덩어리로, 멈춤과 남은 시간은 맨 아래 한 줄에 */
+[data-look="ink"] .k-live { margin-top: 16px; margin-bottom: 10px; }
+[data-look="ink"] .k-btn { border-color: rgba(255, 255, 255, 0.44); }
+.calm-app[data-look="ink"].is-ambient .k-actions { opacity: 0.8; }
+/* 숨 쉬는 동안의 멈춤은 테두리 상자가 아니라 멈춤 표시(세로 막대 둘)를 붙인 글 조작이다. 위 줄의 「사운드 공간」 「더보기」,
+ * 홈페이지 시안의 글 단추와 같은 말이다(12-09 맹검 세 판: 꽉 찬 폭이든 글 폭이든 테두리 없는 화면에 혼자 뜬 둥근 테두리 상자는
+ * 기본 부품을 얹은 티가 났다). 누를 자리는 높이 56px 그대로다. 멈춘 뒤에는 「이어서 듣기」 흰 단추와 「마치기」가 나온다 */
+[data-look="ink"] .session-layer #primaryActionBtn:not(.is-solid) {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 0 0;
+  border-color: transparent;
+  border-radius: 0;
+  color: var(--ink-press);
+  font-weight: 500;
+}
+/* 손을 떼도 멈춤은 흐려지지 않는다. 누르는 멈춤은 연회색, 읽기만 하는 남은 시간은 회색, 따라 할 숨 안내는 흰색 굵은 글이다
+ * (12-09 밤 맹검 두 판: 흐려진 멈춤은 남은 시간과 같은 회색으로 읽혔고, 흰색 굵은 멈춤은 숨 안내와 같은 무게로 튀었다) */
+.calm-app[data-look="ink"].is-ambient .session-layer .k-actions:has(#primaryActionBtn:not(.is-solid)) { opacity: 1; }
+[data-look="ink"] .session-layer #primaryActionBtn:not(.is-solid)::before {
+  content: '';
+  box-sizing: border-box;
+  width: 10px;
+  height: 13px;
+  border-left: 3px solid currentColor;
+  border-right: 3px solid currentColor;
+}
+.has-fine-pointer[data-look="ink"] .session-layer #primaryActionBtn:not(.is-solid):hover { border-color: transparent; }
+[data-look="ink"] .session-layer #primaryActionBtn:not(.is-solid):focus-visible { outline: 1px solid #fff; outline-offset: 4px; }
+
+/* 끝 화면: 물음과 손잡이는 마친 글과 다음 할 일 두 단추 사이 한가운데에 놓는다(어느 쪽에서도 떨어져 보이지 않게) */
+[data-look="ink"] .k-done-q { margin-top: auto; padding-top: 24px; }
+[data-look="ink"] .k-done .k-actions { margin-top: auto; padding-top: 24px; }
+[data-look="ink"] .k-lift-knob {
+  width: 14px;
+  height: 28px;
+  margin: -14px 0 0 -7px;
+  border-radius: 3px;
+  left: calc(7px + (100% - 14px) * var(--v));
+}
+[data-look="ink"] .k-lift-stops i { left: calc(7px + (100% - 14px) * var(--i) / 4); }
+[data-look="ink"] .k-lift-fill { width: calc(7px + (100% - 14px) * var(--v)); }
+[data-look="ink"] .k-now,
+[data-look="ink"] .k-lift.is-rated[data-score="1"] + .k-lift-ends span:first-child,
+[data-look="ink"] .k-lift.is-rated[data-score="5"] + .k-lift-ends span:last-child { font-weight: 600; }
+
+@media (min-width: 861px), (orientation: landscape) and (min-width: 620px) {
+  /* 넓은 화면은 사진 너비의 절반쯤부터 천천히 잦아든다(맹검: 짧게 잦아들면 밝은 물결 몸통이 벽처럼 끊겼다) */
+  [data-look="ink"] .k-plate::before {
+    background-image: linear-gradient(to right, rgba(10, 10, 10, 0) 0%, rgba(10, 10, 10, 0) 50%, rgba(10, 10, 10, 0.1) 62%, rgba(10, 10, 10, 0.3) 74%, rgba(10, 10, 10, 0.58) 85%, rgba(10, 10, 10, 0.85) 94%, #0a0a0a 100%), var(--grain);
+  }
+  [data-look="ink"] .k-feel + .k-spec + .k-score { margin-top: auto; }
+  /* 넓은 화면의 장면 줄은 칸을 세로선으로 나누지 않고 글을 키운다(설정표처럼 보이지 않게) */
+  [data-look="ink"] .k-tab { height: clamp(56px, 5.56vh + 26px, 76px); }
+  [data-look="ink"] .k-tab-name { font-size: 17px; }
+  [data-look="ink"] .k-live { margin-top: clamp(20px, 5.56vh - 10px, 40px); }
+  [data-look="ink"] .k-unit { margin-left: 8px; font-size: 20px; }
+  [data-look="ink"] .k-done-q { margin-top: auto; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  [data-look="ink"] .k-tab { height: 48px; }
+  [data-look="ink"] .k-tab-name { font-size: 14px; }
+  [data-look="ink"] .k-live { margin-top: 6px; margin-bottom: 6px; }
+  [data-look="ink"] .k-unit { margin-left: 4px; font-size: 14px; }
+  [data-look="ink"] .k-done-q { margin-top: auto; padding-top: 10px; }
+  [data-look="ink"] .k-done .k-actions { padding-top: 10px; }
+}
+/* 도면 글은 자리를 계산해 왼쪽 끝 기준으로 놓는다(겹치면 비켜 놓기 때문에 가운데 맞춤 변환을 쓰지 않는다) */
+[data-look="ink"] .k-dims span { transform: none; }
+
+/* 숨 곡선은 칸 끝에서 칼로 자른 듯 끊지 않고 잦아든다(그래프 틀이 아니라 이어지는 숨으로 읽히게).
+ * 세션 곡선은 지나온 숨이 왼쪽에서 나타나고 다가올 숨이 오른쪽으로 사라진다. 첫 화면 도면은 다음 주기만 오른쪽으로 사라진다 */
+[data-look="ink"] .k-live canvas {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 9%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 9%, #000 88%, transparent 100%);
+}
+[data-look="ink"] .k-score canvas {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 80%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 80%, transparent 100%);
+}
+
+/* ================================================================== 수평선 판(12-09 저녁 맹검 네 화면 중 셋에서 이겨 기본 판, 옛 판은 주소에 frame=column)
+ * 맹검이 네 판 이어서 「사진과 숨 곡선이 두 칸에 떨어져 따로 논다, 곡선이 통계 그래프 같다」고 짚었다(DESIGN 원칙 1).
+ * 숨 곡선을 사진 판과 글 판이 만나는 이음매에 건다. 장면과 계기가 한 장면이 되고, 글 판에는 글과 조작만 남는다.
+ * - 휴대폰: 곡선의 바닥이 이음매에 닿고, 들이쉬면 사진의 아래 끝(검정으로 잦아드는 자리)으로 솟는다. 화면 끝에서 끝까지 눕는다.
+ * - 넓은 화면: 곡선이 글 기둥에서 왼쪽 사진 위로 이어진다. 지나온 숨은 장면 위에 남았다가 잦아든다.
+ * 1초의 길이와 지금 자리는 글 기둥에 맞추고(score.mjs), 곡선 끝을 잦아들게 하는 일은 캔버스 안에서 한다.
+ * 넓은 화면의 첫 화면 도면도 사진 위로 가는 밑그림으로 이어진다(12-09 밤 맹검: 글 기둥에 가두면 사진과 따로 놀았고,
+ * 흰 붓선으로 또렷하게 그리면 사진 속 너울 마루와 어긋나 그래프를 덧그린 합성처럼 읽혔다).
+ * 곡선은 장면의 주인공(너울, 바위, 빛, 문) 위로 솟지 않고 그 아래 물이나 바닥의 어둠 안에서 오르내린다
+ * (12-09 밤 맹검: 곡선 봉우리가 사진 속 너울과 겹치면 파도가 둘로 갈려 보였다). */
+[data-look="ink"][data-frame="horizon"] .k-live canvas,
+[data-look="ink"][data-frame="horizon"] .k-score canvas { -webkit-mask-image: none; mask-image: none; }
+
+@media (max-width: 860px) and (orientation: portrait), (max-width: 619px) {
+  /* 곡선이 글 판을 비운 만큼 글 판을 줄이고 사진을 키운다(세 화면 모두 같은 경계) */
+  .calm-app[data-look="ink"][data-frame="horizon"] { --panel-h: min(388px, 62svh); }
+  /* 곡선 바닥(캔버스 아래에서 12px 위)이 이음매에 닿는다 */
+  [data-look="ink"][data-frame="horizon"] .k-live {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% - 12px);
+    margin: 0;
+  }
+  /* 숨 쉬는 동안 곡선의 마루는 사진 판 높이의 약 0.85(너울 장면의 바다 결이 어둠으로 잦아드는 자리) 아래에 머문다.
+   * 판 높이 456px(390 x 844)에서 마루는 이음매 위 68px다. 바위의 물높이(0.67), 빛이 닿는 바닥(0.75), 문 아래 끝(0.81)보다도 낮다 */
+  [data-look="ink"][data-frame="horizon"] .k-live canvas { height: 88px; }
+  /* 첫 화면 도면도 같은 자리: 곡선 바닥이 이음매, 구간 글은 이음매 바로 아래 글 기둥 안 */
+  [data-look="ink"][data-frame="horizon"] .k-score {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% - 27px);
+    margin: 0;
+  }
+  [data-look="ink"][data-frame="horizon"] .k-score canvas { height: 64px; }
+  [data-look="ink"][data-frame="horizon"] .k-dims { margin: 0 calc(var(--safe-r) + var(--pad)) 0 calc(var(--safe-l) + var(--pad)); }
+  [data-look="ink"][data-frame="horizon"] .home-layer .k-panel { padding-top: 54px; }
+  [data-look="ink"][data-frame="horizon"] .k-tabs { margin-top: auto; }
+  /* 곡선이 글 판을 비운 만큼 숫자가 커진다(숨 쉬는 동안의 주인공). 숫자와 숨 방향은 곡선 아래에 한 덩어리로 두되,
+   * 숫자를 글 판 높이에 맞춰 키우고 곡선 아래로 조금 내린다. 숨 방향 글도 한 단 키운다
+   * (12-09 밤 맹검 두 판: 안내 글 아래 빈 띠가 화면 높이의 5분의 1을 넘어 남은 자리로 읽혔고,
+   * 숫자를 맨 아래로 내리면 곡선의 지금 자리와 남은 초가 두 덩어리로 갈라졌다) */
+  [data-look="ink"][data-frame="horizon"] .session-layer .k-panel { padding-top: clamp(30px, 6.2svh, 56px); }
+  [data-look="ink"][data-frame="horizon"] .k-count { height: clamp(92px, 13.4svh, 118px); font-size: clamp(104px, 15.2svh, 134px); line-height: clamp(92px, 13.4svh, 118px); }
+  [data-look="ink"][data-frame="horizon"][data-count="clock"] .k-count { font-size: 76px; }
+  [data-look="ink"][data-frame="horizon"] .k-phase { margin-top: 10px; height: 32px; font-size: 24px; line-height: 32px; letter-spacing: -0.03em; }
+}
+@media (max-width: 860px) and (orientation: portrait) and (max-height: 700px), (max-width: 619px) and (max-height: 700px) {
+  .calm-app[data-look="ink"][data-frame="horizon"] { --panel-h: min(372px, 66svh); }
+  /* 판 높이 295px(375 x 667)에서도 마루가 바다 결 아래(이음매 위 44px)에 머문다 */
+  [data-look="ink"][data-frame="horizon"] .k-live canvas { height: 64px; }
+  [data-look="ink"][data-frame="horizon"] .k-score canvas { height: 52px; }
+  [data-look="ink"][data-frame="horizon"] .home-layer .k-panel { padding-top: 46px; }
+  [data-look="ink"][data-frame="horizon"] .k-count { height: 86px; font-size: 98px; line-height: 86px; }
+  [data-look="ink"][data-frame="horizon"][data-count="clock"] .k-count { font-size: 60px; }
+}
+@media (min-width: 861px), (orientation: landscape) and (min-width: 620px) {
+  /* 캔버스를 화면 왼쪽 끝까지 늘린다. 글 판의 왼쪽 끝은 100vw - 글 판 너비, 글 기둥은 거기서 --pad 안쪽이다 */
+  .calm-app[data-look="ink"][data-frame="horizon"] { --hz: calc(100vw - var(--panel-w) + var(--pad)); }
+  [data-look="ink"][data-frame="horizon"] .k-live canvas,
+  [data-look="ink"][data-frame="horizon"] .k-score canvas {
+    width: calc(100% + var(--hz));
+    margin-left: calc(-1 * var(--hz));
+  }
+  /* 세션 곡선은 맨 아래 줄 위로 내려, 사진의 주인공(바위, 물결) 아래 물 위를 지난다. 곡선의 골과 맨 아래 줄 사이는 넉넉히 띄운다.
+   * 곡선의 마루는 바위 장면의 물높이(plate.mjs FRAME으로 옮긴 뒤 사진 높이의 0.667, 넓은 화면은 사진 높이 = 화면 높이)에 닿아,
+   * 지나온 숨이 바위 밑동에서 수면으로 번져 나온다(12-09 밤 맹검: 마루가 물높이보다 30px쯤 떠서 사진 위에 선을 따로 얹은 듯했다).
+   * 캔버스 아래 = 화면 높이 - (여백 48 + 맨 아래 줄 60 + 간격), 마루 = 캔버스 위 + 8px(score.mjs drawLive)이므로
+   * 높이 = 33.3vh - 100px - 간격이다(1280 x 720부터 1920 x 1080까지 마루와 물높이가 5px 안) */
+  .calm-app[data-look="ink"][data-frame="horizon"] { --live-gap: calc(clamp(18px, 4.4vh, 40px) + clamp(18px, 3.3vh, 30px) + 18px); }
+  [data-look="ink"][data-frame="horizon"] .k-live { margin-top: auto; margin-bottom: 0; }
+  [data-look="ink"][data-frame="horizon"] .k-live canvas { height: clamp(72px, calc(33.3vh - 100px - var(--live-gap)), 200px); }
+  [data-look="ink"][data-frame="horizon"] .session-layer .k-foot { margin-top: var(--live-gap); }
 }

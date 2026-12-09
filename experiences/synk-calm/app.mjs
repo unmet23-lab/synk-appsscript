@@ -1,33 +1,49 @@
-// SYNK Calm 클라이언트 v5
-// - 화면 전체가 하나의 살아 있는 공간 장면이다(living-canvas.mjs v5, WebGL2 한 장).
-// - 홈: 고른 장면이 무대 전체를 채우고, 아래 작은 창 4개가 같은 렌더러 안에서 함께 움직인다. 마우스를 올리면 무대가 그 장면으로 바뀌고, 누르면 바로 시작한다.
-// - 회복실: 장면이 숨을 따라 움직인다. 아래 조작은 손을 떼면 스스로 숨고, 커서도 함께 숨는다.
-// - 네이티브 연동: 화면 꺼짐 막기, 미디어 키, 전체 화면, 키보드, 줄인 움직임, 창 제목 표시줄 겹침(PWA).
+// SYNK Calm 숨 곡선판(2026-12-09)
+// 바탕은 core의 세션, 소리, 저장 엔진이고, 겉은 대표 홈페이지 시안의 결(순흑, 1px 선, 가는 글과 굵은 글의 대비)로 지었다.
+// - 위는 장면 사진 판, 아래는 글 판이다. 두 판의 경계는 첫 화면, 세션, 끝 화면에서 움직이지 않는다.
+// - 숨은 곡선으로 보인다. 소리를 모는 숨 함수를 초 단위 그대로 그린다(score.mjs). 첫 화면에서는 고른 장면의 숨 한 주기를
+//   도면처럼 적고, 세션에서는 지나온 숨이 흰 먹선으로 남고 다가올 숨이 가는 회색 밑그림으로 앞서간다.
+// - 세션 중에는 이 숨에서 남은 초를 크게 세고, 그 아래 숨 방향 한 줄, 맨 아래 멈춤과 남은 시간 한 줄만 둔다.
+//   숫자의 굵기와 사진 판의 밝기도 같은 숨을 따른다.
+// - 끝 화면은 손잡이 하나로 지금 머리가 얼마나 가벼워졌는지 받는다.
+// 화면에 보이는 글은 모두 확정 문구표(core/protocols.mjs)에서 가져왔다. 새로 쓴 글은 NEW_COPY뿐이다.
 
 import {
   BRAND, PROTOCOLS, LAYER_KEYS, LAYER_META, INTENSITY_IDS, INTENSITY_LEVELS,
-  RATING_LABELS, BREATH_COPY, UI_COPY, UX_COPY, getProtocol,
+  RATING_LABELS, BREATH_COPY, UI_COPY, UX_COPY, getProtocol, BREATH_CYCLES,
   createSoundEngine, createCalmStorage, createSessionEngine, SESSION_STATUS,
   detectPlatformContext,
 } from './core/index.mjs';
-import { createLivingCanvasEngine } from './living-canvas.mjs';
+import { createPlateEngine } from './plate.mjs';
+import { createBreathScore, SCORE_WINDOW_SEC } from './score.mjs';
 
 const ASSETS = Object.freeze({
   plates: {
     small: PROTOCOLS.map((p) => `./assets/world-${p.id}-1440.webp`),
     large: PROTOCOLS.map((p) => `./assets/world-${p.id}-2048.webp`),
   },
-  depth: './assets/world-depth.png',
 });
 
-// 새로 쓴 화면 글(확정 문구표에 없는 것): 보고에 따로 적는다.
+// 새로 쓴 화면 글(확정 문구표에 없는 것)
 const NEW_COPY = Object.freeze({
   more: '더보기',
   fullscreen: '전체 화면',
+  scenes: '장면', // 화면 낭독기용 이름
+  seconds: '초',
+  inhaleShort: '들숨',
+  exhaleShort: '날숨',
+  inhaleTwice: '두 번 들숨', // 들이마시고 한 번 더 짧게 들이마시는 구간(protocols.mjs inhale2까지) 전체의 이름
 });
 
-const AMBIENT_HIDE_MS = 3500;
+const AMBIENT_HIDE_MS = 3200;
 const SHEET_CLOSE_MS = 460;
+const GUIDE_SHOW_SEC = 9; // 신체 이완 안내 한 줄이 떠 있는 시간
+const PREVIEW_KEY = 'synkCalm.previewSound';
+
+const ICON = Object.freeze({
+  sound: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5h3l4-3.4v11.8l-4-3.4h-3z"/><path class="wave" d="M15 9.2c1.1.8 1.7 1.7 1.7 2.8s-.6 2-1.7 2.8"/><path class="wave" d="M17.6 6.6c1.9 1.5 2.9 3.3 2.9 5.4s-1 3.9-2.9 5.4"/><path class="mute" d="M15.5 9.6l4.6 4.8M20.1 9.6l-4.6 4.8"/></svg>',
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>',
+});
 
 const formatClock = (sec) => {
   const s = Math.max(0, Math.ceil(sec));
@@ -37,15 +53,6 @@ const formatClock = (sec) => {
 };
 const formatMinutesLabel = (sec) => `${Math.max(1, Math.round(sec / 60))}${UI_COPY.minutesUnit}`;
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-
-function stageFriendlyLabel(protocol, breath) {
-  if (protocol.id === 'reset') {
-    if (breath.stageId === 'cyclic-sigh') return '1단계 두 번 들이마시기';
-    if (breath.stageId === 'resonance-0.1hz') return '2단계 10초 호흡';
-    return '3단계 맑게 마무리';
-  }
-  return protocol.shortTag;
-}
 
 const TOUCH_NOTES = { reset: 130.81, focus: 164.81, recover: 146.83, sleep: 98.0 };
 
@@ -69,7 +76,6 @@ function jellyMarkup({ id, label, items, activeIdx = 0, extraClass = '' }) {
   `;
 }
 
-// 젤리 줄: 고른 칸의 흰 알약이 가는 쪽 끝부터 먼저 닿고 뒤 끝이 따라온다.
 function moveJelly(jelly, idx) {
   if (!jelly) return;
   const prev = Number(jelly.style.getPropertyValue('--idx')) || 0;
@@ -92,20 +98,31 @@ export function mountSynkCalm(root) {
   let openSheet = null; // null | 'sound' | 'records' | 'science'
   let menuOpen = false;
   let openMenuKey = null; // 'session' | 'home'
-  let previewEnabled = false;
+  let previewEnabled = true;
+  try { previewEnabled = window.localStorage.getItem(PREVIEW_KEY) !== '0'; } catch (_) { /* 저장소를 못 쓰는 환경 */ }
+  let audioArmed = false; // 브라우저는 첫 손길 전에는 소리를 낼 수 없다
   let focusIdx = 0;
   let ambientTimer = null;
   let cooldownNoticeTimer = null;
   let sheetOpener = null;
   let wakeLock = null;
   let mediaProtocolId = null;
-  let lastPrimaryGuide = '';
   let lastClockText = '';
   let shownAutoCooldownFlag = false;
   const sheetHideTimers = new Map();
 
-  root.className = 'calm-app';
+  const LOGO_SRC = './assets/brand/synk-master-white.svg';
+  const twoLines = (text) => {
+    const at = text.indexOf(' ');
+    return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + 1)];
+  };
+
+  root.className = 'calm-app is-opening';
   root.dataset.view = view;
+  // 겉은 숨 곡선판 하나다. CSS는 바탕 규칙 위에 이 표시를 단 규칙을 얹어 짓는다.
+  // frame="horizon"은 숨 곡선을 사진 판과 글 판의 이음매에 거는 자리다(12-09 맹검에서 글 판 안 자리를 이겼다).
+  root.dataset.look = 'ink';
+  root.dataset.frame = 'horizon';
   if (finePointer) root.classList.add('has-fine-pointer');
 
   const backPlatformHtml = platform.inPlatform && platform.backHref
@@ -123,18 +140,17 @@ export function mountSynkCalm(root) {
     </div>
   `;
 
-  root.innerHTML = `
-    <canvas class="stage-canvas" id="livingCanvas" aria-hidden="true"></canvas>
+  const brandHtml = `<span class="k-brand"><img class="k-logo" src="${LOGO_SRC}" alt="SYNK" /><span class="k-calm">Calm</span></span>`;
+  const [doneA, doneB] = twoLines(UX_COPY.doneHeading);
 
-    <main class="layer home-layer" id="stageHome" aria-label="${escapeHtml(UX_COPY.homePrompt)}">
-      <header class="titlebar home-titlebar">
-        <div class="titlebar-start">
-          <span class="brand-mark"><img class="brand-logo" src="./assets/brand/synk-master-white.svg" alt="SYNK" height="20" /><span class="brand-sub">Calm</span></span>
-          ${backPlatformHtml}
-        </div>
-        <nav class="titlebar-end" aria-label="${escapeHtml(BRAND.name)}">
-          <button type="button" class="quiet-btn only-fine" id="previewToggle" role="switch" aria-checked="false">${escapeHtml(UX_COPY.previewSound)}<span class="mini-switch" aria-hidden="true"><span></span></span></button>
-          <button type="button" class="quiet-btn" id="homeMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="homeMenu">${escapeHtml(NEW_COPY.more)}</button>
+  // 사진 판과 글 판의 자리는 첫 화면, 세션, 끝 화면에서 움직이지 않는다. 바뀌는 것은 글 판 안의 내용뿐이다.
+  root.innerHTML = `
+    <main class="layer home-layer" id="stageHome" aria-label="${escapeHtml(BRAND.name)}">
+      <header class="k-top">
+        <div class="k-top-start">${brandHtml}${backPlatformHtml}</div>
+        <nav class="k-top-end" aria-label="${escapeHtml(BRAND.name)}">
+          <button type="button" class="k-ibtn" id="previewToggle" role="switch" aria-checked="${previewEnabled}" aria-label="${escapeHtml(UX_COPY.previewSound)}">${ICON.sound}</button>
+          <button type="button" class="k-tbtn" id="homeMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="homeMenu">${escapeHtml(NEW_COPY.more)}</button>
         </nav>
       </header>
 
@@ -143,30 +159,36 @@ export function mountSynkCalm(root) {
         <button type="button" class="menu-item" role="menuitem" data-open-sheet="presets"><span class="menu-label">${escapeHtml(UX_COPY.presets)}</span></button>
       </div>
 
-      <h1 class="home-question" id="homePromptText">${escapeHtml(UX_COPY.homePrompt)}</h1>
-
-      <div class="home-caption" id="homeCaption" aria-live="polite">
-        <p class="caption-title" id="captionTitle"></p>
-        <p class="caption-feeling" id="captionFeeling"></p>
-      </div>
-
-      <div class="scene-row" id="sceneRow" role="group" aria-label="${escapeHtml(UX_COPY.homePrompt)}">
-        ${PROTOCOLS.map((p, i) => `
-          <button type="button" class="scene-tile" data-protocol-id="${p.id}" data-idx="${i}"
-            aria-label="${escapeHtml(p.cardTitle)}, ${escapeHtml(formatMinutesLabel(p.defaultDurationSec))}. ${escapeHtml(p.cardFeeling)}"><span class="tile-go" aria-hidden="true"><span class="tile-go-mark"></span>${escapeHtml(formatMinutesLabel(p.defaultDurationSec))}</span></button>
-        `).join('')}
+      <div class="k-panel" id="homeDeck">
+        <h1 class="k-title" id="sceneName" aria-live="polite"><span id="sceneNameText"></span></h1>
+        <p class="k-feel" id="sceneFeel"></p>
+        <p class="k-spec" id="sceneSpec"></p>
+        <div class="k-score" aria-hidden="true">
+          <canvas id="scoreHome"></canvas>
+          <div class="k-dims" id="scoreDims"></div>
+        </div>
+        <div class="k-tabs" id="sceneRow" role="group" aria-label="${escapeHtml(NEW_COPY.scenes)}">
+          ${PROTOCOLS.map((p, i) => `
+            <button type="button" class="k-tab" data-protocol-id="${p.id}" data-idx="${i}" aria-pressed="false"
+              aria-label="${escapeHtml(p.cardTitle)}, ${escapeHtml(formatMinutesLabel(p.defaultDurationSec))}. ${escapeHtml(p.cardFeeling)}">
+              <span class="k-tab-name" data-label="${escapeHtml(p.cardTitle)}">${escapeHtml(p.cardTitle)}</span>
+            </button>
+          `).join('')}
+        </div>
+        <button type="button" class="k-go" id="playBtn">
+          <span class="k-go-label">${escapeHtml(UI_COPY.start)}</span><span class="k-go-min" id="playMinutes"></span>
+        </button>
       </div>
     </main>
 
     <section class="layer session-layer" id="stageSession" aria-label="${escapeHtml(BRAND.name)}">
-      <header class="titlebar session-titlebar">
-        <div class="titlebar-start">
-          <button type="button" class="quiet-btn back-btn" id="backToHomeBtn"><span class="back-arrow" aria-hidden="true">←</span>${escapeHtml(UX_COPY.backToHome)}</button>
+      <header class="k-top">
+        <div class="k-top-start">
+          <button type="button" class="k-ibtn" id="backToHomeBtn" aria-label="${escapeHtml(UX_COPY.backToHome)}">${ICON.back}</button>
         </div>
-        <p class="session-title" id="journeyMode"></p>
-        <div class="titlebar-end">
-          <button type="button" class="quiet-btn" id="soundBtn" data-open-sheet="sound" aria-expanded="false">${escapeHtml(UX_COPY.soundSpace)}</button>
-          <button type="button" class="quiet-btn" id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">${escapeHtml(NEW_COPY.more)}</button>
+        <div class="k-top-end">
+          <button type="button" class="k-tbtn" id="soundBtn" data-open-sheet="sound" aria-expanded="false">${escapeHtml(UX_COPY.soundSpace)}</button>
+          <button type="button" class="k-tbtn" id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">${escapeHtml(NEW_COPY.more)}</button>
         </div>
       </header>
 
@@ -196,40 +218,46 @@ export function mountSynkCalm(root) {
 
       <p class="cooldown-notice" id="cooldownNotice" role="status" aria-live="polite" hidden>${escapeHtml(UX_COPY.autoCooldownNotice)}</p>
 
-      <div class="guide" id="guideBlock">
-        <p class="guide-stage" id="journeyLabel"></p>
-        <h1 class="guide-primary" id="guidePrimary"><span class="breath-fill" id="guidePrimaryText">${escapeHtml(BREATH_COPY.idle)}</span></h1>
-        <p class="guide-secondary" id="guideSecondary" aria-live="polite"><span class="breath-fill" id="guideSecondaryText"></span></p>
-        <p class="touch-hint" id="touchHint" hidden>${escapeHtml(UX_COPY.touchBreathHint)}</p>
-      </div>
-
-      <footer class="player" id="sessionDock">
-        <div class="player-time">
-          <span class="player-clock" id="timerReadout">00:00</span>
-          <div class="player-progress" id="journeyTrack" aria-hidden="true"></div>
-        </div>
-        <div class="player-main">
-          <button type="button" class="btn-ivory player-primary" id="primaryActionBtn">${escapeHtml(UI_COPY.pause)}</button>
-          <button type="button" class="btn-glass player-stop" id="stopBtn">${escapeHtml(UI_COPY.stop)}</button>
+      <footer class="k-panel" id="sessionDock">
+        <div class="k-count" id="kCount" aria-hidden="true"><span class="k-num" id="kNum"></span><span class="k-unit">${escapeHtml(NEW_COPY.seconds)}</span></div>
+        <p class="k-phase" id="kPhase" aria-live="polite"></p>
+        <p class="k-guide" id="guideBlock"><span class="k-guide-text" id="guideLine"></span></p>
+        <div class="k-live" aria-hidden="true"><canvas id="scoreLive"></canvas></div>
+        <div class="k-foot">
+          <div class="k-time">
+            <span class="k-clock" id="timerReadout">00:00</span>
+          </div>
+          <div class="k-actions">
+            <button type="button" class="k-btn" id="primaryActionBtn"><span id="primaryLabel">${escapeHtml(UI_COPY.pause)}</span></button>
+            <button type="button" class="k-btn k-stop" id="stopBtn">${escapeHtml(UI_COPY.stop)}</button>
+          </div>
         </div>
       </footer>
     </section>
 
     <section class="layer done-layer" id="doneOverlay" role="dialog" aria-labelledby="doneHeading">
-      <div class="done-col">
-        <h2 class="done-heading" id="doneHeading">${escapeHtml(UX_COPY.doneHeading)}</h2>
-        <p class="done-meta" id="doneMeta"></p>
-        <p class="done-question" id="doneQuestion">${escapeHtml(UX_COPY.doneQuestion)}</p>
-        <div class="jelly rating-jelly" id="ratingGrid" role="group" aria-labelledby="doneQuestion" style="--n: 5; --idx: 0;">
-          <span class="jelly-thumb" aria-hidden="true"></span>
-          ${[1, 2, 3, 4, 5].map((score) => `
-            <button type="button" class="jelly-btn rating-btn" data-rating="${score}" aria-pressed="false" aria-label="${score}. ${escapeHtml(RATING_LABELS[score])}">${escapeHtml(RATING_LABELS[score])}</button>
-          `).join('')}
+      <header class="k-top">
+        <div class="k-top-start">${brandHtml}</div>
+        <div class="k-top-end"><button type="button" class="k-tbtn" id="doneRecordsBtn" data-open-sheet="records" aria-expanded="false">${escapeHtml(UX_COPY.records)}</button></div>
+      </header>
+      <div class="k-panel k-done">
+        <h2 class="k-title k-done-h" id="doneHeading"><span>${escapeHtml(doneA)}</span> <b>${escapeHtml(doneB)}</b></h2>
+        <p class="k-feel" id="doneMeta"></p>
+        <p class="k-done-q" id="doneQuestion">${escapeHtml(UX_COPY.doneQuestion)}</p>
+        <div class="k-lift" id="liftSlider" role="slider" tabindex="0" aria-labelledby="doneQuestion"
+          aria-valuemin="1" aria-valuemax="5" aria-valuenow="3" aria-valuetext="${escapeHtml(RATING_LABELS[3])}" style="--v: 0.5;">
+          <span class="k-lift-line" aria-hidden="true"><span class="k-lift-fill"></span></span>
+          <span class="k-lift-stops" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<i style="--i: ${i};"></i>`).join('')}</span>
+          <span class="k-lift-knob lift-knob" aria-hidden="true"></span>
         </div>
-        <p class="done-saved-msg" id="doneSavedMsg" role="status" aria-live="polite"></p>
-        <div class="done-actions">
-          <button type="button" class="btn-ivory" id="doneHomeBtn">${escapeHtml(UX_COPY.backToHome)}</button>
-          <button type="button" class="quiet-btn" id="doneRestartBtn">${escapeHtml(UI_COPY.restart)}</button>
+        <div class="k-lift-ends" aria-hidden="true">
+          <span>${escapeHtml(RATING_LABELS[1])}</span>
+          <span class="k-now" id="liftNow"></span>
+          <span>${escapeHtml(RATING_LABELS[5])}</span>
+        </div>
+        <div class="k-actions">
+          <button type="button" class="k-btn is-solid" id="doneHomeBtn">${escapeHtml(UX_COPY.backToHome)}</button>
+          <button type="button" class="k-btn" id="doneRestartBtn">${escapeHtml(UI_COPY.restart)}</button>
         </div>
       </div>
     </section>
@@ -244,8 +272,7 @@ export function mountSynkCalm(root) {
       </header>
       <div class="sheet-body">
         <section class="sheet-section">
-          <h3 class="section-heading">${escapeHtml(UX_COPY.layersLabel)}</h3>
-          <div class="cc-stack">
+          <div class="cc-stack" role="group" aria-label="${escapeHtml(UX_COPY.layersLabel)}">
             ${LAYER_KEYS.map(sliderMarkup).join('')}
           </div>
         </section>
@@ -257,7 +284,6 @@ export function mountSynkCalm(root) {
             items: INTENSITY_IDS.map((id) => ({ attr: `data-intensity="${id}"`, text: INTENSITY_LEVELS[id].label })),
             activeIdx: Math.max(0, INTENSITY_IDS.indexOf('balanced')),
           })}
-          <p class="section-hint">${escapeHtml(UX_COPY.intensityHint)}</p>
         </section>
         <section class="sheet-section">
           <div class="switch-row">
@@ -301,16 +327,17 @@ export function mountSynkCalm(root) {
     </aside>
   `;
 
+
   // ---------------------------------------------------------------- DOM 참조
   const $ = (sel) => root.querySelector(sel);
   const $$ = (sel) => Array.from(root.querySelectorAll(sel));
   const el = {
-    canvas: $('#livingCanvas'),
     stageHome: $('#stageHome'),
-    tiles: $$('.scene-tile'),
-    captionTitle: $('#captionTitle'),
-    captionFeeling: $('#captionFeeling'),
-    homeCaption: $('#homeCaption'),
+    tiles: $$('.k-tab'),
+    sceneName: $('#sceneName'),
+    sceneNameText: $('#sceneNameText'),
+    playBtn: $('#playBtn'),
+    playMinutes: $('#playMinutes'),
     previewToggle: $('#previewToggle'),
     stageSession: $('#stageSession'),
     backToHomeBtn: $('#backToHomeBtn'),
@@ -320,26 +347,19 @@ export function mountSynkCalm(root) {
     moreMenu: $('#moreMenu'),
     fullscreenBtn: $('#fullscreenBtn'),
     cooldownNotice: $('#cooldownNotice'),
-    journeyMode: $('#journeyMode'),
-    journeyTrack: $('#journeyTrack'),
-    journeyLabel: $('#journeyLabel'),
-    guidePrimary: $('#guidePrimary'),
-    guideSecondary: $('#guideSecondary'),
-    guidePrimaryText: $('#guidePrimaryText'),
-    guideSecondaryText: $('#guideSecondaryText'),
+    guideBlock: $('#guideBlock'),
+    guideLine: $('#guideLine'),
     timerReadout: $('#timerReadout'),
     durationTabs: $('#durationTabs'),
     primaryActionBtn: $('#primaryActionBtn'),
     stopBtn: $('#stopBtn'),
-    touchHint: $('#touchHint'),
     touchBreathSwitch: $('#touchBreathSwitch'),
     autoCooldownSwitch: $('#autoCooldownSwitch'),
     nsdrSwitch: $('#nsdrSwitch'),
     doneOverlay: $('#doneOverlay'),
     doneMeta: $('#doneMeta'),
-    ratingGrid: $('#ratingGrid'),
-    ratingButtons: $$('.rating-btn'),
-    doneSavedMsg: $('#doneSavedMsg'),
+    liftSlider: $('#liftSlider'),
+    liftNow: $('#liftNow'),
     doneRestartBtn: $('#doneRestartBtn'),
     doneHomeBtn: $('#doneHomeBtn'),
     scrim: $('#drawerScrim'),
@@ -356,65 +376,104 @@ export function mountSynkCalm(root) {
     presetForm: $('#presetForm'),
     presetNameInput: $('#presetNameInput'),
     presetList: $('#presetList'),
+    sceneFeel: $('#sceneFeel'),
+    sceneSpec: $('#sceneSpec'),
+    scoreHome: $('#scoreHome'),
+    scoreDims: $('#scoreDims'),
+    scoreLive: $('#scoreLive'),
+    kCount: $('#kCount'),
+    kNum: $('#kNum'),
+    primaryLabel: $('#primaryLabel'),
+    kPhase: $('#kPhase'),
   };
   const sheets = { sound: el.soundDrawer, records: el.recordsDrawer, science: el.scienceModal };
 
-  // ---------------------------------------------------------------- 공간 장면 렌더러
-  const living = createLivingCanvasEngine(el.canvas, ASSETS);
-  living.setTileProvider(() => el.tiles.map((t) => t.getBoundingClientRect()), compactQuery.matches ? 14 : 16);
-  compactQuery.addEventListener?.('change', (e) => living.setTileProvider(() => el.tiles.map((t) => t.getBoundingClientRect()), e.matches ? 14 : 16));
-  living.setReducedMotion(reduceMotionQuery.matches);
-  reduceMotionQuery.addEventListener?.('change', (e) => living.setReducedMotion(e.matches));
-
-  // 글 자리: 홈은 질문, 회복실은 안내 글. 렌더러가 그 뒤의 밝은 면만 조금 눌러 글을 또렷하게 한다.
-  const homeQuestionEl = $('#homePromptText');
-  const guideEl = $('.guide');
-  const textRange = document.createRange();
-  function textBounds(node) {
-    if (!node || !node.firstChild) return null;
-    textRange.selectNodeContents(node);
-    const r = textRange.getBoundingClientRect();
-    return r.width > 1 && r.height > 1 ? r : null;
-  }
-  const doneColEl = $('.done-col');
-  living.setTextZoneProvider(() => {
-    if (view === 'home') return [textBounds(homeQuestionEl), textBounds(el.homeCaption)];
-    if (view === 'done') return doneColEl ? doneColEl.getBoundingClientRect() : null;
-    if (view !== 'session' || !guideEl) return null;
-    const g = guideEl.getBoundingClientRect();
-    const p = textBounds(el.guidePrimary);
-    const half = p ? Math.max(p.width / 2, g.width * 0.2) : g.width * 0.3;
-    const cx = g.left + g.width / 2;
-    const guideZone = { left: cx - half, right: cx + half, top: g.top, bottom: g.bottom };
-    // 판 없는 아래 글 단추 뒤도 같은 방식으로 조금 누른다. 조작이 숨으면 함께 걷힌다.
-    if (root.classList.contains('is-ambient')) return [guideZone, null];
-    const a = textBounds(el.primaryActionBtn);
-    const b = textBounds(el.stopBtn);
-    const controls = a && b ? { left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) } : null;
-    return [guideZone, controls];
-  });
+  // ---------------------------------------------------------------- 사진 판과 숨 곡선
+  const plate = createPlateEngine(root, ASSETS);
+  const score = createBreathScore();
 
   function protocolIndexOf(id) {
     const idx = PROTOCOLS.findIndex((p) => p.id === id);
     return idx >= 0 ? idx : 0;
   }
 
-  // ---------------------------------------------------------------- 홈: 무대에 세울 장면
-  // 장면 이름은 화면 가운데, 장면 줄 바로 위에 선다. 고른 창은 넓어진 폭과 흰 알약으로 보이므로
-  // 이름이 창을 따라 옮겨 다니지 않는다(휴대폰에서 이름이 오른쪽 끝에 붙던 것을 없앤다).
-  let captionTimer = null;
-  function renderCaption(idx, { immediate = false } = {}) {
+  // ---------------------------------------------------------------- 첫 화면: 무대에 세울 장면
+  let nameTimer = null;
+  function renderSceneName(idx, { immediate = false } = {}) {
     const p = PROTOCOLS[idx];
     const apply = () => {
-      el.captionTitle.textContent = p.cardTitle;
-      el.captionFeeling.textContent = p.cardFeeling;
-      el.homeCaption.classList.remove('is-swapping');
+      // 이름은 두 줄, 첫 줄은 가늘게 둘째 줄은 굵게(확정 문구 그대로, 줄만 나눈다)
+      const [a, b] = twoLines(p.cardTitle);
+      el.sceneNameText.textContent = '';
+      const l1 = document.createElement('span'); l1.textContent = a;
+      const l2 = document.createElement('b'); l2.textContent = b;
+      el.sceneNameText.append(l1, ' ', l2);
+      el.sceneFeel.textContent = p.cardFeeling;
+      el.sceneSpec.textContent = p.scienceLine;
+      el.playMinutes.textContent = formatMinutesLabel(p.defaultDurationSec);
+      el.sceneName.classList.remove('is-swapping');
+      el.sceneFeel.classList.remove('is-swapping');
+      drawScorePreview();
     };
-    if (captionTimer) clearTimeout(captionTimer);
-    if (immediate || !el.captionTitle.textContent) { apply(); return; }
-    el.homeCaption.classList.add('is-swapping');
-    captionTimer = setTimeout(apply, 150);
+    if (nameTimer) clearTimeout(nameTimer);
+    if (immediate || !el.sceneNameText.textContent) { apply(); return; }
+    el.sceneName.classList.add('is-swapping');
+    el.sceneFeel.classList.add('is-swapping');
+    nameTimer = setTimeout(apply, 170);
   }
+
+  // 첫 화면의 숨 도면: 이 장면의 숨 한 주기를 초 단위 그대로 그리고, 구간마다 무엇을 몇 초 하는지 적는다.
+  // 한 번 더 들이쉬는 구간은 들숨에 묶어 「두 번 들숨 3초, 날숨 6초」로 적고, 눈금은 들숨과 날숨의 경계에만 친다(score.mjs).
+  // 곡선이 두 번에 나눠 오르는 턱을 글이 바로 풀어 준다(12-09 밤 맹검 세 판: 「들숨 3초」만 두면 그 턱이 그리다 만 실수처럼 보였다).
+  // 「들숨 2초 + 1초」는 수식처럼 읽혔고, 「들숨 2초, 한 번 더 1초」는 3초 눈금을 넘쳤고, 가운데 눈금을 함께 치면
+  // 2초와 1초로 갈려 「3초」가 한 번마다인지 합친 것인지 헷갈리고 도면 아래가 붐볐다. 이웃과 겹치면 옆으로 비켜 놓는다.
+  // 아주 좁은 화면(320px)에서 초까지 넣으면 3초 눈금을 넘치니 그때만 「두 번 들숨」으로 줄인다.
+  function scoreLabels(segs) {
+    const out = [];
+    let t = 0;
+    for (const seg of segs) {
+      const sec = `${seg.dur}${NEW_COPY.seconds}`;
+      const prev = out[out.length - 1];
+      if (seg.name === 'inhale2' && prev && prev.name === 'inhale') {
+        prev.dur += seg.dur;
+        prev.text = `${NEW_COPY.inhaleTwice} ${prev.dur}${NEW_COPY.seconds}`;
+        prev.short = NEW_COPY.inhaleTwice;
+      } else {
+        const word = seg.name === 'exhale' ? NEW_COPY.exhaleShort : seg.name.startsWith('inhale') ? NEW_COPY.inhaleShort : '';
+        out.push({ name: seg.name, t, dur: seg.dur, text: word ? `${word} ${sec}` : sec });
+      }
+      t += seg.dur;
+    }
+    return out;
+  }
+  function drawScorePreview() {
+    if (focusIdx < 0) return;
+    const p = PROTOCOLS[focusIdx];
+    const info = score.drawPreview(el.scoreHome, p);
+    el.scoreDims.textContent = '';
+    const W = el.scoreDims.getBoundingClientRect().width || info.width;
+    const GAP = 8;
+    const items = scoreLabels(info.segs).map((g) => {
+      const n = document.createElement('span');
+      n.textContent = g.text;
+      el.scoreDims.append(n);
+      let w = n.getBoundingClientRect().width;
+      if (g.short && w > g.dur * info.pps + 1) { n.textContent = g.short; w = n.getBoundingClientRect().width; }
+      return { n, mid: (g.t + g.dur / 2) * info.pps, w };
+    });
+    // 가운데에 놓고, 겹치면 왼쪽부터 밀고, 오른쪽 끝을 넘으면 오른쪽부터 당긴다
+    let edge = 0;
+    for (const it of items) { it.x = Math.max(edge, it.mid - it.w / 2); edge = it.x + it.w + GAP; }
+    let limit = W;
+    for (let i = items.length - 1; i >= 0; i -= 1) {
+      const it = items[i];
+      if (it.x + it.w > limit) it.x = Math.max(0, limit - it.w);
+      limit = it.x - GAP;
+    }
+    for (const it of items) { it.n.style.left = `${it.x.toFixed(1)}px`; }
+  }
+  window.addEventListener('resize', drawScorePreview);
+  document.fonts?.ready?.then(drawScorePreview);
 
   function setFocus(idx, { silent = false, immediate = false } = {}) {
     const next = ((idx % PROTOCOLS.length) + PROTOCOLS.length) % PROTOCOLS.length;
@@ -422,19 +481,26 @@ export function mountSynkCalm(root) {
     focusIdx = next;
     el.tiles.forEach((t, i) => {
       t.classList.toggle('is-focused', i === next);
-      t.classList.toggle('is-hovered', i === next && t.matches(':hover'));
+      t.setAttribute('aria-pressed', String(i === next));
     });
-    living.setTileFocus(next);
-    living.setWorld(next, { immediate });
-    root.style.setProperty('--accent', PROTOCOLS[next].coolColorHex);
-    if (changed || immediate) renderCaption(next, { immediate });
+    plate.setWorld(next, { immediate });
+    if (changed || immediate) renderSceneName(next, { immediate });
     if (changed && !silent) {
       soundEngine.playSoftTouch(TOUCH_NOTES[PROTOCOLS[next].id] || 130.81);
-      if (previewEnabled && view === 'home') soundEngine.previewMode(PROTOCOLS[next]);
+      if (previewEnabled && audioArmed && view === 'home') soundEngine.previewMode(PROTOCOLS[next]);
     }
   }
 
-  // ---------------------------------------------------------------- 자동 숨김(회복실)
+  // 첫 손길이 닿으면 소리가 열린다. 그 뒤로는 장면을 넘길 때마다 그 장면의 소리가 들린다.
+  function armAudio() {
+    if (audioArmed) return;
+    audioArmed = true;
+    if (previewEnabled && view === 'home') soundEngine.previewMode(PROTOCOLS[focusIdx]);
+  }
+  window.addEventListener('pointerdown', armAudio, { capture: true, passive: true });
+  window.addEventListener('keydown', armAudio, { capture: true });
+
+  // ---------------------------------------------------------------- 자동 숨김(세션)
   function isQuietable() {
     return view === 'session' && session.getState().status === SESSION_STATUS.RUNNING && !openSheet && !menuOpen;
   }
@@ -474,15 +540,16 @@ export function mountSynkCalm(root) {
     closeMenu();
     closeSheets({ restoreFocus: false });
     soundEngine.stopPreview();
-    resetDoneCheck();
+    resetLift();
+    resetWords();
     const idx = protocolIndexOf(protocolId);
     setFocus(idx, { silent: true, immediate });
     session.selectMode(protocolId);
     const proto = session.getState().protocol;
     applyProtocolVisuals(proto);
     if (!immediate) soundEngine.playTransitionSwell(proto.audioPreset.chordHz[0] || 98);
-    living.setDone(false, { immediate });
-    living.setSessionPresence(true, { immediate });
+    plate.setDone(false, { immediate });
+    plate.setSessionPresence(true, { immediate });
     setView('session');
     if (autoStart) session.start();
     renderFromState(session.getState());
@@ -494,11 +561,11 @@ export function mountSynkCalm(root) {
     closeSheets({ restoreFocus: false });
     session.reset();
     releaseWakeLock();
-    living.setDone(false);
-    living.setSessionPresence(false);
+    plate.setDone(false);
+    plate.setSessionPresence(false);
     setView('home');
-    requestAnimationFrame(() => el.tiles[focusIdx]?.focus({ preventScroll: true }));
-    if (previewEnabled) soundEngine.previewMode(PROTOCOLS[focusIdx]);
+    requestAnimationFrame(() => el.playBtn.focus({ preventScroll: true }));
+    if (previewEnabled && audioArmed) soundEngine.previewMode(PROTOCOLS[focusIdx]);
   }
 
   function showDone(state) {
@@ -506,29 +573,19 @@ export function mountSynkCalm(root) {
     const sec = state.lastResult ? state.lastResult.completedSec : state.elapsedSec;
     const minsText = sec >= 60 ? `${Math.round(sec / 60)}${UI_COPY.minutesUnit}` : `${Math.max(1, Math.round(sec))}초`;
     el.doneMeta.textContent = `${protocol.cardTitle} ${minsText}`;
-    living.setDone(true);
+    resetLift();
+    plate.setDone(true);
     releaseWakeLock();
     setView('done');
-    requestAnimationFrame(() => el.ratingButtons[2]?.focus({ preventScroll: true }));
-  }
-
-  function resetDoneCheck() {
-    el.doneSavedMsg.textContent = '';
-    el.ratingButtons.forEach((b) => b.setAttribute('aria-pressed', 'false'));
-    el.ratingGrid.classList.remove('has-value');
+    requestAnimationFrame(() => el.liftSlider.focus({ preventScroll: true }));
   }
 
   // ---------------------------------------------------------------- 장면별 화면 맞추기
   let renderedProtocolId = null;
   function applyProtocolVisuals(protocol) {
-    if (!protocol) return;
-    root.dataset.protocol = protocol.id;
-    root.style.setProperty('--accent', protocol.coolColorHex || protocol.accentHex);
-    if (renderedProtocolId === protocol.id) return;
+    if (!protocol || renderedProtocolId === protocol.id) return;
     renderedProtocolId = protocol.id;
-    const weights = protocol.id === 'reset' ? [20, 65, 15] : [100];
-    el.journeyTrack.innerHTML = weights.map((w, i) => `<span class="seg" style="--w: ${w};"><span class="seg-fill" data-seg="${i}"></span></span>`).join('');
-    el.journeyMode.textContent = protocol.cardTitle;
+    root.dataset.protocol = protocol.id;
     renderDurationTabs(protocol, session.getState().durationSec);
   }
 
@@ -549,8 +606,7 @@ export function mountSynkCalm(root) {
     }
   }
 
-  // ---------------------------------------------------------------- 더보기 메뉴(회복실과 첫 화면에 하나씩, 한 번에 하나만 열린다)
-  // 첫 화면 위쪽은 소리 켜기와 「더보기」만 둔다. 회복 기록과 저장한 소리는 첫 화면 「더보기」 안에 있다.
+  // ---------------------------------------------------------------- 더보기 메뉴(세션과 첫 화면에 하나씩, 한 번에 하나만 열린다)
   function menuPair(key) {
     return key === 'home' ? { btn: el.homeMoreBtn, menu: el.homeMenu } : { btn: el.moreBtn, menu: el.moreMenu };
   }
@@ -698,7 +754,6 @@ export function mountSynkCalm(root) {
       h.addEventListener('pointerup', onUp);
       h.addEventListener('pointercancel', onUp);
     }
-    // 시트 안에서 Tab이 밖으로 새지 않게 한다.
     node.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
       const items = focusablesIn(node);
@@ -841,7 +896,6 @@ export function mountSynkCalm(root) {
       ? analytics.recent.map((item) => {
           const proto = getProtocol(item.protocolId) || PROTOCOLS[0];
           const sec = item.completedSec || 60;
-          // 1분이 안 되는 세션은 끝난 화면처럼 초로 적는다(목록의 「1분」과 이번 주 합계 0분이 어긋나던 것)
           const lengthText = sec >= 60 ? `${Math.round(sec / 60)}${UI_COPY.minutesUnit}` : `${Math.max(1, Math.round(sec))}초`;
           const ratingText = item.rating ? `${item.rating}점 ${RATING_LABELS[item.rating] || ''}` : '체감 미기록';
           return `
@@ -916,55 +970,112 @@ export function mountSynkCalm(root) {
     `;
   }
 
-  // ---------------------------------------------------------------- 세션 상태 → 화면과 장면
-  let guideTimer = null;
-  function updateGuide(primaryText, secondaryText) {
-    if (primaryText !== lastPrimaryGuide) {
-      lastPrimaryGuide = primaryText;
-      if (guideTimer) clearTimeout(guideTimer);
-      if (!el.guidePrimaryText.textContent || reduceMotionQuery.matches) {
-        el.guidePrimaryText.textContent = primaryText;
-        guideTimer = null;
-      } else {
-        el.guidePrimary.classList.add('is-switching');
-        guideTimer = setTimeout(() => {
-          guideTimer = null;
-          el.guidePrimaryText.textContent = primaryText;
-          el.guidePrimary.classList.remove('is-switching');
-        }, 260);
-      }
-    }
-    if (el.guideSecondaryText.textContent !== secondaryText) el.guideSecondaryText.textContent = secondaryText;
+  // ---------------------------------------------------------------- 안내 글
+  // 숨 방향은 숫자 바로 아래 첫 줄(kPhase)에 늘 보인다. 둘째 줄(guideLine)에는 그 밖의 안내만 뜬다:
+  // 손끝 호흡을 켠 처음 8초의 방법, 신체 이완 장면에서 40초마다 바뀌는 한 줄.
+  let shownText = '';
+  let pendingText = '';
+  let lineTimer = null;
+  let sessionStartedAt = 0;
+
+  function resetWords() {
+    shownText = '';
+    pendingText = '';
+    if (lineTimer) { clearTimeout(lineTimer); lineTimer = null; }
+    el.guideLine.textContent = '';
+    el.guideBlock.classList.remove('is-on', 'is-switching');
+    sessionStartedAt = performance.now();
   }
 
-  // 숨 글 차오름: 숨 안내 글이 그 숨의 길이만큼 흐린 색에서 밝은 색으로 차오른다.
-  // 보고 알게 되는 것: 지금 숨을 얼마나 더 이어 가면 되는지. 다른 글은 늘 다 찬 채로 둔다.
-  let lastFill = { p: -1, s: -1 };
-  function setFill(node, key, value) {
-    const v = Math.round(clamp01(value) * 1000) / 1000;
-    if (lastFill[key] === v) return;
-    lastFill[key] = v;
-    node.style.setProperty('--fill', String(v));
-  }
-  function renderBreathFill(state) {
-    const { breath, status } = state;
-    if (status === SESSION_STATUS.PAUSED) return;
-    let fill = 1;
-    if (status === SESSION_STATUS.RUNNING) {
-      if (breath.stageId === 'steady-focus') fill = 1;
-      else if (breath.isManualTouch) fill = breath.phaseName === 'inhale' ? breath.breathValue : 1 - breath.breathValue;
-      else fill = breath.phaseProgress;
+  function setLine(text) {
+    if (text === shownText || text === pendingText) return;
+    pendingText = text;
+    if (lineTimer) clearTimeout(lineTimer);
+    if (!shownText || reduceMotionQuery.matches) {
+      shownText = text;
+      pendingText = '';
+      el.guideLine.textContent = text;
+      return;
     }
-    const onSecondary = Boolean(state.nsdrGuide) && status !== SESSION_STATUS.IDLE;
-    // 바뀌는 중인 큰 글은 다 찬 채로 물러난다 (새 숨의 0이 옛 글에 먼저 닿지 않게)
-    setFill(el.guidePrimaryText, 'p', onSecondary || guideTimer ? 1 : fill);
-    setFill(el.guideSecondaryText, 's', onSecondary ? fill : 1);
+    el.guideBlock.classList.add('is-switching');
+    lineTimer = setTimeout(() => {
+      lineTimer = null;
+      shownText = text;
+      pendingText = '';
+      el.guideLine.textContent = text;
+      el.guideBlock.classList.remove('is-switching');
+    }, 240);
+  }
+
+  function renderWords(state) {
+    const { breath, status } = state;
+    if (status === SESSION_STATUS.IDLE) {
+      setLine(BREATH_COPY.idle);
+      el.guideBlock.classList.add('is-on');
+      return;
+    }
+    const awake = !root.classList.contains('is-ambient');
+    const sinceStart = (performance.now() - sessionStartedAt) / 1000;
+    let text = breath.phaseLabel;
+    let on = false;
+    if (state.touchBreathEnabled && sinceStart < 8) {
+      text = UX_COPY.touchBreathHint;
+      on = true;
+    } else if (state.nsdrGuide) {
+      // 신체 이완 안내는 내용이라 40초마다 새 줄이 뜬다. 읽을 만큼만 머물고 물러난다.
+      text = state.nsdrGuide;
+      on = awake || (state.elapsedSec % 40) < GUIDE_SHOW_SEC;
+    }
+    setLine(text);
+    el.guideBlock.classList.toggle('is-on', on);
   }
 
   function setSwitch(node, on) {
     node.setAttribute('aria-checked', String(Boolean(on)));
   }
 
+  // ---------------------------------------------------------------- 숨 계기: 남은 초, 숨 곡선
+  // 숫자는 이 구간에서 남은 초다. 들이마실수록 굵어지고 내쉴수록 가늘어진다(브랜드의 굵기 대비가 곧 숨의 양).
+  let breathHistory = [];
+  let lastCountText = '';
+  let lastCountWeight = 0;
+  let lastCountMode = '';
+  function renderInstrument(state, primaryLabel) {
+    const { breath, status, protocol } = state;
+    if (el.primaryLabel.textContent !== primaryLabel) el.primaryLabel.textContent = primaryLabel;
+    el.primaryActionBtn.classList.toggle('is-solid', status !== SESSION_STATUS.RUNNING);
+
+    // 초점 장면은 숨을 세지 않는다(남은 시간을 보인다). 손끝 호흡은 스스로 쉬는 숨이라 세지 않는다.
+    const mode = status === SESSION_STATUS.IDLE ? 'none'
+      : breath.stageId === 'steady-focus' ? 'clock'
+        : state.touchBreathEnabled ? 'none' : 'breath';
+    if (mode !== lastCountMode) { lastCountMode = mode; root.dataset.count = mode; }
+    let text = '';
+    if (mode === 'clock') text = formatClock(state.remainingSec);
+    else if (mode === 'breath') {
+      const seg = (BREATH_CYCLES[breath.stageId] || []).find((x) => x.name === breath.phaseName);
+      const left = seg ? seg.dur * (1 - breath.phaseProgress) : 0;
+      text = String(Math.max(1, Math.ceil(left - 1e-6)));
+    }
+    if (text !== lastCountText) { lastCountText = text; el.kNum.textContent = text; }
+    const phaseText = status === SESSION_STATUS.IDLE ? '' : breath.phaseLabel;
+    if (el.kPhase.textContent !== phaseText) el.kPhase.textContent = phaseText;
+    const weight = mode === 'breath' ? Math.round((300 + 340 * breath.breathValue) / 20) * 20 : 300;
+    if (weight !== lastCountWeight) { lastCountWeight = weight; el.kCount.style.fontWeight = String(weight); }
+
+    // 손끝 호흡은 엔진 곡선과 다르게 쉬므로 실제로 쉰 숨을 기록해 그린다
+    let history = null;
+    if (state.touchBreathEnabled) {
+      const lastAt = breathHistory.length ? breathHistory[breathHistory.length - 1].t : -1;
+      if (state.elapsedSec < lastAt) breathHistory = [];
+      if (state.elapsedSec > lastAt) breathHistory.push({ t: state.elapsedSec, v: breath.breathValue });
+      while (breathHistory.length && breathHistory[0].t < state.elapsedSec - SCORE_WINDOW_SEC) breathHistory.shift();
+      history = breathHistory;
+    } else if (breathHistory.length) breathHistory = [];
+    if (view === 'session') score.drawLive(el.scoreLive, state, history);
+  }
+
+  // ---------------------------------------------------------------- 세션 상태 → 화면과 장면
   let lastRenderedStatus = null;
   function renderFromState(state) {
     const { protocol, breath, status } = state;
@@ -974,30 +1085,7 @@ export function mountSynkCalm(root) {
       if (view === 'session') wakeAmbientControls();
     }
 
-    const fills = el.journeyTrack.querySelectorAll('.seg-fill');
-    let nowSeg = 0;
-    if (protocol.id === 'reset' && fills.length === 3) {
-      fills[0].style.transform = `scaleX(${clamp01(state.progress / 0.20)})`;
-      fills[1].style.transform = `scaleX(${clamp01((state.progress - 0.20) / 0.65)})`;
-      fills[2].style.transform = `scaleX(${clamp01((state.progress - 0.85) / 0.15)})`;
-      nowSeg = state.progress < 0.20 ? 0 : state.progress < 0.85 ? 1 : 2;
-    } else if (fills[0]) {
-      fills[0].style.transform = `scaleX(${clamp01(state.progress)})`;
-    }
-    // 지금 지나는 구간의 길을 조금 밝혀, 처음에도 어디쯤인지 보이게 한다
-    fills.forEach((f, i) => {
-      const seg = f.parentElement;
-      if (seg && seg.classList.contains('is-now') !== (i === nowSeg)) seg.classList.toggle('is-now', i === nowSeg);
-    });
-
-    const stageText = stageFriendlyLabel(protocol, breath);
-    if (el.journeyLabel.textContent !== stageText) el.journeyLabel.textContent = stageText;
-    if (el.journeyMode.textContent !== protocol.cardTitle) el.journeyMode.textContent = protocol.cardTitle;
-
-    if (status === SESSION_STATUS.IDLE) updateGuide(BREATH_COPY.idle, '');
-    else if (state.nsdrGuide) updateGuide(state.nsdrGuide, breath.phaseLabel);
-    else updateGuide(breath.phaseLabel, '');
-    renderBreathFill(state);
+    renderWords(state);
 
     if (state.autoCooldownTransition && !shownAutoCooldownFlag) {
       shownAutoCooldownFlag = true;
@@ -1012,7 +1100,8 @@ export function mountSynkCalm(root) {
       shownAutoCooldownFlag = false;
     }
 
-    const clockText = formatClock(state.remainingSec);
+    // 아래 줄의 작은 시간은 남은 시간이다. 재생기처럼 빼기표를 붙여 지난 시간과 헷갈리지 않게 한다
+    const clockText = `−${formatClock(state.remainingSec)}`;
     if (clockText !== lastClockText) {
       lastClockText = clockText;
       el.timerReadout.textContent = clockText;
@@ -1028,28 +1117,23 @@ export function mountSynkCalm(root) {
     });
     if (Number(el.durationTabs.style.getPropertyValue('--idx')) !== activeIdx) moveJelly(el.durationTabs, activeIdx);
 
-    const primaryText = status === SESSION_STATUS.RUNNING ? UI_COPY.pause
+    // 멈춤 단추: 숨 쉬는 동안은 테 없는 「잠시 멈춤」 글이고, 멈추면 흰 이어 듣기 단추와 마치기가 나란히 선다
+    const primaryLabel = status === SESSION_STATUS.RUNNING ? UI_COPY.pause
       : status === SESSION_STATUS.PAUSED ? UI_COPY.resume : UI_COPY.start;
-    if (el.primaryActionBtn.textContent !== primaryText) el.primaryActionBtn.textContent = primaryText;
+    if (el.primaryActionBtn.getAttribute('aria-label') !== primaryLabel) el.primaryActionBtn.setAttribute('aria-label', primaryLabel);
+    renderInstrument(state, primaryLabel);
     root.classList.toggle('is-paused', status === SESSION_STATUS.PAUSED);
-    // 숨 쉬는 동안에는 아래 단추를 글 단추로 낮추고, 멈췄을 때만 다시 시작을 흰 알약으로 올린다
-    // 마치기는 언제나 한 단계 낮은 글 단추라 두 행동의 위계가 갈린다
-    el.primaryActionBtn.classList.toggle('is-quiet', status === SESSION_STATUS.RUNNING);
-    el.stopBtn.classList.toggle('is-plain', status === SESSION_STATUS.RUNNING || status === SESSION_STATUS.PAUSED);
+    root.classList.toggle('is-idle', status === SESSION_STATUS.IDLE);
 
     setSwitch(el.touchBreathSwitch, state.touchBreathEnabled);
-    el.touchHint.hidden = !state.touchBreathEnabled;
     el.stageSession.classList.toggle('is-touch-breath', state.touchBreathEnabled);
     el.autoCooldownSwitch.hidden = protocol.id !== 'focus';
     setSwitch(el.autoCooldownSwitch, state.autoCooldown);
     el.nsdrSwitch.hidden = protocol.id !== 'recover';
     setSwitch(el.nsdrSwitch, state.nsdrEnabled);
 
-    const tel = soundEngine.getTelemetry();
-    living.updateSession({
+    plate.updateSession({
       breathValue: breath.breathValue,
-      progress: state.progress,
-      lowEnergy: tel.lowEnergy,
       fadeGain: (breath.fadeGain ?? 1) * (status === SESSION_STATUS.PAUSED ? 0.8 : 1),
     });
 
@@ -1138,30 +1222,32 @@ export function mountSynkCalm(root) {
     if (!document.hidden && view === 'session' && session.getState().status === SESSION_STATUS.RUNNING) acquireWakeLock();
   });
 
-  // ---------------------------------------------------------------- 홈 조작
+  // ---------------------------------------------------------------- 첫 화면 조작
   window.addEventListener('pointermove', (e) => {
-    living.setPointer(e.clientX / Math.max(1, window.innerWidth), e.clientY / Math.max(1, window.innerHeight));
     if (view === 'session' && e.pointerType !== 'touch') wakeAmbientControls();
   }, { passive: true });
 
+  function startFocused() {
+    if (view !== 'home') return;
+    enterSession(PROTOCOLS[focusIdx].id, { autoStart: true });
+  }
+
   el.tiles.forEach((tile, idx) => {
-    const id = tile.getAttribute('data-protocol-id');
-    tile.addEventListener('pointerenter', (e) => {
-      if (e.pointerType === 'touch' || view !== 'home') return;
-      tile.classList.add('is-hovered');
-      setFocus(idx);
-    });
-    tile.addEventListener('pointerleave', () => tile.classList.remove('is-hovered'));
     tile.addEventListener('focus', () => {
       if (view === 'home' && tile.matches(':focus-visible')) setFocus(idx);
     });
+    // 장면 이름은 장면을 고르기만 한다. 시작은 아래 단추 하나가 맡는다.
     tile.addEventListener('click', () => {
-      if (view !== 'home') return;
-      enterSession(id, { autoStart: true });
+      if (view === 'home' && idx !== focusIdx) setFocus(idx);
     });
   });
+  el.playBtn.addEventListener('click', startFocused);
+  // 누른 것이 손끝으로도 느껴지게 짧게 한 번 떤다(되는 기기에서만)
+  const buzz = () => { try { navigator.vibrate?.(8); } catch (_) { /* 진동이 없는 기기 */ } };
+  el.playBtn.addEventListener('click', buzz);
+  el.primaryActionBtn.addEventListener('click', buzz);
 
-  // 휴대폰: 무대를 옆으로 밀면 장면이 바뀐다.
+  // 무대를 옆으로 밀면 장면이 바뀐다.
   let swipe = null;
   el.stageHome.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button, a')) return;
@@ -1183,11 +1269,13 @@ export function mountSynkCalm(root) {
   el.previewToggle.addEventListener('click', () => {
     previewEnabled = !previewEnabled;
     el.previewToggle.setAttribute('aria-checked', String(previewEnabled));
+    try { window.localStorage.setItem(PREVIEW_KEY, previewEnabled ? '1' : '0'); } catch (_) { /* 저장소를 못 쓰는 환경 */ }
+    audioArmed = true;
     if (previewEnabled && view === 'home') soundEngine.previewMode(PROTOCOLS[focusIdx]);
     else soundEngine.stopPreview();
   });
 
-  // ---------------------------------------------------------------- 회복실 조작
+  // ---------------------------------------------------------------- 세션 조작
   el.backToHomeBtn.addEventListener('click', goHome);
 
   for (const key of ['session', 'home']) {
@@ -1230,7 +1318,7 @@ export function mountSynkCalm(root) {
   el.touchBreathSwitch.addEventListener('click', () => {
     const next = !session.getState().touchBreathEnabled;
     session.setTouchBreathEnabled(next);
-    if (!next) living.setTouchGlow(false);
+    sessionStartedAt = performance.now();
     renderFromState(session.getState());
   });
   el.autoCooldownSwitch.addEventListener('click', () => {
@@ -1254,38 +1342,88 @@ export function mountSynkCalm(root) {
       soundEngine.resume();
     }
     if (!session.getState().touchBreathEnabled) return;
-    if (e.target.closest('button, input, a, .player, .titlebar, .more-menu')) return;
+    if (e.target.closest('button, input, a, .k-top, .k-foot, .more-menu')) return;
     activeTouchPointerId = e.pointerId;
     session.setTouchHolding(true);
-    living.setTouchGlow(true, e.clientX, e.clientY);
-  });
-  el.stageSession.addEventListener('pointermove', (e) => {
-    if (activeTouchPointerId !== null && e.pointerId === activeTouchPointerId) living.setTouchGlow(true, e.clientX, e.clientY);
   });
   function releaseTouchHold() {
     if (activeTouchPointerId === null) return;
     activeTouchPointerId = null;
     session.setTouchHolding(false);
-    living.setTouchGlow(false);
   }
   window.addEventListener('pointerup', releaseTouchHold);
   window.addEventListener('pointercancel', releaseTouchHold);
   window.addEventListener('blur', releaseTouchHold);
 
-  // ---------------------------------------------------------------- 완료 화면
-  for (const btn of el.ratingButtons) {
-    btn.addEventListener('click', () => {
-      const score = Number(btn.getAttribute('data-rating'));
-      el.ratingButtons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
-      moveJelly(el.ratingGrid, score - 1);
-      session.rateLastSession(score);
-      el.doneSavedMsg.textContent = `${RATING_LABELS[score]} 상태를 회복 기록에 저장했습니다.`;
-      if (openSheet === 'records') renderRecordsSheet();
+  // ---------------------------------------------------------------- 끝 화면: 손잡이 하나
+  // 끄는 대로 사진 판이 밝아진다. 보고 알게 되는 것: 오른쪽이 가볍고 맑은 쪽이라는 것. 놓으면 그 자리가 저장된다.
+  let liftValue = 0.5;
+  let liftRated = false;
+  const ratingOf = (v) => Math.round(clamp01(v) * 4) + 1;
+  function applyLift(v, { rated = liftRated } = {}) {
+    liftValue = clamp01(v);
+    const score = ratingOf(liftValue);
+    el.liftSlider.style.setProperty('--v', String(liftValue));
+    el.liftSlider.setAttribute('aria-valuenow', String(score));
+    el.liftSlider.dataset.score = String(score);
+    el.liftSlider.setAttribute('aria-valuetext', RATING_LABELS[score]);
+    el.liftSlider.classList.toggle('is-rated', rated);
+    el.liftNow.textContent = rated ? RATING_LABELS[score] : '';
+    plate.setLift(rated ? 0.10 + 0.90 * liftValue : 0.42);
+  }
+  function resetLift() {
+    liftRated = false;
+    applyLift(0.5, { rated: false });
+  }
+  function commitLift(v) {
+    liftRated = true;
+    const score = ratingOf(v);
+    applyLift((score - 1) / 4, { rated: true });
+    session.rateLastSession(score);
+    if (openSheet === 'records') renderRecordsSheet();
+  }
+  {
+    const node = el.liftSlider;
+    const fromX = (clientX) => {
+      const r = node.getBoundingClientRect();
+      const pad = 7; // 손잡이 반지름만큼 안쪽이 실제 길이다
+      return clamp01((clientX - r.left - pad) / Math.max(1, r.width - pad * 2));
+    };
+    node.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      node.setPointerCapture?.(e.pointerId);
+      node.classList.add('is-dragging');
+      liftRated = true;
+      applyLift(fromX(e.clientX), { rated: true });
+    });
+    node.addEventListener('pointermove', (e) => {
+      if (node.classList.contains('is-dragging') && node.hasPointerCapture?.(e.pointerId)) applyLift(fromX(e.clientX), { rated: true });
+    });
+    const end = () => {
+      if (!node.classList.contains('is-dragging')) return;
+      node.classList.remove('is-dragging');
+      commitLift(liftValue);
+    };
+    node.addEventListener('pointerup', end);
+    node.addEventListener('pointercancel', end);
+    node.addEventListener('keydown', (e) => {
+      const now = ratingOf(liftValue);
+      let next = null;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = liftRated ? now + 1 : now;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = liftRated ? now - 1 : now;
+      else if (e.key === 'Home') next = 1;
+      else if (e.key === 'End') next = 5;
+      else if (/^[1-5]$/.test(e.key)) next = Number(e.key);
+      else if (e.key === 'Enter' || e.key === ' ') next = now;
+      if (next === null) return;
+      e.preventDefault();
+      commitLift((Math.min(5, Math.max(1, next)) - 1) / 4);
     });
   }
   el.doneRestartBtn.addEventListener('click', () => {
-    resetDoneCheck();
-    living.setDone(false);
+    resetLift();
+    resetWords();
+    plate.setDone(false);
     setView('session');
     session.restart();
     renderFromState(session.getState());
@@ -1334,16 +1472,16 @@ export function mountSynkCalm(root) {
     }
 
     if (view === 'home') {
-      if (menuOpen) return; // 첫 화면 「더보기」가 열려 있으면 장면 넘기기 키는 쉬게 둔다
+      if (menuOpen) return;
+      const onControl = active && active !== document.body && active.closest('button, a');
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
         setFocus(focusIdx + (e.key === 'ArrowRight' ? 1 : -1));
-        el.tiles[focusIdx].focus({ preventScroll: true });
       } else if (/^[1-4]$/.test(e.key)) {
         setFocus(Number(e.key) - 1);
-        el.tiles[focusIdx].focus({ preventScroll: true });
-      } else if (e.key === 'Enter' && (!active || active === document.body)) {
-        enterSession(PROTOCOLS[focusIdx].id, { autoStart: true });
+      } else if ((e.key === 'Enter' || e.code === 'Space') && !onControl) {
+        e.preventDefault();
+        startFocused();
       }
       return;
     }
@@ -1352,10 +1490,7 @@ export function mountSynkCalm(root) {
       if (active && active !== document.body && active.closest('button, [role="slider"], a')) return;
       e.preventDefault();
       if (session.getState().touchBreathEnabled) {
-        if (!e.repeat) {
-          session.setTouchHolding(true);
-          living.setTouchGlow(true, window.innerWidth * 0.5, window.innerHeight * 0.5);
-        }
+        if (!e.repeat) session.setTouchHolding(true);
       } else {
         session.togglePause();
       }
@@ -1365,7 +1500,6 @@ export function mountSynkCalm(root) {
   window.addEventListener('keyup', (e) => {
     if (e.code === 'Space' && view === 'session' && session.getState().touchBreathEnabled) {
       session.setTouchHolding(false);
-      living.setTouchGlow(false);
     }
   });
   window.addEventListener('keydown', () => { if (view === 'session') wakeAmbientControls(); }, true);
@@ -1391,6 +1525,7 @@ export function mountSynkCalm(root) {
   }
   focusIdx = -1;
   setFocus(startIdx, { silent: true, immediate: true });
+  resetLift();
 
   if (qView === 'session') {
     enterSession(PROTOCOLS[startIdx].id, { autoStart: true, immediate: true });
@@ -1402,8 +1537,8 @@ export function mountSynkCalm(root) {
     session.selectMode(PROTOCOLS[startIdx].id);
     const proto = session.getState().protocol;
     applyProtocolVisuals(proto);
-    living.setSessionPresence(true, { immediate: true });
-    living.setDone(true, { immediate: true });
+    plate.setSessionPresence(true, { immediate: true });
+    plate.setDone(true, { immediate: true });
     el.doneMeta.textContent = `${proto.cardTitle} ${formatMinutesLabel(proto.defaultDurationSec)}`;
     setView('done');
   } else {
@@ -1415,6 +1550,9 @@ export function mountSynkCalm(root) {
   else if (qDrawer === 'records') openSheetPanel('records');
   else if (qDrawer === 'science') openSheetPanel('science');
 
+  // 여는 순간: 검은 화면에서 장면이 한 번 숨을 들이쉬듯 밝아 온다(한 번뿐).
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('is-opening')));
+
   if (typeof window !== 'undefined') {
     window.__synkCalmDebug = {
       getView: () => view,
@@ -1425,16 +1563,15 @@ export function mountSynkCalm(root) {
       getTelemetry: () => soundEngine.getTelemetry(),
       getAnalytics: () => session.getAnalytics(),
       getPresets: () => session.getPresets(),
-      isWebGL: () => living.isWebGL(),
-      getLoadedTextures: () => living.getLoadedCount(),
-      isDepthLoaded: () => living.isDepthLoaded(),
-      getFrameCount: () => living.getFrameCount(),
-      getTransition: () => living.getTransition(),
-      getWorld: () => living.getWorld(),
+      getLift: () => ({ value: liftValue, rated: liftRated }),
+      getLoadedPlates: () => plate.getLoadedCount(),
+      getFrameCount: () => plate.getFrameCount(),
+      getWorld: () => plate.getWorld(),
+      getShade: () => plate.getShade(),
       session,
       soundEngine,
       storage,
-      living,
+      plate,
     };
   }
 
@@ -1443,7 +1580,7 @@ export function mountSynkCalm(root) {
       if (ambientTimer) clearTimeout(ambientTimer);
       if (cooldownNoticeTimer) clearTimeout(cooldownNoticeTimer);
       releaseWakeLock();
-      living.destroy();
+      plate.destroy();
       session.destroy();
       soundEngine.destroy();
     },
