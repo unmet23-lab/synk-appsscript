@@ -1,0 +1,113 @@
+name: build-shortform-ffmpeg-macos
+
+# 쇼트폼 FFmpeg 8.1.4 macOS 정적 빌드(LGPL-2.1 + OpenH264). 수동 실행만 한다.
+# 빌드 스크립트: desktop/tools/build-shortform-ffmpeg-macos.sh (소스 SHA-256 고정, 빌드 뒤 5중 검증)
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: '두 아키텍처 ZIP과 핀 JSON을 GitHub 릴리스에 올린다'
+        type: boolean
+        required: false
+        default: true
+      release_tag:
+        description: '올릴 릴리스 태그'
+        type: string
+        required: false
+        default: shortform-ffmpeg-macos-8.1.4
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-shortform-ffmpeg-macos
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
+    steps:
+      - name: Checkout build script
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            desktop/tools/build-shortform-ffmpeg-macos.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Install build tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: brew install meson ninja pkg-config nasm
+
+      - name: Build and verify
+        run: bash desktop/tools/build-shortform-ffmpeg-macos.sh --arch=${{ matrix.arch }} --out=out/${{ matrix.arch }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: shortform-ffmpeg-darwin-${{ matrix.arch }}
+          path: |
+            out/${{ matrix.arch }}/shortform-ffmpeg-8.1.4-darwin-${{ matrix.arch }}.zip
+            out/${{ matrix.arch }}/pins-darwin-${{ matrix.arch }}.json
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: build
+    if: ${{ inputs.publish_release == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shortform-ffmpeg-darwin-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd dist
+          files="shortform-ffmpeg-8.1.4-darwin-arm64.zip shortform-ffmpeg-8.1.4-darwin-x64.zip pins-darwin-arm64.json pins-darwin-x64.json"
+          for f in $files; do
+            test -s "$f" || { echo "missing artifact: $f" >&2; exit 1; }
+          done
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" $files --clobber
+          else
+            gh release create "$RELEASE_TAG" $files \
+              --target "$TARGET_SHA" \
+              --title "Shortform FFmpeg 8.1.4 for macOS (LGPL + OpenH264)" \
+              --notes "Static FFmpeg 8.1.4 ffmpeg/ffprobe for macOS arm64 and x64 (LGPL-2.1, OpenH264, FreeType, HarfBuzz, FriBidi). Pins are in pins-darwin-*.json."
+          fi
+          {
+            echo "## Shortform FFmpeg macOS release: \`$RELEASE_TAG\`"
+            echo
+            for arch in arm64 x64; do
+              echo "### darwin-$arch"
+              echo
+              echo '```json'
+              cat "pins-darwin-$arch.json"
+              echo '```'
+              echo
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat pins-darwin-arm64.json pins-darwin-x64.json
