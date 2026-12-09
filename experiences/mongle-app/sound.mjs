@@ -41,7 +41,7 @@ export function createSound(win = window) {
         if (win.navigator.audioSession) win.navigator.audioSession.type = 'playback';
         ctx = new AC();
       }
-      if (ctx?.state === 'suspended' || ctx?.state === 'interrupted') ctx.resume();
+      if (ctx?.state === 'suspended' || ctx?.state === 'interrupted') ctx.resume()?.catch(() => {});
     } catch { ctx = null; }
   }
   async function play(key) {

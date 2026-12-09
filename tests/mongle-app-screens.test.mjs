@@ -131,6 +131,9 @@ test('튜터가 한 말은 줄 번호로 남고, 옛 저장 값에는 빈 칸으
   let st = P.addSaid(P.freshState(), { key: '2026-12-14', reason: 'day.open', id: 'open.k01', rec: 'rec-2026-12-14-1' });
   assert.equal(P.saidToday(st, '2026-12-14', 'day.open').id, 'open.k01');
   assert.equal(P.saidToday(st, '2026-12-15', 'day.open'), null);
+  // 같은 날 튜터를 바꾸면 앞 튜터의 줄이 아니라 지금 튜터가 이미 한 줄을 찾는다
+  const both = P.addSaid(st, { key: '2026-12-14', reason: 'day.open', id: 'open.m01' });
+  assert.equal(P.saidToday(both, '2026-12-14', 'day.open', (s) => s.id.startsWith('open.m')).id, 'open.m01');
   for (let i = 0; i < P.SAID_KEEP + 20; i++) st = P.addSaid(st, { key: '2026-12-15', reason: 'unit.due', id: `x${i}` });
   assert.equal(st.said.length, P.SAID_KEEP);
   const s = mem();
@@ -145,4 +148,21 @@ test('코치를 여는 조건: 이름표(label)는 주지 않거나 함수다. �
   assert.ok(COACH_OPTIONS.label === undefined || typeof COACH_OPTIONS.label === 'function');
   assert.equal(COACH_OPTIONS.gameId, 'mongle-app');
   assert.match(read('app.mjs'), /Atlas\.coach\(\{ \.\.\.COACH_OPTIONS,/);
+});
+
+test('자판과 화면 읽기: 필수 단계의 누르는 자리는 이름과 자판 누르기를 갖는다', async () => {
+  const { jamoOf, pieceName, wordOf } = await import('../experiences/mongle-app/glyphs.mjs');
+  assert.deepEqual(jamoOf('꽃'), ['ㄲ', 'ㅗ', 'ㅊ']);
+  assert.equal(pieceName('방', [2], 3), 'ㅇ');
+  assert.equal(pieceName('빵', [1], 4), 'ㅂ');
+  assert.equal(pieceName('가', [0], 3), '가'); // 조각 수가 낱자 수와 다르면 만들 글자로 부른다
+  assert.equal(wordOf([['가', '#000'], ['방', '#000']]), '가방');
+  const frames = read('frames.mjs');
+  for (const want of [/id="gO" role="button" tabindex="0" aria-label/, /id="gw" role="img"/, /pressKey\(bx,/, /pressKey\(pc,/, /pressKey\(box,/, /aria-label="방, /]) assert.match(frames, want);
+});
+
+test('그림을 기다리는 동안 앞 화면은 눌리지 않고, 비우기는 엔진이 열릴 때까지 기다린다', () => {
+  const app = read('app.mjs');
+  assert.equal(app.match(/if \(wait\) \{ el\.inert = true;/g)?.length, 2);
+  assert.match(app, /await coaching;[\s\S]{0,200}coach\.reset\(\)/);
 });

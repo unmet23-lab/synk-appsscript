@@ -438,3 +438,10 @@ test('연습 기록 비우기: 진도 · 선언 · 권함이 함께 지워지고
   assert.equal(st.open, 'day');
   assert.equal(st.day, 1);
 });
+
+test('하루가 시작한 순간은 그날 새벽 4시다: 03:59는 앞날, 04:00부터 그날', async () => {
+  const { dayStart, dayKey } = await import('../experiences/mongle-app/lib/progress.mjs');
+  const ms = dayStart('2026-12-16');
+  assert.equal(dayKey(ms), '2026-12-16');
+  assert.equal(dayKey(ms - 1), '2026-12-15');
+});

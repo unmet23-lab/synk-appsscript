@@ -141,3 +141,16 @@ export function chunks(ch,px,color,size){
   return last?[...row,last]:row}
 /* 조각이 들어갈 빈자리: 판의 천을 눌러 놓은 자국처럼, 같은 모양을 짙은 베이지로 깔고 위쪽 안에 그늘을 준다 */
 export function dent(lo,hi){soften(lo);soften(hi);const g=lo.getContext('2d');g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-atop';g.filter=`blur(${1.6*DPR}px)`;g.drawImage(hi,0,2.4*DPR);g.restore();return lo}
+/* 화면을 읽어 주는 도구와 자판으로 쓰는 사람에게 줄 이름과 누르기 */
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', JONG = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
+const DOUBLE = { ㄲ: 'ㄱ', ㄸ: 'ㄷ', ㅃ: 'ㅂ', ㅆ: 'ㅅ', ㅉ: 'ㅈ' };
+export const jamoOf = (ch) => { const n = ch.codePointAt(0) - 0xac00; if (n < 0 || n > 11171) return [ch]; const last = JONG[n % 28].trim(); return [CHO[Math.floor(n / 588)], JUNG[Math.floor((n % 588) / 28)], ...(last ? [last] : [])]; };
+// 글자 만들기의 조각 이름. 조각 차례(왼쪽부터, 받침은 맨 끝)가 낱자 차례와 맞을 때만 낱자로 부르고, 아니면 만들 글자로 부른다
+export function pieceName(word, idx, total) {
+  const split = [...word].flatMap(jamoOf).flatMap((j) => (DOUBLE[j] ? [DOUBLE[j], DOUBLE[j]] : [j]));
+  return split.length === total ? idx.map((i) => split[i]).join(' ') : word;
+}
+export const wordOf = (p) => (typeof p === 'string' ? p : [...p].map((x) => (typeof x === 'string' ? x : x?.ch ?? x?.[0] ?? '')).join(''));
+export function pressKey(node, go) {
+  node.addEventListener('keydown', (e) => { if (e.target === node && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(); } });
+}

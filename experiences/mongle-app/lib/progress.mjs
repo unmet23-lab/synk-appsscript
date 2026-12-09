@@ -92,6 +92,11 @@ export const daysBetween = (a, b) => Math.round((keyMs(b) - keyMs(a)) / DAY_MS);
 export const weekdayOf = (key) => new Date(keyMs(key)).getUTCDay();
 
 // 이 순간이 속한 하루가 끝나는 때(다음 새벽 4시)의 ms
+// 'YYYY-MM-DD' 하루가 시작한 순간(그날 새벽 4시)
+export function dayStart(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d, DAY_START_HOUR).getTime();
+}
 export function nextDayStart(now, opts = {}) {
   const ms = toMs(now);
   const off = offsetOf(ms, opts);
@@ -210,7 +215,8 @@ export function setHalfway(state, { day, order, at }) {
   return { ...state, halfway: at > 0 ? { day, order, at } : null };
 }
 export const halfwayAt = (state, day, order) => (state.halfway?.day === day && state.halfway.order === order ? state.halfway.at : 0);
-export const saidToday = (state, key, reason) => state.said.find((s) => s.key === key && s.reason === reason) ?? null;
+// fits: 지금 튜터의 줄인지 가리는 조건(같은 날 튜터를 바꾸면 앞 튜터의 줄은 건너뛴다)
+export const saidToday = (state, key, reason, fits = () => true) => state.said.find((s) => s.key === key && s.reason === reason && fits(s)) ?? null;
 export const addSaid = (state, { key, reason, id, rec = null }) => ({ ...state, said: [...state.said, { key, reason, id, rec }].slice(-SAID_KEEP) });
 
 export function ordersFor(day) {

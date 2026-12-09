@@ -107,10 +107,11 @@ let turn = 0;
 function show(make) {
   const mine = ++turn;
   return new Promise((res) => {
-    const open = (screen) => { if (mine !== turn) return; onNext = res; redraw = () => draw(make()); draw(screen); };
+    const open = (screen) => { if (mine !== turn) return; el.inert = false; onNext = res; redraw = () => draw(make()); draw(screen); };
     const screen = make();
     const wait = pictures(screen.html);
-    if (wait) wait.then(() => open(screen)); else open(screen);
+    // 그림을 기다리는 동안 남아 있는 앞 화면은 눌리지 않는다(두 번 누르면 판이 두 번 열렸다)
+    if (wait) { el.inert = true; wait.then(() => open(screen)); } else open(screen);
   });
 }
 function next(value) { const f = onNext; onNext = null; f?.(value); }
@@ -158,13 +159,12 @@ function complete(order) {
 }
 
 /* ── 튜터의 말 ── */
-function tutorSay(reason, { slots = {}, sticky = false, advise = false } = {}) {
+function tutorSay(reason, { slots = {}, sticky = false, advise = false, key = status().today } = {}) {
   const tutor = state.prefs.tutor;
   if (!tutor || !LINES) return null;
-  const key = status().today;
   const base = { reason, lang: lang(), tutor, slots };
   if (sticky) {
-    const was = P.saidToday(state, key, reason);
+    const was = P.saidToday(state, key, reason, (s) => tutorLineById(s.id, base, LINES));
     const line = was && tutorLineById(was.id, base, LINES);
     if (line) return line.text;
   }
@@ -302,9 +302,11 @@ const endPic = (day) => (day === 1 ? 'dayend' : `dayend${day}`);
 async function runNight(day) {
   // 다음 화면의 사진과 튜터 얼굴을 미리 받아 둔다(느린 전화에서 빈 카드가 먼저 보였다)
   [endPic(day), 'day1', 'tutor-kkamong', 'tutor-marin'].forEach((k) => { new Image().src = img(k); });
-  const since = P.nextDayStart(now()) - 86_400_000;
+  // 새벽 4시를 넘겨 들어와도 방금 닫은 Day를 하던 날의 것을 본다
+  const key = state.closed.findLast?.((c) => c.day === day)?.key ?? status().today;
+  const since = P.dayStart(key);
   const missed = record.missedSince(since).filter((w) => SPOT_OF[w]).slice(0, 3);
-  const today = tutorSay('day.close', { sticky: true });
+  const today = tutorSay('day.close', { sticky: true, key });
   const ahead = t().preview[day + 1];
   const tail = () => `${tutorRow(today, t().today, 'tline')}${ahead ? `<div class="tut"><img src="" alt="" style="visibility:hidden"><p>${esc(ahead)}</p></div>` : ''}`.replace('<img src="" alt="" style="visibility:hidden">', '<span style="width:40px;flex:none"></span>');
   if (missed.length) startSet('night', missed.length);
@@ -552,18 +554,18 @@ function openCard(d) {
 /* ── 설정 ── */
 function settings() {
   let asking = false;
-  const seg = (name, opts) => `<div class="seg" role="group">${opts.map(([v, text, face]) => `<button data-k="${name}" data-v="${v}" aria-pressed="${String(name === 'language' ? lang() : state.prefs[name]) === v}">${face ? `<img src="${img(`tutor-${face}`)}" alt="">` : ''}<span>${esc(text)}</span></button>`).join('')}</div>`;
+  const seg = (name, opts, title) => `<div class="seg" role="group" aria-label="${esc(title)}">${opts.map(([v, text, face]) => `<button data-k="${name}" data-v="${v}" aria-pressed="${String(name === 'language' ? lang() : state.prefs[name]) === v}">${face ? `<img src="${img(`tutor-${face}`)}" alt="">` : ''}<span>${esc(text)}</span></button>`).join('')}</div>`;
   const make = () => {
     const s = t().set;
     const row = (name, body) => `<div class="srow"><p class="nm">${esc(name)}</p>${body}</div>`;
     return {
       html: `<div class="scr"><button class="x" data-x aria-label="${esc(t().close)}">${XI}</button><div class="setb"><h1>${esc(t().settings)}</h1>
-        ${row(s.language, seg('language', [['mn', 'Монгол'], ['en', 'English']]))}
-        ${state.closed.length ? row(s.tutor, seg('tutor', [['kkamong', '까몽', 'kkamong'], ['marin', '마린', 'marin']])) + row(s.talk, seg('tutorTalk', [['morning_night', s.talkBoth], ['night', s.talkNight]])) : ''}
-        ${row(s.finger, seg('fingerGuide', [['once_per_new_frame', s.on], ['off', s.off]]))}
-        ${row(s.motion, seg('reduceMotion', [['system', s.motionDevice], ['on', s.motionLess]]))}
-        ${row(s.calendar, seg('calendar', [['shown', s.show], ['hidden', s.hide]]))}
-        ${row(s.clear, asking ? `<p class="ask">${esc(s.clearAsk)}</p><div class="seg"><button data-keep>${esc(s.keep)}</button><button data-clear>${esc(s.clearYes)}</button></div>` : `<button class="wipe" data-ask>${esc(s.clear)}</button>`)}</div></div>`,
+        ${row(s.language, seg('language', [['mn', 'Монгол'], ['en', 'English']], s.language))}
+        ${state.closed.length ? row(s.tutor, seg('tutor', [['kkamong', '까몽', 'kkamong'], ['marin', '마린', 'marin']], s.tutor)) + row(s.talk, seg('tutorTalk', [['morning_night', s.talkBoth], ['night', s.talkNight]], s.talk)) : ''}
+        ${row(s.finger, seg('fingerGuide', [['once_per_new_frame', s.on], ['off', s.off]], s.finger))}
+        ${row(s.motion, seg('reduceMotion', [['system', s.motionDevice], ['on', s.motionLess]], s.motion))}
+        ${row(s.calendar, seg('calendar', [['shown', s.show], ['hidden', s.hide]], s.calendar))}
+        ${row(s.clear, asking ? `<p class="ask">${esc(s.clearAsk)}</p><div class="seg" role="group" aria-label="${esc(s.clear)}"><button data-keep>${esc(s.keep)}</button><button data-clear>${esc(s.clearYes)}</button></div>` : `<button class="wipe" data-ask>${esc(s.clear)}</button>`)}</div></div>`,
       mount(r) {
         r.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { state = P.setPrefs(state, { [b.dataset.k]: b.dataset.v }); save(); again(); }; });
         const on = (q, f) => { const b = r.querySelector(q); if (b) b.onclick = f; };
@@ -580,13 +582,17 @@ function settings() {
 async function wipe() {
   endSet(false);
   const language = state.prefs.language;
+  el.inert = true;
   try {
-    if (coach) { const r = await coach.reset(); if (!r?.ok) { toast(t().set.clearFail); return; } }
+    // 엔진이 아직 열리는 중이면 기다리고, 못 열렸으면 한 번 더 연다. 그래도 없으면 비우지 않고 알린다(진도만 비우면 지난 기억이 새 Day 1에 이어진다)
+    await coaching;
+    if (!coach) await (coaching = openCoach());
+    if (!coach || !(await coach.reset())?.ok) { el.inert = false; toast(t().set.clearFail); return; }
     ({ state, recs } = P.clearPracticeRecords(storage));
     if (language) { state = P.setPrefs(state, { language }); save(); }
     record = createRecord({ coach });
     home();
-  } catch (e) { console.warn(e); toast(t().set.clearFail); }
+  } catch (e) { el.inert = false; console.warn(e); toast(t().set.clearFail); }
 }
 
 function home() {
@@ -599,12 +605,13 @@ function home() {
   const mine = turn;
   const make = () => (fresh ? title() : mapScreen());
   const screen = make();
-  const open = () => { if (mine !== turn) return; redraw = () => draw(make()); draw(screen); };
+  const open = () => { if (mine !== turn) return; el.inert = false; redraw = () => draw(make()); draw(screen); };
   const wait = pictures(screen.html);
-  if (wait) wait.then(open); else open();
+  if (wait) { el.inert = true; wait.then(open); } else open();
 }
 
 /* ── 시작 ── */
+let coaching = null;
 async function openCoach() {
   try {
     const loaded = await import('/atlas/loader.js');
@@ -621,7 +628,7 @@ async function boot() {
   addEventListener('pointerdown', () => sound.unlock(), { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) sound.stop(); else if (!onNext && !set && el.querySelector('.home-a, .home-b')) home(); });
   const json = (u) => fetch(u).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${u} ${r.status}`))));
-  const coaching = openCoach();
+  coaching = openCoach();
   const [d1, d2, d3, lines] = await Promise.all([json('days/01.json'), json('days/02.json'), json('days/03.json'), json('tutor/lines.json'),
     document.fonts.load('760 48px "SUIT Variable"', '가'), document.fonts.load('650 20px "Inter Tight"', 'Aя'), loadFelt(img('felt'))]);
   DAYS = { 1: d1, 2: d2, 3: d3 }; LINES = lines;
