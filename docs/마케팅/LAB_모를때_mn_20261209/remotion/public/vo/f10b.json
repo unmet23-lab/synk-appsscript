@@ -1,0 +1,62 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "f10b",
+ "text": "야, 그냥 몰라~ 하면 돼!",
+ "dur": 2.518,
+ "words": [
+  {
+   "text": "야,",
+   "start": 0.03,
+   "end": 0.131
+  },
+  {
+   "text": "그냥",
+   "start": 0.452,
+   "end": 0.673
+  },
+  {
+   "text": "몰라~",
+   "start": 0.733,
+   "end": 1.476
+  },
+  {
+   "text": "하면",
+   "start": 1.676,
+   "end": 1.917
+  },
+  {
+   "text": "돼!",
+   "start": 1.978,
+   "end": 2.518
+  }
+ ],
+ "source": {
+  "key": "846751c66fefc4a9f3463c995fd1aab8",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 12212,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "친구가 갑자기 자기한테 90도 절로 잘 모르겠습니다라고 하자 황당하면서도 웃음이 터져 편하게 받아친다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 236
+ }
+}

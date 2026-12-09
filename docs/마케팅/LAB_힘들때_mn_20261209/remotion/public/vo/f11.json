@@ -1,0 +1,62 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "f11",
+ "text": "많이 힘들었지? 네 잘못 아니야!",
+ "dur": 2.53,
+ "words": [
+  {
+   "text": "많이",
+   "start": 0.02,
+   "end": 0.281
+  },
+  {
+   "text": "힘들었지?",
+   "start": 0.342,
+   "end": 0.803
+  },
+  {
+   "text": "네",
+   "start": 1.165,
+   "end": 1.225
+  },
+  {
+   "text": "잘못",
+   "start": 1.285,
+   "end": 1.566
+  },
+  {
+   "text": "아니야!",
+   "start": 1.627,
+   "end": 2.53
+  }
+ ],
+ "source": {
+  "key": "bb0794969133ed42e80f62a07b22cbaa",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 11213,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "방금 자기를 위로해 주던 친구가 시험에 떨어져 울먹이자, 따뜻한 호빵을 반으로 갈라 건네며 친구가 해 준 말을 그대로 다정하고 따뜻하게 돌려준다.",
+   "next": "같이 먹자!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 197
+ }
+}

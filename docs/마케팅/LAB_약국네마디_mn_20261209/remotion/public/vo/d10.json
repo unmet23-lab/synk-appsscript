@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "d10",
+ "text": "어… 네…?",
+ "dur": 1.457,
+ "words": [
+  {
+   "text": "어…",
+   "start": 0.17,
+   "end": 0.25
+  },
+  {
+   "text": "네…?",
+   "start": 1.418,
+   "end": 1.457
+  }
+ ],
+ "source": {
+  "key": "911339f638e0aeb48fe776a84664bbb1",
+  "voice": {
+   "id": "tc_6a3350f8e5a50a4abe948fa8",
+   "name": "도윤"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 11214,
+   "lufs": -16,
+   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+   "prev": "손님이 자기한테 약 봉투를 밀어 주며 하루 세 번 드세요라고 하자, 코를 훌쩍이던 약사가 멍하니 봉투를 받아 들며 얼떨떨하게 대답한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 186
+ }
+}

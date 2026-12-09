@@ -1,0 +1,62 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m10",
+ "text": "약사님, 하루 세 번 드세요!",
+ "dur": 1.854,
+ "words": [
+  {
+   "text": "약사님,",
+   "start": 0.02,
+   "end": 0.606
+  },
+  {
+   "text": "하루",
+   "start": 0.707,
+   "end": 0.889
+  },
+  {
+   "text": "세",
+   "start": 0.95,
+   "end": 1.031
+  },
+  {
+   "text": "번",
+   "start": 1.091,
+   "end": 1.212
+  },
+  {
+   "text": "드세요!",
+   "start": 1.273,
+   "end": 1.854
+  }
+ ],
+ "source": {
+  "key": "a051f1999e1531f8c306e58812fedf7a",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 10214,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "방금 받은 약 봉투를 약사 쪽으로 슬쩍 밀어 주면서, 아까 약사가 했던 말을 귀엽고 진지하게 그대로 돌려준다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 490
+ }
+}

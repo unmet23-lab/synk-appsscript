@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m6",
+ "text": "하루에 몇 번 먹어요?",
+ "dur": 1.458,
+ "words": [
+  {
+   "text": "하루에",
+   "start": 0.13,
+   "end": 0.373
+  },
+  {
+   "text": "몇",
+   "start": 0.494,
+   "end": 0.635
+  },
+  {
+   "text": "번",
+   "start": 0.696,
+   "end": 0.797
+  },
+  {
+   "text": "먹어요?",
+   "start": 0.857,
+   "end": 1.458
+  }
+ ],
+ "source": {
+  "key": "c07e0b436f496967fe7bac5ad57c4996",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 6214,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "약 봉투를 챙겨 주는 약사에게 외국인 학생이 호기심 어린 눈으로 정중하게 복용 횟수를 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 465
+ }
+}

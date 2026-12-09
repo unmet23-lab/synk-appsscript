@@ -1,0 +1,134 @@
+{
+  "_예산": 180,
+  "_배우는말": [
+    {
+      "말": "몰라~",
+      "한글": "몰라~",
+      "읽기": "молла~",
+      "뜻": "Мэдэхгүй ээ",
+      "초": 2.7,
+      "칸": [
+        "s2"
+      ],
+      "음성": [
+        "m2"
+      ]
+    },
+    {
+      "말": "잘 모르겠어요",
+      "한글": "잘 모르겠어요…",
+      "읽기": "жал морыгэссөё",
+      "뜻": "Сайн мэдэхгүй байна",
+      "초": 3.6,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "m5"
+      ]
+    },
+    {
+      "말": "잘 모르겠습니다!!",
+      "한글": "잘 모르겠습니다!!",
+      "읽기": "жал морыгэссымнида!",
+      "뜻": "Сайн мэдэхгүй байна",
+      "초": 4.2,
+      "칸": [
+        "s8"
+      ],
+      "음성": [
+        "m8"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "taps the blank cream felt notebook twice with his finger"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "rocks its smooth coral wool dome playfully from side to side"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "points softly down the alley as she asks politely"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "abruptly freezes mid-motion and pulls its dome slightly back"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "lowers its whole coral dome smoothly into a polite 45-degree bow"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "gestures firmly toward Mongle as he calls on Mongle"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "instantly squashes and shrinks its whole dome down tiny like a little bean"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "snaps sharply down into a dramatic rigid 90-degree formal bow"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "claps both felt hands cheerfully three times"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "snaps abruptly into a dramatic stiff 90-degree formal bow toward its own friend"
+  }
+}

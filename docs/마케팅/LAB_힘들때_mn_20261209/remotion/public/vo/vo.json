@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 0.95,
+  "seed": 2213,
+  "lufs": -16
+ },
+ "made": "2026-12-09T10:18:16.118Z",
+ "lines": [
+  {
+   "id": "m2",
+   "text": "많이 힘들었지?",
+   "dur": 1.517,
+   "syllablesPerSec": 3.96,
+   "src": "m2.wav",
+   "key": "aaf3b86ea87ac065f3650996ec294db4",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "수고했어.",
+   "dur": 1.024,
+   "syllablesPerSec": 3.91,
+   "src": "m3.wav",
+   "key": "44158cf2f9d67a12db86b8168e62071c",
+   "words": 1
+  },
+  {
+   "id": "m5",
+   "text": "네 잘못 아니야.",
+   "dur": 1.982,
+   "syllablesPerSec": 3.03,
+   "src": "m5.wav",
+   "key": "a72ade552342196243a34d8268185aef",
+   "words": 3
+  },
+  {
+   "id": "m6",
+   "text": "따뜻한 거 먹으러 가자!",
+   "dur": 1.461,
+   "syllablesPerSec": 6.16,
+   "src": "m6.wav",
+   "key": "541f2e92d2d02b38a6e06424d43873ec",
+   "words": 4
+  },
+  {
+   "id": "f7",
+   "text": "고마워, 몽글아! 가자!",
+   "dur": 1.6,
+   "syllablesPerSec": 5,
+   "src": "f7.wav",
+   "key": "e8546b9da049860b9e8ea7a55b1d69e4",
+   "words": 3
+  },
+  {
+   "id": "m10",
+   "text": "으앙…",
+   "dur": 0.483,
+   "syllablesPerSec": 4.14,
+   "src": "m10.wav",
+   "key": "ca3a08c7e5b4f6d996dce28aaced5a50",
+   "words": 1
+  },
+  {
+   "id": "f11",
+   "text": "많이 힘들었지? 네 잘못 아니야!",
+   "dur": 2.53,
+   "syllablesPerSec": 4.74,
+   "src": "f11.wav",
+   "key": "bb0794969133ed42e80f62a07b22cbaa",
+   "words": 5
+  }
+ ]
+}

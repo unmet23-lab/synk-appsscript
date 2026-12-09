@@ -1,0 +1,147 @@
+{
+  "_예산": 180,
+  "_배우는말": [
+    {
+      "말": "감기약 주세요.",
+      "한글": "감기약 주세요.",
+      "읽기": "камгияк жусэё.",
+      "뜻": "Ханиадны эм өгнө үү.",
+      "초": 3.6,
+      "칸": [
+        "s2"
+      ],
+      "음성": [
+        "m2"
+      ]
+    },
+    {
+      "말": "목이 아파요.",
+      "한글": "목이 아파요.",
+      "읽기": "моги апаё.",
+      "뜻": "Хоолой өвдөж байна.",
+      "초": 3,
+      "칸": [
+        "s3"
+      ],
+      "음성": [
+        "m3"
+      ]
+    },
+    {
+      "말": "열이 나요.",
+      "한글": "열이 나요.",
+      "읽기": "ёри наё.",
+      "뜻": "Халуурч байна.",
+      "초": 2.5,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "m5"
+      ]
+    },
+    {
+      "말": "하루에 몇 번 먹어요?",
+      "한글": "하루에 몇 번 먹어요?",
+      "읽기": "харуэ мёт ппөн могөё?",
+      "뜻": "Өдөрт хэдэн удаа уух вэ?",
+      "초": 4.8,
+      "칸": [
+        "s6"
+      ],
+      "음성": [
+        "m6"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "hops lightly up onto the counter and droops softly"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "sets the small plain soft-orange felt pill box down"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "places the small honey-yellow felt lozenge jar right next to"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "discreetly dabs his faintly pink felt nose twice"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "subtly tilts his head slightly aside hiding a tiny sniffle"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "tilts its coral dome curiously forward with bright glossy black bead eyes"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "slides the neat plain white paper-felt medicine pouch smoothly forward"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "snaps his head sideways into the crook of his white lab-coat elbow in one huge comical sneeze"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "slowly tilts its whole coral dome inquiringly to one side"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "nudge the white paper-felt medicine pouch cleanly back across the counter"
+  }
+}

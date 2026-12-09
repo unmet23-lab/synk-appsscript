@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "d1",
+ "text": "어디가 아프세요?",
+ "dur": 1.686,
+ "words": [
+  {
+   "text": "어디가",
+   "start": 0.16,
+   "end": 0.787
+  },
+  {
+   "text": "아프세요?",
+   "start": 0.848,
+   "end": 1.686
+  }
+ ],
+ "source": {
+  "key": "d61c0c477eff93fdc670a7e1c82ade2f",
+  "voice": {
+   "id": "tc_6a3350f8e5a50a4abe948fa8",
+   "name": "도윤"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1214,
+   "lufs": -16,
+   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+   "prev": "따뜻한 한국 약국 카운터에서 친절한 젊은 약사가 감기 걸린 손님을 보고 걱정스럽고 상냥하게 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 166
+ }
+}

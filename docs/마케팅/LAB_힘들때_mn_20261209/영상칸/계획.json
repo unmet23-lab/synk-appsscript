@@ -1,0 +1,156 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "많이 힘들었지?",
+      "한글": "많이 힘들었지?",
+      "읽기": "мани химдырөжжи?",
+      "뜻": "Их хэцүү байсан биз дээ?",
+      "초": 4.1,
+      "칸": [
+        "s2"
+      ],
+      "음성": [
+        "m2"
+      ]
+    },
+    {
+      "말": "수고했어.",
+      "한글": "수고했어.",
+      "읽기": "сугохэссө.",
+      "뜻": "Чи их хичээсэн шүү.",
+      "초": 3,
+      "칸": [
+        "s3"
+      ],
+      "음성": [
+        "m3"
+      ]
+    },
+    {
+      "말": "네 잘못 아니야.",
+      "한글": "네 잘못 아니야.",
+      "읽기": "нэ жалмөт ания.",
+      "뜻": "Чиний буруу биш ээ.",
+      "초": 3.6,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "m5"
+      ]
+    },
+    {
+      "말": "따뜻한 거 먹으러 가자!",
+      "한글": "따뜻한 거 먹으러 가자!",
+      "읽기": "ттаттытхан гө могырө гажа!",
+      "뜻": "Халуун юм идэхээр явъя!",
+      "초": 5,
+      "칸": [
+        "s6"
+      ],
+      "음성": [
+        "m6"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "lets out a slow heavy sigh and bows his head slightly lower"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "leans softly against the friend's brown-coated arm"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "shrinks visibly smaller and lighter"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "a soft warm smile grows across his stitched mouth"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "leans forward with a firm warm reassuring bounce"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "glances affectionately down at the small brown paper bag"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "starts rising smoothly from the bench while gesturing cheerfully"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "pulses brightly once with a sharp alert flash"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "collapses flat and tiny on the bench"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "softly pull the warm white felt steamed bun cleanly apart"
+  },
+  "s11": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s11",
+    "key": "sets the warm white felt bun half down right in front of Mongle"
+  }
+}

@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "감기약 주세요.",
+ "dur": 1.463,
+ "words": [
+  {
+   "text": "감기약",
+   "start": 0.22,
+   "end": 0.683
+  },
+  {
+   "text": "주세요.",
+   "start": 0.743,
+   "end": 1.463
+  }
+ ],
+ "source": {
+  "key": "9303d611751dbfdf177bab6a4f0a2261",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 2214,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "약국 카운터에서 감기 걸린 외국인 학생이 또렷하고 정중하게 첫 마디를 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 509
+ }
+}

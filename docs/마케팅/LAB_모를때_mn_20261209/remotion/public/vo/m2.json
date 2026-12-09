@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "몰라~",
+ "dur": 0.982,
+ "words": [
+  {
+   "text": "몰라~",
+   "start": 0.26,
+   "end": 0.982
+  }
+ ],
+ "source": {
+  "key": "0f5fa8f148a3df3c2899cb6c5aa288d7",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 2212,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "친한 친구가 퀴즈 답을 묻자, 외국인 학생이 편하고 태평하게 콧노래처럼 가볍게 대답한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 401
+ }
+}

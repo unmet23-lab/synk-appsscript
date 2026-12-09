@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "f7",
+ "text": "고마워, 몽글아! 가자!",
+ "dur": 1.6,
+ "words": [
+  {
+   "text": "고마워,",
+   "start": 0.02,
+   "end": 0.425
+  },
+  {
+   "text": "몽글아!",
+   "start": 0.506,
+   "end": 0.83
+  },
+  {
+   "text": "가자!",
+   "start": 1.093,
+   "end": 1.6
+  }
+ ],
+ "source": {
+  "key": "e8546b9da049860b9e8ea7a55b1d69e4",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7213,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "친구의 따뜻한 위로에 마음이 사르르 풀려, 환하게 웃으며 벤치에서 일어서며 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 167
+ }
+}

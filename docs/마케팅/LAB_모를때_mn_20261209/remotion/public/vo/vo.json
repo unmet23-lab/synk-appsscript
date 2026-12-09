@@ -1,0 +1,129 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 1212,
+  "lufs": -16
+ },
+ "made": "2026-12-09T10:14:46.101Z",
+ "lines": [
+  {
+   "id": "f1",
+   "text": "야, 오늘 퀴즈 답 알아?",
+   "dur": 1.44,
+   "syllablesPerSec": 5.56,
+   "src": "f1.wav",
+   "key": "bb4db028268ac09fd573dc02e6726a25",
+   "words": 5
+  },
+  {
+   "id": "m2",
+   "text": "몰라~",
+   "dur": 0.982,
+   "syllablesPerSec": 2.04,
+   "src": "m2.wav",
+   "key": "0f5fa8f148a3df3c2899cb6c5aa288d7",
+   "words": 1
+  },
+  {
+   "id": "a3",
+   "text": "학생, 지하철역이 어디예요?",
+   "dur": 2.746,
+   "syllablesPerSec": 4.01,
+   "src": "a3.wav",
+   "key": "8777494d6f5c42c1f5f9b8d104542991",
+   "words": 3
+  },
+  {
+   "id": "m4",
+   "text": "몰…!",
+   "dur": 0.561,
+   "syllablesPerSec": 1.78,
+   "src": "m4.wav",
+   "key": "ac57572319d6f80faf16207d2abc1017",
+   "words": 1
+  },
+  {
+   "id": "m5",
+   "text": "잘 모르겠어요…",
+   "dur": 1.395,
+   "syllablesPerSec": 4.3,
+   "src": "m5.wav",
+   "key": "c0574071719d719ea2697e2e15db0c8f",
+   "words": 2
+  },
+  {
+   "id": "p6",
+   "text": "몽글 학생, 이 문제 답이 뭐죠?",
+   "dur": 2.25,
+   "syllablesPerSec": 4.89,
+   "src": "p6.wav",
+   "key": "5bb9d441bf3abcaea5a783ed4c11362e",
+   "words": 6
+  },
+  {
+   "id": "m7",
+   "text": "몰!",
+   "dur": 0.433,
+   "syllablesPerSec": 2.31,
+   "src": "m7.wav",
+   "key": "4b7f5f716b75e42839adbc834a54e95d",
+   "words": 1
+  },
+  {
+   "id": "m8",
+   "text": "잘 모르겠습니다!!",
+   "dur": 1.264,
+   "syllablesPerSec": 5.54,
+   "src": "m8.wav",
+   "key": "2a5c5f82cf387ef8d2753810b62677d6",
+   "words": 2
+  },
+  {
+   "id": "p9",
+   "text": "허허, 높임말 아주 잘하네! 앉아요~",
+   "dur": 2.587,
+   "syllablesPerSec": 5.03,
+   "src": "p9.wav",
+   "key": "062f1e6668eb9cf732b28af5c3737e6b",
+   "words": 5
+  },
+  {
+   "id": "f10",
+   "text": "야, 점심 뭐 먹을래?",
+   "dur": 1.628,
+   "syllablesPerSec": 4.3,
+   "src": "f10.wav",
+   "key": "9ed2e73e06fce0df4c8f65cf0d2cf864",
+   "words": 4
+  },
+  {
+   "id": "m10",
+   "text": "잘 모르겠습니다!!",
+   "dur": 1.458,
+   "syllablesPerSec": 4.8,
+   "src": "m10.wav",
+   "key": "4d4b5f1aeefbc42ffa9005701485915d",
+   "words": 2
+  },
+  {
+   "id": "f10b",
+   "text": "야, 그냥 몰라~ 하면 돼!",
+   "dur": 2.518,
+   "syllablesPerSec": 3.18,
+   "src": "f10b.wav",
+   "key": "846751c66fefc4a9f3463c995fd1aab8",
+   "words": 5
+  }
+ ]
+}

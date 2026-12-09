@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "많이 힘들었지?",
+ "dur": 1.517,
+ "words": [
+  {
+   "text": "많이",
+   "start": 0.2,
+   "end": 0.484
+  },
+  {
+   "text": "힘들었지?",
+   "start": 0.545,
+   "end": 1.517
+  }
+ ],
+ "source": {
+  "key": "aaf3b86ea87ac065f3650996ec294db4",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 2213,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "겨울밤 공원 벤치에서 면접에 떨어져 고개를 숙인 친구 옆에 살포시 기대어, 따뜻하고 다정한 목소리로 먼저 위로한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 470
+ }
+}

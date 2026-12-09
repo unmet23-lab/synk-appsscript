@@ -1,0 +1,67 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "p6",
+ "text": "몽글 학생, 이 문제 답이 뭐죠?",
+ "dur": 2.25,
+ "words": [
+  {
+   "text": "몽글",
+   "start": 0.13,
+   "end": 0.351
+  },
+  {
+   "text": "학생,",
+   "start": 0.411,
+   "end": 0.672
+  },
+  {
+   "text": "이",
+   "start": 1.034,
+   "end": 1.054
+  },
+  {
+   "text": "문제",
+   "start": 1.114,
+   "end": 1.295
+  },
+  {
+   "text": "답이",
+   "start": 1.355,
+   "end": 1.516
+  },
+  {
+   "text": "뭐죠?",
+   "start": 1.576,
+   "end": 2.25
+  }
+ ],
+ "source": {
+  "key": "5bb9d441bf3abcaea5a783ed4c11362e",
+  "voice": {
+   "id": "tc_662a05b17419f60500ac5630",
+   "name": "이준"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6212,
+   "lufs": -16,
+   "voiceId": "tc_662a05b17419f60500ac5630",
+   "prev": "대학 강의실 칠판 앞에서 근엄한 한국인 교수님이 출석부를 보며 학생을 딱 지목해 질문한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 126
+ }
+}

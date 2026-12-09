@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "d7",
+ "text": "하루 세 번 드세요!",
+ "dur": 1.294,
+ "words": [
+  {
+   "text": "하루",
+   "start": 0.03,
+   "end": 0.232
+  },
+  {
+   "text": "세",
+   "start": 0.293,
+   "end": 0.435
+  },
+  {
+   "text": "번",
+   "start": 0.536,
+   "end": 0.637
+  },
+  {
+   "text": "드세요!",
+   "start": 0.718,
+   "end": 1.294
+  }
+ ],
+ "source": {
+  "key": "f7a5ca8ee6eb0d30ade77d7c06216996",
+  "voice": {
+   "id": "tc_6a3350f8e5a50a4abe948fa8",
+   "name": "도윤"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7214,
+   "lufs": -16,
+   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+   "prev": "약사가 환하게 웃으며 하얀 약 봉투를 건네면서 친절하고 명쾌하게 복용법을 알려 준다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 190
+ }
+}

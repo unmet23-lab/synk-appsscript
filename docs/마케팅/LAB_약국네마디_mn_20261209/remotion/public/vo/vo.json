@@ -1,0 +1,111 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_6a3350f8e5a50a4abe948fa8",
+  "name": "도윤"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 1214,
+  "lufs": -16
+ },
+ "made": "2026-12-09T10:19:57.324Z",
+ "lines": [
+  {
+   "id": "d1",
+   "text": "어디가 아프세요?",
+   "dur": 1.686,
+   "syllablesPerSec": 4.15,
+   "src": "d1.wav",
+   "key": "d61c0c477eff93fdc670a7e1c82ade2f",
+   "words": 2
+  },
+  {
+   "id": "m2",
+   "text": "감기약 주세요.",
+   "dur": 1.463,
+   "syllablesPerSec": 4.1,
+   "src": "m2.wav",
+   "key": "9303d611751dbfdf177bab6a4f0a2261",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "목이 아파요.",
+   "dur": 1.496,
+   "syllablesPerSec": 3.34,
+   "src": "m3.wav",
+   "key": "4d82a6cbc008cf8aea58b8910cb36979",
+   "words": 2
+  },
+  {
+   "id": "m5",
+   "text": "열이 나요.",
+   "dur": 1.114,
+   "syllablesPerSec": 3.59,
+   "src": "m5.wav",
+   "key": "c71e655669ce7459e2a44f9841b3b8c0",
+   "words": 2
+  },
+  {
+   "id": "m6",
+   "text": "하루에 몇 번 먹어요?",
+   "dur": 1.458,
+   "syllablesPerSec": 5.49,
+   "src": "m6.wav",
+   "key": "c07e0b436f496967fe7bac5ad57c4996",
+   "words": 4
+  },
+  {
+   "id": "d7",
+   "text": "하루 세 번 드세요!",
+   "dur": 1.294,
+   "syllablesPerSec": 5.41,
+   "src": "d7.wav",
+   "key": "f7a5ca8ee6eb0d30ade77d7c06216996",
+   "words": 4
+  },
+  {
+   "id": "d8",
+   "text": "에취!",
+   "dur": 1.065,
+   "syllablesPerSec": 1.88,
+   "src": "d8.wav",
+   "key": "e80ba0eb0f7a18683f7af3b24f965a1b",
+   "words": 1
+  },
+  {
+   "id": "m9",
+   "text": "약사님도 감기…?",
+   "dur": 1.239,
+   "syllablesPerSec": 4.84,
+   "src": "m9.wav",
+   "key": "09270597d384594173b41baf12a764a8",
+   "words": 2
+  },
+  {
+   "id": "m10",
+   "text": "약사님, 하루 세 번 드세요!",
+   "dur": 1.854,
+   "syllablesPerSec": 5.39,
+   "src": "m10.wav",
+   "key": "a051f1999e1531f8c306e58812fedf7a",
+   "words": 5
+  },
+  {
+   "id": "d10",
+   "text": "어… 네…?",
+   "dur": 1.457,
+   "syllablesPerSec": 1.37,
+   "src": "d10.wav",
+   "key": "911339f638e0aeb48fe776a84664bbb1",
+   "words": 2
+  }
+ ]
+}

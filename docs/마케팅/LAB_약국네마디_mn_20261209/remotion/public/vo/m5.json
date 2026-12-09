@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m5",
+ "text": "열이 나요.",
+ "dur": 1.114,
+ "words": [
+  {
+   "text": "열이",
+   "start": 0.25,
+   "end": 0.531
+  },
+  {
+   "text": "나요.",
+   "start": 0.592,
+   "end": 1.114
+  }
+ ],
+ "source": {
+  "key": "c71e655669ce7459e2a44f9841b3b8c0",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 5214,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "볼이 빨개진 외국인 학생이 조금 지친 목소리로 또렷하게 열이 난다고 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 395
+ }
+}

@@ -1,0 +1,62 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "f1",
+ "text": "야, 오늘 퀴즈 답 알아?",
+ "dur": 1.44,
+ "words": [
+  {
+   "text": "야,",
+   "start": 0.02,
+   "end": 0.101
+  },
+  {
+   "text": "오늘",
+   "start": 0.385,
+   "end": 0.567
+  },
+  {
+   "text": "퀴즈",
+   "start": 0.628,
+   "end": 0.85
+  },
+  {
+   "text": "답",
+   "start": 0.911,
+   "end": 1.033
+  },
+  {
+   "text": "알아?",
+   "start": 1.093,
+   "end": 1.44
+  }
+ ],
+ "source": {
+  "key": "bb4db028268ac09fd573dc02e6726a25",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1212,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "대학 캠퍼스 벤치에서 친한 한국인 대학생 친구가 수업 노트를 두드리며 장난스럽고 편하게 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 151
+ }
+}

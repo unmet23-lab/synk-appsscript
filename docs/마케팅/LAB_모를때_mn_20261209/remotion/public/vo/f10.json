@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "f10",
+ "text": "야, 점심 뭐 먹을래?",
+ "dur": 1.628,
+ "words": [
+  {
+   "text": "야,",
+   "start": 0.05,
+   "end": 0.151
+  },
+  {
+   "text": "점심",
+   "start": 0.513,
+   "end": 0.775
+  },
+  {
+   "text": "뭐",
+   "start": 0.835,
+   "end": 0.915
+  },
+  {
+   "text": "먹을래?",
+   "start": 0.976,
+   "end": 1.628
+  }
+ ],
+ "source": {
+  "key": "9ed2e73e06fce0df4c8f65cf0d2cf864",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 10212,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "수업 종료 종이 울린 뒤 친한 대학생 친구가 옆자리로 다가와 가볍고 편하게 점심 메뉴를 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}

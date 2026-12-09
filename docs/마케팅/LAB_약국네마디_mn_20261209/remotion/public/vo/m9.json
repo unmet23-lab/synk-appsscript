@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m9",
+ "text": "약사님도 감기…?",
+ "dur": 1.239,
+ "words": [
+  {
+   "text": "약사님도",
+   "start": 0.02,
+   "end": 0.628
+  },
+  {
+   "text": "감기…?",
+   "start": 0.689,
+   "end": 1.239
+  }
+ ],
+ "source": {
+  "key": "09270597d384594173b41baf12a764a8",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 9214,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "재채기를 터뜨리고 코를 훌쩍이는 약사를 보고 깜짝 놀라 고개를 갸웃하며 조심스럽게 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 451
+ }
+}

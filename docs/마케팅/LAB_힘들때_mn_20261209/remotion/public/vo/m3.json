@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3",
+ "text": "수고했어.",
+ "dur": 1.024,
+ "words": [
+  {
+   "text": "수고했어.",
+   "start": 0.19,
+   "end": 1.024
+  }
+ ],
+ "source": {
+  "key": "44158cf2f9d67a12db86b8168e62071c",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 3213,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "지친 친구의 노력을 진심으로 알아주듯 부드럽고 따뜻하게 토닥이며 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 463
+ }
+}

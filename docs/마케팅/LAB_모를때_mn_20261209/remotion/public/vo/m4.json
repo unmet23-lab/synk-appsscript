@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "몰…!",
+ "dur": 0.561,
+ "words": [
+  {
+   "text": "몰…!",
+   "start": 0.02,
+   "end": 0.561
+  }
+ ],
+ "source": {
+  "key": "ac57572319d6f80faf16207d2abc1017",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 4212,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "모르는 어른 앞에서 습관처럼 반말로 몰라라고 말하려다 아차 싶어서 첫 글자에서 작게 멈칫한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 427
+ }
+}

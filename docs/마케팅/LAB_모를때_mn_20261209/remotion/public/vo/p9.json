@@ -1,0 +1,62 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "p9",
+ "text": "허허, 높임말 아주 잘하네! 앉아요~",
+ "dur": 2.587,
+ "words": [
+  {
+   "text": "허허,",
+   "start": 0.06,
+   "end": 0.261
+  },
+  {
+   "text": "높임말",
+   "start": 0.682,
+   "end": 1.083
+  },
+  {
+   "text": "아주",
+   "start": 1.144,
+   "end": 1.224
+  },
+  {
+   "text": "잘하네!",
+   "start": 1.284,
+   "end": 1.625
+  },
+  {
+   "text": "앉아요~",
+   "start": 2.187,
+   "end": 2.587
+  }
+ ],
+ "source": {
+  "key": "062f1e6668eb9cf732b28af5c3737e6b",
+  "voice": {
+   "id": "tc_662a05b17419f60500ac5630",
+   "name": "이준"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 9212,
+   "lufs": -16,
+   "voiceId": "tc_662a05b17419f60500ac5630",
+   "prev": "학생이 당당하고 공손하게 잘 모르겠습니다라고 대답한 것이 기특하고 귀여워서, 교수님이 껄껄 크게 웃으며 칭찬한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 158
+ }
+}

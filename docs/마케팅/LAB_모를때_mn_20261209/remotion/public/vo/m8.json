@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m8",
+ "text": "잘 모르겠습니다!!",
+ "dur": 1.264,
+ "words": [
+  {
+   "text": "잘",
+   "start": 0.02,
+   "end": 0.202
+  },
+  {
+   "text": "모르겠습니다!!",
+   "start": 0.262,
+   "end": 1.264
+  }
+ ],
+ "source": {
+  "key": "2a5c5f82cf387ef8d2753810b62677d6",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 8212,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "교수님 앞에서 반말을 가까스로 참아 낸 외국인 학생이, 온몸을 90도로 숙여 군기 바짝 든 최고의 높임말로 또렷하고 크게 외친다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 435
+ }
+}
