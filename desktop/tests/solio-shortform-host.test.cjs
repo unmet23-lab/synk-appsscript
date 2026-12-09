@@ -1746,7 +1746,8 @@ test('GF4: committed 저널이 디스크에 남은 채 바로 재시작하면 sn
 
 test('GF10: 14일 달력 경계(23:59 → 14일 뒤 00:00, 312시간 경과)는 창 밖이고, 실행 정리 뒤에도 내보냄 기록은 따로 남는다', NEED_WIN, async t => {
   const h = harness(t);
-  h.clock.t = Date.parse('2026-12-09T23:59:00+09:00');
+  const startAt = new Date(2026, 11, 9, 23, 59, 0).getTime();
+  h.clock.t = startAt;
   await ready(h);
   await h.call('snapshot', {storeId: h.storeId, reason: 'enter_room', roomSessionId: 'roomLATE0001'});
   const old = await makeVideo(h);
@@ -1765,11 +1766,11 @@ test('GF10: 14일 달력 경계(23:59 → 14일 뒤 00:00, 312시간 경과)는 
   const agg = async () => (await h.call('snapshot', {storeId: h.storeId})).aggregates;
   const a0 = await agg();
   assert.deepEqual([a0.visits14, a0.exported14], [1, 1], '정리 뒤에도 그날의 방문 · 내보냄을 센다');
-  h.clock.t = Date.parse('2026-12-22T23:59:00+09:00');
+  h.clock.t = new Date(2026, 11, 22, 23, 59, 0).getTime();
   const a13 = await agg();
   assert.deepEqual([a13.visits14, a13.exported14], [1, 1], '13일 뒤 23:59는 창 안');
-  h.clock.t = Date.parse('2026-12-23T00:00:00+09:00');
-  assert.ok((h.clock.t - Date.parse('2026-12-09T23:59:00+09:00')) / 3600000 < 336, '경과는 336시간보다 짧다');
+  h.clock.t = new Date(2026, 11, 23, 0, 0, 0).getTime();
+  assert.ok((h.clock.t - startAt) / 3600000 < 336, '경과는 336시간보다 짧다');
   const a14 = await agg();
   assert.deepEqual([a14.visits14, a14.exported14], [0, 0], '14일 뒤 00:00에는 달력 창 밖');
 });
