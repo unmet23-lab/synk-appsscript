@@ -60,10 +60,12 @@ const EN_NAME = {
 };
 const CLEAN_GROUPS = {
   RIVET: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 24%',
+    teaserUrl: 'https://www.youtube.com/shorts/EOUr1dv8cgg',
     line: '한눈에 시선을 고정하는 서울 록 스트리트 걸크러시 4인조',
     why: '아이스 백금발 냉미녀 카린, 혼혈 록 디바 레아, 칠흑 울프컷 무쌍 루이, 히피 컬리펌 주근깨 막내 보니로 구성한 걸그룹입니다. 생지 데님과 블랙 레더, 실버 메탈 리벳 포인트로 뚜렷한 네 가지 온도를 대비시킵니다.',
     look: '블랙 레더와 생지 데님, 실버 메탈 리벳, 네 가지 상반된 헤어와 무드' },
   NOCTIN: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 20%',
+    teaserUrl: 'https://www.youtube.com/shorts/ateIWyyKIic',
     line: '밤의 공기를 닮은 4인조 하이패션 보이그룹',
     why: '깊은 밤빛과 절제된 실루엣으로 선명한 어른미를 완성한 보이그룹입니다. 클래식한 리더 태혁부터 혼혈 비주얼 카일, 백금발 래퍼 제이든, 은테 안경 프로듀서 도하까지 하이엔드 화보와 럭셔리 캠페인에 맞춰 네 멤버의 인상을 서로 다르게 설계했습니다.',
     look: '딥 옵시디언과 문라이트 실버, 미니멀 테일러드 수트와 하이패션 레더' },
@@ -104,7 +106,7 @@ for (const g of catalog.groups || []) {
   const clean = CLEAN_GROUPS[g.id];
   if (!clean) throw Error(`${g.id} 팀의 정제 문구(CLEAN_GROUPS)가 없다`);
   data.groups.push({ id: g.id, name: g.name, nameKo: g.nameKo || '', hanja: g.hanja || '', kind: clean.kind, kindEn: clean.kindEn, stagePos: clean.stagePos,
-    line: clean.line, why: clean.why, look: clean.look, logo, members, cuts });
+    teaserUrl: clean.teaserUrl || '', line: clean.line, why: clean.why, look: clean.look, logo, members, cuts });
 }
 for (const code of Object.keys(memberOf)) if (!models.some((m) => m.code === code)) throw Error(`그룹 멤버 ${code}가 명단(roster-v2.json)에 없다`);
 for (const code of Object.keys(memberOf)) if (!EN_NAME[code]) throw Error(`그룹 멤버 ${code}의 영문 이름(EN_NAME)이 없다`);
@@ -312,7 +314,9 @@ const page = fill(rep);
 const appHome = rep.APP.replace(/^.*window\.claude\b.*\r?\n/m, '');
 if (appHome === rep.APP || /claude/i.test(appHome)) throw Error('홈페이지판에서 claude.ai 전용 줄을 빼지 못했다');
 const homePage = fill({ ...rep, FAVICON: 'assets/favicon-32.png', LOGO: 'assets/brand-pulse.webp', FONTS: homeFonts, APP: appHome })
-  .replace(/<meta name="claude:[^>]*>\r?\n?/, '');
+  .replace(/<meta name="claude:[^>]*>\r?\n?/, '')
+  .replace('<link rel="icon" href="assets/favicon-32.png">', '<link rel="icon" href="assets/favicon-32.png">\n<link rel="icon" type="image/svg+xml" href="/assets/v13/img/favicon.svg">');
+if (!homePage.includes('/assets/v13/img/favicon.svg')) throw Error('홈페이지판 SVG 파비콘 치환 실패');
 // 11-03부터 「우리 광고 문장으로 듣기」 서버 주소(say)를 어느 판에도 넣지 않는다 — 화면에 듣기 칸이 없다.
 const dataJson = (d) => JSON.stringify(d).replace(/</g, '\\u003c');
 const withData = (html, d = data) => html.replace('@@DATA@@', () => dataJson(d));
@@ -433,7 +437,9 @@ const enFonts = fontCss(`@font-face{font-family:'SUIT Variable';font-weight:100 
 let enPage = templateEn;
 for (const [k, v] of Object.entries({ ...rep, FAVICON: `${EN_ASSET}assets/favicon-32.png`, LOGO: `${EN_ASSET}assets/brand-pulse.webp`, FONTS: enFonts, STYLE: enStylePaths(rep.STYLE), APP: appHome })) if (k !== 'DATA') enPage = enPage.replace(`@@${k}@@`, () => v);
 if (/@@(?!DATA@@)\w+@@/.test(enPage)) throw Error('영문판 원고에 채우지 못한 자리표시가 있다');
-enPage = enPage.replace(/<meta name="claude:[^>]*>\r?\n?/, '');
+enPage = enPage.replace(/<meta name="claude:[^>]*>\r?\n?/, '')
+  .replace(`<link rel="icon" href="${EN_ASSET}assets/favicon-32.png">`, `<link rel="icon" href="${EN_ASSET}assets/favicon-32.png">\n<link rel="icon" type="image/svg+xml" href="/assets/v13/img/favicon.svg">`);
+if (!enPage.includes('/assets/v13/img/favicon.svg')) throw Error('영문판 SVG 파비콘 치환 실패');
 const descEn = (templateEn.match(/<meta name="description" content="([^"]*)">/) || [])[1] || i18nEn.description || '';
 const enMeta = `<link rel="canonical" href="${EN_URL}">${hreflang}`
   + `<meta property="og:type" content="website"><meta property="og:url" content="${EN_URL}"><meta property="og:title" content="SYNK PULSE Casting Book">`

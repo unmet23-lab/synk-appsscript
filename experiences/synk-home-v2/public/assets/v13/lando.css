@@ -180,8 +180,14 @@ a.fig:hover img{opacity:.86}
 .arch img+h3{margin-top:0}
 .arch p{font-family:var(--kr);font-size:16px;font-weight:500;line-height:1.6;letter-spacing:-.02em;color:var(--mute);margin-top:10px}
 .arch .more{margin-top:auto;padding-top:22px;font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;display:inline-flex;gap:8px;white-space:nowrap}
+.arch .more-row{margin-top:auto;padding-top:22px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px}
+.arch .more-row .more{margin-top:0;padding-top:0}
+.arch .more.sub{color:var(--mute);font-weight:600}
+.arch .more.sub:hover{color:inherit}
+.dk .arch .more.sub:hover{color:var(--solio)}
 .arch .more i{font-style:normal;transition:transform .3s var(--ease)}
-.arch a:hover .more i{transform:translateX(4px)}
+.arch a:hover .more i,.arch .more:hover i{transform:translateX(4px)}
+.arch .more.sub:hover i{transform:translate(2px,-2px)}
 .arch a:hover img{opacity:.86}
 .arch a img{transition:opacity .3s}
 .arch a:hover .more{color:var(--solio)}

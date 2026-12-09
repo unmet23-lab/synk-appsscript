@@ -100,7 +100,7 @@
   /* ───── 자료 ───── */
   // 빌드가 정제 칸(nameEn · positionClean · fitsClean · kind …)을 붙여 보낸다. 칸이 빠진 자료(시험 자료 · 옛 빌드)도 깨지지 않게 여기서 채운다.
   const shotNone = { s: '', l: '', label: '' };
-  D.groups = (Array.isArray(D.groups) ? D.groups : []).map((g) => ({ kind: '', kindEn: '', stagePos: '50% 22%', logo: '', line: '', why: '', look: '', ...g, nameKo: g.nameKo || g.name || g.id,
+  D.groups = (Array.isArray(D.groups) ? D.groups : []).map((g) => ({ kind: '', kindEn: '', stagePos: '50% 22%', teaserUrl: '', logo: '', line: '', why: '', look: '', ...g, nameKo: g.nameKo || g.name || g.id,
     cuts: Array.isArray(g.cuts) ? g.cuts : [], members: (g.members || []).map((x) => ({ ...x, positionClean: x.positionClean || noDot(x.position) })) }));
   const groupByMember = new Map();
   D.groups.forEach((g) => g.members.forEach((x) => { if (x && x.code) groupByMember.set(x.code, g.id); }));
@@ -434,6 +434,8 @@
     cutBar.set(cutBar.by('0'), { silent: true, move: !first });
     stageCut(0);
     const noct = id === 'NOCTIN' ? ' noctin' : '';
+    const safeTeaser = /^https:\/\//.test(String(g.teaserUrl || '')) ? g.teaserUrl : '';
+    const teaserAria = EN ? `Watch debut teaser: ${g.name} (opens in a new tab)` : `데뷔 티저 보기: ${g.nameKo} (새 탭)`;
     $('#stage-cap').innerHTML = `<div class="cap-id">
         ${g.logo ? `<img class="cap-logo${noct}" src="${E(P(g.logo))}" alt="${E(g.name)}">` : ''}
         <p class="cap-word${g.logo ? '' : ' solo'}">${E(g.name)}</p>
@@ -443,6 +445,7 @@
       <div class="cap-acts">
         <button type="button" class="cap-btn" data-act="team-add">팀 4명 한 번에 담기</button>
         <button type="button" class="cap-btn" data-act="team-inq">이 팀으로 문의 <span aria-hidden="true">→</span></button>
+        ${safeTeaser ? `<a class="cap-btn cap-teaser" href="${E(safeTeaser)}" target="_blank" rel="noopener noreferrer" aria-label="${E(teaserAria)}">${E(tx('teamTeaser', '데뷔 티저 보기'))} <span aria-hidden="true">↗</span></a>` : ''}
       </div>`;
     // 영문판: 팀 단추 두 개는 고정 문구표로(화살표는 그대로)
     if (EN) { const ta = $('#stage-cap [data-act="team-add"]'), ti = $('#stage-cap [data-act="team-inq"]'); if (ta) ta.textContent = tx('teamAdd', ''); if (ti) ti.firstChild.textContent = tx('teamInq', '') + ' '; }

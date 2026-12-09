@@ -1,6 +1,6 @@
 {
   "schema": "synk-pulse-finish-manifest/v1",
-  "generatedAt": "2026-12-08T01:08:10.100Z",
+  "generatedAt": "2026-12-09T09:16:56.145Z",
   "profile": "delivery",
   "mode": "blender",
   "colorSpec": {
@@ -22,13 +22,13 @@
   "files": {
     "master": {
       "file": "RIVET_TEASER_AE.mov",
-      "bytes": 277529038,
-      "sha256": "026f6f3585274a42aef8273218e49154bdd80287cfba2585769aae0af8889c95"
+      "bytes": 297281188,
+      "sha256": "8c876e8ca28704a01f97d3af4f04eefa286159507cd4ccc0e94fbcd31192a42e"
     },
     "deliveryMp4": {
       "file": "RIVET_TEASER_AE_납품.mp4",
-      "bytes": 16593711,
-      "sha256": "ea33f66bd3dc7723540315cacc6fe740f570117dde63b286194ad5893200844c",
+      "bytes": 17104805,
+      "sha256": "3345e8e3f1118c701c629ce141f7337871148716734d916a9af7c5bc56aa952e",
       "width": 1080,
       "height": 1920,
       "durationSec": 19.958333,
@@ -44,27 +44,27 @@
     },
     "abSheet": {
       "file": "마감_AB비교.jpg",
-      "bytes": 384199,
-      "sha256": "dbcf839f424128ea59ca2ccdabb8881aa4d4876c4be30768be62dbce9008c9da",
+      "bytes": 385115,
+      "sha256": "b478dfc2930708454c9a61bd9b909d598533755cfef7bde9f436419068f5ff97",
       "frameCount": 4
     },
     "publishedVideo": {
       "path": "게시/01-pulse-teaser/video.mp4",
-      "bytes": 28598352,
-      "sha256": "b9c13c07fdf74cd7a915296cb204fc6f3fe40a7a949131edbc4ee6107771bca8",
+      "bytes": 28606685,
+      "sha256": "d80a934a3a2c53c810cd254099572bdc32b2254eea0ce5da99df404c3b1e6b38",
       "durationSec": 19.958,
       "loudnessLufs": -14.7,
       "truePeakDbfs": -1.5
     }
   },
   "ae": {
-    "skipped": true,
+    "skipped": false,
     "warningsCount": 1,
     "warnings": [
       "패스에 depth · mask가 없어 해당 레이어를 빼고 조립합니다."
     ],
-    "rsTemplate": null,
-    "omTemplate": null
+    "rsTemplate": "최고 설정",
+    "omTemplate": "고품질"
   },
   "cacheGuard": {
     "tempLabel": "LocalTemp/Adobe",
@@ -72,20 +72,20 @@
       "Roaming/Adobe/Common/Media Cache*"
     ],
     "cacheConfigured": true,
-    "tempFileCount": 57,
-    "tempBytes": 2983821,
-    "tempMb": 2.8,
+    "tempFileCount": 554,
+    "tempBytes": 62267554,
+    "tempMb": 59.4,
     "unreadableCount": 0,
     "warnMb": 200,
     "status": "ok",
-    "message": "Adobe 임시 캐시 2.8MB(파일 57개)로 기준 200MB 아래입니다."
+    "message": "Adobe 임시 캐시 59.4MB(파일 554개)로 기준 200MB 아래입니다."
   },
   "timings": {
-    "assembleSec": 0,
-    "renderSec": 0,
-    "encodeSec": 5.6,
-    "abSheetSec": 55.3,
-    "totalSec": 61.2
+    "assembleSec": 16.1,
+    "renderSec": 26.8,
+    "encodeSec": 4.9,
+    "abSheetSec": 3.7,
+    "totalSec": 51.8
   },
   "frameIoChecklist": [
     "H.264 yuv420p faststart 인코딩 확인",
