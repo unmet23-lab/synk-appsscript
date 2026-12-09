@@ -893,6 +893,8 @@ test('the hosted run skips only records pushes, queues one commit per branch and
   assert.deepEqual(filter.패턴, ['docs/_ops/트랙.md', 'docs/_ops/결정.md', 'docs/_ops/보관/**', 'docs/_ops/*.jsonl', 'docs/_ops/관문_자동화.md',
     'docs/현장노트/**', 'docs/현장카드/**', 'docs/마케팅/기획장부/*.md', 'docs/마케팅/기획장부/보관/**',
     'docs/마케팅/기획장부/손글씨이름_후보.json', 'docs/마케팅/채널성과.md', 'docs/마케팅/*/게시/게시결과.json', 'docs/마케팅/*/게시/작업실.json',
+    'docs/마케팅/*/게시/오디오청취.json', 'docs/마케팅/*/게시/화면글검사.json',
+    'docs/SHIFT/*.md', 'docs/SHIFT/AI바우처_등록준비_20261204/*.md',
     'docs/참고카드/**', 'docs/지원사업/**', 'docs/오리진/**',
     'docs/AI_계정과_크레딧.md', 'docs/AI_운영원칙.md', 'docs/문서_지도.md', 'AGENTS.md', 'DESIGN.md', 'GEMINI.md', 'CLAUDE.md',
     'tools/argon-schedules/README.md', 'tools/argon-schedules/configuration/paused.json'], 'only records and operating notes; a new entry needs a read trace of the hosted tests first');

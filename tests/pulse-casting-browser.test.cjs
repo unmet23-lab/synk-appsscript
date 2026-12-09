@@ -118,6 +118,18 @@ function enBriefOf(q, aliases) {
   return out.length ? `${out.join(' ')} ${q}` : q;
 }
 
+// 사이트 공용 파비콘(/assets/brand/favicon.svg) — 템플릿 두 장이 사이트 뿌리 기준 절대 경로로 건다.
+// built면 site/에 든 파일을 먼저 보고, 없으면 사이트 뿌리 정본을 준다. 둘 다 없으면 false — 서버가 404를 내려 HTTP 오류 검사에 잡힌다.
+const FAVICON_FILE = path.join(ROOT, 'docs', '디자인', '브랜드로고_정본_20261209', 'svg', 'favicon.svg');
+function serveFavicon(pathname, res, built) {
+  if (pathname !== '/assets/brand/favicon.svg') return false;
+  const file = [built && path.join(DIR, 'site', 'assets', 'brand', 'favicon.svg'), FAVICON_FILE].find(f => f && fs.existsSync(f));
+  if (!file) return false;
+  res.writeHead(200, { 'content-type': 'image/svg+xml' });
+  res.end(fs.readFileSync(file));
+  return true;
+}
+
 // 미디어 요청(문서 기준 상대 경로 /img · /media · /video · /assets)을 돌려준다. built면 site/ 파일, 아니면 원고 시험용 정본 · 합성 스텁.
 function serveMedia(pathname, res, built) {
   const types = { '.webp': 'image/webp', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.png': 'image/png', '.jpg': 'image/jpeg' };
@@ -199,6 +211,7 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://local').pathname;
     if (pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(html); }
+    if (serveFavicon(pathname, res, built)) return;
     if (serveMedia(pathname, res, built)) return;
     res.writeHead(404); res.end();
   });
@@ -674,6 +687,8 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
     const pathname = new URL(req.url, 'http://local').pathname;
     const page = pathname === '/pulse/casting/' ? koHtml : pathname === '/en/pulse/casting/' ? enHtml : null;
     if (page) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
+    // 사이트 공용 파비콘은 미디어가 아니다 — mediaHits에 넣지 않는다
+    if (serveFavicon(pathname, res, built)) return;
     // 영문판 폴더에는 문서 한 장만 — 그림 · 영상 · 소리 · 글꼴은 /pulse/casting/ 아래에서만 받는다
     if (pathname.startsWith('/pulse/casting/')) { mediaHits.push(pathname); if (serveMedia(pathname.slice('/pulse/casting'.length), res, built)) return; }
     res.writeHead(404); res.end();

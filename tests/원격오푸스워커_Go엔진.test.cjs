@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 const { performance } = require('node:perf_hooks');
 
@@ -487,24 +488,52 @@ test('지금상태들일괄: Go 오류 · null · 변조 · 부분 손상 · fs.
   };
   assert.deepEqual([...원격.지금상태들일괄(d, paths, { 엔진: 부분손상, 강제Go: true })], [...기대]);
 
-  // 미설치 디렉터리 → 자동 폴백
+  // 실제 엔진.batchHash를 감싸 호출 횟수 · 넘긴 opts · 실제 반환값을 기록하는 얇은 스파이(GA5)
+  const 감시엔진만들기 = () => {
+    const 기록 = [];
+    return {
+      기록,
+      batchHash(req, opts) {
+        const out = 엔진.batchHash(req, opts);
+        기록.push({ opts, out });
+        return out;
+      },
+    };
+  };
+
+  // 미설치 디렉터리 → verifiedBinary() null → 실제 batchHash도 null → 자동 폴백
   const 빈설치방 = 방(t, 'empty-go-dir');
-  assert.deepEqual(
-    [...원격.지금상태들일괄(d, paths, { env: { ...process.env, SYNK_REMOTE_OPS_GO_DIR: 빈설치방 }, 강제Go: true })],
-    [...기대],
-  );
+  const 빈환경 = { ...process.env, SYNK_REMOTE_OPS_GO: '1', SYNK_REMOTE_OPS_GO_DIR: 빈설치방 };
+  assert.equal(엔진.verifiedBinary({ env: 빈환경 }), null);
+  {
+    const 감시엔진 = 감시엔진만들기();
+    assert.deepEqual([...원격.지금상태들일괄(d, paths, { 엔진: 감시엔진, env: 빈환경, 강제Go: true })], [...기대]);
+    assert.equal(감시엔진.기록.length, 1, '빈 설치방에서도 Go 경로를 한 번 시도해야 한다');
+    assert.equal(감시엔진.기록[0].opts?.env?.SYNK_REMOTE_OPS_GO_DIR, 빈설치방, 'env를 batchHash에 넘겨야 한다');
+    assert.equal(감시엔진.기록[0].out, null, '빈 설치방의 실제 batchHash는 null을 돌려 Node 폴백으로 넘어가야 한다');
+  }
 
   // 변조된 바이너리 → verifiedBinary() null → 자동 폴백 (바이너리 설치된 환경에서만 복사·변조)
   if (엔진.isAvailable()) {
     const 변조방 = 방(t, 'tamper-go-dir');
     const 진짜방 = 설치기.defaultInstallDir();
-    fs.copyFileSync(path.join(진짜방, 설치기.BINARY_NAME), path.join(변조방, 설치기.BINARY_NAME));
-    fs.appendFileSync(path.join(변조방, 설치기.BINARY_NAME), Buffer.from([0x00]));
-    fs.copyFileSync(path.join(진짜방, 'installed.json'), path.join(변조방, 'installed.json'));
-    assert.deepEqual(
-      [...원격.지금상태들일괄(d, paths, { env: { ...process.env, SYNK_REMOTE_OPS_GO_DIR: 변조방 }, 강제Go: true })],
-      [...기대],
-    );
+    // 비-Windows 설치는 releases/<tag> + current 심볼릭 링크 아래에 바이너리와 installed.json을 둔다 — 실제 자리를 찾아 복사한다.
+    const 원천방 = fs.existsSync(path.join(진짜방, 'current', 설치기.BINARY_NAME)) ? path.join(진짜방, 'current') : 진짜방;
+    const 변조바이너리 = path.join(변조방, 설치기.BINARY_NAME);
+    fs.copyFileSync(path.join(원천방, 설치기.BINARY_NAME), 변조바이너리);
+    fs.copyFileSync(path.join(원천방, 'installed.json'), path.join(변조방, 'installed.json'));
+    const 변조환경 = { ...process.env, SYNK_REMOTE_OPS_GO: '1', SYNK_REMOTE_OPS_GO_DIR: 변조방 };
+    assert.equal(엔진.verifiedBinary({ env: 변조환경 }), 변조바이너리, '변조 전 복사본은 verifiedBinary()가 정상 인식해야 한다');
+    fs.appendFileSync(변조바이너리, Buffer.from([0x00]));
+    const 직접실행 = spawnSync(변조바이너리, ['version'], { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+    assert.equal(직접실행.status, 0, '변조된 바이너리 자체는 실행 가능해야 해시 검증 차단과 실행 실패를 구별할 수 있다');
+    assert.equal(JSON.parse(직접실행.stdout || '{}').ok, true);
+    assert.equal(엔진.verifiedBinary({ env: 변조환경 }), null, '변조된 Go 바이너리는 verifiedBinary()가 null로 거절해야 한다');
+    const 감시엔진 = 감시엔진만들기();
+    assert.deepEqual([...원격.지금상태들일괄(d, paths, { 엔진: 감시엔진, env: 변조환경, 강제Go: true })], [...기대]);
+    assert.equal(감시엔진.기록.length, 1, '변조방에서도 Go 경로를 정확히 한 번 시도해야 한다');
+    assert.equal(감시엔진.기록[0].opts?.env?.SYNK_REMOTE_OPS_GO_DIR, 변조방, 'env를 batchHash에 넘겨야 한다');
+    assert.equal(감시엔진.기록[0].out, null, '변조된 바이너리를 실행하지 않고 null을 돌려 Node 폴백으로 넘어가야 한다');
   }
 
   // fs.readFileSync 모의 치환 시 Go 우회

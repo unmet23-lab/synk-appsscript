@@ -542,16 +542,23 @@ test('r2 GA2 · SYNK_LOAD_GUARD=off여도 호출자가 명시한 --동기화경�
 test('GB13 · GB14 · 직접 원격 호출 — 지시문 전 실패는 local/remote-precheck-failed, 폴백은 requestedMode remote-direct · 대기 합산 durationMs 한 줄', async t => {
   const 뿌리 = 저장소만들기(t);
   const 장 = 임시장부(t);
-  const 막힌서버 = { 서버이름: 'synk-worker-1', 주소얻기: async () => { await new Promise(r => setTimeout(r, 60)); throw new Error('서버 꺼짐'); } };
+  let 주소얻기호출수 = 0;
+  const 막힌서버 = { 서버이름: 'synk-worker-1', 주소얻기: async () => { 주소얻기호출수 += 1; await new Promise(r => setTimeout(r, 60)); throw new Error('서버 꺼짐'); } };
   const 받은덧 = [];
+  // 계정검사 · 계정차례 · 고정파일경로를 모두 모의해 claude 구독 계정이 없는 리눅스 CI에서도 막힌서버.주소얻기까지 결정적으로 닿게 한다.
   const 가짜오푸스 = {
-    ...오푸스워커, 계정차례: () => ({ 목록: [{ 이름: 'a', configDir: 뿌리 }], 고정: null }), 인증확인: () => ({ 됨: true }),
+    ...오푸스워커,
+    계정검사: () => [{ 이름: 'a', 상태: 'ok', configDir: 뿌리 }],
+    계정차례: (_env, { 검사 } = {}) => (검사 || []).filter(x => x.상태 === 'ok'),
+    고정파일경로: () => null,
+    인증확인: () => ({ 됨: true }),
     실행: (argv, env, 덧2) => { 받은덧.push(덧2); return 오푸스워커.실행(argv, env, { ...(덧2 || {}), 원래글: '지시', 실행로컬: async () => 0, 장부파일: 장.파일, 장부강제: true }); },
   };
   const 폴백 = await stderr잡기(() => 원격본.실행(['--구독만', '--로컬대체', '--작업폴더', 뿌리], {}, {
     원래글: '폴백 원격', 오푸스: 가짜오푸스, 일꾼서버: 막힌서버, 열쇠있음: () => true, 장부파일: 장.파일, 장부강제: true,
   }));
   assert.equal(폴백.값, 0);
+  assert.equal(주소얻기호출수, 1, `막힌서버.주소얻기까지 닿아야 한다(stderr: ${폴백.글})`);
   assert.equal(받은덧.length, 1);
   assert.equal(받은덧[0].요청모드덧, 'remote-direct');
   assert.ok(Number.isFinite(받은덧[0].시작ms덧));

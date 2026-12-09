@@ -19,6 +19,10 @@ on:
       - 'docs/마케팅/채널성과.md'
       - 'docs/마케팅/*/게시/게시결과.json'
       - 'docs/마케팅/*/게시/작업실.json'
+      - 'docs/마케팅/*/게시/오디오청취.json'
+      - 'docs/마케팅/*/게시/화면글검사.json'
+      - 'docs/SHIFT/*.md'
+      - 'docs/SHIFT/AI바우처_등록준비_20261204/*.md'
   workflow_dispatch:
 
 permissions:
@@ -76,7 +80,10 @@ jobs:
             /desktop/assets/launcher/*.webp
             /experiences/synk-account/assets/**
             /experiences/synk-go-hub/assets/brand/**
+            /experiences/idiom-daily/assets/brand/**
             /experiences/idiom-daily/assets/say/**
+            /experiences/studio-fit/assets/brand/**
+            /experiences/study-cost-check/assets/brand/**
             /experiences/learning-hub/assets/**
             /experiences/korean-study/dist/study/assets/synk-paper.svg
             /experiences/synk-town/assets/ask/**

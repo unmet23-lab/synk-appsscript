@@ -19,9 +19,114 @@ const MARKETING_RECORDS_PATTERNS = [
   'docs/마케팅/*/게시/게시결과.json',
   'docs/마케팅/*/게시/작업실.json',
 ];
+// 기록 전용으로 함께 records-check만 타는 경로(2026-12-09) — 오디오청취 · 화면글검사 자동 기록과 SHIFT 기획 문서.
+const EXTRA_RECORDS_PATTERNS = [
+  'docs/마케팅/*/게시/오디오청취.json',
+  'docs/마케팅/*/게시/화면글검사.json',
+  'docs/SHIFT/*.md',
+  'docs/SHIFT/AI바우처_등록준비_20261204/*.md',
+];
 
 const isPlainObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const isNonEmptyStr = (v) => typeof v === 'string' && v.trim().length > 0;
+const AUDIO_VERDICTS = new Set(['통과', '불합격', '확인']);
+const HEX64 = /^[0-9a-f]{64}$/;
+const HEX40 = /^[0-9a-f]{40}$/;
+const HEX16 = /^[0-9a-f]{16}$/;
+const HEX12 = /^[0-9a-f]{12}$/;
+// tools/lib/화면글관문.js의 남길못잼과 같다 — 다시 재도 같은 못잼만 기록에 남는다.
+const PERSISTENT_UNMEASURED_RE = /^(Remotion 원본\(remotion\/src\/index\.\*\)이 없다|영상 길이 [\d.]+초와 같은 composition이 없다|원본을 다시 그린 그림이 영상과 안 맞는다|원본에서 화면 글을 하나도 못 읽었다)/;
+// 화면글관문.js가 [글, 시작, 머묾]으로 구조 분해하는 줄(시간표 원소 · 끝글)
+const isTimedText = (x) => Array.isArray(x)
+  && x.length >= 3
+  && typeof x[0] === 'string'
+  && typeof x[1] === 'number' && Number.isFinite(x[1]) && x[1] >= 0
+  && typeof x[2] === 'number' && Number.isFinite(x[2]) && x[2] >= 0;
+// 오디오청취관문.js가 남기는 문제구간 원소 — 시각 · 종류는 반드시, 설명은 있으면 글
+const isAudioIssue = (x) => isPlainObj(x)
+  && isNonEmptyStr(x.시각)
+  && isNonEmptyStr(x.종류)
+  && (x.설명 === undefined || typeof x.설명 === 'string');
+// 화면글관문.js가 남기는 자막튐 원소 — 초 · 앞y · y가 모두 유한한 숫자
+const isSubtitleJump = (x) => isPlainObj(x)
+  && typeof x.초 === 'number' && Number.isFinite(x.초)
+  && typeof x.앞y === 'number' && Number.isFinite(x.앞y)
+  && typeof x.y === 'number' && Number.isFinite(x.y);
+
+// 오디오청취.json — 소비 코드 tools/lib/오디오청취관문.js:157(캐시읽기)처럼 UTF-8 BOM을 벗긴 뒤 읽는다(GA4).
+function checkAudioListenJson(filePath, label = filePath) {
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (e) {
+    return [`${label}: JSON 파싱 실패 — ${e.message}`];
+  }
+  if (!isPlainObj(parsed)) return [`${label}: 루트가 JSON 객체가 아니다`];
+  const problems = [];
+  if (parsed.schemaVersion !== undefined && !(Number.isInteger(parsed.schemaVersion) && parsed.schemaVersion > 0)) {
+    problems.push(`${label}: schemaVersion이 양의 정수가 아니다`);
+  }
+  if (!isPlainObj(parsed.파일)) {
+    problems.push(`${label}: 파일이 객체가 아니다`);
+    return problems;
+  }
+  for (const [k, v] of Object.entries(parsed.파일)) {
+    const at = `${label}: 파일[${k}]`;
+    if (!isPlainObj(v)) { problems.push(`${at}이 객체가 아니다`); continue; }
+    if (!AUDIO_VERDICTS.has(v.판정)) problems.push(`${at}.판정이 통과 · 불합격 · 확인 가운데 하나가 아니다`);
+    if (!(typeof v.sha256 === 'string' && HEX64.test(v.sha256))) problems.push(`${at}.sha256이 64자리 hex가 아니다`);
+    if (!isNonEmptyStr(v.model)) problems.push(`${at}.model이 비어 있다`);
+    if (!(Number.isInteger(v.schemaVersion) && v.schemaVersion > 0)) problems.push(`${at}.schemaVersion이 양의 정수가 아니다`);
+    // 기준 없이 들은 판은 빈 글, 기준이 있으면 SHA-256(오디오청취관문.js 기준지문)
+    if (!(v.기준지문 === '' || (typeof v.기준지문 === 'string' && HEX64.test(v.기준지문)))) problems.push(`${at}.기준지문이 빈 글이나 64자리 hex가 아니다`);
+    if (v.문제구간 !== undefined) {
+      if (!Array.isArray(v.문제구간)) problems.push(`${at}.문제구간이 배열이 아니다`);
+      else if (!v.문제구간.every(isAudioIssue)) problems.push(`${at}.문제구간에 시각 · 종류를 갖춘 객체가 아닌 원소가 있다`);
+    }
+  }
+  return problems;
+}
+
+// 화면글검사.json — 소비 코드 tools/lib/화면글관문.js:82(cached)처럼 BOM을 벗기지 않고 읽는다.
+// 캐시 열쇠 칸(바이트 · 해시 · 도구 · 원본 · 조건)이 다 있어야 하고, 못잼은 기록에 남기는 네 가지만 받는다.
+// 못잼이 아닌 결과는 걸림이 반드시 배열이고, 시간표 · 자막튐 · 끝글은 소비 코드가 풀어 읽는 꼴이어야 한다.
+function checkScreenTextJson(filePath, label = filePath) {
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (e) {
+    return [`${label}: JSON 파싱 실패 — ${e.message}`];
+  }
+  if (!isPlainObj(parsed)) return [`${label}: 루트가 JSON 객체가 아니다`];
+  const problems = [];
+  for (const [k, row] of Object.entries(parsed)) {
+    const at = `${label}: [${k}]`;
+    if (!isPlainObj(row)) { problems.push(`${at}이 객체가 아니다`); continue; }
+    if (!(Number.isInteger(row.바이트) && row.바이트 >= 0)) problems.push(`${at}.바이트가 0 이상의 정수가 아니다`);
+    if (!(typeof row.해시 === 'string' && HEX40.test(row.해시))) problems.push(`${at}.해시가 40자리 hex가 아니다`);
+    if (!(typeof row.도구 === 'string' && HEX12.test(row.도구))) problems.push(`${at}.도구가 12자리 hex가 아니다`);
+    if (!(row.원본 === null || (typeof row.원본 === 'string' && HEX16.test(row.원본)))) problems.push(`${at}.원본이 null이나 16자리 hex가 아니다`);
+    if (!(typeof row.조건 === 'string' && HEX12.test(row.조건))) problems.push(`${at}.조건이 12자리 hex가 아니다`);
+    if (!isPlainObj(row.결과)) { problems.push(`${at}.결과가 객체가 아니다`); continue; }
+    const r = row.결과;
+    if (r.못잼) {
+      if (!(typeof r.못잼 === 'string' && PERSISTENT_UNMEASURED_RE.test(r.못잼))) problems.push(`${at}.결과.못잼이 기록에 남길 수 있는 까닭이 아니다`);
+      continue;
+    }
+    if (!Array.isArray(r.걸림)) problems.push(`${at}.결과.걸림이 배열이 아니다`);
+    else if (!r.걸림.every(isPlainObj)) problems.push(`${at}.결과.걸림에 객체가 아닌 원소가 있다`);
+    if (r.시간표 !== undefined) {
+      if (!Array.isArray(r.시간표)) problems.push(`${at}.결과.시간표가 배열이 아니다`);
+      else if (!r.시간표.every(isTimedText)) problems.push(`${at}.결과.시간표에 [글, 시작, 머묾]이 아닌 원소가 있다`);
+    }
+    if (r.자막튐 !== undefined) {
+      if (!Array.isArray(r.자막튐)) problems.push(`${at}.결과.자막튐이 배열이 아니다`);
+      else if (!r.자막튐.every(isSubtitleJump)) problems.push(`${at}.결과.자막튐에 초 · 앞y · y가 숫자인 객체가 아닌 원소가 있다`);
+    }
+    if (r.끝글 !== undefined && r.끝글 !== null && !isTimedText(r.끝글)) problems.push(`${at}.결과.끝글이 [글, 시작, 머묾]이 아니다`);
+  }
+  return problems;
+}
 
 function checkHandwritingLedger(filePath) {
   const problems = [];
@@ -804,6 +909,22 @@ test('② 실제 docs/마케팅/*/게시/게시결과.json과 작업실.json이 
   const r = checkMarketingPublishJsons(path.join(ROOT, 'docs', '마케팅'), { root: ROOT });
   assert.ok(r.pubCount > 0, '게시결과.json이 하나 이상 있어야 한다');
   assert.deepEqual(r.problems, []);
+
+  // 오디오청취.json · 화면글검사.json — 저장소의 모든 파일이 소비 코드가 읽는 모양을 갖췄다(records-check만 타므로 여기서 막는다).
+  const marketingDir = path.join(ROOT, 'docs', '마케팅');
+  for (const [filename, check] of [['오디오청취.json', checkAudioListenJson], ['화면글검사.json', checkScreenTextJson]]) {
+    const problems = [];
+    let count = 0;
+    for (const ent of fs.readdirSync(marketingDir, { withFileTypes: true })) {
+      if (!ent.isDirectory()) continue;
+      const target = path.join(marketingDir, ent.name, '게시', filename);
+      if (!fs.existsSync(target)) continue;
+      count += 1;
+      problems.push(...check(target, `${ent.name}/게시/${filename}`));
+    }
+    assert.ok(count > 0, `${filename}이 하나 이상 있어야 한다`);
+    assert.deepEqual(problems, [], filename);
+  }
 });
 
 test('③ 깨진 JSON · 복구 교착 없음 · 병합 곁가지 · 강제 push · 식별자 충돌 · 구 중지 기록 · 의무 합집합 우회가 모두 정확히 판정된다', (t) => {
@@ -817,6 +938,92 @@ test('③ 깨진 JSON · 복구 교착 없음 · 병합 곁가지 · 강제 push
   const ledgerErrs = checkHandwritingLedger(badLedger);
   assert.ok(ledgerErrs.some((p) => /후보 배열/.test(p)));
   assert.ok(ledgerErrs.some((p) => /반영이력이 배열이 아니다/.test(p)));
+
+  // 오디오청취.json · 화면글검사.json 합성 검증 — 나쁜 예는 정상 예시에서 한 칸만 바꿔, 그 칸의 문제 하나만 나오는지 본다
+  const audioFile = path.join(dir, '오디오청취.json');
+  const okAudio = {
+    도구: 'tools/lib/오디오청취관문.js',
+    schemaVersion: 5,
+    파일: { 'a.mp4': { 판정: '통과', sha256: 'a'.repeat(64), model: 'gemini-4-neon-medium', schemaVersion: 5, 기준지문: 'b'.repeat(64), 문제구간: [] } },
+  };
+  // 값이 undefined면 JSON에서 칸이 빠진다(누락)
+  const audioWith = (칸) => ({ ...okAudio, 파일: { 'a.mp4': { ...okAudio.파일['a.mp4'], ...칸 } } });
+  fs.writeFileSync(audioFile, '\uFEFF' + JSON.stringify(okAudio), 'utf8');
+  assert.deepEqual(checkAudioListenJson(audioFile, 'bom'), [], 'BOM이 붙은 정상 오디오청취.json은 통과');
+  for (const ok of [audioWith({ 판정: '불합격', 문제구간: [{ 시각: '0:05', 종류: '기계음 왜곡' }] }), audioWith({ 판정: '확인', 기준지문: '', 문제구간: undefined })]) {
+    fs.writeFileSync(audioFile, JSON.stringify(ok), 'utf8');
+    assert.deepEqual(checkAudioListenJson(audioFile, 'ok'), [], JSON.stringify(ok));
+  }
+  for (const [bad, re] of [
+    [{ schemaVersion: 1, 파일: [] }, /파일이 객체가 아니다/],
+    [{ schemaVersion: 1, 파일: null }, /파일이 객체가 아니다/],
+    [audioWith({ 판정: '' }), /\.판정이/],
+    [audioWith({ 판정: '통가' }), /\.판정이/],
+    [audioWith({ sha256: undefined }), /\.sha256이/],
+    [audioWith({ sha256: 'A'.repeat(64) }), /\.sha256이/],
+    [audioWith({ model: undefined }), /\.model이/],
+    [audioWith({ schemaVersion: undefined }), /\]\.schemaVersion이/],
+    [audioWith({ 기준지문: undefined }), /\.기준지문이/],
+    [audioWith({ 기준지문: 'b'.repeat(63) }), /\.기준지문이/],
+    [audioWith({ 문제구간: '0:05' }), /문제구간이 배열이 아니다/],
+    [audioWith({ 문제구간: [null] }), /문제구간에 시각 · 종류를 갖춘 객체가 아닌/],
+    [audioWith({ 문제구간: [{ 시각: '0:05' }] }), /문제구간에/],
+    [audioWith({ 문제구간: [{ 종류: '기계음 왜곡' }] }), /문제구간에/],
+    [{ schemaVersion: 1, 파일: { 'a.mp4': '통과' } }, /객체가 아니다/],
+    [{ schemaVersion: 0, 파일: {} }, /schemaVersion/],
+    [{ schemaVersion: -1, 파일: {} }, /schemaVersion/],
+  ]) {
+    fs.writeFileSync(audioFile, JSON.stringify(bad), 'utf8');
+    const 문제 = checkAudioListenJson(audioFile, 'bad');
+    assert.equal(문제.length, 1, `${JSON.stringify(bad)} → ${문제.join(' / ')}`);
+    assert.match(문제[0], re);
+  }
+
+  const screenFile = path.join(dir, '화면글검사.json');
+  const okScreenRow = { 바이트: 1024, 해시: 'a'.repeat(40), 도구: '0123456789ab', 원본: '0123456789abcdef', 조건: '0123456789ab' };
+  const writeScreen = (결과, 행 = {}, 앞 = '') => fs.writeFileSync(screenFile, 앞 + JSON.stringify({ 'a.mp4': { ...okScreenRow, 결과, ...행 } }), 'utf8');
+  const okResult = { 걸림: [{ 항목: '머묾' }], 시간표: [['안녕', 0.2, 2.0]], 자막튐: [{ 초: 1.5, 앞y: 1200, y: 1400 }], 끝글: ['끝', 8.0, 2.0] };
+  for (const [결과, 행] of [
+    [okResult],
+    [okResult, { 원본: null }],
+    [{ 걸림: [], 시간표: [], 끝글: null }],
+    [{ 못잼: 'Remotion 원본(remotion/src/index.*)이 없다' }, { 원본: null }],
+  ]) {
+    writeScreen(결과, 행);
+    assert.deepEqual(checkScreenTextJson(screenFile, 's'), [], JSON.stringify([결과, 행]));
+  }
+  for (const [결과, 행, re] of [
+    [null, {}, /결과가 객체가 아니다/],
+    [{ 걸림: null }, {}, /걸림이 배열이 아니다/],
+    [{ 걸림: [null] }, {}, /걸림에 객체가 아닌/],
+    [{ ...okResult, 시간표: 'x' }, {}, /시간표가 배열이 아니다/],
+    [{ ...okResult, 시간표: [null] }, {}, /시간표에/],
+    [{ ...okResult, 자막튐: 'x' }, {}, /자막튐이 배열이 아니다/],
+    [{ ...okResult, 자막튐: [null] }, {}, /자막튐에/],
+    [{ ...okResult, 끝글: ['only'] }, {}, /끝글이/],
+    [{ 못잼: '렌더 시간 초과' }, {}, /못잼이/],
+    [{ 못잼: true }, {}, /못잼이/],
+    [okResult, { 해시: undefined }, /\.해시가/],
+    [okResult, { 해시: 'x' }, /\.해시가/],
+    [okResult, { 바이트: -1 }, /\.바이트가/],
+    [okResult, { 도구: '' }, /\.도구가/],
+    [okResult, { 조건: undefined }, /\.조건이/],
+    [okResult, { 원본: 123 }, /\.원본이/],
+    [{ ...okResult, 시간표: [['안녕', '0.2', 2.0]] }, {}, /시간표에/],
+    [{ ...okResult, 끝글: ['끝', '8초', 2] }, {}, /끝글이/],
+    [{ ...okResult, 자막튐: [{ 초: '1.5', 앞y: 1200, y: 1400 }] }, {}, /자막튐에/],
+    [okResult, { 도구: 'x' }, /\.도구가/],
+    [okResult, { 조건: 'x' }, /\.조건이/],
+    [okResult, { 원본: 'x' }, /\.원본이/],
+  ]) {
+    writeScreen(결과, 행);
+    const 문제 = checkScreenTextJson(screenFile, 's');
+    assert.equal(문제.length, 1, `${JSON.stringify([결과, 행])} → ${문제.join(' / ')}`);
+    assert.match(문제[0], re);
+  }
+  // 소비 코드(화면글관문.js cached)가 BOM을 벗기지 않으니 BOM이 붙은 기록은 못 읽는 기록이다
+  writeScreen(okResult, {}, '\uFEFF');
+  assert.ok(checkScreenTextJson(screenFile, 's').some((p) => /JSON 파싱 실패/.test(p)), 'BOM이 붙은 화면글검사.json 차단');
 
   // 채널성과.md 전수 검증
   const sampleLedger = path.join(dir, '채널성과.jsonl');
@@ -1230,7 +1437,7 @@ test('③-b CI push 범위(RECORDS_CHECK_BASE..RECORDS_CHECK_HEAD)에서 살아 
   assert.deepEqual(checkDeletedMarketingRecords({ root: ROOT, base, head, prevTips }), []);
 });
 
-test('④ 마케팅 자동 기록 네 경로는 syntax-check · wide-tests · conditional-qa를 건너뛰고 records-check만 돌며, records-check가 삭제 검사와 정본 시험을 실제로 연결한다', () => {
+test('④ 마케팅 자동 기록 네 경로와 오디오청취 · 화면글검사 · SHIFT 문서 네 경로는 syntax-check · wide-tests · conditional-qa를 건너뛰고 records-check만 돌며, records-check가 삭제 검사와 정본 시험을 실제로 연결한다', () => {
   const syntaxYaml = fs.readFileSync(path.join(ROOT, '.github/workflows/syntax-check.yml'), 'utf8').replace(/\r\n/g, '\n');
   const recordsYaml = fs.readFileSync(path.join(ROOT, '.github/workflows/records-check.yml'), 'utf8').replace(/\r\n/g, '\n');
   const wideYaml = fs.readFileSync(path.join(ROOT, '.github/workflows/wide-tests.yml'), 'utf8').replace(/\r\n/g, '\n');
@@ -1259,17 +1466,23 @@ test('④ 마케팅 자동 기록 네 경로는 syntax-check · wide-tests · co
   const wideFilter = 푸시필터(wideYaml);
   const condFilter = 푸시필터(condYaml);
 
-  for (const pat of MARKETING_RECORDS_PATTERNS) {
+  for (const pat of [...MARKETING_RECORDS_PATTERNS, ...EXTRA_RECORDS_PATTERNS]) {
     assert.ok(syntaxFilter.패턴.includes(pat), `syntax-check paths-ignore에 있어야 한다: ${pat}`);
     assert.ok(recordsFilter.패턴.includes(pat), `records-check paths에 있어야 한다: ${pat}`);
     assert.ok(condFilter.패턴.includes(pat), `conditional-qa paths-ignore에 있어야 한다: ${pat}`);
   }
+  // wide-tests는 기획장부를 docs/마케팅/기획장부/**로 묶어 건너뛰므로 새 네 경로만 글자 그대로 있는지 본다.
+  for (const pat of EXTRA_RECORDS_PATTERNS) assert.ok(wideFilter.패턴.includes(pat), `wide-tests paths-ignore에 있어야 한다: ${pat}`);
 
   const samples = [
     'docs/마케팅/기획장부/손글씨이름_후보.json',
     'docs/마케팅/채널성과.md',
     'docs/마케팅/LAB_sample_20261209/게시/게시결과.json',
     'docs/마케팅/yuhobuilds_sample_20261209/게시/작업실.json',
+    'docs/마케팅/LAB_sample_20261209/게시/오디오청취.json',
+    'docs/마케팅/yuhobuilds_sample_20261209/게시/화면글검사.json',
+    'docs/SHIFT/VR직업체험_설계_v1.md',
+    'docs/SHIFT/AI바우처_등록준비_20261204/01_솔루션_정의서.md',
   ];
   for (const s of samples) {
     assert.equal(걸리나(syntaxFilter, [s]), false, `syntax-check 건너뜀: ${s}`);
@@ -1288,12 +1501,17 @@ test('④ 마케팅 자동 기록 네 경로는 syntax-check · wide-tests · co
     'docs/마케팅/LAB_sample_20261209/게시/준비.json',
     'docs/마케팅/LAB_sample_20261209/게시/01-item/원고.json',
     'docs/마케팅/a/b/게시/게시결과.json',
+    'docs/SHIFT/SYNK_SHIFT_소개서.html',
+    'docs/SHIFT/출강홍보_실행꾸러미_20261206/출강영업_30곳_목록_및_메일초안.md',
+    // GA2: 신규5종 폴더는 기록 전용이 아니므로 세 검사를 모두 탄다.
+    'docs/SHIFT/신규5종_20261209/WaveA_정밀계약_20261209.md',
   ];
   for (const s of mustRunAllThree) {
     assert.equal(걸리나(syntaxFilter, [s]), true, `syntax-check 반드시 실행: ${s}`);
     assert.equal(걸리나(wideFilter, [s]), true, `wide-tests 반드시 실행: ${s}`);
     assert.equal(걸리나(condFilter, [s]), true, `conditional-qa 반드시 실행: ${s}`);
   }
+  assert.equal(걸리나(recordsFilter, ['docs/SHIFT/신규5종_20261209/WaveA_정밀계약_20261209.md']), false, 'GA2: 신규5종 문서는 records-check 대상이 아니다');
   for (const s of ['docs/마케팅/기획장부/판본렌더.mjs', 'docs/마케팅/기획장부/판본지도.json']) {
     assert.equal(걸리나(syntaxFilter, [s]), true, `syntax-check 반드시 실행: ${s}`);
     assert.equal(걸리나(condFilter, [s]), true, `conditional-qa 반드시 실행: ${s}`);
