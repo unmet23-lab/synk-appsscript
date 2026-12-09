@@ -2,7 +2,7 @@
 
 솔리오 데스크톱 앱(`desktop/src/`)이 Windows에서 PowerShell 프로세스를 띄워 조회하던 PC 진단, 보안 점검, 백업 엔진 설치 확인, 시작프로그램 Run 키·Authenticode 서명 검증을 Win32 / COM / WinRT 직접 호출로 이식한 네이티브 Node-API 애드온입니다.
 
-- 산출물: `desktop/src/native/pc-audit-win-x64.node` (정적 CRT, 584 KB)
+- 산출물: `desktop/src/native/pc-audit-win-x64.node` (정적 CRT, 843 KB)
 - 무결성 핀: `desktop/src/native/pc-audit-win-x64.sha256`
 - JS 로더: `desktop/src/pc-audit-native.cjs`
 
@@ -29,6 +29,9 @@
 | `security_updates` | 선택(비동기 호출용) | COM `IUpdateSession` (`Online=false`, `CanAutomaticallyUpgradeService=false`), `IAutomaticUpdates2` | WUA 오프라인 조회가 3~11초 걸려 `pc-security-audit.cjs`에서는 이벤트 루프 차단 방지를 위해 기존 비동기 PowerShell 유지 |
 | `verify_authenticode` | `desktop/src/pc-audit-native.cjs` | 경로 안전성·로컬 고정 드라이브·리파스 포인트 선검증(`local_path_state`) → `WinVerifyTrust(WTD_REVOCATION_CHECK_NONE \| WTD_CACHE_ONLY_URL_RETRIEVAL)`, `CryptCATAdmin*` (SHA256/SHA1, 실제 카탈로그 호출 시간만 3초 예산 누적), `CertGetNameStringW`, `sha2` | 최대 256개 배치, UNC(`nonlocal-path`)·예약 장치명(`unsafe-path`)·리파스 포인트(`linked-path`) 파일 I/O 전 즉시 차단, 동일 핸들에서 해시·서명 검증 |
 | `startup_run_keys` | `desktop/src/pc-startup-audit.cjs` | HKCU `Default` + HKLM `Registry64`/`Registry32` Run 키, `StartupApproved\Run`/`Run32`, `WinVerifyTrust` + 카탈로그 + PE `RT_VERSION` `OriginalFilename` | `folder-*`(VBS/LNK) 및 `logon-tasks`(COM/DLL/TaskHistory)는 기존 PowerShell 정밀 검사 유지 |
+| `office_scan_jsonl` | `desktop/src/office-records.cjs` | `FindFirstFileExW(FindExInfoBasic, FIND_FIRST_EX_LARGE_FETCH)`(`\\?\` 긴 경로 지원 · `ERROR_NO_MORE_FILES` 오류 구분), `CreateFileW(FILE_FLAG_OPEN_REPARSE_POINT)` + `GetFileInformationByHandleEx(FileBasicInfo / FileStandardInfo)` (Claude·Codex 모두 라이브 `mtime`/`ctime`/`size`), 전 조상 `FILE_ATTRIBUTE_REPARSE_POINT` 검증 | 드라이브 루트~`top` 조상과 하위 모든 리파스 포인트 차단(`top`/조상 리파스 시 `truncated: true`, `missingKnown: []`), 최대 50,000 파일·도우미 500개 상한(최신 수정 순 유지), Unicode 대소문자 통일(`to_uppercase`) `knownFiles` 대조, 64/256항목마다 협력 `timeoutMs`·`cancelId` 취소 확인 |
+| `token_scan_jsonl` | `desktop/src/ai-tokens.cjs` | `CreateFileW(FILE_FLAG_OPEN_REPARSE_POINT)` + `FileBasicInfo` 정규 파일 확인, 4 MB 청크 스트리밍(줄 상한 32 MiB), Claude 최상위 JSON depth-1·쉼표 구조 검증 고속 파서+공백 무관 프리필터+`+0900` ISO-8601 파싱+파일 내 `id` 중복 병합+53비트 UTF-16 `idHash`, Codex 상태 머신 | 드라이브 루트~`root`·중간 디렉터리·최종 파일 전 조상 리파스 차단 및 `canonicalize` 경계 검증(리파스 vs I/O 오류 구분), 조기 EOF(`truncated-eof`) 감지, 배치 512개·파일당 100,000·배치 총 200,000 이벤트 상한, 배치 중 타임아웃·취소 시 앞선 `reparse-path` 결과 보존, 청크·256줄마다 협력 `timeoutMs`·`cancelId` 취소 확인 |
+| `cancel` | `desktop/src/pc-audit-native.cjs` | `CANCEL_REGISTRY` 공유 `Arc<AtomicBool>` 즉시 신호 전달 | JS `AbortSignal` 중단 또는 `timeoutMs` 만료 시 실행 중인 백그라운드 Rust 스캔 스레드에 동기 취소 전달 |
 
 ## 빌드 및 검증
 
@@ -65,6 +68,8 @@ node --test desktop/tests/pc-profile.test.cjs desktop/tests/pc-security-audit.te
 | `solio-backup.readEngine` | 364.8 ms (초회 731 ms) | **0.1 ms** | **~3,650x** | 100% 일치 (`installed: true, version: "0.9.1", location: "C:\\Program Files\\SYNK 업무 백업"`) |
 | `verify_authenticode` (실행 파일 5종 배치: `notepad`, `cmd`, `SecurityHealthSystray`, `chrome`, `calc`) | 1,125.3 ms | **42.6 ms** | **26.4x** | 5/5 서명 판정(`Valid`↔`signed`), 게시자 이름, SHA-256 100% 일치 |
 | `startup_run_keys` (`run-user` + `run-machine` 9개 항목) | 2,973 ms (`run-user` 1,998 + `run-machine` 975) | **979.9 ms** | **3.0x** | 9/9 항목 `id`, `target`, `pathState`, `signature`, `publisher`, `enabled`, `status`, `reason` 100% 일치 |
+| `office-records` 전체 훑기 (`full: true`, 3,400+ JSONL) | 1,022.4 ms (JS `readdir`+`lstat`) | **126.8 ms** (최저 101.0 ms) | **8.07x** | 100% 일치 (세션 4개, subagents, Codex `ctimeMs`/`codexSeen`, 정션 차단) |
+| `token_scan_jsonl` (대형 JSONL 10개 1.27 GB, 6병렬) | 676.8 ms (JS `readLines`) | **468.9 ms** (2.71 GB/s) | **1.44x** | 100% 일치 (이벤트 10,591건 정확 일치, 53비트 `idHash` 일치, V8 힙·GC 부하 제거) |
 
 ### 2. 보안 점검 5종 네이티브 개별 지연 (중앙값, 5회)
 

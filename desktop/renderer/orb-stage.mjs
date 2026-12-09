@@ -362,7 +362,7 @@ export function createOrbStage(canvas, options = {}) {
   let bgT0 = 0;
   const BG_MS = 450;
   const bgCss = () => `rgb(${bg.map(v => Math.round(v * 255)).join(',')})`;
-  const eye = { on: options.eyes === true, gate: 0, gateS: 0, mood: 'sleep', open: 1, face: [0, 0], gaze: [0, 0], lid: null, nextBlink: 0, token: 0 };
+  const eye = { on: options.eyes === true, gate: 0, gateS: 0, mood: 'sleep', open: 1, face: [0, 0], gaze: [0, 0], lid: null, nextBlink: now() + 2600, token: 0 };
   const ptr = { x: 0.5, y: 0.5 }, ptrS = { x: 0.5, y: 0.5 };
   const hot = [0, 0, 0], markXY = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
   /* 구 곁의 펼침. nearK는 손이 작은 구에 다가온 만큼이다(시안 그대로). nearOn은 얼굴이 켠다(들어온 뒤 방에 있을 때만). 움직임 줄이기에서는 nearK를 쓰지 않는다(설계 검토 1차 15) */
@@ -373,8 +373,12 @@ export function createOrbStage(canvas, options = {}) {
   /* eyeEnd는 지도가 꺼진 쪽 자세에서 눈이 보이는 정도, eyeShown은 방금 그린 장에서 눈이 보인 정도다 */
   let eyeEnd = 0, eyeShown = 0;
 
-  const poses = () => orbPoses({ W, H, home: options.getHome?.() || { x: 40, y: 40 }, dive, face: face || space, forgeP });
+  /* 작은 구의 가운데는 DOM에서 재야 해서(getBoundingClientRect) 매 장 읽지 않는다. 크기를 맞출 때 · snap · tween을 시작할 때와 얼굴이 refreshHome을 부를 때만 읽어 둔다 */
+  let cachedHome = null;
+  function readHome() { try { cachedHome = options.getHome?.() || null; } catch { cachedHome = null; } return cachedHome; }
+  const poses = () => orbPoses({ W, H, home: cachedHome || { x: 40, y: 40 }, dive, face: face || space, forgeP });
   function snap(name) {
+    readHome();
     const p = poses()[name];
     for (const k in p) if (k !== 'dive') S[k] = Array.isArray(p[k]) ? [...p[k]] : p[k];
     S.open = name === 'inside' ? 1 : 0; S.eye = p.eye || 0; poseName = name;
@@ -385,6 +389,7 @@ export function createOrbStage(canvas, options = {}) {
   function tween(name, ms, ease = easeIO, litCurve = null, { elapsed = 0 } = {}) {
     if (tw) { const r = tw.res; tw = null; r(); }
     poseName = name;
+    readHome();
     const from = { ...S, ax: [...S.ax] }, to = poses()[name];
     if (to.spin !== undefined) from.spin = to.spin + Math.atan2(Math.sin(S.spin - to.spin), Math.cos(S.spin - to.spin));
     const length = reduced() ? Math.min(ms, 220) : ms;
@@ -455,6 +460,7 @@ export function createOrbStage(canvas, options = {}) {
     if (disposed) return;
     const s = host.getBoundingClientRect();
     W = Math.max(1, s.width); H = Math.max(1, s.height);
+    readHome();
     // 가는 결이 물결무늬로 깨지지 않게 화면 점보다 촘촘하게 그린다(시안 그대로). 느린 장치에서는 dprCap이 한 단씩 내려간다
     DPR = Math.min(Math.max(win.devicePixelRatio || 1, dprCap), Math.sqrt(7e6 / (W * H)));
     const cw = Math.round(W * DPR), ch = Math.round(H * DPR);
@@ -483,31 +489,48 @@ export function createOrbStage(canvas, options = {}) {
     const l = eye.lid;
     if (l) { const k = clamp((t - l.t0) / l.ms, 0, 1); eye.open = lerp(l.from, l.to, l.ease(k)); if (k >= 1) { eye.lid = null; l.res(); } }
     eye.gateS += (eye.gate - eye.gateS) * 0.09;
+    if (Math.abs(eye.gate - eye.gateS) < 0.002) eye.gateS = eye.gate;
     if (eye.on && !reduced() && !still && !eye.lid && eye.mood === 'calm' && eye.gateS > 0.9 && S.eye > 0.9 && t > eye.nextBlink) { eye.nextBlink = t + 2600 + Math.random() * 4200; void blink(); }
   }
-  async function blink() { const k = ++eye.token; await lidTo(0, 90); if (k !== eye.token) return; await lidTo(1, 170, easeOut); }
+  let eyeBusy = 0;
+  async function blink() {
+    const k = ++eye.token;
+    eyeBusy++;
+    try {
+      await lidTo(0, 90);
+      if (k !== eye.token) return;
+      await lidTo(1, 170, easeOut);
+    } finally { eyeBusy--; }
+  }
   function eyeStop() { ++eye.token; if (eye.lid) { const l = eye.lid; eye.lid = null; l.res(); } }
   /* 표정을 바꾸거나 눈을 뜨는 동안에는 깜빡임을 1.4초 뒤로 민다. 눈꺼풀 하나가 끝나는 장에서는 다음 걸음(약속의 뒤)보다 깜빡임 검사가 먼저 돌아,
    * 밀려 있던 깜빡임이 토큰을 올려 막 시작한 표정 바꾸기를 지웠다(웃어야 할 때 웃지 않음, 시안 0932c18ab와 같은 고침) */
   async function setMood(m, ms = 0) {
     if (MOOD_NO[m] === undefined) return;
     eye.nextBlink = now() + 1400;
+    clearBlinkTimer(); wake();
     const k = ++eye.token;
-    if (m !== eye.mood) { await lidTo(0, 110); if (k !== eye.token) return; eye.mood = m; eyesChanged(); await lidTo(1, m === 'calm' ? 260 : 190, easeOut); if (k !== eye.token) return; }
-    if (ms) { await new Promise(r => win.setTimeout(r, reduced() ? Math.min(ms, 120) : ms)); if (k !== eye.token) return; void setMood('calm'); }
+    eyeBusy++;
+    try {
+      if (m !== eye.mood) { await lidTo(0, 110); if (k !== eye.token) return; eye.mood = m; eyesChanged(); await lidTo(1, m === 'calm' ? 260 : 190, easeOut); if (k !== eye.token) return; }
+      if (ms) { await new Promise(r => win.setTimeout(r, reduced() ? Math.min(ms, 120) : ms)); if (k !== eye.token) return; void setMood('calm'); }
+    } finally { eyeBusy--; }
   }
   /* instant: 다른 창에서 이미 보이던 눈을 잇는 때는 떠오르지 않고 바로 보인다(0.4.96 검수 B3) */
   function eyesAsleep({ instant = false } = {}) { eyeStop(); eye.mood = 'sleep'; eye.open = 1; eye.gate = 1; if (instant) eye.gateS = 1; eyesChanged(); wake(); }
   async function eyesWake() {
     eye.nextBlink = now() + 1400;
     const k = ++eye.token; eye.gate = 1;
-    await lidTo(0, 160); if (k !== eye.token) return;
-    eye.mood = 'calm'; eyesChanged();
-    await lidTo(1, 460, easeOut); if (k !== eye.token) return;
-    eye.nextBlink = now() + 1100;
+    eyeBusy++;
+    try {
+      await lidTo(0, 160); if (k !== eye.token) return;
+      eye.mood = 'calm'; eyesChanged();
+      await lidTo(1, 460, easeOut); if (k !== eye.token) return;
+      eye.nextBlink = now() + 1100;
+    } finally { eyeBusy--; }
   }
-  function eyesCalm({ instant = false } = {}) { eyeStop(); eye.mood = 'calm'; eye.open = 1; eye.gate = 1; if (instant) eye.gateS = 1; eyesChanged(); wake(); }
-  function eyesOff() { eyeStop(); eye.gate = 0; eye.gateS = 0; eye.mood = 'sleep'; eye.open = 1; eyesChanged(); wake(); }
+  function eyesCalm({ instant = false } = {}) { eyeStop(); eye.mood = 'calm'; eye.open = 1; eye.gate = 1; if (instant) eye.gateS = 1; if (eye.nextBlink <= now()) eye.nextBlink = now() + 2600; eyesChanged(); wake(); }
+  function eyesOff() { clearBlinkTimer(); eyeStop(); eye.gate = 0; eye.gateS = 0; eye.mood = 'sleep'; eye.open = 1; eyesChanged(); wake(); }
   /* 웅장한 판에서 깎인 만큼에 따라 구가 조금씩 커진다. 자세를 옮기는 중이 아니면 그 자리에서 크기를 맞춘다(시안 forgeAt) */
   function forgeAt(p) {
     cut = clamp(p, 0, 1); forgeP = cut;
@@ -519,10 +542,20 @@ export function createOrbStage(canvas, options = {}) {
     { const k = reduced() || still ? 1 : clamp((t - bgT0) / BG_MS, 0, 1), e = 1 - (1 - k) * (1 - k); for (let i = 0; i < 3; i++) bg[i] = k >= 1 ? bgWant[i] : bgFrom[i] + (bgWant[i] - bgFrom[i]) * e; }
     const sec = t / 1000, motion = reduced() || still ? 0 : 1;
     ptrS.x += (ptr.x - ptrS.x) * 0.06; ptrS.y += (ptr.y - ptrS.y) * 0.06;
+    if (poseName === 'home' && !tw) {
+      if (Math.abs(ptr.x - ptrS.x) < 0.004) ptrS.x = ptr.x;
+      if (Math.abs(ptr.y - ptrS.y) < 0.004) ptrS.y = ptr.y;
+    }
     stepEye(t);
     cutOn += (cutOnWant - cutOn) * (motion ? 0.09 : 1);
+    if (Math.abs(cutOnWant - cutOn) < 0.002) cutOn = cutOnWant;
     glintBoost += (glintWant - glintBoost) * 0.05;
-    for (let i = 0; i < 3; i++) hot[i] += ((hotWant === i ? 1 : 0) - hot[i]) * 0.14;
+    if (Math.abs(glintWant - glintBoost) < 0.002) glintBoost = glintWant;
+    for (let i = 0; i < 3; i++) {
+      const want = hotWant === i ? 1 : 0;
+      hot[i] += (want - hot[i]) * 0.14;
+      if (Math.abs(want - hot[i]) < 0.002) hot[i] = want;
+    }
     // 별은 구에서 정해진 자리에 있어 구는 돌지 않는다(want와 ta가 늘 같은 값이다). 옛 길을 남긴 것은 얼굴이 켜고 끄는 약속을 그대로 두려는 것이다
     if (autoFace && !tw) {
       const to = face || space, want = -PLACE_LON[to], ta = faceAx(to), d = Math.atan2(Math.sin(want - S.spin), Math.cos(want - S.spin));
@@ -542,6 +575,9 @@ export function createOrbStage(canvas, options = {}) {
       const reach = Math.max(280, S.r * 2.6), wx = clamp((ptrS.x * W - cx) / reach, -1, 1) * 0.5, wy = clamp((cy - ptrS.y * H) / reach, -1, 1) * 0.4, q = motion ? 0.1 : 1;
       eye.gaze[0] = clamp((wx - eye.face[0]) * 7, -1, 1); eye.gaze[1] = clamp((wy - eye.face[1]) * 7, -1, 1);
       eye.face[0] += (wx - eye.face[0]) * q; eye.face[1] += (wy - eye.face[1]) * q;
+      if (Math.abs(wx - eye.face[0]) < 0.002) eye.face[0] = wx;
+      if (Math.abs(wy - eye.face[1]) < 0.002) eye.face[1] = wy;
+      faceSettled = eye.face[0] === wx && eye.face[1] === wy;
     }
     const mk = ORB_PLACES.map(name => placeDir(ax, S.spin, name));
     mk.forEach((m, i) => { markXY[i] = [cx + S.r * m[0], cy - S.r * m[1], visible[ORB_PLACES[i]] ? m[2] : -1]; });
@@ -616,9 +652,36 @@ export function createOrbStage(canvas, options = {}) {
     lastDraw = t;
     stepTween(t); draw(t);
     // 이 장 안에서 resize()가 이미 다음 장을 걸었으면 또 걸지 않는다(고리가 둘로 도는 것을 막는다, 최종 검수)
-    if (frameId === null) frameId = win.requestAnimationFrame(frame);
+    if (frameId !== null) return;
+    if (canSleep()) { sleep(t); return; }
+    frameId = win.requestAnimationFrame(frame);
   }
-  function wake() { if (!disposed && !paused && frameId === null && typeof win.requestAnimationFrame === 'function') frameId = win.requestAnimationFrame(frame); }
+  /* 들어온 뒤 왼쪽 위 작은 구(home)가 다 자리 잡으면 장을 걸지 않고 잠든다(0장). 창 전체를 덮는 셰이더를 1초에 30번씩 다시 그리지 않는다.
+     눈이 깜빡일 때가 되면 타이머 하나가 깨우고, 깜빡임이 끝나면 다시 잠든다. 다른 자세(void · rest · ask · forge · sw · fan · inside)는 예전처럼 돈다 */
+  let blinkTimer = 0, ptrTimer = 0, faceSettled = false, ptrWakeX = 0.5, ptrWakeY = 0.5;
+  const hasTimer = () => typeof win.setTimeout === 'function';
+  function clearBlinkTimer() { if (blinkTimer) { try { win.clearTimeout?.(blinkTimer); } catch { /* 무시 */ } blinkTimer = 0; } }
+  function clearPtrTimer() { if (ptrTimer) { try { win.clearTimeout?.(ptrTimer); } catch { /* 무시 */ } ptrTimer = 0; } }
+  const blinks = () => eye.on && !reduced() && !still && eye.mood === 'calm' && eye.gateS > 0.9 && S.eye > 0.9;
+  function canSleep() {
+    if (poseName !== 'home' || tw || eye.lid || eyeBusy > 0 || eye.open < 0.99 || eye.mood === 'busy' || !faceSettled || !idle()) return false;
+    if (glintWant > 0 || glintBoost > 0.002) return false;
+    if (Math.abs(eye.gate - eye.gateS) > 0.002 || Math.abs(glintWant - glintBoost) > 0.002 || Math.abs(cutOnWant - cutOn) > 0.002) return false;
+    if (!hot.every((h, i) => Math.abs(h - (hotWant === i ? 1 : 0)) < 0.002)) return false;
+    // 깜빡일 눈이 있는데 깨울 타이머가 없으면(시험의 가짜 창) 잠들지 않는다
+    return !blinks() || hasTimer();
+  }
+  function sleep(t) {
+    // 잠든 사이의 긴 틈을 느린 장으로 세지 않는다(깨어난 첫 장은 resume과 같이 세지 않는다)
+    lastDraw = 0;
+    clearBlinkTimer();
+    // 지금 그린 손의 자리. 잠든 동안 이보다 작게 움직인 손은 모아서 깨운다
+    ptrWakeX = ptr.x; ptrWakeY = ptr.y;
+    if (!blinks()) return;
+    blinkTimer = win.setTimeout(() => { blinkTimer = 0; wake(); }, Math.max(120, Math.round(eye.nextBlink - t)));
+  }
+  function wake() { if (!disposed && !paused && frameId === null && typeof win.requestAnimationFrame === 'function') { clearBlinkTimer(); frameId = win.requestAnimationFrame(frame); } }
+  function pointerWake() { clearPtrTimer(); ptrWakeX = ptr.x; ptrWakeY = ptr.y; wake(); }
 
   if (!initGL()) useFallback(); else markMode();
   const glCanvas = canvas;
@@ -657,7 +720,25 @@ export function createOrbStage(canvas, options = {}) {
     /* 점 로고가 물러나는 순간 작은 구를 한 번 크게 띄운 뒤 제자리로 줄인다(시안 enter의 S.r = 5) */
     setRadius(r) { if (r > 0) S.r = r; wake(); },
     setStill(on) { still = !!on; wake(); },
-    setPointer(x, y) { ptr.x = clamp(x, 0, 1); ptr.y = clamp(y, 0, 1); wake(); },
+    setPointer(x, y) {
+      ptr.x = clamp(x, 0, 1); ptr.y = clamp(y, 0, 1);
+      if (frameId !== null || disposed || paused) return;
+      // 잠든 작은 구에서 멀리(300px 넘게) 움직이는 손은 바로 깨우지 않는다. 지난번 깨운 자리에서 크게(0.025 넘게) 옮겼으면 바로 깨우고,
+      // 작은 움직임은 80ms 뒤의 타이머 하나로 모아 깨운다(1초에 약 12번까지). 마지막 자리는 그 타이머가 반영한다
+      if (poseName === 'home' && !tw && nearGoal === 0 && nearK === 0 && hasTimer() && Math.hypot(ptr.x * W - S.cx, ptr.y * H - (S.top + S.r)) > 300 && Math.hypot(ptr.x - ptrWakeX, ptr.y - ptrWakeY) <= 0.025) {
+        if (!ptrTimer) ptrTimer = win.setTimeout(() => { ptrTimer = 0; pointerWake(); }, 80);
+        return;
+      }
+      pointerWake();
+    },
+    /* 작은 구의 자리(얼굴의 단추)가 옮겨졌을 수 있을 때 얼굴이 부른다. 바뀌었으면 쉬는 자세를 그 자리로 옮긴다 */
+    refreshHome() {
+      if (disposed) return;
+      const a = cachedHome || { x: 40, y: 40 }, b = readHome() || { x: 40, y: 40 };
+      if (Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5) return;
+      if (!tw && (poseName === 'home' || poseName === 'fan')) snap(poseName); else wake();
+    },
+    get sleeping() { return !disposed && !paused && frameId === null && poseName === 'home'; },
     /* 손이 다가오면 작은 구가 커지는 것을 켜고 끈다(들어온 뒤 방에 있고 옛 화면이 닫혀 있을 때만 켠다) */
     setNear(on) { nearOn = !!on; wake(); },
     /* 점 눈(유호님 11-17 「점눈으로 하자」). on이 아니면 셰이더가 눈을 그리지 않는다 */
@@ -678,11 +759,12 @@ export function createOrbStage(canvas, options = {}) {
     },
     state: () => ({ ...S, ax: [...S.ax], W, H, pose: poseName, moving: !!tw, webgl: !!gl, marks: markXY.map(m => m.map(v => Math.round(v * 100) / 100)), cut, cutOn, eyes: { on: eye.on, gate: eye.gateS, mood: eye.mood, open: eye.open }, eyeShown, map: { ...mapNow }, nearK }),
     draw: () => draw(now()),
-    pause() { paused = true; if (frameId !== null) { win.cancelAnimationFrame?.(frameId); frameId = null; } finishTween(); },
+    pause() { paused = true; clearBlinkTimer(); clearPtrTimer(); if (frameId !== null) { win.cancelAnimationFrame?.(frameId); frameId = null; } finishTween(); },
     resume() { if (!paused) return; paused = false; lastDraw = 0; wake(); },
     finish: finishTween,
     dispose() {
       if (disposed) return; disposed = true;
+      clearBlinkTimer(); clearPtrTimer();
       if (frameId !== null) win.cancelAnimationFrame?.(frameId);
       finishTween(); observer?.disconnect();
       glCanvas.removeEventListener('webglcontextlost', onLost); glCanvas.removeEventListener('webglcontextrestored', onRestored);

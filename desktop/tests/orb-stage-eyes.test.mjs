@@ -18,22 +18,25 @@ function fakeStage() {
   const stage = createOrbStage(canvas, { eyes: true, getHome: () => ({ x: 40, y: 40 }), onEyes: m => said.push(m) });
   // 같은 시각에 장을 여러 번 돌린다(눈꺼풀은 그대로, 눈이 드러나는 정도만 오른다)
   const step = (at, times = 1) => { for (let i = 0; i < times; i++) { t = at; const fn = frames.shift(); if (fn) fn(at); } };
+  const jump = at => { t = at; };
   const flush = () => new Promise(r => setImmediate(r));
-  return { stage, step, flush, said, at: () => t };
+  return { stage, step, jump, flush, said, at: () => t };
 }
 
 test('a blink that was due when the eyes came back does not erase a smile that has just begun', async () => {
-  const { stage, step, flush, said } = fakeStage();
+  const { stage, step, jump, flush, said } = fakeStage();
   try {
     stage.snap('rest');
     stage.eyesCalm();
+    // 첫 깜빡임 기한(now()+2600)을 넘긴 시각으로 시계를 옮겨, 깜빡임이 실제로 이미 밀려 있는 상태를 만든다
+    jump(5000);
     // 눈이 막 다시 보이기 시작한 순간에 웃음을 시작한다. 마지막 깜빡임은 오래전이라 다음 깜빡임은 이미 밀려 있다
     void stage.setMood('smile', 0);
-    step(1000, 40);
+    step(5000, 40);
     // 눈을 감는 눈꺼풀이 끝나는 장: 깜빡임 검사가 웃음의 다음 걸음보다 먼저 돈다
-    step(1200); await flush();
-    step(1500); await flush();
-    step(1800); await flush();
+    step(5200); await flush();
+    step(5500); await flush();
+    step(5800); await flush();
     assert.ok(said.includes('smile'), 'the smile was erased by a blink: ' + JSON.stringify(said));
   } finally { stage.dispose(); }
 });

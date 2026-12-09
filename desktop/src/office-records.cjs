@@ -21,6 +21,17 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+let nativeAuditModule = null;
+function loadNativeAudit() {
+  if (nativeAuditModule !== null) return nativeAuditModule;
+  try {
+    nativeAuditModule = require('./pc-audit-native.cjs');
+  } catch {
+    nativeAuditModule = false;
+  }
+  return nativeAuditModule;
+}
+
 const MIN = 60e3, HOUR = 3600e3;
 /* drop은 office-model의 OFFICE_TIMES.drop과 같다(office.cjs가 넘긴다) */
 const RECORD_TIMES = Object.freeze({
@@ -200,22 +211,66 @@ async function eachLimit(items, fn, limit = PARALLEL) {
 }
 
 /** refuse: 글자 → Promise<boolean|null>. 보고 직전에 맨 위의 실제 위치를 묻는다. false가 아니면 그 폴더의 세션을 보고하지 않는다(설계 검토 be9 고칠 것 1) */
-function createOfficeRecords({ roots = () => defaultRoots(), fsImpl = fs, now = () => Date.now(), times = {}, caseInsensitive = process.platform === 'win32', refuse = null } = {}) {
+function createOfficeRecords({ roots = () => defaultRoots(), fsImpl = fs, now = () => Date.now(), times = {}, caseInsensitive = process.platform === 'win32', refuse = null, nativeScan = undefined } = {}) {
   const fsp = fsImpl.promises;
   const T = { ...RECORD_TIMES, ...times };
+  const canUseNative = () => {
+    if (nativeScan === false) return false;
+    if (typeof nativeScan === 'function') return true;
+    if (fsImpl !== fs) return false;
+    const mod = loadNativeAudit();
+    return Boolean(mod && typeof mod.scanOfficeJsonlAsync === 'function' && mod.isNativeEnabled?.());
+  };
+  const runNativeScan = params => {
+    if (typeof nativeScan === 'function') return nativeScan(params);
+    const mod = loadNativeAudit();
+    return mod && typeof mod.scanOfficeJsonlAsync === 'function' ? mod.scanOfficeJsonlAsync(params) : Promise.resolve(null);
+  };
   const rootStates = new Map(); // 열쇠 → { key, tool, top, layout, lastFullAt, dirs, sessions }
   // 판정이 늦어 한 번 빠졌다 돌아온 폴더가 처음 본 때(앞날의 때 표시)를 잃지 않게 빠진 폴더의 상태를 둔다(GPT 검수 be8 GA1)
   const restingStates = new Map();
   const cwdCache = new Map(); // 세션 파일 → { cwd, size, rootKey }
   const turnCache = new Map(); // 세션 파일 → { size, mtimeMs, found, rootKey } — 마지막 차례 줄의 갈래(4.5)
   let running = null;
+  let scanAncestorCache = null;
 
   // 맨 위 폴더 아래의 연결(junction · symlink)은 따라가지 않는다. 구독 방 계정 폴더 판정은 맨 위까지만 보므로, 그 아래 연결이 계정 폴더를 가리킬 수 있다.
   // 그래서 맨 위 밖의 stat은 lstat이고 연결이면 없는 것으로 본다. 넘겨받은 fs에 lstat이 없으면 stat이다(설계 검토 be8 고칠 것 2)
   const stat = async p => {
     try { const st = await (typeof fsp.lstat === 'function' ? fsp.lstat(p) : fsp.stat(p)); return st && st.isSymbolicLink?.() ? null : st; } catch { return null; }
   };
-  const statTop = async p => { try { return await fsp.stat(p); } catch { return null; } };
+  const statOsAncestor = async p => {
+    const key = caseInsensitive ? p.toLowerCase() : p;
+    if (scanAncestorCache && scanAncestorCache.has(key)) return scanAncestorCache.get(key);
+    let ok = false;
+    try {
+      const st = await fs.promises.lstat(p);
+      ok = Boolean(st && !st.isSymbolicLink() && st.isDirectory());
+    } catch { ok = false; }
+    if (scanAncestorCache) scanAncestorCache.set(key, ok);
+    return ok;
+  };
+  const statTop = async (p, tool) => {
+    // 최상위 폴더 자체와 상위 설정 폴더(.claude/.codex)는 stat()으로, 그 위의 OS 조상 경로는 직접 lstat으로 비링크 검증한다(macOS /var·/tmp 시스템 링크만 예외)
+    const resolved = path.resolve(p);
+    const st = await stat(resolved);
+    if (!st || !st.isDirectory()) return null;
+    const parent = path.dirname(resolved);
+    if ((tool === 'claude' || tool === 'codex') && parent && parent !== resolved) {
+      const pst = await stat(parent);
+      if (!pst || !pst.isDirectory()) return null;
+    }
+    const parsed = path.parse(resolved);
+    const segs = path.relative(parsed.root, resolved).split(path.sep).filter(Boolean);
+    const stopIdx = (tool === 'claude' || tool === 'codex') ? Math.max(0, segs.length - 2) : Math.max(0, segs.length - 1);
+    let cur = parsed.root;
+    for (let i = 0; i < stopIdx; i++) {
+      cur = path.join(cur, segs[i]);
+      if (process.platform === 'darwin' && (cur === '/var' || cur === '/tmp')) continue;
+      if (!await statOsAncestor(cur)) return null;
+    }
+    return st;
+  };
   // 보고 직전의 자리 확인(GPT 검수 be9 GA1): 세션 파일과 도우미 폴더의 실제 위치가 보는 폴더 맨 위의 실제 위치 안일 때만 보고한다.
   // 늘어놓기나 남은 캐시가 중간의 연결을 따라갔어도 이 확인이 막는다. 구독 방 계정 폴더 판정은 맨 위까지만 보기 때문이다
   const realpathOf = async p => { try { return await (typeof fsp.realpath === 'function' ? fsp.realpath(p) : fs.promises.realpath(p)); } catch { return null; } };
@@ -299,26 +354,150 @@ function createOfficeRecords({ roots = () => defaultRoots(), fsImpl = fs, now = 
 
   /* 폴더 하나를 끝까지 늘어놓는다. 고친 때는 늘어놓기 전에 읽는다(그 사이에 생긴 파일은 다음 틱에 고친 때가 달라 잡힌다) */
   async function walk(rs, dir, depth, t, before) {
-    const st = await (dir === rs.top ? statTop(dir) : stat(dir));
+    const st = await (dir === rs.top ? statTop(dir, rs.tool) : stat(dir));
     if (!st || !st.isDirectory()) return;
     const entries = await list(dir);
-    if (!entries) return;
+    if (!entries) { rs.walkIncomplete = true; return; }
     const node = { mtimeMs: st.mtimeMs, names: new Set(entries.map(e => e.name)), depth, leaf: depth === rs.layout.leafDepth };
     rs.dirs.set(dir, node);
     if (!node.leaf) {
       for (const e of entries) if (e.isDirectory() && rs.layout.child(depth, e.name)) await walk(rs, path.join(dir, e.name), depth + 1, t, before);
       return;
     }
+    const beforeBudget = rs.budget;
     await eachLimit(entries.filter(e => e.isFile() && rs.layout.sessionOf(e.name)), e => consider(rs, dir, node, e.name, t, before));
+    if (rs.budget > 0 || beforeBudget > 0 && rs.budget > 0) rs.completedLeaves?.add(dir);
+  }
+
+  async function tryNativeFullList(rs, t, before) {
+    if (!canUseNative()) return false;
+    const knownSet = new Set();
+    for (const file of rs.codexSeen.keys()) knownSet.add(file);
+    for (const [file, c] of cwdCache) if (c.rootKey === rs.key) knownSet.add(file);
+    for (const [file, c] of turnCache) if (c.rootKey === rs.key) knownSet.add(file);
+    let res;
+    try {
+      res = await runNativeScan({
+        tool: rs.tool,
+        top: rs.top,
+        nowMs: t,
+        watchMs: T.watch,
+        subagentsMs: T.subagents,
+        maxFiles: MAX_FILES,
+        maxSubagentFiles: MAX_SUBAGENT_FILES,
+        knownFiles: [...knownSet],
+      });
+    } catch {
+      return false;
+    }
+    if (!res || !Array.isArray(res.dirs) || !Array.isArray(res.sessions) || !Array.isArray(res.missingKnown)) {
+      return false;
+    }
+    // 최상위 top(또는 그 조상)이 정션/심볼릭 링크로 교체되었으면 직전 세션과 캐시를 남기지 않고 즉시 비운다(GA3/GA13)
+    if (res.topReparse === true) {
+      rs.dirs = new Map();
+      rs.sessions = new Map();
+      rs.touched = new Set();
+      rs.codexSeen.clear();
+      for (const [file, c] of cwdCache) if (c.rootKey === rs.key) cwdCache.delete(file);
+      for (const [file, c] of turnCache) if (c.rootKey === rs.key) turnCache.delete(file);
+      return true;
+    }
+    const truncated = Boolean(res.truncated);
+    // 부분 응답(truncated: 예산 소진)이면 미방문 폴더의 유효(T.watch 이내) 세션만 보존하고, 완료된 leaf 폴더의 삭제·링크 세션과 만료 세션은 정리한다(A5/GA13)
+    const completedLeafDirs = new Set();
+    const targetDirs = truncated ? new Map(rs.dirs) : new Map();
+    const targetSessions = new Map();
+    const targetTouched = new Set();
+    for (const d of res.dirs) {
+      if (!d || typeof d.dir !== 'string' || !Array.isArray(d.names)) continue;
+      if (d.leaf) completedLeafDirs.add(caseKey(d.dir));
+      targetDirs.set(d.dir, {
+        mtimeMs: Number(d.mtimeMs) || 0,
+        names: new Set(d.names),
+        depth: Number(d.depth) || 0,
+        leaf: Boolean(d.leaf),
+      });
+    }
+    if (truncated) {
+      for (const [file, s] of rs.sessions) {
+        if (completedLeafDirs.has(caseKey(s.dir))) continue;
+        if (t - changedOf(s) < T.watch) targetSessions.set(file, s);
+      }
+    }
+    const codexTimeByFile = new Map();
+    if (rs.tool === 'codex' && Array.isArray(res.codexFiles)) {
+      for (const row of res.codexFiles) {
+        if (!Array.isArray(row) || row.length < 4) continue;
+        const [file, size, mtimeMs, ctimeMs] = row;
+        if (typeof file !== 'string') continue;
+        codexTimeByFile.set(file, fileTimeOf(rs, file, { size, mtimeMs, ctimeMs }));
+      }
+    }
+    for (const item of res.sessions) {
+      if (!item || typeof item.file !== 'string' || typeof item.id !== 'string' || typeof item.dir !== 'string') continue;
+      targetTouched.add(item.file);
+      const old = before?.get(item.file) || rs.forgotten?.get(item.file);
+      rs.forgotten?.delete(item.file);
+      const s = old
+        ? { ...old }
+        : { id: item.id, file: item.file, dir: item.dir, tool: rs.tool, subDir: null, subDirMtime: null, subFiles: new Map() };
+      s.mtimeMs = rs.tool === 'codex'
+        ? (codexTimeByFile.has(item.file)
+          ? codexTimeByFile.get(item.file)
+          : fileTimeOf(rs, item.file, { size: item.size, mtimeMs: item.mtimeMs, ctimeMs: item.ctimeMs }))
+        : item.mtimeMs;
+      s.size = item.size;
+      s.subDir = typeof item.subDir === 'string' ? item.subDir : null;
+      s.subDirMtime = Number.isFinite(item.subDirMtime) ? item.subDirMtime : null;
+      s.subFiles = new Map();
+      if (Array.isArray(item.subFiles)) {
+        for (const pair of item.subFiles) {
+          if (Array.isArray(pair) && typeof pair[0] === 'string' && Number.isFinite(pair[1])) {
+            s.subFiles.set(pair[0], pair[1]);
+          }
+        }
+      }
+      if (t - changedOf(s) < T.watch) targetSessions.set(item.file, s);
+      else targetSessions.delete(item.file);
+    }
+    rs.dirs = targetDirs;
+    rs.sessions = targetSessions;
+    rs.touched = targetTouched;
+    if (!truncated) {
+      const missing = new Set(res.missingKnown);
+      for (const file of [...rs.codexSeen.keys()]) if (missing.has(file)) rs.codexSeen.delete(file);
+      for (const [file, c] of cwdCache) if (c.rootKey === rs.key && missing.has(file)) cwdCache.delete(file);
+      for (const [file, c] of turnCache) if (c.rootKey === rs.key && missing.has(file)) turnCache.delete(file);
+    }
+    return true;
   }
 
   async function fullList(rs, t) {
     const before = rs.sessions;
-    rs.dirs = new Map(); rs.sessions = new Map(); rs.seen = new Set(); rs.touched = new Set(); rs.budget = MAX_FILES;
-    await walk(rs, rs.top, 0, t, before);
-    for (const file of [...rs.codexSeen.keys()]) if (!rs.seen.has(file)) rs.codexSeen.delete(file); // 지워진 Codex 파일
-    for (const [file, c] of cwdCache) if (c.rootKey === rs.key && !rs.seen.has(file)) cwdCache.delete(file); // 지워진 파일
-    for (const [file, c] of turnCache) if (c.rootKey === rs.key && !rs.seen.has(file)) turnCache.delete(file);
+    rs.budget = MAX_FILES;
+    const usedNative = await tryNativeFullList(rs, t, before);
+    if (!usedNative) {
+      const prevDirs = rs.dirs, prevSessions = rs.sessions;
+      rs.dirs = new Map(); rs.sessions = new Map(); rs.seen = new Set(); rs.touched = new Set(); rs.budget = MAX_FILES;
+      rs.walkIncomplete = false; rs.completedLeaves = new Set();
+      await walk(rs, rs.top, 0, t, before);
+      const jsTruncated = rs.budget <= 0 || rs.walkIncomplete;
+      if (jsTruncated) {
+        for (const [d, node] of prevDirs) if (!rs.dirs.has(d)) rs.dirs.set(d, node);
+        for (const [file, s] of prevSessions) {
+          // 완료된 leaf 폴더에서 사라졌거나 링크로 제외된 파일, 또는 T.watch가 지난 만료 세션은 복원하지 않는다(A3/A11/GA5/GA19)
+          if (rs.sessions.has(file) || rs.seen.has(file) || rs.completedLeaves.has(s.dir)) continue;
+          if (t - changedOf(s) < T.watch) rs.sessions.set(file, s);
+        }
+      } else {
+        for (const file of [...rs.codexSeen.keys()]) if (!rs.seen.has(file)) rs.codexSeen.delete(file); // 지워진 Codex 파일
+        for (const [file, c] of cwdCache) if (c.rootKey === rs.key && !rs.seen.has(file)) cwdCache.delete(file); // 지워진 파일
+        for (const [file, c] of turnCache) if (c.rootKey === rs.key && !rs.seen.has(file)) turnCache.delete(file);
+      }
+      rs.completedLeaves = null;
+      rs.walkIncomplete = false;
+    }
     rs.seen = null;
     rs.lastFullAt = t;
   }
@@ -344,7 +523,7 @@ function createOfficeRecords({ roots = () => defaultRoots(), fsImpl = fs, now = 
     for (const [dir, node] of [...rs.dirs]) {
       if (!rs.dirs.has(dir)) continue; // 위 폴더와 함께 잊었다
       if (rs.tool === 'codex' && node.leaf && t - node.mtimeMs > T.codexDay) continue;
-      const st = await (dir === rs.top ? statTop(dir) : stat(dir));
+      const st = await (dir === rs.top ? statTop(dir, rs.tool) : stat(dir));
       if (!st || !st.isDirectory()) { forgetUnder(rs, dir); continue; }
       if (st.mtimeMs === node.mtimeMs) continue;
       const entries = await list(dir);
@@ -533,34 +712,39 @@ function createOfficeRecords({ roots = () => defaultRoots(), fsImpl = fs, now = 
   }
 
   async function run(full, given) {
-    const t = now();
-    const want = wanted(given !== undefined ? given : roots);
-    for (const key of [...rootStates.keys()]) {
-      if (want.has(key)) continue;
-      const left = rootStates.get(key);
-      rootStates.delete(key);
-      restingStates.delete(key);
-      restingStates.set(key, left);
-      while (restingStates.size > MAX_RESTING) restingStates.delete(restingStates.keys().next().value);
-      for (const [file, c] of cwdCache) if (c.rootKey === key) cwdCache.delete(file);
-      for (const [file, c] of turnCache) if (c.rootKey === key) turnCache.delete(file);
-    }
-    for (const [key, { tool, root }] of want) {
-      let rs = rootStates.get(key);
-      // 돌아온 폴더는 처음부터 다시 늘어놓는다. 쉬는 동안 바뀐 하위 폴더를 옛 캐시로 따라가지 않는다. 세션의 처음 본 때는 늘어놓기가 잇는다(be9 GA1)
-      if (!rs && restingStates.has(key)) { rs = restingStates.get(key); restingStates.delete(key); rs.lastFullAt = null; rootStates.set(key, rs); }
-      if (!rs) {
-        const layout = LAYOUTS[tool];
-        rs = { key, tool, top: layout.top(root), layout, lastFullAt: null, dirs: new Map(), sessions: new Map(), codexSeen: new Map(), seen: null, touched: new Set(), budget: MAX_FILES };
-        rootStates.set(key, rs);
+    scanAncestorCache = new Map();
+    try {
+      const t = now();
+      const want = wanted(given !== undefined ? given : roots);
+      for (const key of [...rootStates.keys()]) {
+        if (want.has(key)) continue;
+        const left = rootStates.get(key);
+        rootStates.delete(key);
+        restingStates.delete(key);
+        restingStates.set(key, left);
+        while (restingStates.size > MAX_RESTING) restingStates.delete(restingStates.keys().next().value);
+        for (const [file, c] of cwdCache) if (c.rootKey === key) cwdCache.delete(file);
+        for (const [file, c] of turnCache) if (c.rootKey === key) turnCache.delete(file);
       }
-      const since = rs.lastFullAt == null ? Infinity : t - rs.lastFullAt;
-      try {
-        if (since >= T.fullEvery || (full && since >= T.tick)) await fullList(rs, t);
-        else await tick(rs, t);
-      } catch { /* 이 폴더는 이번에 건너뛴다 */ }
+      for (const [key, { tool, root }] of want) {
+        let rs = rootStates.get(key);
+        // 돌아온 폴더는 처음부터 다시 늘어놓는다. 쉬는 동안 바뀐 하위 폴더를 옛 캐시로 따라가지 않는다. 세션의 처음 본 때는 늘어놓기가 잇는다(be9 GA1)
+        if (!rs && restingStates.has(key)) { rs = restingStates.get(key); restingStates.delete(key); rs.lastFullAt = null; rootStates.set(key, rs); }
+        if (!rs) {
+          const layout = LAYOUTS[tool];
+          rs = { key, tool, top: layout.top(root), layout, lastFullAt: null, dirs: new Map(), sessions: new Map(), codexSeen: new Map(), seen: null, touched: new Set(), budget: MAX_FILES };
+          rootStates.set(key, rs);
+        }
+        const since = rs.lastFullAt == null ? Infinity : t - rs.lastFullAt;
+        try {
+          if (since >= T.fullEvery || (full && since >= T.tick)) await fullList(rs, t);
+          else await tick(rs, t);
+        } catch { /* 이 폴더는 이번에 건너뛴다 */ }
+      }
+      return await observations(t);
+    } finally {
+      scanAncestorCache = null;
     }
-    return observations(t);
   }
 
   /**

@@ -110,8 +110,8 @@ function previewEntry(id,options={}){
   if(flag===true){if(options.mode!=='development'||id!=='messenger')throw Error('Cloud preview is restricted to the Messenger development client.');return MESSENGER_CLOUD_PREVIEW_ENTRY;}
   return DEV_URLS[id];
 }
-// desktopRoot · verifyRenderer · motifNodePins는 임시 폴더로 포장 준비를 시험하기 위한 주입점이다(명령줄 main은 쓰지 않는다)
-function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=verifyMemberActivity,motifNodePins}={}){
+// desktopRoot · verifyRenderer · motifNodePins · renderBundle은 임시 폴더로 포장 준비를 시험하기 위한 주입점이다(명령줄 main은 쓰지 않는다)
+function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=verifyMemberActivity,motifNodePins,renderBundle=options=>require('./build-renderer-bundle.cjs').buildRendererBundle(options)}={}){
   const root=path.resolve(desktopRoot);
   const config=configFor(id,{...options,desktopRoot:root}),c=identity(id,options.mode);let entry=previewEntry(id,options),releases=[],auth=null;
   if(id==='platform'&&['index.html','launcher.mjs','launcher.css'].some(file=>!fs.existsSync(path.join(root,'renderer',file))))throw Error('The native platform renderer must be built before packaging.');
@@ -143,7 +143,42 @@ function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=
   fs.cpSync(path.join(root,'src'),path.join(stage,'src'),{recursive:true});
   const motifCoreSrc=path.resolve(root,'..','packages','motif','src');
   if(id==='platform'&&fs.existsSync(motifCoreSrc))fs.cpSync(motifCoreSrc,path.join(stage,'src','motif-core'),{recursive:true});
-  for(const directory of ['renderer','assets'])if(fs.existsSync(path.join(root,directory)))fs.cpSync(path.join(root,directory),path.join(config.directories.app,directory),{recursive:true});
+  const assertNoSymlinksUnder=dir=>{
+    const stack=[dir];
+    while(stack.length){
+      const cur=stack.pop();
+      for(const entry of fs.readdirSync(cur,{withFileTypes:true})){
+        const full=path.join(cur,entry.name);
+        if(entry.isSymbolicLink()||fs.lstatSync(full).isSymbolicLink())throw Error('Symlink inside staged source is not allowed: '+full);
+        if(entry.isDirectory())stack.push(full);
+      }
+    }
+  };
+  for(const directory of ['renderer','assets']){
+    const srcDir=path.join(root,directory);
+    if(!fs.existsSync(srcDir))continue;
+    if(fs.lstatSync(srcDir).isSymbolicLink())throw Error('Source '+directory+' must be a real directory');
+    assertNoSymlinksUnder(srcDir);
+    fs.cpSync(srcDir,path.join(config.directories.app,directory),{recursive:true});
+  }
+  // 트랙 2: 첫 화면 번들은 준비 폴더(stage/renderer/dist)에만 만든다. 원천 desktop/renderer는 건드리지 않고,
+  // 복사돼 온 옛 dist는 먼저 지운다. esbuild가 없거나 묶기에 실패하면 번들 없이 싣고 앱은 원천 파일을 서빙한다
+  if(id==='platform'&&fs.existsSync(path.join(stage,'renderer'))){
+    const stagedRenderer=path.join(stage,'renderer');
+    const stLst=fs.lstatSync(stagedRenderer);
+    if(stLst.isSymbolicLink()||!stLst.isDirectory())throw Error('Staged renderer must be a real directory');
+    const realStage=fs.realpathSync(stage),realRenderer=fs.realpathSync(stagedRenderer);
+    if(!inside(realStage,realRenderer))throw Error('Staged renderer escapes staging directory');
+    const stagedDist=path.join(stagedRenderer,'dist');
+    let distLstat=null;
+    try{distLstat=fs.lstatSync(stagedDist);}catch{}
+    if(distLstat){
+      if(distLstat.isSymbolicLink())fs.unlinkSync(stagedDist);
+      else fs.rmSync(stagedDist,{recursive:true,force:true});
+    }
+    const bundle=renderBundle({rendererDir:stagedRenderer});
+    if(!bundle.ok)process.stderr.write('Renderer bundle skipped ('+bundle.reason+(bundle.message?': '+bundle.message:'')+'); the package serves the individual renderer files.\n');
+  }
   if(id==='platform'&&options.mode==='development')for(const release of releases){if(!release.installer)continue;const child=identity(release.id,'development'),output=configFor(release.id,{...options,desktopRoot:root}).directories.output;
     const installer=path.join(output,child.productName+'-'+release.version+'-'+(options.platform==='win32'?'win':'mac')+'-'+options.arch+(options.platform==='win32'?'.exe':'.dmg'));
     config.extraResources.push({from:installer,to:'clients/'+release.installer.relativePath});

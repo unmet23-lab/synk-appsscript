@@ -2,10 +2,11 @@
 const {app,BrowserWindow,WebContentsView,ipcMain,session,protocol,Menu,Tray,shell,dialog,safeStorage,screen,globalShortcut,clipboard,Notification,systemPreferences,desktopCapturer}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
 
+// 아래 대형 기능 모듈은 실제로 부를 때 처음 require한다(기동 시 동기 로딩을 줄인다). 두 번째부터는 require.cache가 같은 모듈을 돌려준다
 // The separately named, local QA package starts from its own entry (tools/solio-byok-qa-entry.cjs),
 // so this normal entry carries no QA code and a packaged start still reads only runtime.json.
-const {createSolioByokApp}=require('./solio-byok-app.cjs');
-const {createSolioByokProviders,createSolioByokDesignProviders}=require('./solio-byok-providers.cjs');
+const createSolioByokApp=(...args)=>require('./solio-byok-app.cjs').createSolioByokApp(...args);
+const createSolioByokProviders=(...args)=>require('./solio-byok-providers.cjs').createSolioByokProviders(...args),createSolioByokDesignProviders=(...args)=>require('./solio-byok-providers.cjs').createSolioByokDesignProviders(...args);
 
 const {CLIENTS,DEV_URLS,PLATFORM_ENTRY,identity,sourceScope}=require('./catalog.cjs');
 const {safeEntry,assertSender,trustedEntry,worldNotificationAllowed,preferences,allowedNavigation,externalDestination,contentSecurityPolicy,nativeContentSecurityPolicy}=require('./security.cjs');
@@ -26,7 +27,7 @@ const {suiteKey,suiteDevice,createSuiteStore,createSuitePublisher,createSuiteFol
 const {createCompanyRequests}=require('./company-requests.cjs');
 const {createTeacherPreview}=require('./teacher-preview.cjs');
 const {createMessengerTeacherService,bindMessengerTeacherIPC,sendMessengerTeacherAuth,messengerViewEntry}=require('./messenger-teacher.cjs');
-const {createProductPreviews}=require('./product-preview.cjs');
+const createProductPreviews=(...args)=>require('./product-preview.cjs').createProductPreviews(...args);
 const {createPublicApps}=require('./public-apps.cjs');
 const {createPortalNavigation}=require('./portal-navigation.cjs');
 const {createDownloadHandler}=require('./downloads.cjs');
@@ -39,9 +40,9 @@ const {shouldNotify:careReminderDue}=require('./care-notification-model.cjs');
 const {createWindowPlacement}=require('./window-placement.cjs');
 const {createDraftRecovery}=require('./draft-recovery.cjs');
 const {createDraftRecoveryRequests}=require('./draft-recovery-ipc.cjs');
-const {copyDiagnostics}=require('./diagnostics-clipboard.cjs');
+const copyDiagnostics=(...args)=>require('./diagnostics-clipboard.cjs').copyDiagnostics(...args);
 const {createPulseApp,pulseInviteRefusal}=require('./pulse-app.cjs');
-const {createSpaceViewHost}=require('./space-view.cjs');
+const createSpaceViewHost=(...args)=>require('./space-view.cjs').createSpaceViewHost(...args);
 const {createWorkspaceApp,workspaceAccessToken,WORKSPACE_ENTRY}=require('./workspace-app.cjs');
 const {createWorkspaceTeacher}=require('./workspace-teacher.cjs');
 const {createCompanyEntryManager,createCompanyEntryPartitions,companyAnswerFromPulse,entryRefusal,bindingFromAuth}=require('./company-entry.cjs');
@@ -52,34 +53,34 @@ const {createStartupUpdateWindow}=require('./platform-startup-window.cjs');
 const {launchWindowsUpdate,writeHandoffNote,removeHandoffNote,launchCurtain,consumeArrivalNote,curtainEventName,windowHandle}=require('./platform-update-handoff.cjs');
 const {createUpdateRecovery}=require('./platform-update-recovery.cjs');
 const {yieldToUpdatingInstaller}=require('./platform-update-marker.cjs');
-const {createSiteVisits}=require('./site-visits.cjs');
-const {siteVisitsWithOutcomes}=require('./site-visit-outcomes.cjs');
+const createSiteVisits=(...args)=>require('./site-visits.cjs').createSiteVisits(...args);
+const siteVisitsWithOutcomes=(...args)=>require('./site-visit-outcomes.cjs').siteVisitsWithOutcomes(...args);
 const {createSnsHealth}=require('./sns-health.cjs');
 const {createRsiHealth,sameLoginCall:rsiSameLoginCall}=require('./rsi-health.cjs');
-const {createSolioBackup}=require('./solio-backup.cjs');
+const createSolioBackup=(...args)=>require('./solio-backup.cjs').createSolioBackup(...args);
 // 업무 백업 한 몸(11-26, experiences/solo-backup-rust/SOLIO_ONE_CLIENT.md): 방 안의 엔진 화면 자리, synk-solio: 주소, 원격 디버깅 거절
-const {createWorkbackupDoor}=require('./workbackup-view.cjs');
+const createWorkbackupDoor=(...args)=>require('./workbackup-view.cjs').createWorkbackupDoor(...args);
 // 솔리오 「워크플로우」(12-02): tools/workflow-board/ 계기판을 방 안의 격리된 자리에 연다(workflow-board.cjs · workflow-board-view.cjs)
-const {createWorkflowBoard}=require('./workflow-board.cjs');
-const {createWorkflowBoardDoor}=require('./workflow-board-view.cjs');
+const createWorkflowBoard=(...args)=>require('./workflow-board.cjs').createWorkflowBoard(...args);
+const createWorkflowBoardDoor=(...args)=>require('./workflow-board-view.cjs').createWorkflowBoardDoor(...args);
 const {solioTopic,debugSwitch,SOLIO_SCHEME}=require('./solio-launch.cjs');
-const {createPcProfile}=require('./pc-profile.cjs');
+const createPcProfile=(...args)=>require('./pc-profile.cjs').createPcProfile(...args);
 const {createMacApplicationLocationGate}=require('./mac-application-location.cjs');
-const {createAiSubscriptions}=require('./ai-subscriptions.cjs');
-const {createCardReconciliation}=require('./card-reconciliation-service.cjs');
-const {createEstimateWindow}=require('./estimate-window.cjs');
-const {createCalmWindow}=require('./calm-window.cjs');
+const createAiSubscriptions=(...args)=>require('./ai-subscriptions.cjs').createAiSubscriptions(...args);
+const createCardReconciliation=(...args)=>require('./card-reconciliation-service.cjs').createCardReconciliation(...args);
+const createEstimateWindow=(...args)=>require('./estimate-window.cjs').createEstimateWindow(...args);
+const createCalmWindow=(...args)=>require('./calm-window.cjs').createCalmWindow(...args);
 const {createLocalServerGate}=require('./local-server-owner.cjs');
 const {createOffice,loadOfficeModel}=require('./office.cjs');
-const {enabled:officeTasksEnabled,createTaskRuntime}=require('./office-task-runtime.cjs');
-const {createMarketDemandReader}=require('./office-market-demand-reader.cjs');
-const {createSolioBizplan}=require('./solio-bizplan.cjs');
-const {createSolioFeedback}=require('./solio-feedback.cjs');
+const officeTasksEnabled=(...args)=>require('./office-task-runtime.cjs').enabled(...args),createTaskRuntime=(...args)=>require('./office-task-runtime.cjs').createTaskRuntime(...args);
+const createMarketDemandReader=(...args)=>require('./office-market-demand-reader.cjs').createMarketDemandReader(...args);
+const createSolioBizplan=(...args)=>require('./solio-bizplan.cjs').createSolioBizplan(...args);
+const createSolioFeedback=(...args)=>require('./solio-feedback.cjs').createSolioFeedback(...args);
 const {createSolioBooks}=require('./solio-books.cjs');
-const {createDesignCatalog}=require('./solio-design-catalog.cjs');
-const {createSolioCommunity}=require('./solio-community.cjs');
-const {quoteMailto}=require('./quote-mailto.cjs');
-const {createChatGPTConnection}=require('./chatgpt-connection.cjs');
+const createDesignCatalog=(...args)=>require('./solio-design-catalog.cjs').createDesignCatalog(...args);
+const createSolioCommunity=(...args)=>require('./solio-community.cjs').createSolioCommunity(...args);
+const quoteMailto=(...args)=>require('./quote-mailto.cjs').quoteMailto(...args);
+const createChatGPTConnection=(...args)=>require('./chatgpt-connection.cjs').createChatGPTConnection(...args);
 app.enableSandbox();
 // workbackup-ui는 백업 방 안 엔진 화면의 파일이다. 처리기는 그 자리의 세션(persist:workbackup-ui)에만 단다(workbackup-view.cjs, 2.2 F12)
 // workflow-board-ui는 워크플로우 방 안 계기판의 파일이다. 처리기는 그 자리의 세션(persist:workflow-board)에만 단다(workflow-board-view.cjs)
@@ -133,6 +134,9 @@ let curtain=null,handoffCover=null,arrivalShow=null,arrivalBoot=null,handoffGen=
 let handoffVisibility=null,autostartHidden=process.argv.includes('--synk-autostart'),placementControl=null;
 // 시작 창이 그리는 업데이트 뒤의 첫 장면 길이(renderer/startup-update.mjs의 ARRIVE_SCENE_MS). 이 시간이 지난 뒤 앱 창으로 넘긴다
 const ARRIVE_SCENE_MS=4130;
+// 창 포커스마다 설치된 앱 목록(실행 파일 · app.asar 해시)을 다시 읽지 않도록 최소 10초 간격을 둔다. 연결 복구는 매 포커스마다 그대로 돈다
+const FOCUS_CLIENTS_COOLDOWN_MS=10000;
+let lastFocusClientsCheckAt=0;
 let waitingForFirstWindow=false,openBeforeStartupGate=false;
 let startupGate,startupWindow,updateRecovery,suiteStore,suitePublisher,suiteDeviceId=null,pendingDesktopAction,mainInitialized=false,mainWindowReady=false,quittingRequested=false;
 let companyEntry,companyPartitions,companyDestinations;
@@ -1564,7 +1568,7 @@ function createWindow(){
     },
     onDenied(reason){if(smoke||!window||window.isDestroyed())return;dialog.showMessageBox(window,{type:'info',title:'SYNK 기록 저장',message:reason==='session'?'회사 계정으로 로그인한 뒤 다시 저장해 주세요.':'이 파일은 앱에서 저장할 수 없어요.',detail:runtime.clientId==='messenger'?'작업실의 AI 업무 연습 기록(TXT)만 64KB까지 저장할 수 있어요.':'JSON 기록은 32MB까지만 저장할 수 있어요. 더 큰 기록은 웹에서 내보내 주세요.'});},
   }));
-  if(!protocolRegistered){const nativeContent=createNativeContent({appRoot:app.getAppPath()}),connectionContent=createConnectionContent({appRoot:app.getAppPath(),clientId:runtime.clientId,mode:runtime.mode,entry,messengerCloudPreview:runtime.messengerCloudPreview,worldCloudPreview:runtime.worldCloudPreview,productName:current.productName});ownSession.protocol.handle('synk-desktop',request=>request.url.startsWith('synk-desktop://platform/')&&runtime.clientId==='platform'?nativeContent(request):connectionContent(request));}
+  if(!protocolRegistered){const nativeContent=createNativeContent({appRoot:app.getAppPath(),packaged}),connectionContent=createConnectionContent({appRoot:app.getAppPath(),clientId:runtime.clientId,mode:runtime.mode,entry,messengerCloudPreview:runtime.messengerCloudPreview,worldCloudPreview:runtime.worldCloudPreview,productName:current.productName});ownSession.protocol.handle('synk-desktop',request=>request.url.startsWith('synk-desktop://platform/')&&runtime.clientId==='platform'?nativeContent(request):connectionContent(request));}
   protocolRegistered=true;
   const isPlatform=runtime.clientId==='platform';
   // 시작 창에서 넘어올 때는 시작 창이 있던 자리 그대로 만든다(사람이 시작 창을 옮겼어도 따라간다)
@@ -1625,7 +1629,41 @@ function createWindow(){
   // 창이 보이거나 초점을 받을 때 지금 주 프레임에 화면이 없으면 첫 화면을 싣는다. 화면 프로세스의 종료 알림을 받지 못했어도 같다(2026-11-19 설계 검토).
   // 이미 보이고 초점이 있는 창은 트레이 열기와 다시 실행이 showPlatformMain(Workspace는 second-instance)에서 본다
   window.on('show',()=>{connectionRecovery?.recoverIfGone?.();});
-  window.on('focus',async()=>{connectionRecovery?.recoverIfGone?.();try{send('synk:clients-changed',await installations.getClients());}catch{}});
+  let focusClientsTimer=null,focusClientsPending=false,focusClientsInFlight=false;
+  const runFocusClientsCheck=async()=>{
+    if(focusClientsInFlight){focusClientsPending=true;return;}
+    focusClientsInFlight=true;
+    focusClientsPending=false;
+    let ok=false;
+    try{
+      const list=await installations.getClients();
+      lastFocusClientsCheckAt=Date.now();
+      ok=true;
+      send('synk:clients-changed',list);
+    }catch{}finally{
+      focusClientsInFlight=false;
+      if(!ok)focusClientsPending=false;
+      else if(focusClientsPending&&window&&!window.isDestroyed())scheduleFocusClientsCheck();
+    }
+  };
+  const scheduleFocusClientsCheck=()=>{
+    if(focusClientsInFlight){focusClientsPending=true;return;}
+    const at=Date.now(),elapsed=at-lastFocusClientsCheckAt;
+    if(elapsed<0||elapsed>=FOCUS_CLIENTS_COOLDOWN_MS){
+      if(focusClientsTimer){clearTimeout(focusClientsTimer);focusClientsTimer=null;}
+      void runFocusClientsCheck();
+      return;
+    }
+    focusClientsPending=true;
+    if(focusClientsTimer)return;
+    focusClientsTimer=setTimeout(()=>{
+      focusClientsTimer=null;
+      if(focusClientsPending&&window&&!window.isDestroyed())void runFocusClientsCheck();
+    },Math.max(10,FOCUS_CLIENTS_COOLDOWN_MS-elapsed));
+    focusClientsTimer.unref?.();
+  };
+  window.on('closed',()=>{if(focusClientsTimer){clearTimeout(focusClientsTimer);focusClientsTimer=null;}focusClientsPending=false;});
+  window.on('focus',()=>{connectionRecovery?.recoverIfGone?.();scheduleFocusClientsCheck();});
   // 창이 보이거나 초점을 받으면 트레이의 앱 줄도 다시 본다. 설치 생명주기는 설치 · 삭제를 알리지 않는다(PC 0.5.0 설계 검토 D2)
   if(isPlatform)for(const event of ['show','focus'])window.on(event,()=>void syncTrayApps());
   // 최소화한 채 되돌려 켠 앱의 미룬 실패는 사람이 작업 표시줄에서 창을 되살릴 때 보인다(0.4.97 엔진 검수 GA2)

@@ -62,7 +62,7 @@
 #portal-entry [data-layer="ask"] .lanyard i{position:absolute;bottom:4px;width:15px;height:calc(var(--lan) * 1.08);background:var(--lobby-ink);border-radius:2px;transform-origin:50% 100%}
 #portal-entry [data-layer="ask"] .lanyard i:first-child{left:-26px;transform:rotate(-17deg)}
 #portal-entry [data-layer="ask"] .lanyard i:last-child{left:11px;transform:rotate(17deg)}
-#portal-entry [data-layer="ask"] .badge{position:relative;width:100%;display:flex;flex-direction:column;align-items:stretch;text-align:left;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);color:var(--lobby-label);border-radius:26px;padding:26px 28px 18px;
+#portal-entry [data-layer="ask"] .badge{position:relative;width:100%;display:flex;flex-direction:column;align-items:stretch;text-align:left;background:var(--lobby-glass);color:var(--lobby-label);border-radius:26px;padding:26px 28px 18px;
   box-shadow:var(--lobby-lift)}
 #portal-entry [data-layer="ask"] .clip{position:absolute;left:50%;top:-15px;width:58px;height:30px;transform:translateX(-50%);border-radius:7px;background:linear-gradient(#D2CFC8,#8E8B85);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
 #portal-entry [data-layer="ask"] .badge-h{display:flex;justify-content:space-between;align-items:center}
@@ -130,7 +130,7 @@
 #portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button.window-close:hover:not(:disabled){background:#E5484D;color:#FFFFFF}
 #portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:-2px}
 #portal-entry .orb-stage[data-lobby="todo"] .room-todo{position:relative;left:auto;right:auto;top:auto;bottom:auto;width:auto;transform:none;max-height:none;overflow:visible;z-index:3;
-  background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);color:var(--lobby-label);border-radius:26px;padding:30px 36px 26px;box-shadow:var(--lobby-lift);-webkit-mask-image:none;mask-image:none}
+  background:var(--lobby-glass);color:var(--lobby-label);border-radius:26px;padding:30px 36px 26px;box-shadow:var(--lobby-lift);-webkit-mask-image:none;mask-image:none}
 #portal-entry .orb-stage[data-lobby="todo"] .room-todo .say{font:300 clamp(24px,min(2.7vw,4.6vh),40px)/1.32 var(--orb-sans);max-width:none}
 #portal-entry .orb-stage[data-lobby="todo"] .room-todo .say .then{color:var(--lobby-mute);font-size:clamp(16px,1.4vw,20px)}
 #portal-entry .orb-stage[data-lobby="todo"] .todo-meta{gap:2px 10px;color:var(--lobby-mute)}
@@ -247,7 +247,7 @@ html[data-motion="reduced"] #portal-entry .quick-chev,html[data-motion="reduced"
 #portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .seg button[aria-selected="true"] .seg-dot{background:#0B0B0D}
 /* 뒤 카드는 지갑처럼 같은 폭으로 위로 쌓이고, 뒤로 갈수록 아주 조금 줄어든다(대각선으로 밀지 않는다) */
 #portal-entry .todo-back{position:absolute;left:0;right:0;top:0;height:140px;display:flex;align-items:flex-start;gap:12px;padding:16px 22px 0 18px;
-  background:var(--lobby-back);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);color:var(--lobby-label);border-radius:24px;box-shadow:var(--lobby-lift);
+  background:var(--lobby-back);color:var(--lobby-label);border-radius:24px;box-shadow:var(--lobby-lift);
   font:600 14.5px/1.2 var(--orb-sans);letter-spacing:-.012em;transform-origin:50% 0;
   transform:translateY(calc(var(--k) * -46px)) scale(calc(1 - var(--k) * .035));z-index:calc(10 - var(--k));animation:solio-back-in .45s cubic-bezier(.2,.7,.2,1) both}
 /* 뒤 카드는 한 장만 보인다(시안 A · B). 둘째부터는 머리 줄과 겹치므로 세우지 않는다 */

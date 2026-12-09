@@ -38,6 +38,8 @@ const LIVE_SETTLE = 500; // 알림이 멎은 뒤 이만큼 기다렸다 읽는�
 const LIVE_MAX_WAIT = 1500;
 const LIVE_SAFETY = 15 * 60e3; // 지켜보는 동안 다 훑는 다시 세기 간격 — 놓친 알림(알림 넘침 · 지켜보기 전에 바뀐 파일)을 메운다. 지켜보지 않을 때는 5분.
 const LIVE_SAVE = 30e3; // 지켜보며 더한 숫자를 저장해 두는 간격(그 사이 앱이 꺼지면 저장된 자리부터 다시 읽어 같은 숫자가 된다).
+// 실시간이 내려가도 응답 id 주인표를 이만큼 더 둔다 — 창을 잠깐 닫았다 다시 열 때마다 저장 파일에서 표를 다시 만들지 않게(트랙 2).
+const OWNERS_IDLE_RELEASE_MS = 120e3;
 const FIELDS = ['in', 'out', 'cr', 'cw', 'rs', 'n'];
 const SERVICES = Object.freeze(['claude', 'gpt', 'grok', 'gemini']);
 
@@ -61,60 +63,121 @@ function addUse(agg, service, use) {
 const asBuf = line => (typeof line === 'string' ? Buffer.from(line, 'utf8') : line);
 const TAIL = 1200;
 const B = s => Buffer.from(s, 'utf8');
-const ASSISTANT_TOP = B('"type":"assistant","uuid":"'), ASSISTANT = B('"type":"assistant"'), MESSAGE = B('"message":{'), USAGE = B('"usage":{');
+const ASSISTANT_TOP = B('"type":"assistant","uuid":"'), ASSISTANT_VAL = B('"assistant"'), MESSAGE = B('"message":{'), USAGE = B('"usage":{');
 // 짝이 맞는 } 자리(문자열 안의 괄호와 \" 는 건너뛴다). 못 찾으면 -1.
-function objectEnd(buf, start) {
-  let depth = 0, inStr = false;
+function objectEndFrom(buf, start, startDepth) {
+  let depth = startDepth, inStr = false;
   for (let i = start; i < buf.length; i++) {
     const c = buf[i];
     if (inStr) { if (c === 0x5c) i++; else if (c === 0x22) inStr = false; continue; }
     if (c === 0x22) inStr = true;
     else if (c === 0x7b) depth++;
-    else if (c === 0x7d && --depth === 0) return i;
+    else if (c === 0x7d) {
+      if (depth === 0) return -1;
+      if (--depth === 0) return i;
+    }
   }
   return -1;
 }
-// Claude 응답 줄의 칸을 빨리 꺼낸다: 맨 위 type은 줄 끝 가까이에, message의 첫 열쇠가 model · id, usage는 content 뒤에 있다(11-15 이 PC 기록, Claude Code 2.1.325).
-// 모양이 다르면 null을 돌려 줄 전체를 JSON으로 읽게 한다.
+const objectEnd = (buf, start) => objectEndFrom(buf, start, 0);
+// startPos..targetPos 구간의 중괄호 깊이를 계산한다. 문자열 내부이거나 중간에 깊이가 0으로 닫히면 -1(복합·깨진 줄 거부).
+function braceDepthAt(buf, startPos, startDepth, targetPos) {
+  let depth = startDepth, inStr = false;
+  for (let i = startPos; i < targetPos; i++) {
+    const c = buf[i];
+    if (inStr) { if (c === 0x5c) i++; else if (c === 0x22) inStr = false; continue; }
+    if (c === 0x22) inStr = true;
+    else if (c === 0x7b) depth++;
+    else if (c === 0x7d) {
+      if (depth <= 1) return -1; // 루트 객체가 중간에 닫힘(두 객체 이어붙임 등)
+      depth--;
+    }
+  }
+  return inStr ? -1 : depth;
+}
+function prevNonWsByte(buf, pos) {
+  for (let i = pos - 1; i >= 0; i--) {
+    const c = buf[i];
+    if (c !== 0x20 && c !== 0x09 && c !== 0x0d && c !== 0x0a) return c;
+  }
+  return -1;
+}
+// message 객체를 한 번에 훑어 닫는 위치와 직접 depth-1 "usage":{ 위치를 동시에 찾는다.
+function scanMessageBoundsAndUsage(buf, start) {
+  let depth = 0, inStr = false, lastUsage = -1;
+  for (let i = start; i < buf.length; i++) {
+    const c = buf[i];
+    if (inStr) { if (c === 0x5c) i++; else if (c === 0x22) inStr = false; continue; }
+    if (c === 0x22) {
+      if (depth === 1 && buf.subarray(i, i + USAGE.length).equals(USAGE)) {
+        const before = prevNonWsByte(buf, i);
+        if (before === 0x2c || before === 0x7b) lastUsage = i;
+      }
+      inStr = true;
+    } else if (c === 0x7b) depth++;
+    else if (c === 0x7d) {
+      if (depth === 0) return null;
+      if (--depth === 0) return { end: i, usagePos: lastUsage };
+    }
+  }
+  return null;
+}
+// Claude 응답 줄의 칸을 빨리 꺼낸다: 맨 위 type은 줄 끝 가까이에, message의 첫 열쇠가 model · id, usage는 message 직속 depth-1에 있다.
+// 중첩된 가짜 레코드나 손상된 JSON 모양이면 null을 돌려 줄 전체를 JSON.parse(claudeSlow)로 엄격하게 검증한다.
 function claudeFast(buf) {
-  const tail = buf.length > TAIL ? buf.subarray(buf.length - TAIL) : buf;
-  if (!tail.includes(ASSISTANT_TOP)) return null;
-  const msg = buf.indexOf(MESSAGE);
-  if (msg < 0 || msg > 4000) return null;
+  let start = 0;
+  while (start < buf.length && (buf[start] === 0x20 || buf[start] === 0x09 || buf[start] === 0x0d || buf[start] === 0x0a)) start++;
+  if (start >= buf.length || buf[start] !== 0x7b) return null;
+  const tailOffset = buf.length > TAIL ? buf.length - TAIL : 0;
+  const tail = tailOffset > 0 ? buf.subarray(tailOffset) : buf;
+  const topRel = tail.lastIndexOf(ASSISTANT_TOP);
+  if (topRel < 0) return null;
+  const topAbs = tailOffset + topRel;
+  const msg = buf.indexOf(MESSAGE, start);
+  if (msg < 0 || msg - start > 4000) return null;
+  const beforeMsg = prevNonWsByte(buf, msg);
+  if (beforeMsg !== 0x7b && beforeMsg !== 0x2c) return null;
+  if (braceDepthAt(buf, start, 0, msg) !== 1) return null;
+  const msgObjStart = msg + MESSAGE.length - 1;
+  const scanned = scanMessageBoundsAndUsage(buf, msgObjStart);
+  if (!scanned || scanned.usagePos < 0) return null;
+  if (topAbs <= scanned.end) return null;
+  if (prevNonWsByte(buf, topAbs) !== 0x2c) return null;
+  if (braceDepthAt(buf, scanned.end + 1, 1, topAbs) !== 1) return null;
   const head = buf.toString('utf8', msg, Math.min(buf.length, msg + 600));
   const model = /^"message":\{"model":"([^"\\]{1,80})","id":"([^"\\]{1,160})"/.exec(head);
-  const at = buf.lastIndexOf(USAGE);
-  if (!model || at < 0) return null;
-  const end = objectEnd(buf, at + USAGE.length - 1);
-  if (end < 0) return null;
-  let u; try { u = JSON.parse(buf.toString('utf8', at + USAGE.length - 1, end + 1)); } catch { return null; }
-  // 응답 시각은 맨 위 type 표식 뒤에서만 찾는다 — 줄 끝 가까이의 도구 입력에 같은 이름의 칸이 있어도 그것을 읽지 않게(검수 지적).
-  const ts = /"timestamp":"([^"\\]{10,40})"/.exec(tail.toString('utf8', tail.lastIndexOf(ASSISTANT_TOP)));
+  if (!model) return null;
+  const usageObjStart = scanned.usagePos + USAGE.length - 1;
+  const end = objectEnd(buf, usageObjStart);
+  if (end < 0 || end > scanned.end) return null;
+  let u; try { u = JSON.parse(buf.toString('utf8', usageObjStart, end + 1)); } catch { return null; }
+  // 응답 시각은 맨 위 type 표식 뒤의 depth-1에서만 찾는다
+  const tsRel = buf.indexOf(B('"timestamp":"'), topAbs);
+  if (tsRel < 0 || prevNonWsByte(buf, tsRel) !== 0x2c || braceDepthAt(buf, topAbs, 1, tsRel) !== 1) return null;
+  const ts = /^"timestamp":"([^"\\]{10,40})"/.exec(buf.toString('utf8', tsRel, Math.min(buf.length, tsRel + 64)));
   if (!u || typeof u !== 'object' || !('output_tokens' in u) || !ts || !Number.isFinite(Date.parse(ts[1]))) return null;
+  const rootEnd = objectEndFrom(buf, tsRel + ts[0].length, 1);
+  if (rootEnd < 0) return null;
+  for (let i = rootEnd + 1; i < buf.length; i++) {
+    const c = buf[i];
+    if (c !== 0x20 && c !== 0x09 && c !== 0x0d && c !== 0x0a) return null;
+  }
   return { model: model[1], id: model[2], usage: u, timestamp: ts[1] };
 }
 function claudeSlow(buf) {
   let o; try { o = JSON.parse(buf.toString('utf8')); } catch { return null; }
   if (o?.type !== 'assistant' || !o.message?.usage || typeof o.message.model !== 'string') return null;
-  const id = typeof o.message.id === 'string' ? o.message.id : typeof o.requestId === 'string' ? o.requestId : null;
+  const msgId = typeof o.message.id === 'string' && o.message.id ? o.message.id : null;
+  const reqId = typeof o.requestId === 'string' && o.requestId ? o.requestId : null;
+  const id = msgId || reqId;
   return { model: o.message.model, id, usage: o.message.usage, timestamp: o.timestamp };
 }
 // Claude Code 한 줄. 같은 응답(message.id)의 줄이 여럿이면 처음 줄은 세고, 뒤 줄은 값이 더 큰 칸의 차이만 더한다.
 // 앞 줄에 스트리밍 중간값(출력 2처럼)이 적히는 일이 있어 첫 줄만 남기면 출력을 적게 센다(ccusage #888).
 // st.seen: 이번 회차에 본 응답(id → 센 값), st.recent: 앞 회차 끝의 응답 몇 개(이어 읽을 때 같은 응답의 뒤 줄을 다시 세지 않게).
 const CLAUDE_KEYS = ['in', 'out', 'cr', 'cw', 'rs'];
-function claudeLine(line, st) {
-  const buf = asBuf(line);
-  const tail = buf.length > TAIL ? buf.subarray(buf.length - TAIL) : buf;
-  // 도구 결과 · 첨부 · 기록 줄은 건너뛴다. 다른 판이 type을 줄 앞쪽에 적어도 놓치지 않게 머리 600바이트도 본다.
-  if (!tail.includes(ASSISTANT) && !(buf.length > TAIL ? buf.subarray(0, 600) : buf).includes(ASSISTANT)) return null;
-  const r = claudeFast(buf) || claudeSlow(buf);
-  if (!r || r.model === '<synthetic>') return null;
-  const u = r.usage;
-  const use = { t: Date.parse(r.timestamp), model: cleanModel(r.model), in: count(u.input_tokens), out: count(u.output_tokens), cr: count(u.cache_read_input_tokens), cw: count(u.cache_creation_input_tokens), rs: count(u.output_tokens_details?.thinking_tokens) };
-  // 시각을 못 읽은 응답은 세지도 응답 id를 잡지도 않는다(잡으면 그 응답이 다른 파일에서도 영영 빠진다).
-  if (!Number.isFinite(use.t)) return null;
-  const id = r.id;
+function applyClaudeUse(use, id, preHash, st) {
+  if (!Number.isFinite(use.t) || !use.model) return null;
   if (!id) return use;
   const before = st.seen.get(id) || st.recent.find(r => r.id === id);
   if (!before) {
@@ -122,7 +185,7 @@ function claudeLine(line, st) {
     // 11-15 이 PC 전체 기록에서 파일 사이에 겹친 응답이 14,696개였고, 파일 안에서만 거르면 출력이 2.6% 부풀었다(ccusage #913과 같은 병).
     let ci;
     if (st.owners) {
-      const h = idHash(id);
+      const h = Number.isSafeInteger(preHash) ? preHash : idHash(id);
       // 이번 회차에 다른 파일이 먼저 잡은 응답이면, 이 줄의 값이 더 큰 칸의 차이만 더한다 — 사본이 스트리밍 중간값(출력 2)만 가진 채 먼저 읽혀도
       // 원래 파일의 최종값을 버리지 않게(검수 지적). 앞 회차에 잡은 응답은 원래 파일이 먼저 있어 이미 최종값으로 세었으니 세지 않는다.
       if (st.owners.has(h)) return st.claimed ? st.claimed.grow(h, use) : null;
@@ -144,6 +207,18 @@ function claudeLine(line, st) {
   for (const k of CLAUDE_KEYS) { more[k] = Math.max(0, use[k] - before[k]); if (more[k]) { grew = true; before[k] = use[k]; } }
   if (grew && st.legacyCells && !before.legacyOverlap) more.knownResponse = true;
   return grew ? more : null;
+}
+function claudeLine(line, st) {
+  const buf = asBuf(line);
+  // 공백·키 순서에 무관하게 "assistant" 값이 없는 도구 결과·첨부 줄을 빠르게 건너뛴다(네이티브와 동일 기준).
+  if (!buf.includes(ASSISTANT_VAL)) return null;
+  const r = claudeFast(buf) || claudeSlow(buf);
+  if (!r || r.model === '<synthetic>') return null;
+  const u = r.usage;
+  const use = { t: Date.parse(r.timestamp), model: cleanModel(r.model), in: count(u.input_tokens), out: count(u.output_tokens), cr: count(u.cache_read_input_tokens), cw: count(u.cache_creation_input_tokens), rs: count(u.output_tokens_details?.thinking_tokens) };
+  // 시각을 못 읽은 응답은 세지도 응답 id를 잡지도 않는다(잡으면 그 응답이 다른 파일에서도 영영 빠진다).
+  if (!Number.isFinite(use.t)) return null;
+  return applyClaudeUse(use, r.id, null, st);
 }
 
 // 이번 회차에 잡은 응답의 센 값(칸 다섯)을 둔다 — 같은 응답이 다른 파일에 더 큰 값으로 적혀 있으면 그 차이만 받으려고.
@@ -175,44 +250,63 @@ function idHash(s) {
 }
 // 파일마다 센 응답 id 수를 저장 파일에 짧게(Float64 → base64) 둔다.
 const packIds = list => Buffer.from(new Float64Array(list).buffer).toString('base64');
-const unpackIds = text => { if (typeof text !== 'string' || !text) return []; const b = Buffer.from(text, 'base64'); return Array.from(new Float64Array(b.buffer, b.byteOffset, Math.floor(b.length / 8))); };
+const idView = text => {
+  if (typeof text !== 'string' || !text) return null;
+  const b = Buffer.from(text, 'base64'), n = Math.floor(b.length / 8);
+  if (!n) return null;
+  // Float64Array 뷰는 8바이트 정렬이 필요하다. 정렬이 어긋난 조각이면 그 몫만 복사한다
+  return b.byteOffset % 8 === 0 ? new Float64Array(b.buffer, b.byteOffset, n) : new Float64Array(b.buffer.slice(b.byteOffset, b.byteOffset + n * 8));
+};
+const unpackIds = text => { const view = idView(text); return view ? Array.from(view) : []; };
+// 중간 배열 없이 지문을 하나씩 넘긴다(주인표를 만들 때 파일 수만 개의 배열을 만들지 않게 — 트랙 2)
+function forEachId(text, fn) { const view = idView(text); if (!view) return; for (let i = 0; i < view.length; i++) fn(view[i]); }
 
 // Codex 한 줄. st.model: 지금 회차의 모델.
 // 응답 기록(token_usage_record — 응답 id와 그 응답 하나의 usage)이 있으면 그것으로 센다. 이 PC 134개 파일 가운데 129개에 있었고,
 // token_count 사건으로 세면 출력이 10.6% 적게 잡혔다(11-15: 2,394만 대 2,141만 — 사건 사이에 응답이 여럿 끼면 last_token_usage가 하나만 담는다).
 // 응답 기록이 없는 옛 파일만 token_count 사건(alt)으로 센다. st.total: 앞 token_count의 누적 total_tokens(되풀이된 사건을 거른다).
 // 세 종류 모두 줄 머리(240바이트 안)에 종류가 적힌다: {"timestamp":…,"type":"turn_context"…} · {…"type":"token_usage_record"…} · {…"type":"event_msg","payload":{"type":"token_count"…}
-const TURN_CONTEXT = B('"type":"turn_context"'), TOKEN_COUNT = B('"type":"token_count"'), USAGE_RECORD = B('"type":"token_usage_record"');
+const TURN_CONTEXT_VAL = B('"turn_context"'), TOKEN_COUNT_VAL = B('"token_count"'), USAGE_RECORD_VAL = B('"token_usage_record"');
 function codexUse(o, u, st) {
   const input = count(u.input_tokens), cached = Math.min(input, count(u.cached_input_tokens));
   // 모델을 적기 전의 응답(아주 옛 기록)은 「?」로 둔다 — 화면이 「모델 기록 없음」으로 보인다.
   return { t: Date.parse(o.timestamp), model: st.model || '?', in: input - cached, out: u.output_tokens, cr: cached, cw: u.cache_write_input_tokens, rs: u.reasoning_output_tokens };
 }
 function codexLine(line, st) {
-  const buf = asBuf(line), head = buf.length > 240 ? buf.subarray(0, 240) : buf;
-  if (head.includes(TURN_CONTEXT)) {
-    let o; try { o = JSON.parse(buf.toString('utf8')); } catch { return null; }
-    if (o?.type === 'turn_context' && typeof o.payload?.model === 'string') st.model = cleanModel(o.payload.model);
+  const buf = asBuf(line);
+  const hasTurn = buf.includes(TURN_CONTEXT_VAL);
+  const hasUsage = buf.includes(USAGE_RECORD_VAL);
+  const hasCount = buf.includes(TOKEN_COUNT_VAL);
+  if (!hasTurn && !hasUsage && !hasCount) return null;
+  let o; try { o = JSON.parse(buf.toString('utf8')); } catch { return null; }
+  if (o?.type === 'turn_context') {
+    if (typeof o.payload?.model === 'string') st.model = cleanModel(o.payload.model);
     return null;
   }
-  if (head.includes(USAGE_RECORD)) {
-    let o; try { o = JSON.parse(buf.toString('utf8')); } catch { return null; }
-    const u = o?.type === 'token_usage_record' ? o.payload?.usage : null;
+  if (o?.type === 'token_usage_record') {
+    const u = o.payload?.usage;
     if (!u || typeof u !== 'object') return null;
+    const use = codexUse(o, u, st);
+    if (!Number.isFinite(use.t)) return null;
     st.rec = true;
-    return codexUse(o, u, st);
+    return use;
   }
-  if (!head.includes(TOKEN_COUNT)) return null;
-  let o; try { o = JSON.parse(buf.toString('utf8')); } catch { return null; }
   if (o?.type !== 'event_msg' || o.payload?.type !== 'token_count') return null;
+  const ts = Date.parse(o.timestamp);
+  if (!Number.isFinite(ts)) return null;
   const info = o.payload.info, total = info?.total_token_usage, last = info?.last_token_usage;
   if (!total && !last) return null;
-  const sum = total ? count(total.total_tokens) : null;
+  const rawTotal = total ? total.total_tokens : undefined;
+  const hasSum = rawTotal !== undefined && rawTotal !== null && rawTotal !== '' && Number.isFinite(Number(rawTotal));
+  const sum = hasSum ? count(rawTotal) : null;
   if (sum !== null && st.total !== null && sum === st.total) return null;
   // last가 없는 옛 기록은 누적의 늘어난 만큼을 한 응답으로 본다.
   let use = last;
   if (!use && total) { const p = st.prev || {}; use = Object.fromEntries(['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens'].map(k => [k, Math.max(0, count(total[k]) - count(p[k]))])); }
-  if (sum !== null) { st.total = sum; st.prev = { input_tokens: total.input_tokens, cached_input_tokens: total.cached_input_tokens, output_tokens: total.output_tokens, reasoning_output_tokens: total.reasoning_output_tokens }; }
+  if (total) {
+    if (sum !== null) st.total = sum;
+    st.prev = { input_tokens: total.input_tokens, cached_input_tokens: total.cached_input_tokens, output_tokens: total.output_tokens, reasoning_output_tokens: total.reasoning_output_tokens };
+  }
   return { ...codexUse(o, use, st), alt: true };
 }
 
@@ -252,24 +346,121 @@ function sourceRoots({ home, env, claudeDirs = [] }) {
   const claude = [env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), ...claudeDirs].filter(Boolean);
   const codex = env.CODEX_HOME || path.join(home, '.codex');
   const codexMatch = n => /^rollout-.+\.jsonl(\.zst)?$/i.test(n);
-  const codexSrc = dir => ({ dir, match: codexMatch, key: codexKey, mode: name => (/\.zst$/i.test(name) ? 'zst' : 'lines'), parse: codexLine });
+  const codexSrc = (dir, baseDir) => ({ dir, baseDir, match: codexMatch, key: codexKey, mode: name => (/\.zst$/i.test(name) ? 'zst' : 'lines'), parse: codexLine });
   return {
-    claude: [...new Set(claude.map(d => path.resolve(d)))].map(d => ({ dir: path.join(d, 'projects'), match: n => n.endsWith('.jsonl'), key: name => name, mode: () => 'lines', parse: claudeLine, ids: true })),
-    gpt: [codexSrc(path.join(codex, 'sessions')), codexSrc(path.join(codex, 'archived_sessions'))],
-    grok: [{ dir: path.join(home, '.grok', 'sessions'), match: n => n === 'usage.json', key: name => name, mode: () => 'whole', parse: grokFile }],
-    gemini: [{ dir: path.join(home, '.gemini', 'tmp'), match: (n, rel) => /(^|[\\/])chats[\\/]/.test(rel) && /\.jsonl?$/.test(n), key: name => name, mode: () => 'whole', parse: geminiFile }],
+    claude: [...new Set(claude.map(d => path.resolve(d)))].map(d => ({ dir: path.join(d, 'projects'), baseDir: d, match: n => n.endsWith('.jsonl'), key: name => name, mode: () => 'lines', parse: claudeLine, ids: true })),
+    gpt: [codexSrc(path.join(codex, 'sessions'), path.resolve(codex)), codexSrc(path.join(codex, 'archived_sessions'), path.resolve(codex))],
+    grok: [{ dir: path.join(home, '.grok', 'sessions'), baseDir: path.resolve(home, '.grok'), match: n => n === 'usage.json', key: name => name, mode: () => 'whole', parse: grokFile }],
+    gemini: [{ dir: path.join(home, '.gemini', 'tmp'), baseDir: path.resolve(home, '.gemini'), match: (n, rel) => /(^|[\\/])chats[\\/]/.test(rel) && /\.jsonl?$/.test(n), key: name => name, mode: () => 'whole', parse: geminiFile }],
     // 읽지 못하는 도구: 있으면 화면이 「세지 못해요」로 알린다.
     unreadable: { agy: path.join(home, '.gemini', 'antigravity-cli', 'conversations') },
   };
 }
 
-// 폴더 안 파일을 끝까지 찾는다(심볼릭 링크는 따라가지 않는다). 없으면 빈 목록.
-async function listFiles(dir, match, limit = 200000) {
+// 기록 폴더 경계와 비링크 정규 파일 검사(네이티브 · JS 양쪽 공통: 정션/심볼릭 링크 경유 폴더 밖 읽기 차단).
+const isPathInside = (parentReal, childReal) => {
+  const p = process.platform === 'win32' ? parentReal.toLowerCase() : parentReal;
+  const c = process.platform === 'win32' ? childReal.toLowerCase() : childReal;
+  return c.startsWith(p.endsWith(path.sep) ? p : p + path.sep);
+};
+const reparseRejectedError = reason => Object.assign(new Error(reason || 'reparse-path'), { code: 'REPARSE_REJECTED' });
+const isDarwinSystemLink = cur => process.platform === 'darwin' && (cur === '/var' || cur === '/tmp');
+async function assertNoReparseAncestors(targetDir, baseDir = null) {
+  const resolved = path.resolve(targetDir);
+  const parsed = path.parse(resolved);
+  const segs = path.relative(parsed.root, resolved).split(path.sep).filter(Boolean);
+  let cur = parsed.root;
+  for (const seg of segs) {
+    cur = path.join(cur, seg);
+    if (isDarwinSystemLink(cur)) continue;
+    const st = await fsp.lstat(cur);
+    if (st.isSymbolicLink() || !st.isDirectory()) throw reparseRejectedError('reparse-path');
+  }
+  if (baseDir) {
+    const resolvedBase = path.resolve(baseDir);
+    if (resolvedBase !== resolved) {
+      const bParsed = path.parse(resolvedBase);
+      const bSegs = path.relative(bParsed.root, resolvedBase).split(path.sep).filter(Boolean);
+      let bCur = bParsed.root;
+      for (const seg of bSegs) {
+        bCur = path.join(bCur, seg);
+        if (isDarwinSystemLink(bCur)) continue;
+        const st = await fsp.lstat(bCur);
+        if (st.isSymbolicLink() || !st.isDirectory()) throw reparseRejectedError('reparse-path');
+      }
+    }
+  }
+}
+function hasNoReparseAncestorsSync(targetDir, baseDir = null) {
+  try {
+    const resolved = path.resolve(targetDir);
+    const parsed = path.parse(resolved);
+    const segs = path.relative(parsed.root, resolved).split(path.sep).filter(Boolean);
+    let cur = parsed.root;
+    for (const seg of segs) {
+      cur = path.join(cur, seg);
+      if (isDarwinSystemLink(cur)) continue;
+      const st = fs.lstatSync(cur);
+      if (st.isSymbolicLink() || !st.isDirectory()) return false;
+    }
+    if (baseDir) {
+      const resolvedBase = path.resolve(baseDir);
+      if (resolvedBase !== resolved) {
+        const bParsed = path.parse(resolvedBase);
+        const bSegs = path.relative(bParsed.root, resolvedBase).split(path.sep).filter(Boolean);
+        let bCur = bParsed.root;
+        for (const seg of bSegs) {
+          bCur = path.join(bCur, seg);
+          if (isDarwinSystemLink(bCur)) continue;
+          const st = fs.lstatSync(bCur);
+          if (st.isSymbolicLink() || !st.isDirectory()) return false;
+        }
+      }
+    }
+    return true;
+  } catch { return false; }
+}
+async function safeRegularFileStat(filePath, rootDir, baseDir = null) {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedFile = path.resolve(filePath);
+  if (!isPathInside(resolvedRoot, resolvedFile)) throw reparseRejectedError('outside-root');
+  if (baseDir) await assertNoReparseAncestors(baseDir, null);
+  await assertNoReparseAncestors(resolvedRoot, baseDir);
+  const rel = path.relative(resolvedRoot, resolvedFile);
+  const segs = rel.split(path.sep).filter(Boolean);
+  if (!segs.length || segs.some(s => s === '.' || s === '..')) throw reparseRejectedError('outside-root');
+  let cur = resolvedRoot;
+  let finalLstat = null;
+  for (const seg of segs) {
+    cur = path.join(cur, seg);
+    finalLstat = await fsp.lstat(cur);
+    if (finalLstat.isSymbolicLink()) throw reparseRejectedError('reparse-path');
+  }
+  if (!finalLstat || !finalLstat.isFile()) throw reparseRejectedError('non-regular-file');
+  const [realRoot, realFile] = await Promise.all([fsp.realpath(resolvedRoot), fsp.realpath(resolvedFile)]);
+  if (!isPathInside(realRoot, realFile)) throw reparseRejectedError('outside-root');
+  if (baseDir) {
+    const realBase = await fsp.realpath(path.resolve(baseDir));
+    if (!isPathInside(realBase, realRoot)) throw reparseRejectedError('outside-root');
+  }
+  return finalLstat;
+}
+
+// 폴더 안 파일을 끝까지 찾는다(심볼릭 링크 · 정션은 따라가지 않는다). 없으면 빈 목록.
+async function listFiles(dir, match, limit = 200000, baseDir = null, stop = null) {
+  if (stop && stop()) return [];
+  try {
+    if (baseDir) await assertNoReparseAncestors(baseDir, null);
+    await assertNoReparseAncestors(dir, baseDir);
+  } catch { return []; }
   const out = [], stack = [dir];
   while (stack.length && out.length < limit) {
+    if (stop && stop()) return out;
     const cur = stack.pop();
     let entries; try { entries = await fsp.readdir(cur, { withFileTypes: true }); } catch { continue; }
     for (const e of entries) {
+      if (stop && stop()) return out;
+      if (e.isSymbolicLink()) continue;
       const full = path.join(cur, e.name);
       if (e.isDirectory()) stack.push(full);
       else if (e.isFile() && match(e.name, path.relative(dir, full))) out.push(full);
@@ -283,16 +474,30 @@ async function listFiles(dir, match, limit = 200000) {
 // stop: 덩이마다 묻는다. 참이면 그 파일을 버리고 STOPPED로 던진다 — 읽은 몫은 끝까지 읽은 뒤에만 합치니 버려도 숫자가 상하지 않는다
 // (0.4.93 검수 F1: 처음 세는 도중 끄면 읽던 큰 파일이 끝날 때까지 끄기가 끝나지 않아 화면 단추가 잠겼다).
 const stoppedError = () => Object.assign(new Error('stopped'), { code: 'STOPPED' });
-async function readLines(file, from, size, onLine, stop) {
+async function readLines(file, from, size, onLine, stop, { strictEnd = false, expectedStat = null } = {}) {
   const handle = await fsp.open(file, 'r');
   try {
+    if (expectedStat) {
+      const hStart = await handle.stat();
+      if (
+        (Number.isFinite(expectedStat.ino) && hStart.ino !== expectedStat.ino) ||
+        (Number.isFinite(expectedStat.dev) && hStart.dev !== expectedStat.dev) ||
+        hStart.size < expectedStat.size ||
+        (hStart.size === expectedStat.size && hStart.mtimeMs !== expectedStat.mtimeMs)
+      ) {
+        throw Object.assign(new Error('file-changed'), { code: 'FILE_CHANGED' });
+      }
+    }
     let pos = from, end = from;
     let pieces = [], piecesLen = 0; // 덩이를 넘는 긴 줄의 앞부분(복사본)
     const buf = Buffer.allocUnsafe(CHUNK);
     while (pos < size) {
       if (stop && stop()) throw stoppedError();
       const { bytesRead } = await handle.read(buf, 0, Math.min(CHUNK, size - pos), pos);
-      if (!bytesRead) break;
+      if (!bytesRead) {
+        if (strictEnd) throw Object.assign(new Error('truncated-eof'), { code: 'FILE_CHANGED' });
+        break;
+      }
       const data = buf.subarray(0, bytesRead);
       pos += bytesRead;
       let at = 0;
@@ -303,6 +508,12 @@ async function readLines(file, from, size, onLine, stop) {
         end = pos - bytesRead + at;
       }
       if (at < bytesRead) { const rest = Buffer.from(data.subarray(at)); pieces.push(rest); piecesLen += rest.length; }
+    }
+    if (expectedStat) {
+      const hEnd = await handle.stat();
+      if (hEnd.size < expectedStat.size || (hEnd.size === expectedStat.size && hEnd.mtimeMs !== expectedStat.mtimeMs)) {
+        throw Object.assign(new Error('file-changed'), { code: 'FILE_CHANGED' });
+      }
     }
     return end;
   } finally { await handle.close(); }
@@ -350,12 +561,66 @@ const fileAggs = f => (f.service === 'gpt' ? [f.agg, f.alt] : [f.agg]).filter(Bo
 //  goneClaudeIds는 보관한 Claude 응답 지문을 파일의 마지막 집계 날짜별로 묶는다. claudeIdIndexVersion은 지문 색인의 형식 표식이다.
 //  legacyClaudeCells는 지문을 대조할 수 없는 구판의 날짜·모델별 기준 수치다. 대화 본문은 저장하지 않는다.
 // liveTiming: 실시간 지켜보기의 시간(시험이 줄여 쓴다) — { lease, settle, maxWait, save }.
-function createTokenUsage({ root, home, env = process.env, now = () => Date.now(), claudeDirs = () => [], onChange = () => {}, epoch = Date.now(), liveTiming = {} } = {}) {
+const NATIVE_TOKEN_MIN_BYTES = 64 * 1024;
+const cachedNativeAuditByPath = new Map();
+function loadNativeAudit(loaderPath) {
+  const target = loaderPath || (typeof __dirname === 'string' && __dirname ? path.join(__dirname, 'pc-audit-native.cjs') : null);
+  if (!target) return false;
+  if (cachedNativeAuditByPath.has(target)) return cachedNativeAuditByPath.get(target);
+  let loaded = false;
+  try {
+    loaded = require(target);
+  } catch {
+    loaded = false;
+  }
+  cachedNativeAuditByPath.set(target, loaded);
+  return loaded;
+}
+
+// nativeScanFiles: 네이티브 고속 스캔 훅(Windows 기본: pc-audit-native.cjs scanTokenJsonlAsync, false/null이면 JS readLines 전용).
+function createTokenUsage({ root, home, env = process.env, now = () => Date.now(), claudeDirs = () => [], onChange = () => {}, epoch = Date.now(), liveTiming = {}, nativeScanFiles = undefined, nativeLoaderPath = null } = {}) {
   if (!root) throw new TypeError('root is required');
   home = home || env.USERPROFILE || env.HOME || '';
   const file = path.join(root, 'token-usage.json');
-  const timing = { lease: LIVE_LEASE, settle: LIVE_SETTLE, maxWait: LIVE_MAX_WAIT, save: LIVE_SAVE, ...liveTiming };
+  const timing = { lease: LIVE_LEASE, settle: LIVE_SETTLE, maxWait: LIVE_MAX_WAIT, save: LIVE_SAVE, ownersIdle: OWNERS_IDLE_RELEASE_MS, ...liveTiming };
+  const nativeScan = typeof nativeScanFiles === 'function'
+    ? nativeScanFiles
+    : (nativeScanFiles === false || nativeScanFiles === null)
+      ? null
+      : (jobs, opts) => {
+          const mod = loadNativeAudit(nativeLoaderPath);
+          if (!mod || typeof mod.scanTokenJsonlAsync !== 'function' || !mod.isNativeEnabled?.(env)) {
+            return Promise.resolve(null);
+          }
+          return mod.scanTokenJsonlAsync(jobs, { env, timeoutMs: 60000, ...opts });
+        };
+  // dataRev: 화면 판의 집계(파일 · goneAgg · goneUnconfirmed · legacyClaudeCells)가 바뀔 때마다 는다. aggCache는 그 회차 · 날짜의 집계다
+  let dataRev = 0, aggCache = null, ownersTimer = null, ownersBuilds = 0, aggBuilds = 0;
+  const touch = () => { dataRev++; aggCache = null; };
   let data = null, scanning = null, progress = null, lastError = null, stopping = false, disabling = false, stateSeq = 0;
+  // 진행 중인 네이티브 스캔에 취소 신호를 즉시 전달한다(setEnabled(false)/dispose 대기 제거).
+  const activeAborts = new Set();
+  const abortActiveScans = () => { for (const ac of activeAborts) { try { ac.abort(); } catch { /* 이미 취소됨 */ } } activeAborts.clear(); };
+  function raceNativeWithSignal(promise, signal) {
+    const safePromise = Promise.resolve(promise).catch(() => null);
+    if (!signal) return safePromise;
+    if (signal.aborted) return Promise.reject(stoppedError());
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        reject(stoppedError());
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      safePromise.then(value => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      });
+    });
+  }
   // tracker: 알림 모으기(지켜보기 · 바뀐 파일 목록 · 실시간 동안의 응답 id 주인표), liveUntil: 화면이 실시간을 부탁한 기한,
   // flushing: 목록의 파일을 읽는 중의 약속, liveAt: 실시간으로 마지막으로 더한 때.
   let tracker = null, liveUntil = 0, flushing = null, liveAt = null, saveTimer = null, enabling = Promise.resolve();
@@ -408,27 +673,36 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     return data;
   }
   // 저장은 바뀐 것이 있을 때만, 비동기로(직렬화만 그 자리에서). 같은 때 두 번 쓰지 않게 차례로.
-  let saving = Promise.resolve(), saveSeq = 0;
+  // 앞 저장이 쓰는 중에 여러 번 부르면 아직 시작하지 않은 저장 하나로 합친다(큰 저장 파일을 매번 직렬화하지 않게 — 트랙 2).
+  // 직렬화는 그 저장이 시작할 때 그 때의 숫자로 한다.
+  let saving = Promise.resolve(), saveSeq = 0, queuedSave = null;
   function persist() {
-    const d = load();
-    const text = JSON.stringify({ schemaVersion: SCHEMA, kind: 'synk-token-usage', ...d });
-    const tmp = `${file}.${process.pid}.${++saveSeq}.tmp`;
-    saving = saving.catch(() => {}).then(async () => {
+    if (stopping || disabling) return Promise.resolve();
+    if (queuedSave) return queuedSave;
+    const run = saving.catch(() => {}).then(async () => {
+      queuedSave = null;
+      if (stopping || disabling) return;
+      const text = JSON.stringify({ schemaVersion: SCHEMA, kind: 'synk-token-usage', ...load() });
+      const tmp = `${file}.${process.pid}.${++saveSeq}.tmp`;
       await fsp.mkdir(root, { recursive: true });
+      if (stopping || disabling) return;
       await fsp.writeFile(tmp, text);
+      if (stopping || disabling) { try { await fsp.rm(tmp, { force: true }); } catch {} return; }
       await fsp.rename(tmp, file);
     });
-    return saving;
+    queuedSave = run; saving = run;
+    return run;
   }
 
   // 통계가 남은 응답의 숫자 지문으로, 복원된 사본을 두 번 세지 않는다.
   function collectOwners(d) {
+    ownersBuilds++;
     const owners = new Map();
     for (const chunks of Object.values(d.goneClaudeIds)) {
-      for (const ids of chunks) for (const hash of unpackIds(ids)) owners.set(hash, null);
+      for (const ids of chunks) forEachId(ids, hash => owners.set(hash, null));
     }
     for (const [key, f] of Object.entries(d.files)) {
-      if (f.ids) for (const hash of unpackIds(f.ids)) owners.set(hash, key);
+      if (f.ids) forEachId(f.ids, hash => owners.set(hash, key));
     }
     return owners;
   }
@@ -457,18 +731,19 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     for (const bucket of [d.goneAgg, d.legacyClaudeCells, d.goneUnconfirmed]) {
       for (const k of Object.keys(bucket)) if (k.slice(0, 10) < oldest) { delete bucket[k]; n++; }
     }
+    if (n) touch();
     return n;
   }
 
   // 파일 하나. owners: 이번 회차의 Claude 응답 id 수 → 그것을 센 파일 열쇠(파일을 가로질러 한 번만 세기).
-  async function scanFile(job, stat, d, owners, claimed) {
+  async function scanFile(job, stat, d, owners, claimed, signal = null) {
     const { service, src, name, key } = job, mode = src.mode(name);
     const prev = d.files[key];
     const same = prev && prev.service === service && prev.size === stat.size && prev.mtime === stat.mtimeMs;
     if (same) {
       const returned = !!prev.gone;
       prev.path = name;
-      if (returned) delete prev.gone;
+      if (returned) { delete prev.gone; touch(); }
       return returned;
     }
     if (mode === 'whole') {
@@ -477,6 +752,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
       // Grok은 회차 한 줄에 응답 여럿(modelCalls)이 모여 있다 — 응답 수는 그만큼 센다.
       for (const use of src.parse(text)) if (Number.isFinite(use.t)) addUse(agg, service, { ...use, n: Math.max(1, count(use.calls)) });
       d.files[key] = { service, path: name, mode, size: stat.size, mtime: stat.mtimeMs, agg };
+      touch();
       return true;
     }
     // 줄 파일: 앞 회차에 읽은 자리에서 잇는다. 파일이 줄었거나(새로 쓴 파일) 압축본으로 바뀌었으면 처음부터.
@@ -505,9 +781,97 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     const onLine = line => { const use = src.parse(line, st); if (!use || !Number.isFinite(use.t)) return; if (use.alt && st.rec) return; addUse(use.knownResponse ? confirmed : use.alt ? alt : add, service, use); };
     let offset;
     const stop = () => stopping;
+    const startOffset = resume ? f.offset || 0 : 0;
+    const canTryNative = Boolean(
+      nativeScan &&
+      mode === 'lines' &&
+      (service === 'claude' || service === 'gpt') &&
+      (stat.size - startOffset) >= NATIVE_TOKEN_MIN_BYTES
+    );
+    let usedNative = false;
     try {
-      if (mode === 'zst') { await readZstLines(name, onLine, stop); offset = stat.size; }
-      else offset = await readLines(name, resume ? f.offset || 0 : 0, stat.size, onLine, stop);
+      if (mode === 'zst') {
+        await readZstLines(name, onLine, stop);
+        offset = stat.size;
+      } else {
+        if (canTryNative) {
+          if (stop() || signal?.aborted) throw stoppedError();
+          const jobPayload = service === 'gpt'
+            ? { path: name, root: src.dir, service, offset: startOffset, size: stat.size, model: st.model, total: st.total, prev: st.prev, rec: st.rec }
+            : { path: name, root: src.dir, service, offset: startOffset, size: stat.size };
+          let batch = null;
+          try { batch = await raceNativeWithSignal(nativeScan([jobPayload], { signal }), signal); } catch (err) {
+            if (err?.code === 'STOPPED') throw err;
+            batch = null;
+          }
+          if (stop() || signal?.aborted) throw stoppedError();
+          const item = Array.isArray(batch) ? batch[0] : null;
+          if (item && item.ok === false && (item.error === 'reparse-path' || item.error === 'non-regular-file' || item.error === 'outside-root')) {
+            throw reparseRejectedError(item.error);
+          }
+          if (item && item.ok === false && item.error === 'truncated-eof') {
+            throw Object.assign(new Error('truncated-eof'), { code: 'FILE_CHANGED' });
+          }
+          if (
+            item &&
+            item.ok === true &&
+            Array.isArray(item.events) &&
+            Number.isSafeInteger(item.offset) &&
+            item.offset >= startOffset &&
+            item.offset <= stat.size &&
+            (service === 'claude' || item.state)
+          ) {
+            if (service === 'claude') {
+              for (const ev of item.events) {
+                const t = Number.isFinite(ev.t) ? ev.t : (typeof ev.ts === 'string' ? Date.parse(ev.ts) : NaN);
+                const model = cleanModel(ev.model);
+                if (!Number.isFinite(t) || !model || model === '<synthetic>') continue;
+                const use = applyClaudeUse(
+                  { t, model, in: count(ev.in), out: count(ev.out), cr: count(ev.cr), cw: count(ev.cw), rs: count(ev.rs) },
+                  typeof ev.id === 'string' ? ev.id : null,
+                  ev.h,
+                  st,
+                );
+                if (use && Number.isFinite(use.t)) addUse(use.knownResponse ? confirmed : add, service, use);
+              }
+            } else {
+              for (const ev of item.events) {
+                const t = Number.isFinite(ev.t) ? ev.t : (typeof ev.ts === 'string' ? Date.parse(ev.ts) : NaN);
+                if (!Number.isFinite(t)) continue;
+                const model = cleanModel(ev.model) || '?';
+                addUse(ev.alt ? alt : add, service, {
+                  t,
+                  model,
+                  in: count(ev.in),
+                  out: count(ev.out),
+                  cr: count(ev.cr),
+                  cw: count(ev.cw),
+                  rs: count(ev.rs),
+                });
+              }
+              st.model = typeof item.state.model === 'string' ? (cleanModel(item.state.model) || null) : null;
+              st.total = Number.isFinite(item.state.total) ? item.state.total : null;
+              st.prev = item.state.prev && typeof item.state.prev === 'object' ? item.state.prev : null;
+              st.rec = Boolean(item.state.rec);
+            }
+            offset = item.offset;
+            usedNative = true;
+          }
+        }
+        if (!usedNative) {
+          if (stop() || signal?.aborted) throw stoppedError();
+          const freshStat = await safeRegularFileStat(name, src.dir, src.baseDir);
+          if (
+            freshStat.size < startOffset ||
+            freshStat.size < stat.size ||
+            (freshStat.size === stat.size && freshStat.mtimeMs !== stat.mtimeMs) ||
+            (Number.isFinite(stat.ino) && freshStat.ino !== stat.ino)
+          ) {
+            throw Object.assign(new Error('file-changed'), { code: 'FILE_CHANGED' });
+          }
+          offset = await readLines(name, startOffset, stat.size, onLine, stop, { strictEnd: true, expectedStat: stat });
+        }
+      }
     } catch (error) { for (const h of st.mine) if (owners.get(h) === key) owners.delete(h); throw error; }
     if (service === 'claude') {
       for (const [cell, values] of Object.entries(add)) {
@@ -526,6 +890,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     // 이어 읽기에 필요한 것만 남긴다: Claude는 마지막 응답 몇 개(사흘 안에 바뀐 파일만), Codex는 지금 모델과 앞 누적값.
     f.st = service === 'claude' ? (now() - stat.mtimeMs < RECENT_FRESH ? { recent: st.recent.map(({ ci, ...r }) => r) } : {}) : { model: st.model, total: st.total, prev: st.prev };
     d.files[key] = f;
+    touch();
     return true;
   }
 
@@ -536,15 +901,21 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     startTracking().dirty.clear();
     const roots = sourceRoots({ home, env, claudeDirs: dirsNow() });
     const tools = {}, byKey = new Map();
-    for (const service of SERVICES) for (const src of roots[service]) {
-      for (const name of await listFiles(src.dir, src.match)) {
-        const key = src.key(name), was = byKey.get(key);
-        // 같은 Codex 세션이 두 곳(옮기는 중 · 압축 전후)에 있으면 이어 읽을 수 있는 압축 안 된 쪽 하나만 센다.
-        if (was && !(/\.zst$/i.test(was.name) && !/\.zst$/i.test(name))) continue;
-        if (!was) tools[service] = (tools[service] || 0) + 1;
-        byKey.set(key, { service, src, name, key });
+    const stopEnum = () => stopping;
+    for (const service of SERVICES) {
+      if (stopping) break;
+      for (const src of roots[service]) {
+        if (stopping) break;
+        for (const name of await listFiles(src.dir, src.match, 200000, src.baseDir, stopEnum)) {
+          const key = src.key(name), was = byKey.get(key);
+          // 같은 Codex 세션이 두 곳(옮기는 중 · 압축 전후)에 있으면 이어 읽을 수 있는 압축 안 된 쪽 하나만 센다.
+          if (was && !(/\.zst$/i.test(was.name) && !/\.zst$/i.test(name))) continue;
+          if (!was) tools[service] = (tools[service] || 0) + 1;
+          byKey.set(key, { service, src, name, key });
+        }
       }
     }
+    if (stopping) { progress = null; return publicState(); }
     const jobs = [...byKey.values()];
     // 찾은 파일 수는 세기 전에 판에 올린다 — 처음 세는 몇 분 동안 화면이 「기록을 찾지 못했어요」로 읽지 않게(검수 지적).
     const tools2 = { ...Object.fromEntries(SERVICES.map(s => [s, tools[s] || 0])), agy: fs.existsSync(roots.unreadable.agy) };
@@ -557,22 +928,28 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     // 파일 여럿을 함께 읽는다. 조금씩 이어 쓴 기록 파일은 디스크에 조각나 있어, 한 파일씩 읽으면 디스크를 기다리는 시간이 대부분이었다(11-15 이 PC: CPU 16% · 초당 102MB, 6개씩 316MB).
     // 다 읽은 파일은 1분마다 저장해 둔다 — 첫 세기 중에 앱을 꺼도 다음에 그 파일들은 건너뛴다.
     let next = 0, changed = 0, failed = 0, lastTick = Date.now(), lastSave = Date.now();
+    const scanAbort = new AbortController();
+    activeAborts.add(scanAbort);
     const worker = async () => {
       while (next < jobs.length && !stopping) {
         const job = jobs[next++];
         // 끄는 중에 버린 파일은 읽지 못한 파일로 세지 않는다.
-        try { const stat = await fsp.stat(job.name); if (await scanFile(job, stat, d, owners, claimed)) changed++; } catch { if (!stopping) failed++; }
+        try { const stat = await safeRegularFileStat(job.name, job.src.dir, job.src.baseDir); if (await scanFile(job, stat, d, owners, claimed, scanAbort.signal)) changed++; } catch (err) { if (!stopping && err?.code !== 'REPARSE_REJECTED') failed++; }
         progress.done++;
-        // 화면의 진행 수는 0.5초에 한 번만 알린다.
-        if (Date.now() - lastTick > 500) { lastTick = Date.now(); onChange(publicState()); }
-        if (changed && Date.now() - lastSave > 60e3) { lastSave = Date.now(); persist().catch(() => {}); }
+        // 화면의 진행 수는 0.5초에 한 번만 알린다(끄는 중이면 중간 저장·알림을 띄우지 않는다).
+        if (!stopping && !disabling && Date.now() - lastTick > 500) { lastTick = Date.now(); onChange(publicState()); }
+        if (!stopping && !disabling && changed && Date.now() - lastSave > 60e3) { lastSave = Date.now(); persist().catch(() => {}); }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, worker));
+    try {
+      await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, worker));
+    } finally {
+      activeAborts.delete(scanAbort);
+    }
     if (stopping) { progress = null; return publicState(); }
     // 이번에 못 본 파일은 첫 누락일을 적고 이어 읽기용 마지막 응답을 비운다. 40일 동안 읽은 자리를 보존한다.
     const today = dayKey(now());
-    for (const [key, f] of Object.entries(d.files)) if (!byKey.has(key) && !f.gone) { f.gone = today; if (f.st?.recent) delete f.st.recent; changed++; }
+    for (const [key, f] of Object.entries(d.files)) if (!byKey.has(key) && !f.gone) { f.gone = today; if (f.st?.recent) delete f.st.recent; changed++; touch(); }
     if (JSON.stringify(tools2) !== toolsBefore || failed !== d.failed) changed++;
     d.scannedAt = now();
     d.failed = failed;
@@ -611,13 +988,17 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
   function live(on) {
     const d = load();
     if (on !== true || !d.enabled || disabling) {
-      if (liveUntil) { liveUntil = 0; if (tracker) tracker.owners = null; onChange(publicState()); }
+      if (liveUntil) { liveUntil = 0; if (tracker) releaseOwnersSoon(tracker); onChange(publicState()); }
       return publicState();
     }
     const was = isLive();
     liveUntil = Date.now() + timing.lease;
-    // 실시간을 새로 켤 때는 주인표를 저장 파일에서 다시 만든다(기한이 지나 남은 옛 표를 쓰지 않게).
-    if (!was && tracker) tracker.owners = null;
+    // 실시간을 다시 켤 때 유휴 해제 전이면 남은 주인표를 그대로 쓴다. 단, 다 훑는 세기(runScan)가
+    // 도는 중에 실시간으로 돌아온 경우 옛 표가 실패/중단 뒤 남지 않도록 지금 비워 둔다(성공 시 runScan 끝에서 새 표로 교체).
+    if (!was) {
+      clearOwnersTimer();
+      if (scanning && tracker) tracker.owners = null;
+    }
     // 이 일꾼에서 아직 다 훑지 않았으면(알림 모으기가 없으면) 지금 훑는다 — 훑기가 시작할 때 알림 모으기를 연다.
     if (!tracker) void scan({ force: true });
     else if (tracker.dirty.size) settleLive(tracker);
@@ -640,6 +1021,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     const roots = sourceRoots({ home, env, claudeDirs: dirsNow() });
     for (const service of SERVICES) for (const src of roots[service]) {
       if (T.watchers.has(src.dir)) continue;
+      if (!hasNoReparseAncestorsSync(src.dir, src.baseDir)) continue;
       let w;
       try {
         w = fs.watch(src.dir, { recursive: true, persistent: false }, (type, rel) => {
@@ -651,7 +1033,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
       } catch { continue; } // 아직 없는 폴더
       w.on('error', () => drop(T, src.dir, w));
       T.watchers.set(src.dir, w); T.ids.set(src.dir, folderId(src.dir));
-      if (late) void listFiles(src.dir, src.match).then(names => { for (const name of names) noticed(T, service, src, path.relative(src.dir, name)); }, () => {});
+      if (late) void listFiles(src.dir, src.match, 200000, src.baseDir).then(names => { for (const name of names) noticed(T, service, src, path.relative(src.dir, name)); }, () => {});
     }
   }
   function folderId(dir) { try { const st = fs.statSync(dir); return st.isDirectory() ? `${st.ino}:${st.birthtimeMs}` : null; } catch { return null; } }
@@ -666,7 +1048,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     for (const [dir, w] of [...T.watchers]) if (folderId(dir) !== T.ids.get(dir)) drop(T, dir, w);
     attachRoots(T, true);
     // 화면의 부탁이 끊기면 실시간만 내린다(알림은 계속 모은다).
-    if (liveUntil && !isLive()) { liveUntil = 0; T.owners = null; onChange(publicState()); }
+    if (liveUntil && !isLive()) { liveUntil = 0; releaseOwnersSoon(T); onChange(publicState()); }
   }
   function stopTracking() {
     const T = tracker;
@@ -674,8 +1056,16 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     tracker = null;
     clearTimeout(T.timer); clearInterval(T.check);
     for (const w of T.watchers.values()) { try { w.close(); } catch { /* 이미 닫힘 */ } }
-    T.watchers.clear(); T.ids.clear(); T.dirty.clear(); T.owners = null;
+    T.watchers.clear(); T.ids.clear(); T.dirty.clear(); T.owners = null; clearOwnersTimer();
     return true;
+  }
+  function clearOwnersTimer() { clearTimeout(ownersTimer); ownersTimer = null; }
+  // 실시간이 내려가면 주인표를 2분 뒤에 놓는다. 그 안에 실시간이 다시 켜지면 live(true)가 타이머를 거둔다
+  function releaseOwnersSoon(T) {
+    clearOwnersTimer();
+    if (!T.owners) return;
+    ownersTimer = setTimeout(() => { ownersTimer = null; if (tracker === T && !isLive()) T.owners = null; }, timing.ownersIdle);
+    ownersTimer.unref?.();
   }
   // 알림: 기록 파일이면 목록에 넣고, 실시간이면 알림이 멎은 뒤(또는 1.5초마다) 읽는다.
   function noticed(T, service, src, rel) {
@@ -707,21 +1097,27 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
       // 응답 id 주인표: 실시간을 켠 뒤 처음 읽을 때 저장 파일에서 한 번 만든다. 다 훑는 세기가 끝나면 그 회차의 표로 바뀐다.
       if (!T.owners) T.owners = collectOwners(d);
       const owners = T.owners, claimed = claimStore();
+      const liveAbort = new AbortController();
+      activeAborts.add(liveAbort);
       let changed = 0;
-      for (const job of jobs) {
-        if (stopping || tracker !== T) break;
-        let stat = null;
-        try {
-          stat = await fsp.stat(job.name);
-          if (!stat.isFile()) continue;
-          const isNew = !d.files[job.key];
-          if (await scanFile(job, stat, d, owners, claimed)) { changed++; if (isNew) d.tools[job.service] = (d.tools[job.service] || 0) + 1; }
-        } catch {
-          // 파일은 있는데 읽기만 실패했으면(다른 프로그램이 잠깐 잡음 · 백신 검사) 목록에 되돌려 두 번까지 다시 읽는다 —
-          // 세션의 마지막 응답이면 다음 알림이 오지 않아 15분 세기까지 빠져 있었다(최종 검수 지적). 지워진 파일은 다시 세기가 다룬다.
-          const tries = (job.tries || 0) + 1;
-          if (stat && tries <= 2 && !stopping && !T.dirty.has(job.key)) T.dirty.set(job.key, { ...job, tries });
+      try {
+        for (const job of jobs) {
+          if (stopping || tracker !== T) break;
+          let stat = null;
+          try {
+            stat = await safeRegularFileStat(job.name, job.src.dir, job.src.baseDir);
+            const isNew = !d.files[job.key];
+            if (await scanFile(job, stat, d, owners, claimed, liveAbort.signal)) { changed++; if (isNew) d.tools[job.service] = (d.tools[job.service] || 0) + 1; }
+          } catch (err) {
+            if (err?.code === 'REPARSE_REJECTED') continue;
+            // 파일은 있는데 읽기만 실패했으면(다른 프로그램이 잠깐 잡음 · 백신 검사) 목록에 되돌려 두 번까지 다시 읽는다 —
+            // 세션의 마지막 응답이면 다음 알림이 오지 않아 15분 세기까지 빠져 있었다(최종 검수 지적). 지워진 파일은 다시 세기가 다룬다.
+            const tries = (job.tries || 0) + 1;
+            if (stat && tries <= 2 && !stopping && !T.dirty.has(job.key)) T.dirty.set(job.key, { ...job, tries });
+          }
         }
+      } finally {
+        activeAborts.delete(liveAbort);
       }
       if (changed && !stopping) { liveAt = now(); saveSoon(); onChange(publicState()); }
     })().catch(() => {}).finally(() => { flushing = null; if (tracker?.dirty.size && isLive()) settleLive(tracker); });
@@ -775,8 +1171,15 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
   function publicState() {
     const d = load(), order = { epoch, seq: ++stateSeq };
     if (!d.enabled) return { ok: true, enabled: false, ...order };
-    const files = Object.values(d.files);
-    const by = sinceBy(d, files), days = Object.values(by).sort(), snapshot = usageSnapshot(d, now(), files);
+    // 집계는 파일 · 보관 칸이 바뀌었거나 날짜(보이는 35일의 첫날)가 바뀌었을 때만 다시 센다. 돌려주는 칸은 복사본이라 받는 쪽이 고쳐도 캐시는 그대로다
+    const at = now(), day = dayKey(at), from = dayKey(at - (SHOW_DAYS - 1) * DAY);
+    let agg = aggCache;
+    if (!agg || agg.rev !== dataRev || agg.data !== d || agg.day !== day || agg.from !== from) {
+      aggBuilds++;
+      const files = Object.values(d.files), by = sinceBy(d, files);
+      agg = aggCache = { rev: dataRev, data: d, day, from, by, days: Object.values(by).sort(), snapshot: usageSnapshot(d, at, files) };
+    }
+    const by = { ...agg.by }, days = agg.days, snapshot = { rows: agg.snapshot.rows.map(row => row.slice()), ranges: agg.snapshot.ranges.map(range => range.slice()) };
     // live: 화면이 실시간을 부탁했고 지켜보는 기록 폴더가 하나라도 있는지(폴더가 하나도 없으면 「실시간」이라 하지 않는다 — 검수 지적),
     // liveAt: 실시간으로 마지막으로 더한 때(화면의 「마지막으로 센 때」는 scannedAt과 이것 중 늦은 것).
     return { ok: true, enabled: true, ...order, scanning: !!scanning || !!progress, progress: progress ? { ...progress } : null, scannedAt: d.scannedAt, enabledAt: d.enabledAt, live: isLive() && tracker?.watchers.size > 0, liveAt, since: days[0] || null, sinceBy: by, tools: { ...d.tools }, failed: d.failed || 0, error: lastError || (snapshot.ranges.length ? 'UNCONFIRMED_LEGACY_USAGE' : null), ...(snapshot.ranges.length ? { legacyRanges: snapshot.ranges } : {}), fields: FIELDS, cells: snapshot.rows };
@@ -800,6 +1203,7 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     // 기다리는 동안 1분 · 2분 타이머가 새로 세기를 시작하지 않게, 켜짐을 먼저 내리고 끄는 중 표시를 세운다(검수 지적).
     d.enabled = false;
     disabling = true; stopping = true;
+    abortActiveScans();
     // 알림 모으기를 먼저 닫는다(끄는 동안 알림이 새로 읽기를 시작하지 않게). 읽던 파일은 덩이 사이에서 그만 읽는다(stopping).
     stopTracking(); liveUntil = 0;
     clearTimeout(saveTimer); saveTimer = null;
@@ -807,13 +1211,14 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     try {
       if (scanning) await scanning.catch(() => {});
       if (flushing) await flushing;
+      while (queuedSave) await saving.catch(() => {});
       await saving.catch(() => {});
       // 지우지 못하면(잠김 · 권한) 빈 꺼짐 판으로 덮는다. 그것도 못 하면 실패로 알린다 — 지운 것처럼 말하고 다음 실행에 다시 켜지지 않게(검수 지적).
       try { fs.rmSync(file, { force: true }); removed = true; } catch {
         try { fs.writeFileSync(file, JSON.stringify({ schemaVersion: SCHEMA, kind: 'synk-token-usage', ...empty() })); removed = true; } catch { /* 아래에서 알린다 */ }
       }
       // 둘 다 못 했으면 켜진 채로 둔다(화면도 켜짐 판으로 돌아가 다시 끌 수 있다).
-      if (removed) { data = empty(); liveAt = null; } else d.enabled = true;
+      if (removed) { data = empty(); liveAt = null; touch(); } else d.enabled = true;
     } finally { stopping = false; disabling = false; }
     onChange(publicState());
     return removed ? publicState() : { ok: false, code: 'DELETE_FAILED' };
@@ -828,7 +1233,9 @@ function createTokenUsage({ root, home, env = process.env, now = () => Date.now(
     // 실시간 지켜보기: 화면이 열려 있는 동안 1분마다 live(true), 떠나면 live(false). 3분 동안 부탁이 없으면 저절로 멈춘다.
     live,
     cells: at => usageSnapshot(load(), at).rows,
-    dispose: () => { stopping = true; stopTracking(); liveUntil = 0; clearTimeout(saveTimer); saveTimer = null; },
+    // 성능 시험용 계수(주인표를 만든 횟수 · 화면 집계를 다시 센 횟수 · 지금 주인표를 쥐고 있는지)
+    perf: () => ({ ownersBuilds, aggBuilds, ownersHeld: !!tracker?.owners }),
+    dispose: () => { stopping = true; abortActiveScans(); stopTracking(); clearOwnersTimer(); liveUntil = 0; clearTimeout(saveTimer); saveTimer = null; },
   };
 }
 
@@ -854,7 +1261,8 @@ function createTokenUsageWorker({ root, home, env = process.env, claudeDirs = ()
   // 일꾼마다 제 기다림 목록을 가진다 — 내린 일꾼이 늦게 끝나도 새 일꾼의 부르기를 건드리지 않게.
   function start() {
     if (current) return current;
-    const run = { worker: new Worker(source, { eval: true, workerData: { synkTokenWorker: true, root, home, env: { ...env }, epoch: ++generation } }), waits: new Map(), retiring: false };
+    const nativeLoaderPath = typeof __dirname === 'string' && __dirname ? path.join(__dirname, 'pc-audit-native.cjs') : null;
+    const run = { worker: new Worker(source, { eval: true, workerData: { synkTokenWorker: true, root, home, env: { ...env }, epoch: ++generation, nativeLoaderPath } }), waits: new Map(), retiring: false };
     run.worker.unref();
     run.worker.on('message', m => {
       // 마지막 판은 더 새 판일 때만 바꾼다(늦게 닿은 「세는 중」 응답이 끝 알림을 덮지 않게 — 다시 검수 지적).
@@ -906,9 +1314,9 @@ function createTokenUsageWorker({ root, home, env = process.env, claudeDirs = ()
   let wt;
   try { wt = require('node:worker_threads'); } catch { return; }
   if (wt.isMainThread || !wt.workerData?.synkTokenWorker) return;
-  const { root, home, env, epoch } = wt.workerData;
+  const { root, home, env, epoch, nativeLoaderPath } = wt.workerData;
   let dirs = [];
-  const usage = createTokenUsage({ root, home, env, epoch, claudeDirs: () => dirs, onChange: state => wt.parentPort.postMessage({ type: 'change', state }) });
+  const usage = createTokenUsage({ root, home, env, epoch, nativeLoaderPath, claudeDirs: () => dirs, onChange: state => wt.parentPort.postMessage({ type: 'change', state }) });
   wt.parentPort.on('message', async m => {
     if (Array.isArray(m?.claudeDirs)) dirs = m.claudeDirs;
     let result;

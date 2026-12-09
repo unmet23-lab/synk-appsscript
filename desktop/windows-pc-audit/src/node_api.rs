@@ -333,14 +333,20 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
 
     let tsfn_addr = tsfn as usize;
     let worker_closed = closed_gate;
+    let cancel_guard = super::register_cancel_from_input(&input);
     let spawn_res = thread::Builder::new()
         .name("synk-pc-audit".to_owned())
         .spawn(move || {
             let _inflight = inflight;
-            let output = match catch_unwind(AssertUnwindSafe(|| super::dispatch_command(&input))) {
+            let cancel_guard = cancel_guard;
+            let cancel_ref = cancel_guard.as_ref().map(|g| &g.flag);
+            let output = match catch_unwind(AssertUnwindSafe(|| {
+                super::dispatch_command_with_cancel(&input, cancel_ref)
+            })) {
                 Ok(json) => json,
                 Err(_) => r#"{"ok":false,"error":"internal-panic"}"#.to_owned(),
             };
+            drop(cancel_guard);
             // Hold the shared lifecycle gate across call_tsfn + release_tsfn so
             // tsfn_finalize cannot complete (and Node cannot delete the TSFN) while
             // the worker still holds tsfn_ptr, and late workers exit cleanly after teardown.

@@ -6,7 +6,7 @@
    움직임: 고르는 알약이 옆 칸으로 옮겨 가는 것과 카드가 처음 설 때 10px 떠오르는 것뿐이다. 모든 선택자를 #portal-entry 아래에 둔다 */
 #portal-entry .fr{display:none}
 #portal-entry .orb-stage[data-lobby="todo"] .fr:not([hidden]){display:block;position:relative;z-index:3;
-  background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);color:var(--lobby-label);border-radius:26px;padding:30px 36px 26px;box-shadow:var(--lobby-lift);
+  background:var(--lobby-glass);color:var(--lobby-label);border-radius:26px;padding:30px 36px 26px;box-shadow:var(--lobby-lift);
   animation:solio-fr-in .55s cubic-bezier(.2,.7,.2,1) both}
 @keyframes solio-fr-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 /* 공간 펼침이 열린 동안 로비가 꺼지면 카드는 숨는다(앞 카드와 같다) */

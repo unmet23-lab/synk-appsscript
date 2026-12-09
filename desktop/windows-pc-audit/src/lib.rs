@@ -2,18 +2,124 @@
 //! Replaces PowerShell subprocess invocations with direct Win32/COM/WinRT calls.
 mod authenticode;
 mod backup;
+mod fast_scan;
 mod node_api;
 mod profile;
 mod security;
 mod startup;
 mod win_util;
 
+use std::collections::HashMap;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex, OnceLock,
+};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{json, Value as JsonValue};
 
 const MAX_TIMEOUT_MS: u64 = 120_000;
+const MAX_CANCEL_ENTRIES: usize = 128;
+
+static CANCEL_REGISTRY: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
+
+fn cancel_map() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
+    CANCEL_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub(crate) struct CancelGuard {
+    id: String,
+    pub(crate) flag: Arc<AtomicBool>,
+}
+
+impl Drop for CancelGuard {
+    fn drop(&mut self) {
+        if let Ok(mut map) = cancel_map().lock() {
+            if let Some(existing) = map.get(&self.id) {
+                if Arc::ptr_eq(existing, &self.flag) {
+                    map.remove(&self.id);
+                }
+            }
+        }
+    }
+}
+
+/// Lightweight JSON plain-string extractor for a top-level key without deserializing huge arrays
+/// like `knownFiles` on the JS main thread. Searches from the end when `from_end` is true.
+fn extract_plain_json_string<'a>(input: &'a str, key: &str, from_end: bool) -> Option<&'a str> {
+    let bytes = input.as_bytes();
+    let needle = format!("\"{key}\"");
+    let pos = if from_end {
+        input.rfind(&needle)?
+    } else {
+        input.find(&needle)?
+    };
+    let mut i = pos + needle.len();
+    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    if i >= bytes.len() || bytes[i] != b':' {
+        return None;
+    }
+    i += 1;
+    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    if i >= bytes.len() || bytes[i] != b'"' {
+        return None;
+    }
+    let start = i + 1;
+    let mut j = start;
+    while j < bytes.len() {
+        if bytes[j] == b'\\' {
+            return None;
+        }
+        if bytes[j] == b'"' {
+            return Some(&input[start..j]);
+        }
+        j += 1;
+    }
+    None
+}
+
+/// Registers a cooperative cancellation flag synchronously on the JS main thread BEFORE
+/// spawning the dedicated OS worker thread so immediate `cancel` calls never race worker start.
+/// Skips registration for `cmd == "cancel"` itself and avoids full JSON deserialization on main thread.
+pub(crate) fn register_cancel_from_input(input: &str) -> Option<CancelGuard> {
+    if !input.contains("\"cancelId\"") {
+        return None;
+    }
+    if extract_plain_json_string(input, "cmd", false) == Some("cancel")
+        || extract_plain_json_string(input, "cmd", true) == Some("cancel")
+    {
+        return None;
+    }
+    let id = extract_plain_json_string(input, "cancelId", true)?;
+    if id.is_empty() || id.len() > 128 {
+        return None;
+    }
+    let flag = Arc::new(AtomicBool::new(false));
+    let mut map = cancel_map().lock().unwrap_or_else(|e| e.into_inner());
+    if map.len() >= MAX_CANCEL_ENTRIES || map.contains_key(id) {
+        return None;
+    }
+    map.insert(id.to_owned(), Arc::clone(&flag));
+    Some(CancelGuard {
+        id: id.to_owned(),
+        flag,
+    })
+}
+
+pub(crate) fn trigger_cancel(id: &str) -> bool {
+    let map = cancel_map().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(flag) = map.get(id) {
+        flag.store(true, Ordering::Release);
+        true
+    } else {
+        false
+    }
+}
 
 #[derive(Deserialize)]
 struct CommandRequest {
@@ -24,13 +130,37 @@ struct CommandRequest {
     paths: Option<Vec<String>>,
     #[serde(default, rename = "timeoutMs")]
     timeout_ms: Option<u64>,
+    #[serde(default, rename = "cancelId")]
+    cancel_id: Option<String>,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, JsonValue>,
 }
 
 pub(crate) fn dispatch_command(input: &str) -> String {
+    dispatch_command_with_cancel(input, None)
+}
+
+pub(crate) fn dispatch_command_with_cancel(
+    input: &str,
+    cancel: Option<&Arc<AtomicBool>>,
+) -> String {
     let req: CommandRequest = match serde_json::from_str(input) {
         Ok(r) => r,
         Err(_) => return json!({ "ok": false, "error": "invalid-json" }).to_string(),
     };
+
+    if req.cmd == "cancel" {
+        return match req.cancel_id.as_deref() {
+            Some(id) if !id.is_empty() => {
+                json!({ "ok": true, "data": { "cancelled": trigger_cancel(id) } }).to_string()
+            }
+            _ => json!({ "ok": false, "error": "missing-cancel-id" }).to_string(),
+        };
+    }
+
+    if cancel.map_or(false, |c| c.load(Ordering::Acquire)) {
+        return json!({ "ok": false, "error": "cancelled" }).to_string();
+    }
 
     let deadline = req
         .timeout_ms
@@ -57,6 +187,18 @@ pub(crate) fn dispatch_command(input: &str) -> String {
             None => Err("missing-paths".to_owned()),
         },
         "startup_run_keys" => startup::read_startup_run_keys(deadline),
+        "office_scan_jsonl" => match serde_json::from_value::<fast_scan::OfficeScanRequest>(
+            JsonValue::Object(req.extra),
+        ) {
+            Ok(scan_req) => fast_scan::office_scan_jsonl(scan_req, deadline, cancel),
+            Err(_) => Err("invalid-request".to_owned()),
+        },
+        "token_scan_jsonl" => match serde_json::from_value::<fast_scan::TokenScanRequest>(
+            JsonValue::Object(req.extra),
+        ) {
+            Ok(scan_req) => fast_scan::token_scan_jsonl(scan_req, deadline, cancel),
+            Err(_) => Err("invalid-request".to_owned()),
+        },
         _ => Err("unknown-command".to_owned()),
     };
 

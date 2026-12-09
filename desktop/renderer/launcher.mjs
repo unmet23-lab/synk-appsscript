@@ -155,7 +155,9 @@ async function signOut(){
   }catch{if(sameLogout())setAuth({status:'error',configured:auth.configured,signedIn:false,error:{message:'로그아웃됐는지 확인하지 못했습니다. 창을 닫았다 다시 열어 주세요.'}});}
   finally{signOutPending=false;}
 }
-window.addEventListener('focus',()=>{refresh();refreshAuth({reload:true});});
+// 창을 누를 때마다 오는 focus로 앱 목록(실행 파일 해시)과 계정을 매번 다시 읽지 않는다. 5초에 한 번만 읽고, 로그인 중이거나 오류가 난 계정은 바로 다시 본다
+let lastFocusRefreshAt=-Infinity;
+window.addEventListener('focus',()=>{const t=Date.now(),elapsed=t-lastFocusRefreshAt,due=elapsed<0||elapsed>=5000,urgent=auth.status==='error'||auth.status==='signing-in'||auth.status==='restoring';if(due){lastFocusRefreshAt=t;refresh();}if(due||urgent)refreshAuth({reload:true});});
 function applyPersonalization(){const state=personal.current({appIds:displayLibraryAppIds(library)});document.documentElement.dataset.textSize=state.presentation.textSize;document.documentElement.dataset.explanation=state.presentation.explanation;document.documentElement.dataset.motion=state.presentation.motion;portalHost?.syncReducedMotion?.(state.presentation.motion==='reduced');}
 let windowMaximized=false,portalWindowChrome=null;
 // 임시로 여는 옛 화면(2단계 둘째 조각 설계 9.1, 설계 검토 D4). 남는 갈래는 내 계정 하나다

@@ -302,12 +302,17 @@ export function floorSeatCount(scene) {
    onTalk({ id, x, y, r, endY }): 말하는 직원의 머리 자리(그릴 때마다). endY는 다가가기가 끝났을 때의 높이다(말풍선이 위아래로 뒤집히지 않게). 그 직원이 그림에 없으면 null.
    onHandoff([{ id, x, y, r, phase, say }]): 책상 정리 중인 직원의 머리 자리(그릴 때마다, 없으면 빈 목록) */
 export function createOfficeFloor(canvas, { win = globalThis, reduced = () => false, isOpen = () => false, onHover = () => {}, onPress = () => {}, onTalk = () => {}, onHandoff = () => {} } = {}) {
-  const ctx = canvas?.getContext?.('2d') || null;
+  let ctx = canvas?.getContext?.('2d') || null;
+  const mainCtx = ctx;
   const raf = fn => (typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame(fn) : setTimeout(() => fn(Date.now()), M.frameMs));
   const unraf = id => (typeof win.cancelAnimationFrame === 'function' ? win.cancelAnimationFrame(id) : clearTimeout(id));
   const clock = () => { try { return win.performance?.now?.() ?? Date.now(); } catch { return Date.now(); } };
   let scene = { view: 'tilted', viewSeq: 0, seats: 1, zones: [] }, sceneKey = '', layout = [];
-  let view = 1, viewTo = 1, viewSeq = null, shown = false, frame = 0, lastDraw = -1e9, W = 0, H = 0;
+  let view = 1, viewTo = 1, viewSeq = null, shown = false, frame = 0, lastDraw = -1e9, W = 0, H = 0, dpr = 1;
+  /* 쉬는 사무실: 움직일 것이 없으면 장을 걸지 않는다(0장). restTimer는 다음 눈 깜빡임에 한 번 깨우는 타이머, sleptAt은 잠든 때다 */
+  let restTimer = 0, sleptAt = -1, lampBusy = false;
+  /* 바닥 · 좌대 · 책상 · 바닥 이름(움직이지 않는 층)을 떠 둔 그림. layerVer는 배치 · 크기 · 글꼴이 바뀔 때 오른다 */
+  let layer = null, layerCtx = null, layerOk = null, layerKey = '', layerVer = 0;
   let hot = { zone: null, staff: null }, ptr = { x: -1e4, y: -1e4 }, over = { zone: null, staff: null };
   const life = new Map(); // 직원마다: 나타난 때, 깜빡임, 느낌표가 붙은 때
   let first = true, crowded = false, lastHeated = [];
@@ -875,7 +880,8 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
     if (Math.abs(viewTo - view) < 0.001) view = viewTo;
     ctx.clearRect(0, 0, W, H);
     zonesOnScreen = []; staffOnScreen = [];
-    if (!layout.length) return;
+    lampBusy = false;
+    if (!layout.length) { ghostOn = false; return; }
     const t3 = view * view * (3 - 2 * view);
     // 책상의 불: 그 책상에 일하는(승인을 물은 · 소식 없는) 직원이 있으면 켠다. 첫 그림과 움직임 줄이기에서는 바로(설계 검토 10)
     for (const z of layout) {
@@ -883,7 +889,10 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
       z.staff.forEach((s, i) => { if (LAMP_ON.has(s.status) && z.spots[i]) on.add(z.spots[i].desk); });
       (z.desks || []).forEach((q, k) => {
         const want = on.has(k) ? 1 : 0, was = lampK.get(q.key);
-        lampK.set(q.key, still || first || was === undefined ? want : was + (want - was) * (1 - Math.exp(-dt / M.lampTau)));
+        let v = still || first || was === undefined ? want : was + (want - was) * (1 - Math.exp(-dt / M.lampTau));
+        // 거의 다 간 불은 그 값으로 맞춘다(눈에 보이지 않는 0.2% 안). 그래야 쉬는 그림이 멈출 수 있다
+        if (Math.abs(want - v) < 0.002) v = want; else lampBusy = true;
+        lampK.set(q.key, v);
       });
     }
     const A = skinFrom, B = skinTo, order = [...layout].sort((a, b) => P0(0, 0, a.rect.z0)[2] - P0(0, 0, b.rect.z0)[2]);
@@ -901,8 +910,6 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
     applyLean(now, still);
     // 검정 스킨: 가장자리로 갈수록 어둠에 묻히는 바닥 한 판(11-24 「불 켜진 자리」). 다른 스킨의 바닥보다 먼저 그려야 둘레 지우기가 그것만 지운다
     const blackK = mix(skinK(0, now, still)).reduce((n, [id, a]) => n + (id === 'black' ? a : 0), 0);
-    if (blackK > 0.01) floorBlack(blackK, t3);
-    if (fl) { const k0 = skinK(0, now, still); for (const [id, a] of mix(k0)) paintFloor(id, a, fl, t3); }
     const kZ = new Map(), yZ = new Map(), hotOf = new Map(), desks = [];
     order.forEach((z, i) => {
       const k = A === B ? 1 : skinK(1 + i, now, still), slabOf = id => SKIN[z.plan?.finish || id].slab, y = z.kind === 'dept' ? (slabOf(A) * (1 - k) + slabOf(B) * k) * t3 : 0;
@@ -913,7 +920,10 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
       zonesOnScreen.push({ key: z.key, pts: HQ(z.rect, y) });
     });
     desks.sort((a, b) => a.depth - b.depth);
-    // 바닥에 지는 것 → 띠와 책상(뒤에서 앞으로) → 이름과 빈자리 → 직원
+    // 바닥에 지는 것 → 띠와 책상(뒤에서 앞으로) → 이름과 빈자리 → 직원. 직원 앞까지는 움직이지 않는 층이라 자리를 잡은 뒤에는 떠 둔 그림 한 장으로 그린다
+    const paintStatic = () => {
+    if (blackK > 0.01) floorBlack(blackK, t3);
+    if (fl) { const k0 = skinK(0, now, still); for (const [id, a] of mix(k0)) paintFloor(id, a, fl, t3); }
     for (const z of order) if (z.kind !== 'dept') for (const [id, a] of mix(kZ.get(z.key))) if (id === 'black' && a >= 0.003) groundBlack(a, z.rect, false, 0, t3);
     for (const { z, q, k } of desks) for (const [id, a] of mix(k)) {
       if (a < 0.003) continue;
@@ -926,6 +936,10 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
       for (const [id, a] of mix(k)) if (a >= 0.003) paintDesk(z.plan.finish || id, id, a, z, q, y, hotOf.get(z.key), t3, lk, lamp, lone ? litOf(z) : lk, glow);
     }
     for (const z of order) for (const [id, a] of mix(kZ.get(z.key))) if (a >= 0.003) zoneText(id, a, z, yZ.get(z.key), hotOf.get(z.key), labelFits, labelForm);
+    };
+    const glowing = !still && desks.some(({ q }) => now - (deskBorn.get(q.key) ?? -1e9) < M.freshMs);
+    const settled = A === B && view === viewTo && !lampBusy && !glowing && (still || !moving(now));
+    if (!(settled && paintCached(paintStatic, [A, B, t3, blackK, cam.S, cam.ox, cam.oy, cam.S0, order.map(z => z.key + (hotOf.get(z.key) ? '!' : '')).join(), [...lampK.values()].join()].join('|')))) paintStatic();
     const list = [];
     for (const z of layout) {
       const base = yZ.get(z.key) || 0;
@@ -1001,21 +1015,76 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
       ghostAt = clock(); ghostOn = true;
     } catch { ghost = null; }
   }
+  /* 움직이지 않는 층을 떠 둔 그림에서 옮긴다. 열쇠가 다르면 떠 둔 그림에 한 번 다시 그린다. 진짜 캔버스가 아니면(가짜 맥락의 시험) 거짓을 돌려 바로 그리게 한다 */
+  function paintCached(paint, key) {
+    if (layerOk === false || !mainCtx) return false;
+    if (!layer) {
+      try {
+        const Ctx2D = win.CanvasRenderingContext2D, d = canvas?.ownerDocument;
+        if (typeof Ctx2D !== 'function' || !d?.createElement || !(mainCtx instanceof Ctx2D)) { layerOk = false; return false; }
+        layer = d.createElement('canvas'); layerCtx = layer?.getContext?.('2d') || null;
+        if (!(layerCtx instanceof Ctx2D)) { layer = layerCtx = null; layerOk = false; return false; }
+        layerOk = true;
+      } catch { layer = layerCtx = null; layerOk = false; return false; }
+    }
+    const full = [layerVer, canvas.width, canvas.height, dpr, key].join('#');
+    if (full !== layerKey) {
+      try {
+        layer.width = canvas.width; layer.height = canvas.height;
+        layerCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        layerCtx.font = mainCtx.font; layerCtx.textBaseline = mainCtx.textBaseline;
+        ctx = layerCtx;
+        paint();
+      } catch { layerKey = ''; ctx = mainCtx; return false; } finally { ctx = mainCtx; }
+      layerKey = full;
+    }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layer, 0, 0); ctx.restore();
+    return true;
+  }
+  const eyesOpen = s => { const L = lookOf(s.status); return s.id === talkId || (!(s.picked && s.status !== 'asked') && (L.mode === 'look' || L.mode === 'open')); };
+  /* 계속 그려야 하는가: 카메라 · 스킨 · 배치 · 다가가기 · 일어서기가 움직이는 중이거나, 말하는 직원(talkId) · 일하는(승인을 물은 · 소식 없는) 직원의 테두리 · 노트북 빛,
+     책상 정리, 깜빡임, 나타나기, 느낌표가 움직이면 참이다. 모두 쉬면(끝냄 · 쉼 · 조용함) 거짓이고 그림을 멈춘다 */
+  function needsContinuousAnimation(now) {
+    if (talkId || moving(now) || ghostOn || skinFrom !== skinTo || view !== viewTo || lampBusy) return true;
+    if (!reduced()) for (const born of deskBorn.values()) if (now - born < M.freshMs) return true;
+    for (const z of layout) for (const s of z.staff.slice(0, z.spots.length)) {
+      if (LAMP_ON.has(s.status) || floorHandoffPhase(s.handoff)) return true;
+      const one = life.get(s.id);
+      if (!one) continue;
+      if (one.blink > 0 || now - one.bornAt < M.fadeMs || (s.alert && now - one.popAt < M.popMs)) return true;
+    }
+    return false;
+  }
+  function clearRest() { if (restTimer) { clearTimeout(restTimer); restTimer = 0; } }
+  /* 잠든다. 눈을 뜬 직원이 있으면 가장 이른 깜빡임에 한 번 깨운다(감은 눈과 웃는 눈은 깜빡임이 보이지 않아 깨우지 않는다) */
+  function rest(now) {
+    clearRest(); sleptAt = now;
+    let next = Infinity;
+    for (const z of layout) for (const s of z.staff.slice(0, z.spots.length)) { const one = life.get(s.id); if (one && eyesOpen(s)) next = Math.min(next, one.nextBlink); }
+    if (Number.isFinite(next)) restTimer = setTimeout(() => { restTimer = 0; kick(); }, Math.max(16, Math.round(next - now)));
+  }
   function loop(t) {
     frame = 0;
     if (!shown || reduced()) return;
     frame = raf(loop);
-    if (t - lastDraw >= (moving(t) ? 0 : crowded && !ghostOn ? M.crowdMs : M.frameMs)) draw(t);
+    if (t - lastDraw >= (moving(t) ? 0 : crowded && !ghostOn ? M.crowdMs : M.frameMs)) {
+      draw(t);
+      if (shown && frame && !needsContinuousAnimation(t)) { unraf(frame); frame = 0; rest(t); }
+    }
   }
   function kick() {
     if (!shown) return;
     if (reduced()) { if (frame) { unraf(frame); frame = 0; } draw(); return; }
-    if (!frame) frame = raf(loop);
+    if (frame) return;
+    clearRest();
+    // 오래 잠든 뒤 깨면 밀린 깜빡임이 한꺼번에 터지지 않게 다시 흩는다(깜빡임 타이머가 깨운 직원은 그대로 깜빡인다)
+    if (sleptAt >= 0) { const now = clock(); for (const one of life.values()) if (one.nextBlink < now - 250) one.nextBlink = now + Math.random() * M.blinkSpan; sleptAt = -1; }
+    frame = raf(loop);
   }
   function resize() {
     if (!canvas) return;
     const box = canvas.parentElement?.getBoundingClientRect?.() || { width: 0, height: 0 };
-    const dpr = Math.min(2, Number(win.devicePixelRatio) || 1);
+    dpr = Math.min(2, Number(win.devicePixelRatio) || 1);
     W = Math.round(box.width); H = Math.round(box.height);
     const cw = Math.max(1, Math.round(W * dpr)), ch = Math.max(1, Math.round(H * dpr));
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
@@ -1026,11 +1095,12 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
     const keys = new Set(layout.flatMap(z => (z.desks || []).map(q => q.key)));
     for (const k of keys) if (!deskBorn.has(k)) deskBorn.set(k, -1e9);
     for (const m of [deskBorn, lampK]) for (const k of [...m.keys()]) if (!keys.has(k)) m.delete(k);
-    if (shown) draw();
+    if (shown) { draw(); if (!reduced()) kick(); }
   }
   /* 배치를 다시 잡는다. 자리가 바뀌었으면 나뭇결 모음을 비우고 참을 돌려준다 */
   function place() {
     layout = floorLayout(scene, layout, { w: W, h: H });
+    layerVer++;
     const rk = layout.map(z => (z.desks || [z.rect]).map(q => [q.x0, q.x1, q.z0, q.z1].map(v => v.toFixed(2)).join(',')).join('/')).join(';');
     if (rk === rectKey) return false;
     rectKey = rk; TEX.clear();
@@ -1038,6 +1108,10 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
   }
   const ro = typeof win.ResizeObserver === 'function' && canvas?.parentElement ? new win.ResizeObserver(() => resize()) : null;
   ro?.observe(canvas.parentElement);
+  // 글꼴이 늦게 오면 떠 둔 이름을 버리고 다시 그린다(잠든 그림도)
+  const fonts = canvas?.ownerDocument?.fonts;
+  const onFonts = () => { layerVer++; if (shown) { draw(); if (!reduced()) kick(); } };
+  try { fonts?.addEventListener?.('loadingdone', onFonts); } catch { /* 무시 */ }
 
   /* 손: 부서에 다가가면 그 부서의 줄이 열리고(화면이 정한 머무는 시간 뒤), 직원을 가리키면 그 직원의 줄이 밝아진다 */
   function inside(pts, x, y) { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
@@ -1054,9 +1128,9 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
     const p = at(e); ptr = p;
     const h = hit(p.x, p.y);
     canvas.style.cursor = h.zone ? 'pointer' : '';
-    if (h.zone !== over.zone || h.staff !== over.staff) { over = h; if (reduced()) draw(); onHover(h.zone, h.staff, e); }
+    if (h.zone !== over.zone || h.staff !== over.staff) { over = h; if (reduced()) draw(); else kick(); onHover(h.zone, h.staff, e); }
   };
-  const onLeave = e => { ptr = { x: -1e4, y: -1e4 }; canvas.style.cursor = ''; if (over.zone || over.staff) { over = { zone: null, staff: null }; if (reduced()) draw(); onHover(null, null, e); } };
+  const onLeave = e => { ptr = { x: -1e4, y: -1e4 }; canvas.style.cursor = ''; if (over.zone || over.staff) { over = { zone: null, staff: null }; if (reduced()) draw(); else kick(); onHover(null, null, e); } };
   const onClick = e => { const p = at(e), h = hit(p.x, p.y); onPress(h.zone, h.staff); };
   canvas?.addEventListener?.('pointermove', onMove);
   canvas?.addEventListener?.('pointerleave', onLeave);
@@ -1125,18 +1199,20 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
     handoffs: () => lastHeated.map(h => ({ id: h.id, phase: h.phase, say: h.say })),
     /* 시험이 본다: 그 직원이 일어선 만큼(0~1) */
     standing: id => riseOf(id, clock(), reduced()),
-    setHot(next) { const h = { zone: next?.zone || null, staff: next?.staff || null }; if (h.zone === hot.zone && h.staff === hot.staff) return; hot = h; if (shown && reduced()) draw(); },
+    setHot(next) { const h = { zone: next?.zone || null, staff: next?.staff || null }; if (h.zone === hot.zone && h.staff === hot.staff) return; hot = h; if (shown && reduced()) draw(); else kick(); },
     /* 방이 보이는 동안만 그린다 */
     show(on) {
       const want = !!on;
       if (want === shown) { if (want) kick(); return; }
       shown = want;
-      if (!want) { if (frame) { unraf(frame); frame = 0; } first = true; talkId = null; rises.clear(); lean.to = null; lean.at = -1e9; lean.z = lean.z0 = 1; lean.x = lean.x0 = lean.y = lean.y0 = 0; return; }
+      if (!want) { if (frame) { unraf(frame); frame = 0; } clearRest(); sleptAt = -1; first = true; talkId = null; rises.clear(); lean.to = null; lean.at = -1e9; lean.z = lean.z0 = 1; lean.x = lean.x0 = lean.y = lean.y0 = 0; return; }
       resize();
       draw();
       kick();
     },
-    redraw() { if (shown) draw(); },
+    redraw() { if (shown) { draw(); if (!reduced()) kick(); } },
+    /* 시험이 본다: 그림을 멈추고 잠들었는가(장이 걸려 있지 않다) */
+    resting: () => shown && !frame && !reduced(),
     zones: () => layout.map(z => z.key),
     view: () => (viewTo ? 'tilted' : 'top'),
     /* 시험이 본다: 지금 스킨(넘어가는 중이면 앞 스킨도)과 나뭇결 모음의 크기 */
@@ -1150,6 +1226,8 @@ export function createOfficeFloor(canvas, { win = globalThis, reduced = () => fa
     dispose() {
       shown = false;
       if (frame) { unraf(frame); frame = 0; }
+      clearRest();
+      try { fonts?.removeEventListener?.('loadingdone', onFonts); } catch { /* 무시 */ }
       ro?.disconnect();
       canvas?.removeEventListener?.('pointermove', onMove);
       canvas?.removeEventListener?.('pointerleave', onLeave);

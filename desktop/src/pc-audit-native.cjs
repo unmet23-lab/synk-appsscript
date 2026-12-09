@@ -3,7 +3,7 @@
 // SHA-256 무결성을 확인한 뒤에만 .node 모듈을 불러오고, 누락 · 해시 불일치 ·
 // 환경 비활성화(SYNK_PC_AUDIT_NATIVE=0) · 타임아웃 · 개별 API 오류 시 예외 없이 null을 반환해
 // 호출부가 기존 PowerShell 경로로 안전하게 폴백하게 한다.
-const { createHash } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -12,9 +12,11 @@ const DEFAULT_SHA = path.join(__dirname, 'native', 'pc-audit-win-x64.sha256');
 const DEFAULT_TIMEOUT_MS = 20000;
 const MAX_TIMEOUT_MS = 120000;
 const HEX64 = /^[a-f0-9]{64}$/;
+const INSTANCE_ID = randomBytes(4).toString('hex');
 
 let cachedAddon;
 let loadAttempted = false;
+let cancelSeq = 0;
 
 function verifyAndLoadNative({
   modulePath = DEFAULT_MODULE,
@@ -69,6 +71,7 @@ function parseAddonResponse(raw) {
 }
 
 function boundedTimeout(value, fallback = DEFAULT_TIMEOUT_MS) {
+  if (value === 0) return 0;
   return Number.isSafeInteger(value) && value > 0 ? Math.min(value, MAX_TIMEOUT_MS) : fallback;
 }
 
@@ -102,13 +105,17 @@ async function runNativeCommandAsync(
   if (!asyncFn) return null;
 
   const limit = boundedTimeout(timeoutMs, DEFAULT_TIMEOUT_MS);
+  if (limit === 0) return null;
+  const wantsCancel = Boolean(signal || payload?.cmd === 'office_scan_jsonl' || payload?.cmd === 'token_scan_jsonl');
+  const cancelId = wantsCancel ? `c_${process.pid}_${INSTANCE_ID}_${++cancelSeq}` : undefined;
   let encoded;
   try {
-    encoded = JSON.stringify({ ...payload, timeoutMs: limit });
+    encoded = JSON.stringify({ ...payload, timeoutMs: limit, ...(cancelId ? { cancelId } : {}) });
   } catch {
     return null;
   }
 
+  if (signal?.aborted) return null;
   let workPromise;
   try {
     workPromise = Promise.resolve(asyncFn(encoded));
@@ -117,16 +124,22 @@ async function runNativeCommandAsync(
   }
   // Attach rejection handler immediately so late rejections after timeout never surface as unhandled.
   const safeWork = workPromise.then(parseAddonResponse, () => null);
+  const cancelNative = () => {
+    if (!cancelId) return;
+    const syncFn = typeof target === 'function' ? target : typeof target?.run === 'function' ? target.run : null;
+    if (!syncFn) return;
+    try { syncFn(JSON.stringify({ cmd: 'cancel', cancelId })); } catch { /* ignore */ }
+  };
 
   let timer = null;
   let onAbort = null;
   try {
     const guard = new Promise(resolve => {
-      timer = setTimeout(() => resolve(null), limit);
+      timer = setTimeout(() => { cancelNative(); resolve(null); }, limit);
       timer.unref?.();
       if (signal) {
-        onAbort = () => resolve(null);
-        if (signal.aborted) resolve(null);
+        onAbort = () => { cancelNative(); resolve(null); };
+        if (signal.aborted) onAbort();
         else signal.addEventListener('abort', onAbort, { once: true });
       }
     });
@@ -153,8 +166,14 @@ const readSecurityUpdates = opts => runNativeCommand({ cmd: 'security_updates' }
 const verifyAuthenticodeBatch = (paths, opts) =>
   Array.isArray(paths) ? runNativeCommand({ cmd: 'verify_authenticode', paths }, opts) : null;
 const readStartupRunKeys = opts => runNativeCommand({ cmd: 'startup_run_keys' }, opts);
+const scanOfficeJsonl = (params, opts) =>
+  params && typeof params === 'object' && typeof params.top === 'string' && typeof params.tool === 'string'
+    ? runNativeCommand({ ...params, cmd: 'office_scan_jsonl' }, opts)
+    : null;
+const scanTokenJsonl = (jobs, opts) =>
+  Array.isArray(jobs) ? runNativeCommand({ cmd: 'token_scan_jsonl', jobs }, opts) : null;
 
-// Non-blocking async wrappers executed on libuv worker threads with timeout/signal guards
+// Non-blocking async wrappers executed on dedicated Rust OS worker threads (never starving libuv) with timeout/cancel guards
 const readProfileLightAsync = opts =>
   runNativeCommandAsync({ cmd: 'profile_light' }, { timeoutMs: 20000, ...opts });
 const readProfileSlowAsync = opts =>
@@ -181,6 +200,14 @@ const verifyAuthenticodeBatchAsync = (paths, opts) =>
     : Promise.resolve(null);
 const readStartupRunKeysAsync = opts =>
   runNativeCommandAsync({ cmd: 'startup_run_keys' }, { timeoutMs: 20000, ...opts });
+const scanOfficeJsonlAsync = (params, opts) =>
+  params && typeof params === 'object' && typeof params.top === 'string' && typeof params.tool === 'string'
+    ? runNativeCommandAsync({ ...params, cmd: 'office_scan_jsonl' }, { timeoutMs: 30000, ...opts })
+    : Promise.resolve(null);
+const scanTokenJsonlAsync = (jobs, opts) =>
+  Array.isArray(jobs)
+    ? runNativeCommandAsync({ cmd: 'token_scan_jsonl', jobs }, { timeoutMs: 60000, ...opts })
+    : Promise.resolve(null);
 
 module.exports = {
   DEFAULT_MODULE,
@@ -201,6 +228,8 @@ module.exports = {
   readSecurityUpdates,
   verifyAuthenticodeBatch,
   readStartupRunKeys,
+  scanOfficeJsonl,
+  scanTokenJsonl,
   readProfileLightAsync,
   readProfileSlowAsync,
   readUninstallKeyAsync,
@@ -212,4 +241,6 @@ module.exports = {
   readSecurityUpdatesAsync,
   verifyAuthenticodeBatchAsync,
   readStartupRunKeysAsync,
+  scanOfficeJsonlAsync,
+  scanTokenJsonlAsync,
 };
