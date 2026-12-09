@@ -593,22 +593,23 @@ function boot() {
             await refresh().catch(e => handleError(e, { inBoot: true }));
           } else await handleError(err, { inBoot: true });
         }
-        // r6 P1: 초기 /state 대기 중 로그아웃이나 계정 재기동이 예약됐으면 같은 boot 루프에서 곧바로 다음 세대 초기화를 이어서 실행한다
-        if (S.bootPending) continue;
+        // r6 P1, web-r7 GA4: 초기 /state 대기 중 로그아웃, 재기동, 다른 탭 재로그인 복귀가 예약됐으면 같은 boot 루프에서 곧바로 최신 세션을 다시 확인한다
+        if (S.bootPending || (S.sessionSyncQueued && !S.loggingOut)) continue;
         // A2: 초기 조회 중 401 등으로 로그아웃, 재기동되었으면 앱 화면을 덮어쓰지 않는다
         if (epoch !== S.authEpoch || !S.user) return;
         setVessel(S.vessel, false, true);
         if (S.pendingWipe) openDrawer();
-        if (S.bootPending) continue;
+        if (S.bootPending || (S.sessionSyncQueued && !S.loggingOut)) continue;
         break;
       }
     } finally {
       S.booting = false;
       S.bootPromise = null;
     }
-    if (!S.sessionSyncing && S.sessionSyncQueued && S.user && !S.loggingOut) {
+    if (!S.sessionSyncing && S.sessionSyncQueued && !S.loggingOut) {
       S.sessionSyncQueued = false;
-      checkSessionSync({ force: true, mask: true });
+      if (S.user) checkSessionSync({ force: true, mask: true });
+      else boot();
     }
   })();
   S.bootPromise = task;
@@ -688,8 +689,10 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
 function applyState(data) {
   if (!S.user || !data || data.ok !== true) return;
   if (typeof data.compartment === 'string' && data.compartment !== S.compartment) return;
-  const prevWipeEpoch = S.state?.wipe_epoch;
-  const wipeEpochChanged = typeof data.wipe_epoch === 'number' && typeof prevWipeEpoch === 'number' && data.wipe_epoch !== prevWipeEpoch;
+  // web-r7 GA1: 칸 전환 시 이전 칸의 삭제 세대와 비교하지 않고 같은 칸 내부 변화와 저장된 재시도의 세대 일치 여부만 판정한다
+  const sameComp = S.state?.compartment === S.compartment;
+  const prevWipeEpoch = sameComp ? S.state?.wipe_epoch : null;
+  const wipeEpochChanged = sameComp && typeof data.wipe_epoch === 'number' && typeof prevWipeEpoch === 'number' && data.wipe_epoch !== prevWipeEpoch;
   S.refreshSeq += 1;
   S.state = data;
   // GA2, r4 Finding 2: /action의 vessel:'voice', edu:null 응답이 학습 탭의 S.edu를 지우지 않게 하되, 보호나 격리 또는 wipe_epoch 변경 시에는 즉시 비우고 재조회한다
@@ -701,6 +704,10 @@ function applyState(data) {
   } else if (data.vessel === 'education' || data.edu != null) {
     S.edu = data.edu ?? null;
     S.eduLoadFailed = false;
+  }
+  const savedRetry = S.pendingTextRetryByComp.get(S.compartment);
+  if (savedRetry && typeof data.wipe_epoch === 'number' && Number.isSafeInteger(savedRetry.expectedWipeEpoch) && savedRetry.expectedWipeEpoch !== data.wipe_epoch) {
+    S.pendingTextRetryByComp.delete(S.compartment);
   }
   if (wipeEpochChanged) {
     S.pendingTextRetryByComp.delete(S.compartment);
@@ -770,9 +777,14 @@ async function checkSessionSync({ force = false, mask = false } = {}) {
   } catch (err) {
     if (epoch !== S.authEpoch || !S.user) return;
     if (err?.status === 401 || err?.code === 'AUTH_REQUIRED') {
+      const hadQueued = S.sessionSyncQueued;
       S.sessionSyncQueued = false;
       resetSessionState();
       S.user = null;
+      if (hadQueued && !S.loggingOut) {
+        await boot();
+        return;
+      }
       show('login');
       $('loginNote').textContent = T.errAuth;
       $('loginBtn').disabled = false;
@@ -784,9 +796,10 @@ async function checkSessionSync({ force = false, mask = false } = {}) {
     }
   } finally {
     S.sessionSyncing = false;
-    if (S.sessionSyncQueued && S.user && !S.loggingOut) {
+    if (S.sessionSyncQueued && !S.loggingOut) {
       S.sessionSyncQueued = false;
-      checkSessionSync({ force: true, mask: true });
+      if (S.user) checkSessionSync({ force: true, mask: true });
+      else boot();
     }
   }
 }
@@ -958,6 +971,8 @@ function toggleListening() {
       else interim += alt.transcript;
     }
     S.finals = [...finalsByIndex.entries()].sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    // web-r7 GA2: 실제 새 음성 인식이 들어와 입력창을 덮을 때만 이전 초안의 재시도 정보를 비운다
+    S.pendingTextRetryByComp.delete(S.compartment);
     $('textInput').value = (S.finals.map(f => f.text).join(' ') + ' ' + interim).trim();
   };
   rec.onerror = event => {
@@ -997,7 +1012,6 @@ function toggleListening() {
     rec.start();
     S.rec = rec;
     S.listening = true;
-    S.pendingTextRetryByComp.delete(S.compartment);
   } catch {
     S.rec = null;
     S.listening = false;
@@ -1163,12 +1177,14 @@ function receiptRow(receipt) {
 }
 function confirmCard(data, text) {
   const intent = data.pending_action.type;
+  const openedWipeEpoch = Number.isSafeInteger(S.state?.wipe_epoch) ? S.state.wipe_epoch : null;
   const card = el('div', { class: 'confirm', role: 'group' }, el('p', { class: 'confirm-text', text: data.confirmation_prompt || '' }));
   const decide = async (decision, button) => {
     const epoch = S.authEpoch;
     const reqComp = S.compartment;
     const body = { type: 'confirm_voice_action', compartment: reqComp, intent, decision };
     if (intent !== 'wipe_all' && intent !== 'switch_casual_honorific') body.text = text;
+    if (decision === 'confirm' && openedWipeEpoch !== null) body.expectedWipeEpoch = openedWipeEpoch;
     const res = await run(() => post('/action', body), button);
     if (!res || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
     row.remove();
@@ -1873,11 +1889,9 @@ function wire() {
     if (!text.trim()) return;
     sendTurn(text, { inputMode: 'text', restoreInput: true });
   });
+  // web-r7 GA3: 입력창 내용을 직접 수정하거나 공백 포함 새 문장으로 교체하면 이전 요청 ID를 재사용하지 않는다
   $('textInput').addEventListener('input', () => {
-    const saved = S.pendingTextRetryByComp.get(S.compartment);
-    if (saved && $('textInput').value.trim() !== saved.text) {
-      S.pendingTextRetryByComp.delete(S.compartment);
-    }
+    S.pendingTextRetryByComp.delete(S.compartment);
   });
   $('textInput').addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('composer').requestSubmit(); }

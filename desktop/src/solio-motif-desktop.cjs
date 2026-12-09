@@ -3683,13 +3683,29 @@ function createDesktopSolioMotif({
         const remoteServerCascade = Array.isArray(remote.personalCascadeWipeIds) ? remote.personalCascadeWipeIds : [];
         const remoteCascadeIds = [...new Set([...remoteBundleCascade, ...remoteServerCascade])];
         const latestRemoteCascadeId = remoteCascadeIds.length ? remoteCascadeIds.at(-1) : null;
+        const rawRemoteMeta = remoteBundle?.meta && typeof remoteBundle.meta === 'object' ? remoteBundle.meta : {};
+        const serverSafety = remote.safetyFlags && typeof remote.safetyFlags === 'object' ? remote.safetyFlags : null;
+        const AGE_RANK_LOCAL = { unknown: 0, adult: 1, minor_14_18: 2, minor_under_14: 3 };
+        const rankAge = v => (Object.prototype.hasOwnProperty.call(AGE_RANK_LOCAL, v) ? AGE_RANK_LOCAL[v] : -1);
+        const mergedRemoteAge = rankAge(serverSafety?.age_status) > rankAge(rawRemoteMeta.age_status)
+          ? serverSafety.age_status
+          : rawRemoteMeta.age_status;
+        const mergedRemoteMeta = serverSafety
+          ? {
+            ...rawRemoteMeta,
+            ...(mergedRemoteAge !== undefined ? { age_status: mergedRemoteAge } : {}),
+            ...(rawRemoteMeta.minor_relocked || serverSafety.minor_relocked ? { minor_relocked: true } : {}),
+            ...(rawRemoteMeta.storage_frozen_under_14 || serverSafety.storage_frozen_under_14 ? { storage_frozen_under_14: true } : {}),
+            ...(rawRemoteMeta.access_quarantined || serverSafety.access_quarantined ? { access_quarantined: true } : {}),
+          }
+          : rawRemoteMeta;
         const remoteSide = {
           status: remote.status,
           compartmentId,
           wipeEpoch: remoteEpoch,
           lastWipeId: remote.lastWipeId ?? null,
           events: Array.isArray(remoteBundle?.events) ? remoteBundle.events : [],
-          meta: remoteBundle?.meta && typeof remoteBundle.meta === 'object' ? remoteBundle.meta : {},
+          meta: mergedRemoteMeta,
           personalCascadeWipeIds: remoteCascadeIds,
           // GA3 · CA6: 개인 칸 파기 에포크와 가장 최근 연쇄 파기 ID를 넘겨 그 뒤에 만든 회사 사본만 보호한다
           personalWipeEpoch: Math.max(Number(remote.personalWipeEpoch) || 0, Number(remoteBundle?.meta?.personal_wipe_epoch) || 0),
@@ -3778,13 +3794,16 @@ function createDesktopSolioMotif({
           }
         }
 
+        const nextAge = rankAge(mergedRemoteMeta.age_status) > rankAge(m.age_status || meta.age_status)
+          ? mergedRemoteMeta.age_status
+          : (m.age_status || meta.age_status);
         const nextMeta = {
           ...meta,
-          age_status: m.age_status || meta.age_status,
-          storage_frozen_under_14: !!(meta.storage_frozen_under_14 || m.storage_frozen_under_14),
-          access_quarantined: !!(meta.access_quarantined || m.access_quarantined),
-          // GA14: 병합으로 받은 미성년 재잠금을 영속화한다
-          minor_relocked: !!(meta.minor_relocked || m.minor_relocked || m.meta?.minor_relocked),
+          age_status: nextAge,
+          storage_frozen_under_14: !!(meta.storage_frozen_under_14 || m.storage_frozen_under_14 || mergedRemoteMeta.storage_frozen_under_14),
+          access_quarantined: !!(meta.access_quarantined || m.access_quarantined || mergedRemoteMeta.access_quarantined),
+          // GA14 · sync6 GG1: 병합 결과 및 서버 행 평문 safetyFlags(E2E 봉인 칸 포함)의 미성년 재잠금을 영속화한다
+          minor_relocked: !!(meta.minor_relocked || m.minor_relocked || m.meta?.minor_relocked || mergedRemoteMeta.minor_relocked),
         };
         const newlyQuarantined = !meta.access_quarantined && !meta.storage_frozen_under_14 && (nextMeta.access_quarantined || nextMeta.storage_frozen_under_14);
         const persisted = await persistDerivedState(core, who, compartmentId, m.events, nextMeta);

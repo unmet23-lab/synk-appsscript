@@ -341,7 +341,7 @@ export function setAxisHardLock(state, { scope = 'global', axis, value, locked =
           if (typeof c.raw_p_core_step === 'number' && c.raw_p_core_step !== 0 && !orphanedRawSteps.has(c.event_id)) {
             orphanedRawSteps.set(c.event_id, c.raw_p_core_step);
           }
-        } else if (c.kind === 'slow_learning') {
+        } else if (c.kind === 'slow_learning' || c.kind === 'slow_interaction_only') {
           // srv5 GA10: 핀·슬라이더로 축 delta가 정리된 뒤에도 과거 slow_learning 사건 삭제 시 domain_interactions 감소분을 회수할 수 있게 경량 표식을 보존한다
           kept.push({
             event_id: c.event_id,
@@ -457,6 +457,14 @@ export function setAxisHardLock(state, { scope = 'global', axis, value, locked =
       if (updatedDomains.length || scope === 'global') {
         pruneContributionsForDomains(updatedDomains);
       }
+    } else if (scope !== 'global' && Array.isArray(next.delta_contributions)) {
+      // sync6 B4: 숫자 지정 없이 핀만 단순 해제해 기본선으로 돌아갈 때는 p_core_shift_only의 preserved_domains에서 해당 도메인을 제거한다
+      next.delta_contributions = next.delta_contributions.map(c => {
+        if (c.kind === 'p_core_shift_only' && c.axis === axis && c.preserve_domain_base !== true && Array.isArray(c.preserved_domains) && c.preserved_domains.includes(scope)) {
+          return { ...c, preserved_domains: c.preserved_domains.filter(d => d !== scope) };
+        }
+        return c;
+      });
     }
   }
   if (next.last_confirmed_checkpoint) {
@@ -758,22 +766,27 @@ export function switchCategory(
       }
     }
   }
-  // GD2/CD2 · srv4 GA1 · srv4 CA1 · srv5 GA9: 리셋된 도메인 deltas 기여는 비우되 계승된 전역 피드백의 p_core_shift · raw_p_core_step을 사건 ID별로 남겨 삭제 시 p_core 원복을 보장한다
+  // GD2/CD2 · srv4 GA1 · srv4 CA1 · srv5 GA9 · srv6 GA9: 리셋된 도메인 deltas 기여는 비우되 계승된 전역 피드백의 p_core_shift · raw_p_core_step을 원래 시간 순서 그대로 사건 ID별로 남겨 삭제 시 p_core 원복을 보장한다
   const carriedPCore = new Map();
   const carriedRawStep = new Map();
+  const carriedOrder = [];
+  const carriedSeen = new Set();
   for (const c of state.delta_contributions || []) {
     if ((c.kind === 'directional_feedback' || c.kind === 'p_core_shift_only') && c.scope === 'global' && c.event_id && !next.locked.global?.[c.axis]) {
       const k = `${c.event_id}:${c.axis}`;
-      if (typeof c.p_core_shift === 'number' && c.p_core_shift !== 0) {
-        carriedPCore.set(k, (carriedPCore.get(k) || 0) + c.p_core_shift);
-      }
-      if (typeof c.raw_p_core_step === 'number' && c.raw_p_core_step !== 0 && !carriedRawStep.has(k)) {
-        carriedRawStep.set(k, c.raw_p_core_step);
+      const hasShift = typeof c.p_core_shift === 'number' && c.p_core_shift !== 0;
+      const hasRaw = typeof c.raw_p_core_step === 'number' && c.raw_p_core_step !== 0;
+      if (hasShift || hasRaw) {
+        if (!carriedSeen.has(k)) {
+          carriedSeen.add(k);
+          carriedOrder.push(k);
+        }
+        if (hasShift) carriedPCore.set(k, (carriedPCore.get(k) || 0) + c.p_core_shift);
+        if (hasRaw && !carriedRawStep.has(k)) carriedRawStep.set(k, c.raw_p_core_step);
       }
     }
   }
-  const carriedKeys = new Set([...carriedPCore.keys(), ...carriedRawStep.keys()]);
-  next.delta_contributions = [...carriedKeys]
+  next.delta_contributions = carriedOrder
     .filter(k => Math.abs(carriedPCore.get(k) || 0) > 1e-9 || Math.abs(carriedRawStep.get(k) || 0) > 1e-9)
     .map(k => {
       const idx = k.lastIndexOf(':');
@@ -794,6 +807,7 @@ export function switchCategory(
   next.pending_signals = {};
 
   next.card_checkpoint_id = newCardId;
+  next.last_shown_drift_key = null;
   next.last_confirmed_checkpoint = {
     card_checkpoint_id: newCardId,
     confirm_seq: nextSeq,
@@ -910,8 +924,8 @@ export function rollbackWeeklyCard(
       next.auto_deltas[d][axis] = baseAuto;
     }
   }
-  // CD2 · srv3 GA4: 되돌려진 미확인 slow_learning 기여 내역을 제거하고, 남은 전역 직접 피드백 기여는 복원된 alpha에 맞춰 delta를 재계산한다
-  next.delta_contributions = (next.delta_contributions || []).filter(c => c.kind !== 'slow_learning' || c.confirmed_at_seq !== undefined);
+  // CD2 · srv3 GA4 · srv6 A3/GA10 · sync6 B1: 되돌려진 미확인 slow_learning · slow_interaction_only 기여 내역을 모두 제거하고, 남은 전역 직접 피드백 기여는 복원된 alpha에 맞춰 delta를 재계산한다
+  next.delta_contributions = (next.delta_contributions || []).filter(c => (c.kind !== 'slow_learning' && c.kind !== 'slow_interaction_only') || c.confirmed_at_seq !== undefined);
   const rbShiftByEvAxis = new Map();
   for (const c of next.delta_contributions) {
     if (c.kind === 'directional_feedback' && c.scope === 'global' && c.event_id && typeof c.p_core_shift === 'number' && c.p_core_shift !== 0) {
@@ -1028,7 +1042,7 @@ export function cancelCategorySwitch(
         if (typeof c.raw_p_core_step === 'number' && c.raw_p_core_step !== 0 && !orphanedRawSteps.has(k)) {
           orphanedRawSteps.set(k, c.raw_p_core_step);
         }
-      } else if (c.kind === 'slow_learning') {
+      } else if (c.kind === 'slow_learning' || c.kind === 'slow_interaction_only') {
         keptContribs.push({
           event_id: c.event_id,
           source_event_ids: Array.isArray(c.source_event_ids) ? [...c.source_event_ids] : (c.event_id ? [c.event_id] : []),
@@ -1135,14 +1149,25 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
     }
   }
 
-  // A4: 전역 피드백 삭제 시 p_core 복원으로 인해 별도 슬라이더 조정된 타 도메인의 p_base가 흔들리지 않게 사전 p_base를 스냅샷한다
+  // A4 · srv6 A4 · sync6 B2: 전역 피드백 삭제 시 p_core 복원·클램프 재계산에 따른 도메인 deltas·기여 delta를 정확히 맞춘다
   const beforeBaseByDomain = {};
+  const beforeDeltasByDomain = {};
   for (const d of PERSONA_DOMAINS) {
     beforeBaseByDomain[d] = computeEffectivePersona(next, { domainId: d }).p_base;
+    beforeDeltasByDomain[d] = { ...next.deltas[d] };
+  }
+  const oldShiftByEvAxis = new Map();
+  for (const item of next.delta_contributions || []) {
+    if ((item.kind === 'directional_feedback' || item.kind === 'p_core_shift_only') && item.scope === 'global' && item.event_id && typeof item.p_core_shift === 'number' && item.p_core_shift !== 0) {
+      const k = `${item.event_id}:${item.axis}`;
+      oldShiftByEvAxis.set(k, (oldShiftByEvAxis.get(k) || 0) + item.p_core_shift);
+    }
   }
   const pCoreRevertedAxes = new Set();
   const deletedDomainAxes = new Set();
   const deletedGuardPairs = new Set();
+  const deletedFbByPair = new Map();
+  const deletedPCoreShiftByAxis = new Map();
   const slowInteractionDrops = new Map();
   const confirmedSlowDrops = new Map();
   for (const item of next.delta_contributions || []) {
@@ -1164,6 +1189,7 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
         if (((typeof item.p_core_shift === 'number' && item.p_core_shift !== 0) || (typeof item.raw_p_core_step === 'number' && item.raw_p_core_step !== 0)) && !next.locked.global?.[item.axis]) {
           next.p_core[item.axis] = clamp01((next.p_core[item.axis] ?? 0.5) - (item.p_core_shift || 0));
           pCoreRevertedAxes.add(item.axis);
+          deletedPCoreShiftByAxis.set(item.axis, (deletedPCoreShiftByAxis.get(item.axis) || 0) + (item.p_core_shift || 0));
           if (item.preserve_domain_base !== true) {
             const preservedSet = new Set(Array.isArray(item.preserved_domains) ? item.preserved_domains : []);
             for (const d of PERSONA_DOMAINS) {
@@ -1180,8 +1206,12 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
           if (item.scope === 'global' && ((typeof item.p_core_shift === 'number' && item.p_core_shift !== 0) || (typeof item.raw_p_core_step === 'number' && item.raw_p_core_step !== 0)) && !next.locked.global?.[item.axis]) {
             next.p_core[item.axis] = clamp01((next.p_core[item.axis] ?? 0.5) - (item.p_core_shift || 0));
             pCoreRevertedAxes.add(item.axis);
+            deletedPCoreShiftByAxis.set(item.axis, (deletedPCoreShiftByAxis.get(item.axis) || 0) + (item.p_core_shift || 0));
           }
-          deletedGuardPairs.add(`${item.domain_id}:${item.axis}`);
+          const pk = `${item.domain_id}:${item.axis}`;
+          deletedGuardPairs.add(pk);
+          if (!deletedFbByPair.has(pk)) deletedFbByPair.set(pk, []);
+          deletedFbByPair.get(pk).push(item);
         }
         next.deltas[item.domain_id][item.axis] = Math.round(((next.deltas[item.domain_id][item.axis] || 0) - item.delta) * 10000) / 10000;
         if (item.kind === 'slow_learning') {
@@ -1209,6 +1239,7 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
   }
   next.delta_contributions = remaining;
   // srv5 GA9: 전역 피드백이 0/1 경계에 클램핑됐더라도 앵커(p_core_anchor)부터 남은 전역 피드백 단계를 순서대로 다시 접어 삭제 순서와 무관하게 정확한 p_core를 복원한다
+  const newShiftByEvAxis = new Map();
   for (const axis of pCoreRevertedAxes) {
     if (next.locked.global?.[axis]) continue;
     const anchorVal = Number.isFinite(Number(next.p_core_anchor?.[axis]))
@@ -1229,19 +1260,78 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
           seenEv.add(c.event_id);
           const beforeCore = curCore;
           curCore = clamp01(curCore + step);
-          c.p_core_shift = Math.round((curCore - beforeCore) * 10000) / 10000;
+          const newShift = Math.round((curCore - beforeCore) * 10000) / 10000;
+          c.p_core_shift = newShift;
+          newShiftByEvAxis.set(`${c.event_id}:${axis}`, newShift);
         }
       }
     }
     next.p_core[axis] = curCore;
   }
-  // A4: 삭제된 전역 피드백 기여가 이미 다른 슬라이더 조정으로 정리된 도메인은 p_core 원복에 따른 p_base 변화분을 delta로 상쇄해 기존 지정 값을 보존한다
+  // srv6 A4 · sync6 B2: 0/1 클램핑이 있었던 방향 피드백 삭제 시 남은 방향 피드백을 기준선부터 재접기해 도메인 deltas·체크포인트·남은 c.delta 불변식을 보존한다
+  const replayedPairs = new Set();
+  for (const pk of deletedGuardPairs) {
+    const [d, axis] = pk.split(':');
+    if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
+    const remFbs = remaining.filter(c => c.kind === 'directional_feedback' && c.domain_id === d && c.axis === axis);
+    if (!remFbs.length) continue;
+    replayedPairs.add(pk);
+    const curAlpha = computePriorDecay(next.domain_interactions?.[d] || 0);
+    const delFbs = deletedFbByPair.get(pk) || [];
+    let totalOldFbMove = 0;
+    for (const c of [...delFbs, ...remFbs]) {
+      const oldShift = c.scope === 'global' ? (oldShiftByEvAxis.get(`${c.event_id}:${axis}`) || 0) : 0;
+      totalOldFbMove += (c.delta || 0) + (1 - curAlpha) * oldShift;
+    }
+    const beforeBaseVal = beforeBaseByDomain[d]?.[axis] ?? computeEffectivePersona(next, { domainId: d }).p_base[axis];
+    const beforePLong = beforeBaseVal + (beforeDeltasByDomain[d]?.[axis] || 0);
+    let curPLong = clamp01(beforePLong - totalOldFbMove);
+    for (const c of remFbs) {
+      const stepDir = typeof c.dir === 'number' ? c.dir : ((c.delta || 0) >= 0 ? 1 : -1);
+      const nextPLong = clamp01(curPLong + stepDir * PERSONA_LIMITS.stepShift);
+      const effMove = nextPLong - curPLong;
+      const evShift = c.scope === 'global'
+        ? (newShiftByEvAxis.has(`${c.event_id}:${axis}`) ? newShiftByEvAxis.get(`${c.event_id}:${axis}`) : (oldShiftByEvAxis.get(`${c.event_id}:${axis}`) || 0))
+        : 0;
+      c.delta = Math.round((effMove - (1 - curAlpha) * evShift) * 10000) / 10000;
+      c.applied_alpha = curAlpha;
+      curPLong = nextPLong;
+    }
+    const afterBaseVal = computeEffectivePersona(next, { domainId: d }).p_base[axis];
+    const desiredDelta = Math.round((curPLong - afterBaseVal) * 10000) / 10000;
+    const deltaAdjust = Math.round((desiredDelta - (next.deltas[d][axis] || 0)) * 10000) / 10000;
+    if (Math.abs(deltaAdjust) > 1e-9) {
+      next.deltas[d][axis] = desiredDelta;
+      if (next.last_confirmed_checkpoint?.deltas?.[d]) {
+        next.last_confirmed_checkpoint.deltas[d][axis] = Math.round(
+          ((next.last_confirmed_checkpoint.deltas[d][axis] || 0) + deltaAdjust) * 10000,
+        ) / 10000;
+      }
+    }
+  }
+  // A4 · sync6 B2: 삭제된 전역 피드백 기여가 이미 다른 슬라이더 조정으로 정리된 도메인(및 재접기 대상 외 도메인에서 클램핑 흡수된 p_base 잔여분)을 정확히 상쇄한다
   for (const axis of pCoreRevertedAxes) {
+    const deletedShift = deletedPCoreShiftByAxis.get(axis) || 0;
     for (const d of PERSONA_DOMAINS) {
-      if (deletedDomainAxes.has(`${d}:${axis}`)) continue;
+      const pk = `${d}:${axis}`;
+      if (replayedPairs.has(pk)) continue;
       if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
       const afterBase = computeEffectivePersona(next, { domainId: d }).p_base[axis];
       const baseShift = afterBase - (beforeBaseByDomain[d]?.[axis] ?? afterBase);
+      if (deletedFbByPair.has(pk)) {
+        const curAlpha = computePriorDecay(next.domain_interactions?.[d] || 0);
+        const discrepancy = baseShift + (1 - curAlpha) * deletedShift;
+        if (Math.abs(discrepancy) > 1e-9) {
+          next.deltas[d][axis] = Math.round(((next.deltas[d][axis] || 0) - discrepancy) * 10000) / 10000;
+          if (next.last_confirmed_checkpoint?.deltas?.[d]) {
+            next.last_confirmed_checkpoint.deltas[d][axis] = Math.round(
+              ((next.last_confirmed_checkpoint.deltas[d][axis] || 0) - discrepancy) * 10000,
+            ) / 10000;
+          }
+        }
+        continue;
+      }
+      if (deletedDomainAxes.has(pk)) continue;
       if (Math.abs(baseShift) > 1e-9) {
         next.deltas[d][axis] = Math.round(((next.deltas[d][axis] || 0) - baseShift) * 10000) / 10000;
         if (next.last_confirmed_checkpoint?.deltas?.[d]) {
@@ -1341,6 +1431,8 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
       next.last_confirmed_checkpoint.p_long_snapshot = snapshotPLong(next);
     }
   }
+  // sync6 B3: 삭제 후 auto_deltas 변동에 맞춰 last_shown_drift_key를 최신 상태로 갱신한다
+  next.last_shown_drift_key = driftKeyOf(next) || null;
 
   if (inSwitch && next.pre_switch_checkpoint) {
     next.pre_switch_checkpoint.valid = false;

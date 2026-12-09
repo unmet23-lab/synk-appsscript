@@ -369,19 +369,28 @@ const FORBID_STOPWORDS = new Set([
   '언급하지', '내용', '것', '거', '추천', '추천하지', '하지말', '않게', '않도록', '해줘', '해주세요', '나에게', '저에게', '제게', '나한테',
   '나', '내', '저', '제', '우리', '나는', '내가', '저는', '제가', '우리는', '우리가', '요즘', '최근', '대한', '대해', '대해서', '관한', '관해', '관해서',
   '그냥', '정말', '진짜', '너무', '계속', '자꾸', '전혀', '아예', '전엔', '전에', '말하기', '이', '그', '저',
-  // srv5 CB4: 영문 기본 불용어는 금지 핵심어에서 제외해 일반 문장 오차단을 막는다
+  // srv5 CB4 · srv6 B2/CB1/GB3: 영문 기본 불용어와 축약 잔여 1글자 조각은 금지 핵심어에서 제외해 일반 문장 오차단을 막는다
+  'a', 'i', 's', 't', 'm', 'd', 'r', 'l', 'v', 'e', 'o', 'u', 'n',
   'to', 'me', 'my', 'of', 'in', 'on', 'at', 'is', 'be', 'do', 'it', 'or', 'an', 'as', 'by', 'no', 'so', 'up', 'we', 'he', 'us', 'am',
-  'don', 'dont', 'about', 'talk', 'the', 'and', 'for', 'are', 'not', 'you', 'with', 'this', 'that', 'from', 'never', 'mention', 'ask', 'topic', 'please',
+  'don', 'dont', 'can', 'cant', 'won', 'wont', 'doesn', 'doesnt', 'didn', 'didnt', 'isn', 'isnt', 'aren', 'arent',
+  'wasn', 'wasnt', 'weren', 'werent', 'haven', 'havent', 'hasn', 'hasnt', 'hadn', 'hadnt', 'wouldn', 'wouldnt', 'shouldn', 'shouldnt', 'couldn', 'couldnt',
+  'about', 'talk', 'the', 'and', 'for', 'are', 'not', 'you', 'with', 'this', 'that', 'from', 'never', 'mention', 'ask', 'topic', 'please', 'want',
 ]);
 // B4: 한국어 접속·복합 보조사(이나/나/에는/에도/와는/과는)까지 벗겨 금지선 핵심어 누락을 막는다
 const PARTICLE_TAIL_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)$/u;
 // srv5 GB4 · B1: 3글자 이상 차단 주제 잎('고양이', '이야기' 등)의 끝 글자 '이/가' 훼손을 막는 보수적 조사 패턴
 const TOPIC_LEAF_LONG_PARTICLE_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑)$/u;
 const SINGLE_CHAR_PARTICLE_TAIL = '(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)?';
-// srv3 GB4 · srv5 CB3 · B1: 끝 글자가 '도/만/이/가'인 2글자 보통명사는 1글자로 자르지 않는다('여가/효도/외도/제도/저도/저가/거만' 포함)
+// srv6 GB2: 끝 글자가 '이/가/리/기' 등인 3글자 이상 보통명사는 조사 탈락 대상에서 보호한다('고양이' -> '고양' 오훼손 차단)
+const LONG_PRESERVE_NOUNS = new Set([
+  '고양이', '거북이', '떡볶이', '부엉이', '어린이', '올챙이', '지렁이', '달팽이', '풍뎅이', '반딧불이',
+  '호랑이', '코끼리', '원숭이', '강아지', '송아지', '망아지', '개구리', '메뚜기', '비둘기', '까마귀',
+  '동아리', '이야기', '목걸이', '귀걸이', '손잡이', '길잡이', '앞잡이', '일자리', '잠자리', '먹거리', '볼거리', '놀거리',
+]);
+// srv3 GB4 · srv5 CB3 · B1 · srv6 CB2: 끝 글자가 '도/만/이/가'인 2글자 보통명사는 1글자로 자르지 않는다('저도'는 대명사+보조사로 쓰여 제외)
 const TWO_CHAR_PRESERVE_NOUNS = new Set([
   '포도', '지도', '온도', '속도', '강도', '정도', '각도', '제도', '태도', '의도', '용도', '기도', '파도', '보도', '인도',
-  '검도', '유도', '당도', '염도', '농도', '순도', '탁도', '점도', '조도', '휘도', '경도', '위도', '고도', '저도', '중도',
+  '검도', '유도', '당도', '염도', '농도', '순도', '탁도', '점도', '조도', '휘도', '경도', '위도', '고도', '중도',
   '한도', '연도', '년도', '별도', '편도', '수도', '철도', '심도', '진도', '빈도', '척도', '측도', '구도', '추도', '애도',
   '선도', '주도', '과도', '도도', '매도', '습도', '밀도', '명도', '채도', '효도', '외도', '여가', '휴가', '국가', '평가', '물가', '주가', '유가',
   '단가', '원가', '정가', '특가', '시가', '대가', '작가', '화가', '추가', '참가', '허가', '불가', '전가', '생가', '처가',
@@ -412,15 +421,16 @@ export function extractForbiddenKeywords(state) {
   }
   const isHangul = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3; };
   const hasBatchim = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3 && ((cp - 0xAC00) % 28) !== 0; };
-  const analyzeToken = (tok, { preserveTopicLeaf = false } = {}) => {
+  const analyzeToken = (rawTok, { preserveTopicLeaf = false, isUpperAcronym = false } = {}) => {
     const kw = [];
     const sk = [];
-    if (!tok || FORBID_STOPWORDS.has(tok)) return { kw, sk };
+    const tok = String(rawTok || '').toLowerCase();
+    if (!tok || (!isUpperAcronym && FORBID_STOPWORDS.has(tok))) return { kw, sk };
     const chars = [...tok];
     let word = tok;
     if (chars.length === 2) {
-      // CB1 · srv3 GB4 · srv5 CB3: TWO_CHAR_PRESERVE_NOUNS('제도/저도/저가/거만/여가/효도/외도')는 불용어+조사 판정보다 먼저 보존한다
-      if (!TWO_CHAR_PRESERVE_NOUNS.has(tok)) {
+      // CB1 · srv3 GB4 · srv5 CB3 · srv6 CB2/GB4: 대문자 약어(IT 등)와 TWO_CHAR_PRESERVE_NOUNS는 불용어+조사 판정보다 먼저 보존한다
+      if (!isUpperAcronym && !TWO_CHAR_PRESERVE_NOUNS.has(tok)) {
         const prev = chars[0];
         const last = chars[1];
         if (isHangul(prev)) {
@@ -438,7 +448,9 @@ export function extractForbiddenKeywords(state) {
       }
     } else if (chars.length >= 3) {
       let stem = tok;
-      if (preserveTopicLeaf) {
+      if (LONG_PRESERVE_NOUNS.has(tok)) {
+        stem = tok;
+      } else if (preserveTopicLeaf) {
         // srv5 GB4 · B1: 차단 주제 잎('고양이' 등)은 2음절 이상 명확한 조사나 받침 호응이 맞는 은/는/을/를/에/도/만만 떼어 명사 끝 '이/가'를 보존한다
         if (TOPIC_LEAF_LONG_PARTICLE_RE.test(tok)) {
           stem = tok.replace(TOPIC_LEAF_LONG_PARTICLE_RE, '');
@@ -455,43 +467,70 @@ export function extractForbiddenKeywords(state) {
           }
         }
       } else {
-        stem = tok.replace(PARTICLE_TAIL_RE, '');
+        if (TOPIC_LEAF_LONG_PARTICLE_RE.test(tok)) {
+          stem = tok.replace(TOPIC_LEAF_LONG_PARTICLE_RE, '');
+        } else {
+          const prev = chars[chars.length - 2];
+          const last = chars[chars.length - 1];
+          if (isHangul(prev)) {
+            const b = hasBatchim(prev);
+            if ((b && (last === '은' || last === '을' || last === '이' || last === '과'))
+              || (!b && (last === '는' || last === '를' || last === '가' || last === '와'))
+              || last === '에' || last === '도' || last === '만' || last === '의' || last === '로' || last === '랑' || last === '나') {
+              stem = chars.slice(0, -1).join('');
+            }
+          } else {
+            stem = tok.replace(PARTICLE_TAIL_RE, '');
+          }
+        }
       }
       if ([...stem].length >= 1) {
-        if (FORBID_STOPWORDS.has(stem)) return { kw, sk };
+        if (!isUpperAcronym && FORBID_STOPWORDS.has(stem)) return { kw, sk };
         word = stem;
       }
     }
-    if (FORBID_STOPWORDS.has(word)) return { kw, sk };
+    if (!isUpperAcronym && FORBID_STOPWORDS.has(word)) return { kw, sk };
     if ([...word].length >= 2) kw.push(word);
     else if ([...word].length === 1 && /\p{L}/u.test(word)) sk.push(word);
     return { kw, sk };
   };
+  // srv6 B2 · GB3 · GB4 · CB1: 영문 축약형·소유격('don\'t', 'Valentine\'s')의 1글자 잔여 조각을 제거하고 대문자 약어('IT')의 원표기를 보존한다
+  const splitRawTokens = line => String(line)
+    .normalize('NFKC')
+    .replace(/(?<=[A-Za-z])['’](?:s|t|m|d|ll|re|ve)(?![A-Za-z])/giu, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
   const tokenizeLine = line => {
     const kw = [];
     const sk = [];
-    for (const tok of String(line).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
-      const r = analyzeToken(tok);
+    const rawToks = splitRawTokens(line);
+    for (const rawTok of rawToks) {
+      const isUpperAcronym = /^[A-Z]{2,6}$/.test(rawTok);
+      const r = analyzeToken(rawTok, { isUpperAcronym });
       kw.push(...r.kw);
       sk.push(...r.sk);
     }
-    return { kw, sk };
+    return { kw, sk, rawTokCount: rawToks.length };
   };
   const keywords = new Set();
   const singleKeywords = new Set();
   const phraseGroups = [];
+  const keptRaws = [];
   for (const raw of raws) {
-    const { kw, sk } = tokenizeLine(raw);
+    const { kw, sk, rawTokCount } = tokenizeLine(raw);
     for (const k of kw) keywords.add(k);
     for (const s of sk) singleKeywords.add(s);
+    // srv6 B3: 1글자+조사(sk 전용)나 불용어 전용('나는'·'제가') 원문은 경계 없는 raw_lines 부분 문자열 폴백에 넣지 않는다
+    if (kw.length > 0 || rawTokCount === 0) keptRaws.push(raw);
   }
   const singleLeafRaws = [];
   for (const leaf of topicLeaves) {
-    // srv5 B1 · GB4 · CB2: 차단 주제 잎을 먼저 어절 단위로 나눈 뒤, 1어절 잎('여가'·'효도'·'술도'·'고양이')은 OR 대안으로 등록하고 2어절 이상 잎('주말 여가'·'출근 시간')만 AND 구절 그룹으로 묶는다
-    const rawToks = String(leaf).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    // srv5 B1 · GB4 · CB2 · srv6 B3 · GB4: 차단 주제 잎을 어절 단위로 분석하고, 이미 keywords/single_keywords로 분류되거나 불용어만 남은 잎은 raw_lines 부분 문자열 폴백에 넣지 않는다
+    const rawToks = splitRawTokens(leaf);
     const wordAlts = [];
-    for (const tok of rawToks) {
-      const r = analyzeToken(tok, { preserveTopicLeaf: true });
+    for (const rawTok of rawToks) {
+      const isUpperAcronym = /^[A-Z]{2,6}$/.test(rawTok);
+      const r = analyzeToken(rawTok, { preserveTopicLeaf: true, isUpperAcronym });
       const alts = [...new Set([...r.kw, ...r.sk])];
       if (alts.length) wordAlts.push({ kw: r.kw, sk: r.sk, alts });
     }
@@ -500,8 +539,7 @@ export function extractForbiddenKeywords(state) {
     } else if (wordAlts.length === 1) {
       for (const k of wordAlts[0].kw) keywords.add(k);
       for (const s of wordAlts[0].sk) singleKeywords.add(s);
-      singleLeafRaws.push(leaf);
-    } else {
+    } else if (rawToks.length === 0) {
       singleLeafRaws.push(leaf);
     }
   }
@@ -509,7 +547,7 @@ export function extractForbiddenKeywords(state) {
     keywords: [...keywords],
     single_keywords: [...singleKeywords],
     phrase_groups: phraseGroups,
-    raw_lines: [...raws, ...singleLeafRaws].map(r => String(r).normalize('NFKC').trim()).filter(Boolean),
+    raw_lines: [...keptRaws, ...singleLeafRaws].map(r => String(r).normalize('NFKC').trim()).filter(Boolean),
   };
 }
 
@@ -747,8 +785,8 @@ const RULE_MATCHERS = Object.freeze({
   ],
 });
 
-// GB16 · GB4 · B9 · CB2 · srv3 GB6 · CB5 · srv4 GB7 · srv5 GB6: RULE_MATCHERS 어간 전체('상세/구체' 및 '원하지 않/싫어/별로' 포함)의 부정 구절을 걷어내고 긍정 선호는 지킨다
-const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하|상세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|한\s*줄|단답|자세(?:히|하게|한)?|상세(?:하게|히|한)?|구체(?:적으로|적)?|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운)[^,.!?]{0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|원하지\s*않|원치\s*않|싫어|별로|안\s*좋아|(?<!지\s*)(?:말고|말아|아니라)))/gu;
+// GB16 · GB4 · B9 · CB2 · srv3 GB6 · CB5 · srv4 GB7 · srv5 GB6 · srv6 GB5: RULE_MATCHERS 어간 전체('장단점 비교/선택지 비교/설명형/상세/구체' 및 '원하지 않/싫어/별로' 포함)의 부정 구절을 걷어내고 긍정 선호는 지킨다
+const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하|상세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|한\s*줄|단답|자세(?:히|하게|한)?|상세(?:하게|히|한)?|구체(?:적으로|적)?|차근차근|설명형|이유와\s*(?:실천\s*)?팁|장단점\s*비교|선택지\s*비교|근거와\s*(?:장단점|선택지)|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운|여지|완곡|열어\s*두)[^,.!?]{0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|원하지\s*않|원치\s*않|싫어|별로|안\s*좋아|(?<!지\s*)(?:말고|말아|아니라)))/gu;
 
 function resolveRuleModes(state) {
   const core = state?.universal_core || {};

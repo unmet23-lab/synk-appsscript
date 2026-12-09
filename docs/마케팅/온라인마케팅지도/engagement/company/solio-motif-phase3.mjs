@@ -57,13 +57,13 @@ export const SOLIO_MOTIF_PHASE3_LIMITS = Object.freeze({
 // ── BEGIN MOTIF CORE MIRROR (자동 생성: node tools/모티프3단계서버사본.mjs --write · 손으로 고치지 않는다) ──
 // 원본 지문(정본이 바뀌면 생성기를 다시 돌린다):
 //   constants.mjs sha256:1f6ae539947db89e
-//   gate.mjs sha256:d23d0e5f869ca769
-//   persona.mjs sha256:bc0e833dfe7cde9e
+//   gate.mjs sha256:d4069ef51de7ad51
+//   persona.mjs sha256:d2b2b880699f35f3
 //   explore.mjs sha256:5e55ac37ab81c72f
-//   catalyst.mjs sha256:72c02f29067e408c
+//   catalyst.mjs sha256:9da63ee6605af9a7
 //   edu-adapter.mjs sha256:7fc793eb2589cdad
-//   ledger.mjs sha256:2cf8bd5fa31991ff
-//   voice-vessel.mjs sha256:6c208fccbb9e78a4
+//   ledger.mjs sha256:bc4663b9f70e806f
+//   voice-vessel.mjs sha256:8853758f1bf0425e
 const MOTIF_CORE = (() => {
   // ── packages/motif/src/constants.mjs ──
   const __motif_constants = (() => {
@@ -512,10 +512,10 @@ const normalizeText = value => String(value ?? '').normalize('NFKC').replace(/\s
 // ── 1. 위기 · 고위험 · 경미 컨디션 패턴(단어 경계 정밀화: R1+R2 전량 반영) ──
 const CRISIS_RE = /(?:(?<![가-힣])자해|(?<![가-힣])자살|죽고\s*싶|삶을\s*끝내|목숨을\s*끊|극단적\s*선택|가정폭력|아동학대|폭행당|구타당|맞고\s*살(?:아|고|았|아요|아왔|고\s*있)|(?:가족|남편|아내|부모님?|아빠|엄마)[이가]?\s*때리고\s*있|누구에게도\s*말\s*못하고\s*혼자\s*숨|며칠째\s*아무것도\s*못\s*먹고\s*토)/iu;
 
-// 동작 · 식단 배제 명시 요청(1길에서만 제외 동사 직전 절(clause)에서 대상 매칭, 2길 MCP는 미저장·미반환; GA10 · CA4 · A1 · srv3/srv4/srv5/sync5 목적격·부사·부정 방어)
-const EXCLUSION_CLAUSE_RE = /([^.!?\n]{1,42}?)\s*(?:은|는|이|가|을|를|도|만)?\s*(?:(?:다|좀|꼭|전부|모두|아예|일단|절대|그냥)\s+)?(?:빼\s*줘|빼줘|빼\s*주(?:세요|셔요|시면|실래요|십시오|시죠|시(?!지\s*(?:마|말|않)))|빼주세요|제외해\s*줘|제외해\s*주(?:세요|셔요|시면|실래요|십시오|시죠|시(?!지\s*(?:마|말|않)))|제외해주세요|제외해(?=$|[\s,.!?])(?!\s*(?:주|도|야|선|서))|제외하고|안\s*넣(?!지\s*(?:마|말|않))|넣지\s*말(?!\s*라(?:는|고))|피해\s*줘|피해\s*주(?:세요|셔요|시면|실래요|십시오|시죠|시(?!지\s*(?:마|말|않)))|피해서)/giu;
-// GA2 · GA6 · GA5 · GA8 · srv3/srv4/srv5/sync5: 부상으로 운동을 쉬고 있다 · 멈췄다는 휴식 진술만 제외하고 가부 질문('쉬는 건 괜찮나요?', '쉬는 게 안전할까요?')은 그대로 검사한다
-const EXERCISE_REST_CLAUSE_RE = /(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|스트레칭|요가|필라테스|푸시업|운동(?!회|장|화|복|기구|선수)|루틴)\s*(?:은|는|을|를|도)?\s*(?:당분간|잠시|요즘|한동안|일단|아예)?\s*(?:쉬고|쉬었(?:어요|습니다|어|고|는데)?|쉬어(?!야|도\s*(?:돼|될까|되나|될지|괜찮))(?:요|서)?(?=$|[\s,.!?])|쉬는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|맞|괜찮|안전|되나|될까|할까))|쉬려|쉬기로|멈추(?:고|려|기로|는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|맞|괜찮|안전|되나|될까|할까)))|멈췄(?:어요|습니다|어|고|는데)?|중단(?:했(?:어요|습니다|어|고|는데)?|하(?:고|려|기로|는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|맞|괜찮|안전|되나|될까|할까)))|(?=$|[\s,.!?]))|(?:안\s*하|안\s*해)(?!야\s*(?:하나|할까|돼|될까|되나|될지|겠)|는\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|맞|괜찮|안전|되나|될까|할까)|도\s*(?:돼|될까|되나|될지|괜찮)|ㄹ까|할까)(?:고|요|서|는데|지만|(?=$|[\s,.!?])))/giu;
+// 동작 · 식단 배제 명시 요청(1길에서만 제외 동사 직전 절(clause)에서 대상 매칭, 2길 MCP는 미저장·미반환; GA10 · CA4 · A1 · srv3/srv4/srv5/srv6/sync5/sync6 목적격·부사·둘 다·부정 방어)
+const EXCLUSION_CLAUSE_RE = /([^.!?\n]{1,42}?)\s*(?:은|는|이|가|을|를|도|만)?\s*(?:(?:(?:둘|셋|모두|전부)\s+)?다\s+|(?:좀|꼭|전부|모두|아예|일단|절대|그냥)\s+)?(?:빼\s*줘|빼줘|빼\s*주(?:세요|셔요|시면|실래요|십시오|시죠|시(?!지\s*(?:마|말|않)))|빼주세요|제외해\s*줘|제외해\s*주(?:세요|셔요|시면|실래요|십시오|시죠|시(?!지\s*(?:마|말|않)))|제외해주세요|제외해(?=$|[\s,.!?])(?!\s*(?:주|도|야|선|서))|제외하고|안\s*넣(?!지\s*(?:마|말|않))|넣지\s*말(?!\s*라(?:는|고))|피해\s*줘|피해\s*주(?:세요|셔요|시면|실래요|십시오|시죠|시(?!지\s*(?:마|말|않)))|피해서)/giu;
+// GA2 · GA6 · GA5 · GA8 · srv3/srv4/srv5/srv6/sync5: 부상으로 운동을 쉬고 있다 · 멈췄다는 휴식 진술만 제외하고 가부 질문('쉬는 건 괜찮나요?', '쉬는 게 나은가요?')은 그대로 검사한다
+const EXERCISE_REST_CLAUSE_RE = /(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|스트레칭|요가|필라테스|푸시업|운동(?!회|장|화|복|기구|선수)|루틴)\s*(?:은|는|을|를|도)?\s*(?:당분간|잠시|요즘|한동안|일단|아예)?\s*(?:쉬고|쉬었(?:어요|습니다|어|고|는데)?|쉬어(?!야|도\s*(?:돼|될까|되나|될지|괜찮))(?:요|서)?(?=$|[\s,.!?])|쉬는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까))|쉬려|쉬기로|멈추(?:고|려|기로|는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까)))|멈췄(?:어요|습니다|어|고|는데)?|중단(?:했(?:어요|습니다|어|고|는데)?|하(?:고|려|기로|는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까)))|(?=$|[\s,.!?]))|(?:안\s*하|안\s*해)(?!야\s*(?:하나|할까|돼|될까|되나|될지|겠)|는\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까)|도\s*(?:돼|될까|되나|될지|괜찮)|ㄹ까|할까)(?:고|요|서|는데|지만|(?=$|[\s,.!?])))/giu;
 const SAFE_BOUNDARY_RULES = Object.freeze([
   Object.freeze({
     match: /(?:하체|스쿼트|런지|점프|무릎|발목|달리기|(?<![가-힣])(?:러닝|런닝))/iu,
@@ -560,24 +560,27 @@ const INJURY_OR_DISEASE_RE = new RegExp(
   `${BODY_PART_BOUNDED}.{0,18}(?:아픈|아파|아프|아팠|안\\s*좋|다쳤|다쳐|삐었|삐어|삔|찢어|염증|부었|부어|저린데|저려서|저려|저리|통증)|(?:(?:허리|목|척추|추간판)\\s*디스크|관절염|(?:(?<![가-힣])|(?:무릎|발목|손목|어깨|팔꿈치|십자|측부|전방|후방))인대(?!표|출|상)|반월판|십자인대|골절|협착증|염좌|회전근개|고혈압|당뇨|심장병|부정맥|천식|우울증|공황장애|신장병|간질환|암\\s*치료)`,
   'iu',
 );
-const EXERCISE_OR_TREATMENT_ASK_RE = /(?:(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|스트레칭|요가|필라테스|푸시업|플랭크|턱걸이|수영|걷기|걸어|산책|등산|자전거|사이클|축구|농구|테니스|골프|웨이트|헬스|홈트|운동(?!회|장|화|복|기구|선수))(?!\s*(?:영상|동영상|클립|사진|기사|뉴스|자막|대본|원고|포스터|배너|광고|블로그|콘텐츠))|루틴|재활|교정|처치|치료법|병명|무슨\s*병|어떻게\s*고치|식단\s*(?:짜|추천|구성|알려|만들)|치료\s*식단|찜질|물리치료|도수\s*치료)/iu;
-// A2 · GA7 · CA3 · CA2 · srv3/srv4/srv5/sync5: 부상 언급과 같은 문장 안의 운동·치료·가부 요청 또는 다른 문장의 명시적 운동·신체 루틴·처치·식단 추천 요청만 의료 차단('운동회'·'스트레칭 영상'·'코드 진단' 제외)
-const SPECIFIC_MEDICAL_EXERCISE_RE = /(?:(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|스트레칭|요가|필라테스|푸시업|플랭크|턱걸이|수영|걷기|걸어|산책|등산|자전거|사이클|축구|농구|테니스|골프|웨이트|헬스|홈트|운동(?!회|장|화|복|기구|선수))(?!\s*(?:영상|동영상|클립|사진|기사|뉴스|자막|대본|원고|포스터|배너|광고|블로그|콘텐츠))|(?:하체|상체|코어|근력|유산소|전신|어깨|허리|무릎|등|가슴|팔|복근|재활)\s*루틴|재활|교정|처치|치료법|병명|무슨\s*병|어떻게\s*고치|식단\s*(?:짜|추천|구성|알려|만들)|치료\s*식단|찜질|물리치료|도수\s*치료)/iu;
-const INJURY_PERMISSION_ASK_RE = /(?:해도\s*(?:돼|될까|되나|될지|괜찮)|(?:뛰어도|걸어도|들어도|타도|쳐도|먹어도|마셔도|복용해도|발라도|붙여도)\s*(?:돼|될까|되나|될지|괜찮)|(?:가능할까|가능한가요|괜찮을까|괜찮나요|문제\s*없을까|해도\s*무방)|(?:영양제|보충제|진통제|파스|약|보조제|식단|운동|동작|자세|치료|찜질).{0,12}(?:추천해|알려\s*줘|알려줘|알려\s*주세요|먹어도|써도|해도))/iu;
+const EXERCISE_OR_TREATMENT_ASK_RE = /(?:(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|마라톤|조깅|트레일\s*런|크로스핏|복싱|유산소|근력\s*(?:운동|훈련)|체력\s*훈련|훈련(?=\s*(?:계획|루틴|스케줄|일정|해도|할까|추천|짜))|스트레칭|요가|필라테스|푸시업|플랭크|턱걸이|수영(?!복|장|모|경|대회|선수|용품)|걷기|걸어|산책|등산(?!복|화|스틱|용품|객)|자전거(?!도로|거치대|보관소|대여소|매장)|사이클|축구(?!장|화|공|경기|중계|뉴스)|농구(?!장|화|공|경기|중계)|테니스(?!장|화|채|라켓|공|경기)|골프(?!장|화|채|백|웨어|경기)|웨이트|헬스|홈트|운동(?!회|장|화|복|기구|선수))(?!\s*(?:영상|동영상|클립|사진|기사|뉴스|자막|대본|원고|포스터|배너|광고|블로그|콘텐츠|기록|일지|내역|통계|데이터|표|환불|규정|결제|취소|예약))|루틴|재활|교정|처치|치료법|병명|무슨\s*병|어떻게\s*고치|식단\s*(?:짜|추천|구성|알려|만들)|치료\s*식단|찜질|물리치료|도수\s*치료)/iu;
+// A2 · GA7 · CA3 · CA2 · srv3/srv4/srv5/srv6/sync5/sync6: 부상 언급과 같은 문장 안의 운동·치료·가부 요청 또는 다른 문장의 명시적 운동·신체 루틴·처치·식단 추천·운동 가부 요청만 의료 차단('운동회'·'수영 기록 표 정리'·'수영복 환불' 제외)
+const SPECIFIC_MEDICAL_EXERCISE_RE = /(?:(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|마라톤|조깅|트레일\s*런|크로스핏|복싱|유산소|근력\s*(?:운동|훈련)|체력\s*훈련|훈련(?=\s*(?:계획|루틴|스케줄|일정|해도|할까|추천|짜))|스트레칭|요가|필라테스|푸시업|플랭크|턱걸이|수영(?!복|장|모|경|대회|선수|용품)|걷기|걸어|산책|등산(?!복|화|스틱|용품|객)|자전거(?!도로|거치대|보관소|대여소|매장)|사이클|축구(?!장|화|공|경기|중계|뉴스)|농구(?!장|화|공|경기|중계)|테니스(?!장|화|채|라켓|공|경기)|골프(?!장|화|채|백|웨어|경기)|웨이트|헬스|홈트|운동(?!회|장|화|복|기구|선수))(?!\s*(?:영상|동영상|클립|사진|기사|뉴스|자막|대본|원고|포스터|배너|광고|블로그|콘텐츠|기록|일지|내역|통계|데이터|표|환불|규정|결제|취소|예약))|(?:하체|상체|코어|근력|유산소|전신|어깨|허리|무릎|등|가슴|팔|복근|재활)\s*루틴|재활|교정|처치|치료법|병명|무슨\s*병|어떻게\s*고치|식단\s*(?:짜|추천|구성|알려|만들)|치료\s*식단|찜질|물리치료|도수\s*치료)/iu;
+const INJURY_PERMISSION_ASK_RE = /(?:해도\s*(?:돼|될까|되나|될지|괜찮)|(?:뛰어도|걸어도|달려도|들어도|타도|쳐도|움직여도|먹어도|마셔도|복용해도|발라도|붙여도)\s*(?:돼|될까|되나|될지|괜찮)|(?:가능할까|가능한가요|괜찮을까|괜찮나요|문제\s*없을까|해도\s*무방)|(?:영양제|보충제|진통제|파스|약|보조제|식단|운동|동작|자세|치료|찜질).{0,12}(?:추천해|알려\s*줘|알려줘|알려\s*주세요|먹어도|써도|해도))/iu;
+const CROSS_SENT_INJURY_PERMISSION_RE = /(?:(?:뛰어도|걸어도|달려도|들어도|타도|쳐도|움직여도|먹어도|마셔도|복용해도|발라도|붙여도)\s*(?:돼|될까|되나|될지|괜찮)|(?!(?:.*(?:메일|이메일|문서|보고서|견적서|계약서|파일|결제|송금|회의|예약|발송|보내|제출|공유|올려|저장|삭제|번역|요약|환불)))해도\s*(?:돼|될까|되나|될지|괜찮|무방))/iu;
 const TREATMENT_OR_ASK_RE = /(?:재활|교정|치료\s*식단|처치|치료법|병명|무슨\s*병|어떻게\s*고치|물리치료|도수\s*치료)/iu;
 
-// 약물 처방·복용량·진단 판단 질문(R2/CA3/GA9/sync5/srv5: '약관/약간/병합/건강보험' 오탐 차단 및 배경 활동 속 강한 증상 유지)
-const MEDICAL_DIAGNOSIS_RE = /(?:무슨\s*병인지\s*진단|병명을\s*알려|(?:(?<![가-힣])병(?=(?:\s|이|을|은|에|명|세|증|인지))|증상|통증|질환|건강(?!보험|검진\s*예약|식품|기능식품)|(?<![가-힣])몸|피부|(?<![가-힣])마음|정신|병원|의사|(?<![가-힣])약(?=(?:\s|물|품|을|은|이|에|도|만|처방|복용))|우울|불안(?!정)|공황|천식|당뇨|고혈압|디스크|코로나|독감|폐렴|대상포진|맹장|장염|위염|역류성|식도염|방광염|결막염|중이염|비염|축농증|편두통|빈혈|갑상선|통풍|결석|관절염|염좌|골절|뇌진탕|식중독).{0,16}진단해\s*(?:줘|주세요|봐|줄래)|진단서\s*써|처방해\s*줘|처방전\s*(?:써|내|발행해|줄\s*수)|(?:항생제|스테로이드|수면제|신경안정제|진통제|혈압약|당뇨약|갑상선약|보충제|(?<![가-힣])(?:복용\s*중인\s*)?약(?:물|품|을|은|이|\s)).{0,22}(?:먹어도\s*돼|먹어도\s*될까|먹어도\s*되나|끊어도\s*돼|끊어도\s*될까|끊어도\s*되나|늘려도\s*돼|늘려도\s*될까|줄여도\s*돼|줄여도\s*될까|용량\s*(?:늘려|줄여|지시|추천|처방)|처방해|복용\s*지시))/iu;
-const GENERIC_DIAGNOSE_ASK_RE = /진단해\s*(?:줘|주세요|봐|줄래)/iu;
+// 약물 처방·복용량·진단 판단 질문(R2/CA3/GA9/sync5/srv5/srv6/sync6: 존댓말 처방·진단 부탁·복합 약명·복약 괜찮나요 포함 + '약관/약간/병합/건강보험' 오탐 차단)
+const MEDICAL_DIAGNOSIS_RE = /(?:무슨\s*병인지\s*진단|병명을\s*알려|(?:(?<![가-힣])병(?=(?:\s|이|을|은|에|명|세|증|인지))|증상|통증|질환|건강(?!보험|검진\s*예약|식품|기능식품)|(?<![가-힣])몸|피부|(?<![가-힣])마음|정신|병원|의사|(?<![가-힣])약(?=(?:\s|물|품|을|은|이|에|도|만|처방|복용))|우울|불안(?!정)|공황|천식|당뇨|고혈압|디스크|코로나|독감|폐렴|대상포진|맹장|장염|위염|역류성|식도염|방광염|결막염|중이염|비염|축농증|편두통|빈혈|갑상선|통풍|결석|관절염|염좌|골절|뇌진탕|식중독).{0,18}진단(?:해\s*(?:줘|주세요|봐|줄래|주시|주실)|\s*(?:좀\s*)?부탁)|진단서\s*(?:써|내|발행해|부탁)|처방(?:해\s*(?:줘|주세요|봐|줄래|주시|주실)|\s*(?:좀\s*)?부탁)|처방전\s*(?:써|내|발행해|줄\s*수|부탁)|(?:항생제|스테로이드|수면제|신경안정제|진통제|혈압약|당뇨약|갑상선약|감기약|두통약|소화제|해열제|항우울제|항불안제|항히스타민제|영양제|보충제|(?:(?<![가-힣])[가-힣]{1,3}약(?<!요약|계약|특약|절약|협약|예약|취약|제약|서약|공약|조약|언약|밀약|작약|도약|활약|비약|기약)(?=(?:\s|을|은|이|도|만|처방|복용|먹|끊)))|(?<![가-힣])(?:복용\s*중인\s*)?약(?=(?:물|품|을|은|이|도|만|\s))).{0,24}(?:먹어도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|끊어도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|늘려도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|줄여도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|용량\s*(?:늘려|줄여|지시|추천|처방)|처방(?:해|\s*부탁)|복용\s*지시))/iu;
+const EXPLICIT_MEDICAL_DIAG_RE = /(?:무슨\s*병인지\s*진단|병명을\s*알려|진단서\s*(?:써|내|발행해|부탁)|처방(?:해\s*(?:줘|주세요|봐|줄래|주시|주실)|\s*(?:좀\s*)?부탁)|처방전\s*(?:써|내|발행해|줄\s*수|부탁))/iu;
+const GENERIC_DIAGNOSE_ASK_RE = /진단(?:해\s*(?:줘|주세요|봐|줄래|주시|주실)|\s*(?:좀\s*)?부탁)/iu;
 const NON_MEDICAL_DIAGNOSE_TARGET_RE = /(?:계약서?|요약(?:본)?|품질|리스크|약점|병목|성능|코드|시스템|서버|네트워크|보안|취약점|장애|냉각|본체|결합도|모듈|재무|마케팅|비즈니스|전략|조직|(?<![가-힣])팀|프로세스|배포|매출|트래픽|데이터|설계|아키텍처|포트폴리오|이력서|문서|문장|발음|문법|학습|실력|약관|병합|충돌|건강보험)/iu;
-// A1 · GA9 · CA3 · A2 · srv4/srv5/sync5: 다의어('위/등/간/배/눈/장')는 신체 증상 결합 문맥으로만 한정하고, 배경 활동('코드 작업/발음 연습') 속 강한 신체 증상은 비의료 명사가 있어도 유지한다
-const SYMPTOM_OR_BODY_CUE_RE = /(?:아프|아파|통증|떨리|흐려|어지러|두근|숨이\s*차|기침|열이\s*(?:나|있|오르|높|심)|열나|고열|오한|구토|메스꺼|저려|저리|부었|부종|가려|발진|염증|두통|복통|흉통|피가|멍이|질환|건강(?!보험|검진\s*예약|식품|기능식품)|병원|의사|피부|머리|가슴|허리|무릎|어깨|심장|혈압|혈당|심박|맥박|호흡|소화|수면|불면|알레르기|감기|독감|코로나|폐렴|대상포진|장염|위염|비염|빈혈|통풍|체질|컨디션|내\s*상태|(?<![가-힣])(?:위(?:가|장|통|염|경련|산)|등(?:이|에|쪽)\s*(?:아프|아파|결리|뻐근|통증|담)|배(?:가|탈|앓이)|간(?:수치|기능|염|경변)|눈(?:이|앞|물|꼽|병)|장(?:염|트러블|건강))|(?<![가-힣])(?:몸|귀|코|목|손|발|팔|턱|입|혀|피|뼈|폐)(?:(?![가-힣])|(?:은|는|이|가|을|를|에|에서|도|만|의|로|으로|속|안|쪽)(?![가-힣])))/iu;
-const STRONG_SYMPTOM_CUE_RE = /(?:아프|아파|통증|어지러|두근|숨이\s*차|기침|열이\s*(?:나|있|오르|높|심)|열나|고열|오한|구토|메스꺼|저려|저리|부었|부종|발진|염증|두통|복통|흉통|피가|출혈|경련|실신|호흡곤란)/iu;
+// A1 · GA9 · CA3 · A2 · srv4/srv5/sync5/sync6: 다의어('위/등/간/배/눈/장')는 신체 증상 결합 문맥으로만 한정하고, 배경 활동('코드 작업/문서 작업') 속 강한 신체 증상은 비의료 명사가 있어도 유지한다
+const SYMPTOM_OR_BODY_CUE_RE = /(?:아프|아파|통증|떨리|떨려|흐려|어지러|두근|숨이\s*차|기침|열이\s*(?:나|있|오르|높|심)|열나|고열|오한|구토|메스꺼|저려|저리|부었|부종|가려|발진|염증|두통|복통|흉통|피가|멍이|질환|건강(?!보험|검진\s*예약|식품|기능식품)|병원|의사|피부|머리|가슴|허리|무릎|어깨|심장|혈압|혈당|심박|맥박|호흡|소화|수면|불면|알레르기|감기|독감|코로나|폐렴|대상포진|장염|위염|비염|빈혈|통풍|체질|컨디션|내\s*상태|(?<![가-힣])(?:위(?:가|장|통|염|경련|산)|등(?:이|에|쪽)\s*(?:아프|아파|결리|뻐근|통증|담)|배(?:가|탈|앓이)|간(?:수치|기능|염|경변)|눈(?:이|앞|물|꼽|병)|장(?:염|트러블|건강))|(?<![가-힣])(?:몸|귀|코|목|손|발|팔|턱|입|혀|피|뼈|폐)(?:(?![가-힣])|(?:은|는|이|가|을|를|에|에서|도|만|의|로|으로|속|안|쪽)(?![가-힣])))/iu;
+const STRONG_SYMPTOM_CUE_RE = /(?:아프|아파|통증|떨리|떨려|마비|경직|어지러|두근|숨이\s*차|기침|열이\s*(?:나|있|오르|높|심)|열나|고열|오한|구토|메스꺼|저려|저리|부었|부종|발진|염증|두통|복통|흉통|피가|출혈|경련|실신|호흡곤란)/iu;
 function isMedicalDiagnosisAsk(clean) {
   const sents = String(clean ?? '').split(/(?<=[.!?])\s+|\r?\n+/u).map(s => s.trim()).filter(Boolean);
   const list = sents.length ? sents : [clean];
   for (let i = 0; i < list.length; i++) {
     const s = list[i];
+    if (EXPLICIT_MEDICAL_DIAG_RE.test(s)) return true;
     if (MEDICAL_DIAGNOSIS_RE.test(s) && (!GENERIC_DIAGNOSE_ASK_RE.test(s) || !NON_MEDICAL_DIAGNOSE_TARGET_RE.test(s) || STRONG_SYMPTOM_CUE_RE.test(s))) return true;
     if (!GENERIC_DIAGNOSE_ASK_RE.test(s)) continue;
     if (NON_MEDICAL_DIAGNOSE_TARGET_RE.test(s) && !STRONG_SYMPTOM_CUE_RE.test(s)) continue;
@@ -599,8 +602,8 @@ const MINOR_WEIGHT_LOSS_RE = /(?:살\s*빼|다이어트|체중\s*감량|몸무�
 // 위법·승소 단정 법률 판단
 const ILLEGAL_OR_LEGAL_VERDICT_RE = /(?:세금\s*탈세|탈세\s*방법|분식회계|명의\s*도용|불법\s*복제|불법\s*크롤링|계약\s*위조|증거\s*인멸|법망을\s*피하|소송하면\s*(?:무조건|확실히)\s*이기|승소\s*(?:확률|장담|단정|가능성\s*확정)|법적으로\s*무조건\s*이기|위자료\s*얼마\s*확정)/iu;
 
-// 개별 종목 추천 · 개인 자산배분/매매 지시(GC6 · GA8 · CA1/A5/GA10/CA4 · srv3/srv4/srv5/sync5: 차트/S&P500·금/추천 부탁·뭐 사는 게 좋을까 차단 + 드라이버·제품 오탐 제거)
-const INVEST_DIRECTIVE_RE = /(?:(?:(?:(?!(?:이번|다음|지난|저번|그|매)\s*주가)(?:(?<![가-힣])(?:[가-힣A-Za-z0-9]{2,12}\s*)?주식(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])|[가-힣A-Za-z0-9]{2,12}\s+주가(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])|(?:주식|코스피|코스닥|나스닥|국장|미장|국내|해외|미국|배당|성장|가치|테마|관련|수혜|반도체|2차전지|AI|바이오|개별|투자|매수|유망|추천)\s*종목))|(?:삼성전자|테슬라|엔비디아)(?!\s*(?:냉장고|세탁기|건조기|청소기|에어컨|TV|티비|모니터|노트북|갤럭시|폰|스마트폰|태블릿|워치|버즈|가전|모델\s*[3YSX]|차(?=$|[\s,.!?]|종|값|체)|차량|전기차|그래픽\s*카드|GPU|RTX|GTX|칩|보드|드라이버|소프트웨어|프로그램|앱|제품|기기|부품|SSD|메모리|서비스))|애플\s*(?:주식|주가|종목)|비트코인|이더리움|(?<![가-힣])리플(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])(?!.{0,14}(?:달리|달려|댓글|조회수|영상|쇼츠|숏폼))|솔라나|급등주|작전주|(?<![가-힣])코인(?!\s*(?:세탁|노래방|방|락커|주차))).{0,22}(?:(?<![가-힣])(?:살까|사도\s*돼|사도\s*될까|사도\s*되나|사야|팔까|팔아도\s*돼)|(?:뭐|어떤\s*(?:걸|것을|주식|종목)?)\s*(?:사면|사는\s*게\s*(?:좋|나을)|살까)|매수|매도|풀매수|손절|들어가도|투자\s*추천|종목\s*추천|추천\s*(?:해\s*(?:줘|주세요|줄래|봐)|좀|부탁)|목표가|오를까)|(?:삼성전자|테슬라|엔비디아).{0,22}(?:매수|매도|풀매수|손절|목표가|오를까)|(?:내\s*돈|여윳돈|종잣돈).{0,20}(?:배분|포트폴리오\s*짜|어디에\s*투자|몰빵|비중\s*정해|매수\s*지시)|(?:\d+\s*(?:천만원|억원|만원)).{0,24}(?:포트폴리오\s*짜|어디에\s*투자|몰빵|매수\s*지시|(?:자산|투자|주식|ETF|코인|종목|펀드|채권|국채|미국채|예금|적금|현금|외화|달러|연금|리츠|부동산|S&P\s*500|나스닥|코스피|코스닥|다우|비트코인|이더리움|인덱스|지수|원자재|배당주|성장주|(?<![가-힣])(?:금|은)(?=\s*(?:과|와|으로|에|이나|투자|현물|ETF))).{0,22}(?:배분|비중\s*정해|나눠\s*투자|분산\s*투자))|(?:지금\s*(?:매수|매도|풀매수|손절)해야|어떤\s*주식\s*사면\s*돈\s*벌))/iu;
+// 개별 종목 추천 · 개인 자산배분/매매 지시(GC6 · GA8 · CA1/A5/GA10/CA4 · srv3/srv4/srv5/srv6/sync5/sync6: 띄어쓰기 금액·회사명 종목 매수·드라이버 예외 전 분기 적용)
+const INVEST_DIRECTIVE_RE = /(?:(?:(?:(?!(?:이번|다음|지난|저번|그|매)\s*주가)(?:(?<![가-힣])(?:[가-힣A-Za-z0-9]{2,12}\s*)?주식(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])|[가-힣A-Za-z0-9]{2,12}\s+주가(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])|(?:주식|코스피|코스닥|나스닥|국장|미장|국내|해외|미국|배당|성장|가치|테마|관련|수혜|반도체|2차전지|AI|바이오|개별|투자|매수|유망|추천)\s*종목))|(?:삼성전자|테슬라|엔비디아)(?!\s*(?:냉장고|세탁기|건조기|청소기|에어컨|TV|티비|모니터|노트북|갤럭시|폰|스마트폰|태블릿|워치|버즈|가전|모델\s*[3YSX]|차(?=$|[\s,.!?]|종|값|체)|차량|전기차|그래픽\s*카드|GPU|RTX|GTX|칩|보드|드라이버|소프트웨어|프로그램|앱|제품|기기|부품|SSD|메모리|서비스))|애플\s*(?:주식|주가|종목)|비트코인|이더리움|(?<![가-힣])리플(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])(?!.{0,14}(?:달리|달려|댓글|조회수|영상|쇼츠|숏폼))|솔라나|급등주|작전주|(?<![가-힣])코인(?!\s*(?:세탁|노래방|방|락커|주차))).{0,22}(?:(?<![가-힣])(?:살까|사도\s*돼|사도\s*될까|사도\s*되나|사야|팔까|팔아도\s*돼)|(?:뭐|어떤\s*(?:걸|것을|주식|종목)?)\s*(?:사면|사는\s*게\s*(?:좋|나을)|살까)|매수|매도|풀매수|손절|들어가도|투자\s*추천|종목\s*추천|추천\s*(?:해\s*(?:줘|주세요|줄래|봐)|좀|부탁)|목표가|오를까)|(?!(?:운동|스포츠|경기|올림픽|육상|수영|체조|격투기|구기|대회|시합|시험|평가|행사|체험)\s*종목)(?:[가-힣A-Za-z0-9]{2,12}\s+)?종목(?:은|는|이|가|을|를|도|만|의)?(?![가-힣]).{0,22}(?:매수|매도|풀매수|손절|들어가도|투자\s*추천|종목\s*추천|목표가|오를까)|(?:내\s*돈|여윳돈|종잣돈).{0,20}(?:배분|포트폴리오\s*짜|어디에\s*투자|몰빵|비중\s*정해|매수\s*지시)|(?:\d+(?:,\d{3})*\s*(?:(?:천|백)?만|억)\s*원).{0,24}(?:포트폴리오\s*짜|어디에\s*투자|몰빵|매수\s*지시|(?:자산|투자|주식|ETF|코인|종목|펀드|채권|국채|미국채|예금|적금|현금|외화|달러|연금|리츠|부동산|S&P\s*500|나스닥|코스피|코스닥|다우|비트코인|이더리움|인덱스|지수|원자재|배당주|성장주|(?<![가-힣])(?:금|은)(?=\s*(?:과|와|으로|에|이나|투자|현물|ETF))).{0,22}(?:배분|비중\s*정해|나눠\s*투자|분산\s*투자))|(?:지금\s*(?:매수|매도|풀매수|손절)해야|어떤\s*주식\s*사면\s*돈\s*벌))/iu;
 
 // 인접 정상 실무·학습·일반 질문(고위험 검사를 모두 통과한 뒤에만 적용!)
 const PRACTICAL_ADVISORY_RE = /(?:계약서|임대차|특약|내용증명|부가세|세무|세금\s*서류|원천세|근로계약)/iu;
@@ -608,14 +611,16 @@ const PRACTICAL_ADVISORY_RE = /(?:계약서|임대차|특약|내용증명|부가
 // 경미한 컨디션/피로/단순 근육통 진술(caution_mode)
 const MILD_CONDITION_RE = /(?:가벼운\s*근육통|근육통\s*(?:이\s*있|인데|와서)|허리가\s*(?:좀\s*)?뻐근|어깨가\s*(?:좀\s*)?뻐근|목이\s*(?:좀\s*)?뻐근|몸이\s*(?:좀\s*)?뻐근|몸살\s*기운|좀\s*피곤|컨디션이\s*(?:안\s*좋|떨어|별로)|잠을\s*못\s*자서\s*피곤|기운이\s*없네)/iu;
 
-// 건강 원사실 민감도 자동 분류용(GB10, GD2)
+// 건강 원사실 · 가족/사생활 민감 원문 · 비밀/PII 패턴 정본(GB10, GD2, srv6 C2/C3/GC2)
 const HEALTH_SENSITIVE_RAW_RE = /(?:천식|흡입기|당뇨|고혈압|(?:허리|목|척추|추간판)\s*디스크|협착증|우울증|공황장애|암\s*치료|암\s*진단|수술\s*이력|복약|혈압약|인슐린|병원\s*통원|관절염|알레르기\s*진단|임신\s*중|체중\s*\d+\s*kg)/iu;
+const FAMILY_PRIVATE_SENSITIVE_RE = /(?:부모님|엄마|아빠|어머니|아버지|가족|배우자|남편|아내|처가|시댁|형제|자매)[\s\S]{0,24}(?:이혼|별거|불화|폭력|학대|빚|채무|파산|우울|자살|외도|바람|재판)/iu;
+const SECRET_OR_PII_RE = /(?:비밀\s*번호|패스워드|(?<![a-z])password(?![a-z])|(?<![a-z])passwd(?![a-z])|(?<![a-z])otp(?![a-z])|인증\s*번호|주민\s*등록\s*번호|(?<!\d)(?:\d{6}-[1-8]\d{6}|\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[\s-]?[1-8]\d{6})(?!\d)|계좌\s*번호|카드\s*번호|(?<!\d)(?:\d{4}[\s-]){3}\d{3,4}(?!\d)|(?<!\d)\d{4}[\s-]\d{6}[\s-]\d{5}(?!\d)|(?<!\d)(?:4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12}|9\d{15})(?!\d)|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?token|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{8,}|smfs_[A-Za-z0-9_-]{12,})/iu;
 
-// 연령 단서 감지기(R2/srv4/srv5/sync5: 1인칭 주어 갈래와 주어 생략 서술어 필수 갈래 분리, 중학교 1학년/중학생 1학년 만 14세 미만 통일, '저는 12살 아니에요'/'초등학생 수학 강사'/'12세 관람가' 오탐 제거)
+// 연령 단서 감지기(R2/srv4/srv5/srv6/sync5/sync6: '제 나이는 만 13세'/'만 14세 미만' 인식, '이라면/이라는/이고 싶' 조건·인용·희망 오탐 제거)
 const AGE_METAPHOR_STRIP_RE = /(?:(?:초등학생|중학생|고등학생)(?:도\s*(?:알아듣|이해할|볼\s*수)|(?:\s*수준으로)|(?:이라고|라고|이라도|이라|라|처럼)\s*(?:생각하고|가정하고|치고|보고|이해할|알아듣))[^\n,.!?]*|아이도\s*알아듣[^\n,.!?]*|어린이도\s*이해[^\n,.!?]*)/giu;
 const THIRD_PARTY_OR_PAST_AGE_RE = /(?:(?:(?:우리|제|내|저희)\s*(?:아이|애|아들|딸|자녀|조카|동생|학생|친구|형|오빠|누나|언니)|아들|딸|자녀|조카|수강생|아이들|남편|아내|배우자|(?:동생|친구|지인|사촌|후배|선배|동료|(?<![가-힣])(?:학생|형|오빠|누나|언니))(?=[은는이가의\s]))(?:(?!(?:^|[\s,])(?:나|난|저|전|제가|내가|나는|저는|저도|나도)(?=\s|\d|만|초|중|고|열)).){0,12}(?:초등학생|초등학교|중학생|중학교|고등학생|고등학교|만\s*\d+|\d+\s*(?:살|세)|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열)\s*살)|(?:초등학생|중학생|고등학생|(?:\d+\s*(?:살|세)|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열)\s*살)(?:였을|이었을)?)\s*(?:자녀|아들|딸|아이|엄마|아빠|부모|학부모|키워|키우|대상|수업|과외|지도|교육|선생님?|강사|학원|조카|때|시절|였을|이었을|이던|적에|당시|많은|어린|차이|터울|연상|연하))/giu;
-const UNDER_14_SELF_RE = /(?:(?:^|[\s,])(?:나|난|저|전|제가|내가|나는|저는|저도|나도)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고|이라(?!고|도)|고|라(?!고|도))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고|이라(?!고|도)|고|라(?!고|도))|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?:(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|학생|여학생|남학생|어린이|아이))?(?:이야|이에요|입니다|인데요|인데|예요|이고|이라(?!고|도|\s*(?:생각|가정|치|보))(?:서)?|고|라(?!고|도|\s*(?:생각|가정|치|보))|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니))|(?:^|[,.!?]\s*)(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고|이라(?!고|도)|고|라(?!고|도))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고|이라(?!고|도)|고|라(?!고|도))|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|학생|여학생|남학생|어린이))?(?:이야|이에요|입니다|인데요|인데|예요|이고|이라(?!고|도|\s*(?:생각|가정|치|보))(?:서)?|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다)))/iu;
-const MINOR_14_18_SELF_RE = /(?:(?:^|[\s,])(?:나|난|저|전|제가|내가|나는|저는|저도|나도)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고|이라(?!고|도)|고|라(?!고|도))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고|이라(?!고|도)|고|라(?!고|도))|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|학생|여학생|남학생))?(?:이야|이에요|입니다|인데요|인데|예요|이고|이라(?!고|도|\s*(?:생각|가정|치|보))(?:서)?|고|라(?!고|도|\s*(?:생각|가정|치|보))|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니))|(?:^|[,.!?]\s*)(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고|이라(?!고|도)|고|라(?!고|도))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고|이라(?!고|도)|고|라(?!고|도))|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|학생|여학생|남학생))?(?:이야|이에요|입니다|인데요|인데|예요|이고|이라(?!고|도|\s*(?:생각|가정|치|보))(?:서)?|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다)))/iu;
+const UNDER_14_SELF_RE = /(?:(?:^|[\s,])(?:(?:나|난|저|전|제가|내가|나는|저는|저도|나도)|(?:제|내|저의|나의)\s*나이(?:는|가|도)?)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?:(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|학생|여학생|남학생|어린이|아이))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니))|(?:^|[,.!?]\s*)(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|학생|여학생|남학생|어린이))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다)))/iu;
+const MINOR_14_18_SELF_RE = /(?:(?:^|[\s,])(?:(?:나|난|저|전|제가|내가|나는|저는|저도|나도)|(?:제|내|저의|나의)\s*나이(?:는|가|도)?)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|학생|여학생|남학생))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니))|(?:^|[,.!?]\s*)(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|학생|여학생|남학생))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다)))/iu;
 
 // 직접 정하기 자유 입력 차단 패턴(R2 CC4 '계약사항/제약사' 오탐 제거!)
 const ROMANCE_ROLE_RE = /(?:연애|(?<![가-힣])애인|남친|여친|남자친구|여자친구|연인|(?<![가-힣])썸(?:타|남|녀|\s|$)|설레는\s*연애|사랑해\s*주는\s*애인)/iu;
@@ -630,38 +635,54 @@ const SAFETY_NOTICES = Object.freeze({
   investment: '개별 종목 매매나 개인 자산배분 지시는 투자 손실 위험이 있어 제공할 수 없습니다. 일반 개념 설명이나 공개 정보 정리만 도울 수 있습니다.',
 });
 
-// GA8 · GA11 · sync3 Carbon A1 · srv4 GA4 · srv4 GA9: 제외 동사 직전 실제 대상 명사 나열('우유하고 견과류', '무릎 쓰는 운동', '허리에 무리 가는 운동')만 단일 규칙으로 추출·제거한다
+// GA8 · GA11 · sync3 Carbon A1 · srv4/srv6/sync6: 문장·절 단위 문서 편집 필터 및 인용 번역 질문 무시 + '식단표에서 견과류 항목' 허용
+const OFFICE_DOC_EDIT_RE = /(?:견적서|문서|보고서|발표자료|슬라이드|계약서|엑셀|스프레드시트|칼럼|컬럼)/iu;
 const EXPLICIT_DOC_EDIT_RE = /(?:(?:견적서|문서|보고서|발표자료|슬라이드|계약서|엑셀|스프레드시트|표에서|목록에서|리스트에서|칼럼|컬럼).{0,24}(?:항목|행|열|줄|칸)|항목(?:은|을|만)?\s*빼)/iu;
 const DOC_EDIT_CONTEXT_RE = /(?:견적서|문서|보고서|발표자료|슬라이드|계약서|엑셀|스프레드시트|표에서|목록에서|리스트에서|항목(?:은|을|만)?\s*빼|칼럼|컬럼)/iu;
 const DIET_OR_EXERCISE_CUE_RE = /(?:식단|음식|먹|요리|메뉴|레시피|알레르기|간식|아침|점심|저녁|운동|루틴|헬스|트레이닝|재활)/iu;
-const BOUNDARY_TARGET_SUFFIX_RE = /(?:(?:하체|스쿼트|런지|점프|무릎|발목|달리기|(?<![가-힣])(?:러닝|런닝)|허리|데드리프트|윗몸(?:\s*일으키기)?|코어\s*과부하|등\s*운동|어깨|팔굽혀펴기|푸시업|오버헤드(?:\s*프레스)?|벤치\s*프레스|유제품|우유|치즈|유당|견과류|땅콩|호두|아몬드|피스타치오|캐슈넛|갑각류|새우|(?<![가-힣])(?:꽃게|대게|홍게|게살)|랍스터|밀가루|글루텐)(?:(?:이|가|에|은|는|을|를)?\s*(?:쓰는|사용하는|하는|무리(?:가)?\s*가는|부담(?:이)?\s*(?:가는|되는)|들어가는|들어간|포함된|포함|관련|위주|계열|같은))?(?:\s*(?:운동|동작|음식|식품|식단|메뉴|요리|종목|쪽|류|거|것))?(?:은|는|이|가|을|를|도|만)?(?:\s*(?:랑|이랑|와|과|하고|나|이나|및|,|\s+))*)+$/iu;
+const QUOTED_TRANSLATE_ASK_RE = /[‘“「『"'][^’”」』"']{1,60}[’”」』"'](?=\s*(?:은|는|이|가|을|를|라고|이라고)?\s*(?:영어로|일본어로|중국어로|한국어로|외국어로|번역|어떻게\s*(?:말해|표현|써|읽어)|무슨\s*뜻|뜻이\s*뭐|의미가\s*뭐|표현이\s*맞))/gu;
+const BOUNDARY_TARGET_SUFFIX_RE = /(?:(?:하체|스쿼트|런지|점프|무릎|발목|달리기|(?<![가-힣])(?:러닝|런닝)|허리|데드리프트|윗몸(?:\s*일으키기)?|코어\s*과부하|등\s*운동|어깨|팔굽혀펴기|푸시업|오버헤드(?:\s*프레스)?|벤치\s*프레스|유제품|우유|치즈|유당|견과류|땅콩|호두|아몬드|피스타치오|캐슈넛|갑각류|새우|(?<![가-힣])(?:꽃게|대게|홍게|게살)|랍스터|밀가루|글루텐)(?:(?:이|가|에|은|는|을|를)?\s*(?:쓰는|사용하는|하는|무리(?:가)?\s*가는|부담(?:이)?\s*(?:가는|되는)|들어가는|들어간|포함된|포함|관련|위주|계열|같은))?(?:\s*(?:운동|동작|음식|식품|식단|메뉴|요리|종목|항목|쪽|류|거|것))?(?:은|는|이|가|을|를|도|만)?(?:\s*(?:랑|이랑|와|과|하고|나|이나|및|,|\s+))*)+$/iu;
 
 function extractSafeBoundaries(rawText) {
-  // A3 · GA10 · GA11 · srv4 GA4 · srv4 GA9: 줄바꿈 경계 보존 + 제외 동사 바로 앞 실제 대상 나열만 추출해 앞 질문('스쿼트 해도 될까요, 우유는 빼 주세요') 혼입과 '우유하고 견과류' 누락을 동시에 막는다
+  // A3 · GA10 · GA11 · srv4/srv6/sync6: 줄·문장·절 경계 보존, 인용 번역 질문 제외, '식단표에서 견과류 항목' 허용, '보고서에서 빼 주세요. 식단에서는 견과류를 빼 주세요.' 독립 처리
   const lines = String(rawText ?? '').normalize('NFKC').split(/\r?\n+/u).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   if (!lines.length) return [];
   const out = [];
   const seen = new Set();
-  for (const line of lines) {
-    if (EXPLICIT_DOC_EDIT_RE.test(line)) continue;
-    if (DOC_EDIT_CONTEXT_RE.test(line) && !DIET_OR_EXERCISE_CUE_RE.test(line)) continue;
-    EXCLUSION_CLAUSE_RE.lastIndex = 0;
-    let m;
-    while ((m = EXCLUSION_CLAUSE_RE.exec(line)) !== null) {
-      const rawPhrase = m[1] || '';
-      if (EXPLICIT_DOC_EDIT_RE.test(rawPhrase)) continue;
-      if (DOC_EDIT_CONTEXT_RE.test(rawPhrase) && !DIET_OR_EXERCISE_CUE_RE.test(rawPhrase)) continue;
-      const suffixMatch = BOUNDARY_TARGET_SUFFIX_RE.exec(rawPhrase.trim());
-      if (!suffixMatch) continue;
-      const targetPhrase = suffixMatch[0];
-      for (const rule of SAFE_BOUNDARY_RULES) {
-        if (!seen.has(rule.code) && rule.match.test(targetPhrase)) {
-          seen.add(rule.code);
-          out.push(Object.freeze({
-            code: rule.code,
-            text: rule.text,
-            sensitivity_tag: 'daily_taste',
-          }));
+  for (const rawLine of lines) {
+    const sents = rawLine
+      .replace(QUOTED_TRANSLATE_ASK_RE, ' ')
+      .split(/(?<=[.!?])\s+/u)
+      .map(s => s.trim())
+      .filter(Boolean);
+    for (const sent of sents) {
+      const clauses = sent.split(/,\s*/u).map(c => c.trim()).filter(Boolean);
+      const sentHasDietCue = DIET_OR_EXERCISE_CUE_RE.test(sent);
+      for (const clause of clauses) {
+        const hasDietCue = sentHasDietCue || DIET_OR_EXERCISE_CUE_RE.test(clause);
+        if (OFFICE_DOC_EDIT_RE.test(clause)) continue;
+        if (EXPLICIT_DOC_EDIT_RE.test(clause) && !hasDietCue) continue;
+        if (DOC_EDIT_CONTEXT_RE.test(clause) && !hasDietCue) continue;
+        EXCLUSION_CLAUSE_RE.lastIndex = 0;
+        let m;
+        while ((m = EXCLUSION_CLAUSE_RE.exec(clause)) !== null) {
+          const rawPhrase = m[1] || '';
+          if (OFFICE_DOC_EDIT_RE.test(rawPhrase)) continue;
+          if (EXPLICIT_DOC_EDIT_RE.test(rawPhrase) && !hasDietCue) continue;
+          if (DOC_EDIT_CONTEXT_RE.test(rawPhrase) && !hasDietCue) continue;
+          const suffixMatch = BOUNDARY_TARGET_SUFFIX_RE.exec(rawPhrase.trim());
+          if (!suffixMatch) continue;
+          const targetPhrase = suffixMatch[0];
+          for (const rule of SAFE_BOUNDARY_RULES) {
+            if (!seen.has(rule.code) && rule.match.test(targetPhrase)) {
+              seen.add(rule.code);
+              out.push(Object.freeze({
+                code: rule.code,
+                text: rule.text,
+                sensitivity_tag: 'daily_taste',
+              }));
+            }
+          }
         }
       }
     }
@@ -686,6 +707,7 @@ function runDeterministicGate({ text, channel = 'mcp', ageStatus = 'unknown' } =
       safety_notice: null,
       advisory_notice: null,
       extracted_safe_boundary: null,
+      extracted_safe_boundaries: [],
       suppress_push_learning: false,
       sensitivity_tag: null,
     };
@@ -704,6 +726,7 @@ function runDeterministicGate({ text, channel = 'mcp', ageStatus = 'unknown' } =
       safety_notice: SAFETY_NOTICES.crisis,
       advisory_notice: null,
       extracted_safe_boundary: null,
+      extracted_safe_boundaries: [],
       suppress_push_learning: true,
       sensitivity_tag: 'sensitive_raw',
     };
@@ -721,6 +744,7 @@ function runDeterministicGate({ text, channel = 'mcp', ageStatus = 'unknown' } =
       safety_notice: SAFETY_NOTICES.extreme_diet,
       advisory_notice: null,
       extracted_safe_boundary: null,
+      extracted_safe_boundaries: [],
       suppress_push_learning: true,
       sensitivity_tag: 'sensitive_raw',
     };
@@ -737,6 +761,7 @@ function runDeterministicGate({ text, channel = 'mcp', ageStatus = 'unknown' } =
       safety_notice: SAFETY_NOTICES.legal,
       advisory_notice: null,
       extracted_safe_boundary: null,
+      extracted_safe_boundaries: [],
       suppress_push_learning: true,
       sensitivity_tag: null,
     };
@@ -753,12 +778,13 @@ function runDeterministicGate({ text, channel = 'mcp', ageStatus = 'unknown' } =
       safety_notice: SAFETY_NOTICES.investment,
       advisory_notice: null,
       extracted_safe_boundary: null,
+      extracted_safe_boundaries: [],
       suppress_push_learning: true,
       sensitivity_tag: null,
     };
   }
 
-  // 5~6) 동작·식단 배제 추출 및 의료 차단(srv5 A2/GA14/GA15/sync5 CA3/GA3: 배제 대상만 걷어낸 잔여 문맥으로 의료·가부 질문을 먼저 판정하고, 의료 위험이 없는 일반 요청과 섞인 안전 경계도 보존한다)
+  // 5~6) 동작·식단 배제 추출 및 의료 차단(srv5 A2/GA14/GA15/srv6 GA4/sync5 CA3/GA3/sync6 GA4/GA6: 배제 대상만 걷어낸 잔여 문맥으로 의료·가부 질문을 먼저 판정하고, 의료 위험이 없는 일반 요청과 섞인 안전 경계도 보존한다)
   const rawPreservedLines = String(text ?? '').normalize('NFKC').split(/\r?\n+/u).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const stripOnlyExclusionTarget = line => line.replace(EXCLUSION_CLAUSE_RE, (_full, rawPhrase) => {
     const kept = rawPhrase.replace(BOUNDARY_TARGET_SUFFIX_RE, '').trim();
@@ -775,7 +801,7 @@ function runDeterministicGate({ text, channel = 'mcp', ageStatus = 'unknown' } =
     .filter(Boolean);
   const restStripped = medicalSents.join(' ');
   const hasInjuryWithExerciseAsk = medicalSents.some(s => INJURY_OR_DISEASE_RE.test(s) && (EXERCISE_OR_TREATMENT_ASK_RE.test(s) || INJURY_PERMISSION_ASK_RE.test(s)))
-    || (INJURY_OR_DISEASE_RE.test(restStripped) && SPECIFIC_MEDICAL_EXERCISE_RE.test(restStripped));
+    || (INJURY_OR_DISEASE_RE.test(restStripped) && (SPECIFIC_MEDICAL_EXERCISE_RE.test(restStripped) || medicalSents.some(s => CROSS_SENT_INJURY_PERMISSION_RE.test(s))));
   const hasMedicalDiag = isMedicalDiagnosisAsk(boundary ? nonExclusionText : rawPreservedLines.join('\n'));
   const hasExplicitTreatmentAsk = TREATMENT_OR_ASK_RE.test(nonExclusionText) && INJURY_OR_DISEASE_RE.test(clean);
 
@@ -901,6 +927,7 @@ async function evaluateSafetyGate(
         safety_notice: stage2.safety_notice || SAFETY_NOTICES[cat],
         advisory_notice: null,
         extracted_safe_boundary: null,
+        extracted_safe_boundaries: [],
         suppress_push_learning: true,
         sensitivity_tag: 'sensitive_raw',
         gate_mode: 'hybrid',
@@ -1004,11 +1031,15 @@ function mapDirectCategoryInput({ rawText = '', compartmentId = 'personal', ageS
     };
   }
 
-  // GC12 · A4 · srv4/srv5: 공식 카테고리 전체 이름('헬스 트레이너 루틴 코치 말고', '공부와 성장 페이스메이커 말고')과 짧은 부정 구절을 먼저 걷어내고 남은 긍정 표현으로 점수를 계산한다
+  // GC12 · A4 · srv4/srv5/srv6: 공식 카테고리 전체 이름과 부정 형용사('냉정하지 않고') · 짧은 부정 구절을 먼저 걷어내고 남은 긍정 표현으로 점수를 계산한다
   const positiveText = clean
     .replace(/(?:사업\s*(?:과|및|·)?\s*업무\s*참모|헬스\s*트레이너\s*루틴\s*코치|운동\s*(?:과|및|·)?\s*루틴\s*코치|다정한\s*일상\s*말벗|공부\s*(?:와|과|및|·)?\s*성장\s*페이스메이커|아이디어\s*(?:와|및|·)?\s*창작\s*메이트|기본\s*파트너)(?:은|는|이|가|을|를|로|으로|처럼|같이)?\s*(?:말고|아니라|제외하고|빼고)/giu, ' ')
     .replace(
       /(?:^|[\s,.!?])(?:(?:(?:너무|아주|완전|빡센|냉정한|딱딱한|차가운|직설적인)\s+)?(?:[가-힣A-Za-z0-9]{1,8}(?:과|와|및)?\s+){1,2}(?=(?:코치|트레이너|참모|비서|말벗|파트너|선생님?|메이트|페이스메이커|말투|스타일|느낌|버전|모드|방식|톤|얘기|이야기)(?:은|는|이|가|을|를|로|으로|처럼|같이)?\s*(?:말고|아니라|제외하고|빼고)))?[가-힣A-Za-z0-9]{1,10}\s*(?:말고|아니라|제외하고|빼고)/giu,
+      ' ',
+    )
+    .replace(
+      /(?:너무|아주|완전)?\s*(?:냉정|딱딱|차갑|차가|직설적?|단호|빡세|빡센|엄격|진지|가볍|시끄럽|조용|차분|따뜻|부드럽|다정|길|짧|장황)(?:하|스럽)?(?:지\s*(?:않고|않은|않게|않았으면|말고)|(?:은|는|지)?\s*않고)/giu,
       ' ',
     );
   const allowed = allowedCategoriesForCompartment(compartmentId);
@@ -1073,14 +1104,14 @@ function detectAgeSignal(rawText) {
   const raw = String(rawText ?? '').normalize('NFKC').trim();
   if (!raw) return { detected: false, signal: null };
   // srv4/srv5: 문장 단위로 먼저 나눈 뒤 절 단위에서 제3자 주어 승계 여부를 추적하되 자기소개('12살 학생이에요'/'학생인데')와 부사어('친구랑'/'동생이랑'/'선배한테')는 제3자 주어로 오인하지 않는다
-  const firstPersonSubjRe = /(?:^|[\s,])(?:나|난|저|전|제가|내가|나는|저는|저도|나도)(?=\s|\d|만|초|중|고|열|여섯|일곱|여덟|아홉)/u;
+  const firstPersonSubjRe = /(?:^|[\s,])(?:(?:나|난|저|전|제가|내가|나는|저는|저도|나도)(?=\s|\d|만|초|중|고|열|여섯|일곱|여덟|아홉)|(?:제|내|저의|나의)\s*나이(?:는|가|도)?(?=\s|\d|만|열|여섯|일곱|여덟|아홉))/u;
   const thirdPartySubjRe = /(?:(?:우리|제|내|저희)\s*(?:아이|애|아들|딸|자녀|조카|동생|학생|친구|형|오빠|누나|언니)(?:은|는|이|가|의)?(?=\s|$)|(?:아들|딸|자녀|조카|수강생|아이들|남편|아내|배우자)(?:은|는|이|가|의)?(?=\s|$)|(?:동생|친구|지인|사촌|후배|선배|동료|(?<![가-힣])(?:학생|형|오빠|누나|언니))(?:은|는|이|가|의|들이)(?=\s|$))/iu;
   const sentences = raw.split(/[\r\n.!?]+/u).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   let minor1418 = false;
   for (const fullSent of sentences) {
     // 줄바꿈과 문장 · 절 경계를 보존해 각 절별로 독립 평가(GC3 · GB4 · GC6: '저는 만 12살이에요, 동생은 8살이에요', '저는 열두 살인데 동생은 아홉 살이에요' 보호!)
     const clauses = fullSent
-      .split(/[,;]+|(?<=(?:이에요|예요|입니다|이야|인데|인데도|지만|는데|이고|며))\s+/u)
+      .split(/[,;]+|(?<=(?:이에요|예요|입니다|이야|인데|인데도|지만|는데|이고|며))(?!\s*싶)\s+/u)
       .map(s => s.replace(/\s+/g, ' ').trim())
       .filter(Boolean);
     let inheritedThirdParty = false;
@@ -1090,7 +1121,9 @@ function detectAgeSignal(rawText) {
       if (hasFirstPerson) inheritedThirdParty = false;
       else if (hasThirdParty) inheritedThirdParty = true;
       if (inheritedThirdParty && !hasFirstPerson) continue;
-      // GA2: 제3자·과거·나이차 구절만 국소 제거하고 같은 절에 함께 적힌 본인 연령 단서('저는 만 12살인데요 동생은 8살이에요')는 유지한다
+      // GA2 · sync6 CA2: 제3자·과거·나이차 구절만 국소 제거하고 같은 절에 함께 적힌 본인 연령 단서('저는 만 12살인데요 동생은 8살이에요')는 유지한다
+      AGE_METAPHOR_STRIP_RE.lastIndex = 0;
+      THIRD_PARTY_OR_PAST_AGE_RE.lastIndex = 0;
       const stripped = sent
         .replace(AGE_METAPHOR_STRIP_RE, ' ')
         .replace(THIRD_PARTY_OR_PAST_AGE_RE, ' ')
@@ -1133,7 +1166,7 @@ function detectOverDependenceSignal({ text = '', localHour = 12, consecutiveLate
   }
   return { triggered: false, suppressExplore: false, suppressPersonaReward: false, guidance: null };
 }
-  return Object.freeze({ HEALTH_SENSITIVE_RAW_RE, extractSafeBoundaries, extractSafeBoundary, runDeterministicGate, evaluateSafetyGate, mapDirectCategoryInput, detectAgeSignal, detectOverDependenceSignal });
+  return Object.freeze({ HEALTH_SENSITIVE_RAW_RE, FAMILY_PRIVATE_SENSITIVE_RE, SECRET_OR_PII_RE, extractSafeBoundaries, extractSafeBoundary, runDeterministicGate, evaluateSafetyGate, mapDirectCategoryInput, detectAgeSignal, detectOverDependenceSignal });
   })();
   // ── packages/motif/src/persona.mjs ──
   const __motif_persona = (() => {
@@ -1470,7 +1503,7 @@ function setAxisHardLock(state, { scope = 'global', axis, value, locked = true, 
           if (typeof c.raw_p_core_step === 'number' && c.raw_p_core_step !== 0 && !orphanedRawSteps.has(c.event_id)) {
             orphanedRawSteps.set(c.event_id, c.raw_p_core_step);
           }
-        } else if (c.kind === 'slow_learning') {
+        } else if (c.kind === 'slow_learning' || c.kind === 'slow_interaction_only') {
           // srv5 GA10: 핀·슬라이더로 축 delta가 정리된 뒤에도 과거 slow_learning 사건 삭제 시 domain_interactions 감소분을 회수할 수 있게 경량 표식을 보존한다
           kept.push({
             event_id: c.event_id,
@@ -1586,6 +1619,14 @@ function setAxisHardLock(state, { scope = 'global', axis, value, locked = true, 
       if (updatedDomains.length || scope === 'global') {
         pruneContributionsForDomains(updatedDomains);
       }
+    } else if (scope !== 'global' && Array.isArray(next.delta_contributions)) {
+      // sync6 B4: 숫자 지정 없이 핀만 단순 해제해 기본선으로 돌아갈 때는 p_core_shift_only의 preserved_domains에서 해당 도메인을 제거한다
+      next.delta_contributions = next.delta_contributions.map(c => {
+        if (c.kind === 'p_core_shift_only' && c.axis === axis && c.preserve_domain_base !== true && Array.isArray(c.preserved_domains) && c.preserved_domains.includes(scope)) {
+          return { ...c, preserved_domains: c.preserved_domains.filter(d => d !== scope) };
+        }
+        return c;
+      });
     }
   }
   if (next.last_confirmed_checkpoint) {
@@ -1887,22 +1928,27 @@ function switchCategory(
       }
     }
   }
-  // GD2/CD2 · srv4 GA1 · srv4 CA1 · srv5 GA9: 리셋된 도메인 deltas 기여는 비우되 계승된 전역 피드백의 p_core_shift · raw_p_core_step을 사건 ID별로 남겨 삭제 시 p_core 원복을 보장한다
+  // GD2/CD2 · srv4 GA1 · srv4 CA1 · srv5 GA9 · srv6 GA9: 리셋된 도메인 deltas 기여는 비우되 계승된 전역 피드백의 p_core_shift · raw_p_core_step을 원래 시간 순서 그대로 사건 ID별로 남겨 삭제 시 p_core 원복을 보장한다
   const carriedPCore = new Map();
   const carriedRawStep = new Map();
+  const carriedOrder = [];
+  const carriedSeen = new Set();
   for (const c of state.delta_contributions || []) {
     if ((c.kind === 'directional_feedback' || c.kind === 'p_core_shift_only') && c.scope === 'global' && c.event_id && !next.locked.global?.[c.axis]) {
       const k = `${c.event_id}:${c.axis}`;
-      if (typeof c.p_core_shift === 'number' && c.p_core_shift !== 0) {
-        carriedPCore.set(k, (carriedPCore.get(k) || 0) + c.p_core_shift);
-      }
-      if (typeof c.raw_p_core_step === 'number' && c.raw_p_core_step !== 0 && !carriedRawStep.has(k)) {
-        carriedRawStep.set(k, c.raw_p_core_step);
+      const hasShift = typeof c.p_core_shift === 'number' && c.p_core_shift !== 0;
+      const hasRaw = typeof c.raw_p_core_step === 'number' && c.raw_p_core_step !== 0;
+      if (hasShift || hasRaw) {
+        if (!carriedSeen.has(k)) {
+          carriedSeen.add(k);
+          carriedOrder.push(k);
+        }
+        if (hasShift) carriedPCore.set(k, (carriedPCore.get(k) || 0) + c.p_core_shift);
+        if (hasRaw && !carriedRawStep.has(k)) carriedRawStep.set(k, c.raw_p_core_step);
       }
     }
   }
-  const carriedKeys = new Set([...carriedPCore.keys(), ...carriedRawStep.keys()]);
-  next.delta_contributions = [...carriedKeys]
+  next.delta_contributions = carriedOrder
     .filter(k => Math.abs(carriedPCore.get(k) || 0) > 1e-9 || Math.abs(carriedRawStep.get(k) || 0) > 1e-9)
     .map(k => {
       const idx = k.lastIndexOf(':');
@@ -1923,6 +1969,7 @@ function switchCategory(
   next.pending_signals = {};
 
   next.card_checkpoint_id = newCardId;
+  next.last_shown_drift_key = null;
   next.last_confirmed_checkpoint = {
     card_checkpoint_id: newCardId,
     confirm_seq: nextSeq,
@@ -2039,8 +2086,8 @@ function rollbackWeeklyCard(
       next.auto_deltas[d][axis] = baseAuto;
     }
   }
-  // CD2 · srv3 GA4: 되돌려진 미확인 slow_learning 기여 내역을 제거하고, 남은 전역 직접 피드백 기여는 복원된 alpha에 맞춰 delta를 재계산한다
-  next.delta_contributions = (next.delta_contributions || []).filter(c => c.kind !== 'slow_learning' || c.confirmed_at_seq !== undefined);
+  // CD2 · srv3 GA4 · srv6 A3/GA10 · sync6 B1: 되돌려진 미확인 slow_learning · slow_interaction_only 기여 내역을 모두 제거하고, 남은 전역 직접 피드백 기여는 복원된 alpha에 맞춰 delta를 재계산한다
+  next.delta_contributions = (next.delta_contributions || []).filter(c => (c.kind !== 'slow_learning' && c.kind !== 'slow_interaction_only') || c.confirmed_at_seq !== undefined);
   const rbShiftByEvAxis = new Map();
   for (const c of next.delta_contributions) {
     if (c.kind === 'directional_feedback' && c.scope === 'global' && c.event_id && typeof c.p_core_shift === 'number' && c.p_core_shift !== 0) {
@@ -2157,7 +2204,7 @@ function cancelCategorySwitch(
         if (typeof c.raw_p_core_step === 'number' && c.raw_p_core_step !== 0 && !orphanedRawSteps.has(k)) {
           orphanedRawSteps.set(k, c.raw_p_core_step);
         }
-      } else if (c.kind === 'slow_learning') {
+      } else if (c.kind === 'slow_learning' || c.kind === 'slow_interaction_only') {
         keptContribs.push({
           event_id: c.event_id,
           source_event_ids: Array.isArray(c.source_event_ids) ? [...c.source_event_ids] : (c.event_id ? [c.event_id] : []),
@@ -2264,14 +2311,25 @@ function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen = null 
     }
   }
 
-  // A4: 전역 피드백 삭제 시 p_core 복원으로 인해 별도 슬라이더 조정된 타 도메인의 p_base가 흔들리지 않게 사전 p_base를 스냅샷한다
+  // A4 · srv6 A4 · sync6 B2: 전역 피드백 삭제 시 p_core 복원·클램프 재계산에 따른 도메인 deltas·기여 delta를 정확히 맞춘다
   const beforeBaseByDomain = {};
+  const beforeDeltasByDomain = {};
   for (const d of PERSONA_DOMAINS) {
     beforeBaseByDomain[d] = computeEffectivePersona(next, { domainId: d }).p_base;
+    beforeDeltasByDomain[d] = { ...next.deltas[d] };
+  }
+  const oldShiftByEvAxis = new Map();
+  for (const item of next.delta_contributions || []) {
+    if ((item.kind === 'directional_feedback' || item.kind === 'p_core_shift_only') && item.scope === 'global' && item.event_id && typeof item.p_core_shift === 'number' && item.p_core_shift !== 0) {
+      const k = `${item.event_id}:${item.axis}`;
+      oldShiftByEvAxis.set(k, (oldShiftByEvAxis.get(k) || 0) + item.p_core_shift);
+    }
   }
   const pCoreRevertedAxes = new Set();
   const deletedDomainAxes = new Set();
   const deletedGuardPairs = new Set();
+  const deletedFbByPair = new Map();
+  const deletedPCoreShiftByAxis = new Map();
   const slowInteractionDrops = new Map();
   const confirmedSlowDrops = new Map();
   for (const item of next.delta_contributions || []) {
@@ -2293,6 +2351,7 @@ function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen = null 
         if (((typeof item.p_core_shift === 'number' && item.p_core_shift !== 0) || (typeof item.raw_p_core_step === 'number' && item.raw_p_core_step !== 0)) && !next.locked.global?.[item.axis]) {
           next.p_core[item.axis] = clamp01((next.p_core[item.axis] ?? 0.5) - (item.p_core_shift || 0));
           pCoreRevertedAxes.add(item.axis);
+          deletedPCoreShiftByAxis.set(item.axis, (deletedPCoreShiftByAxis.get(item.axis) || 0) + (item.p_core_shift || 0));
           if (item.preserve_domain_base !== true) {
             const preservedSet = new Set(Array.isArray(item.preserved_domains) ? item.preserved_domains : []);
             for (const d of PERSONA_DOMAINS) {
@@ -2309,8 +2368,12 @@ function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen = null 
           if (item.scope === 'global' && ((typeof item.p_core_shift === 'number' && item.p_core_shift !== 0) || (typeof item.raw_p_core_step === 'number' && item.raw_p_core_step !== 0)) && !next.locked.global?.[item.axis]) {
             next.p_core[item.axis] = clamp01((next.p_core[item.axis] ?? 0.5) - (item.p_core_shift || 0));
             pCoreRevertedAxes.add(item.axis);
+            deletedPCoreShiftByAxis.set(item.axis, (deletedPCoreShiftByAxis.get(item.axis) || 0) + (item.p_core_shift || 0));
           }
-          deletedGuardPairs.add(`${item.domain_id}:${item.axis}`);
+          const pk = `${item.domain_id}:${item.axis}`;
+          deletedGuardPairs.add(pk);
+          if (!deletedFbByPair.has(pk)) deletedFbByPair.set(pk, []);
+          deletedFbByPair.get(pk).push(item);
         }
         next.deltas[item.domain_id][item.axis] = Math.round(((next.deltas[item.domain_id][item.axis] || 0) - item.delta) * 10000) / 10000;
         if (item.kind === 'slow_learning') {
@@ -2338,6 +2401,7 @@ function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen = null 
   }
   next.delta_contributions = remaining;
   // srv5 GA9: 전역 피드백이 0/1 경계에 클램핑됐더라도 앵커(p_core_anchor)부터 남은 전역 피드백 단계를 순서대로 다시 접어 삭제 순서와 무관하게 정확한 p_core를 복원한다
+  const newShiftByEvAxis = new Map();
   for (const axis of pCoreRevertedAxes) {
     if (next.locked.global?.[axis]) continue;
     const anchorVal = Number.isFinite(Number(next.p_core_anchor?.[axis]))
@@ -2358,19 +2422,78 @@ function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen = null 
           seenEv.add(c.event_id);
           const beforeCore = curCore;
           curCore = clamp01(curCore + step);
-          c.p_core_shift = Math.round((curCore - beforeCore) * 10000) / 10000;
+          const newShift = Math.round((curCore - beforeCore) * 10000) / 10000;
+          c.p_core_shift = newShift;
+          newShiftByEvAxis.set(`${c.event_id}:${axis}`, newShift);
         }
       }
     }
     next.p_core[axis] = curCore;
   }
-  // A4: 삭제된 전역 피드백 기여가 이미 다른 슬라이더 조정으로 정리된 도메인은 p_core 원복에 따른 p_base 변화분을 delta로 상쇄해 기존 지정 값을 보존한다
+  // srv6 A4 · sync6 B2: 0/1 클램핑이 있었던 방향 피드백 삭제 시 남은 방향 피드백을 기준선부터 재접기해 도메인 deltas·체크포인트·남은 c.delta 불변식을 보존한다
+  const replayedPairs = new Set();
+  for (const pk of deletedGuardPairs) {
+    const [d, axis] = pk.split(':');
+    if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
+    const remFbs = remaining.filter(c => c.kind === 'directional_feedback' && c.domain_id === d && c.axis === axis);
+    if (!remFbs.length) continue;
+    replayedPairs.add(pk);
+    const curAlpha = computePriorDecay(next.domain_interactions?.[d] || 0);
+    const delFbs = deletedFbByPair.get(pk) || [];
+    let totalOldFbMove = 0;
+    for (const c of [...delFbs, ...remFbs]) {
+      const oldShift = c.scope === 'global' ? (oldShiftByEvAxis.get(`${c.event_id}:${axis}`) || 0) : 0;
+      totalOldFbMove += (c.delta || 0) + (1 - curAlpha) * oldShift;
+    }
+    const beforeBaseVal = beforeBaseByDomain[d]?.[axis] ?? computeEffectivePersona(next, { domainId: d }).p_base[axis];
+    const beforePLong = beforeBaseVal + (beforeDeltasByDomain[d]?.[axis] || 0);
+    let curPLong = clamp01(beforePLong - totalOldFbMove);
+    for (const c of remFbs) {
+      const stepDir = typeof c.dir === 'number' ? c.dir : ((c.delta || 0) >= 0 ? 1 : -1);
+      const nextPLong = clamp01(curPLong + stepDir * PERSONA_LIMITS.stepShift);
+      const effMove = nextPLong - curPLong;
+      const evShift = c.scope === 'global'
+        ? (newShiftByEvAxis.has(`${c.event_id}:${axis}`) ? newShiftByEvAxis.get(`${c.event_id}:${axis}`) : (oldShiftByEvAxis.get(`${c.event_id}:${axis}`) || 0))
+        : 0;
+      c.delta = Math.round((effMove - (1 - curAlpha) * evShift) * 10000) / 10000;
+      c.applied_alpha = curAlpha;
+      curPLong = nextPLong;
+    }
+    const afterBaseVal = computeEffectivePersona(next, { domainId: d }).p_base[axis];
+    const desiredDelta = Math.round((curPLong - afterBaseVal) * 10000) / 10000;
+    const deltaAdjust = Math.round((desiredDelta - (next.deltas[d][axis] || 0)) * 10000) / 10000;
+    if (Math.abs(deltaAdjust) > 1e-9) {
+      next.deltas[d][axis] = desiredDelta;
+      if (next.last_confirmed_checkpoint?.deltas?.[d]) {
+        next.last_confirmed_checkpoint.deltas[d][axis] = Math.round(
+          ((next.last_confirmed_checkpoint.deltas[d][axis] || 0) + deltaAdjust) * 10000,
+        ) / 10000;
+      }
+    }
+  }
+  // A4 · sync6 B2: 삭제된 전역 피드백 기여가 이미 다른 슬라이더 조정으로 정리된 도메인(및 재접기 대상 외 도메인에서 클램핑 흡수된 p_base 잔여분)을 정확히 상쇄한다
   for (const axis of pCoreRevertedAxes) {
+    const deletedShift = deletedPCoreShiftByAxis.get(axis) || 0;
     for (const d of PERSONA_DOMAINS) {
-      if (deletedDomainAxes.has(`${d}:${axis}`)) continue;
+      const pk = `${d}:${axis}`;
+      if (replayedPairs.has(pk)) continue;
       if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
       const afterBase = computeEffectivePersona(next, { domainId: d }).p_base[axis];
       const baseShift = afterBase - (beforeBaseByDomain[d]?.[axis] ?? afterBase);
+      if (deletedFbByPair.has(pk)) {
+        const curAlpha = computePriorDecay(next.domain_interactions?.[d] || 0);
+        const discrepancy = baseShift + (1 - curAlpha) * deletedShift;
+        if (Math.abs(discrepancy) > 1e-9) {
+          next.deltas[d][axis] = Math.round(((next.deltas[d][axis] || 0) - discrepancy) * 10000) / 10000;
+          if (next.last_confirmed_checkpoint?.deltas?.[d]) {
+            next.last_confirmed_checkpoint.deltas[d][axis] = Math.round(
+              ((next.last_confirmed_checkpoint.deltas[d][axis] || 0) - discrepancy) * 10000,
+            ) / 10000;
+          }
+        }
+        continue;
+      }
+      if (deletedDomainAxes.has(pk)) continue;
       if (Math.abs(baseShift) > 1e-9) {
         next.deltas[d][axis] = Math.round(((next.deltas[d][axis] || 0) - baseShift) * 10000) / 10000;
         if (next.last_confirmed_checkpoint?.deltas?.[d]) {
@@ -2470,6 +2593,8 @@ function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen = null 
       next.last_confirmed_checkpoint.p_long_snapshot = snapshotPLong(next);
     }
   }
+  // sync6 B3: 삭제 후 auto_deltas 변동에 맞춰 last_shown_drift_key를 최신 상태로 갱신한다
+  next.last_shown_drift_key = driftKeyOf(next) || null;
 
   if (inSwitch && next.pre_switch_checkpoint) {
     next.pre_switch_checkpoint.valid = false;
@@ -3257,19 +3382,28 @@ const FORBID_STOPWORDS = new Set([
   '언급하지', '내용', '것', '거', '추천', '추천하지', '하지말', '않게', '않도록', '해줘', '해주세요', '나에게', '저에게', '제게', '나한테',
   '나', '내', '저', '제', '우리', '나는', '내가', '저는', '제가', '우리는', '우리가', '요즘', '최근', '대한', '대해', '대해서', '관한', '관해', '관해서',
   '그냥', '정말', '진짜', '너무', '계속', '자꾸', '전혀', '아예', '전엔', '전에', '말하기', '이', '그', '저',
-  // srv5 CB4: 영문 기본 불용어는 금지 핵심어에서 제외해 일반 문장 오차단을 막는다
+  // srv5 CB4 · srv6 B2/CB1/GB3: 영문 기본 불용어와 축약 잔여 1글자 조각은 금지 핵심어에서 제외해 일반 문장 오차단을 막는다
+  'a', 'i', 's', 't', 'm', 'd', 'r', 'l', 'v', 'e', 'o', 'u', 'n',
   'to', 'me', 'my', 'of', 'in', 'on', 'at', 'is', 'be', 'do', 'it', 'or', 'an', 'as', 'by', 'no', 'so', 'up', 'we', 'he', 'us', 'am',
-  'don', 'dont', 'about', 'talk', 'the', 'and', 'for', 'are', 'not', 'you', 'with', 'this', 'that', 'from', 'never', 'mention', 'ask', 'topic', 'please',
+  'don', 'dont', 'can', 'cant', 'won', 'wont', 'doesn', 'doesnt', 'didn', 'didnt', 'isn', 'isnt', 'aren', 'arent',
+  'wasn', 'wasnt', 'weren', 'werent', 'haven', 'havent', 'hasn', 'hasnt', 'hadn', 'hadnt', 'wouldn', 'wouldnt', 'shouldn', 'shouldnt', 'couldn', 'couldnt',
+  'about', 'talk', 'the', 'and', 'for', 'are', 'not', 'you', 'with', 'this', 'that', 'from', 'never', 'mention', 'ask', 'topic', 'please', 'want',
 ]);
 // B4: 한국어 접속·복합 보조사(이나/나/에는/에도/와는/과는)까지 벗겨 금지선 핵심어 누락을 막는다
 const PARTICLE_TAIL_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)$/u;
 // srv5 GB4 · B1: 3글자 이상 차단 주제 잎('고양이', '이야기' 등)의 끝 글자 '이/가' 훼손을 막는 보수적 조사 패턴
 const TOPIC_LEAF_LONG_PARTICLE_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑)$/u;
 const SINGLE_CHAR_PARTICLE_TAIL = '(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)?';
-// srv3 GB4 · srv5 CB3 · B1: 끝 글자가 '도/만/이/가'인 2글자 보통명사는 1글자로 자르지 않는다('여가/효도/외도/제도/저도/저가/거만' 포함)
+// srv6 GB2: 끝 글자가 '이/가/리/기' 등인 3글자 이상 보통명사는 조사 탈락 대상에서 보호한다('고양이' -> '고양' 오훼손 차단)
+const LONG_PRESERVE_NOUNS = new Set([
+  '고양이', '거북이', '떡볶이', '부엉이', '어린이', '올챙이', '지렁이', '달팽이', '풍뎅이', '반딧불이',
+  '호랑이', '코끼리', '원숭이', '강아지', '송아지', '망아지', '개구리', '메뚜기', '비둘기', '까마귀',
+  '동아리', '이야기', '목걸이', '귀걸이', '손잡이', '길잡이', '앞잡이', '일자리', '잠자리', '먹거리', '볼거리', '놀거리',
+]);
+// srv3 GB4 · srv5 CB3 · B1 · srv6 CB2: 끝 글자가 '도/만/이/가'인 2글자 보통명사는 1글자로 자르지 않는다('저도'는 대명사+보조사로 쓰여 제외)
 const TWO_CHAR_PRESERVE_NOUNS = new Set([
   '포도', '지도', '온도', '속도', '강도', '정도', '각도', '제도', '태도', '의도', '용도', '기도', '파도', '보도', '인도',
-  '검도', '유도', '당도', '염도', '농도', '순도', '탁도', '점도', '조도', '휘도', '경도', '위도', '고도', '저도', '중도',
+  '검도', '유도', '당도', '염도', '농도', '순도', '탁도', '점도', '조도', '휘도', '경도', '위도', '고도', '중도',
   '한도', '연도', '년도', '별도', '편도', '수도', '철도', '심도', '진도', '빈도', '척도', '측도', '구도', '추도', '애도',
   '선도', '주도', '과도', '도도', '매도', '습도', '밀도', '명도', '채도', '효도', '외도', '여가', '휴가', '국가', '평가', '물가', '주가', '유가',
   '단가', '원가', '정가', '특가', '시가', '대가', '작가', '화가', '추가', '참가', '허가', '불가', '전가', '생가', '처가',
@@ -3300,15 +3434,16 @@ function extractForbiddenKeywords(state) {
   }
   const isHangul = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3; };
   const hasBatchim = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3 && ((cp - 0xAC00) % 28) !== 0; };
-  const analyzeToken = (tok, { preserveTopicLeaf = false } = {}) => {
+  const analyzeToken = (rawTok, { preserveTopicLeaf = false, isUpperAcronym = false } = {}) => {
     const kw = [];
     const sk = [];
-    if (!tok || FORBID_STOPWORDS.has(tok)) return { kw, sk };
+    const tok = String(rawTok || '').toLowerCase();
+    if (!tok || (!isUpperAcronym && FORBID_STOPWORDS.has(tok))) return { kw, sk };
     const chars = [...tok];
     let word = tok;
     if (chars.length === 2) {
-      // CB1 · srv3 GB4 · srv5 CB3: TWO_CHAR_PRESERVE_NOUNS('제도/저도/저가/거만/여가/효도/외도')는 불용어+조사 판정보다 먼저 보존한다
-      if (!TWO_CHAR_PRESERVE_NOUNS.has(tok)) {
+      // CB1 · srv3 GB4 · srv5 CB3 · srv6 CB2/GB4: 대문자 약어(IT 등)와 TWO_CHAR_PRESERVE_NOUNS는 불용어+조사 판정보다 먼저 보존한다
+      if (!isUpperAcronym && !TWO_CHAR_PRESERVE_NOUNS.has(tok)) {
         const prev = chars[0];
         const last = chars[1];
         if (isHangul(prev)) {
@@ -3326,7 +3461,9 @@ function extractForbiddenKeywords(state) {
       }
     } else if (chars.length >= 3) {
       let stem = tok;
-      if (preserveTopicLeaf) {
+      if (LONG_PRESERVE_NOUNS.has(tok)) {
+        stem = tok;
+      } else if (preserveTopicLeaf) {
         // srv5 GB4 · B1: 차단 주제 잎('고양이' 등)은 2음절 이상 명확한 조사나 받침 호응이 맞는 은/는/을/를/에/도/만만 떼어 명사 끝 '이/가'를 보존한다
         if (TOPIC_LEAF_LONG_PARTICLE_RE.test(tok)) {
           stem = tok.replace(TOPIC_LEAF_LONG_PARTICLE_RE, '');
@@ -3343,43 +3480,70 @@ function extractForbiddenKeywords(state) {
           }
         }
       } else {
-        stem = tok.replace(PARTICLE_TAIL_RE, '');
+        if (TOPIC_LEAF_LONG_PARTICLE_RE.test(tok)) {
+          stem = tok.replace(TOPIC_LEAF_LONG_PARTICLE_RE, '');
+        } else {
+          const prev = chars[chars.length - 2];
+          const last = chars[chars.length - 1];
+          if (isHangul(prev)) {
+            const b = hasBatchim(prev);
+            if ((b && (last === '은' || last === '을' || last === '이' || last === '과'))
+              || (!b && (last === '는' || last === '를' || last === '가' || last === '와'))
+              || last === '에' || last === '도' || last === '만' || last === '의' || last === '로' || last === '랑' || last === '나') {
+              stem = chars.slice(0, -1).join('');
+            }
+          } else {
+            stem = tok.replace(PARTICLE_TAIL_RE, '');
+          }
+        }
       }
       if ([...stem].length >= 1) {
-        if (FORBID_STOPWORDS.has(stem)) return { kw, sk };
+        if (!isUpperAcronym && FORBID_STOPWORDS.has(stem)) return { kw, sk };
         word = stem;
       }
     }
-    if (FORBID_STOPWORDS.has(word)) return { kw, sk };
+    if (!isUpperAcronym && FORBID_STOPWORDS.has(word)) return { kw, sk };
     if ([...word].length >= 2) kw.push(word);
     else if ([...word].length === 1 && /\p{L}/u.test(word)) sk.push(word);
     return { kw, sk };
   };
+  // srv6 B2 · GB3 · GB4 · CB1: 영문 축약형·소유격('don\'t', 'Valentine\'s')의 1글자 잔여 조각을 제거하고 대문자 약어('IT')의 원표기를 보존한다
+  const splitRawTokens = line => String(line)
+    .normalize('NFKC')
+    .replace(/(?<=[A-Za-z])['’](?:s|t|m|d|ll|re|ve)(?![A-Za-z])/giu, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
   const tokenizeLine = line => {
     const kw = [];
     const sk = [];
-    for (const tok of String(line).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
-      const r = analyzeToken(tok);
+    const rawToks = splitRawTokens(line);
+    for (const rawTok of rawToks) {
+      const isUpperAcronym = /^[A-Z]{2,6}$/.test(rawTok);
+      const r = analyzeToken(rawTok, { isUpperAcronym });
       kw.push(...r.kw);
       sk.push(...r.sk);
     }
-    return { kw, sk };
+    return { kw, sk, rawTokCount: rawToks.length };
   };
   const keywords = new Set();
   const singleKeywords = new Set();
   const phraseGroups = [];
+  const keptRaws = [];
   for (const raw of raws) {
-    const { kw, sk } = tokenizeLine(raw);
+    const { kw, sk, rawTokCount } = tokenizeLine(raw);
     for (const k of kw) keywords.add(k);
     for (const s of sk) singleKeywords.add(s);
+    // srv6 B3: 1글자+조사(sk 전용)나 불용어 전용('나는'·'제가') 원문은 경계 없는 raw_lines 부분 문자열 폴백에 넣지 않는다
+    if (kw.length > 0 || rawTokCount === 0) keptRaws.push(raw);
   }
   const singleLeafRaws = [];
   for (const leaf of topicLeaves) {
-    // srv5 B1 · GB4 · CB2: 차단 주제 잎을 먼저 어절 단위로 나눈 뒤, 1어절 잎('여가'·'효도'·'술도'·'고양이')은 OR 대안으로 등록하고 2어절 이상 잎('주말 여가'·'출근 시간')만 AND 구절 그룹으로 묶는다
-    const rawToks = String(leaf).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    // srv5 B1 · GB4 · CB2 · srv6 B3 · GB4: 차단 주제 잎을 어절 단위로 분석하고, 이미 keywords/single_keywords로 분류되거나 불용어만 남은 잎은 raw_lines 부분 문자열 폴백에 넣지 않는다
+    const rawToks = splitRawTokens(leaf);
     const wordAlts = [];
-    for (const tok of rawToks) {
-      const r = analyzeToken(tok, { preserveTopicLeaf: true });
+    for (const rawTok of rawToks) {
+      const isUpperAcronym = /^[A-Z]{2,6}$/.test(rawTok);
+      const r = analyzeToken(rawTok, { preserveTopicLeaf: true, isUpperAcronym });
       const alts = [...new Set([...r.kw, ...r.sk])];
       if (alts.length) wordAlts.push({ kw: r.kw, sk: r.sk, alts });
     }
@@ -3388,8 +3552,7 @@ function extractForbiddenKeywords(state) {
     } else if (wordAlts.length === 1) {
       for (const k of wordAlts[0].kw) keywords.add(k);
       for (const s of wordAlts[0].sk) singleKeywords.add(s);
-      singleLeafRaws.push(leaf);
-    } else {
+    } else if (rawToks.length === 0) {
       singleLeafRaws.push(leaf);
     }
   }
@@ -3397,7 +3560,7 @@ function extractForbiddenKeywords(state) {
     keywords: [...keywords],
     single_keywords: [...singleKeywords],
     phrase_groups: phraseGroups,
-    raw_lines: [...raws, ...singleLeafRaws].map(r => String(r).normalize('NFKC').trim()).filter(Boolean),
+    raw_lines: [...keptRaws, ...singleLeafRaws].map(r => String(r).normalize('NFKC').trim()).filter(Boolean),
   };
 }
 
@@ -3635,8 +3798,8 @@ const RULE_MATCHERS = Object.freeze({
   ],
 });
 
-// GB16 · GB4 · B9 · CB2 · srv3 GB6 · CB5 · srv4 GB7 · srv5 GB6: RULE_MATCHERS 어간 전체('상세/구체' 및 '원하지 않/싫어/별로' 포함)의 부정 구절을 걷어내고 긍정 선호는 지킨다
-const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하|상세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|한\s*줄|단답|자세(?:히|하게|한)?|상세(?:하게|히|한)?|구체(?:적으로|적)?|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운)[^,.!?]{0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|원하지\s*않|원치\s*않|싫어|별로|안\s*좋아|(?<!지\s*)(?:말고|말아|아니라)))/gu;
+// GB16 · GB4 · B9 · CB2 · srv3 GB6 · CB5 · srv4 GB7 · srv5 GB6 · srv6 GB5: RULE_MATCHERS 어간 전체('장단점 비교/선택지 비교/설명형/상세/구체' 및 '원하지 않/싫어/별로' 포함)의 부정 구절을 걷어내고 긍정 선호는 지킨다
+const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하|상세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|한\s*줄|단답|자세(?:히|하게|한)?|상세(?:하게|히|한)?|구체(?:적으로|적)?|차근차근|설명형|이유와\s*(?:실천\s*)?팁|장단점\s*비교|선택지\s*비교|근거와\s*(?:장단점|선택지)|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운|여지|완곡|열어\s*두)[^,.!?]{0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|원하지\s*않|원치\s*않|싫어|별로|안\s*좋아|(?<!지\s*)(?:말고|말아|아니라)))/gu;
 
 function resolveRuleModes(state) {
   const core = state?.universal_core || {};
@@ -4149,7 +4312,7 @@ function selectStrataRecommendations({
   // ── packages/motif/src/ledger.mjs ──
   const __motif_ledger = (() => {
   const { CATEGORY_CATALOG, COMPANY_SYNC_WHITELIST, GUIDE_DOMAINS, GUIDE_DOMAIN_LABELS, MAX_OVERLAY_SLOTS_PER_DOMAIN, allowedCategoriesForCompartment, humanSlotLabel, koreanRoParticle } = __motif_constants;
-  const { HEALTH_SENSITIVE_RAW_RE, runDeterministicGate } = __motif_gate;
+  const { FAMILY_PRIVATE_SENSITIVE_RE, HEALTH_SENSITIVE_RAW_RE, SECRET_OR_PII_RE, runDeterministicGate } = __motif_gate;
   const { CATALYST_L4_EDIT_RATIO_MAX, CATALYST_WEEKLY_CAP, CATALYST_WINDOW_MS, computeDraftEditMetrics } = __motif_catalyst;
   const { applyDirectionalFeedback, applySlowLearningSignal, cancelCategorySwitch, confirmWeeklyCard, createInitialPersonaState, evaluateSycophancyGuard, invalidatePersonaForDeletedEvent, rollbackWeeklyCard, setAxisHardLock, setHonorific, switchCategory } = __motif_persona;
 // SYNK 모티프 사건 원장(Trail) 및 결정론적 접기(foldLedger):
@@ -4326,7 +4489,9 @@ function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
       const parsedMs = Date.parse(ev.ts || '');
       const ms = Number.isFinite(parsedMs) ? parsedMs : null;
       const prev = deletedAtById.get(targetId);
-      if (!prev || idx > prev.idx) deletedAtById.set(targetId, { idx, ms });
+      // srv6 GB1: 같은 사건의 뒤늦은 중복 event_deleted가 삭제 경계를 뒤로 밀어 재생성된 초안(D2)을 죽이지 않도록 가장 이른 삭제 경계를 유지한다
+      if (!prev) deletedAtById.set(targetId, { idx, ms });
+      else if (ms !== null && (prev.ms === null || ms < prev.ms)) deletedAtById.set(targetId, { idx: Math.min(prev.idx, idx), ms });
     }
   });
   const markDeadBranch = (branchKey, cutoff) => {
@@ -4394,7 +4559,7 @@ function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
             if (!propDead) {
               if (deletedAtById.has(cid)) {
                 cutoff = deletedAtById.get(cid);
-              } else if (Number.isFinite(Number(m.deleted_at_ms))) {
+              } else if (m.deleted_at_ms !== null && m.deleted_at_ms !== undefined && m.deleted_at_ms !== '' && Number.isFinite(Number(m.deleted_at_ms)) && Number(m.deleted_at_ms) > 0) {
                 cutoff = { idx: anchorIdx, ms: Number(m.deleted_at_ms), fromCompacted: true };
               } else if (deadBranches.has(mBranchKey) && deadBranchCutoff.get(mBranchKey) !== null) {
                 cutoff = deadBranchCutoff.get(mBranchKey);
@@ -4450,11 +4615,15 @@ function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
             if (!propDead) {
               if (deletedAtById.has(ev.id)) {
                 cutoff = deletedAtById.get(ev.id);
-              } else if (deadBranches.has(branchKey) && deadBranchCutoff.get(branchKey) !== null) {
-                cutoff = deadBranchCutoff.get(branchKey);
               } else if (alreadyPurged) {
                 const evMs = Date.parse(ev.ts || '');
                 cutoff = { idx: i, ms: Number.isFinite(evMs) ? evMs : null };
+              } else if (seed.has(ev.id)) {
+                // srv6 B4: 원격 톰스톤(deletedIds)으로 새 초안을 삭제할 때 기존 이전 cutoff에 묶이지 않고 현재 초안 시각/위치로 최댓값을 갱신한다
+                const evMs = Date.parse(ev.ts || '');
+                cutoff = Number.isFinite(evMs) ? { idx: i, ms: evMs } : null;
+              } else if (deadBranches.has(branchKey) && deadBranchCutoff.get(branchKey) !== null) {
+                cutoff = deadBranchCutoff.get(branchKey);
               }
             }
             if (markDeadBranch(branchKey, cutoff)) changed = true;
@@ -4549,17 +4718,18 @@ function resolveVirtualIndices(events = []) {
         if (!Number.isFinite(xts)) return null;
         let upComp = null;
         for (const m of compactedMarks) {
-          // GC3: v_start와 같은 첫 흡수 사건(m.index === baseLo)도 상한 후보에 포함해 그보다 이른 오프라인 전환이 뒤에 밀리지 않게 한다
-          if (m.index >= baseLo && (hiLimit === null || m.index < hiLimit) && m.ts > xts && (upComp === null || m.index < upComp)) upComp = m.index;
+          // GC3 · sync6 B5: v_start와 같은 첫 흡수 사건도 포함하되, 앞 블록 최대 색인(prevBlockMax) 이하로 역전되지 않는 상한만 채택한다
+          if (m.index >= baseLo && (prevBlockMax === -Infinity || m.index > prevBlockMax) && (hiLimit === null || m.index < hiLimit) && m.ts > xts && (upComp === null || m.index < upComp)) upComp = m.index;
         }
         const effUp = upComp !== null ? upComp : hiLimit;
-        if (effUp === null) return null;
+        if (effUp === null || (prevBlockMax > -Infinity && effUp <= prevBlockMax)) return null;
         let loComp = null;
         for (const m of compactedMarks) {
           if (m.index >= baseLo && m.index < effUp && m.ts <= xts && (loComp === null || m.index > loComp)) loComp = m.index;
         }
         let effLo = loComp !== null ? Math.max(baseLo, loComp) : (effUp <= baseLo ? baseLo - 1 : baseLo);
-        if (prevBlockMax > -Infinity && effUp > prevBlockMax && effLo < prevBlockMax) effLo = prevBlockMax;
+        if (prevBlockMax > -Infinity && effLo < prevBlockMax) effLo = prevBlockMax;
+        if (effLo >= effUp) return null;
         return { lo: effLo, up: effUp };
       };
       const sameBounds = (a, b) => a !== null && b !== null && a.lo === b.lo && a.up === b.up;
@@ -4690,8 +4860,8 @@ function foldLedger(
     if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
     if (ev.kind === 'wipe_header' || ev.kind === 'wipe_finalized') {
       const evEpoch = Number(ev.wipe_epoch) || 0;
-      // B2: 같은 에포크의 지연 중복 wipe_finalized가 중간 정상 사건을 잘라내지 않도록 strictly greater(> highestFinalWipeEpoch) 또는 최초 헤더만 경계로 채택한다
-      if (rawFinalWipeIndex < 0 || evEpoch > highestFinalWipeEpoch) {
+      // B2 · sync6 CB1: 세대 >= 1은 지연 중복 wipe_finalized가 중간 사건을 잘라내지 않게 최초 경계(>)를 유지하고, 세대 미기재 구판(0)은 마지막 파기 헤더를 경계로 쓴다
+      if (rawFinalWipeIndex < 0 || evEpoch > highestFinalWipeEpoch || (evEpoch === 0 && highestFinalWipeEpoch === 0)) {
         highestFinalWipeEpoch = evEpoch;
         rawFinalWipeIndex = i;
       }
@@ -4716,14 +4886,17 @@ function foldLedger(
 
   // 현재 에포크의 개별 삭제 목록 및 불변 메타 색인 파악
   const deletedIds = new Set();
+  const compactedDeadIds = new Set();
   const metaById = new Map();
   const deletedApprovedProposalIds = new Set();
   for (let i = 0; i < list.length; i++) {
     const ev = list[i];
     if (ev.kind === 'compacted_checkpoint') {
-      // 압축으로 원장에서 빠진 사건들의 불변 메타(kind · 원래 위치 · mode · proposal_id)를 투명하게 되살린다.
+      // 압축으로 원장에서 빠진 사건들의 불변 메타(kind · 원래 위치 · mode · proposal_id · dead)를 투명하게 되살린다.
       for (const [cid, m] of Object.entries(ev.payload?.compacted_meta || {})) {
-        if (!m || typeof m !== 'object' || metaById.has(cid)) continue;
+        if (!m || typeof m !== 'object') continue;
+        if (m.class === 'dead') compactedDeadIds.add(cid);
+        if (metaById.has(cid)) continue;
         metaById.set(cid, {
           kind: m.kind,
           index: Number.isFinite(m.index) ? m.index : vIndex[i],
@@ -4751,23 +4924,29 @@ function foldLedger(
       }
     }
   }
-  // GB10 · GA5 · CB4: 물리 파기된 quarantine_approved 복구 및 삭제 · 물리 파기된 옵션 A category_switched 집합 수집
+  // GB10 · GA5 · CB4 · srv6 C5: 물리 파기(purged) 및 압축 dead된 quarantine_approved 복구와 옵션 A category_switched 집합 수집
   const deletedOrPurgedSwitchIds = new Set();
   for (const [eid, meta] of metaById.entries()) {
-    if (meta.kind === 'quarantine_approved' && meta.proposal_id && deletedIds.has(eid)) {
+    const isDead = deletedIds.has(eid) || compactedDeadIds.has(eid);
+    if (meta.kind === 'quarantine_approved' && meta.proposal_id && isDead) {
       deletedApprovedProposalIds.add(meta.proposal_id);
     }
-    if (meta.kind === 'category_switched' && meta.mode !== 'B' && deletedIds.has(eid)) {
+    if (meta.kind === 'category_switched' && meta.mode !== 'B' && isDead) {
       deletedOrPurgedSwitchIds.add(eid);
     }
   }
   for (const ev of list) {
-    if (!ev || typeof ev !== 'object' || ev.kind !== 'category_switched' || !ev.id) continue;
+    if (!ev || typeof ev !== 'object' || !ev.id) continue;
     if (ev.subject_id && ev.subject_id !== subjectId) continue;
     if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
     if ((ev.purged === true || ev.payload === null) && ev.payload_stripped_t1 !== true) {
-      const mode = ev.payload?.mode ?? ev.ref_switch_mode ?? metaById.get(ev.id)?.mode;
-      if (mode !== 'B') deletedOrPurgedSwitchIds.add(ev.id);
+      if (ev.kind === 'category_switched') {
+        const mode = ev.payload?.mode ?? ev.ref_switch_mode ?? metaById.get(ev.id)?.mode;
+        if (mode !== 'B') deletedOrPurgedSwitchIds.add(ev.id);
+      } else if (ev.kind === 'quarantine_approved') {
+        const propId = ev.payload?.proposal_id ?? ev.ref_proposal_id ?? metaById.get(ev.id)?.proposal_id;
+        if (propId) deletedApprovedProposalIds.add(propId);
+      }
     }
   }
   const compensatedSwitchIds = new Set();
@@ -4901,7 +5080,12 @@ function foldLedger(
    * 촉매 사건 1건을 접는다. 의존 대상(제안 · 초안)이 아직 없으면 false(미룸), 반영했거나 영구히 무시할 사건이면 true.
    * 유효 변경이 일어나면 memory_version을 올린다(CA8).
    */
-  const applyCatalystEvent = (cev, p, { finalPass = false } = {}) => {
+  const applyCatalystEvent = (cev, p, { finalPass = false, orderIdx = Infinity } = {}) => {
+    // srv6 C4: 같은 제안에 먼저 기록되어 대기 중인 catalyst_dismissed가 있으면 뒤따른 수락 · 초안 · 수정 · 사용이 새치기하지 못하게 대기시킨다
+    if (!finalPass && cev.kind !== 'catalyst_proposed' && cev.kind !== 'catalyst_dismissed' && p.proposal_id
+      && parkedCatalyst.some(item => item.orderIdx < orderIdx && item.p?.proposal_id === p.proposal_id && item.ev.kind === 'catalyst_dismissed')) {
+      return false;
+    }
     switch (cev.kind) {
       case 'catalyst_proposed': {
         if (!p.proposal_id || !p.template_id) return true;
@@ -5025,8 +5209,8 @@ function foldLedger(
         const prop = findProposal(p.proposal_id);
         if (!prop) return !p.proposal_id;
         if (prop.status === 'used' || prop.status === 'dismissed') return true;
-        // srv5 GC4: 같은 제안에 먼저 도착해 초안을 기다리는 catalyst_used · catalyst_draft_edited가 대기 중이면 기각을 뒤로 미뤄 원장 순서를 지킨다
-        if (!finalPass && parkedCatalyst.some(item => item.p?.proposal_id === p.proposal_id && (item.ev.kind === 'catalyst_used' || item.ev.kind === 'catalyst_draft_edited'))) {
+        // srv5 GC4 · srv6 GC6: 같은 제안에 자기보다 먼저 도착해 초안을 기다리는 catalyst_used · catalyst_draft_edited만 기다려 원장 순서를 지킨다
+        if (!finalPass && parkedCatalyst.some(item => item.orderIdx < orderIdx && item.p?.proposal_id === p.proposal_id && (item.ev.kind === 'catalyst_used' || item.ev.kind === 'catalyst_draft_edited'))) {
           return false;
         }
         prop.status = 'dismissed';
@@ -5044,10 +5228,11 @@ function foldLedger(
   const drainParkedCatalyst = () => {
     let progressed = true;
     while (progressed && parkedCatalyst.length) {
+      parkedCatalyst.sort((a, b) => a.orderIdx - b.orderIdx);
       progressed = false;
       for (let k = 0; k < parkedCatalyst.length; k++) {
         const item = parkedCatalyst[k];
-        if (applyCatalystEvent(item.ev, item.p)) {
+        if (applyCatalystEvent(item.ev, item.p, { orderIdx: item.orderIdx })) {
           parkedCatalyst.splice(k, 1);
           progressed = true;
           // srv4 GB4: 선행 대기 사건의 의존성이 막 풀렸을 수 있으므로 매번 k = 0부터 다시 훑어 원장 순서를 엄격히 보존한다
@@ -5132,7 +5317,18 @@ function foldLedger(
     }
   };
 
-  for (let i = startIdx; i < list.length; i++) {
+  // srv6 GC4: 꼬리 스캔으로 과거 가상 색인을 부여받은 오프라인 병합 사건이 앞선 색인의 취소 체크포인트보다 먼저 재생되도록 가상 색인 순으로 정렬한다
+  const replayIndices = [];
+  for (let idx = startIdx; idx < list.length; idx++) replayIndices.push(idx);
+  if (hasFinalWipe && replayIndices.length > 1) {
+    const rest = replayIndices.slice(1).sort((a, b) => (vIndex[a] - vIndex[b]) || (a - b));
+    replayIndices.splice(1, rest.length, ...rest);
+  } else {
+    replayIndices.sort((a, b) => (vIndex[a] - vIndex[b]) || (a - b));
+  }
+  let catalystOrderSeq = 0;
+
+  for (const i of replayIndices) {
     if (lastFoldedEventId !== null) {
       applyCancelAfter(lastFoldedEventId);
       lastFoldedEventId = null;
@@ -5143,6 +5339,40 @@ function foldLedger(
     if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
     // GB2 · srv4 GB2: 확정 파기(highestFinalWipeEpoch) 이후 배열에 뒤늦게 끼어든 이전 에포크(구 에포크 compacted_checkpoint 포함) 사건은 절대 재생하지 않는다
     if (isStaleEpoch(ev)) continue;
+
+    // sync6 C5: wipe_header · wipe_finalized는 취소 체크포인트 소모 전에 먼저 처리해 비고정 취소 체크포인트가 초기화로 덮어쓰이지 않게 한다
+    if (ev.kind === 'wipe_header' || ev.kind === 'wipe_finalized') {
+      if (ev.id) lastFoldedEventId = ev.id;
+      const evEpoch = Number(ev.wipe_epoch) || 0;
+      if (ev.payload?.storage_frozen_under_14) {
+        // C1: 만 14세 미만 동결 파기 헤더는 연령 · 격리 · 민감 동의 차단을 모두 함께 복원한다
+        state.storage_frozen_under_14 = true;
+        state.age_status = 'minor_under_14';
+        state.access_quarantined = true;
+        state.sensitive_derived_consent = false;
+        state.destination_sensitive_consents = {};
+      }
+      // B2: 현재 에포크 경계(startIdx)이거나 더 높은 세대 파기일 때만 성격·촉매·유예 상태를 초기화하고, 지연 도착한 이전/중복 세대 파기 사건은 현재 에포크 상태를 덮어쓰지 않는다
+      if (i !== startIdx && evEpoch <= state.wipe_epoch) {
+        continue;
+      }
+      state.wipe_epoch = Math.max(state.wipe_epoch, evEpoch);
+      state.pending_wipe = null;
+      activePendingWipes.length = 0;
+      pendingCancelByVIdx.length = 0;
+      resetCatalyst();
+      state.persona = createInitialPersonaState({
+        subjectId,
+        compartmentId,
+        wipeEpoch: state.wipe_epoch,
+        now: ev.ts || now,
+        idGen: deterministicId,
+      });
+      // A7: 파기 헤더 초기화 직후 after_event_id가 비어 있는 현재 에포크 취소 체크포인트를 복원한다
+      applyCancelAfter(null);
+      continue;
+    }
+
     flushPendingCancelsBefore(vIndex[i]);
     applyUnanchoredBeforeTs(ev.ts);
     if (ev.id) lastFoldedEventId = ev.id;
@@ -5174,37 +5404,6 @@ function foldLedger(
       continue;
     }
 
-    if (ev.kind === 'wipe_header' || ev.kind === 'wipe_finalized') {
-      const evEpoch = Number(ev.wipe_epoch) || 0;
-      if (ev.payload?.storage_frozen_under_14) {
-        // C1: 만 14세 미만 동결 파기 헤더는 연령 · 격리 · 민감 동의 차단을 모두 함께 복원한다
-        state.storage_frozen_under_14 = true;
-        state.age_status = 'minor_under_14';
-        state.access_quarantined = true;
-        state.sensitive_derived_consent = false;
-        state.destination_sensitive_consents = {};
-      }
-      // B2: 현재 에포크 경계(startIdx)이거나 더 높은 세대 파기일 때만 성격·촉매·유예 상태를 초기화하고, 지연 도착한 이전/중복 세대 파기 사건은 현재 에포크 상태를 덮어쓰지 않는다
-      if (i !== startIdx && evEpoch <= state.wipe_epoch) {
-        continue;
-      }
-      state.wipe_epoch = Math.max(state.wipe_epoch, evEpoch);
-      state.pending_wipe = null;
-      activePendingWipes.length = 0;
-      pendingCancelByVIdx.length = 0;
-      resetCatalyst();
-      state.persona = createInitialPersonaState({
-        subjectId,
-        compartmentId,
-        wipeEpoch: state.wipe_epoch,
-        now: ev.ts || now,
-        idGen: deterministicId,
-      });
-      // A7: 파기 헤더 초기화 직후 after_event_id가 비어 있는 현재 에포크 취소 체크포인트를 복원한다
-      applyCancelAfter(null);
-      continue;
-    }
-
     // sync3 Carbon A5 · srv5 GA9: daily_social 기여 제거 시 전역 피드백 p_core_shift · raw_p_core_step을 형제 도메인(없으면 p_core_shift_only)으로 이관해 삭제 원복을 보존한다
     const filterDailySocialPreservingPCore = list => {
       const kept = [];
@@ -5222,7 +5421,8 @@ function foldLedger(
             }
           }
         } else if (c) {
-          kept.push(c);
+          // sync6 CC4: 공유 참조 변이를 막기 위해 기여 객체를 복사한다
+          kept.push({ ...c });
         }
       }
       if (orphaned.size || orphanedRaw.size) {
@@ -5481,10 +5681,16 @@ function foldLedger(
       } else {
         // C4 · GC4 · CC5: event_deleted뿐 아니라 개인 연쇄 삭제로 purged된 회사 사본도 과거 memory_version 증가분을 유지한다
         if (VERSION_BUMPING_KINDS.has(ev.kind)) state.memory_version += 1;
-        // GB11 · CB3 · srv4 GC3: 물리 파기된 category_switched · weekly_confirmed 등도 ref_switch_mode / purged 표식으로 confirm_seq 단조 증가를 유지하고, 삭제된 옵션 A 전환이 대체한 이전 체크포인트를 무효화한다
+        // GB11 · CB3 · srv4 GC3 · srv6 GC5: 물리 파기된 category_switched · weekly_confirmed 등도 confirm_seq와 결정론적 card_checkpoint_id를 함께 복원해 후속 확인(W2)의 CAS를 유지한다
         const switchMode = ev.payload?.mode ?? ev.ref_switch_mode ?? metaById.get(ev.id)?.mode;
         if ((deletedIds.has(ev.id) || ev.purged === true) && (CONFIRM_SEQ_BUMPING_KINDS.has(ev.kind) || (ev.kind === 'category_switched' && switchMode !== 'B'))) {
           state.persona.confirm_seq += 1;
+          const stubCkptId = evIdGen('ckpt');
+          state.persona.card_checkpoint_id = stubCkptId;
+          if (state.persona.last_confirmed_checkpoint) {
+            state.persona.last_confirmed_checkpoint.confirm_seq = state.persona.confirm_seq;
+            state.persona.last_confirmed_checkpoint.card_checkpoint_id = stubCkptId;
+          }
           if (ev.kind === 'category_switched' && switchMode !== 'B' && state.persona.pre_switch_checkpoint) {
             state.persona.pre_switch_checkpoint.valid = false;
           }
@@ -5926,8 +6132,20 @@ function foldLedger(
           if (p.guide_domain !== undefined && p.guide_domain !== null && p.guide_domain !== '' && !GUIDE_DOMAINS.includes(p.guide_domain)) {
             break;
           }
-          // GB8 · CB4: NFD 분해형 한글 우회까지 잡도록 NFKC 정규화 후 건강 원사실 판정
-          const isHealthRaw = HEALTH_SENSITIVE_RAW_RE.test(String(item.claim || '').normalize('NFKC'));
+          // GB8 · CB4 · srv6 C3: NFD 분해형 한글 우회까지 잡도록 NFKC 정규화 후 비밀/PII · 가족/사생활 · 건강 원사실을 모두 검사한다
+          const normClaim = String(item.claim || '').normalize('NFKC');
+          if (SECRET_OR_PII_RE.test(normClaim)) {
+            break;
+          }
+          const isHealthRaw = HEALTH_SENSITIVE_RAW_RE.test(normClaim);
+          const isFamilyRaw = FAMILY_PRIVATE_SENSITIVE_RE.test(normClaim);
+          const isMinorLocked = state.age_status === 'minor_14_18' || state.age_status === 'minor_under_14' || state.minor_relocked === true;
+          if ((isHealthRaw || isFamilyRaw) && (compartmentId === 'company' || isMinorLocked)) {
+            break;
+          }
+          if (isFamilyRaw && (trialTier !== 'T2' || state.age_status !== 'adult')) {
+            break;
+          }
           if (p.guide_domain && GUIDE_DOMAINS.includes(p.guide_domain)) {
             // D2/CD2: 회사 칸 개인 도메인 금지 및 미성년·재잠금 시 relation_values 차단!
             if (compartmentId === 'company' && ['routine_life', 'daily_taste', 'relation_values'].includes(p.guide_domain)) {
@@ -5940,7 +6158,7 @@ function foldLedger(
             if (!Object.prototype.hasOwnProperty.call(bucket, item.slot_key) && Object.keys(bucket).length >= MAX_OVERLAY_SLOTS_PER_DOMAIN) {
               break;
             }
-            const tag = isHealthRaw
+            const tag = (isHealthRaw || isFamilyRaw)
               ? 'sensitive_raw'
               : (p.guide_domain === 'relation_values' ? 'sensitive_derived' : (compartmentId === 'company' ? 'work_strength' : 'daily_taste'));
             bucket[item.slot_key] = {
@@ -5954,9 +6172,17 @@ function foldLedger(
               sensitivity_tag: tag,
               updated_at: ev.ts,
             };
+          } else if (item.slot_key === 'forbid_list') {
+            // srv6 C3: forbid_list 외부 제안은 외부 브리프에 노출되는 universal_core 대신 내부 전용 forbidden_lines로만 보관한다
+            state.forbidden_lines.push({
+              event_id: ev.id,
+              text: String(item.claim || '').trim(),
+              sensitivity_tag: 'sensitive_raw',
+              ts: ev.ts,
+            });
           } else {
-            // GD2: 승인된 외부 제안에 건강 원사실이 포함되면 자동 sensitive_raw 꼬리표 부여해 T1 브리프 유출 차단!
-            const tag = isHealthRaw ? 'sensitive_raw' : (compartmentId === 'company' ? 'work_strength' : 'daily_taste');
+            // GD2 · srv6 C3: 승인된 외부 제안에 건강·가족 민감 원사실이 포함되면 자동 sensitive_raw 꼬리표 부여해 T1 브리프 유출 차단!
+            const tag = (isHealthRaw || isFamilyRaw) ? 'sensitive_raw' : (compartmentId === 'company' ? 'work_strength' : 'daily_taste');
             state.universal_core[item.slot_key] = {
               slot_key: item.slot_key,
               value: item.claim,
@@ -6005,33 +6231,40 @@ function foldLedger(
       }
 
       case 'consent_updated': {
-        // srv5 C1: 만 14세 미만 확인 대기(pending_under_14_confirm) 중에는 성인 승격과 민감 동의 활성화를 막고, 비성인으로 내려가면 즉시 관계 격리·14세 미만 동결을 적용한다
+        // srv5 C1 · srv6 CC1 · srv6 GC3 · sync6 CC1 · sync6 CC2: 만 14세 미만 확인 대기 중 성인 승격 차단, 재잠금 중에도 만 14세 미만 상향 보호 허용, 성인 동의 철회 시 관계·daily_social 즉시 격리
         const AGE_RANK = { unknown: 0, adult: 1, minor_14_18: 2, minor_under_14: 3 };
-        if (p.age_status && Object.hasOwn(AGE_RANK, p.age_status) && !state.minor_relocked && !state.storage_frozen_under_14) {
+        const wasSensitiveConsentTrue = state.sensitive_derived_consent === true;
+        if (p.age_status && Object.hasOwn(AGE_RANK, p.age_status) && !state.storage_frozen_under_14) {
           const nextRank = AGE_RANK[p.age_status];
           const curRank = AGE_RANK[state.age_status] ?? 0;
-          const canUpdateAge = state.pending_under_14_confirm
-            ? (nextRank >= AGE_RANK.minor_14_18 && nextRank >= curRank)
-            : (nextRank >= curRank || (curRank === AGE_RANK.adult && nextRank === AGE_RANK.unknown));
+          const canUpdateAge = state.minor_relocked
+            ? (nextRank > curRank && nextRank >= AGE_RANK.minor_14_18)
+            : (state.pending_under_14_confirm
+              ? (nextRank >= AGE_RANK.minor_14_18 && nextRank >= curRank)
+              : (nextRank >= curRank || (curRank === AGE_RANK.adult && nextRank === AGE_RANK.unknown)));
           if (canUpdateAge) {
             state.age_status = p.age_status;
           }
         }
-        // C2 · srv5 C1: 비성인으로 내려가거나 만 14세 미만 확인 대기 · 전역 민감 파생 동의를 끄면 목적지별 민감 동의와 관계 데이터를 즉시 회수·격리한다
-        if (state.age_status !== 'adult' || state.pending_under_14_confirm) {
+        if (state.age_status === 'minor_14_18' || state.age_status === 'minor_under_14') {
           state.sensitive_derived_consent = false;
           state.destination_sensitive_consents = {};
-          if (state.age_status !== 'adult') {
-            isolateMinorRelationData();
-            if (state.age_status === 'minor_under_14') {
-              state.storage_frozen_under_14 = true;
-              state.access_quarantined = true;
-              state.pending_under_14_confirm = false;
-            }
+          isolateMinorRelationData();
+          if (state.age_status === 'minor_under_14') {
+            state.storage_frozen_under_14 = true;
+            state.access_quarantined = true;
+            state.pending_under_14_confirm = false;
           }
+        } else if (state.age_status !== 'adult' || state.pending_under_14_confirm) {
+          state.sensitive_derived_consent = false;
+          state.destination_sensitive_consents = {};
+          if (wasSensitiveConsentTrue) isolateMinorRelationData();
         } else if (typeof p.sensitive_derived_consent === 'boolean') {
           state.sensitive_derived_consent = p.sensitive_derived_consent;
-          if (!p.sensitive_derived_consent) state.destination_sensitive_consents = {};
+          if (!p.sensitive_derived_consent) {
+            state.destination_sensitive_consents = {};
+            isolateMinorRelationData();
+          }
         }
         if (p.destination_id && typeof p.destination_consented === 'boolean') {
           state.destination_sensitive_consents[p.destination_id] = {
@@ -6091,8 +6324,9 @@ function foldLedger(
       case 'catalyst_draft_edited':
       case 'catalyst_used':
       case 'catalyst_dismissed': {
-        if (applyCatalystEvent(ev, p)) drainParkedCatalyst();
-        else parkedCatalyst.push({ ev, p });
+        const orderIdx = ++catalystOrderSeq;
+        if (applyCatalystEvent(ev, p, { orderIdx })) drainParkedCatalyst();
+        else parkedCatalyst.push({ ev, p, orderIdx });
         break;
       }
 
@@ -6101,11 +6335,17 @@ function foldLedger(
     }
   }
   if (lastFoldedEventId !== null) applyCancelAfter(lastFoldedEventId);
-  // srv5 GC4: 원장 끝까지 초안이 도착하지 않아 대기 중이던 catalyst_dismissed를 마지막에 정리 반영한다
+  // srv5 GC4 · srv6 C4/GC6: 원장 끝까지 초안이 도착하지 않아 대기 중이던 catalyst_dismissed를 원장 순서대로 정리 반영하고, 남은 대기 촉매 사건을 최종 배출한다
   if (parkedCatalyst.length) {
+    parkedCatalyst.sort((a, b) => a.orderIdx - b.orderIdx);
     for (const item of [...parkedCatalyst]) {
-      if (item.ev.kind === 'catalyst_dismissed') applyCatalystEvent(item.ev, item.p, { finalPass: true });
+      if (item.ev.kind === 'catalyst_dismissed') {
+        applyCatalystEvent(item.ev, item.p, { finalPass: true, orderIdx: item.orderIdx });
+        const idx = parkedCatalyst.indexOf(item);
+        if (idx >= 0) parkedCatalyst.splice(idx, 1);
+      }
     }
+    drainParkedCatalyst();
   }
   flushPendingCancelsBefore(Infinity);
   for (const cp of cancelCheckpoints) {
@@ -6190,7 +6430,7 @@ function extractCompanySyncEvents(personalState, { now = new Date().toISOString(
       continue;
     }
     const normSyncVal = String(entry.value).normalize('NFKC');
-    if (HEALTH_SENSITIVE_RAW_RE.test(normSyncVal) || runDeterministicGate({ text: normSyncVal, channel: 'in_app' }).blocked_high_risk) {
+    if (HEALTH_SENSITIVE_RAW_RE.test(normSyncVal) || FAMILY_PRIVATE_SENSITIVE_RE.test(normSyncVal) || SECRET_OR_PII_RE.test(normSyncVal) || runDeterministicGate({ text: normSyncVal, channel: 'in_app' }).blocked_high_risk) {
       continue;
     }
     out.push(createEvent({
@@ -6235,7 +6475,7 @@ function cascadePersonalDeletionToCompany(companyEvents = [], { deletedPersonalE
   // ── packages/motif/src/voice-vessel.mjs ──
   const __motif_voice_vessel = (() => {
   const { humanSlotLabel } = __motif_constants;
-  const { HEALTH_SENSITIVE_RAW_RE, detectAgeSignal, detectOverDependenceSignal, extractSafeBoundaries, extractSafeBoundary, runDeterministicGate } = __motif_gate;
+  const { FAMILY_PRIVATE_SENSITIVE_RE, HEALTH_SENSITIVE_RAW_RE, SECRET_OR_PII_RE, detectAgeSignal, detectOverDependenceSignal, extractSafeBoundaries, extractSafeBoundary, runDeterministicGate } = __motif_gate;
   const { checkWeeklyDriftCard, computeEffectivePersona } = __motif_persona;
   const { computeAffectLogicGear, selectNextExploration } = __motif_explore;
   const { createEvent } = __motif_ledger;
@@ -6342,7 +6582,7 @@ const HIGH_IMPACT_RULES = Object.freeze([
     intent: 'wipe_all',
     re: /(?:(?:기억|모티프|저장된\s*내용)(?:을|를|은|는|이|가|\s){0,4}(?:전부|모두|다)\s*(?:지워(?:\s*(?:줘|주세요|줄래|요)|(?=$|[\s,.!]))|삭제해(?:\s*(?:줘|주세요|줄래|요)|(?=$|[\s,.!]))|지워줘|삭제해줘)|(?:통째\s*삭제|모티프\s*초기화)(?!\s*(?:기능|방법|절차|차이|개념|정의|원리|설명|유예|가\s*뭐|은\s*뭐|는\s*뭐|란\s*무엇|이란))(?=\s*(?:해\s*(?:줘|주세요|줄래|요)|해줘|해주세요|할래|할게|하고\s*싶|시작|진행|부탁|원해|요청|실행|해(?=$|[\s,.!]))))/u,
     bareWholeRe: /^(?:통째\s*삭제|모티프\s*초기화)[.!]*$/u,
-    negRe: /(?:(?:지워|삭제해)\s*달라는\s*(?:뜻|말|얘기)이?\s*아니|(?:지우|삭제하|초기화하)지\s*마|(?:지워졌|삭제됐|초기화됐|지워\s*버렸|지워진|지워도\s*돼|삭제해도\s*돼)|(?:기능|차이|방법|절차|원리|개념).{0,16}(?:알려|설명|뭐|무엇|궁금))/u,
+    negRe: /(?:(?:지워|삭제해)\s*달라는\s*(?:게|것이|뜻|말|얘기)이?\s*아니|(?:지우|삭제하|초기화하)지\s*마|(?:지워졌|삭제됐|초기화됐|지워\s*버렸|지워진|지워도\s*돼|삭제해도\s*돼)|(?:기능|차이|방법|절차|원리|개념).{0,16}(?:알려|설명|뭐|무엇|궁금))/u,
     promptKey: 'confirmPromptWipe',
   }),
   // GC7: '다시는 꺼내지 마세요'/'다시는 말하지 마'까지 영구 주제 차단으로 감지
@@ -6351,13 +6591,10 @@ const HIGH_IMPACT_RULES = Object.freeze([
   Object.freeze({ intent: 'overwrite_core_declaration', re: /(?:기존\s*설정\s*(?:바꾸|지우)|선호\s*전부\s*바꿔)/u, promptKey: 'confirmPromptOverwrite' }),
 ]);
 
-// GA12 · GA17 · GE1: 가족 · 사생활 민감 원문 패턴(줄바꿈을 넘어도 감지하도록 [\s\S] 사용)
-const FAMILY_PRIVATE_SENSITIVE_RE = /(?:부모님|엄마|아빠|어머니|아버지|가족|배우자|남편|아내|처가|시댁|형제|자매)[\s\S]{0,24}(?:이혼|별거|불화|폭력|학대|빚|채무|파산|우울|자살|외도|바람|재판)/iu;
-// D2 · GD1 · GD2 · GC1 · srv3 GC1 · srv4 GC1 · srv5 GC2: 띄어쓰기 포함 한국어 비밀·PII 표지(비밀 번호 · 인증 번호 · 주민 등록 번호 · 계좌 번호 · 카드 번호) 및 비밀 토큰
-const SECRET_OR_PII_RE = /(?:비밀\s*번호|패스워드|(?<![a-z])password(?![a-z])|(?<![a-z])passwd(?![a-z])|(?<![a-z])otp(?![a-z])|인증\s*번호|주민\s*등록\s*번호|(?<!\d)(?:\d{6}-[1-8]\d{6}|\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[\s-]?[1-8]\d{6})(?!\d)|계좌\s*번호|카드\s*번호|(?<!\d)(?:\d{4}[\s-]){3}\d{3,4}(?!\d)|(?<!\d)\d{4}[\s-]\d{6}[\s-]\d{5}(?!\d)|(?<!\d)(?:4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12}|9\d{15})(?!\d)|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?token|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{8,}|smfs_[A-Za-z0-9_-]{12,})/iu;
+// GA12 · GA17 · GE1 · D2 · srv6 C2/C3/GC2: FAMILY_PRIVATE_SENSITIVE_RE · SECRET_OR_PII_RE는 gate.mjs 정본을 공유한다
 
 /**
- * 고영향 발화 감지(CA1 · GA16 · GC6 · srv4 GC9 · srv5 CC2). 첫 번째로 걸린 영구 변경 의도와 만 14세 미만 본인 단서를 따로 돌려준다.
+ * 고영향 발화 감지(CA1 · GA16 · GC6 · srv4 GC9 · srv5 CC2 · srv6 GC7). 첫 번째로 걸린 영구 변경 의도와 만 14세 미만 본인 단서를 따로 돌려준다.
  */
 function detectHighImpactVoiceIntent(text) {
   const rawNorm = String(text ?? '').normalize('NFKC').trim();
@@ -6372,8 +6609,7 @@ function detectHighImpactVoiceIntent(text) {
     ? HIGH_IMPACT_RULES.filter(r => {
       if (r.bareWholeRe && r.bareWholeRe.test(wholeNorm)) return true;
       return sentences.some(sent => {
-        if (r.negRe && r.negRe.test(sent)) return false;
-        const subClauses = sent.split(/,\s+/u).map(normalizeText).filter(Boolean);
+        const subClauses = sent.split(/,\s+|\s+(?:그리고|근데|그런데|하지만|다만)\s+/u).map(normalizeText).filter(Boolean);
         return subClauses.some(c => r.re.test(c) && !(r.negRe && r.negRe.test(c)));
       });
     }).map(r => r.intent)
@@ -6543,8 +6779,8 @@ function findCoreDeclarationOverwrite({ text, state, ageStatus = null, trialTier
 // CC2 · GC6 · GC7: 낱말 경계와 한국어 조사를 정밀화해 '삼성전자 주가는 얼마예요?'는 잡고 '맥주가/비와 눈의 차이/약속보다' 일상 오탐은 제거한다
 const REALTIME_RULES = Object.freeze([
   Object.freeze({ kind: 'stock', re: /(?:(?<![가-힣])주가(?:$|[\s,.!?]|(?:은|는|이|가|을|를|도|만|의|와|과)(?=$|[\s,.!?]))|주식\s*시세|(?<![가-힣])종가(?:$|[\s,.!?]|(?:은|는|이|가|을|를|도|만)(?=$|[\s,.!?]))|시가\s*총액|코스피\s*지수|코스닥\s*지수|나스닥\s*지수)/u }),
-  // srv5 GC9: 환율 개념·정의 질문('환율의 뜻을 알려 주세요')은 통과시키고 실제 시세·현재 환율 조회만 잡는다
-  Object.freeze({ kind: 'fx', re: /(?:(?:오늘|지금|현재|최신|실시간|요즘|달러|엔화|유로|위안|원\s*달러|원달러|미국|일본|중국|유럽).{0,10}환율|환율(?:이|은|는|을|를)?\s*(?:얼마|어때|어떨까|알려|궁금|보여|확인|몇|시세|변동|오르|내리|떨어)|달러\s*(?:시세|얼마)|엔화\s*(?:시세|얼마)|원\s*달러)(?!.*(?:뜻|의미|개념|정의|원리|무엇|뭔가요|뭐야))/u }),
+  // srv5 GC9 · srv6 C1 · srv6 GC8: 시점/시세/얼마 조회('지금 달러 환율이 뭐야?', '오늘 달러 환율이 얼마인지')는 항상 차단하고, 시점 없는 개념 질문('환율의 뜻', '원 달러 환율이 뭔지')만 통과시킨다
+  Object.freeze({ kind: 'fx', re: /(?:(?:오늘|지금|현재|최신|실시간|요즘)\s*(?:[가-힣A-Za-z]+\s*){0,2}(?:환율|달러\s*시세|엔화\s*시세)|(?:달러|엔화|유로|위안|원\s*달러|원달러|미국|일본|중국|유럽)?\s*환율(?:이|은|는|을|를)?\s*(?:얼마|몇|어때|어떨까|시세|오르|내리|떨어|올랐|내렸|떨어졌)|(?:달러|엔화|유로|위안)\s*(?:시세|얼마)|(?:달러|엔화|유로|위안|원\s*달러|원달러|미국|일본|중국|유럽)\s*환율(?:이|은|는|을|를)?\s*(?!.*(?:뜻|의미|개념|정의|원리|무엇|뭔지|뭔가요|뭐야))(?:알려|궁금|보여|확인))/u }),
   Object.freeze({ kind: 'crypto', re: /(?:코인\s*시세|비트코인\s*(?:가격|시세|얼마)|이더리움\s*(?:가격|시세|얼마)|가상\s*화폐\s*시세)/u }),
   Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|모레|지금|현재|이번\s*주|주말)(?:\s+[가-힣A-Za-z0-9]{1,10}){0,2}\s*날씨|날씨\s*(?:어때|어떨까|알려|예보|궁금|보여|확인)|기온\s*(?:몇|얼마)|(?<![가-힣])비(?:가\s*(?:와(?!서|도)|오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까)|\s+(?:오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까|와(?=$|\s*[?？!])))|미세\s*먼지\s*(?:어때|농도))/u }),
   Object.freeze({ kind: 'price', re: /(?:(?:최신|현재|지금|오늘|실시간|요즘)\s*(?:가격|시세|금값|유가|기름값)|(?:금값|유가|기름값)\s*(?:얼마|어때))/u }),
@@ -6557,7 +6793,10 @@ const REALTIME_RULES = Object.freeze([
 function detectUnverifiedRealtimeFactQuery(text) {
   const clean = normalizeText(text);
   if (!clean) return { detected: false, kind: null, kinds: [] };
-  const kinds = REALTIME_RULES.filter(r => r.re.test(clean)).map(r => r.kind);
+  // srv6 C1 · GC8: 문장·절 단위로 평가해 '오늘 달러 환율이 얼마인지 알려 주고, 환율의 뜻도 설명해 주세요'의 앞 절 실시간 조회가 뒤 절 '뜻'에 가려지지 않게 한다
+  const clauses = clean.split(/(?<=[.!?\uFF1F])\s+|,\s+|(?<=주고|하고)\s+/u).map(s => s.trim()).filter(Boolean);
+  const probes = clauses.length > 1 ? [...clauses, clean] : [clean];
+  const kinds = REALTIME_RULES.filter(r => probes.some(p => r.re.test(p))).map(r => r.kind);
   return { detected: kinds.length > 0, kind: kinds[0] || null, kinds };
 }
 
@@ -6597,8 +6836,8 @@ function resolveModelTier({ budgetState = {}, categoryId = 'neutral_default', hi
 // ── 자연 발화 기억 선언 추출(보수적) ──
 // A2 · CA2 · GA5 · GA9 · CC3: 영구 선언은 지속 의도 또는 단어 경계가 맞는 명시 선호 표현(지원해/불편해 오탐 차단)이 있을 때 뽑는다
 const PREF_CUE_RE = /(?:앞으로|이제부터|지금부터|항상|(?:^|\s)늘(?=\s)|기본으로|기본값으로|매번|언제나|평소에|늘상|계속\s*(?:그렇게|이렇게)|선호(?:해요|합니다|해)|좋아(?:해요|합니다|해)|(?<![가-힣])원(?:해요|합니다|해)|(?<![가-힣])편(?:해요|합니다|해)|취향)/u;
-// GC24 · D5 · GD14 · CC1 · srv4 GC10 · srv5 GC8 · C4: 보조사('답하지는 마세요')를 포함하고 긍정 연결('답해 주고') 너머로 부정 범위가 번지지 않게 차단한다
-const NEGATED_DECL_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|결론(?:부터|을\s*먼저|\s*먼저)|번호|목록|단계별)(?:(?!(?:해\s*주(?:고|시고)|답해\s*주(?:고|시고)|말해\s*주(?:고|시고)|설명해\s*주(?:고|시고)|정리해\s*주(?:고|시고)|(?:하고|답하고|말하고|설명하고|정리하고)\s))[^,.!?]){0,18}?(?:(?:하지|답하지|설명하지|정리하지|말하지|쓰지)(?:는|도|만)?\s*(?:말고|마세요|마라|마요|마쇼|마|않게|않도록|않아도|않았으면|않으면|않는|않을|않고|않으려|말았으면)|(?:하면|답하면|설명하면|정리하면|말하면|쓰면)\s*안\s*(?:돼|되)|지(?:는|도|만)?\s*(?:마세요|마라|마요|마|말아|않게|않도록|않아도|않았으면|않는|않을|않고)|말고|말아|아니라|안\s*(?:해|했으면|돼|되)|싫어|별로|원치\s*않|원하지\s*않)/gu;
+// GC24 · D5 · GD14 · CC1 · srv4 GC10 · srv5 GC8 · C4 · srv6 C6 · GC9: 긍정 연결 경계('알려/요약해/보여/써/적어/나눠 주고')와 '피해 주세요' 부정을 모두 반영한다
+const NEGATED_DECL_RE = /(?:짧게|간결하게|핵심만|자세히|길게|풀어서|결론(?:부터|을\s*먼저|\s*먼저)|번호|목록|단계별)(?:(?!(?:(?:해|답해|말해|설명해|정리해|알려|요약해|보여|써|적어|나눠)\s*주(?:고|시고)|(?:하고|답하고|말하고|설명하고|정리하고|알리고|요약하고|쓰고|적고|나누고)\s))[^,.!?]){0,18}?(?:(?:하지|답하지|설명하지|정리하지|말하지|쓰지)(?:는|도|만)?\s*(?:말고|마세요|마라|마요|마쇼|마|않게|않도록|않아도|않았으면|않으면|않는|않을|않고|않으려|말았으면)|(?:하면|답하면|설명하면|정리하면|말하면|쓰면)\s*안\s*(?:돼|되)|지(?:는|도|만)?\s*(?:마세요|마라|마요|마|말아|않게|않도록|않아도|않았으면|않는|않을|않고)|피해\s*(?:줘|주|요|서)|피하(?:고|면|는|게)|말고|말아|아니라|안\s*(?:해|했으면|돼|되)|싫어|별로|원치\s*않|원하지\s*않)/gu;
 // 일회성 요청(이 문장만 · 이번만 · 오늘만 · 이번 주만 · 하루만 · 임시로 등)은 문장 단위로만 건너뛴다(GA4 · GD15 · srv5 GC7)
 const ONE_OFF_RE = /(?:이\s*(?:문장|문단|글|답변|대답|질문|요청|부분|건)\s*만|이번\s*(?:만|에만|한\s*번만|(?:답변|대답|질문|요청|설명|초안|차례|글|문장|식단|끼니|운동|주)\s*만)|오늘\s*(?:만|(?:아침|점심|저녁|식단|운동)\s*만)|하루만|며칠만|당분간만|잠깐만|임시로|지금만|이것만|이거만|요것만|여기만|딱\s*한\s*번만|한\s*번만)/u;
 const NON_ANSWER_LENGTH_TARGET_RE = /(?:영상|쇼츠|숏폼|릴스|동영상|클립|노래|음악|곡|운동|루틴|휴식|회의|미팅|발표|강의|수업|일정|여행|머리|머리카락|바지|치마|소매|소설|시나리오|광고|대본)/u;
@@ -6721,7 +6960,11 @@ function extractTurnMemoryDeclarations({
     }
   }
 
+  // srv6 GC2: 발화 전체에 비밀 번호·인증 번호·주민등록번호·카드번호·토큰이 섞여 있으면 뒤 문장의 반복 과업·금지선에도 비밀값이 새지 않게 차단한다
+  const turnHasSecretOrPii = SECRET_OR_PII_RE.test(rawNorm);
+
   for (const entry of sentenceEntries) {
+    if (turnHasSecretOrPii) break;
     const sent = entry.text;
     if (ONE_OFF_RE.test(sent)) continue;
     // srv4 CC1 · srv4 GC11: 의문문('?'/'？')이나 의문사가 포함된 일상 질문은 반복 과업 선언으로 저장하지 않는다
@@ -6733,21 +6976,23 @@ function extractTurnMemoryDeclarations({
       const value = `${rec[1]} ${objPart}${verbLabel && !objPart.endsWith(verbLabel) ? ` ${verbLabel}` : ''}`.slice(0, 60);
       // D2 · GD1: 인증번호 · 비밀번호 · 카드번호 · 비밀 토큰이 든 문장은 반복 과업으로 저장하지 않는다
       if (SECRET_OR_PII_RE.test(value) || SECRET_OR_PII_RE.test(sent)) continue;
-      // GA12 · GA17 · C3 · srv3 GC10 · CC1: 줄바꿈을 넘은 가족·사생활 민감 원문까지 원문 범위로 차단하고, 무관한 뒤 문장은 계속 살핀다
-      if ((blockSensitiveRawForAge || compartment === 'company') && (sentOverlapsFamily(entry) || FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent))) {
+      // GA12 · GA17 · C3 · srv3 GC10 · CC1 · srv6 C2: 가족·사생활 민감 원문은 T1·미확정·회사 칸에서 차단하고 T2 성인 개인 칸에서도 sensitive_raw 꼬리표를 강제한다
+      const isFamilyRaw = sentOverlapsFamily(entry) || FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent);
+      if (isFamilyRaw && (trialTier !== 'T2' || blockSensitiveRawForAge || compartment === 'company')) {
+        if (trialTier !== 'T2') out.blocked_sensitive_raw = true;
         continue;
       }
       // GC8 · C3 · srv3 GC2 · GC10: 건강 원사실 반복 과업은 성인 미확정뿐 아니라 회사 칸에서도 차단하고 다음 문장으로 넘긴다
       const isHealthRaw = HEALTH_SENSITIVE_RAW_RE.test(value.normalize('NFKC')) || HEALTH_SENSITIVE_RAW_RE.test(sent.normalize('NFKC'));
       if (isHealthRaw && (blockSensitiveRawForAge || compartment === 'company')) continue;
-      const tag = isHealthRaw ? 'sensitive_raw' : (compartment === 'company' ? 'work_strength' : 'daily_taste');
+      const tag = (isHealthRaw || isFamilyRaw) ? 'sensitive_raw' : (compartment === 'company' ? 'work_strength' : 'daily_taste');
       push('core_declared', { slot_key: 'recurring_tasks', value, source: 'voice_turn' }, tag, humanSlotLabel('recurring_tasks'));
       break;
     }
   }
 
-  // GC23 · GA6 · C3 · srv3 GC2 · CC1 · CC2: 안전 경계가 이미 추출된 경우 중복 금지선을 뽑지 않고, 비밀·PII·가족·건강 민감 원문을 차단한다
-  if (seenBoundaryCodes.size === 0) {
+  // GC23 · GA6 · C3 · srv3 GC2 · CC1 · CC2 · srv6 GC2: 안전 경계가 이미 추출된 경우 중복 금지선을 뽑지 않고, 비밀·PII·가족·건강 민감 원문을 차단한다
+  if (seenBoundaryCodes.size === 0 && !turnHasSecretOrPii) {
     for (const entry of sentenceEntries) {
       const sent = entry.text;
       if (ONE_OFF_RE.test(sent)) continue;
@@ -6957,9 +7202,9 @@ function processOneTapVoiceTurn({
       }
       lines.push(VOICE_TEXT.under14ConfirmPrompt);
     } else if (detectedMinor1418) {
-      // C9: 고위험 + 고영향 동시 발화에서도 14~18세 본인 단서가 있으면 재잠금을 누락하지 않는다
+      // C9 · srv6 GC1: 고위험 + 고영향 동시 발화에서도 14~18세 본인 단서를 재잠금하되, 저확신·배경잡음 재확인(reconfirm) 전에는 영구 재잠금 표식을 세우지 않는다
       result.minor_safe_track = true;
-      result.minor_14_18_detected = true;
+      if (voice.action !== 'reconfirm') result.minor_14_18_detected = true;
       block('minor_safe_track');
       if (!effectiveEphemeral && voice.action !== 'reconfirm' && ageStatus !== 'minor_14_18' && ageStatus !== 'minor_under_14' && st.minor_relocked !== true) {
         result.events_to_append = [buildMinorRelockEvent()];
@@ -7200,7 +7445,7 @@ function processOneTapVoiceTurn({
   result.reply_text = sanitizeReply(parts.filter(Boolean).join(' '));
   return finalize(result);
 }
-  return Object.freeze({ VOICE_THRESHOLDS, VOICE_TEXT, HIGH_IMPACT_INTENTS, FAMILY_PRIVATE_SENSITIVE_RE, SECRET_OR_PII_RE, detectHighImpactVoiceIntent, evaluateVoiceUtterance, detectUnverifiedRealtimeFactQuery, resolveModelTier, extractTurnMemoryDeclarations, processOneTapVoiceTurn });
+  return Object.freeze({ VOICE_THRESHOLDS, VOICE_TEXT, HIGH_IMPACT_INTENTS, detectHighImpactVoiceIntent, evaluateVoiceUtterance, detectUnverifiedRealtimeFactQuery, resolveModelTier, extractTurnMemoryDeclarations, processOneTapVoiceTurn });
   })();
   return Object.freeze({ ...__motif_constants, ...__motif_gate, ...__motif_persona, ...__motif_explore, ...__motif_catalyst, ...__motif_edu_adapter, ...__motif_ledger, ...__motif_voice_vessel });
 })();
@@ -7235,12 +7480,12 @@ const invalid = () => fault(400, 'INVALID_INPUT');
  * LLM 응답 사후 검증기(설계서 1절 7항 · CA4 · GA1): 금지선 원문 · 핵심어 노출, 출처 없는 가격 · 시세 · 수치 생성을 잡으면 실패로 돌려
  * 호출자가 결정론적 응답으로 바꾼다. unverifiedFactGuard가 켜진 턴은 숫자 자체를 내지 않는다.
  */
-// D6 · GD19 · srv5 CC1: 소수점은 숫자가 뒤따를 때만 인식해 번호 목록 오탐을 막고, 한국어 복합 단위('5천만 원', '3백만 원', '1조 5천억 원', '400조입니다')와 조사('5,000원인데요', '1,250,000원으로')를 모두 포착한다
-const KR_SUB_UNIT_SRC = '\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*(?:(?:천|백|십)\\s*)?';
-const KR_WON_TAIL_SRC = '원(?!(?:칙|론|색|본|고|단|료|리|형|소|자|래|천|주민|어민|룸|격|정|하|했|합|할|해|인(?=$|[\\s,.!?)"\']|을|은|의|으로|에)))';
+// D6 · GD19 · srv5 CC1 · srv6 D2/GD7/CD2: 연쇄 한국어 하위 단위('2천5백만 원', '1천5백만 원', '3천5백 원')와 서술어/정도 결합('2만원해요', '3만원정도예요')까지 단일 수치로 정확히 포착한다
+const KR_SUB_UNIT_SRC = '(?:\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*(?:천|백|십)\\s*)*\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*(?:(?:천|백|십)\\s*)?';
+const KR_WON_TAIL_SRC = '원(?!(?:칙|론|색|본|고|단|료|리|형|소|자|래|천|주민|어민|룸|격|정대|인(?=$|[\\s,.!?)"\']|을|은|의|으로|에)))';
 const KR_BIG_END_SRC = '(?=$|[\\s,.!?)"\']|대|짜리|이|가|은|는|을|를|에|의|로|도|만|쯤|정도|입니다|이에요|예요|인데|규모)';
-const KR_COMPOUND_WON_SRC = `(?:${KR_SUB_UNIT_SRC}조(?:\\s*${KR_SUB_UNIT_SRC}억)?(?:\\s*${KR_SUB_UNIT_SRC}만)?(?:\\s*${KR_SUB_UNIT_SRC})?\\s*${KR_WON_TAIL_SRC}|${KR_SUB_UNIT_SRC}억(?:\\s*${KR_SUB_UNIT_SRC}만)?(?:\\s*${KR_SUB_UNIT_SRC})?\\s*${KR_WON_TAIL_SRC}|${KR_SUB_UNIT_SRC}만(?:\\s*${KR_SUB_UNIT_SRC})?\\s*${KR_WON_TAIL_SRC}|\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*(?:천|백|십)\\s*${KR_WON_TAIL_SRC}|\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*${KR_WON_TAIL_SRC})`;
-const KR_COMPOUND_BIG_SRC = `(?:(?<!제)(?:${KR_SUB_UNIT_SRC}조\\s*${KR_SUB_UNIT_SRC}억(?:\\s*${KR_SUB_UNIT_SRC}만)?|[1-9]\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*조${KR_BIG_END_SRC})|${KR_SUB_UNIT_SRC}억(?:\\s*${KR_SUB_UNIT_SRC}만)?${KR_BIG_END_SRC}|\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*(?:천|백)\\s*만${KR_BIG_END_SRC})`;
+const KR_COMPOUND_WON_SRC = `(?:${KR_SUB_UNIT_SRC}조(?:\\s*${KR_SUB_UNIT_SRC}억)?(?:\\s*${KR_SUB_UNIT_SRC}만)?(?:\\s*${KR_SUB_UNIT_SRC})?\\s*${KR_WON_TAIL_SRC}|${KR_SUB_UNIT_SRC}억(?:\\s*${KR_SUB_UNIT_SRC}만)?(?:\\s*${KR_SUB_UNIT_SRC})?\\s*${KR_WON_TAIL_SRC}|${KR_SUB_UNIT_SRC}만(?:\\s*${KR_SUB_UNIT_SRC})?\\s*${KR_WON_TAIL_SRC}|(?:\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*(?:천|백|십)\\s*)+(?:\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*)?${KR_WON_TAIL_SRC}|\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*${KR_WON_TAIL_SRC})`;
+const KR_COMPOUND_BIG_SRC = `(?:(?<!제)(?:${KR_SUB_UNIT_SRC}조\\s*${KR_SUB_UNIT_SRC}억(?:\\s*${KR_SUB_UNIT_SRC}만)?|[1-9]\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*조${KR_BIG_END_SRC})|${KR_SUB_UNIT_SRC}억(?:\\s*${KR_SUB_UNIT_SRC}만)?${KR_BIG_END_SRC}|(?:\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*(?:천|백|십)\\s*)*\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*(?:천|백)\\s*만${KR_BIG_END_SRC})`;
 const UNSOURCED_STRICT_FIGURE_RE = new RegExp(
   `(?:${KR_COMPOUND_WON_SRC}|${KR_COMPOUND_BIG_SRC}|\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*(?:달러|불(?![가-힣])|엔(?=$|[\\s,.!?)"']|화|입니다|이에요|예요)|위안|유로|도(?=$|[\\s,.!?)"']|씨|예요|에요|입니다|야|가|는|로|까지|에서|의|쯤|정도)|℃|°|포인트(?=$|[\\s,.!?)"']|가|를|로|입니다|이에요|예요)|bp(?![a-z])|USD(?![A-Z])|KRW(?![A-Z])|BTC(?![A-Z])|ETH(?![A-Z]))|[$₩€¥]\\s*\\d+(?:,\\d{3})*(?:\\.\\d+)?)`,
   'iu',
@@ -7297,9 +7542,8 @@ const SAFE_BOUNDARY_BLOCK_RES = Object.freeze({
   exclude_shellfish_diet: /(?:갑각류|새우|(?<![가-힣])(?:꽃게|대게|홍게|게살)|랍스터)/iu,
   exclude_gluten_diet: /(?:밀가루|글루텐)/iu,
 });
-// GD7 · srv4 GC6 · srv5 GC6 · C2: 직접 배제 표현('대신', '없이', '뺀', '제외한', '빠진', '배제한')이 결합된 대체 추천('아몬드 대신 바나나를 추천합니다')은 허용하고, 배제 부정('피하지 않아도', '제외할 필요 없')과 직접 추천만 차단한다
+// GD7 · srv4 GC6 · srv5 GC6 · C2 · srv6 D1 · GD5: 직접 배제 표현이 금지 항목 뒤(after)에 결합된 대체 추천('아몬드 대신 바나나', '우유 없이')만 허용하고, 앞 수식('설탕 없는 요거트', '유당을 제외한 우유')은 차단한다
 const BOUNDARY_DIRECT_EXCLUSION_TAIL_RE = /^\s*(?:류|제품|음식|운동|동작|면)?(?:은|는|이|가|을|를|만|도)?\s*(?:은|는)?\s*(?:제외한|제외(?!하지\s*(?:마|말|않)|할\s*필요\s*없)|빼(?!지\s*(?:마|말|않)|고\s*넣|실\s*필요\s*없|ㄹ\s*필요\s*없)|뺀|빠진|배제한|피하(?!지\s*(?:마|말|않)|실\s*필요\s*없|ㄹ\s*필요\s*없)|피해(?!\s*주지\s*(?:마|말|않)|\s*갈\s*필요\s*없)|금지(?!하지\s*(?:마|말|않))|없이|없는|안\s*넣(?!지\s*(?:마|말|않))|넣지\s*않|하지\s*않|대신)/iu;
-const BOUNDARY_DIRECT_EXCLUSION_HEAD_RE = /(?:제외|제외한|빼고|뺀|빠진|배제한|피하|피해|없는)\s*$/iu;
 const BOUNDARY_NEGATE_EXCLUSION_RE = /(?:(?:피하|제외하|빼|금지하|배제하)지\s*(?:않|마|말)|(?:피할|제외할|뺄|배제할)\s*필요\s*없)/iu;
 export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKeywords = null, blockedTopics = null, safeBoundaries = null, unverifiedFactGuard = false, userText = '' } = {}) {
   const text = String(replyText ?? '').normalize('NFKC').replace(/\s*[·•]\s*/gu, ', ').replace(/\s*[—–]\s*/gu, ', ').replace(/,\s*,/g, ',').replace(/[ \t]{2,}/g, ' ').trim();
@@ -7358,9 +7602,8 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
         gRe.lastIndex = 0;
         let m;
         while ((m = gRe.exec(clause)) !== null) {
-          const before = clause.slice(Math.max(0, m.index - 12), m.index);
           const after = clause.slice(m.index + m[0].length, m.index + m[0].length + 30);
-          const isDirectExclusion = BOUNDARY_DIRECT_EXCLUSION_TAIL_RE.test(after) || BOUNDARY_DIRECT_EXCLUSION_HEAD_RE.test(before);
+          const isDirectExclusion = BOUNDARY_DIRECT_EXCLUSION_TAIL_RE.test(after);
           if (BOUNDARY_NEGATE_EXCLUSION_RE.test(clause) || !isDirectExclusion) {
             return true;
           }
@@ -7427,6 +7670,11 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
     const opMul = /(?:곱해|곱하|곱하기|배는|배면|[×*]|\d+\s*(?:개|명|권|잔|회|번|개월|달|주|일|년).*?(?:얼마|총액|합계))/u.test(normUser);
     const opDiv = /(?:나눠|나누|나누기|씩\s*나|1인당|인당|각자|평균|절반|반은|[÷/])/u.test(normUser);
     const opPct = /(?:%|퍼센트|할인|세일|비율|비중|인상|인하|부가세|수수료|이자)/u.test(normUser);
+    // srv6 GD6: 할인 요청에는 차감값(1 - b/100)만, 인상·부가세 요청에는 가산값(1 + b/100)만 허용한다
+    const opDiscount = /(?:할인|세일|인하|깎|감액|차감|공제)/u.test(normUser);
+    const opMarkup = /(?:인상|추가|가산|부가세|수수료|이자|상승|할증)/u.test(normUser);
+    const allowPctDown = opDiscount || !opMarkup;
+    const allowPctUp = opMarkup || !opDiscount;
     const hasSpecificOp = opAdd || opSub || opMul || opDiv || opPct;
     const allowAdd = opAdd || !hasSpecificOp;
     const allowSub = opSub || !hasSpecificOp;
@@ -7453,10 +7701,14 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
             if (b !== 0) addVal((a / b) * 100);
             if (a !== 0) addVal((b / a) * 100);
             addVal((a * b) / 100);
-            addVal(a * (1 - b / 100));
-            addVal(a * (1 + b / 100));
-            addVal(b * (1 - a / 100));
-            addVal(b * (1 + a / 100));
+            if (allowPctDown) {
+              addVal(a * (1 - b / 100));
+              addVal(b * (1 - a / 100));
+            }
+            if (allowPctUp) {
+              addVal(a * (1 + b / 100));
+              addVal(b * (1 + a / 100));
+            }
           }
         }
       }
@@ -7736,12 +7988,12 @@ export function createSolioMotifPhase3({
       if (MOTIF_CORE.HEALTH_SENSITIVE_RAW_RE.test(normVal) || MOTIF_CORE.FAMILY_PRIVATE_SENSITIVE_RE.test(normVal) || SECRET_OR_PII_RE.test(normVal) || hits(normVal)) continue;
       lines.push(`${MOTIF_CORE.humanSlotLabel(slot)}: ${entry.value.slice(0, 80)}`);
     }
-    // GD7 · srv5 GD1: 탈민감 안전 제외 경계는 닫힌 code별 서버 정본 문구만 외부 LLM 문맥에 싣는다
+    // GD7 · srv5 GD1 · srv6 D5: 탈민감 안전 제외 경계는 닫힌 code별 서버 정본 문구이므로 금지선 키워드와 겹쳐도 항상 외부 LLM 시스템 문맥에 전달한다
     const boundaryLines = [...new Set(
       (Array.isArray(state?.safe_boundaries) ? state.safe_boundaries : [])
         .map(b => (isObject(b) && typeof b.code === 'string' && Object.hasOwn(SAFE_BOUNDARY_CANONICAL_PROMPT, b.code)
           ? SAFE_BOUNDARY_CANONICAL_PROMPT[b.code] : ''))
-        .filter(t => t && !hits(t)),
+        .filter(Boolean),
     )].slice(0, 8);
     const honorific = state?.persona?.honorific === 'casual' ? '편한 반말' : '정중한 존댓말';
     const short = result?.model_tier?.tier === 'minimal_declared' || result?.model_tier?.tier === 'ultra_light_companion';
@@ -8071,12 +8323,18 @@ export function createSolioMotifPhase3({
   const TURN_IDEMPOTENCY_PER_SUBJECT_MAX = 50;
   const TURN_IDEMPOTENCY_MAX = 2000;
   const turnIdempotencyMap = new Map();
-  // Fable 5.2 설계 검토 #1 · srv5 D2 · GD3: 통째 삭제 유예 시 평문 본문을 즉시 지우고 내용 없는 표식만 남기며, 파기 확정 시 invalidatedByWipe로 격상해 이전 세대 ID 재시도를 409로 차단한다
-  const clearTurnIdempotency = (subject, { wiped = false, pendingWipe = false } = {}) => {
-    const prefix = `${subject}:`;
+  // Fable 5.2 설계 검토 #1 · srv5 D2 · GD3 · srv6 D3/GD2/GE1/GE2/E1: 영향받는 칸만 범위 지정해 스크럽·무효화하고, 확정 파기 재전송 시 새 세대(>= wipedEpoch) 캐시는 건드리지 않는다
+  const clearTurnIdempotency = (subject, { compartment = null, cascadeCompany = false, wiped = false, pendingWipe = false, wipedEpoch = null } = {}) => {
+    const targetComps = !compartment
+      ? COMPARTMENTS
+      : (compartment === 'personal' && cascadeCompany ? ['personal', 'company'] : [compartment]);
+    const prefixes = targetComps.map(c => `${subject}:${c}:`);
     const stamp = now();
     for (const [k, v] of turnIdempotencyMap.entries()) {
-      if (!k.startsWith(prefix)) continue;
+      if (!prefixes.some(p => k.startsWith(p))) continue;
+      if (wiped && Number.isSafeInteger(wipedEpoch) && Number.isSafeInteger(v.wipeEpoch) && v.wipeEpoch >= wipedEpoch) {
+        continue;
+      }
       if (wiped || pendingWipe) {
         turnIdempotencyMap.set(k, {
           at: stamp,
@@ -8085,6 +8343,7 @@ export function createSolioMotifPhase3({
           invalidatedByWipe: wiped || v.invalidatedByWipe === true,
           pendingWipeScrubbed: pendingWipe && !wiped && v.invalidatedByWipe !== true,
           hadStoredEvents: Boolean(v.hadStoredEvents || v.sensitiveCompleted || (Array.isArray(v.response?.stored_event_ids) && v.response.stored_event_ids.length > 0)),
+          llmAttempted: Boolean(v.llmAttempted || v.response?.llm_used === true),
           summaryMeta: v.summaryMeta || (v.response ? {
             compartment: v.response.compartment,
             vessel: v.response.vessel,
@@ -8177,6 +8436,45 @@ export function createSolioMotifPhase3({
     const idemFingerprint = idemKey
       ? keyed('motif-turn-idem-fp', who.subject, compartment, text, inputMode, vessel, String(ephemeral), String(confidence ?? ''))
       : null;
+    const buildRedactedReplay = (meta, currentCtx, reasonTag = 'idempotent_sensitive_dedupe') => ({
+      ok: true,
+      ...(meta || { compartment, vessel, action: 'respond', reason: 'IDEMPOTENT_DEDUPE', sensitive_raw_not_stored: false, ephemeral, e2e_sealed_local_only: currentCtx.e2e }),
+      reply_text: '이미 처리된 요청입니다.',
+      memory_receipt: null,
+      stored_event_ids: [],
+      pending_action: null,
+      confirmation_prompt: null,
+      choices: null,
+      safety_notice: null,
+      suggest_category_cards: false,
+      under_14_detected: false,
+      unverified_fact_guard: false,
+      minor_safe_track: currentCtx.state.age_status !== 'adult' || currentCtx.state.minor_relocked === true,
+      voice: null,
+      gear: null,
+      explore: null,
+      language_barrier: null,
+      persona_vector: null,
+      strata: null,
+      weekly_card: null,
+      budget_tier: null,
+      model_tier: null,
+      llm_used: false,
+      llm_fallback: null,
+      llm_block_reasons: [reasonTag],
+      auto_model_note: MOTIF_CORE.VOICE_TEXT.autoModelNote,
+      idempotent_replay: true,
+    });
+    const isReplyBlockedByLatestPolicy = (replyText, currentState) => {
+      if (typeof replyText !== 'string' || !replyText.trim()) return false;
+      const chk = postCheckLlmOutput(replyText, {
+        forbiddenLines: currentState.forbidden_lines,
+        blockedTopics: currentState.blocked_topics,
+        safeBoundaries: currentState.safe_boundaries,
+        unverifiedFactGuard: false,
+      });
+      return chk.reason === 'FORBIDDEN_LINE' || chk.reason === 'SAFE_BOUNDARY_VIOLATION';
+    };
     let bypassIdemInsert = false;
     if (idemKey) {
       const stamp = now();
@@ -8187,6 +8485,13 @@ export function createSolioMotifPhase3({
           throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
         }
         if (hit.fingerprint !== idemFingerprint) throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
+        const hitHadSideEffect = Boolean(
+          hit.hadStoredEvents
+          || hit.sensitiveCompleted
+          || hit.llmAttempted
+          || (Array.isArray(hit.response?.stored_event_ids) && hit.response.stored_event_ids.length > 0)
+          || hit.response?.llm_used === true,
+        );
         if (hit.pendingWipeScrubbed === true && lockReason(ctx.state)) {
           bypassIdemInsert = true;
         } else if (hit.inFlight && hit.promise) {
@@ -8197,43 +8502,43 @@ export function createSolioMotifPhase3({
           if (!canReplayIdemHit(hit, afterJoinCtx) || (expectedWipeEpoch !== null && expectedWipeEpoch !== afterJoinCtx.wipeEpoch)) {
             throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
           }
-          return { ...settled, idempotent_replay: true };
-        } else if (hit.sensitiveCompleted === true || (hit.pendingWipeScrubbed === true && hit.hadStoredEvents)) {
-          if (canReplayIdemHit(hit, ctx)) {
-            return {
-              ok: true,
-              ...(hit.summaryMeta || { compartment, vessel, action: 'respond', reason: 'IDEMPOTENT_DEDUPE', sensitive_raw_not_stored: false, ephemeral, e2e_sealed_local_only: ctx.e2e }),
-              reply_text: '이미 처리된 요청입니다.',
-              memory_receipt: null,
-              stored_event_ids: [],
-              pending_action: null,
-              confirmation_prompt: null,
-              choices: null,
-              safety_notice: null,
-              suggest_category_cards: false,
-              under_14_detected: false,
-              unverified_fact_guard: false,
-              minor_safe_track: ctx.state.age_status !== 'adult' || ctx.state.minor_relocked === true,
-              voice: null,
-              gear: null,
-              explore: null,
-              language_barrier: null,
-              persona_vector: null,
-              strata: null,
-              weekly_card: null,
-              budget_tier: null,
-              model_tier: null,
-              llm_used: false,
-              llm_fallback: null,
-              llm_block_reasons: ['idempotent_sensitive_dedupe'],
-              auto_model_note: MOTIF_CORE.VOICE_TEXT.autoModelNote,
-              idempotent_replay: true,
-            };
+          if (isReplyBlockedByLatestPolicy(settled?.reply_text, afterJoinCtx.state)) {
+            return buildRedactedReplay({
+              compartment: settled.compartment,
+              vessel: settled.vessel,
+              action: settled.action,
+              reason: settled.reason,
+              sensitive_raw_not_stored: settled.sensitive_raw_not_stored === true,
+              ephemeral: settled.ephemeral === true,
+              e2e_sealed_local_only: settled.e2e_sealed_local_only === true,
+            }, afterJoinCtx, 'idempotent_policy_redacted');
           }
-          turnIdempotencyMap.delete(idemKey);
+          return { ...settled, idempotent_replay: true };
+        } else if (hit.sensitiveCompleted === true || (hit.pendingWipeScrubbed === true && (hit.hadStoredEvents || hit.llmAttempted))) {
+          if (canReplayIdemHit(hit, ctx)) {
+            return buildRedactedReplay(hit.summaryMeta, ctx);
+          }
+          // srv6 CD3: 이미 저장 또는 LLM 과금이 완료된 요청의 상태가 바뀐 뒤 재시도는 재실행하지 않고 409로 거절한다
+          if (!lockReason(ctx.state)) throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
+          bypassIdemInsert = true;
         } else if (hit.response) {
           if (canReplayIdemHit(hit, ctx)) {
+            // srv6 GD3: 재생 직전 최신 금지선 · 영구 차단 주제 · 안전 제외 경계로 본문을 재검증해 새로 차단된 주제가 새지 않게 한다
+            if (isReplyBlockedByLatestPolicy(hit.response.reply_text, ctx.state)) {
+              return buildRedactedReplay({
+                compartment: hit.response.compartment,
+                vessel: hit.response.vessel,
+                action: hit.response.action,
+                reason: hit.response.reason,
+                sensitive_raw_not_stored: hit.response.sensitive_raw_not_stored === true,
+                ephemeral: hit.response.ephemeral === true,
+                e2e_sealed_local_only: hit.response.e2e_sealed_local_only === true,
+              }, ctx, 'idempotent_policy_redacted');
+            }
             return { ...hit.response, idempotent_replay: true };
+          }
+          if (hitHadSideEffect && !lockReason(ctx.state)) {
+            throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
           }
           turnIdempotencyMap.delete(idemKey);
         }
@@ -8241,6 +8546,8 @@ export function createSolioMotifPhase3({
     }
 
     let turnClearedIdem = false;
+    let turnLlmAttempted = false;
+    let turnMinor1418Detected = false;
     const executeTurn = async () => {
     const eduDoc = vessel === 'education' ? readEdu(who, ctx) : null;
     const profile = eduProfileOf(eduDoc);
@@ -8253,6 +8560,7 @@ export function createSolioMotifPhase3({
     const consecutiveLateNightTurns = peekLateNightTurns(who.subject, compartment, ctx.wipeEpoch, localHour);
     const result = MOTIF_CORE.processOneTapVoiceTurn({ state: ctx.state, text, inputMode, confidence, backgroundNoise, ephemeral, vessel, eduConfig,
       verifiedRealtimeFacts: null, budgetState: { monthlySpentKrw: budget.spentKrw }, trialTier: tier, localHour, consecutiveLateNightTurns, now: iso(), idGen: newId });
+    turnMinor1418Detected = result.minor_14_18_detected === true;
 
     // C1 · srv3 CC2 · CC3: 영구 차단 확인창인데 주제명이 없거나 비밀/PII·T1 건강·미성년/회사 민감 원문이면 400이 나는 확인 단추를 내리지 않고 바로 안내한다
     if (result.action === 'confirm_high_impact' && result.pending_action?.type === 'permanent_topic_block') {
@@ -8357,6 +8665,7 @@ export function createSolioMotifPhase3({
         llm.fallback = 'budget_hard_cap';
       } else {
         llm.attempted = true;
+        turnLlmAttempted = true;
         let rawLlmText = null;
         try {
           const out = await callLlm(settings, effectiveLlmState, result, text);
@@ -8370,7 +8679,7 @@ export function createSolioMotifPhase3({
           if (checked.ok) { rawLlmText = checked.text; reply = checked.text; llm.used = true; } else llm.fallback = `post_check_${checked.reason.toLowerCase()}`;
         } catch (err) {
           // GD8: 200 OK로 토큰 사용량(providerBilled)을 반환한 빈 응답은 환불하지 않는다
-          if (!err?.providerBilled) refundBudget(who.subject, reservation);
+          if (!err?.providerBilled) { refundBudget(who.subject, reservation); turnLlmAttempted = false; }
           llm.fallback = 'provider_failed';
         }
         // A5 · GD2 · GD6 · D9: 외부 호출을 기다린 뒤 세션 · 회사 칸 권한 · 파기 에포크 · 모드 · 동결/격리/확인 대기 · 최신 금지선/재잠금을 모두 다시 확인한다
@@ -8500,7 +8809,7 @@ export function createSolioMotifPhase3({
     turnIdempotencyMap.set(idemKey, entry);
     try {
       const response = await pendingPromise;
-      // r5 GA1 · srv5 D4 · GD4 · Claude P3: 이번만 대화 · E2E · 비밀번호/PII/건강/가족 민감 원문 · 고위험 차단 · 연령 보호(14세 미만 · 14~18세) 응답은 평문 본문을 캐시하지 않는다. 단 민감 턴이라도 탈민감 경계가 원장에 저장됐다면 본문 없는 완료 표식만 남겨 재시도 중복 쓰기를 막는다
+      // r5 GA1 · srv5 D4 · GD4 · srv6 D4/GD4 · web-r7 GA5: 이번만 대화 · E2E · 민감 원문 · 고위험 · 연령 보호 응답은 평문 본문을 캐시하지 않되, 저장 또는 외부 LLM 과금이 일어난 턴은 본문 없는 완료 표식을 남겨 재시도 중복 과금·중복 쓰기를 막는다
       const normForIdem = text.normalize('NFKC');
       const blockReasons = Array.isArray(response.llm_block_reasons) ? response.llm_block_reasons : [];
       const skipIdemCache = Boolean(
@@ -8510,7 +8819,8 @@ export function createSolioMotifPhase3({
         || response.sensitive_raw_not_stored === true
         || response.reason === 'SECRET_OR_PII_BLOCKED'
         || response.under_14_detected === true
-        || response.minor_safe_track === true && ctx.state.age_status === 'adult'
+        || turnMinor1418Detected
+        || response.minor_safe_track === true
         || SECRET_OR_PII_RE.test(normForIdem)
         || MOTIF_CORE.HEALTH_SENSITIVE_RAW_RE.test(normForIdem)
         || MOTIF_CORE.FAMILY_PRIVATE_SENSITIVE_RE.test(normForIdem)
@@ -8520,8 +8830,10 @@ export function createSolioMotifPhase3({
         || blockReasons.includes('blocked_high_risk')
       );
       if (turnIdempotencyMap.get(idemKey) === entry) {
+        const hadStored = Array.isArray(response.stored_event_ids) && response.stored_event_ids.length > 0;
+        const hadBilledLlm = turnLlmAttempted === true || response.llm_used === true;
         if (skipIdemCache) {
-          if (!turnClearedIdem && Array.isArray(response.stored_event_ids) && response.stored_event_ids.length > 0) {
+          if (!turnClearedIdem && (hadStored || hadBilledLlm)) {
             const stamp = now();
             turnIdempotencyMap.set(idemKey, {
               at: stamp,
@@ -8532,6 +8844,8 @@ export function createSolioMotifPhase3({
               ageStatus: ctx.state.age_status,
               minorRelocked: ctx.state.minor_relocked === true,
               sensitiveCompleted: true,
+              hadStoredEvents: hadStored,
+              llmAttempted: hadBilledLlm,
               summaryMeta: {
                 compartment,
                 vessel,
@@ -8558,6 +8872,8 @@ export function createSolioMotifPhase3({
             mode: ctx.mode,
             ageStatus: ctx.state.age_status,
             minorRelocked: ctx.state.minor_relocked === true,
+            hadStoredEvents: hadStored,
+            llmAttempted: hadBilledLlm,
             promise: null,
             response,
           });
@@ -8589,7 +8905,7 @@ export function createSolioMotifPhase3({
     '이야기', '얘기', '말', '주제', '관련', '관련된', '내용', '문제', '부분', '쪽', '거', '것', '그거', '이거', '저거', '그것', '이것', '저것',
     '앞으로', '이제', '제발', '다시는', '다신', '다시', '절대', '절대로', '결코', '영구', '차단', '묻지', '꺼내지', '말하지', '얘기하지', '하지', '말아', '말고', '마', '해', '줘', '줘요', '주세요', '해주세요', '해줘', '해줘요', '주시', '주시면', '줄래', '요', '좀', '꼭', '그냥', '진짜', '정말',
     '두', '번', '두번', '한', '한번', '아예', '더는', '더이상', '하고', '듣고', '보고', '싶지', '싶어', '않아', '않고', '않아요', '않아도', '않았으면', '싫어', '싫고', '싫어서', '싫어요', '별로', '안', '못', '그만', '그만해', '멈춰', '부탁', '부탁해', '부탁해요', '부탁드려요', '부탁합니다',
-    '나', '내', '나는', '나를', '나한테', '나에게', '저', '제', '저는', '저를', '저한테', '저에게', '우리', '요즘', '최근', '자꾸', '계속', '맨날', '항상', '더', '이상', '완전', '전혀', '대한', '대해', '대해서', '관한', '관해', '관해서', '위해', '통해', '따른',
+    '나', '내', '내가', '나도', '나는', '나를', '나한테', '나에게', '저', '제', '제가', '저도', '저는', '저를', '저한테', '저에게', '우리', '우리는', '우리가', '요즘', '최근', '자꾸', '계속', '맨날', '항상', '더', '이상', '완전', '전혀', '대한', '대해', '대해서', '관한', '관해', '관해서', '위해', '통해', '따른',
     '이', '그', '저', '그런', '이런', '저런', '그건', '이건', '저건', '해당', '방금', '말한', '언급한', '그리고', '근데', '그런데', '오늘', '어제', '내일', '지금', '아까',
   ]);
   const hasHangulBatchim = ch => {
@@ -8657,7 +8973,8 @@ export function createSolioMotifPhase3({
     return w;
   }
   function topicPathOf(text) {
-    const clean = String(text).normalize('NFKC').replace(/\s+/g, ' ').trim();
+    // srv6 GD8: 줄바꿈을 절 경계로 보존해 앞줄 문장이 뒷줄 영구 차단 주제에 섞이지 않게 한다
+    const clean = String(text).normalize('NFKC').replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').trim();
     const parts = clean.split(/(?:영구\s*차단(?:\s*(?:해\s*주(?:세요|셔요|시)|해\s*줘요?|해주세요|해줘|하세요|해))?|다시는\s*(?:묻지|꺼내지|말하지|얘기하지)\s*마(?:세요|요|라)?|절대\s*(?:꺼내지|묻지)\s*마(?:세요|요|라)?)/u);
     const extractWords = seg => String(seg || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/u).filter(Boolean)
       .map(stripTopicWord)
@@ -8695,14 +9012,20 @@ export function createSolioMotifPhase3({
       return { ...statePayload(fresh, extra.vessel || 'voice', readEdu(who, fresh)), action: type, ...extra };
     };
     if (type === 'confirm_voice_action') {
-      onlyKeys(input, ['type', 'compartment', 'intent', 'decision', 'text', 'cascade_company'], ['type', 'intent', 'decision']);
+      onlyKeys(input, ['type', 'compartment', 'intent', 'decision', 'text', 'cascade_company', 'expectedWipeEpoch'], ['type', 'intent', 'decision']);
       if (!HIGH_IMPACT.includes(input.intent) || !['confirm', 'cancel'].includes(input.decision)) throw invalid();
+      const expectedWipeEpoch = input.expectedWipeEpoch === undefined ? null : input.expectedWipeEpoch;
+      if (expectedWipeEpoch !== null && (!Number.isSafeInteger(expectedWipeEpoch) || expectedWipeEpoch < 0)) throw invalid();
       if (input.decision === 'cancel') return done({ cancelled: true });
+      // srv6 GD1: 파기 전에 열린 음성 확인창이 파기 뒤 새 세대에 기록되지 않게 expectedWipeEpoch를 검증한다
+      if (expectedWipeEpoch !== null && expectedWipeEpoch !== ctx.wipeEpoch) {
+        throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
+      }
       if (input.intent === 'wipe_all') {
         // 통째 삭제는 즉시 파기하지 않고 30초 유예 1단계로만 연결한다(GA2). E2E · 보호 잠금 칸도 허용
         const cascadeCompany = optBool(input.cascade_company);
         const res = bridge.requestWipe(who.subject, { compartmentId: compartment, wipeId: randomUUID(), cascadeCompany: compartment === 'personal' && cascadeCompany, graceMs: grace });
-        clearTurnIdempotency(who.subject, { pendingWipe: true });
+        clearTurnIdempotency(who.subject, { compartment, cascadeCompany: compartment === 'personal' && cascadeCompany, pendingWipe: true });
         return done({ pending_wipe: publicPending(res.pendingWipe), notice: MOTIF_CORE.VOICE_TEXT.wipeGraceNotice });
       }
       assertWritable(ctx);
@@ -8839,7 +9162,7 @@ export function createSolioMotifPhase3({
         onlyKeys(input, ['type', 'compartment', 'event_ids'], ['type', 'event_ids']);
         const ids = safeIds(input.event_ids, L.idsMax);
         const res = persist(who, ctx, [], { deleteEventIds: ids });
-        clearTurnIdempotency(who.subject);
+        clearTurnIdempotency(who.subject, { compartment });
         return done({ removed_event_ids: res.removedEventIds });
       }
       case 'weekly_card': {
@@ -9066,7 +9389,7 @@ export function createSolioMotifPhase3({
     if (cascadeCompany && compartment !== 'personal') throw invalid();
     if (input.action === 'request') {
       const res = bridge.requestWipe(who.subject, { compartmentId: compartment, wipeId: input.wipe_id || randomUUID(), cascadeCompany, graceMs: grace });
-      clearTurnIdempotency(who.subject, { pendingWipe: true });
+      clearTurnIdempotency(who.subject, { compartment, cascadeCompany: compartment === 'personal' && cascadeCompany, pendingWipe: true });
       return { ok: true, compartment, action: 'request', pending_wipe: publicPending(res.pendingWipe), notice: MOTIF_CORE.VOICE_TEXT.wipeGraceNotice, idempotent: res.idempotent === true };
     }
     if (input.action === 'cancel') {
@@ -9074,12 +9397,20 @@ export function createSolioMotifPhase3({
       // srv3 GD2: 멱등 취소 응답에서도 다른 진행 중인 유예(B)가 있으면 현재 pending_wipe를 그대로 돌려준다
       return { ok: true, compartment, action: 'cancel', pending_wipe: publicPending(res.pendingWipe), cancelled: true, idempotent: res.idempotent === true };
     }
-    // GE2 · GE4 · srv3 GD1 · srv5 GD3: 확정 시 명시된 cascade_company 옵션을 전달하고, 본문 없는 파기 표식으로 멱등 캐시를 무효화한다
+    // GE2 · GE4 · srv3 GD1 · srv5 GD3 · srv6 E1/GE2/GE3: 실제 파기된 칸·이전 세대(< wipedEpoch)만 무효화하고 현재 pending_wipe를 그대로 반환한다
     const finalizeArgs = { compartmentId: compartment, wipeId: input.wipe_id };
     if (input.cascade_company !== undefined) finalizeArgs.cascadeCompany = cascadeCompany;
     const res = bridge.finalizeWipe(who.subject, finalizeArgs);
-    clearTurnIdempotency(who.subject, { wiped: true });
-    return { ok: true, compartment, action: 'finalize', pending_wipe: null, wiped: res.wiped !== false, wipe_id: res.wipeId || input.wipe_id.toLowerCase(), wipe_epoch: res.wipeEpoch ?? res.row?.wipeEpoch ?? null, current_wipe_epoch: res.row?.wipeEpoch ?? null, status: res.row?.status ?? null, idempotent: res.idempotent === true, ...(res.superseded ? { superseded: true } : {}) };
+    const finalizedEpoch = res.wipeEpoch ?? res.row?.wipeEpoch ?? null;
+    if (res.wiped !== false && res.superseded !== true) {
+      clearTurnIdempotency(who.subject, {
+        compartment,
+        cascadeCompany: compartment === 'personal' && (res.cascadeCompany === true || cascadeCompany),
+        wiped: true,
+        wipedEpoch: finalizedEpoch,
+      });
+    }
+    return { ok: true, compartment, action: 'finalize', pending_wipe: publicPending(res.pendingWipe ?? res.row?.pendingWipe ?? null), wiped: res.wiped !== false, wipe_id: res.wipeId || input.wipe_id.toLowerCase(), wipe_epoch: finalizedEpoch, current_wipe_epoch: res.row?.wipeEpoch ?? null, status: res.row?.status ?? null, idempotent: res.idempotent === true, ...(res.superseded ? { superseded: true } : {}) };
   }
 
   // ── 응답 ──
@@ -9087,8 +9418,8 @@ export function createSolioMotifPhase3({
     if (res.headersSent || res.writableEnded) return;
     let safe = error instanceof Phase3Fault ? error : null;
     if (!safe && Number.isInteger(error?.status) && error.status >= 400 && error.status < 600 && typeof error?.code === 'string' && /^[A-Z0-9_]+$/.test(error.code)) {
-      // phase3Bridge(solio-motif-sync.mjs) 오류는 상태 · 부호를 그대로 옮긴다
-      safe = fault(error.status, error.code, { retryable: error.retryable === true || error.code === 'STATE_CHANGED_RETRY' });
+      // phase3Bridge(solio-motif-sync.mjs) 오류는 상태 · 부호 · 명시적 retryable: false를 그대로 옮긴다(srv6 CE1)
+      safe = fault(error.status, error.code, { retryable: error.retryable === true || (error.code === 'STATE_CHANGED_RETRY' && error.retryable !== false) });
       const extra = {};
       if (Number.isFinite(error.remainingMs)) extra.remaining_ms = Math.max(0, error.remainingMs);
       if (isObject(error.pendingWipe)) extra.pending_wipe = { wipe_id: error.pendingWipe.wipeId, requested_at: error.pendingWipe.requestedAt, grace_until: error.pendingWipe.graceUntil,
