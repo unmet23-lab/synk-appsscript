@@ -138,7 +138,9 @@ jobs:
             fi
           }
           first_root_commit() {
-            git rev-list --max-parents=0 "$GITHUB_SHA" | node -e 'const s = require("fs").readFileSync(0, "utf8").trim().split(/\r?\n/).filter(Boolean); process.stdout.write(s[s.length - 1] || "");'
+            local roots_file="${RUNNER_TEMP:-/tmp}/records-roots.txt"
+            git rev-list --max-parents=0 "$GITHUB_SHA" > "$roots_file"
+            node -e 'const s = require("fs").readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean); process.stdout.write(s[s.length - 1] || "");' "$roots_file"
           }
 
           base="$STORAGE_BEFORE"
@@ -172,22 +174,27 @@ jobs:
           # - last_ok 이후 ~ 현재 실행 사이에 발생한 비조상·비후손 실행(강제 push로 밀린 이전 tip)은 strict fetch로 대조에 포함하고, 못 읽으면 실패한다(fail-closed).
           # - 브랜치에 조상 last_ok가 없으면: 비기본 브랜치는 기본 브랜치의 검증된 최신 push 성공 커밋(default_ok)과의 merge-base를,
           #   기본 브랜치(또는 기본 브랜치도 무성공일 때)는 브랜치 루트 커밋을 기준선으로 써 첫 실패 다중 커밋 push까지 빠짐없이 검사한다.
+          # - Ubuntu 24.04 + Node 24 환경에서 파이프 fd 0 동기 읽기(`readFileSync(0)`)가 SIGSEGV(139)를 일으킬 수 있어 임시 파일로 받아 읽는다.
           records_base="$base"
-          green_rows=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/records-check.yml/runs" -f branch="$GITHUB_REF_NAME" -f event=push -f status=success -f per_page=30 | node -e '
-            const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+          green_json="${RUNNER_TEMP:-/tmp}/records-green.json"
+          echo "[records-check] query green runs (branch=$GITHUB_REF_NAME, run=${GITHUB_RUN_NUMBER:-0})"
+          gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/records-check.yml/runs" -f branch="$GITHUB_REF_NAME" -f event=push -f status=success -f per_page=30 > "$green_json"
+          echo "[records-check] parse green runs"
+          green_rows=$(node -e '
+            const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
             const curSha = process.env.GITHUB_SHA || "";
             const curNum = Number(process.env.GITHUB_RUN_NUMBER || 0);
             const rows = (d.workflow_runs || [])
               .filter((r) => r && /^[0-9a-f]{40}$/.test(r.head_sha || "") && r.head_sha !== curSha && (!curNum || Number(r.run_number) < curNum))
               .map((r) => `${r.run_number || 0} ${r.head_sha}`);
             process.stdout.write(rows.join("\n"));
-          ')
+          ' "$green_json")
           last_ok=""
           last_ok_num=0
           while read -r rnum sha; do
             [ -z "${sha:-}" ] && continue
             fetch_commit_strict "$sha"
-            if git merge-base --is-ancestor "$sha" "$records_base"; then
+            if [ "$sha" = "$records_base" ] || git merge-base --is-ancestor "$sha" "$records_base"; then
               last_ok="$sha"
               last_ok_num="$rnum"
               break
@@ -195,10 +202,15 @@ jobs:
               add_prev_tip "$sha"
             fi
           done <<< "$green_rows"
+          echo "[records-check] last_ok=${last_ok:-none} (run=$last_ok_num)"
 
           # last_ok 이후 ~ 현재 실행 사이의 비성공 비조상 push tip(대기열에서 밀린 강제 push 직전 실패 tip 포함)도 fail-closed로 수집한다.
-          recent_rows=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/records-check.yml/runs" -f branch="$GITHUB_REF_NAME" -f event=push -f per_page=30 | LAST_OK_NUM="$last_ok_num" node -e '
-            const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+          recent_json="${RUNNER_TEMP:-/tmp}/records-recent.json"
+          echo "[records-check] query recent runs (after run=$last_ok_num)"
+          gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/records-check.yml/runs" -f branch="$GITHUB_REF_NAME" -f event=push -f per_page=30 > "$recent_json"
+          echo "[records-check] parse recent runs"
+          recent_rows=$(LAST_OK_NUM="$last_ok_num" node -e '
+            const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
             const curSha = process.env.GITHUB_SHA || "";
             const curNum = Number(process.env.GITHUB_RUN_NUMBER || 0);
             const minNum = Number(process.env.LAST_OK_NUM || 0);
@@ -206,7 +218,7 @@ jobs:
               .filter((r) => r && /^[0-9a-f]{40}$/.test(r.head_sha || "") && r.head_sha !== curSha && Number(r.run_number || 0) > minNum && (!curNum || Number(r.run_number) < curNum))
               .map((r) => r.head_sha);
             process.stdout.write(rows.join("\n"));
-          ')
+          ' "$recent_json")
           while IFS= read -r sha; do
             [ -z "$sha" ] && continue
             fetch_commit_strict "$sha"
@@ -218,14 +230,17 @@ jobs:
           if [ -n "$last_ok" ]; then
             records_base="$last_ok"
           elif [ "$GITHUB_REF_NAME" != "$STORAGE_DEFAULT" ]; then
-            default_green=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/records-check.yml/runs" -f branch="$STORAGE_DEFAULT" -f event=push -f status=success -f per_page=30 | node -e '
-              const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            default_json="${RUNNER_TEMP:-/tmp}/records-default-green.json"
+            echo "[records-check] query default branch green runs (branch=$STORAGE_DEFAULT)"
+            gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/records-check.yml/runs" -f branch="$STORAGE_DEFAULT" -f event=push -f status=success -f per_page=30 > "$default_json"
+            default_green=$(node -e '
+              const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
               const curNum = Number(process.env.GITHUB_RUN_NUMBER || 0);
               const shas = (d.workflow_runs || [])
                 .filter((r) => r && /^[0-9a-f]{40}$/.test(r.head_sha || "") && (!curNum || Number(r.run_number) < curNum))
                 .map((r) => r.head_sha);
               process.stdout.write(shas.join("\n"));
-            ')
+            ' "$default_json")
             default_ok=""
             while IFS= read -r sha; do
               [ -z "$sha" ] && continue
@@ -250,6 +265,7 @@ jobs:
               records_base="$root_sha"
             fi
           fi
+          echo "[records-check] export base=$records_base head=$GITHUB_SHA prev_tips=${#prev_tips[@]}"
           echo "RECORDS_CHECK_BASE=$records_base" >> "$GITHUB_ENV"
           echo "RECORDS_CHECK_HEAD=$GITHUB_SHA" >> "$GITHUB_ENV"
           if [ "${#prev_tips[@]}" -gt 0 ]; then
