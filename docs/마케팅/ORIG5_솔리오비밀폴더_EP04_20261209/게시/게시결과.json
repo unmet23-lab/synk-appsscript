@@ -1,0 +1,49 @@
+{
+  "판": [
+    {
+      "계정": "pulse-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-09T21:59:33+09:00",
+      "주소": "https://www.youtube.com/shorts/-5XWBU77yD4",
+      "게시물ID": "-5XWBU77yD4",
+      "방법": "ego-browser Profile 7(SYNK PULSE UCvCOJtdC-JgotRgAsbdNFBg) 9:16 60fps 영문 자막판(EP04_Solio_Secret_Folder_EN_synkpulse.mp4, 1080x1920, 30.02s) 카본 검수 제목(When the Coldest One Keeps Every Memory | SYNK Original 5 #Shorts) 및 영문 설명(캐스팅북 https://synk.im/en/pulse/casting/ 및 https://synk.im/en/pulse?from=youtube, 도구명 0건, AI 투명 고지) 아동용 아님, 변경되거나 합성된 콘텐츠(AI 사용) 예, 전체 공개",
+      "확인": "게시 직전 AI 사용 예 및 전체 공개 스크린샷 육안 확인, 비로그인 YouTube oEmbed HTTP 200(author_url https://www.youtube.com/@synkpulse) 검증(2026-12-09 22:00 KST)",
+      "승인": "유호님 2026-12-09 「고생했어 나머지 할것들 전부 이어서 진행해」",
+      "편ID": "ORIG5_솔리오비밀폴더_EP04_20261209"
+    },
+    {
+      "계정": "pulse-instagram",
+      "상태": "게시됨",
+      "시각": "2026-12-09T22:27:51+09:00",
+      "주소": "https://www.instagram.com/synkpulse/reel/DgurwNfh-_G/",
+      "게시물ID": "DgurwNfh-_G",
+      "방법": "ego-browser Profile 21(@synkpulse 전용) 9:16 원본 비율 릴스 + 커스텀 9:16 커버(cover_en_9x16.png) + 카본 검수 영문 캡션(도구명 0건, Crafted with AI.) + Add AI label 켬 + 페이스북 교차 공유 끔 + 공유",
+      "확인": "공유 직전 9:16 원본, 커스텀 커버, Add AI label 켬, 페이스북 공유 끔 육안 확인 및 공유 완료 후 @synkpulse/reels/ 프로필 화면 육안 확인(2026-12-09 22:28 KST)",
+      "승인": "유호님 2026-12-09 「고생했어 나머지 할것들 전부 이어서 진행해」",
+      "편ID": "ORIG5_솔리오비밀폴더_EP04_20261209"
+    },
+    {
+      "계정": "pulse-x",
+      "상태": "게시됨",
+      "시각": "2026-12-09T22:32:44+09:00",
+      "주소": "https://x.com/synk_pulse/status/2130656897468608761",
+      "게시물ID": "2130656897468608761",
+      "답글주소": "https://x.com/synk_pulse/status/2130658590541414797",
+      "방법": "ego-browser Profile 7(@synk_pulse) 2글 영문 타래(1번 글 9:16 60fps 영문 자막 영상 + Made with AI 켬, 2번 답글 9:16 커버 + 캐스팅북 링크 https://synk.im/en/pulse/casting/ + Made with AI 켬, 도구명 0건)",
+      "확인": "게시 후 @synk_pulse 상세 타래 화면에서 영상, 공식 Made with AI 배지, 2번 캐스팅북 답글 연결 스크린샷 육안 확인(2026-12-09 22:39 KST)",
+      "승인": "유호님 2026-12-09 「고생했어 나머지 할것들 전부 이어서 진행해」",
+      "편ID": "ORIG5_솔리오비밀폴더_EP04_20261209"
+    },
+    {
+      "계정": "pulse-tiktok",
+      "상태": "게시됨",
+      "시각": "2026-12-09T22:38:26+09:00",
+      "주소": "https://www.tiktok.com/@synkpulse/video/7717298155800382738",
+      "게시물ID": "7717298155800382738",
+      "방법": "ego-browser Profile 7(@synkpulse TikTok Studio) 9:16 60fps 영문 자막 영상 + 카본 검수 영문 캡션(Crafted with AI. 명시, 해시태그 5개, 도구명 0건) + AI 생성 콘텐츠 스위치 켬 + 댓글 및 콘텐츠 재사용 허용 + 고화질 업로드 켬 + 전체 공개(모두)",
+      "확인": "게시 직전 AI 생성 콘텐츠 스위치 켬, 댓글 허용, 음원 저작권 검사 및 콘텐츠 검사 라이트 통과 확인 후 @synkpulse 공개 프로필 및 TikTok Studio 목록 육안 확인(2026-12-09 22:40 KST)",
+      "승인": "유호님 2026-12-09 「고생했어 나머지 할것들 전부 이어서 진행해」",
+      "편ID": "ORIG5_솔리오비밀폴더_EP04_20261209"
+    }
+  ]
+}
