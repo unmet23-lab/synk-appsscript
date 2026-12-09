@@ -62,8 +62,8 @@ export const SOLIO_MOTIF_PHASE3_LIMITS = Object.freeze({
 //   explore.mjs sha256:3c3138a461779761
 //   catalyst.mjs sha256:4c5c82a1f5df8320
 //   edu-adapter.mjs sha256:7fc793eb2589cdad
-//   ledger.mjs sha256:3d2f12bdf2eb38bc
-//   voice-vessel.mjs sha256:32ff755bc4c2b013
+//   ledger.mjs sha256:6c879fe4e3e912a3
+//   voice-vessel.mjs sha256:aadf6acf3dc52817
 const MOTIF_CORE = (() => {
   // ── packages/motif/src/constants.mjs ──
   const __motif_constants = (() => {
@@ -6410,7 +6410,8 @@ function foldLedger(
     if (ev.id) lastFoldedEventId = ev.id;
 
     // GA13: 현재 에포크의 제안은 개별 삭제로 파기됐어도 주간 상한 집계에 남긴다(통째 삭제 · 만 14세 미만 파기에서만 초기화)
-    if (ev.kind === 'catalyst_proposed') {
+    // srv9 GD10: 만 14세 미만 동결 · 확인 대기 · 삭제 유예 관문에 막혀 무시되는 제안은 집계하지 않는다
+    if (ev.kind === 'catalyst_proposed' && !(state.storage_frozen_under_14 || state.pending_under_14_confirm || activePendingWipes.length > 0)) {
       const key = ev.payload?.proposal_id || ev.ref_proposal_id || ev.id;
       if (key && !weeklyProposedTs.has(key)) weeklyProposedTs.set(key, ev.ts);
     }
@@ -6498,6 +6499,10 @@ function foldLedger(
     }
     function isolateMinorRelationData() {
       state.domain_overlays.relation_values = {};
+      // srv9 GD2: 가족 사생활 원문(sensitive_raw 꼬리표 · 가족 민감 표현)을 담은 기본 기억도 함께 비운다
+      for (const [k, entry] of Object.entries(state.universal_core || {})) {
+        if (entry?.sensitivity_tag === 'sensitive_raw' || FAMILY_PRIVATE_SENSITIVE_RE.test(String(entry?.value ?? '').normalize('NFKC'))) delete state.universal_core[k];
+      }
       const zeroSocial = Object.fromEntries(Object.keys(state.persona.deltas.daily_social).map(a => [a, 0]));
       state.persona.deltas.daily_social = { ...zeroSocial };
       if (state.persona.auto_deltas?.daily_social) state.persona.auto_deltas.daily_social = { ...zeroSocial };
@@ -6616,7 +6621,9 @@ function foldLedger(
       if (state.persona.pre_switch_checkpoint) state.persona.pre_switch_checkpoint.valid = false;
       const entry = {
         started_at: ev.ts,
-        finalize_at: ev.payload?.finalize_at || ev.ts,
+        // srv9 GD5: finalize_at이 없거나 잘못되면 요청 시각 + 30초를 기본 유예로 쓴다
+        finalize_at: Number.isFinite(Date.parse(ev.payload?.finalize_at)) ? ev.payload.finalize_at
+          : (Number.isFinite(Date.parse(ev.ts)) ? new Date(Date.parse(ev.ts) + 30_000).toISOString() : ev.ts),
         target_wipe_epoch: nextEpoch,
         wipe_epoch: Number(ev.wipe_epoch) || 0,
         wipe_id: typeof ev.payload?.wipe_id === 'string' && ev.payload.wipe_id ? ev.payload.wipe_id : null,
@@ -6686,6 +6693,9 @@ function foldLedger(
         }
       }
       if (matchIdx < 0) continue;
+      // srv9 GD6: 유예 기한이 지난 뒤 도착한 취소는 유예를 풀지 않는다
+      const matchFinalizeMs = Date.parse(activePendingWipes[matchIdx].finalize_at);
+      if (Number.isFinite(matchFinalizeMs) && Date.parse(ev.ts) > matchFinalizeMs) continue;
       activePendingWipes.splice(matchIdx, 1);
       state.pending_wipe = activePendingWipes.length ? activePendingWipes[activePendingWipes.length - 1] : null;
       const reissued = evIdGen('ckpt');
@@ -6905,7 +6915,8 @@ function foldLedger(
     }
 
     // 만 14세 미만 저장 중단/확인 대기 중에는 신규 기억 저장 사건 무시
-    if (state.storage_frozen_under_14 || state.pending_under_14_confirm) {
+    // srv9 GD4: 통째 삭제 유예 중에 병합된 신규 기억 사건도 같은 기준으로 무시한다
+    if (state.storage_frozen_under_14 || state.pending_under_14_confirm || activePendingWipes.length > 0) {
       if (!['consent_updated', 'minor_relocked', 'wipe_requested', 'wipe_finalized'].includes(ev.kind)) {
         continue;
       }
@@ -7408,7 +7419,8 @@ function foldLedger(
             const proposalTopicPath = validTopic(p.topic_path) || validTopic(item.topic_path);
             const approvedTopicPath = existingTopicPath || proposalTopicPath;
             const blockedPathsNow = Object.keys(state.blocked_topics);
-            if ([existingTopicPath, proposalTopicPath].some(tp => tp && blockedPathsNow.some(bp => isUnderTopicPath(tp, bp)))) {
+            // srv9 GD11: 원래 제안 주제(item.topic_path)와 승인 사건 주제를 모두 검사한다
+            if ([existingTopicPath, validTopic(p.topic_path), validTopic(item.topic_path)].some(tp => tp && blockedPathsNow.some(bp => isUnderTopicPath(tp, bp)))) {
               break;
             }
             const tag = (isHealthRaw || isFamilyRaw)
@@ -7648,7 +7660,13 @@ function extractCompanySyncEvents(personalState, { now = new Date().toISOString(
     || personalState.pending_under_14_confirm || personalState.access_quarantined) return [];
   // C3 · CC1 · srv5 CC4: 회사 칸이 통째 삭제된 뒤(wipe_epoch >= 1)에도 새 미러 사건이 GB2에 버려지지 않고 기본 ID도 에포크별로 고유하게 만든다
   const companyEpoch = Number.isSafeInteger(targetWipeEpoch) && targetWipeEpoch >= 0 ? targetWipeEpoch : 0;
-  const gen = typeof idGen === 'function' ? idGen : slot => `sync-${slot}-${companyEpoch}-${personalState.memory_version}`;
+  // srv9 GD12: 기본 ID에 원본 사건 ID · 값의 짧은 결정론 해시를 붙여 같은 개인 판 번호의 오프라인 동시 변경끼리 충돌하지 않게 한다
+  const shortHash = text => {
+    let h = 0x811c9dc5;
+    for (let k = 0; k < text.length; k++) h = Math.imul(h ^ text.charCodeAt(k), 0x01000193);
+    return (h >>> 0).toString(36);
+  };
+  const gen = typeof idGen === 'function' ? idGen : (slot, srcEventId = null, value = null) => `sync-${slot}-${companyEpoch}-${personalState.memory_version}-${shortHash(`${srcEventId ?? ''}\u0000${value ?? ''}`)}`;
   const out = [];
 
   for (const slotKey of COMPANY_SYNC_WHITELIST) {
@@ -7656,7 +7674,7 @@ function extractCompanySyncEvents(personalState, { now = new Date().toISOString(
       // GC2: 실제 개인 honorific 설정 사건 ID를 기록해 개별 삭제 시 회사 칸 사본도 연쇄 물리 삭제되게 함
       if (!personalState.honorific_event_id) continue;
       out.push(createEvent({
-        id: gen('honorific'),
+        id: gen('honorific', personalState.honorific_event_id, personalState.persona.honorific),
         ts: now,
         kind: 'company_sync_mirrored',
         subject_id: personalState.subject_id,
@@ -7684,7 +7702,7 @@ function extractCompanySyncEvents(personalState, { now = new Date().toISOString(
       continue;
     }
     out.push(createEvent({
-      id: gen(slotKey),
+      id: gen(slotKey, entry.event_id, String(entry.value)),
       ts: now,
       kind: 'company_sync_mirrored',
       subject_id: personalState.subject_id,
@@ -7830,7 +7848,7 @@ const HIGH_IMPACT_RULES = Object.freeze([
   // GC6 · srv4 GC9 · srv5 CC2: 명시적 삭제 요청만 감지하고 과거/피동 진술('지워 버렸어/지워진')이나 쉼표가 섞인 비교 질문('통째 삭제, 개별 삭제 차이가 뭐야?')은 차단하지 않는다
   Object.freeze({
     intent: 'wipe_all',
-    re: /(?:(?:기억|모티프|저장된\s*내용)(?:을|를|은|는|이|가|\s){0,4}(?:전부|모두|다)\s*(?:지워(?:\s*(?:줘|주세요|줄래|요)|(?=$|[\s,.!]))|삭제해(?:\s*(?:줘|주세요|줄래|요)|(?=$|[\s,.!]))|지워줘|삭제해줘)|(?:통째\s*삭제|모티프\s*초기화)(?!\s*(?:기능|방법|절차|차이|개념|정의|원리|설명|유예|가\s*뭐|은\s*뭐|는\s*뭐|란\s*무엇|이란))(?=\s*(?:해\s*(?:줘|주세요|줄래|요)|해줘|해주세요|할래|할게|하고\s*싶|시작|진행|부탁|원해|요청|실행|해(?=$|[\s,.!]))))/u,
+    re: /(?:(?:기억|모티프|저장된\s*내용|회사\s*칸까지)(?:을|를|은|는|이|가|\s){0,4}(?:전부|모두|다)\s*(?:지워(?:\s*(?:줘|주세요|줄래|요)|(?=$|[\s,.!]))|삭제해(?:\s*(?:줘|주세요|줄래|요)|(?=$|[\s,.!]))|지워줘|삭제해줘)|(?:통째\s*삭제|모티프\s*초기화)(?!\s*(?:기능|방법|절차|차이|개념|정의|원리|설명|유예|가\s*뭐|은\s*뭐|는\s*뭐|란\s*무엇|이란))(?=\s*(?:해\s*(?:줘|주세요|줄래|요)|해줘|해주세요|할래|할게|하고\s*싶|시작|진행|부탁|원해|요청|실행|해(?=$|[\s,.!]))))/u,
     bareWholeRe: /^(?:통째\s*삭제|모티프\s*초기화)[.!]*$/u,
     negRe: /(?:(?:지워|삭제해)\s*달라는\s*(?:게|것이|뜻|말|얘기)이?\s*아니|(?:지우|삭제하|초기화하)지\s*마|(?:지워졌|삭제됐|초기화됐|지워\s*버렸|지워진|지워도\s*돼|삭제해도\s*돼)|(?:기능|차이|방법|절차|원리|개념).{0,16}(?:알려|설명|뭐|무엇|궁금))/u,
     promptKey: 'confirmPromptWipe',
@@ -7840,6 +7858,11 @@ const HIGH_IMPACT_RULES = Object.freeze([
   Object.freeze({ intent: 'switch_casual_honorific', re: /(?:반말로\s*(?:해|바꿔)|(?<![가-힣])말\s*놔|편하게\s*반말)/u, promptKey: 'confirmPromptCasual' }),
   Object.freeze({ intent: 'overwrite_core_declaration', re: /(?:기존\s*설정\s*(?:바꾸|지우)|선호\s*전부\s*바꿔)/u, promptKey: 'confirmPromptOverwrite' }),
 ]);
+
+// srv9 GD13: 삭제 요청 뒤 문장의 철회 · 취소 표현
+const WIPE_RETRACT_RE = /(?:(?:^|\s)아니(?:요|야)?(?=$|[\s,.!])|(?:지우|삭제하)지\s*(?:마|말)|취소|안\s*지울래|놔\s*둬|그냥\s*둬)/u;
+// srv9 GF5: 개인 칸과 함께 회사 칸까지 지우라는 명시적 연쇄 삭제
+const WIPE_COMPANY_CASCADE_RE = /(?:회사\s*(?:칸|기억)?\s*(?:까지|도)|(?:개인|내)\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*회사|회사\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*개인)/u;
 
 // GA12 · GA17 · GE1 · D2 · srv6 C2/C3/GC2: FAMILY_PRIVATE_SENSITIVE_RE · SECRET_OR_PII_RE는 gate.mjs 정본을 공유한다
 
@@ -7858,7 +7881,7 @@ function detectHighImpactVoiceIntent(text) {
   const intents = clauses.length
     ? HIGH_IMPACT_RULES.filter(r => {
       if (r.bareWholeRe && r.bareWholeRe.test(wholeNorm)) return true;
-      return sentences.some(sent => {
+      const hitIdx = sentences.findLastIndex(sent => {
         const subClauses = sent.split(/,\s+|\s+(?:그리고|근데|그런데|하지만|다만)\s+/u).map(normalizeText).filter(Boolean);
         // srv6-r2 GA7: 같은 문장 뒷절에 명시적 자기 취소('아니 지우지 마세요')가 있으면 앞절의 삭제 요청을 취소한다
         if (r.intent === 'wipe_all' && subClauses.length > 1) {
@@ -7868,6 +7891,9 @@ function detectHighImpactVoiceIntent(text) {
         }
         return subClauses.some(c => r.re.test(c) && !(r.negRe && r.negRe.test(c)));
       });
+      // srv9 GD13: 삭제 요청 뒤 문장에서 철회하면('… 지워 주세요. 아니, 지우지 마세요.') 삭제 의도를 취소한다
+      if (hitIdx >= 0 && r.intent === 'wipe_all' && sentences.slice(hitIdx + 1).some(sent => WIPE_RETRACT_RE.test(sent))) return false;
+      return hitIdx >= 0;
     }).map(r => r.intent)
     : [];
   // GA16: 줄바꿈 경계를 보존한 원문으로 연령 단서를 감지한다(앞 줄 본인 단서가 뒷 줄 제3자 단서에 지워지지 않게)
@@ -7964,7 +7990,8 @@ function evaluateVoiceUtterance({
       store_allowed: false,
       // 확신도가 고영향 하한(0.82)을 넘어도 1탭 확인 전에는 절대 실행하지 않는다(GA8)
       meets_high_impact_confidence: effectiveConfidence >= VOICE_THRESHOLDS.HIGH_IMPACT_CONFIDENCE,
-      pending_action: { type: effectiveIntent, kind: effectiveIntent, intents: effectiveIntents, requires: 'confirm_voice_action' },
+      pending_action: { type: effectiveIntent, kind: effectiveIntent, intents: effectiveIntents, requires: 'confirm_voice_action',
+        ...(effectiveIntent === 'wipe_all' && WIPE_COMPANY_CASCADE_RE.test(clean) ? { cascade_company: true } : {}) },
       confirmation_prompt: effectivePrompt,
       prompt: effectivePrompt,
       choices: [
@@ -8171,8 +8198,8 @@ function clauseSubjectKind(rawClause) {
   return 'third';
 }
 
-function isThirdPartyTask(sent) {
-  const at = /(?:매주|매일|매달|매월|주마다|날마다)\s/u.exec(sent)?.index ?? sent.length;
+// srv9 GD14: at은 빈도+과업 정규식이 실제로 일치한 위치다(그 절의 주어로 판정한다)
+function isThirdPartyTask(sent, at = /(?:매주|매일|매달|매월|주마다|날마다)\s/u.exec(sent)?.index ?? sent.length) {
   const clauses = [];
   let from = 0;
   for (const m of sent.matchAll(/(?:(?<=[가-힣](?:고|며|지만|는데|은데)),?|,)\s+/gu)) {
@@ -8273,6 +8300,8 @@ function extractTurnMemoryDeclarations({
   if (allowNormalPrefs) {
     for (const sent of sentences) {
       if (ONE_OFF_RE.test(sent)) continue;
+      // srv9 GD15: 제3자 주어의 선호 서술('팀장님은 자세히 설명하는 답변을 선호해요')은 본인 설정으로 저장하지 않는다
+      if (isThirdPartyPreference(sent)) continue;
       const hasCue = PREF_CUE_RE.test(sent);
       const positiveSent = sent.replace(NEGATED_DECL_RE, ' ');
       for (const rule of DECL_RULES) {
@@ -8298,9 +8327,8 @@ function extractTurnMemoryDeclarations({
     if (SECRET_OR_PII_RE.test(sent)) continue;
     // srv4 CC1 · srv4 GC11: 의문문('?'/'？')이나 의문사가 포함된 일상 질문은 반복 과업 선언으로 저장하지 않는다
     if (/^[?\uFF1F]/u.test(rawNorm.slice(entry.end).trimStart()) || RECURRING_QUESTION_RE.test(sent)) continue;
-    if (isThirdPartyTask(sent)) continue;
     const rec = RECURRING_RE.exec(sent);
-    if (rec) {
+    if (rec && !isThirdPartyTask(sent, rec.index)) {
       const objPart = rec[2].trim();
       const verbLabel = RECURRING_VERB_LABEL[rec[3] || rec[4] || ''] || '';
       const value = `${rec[1]} ${objPart}${verbLabel && !objPart.endsWith(verbLabel) ? ` ${verbLabel}` : ''}`.slice(0, 60);
@@ -8352,6 +8380,12 @@ function extractTurnMemoryDeclarations({
     }
   }
   return out;
+}
+
+function isThirdPartyPreference(sent) {
+  if (/(?:줘|주세요|줄래|주십시오|부탁(?:해|해요|합니다|드려요|드립니다)?)[.!~]*$/u.test(sent)) return false;
+  const kind = clauseSubjectKind(sent);
+  return kind === 'third' || kind === 'third_embedded';
 }
 
 const GUARD_FLAGS = Object.freeze(['pending_wipe', 'access_quarantined', 'storage_frozen_under_14', 'pending_under_14_confirm']);
