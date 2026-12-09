@@ -282,7 +282,7 @@ function publicHtml(html, files, config, { workspace = true } = {}) {
   html = html.replace(/<([a-z][a-z0-9:-]*)\b([^>]*)>/gi, (tag, tagName, attrs) => {
     return tag.replace(/\b(src|href)=(['"])(.*?)\2/gi, (attribute, name, quote, value) => {
       if (value.startsWith('#')) return attribute;
-      if (tagName.toLowerCase() === 'link' && /\brel=['"]icon['"]/i.test(attrs) && value.startsWith('data:image/svg+xml,')) return attribute;
+      if (tagName.toLowerCase() === 'link' && /\brel=['"]icon['"]/i.test(attrs) && (value.startsWith('data:image/svg+xml,') || value === '/assets/brand/favicon.svg')) return attribute;
       const file = assetName(value, files), token = /\.(?:mjs|css)$/.test(file) ? '?v=' + sha(files.get(file)) : '';
       return `${name}="./${file}${token}"`;
     });
