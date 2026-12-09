@@ -19,7 +19,8 @@ import { providers, createAuthorization, exchangeCode, refreshCredentials, verif
 import {createMetaConnectionService,verifyMetaConnection,verifyRenameIdentity,hasVerifiedMetaComments,metaCommentScopes,metaDataAccessExpired} from './meta-connection.mjs';
 import { canReadChannel,canWriteChannel,canManageOwners,visibleMembers,seedOwnership,recordOwnershipChange,ownerAt } from './organization.mjs';
 import { planFailure,shouldCollect,collectionHealth,collectionHours,recentPolicyChannel,recentNextCheckAt,shouldCollectRecent,RECENT_INTERVAL_MINUTES } from './collection-policy.mjs';
-import {classifiedChannel} from './account-catalog.mjs';
+import {accountCatalog,classifiedChannel,matchAccount,facebookLegacyPublicId} from './account-catalog.mjs';
+const catalogAccountIds=new Set(accountCatalog.accounts.map(a=>a.id));
 import {createCatalogRegistration} from './catalog-registration.mjs';
 import {createExternalObservations,externalCollectionSummary} from './external-observations.mjs';
 import {createCollectionProgress,measuredApiMetrics} from './collection-progress.mjs';
@@ -3082,10 +3083,26 @@ export function createCompanyApp(options={}) {
               }
               // Connected Facebook/YouTube channels (including YouTube public-statistics-only channels without externalId yet) lock their official account ID.
               const ytPublic=live.platform==='youtube'&&!live.collectionDisabled&&Boolean(store.secret('collection:youtube-public')?.channelIds?.includes(live.id));
-              if(['facebook','youtube'].includes(live.platform)&&(live.externalId||hasConnection(live)||ytPublic)&&(!live.externalId||parsedUrl.externalId!==live.externalId))throw httpError('이미 연결된 공식 계정 ID를 확인할 수 있는 주소만 바꿀 수 있어요.',409);
-              if(parsedUrl.externalId&&live.externalId&&parsedUrl.externalId!==live.externalId)throw httpError('이미 연결된 공식 계정 ID와 다른 주소로는 바꿀 수 없어요.',409);
-              // GA7: the live /me proof carries the canonical user_id, promoting an older app-scoped externalId.
-              const nextExternalId=verifiedRename?.identityId||live.externalId||parsedUrl.externalId||null;
+              // An unconnected Facebook channel still keyed by its legacy public profile.php number may move only to the same catalog row's Graph page ID or handle.
+              const legacyFbAccount=live.platform==='facebook'&&!hasConnection(live)&&!store.secret('channel:'+live.id)?.accessToken?matchAccount(live):null;
+              // GA2: a channel already tied to a different catalog row (catalogAccountId, or a legacyId that is a real catalog row) cannot move onto this one. A non-catalog legacyId is not a conflict.
+              const conflictsWithOwnCatalog=acct=>Boolean(acct&&((live.catalogAccountId&&live.catalogAccountId!==acct.id)||(live.legacyId&&catalogAccountIds.has(live.legacyId)&&live.legacyId!==acct.id)));
+              const legacyFbOwnConflict=conflictsWithOwnCatalog(legacyFbAccount);
+              const legacyFbHandle=legacyFbAccount?.handle?String(legacyFbAccount.handle).replace(/^@/,'').toLowerCase():'';
+              // GA2: both sides null (a channel that never had a public profile number) must not count as a match.
+              const legacyFbPublicId=legacyFbAccount&&!legacyFbOwnConflict?facebookLegacyPublicId(live,legacyFbAccount):null;
+              const legacyFbGraphTarget=Boolean(!legacyFbOwnConflict&&legacyFbPublicId&&live.externalId&&legacyFbPublicId===live.externalId&&typeof legacyFbAccount.externalId==='string'&&/^\d+$/.test(legacyFbAccount.externalId)
+                &&(parsedUrl.externalId===legacyFbAccount.externalId||(!parsedUrl.externalId&&parsedUrl.handle&&legacyFbHandle&&parsedUrl.handle.toLowerCase()===legacyFbHandle)));
+              if(!legacyFbGraphTarget&&['facebook','youtube'].includes(live.platform)&&(live.externalId||hasConnection(live)||ytPublic)&&(!live.externalId||parsedUrl.externalId!==live.externalId))throw httpError('이미 연결된 공식 계정 ID를 확인할 수 있는 주소만 바꿀 수 있어요.',409);
+              // GA1 · A1: an unconnected Facebook/YouTube channel without an official ID cannot claim one just by typing an ID address.
+              if(!legacyFbGraphTarget&&['facebook','youtube'].includes(live.platform)&&!live.externalId&&parsedUrl.externalId)throw httpError('공식 계정 ID가 없는 채널은 주소 변경으로 공식 계정 ID를 지정할 수 없어요.',409);
+              if(!legacyFbGraphTarget&&parsedUrl.externalId&&live.externalId&&parsedUrl.externalId!==live.externalId)throw httpError('이미 연결된 공식 계정 ID와 다른 주소로는 바꿀 수 없어요.',409);
+              // GA7: the live /me proof carries the canonical user_id, promoting an older app-scoped externalId. Facebook/YouTube never take a new official ID from the typed address.
+              const nextExternalId=legacyFbGraphTarget?legacyFbAccount.externalId:(verifiedRename?.identityId||live.externalId||(['facebook','youtube'].includes(live.platform)?null:parsedUrl.externalId)||null);
+              // A1 · GA3: the catalog row the new address itself points at (looked up without this channel's legacyId/catalogAccountId) must not belong to another catalog link of this channel nor to another channel.
+              const targetCatalogAccount=['facebook','youtube'].includes(live.platform)?(legacyFbGraphTarget?legacyFbAccount:matchAccount({platform:live.platform,canonicalUrl:parsedUrl.canonicalUrl,handle:parsedUrl.handle||null,externalId:nextExternalId})):null;
+              if(conflictsWithOwnCatalog(targetCatalogAccount))throw httpError('이 채널의 원장 연결과 다른 공식 계정 주소로는 바꿀 수 없어요.',409);
+              if(targetCatalogAccount&&store.all('channels').some(other=>other.id!==c.id&&(other.catalogAccountId===targetCatalogAccount.id||other.legacyId===targetCatalogAccount.id||matchAccount(other)?.id===targetCatalogAccount.id)))throw httpError('이미 등록된 공식 계정 ID예요.',409);
               if(store.all('channels').some(other=>other.id!==c.id&&canonicalOf(other.canonicalUrl)===parsedUrl.canonicalUrl))throw httpError('이미 등록된 채널 주소예요.',409);
               if(nextExternalId&&store.all('channels').some(other=>other.id!==c.id&&other.platform===live.platform&&other.externalId===nextExternalId))throw httpError('이미 등록된 공식 계정 ID예요.',409);
               const prevHealthGen=socialReplies.binding(c.id);
@@ -3655,6 +3672,7 @@ export function createCompanyApp(options={}) {
     files['/pulse-app/casting.css']=['public/pulse-app/casting.css','text/css; charset=utf-8'];
     // 모델 목록은 고객 앱 카탈로그(casting-catalog.mjs) 하나에서 읽는다 — 캐스팅북에 모델이 늘면 카탈로그만 고친다(2026-12-09 옛 스톡모델 12명을 지워 M03 · 아이돌 · 솔로 17명).
     const castingIds=CASTING_MODELS.map(model=>model.id);
+    if(castingIds.includes('F04'))files['/pulse-app/assets/casting/photos/f04-hair-1.webp']=['public/pulse-app/assets/casting/photos/f04-hair-1.webp','image/webp'];
     for(const id of castingIds.map(value=>value.toLowerCase()))files['/pulse-app/assets/casting/'+id+'.webp']=['public/pulse-app/assets/casting/'+id+'.webp','image/webp'];
     // 11-03 모델 목소리를 뺐다(유호님 「둘 다 전부 빼기」): 목소리 mp3는 공개 목록에 두지 않는다(원본은 archive/casting-voice-20261103/).
     // 10-22 모델은 사진만: 영상 칸·기획 모음(production-library)·모델 참고 영상은 공개 목록에서 뺀다(파일은 저장소에 그대로). 모델마다 사진 넉 장.

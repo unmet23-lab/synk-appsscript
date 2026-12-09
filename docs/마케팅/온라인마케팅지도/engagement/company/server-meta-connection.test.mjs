@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {createCompanyApp} from './server.mjs';
+import {accountCatalog} from './account-catalog.mjs';
 const canonicalUrlOf=c=>String(c.canonicalUrl||'').replace(/\/?$/,'/');
 const json=value=>new Response(JSON.stringify(value),{status:200,headers:{'content-type':'application/json'}});
 async function fixture(t,options={}){
@@ -436,6 +437,111 @@ test('admin renames a channel public URL safely and clears only stale ACCOUNT_MI
   const plain=await f.request(f.admin,'/api/channels/ig/details',{displayName:'이름만 바꿈'});assert.equal(plain.status,200);assert.equal(ig().displayName,'이름만 바꿈');assert.equal(ig().canonicalUrl,'https://www.instagram.com/synk_new/');
 });
 
+// Release 160 (Yuhokorean) and origin/master (synkshift) ship different catalog handles, so read them from the live catalog.
+const catalogRow=id=>{const row=accountCatalog.accounts.find(a=>a.id===id);assert.ok(row,id);return row;};
+const yuhokoreanRow=catalogRow('yuhokorean-facebook'),yuhokoreanHandle=String(yuhokoreanRow.handle).replace(/^@/,'');
+const politicsHandle=String(catalogRow('politics-facebook').handle||'').replace(/^@/,'');
+
+test('unconnected legacy Facebook public profile channel promotes only to its own catalog Graph ID or handle',async t=>{
+  const f=await fixture(t),store=f.app.store,legacyUrl='https://www.facebook.com/profile.php?id=61596244437180',handleUrl='https://www.facebook.com/'+yuhokoreanHandle;
+  const seed=(extra={})=>store.put('channels','yuhokorean-facebook',{id:'yuhokorean-facebook',platform:'facebook',externalId:'61596244437180',canonicalUrl:legacyUrl,displayName:'SYNK SHIFT',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'not-connected',...extra});
+  const fb=()=>store.get('channels','yuhokorean-facebook');
+  const rejected=async(publicUrl,label)=>{const before=JSON.stringify(fb()),auditBefore=JSON.stringify(store.all('audit'));const r=await f.request(f.admin,'/api/channels/yuhokorean-facebook/details',{publicUrl});assert.equal(r.status,409,label);assert.equal(JSON.stringify(fb()),before,label);assert.equal(JSON.stringify(store.all('audit')),auditBefore,label);};
+  // Other catalog rows, arbitrary handles and arbitrary IDs stay locked.
+  seed();
+  const otherUrls=['https://www.facebook.com/otherpage','https://www.facebook.com/1488754250980734','https://www.facebook.com/123456789'];
+  if(/^[\x21-\x7e]+$/.test(politicsHandle))otherUrls.push('https://www.facebook.com/'+politicsHandle);
+  for(const url of otherUrls)await rejected(url,url);
+  // Handle promotion succeeds and stores the catalog Graph ID.
+  for(const [url,handle] of [[handleUrl,yuhokoreanHandle],['https://www.facebook.com/1439595579236894',null]]){
+    seed();
+    const r=await f.request(f.admin,'/api/channels/yuhokorean-facebook/details',{publicUrl:url});assert.equal(r.status,200,url);
+    const after=fb();assert.equal(after.externalId,'1439595579236894');assert.equal(after.handle,handle);assert.equal(after.canonicalUrl,url);assert.equal(after.connectionVersion,2);
+    assert.ok(store.all('audit').some(row=>row.action==='channel-url-renamed'&&row.from===legacyUrl&&row.to===url));
+  }
+  // A channel holding a token (even with collection disabled) is not an unconnected legacy channel.
+  seed();store.setSecret('channel:yuhokorean-facebook',{accessToken:'synthetic-token'});
+  await rejected(handleUrl,'token');
+  seed({collectionDisabled:true});
+  await rejected(handleUrl,'collectionDisabled with token');
+  store.setSecret('channel:yuhokorean-facebook',{});
+  // Another channel already owning the Graph ID blocks the promotion as a duplicate.
+  seed();store.put('channels','fb-dup',{id:'fb-dup',platform:'facebook',externalId:'1439595579236894',canonicalUrl:'https://www.facebook.com/1439595579236894',displayName:'중복',ownerIds:[f.admin.id],active:true});
+  const dupBefore=JSON.stringify(fb()),dupAuditBefore=JSON.stringify(store.all('audit'));
+  const dup=await f.request(f.admin,'/api/channels/yuhokorean-facebook/details',{publicUrl:handleUrl});assert.equal(dup.status,409);assert.match(JSON.stringify(dup.data),/이미 등록된 공식 계정 ID/);assert.equal(fb().externalId,'61596244437180');assert.equal(fb().canonicalUrl,legacyUrl);
+  assert.equal(JSON.stringify(fb()),dupBefore);assert.equal(JSON.stringify(store.all('audit')),dupAuditBefore);
+});
+
+test('GA2: an unconnected Facebook channel with externalId null is never promoted to the catalog Graph ID (null === null)',async t=>{
+  const f=await fixture(t),store=f.app.store;
+  store.put('channels','lab-np-fb',{id:'lab-np-fb',legacyId:'lab-np-facebook',platform:'facebook',externalId:null,handle:'temp_other',canonicalUrl:'https://www.facebook.com/temp_other',displayName:'구장부 임시',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'not-connected'});
+  const ch=()=>store.get('channels','lab-np-fb');
+  const toCatalog=await f.request(f.admin,'/api/channels/lab-np-fb/details',{publicUrl:'https://www.facebook.com/synklab.np'});
+  assert.equal(toCatalog.status,200,JSON.stringify(toCatalog.data));
+  assert.equal(ch().externalId,null);assert.notEqual(ch().externalId,'1311065102093068');assert.equal(ch().canonicalUrl,'https://www.facebook.com/synklab.np');
+  // Not locked to a Graph ID, so another handle is still allowed.
+  const again=await f.request(f.admin,'/api/channels/lab-np-fb/details',{publicUrl:'https://www.facebook.com/temp_again'});
+  assert.equal(again.status,200,JSON.stringify(again.data));
+  assert.equal(ch().externalId,null);assert.equal(ch().canonicalUrl,'https://www.facebook.com/temp_again');
+  // GA1 · A1: an ID address (another row's Graph ID, its own row's Graph ID, or a legacy profile number) never assigns an official ID.
+  for(const url of ['https://www.facebook.com/1439595579236894','https://www.facebook.com/1311065102093068','https://www.facebook.com/profile.php?id=61596244437180']){
+    const before=JSON.stringify(ch()),auditBefore=JSON.stringify(store.all('audit'));
+    const r=await f.request(f.admin,'/api/channels/lab-np-fb/details',{publicUrl:url});assert.equal(r.status,409,url);
+    assert.equal(JSON.stringify(ch()),before,url);assert.equal(JSON.stringify(store.all('audit')),auditBefore,url);
+  }
+  // A1: a channel tied to another catalog row cannot take yuhokorean-facebook's handle even when that row has no channel yet.
+  {const before=JSON.stringify(ch()),auditBefore=JSON.stringify(store.all('audit'));
+  const r=await f.request(f.admin,'/api/channels/lab-np-fb/details',{publicUrl:'https://www.facebook.com/'+yuhokoreanHandle});assert.equal(r.status,409);
+  assert.equal(JSON.stringify(ch()),before);assert.equal(JSON.stringify(store.all('audit')),auditBefore);}
+  // GA1: an unconnected YouTube channel without externalId cannot claim an unregistered channel ID either.
+  store.put('channels','yt-unlinked',{id:'yt-unlinked',platform:'youtube',externalId:null,handle:'other',canonicalUrl:'https://www.youtube.com/@other',displayName:'미연결 유튜브',ownerIds:[f.admin.id],active:true});
+  const yt=()=>store.get('channels','yt-unlinked'),ytBefore=JSON.stringify(yt()),ytAuditBefore=JSON.stringify(store.all('audit'));
+  const ytr=await f.request(f.admin,'/api/channels/yt-unlinked/details',{publicUrl:'https://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb'});assert.equal(ytr.status,409);
+  assert.equal(JSON.stringify(yt()),ytBefore);assert.equal(JSON.stringify(store.all('audit')),ytAuditBefore);
+});
+
+test('A1: another unconnected Facebook channel cannot take a catalog handle already held by a legacy or promoted channel',async t=>{
+  const f=await fixture(t),store=f.app.store,legacyUrl='https://www.facebook.com/profile.php?id=61596244437180';
+  for(const [externalId,canonicalUrl] of [['61596244437180',legacyUrl],['1439595579236894','https://www.facebook.com/1439595579236894']]){
+    store.put('channels','yuhokorean-facebook',{id:'yuhokorean-facebook',platform:'facebook',externalId,canonicalUrl,displayName:'SYNK SHIFT',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'not-connected'});
+    store.put('channels','other-fb',{id:'other-fb',platform:'facebook',externalId:null,handle:'temp_other',canonicalUrl:'https://www.facebook.com/temp_other',displayName:'다른 페이지',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'not-connected'});
+    const snapshot=()=>JSON.stringify([store.get('channels','yuhokorean-facebook'),store.get('channels','other-fb')]);
+    const before=snapshot(),auditBefore=JSON.stringify(store.all('audit'));
+    const r=await f.request(f.admin,'/api/channels/other-fb/details',{publicUrl:'https://www.facebook.com/'+yuhokoreanHandle});
+    assert.equal(r.status,409,canonicalUrl);assert.match(JSON.stringify(r.data),/이미 등록된 공식 계정 ID/,canonicalUrl);
+    assert.equal(snapshot(),before,canonicalUrl);assert.equal(JSON.stringify(store.all('audit')),auditBefore,canonicalUrl);
+  }
+});
+
+test('GA2: a legacy public profile channel already tied to another catalog row is not promoted, a non-catalog legacyId does not block',async t=>{
+  const f=await fixture(t),store=f.app.store,legacyUrl='https://www.facebook.com/profile.php?id=61596244437180',handleUrl='https://www.facebook.com/'+yuhokoreanHandle;
+  const seed=(extra={})=>store.put('channels','yuhokorean-facebook',{id:'yuhokorean-facebook',platform:'facebook',externalId:'61596244437180',canonicalUrl:legacyUrl,displayName:'SYNK SHIFT',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'not-connected',...extra});
+  const fb=()=>store.get('channels','yuhokorean-facebook');
+  for(const extra of [{legacyId:'lab-np-facebook'},{catalogAccountId:'lab-np-facebook'}])for(const url of ['https://www.facebook.com/1439595579236894',handleUrl]){
+    const label=JSON.stringify(extra)+' '+url;
+    seed(extra);const before=JSON.stringify(fb()),auditBefore=JSON.stringify(store.all('audit'));
+    const r=await f.request(f.admin,'/api/channels/yuhokorean-facebook/details',{publicUrl:url});assert.equal(r.status,409,label);
+    assert.equal(JSON.stringify(fb()),before,label);assert.equal(JSON.stringify(store.all('audit')),auditBefore,label);
+  }
+  for(const url of ['https://www.facebook.com/1439595579236894',handleUrl]){
+    seed({legacyId:'legacy-non-catalog-row'});
+    const r=await f.request(f.admin,'/api/channels/yuhokorean-facebook/details',{publicUrl:url});assert.equal(r.status,200,url+' '+JSON.stringify(r.data));
+    assert.equal(fb().externalId,'1439595579236894');assert.equal(fb().canonicalUrl,url);
+  }
+});
+
+test('GA3: a legacy public profile channel cannot promote while another channel already matches the same catalog row by handle',async t=>{
+  const f=await fixture(t),store=f.app.store,legacyUrl='https://www.facebook.com/profile.php?id=61596244437180';
+  store.put('channels','yuhokorean-facebook',{id:'yuhokorean-facebook',platform:'facebook',externalId:'61596244437180',canonicalUrl:legacyUrl,displayName:'SYNK SHIFT',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'not-connected'});
+  store.put('channels','yuhokorean-handle',{id:'yuhokorean-handle',platform:'facebook',externalId:null,handle:yuhokoreanHandle,canonicalUrl:'https://www.facebook.com/'+yuhokoreanHandle,displayName:'핸들 등록',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'not-connected'});
+  const snapshot=()=>JSON.stringify([store.get('channels','yuhokorean-facebook'),store.get('channels','yuhokorean-handle')]);
+  const before=snapshot(),auditBefore=JSON.stringify(store.all('audit'));
+  const r=await f.request(f.admin,'/api/channels/yuhokorean-facebook/details',{publicUrl:'https://www.facebook.com/1439595579236894'});
+  assert.equal(r.status,409);assert.match(JSON.stringify(r.data),/이미 등록된 공식 계정 ID/);
+  assert.equal(snapshot(),before);assert.equal(JSON.stringify(store.all('audit')),auditBefore);
+  assert.equal(store.get('channels','yuhokorean-facebook').externalId,'61596244437180');
+});
+
 test('public URL rename keeps a connected official account ID',async t=>{
   const f=await fixture(t),store=f.app.store,id='UCaaaaaaaaaaaaaaaaaaaaaa';
   store.put('channels','yt',{id:'yt',platform:'youtube',externalId:id,canonicalUrl:'https://www.youtube.com/channel/'+id,displayName:'합성 유튜브',ownerIds:[f.admin.id],active:true});
@@ -460,11 +566,11 @@ test('GA5 · GA7: publicUrl rename bumps connectionVersion and rotates inbox ver
   f.app.store.put('channels','yt-race',{id:'yt-race',platform:'youtube',handle:'oldhandle',canonicalUrl:'https://www.youtube.com/@oldhandle',externalId:null,displayName:'합성 경합',ownerIds:[f.admin.id],active:true,connectionVersion:2});
   f.app.store.setSecret('provider:youtube',{clientId:'synthetic-google-app',clientSecret:'synthetic-google-secret'});
   const startUrl=await oauthStart(f,'youtube','yt-race','comments');
-  assert.equal((await f.request(f.admin,'/api/channels/yt-race/details',{publicUrl:'https://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb'})).status,200);
+  assert.equal((await f.request(f.admin,'/api/channels/yt-race/details',{publicUrl:'https://www.youtube.com/@newhandle'})).status,200);
   assert.equal(f.app.store.get('channels','yt-race').connectionVersion,3);
   const done=await oauthFinish(f,startUrl,'youtube');assert.match(done.location,/connectionError=/);
   assert.equal(reads,0);assert.equal(f.app.store.secret('channel:yt-race')??null,null);
-  assert.equal(f.app.store.get('channels','yt-race').externalId,'UCbbbbbbbbbbbbbbbbbbbbbb');
+  assert.equal(f.app.store.get('channels','yt-race').handle,'newhandle');assert.equal(f.app.store.get('channels','yt-race').externalId,null);
   // GA7: an in-flight Instagram inbox scan started under the old handle aborts with CONNECTION_CHANGED and does not re-write stale ACCOUNT_MISMATCH
   let releaseMe,meArrived;const meReady=new Promise(r=>{meArrived=r;});
   const f2=await fixture(t);const store=f2.app.store;
