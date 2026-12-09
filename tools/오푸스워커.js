@@ -92,7 +92,9 @@
  *   NO_ROTATE 실행은 공용 자리(SYNK_OPUS_WORKER_STATE · 구독 폴더)가 있을 때 같은 장부에 건다. 임대를 쓰지 않는 것은
  *   SYNK_OPUS_NO_LEASE=1(시험) · 공용 자리가 없는 NO_ROTATE 실행 · 구독 폴더 없는 시험뿐이다.
  *   종료 신호 때 자식이 끝났는지 확인하지 못하면 임대를 놓지 않고 UNCONFIRMED_CHILD_EXIT 격리를 남긴다(r2 P1-5).
- *   다른 로컬 회차나 원격 빌드가 빌려 쓰는 계정은 건너뛰고(고정은 깨지 않는다) 다음 빈 계정을 빌린다. 모두 빌려 쓰는 중이면
+ *   다른 로컬 회차나 원격 빌드가 빌려 쓰는 계정은 건너뛰고(고정은 깨지 않는다) 다음 빈 계정을 빌린다. 빈 계정이 하나도 없으면
+ *   다른 로컬 회차만 쥔 계정 가운데 보드 주간 사용률을 알고 SYNK_OPUS_SHARE_UNDER(기본 70%) 이하이며 임대 수가 SYNK_OPUS_SHARE_MAX(기본 3 · 1이면 단독) 미만인
+ *   계정에 사용률 낮은 차례로 끼어들어 같이 쓴다(2026-12-09). 원격이 쥔 계정 · 격리 · 원격정리대기 계정에는 끼어들지 않는다. 그래도 없으면
  *   SYNK_OPUS_LEASE_WAIT_SEC(기본 300초, 시험 안 0초) 동안 15초마다 다시 보고, 그래도 없으면 종료 1로 끝낸다.
  *   로컬 임대의 slot은 NULL, job_id는 local-<ts>-<rand>다. 시도가 끝나면(finally) · 종료 신호 · 프로세스 끝에서 반납한다.
  *   임대 장부를 열거나 쓰지 못하면 임대 없이 돌지 않고 그 계정을 쓰지 않은 채 종료 1로 멈춘다(fail-closed).
@@ -1438,8 +1440,12 @@ async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상
   const 임대 = 로컬임대준비(임대DB경로결정(env), env);
   try {
   let 이번차례 = 차례;
+  // 빈 계정을 먼저 다 본 뒤(공유차례 거짓), 남은 것이 다른 작업이 쥔 계정뿐이면 같이 쓸 수 있는 계정만 한 번 더 돈다(공유차례 참).
+  let 공유차례 = false;
+  let 기다릴계정 = [];
   for (;;) {
   const 임대중계정 = [];
+  const 빌려쓴 = new Set();
   for (let i = 0; i < 이번차례.length; i++) {
     const 계정 = 이번차례[i];
     // 종료 신호를 받았으면 다음 계정을 빌리거나 새 자식을 띄우지 않는다(신호 정리기가 남은 자식과 임대를 맡는다).
@@ -1447,11 +1453,12 @@ async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상
     // 다른 로컬 회차나 원격 빌드가 빌려 쓰는 계정은 건너뛴다 — 고정은 그대로 두어 그 작업이 끝나면 다시 이 계정으로 돌아온다.
     // 임대 장부를 쓰지 못하면 임대 없이 돌지 않고 멈춘다(fail-closed · P1-5).
     let 빌림;
-    try { 빌림 = 임대.빌리기(계정); } catch (e) {
+    try { 빌림 = 임대.빌리기(계정, { 공유: 공유차례 }); } catch (e) {
       process.stderr.write(`[오푸스워커] 계정 임대 장부를 쓰지 못해 계정 ${계정.이름}을 쓰지 않고 멈춘다(${짧게(e?.message || e, 160)}) · 임대 없이 돌지 않는다\n`);
       return 1;
     }
     if (!빌림) { 임대중계정.push(계정); continue; }
+    빌려쓴.add(계정);
     try {
     const 지시문 = 이어.일했음 ? 이어하기지시문(원래, 이어.앞글) : 원래;
     process.stderr.write(`[오푸스워커] ${i + 1}/${이번차례.length}번째 시도 · 계정 ${계정.이름}${이어.일했음 ? ' · 이어하기' : ''}\n`);
@@ -1511,19 +1518,28 @@ async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상
     if (r.도구수 > 0 && r.마지막글) 이어.앞글 = r.마지막글;
     } finally { await 임대.놓기확인(); }
   }
-  if (!임대중계정.length) break;
+  if (!공유차례) {
+    기다릴계정 = 임대중계정;
+    const 같이 = 기다릴계정.length ? 임대.같이쓸차례(기다릴계정) : [];
+    if (같이.length) { 공유차례 = true; 이번차례 = 같이; continue; }
+  } else {
+    기다릴계정 = 기다릴계정.filter(a => !빌려쓴.has(a));
+    공유차례 = false;
+  }
+  const 임대중계정들 = 기다릴계정;
+  if (!임대중계정들.length) break;
   // 남은 임대가 오직 나를 부른 부모(SYNK_OPUS_PARENT_LEASE_KEY)뿐이면 기다려도 풀리지 않는다 — 곧바로 끝낸다(P1-18).
-  if (임대.부모교착(임대중계정)) {
-    process.stderr.write(`[오푸스워커] SELF_PARENT_LEASE_DEADLOCK · 남은 계정(${임대중계정.map(a => a.이름).join(', ')})을 이 워커를 부른 부모 작업이 쥐고 있어 기다리지 않고 끝낸다(부모 세션 안에서 직접 진행한다)\n`);
+  if (임대.부모교착(임대중계정들)) {
+    process.stderr.write(`[오푸스워커] SELF_PARENT_LEASE_DEADLOCK · 남은 계정(${임대중계정들.map(a => a.이름).join(', ')})을 이 워커를 부른 부모 작업이 쥐고 있어 기다리지 않고 끝낸다(부모 세션 안에서 직접 진행한다)\n`);
     return 1;
   }
   if (!(await 임대.기다리기())) {
-    process.stderr.write(`[오푸스워커] 계정 ${임대중계정.length}개(${임대중계정.map(a => a.이름).join(', ')})는 다른 로컬 회차나 원격 빌드가 빌려 쓰는 중이라 쓰지 못했다 · `
+    process.stderr.write(`[오푸스워커] 계정 ${임대중계정들.length}개(${임대중계정들.map(a => a.이름).join(', ')})는 다른 로컬 회차나 원격 빌드가 빌려 쓰는 중이라 쓰지 못했다 · `
       + '모든 계정이 한도라고 말할 수 없어 종료 1로 끝낸다\n');
     return 1;
   }
-  process.stderr.write(`[오푸스워커] 빌려 쓰는 중이던 계정을 다시 본다: ${임대중계정.map(a => a.이름).join(', ')}\n`);
-  이번차례 = 임대중계정;
+  process.stderr.write(`[오푸스워커] 빌려 쓰는 중이던 계정을 다시 본다: ${임대중계정들.map(a => a.이름).join(', ')}\n`);
+  이번차례 = 임대중계정들;
   }
   return null;
   } finally { 임대.끝(); }
@@ -1543,8 +1559,8 @@ function 임대DB경로결정(env = process.env) {
 const 임대DB경로 = 임대DB경로결정;
 
 /**
- * 로컬 실행의 계정 임대(tools/lib/계정임대.cjs) — { 작업ID, 빌리기(계정) → 빌렸거나 임대를 안 쓰면 true · 남이 쓰면 false(장부 오류는 던진다 · fail-closed),
- * 놓기(), 기다리기() → 더 기다렸으면 true, 부모교착(계정들), 자식환경(env), 끝() }.
+ * 로컬 실행의 계정 임대(tools/lib/계정임대.cjs) — { 작업ID, 빌리기(계정, { 공유 }) → 빌렸거나 임대를 안 쓰면 true · 남이 쓰면 false(장부 오류는 던진다 · fail-closed),
+ * 놓기(), 기다리기() → 더 기다렸으면 true, 같이쓸차례(계정들), 부모교착(계정들), 자식환경(env), 끝() }.
  * 임대 장부 자리(임대DB경로)가 없을 때만 임대를 쓰지 않는다.
  */
 function 로컬임대준비(db, env = process.env) {
@@ -1652,9 +1668,12 @@ function 로컬임대준비(db, env = process.env) {
     /** 종료 신호를 받았나(검수 r3 P1-5). */
     get 신호종료중() { return 신호종료중; },
     /** 남의 산 임대가 쥔 계정이면 false, 빌렸거나 임대를 안 쓰면 true. 장부를 열거나 쓰지 못하면 던진다(fail-closed). */
-    빌리기(계정) {
+    빌리기(계정, { 공유 = false } = {}) {
       if (!쓸수있음) return true;
-      const r = 계정임대.계정임대잡기(db, { 후보목록: [계정], 작업ID, 슬롯: null, 원격정리가능: false });
+      const r = 계정임대.계정임대잡기(db, { 후보목록: [계정], 작업ID, 슬롯: null, 원격정리가능: false, 공유, env });
+      // 공유 차례의 건너뜀 까닭은 앞 차례에서 이미 남겼다.
+      if (!r.계정 && 공유) return false;
+      if (r.공유) process.stderr.write(`[오푸스워커] 계정 ${계정.이름} 같이 씀(${r.공유.수}/최대 ${r.공유.최대} · 보드 ${r.공유.사용률}%)\n`);
       if (!r.계정) {
         const 점유 = r.건너뛴점유?.[0] || {};
         const 누구 = 점유.작업 || '';
@@ -1675,6 +1694,22 @@ function 로컬임대준비(db, env = process.env) {
     자식환경(base) {
       if (!지금) return base;
       return { ...base, SYNK_OPUS_PARENT_LEASE_KEY: 지금.열쇠, SYNK_OPUS_PARENT_LEASE_ID: 지금.leaseId };
+    },
+    /**
+     * 같이 쓰기를 시도할 차례 — 보드 주간 사용률을 알고 상한 이하인 계정만, 사용률 낮은 순(같으면 지금 임대 수 적은 순)이다.
+     * 공유를 끈 설정(SYNK_OPUS_SHARE_MAX=1)이나 임대를 안 쓰는 실행이면 빈 목록. 실제 조건(로컬끼리 · 같은 PC · 최대 · 격리)은 빌릴 때 장부 잠금 안에서 다시 본다.
+     */
+    같이쓸차례(계정들) {
+      const 설정 = 계정임대.공유설정(env);
+      if (!쓸수있음 || 설정.최대 <= 1) return [];
+      const 후보 = 계정들.filter(a => typeof a?.사용률 === 'number' && Number.isFinite(a.사용률) && a.사용률 <= 설정.상한);
+      if (!후보.length) return [];
+      // 지금 같은 PC의 로컬 회차만 쥔 계정만 올린다(원격이 쥔 계정은 같이 쓰지 않는다 · 그 사이 풀린 계정은 다음 차례가 빈 계정으로 빌린다).
+      let 점유 = [];
+      try { 점유 = 계정임대.후보점유조회(db, 후보); } catch { return []; }
+      const 로컬만 = x => Boolean(x?.임대들?.length) && x.임대들.every(y => /^local-/.test(String(y.작업)) && y.슬롯 == null && y.호스트 === os.hostname());
+      return 후보.map((a, i) => ({ a, i, x: 점유[i] })).filter(({ x }) => 로컬만(x) && x.임대들.length < 설정.최대)
+        .sort((p, q) => p.a.사용률 - q.a.사용률 || p.x.임대들.length - q.x.임대들.length || p.i - q.i).map(({ a }) => a);
     },
     /** 건너뛴 계정들을 쥔 산 임대가 모두 이 워커를 부른 부모의 것인가(기다려도 풀리지 않는다). 장부를 못 읽으면 거짓. */
     부모교착(계정들) {
