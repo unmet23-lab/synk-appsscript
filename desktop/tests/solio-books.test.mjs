@@ -21,7 +21,7 @@ const books = require('../src/solio-books.cjs');
 const { createSolioBooks: createService, orderInput, claimInput, safeLink, checkoutLink } = books;
 const ALICE = '11111111-1111-4111-8111-111111111111', BOB = '22222222-2222-4222-8222-222222222222';
 const R = n => 'aaaaaaaa-aaaa-4aaa-8aaa-' + String(n).padStart(12, '0');
-const source = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8');
+const source = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const TOKEN = 'eyJrIjoicGRmIn0.' + 'ab'.repeat(32);
 const KIT = 'eyJrIjoia2l0In0.' + 'cd'.repeat(32);
 const ORDER = 'SYNK-202612-ABCD23';
@@ -410,7 +410,7 @@ test('다리(preload)는 네 가지만 얼려 건네고, 정해진 칸만 다시
   assert.match(main, /'synk:solio-books-install-kit':input=>solioBooksCall\(service=>service\.installKit\(input\)\)/);
   assert.match(main, /'synk:solio-books-open-folder':\(dir,input\)=>solioBooksCall\(service=>service\.openInstalledFolder\(dir,input\)\)/);
   assert.match(main, /assetsDir:path\.join\(app\.getAppPath\(\),'assets','books'\),chooseFolder:chooseInstallFolder,openFolder:async dir=>\(await shell\.openPath\(dir\)\)===''/);
-  assert.match(main, /properties:\['openDirectory','createDirectory'\],title:'AI 작업 폴더를 설치할 위치 선택'/);
+  assert.match(main, /properties:\['openDirectory','createDirectory'\],title:en\?'Choose where to install the AI Workspace Kit':'AI 작업 폴더를 설치할 위치 선택'/);
   assert.match(main, /createSolioBooks\(\{getAccessToken:\(\)=>auth\.getAccessToken\(\),\n  fetcher:/, '서재 서비스는 회사 서버에 닿는 fetch를 받는다');
 });
 
@@ -429,6 +429,12 @@ test('얼굴 화면 배선: 서재 길이 주어질 때만 「SYNK 서재」가 
   assert.ok(launcher.includes('solioBooks:bridge?.solioBooks||null'));
   assert.ok(html.includes('<link rel="stylesheet" href="./solio-books.css">'));
   assert.ok(fs.statSync(new URL('../renderer/assets/book_obsidian.webp', import.meta.url)).size > 40000);
+  // 앱이 실제로 읽는 표지 자산(desktop/assets) 두 판본도 있어야 한다
+  for (const f of ['../assets/book_obsidian.webp', '../assets/book_obsidian_en.webp']) {
+    const u = new URL(f, import.meta.url);
+    assert.ok(fs.existsSync(u), f);
+    assert.ok(fs.statSync(u).size > 40000, f);
+  }
   const css = source('renderer/solio-books.css');
   for (const c of ['#000000', '#0A0A0B', '#F96859', '#242428', '#1A1A1E', 'border-radius:999px', 'border-radius:8px']) assert.ok(css.includes(c), c);
 });
@@ -786,7 +792,11 @@ test('GA15: 이용권이 여럿이면 활성 · 만료가 늦은 이용권의 �
 const ASSETS = fileURLToPath(new URL('../assets/books', import.meta.url));
 const KIT_SRC = fileURLToPath(new URL('../../experiences/synk-ai-manual/src/kit/하네스_스타터킷', import.meta.url));
 const READER_ID = 'reader:ai-manual-v1:kmong:AB12CD';
-const PERK = { kind: 'reader_trial', days: 30, grantedAt: '2026-12-09T03:00:00.000Z', expiresAt: '2027-01-08T12:00:00.000Z', active: true };
+// 만료일은 실행 시각 기준 30일 뒤로 만든다(고정 날짜는 지나면 배지가 사라져 시험이 깨진다). 기대 배지는 렌더러와 같은 현지 시각 셈으로 계산한다
+const PERK = { kind: 'reader_trial', days: 30, grantedAt: '2026-12-09T03:00:00.000Z', expiresAt: new Date(Date.now() + 30 * 86400 * 1000).toISOString(), active: true };
+const PERK_DATE = new Date(PERK.expiresAt);
+const PERK_KO_LABEL = `독자 특전 ~${PERK_DATE.getFullYear()}.${String(PERK_DATE.getMonth() + 1).padStart(2, '0')}.${String(PERK_DATE.getDate()).padStart(2, '0')}`;
+const PERK_EN_LABEL = `Reader Pass until ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][PERK_DATE.getMonth()]} ${PERK_DATE.getDate()}, ${PERK_DATE.getFullYear()}`;
 const READER_OWNED = { orderId: READER_ID, bookId: 'ai-manual-v1', productId: 'ai-manual-12w', channel: 'kmong', grantedAt: '2026-12-09T03:00:00.000Z', updatesActive: true, perk: PERK };
 const NOTES = JSON.parse(fs.readFileSync(path.join(ASSETS, 'patchnotes.json'), 'utf8'));
 const WEEK_NEW = NOTES.weeks.find(w => w.week === '2026-12-07'), WEEK_OLD = NOTES.weeks.find(w => w.week === '2026-11-30');
@@ -1014,7 +1024,7 @@ test('보유 서재 장면: 독자 특전 배지 · 서점 독자 배지 · 설�
   assert.equal(sc.view, 'owned');
   assert.deepEqual(sc.badges, ['크몽 독자']);
   assert.equal(sc.perk, booksPerkLabel(PERK));
-  assert.match(sc.perk, /^독자 특전 ~2027\.01\.0[89]$/);
+  assert.equal(sc.perk, PERK_KO_LABEL);
   assert.equal(booksPerkLabel({ kind: 'reader_trial', days: 30, active: true }), '독자 특전 30일 적용');
   assert.equal(booksPerkLabel(null), '');
   assert.deepEqual(sent.updates, [{ account: ALICE }]);
@@ -1129,7 +1139,7 @@ test('창: 서재 연결은 「서점 구매 독자 코드」 탭이 먼저 서�
   assert.equal(dialog.dataset.view, 'owned');
   assert.equal($('[data-sb-notice]').textContent, '서재에 연결했습니다. 작업 폴더 11종 바로 설치와 독자 특전 30일이 열렸습니다.');
   assert.deepEqual(dialog.querySelectorAll('.sb-badge').map(b => b.textContent), ['아마존 KDP 독자']);
-  assert.match($('[data-sb-perk]').textContent, /^독자 특전 ~2027\.01\.0[89]$/);
+  assert.equal($('[data-sb-perk]').textContent, PERK_KO_LABEL);
   assert.equal($('[data-sb-lead]').textContent, '주간 업데이트와 작업 폴더 11종 설치, AI 직원 바로 실행을 이 자리에서 쓸 수 있습니다.');
   assert.equal($('[data-sb="open-claim"]').textContent, BOOKS_CLAIM_MORE);
   assert.equal(dialog.querySelectorAll('.sb-pay').length, 1, '꽉 찬 단추는 설치 하나');
@@ -1285,7 +1295,7 @@ test('카본 A1~A4 회귀: 영수증에서 결제 완료 확인 시 업데이트
   assert.equal(dialog.dataset.view, 'receipt');
   // 브라우저 결제 완료 후 결제 완료 확인 누르면 보유 서재로 넘어가며 업데이트까지 자동 로드(A1)
   owned = [OWNED];
-  perk = { kind: 'solio_reader_trial', days: 30, expiresAt: '2027-01-08T00:00:00.000Z', active: true };
+  perk = { kind: 'solio_reader_trial', days: 30, expiresAt: PERK.expiresAt, active: true };
   fire($('[data-sb="refresh"]'), 'click'); await tick(); await tick(); await tick();
   assert.equal(dialog.dataset.view, 'owned');
   assert.equal(updatesCalls, 1, '결제 완료 확인 직후 업데이트를 바로 불러온다');
@@ -1293,7 +1303,7 @@ test('카본 A1~A4 회귀: 영수증에서 결제 완료 확인 시 업데이트
   assert.ok($('.sb-sticky-notice').querySelector('[data-sb-notice]'), 'owned 화면 안내 줄은 스크롤해도 보이는 sticky 알림 바 안에 놓인다(A4 · F3)');
   assert.ok($('[data-sb-perk]'), '활성 특전 배지가 표시된다');
   // 서버에서 특전이 비활성(active: false)으로 바뀌고 서재를 다시 열면 빈 .sb-perk가 사라진다(A2 · A3)
-  perk = { kind: 'solio_reader_trial', days: 30, expiresAt: '2027-01-08T00:00:00.000Z', active: false };
+  perk = { kind: 'solio_reader_trial', days: 30, expiresAt: PERK.expiresAt, active: false };
   v.close(); v.open(); await tick(); await tick();
   assert.equal($('[data-sb-perk]'), null, '비활성 특전은 배지와 구분선을 남기지 않는다');
   v.dispose();
@@ -1625,7 +1635,7 @@ test('영어판 서재 연결: 영어 서점은 English Edition, 한국 서점�
   assert.deepEqual(updates, [{ account: ALICE, bookId: EN }], '영어판을 가지면 판본을 밝혀 묻는다');
   assert.equal($('[data-sb-head]').textContent, 'Practical AI & Vibe Coding Manual');
   assert.deepEqual(dialog.querySelectorAll('.sb-badge').map(b => b.textContent), ['English Edition', 'Gumroad Reader']);
-  assert.match($('[data-sb-perk]').textContent, /^Reader Pass ~2027\.01\.0[89]$/);
+  assert.equal($('[data-sb-perk]').textContent, PERK_EN_LABEL);
   assert.equal(dialog.querySelectorAll('[data-sb-active-edition]').length, 0, '한 판본만 가졌으면 판본 전환이 없다');
   v.dispose();
 });
@@ -1648,7 +1658,7 @@ test('영어판 단독 보유: 영문 표지 · 제목 · 배지 · 특전 · �
   assert.equal($('[data-sb-head]').textContent, 'Practical AI & Vibe Coding Manual');
   assert.equal($('[data-sb-lead]').textContent, 'Weekly updates, 11-file Workspace Kit install, and instant AI Staff recipes are ready here.');
   assert.deepEqual(dialog.querySelectorAll('.sb-badge').map(b => b.textContent), ['English Edition', '24 Weeks', 'Gumroad Reader']);
-  assert.match($('[data-sb-perk]').textContent, /^Reader Pass ~2027\.01\.0[89]$/);
+  assert.equal($('[data-sb-perk]').textContent, PERK_EN_LABEL);
   assert.equal($('.sb-pay').textContent, 'Install 11-File Workspace Kit (EN)');
   assert.deepEqual(dialog.querySelectorAll('[data-sb-act]').map(b => b.textContent), ['Open Live Webbook', 'Download eBook PDF (EN)']);
   assert.equal($('[data-sb="open-claim"]').textContent, 'Link another order or reader code');
@@ -1856,4 +1866,76 @@ test('카본 A1~A7 보강: refresh 판본 변경 시 업데이트 재조회, 판
   assert.equal($('[data-sb-badges]').getAttribute('aria-label'), 'Owned items');
   assert.equal(doc.activeElement, $('[data-sb-active-edition="ai-manual-en-v1"]'), '판본 전환 뒤 새로 그려진 활성 판본 단추에 초점 유지');
   v.dispose();
+});
+
+test('Fable 영어판 최종 F1 · F2 · F3 회귀: 같은 독자 코드 판본 교체 안내, 보유 서재 설치 단추 숫자 간격, 판본별 폴더 선택 창 제목과 Reader Pass until 날짜', async () => {
+  // F1: 같은 orderId를 다른 판본으로 옮겨 연결하면 판본 교체 안내(성공 안내)를 띄운다
+  const switchModel = (from, to, perk = PERK) => createModel({ api: {
+    snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: from ? [{ ...READER_OWNED, bookId: from, source: 'reader_code', updatesActivated: true }] : [], pendingOrders: [] }),
+    claimReaderCode: async () => ({ ok: true, orderId: READER_ID, owned: { ...READER_OWNED, bookId: to, productId: to === EN ? 'ai-manual-en-12w' : 'ai-manual-12w', source: 'reader_code' }, perk }),
+    readUpdates: async () => ({ ok: true, source: 'server', weeks: [WEEK_NEW] }),
+  } });
+  const run = async (from, to, perk) => {
+    const m = switchModel(from, to, perk);
+    await m.open(); await tick();
+    m.go('claim');
+    m.setReaderBook(to);
+    m.setClaim('readerCode', 'KM12-AB34-CD56');
+    assert.equal(await m.claim(), true); await tick();
+    return m.scene();
+  };
+  const toEn = await run('ai-manual-v1', EN);
+  assert.equal(toEn.notice, booksNotice('READER_SWITCHED', 'en'));
+  assert.equal(toEn.notice, 'Each reader code links to one edition at a time. Switched to the English Edition while keeping your remaining updates and Solio Reader Pass.');
+  assert.equal(toEn.alert, false);
+  const toKo = await run(EN, 'ai-manual-v1');
+  assert.equal(toKo.notice, booksNotice('READER_SWITCHED'));
+  assert.equal(toKo.notice, '같은 독자 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨습니다. 남은 기간과 독자 특전은 그대로 유지됩니다.');
+  assert.equal(toKo.alert, false);
+  const same = await run('ai-manual-v1', 'ai-manual-v1');
+  assert.equal(same.notice, booksNotice('READER_CLAIMED'), '같은 판본 재연결은 기존 연결 안내를 유지한다');
+  assert.equal(same.alert, false);
+  // A2: 특전이 꺼졌거나 만료된 채로 판본을 바꾸면 특전 유지를 말하지 않는 교체 안내를 띄운다
+  for (const perk of [{ ...PERK, active: false }, { ...PERK, expiresAt: '2020-01-01T00:00:00.000Z' }]) {
+    const plainEn = await run('ai-manual-v1', EN, perk);
+    assert.equal(plainEn.notice, booksNotice('READER_SWITCHED_PLAIN', 'en'));
+    assert.equal(plainEn.notice, 'Each reader code links to one edition at a time. Switched to the English Edition while keeping your remaining updates.');
+    assert.equal(plainEn.alert, false);
+    const plainKo = await run(EN, 'ai-manual-v1', perk);
+    assert.equal(plainKo.notice, booksNotice('READER_SWITCHED_PLAIN'));
+    assert.equal(plainKo.notice, '같은 독자 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨으며 남은 업데이트 기간은 그대로 유지됩니다.');
+    assert.equal(plainKo.alert, false);
+  }
+  // A2: 만료 특전은 최초 연결과 같은 판본 재연결 모두 특전 없는 연결 안내를 띄운다
+  const EXPIRED = { ...PERK, expiresAt: '2020-01-01T00:00:00.000Z' };
+  for (const [from, label] of [[null, '최초 연결'], ['ai-manual-v1', '같은 판본 재연결']]) {
+    const plain = await run(from, 'ai-manual-v1', EXPIRED);
+    assert.equal(plain.notice, booksNotice('READER_CLAIMED_PLAIN'), `만료 특전 ${label}`);
+    assert.equal(plain.alert, false);
+  }
+
+  // F2: 보유 서재 설치 단추는 tabular-nums를 풀고, 결제 단추 기본 규칙은 그대로다
+  const css = source('renderer/solio-books.css');
+  assert.ok(css.includes('dialog.sb[data-view="owned"] .sb-pay{font-variant-numeric:normal}'));
+  assert.ok(/dialog\.sb \.sb-pay\{[^}]*font-variant-numeric:tabular-nums/.test(css), "결제 단추 기본 규칙은 tabular-nums 유지");
+
+  // F3: installKit은 판본을 밝혀 폴더 선택을 부르고, 본체는 판본별 창 제목을 쓴다
+  for (const [owned, bookId, en] of [[[OWNED], 'ai-manual-v1', false], [[EN_READER_OWNED], EN, true]]) {
+    const args = [];
+    const t = service({ assetsDir: ASSETS, respond: (init, url) => (url.endsWith('/library') ? libraryWith(owned) : { status: 404, body: {} }),
+      chooseFolder: async (...a) => { args.push(a); return null; }, openFolder: async () => true });
+    const res = await t.s.installKit(en ? { account: ALICE, bookId } : { account: ALICE });
+    assert.equal(res.code, 'CANCELLED');
+    assert.deepEqual(args, [[{ bookId, en }]]);
+  }
+  const main = source('src/main.cjs');
+  assert.ok(main.includes("async function chooseInstallFolder(opts){if(!window||window.isDestroyed())return null;const en=opts?.en===true||opts?.bookId==='ai-manual-en-v1';"));
+  assert.ok(main.includes("title:en?'Choose where to install the AI Workspace Kit':'AI 작업 폴더를 설치할 위치 선택'"));
+  assert.equal(booksPerkLabel(PERK, 'en'), PERK_EN_LABEL);
+  assert.equal(booksPerkLabel(PERK), PERK_KO_LABEL);
+  const FAR = { kind: 'reader_trial', days: 30, expiresAt: '2099-01-08T12:00:00.000Z', active: true };
+  assert.match(booksPerkLabel(FAR, 'en'), /^Reader Pass until Jan [89], 2099$/);
+  assert.match(booksPerkLabel(FAR), /^독자 특전 ~2099\.01\.0[89]$/);
+  assert.equal(booksPerkLabel({ kind: 'reader_trial', days: 30, active: true }, 'en'), 'Reader Pass 30 Days');
+  assert.equal(booksPerkLabel({ kind: 'reader_trial', days: 30, active: true }), '독자 특전 30일 적용');
 });

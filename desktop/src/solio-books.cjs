@@ -471,7 +471,7 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFol
       const files=en?readKit(assetsDir,'starter-kit-en',KIT_FILES_EN):readKit(assetsDir);
       if(!files)return {ok:false,code:'KIT_MISSING'};
       let chosen=null;
-      try{chosen=await chooseFolder();}catch{chosen=null;}
+      try{chosen=await chooseFolder({bookId,en});}catch{chosen=null;}
       // 폴더를 고르는 사이 계정이 바뀌었으면 쓰지 않는다
       if(!same(t.who))return {ok:false,code:'ACCOUNT_CHANGED'};
       if(typeof chosen!=='string'||!chosen)return {ok:false,code:'CANCELLED'};
