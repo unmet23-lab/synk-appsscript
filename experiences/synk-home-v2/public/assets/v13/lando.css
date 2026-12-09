@@ -7,7 +7,7 @@
 @font-face{font-family:'SYNK Latin';src:url(/assets/v13/fonts/SYNKLatin-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:'SYNK Latin';src:url(/assets/v13/fonts/SYNKLatin-SemiBold.woff2) format('woff2');font-weight:600;font-display:swap}
 @font-face{font-family:'SYNK Latin';src:url(/assets/v13/fonts/SYNKLatin-Bold.woff2) format('woff2');font-weight:700;font-display:swap}
-@font-face{font-family:'Inter Tight';src:url(/assets/v13/fonts/InterTight.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url(/assets/v13/fonts/InterTight-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
 
 :root{
   --ink:#0a0a0a;--paper:#fff;--line:rgba(10,10,10,.14);--soft:#6b6b6b;

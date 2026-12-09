@@ -115,6 +115,30 @@ for (const [, u] of css.matchAll(/url\(([^)]+)\)/g)) {
   else if (!fs.existsSync(path.join(PUBLIC, p))) { cdn++; fail(`lando.css: 글꼴 파일 없음 ${p}`); }
 }
 if (!cdn) ok('외부 글꼴과 CDN 호출 0건, 글꼴 5종 /assets/v13/fonts/ 절대 경로');
+// 굵기 범위(예: 100 900)로 선언한 글꼴은 가변 축(fvar)이 든 파일이어야 한다. 한 굵기 파일이면 브라우저가 범위 안의 모든 굵기에
+// 그 파일을 그대로 써서, 300이나 500으로 짠 글도 굵게 나온다(2026-12-09 Inter Tight Bold 한 벌, 현장 노트 시험_화면확인).
+const WOFF2_TAGS = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep', 'CFF ', 'VORG', 'EBDT', 'EBLC', 'gasp', 'hdmx', 'kern', 'LTSH', 'PCLT', 'VDMX', 'vhea', 'vmtx', 'BASE', 'GDEF', 'GPOS', 'GSUB', 'EBSC', 'JSTF', 'MATH', 'CBDT', 'CBLC', 'COLR', 'CPAL', 'SVG ', 'sbix', 'acnt', 'avar', 'bdat', 'bloc', 'bsln', 'cvar', 'fdsc', 'feat', 'fmtx', 'fvar', 'gvar', 'hsty', 'just', 'lcar', 'mort', 'morx', 'opbd', 'prop', 'trak', 'Zapf', 'Silf', 'Glat', 'Gloc', 'Feat', 'Sill'];
+function woff2Tables(buf) { // 압축을 풀지 않고 WOFF2 표 목록만 읽는다
+  if (buf.toString('latin1', 0, 4) !== 'wOF2') return null;
+  const tags = []; let p = 48;
+  const base128 = () => { let v = 0; for (let i = 0; i < 5; i++) { const b = buf[p++]; v = v * 128 + (b & 0x7f); if (!(b & 0x80)) return v; } throw new Error('UIntBase128'); };
+  for (let i = 0, n = buf.readUInt16BE(12); i < n; i++) {
+    const flags = buf[p++], idx = flags & 0x3f, ver = flags >> 6;
+    const tag = idx === 63 ? buf.toString('latin1', p, (p += 4)) : WOFF2_TAGS[idx];
+    base128();
+    if (tag === 'glyf' || tag === 'loca' ? ver === 0 : ver !== 0) base128();
+    tags.push(tag);
+  }
+  return tags;
+}
+let staticRange = 0;
+for (const [face] of css.matchAll(/@font-face\s*\{[^}]*\}/g)) {
+  const range = face.match(/font-weight:\s*(\d+)\s+(\d+)/), src = face.match(/url\(['"]?([^'")]+)/);
+  if (!range || !src || range[1] === range[2] || !fs.existsSync(path.join(PUBLIC, src[1]))) continue;
+  const tags = woff2Tables(fs.readFileSync(path.join(PUBLIC, src[1])));
+  if (!tags?.includes('fvar')) { staticRange++; fail(`lando.css: ${src[1]}을 굵기 ${range[1]}~${range[2]}로 선언했는데 가변 축(fvar)이 없는 파일이다 — 모든 굵기가 한 굵기로 나온다`); }
+}
+if (!staticRange) ok('굵기 범위로 선언한 글꼴은 모두 가변 축(fvar)이 든 파일');
 for (const gone of ['shift-office.webp', 'mkt-omitok.webp']) if (fs.existsSync(path.join(PUBLIC, 'assets/v13/img', gone))) fail(`쓰지 않기로 한 그림이 남음 ${gone}`);
 if (fs.existsSync(path.join(HERE, 'assets'))) fail('옛 experiences/synk-home-v2/assets/ 폴더가 남아 public/assets/와 겹침');
 
@@ -438,7 +462,9 @@ try {
       if (!h2 || !side) return [];
       const hb = h2.getBoundingClientRect(), sb = side.getBoundingClientRect();
       const sameRow = hb.bottom > sb.top + 4 && sb.bottom > hb.top + 4;
-      const spanMax = Math.max(hb.right, ...[...h2.querySelectorAll('span')].map((s) => s.getBoundingClientRect().right));
+      // 줄바꿈 없는 span은 블록이라 상자는 제 칸에 머물고 글자만 옆 칸으로 넘는다. 상자 대신 글자 끝을 잰다(2026-12-09 /en/classroom/).
+      const textRight = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); return rg.getBoundingClientRect().right; };
+      const spanMax = Math.max(hb.right, ...[...h2.querySelectorAll('span')].map(textRight));
       return sameRow && spanMax > sb.left - 8 ? [`hof-head(${Math.round(spanMax - sb.left)}px)`] : [];
     });
     const h1 = document.querySelector('.say h1');
