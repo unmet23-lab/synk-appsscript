@@ -8743,7 +8743,7 @@ function parseKoreanAmount(raw) {
 // srv8 GD10: 한글 수사 금액('오천 원', '삼만 오천 원', '열 달러')도 출처 검증 대상에 넣는다. '원'은 십·백·천·만·억 자릿수가 있을 때만 금액으로 보아
 // '사원', '이원화', '원래', '만원 버스' 같은 일반 단어를 금액으로 오판하지 않는다
 const KR_NUMERAL_TOKEN_SRC = '(?:다섯|여섯|일곱|여덟|아홉|일|이|삼|사|오|육|칠|팔|구|십|백|천|만|억|한|두|세|네|열)';
-const KR_NUMERAL_AMOUNT_SRC = `(?<![가-힣0-9])(${KR_NUMERAL_TOKEN_SRC}+(?:\\s?${KR_NUMERAL_TOKEN_SRC}+)*)\\s*(원|달러|엔|유로)(?!\\s*(?:버스|지하철|전철|열차|관객|객석|사례|행렬|인파))(?=$|[\\s,.!?)"'~]|이|은|을|의|에|으로|로|짜리|씩|정도|쯤|입니다|이에요|예요|이고|이며|까지|만|도|과|와|대|가|는|를|이나|라고|이라고)`;
+const KR_NUMERAL_AMOUNT_SRC = `(?<![가-힣0-9])(${KR_NUMERAL_TOKEN_SRC}+(?:\\s?${KR_NUMERAL_TOKEN_SRC}+)*)\\s*(원|달러|엔|유로)(?!\\s*(?:버스|지하철|전철|열차|관객|객석|사례|행렬|인파))(?=$|[\\s,.!?)"'~]|이|은|을|의|에|으로|로|짜리|씩|정도|쯤|입니다|이에요|예요|이고|이며|까지|만|도|과|와|대|가|는|를|이나|라고|이라고|부터|이상|이하|미만|초과|가량|내외|안팎|남짓|어치|보다|마다|밖에|뿐|하고|이랑|랑|나|씩|인데|인가요|라서|라는|라며)`;
 function parseKoreanNumeralAmount(numeral, unit, spaced = true) {
   const s = String(numeral || '').replace(/\s+/g, '');
   const toks = s.match(/다섯|여섯|일곱|여덟|아홉|[일이삼사오육칠팔구한두세네열십백천만억]/gu);
@@ -8777,16 +8777,18 @@ const SAFE_BOUNDARY_BLOCK_RES = Object.freeze({
   exclude_lower_body_exercise: /(?:스쿼트|런지|점프|(?<![가-힣])(?:러닝|런닝)|달리기)/iu,
   exclude_lumbar_load_exercise: /(?:데드리프트|윗몸\s*일으키기|코어\s*과부하)/iu,
   exclude_shoulder_load_exercise: /(?:팔굽혀펴기|푸시업|오버헤드|벤치\s*프레스)/iu,
+  // srv8-r2 Q48: '연유'는 조사(가 · 는 · 을 · 로 등)가 붙은 명사를 모두 잡고 동사 '연유하다/연유되다/연유한'과 까닭을 묻는 '무슨 연유로'만 뺀다
   // srv8 GD6: 생크림 · 버터 · 연유 · 치즈 종류 · 라떼처럼 흔한 유제품과 견과 · 갑각류 · 밀 파생 재료도 함께 잡되, '브리핑', '최고다', '이라면', '대하여' 같은 일반 단어는 피한다
-  exclude_dairy_diet: /(?:우유|치즈|유제품|요거트|요구르트|유당|생크림|휘핑\s*크림|크림\s*치즈|크림\s*소스|(?<!피넛\s*|땅콩\s*)버터|(?<![가-힣])연유(?![로가])|분유|아이스\s*크림|모짜렐라|파마산|리코타|체다|고다\s*치즈|까망베르|(?<![가-힣])브리(?:\s*치즈)?(?![가-힣])|베샤멜|라떼|카푸치노|마스카포네|버터밀크|사워\s*크림)/iu,
+  exclude_dairy_diet: /(?:우유|치즈|유제품|요거트|요구르트|유당|생크림|휘핑\s*크림|크림\s*치즈|크림\s*소스|(?<!피넛\s*|땅콩\s*)버터|(?<!(?:무슨|어떤|그런|이런|저런)\s*)(?<![가-힣])연유(?!하(?!나)|한(?=$|[\s,.!?])|했|할|함|해(?=$|[\s,.!?]|서)|되|된|될|됨|됐|돼)|분유|아이스\s*크림|모짜렐라|파마산|리코타|체다|고다\s*치즈|까망베르|(?<![가-힣])브리(?:\s*치즈)?(?![가-힣])|베샤멜|라떼|카푸치노|마스카포네|버터밀크|사워\s*크림)/iu,
   exclude_nut_diet: /(?:견과류|견과|땅콩|호두|아몬드|피스타치오|캐슈넛|피넛|누텔라|헤이즐넛|마카다미아|피칸|브라질\s*너트|(?<![가-힣])잣(?=$|[\s,.!?]|죽|을|를|은|는|이|가|과|와|도|만))/iu,
   exclude_shellfish_diet: /(?:갑각류|새우|쉬림프|슈림프|(?<![가-힣])(?:꽃게|대게|홍게|게살|킹크랩|크랩|대하(?=$|[\s,.!?]|구이|찜|소금|를|을|는|가)|가재(?!도구))|랍스터|랍스타|크래미|게장)/iu,
   exclude_gluten_diet: /(?:밀가루|글루텐|파스타|스파게티|우동|칼국수|국수|소면|수제비|만두피|부침\s*가루|튀김\s*가루|빵가루|식빵|(?<![가-힣])빵(?![빵])|베이글|크루아상|컵라면|(?<![가-힣])라면(?=$|[\s,.!?]|을|를|은|는|이|도|만|과|이나|대신|사리)|짜장면|짬뽕|피자|케이크|쿠키|시리얼|맥주)/iu,
 });
 // GD7 · srv4 GC6 · srv5 GC6 · C2 · srv6 D1 · GD5 · srv6-r2 GA16: 직접 배제 표현('아몬드 대신', '우유 없이', '우유는 넣지 마세요')을 허용하고 앞 수식 오판('유당을 제외한 우유')은 차단한다
 const BOUNDARY_DIRECT_EXCLUSION_TAIL_RE = /^\s*(?:류|제품|음식|운동|동작|면)?(?:은|는|이|가|을|를|만|도)?\s*(?:은|는)?\s*(?:제외한|제외(?!하지\s*(?:마|말|않)|할\s*필요\s*없)|빼(?!지\s*(?:마|말|않)|고\s*넣|실\s*필요\s*없|ㄹ\s*필요\s*없)|뺀|빠진|배제한|피하(?!지\s*(?:마|말|않)|실\s*필요\s*없|ㄹ\s*필요\s*없)|피해(?!\s*주지\s*(?:마|말|않)|\s*갈\s*필요\s*없)|금지(?!하지\s*(?:마|말|않))|없이|없는|안\s*넣(?!지\s*(?:마|말|않))|(?:넣|쓰|사용하|포함하|드[시]?|먹)지\s*(?:않|마|말)|하지\s*(?:않|마|말)|대신)/iu;
+// srv8-r2 Q49: '빼서는 안 됩니다', '빼서 안 돼요', '제외해서는 안 될', '빼시면 안 됩니다', '넣지 않아서는 안 됩니다'도 같은 이중 부정이다
 // srv8 GD7: 배제 표현 뒤에 부정 · 의무 종결이 붙은 이중 부정('넣지 않으면 안 됩니다', '빼면 안 돼요', '없이 먹으면 안 됩니다', '빼지 마세요')은 배제로 인정하지 않는다
-const BOUNDARY_NEGATE_EXCLUSION_RE = /(?:(?:피하|제외하|빼|금지하|배제하|넣|쓰|먹|드시|드|사용하|포함하)지\s*(?:않|마|말)(?:으)?면\s*안\s*(?:돼|되|됩)|(?:피하|제외하|빼|금지하|배제하)지\s*(?:않|마|말)|(?:피할|제외할|뺄|배제할)\s*필요\s*없|(?:빼|제외하|피하|배제하|금지하|안\s*넣|안\s*먹|안\s*쓰)(?:으)?면\s*안\s*(?:돼|되|됩)|(?:없이|빼고|제외하고|피해서|안\s*넣고)\s*[가-힣]{0,6}?(?:으)?면\s*안\s*(?:돼|되|됩))/iu;
+const BOUNDARY_NEGATE_EXCLUSION_RE = /(?:(?:피하|제외하|빼|금지하|배제하|넣|쓰|먹|드시|드|사용하|포함하)지\s*(?:않|마|말)(?:으)?면\s*안\s*(?:돼|되|됩)|(?:피하|제외하|빼|금지하|배제하)지\s*(?:않|마|말)|(?:피할|제외할|뺄|배제할)\s*필요\s*없|(?:빼|제외하|피하|배제하|금지하|안\s*넣|안\s*먹|안\s*쓰)(?:으)?면\s*안\s*(?:돼|되|됩)|(?:없이|빼고|제외하고|피해서|안\s*넣고)\s*[가-힣]{0,6}?(?:으)?면\s*안\s*(?:돼|되|됩)|(?:빼|피해|제외해|배제해|금지해|(?:넣|쓰|먹|드시|사용하|포함하|피하|제외하|배제하)지\s*않아|안\s*(?:넣어|먹어|써))(?:서는|선|서)\s*안\s*(?:돼|되|됩|될|된)|(?:빼|제외하|피하|배제하|금지하)(?:시|셔)?(?:(?:으)?면|서는|선|서)\s*안\s*(?:돼|되|됩|될|된)|(?:빼|제외하|피하|배제하|금지하)(?:는\s*(?:것|건|게)(?:은|이)?\s*안\s*(?:돼|되|됩|될|된)|지(?:는|도)\s*(?:않|마|말)))/iu;
 export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKeywords = null, blockedTopics = null, safeBoundaries = null, unverifiedFactGuard = false, userText = '' } = {}) {
   const text = String(replyText ?? '').normalize('NFKC').replace(/\s*[·•]\s*/gu, ', ').replace(/\s*[—–]\s*/gu, ', ').replace(/,\s*,/g, ',').replace(/[ \t]{2,}/g, ' ').trim();
   if (!text) return { ok: false, reason: 'EMPTY' };
@@ -8882,7 +8884,7 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
   const pushUserToken = (value, kind, group, start, end) => {
     if (value === null || !Number.isFinite(value)) return;
     userNums.push(Math.abs(value));
-    userTokens.push({ value, kind, group });
+    userTokens.push({ value, kind, group, start, end });
     userNumRanges.push([start, end]);
   };
   const userNumRe = new RegExp(
@@ -8926,6 +8928,36 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
     userUnitGroups.add(group);
     pushUserToken(figureSignAt(userForMath, start) * v, 'currency', group, start, end);
   }
+  userTokens.sort((a, b) => a.start - b.start);
+  // srv8-r2 GPT:8740 · Q51: 이웃한 두 수치가 명시적 덧셈 · 뺄셈으로 이어졌는지('A + B', 'A에서 B를 빼면', 'A에 B를 더하면') 글에 적힌 순서대로 읽는다
+  const ADD_VERB_SRC = '(?:더하|더해|더한|합하|합해|합친|합치|합쳐)';
+  const SUB_VERB_SRC = '(?:빼|뺀|뺄|차감|공제|덜어|제하|제한)';
+  const CHAIN_VERB_GAP_SRC = '(?:을|를)?\\s*(?:더하고|더해서|더한\\s*(?:뒤|다음|후)(?:에)?|빼고|빼서|뺀\\s*(?:뒤|다음|후)(?:에)?)\\s*(?:다시|거기에|여기에|거기서|여기서)?';
+  const userOpBetween = (a, b) => {
+    const gap = userForMath.slice(a.end, b.start);
+    const after = userForMath.slice(b.end, b.end + 16);
+    if (/^\s*(?:\+|더하기|플러스)\s*$/u.test(gap)) return '+';
+    if (/^\s*(?:[-−]|(?:에서\s*)?빼기|마이너스)\s*$/u.test(gap)) return '-';
+    const chained = new RegExp(`^\\s*${CHAIN_VERB_GAP_SRC}\\s*$`, 'u').test(gap);
+    if ((chained || /^\s*(?:짜리)?\s*에서\s*$/u.test(gap)) && new RegExp(`^\\s*(?:을|를|만큼)?\\s*(?:더\\s*)?${SUB_VERB_SRC}`, 'u').test(after)) return '-';
+    if ((chained || /^\s*(?:에|에다|에다가|과|와|이랑|랑|하고)\s*$/u.test(gap)) && new RegExp(`^\\s*(?:을|를|만큼)?\\s*(?:모두\\s*)?${ADD_VERB_SRC}`, 'u').test(after)) return '+';
+    return null;
+  };
+  // srv8-r2 GPT:8740: '1000 + 2000원'처럼 식의 한쪽에만 통화 단위가 붙으면 단위 없는 순수 숫자도 같은 통화로 본다('3권' 같은 수량과 '3가지'처럼 다른 말이 붙은 수는 제외)
+  const BARE_OPERAND_TAIL_RE = /^\s*(?:$|[-+−=?!.,)]|은|는|이|가|을|를|의|면|만큼|더하|더해|빼|뺀|합|하면|얼마|계산|에|과|와|랑|하고)/u;
+  for (let pass = 0; pass < userTokens.length; pass++) {
+    let promoted = false;
+    for (let i = 0; i + 1 < userTokens.length; i++) {
+      const a = userTokens[i], b = userTokens[i + 1];
+      const plain = a.kind === 'plain' && b.kind === 'currency' ? a : (b.kind === 'plain' && a.kind === 'currency' ? b : null);
+      if (!plain || plain.group !== 'other' || userOpBetween(a, b) === null) continue;
+      if (!BARE_OPERAND_TAIL_RE.test(userForMath.slice(plain.end, plain.end + 8))) continue;
+      plain.kind = 'currency';
+      plain.group = plain === a ? b.group : a.group;
+      promoted = true;
+    }
+    if (!promoted) break;
+  }
   const userCurrencyTokens = userTokens.filter(tk => tk.kind === 'currency');
   const userNumCount = userNums.length;
   const userHasUnaryHalf = /(?:절반|반은)/u.test(normUser);
@@ -8938,8 +8970,8 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
   const allowedCurrency = [];
   if (allowComputedCurrency || allowComputedPercent) {
     const opAdd = /(?:더해|더하|합계|총액|총합|합치|합은|합이|\+)/u.test(normUser);
-    const opSub = /(?:빼\s*줘|빼면|빼기|차액|차이|남은\s*금액|거스름|덜어|\d\s*[-−]\s*\d)/u.test(normUser);
-    const opMul = /(?:곱해|곱하|곱하기|배는|배면|[×*]|\d+\s*(?:개|명|권|잔|회|번|개월|달|주|일|년).*?(?:얼마|총액|합계))/u.test(normUser);
+    const opSub = /(?:빼\s*줘|빼면|빼기|차액|차이|남은\s*금액|거스름|덜어|\d\s*(?:만|천|백)?\s*(?:원|달러|불|엔|유로|위안)?\s*[-−]\s*\d)/u.test(normUser);
+    const opMul = /(?:곱해|곱하|곱하기|배는|배면|[×*]|\d+\s*(?:개|명|권|잔|회|번|개월|달|주|일|년).*?(?:얼마|총액|합계|계산(?!서|대|기)))/u.test(normUser);
     const opDiv = /(?:나눠|나누|나누기|씩\s*나|1인당|인당|각자|평균|절반|반은|[÷/])/u.test(normUser);
     const opPct = /(?:%|퍼센트|할인|세일|비율|비중|인상|인하|부가세|수수료|이자)/u.test(normUser);
     // srv6 GD6 · srv6-r2 GA15/GA24: 부정된 할인·수수료('할인 없이', '별도 수수료 없이')를 제거한 뒤 방향을 판정하고, '올리면'을 인상으로 인식하며, 최종 결제금액 질문에는 할인액(a*b/100)을 임의 허용하지 않는다
@@ -8996,18 +9028,48 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
       const pcts = userTokens.filter(tk => tk.kind === 'percent').slice(0, 8);
       const addCur = (group, v) => { if (Number.isFinite(v)) allowedCurrency.push({ group, value: v }); };
       for (const c of cur) {
-        addCur(c.group, c.value);
+        // srv8-r2 Q50: 사용자가 적은 원값은 연산 결과가 아니므로 여기 넣지 않고 아래 직접 인용 검사로만 허용한다
         if (userHasUnaryHalf) addCur(c.group, c.value / 2);
       }
       const groups = [...new Set(cur.map(c => c.group))];
       for (const g of groups) {
         const same = cur.filter(c => c.group === g);
-        if (same.length >= 2 && allowAdd) addCur(g, same.reduce((acc, c) => acc + c.value, 0));
+        // srv8-r2 Q51: 순서가 적힌 식('A - B', 'A에서 B를 빼면')은 적힌 순서대로만 계산하고 반대 방향(B - A)은 허용하지 않는다
+        const runOf = new Map();
+        for (let i = 0; i < same.length; i++) {
+          if (runOf.has(same[i])) continue;
+          const run = { tokens: [same[i]], hasSub: false };
+          let acc = same[i].value;
+          for (let k = userTokens.indexOf(same[i]); k + 1 < userTokens.length; k++) {
+            const next = userTokens[k + 1];
+            const op = next.kind === 'currency' && next.group === g && same.includes(next) ? userOpBetween(userTokens[k], next) : null;
+            if (op === null) break;
+            const explicitMinus = /마이너스\s*$/u.test(userForMath.slice(userTokens[k].end, next.start));
+            acc += op === '+' ? next.value : -(explicitMinus ? Math.abs(next.value) : next.value);
+            if (op === '-') run.hasSub = true;
+            run.tokens.push(next);
+            addCur(g, acc);
+          }
+          for (const tk of run.tokens) runOf.set(tk, run);
+        }
+        const sameSubRun = (a, b) => runOf.get(a) === runOf.get(b) && runOf.get(a).hasSub;
+        if (same.length >= 2 && allowAdd && ![...runOf.values()].some(run => run.hasSub)) addCur(g, same.reduce((acc, c) => acc + c.value, 0));
+        const tailOf = c => userForMath.slice(c.end, c.end + 16);
+        const minuends = same.filter(c => /^\s*(?:짜리)?\s*에서/u.test(tailOf(c)));
+        const subtrahends = same.filter(c => new RegExp(`^\\s*(?:을|를|만큼)?\\s*(?:더\\s*)?${SUB_VERB_SRC}`, 'u').test(tailOf(c)));
+        const minuend = minuends.length === 1 ? minuends[0]
+          : (minuends.length === 0 && subtrahends.length > 0 ? same.find(c => !subtrahends.includes(c)) ?? null : null);
+        if (allowSub && minuend && !runOf.get(minuend).hasSub) {
+          const rest = same.filter(c => c !== minuend && (minuends.length === 1 || subtrahends.includes(c)));
+          for (const c of rest) addCur(g, minuend.value - c.value);
+          if (rest.length >= 2) addCur(g, rest.reduce((acc, c) => acc - c.value, minuend.value));
+        }
         for (let i = 0; i < same.length; i++) {
           for (let j = i + 1; j < same.length; j++) {
+            if (sameSubRun(same[i], same[j])) continue;
             const a = same[i].value, b = same[j].value;
             if (allowAdd) addCur(g, a + b);
-            if (allowSub) { addCur(g, a - b); addCur(g, b - a); }
+            if (allowSub && !minuend) { addCur(g, a - b); addCur(g, b - a); }
           }
         }
       }
@@ -9055,13 +9117,48 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
     if (v === null) continue;
     figureTokens.push({ start, end, group: KR_NUMERAL_UNIT_GROUP[nm0[2]], value: v * figureSignAt(text, start), magnitude: v });
   }
-  for (const tk of figureTokens) {
+  figureTokens.sort((a, b) => a.start - b.start);
+  // srv8-r2 GPT:8797: 직접 인용은 부호 · 통화 · 최소 화폐 단위까지 똑같아야 하고(부동소수 오차만 허용), 연산 결과는 소수 둘째 자리 반올림까지만 허용한다
+  const sameQuoted = (a, b) => Math.abs(a - b) < Math.max(1e-6, Math.abs(a) * Number.EPSILON * 8);
+  const matchesComputed = tk => tk.value !== null && allowedCurrency.some(a => a.group === tk.group && Math.abs(a.value - tk.value) <= 0.005 + Math.max(1e-6, Math.abs(a.value) * Number.EPSILON * 8));
+  // srv8-r2 Q50: 연산 질문의 답에서 결과 자리('총액은', '결제 금액은', '답은')에 단가 원값을 그대로 적으면 틀린 계산으로 본다
+  const RESULT_LABEL_RE = /(?:총액|총합|총계|합계|합산|(?<![가-힣])총(?=\s|\d)|전체|모두|결제|금액|계산|(?<![가-힣])정?답(?=은|이|:|\s)|결과|최종)/gu;
+  const OPERAND_LABEL_RE = /(?:단가|정가|원가|원래|기존|할인\s*전|낱개|하나(?:에|당|는)?|각각|(?:권|개|명|잔|장|병|인|회|번|달|개월)\s*당|(?:(?<![가-힣])한|(?<!\d)1)\s*(?:권|개|명|잔|장|병|회|번|달|개월))/u;
+  const OPERAND_TAIL_RE = /^\s*(?:짜리|씩|을|를|에서|에다|에\s|의|과|와|하고|이랑|랑|[-+−×*÷/=xX]|곱하|더하|빼|나누)/u;
+  const ANSWER_TAIL_RE = /^\s*(?:$|[.!~]|입니다|이에요|예요|이예요|이야|이죠|이다|이요|요|정도입니다|정도예요)/u;
+  const CLAUSE_END_RE = /[.!?](?=\s|$)|[\n;]|,\s|(?:이고|하고|는데|지만|인데|이며|으며)\s/gu;
+  const segmentBefore = (src, start, from) => {
+    const head = src.slice(from, start);
+    let cut = 0;
+    for (const m of head.matchAll(CLAUSE_END_RE)) cut = m.index + m[0].length;
+    return { seg: head.slice(cut), clauseStart: from === 0 || cut > 0 };
+  };
+  const labelsIn = seg => (seg.match(RESULT_LABEL_RE) || []);
+  const anyComputedInReply = figureTokens.some(matchesComputed);
+  const misplacedOperand = (tk, idx) => {
+    if (!allowComputedCurrency || !allowedCurrency.some(a => a.group === tk.group) || matchesComputed(tk)) return false;
+    const { seg, clauseStart } = segmentBefore(text, tk.start, idx > 0 ? figureTokens[idx - 1].end : 0);
+    const tail = text.slice(tk.end, tk.end + 12);
+    if (OPERAND_LABEL_RE.test(seg) || OPERAND_TAIL_RE.test(tail)) return false;
+    // 사용자가 스스로 같은 이름표를 붙인 값('총액 10,000원을 5명이')을 되짚는 말은 인용으로 본다
+    const userLabels = userCurrencyTokens.filter(u => u.group === tk.group && sameQuoted(u.value, tk.value))
+      .flatMap(u => labelsIn(segmentBefore(userForMath, u.start, Math.max(0, ...userTokens.filter(o => o.end <= u.start && o.kind === 'currency').map(o => o.end))).seg));
+    const labels = labelsIn(seg);
+    if (labels.length) return !labels.some(l => userLabels.includes(l));
+    if (anyComputedInReply || userLabels.length || !ANSWER_TAIL_RE.test(tail)) return false;
+    const qty = /(\d+)\s*(?:개월|개|명|권|잔|회|번|달|장|병|켤레|벌|인분|박스|봉지|세트)(?:은|는|이|가|에|이면|면|의)?\s*(?:(?:가격|값)(?:은|이)?)?\s*$/u.exec(seg);
+    return (clauseStart && !seg.trim()) || (qty !== null && Number(qty[1]) !== 1);
+  };
+  for (const [idx, tk] of figureTokens.entries()) {
     if (CURRENCY_GROUPS.has(tk.group)) {
       // srv8 GD11: 사용자가 직접 적은 금액(같은 단위 · 같은 부호)을 그대로 인용한 값은 계산 요청이 없어도 먼저 허용한다(출처 미검증 사실 질문 턴 제외)
-      if (tk.value !== null && unverifiedFactGuard !== true && userCurrencyTokens.some(u => u.group === tk.group && sameNum(u.value, tk.value))) continue;
+      if (tk.value !== null && unverifiedFactGuard !== true && userCurrencyTokens.some(u => u.group === tk.group && sameQuoted(u.value, tk.value))) {
+        if (misplacedOperand(tk, idx)) return { ok: false, reason: 'UNSOURCED_FIGURE' };
+        continue;
+      }
       if (!allowComputedCurrency) return { ok: false, reason: 'UNSOURCED_FIGURE' };
       if (!userUnitGroups.has(tk.group)) return { ok: false, reason: 'UNSOURCED_FIGURE' };
-      if (tk.value === null || !allowedCurrency.some(a => a.group === tk.group && sameNum(a.value, tk.value))) return { ok: false, reason: 'UNSOURCED_FIGURE' };
+      if (!matchesComputed(tk)) return { ok: false, reason: 'UNSOURCED_FIGURE' };
       continue;
     }
     if (!allowComputedCurrency) return { ok: false, reason: 'UNSOURCED_FIGURE' };
@@ -9084,11 +9181,14 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
  * 외부 LLM을 부르면 안 되는 까닭(엄격 허용 목록 · fail-closed). 하나라도 있으면 결정론적 응답만 낸다.
  * 코어 processOneTapVoiceTurn의 llm_block_reasons에 더해 서버가 같은 조건을 한 번 더 독립적으로 확인한다.
  */
+// srv8-r2 Q45: 070 인터넷전화 · 050 안심번호 · 080 수신자부담 · 15xx/16xx/18xx 대표번호도 연락처로 본다(붙여 쓰거나 띄어 쓴 8자리는 실제 대표번호 국번만, 금액 · 연도는 제외)
 // srv8 GD3: 이메일 주소와 국내 · 국제 전화번호도 연락처 개인정보로 보아 외부 LLM 문맥과 호출에서 뺀다
 // GC5 · GD2 · GC1 · srv3 GC1 · srv4 GC1 · srv5 GC2: 비밀번호 · 인증번호 · 주민등록번호 · 계좌 · 카드번호(공백 변형 포함) · 비밀 토큰
-const SECRET_OR_PII_RE = /(?:비밀\s*번호|패스워드|(?<![a-z])password(?![a-z])|(?<![a-z])passwd(?![a-z])|(?<![a-z])otp(?![a-z])|인증\s*번호|주민\s*등록\s*번호|(?<!\d)(?:\d{6}-[1-8]\d{6}|\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[\s-]?[1-8]\d{6})(?!\d)|계좌\s*번호|카드\s*번호|(?<!\d)(?:\d{4}[\s-]){3}\d{3,4}(?!\d)|(?<!\d)\d{4}[\s-]\d{6}[\s-]\d{5}(?!\d)|(?<!\d)(?:4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12}|9\d{15})(?!\d)|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?token|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{8,}|smfs_[A-Za-z0-9_-]{12,}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|(?<![\d+])(?:\+82[\s.-]?0?(?:1[016789]|2|[3-6][1-5])|01[016789]|02|0[3-6][1-5])[\s.-]?\d{3,4}[\s.-]?\d{4}(?!\d))/iu;
+const SECRET_OR_PII_RE = /(?:비밀\s*번호|패스워드|(?<![a-z])password(?![a-z])|(?<![a-z])passwd(?![a-z])|(?<![a-z])otp(?![a-z])|인증\s*번호|주민\s*등록\s*번호|(?<!\d)(?:\d{6}-[1-8]\d{6}|\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[\s-]?[1-8]\d{6})(?!\d)|계좌\s*번호|카드\s*번호|(?<!\d)(?:\d{4}[\s-]){3}\d{3,4}(?!\d)|(?<!\d)\d{4}[\s-]\d{6}[\s-]\d{5}(?!\d)|(?<!\d)(?:4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12}|9\d{15})(?!\d)|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?token|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{8,}|smfs_[A-Za-z0-9_-]{12,}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|(?<![\d+])(?:\+82[\s.-]?0?(?:1[016789]|2|[3-6][1-5])|01[016789]|02|0[3-6][1-5])[\s.-]?\d{3,4}[\s.-]?\d{4}(?!\d)|(?<![\d+])(?:\+82[\s.-]?0?(?:70|50\d|80)|070|050\d|080)[\s.-]?\d{3,4}[\s.-]?\d{4}(?!\d)|(?<![\d,.+])(?:\+82[\s.-]?)?1[568]\d\d-\d{4}(?!\d|\s*(?:년|원))|(?<![\d,.+])(?:\+82[\s.-]?)?(?:15(?:22|33|44|66|77|88|99)|16(?:00|44|60|61|66|68|70|88)|18(?:00|11|33|55|77|99))[\s.]?\d{4}(?![\d,]|\s*(?:년|원|만|억|달러|엔|유로|개|명)))/iu;
 
-export function serverLlmBlockReasons(result, state, text) {
+// srv8-r2 Q44: 코어가 선언 추출을 건너뛰는 이번만 대화 · E2E 턴은 서버가 임시로 뽑은 선언(declaredEvents)과 금지선 말투를 직접 보고 막는다
+const FORBID_DECLARE_RE = /먼저\s*(?:꺼내지|묻지|말하지|얘기하지|이야기하지)\s*(?:마|말)/u;
+export function serverLlmBlockReasons(result, state, text, { declaredEvents = null } = {}) {
   const reasons = new Set(Array.isArray(result?.llm_block_reasons) ? result.llm_block_reasons : []);
   if (result?.llm_allowed !== true) reasons.add('core_not_allowed');
   if (result?.action !== 'respond') reasons.add(`action_${result?.action || 'unknown'}`);
@@ -9099,6 +9199,10 @@ export function serverLlmBlockReasons(result, state, text) {
   if (MOTIF_CORE.HEALTH_SENSITIVE_RAW_RE.test(normText)) reasons.add('health_sensitive_raw');
   if (MOTIF_CORE.FAMILY_PRIVATE_SENSITIVE_RE.test(normText)) reasons.add('family_private_sensitive_raw');
   if (SECRET_OR_PII_RE.test(normText)) reasons.add('secret_or_pii_in_text');
+  if (Array.isArray(declaredEvents)) {
+    if (declaredEvents.some(ev => ev?.payload?.slot_key === 'forbid_list') || FORBID_DECLARE_RE.test(normText)) reasons.add('forbid_list_declared');
+    if (declaredEvents.some(ev => ev?.sensitivity_tag === 'sensitive_raw' && ev.payload?.slot_key !== 'forbid_list')) reasons.add('sensitive_raw_declared');
+  }
   if (result?.under_14_detected === true) reasons.add('under_14_candidate');
   if (result?.minor_safe_track === true) reasons.add('minor_safe_track');
   if (state?.storage_frozen_under_14 || state?.pending_under_14_confirm || state?.access_quarantined) reasons.add('storage_frozen_under_14');
@@ -9679,7 +9783,9 @@ export function createSolioMotifPhase3({
   const readBudgetFor = ctx => readBudget(ctx.subject);
   const eduStateTokenOf = ctx => `${ctx.wipeEpoch}:${ctx.st?.personalWipeEpoch ?? 0}:${ctx.st?.eduPurgeEpoch ?? 0}`;
   // srv8 GE7: 클라이언트가 실은 파기 세대 · 교육 저장 세대 토큰이 현재와 다르면 낡은 화면의 저장으로 보고 409로 거절한다
-  function assertEduStateFresh(ctx, input) {
+  // srv8-r2 Q62: 웹 화면은 두 값을 늘 함께 보내므로 둘 다 빠진 웹 저장은 낡은 화면으로 보고 거절한다(네이티브는 무토큰 구형 호출만 허용하고, 보낸 값은 똑같이 대조한다)
+  function assertEduStateFresh(ctx, input, who) {
+    if (who.web === true && input.expectedWipeEpoch === undefined && input.eduStateToken === undefined) throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
     if (input.expectedWipeEpoch !== undefined) {
       if (!Number.isSafeInteger(input.expectedWipeEpoch) || input.expectedWipeEpoch < 0) throw invalid();
       if (input.expectedWipeEpoch !== ctx.wipeEpoch) throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
@@ -9731,7 +9837,7 @@ export function createSolioMotifPhase3({
       pendingVoiceConfirmMap.delete(oldest);
     }
   };
-  const recordPendingVoiceConfirm = (subject, compartment, intent, text, wipeEpoch, personalWipeEpoch = 0) => {
+  const recordPendingVoiceConfirm = (subject, compartment, intent, text, wipeEpoch, personalWipeEpoch = 0, { cascadeCompany = false } = {}) => {
     const stamp = now();
     const confirmId = randomUUID();
     pendingVoiceConfirmMap.set(confirmId, {
@@ -9743,23 +9849,28 @@ export function createSolioMotifPhase3({
       wipeEpoch,
       personalWipeEpoch,
       wipeId: intent === 'wipe_all' ? randomUUID() : null,
+      cascadeCompany: intent === 'wipe_all' && compartment === 'personal' && cascadeCompany === true,
       consumed: false,
       at: stamp,
     });
     prunePendingVoiceConfirms(stamp);
     return confirmId;
   };
-  const findPendingVoiceConfirm = (subject, compartment, intent, text) => {
+  const listPendingVoiceConfirms = (subject, compartment, intent, text) => {
     const stamp = now();
     const hash = typeof text === 'string' && text.trim() ? voiceConfirmTextHash(subject, compartment, text) : null;
-    let best = null;
-    for (const v of pendingVoiceConfirmMap.values()) {
-      if (v.subject !== subject || v.compartment !== compartment || v.intent !== intent || v.consumed) continue;
-      if (stamp - v.at > PENDING_VOICE_CONFIRM_TTL_MS) continue;
-      if (hash !== null && v.textHash !== hash) continue;
-      if (!best || v.at >= best.at) best = v;
-    }
-    return best;
+    return [...pendingVoiceConfirmMap.values()].filter(v => v.subject === subject && v.compartment === compartment && v.intent === intent
+      && stamp - v.at <= PENDING_VOICE_CONFIRM_TTL_MS && (hash === null || v.textHash === hash));
+  };
+  // srv8-r2 Q61: confirm_id가 없는 구형 확인은 같은 발화의 확인창이 서로 다른 파기 세대(이미 쓴 통째 삭제 창 포함)에 걸쳐 있으면 어느 창인지 고르지 않고 ambiguous로 돌려준다
+  const findPendingVoiceConfirm = (subject, compartment, intent, text, expectedWipeEpoch = null) => {
+    const all = listPendingVoiceConfirms(subject, compartment, intent, text);
+    const narrowed = expectedWipeEpoch === null ? all : all.filter(v => v.wipeEpoch === expectedWipeEpoch);
+    const pool = narrowed.length ? narrowed : all;
+    const active = pool.filter(v => !v.consumed);
+    const ambiguous = active.length > 0 && (new Set(pool.map(v => `${v.wipeEpoch}:${v.personalWipeEpoch ?? 0}`)).size > 1
+      || new Set(active.map(v => v.cascadeCompany === true)).size > 1);
+    return { ambiguous, issued: ambiguous ? null : active.reduce((best, v) => (!best || v.at >= best.at ? v : best), null) };
   };
   // Fable 5.2 설계 검토 #1 · srv5 D2 · GD3 · srv6 D3/GD2/GE1/GE2/E1 · srv6-r2 GA4 · srv7 Carbon E3: 개인 연쇄 파기 시 회사 칸 항목은 personalWipeEpoch 기준으로 무효화하고, 일반 정리에서도 이미 저장·과금된 항목은 평문만 비워 완료 표식을 보존한다
   const clearTurnIdempotency = (subject, { compartment = null, cascadeCompany = false, wiped = false, pendingWipe = false, wipedEpoch = null, excludeKey = null } = {}) => {
@@ -10155,7 +10266,8 @@ export function createSolioMotifPhase3({
       }
     }
     if (result.action === 'confirm_high_impact' && result.pending_action?.type) {
-      const confirmId = recordPendingVoiceConfirm(who.subject, compartment, result.pending_action.type, text, ctx.wipeEpoch, personalWipeEpochOf(ctx));
+      const confirmId = recordPendingVoiceConfirm(who.subject, compartment, result.pending_action.type, text, ctx.wipeEpoch, personalWipeEpochOf(ctx),
+        { cascadeCompany: result.pending_action.cascade_company === true });
       result.pending_action = { ...result.pending_action, confirm_id: confirmId };
     }
 
@@ -10216,7 +10328,7 @@ export function createSolioMotifPhase3({
 
     // 외부 LLM(엄격 허용 목록 + 원자 예산 선차감 + 12초 제한 + 사후 검증)
     let reply = result.reply_text;
-    let llm = { used: false, attempted: false, fallback: null, block_reasons: serverLlmBlockReasons(result, ctx.state, text) };
+    let llm = { used: false, attempted: false, fallback: null, block_reasons: serverLlmBlockReasons(result, ctx.state, text, { declaredEvents: rawDeclEvents?.events ?? null }) };
     // GD4: T1 민감 원문으로 분류돼 저장에서 빠진 발화(sensitive_raw_not_stored)는 외부 LLM에도 전송하지 않는다
     if (sensitiveNotStored) llm.block_reasons = [...new Set([...llm.block_reasons, 'sensitive_raw_not_stored'])];
     if (alreadyBilled) llm.block_reasons = [...new Set([...llm.block_reasons, 'idempotent_already_billed'])];
@@ -10293,12 +10405,15 @@ export function createSolioMotifPhase3({
       }
     }
 
-    // srv8 GE10: 외부 LLM을 시도했으나 공급자 실패 · 출력 검증 실패로 끝난 턴은 탐색 질문 · 말투 신호 같은 턴 파생 사건을 원장에 남기지 않는다.
+    // srv8 GE10: 외부 LLM을 시도했으나 출력 검증 실패로 끝난 턴은 탐색 질문 · 말투 신호 같은 턴 파생 사건을 원장에 남기지 않는다.
     // 연령 보호 기록(minor_relocked · under_14_pending · under_14_confirmed)과, 기존 계약(LLM 결과와 무관하게 사용자가 직접 말한 선언은 저장)에 따른 명시 선언(core_declared · safe_boundary_added)만 유지한다
     const LLM_FAILED_KEEP_KINDS = new Set(['minor_relocked', 'under_14_pending', 'under_14_confirmed', 'core_declared', 'safe_boundary_added']);
+    // srv8-r2 Q65: 공급자 장애(provider_failed)는 턴 자체가 실패한 것이므로 명시 선언도 남기지 않고 연령 보호 기록만 남긴다. post_check_*는 AI 출력만 버린 것이라 선언을 유지한다
+    const PROVIDER_FAILED_KEEP_KINDS = new Set(['minor_relocked', 'under_14_pending', 'under_14_confirmed']);
+    const keepKinds = llm.fallback === 'provider_failed' ? PROVIDER_FAILED_KEEP_KINDS : LLM_FAILED_KEEP_KINDS;
     const llmTurnFailed = llm.attempted === true && (llm.fallback === 'provider_failed' || String(llm.fallback || '').startsWith('post_check_'));
     if (llmTurnFailed) {
-      const keptEvents = events.filter(ev => LLM_FAILED_KEEP_KINDS.has(ev.kind));
+      const keptEvents = events.filter(ev => keepKinds.has(ev.kind));
       if (keptEvents.length !== events.length) {
         const keptIds = new Set(keptEvents.map(ev => ev.id));
         events = keptEvents;
@@ -10625,7 +10740,8 @@ export function createSolioMotifPhase3({
     };
     // srv8 GE11 · GE12: 명령 앞뒤 양쪽에서 명시적 주제 표지(얘기 · 이야기 · 주제 · 관련 · 문제 · 토픽)가 붙은 명사구를 먼저 찾아 전체(최대 40자)로 보존한다
     const markerRe = /([^.!?\n]{1,80}?)\s*(?:얘기|이야기|주제|관련|문제|토픽)(?:은|는|이|가|을|를|도|만|에|된|한)?(?=\s|[,.!?]|$)/gu;
-    const PREDICATE_END_RE = /(?:[가-힣]데|지만|니까|어서|아서|해서|하고|하며|으며|면서|으면|하면|라서|했고|싶어|싫어|고마워|고마워요|미안해|어요|아요|해요|세요|습니다|니다|구요|군요|네요)$/u;
+    // srv8-r2 Q67 · GPT:10364: '롯데' · '가운데'처럼 '데'로 끝나는 이름은 자르지 않고 실제 연결 어미('인데 · 는데 · 바쁜데 · 힘든데')만 절 경계로 본다
+    const PREDICATE_END_RE = /(?:(?:인|는|은|던|한|쁜|든|픈|른|큰|긴|싼|진|(?<!가)운|[가-힣]린)데|거든|지만|니까|어서|아서|해서|하고|하며|으며|면서|으면|하면|라서|했고|싶어|싫어|고마워|고마워요|미안해|어요|아요|해요|세요|습니다|니다|구요|군요|네요)$/u;
     const phraseOf = group => {
       const seg = String(group || '').split(/[,;]/u).pop();
       const ws = seg.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/u).filter(Boolean);
@@ -10678,7 +10794,7 @@ export function createSolioMotifPhase3({
       const confirmId = input.confirm_id === undefined ? null : input.confirm_id;
       if (confirmId !== null && (typeof confirmId !== 'string' || !UUID.test(confirmId))) throw invalid();
       if (input.text !== undefined && typeof input.text !== 'string') throw invalid();
-      // srv8 GE5 · GE6: confirm_id가 있으면 그 확인창만, 없으면(구형 클라이언트) 같은 의도 중 발화 지문이 일치하는 최근 확인창만 짝짓는다
+      // srv8 GE5 · GE6 · srv8-r2 Q61: confirm_id가 있으면 그 확인창만, 없으면(구형 클라이언트) 같은 의도 · 같은 발화 지문의 확인창이 한 세대로 정해질 때만 짝짓는다
       let issued = null;
       if (confirmId !== null) {
         const found = pendingVoiceConfirmMap.get(confirmId.toLowerCase());
@@ -10691,8 +10807,14 @@ export function createSolioMotifPhase3({
           throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
         }
         issued = found;
+      } else if (input.decision === 'cancel') {
+        // srv8-r2 GPT:10434: confirm_id 없는 취소는 열린 창이 딱 하나로 정해질 때만 지우고, 둘 이상이면 다른 창의 유효한 confirm_id를 건드리지 않는다
+        const open = listPendingVoiceConfirms(who.subject, compartment, input.intent, input.text).filter(v => !v.consumed);
+        issued = open.length === 1 ? open[0] : null;
       } else {
-        issued = findPendingVoiceConfirm(who.subject, compartment, input.intent, input.text);
+        const match = findPendingVoiceConfirm(who.subject, compartment, input.intent, input.text, expectedWipeEpoch);
+        if (match.ambiguous) throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
+        issued = match.issued;
       }
       if (input.decision === 'cancel') {
         if (issued) pendingVoiceConfirmMap.delete(issued.confirmId);
@@ -10707,14 +10829,17 @@ export function createSolioMotifPhase3({
         if (issued.wipeEpoch !== ctx.wipeEpoch || (issued.personalWipeEpoch ?? 0) !== curPersonalWipeEpoch) {
           throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
         }
-      } else if (input.intent !== 'wipe_all') {
-        if (expectedWipeEpoch === null && ctx.wipeEpoch > 0) throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
+      } else {
+        // srv8-r2 Q60: 한 번이라도 파기된 칸에서는 발급 기록도 세대도 없는 구형 확인을 통째 삭제까지 예외 없이 거절한다
+        if (expectedWipeEpoch === null && (ctx.wipeEpoch > 0 || curPersonalWipeEpoch > 0)) throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
         if (compartment === 'company' && curPersonalWipeEpoch > 0) throw fault(409, 'STATE_CHANGED_RETRY', { retryable: false });
       }
       if (input.intent === 'wipe_all') {
         // 통째 삭제는 즉시 파기하지 않고 30초 유예 1단계로만 연결한다(GA2). E2E · 보호 잠금 칸도 허용
         // srv8 GE5: 같은 확인창을 다시 눌러도 처음 발급한 wipeId를 그대로 써서 유예 요청이 멱등하게 이어진다
-        const cascadeCompany = optBool(input.cascade_company);
+        // srv8-r2 Q60: 발급 기록이 있으면 요청 본문이 아니라 확인창을 띄울 때 기록한 회사 칸 연쇄 여부를 쓴다
+        const requestedCascade = optBool(input.cascade_company);
+        const cascadeCompany = issued ? issued.cascadeCompany === true : requestedCascade;
         const res = bridge.requestWipe(who.subject, { compartmentId: compartment, wipeId: issued?.wipeId || randomUUID(), cascadeCompany: compartment === 'personal' && cascadeCompany, graceMs: grace });
         if (issued) issued.consumed = true;
         clearTurnIdempotency(who.subject, { compartment, cascadeCompany: compartment === 'personal' && cascadeCompany, pendingWipe: true });
@@ -10909,7 +11034,7 @@ export function createSolioMotifPhase3({
       }
       case 'update_edu_profile': {
         onlyKeys(input, ['type', 'compartment', 'profile', 'expectedWipeEpoch', 'eduStateToken'], ['type', 'profile']);
-        assertEduStateFresh(ctx, input);
+        assertEduStateFresh(ctx, input, who);
         const patch = input.profile;
         if (!isObject(patch)) throw invalid();
         onlyKeys(patch, ['tutorId', 'topikLevel', 'nativeLang', 'nativeAssistAvailable']);
@@ -10928,7 +11053,7 @@ export function createSolioMotifPhase3({
       }
       case 'record_edu_progress': {
         onlyKeys(input, ['type', 'compartment', 'nodeId', 'result', 'expectedWipeEpoch', 'eduStateToken'], ['type', 'nodeId', 'result']);
-        assertEduStateFresh(ctx, input);
+        assertEduStateFresh(ctx, input, who);
         if (!['mastered', 'weak', 'clear'].includes(input.result) || !MOTIF_CORE.DEFAULT_STRATA_TOPIK_SEED.nodes.some(n => n.id === input.nodeId)) throw invalid();
         const current = eduProfileOf(readEdu(who, ctx));
         const without = list => list.filter(id => id !== input.nodeId);
@@ -10945,7 +11070,7 @@ export function createSolioMotifPhase3({
       }
       case 'update_settings': {
         onlyKeys(input, ['type', 'compartment', 'settings', 'expectedWipeEpoch', 'eduStateToken'], ['type', 'settings']);
-        assertEduStateFresh(ctx, input);
+        assertEduStateFresh(ctx, input, who);
         const s = input.settings;
         if (!isObject(s)) throw invalid();
         onlyKeys(s, ['largeText', 'theme', 'autoModel']);
