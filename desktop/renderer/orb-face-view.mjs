@@ -2562,8 +2562,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 계정 관리(12-02): 안쪽은 목록 위에 뜨는 오른쪽 칸 하나다. 다른 줄의 칸은 접고, 칸을 누른 줄 높이에 세운다
     if (box.closest('[data-room="manage"]')) {
       rows.forEach(r => { if (r !== b) setMore(r, false); });
-      const m = b.nextElementSibling;
       placePanel(b);
+      setMore(b, true);
+      // 열린 뒤의 높이로 다시 잰다. 닫힌 칸은 높이가 0이라 아래쪽 줄에서 칸 밑이 창 밖으로 나갔다(12-09 유호님 지적)
+      placePanel(b);
+      const w = doc?.defaultView;
+      w?.requestAnimationFrame?.(() => { if (!disposed && b.nextElementSibling?.classList.contains('open')) placePanel(b); });
+      return;
     }
     setMore(b, true);
   }
@@ -3232,7 +3237,20 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   /* 계정 관리의 오른쪽 칸을 그 줄 높이에 세운다. 서비스 머리 여백이 창 높이(vh)를 따르므로 창 크기가 바뀌면 다시 잰다(GPT solio-subs-fix-20261203 GA5) */
   function placePanel(b) {
     const m = b?.nextElementSibling;
-    if (m?.classList.contains('more')) m.style.setProperty('--panel-top', Math.max(0, b.offsetTop) + 'px');
+    if (!m?.classList.contains('more')) return;
+    let top = Math.max(0, b.offsetTop || 0);
+    // 칸이 방의 보이는 자리 아래로 넘치지 않게 끌어올리고, 위로는 붙박이 머리 줄(.aside-top) 밑에서 멈춘다.
+    // 높이를 잴 수 없는 자리(시험용 가짜 문서, 아직 그려지지 않은 방)에서는 줄 높이 그대로 둔다
+    const box = b.parentElement, room = b.closest?.('.room');
+    const h = m.offsetHeight || 0, view = room?.clientHeight || 0;
+    if (box && room && h > 0 && view > 0 && box.getBoundingClientRect && room.getBoundingClientRect) {
+      const shift = box.getBoundingClientRect().top - room.getBoundingClientRect().top; // 방의 보이는 위끝에서 줄 묶음 위끝까지
+      const head = room.querySelector?.('.aside-top')?.offsetHeight || 0;
+      const minTop = Math.max(0, head - shift + 8), maxTop = view - shift - h - 12;
+      top = Math.max(minTop, Math.min(top, maxTop));
+      top = Math.max(0, Math.round(top));
+    }
+    m.style.setProperty('--panel-top', top + 'px');
   }
   const onPanelResize = () => {
     if (disposed) return;

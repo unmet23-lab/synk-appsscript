@@ -2090,16 +2090,41 @@ html[data-motion="reduced"] #portal-entry .room-todo.todo-in > *{animation:none}
 #portal-entry .room[data-room="manage"] .rows > button.row.opened + .more + .row-del + .row-del-warn{display:none}
 /* 오른쪽 칸: 줄 안쪽을 목록 위에 띄운다. 누른 줄 높이(--panel-top)에서 시작하고 목록은 움직이지 않는다 */
 #portal-entry .more-x{display:none}
-#portal-entry .room[data-room="manage"] .rows > .more{position:absolute;z-index:4;right:0;top:var(--panel-top,0px);width:min(470px,66%);grid-template-columns:minmax(84px,118px) minmax(0,1fr) auto minmax(60px,auto);column-gap:18px;grid-template-rows:1fr;
-  padding:24px 26px 14px;background:var(--pit);border:1px solid var(--hair-strong);box-shadow:0 26px 70px rgba(0,0,0,.78);
+/* 12-09 유호님 지적: 칸 안의 줄이 바깥 네 열을 그대로 물려받아 확인 시각 칸이 폭을 다 먹고 설명 칸이 한 글자 폭으로 세로로 쏟아졌다.
+   칸은 바깥 열을 버리고 한 열로 서며, 안쪽 줄은 「이름 · 상태 · 확인 시각」 한 줄과 그 아래 온 폭 설명 한 줄의 두 줄로 짠다.
+   칸은 불투명한 면과 또렷한 테두리로 뒤 글이 비치지 않게 하고, 길면 칸 안에서 굴러 아래 단추가 창 밖으로 나가지 않는다.
+   z-index는 붙박이 머리 줄(.aside-top, 6)보다 낮게 두어 굴린 뒤에도 머리 줄을 덮지 않는다 */
+#portal-entry .room[data-room="manage"] .rows > .more{position:absolute;z-index:4;right:0;top:var(--panel-top,0px);width:min(560px,72%);grid-template-columns:minmax(0,1fr);column-gap:0;grid-template-rows:auto;
+  padding:24px 26px 14px;background:#111113;border:1px solid rgba(255,255,255,.18);box-shadow:0 26px 70px rgba(0,0,0,.78);
   opacity:0;visibility:hidden;transform:translateX(10px);transition:opacity .2s ease,transform .28s cubic-bezier(.2,.8,.2,1),visibility 0s linear .28s}
 /* 닫힌 칸은 자리를 갖지 않는다. 절대 배치라도 높이가 남으면 방의 스크롤 길이를 늘려 목록 아래로 빈 화면이 스크롤됐다(Fable solio-subs-fix-20261203 F1) */
 #portal-entry .room[data-room="manage"] .rows > .more:not(.open){height:0;overflow:hidden;padding:0;border-width:0;box-shadow:none;pointer-events:none}
-#portal-entry .room[data-room="manage"] .rows > .more.open{opacity:1;visibility:visible;transform:none;transition:opacity .2s ease,transform .28s cubic-bezier(.2,.8,.2,1)}
-#portal-entry .room[data-room="manage"] .rows > .more:last-child{border-bottom:1px solid var(--hair-strong)}
-#portal-entry .room[data-room="manage"] .more-x{display:block;position:absolute;top:22px;right:24px;border-bottom-color:transparent;color:var(--dim)}
-#portal-entry .room[data-room="manage"] .more-x:hover{color:var(--paper)}
-#portal-entry .room[data-room="manage"] .more-say{padding-right:52px}
+#portal-entry .room[data-room="manage"] .rows > .more.open{opacity:1;visibility:visible;transform:none;max-height:min(72vh,calc(100vh - 180px));overflow-y:auto;overscroll-behavior:contain;transition:opacity .2s ease,transform .28s cubic-bezier(.2,.8,.2,1)}
+#portal-entry .room[data-room="manage"] .rows > .more:last-child{border-bottom:1px solid rgba(255,255,255,.18)}
+#portal-entry .room[data-room="manage"] .rows > .more > .more-in{grid-template-columns:minmax(0,1fr);overflow:visible}
+#portal-entry .room[data-room="manage"] .more-in > *{grid-column:1 / -1;min-width:0}
+/* 안쪽 줄: 첫 줄은 이름(왼쪽) · 상태 · 확인 시각(오른쪽), 둘째 줄은 설명이 칸의 온 폭을 쓴다 */
+#portal-entry .room[data-room="manage"] .more-in .row{grid-template-columns:minmax(6em,1fr) auto auto;column-gap:14px;row-gap:4px;align-items:baseline}
+#portal-entry .room[data-room="manage"] .more-in .row > .nm{grid-column:1;grid-row:1;min-width:0;font-weight:500;color:rgba(245,245,247,.92)}
+#portal-entry .room[data-room="manage"] .more-in .row > .val{grid-column:2;grid-row:1;color:#f5f5f7}
+#portal-entry .room[data-room="manage"] .more-in .row > .when{grid-column:3;grid-row:1;max-width:18em;white-space:normal;word-break:keep-all;overflow-wrap:break-word;text-align:right;color:rgba(245,245,247,.68)}
+#portal-entry .room[data-room="manage"] .more-in .row > :not(.nm):not(.val):not(.when){grid-column:1 / -1;grid-row:2;min-width:0;max-width:none;word-break:keep-all;overflow-wrap:break-word;line-height:1.55}
+#portal-entry .room[data-room="manage"] .more-in .row > .mid{color:rgba(245,245,247,.68)}
+#portal-entry .room[data-room="manage"] .more-in .row > .mid:empty,#portal-entry .room[data-room="manage"] .more-in .row > .val:empty,#portal-entry .room[data-room="manage"] .more-in .row > .when:empty{display:none}
+#portal-entry .room[data-room="manage"] .more-in .row .quiet{white-space:nowrap}
+#portal-entry .room[data-room="manage"] .more-say{padding-right:52px;color:#f5f5f7;word-break:keep-all;overflow-wrap:break-word}
+#portal-entry .room[data-room="manage"] .more-note{color:rgba(245,245,247,.68);word-break:keep-all;overflow-wrap:break-word}
+#portal-entry .room[data-room="manage"] .more-say.fix{color:var(--fix)}
+/* 닫기와 할 일 단추: 어두운 면에서도 바로 눌러볼 것으로 읽히게 밝히고, 할 일 단추는 가는 테두리 한 겹을 두른다 */
+#portal-entry .room[data-room="manage"] .more-x{display:block;position:absolute;top:18px;right:20px;z-index:1;padding:4px 6px;border-bottom-color:transparent;color:rgba(245,245,247,.82)}
+#portal-entry .room[data-room="manage"] .more-x:hover,#portal-entry .room[data-room="manage"] .more-x:focus-visible{color:#fff}
+#portal-entry .room[data-room="manage"] .more-acts{gap:10px 12px}
+#portal-entry .room[data-room="manage"] .more-acts .lab{color:rgba(245,245,247,.68)}
+#portal-entry .room[data-room="manage"] .more-acts button,#portal-entry .room[data-room="manage"] .more-acts .quiet{padding:7px 14px;border:1px solid rgba(255,255,255,.22);border-radius:6px;background:transparent;color:#f5f5f7;transition:border-color .2s ease,background-color .2s ease,color .2s ease}
+#portal-entry .room[data-room="manage"] .more-acts .quiet[aria-pressed="false"]{border-color:rgba(255,255,255,.22);color:rgba(245,245,247,.82)}
+#portal-entry .room[data-room="manage"] .more-acts button:hover,#portal-entry .room[data-room="manage"] .more-acts button:focus-visible{border-color:rgba(255,255,255,.55);background:rgba(255,255,255,.06);color:#fff}
+#portal-entry .room[data-room="manage"] .more-acts .quiet.warn{border-color:var(--paper);color:var(--paper)}
+#portal-entry .room[data-room="manage"] .more-acts .quiet[aria-disabled="true"]:hover{border-color:rgba(255,255,255,.22);background:transparent}
 @media (max-width:640px){
   #portal-entry .room[data-room="manage"] .rows > .more{width:100%}
   /* 좁은 폭은 두 열(줄 · 줄 끝 지우기)로 내린다. 다섯 열의 최소 폭 합이 390px 창을 넘어 지우기가 창 밖으로 나갔다(설계 검토 solio-subs-fix-20261203) */
