@@ -409,11 +409,25 @@ export function createCompanyApp(options={}) {
   const rawCreateTask=messenger.createTaskForCompanyUser,rawRemoveTask=messenger.removeTaskForCompanyUser;
   const inCancelTx=fn=>store.db.isTransaction?fn():store.transaction(fn);
   const normReqId=requestId=>{if(typeof requestId!=='string')return null;const norm=requestId.trim().toLowerCase();return norm||null;};
-  const isTaskCancelled=(companyUserId,norm)=>Boolean(
-    store.get('directTaskCancellations',`${companyUserId}:${norm}`)||
-    store.db.prepare("SELECT 1 FROM documents WHERE kind='directTaskCancellations' AND substr(id,1,?)=? AND LOWER(substr(id,?))=? LIMIT 1")
-      .get(companyUserId.length+1,`${companyUserId}:`,companyUserId.length+2,norm)
-  );
+  // r6 GA4: 기동 시 기존 대소문자 혼용 취소 키를 1회 소문자 정규화 이관해 생성 경로가 전체 스캔 없이 (kind, id) 기본키 O(1) 조회만 수행하도록 한다.
+  inCancelTx(()=>{
+    const rows=store.db.prepare("SELECT id, body FROM documents WHERE kind='directTaskCancellations'").all();
+    for(const row of rows){
+      const sep=row.id.indexOf(':');
+      if(sep<1)continue;
+      const uid=row.id.slice(0,sep),norm=normReqId(row.id.slice(sep+1));
+      if(!norm)continue;
+      const canonical=`${uid}:${norm}`;
+      if(canonical===row.id)continue;
+      if(!store.get('directTaskCancellations',canonical)){
+        let parsed=null;
+        try{parsed=JSON.parse(row.body);}catch{parsed=null;}
+        store.put('directTaskCancellations',canonical,{...(parsed&&typeof parsed==='object'?parsed:{}),id:canonical});
+      }
+      store.remove('directTaskCancellations',row.id);
+    }
+  });
+  const isTaskCancelled=(companyUserId,norm)=>Boolean(store.get('directTaskCancellations',`${companyUserId}:${norm}`));
   messenger.removeTaskForCompanyUser=(companyUserId,input)=>inCancelTx(()=>{
     const res=rawRemoveTask(companyUserId,input);
     const norm=typeof companyUserId==='string'&&companyUserId?normReqId(input?.requestId):null;

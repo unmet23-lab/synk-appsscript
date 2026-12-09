@@ -195,31 +195,40 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
   list.forEach((ev, idx) => {
     if (ev && typeof ev === 'object' && ev.kind === 'event_deleted' && ev.payload?.target_event_id) {
       const targetId = ev.payload.target_event_id;
-      const ms = Date.parse(ev.ts || '');
+      const parsedMs = Date.parse(ev.ts || '');
+      const ms = Number.isFinite(parsedMs) ? parsedMs : null;
       const prev = deletedAtById.get(targetId);
       if (!prev || idx > prev.idx) deletedAtById.set(targetId, { idx, ms });
     }
   });
   const markDeadBranch = (branchKey, cutoff) => {
     let added = false;
+    const normCutoff = cutoff === null
+      ? null
+      : {
+        idx: cutoff.idx,
+        ms: Number.isFinite(cutoff.ms) ? cutoff.ms : null,
+        ...(cutoff.fromCompacted ? { fromCompacted: true } : {}),
+      };
     if (!deadBranches.has(branchKey)) {
       deadBranches.add(branchKey);
-      deadBranchCutoff.set(branchKey, cutoff);
+      deadBranchCutoff.set(branchKey, normCutoff);
       added = true;
-    } else if (cutoff === null && deadBranchCutoff.get(branchKey) !== null) {
+    } else if (normCutoff === null && deadBranchCutoff.get(branchKey) !== null) {
       deadBranchCutoff.set(branchKey, null);
       added = true;
-    } else if (cutoff !== null) {
+    } else if (normCutoff !== null) {
       const cur = deadBranchCutoff.get(branchKey);
       if (cur) {
-        const nextMs = Number.isFinite(cutoff.ms) && Number.isFinite(cur.ms)
-          ? Math.max(cur.ms, cutoff.ms)
-          : (Number.isFinite(cutoff.ms) ? cutoff.ms : cur.ms);
-        const nextFromCompacted = Boolean(cur.fromCompacted && cutoff.fromCompacted);
-        const nextIdx = cur.fromCompacted && !cutoff.fromCompacted
-          ? cutoff.idx
-          : (!cur.fromCompacted && cutoff.fromCompacted ? cur.idx : Math.max(cur.idx, cutoff.idx));
-        if (nextIdx !== cur.idx || nextMs !== cur.ms || nextFromCompacted !== Boolean(cur.fromCompacted)) {
+        const curMs = Number.isFinite(cur.ms) ? cur.ms : null;
+        const nextMs = normCutoff.ms !== null && curMs !== null
+          ? Math.max(curMs, normCutoff.ms)
+          : (normCutoff.ms !== null ? normCutoff.ms : curMs);
+        const nextFromCompacted = Boolean(cur.fromCompacted && normCutoff.fromCompacted);
+        const nextIdx = cur.fromCompacted && !normCutoff.fromCompacted
+          ? normCutoff.idx
+          : (!cur.fromCompacted && normCutoff.fromCompacted ? cur.idx : Math.max(cur.idx, normCutoff.idx));
+        if (nextIdx !== cur.idx || nextMs !== curMs || nextFromCompacted !== Boolean(cur.fromCompacted)) {
           deadBranchCutoff.set(branchKey, { idx: nextIdx, ms: nextMs, ...(nextFromCompacted ? { fromCompacted: true } : {}) });
           added = true;
         }
@@ -261,6 +270,8 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
                 cutoff = { idx: anchorIdx, ms: Number(m.deleted_at_ms), fromCompacted: true };
               } else if (deadBranches.has(mBranchKey) && deadBranchCutoff.get(mBranchKey) !== null) {
                 cutoff = deadBranchCutoff.get(mBranchKey);
+              } else {
+                cutoff = { idx: anchorIdx, ms: Number.isFinite(mMs) ? mMs : null, fromCompacted: true };
               }
             }
             if (markDeadBranch(mBranchKey, cutoff)) localChanged = true;
@@ -305,13 +316,19 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
         if ((hit || alreadyPurged) && ev.kind === 'catalyst_draft_generated') {
           if (draftId && !deadDrafts.has(draftId)) { deadDrafts.add(draftId); changed = true; }
           if (branchKey) {
-            // srv4 CB1: 별칭 초안이 갈래 연쇄로 hit될 때 삭제 cutoff를 null(무제한)로 덮어쓰지 않고 기존 cutoff를 물려준다
+            // srv4 CB1 · srv5 B2 · GB1 · CB1: 제안이 살아 있을 때 이미 물리 파기(alreadyPurged)된 초안도 event_deleted 시각 또는 유한 cutoff를 우선 유지해 삭제 뒤 재생성된 새 초안을 죽이지 않는다
             const propDead = Boolean(proposalId && deadProposals.has(proposalId));
-            const cutoff = propDead || alreadyPurged
-              ? null
-              : (deletedAtById.has(ev.id)
-                ? deletedAtById.get(ev.id)
-                : (deadBranches.has(branchKey) ? deadBranchCutoff.get(branchKey) : null));
+            let cutoff = null;
+            if (!propDead) {
+              if (deletedAtById.has(ev.id)) {
+                cutoff = deletedAtById.get(ev.id);
+              } else if (deadBranches.has(branchKey) && deadBranchCutoff.get(branchKey) !== null) {
+                cutoff = deadBranchCutoff.get(branchKey);
+              } else if (alreadyPurged) {
+                const evMs = Date.parse(ev.ts || '');
+                cutoff = { idx: i, ms: Number.isFinite(evMs) ? evMs : null };
+              }
+            }
             if (markDeadBranch(branchKey, cutoff)) changed = true;
           }
         }
@@ -485,9 +502,16 @@ export function resolveVirtualIndices(events = []) {
       //      (예: 전환 S가 압축 피드백 D1(색인 8)보다 늦고 흡수 사건 D2(색인 9)보다 이르면 8 < S < 9)
       let t = blockEnd + 1;
       if (compactedMarks.length) {
+        let tailNext = Math.max(vEnd, Math.floor(prev) + 1);
         while (t < list.length && !isAnchor(list[t])) {
           const b = boundsFor(t, prev, null);
-          if (!b) break;
+          if (!b) {
+            // srv5 GB3: 늦은 일반 사건 뒤에 이전 시각의 오프라인 전환이 붙어 있어도 꼬리 탐색을 중단하지 않고 다음 앵커까지 계속 검사한다
+            out[t] = tailNext;
+            tailNext += 1;
+            t += 1;
+            continue;
+          }
           let k = t + 1;
           while (k < list.length && !isAnchor(list[k]) && sameBounds(boundsFor(k, prev, null), b)) k++;
           const n = k - t;
@@ -495,8 +519,10 @@ export function resolveVirtualIndices(events = []) {
           prev = out[k - 1];
           t = k;
         }
+        next = tailNext;
+      } else {
+        next = Math.max(vEnd, Math.floor(prev) + 1);
       }
-      next = Math.max(vEnd, Math.floor(prev) + 1);
       i = t;
       continue;
     }
@@ -524,27 +550,48 @@ export function foldLedger(
     compactedCancelCheckpoints = null,
   } = {},
 ) {
-  const list = Array.isArray(events) ? events : [];
+  const rawList = Array.isArray(events) ? events : [];
+  // srv5 B3 · GB2: 먼저 해당 칸의 최신 통째 삭제 완료 경계(highestFinalWipeEpoch · rawFinalWipeIndex)를 찾고,
+  // 경계 이전 및 지연 도착한 구 에포크 사건을 모두 제외한 현재 에포크 사건 목록(list)에서만 가상 색인 · 메타 · 삭제 · 촉매 전이 폐포를 계산한다.
+  let highestFinalWipeEpoch = 0;
+  let rawFinalWipeIndex = -1;
+  for (let i = 0; i < rawList.length; i++) {
+    const ev = rawList[i];
+    if (!ev || typeof ev !== 'object') continue;
+    if (ev.subject_id && ev.subject_id !== subjectId) continue;
+    if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
+    if (ev.kind === 'wipe_header' || ev.kind === 'wipe_finalized') {
+      const evEpoch = Number(ev.wipe_epoch) || 0;
+      // B2: 같은 에포크의 지연 중복 wipe_finalized가 중간 정상 사건을 잘라내지 않도록 strictly greater(> highestFinalWipeEpoch) 또는 최초 헤더만 경계로 채택한다
+      if (rawFinalWipeIndex < 0 || evEpoch > highestFinalWipeEpoch) {
+        highestFinalWipeEpoch = evEpoch;
+        rawFinalWipeIndex = i;
+      }
+    }
+  }
+  const hasFinalWipe = rawFinalWipeIndex >= 0;
+  const isStaleEpoch = ev => highestFinalWipeEpoch > 0 && ev.kind !== 'wipe_header' && ev.kind !== 'wipe_finalized'
+    && ev.wipe_epoch !== undefined && ev.wipe_epoch !== null && Number.isFinite(Number(ev.wipe_epoch))
+    && Number(ev.wipe_epoch) < highestFinalWipeEpoch;
+  const list = [];
+  for (let i = hasFinalWipe ? rawFinalWipeIndex : 0; i < rawList.length; i++) {
+    const ev = rawList[i];
+    if (!ev || typeof ev !== 'object') continue;
+    if (ev.subject_id && ev.subject_id !== subjectId) continue;
+    if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
+    if (isStaleEpoch(ev)) continue;
+    list.push(ev);
+  }
+  const finalWipeIndex = hasFinalWipe ? 0 : -1;
   // CA13/GA15: 압축 앵커가 있으면 사건별 원래 위치(가상 색인)를 복원해 전환 복원 지점 비교가 압축 전과 같게 한다.
   const vIndex = resolveVirtualIndices(list);
 
-  // 먼저 통째 삭제 완료 헤더(wipe_header / wipe_finalized) 중 가장 높은 wipe_epoch와 개별 삭제 목록 및 불변 메타 색인 파악
-  let highestFinalWipeEpoch = 0;
-  let finalWipeIndex = -1;
+  // 현재 에포크의 개별 삭제 목록 및 불변 메타 색인 파악
   const deletedIds = new Set();
   const metaById = new Map();
   const deletedApprovedProposalIds = new Set();
   for (let i = 0; i < list.length; i++) {
     const ev = list[i];
-    if (!ev || typeof ev !== 'object') continue;
-    if (ev.subject_id && ev.subject_id !== subjectId) continue;
-    if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
-    // GB2 · srv4 GB2: 확정 파기(highestFinalWipeEpoch) 이후 배열에 뒤늦게 끼어든 이전 에포크(구 에포크 compacted_checkpoint 포함) 사건은 절대 재생하지 않는다
-    if (highestFinalWipeEpoch > 0 && ev.kind !== 'wipe_header' && ev.kind !== 'wipe_finalized'
-      && ev.wipe_epoch !== undefined && ev.wipe_epoch !== null && Number.isFinite(Number(ev.wipe_epoch))
-      && Number(ev.wipe_epoch) < highestFinalWipeEpoch) {
-      continue;
-    }
     if (ev.kind === 'compacted_checkpoint') {
       // 압축으로 원장에서 빠진 사건들의 불변 메타(kind · 원래 위치 · mode · proposal_id)를 투명하게 되살린다.
       for (const [cid, m] of Object.entries(ev.payload?.compacted_meta || {})) {
@@ -567,14 +614,6 @@ export function foldLedger(
         mode: ev.payload?.mode || ev.ref_switch_mode || null,
         proposal_id: ev.payload?.proposal_id || ev.ref_proposal_id || null,
       });
-    }
-    if (ev.kind === 'wipe_header' || ev.kind === 'wipe_finalized') {
-      const evEpoch = Number(ev.wipe_epoch) || 0;
-      // B2: 같은 에포크의 지연 중복 wipe_finalized가 중간 정상 사건을 잘라내지 않도록 strictly greater(> highestFinalWipeEpoch) 또는 최초 헤더만 경계로 채택한다
-      if (finalWipeIndex < 0 || evEpoch > highestFinalWipeEpoch) {
-        highestFinalWipeEpoch = evEpoch;
-        finalWipeIndex = i;
-      }
     }
     if (ev.kind === 'event_deleted' && ev.payload?.target_event_id) {
       deletedIds.add(ev.payload.target_event_id);
@@ -664,19 +703,15 @@ export function foldLedger(
     catalyst: createEmptyCatalystState(),
   };
 
-  // GA4 · CA6 · GB9 · GC1: 개별 삭제 · 개인 연쇄 삭제로 purged된 회사 사본만 촉매 전이 폐포 씨앗으로 삼는다(T1 가림 payload_stripped_t1은 제외!)
-  const scopedEvents = list.filter(ev => ev && typeof ev === 'object' && (!ev.subject_id || ev.subject_id === subjectId) && (!ev.compartment_id || ev.compartment_id === compartmentId));
+  // GA4 · CA6 · GB9 · GC1 · srv5 B3 · GB2: 현재 에포크 사건 목록(list)에서만 촉매 전이 폐포 씨앗과 파생 톰스톤을 계산한다(구 에포크 사건 혼입 차단)
   const cascadeSeed = new Set(deletedIds);
-  for (const ev of scopedEvents) {
+  for (const ev of list) {
     if (ev.id && ev.kind !== 'wipe_header' && ev.kind !== 'wipe_finalized'
       && (ev.purged === true || (ev.payload === null && ev.payload_stripped_t1 !== true))) {
       cascadeSeed.add(ev.id);
     }
   }
-  const catalystCascade = new Set(collectCascadeCatalystEventIds(scopedEvents, cascadeSeed));
-  const isStaleEpoch = ev => highestFinalWipeEpoch > 0 && ev.kind !== 'wipe_header' && ev.kind !== 'wipe_finalized'
-    && ev.wipe_epoch !== undefined && ev.wipe_epoch !== null && Number.isFinite(Number(ev.wipe_epoch))
-    && Number(ev.wipe_epoch) < highestFinalWipeEpoch;
+  const catalystCascade = new Set(collectCascadeCatalystEventIds(list, cascadeSeed));
   // 파생 촉매 사건과 현재 에포크의 이미 물리 파기된 사건(압축 앵커의 dead 항목 포함 — stripDeletedPayloads · compactLedgerEvents 멱등성: srv3 CB4)을 톰스톤에 일관되게 싣는다
   for (const id of catalystCascade) if (!state.tombstones.includes(id)) state.tombstones.push(id);
   for (let idx = finalWipeIndex >= 0 ? finalWipeIndex : 0; idx < list.length; idx++) {
@@ -738,7 +773,7 @@ export function foldLedger(
    * 촉매 사건 1건을 접는다. 의존 대상(제안 · 초안)이 아직 없으면 false(미룸), 반영했거나 영구히 무시할 사건이면 true.
    * 유효 변경이 일어나면 memory_version을 올린다(CA8).
    */
-  const applyCatalystEvent = (cev, p) => {
+  const applyCatalystEvent = (cev, p, { finalPass = false } = {}) => {
     switch (cev.kind) {
       case 'catalyst_proposed': {
         if (!p.proposal_id || !p.template_id) return true;
@@ -862,6 +897,10 @@ export function foldLedger(
         const prop = findProposal(p.proposal_id);
         if (!prop) return !p.proposal_id;
         if (prop.status === 'used' || prop.status === 'dismissed') return true;
+        // srv5 GC4: 같은 제안에 먼저 도착해 초안을 기다리는 catalyst_used · catalyst_draft_edited가 대기 중이면 기각을 뒤로 미뤄 원장 순서를 지킨다
+        if (!finalPass && parkedCatalyst.some(item => item.p?.proposal_id === p.proposal_id && (item.ev.kind === 'catalyst_used' || item.ev.kind === 'catalyst_draft_edited'))) {
+          return false;
+        }
         prop.status = 'dismissed';
         prop.dismissed_at = cev.ts;
         // A6: 기각된 제안의 초안은 즉시 활성 목록에서 뺀다
@@ -1038,32 +1077,48 @@ export function foldLedger(
       continue;
     }
 
-    // sync3 Carbon A5: daily_social 기여 제거 시 전역 피드백 p_core_shift를 형제 도메인(없으면 p_core_shift_only)으로 이관해 삭제 원복을 보존한다
+    // sync3 Carbon A5 · srv5 GA9: daily_social 기여 제거 시 전역 피드백 p_core_shift · raw_p_core_step을 형제 도메인(없으면 p_core_shift_only)으로 이관해 삭제 원복을 보존한다
     const filterDailySocialPreservingPCore = list => {
       const kept = [];
       const orphaned = new Map();
+      const orphanedRaw = new Map();
       for (const c of Array.isArray(list) ? list : []) {
         if (c && c.domain_id === 'daily_social') {
-          if (c.kind === 'directional_feedback' && c.scope === 'global' && c.event_id && typeof c.p_core_shift === 'number' && c.p_core_shift !== 0) {
+          if (c.kind === 'directional_feedback' && c.scope === 'global' && c.event_id) {
             const k = `${c.event_id}:${c.axis}`;
-            orphaned.set(k, (orphaned.get(k) || 0) + c.p_core_shift);
+            if (typeof c.p_core_shift === 'number' && c.p_core_shift !== 0) {
+              orphaned.set(k, (orphaned.get(k) || 0) + c.p_core_shift);
+            }
+            if (typeof c.raw_p_core_step === 'number' && c.raw_p_core_step !== 0 && !orphanedRaw.has(k)) {
+              orphanedRaw.set(k, c.raw_p_core_step);
+            }
           }
         } else if (c) {
           kept.push(c);
         }
       }
-      if (orphaned.size) {
+      if (orphaned.size || orphanedRaw.size) {
+        const keys = new Set([...orphaned.keys(), ...orphanedRaw.keys()]);
         for (const c of kept) {
           if (c.kind === 'directional_feedback' && c.event_id) {
             const k = `${c.event_id}:${c.axis}`;
-            if (orphaned.has(k)) {
-              c.p_core_shift = Math.round(((c.p_core_shift || 0) + orphaned.get(k)) * 10000) / 10000;
-              orphaned.delete(k);
+            if (keys.has(k)) {
+              if (orphaned.has(k)) {
+                c.p_core_shift = Math.round(((c.p_core_shift || 0) + orphaned.get(k)) * 10000) / 10000;
+                orphaned.delete(k);
+              }
+              if (orphanedRaw.has(k) && typeof c.raw_p_core_step !== 'number') {
+                c.raw_p_core_step = orphanedRaw.get(k);
+                orphanedRaw.delete(k);
+              }
+              keys.delete(k);
             }
           }
         }
-        for (const [k, shift] of orphaned.entries()) {
-          if (Math.abs(shift) > 1e-9) {
+        for (const k of keys) {
+          const shift = orphaned.get(k) || 0;
+          const rawStep = orphanedRaw.get(k) || 0;
+          if (Math.abs(shift) > 1e-9 || Math.abs(rawStep) > 1e-9) {
             const idx = k.lastIndexOf(':');
             kept.push({
               event_id: k.slice(0, idx),
@@ -1073,6 +1128,7 @@ export function foldLedger(
               kind: 'p_core_shift_only',
               scope: 'global',
               p_core_shift: Math.round(shift * 10000) / 10000,
+              ...(rawStep !== 0 ? { raw_p_core_step: rawStep } : {}),
               preserve_domain_base: true,
             });
           }
@@ -1085,6 +1141,8 @@ export function foldLedger(
       const zeroSocial = Object.fromEntries(Object.keys(state.persona.deltas.daily_social).map(a => [a, 0]));
       state.persona.deltas.daily_social = { ...zeroSocial };
       if (state.persona.auto_deltas?.daily_social) state.persona.auto_deltas.daily_social = { ...zeroSocial };
+      // sync5 GA2: 미성년 격리 시 관계 학습이 올린 domain_interactions.daily_social도 현재 상태와 모든 체크포인트에서 0으로 되돌려 응답 톤 잔류를 막는다
+      if (state.persona.domain_interactions) state.persona.domain_interactions.daily_social = 0;
       for (const k of Object.keys(state.persona.pending_signals || {})) {
         if (k.startsWith('daily_social:')) delete state.persona.pending_signals[k];
       }
@@ -1098,17 +1156,26 @@ export function foldLedger(
       if (state.persona.pre_switch_checkpoint?.previous_auto_deltas?.daily_social) {
         state.persona.pre_switch_checkpoint.previous_auto_deltas.daily_social = { ...zeroSocial };
       }
+      if (state.persona.pre_switch_checkpoint?.previous_domain_interactions) {
+        state.persona.pre_switch_checkpoint.previous_domain_interactions.daily_social = 0;
+      }
       if (state.persona.pre_switch_checkpoint?.previous_last_confirmed_checkpoint?.deltas?.daily_social) {
         state.persona.pre_switch_checkpoint.previous_last_confirmed_checkpoint.deltas.daily_social = { ...zeroSocial };
       }
       if (state.persona.pre_switch_checkpoint?.previous_last_confirmed_checkpoint?.auto_deltas?.daily_social) {
         state.persona.pre_switch_checkpoint.previous_last_confirmed_checkpoint.auto_deltas.daily_social = { ...zeroSocial };
       }
+      if (state.persona.pre_switch_checkpoint?.previous_last_confirmed_checkpoint?.domain_interactions) {
+        state.persona.pre_switch_checkpoint.previous_last_confirmed_checkpoint.domain_interactions.daily_social = 0;
+      }
       if (state.persona.last_confirmed_checkpoint?.deltas?.daily_social) {
         state.persona.last_confirmed_checkpoint.deltas.daily_social = { ...zeroSocial };
       }
       if (state.persona.last_confirmed_checkpoint?.auto_deltas?.daily_social) {
         state.persona.last_confirmed_checkpoint.auto_deltas.daily_social = { ...zeroSocial };
+      }
+      if (state.persona.last_confirmed_checkpoint?.domain_interactions) {
+        state.persona.last_confirmed_checkpoint.domain_interactions.daily_social = 0;
       }
     };
 
@@ -1208,8 +1275,10 @@ export function foldLedger(
             && !(cancelTargetEpoch !== null && cancelTargetEpoch < w.target_wipe_epoch));
         }
       } else {
+        // srv5 GC1: wipe_id 없는 구판 취소 사건은 wipe_id 없는 구판 유예(!w.wipe_id)만 해제해 타 기기의 고유 wipe_id 유예를 오해제하지 않는다
         for (let wIdx = activePendingWipes.length - 1; wIdx >= 0; wIdx--) {
           const w = activePendingWipes[wIdx];
+          if (w.wipe_id) continue;
           const targetEpochStale = cancelTargetEpoch !== null && cancelTargetEpoch < w.target_wipe_epoch;
           const epochStale = cancelTargetEpoch === null && cancelEpoch !== null && cancelEpoch < w.wipe_epoch;
           if (!targetEpochStale && !epochStale) { matchIdx = wIdx; break; }
@@ -1406,6 +1475,13 @@ export function foldLedger(
           if (matchedDelSwitch && seqMatch && epochMatch) {
             compensatedSwitchIds.add(matchedDelSwitch);
             state.persona.confirm_seq += 1;
+            // srv5 GC3: 삭제·파기된 전환의 보상 취소도 결정론적 card_checkpoint_id를 함께 재발급해 후속 CAS와 체크포인트 일관성을 지킨다
+            const reissued = evIdGen('ckpt');
+            state.persona.card_checkpoint_id = reissued;
+            if (state.persona.last_confirmed_checkpoint) {
+              state.persona.last_confirmed_checkpoint.confirm_seq = state.persona.confirm_seq;
+              state.persona.last_confirmed_checkpoint.card_checkpoint_id = reissued;
+            }
             state.memory_version += 1;
             if (state.persona.pre_switch_checkpoint) state.persona.pre_switch_checkpoint.valid = false;
           }
@@ -1801,20 +1877,37 @@ export function foldLedger(
       }
 
       case 'consent_updated': {
-        if (p.age_status && !state.minor_relocked && !state.storage_frozen_under_14) {
-          state.age_status = p.age_status;
+        // srv5 C1: 만 14세 미만 확인 대기(pending_under_14_confirm) 중에는 성인 승격과 민감 동의 활성화를 막고, 비성인으로 내려가면 즉시 관계 격리·14세 미만 동결을 적용한다
+        const AGE_RANK = { unknown: 0, adult: 1, minor_14_18: 2, minor_under_14: 3 };
+        if (p.age_status && Object.hasOwn(AGE_RANK, p.age_status) && !state.minor_relocked && !state.storage_frozen_under_14) {
+          const nextRank = AGE_RANK[p.age_status];
+          const curRank = AGE_RANK[state.age_status] ?? 0;
+          const canUpdateAge = state.pending_under_14_confirm
+            ? (nextRank >= AGE_RANK.minor_14_18 && nextRank >= curRank)
+            : (nextRank >= curRank || (curRank === AGE_RANK.adult && nextRank === AGE_RANK.unknown));
+          if (canUpdateAge) {
+            state.age_status = p.age_status;
+          }
         }
-        // C2: 비성인으로 내려가거나 전역 민감 파생 동의를 끄면 목적지별 민감 동의까지 즉시 회수한다
-        if (state.age_status !== 'adult') {
+        // C2 · srv5 C1: 비성인으로 내려가거나 만 14세 미만 확인 대기 · 전역 민감 파생 동의를 끄면 목적지별 민감 동의와 관계 데이터를 즉시 회수·격리한다
+        if (state.age_status !== 'adult' || state.pending_under_14_confirm) {
           state.sensitive_derived_consent = false;
           state.destination_sensitive_consents = {};
+          if (state.age_status !== 'adult') {
+            isolateMinorRelationData();
+            if (state.age_status === 'minor_under_14') {
+              state.storage_frozen_under_14 = true;
+              state.access_quarantined = true;
+              state.pending_under_14_confirm = false;
+            }
+          }
         } else if (typeof p.sensitive_derived_consent === 'boolean') {
           state.sensitive_derived_consent = p.sensitive_derived_consent;
           if (!p.sensitive_derived_consent) state.destination_sensitive_consents = {};
         }
         if (p.destination_id && typeof p.destination_consented === 'boolean') {
           state.destination_sensitive_consents[p.destination_id] = {
-            consented: state.age_status === 'adult' && state.sensitive_derived_consent ? p.destination_consented : false,
+            consented: state.age_status === 'adult' && !state.pending_under_14_confirm && state.sensitive_derived_consent ? p.destination_consented : false,
             consented_at: ev.ts,
           };
         }
@@ -1838,39 +1931,8 @@ export function foldLedger(
         state.minor_relocked = true;
         state.sensitive_derived_consent = false;
         state.destination_sensitive_consents = {};
-        // 기생성된 연애·가족·가치관 노드 및 daily_social 관계 오프셋 즉시 비활성 격리
-        state.domain_overlays.relation_values = {};
-        const zeroSocial = Object.fromEntries(Object.keys(state.persona.deltas.daily_social).map(a => [a, 0]));
-        state.persona.deltas.daily_social = { ...zeroSocial };
-        if (state.persona.auto_deltas?.daily_social) state.persona.auto_deltas.daily_social = { ...zeroSocial };
-        // GB6: 재잠금 이전에 쌓여 있던 대기 중 관계 학습 신호(pending_signals)와 기여 내역도 즉시 비운다
-        for (const k of Object.keys(state.persona.pending_signals || {})) {
-          if (k.startsWith('daily_social:')) delete state.persona.pending_signals[k];
-        }
-        state.persona.delta_contributions = filterDailySocialPreservingPCore(state.persona.delta_contributions);
-        // GA7 · sync3 Carbon A5: 전환 유예 스냅샷 안의 관계 학습 기여 내역도 p_core_shift를 보존한 채 비워 전환 취소 시 부활을 차단한다
-        if (Array.isArray(state.persona.pre_switch_checkpoint?.previous_contributions)) {
-          state.persona.pre_switch_checkpoint.previous_contributions = filterDailySocialPreservingPCore(state.persona.pre_switch_checkpoint.previous_contributions);
-        }
-        // GC3/CD1/D3/GD3: 전환 취소나 주간 롤백으로 미성년 daily_social 오프셋이 부활하지 않도록 모든 체크포인트에서 완전 정화!
-        if (state.persona.pre_switch_checkpoint?.previous_deltas?.daily_social) {
-          state.persona.pre_switch_checkpoint.previous_deltas.daily_social = { ...zeroSocial };
-        }
-        if (state.persona.pre_switch_checkpoint?.previous_auto_deltas?.daily_social) {
-          state.persona.pre_switch_checkpoint.previous_auto_deltas.daily_social = { ...zeroSocial };
-        }
-        if (state.persona.pre_switch_checkpoint?.previous_last_confirmed_checkpoint?.deltas?.daily_social) {
-          state.persona.pre_switch_checkpoint.previous_last_confirmed_checkpoint.deltas.daily_social = { ...zeroSocial };
-        }
-        if (state.persona.pre_switch_checkpoint?.previous_last_confirmed_checkpoint?.auto_deltas?.daily_social) {
-          state.persona.pre_switch_checkpoint.previous_last_confirmed_checkpoint.auto_deltas.daily_social = { ...zeroSocial };
-        }
-        if (state.persona.last_confirmed_checkpoint?.deltas?.daily_social) {
-          state.persona.last_confirmed_checkpoint.deltas.daily_social = { ...zeroSocial };
-        }
-        if (state.persona.last_confirmed_checkpoint?.auto_deltas?.daily_social) {
-          state.persona.last_confirmed_checkpoint.auto_deltas.daily_social = { ...zeroSocial };
-        }
+        // 기생성된 연애·가족·가치관 노드 및 daily_social 관계 오프셋·상호작용 수를 모든 체크포인트에서 즉시 격리(sync5 GA2)
+        isolateMinorRelationData();
         state.memory_version += 1;
         break;
       }
@@ -1911,6 +1973,12 @@ export function foldLedger(
     }
   }
   if (lastFoldedEventId !== null) applyCancelAfter(lastFoldedEventId);
+  // srv5 GC4: 원장 끝까지 초안이 도착하지 않아 대기 중이던 catalyst_dismissed를 마지막에 정리 반영한다
+  if (parkedCatalyst.length) {
+    for (const item of [...parkedCatalyst]) {
+      if (item.ev.kind === 'catalyst_dismissed') applyCatalystEvent(item.ev, item.p, { finalPass: true });
+    }
+  }
   flushPendingCancelsBefore(Infinity);
   for (const cp of cancelCheckpoints) {
     if (appliedCancelCp.has(cp)) continue;
@@ -1960,9 +2028,9 @@ export function extractCompanySyncEvents(personalState, { now = new Date().toISO
   // GB7: 만 14세 미만 확인 대기(pending_under_14_confirm) · 접근 격리(access_quarantined) 중에도 회사 칸 복제를 차단한다
   if (!personalState.company_sync_enabled || personalState.pending_wipe || personalState.storage_frozen_under_14
     || personalState.pending_under_14_confirm || personalState.access_quarantined) return [];
-  const gen = typeof idGen === 'function' ? idGen : slot => `sync-${slot}-${personalState.memory_version}`;
-  // C3 · CC1: 회사 칸이 통째 삭제된 뒤(wipe_epoch >= 1)에도 새 미러 사건이 GB2에 버려지지 않게 대상 에포크를 수용한다
+  // C3 · CC1 · srv5 CC4: 회사 칸이 통째 삭제된 뒤(wipe_epoch >= 1)에도 새 미러 사건이 GB2에 버려지지 않고 기본 ID도 에포크별로 고유하게 만든다
   const companyEpoch = Number.isSafeInteger(targetWipeEpoch) && targetWipeEpoch >= 0 ? targetWipeEpoch : 0;
+  const gen = typeof idGen === 'function' ? idGen : slot => `sync-${slot}-${companyEpoch}-${personalState.memory_version}`;
   const out = [];
 
   for (const slotKey of COMPANY_SYNC_WHITELIST) {
