@@ -156,6 +156,7 @@ struct Cli {
     limit_secs: u64,
     root: Option<PathBuf>,
     node: PathBuf,
+    env_vars: Vec<(OsString, OsString)>,
     script: PathBuf,
     script_args: Vec<OsString>,
 }
@@ -169,10 +170,40 @@ fn default_node() -> PathBuf {
     }
 }
 
+#[cfg(windows)]
+fn parse_env_pair(raw: &std::ffi::OsStr) -> Result<(OsString, OsString), i32> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    let wide: Vec<u16> = raw.encode_wide().collect();
+    let eq = wide.iter().position(|&c| c == b'=' as u16).ok_or(2)?;
+    let key = &wide[..eq];
+    let val = &wide[eq + 1..];
+    if key.is_empty() || key.contains(&0) || val.contains(&0) {
+        return Err(2);
+    }
+    Ok((OsString::from_wide(key), OsString::from_wide(val)))
+}
+
+#[cfg(not(windows))]
+fn parse_env_pair(raw: &std::ffi::OsStr) -> Result<(OsString, OsString), i32> {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let bytes = raw.as_bytes();
+    let eq = bytes.iter().position(|&b| b == b'=').ok_or(2)?;
+    let key = &bytes[..eq];
+    let val = &bytes[eq + 1..];
+    if key.is_empty() || key.contains(&0) || val.contains(&0) {
+        return Err(2);
+    }
+    Ok((
+        OsString::from_vec(key.to_vec()),
+        OsString::from_vec(val.to_vec()),
+    ))
+}
+
 fn parse_args(args: &[OsString]) -> Result<Cli, i32> {
     let mut limit_secs = DEFAULT_LIMIT_SECS;
     let mut root = None;
     let mut node = None;
+    let mut env_vars = Vec::new();
     let mut i = 0;
 
     while i < args.len() {
@@ -201,6 +232,13 @@ fn parse_args(args: &[OsString]) -> Result<Cli, i32> {
                 node = Some(PathBuf::from(val));
                 i += 2;
             }
+            Some("--환경") => {
+                let Some(val) = args.get(i + 1) else {
+                    return Err(2);
+                };
+                env_vars.push(parse_env_pair(val.as_os_str())?);
+                i += 2;
+            }
             _ => break,
         }
     }
@@ -214,6 +252,7 @@ fn parse_args(args: &[OsString]) -> Result<Cli, i32> {
         limit_secs,
         root,
         node: node.unwrap_or_else(default_node),
+        env_vars,
         script: PathBuf::from(script),
         script_args,
     })
@@ -382,6 +421,9 @@ fn run_cli(cli: &Cli, cwd: &Path) -> i32 {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    for (k, v) in &cli.env_vars {
+        cmd.env(k, v);
+    }
 
     #[cfg(windows)]
     {
@@ -487,8 +529,11 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn tmp_dir(prefix: &str) -> PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
         let dir = env::temp_dir().join(format!(
-            "{prefix}-{}-{}",
+            "{prefix}-{}-{}-{seq}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -508,10 +553,18 @@ mod tests {
             r"C:\repo",
             "--노드",
             "node",
+            "--환경",
+            r"SYNK_PYTHON=C:\Python\python.exe",
+            "--환경",
+            "COMPLEX=a=b=c",
+            "--환경",
+            "EMPTY=",
             "tools/운영사본.js",
             "갱신",
             "--한도",
             "123",
+            "--환경",
+            "NOT_FOR_LAUNCHER",
         ]
         .into_iter()
         .map(OsString::from)
@@ -520,10 +573,27 @@ mod tests {
         assert_eq!(cli.limit_secs, 900);
         assert_eq!(cli.root, Some(PathBuf::from(r"C:\repo")));
         assert_eq!(cli.node, PathBuf::from("node"));
+        assert_eq!(
+            cli.env_vars,
+            vec![
+                (
+                    OsString::from("SYNK_PYTHON"),
+                    OsString::from(r"C:\Python\python.exe")
+                ),
+                (OsString::from("COMPLEX"), OsString::from("a=b=c")),
+                (OsString::from("EMPTY"), OsString::from("")),
+            ]
+        );
         assert_eq!(cli.script, PathBuf::from("tools/운영사본.js"));
         assert_eq!(
             cli.script_args,
-            vec![OsString::from("갱신"), OsString::from("--한도"), OsString::from("123")]
+            vec![
+                OsString::from("갱신"),
+                OsString::from("--한도"),
+                OsString::from("123"),
+                OsString::from("--환경"),
+                OsString::from("NOT_FOR_LAUNCHER"),
+            ]
         );
     }
 
@@ -535,6 +605,21 @@ mod tests {
             .map(OsString::from)
             .collect();
         assert_eq!(parse_args(&bad), Err(2));
+    }
+
+    #[test]
+    fn parse_args_rejects_invalid_env_option() {
+        for case in [
+            vec!["--환경"],
+            vec!["--환경", "NO_EQUALS", "tools/a.js"],
+            vec!["--환경", "=only_value", "tools/a.js"],
+            vec!["--환경", "=", "tools/a.js"],
+            vec!["--환경", "BAD\0KEY=val", "tools/a.js"],
+            vec!["--환경", "KEY=a\0b", "tools/a.js"],
+        ] {
+            let raw: Vec<OsString> = case.into_iter().map(OsString::from).collect();
+            assert_eq!(parse_args(&raw), Err(2), "should reject {raw:?}");
+        }
     }
 
     #[test]
@@ -595,6 +680,7 @@ mod tests {
             limit_secs: 10,
             root: Some(base.clone()),
             node: default_node(),
+            env_vars: vec![],
             script: PathBuf::from("tools/hello.js"),
             script_args: vec![],
         };
@@ -613,6 +699,7 @@ mod tests {
             limit_secs: 1,
             root: Some(base.clone()),
             node: default_node(),
+            env_vars: vec![],
             script: PathBuf::from("tools/slow.js"),
             script_args: vec![],
         };
@@ -622,6 +709,46 @@ mod tests {
         assert_eq!(
             slow_log,
             "partial-out\n--- stderr ---\npartial-err\n1초 안에 끝나지 않아 멈췄다\n--- 종료 124 ---\n"
+        );
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn run_cli_forwards_multiple_env_vars_to_child() {
+        let base = tmp_dir("hidden-run-env");
+        fs::create_dir_all(base.join(".git")).unwrap();
+        fs::create_dir_all(base.join("tools")).unwrap();
+        let script = base.join("tools").join("echo_env.js");
+        fs::write(
+            &script,
+            "process.stdout.write(JSON.stringify({ py: process.env.SYNK_PYTHON, eq: process.env.SYNK_EQ, hasEmpty: 'SYNK_EMPTY' in process.env, empty: process.env.SYNK_EMPTY, args: process.argv.slice(2) }));\n",
+        )
+        .unwrap();
+        let cli = Cli {
+            limit_secs: 10,
+            root: Some(base.clone()),
+            node: default_node(),
+            env_vars: vec![
+                (
+                    OsString::from("SYNK_PYTHON"),
+                    OsString::from(r"C:\Python\python.exe"),
+                ),
+                (OsString::from("SYNK_EQ"), OsString::from("k=v=2")),
+                (OsString::from("SYNK_EMPTY"), OsString::from("")),
+            ],
+            script: PathBuf::from("tools/echo_env.js"),
+            script_args: vec![OsString::from("--환경"), OsString::from("passthrough")],
+        };
+        assert_eq!(run_cli(&cli, &base), 0);
+        let log = fs::read_to_string(
+            base.join(".git")
+                .join("synk-숨김실행")
+                .join("echo_env.log"),
+        )
+        .unwrap();
+        assert_eq!(
+            log,
+            "{\"py\":\"C:\\\\Python\\\\python.exe\",\"eq\":\"k=v=2\",\"hasEmpty\":true,\"empty\":\"\",\"args\":[\"--환경\",\"passthrough\"]}\n--- stderr ---\n\n--- 종료 0 ---\n"
         );
         let _ = fs::remove_dir_all(&base);
     }

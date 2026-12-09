@@ -14,8 +14,11 @@ pwsh 7로 돌린다.
 작업 폴더: 코드만 도는 작업(CI 알림·게시 성과·예약큐·팁 적용안·헤르메스 복구)은 운영 사본으로, 백업 작업은 그대로.
 「자기 작업」만 바꾼다 — 동작의 인자에 공용 작업본 tools\ 경로가 있는 것. 이미 운영 사본이면 건너뛴다.
 #>
+# 「SYNK 운영 사본 갱신」은 tools/운영사본.js가 워크스페이스승인동기·워크스페이스조종석동기를 detached: true 분리 자식으로 기동하므로
+# Job Object 종료 정리를 쓰는 synk-hidden-run.exe 대신 기존 pythonw.exe + tools/숨김실행.py를 유지한다(GA1).
 param([switch]$Apply, [string]$Restore = '')
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'lib\숨김실행찾기.ps1')
 
 $codeRepo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $common = & git -C $codeRepo rev-parse --path-format=absolute --git-common-dir
@@ -87,6 +90,14 @@ $mainEscaped = $mainTools.Replace('\', '\\')
 $opsEscaped = $opsTools.Replace('\', '\\')
 $configHits = ([regex]::Matches($configText, [regex]::Escape($mainEscaped))).Count
 $updater = Get-ScheduledTask -TaskName $updaterName -ErrorAction SilentlyContinue
+$fallbackPythonw = try { (Get-ScheduledTask -TaskName 'SYNK 예약큐' -ErrorAction SilentlyContinue).Actions[0].Execute } catch { '' }
+if ($fallbackPythonw -and (([IO.Path]::GetFileName($fallbackPythonw) -notlike 'pythonw*.exe') -or -not (Test-SynkHiddenRunRegularFile -Path $fallbackPythonw))) { $fallbackPythonw = '' }
+$updaterExecute = if ($fallbackPythonw) { $fallbackPythonw } else { Get-SynkDefaultPythonwPath }
+$updaterLauncher = Join-Path $ops 'tools\숨김실행.py'
+$updaterScript = Join-Path $ops 'tools\운영사본.js'
+# 장부 다시 올리기·헤르메스 다시 잡기(cron 고치기 1분 안팎)가 겹치는 바쁜 회차도 끝나게 한도를 15분으로(기본 280초).
+# detached: true 분리 자식 생존 보장을 위해 synk-hidden-run.exe 대신 숨김실행.py를 유지한다.
+$updaterArguments = '-X utf8 -B "{0}" --한도 900 "{1}" 갱신 --실행' -f $updaterLauncher, $updaterScript
 
 foreach ($p in $plan) {
     Write-Output "== $($p.name)$(if ($p.state) { " [$($p.state)]" })$(if ($p.note) { " — $($p.note)" })"
@@ -97,9 +108,30 @@ foreach ($p in $plan) {
     }
 }
 Write-Output "== 볼트 설정 $config — 공용 작업본 tools 경로 $($configHits)줄 → 운영 사본(백업 대상·작업 폴더는 그대로)"
-Write-Output "== $updaterName — $(if ($updater) { '이미 있음' } else { '새로 등록: 5분마다 node 운영사본.js 갱신 --실행(AI 없음)' })"
+$updaterStatus = if ($updater) {
+    $curAct = @($updater.Actions)[0]
+    if ($curAct) { "이미 있음 ($($curAct.Execute) $($curAct.Arguments))" } else { '이미 있음' }
+} else {
+    "새로 등록: 5분마다 $updaterExecute $updaterArguments"
+}
+Write-Output "== $updaterName — $updaterStatus"
 if (-not $Apply) { Write-Output '미리 보기 — -Apply를 붙이면 바꾼다.'; exit 0 }
 if ($configHits -notin @(0, 2)) { throw "볼트 설정에서 공용 작업본 tools 경로가 $($configHits)줄이다(기대 2) — 바꾸지 않았다" }
+if (-not $updater) {
+    if (-not (Test-SynkHiddenRunRegularFile -Path $updaterExecute)) {
+        throw "신규 갱신 작업 실행 파일이 없다: $updaterExecute — 아무것도 바꾸지 않았다"
+    }
+    if (-not (Test-SynkHiddenRunRegularFile -Path $updaterLauncher)) {
+        throw "신규 갱신 작업 숨김실행.py가 없다: $updaterLauncher — 아무것도 바꾸지 않았다"
+    }
+    if (-not (Test-SynkHiddenRunRegularFile -Path $updaterScript)) {
+        throw "신규 갱신 작업 스크립트가 없다: $updaterScript — 아무것도 바꾸지 않았다"
+    }
+    $hiddenRunNode = 'C:\Program Files\nodejs\node.exe'
+    if (-not (Test-Path -LiteralPath $hiddenRunNode -PathType Leaf)) {
+        throw "신규 갱신 작업 숨김실행.py가 사용할 Node가 없다: $hiddenRunNode — 아무것도 바꾸지 않았다"
+    }
+}
 
 # 백업 → 바꾸기
 $backup = Join-Path $stateDir ('예약백업\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -130,10 +162,7 @@ if ($configHits -eq 2) {
     Write-Output "바꿈: $config"
 }
 if (-not $updater) {
-    $pythonw = (Get-ScheduledTask -TaskName 'SYNK 예약큐').Actions[0].Execute
-    # 장부 다시 올리기·헤르메스 다시 잡기(cron 고치기 1분 안팎)가 겹치는 바쁜 회차도 끝나게 한도를 15분으로(기본 280초)
-    $arguments = '-X utf8 -B "{0}" --한도 900 "{1}" 갱신 --실행' -f (Join-Path $ops 'tools\숨김실행.py'), (Join-Path $ops 'tools\운영사본.js')
-    $action = New-ScheduledTaskAction -Execute $pythonw -Argument $arguments -WorkingDirectory $ops
+    $action = New-ScheduledTaskAction -Execute $updaterExecute -Argument $updaterArguments -WorkingDirectory $ops
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
     $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     # 기본 우선순위 7이면 CPU가 꽉 찰 때 몇 초짜리 회차가 잠금을 쥔 채 한도까지 굶고, push 쪽 따라가기도 「바쁨」으로 빠진다(현장노트 ops-follow-priority, 11-04)

@@ -1,4 +1,4 @@
-<#
+﻿<#
 수집 서버 받기 예약(2026-12-03, docs/수집서버_24시간_설계.md 6-11) — PC가 켜져 있는 동안 30분마다 tools/수집서버/받기.cjs를
 창 없이 돌려, 수집 서버(예비 노드) exports/에서 아직 받지 않은 공모 보고서 · PATH · 콘텐츠 글 · 라디오 소재 · 오리진 벤치마킹을 PC 일이 읽는 자리에 둔다.
 공모 지도 갱신(09:30 · 15:30 · 21:00), PATH 원천(03:30 · 15:30), 초보 · 수요 원천(07:30 · 13:30 · 18:30)은 받아 둔 파일을 읽는다. 그 일들이 모두
@@ -14,6 +14,7 @@
 #>
 param([switch]$Apply, [switch]$Remove)
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'lib\숨김실행찾기.ps1')
 
 $name = 'SYNK 수집 서버 받기'
 $taskFolder = '\'
@@ -21,20 +22,33 @@ $taskFolder = '\'
 $marker = '[synk-managed: collect-server-receive v1]'
 $description = '수집 서버(예비 노드) exports/의 새 공모 보고서 · PATH · 콘텐츠 글 · 라디오 소재 · 오리진 벤치마킹을 PC 일이 읽는 자리로 받아 온다(읽기 전용 SSH, 서버에 쓰지 않음). tools/수집서버/받기예약.ps1 ' + $marker
 
-# 이 스크립트가 등록하는 동작: <LOCALAPPDATA>\Python\pythoncore-3.14-64\pythonw.exe -X utf8 -B "<운영 사본>\tools\숨김실행.py"
-# "<운영 사본>\tools\수집서버\받기.cjs", 작업 폴더 <운영 사본>\tools\수집서버. 경로만 짓고 파일이 있는지는 보지 않는다.
+# 이 스크립트가 등록하는 동작: synk-hidden-run.exe "<운영 사본>\tools\수집서버\받기.cjs" (없거나 SYNK_HIDDEN_RUN_LEGACY=1이면
+# <LOCALAPPDATA>\Python\pythoncore-3.14-64\pythonw.exe -X utf8 -B "<운영 사본>\tools\숨김실행.py" "<운영 사본>\tools\수집서버\받기.cjs"),
+# 작업 폴더 <운영 사본>\tools\수집서버.
 function Get-ExpectedAction([string]$Ops, [string]$LocalAppData) {
   $worker = Join-Path $Ops 'tools\수집서버\받기.cjs'
+  $pyExe = Join-Path $LocalAppData 'Python\pythoncore-3.14-64\pythonw.exe'
+  $rustExe = Join-Path $LocalAppData 'SYNK\hidden-run\synk-hidden-run.exe'
+  $resolved = Resolve-SynkHiddenRunAction -RepoRoot $Ops -ScriptPath $worker -PythonwPath $pyExe -HiddenRunExe $rustExe
   [pscustomobject]@{
-    Execute = Join-Path $LocalAppData 'Python\pythoncore-3.14-64\pythonw.exe'
-    Runner = Join-Path $Ops 'tools\숨김실행.py'
+    Mode = $resolved.Mode
+    Execute = $resolved.Execute
+    Arguments = $resolved.Arguments
+    PythonExecute = $pyExe
+    RustExe = $rustExe
+    Runner = $resolved.LegacyLauncher
     Worker = $worker
     WorkingDirectory = Split-Path $worker -Parent
   }
 }
 
-# 등록하는 동작의 인자: -X utf8 -B와 두 스크립트의 전체 경로(Split-TaskArguments가 같은 다섯 낱말로 다시 읽는다).
-function Get-TaskArguments($Expected) { '-X utf8 -B "{0}" "{1}"' -f $Expected.Runner, $Expected.Worker }
+# 등록하는 동작의 인자: Rust 모드는 "<Worker>", 레거시 Python 모드는 -X utf8 -B와 두 스크립트의 전체 경로.
+function Get-TaskArguments($Expected) {
+  if ($Expected.PSObject.Properties['Mode'] -and $Expected.Mode -eq 'rust' -and $Expected.PSObject.Properties['Arguments']) {
+    return $Expected.Arguments
+  }
+  '-X utf8 -B "{0}" "{1}"' -f $Expected.Runner, $Expected.Worker
+}
 
 # 두 경로가 같은 곳인가: 전체 경로끼리만 견주고(상대 경로는 같은 곳으로 보지 않는다) 대소문자와 빗금 꼴은 가리지 않는다.
 # 파일이 있는지는 보지 않는다.
@@ -97,9 +111,15 @@ function Test-OwnedTask($Task, $Expected) {
   $acts = @($Task.Actions)
   if ($acts.Count -ne 1) { return $false }
   $words = Split-TaskArguments ([string]$acts[0].Arguments)
-  return $words.Count -eq 5 -and $words[0] -ceq '-X' -and $words[1] -ceq 'utf8' -and $words[2] -ceq '-B' -and
+  $pyExe = if ($Expected.PSObject.Properties['PythonExecute'] -and $Expected.PythonExecute) { $Expected.PythonExecute } else { $Expected.Execute }
+  $rustExe = if ($Expected.PSObject.Properties['RustExe']) { $Expected.RustExe } else { $null }
+  $isPython = $words.Count -eq 5 -and $words[0] -ceq '-X' -and $words[1] -ceq 'utf8' -and $words[2] -ceq '-B' -and
     (Test-SamePath $words[3] $Expected.Runner) -and (Test-SamePath $words[4] $Expected.Worker) -and
-    (Test-SamePath ([string]$acts[0].Execute) $Expected.Execute) -and
+    (Test-SamePath ([string]$acts[0].Execute) $pyExe)
+  $isRust = [bool]$rustExe -and $words.Count -eq 1 -and
+    (Test-SamePath $words[0] $Expected.Worker) -and
+    (Test-SamePath ([string]$acts[0].Execute) $rustExe)
+  return ($isPython -or $isRust) -and
     (Test-SamePath ([string]$acts[0].WorkingDirectory) $Expected.WorkingDirectory)
 }
 
@@ -127,7 +147,8 @@ if ($Remove) {
 }
 
 # 등록 · 미리 보기에만 실행 파일이 있는지 본다.
-foreach ($p in @($expected.Runner, $expected.Worker, $expected.Execute)) { if (-not (Test-Path -LiteralPath $p)) { throw "없다: $p" } }
+$required = if ($expected.Mode -eq 'rust') { @($expected.Execute, $expected.Worker) } else { @($expected.Runner, $expected.Worker, $expected.Execute) }
+foreach ($p in $required) { if (-not (Test-Path -LiteralPath $p)) { throw "없다: $p" } }
 $arguments = Get-TaskArguments $expected
 
 $plan = [ordered]@{ 작업 = $name; 실행 = $expected.Execute; 인자 = $arguments; 폴더 = $expected.WorkingDirectory; 주기 = '30분(매시 25분 · 55분, PC가 켜져 있을 때, 놓친 회차는 켜지면 한 번)'; 이미있음 = [bool]$existing }

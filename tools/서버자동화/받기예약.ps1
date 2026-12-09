@@ -18,20 +18,28 @@ if ($Remove) {
     else { Write-Output "Not installed: $name" }
     return
 }
-$python = (Get-Command pythonw.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-if (-not $python) { throw 'pythonw.exe not found.' }
-foreach ($f in @($launcher, $script)) {
-    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing file in the operations copy: $f" }
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'lib\숨김실행찾기.ps1')
+$resolved = Resolve-SynkHiddenRunAction -RepoRoot $ops -ScriptPath $script -LimitSeconds 540
+if ($resolved.Mode -eq 'python') {
+    if (-not (Test-SynkHiddenRunRegularFile -Path $resolved.Execute)) { throw "pythonw.exe not found: $($resolved.Execute)" }
+    foreach ($f in @($resolved.Launcher, $script)) {
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing file in the operations copy: $f" }
+    }
+} else {
+    foreach ($f in @($resolved.Execute, $script)) {
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing required file: $f" }
+    }
 }
-$arguments = '-X utf8 -B "{0}" --한도 540 "{1}"' -f $launcher, $script
+$execute = $resolved.Execute
+$arguments = $resolved.Arguments
 if (-not $Apply) {
     Write-Output "Preview: $name every 60 minutes"
-    Write-Output "  $python $arguments"
+    Write-Output "  $execute $arguments"
     Write-Output "  (working directory $ops) — add -Apply to register."
     return
 }
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-$action = New-ScheduledTaskAction -Execute $python -Argument $arguments -WorkingDirectory $ops
+$action = New-ScheduledTaskAction -Execute $execute -Argument $arguments -WorkingDirectory $ops
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 60)
 $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10)

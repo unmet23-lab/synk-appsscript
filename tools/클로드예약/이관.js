@@ -169,7 +169,7 @@ function queryWindowsScheduledTasks({ spawnSyncImpl = spawnSync, env = process.e
     '$ErrorActionPreference = "Stop"',
     '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
     "$list = @(Get-ScheduledTask -TaskPath '\\' | Where-Object { $_.TaskName -like 'SYNK *' } | ForEach-Object {",
-    '  [pscustomobject]@{ name = [string]$_.TaskName; state = [string]$_.State; actions = @($_.Actions | ForEach-Object { ([string]$_.Execute) + " " + ([string]$_.Arguments) }) }',
+    '  [pscustomobject]@{ name = [string]$_.TaskName; state = [string]$_.State; actions = @($_.Actions | ForEach-Object { [pscustomobject]@{ command = ([string]$_.Execute) + " " + ([string]$_.Arguments); workingDirectory = [string]$_.WorkingDirectory } }) }',
     '})',
     'ConvertTo-Json -InputObject $list -Compress -Depth 4',
   ].join('\n');
@@ -199,18 +199,161 @@ function splitWinArgs(s) {
   return out;
 }
 
-/** 동작 한 줄이 실제 있는 pythonw.exe + 숨김실행.py 또는 conhost.exe + node, 있는 실행.js, 그 바로 뒤 토큰이 정확히 id인지(GC2 · GA1) */
-function actionRunsTask(a, id) {
-  const m = /^\s*"?(.*?\.exe)"?(?:\s+([\s\S]*))?$/i.exec(String(a));
+const RUST_U64_MAX = 18446744073709551615n;
+
+/** Win32 CommandLineToArgvW 백슬래시+따옴표 규칙으로 인자 분해(GB2). 닫히지 않은 따옴표가 남으면 null. */
+function splitWinCommandLine(s) {
+  const str = String(s || '');
+  const out = [];
+  const n = str.length;
+  let i = 0;
+  while (i < n) {
+    while (i < n && (str[i] === ' ' || str[i] === '\t')) i++;
+    if (i >= n) break;
+    let cur = '';
+    let inQ = false;
+    while (i < n) {
+      const ch = str[i];
+      if (!inQ && (ch === ' ' || ch === '\t')) break;
+      if (ch === '\\') {
+        let k = 0;
+        while (i + k < n && str[i + k] === '\\') k++;
+        if (i + k < n && str[i + k] === '"') {
+          cur += '\\'.repeat(Math.floor(k / 2));
+          i += k;
+          if (k % 2 === 1) {
+            cur += '"';
+            i++;
+          }
+        } else {
+          cur += '\\'.repeat(k);
+          i += k;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        if (inQ && i + 1 < n && str[i + 1] === '"') {
+          cur += '"';
+          i += 2;
+          continue;
+        }
+        inQ = !inQ;
+        i++;
+        continue;
+      }
+      cur += ch;
+      i++;
+    }
+    if (inQ) return null;
+    out.push(cur);
+  }
+  return out;
+}
+
+function isExistingFile(p) {
+  try {
+    return Boolean(p) && fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isExistingDir(p) {
+  try {
+    return Boolean(p) && fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function resolveAgainstTaskDir(val, baseDir) {
+  if (!val) return null;
+  if (path.isAbsolute(val)) return path.resolve(val);
+  if (!baseDir) return null;
+  return path.resolve(baseDir, val);
+}
+
+function isValidRustNodeArg(val, baseDir) {
+  if (!val) return false;
+  if (/^node(\.exe)?$/i.test(val)) return true;
+  if (/[\\/]|\.exe$/i.test(val)) {
+    const resolved = resolveAgainstTaskDir(val, baseDir);
+    return Boolean(resolved && isExistingFile(resolved));
+  }
+  return true;
+}
+
+/** 동작 한 줄(또는 { command, workingDirectory })이 실제 있는 synk-hidden-run.exe, pythonw.exe + 숨김실행.py 또는 conhost.exe + node, 있는 실행.js, 그 바로 뒤 토큰이 정확히 id인지(GC2 · GA1 · GB1 · GB2 · Q7) */
+function actionRunsTask(a, id, options = {}) {
+  const isObj = Boolean(a && typeof a === 'object');
+  const rawLine = isObj
+    ? (typeof a.command === 'string' ? a.command : `${String(a.execute || '')} ${String(a.arguments || '')}`)
+    : String(a || '');
+  const rawWorkDir = isObj
+    ? String(a.workingDirectory || '').trim()
+    : String(options.workingDirectory || '').trim();
+  const baseCwd = rawWorkDir ? path.resolve(rawWorkDir) : null;
+  if (baseCwd && !isExistingDir(baseCwd)) return false;
+
+  const m = /^\s*"?(.*?\.exe)"?(?:\s+([\s\S]*))?$/i.exec(rawLine);
   if (!m) return false;
   const exe = m[1];
   const exeName = exe.split(/[\\/]/).pop().toLowerCase();
-  if (!['pythonw.exe', 'conhost.exe'].includes(exeName) || !fs.existsSync(exe)) return false;
+  if (!['synk-hidden-run.exe', 'pythonw.exe', 'conhost.exe'].includes(exeName) || !isExistingFile(exe)) return false;
+  if (exeName === 'synk-hidden-run.exe') {
+    const toks = splitWinCommandLine(m[2] || '');
+    if (!toks) return false;
+    let i = 0;
+    let explicitRoot = null;
+    while (i < toks.length) {
+      const tok = toks[i];
+      if (tok === '--한도') {
+        const val = toks[i + 1];
+        if (!val || !/^\d+$/.test(val) || BigInt(val) > RUST_U64_MAX) return false;
+        i += 2;
+        continue;
+      }
+      if (tok === '--뿌리') {
+        const val = toks[i + 1];
+        const resolvedRoot = resolveAgainstTaskDir(val, baseCwd);
+        if (!resolvedRoot || !isExistingDir(resolvedRoot)) return false;
+        explicitRoot = resolvedRoot;
+        i += 2;
+        continue;
+      }
+      if (tok === '--노드') {
+        const val = toks[i + 1];
+        if (!isValidRustNodeArg(val, baseCwd)) return false;
+        i += 2;
+        continue;
+      }
+      if (tok === '--환경') {
+        const val = toks[i + 1];
+        if (!val || !/^[^=\0]+=[^\0]*$/s.test(val)) return false;
+        i += 2;
+        continue;
+      }
+      break;
+    }
+    if (i >= toks.length || !/(^|[\\/])실행\.js$/.test(toks[i]) || toks[i + 1] !== id) return false;
+    const scriptPath = resolveAgainstTaskDir(toks[i], explicitRoot || baseCwd);
+    return Boolean(scriptPath && isExistingFile(scriptPath));
+  }
   const toks = splitWinArgs(m[2] || '');
-  if (exeName === 'pythonw.exe' && !toks.some((x) => /(^|[\\/])숨김실행\.py$/.test(x) && fs.existsSync(x))) return false;
-  if (exeName === 'conhost.exe' && !toks.some((x) => /(^|[\\/])node(\.exe)?$/i.test(x) && fs.existsSync(x))) return false;
+  if (exeName === 'pythonw.exe' && !toks.some((x) => {
+    if (!/(^|[\\/])숨김실행\.py$/.test(x)) return false;
+    const resolved = resolveAgainstTaskDir(x, baseCwd);
+    return Boolean(resolved && isExistingFile(resolved));
+  })) return false;
+  if (exeName === 'conhost.exe' && !toks.some((x) => {
+    if (!/(^|[\\/])node(\.exe)?$/i.test(x)) return false;
+    const resolved = resolveAgainstTaskDir(x, baseCwd);
+    return Boolean(resolved && isExistingFile(resolved));
+  })) return false;
   const i = toks.findIndex((x) => /(^|[\\/])실행\.js$/.test(x));
-  return i >= 0 && fs.existsSync(toks[i]) && toks[i + 1] === id;
+  if (i < 0 || toks[i + 1] !== id) return false;
+  const scriptPath = resolveAgainstTaskDir(toks[i], baseCwd);
+  return Boolean(scriptPath && isExistingFile(scriptPath));
 }
 
 function checkScheduledTasks({ tasks, list }) {
@@ -220,7 +363,7 @@ function checkScheduledTasks({ tasks, list }) {
     const got = byName.get(t.taskName);
     if (!got) { missing.push({ id: t.id, taskName: t.taskName, why: '등록 안 됨' }); continue; }
     if (!['Ready', 'Running'].includes(String(got.state))) { missing.push({ id: t.id, taskName: t.taskName, why: `상태 ${got.state}` }); continue; }
-    const acts = (Array.isArray(got.actions) ? got.actions : [got.actions]).map(String);
+    const acts = (Array.isArray(got.actions) ? got.actions : [got.actions]).filter(Boolean);
     if (!acts.some((a) => actionRunsTask(a, t.id))) missing.push({ id: t.id, taskName: t.taskName, why: '동작이 있는 실행.js와 이 id를 가리키지 않음' });
   }
   return { checked: tasks.map((t) => t.id), missing };

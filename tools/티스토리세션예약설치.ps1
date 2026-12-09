@@ -8,6 +8,7 @@ param(
 
 # 티스토리 카카오 간편로그인 세션 유지(tools/티스토리세션유지.js)를 매일 00:15 · 06:15 · 12:15 · 18:15에 돌리는 예약.
 # 바깥 한도 240초(숨김실행.py) > 안쪽 합계 160초(aside host profiles 15초 + Aside 기동 25초 + 스크립트 120초). 작업 스케줄러 한도 10분.
+# Aside를 detached: true 분리 자식으로 기동하므로 Job Object 종료 정리를 쓰는 synk-hidden-run.exe 대신 숨김실행.py를 유지한다.
 # 아무 스위치도 없으면 미리보기다. -Apply일 때만 등록하고, -Remove일 때만 지운다.
 
 $ErrorActionPreference = 'Stop'

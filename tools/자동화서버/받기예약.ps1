@@ -3,6 +3,7 @@
 #   powershell -File tools/자동화서버/받기예약.ps1 -Apply     「SYNK 자동화 서버 받기」를 30분마다 숨김실행.py로 건다
 #   powershell -File tools/자동화서버/받기예약.ps1 -Remove    그 예약을 지운다
 # 운영 사본(%LOCALAPPDATA%\synk\ops\SYNK-appsscript)의 tools/자동화서버/받기.cjs를 돌린다. 같은 이름의 남의 예약은 덮지 않는다.
+# 대기패치처리.cjs를 detached: true 분리 자식으로 기동하므로 Job Object 종료 정리를 쓰는 synk-hidden-run.exe 대신 숨김실행.py를 유지한다.
 [CmdletBinding()]
 param([switch]$Apply, [switch]$Remove)
 $ErrorActionPreference = 'Stop'

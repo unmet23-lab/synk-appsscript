@@ -1,4 +1,4 @@
-<#
+﻿<#
 SYNK 브리핑 라디오 자동 제작 예약(2026-12-05) — 월 · 수 · 금 17:30(한국 시각)에 tools/라디오제작/자동실행.mjs를 창 없이 돌려,
 그날 받은 라디오 소재(GPT 07:30 · 그록 11:30 · Muse 16:00 수집 → 16:55 PC 수신)로 회차를 끝까지 만들고 @synkbrief에 비공개로 올린 뒤 무음 텔레그램으로 알린다.
 공개 전환은 하지 않는다(초기 5편 자동 더빙 수동 검토).
@@ -14,6 +14,7 @@ SYNK 브리핑 라디오 자동 제작 예약(2026-12-05) — 월 · 수 · 금 
 #>
 param([switch]$Apply, [switch]$Remove, [string[]]$Days = @('Monday', 'Wednesday', 'Friday'), [string]$At = '17:30')
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'lib\숨김실행찾기.ps1')
 
 $name = 'SYNK 브리핑 라디오 자동제작'
 $taskFolder = '\'
@@ -22,19 +23,33 @@ $limitSec = '9600'
 $marker = '[synk-managed: synkbrief-radio-auto v1]'
 $description = '그날 받은 라디오 소재 카드로 SYNK 브리핑 라디오 회차를 무인 제작해 @synkbrief 유튜브에 비공개로 올리고 무음 텔레그램으로 알린다(공개 전환 없음). tools/라디오제작/자동예약.ps1 ' + $marker
 
-# 이 스크립트가 등록하는 동작: <pythonw.exe> -X utf8 -B "<운영 사본>\tools\숨김실행.py" --한도 9600 "<운영 사본>\tools\라디오제작\자동실행.mjs",
-# 작업 폴더 <운영 사본>. 경로만 짓고 파일이 있는지는 보지 않는다.
+# 이 스크립트가 등록하는 동작: synk-hidden-run.exe --한도 9600 "<운영 사본>\tools\라디오제작\자동실행.mjs"
+# (없거나 SYNK_HIDDEN_RUN_LEGACY=1이면 <pythonw.exe> -X utf8 -B "<운영 사본>\tools\숨김실행.py" --한도 9600 "<운영 사본>\tools\라디오제작\자동실행.mjs"),
+# 작업 폴더 <운영 사본>.
 function Get-ExpectedAction([string]$Ops, [string]$LocalAppData, [string]$Python = $null) {
+  $worker = Join-Path $Ops 'tools\라디오제작\자동실행.mjs'
+  $pyExe = if ($Python) { $Python } else { Join-Path $LocalAppData 'Python\pythoncore-3.14-64\pythonw.exe' }
+  $rustExe = Join-Path $LocalAppData 'SYNK\hidden-run\synk-hidden-run.exe'
+  $resolved = Resolve-SynkHiddenRunAction -RepoRoot $Ops -ScriptPath $worker -LimitSeconds ([int]$limitSec) -PythonwPath $pyExe -HiddenRunExe $rustExe
   [pscustomobject]@{
-    Execute = if ($Python) { $Python } else { Join-Path $LocalAppData 'Python\pythoncore-3.14-64\pythonw.exe' }
-    Runner = Join-Path $Ops 'tools\숨김실행.py'
-    Worker = Join-Path $Ops 'tools\라디오제작\자동실행.mjs'
+    Mode = $resolved.Mode
+    Execute = $resolved.Execute
+    Arguments = $resolved.Arguments
+    PythonExecute = $pyExe
+    RustExe = $rustExe
+    Runner = $resolved.LegacyLauncher
+    Worker = $worker
     WorkingDirectory = $Ops
   }
 }
 
-# 등록하는 동작의 인자(Split-TaskArguments가 같은 일곱 낱말로 다시 읽는다).
-function Get-TaskArguments($Expected) { '-X utf8 -B "{0}" --한도 {1} "{2}"' -f $Expected.Runner, $limitSec, $Expected.Worker }
+# 등록하는 동작의 인자(Rust 3낱말 또는 레거시 Python 7낱말).
+function Get-TaskArguments($Expected) {
+  if ($Expected.PSObject.Properties['Mode'] -and $Expected.Mode -eq 'rust' -and $Expected.PSObject.Properties['Arguments']) {
+    return $Expected.Arguments
+  }
+  '-X utf8 -B "{0}" --한도 {1} "{2}"' -f $Expected.Runner, $limitSec, $Expected.Worker
+}
 
 # 두 경로가 같은 곳인가: 전체 경로끼리만 견주고 대소문자와 빗금 꼴은 가리지 않는다. 파일이 있는지는 보지 않는다.
 function Test-SamePath([string]$Path, [string]$Expected) {
@@ -92,10 +107,17 @@ function Test-OwnedTask($Task, $Expected) {
   $acts = @($Task.Actions)
   if ($acts.Count -ne 1) { return $false }
   $words = Split-TaskArguments ([string]$acts[0].Arguments)
-  return $words.Count -eq 7 -and $words[0] -ceq '-X' -and $words[1] -ceq 'utf8' -and $words[2] -ceq '-B' -and
+  $pyExe = if ($Expected.PSObject.Properties['PythonExecute'] -and $Expected.PythonExecute) { $Expected.PythonExecute } else { $Expected.Execute }
+  $rustExe = if ($Expected.PSObject.Properties['RustExe']) { $Expected.RustExe } else { $null }
+  $isPython = $words.Count -eq 7 -and $words[0] -ceq '-X' -and $words[1] -ceq 'utf8' -and $words[2] -ceq '-B' -and
     (Test-SamePath $words[3] $Expected.Runner) -and $words[4] -ceq '--한도' -and $words[5] -ceq $limitSec -and
     (Test-SamePath $words[6] $Expected.Worker) -and
-    (Test-SamePath ([string]$acts[0].Execute) $Expected.Execute) -and
+    (Test-SamePath ([string]$acts[0].Execute) $pyExe)
+  $isRust = [bool]$rustExe -and $words.Count -eq 3 -and
+    $words[0] -ceq '--한도' -and $words[1] -ceq $limitSec -and
+    (Test-SamePath $words[2] $Expected.Worker) -and
+    (Test-SamePath ([string]$acts[0].Execute) $rustExe)
+  return ($isPython -or $isRust) -and
     (Test-SamePath ([string]$acts[0].WorkingDirectory) $Expected.WorkingDirectory)
 }
 
@@ -128,7 +150,8 @@ if ($Remove) {
   return
 }
 
-foreach ($p in @($expected.Runner, $expected.Worker, $expected.Execute)) { if (-not (Test-Path -LiteralPath $p)) { throw "없다: $p" } }
+$required = if ($expected.Mode -eq 'rust') { @($expected.Execute, $expected.Worker) } else { @($expected.Runner, $expected.Worker, $expected.Execute) }
+foreach ($p in $required) { if (-not (Test-Path -LiteralPath $p)) { throw "없다: $p" } }
 $arguments = Get-TaskArguments $expected
 
 $plan = [ordered]@{ 작업 = $name; 실행 = $expected.Execute; 인자 = $arguments; 폴더 = $expected.WorkingDirectory; 주기 = "매주 $($Days -join ', ') $At(PC가 켜져 있을 때, 놓친 회차는 켜지면 한 번, 최대 3시간)"; 이미있음 = [bool]$existing }
