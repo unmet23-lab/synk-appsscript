@@ -216,14 +216,14 @@ body[data-view="model"] .hd-cta:hover,body[data-view="pkg"] .hd-cta:hover{backgr
 .char-desc{margin-top:8px;margin-bottom:18px;max-width:620px;font-size:15px;line-height:1.68;color:var(--ink-2)}
 .char-fig .btn{margin-top:auto;align-self:flex-start}
 
-/* 오리지널 5종 공식 쇼츠: 캐릭터 격자 아래 글자만의 2열 판 (1px 헤어라인, 0px, 바깥 그림 없음) */
+/* 오리지널 5종 공식 쇼츠: 캐릭터 격자 아래 글자만의 3열 판 (1px 헤어라인, 0px, 바깥 그림 없음) */
 .shorts{margin-top:clamp(40px,4.4vw,60px);padding-top:clamp(20px,2.2vw,28px);border-top:1px solid var(--hair-strong)}
 .sh-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px clamp(24px,3vw,48px)}
 .sh-txt{min-width:0;flex:1 1 360px}
 .sh-k{font:600 11.5px/1.2 var(--lat);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
 .sh-h{margin-top:10px;font:300 clamp(22px,2.2vw,28px)/1.28 var(--serif);letter-spacing:-.025em}
 .sh-lede{margin-top:8px;max-width:600px;font-size:14.5px;line-height:1.65;color:var(--ink-2)}
-.sh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:clamp(20px,2.4vw,28px);border-top:1px solid var(--hair);border-left:1px solid var(--hair)}
+.sh-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:clamp(20px,2.4vw,28px);border-top:1px solid var(--hair);border-left:1px solid var(--hair)}
 .sh-card{display:flex;flex-direction:column;min-width:0;padding:clamp(18px,2vw,26px);background:var(--paper);border-right:1px solid var(--hair);border-bottom:1px solid var(--hair)}
 .sh-meta{font:500 12px/1.2 var(--mono);letter-spacing:.06em;color:var(--ink-3)}
 .sh-t{margin-top:12px;font:600 18px/1.4 var(--sans);color:var(--ink)}
@@ -231,6 +231,9 @@ body[data-view="model"] .hd-cta:hover,body[data-view="pkg"] .hd-cta:hover{backgr
 .sh-link{margin-top:auto;align-self:flex-start}
 .sh-ch span[aria-hidden],.sh-link span[aria-hidden]{transform:none}
 .sh-ch:hover span[aria-hidden],.sh-link:hover span[aria-hidden]{transform:translate(2px,-2px)}
+@media (max-width:960px){
+  .sh-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media (max-width:640px){
   .sh-grid{grid-template-columns:minmax(0,1fr)}
   .sh-ch{white-space:normal}

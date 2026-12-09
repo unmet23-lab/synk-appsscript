@@ -22,14 +22,30 @@ const TINY_MP4 = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMUbW
 const TINY_WEBP = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=', 'base64');
 const TINY_MP3 = Buffer.from('//uQxAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAACAAABIADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD/////////////////////////////////////////////////////////////////', 'base64');
 const CHARS = [['mongle', '몽글', 'MONGLE'], ['solio', '솔리오', 'SOLIO'], ['noya', '노야', 'NOYA'], ['yuzu', '유주', 'YUZU'], ['bito', '비토', 'BITO']];
-// 오리지널 5종 공식 쇼츠(12-09 네온 확정 문구표): #character 안 .char-grid 바로 아래 · .bes-bridge 바로 위. 언어별로 쇼츠 주소가 다르다.
+// 오리지널 5종 공식 쇼츠(시즌 1 전 6편, 12-10 확정 문구표): #character 안 .char-grid 바로 아래 · .bes-bridge 바로 위. 언어별로 채널과 쇼츠 주소가 다르다.
 const SHORTS = {
-  ko: { h: '오리지널 5종 공식 단편', ch: 'SYNK Originals 유튜브 보기', watch: '공식 쇼츠 보기',
-    cards: [['EP.04 / 30초', '솔리오의 비밀 폴더가 들킨 날', 'JkPaprntcV0'], ['EP.06 / 37초', '밤 11시, 웃는 얼굴의 절대 권력자 유주', 'ce-xSr4AIAw']] },
-  en: { h: 'SYNK Original 5 Shorts', ch: 'Visit SYNK Originals on YouTube', watch: 'Watch Official Short',
-    cards: [['EP.04 / 30s', 'When the Coldest One Keeps Every Memory', '-5XWBU77yD4'], ['EP.06 / 37s', '11:00 PM: When the Sweetest One Runs the House', 'EcYpbgw2nTo']] },
+  ko: { h: '오리지널 5종 공식 단편', lede: '다섯 캐릭터가 한 스튜디오에서 함께 호흡하는 60fps 3D 스톱모션 시즌 1 전 6편입니다.',
+    ch: 'SYNK Originals 유튜브 보기', chUrl: 'https://www.youtube.com/@synkoriginals', watch: '공식 쇼츠 보기',
+    cards: [
+      ['EP.01 / 30초', '새 에스프레소 머신이 들어온 날', 'Tz-cBcJ5NVY'],
+      ['EP.02 / 25초', '비토의 매뉴얼 패스 대참사', 'e1Ma24k_BLg'],
+      ['EP.03 / 20초', '오후 4시, 노야가 사실 제일 먼저 챙기는 것', 'tm6LAbUShXY'],
+      ['EP.04 / 30초', '솔리오의 비밀 폴더가 들킨 날', 'JkPaprntcV0'],
+      ['EP.05 / 20초', '몽글의 매운 라면 10초 챌린지', 'gjfkfYDmxok'],
+      ['EP.06 / 37초', '밤 11시, 웃는 얼굴의 절대 권력자 유주', 'ce-xSr4AIAw'],
+    ] },
+  en: { h: 'SYNK Original 5 Shorts', lede: 'All six Season 1 unbroken 60fps 3D stop-motion shorts starring all five workshop characters together.',
+    ch: 'Visit SYNK PULSE on YouTube', chUrl: 'https://www.youtube.com/@synkpulse', watch: 'Watch Official Short',
+    cards: [
+      ['EP.01 / 30s', 'When You Press the Biggest Button First', 'vrYPMvltpPY'],
+      ['EP.02 / 25s', 'When You Skip the Manual and Spawn 9 Pop-Ups', '2oJo5yFe7-c'],
+      ['EP.03 / 20s', '4:00 PM: When the Coolest Cat Gets Caught Being Kind', 'MV331sLDp5I'],
+      ['EP.04 / 30s', 'When the Coldest One Keeps Every Memory', '-5XWBU77yD4'],
+      ['EP.05 / 20s', "Mongle's 10-Second Spicy Ramen Dare", 'WF_rmV5OmtY'],
+      ['EP.06 / 37s', '11:00 PM: When the Sweetest One Runs the House', 'EcYpbgw2nTo'],
+    ] },
 };
-// 공식 쇼츠 판: 자리, 문구, 바깥 링크(새 창 · noopener noreferrer · 접근 이름), 카드 열 수(데스크톱 2열 · 390px 1열), 가로 넘침 0
+// 공식 쇼츠 판: 자리, 문구, 바깥 링크(새 창 · noopener noreferrer · 접근 이름), 카드 열 수(데스크톱 3열 2행 · 390px 1열 6행), 같은 행 버튼 줄 맞음, 가로 넘침 0
 async function checkShorts(page, lang, cols) {
   const S = SHORTS[lang], box = page.locator('#character .shorts');
   await box.waitFor();
@@ -38,16 +54,21 @@ async function checkShorts(page, lang, cols) {
   assert.equal(await page.getByRole('region', { name: S.h }).count(), 1, '쇼츠 판은 제목으로 이름 붙은 영역');
   assert.equal((await box.locator('.sh-k').innerText()).trim().toUpperCase(), 'OFFICIAL SHORTS');
   assert.equal((await box.locator('h3').innerText()).trim(), S.h);
+  assert.equal((await box.locator('.sh-lede').innerText()).trim(), S.lede);
   const links = await box.locator('a').evaluateAll(els => els.map(a => [a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel'), a.textContent.replace(/↗/g, '').trim(),
     (a.getAttribute('aria-describedby') || '').split(' ').map(id => document.getElementById(id)?.textContent.trim() || '').join(' ')]));
   assert.deepEqual(links, [
-    ['https://www.youtube.com/@synkoriginals', '_blank', 'noopener noreferrer', S.ch, ''],
+    [S.chUrl, '_blank', 'noopener noreferrer', S.ch, ''],
     ...S.cards.map(([, title, id]) => [`https://www.youtube.com/shorts/${id}`, '_blank', 'noopener noreferrer', S.watch, title]),
   ], lang + ' 공식 쇼츠 링크');
   assert.deepEqual(await box.locator('.sh-card').evaluateAll(els => els.map(el => [el.querySelector('.sh-meta').textContent.trim(), el.querySelector('.sh-t').textContent.trim()])),
     S.cards.map(([meta, title]) => [meta, title]));
-  const rects = await box.locator('.sh-card').evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [Math.round(r.top), r.left, r.right]; }));
-  assert.equal(new Set(rects.map(r => r[0])).size, cols === 2 ? 1 : 2, `카드 ${cols}열`);
+  const rects = await box.locator('.sh-card').evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [Math.round(r.top), r.left, r.right, el.querySelector('.sh-link').getBoundingClientRect().bottom]; }));
+  // 줄 위치가 2px 안이면 같은 행으로 묶는다
+  const rows = [];
+  for (const r of rects) { const last = rows.at(-1); if (last && Math.abs(last[0][0] - r[0]) <= 2) last.push(r); else rows.push([r]); }
+  assert.deepEqual(rows.map(row => row.length), Array(S.cards.length / cols).fill(cols), `카드 ${cols}열 ${S.cards.length / cols}행`);
+  assert.ok(rows.every(row => row.every(r => Math.abs(r[3] - row[0][3]) <= 2)), '같은 행의 쇼츠 버튼이 한 줄에 선다');
   const vw = await page.evaluate(() => document.documentElement.clientWidth);
   assert.ok(rects.every(([, l, r]) => l >= 0 && r <= vw + 0.5), '카드가 화면 안');
   assert.equal(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth), 0, '가로 넘침 0');
@@ -640,8 +661,8 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
     });
   });
 
-  await check('오리지널 5종 공식 쇼츠(한국어): EP.04 · EP.06 한국어 쇼츠와 @synkoriginals 채널이 새 창 링크로, 데스크톱 2열 · 390px 1열에 가로 넘침 0', async () => {
-    await withPage([], async page => { await page.goto(url + '#character'); await checkShorts(page, 'ko', 2); });
+  await check('오리지널 5종 공식 쇼츠(한국어): 시즌 1 전 6편(EP.01~06) 한국어 쇼츠와 @synkoriginals 채널이 새 창 링크로, 데스크톱 3열 · 390px 1열에 가로 넘침 0', async () => {
+    await withPage([], async page => { await page.goto(url + '#character'); await checkShorts(page, 'ko', 3); });
     await withPage([], async page => {
       await page.goto(url + '#character'); await checkShorts(page, 'ko', 1);
       await page.locator('#character .shorts').screenshot({ path: path.join(run.out, 'shorts-mobile.png') });
@@ -981,9 +1002,9 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
     });
   });
 
-  await check('오리지널 5종 공식 쇼츠(영문): EP.04 · EP.06 영문 쇼츠와 @synkoriginals 채널이 새 창 링크로, 데스크톱 2열 · 390px 1열에 가로 넘침 0', async () => {
+  await check('오리지널 5종 공식 쇼츠(영문): 시즌 1 전 6편(EP.01~06) 영문 쇼츠와 @synkpulse 채널이 새 창 링크로, 데스크톱 3열 · 390px 1열에 가로 넘침 0', async () => {
     await withPage(async page => {
-      await page.goto(enUrl + '#character'); await checkShorts(page, 'en', 2);
+      await page.goto(enUrl + '#character'); await checkShorts(page, 'en', 3);
       assert.doesNotMatch(await page.locator('#character .shorts').innerText(), HANGUL, '영문 쇼츠 판에 한글 없음');
     });
     await withPage(async page => {
