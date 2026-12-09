@@ -1132,3 +1132,47 @@ test('ship-review 음성/LLM/안전 회귀(GC5~GC10 · GC17~GC19 · GC21~GC24 ·
   assert.equal(slowRes.status, 409, JSON.stringify(slowRes.data));
   assert.equal(slowRes.data.error.code, 'STATE_CHANGED_RETRY', 'GC10: 대기 중 revision 변경 시 덮어쓰기 차단');
 });
+
+test('웹 1길 화면(/motif/): 첫 로딩 흑백 바닥선과 AI 답변 대기 말풍선 마감', () => {
+  const dir = new URL('./public/motif/', import.meta.url);
+  const html = readFileSync(new URL('index.html', dir), 'utf8');
+  const css = readFileSync(new URL('style.css', dir), 'utf8');
+  const js = readFileSync(new URL('app.js', dir), 'utf8');
+  // 첫 로딩: 상태 알림 역할과 확정 문구 원문 유지, 상시 마운트된 답변 대기 라이브 영역 포함
+  assert.match(html, /<section class="boot" id="boot" role="status" aria-live="polite">\s*<p class="boot-line">모티프를 불러오는 중입니다\.<\/p>\s*<\/section>/);
+  assert.match(html, /<p class="sr-only" id="turnStatus" role="status" aria-live="polite"><\/p>/);
+  // 다크와 라이트 순수 흑백 레일 변수
+  assert.match(css, /:root \{[^}]*--boot-rail-track: rgba\(255, 255, 255, \.18\);[^}]*--boot-rail-beam: #FFFFFF;/);
+  assert.match(css, /:root\[data-theme="light"\] \{[^}]*--boot-rail-track: rgba\(0, 0, 0, \.14\);[^}]*--boot-rail-beam: #000000;/);
+  // 대문자 서명과 1px 로딩 레일(재시도 버튼이 들어오면 빠진다)
+  assert.match(css, /\.boot::before \{[^}]*content: "SYNK MOTIF";[^}]*color: var\(--boot-rail-beam\);/);
+  assert.match(css, /\.boot:not\(:has\(button\)\)::after \{[^}]*height: 1px;[^}]*animation: motif-load-sweep [^}]*\}/);
+  assert.match(css, /@keyframes motif-load-sweep \{/);
+  // 세션 가림막은 고정 위치를 유지한다(app.js cssVeilActive 검사)
+  assert.match(css, /body\.session-masked #boot \{[^}]*position: fixed;/);
+  assert.match(js, /position === 'fixed'/);
+  // 대기 말풍선(비문자 대비 3:1 이상 유지 및 고대비 모드 대응)
+  assert.match(css, /\.bubble-thinking \{[^}]*min-width: 96px;/);
+  assert.match(css, /\.thinking-dots \{[^}]*display: inline-flex;/);
+  assert.match(css, /\.thinking-dots i \{[^}]*opacity: \.48;[^}]*animation: motif-think /);
+  assert.match(css, /@keyframes motif-think \{ 0%, 80%, 100% \{ opacity: \.48; transform: translateY\(0\); \} 40% \{ opacity: 1; transform: translateY\(-2px\); \} \}/);
+  // 움직임 줄이기 및 고대비 모드 폴백
+  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+  assert.ok(reduced.length > 0 && css.includes('@media (prefers-reduced-motion: reduce)'));
+  assert.match(reduced, /\.boot:not\(:has\(button\)\)::after \{[^}]*background-position: 50% 0;/);
+  assert.match(reduced, /\.thinking-dots i \{[^}]*opacity: \.72;/);
+  assert.match(css, /@media \(forced-colors: active\) \{[\s\S]*\.boot:not\(:has\(button\)\)::after \{[^}]*CanvasText[\s\S]*\.thinking-dots i \{[^}]*CanvasText/);
+  // app.js: 확정 문구, 생성, 상시 라이브 영역 알림 및 finally 정리
+  assert.ok(js.includes("thinking: '모티프가 답변을 정리하고 있습니다.',"));
+  const start = js.indexOf('async function sendTurn(');
+  assert.ok(start > 0);
+  const sendTurn = js.slice(start, js.indexOf('\n}\n', start));
+  assert.match(sendTurn, /const waitBubble = el\('div', \{ class: 'bubble bubble-motif bubble-thinking', 'aria-hidden': 'true' \}/);
+  assert.match(sendTurn, /const statusEl = \$\('turnStatus'\);\s*if \(statusEl\) statusEl\.textContent = UI\.thinking;/);
+  assert.match(sendTurn, /stream\.append\(userBubble\);\s*const waitBubble[\s\S]*?stream\.append\(waitBubble\);\s*const statusEl = \$\('turnStatus'\);[\s\S]*?renderComposer\(\);/);
+  assert.match(sendTurn, /try \{\s*data = await run\(\(\) => post\('\/turn'[\s\S]*?\} finally \{\s*waitBubble\.remove\(\);\s*if \(statusEl && statusEl\.textContent === UI\.thinking\) statusEl\.textContent = '';\s*\}/);
+  assert.equal(/\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write/.test(js), false);
+  for (const text of [html, css, js]) {
+    assert.equal(text.includes('·') || text.includes('—') || /Claude\s*Code/i.test(text), false);
+  }
+});
