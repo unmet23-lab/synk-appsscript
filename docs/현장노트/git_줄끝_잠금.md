@@ -192,6 +192,12 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 고침: 올리기를 거는 동안에는 git이 보는 자리에 쓰는 명령(`새편.js`, `낯선이시험.js --첫컷`, 손글씨 오리기 · 게시 묶음 쓰기)을 미루고, 렌더처럼 git 밖(`remotion/out` · `.tmp`)에만 쓰는 일만 한다. 멈췄으면 그 명령이 끝난 뒤 같은 올리기를 다시 건다.
 - 다시 확인: 올리기 출력 끝이 `[멈춤]`이 아니라 push 줄로 끝나는지 본다.
 
+### Windows 예약 판본 회차가 「워크트리를 만들지 못함(한도 1800초)」으로 연달아 끝난다 (2026-12-09 Claude)
+- 증상: `SYNK 클로드예약 synk-daily-lab-versions`가 12-08 22:10 · 12-09 11:11 · 22:10 세 번 모두 `worktree add`의 `Updating files`가 40~85%쯤에서 30분 한도에 끊겨 판본을 하나도 못 만들었다. 끊긴 반쪽 폴더는 `EPERM`으로 지워지지 않고 `D:/SYNK-worktrees/SYNK-appsscript`에 남는다. 같은 날 07시 제작 셋 · SNS 최종 확인도 같은 줄로 몇 번 끝났다.
+- 원인: 전체(full) 사본은 추적 파일 7만 9천 개를 매번 새로 푼다. 같은 시각에 다른 예약과 원격 오푸스 워커 여럿이 각자 사본을 풀어 디스크를 다투면 30분을 넘긴다(같은 날 23시 한가할 때는 5분).
+- 고침: `tools/클로드예약/목록.json`에서 판본 예약에 `reuseWorktree: true`를 켰다. 깨끗이 끝난 사본을 `wsched-<id>-warm`으로 남기고, 다음 회차는 미커밋 · 미푸시 · 확인 안 된 무시 결과물이 없을 때만 `checkout -B`로 origin/master의 바뀐 파일만 맞춰 다시 쓴다. 어긋난 데운 사본은 건드리지 않고 예전처럼 시각 이름으로 새로 푼다. 급할 때는 손으로 `git worktree add`를 한도 없이 끝낸 뒤 `실행.js <id> --작업폴더 <그 폴더>`로 띄우면 풀기 단계를 건너뛴다.
+- 다시 확인: 판본 회차 로그(`%LOCALAPPDATA%/synk/claude-sched/logs/synk-daily-lab-versions_*.log`)에 「데운 사본을 origin/master로 맞춰 다시 쓴다」가 찍히고 `worktree_failed`가 없는지 본다. 다른 full 예약도 같은 줄이 반복되면 목록에서 그 예약에 `reuseWorktree`를 켠다.
+
 ## 줄끝(CRLF·LF)
 
 ### 작업본이 CRLF인 문서로 「HEAD 판 + 내 줄」을 만들면 제목 비교가 전부 어긋난다
