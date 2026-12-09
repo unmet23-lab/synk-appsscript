@@ -1011,6 +1011,12 @@
 - 다시 확인: 공식 `codex sandbox --include-managed-config --permission-profile ':workspace'`로 실제 `docs/AI_운영원칙.md` 읽기가 성공했다. 텔레그램 실제 위임 결과에서도 문서 내용·미확인 문구·전송 확인을 따로 확인한다.
 - 다시 확인: `.tmp/hermes-improve-20261018/gateway-smoke-result.json`의 운영 PID·작업 ID·종료 코드·Telegram assistant 표식과 실제 전송 기록을 대조한다. 휴대폰에서 직접 입력한 새 메시지의 수신 증거와는 구분한다.
 
+### Windows `codex-cli 0.172.0`에서 `tools/GPT워커.js` 실행 시 `sandbox: read-only` 하향·DPAPI 복호화 실패·병렬 워크트리 오탐(2026-12-10)
+- 증상: `54e527b0fd`로 `--full-auto`를 `-s workspace-write -c approval_policy="never"`로 바꾼 뒤에도, 이 Windows PC에서 `bake1` 계정으로 `node tools/GPT워커.js`를 실전 실행하면 `codex exec` 시작 배너가 `sandbox: read-only`로 내려가 모든 셸 명령이 `blocked by policy`로 거절된다. 또 실행 중 병렬 세션이 공유 `.git`의 다른 브랜치를 갱신하면 본 작업 폴더는 무변경인데도 `본 저장소 git 상태(HEAD·refs·index) 변조 감지`로 종료 4 오탐이 났다.
+- 원인: ① `bake1`·`bake2`의 `config.toml`에 `[windows] sandbox`가 없으면 Windows `codex-cli 0.172.0`이 `-s workspace-write`를 `read-only`로 낮춘다. `-c windows.sandbox="elevated"`는 2026-10-17자 `.sandbox-secrets/sandbox_users.json`의 DPAPI 복호화가 `CryptUnprotectData failed: 2148073483`으로 실패하고, `"unelevated"`는 45초 이상 멈추며, `"mxc"`는 `cmd.exe` 내장 명령만 돌고 `pwsh.exe`(Microsoft Store `WindowsApps`판)·`powershell.exe`·`node.exe`와 `apply_patch`가 `0xC0000142`·쓰기 실패로 떨어진다. ② `본git지문`이 `for-each-ref refs/heads refs/stash`로 공유 `.git` 전체 브랜치를 해시해 형제 워크트리 푸시까지 변조로 잡았다.
+- 고침: ① `tools/GPT워커.js`의 `본git지문`을 현재 작업 폴더의 `HEAD`·체크아웃 브랜치 참조·전체 `stash list`·staged `index`(`ls-files -s` + `diff --cached --name-status`)로 바꿔 형제 워크트리의 다른 브랜치 갱신 오탐을 없애고, 반입 직전에도 지문을 재확인해 브랜치 전환 경합을 막았다(단, `refs/stash`는 공용 참조이므로 병렬 세션이 실행 중 stash를 바꾸면 안전을 위해 계속 차단한다). ② `샌드박스차단사유`로 상단 배너의 `sandbox: read-only` 하향과 `CryptUnprotectData failed`를 감지해 반입 대상 0건 종료 0 오보 대신 종료 1과 오푸스 워커 폴백 안내를 낸다(샌드박스 우회 인자는 쓰지 않는다). ③ 이 Windows PC에서 GPT 워커 실전 쓰기를 되살리려면 Codex 앱·`bake1`/`bake2` Windows 샌드박스 자격 재초기화와 MSI판 PowerShell 7(`C:\Program Files\PowerShell\7\pwsh.exe`) 설치가 필요하며, 그 전에는 원격·로컬 오푸스 워커(`tools/원격오푸스워커.js --로컬대체`)로 이어 간다.
+- 다시 확인: `node --test tests/GPT워커.test.js`에서 형제 브랜치 변동 허용·본 브랜치/인덱스/스태시 변조 종료 4·`sandbox: read-only` 배너와 `CryptUnprotectData` 종료 1·본문 문구 비오탐·금지 경로 종료 4 우선 회귀 시험 통과.
+
 ### 헤르메스만 다른 GPT 계정으로 바꾸려면 독립 OAuth와 활성 자격을 함께 확인한다
 - 증상: 10-18 사용자 요청으로 헤르메스 접수 GPT를 다른 Microsoft(Outlook) 계정으로 바꿨다. 기존 Codex 그림 굽기에도 같은 계정 로그인이 있었지만 refresh token 사본을 함께 쓰면 회전 때문에 다른 세션이 무효가 될 수 있다.
 - 원인: Hermes는 독립 OAuth 세션과 credential pool을 쓰며, 새 계정을 priority 0에 추가만 하면 한도 때 옛 계정으로 회전할 수 있다. `auth.adopt_external_logins: true`도 다른 앱 로그인을 가져올 수 있다.

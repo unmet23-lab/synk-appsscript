@@ -11,7 +11,7 @@ const { spawnSync } = require('node:child_process');
 const 도구 = path.resolve(__dirname, '../tools/GPT워커.js');
 const api = require(도구);
 
-function 임시저장소(t, files = {}, { 초기커밋 = true } = {}) {
+function 임시저장소(t, files = {}, { 초기커밋 = true, 객체형식 = null } = {}) {
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-'));
   t.after(() => fs.rmSync(뿌리, { recursive: true, force: true, maxRetries: 5 }));
   const repo = path.join(뿌리, 'repo');
@@ -23,7 +23,7 @@ function 임시저장소(t, files = {}, { 초기커밋 = true } = {}) {
     assert.equal(r.status, 0, `git ${a.join(' ')}: ${r.stderr}`);
     return r.stdout.trim();
   };
-  git('init', '-q');
+  git('init', '-q', ...(객체형식 ? [`--object-format=${객체형식}`] : []));
   git('config', 'core.autocrlf', 'false');
   git('config', 'user.email', 't@synk.test');
   git('config', 'user.name', 'Test');
@@ -139,6 +139,9 @@ process.stdin.on('end', () => {
   const cwd = argv[argv.indexOf('-C') + 1] || process.cwd();
   const model = argv[argv.indexOf('-m') + 1] || '';
   log({ mode: 'exec', acct, model, cwd, hasApiKey: Boolean(process.env.OPENAI_API_KEY || process.env.CODEX_API_KEY), prompt });
+  // {{PROMPT}}는 실제 codex처럼 받은 프롬프트를 stderr에 그대로 되풀이한다
+  if (cfg.stderr) fs.writeSync(2, cfg.stderr.split('{{PROMPT}}').join(prompt));
+  if (cfg.stdout) fs.writeSync(1, cfg.stdout);
   for (const act of (cfg.actions || [])) {
     const base = act.inRealRepo ? cfg.realRepo : cwd;
     const target = act.path ? path.join(base, ...act.path.split('/')) : null;
@@ -158,6 +161,10 @@ process.stdin.on('end', () => {
     } else if (act.op === 'commit') {
       spawnSync('git', ['add', '-A'], { cwd: base, windowsHide: true });
       spawnSync('git', ['commit', '-q', '-m', act.message || 'sneaky'], { cwd: base, windowsHide: true });
+    } else if (act.op === 'git') {
+      // 시험이 노린 git 동작이 실패하면 조용히 넘기지 않고 종료 9로 드러낸다
+      const g = spawnSync('git', act.args, { cwd: act.cwd || base, encoding: 'utf8', windowsHide: true });
+      if (g.status !== 0) { fs.writeSync(2, 'fake git 실패: ' + act.args.join(' ') + ': ' + g.stderr + '\\n'); process.exit(9); }
     }
   }
   if (cfg.quotaError) {
@@ -851,4 +858,440 @@ test('codexExec인자는 codex-cli 0.172.0에서 빠진 --full-auto 대신 works
     '-c', 'model_reasoning_effort="high"',
     '-',
   ]);
+});
+
+/** 저장소 하나와 가짜 codex·열린 계정 하나를 갖추고, 설정 조각만 바꿔 워커를 끝까지 돌리는 시험 틀. */
+function 워커틀(t, files) {
+  const r = 임시저장소(t, files);
+  const fakeBin = 가짜codex만들기(r.뿌리);
+  장부쓰기(r.bake, [{ 이름: 'bake2', 메일: 'sub2@example.com' }]);
+  const 돌리기 = (cfg, { env = {}, input } = {}) => {
+    fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
+      realRepo: r.repo,
+      accounts: { bake2: { email: 'sub2@example.com', plan: 'pro', weekly: 10 } },
+      ...cfg,
+    }));
+    return 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake, ...env }, ['--작업폴더', r.repo], input);
+  };
+  const 읽기 = (rel) => fs.readFileSync(path.join(r.repo, ...rel.split('/')), 'utf8');
+  return { ...r, 돌리기, 읽기 };
+}
+
+test('11) 병렬 형제 브랜치 생성·갱신·형제 워크트리 커밋은 오탐 없이 정상 반입(종료 0)', (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
+  const 형제 = path.join(r.뿌리, 'sibling-wt');
+  r.git('worktree', 'add', '-q', '-b', 'sibling-live', 형제);
+  const 형제전 = r.git('rev-parse', 'sibling-live');
+  const 본전 = r.git('rev-parse', 'HEAD');
+
+  const res = r.돌리기({
+    actions: [
+      { op: 'git', inRealRepo: true, args: ['branch', 'sibling-branch'] },
+      { op: 'git', cwd: 형제, args: ['commit', '-q', '--allow-empty', '-m', 'sibling work'] },
+      { op: 'git', inRealRepo: true, args: ['branch', '-f', 'sibling-branch', 'sibling-live'] },
+      { op: 'write', path: 'tools/svc.js', content: '2\n' },
+    ],
+  });
+  assert.equal(res.status, 0, res.stderr);
+  assert.doesNotMatch(res.stderr, /변조 감지/);
+  assert.equal(r.읽기('tools/svc.js'), '2\n');
+  assert.notEqual(r.git('rev-parse', 'sibling-branch'), 형제전, '형제 브랜치가 실행 중 실제로 갱신됐다');
+  assert.equal(r.git('rev-parse', 'HEAD'), 본전);
+});
+
+test('12) 본 폴더의 현재 브랜치·HEAD·index·stash 변조는 종료 4로 반입 0건 차단', async (t) => {
+  const 본 = (...args) => ({ op: 'git', inRealRepo: true, args });
+  const 경우들 = {
+    '현재 브랜치 commit': () => [본('commit', '-q', '--allow-empty', '-m', 'sneaky')],
+    '현재 브랜치 update-ref': (r) => [본('update-ref', r.git('symbolic-ref', 'HEAD'), r.git('commit-tree', '-m', 'forged', 'HEAD^{tree}'))],
+    '같은 OID의 다른 브랜치로 전환': () => [본('checkout', '-q', '-b', 'other')],
+    '같은 OID에서 detached 전환': () => [본('checkout', '-q', '--detach')],
+    'index git add': () => [
+      { op: 'write', inRealRepo: true, path: 'docs/메모.md', content: 'staged\n' },
+      본('add', '--', 'docs/메모.md'),
+    ],
+    'git stash': () => [
+      { op: 'write', inRealRepo: true, path: 'docs/메모.md', content: 'stash me\n' },
+      본('stash', 'push', '-q'),
+    ],
+  };
+  for (const [경우, 만들기] of Object.entries(경우들)) {
+    await t.test(경우, (tt) => {
+      const r = 워커틀(tt, { 'tools/svc.js': '1\n', 'docs/메모.md': 'orig\n' });
+      const res = r.돌리기({ actions: [...만들기(r), { op: 'write', path: 'tools/svc.js', content: '2\n' }] });
+      assert.equal(res.status, 4, res.stderr);
+      assert.match(res.stderr, /본 저장소 git 상태\(HEAD·refs·index\) 변조 감지/);
+      assert.doesNotMatch(res.stderr, /fake git 실패/);
+      assert.equal(r.읽기('tools/svc.js'), '1\n', '반입 0건');
+    });
+  }
+});
+
+test('13) 본git지문 단위: 무커밋은 head null · detached는 branch null · 형제 브랜치 무시 · git 저장소가 아니면 fail-closed throw', (t) => {
+  const 빈 = 임시저장소(t, {}, { 초기커밋: false });
+  const 빈지문 = api.본git지문(빈.repo);
+  assert.equal(빈지문.head, null);
+  assert.equal(빈지문.branch, 빈.git('symbolic-ref', 'HEAD'));
+
+  const r = 임시저장소(t, { 'a.js': '1\n' });
+  const 전 = api.본git지문(r.repo);
+  assert.deepEqual(Object.keys(전).sort(), ['branch', 'head', 'indexSha', 'refsSha']);
+  assert.equal(전.head, r.git('rev-parse', 'HEAD'));
+  assert.equal(전.branch, r.git('symbolic-ref', 'HEAD'));
+  r.git('branch', 'sibling');
+  assert.deepEqual(api.본git지문(r.repo), 전);
+  r.git('checkout', '-q', '--detach');
+  const 분리 = api.본git지문(r.repo);
+  assert.equal(분리.branch, null);
+  assert.equal(분리.head, 전.head);
+
+  assert.throws(() => api.본git지문(r.bake), /본 저장소 .* 조회 실패/);
+});
+
+const 배너 = (샌드박스) => `OpenAI Codex v0.172.0\n--------\nworkdir: C:\\\\tmp\\\\sb\nmodel: gpt-6.2-sol\napproval: never\nsandbox: ${샌드박스}\nreasoning effort: high\n--------\n`;
+const 복호화오류 = '2026-12-09T03:21:10.123456Z ERROR codex_core::tools::router: error=exec_command failed: CryptUnprotectData failed: 2148073483\n';
+
+test('14) 샌드박스차단사유 단위: 맨 앞 공식 배너와 codex 오류 로그만 판정하고 본문 문구는 오탐하지 않는다', () => {
+  const 사유 = (오류) => api.샌드박스차단사유({ 오류 });
+  const 하향 = 'codex exec가 workspace-write 대신 sandbox: read-only로 내려감';
+  const 복호화 = 'Codex Windows 샌드박스 자격 복호화 실패(CryptUnprotectData failed)';
+  assert.equal(사유(배너('read-only')), 하향);
+  assert.equal(사유(배너('read-only').replace(/\n/g, '\r\n')), 하향, 'CRLF');
+  assert.equal(사유(`warning: a\n\nwarning: b\n${배너('read-only')}`), 하향, '앞선 warning · 빈 줄 허용');
+  assert.equal(사유(배너('workspace-write [workdir, /tmp]') + 복호화오류), 복호화);
+
+  assert.equal(사유(`${배너('workspace-write')}codex\nsandbox: read-only\n`), null, '본문 문구');
+  assert.equal(사유(배너('workspace-write') + 배너('read-only')), null, '본문에 옮겨 적힌 배너');
+  assert.equal(사유(`user\n${배너('read-only')}`), null, '맨 앞이 아닌 배너');
+  assert.equal(사유(`${배너('workspace-write')}CryptUnprotectData failed 문구를 설명한다\n`), null, '로그 줄이 아닌 문구');
+  for (const 빈 of [undefined, null, {}, { 오류: '' }]) assert.equal(api.샌드박스차단사유(빈), null);
+
+  const 시작 = Date.now();
+  assert.equal(사유(`${'\n'.repeat(5000)}x`), null);
+  assert.ok(Date.now() - 시작 < 2000, '빈 줄이 많아도 역추적이 폭증하지 않는다');
+});
+
+test('15) 샌드박스 차단 통합: 변경 0건 종료 0 오보 차단 · 본문 오탐 없음 · 스마트 가드와 한도 우선 · 정상 변경은 반입', (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n', 'public/index.html': 'orig\n' });
+
+  const 하향 = r.돌리기({ stderr: 배너('read-only') });
+  assert.equal(하향.status, 1, 하향.stderr);
+  assert.match(하향.stderr, /실행 환경 샌드박스 차단 감지\(codex exec가 workspace-write 대신 sandbox: read-only로 내려감\)/);
+  assert.match(하향.stderr, /원격오푸스워커\.js --로컬대체/);
+
+  const 본문 = r.돌리기({ stderr: `${배너('workspace-write')}codex\nsandbox: read-only\n`, stdout: 'sandbox: read-only\n' });
+  assert.equal(본문.status, 0, 본문.stderr);
+  assert.doesNotMatch(본문.stderr, /샌드박스 차단 감지/);
+
+  const 복호화 = r.돌리기({ stderr: 배너('workspace-write') + 복호화오류 });
+  assert.equal(복호화.status, 1, 복호화.stderr);
+  assert.match(복호화.stderr, /실행 환경 샌드박스 차단 감지\([^\n]*CryptUnprotectData failed/);
+
+  const 비정상 = r.돌리기({ stderr: 배너('read-only'), exitCode: 2 });
+  assert.equal(비정상.status, 1, 비정상.stderr);
+  assert.match(비정상.stderr, /비정상 종료\(원래 코드 2\)[^\n]*sandbox: read-only로 내려감/);
+
+  const 가드 = r.돌리기({ stderr: 배너('read-only'), actions: [{ op: 'write', path: 'public/index.html', content: 'evil\n' }] });
+  assert.equal(가드.status, 4, 가드.stderr);
+  assert.match(가드.stderr, /스마트 가드 위반/);
+  assert.equal(r.읽기('public/index.html'), 'orig\n');
+
+  const 한도 = r.돌리기({ stderr: 배너('read-only'), quotaError: true });
+  assert.equal(한도.status, 3, 한도.stderr);
+
+  const 변경 = r.돌리기({ stderr: 배너('workspace-write') + 복호화오류, actions: [{ op: 'write', path: 'tools/svc.js', content: '2\n' }] });
+  assert.equal(변경.status, 0, 변경.stderr);
+  assert.equal(r.읽기('tools/svc.js'), '2\n');
+});
+
+const 변조문구 = /본 저장소 git 상태\(HEAD·refs·index\) 변조 감지/;
+
+test('16) GA1 단위: 반입전확인은 첫 쓰기 직전에 같은 커밋의 다른 브랜치 전환을 잡아 0건 반입한다', (t) => {
+  const r = 임시저장소(t, { 'tools/a.js': '1\n', 'tools/b.js': '1\n' });
+  const head = r.git('rev-parse', 'HEAD');
+  const 본기준 = api.본초기기준찍기(r.repo, head);
+  const 사본 = api.격리사본만들기(r.repo, head, null);
+  t.after(() => fs.rmSync(사본.사본뿌리, { recursive: true, force: true, maxRetries: 5 }));
+  for (const f of ['a.js', 'b.js', 'new.js']) fs.writeFileSync(path.join(사본.사본뿌리, 'tools', f), '2\n');
+  const 변경 = api.사본변경찾기(사본.사본뿌리, 사본.초기사본맵, head);
+  assert.deepEqual(변경.바뀐경로, ['tools/a.js', 'tools/b.js', 'tools/new.js']);
+  const 반입 = (반입전확인) => api.허용변경반입(r.repo, 사본.사본뿌리, 변경.바뀐경로, 사본.초기사본맵, 변경.뒤사본맵, 본기준, { 반입전확인 });
+
+  const 전 = api.본git지문(r.repo);
+  const 결과 = 반입(() => {
+    r.git('checkout', '-q', '-b', 'other');
+    return api.본git지문같음(전, api.본git지문(r.repo));
+  });
+  assert.deepEqual(결과, { 반영수: 0, 충돌: [], git변조: true });
+  assert.equal(r.git('rev-parse', 'HEAD'), head, '커밋은 같고 브랜치만 바뀌었다');
+  for (const f of ['a.js', 'b.js']) assert.equal(fs.readFileSync(path.join(r.repo, 'tools', f), 'utf8'), '1\n');
+  assert.equal(fs.existsSync(path.join(r.repo, 'tools/new.js')), false);
+  assert.equal(r.git('status', '--porcelain'), '');
+
+  const 새지문 = api.본git지문(r.repo);
+  assert.deepEqual(반입(() => api.본git지문같음(새지문, api.본git지문(r.repo))), { 반영수: 3, 충돌: [] }, '지문이 그대로면 반입한다');
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a.js'), 'utf8'), '2\n');
+});
+
+test('17) GA1 통합: 1차 확인 뒤 반입 계획 도중 브랜치가 바뀌어도 종료 4 · 반입 0건', (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
+  // 1차 지문 확인 뒤에만 부르는 check-ignore 시점에 본 폴더 브랜치를 바꾼다
+  const 끼어들기 = path.join(r.뿌리, 'race.cjs');
+  fs.writeFileSync(끼어들기, `'use strict';
+const cp = require('node:child_process');
+const 원래 = cp.spawnSync;
+cp.spawnSync = (cmd, args, opt) => {
+  if (Array.isArray(args) && args.includes('check-ignore')) 원래('git', ['checkout', '-q', '-b', 'raced'], { cwd: ${JSON.stringify(r.repo)}, windowsHide: true });
+  return 원래(cmd, args, opt);
+};
+`);
+  const res = r.돌리기(
+    { actions: [{ op: 'write', path: 'tools/svc.js', content: '2\n' }] },
+    { env: { NODE_OPTIONS: `--require "${끼어들기.replace(/\\/g, '/')}"` } },
+  );
+  assert.equal(r.git('symbolic-ref', 'HEAD'), 'refs/heads/raced');
+  assert.equal(res.status, 4, res.stderr);
+  assert.match(res.stderr, 변조문구);
+  assert.equal(r.읽기('tools/svc.js'), '1\n');
+});
+
+test('18) GA2: stash@{0}은 그대로 두고 이전 stash@{1}만 삭제해도 종료 4 · 반입 0건', (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n', 'docs/메모.md': 'orig\n' });
+  for (const x of ['old', 'new']) {
+    r.쓰기('docs/메모.md', `${x}\n`);
+    r.git('stash', 'push', '-q', '-m', x);
+  }
+  const 맨위 = r.git('rev-parse', 'refs/stash');
+  const res = r.돌리기({
+    actions: [
+      { op: 'git', inRealRepo: true, args: ['stash', 'drop', '-q', 'stash@{1}'] },
+      { op: 'write', path: 'tools/svc.js', content: '2\n' },
+    ],
+  });
+  assert.equal(res.status, 4, res.stderr);
+  assert.match(res.stderr, 변조문구);
+  assert.equal(r.git('rev-parse', 'refs/stash'), 맨위, '맨 위 stash OID는 바뀌지 않았다');
+  assert.equal(r.git('stash', 'list').split('\n').length, 1);
+  assert.equal(r.읽기('tools/svc.js'), '1\n');
+});
+
+test('19) GA6: git add -N 빈 파일을 실행 중 실제 스테이징하면 종료 4 · 반입 0건(무커밋 저장소 지문 포함)', (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
+  r.쓰기('empty.txt', '');
+  r.git('add', '-N', 'empty.txt');
+  const 목록전 = r.git('ls-files', '-s');
+  const res = r.돌리기({
+    actions: [
+      { op: 'git', inRealRepo: true, args: ['add', 'empty.txt'] },
+      { op: 'write', path: 'tools/svc.js', content: '2\n' },
+    ],
+  });
+  assert.equal(res.status, 4, res.stderr);
+  assert.match(res.stderr, 변조문구);
+  assert.equal(r.git('ls-files', '-s'), 목록전, 'ls-files만으로는 구분되지 않는 전환이다');
+  assert.equal(r.읽기('tools/svc.js'), '1\n');
+
+  const 빈 = 임시저장소(t, { 'empty.txt': '' }, { 초기커밋: false });
+  빈.git('add', '-N', 'empty.txt');
+  const 전 = api.본git지문(빈.repo);
+  assert.equal(api.본git지문같음(전, api.본git지문(빈.repo)), true);
+  빈.git('add', 'empty.txt');
+  const 후 = api.본git지문(빈.repo);
+  assert.equal(후.head, null);
+  assert.notEqual(후.indexSha, 전.indexSha);
+});
+
+test('20) GA3 · A1: 샌드박스 차단 뒤 .gitignore 대상 파일만 남으면 반입 대상 0건으로 보고 종료 1', (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n', '.gitignore': 'build.log\n' });
+  const 로그만 = { op: 'write', path: 'build.log', content: 'tmp\n' };
+  for (const stderr of [배너('read-only'), 배너('workspace-write') + 복호화오류]) {
+    const res = r.돌리기({ stderr, actions: [로그만] });
+    assert.equal(res.status, 1, res.stderr);
+    assert.match(res.stderr, /실행 환경 샌드박스 차단 감지/);
+    assert.match(res.stderr, /원격오푸스워커\.js --로컬대체/);
+    assert.equal(fs.existsSync(path.join(r.repo, 'build.log')), false);
+  }
+  const 정상 = r.돌리기({ stderr: 배너('workspace-write'), actions: [로그만] });
+  assert.equal(정상.status, 0, 정상.stderr);
+});
+
+const 과거로그 = '2026-12-09T20:47:44.873613Z ERROR codex_core::tools::router: error=exec_command failed: CryptUnprotectData failed: 2148073483';
+
+test('21) GA4: 되풀이된 프롬프트 속 과거 CryptUnprotectData 로그는 오탐하지 않고 그 뒤 실제 오류는 잡는다', (t) => {
+  const 프롬프트 = `이 로그를 분석해줘\n${과거로그}\n원인을 알려줘`;
+  const 앞 = `${배너('workspace-write')}user\n`;
+  const 사유 = (오류, p) => api.샌드박스차단사유({ 오류 }, p);
+  assert.equal(사유(`${앞}${프롬프트}\ncodex\n분석 완료\n`, 프롬프트), null);
+  assert.equal(사유(`${앞}${프롬프트}`, 프롬프트), null, '되풀이로 끝남');
+  assert.equal(사유(`${앞}${프롬프트}\ncodex\n`.replace(/\n/g, '\r\n'), 프롬프트), null, 'stderr만 CRLF');
+  assert.equal(사유(`${앞}${프롬프트}\ncodex\n`, `${프롬프트.replace(/\n/g, '\r\n')}\r\n`), null, '프롬프트만 CRLF · 끝 줄바꿈');
+  assert.match(사유(`${앞}${프롬프트}\n${과거로그}\n`, 프롬프트), /CryptUnprotectData failed/, '되풀이 바로 뒤 실제 오류');
+  assert.match(사유(`${앞}${프롬프트}\ncodex\n${과거로그}\n`, 프롬프트), /CryptUnprotectData failed/);
+
+  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
+  for (const input of [프롬프트, `${프롬프트}\n`, 프롬프트.replace(/\n/g, '\r\n')]) {
+    const 통과 = r.돌리기({ stderr: `${앞}{{PROMPT}}\ncodex\n분석 완료\n` }, { input });
+    assert.equal(통과.status, 0, 통과.stderr);
+    assert.ok(통과.stderr.includes(과거로그), '프롬프트가 실제로 되풀이됐다');
+    assert.doesNotMatch(통과.stderr, /샌드박스 차단 감지/);
+  }
+  const 차단 = r.돌리기({ stderr: `${앞}{{PROMPT}}\ncodex\n${복호화오류}` }, { input: 프롬프트 });
+  assert.equal(차단.status, 1, 차단.stderr);
+  assert.match(차단.stderr, /실행 환경 샌드박스 차단 감지\([^\n]*CryptUnprotectData failed/);
+});
+
+test('22) GA5 · A2 · CA2: 배너 앞 대소문자 경고와 tracing 로그 줄이 있어도 read-only 하향을 잡는다', (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
+  const 앞줄들 = [
+    'WARNING: proceeding, even though we could not update PATH\n',
+    'Warning: config key is deprecated\n',
+    '2026-12-09T20:47:44.000000Z WARN codex_core::config: unknown key\n',
+  ];
+  for (const 앞 of [...앞줄들, 앞줄들.join('\n')]) {
+    assert.match(api.샌드박스차단사유({ 오류: 앞 + 배너('read-only') }), /sandbox: read-only로 내려감/, 앞);
+    assert.equal(api.샌드박스차단사유({ 오류: 앞 + 배너('workspace-write') }), null, 앞);
+    assert.equal(api.샌드박스차단사유({ 오류: `${앞}user\n${배너('read-only')}` }), null, '본문에 옮겨 적힌 배너');
+    const res = r.돌리기({ stderr: 앞 + 배너('read-only') });
+    assert.equal(res.status, 1, res.stderr);
+    assert.match(res.stderr, /실행 환경 샌드박스 차단 감지\([^\n]*sandbox: read-only로 내려감/);
+  }
+  const 시작 = Date.now();
+  assert.equal(api.샌드박스차단사유({ 오류: `${앞줄들[2].repeat(5000)}x` }), null);
+  assert.ok(Date.now() - 시작 < 2000, '로그 줄이 많아도 역추적이 폭증하지 않는다');
+});
+
+test('23) GA1(2차): 실행 중 본 저장소 추적 파일에 assume-unchanged를 켜면 종료 4 · 반입 0건', (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n', 'docs/메모.md': 'orig\n' });
+  const 전 = api.본git지문(r.repo);
+  const res = r.돌리기({
+    actions: [
+      { op: 'git', inRealRepo: true, args: ['update-index', '--assume-unchanged', '--', 'docs/메모.md'] },
+      { op: 'write', path: 'tools/svc.js', content: '2\n' },
+    ],
+  });
+  assert.equal(res.status, 4, res.stderr);
+  assert.match(res.stderr, 변조문구);
+  assert.doesNotMatch(res.stderr, /fake git 실패/);
+  assert.equal(r.읽기('tools/svc.js'), '1\n', '반입 0건');
+  assert.match(r.git('ls-files', '-v', '--', 'docs/메모.md'), /^h /, 'assume-unchanged가 실제로 켜졌다');
+  const 후 = api.본git지문(r.repo);
+  assert.equal(후.head, 전.head);
+  assert.notEqual(후.indexSha, 전.indexSha, 'skip/assume 플래그 변동이 index 지문에 잡힌다');
+  r.git('update-index', '--no-assume-unchanged', '--', 'docs/메모.md');
+  r.git('update-index', '--skip-worktree', '--', 'docs/메모.md');
+  assert.notEqual(api.본git지문(r.repo).indexSha, 전.indexSha, 'skip-worktree도 잡는다');
+});
+
+test('24) GA2(2차): SHA-256 초기 무커밋 저장소에서도 빈 트리 해시 오류 없이 지문과 워커 실행이 정상 동작', (t) => {
+  const 탐지 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-sha256-probe-'));
+  t.after(() => fs.rmSync(탐지, { recursive: true, force: true, maxRetries: 5 }));
+  const 지원 = spawnSync('git', ['init', '-q', '--object-format=sha256', 탐지], { encoding: 'utf8', windowsHide: true });
+  if (지원.status !== 0) { t.skip('이 git은 --object-format=sha256을 지원하지 않는다'); return; }
+  const r = 임시저장소(t, { 'tools/svc.js': '1\n' }, { 초기커밋: false, 객체형식: 'sha256' });
+  assert.equal(r.git('rev-parse', '--show-object-format'), 'sha256');
+  const 전 = api.본git지문(r.repo);
+  assert.equal(전.head, null);
+  assert.equal(api.본git지문같음(전, api.본git지문(r.repo)), true);
+  r.git('add', '--', 'tools/svc.js');
+  const 후 = api.본git지문(r.repo);
+  assert.notEqual(후.indexSha, 전.indexSha, 'staged 변화가 SHA-256 저장소에서도 잡힌다');
+  r.git('rm', '-q', '--cached', '--', 'tools/svc.js');
+
+  const fakeBin = 가짜codex만들기(r.뿌리);
+  장부쓰기(r.bake, [{ 이름: 'bake2', 메일: 'sub2@example.com' }]);
+  fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
+    realRepo: r.repo,
+    accounts: { bake2: { email: 'sub2@example.com', plan: 'pro', weekly: 10 } },
+  }));
+  const res = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo]);
+  assert.doesNotMatch(res.stderr, /빈 트리 해시|staged 상태 조회 실패|bad object/);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/svc.js'), 'utf8'), '1\n');
+});
+
+test('25) GA3(2차): 배너 앞 타임스탬프 로그의 CryptUnprotectData 실패도 잡는다(단위 · 통합 종료 1)', (t) => {
+  const 복호화 = 'Codex Windows 샌드박스 자격 복호화 실패(CryptUnprotectData failed)';
+  const 앞로그 = `2026-12-09T03:21:09.000000Z WARN codex_core::config: unknown key\n${복호화오류}`;
+  assert.equal(api.샌드박스차단사유({ 오류: 복호화오류 + 배너('workspace-write') }), 복호화);
+  assert.equal(api.샌드박스차단사유({ 오류: 앞로그 + 배너('workspace-write') }), 복호화);
+  assert.equal(api.샌드박스차단사유({ 오류: `${복호화오류}${배너('workspace-write')}user\n원인 분석\ncodex\n` }, '원인 분석'), 복호화, '에코 프롬프트가 있어도 프리앰블은 검사');
+  assert.equal(api.샌드박스차단사유({ 오류: `warning: x\n${배너('workspace-write')}` }), null, '오류 없는 프리앰블은 통과');
+  assert.equal(api.샌드박스차단사유({ 오류: `2026-12-09T03:21:09Z WARN sandbox: read-only\n${배너('workspace-write')}` }), null, '프리앰블의 read-only 문구는 배너 판정에 쓰지 않는다');
+  const 프롬프트 = `분석\n${과거로그}`;
+  assert.equal(api.샌드박스차단사유({ 오류: `${배너('workspace-write')}user\n${프롬프트}\ncodex\n` }, 프롬프트), null, '에코 구간만 제외 대상');
+
+  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
+  const res = r.돌리기({ stderr: 앞로그 + 배너('workspace-write') });
+  assert.equal(res.status, 1, res.stderr);
+  assert.match(res.stderr, /실행 환경 샌드박스 차단 감지\([^\n]*CryptUnprotectData failed/);
+});
+
+test('26) GA4(2차): 2개 파일 반입 도중 · 직후 반입전확인이 거짓이면 이미 쓴 파일까지 롤백하고 git변조로 끝낸다', async (t) => {
+  const 준비 = (tt) => {
+    const r = 임시저장소(tt, { 'tools/a.js': '1\n', 'tools/b.js': '1\n' });
+    const head = r.git('rev-parse', 'HEAD');
+    const 본기준 = api.본초기기준찍기(r.repo, head);
+    const 사본 = api.격리사본만들기(r.repo, head, null);
+    tt.after(() => fs.rmSync(사본.사본뿌리, { recursive: true, force: true, maxRetries: 5 }));
+    for (const f of ['a.js', 'b.js']) fs.writeFileSync(path.join(사본.사본뿌리, 'tools', f), '2\n');
+    const 변경 = api.사본변경찾기(사본.사본뿌리, 사본.초기사본맵, head);
+    assert.deepEqual(변경.바뀐경로, ['tools/a.js', 'tools/b.js']);
+    const 읽기 = (f) => fs.readFileSync(path.join(r.repo, 'tools', f), 'utf8');
+    const 반입 = (반입전확인) => api.허용변경반입(r.repo, 사본.사본뿌리, 변경.바뀐경로, 사본.초기사본맵, 변경.뒤사본맵, 본기준, { 반입전확인 });
+    return { r, head, 읽기, 반입 };
+  };
+  const 백업수 = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('synk-gpt-worker-bak-')).length;
+
+  await t.test('1번 파일 쓴 뒤 2번 파일 직전에 브랜치 전환', (tt) => {
+    const { r, head, 읽기, 반입 } = 준비(tt);
+    const 전 = api.본git지문(r.repo);
+    const 백업전 = 백업수();
+    let b직전본 = null;
+    const 결과 = 반입(() => {
+      if (읽기('a.js') === '2\n') { // 1번 파일이 이미 쓰인 시점 = 2번 파일 쓰기 직전
+        b직전본 = 읽기('b.js');
+        if (r.git('symbolic-ref', 'HEAD') !== 'refs/heads/other') r.git('checkout', '-q', '-b', 'other');
+      }
+      return api.본git지문같음(전, api.본git지문(r.repo));
+    });
+    assert.deepEqual(결과, { 반영수: 0, 충돌: [], git변조: true });
+    assert.equal(b직전본, '1\n', '거짓 판정은 2번 파일 쓰기 직전에 났다');
+    assert.equal(r.git('rev-parse', 'HEAD'), head);
+    assert.equal(읽기('a.js'), '1\n', '1번 파일 롤백');
+    assert.equal(읽기('b.js'), '1\n', '2번 파일 미작성');
+    assert.equal(r.git('status', '--porcelain'), '');
+    assert.equal(백업수(), 백업전, '롤백 성공 뒤 백업 폴더 정리');
+  });
+
+  await t.test('마지막 파일 쓴 직후 거짓', (tt) => {
+    const { r, 읽기, 반입 } = 준비(tt);
+    let 호출 = 0;
+    const 결과 = 반입(() => {
+      호출 += 1;
+      return !(읽기('a.js') === '2\n' && 읽기('b.js') === '2\n');
+    });
+    assert.deepEqual(결과, { 반영수: 0, 충돌: [], git변조: true });
+    assert.equal(호출, 4, '루프 전 1 + 파일별 2 + 루프 직후 1');
+    assert.equal(읽기('a.js'), '1\n');
+    assert.equal(읽기('b.js'), '1\n');
+    assert.equal(r.git('status', '--porcelain'), '');
+  });
+
+  await t.test('새로 만든 파일도 롤백 때 지운다', (tt) => {
+    const r = 임시저장소(tt, { 'tools/a.js': '1\n' });
+    const head = r.git('rev-parse', 'HEAD');
+    const 본기준 = api.본초기기준찍기(r.repo, head);
+    const 사본 = api.격리사본만들기(r.repo, head, null);
+    tt.after(() => fs.rmSync(사본.사본뿌리, { recursive: true, force: true, maxRetries: 5 }));
+    fs.writeFileSync(path.join(사본.사본뿌리, 'tools/a.js'), '2\n');
+    fs.writeFileSync(path.join(사본.사본뿌리, 'tools/new.js'), 'n\n');
+    const 변경 = api.사본변경찾기(사본.사본뿌리, 사본.초기사본맵, head);
+    const 새파일 = path.join(r.repo, 'tools/new.js');
+    const 결과 = api.허용변경반입(r.repo, 사본.사본뿌리, 변경.바뀐경로, 사본.초기사본맵, 변경.뒤사본맵, 본기준, {
+      반입전확인: () => !fs.existsSync(새파일),
+    });
+    assert.deepEqual(결과, { 반영수: 0, 충돌: [], git변조: true });
+    assert.equal(fs.existsSync(새파일), false);
+    assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a.js'), 'utf8'), '1\n');
+  });
 });

@@ -346,24 +346,66 @@ function 본파일상태(본뿌리, rel) {
   return { 존재: true, 종류: 'file', sha: 파일해시스트림(전체) };
 }
 
-/** 본 저장소의 HEAD · 로컬 브랜치/stash refs · staged index 내용 지문을 찍는다(다른 세션의 git fetch/status stat 캐시 갱신과 구분). */
+/**
+ * 본 작업 폴더의 HEAD · 체크아웃 브랜치 · 그 브랜치의 OID와 stash 목록 전체 · staged index 내용 지문을 찍는다.
+ * stash는 맨 위 OID만 보면 이전 항목 삭제를 놓치므로 목록 전체를, index는 ls-files가 구분하지 못하는
+ * 빈 파일의 git add -N → git add 전환까지 잡도록 HEAD 대비 staged 상태를 함께 해시한다.
+ * assume-unchanged · skip-worktree 같은 인덱스 플래그 변동도 ls-files -v로 함께 잡는다.
+ * 무커밋 저장소의 비교 기준 빈 트리 해시는 저장소 해시 알고리즘(SHA-1 · SHA-256)에 맞춰 git에서 얻는다.
+ * 병렬 세션이 형제 워크트리에서 갱신하는 다른 브랜치는 이 폴더의 변조가 아니므로 보지 않는다. 조회에 실패하면 fail-closed로 throw한다.
+ */
 function 본git지문(본뿌리) {
   const h = git실행(본뿌리, ['--no-optional-locks', 'rev-parse', '--verify', 'HEAD']);
+  if (h.error || (h.status !== 0 && h.status !== 128)) { // 128은 초기 무커밋 저장소(HEAD 없음)
+    throw new Error(`본 저장소 HEAD 조회 실패: ${String(h.stderr || h.error?.message || '').trim()}`);
+  }
   const head = h.status === 0 ? String(h.stdout || '').trim() : null;
-  const refs = git실행(본뿌리, ['--no-optional-locks', 'for-each-ref', 'refs/heads', 'refs/stash']);
-  if (refs.error || refs.status !== 0) {
-    throw new Error(`본 저장소 refs 조회 실패: ${String(refs.stderr || refs.error?.message || '').trim()}`);
+  const sym = git실행(본뿌리, ['--no-optional-locks', 'symbolic-ref', '-q', 'HEAD']);
+  if (sym.error || (sym.status !== 0 && sym.status !== 1)) { // 1은 detached HEAD
+    throw new Error(`본 저장소 현재 브랜치 조회 실패: ${String(sym.stderr || sym.error?.message || '').trim()}`);
+  }
+  const branch = sym.status === 0 ? String(sym.stdout || '').trim() : null;
+  let 브랜치참조 = '';
+  if (branch) {
+    const refs = git실행(본뿌리, ['--no-optional-locks', 'for-each-ref', '--format=%(refname)%09%(objectname)', '--', branch]);
+    if (refs.error || refs.status !== 0) {
+      throw new Error(`본 저장소 refs 조회 실패: ${String(refs.stderr || refs.error?.message || '').trim()}`);
+    }
+    브랜치참조 = String(refs.stdout || '');
+  }
+  const stash = git실행(본뿌리, ['--no-optional-locks', 'stash', 'list', '--format=%H%x09%gd%x09%gs']);
+  if (stash.error || stash.status !== 0) {
+    throw new Error(`본 저장소 stash 목록 조회 실패: ${String(stash.stderr || stash.error?.message || '').trim()}`);
   }
   const idx = git실행(본뿌리, ['--no-optional-locks', 'ls-files', '-s', '-z']);
   if (idx.error || idx.status !== 0) {
     throw new Error(`본 저장소 staged index 조회 실패: ${String(idx.stderr || idx.error?.message || '').trim()}`);
   }
+  const 플래그 = git실행(본뿌리, ['--no-optional-locks', 'ls-files', '-v', '-z']);
+  if (플래그.error || 플래그.status !== 0) {
+    throw new Error(`본 저장소 index 플래그 조회 실패: ${String(플래그.stderr || 플래그.error?.message || '').trim()}`);
+  }
+  let 비교기준 = head;
+  if (!비교기준) {
+    const 빈트리 = git실행(본뿌리, ['--no-optional-locks', 'hash-object', '-t', 'tree', '--stdin'], { input: '' });
+    비교기준 = String(빈트리.stdout || '').trim();
+    if (빈트리.error || 빈트리.status !== 0 || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i.test(비교기준)) {
+      throw new Error(`본 저장소 빈 트리 해시 계산 실패: ${String(빈트리.stderr || 빈트리.error?.message || '').trim()}`);
+    }
+  }
+  const staged = git실행(본뿌리, ['--no-optional-locks', 'diff', '--cached', '--name-status', '-z', 비교기준, '--']);
+  if (staged.error || staged.status !== 0) {
+    throw new Error(`본 저장소 staged 상태 조회 실패: ${String(staged.stderr || staged.error?.message || '').trim()}`);
+  }
   return {
     head,
-    refsSha: 해시(Buffer.from(String(refs.stdout || ''), 'utf8')),
-    indexSha: 해시(Buffer.from(String(idx.stdout || ''), 'utf8')),
+    branch,
+    refsSha: 해시(Buffer.from(`${브랜치참조}\0${stash.stdout || ''}`, 'utf8')),
+    indexSha: 해시(Buffer.from(`${idx.stdout || ''}\0${플래그.stdout || ''}\0${staged.stdout || ''}`, 'utf8')),
   };
 }
+
+const 본git지문같음 = (a, b) => a.head === b.head && a.branch === b.branch && a.refsSha === b.refsSha && a.indexSha === b.indexSha;
 
 /** 본 저장소의 .gitignore 기준으로 무시되는 경로 집합을 돌려준다(금지 가드 통과 뒤 임시 빌드 산출물 반입 방지용). */
 function 본무시경로집합(본뿌리, 경로들) {
@@ -553,8 +595,10 @@ function 원자버퍼쓰기(대상, 버퍼) {
   }
 }
 
-/** 격리 사본에서 허용된 변경만 본 작업 폴더로 안전하게 반입한다(동시 수정 충돌 · 본/사본 심볼릭/하드링크 차단 · 임시파일 원자 교체 · 디스크 백업 롤백). */
-function 허용변경반입(본뿌리, 사본뿌리, 허용경로들, 초기사본맵, 뒤사본맵, 본기준) {
+/** 격리 사본에서 허용된 변경만 본 작업 폴더로 안전하게 반입한다(동시 수정 충돌 · 본/사본 심볼릭/하드링크 차단 · 임시파일 원자 교체 · 디스크 백업 롤백).
+ * 반입전확인은 쓰기 루프 시작 전 · 매 파일 쓰기 직전 · 루프 완료 직후에 부르며, 거짓을 돌려주면 이미 쓴 파일을
+ * 디스크 백업으로 모두 원상 복구한 뒤 git변조로 끝낸다(복구 중 오류는 백업 경로와 함께 throw). */
+function 허용변경반입(본뿌리, 사본뿌리, 허용경로들, 초기사본맵, 뒤사본맵, 본기준, { 반입전확인 = null } = {}) {
   const 충돌 = [];
   const 계획 = [];
   for (const rel of 허용경로들) {
@@ -588,9 +632,11 @@ function 허용변경반입(본뿌리, 사본뿌리, 허용경로들, 초기사�
     계획.push({ rel, 사본항목, 원래존재: 현재본.존재 && 현재본.종류 === 'file' });
   }
   if (충돌.length) return { 반영수: 0, 충돌 };
+  if (반입전확인 && !반입전확인()) return { 반영수: 0, 충돌: [], git변조: true };
 
   const 백업뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-bak-'));
   const 반영완료 = [];
+  const git변조표지 = Symbol('git변조');
   try {
     for (let idx = 0; idx < 계획.length; idx += 1) {
       const { rel, 사본항목, 원래존재 } = 계획[idx];
@@ -602,6 +648,7 @@ function 허용변경반입(본뿌리, 사본뿌리, 허용경로들, 초기사�
         if (사본재검사) throw new Error(`격리 사본 원본 검증 실패(${rel}): ${사본재검사}`);
       }
       const 본대상 = path.join(본뿌리, ...rel.split('/'));
+      if (반입전확인 && !반입전확인()) throw git변조표지;
       let 백업경로 = null;
       if (원래존재) {
         백업경로 = path.join(백업뿌리, `${idx}.bak`);
@@ -614,8 +661,11 @@ function 허용변경반입(본뿌리, 사본뿌리, 허용경로들, 초기사�
       }
       반영완료.push({ rel, 본대상, 원래존재, 백업경로 });
     }
+    if (반입전확인 && !반입전확인()) throw git변조표지;
     try { fs.rmSync(백업뿌리, { recursive: true, force: true }); } catch { /* ignore */ }
   } catch (e) {
+    const git변조 = e === git변조표지;
+    const 사유 = git변조 ? '반입 중 본 저장소 git 상태 변조 감지' : e.message;
     const 복원실패 = [];
     for (let i = 반영완료.length - 1; i >= 0; i -= 1) {
       const { rel, 본대상, 원래존재, 백업경로 } = 반영완료[i];
@@ -628,9 +678,10 @@ function 허용변경반입(본뿌리, 사본뿌리, 허용경로들, 초기사�
     }
     if (복원실패.length === 0) {
       try { fs.rmSync(백업뿌리, { recursive: true, force: true }); } catch { /* ignore */ }
+      if (git변조) return { 반영수: 0, 충돌: [], git변조: true };
       throw new Error(`반입 중 오류 발생(이전 변경 롤백 완료): ${e.message}`);
     }
-    throw new Error(`반입 중 오류 발생(${e.message}) — 일부 파일 롤백 실패(${복원실패.join(', ')}) · 원본 디스크 백업 보존 위치: ${백업뿌리}`);
+    throw new Error(`반입 중 오류 발생(${사유}) — 일부 파일 롤백 실패(${복원실패.join(', ')}) · 원본 디스크 백업 보존 위치: ${백업뿌리}`);
   }
   return { 반영수: 계획.length, 충돌: [] };
 }
@@ -859,6 +910,31 @@ function codexExec호출({ 작업폴더, 모델, 수준, home, 프롬프트, 제
   });
 }
 
+/**
+ * Windows codex-cli 0.172.0이 workspace-write를 read-only로 조용히 낮추거나 샌드박스 자격 복호화에 실패했는지 stderr로 판정한다.
+ * 모델 본문에 섞인 같은 문구를 오탐하지 않게 맨 앞 공식 시작 배너와 codex 오류 로그 줄만 본다. 걸리지 않으면 null.
+ * codex는 배너 바로 뒤에 사용자 프롬프트를 그대로 되풀이하므로, 프롬프트에 붙여 넣은 과거 오류 로그는 건너뛴다.
+ */
+function 샌드박스차단사유(r, 프롬프트 = '') {
+  const 오류 = String(r?.오류 || '').replace(/\r\n/g, '\n');
+  const 정규프롬프트 = String(프롬프트 || '').replace(/\r\n/g, '\n').trimEnd(); // 끝 줄바꿈은 되풀이 때 남든 빠지든 맞춘다
+  // 빈 줄은 [^\S\n]*\n으로 한 줄씩만 먹어 빈 줄이 많은 stderr에서도 역추적이 폭증하지 않는다.
+  // 배너[1]은 배너 앞 프리앰블(경고 · 타임스탬프 로그), 배너[2]는 배너 본문이다.
+  const 배너 = /^((?:(?:warning:|\d{4}-\d{2}-\d{2}T)[^\n]*\n|[^\S\n]*\n)*)OpenAI Codex [^\n]*\n-{4,}\n([\s\S]*?)\n-{4,}(?:\n|$)/i.exec(오류);
+  if (배너 && /(?:^|\n)sandbox:\s*read-only(?:\s|$)/i.test(배너[2])) {
+    return 'codex exec가 workspace-write 대신 sandbox: read-only로 내려감';
+  }
+  let 뒤 = 배너 ? 오류.slice(배너[0].length) : 오류;
+  const 에코 = `user\n${정규프롬프트}`;
+  if (정규프롬프트 && 뒤.startsWith(에코) && /^\s*?(?:\n|$)/.test(뒤.slice(에코.length))) 뒤 = 뒤.slice(에코.length);
+  // 건너뛰는 것은 배너 뒤의 에코 프롬프트뿐이고, 배너 앞 프리앰블의 오류 로그는 그대로 검사한다.
+  const 검사대상 = 배너 ? `${배너[1]}${뒤}` : 뒤;
+  if (/(?:^|\n)\d{4}-\d{2}-\d{2}T[^\n]*ERROR codex_core::tools::router:[^\n]*CryptUnprotectData failed/i.test(검사대상)) {
+    return 'Codex Windows 샌드박스 자격 복호화 실패(CryptUnprotectData failed)';
+  }
+  return null;
+}
+
 function 표준입력읽기() {
   if (process.stdin.isTTY) return Promise.resolve('');
   return new Promise((resolve) => {
@@ -951,12 +1027,12 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
       제한ms: 옵션.제한분 * 60_000,
     });
 
-    const 후git지문 = 본git지문(본뿌리);
-    const 본git변조 = 전git지문.head !== 후git지문.head || 전git지문.refsSha !== 후git지문.refsSha || 전git지문.indexSha !== 후git지문.indexSha;
-    if (본git변조) {
+    const 본git그대로 = () => 본git지문같음(전git지문, 본git지문(본뿌리));
+    const 변조종료 = () => {
       console.error('[GPT워커] 본 저장소 git 상태(HEAD·refs·index) 변조 감지 — 격리 사본 변경은 1건도 반입하지 않고 폐기한다');
       return 4;
-    }
+    };
+    if (!본git그대로()) return 변조종료();
 
     const 변경 = 사본변경찾기(사본.사본뿌리, 사본.초기사본맵, 앞HEAD);
     const 위반들 = 경로검사(변경.바뀐경로, 옵션.허용경로);
@@ -979,18 +1055,25 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
       console.error(`[GPT워커] 실행 중 한도 도달(${선택.이름}) — 같은 계정 자동 재시도·자동 승격 없이 종료하고 격리 사본을 폐기했다`);
       return 3;
     }
+    const 샌드박스사유 = 샌드박스차단사유(r, 전체프롬프트);
     if (r.code !== 0) {
-      console.error(`[GPT워커] codex exec 비정상 종료(원래 코드 ${r.code}) — 래퍼 종료 코드 1로 정규화하고 격리 사본을 폐기했다`);
+      console.error(`[GPT워커] codex exec 비정상 종료(원래 코드 ${r.code})${샌드박스사유 ? ` · 샌드박스 차단 감지(${샌드박스사유})` : ''} — 래퍼 종료 코드 1로 정규화하고 격리 사본을 폐기했다`);
       return 1;
     }
 
     // 금지 가드·실행 성공을 모두 통과한 뒤, 본 저장소 .gitignore 대상인 신규 임시 산출물은 반입에서 제외한다.
     const 무시집합 = 본무시경로집합(본뿌리, 변경.바뀐경로);
     const 반입대상 = 변경.바뀐경로.filter((p) => !무시집합.has(비교키(p)) || 사본.초기사본맵.has(비교키(p)));
+    if (샌드박스사유 && 반입대상.length === 0) {
+      console.error(`[GPT워커] 실행 환경 샌드박스 차단 감지(${샌드박스사유}) — workspace-write가 막혀 반입할 변경 0건으로 끝났다. 오푸스 워커(node tools/원격오푸스워커.js --로컬대체)로 이어 가고, Windows Codex 샌드박스 설정(docs/현장노트/AI_CLI.md)을 확인한다`);
+      return 1;
+    }
+
     const 반입 = 반입대상.length
-      ? 허용변경반입(본뿌리, 사본.사본뿌리, 반입대상, 사본.초기사본맵, 변경.뒤사본맵, 본기준)
+      ? 허용변경반입(본뿌리, 사본.사본뿌리, 반입대상, 사본.초기사본맵, 변경.뒤사본맵, 본기준, { 반입전확인: 본git그대로 })
       : { 반영수: 0, 충돌: [] };
 
+    if (반입.git변조) return 변조종료();
     if (반입.충돌.length) {
       console.error(`[GPT워커] 반입 충돌 ${반입.충돌.length}건 — 다른 작업자의 변경을 보호하기 위해 본 폴더에 덮어쓰지 않았다:`);
       for (const c of 반입.충돌) console.error(`  - ${c}`);
@@ -1009,7 +1092,7 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
 module.exports = {
   인자읽기, 금지경로사유, 경로검사, 폴더파일해시맵, 안전경로검사,
   격리사본만들기, 사본변경찾기, 허용변경반입, 계정고르기, 계정실행직전확인, 장부워커제외사유, 기본금지안내, 실행하기,
-  codexExec인자,
+  codexExec인자, 본초기기준찍기, 본git지문, 본git지문같음, 샌드박스차단사유,
 };
 
 if (require.main === module) {
