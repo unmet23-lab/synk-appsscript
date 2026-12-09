@@ -1,0 +1,21 @@
+{
+  "도구": "tools/작업실예약.js",
+  "작업실": "https://workspace.synk.im",
+  "시작": "2026-12-09T01:12:30.985Z",
+  "자산": {
+    "docs/마케팅/LAB_손글씨이름_아민에르데네_mn_20261209/게시/01-ig-fb-mn/video.mp4": "0e66b13e-4480-4b80-89e8-79d138e0cf11"
+  },
+  "판": [
+    {
+      "계정": "lab-youtube",
+      "채널": "26ee82b6-9206-4ebe-959c-d9183755a3ad",
+      "작업": "1abf2e0bfab8e53e17ced49cb36eefe076efdfc7a2149a9f3165cca5fbe03f26",
+      "시각": "2026-12-14T09:00:00+09:00",
+      "영상": "docs/마케팅/LAB_손글씨이름_아민에르데네_mn_20261209/게시/01-ig-fb-mn/video.mp4",
+      "지문": "8e377e5bcd3aec6e6c3ee081435c7a45da2aaa3fbf33eb14d0fb0bdeca24a9ed"
+    }
+  ],
+  "postId": "59951d7e-f674-4b33-8f62-dc6bd101112b",
+  "자동게시": true,
+  "끝": "2026-12-09T01:12:38.159Z"
+}

@@ -312,6 +312,7 @@ export type NameConfig = {
   sylIds: string[];
   rule: string[];
   vo: { hook: number; syl: number[]; full: number; rule: number; cta: number };
+  theme?: number;
 };
 
 export const CONFIG: NameConfig = {
@@ -375,6 +376,28 @@ function 대본글({ 이름, 한글, 음절 }) {
 `;
 }
 
+// 엔드카드 문구표 — remotion/src/name/Film.tsx의 THEMES 6종(yourName · ask · comment)과 같은 순서 · 같은 글자다. 한쪽만 고치지 않는다.
+// 슬롯 날짜의 UTC 일수(1970-01-01 기준)로 고르므로 월·연 경계(12-31 → 01-01 포함)까지 이웃한 날의 끝줄이 겹치지 않는다(Film.tsx pickTheme과 같은 셈).
+export const 끝문구표 = Object.freeze([
+  { ask: ['Таны нэр', 'хэдэн үе болох бол?'], comment: 'Нэрээ сэтгэгдэлд бичээрэй ↓' },
+  { ask: ['Энэ удаад хэний нэрийг', 'бичүүлэх вэ?'], comment: 'Доор бичээд үлдээгээрэй ↓' },
+  { ask: ['Таны нэр солонгосоор', 'яаж бичигдэх бол?'], comment: 'Нэрээ доор үлдээгээрэй ↓' },
+  { ask: ['Дараагийн дугаарт', 'хэний нэр гарах бол?'], comment: 'Сэтгэгдэлд нэрээ бичээрэй ↓' },
+  { ask: ['Солонгос үсгээр нэрээ', 'харж үзмээр байна уу?'], comment: 'Доор нэрээ бичээрэй ↓' },
+  { ask: ['Таны нэр хэдэн', 'үсгээр бичигдэх вэ?'], comment: 'Нэрээ коммент дээр бичээрэй ↓' },
+].map((r) => Object.freeze({ ask: Object.freeze([...r.ask]), comment: r.comment })));
+export const 테마번호 = (슬롯, theme) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(슬롯 ?? ''));
+  const dayIndex = m ? Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000) : 0;
+  const base = typeof theme === 'number' && Number.isFinite(theme) ? Math.trunc(theme) : dayIndex;
+  const n = 끝문구표.length;
+  return ((base % n) + n) % n;
+};
+export const 끝줄고르기 = (슬롯, theme) => {
+  const { ask, comment } = 끝문구표[테마번호(슬롯, theme)];
+  return `${ask.join(' ')} / ${comment.replace(/\s*↓$/, '')}`;
+};
+
 function 준비글({ 편폴더, 이름, 한글, 음절, 날짜, 슬롯 }) {
   const 경로 = (안) => 적을경로(편폴더, 안);
   const 영상 = 경로('게시/01-ig-fb-mn/video.mp4');
@@ -401,7 +424,7 @@ function 준비글({ 편폴더, 이름, 한글, 음절, 날짜, 슬롯 }) {
     최종본: [영상],
     판,
     미룰편: [],
-    끝줄: 'Таны нэр хэдэн үе болох бол? / Нэрээ сэтгэгдэлд бичээрэй',
+    끝줄: 끝줄고르기(슬롯),
     빠진판: { 'lab-telegram': '2026-12-03 발행 중단' },
   };
 }
