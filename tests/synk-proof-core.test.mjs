@@ -973,7 +973,7 @@ test('[A4 A5 A6 A7 A8 GA1~GA13] 화면 원문: 재점검 전 복사 차단, 초�
   const app = readFileSync(path.join(APP_DIR, 'app.mjs'), 'utf8');
   const css = readFileSync(path.join(APP_DIR, 'app.css'), 'utf8');
   assert.match(app, /el\.copyBtn\.disabled = !r \|\| state\.stale/);
-  assert.match(app, /if \(!state\.result \|\| state\.stale\) return;\n  const text = composeFinal/);
+  assert.match(app, /if \(!state\.result \|\| state\.stale\) return;\r?\n  const text = composeFinal/);
   assert.match(app, /el\.final\.hidden = !r \|\| state\.stale/);
   assert.match(app, /myRunId !== state\.runId \|\| state\.result !== r \|\| state\.stale/);
   assert.match(app, /previousDraft/);
