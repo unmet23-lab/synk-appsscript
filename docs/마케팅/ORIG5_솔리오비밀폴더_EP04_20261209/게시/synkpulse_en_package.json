@@ -1,0 +1,94 @@
+{
+  "episode": "EP.04",
+  "title_kr": "솔리오의 비밀 폴더가 들킨 날",
+  "title_en": "When the Coldest One Keeps Every Memory",
+  "cover_headline": [
+    "The secret folder",
+    "he locked forever"
+  ],
+  "carbonReview": {
+    "model": "gemini-4-carbon-high",
+    "verdict": "REVISED",
+    "notes": "Trimmed L01 line 1 from 55 characters to 37 so it will not wrap onto a third line on vertical mobile screens. Distinct voices were sharpened across the cast: Solio uses deadpan system phrasing ('delete access') to make his quiet confession hit harder, Noya shifts from 'acting so cool' to idiomatic 'acting all cold' to match her dry-warm tease and the episode title, Yuzu gets a cleaner syntactic line break without a trailing preposition, and Mongle lands a natural finale ('all our moments together'). Updated YouTube and Instagram hooks so 'locked' clearly means protected from erasure rather than hidden behind a password, and smoothed out present-tense consistency on X and TikTok."
+  },
+  "subtitles": [
+    {
+      "id": "L01_mongle_1",
+      "speaker": "MONGLE",
+      "who": "몽글",
+      "start": 0.45,
+      "end": 4.572,
+      "kr": "어? 솔리오, 넌 필요 없는 건 다 지운다며?\n이 반짝이는 폴더는 뭐야?",
+      "en": "Huh? Solio, you delete useless stuff!\nThen what's this glowing folder?"
+    },
+    {
+      "id": "L02_solio_1",
+      "speaker": "SOLIO",
+      "who": "솔리오",
+      "start": 6.1,
+      "end": 11.37,
+      "kr": "효율성 점수는 0점입니다.\n…하지만, 삭제 권한은 잠가 두었습니다.",
+      "en": "Efficiency score: zero.\n...Still, I locked delete access."
+    },
+    {
+      "id": "L03_bito_1",
+      "speaker": "BITO",
+      "who": "비토",
+      "start": 11.95,
+      "end": 15.565,
+      "kr": "삐빅! 내 첫 점프 기록까지\n몰래 저장해 둔 거야?!",
+      "en": "Beep! You secretly saved\nmy very first jump too?!"
+    },
+    {
+      "id": "L04_noya_1",
+      "speaker": "NOYA",
+      "who": "노야",
+      "start": 15.85,
+      "end": 19.941,
+      "kr": "어머, 차가운 척하더니\n제일 다정한 건 솔리오였네.",
+      "en": "Look at you, acting all cold,\nwhen you're the softest one here."
+    },
+    {
+      "id": "L05_yuzu_1",
+      "speaker": "YUZU",
+      "who": "유주",
+      "start": 20.05,
+      "end": 22.936,
+      "kr": "아이고, 우리 기억\n하나도 안 잃어버렸네요.",
+      "en": "Oh my, you never let go\nof a single memory of ours."
+    },
+    {
+      "id": "L06_mongle_2",
+      "speaker": "MONGLE",
+      "who": "몽글",
+      "start": 23.55,
+      "end": 26.332,
+      "kr": "우와!! 우리 다 같이 남긴\n보물 상자다!!",
+      "en": "Whoa!! It's a treasure box\nof all our moments together!!"
+    }
+  ],
+  "platforms": {
+    "youtubeShorts": {
+      "title": "When the Coldest One Keeps Every Memory | SYNK Original 5 #Shorts",
+      "description": "Solio claims he deletes everything inefficient. Then Mongle spots one glowing folder he locked so it could never be erased.\n\nMeet all five in the SYNK PULSE Casting Book: https://synk.im/en/pulse/casting/\nMore from SYNK PULSE: https://synk.im/en/pulse?from=youtube\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Shorts"
+    },
+    "instagramReels": {
+      "caption": "Solio deletes everything inefficient. Except one glowing folder he locked so it could never be erased.\n\nMeet Mongle, Solio, Bito, Noya, and Yuzu in our Casting Book via the link in bio.\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Reels"
+    },
+    "xThread": {
+      "posts": [
+        {
+          "index": 1,
+          "text": "Solio always says he deletes everything inefficient.\nThen Mongle finds the one glowing folder he locked forever.\n\nSYNK Original 5, Episode 04.\nCrafted with AI.\n\n#SYNKOriginal5 #OriginalCharacters #MiniatureAnimation"
+        },
+        {
+          "index": 2,
+          "text": "Meet all five residents of the miniature workshop in the SYNK PULSE Casting Book.\nhttps://synk.im/en/pulse/casting/"
+        }
+      ]
+    },
+    "tiktok": {
+      "caption": "He swears he deletes everything inefficient. Then they find the glowing folder he locked forever. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation"
+    }
+  }
+}

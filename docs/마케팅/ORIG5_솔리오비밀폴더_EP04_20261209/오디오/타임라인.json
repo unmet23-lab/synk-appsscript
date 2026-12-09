@@ -1,0 +1,101 @@
+{
+  "episode": "EP.04",
+  "title": "솔리오의 비밀 폴더가 들킨 날",
+  "totalSec": 30.017,
+  "bgm": "docs/홍보물/BGM/따뜻_118.wav (Suno Pro, start=26.4s)",
+  "voiceOverBgmDb": 21.5,
+  "timeline": [
+    {
+      "id": "L01_mongle_1",
+      "speaker": "MONGLE",
+      "who": "몽글",
+      "kr": "어? 솔리오, 넌 필요 없는 건 다 지운다며?\n이 반짝이는 폴더는 뭐야?",
+      "en": "Huh? Solio, you delete useless stuff!\nThen what's this glowing folder?",
+      "start": 0.45,
+      "end": 4.572
+    },
+    {
+      "id": "L02_solio_1",
+      "speaker": "SOLIO",
+      "who": "솔리오",
+      "kr": "효율성 점수는 0점입니다.\n…하지만, 삭제 권한은 잠가 두었습니다.",
+      "en": "Efficiency score: zero.\n...Still, I locked delete access.",
+      "start": 6.1,
+      "end": 11.37
+    },
+    {
+      "id": "L03_bito_1",
+      "speaker": "BITO",
+      "who": "비토",
+      "kr": "삐빅! 내 첫 점프 기록까지\n몰래 저장해 둔 거야?!",
+      "en": "Beep! You secretly saved\nmy very first jump too?!",
+      "start": 11.95,
+      "end": 15.565
+    },
+    {
+      "id": "L04_noya_1",
+      "speaker": "NOYA",
+      "who": "노야",
+      "kr": "어머, 차가운 척하더니\n제일 다정한 건 솔리오였네.",
+      "en": "Look at you, acting all cold,\nwhen you're the softest one here.",
+      "start": 15.85,
+      "end": 19.941
+    },
+    {
+      "id": "L05_yuzu_1",
+      "speaker": "YUZU",
+      "who": "유주",
+      "kr": "아이고, 우리 기억\n하나도 안 잃어버렸네요.",
+      "en": "Oh my, you never let go\nof a single memory of ours.",
+      "start": 20.05,
+      "end": 22.936
+    },
+    {
+      "id": "L06_mongle_2",
+      "speaker": "MONGLE",
+      "who": "몽글",
+      "kr": "우와!! 우리 다 같이 남긴\n보물 상자다!!",
+      "en": "Whoa!! It's a treasure box\nof all our moments together!!",
+      "start": 23.55,
+      "end": 26.332
+    }
+  ],
+  "sfx": [
+    {
+      "label": "mongle_curious",
+      "start": 0.12
+    },
+    {
+      "label": "folder_bubbles",
+      "start": 2.45
+    },
+    {
+      "label": "solio_glitch",
+      "start": 7.85
+    },
+    {
+      "label": "solio_soft_smile",
+      "start": 10.85
+    },
+    {
+      "label": "bito_jetpack_jump",
+      "start": 13.85
+    },
+    {
+      "label": "noya_tail_smile",
+      "start": 17.15
+    },
+    {
+      "label": "yuzu_sleeve_smile",
+      "start": 21.0
+    },
+    {
+      "label": "mongle_air_bounce",
+      "start": 23.9
+    },
+    {
+      "label": "group_cuddle_finale",
+      "start": 26.8
+    }
+  ]
+}
