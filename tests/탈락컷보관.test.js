@@ -112,9 +112,9 @@ test('목록은 결함 종류와 미사용으로 거르고, 사용표시가 미�
   assert.match(s.cli('목록').stdout, /사용함 → ep02_런웨이/);
 });
 
-test('저장소의 소재 은행은 형식이 맞고 자체작 2쌍 이상이며(로컬에서는 실물 파일도 있음)', () => {
+test('저장소의 소재 은행은 형식이 맞고 소재마다 실물 파일이 있다', () => {
+  assert.ok(fs.existsSync(lib.DEFAULT_BANK));
   const bank = lib.readBank(lib.DEFAULT_BANK);
-  assert.ok(bank.항목.length >= 2);
   for (const x of bank.항목) {
     assert.equal(x.id, lib.makeId(x.편, x.이전, x.이후));
     assert.ok(lib.DEFECTS.includes(x.결함));
@@ -129,25 +129,64 @@ test('저장소의 소재 은행은 형식이 맞고 자체작 2쌍 이상이며
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const ASSEMBLE = path.join(SERIES, '조립.mjs');
 
-test('조립.mjs --점검 — 두 편의 실물 경로 · 행동 하나 규칙 · ffmpeg 필터 그래프가 통과한다', { skip: !hasFfmpeg && 'ffmpeg 없음' }, () => {
-  const r = spawnSync(process.execPath, [ASSEMBLE, '--점검'], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /ep01_하린커피_시선과손 .*synk\.im\/studio\/fit\/.*필터 그래프 통과/);
-  assert.match(r.stdout, /ep02_런웨이비율_인물연출 .*synk\.im\/ai\/manual\/.*필터 그래프 통과/);
-});
-
-test('조립.mjs --점검 — 행동이 둘이거나 편 번호와 주소가 어긋나거나 도구 이름이 있으면 실패한다', { skip: !hasFfmpeg && 'ffmpeg 없음' }, () => {
-  const base = JSON.parse(fs.readFileSync(path.join(SERIES, 'ep01_하린커피_시선과손', '조립.json'), 'utf8'));
+// 조립 규칙은 저장소의 실제 편에 기대지 않고 여기서 만든 그림 두 장과 은행으로 본다(실제 편의 소재는 지워질 수 있다).
+function 조립판() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), '조립-'));
+  for (const [f, color] of [['before.png', 'gray'], ['after.png', 'white']]) {
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${color}:s=320x200`, '-frames:v', '1', path.join(dir, f)], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+  }
+  const bank = path.join(dir, '소재은행.json');
+  fs.writeFileSync(bank, JSON.stringify({ 형식: 'synk-탈락컷-소재은행/v1', 항목: [{ id: 'Ctest0001', 이전: path.join(dir, 'before.png'), 이후: path.join(dir, 'after.png'), 출처: '자체작', 공개동의: null }] }));
+  const base = {
+    항목: 'Ctest0001', 길이: 20, 짜임: '위아래',
+    구간: [
+      { 부터: 0, 까지: 3, 장면: '훅', 자막: ['이 광고', '뭐가 어색할까요?'] },
+      { 부터: 3, 까지: 12, 장면: '비교', 자막: ['거품은 걷고', '시선은 그대로'] },
+      { 부터: 12, 까지: 17, 장면: '완성', 자막: ['어색함이 사라지면', '제품이 먼저 보여요'] },
+      { 부터: 17, 까지: 20, 장면: '행동', 자막: ['내 제품 광고 60초 무료 진단', 'synk.im/studio/fit/'] },
+    ],
+    행동: { 문구: '내 제품 광고 60초 무료 진단', 주소: 'synk.im/studio/fit/' },
+  };
   const check = (name, cfg) => {
     const ep = path.join(dir, name);
     fs.mkdirSync(ep, { recursive: true });
     fs.writeFileSync(path.join(ep, '조립.json'), JSON.stringify(cfg));
     fs.writeFileSync(path.join(ep, '기획과대본.md'), `행동: ${cfg.행동.주소}\n`);
-    return spawnSync(process.execPath, [ASSEMBLE, '--점검', '--설정', path.join(ep, '조립.json')], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
+    return spawnSync(process.execPath, [ASSEMBLE, '--점검', '--은행', bank, '--설정', path.join(ep, '조립.json')], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
   };
+  return { dir, base, check };
+}
+
+test('조립.mjs --점검 — 홀수 · 짝수 편의 실물 경로 · 행동 하나 규칙 · ffmpeg 필터 그래프가 통과하고, 저장소의 편도 모두 통과한다', { skip: !hasFfmpeg && 'ffmpeg 없음' }, (t) => {
+  const { dir, base, check } = 조립판();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const odd = check('ep01_홀수', base);
+  assert.equal(odd.status, 0, odd.stderr);
+  assert.match(odd.stdout, /ep01_홀수 .*synk\.im\/studio\/fit\/.*필터 그래프 통과/);
+  const evenCfg = structuredClone(base);
+  evenCfg.행동 = { 문구: '매주 실측 판결 AI 매뉴얼 사전예약', 주소: 'synk.im/ai/manual/' };
+  evenCfg.구간[3].자막 = [evenCfg.행동.문구, evenCfg.행동.주소];
+  const even = check('ep02_짝수', evenCfg);
+  assert.equal(even.status, 0, even.stderr);
+  assert.match(even.stdout, /ep02_짝수 .*synk\.im\/ai\/manual\/.*필터 그래프 통과/);
+  const gone = structuredClone(base);
+  fs.renameSync(path.join(dir, 'after.png'), path.join(dir, 'moved.png'));
+  const lost = check('ep03_그림없음', gone);
+  assert.equal(lost.status, 1);
+  assert.match(lost.stderr, /이후 파일이 없음/);
+  const 편 = fs.readdirSync(SERIES).filter((f) => /^ep\d+_/.test(f));
+  if (편.length) {
+    const r = spawnSync(process.execPath, [ASSEMBLE, '--점검'], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
+    assert.equal(r.status, 0, r.stderr);
+  }
+});
+
+test('조립.mjs --점검 — 행동이 둘이거나 편 번호와 주소가 어긋나거나 도구 이름이 있으면 실패한다', { skip: !hasFfmpeg && 'ffmpeg 없음' }, (t) => {
+  const { dir, base, check } = 조립판();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const twoCta = structuredClone(base);
-  twoCta.구간[3].자막 = ['어색함이 사라지면', 'synk.im/studio/fit/'];
+  twoCta.구간[2].자막 = ['어색함이 사라지면', 'synk.im/studio/fit/'];
   const r1 = check('ep01_두행동', twoCta);
   assert.equal(r1.status, 1);
   assert.match(r1.stderr, /12초 구간에도/);

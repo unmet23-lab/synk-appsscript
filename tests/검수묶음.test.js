@@ -2941,8 +2941,19 @@ test('구독 codex exec의 환경에는 API 키 변수(OPENAI_API_KEY · CODEX_A
   const env = { ...process.env, OPENAI_API_KEY: 'sk-test-envleak-0123456789', CODEX_API_KEY: 'sk-test-envleak2-0123456789' };
   const p = spawnSync(process.execPath, [path.join(root, 'tools/검수묶음.mjs'), 'GPT', x.폴더], { encoding: 'utf8', env, timeout: 120_000, windowsHide: true });
   assert.equal(p.status, 0, p.stderr);
-  const c = spawnSync(process.execPath, [path.join(root, 'tools/codex계정.js'), 'exec', '--skip-git-repo-check', '-'], { encoding: 'utf8', input: 'x', env, timeout: 60_000, windowsHide: true });
+  const codex계정 = 더한env => spawnSync(process.execPath, [path.join(root, 'tools/codex계정.js'), 'exec', '--skip-git-repo-check', '-'], { encoding: 'utf8', input: 'x', env: { ...env, ...더한env }, timeout: 60_000, windowsHide: true });
+  const exec수 = () => 가짜.키로그().filter(l => l.a0 === 'exec').length;
+  // 굽기 계정이 없으면 본 계정(~/.codex)으로 넘어가지 않고 종료 3으로 멈춘다(12-10) — exec를 부르지 않는다
+  const 앞 = exec수();
+  assert.equal(codex계정({}).status, 3);
+  assert.equal(exec수(), 앞, '등록된 굽기 계정이 없으면 codex를 부르지 않는다');
+  // 등록된 굽기 계정으로 실제 exec까지 가게 해 그 환경을 본다
+  const 굽기뿌리 = path.join(가짜.뿌리, '굽기장부');
+  fs.mkdirSync(path.join(굽기뿌리, 'bake1'), { recursive: true });
+  fs.writeFileSync(path.join(굽기뿌리, '계정.json'), JSON.stringify({ 계정: [{ 이름: 'bake1', 메일: 'bake1@example.invalid' }] }));
+  const c = codex계정({ CODEX_BAKE_DIR: 굽기뿌리 });
   assert.ok(c.status !== null, c.stderr);
+  assert.equal(exec수(), 앞 + 1, c.stderr);
   const 키 = 가짜.키로그();
   assert.ok(키.filter(l => l.a0 === 'exec').length >= 2, JSON.stringify(키));
   assert.ok(키.some(l => l.a0 === 'app-server'));

@@ -107,7 +107,7 @@ test('일꾼 자리 희소 규칙은 tests 밖 시험이 여는 회사 PULSE 그
   const 추적 = (무늬) => execFileSync('git', ['-C', 원본, 'ls-files', '-z', '--', 무늬], { encoding: 'utf8', windowsHide: true, env: 원본읽기git환경 }).split('\0').filter(Boolean);
   const 회사그림 = 'docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/assets/request/';
   const 남길것 = [
-    `${회사그림}model-scene-f02.webp`,
+    `${회사그림}model-scene-m03.webp`,
     추적(`${회사그림}sheet-dodam-*.webp`)[0],
     추적('docs/마케팅/맞춤도구/assets/*.webp')[0],
     'docs/홍보물/마케팅실행_20260909/브랜드킷/SYNK-Paper-정밀.svg',

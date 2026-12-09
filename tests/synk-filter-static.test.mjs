@@ -23,7 +23,7 @@ function walk(dir, filter = () => true, out = []) {
 }
 const CODE_EXT = /\.(mjs|js|cjs|html|css|json|webmanifest)$/;
 const filterFiles = walk(FILTER, (p) => CODE_EXT.test(p));
-const read = (p) => readFileSync(p, 'utf8');
+const read = (p) => readFileSync(p, 'utf8').replaceAll('\r\n', '\n'); // 윈도우에서 CRLF로 받은 파일도 같은 글로 본다
 
 const { FILTER_COPY, BLOCKED_REASONS, UNREADABLE_REASONS, ERROR_TO_REASON, REASON_TO_ERROR, copyViolations } = await import('../experiences/synk-filter/core/copy.mjs');
 const { CAP, select } = await import('../experiences/synk-filter/core/cap3-selector.mjs');

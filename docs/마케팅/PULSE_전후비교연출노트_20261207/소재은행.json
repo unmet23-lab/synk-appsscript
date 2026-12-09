@@ -1,34 +1,5 @@
 {
   "형식": "synk-탈락컷-소재은행/v1",
   "설명": "전후 비교 연출 노트 쇼츠의 소재 은행. tools/탈락컷보관.js로만 고친다.",
-  "항목": [
-    {
-      "id": "Cdcc9fe4b",
-      "편": "하린 아이스커피 광고 보드(F02)",
-      "이전": "docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/assets/production/01-harin-coffee-v2.webp",
-      "이후": "docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/assets/production/01-harin-coffee-v3.webp",
-      "결함": "기타",
-      "연출메모": "커피가 탄산음료처럼 보이던 잔 속 거품을 걷어 냈고, 시선은 잔으로 내리고 두 손은 잔 아래에 모아 제품을 가리지 않게 지켰다",
-      "출처": "자체작",
-      "공개동의": null,
-      "목적": "pulse",
-      "등록일": "2026-12-07",
-      "쇼츠": null,
-      "사용일": null
-    },
-    {
-      "id": "C605712fa",
-      "편": "태준 정장 런웨이 비교 보드(M02)",
-      "이전": "docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/assets/production/04-runway-comparison-v2.webp",
-      "이후": "docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/assets/production/04-runway-comparison-proportion-v1.webp",
-      "결함": "비율",
-      "연출메모": "전신 네 컷의 머리와 다리 비율을 실제 사람 몸에 맞게 다듬고, 손은 자세마다 주머니 안팎에 둬 걷는 리듬이 살게 했다",
-      "출처": "자체작",
-      "공개동의": null,
-      "목적": "manual",
-      "등록일": "2026-12-07",
-      "쇼츠": null,
-      "사용일": null
-    }
-  ]
+  "항목": []
 }
