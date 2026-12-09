@@ -83,6 +83,14 @@
       "게시관측시각": "2026-12-09T12:01:40.000Z",
       "플랫폼": "youtube",
       "게시물ID": "2pGoEgZfnLA"
+    },
+    {
+      "계정": "yuhobuilds-threads",
+      "상태": "게시됨",
+      "시각": "2026-12-09T21:48+09:00",
+      "주소": "https://www.threads.com/@yuhobuilds/post/DgunRdzkej3",
+      "방법": "ego 스레드 웹 바로 게시(AI 레이블) — ~/ego/threads-daily/th-post.mjs, 예약 작업 synk-daily-threads (21:00 Windows 예약이 「올리지 못함」(ego nodejs 종료 1)이라 21:48 이 회차가 받쳐 올림)",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시)"
     }
   ]
 }
