@@ -17,6 +17,29 @@ const HEX64 = /^[0-9a-f]{64}$/;
  * 설치된 Go 단일 정적 바이너리(synk-remote-ops.exe)의 소스 해시 · 실행 파일 SHA-256 무결성을 검증한다.
  * SYNK_REMOTE_OPS_GO=0 이거나 미설치 · 해시 불일치 · 손상 시 null을 돌려줘 호출부가 기존 Node 경로로 안전 폴백한다.
  */
+function resolveActiveDir(installDir) {
+  const currentLink = path.join(installDir, 'current');
+  let linkSt = null;
+  try {
+    linkSt = fs.lstatSync(currentLink);
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return installDir;
+    return null;
+  }
+  if (!linkSt.isSymbolicLink()) return null;
+  let realBase;
+  let realTarget;
+  try {
+    realBase = fs.realpathSync(installDir);
+    realTarget = fs.realpathSync(currentLink);
+  } catch {
+    return null;
+  }
+  const releasesRoot = path.join(realBase, 'releases') + path.sep;
+  if (!realTarget.startsWith(releasesRoot)) return null;
+  return realTarget;
+}
+
 function verifiedBinary(opts = {}) {
   const env = opts.env || process.env;
   if (env.SYNK_REMOTE_OPS_GO === '0') return null;
@@ -26,8 +49,20 @@ function verifiedBinary(opts = {}) {
     : env.SYNK_REMOTE_OPS_GO_DIR
       ? path.resolve(env.SYNK_REMOTE_OPS_GO_DIR)
       : defaultInstallDir();
-  const metaPath = path.join(installDir, 'installed.json');
-  const binPath = path.join(installDir, BINARY_NAME);
+  const activeDir = resolveActiveDir(installDir);
+  if (!activeDir) return null;
+  const metaPath = path.join(activeDir, 'installed.json');
+  const binPath = path.join(activeDir, BINARY_NAME);
+
+  let metaSt;
+  try {
+    metaSt = fs.lstatSync(metaPath);
+  } catch {
+    return null;
+  }
+  if (!metaSt.isFile() || metaSt.isSymbolicLink()) {
+    return null;
+  }
 
   let meta;
   try {

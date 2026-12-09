@@ -1364,3 +1364,85 @@ test('실행: 시험 안(NODE_TEST_CONTEXT)에서 라우팅 옵션을 주지 않
     assert.ok(!읽은.some((p) => p.endsWith('opus-routing.jsonl')), 읽은.join('\n'));
   } finally { fs.readFileSync = 본읽기; t.지우기(); }
 });
+
+test('출처태그 · 출처안전정제: 고정 표지(home · root · SYNK-appsscript)와 불투명 해시(dir-<8hex>)만 허용해 계정명 · 이메일 · 다국어 도메인 유출을 구조적으로 차단한다(GA5 · r4 GA2 · GA5)', () => {
+  const { 출처태그, 출처안전정제 } = require('../tools/lib/오푸스라우팅장부.js');
+  const 홈 = path.join(os.tmpdir(), 'alice');
+  assert.equal(출처태그({ 작업폴더: 홈, home: 홈 }), 'home', '홈 자체');
+  assert.equal(출처태그({ 작업폴더: path.parse(process.cwd()).root, home: 홈 }), 'root', '드라이브 뿌리');
+  assert.equal(출처태그({ 작업폴더: path.join(홈, 'Documents', 'SYNK-appsscript'), home: 홈 }), 'SYNK-appsscript', '공용 저장소 고정 표지');
+  // r4 GA2 · GA5: 계정명과 무관한 임의 이름 · 이메일 · 도메인(.im · .中国 · __) · 동명 root 폴더 모두 폴더명을 남기지 않고 불투명 dir-<8hex>로 기록한다
+  for (const 이름 of ['ALICE', 'alice-client', 'root', 'carol_example.im', 'carol_example.__', 'bob@example.invalid', 'bob@example.中国', 'pc-load-followup-20261209']) {
+    const 태그 = 출처태그({ 작업폴더: path.join(os.tmpdir(), 'other', 이름), home: 홈 });
+    assert.match(태그, /^dir-[0-9a-f]{8}$/, `${이름} → ${태그}`);
+    assert.ok(!태그.includes('alice') && !태그.includes('carol') && !태그.includes('bob') && !태그.includes('.'), `${이름} 원문 미노출`);
+  }
+  const 같은1 = 출처태그({ 작업폴더: path.join(홈, 'wt-same'), home: 홈 });
+  const 같은2 = 출처태그({ 작업폴더: path.join(홈, 'wt-same'), home: 홈 });
+  const 다름 = 출처태그({ 작업폴더: path.join(홈, 'wt-other'), home: 홈 });
+  assert.equal(같은1, 같은2, '같은 경로는 항상 같은 불투명 식별자');
+  assert.notEqual(같은1, 다름, '다른 경로는 서로 다른 불투명 식별자');
+  // r5 GA4: Linux에서는 역슬래시가 폴더명 문자로 허용되므로 구분자로 치환하지 않는다(Windows만 치환)
+  const 리눅스역슬 = 출처태그({ 작업폴더: '/srv/work/team\\notes', home: '/home/u', platform: 'linux' });
+  const 리눅스하위 = 출처태그({ 작업폴더: '/srv/work/team/notes', home: '/home/u', platform: 'linux' });
+  assert.notEqual(리눅스역슬, 리눅스하위, 'r5 GA4: Linux에서는 team\\notes와 team/notes가 서로 다른 출처 해시다');
+  assert.equal(출처태그({ 작업폴더: '', home: 홈 }), null);
+  assert.equal(출처태그({ home: 홈 }), null);
+  // 읽기 화이트리스트: 허용 표지 · dir-<8hex>만 통과, 과거 장부의 모든 임의 문자열(계정 무관 .im · .__ 등)은 user-dir
+  for (const 통과 of ['home', 'root', 'user-dir', 'SYNK-appsscript', 'dir-0123abcd']) {
+    assert.equal(출처안전정제(통과), 통과);
+  }
+  for (const 차단 of ['carol_example.im', 'carol_example.__', 'alice_example.invalid', 'alice-client', 'bob_예시.한국', 'dir-xyz', 'dir-0123456789']) {
+    assert.equal(출처안전정제(차단), 'user-dir', `${차단}은 user-dir로 접힌다`);
+  }
+});
+
+test('오푸스라우팅점검: unspecified_local 3건 이상이면 화이트리스트 정제된 source 상위 3개를 240자 안에서 detail 끝에 붙이고, 과거 임의 문자열은 user-dir로 접는다(GA7 · r2 GA6 · r4 GA2 · GA5)', () => {
+  const 붙임 = (r, source) => ({ ...r, source });
+  const 옛 = 라우팅장부만들기([레코드(1, 'local', 'unspecified_local', 0), 레코드(2, 'local', 'unspecified_local', 0), 레코드(3, 'local', 'unspecified_local', 0), 레코드(4, 'remote', 'remote', 0)]);
+  const 새 = 라우팅장부만들기([
+    붙임(레코드(1, 'local', 'unspecified_local', 0), 'dir-aaaa1111'),
+    붙임(레코드(2, 'local', 'unspecified_local', 0), 'dir-aaaa1111'),
+    붙임(레코드(3, 'local', 'unspecified_local', 0), 'SYNK-appsscript'),
+    붙임(레코드(4, 'local', 'unspecified_local', 0), 'dir-bbbb2222'),
+    붙임(레코드(5, 'local', 'unspecified_local', 0), 'dir-cccc3333'),
+    붙임(레코드(6, 'local', 'unspecified_local', 0), '  '),
+    레코드(7, 'local', 'unspecified_local', 0),
+    붙임(레코드(8, 'local', 'scheduler', 0), 'dir-dddd4444'),
+    레코드(9, 'remote', 'remote', 0),
+  ]);
+  // r4 GA2 · GA5: 현재 OS 계정명(alice)과 무관한 과거 장부 문자열(carol_example.im · carol_example.__ · bob_example.invalid)도 읽을 때 모두 user-dir로 차단한다
+  const 과거 = 라우팅장부만들기([
+    붙임(레코드(1, 'local', 'unspecified_local', 0), 'carol_example.im'),
+    붙임(레코드(2, 'local', 'unspecified_local', 0), 'carol_example.__'),
+    붙임(레코드(3, 'local', 'unspecified_local', 0), 'bob_example.invalid'),
+    붙임(레코드(4, 'local', 'unspecified_local', 0), 'dir-1234abcd'),
+  ]);
+  // 240자 상한이 매우 빡빡할 때도(원격 실패 경보 동반) detail은 240자를 넘지 않는다
+  const 빡빡 = 라우팅장부만들기([
+    붙임(레코드(1, 'local', 'unspecified_local', 0), 'SYNK-appsscript'),
+    붙임(레코드(2, 'local', 'unspecified_local', 0), 'dir-11111111'),
+    붙임(레코드(3, 'local', 'unspecified_local', 0), 'dir-22222222'),
+    레코드(4, 'remote', 'remote', 1),
+    레코드(5, 'remote', 'remote', 1),
+    레코드(6, 'remote', 'remote', 1),
+    레코드(7, 'remote', 'remote', 0),
+  ]);
+  try {
+    const r옛 = 아침점검.오푸스라우팅점검({ 장부파일: 옛.파일, 지금: 라우팅지금, env: {} });
+    assert.equal(r옛.event.detail, '최근 24시간 4건 중 원격 1건(25%) · 로컬 3건 · unspecified_local 3건 · 원격 실패 0건(0%) · 사유 없는 --로컬(unspecified_local) 3건');
+    const r = 아침점검.오푸스라우팅점검({ 장부파일: 새.파일, 지금: 라우팅지금, env: {} });
+    assert.deepEqual(Object.keys(r).sort(), ['total', 'remote', 'local', 'remotePct', 'unspecifiedLocal', 'remoteFailed', 'remoteFailPct', 'event'].sort(), '반환 키 그대로');
+    assert.equal(r.unspecifiedLocal, 7);
+    assert.match(r.event.detail, / · 출처: dir-aaaa1111\(2\), dir-bbbb2222\(1\), dir-cccc3333\(1\)$/);
+    assert.doesNotMatch(r.event.detail, /dir-dddd4444/);
+    const r빡빡 = 아침점검.오푸스라우팅점검({ 장부파일: 빡빡.파일, 지금: 라우팅지금, env: {} });
+    assert.ok(r빡빡.event.detail.length <= 240, `GA7: 텔레그램 240자 안 (${r빡빡.event.detail.length}자): ${r빡빡.event.detail}`);
+    const 본문 = 아침점검.본문만들기([r빡빡.event]);
+    assert.ok(본문.includes(r빡빡.event.detail), 'GA7: 본문만들기 240자 자르기에 걸리지 않는다');
+    assert.ok(r빡빡.event.detail.includes('SYNK-appsscript(1)') && r빡빡.event.detail.includes('dir-11111111(1)'), r빡빡.event.detail);
+    const r과거 = 아침점검.오푸스라우팅점검({ 장부파일: 과거.파일, 지금: 라우팅지금, env: { USERNAME: 'alice' } });
+    assert.doesNotMatch(r과거.event.detail, /carol|bob|invalid|\.im|__/i, `r4 GA2 · GA5: 계정 무관 과거 임의 문자열도 모두 가린다: ${r과거.event.detail}`);
+    assert.match(r과거.event.detail, /user-dir\(3\), dir-1234abcd\(1\)/);
+  } finally { 옛.지우기(); 새.지우기(); 과거.지우기(); 빡빡.지우기(); }
+});

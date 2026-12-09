@@ -269,7 +269,10 @@ test('축2 비시험 맥락 · 사유 없는 --로컬은 막지 않고 stderr �
   assert.equal(r.글, '[오푸스워커] 참고: --로컬 호출에 --로컬사유가 없다(unspecified_local로 기록) · 로컬 고정 사유가 없으면 원격 우선(기본 auto)을 쓴다\n');
   assert.equal(판값.기록.로컬.length, 1);
   const [줄] = 장.줄들();
-  assert.deepEqual(Object.keys(줄).sort(), ['durationMs', 'exitCode', 'model', 'reasonCode', 'requestedMode', 'resolvedTarget', 'runId', 'ts']);
+  assert.deepEqual(Object.keys(줄).sort(), ['durationMs', 'exitCode', 'model', 'reasonCode', 'requestedMode', 'resolvedTarget', 'runId', 'source', 'ts']);
+  // source: 작업 폴더(없으면 지금 폴더) 이름표 — 홈 경로 · 계정명은 남기지 않는다(출처태그)
+  assert.equal(줄.source, require('../tools/lib/오푸스라우팅장부.js').출처태그({ 작업폴더: process.cwd() }));
+  assert.ok(!줄.source.includes(require('node:os').homedir()));
   assert.equal(줄.requestedMode, 'local');
   assert.equal(줄.resolvedTarget, 'local');
   assert.equal(줄.reasonCode, 'unspecified_local');
@@ -285,6 +288,11 @@ test('축2 비시험 맥락 · 사유 없는 --로컬은 막지 않고 stderr �
   await 오푸스워커.실행([], { SYNK_OPUS_LOCAL: '1' }, { ...라우팅판().덧, 장부파일: 장.파일, 장부강제: true });
   await 오푸스워커.실행(['--로컬사유', 'fallback'], { SYNK_OPUS_LOCAL: '1' }, { ...라우팅판().덧, 장부파일: 장.파일, 장부강제: true });
   assert.deepEqual(장.줄들().slice(2).map(x => [x.requestedMode, x.resolvedTarget, x.reasonCode]), [['local', 'local', 'env-local'], ['local', 'local', 'fallback']]);
+  // --작업폴더가 있으면 그 경로의 불투명 식별자(dir-<8hex>)가 source다
+  const 커스텀폴더 = path.join(require('node:os').tmpdir(), 'wt 이름!');
+  await 오푸스워커.실행(['--로컬', '--작업폴더', 커스텀폴더], {}, { ...라우팅판().덧, 장부파일: 장.파일, 장부강제: true });
+  assert.equal(장.줄들()[4].source, 라우팅장부.출처태그({ 작업폴더: 커스텀폴더 }));
+  assert.match(장.줄들()[4].source, /^dir-[0-9a-f]{8}$/);
 });
 
 test('축2 SYNK_LOAD_GUARD=off · 장부강제여도 경고 · 장부 기록을 모두 생략한다', async t => {

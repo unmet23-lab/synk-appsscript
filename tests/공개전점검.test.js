@@ -319,8 +319,8 @@ test('점검하기: 건너뜀이면 재지 않고 알림 · 크롬을 못 띄우
   assert.match(넘김.알림[0].이유, /건너뜀 — 화면 검수에서 본 의도한 단추 \(쪽 1개 \/a\/를 재지 않았다/);
   assert.equal(재기.부름.length, 0, '건너뛰면 재지 않는다');
   const 못 = await 점검.점검하기({ ...공통, 브라우저열기: async () => { throw new Error('크롬을 못 찾았다 (SYNK_CHROME 으로 경로를 줄 수 있다)'); } });
-  assert.equal(못.결과, '못 잼');
-  assert.equal(못.브라우저못엶, true);
+  assert.equal(못.결과, '못 잼', JSON.stringify(못));
+  assert.equal(못.브라우저못엶, true, JSON.stringify(못));
   assert.deepEqual(못.걸림, [], '크롬이 없는 PC는 막지 않는다');
   assert.match(못.알림[0].이유, /못 잼 — 크롬을 못 찾았다.*막지 않았다/);
   assert.match(점검.점검글(못).join('\n'), /공개 전 점검 — 못 잼: 크롬을 못 찾았다/);
@@ -431,4 +431,642 @@ test('점검하기: 동시를 넘기지 않으면 기본동시성을 쓰고, 부
   }
   const 원문 = require('node:fs').readFileSync(path.join(REPO, 'tools', 'lib', '공개전점검.js'), 'utf8');
   assert.ok(!/['"`]--disable-gpu['"`]/.test(원문), '크롬 깃발에 --disable-gpu가 없다(3자 검수 금지)');
+});
+
+// ── 원격 이관(PC 부하 분산 후속 2026-12-09 · tools/lib/공개전점검원격.js) ──
+const 원격 = require(path.join(REPO, 'tools', 'lib', '공개전점검원격.js'));
+const { EventEmitter } = require('node:events');
+const { PassThrough } = require('node:stream');
+const fsx = require('node:fs');
+const osx = require('node:os');
+
+test('원격가능인가: 가드 끔 · SYNK_PRECHECK_REMOTE=off · SYNK_CHROME · 시험 맥락 · 열쇠 없음이면 false, 비시험 · 시험 on이면 true(A2 · r2 GA5)', (t) => {
+  const 폴더 = fsx.mkdtempSync(path.join(osx.tmpdir(), 'synk-원격열쇠-'));
+  t.after(() => fsx.rmSync(폴더, { recursive: true, force: true }));
+  const 열쇠경로 = path.join(폴더, 'synk_worker');
+  fsx.writeFileSync(열쇠경로, 'dummy');
+  const 비시험 = { NODE_TEST_CONTEXT: '' };
+  const 켬 = { SYNK_PRECHECK_REMOTE: 'on' };
+  assert.equal(원격.원격가능인가({ env: {}, 열쇠경로 }), false, 'r2 GA5: node --test 안에서는 빈 env도 프로세스 시험 표식을 존중한다');
+  assert.equal(원격.원격가능인가({ env: 비시험, 열쇠경로 }), true, 'A2: 비시험 env는 기본 켠다');
+  assert.equal(원격.원격가능인가({ env: { NODE_TEST_CONTEXT: 'child-v8', ...켬 }, 열쇠경로 }), true, '시험 맥락이어도 on이면 켠다');
+  assert.equal(원격.원격가능인가({ env: { ...켬, SYNK_LOAD_GUARD: 'off' }, 열쇠경로 }), false);
+  for (const v of ['off', '0', 'false', '끔', ' OFF ']) assert.equal(원격.원격가능인가({ env: { ...비시험, SYNK_PRECHECK_REMOTE: v }, 열쇠경로 }), false, v);
+  assert.equal(원격.원격가능인가({ env: { ...켬, SYNK_CHROME: '/usr/bin/chromium' }, 열쇠경로 }), false, '명시적 로컬 크롬 존중');
+  assert.equal(원격.원격가능인가({ env: { NODE_TEST_CONTEXT: 'child-v8' }, 열쇠경로 }), false, '시험 맥락 기본은 끔');
+  assert.equal(원격.원격가능인가({ env: 비시험, 열쇠경로: path.join(폴더, '없는열쇠') }), false, '열쇠 없음');
+});
+
+test('포트할당파싱: 127.0.0.1 · localhost · [::1] 할당 줄을 모두 읽고 무효 포트는 버린다', () => {
+  const 글 = [
+    'Warning: Permanently added ...',
+    'Allocated port 41234 for remote forward to 127.0.0.1:50001',
+    'Allocated port 41235 for remote forward to localhost:50002',
+    'Allocated port 41236 for remote forward to [::1]:50003',
+    'Allocated port 0 for remote forward to 127.0.0.1:50004',
+    'Allocated port 41237 for remote forward to 127.0.0.1:70000',
+    'Allocated port 41238 for remote forward to 10.0.0.1:50005',
+  ].join('\n');
+  assert.deepEqual(원격.포트할당파싱(글), [{ remote: 41234, local: 50001 }, { remote: 41235, local: 50002 }, { remote: 41236, local: 50003 }]);
+  assert.deepEqual(원격.포트할당파싱(''), []);
+  assert.deepEqual(원격.포트할당파싱(undefined), []);
+});
+
+test('원격브리지소스: 크기 한도 · 문법 · 깃발(SwiftShader 유지 · dev-shm 끔 · TCP 포트 0개 remote-debugging-pipe) · 정리 흐름', () => {
+  const 소스 = 원격.원격브리지소스();
+  assert.ok(Buffer.byteLength(소스, 'utf8') <= 2560, `UTF-8 ${Buffer.byteLength(소스, 'utf8')}B`);
+  assert.ok(Buffer.from(소스, 'utf8').toString('base64').length <= 3584);
+  assert.doesNotThrow(() => new Function('require', 'process', 소스), '문법');
+  for (const 깃 of ['use-angle=swiftshader', 'enable-unsafe-swiftshader', 'disable-dev-shm-usage', 'headless=new', 'remote-debugging-pipe', "stdio:['ignore','ignore','ignore','pipe','pipe']", '/usr/bin/chromium', 'synk-precheck-', 'SIGHUP', 'SIGKILL', 'rmSync']) {
+    assert.ok(소스.includes(깃), 깃);
+  }
+  assert.ok(!소스.includes('remote-debugging-port'), '공유 호스트 TCP DevTools 포트를 열지 않는다(GA2)');
+  assert.ok(!/disable-gpu(?!-shader)/.test(소스), 'GPU 끄는 깃발 없음');
+  const 원문 = fsx.readFileSync(path.join(REPO, 'tools', 'lib', '공개전점검원격.js'), 'utf8');
+  assert.ok(!/['"`]--disable-gpu['"`]/.test(원문) && !/disable-gpu(?!-shader)/.test(원문), '공개전점검원격.js에 --disable-gpu 없음');
+});
+
+/** 가짜 ssh 자식 — stdin NDJSON을 .보낸에 모으고, Browser.close에는 답하며, stdin이 닫히면 끝난다 */
+function 가짜ssh({ 자동답 = true } = {}) {
+  const p = new EventEmitter();
+  p.stdin = new PassThrough();
+  p.stdout = new PassThrough();
+  p.stderr = new PassThrough();
+  p.보낸 = [];
+  p.죽임 = 0;
+  p.끝남 = false;
+  const 끝 = (code, sig) => { if (p.끝남) return; p.끝남 = true; setImmediate(() => { p.emit('exit', code, sig); p.emit('close', code, sig); }); };
+  p.kill = () => { p.죽임++; 끝(null, 'SIGTERM'); return true; };
+  p.끝 = 끝;
+  p.답 = (o) => p.stdout.write(`${JSON.stringify(o)}\n`);
+  p.할당 = (remote, local) => p.stderr.write(`Allocated port ${remote} for remote forward to 127.0.0.1:${local}\n`);
+  let 버퍼 = '';
+  p.stdin.on('data', (d) => {
+    버퍼 += d;
+    let i;
+    while ((i = 버퍼.indexOf('\n')) >= 0) {
+      const m = JSON.parse(버퍼.slice(0, i));
+      버퍼 = 버퍼.slice(i + 1);
+      p.보낸.push(m);
+      if (자동답 && (m.method === 'Browser.close' || m.method === 'Fetch.enable' || m.method === 'Fetch.continueRequest')) p.답({ id: m.id, result: {} });
+      p.emit('보냄', m);
+    }
+  });
+  p.stdin.on('finish', () => { p.stdin끝 = true; 끝(0, null); });
+  return p;
+}
+const 켜진서버 = (주소 = '203.0.113.7') => ({ 주소얻기: async (o) => { 켜진서버.마지막 = o; return 주소; }, ssh인자: (a) => ['-i', 'k', '-o', 'ServerAliveInterval=30', `runner@${a}`] });
+
+test('원격크롬열기: ready가 먼저 와도 두 포트 할당을 기다렸다 연다 — 명령 · 사건 · 주소맵 · ServerAliveInterval=15 우선 · 토큰 · 의도한 닫기', async () => {
+  let 자식, 인자, 옵션;
+  const 열림 = 원격.원격크롬열기({
+    후보포트: 50001, 공개포트: 50002, 토큰: 'tok-abc', 일꾼서버: 켜진서버(),
+    spawnImpl: (cmd, a, o) => { 인자 = [cmd, ...a]; 옵션 = o; 자식 = 가짜ssh(); return 자식; },
+  });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(켜진서버.마지막.켜기, false, '서버는 켜지 않는다');
+  자식.답({ __bridge: 'ready' });
+  let 풀림 = false;
+  열림.then(() => { 풀림 = true; }, () => {});
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(풀림, false, 'ready만으로는 열리지 않는다');
+  자식.할당(41001, 50001);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(풀림, false, '포트 하나로는 열리지 않는다');
+  자식.할당(41002, 50002);
+  const b = await 열림;
+  assert.equal(인자[0], 'ssh');
+  assert.deepEqual(옵션.stdio, ['pipe', 'pipe', 'pipe']);
+  for (const x of ['ExitOnForwardFailure=yes', 'ServerAliveInterval=15', 'ServerAliveCountMax=3', '0:127.0.0.1:50001', '0:127.0.0.1:50002', 'runner@203.0.113.7']) assert.ok(인자.includes(x), x);
+  assert.ok(인자.indexOf('ServerAliveInterval=15') < 인자.indexOf('ServerAliveInterval=30'), 'GA6: OpenSSH 첫-일치 규칙상 15초 설정이 30초보다 앞에 온다');
+  assert.ok(인자.indexOf('runner@203.0.113.7') === 인자.length - 2, '목적지 바로 뒤에 원격 명령이 온다');
+  const b64 = /Buffer\.from\("([A-Za-z0-9+/=]+)","base64"\)/.exec(인자.at(-1))[1];
+  assert.equal(Buffer.from(b64, 'base64').toString('utf8'), 원격.원격브리지소스());
+  assert.equal(b.원격, true);
+  assert.deepEqual(b.주소맵, { 후보: 'http://127.0.0.1:41001', 공개본: 'http://127.0.0.1:41002' });
+  assert.equal(b.토큰, 'tok-abc');
+  assert.deepEqual(b.인증원점들, ['http://127.0.0.1:41001', 'http://127.0.0.1:41002']);
+  assert.equal(b.끊김(), false);
+  // r2 GA1: 브라우저 레벨 Fetch.enable이 등록되어 Service Worker(/sw.js) 등 모든 하위 대상 요청에 토큰을 붙인다
+  const fetchEnable = 자식.보낸.find((m) => m.method === 'Fetch.enable');
+  assert.ok(fetchEnable && !fetchEnable.sessionId, '브라우저 레벨 Fetch.enable');
+  assert.deepEqual(fetchEnable.params.patterns, [{ urlPattern: 'http://127.0.0.1:41001/*' }, { urlPattern: 'http://127.0.0.1:41002/*' }]);
+  자식.답({ method: 'Fetch.requestPaused', params: { requestId: 'req-sw', request: { url: 'http://127.0.0.1:41001/sw.js', headers: { Accept: '*/*' } } } });
+  await new Promise((r) => setTimeout(r, 10));
+  const cont = 자식.보낸.find((m) => m.method === 'Fetch.continueRequest');
+  assert.ok(cont && cont.params.requestId === 'req-sw');
+  assert.ok(cont.params.headers.some((h) => h.name === 'X-Synk-Precheck-Token' && h.value === 'tok-abc'));
+  await b.cdp.열림;
+  const 사건 = [];
+  b.cdp.듣기('Runtime.exceptionThrown', (p, s) => 사건.push([p.n, s]));
+  자식.once('보냄', (m) => 자식.답({ id: m.id, result: { targetInfos: [1] } }));
+  assert.deepEqual(await b.cdp.보냄('Target.getTargets', {}, 'S1'), { targetInfos: [1] });
+  assert.equal(자식.보낸.find((m) => m.method === 'Target.getTargets').sessionId, 'S1');
+  자식.once('보냄', (m) => 자식.답({ id: m.id, error: { message: '없다' } }));
+  await assert.rejects(b.cdp.보냄('Page.navigate', { url: 'x' }), /Page\.navigate: 없다/);
+  자식.답({ method: 'Runtime.exceptionThrown', params: { n: 7 }, sessionId: 'S1' });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(사건, [[7, 'S1']]);
+  await b.닫기();
+  await b.닫기();
+  assert.ok(자식.보낸.some((m) => m.method === 'Browser.close'));
+  assert.equal(자식.stdin끝, true);
+  assert.equal(b.끊김(), false, '닫기()로 끝낸 것은 끊김이 아니다');
+});
+
+test('원격크롬열기: 잘못된 포트 · 서버 꺼짐 · 준비 시간 넘김 · 조기 종료 · 브리지 오류는 던지고 ssh를 치운다', async () => {
+  let 띄움 = 0;
+  const 띄우기 = () => { 띄움++; return 가짜ssh(); };
+  for (const [후보포트, 공개포트] of [[0, 50002], [50001, 70000], [NaN, 50002], [50001, 50001]]) {
+    await assert.rejects(원격.원격크롬열기({ 후보포트, 공개포트, 일꾼서버: 켜진서버(), spawnImpl: 띄우기 }), /포트/);
+  }
+  await assert.rejects(원격.원격크롬열기({ 후보포트: 1, 공개포트: 2, 일꾼서버: { 주소얻기: async () => null, ssh인자: () => [] }, spawnImpl: 띄우기 }), /꺼져 있거나 닿지 않는다/);
+  await assert.rejects(원격.원격크롬열기({ 후보포트: 1, 공개포트: 2, 프로브상한ms: 50, 일꾼서버: { 주소얻기: () => new Promise(() => {}), ssh인자: () => [] }, spawnImpl: 띄우기 }), /주소를/);
+  assert.equal(띄움, 0, '주소를 못 얻으면 ssh를 띄우지 않는다');
+
+  let 자식;
+  const 잡기 = () => { 자식 = 가짜ssh(); return 자식; };
+  const 늦음 = 원격.원격크롬열기({ 후보포트: 1, 공개포트: 2, 기다림ms: 80, 일꾼서버: 켜진서버(), spawnImpl: 잡기 });
+  setTimeout(() => { 자식.답({ __bridge: 'ready' }); 자식.할당(41001, 1); }, 10);
+  await assert.rejects(늦음, /준비되지 않았다/);
+  assert.equal(자식.죽임, 1, '시간 넘김이면 ssh를 죽인다');
+
+  const 조기 = 원격.원격크롬열기({ 후보포트: 1, 공개포트: 2, 일꾼서버: 켜진서버(), spawnImpl: 잡기 });
+  setTimeout(() => { 자식.stderr.write('Permission denied (publickey).\n'); 자식.끝(255, null); }, 10);
+  await assert.rejects(조기, /ssh\)이 (끝났다|닫혔다)\(rc=255\).*Permission denied/);
+
+  const 오류 = 원격.원격크롬열기({ 후보포트: 1, 공개포트: 2, 일꾼서버: 켜진서버(), spawnImpl: 잡기 });
+  setTimeout(() => 자식.답({ __bridge: 'error', message: 'no chromium' }), 10);
+  await assert.rejects(오류, /원격 브리지 오류: no chromium/);
+  assert.equal(자식.죽임, 1, '브리지 오류면 ssh를 죽인다');
+});
+
+test('원격크롬열기: 재는 도중 ssh가 끊기거나 브리지가 닫히면 기다리던 명령을 곧바로 거절하고 끊김()이 참이다', async () => {
+  for (const 끊는법 of ['ssh', '브리지']) {
+    let 자식;
+    const 열림 = 원격.원격크롬열기({ 후보포트: 1, 공개포트: 2, 일꾼서버: 켜진서버(), spawnImpl: () => { 자식 = 가짜ssh(); return 자식; } });
+    await new Promise((r) => setImmediate(r));
+    자식.할당(41001, 1); 자식.할당(41002, 2); 자식.답({ __bridge: 'ready' });
+    const b = await 열림;
+    const 시작 = Date.now();
+    const 대기 = b.cdp.보냄('Page.navigate', { url: 'x' }, 'S', 30000);
+    await new Promise((r) => setTimeout(r, 10));
+    if (끊는법 === 'ssh') 자식.끝(255, null); else 자식.답({ __bridge: 'closed' });
+    await assert.rejects(대기, /원격/);
+    assert.ok(Date.now() - 시작 < 2000, '30초를 기다리지 않는다');
+    assert.equal(b.끊김(), true, 끊는법);
+    await assert.rejects(b.cdp.보냄('Target.getTargets'), /원격/, '끊긴 뒤 새 명령도 곧바로 거절');
+    await b.닫기();
+  }
+});
+
+/** 원격 통합 시험용 가짜 측정 — 쪽 글을 받아 <!--오류:말-->을 잡히지 않은 오류로, <!--부름:경로-->는 그 파일도 받아 정적 서버 요청에 남긴다 */
+function 브라우저측정(기록) {
+  let 함께 = 0;
+  기록.최대 = 0;
+  return async ({ 브라우저, 주소 }) => {
+    함께++; 기록.최대 = Math.max(기록.최대, 함께);
+    try {
+      기록.push({ 누구: 브라우저.이름, 주소 });
+      if (브라우저.끊김 && 브라우저.끊김()) return { 주소, 문제: '원격 브리지가 닫혔다', 오류: [], 콘솔: [], axe: {} };
+      const 머리 = 브라우저.토큰 ? { 'x-synk-precheck-token': 브라우저.토큰 } : {};
+      const html = await (await fetch(주소, { headers: 머리 })).text();
+      for (const m of html.matchAll(/<!--부름:([^>]*?)-->/g)) await fetch(new URL(m[1], 주소), { headers: 머리 });
+      await new Promise((r) => setTimeout(r, 15));
+      if (브라우저.끊는다) 브라우저.끊는다();
+      const 오류 = [...html.matchAll(/<!--오류:([^>]*?)-->/g)].map((m) => ({ 말: m[1], 곳: '', 열쇠: 점검.열쇠로(m[1]), 수: 1 }));
+      return { 주소, 실림: true, 오류, 콘솔: [], axe: { 좁은: { 어긴것: [] }, 넓은: { 어긴것: [] } }, 문제: null };
+    } finally { 함께--; }
+  };
+}
+const 평시env = { SYNK_LORA_ACTIVE: '0' };
+
+test('점검하기 원격: 원격으로 열리면 토큰 인증 · 주소맵 · 동시 3 · 반환 꼴 그대로 · 원격 알림과 점검글 문구(GA1 · GA8)', async () => {
+  const 후보 = new Map(['a', 'b', 'c', 'd', 'e', 'f'].map((x) => [`${x}/index.html`, 쪽(`<p>${x}</p>`)]));
+  const 기록 = [];
+  const 알림 = [];
+  let 원격닫힘 = 0, 받은포트 = null, 받은토큰 = null, 무인증상태 = 0, 무인증본문 = null;
+  const r = await 점검.점검하기({
+    항목들: [...후보.keys()].map((p) => 항(p, '새', 후보.get(p))), 후보읽기: 판읽개(후보), 공개읽기: 판읽개(new Map()), 후보있나: (p) => 후보.has(p),
+    env: 평시env, 원격가능: () => true,
+    원격열기: async ({ 후보포트, 공개포트, 토큰 }) => {
+      받은포트 = [후보포트, 공개포트];
+      받은토큰 = 토큰;
+      // GA1: ssh -R을 띄우는 시점에 이미 토큰이 걸려 있어 무인증 요청은 403 빈 본문이어야 한다
+      const unauth = await fetch(`http://127.0.0.1:${후보포트}/a/`);
+      무인증상태 = unauth.status;
+      무인증본문 = await unauth.text();
+      return { 이름: '원격', 원격: true, 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` }, 끊김: () => false, 닫기: async () => { 원격닫힘++; } };
+    },
+    브라우저열기: async () => { throw new Error('로컬 크롬을 열면 안 된다'); },
+    브라우저재기: 브라우저측정(기록), 알리기: (m) => 알림.push(m),
+  });
+  assert.equal(무인증상태, 403, 'GA1: 토큰 없는 요청은 403 차단');
+  assert.equal(무인증본문, '', 'GA1: 403 응답 본문은 비어 있다');
+  assert.match(받은토큰, /^[0-9a-f]{64}$/, '256비트 hex 토큰');
+  assert.equal(r.결과, '통과', JSON.stringify(r));
+  assert.deepEqual(Object.keys(r).sort(), ['걸림', '결과', '빠짐', '쪽', '알림', '초'].sort(), '반환 꼴 그대로');
+  assert.match(점검.점검글(r)[0], /원격 일꾼 서버에서 직접 열어 잼/, 'GA8: 원격 점검 요약 문구');
+  assert.ok(받은포트.every((p) => Number.isInteger(p) && p > 0));
+  assert.equal(기록.length, 6);
+  assert.ok(기록.every((x) => x.누구 === '원격' && x.주소.startsWith('http://localhost:')), '원격 주소맵으로 잰다');
+  assert.equal(기록.최대, 3, '원격은 동시 3');
+  assert.match(알림[0], /원격 일꾼 서버\(synk-worker-1\)에서 열어 잰다/);
+  assert.equal(원격닫힘, 1);
+  // 수동 동시성 값이 있으면 그 값
+  const 기록2 = [];
+  await 점검.점검하기({
+    항목들: [...후보.keys()].map((p) => 항(p, '새', 후보.get(p))), 후보읽기: 판읽개(후보), 공개읽기: 판읽개(new Map()), 후보있나: (p) => 후보.has(p),
+    env: { ...평시env, SYNK_PRECHECK_CONCURRENCY: '1' }, 원격가능: () => true,
+    원격열기: async ({ 토큰 }) => ({ 이름: '원격', 원격: true, 토큰, 주소맵: {}, 끊김: () => false, 닫기: async () => {} }),
+    브라우저재기: 브라우저측정(기록2),
+  });
+  assert.equal(기록2.최대, 1, 'SYNK_PRECHECK_CONCURRENCY가 있으면 그 값');
+});
+
+test('점검하기 원격: 원격을 못 열면 알리고 곧바로 로컬 크롬으로 잰다 · 원격가능이 거짓이면 원격을 부르지 않는다', async () => {
+  const 후보 = new Map([['g/index.html', 쪽('<!--오류:새 오류-->')]]);
+  const 공개 = new Map([['g/index.html', 쪽('')]]);
+  const 공통 = { 항목들: [항('g/index.html', '바꿈', 후보.get('g/index.html'))], 후보읽기: 판읽개(후보), 공개읽기: 판읽개(공개), 후보있나: (p) => 후보.has(p), env: 평시env };
+  const 기록 = [], 알림 = [];
+  let 로컬닫힘 = 0, 원격시도포트 = null, 로컬무인증상태 = 0, 로컬받은원점들 = null;
+  const r = await 점검.점검하기({
+    ...공통, 원격가능: () => true,
+    원격열기: async ({ 후보포트 }) => { 원격시도포트 = 후보포트; throw new Error('일꾼 서버가 꺼져 있거나 닿지 않는다'); },
+    브라우저열기: async ({ 토큰, 원점들 } = {}) => {
+      로컬받은원점들 = 원점들;
+      // r4 GA3: 로컬 크롬으로 전환한 새 정적 서버도 세션별 256비트 토큰으로 잠겨 무인증 요청은 403 차단된다
+      로컬무인증상태 = (await fetch(`${원점들[0]}/g/`)).status;
+      return { 이름: '로컬', 토큰, 닫기: async () => { 로컬닫힘++; } };
+    },
+    브라우저재기: 브라우저측정(기록), 알리기: (m) => 알림.push(m),
+  });
+  assert.equal(로컬무인증상태, 403, 'r4 GA3: 로컬 폴백 정적 서버도 무인증 요청을 403으로 차단한다');
+  assert.equal(로컬받은원점들.length, 2);
+  assert.equal(r.결과, '걸림');
+  assert.deepEqual(Object.keys(r).sort(), ['걸림', '결과', '빠짐', '쪽', '알림', '초'].sort());
+  assert.ok(알림.some((m) => /원격 일꾼 서버 대신 로컬 크롬으로 전환한다\(일꾼 서버가 꺼져 있거나 닿지 않는다\)/.test(m)), 알림.join('\n'));
+  assert.ok(알림.some((m) => /로컬에서 직접 열어 잰다/.test(m)));
+  assert.ok(기록.length >= 2 && 기록.every((x) => x.누구 === '로컬' && x.주소.startsWith('http://127.0.0.1:')));
+  assert.ok(기록.every((x) => Number(new URL(x.주소).port) !== 원격시도포트), 'r2 GA7: 원격 실패 뒤 옛 포트는 닫고 새 포트 정적 서버로 전환한다');
+  assert.equal(기록.최대, 2, '로컬 폴백은 기본동시성(평시 2)');
+  assert.equal(로컬닫힘, 1);
+  let 원격부름 = 0;
+  await 점검.점검하기({ ...공통, 원격가능: () => false, 원격열기: async () => { 원격부름++; throw new Error('x'); }, 브라우저열기: async ({ 토큰 } = {}) => ({ 이름: '로컬', 토큰, 닫기: async () => {} }), 브라우저재기: 브라우저측정([]) });
+  assert.equal(원격부름, 0);
+});
+
+test('점검하기 원격: 재는 도중 원격이 끊기면 정적 서버 요청 기록을 비우고 로컬 크롬으로 한 판 다시 잰다', async () => {
+  const 후보 = new Map([
+    ['g/index.html', 쪽('<!--오류:새 오류-->')],
+    ['h/index.html', 쪽('<!--부름:/h/app.js-->')],
+    ['h/app.js', 글('1')],
+  ]);
+  const 공개 = new Map([['g/index.html', 쪽('')], ['h/index.html', 쪽('')]]);
+  const 기록 = [], 알림 = [];
+  let 끊김 = false, 원격닫힘 = 0, 로컬열림 = 0;
+  const 원격b = { 이름: '원격', 원격: true, 주소맵: null, 끊김: () => 끊김, 닫기: async () => { 원격닫힘++; }, 끊는다: () => { 끊김 = true; } };
+  const 로컬b = { 이름: '로컬', 닫기: async () => {} };
+  const r = await 점검.점검하기({
+    항목들: [항('g/index.html', '바꿈', 후보.get('g/index.html')), 항('h/index.html', '바꿈', 후보.get('h/index.html')), 항('h/app.js', '바꿈', 후보.get('h/app.js'))],
+    후보읽기: 판읽개(후보), 공개읽기: 판읽개(공개), 후보있나: (p) => 후보.has(p), env: 평시env,
+    원격가능: () => true,
+    원격열기: async ({ 후보포트, 공개포트, 토큰 }) => Object.assign(원격b, { 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` } }),
+    브라우저열기: async ({ 토큰 } = {}) => { 로컬열림++; 로컬b.토큰 = 토큰; return 로컬b; },
+    브라우저재기: async (a) => {
+      // 로컬 판의 h 쪽은 app.js를 부르지 않는다 — 요청 기록을 비우지 않았다면 원격 판의 app.js 요청이 남아 「못 봤다」 알림이 사라진다
+      if (a.브라우저 === 로컬b && /\/h\/$/.test(a.주소)) {
+        기록.push({ 누구: '로컬', 주소: a.주소 });
+        return { 주소: a.주소, 실림: true, 오류: [], 콘솔: [], axe: { 좁은: { 어긴것: [] }, 넓은: { 어긴것: [] } }, 문제: null };
+      }
+      return 브라우저측정(기록)(a);
+    },
+    알리기: (m) => 알림.push(m),
+  });
+  assert.equal(원격닫힘, 1, '끊긴 원격을 닫는다');
+  assert.equal(로컬열림, 1, '로컬 크롬은 한 번만 연다');
+  assert.ok(알림.some((m) => m === '공개 전 점검: 원격 연결이 끊어져 로컬 크롬으로 다시 잰다'), 알림.join('\n'));
+  assert.ok(기록.some((x) => x.누구 === '원격'));
+  const 로컬기록 = 기록.filter((x) => x.누구 === '로컬');
+  assert.ok(로컬기록.length >= 4 && 로컬기록.every((x) => x.주소.startsWith('http://127.0.0.1:')), '로컬 판은 로컬 주소로');
+  assert.equal(r.결과, '걸림', JSON.stringify(r));
+  assert.match(점검.점검글(r)[0], /로컬에서 직접 열어 잼/, 'GA8: 로컬로 다시 잰 결과는 로컬 요약 문구');
+  assert.deepEqual(Object.keys(r).sort(), ['걸림', '결과', '빠짐', '쪽', '알림', '초'].sort());
+  assert.ok(r.걸림.some((x) => x.경로 === 'g/index.html' && /잡히지 않은 오류 1가지\(앞 공개본의 같은 쪽에는 없던 것\): 새 오류/.test(x.이유)));
+  assert.ok(!r.걸림.some((x) => x.경로 === 'h/index.html'), '로컬로 다시 잰 h 쪽은 통과');
+  assert.ok(r.알림.some((x) => /h\/app\.js/.test(x.이유) && /못 봤다/.test(x.이유)), '원격 판의 요청 기록은 비웠다');
+  // 원격에서 확인된 차단 없이 끊기고 로컬 크롬도 못 열면 기존 「못 잼」 계약 그대로
+  끊김 = false;
+  const 못 = await 점검.점검하기({
+    항목들: [항('h/index.html', '바꿈', 후보.get('h/index.html'))], 후보읽기: 판읽개(후보), 공개읽기: 판읽개(공개), 후보있나: (p) => 후보.has(p), env: 평시env,
+    원격가능: () => true, 원격열기: async ({ 후보포트, 공개포트, 토큰 }) => Object.assign(원격b, { 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` } }), 브라우저열기: async () => { throw new Error('크롬을 못 찾았다'); }, 브라우저재기: 브라우저측정([]),
+  });
+  assert.equal(못.결과, '못 잼', JSON.stringify(못));
+  assert.equal(못.브라우저못엶, true, JSON.stringify(못));
+  assert.match(못.이유, /크롬을 못 찾았다/);
+});
+
+test('GA3 · r2 GA8 · r3 GA3 · 점검하기 원격: SSH/CDP는 살아 있고 HTTP 리버스 터널이 ERR_CONNECTION_RESET · ERR_CONNECTION_TIMED_OUT · Page.navigate 30초 시간 초과로 막혀도 로컬 크롬으로 다시 잰다', async () => {
+  for (const 오류문구 of ['열지 못했다: net::ERR_CONNECTION_RESET', '열지 못했다: net::ERR_CONNECTION_TIMED_OUT', 'Page.navigate가 30초 안에 답하지 않았다']) {
+    const 후보 = new Map([['g/index.html', 쪽('<!--오류:새 오류-->')], ['n/index.html', 쪽('<p>정상 새 쪽</p>')]]);
+    const 공개 = new Map([['g/index.html', 쪽('')]]);
+    const 알림 = [];
+    let 원격닫힘 = 0, 로컬열림 = 0;
+    const 로컬b = { 이름: '로컬', 닫기: async () => {} };
+    const r = await 점검.점검하기({
+      항목들: [항('g/index.html', '바꿈', 후보.get('g/index.html')), 항('n/index.html', '새', 후보.get('n/index.html'))],
+      후보읽기: 판읽개(후보), 공개읽기: 판읽개(공개), 후보있나: (p) => 후보.has(p), env: 평시env,
+      원격가능: () => true,
+      원격열기: async ({ 후보포트, 공개포트, 토큰 }) => ({
+        이름: '원격', 원격: true, 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` },
+        끊김: () => false, 닫기: async () => { 원격닫힘++; },
+      }),
+      브라우저열기: async ({ 토큰 } = {}) => { 로컬열림++; 로컬b.토큰 = 토큰; return 로컬b; },
+      브라우저재기: async (a) => {
+        if (a.브라우저.원격) return { 주소: a.주소, 실림: false, 오류: [], 콘솔: [], axe: {}, 문제: 오류문구 };
+        return 브라우저측정([])(a);
+      },
+      알리기: (m) => 알림.push(m),
+    });
+    assert.equal(원격닫힘, 1, 오류문구);
+    assert.equal(로컬열림, 1, 오류문구);
+    assert.ok(알림.some((m) => m === '공개 전 점검: 원격 연결이 끊어져 로컬 크롬으로 다시 잰다'), 오류문구);
+    assert.equal(r.결과, '걸림', JSON.stringify(r));
+    assert.deepEqual(r.걸림.map((x) => x.경로), ['g/index.html'], `${오류문구}: 새 쪽은 정상 통과하고 실제 오류가 있는 g 쪽만 걸린다`);
+  }
+});
+
+test('r4 GA1 · 점검하기 원격: 원격에서 확인한 새 오류가 있는 상태에서 다른 쪽이 Page.navigate 30초 초과로 로컬 폴백 실패 시 확인된 차단을 보존한다', async () => {
+  const 후보 = new Map([['g/index.html', 쪽('<!--오류:새 오류-->')], ['n/index.html', 쪽('<p>다른 쪽</p>')]]);
+  const 공개 = new Map([['g/index.html', 쪽('')]]);
+  const r = await 점검.점검하기({
+    항목들: [항('g/index.html', '바꿈', 후보.get('g/index.html')), 항('n/index.html', '새', 후보.get('n/index.html'))],
+    후보읽기: 판읽개(후보), 공개읽기: 판읽개(공개), 후보있나: (p) => 후보.has(p), env: 평시env,
+    원격가능: () => true,
+    원격열기: async ({ 후보포트, 공개포트, 토큰 }) => ({
+      이름: '원격', 원격: true, 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` },
+      끊김: () => false, 닫기: async () => {},
+    }),
+    브라우저열기: async () => { throw new Error('로컬 크롬을 못 찾았다'); },
+    브라우저재기: async (a) => {
+      if (/\/n\/$/.test(a.주소)) return { 주소: a.주소, 실림: false, 오류: [], 콘솔: [], axe: {}, 문제: 'Page.navigate가 30초 안에 답하지 않았다' };
+      return 브라우저측정([])(a);
+    },
+  });
+  assert.equal(r.결과, '걸림', JSON.stringify(r));
+  assert.deepEqual(Object.keys(r).sort(), ['걸림', '결과', '빠짐', '쪽', '알림', '초'].sort(), '반환 키 꼴 불변');
+  assert.deepEqual(r.걸림.map((x) => x.경로), ['g/index.html'], '원격에서 확인된 g/index.html 차단 항목이 보존된다');
+  assert.match(r.걸림[0].이유, /새 오류/);
+  assert.equal(r.쪽.length, 2, '전체 쪽 목록을 유지한다');
+  assert.ok(r.알림.some((x) => /원격에서 이미 확인된 차단 항목만 반영/.test(x.이유)), JSON.stringify(r.알림));
+});
+
+test('r5 GA1 · GA5 · 점검하기 원격: 공개본 axe 미완료 폭은 오탐 차단에서 빼고, 후보 렌더러 무너짐은 로컬 폴백 실패 시에도 보존한다', async () => {
+  const 치명 = { id: 'aria-required-children', impact: 'critical', help: 'x', n: 1, 곳: [{ 대상: '.entry', html: '<div class="entry">' }] };
+  // r5 GA1: 기존 쪽에서 공개본 390px(좁은) axe가 시간 초과해 비교 불가면, 후보의 390px 치명 위반으로 오탐 차단하지 않는다
+  const 후보1 = new Map([['g/index.html', 쪽('<p>바꿈</p>')], ['n/index.html', 쪽('<p>다른 쪽</p>')]]);
+  const 공개1 = new Map([['g/index.html', 쪽('<p>앞</p>')]]);
+  const r1 = await 점검.점검하기({
+    항목들: [항('g/index.html', '바꿈', 후보1.get('g/index.html')), 항('n/index.html', '새', 후보1.get('n/index.html'))],
+    후보읽기: 판읽개(후보1), 공개읽기: 판읽개(공개1), 후보있나: (p) => 후보1.has(p), env: 평시env,
+    원격가능: () => true,
+    원격열기: async ({ 후보포트, 공개포트, 토큰 }) => ({
+      이름: '원격', 원격: true, 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` },
+      끊김: () => false, 닫기: async () => {},
+    }),
+    브라우저열기: async () => { throw new Error('로컬 크롬을 못 찾았다'); },
+    브라우저재기: async (a) => {
+      if (/\/n\/$/.test(a.주소)) return { 주소: a.주소, 실림: false, 오류: [], 콘솔: [], axe: {}, 문제: 'Page.navigate가 30초 안에 답하지 않았다' };
+      const 공개판 = a.주소.includes(String(new URL(a.브라우저.주소맵.공개본).port));
+      if (공개판) return { 주소: a.주소, 실림: true, 오류: [], 콘솔: [], axe: { 좁은: { 오류: 'axe 60초 초과' }, 넓은: { 어긴것: [] } }, 문제: null };
+      return { 주소: a.주소, 실림: true, 오류: [], 콘솔: [], axe: { 좁은: { 어긴것: [치명] }, 넓은: { 어긴것: [] } }, 문제: null };
+    },
+  });
+  assert.equal(r1.결과, '못 잼', `비교 못한 390px axe 위반으로 오탐 차단하면 안 된다: ${JSON.stringify(r1)}`);
+  assert.deepEqual(r1.걸림, []);
+
+  // r5 GA5: 공개본은 정상이고 후보에서 렌더러가 무너진 경우, 다른 쪽 Page.navigate 시간 초과 + 로컬 기동 실패여도 차단을 보존한다
+  const r2 = await 점검.점검하기({
+    항목들: [항('g/index.html', '바꿈', 후보1.get('g/index.html')), 항('n/index.html', '새', 후보1.get('n/index.html'))],
+    후보읽기: 판읽개(후보1), 공개읽기: 판읽개(공개1), 후보있나: (p) => 후보1.has(p), env: 평시env,
+    원격가능: () => true,
+    원격열기: async ({ 후보포트, 공개포트, 토큰 }) => ({
+      이름: '원격', 원격: true, 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` },
+      끊김: () => false, 닫기: async () => {},
+    }),
+    브라우저열기: async () => { throw new Error('로컬 크롬을 못 찾았다'); },
+    브라우저재기: async (a) => {
+      if (/\/n\/$/.test(a.주소)) return { 주소: a.주소, 실림: false, 오류: [], 콘솔: [], axe: {}, 문제: 'Page.navigate가 30초 안에 답하지 않았다' };
+      const 공개판 = a.주소.includes(String(new URL(a.브라우저.주소맵.공개본).port));
+      if (공개판) return { 주소: a.주소, 실림: true, 오류: [], 콘솔: [], axe: { 좁은: { 어긴것: [] }, 넓은: { 어긴것: [] } }, 문제: null };
+      return { 주소: a.주소, 실림: false, 오류: [], 콘솔: [], axe: {}, 문제: '쪽이 무너졌다(렌더러 멈춤)' };
+    },
+  });
+  assert.equal(r2.결과, '걸림', JSON.stringify(r2));
+  assert.deepEqual(r2.걸림.map((x) => x.경로), ['g/index.html']);
+  assert.match(r2.걸림[0].이유, /렌더러 멈춤/);
+});
+
+test('r5 GA2 · GA6 · 정적 서버 기동 오류는 못 잼으로 삼키지 않고 전파하며, ssh가 종료되기 전에는 옛 원격 포트를 해제하지 않는다', async () => {
+  const httpMod = require('node:http');
+  const net = require('node:net');
+  const 후보 = new Map([['g/index.html', 쪽('<p>ok</p>')]]);
+  const 공통 = { 항목들: [항('g/index.html', '새', 후보.get('g/index.html'))], 후보읽기: 판읽개(후보), 공개읽기: 판읽개(new Map()), 후보있나: (p) => 후보.has(p), env: 평시env };
+  // r5 GA2: 정적 서버 listen() 실패(EADDRINUSE)는 못 잼이 아니라 예외로 전파된다
+  const 본createServer = httpMod.createServer;
+  httpMod.createServer = () => {
+    const s = new EventEmitter();
+    s.listen = () => { queueMicrotask(() => s.emit('error', Object.assign(new Error('listen EADDRINUSE'), { code: 'EADDRINUSE' }))); return s; };
+    s.close = (cb) => cb && cb();
+    return s;
+  };
+  try {
+    await assert.rejects(
+      점검.점검하기({ ...공통, 원격가능: () => false, 브라우저열기: async () => { throw new Error('브라우저가 불리면 안 된다'); } }),
+      /EADDRINUSE/,
+    );
+  } finally {
+    httpMod.createServer = 본createServer;
+  }
+
+  // r5 GA6: 원격 ssh 종료가 아직 확인되지 않았으면(e.ssh끝 미해결) 로컬 폴백 중 옛 원격 포트가 계속 403 점유되고, ssh 종료 뒤에야 해제된다
+  let ssh풀기;
+  const ssh끝 = new Promise((r) => { ssh풀기 = r; });
+  let 옛포트 = 0;
+  let 로컬중옛포트상태 = 0;
+  let 로컬중재바인딩실패 = false;
+  await 점검.점검하기({
+    ...공통,
+    원격가능: () => true,
+    원격열기: async ({ 후보포트 }) => {
+      옛포트 = 후보포트;
+      const e = new Error('원격 준비 실패');
+      e.ssh끝 = ssh끝;
+      throw e;
+    },
+    브라우저열기: async ({ 토큰 } = {}) => {
+      // 로컬 크롬 기동 시점에 옛 포트는 아직 403 토큰 서버가 점유 중이라 다른 TCP 리스너가 재할당받을 수 없다
+      로컬중옛포트상태 = (await fetch(`http://127.0.0.1:${옛포트}/g/`)).status;
+      로컬중재바인딩실패 = await new Promise((resolve) => {
+        const probe = net.createServer();
+        probe.once('error', () => resolve(true));
+        probe.listen(옛포트, '127.0.0.1', () => probe.close(() => resolve(false)));
+      });
+      return { 이름: '로컬', 토큰, 닫기: async () => {} };
+    },
+    브라우저재기: 브라우저측정([]),
+  });
+  assert.equal(로컬중옛포트상태, 403, '옛 원격 포트는 ssh 종료 전까지 256비트 토큰 403 상태를 유지한다');
+  assert.equal(로컬중재바인딩실패, true, 'ssh가 살아 있는 동안 로컬 Chrome 등 어떤 리스너도 옛 포트를 배정받을 수 없다');
+  ssh풀기();
+  await new Promise((r) => setTimeout(r, 50));
+  const 해제뒤연결실패 = await fetch(`http://127.0.0.1:${옛포트}/g/`).then(() => false, () => true);
+  assert.equal(해제뒤연결실패, true, 'ssh가 실제로 종료된 직후에야 옛 포트가 닫힌다');
+});
+
+test('r6 GA1 · GA2 · GA3 · GA5 · 브리지 닫힘 새 쪽 오탐 방지, 원판못잼 정상 폭 보존, 제외 알림 정확화, Fetch.enable 실패 시 ssh끝 전파', async () => {
+  const 치명 = { id: 'aria-required-children', impact: 'critical', help: 'x', n: 1, 곳: [{ 대상: '.entry', html: '<div class="entry">' }] };
+  const 후보 = new Map([['g/index.html', 쪽('<p>바꿈</p>')], ['n/index.html', 쪽('<p>새 쪽</p>')]]);
+  const 공개 = new Map([['g/index.html', 쪽('<p>앞</p>')]]);
+
+  // r6 GA1: 새 쪽 측정 중 원격 브리지가 닫혔고 로컬 크롬도 못 열면 정상 새 쪽을 걸림으로 오탐하지 않고 못 잼을 반환한다
+  const r1 = await 점검.점검하기({
+    항목들: [항('n/index.html', '새', 후보.get('n/index.html'))],
+    후보읽기: 판읽개(후보), 공개읽기: 판읽개(new Map()), 후보있나: (p) => 후보.has(p), env: 평시env,
+    원격가능: () => true,
+    원격열기: async ({ 후보포트, 공개포트, 토큰 }) => ({
+      이름: '원격', 원격: true, 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` },
+      끊김: () => true, 닫기: async () => {},
+    }),
+    브라우저열기: async () => { throw new Error('로컬 크롬을 못 찾았다'); },
+    브라우저재기: async (a) => ({ 주소: a.주소, 실림: false, 오류: [], 콘솔: [], axe: {}, 문제: '원격 브리지가 닫혔다' }),
+  });
+  assert.equal(r1.결과, '못 잼', JSON.stringify(r1));
+  assert.deepEqual(r1.걸림, []);
+
+  // r6 GA2: 공개본 390px에서 원판못잼: 1(정상 완료)이고 후보 390px에 새 치명 위반이 있으면 확정 차단으로 보존한다
+  const r2 = await 점검.점검하기({
+    항목들: [항('g/index.html', '바꿈', 후보.get('g/index.html')), 항('n/index.html', '새', 후보.get('n/index.html'))],
+    후보읽기: 판읽개(후보), 공개읽기: 판읽개(공개), 후보있나: (p) => 후보.has(p), env: 평시env,
+    원격가능: () => true,
+    원격열기: async ({ 후보포트, 공개포트, 토큰 }) => ({
+      이름: '원격', 원격: true, 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` },
+      끊김: () => false, 닫기: async () => {},
+    }),
+    브라우저열기: async () => { throw new Error('로컬 크롬을 못 찾았다'); },
+    브라우저재기: async (a) => {
+      if (/\/n\/$/.test(a.주소)) return { 주소: a.주소, 실림: false, 오류: [], 콘솔: [], axe: {}, 문제: 'Page.navigate가 30초 안에 답하지 않았다' };
+      const 공개판 = a.주소.includes(String(new URL(a.브라우저.주소맵.공개본).port));
+      if (공개판) return { 주소: a.주소, 실림: true, 오류: [], 콘솔: [], axe: { 좁은: { 원판못잼: 1, 어긴것: [] }, 넓은: { 어긴것: [] } }, 문제: null };
+      return { 주소: a.주소, 실림: true, 오류: [], 콘솔: [], axe: { 좁은: { 어긴것: [치명] }, 넓은: { 어긴것: [] } }, 문제: null };
+    },
+  });
+  assert.equal(r2.결과, '걸림', JSON.stringify(r2));
+  assert.deepEqual(r2.걸림.map((x) => x.경로), ['g/index.html']);
+  assert.match(r2.걸림[0].이유, /aria-required-children/);
+
+  // r6 GA3: 공개본 390px axe 실패 + 새 JS 오류로 차단될 때 「모두 새것으로 봤다」 대신 제외 알림이 나간다
+  const r3 = await 점검.점검하기({
+    항목들: [항('g/index.html', '바꿈', 후보.get('g/index.html')), 항('n/index.html', '새', 후보.get('n/index.html'))],
+    후보읽기: 판읽개(후보), 공개읽기: 판읽개(공개), 후보있나: (p) => 후보.has(p), env: 평시env,
+    원격가능: () => true,
+    원격열기: async ({ 후보포트, 공개포트, 토큰 }) => ({
+      이름: '원격', 원격: true, 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` },
+      끊김: () => false, 닫기: async () => {},
+    }),
+    브라우저열기: async () => { throw new Error('로컬 크롬을 못 찾았다'); },
+    브라우저재기: async (a) => {
+      if (/\/n\/$/.test(a.주소)) return { 주소: a.주소, 실림: false, 오류: [], 콘솔: [], axe: {}, 문제: 'Page.navigate가 30초 안에 답하지 않았다' };
+      const 공개판 = a.주소.includes(String(new URL(a.브라우저.주소맵.공개본).port));
+      if (공개판) return { 주소: a.주소, 실림: true, 오류: [], 콘솔: [], axe: { 좁은: { 오류: 'axe 60초 초과' }, 넓은: { 어긴것: [] } }, 문제: null };
+      return {
+        주소: a.주소, 실림: true,
+        오류: [{ 말: 'TypeError: 새 오류', 곳: '', 열쇠: 점검.열쇠로('TypeError: 새 오류'), 수: 1 }],
+        콘솔: [], axe: { 좁은: { 어긴것: [치명] }, 넓은: { 어긴것: [] } }, 문제: null,
+      };
+    },
+  });
+  assert.equal(r3.결과, '걸림', JSON.stringify(r3));
+  assert.ok(!r3.알림.some((x) => /모두 새것으로 봤다/.test(x.이유)), JSON.stringify(r3.알림));
+  assert.ok(r3.알림.some((x) => /원격 확정 차단 판정에서 제외했다/.test(x.이유)), JSON.stringify(r3.알림));
+
+  // r6 GA5: Fetch.enable이 실패하고 ssh가 종료 대기 안에 안 끝났으면 던진 오류에 e.ssh끝이 붙는다
+  let 좀비;
+  const 열림 = 원격.원격크롬열기({
+    후보포트: 51001, 공개포트: 51002, 토큰: 'tok-fail', 일꾼서버: 켜진서버(), 기다림ms: 500,
+    spawnImpl: () => {
+      좀비 = 가짜ssh({ 자동답: false });
+      // kill · stdin.end 뒤에도 즉시 exit를 내지 않는 지연 종료 ssh 모의
+      좀비.kill = () => { 좀비.죽임++; return true; };
+      좀비.stdin.removeAllListeners('finish');
+      좀비.on('보냄', (m) => {
+        if (m.method === 'Fetch.enable') 좀비.답({ id: m.id, error: { message: 'fetch disabled' } });
+        if (m.method === 'Browser.close') 좀비.답({ id: m.id, result: {} });
+      });
+      return 좀비;
+    },
+  });
+  await new Promise((r) => setImmediate(r));
+  좀비.할당(42001, 51001); 좀비.할당(42002, 51002); 좀비.답({ __bridge: 'ready' });
+  let 잡은오류 = null;
+  try { await 열림; } catch (e) { 잡은오류 = e; }
+  assert.ok(잡은오류 && /fetch disabled/.test(잡은오류.message), String(잡은오류));
+  assert.ok(잡은오류.ssh끝 && typeof 잡은오류.ssh끝.then === 'function', 'r6 GA5: Fetch.enable 실패에도 미종료 ssh끝 Promise가 붙는다');
+  좀비.끝(null, 'SIGKILL');
+  await 잡은오류.ssh끝;
+});
+
+test('r7 GA1 · GA2 · 브리지 닫힘 전 수집한 새 쪽 오류 보존 및 단독 재측정 렌더러 멈춤 보존', async () => {
+  const 후보 = new Map([['g/index.html', 쪽('<p>바꿈</p>')], ['n/index.html', 쪽('<p>새 쪽</p>')]]);
+  const 공개 = new Map([['g/index.html', 쪽('<p>앞</p>')]]);
+
+  // r7 GA1: 새 쪽에서 잡히지 않은 TypeError를 수집한 뒤 1440px 전환 중 원격 브리지가 닫히고 로컬 크롬도 못 열면 수집된 오류를 걸림으로 보존한다
+  const r1 = await 점검.점검하기({
+    항목들: [항('n/index.html', '새', 후보.get('n/index.html'))],
+    후보읽기: 판읽개(후보), 공개읽기: 판읽개(new Map()), 후보있나: (p) => 후보.has(p), env: 평시env,
+    원격가능: () => true,
+    원격열기: async ({ 후보포트, 공개포트, 토큰 }) => ({
+      이름: '원격', 원격: true, 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` },
+      끊김: () => true, 닫기: async () => {},
+    }),
+    브라우저열기: async () => { throw new Error('로컬 크롬을 못 찾았다'); },
+    브라우저재기: async (a) => ({
+      주소: a.주소, 실림: true,
+      오류: [{ 말: 'TypeError: 1440 전환 전 수집된 오류', 곳: '/n/app.js:1', 열쇠: 점검.열쇠로('TypeError: 1440 전환 전 수집된 오류'), 수: 1 }],
+      콘솔: [], axe: { 좁은: { 어긴것: [] } }, 문제: '원격 브리지가 닫혔다',
+    }),
+  });
+  assert.equal(r1.결과, '걸림', JSON.stringify(r1));
+  assert.deepEqual(r1.걸림.map((x) => x.경로), ['n/index.html']);
+  assert.match(r1.걸림[0].이유, /1440 전환 전 수집된 오류/);
+
+  // r7 GA2: 첫 측정 시간 초과 뒤 단독 재측정에서 렌더러가 멈추고(재시도 설명 꼬리 붙음), 이어진 공개본 재측정에서 브리지가 닫혀 로컬 크롬도 못 열면 차단을 보존한다
+  let 끊김 = false;
+  let 후보호출 = 0;
+  let 공개호출 = 0;
+  const r2 = await 점검.점검하기({
+    항목들: [항('g/index.html', '바꿈', 후보.get('g/index.html'))],
+    후보읽기: 판읽개(후보), 공개읽기: 판읽개(공개), 후보있나: (p) => 후보.has(p), env: 평시env,
+    원격가능: () => true,
+    원격열기: async ({ 후보포트, 공개포트, 토큰 }) => ({
+      이름: '원격', 원격: true, 토큰, 주소맵: { 후보: `http://localhost:${후보포트}`, 공개본: `http://localhost:${공개포트}` },
+      끊김: () => 끊김, 닫기: async () => {},
+    }),
+    브라우저열기: async () => { throw new Error('로컬 크롬을 못 찾았다'); },
+    브라우저재기: async (a) => {
+      const 공개판 = a.주소.includes(String(new URL(a.브라우저.주소맵.공개본).port));
+      if (공개판) {
+        공개호출++;
+        if (공개호출 === 1) return { 주소: a.주소, 실림: true, 오류: [], 콘솔: [], axe: { 좁은: { 어긴것: [] }, 넓은: { 어긴것: [] } }, 문제: null };
+        끊김 = true;
+        return { 주소: a.주소, 실림: false, 오류: [], 콘솔: [], axe: {}, 문제: '원격 브리지가 닫혔다' };
+      }
+      후보호출++;
+      if (후보호출 === 1) return { 주소: a.주소, 실림: false, 오류: [], 콘솔: [], axe: {}, 문제: 'Target.createBrowserContext가 30초 안에 답하지 않았다' };
+      return { 주소: a.주소, 실림: false, 오류: [], 콘솔: [], axe: {}, 문제: '쪽이 무너졌다(렌더러 멈춤)', 페이지확정실패: true };
+    },
+  });
+  assert.equal(r2.결과, '걸림', JSON.stringify(r2));
+  assert.deepEqual(r2.걸림.map((x) => x.경로), ['g/index.html']);
+  assert.match(r2.걸림[0].이유, /렌더러 멈춤.*혼자 한 번 더 재도/);
 });

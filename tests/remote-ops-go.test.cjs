@@ -519,3 +519,119 @@ test('받기.cjs 3종 오류 매핑 및 SYNK_REMOTE_OPS_GO=0 폴백 실행 확�
     assert.match(r.알림.join('\n'), /SSH_START_FAILED/);
   }
 });
+
+// ── install.cjs --remote-worker(synk-worker-1 리눅스 바이너리 단일 포인터 원자 교체) ──
+function 원격설치판(t, { versionOut = '{"ok":true,"os":"linux","arch":"amd64","version":"x"}', stageStatus = 0, swapStatus = 0, 주소 = '203.0.113.9' } = {}) {
+  const dir = makeTempDir(t, 'remote-worker');
+  const bin = path.join(dir, 'synk-remote-ops-linux-amd64');
+  const bytes = Buffer.from('\x7fELF-dummy-linux-binary');
+  fs.writeFileSync(bin, bytes);
+  const meta = { sourceSha256: 'src-sha', goVersion: 'go1.26', linuxBuild: { path: bin, sha256: sha256(bytes) } };
+  const 부름 = [];
+  const spawnSyncImpl = (cmd, args, opts) => {
+    const command = args[args.length - 1];
+    부름.push({ cmd, args, command, input: opts.input });
+    if (command.includes('/synk-remote-ops" version')) return { status: stageStatus, stdout: stageStatus === 0 ? `${versionOut}\n` : '', stderr: stageStatus === 0 ? '' : 'exec format error' };
+    if (command.includes('mv -Tf')) return { status: swapStatus, stdout: '', stderr: swapStatus ? 'mv: disk full' : '' };
+    if (command.includes('flock -x 9') && command.includes('rm -rf --')) return { status: 0, stdout: '', stderr: '' };
+    return { status: 99, stdout: '', stderr: 'unexpected' };
+  };
+  const 일꾼서버 = { 주소얻기: async (o) => { 일꾼서버.마지막 = o; return 주소; }, ssh인자: (a) => ['-i', 'k', `runner@${a}`] };
+  return { meta, bytes, 부름, spawnSyncImpl, 일꾼서버 };
+}
+
+test('installRemoteWorker: 버전 디렉터리에 올려 원격 version을 본 뒤 current 심볼릭 링크 하나만 mv -Tf 단일 rename으로 교체한다(r4 GA4)', async (t) => {
+  const 판 = 원격설치판(t);
+  const r = await 설치기.installRemoteWorker({ meta: 판.meta, 일꾼서버: 판.일꾼서버, spawnSyncImpl: 판.spawnSyncImpl });
+  assert.deepEqual(판.일꾼서버.마지막, { 켜기: false, 최대기다림초: 10 }, '서버를 켜지 않는다');
+  assert.equal(판.부름.length, 2);
+  const [올림, 교체] = 판.부름;
+  assert.equal(올림.cmd, 'ssh');
+  assert.ok(올림.args.includes('runner@203.0.113.9'));
+  const stageMatch = /^mkdir -p "\$HOME\/\.local\/share\/synk\/remote-ops-go\/releases\/(\d+\.[0-9a-f]{8})" && cat > "\$HOME\/\.local\/share\/synk\/remote-ops-go\/releases\/\1\/synk-remote-ops" && chmod 755 "\$HOME\/\.local\/share\/synk\/remote-ops-go\/releases\/\1\/synk-remote-ops" && "\$HOME\/\.local\/share\/synk\/remote-ops-go\/releases\/\1\/synk-remote-ops" version$/.exec(올림.command);
+  assert.ok(stageMatch, `고유 버전 디렉터리 업로드 명령이어야 한다: ${올림.command}`);
+  const [, tag] = stageMatch;
+  const dir = '$HOME/.local/share/synk/remote-ops-go';
+  const rel = `releases/${tag}`;
+  assert.ok(Buffer.compare(Buffer.from(올림.input), 판.bytes) === 0, '바이너리 바이트를 stdin으로 보낸다');
+  assert.equal(
+    교체.command,
+    `mkdir -p "${dir}" && (flock -x 9 && prev="$(readlink "${dir}/current" 2>/dev/null || true)" && cat > "${dir}/${rel}/installed.json" && ln -sfn "${rel}" "${dir}/current.${tag}.link" && mv -Tf "${dir}/current.${tag}.link" "${dir}/current" && { case "$prev" in *..*|*/*/*) ;; releases/[0-9]*.[0-9a-f]*) if [ "$prev" != "${rel}" ]; then rm -rf -- "${dir}/$prev"; fi ;; esac; rm -f "${dir}/synk-remote-ops" "${dir}/installed.json"; true; }) 9>>"${dir}/.install.lock"`,
+  );
+  const 원격메타 = JSON.parse(교체.input);
+  assert.deepEqual(Object.keys(원격메타).sort(), ['arch', 'exeSha256', 'goVersion', 'installedAt', 'os', 'schema', 'sourceSha256']);
+  assert.equal(원격메타.schema, 설치기.SCHEMA);
+  assert.equal(원격메타.exeSha256, sha256(판.bytes));
+  assert.equal(원격메타.sourceSha256, 'src-sha');
+  assert.deepEqual([원격메타.os, 원격메타.arch], ['linux', 'amd64']);
+  assert.equal(r.ok, true);
+  assert.equal(r.exeSha256, sha256(판.bytes));
+});
+
+test('installRemoteWorker: --skip-linux와 --remote-worker는 함께 못 쓰고, Linux 빌드가 없거나 서버가 꺼져 있으면 ssh 없이 던진다', async (t) => {
+  assert.throws(() => 설치기.parseArgs(['--skip-linux', '--remote-worker']), /--skip-linux와 함께 쓸 수 없습니다/);
+  assert.equal(설치기.parseArgs(['--remote-worker', '--json']).remoteWorker, true);
+  assert.equal(설치기.parseArgs([]).remoteWorker, false);
+  const 판 = 원격설치판(t);
+  await assert.rejects(설치기.installRemoteWorker({ meta: { linuxBuild: null }, 일꾼서버: 판.일꾼서버, spawnSyncImpl: 판.spawnSyncImpl }), /Linux amd64 빌드가 없습니다/);
+  const 꺼짐 = { 주소얻기: async () => null, ssh인자: () => [] };
+  await assert.rejects(설치기.installRemoteWorker({ meta: 판.meta, 일꾼서버: 꺼짐, spawnSyncImpl: 판.spawnSyncImpl }), /꺼져 있거나 SSH로 닿지 않아/);
+  const 변조 = { ...판.meta, linuxBuild: { ...판.meta.linuxBuild, sha256: 'f'.repeat(64) } };
+  await assert.rejects(설치기.installRemoteWorker({ meta: 변조, 일꾼서버: 판.일꾼서버, spawnSyncImpl: 판.spawnSyncImpl }), /sha256/);
+  assert.equal(판.부름.length, 0);
+});
+
+test('installRemoteWorker: 원격 version이 실패하거나 교체 실패 시 flock 안에서 미승격 자기 스테이징만 정리한다(r4 GA4)', async (t) => {
+  for (const 경우 of [
+    { stageStatus: 126 },
+    { versionOut: '{"ok":true,"os":"linux","arch":"arm64"}' },
+    { versionOut: '{"ok":false,"os":"linux","arch":"amd64"}' },
+    { versionOut: 'not json' },
+  ]) {
+    const 판 = 원격설치판(t, 경우);
+    await assert.rejects(설치기.installRemoteWorker({ meta: 판.meta, 일꾼서버: 판.일꾼서버, spawnSyncImpl: 판.spawnSyncImpl }), /synk-worker-1/, JSON.stringify(경우));
+    assert.ok(!판.부름.some((x) => /mv -Tf/.test(x.command)), `mv -Tf 미실행 ${JSON.stringify(경우)}`);
+    assert.match(판.부름.at(-1).command, /flock -x 9 && \{ rm -f ".*current\.(\d+\.[0-9a-f]{8})\.link"; cur="\$\(readlink .*current.*\)"; if \[ "\$cur" != "releases\/\1" \]; then rm -rf -- ".*releases\/\1"; fi; \}/);
+  }
+  const 판 = 원격설치판(t, { swapStatus: 1 });
+  await assert.rejects(설치기.installRemoteWorker({ meta: 판.meta, 일꾼서버: 판.일꾼서버, spawnSyncImpl: 판.spawnSyncImpl }), /설치 교체에 실패.*disk full/);
+  assert.match(판.부름.at(-1).command, /flock -x 9 && \{ rm -f /);
+});
+
+test('원격고속엔진: current 심볼릭 링크 버전 디렉터리를 안전하게 해석하고 releases 밖 탈출 · 비링크 변조는 차단한다(r4 GA4)', (t) => {
+  const srcBin = 엔진.verifiedBinary();
+  assert.ok(srcBin, '호스트 Go 바이너리가 설치되어 있어야 한다');
+  const root = makeTempDir(t, 'current-pointer');
+  const relDir = path.join(root, 'releases', '1234.abcd1234');
+  fs.mkdirSync(relDir, { recursive: true });
+  const dstBin = path.join(relDir, 설치기.BINARY_NAME);
+  fs.copyFileSync(srcBin, dstBin);
+  const meta = {
+    schema: 설치기.SCHEMA,
+    sourceSha256: 설치기.sourceDigest(),
+    exeSha256: sha256(fs.readFileSync(dstBin)),
+  };
+  fs.writeFileSync(path.join(relDir, 'installed.json'), JSON.stringify(meta));
+  const currentLink = path.join(root, 'current');
+  let symlinkOk = true;
+  try {
+    fs.symlinkSync(path.join('releases', '1234.abcd1234'), currentLink, process.platform === 'win32' ? 'junction' : 'dir');
+  } catch {
+    symlinkOk = false;
+  }
+  if (symlinkOk) {
+    const resolved = 엔진.verifiedBinary({ installDir: root });
+    assert.equal(resolved, path.join(fs.realpathSync(relDir), 설치기.BINARY_NAME));
+    // releases 밖을 가리키는 심볼릭 링크 탈출 차단
+    const outside = makeTempDir(t, 'outside-release');
+    fs.copyFileSync(srcBin, path.join(outside, 설치기.BINARY_NAME));
+    fs.writeFileSync(path.join(outside, 'installed.json'), JSON.stringify(meta));
+    fs.unlinkSync(currentLink);
+    fs.symlinkSync(outside, currentLink, process.platform === 'win32' ? 'junction' : 'dir');
+    assert.equal(엔진.verifiedBinary({ installDir: root }), null, 'releases 밖을 가리키는 current는 차단');
+    fs.unlinkSync(currentLink);
+  }
+  // current가 심볼릭 링크가 아닌 일반 파일/폴더로 변조되면 Fail-Closed
+  fs.mkdirSync(currentLink);
+  assert.equal(엔진.verifiedBinary({ installDir: root }), null, '일반 폴더 current는 차단');
+});

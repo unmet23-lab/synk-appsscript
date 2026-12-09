@@ -10,7 +10,7 @@
  *   그 토큰이 state.json의 살아 있는 자리와 맞을 때만 통과하고, 만료 · 반환된 토큰은 일반 입장으로 줄을 선다(GA12).
  * 끄기: SYNK_LOAD_GUARD=off(이 설계의 모든 새 가드) 또는 SYNK_EGO_QUEUE=off(이 차례만).
  *
- *   const { ego실행감싸기 } = require('./lib/ego차례.js');
+ *   const { ego실행감싸기 } = require("./lib/ego차례.js"); // tools/ 아래 도구에서(관문 모듈 시험이 주석 속 예시를 의존으로 읽지 않게 큰따옴표)
  *   await ego실행감싸기({ tag: 'argonweb' }, async (손잡이) => { ... });
  */
 const fs = require('node:fs');

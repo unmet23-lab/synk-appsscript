@@ -1868,7 +1868,9 @@ function 결과요약(후보) {
 // 판정기 허용 줄 「Gated synk.im publish」의 앞머리 git diff는 이 파일만 본다. 이 파일이 믿는 검수 · 점검 모듈도 올라간 판이어야
 // 어느 세션의 미커밋 · 안 올린 고침이 관문을 타고 나가지 않는다(2026-11-09). 잣대는 앞머리와 같다(origin/master와 같은가).
 const 관문모듈 = ['tools/검수묶음.mjs', 'tools/lib/검수증명.mjs', 'tools/lib/검수생성물.mjs', 'tools/lib/검수캡처.mjs', 'tools/lib/공개전점검.js', 'tools/lib/사이트방문범위.js', 'tools/lib/크롬조종.js', 'tools/접근성검사.js',
-  'tools/lib/import엇갈림.js', 'tools/lib/importmap-csp.cjs', 'tools/lib/올림장부.cjs', 'tools/lib/GPT검수모델.js', 'tools/lib/거둔말.json', 'tools/lib/PC백엔드후보.mjs'];
+  'tools/lib/import엇갈림.js', 'tools/lib/importmap-csp.cjs', 'tools/lib/올림장부.cjs', 'tools/lib/GPT검수모델.js', 'tools/lib/거둔말.json', 'tools/lib/PC백엔드후보.mjs',
+  // 공개 전 점검의 동시성 · 원격 일꾼 서버 크롬(2026-12-09) — 점검 판정이 이 모듈들을 거친다
+  'tools/lib/ego차례.js', 'tools/lib/OS잠금.js', 'tools/lib/공개전점검원격.js', 'tools/일꾼서버.js'];
 function 관문모듈다름(돌리기 = (인자) => spawnSync('git', 인자, { cwd: path.resolve(__dirname, '..'), encoding: 'utf8', windowsHide: true })) {
   // :/ = 저장소 뿌리 기준(도구를 다른 자리에 복사해 돌려도 빈 결과로 통과하지 않게)
   const 읽기 = args => {

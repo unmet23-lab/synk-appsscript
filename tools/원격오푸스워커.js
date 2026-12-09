@@ -3511,6 +3511,11 @@ async function 실행(argv, env = process.env, 덧 = {}) {
           ts: new Date().toISOString(), runId, requestedMode: 'remote-direct',
           resolvedTarget: 원격감 ? 'remote' : 'aborted', reasonCode: 원격감 ? 'remote-direct' : 'remote-precheck-failed',
           exitCode: 종료코드, durationMs: Date.now() - 시작ms, model: 옵션.model,
+          ...(() => {
+            let 출처 = null;
+            try { 출처 = 라우팅장부.출처태그({ 작업폴더: 옵션.작업폴더 || process.cwd(), env }); } catch { 출처 = null; }
+            return 출처 ? { source: 출처 } : {};
+          })(),
         });
       } catch { /* 장부 쓰기 실패는 워커 종료 코드를 바꾸지 않는다 */ }
     }

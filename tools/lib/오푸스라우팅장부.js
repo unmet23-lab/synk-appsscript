@@ -3,13 +3,15 @@
  * 오푸스 라우팅 장부 — 오푸스워커 실행 1회당 완료 레코드 1줄을 .tmp/opus-routing.jsonl에 남기고(5 MiB 로테이션),
  * --동기화경로 인자를 정규화한다(설계 docs/설계_PC부하분산_3축_무중단_20261209.md 3-2-1 · 3-2-2, 축 2).
  *
- * - 레코드: { ts, runId, requestedMode, resolvedTarget, reasonCode, exitCode, durationMs, model } — 비밀 · 지시문 원문 · 개인정보 없음.
+ * - 레코드: { ts, runId, requestedMode, resolvedTarget, reasonCode, exitCode, durationMs, model, source? } — 비밀 · 지시문 원문 · 개인정보 없음.
+ *   source는 출처태그()가 만든 작업 폴더 이름표(워크트리 이름 등)다 — 홈 폴더 · 드라이브 뿌리면 'home' · 'root'로 바꿔 계정명을 남기지 않는다.
  * - 쓰기 실패는 던지지 않는다(워커 종료 코드를 바꾸지 않는다).
  * - 끄기: SYNK_LOAD_GUARD=off(이 설계의 모든 새 가드 · tools/lib/ego차례.js 가드꺼짐과 같은 규칙).
  */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { 가드꺼짐 } = require('./ego차례.js');
 
 const 저장소루트 = path.resolve(__dirname, '..', '..');
@@ -97,4 +99,43 @@ function 동기화경로안(p, 목록, { platform = process.platform } = {}) {
   return 목록.some(x => { const pre = 접기(x); return q === pre || q.startsWith(`${pre}/`); });
 }
 
-module.exports = { 가드꺼짐, 저장소루트, 기본장부파일, 기본장부파일경로, 장부최대, 로컬사유목록, 장부기록, 동기화경로풀기, 동기화경로안 };
+// 허용 출처 화이트리스트(r4 GA5): 임의 폴더 이름 대신 고정 표지 · 불투명 경로 해시(dir-<8hex>)만 장부 · 텔레그램에 남긴다.
+const 허용출처표지 = new Set(['home', 'root', 'user-dir', 'SYNK-appsscript']);
+const 불투명출처꼴 = /^dir-[0-9a-f]{8}$/;
+
+/**
+ * 장부 출처 이름표 정제(쓰기 · 아침점검 읽기 공통, GA5 · r2 GA10 · r3 GA1/GA5 · r4 GA5) —
+ * 화이트리스트(home · root · user-dir · SYNK-appsscript · dir-<8hex>)만 그대로 통과시키고,
+ * 과거 장부에 남은 임의 폴더명 · 계정명 · 이메일 · 다국어 도메인 변형(예: alice_example.__)은 모두 'user-dir'로 가린다.
+ */
+function 출처안전정제(이름) {
+  if (이름 == null) return null;
+  const 원 = String(이름).trim();
+  if (!원) return null;
+  if (허용출처표지.has(원) || 불투명출처꼴.test(원)) return 원;
+  return 'user-dir';
+}
+
+/**
+ * 장부 레코드의 source(출처) 불투명 식별자 —
+ * 실제 홈('home') · 드라이브 뿌리('root') · 공용 저장소('SYNK-appsscript')만 고정 표지로 쓰고,
+ * 나머지 모든 작업 폴더는 정규화 경로의 SHA-256 앞 8자리(`dir-<8hex>`)로 기록해 폴더명 · 계정명 · 이메일 · 도메인 유출을 구조적으로 차단한다(r4 GA5).
+ */
+function 출처태그({ 작업폴더, home = os.homedir(), platform = process.platform } = {}) {
+  if (작업폴더 == null || !String(작업폴더).trim()) return null;
+  const P = platform === 'win32' ? path.win32 : path.posix;
+  const abs = P.resolve(String(작업폴더));
+  const base = P.basename(abs);
+  const 홈 = home ? P.resolve(String(home)) : '';
+  const 같은홈 = Boolean(홈 && (platform === 'win32' ? abs.toLowerCase() === 홈.toLowerCase() : abs === 홈));
+  const 뿌리 = !base || abs === P.parse(abs).root || (platform === 'win32' && /^[A-Za-z]:[\\/]?$/.test(base));
+  if (같은홈) return 'home';
+  if (뿌리) return 'root';
+  if (base === 'SYNK-appsscript') return 'SYNK-appsscript';
+  // r5 GA4: 역슬래시(\) 구분자 정규화는 Windows에만 적용해 Linux의 역슬래시 포함 폴더명과 하위 경로가 충돌하지 않게 한다.
+  const norm = platform === 'win32' ? abs.toLowerCase().replace(/\\/g, '/') : abs;
+  const hash = crypto.createHash('sha256').update(`synk-opus-source-v1:${norm}`).digest('hex').slice(0, 8);
+  return `dir-${hash}`;
+}
+
+module.exports = { 출처태그, 출처안전정제, 가드꺼짐, 저장소루트, 기본장부파일, 기본장부파일경로, 장부최대, 로컬사유목록, 장부기록, 동기화경로풀기, 동기화경로안 };

@@ -1104,6 +1104,12 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   const 장부모드 = typeof 덧.요청모드덧 === 'string' && 덧.요청모드덧 ? 덧.요청모드덧 : 모드;
   let 최종타깃 = 'local', 최종사유 = null, 종료코드 = 1;
   const 로컬 = () => (덧.실행로컬 || 실행로컬)(옵션, 원래, env);
+  // 장부 source — unspecified_local이 어느 작업 폴더(워크트리)에서 왔는지 아침점검이 보이게. 계정명 · 홈 경로는 남기지 않는다.
+  const 출처덧 = () => {
+    let 출처 = null;
+    try { 출처 = 라우팅장부.출처태그({ 작업폴더: 옵션.작업폴더 || process.cwd(), env }); } catch { 출처 = null; }
+    return 출처 ? { source: 출처 } : {};
+  };
   try {
     종료코드 = await 라우팅본문();
     return 종료코드;
@@ -1116,6 +1122,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
         라우팅장부.장부기록(덧.장부파일 || 라우팅장부.기본장부파일경로(env), {
           ts: new Date().toISOString(), runId, requestedMode: 장부모드, resolvedTarget: 최종타깃, reasonCode: 최종사유,
           exitCode: 종료코드, durationMs: Date.now() - 시작ms, model: 옵션.model,
+          ...출처덧(),
         });
       } catch { /* 장부를 못 써도 워커 종료 코드는 바꾸지 않는다 */ }
     }

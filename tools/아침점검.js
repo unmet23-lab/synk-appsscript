@@ -441,18 +441,80 @@ function 오푸스라우팅점검({ 장부파일, 지금 = new Date(), env = pro
   const remoteFailPct = remote ? Math.round((remoteFailed / remote) * 100) : null;
   // 실패율 50%는 반올림한 백분율이 아니라 정수로 견준다(GB15) — 50/101(49.50%)이 반올림 50%로 경보를 내지 않게
   const 원격실패경보 = remote >= 4 && remoteFailed * 2 >= remote;
+  // unspecified_local이 3건 이상이면 레코드의 source(작업 폴더 이름표) 상위 3개를 재정제(r2 GA10)해 텔레그램 240자 상한 안에서 detail 끝에 덧붙인다(GA7 · r2 GA6).
+  const 상위출처 = [];
+  if (unspecifiedLocal >= 3) {
+    const { 출처안전정제 } = require('./lib/오푸스라우팅장부.js');
+    const 셈 = new Map();
+    for (const r of 목록) {
+      if (r.resolvedTarget !== 'local' || r.reasonCode !== 'unspecified_local') continue;
+      if (typeof r.source !== 'string' || !r.source.trim()) continue;
+      const 이름 = 출처안전정제(r.source, { env });
+      if (!이름) continue;
+      셈.set(이름, (셈.get(이름) || 0) + 1);
+    }
+    상위출처.push(...[...셈].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3));
+  }
   let event = null;
   if (unspecifiedLocal >= 3 || 원격실패경보) {
     const 까닭 = [];
     if (unspecifiedLocal >= 3) 까닭.push(`사유 없는 --로컬(unspecified_local) ${unspecifiedLocal}건`);
     if (원격실패경보) 까닭.push(`원격 실패 ${remoteFailed}/${remote}건(${remoteFailPct}%)`);
+    const 기본설명 = `최근 24시간 ${total}건 중 원격 ${remote}건(${remotePct ?? 0}%) · 로컬 ${local}건 · unspecified_local ${unspecifiedLocal}건 · 원격 실패 ${remoteFailed}건${remoteFailPct == null ? '' : `(${remoteFailPct}%)`} · ${까닭.join(' · ')}`;
+    let 출처글 = '';
+    if (상위출처.length) {
+      const 접두 = ' · 출처: ';
+      const 한도 = 240 - 기본설명.length - 접두.length;
+      const 원본조각 = 상위출처.map(([이름, n]) => `${이름}(${n})`).join(', ');
+      if (원본조각.length <= 한도) {
+        // 전체가 240자 안에 들어오면 한 글자도 자르지 않고 그대로 둔다(r2 GA6).
+        출처글 = `${접두}${원본조각}`;
+      } else if (한도 >= 6) {
+        // 넘칠 때만 짧은 항목 폭을 먼저 보전하고 긴 항목만 남은 폭 안에서 자른다.
+        const 항들 = 상위출처.map(([이름, n]) => ({ 이름, 꼬리: `(${n})` }));
+        const 구분폭 = (항들.length - 1) * 2;
+        const 꼬리합 = 항들.reduce((s, x) => s + x.꼬리.length, 0);
+        let 남은이름폭 = 한도 - 구분폭 - 꼬리합;
+        const 길이들 = 항들.map((x) => x.이름.length);
+        const 고정 = new Array(항들.length).fill(false);
+        while (남은이름폭 > 0) {
+          const 미정 = 길이들.map((l, idx) => (고정[idx] ? -1 : idx)).filter((idx) => idx >= 0);
+          if (!미정.length) break;
+          const 몫 = Math.floor(남은이름폭 / 미정.length);
+          const 짧은 = 미정.filter((idx) => 길이들[idx] <= 몫);
+          if (!짧은.length) {
+            let 나머지 = 남은이름폭 - 몫 * 미정.length;
+            for (const idx of 미정) {
+              길이들[idx] = Math.max(1, 몫 + (나머지 > 0 ? 1 : 0));
+              if (나머지 > 0) 나머지--;
+              고정[idx] = true;
+            }
+            break;
+          }
+          for (const idx of 짧은) { 고정[idx] = true; 남은이름폭 -= 길이들[idx]; }
+        }
+        const 조각들 = [];
+        let 쓴폭 = 0;
+        for (let i = 0; i < 항들.length; i++) {
+          const { 이름: 원이름, 꼬리 } = 항들[i];
+          const 허용 = Math.max(1, 길이들[i]);
+          const 이름 = 원이름.length > 허용 ? (허용 >= 2 ? `${원이름.slice(0, 허용 - 1)}…` : 원이름.slice(0, 1)) : 원이름;
+          const 항 = `${이름}${꼬리}`;
+          const 더함 = (조각들.length ? 2 : 0) + 항.length;
+          if (쓴폭 + 더함 > 한도) break;
+          조각들.push(항);
+          쓴폭 += 더함;
+        }
+        if (조각들.length) 출처글 = `${접두}${조각들.join(', ')}`;
+      }
+    }
     event = {
       id: 'opus-routing-anomaly',
       kind: 'opus_routing',
       needs_attention: true,
       notify: true,
       title: `오푸스 워커 라우팅 점검 필요 (원격 ${remotePct ?? 0}% · unspecified_local ${unspecifiedLocal}건 · 원격 실패 ${remoteFailed}건)`,
-      detail: `최근 24시간 ${total}건 중 원격 ${remote}건(${remotePct ?? 0}%) · 로컬 ${local}건 · unspecified_local ${unspecifiedLocal}건 · 원격 실패 ${remoteFailed}건${remoteFailPct == null ? '' : `(${remoteFailPct}%)`} · ${까닭.join(' · ')}`,
+      detail: `${기본설명}${출처글}`,
     };
   }
   return { total, remote, local, remotePct, unspecifiedLocal, remoteFailed, remoteFailPct, event };
