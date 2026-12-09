@@ -190,7 +190,10 @@ test('단일 <h1>과 prefers-reduced-motion, focus-visible, 조합 테마 안전
   assert.match(css, /\.sr-only/);
   assert.match(css, /body\.theme-dark\.accent-black/);
   assert.match(css, /body\.theme-light\.accent-coral/);
-  assert.match(css, /\/assets\/v11\/synk-sans-v11\.woff2/);
+  assert.match(css, /\/assets\/v13\/fonts\/SUIT\.woff2/);
+  assert.match(css, /\/assets\/v13\/fonts\/InterTight\.woff2/);
+  assert.doesNotMatch(css, /\/assets\/v11\//);
+  assert.match(css, /@media \(hover: hover\)/);
   for (const [rel, content] of files.entries()) {
     if (!rel.endsWith('.html')) continue;
     const h1Count = (content.match(/<h1[\s>]/g) || []).length;

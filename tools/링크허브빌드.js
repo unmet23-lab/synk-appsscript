@@ -14,7 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const DEFAULT_SRC = path.join(ROOT, 'experiences', 'synk-go-hub', 'links.json');
 const DEFAULT_DIST = path.join(ROOT, 'experiences', 'synk-go-hub', 'dist');
 const BRAND_DIR = path.join(ROOT, 'experiences', 'synk-go-hub', 'assets', 'brand');
-const RAW_LOGO_SVG = fs.readFileSync(path.join(BRAND_DIR, 'synk-master-white.svg'), 'utf8').trim();
+const RAW_LOGO_SVG = fs.readFileSync(path.join(BRAND_DIR, 'synk-master-white.svg'), 'utf8').replace(/\r\n/g, '\n').trim();
 const MASTER_LOGO_SVG = RAW_LOGO_SVG
   .replace('<svg ', '<svg class="brand-svg" aria-hidden="true" ')
   .replace(/fill="#FFFFFF"/gi, 'fill="currentColor"');
@@ -23,7 +23,7 @@ if (!MASTER_LOGO_SVG.includes('fill="currentColor"')) {
 }
 const FAVICON_DATA_URI =
   'data:image/svg+xml,' +
-  encodeURIComponent(fs.readFileSync(path.join(BRAND_DIR, 'favicon.svg'), 'utf8').trim());
+  encodeURIComponent(fs.readFileSync(path.join(BRAND_DIR, 'favicon.svg'), 'utf8').replace(/\r\n/g, '\n').trim());
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const THEME_SET = new Set(['light', 'dark']);
@@ -202,13 +202,23 @@ function validateConfig(raw) {
 function buildCss() {
   return `@font-face {
   font-family: 'SYNK Sans';
-  src: url('/assets/v11/synk-sans-v11.woff2') format('woff2');
+  src: url('/assets/v13/fonts/SUIT.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter Tight';
+  src: url('/assets/v13/fonts/InterTight.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
+  --font-kr: 'SYNK Sans', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif;
+  --font-mix: 'Inter Tight', 'SYNK Sans', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif;
   --bg: #FFFFFF;
   --surface: #FFFFFF;
   --surface-hover: #F5F5F5;
@@ -327,10 +337,14 @@ body {
   min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
-  font-family: 'SYNK Sans', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif;
+  font-family: var(--font-kr);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+html[lang^="en"] body {
+  font-family: var(--font-mix);
 }
 
 .shell {
@@ -368,6 +382,7 @@ body {
 }
 
 .brand-sub {
+  font-family: var(--font-mix);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -385,6 +400,7 @@ body {
   border: 1px solid var(--border);
   background: var(--pill-bg);
   color: var(--pill-ink);
+  font-family: var(--font-mix);
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -436,13 +452,15 @@ main {
   transition: background-color 0.16s ease, transform 0.16s ease;
 }
 
-.card-featured:hover {
-  background: var(--feat-bg-hover);
-  transform: translateY(-1px);
-}
+@media (hover: hover) {
+  .card-featured:hover {
+    background: var(--feat-bg-hover);
+    transform: translateY(-1px);
+  }
 
-.card-featured:hover .feat-cta {
-  color: var(--feat-cta-hover);
+  .card-featured:hover .feat-cta {
+    color: var(--feat-cta-hover);
+  }
 }
 
 .card-featured:active {
@@ -504,10 +522,12 @@ main {
   transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
 }
 
-.card-link:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-hover);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .card-link:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-hover);
+    transform: translateY(-1px);
+  }
 }
 
 .card-link:active {
@@ -545,10 +565,12 @@ main {
   transition: transform 0.16s ease, opacity 0.16s ease;
 }
 
-.card-link:hover .arrow,
-.card-featured:hover .arrow {
-  opacity: 1;
-  transform: translateX(2px);
+@media (hover: hover) {
+  .card-link:hover .arrow,
+  .card-featured:hover .arrow {
+    opacity: 1;
+    transform: translateX(2px);
+  }
 }
 
 .card-featured:focus-visible,
@@ -577,9 +599,11 @@ main {
   padding: 6px 0;
 }
 
-.foot-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .foot-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -624,7 +648,8 @@ function renderPage(page, { baseUrl, ogImage, clarityId, cssHash, canonicalPath 
   const themeColor = page.theme === 'dark' ? '#000000' : '#FFFFFF';
   const bodyClasses = [themeClass];
   if (page.accent) bodyClasses.push(`accent-${page.accent}`);
-  const srNewTabText = page.lang.toLowerCase().startsWith('en') ? ' (opens in a new tab)' : ' (새 창에서 열림)';
+  const isEn = page.lang.toLowerCase().startsWith('en');
+  const srNewTabText = isEn ? ' (opens in a new tab)' : ' (새 창에서 열림)';
   const srNewTabHtml = (external) => (external ? `<span class="sr-only">${srNewTabText}</span>` : '');
 
   const brandSubHtml = page.brandSub ? `<span class="brand-sub">${escHtml(page.brandSub)}</span>` : '';
@@ -650,6 +675,23 @@ function renderPage(page, { baseUrl, ogImage, clarityId, cssHash, canonicalPath 
     )
     .join('\n');
 
+  const bodyCopySample = [
+    page.headline,
+    page.subtitle,
+    page.footerNote,
+    page.footerLinkLabel,
+    page.featured ? `${page.featured.eyebrow} ${page.featured.title} ${page.featured.desc} ${page.featured.cta}` : '',
+    ...page.links.map((it) => `${it.title} ${it.desc}`),
+  ].join(' ');
+  const needsSuit = !isEn || /[\uac00-\ud7a3\u3131-\u318e]/.test(bodyCopySample);
+  const needsInterTight = isEn || Boolean(page.brandSub || page.handle);
+  const preloadTags = [
+    needsSuit ? '  <link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>' : '',
+    needsInterTight ? '  <link rel="preload" href="/assets/v13/fonts/InterTight.woff2" as="font" type="font/woff2" crossorigin>' : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
   return `<!doctype html>
 <html lang="${escHtml(page.lang)}" class="${escHtml(themeClass)}">
 <head>
@@ -668,7 +710,7 @@ function renderPage(page, { baseUrl, ogImage, clarityId, cssHash, canonicalPath 
   <meta property="og:image" content="${escHtml(pageOgImage)}">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}">
-  <link rel="preload" href="/assets/v11/synk-sans-v11.woff2" as="font" type="font/woff2" crossorigin>
+${preloadTags}
   <link rel="stylesheet" href="/go/style.css?v=${escHtml(cssHash)}">
   ${renderClarity(clarityId)}
 </head>

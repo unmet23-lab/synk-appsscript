@@ -2083,7 +2083,14 @@
       "publicBio": "AI 때문에 실제로 벌어진 일을 짧은 재연 영상으로 보여 드립니다.\n\nAI로 가족 목소리를 흉내 낸 전화, 멈추라는 말을 듣지 않고 메일을 지운 AI 비서, AI가 지어낸 판례를 그대로 법정에 낸 변호사처럼 실제로 있었던 사기와 실수를 다룹니다. 이야기는 공식 발표와 보도로 확인한 것만 쓰고, 끝에는 나와 가족을 지키는 방법을 한 줄로 정리합니다.\n\n부모님이나 가게 사장님, 같이 일하는 동료에게 보내 주세요.\n\nSYNK SHIFT가 만듭니다. 솔리오 PC 앱, 숏폼 자동 제작, SYNK 모티프로 복잡한 세팅 없이 실무를 돕는 AI 도구를 만듭니다.\n\n주간 AI 레이더와 브리핑 모음: https://synk.im/go/brief/\nSYNK SHIFT AI 도구: https://synk.im/shift/\nSYNK 홈페이지: https://synk.im",
       "bioStatus": "two-track-homepage-2026-12-09-published-and-publicly-verified",
       "bioVerifiedAt": "2026-12-09",
-      "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표.md"
+      "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표.md",
+      "channelLinksStatus": "primary-link-updated-2026-12-09-to-go-brief(https://synk.im/go/brief/)-published-and-public-about-rechecked",
+      "profileLinks20261209": [
+        "https://synk.im/go/brief/",
+        "https://www.youtube.com/@yuhobuilds",
+        "https://yuhobuilds.tistory.com/",
+        "https://synk.im/shift/"
+      ]
     },
     "synkbrief-instagram": {
       "brand": "SHIFT",
@@ -2239,7 +2246,9 @@
       "loginIdentityRef": "unmet23",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "egoProfile": "Profile 18",
-      "dailyLine": "yuhobuilds"
+      "dailyLine": "yuhobuilds",
+      "websiteUrl": "https://synk.im/go/yuho/",
+      "websiteStatus": "contact-info-website-updated-2026-12-09-from-substack-to-go-yuho-via-ego-profile-18-reload-verified"
     },
     "yuho-linkedin-primary": {
       "brand": "SHIFT",
@@ -2918,7 +2927,14 @@
       "loginIdentityRef": "meta-main",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "profileAudit20261118": "그대로 — 영어 통과, 「광고영상」 띄어쓰기 한 곳은 ego 페이스북 로그인이 풀려 두었다 · docs/마케팅/프로필점검_20261118/README.md",
-      "brandRollout20261209Note": "2026-12-09 ego Profile 7 알림 권한 창으로 일시 대기 — 알림 창 처리 후 profile-pulse-dark.png · banner-x-linkedin-pulse.png 반영 예정"
+      "egoProfile": "Profile 5",
+      "websiteUrl": "https://synk.im/go/pulse/",
+      "websiteStatus": "page-link-updated-2026-12-09-from-en-pulse-to-go-pulse-via-ego-profile-5-reload-verified",
+      "publicBio": "AI models can look real. We make them act. Actor-directed AI video ads. 배우가 연출하는 AI 광고 스튜디오",
+      "bioStatus": "two-track-homepage-2026-12-09-short-intro-saved-via-ego-profile-5-reload-verified",
+      "bioVerifiedAt": "2026-12-09",
+      "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표.md",
+      "brandRollout20261209Note": "2026-12-09 ego Profile 5에서 웹사이트(https://synk.im/go/pulse/)와 짧은 소개 반영 완료; profile-pulse-dark.png · banner-x-linkedin-pulse.png 교체만 남음"
     },
     "pulse-tiktok": {
       "brand": "PULSE",
