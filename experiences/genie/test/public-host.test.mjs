@@ -39,6 +39,7 @@ test('공개 묶음에는 지니 클라이언트와 필수 자산만 있고 계�
   const out = path.join(tmp, 'genie');
   const { files } = await buildPublicGenie({ out, accountOrigin: origin });
   const expected = ['index.html', 'app.js', 'genie.css', 'assets/supabase.js', 'assets/fonts/SUIT-Variable.woff2',
+    'assets/brand/favicon.svg', 'assets/brand/synk-master-dark.svg',
     ...SCENE_FILES.map(name => 'scenes/' + name), ...allExpressionFiles().map(name => 'assets/mascot/' + name)];
   assert.deepEqual(files.sort(), expected.sort());
   assert.deepEqual(await readdir(tmp), ['genie']);

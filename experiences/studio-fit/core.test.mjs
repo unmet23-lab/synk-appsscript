@@ -507,8 +507,8 @@ test('이 화면의 진단서: 매력 셋 · 업종별 주의 표현 · 첫 3초
   // 주의 표현이 든 문장은 매력으로 고르지 않는다
   for (const s of a.strengths) assert.ok(!/다이어트|최고|100%/.test(s), s);
   assert.ok(a.strengths.includes('한 봉지 120g이라 가볍게 먹기 좋아요.'));
-  assert.ok(a.hooks[0].line.includes('우리밀 쿠키를 꺼내요'));
-  assert.ok(a.hooks[2].line.includes('우리밀 쿠키로 답해요'));
+  assert.ok(a.hooks[0].line.includes('우리밀 쿠키를 꺼냅니다'));
+  assert.ok(a.hooks[2].line.includes('우리밀 쿠키로 답합니다'));
   assert.equal(a.disclaimer, AUDIT_DISCLAIMER);
   // 화장품 · 건강기능식품 · 앱은 그 업종의 표현을 잡는다
   assert.ok(buildLocalAudit({ productName: '세럼', industry: 'beauty', productText: '피부 재생과 여드름 치료에 좋아요' }).risks.some((r) => r.word === '재생 · 세포'));
@@ -517,14 +517,14 @@ test('이 화면의 진단서: 매력 셋 · 업종별 주의 표현 · 첫 3초
   // 설명이 없고 주소만 있으면 기본 매력과 함께 읽지 못한 까닭과 할 일을 알리고, 점검하지 않은 표현을 「없었어요」라고 하지 않는다
   const urlOnly = buildLocalAudit({ productName: '쿠키', industry: 'food', pageUrl: 'https://smartstore.naver.com/x' });
   assert.equal(urlOnly.fetchNote, AUDIT_UNREAD_NOTE);
-  assert.equal(AUDIT_UNREAD_NOTE, '판매 페이지를 자동으로 읽지 못해 표현 점검을 마치지 못했어요. 제품 설명 3~5줄을 아래 칸에 붙여 넣어 다시 확인해 주세요.');
+  assert.equal(AUDIT_UNREAD_NOTE, '판매 페이지를 자동으로 읽지 못해 표현 점검을 마치지 못했습니다. 제품 설명 3~5줄을 아래 칸에 붙여 넣어 다시 확인해 주세요.');
   assert.equal(urlOnly.unchecked, true);
   assert.equal(urlOnly.strengths.length, 3);
   assert.equal(urlOnly.risks.length, 0);
-  assert.ok(!/없었어요/.test(urlOnly.summary), urlOnly.summary);
+  assert.ok(!/발견되지 않았습니다|없었어요/.test(urlOnly.summary), urlOnly.summary);
   const urlText = auditText(urlOnly);
   assert.ok(urlText.includes(`- ${AUDIT_UNCHECKED_LINE}`));
-  assert.ok(!urlText.includes('없었어요'));
+  assert.ok(!urlText.includes('발견되지 않았습니다'));
   // 기본 문장은 자막 인용으로 쓰지 않는다
   assert.ok(!urlOnly.hooks[1].line.includes('「'), urlOnly.hooks[1].line);
   assert.ok(a.hooks[1].line.includes('「한 봉지 120g이라 가볍게 먹기 좋아요」'), a.hooks[1].line);
@@ -541,7 +541,7 @@ test('CA6/GA8: 「으로/로」는 ㄹ 받침 · 1 · 7 · 8 · l 뒤에서 「�
   // 을/를은 ㄹ 받침도 받침이다
   assert.equal(josa('올리브 오일', ['을', '를']), '을');
   const a = buildLocalAudit({ productName: '올리브 오일', industry: 'food', productText: '첫물로 짠 진한 향이에요' });
-  assert.ok(a.hooks[2].line.includes('올리브 오일로 답해요'), a.hooks[2].line);
+  assert.ok(a.hooks[2].line.includes('올리브 오일로 답합니다'), a.hooks[2].line);
 });
 
 test('CA1/CA2: 문장 나누기는 뒤돌아보기 정규식 없이, 줄마다 나눠 「제품 특징 3~5줄」을 매력으로 고른다', () => {
@@ -609,7 +609,7 @@ test('GA2 · GA4 · CA4: 처음부터는 진단서 칸을 모두 비우고, 갈�
   assert.equal(settleAudit(server, form).mailFailed, true);
   assert.equal(settleAudit({ ...server, mailed: true }, form).mailFailed, undefined);
   assert.equal(settleAudit(null, { ...form, email: '', marketingConsent: false }).mailFailed, undefined);
-  assert.equal(AUDIT_MAIL_FAILED, '메일은 보내지 못했어요. 아래 복사하기로 진단서를 보관해 주세요.');
+  assert.equal(AUDIT_MAIL_FAILED, '메일을 보내지 못했습니다. 아래 복사하기로 진단서를 보관해 주세요.');
   assert.match(app, /a\.mailFailed \? h\('p'/);
 });
 
@@ -668,7 +668,7 @@ test('진단서 글: 네 덩이와 면책 고지, 의뢰서용은 준비 메모�
   assert.ok(both.startsWith(text) && both.endsWith(memoOf(r)));
   assert.equal(auditRequestText(a, null), text);
   const none = auditText(buildLocalAudit({ productName: '컵', industry: 'living', productText: '튼튼하고 가벼워요' }));
-  assert.ok(none.includes('눈에 띄는 주의할 광고 표현은 없었어요.'));
+  assert.ok(none.includes('주의할 광고 표현은 발견되지 않았습니다.'));
 });
 
 test('진단서 화면: 네 칸 · 선택 동의 · 숨은 칸 · 복사와 의뢰서 단추 · 서버가 막히면 이 화면 진단서', () => {

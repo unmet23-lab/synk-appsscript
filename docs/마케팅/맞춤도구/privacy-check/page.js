@@ -124,7 +124,7 @@ let cmdNo = 0;
 function cmdBox(text, label) {
   cmdNo += 1;
   const id = `cmd-${cmdNo}`;
-  return `<div class="cmd"><p class="cmd-text" id="${id}">${inline(text)}</p><button type="button" class="copy" data-copy="${id}" aria-describedby="${id}"${label ? ` aria-label="${esc(`${label} 요청문 복사`)}"` : ''}>복사</button></div>`;
+  return `<div class="cmd"><p class="cmd-text" id="${id}">${inline(text)}</p><button type="button" class="copy" data-copy="${id}" aria-describedby="${id}"${label ? ` aria-label="${esc(`${label} 프롬프트 복사`)}"` : ''}>복사</button></div>`;
 }
 
 function figure(s) {
@@ -175,7 +175,7 @@ const CSS = `@font-face{font-family:'SUIT Variable';font-weight:100 900;font-dis
 @font-face{font-family:'SYNK Latin';font-weight:451 620;font-display:swap;src:url(assets/InterTight-500.woff2) format('woff2');unicode-range:U+0021-007E,U+00A0-00B6,U+00B8-00FF,U+2013-2014,U+2018-201D,U+2026}
 @font-face{font-family:'SYNK Latin';font-weight:621 900;font-display:swap;src:url(assets/InterTight-700.woff2) format('woff2');unicode-range:U+0021-007E,U+00A0-00B6,U+00B8-00FF,U+2013-2014,U+2018-201D,U+2026}
 @font-face{font-family:'DM Mono';font-weight:500;font-display:swap;src:url(assets/DMMono-500.woff2) format('woff2');unicode-range:U+0021-007E}
-:root{--bg:#060709;--panel:#0C0D10;--s1:#14151A;--s2:#1C1D23;--line:rgba(255,255,255,.08);--line-2:rgba(255,255,255,.16);--ink:#FAFAF9;--ink-2:rgba(250,250,249,.8);--ink-3:rgba(250,250,249,.6);--butter:#F5C445;--sans:'SYNK Latin','SUIT Variable',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color-scheme:dark}
+:root{--bg:#0A0A0A;--panel:#0B0B0B;--s1:#111111;--s2:#161616;--line:rgba(255,255,255,.10);--line-2:rgba(255,255,255,.18);--ink:#FFFFFF;--ink-2:rgba(255,255,255,.8);--ink-3:rgba(255,255,255,.6);--butter:#FED027;--sans:'SYNK Latin','SUIT Variable',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color-scheme:dark}
 *,*::before,*::after{box-sizing:border-box}
 html{background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:16px}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -186,12 +186,12 @@ b{font-weight:650}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .page{max-width:760px;margin:0 auto;padding:12px 12px 32px}
-.bar{display:flex;align-items:center;gap:14px;height:56px;margin:0 0 12px;padding:0 8px;border-radius:999px;background:var(--s1);box-shadow:inset 0 0 0 1px var(--line)}
+.bar{display:flex;align-items:center;gap:14px;height:56px;margin:0 0 16px;padding:0 2px;border-radius:0;background:transparent;box-shadow:inset 0 -1px 0 var(--line)}
 .brand{display:flex;align-items:center;gap:12px;min-width:0;min-height:44px;text-decoration:none}
-.bead{display:grid;place-items:center;flex:none;height:40px;padding:0 14px;border-radius:999px;background:#FAFAF9}
-.bead img{height:24px;width:auto}
+.bead{display:inline-flex;align-items:center;flex:none;height:36px;padding:0;border-radius:0;background:transparent}
+.bead img{height:22px;width:auto}
 .crumb{font:500 11.5px/1 'DM Mono',var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-main{padding:30px 22px 34px;border-radius:28px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line)}
+main{padding:30px 22px 34px;border-radius:10px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line)}
 .eyebrow{margin:0 0 14px;font-size:14px;font-weight:600;color:var(--ink-2)}
 h1{margin:0 0 14px;font-size:clamp(36px,9.6vw,58px);font-weight:800;line-height:1.14;letter-spacing:-.035em}
 h1 span{display:block}
@@ -211,18 +211,18 @@ ol>li{counter-increment:n;padding-left:30px}
 ol>li::before{content:counter(n);position:absolute;left:0;top:0;font-weight:700;color:var(--ink)}
 li ul{margin:8px 0 0}
 .steps a{font-weight:650}
-.cmd{margin:10px 0 16px;padding:16px 16px 14px;border-radius:18px;background:var(--s2);box-shadow:inset 0 0 0 1px var(--line-2)}
+.cmd{margin:10px 0 16px;padding:16px 16px 14px;border-radius:8px;background:var(--s2);box-shadow:inset 0 0 0 1px var(--line-2)}
 .cmd-text{margin:0 0 12px;font-size:17px;font-weight:550;line-height:1.66;-webkit-user-select:all;user-select:all}
-.copy{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;padding:0 20px;border:0;border-radius:999px;background:var(--ink);color:#08090C;font:650 16px/1 var(--sans);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.copy{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;padding:0 20px;border:0;border-radius:6px;background:var(--ink);color:#0A0A0A;font:650 15.5px/1 var(--sans);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .copy:active{transform:scale(.98)}
 .copy.ok{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-2)}
-blockquote.bad{margin:10px 0 14px;padding:14px 16px;border-radius:18px;box-shadow:inset 0 0 0 1px var(--line-2)}
+blockquote.bad{margin:10px 0 14px;padding:14px 16px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--line-2)}
 blockquote.bad p{margin:0;font-size:16.5px;color:var(--ink-2)}
 .shot{margin:16px 0 18px}
-.shot img{width:100%;border-radius:14px;background:var(--s1)}
+.shot img{width:100%;border-radius:8px;background:var(--s1)}
 .shot figcaption{margin:8px 2px 0;font-size:14px;line-height:1.55;color:var(--ink-3)}
 .cards{display:grid;gap:12px;margin:6px 0 14px}
-.card{padding:16px 16px 6px;border-radius:20px;background:var(--s1);box-shadow:inset 0 0 0 1px var(--line)}
+.card{padding:16px 16px 6px;border-radius:8px;background:var(--s1);box-shadow:inset 0 0 0 1px var(--line)}
 .card h3{margin:0 0 6px;font-size:18px}
 .card .cap{margin:0 0 2px;font-size:13px;font-weight:600;color:var(--ink-3)}
 .card .cmd{margin-top:6px}
@@ -236,7 +236,7 @@ footer a{color:var(--ink-2)}
 
 const SCRIPT = `(function(){
 var live=document.getElementById('live');
-function show(btn,ok){btn.textContent=ok?'복사했어요':'길게 눌러 복사';btn.classList.toggle('ok',ok);live.textContent=ok?'요청문을 복사했어요':'복사가 막혀 있어요. 요청문을 길게 눌러 복사해 주세요';clearTimeout(btn._t);btn._t=setTimeout(function(){btn.textContent='복사';btn.classList.remove('ok')},2400)}
+function show(btn,ok){btn.textContent=ok?'복사했어요':'길게 눌러 복사';btn.classList.toggle('ok',ok);live.textContent=ok?'프롬프트를 복사했어요':'복사가 막혀 있어요. 프롬프트를 길게 눌러 복사해 주세요';clearTimeout(btn._t);btn._t=setTimeout(function(){btn.textContent='복사';btn.classList.remove('ok')},2400)}
 function fallback(btn,el){var r=document.createRange();r.selectNodeContents(el);var s=window.getSelection();s.removeAllRanges();s.addRange(r);var ok=false;try{ok=document.execCommand('copy')}catch(e){ok=false}if(ok)s.removeAllRanges();show(btn,ok)}
 document.addEventListener('click',function(e){var btn=e.target.closest&&e.target.closest('[data-copy]');if(!btn)return;var el=document.getElementById(btn.getAttribute('data-copy'));var text=el.textContent;
 if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(text).then(function(){show(btn,true)},function(){fallback(btn,el)});else fallback(btn,el)});
@@ -265,9 +265,10 @@ function renderPage(data) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="synk-visit-scope" content="excluded">
 <title>${esc(intro.title)} · SYNK 브리핑</title>
 <meta name="description" content="${esc(desc)}">
-<meta name="theme-color" content="#060709">
+<meta name="theme-color" content="#0A0A0A">
 <link rel="canonical" href="${URL}">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="SYNK 브리핑">
@@ -278,6 +279,7 @@ function renderPage(data) {
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon-32.png">
 <link rel="preload" href="assets/SUIT-subset.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -287,7 +289,7 @@ ${CSS}
 <body>
 <div class="page">
 <header class="bar">
-<a class="brand" href="https://synk.im/ai/" aria-label="SYNK AI 강의 · SYNK 브리핑"><span class="bead"><img src="brand-shift-sm.webp" alt="synk SHIFT" width="88" height="24"></span><span class="crumb" aria-hidden="true">synkbrief / privacy check</span></a>
+<a class="brand" href="https://synk.im/ai/" aria-label="SYNK AI 강의 · SYNK 브리핑"><span class="bead"><img src="assets/synk-master-white.svg" alt="SYNK" width="84" height="22"></span><span class="crumb" aria-hidden="true">synkbrief / privacy check</span></a>
 </header>
 <main>
 <p class="eyebrow">${esc(EYEBROW)}</p>

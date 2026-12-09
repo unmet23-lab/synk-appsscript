@@ -139,7 +139,7 @@ function academySections(pick) {
   return [
     { heading: '1일차~7일차 적용 체크리스트', items: ACADEMY_DAYS[pick.bottleneck].map((x, i) => `${i + 1}일차: ${x}`), checklist: true },
     { heading: '측정 지표', items: ACADEMY_METRICS },
-    { heading: '바로 붙여 쓰는 첫 자동화 요청문', items: prompt, block: true },
+    { heading: '바로 붙여 쓰는 첫 자동화 프롬프트', items: prompt, block: true },
   ];
 }
 

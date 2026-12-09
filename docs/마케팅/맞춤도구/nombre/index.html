@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="synk-visit-scope" content="excluded">
 <title>Tu nombre en coreano — la regla oficial · SYNK LAB</title>
 <meta name="description" content="Escribe tu nombre y míralo en hangul con la regla oficial coreana — sin inventar un nombre nuevo. Español, português y English. Sin registro.">
 <meta property="og:title" content="Tu nombre en coreano — la regla oficial">
@@ -10,104 +11,110 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://synk.im/nombre/">
 <link rel="canonical" href="https://synk.im/nombre/">
+<link rel="icon" type="image/svg+xml" href="/assets/brand/favicon.svg">
 <link rel="preload" href="assets/fonts/SUIT-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400..800&family=DM+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300..800&family=DM+Mono:wght@500&display=swap">
 <style>
   @font-face{font-family:'SUIT Variable';src:url('assets/fonts/SUIT-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
   :root{
-    --paper:#FBF7F0; --ink:#2B2320; --stitch:#F0E3C8;
-    --oat:#EDE7DC; --stone:#C7BFB2; --ash:#6F675D; --deepwool:#575046;
-    --coral:#F96859; --coral-wash:#FEF0E9; --rim:#941F19;
+    --paper:#FFFFFF; --ink:#0A0A0A; --stitch:#E5E5E5;
+    --oat:#F5F5F5; --stone:#D4D4D4; --ash:#595959; --deepwool:#404040;
+    --accent:#FED027; --accent-soft:#FFFBEB; --rim:#0A0A0A;
     --kr:'SUIT Variable','SUIT',system-ui,sans-serif;
     --en:'Inter Tight','SUIT Variable',system-ui,sans-serif;
     --mono:'DM Mono',ui-monospace,monospace;
   }
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%}
-  body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--en); font-weight:500;
+  body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--en); font-weight:450;
     letter-spacing:-0.015em; line-height:1.65; -webkit-font-smoothing:antialiased}
   .kr{font-family:var(--kr); letter-spacing:-0.03em; word-break:keep-all}
-  a{color:var(--rim)}
-  .bar{position:sticky; top:0; z-index:9; background:rgba(251,247,240,.94); backdrop-filter:blur(8px); border-bottom:1px solid var(--stitch)}
-  .bar .inner{max-width:720px; margin:0 auto; padding:10px 20px; display:flex; justify-content:space-between; align-items:center; gap:8px}
-  .home{font-size:15px; font-weight:750; letter-spacing:-0.03em; color:var(--ink); text-decoration:none}
-  .home b{color:var(--rim)}
+  a{color:var(--ink); text-underline-offset:3px}
+  a:hover{color:#525252}
+  .bar{position:sticky; top:0; z-index:9; background:rgba(255,255,255,.94); backdrop-filter:blur(10px); border-bottom:1px solid var(--stitch)}
+  .bar .inner{max-width:760px; margin:0 auto; padding:12px 20px; display:flex; justify-content:space-between; align-items:center; gap:8px}
+  .home{display:inline-flex; align-items:center; gap:10px; font-size:13px; font-weight:700; letter-spacing:0.06em; color:var(--ink); text-decoration:none}
+  .home img{display:block; height:18px; width:auto}
+  .home b{color:var(--ash); font-family:var(--mono); font-weight:500; font-size:11px; letter-spacing:0.12em}
   .langbtns{display:flex; gap:6px}
-  .langbtn{font-family:var(--en); font-size:13px; font-weight:650; color:var(--deepwool); background:transparent;
-    border:1px solid var(--stitch); border-radius:99px; padding:5px 13px; cursor:pointer}
-  .langbtn[aria-pressed="true"]{background:var(--coral); border-color:var(--coral); color:var(--ink)}
-  .wrap{max-width:720px; margin:0 auto; padding:0 20px}
-  section{padding:40px 0; border-bottom:1px solid var(--stitch)}
+  .langbtn{font-family:var(--en); font-size:12.5px; font-weight:650; color:var(--deepwool); background:transparent;
+    border:1px solid var(--stitch); border-radius:6px; padding:6px 12px; cursor:pointer; transition:border-color .15s,background .15s,color .15s}
+  .langbtn:hover{border-color:var(--ink); color:var(--ink)}
+  .langbtn[aria-pressed="true"]{background:var(--ink); border-color:var(--ink); color:#FFFFFF}
+  .wrap{max-width:760px; margin:0 auto; padding:0 20px}
+  section{padding:44px 0; border-bottom:1px solid var(--stitch)}
   section:last-of-type{border-bottom:0}
-  h1{font-size:clamp(30px,7vw,44px); line-height:1.15; margin:0 0 12px; font-weight:800; letter-spacing:-0.04em}
-  h2{font-size:clamp(19px,4.2vw,23px); line-height:1.3; margin:0 0 12px; font-weight:780; letter-spacing:-0.03em}
+  h1{font-size:clamp(30px,7vw,46px); line-height:1.12; margin:0 0 14px; font-weight:780; letter-spacing:-0.04em}
+  h2{font-size:clamp(19px,4.2vw,24px); line-height:1.3; margin:0 0 14px; font-weight:740; letter-spacing:-0.03em}
   p{margin:0 0 12px}
-  .lead{font-size:clamp(15px,3.6vw,17px); color:var(--deepwool)}
+  .lead{font-size:clamp(15px,3.6vw,17px); color:var(--deepwool); font-weight:400}
   .fine{font-size:13.5px; color:var(--ash); line-height:1.6}
-  .box{background:#fff; border:1px solid var(--stitch); border-radius:18px; padding:20px;
-    box-shadow:0 1px 2px rgba(43,35,32,.04), 0 10px 28px -18px rgba(43,35,32,.22)}
-  .label{display:block; font-size:13.5px; font-weight:700; color:var(--deepwool); margin:0 0 8px}
-  .seg{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:14px}
-  .seg button{font-family:var(--en); font-size:14px; font-weight:650; color:var(--deepwool); background:var(--paper);
-    border:1.5px solid var(--stitch); border-radius:12px; padding:7px 12px; cursor:pointer}
-  .seg button[aria-pressed="true"]{border-color:var(--coral); background:var(--coral-wash); color:var(--rim)}
-  input[type=text]{width:100%; font-family:var(--en); font-size:22px; font-weight:650; letter-spacing:-0.01em;
-    padding:13px 16px; border:1.5px solid var(--stitch); border-radius:12px; background:var(--paper); color:var(--ink)}
-  input[type=text]:focus{border-color:var(--coral); outline:none}
+  .box{background:#FFFFFF; border:1px solid var(--stitch); border-radius:10px; padding:22px}
+  .label{display:block; font-size:13.5px; font-weight:700; color:var(--ink); margin:0 0 8px}
+  .seg{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:16px}
+  .seg button{font-family:var(--en); font-size:14px; font-weight:600; color:var(--deepwool); background:#FFFFFF;
+    border:1px solid var(--stitch); border-radius:6px; padding:8px 13px; cursor:pointer; transition:border-color .15s,background .15s,color .15s}
+  .seg button:hover{border-color:var(--ink); color:var(--ink)}
+  .seg button[aria-pressed="true"]{border-color:var(--ink); background:var(--ink); color:#FFFFFF}
+  input[type=text]{width:100%; font-family:var(--en); font-size:20px; font-weight:600; letter-spacing:-0.01em;
+    padding:13px 16px; border:1px solid var(--stone); border-radius:6px; background:#FFFFFF; color:var(--ink)}
+  input[type=text]:focus{border-color:var(--ink); box-shadow:0 0 0 2px var(--accent); outline:none}
   .chips{display:flex; flex-wrap:wrap; gap:7px; margin-top:12px}
-  .chip{font-family:var(--en); font-size:13.5px; font-weight:650; color:var(--deepwool); background:var(--oat);
-    border:1px solid var(--stitch); border-radius:99px; padding:5px 13px; cursor:pointer}
-  .chip:hover,.chip:focus-visible{background:var(--coral-wash); border-color:var(--coral); color:var(--rim); outline:none}
-  .out{margin-top:20px; padding-top:20px; border-top:1px solid var(--stitch); overflow-wrap:anywhere}
+  .chip{font-family:var(--en); font-size:13.5px; font-weight:600; color:var(--deepwool); background:var(--oat);
+    border:1px solid var(--stitch); border-radius:6px; padding:6px 12px; cursor:pointer; transition:border-color .15s,background .15s,color .15s}
+  .chip:hover,.chip:focus-visible{background:#FFFFFF; border-color:var(--ink); color:var(--ink); outline:none}
+  .out{margin-top:22px; padding-top:22px; border-top:1px solid var(--stitch); overflow-wrap:anywhere}
   .out[hidden]{display:none}
-  .hangul{font-family:var(--kr); font-size:clamp(40px,11vw,60px); font-weight:800; letter-spacing:-0.04em; line-height:1.15; word-break:keep-all}
+  .hangul{font-family:var(--kr); font-size:clamp(40px,11vw,62px); font-weight:800; letter-spacing:-0.04em; line-height:1.15; word-break:keep-all}
   .read{font-family:var(--mono); font-size:14px; color:var(--ash); margin-top:6px}
-  .src{display:inline-block; margin-top:10px; font-size:12.5px; font-weight:650; color:var(--deepwool); background:var(--oat); border-radius:8px; padding:3px 9px}
-  .alts{margin-top:16px; padding:14px 16px; background:var(--coral-wash); border:1px solid rgba(249,104,89,.3); border-radius:12px; font-size:14.5px}
+  .src{display:inline-block; margin-top:10px; font-size:12.5px; font-weight:600; color:var(--deepwool); background:var(--oat); border:1px solid var(--stitch); border-radius:4px; padding:3px 9px}
+  .alts{margin-top:16px; padding:14px 16px; background:var(--oat); border:1px solid var(--stitch); border-left:3px solid var(--ink); border-radius:8px; font-size:14.5px}
   .alts[hidden]{display:none}
-  .alts .opts{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
-  .alts button{font-family:var(--kr); font-size:20px; font-weight:800; letter-spacing:-0.03em; background:#fff; color:var(--ink);
-    border:1.5px solid rgba(249,104,89,.45); border-radius:12px; padding:6px 14px; cursor:pointer}
-  .alts button[aria-pressed="true"]{background:var(--coral); color:var(--ink); border-color:var(--coral)}
-  .alts small{display:block; font-family:var(--en); font-size:12px; font-weight:600; letter-spacing:0; opacity:.85}
-  .why{list-style:none; margin:16px 0 0; padding:0; display:grid; gap:7px}
-  .why li{background:var(--paper); border:1px solid var(--stitch); border-radius:12px; padding:10px 13px; font-size:14.5px; word-break:keep-all}
+  .alts .opts{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
+  .alts button{font-family:var(--kr); font-size:20px; font-weight:750; letter-spacing:-0.03em; background:#FFFFFF; color:var(--ink);
+    border:1px solid var(--stone); border-radius:6px; padding:6px 14px; cursor:pointer}
+  .alts button[aria-pressed="true"]{background:var(--ink); color:#FFFFFF; border-color:var(--ink)}
+  .alts small{display:block; font-family:var(--en); font-size:12px; font-weight:500; letter-spacing:0; opacity:.8}
+  .why{list-style:none; margin:16px 0 0; padding:0; display:grid; gap:8px}
+  .why li{background:var(--oat); border:1px solid var(--stitch); border-radius:8px; padding:10px 14px; font-size:14.5px; word-break:keep-all}
   .why b{font-weight:750}
   .ar{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; font-weight:600}
   .lt{font-family:var(--mono); font-weight:700; letter-spacing:0}
   .other{margin-top:14px; font-size:14px; color:var(--deepwool)}
   .other .kr{font-weight:750}
-  .intro{margin-top:18px; padding:16px; background:var(--ink); color:var(--paper); border-radius:16px}
+  .intro{margin-top:18px; padding:20px; background:#0A0A0A; color:#FFFFFF; border-radius:8px}
   .intro .ko{font-family:var(--kr); font-size:24px; font-weight:800; letter-spacing:-0.03em; word-break:keep-all}
-  .intro .tr{font-size:14px; color:#D8D0C6; margin-top:4px}
-  .intro .rd{font-family:var(--mono); font-size:12.5px; color:#bdb3a6; margin-top:6px}
+  .intro .tr{font-size:14px; color:#D4D4D4; margin-top:4px}
+  .intro .rd{font-family:var(--mono); font-size:12.5px; color:#A3A3A3; margin-top:6px}
   .actions{display:flex; flex-wrap:wrap; gap:8px; margin-top:14px}
-  .btn{font-family:var(--en); font-size:14px; font-weight:650; border-radius:99px; padding:9px 17px; cursor:pointer;
-    border:1px solid var(--stitch); background:#fff; color:var(--deepwool)}
-  .btn.primary{background:var(--coral); border-color:var(--coral); color:var(--ink)}
-  .btn:disabled{opacity:.5; cursor:default}
-  .missing{margin-top:16px; padding:14px 16px; background:var(--oat); border-radius:12px; font-size:14.5px}
+  .btn{font-family:var(--en); font-size:14px; font-weight:600; border-radius:6px; padding:9px 17px; cursor:pointer;
+    border:1px solid var(--stone); background:#FFFFFF; color:var(--ink); transition:background .15s,border-color .15s,color .15s}
+  .btn:hover{border-color:var(--ink)}
+  .btn.primary{background:var(--ink); border-color:var(--ink); color:#FFFFFF}
+  .btn.primary:hover{background:#1F1F1F; border-color:var(--accent)}
+  .btn:disabled{opacity:.45; cursor:default}
+  .missing{margin-top:16px; padding:14px 16px; background:var(--oat); border:1px solid var(--stitch); border-radius:8px; font-size:14.5px}
   .missing[hidden]{display:none}
   .card{margin-top:20px}
   .card[hidden]{display:none}
-  .card .pic{display:block; width:100%; max-width:380px; height:auto; border-radius:16px; background:var(--paper); border:1px solid var(--stitch); aspect-ratio:4/5}
+  .card .pic{display:block; width:100%; max-width:380px; height:auto; border-radius:8px; background:var(--oat); border:1px solid var(--stitch); aspect-ratio:4/5}
   .card .pic.wait{opacity:.5}
   .mist{display:grid; gap:10px; margin-top:12px}
-  .mist div{background:#fff; border:1px solid var(--stitch); border-radius:14px; padding:12px 14px; font-size:14.5px}
+  .mist div{background:#FFFFFF; border:1px solid var(--stitch); border-radius:8px; padding:12px 14px; font-size:14.5px}
   .mist .kr{font-weight:800}
   .mist s{color:var(--ash)}
   .srcs{font-size:13px; color:var(--ash); line-height:1.6; padding-left:18px}
   .srcs li{margin:3px 0}
-  .btn:focus-visible,.langbtn:focus-visible,.seg button:focus-visible,input:focus-visible,a:focus-visible,.alts button:focus-visible{outline:2px solid var(--coral); outline-offset:2px}
+  .btn:focus-visible,.langbtn:focus-visible,.seg button:focus-visible,input:focus-visible,a:focus-visible,.alts button:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
   @media (prefers-reduced-motion:reduce){*{transition:none !important}}
 </style>
 <script src="/assets/launch-notice.js" defer></script>
 </head>
 <body data-ui="es">
 <header class="bar"><div class="inner">
-  <a class="home" href="https://synk.im/en/korean/">SYNK <b>LAB</b></a>
+  <a class="home" href="https://synk.im/en/korean/" aria-label="SYNK LAB"><img src="/assets/brand/synk-master-dark.svg" alt="SYNK"><b>LAB</b></a>
   <div class="langbtns" role="group" aria-label="Language">
     <button class="langbtn" data-ui="es" aria-pressed="true">ES</button>
     <button class="langbtn" data-ui="pt" aria-pressed="false">PT</button>
@@ -414,19 +421,19 @@
       mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillStyle = '#000';
       ls.forEach(function (l, i) { mg.fillText(l, ax + aw / 2, y0 + i * lh); });
       mg.globalCompositeOperation = 'source-in'; mg.fillStyle = mg.createPattern(tile(IMG.ink, 0.6), 'repeat'); mg.fillRect(0, 0, W, H); mg.globalCompositeOperation = 'source-over';
-      g.save(); g.shadowColor = 'rgba(43,35,32,.30)'; g.shadowBlur = 14; g.shadowOffsetY = 6; g.drawImage(m, 0, 0); g.restore();
+      g.save(); g.shadowColor = 'rgba(10,10,10,.26)'; g.shadowBlur = 14; g.shadowOffsetY = 6; g.drawImage(m, 0, 0); g.restore();
       g.save(); g.globalAlpha = 0.16; [[2, 0], [-2, 0], [0, 2], [0, -2], [1.5, 1.5], [-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5]].forEach(function (o) { g.drawImage(m, o[0], o[1]); }); g.restore();
       g.drawImage(m, 0, 0);
     }
     function draw(name) {
       var c = document.createElement('canvas'); c.width = W; c.height = H; var g = c.getContext('2d');
-      g.fillStyle = '#FBF7F0'; g.fillRect(0, 0, W, H); g.globalAlpha = 0.30; cover(g, IMG.sand, 0, 0, W, H); g.globalAlpha = 1;
+      g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H); g.globalAlpha = 0.20; cover(g, IMG.sand, 0, 0, W, H); g.globalAlpha = 1;
       var tw = 860, th = Math.round(tw * IMG.tag.height / IMG.tag.width), tx = (W - tw) / 2, ty = 150;
       g.drawImage(IMG.tag, tx, ty, tw, th);
       var ix = tx + tw * INNER.x, iy = ty + th * INNER.y, iw = tw * INNER.w, ih = th * INNER.h, pad = 0.09;
       felt(g, name, ix + iw * pad, iy + ih * pad, iw * (1 - 2 * pad), ih * (1 - 2 * pad));
       var mw = 430, mh = Math.round(mw * IMG.mascot.height / IMG.mascot.width); g.drawImage(IMG.mascot, W - mw - 30, H - mh - 40, mw, mh);
-      g.font = '500 26px "Inter Tight",system-ui,sans-serif'; g.fillStyle = 'rgba(43,35,32,.55)'; g.textAlign = 'left'; g.fillText('synk.im/nombre', 64, H - 64);
+      g.font = '500 26px "Inter Tight",system-ui,sans-serif'; g.fillStyle = 'rgba(10,10,10,.55)'; g.textAlign = 'left'; g.fillText('synk.im/nombre', 64, H - 64);
       return c;
     }
     function show(name) {

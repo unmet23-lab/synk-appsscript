@@ -130,7 +130,7 @@
     f.editOnly = f.style === 'clip' && f.input === 'video';
     const est = estimate(f);
     const warns = [];
-    if (f.style === 'clip' && f.input !== 'video') warns.push(r(`가진 영상 편집은 영상이 있어야 해요. 지금은 사진만 있어서, 사진으로 새 장면을 만드는 ${STYLE[fallbackStyle(f)]} 요청문으로 바꿨어요.`, 'hf-katana'));
+    if (f.style === 'clip' && f.input !== 'video') warns.push(r(`가진 영상 편집은 원본 영상이 필요해요. 지금은 사진만 선택되어 있어서, 사진으로 새 장면을 만드는 ${STYLE[fallbackStyle(f)]} 프롬프트로 자동 변경했어요.`, 'hf-katana'));
     if (!f.keep.includes('nomusic')) warns.push(r('음악을 막지 않았어요. 카타나가 틱톡이나 스톡 음원을 넣으면 올린 뒤 저작권 주장이 걸릴 수 있어요. 쇼츠는 1분이 넘으면 전 세계에서 막혀요.', 'yt-shorts'));
     if (f.quality === 'p1080') warns.push(r('1080p는 480p의 4배예요. 처음이라면 480p로 방향을 먼저 보고, 고른 결과만 업스케일하는 게 싸요.', 'hf-prices'));
     if (f.hero === 'person') warns.push(r('본인이 동의한 사진만 쓰세요. 사실처럼 보이는 사람이 나오면 유튜브에 올릴 때 ‘AI 사용’ 표시를 켜야 해요.', 'yt-synthetic'));
@@ -139,18 +139,18 @@
     const styleLabel = f.editOnly ? '편집 영상' : STYLE[f.style === 'clip' ? fallbackStyle(f) : f.style];
     const headline = {
       title: f.style === 'ref' ? `${ga(HERO[f.hero])} 주인공인 영상, 내가 고른 영상처럼` : `${ga(HERO[f.hero])} 주인공인 ${styleLabel}`,
-      sub: `${RES[f.quality]}로 약 ${est.low}~${est.high}크레딧, ${minutes.replace('약 ', '')} 걸려요. 요청문에 상한 ${est.cap}크레딧을 넣어서, 카타나가 묻지 않고 이 안에서 계획해요. 영상 속 두 편은 480p로 42크레딧, 84크레딧이 들었어요.`,
+      sub: `${RES[f.quality]} 기준 약 ${est.low}~${est.high}크레딧, ${minutes.replace('약 ', '')} 정도 걸려요. 프롬프트에 상한 ${est.cap}크레딧을 설정해 두어 카타나가 이 한도 안에서 알아서 계획해요. 영상 속 테스트 두 편은 480p 기준 각각 42크레딧, 84크레딧이 들었어요.`,
     };
     const flow = [
       { t: '처음 한 번: 클로드에 힉스필드 연결', d: '클로드 설정 → 커넥터 → 사용자 지정 커넥터 추가 → 이름 Higgsfield, 주소 https://mcp.higgsfield.ai/mcp → 연결 → 힉스필드에 로그인해 허용해요.', src: 'hf-help' },
       { t: '요금 확인', d: '유료 구독이 있어야 써요. 클로드로 만들면 요금제와 상관없이 크레딧이 빠져요. 체험은 카드를 등록하고, 해지하지 않으면 자동 결제돼요.', src: 'hf-help' },
-      { t: `새 채팅에 ${INPUT_LABEL[f.input]} 붙이기`, d: `입력창에 /katana 를 쓰고 아래 요청문을 붙여 넣어 보내요.${f.style === 'ref' ? ' 요청문의 링크 자리에 고른 영상 주소를 넣어 주세요.' : ''}`, src: 'synk' },
+      { t: `새 채팅에 ${INPUT_LABEL[f.input]} 첨부하기`, d: `입력창에 /katana 를 입력한 뒤 아래 프롬프트를 붙여 넣어 보내세요.${f.style === 'ref' ? ' 프롬프트의 링크 자리에는 참고할 영상 주소를 넣어 주세요.' : ''}`, src: 'synk' },
       { t: `기다리기 · ${minutes}`, d: f.style === 'ref' ? '레퍼런스를 줬으니 찾는 시간이 줄어요. 카타나는 중간에 묻지 않고 끝까지 가요.' : '우리가 해 보니 38분, 그중 레퍼런스 찾기와 분석이 25분이었어요. 카타나는 중간에 묻지 않고 끝까지 가요.', src: 'synk-runs' },
-      { t: '결과 확인', d: '아래 ‘결과 받은 뒤 확인할 것’을 보세요. 마음에 들면 업스케일로 키우고, 아니면 요청문에서 한 줄만 바꿔 다시 보내요.', src: 'synk' },
+      { t: '결과 확인', d: '아래 ‘결과 받은 뒤 확인할 것’을 살펴보세요. 마음에 들면 업스케일로 화질을 높이고, 아쉽다면 프롬프트에서 한 줄만 수정해 다시 보내세요.', src: 'synk' },
     ];
     const cards = [
       { k: '어림 크레딧', v: `약 ${est.low}~${est.high}`, key: true, s: `${RES[f.quality]} 초당 ${est.rate} × 화면 ${est.len[0]}~${est.len[1]}초 × 생성 ${est.factor[0]}~${est.factor[1]}배${f.editOnly ? '' : ' + 장소 그림'}`, reasons: [r(`Seedance 2.5 초당 480p 3 · 720p 7 · 1080p 12크레딧(10-08 관측값). 실제 비용은 카타나가 계획할 때 받는 견적이에요.`, 'hf-prices'), r('영상 속 두 편(480p)은 42.12크레딧과 84.24크레딧이었어요.', 'synk-runs')] },
-      { k: '요청문에 넣은 상한', v: `${est.cap}크레딧`, s: '카타나는 묻지 않고, 에이전트 작업엔 기본 상한이 없어서 직접 넣었어요.', reasons: [r('카타나는 사용자·계정 상한 안에서 계획하고 크레딧 확인을 묻지 않아요.', 'hf-katana'), r('힉스필드 도움말: 에이전트 작업에 기본 크레딧 상한이 없어요.', 'hf-help')] },
+      { k: '프롬프트에 설정한 상한', v: `${est.cap}크레딧`, s: '카타나는 중간 확인이 없고 에이전트 작업에 기본 상한이 없어서 직접 상한을 넣었어요.', reasons: [r('카타나는 사용자·계정 한도 안에서 스스로 계획하며 크레딧 사용 여부를 중간에 묻지 않아요.', 'hf-katana'), r('힉스필드 도움말: 에이전트 작업에는 기본 크레딧 상한이 설정되어 있지 않아요.', 'hf-help')] },
       { k: '화질', v: RES[f.quality], s: f.quality === 'p480' ? '방향을 보는 미리 보기' : f.quality === 'p720' ? '카타나 기본값(480p의 2.3배)' : '바로 올릴 완성본(480p의 4배)', yes: f.quality === 'p480' ? [r('처음 한 번은 480p로 충분해요.', 'synk')] : [], no: f.quality === 'p480' ? [r('1080p는 고른 결과만 업스케일하면 돼요.', 'hf-prices')] : [] },
       { k: '비율·길이', v: `${WHERE[f.where].ratio} · ${est.len[0]}~${est.len[1]}초`, s: WHERE[f.where].label },
       { k: '걸리는 시간', v: minutes, s: '레퍼런스 찾기·분석이 가장 오래 걸려요.' },

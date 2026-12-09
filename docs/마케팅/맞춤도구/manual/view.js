@@ -58,7 +58,7 @@
 
   // ── 질문 팁의 그림 ──
   function oneline() {
-    return '<div class="lanes" role="img" aria-label="매뉴얼이 없으면 매번 긴 요청문을 쓰고, 매뉴얼을 넣어 두면 한 줄로 같은 기준의 결과를 받는다"><div class="lane"><b>매뉴얼 없이</b><div class="flow"><span class="node">긴 요청문</span><span class="arr">+</span><span class="node">이번 일</span><span class="arr">→</span><span class="node">매번 다른 결과</span></div></div><div class="lane"><b>매뉴얼을 넣은 뒤</b><div class="flow"><span class="node">한 줄</span><span class="arr">+</span><span class="node">이번 일</span><span class="arr">→</span><span class="node hot">같은 기준의 결과</span></div></div></div>';
+    return '<div class="lanes" role="img" aria-label="매뉴얼이 없으면 매번 긴 프롬프트를 쓰고, 매뉴얼을 넣어 두면 한 줄로 같은 기준의 결과를 받는다"><div class="lane"><b>매뉴얼 없이</b><div class="flow"><span class="node">긴 프롬프트</span><span class="arr">+</span><span class="node">이번 일</span><span class="arr">→</span><span class="node">매번 다른 결과</span></div></div><div class="lane"><b>매뉴얼을 넣은 뒤</b><div class="flow"><span class="node">한 줄</span><span class="arr">+</span><span class="node">이번 일</span><span class="arr">→</span><span class="node hot">같은 기준의 결과</span></div></div></div>';
   }
   function finishLadder(answers) {
     const at = { draft: 0, final: 1, ready: 2 }[(answers || {}).finish];

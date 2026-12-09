@@ -36,46 +36,46 @@ const DICT = {
   langLabel: ['언어', 'Language'], navLabel: ['주요 메뉴', 'Main menu'],
   today: ['오늘', 'Today'], channels: ['채널', 'News'], univ: ['대학', 'Schools'], explore: ['찾기', 'Explore'], prepare: ['준비', 'Prepare'], help: ['도움', 'Help'], profile: ['나', 'Me'],
   signIn: ['로그인', 'Sign in'], myAccount: ['내 계정', 'My account'], ask: ['물어보기', 'Ask'],
-  q1: ['지금, 어떤 준비를 하고 있나요?', 'What are you preparing for right now?'],
-  obT1: ['한국에서 쓸', 'Pick the first card'], obT2: ['첫 카드를 고르세요.', 'you’ll carry in Korea.'],
-  obLead: ['지금, 어떤 준비를 하고 있나요? 맞는 카드를 고르면 첫 화면이 그 준비에 맞춰져요.', 'What are you preparing for right now? Pick a card and your first screen will match it.'],
+  q1: ['지금 어떤 준비를 하고 있나요?', 'What are you preparing for right now?'],
+  obT1: ['한국에서 쓸', 'Pick the first card'], obT2: ['첫 카드를 골라 보세요.', 'you’ll carry in Korea.'],
+  obLead: ['지금 준비 중인 목표에 맞는 카드를 고르면 첫 화면이 그 준비에 맞춰져요.', 'What are you preparing for right now? Pick a card and your first screen will match it.'],
   startCard: ['시작하기', 'Start'], browse: ['둘러보기', 'Browse first'],
-  obFine: ['목표는 나중에 바꿀 수 있습니다.', 'You can change your goal later.'], fineTune: ['조금 더 맞추기', 'Fine-tune'],
+  obFine: ['목표는 나중에 바꿀 수 있어요.', 'You can change your goal later.'], fineTune: ['조금 더 맞추기', 'Fine-tune'],
   obHint: ['카드를 누르면 앞으로 나와요.', 'Tap a card to bring it forward.'], picked: ['고른 카드', 'Your card'],
   step2: ['선택 · 조금 더 맞추기', 'Optional · Fine-tune'],
   next: ['다음', 'Next'], skip: ['건너뛰기', 'Skip'], back: ['이전', 'Back'], cancel: ['취소', 'Cancel'], start: ['시작하기', 'Start'], save: ['저장', 'Save'],
-  q2: ['조금 더 알려 주세요.', 'Tell us a little more.'], q2lead: ['모두 선택 사항입니다.', 'Everything here is optional.'],
+  q2: ['조금 더 알려 주세요.', 'Tell us a little more.'], q2lead: ['모두 선택 사항이에요.', 'Everything here is optional.'],
   interests: ['관심 있는 것', 'Interests'], secondary: ['함께 보고 싶은 목표', 'Other goals to follow'], location: ['지금 있는 곳', 'Where you are now'],
-  locHint: ['목표에 맞춰 미리 골라 두었습니다. 바꿀 수 있습니다.', 'Pre-selected from your goal. You can change it.'],
+  locHint: ['목표에 맞춰 미리 골라 두었어요. 언제든 바꿀 수 있어요.', 'Pre-selected from your goal. You can change it.'],
   abroad: ['해외', 'Abroad'], korea: ['한국', 'Korea'], unknown: ['정하지 않음', 'Not decided'],
   myCard: ['내 목표', 'Your goal'], changeCard: ['목표 바꾸기', 'Change goal'], pickCard: ['목표 고르기', 'Pick a goal'], nextStep: ['다음 한 걸음', 'Next step'],
-  hNone1: ['오늘은 여기부터예요.', 'Start here today.'], hNone2: ['기회를 둘러보고 하나를 골라요.', 'Browse and pick one to prepare.'],
-  hNone2Study: ['대학을 둘러보고 과정 하나를 골라요.', 'Browse universities and pick a program.'],
+  hNone1: ['오늘은 여기부터 시작해요.', 'Start here today.'], hNone2: ['기회를 둘러보고 하나를 골라 보세요.', 'Browse and pick one to prepare.'],
+  hNone2Study: ['대학을 둘러보고 과정 하나를 골라 보세요.', 'Browse universities and pick a program.'],
   hPick1: ['과정을 골랐어요.', 'You picked a program.'], hPick2: ['이제 원서 서류를 챙길 차례예요.', 'Now it’s time to gather your application documents.'],
   hSent1: ['원서를 냈어요.', 'Your application is in.'], hSent2: ['이제 발표와 다음 날짜를 직접 확인해요.', 'Now check the results and next dates yourself.'],
-  hDraft1: ['첫 단계를 마쳤습니다.', 'You finished the first step.'], hDraft2: ['이제 자료를 준비할 차례입니다.', 'Now it’s time to prepare your materials.'],
-  hDone1: ['세 단계를 모두 마쳤습니다.', 'All three steps completed.'], hDone2: ['이제 공식 창구에 낼 차례입니다.', 'Now it’s time to submit through the official channel.'],
+  hDraft1: ['첫 단계를 마쳤어요.', 'You finished the first step.'], hDraft2: ['이제 자료를 준비할 차례예요.', 'Now it’s time to prepare your materials.'],
+  hDone1: ['세 단계를 모두 마쳤어요.', 'All three steps completed.'], hDone2: ['이제 공식 창구에 낼 차례예요.', 'Now it’s time to submit through the official channel.'],
   doneNext: ['다른 기회도 하나 더 준비해 볼까요?', 'Prepare for one more opportunity?'],
   nT1: ['어디서부터 시작할까요?', 'Where would you like to start?'], nT2: ['하나를 고르면 그 준비에 맞는 화면이 열려요.', 'Pick one to open the screen for that goal.'],
   stampsLabel: ['준비의 세 칸', 'Three steps'], sDone: ['마침', 'Done'], sNow: ['지금', 'Now'], sNext: ['다음', 'Next'],
   j1: ['기회 찾기', 'Find opportunities'], j2: ['자료 준비', 'Prepare materials'], j3: ['직접 확인', 'Check it yourself'],
   n1: ['실제 정보와 연습용 예시를 구분해 둘러봐요.', 'Browse real information and practice examples, clearly labeled.'],
-  n2: ['내 말로 답변 초안을 적어 두어요.', 'Draft your answers in your own words.'],
-  n3: ['내가 확인하고, 실제 제출은 공식 경로로 해요.', 'Review it yourself; submit only through official channels.'],
-  resume: ['이어서 쓰기', 'Continue writing'], resumeS: ['작성 중 · 아직 확인하지 않았어요', 'Drafting · not reviewed yet'], viewPrep: ['내 준비 보기', 'View my preparation'],
+  n2: ['내 말로 답변 초안을 적어 둬요.', 'Draft your answers in your own words.'],
+  n3: ['직접 확인하고, 실제 제출은 공식 경로로 진행해요.', 'Review it yourself; submit only through official channels.'],
+  resume: ['이어서 쓰기', 'Continue writing'], resumeS: ['작성 중 · 아직 확인 전이에요', 'Drafting · not reviewed yet'], viewPrep: ['내 준비 보기', 'View my preparation'],
   homeOpps: ['연습 예시', 'Practice examples'], demoSub: ['실제 기관이나 공고가 아니에요', 'Not real institutions or postings'],
   offSub: ['새 탭에서 열려요', 'Opens in a new tab'],
-  jobsOff: ['채용 공고 연결을 준비하고 있어요. 지금 공고는 공식 사이트에서 확인해 주세요.', 'We are preparing to connect job listings. For current openings, please check the official sites.'],
-  demoNote: ['연습용 예시예요. 실제 기관이나 공고가 아니니, 실제 정보는 공식 안내에서 확인하세요.', 'Practice examples only, not real institutions or postings. Check official sources for real details.'],
+  jobsOff: ['채용 공고 연결을 준비하고 있어요. 현재 공고는 공식 사이트에서 확인해 주세요.', 'We are preparing to connect job listings. For current openings, please check the official sites.'],
+  demoNote: ['연습용 예시예요. 실제 기관이나 공고가 아니니 실제 정보는 공식 안내에서 확인하세요.', 'Practice examples only, not real institutions or postings. Check official sources for real details.'],
   tools: ['SYNK의 다른 체험', 'Other SYNK experiences'], official: ['공식 안내', 'Official links'], officialBadge: ['공식', 'Official'], demo: ['예시', 'Example'],
   checked: ['확인일', 'Checked'], openNew: ['새 탭에서 열기', 'opens in new tab'],
-  exploreTitle: ['기회 둘러보기', 'Explore opportunities'], exploreT2: ['공고와 연습 예시를 구분해서 봐요.', 'Real postings and practice examples, kept apart.'],
-  exploreT2Study: ['대학이 공개한 모집요강으로 과정을 비교합니다.', 'Compare programs using the guides universities publish.'],
+  exploreTitle: ['기회 둘러보기', 'Explore opportunities'], exploreT2: ['실제 공고와 연습 예시를 구분해서 봐요.', 'Real postings and practice examples, kept apart.'],
+  exploreT2Study: ['대학이 공개한 모집요강으로 과정을 비교해요.', 'Compare programs using the guides universities publish.'],
   all: ['전체', 'All'], filter: ['목표로 거르기', 'Filter by goal'], practice: ['연습 예시', 'Practice examples'],
   details: ['자세히', 'Details'], compareAdd: ['비교에 담기', 'Add to compare'], compareOn: ['비교 중', 'Comparing'], compareTitle: ['비교', 'Comparison'],
   compareMax: ['최대 3개까지 비교할 수 있어요.', 'You can compare up to 3.'], clearCompare: ['비교 비우기', 'Clear comparison'],
   requirements: ['준비할 내용', 'What to prepare'], prepareThis: ['이것 준비하기', 'Prepare for this'], backList: ['목록으로', 'Back to list'],
-  prepareTitle: ['내 준비', 'My preparation'], prepareT2: ['쓰던 준비를 이어서 해요.', 'Pick up where you left off.'],
+  prepareTitle: ['내 준비', 'My preparation'], prepareT2: ['작성하던 준비를 이어서 진행해요.', 'Pick up where you left off.'],
   noTasks: ['아직 시작한 준비가 없어요. 찾기에서 하나를 골라 보세요.', 'No preparation yet. Pick one in Explore.'],
   open: ['열기', 'Open'], draft: ['작성 중', 'Drafting'], done: ['준비 완료 · 미제출', 'Ready · Not submitted'],
   source: ['출처', 'Source'], srcK: ['지금 쓰는 준비', 'Now writing'], srcNote: ['연습용 예시예요. 실제 기관이나 공고가 아니에요.', 'A practice example, not a real institution or posting.'],
@@ -83,28 +83,28 @@ const DICT = {
   edEyebrow: ['자료 준비', 'Prepare'], backPrep: ['내 준비', 'My preparation'],
   body: ['내 답변', 'Your answer'], savedGuest: ['이 탭에만 저장돼요', 'Stored only in this tab'], savedAccount: ['계정과 동기화돼요', 'Syncs with your account'],
   sealSlot: ['확인', 'Check'], confirmNote: ['준비 완료는 제출이 아니에요. 아무 곳에도 보내지 않아요.', 'Ready is not a submission. Nothing is sent anywhere.'],
-  confirmCheck: ['내용을 직접 확인했고 실제 제출은 공식 경로로 한다는 것을 이해했어요', 'I reviewed this myself and understand real submission happens through official channels'],
+  confirmCheck: ['내용을 직접 확인했고 실제 제출은 공식 경로로 한다는 점을 이해했어요', 'I reviewed this myself and understand real submission happens through official channels'],
   confirm: ['준비 완료로 표시', 'Mark as ready'], needBody: ['내용을 먼저 적어 주세요.', 'Please write something first.'], needCheck: ['확인 칸에 표시해 주세요.', 'Please tick the confirmation box.'],
   confirmed: ['준비 완료로 표시했어요. 아무 곳에도 제출되지 않았어요.', 'Marked as ready. Nothing was submitted anywhere.'],
   nextAction: ['다음 준비로', 'Go to next task'], exploreMore: ['다른 기회 보기', 'See other opportunities'], editInvalid: ['내용이 바뀌어 다시 확인이 필요해요.', 'Content changed; please confirm again.'],
   result: ['정리된 내용', 'Your summary'], missing: ['찾을 수 없는 항목이에요.', 'Item not found.'],
-  helpTitle: ['도움 받기', 'Get help'], helpT2: ['물어볼 것을 정리해요.', 'Draft what to ask.'],
-  helpLead: ['공식 기관에 물어볼 질문을 정리해요. 답을 대신 판단하지 않아요.', 'Draft a question for official sources. PATH does not judge answers.'],
+  helpTitle: ['도움 받기', 'Get help'], helpT2: ['물어볼 내용을 정리해요.', 'Draft what to ask.'],
+  helpLead: ['공식 기관에 물어볼 질문을 정리해요. 답을 대신 판단하지는 않아요.', 'Draft a question for official sources. PATH does not judge answers.'],
   topic: ['주제', 'Topic'], general: ['일반 체류 안내', 'General stay info'], template: ['질문 틀', 'Question template'], copy: ['복사하기', 'Copy'],
   copied: ['복사했어요.', 'Copied.'], copyFail: ['복사하지 못했어요. 아래 글을 직접 선택해 복사하세요.', 'Copy failed. Select the text below and copy it manually.'],
   profileTitle: ['내 정보', 'Profile'], profileT2: ['계정, 목표, 언어, 저장', 'Account, goal, language and storage'], goal: ['내 목표', 'Your goal'], none: ['고르지 않음', 'Not selected'], lang: ['언어', 'Language'],
   changeGoal: ['목표 바꾸기', 'Change goal'], storage: ['저장 방식', 'Storage'],
   storageText: ['로그인하지 않으면 작성 내용은 이 탭에만 저장돼요. 로그인하면 이 탭의 자료를 계정으로 가져올지, 계정에 저장된 자료를 쓸지 고를 수 있어요. 공용 기기라면 사용 후 데이터를 지워 주세요.', 'Without signing in, drafts are saved only in this tab. When you sign in, you can choose to import this tab’s data into your account or use the data saved in your account. On a shared device, clear the data when you are done.'],
-  deleteFail: ['저장된 데이터를 지우지 못했어요. 지금 상태는 그대로 두었어요.', 'Could not delete saved data. Your current state was kept as is.'],
+  deleteFail: ['저장된 데이터를 지우지 못했어요. 현재 상태는 그대로 두었어요.', 'Could not delete saved data. Your current state was kept as is.'],
   clear: ['이 탭의 PATH 데이터 지우기', 'Clear PATH data in this tab'], clearAsk: ['이 탭에 저장된 PATH 데이터를 지울까요?', 'Clear PATH data saved in this tab?'], cleared: ['지웠어요.', 'Cleared.'],
-  blocked: ['저장된 데이터를 읽을 수 없어 저장을 멈췄어요. 원본은 그대로 두었고 지금 화면은 메모리로만 동작해요.', 'Saved data could not be read, so saving is paused. The original is untouched; this screen runs in memory only.'],
+  blocked: ['저장된 데이터를 읽을 수 없어 저장을 멈췄어요. 원본은 그대로 두었고 현재 화면은 메모리로만 동작해요.', 'Saved data could not be read, so saving is paused. The original is untouched; this screen runs in memory only.'],
   reset: ['저장 데이터 초기화', 'Reset saved data'], resetAsk: ['읽을 수 없는 저장 데이터를 지우고 새로 시작할까요?', 'Delete unreadable saved data and start fresh?'],
   storeFail: ['이 탭에 저장하지 못했어요. 작성 내용은 화면에 남아 있어요.', 'Could not save in this tab. Your text stays on screen.'],
   pageAnn: ['페이지', 'page'],
-  datesStore: ['「다가오는 날」은 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
-  studyStore: ['「내 조건」(한국어 · 성적 · 준비한 돈)과 「다가오는 날」은 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“My conditions” (Korean level, grades, funds) and “Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
-  settleStore: ['「내 날짜」(체류 기간 · TOPIK 유효기간 · 시간제 취업 시간 · 할 일)는 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요. 「입국 첫 90일」의 입국일과 완료 표시도 같아요.', '“My dates” (period of stay, TOPIK validity, part-time hours, tasks) are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out. The same goes for your arrival date and checks in “First 90 days”.'],
-  toolsLead: ['공식 안내와 별개인 SYNK 페이지예요. 새 탭에서 열리고 PATH 저장 내용과 분리돼요.', 'Separate SYNK pages, not official sources. They open in a new tab, apart from PATH data.'],
+  datesStore: ['「다가오는 날」은 계정에 저장되지 않고 이 탭에만 남아요. 탭을 닫거나 로그아웃하면 사라져요.', '“Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
+  studyStore: ['「내 조건」(한국어, 성적, 준비한 돈)과 「다가오는 날」은 계정에 저장되지 않고 이 탭에만 남아요. 탭을 닫거나 로그아웃하면 사라져요.', '“My conditions” (Korean level, grades, funds) and “Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
+  settleStore: ['「내 날짜」(체류 기간, TOPIK 유효기간, 시간제 취업 시간, 할 일)는 계정에 저장되지 않고 이 탭에만 남아요. 탭을 닫거나 로그아웃하면 사라져요. 「입국 첫 90일」의 입국일과 완료 표시도 마찬가지예요.', '“My dates” (period of stay, TOPIK validity, part-time hours, tasks) are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out. The same goes for your arrival date and checks in “First 90 days”.'],
+  toolsLead: ['공식 안내와 별개인 SYNK 페이지예요. 새 탭에서 열리며 PATH 저장 내용과 분리돼요.', 'Separate SYNK pages, not official sources. They open in a new tab, apart from PATH data.'],
   // 시안 A 확정 문구표(docs/디자인/PATH_전면리디자인_20261208/README.md 4절)
   launch: ['2027년 2월 정식 출시 예정', 'Official launch planned for February 2027'],
   heroTitle: ['한국 유학부터 첫 출근까지 한 화면에서 준비합니다', 'Prepare from studying in Korea to your first day at work, on one screen'],
@@ -761,7 +761,7 @@ async function trSend() {
   }
   Object.assign(tr, { phase: 'draft', sent: { lines, slots, kind: body.kind }, drafts: reply.lines, rows: draftRows(lines, reply.lines, null, slots, trHidden()), check: 'idle', compared: false, copied: null });
   render(false); root.querySelector('.page-title')?.focus();
-  say(accL('번역 초안이 나왔어요. 번역본이 아니에요. 이어서 다시 몽골어로 옮겨 견줘요.', 'The translation draft is ready. It is not a translation for submission. Next, it is translated back into Mongolian for a check.'));
+  say(accL('번역 초안이 나왔어요. 번역본이 아니에요. 이어서 다시 몽골어로 옮겨 비교해요.', 'The translation draft is ready. It is not a translation for submission. Next, it is translated back into Mongolian for a check.'));
   void trRunCheck(tr);
 }
 // 서류 점검(서류점검_모의면접_설계.md 1절). 붙여 넣은 글 · 찾은 줄 · 누른 표시는 이 메모리(S.dc)에만 둔다. 지우는 때는 번역 초안과 같다.
@@ -868,11 +868,11 @@ async function trRunCheck(tr) {
   } catch (err) { failed = err; }
   if (trStale(tr, seq)) return;
   // 대조는 원장의 다른 연산(path.translate.check)이라 남은 장(초안 연산)을 바꾸지 않는다.
-  if (failed || reply.status !== 'done') { tr.check = 'failed'; trRender(); say(accL('다시 옮겨 견주지 못했어요. 초안은 이 화면에 남아 있으니 원문과 직접 견줘 보세요.', 'The back-translation check did not finish. The draft stays on this screen; compare it with the original yourself.')); return; }
+  if (failed || reply.status !== 'done') { tr.check = 'failed'; trRender(); say(accL('다시 옮겨 비교하지 못했어요. 초안은 이 화면에 남아 있으니 원문과 직접 비교해 보세요.', 'The back-translation check did not finish. The draft stays on this screen; compare it with the original yourself.')); return; }
   Object.assign(tr, { check: 'done', compared: reply.compared, rows: draftRows(tr.sent.lines, tr.drafts, reply.lines, tr.sent.slots, trHidden()) });
   trRender();
   const n = tr.rows.filter((r) => r.verdict === 'differs' || r.verdict === 'unsure').length;
-  say(reply.compared ? accL(`견주기를 마쳤어요. 뜻이 달라 보이는 줄 ${n}곳.`, `Check finished. ${n} line(s) may differ in meaning.`) : accL('자동 대조를 하지 못했어요. 원문과 다시 옮긴 몽골어를 직접 견줘 보세요.', 'The automatic check did not run. Compare the original and the back-translation yourself.'));
+  say(reply.compared ? accL(`비교를 마쳤어요. 뜻이 달라 보이는 줄이 ${n}곳 있어요.`, `Check finished. ${n} line(s) may differ in meaning.`) : accL('자동 대조를 하지 못했어요. 원문과 다시 옮긴 몽골어를 직접 비교해 보세요.', 'The automatic check did not run. Compare the original and the back-translation yourself.'));
 }
 const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, ask: () => askCtl.page(), askBrief: () => askCtl.briefPage(), settle: () => settleCtl.page() + arrivalCtl.cardHtml(), arrival: () => arrivalCtl.page(), ladder: () => ladderCtl.page(), care: () => careCtl.page() };
 const LOCKED_ACTIONS = ['pickGoal', 'setGoal', 'step2', 'toggle', 'finish', 'skip', 'prepareThis', 'confirm', 'body', 'loc', 'setLang', 'changeGoal', 'prepareJob', 'saveJob', 'removeJob'];

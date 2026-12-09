@@ -958,7 +958,7 @@ const PREF_RULES = Object.freeze({
     key: 'compare',
     targetLayer: 'voice',
     canonicalKey: 'dilemma:dilemma_voice_format',
-    ruleText: '하나만 밀어붙이는 대신 두 가지 안을 장단점과 함께 나란히 비교한다 (직접 견주어 보고 고르고 싶기 때문)',
+    ruleText: '하나만 밀어붙이는 대신 두 가지 안을 장단점과 함께 나란히 제시한다 (직접 비교해 보고 고르고 싶기 때문)',
     shortText: '결정이 필요하면 두 가지 안을 장단점과 함께 나란히 비교한다.',
     label: '두 안 비교',
     polarity: -1,
