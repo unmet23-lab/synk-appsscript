@@ -3,6 +3,7 @@
 @font-face{font-family:'SYNK Latin';src:url(./fonts/SYNKLatin-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:'SYNK Latin';src:url(./fonts/SYNKLatin-SemiBold.woff2) format('woff2');font-weight:600;font-display:swap}
 @font-face{font-family:'SYNK Latin';src:url(./fonts/SYNKLatin-Bold.woff2) format('woff2');font-weight:700;font-display:swap}
+/* Inter Tight는 굵기 가변(wght 100~900) 파일이어야 한다. 굵기 한 벌짜리 파일을 이 범위로 선언하면 300으로 쓴 영문과 숫자도 굵게 나온다(12-09) */
 @font-face{font-family:'Inter Tight';src:url(./fonts/InterTight.woff2) format('woff2');font-weight:100 900;font-display:swap}
 
 :root{
